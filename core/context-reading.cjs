@@ -137,46 +137,78 @@ function standsUp(tokens, i) {
   return false;
 }
 
-/* Verbs written alike whose reading SudachiDict always gives the same way; the words of the clause tell which one it is.
-   抱く: だく holds a person or a thing (胸に抱く, 抱いてもらう); いだく a feeling or a thought (疑問を抱く, 抱いた感想, 感情すら抱かない).
-   弾く: ひく plays an instrument; はじく flicks or throws off (指で弾く, 後ろに弾かれる, 雨を弾く).
+/* Verbs written alike whose reading SudachiDict always gives the same way; the words of the clause tell which one it is, and where they do not
+   the usual reading stays (抱く だく, 弾く ひく, 摘む つむ).
+   抱く: だく holds a person or a thing (胸に抱く, 抱いてもらう); いだく a feeling or a thought (疑問を抱く, 抱いてる気持ち, 感情すら抱かない).
+   弾く: ひく plays an instrument; はじく flicks or throws off (指で軽く弾く, 後ろに弾かれる, 雨を弾く).
    瞬く: またたく for a star or a light; 目を瞬かせる stays しばたたかせる.
    摘む: つまむ takes between the fingers (指で摘む, 裾を摘む); つむ picks a flower or a bud. */
-const FEELING = /(?:[感心念意情望想観識欲志夢恋愛憎怒怨恨]|[思想憂願]い|おもい|気持ち?|キモチ|疑問|疑い|疑惑|不安|不満|興味|期待|印象|イメージ|嫉妬|憧れ|怒り|憎しみ|恨み|恐怖|恐れ|畏れ|危惧|懸念|確信|自信|誇り|プライド|トラウマ|コンプレックス|悩み|迷い|悲しみ|苦しみ|喜び|幸せ|不審|感傷|興奮|敬い|[一-龯しい]さ|考え|決意|覚悟|誤解|偏見|執着|未練|後悔|感慨|感動|憤り|謎|欲求|信頼|警戒|葛藤|衝動|ロマン|誓い)$/;
-const PLAYED = /ピアノ|ギター|[ヴバ][ァア]イオリン|ベース|チェロ|ハープ|オルガン|キーボード|三味線|琴|琵琶|ウクレレ|楽器|鍵盤|弦|演奏|伴奏|楽譜|音楽|ソナタ|メロディ|[曲歌唄]/;
-const FLICKED = /^(?:雨|雨粒|雨音|水|水滴|水しぶき|汗|光|月光|弾|銃弾|弾丸|コイン|硬貨|小石|石|身体|体|剣|刀|刃|攻撃|矢|球|ボール|額|おでこ|乳首|突起|陰核|クリトリス|引き金|そろばん|算盤)$/;
+const FEELING = /(?:[感心念意情望想観識欲志夢恋憎怒怨恨]|.愛|感覚|[思想憂願]い|おもい|気持ち?|キモチ|疑問|疑い|疑惑|不安|不満|不審|不信|興味|期待|印象|イメージ|嫉妬|憧れ|怒り|憎しみ|憎悪|嫌悪|恨み|恐怖|恐れ|畏れ|怯え|危惧|懸念|確信|自信|誇り|プライド|トラウマ|コンプレックス|悩み|苦悩|迷い|焦り|焦燥|苛立ち|[悲哀]しみ|悲哀|苦しみ|孤独|喜び|幸せ|感傷|興奮|敬い|尊敬|軽蔑|愛着|嬉しさ|楽しさ|考え|決意|覚悟|誤解|偏見|執着|未練|後悔|感慨|感動|憤り|祈り|秘密|謎|欲求|信頼|警戒|葛藤|衝動|ロマン|誓い|復讐|敬慕|思慕|恋慕|憐れみ|哀れみ|反発|感謝|勇気|見解|意見|主義)$/;
+const PLAYED = /ピアノ|ギター|エレキ|アコギ|[ヴバ][ァア]?イオリン|ヴィオラ|ベース|チェロ|ハープ|オルガン|キーボード|三味線|琴|琵琶|ウクレレ|楽器|鍵盤|弦|演奏|伴奏|楽譜|音楽|ソナタ|メロディ|旋律|和音|コード|ショパン|[曲歌唄]/;
+const FLICKED = /^(?:雨|雨粒|雨音|水|水滴|水しぶき|汗|光|弾|銃弾|弾丸|コイン|硬貨|小石|石|身体|体|剣|刀|刃|攻撃|矢|球|ボール|額|お?でこ|乳首|突起|陰核|クリトリス|引き金|そろばん|算盤)$/;
+const FLICK = /^(?:軽く|[ぴピ][んン]|[ぱパ][ちチ]|デコピン)/;
 const PINCHED = /^(?:裾|袖|端|服|布|頬|鼻|耳|髪|襟|乳首|突起|陰核|クリトリス|ベル|お菓子|菓子|肉)$/;
+const PICKED = /[花芽葉草苺茶実枝]$/;
 const STOP = /^[。！？!?「」『』…―]/;
-/* the words of the clause before i, nearest first */
+const is = (token, ...kinds) => kinds.includes(token?.grammar?.[0]);
+/* the words of the clause before i, nearest first: 彼女を見て、疑問も抱かない starts at 疑問 */
 function clauseBefore(tokens, i) {
   const words = [];
-  for (let k = i - 1; k >= 0 && !STOP.test(surf(tokens[k])); k--) words.push(tokens[k]);
+  for (let k = i - 1; k >= 0; k--) {
+    const t = tokens[k];
+    if (STOP.test(surf(t)) || t.grammar?.[1] === '接続助詞' || surf(t) === '、' && is(tokens[k - 1], '動詞', '助動詞', '形容詞')) break;
+    words.push(t);
+  }
   return words;
 }
-/* the noun the verb takes: before を, or は, も, すら, さえ, など, が in its place, or right before the verb (違和感抱く) */
+/* the noun a particle at before[k] follows; 寂し｜さ is one noun, “情” is quoted */
+function nounAt(before, k) {
+  while (/^[”’〟）)]$/.test(surf(before[k]))) k++;
+  return surf(before[k]) === 'さ' && is(before[k], '接尾辞') ? '嬉しさ' : surf(before[k]);
+}
+/* what を marks, where no verb stands between (身体を揺らす手で弾く) */
 function objectOf(before) {
-  const k = before.findIndex(t => surf(t) === 'を'), at = k >= 0 ? k : before.findIndex(t => ['も', 'すら', 'さえ', 'など', 'しか', 'でも', 'は', 'が'].includes(surf(t)));
-  let noun = at + 1;
-  while (/^[”’〟）)で]$/.test(surf(before[noun]))) noun++; // “情”を, 畏敬の念でも
-  return surf(before[noun]);
+  const k = before.findIndex(t => surf(t) === 'を' || is(t, '動詞'));
+  if (surf(before[k]) !== 'を') return '';
+  return nounAt(before, k + (before[k + 1]?.grammar?.[1] === '副助詞' ? 2 : 1));
 }
-/* the noun a verb phrase at i modifies: 抱いていた疑問 */
+const TOPIC = new Set(['も', 'は', 'が', 'すら', 'さえ', 'など', 'なんて', 'なんか', 'ばかり', 'だけ', 'でも', 'しか', '、', '']);
+/* the noun the verb phrase at i modifies: 抱いてる気持ち, 抱いているこの気持ち, 抱いたことのない感情, 抱いたのは恐怖だ */
 function modified(tokens, i) {
-  let k = i + 1;
-  while (/^(?:助動詞|助詞)$/.test(tokens[k]?.grammar?.[0]) && /^(?:て|で|た|だ|ない|なかっ|れ|られ|れる|られる|せ|せる|させ|ちゃっ)$/.test(surf(tokens[k])) || /^(?:い|いる|き|くる|しまっ)$/.test(surf(tokens[k]))) k++;
-  return ['名詞', '接尾辞'].includes(tokens[k]?.grammar?.[0]) ? surf(tokens[k]) + (['名詞', '接尾辞'].includes(tokens[k + 1]?.grammar?.[0]) ? surf(tokens[k + 1]) : '') : '';
+  for (let k = i + 1, last = null; k < i + 12 && tokens[k]; last = tokens[k++]) {
+    const t = tokens[k], s = surf(t);
+    if (is(t, '名詞', '代名詞', '接尾辞') && !['こと', '事', 'はず', '筈', '最初', '一番'].includes(s)) {
+      if (last ? ['て', 'で'].includes(surf(last)) : !/[くる]$/.test(surf(tokens[i]))) return '';
+      const noun = is(tokens[k + 1], '名詞', '接尾辞') ? s + surf(tokens[k + 1]) : s;
+      return FEELING.test(noun) ? noun : s;
+    }
+    if (is(t, '助動詞') ? /^(?:れ|られ|たい|たく|たが)/.test(s) : is(t, '助詞') ? !['て', 'で', 'は', 'の'].includes(s) :
+      is(t, '動詞') ? !['いる', 'いける', 'なる', 'ある', 'くる', 'しまう', 'ちゃう', '続ける', 'つづける'].includes(t.base_form) : is(t, '形容詞') ? /^(?:欲し|ほし)/.test(s) : !(s === '、' && surf(last) === 'は' && surf(tokens[k - 2]) === 'の') && !is(t, '連体詞', '形状詞', '名詞')) return '';
+  }
+  return '';
 }
+function holdsFeeling(tokens, i) {
+  const before = clauseBefore(tokens, i), object = objectOf(before);
+  if (object && object !== '両方') return FEELING.test(object);
+  if (before.some((t, k) => FEELING.test(nounAt(before, k)) && !/^[”’〟）)]$/.test(surf(t)) && TOPIC.has(k ? surf(before[k - 1]) : '')) ||
+      before.some((t, k) => surf(t) === 'で' && surf(before[k - 1]) === 'も' && FEELING.test(nounAt(before, k + 1)))) return true;
+  return FEELING.test(modified(tokens, i));
+}
+const byFinger = (before, tool) => before.some((t, k) => surf(t) === 'で' && tool.test(surf(before[k + 1])));
+const HOLD = { from: 'いだ', to: 'だ', when: (tokens, i) => !holdsFeeling(tokens, i) };
 const VERBS = {
-  '抱く': { from: 'いだ', to: 'だ', when: (tokens, i) => !FEELING.test(objectOf(clauseBefore(tokens, i))) && !FEELING.test(modified(tokens, i)) },
+  '抱く': HOLD, '抱ける': HOLD,
   '弾く': { from: 'ひ', to: 'はじ', when: (tokens, i) => {
     if (PLAYED.test(tokens.map(surf).join(''))) return false;
-    const before = clauseBefore(tokens, i);
-    return FLICKED.test(objectOf(before)) || surf(tokens[i]) === '弾か' && /^れ/.test(surf(tokens[i + 1])) || surf(before[0]) === 'で' && /^指先?$/.test(surf(before[1]));
+    const before = clauseBefore(tokens, i), thrown = surf(tokens[i]) === '弾か' && /^れ/.test(surf(tokens[i + 1]));
+    if (FLICKED.test(objectOf(before))) return true;
+    if (thrown && (before.some((t, k) => surf(t) === 'に' && is(before[k + 1], '名詞', '接尾辞') && !/^(?:先|次|久しぶり|ため|時|最初|最後)$/.test(surf(before[k + 1]))) || tokens.slice(i + 2, i + 4).some(t => surf(t) === 'よう'))) return true;
+    return byFinger(before, /^(?:指先?|デコピン)$/) && (thrown || before.some(t => FLICK.test(surf(t))));
   } },
-  '瞬く': { from: 'しばたた', to: 'またた', when: (tokens, i) => !/^[目瞳眼]$/.test(objectOf(clauseBefore(tokens, i))) },
+  '瞬く': { from: 'しばたた', to: 'またた', when: (tokens, i) => !/(?:[目瞳眼瞼眸]|まぶた|睫毛|まつ毛|まつげ)$/.test(objectOf(clauseBefore(tokens, i))) },
   '摘む': { from: 'つ', to: 'つま', when: (tokens, i) => {
-    const before = clauseBefore(tokens, i);
-    return PINCHED.test(objectOf(before)) || before.some((t, k) => surf(t) === 'で' && /^(?:指|指先|本|ピンセット|布)$/.test(surf(before[k + 1])));
+    const before = clauseBefore(tokens, i), object = objectOf(before);
+    return PINCHED.test(object) || !before.some(t => PICKED.test(surf(t))) && byFinger(before, /^(?:指先?|本|ピンセット|布)$/);
   } },
 };
 
