@@ -157,12 +157,19 @@ function closeBy(prev, next, after, tokens, i) {
 const ownBody = (prev, next, after, tokens, i) => surf(prev) !== '分' && !(surf(tokens[i - 2]) === '生命' && /^(?:[、・･やと]|及び)$/.test(surf(prev))) && !/^(?:(?!全)\p{Script=Han}|(?:スキャン|データ|ステータス|パラメータ|テスト|チェック|サイズ))/u.test(surf(next)) &&
   !(/^[のに]$/.test(surf(next)) && surf(after) === '障害');
 const CONTAINER = /(?:箱|缶|瓶|壜|びん|ビン|ボトル|グラス|コップ|カップ|ジョッキ|皿|器|椀|碗|杯|盃|鍋|袋|籠|カゴ|かご|樽|桶|バケツ|ケース|ポット|水筒|徳利|封筒|財布|鞄|カバン|バッグ|弁当|トレイ?|トレー|お盆|薬莢|弾倉|棺)$/;
+/* 空の部屋, 空の椅子 may be the sky's or a girl's named そら: only with nobody or nothing in them. 青い空のタンク, 海と空のテープ are the sky */
+const HOLDS = /(?:冷蔵庫|金庫|タンク|浴槽|胃|テープ)$/, HAD = /(?:部屋|ベッド|椅子|イス|棚|引き出し|引出し|ロッカー)$/;
 const ABOVE = /^(?:上|うわ|外|前|先|下|頭上|向こう|窓|天井|足元|背景|視界|戦場|敵|空|の|もの|あれ|名)$/;
 /* isPerson goes by the last character */
 const THING = /(?:椅子|菓子|銚子|厨子|[神宮御]殿)$/;
 function empty(prev, next, after, tokens, i) {
   const n = surf(next), p = surf(prev), a = after?.base_form || '', topic = /^[はがも]$/.test(p) ? tokens[i - 2] : null;
-  if (n === 'の') return CONTAINER.test(surf(after));
+  if (n === 'の') {
+    if (CONTAINER.test(surf(after))) return true;
+    if (/(?:誰も(?:い|居)|(?<!も)何も(?:入ってい?|な))な?い$/.test(tokens.slice(0, i).map(surf).join(''))) return HAD.test(surf(after)) || HOLDS.test(surf(after));
+    if (/^(?:から|に入っ)/.test(surf(tokens[i + 3]) + surf(tokens[i + 4]))) return false; // 空の冷蔵庫から牛乳を取り出す
+    return HOLDS.test(surf(after)) && !is(prev, '形容詞', '連体詞', '動詞', '助動詞') && !/^[のとや]$/.test(p);
+  }
   if (n === 'に' && p === 'を' && surf(tokens[i - 2]) === '足') return false; // 足を空に走る
   if (surf(topic) === '名前' && p === 'は' && a !== 'できる' || isPerson(topic) && !THING.test(surf(topic)) && (n !== 'に' || tokens[i + 3]?.base_form === 'たい')) return false; // 私は空です, 僕は空になりたい
   if (n === 'に' && (/^(?:なる|する)$/.test(a) || a === 'できる' && p === 'を')) return !prev || is(prev, '補助記号', '副詞') || is(prev, '助詞') && p !== 'の' || prev.grammar?.[2] === '副詞可能'; // もうほとんど空になる
