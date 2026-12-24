@@ -12,6 +12,7 @@
       is drawn into its sprite as the game asked when no line comes or the user wants the game's text;
    6. a stand-in message window of the 2018 generation: the class tables by name, a character where the draw call's matrix puts
       it, ruby passed over, the draw call's alpha 0 only while hidden, a page that grows, a new page, a window drawn no more.
+   In 4 to 6 also a choice: a text the script names as one is told with its place while it is on the screen, and never touched.
    Exit code = failures. */
 #include <windows.h>
 #include <cstdio>
@@ -28,6 +29,8 @@ using namespace AliceDrawSig;
 static int Failures = 0, Checks = 0;
 static void Check(bool ok, const std::string &what) { Checks++; if (!ok) { printf("FAIL %s\n", what.c_str()); Failures++; } }
 static bool Logged(const char *part) { for (auto &l : Logs) if (l.find(part) != std::string::npos) return true; return false; }
+
+static const char Yes[] = "\x82\xcd\x82\xa2", YesUtf8[] = "text=\xe3\x81\xaf\xe3\x81\x84";   // はい, a caption
 
 // ---- 2. a synthetic image ----
 static void Put32(std::vector<uint8_t> &b, size_t at, uint32_t v) { memcpy(&b[at], &v, 4); }
@@ -234,6 +237,9 @@ int main()
     Check(!ParseControl(none, strlen(none), c) && !c.lib[K_LOG].set, "no #cfg line: nothing");
     const char *similar = "#cfg roles=0 aliceText=10 aliceHide=11\r\n";
     Check(ParseControl(similar, strlen(similar), c) && !c.on && !c.hide, "a longer value is not the switch");
+    char choices[80]; sprintf_s(choices, "#cfg aliceText=1\r\n#alice choices %04x0001\r\n", CaptionHash((const uint8_t *)Yes, 4));
+    Check(!IsCaption(Yes, 4) && ParseControl(choices, strlen(choices), c) && IsCaption(Yes, 4), "the captions of the game's choices");
+    Check(IsCaption("\x81\x40\x82\xcd\x82\xa2 ", 7) && !IsCaption("\x82\xcd", 2) && !IsCaption("\x81\x40", 2) && !IsCaption("", 0), "with its indent, and only whole");
   }
   /* 2. the routine by the library's name */
   {
@@ -312,6 +318,17 @@ int main()
     Check(Logged("ev=msg m=1 win=0 text=\xe3\x81\x82\xe3\x81\x84"), "the piece is reported");
     Check(Logged("ev=g m=1 hid=0 g=5000:0:1:100:560:28:30,5001:1:1:128:560:28:30 text=\xe3\x81\x82\xe3\x81\x84"), "both characters with the boxes the engine gave them");
     Check(!Logged("7000"), "the button's part is never reported");
+
+    // a choice
+    Draw(5010, Yes); Frames(14); AliceDraw::Drain();
+    Check(Logged("ev=opt i=0 n=1 at=380:560:28:30 ") && Logged(YesUtf8), "a choice is told with its place");
+    Logs.clear(); Frames(14); AliceDraw::Drain();
+    Check(!Logged("ev=opt"), "and once, while it stays");
+    InterlockedExchange(&AliceDraw::Hide, 1); Frames(14);
+    Check(Alpha[5010] == 255, "hiding the message leaves it alone");
+    InterlockedExchange(&AliceDraw::Hide, 0); Parts(106, 5010, 0); Frames(14); AliceDraw::Drain();
+    Check(Logged("ev=opt i=0 n=0"), "faded out by the game it is gone");
+    Parts(0, 5010); Released.clear();
 
     // the reader hides the game's text
     Logs.clear();
@@ -451,7 +468,7 @@ int main()
   /* 5. the first string of a SACT game */
   {
     namespace S = AliceDraw::Sact;
-    S::TextDraw = SprDraw; S::AddString = SprLog; S::SetTextPos = SprPos; S::FrameUpdate = SprFrame; S::TextClear = SprClear;
+    S::TextDraw = SprDraw; S::AddString = SprLog; S::SetTextPos = SprPos; S::FrameUpdate = SprFrame; S::TextClear = S::Delete = SprClear;
     S::TextPosX = SprX; S::TextPosY = SprY; S::PosX = SprLeft; S::PosY = SprTop;
     PenDc = CreateCompatibleDC(nullptr);
     const std::string first = "\x82\xa0\x82\xa2", second = "\x82\xa4\x82\xa6", blank = "\x81\x40\x81\x40";
@@ -523,6 +540,20 @@ int main()
     Check(Sprites[9].ink == "\x82\xa4\x82\xa0\x82\xa6" && !Logged("ev=g "), "a caption with the last message's first character in it stays the game's, whole");
     Sprites[7].ink.clear(); draw("\x82\xa0", 7); draw("\x82\xa2", 7); AliceDraw::Drain();
     Check(Sprites[7].ink == blank && Logged("ev=g ") && Logged("hid=1"), "the message's own window draws it again: still the message");
+    // the game skips: many pages come and go before the watcher's next round, the last one stays
+    S::OnTextClear(7); AliceDraw::Drain(); Logs.clear();
+    for (int page = 0; page < 700; page++) { S::OnTextClear(7); say(first, 7); }
+    AliceDraw::Drain();
+    { int last = S::G[0].id, g = 0; char want[40]; sprintf_s(want, " g=%d:0:1:", last); for (auto &l : Logs) if (l.find("ev=g ") != std::string::npos) g++;
+      Check(S::NG == 2 && g == 1 && Logged(want), "skipped pages are not told, the one that stays is"); }
+    Logs.clear(); S::OnTextClear(7); AliceDraw::Drain();
+    Check(Logged("ev=gone ids="), "and its end is");
+    // a choice, drawn while the message is hidden
+    auto look = [] { for (int k = 0; k < 3; k++) { Sleep(110); S::OnFrame(); } AliceDraw::Drain(); };
+    Logs.clear(); Sprites[11] = Sprite(); draw(Yes, 11); look();
+    Check(Sprites[11].ink == Yes && Logged("ev=opt i=0 n=1 at=40:300:48:24 ") && Logged(YesUtf8), "a choice is drawn by the game and told with its place");
+    Logs.clear(); S::OnDelete(11); look();
+    Check(Logged("ev=opt i=0 n=0"), "its sprite deleted, it is gone");
     // the same library without a log: the script machine says the message
     S::OnTextClear(7); AliceDraw::Q = Queue{}; S::FromVm = true; AliceDraw::Drain(); Logs.clear(); mode(0, 1);
     Sprites[9].ink.clear(); S::OnTextDraw(9, &button, &font); AliceDraw::Drain();
@@ -570,6 +601,17 @@ int main()
     Check(Alphas.back() == 230 && Logged("ev=hid v=0"), "MeguLit has no line, or the user wants the game's text: shown from the next frame");
     Logs.clear(); Sleep(600); V::Tick(); AliceDraw::Drain();
     Check(Logged("ev=gone"), "a window that is drawn no more has no characters");
+    // a choice: another text sprite, in the same scene
+    {
+      Raw other; SetRuns({Yes}); other.Set(0x9c, List.data()); other.Set(0xa0, List.data() + List.size());
+      Logs.clear(); Alphas.clear(); InterlockedExchange(&AliceDraw::Hide, 1);
+      for (int k = 0; k < 3; k++) { V::OnDraw(other.b, nullptr, Call2.b); Sleep(110); V::OnDraw(other.b, nullptr, Call2.b); V::Tick(); } AliceDraw::Drain();
+      Check(Logged("ev=opt i=0 n=1 at=200:590:49:36 ") || Logged("ev=opt i=0 n=1 at=200:600:49:26 "), "a choice is told with its place");
+      Check(Alphas.back() == 230, "and stays the game's while the message is hidden");
+      Logs.clear(); Sleep(350); V::Tick(); Sleep(110); V::Tick(); AliceDraw::Drain();
+      Check(Logged("ev=opt i=0 n=0"), "drawn no more, it is gone");
+      InterlockedExchange(&AliceDraw::Hide, 0);
+    }
     Text2.Int(0, 0x9999); SetRuns({a}); Logs.clear(); frame(2);
     Check(!Logged("ev=g "), "a window that does not lead to a text sprite tells nothing");
     Check(!Logged(" off: "), "after it led there once, a window without text for a while is no reason to give up");
@@ -601,6 +643,12 @@ int main()
     Check(S::OnSetRate(5000, 128) == 1 && Alpha[5000] == 0 && S::OnRate(5000) == 128, "the script is answered what it set");
     InterlockedExchange(&AliceDraw::Hide, 0); frames(2);
     Check(Alpha[5000] == 128 && Alpha[5001] == 255, "shown again as the script wants them");
+    // a choice: its characters set one by one, among others
+    AliceDraw::LookLoose = S::LookRows; Logs.clear();
+    text(5010, "\x82\xcd"); text(5011, i); text(5020, a); text(5021, i); frames(20);
+    Check(Logged("ev=opt i=0 n=1 at=380:560:56:30 ") && Logged(YesUtf8) && Alpha[5010] == 255, "a choice's row is told with its place");
+    Logs.clear(); S::OnDelete(5010); S::OnDelete(5011); S::OnDelete(5020); S::OnDelete(5021); frames(20);
+    Check(Logged("ev=opt i=0 n=0"), "its sprites deleted, it is gone");
     // the game opens a page over its message, closes it, and the player hides the window
     S::PosX = S7PageX; S::PosY = S7PageY; S::Width = S7PageW; S::Height = S7PageH; S::Rate = S7PageRate;
     CoverCalls(true);

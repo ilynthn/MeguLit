@@ -158,6 +158,39 @@ test('every other game keeps the kernel: the key is off',()=>{
  assert.equal(Profiles.get(off,'draw.aliceText',null),false,'a later diff that turns the reader off wins');
 });
 
+/* a scenario that hands はい and いいえ to the function that registers a choice, and another text to another function */
+function choiceScript(){
+ const sjis=HLL.sjis,op=(code,...args)=>{const b=Buffer.alloc(2);b.writeUInt16LE(code);return Buffer.concat([b,...args.map(i32)]);};
+ const texts=['はい','いいえ','ログ'].map(t=>Buffer.concat([sjis(t),Buffer.from([0])]));
+ const code=Buffer.concat([op(97,1),op(97,2),op(0,1),op(65,0),op(48,1),op(0,2),op(65,1),op(48,1),op(65,2),op(48,2)]);
+ const fn=(at,name)=>Buffer.concat([i32(at),sjis(name),Buffer.from([0])]);
+ const section=(tag,body)=>Buffer.concat([Buffer.from(tag),i32(body.length),body]);
+ return packed(Buffer.concat([sections(6,[PARTS03,LOG]),section('CODE',code),Buffer.from('FUNC'),fn(6,'選択肢'),fn(12,'記録'),Buffer.from('STR0'),i32(texts.length),...texts]));
+}
+test('the choices of the scenario: the observer is told what to look for, the reader gets each one with its place and leaves the game its own',t=>{
+ const exe=game(t,'Rance03',choiceScript());
+ assert.deepEqual(A.choicesOf(exe),['はい','いいえ']);
+ const lines=A.choiceLines(A.choicesOf(exe));
+ assert.match(lines.join(),/^#alice choices [0-9a-f]{8}$/);
+ assert.deepEqual(ED.settings({engine:'alicesoft',draw:{aliceText:true},aliceCalls:[...A.controlLines(exe),...lines]}).aliceCalls.slice(2),lines);
+ const out=[],l=new A.AliceLive({view:[800,600],captions:()=>A.choicesOf(exe),emit:r=>out.push(r)});
+ l.feed(R+'opt i=0 n=3 at=120:300:72:24 text=いいえ');l.feed(R+'opt i=1 n=3 at=120:260:48:24 text=はい');
+ assert.equal(out.length,0,'told whole');
+ l.feed(R+'opt i=2 n=3 at=10:10:40:20 text=装備');
+ const got=out.map(r=>parseChars(r));
+ assert.deepEqual(got.map(c=>[c.text,c.role,c.hidden]),[['はい','choice',false],['いいえ','choice',false]],'a text that only shares the hash is not one');
+ assert.deepEqual(got[1].rects,[[120,300,24,24],[144,300,24,24],[168,300,24,24]]);
+ l.feed(R+'opt i=0 n=0');
+ assert.equal(parseChars(out[2]).text,'');
+ assert.equal(out.length,3);
+ /* 戦国ランス（战国兰斯）: a skill's name in a battle has 腕 in it, which is a choice elsewhere */
+ const alone=[],b=new A.AliceLive({view:[800,600],captions:()=>['腕','頭'],emit:r=>alone.push(parseChars(r).text)});
+ b.feed(R+'opt i=0 n=1 at=233:269:24:24 text=腕');
+ assert.deepEqual(alone,[]);
+ b.feed(R+'opt i=0 n=2 at=233:269:24:24 text=腕');b.feed(R+'opt i=1 n=2 at=233:299:24:24 text=頭');
+ assert.deepEqual(alone,['腕','頭']);
+});
+
 /* the observer's records for 「あい」 drawn one character at a time, then cleared */
 const R='ToMe_DRAWRUN engine=alicesoft ev=';
 function live(view=[1024,768]){
@@ -497,9 +530,19 @@ test('System 3.x without a scenario that can be read gives up, and the text stre
 /* 2026-12-23 ランス03（兰斯03）, the second line of the prologue, 1024×768: the reader stood 29 px above the game's rows, over the name
    plate, and its characters 27 px apart against the game's 25: only the first character's place was the game's, and a two-row line in
    a low message box was pushed up to leave room under it. The boxes below are the engine's own records of that line. */
+/* the reading layer's own page, bound to nothing */
+async function readerPage(browser){
+ const root=path.join(__dirname,'..');
+ const page=await browser.newPage({viewport:{width:1024,height:768}});
+ await page.route('http://reader.test/**',route=>{const asset=path.join(root,'web',new URL(route.request().url()).pathname);return fs.existsSync(asset)?route.fulfill({path:asset}):route.fulfill({status:404});});
+ await page.addInitScript(()=>{let handler;window.__TAURI_INTERNALS__={transformCallback(fn){handler=fn;return 1;},async invoke(cmd,args){if(args?.event==='reader-event'){const l=handler;window.readerEvent=m=>l({payload:m});}
+  switch(args?.request?.action){case 'home':return {preferences:{language:'zh',themeMode:'dark'},games:[]};case 'reader_bootstrap':return {engines:[],native:{}};case 'reader_message':return {replies:[]};default:return {};}}};});
+ await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
+ return page;
+}
 test('a two-row line stands on the game\'s own characters, in System4 and System 3.x alike',{timeout:90000},async t=>{
  let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
- const {OverlayPlacement}=require('../core/overlay-placement.cjs'),root=path.join(__dirname,'..');
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs');
  const ROWS=['「……リア様。駄目です、','城内はもう、ヘルマン兵で……」'],LINE=ROWS.join('');
  const rects=[...ROWS[0]].map((c,i)=>[27+i*25,630,26,36]).concat([...ROWS[1]].map((c,i)=>[52+i*25,671,26,36]));
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
@@ -509,11 +552,7 @@ test('a two-row line stands on the game\'s own characters, in System4 and System
   const placement=new OverlayPlacement({send:m=>sent.push(m)});
   placement.profile=profile;placement.configure({},{bound:true,clientWidth:1024,clientHeight:768});
   placement.hook({type:'hookCharRects',engine:'alicesoft',line:2,hidden:true,sw:1024,sh:768,viewport:[0,0,0,0],rects,text:ROWS.join('\n')});
-  const page=await browser.newPage({viewport:{width:1024,height:768}});
-  await page.route('http://reader.test/**',route=>{const asset=path.join(root,'web',new URL(route.request().url()).pathname);return fs.existsSync(asset)?route.fulfill({path:asset}):route.fulfill({status:404});});
-  await page.addInitScript(()=>{let handler;window.__TAURI_INTERNALS__={transformCallback(fn){handler=fn;return 1;},async invoke(cmd,args){if(args?.event==='reader-event'){const l=handler;window.readerEvent=m=>l({payload:m});}
-   switch(args?.request?.action){case 'home':return {preferences:{language:'zh',themeMode:'dark'},games:[]};case 'reader_bootstrap':return {engines:[],native:{}};case 'reader_message':return {replies:[]};default:return {};}}};});
-  await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
+  const page=await readerPage(browser);
   const {boxes,zh}=await page.evaluate(async({LINE,profile,sent})=>{const b=window.__megulitChinese,send=window.readerEvent;
    b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:'',pos:'名詞',source:'SudachiDict Full'}));
    window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
@@ -537,4 +576,35 @@ test('a two-row line stands on the game\'s own characters, in System4 and System
   /* the message window reaches the window's edge: the row under the line is the translation's, not the picture right of the box */
   assert.ok(zh[0]<60&&zh[2]<660&&zh[1]>=700&&zh[3]<=768,engine+': the translation stands at '+zh.map(Math.round));
  }
+});
+/* 戦国ランス（战国兰斯）: Ctrl held through the opening, let go in the first battle: 上午5：00 of the first line stood over it */
+test('lines the game skips over do not bring back the one before them',{timeout:90000},async t=>{
+ let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs');
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ t.after(()=>browser.close());
+ const profile=Profiles.profileFor({engine:'system4'}),steps=[];
+ const placement=new OverlayPlacement({send:m=>{if(/^textPlace/.test(m.type))steps.at(-1).push(m);}});
+ steps.push([]);placement.profile=profile;placement.configure({},{bound:true,clientWidth:1024,clientHeight:768});
+ const line=(n,text)=>{steps.push([]);placement.hook({type:'hookCharRects',engine:'alicesoft',line:n,hidden:!!text,sw:1024,sh:768,viewport:[0,0,0,0],rects:[...text].map((c,i)=>[300+i*25,600,24,24]),text});};
+ line(1,'午前５時');line(1,'');line(2,'負けた時はどうしようかねぇ。');line(2,'');line(3,'もう、兄上！');line(3,'');
+ const page=await readerPage(browser);
+ const seen=await page.evaluate(async({profile,steps})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
+  b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:'',pos:'名詞',source:'SudachiDict Full'}));
+  window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
+  b.galLayout({clientX:0,clientY:0,clientWidth:1024,clientHeight:768,readerX:20,readerY:570,readerWidth:980,readerHeight:180});
+  b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});b.textPlaceMode({on:true,game:'1'});
+  const shown=()=>{const n=document.querySelector('.megulit-hook-reader .megulit-cn-output');if(!n||!n.textContent.trim())return '';for(let e=n;e;e=e.parentElement){const s=getComputedStyle(e);if(s.visibility==='hidden'||s.display==='none'||Number(s.opacity)<.05)return '';}return n.textContent.trim();};
+  const out=[];
+  for(const [i,step] of steps.entries()){for(const m of step)send(m);
+   if(i===1){send({hookActive:true,hookSource:'午前５時',hookSequence:1,hookSourceOrigin:'web',hookSourceEngine:'alicesoft',hookSourceLine:1});await wait(300);b.deliverBackfill('午前５時','上午5：00','better',{source:'machine',target:'zh'});await wait(700);}
+   else await wait(120);
+   out.push(shown());}
+  return out;
+ },{profile,steps});
+ await page.close();
+ assert.equal(seen[1],'上午5：00');
+ assert.equal(seen[2],'','its line is cleared');
+ assert.equal(seen[4],'','a line that came and went without its text');
+ assert.equal(seen[6],'','and another');
 });

@@ -9,6 +9,7 @@
 // own .ain (services/original-engines/system4-hll.cjs), written into the control file by core/alice-draw.cjs:
 //     #alice parts <library> n=<functions> text=<i> alpha=<i> getalpha=<i> release=<i> x=<i>[f] y=<i>[f] w=<i>[f] h=<i>[f]
 //     #alice log <library> n=<functions> add=<i>
+// (`show=<i> parent=<i>` as well where the library can say whether a part is on the screen)
 // (an `f` after a number: the function returns a float). Nothing here is an address of one build.
 // The games before that (2004 to 2006) carry each library as a DLL that exports its functions by name; there the two lines
 // only name the DLLs:
@@ -23,6 +24,9 @@
 //     #alice view <library> n=<functions> text=<i>
 // The games of 2007 to 2010 give every character a sprite of its own, through functions a DLL exports by name:
 //     #alice sprite <library> n=<functions>
+// Every game but System 3.x: the captions of its choices, out of its scenario, as 16-bit hashes of 4 hex digits each. A text the
+// game draws that is one of them is told with its place, and stays the game's:
+//     #alice choices <hashes>
 #pragma once
 #include <cstdint>
 #include <cstdlib>
@@ -30,8 +34,8 @@
 namespace AliceDrawSig
 {
   struct Seg { uint32_t va; const uint8_t *b; uint32_t n; };
-  enum Role { R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, R_ADD, R_COUNT };
-  inline const char *const RoleName[R_COUNT] = {"text", "alpha", "getalpha", "release", "x", "y", "w", "h", "add"};
+  enum Role { R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, R_ADD, R_SHOW, R_PARENT, R_COUNT };
+  inline const char *const RoleName[R_COUNT] = {"text", "alpha", "getalpha", "release", "x", "y", "w", "h", "add", "show", "parent"};
   enum Kind { K_PARTS, K_LOG, K_SACT, K_SACTLOG, K_GDI, K_VIEW, K_SPRITE, K_COUNT };
   struct Lib { bool set; char name[40]; int count; int fn[R_COUNT]; bool real[R_COUNT]; };
   struct Win { int x, y, w, h; uint32_t site; };
@@ -122,6 +126,37 @@ namespace AliceDrawSig
     }
     c.win[c.wins++] = {v[0], v[1], v[2], v[3], site};
   }
+  // ---- the captions of the game's choices ----
+  // the bits are only ever set: a process is one game, and the game's thread reads while the watcher parses
+  static uint8_t Captions[8192];
+  enum { MaxCaption = 120 };
+  inline uint32_t CaptionHash(const uint8_t *s, int n)
+  {
+    uint32_t h = 0x811c9dc5;
+    for (int i = 0; i < n; i++) h = (h ^ s[i]) * 0x01000193;
+    return ((h >> 16) ^ h) & 0xffff;
+  }
+  inline void CaptionLine(const char *q, const char *end)
+  {
+    for (; end - q >= 4; q += 4)
+    {
+      uint32_t v = 0;
+      for (int i = 0; i < 4; i++) { const int d = q[i] >= '0' && q[i] <= '9' ? q[i] - '0' : q[i] >= 'a' && q[i] <= 'f' ? q[i] - 'a' + 10 : -1; if (d < 0) return; v = v << 4 | (uint32_t)d; }
+      Captions[v >> 3] |= (uint8_t)(1 << (v & 7));
+    }
+  }
+  // whether a drawn text may be a caption (MeguLit has them whole); blanks around it are the game's own indent
+  inline bool IsCaption(const char *text, int n)
+  {
+    const uint8_t *s = (const uint8_t *)text, *e = s + n;
+    if (n < 1 || n > MaxCaption) return false;
+    for (;;) { if (s < e && *s == ' ') s++; else if (e - s >= 2 && s[0] == 0x81 && s[1] == 0x40) s += 2; else break; }
+    int last = 0;
+    for (int i = 0; s + i < e;) { const int c = s[i] >= 0x81 && (s[i] < 0xa0 || s[i] >= 0xe0) && s + i + 1 < e ? 2 : 1; if (!(c == 1 && s[i] == ' ') && !(c == 2 && s[i] == 0x81 && s[i + 1] == 0x40)) last = i + c; i += c; }
+    if (!last) return false;
+    const uint32_t h = CaptionHash(s, last);
+    return Captions[h >> 3] >> (h & 7) & 1;
+  }
   // the control file's text as ASCII (anything else is '?'); false when there is no #cfg line
   inline bool ParseControl(const char *text, size_t len, Control &c)
   {
@@ -148,6 +183,7 @@ namespace AliceDrawSig
         }
       }
       else if (Word(p, e, "#alice window ", &q)) WinLine(q, e, c);
+      else if (Word(p, e, "#alice choices ", &q)) CaptionLine(q, e);
       else LibLine(p, e, c);
       p = e;
       while (p < end && (*p == '\r' || *p == '\n')) p++;
