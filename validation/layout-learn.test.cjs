@@ -38,7 +38,9 @@ const cellsOf = (text, g = GAME) => wrap(text, g).flatMap((row, k) => row.map((c
 
 function rig({profile = {placement: {calibrateThenHide: true}}, threads = [{id: 'a', name: 'stream', selected: true, embeddable: true}], storage = null} = {}) {
   const sent = [], events = [], traces = [], reads = [];
-  const hook = new HookNative({native: __dirname, hook: __dirname, logs: 'Z:/no-fixture-log'}, m => events.push(m), () => {}, () => 1000);
+  /* cells for the reader's unpainted copy of a line the game draws */
+  const unpainted = new Set();
+  const hook = new HookNative({native: __dirname, hook: __dirname, logs: 'Z:/no-fixture-log'}, m => { events.push(m); if (m?.type === 'hookCharRects' && hook.state.hookGameLinePlaced === true) unpainted.add(m); }, () => {}, () => 1000);
   clearInterval(hook.timer);
   hook.send = m => sent.push(m); hook.trace = t => traces.push(t);
   hook.setProfile(Profiles.profileFor({settings: profile}).layers ? {...Profiles.profileFor({}), placement: {...Profiles.profileFor({}).placement, ...profile.placement}} : Profiles.profileFor({}));
@@ -58,12 +60,12 @@ function rig({profile = {placement: {calibrateThenHide: true}}, threads = [{id: 
     if (!hidden && reads.at(-1) === text.replace(/\n/g, '')) hook.layoutRows(read || reading(text, g, shift));
     if (hidden) for (let i = 0; i < 4 && reads.at(-1) === text.replace(/\n/g, '') && hook.layoutLearn?.held; i++) hook.layoutRows(left || {type: 'layoutRows', source: text, cw: g.client[0], ch: g.client[1], rows: null, reason: 'no text'});
     if (hidden) for (let i = 0; i < 4 && reads.at(-1) === text.replace(/\n/g, '') && hook.layoutLearn?.giving; i++) hook.layoutRows(back || reading(text, g, shift));
-    return {hidden, placed: events.filter(e => e && e.type === 'hookCharRects' && e.engine === 'layout').at(-1)};
+    return {hidden, placed: events.filter(e => e && e.type === 'hookCharRects' && e.engine === 'layout' && !unpainted.has(e)).at(-1)};
   };
   /* does the reader keep off the line on screen (hookGameDraws) */
   const aside = () => hook.state.hookGameDraws === true;
   return {hook, sent, events, traces, reads, game, resize, aside, switches: () => sent.filter(m => m.type === 'enable' || m.type === 'disable'),
-    placed: () => events.filter(e => e && e.type === 'hookCharRects' && e.engine === 'layout')};
+    placed: () => events.filter(e => e && e.type === 'hookCharRects' && e.engine === 'layout' && !unpainted.has(e)), over: () => [...unpainted]};
 }
 
 test('the key is off in the kernel: a game without it is hidden from the first line and nothing is read or laid out', () => {
@@ -374,18 +376,52 @@ test('the line a hide took away is the game\'s again when the hide goes off, see
   assert.equal(r.switches().length, at + 2, 'not tried again');
 });
 
-/* 乙女理論とその周辺 -Bon Voyage-（少女理论及其周边）: its lines were written back blank; after Alt+H the box of the current line was empty */
-test('a hide whose line does not come back when it goes off is not used: Alt+H never leaves the player before an empty box', () => {
-  const blank = t => ({type: 'layoutRows', source: t, cw: 1280, ch: 720, rows: null, reason: 'no text'});
+/* 乙女理論とその周辺 -Bon Voyage-（少女理论及其周边）, サクラノ詩 -櫻の森の上を舞う-（樱之诗）: a line written back blank stays blank after the hide went off;
+   the game draws again with its next line. On サクラノ詩 that one line ended the hide for the run and, stored, for every start after it */
+const lost = t => ({type: 'layoutRows', source: t, cw: 1280, ch: 720, rows: null, reason: 'no text'});
+const other = t => ({...reading('SAVELOADAUTOSKIP', {...GAME, x0: 700, y0: 500, em: 14}), source: t});
+for (const [name, back] of [['nothing', lost], ['other rows of the picture', other]])
+  test('a line that does not come back when the hide goes off (' + name + ' read): the reader keeps it, the hide stays, nothing is stored against it', () => {
+    let stored = null; const storage = {load: () => stored, save: l => { stored = l && {...l}; }};
+    let r = rig({storage}); r.game(LINES[0]); r.game(LINES[1]);
+    assert.equal(r.game(LINES[2], undefined, GAME, null, null, back(LINES[2])).placed?.text, LINES[2], 'the one line that is blank in the game is drawn by the reader');
+    assert.equal(r.aside(), false);
+    const n = r.switches().length;
+    for (const text of [...LINES, ...LINES]) { const g = r.game(text); assert.equal(g.hidden, true, text); assert.equal(g.placed.text, text); assert.equal(r.aside(), false); }
+    assert.equal(r.switches().length, n, 'not tried again in this run');
+    assert.equal(r.events.filter(e => e && e.hookNotice).length, 0);
+    assert.equal(stored.returns, undefined);
+    r = rig({storage}); assert.equal(r.game(LINES[0]).hidden, true, 'and hidden from the first line of the next start');
+  });
+test('a verdict against the hide that an earlier version stored is dropped', () => {
   let stored = null; const storage = {load: () => stored, save: l => { stored = l && {...l}; }};
-  let r = rig({storage}); r.game(LINES[0]); r.game(LINES[1]);
-  assert.equal(r.game(LINES[2], undefined, GAME, null, null, blank(LINES[2])).placed?.text, LINES[2], 'the one line that is blank in the game is drawn by the reader');
-  assert.equal(r.aside(), false);
-  for (const text of LINES) assert.equal(r.game(text).hidden, false, 'from the next line on the game draws its text');
-  assert.equal(r.events.filter(e => e && e.hookNotice).length, 1, 'said once');
-  assert.equal(stored.returns, false);
-  r = rig({storage}); for (const text of LINES) assert.equal(r.game(text).hidden, false, 'nor is it tried on the next start');
-  assert.deepEqual(r.placed(), []);
+  const a = rig({storage}); a.game(LINES[0]); a.game(LINES[1]); stored = {...stored, returns: false};
+  const r = rig({storage}), g = r.game(LINES[2]); assert.equal(g.hidden, true); assert.equal(g.placed?.text, LINES[2]); assert.equal(stored.returns, true, 'seen anew');
+});
+
+test('a game given up on after a line it hid: the next lines are the game\'s alone; the reader\'s copy lies unpainted on its characters, for lookups', () => {
+  for (const drawSkipped of [0, 40]) {
+    const r = rig({threads: [{id: 'a', name: 'stream', selected: true, embeddable: true, drawSkipped}]}); r.game(LINES[0]); r.game(LINES[1]); r.game(LINES[2]);
+    r.hook.layoutLearn.layout.returns = undefined; r.hook.layoutLearn.state = 'off'; r.hook.configure(r.hook.preferences, r.hook.windowState);
+    assert.equal(r.switches().at(-1).type, 'disable'); assert.equal(r.aside(), false, 'the line that was hidden stays the reader\'s');
+    r.hook.state = {...r.hook.state, hookSequence: 9}; r.hook.layoutLine(LINES[4]);
+    if (drawSkipped) { assert.equal(r.aside(), false, 'a hook that may go on leaving the text out: until the game was seen drawing'); continue; }
+    assert.equal(r.aside(), true, 'one Japanese line on screen'); assert.equal(r.hook.state.hookGameLinePlaced, true); assert.equal(r.hook.state.hookTranslationApart, '');
+    const at = r.over().at(-1); assert.equal(at.text, LINES[4]); cellsOf(LINES[4]).forEach(([x, y], i) => assert.ok(Math.abs(at.rects[i][0] - x) <= 2 && Math.abs(at.rects[i][1] - y) <= 2));
+  }
+  const css = fs.readFileSync(path.join(__dirname, '../web/reader/modules/gal.js'), 'utf8');
+  assert.match(css, /megulit-game-line-placed \.sentence-window[^{]*\.char-token \{ -webkit-text-fill-color:transparent!important/);
+});
+
+test('a hidden line is written in the colour the game was seen to write in; more than one colour says none', () => {
+  const ink = (text, c) => { const m = reading(text), flip = s => [...s].map(v => v === '1' ? '0' : '1').join('');
+    for (const row of m.rows) row.cores = [{ink: row.ink, from: row.from, cols: flip(row.cols), colour: [240, 240, 230]}, {ink: row.ink, from: row.from, cols: row.cols, colour: c}]; return m; };
+  const styles = r => r.events.filter(e => e?.type === 'lineStyleSample');
+  let r = rig(); r.game(LINES[0], undefined, GAME, ink(LINES[0], [8, 6, 7])); r.game(LINES[1], undefined, GAME, ink(LINES[1], [10, 8, 8]));
+  assert.equal(r.game(LINES[2]).hidden, true);
+  assert.deepEqual([styles(r).at(-1)?.text, styles(r).at(-1)?.style], [LINES[2], {fill: '#080607', alpha: 1, own: true, edge: '#ffffff', edgeAlpha: 1}], 'black text, with the outline dark text gets');
+  r = rig(); r.game(LINES[0], undefined, GAME, ink(LINES[0], [8, 6, 7])); r.game(LINES[1], undefined, GAME, ink(LINES[1], [90, 120, 250]));
+  assert.equal(r.game(LINES[2]).hidden, true); assert.deepEqual(styles(r), []);
 });
 
 test('a hide that does not reach the game\'s text, or only some of its characters: never a line of the reader over it, the game keeps its text', () => {
@@ -503,4 +539,23 @@ test('a hidden line nobody has read off the picture yet is drawn after a moment,
     assert.equal(r.aside(), false, 'one whole line is on the screen'); assert.equal(r.placed().at(-1)?.text, text);
   }
   r.hook.layoutRows(reading(LINES[4])); assert.equal(r.aside(), true, 'the hide did not reach it: the game\'s line alone');
+});
+
+/* サクラノ詩 -櫻の森の上を舞う-（樱之诗）, live 2026-12-25 */
+test('a page the engine adds to 0.4 s later: the hide does not come back on between its two halves', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const r = rig(); r.game(LINES[0]); r.game(LINES[1]); r.game(LINES[2]); assert.equal(r.switches().at(-1).type, 'enable');
+  r.hook.pageAdds = r.hook.identity; r.hook.layoutLearn.through = true; r.hook.layoutSync(false); assert.equal(r.switches().at(-1).type, 'disable');
+  const line = text => { r.hook.state = {...r.hook.state, hookSequence: r.hook.state.hookSequence + 1}; r.hook.layoutLine(text); };
+  r.hook.layoutLearn.through = false; r.hook.layoutResume = true; line(LINES[3]);
+  t.mock.timers.tick(400); assert.equal(r.switches().at(-1).type, 'disable', 'the second half is the game\'s as well'); line(LINES[3] + '\n' + LINES[4]);
+  assert.equal(r.aside(), true, 'one Japanese text on the screen');
+  t.mock.timers.tick(1000); assert.equal(r.switches().at(-1).type, 'enable', 'the lines after it are hidden');
+});
+
+test('a game that does not draw the blank before a paragraph: seen on a line of two rows, and kept with the layout', () => {
+  let stored = null; const r = rig({storage: {load: () => null, save: l => { stored = l; }}}); r.hook.cameIndented = true;
+  r.game(LINES[1]); r.game(LINES[2]); r.game(LINES[1]); assert.equal(stored?.flush, true);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'flush-')), key = 'b'.repeat(64);
+  auto.layoutStore(root, key, stored); assert.equal(auto.layoutLoad(root, key)?.flush, true); fs.rmSync(root, {recursive: true, force: true});
 });

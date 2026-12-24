@@ -105,6 +105,20 @@ test('a page of columns: characters in their cells, readings right of the words,
   } finally { await browser.close(); }
 });
 
+test('every column has readings of one size, the first one too, though nothing stands on its right', { skip: !chromium }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', args: ['--mute-audio'] });
+  try {
+    const page = await open(browser), text = '選択を消極は選択だったのだがそこに選択があった。';
+    /* one line over two columns: the same word in the first and in the second */
+    const rects = [...text].map((c, i) => column(text.slice(0, 13), i < 13 ? 0 : 1)[i % 13]);
+    await page.evaluate(text => { const old = window.__megulitChinese.localTokenize; window.__megulitChinese.localTokenize = async t => t !== text ? old(t) : [['選択', 'せんたく'], ['を', ''], ['消極', 'しょうきょく'], ['は', ''], ['選択', 'せんたく'], ['だったのだがそこに', ''], ['選択', 'せんたく'], ['があった。', '']].map(([surface, reading]) => ({ surface, reading, pos: '名詞', source: 'SudachiDict Full' })); }, text);
+    const got = await show(page, [{ id: 'n2system:9', text, vertical: true, rects }], '');
+    assert.equal(got.readings.length, 4);
+    assert.ok(new Set(got.readings.map(r => Math.round(r.base[0]))).size === 2, 'both columns have readings: ' + JSON.stringify(got.readings));
+    assert.deepEqual([...new Set(got.readings.map(r => r.size))].length, 1, JSON.stringify(got.readings.map(r => [r.reading, r.size])));
+  } finally { await browser.close(); }
+});
+
 test('a translation longer than the room left of the columns shows what fits and scrolls for the rest', { skip: !chromium }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', args: ['--mute-audio'] });
   try {
