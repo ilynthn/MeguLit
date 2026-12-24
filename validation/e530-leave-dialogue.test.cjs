@@ -18,6 +18,20 @@ test('labels that arrive with the line do not count after a new line',()=>{const
  assert.equal(f.threads([sel,{id:'b',sample:'Auto'},{id:'c',sample:'Skip'},{id:'d',sample:'Save'}]),false);});
 test('leaveLabel and the side-by-side switch',()=>{assert.equal(HookNative.leaveLabel('タイトルメニュー'),true);assert.equal(HookNative.leaveLabel('12:30'),false);assert.equal(HookNative.leaveLabel('「そうだね」'),false);
  assert.match(fs.readFileSync(path.join(__dirname,'..','desktop','src','main.rs'),'utf8'),/MEGULIT_SIDE_BY_SIDE/);});
+test('a page the engine says it has not cleared is not left while its options are being read',()=>{
+ /* KAG3 options page: the text stream is silent as long as the player thinks, and the options' own characters are the only thing the other
+    streams carried */
+ const Profiles=require('../core/profiles/index.cjs'),TP=require('../core/text-paths.cjs');
+ const say=(f,line,text)=>f.h.charRects(TP.formatChars({engine:'krkr',line,hidden:!!text,sw:640,sh:480,rects:[...text].map((c,i)=>[24+i*20,30,20,24]),text}));
+ const option=(f,i,text)=>f.h.charRects(TP.formatChars({engine:'krkr',line:i+1,hidden:false,sw:640,sh:480,rects:[...text].map((c,k)=>[24+k*20,60+i*30,20,24]),role:'choice',id:'L0:'+i,text}));
+ const read=f=>{for(const sample of ['海を見','を見','行く','を見に行','行く','を見']){f.tick(4000);f.threads([sel,{id:'k',sample}]);}};
+ const start=()=>{const f=fixture();f.h.profile=Profiles.profileFor({engine:'kirikiri'});f.h.lastSource='どちらへ行こうか。';f.h.lastSourceAt=1000;say(f,10,'どちらへ行こうか。');option(f,0,'海を見に行く');option(f,1,'山を見に行く');return f;};
+ const f=start();read(f);assert.equal(f.cleared(),false);assert.equal(f.h.lastSource,'どちらへ行こうか。');
+ /* the game cleared it and went on to a menu: inferred as before */
+ say(f,10,'');read(f);assert.equal(f.cleared(),true);
+ /* another line stands: it says nothing about the one the reader shows */
+ const g=start();say(g,11,'朝だ。');read(g);assert.equal(g.cleared(),true);
+});
 test('KEMCO: the page its message component still reports is not left while menu strings change elsewhere',()=>{
  /* レイジングループ in learning mode: the drawn line went 12 s after it came, because other TextMeshes carried debug menu strings */
  const {UnityKemcoSource,PREFIX,SHA}=require('../core/unity-kemco-source.cjs'),owner={pid:42,started:'638000000000000000'};
