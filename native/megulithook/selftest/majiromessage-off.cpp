@@ -115,6 +115,7 @@ static std::string Composed;
 static void __cdecl Invalidate(uintptr_t page, int *rect) { char at[64]; sprintf_s(at, "%dx%d(%d,%d,%d,%d)", ((int *)page)[0], ((int *)page)[1], rect[0], rect[1], rect[2], rect[3]); Composed += at; }
 // The scripts draw a line on a page nothing shows and copy it (with its outline) onto one that is shown. Closed GAME, Strawberry Feels
 static int __cdecl FitsBoth(uintptr_t, int *, uintptr_t, int *) { return 0; }
+static void Fresh() { MajiroBody::Said.clear(); MajiroBody::LogAt = 0; }
 static void Copying(int *sprite, int *shownBy) {
  static std::vector<unsigned> ink(400 * 100), window(400 * 100, 7u); static int hidden[17] = {400, 100, 1600}, shown[17] = {400, 100, 1600};
  *(unsigned **)((char *)hidden + 0x28) = ink.data(); *(unsigned **)((char *)shown + 0x28) = window.data();
@@ -127,20 +128,23 @@ static void Copying(int *sprite, int *shownBy) {
   MajiroLayers::ChangeHook((uintptr_t)shown, to); };
  auto count = [&](unsigned color) { int n = 0; for (unsigned p : window) n += p == color; return n; };
  const char *line = "\x89\xc4\x81\x42"; InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::Clear(); Lines.clear();
- MajiroBody::Message(line); Check(!Draw(line, 20, 10, hidden) && MajiroBody::Page.empty(), "a page that was never copied has no known place: the game's");
+ (Fresh(), MajiroBody::Message(line)); Check(!Draw(line, 20, 10, hidden) && MajiroBody::Page.empty(), "a page that was never copied has no known place: the game's");
  copy(0, 0, 400, 60, 0, 30, 9); Check(count(9) == 400 * 60, "a line the reader does not have is copied as ever");
  std::fill(window.begin(), window.end(), 7u); MajiroBody::Clear(); Lines.clear();
- MajiroBody::Message(line); Check(!Draw(line, 20, 10, hidden) && Lines.size() == 1 && Lines[0].find("body=") != std::string::npos && Lines[0].find("canvas=1024,768 size=24 color=ffddeeff pen=220,640,24;244,640,24") != std::string::npos, "its place is where the copy ends up; the engine keeps its real glyphs");
+ (Fresh(), MajiroBody::Message(line)); Check(!Draw(line, 20, 10, hidden) && Lines.size() == 1 && Lines[0].find("body=") != std::string::npos && Lines[0].find("canvas=1024,768 size=24 color=ffddeeff pen=220,640,24;244,640,24") != std::string::npos, "its place is where the copy ends up; the engine keeps its real glyphs");
  copy(10, 0, 40, 60, 10, 30, 8); copy(10, 0, 80, 60, 10, 30, 9);
  Check(count(7) == 400 * 100 && MajiroBody::Copied.size() == 1, "the copy is left out as it is typed, the window keeps its own picture");
  copy(300, 70, 20, 20, 300, 80, 5); Check(count(5) == 400, "a copy of a part without the line goes through");
  InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack();
  Check(count(9) == 80 * 60 && Lines.back().find("restored=") != std::string::npos, "the hide off: the line is back as the scripts made it");
  copy(10, 0, 80, 60, 10, 30, 4); Check(count(4) == 80 * 60, "and later copies are the game's");
+ // the page is copied somewhere else (the backlog, a page of its own): not the place that was said
+ InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::Clear(); std::fill(window.begin(), window.end(), 7u); Fresh(); MajiroBody::Message(line); Draw(line, 20, 10, hidden); copy(0, 0, 400, 60, 0, 0, 3);
+ Check(count(3) == 400 * 60, "a copy to another place goes through"); copy(0, 0, 400, 60, 0, 30, 9); InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack();
  // a row from before the hide on the same page stays when the next one is hidden
- MajiroBody::Clear(); std::fill(window.begin(), window.end(), 7u); MajiroBody::Message(line); Draw(line, 20, 10, hidden, processStartAddress + 0x1f559);
- InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::Message(line); Draw(line, 20, 50, hidden); copy(0, 0, 400, 80, 0, 0, 9);
- Check(count(9) > 40 * 20 && count(9) < 60 * 30 && window[12 * 400 + 30] == 9 && window[60 * 400 + 30] == 7, "a row the reader never had stays the game's inside the same copy");
+ MajiroBody::Clear(); std::fill(window.begin(), window.end(), 7u); (Fresh(), MajiroBody::Message(line)); Draw(line, 20, 10, hidden, processStartAddress + 0x1f559);
+ InterlockedExchange(&MajiroBody::Hide, 1); (Fresh(), MajiroBody::Message(line)); Draw(line, 20, 40, hidden); copy(0, 0, 400, 70, 0, 30, 9);
+ Check(count(9) > 40 * 20 && count(9) < 60 * 30 && window[42 * 400 + 30] == 9 && window[80 * 400 + 30] == 7, "a row the reader never had stays the game's inside the same copy");
  MajiroBody::Clear(); MajiroLayers::OnCopy = nullptr; MajiroLayers::OnChange = nullptr; MajiroLayers::ClipOriginal = nullptr; MajiroLayers::ChangeOriginal = nullptr;
  sprite[0] = (int)shownBy;
 }
@@ -151,19 +155,19 @@ static void Layers() {
  put(text, page, 0, 0, 1024, 768, 0, 520, whole); put(whole, box, 0, 0, 900, 200, 60, 540, name); put(name, plate, 0, 0, 300, 47, 60, 500, nullptr);
  const char *line = "\x89\xc4\x81\x42"; auto said = [&](const char *places) { return Lines.size() && Lines.back().find(places) != std::string::npos; };
  MajiroLayers::Known = {(uintptr_t)&list, (uintptr_t)&Invalidate, 0, 0x1c}; MajiroBody::Draw = (uintptr_t)&StringDraw; MajiroBody::Odd = false; Lines.clear();
- MajiroBody::Message(line); Check(Draw(line, 100, 60, page) && said("canvas=1024,768 size=24 color=ffddeeff pen=100,580,24;124,580,24"), "a page of the screen's size that stands lower: the places are where the player sees them");
+ (Fresh(), MajiroBody::Message(line)); Check(Draw(line, 100, 60, page) && said("canvas=1024,768 size=24 color=ffddeeff pen=100,580,24;124,580,24"), "a page of the screen's size that stands lower: the places are where the player sees them");
  Painted.clear(); Composed.clear(); InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack();
  Check(Painted == "\x89\xc4\x81\x42@100,60" && Composed == "1024x768(0,0,1024,768)", "the hide off: the line goes back on its own page, and the engine puts that page on the screen again");
  InterlockedExchange(&MajiroBody::Hide, 1);
- MajiroBody::Message(line); Check(Draw(line, 40, 20, box) && said("canvas=1024,768 size=24 color=ffddeeff pen=100,560,24"), "a page as large as the text window has its place too");
- MajiroBody::Message(line); Check(!Draw(line, 10, 10, plate), "the speaker's plate stays the game's");
+ (Fresh(), MajiroBody::Message(line)); Check(Draw(line, 40, 20, box) && said("canvas=1024,768 size=24 color=ffddeeff pen=100,560,24"), "a page as large as the text window has its place too");
+ (Fresh(), MajiroBody::Message(line)); Check(!Draw(line, 10, 10, plate), "the speaker's plate stays the game's");
  const char *said2 = "\x8f\x74\x81\x42\x89\xc4\x81\x42"; MajiroBody::Clear(); MajiroBody::Message(said2);
  Check(!Draw("\x8f\x74\x81\x42", 10, 10, plate) && Draw(line, 40, 20, box) && said("body=") && said("pen=100,560,24"), "and the line that follows the speaker on the plate is still left out");
- text[0x18 / 4] = text[0x1c / 4] = 100000; text[0x4c / 4] = 5; text[0x58 / 4] = 400; text[2] = 10; MajiroBody::Message(line);
+ text[0x18 / 4] = text[0x1c / 4] = 100000; text[0x4c / 4] = 5; text[0x58 / 4] = 400; text[2] = 10; (Fresh(), MajiroBody::Message(line));
  Check(Draw(line, 100, 60, page) && said("pen=105,450,24"), "a sprite not shown yet: where the script puts it, from its own corner of the page");
- text[0x3ac / 4] = 1; MajiroBody::Message(line); Check(!Draw(line, 100, 60, page), "a turned or scaled one: its places are not known, the game draws");
- text[0] = 0; MajiroBody::Message(line); Check(!Draw(line, 100, 60, page), "a page nothing shows: the game draws");
- MajiroBody::Message(line); Check(Draw(line, 100, 600) && said("pen=100,600,24"), "the screen's own page is where it says");
+ text[0x3ac / 4] = 1; (Fresh(), MajiroBody::Message(line)); Check(!Draw(line, 100, 60, page), "a turned or scaled one: its places are not known, the game draws");
+ text[0] = 0; (Fresh(), MajiroBody::Message(line)); Check(!Draw(line, 100, 60, page), "a page nothing shows: the game draws");
+ (Fresh(), MajiroBody::Message(line)); Check(Draw(line, 100, 600) && said("pen=100,600,24"), "the screen's own page is where it says");
  Copying(list, page);
  MajiroLayers::Known = {}; MajiroBody::Draw = 0; MajiroBody::Clear();
  // the two script functions, found by the names in their error messages
@@ -216,6 +220,14 @@ static void Body() {
  InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); Check(Painted.empty(), "a page the script has cleared stays cleared");
  InterlockedExchange(&MajiroBody::Hide, 1); MajiroBody::Draw = 0;
  Layers();
+ // the backlog: rows the player has read, drawn through proc in other places
+ Fresh(); MajiroBody::Clear(); const char *one = "\x89\xc4\x81\x42", *two = "\x8a\x43\x81\x42", *before = "\x90\xc2\x81\x42", *named = "\x94\xfc\x97\xa2\n\x8a\x43\x81\x42";
+ MajiroBody::Message(one); Check(Draw(one, 100, 600), "a line"); MajiroBody::Message(two); Check(Draw(two, 100, 600), "the next one"); Lines.clear();
+ MajiroBody::Message(named); Check(!Draw("\x94\xfc\x97\xa2", 60, 400) && !Draw(two, 60, 440), "the backlog's row of it, the speaker joined to it, is the game's");
+ MajiroBody::Message(one); Check(!Draw(one, 60, 300), "and the row above"); MajiroBody::Message(before); Check(!Draw(before, 60, 200) && Lines.empty(), "and one from before the hide that comes with them");
+ MajiroBody::Message(two); Check(Draw(two, 100, 600), "back in the dialogue the line is left out again");
+ MajiroBody::Message(one); Check(Draw(one, 100, 600), "a line that is said twice too");
+ Fresh();
  root = nullptr; MajiroBody::Message("\x89\xc4\x81\x42"); Check(!Draw("\x89\xc4\x81\x42", 100, 600), "no screen to measure against: nothing is hidden");
  InterlockedExchange(&MajiroBody::Hide, 0); Keep = nullptr;
  // call root() ; mov [ebp+44h],eax   and   root: mov eax,[43000c] ; ret

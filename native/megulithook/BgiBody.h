@@ -192,6 +192,9 @@ typedef int(__fastcall *OwnDrawFn)(std::uintptr_t window, int, long *out, long x
 static int CallDraw(std::uintptr_t window, long *out, long x, long y, std::uintptr_t image, int mode, int fade) {
   return Own ? ((OwnDrawFn)DrawOriginal)(window, 0, out, x, y, image, mode, fade) : ((DrawFn)DrawOriginal)(window, out, x, y, image, mode, fade);
 }
+// a build none of the text hooks knows (Early): the message as it is laid out is its dialogue stream (BgiDraw.h opens it)
+static void(__cdecl *Voice)(const char *) = nullptr;
+static void Tell(const std::vector<Cell> &cells) { if (!Voice || cells.empty()) return; std::string text; for (const Cell &c : cells) text += CharOf(c.code); Voice(text.c_str()); }
 static std::vector<Cell> Waiting; static int Width = 0, Height = 0; // the message whose place is not known yet
 static bool Before(std::uintptr_t window, std::uintptr_t image) {
   const std::uintptr_t node = image - 0x20; bool ours = false;
@@ -201,7 +204,7 @@ static bool Before(std::uintptr_t window, std::uintptr_t image) {
     if (!Take(node, &cells)) return false;
     const bool known = (Hide || EngineBody::Waits) && host_connected && Whole(cells) && ScreenSafe(&Width, &Height);
     Hidden = Hide && known; // the whole message is hidden, or none of it
-    if (known) { Serial++; Waiting.swap(cells); } else Waiting.clear();
+    if (known) { Serial++; Waiting.swap(cells); } else { Waiting.clear(); Tell(cells); }
     Window = window;
   }
   return Hidden;
@@ -209,7 +212,7 @@ static bool Before(std::uintptr_t window, std::uintptr_t image) {
 static void After(const long *out, long x, long y) {
   if (Waiting.empty()) return;
   std::vector<Cell> cells; cells.swap(Waiting);
-  Say(cells, out[0] - x, out[1] - y, Width, Height);
+  Say(cells, out[0] - x, out[1] - y, Width, Height); Tell(cells);
 }
 // what a hidden glyph looks like: the engine's picture {pixels, bytes a row, width, height, format, bytes a pixel}, its pixels copied (the
 // node is freed when the message is done), and the arguments it was drawn with

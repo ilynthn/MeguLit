@@ -106,6 +106,11 @@ int main(){
   Logs.clear();Chain m;for(int i=0;i<20;i++)m.Add(0x82a0,i%18*34,i/18*45,68,51);m.Type();
   Check(Logs.size()==2&&Count("650,520,34 text=")==1&&Count("pen=684,520,34;718,520,34;140,565,34;174,565,34 text=")==1&&!Count(",68"),"the last character of a record, a row and a message is as wide as the others");m.Free();
   Logs.clear();Chain n;n.Add(0x82a2,0,0,68,51);n.Type();Check(Count("pen=140,520,34 text=")==1,"so is a message of one character");n.Free();}
+ {// a build without a text hook: the message goes to the host as the layer's own stream, hidden or not
+  static std::vector<std::string> Heard;BgiBody::Voice=[](const char *s){Heard.push_back(s);};
+  {Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type();m.Free();}InterlockedExchange(&BgiBody::Hide,0);{Chain m;m.Add(0x82a2,0,0);m.Type();m.Free();}InterlockedExchange(&BgiBody::Hide,1);
+  {Chain name;name.Add(0x8ae7,0,0);name.Free();}BgiBody::Voice=nullptr;
+  Check(Heard.size()==2&&Heard[0]=="\xe3\x81\x82\xe3\x81\x84"&&Heard[1]=="\xe3\x81\x84","each message is told once, a name never");}
  {ClearWindow(Window);Reports=0;Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type(0,1);Check(AllHidden(),"the first glyph is left out");Drew.clear();Switch(false);
   Check(Drew.size()==1&&Drew[0].fade==0&&Drew[0].pixel==0xa0&&Reports==1,"switched off while the message is typed: what is there appears at once");
   Drew.clear();m.Type(1);Check(NoneHidden(),"and the rest is typed for all to see");m.Free();

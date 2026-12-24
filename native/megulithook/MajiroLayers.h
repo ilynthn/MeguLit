@@ -15,8 +15,8 @@
 #include "MinHook.h"
 namespace MajiroLayers {
 struct Map { std::uintptr_t list, invalidate, clip; int alpha; };   // alpha: where a page holds the page of its alpha channel, its pixels 0Ch further
-struct Copy { std::uintptr_t from, to; int dx, dy; };
-static Copy Copies[256];                                            // the last copy of every page; the game's thread only
+struct Copy { std::uintptr_t from, to; int dx, dy; unsigned at; };
+static Copy Copies[256]; static unsigned Copying = 0;               // the last copy of a page to another one; the game's thread only
 // a copy between two pages is about to happen, with its two rectangles x,y,w,h ; the page has changed there
 static void (*OnCopy)(std::uintptr_t from, const int *src, std::uintptr_t to, const int *dst) = nullptr;
 static void (*OnChange)(std::uintptr_t page, const int *rect) = nullptr;
@@ -58,14 +58,13 @@ inline Map Find(const unsigned char *image, std::uintptr_t base, size_t lo, size
 typedef int(__cdecl *ClipFn)(std::uintptr_t from, int *src, std::uintptr_t to, int *dst);
 typedef void(__cdecl *ChangeFn)(std::uintptr_t page, int *rect);
 static ClipFn ClipOriginal = nullptr; static ChangeFn ChangeOriginal = nullptr;
-inline Copy *CopyOf(std::uintptr_t from, bool take) {
-  const unsigned at = (unsigned)(from >> 4) * 2654435761u >> 24;
-  for (unsigned i = 0; i < 8; i++) { Copy &c = Copies[(at + i) & 255]; if (c.from == from || (take && !c.from)) return &c; }
-  return take ? &Copies[at] : nullptr;
+static void Remember(std::uintptr_t from, std::uintptr_t to, int dx, int dy) {
+  Copy *old = Copies; for (Copy &c : Copies) { if (c.from == from && c.to == to) { old = &c; break; } if (c.at < old->at) old = &c; }
+  *old = {from, to, dx, dy, ++Copying};
 }
 static int __cdecl ClipHook(std::uintptr_t from, int *src, std::uintptr_t to, int *dst) {
   const int none = ClipOriginal(from, src, to, dst);
-  if (!none && from != to) { *CopyOf(from, true) = {from, to, dst[0] - src[0], dst[1] - src[1]}; if (OnCopy) OnCopy(from, src, to, dst); }
+  if (!none && from != to) { Remember(from, to, dst[0] - src[0], dst[1] - src[1]); if (OnCopy) OnCopy(from, src, to, dst); }
   return none;
 }
 static void __cdecl ChangeHook(std::uintptr_t page, int *rect) { if (OnChange) OnChange(page, rect); ChangeOriginal(page, rect); }
@@ -77,27 +76,31 @@ static bool Watch() {
   return in = MH_EnableHook(change) == MH_OK && MH_EnableHook(clip) == MH_OK;
 }
 // a point of `page` as a point of `screen`; false = nothing shows that part of the page on the screen, or not upright and at its own size
-// `copied`: the page itself is not shown, the scripts copy it onto one that is
-static bool Place(std::uintptr_t page, std::uintptr_t screen, int *x, int *y, bool *copied) {
-  __try {
-    int px = *x, py = *y; *copied = false;
-    for (int depth = 0; depth < 4; depth++) {
-      if (page == screen) { *x = px; *y = py; return true; }
-      const int *s = *(const int *const *)Known.list; int left = 4096;
-      for (; s && left; s = (const int *)s[0x628 / 4], left--)
-        if ((std::uintptr_t)s[0] == page && !s[0x3ac / 4] && px >= s[1] && py >= s[2] && px < s[1] + s[3] && py < s[2] + s[4]) break;
-      if (!s || !left) {
-        const Copy *c = CopyOf(page, false); if (!c) return false;
-        if (!depth) *copied = true;
-        px += c->dx; py += c->dy; page = c->to; continue;
-      }
-      const bool to = s[0x3c / 4] || s[0x18 / 4] == 100000;
-      px += (to ? s[0x4c / 4] + s[0x54 / 4] : s[0x18 / 4]) - s[1];
-      py += (to ? s[0x50 / 4] + s[0x58 / 4] : s[0x1c / 4]) - s[2];
-      page = (std::uintptr_t)s[5];
-    }
-  } __except (EXCEPTION_EXECUTE_HANDLER) {}
-  return false;
+// `by`: the copy that puts it on a page which is shown, when the page itself is not: the last one that does (the backlog of a game may
+// take the same page for its rows, and is gone afterwards)
+static bool Shown(std::uintptr_t page, std::uintptr_t screen, int *x, int *y, const Copy **by, int depth) {
+  if (page == screen) return true;
+  if (depth > 3) return false;
+  const int *s = *(const int *const *)Known.list; int left = 4096;
+  for (; s && left; s = (const int *)s[0x628 / 4], left--)
+    if ((std::uintptr_t)s[0] == page && !s[0x3ac / 4] && *x >= s[1] && *y >= s[2] && *x < s[1] + s[3] && *y < s[2] + s[4]) break;
+  if (s && left) {
+    const bool to = s[0x3c / 4] || s[0x18 / 4] == 100000;
+    *x += (to ? s[0x4c / 4] + s[0x54 / 4] : s[0x18 / 4]) - s[1];
+    *y += (to ? s[0x50 / 4] + s[0x58 / 4] : s[0x1c / 4]) - s[2];
+    return Shown((std::uintptr_t)s[5], screen, x, y, by, depth + 1);
+  }
+  for (unsigned before = ~0u;;) {
+    const Copy *last = nullptr; for (const Copy &c : Copies) if (c.from == page && c.at < before && (!last || c.at > last->at)) last = &c;
+    if (!last) return false;
+    int px = *x + last->dx, py = *y + last->dy; const Copy *deeper = nullptr; before = last->at;
+    if (Shown(last->to, screen, &px, &py, &deeper, depth + 1)) { *x = px; *y = py; *by = last; return true; }
+  }
+}
+static bool Place(std::uintptr_t page, std::uintptr_t screen, int *x, int *y, const Copy **by) {
+  *by = nullptr;
+  __try { int px = *x, py = *y; if (!Shown(page, screen, &px, &py, by, 0)) return false; *x = px; *y = py; return true; }
+  __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 // the engine composes the screen again wherever that page is shown; on the game's thread
 static void Redraw(std::uintptr_t page) {

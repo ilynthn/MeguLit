@@ -28,6 +28,7 @@
 #include "BgiDrawSig.h"
 #include "BgiBody.h"
 #include "MeguLitGdiHideFlags.h"
+#include "BodyStream.h"
 namespace BgiDraw {
 static void *LinkOriginal = nullptr, *FreeOriginal = nullptr;
 static uintptr_t Image = 0, ImageEnd = 0, LinkAt = 0, FreeAt = 0;
@@ -214,10 +215,12 @@ static bool ReadControl(){
  else{if(!Permitted||RoleCount!=count||std::memcmp(Roles,maps,sizeof Roles)){Epoch++;ResetPending();}std::memcpy(Roles,maps,sizeof Roles);RoleCount=count;Permitted=true;}
  LeaveCriticalSection(&Lock);return allowed;
 }
+static volatile LONG Spoken=0;
 static void RefreshControl(){
  const bool found=BgiBody::Found&&FreeAt;EngineBody::Ready("bgi",found);
  const bool body=found&&EngineBody::Control();
  InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);BgiBody::Return();
+ if(BgiBody::Installed&&BgiBody::Own&&!BgiBody::Build.late&&!InterlockedExchange(&Spoken,1)){BgiBody::Voice=BodyStream::Speak;BodyStream::Open();}
  if(BgiBody::Own)MeguLitGdiHide::EngineHides=BgiBody::Hide!=0; // the backlog is made of the same glyphs
  if(BgiBody::Own)EngineBody::KeepText=BgiBody::Hide?"BGI":nullptr; // the later builds' stream can write back: blanks there would be laid out in the text's place
  if(!BgiBody::Own&&ReadControl()&&Install()){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}
@@ -225,7 +228,7 @@ static void RefreshControl(){
 static DWORD WINAPI Watch(void *stop){for(;;){RefreshControl();const DWORD wait=BgiBody::Installed?100:2000;if(stop){if(WaitForSingleObject((HANDLE)stop,wait)==WAIT_OBJECT_0)return 0;}else Sleep(wait);}}
 // called from BGI::attach_function; never fails the engine
 static void Arm(uintptr_t imageBase) {
-  EngineBody::Renew();
+  EngineBody::Renew(); InterlockedExchange(&Spoken, 0);
   if (InterlockedExchange(&Armed, 1)) return;
   InitializeCriticalSection(&Lock);
   __try { if (!FindInImage(imageBase)) return; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }

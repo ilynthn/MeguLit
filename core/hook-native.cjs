@@ -255,6 +255,8 @@ class HookNative{
   if(require('./engine-body.cjs').asked(this.profile)){
    const stream=Profiles.loadEngine(this.profile.engine).bodyStream;
    if(stream)profile.bodyStream=stream;
+   const skip=this.profile.hide?.drawsHidden===true&&Profiles.loadEngine(this.profile.engine).bodySkip;
+   if(skip)include('autoSelectSkip',skip,16);
    if(require('./engine-body.cjs').ownStream(this.profile))include('autoSelectSkip','^(?!'+stream+'$)',16);
   }
   /* a game with a seed or a calibration keeps the streams it was measured on: the hook of the layer's own stream sits in the game
