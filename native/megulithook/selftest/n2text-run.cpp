@@ -58,7 +58,7 @@ struct Fake {
   void Erase(bool on) { W<long>(S.erased, on); }
   void At(long k) { W<long>(P(layout) + S.cur, k); }
 };
-static long Erased;
+static long Erased, Mode;
 static HWND Mine; static bool Away;
 static HWND WINAPI InFront() { return Away ? GetDesktopWindow() : Mine; }
 static Fake *Now;
@@ -84,7 +84,7 @@ static __declspec(naked) void EngineReveal() { __asm { push eax } __asm { call N
 static uintptr_t Reveal(uintptr_t object) { uintptr_t r; __asm { mov eax,object } __asm { call FlatRevealGate } __asm { mov r,eax } return r; }
 static void Flat() {
   S = Offsets(N2TextFlatBuilds[0]); Check(S.ok && S.flat, "the engine of 2008"); if (!S.ok) return;
-  BlitSlot = S.objBlit; OrigBlock = (void *)EngineObject; OrigReveal = (void *)EngineReveal; S.dirty = (std::uint32_t)(uintptr_t)EngineDirty; S.erased = (std::uint32_t)(uintptr_t)&Erased; Erased = 0;
+  BlitSlot = S.objBlit; OrigBlock = (void *)EngineObject; OrigReveal = (void *)EngineReveal; S.dirty = (std::uint32_t)(uintptr_t)EngineDirty; S.erased = (std::uint32_t)(uintptr_t)&Erased; S.mode = (std::uint32_t)(uintptr_t)&Mode; Erased = 0;
   On = 1; Hide = 1; Leaving = false; Move = Throw = false; Lines.clear();
   const uintptr_t own = (uintptr_t)EngineBlit; Fake f; Now = &f; Fake::W(Fake::P(f.object) + S.objBlit, own); const uintptr_t o = Fake::P(f.object), L = Fake::P(f.layout);
   for (int k = 0; k < 4; k++) f.Char(k, 0x82a0 + 2 * k, 20 * k, 10); f.Wait(2, 1); Fake::W<long>(L + S.pageBreak + 4 * 2, 1);
@@ -101,11 +101,18 @@ static void Flat() {
   // the script asks for the clear itself
   Fake::W<long>(L + S.pageBreak + 4 * 3, 0); f.At(0); Reveal(o); Fake::W<long>(L + S.asked, 4); OnStep(o); const size_t n = Count("clear "); Fake::W<long>(L + S.asked, -1); OnStep(o); Check(Count("clear ") == n + 1, "2008: a clear the layout asked for");
   f.Free(); Check(Last("gone ") != "", "2008: the block is freed");
+  // a voiced prologue: no click wait, the engine's turn ends with the text; then the player opens the backlog or the quit dialog
+  { Fake g; const uintptr_t po = Fake::P(g.object); Fake::W(po + S.objBlit, own); Fake::W<long>(Fake::P(g.layout) + S.log, 1); g.Char(0, 0x82a0, 0, 10);
+    Reveal(po); const std::string xf = "xf id=" + std::to_string(NextId) + " "; auto stopped = [&] { return Last(xf.c_str()).find(" run=0 ") != std::string::npos; };
+    g.At(1); OnStep(po); Sleep(StoppedMs + 60); Refresh(false); Check(Last(xf.c_str()).find(" talk=1 ") != std::string::npos && !stopped(), "2008: a voiced text without a click wait stands");
+    Mode = MenuMode; Refresh(false); Check(stopped(), "2008: a dialog of the game in front of it: stopped");
+    Mode = WM_KEYDOWN; Refresh(false); Check(!stopped(), "2008: the dialog is closed: the text is back");
+    Mode = MenuMode; OnStep(po); Refresh(false); Check(!stopped(), "2008: a text the menu itself types is not behind it"); Mode = 0; g.Free(); }
 }
 int main() {
   S = Offsets(); if (!S.ok) { printf("FAIL offsets: %s\n", S.why); return 1; }
   InitializeCriticalSection(&Lock); BlitSlot = S.objBlit; OrigBlock = (void *)EngineBlock; S.dirty = (std::uint32_t)(uintptr_t)EngineDirty; Installed = On = 1;
-  S.erased = (std::uint32_t)(uintptr_t)&Erased; Mine = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr); Front = InFront;
+  S.erased = (std::uint32_t)(uintptr_t)&Erased; S.mode = (std::uint32_t)(uintptr_t)&Mode; Mine = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr); Front = InFront;
   const uintptr_t own = (uintptr_t)EngineBlit;
   Fake f; Now = &f; Fake::W(Fake::P(f.object) + S.objBlit, own);
   f.Char(0, 0x82a0, 0, 10); f.Char(1, 0x82a2, 20, 10); f.Wait(2, 1);

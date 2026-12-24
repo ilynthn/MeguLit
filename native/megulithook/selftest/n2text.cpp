@@ -48,7 +48,7 @@ int main() {
     Check(r.ok && r.alpha == 0x18 && r.xform == 0x24 && r.cornerX == 0x80 && r.cornerY == 0x88, "sprite alpha and quad");
     Check(r.ok && r.screenW == 1024 && r.screenH == 576, "the screen the engine composes for");
     Check(r.ok && r.imageW == 8 && r.imageH == 0xc && r.imageBits == 0x28, "image size and pixels");
-    Check(r.ok && r.step - build.base == build.step && r.log == 0xc, "the typewriter's turn and the backlog flag");
+    Check(r.ok && r.step - build.base == build.step && r.log == 0xc && r.mode == (trial ? 0x5c4f40u : 0x5d4040u), "the typewriter's turn, the engine's state and the backlog flag");
     if (trial) {
       { Image x = Load(build); int i = Index(build, build.step); x.data[i][12] ^= 0x10; x.segs[i].b = x.data[i].data();
         Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "typewriter step of another object"), "the trial's step of another object is refused"); }
@@ -104,6 +104,7 @@ int main() {
     Check(r.ok && r.recSprite == 0x50 && r.spriteX == 0xc && r.spriteY == 0x10 && r.spriteImage == 0x24 && r.alpha == 0x14 && r.xform == 0x20 && r.cornerX == 0x80 && r.cornerY == 0x88, "2008: sprites");
     Check(r.ok && r.imageW == 8 && r.imageH == 0xc && r.imageBits == 0x28 && r.screenW == 800 && r.screenH == 600, "2008: images and the screen");
     Check(r.ok && !r.sides, "2008: the look is not read");
+    Check(r.ok && r.mode == 0x566bb8, "2008: the engine's state");
     auto refused = [&](unsigned rva, int at, unsigned char with, const char *why, const char *what) { Image x = Load(build); int i = Index(build, rva); x.data[i][at] = with; x.segs[i].b = x.data[i].data();
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, why), what); };
     refused(build.reveal, 0, 0x90, "no typewriter routine", "2008: another typewriter is refused");
