@@ -215,6 +215,9 @@ function retainers(prev, next, after, tokens, i) {
   return /^(?:一同|一統|一般|屈指|随一)$/.test(surf(next)) || surf(next) === 'の' && /^(?:[者侍士]|武士|家臣|家老|若侍|方々|武芸|重臣|面々)/.test(surf(after));
 }
 const RULES = [
+  /* 今日は止めにする; not 止めに入る, 止めになる, ピン止めにする */
+  { surface: '止め', from: 'とめ', to: 'やめ', alone: true, when: (prev, next, after) =>
+    surf(next) === 'に' && ['する', '致す', 'いたす', 'なさる'].includes(after?.base_form) && (!prev || is(prev, '助詞', '助動詞', '接頭辞', '補助記号') || surf(prev) === 'もう') && !/^[をの]$/.test(surf(prev)) },
   { surface: '身体', from: 'しんたい', to: 'からだ', pitch: [0], alone: true, when: ownBody },
   { surface: '空', from: 'そら', to: 'から', alone: true, when: empty },
   { surface: '表', from: 'ひょう', to: 'おもて', pitch: [3], alone: true, when: outside },
@@ -399,7 +402,8 @@ function holdsFeeling(tokens, i) {
 }
 const byFinger = (before, tool) => before.some((t, k) => surf(t) === 'で' && tool.test(surf(before[k + 1])));
 /* 止める: とめる brings something to a halt (足を止める, 誰か止めて); やめる gives up what one does or was about to do. Only the clear cases are やめる:
-   a thing that is done (考えるのを止めた, 冗談は止めろ), 止めておく, and a plea with nothing to halt (もう止めて！). */
+   a thing that is done (考えるのを止めた, 冗談は止めろ), 止めにする, 止めておく, and a plea with nothing to halt (もう止めて！).
+   酒を止める is left alone: one gives it up, or keeps another from it. */
 const HALTED = /(?:[手足腰指息血口涙車船音声曲火水湯雨計]|バス|動き|時間|呼吸|機械|列車|電車|エンジン|ボール|心臓|アラーム|タイマー|目覚まし|テレビ|ラジオ|ストーブ|換気扇|エレベーター|放送|BGM|ビデオ|カメラ|録画|動画|音楽|シャワー|エアコン|冷房|暖房|ガス|出血|バイク|タクシー|洗濯機|点滴|暴走|侵攻|進行|敵|戦い)$/;
 /* who tells or keeps somebody from it, beside the people isPerson knows: みんなは止めろと言う */
 const OTHERS = /^(?:みんな|皆|両?親|家族|周り|まわり|周囲|[先後]輩|店長|部長|会長|医者|警察)$/;
@@ -427,7 +431,7 @@ function givesUp(tokens, i) {
   const keep = next === 'て' && /^[おと置]/.test(after) || /^と[いくけこ]/.test(next);
   /* 止めようと手を伸ばす is stopping somebody */
   const plea = said === '止めろ' || said === '止めよう' && (next !== 'と' || ['いう', '言う', '決める'].includes(then)) || said === '止め' && (/^(?:なさい|ましょ)/.test(next) || next === 'な' && is(tokens[i + 1], '助詞') || keep);
-  if (surf(before[0]) === 'は' || surf(before[0]) === 'なんて')
+  if (surf(before[0]) === 'は' || surf(before[0]) === 'なんて' || noun === '冗談' && surf(before[k + 1]) !== 'の' && !before.some(t => surf(t) === '誰'))
     return !told && (plea || next === 'て' && (PLEA.test(after) || /^(?:くれ|ほし|欲し|ちょうだい)/.test(after))) && !isPerson(before[k]) && !OTHERS.test(noun) && !HALTED.test(noun) && !/(?:時|とき)$/.test(noun);
   /* 早く止めろ, しっかり止めておけ: there is something to halt or to fasten */
   if (before.some(t => is(t, '名詞', '代名詞') || is(t, '助詞') && t.grammar[1] !== '終助詞' || /^(?:早く|すぐ|直ちに|必ず|しっかり|きちんと)$/.test(surf(t))) || /^(?:なら|たら)$/.test(surf(tokens[i - 1]) === '、' ? surf(tokens[i - 2]) : surf(tokens[i - 1]))) return false;
