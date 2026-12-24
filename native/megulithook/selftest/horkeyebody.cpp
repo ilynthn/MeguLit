@@ -10,11 +10,14 @@ struct Text {
   int &count() { return *(int *)(body + 0x80); } int &shown() { return *(int *)(body + 0x84); }
   void put(WORD c, float x, float y) { const int i = count()++; codes[i] = c; quad[i][0] = x - 3.5f; quad[i][1] = y - 3.5f; shown() = count(); }
 };
-static HRESULT __stdcall Params(void *, D3DPRESENT_PARAMETERS *p) { p->BackBufferWidth = 1280; p->BackBufferHeight = 720; return 0; }
+static HRESULT __stdcall Params(void *, D3DPRESENT_PARAMETERS *p) { p->BackBufferWidth = 1920; p->BackBufferHeight = 1080; return 0; } // the screen, not what the game draws to
+static HRESULT __stdcall Desc(void *, D3DSURFACE_DESC *p) { p->Width = 1280; p->Height = 720; return 0; }
 static ULONG __stdcall Free(void *) { return 0; }
 static void *ChainTable[10] = {nullptr, nullptr, (void *)Free, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, (void *)Params}, *Chain = ChainTable;
+static void *TargetTable[14] = {nullptr, nullptr, (void *)Free, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, (void *)Desc}, *Surface = TargetTable;
+static HRESULT __stdcall Target(void *, DWORD, void **s) { *s = &Surface; return 0; }
 static HRESULT __stdcall Swap(void *, UINT, void **c) { *c = &Chain; return 0; }
-static void *DeviceTable[20] = {}, *Device = DeviceTable, *DeviceAt = &Device;
+static void *DeviceTable[40] = {}, *Device = DeviceTable, *DeviceAt = &Device;
 static void Shape() {
   static BYTE code[0x400]; memset(code, 0x90, sizeof code);
   auto hex = [&](int at, const char *s) { for (; *s; s++) if (*s != ' ') { code[at++] = (BYTE)strtoul(std::string(s, 2).c_str(), nullptr, 16); s++; } };
@@ -26,7 +29,7 @@ static void Shape() {
   code[0x1c1] = 0x84; Check(!HorkEyeText::Find(m).draw, "an object laid out in another way is left alone");
 }
 int main() {
-  Shape(); DeviceTable[14] = (void *)Swap; MH_Initialize();
+  Shape(); DeviceTable[14] = (void *)Swap; DeviceTable[38] = (void *)Target; MH_Initialize();
   using namespace HorkEyeBody; Text line(24), ruby(10), other(24);
   Hit = {(unsigned)(uintptr_t)&Fake, (unsigned)(uintptr_t)&DeviceAt, 0x80, (unsigned)(uintptr_t)line.body, (unsigned)(uintptr_t)ruby.body}; Check(Install(), "hooked");
   void (__fastcall *volatile draw)(BYTE *, void *) = Fake; auto frame = [&] { Drew = 0; draw(line.body, nullptr); draw(ruby.body, nullptr); };

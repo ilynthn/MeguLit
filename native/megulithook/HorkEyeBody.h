@@ -17,10 +17,11 @@ static SRWLOCK Lock = SRWLOCK_INIT; static BodyPage::Page Page("horkeye", BodySt
 static std::vector<BodyPage::Reading> Readings; static bool Known = false; static DWORD Drawn = 0;
 enum : DWORD { Away = 150 }; // ms without the message being drawn: the window was put away
 template <class F> static bool Alone(F f) { AcquireSRWLockExclusive(&Lock); bool r = false; __try { r = f(); } __except (EXCEPTION_EXECUTE_HANDLER) {} ReleaseSRWLockExclusive(&Lock); return r; }
+// the corners are pixels of what is drawn to now: the game's own picture, stretched to the window or the screen only afterwards
 static bool Canvas(int *w, int *h) {
-  IDirect3DDevice9 *d = *(IDirect3DDevice9 **)(uintptr_t)Hit.device; IDirect3DSwapChain9 *c = nullptr; D3DPRESENT_PARAMETERS p{};
-  if (!d || FAILED(d->GetSwapChain(0, &c)) || !c) return false;
-  const bool ok = SUCCEEDED(c->GetPresentParameters(&p)); c->Release(); *w = (int)p.BackBufferWidth; *h = (int)p.BackBufferHeight;
+  IDirect3DDevice9 *d = *(IDirect3DDevice9 **)(uintptr_t)Hit.device; IDirect3DSurface9 *s = nullptr; D3DSURFACE_DESC p{};
+  if (!d || FAILED(d->GetRenderTarget(0, &s)) || !s) return false;
+  const bool ok = SUCCEEDED(s->GetDesc(&p)); s->Release(); *w = (int)p.Width; *h = (int)p.Height;
   return ok && *w >= 320 && *h >= 240;
 }
 // the characters shown so far; false: one the reader does not have

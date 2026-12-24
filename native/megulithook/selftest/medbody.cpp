@@ -5,7 +5,7 @@
 #include <fstream>
 #include <iterator>
 #include "../MedBody.h"
-static int Count = 0, Start = 0, X[2000], Y[2000], Rows[2000], Color[2000], Size[2000], Kind[2000], Fade[2000], Ox = 100, Oy = 500, Zero = 0, Pitch = 36, LetterSize = 24, Area[4] = {0, 0, 1280, 720}, Alpha = -1, Ink = 0xffffff;
+static int Count = 0, Start = 0, X[2000], Y[2000], Rows[2000], Color[2000], Size[2000], Kind[2000], Fade[2000], Ox = 100, Oy = 500, Zero = 0, Pitch = 36, LetterSize = 18, Area[4] = {0, 0, 1280, 720}, Alpha = -1, Ink = 0xffffff;
 static __declspec(naked) void FakeDraw() { __asm {
   push ebp
   mov ebp, esp

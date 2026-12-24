@@ -34,6 +34,10 @@ static __declspec(naked) void FakeQuad() { __asm {
   pop ebp
   ret 34h
 } }
+static __declspec(naked) void Theirs() { __asm {
+  mov eax, 1
+  ret
+} }
 static __declspec(naked) void Wide() { __asm {
   mov eax, 800
   ret
@@ -92,8 +96,8 @@ static int Program(const char *file) {
 int main(int argc, char **argv) {
   if (argc > 1) return Program(argv[1]);
   using namespace QlieBody; MH_Initialize(); static int screen[2] = {1280, 720}, *to = screen; static BYTE line[64], name[64], a, b; *(BYTE **)line = &a; *(BYTE **)name = &b;
-  Hit = {A(FakeAdd), A(FakeClear), A(FakeText), A(FakeQuad), A(to), 0, 8, A(Wide), A(High)}; Check(Install(), "hooked"); auto frame = [&] { Seen = 0; Lay(&a); Lay(&b); };
-  Hide = 1; line[8] = 1; Call((void *)FakeAdd, line); Call((void *)FakeAdd, name); Write(&b, 0, 0, 24, L"\x5c11\x5e74");
+  Hit = {A(FakeAdd), A(FakeClear), A(FakeText), A(FakeQuad), A(to), 0, 8, A(Wide), A(High)}; void *theirs = nullptr; Check(MH_CreateHook((void *)FakeAdd, (void *)Theirs, &theirs) == MH_OK && MH_EnableHook((void *)FakeAdd) == MH_OK, "the engine's text hook is there first"); Check(Install(), "hooked"); auto frame = [&] { Seen = 0; Lay(&a); Lay(&b); };
+  Hide = 1; line[8] = 1; Call((void *)FakeClear, line); Call((void *)FakeClear, name); Write(&b, 0, 0, 24, L"\x5c11\x5e74");
   frame(); Check(Seen == 2, "nothing is known yet: the game draws everything");
   const wchar_t *text = L"\x6c5f\x306f\x9759\x304b\x3060\x3063\x305f\x3002"; for (int i = 0; i < 8; i++) { const wchar_t c[2] = {text[i], 0}; Write(&a, i * 26, 10, 24, c); frame(); }
   Check(Boxes.dialogue == &a, "the message that is typed out is the dialogue"); Write(&a, 4, 0, 10, L"\x3048"); frame(); Check(Seen == 1, "its picture is not laid on the screen, the name's is");

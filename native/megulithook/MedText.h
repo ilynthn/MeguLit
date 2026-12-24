@@ -34,6 +34,8 @@ struct Entry { int kind, fade, x, y, row, color, size; unsigned short code; bool
 struct Window { int ox, oy, close, pitch, letter, lower; };
 struct Char { unsigned short code; long x, y, size; unsigned rgb; };
 struct Shown { std::vector<Char> line, ruby; bool known = true, other = false, whole = true; };
+// the engine gives its sizes to the font as points
+inline long Pixels(int points) { return (points * 8 + 3) / 6; }
 inline Shown Read(const std::vector<Entry> &all, const Window &w) {
   Shown s;
   for (const Entry &e : all) {
@@ -42,7 +44,7 @@ inline Shown Read(const std::vector<Entry> &all, const Window &w) {
     const unsigned short code = e.kind ? (unsigned short)(0x829f + e.kind - 2) : e.code;
     if (!code) { s.known = false; continue; }
     const long y = w.close && e.row ? (e.row - 1) * (w.pitch - 8) + w.oy + 4 : e.y + w.oy;
-    const Char c{code, e.x + w.ox, y + 6 - (e.size ? 0 : w.lower), e.size ? e.size : w.letter, (unsigned)e.color & 0xffffff};
+    const Char c{code, e.x + w.ox, y + 6 - (e.size ? 0 : w.lower), Pixels(e.size ? e.size : w.letter), (unsigned)e.color & 0xffffff};
     if (e.size && e.size < w.letter) s.ruby.push_back(c); else { s.line.push_back(c); if (e.other) s.other = true; }
   }
   return s;

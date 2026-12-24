@@ -23,7 +23,8 @@ template <class F> static int Alone(F f) { AcquireSRWLockExclusive(&Lock); int r
 static const BYTE *Picture(const BYTE *object) { return *(const BYTE *const *)(object + Hit.picture); }
 
 static void __cdecl OnAdd(const BYTE *object) { Alone([&] { const BYTE *p = Picture(object); if (!p) return 0; if (All.size() > 512) All.clear(); All[p].object = object; return 0; }); }
-static void __cdecl OnClear(const BYTE *object) { Alone([&] { const auto m = All.find(Picture(object)); if (m != All.end()) m->second.sheet.clear(); return 0; }); }
+// every message starts with its window emptied: this alone names the pictures, when another hook already sits on the add routine
+static void __cdecl OnClear(const BYTE *object) { Alone([&] { const BYTE *p = Picture(object); if (!p) return 0; if (All.size() > 512) All.clear(); All[p].object = object; All[p].sheet.clear(); return 0; }); }
 // upright, font, style, colour, height, width, text
 static void __cdecl OnText(const BYTE *picture, int x, int y, const DWORD *a) {
   Alone([&] {
@@ -111,7 +112,7 @@ left:
   ret 34h
 } }
 static bool Hook(unsigned at, void *gate, void **real) { void *p = (void *)(uintptr_t)at; return MH_CreateHook(p, gate, real) == MH_OK && MH_EnableHook(p) == MH_OK; }
-static bool Install() { return Hook(Hit.clear, (void *)ClearGate, &RealClear) && Hook(Hit.add, (void *)AddGate, &RealAdd) && Hook(Hit.text, (void *)TextGate, &RealText) && Hook(Hit.quad, (void *)QuadGate, &RealQuad); }
+static bool Install() { Hook(Hit.add, (void *)AddGate, &RealAdd); return Hook(Hit.clear, (void *)ClearGate, &RealClear) && Hook(Hit.text, (void *)TextGate, &RealText) && Hook(Hit.quad, (void *)QuadGate, &RealQuad); }
 static void Tick(DWORD now) { Alone([&] { if (Page.size() && now - Drawn > Away) Page.gone(); else Page.tick(now); return 0; }); }
 static bool Locate() { __try { Hit = QlieText::Find(CodePattern::Loaded()); } __except (EXCEPTION_EXECUTE_HANDLER) { Hit.add = 0; } return Hit.add != 0; }
 static DWORD WINAPI Watch(void *) {
