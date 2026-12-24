@@ -68,6 +68,8 @@ class OverlayPlacement {
     }
     /* another game: the rows in hand are the last game's, and so is a history page still drawn with the placement off */
     if (!sameGame) {
+      if (this.buttons) this.gameButtons({ ...this.buttons, rects: [] });
+      this.buttons = null;
       this.extraRows = null;
       if (this.readerHistory) { this.readerHistory = false; this.extraKey = ''; this.send({ type: 'textPlaceExtra', items: [] }); }
     }
@@ -77,6 +79,7 @@ class OverlayPlacement {
     this.shownLine = '';
     this.shownSent = '';
     this.send(game ? { type: 'textPlaceMode', on, game } : { type: 'textPlaceMode', on });
+    if (on && this.buttons) this.gameButtons(this.buttons);
     /* The placement went off while the game's backlog page is open: stop() cleared its rows with the placement's own, and the
        engine sends them again only when the page is redrawn. The rows in hand are still on screen, so they are given again
        (the window still bound: without one there is no page to draw them on). */
@@ -106,7 +109,14 @@ class OverlayPlacement {
   /* 2026-11-19 (千恋＊万花 maximised, krkr drawing its text invisible, the reader still in its style box): why a reported line
      was or was not placed, once per line, so a live log says which step stopped it */
   why(key, text) { if (this.whyKey === key) return; this.whyKey = key; this.trace('placement ' + text); }
+  /* the buttons the game shows beside its message (AliceSoft, the sprites its script watches the pointer on): the reader's translation
+     keeps off them, so that a press on one is the game's. {sw, sh, rects} in the game's pixels; kept while the placement is off */
+  gameButtons(m) {
+    this.buttons = m;
+    if (this.on) this.send({ type: 'textPlaceButtons', rects: rectsToClient(m, this.client[0], this.client[1]), client: this.client.slice() });
+  }
   hook(m) {
+    if (m?.type === 'hookButtons') return this.gameButtons(m);
     if (m && m.type === 'hookCharRects' && !this.on) this.why('off:' + m.line, 'off: line ' + (Number(m.line) || 0) + ' not placed (文字显示 is not 画进游戏画面, or no window bound)');
     if (!this.on || !m) return;
     /* engine position hooks (hookTextPos: line box in game-screen px) anchor lines that come without device positions */

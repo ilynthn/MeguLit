@@ -15,6 +15,8 @@
 // only name the DLLs:
 //     #alice sact <library> n=<functions>
 //     #alice sactlog <library> n=<functions>
+// and one the size of the game's picture, from its start file. What is drawn beyond it is not the message window's:
+//     #alice screen w=<n> h=<n>
 // System 3.x (SYSTEM35.EXE, System39.exe) draws every character with one GDI TextOutA; there one line only asks for it:
 //     #alice gdi <any name> n=1
 // and one line for each window MeguLit found the dialogue in (core/alice-draw.cjs AlicePage): its place on the game's screen
@@ -40,7 +42,7 @@ namespace AliceDrawSig
   struct Lib { bool set; char name[40]; int count; int fn[R_COUNT]; bool real[R_COUNT]; };
   struct Win { int x, y, w, h; uint32_t site; };
   enum { MaxWins = 8 };
-  struct Control { bool on, hide, hold, trace; int reader; /* which MeguLit session wrote it, 0 not told */ Lib lib[K_COUNT]; Win win[MaxWins]; int wins; };
+  struct Control { bool on, hide, hold, trace; int reader; /* which MeguLit session wrote it, 0 not told */ Lib lib[K_COUNT]; Win win[MaxWins]; int wins; int sw, sh; /* the game's picture, 0 not told */ };
 
   inline bool Word(const char *p, const char *end, const char *word, const char **after)
   {
@@ -127,6 +129,12 @@ namespace AliceDrawSig
     }
     c.win[c.wins++] = {v[0], v[1], v[2], v[3], site};
   }
+  inline void ScreenLine(const char *q, const char *end, Control &c)
+  {
+    int w, h;
+    if (!Word(q, end, "w=", &q) || (w = Number(q, end)) <= 0 || !Word(q, end, " h=", &q) || (h = Number(q, end)) <= 0 || q != end) return;
+    c.sw = w; c.sh = h;
+  }
   // ---- the captions of the game's choices ----
   // the bits are only ever set: a process is one game, and the game's thread reads while the watcher parses
   static uint8_t Captions[8192];
@@ -184,6 +192,7 @@ namespace AliceDrawSig
         }
       }
       else if (Word(p, e, "#alice window ", &q)) WinLine(q, e, c);
+      else if (Word(p, e, "#alice screen ", &q)) ScreenLine(q, e, c);
       else if (Word(p, e, "#alice choices ", &q)) CaptionLine(q, e);
       else LibLine(p, e, c);
       p = e;
