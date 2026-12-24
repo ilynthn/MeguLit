@@ -2,6 +2,7 @@
 // N2TextSig.h on the fixture windows (装甲悪鬼村正（装甲恶鬼村正） 1.0 and its trial 2.0, the web trial of CHAOS;HEAD): the typewriter's routines are found once, every offset the observer
 // reads comes out of the matched instructions, and a build with another shape is refused with its reason.
 #include "../N2TextSig.h"
+#include "../N2Image.h"
 #include "n2text-snippets.h"
 #include <cstdio>
 #include <cstring>
@@ -47,7 +48,7 @@ int main() {
     Check(r.ok && r.alpha == 0x18 && r.xform == 0x24 && r.cornerX == 0x80 && r.cornerY == 0x88, "sprite alpha and quad");
     Check(r.ok && r.screenW == 1024 && r.screenH == 576, "the screen the engine composes for");
     Check(r.ok && r.imageW == 8 && r.imageH == 0xc && r.imageBits == 0x28, "image size and pixels");
-    Check(r.ok && r.step - build.base == build.step && r.log == 0xc, "the typewriter's turn and the backlog flag");
+    Check(r.ok && r.step - build.base == build.step && r.log == 0xc && r.mode == (trial ? 0x5c4f40u : 0x5d4040u), "the typewriter's turn, the engine's state and the backlog flag");
     if (trial) {
       { Image x = Load(build); int i = Index(build, build.step); x.data[i][12] ^= 0x10; x.segs[i].b = x.data[i].data();
         Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "typewriter step of another object"), "the trial's step of another object is refused"); }
@@ -103,6 +104,7 @@ int main() {
     Check(r.ok && r.recSprite == 0x50 && r.spriteX == 0xc && r.spriteY == 0x10 && r.spriteImage == 0x24 && r.alpha == 0x14 && r.xform == 0x20 && r.cornerX == 0x80 && r.cornerY == 0x88, "2008: sprites");
     Check(r.ok && r.imageW == 8 && r.imageH == 0xc && r.imageBits == 0x28 && r.screenW == 800 && r.screenH == 600, "2008: images and the screen");
     Check(r.ok && !r.sides, "2008: the look is not read");
+    Check(r.ok && r.mode == 0x566bb8, "2008: the engine's state");
     auto refused = [&](unsigned rva, int at, unsigned char with, const char *why, const char *what) { Image x = Load(build); int i = Index(build, rva); x.data[i][at] = with; x.segs[i].b = x.data[i].data();
       Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, why), what); };
     refused(build.reveal, 0, 0x90, "no typewriter routine", "2008: another typewriter is refused");
@@ -112,6 +114,25 @@ int main() {
     refused(build.block, 22, 0x50, "object draw routine has another head", "2008: an object draw routine with two ways out is refused");
     refused(build.destroy, 37, 0x78, "layout destructor frees other records", "2008: a destructor of other records is refused");
     { Image x = Load(build, false); Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no page clear"), "2008: no page clear in the step"); }
+  }
+  // the 2008 build as a program in memory: a sound section table, then as a disc protection leaves it
+  for (const auto &build : N2TextFlatBuilds) {
+    const size_t size = 0x200000; auto base = (unsigned char *)VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    Check(base != nullptr, "a program made here"); if (!base) break;
+    Image m = Load(build); for (const Seg &s : m.segs) memcpy(base + (s.va - build.base), s.b, s.n);
+    auto dos = (IMAGE_DOS_HEADER *)base; dos->e_magic = IMAGE_DOS_SIGNATURE; dos->e_lfanew = 0x80;
+    auto nt = (IMAGE_NT_HEADERS *)(base + 0x80); nt->Signature = IMAGE_NT_SIGNATURE; nt->FileHeader.NumberOfSections = 2; nt->FileHeader.SizeOfOptionalHeader = sizeof nt->OptionalHeader; nt->OptionalHeader.SizeOfImage = (DWORD)size;
+    auto sec = IMAGE_FIRST_SECTION(nt); sec[0].VirtualAddress = 0x1000; sec[0].Misc.VirtualSize = 0x100000; sec[0].Characteristics = IMAGE_SCN_MEM_EXECUTE; sec[1].VirtualAddress = 0x101000; sec[1].Misc.VirtualSize = 0x1000;
+    Seg s[8]; const auto at = (uintptr_t)base; const auto lo = (std::uint32_t)at;
+    int n = N2Image::Code(at, s, 8); Result r = Find(s, n);
+    Check(n == 1 && s[0].n == 0x100000 && r.ok && r.reveal - lo == build.reveal, "a sound section table: its executable section is searched");
+    nt->FileHeader.NumberOfSections = 65535; DWORD old; VirtualProtect(base + 0x46000, 0x1000, PAGE_EXECUTE_READWRITE, &old);
+    n = N2Image::Code(at, s, 8); r = Find(s, n);
+    Check(n == 1 && s[0].n == size && r.ok && r.reveal - lo == build.reveal && r.dirty - lo == build.dirty, "a section table the protection has wiped: the typewriter is found on the program's pages");
+    MEMORY_BASIC_INFORMATION q; const uintptr_t to = at + build.reveal; const unsigned char head = *(unsigned char *)to;
+    Check(N2Image::Executable(to) && VirtualQuery((void *)to, &q, sizeof q) && q.Protect == PAGE_EXECUTE_READWRITE && *(unsigned char *)to == head, "a routine on a page that is not marked executable can be hooked");
+    dos->e_magic = 0; Check(!N2Image::Code(at, s, 8), "not a program: nothing to search");
+    VirtualFree(base, 0, MEM_RELEASE);
   }
   // nothing of the engine: plain code
   { std::vector<unsigned char> plain(4096, 0x90); Seg s{0x401000, plain.data(), plain.size()};

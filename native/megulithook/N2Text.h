@@ -13,7 +13,7 @@
 //       v: the block's font is a vertical one; a: the engine draws the object (its alpha is not 0, the script shows it, the player
 //       has not erased the text window); log: the engine writes this text to its backlog; talk: dialogue: the layout has a click wait,
 //       logged or not, or the text is logged and belongs to the text window (it moves on by itself, with the voice); run: 0 while the script has stopped the block
-//       at a click wait (the backlog, a menu or a dialog stands in front of it); pos: the sprite's place; scr: the screen the engine composes for; q: the block's quad on it
+//       at a click wait (the backlog, a menu or a dialog stands in front of it), or the engine is in its menu mode (a voiced prologue has no click wait); pos: the sprite's place; scr: the screen the engine composes for; q: the block's quad on it
 //   ToMe_DRAWRUN engine=n2system par id=<block> line=<n> at=<k> n=<count> hid=<0|1> cells=<x>,<y>,<w>,<h>;... raw=<6 hex digits a character>
 //       a paragraph in pieces of at most 12 characters, k = the piece's first character; cells in the block's image:
 //       x the pen, y the row's top, w the glyph's advance, h the font's height; raw: the engine's character numbers
@@ -47,6 +47,7 @@
 #include <cstring>
 #include "MinHook.h"
 #include "N2TextSig.h"
+#include "N2Image.h"
 namespace N2Text {
 static N2TextSig::Result S;
 static uintptr_t Base = 0;
@@ -56,13 +57,13 @@ static HWND(WINAPI *Front)() = GetForegroundWindow;
 static CRITICAL_SECTION Lock;
 static void *OrigReveal = nullptr, *OrigBlock = nullptr, *OrigClear = nullptr, *OrigDestroy = nullptr, *OrigStep = nullptr;
 enum { Out = 0x10000 }; // OnBlock's token: leave the block out
-enum { MaxBlocks = 256, MaxPars = 32, Piece = 12, MaxChars = 600, StoppedMs = 300 };
+enum { MaxBlocks = 256, MaxPars = 32, Piece = 12, MaxChars = 600, StoppedMs = 300, MenuMode = 0x190 };
 // record fields (ints): the character, the glyph's offset from the pen and from the row's top, its advance, the font's height
 enum { RecCode = 0, RecLeft = 1, RecTop = 2, RecAdvance = 5, RecHeight = 7 };
 struct Par { int from, to; unsigned line; }; // to: past its last record, the empty records of line breaks inside it included
 struct Block {
   uintptr_t layout, object, sprite; unsigned id; int nPars; Par pars[MaxPars];
-  bool sent, hid, waiting, talk, again, asked; int mark; // asked, mark: a page clear the engine still has to do (S.flat); mark: the record whose page break asks for it, or -1
+  bool sent, hid, waiting, talk, again, asked, menu, behind; /* menu: the engine typed it while a menu had the screen; behind: a menu came in front of it */ int mark; // asked, mark: a page clear the engine still has to do (S.flat); mark: the record whose page break asks for it, or -1
   DWORD stepped; int vertical, alpha, log, run, iw, ih; long px, py; short q[8];
 };
 static Block Blocks[MaxBlocks]; // under Lock
@@ -84,8 +85,10 @@ static void Drop(Block &b, const char *why) {
   b = {};
 }
 static void Place(const Block &b) {
-  Say("ToMe_DRAWRUN engine=n2system xf id=%u v=%d a=%d log=%d talk=%d run=%d img=%dx%d pos=%ld,%ld scr=%ux%u q=%d,%d,%d,%d,%d,%d,%d,%d", b.id, b.vertical, b.alpha, b.log, b.talk ? 1 : 0, b.run, b.iw, b.ih, b.px, b.py, (unsigned)S.screenW, (unsigned)S.screenH, b.q[0], b.q[1], b.q[2], b.q[3], b.q[4], b.q[5], b.q[6], b.q[7]);
+  Say("ToMe_DRAWRUN engine=n2system xf id=%u v=%d a=%d log=%d talk=%d run=%d img=%dx%d pos=%ld,%ld scr=%ux%u q=%d,%d,%d,%d,%d,%d,%d,%d", b.id, b.vertical, b.alpha, b.log, b.talk ? 1 : 0, b.run && !b.behind ? 1 : 0, b.iw, b.ih, b.px, b.py, (unsigned)S.screenW, (unsigned)S.screenH, b.q[0], b.q[1], b.q[2], b.q[3], b.q[4], b.q[5], b.q[6], b.q[7]);
 }
+// a menu, the backlog or a dialog of the game has the screen
+static bool Menu() { return Rd<long>(S.mode) == MenuMode; }
 // the engine's own question before it draws the object
 static bool Shown(uintptr_t object, uintptr_t sprite) {
   return Rd<unsigned char>(sprite + S.alpha) && Rd<long>(object + S.objShown) && !(Rd<long>(S.erased) && Rd<long>(object + S.objWindow));
@@ -181,7 +184,7 @@ static void RevealUnsafe(uintptr_t object) {
     for (Block &f : Blocks) if (!f.layout) { b = &f; break; }
     // full: the oldest text of a screen goes before any dialogue
     if (!b) { b = &Blocks[0]; for (Block &f : Blocks) if (f.talk != b->talk ? !f.talk : f.id < b->id) b = &f; Drop(*b, "gone"); }
-    *b = {}; b->layout = L; b->object = object; b->sprite = sprite; b->id = ++NextId; b->run = 1; b->talk = Dialogue(object, L); b->mark = -1; b->stepped = GetTickCount();
+    *b = {}; b->layout = L; b->object = object; b->sprite = sprite; b->id = ++NextId; b->run = 1; b->talk = Dialogue(object, L); b->mark = -1; b->stepped = GetTickCount(); b->menu = Menu();
     InterlockedExchange(&Talk[b - Blocks], b->talk);
     InterlockedExchangePointer((void **)&Objects[b - Blocks], (void *)object);
   }
@@ -204,7 +207,7 @@ static uintptr_t StepUnsafe(uintptr_t object) {
   const uintptr_t L = object ? Rd<uintptr_t>(object + S.objLayout) : 0; Block *b = Installed && L ? Of(L) : nullptr; if (!b) return 0;
   if (b->object != object || b->sprite != Rd<uintptr_t>(object + S.objSprite)) { Drop(*b, "gone"); return 0; }
   const long cur = Rd<long>(L + S.cur); const bool in = cur >= 0 && cur < (long)S.capacity;
-  b->stepped = GetTickCount(); b->waiting = in && Rd<long>(L + S.wait + 4 * (uintptr_t)cur);
+  b->stepped = GetTickCount(); b->menu = Menu(); b->waiting = in && Rd<long>(L + S.wait + 4 * (uintptr_t)cur);
   if (in) Wiped(*b, cur, false);
   if (!b->run) { b->run = 1; Place(*b); }
   Transform(*b);
@@ -413,14 +416,8 @@ static __declspec(naked) void ObjectGate() {
 }
 static bool Scan() {
   __try {
-    const uintptr_t base = (uintptr_t)processStartAddress; auto dos = (IMAGE_DOS_HEADER *)base;
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
-    auto nt = (IMAGE_NT_HEADERS32 *)(base + dos->e_lfanew); auto sec = IMAGE_FIRST_SECTION(nt);
-    N2TextSig::Seg segs[8]; int ns = 0;
-    for (int i = 0; i < nt->FileHeader.NumberOfSections && ns < 8; i++, sec++) {
-      if (!(sec->Characteristics & IMAGE_SCN_MEM_EXECUTE) || !sec->Misc.VirtualSize) continue;
-      segs[ns].va = (std::uint32_t)(base + sec->VirtualAddress); segs[ns].b = (const unsigned char *)(base + sec->VirtualAddress); segs[ns].n = sec->Misc.VirtualSize; ns++;
-    }
+    const uintptr_t base = (uintptr_t)processStartAddress;
+    N2TextSig::Seg segs[8]; const int ns = N2Image::Code(base, segs, 8); if (!ns) return false;
     Base = base; S = N2TextSig::Find(segs, ns);
   } __except (EXCEPTION_EXECUTE_HANDLER) { S = {}; S.why = "image unreadable"; }
   return S.ok;
@@ -430,7 +427,7 @@ static bool Install() {
   if (!Scan()) { Msg::Log("ToMe_DRAWRUN engine=n2system off: %s", S.why); return false; }
   BlitSlot = S.objBlit;
   struct { std::uint32_t at; void *gate; void **orig; } hooks[] = {{S.reveal, S.flat ? (void *)FlatRevealGate : (void *)RevealGate, &OrigReveal}, {S.step, (void *)StepGate, &OrigStep}, {S.block, S.flat ? (void *)ObjectGate : (void *)BlockGate, &OrigBlock}, {S.clear, (void *)ClearGate, &OrigClear}, {S.destroy, (void *)DestroyGate, &OrigDestroy}};
-  for (auto &h : hooks) if (h.at) if (MH_CreateHook((void *)(uintptr_t)h.at, h.gate, h.orig) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=n2system off: hook failed at %x", (unsigned)(h.at - Base)); return false; }
+  for (auto &h : hooks) if (h.at) if (!N2Image::Executable(h.at) || MH_CreateHook((void *)(uintptr_t)h.at, h.gate, h.orig) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=n2system off: hook failed at %x", (unsigned)(h.at - Base)); return false; }
   for (auto &h : hooks) if (h.at) if (MH_EnableHook((void *)(uintptr_t)h.at) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=n2system off: hook failed at %x", (unsigned)(h.at - Base)); return false; }
   InterlockedExchange(&Installed, 1);
   Msg::Log("ToMe_DRAWRUN engine=n2system on: reveal=%x step=%x draw=%x clear=%x destroy=%x", (unsigned)(S.reveal - Base), (unsigned)(S.step - Base), (unsigned)(S.block - Base), (unsigned)(S.clear ? S.clear - Base : 0), (unsigned)(S.destroy - Base));
@@ -501,6 +498,9 @@ static void Refresh(bool control) {
   const DWORD now = GetTickCount();
   if (behind) { for (Block &b : Blocks) b.stepped = now; }
   else for (Block &b : Blocks) if (b.layout && b.sent && b.run && b.waiting && (LONG)(now - b.stepped) > StoppedMs) { b.run = 0; Place(b); }
+  // also a text without a click wait, where the engine's turn ends with the text and tells nothing
+  const bool menu = Menu();
+  for (Block &b : Blocks) if (b.layout && b.sent && b.behind != (menu && !b.menu)) { b.behind = !b.behind; Place(b); }
   LeaveCriticalSection(&Lock);
 }
 static DWORD WINAPI Watch(void *) {

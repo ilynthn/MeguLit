@@ -289,3 +289,16 @@ test('page.pageVerdict: a line of the page is not drawn a second time from its p
     assert.ok((await again(false)).twice.length > 0, 'off: as before');
   } finally { await browser.close(); }
 });
+
+/* 2026-12-24 (装甲悪鬼村正 live): Alt+H off and on, the paragraphs above the newest one were gone every other time */
+test('the game hides the paragraphs of a page one after another: none of them stays blank', { skip: !chromium }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', args: ['--mute-audio'] });
+  try {
+    const page = await open(browser), game = l => ({ ...l, nativeCells: l.rects.map(() => true) });
+    await show(page, LINES.map(game), '说到底');
+    await show(page, [LINES[0], LINES[1], game(LINES[2])], '说到底');
+    await show(page, LINES, '说到底');
+    const seen = await page.evaluate(() => [...document.querySelectorAll('.sentence-text')].map(s => [s.textContent, getComputedStyle(s).opacity]));
+    assert.deepEqual(seen.sort(), LINES.map(l => [l.text, '1']).sort());
+  } finally { await browser.close(); }
+});
