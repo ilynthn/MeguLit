@@ -107,3 +107,15 @@ test('从回想退回正文：引擎重新放上页面的当前句马上接回�
  feed(g,body(9,0,12,100,600,now));read(now);await wait(1000);
  assert.equal(said().length,n0+1);assert.equal(said().at(-1),now);
 });
+
+/* 2026-12-24 同一部游戏：一句占三行，没有哪一行够整句的一半，「没有层看到游戏画这句」把它扣下，只补交了最后半截，屏幕上少一行、译文只译半句 */
+test('一句占三行：整句马上给阅读层；文字流没来时补交的也是整句',async t=>{
+ const rows=['事故どころじゃ済まない話。乗っていた車は、','おそらく原型をとどめていないほどの勢いで','突っ込んだはずだ。'],all=rows.join('');
+ for(const stream of [true,false]){
+  const g=live(t,UNSEEDED,{client:[1024,768]}),h=g.hook;h.enabled=true;h.state.hookThreads=[{selected:true,embeddable:false}];
+  const read=text=>h.deliverSource(text,'live','',0,{type:'hookSource',glyphWatch:true}),wait=()=>new Promise(r=>setTimeout(r,1300));
+  feed(g,body(1,0,[...rows[0]].length,100,600,rows[0]));read(rows[0]);await wait();
+  feed(g,body(2,0,[...rows[1]].length,100,640,rows[1]),body(3,0,[...rows[2]].length,100,680,rows[2]));if(stream)read(rows[1]+rows[2]);await wait();
+  assert.deepEqual(g.events.map(m=>m.hookSource).filter(Boolean),[rows[0],all]);
+ }
+});

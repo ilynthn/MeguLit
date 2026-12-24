@@ -141,7 +141,7 @@ function unsaid(h){
   const text=last.cells.map(c=>c.ch).join(''),want=letters(text),said=letters(h.state.hookSource);
   if(last.from||!want||said&&(said.includes(want)||want.includes(said)))return;
   h.trace?.('the line on the page never came as text: '+JSON.stringify(text.slice(0,24)));
-  h.deliverBody(text);
+  h.deliverBody(whole(h,text));
  },UNSAID_MS);s.owed.unref?.();
 }
 /* the engine turned the page since this line was shown: it says when a page is cleared and what stands on it, and the line is not there.
