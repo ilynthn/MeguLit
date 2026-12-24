@@ -116,6 +116,8 @@ static bool Draw(std::uintptr_t self, std::uintptr_t graphics, int dx, int dy, s
   if (t->gone) return true;
   if (t->said && (t->dx != dx || t->dy != dy)) Leave();
   if (!t->said) {
+    // hiding began halfway through this frame, an earlier paragraph of the page is drawn already: the page begins with the next frame
+    for (const Text &k : Texts) if (k.serial < t->serial && k.whole && !k.said && !k.gone && !k.missed) return false;
     int w, h; if (!Canvas(graphics, &w, &h)) return false;
     t->page.w = w; t->page.h = h; t->dx = dx; t->dy = dy;
     // the last message is still fading out where this one stands

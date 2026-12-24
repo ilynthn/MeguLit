@@ -1113,6 +1113,17 @@
     return performance.now() - newest.at < UNMATCHED_MS;
   }
   const joined = new Map(); let newest = null;
+  /* page.engineRowsFit: how wide the game's text box is, from the widest row a sentence of this page or an earlier one was broken at (the
+     same left edge, the same size); 0 = no sentence was broken yet. Without it a translation got 34 characters of room, and ran out of a
+     box that takes 28 */
+  let wrapped = null;
+  function wrapWidth(boxes, x0, size) {
+    if (!profileOn('page.engineRowsFit')) return 0;
+    if (wrapped && (Math.abs(wrapped.x0 - x0) > size * 1.5 || Math.abs(wrapped.size - size) > size * .06)) wrapped = null;
+    const last = Math.max(...boxes.map(r => r[1])), above = boxes.filter(r => r[1] < last - size * .6);
+    if (above.length) { const width = Math.max(...above.map(r => r[0] + r[2])) - x0 + size / 2; if (width >= size * 12 && !(wrapped?.width >= width)) wrapped = { x0, size, width }; }
+    return wrapped?.width || 0;
+  }
   /* page.oldLineRuby: a line that left the reader before its readings came (the game's next paragraph follows at once) has none on its
      kept copy. They are asked for once for each copy on the page and kept the moment they are there: the readings of the reader's own
      line, often of the same answer, take every reading of the window away, and the next pass makes the copy again from what is kept */
@@ -1207,11 +1218,13 @@
       const row = win.querySelector('.megulit-cn-row');
       // Anchor and size a native row's translation from its report, including the still-unrevealed glyphs.
       const all = page.engineRows ? boxes.filter(Boolean) : [...revealed.place.values()];
+      /* the game went on typing after a wait inside the sentence: the reader's text ends at the wait, the rows below it are the game's already */
+      const under = asTyped && !cur.vertical ? all.concat(cur.rects.slice(at + n).map(map).filter(Boolean)) : all;
       if (row && row.classList.contains('megulit-vertical-row') !== (cur.vertical === true)) clearVerticalRow(row, cur.vertical === true);
       if (row && all.length && cur.vertical) verticalRow(row, all, page.lines.flatMap(l => l.rects).map(map).filter(Boolean), map.bounds, page.engineRows ? glyphSize(revealed.shown, boxes, cur.emBox) : revealed.size);
       else if (row && all.length) {
         const size = page.engineRows ? glyphSize(revealed.shown, boxes, cur.emBox) : revealed.size;
-        const x0 = Math.min(...all.map(r => r[0])), y0 = Math.min(...all.map(r => r[1])), x1 = Math.max(...all.map(r => r[0] + r[2])), y1 = Math.max(...all.map(r => r[1] + r[3]));
+        const x0 = Math.min(...all.map(r => r[0])), y0 = Math.min(...all.map(r => r[1])), x1 = Math.max(...all.map(r => r[0] + r[2])), y1 = Math.max(...under.map(r => r[1] + r[3]));
         const only = body.classList.contains('megulit-gal-zh-only');
         const scrollTop = resetClip(row), gap = size * .25;
         row.style.removeProperty('max-width');
@@ -1221,7 +1234,7 @@
         const own = userRowLayout(b.galPreferences?.() || {}), [L, T, R, B] = map.bounds;
         const free = Math.max(1, R - x0 - 8);
         const width = own.width > 0 ? userRowWidth(own, x0, L, R, size) :
-          page.retainedBitmap ? free : Math.max(pageRight - x0, x1 - x0, size * 34);
+          page.retainedBitmap ? free : Math.max(pageRight - x0, x1 - x0, wrapWidth(all, x0, size) || size * 34);
         set(row, 'width', Math.min(free, width) + 'px');
         if (own.lineHeight) set(row, 'line-height', String(Math.max(.9, 1.25 + own.lineHeight))); else row.style.removeProperty('line-height');
         const userCn = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-cn-size'));
@@ -1231,7 +1244,7 @@
            .megulit-cn-output rule (!important) kept its own line height, so a spacing set here only moved the outer row */
         for (const o of row.querySelectorAll('*')) { set(o, 'font-size', 'inherit'); if (own.lineHeight) set(o, 'line-height', 'inherit'); else o.style.removeProperty('line-height'); }
         clipAt(row, [L, T, R, b.translationLimit(B, size)], scrollTop, {
-          gap, shrink: only ? [] : [row], others: neighbours(cur, map), line: only ? undefined : lastRow(all), upper: y0, alone: alone(cur, at, n)
+          gap, shrink: only ? [] : [row], others: neighbours(cur, map), line: only ? undefined : lastRow(under), upper: y0, alone: alone(cur, at, n)
         });
       }
       const copy = copyLine(sentence); copy.__megulitText = readerText; copy.__megulitAt = at; clones.set(cur.id, copy);

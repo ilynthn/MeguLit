@@ -21,7 +21,7 @@ enum { DrawSlot = 0x108, OpacitySlot = 0xe0 };
 static DWORD GlyphClass[0x80], ListClass[8], CanvasClass[0x20], BoxClass[8], Shared[0x20], Canvas[4];
 struct Glyph { DWORD at[0x20]; };
 struct Row { DWORD table = P(ListClass), n = 0, item[16] = {}; };
-struct Box { DWORD at[0x40] = {}; Row page, row; DWORD list[1] = {}, pages[3] = {}; Glyph glyph[8] = {}; };
+struct Box { DWORD at[0x40] = {}; Row page, row; DWORD list[1] = {}, pages[3] = {}; Glyph glyph[16] = {}; };
 static void __cdecl PaintC(Box *b) {
   for (DWORD i = 0; i < b->row.n; i++) if (b->glyph[i].at[0x78 / 4]) LiveMakerBody::Virtual((const BYTE *)&b->glyph[i], DrawSlot, 0);
 }
@@ -45,7 +45,16 @@ static void Fill(Box &b, const std::vector<int> &codes, size_t shown, int linked
 static std::string Spoken; static void __cdecl Keep(const char *s) { Spoken = s; }
 static bool Listen() { void *was; return MH_CreateHook((void *)&BodyStream::Speak, (void *)Keep, &was) == MH_OK && MH_EnableHook((void *)&BodyStream::Speak) == MH_OK; }
 static size_t Drawn(Box &b) { Seen.clear(); Paint(&b); return Seen.size(); }
+// the parts of the routine that measures a character, as two builds have them: they hold the style in another register
+static bool Measured(std::vector<unsigned char> code) {
+  code.resize(0x200); LiveMakerBodySig::Hit h; const unsigned at = P(code.data());
+  return LiveMakerBodySig::Measure({code.data(), at, 0x200, at, 0x200}, &h) && h.size == 0x14 && h.baseSize == 4 && h.border == 0x28 && h.shadow == 0x2c && h.baseBorder == 0x90 && h.baseShadow == 0x94;
+}
 int main() {
+  Check(Measured({0x85, 0xdb, 0x74, 8, 0x8b, 0x43, 0x14, 0x89, 0x47, 4, 0xeb, 5, 0x33, 0xc0, 0x89, 0x47, 4, 0x83, 0x7f, 4, 0, 0x75, 9, 0x8b, 0x46, 0x10, 0x8b, 0x40, 4, 0x89, 0x47, 4,
+      0x83, 0x7b, 0x28, 0, 0x7d, 0x1d, 0x8b, 0x46, 0x10, 0x8b, 0x80, 0x90, 0, 0, 0, 3, 0xc0, 1, 7, 0x83, 0x7b, 0x2c, 0, 0x7d, 0x19, 0x8b, 0x46, 0x10, 0x8b, 0x80, 0x94, 0, 0, 0, 1, 7}), "the size, outline and shadow are read out of the measuring routine");
+  Check(Measured({0x85, 0xf6, 0x74, 8, 0x8b, 0x46, 0x14, 0x89, 0x47, 4, 0xeb, 5, 0x33, 0xc0, 0x89, 0x47, 4, 0x83, 0x7f, 4, 0, 0x75, 9, 0x8b, 0x43, 0x10, 0x8b, 0x40, 4, 0x89, 0x47, 4,
+      0x83, 0x7e, 0x28, 0, 0x7d, 0x1d, 0x8b, 0x43, 0x10, 0x8b, 0x80, 0x90, 0, 0, 0, 3, 0xc0, 1, 7, 0x83, 0x7e, 0x2c, 0, 0x7d, 0x19, 0x8b, 0x43, 0x10, 0x8b, 0x80, 0x94, 0, 0, 0, 1, 7}), "also in the build that swapped the registers");
   ListClass[2] = P(&Count); ListClass[3] = P(&Item); CanvasClass[0x34 / 4] = 0; BoxClass[0] = 0;
   GlyphClass[0x10 / 4] = P(&W); GlyphClass[0x14 / 4] = P(&H); GlyphClass[0x30 / 4] = P(&Ink); GlyphClass[0x58 / 4] = P(&Code); GlyphClass[0x78 / 4] = P(&X); GlyphClass[0x7c / 4] = P(&Y);
   GlyphClass[OpacitySlot / 4] = P(&Opacity); GlyphClass[DrawSlot / 4] = P(&DrawStub);
@@ -64,6 +73,19 @@ int main() {
   LiveMakerBody::Hide = 1; host_connected = false; Check(Drawn(box) == 3, "MeguLit went away: the game draws its text"); host_connected = true;
   Fill(box, {0x82a0, 0x82a2, 0x82a4}, 3, 2); Check(Drawn(box) == 1 && Seen[0] == box.glyph[2].at, "a character with a link (a choice) stays the game's");
   Fill(box, {0x82a0, 0xf040}, 2); Check(Drawn(box) == 2, "a page with a character the reader does not have stays the game's");
+  // the log of the game, shown in the same box: two earlier lines at once
+  const std::vector<int> one = {0x82a0, 0x82a2, 0x82a4, 0x82a6, 0x82a8, 0x82a9}, two = {0x82ab, 0x82ad, 0x82af, 0x82b1, 0x82b3, 0x82b5}, now = {0x82b7, 0x82b9, 0x82bb};
+  for (const std::vector<int> &line : {one, two, now}) { Fill(box, line, 1); Drawn(box); Fill(box, line, line.size()); Drawn(box); LiveMakerBody::Page.tick(GetTickCount() + 150); }
+  std::vector<int> both = one; both.insert(both.end(), two.begin(), two.end());
+  Logs.clear(); Spoken.clear(); Fill(box, both, both.size());
+  Check(Drawn(box) == both.size() && !Logged("typing=") && !Logged("body=") && Spoken.empty(), "the log in the box of the dialogue stays the game's, from its first painting");
+  Fill(box, now, now.size()); Check(Drawn(box) == 0, "back on the line it is hidden again"); LiveMakerBody::Page.tick(GetTickCount() + 150);
+  Check(Logged("body=", "text=すせそ") && Spoken.empty(), "and drawn by the reader, not read a second time");
+  // the log in a component of its own, with characters that are not shown yet
+  static Box journal; both.push_back(0x82bd); Fill(journal, both, both.size() - 1); Logs.clear();
+  Check(Drawn(journal) == both.size() - 1 && !Logged("typing="), "a log of its own component stays the game's too");
+  Logs.clear(); Check(Drawn(box) == 0, "the box of the dialogue is still known when the log is closed"); LiveMakerBody::Page.tick(GetTickCount() + 150);
+  Check(Logged("body=", "text=すせそ"), "and the reader has its line again");
   // a proportional font with an outline: a name in brackets, its kanji with a reading, so its box begins higher
   Shared[0x54 / 4] = 1; static DWORD style[0x10] = {}; style[0x14 / 4] = 20; style[0x28 / 4] = 1; style[0x2c / 4] = (DWORD)-1; style[0x10 / 4] = P("\x82\xa9");
   static DWORD plain[0x10] = {}; plain[0x14 / 4] = 20; plain[0x28 / 4] = 1; plain[0x2c / 4] = (DWORD)-1;

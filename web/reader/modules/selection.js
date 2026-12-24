@@ -228,7 +228,7 @@
     const map={'は':'主题','が':'主语','を':'宾语','に':'对象 / 时间','へ':'方向','で':'场所 / 手段','と':'同伴 / 引用','から':'起点 / 原因','まで':'终点','も':'也','の':'修饰','や':'列举','より':'比较','って':'引用 / 主题',
      'には':'对象（强调）','では':'范围','とは':'定义'};
     if(map[particle])return map[particle];const content=chunk.parts.find(p=>!isFunc(posOf(p))),pos=content?posOf(content):'';
-    if(/动词|動詞|形容|助動詞/.test(pos)||chunk.parts.some(p=>/助動詞/.test(posOf(p)))){const forms=content?.morphology?.forms||[];if(index<chunks.length-1&&forms.some(f=>/连用|連用|て形/.test(f)))return /形容/.test(pos)?'修饰':'接续';
+    if(/动词|動詞|形容|助動詞/.test(pos)||chunk.parts.some(p=>/助動詞/.test(posOf(p)))){if(index<chunks.length-1&&content?.morphology?.linking)return /形容/.test(pos)?'修饰':'接续';
      return index===chunks.length-1||chunks.slice(index+1).every(c=>c.parts.every(p=>/記号/.test(posOf(p))))?'谓语':'修饰';}
     if(/副詞/.test(pos))return '修饰';if(/接続詞/.test(pos))return '接续';if(/感動詞/.test(pos))return '感叹';return '';};
    const row=part=>{const entry=part.entries?.[0],m=part.morphology||{},pos=posOf(part),minor=isFunc(pos),node=el('details','megulit-word-row'+(minor?' megulit-word-minor':'')),
