@@ -88,6 +88,7 @@ bool safeattach(ENGINE *m, const char *enginename)
 #endif
 #include "FvpDraw.h" /* pinned raw append input, diagnostics only */
 #include "NScripterText.h" /* NScripter text routine: the dialogue stream and its source no-draw, opt-in (draw.nscripterText) */
+#include "PonscripterBody.h" /* draw.engineBody: the message of a PONScripter game (NScripter family) nobody calibrated */
 #include "RgssLines.h" /* RPG Maker XP / VX / VX Ace: the message window followed by a script in the game's own Ruby, opt-in (draw.rgssLines) */
 #include "WolfBody.h" /* draw.engineBody: the message window of a Wolf RPG Editor game nobody calibrated */
 #include "DxLibBody.h" /* draw.engineBody: the typed text of a game on DxLib alone nobody calibrated */
@@ -112,6 +113,7 @@ bool checkengine()
     FvpDraw::Arm();
     MinoriInput::Arm();
     NScripterText::Arm();
+    PonscripterBody::Arm();
     NitroDraw::Arm();
     RgssLines::Arm();
     N2Text::Arm();
