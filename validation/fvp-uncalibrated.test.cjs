@@ -38,6 +38,19 @@ test('种子只凭名字认出、程序是另一份：引擎说认出了自己�
   assert.equal(B.asked(Profiles.profileFor({...input,...same})),false,JSON.stringify(same));
 });
 
+/* 2026-12-25 云端实测同一部体验版：上面那条规则只在重新生成配置时才用得上，而引擎说「认出来了」以后，种子撑着的配置没有重新生成，
+   整场都走写回空白的老路：对话框外的句子没藏、日文没画，Alt+H 以后当前句是空的 */
+test('种子只凭名字认出的另一份程序：引擎一说认出了自己的排版，正在玩的这一场就换成引擎藏正文、报位置',t=>{
+ const seed=Profiles.games().find(g=>g.key==='irotoridori-no-sekai'),play=exeSha256=>{
+  const input={engine:'fvp',exe:'World.exe',title:'いろとりどりのセカイ',exeSha256},g=live(t,Profiles.profileFor(input)),run='424243|1';
+  g.hook.profileInput={...input,folder:null};g.hook.profileRun=run;g.hook.gamePid=()=>424243;g.hook.reapplyConfig=()=>{};
+  B.ready(g.hook,'fvp');g.place.profile=g.hook.profile;feed(g,`body=1 at=0 ${at}${row(2,212,560)} text=夜。`);
+  return {asked:B.asked(g.hook.profile),lines:g.page()?.lines.map(l=>l.text)||[]};
+ };
+ assert.deepEqual(play('ff'.repeat(32)),{asked:true,lines:['夜。']});
+ assert.equal(play(seed.match.exeSha256[0]).asked,false,'种子量过的那一份一字不变');
+});
+
 test('一句两行：每个字画在引擎排的位置，读音跟着自己的字；下一句换掉上一句，清页后一个字不留',t=>{
  const g=live(t,UNSEEDED);
  feed(g,'ruby=1 at=0 n=2 text=そら',`body=1 at=0 ${at}${row(3,212,560)};${row(1,212,600)} text=宇宙の声`);

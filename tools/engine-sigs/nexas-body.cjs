@@ -29,7 +29,7 @@ function find(image){
  for(let i=draw-base,to=i+0x280;i<to;i++){
   if(flag(b,i,0x1fd)&&b[i+7]===0x0f&&flag(b,i+13,0x206))off=true;
   if(b[i]===0x8b&&(b[i+1]&0xc0)===0x80&&b.readUInt32LE(i+2)===0xa0)list=true;
-  if(b[i]===0x03&&(b[i+1]&0xc0)===0x80&&b.readUInt32LE(i+2)===0x1b0)place=true;
+  if((b[i]===0x03||b[i]===0x8b)/* added from memory, or loaded first */&&(b[i+1]&0xc0)===0x80&&b.readUInt32LE(i+2)===0x1b0)place=true;
   if(b[i]===0x81&&(b[i+1]&0xf8)===0xb8&&b.readUInt32LE(i+2)===0x9c){const v=b.readUInt32LE(i+6);if(v>=base+lo&&v<base+hi)typing=v;}
  }
  if(!off||!list||!place||!typing)return null;

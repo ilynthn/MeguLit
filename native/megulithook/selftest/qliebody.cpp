@@ -39,11 +39,11 @@ static __declspec(naked) void Theirs() { __asm {
   ret
 } }
 static __declspec(naked) void Wide() { __asm {
-  mov eax, 800
+  mov eax, 924
   ret
 } }
 static __declspec(naked) void High() { __asm {
-  mov eax, 200
+  mov eax, 304
   ret
 } }
 static void Call(void *f, const void *object) { __asm {
@@ -67,7 +67,8 @@ static void Write(const void *picture, int x, int y, int em, const wchar_t *s) {
   }
 }
 static void Lay(const void *texture) {
-  static const float corner[16] = {100, 500, 0, 1, 900, 500, 0, 1, 100, 700, 0, 1, 900, 700, 0, 1}; const float *c = corner; void *f = (void *)FakeQuad;
+  // as a 1280x720 game gave them: from the middle of the screen, y up
+  static const float corner[16] = {-390, -230, 0, 1, 534, -230, 0, 1, 534, -534, 0, 1, -390, -534, 0, 1}; const float *c = corner; void *f = (void *)FakeQuad;
   __asm {
     push 0
     push 0
@@ -101,9 +102,13 @@ int main(int argc, char **argv) {
   frame(); Check(Seen == 2, "nothing is known yet: the game draws everything");
   const wchar_t *text = L"\x6c5f\x306f\x9759\x304b\x3060\x3063\x305f\x3002"; for (int i = 0; i < 8; i++) { const wchar_t c[2] = {text[i], 0}; Write(&a, i * 26, 10, 24, c); frame(); }
   Check(Boxes.dialogue == &a, "the message that is typed out is the dialogue"); Write(&a, 4, 0, 10, L"\x3048"); frame(); Check(Seen == 1, "its picture is not laid on the screen, the name's is");
-  line[8] = 0; frame(); Sleep(100); Tick(GetTickCount()); Check(Logged("body=", "canvas=1280,720 size=24 color=ffffffff pen=100,510,24;126,510,24"), "each letter is said with its place");
+  line[8] = 0; frame(); Sleep(100); Tick(GetTickCount()); Check(Logged("body=", "canvas=1280,720 size=24 color=ffffffff pen=250,600,24;276,600,24"), "each letter is said with its place on the screen, not the engine's place from its middle");
   Check(Logged("ruby=", "at=0 n=1 text=\xE3\x81\x88"), "small letters over the row are a reading");
-  Hide = 0; frame(); Check(Seen == 2 && Logged("cleared="), "the hide goes off: the same line is back in the next frame, none of its letters missing");
+  BodyStream::Undrawn("qlie"); Check(MeguLitGdiHide::EngineHides, "the glyphs are kept by the game: the GDI hide takes none away, or the backlog would miss them");
+  frame(); Logs.clear(); Sleep(250); Tick(GetTickCount()); frame(); Check(!Logged("cleared=") && Page.size(), "the game stands still for a moment and draws nothing at all: the line stays");
+  for (int i = 0; i < 12; i++) { Lay(&b); Sleep(20); } Tick(GetTickCount()); Check(Logged("cleared="), "the game goes on drawing without the message: its window was put away");
+  frame(); Logs.clear(); Sleep(1100); Tick(GetTickCount()); Check(Logged("cleared="), "nothing drawn for a second: the line does not stay on another screen");
+  frame(); Hide = 0; frame(); Check(Seen == 2 && Logged("cleared="), "the hide goes off: the same line is back in the next frame, none of its letters missing");
   Hide = 1; frame(); Logs.clear(); Call((void *)FakeClear, line); frame(); Check(Logged("cleared="), "the message is emptied: the reader's line goes too");
   Write(&a, 0, 10, 24, L"\xe000"); frame(); Check(Seen == 2, "a letter the reader does not have: the message stays the game's");
   return Result();

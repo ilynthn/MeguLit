@@ -11,6 +11,7 @@
      ToMe_DRAWRUN engine=<e> ruby=<message> at=<first character> n=<characters> text=<reading>
      ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb|-: not known> [edge=<rrggbb: its outline>]
        pen=<x,y,w;...> text=<one character a pen>
+       a message said again from its first character, with the same text, stands at other places now (its window moved)
      ToMe_DRAWRUN engine=<e> typing=<message> at= ...   like body=, for characters still being typed: painted, never read as a line
      ToMe_DRAWRUN engine=<e> shown=<message> at= ...    like body=, for a message the game draws itself while nothing is hidden
      ToMe_DRAWRUN engine=<e> cleared=<message>
@@ -72,6 +73,13 @@ function emOf(s,cells){
 }
 /* the message's places are said again (its text window moved) */
 function move(h,cells){const m=h.engineBody?.message;if(!m||!allowed(h)||cells.length!==m.from+m.cells.length)return;m.cells=cells.slice(m.from);publish(h);}
+/* a message the page has already, said once more: its window shook or slid and rests somewhere else now. It moves, nothing is taken away */
+function said(h,m){
+ const s=state(h);if(!m.at)s.again={key:m.body,cells:[]};
+ const a=s.again,whole=s.message;if(a?.key!==m.body||a.cells.length!==m.at)return;
+ a.cells.push(...m.cells);if(a.cells.length<whole.from+whole.cells.length)return;
+ s.again=null;if(!whole.from&&a.cells.every((c,i)=>c.ch===whole.cells[i]?.ch))move(h,a.cells);
+}
 function publish(h){
  const s=state(h),m=s.message,text=m.cells.map(c=>c.ch).join('');
  if(!text.trim())return;
@@ -230,6 +238,7 @@ function receive(h,line){
  if(m.typing!==undefined){typing(h,m);return;}
  const s=state(h);
  if(m.ruby!==undefined){if(s.readings?.message!==m.ruby)s.readings={message:m.ruby,list:[]};if(s.readings.list.length<200)s.readings.list.push([m.at,m.n,m.text]);return;}
+ if(s.message?.key===m.body&&m.at<s.message.from+s.message.cells.length){said(h,m);return;}
  /* a record that was lost would shift every reading after it: the message goes on only where the last record ended */
  if(m.at!==(s.message?.key===m.body?s.message.from+s.message.cells.length:0))return;
  const list=s.readings?.message===m.body?s.readings.list:[];
