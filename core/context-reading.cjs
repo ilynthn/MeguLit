@@ -381,13 +381,14 @@ function standsUp(tokens, i) {
    抱く: だく holds a person or a thing (胸に抱く, 抱いてもらう); いだく a feeling or a thought (疑問を抱く, 抱いてる気持ち, 感情すら抱かない).
    弾く: ひく plays an instrument; はじく flicks or throws off (指で軽く弾く, 後ろに弾かれる, 雨を弾く).
    瞬く: またたく for a star or a light; 目を瞬かせる stays しばたたかせる.
-   摘む: つまむ takes between the fingers (指で摘む, 裾を摘む); つむ picks a flower or a bud. */
+   摘む: つまむ takes between the fingers or chopsticks (指で摘む, 裾を摘む, 寿司を摘む) and is what a fox does (狐に摘まれる, bewitched); つむ picks a flower
+   or a bud. */
 const FEELING = /(?:[感心念意情望想観識欲志夢恋憎怒怨恨]|.愛|感覚|[思想憂願]い|おもい|気持ち?|キモチ|疑問|疑い|疑惑|不安|不満|不審|不信|興味|期待|印象|イメージ|嫉妬|憧れ|怒り|憎しみ|憎悪|嫌悪|恨み|恐怖|恐れ|畏れ|怯え|危惧|懸念|確信|自信|誇り|プライド|トラウマ|コンプレックス|悩み|苦悩|迷い|焦り|焦燥|苛立ち|[悲哀]しみ|悲哀|苦しみ|孤独|喜び|幸せ|感傷|興奮|敬い|尊敬|軽蔑|愛着|嬉しさ|楽しさ|考え|決意|覚悟|誤解|偏見|執着|未練|後悔|感慨|感動|憤り|祈り|秘密|謎|欲求|信頼|警戒|葛藤|衝動|ロマン|誓い|復讐|敬慕|思慕|恋慕|憐れみ|哀れみ|反発|感謝|勇気|見解|意見|主義|戸惑い|躊躇い|ためらい|親しみ|慈しみ|妬み|怖れ|驚き|望み|のぞみ|わくわく|ワクワク|心理|心境|呵責|憧憬|憂鬱|信仰|思い出|想い出|記憶|罪|闇|共感|哀愁|痛み|異論|嫌気|胸中|母性)$/;
 const PLAYED = /ピアノ|ギター|エレキ|アコギ|[ヴバ][ァア]?イオリン|ヴィオラ|ベース|チェロ|ハープ|オルガン|キーボード|三味線|琴|琵琶|ウクレレ|楽器|鍵盤|弦|演奏|伴奏|楽譜|音楽|ソナタ|メロディ|旋律|和音|コード|ショパン|マンドリン|譜面|音色|低音|高音|澄んだ音|発表会|セッション|[曲歌唄]/;
 const FLICKED = /^(?:雨|雨粒|雨音|水|水滴|水しぶき|汗|光|弾|銃弾|弾丸|コイン|硬貨|小石|石|身体|体|剣|刀|刃|攻撃|矢|球|ボール|額|お?でこ|乳首|突起|陰核|クリトリス|引き金|そろばん|算盤)$/;
 const FLICK = /^(?:軽く|[ぴピ][んン]|[ぱパ][ちチ]|デコピン)/;
-const PINCHED = /^(?:裾|袖|端|服|布|頬|鼻|耳|髪|襟|乳首|突起|陰核|クリトリス|ベル|お菓子|菓子|肉)$/;
-const PICKED = /(?:[花芽葉草苺茶実枝菊桜桃梅]|バラ|薔薇|百合|スミレ|タンポポ|ミント|ハーブ|ベリー|イチゴ|いちご)$/;
+const PINCHED = /^(?:裾|袖|端|服|布|頬|鼻|耳|髪|襟|乳首|突起|陰核|クリトリス|ベル|お菓子|菓子|肉|唐揚げ|から揚げ|からあげ|寿司|すし|鮨|刺身|煮豆|ポテト|チョコ|チョコレート|クッキー|おかず|料理|塩|要点)$/;
+const PICKED = /(?:[花芽葉草苺茶実枝菊桜桃梅]|バラ|薔薇|百合|スミレ|タンポポ|ミント|ハーブ|ベリー|イチゴ|いちご|蕾|つぼみ)$/;
 const EYE = /(?:[目瞳眼瞼眸]|まぶた|睫毛|まつ毛|まつげ)$/;
 const QUOTED = /^[”’〟）)」』]$/;
 const STOP = /^[。！？!?「」『』…―]/;
@@ -541,7 +542,11 @@ const VERBS = {
   '止める': { from: 'と', to: 'や', when: givesUp },
   '摘む': { from: 'つ', to: 'つま', when: (tokens, i) => {
     const before = clauseBefore(tokens, i), object = objectOf(before);
-    return PINCHED.test(object) || !before.some(t => PICKED.test(surf(t))) && byFinger(before, /^(?:指先?|本|ピンセット|布)$/);
+    if (PINCHED.test(object)) return true;
+    const passive = /^れ/.test(surf(tokens[i + 1])), by = surf(before[0]) === 'も' ? 2 : 0;
+    const end = tokens.findIndex((t, k) => k > i && STOP.test(surf(t))), rest = tokens.slice(i + 1, end < 0 ? undefined : end), other = rest.some(t => is(t, '名詞') && !PINCHED.test(surf(t))); // 指先で摘まれた茶葉
+    if (passive && (!other || /^れた(?:よう|みたい|気分|気が|顔)/.test(rest.map(surf).join(''))) && surf(before[by]) === 'に' && /^(?:狐|きつね|キツネ)$/.test(surf(before[by + 1]))) return true; // 狐にでも摘まれたような
+    return !(other && /^[れせ]/.test(surf(tokens[i + 1]))) && !before.some(t => PICKED.test(surf(t))) && byFinger(before, other || object ? /^(?:指先?|ピンセット|布|箸|トング)$/ : /^(?:指先?|[二三23２３]本|ピンセット|布|箸|トング)$/);
   } },
 };
 
@@ -587,7 +592,8 @@ function contextReadings(tokens) {
     const verb = Object.hasOwn(VERBS, token.base_form) && token.surface[0] === token.base_form[0] ? VERBS[token.base_form] : null;
     if (verb) {
       const said = kanaOf(token.reading);
-      if (said.startsWith(verb.from) && !said.startsWith(verb.to) && verb.when(out, i)) set(i, verb.to + said.slice(verb.from.length));
+      // つま of 摘ま｜れる is つむ, not yet つまむ
+      if (said.startsWith(verb.from) && !(said.startsWith(verb.to) && said !== verb.to) && verb.when(out, i)) set(i, verb.to + said.slice(verb.from.length));
     }
     const rule = RULES.find(r => r.surface === token.surface && kanaOf(token.reading) === r.from);
     if (!rule) continue;
