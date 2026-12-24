@@ -321,8 +321,10 @@ class HookNative{
   const facts={...factsOf(this,run),[key]:value};this.runFacts.delete(run);this.runFacts.set(run,facts);for(const old of [...this.runFacts.keys()].slice(0,-8))this.runFacts.delete(old);
   if(this.catchUp(run))return;
   const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});}
- /* the run's profile made again when it does not carry a fact of the run yet (one set without runInput, or before the fact came) */
- catchUp(run){const p=this.profile,f=factsOf(this,run);if(this.catching||(this.profileRun??'')!==run||!(f.engine&&p?.engine==='unknown'||f.hash&&p?.exeSha256!==f.hash||readyMissing(p,f)||f.advice===false&&/engine-uncalibrated(?!\+advice-off)/.test(p?.layers||'')||f.noPlaces===true&&!Profiles.placesGivenUp(p)&&Profiles.placesExpected(p)||f.n2systemOff&&p?.draw?.n2systemText===true))return false;
+ /* the run's profile made again when it does not carry a fact of the run yet (one set without runInput, or before the fact came).
+    An engine name without an engine file of its own (a family the library read off the files) carries no diff: like no name, it gives
+    way to the engine the hook named, the same rule as runInput. */
+ catchUp(run){const p=this.profile,f=factsOf(this,run);if(this.catching||(this.profileRun??'')!==run||!(f.engine&&!Profiles.loadEngine(p?.engine||'')||f.hash&&p?.exeSha256!==f.hash||readyMissing(p,f)||f.advice===false&&/engine-uncalibrated(?!\+advice-off)/.test(p?.layers||'')||f.noPlaces===true&&!Profiles.placesGivenUp(p)&&Profiles.placesExpected(p)||f.n2systemOff&&p?.draw?.n2systemText===true))return false;
   this.catching=true;try{if(!this.reprofile?.(run))this.setProfile(Profiles.profileFor(this.runInput(this.profileInput,run)),undefined,run);}finally{this.catching=false;}return true;}
  runInput(input,run){const f=factsOf(this,run),out={...(input||{})};if(f.engine&&!Profiles.loadEngine(Profiles.engineId(out.engine||'')))out.engine=f.engine;if(f.hash)out.exeSha256=f.hash;if(f.ready)out.layoutReady=f.ready;if(f.advice===false)out.advice=false;if(f.noPlaces===true)out.noPlaces=true;if(f.n2systemOff)out.n2systemOff=true;return out;}
  /* the engine side found this build's own text layout (`ToMe_DRAWRUN engine=<e> ready`, core/engine-body.cjs): for a game nobody
@@ -616,7 +618,7 @@ class HookNative{
    if(m.type==='hookEngineDraw'&&m.engine==='spikechunsoft'){require('./spike-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='reallive'&&!require('./engine-body.cjs').asked(this.profile)){require('./reallive-draw.cjs').receive(this,m.line);return;}
    /* draw.engineBody (native/megulithook/*Body.h): the hidden dialogue's characters at the engine's own places (core/engine-body.cjs) */
-   if(m.type==='hookEngineDraw'&&['bgi','majiro','malie','nexas','reallive','softpal','advhd','fvp','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca'].includes(m.engine)){require('./engine-body.cjs').receive(this,m.line);return;}
+   if(m.type==='hookEngineDraw'&&['bgi','majiro','malie','nexas','reallive','softpal','advhd','fvp','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky'].includes(m.engine)){require('./engine-body.cjs').receive(this,m.line);return;}
    /* engine-draw YU-RIS (native/megulithook/YurisBody.h): the hidden message's characters at the engine's own pens (core/yuris-draw.cjs) */
    if(m.type==='hookEngineDraw'&&m.engine==='cs2'){require('./cs2-plane.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='yuris'){require('./yuris-draw.cjs').receive(this,m.line);return;}
