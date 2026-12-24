@@ -163,6 +163,48 @@ function outside(prev, next, after, tokens, i) {
   return n === 'の' ? FRONT.test(surf(after)) : n === 'で' && a === '待つ';
 }
 
+/* 額, 縁, 傍 and 大分 alone: SudachiDict mostly reads them がく, えん, かたわら and おおいた.
+   額 is ひたい, the forehead, unless it is a sum (かなりの額, 額が足りない, a line that speaks of money) or a framed picture (壁の額, 額を飾る).
+   縁 is ふち, the rim, after a thing that has one (ベッドの縁, 窓の縁); 何かの縁, 縁がない stay えん.
+   傍 is そば with a particle of place; 傍から is, unless one leaves it, はたから.
+   大分 is だいぶ unless a particle or a mark makes it the place (大分に行く, 大分の温泉). */
+const FRAMED = /^(?:壁|絵|写真|油絵|木|金縁|山門|欄間|鴨居|床の間|座敷|書|楕円|正面|本堂|堂|廟)$/;
+/* what is done to a forehead, whatever else the line says: 額に汗, 額を押さえる */
+const BROW = /^(?:手|掌|手のひら|汗|冷や汗|脂汗|指|指先|人差し指|唇|口|口づけ|口付け|くちづけ|キス|皺|しわ|シワ|皴|青筋|血管|傷|角|前髪|髪|熱|そっと|触れる|押さえる|押える|おさえる|抑える|拭う|拭く|ぬぐう|ふく|撫でる|なでる|小突く|こづく|突く|つつく|擦る|こする|叩く|たたく|寄せる|合わせる|くっつける|打ち付ける|ぶつける|擦りつける|かかる|掛かる|垂れる|浮かぶ|張り付く|押しつける|押し付ける|預ける|当てる|つける|付ける)$/;
+/* done to a sum as well: 費用の額を抑える, 額をつける */
+const EITHER = /^(?:つける|付ける|預ける|合わせる|抑える|当てる|かかる|掛かる)$/;
+/* the words in front of a sum: とんでもない額, 提示された額, 家賃の額 */
+const SUM = /(?:かなり|半分|[一二三四五六七八九十数]?倍|相当|全部|同じ|ぴったり|多く|少し|最低|最高|請求|残り|通常|当初|予定|予想|想定|規定|目標|希望|指定|程度|ほど|くらい|ぐらい|だけ|それなり|それ相応|けっこう|結構|莫大|膨大|法外|多大|巨大|高額|大変|十分|充分|妥当|適正|適当|わずか|僅か|必要|可能|厳しそう|桁違い|一回|一月|月々|毎月|言い値|[^っ]た分|賞品|保険|損害|被害|賭け|そう|好き)[のな]$|(?:とんでもない|途方もない|ものすごい|物凄い|まとまった|決まった|欲しい|ほしい|たいした|(?:示|指定|要求|請求|記載|入金|設定)(?:された|した|されている|されていた|してきた)|言われた|書かれた|書いてある|使った|使える|出せる|払う|払える|返せる|返せない|貰える|もらえる|貰った|もらった|稼いだ|借りた|稼げる|思える)$/;
+const MONEY = /(?:金(?![髪色銀属魚])|円|億(?!劫)|給料|年俸|値段|貯|稼|払|課金|借り?た|請求|予算|料金|家賃|小遣い|お年玉|慰謝料|遺産|香典|小切手|通帳|値札|バイト代|資金|費用|ドル|収入|売上|寄付|報酬|税|割引|[万千]単?位?$)/;
+const BRUSHED = /(?:髪|汗|埃|ほこり|雪|塵|砂|泥|露|手|血|注意|犠牲)$/;
+const spendsMoney = (t, k, tokens) => is(t, '名詞', '動詞', '接尾辞') && MONEY.test(surf(t)) && !(/払/.test(surf(t)) && BRUSHED.test(surf(tokens[k - 2])));
+function forehead(prev, next, after, tokens, i) {
+  const n = surf(next), p = surf(prev), then = after?.base_form || '';
+  if (/^[のな]$/.test(p) && FRAMED.test(surf(tokens[i - 2]))) return false;
+  let before = '';
+  for (let k = i - 1; k >= 0 && touches(tokens[k], tokens[k + 1]) && !is(tokens[k], '補助記号'); k--) before = surf(tokens[k]) + before;
+  if (SUM.test(before) || prev?.pos === '連体詞' && !/^(?:[こそあ]の|我が|わが|大きな|小さな)$/.test(p)) return false; // 同じ額, そんな額
+  if (/^(?:目標|希望|落札)$/.test(p) || p === '大きな' && EITHER.test(then)) return false;
+  if (/^[にをへの]$/.test(n) && BROW.test(then) && !(EITHER.test(then) && tokens.some(spendsMoney))) return true;
+  if (is(prev, '名詞', '接尾辞', '接頭辞') || p === 'が' && surf(tokens[i - 2]) === '額') return false; // 請求額, 額が額だ: what a sum
+  if (/^(?:大きな|小さな)$/.test(p) || /壁[にの].*(?:掛|懸|かか|かけ)/.test(before)) return false;
+  if (/^(?:なら|ならば|だけ|だと|なの|分)$/.test(n) || /^[がはもでをに]$/.test(n) && /^(?:額|違う|大きい|多い|少ない|高い|低い|高|大き|足りる|合う|増える|減る|増やす|減らす|上げる|下げる|問う|数える|跳ね上がる|変わる|決まる|決める|掛かる|かかる|懸かる|飾る|掛ける|懸ける|かける|入れる|入る|はいる|収める|収まる|納める|はめる|嵌める|のぼる|上る|昇る|達する|なる|よる|応ずる|応じる|見合う|見合った|外す|はずす|仰ぐ|見上げる|聞く|訊く|確認|計算|用意|払う|支払う|提示|請求|書く|言う)$/.test(then)) return false;
+  if (n === 'の' && /^(?:絵|写真|小遣い|中|字|文字|裏|うら|ガラス|大小|問題)$/.test(surf(after))) return false;
+  if (surf(tokens[i - 2]) === '壁' || surf(tokens[i + 2]) === '壁') return false; // 壁に額が, 額を壁に
+  return !tokens.some(spendsMoney);
+}
+const RIM = /(?:ベッド|ベット|寝台|窓|窓枠|階段|石段|段々|皿|碗|椀|杯|盃|カップ|グラス|コップ|器|鍋|桶|樽|箱|机|テーブル|卓|池|湖|沼|川|崖|穴|溝|井戸|プール|湯船|湯槽|浴槽|バスタブ|風呂|炎|眼鏡|メガネ|レンズ|唇|停留所|帽子|屋根|屋上|火鉢|傷|傷口|[目眼瞼]|まぶた|紙|盆|壺|鏡|噴水|ソファー?|椅子|便器|ホーム|ステージ|舞台|船|舟|ボート|布団|棺|歩道)$/;
+/* 小川の縁, a name; 手紙の縁, 二度目の縁: what brings people together */
+const TIE = /^(?:手紙|楽器|.*[度代]目)$/;
+const rim = (prev, next, after, tokens, i) => surf(prev) === 'の' && is(tokens[i - 2], '名詞', '接尾辞') && tokens[i - 2].grammar?.[1] !== '固有名詞' && RIM.test(surf(tokens[i - 2])) && !TIE.test(surf(tokens[i - 2])) || surf(next) === 'の' && /^(?:欠け|大きな|太い|細い)/.test(surf(after));
+/* 傍から見れば is はたから; 俺の傍から離れるな is そばから */
+const besideIt = (prev, next, after) => /^(?:に|で|へ|を|は|まで)$/.test(surf(next)) || surf(next) === 'から' && surf(prev) === 'の' && /^(?:離れる|はなれる|離す|消える|居なくなる|いなくなる|去る|立ち去る|逃げる)$/.test(after?.base_form || '');
+
+/* 大分 the place: 大分に行く, 大分空港, 大分、熊本 */
+const properNoun = t => t?.grammar?.[1] === '固有名詞';
+const quite = (prev, next, after, tokens, i) => !!next && !is(next, '助詞', '接尾辞') && !properNoun(next) && !/^(?:[県市駅産弁港]|空港|方面|出身|生まれ|育ち|名物|名産|土産|旅行|出張|大学|高校|中学|医大|市民|中央|新聞|川|グルメ|帰り|支店|支社|本社|工場|自動車道|ローカル|[。」』）)・！？!?].*)$/.test(surf(next))
+  && !(/^[、,]$/.test(surf(next)) && properNoun(after)) && !(/^[、,]$/.test(surf(prev)) && properNoun(tokens[i - 2]));
+
 const RULES = [
   { surface: '身体', from: 'しんたい', to: 'からだ', pitch: [0], alone: true, when: ownBody },
   { surface: '空', from: 'そら', to: 'から', alone: true, when: empty },
@@ -188,6 +230,10 @@ const RULES = [
   { surface: '隙', from: 'ひま', to: 'すき', pitch: [0], when: (prev, next) => /^(?:に|だらけ)$/.test(surf(next)) },
   { surface: '木偶', from: 'もくぐう', to: 'でく', when: (prev, next) => surf(next) === '人形' },
   { surface: '一寸', from: 'ちょっと', to: 'いっすん', when: (prev, next, after) => surf(next) === 'たり' || (surf(next) === 'の' && /^(?:虫|光陰|先|身)/.test(surf(after))) },
+  { surface: '額', from: 'がく', to: 'ひたい', pitch: [0], alone: true, when: forehead },
+  { surface: '縁', from: 'えん', to: 'ふち', pitch: [2], alone: true, when: rim },
+  { surface: '傍', from: 'かたわら', to: 'そば', pitch: [1], alone: true, when: besideIt },
+  { surface: '大分', from: 'おおいた', to: 'だいぶ', pitch: [0], alone: true, when: quite },
   { surface: '出来', from: 'しゅったい', to: 'でき', when: (prev, next) => /^[なずまたてるれよそ]/.test(surf(next)) },
   { surface: '何', from: 'なん', to: 'なに', pitch: [1], alone: true, when: (prev, next, after, tokens, i) => tokens[i].grammar?.[0] === '代名詞' && !saidNan(tokens, i) },
   /* SudachiDict reads 今日一日, 今日最後の試合 こんにち, nowadays: that is 今日市場では, 今日人情として */
