@@ -414,6 +414,15 @@ test('MeguLit\'s layer switched off and on again: the next line is looked at bef
   r.game(LINES[2]); assert.equal(r.game(LINES[3]).placed.text, LINES[3], 'and hidden again on the lines after');
 });
 
+test('an engine side that hides the line on screen itself (Light.vn): switched off and on again, the reader is not kept off that line', () => {
+  const r = rig(), set = on => r.hook.configure(r.hook.preferences, {...r.hook.windowState, coverEnabled: on});
+  r.game(LINES[0]); assert.equal(r.aside(), true, 'the first line came before the engine side was found');
+  /* found: the profile takes the places from the engine (core/profiles/index.cjs uncalibratedReady) */
+  r.hook.profile = {...r.hook.profile, placement: {...r.hook.profile.placement, calibrateThenHide: false}};
+  r.hook.layoutLine(LINES[1]); assert.equal(r.aside(), false);
+  set(false); set(true); assert.equal(r.aside(), false, 'the game leaves the line out again: it is the reader\'s to draw');
+});
+
 test('an engine that starts reporting while a line is held: the reader is let back in', () => {
   const r = rig(); r.game(LINES[0]); r.game(LINES[1]); r.hook.layoutLine(LINES[2]); assert.equal(r.aside(), true);
   r.hook.charRects(record()); assert.equal(r.aside(), false);

@@ -2203,8 +2203,9 @@ class HookNative{
  syncGlyphUse(){if(!this.process)return;const learn=this.layoutFor(),use=learn?.glyphUse||'',waits=!!use&&learn.waits===true,key=this.serial+'|'+use+'|'+waits;if(this.glyphUseSent===key||!use&&!this.glyphUseSent)return;this.glyphUseSent=key;this.send({type:'glyphUse',use,waits});}
  layoutSync(before){const learn=this.layoutLearn;this.syncGlyphUse();if(learn&&!learn.waits&&!learn.proving&&learn.reading){learn.reading=false;try{this.layoutRead?.(null);}catch{}}if(this.layoutWaits!==before&&this.preferences&&this.windowState)this.configure(this.preferences,this.windowState);}
  /* the hide comes on: the next lines show whether it reaches the game's text; the line on screen is one the game drew itself, so the
-    reader does not draw it over that */
- layoutHideOn(){const learn=this.layoutLearn;if(!learn||learn.identity!==this.identity)return;learn.hideOn();if(learn.gameDrew===true)this.layoutHold(true);}
+    reader does not draw it over that. Not once the engine side reports the places (the profile no longer calibrates): it leaves out the line
+    on screen as well, and nothing would let the reader back in (Light.vn: off and on again, and the line was nowhere) */
+ layoutHideOn(){const learn=this.layoutLearn;if(!learn||learn.identity!==this.identity||!this.layoutFor())return;learn.hideOn();if(learn.gameDrew===true)this.layoutHold(true);}
  /* hookGameDraws: the line on screen is the game's own; the reader does not draw it over that (the floating box, which covers it, does) */
  /* hookTranslationApart: nobody knows where that line stands (learning its place, or given up), so its translation is shown alone, at the
     edge of the picture the game's text is not at (web/reader/modules/apart-translation.js); '' while the first hidden lines are checked */
