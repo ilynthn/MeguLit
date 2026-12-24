@@ -56,7 +56,7 @@ function typing(h,m){
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
  t.cells.push(...m.cells);
  const row={type:'hookCharRects',engine:m.engine,line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')};
- h.emit(row);h.lineOnPage?.(row);
+ h.lineOnPage?.(row);h.emit(row);
 }
 /* the font size of a row with no full-width character (「>>8」 on 素晴らしき日々's message boards): its boxes are half as wide and higher than
    the font, so the size is the one the last row with boxes as high was set in; 0: the boxes say it themselves, or nothing is known */
