@@ -360,10 +360,14 @@ class WebTextPath{
   const roles=cfg?.roles===true||names||choices||cfg?.rpgmBacklog===true;
   const c={roles,...(cfg?.textPath===true?{line:true}:{}),...(roles&&!cfg.roles?{uiOnly:true}:{}),...(cfg?.roles===true&&cfg?.rpgmMessageOnly===true?{windows:false}:{}),...(cfg?.tyranoBacklog===true?{log:true}:{}),
    ...(cfg?.rpgmBacklog===true?{rpgmLog:true}:{}),...(choices?{uiHide:true}:{}),...(names?{names:true}:{}),...(cfg?.webMarkStays===true?{stay:true}:{}),...(cfg?.webRehide===true?{rehide:true}:{}),...(cfg?.webLook===true?{look:true}:{}),...(cfg?.rpgmUiSize===true?{uiSize:true}:{})};
-  if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;for(const p of this.pages.values())await this.sync(p);}
+  if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;await this.tell();}
  async hide(on){this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('web')){this.on=false;this.onStatus('web invisible drawing off for this game (crash canary)');}
-  for(const c of this.pages.values())await this.sync(c);}
- async want(text){this.wanted=String(text||'');for(const c of this.pages.values())await this.sync(c);}
+  await this.tell();}
+ async want(text){this.wanted=String(text||'');await this.tell();}
+ /* 2026-12-25 (RPG Maker MZ: the game was closed, and the next one started was never read) the kernel gives these orders without waiting
+    for them. The one that shows the original again goes out as the game closes: its page went away before the answer, nobody took the
+    refusal, and Node ended the whole service with it. A page that is gone has nothing left to show; evaluate() has said why already. */
+ async tell(){await Promise.all([...this.pages.values()].map(c=>this.sync(c).catch(()=>{})));}
  /* placement.webPageBottom (2026-12-23, 旧夜今宵譚 -Trace tag-, RPG Maker MZ on NW.js: every line stood 31 px too high, on the message
     window's upper edge). NW.js draws the title bar itself, inside its window's client area: the client was 816x655, the page
     816x624. The page's pixels start below what the browser draws, at the client's bottom. A client of another width, or one the
