@@ -28,11 +28,14 @@
 | `no-translation` | 没有译文，或写着「翻译暂不可用」 |
 | `not-back-alt-h` | 关掉 MeguLit 前，在当前句按 Alt+H，画面和藏着原文时一样：原文没回来 |
 | `settings-screen` / `settings-stuck` | 点进了设置页（几句示例文字反复出现），退回去重来 / 退不出去 |
-| `choice-unread` | 选项能点，但 MeguLit 没认出来是选项 |
+| `choice-unread` | 停住的画面上有成排能点的东西，点了就往下走，但 MeguLit 没认出来是选项。只有一处亮起或点哪都走的不算 |
 | `megulit-panel-open` | MeguLit 的菜单或对话记录开着，脚本点关闭也没关掉 |
 | `card-open` | 点词卡片点了 × 还没关掉 |
 | `log-open` | 脚本没退出游戏自己的回想，按 Alt+H 和关掉后的恢复不下结论。只有这一条时结论是「没判完」（`unjudged`），不算 MeguLit 的问题，也不算通过 |
 | `lost-after-log` | 从游戏的回想退回正文后，当前句和进去之前不一样：没画回来，或缺字 |
+| `twitch-retyped` / `twitch-size` | 连续推进 10 句时逐帧看阅读页：已经出来的字一秒内整段没了又重来 / 字号或注音中途变了大小 |
+| `log-line-bare` | 从回想退回后，当前句的注音或译文没了 |
+| `button-dead` | 对话框写满三行时点游戏自己的按钮，被 MeguLit 接走了 |
 | `stuck` / `lost-line` | 推不动了 / 有几句没画 |
 | `download` `unpack` `no-program` `no-window` `game-exited` `dialog` | 样本自己没跑起来。结果里的 `alone` 是同一个程序不带 MeguLit 单独启动的情况，用来分清是机器缺东西还是 MeguLit 的问题 |
 | （结果里的 `firstStart`） | 有的游戏在新机器上第一次启动会自己退出，不开 MeguLit 也一样，第二次正常。这时再启动一次，结论按第二次算，第一次的原因和崩溃记录记在这里 |

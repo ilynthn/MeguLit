@@ -44,7 +44,7 @@ const VK = { enter: 0x0D, esc: 0x1B, space: 0x20, ctrl: 0x11, down: 0x28, up: 0x
 const MENU = /Ren'Py|Unity/.test(S.engine); // a right click opens the save menu there: never sent, the log is left by turning the wheel back
 
 /* ---- MeguLit ---- */
-const PROBE = fs.readFileSync(path.join(__dirname, 'guest', 'probe.js'), 'utf8');
+const [PROBE, STEADY] = ['probe.js', 'steady.js'].map(f => fs.readFileSync(path.join(__dirname, 'guest', f), 'utf8'));
 async function probe() { try { const v = await cdp('/reader/', PROBE, 8000); const p = JSON.parse(v); if (Array.isArray(p.rects)) return p; } catch { } return { text: '', rects: [], extras: [], own: [], shut: [], cls: 'NO READER', popup: false }; }
 const read = new Set(); // the lines so far, so that one shown in a log is not taken for a new one
 const body = p => p.rects.length >= 3 && /[ぁ-んァ-ヶ一-龠]/.test(p.text);
@@ -54,10 +54,14 @@ const median = a => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0;
 async function ink(frame, rects, o) { return rects.length ? desk('ink', frame, ...rects.flatMap(r => [r[0] + o[0], r[1] + o[1], r[2], r[3]])) : []; }
 const readerVisible = on => cdp('/reader/', `(document.documentElement.style.opacity=${on ? "''" : "'0'"},1)`, 5000).catch(() => 0);
 async function settle(prev, ms = 5000) { // the line on screen, once it stopped changing
-  const end = Date.now() + ms; let a = await probe();
-  while (Date.now() < end) { await sleep(500); const b = await probe(); if (b.text && b.text === a.text && b.text !== prev) return b; a = b; }
+  const end = Date.now() + ms; let a = await probe(), since = Date.now();
+  while (Date.now() < end || a.text && a.text !== prev && Date.now() < Math.min(since + pause + 1200, end + 15000)) {
+    await sleep(500); const b = await probe(); if (b.text !== a.text || b.waiting !== a.waiting) since = Date.now(); else if (b.text && b.text !== prev && !b.waiting && Date.now() - since >= pause) return b; a = b; }
   return a;
 }
+/* Some games type half a sentence, wait by themselves and go on. How long is learned from the game: a line that grew although nobody touched anything */
+let pause = 0; const regrown = {};
+const grew = (p, q, at) => { if (!p.text || q.text.length <= p.text.length || !q.text.startsWith(p.text)) return false; pause = Math.max(pause, Math.min(6000, Date.now() - at)); log('the line went on by itself', q.text.length - p.text.length, 'waiting', pause); return true; };
 /* MeguLit's own capsule, menu, log and notices: a point there is not the game's. The capsule opens downwards under the pointer, so it keeps a margin */
 const onOwn = (p, o, x, y, m = 24) => p.own.some(r => x > r[0] + o[0] - m && x < r[0] + o[0] + r[2] + m && y > r[1] + o[1] - m && y < r[1] + o[1] + r[3] + m);
 async function shutOwn() { // a menu or log of MeguLit's that came open: its close button, like a player
@@ -66,7 +70,7 @@ async function shutOwn() { // a menu or log of MeguLit's that came open: its clo
 }
 /* a point of the game's client that lies on none of MeguLit's characters: a click there is the game's */
 function freePoint(g, p, o) {
-  const hit = (x, y) => onOwn(p, o, x, y) || [...p.rects, ...p.extras.flatMap(e => e.r)].some(r => x > r[0] + o[0] - 14 && x < r[0] + o[0] + r[2] + 14 && y > r[1] + o[1] - 14 && y < r[1] + o[1] + r[3] + 14);
+  const hit = (x, y) => onOwn(p, o, x, y) || [...p.rects, ...(p.cnRects || []), ...p.extras.flatMap(e => e.r)].some(r => x > r[0] + o[0] - 14 && x < r[0] + o[0] + r[2] + 14 && y > r[1] + o[1] - 14 && y < r[1] + o[1] + r[3] + 14);
   for (const [fx, fy] of [...(S.at ? [S.at] : []), [.5, .35], [.5, .2], [.8, .45], [.2, .45], [.93, .5], [.07, .5], [.5, .55], [.5, .08]]) if (!hit(g.client[0] + g.client[2] * fx, g.client[1] + g.client[3] * fy)) return [fx, fy];
   return [.5, .35];
 }
@@ -136,7 +140,7 @@ function unpack(file) {
   }
   if (S.files || S.copy) files = walk(GAMES);
   fs.writeFileSync(path.join(OUT, 'files.txt'), files.map(x => x.size + '\t' + path.relative(GAMES, x.f)).join('\n'));
-  const x = S.exe ? find(files, S.exe) : files.filter(x => /\.exe$/i.test(x.f) && !/unins|setup|install|config|conf\.|設定|update|crash|notification_helper|redist|patch|readme|dxweb|python|pythonw|zsync|oggdec|elevate|launcher|^start\.exe|startmenu|tests?\.exe/i.test(path.basename(x.f)) && x.size > 4096 && !/__MACOSX/.test(x.f)).sort((a, b) => a.depth - b.depth || b.size - a.size)[0];
+  const x = S.exe ? find(files, S.exe) : files.filter(x => /\.exe$/i.test(x.f) && !/unins|setup|install|config|conf\.|設定|update|crash|notification_helper|redist|patch|readme|dxweb|python|pythonw|zsync|oggdec|elevate|launcher|^Light(?:Tests|Editor)\.|^start\.exe|startmenu|tests?\.exe/i.test(path.basename(x.f)) && x.size > 4096 && !/__MACOSX/.test(x.f)).sort((a, b) => a.depth - b.depth || b.size - a.size)[0];
   if (!x) throw new Stop('no-program'); log('program', path.relative(GAMES, x.f)); return x.f;
 }
 
@@ -219,7 +223,9 @@ async function dialogs() {
 }
 /* A title screen that stands still: hover over the window, what lights up under the pointer is a button (not the top row: MeguLit's own capsule opens there). "Start" is the first
    one, top to bottom and left to right, so they are tried in that order; the ones tried before are left alone. */
-const tried = []; let scans = 0;
+const tried = []; let scans = 0, lit = [];
+/* looks like options: at least two of them in line, away from the edges and the text box's own row of small buttons */
+const asOptions = l => { const m = l.filter(q => q[0] > .12 && q[0] < .88 && q[1] > .1 && q[1] < .74); return m.some((a, i) => m.slice(i + 1).some(b => Math.abs(a[0] - b[0]) < .08 || Math.abs(a[1] - b[1]) < .04)); };
 async function pressButton(g) {
   if (scans++ > 6) return false;
   await shutOwn(); await front(g); const o = await origin(), [X, Y, W, H] = g.client, cols = 14, rows = 14, hot = [];
@@ -230,7 +236,7 @@ async function pressButton(g) {
     const fx = (c + .5) / cols, fy = (r + .5) / rows, b = box(fx, fy), x = Math.round(X + W * fx), y = Math.round(Y + H * fy); if (onOwn(own, o, x, y)) continue; await desk('move', x, y); await sleep(90); await desk('grab', 'hover');
     const d = await desk('diff', 'still', 'hover', ...b) - await desk('diff', 'still', 'still2', ...b); if (d > .02 && !hot.some(q => Math.abs(q[0] - fx) < .13 && Math.abs(q[1] - fy) < .05)) hot.push([fx, fy, d]);
   }
-  log('buttons', hot); const next = hot.find(q => !tried.some(t => Math.abs(t[0] - q[0]) < .05 && Math.abs(t[1] - q[1]) < .04)); if (!next) return false;
+  log('buttons', hot); lit = hot; const next = hot.find(q => !tried.some(t => Math.abs(t[0] - q[0]) < .05 && Math.abs(t[1] - q[1]) < .04)); if (!next) return false;
   tried.push(next); await shot('button', { box: g.client, max: 800, frame: 'still' }); await at(g, next[0], next[1]); await sleep(2500); return true;
 }
 async function reachText() {
@@ -252,8 +258,8 @@ async function reachText() {
   throw new Stop('no-text', `the picture changed ${changed} times`);
 }
 const TRANSLATED = s => !!s && !/翻译暂不可用|暂时无法翻译|翻译中/.test(s);
-async function inspect(i, prev) {
-  const p = await settle(prev), g = await game(), o = await origin(), L = { i, text: p.text, n: p.rects.length, cls: p.cls }; R.lines.push(L); read.add(p.text);
+async function inspect(i, prev, again = 0) {
+  const p = await settle(prev), at = Date.now(), g = await game(), o = await origin(), L = { i, text: p.text, n: p.rects.length, cls: p.cls }; R.lines.push(L); read.add(p.text);
   if (!g) throw new Stop('game-exited');
   if (!p.text) { L.bad = 'no line'; await shot(`line${i}-none`, { box: g.client }); return p; }
   await desk('move', g.client[0] + g.client[2] - 6, g.client[1] + 6); await sleep(250);
@@ -262,12 +268,14 @@ async function inspect(i, prev) {
   await shot(`line${i}-on`, { box: g.client, frame: 'on' }); await shot(`line${i}-reader-hidden`, { box: g.client, frame: 'bare' });
   const [on, bare] = [await ink('on', p.rects, o), await ink('bare', p.rects, o)]; L.on = median(on); L.bare = median(bare);
   L.outside = p.rects.filter(r => r[2] <= 0 || r[0] + o[0] < g.client[0] - 4 || r[1] + o[1] < g.client[1] - 4 || r[0] + r[2] + o[0] > g.client[0] + g.client[2] + 4 || r[1] + r[3] + o[1] > g.client[1] + g.client[3] + 4).length;
-  L.stale = p.extras.filter(e => /place-line/.test(e.c)).map(e => e.t.slice(0, 20)); L.box = p.rects[0]; return p;
+  L.stale = p.extras.filter(e => /place-line/.test(e.c)).map(e => e.t.slice(0, 20)); L.box = p.rects[0]; L.ruby = p.ruby;
+  if (again < 2 && grew(p, await probe(), at)) { R.lines.pop(); return inspect(i, prev, again + 1); } return p;
 }
 async function learningOff(p) { // Alt+H: the game's own picture, then MeguLit's again
   const g = await game(), o = await origin(); await front(g); await desk('key', VK.h, 'alt'); await sleep(1500); await desk('grab', 'off'); await shot('learning-off', { box: g.client, frame: 'off' });
   const q = await probe(); R.off = { ink: median(await ink('off', p.rects, o)), diff: await desk('diff', 'on', 'off', ...g.client), cls: q.cls };
   await desk('key', VK.h, 'alt'); await sleep(1800); await shot('learning-on-again', { box: g.client }); const b = await probe(); R.off.back = b.text === p.text;
+  if (!R.off.back && !regrown.off && b.text.startsWith(p.text)) { regrown.off = 1; R.off = null; log('the line grew meanwhile: once more on the next one'); }
 }
 /* The word card goes by its own ×, never by a key: where the game takes Esc as "open the settings", everything after it was judged on that screen */
 async function shutCard() {
@@ -281,7 +289,7 @@ async function clickWord(p) {
   const chars = [...p.text], k = chars.findIndex((c, i) => /[一-龠]/.test(c) && p.rects[i]), i = k < 0 ? 0 : k, g = await game(), o = await origin(), r = p.rects[i]; if (!r) return;
   await front(g); await desk('click', r[0] + o[0] + (r[2] >> 1), r[1] + o[1] + (r[3] >> 1)); let q; for (let t = 0; t < 8; t++) { await sleep(600); q = await probe(); if (q.popup) break; }
   await sleep(1200); await shot('word'); R.word = { at: i, char: chars[i], popup: !!q.popup, sameLine: q.text === p.text };
-  await shutCard();
+  await shutCard(); if (!R.word.sameLine && !regrown.word && q.text.startsWith(p.text)) { regrown.word = 1; R.word = null; log('the line grew meanwhile: once more on the next one'); }
 }
 async function choice(p) {
   const g = await game(), o = await origin(), c = p.extras.filter(e => /choice/.test(e.c) && e.r.length); await shot('choice', { box: g.client });
@@ -289,6 +297,21 @@ async function choice(p) {
   const C = { items: c.map(e => e.t), cls: p.cls, cn: p.cn }; R.choices.push(C); if (!c.length) return;
   const r = c[0].r[c[0].r.length >> 1]; await desk('click', r[0] + o[0] + (r[2] >> 1), r[1] + o[1] + (r[3] >> 1)); await sleep(1800); const q = await probe(); C.taken = !isChoice(q); await shot('choice-after', { box: g.client });
 }
+/* Ten lines in a row turned like a player does, with every frame of the reader page watched */
+async function steady(p) {
+  await cdp('/reader/', STEADY, 5000).catch(e => log('steady', e.message)); let prev = p.text, turned = 0;
+  for (let i = 0; i < 14 && turned < 10 && left() > 4 * 60000; i++) { if (isChoice(p) || !(await advance(p))) break; p = await settle(prev, 3500); read.add(p.text); if (p.text && p.text !== prev) { turned++; prev = p.text; } }
+  try { R.steady = { turned, ...JSON.parse(await cdp('/reader/', 'window.__cloudSteady.stop()', 5000)) }; } catch (e) { log('steady', e.message); } log('steady', R.steady); return p;
+}
+/* The game's own buttons under a full text box (the sample says where): the click has to reach the game. MeguLit's own note of each click says whether it kept it, the pictures what the game did */
+async function pressOwn(p) {
+  const b = S.buttons.shift(), g = await game(); if (!g) return; await front(g); const x = Math.round(g.client[0] + g.client[2] * b.at[0]), y = Math.round(g.client[1] + g.client[3] * b.at[1]);
+  await desk('move', x, y); await sleep(500); await shot('button-' + b.name, { box: g.client }); await desk('grab', 'before'); await desk('click', x, y); await sleep(1200); await desk('grab', 'after');
+  const file = path.join(APP, 'logs', 'reader-host.log'), said = fs.readFileSync(file, 'utf8').split('\n').filter(l => /"pointer":"down"/.test(l)).map(l => { try { return JSON.parse(l); } catch { return {}; } }).reverse().find(l => Math.abs(l.x - x) < 3 && Math.abs(l.y - y) < 3);
+  const B = { name: b.name, rows: rows(p), kept: said ? !!said.isolated : null, changed: await desk('diff', 'before', 'after', ...g.client) }; (R.buttons ||= []).push(B); log('button', B); await shot('button-' + b.name + '-after', { box: g.client, frame: 'after' });
+  if (b.toggle) { await desk('click', x, y); await sleep(900); }
+}
+const rows = p => { const ys = []; for (const r of p.rects) if (!ys.some(y => Math.abs(y - r[1]) < r[3] * .6)) ys.push(r[1]); return ys.length; };
 /* The game's own log: wheel up over the window, then back. "Back" is decided by the picture of the line taken before (nothing is switched off for it: some engines take a line up again only from the next one on) */
 async function backlog(p) {
   const g = await game(); if (!g) return; await front(g); const o = await origin(), [X, Y, W, H] = g.client, middle = [X + (W >> 1), Y + (H >> 1)], ys = p.rects.map(r => r[1] + o[1]);
@@ -318,6 +341,7 @@ async function backlog(p) {
     await sleep(2500); at_ = await where(); L.moved = await differ('last', 'after'); // out, and given time, and still nothing of MeguLit's: on the same line, or already on the one after it
     at_ = at_ || (L.moved > calm * 1.5 + .006 ? 'next' : 'own');
   }
+  if (at_ === 'reader') { let s = await probe(); for (let k = 0; k < 6 && !(TRANSLATED(s.cn) && s.ruby >= p.ruby); k++) { await sleep(600); s = await probe(); } if (s.text === p.text) L.line = { ruby: [p.ruby, s.ruby], cn: [TRANSLATED(p.cn), TRANSLATED(s.cn)] }; }
   L.back = !!at_; L.where = at_; await shot('after-log', { box: g.client, frame: 'after' });
   // a click from the log's last page may have ended it and turned the page at once: then nothing is known about that line, only about the one after it
   L.reader = at_ === 'reader' ? true : at_ === 'own' ? false : null; const drawn = async () => { const s = await settle('', 2500); if (!s.rects.length) return false; await rest(); await desk('grab', 'with'); await readerVisible(false); await sleep(350); await desk('grab', 'without'); await readerVisible(true); await sleep(350); return await differ('with', 'without', [X, Y, W, H]) > calm * 1.5 + .001; };
@@ -346,6 +370,9 @@ function judge() {
   if (part(l => l.outside, 0)) why('outside'); if (part(l => l.stale.length, 0)) why('ghost', L.find(l => l.stale.length).stale[0]);
   if (R.off) { if (R.off.diff < .001) why('hotkey-dead'); else if (R.off.ink < .03 || R.off.ink < median(L.map(l => l.on)) * .3) why('offset', R.off.ink); if (!R.off.back) why('not-back-after-off'); }
   if (R.backlog && R.backlog.back === false) why('log-open', R.backlog.left); if (R.backlog && (R.backlog.reader === false || R.backlog.after && !R.backlog.after.includes(true))) why('lost-after-log', R.backlog.after.includes(true) ? 'back on a later line' : 'nor on the next lines');
+  if (R.backlog?.line) { const b = R.backlog.line; if (b.ruby[0] && !b.ruby[1] || b.cn[0] && !b.cn[1]) why('log-line-bare', JSON.stringify(b)); }
+  if (R.steady) { const s = R.steady; if (s.retyped.length) why('twitch-retyped', `${s.retyped.length} in ${s.lines} lines, ${s.retyped[0].gap} ms`); if (s.sizes.length) why('twitch-size', `${s.sizes.length}: ${s.sizes[0].c} ${s.sizes[0].from} > ${s.sizes[0].to}${s.sizes[0].reading ? ' (reading)' : ''}`); }
+  if (R.buttons?.some(b => b.kept)) why('button-dead', R.buttons.filter(b => b.kept).map(b => b.name).join(' '));
   if (R.word && !R.word.popup) why('word-dead'); if (R.word && !R.word.sameLine) why('word-click-advanced'); if (R.stuck) why('stuck');
   if (R.choices.some(c => c.items.length && !c.taken)) why('choice-dead');
   if (R.exit && (!R.exit.megulitGone || !R.exit.gameAlive)) why('exit', JSON.stringify({ megulitGone: R.exit.megulitGone, gameAlive: R.exit.gameAlive, after: R.exit.after }));
@@ -390,16 +417,18 @@ function finish() {
     const leaveSettings = async () => { why('settings-screen', p.text.slice(0, 30)); if (back++ > 1) throw new Stop('settings-stuck'); await shot('settings'); R.lines.length = 0; met.clear(); const g = await game(); if (MENU) { await front(g); await desk('key', VK.esc); } else await at(g, .5, .5, 'right'); await sleep(2500); p = await reachText(); prev = ''; };
     for (let i = 0; i < 8 && left() > 4 * 60000; i++) {
       if (isChoice(p)) await choice(p); p = await inspect(i, prev); save();
-      if (i >= 2 && !R.off && p.text && !/dialog-hidden/.test(p.cls)) await learningOff(p); /* a title card has no line to give back */ if (i === 3 && p.text) { await clickWord(p); p = await probe(); }
+      if (i >= 2 && !R.off && p.text && !/dialog-hidden/.test(p.cls)) await learningOff(p); /* a title card has no line to give back */ if (i >= 3 && !R.word && p.text) { await clickWord(p); p = await probe(); }
       if (round()) { await leaveSettings(); i = -1; continue; }
       prev = p.text; await advance(p); await sleep(900);
     }
+    say('steady'); p = await steady(await settle(prev, 3500)); prev = p.text; if (!isChoice(p)) await advance(p);
     say('pages'); let stuck = 0;
     for (let i = 0; i < 40 && left() > 2.5 * 60000; i++) {
       p = await settle(prev, 3500); read.add(p.text); if (isChoice(p)) { await choice(p); if (R.choices.length >= 3) break; prev = ''; stuck = 0; continue; }
       if (p.text === prev || !p.text) { if (++stuck === 2) { const g = await game(); if (g) { await front(g); if (S.whenStuck) for (const s of S.whenStuck) await step(s); else await desk('key', VK.enter); } } if (stuck === 3) { // maybe options MeguLit did not see as options: the player's way, point at one and click
-        await shot('stuck'); scans = 0; tried.length = 0; const g = await game(), was = p.text; if (g && await pressButton(g)) { p = await settle(was, 4000); const taken = !!p.text && p.text !== was; R.choices.push({ items: [], unread: true, taken }); await shot('stuck-clicked', { box: g.client }); if (taken) { why('choice-unread'); stuck = 0; prev = ''; continue; } }
+        await shot('stuck'); scans = 0; tried.length = 0; const g = await game(), was = p.text; if (g && await pressButton(g)) { p = await settle(was, 4000); const taken = !!p.text && p.text !== was; const options = asOptions(lit); R.choices.push({ items: [], unread: options, taken, lit }); await shot('stuck-clicked', { box: g.client }); if (taken) { if (options) why('choice-unread'); stuck = 0; prev = ''; continue; } }
       } if (stuck > 5) { R.stuck = true; break; } } else stuck = 0;
+      if (S.buttons?.length && rows(p) >= 3) { await pressOwn(p); p = await probe(); }
       if (i % 10 === 5) p = await inspect(100 + i, prev); prev = p.text; const gone = !(await advance(p)); if (gone) throw new Stop('game-exited', 'while turning pages'); await sleep(500);
     }
     p = await settle('', 2500); say('log'); await backlog(p); p = await probe(); say('close MeguLit'); await leaveMeguLit(p);
