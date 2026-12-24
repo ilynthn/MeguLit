@@ -73,8 +73,14 @@ function saidNan(tokens, i) {
 
 /* 中 after a place, a body part, a season or the people around one means all over it and is じゅう (教室中に響く, 部屋中, 夏中). SudachiDict
    has a few of these as words (世界中, 日本中, 一日中) and reads every other one ちゅう, which is "during" (授業中, 試合中).
-   A one-kanji place that makes another word with 中 stays out: 市中 しちゅう, 館中, 車中. */
-const ALL_OVER = /(?:教室|部屋|[校構店車船艦園院社室]内|校舎|校庭|廊下|屋敷|クラス|学年|学[園校院]|寮|病院|店|商店街|会[場社]|公園|神社|ホテル|旅館|ビル|マンション|アパート|デパート|[書育]館|基地|隠れ里|都市|大陸|宇宙|地球|惑星|王[国都宮]|帝国|周り|まわり|周囲|近所|親戚|家族|背中|頭|^[春夏秋冬])$/;
+   A one-kanji place that makes another word with 中 stays out: 市中 しちゅう, 館中, 車中. What one does stays ちゅう though it ends like a place
+   (閉店中, 入寮中, 没頭中, 見まわり中), and so does one of so many (五クラス中四位, 全部屋中); 教室中ほど is なかほど. */
+const ALL_OVER = /(?:教室|部屋|[校構店車船艦園院社室]内|校舎|校庭|廊下|屋敷|クラス|学年|学[園校院]|寮|病院|(?<![出入全])店|商店街|広場|広間|[^開閉]室|ホール|グラウンド|食堂|酒場|教会|工場|宮殿|会[場社]|公園|神社|ホテル|旅館|ビル|マンション|アパート|デパート|[書育]館|基地|隠れ里|都市|大陸|宇宙|地球|惑星|王[国都宮]|帝国|^周り|^まわり|周囲|近所|親戚|家族|背中|^頭|^[春夏秋冬])$/;
+function allOver(prev, next, tokens, i) {
+  if (!ALL_OVER.test(surf(prev)) || prev.grammar?.[2] === 'サ変可能' || /^(?:程|ほど)$/.test(surf(next))) return false;
+  const count = tokens[i - 2];
+  return !(touches(count, prev) && (/^[全在]$/.test(surf(count)) || count.grammar?.[1] === '数詞'));
+}
 
 const RULES = [
   { surface: '生', from: 'なま', to: 'せい', when: (prev, next, after) => {
@@ -91,9 +97,10 @@ const RULES = [
   { surface: '一寸', from: 'ちょっと', to: 'いっすん', when: (prev, next, after) => surf(next) === 'たり' || (surf(next) === 'の' && /^(?:虫|光陰|先|身)/.test(surf(after))) },
   { surface: '出来', from: 'しゅったい', to: 'でき', when: (prev, next) => /^[なずまたてるれよそ]/.test(surf(next)) },
   { surface: '何', from: 'なん', to: 'なに', pitch: [1], alone: true, when: (prev, next, after, tokens, i) => tokens[i].grammar?.[0] === '代名詞' && !saidNan(tokens, i) },
-  { surface: '中', from: 'ちゅう', to: 'じゅう', alone: true, when: prev => prev?.grammar?.[0] === '名詞' && ALL_OVER.test(surf(prev)) },
+  { surface: '中', from: 'ちゅう', to: 'じゅう', alone: true, when: (prev, next, after, tokens, i) => allOver(prev, next, tokens, i) },
   { surface: '身体中', from: 'しんたいじゅう', to: 'からだじゅう', alone: true, when: () => true },
-  { surface: '家中', from: 'かちゅう', to: 'うちじゅう', alone: true, when: (prev, next, after) => !(surf(next) === 'の' && /^[者侍士]/.test(surf(after))) },
+  { surface: '家中', from: 'かちゅう', to: 'うちじゅう', alone: true, when: (prev, next, after) =>
+    !/^[御ご]$/.test(surf(prev)) && prev?.grammar?.[1] !== '固有名詞' && !(surf(next) === 'の' && /^(?:[者侍士]|武士|家臣|家老|若侍|方々)/.test(surf(after))) },
   { surface: '言う', from: 'ゆう', to: 'いう', alone: true, when: () => true },
 ];
 
