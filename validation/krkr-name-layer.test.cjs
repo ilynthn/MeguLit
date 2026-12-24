@@ -46,7 +46,7 @@ test('the readings of the first row stay under the name the game draws right ove
  p.hook({...lines[1],sw:800,sh:600});
  const page=sent.filter(m=>m.type==='textPlacePage').at(-1);assert.equal(page.lines[0].over,low*2);
  const src=fs.readFileSync(path.join(root,'web/reader/modules/text-place.js'),'utf8'),at=src.indexOf('b.placedRowAbove = '),b={};
- vm.runInNewContext(src.slice(at,src.indexOf('\n  };',at)+5),{b,page,mapper:()=>r=>r&&r[2]>0?r:null});
+ vm.runInNewContext(src.slice(at,src.indexOf('\n  };',at)+5),{b,page,pageMap:()=>r=>r&&r[2]>0?r:null});
  const glyph=page.lines[0].rects[0];assert.equal(b.placedRowAbove(glyph[1],glyph[3]),low*2);
 });
 
