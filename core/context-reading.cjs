@@ -75,9 +75,9 @@ function saidNan(tokens, i) {
    has a few of these as words (世界中, 日本中, 一日中) and reads every other one ちゅう, which is "during" (授業中, 試合中).
    A one-kanji place that makes another word with 中 stays out: 市中 しちゅう, 館中, 車中. What one does stays ちゅう though it ends like a place
    (閉店中, 入寮中, 没頭中, 見まわり中), and so does one of so many (五クラス中四位, 全部屋中); 教室中ほど is なかほど. */
-const ALL_OVER = /(?:教室|部屋|[校構店車船艦園院社室]内|校舎|校庭|廊下|屋敷|クラス|学年|学[園校院]|寮|病院|(?<![出入全])店|商店街|広場|広間|[^開閉]室|ホール|グラウンド|食堂|酒場|教会|工場|宮殿|会[場社]|公園|神社|ホテル|旅館|ビル|マンション|アパート|デパート|[書育]館|基地|隠れ里|都市|大陸|宇宙|地球|惑星|王[国都宮]|帝国|^周り|^まわり|周囲|近所|親戚|家族|背中|^頭|^[春夏秋冬])$/;
+const ALL_OVER = /(?:教室|部屋|[校構店車船艦園院社室]内|校舎|校庭|廊下|屋敷|クラス|学年|学[園校院]|寮|病院|(?<![出入退全])店|商店街|広場|広間|[^開閉満空]室|(?<!オーバー)ホール|グラウンド|食堂|酒場|教会|工場|宮殿|会[場社]|公園|神社|ホテル|旅館|ビル|マンション|アパート|デパート|[書育]館|基地|隠れ里|都市|大陸|宇宙|地球|惑星|王[国都宮]|帝国|^周り|^まわり|周囲|近所|親戚|家族|背中|^頭|^[春夏秋冬])$/;
 function allOver(prev, next, tokens, i) {
-  if (!ALL_OVER.test(surf(prev)) || prev.grammar?.[2] === 'サ変可能' || /^(?:程|ほど)$/.test(surf(next))) return false;
+  if (!ALL_OVER.test(surf(prev)) || prev.grammar?.[2] === 'サ変可能' || surf(prev) === '周り' && prev.grammar?.[0] === '接尾辞' || /^(?:程|ほど)$/.test(surf(next))) return false;
   const count = tokens[i - 2];
   return !(touches(count, prev) && (/^[全在]$/.test(surf(count)) || count.grammar?.[1] === '数詞'));
 }
