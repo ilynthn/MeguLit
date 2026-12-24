@@ -144,15 +144,19 @@ static bool Install() {
   void *typed = (void *)(uintptr_t)Hit.typed, *again = (void *)(uintptr_t)Hit.again;
   return MH_CreateHook(typed, (void *)TypedGate, &Typed) == MH_OK && MH_CreateHook(again, (void *)AgainGate, &Again) == MH_OK && MH_EnableHook(again) == MH_OK && MH_EnableHook(typed) == MH_OK;
 }
+// the box's module comes after the engine's own: a game that asks something first (it was not closed the last time) loads it when that is answered
+static bool Waits() { return GetModuleHandleW(L"rvmm.dll") && !GetModuleHandleW(L"vm60.dll"); }
 static DWORD WINAPI Watch(void *) {
+  while (Waits()) Sleep(100);
+  if (!LocateSafe()) return 0;
   for (;; Sleep(50)) {
+    EngineBody::Ready("rugp", true); // said before anything is asked for: a game known by another build of it is asked only then (core/profiles/index.cjs)
     const bool asked = EngineBody::Control();
     if (asked && !Installed) {
       if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=rugp body off: hook failed"); return 0; }
       Installed = true; BodyStream::Open(); Msg::Log("ToMe_DRAWRUN engine=rugp body on: typed %x again %x", Hit.typed, Hit.again);
     }
     if (!Installed) continue;
-    EngineBody::Ready("rugp", true);
     if (InterlockedExchange(&Hide, asked) != (LONG)asked) { InterlockedExchange(&Owed, 1); if (asked) BodyStream::Undrawn("rugp"); }
     if (InterlockedExchange(&Owed, 0) && Box && !EngineBody::OnGameThread(Thread, Repaint)) InterlockedExchange(&Owed, 1);
     Alone([] { Tick(); return 0; });
@@ -161,7 +165,7 @@ static DWORD WINAPI Watch(void *) {
 static void Arm() {
   static volatile LONG once = 0;
   if (once) { EngineBody::Renew(); if (Installed) BodyStream::Open(); return; }
-  if (!LocateSafe() || InterlockedExchange(&once, 1)) return;
+  if (!GetModuleHandleW(L"rvmm.dll") || InterlockedExchange(&once, 1)) return;
   if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(t);
 }
 }

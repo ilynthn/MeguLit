@@ -24,6 +24,19 @@ test('有种子的两部照旧：不向引擎侧要求藏正文',()=>{
   assert.doesNotMatch(ED.krkrControlText(ED.settings(p)),/body=1/);
  }
 });
+test('只按名字认得、程序是另一版的（重装、再版）：引擎侧说找到了版面就照没校准过的走，它要在被要求之前先说',t=>{
+ const game={engine:'rugp',vndbId:'v92',title:'マブラヴ',exe:'D:/g/Other.exe',exeSha256:'7'.repeat(64)};
+ assert.doesNotMatch(ED.krkrControlText(ED.settings(Profiles.profileFor(game))),/body=1/);
+ const p=Profiles.profileFor({...game,layoutReady:'rugp'});
+ assert.match(p.layers,/seed-other-build\+engine-uncalibrated/);
+ assert.match(ED.krkrControlText(ED.settings(p)),/srcHide=1.* body=1/);
+ const {hook}=live(t,Profiles.profileFor(game)),run=hook.constructor.runOf(424243,'1');let made=0;
+ hook.setProfile(Profiles.profileFor(game),game,run);const set=hook.setProfile;hook.setProfile=function(...v){made++;return set.apply(this,v);};
+ for(let i=0;i<3;i++)B.ready(hook,'rugp');
+ assert.match(hook.profile.layers,/engine-uncalibrated-ready/,'游戏已经在跑：收到就换');assert.equal(made,1);
+ const watch=read('native/megulithook/RugpBody.h').split('WINAPI Watch(')[1];
+ assert.ok(watch.indexOf('EngineBody::Ready("rugp", true)')<watch.indexOf('EngineBody::Control()'),'先说找到了，再看有没有要求');
+});
 test('观察器编进 32 位钩子，在识别引擎时启动',()=>{
  assert.match(read('native/megulithook/build-x86.cmd'),/RugpBody\.h RugpBodySig\.h/);
  assert.match(read('native/megulithook/enginecontrol.cpp'),/^ {4}RugpBody::Arm\(\);/m);
