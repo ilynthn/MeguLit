@@ -28,6 +28,8 @@ const LINES=[
  ['正気','しょうき','「//補助記号-括弧開 正気/セイキ/名詞-普通名詞-一般 に//助詞-格助詞 戻っ//動詞-一般-五段-ラ行/戻る た//助動詞-助動詞-タ-終止形-一般 な//助詞-終助詞 」//補助記号-括弧閉'],
  ['一物','いちもつ','胸//名詞-普通名詞-一般 に//助詞-格助詞 手//名詞-普通名詞-助数詞可能 を//助詞-格助詞 当て//動詞-一般-下一段-タ行/当てる 一物/イチブツ/名詞-普通名詞-一般 を//助詞-格助詞 隠し//動詞-一般-五段-サ行/隠す た//助動詞-助動詞-タ-終止形-一般 。//補助記号-句点'],
  ['頭数','あたまかず','頭数/トウスウ/名詞-普通名詞-一般 を//助詞-格助詞 数える//動詞-一般-下一段-ア行 。//補助記号-句点'],
+ ['頭数','あたまかず','そもそも//名詞-普通名詞-副詞可能 頭数/トウスウ/名詞-普通名詞-一般 に//助詞-格助詞 入れる//動詞-一般-下一段-ラ行 な//助詞-終助詞 。//補助記号-句点'],
+ ['頭数','あたまかず','全く//副詞 頭数/トウスウ/名詞-普通名詞-一般 が//助詞-格助詞 足り//動詞-一般-上一段-ラ行/足りる ない//助動詞-助動詞-ナイ-終止形-一般 。//補助記号-句点'],
  ['頭数','とうすう','飼育//名詞-普通名詞-サ変可能 頭数/トウスウ/名詞-普通名詞-一般 が//助詞-格助詞 増え//動詞-一般-下一段-ア行/増える た//助動詞-助動詞-タ-終止形-一般 。//補助記号-句点'],
  ['頭数','とうすう','牛//名詞-普通名詞-一般 の//助詞-格助詞 頭数/トウスウ/名詞-普通名詞-一般 を//助詞-格助詞 調査//名詞-普通名詞-サ変可能 する//動詞-非自立可能-サ行変格 。//補助記号-句点'],
  ['頭数','とうすう','多//接頭辞 頭数/トウスウ/名詞-普通名詞-一般 の//助詞-格助詞 飼育//名詞-普通名詞-サ変可能 だ//助動詞-助動詞-ダ-終止形-一般 。//補助記号-句点'],
@@ -63,10 +65,15 @@ test('無性 in 無性に keeps むしょう, though the dictionary lists 無性
 });
 test('novels and example cards (resolve) read 姐さん ねえさん, not 姐 あね',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-fixed-')),file=path.join(dir,'jmdict.json');
- fs.writeFileSync(file,JSON.stringify([{spellings:['姐'],readings:['あね']},{spellings:['姉さん','姐さん'],readings:['ねえさん']}]));
+ fs.writeFileSync(file,JSON.stringify([{spellings:['姉','姐'],readings:['あね']},{spellings:['姉さん','姐さん'],readings:['ねえさん','あねさん']},
+  {spellings:['傍','端'],readings:['はた']},{spellings:['側','傍'],readings:['そば']},{spellings:['側から','傍から'],readings:['そばから']},{spellings:['端から','傍から'],readings:['はたから']},
+  {spellings:['多'],readings:['た']},{spellings:['大過ぎる','多過ぎる'],readings:['おおすぎる']}]));
  const resolve=spec=>{const [token]=createReadingResolver(file).resolve(line(spec));return token.reading+' '+token.readingSource;};
  try{
   assert.equal(resolve('姐/ネエ/名詞-普通名詞-一般 さん/サン/接尾辞-名詞的-一般'),'ねえ dictionary');
   assert.equal(resolve('姐/ネエ/名詞-普通名詞-一般 が/ガ/助詞-格助詞'),'あね dictionary');
+  assert.equal(resolve('傍/ソバ/名詞-普通名詞-副詞可能 から/カラ/助詞-格助詞'),'はた dictionary','はたから is the same word');
+  assert.equal(resolve('多/オー/形容詞-一般 過ぎる/スギル/動詞-非自立可能'),'た dictionary','no long mark over kanji');
+  assert.equal(resolve('多/オオ/形容詞-一般 過ぎる/スギル/動詞-非自立可能'),'おお dictionary');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

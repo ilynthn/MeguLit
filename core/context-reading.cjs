@@ -183,7 +183,7 @@ const RULES = [
   /* 素性 is そせい, a feature or being prime, in the words of mathematics and linguistics (素性判定, 主辞素性) */
   { surface: '素性', from: 'そせい', to: 'すじょう', alone: true, when: (prev, next, after) => !is(prev, '名詞', '接尾辞') && !/^(?:判定|テスト|抽出|ベクトル|原理|規約|文字)$/.test(surf(next)) && surf(after) !== '抽出' },
   /* 頭数 counts people; of animals it is とうすう (飼育頭数, 牛の頭数) */
-  { surface: '頭数', from: 'とうすう', to: 'あたまかず', alone: true, when: prev => !is(prev, '名詞', '接頭辞', '接尾辞') && surf(prev) !== 'の' },
+  { surface: '頭数', from: 'とうすう', to: 'あたまかず', alone: true, when: prev => !(is(prev, '名詞', '接頭辞', '接尾辞') && /\p{Script=Han}/u.test(surf(prev))) && surf(prev) !== 'の' },
   /* その隙に, 隙だらけ; older novels also write ひま, free time, with it (隙な晩, 隙がない) */
   { surface: '隙', from: 'ひま', to: 'すき', pitch: [0], when: (prev, next) => /^(?:に|だらけ)$/.test(surf(next)) },
   { surface: '木偶', from: 'もくぐう', to: 'でく', when: (prev, next) => surf(next) === '人形' },

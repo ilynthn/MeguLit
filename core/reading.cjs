@@ -70,7 +70,8 @@ function createReadingResolver(file){
       if(token.readingSource==='number'||token.readingSource==='name'||token.readingSource==='context'){result.push(token);continue;}
       if(!hasKanji(surface)){result.push(token);continue;}
       let reading=choose(surface,expected);
-      if(reading&&expected&&!same(reading,expected)&&partOf(token,tokens[i+1]))reading=kana(expected);
+      /* no long mark over kanji; はた of 傍から stays: the word's own reading makes the same dictionary word */
+      if(reading&&expected&&!expected.includes('ー')&&!same(reading,expected)&&partOf(token,tokens[i+1])&&!(index.get(surface)?.headed?.has(reading)&&partOf({...token,reading},tokens[i+1])))reading=kana(expected);
       if(!reading&&typeof token.base_form==='string'){
         const base=token.base_form;let prefix=0;
         while(prefix<base.length&&prefix<surface.length&&base[prefix]===surface[prefix])prefix++;
