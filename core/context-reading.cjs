@@ -168,7 +168,7 @@ function outside(prev, next, after, tokens, i) {
    縁 is ふち, the rim, after a thing that has one (ベッドの縁, 窓の縁); 何かの縁, 縁がない stay えん.
    傍 is そば with a particle of place; 傍から is, unless one leaves it, はたから.
    大分 is だいぶ unless a particle or a mark makes it the place (大分に行く, 大分の温泉). */
-const FRAMED = /^(?:壁|絵|写真|油絵|木|金縁|山門|欄間|鴨居|床の間|座敷|書|楕円|正面|本堂|堂|廟)$/;
+const FRAMED = /^(?:壁|絵|写真|油絵|木|金縁|山門|欄間|鴨居|床の間|座敷|書|楕円|正面|廟|絵像|.*(?:堂|院|寺|神社))$/;
 /* what is done to a forehead, whatever else the line says: 額に汗, 額を押さえる */
 const BROW = /^(?:手|掌|手のひら|汗|冷や汗|脂汗|指|指先|人差し指|唇|口|口づけ|口付け|くちづけ|キス|皺|しわ|シワ|皴|青筋|血管|傷|角|前髪|髪|熱|そっと|触れる|押さえる|押える|おさえる|抑える|拭う|拭く|ぬぐう|ふく|撫でる|なでる|小突く|こづく|突く|つつく|擦る|こする|叩く|たたく|寄せる|合わせる|くっつける|打ち付ける|ぶつける|擦りつける|かかる|掛かる|垂れる|浮かぶ|張り付く|押しつける|押し付ける|預ける|当てる|つける|付ける)$/;
 /* done to a sum as well: 費用の額を抑える, 額をつける */
@@ -183,7 +183,7 @@ function forehead(prev, next, after, tokens, i) {
   if (/^[のな]$/.test(p) && FRAMED.test(surf(tokens[i - 2]))) return false;
   let before = '';
   for (let k = i - 1; k >= 0 && touches(tokens[k], tokens[k + 1]) && !is(tokens[k], '補助記号'); k--) before = surf(tokens[k]) + before;
-  if (SUM.test(before) || prev?.pos === '連体詞' && !/^(?:[こそあ]の|我が|わが|大きな|小さな)$/.test(p)) return false; // 同じ額, そんな額
+  if (/という$/.test(before) || SUM.test(before) || prev?.pos === '連体詞' && !/^(?:[こそあ]の|我が|わが|大きな|小さな)$/.test(p)) return false; // 同じ額, そんな額
   if (/^(?:目標|希望|落札)$/.test(p) || p === '大きな' && EITHER.test(then)) return false;
   if (/^[にをへの]$/.test(n) && BROW.test(then) && !(EITHER.test(then) && tokens.some(spendsMoney))) return true;
   if (is(prev, '名詞', '接尾辞', '接頭辞') || p === 'が' && surf(tokens[i - 2]) === '額') return false; // 請求額, 額が額だ: what a sum
@@ -240,8 +240,10 @@ const RULES = [
   { surface: '今日', from: 'こんにち', to: 'きょう', pitch: [1], alone: true, when: (prev, next) => !/^(?!(?!一[般流種])[一二三四五六七八九十何最0-9０-９]|学校(?!教育|制度)|学園|部活|授業|日直|当番|台本|仕事|試験|試合).*\p{Script=Han}.*(?<![式祭])$/u.test(surf(next)) },
   { surface: '中', from: 'ちゅう', to: 'じゅう', alone: true, when: (prev, next, after, tokens, i) => allOver(prev, next, tokens, i) },
   { surface: '身体中', from: 'しんたいじゅう', to: 'からだじゅう', alone: true, when: () => true },
-  { surface: '家中', from: 'かちゅう', to: 'うちじゅう', alone: true, when: (prev, next, after) =>
-    !/^[御ご]$/.test(surf(prev)) && prev?.grammar?.[1] !== '固有名詞' && !(surf(next) === 'の' && /^(?:[者侍士]|武士|家臣|家老|若侍|方々)/.test(surf(after))) },
+  /* 家中 is the house, うちじゅう, or the men who serve a lord, かちゅう (御家中, 島津の家中, 家中の侍, 家中一同) */
+  { surface: '家中', from: 'かちゅう', to: 'うちじゅう', alone: true, when: (prev, next, after, tokens, i) =>
+    !/^[御ご]$/.test(surf(prev)) && prev?.grammar?.[1] !== '固有名詞' && !(surf(prev) === 'の' && !/^[をがにはへも]$/.test(surf(next)) && (tokens[i - 2]?.grammar?.[1] === '固有名詞' || surf(tokens[i - 2]) === '藩'))
+    && !/^(?:一同|一統|一般|屈指|随一)$/.test(surf(next)) && !(surf(next) === 'の' && /^(?:[者侍士]|武士|家臣|家老|若侍|方々|武芸|重臣|藩|面々)/.test(surf(after))) },
   { surface: '言う', from: 'ゆう', to: 'いう', alone: true, when: () => true },
   ...SAID,
 ];
