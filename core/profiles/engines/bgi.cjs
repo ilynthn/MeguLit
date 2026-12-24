@@ -41,8 +41,9 @@ function skipped(h,line,m){
 module.exports={
  engine:'bgi',
  settings:{source:{scriptSemantics:true}},
- bodyStream:'EmbedBGI:1|MeguLitBody',/* the message window; the names, options and menus of the same hook are role 0. The builds of 2007 have the layer's own stream only */
- bodySkip:'^(?:MultiByteToWideChar|WideCharToMultiByte)$',/* with the message window known, not the dialogue: a font's name went through them last (2026-12-24) */
+ bodyStream:'EmbedBGI:1|MeguLitBody',/* the message window; the names, options and menus of the same hook are role 0. The builds of 2007 and 2019 have the layer's own */
+ bodySkip:'^(?:BGI|MultiByteToWideChar|WideCharToMultiByte)$',/* with the message window known, not the dialogue: the glyph hook of 2007 blanks the glyphs the backlog and the
+  restored line are made of, and a font's name went through the conversions last (2026-12-24) */
  /* no seed and no calibration: the message window's glyphs stay undrawn (names, options and the backlog are drawn another way and stay
     the game's) and the engine says where each one goes (native/megulithook/BgiBody.h); a build it does not know is left alone */
  uncalibrated:{draw:{sourceHide:1,engineBody:true,placedRubyFit:true,inkIsText:true},

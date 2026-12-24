@@ -219,8 +219,9 @@ static volatile LONG Spoken=0;
 static void RefreshControl(){
  const bool found=BgiBody::Found&&FreeAt;EngineBody::Ready("bgi",found);
  const bool body=found&&EngineBody::Control();
- InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);BgiBody::Return();
- if(BgiBody::Installed&&BgiBody::Own&&!BgiBody::Build.late&&!InterlockedExchange(&Spoken,1)){BgiBody::Voice=BodyStream::Speak;BodyStream::Open();}
+ const LONG was=BgiBody::Hide;
+ InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);if(BgiBody::Own&&!was&&BgiBody::Hide)BodyStream::Undrawn("bgi");BgiBody::Return();
+ if(BgiBody::Installed&&BgiBody::Own&&!InterlockedExchange(&Spoken,1)){BgiBody::Voice=BodyStream::Speak;BodyStream::Open();}
  if(BgiBody::Own)MeguLitGdiHide::EngineHides=BgiBody::Hide!=0; // the backlog is made of the same glyphs
  if(BgiBody::Own)EngineBody::KeepText=BgiBody::Hide?"BGI":nullptr; // the later builds' stream can write back: blanks there would be laid out in the text's place
  if(!BgiBody::Own&&ReadControl()&&Install()){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}

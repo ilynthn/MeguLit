@@ -192,7 +192,8 @@ typedef int(__fastcall *OwnDrawFn)(std::uintptr_t window, int, long *out, long x
 static int CallDraw(std::uintptr_t window, long *out, long x, long y, std::uintptr_t image, int mode, int fade) {
   return Own ? ((OwnDrawFn)DrawOriginal)(window, 0, out, x, y, image, mode, fade) : ((DrawFn)DrawOriginal)(window, out, x, y, image, mode, fade);
 }
-// a build none of the text hooks knows (Early): the message as it is laid out is its dialogue stream (BgiDraw.h opens it)
+// the other generations: the message as it is laid out is the dialogue stream (BgiDraw.h opens it). The text hooks there are blank the glyphs
+// themselves, or repeat them in the order they were first needed
 static void(__cdecl *Voice)(const char *) = nullptr;
 static void Tell(const std::vector<Cell> &cells) { if (!Voice || cells.empty()) return; std::string text; for (const Cell &c : cells) text += CharOf(c.code); Voice(text.c_str()); }
 static std::vector<Cell> Waiting; static int Width = 0, Height = 0; // the message whose place is not known yet

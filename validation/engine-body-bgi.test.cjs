@@ -20,11 +20,11 @@ test('没有种子的 BGI 游戏：控制文件只要求藏正文并上报位置
  assert.equal(h.bridgeProfile().bodyStream,'EmbedBGI:1|MeguLitBody');
 });
 
-test('认出这一版以后，字体名之类走系统转码函数的文字不再当台词；没认出之前照旧可选',()=>{
+test('认出这一版以后，逐字的 BGI 钩子和走系统转码函数的字体名不再当台词；没认出之前照旧可选',()=>{
  const {HookNative}=require('../core/hook-native.cjs');
  const skip=engineReady=>{const h=Object.create(HookNative.prototype);h.profile=Profiles.profileFor({engine:'bgi',exe:'BGI.exe',...(engineReady&&{layoutReady:'bgi'})});h.profileInput={};h.state={};return new RegExp((h.bridgeProfile().autoSelectSkip||['^$']).join('|'));};
- for(const name of ['MultiByteToWideChar','WideCharToMultiByte']){assert.equal(skip(true).test(name),true,name);assert.equal(skip(false).test(name),false,name);}
- for(const name of ['MeguLitBody','EmbedBGI','BGI'])assert.equal(skip(true).test(name),false,name);
+ for(const name of ['BGI','MultiByteToWideChar','WideCharToMultiByte']){assert.equal(skip(true).test(name),true,name);assert.equal(skip(false).test(name),false,name);}
+ for(const name of ['MeguLitBody','EmbedBGI'])assert.equal(skip(true).test(name),false,name);
 });
 
 test('有种子的 素晴らしき日々～不連続存在～（美好的每一天）和 穢翼のユースティア（秽翼的尤斯蒂娅）与原来一字不差',()=>{
