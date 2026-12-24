@@ -64,6 +64,26 @@ static std::vector<int> Decide11(const Ctx11 &Ctx, std::vector<Quad> &q, const c
  return LearnDraw(Ctx.tex0, ti.w, ti.h, back ? NULL : Ctx.rt, rt.w, rt.h, BackW11, BackH11, q, GetTickCount());
 }
 
+// An index buffer filled before the DLL arrived never passes Map / UpdateSubresource again (one title fills one
+// 0,1,2,3... list at start and draws every glyph batch through it), so every draw through it stayed undecodable. With
+// OPT indexRead 1 such a buffer is read once through a staging copy; later writes keep the shadow current as usual.
+// Only for a draw whose vertices are already shadowed, on the immediate context, and for a limited number of buffers.
+static int IndexReads11;
+static void ReadIndices11(ID3D11DeviceContext *c, ID3D11Buffer *ib) {
+ if (IndexReads11 >= 64 || c->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE) return;
+ D3D11_BUFFER_DESC d; ib->GetDesc(&d); if (!d.ByteWidth || d.ByteWidth > 1u << 20) return;
+ IndexReads11++;
+ ID3D11Device *dev = NULL; c->GetDevice(&dev); if (!dev) return;
+ D3D11_BUFFER_DESC s = {}; s.ByteWidth = d.ByteWidth; s.Usage = D3D11_USAGE_STAGING; s.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+ ID3D11Buffer *copy = NULL; HRESULT hr = dev->CreateBuffer(&s, NULL, &copy); dev->Release(); if (FAILED(hr) || !copy) return;
+ c->CopyResource(copy, ib);
+ D3D11_MAPPED_SUBRESOURCE m = {}; std::vector<unsigned char> bytes;
+ if (SUCCEEDED(c->Map(copy, 0, D3D11_MAP_READ, 0, &m)) && m.pData) { bytes.assign((const unsigned char *)m.pData, (const unsigned char *)m.pData + d.ByteWidth); c->Unmap(copy, 0); }
+ copy->Release(); if (bytes.empty()) return;
+ { Guard g; Shadow &x = Buffers[ib]; if (x.data.empty()) x.data.swap(bytes); }
+ Log("index buffer %p read once (%u bytes)", ib, d.ByteWidth);
+}
+
 // Reject draws the glyph observer cannot decode before reading the rest of the pipeline.
 // Keep full snapshots when the optional draw diagnostic is enabled.
 static bool Snapshot(ID3D11DeviceContext *c, UINT count, bool indexed, Ctx11 &x) {
@@ -72,7 +92,13 @@ static bool Snapshot(ID3D11DeviceContext *c, UINT count, bool indexed, Ctx11 &x)
  if (!Diag && !QuadTopology11(x.topo, count)) return false;
  ID3D11Buffer *vb = NULL; c->IAGetVertexBuffers(0, 1, &vb, &x.vbStride, &x.vbOff); if (vb) { x.vb = vb; vb->Release(); }
  if (indexed) {
-  ID3D11Buffer *ib = NULL; c->IAGetIndexBuffer(&ib, &x.ibFmt, &x.ibOff); if (ib) { x.ib = ib; ib->Release(); }
+  ID3D11Buffer *ib = NULL; c->IAGetIndexBuffer(&ib, &x.ibFmt, &x.ibOff);
+  if (ib) {
+   x.ib = ib; bool unread = false;
+   if (IndexRead && x.vbStride && QuadTopology11(x.topo, count)) { Guard g; unread = Buffers.find(x.vb) != Buffers.end() && Buffers.find(ib) == Buffers.end(); }
+   if (unread) ReadIndices11(c, ib);
+   ib->Release();
+  }
  }
  if (!Diag) {
   Guard g;

@@ -2971,6 +2971,9 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   AddNaninovelParagraphLoads(uiCodes,d);
   NaninovelUiCodes=uiCodes;
   InsertNaninovelUiHooks();
+  SetGpuOption(ref GpuIndexRead,"indexRead",d!=null&&d.TryGetValue("gpuIndexRead",out av)&&true.Equals(av));
+  SetGpuOption(ref GpuDrawBatches,"drawBatches",d!=null&&d.TryGetValue("gpuDrawBatches",out av)&&true.Equals(av));
+  ProfileGpuHold=d!=null&&d.TryGetValue("gpuHoldLine",out av)&&true.Equals(av);
   SetGpuBodyRecheck(d!=null&&d.TryGetValue("gpuBodyRecheck",out av)&&av is bool&&(bool)av);
   SetNameBrackets(d!=null&&d.TryGetValue("nameBrackets",out av)?av as string:null);
   ProfileTrial=trial;ProfileUnconfirmed=un;ProfileClickMs=ms;ProfileSkipAside=aside;Diagnostic("profile engineTrial enabled="+(trial<0?"kernel":trial==1?"on":"off")+" unconfirmed="+un+" clickMs="+ms+" skipAside="+(aside?"1":"0"));}
@@ -3556,7 +3559,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
    if(GpuDrawProbe)GpuHide(bit,loader,args);
    ScnCapture(bit,loader,args);
    RuntimeDump(bit,loader,args);
-   new Thread(Input){IsBackground=true}.Start();DateTime until=DateTime.UtcNow.AddSeconds(15);while(!Quit){if(!Connected&&DateTime.UtcNow>until)throw new Exception("LunaHook 未连接当前游戏");if(WaitHook!=null)WaitHook.Tick();Heartbeat();SyncEmbedGeneration();Thread.Sleep(40);}return 0;
+   new Thread(Input){IsBackground=true}.Start();DateTime until=DateTime.UtcNow.AddSeconds(15);while(!Quit){if(!Connected&&DateTime.UtcNow>until)throw new Exception("LunaHook 未连接当前游戏");if(WaitHook!=null)WaitHook.Tick();Heartbeat();GpuHold(DateTime.UtcNow);SyncEmbedGeneration();Thread.Sleep(40);}return 0;
   }catch(Win32Exception e){if(e.NativeErrorCode==5)Emit(new{type="hookError",hookActive=false,hookMessage=e.Message,code=e.NativeErrorCode,gameElevated=ProcessElevated(Pid),bridgeElevated=BridgeElevated()});else Emit(new{type="hookError",hookActive=false,hookMessage=e.Message,code=e.NativeErrorCode});return 1;
   }catch(Exception e){Emit(new{type="hookError",hookActive=false,hookMessage=e.Message});return 1;}
   finally{lock(Gate)EndGdiPages();if(WaitHook!=null)WaitHook.Dispose();if(Started){try{QuickVanishNote();}catch{}try{Deactivate("bridge-shutdown");Luna_DetachProcess(Pid);}catch{}}GC.KeepAlive(Keep);/* Keep loaded native code alive until process exit: native worker callbacks may still be returning. */}

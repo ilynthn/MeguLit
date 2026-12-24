@@ -89,7 +89,7 @@ bool ReadTape(std::istream &in, ReplayInput &tape) {
   case 'P':
    if (!(in >> c.height >> c.bw >> c.bh >> flag) || !Coordinate(c.height, 1000000)) return false;
    break;
-  case 'M': case 'B': if (!(in >> flag)) return false; break;
+  case 'M': case 'B': case 'N': if (!(in >> flag)) return false; break;
   case 'O': break;
   default: return false;
   }
@@ -127,6 +127,7 @@ std::string Run(const ReplayInput &tape) {
   case 'P': learner.Preset(c.height, c.bw, c.bh); if (c.flag) learner.pageBlankQuads = true; break;
   case 'M': learner.readOnly = c.flag; break;
   case 'B': learner.bodyRecheck = c.flag; break;
+  case 'N': learner.drawBatches = c.flag; break;
   case 'O': learner.Off(); break;
   }
  }

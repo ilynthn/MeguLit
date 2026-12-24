@@ -214,6 +214,7 @@ class HookNative{
   /* 2026-12-22 the bridge's own switches for a game nobody calibrated (core/profiles/defaults.cjs): off unless the profile turns them on */
   if(this.profile?.hide?.engineResync===true)profile.engineResync=true;
   if(this.profile?.hide?.gpuByConvertedText===true)profile.gpuByConvertedText=true;
+  for(const key of ['gpuIndexRead','gpuDrawBatches','gpuHoldLine'])if(this.profile?.hide?.[key]===true)profile[key]=true;
   if(this.profile?.source?.labelRecheck===true)profile.labelRecheck=true;
   if(this.profile?.source?.typedStream===true)profile.typedStream=true;
   if(this.profile?.draw?.krkrAnyPackage===true)profile.krkrAnyPackage=true;

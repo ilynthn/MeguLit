@@ -12,13 +12,13 @@ using System.IO;
 using System.Threading;
 public static partial class HookBridge {
  static readonly object GpuGate=new object();static StreamWriter GpuCtlPipe;static bool GpuSent,GpuLoaded;static string GpuApis="";static string GpuStream="";
- static bool GpuBodyRecheck;
+ static bool GpuBodyRecheck,GpuIndexRead,GpuDrawBatches;
  /* Interface for the hide orchestrator (feat/hide-orchestrator). */
  /// <summary>APIs the layer hooked in this game ("d3d9", "gdi"); empty until the DLL reported in.</summary>
  public static string[] GpuCapabilities(){lock(GpuGate){return GpuLoaded&&GpuApis.Length>0?GpuApis.Split(','):new string[0];}}
  /// <summary>Hide the given line of the given stream from now on (60 s, renewed by every call). The DLL learns first and
  /// hides only after it found the line's glyphs; nothing is hidden when it is unsure.</summary>
- public static void GpuArm(string streamId,string line){if(HookTarget.ChineseText){GpuDisarm();return;}lock(GpuGate){GpuStream=streamId??"";GpuSent=true;}GpuSend("LINE "+System.Text.RegularExpressions.Regex.Replace(line??"",@"[\r\n  ]+"," "));}
+ public static void GpuArm(string streamId,string line){if(HookTarget.ChineseText){GpuDisarm();return;}lock(GpuGate){GpuStream=streamId??"";GpuSent=true;}string push="LINE "+System.Text.RegularExpressions.Regex.Replace(line??"",@"[\r\n  ]+"," ");lock(GpuGate){GpuArmedLine=push;GpuArmedAt=DateTime.UtcNow;GpuSend(push);}}
  /// <summary>Stop hiding at once.</summary>
  public static void GpuDisarm(){
   lock(GpuGate){
@@ -39,10 +39,17 @@ public static partial class HookBridge {
    GpuSend(on?"OPT bodyRecheck 1":"OPT bodyRecheck 0");
   }
  }
+ static void SetGpuOption(ref bool option,string name,bool on){lock(GpuGate){if(option==on)return;option=on;GpuSend("OPT "+name+(on?" 1":" 0"));}}
+ /* hide.gpuHoldLine: the DLL lets go of a line 60 s after the last push (its guard against a MeguLit that stopped answering). While the line
+    is still armed here it is pushed again every 30 s, so a line read for longer than a minute stays hidden. */
+ static volatile bool ProfileGpuHold;static string GpuArmedLine="";static DateTime GpuArmedAt;
+ static void GpuHold(DateTime now){lock(GpuGate){if(ProfileGpuHold&&GpuSent&&GpuArmedLine!=""&&(now-GpuArmedAt).TotalSeconds>=30){GpuArmedAt=now;GpuSend(GpuArmedLine);}}}
  static void GpuControlConnected(StreamWriter writer){
   lock(GpuGate){
    GpuCtlPipe=writer;GpuSent=false;GpuLittlecheeseMode=-1;GpuSact2Mode=null;
    if(GpuBodyRecheck)GpuSend("OPT bodyRecheck 1");
+   if(GpuIndexRead)GpuSend("OPT indexRead 1");
+   if(GpuDrawBatches)GpuSend("OPT drawBatches 1");
   }
  }
  static bool GpuBodyRecheckSelfTest(){
@@ -61,8 +68,11 @@ public static partial class HookBridge {
     GpuControlConnected(writer);
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>(enabled));
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuBodyRecheck\":\"true\"}"));
+    ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuIndexRead\":true,\"gpuDrawBatches\":true}"));
+    GpuControlConnected(writer);
+    ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuIndexRead\":\"true\"}"));
     return System.Text.Encoding.UTF8.GetString(commands.ToArray())==
-     "OPT bodyRecheck 1\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT bodyRecheck 1\nOPT bodyRecheck 0\n";
+     "OPT bodyRecheck 1\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT indexRead 1\nOPT drawBatches 1\nOPT indexRead 1\nOPT drawBatches 1\nOPT indexRead 0\nOPT drawBatches 0\n";
    }finally{
     lock(GpuGate){GpuCtlPipe=null;}
     ApplyProfile(null);
@@ -92,7 +102,9 @@ public static partial class HookBridge {
     ProbeWanted=false;ConvertedOff();if(!sent("OFF"))return false;
     GpuLine(line);if(!sent(""))return false; /* the original is shown: the game draws its lines */
     ReplacementEnabled=true;GpuLine(line);if(!sent("LINE "+line))return false;
-    c.role=2;GpuLine(line);return sent("OFF");
+    var later=DateTime.UtcNow.AddSeconds(31);GpuHold(later);if(!sent(""))return false; /* without gpuHoldLine a line is pushed once */
+    ProfileGpuHold=true;GpuHold(DateTime.UtcNow);if(!sent(""))return false;GpuHold(later);if(!sent("LINE "+line))return false;
+    c.role=2;GpuLine(line);if(!sent("OFF"))return false;GpuHold(later.AddSeconds(60));return sent("");
    }finally{
     lock(GpuGate){GpuCtlPipe=null;GpuSent=false;}
     ApplyProfile(null);Candidates.Remove(id);Selected=previous;Enabled=enabled;ReplacementRequested=requested;ProbeWanted=probe;HookTarget.ChineseText=chinese;GpuSact2Ready=ready;

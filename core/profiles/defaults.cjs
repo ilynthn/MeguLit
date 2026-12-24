@@ -388,6 +388,16 @@ module.exports={
      line tells the GPU layer what to look for among the game's draws (native/GpuHideLayer.cs). false = the kernel: a line read from a
      string conversion leaves the game's own text on the screen */
   gpuByConvertedText:false,
+  /* 2026-12-25 (a D3D11 game that fills one index buffer at start and draws every batch of glyphs through it): the GPU layer reads an index
+     buffer it never saw written, once, so those draws can be matched with the line. false = the kernel: such draws are not looked at */
+  gpuIndexRead:false,
+  /* 2026-12-25 (the same game: the name plate comes from the text's glyph sheet in a draw call of its own; while a line typed out, name +
+     characters so far added up to the line's length, and the name was hidden and taken for the text's start): the GPU layer tells draw
+     calls apart (native/gpuhide/GlyphQuads.h, drawBatches). false = the kernel: every glyph of a frame counts alike */
+  gpuDrawBatches:false,
+  /* 2026-12-25 (a line left standing for over a minute showed the game's text again under MeguLit's): the bridge pushes the line on the
+     screen again while it is still to be hidden. false = the kernel: the GPU layer lets go 60 s after the line came */
+  gpuHoldLine:false,
   // A dedicated script reader can leave dialogue rendering to the existing Unity TMP setter.
   textTarget:null,
   legacyUnityDialogue:false,
