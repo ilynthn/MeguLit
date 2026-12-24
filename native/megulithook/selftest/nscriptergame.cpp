@@ -192,6 +192,18 @@ static void Choices()
   Waiting = [](int, const char **) { Records.clear(); Turned(); *shown = 0; Turned(); Turned(); *shown = 1; Turned(); return 1; };
   Ran(ScriptSelect);
   Check(Spoke("window=") == "window=0\nwindow=1\n", "options without a line above them: away while the menu has the screen, then back");
+  // the built-in backlog over a choice that has no text window up: the options leave with it and come back
+  static int lookback; lookback = 0; W.lookback = (uint32_t)(uintptr_t)&lookback; window = 0;
+  Waiting = [](int, const char **) { Records.clear(); Turned(); Turned(); lookback = 1; Turned(); Turned(); lookback = 0; Turned(); Turned(); return 1; };
+  Ran(ScriptSelect);
+  const std::string moved = Spoke("ev=show"); const size_t off = moved.find("value=0"), on = moved.find("value=1"); int turns = 0; for (char c : moved) turns += c == '\n';
+  Check(turns == 4 && off < on && moved.find("value=0", on) == std::string::npos, "the backlog over a choice: both options leave the screen, then both come back, once");
+  // with the text window up the line above the options goes too: after them, and back before them
+  *shown = 1; lookback = 0; Turned(); Turned();
+  Waiting = [](int, const char **) { Records.clear(); Turned(); Turned(); lookback = 1; Turned(); Turned(); lookback = 0; Turned(); Turned(); return 1; };
+  Ran(ScriptSelect);
+  std::string order; for (auto &r : Records) if (r.find("window=") != std::string::npos) order += r.back() == '0' ? 'w' : 'W'; else if (r.find("ev=show") != std::string::npos) order += r.back() == '0' ? 'o' : 'O';
+  Check(order == "oowWOO", "the backlog over a choice with its line: the options leave, then the line; the line comes back, then the options");
   W = {}; C = was; ChoiceOn = 0;
 }
 
@@ -274,7 +286,14 @@ int main()
   Check(Spoke("window=") == "window=0\nwindow=1\n", "a new piece brings the reader back before its first character");
   Records.clear(); Turned(); Turned();
   Check(Spoke("window=").empty(), "the game has not put its window up for that piece yet: not away again");
-  window = 1; Turned(); W = {};
+  // the built-in backlog puts the window up again for the old page it draws
+  int lookback = 0; W.lookback = at(lookback);
+  window = 1; Turned(); Records.clear(); lookback = 1; Turned();
+  Check(Spoke("window=") == "window=0\n" && Spoke("cleared=").empty(), "the backlog runs with the window up: the line leaves at once, its page stands");
+  Check(!GiveBack(true), "and is not painted over the backlog when the hide goes off meanwhile");
+  Turned(); lookback = 0; window = 0; Turned(); window = 1; Turned(); Turned();
+  Check(Spoke("window=") == "window=0\nwindow=1\n", "back with the window once the backlog is left, without a blink between the two");
+  Turned(); W = {};
 
   // whatever the reader cannot place or draw stays on screen, drawn by the game
   Clear(); Tate = 1; Fresh(); Play("\x82\xa0\x82\xa2\\");

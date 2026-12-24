@@ -41,6 +41,15 @@ for(const [engine,exe,stream] of [['malie','malie.exe','MeguLitBody'],['nexas','
   assert.deepEqual(g.page().lines.map(l=>[l.text,l.rects[0][1]]),[['宇宙から来た',520],['夜。',600]]);
   feed(g,'cleared=2');assert.deepEqual(g.page().lines,[]);
  });
+ /* 2026-12-25 云端实测（NeXAS，喊叫时对话框会晃）：同一句说第二遍时换了位置，以前丢掉不用 */
+ test(engine+'：窗口晃完停在别处，同一句再说一遍位置：字跟过去，中间不收走，读音还在',t=>{
+  const g=live(t,profile),text='宇宙から来た少女は、夜の海辺で歌っていた。',n=[...text].length,both=(x,y)=>[body(1,row(16,x,y),text.slice(0,16)),body(1,row(n-16,x,y+40),text.slice(16),16)];
+  feed(g,'ruby=1 at=0 n=2 text=そら',...both(140,520));const before=g.sent.length;
+  feed(g,...both(146,512));
+  const pages=g.sent.slice(before).filter(m=>m.type==='textPlacePage');
+  assert.deepEqual(pages.map(p=>p.lines.map(l=>[l.text,...l.rects[0].slice(0,2)])),[[[text,146,512]]]);
+  assert.deepEqual(g.hook.sourceRuby.get(text),[['宇宙','そら',0]]);
+ });
  test(engine+'：没在隐藏原文时什么都不画',t=>{
   const g=live(t,profile,{hiding:false});feed(g,body(1,row(2,100,80),'夜。'));assert.deepEqual(g.sent,[]);
  });

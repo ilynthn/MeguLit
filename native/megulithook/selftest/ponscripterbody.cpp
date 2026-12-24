@@ -84,7 +84,7 @@ static int __fastcall Show(void *, void *, void *) { Of<int>(Shows) = 13; Painte
 static void NewPage() { Text *t = Of<Text *>(Buf)->next; Of<Text *>(Buf) = t; Sentence.x = 0; Sentence.y = 0; t->s.clear(); t->sync(); Fill(); Painted = Seen; }
 static void Open() { Fill(); Painted = Seen; }                                     // a menu
 static void Log(Text *t) { Of<Text *>(Buf) = t; Restore(&Game, nullptr); Painted = Seen; } // the log at one page, and back
-static void Look(int ms = 40) { At -= ms; if (PonscripterBody::Look(GetTickCount())) Repaint(); PonscripterBody::Look(GetTickCount()); }
+static void Look(int ms = 40, bool taken = true) { At -= ms; if (PonscripterBody::Look(GetTickCount())) { if (taken) Repaint(); Asked(taken); } PonscripterBody::Look(GetTickCount()); } // as Watch; taken: the game's thread took the repaint
 static void Want(bool on) { Hide = on; Look(); }
 #define KIMI "\xE5\x90\x9B" // 君
 #define GA "\xE3\x81\x8C"   // が
@@ -115,7 +115,8 @@ int main() {
   Log(here); Look(); Look(); Check(Painted.empty() && Count("body=", KIMI KITA GA) == 1, "and the page itself is the reader's again");
   Logs.clear(); Of<int>(Mode) = 0; Look(); Check(Count("cleared=") == 1, "the text window is put away: so is the reader's page");
   Of<int>(Mode) = 1; Look(); Look(); Check(Count("body=") == 1, "and it comes back with it");
-  host_connected = false; Look(); Check(Painted == KIMI KITA GA, "MeguLit is gone: the page on the screen is the game's again");
+  host_connected = false; Look(40, false); Check(Painted.empty(), "MeguLit is gone while the game takes no message (a load): nothing drawn yet");
+  host_connected = false; Look(); Check(Painted == KIMI KITA GA, "and once it takes one: the page on the screen is the game's again");
   host_connected = true; Want(true); NewPage(); Look(); Logs.clear(); Type(KIMI "\xEE\x80\x80" "\\"); Look(); Look();
   Check(Painted == KIMI "\xEE\x80\x80" && !Count("body=") && Count("shown=") == 1, "a character the reader does not have: the page is the game's as a whole");
   NewPage(); Type(KIMI "\\"); Look(); Check(Painted.empty(), "the next one is the reader's again");

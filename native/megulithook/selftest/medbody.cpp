@@ -100,7 +100,10 @@ int main(int argc, char **argv) {
   const int wait = Count; Kind[wait] = 1; Fade[wait] = 1; Count++; Put(Scenario, 0x82e0, 78, 12); Logs.clear(); Draws(); Sleep(100); Tick(GetTickCount()); Check(!Logged("body="), "what stands after a wait is not said before the click");
   Fade[wait] = 0; Draws(); Sleep(100); Tick(GetTickCount()); Check(Logged("body=", "178,518,24"), "and is after it");
   Hide = 0; Draws(); Check(Alpha == 200 && Logged("cleared="), "the hide goes off: the same line is back in the next frame");
-  Hide = 1; Draws(); Logs.clear(); Drawn -= 200; Tick(GetTickCount()); Check(Logged("cleared="), "another screen: the reader's line goes too");
+  Hide = 1; Draws(); Logs.clear(); Gone.drawn -= 200; Tick(GetTickCount()); Check(Logged("cleared="), "another screen: the reader's line goes too");
+  auto pump = [] { MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE); };
+  pump(); Draws(); Logs.clear(); Sleep(300); Tick(GetTickCount()); pump(); Draws(); Check(!Logged("cleared="), "the game stands still for a moment, its main loop too: the line stays");
+  for (int i = 0; i < 16; i++) { pump(); Sleep(20); } Tick(GetTickCount()); Check(Logged("cleared="), "the main loop goes on without the message: the line goes");
   Count = 0; Put(Elsewhere, 0x93fa, 0, 12); Draws(); Check(Alpha == 200, "text that is not the scenario's stays the game's");
   return Result();
 }

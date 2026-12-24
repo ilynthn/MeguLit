@@ -47,13 +47,17 @@ class LayoutLearn {
   /* stored: the layout kept for this exe (null when none); save(layout|null); read(text) asks the bridge to read this line;
      trace(text); hint(code) shows the player one notice */
   constructor({stored = null, counts = null, save = () => {}, read = () => {}, trace = () => {}, hint = () => {}} = {}) {
-    this.save = save; this.read = read; this.trace = trace; this.hint = hint;
+    this.read = read; this.trace = trace; this.hint = hint;
     this.layout = stored && stored.em > 0 ? stored : null; this.fresh = !this.layout;
+    /* a layout from a build before the checks below (core/auto-profile.cjs layoutLoad trusted): the game was hidden from its first line
+       with it, and is now: no line held for a proof, no give-back, the glyph layer blanks as it did. Kept with the layout until it is
+       dropped and learned again. */
+    this.trusted = this.layout?.trusted === true; this.save = l => save(l && this.trusted ? {...l, trusted: true} : l);
     this.state = this.layout?.returns === false ? 'off' : usable(this.layout) ? 'ready' : 'learning';
     /* a stored layout is used from the first line: it is this exe's (an updated game is another key), and the font it was read in
        is stored with it, so a font changed in the game's settings is noticed */
-    this.held = null; this.giving = null; this.untold = 0; this.resume = false; /* the edge the game's text is not at */ this.textSide = 'top'; this.proof = 0; this.hideFails = 0;
-    this.counts = counts || {repeat: 0, kept: 0}; this.blank = this.layout?.redraws === true;
+    this.held = null; this.giving = null; this.untold = 0; this.resume = false; /* the edge the game's text is not at */ this.textSide = 'top'; this.proof = this.trusted ? PROOF : 0; this.hideFails = 0;
+    this.counts = counts || {repeat: 0, kept: 0}; this.blank = this.layout?.redraws === true || this.trusted && this.layout.redraws !== false;
     this.through = false; this.pending = null; this.misses = 0; this.streak = 0; this.unread = 0; this.doubt = false; this.unplaced = 0; this.patience = UNPLACED;
     this.fonts = Array.isArray(this.layout?.fonts) ? this.layout.fonts.slice(-FONTS) : []; this.font = '';
     if (this.layout) this.trace('layout: stored for this game, ' + this.describe());
@@ -68,7 +72,7 @@ class LayoutLearn {
   /* the engine rasterises a character again every time; null: not seen often enough to tell */
   get redraws() { const c = this.counts; return c.kept * 10 > Math.max(c.repeat, REPEATS) ? false : c.repeat < REPEATS ? null : c.kept * 10 <= c.repeat; }
   /* the hide came on (again): whether it reaches the game's text is seen on the next lines */
-  hideOn() { if (this.resume) this.resume = false; else this.proof = 0; }
+  hideOn() { if (this.resume) this.resume = false; else if (!this.trusted) this.proof = 0; }
   /* the picture is still needed: the next hidden line is checked */
   get proving() { return this.state === 'ready' && this.proof < PROOF; }
   /* A line arrives. context: {client:[w,h], hidden: the hide was on when the game got this line}.
@@ -201,7 +205,7 @@ class LayoutLearn {
     if (this.state === 'learning' && reason !== 'short' && ++this.misses >= GIVE_UP) { this.state = 'off'; this.trace('layout: ' + GIVE_UP + ' lines in a row did not fit; this game keeps its own text for this run'); this.hint('layoutOff'); return {off: true}; }
     return null;
   }
-  forget() { this.held = this.giving = null; this.hideFails = 0; this.layout = null; this.state = 'learning'; this.through = this.doubt = false; this.unread = 0; this.streak = 0; this.misses = 0; this.unplaced = 0; this.patience = UNPLACED; this.fonts = this.font ? [this.font] : []; this.save(null); }
+  forget() { this.held = this.giving = null; this.hideFails = 0; this.layout = null; this.trusted = false; this.state = 'learning'; this.through = this.doubt = false; this.unread = 0; this.streak = 0; this.misses = 0; this.unplaced = 0; this.patience = UNPLACED; this.fonts = this.font ? [this.font] : []; this.save(null); }
   /* 重新校准: a layout in use is compared on the next line; a game that was given up on is learned again */
   recheck() { if (this.state === 'ready') this.through = this.doubt = true; else if (this.state === 'off') this.forget(); }
   /* the fonts the layout was read in, stored with it */

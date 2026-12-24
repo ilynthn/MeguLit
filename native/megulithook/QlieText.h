@@ -60,12 +60,14 @@ struct Sheet {
   void shown() { if (drawn && all.size() > drawn) typed = true; drawn = all.size(); }
 };
 struct Quad { double left, top, right, bottom; };
-// the four corners of the picture on the screen; false: turned, or not flat
-inline bool Corners(const float *v, Quad *q) {
+// the four corners of the picture, left to right along its top edge first, in the engine's own places: from the middle of the screen, y up.
+// false: turned, upside down, or not flat
+inline bool Corners(const float *v, int width, int height, Quad *q) {
   q->left = q->right = v[0]; q->top = q->bottom = v[1];
   for (int i = 0; i < 4; i++) { const double x = v[i * 4], y = v[i * 4 + 1]; q->left = (std::min)(q->left, x); q->right = (std::max)(q->right, x); q->top = (std::min)(q->top, y); q->bottom = (std::max)(q->bottom, y); }
   for (int i = 0; i < 4; i++) { const double x = v[i * 4], y = v[i * 4 + 1]; if ((x - q->left > .5 && q->right - x > .5) || (y - q->top > .5 && q->bottom - y > .5)) return false; }
-  return q->right - q->left >= 1 && q->bottom - q->top >= 1;
+  if (q->right - q->left < 1 || q->bottom - q->top < 1 || v[1] < v[13]) return false;
+  const double low = q->top; q->left += width / 2.; q->right += width / 2.; q->top = height / 2. - q->bottom; q->bottom = height / 2. - low; return true;
 }
 // letters smaller than the line's are readings
 inline void Place(const Sheet &s, const Quad &q, int width, int height, std::vector<BodyPage::Glyph> *line, std::vector<BodyPage::Glyph> *tiny) {

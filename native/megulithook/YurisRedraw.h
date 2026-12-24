@@ -6,9 +6,14 @@
 // game's text is wanted back: the engine's own code writes the pixels, marks the layer changed and extends the region to compose.
 // The picture of the layer before that is kept too, so hiding again puts it back.
 // Everything here runs on the thread the engine draws on (Pump): between two of its messages, never beside its own drawing.
+// A page may hold several messages (a script that does not clear its text layer between them): the calls of the earlier ones are
+// kept too, so the whole page comes back and goes again. Whether the page goes on is only known when the next message draws on the
+// same layer: its first character on a place an earlier one held = the page started again, what was kept there is over; anywhere
+// else = the earlier messages are still on the layer. Until then they are held, and nothing is drawn for them.
 #pragma once
 #include <windows.h>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 namespace YurisRedraw {
@@ -58,10 +63,11 @@ inline std::uint32_t FontOf(const unsigned char *code, size_t before) {
 struct Call {
   unsigned char text[5], blank[5]; std::uint32_t ecx, edx, font, node, layer, stack[16]; // stack = the caller's, from its ESP at the call
   long x, y, sx, sy; // the character's cell on the canvas
+  unsigned message; bool held; // which message drew it; held = an earlier message's, its page not known to go on yet
 };
 struct Kept { std::uint32_t layer, pixels; int width, height; std::vector<unsigned char> copy; };
 static std::uintptr_t Blitter = 0; static std::uint32_t Font = 0; static Layout Fields;
-static std::vector<Call> Calls; static std::vector<Kept> Layers; static bool Shown = false;
+static std::vector<Call> Calls; static std::vector<Kept> Layers; static bool Shown = false; static unsigned Message = 0;
 static volatile LONG Wanted = 0, Drawn = 0, Inside = 0, Thread = 0, Stale = 0; // Wanted / Drawn: 1 = the game's own characters
 static HHOOK Hook = nullptr; static SRWLOCK HookLock = SRWLOCK_INIT;
 
@@ -127,8 +133,32 @@ inline bool Draw(const Call &c, const unsigned char *text) {
   } __except (EXCEPTION_EXECUTE_HANDLER) { done = false; }
   return done;
 }
-// a new message: what was kept belongs to the one before it
-inline void Begin() { InterlockedExchange(&Stale, 0); Calls.clear(); Layers.clear(); Shown = Wanted != 0; InterlockedExchange(&Drawn, Shown ? 1 : 0); }
+inline void Drop(bool (*gone)(const Call &, std::uint32_t), std::uint32_t layer) {
+  size_t n = 0;
+  for (size_t i = 0; i < Calls.size(); i++) if (!gone(Calls[i], layer)) Calls[n++] = Calls[i];
+  Calls.resize(n);
+}
+// a new message: what was kept may still stand on its layers (a page of several messages), it is held until the message draws there.
+// Calls held since the message before are not on a page that went on: they go. So does everything when the layers were not drawn the
+// way the switch now wants (Sync has not run since), or when the hooks were away
+inline void Begin() {
+  bool keep = !InterlockedExchange(&Stale, 0) && Shown == (Wanted != 0);
+  if (!keep) { Calls.clear(); Layers.clear(); }
+  Drop([](const Call &c, std::uint32_t) { return c.held; }, 0);
+  for (auto &c : Calls) c.held = true;
+  for (size_t i = 0; i < Layers.size();) { bool used = false; for (const auto &c : Calls) used |= c.layer == Layers[i].layer; if (used) i++; else Layers.erase(Layers.begin() + i); }
+  Message++; Shown = Wanted != 0; InterlockedExchange(&Drawn, Shown ? 1 : 0);
+}
+// the message draws on a layer whose earlier calls are held: on the place of one of them, that page is over; elsewhere it goes on
+inline void Page(const Call &c) {
+  bool held = false, again = false;
+  for (const auto &k : Calls) if (k.held && k.layer == c.layer) { held = true; again |= labs(k.x + k.sx / 2 - (c.x + c.sx / 2)) * 2 < c.sx && labs(k.y + k.sy / 2 - (c.y + c.sy / 2)) * 2 < c.sy; }
+  if (!held) return;
+  if (again) {
+    Drop([](const Call &k, std::uint32_t layer) { return k.held && k.layer == layer; }, c.layer);
+    for (size_t i = 0; i < Layers.size(); i++) if (Layers[i].layer == c.layer) { Layers.erase(Layers.begin() + i); break; }
+  } else for (auto &k : Calls) if (k.held && k.layer == c.layer) k.held = false;
+}
 // one character of the message at the blitter's call. regs = pushad's block (edi esi ebp esp ebx edx ecx eax), stack = the caller's ESP
 inline void Add(const std::uint32_t *regs, const std::uint32_t *stack, const unsigned char *text, size_t bytes, const unsigned char *blank, std::uint32_t node, long x, long y, long sx, long sy) {
   if (!Ready() || !regs || bytes > 4 || Calls.size() >= 6000) return;
@@ -136,6 +166,7 @@ inline void Add(const std::uint32_t *regs, const std::uint32_t *stack, const uns
   if (blank) memcpy(c.blank, blank, bytes); else memcpy(c.blank, text, bytes);
   c.edx = regs[5]; c.ecx = regs[6]; c.node = node; c.x = x; c.y = y; c.sx = sx; c.sy = sy;
   if (!Copy(c.stack, stack, sizeof c.stack) || !Copy(&c.font, (const void *)(std::uintptr_t)Font, 4) || !Copy(&c.layer, (const void *)(std::uintptr_t)(node + 0x34), 4)) return;
+  c.message = Message; Page(c);
   InterlockedExchange(&Thread, (LONG)GetCurrentThreadId());
   if (Shown) Keep(c); // drawn as it is: hiding it later puts this picture back
   Calls.push_back(c);
@@ -149,10 +180,10 @@ inline void Sync() {
   if (show == Shown) return;
   Shown = show; InterlockedExchange(&Drawn, show ? 1 : 0);
   if (Calls.empty()) return;
-  if (show) for (const auto &c : Calls) Keep(c);
-  else for (auto &k : Layers) for (const auto &c : Calls) if (c.layer == k.layer) { if (Of(c) == &k) Copy((void *)(std::uintptr_t)k.pixels, k.copy.data(), k.copy.size()); break; }
-  for (const auto &c : Calls) if (Of(c) && !Draw(c, show ? c.text : c.blank)) break;
-  if (!show && Hidden) Hidden(Calls);
+  if (show) for (const auto &c : Calls) { if (!c.held) Keep(c); }
+  else for (auto &k : Layers) for (const auto &c : Calls) if (!c.held && c.layer == k.layer) { if (Of(c) == &k) Copy((void *)(std::uintptr_t)k.pixels, k.copy.data(), k.copy.size()); break; }
+  for (const auto &c : Calls) if (!c.held && Of(c) && !Draw(c, show ? c.text : c.blank)) break;
+  if (!show && Hidden) { std::vector<Call> now; for (const auto &c : Calls) if (c.message == Message) now.push_back(c); Hidden(now); } // the places of this message only
 }
 static LRESULT CALLBACK Pump(int code, WPARAM w, LPARAM l) {
   InterlockedIncrement(&Inside);

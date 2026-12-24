@@ -46,7 +46,7 @@ test('the readings of the first row stay under the name the game draws right ove
  p.hook({...lines[1],sw:800,sh:600});
  const page=sent.filter(m=>m.type==='textPlacePage').at(-1);assert.equal(page.lines[0].over,low*2);
  const src=fs.readFileSync(path.join(root,'web/reader/modules/text-place.js'),'utf8'),at=src.indexOf('b.placedRowAbove = '),b={};
- vm.runInNewContext(src.slice(at,src.indexOf('\n  };',at)+5),{b,page,mapper:()=>r=>r&&r[2]>0?r:null});
+ vm.runInNewContext(src.slice(at,src.indexOf('\n  };',at)+5),{b,page,pageMap:()=>r=>r&&r[2]>0?r:null});
  const glyph=page.lines[0].rects[0];assert.equal(b.placedRowAbove(glyph[1],glyph[3]),low*2);
 });
 
@@ -91,11 +91,11 @@ test('what the script says about the script and the sentences gets past the plug
 });
 
 test('back from a settings page the game draws its page again and waits on: the sentence is reported anew',()=>{
- const s=on(),tick=n=>{for(let i=0;i<n;i++)s.st.vis();};
- s.say(s.msg,'三か月後');wait(s);s.msg.clear();const before=s.records().filter(r=>r.text).length;
+ const s=on(),lines=()=>s.records().filter(r=>r.text&&!r.typing) /* the rows of a sentence still being typed are painted, never read */,tick=n=>{for(let i=0;i<n;i++)s.st.vis();};
+ s.say(s.msg,'三か月後');wait(s);s.msg.clear();const before=lines().length;
  /* the page is restored: no click wait is entered, the game already stands at one */
- s.h.kag.inStable=false;s.say(s.msg,'三か月後');tick(3);assert.equal(s.records().filter(r=>r.text).length,before,'not while the script runs');
- s.h.kag.inStable=true;tick(1);const now=s.records().filter(r=>r.text);assert.equal(now.length,before+1);assert.deepEqual([now.at(-1).text,now.at(-1).hidden],['三か月後',true]);
+ s.h.kag.inStable=false;s.say(s.msg,'三か月後');tick(3);assert.equal(lines().length,before,'not while the script runs');
+ s.h.kag.inStable=true;tick(1);const now=lines();assert.equal(now.length,before+1);assert.deepEqual([now.at(-1).text,now.at(-1).hidden],['三か月後',true]);
 });
 
 test('black dialogue is painted black with no dark outline: the fill of the game\'s own draw call',()=>{

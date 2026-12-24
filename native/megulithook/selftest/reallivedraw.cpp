@@ -160,6 +160,12 @@ static void BodyTest() {
     Live::Hide(0); Live::Run(600); page(); type(K_PAGE, 0, 0, 0x82a4, gray); const int log = text(); Logs.clear(); Live::Hide(3); Live::Run(600);
     Check(log && text() == log && !saw("body="), n + ": on in the backlog: its page stays the game's");
     page(); type(K_PAGE, 0, 0, 0x82a2); Live::Run(100); Check(!text() && saw("64,484,25 text=い"), n + ": and the line is the reader's when the backlog is left");
+    // the hide goes off while the game takes no message for a while (a load, a transition): what it left undrawn is drawn once it takes one
+    Logs.clear(); Live::Hide(0); Sleep(1600); Check(!text(), n + ": the game is busy: nothing of its line yet");
+    Live::Run(600); Check(text() == 400, n + ": the hide went off while the game was busy: its line comes back when it takes messages again");
+    // the same, and the game starts the next page before it takes one: nothing of the page before is drawn over it
+    Live::Hide(3); Live::Run(600); page(); type(K_TYPE, 0, 0, 0x82a2); type(K_TYPE, 50, 29, 0x82a4); Live::Run(100); Check(!text(), n + ": a page of two lines is the reader's");
+    Live::Hide(0); Sleep(1600); page(); type(K_TYPE, 0, 0, 0x82a6); Live::Run(600); Check(text() == 400, n + ": a new page while the game was busy: only its own line, the one before is not drawn on it");
     Live::Hide(0); Live::Run(600); SetEvent(stop); WaitForSingleObject(watch, INFINITE); CloseHandle(watch); CloseHandle(stop); DeleteFileW(Live::File.c_str());
     body.newPage(); body.name.clear(); RealliveDraw::Installed = 0; RealliveDraw::Sig = d; RealliveDraw::Bodying = 0;
   }
