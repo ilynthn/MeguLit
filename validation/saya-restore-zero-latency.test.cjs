@@ -686,3 +686,20 @@ test('hidden Nitroplus paragraphs join the reader page in their places; a cleare
   assert.equal(pages().at(-1).same,false,'back at the top of the box: a new page');
   assert.ok(pages().at(-1).line>pages().at(-2).line);
 });
+
+/* 2026-12-24 live test (沙耶の唄 (沙耶之歌)): the hide switched off, one sentence read on, switched back on: the page from before lay over the
+   sentence the game had drawn itself. The engine keeps reporting its rows with the hide off, and a visible one ends that page. */
+test('a sentence read with the hide off ends the reader page from before; the page alone stays through off and on', async t => {
+  const {draw,events,h} = await drawing(t,true,'-off');
+  const pages=()=>events.filter(m=>m.type==='hookPage'&&m.engine==='nitroplus');
+  draw(ja.intro,0,120);
+  h.hidingWanted=false; h.syncSourceHide();
+  h.hidingWanted=true; h.syncSourceHide();
+  assert.equal(pages().length,1,'nothing read on: the page is still the page');
+  h.hidingWanted=false; h.syncSourceHide();
+  const said=events.filter(m=>m.hookSource).length;
+  draw(ja.friend,0,156,'line',false);
+  assert.equal(pages().length,2); assert.equal(pages()[1].same,false,'the old page goes');
+  assert.ok(pages()[1].line>pages()[0].line);
+  assert.equal(events.filter(m=>m.hookSource).length,said,'and the game\'s own line is not taken as read');
+});
