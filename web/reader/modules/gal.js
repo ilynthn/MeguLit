@@ -485,7 +485,7 @@
       node.style.setProperty('--megulit-ruby-lift',lift+'px');
       canvas.font=font+'px '+family;
       items.push({node,reading,left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
-        top:glyph.top,height:glyph.height,scaleY,font,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
+        top:glyph.top,height:glyph.height,scaleY,boxTop,lift,font,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
         limitLeft,limitRight,priority:node.childElementCount});
     }
     // One reading size for the whole sentence (user: 一样大最好): the smallest that fits any of its rows.
@@ -500,6 +500,16 @@
       sentence.__megulitRubyHeld=waiting||held?.key===key?{key,font:common}:null;
     }
     for(const i of items){i.width*=common/i.font;i.font=common;}
+    /* 2026-12-25 (NScripter, 26 px text on y 16 of the picture: the upper half of its readings was cut off) nothing is shown over the game's
+       picture: a reading that would pass its upper edge comes down to it, takes the room left over its own characters, and at 6 px stays
+       inside the picture even where that room is less. Only the readings that pass the edge; every other one is where it was */
+    if(placed){const area=bridge.gameArea?.(),edge=Math.max(0,area?.top||0);
+     for(const i of items){
+      if(i.boxTop-(i.lift+i.font)*i.scaleY>=edge)continue;
+      const font=Math.max(6,Math.min(i.font,(i.top+i.height*.04-edge)/i.scaleY));
+      i.width*=font/i.font;i.font=font;
+      i.node.style.setProperty('--megulit-ruby-lift',(i.boxTop-edge)/i.scaleY-font+'px');
+     }}
     {const n=Math.min(16,rows.length);if(n&&n!==window.__megulitRubyRows){window.__megulitRubyRows=n;dispatchEvent(new Event('megulit-ruby-rows'));}} /* E270: the rows of the current sentence, not the most ever seen */
     if (placed) {
       // The game fixes every word's centre. Keep the requested height and fit only readings that
