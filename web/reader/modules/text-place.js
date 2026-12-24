@@ -1115,13 +1115,21 @@
   const joined = new Map(); let newest = null;
   /* page.engineRowsFit: how wide the game's text box is, from the widest row a sentence of this page or an earlier one was broken at (the
      same left edge, the same size); 0 = no sentence was broken yet. Without it a translation got 34 characters of room, and ran out of a
-     box that takes 28 */
+     box that takes 28. A row that ends in a punctuation mark was most likely ended by the script, well before the box's edge (13
+     characters of an AliceSoft box that takes 38): it says nothing about the box */
+  const ROW_ENDS = /[\p{P}\s～〜♪♥☆]/u;
   let wrapped = null;
-  function wrapWidth(boxes, x0, size) {
+  function wrapWidth(cells, chars, x0, size) {
     if (!profileOn('page.engineRowsFit')) return 0;
     if (wrapped && (Math.abs(wrapped.x0 - x0) > size * 1.5 || Math.abs(wrapped.size - size) > size * .06)) wrapped = null;
-    const last = Math.max(...boxes.map(r => r[1])), above = boxes.filter(r => r[1] < last - size * .6);
-    if (above.length) { const width = Math.max(...above.map(r => r[0] + r[2])) - x0 + size / 2; if (width >= size * 12 && !(wrapped?.width >= width)) wrapped = { x0, size, width }; }
+    const last = Math.max(...cells.filter(Boolean).map(r => r[1])), ends = [];
+    cells.forEach((r, i) => {
+      if (!r || r[1] >= last - size * .6) return;
+      const row = ends.find(e => Math.abs(e.r[1] - r[1]) < size * .6);
+      if (!row) ends.push({ r, c: chars[i] }); else if (r[0] > row.r[0]) { row.r = r; row.c = chars[i]; }
+    });
+    const broken = ends.filter(e => !ROW_ENDS.test(e.c || ''));
+    if (broken.length) { const width = Math.max(...broken.map(({ r }) => r[0] + r[2])) - x0 + size / 2; if (width >= size * 12 && !(wrapped?.width >= width)) wrapped = { x0, size, width }; }
     return wrapped?.width || 0;
   }
   /* page.oldLineRuby: a line that left the reader before its readings came (the game's next paragraph follows at once) has none on its
@@ -1234,7 +1242,7 @@
         const own = userRowLayout(b.galPreferences?.() || {}), [L, T, R, B] = map.bounds;
         const free = Math.max(1, R - x0 - 8);
         const width = own.width > 0 ? userRowWidth(own, x0, L, R, size) :
-          page.retainedBitmap ? free : Math.max(pageRight - x0, x1 - x0, wrapWidth(all, x0, size) || size * 34);
+          page.retainedBitmap ? free : Math.max(pageRight - x0, x1 - x0, wrapWidth(boxes, [...readerText], x0, size) || size * 34);
         set(row, 'width', Math.min(free, width) + 'px');
         if (own.lineHeight) set(row, 'line-height', String(Math.max(.9, 1.25 + own.lineHeight))); else row.style.removeProperty('line-height');
         const userCn = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-cn-size'));
