@@ -21,7 +21,7 @@ test('furigana keep the size they began with until the line is whole',{timeout:9
  const profile=Profiles.profileFor({engine:'nscripter',exe:'D:/g/Unknown.exe'});
  let out=[];const placement=new OverlayPlacement({send:m=>{if(/^textPlace/.test(m.type))out.push(m);}});
  placement.profile=profile;placement.configure({},{bound:true,clientWidth:640,clientHeight:480});
- const steps=LINES.map(([text,at],k)=>{out=[];placement.hook({type:'hookCharRects',engine:'nscripter',line:k+1,hidden:true,sw:640,sh:480,viewport:[0,0,0,0],rects:[...text].map((c,i)=>[...at(i),21,20]),text});return {text:text.trim(),sent:out};});
+ const steps=LINES.map(([text,at],k)=>{out=[];for(const part of [text.slice(0,10),text])placement.hook({type:'hookCharRects',engine:'nscripter',line:k+1,hidden:true,em:22,sw:640,sh:480,viewport:[0,0,0,0],rects:[...part].map((c,i)=>[...at(i),21,20]),text:part});return {text:text.trim(),sent:out};});
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
  t.after(()=>browser.close());
  const page=await readerPage(browser);
