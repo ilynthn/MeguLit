@@ -8,7 +8,7 @@
 //   ToMe_DRAWRUN engine=<e> ruby=<message> at=<first character> n=<characters> text=<reading>
 //   ToMe_DRAWRUN engine=<e> cleared=<message>          the engine emptied the page
 //   ToMe_DRAWRUN engine=<e> restored=<message>         the hide was withdrawn: the page up to that message is the game's own again
-//   ToMe_DRAWRUN engine=<e> ready                      this build's text layout was found: its places come from here
+//   ToMe_DRAWRUN engine=<e> ready [stream=own]         this build's text layout was found: its places come from here (own: its text too)
 #pragma once
 #include <cstdio>
 #include <cstdlib>

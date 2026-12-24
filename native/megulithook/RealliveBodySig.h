@@ -10,6 +10,8 @@
 //   Visible  the frame draws a window only while [win+7Ch] and byte [win+78h] are set and two globals are clear (hidden by the
 //            player or the script)
 //   Pen      after the typewriter's call the pen goes on by [win+PX]; the row step is the next field; the glyph size is [state+74h]
+//   Repaint  the typewriter then tells the engine which part of the screen changed: cdecl(left, top, right, bottom). A character drawn
+//            into the surface without it shows only where something else happens to be painted again
 //   Name     x = [win+NX]+[win+WX-8]+[cfg+70h]+a, y = [win+NX+4]+[win+WX-4]+[cfg+74h]+b (a and b: the margin of this build);
 //            cfg is the window's own Gameexe entry, a table at Cfg: +64h/+68h the name's size and gap
 // Everything but Name is needed. A build where a part is missing or found twice: no body, nothing is hidden there.
@@ -21,13 +23,14 @@ enum { Surface = 0x14, NameSurface = 0x1c, Opacity = 0x78, Open = 0x7c, TextX = 
        GlyphSize = 0x74, NameSize = 0x64, NameGap = 0x68, NameX = 0x70, NameY = 0x74, CfgSpan = 0x8000 };
 struct Result {
   bool ok = false, name = false; const char *why = "";
-  std::uint32_t winX = 0, penX = 0, height = 0, width = 0, hidden = 0, hiddenByte = 0; // fields of the window; addresses of globals
+  std::uint32_t winX = 0, penX = 0, height = 0, width = 0, hidden = 0, hiddenByte = 0, repaint = 0; // fields of the window; addresses of globals
   std::uint32_t nameX = 0, nameWinX = 0, cfg = 0; int marginX = 0, marginY = 0;
 };
 static const char COMPOSE[] = "83 ec 1c 53 55 56 8b 74 24 2c 57 8b 5c 24 38 8b be ?? ?? ?? ?? 8b 86 60 03 00 00 8b 8e 64 03 00 00 03 c7 89 44 24 28 89 44 24 10 8b 86 ?? ?? ?? ?? 8b 2d ?? ?? ?? ?? 89 6c 24 20 8d 14 08 8b 0d";
 static const char VISIBLE[] = "8b 4e 7c 85 c9 0f 84 ?? ?? ?? ?? 8a 4e 78 84 c9 0f 84 ?? ?? ?? ?? 8a 0d ?? ?? ?? ?? 84 c9 0f 85";
 static const char SIZE[] = "8b 4c 24 ?? 8b 54 24 ?? 8a 43 74";
 static const char ADVANCE[] = "8b 8e ?? ?? ?? ?? 8b 83 90 00 00 00 03 c1 89 83 90 00 00 00";
+static const char REPAINT[] = "52 51 50 e8 ?? ?? ?? ?? 8b 43 74";
 static const char NAME[] = "8b 46 1c 85 c0 74 ?? 8a 56 78";
 inline const unsigned char *At(const Seg *s, int ns, std::uint32_t va, size_t n) {
   for (int k = 0; k < ns; k++) if (va >= s[k].va && va - s[k].va <= s[k].n && s[k].n - (va - s[k].va) >= n) return s[k].b + (va - s[k].va);
@@ -93,6 +96,8 @@ inline Result Find(const Seg *s, int ns, const RealliveDrawSig::Result &d) {
   if (!b || !Match(b, 0x100, SIZE)) { r.why = "no glyph size"; return r; }
   for (int i = 0; i + 20 <= 0x100 && !r.penX; i++) if (b[i] == 0x8b && Match(b + i, 0x100 - i, ADVANCE)) r.penX = (std::uint32_t)I32(b + i + 2);
   if (!Field(r.penX)) { r.why = "no pen advance"; return r; }
+  for (std::uint32_t i = 0; i + 11 <= 0x100 && !r.repaint; i++) if (b[i] == 0x52 && Match(b + i, 0x100 - i, REPAINT)) r.repaint = type + 5 + i + 8 + (std::uint32_t)I32(b + i + 4);
+  if (!r.repaint) { r.why = "no repaint"; return r; }
   FindName(s, ns, d, r);
   r.ok = true; return r;
 }

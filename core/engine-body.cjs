@@ -17,13 +17,16 @@
      ToMe_DRAWRUN engine=<e> restored=<message>         the hide was withdrawn: the page up to that message is the game's own again
      ToMe_DRAWRUN engine=<e> window=0|1                 the game took its text window away with the page still on it (a menu, its backlog,
                                                         save and load) or put it back: the reader's page goes and comes with it
-     ToMe_DRAWRUN engine=<e> ready                      the text layout of this build was found, said once a connection */
+     ToMe_DRAWRUN engine=<e> ready [stream=own]         the text layout of this build was found, said once a connection; own: its line comes
+                                                        from the observer's stream too */
 const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs');
-const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib']);
-/* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h, MalieBody.h, NexasBody.h) and the stream they
-   write its text to (BodyStream.h): with it there, the engine's other text hooks only repeat or cut up the same line */
+const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib','cmvs']);
+/* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h, MalieBody.h, NexasBody.h, CmvsBody.h) and the stream they
+   write its text to (BodyStream.h): with it there, the engine's other text hooks only repeat or cut up the same line. An engine whose
+   builds differ in this (RealLive: RealliveMaxBody.h) says so when it is ready, `ready stream=own` */
 const OWN_STREAM='MeguLitBody';
-const ownStream=profile=>asked(profile)&&profile.hide?.drawsHidden===true&&Profiles.loadEngine(profile.engine).bodyStream===OWN_STREAM;
+const ownStream=(profile,h)=>asked(profile)&&profile.hide?.drawsHidden===true&&
+ (Profiles.loadEngine(profile.engine).bodyStream===OWN_STREAM||h?.engineLayout?.own===true&&h.engineLayout.engine===profile.engine&&h.engineLayout.pid===(h.gamePid?.()||0));
 const MAX_CELLS=2000;/* of one record; a longer message goes on as another line of the page */
 /* the profile asks for it: the engine's dialogue left undrawn at the source, its places reported */
 function asked(profile){const d=profile?.draw;return ENGINES.has(profile?.engine)&&d?.engineBody===true&&(profile.engine==='nscripter'?Profiles.loadEngine('nscripter').bodyEnabled(d):(d.sourceHide&1)===1);}
@@ -134,9 +137,9 @@ function reset(h){if(h.engineBodyAway!==undefined)textWindow(h,h.engineBodyAway,
 /* the engine side found the text layout of this build. Siglus also needs the game's canvas, MAGES the character list its codes are read
    with: those say it again (no engine) when they have it */
 const PLACES={siglus:h=>require('./siglus-draw.cjs').canPlace(h),mages:h=>require('./mages-draw.cjs').confirmed(h)};
-function ready(h,engine){
+function ready(h,engine,own=false){
  const pid=h.gamePid?.()||0;
- if(engine)h.engineLayout={pid,engine};
+ if(engine)h.engineLayout={pid,engine,own};
  const e=h.engineLayout?.pid===pid?h.engineLayout.engine:'';
  if(e&&(!PLACES[e]||PLACES[e](h))){h.layoutFound(e);h.layoutNotNeeded(e);}
 }
@@ -147,7 +150,7 @@ function parse(line){
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) (cleared|restored)=(\d{1,10})$/.exec(s)))return {engine:m[1],[m[2]]:Number(m[3])};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) window=([01])$/.exec(s)))return {engine:m[1],window:Number(m[2])};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ruby=(\d{1,10}) at=(\d{1,4}) n=(\d{1,2}) text=(.+)$/u.exec(s)))return {engine:m[1],ruby:Number(m[2]),at:Number(m[3]),n:Number(m[4]),text:m[5]};
- if((m=/^ToMe_DRAWRUN engine=([a-z]+) ready$/.exec(s)))return {engine:m[1],ready:true};
+ if((m=/^ToMe_DRAWRUN engine=([a-z]+) ready(?: stream=own)?$/.exec(s)))return {engine:m[1],ready:true};
  m=/^ToMe_DRAWRUN engine=([a-z]+) (body|typing|shown)=(\d{1,10}) at=(\d{1,4}) canvas=(\d{3,4}),(\d{3,4}) size=(\d{1,3}) color=(?:-|[0-9a-f]{2}([0-9a-f]{6}))(?: edge=([0-9a-f]{6}))? pen=([-\d,;]+) text=(.*)$/u.exec(s);
  if(!m)return null;
  const pens=m[10].split(';').map(p=>p.split(',').map(Number)),chars=[...m[11]],size=Number(m[7]);

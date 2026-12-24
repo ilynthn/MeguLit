@@ -78,9 +78,10 @@ struct Page {
   void backlog(bool open) { if (away == open) return; away = open; Msg::Log("ToMe_ENGINE_LOG engine=reallive ev=%s", open ? "open" : "close"); }
   void dropName() { if (nameSaid) Msg::Log("ToMe_ENGINE_TEXT engine=reallive ev=gone id=name"); nameSaid = false; namePending = false; }
   static Call call(const unsigned char *esp) { Call c; std::memcpy(c.a, esp + RealliveDrawSig::DstAtHook, sizeof c.a); return c; }
-  // the surface of a window still up -> its characters can be drawn into it
-  static bool holds(uintptr_t w, int surface, const std::vector<Call> &v) { if (!w || v.empty()) return false; __try { return Read<DWORD>(w + surface) == v[0].a[0] && v[0].a[0]; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
-  void owe() { owed.clear(); if (seen && !away && holds(win, RealliveBodySig::Surface, undrawn)) owed = undrawn; if (nameSaid && holds(nameWin, RealliveBodySig::NameSurface, nameUndrawn)) owed.insert(owed.end(), nameUndrawn.begin(), nameUndrawn.end()); }
+  // the surface a window has now: the engine may have made it again since the characters were typed (after its backlog)
+  static DWORD held(uintptr_t w, int surface) { __try { return w ? Read<DWORD>(w + surface) : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+  void oweTo(DWORD surface, const std::vector<Call> &v) { if (surface) for (Call c : v) { c.a[0] = surface; owed.push_back(c); } }
+  void owe() { owed.clear(); if (seen && !away) oweTo(held(win, RealliveBodySig::Surface), undrawn); if (nameSaid) oweTo(held(nameWin, RealliveBodySig::NameSurface), nameUndrawn); }
   void newPage() { clear(); undrawn.clear(); drawn.clear(); cells.clear(); readings.clear(); typed = told = 0; cursor = 0; restoring = false; seen = shut = false; backlog(false); }
   void stop() { owe(); clear(true); dropName(); undrawn.clear(); nameUndrawn.clear(); drawn.clear(); cells.clear(); readings.clear(); name.clear(); nameText.clear(); typed = told = 0; win = 0; restoring = false; if (shut) dialog(true); shut = false; backlog(false); roles = 0; }
   void configure(int mask) { if (mask == roles) return; const int was = roles; if (!(mask & 1)) stop(); else if (was & 2 && !(mask & 2)) dropName(); if (mask & 1) owed.clear(); roles = mask; }

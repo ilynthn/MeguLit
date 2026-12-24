@@ -11,7 +11,7 @@ const root=path.join(__dirname,'..','..'),JSON_FILE=path.join(root,'validation',
 const re=p=>new RegExp(p.trim().split(/\s+/).map(b=>b==='??'?'[\\s\\S]':'\\x'+b).join(''),'g');
 const COMPOSE=re('83 ec 1c 53 55 56 8b 74 24 2c 57 8b 5c 24 38 8b be ?? ?? ?? ?? 8b 86 60 03 00 00 8b 8e 64 03 00 00 03 c7 89 44 24 28 89 44 24 10 8b 86 ?? ?? ?? ?? 8b 2d ?? ?? ?? ?? 89 6c 24 20 8d 14 08 8b 0d');
 const VISIBLE=re('8b 4e 7c 85 c9 0f 84 ?? ?? ?? ?? 8a 4e 78 84 c9 0f 84 ?? ?? ?? ?? 8a 0d ?? ?? ?? ?? 84 c9 0f 85');
-const HIDDEN=re('8b 0d ?? ?? ?? ?? 85 c9 0f 85'),SIZE=re('8b 4c 24 ?? 8b 54 24 ?? 8a 43 74'),ADVANCE=re('8b 8e ?? ?? ?? ?? 8b 83 90 00 00 00 03 c1 89 83 90 00 00 00'),NAME=re('8b 46 1c 85 c0 74 ?? 8a 56 78');
+const HIDDEN=re('8b 0d ?? ?? ?? ?? 85 c9 0f 85'),SIZE=re('8b 4c 24 ?? 8b 54 24 ?? 8a 43 74'),ADVANCE=re('8b 8e ?? ?? ?? ?? 8b 83 90 00 00 00 03 c1 89 83 90 00 00 00'),NAME=re('8b 46 1c 85 c0 74 ?? 8a 56 78'),REPAINT=re('52 51 50 e8 ?? ?? ?? ?? 8b 43 74');
 function all(segs,rx){const out=[];for(const s of segs){const t=s.code.toString('latin1');rx.lastIndex=0;let m;while((m=rx.exec(t))){out.push({s,i:m.index,va:s.va+m.index});rx.lastIndex=m.index+1;}}return out;}
 const startsAt=(buf,i,rx)=>{const r=new RegExp(rx.source,'y');r.lastIndex=i;return r.test(buf.toString('latin1'));};
 const field=v=>v>=0x100&&v<0x10000&&!(v&3);
@@ -50,8 +50,9 @@ function find(segs){
  if(!r.hidden){r.why='no window switch';return r;}
  const type=d.sites.find(v=>d.kinds[v]==='type'),p=at(segs,type+5);
  if(!p||p.i+0x100>p.s.code.length||!startsAt(p.s.code,p.i,SIZE)){r.why='no glyph size';return r;}
- {const b=p.s.code.subarray(p.i,p.i+0x100);ADVANCE.lastIndex=0;const a=ADVANCE.exec(b.toString('latin1'));if(a)r.penX=b.readUInt32LE(a.index+2);}
+ {const b=p.s.code.subarray(p.i,p.i+0x100);ADVANCE.lastIndex=0;const a=ADVANCE.exec(b.toString('latin1'));if(a)r.penX=b.readUInt32LE(a.index+2);REPAINT.lastIndex=0;const p2=REPAINT.exec(b.toString('latin1'));if(p2)r.repaint=type+5+p2.index+8+b.readInt32LE(p2.index+4);}
  if(!field(r.penX)){r.why='no pen advance';return r;}
+ if(!r.repaint){r.why='no repaint';return r;}
  r.typeAt=type;r.name=nameOf(segs,d,r);r.ok=true;return r;
 }
 function windows(segs,r){
@@ -62,14 +63,14 @@ function windows(segs,r){
  for(const x of w){const last=merged[merged.length-1];if(last&&x[0]<=last[1])last[1]=Math.max(last[1],x[1]);else merged.push(x);}
  return merged.map(([a,b])=>{const p=at(segs,a);return {va:a,code:p.s.code.subarray(p.i,p.i+b-a)};});
 }
-const describe=r=>r.ok?{ok:true,winX:r.winX,penX:r.penX,width:r.width,height:r.height,hidden:r.hidden,hiddenByte:r.hiddenByte,name:r.name&&{nameX:r.name.nameX,nameWinX:r.name.nameWinX,marginX:r.name.marginX,marginY:r.name.marginY,cfg:r.name.cfg}}:{ok:false,why:r.why};
+const describe=r=>r.ok?{ok:true,winX:r.winX,penX:r.penX,width:r.width,height:r.height,hidden:r.hidden,hiddenByte:r.hiddenByte,repaint:r.repaint,name:r.name&&{nameX:r.name.nameX,nameWinX:r.name.nameWinX,marginX:r.name.marginX,marginY:r.name.marginY,cfg:r.name.cfg}}:{ok:false,why:r.why};
 const segsOf=file=>{const t=D.textOf(fs.readFileSync(file));return [{va:t.va,code:t.code}];};
 const read=()=>fs.existsSync(JSON_FILE)?JSON.parse(fs.readFileSync(JSON_FILE,'utf8')):{note:'RealLive text window (tools/engine-sigs/reallive-body.cjs): code windows, static, read only',games:{}};
 function header(fx=read()){
  const id=n=>n.replace(/-/g,'_'),out=['// generated from validation/fixtures/engine-sigs/reallive-body.json (tools/engine-sigs/reallive-body.cjs header)','#pragma once'];
  for(const [n,g] of Object.entries(fx.games))out.push('static const RealliveWindow RealliveBody_'+id(n)+'[]={',g.segments.map(s=>' {'+s.va+',"'+s.hex+'"}').join(',\n')+'};');
- out.push('struct RealliveBodyGame{const char*name;const RealliveWindow*w;int n;unsigned winX,penX,width,height,hidden,hiddenByte,nameX,nameWinX;int marginX,marginY;unsigned cfg;};','static const RealliveBodyGame RealliveBodyGames[]={');
- out.push(Object.entries(fx.games).map(([n,{expect:e}])=>' {"'+n+'",RealliveBody_'+id(n)+',REALLIVE_N(RealliveBody_'+id(n)+'),'+[e.winX,e.penX,e.width,e.height,e.hidden,e.hiddenByte,e.name.nameX,e.name.nameWinX,e.name.marginX,e.name.marginY,e.name.cfg].join(',')+'}').join(',\n')+'};');
+ out.push('struct RealliveBodyGame{const char*name;const RealliveWindow*w;int n;unsigned winX,penX,width,height,hidden,hiddenByte,repaint,nameX,nameWinX;int marginX,marginY;unsigned cfg;};','static const RealliveBodyGame RealliveBodyGames[]={');
+ out.push(Object.entries(fx.games).map(([n,{expect:e}])=>' {"'+n+'",RealliveBody_'+id(n)+',REALLIVE_N(RealliveBody_'+id(n)+'),'+[e.winX,e.penX,e.width,e.height,e.hidden,e.hiddenByte,e.repaint,e.name.nameX,e.name.nameWinX,e.name.marginX,e.name.marginY,e.name.cfg].join(',')+'}').join(',\n')+'};');
  return out.join('\r\n').replace(/\r?\n/g,'\r\n')+'\r\n';
 }
 module.exports={find,windows,describe,header,JSON_FILE,HEADER};
