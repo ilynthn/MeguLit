@@ -10,7 +10,7 @@
 
 const RULE = /^-{20,}$/;
 const NOTE = /［＃[^］]*］/g;
-const KANJI = '\\p{Script=Han}々〆〇ヶヵ仝〓';
+const KANJI = '\\p{Script=Han}々〆〇ヶヵ仝〓\\u{f0000}-\\u{fffff}';
 const RUBY = new RegExp(`｜([^｜《》]+)《([^《》]+)》|([${KANJI}]+)《([^《》]+)》`, 'gu');
 
 function detect(text) {
@@ -29,33 +29,35 @@ function character(plane, row, cell) {
   const known = jisx0208.decode(Uint8Array.of(0xa0 + row, 0xa0 + cell));
   return [...known].length === 1 && known !== '\ufffd' ? known : '';
 }
-/* 作品里真写着《》｜［］＃ 时，青空文庫也记成外字。先换成占位字，去掉注记和注音记号以后再换回来 */
-const MARKS = '《》｜［］＃';
-const keep = char => char && MARKS.includes(char) ? String.fromCharCode(0xf8f0 + MARKS.indexOf(char)) : char;
-const restore = text => text.replace(/[\uf8f0-\uf8f5]/g, char => MARKS[char.charCodeAt(0) - 0xf8f0]);
+/* 还原出来不是汉字的（ℵ、Ⅰ、‼，还有作品里真写着的《》｜［］＃）先挪到私用区，拆完注音和注记再挪回来：
+   《》＃ 不会被当成记号，后面的《注音》也认得它——青空文庫的转换器把外字一律当汉字，ℵ《アレフ》的注音属于 ℵ */
+const hold = text => text.replace(/[^\p{Script=Han}]/gu, char => String.fromCodePoint(0xf0000 + char.codePointAt(0)));
+const release = text => text.replace(/[\u{f0000}-\u{fffff}]/gu, char => String.fromCodePoint(char.codePointAt(0) - 0xf0000));
 
 /* 外字注记：查不到是哪个字的写成〓，读者看得出这里缺一个字 */
 function gaiji(line) {
   /* くの字点：／＼ と ／″＼ 是两行高的踊り字，横排写成 〳〵 〴〵 */
   return line.replace(/／″＼/g, '〴〵').replace(/／＼/g, '〳〵').replace(/※［＃([^］]*)］/g, (_, inside) => {
     const code = /U\+([0-9A-Fa-f]{4,6})/.exec(inside);
-    if (code) return String.fromCodePoint(parseInt(code[1], 16));
-    const place = /([12])-(\d{1,2})-(\d{1,2})/.exec(inside);
-    return place ? keep(character(...place.slice(1).map(Number))) || '〓' : '〓';
+    if (code) return hold(String.fromCodePoint(parseInt(code[1], 16)));
+    const place = /(?<!\d)([12])-(\d{1,2})-(\d{1,2})(?!\d)/.exec(inside);
+    return place && hold(character(...place.slice(1).map(Number))) || '〓';
   });
 }
 
 function rubyLine(line) {
+  /* 没配上注音的｜在算位置之前就去掉，后面的注音才不会错位 */
+  const plain = part => release(part.replace(/｜/g, ''));
   let text = '';
   const spans = [];
   let length = 0;
   let cursor = 0;
   for (const match of line.matchAll(RUBY)) {
-    const before = line.slice(cursor, match.index);
+    const before = plain(line.slice(cursor, match.index));
     text += before;
     length += [...before].length;
-    const base = match[1] ?? match[3];
-    const reading = match[2] ?? match[4];
+    const base = release(match[1] ?? match[3]);
+    const reading = release(match[2] ?? match[4]);
     const inline = base + '（' + reading + '）';
     const end = length + [...base].length;
     const through = length + [...inline].length;
@@ -64,8 +66,8 @@ function rubyLine(line) {
     length = through;
     cursor = match.index + match[0].length;
   }
-  text += line.slice(cursor);
-  return { text: restore(text.replace(/｜/g, '')), spans };
+  text += plain(line.slice(cursor));
+  return { text, spans };
 }
 
 function parse(raw, fallbackTitle = '') {
@@ -73,7 +75,7 @@ function parse(raw, fallbackTitle = '') {
   /* 头：第一条横线之前是题名、作者；两条横线之间是记号说明 */
   let start = 0;
   const first = lines.findIndex((line, index) => index < 40 && RULE.test(line.trim()));
-  const meta = (first >= 0 ? lines.slice(0, first) : []).map(line => restore(gaiji(line).replace(NOTE, '')).trim()).filter(Boolean);
+  const meta = (first >= 0 ? lines.slice(0, first) : []).map(line => release(gaiji(line).replace(NOTE, '')).trim()).filter(Boolean);
   if (first >= 0) {
     const second = lines.findIndex((line, index) => index > first && index < first + 80 && RULE.test(line.trim()));
     start = (second >= 0 ? second : first) + 1;
