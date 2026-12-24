@@ -163,6 +163,32 @@ function outside(prev, next, after, tokens, i) {
   return n === 'の' ? FRONT.test(surf(after)) : n === 'で' && a === '待つ';
 }
 
+/* 額, 縁, 傍 and 大分 alone: SudachiDict mostly reads them がく, えん, かたわら and おおいた.
+   額 is ひたい, the forehead, unless it is a sum (かなりの額, 額が違う, a line that speaks of money) or a framed picture (壁の額, 額を飾る).
+   縁 is ふち, the rim, after a thing that has one (ベッドの縁, 窓の縁); 何かの縁, 縁がない stay えん.
+   傍 is そば with a particle of place; 傍から may be はたから.
+   大分 is だいぶ unless a particle or a mark makes it the place (大分に行く, 大分の温泉). */
+const SUM = /^(?:かなり|半分|倍|[一二三四五六七八九十数]倍|相当|全部|同じ|ぴったり|多く|少し|最低|最高|請求|残り|通常|当初|予定|予想|想定|規定|それなり|それ相応|けっこう|結構|莫大|膨大|法外|多大|高額|大変|十分|充分|妥当|適正|適当|わずか|僅か|必要|可能|厳し|そう|そんな|こんな|どんな)$/;
+const MONEY = /(?:[金円億]|給料|値段|貯|稼|払|課金|借り?た|請求|予算|料金|小遣い|資金|費用|ドル|収入|売上|寄付|報酬|税|割引|[万千]単?位?$)/;
+const FRAMED = /^(?:壁|絵|写真|油絵|木|金縁|山門|欄間|鴨居|床の間|座敷|書|楕円|正面|本堂|堂|廟)$/;
+function forehead(prev, next, after, tokens, i) {
+  const n = surf(next), p = surf(prev), before = surf(tokens[i - 2]), then = after?.base_form || '';
+  if (is(prev, '名詞', '接尾辞', '接頭辞', '連体詞') && !/^(?:この|その|あの|我が|わが)$/.test(p)) return false;
+  if (/^[のな]$/.test(p) && (SUM.test(before) || FRAMED.test(before)) || p === 'が' && before === '額') return false; // 額が額だ: what a sum
+  if (/^(?:なら|ならば|だけ|だと|なの)$/.test(n) || n === 'が' && /^(?:額|違う|大きい|多い|少ない|高い|低い|高|大き|掛かる|かかる|懸かる|飾る|掛ける|懸ける|かける)$/.test(then)) return false;
+  if (n === 'に' && /^(?:入れる|収める|納める|はめる|嵌める|のぼる|上る|昇る|達する|なる)$/.test(then) || n === 'を' && /^(?:飾る|掛ける|懸ける|かける|外す|はずす|仰ぐ|見上げる|用意|払う|支払う|決める|提示|請求)$/.test(then)) return false;
+  if (n === 'の' && /^(?:絵|写真|小遣い|中|字|文字|裏|うら)$/.test(surf(after))) return false;
+  return !tokens.some(t => is(t, '名詞', '動詞', '接尾辞') && MONEY.test(surf(t)));
+}
+const RIM = /(?:ベッド|ベット|寝台|窓|段|皿|碗|椀|杯|盃|カップ|グラス|コップ|器|鍋|桶|樽|箱|机|テーブル|卓|池|湖|沼|川|崖|穴|溝|井戸|プール|湯船|湯槽|浴槽|バスタブ|風呂|炎|眼鏡|メガネ|レンズ|唇|停留所|帽子|屋根|屋上|火鉢|傷|傷口|[目眼瞼]|まぶた|紙|盆|壺|鏡|噴水|ソファー?|椅子|便器|ホーム|ステージ)$/;
+const rim = (prev, next, after, tokens, i) => surf(prev) === 'の' && is(tokens[i - 2], '名詞', '接尾辞') && RIM.test(surf(tokens[i - 2])) || surf(next) === 'の' && /^(?:欠け|大き|太|細|厚)/.test(surf(after));
+const besideIt = (prev, next, after) => /^(?:に|で|へ|を|まで)$/.test(surf(next));
+
+/* 大分 the place: 大分に行く, 大分空港, 大分、熊本 */
+const properNoun = t => t?.grammar?.[1] === '固有名詞';
+const quite = (prev, next, after, tokens, i) => !!next && !is(next, '助詞', '接尾辞') && !properNoun(next) && !/^(?:[県市駅産弁港]|空港|方面|出身|名物|旅行|出張|大学|支店|[。」』）)・！？!?].*)$/.test(surf(next))
+  && !(/^[、,]$/.test(surf(next)) && properNoun(after)) && !(/^[、,]$/.test(surf(prev)) && properNoun(tokens[i - 2]));
+
 const RULES = [
   { surface: '身体', from: 'しんたい', to: 'からだ', pitch: [0], alone: true, when: ownBody },
   { surface: '空', from: 'そら', to: 'から', alone: true, when: empty },
@@ -182,12 +208,16 @@ const RULES = [
   { surface: '矢張', from: 'やばり', to: 'やはり', alone: true, when: () => true },
   /* 素性 is そせい, a feature or being prime, in the words of mathematics and linguistics (素性判定, 主辞素性) */
   { surface: '素性', from: 'そせい', to: 'すじょう', alone: true, when: (prev, next, after) => !is(prev, '名詞', '接尾辞') && !/^(?:判定|テスト|抽出|ベクトル|原理|規約|文字)$/.test(surf(next)) && surf(after) !== '抽出' },
-  /* 頭数 counts people; of animals it is とうすう (飼育頭数, 牛の頭数) */
-  { surface: '頭数', from: 'とうすう', to: 'あたまかず', alone: true, when: prev => !(is(prev, '名詞', '接頭辞', '接尾辞') && /\p{Script=Han}/u.test(surf(prev))) && surf(prev) !== 'の' },
+  /* 頭数 counts people; of animals it is とうすう (飼育頭数, シカ頭数, 牛の頭数) */
+  { surface: '頭数', from: 'とうすう', to: 'あたまかず', alone: true, when: prev => !(is(prev, '名詞', '接頭辞', '接尾辞') && /[\p{Script=Han}\p{Script=Katakana}]/u.test(surf(prev))) && surf(prev) !== 'の' },
   /* その隙に, 隙だらけ; older novels also write ひま, free time, with it (隙な晩, 隙がない) */
   { surface: '隙', from: 'ひま', to: 'すき', pitch: [0], when: (prev, next) => /^(?:に|だらけ)$/.test(surf(next)) },
   { surface: '木偶', from: 'もくぐう', to: 'でく', when: (prev, next) => surf(next) === '人形' },
   { surface: '一寸', from: 'ちょっと', to: 'いっすん', when: (prev, next, after) => surf(next) === 'たり' || (surf(next) === 'の' && /^(?:虫|光陰|先|身)/.test(surf(after))) },
+  { surface: '額', from: 'がく', to: 'ひたい', pitch: [0], alone: true, when: forehead },
+  { surface: '縁', from: 'えん', to: 'ふち', pitch: [2], alone: true, when: rim },
+  { surface: '傍', from: 'かたわら', to: 'そば', pitch: [1], alone: true, when: besideIt },
+  { surface: '大分', from: 'おおいた', to: 'だいぶ', pitch: [0], alone: true, when: quite },
   { surface: '出来', from: 'しゅったい', to: 'でき', when: (prev, next) => /^[なずまたてるれよそ]/.test(surf(next)) },
   { surface: '何', from: 'なん', to: 'なに', pitch: [1], alone: true, when: (prev, next, after, tokens, i) => tokens[i].grammar?.[0] === '代名詞' && !saidNan(tokens, i) },
   { surface: '中', from: 'ちゅう', to: 'じゅう', alone: true, when: (prev, next, after, tokens, i) => allOver(prev, next, tokens, i) },
