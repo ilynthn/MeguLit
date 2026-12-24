@@ -39,7 +39,7 @@ function parseTrace(line){let s=String(line||'');const ts=TS.exec(s);const at=ts
  if((m=/delivered from the hook text chars=(\d+)/.exec(s)))return {kind:'redrawn',at,chars:+m[1]};
  if(/already read, skipped/.test(s))return null;
  if((m=/hook line\b.*\bdropped\b(?:.*?chars=(\d+))?/.exec(s))&&!/menu|help|not a story line/.test(s))return {kind:'drop',at,chars:+(m[1]||0)};
- if((m=/^visual (\{.*\})\s*$/.exec(s))){try{const v=JSON.parse(m[1]);if(v.type==='hookVisual'&&v.stage==='hidden'&&v.valid===true)return {kind:'hide',at,seq:+v.sequence||0,visible:v.matched===true};}catch{}return null;}
+ if((m=/^visual (\{.*\})\s*$/.exec(s))){try{const v=JSON.parse(m[1]);if(v.type==='hookVisual'&&v.stage==='hidden'&&v.valid===true)return {kind:'hide',at,seq:+v.sequence||0,visible:v.matched===true};/* this machine has no Japanese OCR: the hide check cannot run at all */if(v.type==='hookVisual'&&v.valid!==true&&/OCR 不可用/.test(v.error||''))return {kind:'noOcr',at};}catch{}return null;}
  if((m=/^choice options filtered (\d+) -> (\d+)/.exec(s)))return {kind:'choice',at,raw:+m[1],shown:+m[2]};
  if((m=/^choice aux .*? added=(\[.*?\]) text=/.exec(s))){let added=[];try{added=JSON.parse(m[1]);}catch{}return added.length?{kind:'aux',at,texts:added.map(String)}:null;}
  if((m=/^placement placed: line (\d+), (\d+) characters, first box (-?\d+),(-?\d+),(\d+),(\d+) in client (\d+)x(\d+)/.exec(s)))return {kind:'box',at,line:+m[1],x:+m[3],y:+m[4],w:+m[5],h:+m[6],cw:+m[7],ch:+m[8]};
@@ -75,6 +75,7 @@ class SelfCheck{
    case 'drop':w.drops++;break;
    case 'redrawn':w.redrawn++;break;
    case 'hide':{const was=w.checked.get(e.seq);w.checked.set(e.seq,was===true||e.visible);break;}
+   case 'noOcr':w.noOcr=true;break;
    case 'choice':w.choices.push({raw:e.raw,shown:e.shown});break;
    case 'aux':for(const t of e.texts)if(effectFrame(t))w.effects++;break;
    case 'box':this.lastBox=e;break;
@@ -104,7 +105,7 @@ class SelfCheck{
   if(v.positionPx!=null&&v.positionPx>posLimit)over.push('positionPx');
   if(v.pairRate!=null&&v.pairRate<t.pairRate)over.push('pairRate');
   for(const k of ['hideVisible','dropRate','repeatRate','pairRate'])if(v[k]!=null)v[k]=Math.round(v[k]*1000)/1000;
-  return {window:w.n,lines:w.lines,drops:w.drops,redrawn:w.redrawn,checked:checked.length,drawn:w.drawn.length,choices:w.choices.length,choiceOffers:w.choices.filter(c=>c.raw>=2).length,bodyDOMObserved:w.bodyDOMObserved===true,translationDOMObserved:w.translationDOMObserved===true,effects:w.effects,positionLimit:posLimit,metrics:v,over,pass:over.length===0};}
+  return {window:w.n,...(w.noOcr&&!checked.length&&{noOcr:true}),lines:w.lines,drops:w.drops,redrawn:w.redrawn,checked:checked.length,drawn:w.drawn.length,choices:w.choices.length,choiceOffers:w.choices.filter(c=>c.raw>=2).length,bodyDOMObserved:w.bodyDOMObserved===true,translationDOMObserved:w.translationDOMObserved===true,effects:w.effects,positionLimit:posLimit,metrics:v,over,pass:over.length===0};}
  /* closes the current window (also at game end with >= minLines lines): the result goes to onWindow */
  close(final=false){const w=this.w;if(final&&w.lines<this.t.minLines)return null;const r=this.score(w);r.final=!!final;this.windows.push(r);this.w=emptyWindow(w.n+1);
   if(!r.pass&&!this.tripped)this.tripped={window:r.window,over:r.over,metrics:r.metrics,reason:reasonText(r.over)};

@@ -35,7 +35,7 @@ test('art-text reserves space for floor-sized readings and redraws only a confir
 });
 test('the art request reaches PageLocator and its answer the page, with a translation',()=>{
  assert.match(read('core/gal-native.cjs'),/this\.hooks\.artLocate=text=>\{[^}]*type:'pageLocate',text,art:true/);
- /* 2026-11-19 drawn over the picture only with artText on; read lines go to the reader either way (ocr-read-lines.test.cjs) */assert.match(read('core/gal-native.cjs'),/message\.type==='artText'\)\{if\(this\.preferences\?\.artText===true&&message\.once!==true\)this\.onEvent\(message\);this\.hooks\.ocrLine\(message\)/);
+ /* 2026-11-19 drawn over the picture only with artText on; read lines go to the reader either way (ocr-read-lines.test.cjs) */{const {GalNative}=require('../core/gal-native.cjs');for(const on of [true,false]){const drawn=[],lines=[],g=Object.assign(Object.create(GalNative.prototype),{state:{gameProcessId:1},preferences:{artText:on},onEvent:m=>drawn.push(m),hooks:{sayaOcrGroup:()=>false,ocrLine:m=>lines.push(m)}});g.pictureText({type:'artText',source:'ocr',id:'a',visible:true,text:'第一章　始まりの朝'});assert.equal(drawn.length,on?1:0);assert.equal(lines.length,1);}}
  assert.match(read('native/GalWindowBridge.cs'),/PageLocate\.Request\(Target,Str\(d,"text"\),Bool\(d,"art"\)\)/);
  assert.match(read('native/PageLocator.cs'),/void LocateArt\(/);
  assert.match(read('services/reader.cjs'),/message\.type==='artText'\)\{this\.artText\(message\)/);
