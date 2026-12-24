@@ -117,11 +117,28 @@ function isMoney(prev, next, after, tokens, i) {
    - 言った側から is そばから, no sooner than. */
 const STAY = /^(?:いる|いれる|いられる|居る|居れる|おる|置く|おく|寄る|来る|くる|くれる|行く|いく|控える|座る|寝る|寄り添う|駆け寄る|歩み寄る|近寄る|近づく|近付く|いらっしゃる|仕える|付き添う|戻る)$/;
 const LEAVE = /^(?:離れる|はなれる|離す)$/;
+/* 駅の側に住む, 駅の側の交番: near it. 学校の側に責任がある, 店の側の都合 are the side they are on */
+const LANDMARK = /^(?:駅|学校|公園|病院|神社|教会|図書館|大学|ホテル)$/, SHOP = /^(?:交番|店|喫茶店|カフェ|本屋|コンビニ|アパート|マンション)$/;
+/* nothing hangs on the verb: 忘れていく。, not 食べ方, 食べる楽しさ, 食べてもらう */
+function lastSaid(tokens, i) {
+  while (is(tokens[i], '助動詞') || /^(?:て|いる|いく|しまう)$/.test(tokens[i]?.base_form)) i++;
+  return !tokens[i] || is(tokens[i], '補助記号') || /^(?:接続|終)助詞$/.test(tokens[i].grammar?.[1]) && surf(tokens[i + 1]) !== 'と'; // 散らかすなと怒られた
+}
+/* 聞いた側から忘れる: no sooner heard than forgotten. 見た側から言えば, 読む側から忘れられた作家 are the side of who sees or reads */
+const NO_SOONER = /^(?:(?:聞く|覚える|習う|読む)忘れる|作る食べる|(?:片付ける|片づける)(?:散らかす|散らかる)|(?:洗う|拭く)(?:汚す|汚れる)|稼ぐ使う)$/;
 function closeBy(prev, next, after, tokens, i) {
   const n = surf(next), p = surf(prev), verb = after?.base_form || '';
   if (n === 'から' && surf(tokens[i - 2]) === '言っ' && !/^[をに]$/.test(surf(tokens[i - 3])) && !/^[のはも]$/.test(surf(after)) && !/^(?:する|見る|みる|言う|いう)$/.test(verb)) return true;
   if (!prev || /^[「『（(、。，…！？!?―　 ]+$/.test(p) || is(prev, '副詞', '感動詞', '接続詞') || /^(?:いつも|何時も|今|いま|昔|普段|ふだん|毎日|毎晩|一生|たら|なら|ば)$/.test(p) || is(prev, '助詞') && /^(?:が|は|も|に|て|で|を)$/.test(p))
     return n === 'に' || n === 'へ' || n === 'で' || (n === 'を' || n === 'から') && LEAVE.test(verb);
+  const did = is(prev, '動詞') ? prev : /^[ただ]$/.test(p) ? tokens[i - 2] : null;
+  /* 作る側から食べる側へ, 北口ではなく駅の側に住む: one side against another */
+  const against = tokens.some((t, k) => k !== i && /側$/.test(surf(t))) || /(?:で|じゃ)は?なく|挟んで|はさんで|分かれ|のうち|より(?:駅|学校|公園|病院|神社|教会|図書館|大学|ホテル)の側/.test(tokens.map(surf).join(''));
+  if (did && n === 'から') {
+    const k = tokens.findIndex((t, j) => j > i + 1 && (is(t, '動詞') || STOP.test(surf(t))));
+    return NO_SOONER.test(did.base_form + tokens[k]?.base_form) && !against && !/^(?:先|最初|はじめ|初め)$/.test(surf(tokens[i - (did === prev ? 3 : 4)])) && !/^ら?れ/.test(surf(tokens[k + 1])) && lastSaid(tokens, k + 1);
+  }
+  if (LANDMARK.test(surf(tokens[i - 2]))) return !against && surf(tokens[i - 3]) !== 'の' && (n === 'に' && /^(?:住む|すむ|引っ越す|建つ)$/.test(verb) || n === 'を' && /^(?:通る|通りかかる)$/.test(verb) || n === 'まで' && /^(?:来る|行く)$/.test(verb) || n === 'の' && SHOP.test(surf(after)));
   // 俺たちの側, 労働者の側: the side they are on
   const who = tokens[i - 2];
   if (p !== 'の' || !(isPerson(who) || /^(?:[こそあ]いつ|あんた|センパイ)$/.test(surf(who))) || /(?:者|家|側|[達等]|たち|ども|人間|大人|我々|我ら)$/.test(surf(who))) return false;
