@@ -2,8 +2,9 @@
 'use strict';
 /* 本地 TXT：编码探测 → 规范化 → 分章。
    只吃 Node 内置的 TextDecoder（utf-8 / gb18030 / shift_jis），不引任何依赖。
-   判定顺序：BOM → UTF-8 严格解码成功即 UTF-8 → 否则同时用 GB18030 与 Shift_JIS 解一遍，按文本可信度打分取高的。 */
+   判定顺序：BOM → UTF-8 严格解码成功，或者只坏了几个字节，即 UTF-8 → 否则同时用 GB18030 与 Shift_JIS 解一遍，按文本可信度打分取高的。 */
 const utf8Strict = new TextDecoder('utf-8', { fatal: true });
+const utf8 = new TextDecoder('utf-8');
 const gb18030 = new TextDecoder('gb18030');
 const shiftJis = new TextDecoder('shift_jis');
 
@@ -27,6 +28,19 @@ function score(text) {
   return s;
 }
 
+/* UTF-8 文件里坏了几个字节（下载不全、末尾截在半个字上）：认得出的字远多于坏掉的。
+   GB18030 和 Shift_JIS 的正文按 UTF-8 读，整篇来看坏掉的多得多；只有几个字时说不准，照旧往下猜。 */
+function damagedUtf8(text) {
+  let good = 0;
+  let bad = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 0xfffd) bad++;
+    else if (c > 0x7e) good++;
+  }
+  return good >= 20 && good > bad * 4;
+}
+
 function decode(buffer) {
   const bytes = buffer instanceof Uint8Array ? buffer : Buffer.from(buffer || []);
   if (!bytes.length) return { encoding: 'utf-8', text: '' };
@@ -45,7 +59,10 @@ function decode(buffer) {
     const text = stripBom(utf8Strict.decode(bytes));
     /* UTF-8 严格通过也可能是纯 ASCII，此时无需再猜 */
     if (!/[\u0080-\u00ff]/.test(text) || score(text) > -200) return { encoding: 'utf-8', text };
-  } catch { /* 不是 UTF-8，继续猜 */ }
+  } catch {
+    const text = stripBom(utf8.decode(bytes));
+    if (damagedUtf8(text)) return { encoding: 'utf-8', text };
+  }
   const candidates = [
     { encoding: 'gb18030', text: stripBom(gb18030.decode(bytes)) },
     { encoding: 'shift_jis', text: stripBom(shiftJis.decode(bytes)) }
