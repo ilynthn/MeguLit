@@ -11,6 +11,7 @@
      ToMe_DRAWRUN engine=<e> ruby=<message> at=<first character> n=<characters> text=<reading>
      ToMe_DRAWRUN engine=<e> body=<message> at=<characters before this record> canvas=<w>,<h> size=<h> color=<aarrggbb|-: not known> [edge=<rrggbb: its outline>]
        pen=<x,y,w;...> text=<one character a pen>
+       a message said again from its first character, with the same text, stands at other places now (its window moved)
      ToMe_DRAWRUN engine=<e> typing=<message> at= ...   like body=, for characters still being typed: painted, never read as a line
      ToMe_DRAWRUN engine=<e> shown=<message> at= ...    like body=, for a message the game draws itself while nothing is hidden
      ToMe_DRAWRUN engine=<e> cleared=<message>
@@ -55,7 +56,8 @@ function typing(h,m){
  const t=s.typing;
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
  t.cells.push(...m.cells);
- const row={type:'hookCharRects',engine:m.engine,line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')};
+ const em=knownEm(s,t.cells);/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
+ const row={type:'hookCharRects',engine:m.engine,...(em?{em}:{}),line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')};
  h.lineOnPage?.(row);h.emit(row);
 }
 /* the same font size, and the letters of a proportional font moved the middle width (a Majiro game nobody calibrated, cloud run: 31, two characters
@@ -70,16 +72,34 @@ function emOf(s,cells){
   return wide.filter(w=>w!==em).length*3>wide.length?em:0;}/* told for every row of such a font: a sentence over two messages has one size */
  return s.ems?.get(high)||0;
 }
+/* the same size for a row of which only the first characters are there: too few to say a new size, so nothing is noted */
+function knownEm(s,cells){
+ const was=s.ems?.get(middle(cells.map(c=>c.rect[3])))||0,wide=cells.filter(c=>WIDE.test(c.ch)).map(c=>c.rect[2]);
+ return was&&(!wide.length||Math.abs(middle(wide)-was)<=was*SAME_EM)?was:0;
+}
 /* the message's places are said again (its text window moved) */
 function move(h,cells){const m=h.engineBody?.message;if(!m||!allowed(h)||cells.length!==m.from+m.cells.length)return;m.cells=cells.slice(m.from);publish(h);}
+/* a message the page has already, said once more: its window shook or slid and rests somewhere else now. It moves, nothing is taken away */
+function said(h,m){
+ const s=state(h);if(!m.at)s.again={key:m.body,cells:[]};
+ const a=s.again,whole=s.message;if(a?.key!==m.body||a.cells.length!==m.at)return;
+ a.cells.push(...m.cells);if(a.cells.length<whole.from+whole.cells.length)return;
+ s.again=null;if(!whole.from&&a.cells.every((c,i)=>c.ch===whole.cells[i]?.ch))move(h,a.cells);
+}
+/* a whole message comes in several records (NScripter: ten characters each) after its characters were typed one by one: the ones already typed
+   stay until the records have caught up, or the first of them took the rest off the screen for a frame or two */
+function typed(s,m){
+ const t=s.typing;
+ return !m.from&&t?.key===m.key&&t.cells.length>m.cells.length&&m.cells.every((c,i)=>c.ch===t.cells[i].ch)?[...m.cells,...t.cells.slice(m.cells.length)]:m.cells;
+}
 function publish(h){
- const s=state(h),m=s.message,text=m.cells.map(c=>c.ch).join('');
+ const s=state(h),m=s.message,cells=typed(s,m),text=cells.map(c=>c.ch).join('');
  if(!text.trim())return;
- const em=emOf(s,m.cells),line={engine:h.profile.engine,line:m.line,hidden:true,...(em?{em}:{}),sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,look:m.look,text};
+ const em=emOf(s,cells),line={engine:h.profile.engine,line:m.line,hidden:true,...(em?{em}:{}),sw:m.canvas[0],sh:m.canvas[1],rects:cells.map(c=>c.rect),color:m.color,look:m.look,text};
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;
- m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(m.cells[0]),low:box(m.cells.at(-1))};if(row)Object.assign(row,at,{text});else page.push({key:m.key,from:m.from,text,given:false,over:h.pageOver===true,...at});if(page.length>64)page.shift();}
+ m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(cells[0]),low:box(cells.at(-1))};if(row)Object.assign(row,at,{text});else page.push({key:m.key,from:m.from,text,given:false,over:h.pageOver===true,...at});if(page.length>64)page.shift();}
  s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);
 }
 /* a message the game draws itself (nothing is hidden now): the reader leaves the Japanese to it, and takes its readings and translation
@@ -230,6 +250,7 @@ function receive(h,line){
  if(m.typing!==undefined){typing(h,m);return;}
  const s=state(h);
  if(m.ruby!==undefined){if(s.readings?.message!==m.ruby)s.readings={message:m.ruby,list:[]};if(s.readings.list.length<200)s.readings.list.push([m.at,m.n,m.text]);return;}
+ if(s.message?.key===m.body&&m.at<s.message.from+s.message.cells.length){said(h,m);return;}
  /* a record that was lost would shift every reading after it: the message goes on only where the last record ended */
  if(m.at!==(s.message?.key===m.body?s.message.from+s.message.cells.length:0))return;
  const list=s.readings?.message===m.body?s.readings.list:[];

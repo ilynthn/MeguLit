@@ -21,7 +21,11 @@ if defined?(::Window_Message) && defined?(::Window) && defined?(::Bitmap) && def
 module ::MeguLitRgssLines
  QUIET=75
  COPIED=%w(blt stretch_blt fill_rect gradient_fill_rect clear_rect set_pixel)
- @pages={}; @line=0; @window=0; @frame=0; @queue=''
+ # a window of the game's scripts that is no Window_Message (Show Scrolling Text, a message window a script puts in its place) is a
+ # story window once MATCH characters in a row that it draws are the event's message now, or all of a shorter one
+ MATCH=8
+ BLANK=[9,10,13,32,0x3000]
+ @pages={}; @owners={}; @line=0; @window=0; @frame=0; @queue=''
  class << self
   def watch
    yield
@@ -84,11 +88,12 @@ module ::MeguLitRgssLines
    nil
   end
   def follow(w,bmp,begun)
-   k=kind(w); return unless k
+   k=kind(w)
    old=@pages.values.find{|p| p[:w].equal?(w)}
    return if old && old[:bmp].equal?(bmp)
    forget(old) if old
    return unless bmp
+   return note(w,bmp) unless k
    @pages[bmp.object_id]={:w=>w,:bmp=>bmp,:kind=>k,:n=>(@window+=1)}
    fresh(@pages[bmp.object_id]); @pages[bmp.object_id][:begun]=begun
   end
@@ -96,6 +101,40 @@ module ::MeguLitRgssLines
    gone(p); gone_rows(p); drop(p); @pages.delete_if{|k,v| v.equal?(p)}
   end
   def page(bmp); p=@pages[bmp.object_id]; p && p[:bmp].equal?(bmp) ? p : nil; end
+  # any other window: what it draws is looked at only while the event shows a message
+  def note(w,bmp)
+   @owners.delete_if{|k,o| o[:w].equal?(w) || o[:w].disposed?}
+   @owners[bmp.object_id]={:w=>w,:bmp=>bmp,:codes=>[],:glyphs=>[],:first=>nil}
+  end
+  # the characters of the message the event shows now (XP $game_temp.message_text, VX and Ace $game_message.texts), without its
+  # control codes and blanks; [] when it shows none
+  def message
+   t=nil
+   t=$game_message.texts if defined?($game_message) && $game_message.respond_to?(:texts)
+   t=$game_temp.message_text if t.nil? && defined?($game_temp) && $game_temp.respond_to?(:message_text)
+   t=t.join("\n") if t.is_a?(Array)
+   t.to_s.gsub(/\\[A-Za-z]+\[[^\]]*\]|\\./,'').unpack('U*').reject{|c| BLANK.include?(c)}
+  rescue StandardError
+   []
+  end
+  def candidate(bmp,args)
+   o=@owners[bmp.object_id]; return unless o && o[:bmp].equal?(bmp)
+   w=o[:w]; return if w.disposed? || w.respond_to?(:index) && w.index.to_i>=0 # a cursor: a menu, an item list
+   said=message; return if said.empty?
+   box,text,align=args[0].is_a?(::Rect) ? [[args[0].x,args[0].y,args[0].width,args[0].height],args[1],args[2]] : [args[0,4],args[4],args[5]]
+   list=measure(bmp,box,text.to_s,align || 0); return if list.empty?
+   o[:first]||=@frame; o[:glyphs]+=list; o[:codes]+=list.map{|g| g[:code]}.reject{|c| BLANK.include?(c)}
+   n=[MATCH,said.size].min
+   return if o[:codes].size<n || !binary(said.pack('U*')).index(binary(o[:codes][-n,n].pack('U*')))
+   @owners.delete(bmp.object_id)
+   p=@pages[bmp.object_id]={:w=>w,:bmp=>bmp,:kind=>:story,:n=>(@window+=1)}
+   fresh(p); add(p,o[:glyphs]); p[:first]=o[:first]
+  end
+  # all of the message is in the window
+  def said_all?(p)
+   said=message; codes=p[:glyphs].map{|g| g[:code]}.reject{|c| BLANK.include?(c)}; n=[MATCH,said.size].min
+   n>0 && codes.size>=n && codes[-n,n]==said[-n,n]
+  end
   def fresh(p)
    drop(p)
    p[:glyphs]=[]; p[:rows]=[]; p[:line]=(@line+=1); p[:stands]=0; p[:quiet]=0
@@ -116,7 +155,10 @@ module ::MeguLitRgssLines
 
   # ---- what goes into them
   def cleared(bmp)
+   o=@owners[bmp.object_id]
+   if o && o[:bmp].equal?(bmp) then o[:codes]=[]; o[:glyphs]=[]; o[:first]=nil end
    p=page(bmp); return unless p
+   if p[:kind]==:story then forget(p); note(p[:w],bmp); return end # a story window is one for the message it showed
    gone(p); gone_rows(p); fresh(p)
   end
   def copied(bmp,name,args)
@@ -138,13 +180,14 @@ module ::MeguLitRgssLines
    p[:clean]=copy(bmp)
   end
   def drawn(bmp,args)
-   p=page(bmp); return if !p || p[:begun]
+   p=page(bmp); return candidate(bmp,args) unless p
+   return if p[:begun]
    if args[0].is_a?(::Rect)
     r=args[0]; box=[r.x,r.y,r.width,r.height]; text=args[1]; align=args[2]
    else
     box=args[0,4]; text=args[4]; align=args[5]
    end
-   choice=p[:kind]==:choice || choice_row?(box[1]+box[3]/2)
+   choice=p[:kind]==:choice || p[:kind]==:line && choice_row?(box[1]+box[3]/2)
    [choice ? p[:clean] : nil,p[:full]].compact.each{|b| b.font=bmp.font; b.__megulit_draw_text(*args)}
    list=measure(bmp,box,text.to_s,align || 0)
    if choice
@@ -201,6 +244,7 @@ R"RGSS(
    want=hiding?
    @pages.values.each{|p| watch{step(p,want)}}
    flush
+   @owners.delete_if{|k,o| o[:w].disposed? || o[:bmp].disposed?} if @frame%300==0
   end
   def step(p,want)
    w=p[:w]
@@ -215,6 +259,8 @@ R"RGSS(
     return
    end
    return gone(p) if p[:glyphs].empty? || !seen
+   # a story window is told and stays the game's: its text may scroll, and nothing of it was kept from before its first character
+   if p[:kind]==:story then p[:stands]=p[:glyphs].size if stands?(p) || said_all?(p); tell(p,false) if p[:stands]>0; return end
    p[:stands]=p[:glyphs].size if stands?(p)
    return if p[:stands]==0
    whole=p[:stands]==p[:glyphs].size
@@ -298,14 +344,14 @@ R"RGSS(
    ruby=readings(p,list).map{|s| "#{s[0]}:#{s[1]}:"+s[2].map{|c| '%04x' % c}.join}.join('|')
    text=rows(list).map{|r| r.map{|g| g[:ch]}.join}.join("\037")
    record=head(p[:line],hidden,list.size,rects)+(' color=%06x' % list[0][:color])+(ruby.empty? ? '' : ' ruby='+ruby)+" em=#{number(list[0][:size])} text="+text
-   return true if p[:told]==record
+   return true if p[:told]==record || p[:kind]==:story && p[:told_text]==text # scrolled, not changed
    if p[:who] then return false unless say('ToMe_RGSS who text='+p[:who]); p[:who]=nil end
    return false unless say(record)
-   p[:told]=record; true
+   p[:told]=record; p[:told_text]=text; true
   end
   def gone(p)
    say(head(p[:line],false,0,'')+' text=') if p[:told]
-   p[:told]=nil
+   p[:told]=nil; p[:told_text]=nil
   end
   def tell_rows(p)
    return gone_rows(p) if p[:rows].empty?

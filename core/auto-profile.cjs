@@ -61,10 +61,13 @@ function layoutValid(l){return !!l&&typeof l==='object'&&Array.isArray(l.client)
  Array.isArray(l.origin)&&l.origin.length===2&&l.origin.every(v=>num(v)&&Math.abs(v)<=16384)&&num(l.em)&&l.em>=6&&l.em<=400&&num(l.spacing)&&Math.abs(l.spacing)<=40&&
  (l.linePitch==null||num(l.linePitch)&&l.linePitch>0&&l.linePitch<=2000)&&Array.isArray(l.width)&&num(l.width[0])&&(l.width[1]==null||num(l.width[1]))&&
  (l.startRule==null||['hang','pull','none'].includes(l.startRule))&&(l.fonts==null||Array.isArray(l.fonts)&&l.fonts.length<=8&&l.fonts.every(f=>typeof f==='string'&&f.length<=80))&&Number.isInteger(l.seen)&&Number.isInteger(l.wrapped);}
-function layoutLoad(root,key){if(!KEY.test(String(key||'')))return null;try{const v=JSON.parse(fs.readFileSync(layoutFile(root,key),'utf8'));return v&&v.schema===LAYOUT&&layoutValid(v.layout)?v.layout:null;}catch{return null;}}
+/* trusted: a layout kept by a build before the checks of core/layout-learn.cjs (its file has no `returns` at all) was hidden from the first
+   line with: it still is (no lines held for a check, no give-back, the glyph layer blanks unless this game was seen to keep its glyphs).
+   Every file written here has `returns`, so a layout learned now is checked as before. */
+function layoutLoad(root,key){if(!KEY.test(String(key||'')))return null;try{const v=JSON.parse(fs.readFileSync(layoutFile(root,key),'utf8'));return v&&v.schema===LAYOUT&&layoutValid(v.layout)?(Object.hasOwn(v.layout,'returns')?v.layout:{...v.layout,trusted:true}):null;}catch{return null;}}
 function layoutStore(root,key,layout){if(!KEY.test(String(key||'')))return false;const f=layoutFile(root,key);
  try{if(!layout){fs.unlinkSync(f);return true;}if(!layoutValid(layout))return false;
-  const l={client:layout.client.slice(0,2),vertical:layout.vertical===true,origin:layout.origin.slice(0,2),em:layout.em,spacing:layout.spacing,linePitch:layout.linePitch??null,width:[layout.width[0],layout.width[1]??null],startRule:layout.startRule??null,seen:layout.seen,wrapped:layout.wrapped,...(layout.fonts?.length?{fonts:layout.fonts.slice()}:{}),...(/^#[0-9a-f]{6}$/.test(layout.ink||'')?{ink:layout.ink}:{}),...(layout.redraws===true?{redraws:true}:{}),...(typeof layout.returns==='boolean'?{returns:layout.returns}:{})};
+  const l={client:layout.client.slice(0,2),vertical:layout.vertical===true,origin:layout.origin.slice(0,2),em:layout.em,spacing:layout.spacing,linePitch:layout.linePitch??null,width:[layout.width[0],layout.width[1]??null],startRule:layout.startRule??null,seen:layout.seen,wrapped:layout.wrapped,...(layout.fonts?.length?{fonts:layout.fonts.slice()}:{}),...(/^#[0-9a-f]{6}$/.test(layout.ink||'')?{ink:layout.ink}:{}),...(layout.flush===true?{flush:true}:{}),...(layout.redraws===true?{redraws:true}:{}),returns:typeof layout.returns==='boolean'?layout.returns:null,...(layout.trusted===true?{trusted:true}:{})};
   fs.mkdirSync(dir(root),{recursive:true});fs.writeFileSync(f+'.tmp',JSON.stringify({schema:LAYOUT,key,at:new Date().toISOString(),layout:l},null,2));fs.renameSync(f+'.tmp',f);return true;}catch{return false;}}
 
 
@@ -132,8 +135,10 @@ const changes=p=>(p.effectFrames!==null)+(p.filters!=='kernel');
 /* base: the layer the measured run stood on (baseOf). Only 'engine-uncalibrated' is written: a calibration made over an engine file's
    advice for an uncalibrated game (core/profiles/index.cjs) stays over that advice; a record without it (every record of a build before
    the advice) keeps the old rule. Local only: the upload (diagnostic().profile) does not carry it. */
-function record({key,engine='',exe='',version='',source='calibration',result,gate=null,base=''}){return {schema:SCHEMA,key,engine:String(engine||''),exe:path.win32.basename(String(exe||'')).toLowerCase(),
- version:String(version||''),at:new Date().toISOString(),source,mode:result.mode,reason:result.reason||'',settings:cleanSettings(result.settings),score:result.score,candidates:result.candidates||[],gate,...(base===UNCALIBRATED?{base}:{})};}
+/* thenHide: the measured run calibrated, then hid (placement.calibrateThenHide). A record without it hid from the first line with what
+   it measured (core/profiles/index.cjs). Local only, like base. */
+function record({key,engine='',exe='',version='',source='calibration',result,gate=null,base='',thenHide=false}){return {schema:SCHEMA,key,engine:String(engine||''),exe:path.win32.basename(String(exe||'')).toLowerCase(),
+ version:String(version||''),at:new Date().toISOString(),source,mode:result.mode,reason:result.reason||'',settings:cleanSettings(result.settings),score:result.score,candidates:result.candidates||[],gate,...(base===UNCALIBRATED?{base}:{}),...(thenHide===true?{thenHide:true}:{})};}
 const UNCALIBRATED='engine-uncalibrated';
 /* a component's own advice (engine-kemco-uncalibrated, core/profiles/index.cjs unityComponent) is the same kind of layer */
 const baseOf=profile=>String(profile?.layers||'').split('+').some(l=>/^engine-(?:.+-)?uncalibrated$/.test(l))?UNCALIBRATED:'';

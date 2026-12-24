@@ -78,6 +78,16 @@ static void Letter(int i, bool hidden) { // the glyph loop's call for the i-th c
   Add(regs, stack, ch, 2, Blank, (std::uint32_t)(uintptr_t)Node, 100 + i * CELL, 200, CELL, CELL);
   Engine(hidden ? Blank : ch, 7, 5, stack);
 }
+// the same, on the r-th row of a page of several messages (rows 10 pixels apart)
+static void Row(int r, bool hidden) {
+  for (int i = 0; i < 3; i++) {
+    std::uint32_t regs[9] = {}, stack[16] = {}; regs[5] = 5; regs[6] = 7;
+    stack[8] = 4 + i * CELL; stack[9] = 2 + r * 10; stack[11] = (std::uint32_t)(uintptr_t)Node;
+    const unsigned char *ch = (const unsigned char *)Line + i * 2;
+    Add(regs, stack, ch, 2, Blank, (std::uint32_t)(uintptr_t)Node, 100 + i * CELL, 200 + r * 10, CELL, CELL);
+    Engine(hidden ? Blank : ch, 7, 5, stack);
+  }
+}
 static std::vector<std::uint32_t> Now() { return std::vector<std::uint32_t>(Pixels, Pixels + W * H); }
 static void Fresh() { for (int i = 0; i < W * H; i++) Pixels[i] = i % 7 ? 0 : 0x00102030; memset(Layer, 0, sizeof Layer); memset(Node, 0, sizeof Node);
   std::uint32_t at = (std::uint32_t)(uintptr_t)Layer, px = (std::uint32_t)(uintptr_t)Pixels; int w = W, h = H;
@@ -129,6 +139,23 @@ int main() {
   { std::string n = touched("no layer in the node"); memset(Node + 0x34, 0, 4); Wanted = 1; Sync(); Check(Now() == blank, n); }
   { std::string n = touched("the hooks were away meanwhile"); Forget(); Wanted = 1; Sync(); Check(Now() == blank && Calls.empty(), n); }
   { std::string n = touched("a new message began"); Begin(); Wanted = 1; Sync(); Check(Now() == blank, n); }
+  // a page of three messages (the script does not clear its layer between them): the whole page comes back and goes again
+  {
+    Fresh(); for (int r = 0; r < 3; r++) Row(r, false); const auto page = Now();
+    Fresh(); for (int r = 0; r < 3; r++) Row(r, true); const auto none = Now();
+    Fresh(); Row(0, false); const auto first = Now();
+    auto start = [](bool show) { Calls.clear(); Layers.clear(); Wanted = show; Shown = show; Drawn = show; Fresh(); };
+    start(false); for (int r = 0; r < 3; r++) { Begin(); Row(r, true); }
+    Wanted = 1; Sync(); Check(Now() == page, "a page of three messages: all three come back, not only the last");
+    Told = 0; Wanted = 0; Sync(); Check(Now() == none && Told == 3, "and all three go again; the places told are the last message's");
+    start(true); for (int r = 0; r < 3; r++) { Begin(); Row(r, false); }
+    Wanted = 0; Sync(); Check(Now() == none, "a page drawn in sight: hidden whole");
+    Wanted = 1; Sync(); Check(Now() == page, "and shown whole again");
+    // the page started again: the next message's first character lands where an earlier one stood
+    start(false); Begin(); Row(0, true); Begin(); Row(0, true);
+    Check(Calls.size() == 3, "a page started again: the earlier message's calls go");
+    Wanted = 1; Sync(); Check(Now() == first, "and only the new message comes back");
+  }
   // from another thread
   Wanted = 0; Drawn = 0; Shown = false; Thread = 0; Begin();
   Ready1 = CreateEventW(nullptr, FALSE, FALSE, nullptr); HANDLE t = CreateThread(nullptr, 0, Game, nullptr, 0, nullptr); WaitForSingleObject(Ready1, 5000);

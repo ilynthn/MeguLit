@@ -540,3 +540,22 @@ test('a hidden line nobody has read off the picture yet is drawn after a moment,
   }
   r.hook.layoutRows(reading(LINES[4])); assert.equal(r.aside(), true, 'the hide did not reach it: the game\'s line alone');
 });
+
+/* サクラノ詩 -櫻の森の上を舞う-（樱之诗）, live 2026-12-25 */
+test('a page the engine adds to 0.4 s later: the hide does not come back on between its two halves', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const r = rig(); r.game(LINES[0]); r.game(LINES[1]); r.game(LINES[2]); assert.equal(r.switches().at(-1).type, 'enable');
+  r.hook.pageAdds = r.hook.identity; r.hook.layoutLearn.through = true; r.hook.layoutSync(false); assert.equal(r.switches().at(-1).type, 'disable');
+  const line = text => { r.hook.state = {...r.hook.state, hookSequence: r.hook.state.hookSequence + 1}; r.hook.layoutLine(text); };
+  r.hook.layoutLearn.through = false; r.hook.layoutResume = true; line(LINES[3]);
+  t.mock.timers.tick(400); assert.equal(r.switches().at(-1).type, 'disable', 'the second half is the game\'s as well'); line(LINES[3] + '\n' + LINES[4]);
+  assert.equal(r.aside(), true, 'one Japanese text on the screen');
+  t.mock.timers.tick(1000); assert.equal(r.switches().at(-1).type, 'enable', 'the lines after it are hidden');
+});
+
+test('a game that does not draw the blank before a paragraph: seen on a line of two rows, and kept with the layout', () => {
+  let stored = null; const r = rig({storage: {load: () => null, save: l => { stored = l; }}}); r.hook.cameIndented = true;
+  r.game(LINES[1]); r.game(LINES[2]); r.game(LINES[1]); assert.equal(stored?.flush, true);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'flush-')), key = 'b'.repeat(64);
+  auto.layoutStore(root, key, stored); assert.equal(auto.layoutLoad(root, key)?.flush, true); fs.rmSync(root, {recursive: true, force: true});
+});

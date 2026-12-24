@@ -145,3 +145,16 @@ test('a calibrating game with its script loaded: an addition to the page goes un
  for(const [t,gap] of [['　風の匂いも変わっていて、俺には',4000],[script[0],4000],[script[1],4000],['\x05'+script[2],400],[script[3],4000],['\x05針は動かない。',400]])feed(t,gap);
  assert.deepEqual(shown.map(flat),['　風の匂いも変わっていて、俺には',script[0],script[1],script[1]+script[2],script[3],script[3]+'針は動かない。'].map(flat));
 });
+
+test('a game that does not draw the blank before a paragraph: the hidden line starts where the game starts it',()=>{
+ const Profiles=require('../core/profiles/index.cjs'),{h,shown,feed}=rig([],[]);h.setProfile(Profiles.profileFor({engine:'bgi',exe:'BGI.exe'}));
+ const laid=[];h.layoutLine=t=>laid.push(t);feed('　風が止んだ。',4000);h.layoutFor().layout={flush:true};feed('　桜の花が静かに散っていた、',4000);feed('\x05ただ、それだけだった。',400);
+ assert.deepEqual(shown,['　風が止んだ。','桜の花が静かに散っていた、','桜の花が静かに散っていた、\nただ、それだけだった。']);assert.deepEqual(laid,shown);
+});
+
+test('a line the script holds is handed on without its blank: the picture is read knowing that it came with one',()=>{
+ const Profiles=require('../core/profiles/index.cjs'),{ScriptLineSync}=require('../core/script-line-sync.cjs'),{h,feed}=rig([],[]);h.setProfile(Profiles.profileFor({engine:'bgi',exe:'BGI.exe'}));
+ const text='　彼は窓の外を見ている。';h.scriptSync=new ScriptLineSync([{records:[{index:0,kind:'narration',text:text.trim()}],choices:[]}]);h.originalText=null;
+ h.layoutClient=()=>[1280,720];const seen=[],learn=h.layoutFor(),line=learn.line.bind(learn);learn.line=(t,c)=>{seen.push([t,c.bare]);return line(t,c);};feed(text,4000);
+ assert.deepEqual(seen,[[text.trim(),true]]);
+});

@@ -49,14 +49,19 @@ class LayoutLearn {
   /* stored: the layout kept for this exe (null when none); save(layout|null); read(text) asks the bridge to read this line;
      trace(text); hint(code) shows the player one notice */
   constructor({stored = null, counts = null, save = () => {}, read = () => {}, trace = () => {}, hint = () => {}} = {}) {
-    this.save = save; this.read = read; this.trace = trace; this.hint = hint;
+    this.read = read; this.trace = trace; this.hint = hint;
     this.layout = stored && stored.em > 0 ? stored : null; this.fresh = !this.layout;
-    if (this.layout?.returns === false) delete this.layout.returns;
+    /* a layout from a build before the checks below (core/auto-profile.cjs layoutLoad trusted): the game was hidden from its first line
+       with it, and is now: no line held for a proof, no give-back, the glyph layer blanks as it did. Kept with the layout until it is
+       dropped and learned again. */
+    this.trusted = this.layout?.trusted === true; this.save = l => save(l && this.trusted ? {...l, trusted: true} : l);
+    /* one look at one line that said the game's text does not come back (builds before this one) is no answer: it is looked at again */
+    if (this.layout?.returns === false) this.layout.returns = null;
     this.state = usable(this.layout) ? 'ready' : 'learning';
     /* a stored layout is used from the first line: it is this exe's (an updated game is another key), and the font it was read in
        is stored with it, so a font changed in the game's settings is noticed */
-    this.held = null; this.giving = null; this.asked = false; this.resume = false; /* the edge the game's text is not at */ this.textSide = 'top'; this.proof = 0; this.hideFails = 0;
-    this.counts = counts || {repeat: 0, kept: 0}; this.blank = this.layout?.redraws === true;
+    this.held = null; this.giving = null; this.asked = false; this.resume = false; /* the edge the game's text is not at */ this.textSide = 'top'; this.proof = this.trusted ? PROOF : 0; this.hideFails = 0;
+    this.counts = counts || {repeat: 0, kept: 0}; this.blank = this.layout?.redraws === true || this.trusted && this.layout.redraws !== false;
     this.through = false; this.pending = null; this.misses = 0; this.streak = 0; this.unread = 0; this.doubt = false; this.unplaced = 0; this.patience = UNPLACED;
     this.fonts = Array.isArray(this.layout?.fonts) ? this.layout.fonts.slice(-FONTS) : []; this.font = '';
     if (this.layout) this.trace('layout: stored for this game, ' + this.describe());
@@ -71,7 +76,7 @@ class LayoutLearn {
   /* the engine rasterises a character again every time; null: not seen often enough to tell */
   get redraws() { const c = this.counts; return c.kept * 10 > Math.max(c.repeat, REPEATS) ? false : c.repeat < REPEATS ? null : c.kept * 10 <= c.repeat; }
   /* the hide came on (again): whether it reaches the game's text is seen on the next lines */
-  hideOn() { if (this.resume) this.resume = false; else this.proof = 0; }
+  hideOn() { if (this.resume) this.resume = false; else if (!this.trusted) this.proof = 0; }
   /* the picture is still needed: the next hidden line is checked */
   get proving() { return this.state === 'ready' && this.proof < PROOF; }
   /* A line arrives. context: {client:[w,h], hidden: the hide was on when the game got this line}.
@@ -82,7 +87,7 @@ class LayoutLearn {
     if (!s.text.trim()) return null;
     if (!context.hidden) {
       /* the game drew it: read it */
-      this.pending = {key: flat(s.text), text: s.text, forced: s.forced, client}; this.shown = [...(this.shown || []).filter(p => p.key !== this.pending.key), this.pending].slice(-3); this.read(s.text);
+      this.pending = {key: flat(s.text), text: s.text, forced: s.forced, client, bare: context.bare === true}; this.shown = [...(this.shown || []).filter(p => p.key !== this.pending.key), this.pending].slice(-3); this.read(s.text);
       return null;
     }
     this.pending = null;
@@ -122,7 +127,7 @@ class LayoutLearn {
     if (none ? m.reason === 'no text' : !L.stillShown(h.layout, h.text, h.cells, m.rows, m.vertical === true)) {
       if (++this.proof === PROOF) this.trace('layout: the hide reaches the game\'s text (' + PROOF + ' lines seen without it)');
       this.hideFails = 0;
-      if (this.layout?.returns === undefined && !this.asked && !this.doubt) { this.asked = true; this.giving = {...h, reads: 0, failed: 0}; return {hold: true, giveBack: h.text}; }
+      if (typeof this.layout?.returns !== 'boolean' && !this.trusted && !this.asked && !this.doubt) { this.asked = true; this.giving = {...h, reads: 0, failed: 0}; return {hold: true, giveBack: h.text}; }
       return this.placeOf(h);
     }
     this.proof = 0; const off = ++this.hideFails >= HIDE_FAILS;
@@ -180,6 +185,9 @@ class LayoutLearn {
     if (checking && this.doubt && L.unsettled(known, fit)) { this.trace('layout: the line agrees but is too short to tell the letter spacing; the next line is checked too'); return {seen: p.text}; }
     this.layout = L.observe(known && known !== this.layout ? known : this.layout, fit, {text: p.text, advances: fit.advances, client, forced: p.forced});
     this.resizeNoted = false; this.inkOf(fit);
+    /* flush: the text came with a blank before it, the line was handed on without, and it stands right above its second row: this game does
+       not draw the blank, and a line that still has it starts there too (hook-native.cjs) */
+    if (p.bare && fit.lines.length > 1 && fit.lines[1].end - fit.lines[1].start >= 4 && Math.abs(fit.lines[0].origin - fit.lines[1].origin) <= 3) this.layout.flush = true;
     this.keepFonts();
     this.trace('layout: line fitted hit=' + fit.hit.toFixed(2) + ' rows=' + fit.lines.length + ' chars=' + p.text.length + '; ' + this.describe());
     if (checking) { this.through = this.doubt = false; this.save(this.layout); return {seen: p.text}; }
@@ -206,7 +214,7 @@ class LayoutLearn {
     if (this.state === 'learning' && reason !== 'short' && ++this.misses >= GIVE_UP) { this.state = 'off'; this.trace('layout: ' + GIVE_UP + ' lines in a row did not fit; this game keeps its own text for this run'); this.hint('layoutOff'); return {off: true}; }
     return null;
   }
-  forget() { this.held = this.giving = null; this.hideFails = 0; this.layout = null; this.state = 'learning'; this.through = this.doubt = false; this.unread = 0; this.streak = 0; this.misses = 0; this.unplaced = 0; this.patience = UNPLACED; this.fonts = this.font ? [this.font] : []; this.save(null); }
+  forget() { this.held = this.giving = null; this.hideFails = 0; this.layout = null; this.trusted = false; this.state = 'learning'; this.through = this.doubt = false; this.unread = 0; this.streak = 0; this.misses = 0; this.unplaced = 0; this.patience = UNPLACED; this.fonts = this.font ? [this.font] : []; this.save(null); }
   /* 重新校准: a layout in use is compared on the next line; a game that was given up on is learned again */
   recheck() { if (this.state === 'ready') this.through = this.doubt = true; else if (this.state === 'off') this.forget(); }
   /* the colour the game writes its lines in, off the rows that fitted: a hidden line has no ink of its own to measure. Lines of more than
