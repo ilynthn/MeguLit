@@ -66,7 +66,7 @@ namespace NScripterText
   struct Run { uintptr_t slot, back; Menu menu; };
   constexpr int MaxRuns = 8;
   inline Run Runs[MaxRuns]; inline int RunCount = 0; // the game's thread only
-  inline volatile LONG Choices = 0;    // options the reader draws
+  inline volatile LONG Offered = 0;    // options the reader draws
   inline long MenuSeq = 0;
   inline const char *ChoiceWhy = "";
 
@@ -113,7 +113,7 @@ namespace NScripterText
   inline void Follow(bool away)
   {
     if (!away) { Stood = true; Looks = 0; }
-    const bool say = away ? WindowSaid && Stood && (Told || InterlockedCompareExchange(&Choices, 0, 0)) && ++Looks > 1 : !WindowSaid;
+    const bool say = away ? WindowSaid && Stood && (Told || InterlockedCompareExchange(&Offered, 0, 0)) && ++Looks > 1 : !WindowSaid;
     if (!say) return;
     WindowSaid = !away;
     Say(away ? "ToMe_DRAWRUN engine=nscripter window=0" : "ToMe_DRAWRUN engine=nscripter window=1");
@@ -411,7 +411,7 @@ namespace NScripterText
   {
     if (!m.open) return;
     for (int i = 0; i < m.n; i++) if (m.rows[i].shown) Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s%ld.%d", m.id % 100000, i);
-    InterlockedExchange(&Choices, 0);
+    InterlockedExchange(&Offered, 0);
     AcquireSRWLockExclusive(&PageLock);
     Page.DropMenu(m.id);
     ReleaseSRWLockExclusive(&PageLock);
@@ -510,7 +510,7 @@ namespace NScripterText
       // one character a cell: the row's size is the grid's horizontal pitch, so the reader's boxes cover the option's cells
       Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s%ld.%d x=%d y=%d size=%d canvas=%dx%d hidden=%d text=%s", M.id % 100000, i, b.x, b.y, b.w / (bytes / 2), w, h, hide ? 1 : 0, label.c_str());
     }
-    if (hide) { InterlockedExchange(&Choices, 1); KeepOption(M.id, i, text, bytes, b, w); s->stack[1] = (uintptr_t)M.blank[i]; }
+    if (hide) { InterlockedExchange(&Offered, 1); KeepOption(M.id, i, text, bytes, b, w); s->stack[1] = (uintptr_t)M.blank[i]; }
   }
   // select returned (through SelectLeave) and took its arguments off the stack, which is at `top` now. -> where its caller goes on.
   // It is the outermost run below `top`; one inside it that never returned ends with it
