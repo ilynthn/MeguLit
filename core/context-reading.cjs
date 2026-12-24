@@ -190,6 +190,8 @@ const RULES = [
   { surface: '一寸', from: 'ちょっと', to: 'いっすん', when: (prev, next, after) => surf(next) === 'たり' || (surf(next) === 'の' && /^(?:虫|光陰|先|身)/.test(surf(after))) },
   { surface: '出来', from: 'しゅったい', to: 'でき', when: (prev, next) => /^[なずまたてるれよそ]/.test(surf(next)) },
   { surface: '何', from: 'なん', to: 'なに', pitch: [1], alone: true, when: (prev, next, after, tokens, i) => tokens[i].grammar?.[0] === '代名詞' && !saidNan(tokens, i) },
+  /* SudachiDict reads 今日一日, 今日最後の試合 こんにち, nowadays: that is 今日市場では, 今日人情として */
+  { surface: '今日', from: 'こんにち', to: 'きょう', pitch: [1], alone: true, when: (prev, next) => !/^(?!(?!一[般流種])[一二三四五六七八九十何最0-9０-９]|学校(?!教育|制度)|学園|部活|授業|日直|当番|台本|仕事|試験|試合).*\p{Script=Han}.*(?<![式祭])$/u.test(surf(next)) },
   { surface: '中', from: 'ちゅう', to: 'じゅう', alone: true, when: (prev, next, after, tokens, i) => allOver(prev, next, tokens, i) },
   { surface: '身体中', from: 'しんたいじゅう', to: 'からだじゅう', alone: true, when: () => true },
   { surface: '家中', from: 'かちゅう', to: 'うちじゅう', alone: true, when: (prev, next, after) =>
@@ -373,12 +375,32 @@ const VERBS = {
   } },
 };
 
+/* 今日は and 今晩は are one word, the greeting, only where they are all that is said: 「今日は」, 今晩は！. SudachiDict takes them for it after
+   a mark too (……今日は天ぷら, 「今日は……すみません」), where they are きょう and は, こんばん and は. */
+const GREETINGS = new Map([['今日は', ['こんにちは', 'きょう', 1]], ['今晩は', ['こんばんは', 'こんばん', 1]]]);
+const GREETS = /^(?:[。．！!♪～〜☆★♡♥」』）)”’"〉》】〕］\]＞>≫]|\s*)$/;
+const greets = next => GREETS.test(surf(next));
+/* 今日 and は side by side are not looked up as the greeting either (core/learning-native.cjs) */
+const dayAndWa = (surface, next) => GREETINGS.has(surface) && !greets(next);
+function apart(tokens, i) {
+  const t = tokens[i], [said, day, accent] = GREETINGS.get(surf(t)) || [];
+  if (!said || fixed(t) || kanaOf(t.reading) !== said || greets(tokens[i + 1])) return null;
+  const at = Number.isInteger(t.start) ? t.start + 2 : undefined, word = surf(t).slice(0, 2);
+  const { subtokens, reading_source, readingSource, ...own } = t, part = { lexeme: null, reading_ambiguous: false };
+  return [
+    { ...own, ...part, surface: word, base_form: word, normalized: word, reading: day, readingSource: 'context', grammar: ['名詞', '普通名詞', '副詞可能'], pos: '名詞', pitch: [accent], end: at },
+    { ...own, ...part, surface: 'は', base_form: 'は', normalized: 'は', reading: 'は', grammar: ['助詞', '係助詞', '*'], pos: '助詞', pitch: [], start: at },
+  ];
+}
+
 function contextReadings(tokens) {
   if (!Array.isArray(tokens)) return tokens;
   const out = tokens.slice();
   /* the UniDic accent belonged to the old reading; speech estimates the new one */
   const set = (i, reading, pitch = []) => { if (kanaOf(out[i].reading) !== reading) out[i] = { ...out[i], reading, readingSource: 'context', pitch, lexeme: null, reading_ambiguous: false }; };
   for (let i = 0; i < out.length; i++) {
+    const two = apart(out, i);
+    if (two) out.splice(i, 1, ...two);
     const token = out[i];
     if (fixed(token) || token.readingSource === 'context') continue;
     if (ITSU.test(token.surface)) {
@@ -407,4 +429,4 @@ function contextReadings(tokens) {
   return out;
 }
 
-module.exports = { contextReadings };
+module.exports = { contextReadings, dayAndWa };
