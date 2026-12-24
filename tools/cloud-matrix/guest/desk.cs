@@ -78,7 +78,7 @@ static class Desk {
       case "wins": return Wins();
       case "front": { var w = new IntPtr(long.Parse(a[1])); var t = new Thread(() => Front(w)) { IsBackground = true }; t.Start(); t.Join(4000); } // a game that is not answering would hold this thread for good
         Thread.Sleep(120); return GetForegroundWindow().ToInt64();
-      case "click": { bool right = a.Length > 3 && a[3] == "right"; SetCursorPos(n(1), n(2)); Thread.Sleep(120); Mouse(right ? 8u : 2u, 0); Thread.Sleep(70); Mouse(right ? 16u : 4u, 0); return true; }
+      case "click": { bool right = a.Length > 3 && a[3] == "right"; SetCursorPos(n(1), n(2)); Thread.Sleep(120); Mouse(right ? 8u : 2u, 0); Thread.Sleep(a.Length > 4 ? n(4) : 70); Mouse(right ? 16u : 4u, 0); return true; }
       case "move": return SetCursorPos(n(1), n(2));
       case "wheel": Mouse(0x800, unchecked((uint)(n(1) * 120))); return true;
       case "key": { int mod = a.Length > 2 ? (a[2] == "alt" ? 0x12 : a[2] == "ctrl" ? 0x11 : 0) : 0; if (mod != 0) { Key(mod, false); Thread.Sleep(40); } Key(n(1), false); Thread.Sleep(70); Key(n(1), true); if (mod != 0) { Thread.Sleep(40); Key(mod, true); } return true; }
