@@ -198,6 +198,12 @@ static void Choices()
   Ran(ScriptSelect);
   const std::string moved = Spoke("ev=show"); const size_t off = moved.find("value=0"), on = moved.find("value=1"); int turns = 0; for (char c : moved) turns += c == '\n';
   Check(turns == 4 && off < on && moved.find("value=0", on) == std::string::npos, "the backlog over a choice: both options leave the screen, then both come back, once");
+  // with the text window up the line above the options goes too: after them, and back before them
+  *shown = 1; lookback = 0; Turned(); Turned();
+  Waiting = [](int, const char **) { Records.clear(); Turned(); Turned(); lookback = 1; Turned(); Turned(); lookback = 0; Turned(); Turned(); return 1; };
+  Ran(ScriptSelect);
+  std::string order; for (auto &r : Records) if (r.find("window=") != std::string::npos) order += r.back() == '0' ? 'w' : 'W'; else if (r.find("ev=show") != std::string::npos) order += r.back() == '0' ? 'o' : 'O';
+  Check(order == "oowWOO", "the backlog over a choice with its line: the options leave, then the line; the line comes back, then the options");
   W = {}; C = was; ChoiceOn = 0;
 }
 

@@ -179,8 +179,12 @@ namespace NScripterText
     if (last < 0 || !F.pen.pitchX || !PageStart() || !Place(&x, &y)) still = 0;
     else if (Page.marks[last].x != x || Page.marks[last].y != y || (still && (int)(GetTickCount() - still) > 250)) { still = 0; PageGone(); }
     else if (!still) still = GetTickCount() | 1;
+    // Going away the options leave first, coming back the page does: while options stand the reader keeps its window up for them, and it
+    // puts the line back up when they go. A choice under the backlog left its line over the backlog's page.
+    const bool lookback = Lookback();
+    if (lookback) FollowOptions(true);
     if (F.pen.pitchX) Follow(Away());
-    FollowOptions(Lookback());
+    if (!lookback) FollowOptions(false);
     ReleaseSRWLockExclusive(&PageLock);
   }
 

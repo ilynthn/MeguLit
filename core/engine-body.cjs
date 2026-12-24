@@ -45,6 +45,9 @@ function add(h,{engine,message,canvas,cells,color,look,ruby=[]}){
  const m=s.message;
  m.ruby.push(...ruby.map(([at,n,reading])=>[at+m.cells.length,n,reading]));
  m.cells.push(...cells);m.canvas=canvas;m.color=color||m.color;m.look=look||m.look;s.last=m;
+ /* a message comes in records of a few characters each. The reader already shows more of it than this one brings, typed: the rest is on its way,
+    and the line does not go back to its first characters meanwhile (NScripter, cloud run: 30 characters, 10 for 20 to 44 ms, 30) */
+ if(s.typing?.key===message&&m.from+m.cells.length<s.typing.cells.length)return;
  publish(h);unsaid(h);
 }
 /* characters of a message the game is still typing: a prefix for painting only, under the number the whole line will have. It must never
@@ -64,9 +67,10 @@ const SAME_EM=.15;
 /* the font size of a row with no full-width character (「>>8」 on 素晴らしき日々's message boards): its boxes are half as wide and higher than
    the font, so the size is the one the last row with boxes as high was set in; 0: the boxes say it themselves, or nothing is known */
 const WIDE=/[\u3000-\u30ff\u3400-\u9fff\uff01-\uff60]/,middle=v=>v.sort((a,b)=>a-b)[v.length>>1];
-function emOf(s,cells){
+/* grid: every character of the engine has the same cell (engine layer fixedCells). A cell as wide as another page's is that page's setting, no measure of this one's font */
+function emOf(s,cells,grid=false){
  const high=middle(cells.map(c=>c.rect[3])),wide=cells.filter(c=>WIDE.test(c.ch)).map(c=>c.rect[2]);
- if(wide.length){const em=middle(wide),was=(s.ems??=new Map()).get(high);if(was&&was!==em&&Math.abs(em-was)<=was*SAME_EM)return was;s.ems.set(high,em);if(s.ems.size>32)s.ems.delete(s.ems.keys().next().value);
+ if(wide.length){const em=middle(wide),was=(s.ems??=new Map()).get(high);if(!grid&&was&&was!==em&&Math.abs(em-was)<=was*SAME_EM)return was;s.ems.set(high,em);if(s.ems.size>32)s.ems.delete(s.ems.keys().next().value);
   return wide.filter(w=>w!==em).length*3>wide.length?em:0;}/* told for every row of such a font: a sentence over two messages has one size */
  return s.ems?.get(high)||0;
 }
@@ -75,7 +79,7 @@ function move(h,cells){const m=h.engineBody?.message;if(!m||!allowed(h)||cells.l
 function publish(h){
  const s=state(h),m=s.message,text=m.cells.map(c=>c.ch).join('');
  if(!text.trim())return;
- const em=emOf(s,m.cells),line={engine:h.profile.engine,line:m.line,hidden:true,...(em?{em}:{}),sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,look:m.look,text};
+ const em=emOf(s,m.cells,Profiles.loadEngine(h.profile.engine).fixedCells===true),line={engine:h.profile.engine,line:m.line,hidden:true,...(em?{em}:{}),sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,look:m.look,text};
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;

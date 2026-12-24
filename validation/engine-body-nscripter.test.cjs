@@ -37,6 +37,20 @@ test('游戏逐字打字时跟着出字，但打了一半的字不进台词记�
  const lines=g.events.filter(m=>m.type==='hookCharRects');
  assert.equal(new Set(lines.map(m=>m.line)).size,1,'打字时和整段是同一句');assert.notEqual(lines.at(-1).typing,true);
 });
+/* 2026-12-25 云端实测 S04：整段分几条记录来，第一条只有前十个字，已经打出 30 个字的一句退回 10 个字，二三十毫秒后又补全 */
+test('打完字后整段分几条到：已经显示的字不会退回去再补',t=>{
+ const g=live(t,UNSEEDED,{client:[640,461]}),text='可愛い。だがやると怒られ',pens=row(12,24,24).split(';');
+ [...text].forEach((c,i)=>feed(g,`typing=1 at=${i} ${HEAD}${pens[i]} text=${c}`));
+ const n=g.events.length;
+ feed(g,`body=1 at=0 ${HEAD}${pens.slice(0,10).join(';')} text=${text.slice(0,10)}`,`body=1 at=10 ${HEAD}${pens.slice(10).join(';')} text=${text.slice(10)}`);
+ assert.deepEqual(g.events.slice(n).filter(m=>m.type==='hookCharRects').map(m=>m.text),[text]);assert.deepEqual(g.page().lines.map(l=>l.text),[text]);
+});
+/* 2026-12-25 云端实测 S03：前一页字格宽 22，这一页宽 21，字高都是 20。打字时 21，整段到了变 22，注音跟着变 */
+test('换到字格宽度不同的一页：字号按这一页自己的格子，不沿用上一页的',t=>{
+ const g=live(t,UNSEEDED,{client:[640,480]}),head='canvas=640,480 size=20 color=ffffffff pen=';
+ feed(g,`body=1 at=0 ${head}93,198,22;115,198,22;137,198,22 text=朝だ。`,'cleared=1',`body=2 at=0 ${head}300,30,21;321,30,21;342,30,21 text=夢だ。`);
+ const l=g.page().lines[0];assert.equal(l.rects[0][2],21);assert.ok(!l.emBox,'没有另一页留下的字号：'+l.emBox);
+});
 test('记录经过桥真的走到阅读层',async t=>{
  assert.deepEqual(await throughBridge(t,UNSEEDED,[P+`body=1 at=0 ${HEAD}${row(2,24,24)} text=夜。`]),['夜。']);
 });
