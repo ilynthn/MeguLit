@@ -217,8 +217,9 @@ static void OnPushUnsafe(DWORD ret, const unsigned char *moji, uintptr_t vec, co
     m.type = *(const int *)moji; m.code = *(const int *)(moji + 4) & 0xffff; m.size = *(const int *)(moji + 8);
     m.color = *(const int *)(moji + 0xc); m.x = *(const int *)(moji + 0x18); m.y = *(const int *)(moji + 0x1c);
     m.rgb = -1;
-    if (Sig.colors) { // the engine's lookup: table[clamp(no, 0, n - 1)]
-      const DWORD *b = *(const DWORD *const *)(uintptr_t)Sig.colors, *e = *(const DWORD *const *)((uintptr_t)Sig.colors + 4);
+    const uintptr_t table = Sig.colors ? *(const uintptr_t *)(uintptr_t)Sig.colors : 0;
+    if (table) { // the engine's lookup: the global points at the table, {first, end}; table[clamp(no, 0, n - 1)]
+      const DWORD *b = *(const DWORD *const *)table, *e = *(const DWORD *const *)(table + 4);
       long n = (long)(e - b);
       if (b && n > 0) { long i = m.color < 0 ? 0 : m.color > n - 1 ? n - 1 : m.color; m.rgb = (long)(b[i] & 0xffffff); }
     }
