@@ -1006,7 +1006,10 @@
     if (!page.retainedBitmap && !(page.engineRows && profileOn('page.engineRowsFit'))) return [];
     /* the options drawn in place stand right under the question (NScripter select): a translation over them hides them and takes their clicks */
     const options = page.engineRows ? extras.items.filter(i => i.kind === 'o').flatMap(i => i.rects).map(mapper(extras.client)) : [];
-    return page.lines.filter(l => l !== cur).flatMap(l => l.rects).map(map).concat(options).filter(Boolean).sort((a, b) => a[1] - b[1]);
+    /* an option's row is its own to the edge of the picture: the option's translation stands right of its text (art-text.js beside) */
+    const isOption = l => String(l.id).startsWith('option:'), rowOf = r => r && [r[0], r[1], Math.max(r[2], map.bounds[2] - r[0]), r[3]];
+    const rows = page.lines.filter(l => l !== cur && !isOption(l)).flatMap(l => l.rects).map(map);
+    return rows.concat(options.concat(page.lines.filter(isOption).flatMap(l => l.rects).map(map)).map(rowOf)).filter(Boolean).sort((a, b) => a[1] - b[1]);
   }
   // The page shows nothing besides this stretch of the line: what is above it is the game's picture.
   const alone = (cur, at, count) => page.lines.filter(l => !(isName(l) && profileOn('placement.translationAboveFirst'))).reduce((n, l) => n + l.rects.filter(Boolean).length, 0) <= cur.rects.slice(at, at + count).filter(Boolean).length;
