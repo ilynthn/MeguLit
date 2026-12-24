@@ -105,7 +105,10 @@ int main(int argc, char **argv) {
   line[8] = 0; frame(); Sleep(100); Tick(GetTickCount()); Check(Logged("body=", "canvas=1280,720 size=24 color=ffffffff pen=250,600,24;276,600,24"), "each letter is said with its place on the screen, not the engine's place from its middle");
   Check(Logged("ruby=", "at=0 n=1 text=\xE3\x81\x88"), "small letters over the row are a reading");
   BodyStream::Undrawn("qlie"); Check(MeguLitGdiHide::EngineHides, "the glyphs are kept by the game: the GDI hide takes none away, or the backlog would miss them");
-  Hide = 0; frame(); Check(Seen == 2 && Logged("cleared="), "the hide goes off: the same line is back in the next frame, none of its letters missing");
+  frame(); Logs.clear(); Sleep(250); Tick(GetTickCount()); frame(); Check(!Logged("cleared=") && Page.size(), "the game stands still for a moment and draws nothing at all: the line stays");
+  for (int i = 0; i < 12; i++) { Lay(&b); Sleep(20); } Tick(GetTickCount()); Check(Logged("cleared="), "the game goes on drawing without the message: its window was put away");
+  frame(); Logs.clear(); Sleep(1100); Tick(GetTickCount()); Check(Logged("cleared="), "nothing drawn for a second: the line does not stay on another screen");
+  frame(); Hide = 0; frame(); Check(Seen == 2 && Logged("cleared="), "the hide goes off: the same line is back in the next frame, none of its letters missing");
   Hide = 1; frame(); Logs.clear(); Call((void *)FakeClear, line); frame(); Check(Logged("cleared="), "the message is emptied: the reader's line goes too");
   Write(&a, 0, 10, 24, L"\xe000"); frame(); Check(Seen == 2, "a letter the reader does not have: the message stays the game's");
   return Result();
