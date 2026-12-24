@@ -118,6 +118,18 @@ test('between two lines the reader only lowers its window: a page that owns the 
  }
 });
 
+test('the reader lowered on the title: the first sentence of a known engine is typed hidden too; an unknown page or a seeded game shows it',async t=>{
+ for(const [profile,name,kept] of [[undefined,'tyrano',true],[undefined,'',false],[seeded({engine:'tyrano'}),'tyrano',false]]){
+  const r=rig(t,profile,true),hides=[];
+  r.web.pages.set('game',{});r.web.evaluate=(c,e)=>{hides.push(/__megulitText\.hide\(true\)/.test(e));return Promise.resolve();};
+  await r.web.hide(true);if(name)r.report({engineName:name});
+  const owner={pid:r.h.target.pid,started:r.h.target.started};
+  r.web.setSurface(owner);assert.equal(hides.at(-1),true);
+  r.web.setSurface(null,true);assert.equal(hides.at(-1),kept);
+  r.web.setSurface(owner);r.web.setSurface(null);assert.equal(hides.at(-1),false,'the reader put away: the game shows its own text');
+ }
+});
+
 test('a TyranoScript game with a seed of its own keeps the kernel: the page does not take the line',t=>{
  const r=rig(t,seeded({engine:'tyrano'}));
  r.report(typed(LINE,true));

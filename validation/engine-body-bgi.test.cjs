@@ -84,3 +84,12 @@ test('没在隐藏原文、记录不完整：都不画',t=>{
 test('桥转发的记录真的走到阅读层',async t=>{
  assert.deepEqual(await throughBridge(t,UNSEEDED,[P+`body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=${row(2,100,80)} text=夜。`]),['夜。']);
 });
+
+test('字的描边跟引擎的字形图走；没有描边的不加',t=>{
+ const g=live(t,UNSEEDED);
+ feed(g,`body=1 at=0 canvas=1280,720 size=24 color=ff000000 edge=fcfcfc pen=${row(3,100,80)} text=朝だ。`);
+ const drawn=()=>g.sent.filter(m=>m.type==='textPlace'&&m.color).at(-1);
+ assert.equal(drawn().color,'#000000');assert.match(drawn().look||'',/^s:[\d.]+:fcfcfcff$/);
+ feed(g,'cleared=1',`body=2 at=0 canvas=1280,720 size=24 color=ff000000 pen=${row(3,100,80)} text=夜だ。`);
+ assert.equal(drawn().text,'夜だ。');assert.equal(drawn().look,undefined);
+});

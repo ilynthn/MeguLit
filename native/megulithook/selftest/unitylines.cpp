@@ -317,6 +317,16 @@ int main()
   Check(line->renderer->alpha == 0 && Now(L"line").hidden == 1, "hide on: hidden again");
   line->alpha = .5f; Frames(); Check(line->alpha == 0, "a fade the game sets does not bring the line back");
 
+  // 4b. MeguLit closes: main.cc waits for one frame, then takes the hooks out one by one while the game goes on drawing
+  {
+    HANDLE closing = CreateThread(nullptr, 0, [](void *) -> DWORD { BeforeDetach(); return 0; }, nullptr, 0, nullptr);
+    while (WaitForSingleObject(closing, 5) == WAIT_TIMEOUT) Frames();
+    CloseHandle(closing); Frames();
+    Check(line->renderer->alpha == 1 && line->alpha == .5f, "MeguLit closing: the line on screen is the game's again and stays so");
+    Attached(); Frames();
+    Check(line->renderer->alpha == 0 && Now(L"line").hidden == 1, "MeguLit back in the same game: hidden again");
+  }
+
   // 5. a typewriter that sets the text once per character
   wire.clear();
   const std::wstring typed = L"「おはよう、今日も早いね」";
@@ -437,6 +447,11 @@ int main()
     CloseHandle(CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr));
     Sleep(300);
     const bool asked = LinesHide == 1;
+    /* the hooks of the first MeguLit are gone when a second one comes to the same game: the frame hook is put in again */
+    static volatile LONG installed = 0;
+    InstallFrame = [] { InterlockedIncrement(&installed); return true; };
+    Armed = 1; Arm(nullptr, nullptr); Sleep(500);
+    Check(installed == 1, "a second MeguLit in the same game gets the frame hook again, once");
     host_connected = false; Sleep(500);
     Check(asked && LinesHide == 0 && LinesOn == 1, "MeguLit gone, its control file left behind: nothing stays hidden");
     DeleteFileW(file.c_str());

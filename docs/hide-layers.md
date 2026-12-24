@@ -244,8 +244,12 @@ the drawn places (within 3 px); a second line drawn from the same cells without 
 Layer 4 must never crash a game. HookBridge keeps `data/gpu-hide/<exe>-<size>.json` per game build (the key of the stream
 memory): before the DLL is loaded the file is armed with the game's pid, and a bridge thread waits for the game to end.
 An exit by an exception (exit code `0xC0000000` and up: access violation, stack overflow, ...) while the layer was loaded
-turns layer 4 **off** for that game (`off`, `reason`); every later launch skips the DLL and emits
-`{"type":"hookGpuHide","state":"off","reason":...}`. Any other exit clears the arm. A run whose end the bridge did not see
+turns layer 4 **off** for that game (`off`, `reason`), but only when the layer had done something in that run (`acted`: it
+reported glyphs it found, learnt or hid). Two crashes in a row before it did anything (`early`) leave it out of the next
+start to see whose they are. Launches while it is off skip the DLL and emit
+`{"type":"hookGpuHide","state":"off","reason":...}`, and the end of such a run is watched too: the game crashes without the
+layer = the record is dropped; it is played for a minute or more and closed = the layer is tried once more (`again`), and a
+second charge keeps it out until another bridge build. Any other exit clears the arm. A run whose end the bridge did not see
 (MeguLit closed first) is only logged. Turning the layer on again is the user's call: `GpuCanaryReset()`;
 `GpuCanaryOff()` returns the reason (empty = allowed).
 

@@ -18,6 +18,9 @@
 //       a paragraph in pieces of at most 12 characters, k = the piece's first character; cells in the block's image:
 //       x the pen, y the row's top, w the glyph's advance, h the font's height; raw: the engine's character numbers
 //   ToMe_DRAWRUN engine=n2system ruby id=<block> line=<n> at=<k> n=<base characters> raw=<...>
+//   ToMe_DRAWRUN engine=n2system look id=<block> line=<n> sides=<4 hex> fill=<rrggbb> side=<rrggbb>
+//       what the block's font draws: the glyphs in fill, under them copies in side, moved 2 px of the screen the engine composes for:
+//       0001 left, 0010 right, 0100 down, 1000 up, and with two of them that meet the corner between them too. 0000 = bare glyphs
 //   ToMe_DRAWRUN engine=n2system end id=<block> line=<n>          the paragraph is complete
 //   ToMe_DRAWRUN engine=n2system clear id=<block>                 the engine wiped the block's image (a new page)
 //   ToMe_DRAWRUN engine=n2system gone id=<block>                  the block was freed
@@ -145,6 +148,8 @@ static void Paragraph(Block &b, const Par &p) {
     for (long i = 0; i < count; i++) r += (size_t)sprintf_s(raw + r, sizeof raw - r, "%06x", (unsigned)Rd<DWORD>(L + S.rubyChars + (uintptr_t)(start + i) * S.stride) & 0xffffff);
     Msg::Log("ToMe_DRAWRUN engine=n2system ruby id=%u line=%u at=%d n=%ld raw=%s", b.id, p.line, f, base, raw);
   }
+  // the font object of the layout: the sides, the colour of the glyphs, the colour of the sides
+  if (S.sides) Msg::Log("ToMe_DRAWRUN engine=n2system look id=%u line=%u sides=%04x fill=%06x side=%06x", b.id, p.line, (unsigned)Rd<DWORD>(L + S.sides) & 0xffff, (unsigned)Rd<DWORD>(L + S.sides + 4) & 0xffffff, (unsigned)Rd<DWORD>(L + S.sides + 8) & 0xffffff);
   Msg::Log("ToMe_DRAWRUN engine=n2system end id=%u line=%u", b.id, p.line);
 }
 static void ClearUnsafe(uintptr_t layout) {

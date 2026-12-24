@@ -33,6 +33,7 @@
 #include "NScripterTextSig.h"
 #ifndef _WIN64
 #include "NScripterLog.h"
+#include "NScripterWindow.h"
 #include "NScripterGive.h"
 #include "NScripterBody.h"
 #endif
@@ -50,6 +51,7 @@ namespace NScripterText
   inline long NotDrawn = 0;
   inline DWORD Said = 0;
   inline NScripterTextSig::Choice C;
+  inline NScripterWindow::Flags W;     // whether the game's text window is on screen
   inline bool HasChoice = false;
   constexpr int MaxOptions = 16, MaxOption = 120; // bytes of one option; a longer menu is left to the game
   struct Menu
@@ -93,6 +95,24 @@ namespace NScripterText
     __try { return !Int(F.pen.col) && !Int(F.pen.row); }
     __except (EXCEPTION_EXECUTE_HANDLER) { return true; }
   }
+  // the game took its text window away: a menu, its backlog, save and load, a picture effect, the player hiding it
+  inline bool Away()
+  {
+    __try { return (W.shown && !Int(W.shown)) || (W.hidden && Int(W.hidden)); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+  }
+  // The page MeguLit draws leaves with the window and comes back with it (ToMe_DRAWRUN window=0|1, core/engine-body.cjs). Away is said
+  // for a page the reader has, whose window stood, and on the second look: the game takes the window down and puts it up again within
+  // one picture change.
+  inline bool Stood = false, WindowSaid = true; inline int Looks = 0; // under PageLock
+  inline void Follow(bool away)
+  {
+    if (!away) { Stood = true; Looks = 0; }
+    const bool say = away ? WindowSaid && Stood && Told && ++Looks > 1 : !WindowSaid;
+    if (!say) return;
+    WindowSaid = !away;
+    Say(away ? "ToMe_DRAWRUN engine=nscripter window=0" : "ToMe_DRAWRUN engine=nscripter window=1");
+  }
   // under PageLock: the piece in full, for the reader
   inline void TellWhole() { if (InterlockedCompareExchange(&PlacedOnly, 0, 0) && Line.Whole(Say)) Told = Line.id; }
   // under PageLock: the page was cleared
@@ -132,6 +152,7 @@ namespace NScripterText
     if (last < 0 || !F.pen.pitchX || !PageStart() || !Place(&x, &y)) still = 0;
     else if (Page.marks[last].x != x || Page.marks[last].y != y || (still && (int)(GetTickCount() - still) > 250)) { still = 0; PageGone(); }
     else if (!still) still = GetTickCount() | 1;
+    if (F.pen.pitchX) Follow(Away());
     ReleaseSRWLockExclusive(&PageLock);
   }
 
@@ -218,6 +239,7 @@ namespace NScripterText
       AcquireSRWLockExclusive(&PageLock);
       TellWhole(); // the piece before, when the game went on without its last characters
       if (F.pen.pitchX && PageStart()) PageGone();
+      Follow(false); Stood = false; // a piece is shown: the game puts its window up for it now
       ReleaseSRWLockExclusive(&PageLock);
       InterlockedExchange(&Raised, 0);
       Placed = Position((long)(t / 2), piece, n);
@@ -551,7 +573,7 @@ namespace NScripterText
     draw.text_fun = LogDraw;
     return NewHook(clear, "NScripterCsp") && NewHook(visible, "NScripterVsp") && NewHook(draw, "NScripterLogsp");
   }
-  // the watcher, four times a second: `back` = the game's text is to be seen
+  // the drawing thread: `back` = the game's text is to be seen
   inline bool GiveBack(bool back)
   {
     static bool given = false;
@@ -561,7 +583,7 @@ namespace NScripterText
     HWND window = PageWindow;
     // the page was turned since: nothing of it is on screen any more
     const int marks = back ? Page.count : Orphans < Page.count ? Orphans : Page.count;
-    const int count = window && marks && (!PageStart() || Page.marks[Page.count - 1].id) ? marks : 0;
+    const int count = window && marks && !Away() && (!PageStart() || Page.marks[Page.count - 1].id) ? marks : 0;
     RECT client;
     if (count && GetClientRect(window, &client))
       if (HDC dc = GetDC(window))
@@ -583,18 +605,17 @@ namespace NScripterText
     drawn = count;
     return given;
   }
-  // a quarter second, the time in which the user's hide switch reaches the game. While the page is given back it is looked after
-  // every frame: a game with an animated cursor paints its whole window several times a second, and the text would blink
+  // Drawing on the window has its own thread: the first TextOut of a font can stand for seconds in GDI, and the hide switch must
+  // reach the game meanwhile (a line shown then stayed the game's). While the page is given back it is looked after every frame:
+  // a game with an animated cursor paints its whole window several times a second, and the text would blink
+  inline volatile LONG Back = 0; // the game's text is to be seen
   inline void Tend(bool back)
   {
-    bool given = GiveBack(back);
-    for (const DWORD from = GetTickCount(); GetTickCount() - from < 250;)
-    {
-      Sleep(given ? 10 : 50);
-      Turned();
-      if (given) given = GiveBack(back);
-    }
+    const bool given = GiveBack(back);
+    Sleep(given ? 10 : 50);
+    Turned();
   }
+  inline DWORD WINAPI Paint(void *) { for (;;) Tend(InterlockedCompareExchange(&Back, 0, 0) != 0); }
   inline volatile LONG Again = 0; // a new host after the last one removed every hook (main.cc)
   inline DWORD WINAPI Watch(void *)
   {
@@ -609,7 +630,7 @@ namespace NScripterText
       {
         installed = failed = logInstalled = logTried = ready = false;
         AcquireSRWLockExclusive(&PageLock);
-        Orphans = Page.count; Told = 0;
+        Orphans = Page.count; Told = 0; WindowSaid = true; Stood = false;
         ReleaseSRWLockExclusive(&PageLock);
       }
       if (!host_connected) want = ready = false;
@@ -642,8 +663,14 @@ namespace NScripterText
       InterlockedExchange(&ChoiceOn, want && installed && (roles & NScripterTextSig::Options));
       InterlockedExchange(&SourceHide, want && installed && hide);
       if (!body || !hide) { InterlockedExchange(&Hidden, 0); InterlockedExchange(&RubyHidden, 0); }
-      Tend(!(want && installed && hide));
+      InterlockedExchange(&Back, !(want && installed && hide));
+      Sleep(250);
     }
+  }
+  inline void Start()
+  {
+    for (auto run : {Watch, Paint})
+      if (HANDLE t = CreateThread(nullptr, 0, run, nullptr, 0, nullptr)) CloseHandle(t);
   }
   inline bool Scan(const char **why)
   {
@@ -675,6 +702,11 @@ namespace NScripterText
       if (!nslots) { *why = "no TextOutA import"; return false; }
       if (!NScripterTextSig::Find(windows, count, slots, nslots, &F, why)) return false;
       LogSites = NScripterLog::Find(windows, count, Base, nt->OptionalHeader.SizeOfImage, F);
+      NScripterTextSig::Window data[16]; int parts = 0;
+      for (int i = 0; i < nt->FileHeader.NumberOfSections && parts < 16; i++)
+        if (!(sec[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) && (sec[i].Characteristics & IMAGE_SCN_MEM_READ) && sec[i].SizeOfRawData && sec[i].Misc.VirtualSize)
+          data[parts++] = {Base + sec[i].VirtualAddress, (const uint8_t *)(Base + sec[i].VirtualAddress), sec[i].Misc.VirtualSize < sec[i].SizeOfRawData ? sec[i].Misc.VirtualSize : sec[i].SizeOfRawData};
+      W = NScripterWindow::Find(windows, count, data, parts);
       const char *choice = nullptr;
       HasChoice = NScripterTextSig::FindChoice(windows, count, &C, &choice);
       ChoiceWhy = HasChoice ? "" : choice ? choice : "";
@@ -703,8 +735,8 @@ namespace NScripterText
     else Msg::Log("ToMe_NSCRIPTER choices off: %s", ChoiceWhy);
     if (F.pen.pitchX) Msg::Log("ToMe_NSCRIPTER pen: col=%x row=%x pitch=%x,%x origin=%x,%x canvas=%x,%x font=%x vertical=%x", F.pen.col - Base, F.pen.row - Base, F.pen.pitchX - Base, F.pen.pitchY - Base, F.pen.originX - Base, F.pen.originY - Base, F.pen.canvasW - Base, F.pen.canvasH - Base, F.pen.fontH - Base, Rva(F.pen.tate));
     else Msg::Log("ToMe_NSCRIPTER pen: not found (lines are read and hidden without their place)");
-    HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr);
-    if (t) CloseHandle(t);
+    Msg::Log(W.shown ? "ToMe_NSCRIPTER window: shown=%x hidden=%x" : "ToMe_NSCRIPTER window: not found (the page stays over menus)", W.shown - Base, Rva(W.hidden));
+    Start();
   }
 #endif
 }

@@ -215,6 +215,20 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const all=onClient(kept,{x:0,y:0,width:cw,height:ch},client);return {...r,span:{left:all.left,top:all.top,width:all.right-all.left,height:all.bottom-all.top}};}
  /* the game window the percentages count on: with a place of the user's, the game's picture in it (a full screen with bars) */
  const span=()=>rect?.own&&own()?.span||b.gameArea?.();
+ /* 2026-12-23 (装甲悪鬼村正（装甲恶鬼村正） live: the line stood in the game's vertical text window and the frame lay empty at the bottom of the
+    game): a line the reader draws on the places the game gave for it (megulit-placed) says itself where the text is, and that wins over
+    the reader's text box when nothing tells the game's box or what was found is somewhere else. The frame keeps the largest it was
+    while the text starts at the same corner, so it does not change size from line to line. */
+ let placedArea=null;
+ function placedText(client){
+  const host=document.body.matches('.megulit-placed')&&document.querySelector('.sentence-window.megulit-hook-reader');if(!host)return null;
+  const boxes=[...host.querySelectorAll('.sentence-text .char-token,.megulit-cn-output:not([hidden])')].map(e=>e.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);if(!boxes.length)return placedArea;
+  const g=glyph()*.6,vertical=getComputedStyle(host.querySelector('.sentence-text')).writingMode.startsWith('vertical');
+  let r={left:Math.min(...boxes.map(x=>x.left))-g,top:Math.min(...boxes.map(x=>x.top))-g,right:Math.max(...boxes.map(x=>x.right))+g,bottom:Math.max(...boxes.map(x=>x.bottom))+g,scale:1};
+  const start=(vertical?r.right:r.left)-client.left,key=[client.width,client.height,vertical].join();
+  if(placedArea?.key===key&&Math.abs(placedArea.start-start)<g&&Math.abs(placedArea.first-(r.top-client.top))<g){const p=placedArea;r={...r,left:Math.min(r.left,p.left),top:Math.min(r.top,p.top),right:Math.max(r.right,p.right),bottom:Math.max(r.bottom,p.bottom),start:p.start,first:p.first,key};}
+  else r={...r,start,first:r.top-client.top,key};
+  return placedArea=r;}
  function area(){
   const client=b.gameArea?.();if(!client)return null;let keep=null,mine=null;
   const ref=region=>region?b.gameReferenceRect?.(region,client):null;
@@ -226,6 +240,8 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
    /* the game's own rows stay under the frame, however wide they run */
    const rows=(Array.isArray(found.lines)?found.lines:[]).map(l=>onClient(found,l,client)).filter(Boolean),g=glyph()*.5;
    if(rows.length)keep={left:Math.min(...rows.map(l=>l.left))-g,right:Math.max(...rows.map(l=>l.right))+g};}
+  const text=placedText(client);
+  if(text&&(!r||source==='found'&&(r.left>text.left+glyph()||r.top>text.top+glyph()||r.right<text.right-glyph()||r.bottom<text.bottom-glyph()))){r=text;keep=text;source='placed';}
   if(!r){const p=prefs(),num=(v,d)=>Number.isFinite(Number(v))?Number(v):d,x=num(p.x,4),y=num(p.y,70),w=num(p.width,92),h=num(p.height,27);
    r={left:client.left+client.width*x/100,top:client.top+client.height*y/100,right:client.left+client.width*Math.min(100,x+w)/100,bottom:client.top+client.height*Math.min(100,y+h)/100,scale:1};source='box';}
   const clientBottom=client.top+client.height;let bottom=Math.min(r.bottom,clientBottom);
@@ -289,7 +305,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(r.own){left=r.left;right=r.left+r.width;}
   else if(r.keep){const out=Math.max(0,left-r.keep.left,r.keep.right-right);left=Math.max(r.left,left-out);right=Math.min(r.left+r.width,right+out);}
   const bottom=Math.min(r.top+r.height,c.top+c.height*.975),height=Math.round(bottom-r.top);
-  return {...r,left:Math.round(left),width:Math.round(right-left),height,radius:Math.max(14,Math.min(height/2,height*.24))};
+  return {...r,left:Math.round(left),width:Math.round(right-left),height,radius:Math.max(14,Math.min(height,right-left)*.24)};
  }
  const glassy=v=>v==='panel'||v==='paper';
  const frost=()=>{const v=Number(prefs().coverFrameFrost);return Number.isFinite(v)?Math.max(0,Math.min(48,v)):PANEL_BLUR;};
@@ -346,7 +362,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const e=fades(),p=pad();
   css(frame,'left',(rect.left-e.l)+'px');css(frame,'top',(rect.top-e.t)+'px');css(frame,'width',(rect.width+e.l+e.r)+'px');css(frame,'height',(rect.height+e.t+e.b)+'px');
   for(const k of ['l','t','r','b','mb'])css(frame,'--cf-'+(k==='mb'?'mb':'f'+k),e[k]+'px');css(frame,'--cf-blur',blurPx()+'px');
-  css(frame,'--cf-radius',Math.round(Math.max(0,Math.min(rect.height/2,corner())))+'px');data('edge',prefs().coverFrameEdge===false?'off':'on');
+  css(frame,'--cf-radius',Math.round(Math.max(0,Math.min(rect.height/2,rect.width/2,corner())))+'px');data('edge',prefs().coverFrameEdge===false?'off':'on');
   css(pic,'inset',(-p)+'px');css(frame,'clip-path',clip());data('page',String(page()));grip();
  }
  const rgba=(c,a)=>'rgba('+c.map(v=>Math.round(Math.max(0,Math.min(255,v)))).join(',')+','+a.toFixed(3)+')';
@@ -447,7 +463,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(drag)return drag.glass;
   if(frame.hidden||!rect||look==='blend'||look==='inplace')return [];const k=dpr(),x=Math.round(rect.left*k),y=Math.round(rect.top*k),width=Math.round(rect.width*k),height=Math.round(rect.height*k);
   const e=fades(),[l,t,r,bt]=[e.l,e.t,e.r,e.b].map(v=>Math.round(v*k)),p=Math.round(pad()*k);
-  return [{x:x-l,y:y-t,width:width+l+r,height:height+t+bt,fx:x-l-p,fy:y-t-p,fw:width+l+r+p*2,fh:height+t+bt+p*2,radius:Math.round(Math.min(rect.height/2,corner())*k),blur:Math.round(blurPx()*k),dim:0,saturate:100,alpha:100,every:66}];
+  return [{x:x-l,y:y-t,width:width+l+r,height:height+t+bt,fx:x-l-p,fy:y-t-p,fw:width+l+r+p*2,fh:height+t+bt+p*2,radius:Math.round(Math.min(rect.height/2,rect.width/2,corner())*k),blur:Math.round(blurPx()*k),dim:0,saturate:100,alpha:100,every:66}];
  };
  /* A light outline round light text is there to read it over the game's picture; on the frame there is a box under it and it only
     makes the glyphs heavier than the game's own (12-18 side by side with the game). Dropped while the frame is up; a dark outline,

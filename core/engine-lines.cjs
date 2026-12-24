@@ -14,6 +14,11 @@ const flat = text => String(text || '').replace(/[\s\u200b\ufeff]/gu, '');
 /* the words of a stream's text without its tags, the readings Ren'Py sets over a word ({rt}, {art}) and the places a script fills in */
 const words = text => String(text || '').replace(/\{(rt|art)\}.*?\{\/\1\}/gsu, '').split(/<[^<>]*>|\{[^{}]*\}|\[[^\[\]]*\]|%(?:\(\w+\))?[sdr]/u).map(flat).filter(Boolean);
 
+/* a Ren'Py stream carries the script's own string: no tag of it is a word, and what {rt} or {art} holds is a reading */
+const RENPY_TAG = /\{\{|\{(rt|art)\}.*?\{\/\1\}|\{\/?[a-z_#][^{}]*\}|\{=[^{}]*\}/gsu;
+const spoken = (hooks, text) => typeof text === 'string' && text.includes('{') && enabled(hooks) && Profiles.engineId(hooks.profile.engine) === 'renpy'
+  ? text.replace(RENPY_TAG, tag => tag === '{{' ? '{' : '') : text;
+
 const enabled = hooks => Profiles.get(hooks.profile, 'source.engineLines', false) === true;
 /* the engine reports the sentences now, or is still expected to: the older ways to a line (HookNative.pageLine) stand back */
 const active = hooks => enabled(hooks) && !(hooks.engineLineRun?.lost && hooks.engineLineRun.pid === hooks.gamePid?.());
@@ -87,4 +92,4 @@ function shouldBlock(hooks, message, origin) {
   return true;
 }
 
-module.exports = { receive, lost, shouldBlock, enabled, active, HOLD_MS };
+module.exports = { spoken, receive, lost, shouldBlock, enabled, active, HOLD_MS };

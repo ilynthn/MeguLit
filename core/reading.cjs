@@ -46,7 +46,7 @@ function createReadingResolver(file){
   function resolve(tokens){
     load();if(!Array.isArray(tokens)||tokens.length>4000)return [];
     // Usually done by LocalLearning.tokenize already; tokens from the UniDic engine come here directly.
-    tokens=contextReadings(numberTokens(tokens));
+    tokens=contextReadings(numberTokens(tokens,true));
     const result=[];
     for(let i=0;i<tokens.length;i++){
       const token=tokens[i];if(!token||typeof token.surface!=='string')continue;

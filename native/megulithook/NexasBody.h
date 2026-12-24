@@ -16,6 +16,7 @@
 #include "EngineBodyControl.h"
 #include "EngineBodyRows.h"
 #include "BodyStream.h"
+#include "DirectMouse.h"
 namespace NexasBody {
 struct Text { std::uintptr_t self; unsigned serial; bool whole, said, gone; int missed, dx, dy; LONGLONG updated; std::vector<EngineBody::Glyph> all; EngineBody::Page page; };
 static NexasBodySig::Hit Sig; static bool Found = false, Watching = false;
@@ -137,7 +138,11 @@ static bool FindIn(std::uintptr_t base) {
   } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 static DWORD WINAPI Watch(void *) {
-  for (;; Sleep(100)) { EngineBody::Ready("nexas", Found); const LONG hide = EngineBody::Control(); if (InterlockedExchange(&Hide, hide) != hide && hide) BodyStream::Undrawn("nexas", Sig.draw); }
+  for (;; Sleep(100)) { EngineBody::Ready("nexas", Found); const LONG hide = EngineBody::Control(); if (InterlockedExchange(&Hide, hide) != hide && hide) BodyStream::Undrawn("nexas", Sig.draw);
+#ifdef DIRECT_MOUSE_HOOK
+    if (hide) DirectMouse::Arm(); // these games read the mouse through DirectInput
+#endif
+  }
 }
 // a new bridge installs the hooks again and knows nothing of the page
 static bool Attach(std::uintptr_t base) {

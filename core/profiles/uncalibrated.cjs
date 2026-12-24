@@ -15,5 +15,5 @@ module.exports={
  /* rowsAsTyped: whichever engine reports its rows (page.engineRows) while it types them: every character stands on the game's place at the
     game's size from its first frame, however the sentence's text arrives (whole, in pieces, or only once it is typed out) */
  page:{rowsAsTyped:true},
- placement:{insideClient:true,calibrateThenHide:true,webPageBottom:true},
+ placement:{insideClient:true,translationAboveFirst:true,calibrateThenHide:true,webPageBottom:true},
 };

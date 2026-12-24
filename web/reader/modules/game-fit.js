@@ -87,16 +87,23 @@
    scroller+'[data-scroll][data-more]::after{content:"";display:block;position:sticky;bottom:.3em;width:.42em;height:.42em;flex:none;margin:-.78em -.78em .36em auto;box-sizing:border-box;'+
     'border:solid currentColor;border-width:0 .09em .09em 0;pointer-events:none;filter:drop-shadow(0 0 .06em rgba(0,0,0,.75));'+
     'transform:rotate(45deg);animation:megulit-more-hint 1.6s ease-in-out infinite}'+
+   /* a translation set in columns (.megulit-vertical-row, island-page.js and text-place.js) goes on to the left: the same fade and hint, turned */
+   scroller+'[data-vscroll]{pointer-events:auto;box-sizing:border-box!important;overscroll-behavior:contain;'+
+    'padding-bottom:1.1em!important;mask-image:'+fade.replace('to bottom','to left')+',linear-gradient(#000,#000);'+
+    'mask-size:100% 100%,100% 1.1em;mask-position:0 0,0 100%;mask-repeat:no-repeat}'+
+   scroller+'[data-vscroll][data-more]::after{content:"";display:block;position:sticky;left:.3em;width:.42em;height:.42em;margin:auto -.78em -.78em .36em;box-sizing:border-box;'+
+    'border:solid currentColor;border-width:0 0 .09em .09em;pointer-events:none;filter:drop-shadow(0 0 .06em rgba(0,0,0,.75));transform:rotate(45deg);opacity:.85}'+
    '@keyframes megulit-more-hint{0%,100%{transform:translateY(-.06em) rotate(45deg);opacity:.55}50%{transform:translateY(.12em) rotate(45deg);opacity:1}}'+
    '@media (prefers-reduced-motion:reduce){'+scroller+'[data-scroll][data-more]::after{animation:none;opacity:.85}}';
   (d.head||d.documentElement).append(css);
   const flag=(n,k,on)=>{if(on!==n.hasAttribute(k))n.toggleAttribute(k,on);};
   const more=n=>{if(!n?.matches?.('.megulit-cn-output,.megulit-cn-row,.sentence-window.megulit-ocr-notice'))return;const s=w.getComputedStyle(n),scroll=(s.overflowY==='auto'||s.overflowY==='scroll')&&n.scrollHeight>n.clientHeight+1;
-   flag(n,'data-scroll',scroll);flag(n,'data-fade-top',scroll&&n.scrollTop>1);flag(n,'data-more',scroll&&n.scrollHeight-n.clientHeight-n.scrollTop>2);};
+   const across=n.hasAttribute('data-vscroll'),at=across?-n.scrollLeft:n.scrollTop,rest=across?n.scrollWidth-n.clientWidth-at:n.scrollHeight-n.clientHeight-at;
+   flag(n,'data-scroll',scroll);flag(n,'data-fade-top',(scroll||across)&&at>1);flag(n,'data-more',(scroll||across)&&rest>(across?parseFloat(s.lineHeight)/2||2:2));};
   d.addEventListener?.('scroll',e=>more(e.target),true);
   /* a translation that changes starts at its top (a reused box keeps the old one's scroll position otherwise) */
   function refreshScroll(n){
-   if(n.__megulitScrollText!==n.textContent){n.__megulitScrollText=n.textContent;if(n.scrollTop)n.scrollTop=0;}
+   if(n.__megulitScrollText!==n.textContent){n.__megulitScrollText=n.textContent;if(n.scrollTop)n.scrollTop=0;if(n.scrollLeft)n.scrollLeft=0;}
    more(n);
   }
   const moreAll=()=>{for(const n of d.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row,.sentence-window.megulit-ocr-notice'))refreshScroll(n);};
@@ -335,8 +342,10 @@
     const inset=engineBox?parseFloat(w.getComputedStyle(win).paddingInlineStart)||0:0;
     /* cover mode in place (cover-frame.js): the translation lies in the game's dialogue box, under the line drawn on its rows */
     const inPlace=b.coverFrameInPlace?.()||null;
-    const limit=Math.min(edge,client.bottom-inset,w.innerHeight-inset,b.textPlaceDialogueBottom?.(win)??Infinity,inPlace?.bottom??Infinity);
-    fitTranslation(cn,limit,win,client,engineBox,!!inPlace);return;
+    /* a window whose own data says where its text ends has no button of its own above that, and keeps the translation under the line */
+    const own=b.textPlaceOwnBottom?.(win)??null;
+    const limit=Math.min(Math.max(own??edge,edge),client.bottom-inset,w.innerHeight-inset,b.textPlaceDialogueBottom?.(win)??Infinity,inPlace?.bottom??Infinity);
+    fitTranslation(cn,limit,win,client,engineBox,!!inPlace||own!=null);return;
    }
    /* measured with the current shift taken out, so moving up is decided again from the real place */
    const m=measure(win);if(!m)return;const box={top:m.top-shift,bottom:m.bottom-shift};
