@@ -43,7 +43,6 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| RRFZ | 查词：「そんなわけない」不再出「容易」，「それは」「時に」不再拼成别的词 | — | rrfz/literal-lookup | 12-24 | 在做 |
 | RRFZ | 查词：「外に」「誰が」不再出读音不同的「其他」「谁的」 | — | rrfz/said-lookup | 12-24 | 在做 |
 | 魚魚棟 · Claude | 没有种子的游戏通用层：屏幕上游戏没在画的字不显示也不翻译、阅读层不画出游戏窗口、渐变字风格下破折号画成两条、第一句缺失与选错流、TyranoScript 新句闪原文、RPG Maker 关开显示后原文不重新藏、自动校准自己降成读模式 | — | t3/generic-onscreen-rules | 12-23 | 已合并 PR #2686 |
 | 魚魚棟 · Claude | 没有种子的网页类引擎（TyranoScript、RPG Maker MV / MZ）：逐句开头原文闪现、逐字途中隐藏中断、多进程窗口差一个标题栏高、选项文字点不动 | — | t3/web-engines-live、t3/typing-leftover | 12-23 | 已合并 PR #2707；打字途中的剩余问题和 RPG Maker MV 旧运行时的连接并入 #2720，塩味の夢の中、Trace Tag、ふるえ 待实测 |
