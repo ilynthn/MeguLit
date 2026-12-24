@@ -265,6 +265,9 @@ void TextHook::Send(uintptr_t lpDataBase)
 }
 void TextHook::Send(hook_context *context)
 {
+	/* MeguLit (MeguLitDrawSkip.h): a skipped draw call made again after the hide went off; its text went out the first time */
+	if (MeguLitDrawSkip::Again())
+		return;
 	auto buffer = (TextOutput_T *)(local_buffer + TEXT_BUFFER_PREFIX);
 	TextBuffer buff{buffer->data, 0};
 	_InterlockedIncrement((long *)&useCount);

@@ -21,6 +21,10 @@ test('wire: what the DLL logs is what the bridge parses',()=>{
  assert.match(SKIP,/Msg::Log\("MeguLit_DRAWSKIP ready addr=%llx"/);assert.match(SKIP,/Msg::Log\("MeguLit_DRAWSKIP hit n=%ld /);
  assert.match(SRC,/StartsWith\("MeguLit_DRAWSKIP ready",StringComparison\.Ordinal\)\)DrawSkipReady\(s\)/);
  assert.match(SRC,/StartsWith\("MeguLit_DRAWSKIP hit",StringComparison\.Ordinal\)\)DrawSkipHit\(s\)/);
+ /* the hide went off: the line left out is drawn after all, and only that report lets the reader step aside */
+ assert.match(KRKR,/MeguLitDrawSkip::Redraws\(addr, KrkrDrawKeep, KrkrDrawAgain\);/);assert.match(SKIP,/Msg::Log\("MeguLit_DRAWSKIP drawn n=%ld", total\)/);
+ assert.match(SRC,/StartsWith\("MeguLit_DRAWSKIP drawn",StringComparison\.Ordinal\)\)DrawSkipDrawn\(s\)/);assert.match(SRC,/Emit\(new\{type="hookGameDrew"\}\)/);
+ assert.match(read('core/hook-native.cjs'),/m\.type==='hookGameDrew'\)\{this\.hideHookDrew\(\)/);
  assert.match(SRC,/if\(!DrawSkipSelfTest\(\)\)throw/,'--self-test covers the parsing, the match and the gate');});
 
 test('bridge: only behind the no-KAG gate, a locked dialogue context is switched on while the original is to be hidden',()=>{
