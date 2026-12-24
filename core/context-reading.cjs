@@ -120,7 +120,44 @@ function closeBy(prev, next, after, tokens, i) {
   return (n === 'を' || n === 'から') && LEAVE.test(verb);
 }
 
+/* 身体, 空 and 表 alone: SudachiDict mostly reads them しんたい, そら and ひょう. The ruby printed in Aozora Bunko's texts (1636 files) says
+   身体 is からだ 528 times and しんたい 5.
+   身体 is しんたい only in front of the noun it makes a word with (身体機能, 身体データ), in 分身体, and in what laws and forms say (生命・身体, 身体の
+   障害); 身体全体 and 身体ごと are からだ.
+   空 is から, empty, where a thing becomes, is made or is so (皿が空になる, 箱は空だった) and before a container (空の弁当箱); 青い空になる, 上の空だ,
+   外は空だった and somebody called 空 (私は空です) stay そら.
+   表 is おもて where one goes out or something shows (表に出る, 感情を表に出す), in 表の顔, 表の看板 and beside 裏; トーナメント表, 次の表の通り
+   and データを表に出す stay ひょう. */
+const ownBody = (prev, next, after, tokens, i) => surf(prev) !== '分' && !(surf(tokens[i - 2]) === '生命' && /^(?:[、・･やと]|及び)$/.test(surf(prev))) && !/^(?:(?!全)\p{Script=Han}|(?:スキャン|データ|ステータス|パラメータ|テスト|チェック|サイズ))/u.test(surf(next)) &&
+  !(/^[のに]$/.test(surf(next)) && surf(after) === '障害');
+const CONTAINER = /(?:箱|缶|瓶|壜|びん|ビン|ボトル|グラス|コップ|カップ|ジョッキ|皿|器|椀|碗|杯|盃|鍋|袋|籠|カゴ|かご|樽|桶|バケツ|ケース|ポット|水筒|徳利|封筒|財布|鞄|カバン|バッグ|弁当|トレイ?|トレー|お盆|薬莢|弾倉|棺)$/;
+const ABOVE = /^(?:上|うわ|外|前|先|下|頭上|向こう|窓|天井|足元|背景|視界|戦場|敵|空|の|もの|あれ|名)$/;
+/* isPerson goes by the last character */
+const THING = /(?:椅子|菓子|銚子|厨子|[神宮御]殿)$/;
+function empty(prev, next, after, tokens, i) {
+  const n = surf(next), p = surf(prev), a = after?.base_form || '', topic = /^[はがも]$/.test(p) ? tokens[i - 2] : null;
+  if (n === 'の') return CONTAINER.test(surf(after));
+  if (n === 'に' && p === 'を' && surf(tokens[i - 2]) === '足') return false; // 足を空に走る
+  if (surf(topic) === '名前' && p === 'は' && a !== 'できる' || isPerson(topic) && !THING.test(surf(topic)) && (n !== 'に' || tokens[i + 3]?.base_form === 'たい')) return false; // 私は空です, 僕は空になりたい
+  if (n === 'に' && (/^(?:なる|する)$/.test(a) || a === 'できる' && p === 'を')) return !prev || is(prev, '補助記号', '副詞') || is(prev, '助詞') && p !== 'の' || prev.grammar?.[2] === '副詞可能'; // もうほとんど空になる
+  return !!topic && !ABOVE.test(surf(topic)) && is(next, '助動詞');
+}
+const LISTED = /(?:データ|結果|数値|数字|(?<!価)値|項目|一覧|集計|合計|金額|成績|エクセル|Excel)$/;
+const FRONT = /^(?:顔|道|看板|張り紙|貼り紙|扉|ドア|戸|門|入口|入り口|世界|社会|舞台|稼業)$/;
+function outside(prev, next, after, tokens, i) {
+  const n = surf(next), a = after?.base_form || '', p = surf(prev), before = surf(tokens[i - 2]), then = surf(tokens[i + 3]);
+  if (is(prev, '名詞', '接尾辞') || is(prev, '動詞') && surf(prev) !== prev.base_form) return false; // シフト表, 読み取り表
+  if (surf(after) === '裏' && /^[とかもやに]$/.test(n) || before === '裏' && /^[とかもや]$/.test(p)) return true;
+  if (n !== 'の' && /^(?:この|その|どの)$/.test(p) || p === 'の' && /^(?:次|下|上|左|右|以下|下記|上記|別紙)$/.test(before) || /^[をがはの]$/.test(p) && LISTED.test(before)) return false;
+  if (n === 'に' || n === 'へ') return /^(?:出る|でる|出す|出せる|出かける|出掛ける|飛び出す|飛び出る|回る|まわる|連れ出す)$/.test(a);
+  if (n === 'の' && surf(after) === '通り') return /^(?:[をがはへも]|から|まで)$/.test(then) || then === 'で' && is(tokens[i + 3], '助詞') && is(tokens[i + 4], '名詞', '代名詞', '動詞') || then === 'に' && /^(?:出る|面する)$/.test(tokens[i + 4]?.base_form || ''); // 表の通りです: as the table says
+  return n === 'の' ? FRONT.test(surf(after)) : n === 'で' && a === '待つ';
+}
+
 const RULES = [
+  { surface: '身体', from: 'しんたい', to: 'からだ', pitch: [0], alone: true, when: ownBody },
+  { surface: '空', from: 'そら', to: 'から', alone: true, when: empty },
+  { surface: '表', from: 'ひょう', to: 'おもて', pitch: [3], alone: true, when: outside },
   { surface: '側', from: 'がわ', to: 'そば', alone: true, when: closeBy },
   { surface: '金', from: 'きん', to: 'かね', alone: true, when: isMoney },
   { surface: '生', from: 'なま', to: 'せい', when: (prev, next, after) => {
