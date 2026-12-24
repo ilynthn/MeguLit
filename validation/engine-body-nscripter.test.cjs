@@ -46,6 +46,21 @@ test('打字时的字号就是整句的字号，不等打完再变',t=>{
  feed(g,`body=2 at=0 ${HEAD}${wide([21,21,21],54)} text=夢だ。`);
  assert.deepEqual([first,next].map(Math.round),[22,22]);assert.equal(Math.round(size()),22);
 });
+/* 云端 S03：打完的一句按每批十个字报整句，头一批把后面已经打出的字顶掉，闪一下再出来 */
+for(const engine of ['nscripter','cmvs'])test(engine+' 整句分几批报来：已经打出的字留着，只往后长',t=>{
+ const g=live(t,Profiles.profileFor({engine,exe:'game.exe',layoutReady:engine}),{client:[640,461]}),say=(kind,at,text)=>B.receive(g.hook,`ToMe_DRAWRUN engine=${engine} ${kind}=1 at=${at} ${HEAD}${row(text.length,24+at*26,24)} text=${text}`);
+ const seen=()=>g.sent.filter(m=>m.type==='textPlacePage').map(m=>m.lines[0]?.text.length??0);
+ [...'朝だ、雨だ'].forEach((c,i)=>say('typing',i,c));
+ say('body',0,'朝だ');say('body',2,'、雨');say('body',4,'だ');
+ const n=seen();assert.ok(n.length>=5,JSON.stringify(n));assert.deepEqual(n,[...n].sort((a,b)=>a-b),'字数只增不减：'+n);
+ assert.equal(g.page().lines[0].text,'朝だ、雨だ');
+ const lines=g.events.filter(m=>m.type==='hookCharRects'&&!m.typing);assert.equal(new Set(lines.map(m=>m.line)).size,1);assert.equal(lines.at(-1).text,'朝だ、雨だ');
+});
+test('打出来的字和整句对不上时以整句为准',t=>{
+ const g=live(t,UNSEEDED,{client:[640,461]});
+ feed(g,`typing=1 at=0 ${HEAD}${row(3,24,24)} text=夜は長`,`body=1 at=0 ${HEAD}${row(2,24,24)} text=朝だ`);
+ assert.equal(g.page().lines[0].text,'朝だ');
+});
 test('记录经过桥真的走到阅读层',async t=>{
  assert.deepEqual(await throughBridge(t,UNSEEDED,[P+`body=1 at=0 ${HEAD}${row(2,24,24)} text=夜。`]),['夜。']);
 });
