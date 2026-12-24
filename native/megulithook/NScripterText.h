@@ -123,6 +123,23 @@ namespace NScripterText
     WindowSaid = !away;
     Say(away ? "ToMe_DRAWRUN engine=nscripter window=0" : "ToMe_DRAWRUN engine=nscripter window=1");
   }
+  // The options on screen leave for the built-in backlog too, and come back with its end. Not with the window: on many choices the game
+  // has none up. (The game's thread stands in the backlog's loop meanwhile, so the options are kept here for the watcher.)
+  inline long OptionsOf = 0; inline unsigned OptionRows = 0; inline bool OptionsAway = false; // under PageLock: a menu and its rows (bits)
+  inline void FollowOptions(bool away)
+  {
+    if (!OptionRows || away == OptionsAway) return;
+    OptionsAway = away;
+    for (int i = 0; i < MaxOptions; i++)
+      if (OptionRows >> i & 1) { char s[80]; sprintf_s(s, "ToMe_ENGINE_TEXT engine=nscripter ev=show id=s%ld.%d value=%d", OptionsOf % 100000, i, away ? 0 : 1); Say(s); }
+  }
+  inline void OptionShown(long menu, int i, bool shown)
+  {
+    AcquireSRWLockExclusive(&PageLock);
+    if (OptionsOf != menu && shown) { OptionsOf = menu; OptionRows = 0; OptionsAway = false; }
+    if (OptionsOf == menu) OptionRows = shown ? OptionRows | 1u << i : OptionRows & ~(1u << i);
+    ReleaseSRWLockExclusive(&PageLock);
+  }
   // under PageLock: the piece in full, for the reader
   inline void TellWhole() { if (InterlockedCompareExchange(&PlacedOnly, 0, 0) && Line.Whole(Say)) Told = Line.id; }
   // under PageLock: the page was cleared
@@ -163,6 +180,7 @@ namespace NScripterText
     else if (Page.marks[last].x != x || Page.marks[last].y != y || (still && (int)(GetTickCount() - still) > 250)) { still = 0; PageGone(); }
     else if (!still) still = GetTickCount() | 1;
     if (F.pen.pitchX) Follow(Away());
+    FollowOptions(Lookback());
     ReleaseSRWLockExclusive(&PageLock);
   }
 
@@ -419,6 +437,7 @@ namespace NScripterText
     InterlockedExchange(&Offered, 0);
     AcquireSRWLockExclusive(&PageLock);
     Page.DropMenu(m.id);
+    if (OptionsOf == m.id) OptionRows = 0;
     ReleaseSRWLockExclusive(&PageLock);
   }
   // false: these options are left to the game
@@ -504,6 +523,7 @@ namespace NScripterText
     {
       if (row.shown) Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s%ld.%d", M.id % 100000, i);
       row = {};
+      OptionShown(M.id, i, false);
       return;
     }
     if (!row.shown || row.blanked != hide || row.w != w || row.h != h ||
@@ -514,6 +534,7 @@ namespace NScripterText
       row = {true, hide, b, w, h};
       // one character a cell: the row's size is the grid's horizontal pitch, so the reader's boxes cover the option's cells
       Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s%ld.%d x=%d y=%d size=%d canvas=%dx%d hidden=%d text=%s", M.id % 100000, i, b.x, b.y, b.w / (bytes / 2), w, h, hide ? 1 : 0, label.c_str());
+      OptionShown(M.id, i, true);
     }
     if (hide) { InterlockedExchange(&Offered, 1); KeepOption(M.id, i, text, bytes, b, w); s->stack[1] = (uintptr_t)M.blank[i]; }
   }

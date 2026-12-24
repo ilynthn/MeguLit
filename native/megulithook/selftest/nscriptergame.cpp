@@ -192,6 +192,12 @@ static void Choices()
   Waiting = [](int, const char **) { Records.clear(); Turned(); *shown = 0; Turned(); Turned(); *shown = 1; Turned(); return 1; };
   Ran(ScriptSelect);
   Check(Spoke("window=") == "window=0\nwindow=1\n", "options without a line above them: away while the menu has the screen, then back");
+  // the built-in backlog over a choice that has no text window up: the options leave with it and come back
+  static int lookback; lookback = 0; W.lookback = (uint32_t)(uintptr_t)&lookback; window = 0;
+  Waiting = [](int, const char **) { Records.clear(); Turned(); Turned(); lookback = 1; Turned(); Turned(); lookback = 0; Turned(); Turned(); return 1; };
+  Ran(ScriptSelect);
+  const std::string moved = Spoke("ev=show"); const size_t off = moved.find("value=0"), on = moved.find("value=1"); int turns = 0; for (char c : moved) turns += c == '\n';
+  Check(turns == 4 && off < on && moved.find("value=0", on) == std::string::npos, "the backlog over a choice: both options leave the screen, then both come back, once");
   W = {}; C = was; ChoiceOn = 0;
 }
 
