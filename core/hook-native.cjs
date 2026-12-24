@@ -134,6 +134,8 @@ class HookNative{
   const burst=this.skipBurst;
   if(burst){if(held){clearTimeout(burst.settle);burst.settle=null;}else if(burst.held||this.state.hookSourcePreview)this.settleSkipBurst(burst);}
   if(this.process)this.send({type:'skipHeld',held});
+  if(!held)require('./engine-body.cjs').unsaid(this);
+  if(!held&&this.emptiedAt&&!this.state.hookChoices)this.lookForChoice(0);/* the skip stopped at a menu */
   if(this.n2systemOwnsText)require('./n2system-draw.cjs').skip(this,held);
   if(require('./engine-body.cjs').asked(this.profile))this.syncSourceHide();}
  /* 2026-11-12 (user, ファタモルガーナの館: "这死馆也没有上一句渐暗"): the script guess (flowGame: many multi-sentence pages) is
@@ -1071,7 +1073,6 @@ class HookNative{
   for(const [id,it] of O.shown)if((O.done.has(id)&&(!notice||it.once))||now-(it.seenAt||0)>OCR_LINE_STALE_MS)O.shown.delete(id);
   const visible=[...O.shown.values()];
   const confirmed=this.ocrConfirmedNotice(visible,now);
-  if(this.choiceOnPicture(visible))return;
   const items=visible.filter(it=>!O.done.has(it.id)&&(!confirmed||it.once));
   if(items.length>=OCR_LINE_MAX_BLOCKS){this.trace('ocr lines skipped: '+items.length+' text groups at once (menu or settings page)');for(const it of items)if(it.once){O.done.add(it.id);O.shown.delete(it.id);}return;}
   let wait=0;const take=[];
@@ -1336,18 +1337,21 @@ class HookNative{
     (素晴らしき日々: pictures, no text of theirs is ever drawn). The labels are the script's; where they stand is still looked for */
  pageEmptied(){this.emptiedAt=this.now();if(!this.skipBurst?.held)this.choiceAfterPage();/* a skipped line: once it is delivered (flushSkipBurst) */}
  choiceAfterPage(){
-  const group=this.scriptSync?.choiceAfterLine();if(group)this.showScriptChoice(group,'choice after the page');
- }
- showScriptChoice(group,why){
+  const group=this.scriptSync?.choiceAfterLine();if(!group){this.lookForChoice(0);return;}
   const options=group.options.map(o=>o.text);
-  this.trace(why+' '+JSON.stringify(options));this.requestChoices(0,false,null,{options,display:options,group});
+  this.trace('choice after the page '+JSON.stringify(options));this.requestChoices(0,false,null,{options,display:options,group});
  }
- /* the engine drew the page away and the picture holds the script's own option labels */
- choiceOnPicture(items){
-  if(!this.emptiedAt||this.state.hookChoices?.items?.length||items.some(it=>it.dialogSeen))return false;
-  const rows=items.flatMap(it=>it.rows.length?it.rows:[{text:it.text}]).sort((a,b)=>(+a.y||0)-(+b.y||0)).map(r=>String(r.text||''));
-  const group=this.scriptSync?.choiceOnPicture?.(rows);if(!group)return false;
-  this.showScriptChoice(group,'choice read on the picture');return true;
+ /* the page is gone, no line follows, and the script does not say which options are offered now (each on a condition, or a jump back to
+    an earlier menu): the labels of the menus near this line are looked for on the picture, and only the ones found are drawn */
+ lookForChoice(round){
+  clearTimeout(this.choiceSearch?.timer);const at=this.emptiedAt,search=this.choiceSearch={round};
+  search.timer=setTimeout(()=>{
+   const options=this.scriptSync?.optionsNearby?.()||[];
+   if(!at||this.emptiedAt!==at||this.skipKey||this.skipBurst?.held||this.state.hookChoices||options.length<2||typeof this.locateChoices!=='function'){this.choiceSearch=null;return;}
+   this.trace('choice looked for round='+round+' '+JSON.stringify(options));
+   this.choice||=this.newChoiceCapture();this.choiceOptions=this.choiceDisplayOptions=options;this.choiceScriptItems=null;
+   this.locateChoices(options,false);
+  },[900,2000,4000][round]);search.timer.unref?.();
  }
  requestChoices(round,resetButtons=false,buttons=null,scriptPanel=null){if(this.state.hookChoices?.buttonGeometry&&!resetButtons)return;
   const options=scriptPanel?.display||this.naninovelOptions||this.choiceFilter(round>0&&this.choiceOptions?this.choiceOptions:this.choice?.options());
@@ -1429,7 +1433,8 @@ class HookNative{
   /* 2026-11-13 one box is enough when every other option is only ellipses (nothing to read or translate there) */
   if(items.length>=2||items.length===1&&this.naninovelOptions||items.length===1&&this.choiceOptions.length>=2&&(m.missed||[]).length>0&&(m.missed||[]).every(s=>SYMBOL_OPTION.test(String(s)))){this.choice.active=true;this.notify({hookChoices:{items,...(scriptGroup&&{scriptGroup:true}),sw:n(m.sw),sh:n(m.sh),at:this.now(),/* options on screen OCR could not box (ellipsis rows): the reader keeps clear of them */unboxed:Math.max(0,this.choiceOptions.length-items.length)}});
   }
-  else if(this.choice?.active)this.clearChoices('choices no longer on screen');}
+  else if(this.choice?.active)this.clearChoices('choices no longer on screen');
+  else if(this.choiceSearch?.round<2)this.lookForChoice(this.choiceSearch.round+1);/* the menu may still be fading in */}
  /* 2026-11-13 the choice detector also knows the names learned from bare name lines (CLANNAD 「朋也」) */newChoiceCapture(){const C=new ChoiceCapture(()=>this.now());C.extraNames=()=>this.knownSpeakers||[];return C;}
  clearChoices(why,keep=0,line=''){this.naninovelOptions=null;this.semanticPartialLabels=null;clearTimeout(this.choiceTimer);const shown=!!this.choice?.active||!!this.state.hookChoices;this.choice?.reset(keep,line);this.choiceOptions=null;this.choiceDisplayOptions=null;this.choiceScriptItems=null;/* 2026-11-13 candidates that came with the line itself are asked for again */if(keep&&this.choice?.items.length){this.choiceTimer=setTimeout(()=>this.requestChoices(0),450);this.choiceTimer.unref?.();}if(!shown)return;this.trace('choice cleared: '+why);this.notify({hookChoices:null});}
  /* E542 (user, CLANNAD HD prologue: one sentence per click, but eight sentences arrived as one line): HookBridge marks an
@@ -2380,8 +2385,10 @@ class HookNative{
   const panel=this.scriptSync.readingPanel(labels);
   if(panel)this.requestChoices(0,false,null,panel);
  }
+ /* a line known only from the engine's own layout record */
+ deliverBody(line){try{this.originalTextFor(line);}catch{}this.deliverSource(line,'placement');}
  emitSource(text,origin,engine='',nativeLine=0,authority,preview=false){
-  if(!engine&&!nativeLine&&!preview&&(origin||'live')==='live')for(const line of require('./engine-body.cjs').before(this,text)){try{this.originalTextFor(line);}catch{}this.deliverSource(line,'placement');}
+  if(!engine&&!nativeLine&&!preview&&(origin||'live')==='live')for(const line of require('./engine-body.cjs').before(this,text))this.deliverBody(line);
   if(require('./source-gates.cjs').blocks(this,authority,origin,require))return;
   if(engine!=='nitroplus'&&this.nitroplusOwnsText||engine!=='n2system'&&this.n2systemOwnsText)return;
   if(engine!=='alicesoft'&&this.aliceOwnsText)return;

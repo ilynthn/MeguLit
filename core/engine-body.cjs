@@ -41,8 +41,8 @@ function add(h,{engine,message,canvas,cells,color,look,ruby=[]}){
  if(!last||last.cells.length+cells.length>MAX_CELLS)s.message={key:message,line:++s.line,from:last?last.from+last.cells.length:0,cells:[],ruby:[]};
  const m=s.message;
  m.ruby.push(...ruby.map(([at,n,reading])=>[at+m.cells.length,n,reading]));
- m.cells.push(...cells);m.canvas=canvas;m.color=color||m.color;m.look=look||m.look;
- publish(h);
+ m.cells.push(...cells);m.canvas=canvas;m.color=color||m.color;m.look=look||m.look;s.last=m;
+ publish(h);unsaid(h);
 }
 /* characters of a message the game is still typing: a prefix for painting only, under the number the whole line will have. It must never
    enter recognition, translation or history */
@@ -71,7 +71,7 @@ function publish(h){
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;
- m.sent=record;{const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);if(row)row.text=text;else page.push({key:m.key,from:m.from,text,given:false});if(page.length>64)page.shift();}
+ m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);if(row)row.text=text;else page.push({key:m.key,from:m.from,text,given:false});if(page.length>64)page.shift();}
  s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);
 }
 /* a message the game draws itself (nothing is hidden now): the reader leaves the Japanese to it, and takes its readings and translation
@@ -80,7 +80,7 @@ function shown(h,m){
  const s=state(h),was=s.game?.key===m.shown?s.game:null;
  if(m.at!==(was?was.cells.length:0)||m.at+m.cells.length>MAX_CELLS)return;
  const g=s.game=was||{key:m.shown,line:++s.line,cells:[]};
- g.cells.push(...m.cells);
+ g.cells.push(...m.cells);s.last=g;unsaid(h);
  h.emit({type:'hookCharRects',engine:m.engine,line:g.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:g.cells.map(c=>c.rect),color:m.color,text:g.cells.map(c=>c.ch).join('')});
 }
 /* one click can put several messages on the page (素晴らしき日々's message boards: the poster's row, then the post) while the text stream hands
@@ -94,11 +94,27 @@ function before(h,text){
  for(const p of page.slice(0,at+1))p.given=true;
  return out;
 }
+/* A fast skip can end on a line the text stream never hands over (素晴らしき日々: the last lines before a choice). The engine's own record says
+   which message is on the page: once the skip key is up and it has stood there without its line, it is delivered from the record */
+const UNSAID_MS=700,letters=t=>String(t||'').replace(/[^\p{L}\p{N}]/gu,'');
+function unsaid(h){
+ const s=h.engineBody;if(!s)return;
+ clearTimeout(s.owed);
+ if(!s.last||h.skipKey||!Profiles.loadEngine(h.profile?.engine)?.bodyStream)return;
+ const {last}=s;
+ s.owed=setTimeout(()=>{
+  if(h.engineBody!==s||s.last!==last||h.skipKey)return;
+  const text=last.cells.map(c=>c.ch).join(''),want=letters(text),said=letters(h.state.hookSource);
+  if(last.from||!want||said&&(said.includes(want)||want.includes(said)))return;
+  h.trace?.('the line on the page never came as text: '+JSON.stringify(text.slice(0,24)));
+  h.deliverBody(text);
+ },UNSAID_MS);s.owed.unref?.();
+}
 /* the engine cleared the page */
 function clear(h){
  const s=h.engineBody;if(!s)return;
  if(s.game){const line=s.game.line;s.game=null;h.emit({type:'hookCharRects',engine:h.profile.engine,line,hidden:false,rects:[],text:'',gameDrawn:true});}
- const shown=s.shown;s.message=null;s.shown=null;s.page=null;
+ const shown=s.shown;s.message=null;s.shown=null;s.page=null;s.last=null;clearTimeout(s.owed);
  if(shown)h.charRects(formatChars(shown));
 }
 /* the engine painted the page it had left out: the reader keeps to its translation, as for any line the game shows itself */
@@ -157,4 +173,4 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,reset};
+module.exports={OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,unsaid,reset};
