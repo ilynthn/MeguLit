@@ -40,6 +40,7 @@ rem old Majiro message blanking (MajiroMessage.h) next to the upstream-derived M
 for %%F in (Majiro.cpp MajiroMessage.h MajiroMessageSig.h MajiroRows.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
 rem CMVS script-command roles (CmvsMessage.h) next to the upstream-derived CMVS engine file
 for %%F in (CMVS.cpp CmvsMessage.h CmvsMessageSig.h CmvsLog.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
+for %%F in (CmvsBody.h CmvsBodySig.h BodyPage.h BodyStream.h PaintedText.h CodePattern.h EngineBodyRows.h EngineBodyControl.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
 copy /y "%~dp0PalTextBounds.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\PalTextBounds.h" >nul || exit /b 1
 for %%F in (PalBody.h EngineBodyControl.h EngineBodyThread.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
 for %%F in (PalMessage.h PalMessageSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
