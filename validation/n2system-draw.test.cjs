@@ -215,6 +215,19 @@ test('选项出来时台词已经清掉，阅读层照样显示（译文不跟�
  assert.equal(h.state.hookPlacedChoices,false);
 });
 
+/* 2026-12-25 (CHAOS;HEAD（混沌之脑）): a chat log of the picture is text of the screen like an option, and it stands for minutes. The lines spoken
+   meanwhile were hidden by the game and hidden by the reader as "the old line of a text window that is gone": an empty box */
+test('画面上留着选项类的文字时，台词又出来：阅读层照样画这句台词',()=>{
+ const {Immersion}=require('../core/immersion.cjs'),shown=[];
+ const im=new Immersion(m=>shown.push(m));im.configure({immersion:true,dialogDetection:'marker'});
+ im.engine(true,'n2system',true);im.choices(true);im.engine(false,'n2system',true);
+ assert.equal(shown.at(-1).choiceOnly,true,'the game emptied its text window: only the screen text');
+ im.engine(true,'n2system',true);
+ assert.deepEqual([shown.at(-1).dialogVisible,shown.at(-1).choiceOnly],[true,false],'a line is spoken: it is drawn beside it');
+ im.engine(false,'n2system',true);assert.equal(shown.at(-1).choiceOnly,true);
+ im.choices(false);assert.equal(shown.at(-1).choiceOnly,false);
+});
+
 test('换到全屏：停着的这页按新的画面重排（四周黑边不算），不等下一句',t=>{
  const {OverlayPlacement}=require('../core/overlay-placement.cjs');
  const n2=folder(t,'nss.npa','Game.exe'),sent=[],p=new OverlayPlacement({send:m=>sent.push(m)});p.wanted=()=>true;

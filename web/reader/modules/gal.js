@@ -566,6 +566,15 @@
     if (key!==rubyKey(text) || !preferences.furigana || !sentence.isConnected || sourceText(sentence) !== text) return false;
     sentence.__megulitRubyText = text; sentence.__megulitRubyKey = key; paint(tokens, sentence, false); bridge.islandPage?.refresh?.(); return true;
   };
+  /* 2026-12-25 (装甲悪鬼村正（装甲恶鬼村正）, the menu closed again): the page came back with its readings, then its sentence came back to the reader
+     as a new one and stood two frames without them. A sentence whose readings are known has them in the frame it is placed in */
+  bridge.knownReadings = sentence => {
+    const text = sourceText(sentence);
+    if (!preferences.furigana || !text || sentence.__megulitKnownReadings === text || !tokenCache.has(rubyKey(text)) || document.querySelector('.sentence-text') !== sentence) return false;
+    sentence.__megulitKnownReadings = text; lastText = text; renderSerial++;
+    preserveNativeBreaks(sentence, text); paint(tokenCache.get(rubyKey(text)), sentence); /* at once: the window's painted regions are measured right after the place */
+    return true;
+  };
   // The backlog annotates past lines with the same readings as the current one: the game's own ruby first, then the
   // tokenizer with its whole-word dictionary readings (E138). null while furigana is off.
   bridge.rubyAnnotations = async text => {
