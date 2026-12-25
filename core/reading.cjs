@@ -12,8 +12,11 @@ const settled=t=>t?.readingSource==='dictionary'||t?.readingSource==='number'||t
    time into the dictionary index (core/jmdict-index.cjs) with this same function. */
 function readingIndex(entries){
   const index=new Map();
-  for(const entry of entries){
-      if(!Array.isArray(entry.spellings)||!Array.isArray(entry.readings))continue;
+  for(const entry of entries)addReadings(index,entry);
+  return index;
+}
+function addReadings(index,entry){
+      if(!Array.isArray(entry.spellings)||!Array.isArray(entry.readings))return;
       for(const [k,spelling] of entry.spellings.entries()){if(typeof spelling!=='string'||!hasKanji(spelling))continue;const list=index.get(spelling)||[];if(!list.headed)list.headed=new Set();
         // Entries headed by this spelling are its own readings; entries listing it only as a variant (下る for 降る) are secondary.
         const attested=SINGLE_KANJI.test(spelling)?(list.attested??=new Set()):null;
@@ -22,8 +25,6 @@ function readingIndex(entries){
           if(attested&&!entry.re_nokanji?.[i]&&(!restricted?.length||restricted.includes(spelling)))attested.add(v);}
         if(list.length)index.set(spelling,list);
       }
-  }
-  return index;
 }
 function createReadingResolver(file){
   /* the default dictionary may come from the prebuilt index (core/jmdict-index.cjs): no parse of jmdict.json */
@@ -35,6 +36,13 @@ function createReadingResolver(file){
     index=new Map();
     /* the entries are parsed once for this index and core/learning-native.cjs's lookup index (core/jmdict-file.cjs) */
     try{index=readingIndex(require('./jmdict-file.cjs').entries(file));}catch{}
+  }
+  /* the same index, built between the thread's other work (core/learning-native.cjs preload) */
+  async function prepare(){
+    if(index)return;if(own&&require('./jmdict-index.cjs').open()){load();return;}
+    const {entriesInPieces,breather}=require('./jmdict-file.cjs'),breath=breather(),made=new Map();
+    for(const entry of await entriesInPieces(file,breath)){if(index)return;addReadings(made,entry);const wait=breath();if(wait)await wait;}
+    index??=made;
   }
   const touches=(a,b)=>!Number.isInteger(a?.end)||!Number.isInteger(b?.start)||a.end===b.start;
   const same=(a,b)=>pronunciation(a).replace(/ぢ/g,'じ').replace(/づ/g,'ず')===pronunciation(b).replace(/ぢ/g,'じ').replace(/づ/g,'ず');
@@ -108,7 +116,7 @@ function createReadingResolver(file){
   /* JMdict readings of one spelling (a kanji's own readings tell あきづき from あきずき for 明月). */
   function lookup(surface){load();return index.get(surface)||[];}
   function attestedReadings(surface){load();return index.get(surface)?.attested;}
-  return {resolve,settle,lookup,attestedReadings};
+  return {resolve,settle,lookup,attestedReadings,prepare};
 }
 let shared;
 function defaultReadingResolver(){return shared??=createReadingResolver();}
