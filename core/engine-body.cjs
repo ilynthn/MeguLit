@@ -307,6 +307,8 @@ function textWindow(h,engine,shown){
  h.trace?.('text window '+(shown?'back':'away')+' ('+engine+')');
  h.emit({type:'hookDialog',engine,visible:shown,settled:true,reason:'window'});
 }
+/* its text window is away, and the page on it comes back with it */
+function keeps(h){return h.engineBodyAway!==undefined&&h.engineBody?.page?.length>0&&allowed(h)&&Profiles.loadEngine(h.engineBodyAway).windowKeepsPage===true;}
 function reset(h){h.engineBodyWindow=undefined;if(h.engineBodyAway!==undefined)textWindow(h,h.engineBodyAway,true);h.engineBody=null;}
 /* the engine side found the text layout of this build. Siglus also needs the game's canvas, MAGES the character list its codes are read
    with: those say it again (no engine) when they have it */
@@ -361,4 +363,4 @@ const windowTold=h=>h?.engineBodyWindow!==undefined&&h.engineBodyWindow===(h.gam
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
 /* the line on the page was put there after `input` (ms) */
 const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=input;
-module.exports={windowTold,standingSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,here,current,piece,unfolded,turned,unsaid,reset};
+module.exports={windowTold,keeps,standingSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,here,current,piece,unfolded,turned,unsaid,reset};

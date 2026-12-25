@@ -20,6 +20,7 @@
 //   ToMe_DRAWRUN engine=majiro shown=<message> at= ... the same for a message the game draws itself while the reader waits (the skip key)
 //   ToMe_DRAWRUN engine=majiro restored=<message>    the hide was withdrawn: the page up to that message is the game's own again
 //   ToMe_DRAWRUN engine=majiro cleared=<message>     the script cleared or closed its text window
+//   ToMe_DRAWRUN engine=majiro window=0|1            its text window left the screen with the page on it, or is back
 #pragma once
 #include <windows.h>
 #include <cstdint>
@@ -116,6 +117,8 @@ static std::vector<Patch> Copied; static Patch Coming{}, Half{}; static bool Goi
 struct Plain { std::uintptr_t surface; Box at; };               // the game's own pieces on such a page (the speaker)
 static std::vector<Plain> Own;
 static EngineBody::Records Told{"majiro"};
+static bool Away = false;                                       // the engine put its text window away (CONSOLE_OFF) with the page on it
+static void Back() { if (Away) { Away = false; Msg::Log("ToMe_DRAWRUN engine=majiro window=1"); } }
 static volatile LONG Follow = 0, Shows = 0, Repeat = 0; static int Tries = 0; // Shows: the game draws a page we know
 // a new patch, over the ones it covers
 static void Add(Patch &&n, std::vector<Patch> &all = Copied) {
@@ -258,7 +261,7 @@ static void Return() {
   if (Due) EngineBody::OnGameThread(Thread, Settle);
   if (Shows) EngineBody::OnGameThread(Thread, TakeBack);
   if (!InterlockedExchange(&Repeat, 0)) return;
-  AcquireSRWLockExclusive(&Lock); if (Owed) Told.again(); ReleaseSRWLockExclusive(&Lock);
+  AcquireSRWLockExclusive(&Lock); if (Owed) { Told.again(); if (Away) Msg::Log("ToMe_DRAWRUN engine=majiro window=0"); } ReleaseSRWLockExclusive(&Lock);
 }
 /* `proc` took a message. The later builds come back for every row with what is left of it (the speaker or a row taken off its front): that is
    the same message going on. All of it once more is the message drawn anew */
@@ -326,6 +329,7 @@ static void Say(const char *piece, const int *widths, const Pen &p, std::uintptr
     }
     Told.say(kind, Serial, false, head + pens + " text=" + text);
   }
+  Back();
 }
 static void Leave() {
   if (!Page.empty()) Msg::Log("ToMe_DRAWRUN engine=majiro cleared=%u", Page.back().message);
@@ -432,6 +436,7 @@ static bool Take(std::uintptr_t *stack, bool own) {
   const int sw = p.w, sh = p.h; const MajiroLayers::Copy *copied = nullptr; bool taken = false; const bool plate = Plate(p), screen = !plate && OnScreen(stack, &p, &copied);
   AcquireSRWLockExclusive(&Lock); Finish(); if (Carry && own && !plate) Joined(stack[2], px, py, screen);
   if (Known && screen && !plate && !Begun && (own || Where(piece, n) != std::string::npos) && !Again(piece, p) && Logged(p)) { Known = Hidden = false; Later = Doubt = true; }
+  if (Away && Known && screen && !plate && Taken(p)) Leave(); // drawn anew for the window's return, perhaps on another surface
   const bool again = Known && Again(piece, p);
   size_t at = Known && !again ? Where(piece, n) : std::string::npos;
   if (ByRow && own && Known && !again && at == std::string::npos && Cursor + n <= Text.size()) at = Cursor; // a row proc has rewritten (「@」 and the like) is still the message's
@@ -465,6 +470,14 @@ static void Renew() {
 static void Clear() {
   AcquireSRWLockExclusive(&Lock);
   Drop(); Leave(); Cursor = 0;
+  ReleaseSRWLockExclusive(&Lock);
+}
+/* The engine's own word for its text window (CONSOLE_OFF, CONSOLE_ON): the player's right click, a page of the game over it. A line that was
+   read has been cleared by then (CONSOLE_CLS), so what stands on the page now returns with the window, and nothing draws it again: taken for
+   cleared, it was missing from the box when a settings page was closed (2026-12-25, cloud run). */
+static void Window(bool on) {
+  AcquireSRWLockExclusive(&Lock);
+  if (on) Back(); else if (!Away && !Page.empty()) { Away = true; Msg::Log("ToMe_DRAWRUN engine=majiro window=0"); }
   ReleaseSRWLockExclusive(&Lock);
 }
 }
