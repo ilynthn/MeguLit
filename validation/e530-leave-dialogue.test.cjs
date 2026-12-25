@@ -16,6 +16,12 @@ test('a slow reader, clocks and prose on other streams never clear',()=>{const f
 test('labels that arrive with the line do not count after a new line',()=>{const f=fixture();f.h.lastSource='x';f.h.lastSourceAt=1000;
  f.threads([sel,{id:'b',sample:'Auto'},{id:'c',sample:'Skip'},{id:'d',sample:'Save'}]);f.h.lastSource='「次の台詞」';f.h.lastSourceAt=2000;f.tick(20000);
  assert.equal(f.threads([sel,{id:'b',sample:'Auto'},{id:'c',sample:'Skip'},{id:'d',sample:'Save'}]),false);});
+/* 2026-12-26 うみねこのなく頃に（海猫鸣泣之时）, a game with a seed: the menu opened and closed over a line, and the line stayed away; the samples are its log's */
+test('the names of fonts and archives a game asks for are no menu: the line being read stays, a real menu still clears it',()=>{const f=fixture();f.h.lastSource='もう一杯頼む。';f.h.lastSourceAt=1000;
+ const beside=['ＭＳ ゴシック','arc.nsa','ＭＳ ゴシックＭＳ ゴシック','arc.nsaarc.nsa','00152_arc.nsa_alloc.bin'];
+ for(let i=0;i<40;i++){f.tick(1000);f.threads([sel,{id:'w',sample:beside[i%beside.length]}]);}
+ assert.equal(f.cleared(),false);assert.equal(f.h.lastSource,'もう一杯頼む。');
+ for(const sample of ['画面フォント','文字速度','バージョン情報'])f.threads([sel,{id:'w',sample}]);assert.equal(f.cleared(),true);});
 test('leaveLabel and the side-by-side switch',()=>{assert.equal(HookNative.leaveLabel('タイトルメニュー'),true);assert.equal(HookNative.leaveLabel('12:30'),false);assert.equal(HookNative.leaveLabel('「そうだね」'),false);
  assert.match(fs.readFileSync(path.join(__dirname,'..','desktop','src','main.rs'),'utf8'),/MEGULIT_SIDE_BY_SIDE/);});
 test('a page the engine says it has not cleared is not left while its options are being read',()=>{

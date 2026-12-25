@@ -245,6 +245,13 @@ test('游戏放开后不重画自己的字：试三次就不再试，画面留�
  for(let n=1;n<=5;n++){say(g,n,LINE+'あいうえお'.slice(0,n));await later(60);const m=g.asked.at(-1);if(m?.phase==='without'){g.hook.lookAnswer({id:m.id,phase:'without',ok:true});g.hook.lookAnswer({id:m.id,phase:'with',ok:false,reason:'nothing drawn'});}await later(120);}
  assert.equal(g.asked.filter(m=>m.phase==='without').length,3);assert.equal(g.text.at(-1),'hidden');assert.equal(g.line().look,undefined);
 });
+/* 2026-12-26: a game that writes each character once. Its text let through, the sentence was over for the engine, and the box stood empty */
+test('一个字只画一次的游戏：不放原文出来量，这一句一直留在框里',async t=>{
+ const g=rig(t,Profiles.profileFor({engine:'gdi',exe:'game.exe'})),h=g.hook,row=(line,text)=>formatChars({engine:'gdi',line,hidden:true,sw:1280,sh:720,rects:[...text].map((_,i)=>[200+i*26,534,26,26]),text});
+ h.charRects(row(1,LINE));await later(120);
+ for(const phase of ['without','with'])if(g.asked.length)h.lookAnswer({id:g.asked[0].id,phase,ok:true,look:MEASURED});await later(60);
+ assert.equal(g.text.includes('game'),false,'the original is never let through');assert.equal(g.text.includes('ours aside'),false);assert.equal(g.line().text,LINE);
+});
 test('这台电脑上量过的游戏，下次开第一句就是它的画法，不再放出来看',async t=>{
  const g=rig(t);g.hook.lookStorage={run:g.hook.layoutRun(),load:()=>({'-':L.decide(MEASURED)}),save(){}};say(g,1,LINE);
  assert.match(g.line().look,/^o:0\.038/);await later(60);assert.deepEqual(g.asked,[]);

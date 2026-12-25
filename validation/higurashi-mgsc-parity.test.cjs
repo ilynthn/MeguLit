@@ -251,3 +251,28 @@ test('07th bind keeps the installed projection separate from explicit reads and 
  assert.equal(fs.readdirSync(path.join(root,'cache','script-model')).filter(f=>f.endsWith('.json')).length,2);
  assert.deepEqual(engine.scenes(dir).map(s=>s.parse().model),before);
 });
+
+/* 2026-12-26 ファタモルガーナの館（海市蜃楼之馆）: a launch read the same 83495 lines two or three times, 10–40 s each, and held every line meanwhile */
+test('a game started, bound and bound again reads its script once; a changed file is read again',async t=>{
+ const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),scripts=require('../services/script-model.cjs');
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'higu-once-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const dir=path.join(root,'game'),exe=path.join(dir,'HigurashiEp04.exe'),folder=path.join(dir,'HigurashiEp04_Data','StreamingAssets','CompiledChineseScripts');
+ fs.mkdirSync(folder,{recursive:true});
+ const write=text=>fs.writeFileSync(path.join(folder,'intro.mg'),compile([output(17,null,text,0)]));
+ write('空。');
+ const profile={engine:'higurashi',source:{scriptSemantics:true}},notes=[],models=[];
+ const hooks={setScriptModel(model){if(model)models.push(model);},trace:m=>notes.push(m)};
+ const bind=()=>scripts.bind(hooks,root,exe,profile,true);
+ const launch=bind(),bound=bind();
+ await launch;await bound;
+ const again=bind();await Promise.resolve();await Promise.resolve();
+ assert.equal(hooks.semanticPending,false,'a line shown now is not held');
+ await again;
+ assert.equal(notes.filter(m=>/loading/.test(m)).length,1);
+ assert.equal(models.length,1);
+ write('大きな海。');
+ await bind();
+ assert.equal(models.length,2);
+ assert.deepEqual(body(models[1][0]).map(r=>r.text),['大きな海。']);
+});
