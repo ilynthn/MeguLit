@@ -61,3 +61,32 @@ test('字第一次用到时游戏停下来画字图，文本流在那里断成�
  B.receive(h,record('body',5,text,61,490));assert.equal(B.whole(h,text),text);assert.deepEqual(B.before(h,text),[]);
  B.receive(h,'ToMe_DRAWRUN engine=keptglyphs cleared=5');assert.equal(B.whole(h,'見上げていると'),'見上げていると','清页以后不再算');
 });
+/* Dark Blue 实机 2026-12-25：认出来的消息比那一句的文字早到 0.2 秒，阅读层把它画在默认框里，盖在游戏自己的字上 */
+test('认出来的那一句留给游戏：阅读层没有位置就不画，下一句有了位置才接手',t=>{
+ const g=running(t),h=g.hook;h.identity='424243|1';found(g);h.hidingWanted=true;
+ const say=text=>{h.state={...h.state,hookSource:text};h.layoutLine(text);};
+ say('「だが、現に我々は狂い、」');assert.equal(h.state.hookGameDraws,true,'原文还站着，不叠');
+ const next='「その結果がこれなのだ」';
+ h.lineOnPage({engine:'gpu',hidden:true,text:'」'});assert.equal(h.state.hookGameDraws,true,'显卡层认到的翻页图标不是这一句');
+ B.receive(h,record('typing',1,next,40,490));assert.equal(h.state.hookGameDraws,true,'文字还是上一句，不能先闪一下');
+ say(next);assert.equal(h.state.hookGameDraws,false);
+ say('何ら恥じることなく、');assert.equal(h.state.hookGameDraws,false,'以后照常');
+ /* 还在学位置时也一样：翻页图标认成了一个字，阅读层把整句画到图标旁边 */
+ const l=running(t).hook;l.setProfile({...l.profile,page:{...l.profile.page,rowsAsTyped:true}});l.layoutLearn={held:null};l.state={...l.state,hookGameDraws:true,hookSource:'「'};
+ l.lineOnPage({engine:'gpu',hidden:true,text:'「'});assert.equal(l.state.hookGameDraws,true);
+ l.lineOnPage({engine:'gpu',hidden:true,text:'「その結果'});assert.equal(l.state.hookGameDraws,false);
+ const q=running(t);q.hook.identity='424243|1';found(q);q.hook.hidingWanted=true;q.hook.state={...q.hook.state,hookSource:next};q.hook.layoutLine(next);
+ assert.equal(q.hook.state.hookGameDraws,true);B.receive(q.hook,record('typing',1,next,40,490));assert.equal(q.hook.state.hookGameDraws,false,'文字先到：位置一到就接手');
+});
+/* 找贴字的那一步要给游戏的函数下钩子：只有确认没人校准过才许可（draw.glyphWatch → 控制文件的 glyphs=1 → KeptGlyphs.h Look，和 GdiGlyphBody.h 同一个；
+   钩子那一头见 selftest/keptglyphs.cpp seeded） */
+test('有种子的游戏一个钩子都不多下：许可只给指纹已知、没种子、引擎也没人认得的游戏',t=>{
+ const asks=input=>{const g=running(t,input),run=g.hook.constructor.runOf(424243,'1');if(input.exeSha256){g.hook.exeHashed(input.exeSha256,run);g.hook.setProfile(Profiles.profileFor(input),input,run);}return g.hook.engineDrawProfile().draw?.glyphWatch===true;};
+ const exe='D:/g/old.exe',exeSha256='cd'.repeat(32);
+ assert.equal(asks({exe,exeSha256}),true,'没人校准过');
+ const seeded=[...require('../core/profiles/seed.cjs').seeds().versions.keys()];assert.ok(seeded.length>20);
+ for(const sha of seeded)assert.equal(asks({exe,exeSha256:sha}),false,sha);
+ assert.equal(asks({exe}),false,'指纹还没算出来：也可能是有种子的');
+ assert.equal(asks({exe,exeSha256,engine:'kirikiri'}),false,'引擎有自己的办法');
+ assert.equal(asks({exe,exeSha256,officialGame:{source:{scriptReading:true}}}),false,'有人给它做过差分');
+});

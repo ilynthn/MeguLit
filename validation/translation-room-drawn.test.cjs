@@ -63,6 +63,14 @@ test('what the game writes round its line is read off its picture',()=>{
  assert.equal(around(noise,[[100,300,24,24]]),null,'a scene that is all edges tells nothing');
 });
 
+test('what stands right of the line in the same box is read off its picture: a clock yes, a page mark no',()=>{
+ const {asideOf}=require('../core/drawn-text.cjs');
+ const image=(x,wide)=>{const data=Buffer.alloc(800*600*4,30);for(let r=500;r<560;r++)for(let c=x;c<x+wide;c++)data.fill((c>>1)&1?230:30,(r*800+c)*4,(r*800+c)*4+4);return {width:800,height:600,data};};
+ const from=300,at=asideOf(image(645,140),520,24,from,24);
+ assert.ok(at>=625&&at<=651,'the clock begins at 645: '+at);
+ assert.equal(asideOf(image(420,20),520,24,from,24),0,'a page mark is one character wide');
+ assert.equal(asideOf(image(0,800),520,24,from,24),0,'a scene of edges all over says nothing');
+});
 test('the left edge of the box a line in columns stands in',()=>{
  const {boxLeft}=require('../core/drawn-text.cjs');
  assert.ok(Math.abs(boxLeft(paint(COLUMNS),boxesOf(COLUMNS))-COLUMNS.left)<=2);

@@ -95,7 +95,22 @@ function frameUnder(image, y, left, right, em) {
   return 0;
 }
 
-/* rows: the boxes of the line's characters, in the picture's pixels. -> {boxes, plain, frame} or null when nothing can be told */
+/* What stands right of a row in the same box (a clock, a face): where edges fill three characters in a row. 0: nothing does up to the
+   picture's edge, or the scene is all edges from the line on. The page mark after the line is narrower. */
+function asideOf(image, y, height, from, em) {
+  const { width: w, height: h, data } = image, y0 = Math.max(0, Math.floor(y)), y1 = Math.min(h - 1, Math.ceil(y + height)), cw = Math.max(2, Math.round(em / 4));
+  const busy = [];
+  for (let x0 = Math.ceil(from); x0 + cw < w; x0 += cw) {
+    let edges = 0;
+    for (let r = y0; r < y1; r++) for (let x = x0, p = (r * w + x) * 4 + 1; x < x0 + cw; x++, p += 4) if (Math.abs(data[p] - data[p + 4]) >= STEP) edges++;
+    busy.push(edges >= (y1 - y0) * cw * .08);
+  }
+  const run = Math.max(3, Math.round(em * 3 / cw));
+  for (let i = 0; i + run <= busy.length; i++) if (busy[i] && busy.slice(i, i + run).filter(Boolean).length >= run * .75) return i * cw < em * 3 ? 0 : Math.ceil(from) + i * cw;
+  return 0;
+}
+
+/* rows: the boxes of the line's characters, in the picture's pixels. -> {boxes, plain, frame, aside} or null when nothing can be told */
 function around(image, rows) {
   const heights = rows.map(r => r[3]).sort((a, z) => a - z), em = heights[heights.length >> 1];
   const top = Math.min(...rows.map(r => r[1])), foot = Math.max(...rows.map(r => r[1] + r[3]));
@@ -104,7 +119,8 @@ function around(image, rows) {
   /* a scene under the box may be all edges; the box itself is not */
   const under = runs(image, y, image.height, em) || frame && runs(image, y, frame, em);
   if (!under) return null;
-  return { boxes: [...(over || []), ...under], plain: plainTo(image, y, left, right), frame };
+  const last = rows.filter(r => r[1] + r[3] > foot - em * .5);
+  return { boxes: [...(over || []), ...under], plain: plainTo(image, y, left, right), frame, aside: asideOf(image, foot - em, em, Math.max(...last.map(r => r[0] + r[2])) + em * .5, em) };
 }
 /* A line in columns: the left edge of its box, 0 where none is told. The page fills leftwards, so left is this line's "under": the
    picture is turned a quarter, its left side down. */
@@ -114,4 +130,4 @@ function boxLeft(image, columns) {
   const frame = around({ width: h, height: w, data: turned }, columns.map(r => [r[1], w - r[0] - r[2], r[3], r[2]]))?.frame;
   return frame ? w - frame : 0;
 }
-module.exports = { around, boxLeft, runs };
+module.exports = { around, asideOf, boxLeft, runs };
