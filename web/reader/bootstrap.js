@@ -21,13 +21,14 @@ const health=(stage,error='')=>{api('reader_health',{phase:stage,error:String(er
 // The original modules retain their own names, classes, storage keys and public interfaces.
 function deliver(result){for(const reply of result?.replies||[]){const fn=window.__megulitChinese?.[reply.method];if(typeof fn==='function')fn(...reply.args);}}
 // Both module startup and the final settings load can race a live update.
-// A superseded request still delivers settings, but cannot rewind galStatus.
+// A superseded request still delivers settings, but cannot rewind galStatus. The mode in its settings is as old: over a bound game it was
+// the normal one, and the translation stood small and grey without the game's style for the whole session (2026-12-26, CLANNAD（克兰娜德）).
 let restoring;
 async function restorePreferences(){
  const request=restoring={};
  const result=await api('reader_message',{message:{type:'loadGalPreferences'}});
  if(request===restoring){restoring=null;deliver(result);}
- else deliver({replies:result?.replies?.filter(r=>r.method!=='galStatus')});
+ else deliver({replies:result?.replies?.filter(r=>r.method!=='galStatus').map(r=>r.method==='restoreGalSettings'?{...r,args:[r.args[0],{appearanceOnly:true}]}:r)});
 }
 function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i),value=localStorage.getItem(key);if(sendable(key,value))values[key]=value;}return withOldNames(values);}
 /* 2026-12-24 (ハロルドの冒険第1話: a short sentence was typed out, went, and was typed again): every message is a service call of its own on
