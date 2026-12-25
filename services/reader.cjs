@@ -11,6 +11,7 @@ const {Settings}=require('./settings.cjs');
 /* A line with no kana that uses Chinese-only words or simplified forms is another language slot, not the Japanese. */
 const notJapanese=t=>!/[぀-ヿ]/.test(t)&&/[吗吧呢嘛们这哪说还给让从对时过为个么吃]/.test(t);
 const {dialogueQuotes,joinWraps,normalizeTranslation,untranslatedJapanese}=require('../core/translation-format.cjs');
+const {withholdsLines}=require('../core/gal-native.cjs');
 const {artJunk,artNoTranslation,artList}=require('../core/art-filter.cjs');
 const atomic=(file,value)=>{const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2));fs.renameSync(tmp,file);};
 /* what a key press asks of the reader page (native/GalWindowBridge.cs HotkeyAction): it waits for the page in standby */
@@ -30,7 +31,8 @@ function invalidateReplies(reader){
 function currentSnapshot(g){
  const s={...g?.state,type:'restore'},h=g?.hooks;
  if(!h||!s.hookSource)return s;
- if(s.bound&&s.hookActive&&s.receivedText&&!s.hookRecovering&&!s.hookSourcePreview&&
+ // The same rule as a live line: a page that loads late gets what it would have been sent.
+ if(!withholdsLines(g)&&s.hookActive&&s.receivedText&&!s.hookRecovering&&!s.hookSourcePreview&&
     !h.skipKey&&!h.skipBurst?.held&&s.hookSourceOrigin!=='history'&&
     h.target&&h.target.pid===s.gameProcessId&&h.target.started===String(s.gameStarted)&&
     h.state.hookSequence===s.hookSequence&&h.state.hookSource===s.hookSource&&
@@ -453,7 +455,7 @@ class Reader{
  /* 2026-11-21 layered game profile (core/profiles): which game diff and engine diff this run uses, from the program path, the
     library row (title, detected engine) and the folder (Steam app id, fingerprint files); handed to gal-native setGameProfile */
  applyGameProfile(exe,game){try{const P=components;let o={};try{o=JSON.parse(game?.original||'{}')||{};}catch{}
-  /* the input the launch takes too (services/self-check-live.cjs gameInput) */const input=require('./self-check-live.cjs').gameInput(exe,o,game?.title||this.gal?.state?.gameTitle||'');let profile=P.profileFor(input);/* 2026-11-21 self-check gate + first-play calibration (services/self-check-live.cjs): this PC's stored auto layer goes on top */try{const live=require('./self-check-live.cjs');require('../core/hook-native.cjs').HookNative.traceTap=live.feedTrace;const s=live.start(this,exe,profile,input);if(s)profile=P.profileFor(live.inputOf(s));}catch{}/* for this game run (core/hook-native.cjs runOf) */this.gal?.setGameProfile?.(profile,input,require('../core/hook-native.cjs').HookNative.runOf(this.gamePid,this.gameBirth));this.recallFont();const pid=this.gamePid,birth=String(this.gal?.state?.gameStarted||'');require('../core/owner-tests.cjs').resolve(this.root,{exe,engine:profile.engine}).then(token=>{const h=this.gal?.hooks;if(!token||!h||!require('../core/owner-tests.cjs').identity(token,exe))return;if(this.gamePid!==pid||String(this.gal?.state?.gameStarted||'')!==birth||this.gameExe!==exe){require('../core/owner-tests.cjs').revoke(token);return;}h.setOwnerTestGrant?.(token);const live=require('./self-check-live.cjs').current(),p=live?.reader===this?P.profileFor(require('./self-check-live.cjs').inputOf(live)):profile;this.gal?.setGameProfile?.(p,input);}).catch(()=>{});}catch(error){this.gal?.hooks?.trace?.('profile error '+(error?.message||error));}}
+  /* the input the launch takes too (services/self-check-live.cjs gameInput) */const input=require('./self-check-live.cjs').gameInput(exe,o,game?.title||this.gal?.state?.gameTitle||'');let profile=P.profileFor(input);/* 2026-11-21 self-check gate + first-play calibration (services/self-check-live.cjs): this PC's stored auto layer goes on top */try{const live=require('./self-check-live.cjs');require('../core/hook-native.cjs').HookNative.traceTap=live.feedTrace;const s=live.start(this,exe,profile,input);if(s)profile=P.profileFor(live.inputOf(s));}catch{}/* for this game run (core/hook-native.cjs runOf) */this.gal?.setGameProfile?.(profile,input,require('../core/hook-native.cjs').HookNative.runOf(this.gamePid,this.gameBirth));this.recallFont?.();const pid=this.gamePid,birth=String(this.gal?.state?.gameStarted||'');require('../core/owner-tests.cjs').resolve(this.root,{exe,engine:profile.engine}).then(token=>{const h=this.gal?.hooks;if(!token||!h||!require('../core/owner-tests.cjs').identity(token,exe))return;if(this.gamePid!==pid||String(this.gal?.state?.gameStarted||'')!==birth||this.gameExe!==exe){require('../core/owner-tests.cjs').revoke(token);return;}h.setOwnerTestGrant?.(token);const live=require('./self-check-live.cjs').current(),p=live?.reader===this?P.profileFor(require('./self-check-live.cjs').inputOf(live)):profile;this.gal?.setGameProfile?.(p,input);}).catch(()=>{});}catch(error){this.gal?.hooks?.trace?.('profile error '+(error?.message||error));}}
  /* 2026-11-21 (owner, 1.4.22 test v2, ファタモルガーナの館: 「为啥不替换文本了啊」, 02:45:51Z the reader's text-effect count sent it to
     read mode) a game whose built-in seed is verified / owner-ok in hide mode is never switched to read mode by a text-effect
     judgement (the reader's pairing count, core's effect judge, an older remembered verdict): it is only logged */

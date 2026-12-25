@@ -10,6 +10,9 @@ const { HookNative } = require('./hook-native.cjs');
 const {HookControl}=require('./hook-control.cjs');
 const {GameStyleSync}=require('./game-style-sync.cjs');const {GameRuby}=require('./game-ruby.cjs');
 const windowFailed=state=>['READER_NATIVE_EXITED','OTHER'].includes(state?.error);
+// The window is let go, being replaced or lost, so its lines may not be shown.
+// bound=false alone is not that: the game's first line can precede the bind.
+const withholdsLines=g=>!!(g.rebinding||g.unbinding||g.retiredWindow)&&!g.state.bound||windowFailed(g.state);
 const retiredOwner=(owner,pid,started)=>owner&&Number(pid)===owner.pid&&(!started||String(started)===owner.started);
 const MAX_WINDOW_POLLS=13,WINDOW_POLL_MS=1500,FIRST_WINDOW_POLL_MS=800;
 class GalNative {
@@ -219,7 +222,7 @@ class GalNative {
      observer has a newer word (core/profiles/engines/nitroplus.cjs).
      2026-12-25 (a game's first line, cloud run): the scene faded in under a line that came after the click the picture is compared with. What
      changed since the click is that line's own scene, not a menu over it, so the picture is looked at afresh from here */
-  openedScene(message){return message.type==='dialogScene'&&message.visible===false&&(this.hooks?.textBoxOpenedSince?.(message.inputAt)===true||message.page!==true&&require('./engine-body.cjs').standingSince(this.hooks,message.inputAt)===true||require('./engine-body.cjs').refilledSince(this.hooks,message.inputAt)===true);}
+  openedScene(message){return message.type==='dialogScene'&&message.visible===false&&(this.hooks?.textBoxOpenedSince?.(message.inputAt)===true||require('./engine-body.cjs')[message.page===true?'backSince':'standingSince'](this.hooks,message.inputAt)===true);}
   lineOnPage(){return require('./engine-body.cjs').standing(this.hooks)||this.placement?.lineOnPage?.()===true;}
   /* the answer to the probe's question about a click: a line put on its page after it is what changed the picture (openedScene) */
   scenePage(message){if(require('./engine-body.cjs').standingSince(this.hooks,message.inputAt))return {type:'dialogSceneLine'};/* a small box the game put into its picture: only where the text is */if(message.over&&this.placement?.textUnder?.(message.over)!==true)return null;
@@ -293,7 +296,7 @@ class GalNative {
     this.hooks.ocrLine(message);
   }
   hookEvent(message){if(this.stopped)return;
-    if(((this.rebinding||this.unbinding||this.retiredWindow)&&!this.state.bound||windowFailed(this.state))&&message.hookSource!==null)return;
+    if(withholdsLines(this)&&message.hookSource!==null)return;
     if(message.hookSource===null&&message.hookActive===false&&(message.hookRecovering||message.hookGaveUp)){
       clearTimeout(this.choiceWait);this.captureChoices=null;
       if(this.visualFlags)this.visualFlags.skip=false;
@@ -543,10 +546,13 @@ class GalNative {
         flags[m.type]=!m.visible;
         /* a page the player opened stands over the line (page.coveredByPage): the lines it draws again are not read (core/hook-native.cjs) */
         if(m.type==='dialogScene'){
+          const stands=this.hooks.pageCovers?.()===true;
           this.hooks.pageOver=m.page===true&&!m.visible;
           /* the engine still has the very line on its page that was there when the page opened over it */
           const under=this.hooks.pageOver&&this.lineOnPage?.()?this.placement?.current?.id:undefined;
           this.hooks.pageCovers=under===undefined?null:()=>this.placement?.current?.id===under&&this.lineOnPage();
+          if(under!==undefined)require('./page-line.cjs').opened(this.hooks,this.placement.current.text,m.inputAt);
+          else if(m.visible)require('./page-line.cjs').closed(this.hooks,stands);
         }
         if(m.type==='dialogScene'){flags.dialogBox=!m.visible&&m.box===true;flags.dialogScene=!m.visible&&!flags.dialogBox;this.hooks.sceneAway=flags.dialogScene;/* core/engine-body.cjs comes */}
       }
@@ -651,4 +657,4 @@ class GalNative {
     return result;
   }
 }
-module.exports = { cleanGal, GalNative };
+module.exports = { cleanGal, GalNative, withholdsLines };

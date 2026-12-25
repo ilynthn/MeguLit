@@ -622,12 +622,13 @@ public sealed class PageLocator : IDisposable {
  public void RequestChoices(IntPtr target, List<string> options, bool loose = false, bool quick = false) {
   if (target == IntPtr.Zero || options == null || options.Count == 0 || options.Count > 12) return;
   int serial = Interlocked.Increment(ref ChoiceSerial);
-  if (quick && Reads) { Watch(serial, target, () => LocateWatch(target, options, serial, loose)); return; }
-  new Thread(delegate(){
-   Thread.Sleep(350);if(serial!=ChoiceSerial||Disposed)return;
-   try{CaptureSchedule.For(target).Run(CaptureSchedule.Use.Choices,()=>LocateChoices(target,options,serial,loose),current:()=>!Disposed&&serial==ChoiceSerial,retryCurrent:true);}
-   catch(Exception e){Emit(new{type="pageLocateStatus",status="choice error "+e.Message});}
-  }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit choices"}.Start();
+  /* 2026-12-25 (Light.vn: a game's first lines had an empty text box for half a minute) called on the bridge's loop: Reads loads the detector, or
+     waits for the look that is reading a picture with it (8 s each on a slow computer), and until then nothing hidden came back on the screen */
+  Watch(serial, target, () => {
+   if (quick && Reads) { LocateWatch(target, options, serial, loose); return; }
+   Thread.Sleep(350); if (!Current(serial)) return;
+   CaptureSchedule.For(target).Run(CaptureSchedule.Use.Choices, () => LocateChoices(target, options, serial, loose), current: () => Current(serial), retryCurrent: true);
+  });
  }
  /* an option made only of punctuation (「…………」) has nothing OCR could match */
  static bool Missing(List<Row> rows, List<string> options) { foreach (var o in options) { if (Plain(o, null).Length < 2) continue; if (Find(rows, o) == null) return true; } return false; }

@@ -25,7 +25,7 @@ const DOMAINS={
  'source.inlineColors':{bool:true},
  'source.scriptSemantics':{bool:true,layer:'game'},
  'source.drawnPieces':{bool:true,layer:'game'},
- 'source.engineLines':{bool:true,layer:'game'},
+ 'source.engineLines':{bool:true,layer:'game'},'source.engineLinesFirst':{bool:true,layer:'game'},
  'source.textPath':{bool:true,layer:'game'},
  'hide.giveBack':{bool:true,layer:'game'},
  'hide.engineOpenLine':{bool:true,layer:'game'},

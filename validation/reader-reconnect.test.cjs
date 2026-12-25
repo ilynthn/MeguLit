@@ -139,8 +139,14 @@ test('a reloaded reader can restore only a confirmed line from its live game and
  assert.ok(reader.attach({pid:8,hwnd:'987'}).attached);
  assert.equal((await load()).hookSource,first.text);
  pending.resolve('过时的回复');assert.deepEqual((await old).replies,[]);
- for(const changed of [{gameStarted:'639000000000000002'},{hookSequence:0},{hookSourceOrigin:'history'},{hookSourcePreview:true},{bound:false}]){
+ for(const changed of [{gameStarted:'639000000000000002'},{hookSequence:0},{hookSourceOrigin:'history'},{hookSourcePreview:true},{error:'READER_NATIVE_EXITED'}]){
   gal.state={...target,...h.state,...changed};assert.equal((await load()).hookSource,null,JSON.stringify(changed));
+ }
+ // The game's first line can arrive before its window is bound; it is not sent again.
+ gal.state={...target,...h.state,bound:false};
+ assert.equal((await load()).hookSource,first.text);
+ for(const letGo of ['unbinding','rebinding','retiredWindow']){
+  gal[letGo]={};assert.equal((await load()).hookSource,null,letGo);delete gal[letGo];
  }
  gal.state={...target,...h.state};h.skipHeld(true);r.bridge.say(second);
  assert.equal((await load()).hookSource,null);

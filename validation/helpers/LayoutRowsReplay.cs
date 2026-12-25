@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Web.Script.Serialization;
@@ -95,10 +96,11 @@ static class LayoutRowsReplay {
     This program, copied beside itself under the helper's name, stands in for it. */
  static string Beside(string name){return System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name);}
  static void Note(string what){System.IO.File.AppendAllText(Beside("helper.log"),what+"\n");}
- static int Helper(string[] args){Note("start");
+ static int Helper(string[] args){Note("start");bool none=Array.IndexOf(args,"--borderless")>=0&&System.IO.File.Exists(Beside("border"));
   if(Array.IndexOf(args,"--session")>=0){Thread.Sleep(600);
    using(var input=new System.IO.BinaryReader(Console.OpenStandardInput()))using(var output=new System.IO.BinaryWriter(Console.OpenStandardOutput())){
     try{for(;;){input.ReadInt64();int w=input.ReadInt32(),h=input.ReadInt32();
+     if(none){output.Write(-1L);output.Write(0);output.Write(0);output.Flush();continue;}
      using(var shot=new Bitmap(Beside("flip.png"))){var data=shot.LockBits(new Rectangle(0,0,w,h),ImageLockMode.ReadOnly,PixelFormat.Format32bppRgb);var px=new byte[w*h*4];
       System.Runtime.InteropServices.Marshal.Copy(data.Scan0,px,0,px.Length);shot.UnlockBits(data);output.Write(1L);output.Write(w);output.Write(h);output.Write(px);output.Flush();}}}
     catch(System.IO.EndOfStreamException){}}
@@ -146,7 +148,10 @@ static class LayoutRowsReplay {
    schedule.Activity(true,false,true);picture.Save(Beside("flip.png"),ImageFormat.Png);
    input.Invoke(null,new object[]{DateTime.UtcNow,true});double back=until(6,"\"visible\":true");
    Console.WriteLine("ASKED "+Json.Serialize(new{hidden=hidden,back=back,why=scene.Reason}));
-   var end=typeof(GameCapture).GetMethod("EndPages");if(end!=null)end.Invoke(null,null);}
+   /* BORDER: Windows would draw its border round the game: the helper says so, and is asked once */
+   GameCapture.EndPages();System.IO.File.WriteAllText(Beside("border"),"");System.IO.File.WriteAllText(Beside("helper.log"),"");int pictures=0;
+   using(var shot=new Bitmap(W,H,PixelFormat.Format32bppArgb))for(int i=0;i<3;i++)try{if(GameCapture.PageFrame(form.Handle,shot)&&shot.GetPixel(W/2,H/2).ToArgb()!=Color.Black.ToArgb())pictures++;}catch(OperationCanceledException){}
+   GameCapture.EndPages();Console.WriteLine("BORDER "+Json.Serialize(new{starts=System.IO.File.ReadAllText(Beside("helper.log")).Split('\n').Count(l=>l=="start"),pictures=pictures}));}
  }
  [STAThread] static int Main(string[] args){
   if(Array.IndexOf(args,"--hwnd")>=0)return Helper(args);

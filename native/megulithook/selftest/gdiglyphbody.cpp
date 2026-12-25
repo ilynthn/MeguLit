@@ -2,6 +2,7 @@
 // draw.engineBody for a game nobody knows that rasterises its text one character at a time (GdiGlyphBody.h, GlyphPen.h): the real import
 // hooks on a stand-in game that has GDI make each character four times as large, makes it smaller itself and puts it on a surface of its
 // own, which stands somewhere in the window. What counts is what the window shows. Exit code = failures.
+#include <malloc.h>
 #include "stub/BodyObserver.h"
 #include "MinHook.h"
 #include "../GdiGlyphBody.h"
@@ -39,6 +40,20 @@ static __declspec(noinline) void Type(const wchar_t *s, int wait, Box *to = &Mes
     at = Message.x; Letter_(&Message, *s); if (wait) Sleep(wait);
   }
 }
+// a game whose row is two numbers: the row within a piece of text is beside the pen, where the piece begins is somebody else's, and in some parts
+// of the program that one is not set at all
+struct Piece_ { int gap[40]; int down; int rest[40]; }; static Piece_ Piece;
+static __declspec(noinline) void Letter2(Box *b, Piece_ *o, wchar_t ch) {
+  Picture_ p; Raster(ch, Large, &p); const int y = b->y + (o->down < BoxH ? o->down : 0); Put(*b->on, p, b->x + 1, y + 1, 0xff000010); Put(*b->on, p, b->x, y, 0xfffff0e0); b->x += p.step;
+}
+static __declspec(noinline) void Pieces_(const wchar_t *s, int down, bool on) {
+  if (!on) std::fill(Paper.begin(), Paper.end(), 0); Message.x = 10; Message.y = 20; Piece.down = down;
+  for (; *s; s++) { if (*s == L'\n') { Message.x = 10; Message.y += 36; continue; } Letter2(&Message, &Piece, *s); Sleep(12); }
+}
+// every page from one depth of the stack: the compiler takes the arguments of a few calls off together, so the test itself stands at several
+static __declspec(noinline) void Pieces(const wchar_t *s, int down, bool on = false) {
+  static char *depth = nullptr; char *here = (char *)_alloca(16); std::memset(here, 0, 16); if (!depth) depth = here - 4096; volatile char *room = (char *)_alloca(here - depth); for (char *q = depth; q < here; q++) room[q - depth] = 0; Pieces_(s, down, on);
+}
 static bool Dark = false; // the game's history lies over everything
 static int Wide_ = 0; // the window grew
 static bool Shown(GlyphPen::Picture *p) {
@@ -63,9 +78,24 @@ static bool Again(const char *mode, const std::string &text) {
   if (!CreateProcessA(nullptr, &line[0], nullptr, nullptr, TRUE, 0, nullptr, nullptr, &s, &p)) return false;
   WaitForSingleObject(p.hProcess, 60000); GetExitCodeProcess(p.hProcess, &code); CloseHandle(p.hProcess); CloseHandle(p.hThread); return code == 0;
 }
+static int TwoNumbers() {
+  Step("#cfg glyphs=1 ", 0); Lanes.clear(); Pieces(L"一行だけの短い台詞です。", 0); Wait(false, 350); Pieces(L"二番目の短い台詞です。", 0); Wait(false, 350); Pieces(L"三つ目の台詞も一行です。", 0); Wait(true, 400); Check(Placed && Flat, "two numbers: found on pages of one row");
+  Pieces(L"最初の一行はここまで。", 0); Wait(true, 700); Learned(); Logs.clear(); Pieces(L"下に続きが出てきます。", 29, true); Wait(true, 700);
+  Check(!Flat && InkOf(Paper) == 0 && !Logged("cleared=") && Logged("body=", "50,368,"), "text that goes on under the page's first piece belongs to the page");
+  Heard.clear(); Pieces(L"次の台詞は二行の長さで\nこの行も消えません。", 0); Wait(true, 900); Check(InkOf(Paper) == 0 && Told("次の台詞は二行の長さで\nこの行も消えません。"), "a page of two rows goes to the reader whole: its first row is not taken for a page of its own");
+  Learned(); Logs.clear(); Pieces(L"もう一つの台詞もここに\n二行で出てきます。", 0); Wait(true, 900); Check(Logged("body=", "pen=50,339,") && Logged("body=", ";50,375,"), "its second row is told a row lower");
+  Pieces(L"おかしな数になっても\n同じように隠れます。", 1701924); Wait(true, 900); Check(InkOf(Paper) == 0 && Told("おかしな数になっても\n同じように隠れます。"), "the number that is not set any more does not matter");
+  const std::string known = Learned(); Check(known.find(" row=") != std::string::npos, "both numbers are kept for the next start"); Check(Again("pieces", known), "the game is started again");
+  // the pen itself cannot be read any more
+  Learned(); Logs.clear(); Lanes[Mine].pens[0].x.word -= 3; Message.gap[48] = 1701924; Twins.clear(); Pieces(L"どこにあるか分からない台詞です。", 0); Wait(true, 100);
+  Check(InkOf(Paper) > 200 && Logged("body off: ") && Logged("cleared=") && Logged("engine=gdi lost"), "the dialogue's numbers cannot be read: the reason is said, the line before goes from the reader");
+  for (const wchar_t *m : {L"もう一度最初から覚える\nための長い台詞です。", L"二つ目の台詞もここから\n始まって続きます。", L"三つ目の台詞もここから\n始まって続きます。"}) { if (Placed) break; Pieces(m, 0); Wait(true, 700); }
+  Pieces(L"見つけ直した後の台詞\nはまた隠れています。", 0); Check(Placed && InkOf(Paper) == 0, "and hidden again once they are found"); return Result();
+}
 static int Restarted(const std::string &mode) {
   char t[1200] = {}; GetEnvironmentVariableA("GDIBODY_LEARNED", t, sizeof t); Text = std::string(t) + ' '; Remembered = [] { return Text; };
   Step("#cfg glyphs=1 ", 0); Lanes.clear(); Wait(false, 60); Check(Logged("engine=gdi found") && Logged("engine=gdi ready"), "started again: ready before the first character");
+  if (mode == "pieces") { Wait(true, 60); Pieces(L"二度目の最初の台詞でも\n二行とも隠れます。", 1701924); Wait(true, 900); Check(InkOf(Paper) == 0 && Told("二度目の最初の台詞でも\n二行とも隠れます。"), "the first page of the second start: both rows hidden, told as one"); return Result(); }
   Wait(true, 60); Label(Plate, L"第一章　はじまりの朝", 10, 60); Check(InkOf(Plate) > 200, "a title is the game's");
   if (mode == "again") {
     Learned(); Logs.clear(); Type(L"目を開けると、そこは\n見知らぬ部屋/へや/でした。", 12);
@@ -94,6 +124,7 @@ int main(int argc, char **argv) {
     Check(EngineBody::Take("keptglyphs") && !Step("#cfg roles=0 embed=0 zh=1 glyphs=1 ", 0) && !In && !call(), "a layer that has the dialogue already keeps it: nothing is changed here");
     return Result();
   }
+  if (argc > 1 && !strcmp(argv[1], "numbers")) return TwoNumbers();
   if (argc > 1) return Restarted(argv[1]);
   Step("#cfg glyphs=1 ", 0); Lanes.clear(); if (argc == 1) { EngineBody::Owner = "keptglyphs"; Check(!Step("#cfg glyphs=1 ", 0) && !In && !call(), "it comes first while this one still looks: this one gives the import back"); EngineBody::Owner = nullptr; Lanes.clear(); }
   Step("#cfg glyphs=1 ", 0);

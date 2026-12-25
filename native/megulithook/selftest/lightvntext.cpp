@@ -78,6 +78,16 @@ static void Loaded() {
   Check(k.line == &line, "a short text shown at once where the dialogue stands is the loaded line"); k.frame(false, 1400, 3, &b); Check(k.said.empty() && !k.line, "neither it nor its plate is an option");
   b.stand(&line, 1000); Check(b.dialogue == &line && !b.takes(&line, hello[0], 2, false, 1010), "and its box the dialogue");
   for (const std::vector<Ink> *o : {&under, &right}) { Kept c; for (int f = 0; f < 3; f++) { c.box(hello, "a", &line); c.box(*o, "b", &second); c.frame(false, 1000 + f * 200, 3, &b); Check(!c.line, "with another under or beside it they are options"); } Check(c.said.size() == 2, "both of them"); }
+  // the save brings its boxes at the addresses of the scene before: the title of the chapter, or an empty box, is where the dialogue was
+  const Ink title = At(0x6f14, 50, 19, 28, 28, 30), first = At(0x3042, 140, 600, 28, 28, 30), hon = At(0x3053, 140, 603, 26, 24, 30);
+  Boxes r; r.drawn(&second, 15, true, 1000, &hon); r.drawn(&second, 15, false, 2000, &hon);
+  Check(!r.takes(&line, first, 31, false, 2016), "the dialogue stood there a frame ago"); r.drawn(&line, 31, false, 2016, &first); r.drawn(&second, 3, false, 2016, &title);
+  Check(r.dialogue == &line && r.begins(first), "another text shown at once at its address: the box where it stood is the dialogue");
+  Boxes u; u.drawn(&second, 15, true, 1000, &hon); u.drawn(&second, 15, false, 2000, &hon); u.drawn(&second, 3, false, 2016, &title);
+  Check(u.takes(&line, first, 4, false, 2016) && u.dialogue == &line, "also when the other text is drawn first");
+  Boxes c; c.drawn(&second, 15, true, 1000, &hon); c.drawn(&second, 15, false, 2000, &title); Check(c.dialogue == &second && c.begins(title), "lines shown at once in the middle of the box begin anywhere: with no other box there it stays the dialogue");
+  Kept e; e.box({first, first}, "a", &line, true); e.frame(false, 1000, 3, &r); Check(e.line == &line, "the line of a save in a box that typed another text before");
+  Kept n; for (int f = 0; f < 4; f++) { n.box({title}, "t", &line, true); n.frame(false, 1000 + f * 200, 3, &r); } Check(n.said.empty() && !n.line, "a typed text elsewhere is still no option");
   Kept far_; far_.box(name, "b", &plate); far_.frame(false, 1000, 3, &b); Check(!far_.line, "a text elsewhere is no line");
 }
 // the notice before the title: three centred rows of small letters, shown at once

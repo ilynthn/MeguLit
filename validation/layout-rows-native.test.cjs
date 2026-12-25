@@ -86,6 +86,10 @@ test('the game\'s own question over the line of such a game is seen after Escape
   assert.ok(back > 0 && back < 5000, 'the line stayed away when the question was answered: ' + back);
 });
 
+test('where Windows would draw its border round the game for such a session, none is taken and the helper is asked once', { skip: !windows, timeout: 400000 }, t => {
+  assert.deepEqual(replay(t).BORDER, { starts: 1, pictures: 0 });
+});
+
 test('on a page the line before stays on screen: only the new line\'s rows are sent', { skip: !windows, timeout: 400000 }, t => {
   const c = replay(t).PAGE;
   assert.equal(c.sent.rows.length, 1, JSON.stringify(c.sent));

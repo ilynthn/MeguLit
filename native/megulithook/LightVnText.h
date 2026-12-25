@@ -8,6 +8,8 @@
 //   - that place is kept from one start of the game to the next (LightVnBody.h Recall): until this run has a dialogue, any box that begins
 //     there is it, also one that shows its text at once. A box that comes in the dialogue's place is known at its first letter, before
 //     anything of it is on the screen;
+//   - a loaded save brings new boxes at once, no moment without the old ones: another text may stand at the dialogue's address now, a
+//     chapter's title or nothing. Text shown at once at that address and another place is not the dialogue, if a box begins where that did;
 //   - a page of its own (the notice before the title, a chapter's opening words) is no dialogue: it is shown at once, anywhere, in letters
 //     of any size. A sentence that is the only text on the screen is one (Card);
 //   - a box of small letters over the rows of the dialogue is a reading of it; every other box stays the game's.
@@ -32,22 +34,29 @@ struct Boxes {
   struct Box { size_t most = 0; unsigned long typed = 0, drawn = 0; bool back = false; };
   std::map<const void *, Box> all; const void *dialogue = nullptr;
   Ink rows{}; // the first letter of the dialogue, where it was last
-  bool begins(const Ink &i) const { // there too: a bracket's ink stands half a cell to the right of a letter's, a plate over a row away
+  Ink left{}; // where it was before its box showed a text at once at another place
+  const void *rival = nullptr; // a box that begins at `rows`, since the dialogue was drawn last
+  bool begins(const Ink &i) const { return begins(i, rows); }
+  static bool begins(const Ink &i, const Ink &rows) { // there too: a bracket's ink stands half a cell to the right of a letter's, a plate over a row away
     return rows.em > 0 && std::abs(i.em - rows.em) * 8 <= rows.em && std::abs(i.left - rows.left) < rows.em && std::abs(Middle(i.top, i.bottom) - Middle(rows.top, rows.bottom)) * 4 < rows.em * 3;
   }
   // a box begins to be drawn, `count` characters: is it the dialogue in a new box? Asked before its first letter is on the screen
   bool takes(const void *box, const Ink &first, size_t count, bool typing, unsigned long now) {
-    if (box == dialogue || !begins(first)) return false;
+    if (box == dialogue) return false;
+    const bool moved = left.em > 0 && begins(first, left); if (!moved && !begins(first)) return false;
     const auto held = all.find(dialogue); const bool away = dialogue && (held == all.end() || now - held->second.drawn >= Gone);
-    if (dialogue && !(away && (typing || count >= Long))) return false;
-    dialogue = box; Box &b = all[box]; b = Box(); b.typed = b.drawn = now; return true;
+    if (dialogue && !moved && !(away && (typing || count >= Long))) { rival = box; return false; }
+    left = Ink{}; dialogue = box; Box &b = all[box]; b = Box(); b.typed = b.drawn = now; return true;
   }
   // a save was loaded: its line shows whole in a new box, and it is the dialogue however short it is (Kept::line)
   void stand(const void *box, unsigned long now) { dialogue = box; Box &b = all[box]; b = Box(); b.typed = b.drawn = now; }
   // a box was drawn: n characters, still being typed or whole; the first of them
   void drawn(const void *box, size_t n, bool typing, unsigned long now, const Ink *first = nullptr) {
+    const bool held = box == dialogue; const void *other = held ? rival : nullptr; if (held) rival = nullptr;
     follow(box, n, typing, now, first);
     if (!first || box != dialogue) return;
+    if (typing) left = Ink{};
+    else if (held && rows.em > 0 && !begins(*first)) { if (other) { stand(other, now); return; } left = rows; }
     const Box &d = all[box]; if (!d.back || d.most >= Long || begins(*first)) rows = *first; // or a plate at the old dialogue's address
   }
   // this box is the dialogue, however its text came (QlieBody.h: a loaded message)
@@ -94,21 +103,21 @@ struct Card {
 // up with the last line is. A text that begins where the dialogue does is no option either, unless others are lined up with it or stand under it:
 // it is the line of a loaded save. The options stay the game's; their words and places go to the reader once they stand still.
 struct Kept {
-  struct Option { std::string text; long x, y, w, h; const void *box; Ink first; bool operator==(const Option &o) const { return text == o.text && x == o.x && y == o.y && w == o.w && h == o.h; } };
+  struct Option { std::string text; long x, y, w, h; const void *box; Ink first; bool typed; bool operator==(const Option &o) const { return text == o.text && x == o.x && y == o.y && w == o.w && h == o.h; } };
   enum : unsigned long { Still = 300 }; enum : size_t { Most = 8 };
   std::vector<Option> now, last, said; std::vector<std::pair<Option, long>> beside; unsigned long since = 0;
   const void *line = nullptr; // the box of a line that is up already, of the frame that is over
-  void box(const std::vector<Ink> &ink, const std::string &text, const void *of = nullptr) {
+  void box(const std::vector<Ink> &ink, const std::string &text, const void *of = nullptr, bool typed = false) { // typed: its box typed a text once, so it is no option; it may be the line
     if (ink.empty()) return; double l = ink[0].left, t = ink[0].top, r = ink[0].right, b = ink[0].bottom;
     for (const Ink &i : ink) { l = (std::min)(l, i.left); t = (std::min)(t, i.top); r = (std::max)(r, i.right); b = (std::max)(b, i.bottom); }
-    now.push_back({text, (long)l, (long)t, (long)(r - l + .5), (long)(b - t + .5), of, ink[0]});
+    now.push_back({text, (long)l, (long)t, (long)(r - l + .5), (long)(b - t + .5), of, ink[0], typed});
   }
   void find(const Boxes &boxes) {
     line = nullptr;
     for (const Option &o : now) {
       if (!boxes.begins(o.first)) continue;
       bool lone = true;
-      for (const Option &p : now) if (&p != &o && std::abs(p.first.em - o.first.em) * 8 <= o.first.em && // a plate stands above it, moved to the side
+      for (const Option &p : now) if (&p != &o && !p.typed && std::abs(p.first.em - o.first.em) * 8 <= o.first.em && // a plate stands above it, moved to the side
         (std::abs(p.first.left - o.first.left) * 2 < o.first.em || Middle(p.first.top, p.first.bottom) > Middle(o.first.top, o.first.bottom) - o.first.em * .75)) lone = false;
       if (lone) line = o.box;
     }
@@ -116,9 +125,10 @@ struct Kept {
   // a frame is over, `line` counts the dialogue's lines; true: `said` is another list than before
   bool frame(bool dialogue, unsigned long at, long line, const Boxes *boxes = nullptr) {
     auto stood = [&](const Option &o) { return std::find_if(beside.begin(), beside.end(), [&](const std::pair<Option, long> &b) { return b.first == o; }); };
-    if (dialogue) { std::vector<std::pair<Option, long>> up; for (const Option &o : now) { const auto b = stood(o); up.push_back({o, b == beside.end() ? line : b->second}); } beside = up; now.clear(); }
+    if (dialogue) { std::vector<std::pair<Option, long>> up; for (const Option &o : now) if (!o.typed) { const auto b = stood(o); up.push_back({o, b == beside.end() ? line : b->second}); } beside = up; now.clear(); }
     now.erase(std::remove_if(now.begin(), now.end(), [&](const Option &o) { const auto b = stood(o); return b != beside.end() && b->second != line; }), now.end());
     if (boxes) { find(*boxes); if (this->line) now.clear(); }
+    now.erase(std::remove_if(now.begin(), now.end(), [](const Option &o) { return o.typed; }), now.end());
     if (now.size() > Most) now.clear();
     if (!(now == last)) { last = now; since = at; }
     now.clear();

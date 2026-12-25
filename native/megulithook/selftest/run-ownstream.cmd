@@ -15,4 +15,5 @@ rem a game that draws its characters anew, and one with a seed: KeptGlyphs.h sta
 for %%M in (redraw seeded) do "%OUT%\keptglyphs.exe" %%M || exit /b 1
 rem the two that know no engine: the game is the other one's already
 "%OUT%\gdiglyphbody.exe" second || exit /b 1
+"%OUT%\gdiglyphbody.exe" numbers || exit /b 1
 "%OUT%\keptglyphs.exe" second run || exit /b 1

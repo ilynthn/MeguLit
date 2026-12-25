@@ -14,5 +14,5 @@ module.exports={
  },
  /* only once the script said it is in place in this build (core/profiles/index.cjs). Its places are where the game drew the
     characters: the window the script files describe (placement.scriptLayout) would only move the sentence off them */
- uncalibratedReady:{placement:{scriptLayout:false},hide:{preflight:false,drawsHidden:true,glyphTrial:false}},
+ uncalibratedReady:{source:{engineLinesFirst:true},placement:{scriptLayout:false},hide:{preflight:false,drawsHidden:true,glyphTrial:false}},
 };
