@@ -51,7 +51,7 @@ test('a BitBlt picture that stays the same while the screen moves is frozen and 
  assert.match(probe,/const int RecentMs=1000;/);
  assert.match(probe,/var now=DateTime\.UtcNow;Resumed\(now\);/,'a pause between ticks starts the counting again (self-tested in GameSceneProbe.SelfTest)');
  assert.match(cap,/c\.LastAt<=after\|\|\(now-c\.LastAt\)\.TotalMilliseconds>maxAgeMs\|\|/,'Recent: a print older than the caller allows is not given (self-tested in FreezeSelfTest)');
- assert.match(probe,/>1900&&seen>=3\)\{Settle\(\);return null;\}/,'sparse pictures: at least three after an input');
+ assert.match(probe,/>1900&&seen>=3&&\(askAt==DateTime\.MinValue\|\|wondering&&Answered\(now\)&&\(!askedBox\|\|!Due\(now\)\)\)\)\{Settle\(\);return null;\}/,'sparse pictures: at least three after an input');
  assert.match(bridge,/if\(!GameCapture\.FreezeSelfTest\(\)\)return 10;/);
 });
 
@@ -244,6 +244,30 @@ test('选项还在时，只有要找历史记录这类页面的游戏才继续�
  assert.match(bridge,/if\(options&&!looking\)return;/);
 });
 
+/* 2026-12-25 (3days（三天）, live): the scene probe saw the title screen and the save page over the line, and nothing was done about it */
+test('从剧本猜成整屏文字的游戏，引擎自己报台词在不在页上：回标题、开存档页照样收起台词；有种子的不变',()=>{
+ const game=(away,page)=>{let now=1000;const out=[],im=new Immersion(m=>out.push(m.dialogVisible),()=>now);im.flowGame=()=>true;im.awayWithoutLine=()=>away;im.enginePage=()=>page;im.engineDrew=()=>page===true;
+  im.configure({immersion:true,dialogDetection:'hook'});im.bind('game');im.source('ピ。','gdi','');return im;};
+ for(const hide of [im=>im.window(false,'window a page of the game over the line: box 100%',true),im=>im.scene(false,'scene changed 83%, box 43%')]){
+  const own=game(true,true);hide(own);assert.equal(own.visible,false,'画面整个换掉了');
+  own.source('これでよしっ！','gdi','');assert.equal(own.visible,true,'下一句照常出来');
+  for(const kept of [game(false,true),game(true,null)]){hide(kept);assert.equal(kept.visible,true,'有种子的、引擎什么都没报的不变');}
+ }
+});
+/* 2026-12-25 (S22, a cloud run): 「タイトルに戻りますか？」 was read again as it faded, and the look at the click that answered it ended */
+test('点掉确认框以后同一组选项又被认出一次：告诉原生侧这不是点击带来的新选项；换了句子再出现就算新的',()=>{
+ const {GalNative}=require('../core/gal-native.cjs'),{profileFor}=require('../core/profiles/index.cjs');
+ const sent=[],state={hookSequence:7},gal=Object.assign(Object.create(GalNative.prototype),{hooks:{profile:profileFor({engine:'softpal',exe:'Z:/no/game.exe'}),trace(){},state},state:{},send:m=>sent.push(m),artScan(){}});
+ const say=texts=>{gal.visualEvent({hookChoices:texts?{items:texts.map(text=>({text}))}:null});return sent.filter(m=>m.type==='choicePanel').at(-1);};
+ assert.deepEqual(say(['はい','いいえ']),{type:'choicePanel',visible:true});say(null);
+ assert.deepEqual(say(['はい','いいえ']),{type:'choicePanel',visible:true,again:true});say(null);
+ assert.deepEqual(say(['行く','行かない']),{type:'choicePanel',visible:true});say(null);
+ state.hookSequence=8;assert.deepEqual(say(['行く','行かない']),{type:'choicePanel',visible:true});
+ assert.match(read('native/GalWindowBridge.cs'),/looking=Scene\.Watches\(DateTime\.UtcNow,options\)/);
+ /* the options read again while they fade block a frame that was due: another one is taken, or nobody sees the title come up (S22) */
+ assert.match(read('native/GalWindowBridge.cs'),/retryCurrent:!watch\)&&!watch&&schedule\.Epoch==epoch\)lock\(Scene\)if\(Scene\.Due\(DateTime\.UtcNow\)\)ProbeFrames\.Confirm\(/);
+});
+
 /* 2026-12-25 (素晴らしき日々 live, a save loaded from the title screen right at its options): the way from the title to the load page was a new
    scene, no line ever ended it, and every capture stayed paused: the options were never looked at. */
 test('换了场景以后出来的是选项：没校准过的游戏继续找，找到就算这个场景结束；玩家自己打开的页面底下不找',()=>{
@@ -275,4 +299,19 @@ test('找选项的截图在换场景后不停；只截图的那一步不被忙�
  const locator=read('native/PageLocator.cs'),scan=locator.slice(locator.indexOf('CaptureSchedule.Use.NamedArt:'));
  const locked=scan.slice(0,scan.indexOf('brief:true'));
  assert.match(locked,/EvidenceCapture\.Read\(target,shot\)/);assert.doesNotMatch(locked,/OcrLock|Matches\(/,'read after the lock is given back');
+});
+
+/* 2026-12-25 云端实测 S28：从标题开新游戏，引擎说了三次「文字窗口回来了」，头一次阅读层看出上面盖着游戏的页面。那之后截图一直停着，
+   后两次没有人再看，旧的那句就画在序章的标题画面上，直到新句子出来。 */
+test('游戏的页面盖住台词以后，引擎又说文字窗口回来了：截图要重新开始，原生侧才看得出那还是不是这一句',()=>{
+ const {GalNative}=require('../core/gal-native.cjs'),{profileFor}=require('../core/profiles/index.cjs'),B=require('../core/engine-body.cjs');
+ const sent=[],hooks={profile:profileFor({engine:'advhd',exe:'Z:/no/game.exe'}),trace(){},now:()=>1e6,gamePid:()=>1,emit:m=>gal.visualEvent(m)};
+ const gal=Object.assign(Object.create(GalNative.prototype),{hooks,state:{},send:m=>sent.push(m),artScan(){}});
+ const last=()=>sent.filter(m=>m.type==='visualActivity').at(-1);
+ /* AdvHD 自己的层用 ToMe_DIALOG 报（AdvhdBody.h，HookBridge.cs 转成 hookDialog），别的层用 window= */
+ for(const window of [shown=>gal.visualEvent({type:'hookDialog',engine:'advhd',visible:shown}),shown=>B.receive(hooks,'ToMe_DRAWRUN engine=advhd window='+(shown?1:0))]){
+ window(false);assert.deepEqual([last().paused,last().covered],[true,true]);window(true);assert.deepEqual([last().paused,!!last().covered],[false,false]);
+ gal.visualEvent({type:'dialogScene',visible:false,page:true,box:true});assert.equal(last().paused,true);assert.equal(hooks.pageOver,true);
+ window(false);window(true);assert.deepEqual([last().paused,!!last().covered],[false,false],'有人看着');assert.equal(hooks.pageOver,false);
+ }
 });

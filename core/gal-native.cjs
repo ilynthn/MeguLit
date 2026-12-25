@@ -111,7 +111,7 @@ class GalNative {
       if(this.staleScene(message)){if(this.openedScene(message))this.send({type:'dialogSceneLine'});/* the probe looks at the picture afresh, so a menu over it is still seen */return;}
       /* the picture changed after a click, text window and all (native/GameSceneProbe.cs): the next line, or the game's menu over this one.
          The engine knows; a line it has not taken off its page is covered */
-      if(message.type==='scenePage'){const answer=this.scenePage(message);if(answer)this.send(answer);return;}
+      if(message.type==='scenePage'){const answer=this.scenePage(message);this.hooks.trace?.('scene page asked'+(message.over?' (a box)':'')+': '+(!answer?'nothing of the line':answer.type==='scenePage'?'over the line':'the next line'));if(answer)this.send(answer);return;}
       this.visualEvent(message);
       if(message.type==='sceneBack')return;
       if(message.type==='hookVisual'){this.controller.visual(message);return;}
@@ -524,16 +524,19 @@ class GalNative {
     if(m.bound===false||m.type==='gameClosed'){this.hooks.pageOver=false;this.backlogObserver=null;this.recoverHiddenScene=false;}
     if(m.type==='bound'||m.bound===false){
       clearTimeout(this.artScanTimer);
-      this.visualFlags={};this.visualPaused=this.visualCovered=false;this.visualPage=null;
+      this.visualFlags={};this.visualPaused=this.visualCovered=false;this.visualPage=null;this.engineWindow=undefined;
       if(this.controller)this.controller.lastVisualLine=null;
       this.lastCaptureLine=null;boundary=m.bound===true;
     }
-    if(m.bound===false||m.type==='bound')this.choicePanelVisible=false;
+    if(m.bound===false||m.type==='bound'){this.choicePanelVisible=false;this.choicePanelTexts=undefined;}
     if(Object.hasOwn(m,'hookChoices')){
       const visible=!!m.hookChoices?.items?.length;
       if(visible!==!!this.choicePanelVisible){
         this.choicePanelVisible=visible;
-        this.send({type:'choicePanel',visible});
+        /* the same options with no line since: they are what was there before the player's click, not what it brought (GameSceneProbe.Options) */
+        const texts=visible?JSON.stringify([this.hooks?.state?.hookSequence,m.hookChoices.items.map(x=>x?.text??x)]):'',again=visible&&texts===this.choicePanelTexts;
+        if(visible)this.choicePanelTexts=texts;
+        this.send({type:'choicePanel',visible,...(again&&{again:true})});
         /* options found on the picture end the scene the line was away for, as options the engine names do (choiceGroup below) */
         if(visible&&this.visualLooks){this.visualFlags.dialogScene=false;this.visualFlags.dialogBox=false;}
         if(!visible)this.captureChoices=null;
@@ -564,6 +567,12 @@ class GalNative {
         if(m.type==='dialogScene'){flags.dialogBox=!m.visible&&m.box===true;flags.dialogScene=!m.visible&&!flags.dialogBox;this.hooks.sceneAway=flags.dialogScene;/* core/engine-body.cjs comes */}
       }
     }
+    /* the engine's own text window is back (core/engine-body.cjs textWindow, or ToMe_DIALOG of its layer): the reader shows the line again, and the scene probe holds the picture
+       against the line's own once more (GameSceneProbe.Cover). A page or scene it saw before is over with that, or nobody would look: 2026-12-25, S28:
+       through the title into a new game the engine said it three times, and the last time the old line stood over the caption */
+    const own=m.type==='hookDialog'&&typeof m.visible==='boolean'&&(m.reason==='window'||m.reason!=='backlog'&&m.engine===this.hooks.profile?.engine&&require('./engine-body.cjs').asked(this.hooks.profile));
+    if(own)this.engineWindow=m.visible;
+    if(own&&m.visible){flags.dialogScene=flags.dialogBox=false;this.hooks.sceneAway=this.hooks.pageOver=false;this.hooks.pageCovers=null;}
     if(m.choiceGroup){flags.dialogScene=false;flags.dialogBox=false;flags.hookDialog=false;}
     /* 2026-12-18 cover mode (euphoria, right click hide/show): the line's own text seen back on the game's picture ends the scene
        probe's box hide, so the captures it paused run again */
@@ -596,7 +605,7 @@ class GalNative {
     const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox||flags.fullscreenMenu);
     /* the engine says that its text window is away (core/engine-body.cjs textWindow), whatever else is on the screen: a backlog that writes two
        names in a row passed for a group of options, and the return of the line for a new scene */
-    const covered=this.hooks?.engineBodyAway!==undefined;
+    const covered=this.hooks?.engineBodyAway!==undefined||this.engineWindow===false;
     /* the scene or the text window went, and options may be what came: the look for them keeps getting pictures (core/choice-look.cjs), except
        under a page of the game the player opened. 2026-12-25 (素晴らしき日々, a save loaded right at its options from the title screen): the way
        from the title to the load page was a new scene, no line ever ended it, and the options were never looked at */

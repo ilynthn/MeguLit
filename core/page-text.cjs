@@ -61,7 +61,9 @@ class PageText {
       if (parts >= 2 && confirmedAdvance?.()) return this.ended = true, { text: raw };
       if (parts >= 2) return this.ended = true, this.paging = true, { drop: 'page drawn again (' + parts + ' lines)' };
       /* One redrawn line ends an established page. ADV streams also resend the current line. */
-      if (newest && (k.length >= 6 || now - this.recent[lastPart].at < 650)) return this.ended = true, { drop: 'current line again' };
+      /* 2026-12-25 (an FVP game, a save loaded one line back): 「…………」, a line known from the game's script, 「…………」 again. The script's lines are not
+         kept here (display is empty after one), so the text is the newest of `recent` and still not the line that stands */
+      if (newest && !(!this.display && confirmedAdvance?.()) && (k.length >= 6 || now - this.recent[lastPart].at < 650)) return this.ended = true, { drop: 'current line again' };
       /* one earlier line alone again: the current line is another one, and it was shown only a moment ago */
       /* (only the line just before: a game started again from the title shows its first lines again, and they are read) */
       if (lastPart === this.recent.length - 2 && k.length >= 6 && now - this.recent[lastPart].at < REDRAW_MS &&
