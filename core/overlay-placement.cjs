@@ -150,7 +150,7 @@ class OverlayPlacement {
     /* 2026-12-25 (AdvHD): the line went on into a second row, a place known already, and the picture asked for its first row was taken all the
        same: the second row stood in it as something the game wrote there, and every one-row line had its translation far below for a minute */
     if (this.looking && this.looking !== key) { clearTimeout(this.lookTimer); this.looking = ''; }
-    if (had && Date.now() - had.at < OverlayPlacement.LookAgain || this.looking === key) return;
+    if (had && Date.now() - had.at < OverlayPlacement.LookAgain && !(had.doubt && text && !had.doubt.text.startsWith(text) && !text.startsWith(had.doubt.text)) || this.looking === key) return;
     clearTimeout(this.lookTimer); this.looking = key;
     let asks = 0;
     const look = async () => {
@@ -168,8 +168,10 @@ class OverlayPlacement {
       if (found && !vertical && !found.frame) { const same = [...known].filter(([k, n]) => n.message?.frame > foot - rects[0][3] * .5 && n.message.frame < foot + rects[0][3] * 1.5 && k.includes(this.client.join(','))).map(([, n]) => n.message.frame); if (same.length) found.frame = Math.max(foot + 1, ...same.slice(0, 1)) * ky; }
       if (known.size >= 12) known.delete(known.keys().next().value);
       const note = { at: Date.now(), top, foot, message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
-      if (!vertical && found) this.keepIcons(note, found.boxes.findIndex(b => b.icons), known);
-      if (!vertical) this.sceneryOut(note, known);
+      const icons = found ? note.message.rects[found.boxes.findIndex(b => b.icons)] : null;
+      if (!vertical && found) this.doubted(note, had, text);
+      if (!vertical && found) this.keepIcons(note, icons ? note.message.rects.indexOf(icons) : -1, known);
+      if (!vertical) this.sceneryOut(note, known, had);
       known.set(key, note);
       /* the second picture of a place, a minute later, is the next line's: this one stands already, its translation does not move under the player's
          eyes (2026-12-25, an AliceSoft game: 8 px up when the backlog was closed) */
@@ -192,12 +194,24 @@ class OverlayPlacement {
   /* 2026-12-25 (a QLIE game, its box is glass over a picture of fine lines): a piece of the picture behind the box was taken for something the game wrote under
      the line, and the translation went up over the box. What the game writes in its box (its menu) is there under every line: a thing that one of two pictures of
      the last minute has under the line and in the box, and the other one, whose line leaves that place free as well, has not, is the scene */
-  sceneryOut(note, known) {
+  sceneryOut(note, known, had /* the last picture of this place: doubted() went by it */) {
     const under = (a, b) => {
       if (!a.message?.frame || !b.message?.frame || Math.abs(a.message.frame - b.message.frame) > 2 || a.message.client.join() !== b.message.client.join()) return;
       a.message.rects = a.message.rects.filter(r => r[1] < Math.max(a.foot, b.foot) || r[1] >= a.message.frame || b.message.rects.some(o => o[0] < r[0] + r[2] && o[0] + o[2] > r[0] && o[1] < r[1] + r[3] && o[1] + o[3] > r[1]));
     };
-    for (const n of known.values()) if (note.at - n.at < OverlayPlacement.LookAgain) { under(note, n); under(n, note); }
+    for (const n of known.values()) if (n !== had && note.at - n.at < OverlayPlacement.LookAgain) { under(note, n); under(n, note); }
+  }
+  /* 2026-12-26 (the same QLIE game, a game loaded): the picture of a place, taken again when the backlog had just closed, had a piece of the page going away under
+     the line, and for the next minute every translation went up over the name. A thing that was not there the last time counts when the next line has it too */
+  doubted(note, had, text) {
+    if (!text || !had?.message?.frame || Math.abs(had.message.frame - note.message.frame) > 2 || had.message.client.join() !== note.message.client.join()) return;
+    const meets = (r, all) => all.some(o => o[0] < r[0] + r[2] && o[0] + o[2] > r[0] && o[1] < r[1] + r[3] && o[1] + o[3] > r[1]);
+    const rects = note.message.rects.filter(r => r[1] >= note.foot && r[1] < note.message.frame && !meets(r, had.message.rects) && !meets(r, had.doubt?.rects || []));
+    if (!rects.length) return;
+    note.message.rects = note.message.rects.filter(r => !rects.includes(r));
+    /* a scene that moves under every line is not asked about for ever */
+    const times = (had.doubt?.times || 0) + 1;
+    if (times < 4) note.doubt = { rects, text, times };
   }
   /* 2026-12-25 (徒花異譚（徒花异谭）, skipping): the row of icons under the lines goes dim while the game skips, the picture taken then shows no row, and the
      translation lay on the icons. Seen once in this window it is there under every line that stands over it */
