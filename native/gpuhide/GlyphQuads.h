@@ -119,7 +119,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   }
   if (!boxFrames) { if (!drawn) return; postAtFirst = post; boxSince = now; }
   if (drawn && boxFrames < 1000) boxFrames++;
-  const bool away = (!drawn && boxFrames >= 20 && now - boxSince >= 500) || (post && !postAtFirst) || otherText || (boxAway && strange);
+  const bool away = (!drawn && boxFrames >= 20 && now - boxSince >= 500) || (post && !postAtFirst) || otherText || (boxAway && strange) || (adds.on && drawn && adds.Covered(now));
   if (away != boxNext) { boxNext = away; boxAt = now; }
   if (away != boxAway && (!away || now - boxAt >= 100)) SayBox(away);
  }
@@ -247,7 +247,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   PageLineAdd(t, n, now); adds.Line(s, seq, now);
   if (log) log("LINE seq=%u n=%u", seq, n);
  }
- void Off() { n = 0; armedUntil = 0; adds.want.clear(); PageOff(); if (log) log("OFF"); }
+ void Off() { n = 0; armedUntil = 0; adds.want.clear(); for (auto &s : adds.said) s.hidden = -1; /* told again once the hide is back */ PageOff(); if (log) log("OFF"); }
 
  // A draw onto the back buffer that samples a render-target texture: remember where that texture lands on screen.
  void Composite(void *tex, const std::vector<Quad> &q) {

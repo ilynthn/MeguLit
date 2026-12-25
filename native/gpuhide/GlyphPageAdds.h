@@ -126,6 +126,8 @@ template <class Rect> struct PageAdds {
   for (auto &w : want) if (left < w.text.size() && Fits(w.text, open, left, proof)) openAt = grownAt ? grownAt : 1; // still being typed out
  }
 
+ // other text of the same sheet stands where the page did (a log, a menu), and no sentence came for it
+ bool Covered(unsigned now) const { return grows && said.empty() && !page.empty() && (want.empty() || now - want.back().at >= HoldMs); }
  bool Hold(unsigned now) const { return !openAt || now - openAt < HoldMs; }
  // For each character of a draw call: is it left out?
  std::vector<bool> Verdict(const Call &c, unsigned now) const {
