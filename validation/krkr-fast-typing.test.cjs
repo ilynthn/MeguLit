@@ -45,6 +45,8 @@ test('the next characters\' places are painted ahead while the game types a sent
    b.textPlacePage({awake:true,armed:true,engineRows:true,client:[1280,720],lines:[{id:'k:9',text:'三つ目はもう少し長い文です。',rects:boxes('三つ目はもう少し長い文です。',300)}]});
    await frames(2);return {during,second,after,missing:document.querySelectorAll('.sentence-text .megulit-unplaced').length};
   });
-  assert.deepEqual(got,{during:true,second:true,after:false,missing:0});
+  /* after: 2026-12-25 the room of the page's text stays once it is typed out, so that the next sentence is not cut for a frame; nothing is
+    painted in it and the press on it is the game's (interaction.js empty) */
+  assert.deepEqual(got,{during:true,second:true,after:true,missing:0});
  }finally{await browser.close();}
 });

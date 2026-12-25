@@ -309,7 +309,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   rubyEnabled=enabled;rubyRevision++;
   for(const row of layer.querySelectorAll('[data-menu-text]'))annotateMenuRow(row);
  };
- function remove(id,immediate){const it=items.get(id);if(!it)return;items.delete(id);if(it.pageKey)lockPage(it);if(immediate||it.dataset.controlLabel!==undefined){it.remove();return;}if(it.dataset.artId.startsWith('menu:')||it.dataset.speech!==undefined){it.remove();fitReadings();return;}it.classList.remove('is-shown');setTimeout(()=>{it.remove();if(it.querySelector('[data-menu-text]'))fitReadings();},500);}
+ function remove(id,immediate){const it=items.get(id);if(!it)return;items.delete(id);if(it.words)fitTexts();if(it.pageKey)lockPage(it);if(immediate||it.dataset.controlLabel!==undefined){it.remove();return;}if(it.dataset.artId.startsWith('menu:')||it.dataset.speech!==undefined){it.remove();fitReadings();return;}it.classList.remove('is-shown');setTimeout(()=>{it.remove();if(it.querySelector('[data-menu-text]'))fitReadings();},500);}
  function placePageTranslation(item, rows, layout, g, ink, shadow) {
   const font = layout.fontSize*g.k*look().scale;
   function block(text, x, y, width) {
@@ -342,6 +342,45 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    }
   });
  }
+ /* 2026-12-25 (CHAOS;HEAD（混沌之脑）: a chat log on the screen, its rows 7 px apart, each translation over the next row) the translation of
+    text the engine told of keeps off all the other text it told of. Where the place under its own words is taken it stands beside them:
+    on the right, on the left if only that side holds all of it, else on the wider side, as many whole rows as fit, and the wheel brings
+    the rest (interaction.js, as for the dialogue's translation) */
+ let fitting=false;
+ function fitTexts(){if(fitting)return;fitting=true;queueMicrotask(()=>{fitting=false;
+  const own=[...items.values()].filter(i=>i.isConnected&&i.words).sort((a,b)=>a.words.top-b.words.top||a.words.left-b.words.left),taken=own.flatMap(i=>i.words.rows.map(r=>({...r,item:i})));
+  const {x:dx,y:dy}=look(),gap=4;
+  for(const item of own){
+   const cn=item.querySelector(':scope>.megulit-art-cn[data-apart]');if(!cn)continue;
+   const {left,right,top,bottom,g}=item.words,set=(k,v)=>cn.style.setProperty(k,v,'important'),others=taken.filter(r=>r.item!==item);
+   for(const [k,v] of Object.entries(cn.place))set(k,v);
+   for(const k of ['max-height','overflow-y','overflow-wrap'])cn.style.removeProperty(k);
+   cn.removeAttribute('data-scroll');cn.removeAttribute('data-more');cn.removeAttribute('data-fade-top');
+   /* the characters themselves: the leading over the first line and under the last may reach into another text's place */
+   const ink=()=>{const n=document.createRange();n.selectNodeContents(cn);const r=n.getBoundingClientRect(),box=cn.getBoundingClientRect(),s=getComputedStyle(cn),lead=Math.max(0,(parseFloat(s.lineHeight)-parseFloat(s.fontSize))/2||0);return {left:r.left-dx,right:r.right-dx,top:box.top-dy+lead,bottom:box.bottom-dy-lead};};
+   const hits=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+   let box=ink();
+   /* it reaches a little into the text below: up by that much, as long as its characters stay under its own words */
+   const over=Math.max(0,...others.filter(r=>r.top>=bottom&&hits(box,r)).map(r=>box.bottom-r.top));if(over&&box.top-over>=bottom-.5){set('top',parseFloat(cn.style.top)-over+'px');box=ink();box.bottom-=.5;}
+   if(others.some(r=>hits(box,r))){
+    const line=parseFloat(getComputedStyle(cn).lineHeight)||1,size=parseFloat(getComputedStyle(cn).fontSize);
+    const sides=[true,false].map(onRight=>{
+     const near=others.filter(r=>r.top<bottom&&r.bottom>top&&(onRight?r.left>=right:r.right<=left)),from=onRight?right+size*.5:Math.max(g.left,...near.map(r=>r.right+gap)),to=onRight?Math.min(g.left+g.w,...near.map(r=>r.left-gap)):left-size*.5;
+     /* from the row above to the row below: over its own words, or in its way */
+     const column=others.filter(r=>r.left<Math.max(to,right)&&r.right>Math.min(from,left)),ceiling=Math.max(g.top,...column.filter(r=>r.bottom<=top).map(r=>r.bottom)),floor=Math.min(g.top+g.h,...column.filter(r=>r.top>=bottom).map(r=>r.top));
+     return {onRight,from,room:to-from,ceiling,height:floor-ceiling};});
+    const put=s=>{set('left',s.from+'px');set('width',Math.max(1,s.room)+'px');set('text-align',s.onRight?'left':'right');set('overflow-wrap','anywhere');
+     const need=cn.scrollHeight;return {need,whole:s.room>=size*6&&need<=s.height+1};};
+    let side=sides.find(s=>put(s).whole);const whole=!!side;side??=sides[0].room>=sides[1].room?sides[0]:sides[1];
+    const {need}=put(side),height=whole?need:Math.max(1,Math.floor((side.height+1)/line))*line;
+    set('top',Math.max(side.ceiling,Math.min((top+bottom-height)/2,side.ceiling+side.height-height))+'px');
+    if(!whole){set('text-align','left');set('max-height',height+'px');set('overflow-y','auto');cn.setAttribute('data-scroll','');}
+   }
+   b.gameFit?.refreshScroll?.(cn);
+   taken.push({...ink(),item});
+  }
+  window.__megulitHitRegionsRefresh?.(true);
+ });}
  /* an item read again (OCR art scan: a poem growing line by line, a better read) is replaced in place, without a new fade */
  function show(m){
   const old=items.get(m.id),hadCn=!!old?.querySelector('.megulit-art-cn');if(old){items.delete(m.id);old.remove();}
@@ -399,6 +438,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    }
    top=Math.min(top,g.top+r.y*g.k);bottom=Math.max(bottom,g.top+(r.y+r.h)*g.k);left=Math.min(left,g.left+r.x*g.k);right=Math.max(right,g.left+(r.x+r.w)*g.k);
   }
+  if(m.source==='engine'&&!menu)item.words={left,right,top,bottom,g,rows:rows.map(r=>({left:g.left+r.x*g.k,right:g.left+(r.x+r.w)*g.k,top:g.top+r.y*g.k,bottom:g.top+(r.y+r.h)*g.k}))};
   /* 2026-11-13 (user: openings bilingual for every game, "译文设计和特效要尽量和原文一样"): the second line takes the drawn
      line's look as PageLocator read it (ink colour, halo, size, centred or flush left) and sits right under it (above it
      when the line is low on the screen); the item fades in and out with the line. A foreign group (the game drew the line
@@ -532,8 +572,10 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    });
    if(shown){const jaEl=item.querySelector('.megulit-art-ja');if(jaEl)cn.style.top=(parseFloat(jaEl.style.top)+(low?-size*1.45:rowH*1.2))+'px';}
    /* E540: the translation that arrives after its line fades in on its own */if(old&&!hadCn)cn.classList.add('is-late');item.append(cn);
+   if(item.words&&!shown&&!side&&!under){cn.dataset.apart='';cn.place=Object.fromEntries(['left','top','width','text-align'].map(k=>[k,cn.style.getPropertyValue(k)]));}
   }
   if(old)item.classList.add('is-shown');layer.append(item);items.set(m.id,item);if(!old)requestAnimationFrame(()=>item.classList.add('is-shown'));
+  if(item.words)fitTexts();
   if(menu){
    const heading=item.querySelector('[data-menu-heading]');
    if(heading){

@@ -52,7 +52,7 @@ const DOMAINS={
  'page.rowContinues':{bool:true,layer:'game'},
  'page.newestWaits':{bool:true,layer:'game'},
  'page.lineWithoutWait':{bool:true,layer:'game'},
- 'page.engineRowsFit':{bool:true,layer:'game'},'page.rowsAsTyped':{bool:true,layer:'game'},
+ 'page.engineRowsFit':{bool:true,layer:'game'},'page.rowsAsTyped':{bool:true,layer:'game'},'page.halfAddedBelow':{bool:true,layer:'game'},
  'page.oldLineRuby':{bool:true,layer:'game'},
  'page.lineAhead':{bool:true,layer:'game'},
  'page.pageVerdict':{bool:true,layer:'game'},

@@ -14,6 +14,11 @@ const fs = require('node:fs'), path = require('node:path');
 const { rectsToClient } = require('./compositor-host.cjs');
 const { frameScale } = require('./glyph-place.cjs');
 
+/* what the engine told of the line's text box, in client px: the lower edge of what stands over it, its own lower edge, its right edge */
+function edges(m, client) {
+  const to = (x, y) => rectsToClient({ ...m, rects: [[x, y, 0, 0]] }, client[0], client[1])[0];
+  return { ...Object.fromEntries(['over', 'foot'].filter(k => m[k] > 0).map(k => [k, to(0, m[k])[1]])), ...(m.box?.[2] > 0 && { side: to(m.box[0] + m.box[2], 0)[0] }) };
+}
 class OverlayPlacement {
   constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false } = {}) {
     this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
@@ -262,7 +267,7 @@ class OverlayPlacement {
       if (m.nameRow && Array.isArray(m.nameRow.rects))
         this.rows({ id: id + '.name', text: m.nameRow.text, rects: rectsToClient({ ...m, rects: m.nameRow.rects }, this.client[0], this.client[1]) });
       if (m.engine !== 'gpu') this.rows({ id, text, rects: this.current && !this.current.fallback && this.current.id === id ? this.current.rects : null, /* N2System reports a paragraph once, however long it stays: its page follows the window to full screen */canvas: (m.reproject || m.engine === 'n2system') && m, vertical: m.vertical === true, ...(style.emBox ? { emBox: style.emBox } : {}),
-        ...Object.fromEntries(['over', 'foot'].filter(k => m[k] > 0).map(k => [k, rectsToClient({ ...m, rects: [[0, m[k], 0, 0]] }, this.client[0], this.client[1])[0][1]])) });
+        ...edges(m, this.client) });
     }
   }
   /* 2026-11-21 (owner, ファタモルガーナの館 two-row page: the line above went undrawn once the reader moved on, the new one sat on the first
@@ -278,7 +283,7 @@ class OverlayPlacement {
       E.delete(l.id); E.set(l.id, right); if (E.size > 60) E.delete(E.keys().next().value); }
     const bitmap = retainedBitmap && Number.isSafeInteger(l.bitmapPage);
     if (bitmap && this.bitmapPage !== l.bitmapPage) { P.length = 0; this.bitmapPage = l.bitmapPage; }
-    const entry = { id: l.id, text: l.text, rects: l.rects, ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.canvas && { canvas: l.canvas }), ...(l.vertical === true && { vertical: true }), ...(l.emBox > 0 && { emBox: l.emBox }), ...(l.over > 0 && { over: l.over }), ...(l.foot > 0 && { foot: l.foot }) };
+    const entry = { id: l.id, text: l.text, rects: l.rects, ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.canvas && { canvas: l.canvas }), ...(l.vertical === true && { vertical: true }), ...(l.emBox > 0 && { emBox: l.emBox }), ...(l.over > 0 && { over: l.over }), ...(l.foot > 0 && { foot: l.foot }), ...(l.side > 0 && { side: l.side }) };
     const at = P.findIndex(x => x.id === l.id);
     if (at >= 0) P[at] = entry;
     else { const bottom = P.length ? Math.max(...P.flatMap(x => x.rects.filter(ok).map(r => r[1] + r[3]))) : -Infinity;
@@ -331,7 +336,7 @@ class OverlayPlacement {
   // would stretch the page, and emitting another source line would replay it.
   reprojectRows() {
     const [sw, sh] = this.client;
-    const rows = this.rowPage.map(row => ({ ...row, rects: OverlayPlacement.sane(rectsToClient(row.canvas, sw, sh), this.client) }));
+    const rows = this.rowPage.map(row => ({ ...row, ...edges(row.canvas, this.client), rects: OverlayPlacement.sane(rectsToClient(row.canvas, sw, sh), this.client) }));
     if (rows.some(row => !row.rects || !row.rects.every(Boolean))) return;
     this.rowPage = rows;
     const active = rows.find(row => row.id === this.current?.id);
@@ -656,7 +661,7 @@ class OverlayPlacement {
     if (m.type === 'hookGpuPage' && !m.awake && this.engineSeen && this.engineAlone()) return;
     const [cw, ch] = this.client, kx = m.sw > 0 && cw ? cw / m.sw : 1, ky = m.sh > 0 && ch ? ch / m.sh : kx;
     const elsewhere = !m.armed && !!m.awake && o.replaced === true;
-    const lines = m.awake && (m.armed || o.retainedBitmap) ? m.lines.map(l => ({ id: l.id, text: l.text, rects: l.rects.slice(0, [...l.text].length).map(r => r ? [Math.round(r[0] * kx), Math.round(r[1] * ky), Math.round(r[2] * kx), Math.round(r[3] * ky)] : null), ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.vertical === true ? { vertical: true } : {}), ...(l.emBox > 0 ? { emBox: l.emBox } : {}), ...(l.over > 0 ? { over: Math.round(l.over * ky) } : {}), ...(l.foot > 0 ? { foot: Math.round(l.foot * ky) } : {}) })) : [];
+    const lines = m.awake && (m.armed || o.retainedBitmap) ? m.lines.map(l => ({ id: l.id, text: l.text, rects: l.rects.slice(0, [...l.text].length).map(r => r ? [Math.round(r[0] * kx), Math.round(r[1] * ky), Math.round(r[2] * kx), Math.round(r[3] * ky)] : null), ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.vertical === true ? { vertical: true } : {}), ...(l.emBox > 0 ? { emBox: l.emBox } : {}), ...(l.over > 0 ? { over: Math.round(l.over * ky) } : {}), ...(l.foot > 0 ? { foot: Math.round(l.foot * ky) } : {}), ...(l.side > 0 ? { side: Math.round(l.side * kx) } : {}) })) : [];
     const out = elsewhere ? { type: 'textPlacePage', awake: true, armed: false, elsewhere: true, lines: [], client: this.client.slice() }
       : { type: 'textPlacePage', awake: m.awake, armed: m.armed, ...(o.engineRows ? { engineRows: true } : {}), ...(o.retainedBitmap ? { retainedBitmap: true } : {}), own: m.own, ownRects: m.ownRects, lines, client: this.client.slice() };
     const key = JSON.stringify(out);

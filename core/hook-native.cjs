@@ -2232,20 +2232,24 @@ class HookNative{
   P.saw(text,layer,this.now(),rec?.engine,rec?.line);
   /* 2026-12-24 (a Majiro game nobody calibrated, cloud run): the lines of its backlog were held and the reader stepped aside for them (undrawn). Back on the line, the
      engine drew that line again and its text did not come a second time: neither the game nor the reader showed it */
-  if(layer==='engine'&&this.lineUnreadable&&this.state?.hookSource&&require('./drawn-proof.cjs').covers(HookNative.flat(text),HookNative.flat(this.state.hookSource))){this.lineUnreadable=false;this.trace('the engine draws the line read last again: the reader is back');this.notify({hookLineUnreadable:false});}
+  if(layer==='engine'&&(this.lineUnreadable||this.asideTimer)&&this.state?.hookSource&&require('./drawn-proof.cjs').covers(HookNative.flat(text),HookNative.flat(this.state.hookSource))){this.keepLine();if(this.lineUnreadable){this.lineUnreadable=false;this.trace('the engine draws the line read last again: the reader is back');this.notify({hookLineUnreadable:false});}}
   const h=P.take(text);if(!h||h.serial!==this.serial)return;
   this.trace('source drawn ('+layer+'): the held line is shown chars='+h.text.length);
   this.deliverSource(h.text,h.origin,'',0,{...h.authority,drawnBy:layer});
  }
- /* true: no layer has seen the game draw this line; it waits, and a line shown before it leaves the reader (the page moved on) */
+ /* true: no layer has seen the game draw this line; it waits, and a line shown before it leaves the reader (the page moved on).
+    Not at once: the text comes before its draw on every click (2-25 ms here, up to half a second on a slow machine), and the whole page
+    blinked out and back with each line (2026-12-25, recorded at 60 frames/s: 4-7 frames). It leaves once a draw of the new line is overdue */
  undrawn(text,origin,authority){
   const P=this.drawnProof||(this.drawnProof=new (require('./drawn-proof.cjs').DrawnProof)());
   if(P.layerFor(text,this.now())||P.unproven(text)||P.blind)return false;
   P.hold({text,origin,authority,serial:this.serial});
   this.trace('source held: no layer has seen the game draw this line chars='+text.length);
-  if(this.state?.hookSource&&HookNative.flat(this.state.hookSource)!==HookNative.flat(text)&&!this.lineUnreadable){this.lineUnreadable=true;this.notify({hookLineUnreadable:true});}
+  if(this.state?.hookSource&&HookNative.flat(this.state.hookSource)!==HookNative.flat(text)&&!this.lineUnreadable&&!this.asideTimer)
+   this.asideTimer=setTimeout(()=>{this.asideTimer=null;if(P.held&&this.state?.hookSource&&!this.lineUnreadable){this.lineUnreadable=true;this.notify({hookLineUnreadable:true});}},require('./drawn-proof.cjs').DRAW_AFTER_MS);
   return true;
  }
+ keepLine(){clearTimeout(this.asideTimer);this.asideTimer=null;}
  /* サクラノ詩: a sentence, and 0.5 s later, without a click, the next one under it. The two are read as one line, for a game nobody calibrated:
     where the picture says the places (layoutFor), the first half is on the reader's page only as part of that line; where the engine reports them
     (core/engine-body.cjs) the rows stand by themselves, and only what came without a click belongs to the line before */
@@ -2418,7 +2422,7 @@ class HookNative{
   {const spoken=EngineLines.spoken(this,text);if(spoken!==text){if(!spoken.trim())return;text=spoken;}}
   if(!engine&&!nativeLine&&(origin||'live')==='live'){const line=require('./engine-body.cjs').whole(this,text);if(line!==text){/* the engine's own record of its page: drawn, and no row of three is half of it */authority={...authority,drawnBy:'engine'};this.trace('the rest of a message: its whole line chars='+text.length+'->'+line.length);text=line;try{this.originalTextFor(text,authority);}catch{}}}
   if(require('./drawn-proof.cjs').waits(this,origin,engine,nativeLine,authority)&&this.undrawn(text,origin,authority))return;
-  this.drawnProof?.release();
+  this.drawnProof?.release();this.keepLine();
   if(!engine&&!nativeLine&&(origin||'live')==='live'&&selectedHook(authority)&&this.krkrChars?.n>0&&this.krkrChars.pid===this.gamePid()&&
      DrawnPieces.of(this,ENGINE_DRAW)?.stream(text,origin,authority))return;
   if(!engine&&!nativeLine&&origin==='history'&&DrawnPieces.of(this,ENGINE_DRAW)?.history())return;
@@ -3121,7 +3125,7 @@ class HookNative{
   // Launch can bind the Lua token before Reader's asynchronous profile lookup reaches this hook
   if(this.textPath instanceof require('./artemis-session.cjs').ArtemisSession)tasks.push(attempt(()=>this.textPath.stop()));
   tasks.push(attempt(()=>draw?.stop()).then(()=>{if(this.engineDraw===draw)this.engineDraw=null;}));
-  tasks.push(attempt(()=>{this.probing=false;if(this.lineUnreadable){this.lineUnreadable=false;this.notify({hookLineUnreadable:false});}this.layoutHold(false);if(this.state?.scriptSource)this.notify({scriptSource:false});if(this.state?.embedTranslating)this.notify({embedTranslating:false});clearTimeout(this.skipBurst?.settle);clearTimeout(this.skipBurst?.cap);this.skipBurst=null;this.skipKey=false;if(this.state?.hookSourcePreview)this.notify({hookSourcePreview:false});this.pageReset();this.krkrChars=null;this.islandSources.clear();this.islandDraw=null;this.islandDraws=[];this.islandDelivered=0;clearTimeout(this.islandTimer);clearTimeout(this.sourceTimer);clearTimeout(this.sourceDeadline);this.sourceDeadline=null;this.pendingSource=null;this.verified=false;this.retryAt=0;this.attempt=0;this.markerKey='';this.waitTarget=null;}));
+  tasks.push(attempt(()=>{this.probing=false;this.keepLine();if(this.lineUnreadable){this.lineUnreadable=false;this.notify({hookLineUnreadable:false});}this.layoutHold(false);if(this.state?.scriptSource)this.notify({scriptSource:false});if(this.state?.embedTranslating)this.notify({embedTranslating:false});clearTimeout(this.skipBurst?.settle);clearTimeout(this.skipBurst?.cap);this.skipBurst=null;this.skipKey=false;if(this.state?.hookSourcePreview)this.notify({hookSourcePreview:false});this.pageReset();this.krkrChars=null;this.islandSources.clear();this.islandDraw=null;this.islandDraws=[];this.islandDelivered=0;clearTimeout(this.islandTimer);clearTimeout(this.sourceTimer);clearTimeout(this.sourceDeadline);this.sourceDeadline=null;this.pendingSource=null;this.verified=false;this.retryAt=0;this.attempt=0;this.markerKey='';this.waitTarget=null;}));
   // Even failed control revocation must request and await the owned helper's shutdown.
   // HookBridge checks game exit and releases the hide layers before its final stdout drain (up to 2 s).
   if(old)this.stoppingBridge={child:old,pid:this.pid,started:this.started};

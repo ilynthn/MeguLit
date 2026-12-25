@@ -157,7 +157,7 @@ async function rubyOn(browser,fit,[cw,ch,em,step]=[20,20,20,28]){
   b.textPlacePage({awake:true,armed:true,engineRows:true,client:[1280,720],lines:[line('krkr:1',prev,500),line('krkr:2',cur,500+step)]});
   await new Promise(r=>setTimeout(r,1200));
   const s=document.querySelector('.megulit-hook-reader .sentence-text:not(.megulit-old-line)');
-  return {placed:document.body.classList.contains('megulit-placed'),bases:[...s.querySelectorAll('.megulit-ruby-base')].map(n=>({w:n.textContent,size:parseFloat(getComputedStyle(n,'::before').fontSize),top:n.getBoundingClientRect().top+parseFloat(getComputedStyle(n,'::before').top)}))};},[fit,cw,ch,em,step]);
+  return {placed:document.body.classList.contains('megulit-placed'),bases:[...s.querySelectorAll('.megulit-ruby-base')].map(n=>({w:n.textContent,size:parseFloat(getComputedStyle(n,'::before').fontSize),high:parseFloat(getComputedStyle(n,'::before').fontSize)*(new DOMMatrix(getComputedStyle(n,'::before').transform)).d,top:n.getBoundingClientRect().top+parseFloat(getComputedStyle(n,'::before').top)}))};},[fit,cw,ch,em,step]);
  await page.close();return out;
 }
 test('draw.placedRubyFit off keeps the player\'s reading size over the row above (main); on fits the readings between the rows',{skip:!chromium,timeout:60000},async()=>{
@@ -167,9 +167,9 @@ test('draw.placedRubyFit off keeps the player\'s reading size over the row above
   assert.ok(off.placed&&on.placed,JSON.stringify({off,on}));assert.equal(off.bases.length,3);assert.equal(on.bases.length,3);
   /* the row above ends at 520, the line's glyphs start at 528 */
   for(const r of off.bases){assert.equal(r.size,10,'off: rubyScale 0.5 of 20 px '+JSON.stringify(r));assert.ok(r.top<520,'off: printed over the row above '+JSON.stringify(r));}
-  for(const r of on.bases){assert.ok(r.size<10&&r.size>=6,'on: smaller '+JSON.stringify(r));assert.ok(r.top>=519,'on: between the rows '+JSON.stringify(r));}
+  for(const r of on.bases){assert.ok(r.high<10&&r.high>=5&&r.size>=8,'on: less high, not small '+JSON.stringify(r));assert.ok(r.top>=519,'on: between the rows '+JSON.stringify(r));}
   /* 22 px text in boxes of 35 px, one under the other: the row above ends at 528.5, the line's characters start at 541.5 */
   const close=await rubyOn(browser,true,[22,35,22,35]);assert.equal(close.bases.length,3);
-  for(const r of close.bases){const above=r.top-r.size-528.5,below=541.5-r.top;assert.ok(above>=1.5&&above>below&&below>=-1.5,'free under the row above, beside its own characters '+JSON.stringify(r));}
+  for(const r of close.bases){const above=r.top-r.high-528.5,below=541.5-r.top;assert.ok(above>=1.5&&above>below&&below>=-1.5,'free under the row above, beside its own characters '+JSON.stringify(r));}
  }finally{await browser.close();}
 });
