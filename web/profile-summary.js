@@ -193,7 +193,7 @@ const settingNames = {
  'page.coveredByPage':'游戏的回想、设置页盖住对话框时收起当前句',
  'placement.unplacedKeepsSize':'没拿到位置的句子沿用这部游戏的字号',
  'page.pageVerdict':'页面未就绪时按引擎上报判断原文是否由游戏画出',
- 'draw.placedRubyFit':'原位注音放不下时缩小到两行之间',
+ 'draw.placedRubyFit':'原位注音放不下时压扁到两行之间',
  'draw.krkrAnyPackage':'没有 xp3 的吉里吉里游戏也接入引擎层',
  'draw.krkrStdcall':'旧版吉里吉里 2（TJS2 2.25 之前）接入引擎层',
  'draw.krkrStrings':'一次画出的整串字逐字定位',

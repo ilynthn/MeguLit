@@ -248,7 +248,7 @@
     .megulit-subtitle-drag-guide { position:fixed;box-sizing:border-box;border:2px dashed var(--theme-primary,#e0495a);background:transparent;pointer-events:auto;touch-action:none;cursor:var(--mg-cursor-move,move);z-index:2147481000; }
     .megulit-subtitle-drag-guide[hidden] { display:none!important; }
     [data-gal-drag].megulit-dragging { background:var(--theme-primary,#e0495a)!important; color:#fff!important; border-color:transparent!important; }
-    .sentence-text .megulit-ruby-base[data-megulit-reading]::before { content:attr(data-megulit-reading); position:absolute; left:calc(50% - var(--megulit-ruby-trailing-space,0px)/2 + var(--megulit-ruby-offset-x,0px) + var(--megulit-ruby-row-x,0px)); top:calc(var(--megulit-ruby-top,0px) - var(--megulit-ruby-lift,calc(.22em - var(--megulit-ruby-offset-y,0px)))); transform:translate(-50%,-100%); font-size:var(--megulit-ruby-actual-size,max(6px,var(--megulit-ruby-scale,.52em))); line-height:1; font-weight:var(--megulit-jp-weight,400); white-space:nowrap; pointer-events:none; letter-spacing:var(--megulit-ruby-letter-spacing,0em); margin-left:calc(var(--megulit-ruby-letter-spacing,0em)/2); text-shadow:var(--megulit-gal-shadow,0 1px 2px #000e); }
+    .sentence-text .megulit-ruby-base[data-megulit-reading]::before { content:attr(data-megulit-reading); position:absolute; left:calc(50% - var(--megulit-ruby-trailing-space,0px)/2 + var(--megulit-ruby-offset-x,0px) + var(--megulit-ruby-row-x,0px)); top:calc(var(--megulit-ruby-top,0px) - var(--megulit-ruby-lift,calc(.22em - var(--megulit-ruby-offset-y,0px)))); transform:translate(-50%,-100%) scaleY(var(--megulit-ruby-flat,1)); transform-origin:50% 100%; font-size:var(--megulit-ruby-actual-size,max(6px,var(--megulit-ruby-scale,.52em))); line-height:1; font-weight:var(--megulit-jp-weight,400); white-space:nowrap; pointer-events:none; letter-spacing:var(--megulit-ruby-letter-spacing,0em); margin-left:calc(var(--megulit-ruby-letter-spacing,0em)/2); text-shadow:var(--megulit-gal-shadow,0 1px 2px #000e); }
     body.megulit-gal-bound [data-gal-reader-container] > :not([data-gal-reader-container]):not(.sentence-window):not(.megulit-cn-dialog):not(.word-image-preview-portal):not(.megulit-native-mask):not(.megulit-backlog):not(.megulit-box-deco):not(.megulit-cover-frame):not(.megulit-cover-grips):not(.megulit-mode-veil):not(.mg-bubble) { display:none!important; }
     body.megulit-gal-bound [data-gal-reader-container] { transform:none!important; perspective:none!important; filter:none!important; opacity:1!important; isolation:auto!important; contain:none!important; will-change:auto!important; mix-blend-mode:normal!important; z-index:auto!important; }
     .megulit-native-mask { position:fixed!important; z-index:10!important; pointer-events:none!important; user-select:none!important; max-width:none!important; margin:0!important; padding:0!important; border:0!important; opacity:1!important; filter:none!important; }
@@ -340,6 +340,7 @@
     if(page.length)return page;
     const one=document.querySelector('.sentence-text');return one?[one]:[];
   }
+  const RUBY_FLAT=.7; // how flat a reading gets before it becomes smaller
   function paint(tokens,sentence=document.querySelector('.sentence-text'),all=true) {
     if(!sentence){if(all)clearRuby();return;}
     sentence.classList.toggle('megulit-furigana',!!preferences.furigana);
@@ -437,12 +438,13 @@
        is typed the later characters have no box yet, but their words already stand on the game's places. They are measured there, so the one
        reading size is that of the whole sentence from its first character on */
     const standing=placed&&chars.find(c=>!c.classList.contains('megulit-unplaced'));
-    /* 2026-12-25 (NScripter, a row typed character by character: 9.4 px, then 10.1 when the second word came): a word the game has given no
-       place yet stands in the text flow, where its room says nothing. Until all of them are placed the line counts on the distance this
-       game keeps between two rows, and it stays at the size it began with */
-    const fitted=placed&&window.MeguLitProfile?.get?.('draw.placedRubyFit',false)===true;let waiting=false;
+    /* a word the game has given no place yet stands in the text flow, where its room says nothing: it is measured when it has one */
+    const fitted=placed&&window.MeguLitProfile?.get?.('draw.placedRubyFit',false)===true;
+    /* how far a character's ink reaches above and below the middle of its line, as a part of the font size: the same characters every time */
+    const inkOf=(weight,name,text)=>{canvas.font=weight+' 100px '+name;const m=canvas.measureText(text),base=(m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2;return {up:(m.actualBoundingBoxAscent-base)/100,down:(m.actualBoundingBoxDescent+base)/100};};
+    let kanji=null,kana=null;
     for(const node of bases){
-      if(fitted&&standing&&!node.__megulitOrigin){waiting=true;continue;}
+      if(fitted&&standing&&!node.__megulitOrigin)continue;
       const first=node.firstElementChild,waits=standing&&node.offsetWidth>0&&first.classList.contains('megulit-unplaced'),style=getComputedStyle(waits?standing:first),rect=node.getBoundingClientRect(),glyph=waits?rect:first.getBoundingClientRect();
       const baseFont=parseFloat(style.fontSize)||16;
       const trailing=parseFloat(style.letterSpacing)||0,scale=rect.width/(node.offsetWidth||1)||1;
@@ -457,7 +459,7 @@
       const rowIndex=rows.length?rowOf(glyph):0,previous=rows[rowIndex-1];
       // Keep the Y offset independent of line height and constrain it to the space between the outlined glyphs.
       const space=previous?(boxTop-previous.bottom)/scaleY:Infinity;
-      let font=Math.max(6,baseFont*preferences.rubyScale);
+      let font=Math.max(6,baseFont*preferences.rubyScale),flat=1;
       const maxLift=Math.max(minGap,space-minGap-font);
       const rest=Math.min(Math.max(minGap+travel,baseFont*.22),maxLift);
       const rowOffset=(Number(String(preferences.rubyRowOffsets||'').split(',')[rowIndex])||0)*(parseFloat(root.getPropertyValue('--megulit-ruby-unit'))||1);
@@ -475,18 +477,23 @@
          can belong to an earlier sentence of the page. draw.placedRubyFit: only for a game whose profile asks for it. */
       /* 2026-12-23: a page line stands on the game's rows too (island-page.js settle); there the readings always take that room */
       if (fitted || !placed && sentence.closest('.megulit-island-rows')) {
-        /* the room is measured between the rows' font boxes: a box can be taller than its font (2026-12-22 TyranoScript: 27 px text on
-           34 px boxes left 5 px between the boxes and 12 px between the text) */
-        const cur = rows[rowIndex], fill = cur?.height > 0 && cur.em > 0 ? Math.min(1, cur.em / cur.height) : 1;
-        /* 2026-12-25 (640x480, 20 px boxes on 33 px rows: 10.1 px readings became 9.7 px when the row above them was typed):
-           the game's own places say where the row above ends. The characters on the screen are asked only without them */
-        const drawn = placed ? bridge.placedRowAbove?.(glyph.top, glyph.height, fill) : null, above = drawn ?? (previous ? previous.bottom : -Infinity);
-        const slack = glyph.height * .04, low = above - slack + Math.max(1, strokeGap), high = glyph.top + glyph.height * (1 - fill) / 2 + slack;
-        if (Number.isFinite(above) && boxTop - (lift + font) * scaleY < low) {
-          /* never the whole room (2026-12-24, 22 px text on 35 px rows: a 12 px reading in 13 px read as part of the row above): a
-             fifth of it stays free, most of that under the row above, so the reading belongs to its own characters */
-          font = Math.max(6, Math.min(font, (high - low) * .8 / scaleY));
-          lift = (boxTop - high + Math.max(0, high - low - font * scaleY) * .25) / scaleY;
+        /* 2026-12-25 (cloud runs: 12.7 px readings on a sentence of one row, 6 px on the next one of two rows; one row without room made every
+           reading of its sentence small, and a second half that came on the next row shrank the first half's): a reading has the size the player
+           chose on every sentence. Only the words of a row without that much room above them give way, and they stay as wide as they can: they
+           are set flatter, and smaller only past that. The room is the clear space between the ink of the two rows, on the game's own places
+           (the characters on the screen are asked only without them) */
+        kanji??=inkOf(style.fontWeight,style.fontFamily,'国花見鬱');kana??=inkOf(400,family,'がじりょぱ');
+        const em=baseFont*scaleY,middle=(glyph.top+glyph.bottom)/2,high=middle-kanji.up*em,edge=placed?Math.max(0,bridge.gameArea?.()?.top||0):-Infinity;
+        const row=placed?bridge.placedRowAbove?.(glyph.top,glyph.height,2*kanji.down*em/glyph.height):null,above=row??(previous?previous.center+kanji.down*previous.em:-Infinity),low=Math.max(above,edge);
+        const tall=(kana.up+kana.down)*font*scaleY,room=high-low,inkTop=boxTop-(lift+(.5+kana.up)*font)*scaleY;
+        /* never the whole room (22 px text on 35 px rows: readings that filled it read as part of the row above): what is left free is mostly
+           under the row above. A narrow gap leaves a pixel over the word */
+        const free=above>=edge?Math.max(em*.06,Math.min(room*.2,room-6)):1;
+        if (Number.isFinite(low) && inkTop < low + free*.75) {
+          const share=Math.max(0,Math.min(1,(room-free)/tall)),size=share<RUBY_FLAT?Math.max(Math.min(font,8),font*share/RUBY_FLAT):font;
+          flat=Math.max(.5,Math.min(1,share*font/size));font=size;
+          const left=Math.max(Math.min(em*.06,free),(room-tall*share)*(above>=edge?.25:.5));
+          lift=(boxTop-high+left)/scaleY-(.5-kana.down)*font*flat;
         }
       }
       /* E396 (群友: 按行微调 X) this row's own horizontal offset, added to the global X */
@@ -495,25 +502,17 @@
       node.style.setProperty('--megulit-ruby-lift',lift+'px');
       canvas.font=font+'px '+family;
       items.push({node,reading,left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
-        top:glyph.top,height:glyph.height,scaleY,boxTop,lift,font,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
+        top:glyph.top,height:glyph.height,scaleY,boxTop,lift,font,flat,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
         limitLeft,limitRight,priority:node.childElementCount});
     }
-    // One reading size for the whole sentence (user: 一样大最好): the smallest that fits any of its rows.
-    let common=Math.min(...items.map(i=>i.font));
-    if(fitted&&items.length){
-      const pitch=bridge.placedRowPitch?.(items[0].height)||0,row=rows[0],key=[sentence.textContent,parseFloat(getComputedStyle(standing||items[0].node.firstElementChild).fontSize),preferences.rubyScale].join('|'),held=sentence.__megulitRubyHeld;
-      if(held?.key===key)common=Math.min(common,held.font);
-      else if(waiting){
-        const fill=row?.height>0&&row.em>0?Math.min(1,row.em/row.height):1;
-        if(pitch)common=Math.max(6,Math.min(common,(pitch-items[0].height*(fill-.08)-Math.max(1,strokeGap))*.8/items[0].scaleY));
-      }
-      sentence.__megulitRubyHeld=waiting||held?.key===key?{key,font:common}:null;
-    }
-    for(const i of items){i.width*=common/i.font;i.font=common;}
+    // One reading size for the whole sentence (user: 一样大最好): the smallest that fits any of its rows. With draw.placedRubyFit it is the
+    // player's size already, and a word without room gives way alone.
+    if(!fitted){const common=Math.min(...items.map(i=>i.font));for(const i of items){i.width*=common/i.font;i.font=common;}}
+    for(const i of items)if(i.flat<1)i.node.style.setProperty('--megulit-ruby-flat',String(i.flat));else i.node.style.removeProperty('--megulit-ruby-flat');
     /* 2026-12-25 (NScripter, 26 px text on y 16 of the picture: the upper half of its readings was cut off) nothing is shown over the game's
        picture: a reading that would pass its upper edge comes down to it, takes the room left over its own characters, and at 6 px stays
        inside the picture even where that room is less. Only the readings that pass the edge; every other one is where it was */
-    if(placed){const area=bridge.gameArea?.(),edge=Math.max(0,area?.top||0);
+    if(placed&&!fitted){const area=bridge.gameArea?.(),edge=Math.max(0,area?.top||0);
      for(const i of items){
       if(i.boxTop-(i.lift+i.font)*i.scaleY>=edge)continue;
       const font=Math.max(6,Math.min(i.font,(i.top+i.height*.04-edge)/i.scaleY));
