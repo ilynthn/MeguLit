@@ -234,7 +234,8 @@ module.exports={
      The layout is kept on this PC beside the calibration (data/config/auto-profiles/<exe key>.layout.json), never uploaded.
      false = the kernel: the hide is on from the first line and the reader places the line as before */
   calibrateThenHide:false,
-  /* a line the engine gave no places for is drawn at the size of the lines that had them (web/reader/modules/text-place.js); false = the reader's own size */
+  /* a line the engine gave no places for is drawn at the size of the lines that had them (web/reader/modules/text-place.js), and drawn at all
+     when its original is hidden (core/overlay-placement.cjs lineCame); false = the reader's own size */
   unplacedKeepsSize:false,
  },
  page:{
