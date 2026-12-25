@@ -61,5 +61,6 @@ test('what the watch says of a game it could not read at once is in the launch l
  const exe=path.join(root,'game.exe'),said=[],child=Object.assign(new EventEmitter(),{stdout:new EventEmitter(),kill(){}});fs.writeFileSync(exe,'');
  await require('../core/start-hold.cjs').arm({root,exes:[exe],trace:(stage,x)=>said.push([stage,x]),spawn:()=>{setImmediate(()=>child.stdout.emit('data','ready\r\n'));return child;}});
  child.stdout.emit('data','note 44 unread 5 for 31 ms\r\n44\r\n');
- assert.deepEqual(said,[['start-hold-note',{note:'44 unread 5 for 31 ms'}],['start-hold',{pid:44,held:true}]]);
+ child.emit('exit',1);
+ assert.deepEqual(said,[['start-hold-note',{note:'44 unread 5 for 31 ms'}],['start-hold',{pid:44,held:true}],['start-hold-over',{code:1}]]);
 });

@@ -26,7 +26,7 @@ async function watch({root,bits,exes,trace,spawn}){
  if(!fs.existsSync(launcher)||!fs.existsSync(dll))return null;
  let child;try{child=spawn(launcher,['--hold',dll,String(SECONDS),...exes],{windowsHide:true,stdio:['ignore','pipe','ignore']});}
  catch(error){trace('start-hold-failed',{error:error.code||'spawn'});return null;}
- let running=true,rest='';
+ let running=true,stopped=false,rest='';
  await new Promise(resolve=>{
   const timer=setTimeout(resolve,READY_MS),done=()=>{clearTimeout(timer);resolve();};
   child.stdout?.on('data',data=>{
@@ -34,8 +34,9 @@ async function watch({root,bits,exes,trace,spawn}){
    for(const line of lines){const m=/^(\d+)( failed)?$/.exec(line);if(m)trace('start-hold',{pid:Number(m[1]),held:!m[2]});else if(line==='ready')done();else if(line.startsWith('note '))trace('start-hold-note',{note:line.slice(5,120)});}
   });
   child.once('error',error=>{running=false;trace('start-hold-failed',{error:error.code||'spawn'});done();});
-  child.once('exit',()=>{running=false;done();});
+  /* the watch is over before MeguLit ended it: a game that starts now is not held, and the log says so */
+  child.once('exit',code=>{running=false;if(!stopped)trace('start-hold-over',{code});done();});
  });
- return ()=>{if(running)try{child.kill();}catch{}};
+ return ()=>{stopped=true;if(running)try{child.kill();}catch{}};
 }
 module.exports={wanted,arm};
