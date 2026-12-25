@@ -92,7 +92,7 @@ struct TextLayer {
   /* the layout call: the hook first, then the engine takes the words, 10 characters of 30 pixels to a row */
   void Say(const char *id, const char *text, int count, const char *reading = nullptr, int readings = 0) {
     char key[24]; if (reading) ArtemisLines::Ruby(reading);
-    ArtemisBody::Name(key, id, (uintptr_t)this); ArtemisLines::Piece((uintptr_t)this, id, key, text); ArtemisLines::Word((uintptr_t)this, id, key, text, "");
+    ArtemisBody::Name(key, id, (uintptr_t)this); if (!*id) strcpy_s(key, "5.1"); /* the alpha of a nameless layer is set through its object, tested below */ ArtemisLines::Piece((uintptr_t)this, id, key, text); ArtemisLines::Word((uintptr_t)this, id, key, text, "");
     Lay(count, readings);
   }
   void Word(const char *id, const char *text, int count, const char *reading, int readings) {
@@ -194,7 +194,7 @@ static void LineTests()
   more.Clear(); more.Say("5.1", "\u5144\u5f1f", 2); Wait(); Check(Told(L"ToMe_UNITYLINE cells").find(L",5144;") != std::wstring::npos, "and a word without kana");
   more.Clear(); Wait(); wire.clear(); other.Say("7.1", "\u3053\u308c\u306f", 3); Wait(); Check(wire.empty(), "on another layer they are not"); other.Clear(); }
   /* the next start of the game: nothing is known but what the last one kept */
-  auto start = [&](const char *kept) { ArtemisLines::Asked = 0; LinesHide = false; Frames(); ArtemisLines::Forget(); Forget(); layers.clear(); GameSets("5.1", "255"); ArtemisLines::LineId[0] = 0; ArtemisLines::LineWhole = ArtemisLines::KeptReady = false;
+  auto start = [&](const char *kept) { ArtemisLines::Asked = 0; LinesHide = false; Frames(); ArtemisLines::Forget(); Forget(); layers.clear(); GameSets("5.1", "255"); ArtemisLines::LineId[0] = 0; ArtemisLines::LineSeen = ArtemisLines::LineWhole = ArtemisLines::KeptReady = false;
     EngineLearned::Told().clear(); wire.clear(); if (kept) ArtemisLines::Remembered(kept); ArtemisLines::Asked = 2; LinesHide = true; Frames(); };
   start(nullptr); Check(Told(L"ToMe_UNITYLINE known").empty(), "the first start: no layer is known");
   { TextLayer first(100, 500); first.Say("5.1", "\u3053\u308c\u306f", 3); Wait(); Check(layers["5.1"] == "255" && Told(L"ToMe_UNITYLINE cells").empty(), "a caption or a line: the game's own");
@@ -203,6 +203,11 @@ static void LineTests()
   start("#learned artemis v=1 line=5.1 whole=1"); Check(!Told(L"ToMe_UNITYLINE known").empty(), "the next start: the layer is known before its first line");
   { TextLayer next(100, 500); next.Say("5.1", "\u3053\u308c\u306f", 3); Check(layers["5.1"] == "0", "its first line is hidden from its first frame"); Wait();
   Check(Told(L"ToMe_UNITYLINE cells").find(L",3053;") != std::wstring::npos && Told(L"ToMe_UNITYLINE cells").find(L"\t0\t1\t1\t30") == std::wstring::npos && layers["5.1"] == "0", "and told, never as the game's own"); next.Clear(); }
+  /* an older build: the layer of the lines has an empty name, and is known by that */
+  start(nullptr); { TextLayer first(100, 500); first.Say("", "\u6b21\u306e\u6587\u3067\u3059\u3002", 6); Wait(); first.Clear(); first.Say("", "\u307e\u305f\u8aad\u3081\u308b\u3002", 6); Wait();
+  Check(Told(L"ToMe_DRAWRUN engine=artemis learned") == L"ToMe_DRAWRUN engine=artemis learned v=1 line=- whole=1", "a layer without a name is kept as one"); first.Clear();
+  ArtemisLines::Forget(); TextLayer again(100, 500); wire.clear(); again.Say("", "\u3053\u308c\u306f", 3); Wait(); Check(Told(L"ToMe_UNITYLINE cells").find(L",3053;") != std::wstring::npos, "begun again in the same run: three characters without a mark are its first line"); again.Clear(); }
+  start("#learned artemis v=1 line=- whole=1"); { TextLayer next(100, 500); next.Say("", "\u3053\u308c\u306f", 3); Wait(); Check(!Told(L"ToMe_UNITYLINE known").empty() && Told(L"ToMe_UNITYLINE cells").find(L",3053;") != std::wstring::npos, "and at the next start"); next.Clear(); }
   start("#learned artemis v=1 line=5.1"); Check(Told(L"ToMe_UNITYLINE known").empty(), "a line of the file cut short is not taken");
   ArtemisLines::Asked = 0; LinesHide = false; Frames(); Following = false;
   Lines = nullptr; LinesDue = nullptr; Forget(); layers.clear();

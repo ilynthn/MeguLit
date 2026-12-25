@@ -210,11 +210,12 @@ static void Ruby(const char *text) { NextReading = Asked || ArtemisBody::Followi
 static uintptr_t Line = 0; // the layer of the line last told
 static char LineId[24] = ""; // and its name: a save loaded makes the layer anew under it
 static bool LineWhole = false; // it sets its pages whole
+static bool LineSeen = false; // LineId holds a name: an older build's layer of the lines has an empty one (ArtemisBody.h)
 /* the layer the lines stand in: what it says is the line, whatever it says. Known by its name before its first sentence too (2026-12-25, cloud
    run: a quick load without a reset; the sentence of the save was read in this run, and passed for the game's log of it) */
-static bool Known(const Page &p) { return p.sentences || LineId[0] && !strcmp(p.id, LineId); }
-static bool Whole(const char *id) { return LineWhole && LineId[0] && !strcmp(id, LineId); }
-/* The name is kept from one start of the game to the next (EngineLearned.h, `v=1 line=<id> whole=1`): 「これは」 was the first line of a new game;
+static bool Known(const Page &p) { return p.sentences || LineSeen && !strcmp(p.id, LineId); }
+static bool Whole(const char *id) { return LineWhole && LineSeen && !strcmp(id, LineId); }
+/* The name is kept from one start of the game to the next (EngineLearned.h, `v=1 line=<id> whole=1`, - for the empty one): 「これは」 was the first line of a new game;
    nothing told it from a caption, so the game drew it and the reader drew it again beside it (2026-12-25, cloud run). ArtemisLayers.h finds the name
    in the control file, on its own thread; Frame takes it over on the game's. */
 static char Kept[24] = "";
@@ -224,17 +225,17 @@ static void Remembered(const char *line) {
   if (KeptReady || strncmp(line, head, sizeof(head) - 1)) return;
   const char *id = line + sizeof(head) - 1, *end = strchr(id, ' ');
   if (!end || end == id || end - id >= (int)sizeof(Kept) || strcmp(end, tail)) return;
-  strncpy_s(Kept, id, end - id); KeptReady = true;
+  strncpy_s(Kept, id, end - id); if (!strcmp(Kept, "-")) Kept[0] = 0; KeptReady = true;
 }
 static void Recall(bool began) { // began: the reader asks for the lines from here on, MeguLit started anew beside the running game too
-  const bool taken = KeptReady && !LineId[0];
-  if (taken) { strcpy_s(LineId, Kept); LineWhole = true; }
+  const bool taken = KeptReady && !LineSeen;
+  if (taken) { strcpy_s(LineId, Kept); LineWhole = LineSeen = true; }
   if (taken || began && Whole(LineId)) Msg::Log("ToMe_UNITYLINE known");
 }
 static void Keep(const Page &p) {
-  if (p.sentences < 2 || p.pace.typist || !p.id[0]) return; // one sentence can be a caption's
+  if (p.sentences < 2 || p.pace.typist) return; // one sentence can be a caption's
   for (const char *c = p.id; *c; c++) if (!isalnum((unsigned char)*c) && !strchr("_-.,:;", *c)) return;
-  EngineLearned::Say("artemis", std::string("v=1 line=") + p.id + " whole=1");
+  EngineLearned::Say("artemis", std::string("v=1 line=") + (p.id[0] ? p.id : "-") + " whole=1");
 }
 // The layout call, before the engine takes the piece. `name`: the layer as ArtemisBody calls it
 static void Piece(uintptr_t object, const char *id, const char *name, const char *text) {
@@ -332,7 +333,7 @@ static void Look(ULONGLONG now) {
     if (!body->pace.Hides()) Gone(L"line", ToldLine);
   }
   if (!ready) return;
-  Lost = false; Line = body->object; strcpy_s(LineId, body->id); LineWhole = !body->pace.typist; Remember(body->text); Keep(*body);
+  Lost = false; Line = body->object; strcpy_s(LineId, body->id); LineSeen = true; LineWhole = !body->pace.typist; Remember(body->text); Keep(*body);
   GetClientRect(ArtemisBody::Window, &client);
   if (!Placed) { Placed = true; Msg::Log(L"ToMe_ENGINE_TEXT engine=artemis lines client=%dx%d scaled=%d em=%d first=%ls", (int)client.right, (int)client.bottom, scaled, (int)em, cells[0].c_str()); }
   if (client.right > 0 && client.bottom > 0) Tell(L"line", ToldLine, body->pace.page, hidden, scaled ? client.right : 1, scaled ? client.bottom : 1, (int)std::lround(em), -1, cells);
