@@ -19,7 +19,7 @@ const ALIASES={'bgi':'bgi','ethornell':'bgi','bgi/ethornell':'bgi','yuris':'yuri
 /* 2026-12-10 seed engine folders the adapter names apart from the library's engine names (tools/megulit-adapter/engines.cjs ALIAS):
    The Seed/nitropak/ is the library's "Nitroplus (NPA)" */
 ALIASES.nitropak='nitroplus';
-Object.assign(ALIASES,{wolf:'wolf',wolfrpg:'wolf',wolfrpgeditor:'wolf',dxlib:'dxlib',ddsystem:'ddsystem',bootup:'ddsystem',lightvn:'lightvn','light.vn':'lightvn',horkeye:'horkeye',med:'med',luca:'luca',lucasystem:'luca',rugp:'rugp',ages:'rugp',silky:'silky'/* only what the engine side says (native/megulithook/SilkyBody.h): the library's "Silky's" is a family, and its older programs stay as they are */});/* the library's names (services/original-engines/registry.cjs) */
+Object.assign(ALIASES,{wolf:'wolf',wolfrpg:'wolf',wolfrpgeditor:'wolf',dxlib:'dxlib',ddsystem:'ddsystem',bootup:'ddsystem',lightvn:'lightvn','light.vn':'lightvn',horkeye:'horkeye',med:'med',keptglyphs:'keptglyphs',luca:'luca',lucasystem:'luca',rugp:'rugp',ages:'rugp',silky:'silky'/* only what the engine side says (native/megulithook/SilkyBody.h): the library's "Silky's" is a family, and its older programs stay as they are */});/* the library's names (services/original-engines/registry.cjs) */
 Object.assign(ALIASES,{rgss:'rgss',rgss1:'rgss',rgss2:'rgss',rgss3:'rgss',rgss13:'rgss',rpgmakerxp:'rgss',rpgmakervx:'rgss',rpgmakervxace:'rgss',rpgmakervxxp:'rgss'});
 /* program names many unrelated games share: they count as a weak sign only */
 const GENERIC_EXE=new Set(['game.exe','bgi.exe','siglusengine.exe','advhd.exe','malie.exe','cs2.exe','start.exe','launcher.exe','system.exe','reallive.exe','krkr.exe','krkrz.exe','tvpwin32.exe','nscripter.exe','nscr.exe','gamepro.exe','main.exe','play.exe','run.exe','setup.exe','config.exe','avg32.exe','avg3216d.exe','avg3217d.exe','sys4.exe','system4.exe','livemaker.exe','windows.exe','nw.exe','ruby.exe','soft.exe','pal.exe','renpy.exe','python.exe','cmvs32.exe','cmvs64.exe','cmvs.exe','siglusengine_steam.exe']);
@@ -221,9 +221,11 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
     engine with no block, and a running program whose engine nobody knows (input.exe), get that part alone. */
  /* a skeleton seed that knows this game by its name only, while the running exe is none of the builds it was measured with (a trial, a
     new release): once the engine side says it found this build's own text layout (input.layoutReady), nothing measured on the other
-    build decides, and the seed's values go in under the advice. */
+    build decides, and the seed's values go in under the advice.
+    2026-12-25: not where an archive or script print says this copy holds the data the seed was made from (only its program is another file). */
  const named=game?.seed&&!seedVersion&&(game.settings?.source?.versionMatch??s.source.versionMatch)==='prints'?require('./seed.cjs').versionFor({exeSha256:input.exeSha256,gameKey:game.key,prints:input.versionPrints||copyPrints(input),fallback:true}):null;
- const layoutDecides=!!game?.seed&&game.status==='skeleton'&&!seedVersion&&!named&&!!eng?.uncalibratedReady&&input.advice!==false&&/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))&&!game.match.exeSha256.includes(input.exeSha256),
+ const layoutDecides=!!game?.seed&&game.status==='skeleton'&&!seedVersion&&!named&&!!eng?.uncalibratedReady&&input.advice!==false&&/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))&&!game.match.exeSha256.includes(input.exeSha256)&&
+  !hit.why.some(w=>w==='script'||w==='pack'),
   otherBuild=layoutDecides&&input.layoutReady===engine;
  if(otherBuild){s=merge(s,clone(game.settings||{}));layers.push('seed-other-build');}
  const uncalibrated=(!game||otherBuild)&&!seedVersion&&!relayDiff,advice=uncalibrated&&(eng||input.exe)?[require('./uncalibrated.cjs'),input.advice!==false&&(typeof eng?.uncalibrated==='function'?eng.uncalibrated(input):eng?.uncalibrated)].filter(part=>plain(part)&&Object.keys(part).length):[];

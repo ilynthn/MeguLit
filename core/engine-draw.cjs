@@ -340,6 +340,7 @@ class UiTracker{
    const hidden=rec.hidden===true,speech=group==='menu:talk',shown=(hidden||speech)&&/^#[0-9a-f]{6}$/i.test(rec.color||'')?rows.map(r=>({...r,color:rec.color})):rows;
    const sig=JSON.stringify([rec.text,shown,rec.localizationKey,hidden,rec.emb||0]);if(this.items.get(key)===sig)return out;this.items.set(key,sig);
    out.push({type:'artText',id:key,visible:true,source:'engine',role,text:String(rec.text||'').replace(/\n/g,''),rows:shown,sw:rec.sw,sh:rec.sh,...(hidden?{originalHidden:true}:{}),
+    /* the engine told the item's box, not its glyphs: no reading can be set over a word of it */...(role==='choice'&&!rec.rects?.length?{boxOnly:true}:{}),
     ...(rec.localizationKey&&{localizationKey:rec.localizationKey}),...(typeof rec.sel==='boolean'?{selected:rec.sel}:{}),...(rec.beside===true?{beside:true}:{}),
     /* what a character says, in rows the game keeps drawn (core/alice-draw.cjs): one text, gone with the game's */...(speech?{speech:true}:{}),
     /* emb: the game drew MeguLit's text there, the reader keeps only its look-up copy */...(rec.emb?{embedded:true}:{})});

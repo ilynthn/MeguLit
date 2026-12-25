@@ -295,7 +295,7 @@ test('不认识的版本：观察器报 off 后整套建议撤回，页面和注
  assert.deepEqual(now(),keys.map(()=>true));
  D.receive(h,P+'off: no typewriter routine');
  const kernel=Profiles.profileFor({});
- assert.deepEqual(now(),keys.map(k=>Profiles.get(kernel,k,null)));
+ assert.deepEqual(now(),keys.map(k=>k==='page.oldLineRuby'||Profiles.get(kernel,k,null)),'the readings of earlier sentences are every uncalibrated game\'s');
  /* what every uncalibrated game gets (core/profiles/uncalibrated.cjs) stays: the run goes on as such a game */
  assert.match(h.profile.layers,/engine-uncalibrated/);assert.equal(Profiles.get(h.profile,'source.drawnOnly',null),true);
  /* a profile made again later in the same run (the self-check with its layers) keeps it so; another run of the game asks again */

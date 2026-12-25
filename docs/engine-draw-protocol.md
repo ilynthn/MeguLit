@@ -5,7 +5,7 @@
 ## 记录：ToMe_CHARS（向后兼容的扩展）
 
 ```
-ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] [role=R] [id=I] [box=x,y,w,h] [sel=0|1] [emb=0|1|2] [ruby=...] [bitmap=N [painted=01..]] [em=px] [dir=v] [gone=1] text=...
+ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] [role=R] [id=I] [box=x,y,w,h] [sel=0|1] [emb=0|1|2] [ruby=...] [bitmap=N [painted=01..]] [em=px] [dir=v] [of=N] [gone=1] text=...
 ```
 
 旧字段不变（见 `core/text-paths.cjs` 头注释）。新字段都可选，顺序固定，缺省 = 旧行为：
@@ -105,6 +105,7 @@ Wolf RPG Editor、LiveMaker、DDSystem、Light.vn、HorkEye、MED、QLIE、Luca 
 ## 和离线差分（diff-maker）的约定
 
 - 记录日志：内核把每条解析通过的 ToMe_CHARS 原样写进 `logs/engine-draw.log`（`<ISO 时间> <记录>`，同一条 64 条内只记一次，4 MB 轮换），探针从这里取
+- `of=N`：这份 UI 快照共有几项（网页类引擎，只有一项时不写）。藏起来的项等齐了才一次交给阅读层，和已画的一样就什么都不动
 - `text` 为空只出现在空快照（`box=0,0,0,0`，`id=<组>:`）；其他 UI 记录 text 必有，KiriKiri / RPG Maker 的 UI 记录都带 id
 
 差分制作读探针上传的 `ToMe_CHARS` 记录：按 `role` 分台词和 UI；UI 项按 `(role, id, text)` 去重；`box` 用来在截图上框出按钮。差分里给台词的替换数据就是上面的 `{k, ruby, zh}` 列表

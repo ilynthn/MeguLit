@@ -29,6 +29,8 @@
 const flat=s=>String(s||'').replace(new RegExp('[\\s'+String.fromCharCode(0x200b,0x1f)+']+','g'),'');
 /* how long a draw stands for a line that comes after it (a hook that fires once the engine has drawn) */
 const SEEN_MS=3000;
+/* and how long the draw of a line may follow its text: until then the line before it stays in the reader (HookNative.undrawn) */
+const DRAW_AFTER_MS=600;
 /* so many lines in a row that no layer saw: the armed layer cannot see this game draw */
 const BLIND=2;
 /* does this read as a sentence of a message box: every row of it has Japanese (a script's file name or an operator does not), and it has a
@@ -94,4 +96,4 @@ function waits(hook,origin,engine,nativeLine,authority){
  const selected=(hook.state?.hookThreads||[]).find(t=>t&&t.selected===true);
  return !!selected&&selected.embeddable!==true;
 }
-module.exports={DrawnProof,waits,covers,glyphsDraw,readsAsLine,flat};
+module.exports={DRAW_AFTER_MS,DrawnProof,waits,covers,glyphsDraw,readsAsLine,flat};

@@ -49,10 +49,12 @@
     '.megulit-anchor-window.megulit-page-fresh .megulit-page-lines{display:none!important}',
     '.megulit-anchor-window.megulit-page-fresh:not(.megulit-anchor-center) .megulit-page-lines{display:none!important}',
     '.megulit-anchor-window.megulit-game-rows .sentence-text{white-space:nowrap!important}' +
+    /* 2026-12-25: the line's own newline does not break a second time where the game's row break stands (gal.js keeps newlines with a stronger rule): two rows stood three apart, the first above the text box */
+    'body.megulit-gal-bound .sentence-window.megulit-anchor-window.megulit-game-rows:not(.megulit-rows-predicted) .sentence-text[data-megulit-native-breaks]{white-space:nowrap!important}' +
     '.megulit-anchor-window.megulit-rows-predicted .sentence-text{white-space:normal!important;max-width:var(--megulit-centre-width)!important;margin-left:auto!important;margin-right:auto!important}', /* a line on the game's rows breaks where the game broke it, nowhere else */ /* dialogue lines never carry the dimmed page above them (2026-11-20 user: the old lines covered the screen) */
     'body.megulit-placed .megulit-place-window .megulit-ruby-base{position:absolute!important;display:block!important;margin:0!important;padding:0!important}',
     'body.megulit-placed .megulit-place-window .megulit-ruby-base:not(:has(.char-token:not(.megulit-unplaced)))::before{visibility:hidden}',
-    'body.megulit-placed .megulit-place-window .megulit-ruby-base[data-megulit-reading]::before{transform:translate(-50%,-100%) scaleX(var(--megulit-cell-ruby-scale,1))}',
+    'body.megulit-placed .megulit-place-window .megulit-ruby-base[data-megulit-reading]::before{transform:translate(-50%,-100%) scale(var(--megulit-cell-ruby-scale,1),var(--megulit-ruby-flat,1))}',
     'body.megulit-placed .megulit-place-window .char-token{scale:var(--megulit-cell-scale,1) 1;transform-origin:left center}',
     'body.megulit-placed .megulit-place-window .char-token{position:absolute!important;display:block!important;margin:0!important;padding:0!important;text-align:center!important;white-space:pre!important;letter-spacing:0!important;text-indent:0!important;pointer-events:auto}',
     'body.megulit-placed .megulit-place-window .char-token.megulit-unplaced{display:none!important}',
@@ -389,6 +391,8 @@
   };
   // An armed page that shows more than one of its lines.
   const severalLines = () => !!page?.armed && page.awake && page.lines.filter(l => l.rects.some(Boolean) && !(isName(l) && profileOn('placement.translationAboveFirst'))).length > 1;
+  /* where the game's own buttons are on the screen: a press there is the game's, also where a translation found no other place (interaction.js) */
+  b.gameButtonBoxes = () => buttons.rects.length ? buttons.rects.map(mapper(buttons.client)).filter(Boolean) : [];
   function placeBand(win, sentence, area, text) {
     /* `text`: the window's own data names the first character's place, the size and the row step (catsystem2-window.cjs). Its first row
        stands on the game's, the reading above it */
@@ -525,7 +529,7 @@
      for it. When the cover comes back on the same line, the reader takes the line back at once from its last place. */
   let coverOn = true, coverLine = null;
   function coverChanged(enabled) {
-    if (enabled === coverOn) return; coverOn = enabled;
+    if (enabled === coverOn) return; coverOn = enabled; window.__megulitRegion?.keepRooms?.(enabled);
     if (!enabled) backAt = page?.armed && page.engineRows ? -1 : 0;
     else if (backAt) { backAt = performance.now(); schedule(); setTimeout(schedule, STILL_MS + 20); }
     if (!enabled) { coverLine = line && !line.cleared && line.text ? { line, text: readerLine() } : null; return; }
@@ -718,12 +722,14 @@
   }
   // Retained bitmaps can have neighbours on either side. Take the nearest free band under the line
   // that holds a row even if another band would hold the entire translation.
+  // others: boxes to stay clear of, by gap or by a distance of their own ([x, y, w, h, distance]).
   function freeBand(row, start, end, others, gap) {
     const intervals = [];
     let from = start;
     for (const r of others) {
-      if (r[1] - gap > from) intervals.push([from, Math.min(end, r[1] - gap)]);
-      from = Math.max(from, r[1] + r[3] + gap);
+      const off = r[4] ?? gap;
+      if (r[1] - off > from) intervals.push([from, Math.min(end, r[1] - off)]);
+      from = Math.max(from, r[1] + r[3] + off);
       if (from >= end) break;
     }
     if (from < end) intervals.push([from, end]);
@@ -780,13 +786,16 @@
     }
     /* A button of the game takes no part of the translation: rows that would run into one end left of it, and where that leaves
        less than half their width they end above it. */
-    const pressed = buttons.rects.length ? buttons.rects.map(mapper(buttons.client)).filter(Boolean) : [], keys = pressed.filter(k => k[0] < rb.right && k[0] + k[2] > rb.left);
+    const pressed = b.gameButtonBoxes(), keys = pressed.filter(k => k[0] < rb.right && k[0] + k[2] > rb.left);
     const met = keys.filter(k => k[1] < Math.min(rb.bottom, last) && k[1] + k[3] > rb.top);
     if (met.length) {
       const room = Math.min(...met.map(k => k[0])) - gap - Math.max(0, rb.left);
       if (room >= rb.width / 2) { set(row, 'max-width', room + 'px'); rb = row.getBoundingClientRect(); }
       else others = others.concat(met).sort((a, z) => a[1] - z[1]);
     }
+    /* The same for the place and the width a row is tried at, whichever that is: the buttons under or over it bound its room. */
+    const keysIn = (from, to) => pressed.filter(k => k[0] < to && k[0] + k[2] > from);
+    const clear = () => others.concat(keysIn(rb.left, rb.right).map(k => [...k.slice(0, 4), 0])).sort((a, z) => a[1] - z[1]);
     const aboveFirst = alone && window.MeguLitProfile?.get?.('placement.translationAboveFirst', false) === true;
     const base = parseFloat(getComputedStyle(shrink[0] || row).fontSize) || 16;
     const measured = find => { align?.(); rb = row.getBoundingClientRect(); return find(); };
@@ -802,13 +811,13 @@
     // The blank leading over (and under) the characters of a row.
     const leading = () => Math.max(0, b.translationRow(row) - (parseFloat(getComputedStyle(row.querySelector('.megulit-cn-output') || row).fontSize) || base)) / 2;
     const under = () => {
-      const got = freeBand(row, Math.max(first, rb.top), last, others, gap);
+      const got = freeBand(row, Math.max(first, rb.top), last, clear(), gap);
       if (aboveFirst && line && !got?.whole) {
-        const lead = leading(), more = freeBand(row, Math.max(first, line.y + line.h - lead), Math.min(innerHeight, last + lead), others, gap);
+        const lead = leading(), more = freeBand(row, Math.max(first, line.y + line.h - lead), Math.min(innerHeight, last + lead), clear(), gap);
         if (more && more.height > (got?.height || 0)) return { ...more, y: more.hi - more.height };
       }
       if (got || !line || line.y + line.h >= rb.top) return got;
-      const near = freeBand(row, Math.max(first, line.y + line.h), last, others, gap);
+      const near = freeBand(row, Math.max(first, line.y + line.h), last, clear(), gap);
       return near && { ...near, y: near.hi - near.height };
     };
     const beside = () => {
@@ -823,7 +832,9 @@
       // The blank leading of its rows may reach past the Japanese row; its characters stay beside it, centred on it: larger ones (24 px
       // beside 20 px) reach past it by half the difference (装甲悪鬼村正（装甲恶鬼村正）: 4 px short, it went over the paragraph above). With nothing above the line it goes there as before.
       const lead = leading() + (others.some(o => o[1] < line.y - 1) ? 1 : 0) * Math.max(0, (parseFloat(getComputedStyle(row.querySelector('.megulit-cn-output') || row).fontSize) || base) - line.h) / 2;
-      const got = freeBand(row, line.y - lead, Math.max(line.y, end) + lead, [], gap);
+      /* 2026-12-25 (an AliceSoft game, a short last row): its second row lay on BACK, SKIP and AUTO right under the message, which took no press. */
+      const stop = Math.min(Math.max(line.y, end) + lead, ...keysIn(x, x + room).filter(k => k[1] > line.y + 1).map(k => k[1]));
+      const got = freeBand(row, line.y - lead, stop, [], gap);
       if (got && (got.whole || !aboveFirst)) return { ...got, x, y: Math.max(first, line.y + Math.max(-lead, (line.h - got.height) / 2)) };
       row.classList.remove('megulit-cn-tail');
       if (width) set(row, 'max-width', width); else row.style.removeProperty('max-width');
@@ -834,7 +845,8 @@
       return aboveFirst ? clearAbove(row, edge, upper, gap, rb, line?.h || base) : edge;
     };
     const over = () => {
-      const got = freeBand(row, first, ceiling(), [], gap);
+      const end = ceiling(), floor = Math.max(first, ...keysIn(rb.left, rb.right).filter(k => k[1] < end).map(k => k[1] + k[3]));
+      const got = freeBand(row, floor, end, [], gap);
       return got && { ...got, y: got.hi - got.height };
     };
     const plate = () => { const height = Math.min(rb.height, b.translationRow(row)); return { y: b.translationRowOver(ceiling(), first, last, height), height, whole: height === rb.height, plate: true }; };
@@ -970,17 +982,27 @@
      centred on the word's part in its first column. A reading longer than its word may reach half a reading character past an
      end where no other reading stands; past that it is squeezed along the column, never dropped. gal.js hands a vertical
      sentence's readings here. */
+  /* the distance the game keeps between two columns, as a share of a character's width (0: no two columns seen yet). The first column of a
+     page has nothing on its right: with all the room it wants, its readings stood larger than those of the columns after it */
+  let columnPitch = 0;
+  function columnRoom(boxes, width) {
+    const wide = median(boxes.map(r => r[2])), at = [...new Set(boxes.filter(r => r[2] >= wide * .7).map(r => Math.round(r[0])))].sort((x, y) => x - y);
+    const gaps = at.slice(1).map((x, i) => x - at[i]).filter(g => g >= wide);
+    if (gaps.length) columnPitch = Math.min(...gaps) / wide;
+    return columnPitch ? columnPitch * width - width : Infinity;
+  }
   function verticalRuby(sentence, size, boxes) {
     const scale = parseFloat(getComputedStyle(sentence).getPropertyValue('--megulit-ruby-scale')) || .5;
     /* the columns of the page's other lines stand beside this line's words too */
     if (page?.lines?.some(l => l.vertical)) { const map = pageMap(); boxes = page.lines.flatMap(l => l.rects).map(map).filter(Boolean); }
     const bases = [...sentence.querySelectorAll('.megulit-ruby-base')].filter(x => (x.__megulitReading || x.dataset.megulitReading) && x.__megulitOrigin);
+    const usual = columnRoom(boxes, size);
     const span = x => [x.__megulitOrigin[0], x.__megulitOrigin[1], x.__megulitOrigin[1] + (parseFloat(x.style.height) || size)];
     for (const base of bases) {
       const reading = base.__megulitReading || base.dataset.megulitReading, o = base.__megulitOrigin;
       const w = parseFloat(base.style.width) || size, h = parseFloat(base.style.height) || size, right = o[0] + w;
       /* the column on the right whose characters stand beside this word */
-      let room = Infinity;
+      let room = usual;
       for (const r of boxes) if (r[0] >= right - 1 && r[1] < o[1] + h && r[1] + r[3] > o[1]) room = Math.min(room, r[0] - right);
       const want = Math.max(6, Math.round(size * scale)), font = Number.isFinite(room) ? Math.max(6, Math.min(want, Math.floor(room))) : want;
       const beside = edge => bases.some(x => { if (x === base) return false; const [x0, y0, y1] = span(x); return Math.abs(x0 - o[0]) < w / 2 && (Math.abs(y1 - edge) < 2 || Math.abs(y0 - edge) < 2); });
@@ -1117,14 +1139,6 @@
     move.bounds = map.bounds;
     return move;
   }
-  /* the distance the game keeps between two rows of glyphs as high as this one (0: no two rows seen yet), as a share of their height */
-  let rowPitch = 0;
-  b.placedRowPitch = height => {
-    const tops = [...new Set((page?.lines || []).filter(l => !l.vertical).flatMap(l => l.rects).filter(Boolean).map(r => r[1]))].sort((x, y) => x - y);
-    const high = median((page?.lines || []).flatMap(l => l.rects).filter(Boolean).map(r => r[3])), gaps = tops.slice(1).map((t, i) => t - tops[i]).filter(g => g >= high);
-    if (gaps.length) rowPitch = Math.min(...gaps) / high;
-    return rowPitch * height;
-  };
   /* bottom of the game's row right above a glyph on a page, or null: gal.js fits a reading between the two rows; fill: the part of
      a box its font takes (a box taller than its font leaves room the reading can take) */
   b.placedRowAbove = (top, height, fill = 1) => {
@@ -1208,7 +1222,7 @@
     node.__megulitAsked = true;
     b.prepareRuby(node, { past: true }).catch(() => false).then(done => {
       if (!done || clones.get(id) !== src || src.__megulitShown !== node) return;
-      const kept = copyLine(node); kept.__megulitText = src.__megulitText; kept.__megulitAt = src.__megulitAt; kept.__megulitShown = node; clones.set(id, kept);
+      const kept = copyLine(node); kept.__megulitText = src.__megulitText; kept.__megulitAt = src.__megulitAt; kept.__megulitAhead = src.__megulitAhead /* still a row the reader has not read: read later, it is not typed a second time (takeShownAhead) */; kept.__megulitShown = node; clones.set(id, kept);
       /* in this frame: until they are placed the new readings stand at the window's corner (装甲悪鬼村正（装甲恶鬼村正）, Alt+H on again) */
       cancelAnimationFrame(frame); apply();
     });
@@ -1216,7 +1230,8 @@
   /* page.rowsAsTyped: how many of the reader's characters the newest row shows when it is the start of the reader's sentence: the
      engine told the whole sentence at once and the row is still being typed; 0 = it is no part of it (a sentence that stood whole on an
      earlier row is not started again by a new one with the same first character) */
-  let wholeRow = '', standing = null /* the reader's sentence while it stands on the page's places */;
+  let wholeRow = '', standing = null /* the reader's sentence while it stands on the page's places */, tailRow = { key: '', at: 0 };
+  const TAIL_MS = 600;
   const sentenceKey = (sentence, text) => (sentence.dataset.sequence || '') + '|' + text;
   const typedPart = (l, text, sentence) => profileOn('page.rowsAsTyped') && l && wholeRow !== sentenceKey(sentence, text) && l === page.lines[page.lines.length - 1] && l.rects.length && l.text.length < text.length && text.startsWith(l.text) ? [...l.text].length : 0;
   /* page.rowsAsTyped, 2026-12-25 (CHAOS;HEAD（混沌之脑）: at a click inside a page the translation just read jumped one row down for three
@@ -1224,6 +1239,7 @@
      sentence's and its place is taken: it leaves at once instead of moving. Rows no source came for within STILL_MS are the game's own */
   let below = { key: '', at: 0 };
   function nextSentenceBelow(cur, readerText, map) {
+    if (profileOn('page.halfAddedBelow')) return false;
     const i = page.lines.indexOf(cur), start = cur.text.indexOf(readerText); if (i < 0 || start < 0) return false;
     const from = [...cur.text.slice(0, start)].length, end = from + [...readerText].length, axis = cur.vertical ? 0 : 1;
     const mine = cur.rects.slice(from, end).map(map).filter(Boolean), rest = cur.rects.slice(end).concat(...page.lines.slice(i + 1).map(l => l.rects.filter((r, j) => !l.nativeCells?.[j] /* drawn by the game: no sentence of the reader's */))).map(map).filter(Boolean);
@@ -1316,7 +1332,8 @@
          rest of the row stood there plain): what stands there stays, the typing goes on after it */
       const revealing = asTyped ? cur.id + '|' + sentenceKey(sentence, readerText) : cur.id;
       if (reveal.id !== revealing) reveal = { id: revealing, n: asTyped ? Math.max(0, (onScreen.get(cur.id) || 0) - at, shownBefore(sentence, readerText, cur.rects.slice(at, at + have))) : 0, t: nowT };
-      if (reveal.n > have) reveal.n = have;
+      /* page.rowsAsTyped: the places come as the game draws them, so one that is there is drawn: nothing lags behind the game's wait mark */
+      if (reveal.n > have || asTyped) reveal.n = have;
       else if (reveal.n < have && nowT - reveal.t >= 8) { reveal.n = Math.min(have, reveal.n + Math.max(1, (have - reveal.n) * (nowT - reveal.t) / 100)); reveal.t = nowT; }
       if (reveal.n < have) schedule(); else reveal.t = nowT;
       const visible = Math.floor(reveal.n);
@@ -1366,7 +1383,14 @@
     {
       const all = page.lines.flatMap(l => l.rects).map(map).filter(Boolean), last = cur && cur.rects.length ? map(cur.rects[cur.rects.length - 1]) : null;
       let boxes = [];
-      if (cur && last && all.length && (cur.rects.length < [...cur.text].length || typedOf)) {
+      /* a row the game types before the reader has its sentence (nothing says how long it gets): the same, while characters keep coming */
+      const tail = asTyped && page.lines[page.lines.length - 1], tailKey = tail ? tail.id + ':' + tail.rects.length : '', nowT = performance.now();
+      if (tailRow.key !== tailKey) { tailRow = { key: tailKey, at: nowT }; if (tail) setTimeout(schedule, TAIL_MS + 20); }
+      const tailLast = tail && tail !== cur && !tail.vertical && tail.rects.length && nowT - tailRow.at < TAIL_MS ? map(tail.rects[tail.rects.length - 1]) : null;
+      if (tailLast && all.length) {
+        const x0 = Math.min(...all.map(r => r[0])), x1 = Math.max(Math.max(...all.map(r => r[0] + r[2])), x0 + tailLast[3] * 20), h = tailLast[3], pitch = h * 1.3;
+        boxes = [[tailLast[0] + tailLast[2], tailLast[1] - h * .5, Math.max(0, x1 - tailLast[0] - tailLast[2]), h * 1.6], [x0, tailLast[1] + pitch - h * .5, x1 - x0, h * 1.6]];
+      } else if (cur && last && all.length && (cur.rects.length < [...cur.text].length || typedOf)) {
         const x0 = Math.min(...all.map(r => r[0])), x1 = Math.max(Math.max(...all.map(r => r[0] + r[2])), x0 + last[3] * 20), h = last[3], pitch = h * 1.3;
         /* a vertical line goes on down its column, then in the next column on the left */
         if (cur.vertical) { const y0 = Math.min(...all.map(r => r[1])), y1 = Math.max(Math.max(...all.map(r => r[1] + r[3])), y0 + last[2] * 20), w = last[2]; boxes = [[last[0] - w * .3, last[1] + last[3], w * 1.6, Math.max(0, y1 - last[1] - last[3])], [last[0] - w * 1.6, y0, w * 1.6, y1 - y0]]; }
@@ -1566,9 +1590,11 @@
     if (on && page?.engineRows && !(page.armed && page.lines.length) && performance.now() - backAt < STILL_MS) return true;
     backAt = 0; return false;
   }
+  let matched = null /* the sentence and the place that were last put together */, apart = { pair: '', at: 0 }, brokenIn = null;
   function apply() {
     frame = 0;
     appliedOffset = null;
+    if (next?.lines.length && readNow(next)) turn();
     if (waits.size) flushWaits();
     drawExtras();
     if (document.body.classList.contains('megulit-typing')) return;
@@ -1657,11 +1683,19 @@
       /* 2026-11-21 (ファタモルガーナの館: its hook text garbled by the text effects, 「いき、い、き」 for 「呼吸をひとつする度に、指先に感覚が宿る。」): the
          game's line is Japanese too, so the reader's line is not another language of it but a broken copy. The game's own text is drawn on its
          place (and core delivers it as a source line for furigana and translation); the broken copy is not shown */
-      if (got0.length && readerText && /[぀-ヿ]/.test(placeText)) { orphan(line); release(); document.body.classList.add('megulit-place-garbled'); return; }
+      /* 2026-12-25: at an advance the place and the text of the next sentence come apart, up to 0.1 s. That is no broken copy: the sentence
+         that stands there stays until both are here (a place that came first), and a text that came first is
+         shown where the last one stood (not in a game whose text came broken before) */
+      if (got0.length && readerText && matched && (readerText === matched.reader || placeText === matched.place && brokenIn !== modeGame)) {
+        const pair = readerText + '|' + placeText; if (apart.pair !== pair) { apart = { pair, at: performance.now() }; setTimeout(schedule, TURN_MS + 10); }
+        if (performance.now() - apart.at < TURN_MS) { orphan(line); return; }
+      }
+      if (got0.length && readerText && /[぀-ヿ]/.test(placeText)) { orphan(line); release(); brokenIn = modeGame; document.body.classList.add('megulit-place-garbled'); return; }
       document.body.classList.remove('megulit-place-garbled');
       if (got0.length && !readerText) orphan(line); /* nothing of the reader's for this hidden line (its hook line was dropped) */
       if (got0.length) { if (readerText) { fxCount('paired', line.text); drawn(line); } anchorFrom(got0, median(got0.map(r => r[3])) || 0, map0, String(line.text || '')); release(true); pin(win, sentence); return; } }
     if (!idx) { if (!gameDrawn()) orphan(line); if (gameDrawn()) release(); else release(true); return; }
+    matched = { reader: readerText, place: placeText };
     if (document.body.classList.contains('megulit-place-game-drawn')) { document.body.classList.remove('megulit-place-game-drawn'); window.__megulitHitRegionsRefresh?.(true); }
     /* record px are game-client px; the reader surface may be larger than the game (galLayoutInfo: client origin and size
        in physical px), CSS px = physical / devicePixelRatio */
@@ -1818,7 +1852,16 @@
     }
     schedule();
   };
+  /* 2026-12-25: a line whose place is taken back and given again a moment later (the next sentence) left the sentence on the screen jumping
+     to the reader's own box and back. It stays where it is until the next place comes, TURN_MS at most; anything else said meanwhile
+     (the game shows the line itself, a line without a place) ends the wait at once */
+  let clearing = null;
   b.textPlace = m => {
+    if (clearing) { const c = clearing; clearing = null; clearTimeout(c.timer); if (!(m?.text && Array.isArray(m.rects)) && !m?.clear) placeLine(c.m); }
+    if (m?.clear === true && on && anchorMode && anchor && !page && line && !line.fallback && !line.cleared) { clearing = { m, timer: setTimeout(() => { clearing = null; placeLine(m); }, TURN_MS) }; return; }
+    placeLine(m);
+  };
+  function placeLine(m) {
     if (m?.typing === true) {
       if (on && m.text && Array.isArray(m.rects)) typePreview({ id: m.id, kind: 'l', text: m.text, rects: m.rects, client: m.client });
       schedule(); return;
@@ -1849,12 +1892,29 @@
       const text = String(m.text);
       if (!m.fallback && line && !line.currentOnly && !line.nativeCells && line.text !== text) noteReplaced(line);
       line = { text, engine: m.engine, currentOnly: m.currentOnly === true && !m.fallback && Array.isArray(m.rects), frameLayout: m.frameLayout, previousCells: Array.isArray(m.previousCells) ? m.previousCells : null, nativeCells: Array.isArray(m.nativeCells) && m.nativeCells.length === [...text].length ? m.nativeCells : null, fallback: m.fallback === true, approx: m.approx === true, emBox: m.emBox > 0 ? m.emBox : 0, rects: m.rects, client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight] };
-    } schedule(); };
+    } schedule(); }
   const pageGone = () => { for (const n of document.querySelectorAll('.megulit-old-line')) n.remove(); clones.clear(); document.body.classList.remove('megulit-place-asleep'); };
   /* 2026-11-15 `elsewhere` (core/overlay-placement.cjs page()): the layer is not armed and another path hides the game's
      line (write-back, glyph layer); the page says nothing about the line, so the reader places it as without a page */
+  /* 2026-12-25 (the maintainer's video: "every advance blinks, in very many games"): a game empties its page and draws the next one a moment
+     later, 20 to 110 ms with the way its rows take to get here, and the reader showed that moment as an empty screen. The page that was
+     there stays until the next one is, and the two change in one frame. A page that nothing follows goes after TURN_MS; one that is hidden
+     (a menu, Alt+H, the backlog) is not up any more and goes at once. */
+  const TURN_MS = 150; let turning = 0, next = null;
+  const turn = () => { const m = next; clearTimeout(turning); turning = 0; next = null; if (m) pagePlaced(m); };
+  /* page.newestWaits: a page of one new row shows nothing before its sentence is here */
+  const unread = m => profileOn('page.newestWaits') && m.lines.length === 1 && !page.lines.some(l => l.id === m.lines[0].id) && !readNow(m);
+  function readNow(m) { const row = flatRow(m.lines.at(-1)?.text), reader = readerLine(); return !!row && !!reader && (row.includes(reader) || reader.includes(row)); }
   b.textPlacePage = m => {
+    if (page?.lines.length && page.awake && page.armed && m?.awake === true && m.armed === true && m.elsewhere !== true && Array.isArray(m.lines) && (!m.lines.length || unread(m))) {
+      if (!next || m.lines.length && !next.lines.length) { clearTimeout(turning); turning = setTimeout(turn, TURN_MS); }
+      next = m; return;
+    }
+    clearTimeout(turning); turning = 0; next = null; pagePlaced(m);
+  };
+  function pagePlaced(m) {
     const had = !!page;
+    if (m) window.__megulitRegion?.keepRooms?.(m.awake === true && m.armed === true || m.elsewhere === true || !Array.isArray(m.lines));
     if (m?.elsewhere === true || !Array.isArray(m?.lines)) {
       if (pageOwn) { pageOwn = false; briefSync(false); }
     }
@@ -1883,11 +1943,11 @@
       sizeReported();
     } else if (had) pageGone();
     schedule();
-  };
-  b.textPlaceButtons = m => { buttons = { rects: Array.isArray(m?.rects) ? m.rects : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
+  }
+  b.textPlaceButtons = m => { buttons = { rects: Array.isArray(m?.rects) ? m.rects : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); window.__megulitHitRegionsRefresh?.(); };
   b.textPlaceExtra = m => { extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
   let modeGame = null;
-  b.textPlaceMode = m => { on = m?.on === true; if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
+  b.textPlaceMode = m => { on = m?.on === true; window.__megulitRegion?.keepRooms?.(on); if (!on) { clearTimeout(turning); turning = 0; next = null; if (clearing) { clearTimeout(clearing.timer); clearing = null; } } if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
   /* 2026-11-21 (owner's recording 08:28, 千恋＊万花): game-fit.js measured the reader on its own place in the gap between two lines and cut the
      next line's translation; while this module anchors lines on the game's place it owns their layout, gaps included */
   b.textPlaceOwns = () => on && anchorMode && (!!anchor || !!bandWindow);

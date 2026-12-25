@@ -8,6 +8,7 @@
 //   - a text with something the reader cannot draw (a picture of the game's own) stays the game's as a whole;
 //   - a window that shakes or slides by a little keeps its page where it was said until it rests somewhere else, as in BodyPage.h: said
 //     anew at every step, the page came and went with every frame of a shake;
+//   - a script can set the rest of a sentence a pause later, into the text that stands there already: it goes on the same message;
 //   - the engine updates the object each frame, drawn or not: a text updated for some frames and not drawn is not on the screen any more.
 #pragma once
 #include <windows.h>
@@ -21,7 +22,7 @@
 #include "BodyStream.h"
 #include "DirectMouse.h"
 namespace NexasBody {
-struct Text { std::uintptr_t self; unsigned serial; bool whole, said, gone; int missed, dx, dy; int px, py; DWORD since; LONGLONG updated; std::vector<EngineBody::Glyph> all; EngineBody::Page page; };
+struct Text { std::uintptr_t self; unsigned serial; bool whole, said, gone; int missed, dx, dy; int px, py; DWORD since; LONGLONG updated; size_t count; std::vector<EngineBody::Glyph> all; EngineBody::Page page; };
 static NexasBodySig::Hit Sig; static bool Found = false, Watching = false;
 static volatile LONG Hide = 0, Fresh = 0;
 static std::vector<Text> Texts; static unsigned Serial = 0; // the game's own thread only
@@ -47,6 +48,9 @@ static size_t Chars(std::uintptr_t self, std::uintptr_t *list, size_t room) {
     return b - a;
   } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
+static size_t Count(std::uintptr_t self) {
+  __try { const std::uintptr_t a = At<std::uintptr_t>(self, 0xa0), b = At<std::uintptr_t>(self, 0xa4); return a && b > a ? (b - a) / sizeof a : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
 static bool Readable(const char *ch, int n) {
   wchar_t w[4]; const int m = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, ch, n, w, 4);
   return m > 0 && w[0] >= 0x20 && !(w[0] >= 0xe000 && w[0] < 0xf900);
@@ -54,7 +58,7 @@ static bool Readable(const char *ch, int n) {
 // the characters as the engine laid them out; a reading's row has a chain of its own behind its base (CChar +a4)
 static void Read(Text *t) {
   static std::uintptr_t list[2000]; const size_t n = Chars(t->self, list, 2000);
-  t->all.clear(); t->whole = n > 0; t->page = {0, 0, 0, 0xffffffff};
+  t->all.clear(); t->count = n; t->whole = n > 0; t->page = {0, 0, 0, 0xffffffff};
   std::uintptr_t reading = 0;
   for (size_t i = 0; i < n && t->whole; i++) {
     char ch[5]; int bytes, box[4]; std::uintptr_t before; unsigned color; bool picture;
@@ -95,11 +99,11 @@ static bool Covers(const Text &a, const Text &b) {
     if (p.x + a.dx < q.x + b.dx + q.w && q.x + b.dx < p.x + a.dx + p.w && p.y + a.dy < q.y + b.dy + b.page.size && q.y + b.dy < p.y + a.dy + a.page.size) return true;
   return false;
 }
-static void Say(Text &t, bool moved = false) { // moved: the reader has the message with its readings and only moves it
+static void Say(Text &t, bool moved = false, size_t from = 0) { // moved: the reader has the message with its readings and only moves it; from: it has as many characters
   std::vector<EngineBody::Glyph> base; std::vector<EngineBody::Reading> readings;
   EngineBody::Split(t.all, &base, &readings); if (moved) readings.clear();
   for (auto &g : base) { g.x += t.dx; g.y += t.dy; }
-  EngineBody::Rows("nexas", t.serial, t.page, base, readings, Out); t.said = true;
+  EngineBody::Rows("nexas", t.serial, t.page, base, readings, Out, from); t.said = true;
 }
 // a text on the reader's page is drawn somewhere else than where it was said
 static void Moved(Text &t, int dx, int dy, DWORD now) {
@@ -108,6 +112,13 @@ static void Moved(Text &t, int dx, int dy, DWORD now) {
   if (step && now - t.since < (first == &t ? Rest : 2 * Rest)) return; // the page moves as one: its first paragraph is asked first
   if (!step || page > 1) { Leave(); return; }
   t.dx = dx; t.dy = dy; Say(t, true);
+}
+static std::string Words(const Text &t) { std::string s; for (const auto &g : t.all) if (!g.reading) s += g.ch; return s; }
+// the text has more characters than when it was read, or others
+static void Changed(Text &t) {
+  const std::vector<EngineBody::Glyph> was = t.all; const EngineBody::Page page = t.page; Read(&t); t.page.w = page.w; t.page.h = page.h; size_t base = 0; bool goes = t.whole && t.all.size() > was.size();
+  for (size_t i = 0; i < was.size() && goes; i++) { const auto &a = was[i], &b = t.all[i]; goes = a.ch == b.ch && a.x == b.x && a.y == b.y && a.reading == b.reading; if (!a.reading) base++; }
+  if (!goes) { if (t.said) Leave(); t.serial = ++Serial; } else if (t.said) Say(t, false, base);
 }
 static void Forget() { Texts.clear(); }
 // a draw of any text. true = it goes off the picture; `line` = its words, the first time it is seen
@@ -119,9 +130,8 @@ static bool Draw(std::uintptr_t self, std::uintptr_t graphics, int dx, int dy, s
   if (!t) {
     if (!current) return false;
     if (Texts.size() >= 64) Texts.erase(Texts.begin());
-    Texts.push_back({self, ++Serial}); t = &Texts.back(); Read(t); t->dx = dx; t->dy = dy;
-    for (const auto &g : t->all) if (!g.reading) *line += g.ch;
-  }
+    Texts.push_back({self, ++Serial}); t = &Texts.back(); Read(t); t->dx = dx; t->dy = dy; *line = Words(*t);
+  } else if (const size_t n = t->gone ? 0 : Count(self); n && n != t->count) { Changed(*t); *line = Words(*t); }
   t->missed = 0; const DWORD now = GetTickCount(); if (dx != t->px || dy != t->py || !t->since) { t->px = dx; t->py = dy; t->since = now ? now : 1; }
   if (!Hide || !host_connected) { for (Text &k : Texts) k.said = false; return false; }
   if (!t->whole) return false;
