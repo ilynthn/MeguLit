@@ -142,7 +142,7 @@ int main(int argc, char **argv) {
     Check(InkOf(Paper) > 200 && Logged("body off: ") && Logged("cleared=") && Logged("engine=gdi lost"), "lost: the reason is said, the reader's line goes, the reader is told, the game's text stays");
     const wchar_t *const more[] = {L"次の台詞も同じ枠の中に\n二行で出てきます。", L"さらに続く台詞もここで\n同じように出ます。", L"三つ目の台詞もここから\n始まって続きます。"}; for (const wchar_t *m : more) { if (Placed) break; Load(m, 3); Wait(true, 400); }
     Load(L"見つけ直した後の台詞\nはまた隠れています。", 3); Check(Placed && InkOf(Paper) == 0, "and hidden again once its places are found"); BeginX = was; Wait(true, 900);
-    for (const wchar_t *m : more) { if (Placed && InkOf(Paper) == 0) break; Type(m, 12); Wait(true, 400); } Type(L"元の枠に戻った台詞も\n隠れています。", 12); Check(InkOf(Paper) == 0, "and so back in the first box"); Wait(true, 900); }
+    for (int i = 0; i < 6; i++) { Type(more[i % 3], 12); if (Placed && InkOf(Paper) == 0) break; Wait(true, 400); } Type(L"元の枠に戻った台詞も\n隠れています。", 12); Check(InkOf(Paper) == 0, "and so back in the first box"); Wait(true, 900); }
   Learned(); Logs.clear(); Wait(false, 60); Check(Logged("cleared="), "the hide goes off: the reader's line goes"); Type(L"次の行はゲームが描きます。", 12); Check(InkOf(Paper) > 300, "the next line is the game's again");
   Type(L"そしてまた、\n隠しています。", 12); Wait(true, 400); Type(L"これは見えない。", 12); Check(InkOf(Paper) == 0, "and hidden again when it goes on");
   Wait(true, 900); host_connected = false; Wait(false, 60); Type(L"だれも聞いていない。", 0); Check(InkOf(Paper) > 200, "nobody listens: the game draws its text");
