@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-25, fifteen games nobody calibrated: the translation left a free row under the line and went up onto the speaker's name or over the
+   box, or its second row lay on the menu's words. How far down it may go was a guess in glyphs. The kernel now reads a picture of the
+   game's own window. The rows, the client and what stands round the line are those of the fifteen games; the picture is painted here. */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const root=path.join(__dirname,'..');
+const Profiles=require('../core/profiles/index.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
+let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const TWO='前面的一句话已经说完了，所以现在只好慢慢地继续往下说下去。\n后面还有很长的一句话要说，请你再耐心地多听我说一会儿吧。',LONG=TWO+'\n最后这一句也不短，说完它这一页才算真的结束了。';
+/* row: [x, y, characters, step]; writes: what the game writes (seen: the picture shows it as writing; a name over a busy scene is not told
+   apart from it); line: the height of a frame's line under the text;
+   box: that line is the foot of the box; spill: how far the characters reach past their boxes; rows: whole rows of the translation that must show */
+const SCENES={
+ 'S06, two rows, the name over them':{engine:'renpy',client:[1280,720],cell:[22,35],text:[[271,613,30,22],[271,648,29,22]],zh:TWO,rows:1,writes:[{box:[275,562,215,26],seen:true},{box:[700,560,565,30],seen:true}]},
+ 'S07, two rows, the name at their head':{engine:'rpgm',client:[864,480],cell:[18,18],text:[[98,410,28,18],[98,436,13,18]],zh:TWO,rows:1,writes:[{box:[50,367,55,18],seen:true}]},
+ 'S02, three rows, the name over them in a busy scene':{engine:'krkr',client:[1920,1080],cell:[36,36],text:[[445,878,7,36],[481,929,15,36],[481,980,10,36]],zh:LONG,rows:1,writes:[{box:[428,812,92,36]}]},
+ 'S19, two rows and room for one more':{engine:'reallive',client:[1920,1080],cell:[43,43],text:[[809,869,18,43],[852,930,13,43]],zh:TWO,rows:1,line:1058,writes:[]},
+ 'S01, three rows, the frame under them':{engine:'krkr',client:[804,604],cell:[23,23],text:[[185,478,27,21],[185,508,27,21],[185,537,5,21]],zh:LONG,rows:1,line:591,writes:[{box:[185,445,82,25]}]},
+ 'S05, three rows, the menu\'s words under them':{engine:'renpy',client:[1739,978],cell:[27,44],text:[[411,663,7,27],[411,708,11,27],[411,752,23,27]],zh:LONG,rows:1,line:841,writes:[{box:[517,902,748,22],seen:true}]},
+ 'S28, two rows in a box for three':{engine:'advhd',client:[1280,720],cell:[26,21],text:[[230,615,30,26],[230,645,18,26]],zh:TWO,rows:1,writes:[]},
+ 'S38, two rows with the space for a third':{engine:'livemaker',client:[1280,720],cell:[28,27],text:[[177,601,19,28],[177,632,28,28]],zh:TWO,rows:1,writes:[]},
+ 'S40, two rows, the name on the box over them, a menu under them':{engine:'lightvn',client:[1280,720],cell:[32,32],text:[[292,587,14,32],[293,628,18,32]],zh:TWO,rows:1,writes:[{box:[240,520,120,28],seen:true},{box:[860,696,372,22],seen:true}]},
+ 'S34, two rows in a box in the middle of the window':{engine:'unity',client:[1280,720],cell:[25,25],text:[[273,149,28,25],[273,185,23,25]],zh:TWO,rows:1,line:260,box:260,writes:[]},
+ 'S48, three rows down to the foot of the box':{engine:'system4',client:[800,600],cell:[32,32],text:[[80,236,8,32],[112,284,15,32],[112,332,11,32]],zh:TWO,rows:1,line:394,box:394,writes:[]},
+ 'S49, two rows and room for one more over the buttons':{engine:'system4',client:[800,600],cell:[24,24],text:[[215,492,19,22],[215,520,20,22]],zh:TWO,rows:1,line:578,box:578,writes:[{box:[624,582,168,18],seen:true}]},
+ 'S42, characters larger than their boxes':{engine:'majiro',client:[1920,1080],cell:[36,30],text:[[312,908,34,36],[312,955,3,36]],zh:TWO,rows:1,line:1040,box:1040,spill:3,writes:[]},
+ 'S32, two rows in a box for three':{engine:'malie',client:[1280,720],cell:[27,27],text:[[262,589,30,27],[262,629,19,27]],zh:TWO,rows:2,writes:[{box:[1036,554,231,33],seen:true},{box:[1106,658,161,27],seen:true}]},
+};
+const JP='あのひとはきのうまでここにいたのにいまはもうどこにもいないのだとだれかがちいさなこえでいったのでわたしはだまったままそらをみていたそしてながいよるがあけるのをまつのだった';
+const boxesOf=s=>s.text.flatMap(([x,y,n,step])=>Array.from({length:n},(_,i)=>s.vertical?[x,y+i*step,...s.cell]:[x+i*step,y,...s.cell]));
+/* columns in a box that holds four */
+const COLUMNS={engine:'n2system',layer:'nitroplus',vertical:true,client:[1024,576],cell:[20,20],text:[[545,154,20,20],[516,154,11,20],[487,154,17,20]],zh:TWO,left:447,writes:[]};
+/* writing: upright strokes 2 px wide, six to a character's height, in cells with a gap between them */
+function paint(s){
+ const [width,height]=s.client,data=Buffer.alloc(width*height*4,40),dot=(x,y)=>{if(x>=0&&y>=0&&x<width&&y<height)data.fill(230,(y*width+x)*4,(y*width+x)*4+3);};
+ for(const {box:[x,y,w,h],seen} of s.writes)if(seen)for(let i=0;i<w;i++)if(i%Math.round(h)<h*.8&&i%6<2)for(let j=0;j<h;j++)dot(x+i,y+j);
+ if(s.line)for(let x=Math.round(width*.12);x<width*.95;x++){dot(x,s.line);dot(x,s.line+1);}
+ if(s.left)for(let y=40;y<height;y++)for(let x=s.left;x<577;x++)data.fill(120,(y*width+x)*4,(y*width+x)*4+3);
+ return {width,height,data};
+}
+/* what the kernel tells the reader about the line */
+async function kernel(s){
+ const boxes=boxesOf(s),text=[...JP.repeat(2)].slice(0,boxes.length).join(''),sent=[],profile=structuredClone(Profiles.profileFor({engine:s.layer||s.engine}));
+ const p=new OverlayPlacement({send:m=>sent.push(structuredClone(m)),picture:async()=>paint(s)});if(s.vertical)profile.page.engineRows=true;/* its blocks make the page (core/profiles/engines/nitroplus.cjs) */p.profile=profile;
+ p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:s.client[0],clientHeight:s.client[1]}});
+ p.hook({type:'hookCharRects',engine:s.engine,line:1,hidden:true,sw:s.client[0],sh:s.client[1],text,rects:boxes,...(s.vertical&&{vertical:true})});
+ await wait(400);p.on=false;clearTimeout(p.doneTimer);
+ return {text,sent,profile};
+}
+
+test('what the game writes round its line is read off its picture',()=>{
+ const {around}=require('../core/drawn-text.cjs');
+ for(const [name,s] of Object.entries(SCENES)){
+  const got=around(paint(s),boxesOf(s)),at=name+' '+JSON.stringify(got);
+  for(const {box:[x,y,w,h]} of s.writes.filter(o=>o.seen))assert.ok(got.boxes.some(b=>b[0]<=x+w*.1&&b[0]+b[2]>=x+w*.85&&b[1]<=y+2&&b[1]+b[3]>=y+h-6),at);
+  assert.equal(got.boxes.length,s.writes.filter(o=>o.seen).length,'a frame is no writing: '+at);
+  assert.ok(s.line?Math.abs(got.frame-s.line)<=2:got.frame===0,at);
+  assert.ok(Math.abs(got.plain-(s.line||s.writes.filter(o=>o.seen&&o.box[1]>s.text.at(-1)[1]&&o.box[0]<s.text[0][0]+s.text[0][2]*s.text[0][3]).map(o=>o.box[1])[0]||s.client[1]))<=1,at);
+ }
+ const noise={width:640,height:480,data:Buffer.from(Array.from({length:640*480*4},(_,i)=>i*7919%251))};
+ assert.equal(around(noise,[[100,300,24,24]]),null,'a scene that is all edges tells nothing');
+});
+
+test('the left edge of the box a line in columns stands in',()=>{
+ const {boxLeft}=require('../core/drawn-text.cjs');
+ assert.ok(Math.abs(boxLeft(paint(COLUMNS),boxesOf(COLUMNS))-COLUMNS.left)<=2);
+ assert.equal(boxLeft(paint({...COLUMNS,left:0}),boxesOf(COLUMNS)),0);
+});
+
+test('one picture for each place the lines stand at, none for a calibrated game',async()=>{
+ const s=SCENES['S32, two rows in a box for three'];let asked=0;
+ for(const calibrated of [false,true]){
+  asked=0;const p=new OverlayPlacement({send(){},picture:async()=>{asked++;return paint(s);}});p.profile=structuredClone(Profiles.profileFor({engine:s.engine}));if(calibrated)p.profile.placement.translationAboveFirst=false;
+  p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:1280,clientHeight:720}});
+  for(let line=1;line<=3;line++){p.hook({type:'hookCharRects',engine:s.engine,line,hidden:true,sw:1280,sh:720,text:[...JP].slice(line,line+30).join(''),rects:boxesOf(s).slice(0,30)});await wait(250);}
+  assert.equal(asked,calibrated?0:1);p.stop();
+ }
+});
+
+test('the translation takes the free rows under the line, off the game\'s words',{skip:!chromium&&'playwright-core unavailable',timeout:180000},async t=>{
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{for(const [name,s] of Object.entries({...SCENES,'S45, three columns in a box for four':COLUMNS}))await t.test(name,async t=>{
+  const {text,sent,profile}=await kernel(s),[SW,SH]=s.client;
+  assert.equal(Profiles.get(profile,'placement.translationAboveFirst'),true);
+  const page=await browser.newPage({viewport:{width:SW,height:SH}});
+  try{
+   await page.route('http://reader.test/**',route=>{const asset=path.join(root,'web',new URL(route.request().url()).pathname);return fs.existsSync(asset)?route.fulfill({path:asset}):route.fulfill({status:404});});
+   await page.addInitScript(zh=>{let handler;window.__TAURI_INTERNALS__={transformCallback(fn){handler=fn;return 1;},async invoke(cmd,args){const m=args?.request?.message;if(args?.event==='reader-event'){const l=handler;window.readerEvent=m=>l({payload:m});}
+    switch(args?.request?.action){case 'home':return {preferences:{language:'zh',themeMode:'dark'},games:[]};case 'reader_bootstrap':return {engines:[],native:{}};case 'reader_message':return {replies:m?.text&&!m.type?[{method:'deliver',args:[m.id,zh,null]}]:[]};default:return {};}}};},s.zh);
+   await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
+   const m=await page.evaluate(async({sent,text,profile,zh,SW,SH})=>{
+    const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
+    window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
+    b.localTokenize=async t=>[...t].map(c=>({surface:c,reading:c,pos:'名詞',source:'SudachiDict Full'}));
+    b.galLayout({clientX:0,clientY:0,clientWidth:SW,clientHeight:SH,readerX:SW*.05,readerY:SH*.7,readerWidth:SW*.9,readerHeight:SH*.27});
+    b.galStatus({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
+    b.applyGalPreferences({furigana:true,japaneseSize:34,translationSize:30,rubyScale:.55,typewriter:false,translationAutoShrink:true},{persist:false});
+    for(const m of sent)send(m);
+    send({hookActive:true,hookSource:text,hookSequence:5,hookSourceOrigin:'live',hookSourceEngine:'unity',hookSourceLine:1});
+    const out=()=>document.querySelector('.megulit-hook-reader .megulit-cn-output');
+    for(let i=0;i<200&&out()?.textContent.replace(/\s/g,'')!==zh.replace(/\s/g,'');i++)await wait(20);
+    await document.fonts.ready;await wait(700);
+    const row=out().closest('.megulit-cn-row'),r=row.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(out());
+    const line=parseFloat(getComputedStyle(out()).lineHeight),size=parseFloat(getComputedStyle(out()).fontSize),lead=(line-size)/2;
+    const lines=[...range.getClientRects()].filter(q=>q.width>1).map(q=>[q.left,(q.top+q.bottom)/2-size/2,q.right,(q.top+q.bottom)/2+size/2]);
+    const seen=lines.filter(q=>q[1]>=r.top-1&&q[3]<=r.bottom+1),jp=[...document.querySelectorAll('.megulit-hook-reader .sentence-text .char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.width);
+    return {shown:out().textContent,row:[r.left,r.top,r.right,r.bottom],size,line,lead,all:new Set(lines.map(q=>Math.round(q[1]))).size,seen,rows:new Set(seen.map(q=>Math.round(q[1]))).size,scrolls:row.hasAttribute('data-scroll')||row.hasAttribute('data-vscroll'),columns:[...range.getClientRects()].filter(q=>q.height>1&&q.right>r.left+1&&q.left<r.right-1).map(q=>[(q.left+q.right-size)/2,(q.left+q.right+size)/2]),jpFoot:Math.max(...jp.map(q=>q.bottom)),cls:row.className};
+   },{sent,text,profile,zh:s.zh,SW,SH});
+   const at=JSON.stringify({...m,columns:undefined,shown:undefined,seen:[Math.min(...m.seen.map(q=>q[0])),Math.min(...m.seen.map(q=>q[1])),Math.max(...m.seen.map(q=>q[2])),Math.max(...m.seen.map(q=>q[3]))].map(Math.round)});t.diagnostic(at);
+   if(s.vertical){
+    assert.ok(m.scrolls&&m.columns.length>0,'a column of it, the wheel brings the rest '+at);
+    assert.ok(m.row[0]>=s.left-1&&m.row[2]<=487,'between the edge of the box and the last column of the line '+at);
+    assert.ok(m.columns.some(q=>q[0]>=m.row[0]-1&&q[1]<=m.row[2]+1),'a whole column '+at);
+    return;
+   }
+   const foot=Math.max(...boxesOf(s).map(r=>r[1]+r[3]));
+   assert.ok(m.rows>=s.rows,'whole rows under the line '+at);
+   assert.ok(m.rows===m.all||m.scrolls,'the wheel brings the rest '+at);
+   for(const q of m.seen){
+    assert.ok(q[1]>=foot+(s.spill||-2),'under the line '+at);
+    assert.ok(q[0]>=0&&q[2]<=SW&&q[3]<=(s.box||SH)+1,'inside the game and the box '+at);
+    for(const {box:[x,y,w,h]} of s.writes)assert.ok(q[2]<=x||q[0]>=x+w||q[3]<=y+1||q[1]>=y+h-1,'off '+[x,y,w,h]+' '+at);
+   }
+  }finally{await page.close();}
+ });}finally{await browser.close();}
+});
