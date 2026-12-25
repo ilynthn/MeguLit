@@ -12,6 +12,27 @@ static class ChoiceLookReplay{
         var picked=PageLocator.OptionGroup(lines,w,h,bottom).ConvertAll(r=>lines.IndexOf(r).ToString());Console.WriteLine(name+" "+String.Join(",",picked.ToArray()));
     }
     static void Text(Graphics g,string s,float size,float x,float y){using(var p=new GraphicsPath())using(var f=new FontFamily("Yu Gothic UI"))using(var edge=new Pen(Color.Black,4)){p.AddString(s,f,1,size,new PointF(x,y),StringFormat.GenericTypographic);g.DrawPath(edge,p);g.FillPath(Brushes.White,p);}}
+    // an 800x600 game: four short options in thin wide-set letters
+    // two options in thin black letters with a white rim, over a drawing: what the 素晴らしき日々（素晴日） options look like
+    static void Rimmed(string file){
+        using(var im=new Bitmap(900,480,System.Drawing.Imaging.PixelFormat.Format24bppRgb))using(var g=Graphics.FromImage(im)){
+            g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using(var sky=new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0,0,900,120),Color.FromArgb(90,140,220),Color.FromArgb(235,240,250),20f))g.FillRectangle(sky,0,0,900,480);
+            for(int row=0;row<4;row++)for(int i=0;i<30;i++)using(var p=new Pen(i%2==0?Color.White:Color.FromArgb(70,60,90),i%5+2))g.DrawLine(p,i*37,row*120,i*37-90,row*120+120);
+            int y=150;foreach(var text in new[]{"鏡の事を考えてた","体育館に行こう"}){using(var path=new System.Drawing.Drawing2D.GraphicsPath()){
+                path.AddString(text,new FontFamily("MS Mincho"),1,18,new Point(60,y),StringFormat.GenericTypographic);
+                using(var p=new Pen(Color.White,2)){p.LineJoin=System.Drawing.Drawing2D.LineJoin.Round;g.DrawPath(p,path);}g.FillPath(Brushes.Black,path);}y+=90;}
+            im.Save(file);}
+    }
+    static void Small(string file){
+        using(var image=new Bitmap(800,600))using(var g=Graphics.FromImage(image)){
+            g.SmoothingMode=SmoothingMode.AntiAlias;using(var sky=new LinearGradientBrush(new Rectangle(0,0,800,600),Color.SteelBlue,Color.DarkOliveGreen,60f))g.FillRectangle(sky,0,0,800,600);
+            string[] rooms={"自分の教室へ","体育館へ","高島の教室へ","屋上へ"};
+            using(var f=new FontFamily("MS Mincho"))for(int i=0;i<4;i++){using(var pale=new SolidBrush(Color.FromArgb(120,255,255,255)))g.FillRectangle(pale,100,146+i*75,560,40);
+                for(int k=0;k<rooms[i].Length;k++)using(var p=new GraphicsPath()){p.AddString(rooms[i].Substring(k,1),f,0,16,new PointF(180+k*27,157+i*75),StringFormat.GenericTypographic);g.FillPath(Brushes.Black,p);}}
+            image.Save(file);
+        }
+    }
     static void Screen(string file,params string[] options){
         using(var image=new Bitmap(1280,720))using(var g=Graphics.FromImage(image)){
             g.SmoothingMode=SmoothingMode.AntiAlias;using(var sky=new LinearGradientBrush(new Rectangle(0,0,1280,720),Color.SteelBlue,Color.DarkOliveGreen,60f))g.FillRectangle(sky,0,0,1280,720);
@@ -42,11 +63,22 @@ static class ChoiceLookReplay{
         return 0;
     }
     static int Main(string[] a){
-        if(a[0]=="--draw"){Screen(Path.Combine(a[1],"line.png"));Screen(Path.Combine(a[1],"menu.png"),"このまま話を続ける","いいから話を飛ばす");Screen(Path.Combine(a[1],"hit.png"),"屋上へ");return 0;}
+        if(a[0]=="--draw"){Screen(Path.Combine(a[1],"line.png"));Screen(Path.Combine(a[1],"menu.png"),"このまま話を続ける","いいから話を飛ばす");Screen(Path.Combine(a[1],"hit.png"),"屋上へ");Small(Path.Combine(a[1],"small.png"));Rimmed(Path.Combine(a[1],"rimmed.png"));return 0;}
         if(a[0]=="--plates"){using(var image=new Bitmap(a[1])){
             var boxes=new List<Rectangle>();foreach(var one in a[2].Split(';')){var v=Array.ConvertAll(one.Split(','),Int32.Parse);boxes.Add(new Rectangle(v[0],v[1],v[2],v[3]));}
             var plates=PageLocator.Plates(image,boxes);Console.WriteLine("PLATES "+(plates==null?"none":String.Join(";",plates.ConvertAll(p=>p.Left+","+p.Top+","+p.Right+","+p.Bottom).ToArray())));return 0;}}
         if(a[0]=="--idle"){Console.OutputEncoding=System.Text.Encoding.UTF8;return Idle(a[1],a[2]);}
+        if(a[0]=="--moment"){
+            // one sample every 80 ms: shade of the background, shade of the menu's place, how many places a petal covers
+            Func<string,Func<int,int[]>,int,string> play=(name,at,n)=>{var m=new PageLocator.Moment();var o=name;for(int i=0;i<n;i++){var v=at(i);var p=new byte[3600];for(int c=0;c<3600;c++)p[c]=(byte)(c%80>20&&c%80<60&&c/80>10&&c/80<20?v[1]:v[0]);
+                for(int k=0;k<v[2];k++)p[(k*37+i*91)%3600]=250;if(m.Ripe(p,i*80)){m.Done(p);o+=" "+i;}}return o;};
+            Console.WriteLine(play("still",i=>new[]{50,50,0},40));Console.WriteLine(play("menu",i=>new[]{50,i<20?50:120,0},40));Console.WriteLine(play("fade",i=>new[]{50,i<20?50:Math.Min(120,50+(i-20)*10),0},40));
+            Console.WriteLine(play("petals",i=>new[]{50,i<23?50:120,40},40));Console.WriteLine(play("blink",i=>new[]{50,i/2%2==0?50:120,0},120).Split(' ').Length<=8?"blink few":"blink often");return 0;}
+        if(a[0]=="--pace"){
+            // pictures taken in ten seconds: (how long one takes, a line is up, a menu comes up after five seconds)
+            Func<long,bool,bool,int> count=(copy,line,menu)=>{var m=new PageLocator.Moment();m.Done(new byte[3600]);int n=0;for(long ms=0;ms<10000;n++){var p=new byte[3600];if(menu&&ms>=5000)for(int c=1000;c<1400;c++)p[c]=(byte)Math.Min(200,(ms-5000)/3+20);
+                if(m.Ripe(p,ms)){m.Done(p);m.Settled();}ms+=copy+PageLocator.Pause(ms,line,m.Coming,copy);}return n;};
+            Console.WriteLine(count(4,true,false)+" "+count(4,true,true)+" "+count(4,false,false)+" "+count(20,true,false)+" "+count(20,false,false));return 0;}
         if(a[0]=="--known"){Console.OutputEncoding=System.Text.Encoding.UTF8;
             // four options in a wide-set serif, the tool bar's label under them; then a picture on which only three lines were found
             string rooms="自分の教室へ|体育館へ|高島の教室へ|屋上へ";
@@ -61,6 +93,8 @@ static class ChoiceLookReplay{
         // a paragraph of a full screen text page, a settings page, a title card
         Say("paragraph",1280,720,.9,100,80,600,30,100,122,640,30,100,164,580,30);
         Say("settings",1280,720,1,100,100,200,30,100,200,220,30,100,300,210,30,700,100,120,30,700,200,130,30,900,300,125,30);
+        // a confirmation: two buttons, its question and a box to tick around them in other sizes, a tool bar in small letters above
+        Say("confirm",1280,720,.78,508,352,66,31,680,352,109,32,479,299,313,30,436,400,178,20,9,22,86,20,541,20,22,9,787,23,166,16,1099,16,165,26);
         Say("card",1280,720,1,500,330,280,40);
         return 0;
     }

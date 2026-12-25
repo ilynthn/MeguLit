@@ -36,6 +36,6 @@ test('the bridge sends AFTERLINE to the font DLL and the DLL sets the matcher fr
 test('NeXAS choices: the locate request carries loose; other engines keep the strict locate',()=>{
  assert.equal(P.profileFor({engine:'nexas',exe:'D:/games/aikiss3/Aikiss3.exe',title:'x'}).choice.ocrLoose,true);
  assert.equal(P.profileFor({engine:'kirikiri',exe:'D:/x/other.exe',title:'other'}).choice.ocrLoose,false);
- assert.ok(read('core/gal-native.cjs').includes("this.send({type:'choiceLocate',options,...(this.hooks.profile?.choice?.ocrLoose===true?{loose:true}:{})});"));
- assert.ok(read('native/GalWindowBridge.cs').includes('PageLocate.RequestChoices(Target,options,Bool(d,"loose"))'));
+ assert.ok(read('core/gal-native.cjs').includes("this.send({type:'choiceLocate',options,...(this.hooks.profile?.choice?.ocrLoose===true?{loose:true}:{})"));
+ assert.ok(read('native/GalWindowBridge.cs').includes('PageLocate.RequestChoices(Target,options,Bool(d,"loose")'));
  assert.ok(read('native/GalWindowBridge.cs').includes('if(!PageLocator.LooseSelfTest())return 2;'),'checked by --self-test');});

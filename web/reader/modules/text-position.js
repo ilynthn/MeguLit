@@ -177,7 +177,7 @@
  const retired=x=>x?.draw&&placementClaims.has(x.draw)&&placementClaims.get(x.draw)!==sourceGeneration;
  const matchesSample=(x,src)=>!!x&&!!src&&!retired(x)&&(!x.draw||!currentPlacement||currentPlacement===x.draw)&&(x.token!=null?x.token===sourceToken(src):x.draw?compact(src)===compact(x.text):sameText(src,x.text));
  function claimPlacement(x){if(!x?.draw)return;currentPlacement=x.draw;placementClaims.set(x.draw,sourceGeneration);if(placementClaims.size>64)placementClaims.delete(placementClaims.keys().next().value);}
- const pixelFor=src=>matchesSample(pixelPaint,src)?pixelPaint:null;let pixelEarly=[];
+ const pixelFor=src=>matchesSample(pixelPaint,src)?pixelPaint:null;let pixelEarly=[],typedInk=null;
  /* a sample that is not the current sentence's is either late (dropped at the next source) or early (its source comes next): it waits
     beside the current one and never replaces it. A page can be drawn several sentences at a time before the first of them
     arrives (素晴らしき日々, full-screen pages: only the last kept its colour, the rest stood in the reader's white), so each of them waits */
@@ -188,6 +188,23 @@
  /* page.lineAhead: the page draws its sentence before the text arrives as a source: with no sentence of the reader's own up, the row
     on the page already has the colour the sentence will have (the user's own colour still wins, paintLine) */
  b.lineColorAhead=(text,color,look)=>{if(!colorSource&&text&&/^#[0-9a-f]{6}$/i.test(String(color)))paintLine(color,String(text),lookStyle(color,look));};
+ /* a row still being typed says its colour before its sentence arrives (Dark Blue, lines read before: typed in the last line's colour, white when the
+    text came, green again with its place). It is painted from its first character, and the sentence takes it over. Whose line it is and whether it
+    was read is not known yet: nothing is learned from it */
+ b.lineColorTyped=(text,color,look)=>{
+  if(!text||!/^#[0-9a-f]{6}$/i.test(String(color)))return;
+  const own=!!colorSource&&(compact(text)===compact(colorSource)||[...compact(text)].length>1&&compact(colorSource).startsWith(compact(text)));
+  if(pixelEarly.at(-1)?.typed)pixelEarly.pop();
+  const style=lookStyle(color,look),sample={text:String(text),token:null,color,style,typed:true};
+  if(own){typedInk=null;pixelSeen(sample);return;}
+  pixelEarly.push(sample);if(pixelEarly.length>24)pixelEarly.shift();
+  typedInk=sample;paintTyped();
+ };
+ const paintTyped=()=>{
+  const was=[readState,lineSpeaker,inlineColorSpeaker,lineScript,lineInk];readState=lineSpeaker=inlineColorSpeaker=lineScript='';lineInk=null;
+  paintLine(typedInk.color,typedInk.text,typedInk.style);
+  [readState,lineSpeaker,inlineColorSpeaker,lineScript,lineInk]=was;
+ };
  b.lineStyleSample=m=>{const style=m.style&&typeof m.style==='object'&&/^#[0-9a-f]{6}$/i.test(m.style.fill||'')?m.style:null,byText=typeof m.text==='string'&&!!m.text.trim();if(!style||!Number.isSafeInteger(m.sourceToken)&&!byText)return;
   pixelSeen(Number.isSafeInteger(m.sourceToken)?{text:'',token:m.sourceToken,color:style.fill,style}:{text:m.text,token:null,color:style.fill,style});}; /* by text: the draw colour of a blank-glyph / GPU-hidden line (core/hook-native.cjs glyphColor) */
  /* The game's own read flag for a line (ToMe_CHARS read=, KAG getCurrentRead): which of the game's two looks the sentence has, also
@@ -195,7 +212,7 @@
     stayed white on read lines). It sets the read state of the matching sentence: the sentence then takes the last real sample of that
     state, else the saved read / unread colours, and a sample that does arrive is remembered under the right state. */
  let engineRead=null,readEarly=null;
- const repaintCurrent=()=>{if(!colorSource)return;if(colorDraw?.claimed&&(colorDraw.color||colorDraw.style)){paintLine(colorDraw.color,colorSource,colorDraw.style);return;}const own=pixelFor(colorSource);paintLine(own?.color||'',colorSource,own?.style);};
+ const repaintCurrent=()=>{if(typedInk){paintTyped();return;}if(!colorSource)return;if(colorDraw?.claimed&&(colorDraw.color||colorDraw.style)){paintLine(colorDraw.color,colorSource,colorDraw.style);return;}const own=pixelFor(colorSource);paintLine(own?.color||'',colorSource,own?.style);};
  b.lineColorRepaint=repaintCurrent; /* 分角色: a colour changed for a speaker applies to the line on screen at once */
  const applyRead=()=>{if(!matchesSample(engineRead,colorSource))return false;claimPlacement(engineRead);readState=engineRead.read?'read':'unread';document.body.classList.toggle('megulit-line-read',engineRead.read);return true;};
  b.lineReadDrawn=(text,read,draw)=>{
@@ -205,11 +222,11 @@
   if(draw&&!matchesSample(sample,colorSource)){readEarly=sample;return;}
   engineRead=sample;if(applyRead())repaintCurrent();
  };
- b.lineColorReset=()=>{placementClaims.clear();currentPlacement=null;engineRead=readEarly=null;pixelPaint=null;pixelEarly=[];colorSource='';colorSequence=null;colorDraw=latestDraw=retiredDraw=null;waitingDraw=false;paintLine('','');};
+ b.lineColorReset=()=>{placementClaims.clear();currentPlacement=null;engineRead=readEarly=typedInk=null;pixelPaint=null;pixelEarly=[];colorSource='';colorSequence=null;colorDraw=latestDraw=retiredDraw=null;waitingDraw=false;paintLine('','');};
  b.lineColorFor=(text,sequence)=>{const next=String(text||''),seq=Number.isSafeInteger(sequence)?sequence:null;
   if(next===colorSource&&(seq===null||seq===colorSequence))return;
   const previousNativeRead=engineRead?.draw&&matchesSample(engineRead,colorSource);
-  sourceGeneration++;currentPlacement=null;colorSource=next;colorSequence=seq;
+  typedInk=null;sourceGeneration++;currentPlacement=null;colorSource=next;colorSequence=seq;
   if(matchesSample(readEarly,next))engineRead=readEarly;
   readEarly=null;
   if(!applyRead()&&previousNativeRead)document.body.classList.toggle('megulit-line-read',false);

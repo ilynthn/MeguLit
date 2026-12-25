@@ -207,6 +207,20 @@
     const own = document.querySelector('.sentence-window.megulit-hook-reader');
     return own && own.isConnected ? own : document.querySelector('.sentence-window');
   }
+  /* 2026-12-25 (うたわれるもの, 34 px letters on the game's 32 px cells: drawn 11 px low): a character's rectangle is the font's whole
+     line, 49 px for a 34 px font, its letter in the lower part. Putting that rectangle's top on the top of the game's cell lowers the
+     letters by the font's space above them. Where the drawing layer gives the game's own quads, the middle of the letter goes on the
+     middle of the game's row. The distance from the rectangle's top to that middle: the letter's square is .88 above the baseline
+     and .12 below it. */
+  let ruler = null;
+  function letterMiddle(tok, box) {
+    const cs = getComputedStyle(tok), size = parseFloat(cs.fontSize) || 0;
+    ruler ||= document.createElement('canvas').getContext('2d'); if (!ruler || !size) return box.height / 2;
+    ruler.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + size + 'px ' + cs.fontFamily;
+    const m = ruler.measureText(tok.textContent || 'あ'), tall = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
+    const scale = tok.offsetHeight ? box.height / tok.offsetHeight : 1;
+    return box.height / 2 + ((m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 - size * .38) * (tall > 0 ? scale : 0);
+  }
   /* the reader's own layout, its first character on the anchor */
   function pin(win, sentence, fitRow = null) {
     if (!anchor || !win || !sentence) return;
@@ -235,6 +249,7 @@
     if (anchor.center && win.classList.contains('megulit-game-rows')) { const bounds = tokenBounds(), cs = getComputedStyle(win), room = win.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       if (bounds && bounds[1] - bounds[0] > room + .5) set(win, 'min-width', Math.ceil(parseFloat(cs.width) + bounds[1] - bounds[0] - room) + 'px'); }
     const tok = sentence.querySelector('.char-token:not([data-megulit-leading-space])'), wr = win.getBoundingClientRect(), tr = tok?.getBoundingClientRect();
+    const atop = tr?.height && Number.isFinite(anchor.mid) ? anchor.mid - letterMiddle(tok, tr) : anchor[1];
     let left = anchor[0] - wr.width / 2;
     if (tr?.width && fitRow && !inlineTranslation) {
       const bounds = tokenBounds();
@@ -247,8 +262,8 @@
         left = wr.left + (fitRow.l + fitRow.r - jpLeft - jpRight) / 2;
       }
     }
-    if (tr && tr.width && anchor.center) { set(win, 'left', (left + offX) + 'px'); set(win, 'top', (wr.top + anchor[1] + offY - tr.top) + 'px'); set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0'); }
-    else if (tr && tr.width) { set(win, 'left', (wr.left + anchor[0] + offX - tr.left) + 'px'); set(win, 'top', (wr.top + anchor[1] + offY - tr.top) + 'px'); set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0'); }
+    if (tr && tr.width && anchor.center) { set(win, 'left', (left + offX) + 'px'); set(win, 'top', (wr.top + atop + offY - tr.top) + 'px'); set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0'); }
+    else if (tr && tr.width) { set(win, 'left', (wr.left + anchor[0] + offX - tr.left) + 'px'); set(win, 'top', (wr.top + atop + offY - tr.top) + 'px'); set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0'); }
     const glyph = anchor.size > 0 ? anchor.size : tr?.height || 0;
     const limit = b.translationLimit(cy0 + chc, glyph);
     const parts = row ? [...row.querySelectorAll('*')] : [];
@@ -711,6 +726,7 @@
         span.style.cssText = 'position:absolute;left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px;line-height:' + r[3] + 'px;font-size:' + size + 'px;text-align:center;white-space:pre';
         for (const [p, v] of extraLook || []) span.style.setProperty(p, v);
         if (item.kind === 'o' && /^#[0-9a-f]{6}$/.test(item.accent)) span.style.color = item.accent;
+        if (item.kind === 'l' && /^#[0-9a-f]{6}$/.test(item.color)) span.style.color = item.color; // the ink the game types this sentence in
         // Keep the pen and line height when a history row scrolls through the top of its viewport.
         if (item.kind === 'b' && item.cropTop > 0 && item.cropTop < 1) span.style.clipPath = 'inset(' + (item.cropTop * 100) + '% 0 0)';
         span.dataset.megulitChar = String(i); group.append(span); });
@@ -786,12 +802,12 @@
   /* One fit for pinned rows, native Japanese, NVL pages and individual glyphs. A short translation stays at its natural
      position, including the configured gap. One that does not fit takes the first of these places that holds a whole row:
      1. under the line, down to the strip kept for the game's buttons; the configured gap gives way before the place does;
-     2. the rest of the line's own last row, right of its last character (line: where that row is; for a centred line after 3);
+     2. the rest of the line's own last row, right of its last character (line: where that row is; for a centred line after 3; not for translationAboveFirst);
      3. above a line that is alone on the screen (upper: its top edge), clear of the speaker's name;
      4. one row on a plate, right above the line (b.translationRowOver): on a page of several paragraphs it covers one
         already read, never the line itself. The strip of the game's buttons stays free throughout.
      placement.translationAboveFirst, for a line alone on the screen: 1 with the whole rows it holds, one of them is enough (the wheel
-     brings the rest), then 2 only where 1 holds not even one row and 2 shows all of it, then 3, then 4. There 1 counts the characters
+     brings the rest), then 3, then 4; never 2 (decided 2026-12-25). There 1 counts the characters
      of its rows: the blank leading over the first and under the last takes no room from them. (2026-12-25, a KiriKiri game, a last row
      of five characters: the translation began right of them, with a free row under the line.) Where the picture of the game's window was read (drawnRound), 1 reaches down to the first thing drawn under the line, however small the
      strip leaves it, and never past the lower edge of the line's box; without such an edge one row of 1 down to the game's own edge, off
@@ -882,7 +898,12 @@
       return got && { ...got, y: got.hi - got.height };
     };
     const plate = () => { const height = Math.min(rb.height, b.translationRow(row)); return { y: b.translationRowOver(ceiling(), first, last, height), height, whole: height === rb.height, plate: true }; };
-    const band = (aboveFirst ? fitted(under) || line && fitted(beside) || round && !boxed && line && fitted(oneUnder) || fitted(over) || boxed && line && fitted(oneUnder) : fitted(under)) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
+    const band = (aboveFirst ? fitted(under) || round && !boxed && line && fitted(oneUnder) || fitted(over) || boxed && line && fitted(oneUnder) : fitted(under)) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
+    /* 2026-12-25 (an AdvHD game): the row ended where the game's icons begin and touched them, with free room over it: it keeps 6 px off them */
+    if (round && line && !band.plate && band.x === undefined && round.plain < round.bottom) {
+      const lead = leading(), near = line.y + line.h + spill - lead;
+      if (band.y > near) band.y = Math.max(near, Math.min(band.y, round.plain - 6 + lead - band.height));
+    }
     if (band.plate) row.classList.add('megulit-cn-plate');
     const dx = band.x !== undefined ? band.x - rb.left : Math.min(edge - rb.right, Math.max(0, Math.max(0, left) - rb.left));
     if (!band.whole) {
@@ -1618,6 +1639,8 @@
   function anchorFrom(got, size, map, lineKey, center = null, projected = false) {
     const top = Math.min(...got.map(b => b[1]));
     let a = [Number.isFinite(center) ? center : Math.min(...got.filter(b => b[1] < top + size * .5).map(b => b[0])), top];
+    /* the middle of the game's first row, for the quads of the drawing layer; it stays or moves with the anchor's top */
+    const mid = line?.engine === 'gpu' && !line.fallback ? (top + Math.max(...got.filter(b => b[1] < top + size * .5).map(b => b[1] + b[3]))) / 2 : NaN, held = anchor;
     /* a centred page and a left-aligned box are different places: switching between them moves the line at once */
     if (anchor && !!anchor.center !== Number.isFinite(center)) anchor = null;
     /* 2026-11-20 (CHAOS;CHILD acceptance: 「発生は、突然だった。」 sat right of the game's centre): a centred line's middle is measured
@@ -1632,6 +1655,7 @@
        margin gave two anchors one character apart, and the line jumped sideways at every change between them. On the same row a
        start up to about one and a half characters off is the same text box: the anchor keeps the leftmost (one move at most) */
     else if (anchor && Math.abs(a[1] - anchor[1]) <= Math.max(6, size * .6) && Math.abs(a[0] - anchor[0]) <= size * 1.6) a = [Math.min(a[0], anchor[0]), anchor[1]];
+    a.mid = held && held[1] === a[1] && Number.isFinite(held.mid) && Number.isFinite(mid) ? held.mid : mid;
     anchor = a; anchor.estimated = false; anchor.center = Number.isFinite(center); anchor.size = size; anchor.gpu = line?.engine === 'gpu' && !line.fallback; anchorLine = lineKey;
     anchorLimit = map.bounds[3] - (median(got.map(b => b[3])) || size) * 1.3;
   }
@@ -1898,7 +1922,7 @@
       const y = value => area.top + (value - prev.top) * sy;
       if (anchor) {
         anchor[0] = x(anchor[0]); anchor[1] = y(anchor[1]);
-        anchor.size *= sy; anchorLimit = y(anchorLimit);
+        anchor.size *= sy; anchor.mid = y(anchor.mid); anchorLimit = y(anchorLimit);
       }
       if (leftEdge !== null) leftEdge = x(leftEdge);
       if (rowsPrev !== null) rowsPrev = y(rowsPrev);
@@ -1918,7 +1942,8 @@
   };
   function placeLine(m) {
     if (m?.typing === true) {
-      if (on && m.text && Array.isArray(m.rects)) typePreview({ id: m.id, kind: 'l', text: m.text, rects: m.rects, client: m.client });
+      if (on && m.text && Array.isArray(m.rects)) typePreview({ id: m.id, kind: 'l', text: m.text, rects: m.rects, client: m.client, color: m.color });
+      if (on && m.color) b.lineColorTyped?.(m.text, m.color, m.look);
       schedule(); return;
     }
     if (typing) typePreview(m?.id === typing.id && m?.text && Array.isArray(m.rects) ?
@@ -2019,6 +2044,7 @@
       if (profileOn('page.rowsAsTyped')) page.lines = page.lines.map(l => { const t = [...l.text]; if (t.length !== l.rects.length || !t.some(blank)) return l;
         const ink = (v, i) => !blank(t[i]); return { ...l, text: t.filter(ink).join(''), rects: l.rects.filter(ink), ...(Array.isArray(l.nativeCells) ? { nativeCells: l.nativeCells.filter(ink) } : {}) }; });
       line = null; drawnByGame = '';
+      { const typed = page.lines.at(-1); if (typed?.color) b.lineColorTyped?.(typed.text, typed.color, typed.look); }
       sizeReported();
     } else if (had) pageGone();
     schedule();
