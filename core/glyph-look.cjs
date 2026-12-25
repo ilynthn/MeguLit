@@ -174,7 +174,8 @@ function answer(h, m) {
      session was never looked at) */
   if (m.phase === 'without') { if (!m.ok || !free(h)) { h.trace?.('look: not begun (' + (m.ok ? held(h) : m.reason || 'no picture') + ')'); finish(h, s, false, true); return; }
     /* still as dark as where nothing could be seen: the game's text is not let through for that */
-    if (!busy.past && s.looks[keyOf(busy.rec.color)]?.dark && !(total(m.look?.ground) >= BLACK)) { finish(h, s, false, true); return; }
+    const before = s.looks[keyOf(busy.rec.color)]; /* the first sentence's one is still to be looked at once more, or it is never kept: a game that opens on black was measured again at every start (2026-12-26) */
+    if (!busy.past && before?.dark && !before.early && !(total(m.look?.ground) >= BLACK)) { finish(h, s, false, true); return; }
     through(h, s, true); ask(h, s, 'with'); return; }
   if (busy.past) {
     const by = m.ok ? dim(m.look?.fill, busy.past) : 0; h.trace?.('look: the lines already read are ' + (by || '?') + ' as bright');

@@ -209,6 +209,16 @@ test('显卡层藏字的游戏：前几句字再少也先量出颜色，长一�
  assert.equal(String(g.line().color).replace('#',''),'261412');
  assert.match(fs.readFileSync(path.join(ROOT,'native/HookBridge.cs'),'utf8'),/type=="gpuRead"\)\{GpuReadOnly\(/);
 });
+/* 2026-12-26: a game that opens on black had its first sentence measured on every start, the original shown for half a second each time:
+   what was measured there was never looked at again and so never kept */
+test('开场是黑底的游戏：第一句量完再量一次就记下来，下次开游戏不用再把原文放出来',async t=>{
+ const g=rig(t),h=g.hook,saved=[];h.lookFirstMs=5;h.lookStorage={run:h.layoutRun(),load:()=>null,save:v=>saved.push(v)};
+ const night={...MEASURED,fill:[248,248,248],edge:null,around:0,below:0,ground:[10,12,20]},answer=async()=>{await later(60);const id=g.asked.at(-1).id;h.lookAnswer({id,phase:'without',ok:true,look:{ground:[10,12,20]}});h.lookAnswer({id,phase:'with',ok:true,look:night});await later(120);return id;};
+ say(g,1,LINE);const first=await answer();assert.deepEqual(saved,[],'the first look may have caught letters still fading in');
+ say(g,2,'窓の外はまだ暗かった');const second=await answer();assert.notEqual(second,first);assert.equal(Object.values(saved.at(-1)||{})[0]?.dark,true,'kept for the next start');
+ const asked=g.asked.filter(m=>m.phase==='with').length;say(g,3,'もう一度だけ言うよ');await later(60);h.lookAnswer({id:g.asked.at(-1).id,phase:'without',ok:true,look:{ground:[10,12,20]}});await later(60);
+ assert.equal(g.asked.filter(m=>m.phase==='with').length,asked,'still as dark: the original stays hidden');
+});
 test('放出来的那一刻引擎报的东西先收着，藏好后按顺序交出去',async t=>{
  const g=rig(t),got=[];g.hook.replay=m=>got.push(m.n);say(g,1,LINE);await later(60);
  assert.equal(L.hold(g.hook,{type:'hookEngineDraw',n:0}),false,'nothing waits while the game is hidden');
