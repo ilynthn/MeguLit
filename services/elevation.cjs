@@ -49,6 +49,10 @@ const systemTools=[
    failed to register, and every --take-over start locked the installation again. Grants, task principal and owner now
    use the desktop user's SID, which the desktop host reads from the shell's token (browser_access.rs). */
 const SID=/^S-1-\d+(-\d+)+$/;
+/* 2026-12-25: Task Scheduler's own default is 7, which starts the program below normal, with low disk and memory priority, and the game and
+   every helper it starts inherit that. With a game that keeps the processor busy, MeguLit waited a second and more at every step and its
+   lines came minutes late. 4 is what a double click gives. */
+const PRIORITY=4;
 /* Exit code of the script when everything before the task worked but Task Scheduler refused it */
 const TASK_FAILED=3;
 function enableScript({sid}){
@@ -73,10 +77,10 @@ function enableScript({sid}){
   `$dir=Join-Path $profiles 'webview-recovery';if(Test-Path -LiteralPath $dir -PathType Container){& $icacls $dir /grant ${modify} /C /Q | Out-Null}`,
   "$action=New-ScheduledTaskAction -Execute $exe -Argument '--from-task' -WorkingDirectory $root",
   `$principal=New-ScheduledTaskPrincipal -UserId '${sid}' -LogonType Interactive -RunLevel Highest`,
-  "$settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew",
+  "$settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -Priority "+PRIORITY,
   // The HRESULT goes to stderr for the diagnostics: no account name or path in it
   `try{Register-ScheduledTask -TaskPath '\\MeguLit\\' -TaskName 'MeguLit-Elevated' -Action $action -Principal $principal -Settings $settings -Force | Out-Null}catch{[Console]::Error.WriteLine(('0x{0:X8}' -f $_.Exception.HResult));exit ${TASK_FAILED}}`,
-  `[IO.File]::WriteAllText((Join-Path $root 'elevated-task.json'),(ConvertTo-Json @{exe=$exe;sid='${sid}'}))`,
+  `[IO.File]::WriteAllText((Join-Path $root 'elevated-task.json'),(ConvertTo-Json @{exe=$exe;sid='${sid}';priority=${PRIORITY}}))`,
  ].join('\n');
 }
 function disableScript({sid}){
@@ -194,8 +198,23 @@ async function taskExe(exec=run){
 /* The administrator script runs again only when the task is missing or starts another exe. A task already there for this
    exe (elevated-task.json lost) only gets its marker back; a registration that failed for this exe is not retried on
    every start */
+/* A task registered before it had a priority is given one, once: the marker remembers it. This process has the rights already */
+async function normalPriority(root,exec=run){
+ let saved=null;try{saved=JSON.parse(fs.readFileSync(marker(root),'utf8').replace(/^\uFEFF/,''));}catch{}
+ if(!saved||saved.priority===PRIORITY)return;
+ const done=await runHere(root,[
+  "$ErrorActionPreference='Stop'",
+  ...systemTools,
+  "$task=Get-ScheduledTask -TaskPath '\\MeguLit\\' -TaskName 'MeguLit-Elevated'",
+  `$task.Settings.Priority=${PRIORITY}`,
+  "Set-ScheduledTask -InputObject $task | Out-Null",
+ ].join('\n'),exec);
+ if(done.ok)try{fs.writeFileSync(marker(root),JSON.stringify({...saved,priority:PRIORITY}));}catch{}
+}
 async function ensureDefault(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run,isDefault=takeoverHost){
- if(!root||!exe||optedOut(root)||!await elevated(exec)||await silent(root,exe,exec)||!await isDefault())return {silent:await silent(root,exe,exec)};
+ if(!root||!exe||optedOut(root)||!await elevated(exec))return {silent:await silent(root,exe,exec)};
+ if(await silent(root,exe,exec)){if(await isDefault())await normalPriority(root,exec);return {silent:true};}
+ if(!await isDefault())return {silent:false};
  if(!await installedHere(root,exec))return {silent:false};
  if(sameExe(await taskExe(exec),exe)){
   try{fs.writeFileSync(marker(root),JSON.stringify({exe,sid:await desktopSid(exec)}));}catch{}

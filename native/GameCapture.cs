@@ -317,10 +317,13 @@ public static class GameCapture{
     all readers together): not one of 21 lines was read, "no picture of a line", and three misses made the next wait 30 s. A calibration
     read needs several pictures of one line. Windows.Graphics.Capture gives them from the window's own surface, without a repaint of
     the game and without MeguLit's layer. No picture this moment is a cancelled turn, not a failure that starts a cooldown. */
- public static bool LayoutFrame(IntPtr hwnd,Bitmap image){
+ // flat (2026-12-25, S51: the first six sentences drawn too thin): a visual novel's opening may be one colour with nothing on it but the text, and with
+ // the text left out nothing varies. That is the window's picture for who asks for it so, and checks it against the next one (GameTextMask.Look).
+ static bool FlatFrame(IntPtr hwnd,Bitmap image){return !Busy(hwnd)&&Blt(hwnd,image)&&Blank(image);}
+ public static bool LayoutFrame(IntPtr hwnd,Bitmap image,bool flat=false){
   if(BltOnly(hwnd,image))return true;
   if(!Busy(hwnd)&&LayoutPicture(hwnd,image)&&!Blank(image)){Skipped=false;return true;}
-  if(Into(hwnd,image,3,false))return true;
+  if(Into(hwnd,image,3,false)||flat&&FlatFrame(hwnd,image)){Skipped=false;return true;}
   if(Skipped)throw new OperationCanceledException();
   return false;
  }

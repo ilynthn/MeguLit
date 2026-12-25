@@ -244,6 +244,7 @@
     /* A bound normal-mode reader also fills solid glyphs with currentColor. Use the same line colour as its ruby. */
     body.megulit-gal-bound:is(.megulit-line-read,.megulit-line-color) .sentence-window:not(.megulit-island-page) :is(.sentence-text .char-token,.megulit-cn-output) { color:var(--megulit-gal-color)!important; }
     body.megulit-line-edge .sentence-window:not(.megulit-island-page) { --megulit-jp-stroke-color:color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-jp-stroke-alpha,100%),transparent); --megulit-ruby-stroke-color:color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-ruby-stroke-alpha,100%),transparent); --megulit-cn-stroke-color:color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-cn-stroke-alpha,100%),transparent); } /* the outline the game drew this sentence with; furigana and the translation under it follow the line (they take its colour too) */
+    body.megulit-line-stroke .sentence-window:not(.megulit-island-page) { --megulit-gal-jp-stroke:var(--megulit-gal-line-stroke); --megulit-jp-stroke-alpha:100%; }
     body.megulit-surface-pending .sentence-window, body.megulit-surface-pending .megulit-native-mask, body.megulit-surface-pending .megulit-inline-wait { visibility:hidden!important; }
     .megulit-subtitle-drag-guide { position:fixed;box-sizing:border-box;border:2px dashed var(--theme-primary,#e0495a);background:transparent;pointer-events:auto;touch-action:none;cursor:var(--mg-cursor-move,move);z-index:2147481000; }
     .megulit-subtitle-drag-guide[hidden] { display:none!important; }
@@ -291,6 +292,7 @@
     /* A dash is a drawn stroke, not a glyph (text-place.js markDash): it takes the paint its neighbours have. The stroke is 7 % of the size
        thick, so the gradient is laid out over one em around it and the stroke shows the gradient's middle, where the glyph's line would be. */
     body.megulit-game-style .sentence-text .char-token.megulit-dash::after,body.megulit-gal-bound .sentence-text .char-token.megulit-dash::after { background-image:var(--megulit-gal-gradient,none)!important;background-size:100% 1428.6%!important;background-position:50% 50%!important;background-repeat:no-repeat!important; }
+    body.megulit-line-run .sentence-window:not(.megulit-island-page) .sentence-text:not(.megulit-old-line) { --megulit-gal-gradient:var(--megulit-gal-line-run);--megulit-gal-fill:transparent;--megulit-gal-text-shadow:none;--megulit-gal-jp-stroke:0px;--megulit-gal-jp-filter:var(--megulit-gal-line-filter); } /* text-position.js paintLine */
     /* E409 (user: 一开渐变注音直接变全黑): the gradient outline is an SVG dilate filter at the Japanese outline width; on the whole line it also swelled the small ruby (::before of the ruby base) into blobs of the outline colour. It now goes on the characters only; ruby keeps its own fill and stroke. */
     body.megulit-game-style .sentence-text .char-token,body.megulit-gal-bound .sentence-text .char-token { filter:var(--megulit-gal-jp-filter,none)!important; }
     body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { filter:var(--megulit-gal-cn-filter,none)!important;background-size:100% calc((1.65 + var(--megulit-translation-line-offset,0)) * 1em)!important;background-repeat:repeat-y!important; }
@@ -305,6 +307,7 @@
     .megulit-gal-fields button { background:#343847; color:var(--megulit-picture-text,#eef1fa); border:1px solid #505465; border-radius:5px; padding:5px 8px; margin:6px 6px 0 0; cursor:pointer; }
     .megulit-gal-state { margin-top:6px; color:var(--megulit-picture-muted,#b5d8fc); }
     body.megulit-gal-bound .sentence-text, body.megulit-game-style .sentence-text { font-weight:var(--megulit-jp-weight,400)!important; }
+    body.megulit-line-weight.megulit-gal-bound .sentence-window:not(.megulit-island-page) .sentence-text, body.megulit-line-weight.megulit-game-style .sentence-window:not(.megulit-island-page) .sentence-text { font-weight:var(--megulit-gal-line-weight)!important; }
     body.megulit-ui-translation .megulit-cn-output,body.megulit-ui-translation .megulit-cn-output *,body.megulit-game-style .megulit-cn-output,body.megulit-game-style .megulit-cn-output * { font-weight:var(--megulit-cn-weight,400)!important; font-synthesis:weight!important; font-synthesis-weight:auto!important; }
     .sentence-window.megulit-cn-active .sentence-text, .sentence-window.megulit-cn-active .megulit-cn-row { box-sizing:border-box!important; align-self:stretch!important; min-width:0!important; width:100%!important; margin-left:0!important; margin-right:0!important; padding-left:0!important; padding-right:0!important; border-left:0!important; border-right:0!important; text-indent:0!important; text-align:left!important; }
     .megulit-cn-output { margin:0!important; padding:0!important; text-indent:0!important; text-align:left!important; white-space:pre-line!important; }
@@ -443,6 +446,10 @@
     const fitted=placed&&(window.MeguLitProfile?.get?.('draw.placedRubyFit',false)===true||bridge.placedOwnRows?.()===true);
     /* how far a character's ink reaches above and below the middle of its line, as a part of the font size: the same characters every time */
     const inkOf=(weight,name,text)=>{canvas.font=weight+' 100px '+name;const m=canvas.measureText(text),base=(m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2;return {up:(m.actualBoundingBoxAscent-base)/100,down:(m.actualBoundingBoxDescent+base)/100};};
+    /* the first row of a page: the game draws the speaker's name above it, and most engines say nothing about that row. A name whose place is
+       known ends where it ends; over a spoken line with none told, the name keeps half a character off the line (the games of the cloud
+       runs of 2026-12-25, four engines: 0.5 to 0.7) */
+    const nameEdge=(glyph,high,em)=>bridge.placedNameAbove?.(glyph.top,glyph.height)??(/^\s*[「『（(“"]/.test(sourceText(sentence))?high-em*.5:-Infinity);
     let kanji=null,kana=null;
     for(const node of bases){
       if(fitted&&standing&&!node.__megulitOrigin)continue;
@@ -485,7 +492,14 @@
            (the characters on the screen are asked only without them) */
         kanji??=inkOf(style.fontWeight,style.fontFamily,'国花見鬱');kana??=inkOf(400,family,'がじりょぱ');
         const em=baseFont*scaleY,middle=(glyph.top+glyph.bottom)/2,high=middle-kanji.up*em,edge=placed?Math.max(0,bridge.gameArea?.()?.top||0):-Infinity;
-        const row=placed?bridge.placedRowAbove?.(glyph.top,glyph.height,2*kanji.down*em/glyph.height,rect.left,rect.right):null,above=row??(previous?previous.center+kanji.down*previous.em:-Infinity),low=Math.max(above,edge);
+        let row=placed?bridge.placedRowAbove?.(glyph.top,glyph.height,2*kanji.down*em/glyph.height,rect.left,rect.right):null;
+        /* 2026-12-25 (BGI, Unity): what the picture shows round the next sentence comes while this one stands. Its name is gone there, and the reading
+           under the name grew for the last moment. A reading may give way while its sentence stands, it does not grow again */
+        if(placed&&window.MeguLitProfile?.get?.('page.rowsAsTyped',false)===true){
+          const stood=node.__megulitAbove;if(stood&&Math.abs(stood.top-glyph.top)<.5&&Math.abs(stood.height-glyph.height)<.5&&stood.row!==null&&!(row>stood.row))row=stood.row;
+          node.__megulitAbove={top:glyph.top,height:glyph.height,row:row??null};
+        }
+        const above=row??(previous?previous.center+kanji.down*previous.em:placed?nameEdge(glyph,high,em):-Infinity),low=Math.max(above,edge);
         const tall=(kana.up+kana.down)*font*scaleY,room=high-low,inkTop=boxTop-(lift+(.5+kana.up)*font)*scaleY;
         /* never the whole room (22 px text on 35 px rows: readings that filled it read as part of the row above): what is left free is mostly
            under the row above. A narrow gap leaves a pixel over the word */
@@ -759,6 +773,7 @@
      String(radius));if(f.getAttribute('flood-color')!==color)f.setAttribute('flood-color',color);
     document.documentElement.style.setProperty('--megulit-gradient-'+name+'-outline',radius>0?'url(#'+id+')':'none');
   }
+  bridge.gradientOutline=gradientOutline;
   const readerLayout = () => window.MeguLitProfile?.data?.layout ?? window.__megulitReaderLayout;
   bridge.galLineHeight = ruby => appearance.lineHeightFor(preferences,ruby,readerLayout());
   function applyLineHeight() {
@@ -901,7 +916,7 @@
     /* 2026-12-24 MS Gothic and MS Mincho carry a hand-made bitmap for every size up to 22 px, one pixel wide; the browser takes it, the games
        draw the outlines. A skew of a thousandth (half a pixel over a whole screen) is enough for the browser to draw the outlines too;
        from 23 px on it changes nothing */
-    root.setProperty('--megulit-gal-jp-outlines',/"(?:MS|ＭＳ)[ 　]/.test(root.getPropertyValue('--megulit-gal-jp-font'))?'matrix(1,0,.001,1,0,0)':'none');
+    root.setProperty('--megulit-gal-jp-outlines',/"(?:MS|ＭＳ)[ 　]/.test(root.getPropertyValue('--megulit-gal-jp-font'))?'matrix(1,0,.001,1,0,0)':'none');bridge.letterFont?.();
     /* a character that fades in is painted on its own, without the skew: it came in as the thin bitmap and turned bold when the fade ended (the cloud
        pictures of CHAOS;HEAD (混沌之脑)). In these fonts a character is there at once, as the game shows it */
     root.setProperty('--megulit-reveal-fade',/^\s*"(?:MS|ＭＳ)[ 　]/.test(root.getPropertyValue('--megulit-gal-jp-font'))?'0s':'70ms');

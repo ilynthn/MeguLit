@@ -19,10 +19,11 @@
 #include "ArtemisBody.h"
 #include "UnityLineCells.h"
 #include "LineReport.h"
+#include "EngineLearned.h"
 namespace ArtemisLines {
 using ArtemisTags::Peek;
 static const unsigned W = sizeof(uintptr_t);
-enum Kind { Other, Row, Block, Char, Matrix };
+enum Kind { Other, Row, Block, Char, Matrix, Picture };
 volatile int Asked = 0;                       // 1: report, 2: hide as well
 bool (*Shown)(const char *id) = nullptr;      // no layer on this path was switched off by the scripts (ArtemisLayers.h)
 struct Reading { size_t at, count; std::wstring text; };
@@ -62,6 +63,7 @@ static Kind KindOf(uintptr_t object) {
       else if (!strcmp(name, ".?AVCOneBlock@COneLine@CTextLayer@artemis@@")) kind = Block;
       else if (!strcmp(name, ".?AVCOneChar@COneBlock@COneLine@CTextLayer@artemis@@") || !strcmp(name, ".?AVCLinkableOneChar@CLinkableTextLayer@artemis@@")) kind = Char;
       else if (!strcmp(name, ".?AVCMatrix2D@artemis@@")) kind = Matrix;
+      else if (strstr(name, "Layer@artemis@@") && !strstr(name, "TextLayer")) kind = Picture;
     }
   }
   if (Tables.size() > 4096) Tables.clear();
@@ -74,13 +76,15 @@ static bool Vector(uintptr_t at, std::vector<uintptr_t> &out) {
   out.resize((v[1] - v[0]) / W);
   return Peek(v[0], out.data(), v[1] - v[0]);
 }
-// Where an object keeps its objects of one class, 0 while there are none to know it by. A matrix is a member, the others are vectors.
+// Where an object keeps its objects of one class, 0 while there are none to know it by. A matrix is a member, a picture is held by its
+// address, the others are vectors.
 static unsigned Where(uintptr_t object, Kind kind, unsigned size) {
   uintptr_t table; if (!Peek(object, &table, W)) return 0;
   const auto key = std::make_pair(table, (int)kind);
   auto known = Offsets.find(key); if (known != Offsets.end()) return known->second;
   for (unsigned at = 2 * W; at < size; at += W) {
     if (kind == Matrix) { if (KindOf(object + at) != Matrix) continue; }
+    else if (kind == Picture) { uintptr_t held; if (!Peek(object + at, &held, W)) return 0; if (KindOf(held) != Picture) continue; }
     else {
       uintptr_t v[3], first;
       if (!Peek(object + at, v, sizeof(v))) return 0;
@@ -115,6 +119,15 @@ static bool Place(uintptr_t object, Display &d) {
   auto fine = [](float v) { return v > -20000 && v < 20000; }; // no NaN either
   return Peek(object + 2 * W, &d, sizeof(d)) && fine(d.x) && fine(d.y) && fine(d.ax) && fine(d.ay);
 }
+// The place of a character is its cell's corner; the picture of it hangs in that cell as far below and beside the corner as its font says
+// (2026-12-25: a font with much room over its letters, every line stood a third of a character above the game's). The picture is a layer,
+// and a layer has the part with its place two words further in than a character. No picture: a blank
+static bool Hangs(uintptr_t character, float &x, float &y) {
+  Display d; uintptr_t held; x = y = 0;
+  const unsigned at = Where(character, Picture, 0x200);
+  if (!at || !Peek(character + at, &held, W) || KindOf(held) != Picture || !Place(held + 2 * W, d) || std::fabs(d.x) > 400 || std::fabs(d.y) > 400) return false;
+  x = d.x; y = d.y; return true;
+}
 enum Read { Good, Later, Never };
 // The characters of the page with their places in the picture the engine composes. Later: the engine has not placed them yet
 static Read Measure(Page &page, std::vector<std::wstring> &cells, float &em, std::wstring &signature, bool &scaled) {
@@ -137,7 +150,8 @@ static Read Measure(Page &page, std::vector<std::wstring> &cells, float &em, std
       if (!Children(b, Char, chars) || !Place(b, block)) return Never;
       auto box = [&](uintptr_t c, Ink &k) {
         if (!Place(c, one)) return false;
-        const float x = row.x + block.x + one.x, y = row.y + block.y + one.y;
+        float in, down; Hangs(c, in, down);
+        const float x = row.x + block.x + one.x + in, y = row.y + block.y + one.y + down;
         k.x0 = m[0] * x + m[2]; k.x1 = m[0] * (x + 2 * one.ax) + m[2]; k.y0 = m[4] * y + m[5]; k.y1 = m[4] * (y + 2 * one.ay) + m[5];
         k.drawn = one.ax > 0 && one.ay > 0;
         return true;
@@ -206,6 +220,36 @@ static bool Cover(Page &p) {
 }
 // [ruby text=]: the reading of the words the next layout call brings
 static void Ruby(const char *text) { NextReading = Asked || ArtemisBody::Following ? Wide(text) : std::wstring(); }
+static uintptr_t Line = 0; // the layer of the line last told
+static char LineId[24] = ""; // and its name: a save loaded makes the layer anew under it
+static bool LineWhole = false; // it sets its pages whole
+static bool LineSeen = false; // LineId holds a name: an older build's layer of the lines has an empty one (ArtemisBody.h)
+/* the layer the lines stand in: what it says is the line, whatever it says. Known by its name before its first sentence too (2026-12-25, cloud
+   run: a quick load without a reset; the sentence of the save was read in this run, and passed for the game's log of it) */
+static bool Known(const Page &p) { return p.sentences || LineSeen && !strcmp(p.id, LineId); }
+static bool Whole(const char *id) { return LineWhole && LineSeen && !strcmp(id, LineId); }
+/* The name is kept from one start of the game to the next (EngineLearned.h, `v=1 line=<id> whole=1`, - for the empty one): 「これは」 was the first line of a new game;
+   nothing told it from a caption, so the game drew it and the reader drew it again beside it (2026-12-25, cloud run). ArtemisLayers.h finds the name
+   in the control file, on its own thread; Frame takes it over on the game's. */
+static char Kept[24] = "";
+static volatile bool KeptReady = false;
+static void Remembered(const char *line) {
+  static const char head[] = "#learned artemis v=1 line=", tail[] = " whole=1";
+  if (KeptReady || strncmp(line, head, sizeof(head) - 1)) return;
+  const char *id = line + sizeof(head) - 1, *end = strchr(id, ' ');
+  if (!end || end == id || end - id >= (int)sizeof(Kept) || strcmp(end, tail)) return;
+  strncpy_s(Kept, id, end - id); if (!strcmp(Kept, "-")) Kept[0] = 0; KeptReady = true;
+}
+static void Recall(bool began) { // began: the reader asks for the lines from here on, MeguLit started anew beside the running game too
+  const bool taken = KeptReady && !LineSeen;
+  if (taken) { strcpy_s(LineId, Kept); LineWhole = LineSeen = true; }
+  if (taken || began && Whole(LineId)) Msg::Log("ToMe_UNITYLINE known");
+}
+static void Keep(const Page &p) {
+  if (p.sentences < 2 || p.pace.typist) return; // one sentence can be a caption's
+  for (const char *c = p.id; *c; c++) if (!isalnum((unsigned char)*c) && !strchr("_-.,:;", *c)) return;
+  EngineLearned::Say("artemis", std::string("v=1 line=") + (p.id[0] ? p.id : "-") + " whole=1");
+}
 // The layout call, before the engine takes the piece. `name`: the layer as ArtemisBody calls it
 static void Piece(uintptr_t object, const char *id, const char *name, const char *text) {
   if (!Asked && !ArtemisBody::Following) return;
@@ -214,10 +258,11 @@ static void Piece(uintptr_t object, const char *id, const char *name, const char
   uintptr_t table = 0; Peek(object, &table, W);
   const int n = Count(object);
   Page *page = PageOf(object);
-  if (page && page->table != table) { *page = Page(); }
+  /* another object, or a new layer of another name in the memory of one that is gone */
+  if (page && (page->table != table || n <= 0 && strcmp(page->id, id))) { *page = Page(); page->pace.typist = !Whole(id); }
   if (!page) {
     if (Pages.size() >= 24) Pages.erase(std::min_element(Pages.begin(), Pages.end(), [](const Page &a, const Page &b) { return a.order < b.order; }));
-    Pages.emplace_back(); page = &Pages.back();
+    Pages.emplace_back(); page = &Pages.back(); page->pace.typist = !Whole(id);
   }
   page->object = object; page->table = table; strcpy_s(page->id, id); strcpy_s(page->name, name);
   if (n <= 0) { page->text.clear(); page->readings.clear(); page->lost = false; }
@@ -225,7 +270,7 @@ static void Piece(uintptr_t object, const char *id, const char *name, const char
   if (!reading.empty()) page->readings.push_back({page->text.size(), piece.size(), reading});
   page->text += piece; page->order = ++Order; page->since = LastPiece = GetTickCount64();
   /* a layer known to set its page whole is not seen for a frame before it is hidden */
-  if (Asked == 2 && page->sentences && !page->lost && !page->broken && !page->pace.typist) Cover(*page);
+  if (Asked == 2 && Known(*page) && !page->lost && !page->broken && !page->pace.typist) Cover(*page);
 }
 /* The layer's own method for the characters of one place: (text, reading). The layout call uses it for each character, with an empty reading;
    a 64-bit build hands it the word between [ruby] and [/ruby] by itself, and the layout call never sees that word (2026-12-25: every
@@ -241,15 +286,10 @@ static bool Due(bool often) { return Asked || On ? often || GetTickCount64() - L
 
 /* A layer inside the window the standing line has its own layer in ("1.80.mw.bt.dc.help" beside "1.80.mw.adv_adv"), and one that never
    had a line: what a button under the pointer does, or a name. It does not take the line's place while the line stands. */
-static uintptr_t Line = 0; // the layer of the line last told
-static char LineId[24] = ""; // and its name: a save loaded makes the layer anew under it
 static bool Beside(const Page &line, const char *other, int sentences) {
   const char *dot = strrchr(line.id, '.');
   return dot && !sentences && strcmp(line.id, other) && !strncmp(line.id, other, dot - line.id + 1);
 }
-/* the layer the lines stand in: what it says is the line, whatever it says. Known by its name before its first sentence too (2026-12-25, cloud
-   run: a quick load without a reset; the sentence of the save was read in this run, and passed for the game's log of it) */
-static bool Known(const Page &p) { return p.sentences || LineId[0] && !strcmp(p.id, LineId); }
 static Page *Standing() {
   Page *line = PageOf(Line);
   return line && !line->text.empty() && !line->lost && !line->broken && (!Shown || Shown(line->id)) ? line : nullptr;
@@ -274,7 +314,7 @@ static void Look(ULONGLONG now) {
   }
   Page *body = nullptr, *line = Standing();
   for (auto &p : Pages)
-    if (!p.text.empty() && !(line && Beside(*line, p.id, p.sentences)) && (!body || p.order > body->order) && (!Shown || Shown(p.id)) && (Dialogue(p.text) || Known(p) && Voiced(p.text)) && (Known(p) || !SystemText(p.text))) body = &p;
+    if (!p.text.empty() && !(line && Beside(*line, p.id, p.sentences)) && (!body || p.order > body->order) && (!Shown || Shown(p.id)) && (Dialogue(p.text) || Known(p) && Worded(p.text)) && (Known(p) || !SystemText(p.text))) body = &p;
   /* the game's log over the dialogue: a newer text that has a sentence just read somewhere inside */
   if (body) {
     const std::wstring own = Flat(body->text);
@@ -306,7 +346,7 @@ static void Look(ULONGLONG now) {
     if (!body->pace.Hides()) Gone(L"line", ToldLine);
   }
   if (!ready) return;
-  Lost = false; Line = body->object; strcpy_s(LineId, body->id); Remember(body->text);
+  Lost = false; Line = body->object; strcpy_s(LineId, body->id); LineSeen = true; LineWhole = !body->pace.typist; Remember(body->text); Keep(*body);
   GetClientRect(ArtemisBody::Window, &client);
   if (!Placed) { Placed = true; Msg::Log(L"ToMe_ENGINE_TEXT engine=artemis lines client=%dx%d scaled=%d em=%d first=%ls", (int)client.right, (int)client.bottom, scaled, (int)em, cells[0].c_str()); }
   if (client.right > 0 && client.bottom > 0) Tell(L"line", ToldLine, body->pace.page, hidden, scaled ? client.right : 1, scaled ? client.bottom : 1, (int)std::lround(em), -1, cells);
@@ -323,7 +363,9 @@ static void Frame() {
     Msg::Log("ToMe_UNITYLINE off");
     return;
   }
-  if (!On) { On = ArtemisBody::Following = true; Msg::Log("ToMe_UNITYLINE on"); }
+  const bool began = !On;
+  if (began) { On = ArtemisBody::Following = true; Msg::Log("ToMe_UNITYLINE on"); }
+  Recall(began);
   Look(GetTickCount64());
 }
 }

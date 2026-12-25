@@ -135,13 +135,13 @@ test('page.engineRowsFit and page.pageVerdict on a full KiriKiri page, off (main
 });
 
 /* draw.placedRubyFit: 20 px text on 28 px rows, the readings of the second row and the row above it */
-async function rubyOn(browser,fit,[cw,ch,em,step]=[20,20,20,28],ownRows=false){
+async function rubyOn(browser,fit,[cw,ch,em,step]=[20,20,20,28],{prev='いつも三時の鐘が鳴る街。',cur='少女の名前を尋ねる。',name=null,ownRows=false}={}){
  const page=await browser.newPage({viewport:{width:1280,height:720}});
  await page.route('http://reader.test/**',route=>{const asset=path.join(root,'web',new URL(route.request().url()).pathname);return fs.existsSync(asset)?route.fulfill({path:asset}):route.fulfill({status:404});});
  await page.addInitScript(()=>{let handler;window.__TAURI_INTERNALS__={transformCallback(fn){handler=fn;return 1;},async invoke(cmd,args){if(args?.event==='reader-event'){const l=handler;window.readerEvent=m=>l({payload:m});}
   switch(args?.request?.action){case 'home':return {preferences:{language:'zh',themeMode:'dark'},games:[]};case 'reader_bootstrap':return {engines:[],native:{}};case 'reader_message':return {replies:[]};default:return {};}}};});
  await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
- const out=await page.evaluate(async([fit,cw,ch,em,step,ownRows])=>{const b=window.__megulitChinese,send=window.readerEvent;
+ const out=await page.evaluate(async([fit,cw,ch,em,step,prev,cur,name,ownRows])=>{const b=window.__megulitChinese,send=window.readerEvent;
   const ruby=[['少女','しょうじょ'],['名前','なまえ'],['尋','たず']],kata=s=>s.replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));
   b.localTokenize=async text=>{const out=[];for(let i=0;i<text.length;){const hit=ruby.find(([w])=>text.startsWith(w,i));if(hit){out.push({surface:hit[0],reading:kata(hit[1]),pos:'名詞',source:'SudachiDict Full'});i+=hit[0].length;continue;}const c=text[i++];out.push({surface:c,reading:/[ぁ-ヿ]/.test(c)?kata(c):'',pos:'助詞',source:'SudachiDict Full'});}return out;};
   window.__megulitMode.set('translation');send({bound:true});
@@ -149,15 +149,15 @@ async function rubyOn(browser,fit,[cw,ch,em,step]=[20,20,20,28],ownRows=false){
   b.galLayout({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,readerX:282,readerY:536,readerWidth:998,readerHeight:194});
   b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
   b.applyGalPreferences({furigana:true,japaneseSize:em,rubyScale:em===20?.5:.55,typewriterSpeed:0},{persist:false});
-  const prev='いつも三時の鐘が鳴る街。',cur='少女の名前を尋ねる。';
   b.textPlaceMode({on:true,game:'1'});
   send({hookActive:true,hookSource:cur,hookSequence:2,hookSourceOrigin:'live',hookSourceEngine:'krkr',hookSourceLine:2});
   const line=(id,text,y)=>({id,text,rects:[...text].map((_,i)=>[100+i*cw,y,cw,ch]),...(ch>em&&{emBox:em/ch})});
   await new Promise(r=>setTimeout(r,300));
-  b.textPlacePage({awake:true,armed:true,engineRows:true,ownRows,client:[1280,720],lines:[line('krkr:1',prev,500),line('krkr:2',cur,500+step)]});
+  b.textPlacePage({awake:true,armed:true,engineRows:true,ownRows,client:[1280,720],lines:[...(prev?[line('krkr:1',prev,500)]:[]),line('krkr:2',cur,500+step)]});
+  if(name)b.textPlaceExtra({client:[1280,720],items:[{id:'910001',kind:'n',text:'鈴',game:true,rects:[name]}]});
   await new Promise(r=>setTimeout(r,1200));
   const s=document.querySelector('.megulit-hook-reader .sentence-text:not(.megulit-old-line)');
-  return {placed:document.body.classList.contains('megulit-placed'),bases:[...s.querySelectorAll('.megulit-ruby-base')].map(n=>({w:n.textContent,size:parseFloat(getComputedStyle(n,'::before').fontSize),high:parseFloat(getComputedStyle(n,'::before').fontSize)*(new DOMMatrix(getComputedStyle(n,'::before').transform)).d,top:n.getBoundingClientRect().top+parseFloat(getComputedStyle(n,'::before').top)}))};},[fit,cw,ch,em,step,ownRows]);
+  return {placed:document.body.classList.contains('megulit-placed'),bases:[...s.querySelectorAll('.megulit-ruby-base')].map(n=>({w:n.textContent,size:parseFloat(getComputedStyle(n,'::before').fontSize),high:parseFloat(getComputedStyle(n,'::before').fontSize)*(new DOMMatrix(getComputedStyle(n,'::before').transform)).d,top:n.getBoundingClientRect().top+parseFloat(getComputedStyle(n,'::before').top)}))};},[fit,cw,ch,em,step,prev,cur,name,ownRows]);
  await page.close();return out;
 }
 test('draw.placedRubyFit off keeps the player\'s reading size over the row above (main); on fits the readings between the rows',{skip:!chromium,timeout:60000},async()=>{
@@ -169,9 +169,26 @@ test('draw.placedRubyFit off keeps the player\'s reading size over the row above
   for(const r of off.bases){assert.equal(r.size,10,'off: rubyScale 0.5 of 20 px '+JSON.stringify(r));assert.ok(r.top<520,'off: printed over the row above '+JSON.stringify(r));}
   for(const r of on.bases){assert.ok(r.high<10&&r.high>=5&&r.size>=8,'on: less high, not small '+JSON.stringify(r));assert.ok(r.top>=519,'on: between the rows '+JSON.stringify(r));}
   /* a page whose rows the GPU layer tells (hide.gpuPageAdds) does so in any game */
-  const told=await rubyOn(browser,false,undefined,true);assert.deepEqual(told.bases,on.bases);
+  const told=await rubyOn(browser,false,undefined,{ownRows:true});assert.deepEqual(told.bases,on.bases);
   /* 22 px text in boxes of 35 px, one under the other: the row above ends at 528.5, the line's characters start at 541.5 */
   const close=await rubyOn(browser,true,[22,35,22,35]);assert.equal(close.bases.length,3);
   for(const r of close.bases){const above=r.top-r.high-528.5,below=541.5-r.top;assert.ok(above>=1.5&&above>below&&below>=-1.5,'free under the row above, beside its own characters '+JSON.stringify(r));}
+ }finally{await browser.close();}
+});
+
+/* 2026-12-25 (cloud runs, Artemis, Softpal and Majiro): the engine side told the line and nothing about the speaker's name, which the game draws
+   right over the line, half a character above it; the readings of the first row were printed across the name */
+test('the readings of a spoken line keep off the name the game draws above it; narration has them where they were',{skip:!chromium,timeout:90000},async()=>{
+ const browser=await launch(),at=r=>r.bases.map(b=>Math.round((528-(b.top-b.high))*10)/10),box=[20,20,20,28];
+ try{
+  const told=await rubyOn(browser,true,box,{prev:null}),said=await rubyOn(browser,true,box,{prev:null,cur:'「少女の名前を尋ねる」'});
+  for(const r of [told,said])assert.equal(r.bases.length,3,JSON.stringify(r));
+  for(const up of at(told))assert.ok(up>12,'narration: the rest over its characters '+at(told));
+  for(const [i,up] of at(said).entries())assert.ok(up<=10.5&&said.bases[i].size===10&&said.bases[i].high>=8,'a spoken line: within half a character '+JSON.stringify(said));
+  /* a name whose place is known, lower than that */
+  const known=await rubyOn(browser,true,box,{prev:null,cur:'「少女の名前を尋ねる」',name:[100,500,20,21]});
+  for(const up of at(known))assert.ok(up<=7.5,'under the name that ends at 521 '+at(known));
+  const high=await rubyOn(browser,true,box,{prev:null,cur:'「少女の名前を尋ねる」',name:[100,470,20,20]});
+  assert.deepEqual(at(high),at(told),'a name well above leaves the readings their room');
  }finally{await browser.close();}
 });

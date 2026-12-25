@@ -8,5 +8,5 @@ module.exports={engine:'tyrano',settings:{source:{scriptSemantics:true},placemen
     The options drawn in place hand their clicks to the game's hidden buttons (input.choicesToGame). The page's boxes are where the
     characters stand: the window the script describes (placement.scriptLayout) would only move the sentence off them */
  uncalibrated:{/* the engine layer reports the places */placement:{calibrateThenHide:false,scriptLayout:false},source:{textPath:true,ocrDialogue:false},page:{engineRows:true,engineRowsFit:true,lineAhead:true},input:{choicesToGame:true},
-  draw:{webChoiceHide:true,webNameHide:true,placedRubyFit:true,webLook:true}},
+  draw:{webChoiceHide:true,webNameHide:true,placedRubyFit:true,webLook:true,lookFromPicture:false}},
 };

@@ -60,9 +60,58 @@ static void WindowFlags()
     Check(!NScripterWindow::Find(two, 2, data, 0).shown, "two different globals of that form: unknown");
   }
 }
+// The same build where Windows put it elsewhere (0xa30000 of a cloud run, 2026-12-25). Between the loop's first write of the global and the
+// place that reads the colour stands an instruction whose address, moved there, holds `call`: the loop seemed to start after that write.
+static void Moved()
+{
+  int tried = 0;
+  for (const auto &build : NScripterWindowBuilds)
+  {
+    if (!build.lookback) continue;
+    std::vector<uint8_t> names[6], loop(build.loopSize); Window data[6]; int m = 0;
+    for (int k = 0; k < 6; k++) if (build.data[k].hex) { names[k] = Bytes(build.data[k].hex); data[m++] = {build.data[k].va, names[k].data(), names[k].size()}; }
+    for (const auto &p : build.parts) if (p.hex) { auto b = Bytes(p.hex); memcpy(&loop[p.va], b.data(), b.size()); }
+    const uint32_t delta = 0xa30000 - build.base, flag = build.base + build.lookback;
+    Window w[1] = {{build.loop, loop.data(), loop.size()}};
+    const uint32_t colour = NScripterWindow::FirstStore(w, 1, data, m, "lookbackcolor", true);
+    size_t first = 0;
+    for (size_t i = 2; i + 8 <= loop.size() && !first; i++) if (U32(&loop[i]) == flag && loop[i - 2] == 0xc7 && U32(&loop[i + 4]) == 1) first = i;
+    size_t read = 0;
+    for (size_t i = first; first && i + 4 <= loop.size() && !read; i++) if (U32(&loop[i]) == colour) read = i;
+    const uint32_t other = build.base + 0x10e800; const size_t at = first + 0x20, start = at + 6 + ((other + delta) >> 16 & 0xff);
+    bool room = first && read && start + 4 < read;
+    for (size_t i = first + 8; room && i < start + 4; i++) room = !loop[i];
+    if (!room) continue;
+    memcpy(&loop[at], &other, 4); loop[start - 1] = 0xc3;
+    std::vector<uint8_t> reloc; // a block for each address, as the image's own table has them
+    for (size_t i = 0; i + 4 <= loop.size(); i++)
+    {
+      const uint32_t v = U32(&loop[i]); bool address = v == flag || v == colour || i == at;
+      for (int k = 0; k < m; k++) address = address || (v > data[k].va && v <= data[k].va + 2);
+      if (!address) continue;
+      const uint32_t rva = build.loop - build.base + (uint32_t)i, head[2] = {rva & ~0xfffu, 12}; const uint16_t e[2] = {(uint16_t)(0x3000 | (rva & 0xfff)), 0};
+      reloc.insert(reloc.end(), (const uint8_t *)head, (const uint8_t *)head + 8); reloc.insert(reloc.end(), (const uint8_t *)e, (const uint8_t *)e + 4);
+      i += 3;
+    }
+    const bool here = NScripterWindow::Find(w, 1, data, m).lookback == flag;
+    auto moved = loop;
+    for (size_t p = 0; p < reloc.size(); p += 12) { uint8_t *x = &moved[U32(&reloc[p]) + (reloc[p + 8] | (reloc[p + 9] & 15) << 8) + build.base - build.loop]; const uint32_t v = U32(x) + delta; memcpy(x, &v, 4); }
+    Window there[1] = {{build.loop + delta, moved.data(), moved.size()}}; Window text[6];
+    for (int k = 0; k < m; k++) { text[k] = data[k]; text[k].va += delta; }
+    printf("[%s] moved\n", build.name); tried++;
+    Check(here && !NScripterWindow::Find(there, 1, text, m).lookback, "the backlog's global is found where the image was linked, not where it was moved to");
+    const Unmoved u(there, 1, 0xa30000, reloc.data(), reloc.size());
+    auto f = NScripterWindow::Find(u.code, u.n, data, m); u.Back(f.lookback);
+    Check(f.lookback == flag + delta && !memcmp(u.code[0].bytes, loop.data(), loop.size()), "with the relocations taken back it is found, at its address in the process");
+    const Unmoved none(there, 1, 0xa30000, nullptr, 0), still(w, 1, build.base, reloc.data(), build.base == Linked ? reloc.size() : 0);
+    Check(!none.delta && none.code[0].bytes == moved.data() && !still.delta && still.code[0].bytes == loop.data(), "no relocations, or not moved: read as it is");
+  }
+  Check(tried > 0, "a build was moved");
+}
 int main()
 {
   WindowFlags();
+  Moved();
   bool seenReg[8] = {}, seenDirect = false, seenRet4 = false, seenRet8 = false, seenEcx = false, seenNoRuby = false, seenNoTate = false, seenFramed = false, seenAligned = false, seenPlain = false;
   for (const auto &build : NScripterTextBuilds)
   {
@@ -324,6 +373,29 @@ int main()
     Check(seen.n == 3 && kept && NScripterGive::Gone(dc, seen), "the game painting over it is noticed");
     NScripterGive::Draw(page, page.count, dc, 1280, 960, pen);
     Check(box(200, 400, 252, 452, RGB(255, 0, 0)) > 240, "a client twice the canvas: twice the place and the size");
+    {
+      // The game draws a character three times the size and smooths it down; bold is a third of a pixel there, a whole one in GDI's small letters.
+      // Given back it is the game's own letter: as dark in all as the large one, and not as thick as the small bold one
+      auto weight = [&](HDC on, int x0, int y0, int x1, int y1) { GdiFlush(); double k = 0; for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) k += GetRValue(GetPixel(on, x, y)) / 255.; return k; };
+      static NScripterGive::Page one; one.w = 640; one.h = 480; one.cell = 24;
+      HFONT game = CreateFontA(-72, 0, 0, 0, FW_BOLD, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, ANTIALIASED_QUALITY, FIXED_PITCH, "\x82\x6c\x82\x72 \x83\x53\x83\x56\x83\x62\x83\x4e");
+      HGDIOBJ back = SelectObject(dc, game); one.Font(dc);
+      const char door[] = "\x96\xe5";
+      FillRect(dc, &all, (HBRUSH)GetStockObject(BLACK_BRUSH)); SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(255, 255, 255)); TextOutA(dc, 300, 300, door, 2);
+      const double want = weight(dc, 290, 290, 390, 390) / 9; SelectObject(dc, back); DeleteObject(game);
+      one.Add(door, 2, 100, 100, RGB(255, 255, 255));
+      NScripterGive::Pen rough, fine; fine.smooth = true; double got[2];
+      for (int i = 0; i < 2; i++)
+      {
+        FillRect(dc, &all, (HBRUSH)GetStockObject(BLACK_BRUSH));
+        NScripterGive::Draw(one, 1, dc, 640, 480, i ? fine : rough);
+        got[i] = weight(dc, 95, 95, 135, 135);
+      }
+      printf("ink: the game's %.1f, given back %.1f, GDI's small bold %.1f\n", want, got[1], got[0]);
+      Check(want > 50 && got[1] > want * .97 && got[1] < want * 1.03, "a letter given back is as thick as the game's");
+      NScripterGive::Seen there; NScripterGive::Look(one, 1, dc, 640, 480, &there);
+      Check(there.n == 1 && !NScripterGive::Gone(dc, there), "it is looked after like the others");
+    }
     page.DropMenu(8); const bool other = page.count == 3;
     page.DropMenu(7); const bool noMenu = page.count == 2 && !page.marks[0].id;
     page.Drop();

@@ -21,7 +21,7 @@
                                                         for the window its first line is typed into (windowTold)
      ToMe_DRAWRUN engine=<e> ready [stream=own]         the text layout of this build was found, said once a connection; own: its line comes
                                                         from the observer's stream too */
-const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs');
+const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs'),GlyphLook=require('./glyph-look.cjs');
 const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp','keptglyphs','gdi']);
 /* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h, DDSystemBody.h, MalieBody.h, NexasBody.h, CmvsBody.h, RugpBody.h) and the stream they
    write its text to (BodyStream.h): with it there, the engine's other text hooks only repeat or cut up the same line. An engine whose
@@ -41,7 +41,7 @@ const state=h=>{const pid=h.gamePid?.()||0;return h.engineBody?.pid===pid?h.engi
    ruby = [[first cell, cells, reading]] the game sets over them */
 function add(h,{engine,message,canvas,cells,color,look,ruby=[]}){
  if(!allowed(h)||engine!==h.profile.engine||!Array.isArray(canvas)||!cells.length)return;
- const s=state(h);
+ const s=state(h);s.placed=true;
  const last=s.message?.key===message?s.message:null;
  if(!last||last.cells.length+cells.length>MAX_CELLS)s.message={key:message,line:++s.line,from:last?last.from+last.cells.length:0,cells:[],ruby:[],at:h.now?.()||0};
  const m=s.message;
@@ -54,14 +54,21 @@ function add(h,{engine,message,canvas,cells,color,look,ruby=[]}){
 /* characters of a message the game is still typing: a prefix for painting only, under the number the whole line will have. It must never
    enter recognition, translation or history */
 function typing(h,m){
- const s=state(h);
+ const s=state(h);s.placed=true;
  if(!m.at)s.typing={key:m.typing,cells:[]};
  const t=s.typing;
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
- t.cells.push(...m.cells);
+ t.cells.push(...m.cells);t.last=m;
+ /* 2026-12-25 (徒花異譚（徒花异谭）, skipped into its opening movie): each character sent the whole line again, this process fell behind the game, and the lines went on over
+    the movie for 2.6 s. Behind (HookNative.keepsUp), the characters that wait are told together */
+ if(h.behind){if(!t.late){t.late=true;setImmediate(()=>tellTyped(h,s,t));}return;}
+ tellRow(h,s,t,m);
+}
+function tellTyped(h,s,t){if(!t?.late)return;t.late=false;if(h.engineBody===s&&s.typing===t&&!t.gone)tellRow(h,s,t,t.last);}
+function tellRow(h,s,t,m){
  const em=fontOf(h,t.cells)||knownEm(s,t.cells);/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
  const row={type:'hookCharRects',engine:m.engine,...(em?{em}:{}),line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),...(m.color?{color:'#'+m.color}:{}),look:m.look,text:t.cells.map(c=>c.ch).join('')};
- t.line=row.line;h.lineOnPage?.(row);h.emit(row);if(first(h,s)&&!t.lets){t.lets=setTimeout(()=>{if(h.engineBody===s&&s.typing===t&&!t.gone&&first(h,s))h.layoutHold(false);},PAINTED_MS);t.lets.unref?.();}returned(h,row.text,true);comes(h,t,m.canvas);h.nativeLog?.release?.();
+ t.line=row.line;h.lineOnPage?.(row);GlyphLook.seen(h,row);h.emit(GlyphLook.dress(h,row));if(first(h,s)&&!t.lets){t.lets=setTimeout(()=>{if(h.engineBody===s&&s.typing===t&&!t.gone&&first(h,s))h.layoutHold(false);},PAINTED_MS);t.lets.unref?.();}returned(h,row.text,true);comes(h,t,m.canvas);h.nativeLog?.release?.();
 }
 /* 2026-12-25 (Dark Blue, the first sentence after the title screen: 0.6 to 1.3 seconds of an empty box). The title or a load screen had put the
    reader away for its picture, and only the text of a sentence brought it back, which comes once the sentence is typed out. The two layers that know
@@ -82,9 +89,13 @@ const first=(h,s)=>['keptglyphs','gdi'].includes(h.profile?.engine)&&!s.message&
 /* 2026-12-25 (Dark Blue: found while a line was on the screen, and that line's text came a moment later: the reader drew it in its default box over the
    game's own): the two layers that know no engine take over from the next line on, and report each character they leave out. Until the first report
    of this process nothing is left out, so the line is the game's and the reader does not draw it (HookNative.lineOnPage lets it back in) */
+/* 2026-12-25 (a Majiro game nobody calibrated, cloud run): the same for an engine side that has found its text layout. Its first line can be drawn before
+   the page it stands on shows, so it is told late, and the reader's copy lay across the game's own for three seconds. Not where the text goes back
+   blank: that line is on nobody's screen without a report */
 function notYet(h){
- if(!['keptglyphs','gdi'].includes(h.profile?.engine)||!asked(h.profile)||h.preferences?.hookHide===false)return false;
- const s=state(h);return !s.typing&&!s.message;
+ const own=!['keptglyphs','gdi'].includes(h.profile?.engine);
+ if(!asked(h.profile)||h.preferences?.hookHide===false||own&&(h.engineLayout?.engine!==h.profile.engine||h.engineLayout.pid!==(h.gamePid?.()||0)||h.glyphBlanking?.()||h.leftOut?.(h.state?.hookSource)))return false;
+ const s=state(h);return own?!s.placed:!s.typing&&!s.message;
 }
 /* what is reported on the page may let the reader back in: not yet, and not for the first characters of a line whose text is still on its way, or
    the line before is drawn once more, at the place of whatever was seen last (the GPU layer's: the mark that waits for a click) */
@@ -264,10 +275,22 @@ function unfolded(h,text){
  const m=allowed(h)&&h.engineBody?.message,line=m?m.cells.map(c=>c.ch).join('').replace(/[\s\u3000]+/g,''):'',chars=[...new Set(String(text||'').replace(/[\s\u3000]+/g,''))];
  return chars.length===1&&line.length>[...text].length&&[...line].every(c=>c===chars[0])?line:text;
 }
+/* Wolf RPG writes a line character by character, each with its outline, and again in every picture: 「朝だ。」 comes back from the text
+   conversion as 「朝朝朝朝だだだだ」 and 「朝朝だ朝だ」. Every character is one of the line's, and there more often than the line has it: no option.
+   Nor is the line begun again and again, a character further each time (「おき「おきな) */
+function overdrawn(line,text){
+ const all=[...String(line||'').replace(/\s+/g,'')],want=[...String(text||'').replace(/\s+/g,'')];
+ let at=-1,begun=0;
+ for(const c of want){if(c===all[at+1])at++;else if(at>=0&&c===all[at]);else if(c===all[0])at=0;else{begun=0;break;}if(!at)begun++;}
+ if(begun>1&&all.length>1&&want.length>3)return true;
+ const count=t=>{const n=new Map();for(const c of String(t||''))if(c.trim())n.set(c,(n.get(c)||0)+1);return n;},has=count(line),got=count(text);
+ return got.size>1&&[...got].every(([c,n])=>has.has(c)&&n>has.get(c));
+}
 /* a piece of the line the game is still typing, from a stream that has no whole lines (the system's text conversion: 「幸福が永遠に続けと、」, each
    character twice from the glyph calls): the sentence is not said yet, so nothing else knows that it is one, and it was looked for as an option */
 function piece(h,text){
- const s=h.engineBody,t=s?.typing;if(!t||!allowed(h)||s.message?.key>=t.key)return false;
+ const s=h.engineBody,t=s?.typing;if(allowed(h)&&[t,s?.message].some(m=>m?.cells&&overdrawn(m.cells.map(c=>c.ch).join(''),text)))return true;
+ if(!t||!allowed(h)||s.message?.key>=t.key)return false;
  const line=t.cells.map(c=>c.ch).filter(c=>c.trim()).join(''),want=[...String(text||'').replace(/\s+/g,'')];
  const once=want.length%2===0&&want.every((c,i)=>i%2?c===want[i-1]:true)?want.filter((c,i)=>i%2===0).join(''):'';
  return !!want.length&&(line.includes(want.join(''))||!!once&&line.includes(once));
@@ -363,6 +386,7 @@ function parse(line){
 }
 function receive(h,line){
  const m=parse(line);if(!m||m.engine!==h.profile?.engine||m.ready)return;
+ if(m.typing===undefined&&h.engineBody)tellTyped(h,h.engineBody,h.engineBody.typing);
  if(m.cleared!==undefined){clear(h);h.pageClearedAt=h.now?.()||0;h.pageEmptied();return;}
  if(m.restored!==undefined){restored(h);return;}
  if(m.shown!==undefined){shown(h,m);return;}

@@ -21,13 +21,21 @@
 #include <vector>
 #include "BodyPage.h"
 namespace LightVnText {
-struct Ink { wchar_t ch; double left, top, right, bottom, em; unsigned rgb; }; // the letter's picture on the canvas, the font's size there
+struct Ink { wchar_t ch; double left, top, right, bottom, em; unsigned rgb; unsigned edge = EngineBody::NoColor; }; // the letter's picture on the canvas, the font's size there
 enum Kind { Unknown, Dialogue, Reading, Other };
 enum : size_t { Long = 8 };               // so many characters are a sentence, not a name
 enum : unsigned long { Away = 500 };      // ms without being drawn (every box on the screen is, each frame) after which a box is another one, or none
 enum : unsigned long { Gone = 200 };      // ms after which the dialogue is not on the screen: the next box that types a sentence is
 enum : unsigned long { Alone = 2000 };    // ms after which the only box that types is the dialogue, however short its text
 inline bool Whole(wchar_t c) { return (c >= 0x3041 && c < 0x3100 && c != 0x30fb) || (c >= 0x3400 && c < 0xa000) || c == 0x3005; } // fills its cell
+// a letter's colour: 0 to 255 in the builds seen (its own default is 255, 255, 255), 0 to 1 also read
+inline unsigned Color(const float *c) {
+  for (int i = 0; i < 3; i++) if (!(c[i] >= 0 && c[i] <= 255.5f)) return EngineBody::NoColor;
+  const float k = c[0] <= 1.001f && c[1] <= 1.001f && c[2] <= 1.001f ? 255.f : 1.f;
+  return (unsigned)(c[0] * k + .5f) << 16 | (unsigned)(c[1] * k + .5f) << 8 | (unsigned)(c[2] * k + .5f);
+}
+// the outline round it: a colour, and how wide it is
+inline unsigned Edge(const float *c, float wide, int size) { return wide >= 1 && wide * 2 <= size ? Color(c) : EngineBody::NoColor; }
 inline double Middle(double a, double b) { return (a + b) / 2; }
 inline double Median(std::vector<double> v) { if (v.empty()) return 0; std::sort(v.begin(), v.end()); return v[v.size() / 2]; }
 struct Boxes {
@@ -165,7 +173,7 @@ inline void Place(const std::vector<Ink> &ink, std::vector<BodyPage::Glyph> *out
       double x = Middle(i.left, i.right) - wide / 2;
       if (!Whole(i.ch) && !narrow) { if (k) x = next; else if (row.size() > 1 && Whole(row[1].ch)) x = Middle(row[1].left, row[1].right) - step * 1.5; }
       next = x + wide;
-      out->push_back({{(long)(x + .5), (long)(middle - em / 2 + .5), (long)(wide + .5), Utf8(i.ch)}, (long)(em + .5), i.rgb});
+      out->push_back({{(long)(x + .5), (long)(middle - em / 2 + .5), (long)(wide + .5), Utf8(i.ch)}, (long)(em + .5), i.rgb, i.edge});
     }
   }
 }

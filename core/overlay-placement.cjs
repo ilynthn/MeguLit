@@ -21,8 +21,8 @@ function edges(m, client) {
 }
 const UNPLACED_MS = 600;
 class OverlayPlacement {
-  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, picture = null, placed = () => {} } = {}) {
-    this.placed = placed; /* a line's own boxes were told */
+  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, picture = null, dim = () => 0, placed = () => {} } = {}) {
+    this.earlierDim = dim; this.placed = placed; /* a line's own boxes were told */
     this.picture = picture; /* one picture of the game's own window: {width, height, data: BGRA} or null */
     this.goneIds = new Map(); this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
     /* the running game's layered profile (core/profiles), set by gal-native setGameProfile; branches read this.profile.placement.* */
@@ -135,12 +135,17 @@ class OverlayPlacement {
     if (!this.picture || require('./profiles/index.cjs').get(this.profile, 'placement.translationAboveFirst', false) !== true) return;
     const top = Math.min(...rects.map(r => r[1])), foot = Math.max(...rects.map(r => r[1] + r[3])), key = [Math.round(top), Math.round(foot), ...this.client, ...(vertical ? [Math.round(Math.min(...rects.map(r => r[0])))] : []), ...(/^\s*[「『（(“"]/.test(text) ? ['said'] : [])].join();
     const known = this.seen || (this.seen = new Map()), had = known.get(key);
-    if (had) this.tellDrawn(had);
-    else if (!vertical) {
+    if (had && !(had.held && text && (had.held.startsWith(text) || text.startsWith(had.held)))) { had.held = ''; this.tellDrawn(had); }
+    else if (!had && !vertical) {
       /* 2026-12-25 (a Unity game, its lines on a torn note): the first line of two rows stood 3 s before its own picture came, its translation half under the
          note. A line that began in the same place told where the box ends, and what is over it. */
       const same = [...known.values()].reverse().find(n => n.message?.frame > foot + 1 && Math.abs(n.top - top) <= 2 && n.message.client.join() === this.client.join());
-      if (same) this.tellDrawn({ at: 0, top, message: { ...same.message, rects: same.message.rects.filter(r => r[1] + r[3] <= top + 2), plain: same.message.frame, aside: 0 } });
+      /* 2026-12-25 (Artemis, its box has no edge): what is over the line is the same however many rows it has. Told only with the line's own picture, the
+         reading under the name changed its size while the sentence stood */
+      const said = key.endsWith(',said'), over = [...known].reverse().find(([k, n]) => n.message && Math.abs(n.top - top) <= 2 && n.message.client.join() === this.client.join() && k.endsWith(',said') === said)?.[1];
+      const names = (over || same)?.message.rects.filter(r => r[1] + r[3] <= top + 2) || [];
+      if (same) this.tellDrawn({ at: 0, top, message: { ...same.message, rects: names, plain: same.message.frame, aside: 0 } });
+      else if (names.length) this.tellDrawn({ at: 0, top, message: { type: 'textPlaceDrawn', rects: null, over: names, client: this.client.slice() } });
     }
     /* 2026-12-25 (AdvHD): the line went on into a second row, a place known already, and the picture asked for its first row was taken all the
        same: the second row stood in it as something the game wrote there, and every one-row line had its translation far below for a minute */
@@ -163,10 +168,14 @@ class OverlayPlacement {
       if (found && !vertical && !found.frame) { const same = [...known].filter(([k, n]) => n.message?.frame > foot - rects[0][3] * .5 && n.message.frame < foot + rects[0][3] * 1.5 && k.includes(this.client.join(','))).map(([, n]) => n.message.frame); if (same.length) found.frame = Math.max(foot + 1, ...same.slice(0, 1)) * ky; }
       if (known.size >= 12) known.delete(known.keys().next().value);
       const note = { at: Date.now(), top, foot, message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
+      if (!vertical && found) this.keepIcons(note, found.boxes.findIndex(b => b.icons), known);
       if (!vertical) this.sceneryOut(note, known);
       known.set(key, note);
+      /* the second picture of a place, a minute later, is the next line's: this one stands already, its translation does not move under the player's
+         eyes (2026-12-25, an AliceSoft game: 8 px up when the backlog was closed) */
+      if (had && this.told === had && text) note.held = text;
       this.why('around:' + key, vertical ? 'around the line: its box begins at ' + note.message.left : found ? 'around the line: ' + found.boxes.length + ' thing(s) written by the game, plain down to ' + note.message.plain + (note.message.frame ? ', the box ends at ' + note.message.frame : '') : 'around the line: too much in the picture to tell');
-      this.tellDrawn(note);
+      if (!note.held) this.tellDrawn(note);
     };
     this.lookTimer = setTimeout(look, OverlayPlacement.LookAfter);
     this.lookTimer.unref?.();
@@ -190,8 +199,15 @@ class OverlayPlacement {
     };
     for (const n of known.values()) if (note.at - n.at < OverlayPlacement.LookAgain) { under(note, n); under(n, note); }
   }
+  /* 2026-12-25 (徒花異譚（徒花异谭）, skipping): the row of icons under the lines goes dim while the game skips, the picture taken then shows no row, and the
+     translation lay on the icons. Seen once in this window it is there under every line that stands over it */
+  keepIcons(note, at, known) {
+    const client = note.message.client.join(), missing = n => n.message?.client.join() === client && this.icons[1] >= n.foot - 2 && !n.message.rects.some(r => r[0] <= this.icons[0] + 2 && r[0] + r[2] >= this.icons[0] + this.icons[2] - 2 && Math.abs(r[1] - this.icons[1]) <= this.icons[3] / 2);
+    if (at >= 0) { this.icons = note.message.rects[at]; this.iconsClient = client; }
+    if (this.icons && this.iconsClient === client) for (const n of [note, ...known.values()]) if (n.foot && missing(n)) n.message.rects.push(this.icons.slice());
+  }
   tellDrawn(note) { if (this.told === note) return; this.told = note; this.send(note.message || { type: 'textPlaceDrawn', rects: null }); }
-  forgetDrawn() { clearTimeout(this.lookTimer); this.looking = ''; this.seen = null; if (this.told) { this.told = null; this.send({ type: 'textPlaceDrawn', rects: null }); } }
+  forgetDrawn() { clearTimeout(this.lookTimer); this.looking = ''; this.seen = this.icons = null; if (this.told) { this.told = null; this.send({ type: 'textPlaceDrawn', rects: null }); } }
   hook(m) {
     if (m?.type === 'hookButtons') return this.gameButtons(m);
     if (m && m.type === 'hookCharRects' && !this.on) this.why('off:' + m.line, 'off: line ' + (Number(m.line) || 0) + ' not placed (文字显示 is not 画进游戏画面, or no window bound)');
@@ -217,7 +233,8 @@ class OverlayPlacement {
         // AliceSoft's observer says of each character whether it kept it off the screen, on the read route too: no stream is written back there.
         const hiding = this.hiding || m.engine === 'alicesoft';
         if (hiding && m.hidden === true && rects.length && this.profile?.page?.engineRows === true &&
-            (rects.length < flat.length || rects.length === flat.length && (this.profile.draw?.engineBody === true || m.engine === 'krkr' || m.engine === 'alicesoft'))) {
+            (rects.length < flat.length || rects.length === flat.length && (this.profile.draw?.engineBody === true || m.engine === 'krkr' || m.engine === 'alicesoft' ||
+              /* 2026-12-25 (YU-RIS, cloud run): its page took a sentence only once it was typed out, up to 0.5 s after its first character */ m.engine === 'yuris' && this.profile.page.rowsAsTyped === true))) {
           const cells = OverlayPlacement.sane(rects, this.client), emBox = require('./text-paths.cjs').emBox(m);
           if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells, canvas: m.reproject && m, ...(emBox ? { emBox } : {}), ...(m.inks && { inks: m.inks }), ...(m.color && { color: m.color, ...(m.look && { look: m.look }) }) });
           return;
@@ -350,8 +367,8 @@ class OverlayPlacement {
       this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...(m.approx === true && { approx: true }), ...style });
       if (m.nameRow && Array.isArray(m.nameRow.rects))
         this.rows({ id: id + '.name', text: m.nameRow.text, rects: rectsToClient({ ...m, rects: m.nameRow.rects }, this.client[0], this.client[1]) });
-      if (m.page && this.current && !this.current.fallback && this.current.id === id) this.rows({ id, text, rects: this.current.rects, page: m.page, ...(style.emBox ? { emBox: style.emBox } : {}) });
-      if (m.engine !== 'gpu') this.rows({ id, text, rects: this.current && !this.current.fallback && this.current.id === id ? this.current.rects : null, /* N2System reports a paragraph once, however long it stays: its page follows the window to full screen */canvas: (m.reproject || m.engine === 'n2system') && m, vertical: m.vertical === true, ...(style.emBox ? { emBox: style.emBox } : {}), ...(m.inks ? { inks: m.inks } : {}),
+      if (m.page && this.current && !this.current.fallback && this.current.id === id) this.rows({ id, text, rects: this.current.rects, page: m.page, ...(this.lineColors() ? { color: style.color, look: style.look } : {}), ...(style.emBox ? { emBox: style.emBox } : {}) });
+      if (m.engine !== 'gpu') this.rows({ id, text, rects: this.current && !this.current.fallback && this.current.id === id ? this.current.rects : null, /* N2System reports a paragraph once, however long it stays: its page follows the window to full screen */canvas: (m.reproject || m.engine === 'n2system') && m, vertical: m.vertical === true, ...(this.lineColors() ? { color: style.color, look: style.look } : {}), ...(style.emBox ? { emBox: style.emBox } : {}), ...(m.inks ? { inks: m.inks } : {}),
         ...edges(m, this.client) });
     }
   }
@@ -800,6 +817,14 @@ class OverlayPlacement {
      hidden by write-back; the reader took that page for "the game draws its own line" and dropped its Japanese, so the
      box showed the translation alone. An unarmed page is only the window state: with the line hidden elsewhere it goes
      out as `elsewhere` and the reader places the line as it would without a page. */
+  /* page.lineColors: every line of a page keeps the colour its own record named, and the ones already read are as dark as the game has them
+     (core/glyph-look.cjs earlier) */
+  lineColors() { return require('./profiles/index.cjs').get(this.profile, 'page.lineColors', false) === true; }
+  earlierRow() {
+    if (!this.on || !this.rowsPaged || !this.lineColors()) return null;
+    const row = (this.rowPage || []).slice(0, -1).findLast(l => l.color && Array.isArray(l.rects) && l.rects.length && l.rects.every(r => Array.isArray(r) && r.length >= 4));
+    return row ? { text: row.text, rects: row.rects, color: row.color } : null;
+  }
   page(m, o = {}) {
     if (!this.on || !m) return;
     if (m.type === 'hookGpuPage' && !m.armed && this.ownsEngineRows()) return;
@@ -809,7 +834,7 @@ class OverlayPlacement {
     const elsewhere = !m.armed && !!m.awake && o.replaced === true;
     const lines = m.awake && (m.armed || o.retainedBitmap) ? m.lines.map(l => ({ id: l.id, text: l.text, rects: l.rects.slice(0, [...l.text].length).map(r => r ? [Math.round(r[0] * kx), Math.round(r[1] * ky), Math.round(r[2] * kx), Math.round(r[3] * ky)] : null), ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.vertical === true ? { vertical: true } : {}), ...(l.inks ? { inks: l.inks } : {}), ...(l.color ? { color: l.color, ...(l.look ? { look: l.look } : {}) } : {}), ...(l.emBox > 0 ? { emBox: l.emBox } : {}), ...(l.over > 0 ? { over: Math.round(l.over * ky) } : {}), ...(l.foot > 0 ? { foot: Math.round(l.foot * ky) } : {}), ...(l.side > 0 ? { side: Math.round(l.side * kx) } : {}) })) : [];
     const out = elsewhere ? { type: 'textPlacePage', awake: true, armed: false, elsewhere: true, lines: [], client: this.client.slice() }
-      : { type: 'textPlacePage', awake: m.awake, armed: m.armed, ...(o.engineRows ? { engineRows: true } : {}), ...(o.ownRows ? { ownRows: true } : {}), ...(o.retainedBitmap ? { retainedBitmap: true } : {}), own: m.own, ownRects: m.ownRects, lines, client: this.client.slice() };
+      : { type: 'textPlacePage', awake: m.awake, armed: m.armed, ...(o.engineRows ? { engineRows: true } : {}), ...(o.ownRows ? { ownRows: true } : {}), ...(o.retainedBitmap ? { retainedBitmap: true } : {}), own: m.own, ownRects: m.ownRects, ...(o.engineRows && lines.length > 1 && this.lineColors() && this.earlierDim() > 0 ? { dim: this.earlierDim() } : {}), lines, client: this.client.slice() };
     const key = JSON.stringify(out);
     if (key === this.pageKey) return; this.pageKey = key; this.paged = true;
     for (const l of lines) if (!l.vertical) this.learn(l.rects);

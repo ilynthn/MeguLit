@@ -20,8 +20,9 @@
 namespace DxTextLane {
 struct Piece { unsigned font; long x, y, size; unsigned rgb; int width, height; bool odd; std::vector<EngineBody::Cell> cells; unsigned id = 0; };
 struct Row { unsigned font; long x, y, size; std::string text; size_t n; bool japanese; std::vector<PaintedText::Letter> letters; };
-struct Track { unsigned font; long x, y; std::string text; size_t n; bool brief, still, japanese; int steps; size_t most; unsigned long begun, grown; unsigned seen; };
+struct Track { unsigned font; long x, y, right; std::string text; size_t n; bool brief, still, japanese; int steps; size_t most; unsigned long begun, grown; unsigned seen; };
 enum : unsigned long { Hold = 200 };
+inline long Near(long size) { return size / 10 > 2 ? size / 10 : 2; } // an outline or a shadow is the same letter this far beside (PaintedText.h)
 inline bool Kana(const std::string &s) { // a letter of Japanese: kana or kanji, UTF-8
   if (s.size() != 3) return false;
   const unsigned c = ((unsigned char)s[0] & 15) << 12 | ((unsigned char)s[1] & 63) << 6 | ((unsigned char)s[2] & 63);
@@ -38,7 +39,7 @@ struct Lane {
   bool once = false; std::vector<Piece> held, holding, lost; unsigned long heldAt = 0; Piece given{}; // given: the last one handed back
   explicit Lane(BodyPage::Page &p) : page(p) {}
 
-  bool inWindow(unsigned f, long px, long py, long s) const { return known && f == font && s == size && py >= y - 1 && py <= bottom + size * 5 / 2 && px >= x - size * 2; }
+  bool inWindow(unsigned f, long px, long py, long s) const { return known && f == font && s == size && py >= y - Near(s) && py <= bottom + size * 5 / 2 && px >= x - size * 2; }
   bool stands(long py, const std::string &s) const { for (const Standing &r : standing) if (std::labs(r.y - py) <= 1 && r.text.find(s) != std::string::npos) return true; return false; }
   static std::string Text(const Piece &p) { std::string s; for (const EngineBody::Cell &c : p.cells) s += c.text; return s; }
   // small characters just over a row of the window: its reading (the same rule as PaintedText::Frame)
@@ -53,17 +54,27 @@ struct Lane {
   bool holds(const Piece &p, unsigned long t) {
     if (known || p.cells.empty()) return false;
     for (Track &r : tracks) { // the row this piece starts or goes on with
-      if (r.font != p.font || std::labs(r.y - p.y) > 1 || p.x < r.x - 1 || (std::labs(p.x - r.x) > 1 && !r.brief)) continue;
-      return r.brief && !r.still && r.japanese && t - r.grown < Hold;
+      const long px = p.cells[0].x, py = p.cells[0].y, by = Near(p.size); // where the letter stands: in its font's cell it can be lower than p.y
+      if (r.font != p.font || std::labs(r.y - py) > by || px < r.x - by) continue;
+      if (r.brief) return !r.still && r.japanese && t - r.grown < Hold;
+      // a row that came whole in the picture before is not typed, any of its letters
+      if (px <= r.x + by || (r.seen == frame && px <= r.right + p.size / 2)) return false;
     }
     return p.cells.size() <= 2 && Kana(p.cells[0].text);
+  }
+  // Back at its title or with a save loaded, a game makes its fonts again, and the same font has another handle (Wolf RPG: the message was the
+  // game's own from there on). Nothing stands in the window, and a letter as large stands at the beginning of its first row: the font it has now
+  void madeAgain(const Piece &p) {
+    if (!known || p.font == font || p.size != size || page.size() || !lines.empty() || p.cells.empty() || p.cells[0].text.size() < 3) return; // 「 and … begin a message too
+    if (p.cells[0].x >= x - Near(size) && p.cells[0].x <= x + size * 2 && std::labs(p.cells[0].y - y) <= Near(size)) font = p.font;
   }
   // one draw of the game. true: it draws nothing
   bool draw(const Piece &p, bool hide, unsigned long t) {
     if (now.size() < 4000) now.push_back(p);
+    madeAgain(p);
     if (!hide || odd || once) return false;
-    if (!p.cells.empty() && inWindow(p.font, p.x, p.y, p.size) && stands(p.cells[0].y, Text(p))) return false;
-    if (inWindow(p.font, p.x, p.y, p.size) || (!p.cells.empty() && over(p.cells[0].x, p.cells[0].y, p.size))) return !instant;
+    if (!p.cells.empty() && inWindow(p.font, p.cells[0].x, p.cells[0].y, p.size) && stands(p.cells[0].y, Text(p))) return false;
+    if ((!p.cells.empty() && inWindow(p.font, p.cells[0].x, p.cells[0].y, p.size)) || (!p.cells.empty() && over(p.cells[0].x, p.cells[0].y, p.size))) return !instant;
     if (!given.cells.empty() && goesOn(given, p)) { once = true; return false; }
     if (!holds(p, t)) return false;
     holding.push_back(p); return true;
@@ -102,7 +113,8 @@ struct Lane {
     for (const Piece &p : now) { width = p.width; height = p.height; }
     for (const Row &r : all) {
       Track *k = track(r.font, r.x, r.y);
-      if (!k) { tracks.push_back({r.font, r.x, r.y, r.text, r.n, r.n <= 2, false, r.japanese, 0, 1, t, t, frame}); continue; }
+      const long right = r.letters.back().at.x + r.letters.back().at.w;
+      if (!k) { tracks.push_back({r.font, r.x, r.y, right, r.text, r.n, r.n <= 2, false, r.japanese, 0, 1, t, t, frame}); continue; }
       if (k->text != r.text) {
         const size_t more = r.n > k->n ? r.n - k->n : 0;
         if (more && more <= 6 && k->seen + 1 == frame && starts(r.text, k->text)) { k->steps++; k->grown = t; if (more > k->most) k->most = more; }
@@ -110,7 +122,7 @@ struct Lane {
         k->text = r.text; k->n = r.n; k->japanese = r.japanese;
       } else if (k->seen + 1 != frame) { k->steps = 0; k->most = 1; k->brief = r.n <= 2; k->begun = k->grown = t; }
       if (k->brief && !k->steps && t - k->begun >= Hold) k->still = true; else if (k->steps) k->still = false;
-      k->seen = frame;
+      k->seen = frame; k->right = right;
       if (!known && k->brief && k->steps >= 3 && k->japanese) { known = fresh = true; font = r.font; x = r.x; y = bottom = r.y; size = r.size; step = k->most; }
       else if (known && r.font == font && k->most > step) step = k->most;
     }
@@ -131,7 +143,7 @@ struct Lane {
     gather();
     if (!standing.empty() && !letters.empty() && (!page.size() || !page.follows(PaintedText::Frame(letters, width, height)))) { standing.clear(); gather(); }
     lines.swap(rows);
-    for (const Piece &p : now) if (p.odd && inWindow(p.font, p.x, p.y, p.size)) strange = true;
+    for (const Piece &p : now) if (p.odd && !p.cells.empty() && inWindow(p.font, p.cells[0].x, p.cells[0].y, p.size)) strange = true;
     odd = strange;
     if (letters.empty()) {
       if (!without++) away = t;

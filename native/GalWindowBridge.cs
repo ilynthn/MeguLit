@@ -867,6 +867,9 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="markerSource"){if(WaitMarker!=null)WaitMarker.SetSource(Str(d,"text"));}
         else if(type=="markerHookDrawn"){if(WaitMarker!=null)WaitMarker.HookDrawn();}
         else if(type=="layoutCalibrate"){if(TextMask!=null){TextMask.Calibrate(Bool(d,"on"));if(Bool(d,"on"))TextMask.CalibrateLine(Str(d,"text"),Bool(d,"hidden"));}}
+        else if(type=="fontGiven"){string face=Str(d,"face");Emit(new{type="fontGiven",face=face,real=FontGiven.For(face)});}
+        else if(type=="glyphLook"){if(TextMask!=null){var cells=new List<System.Drawing.Rectangle>();foreach(string cell in Str(d,"cells").Split(';')){var v=cell.Split(',');int x,y,w,h;if(v.Length==4&&Int32.TryParse(v[0],out x)&&Int32.TryParse(v[1],out y)&&Int32.TryParse(v[2],out w)&&Int32.TryParse(v[3],out h)&&w>0&&h>0)cells.Add(new System.Drawing.Rectangle(x,y,w,h));}
+            TextMask.Look(Str(d,"id"),Str(d,"phase"),cells,(int)Num(d,"told",-1),Target);}}
         else if(type=="coverPlate"){if(TextMask!=null){var box=CoverBoxOnClient(Num(d,"x",0),Num(d,"y",0),Num(d,"width",0),Num(d,"height",0),CoverScaleX,CoverScaleY);TextMask.Cover(Bool(d,"on"),box.X,box.Y,box.Width,box.Height,Bool(d,"plate"),Bool(d,"locate"),Bool(d,"inplace"),new System.Drawing.Size((int)Math.Round(Num(d,"cw",0)*CoverScaleX),(int)Math.Round(Num(d,"ch",0)*CoverScaleY)));}
             /* cover mode on: the game's text under the frame followed from the line up now (CoverTextWatch); off: a frame away
                because the text was gone gives the line back */
@@ -1214,7 +1217,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     // the probe's step runs on these frames, and the cover text check when one is due. Returns whether it took the frame.
     static bool ObserveBoxReturn(IntPtr window,int width,int height,CaptureSchedule schedule,int epoch){
         /* lineStands: the engine still has the line on its page, so a scene hide can end the same way (a menu or the backlog over it) */
-        bool boxHidden;lock(Scene)boxHidden=Scene.BoxHidden||schedule.LineStands&&Scene.Hidden;
+        bool boxHidden;lock(Scene){boxHidden=Scene.BoxHidden||schedule.LineStands&&Scene.Hidden;if(Scene.BoxHidden&&Scene.Page)ProbeFrames.Page(Scene.InputMillis,DateTime.UtcNow);}
         if(!boxHidden||Interlocked.CompareExchange(ref ObservationBusy,1,0)!=0)return false;
         CaptureSchedule.FrameGroup group;
         if(!ProbeFrames.TakeBoxReturn(epoch,boxHidden,DateTime.UtcNow,out group)){Interlocked.Exchange(ref ObservationBusy,0);return false;}

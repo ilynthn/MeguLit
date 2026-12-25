@@ -17,6 +17,7 @@ namespace Msg {
   void Log(const char *f, ...) { char b[600]; va_list a; va_start(a, f); _vsnprintf_s(b, _TRUNCATE, f, a); va_end(a); wire.push_back(std::wstring(b, b + strlen(b))); }
   void Log(const wchar_t *f, ...) { wchar_t b[600]; va_list a; va_start(a, f); _vsnwprintf_s(b, _TRUNCATE, f, a); va_end(a); wire.push_back(b); }
 }
+bool host_connected = true;
 #include "../ArtemisBody.h"
 #include "../ArtemisLines.h"
 bool (*MeguLitKeepText)(const ThreadParam &tp, const char *answer, size_t size) = nullptr;
@@ -78,7 +79,10 @@ struct Class {
   uintptr_t Methods() { return (uintptr_t)(table + 1); }
 };
 static Class RowClass(".?AVCOneLine@CTextLayer@artemis@@"), BlockClass(".?AVCOneBlock@COneLine@CTextLayer@artemis@@"),
-  CharClass(".?AVCOneChar@COneBlock@COneLine@CTextLayer@artemis@@"), MatrixClass(".?AVCMatrix2D@artemis@@"), LayerClass(".?AVCTextLayer@artemis@@");
+  CharClass(".?AVCOneChar@COneBlock@COneLine@CTextLayer@artemis@@"), MatrixClass(".?AVCMatrix2D@artemis@@"), LayerClass(".?AVCTextLayer@artemis@@"),
+  PictureClass(".?AVCGpuLayer@artemis@@");
+/* the picture of one character: a layer, held by the character, at its place inside the cell */
+struct Picture { uintptr_t words[4]; float place[8]; Picture(float x, float y) : words{PictureClass.Methods(), 0, 0, 0}, place{x, y, 1} {} };
 struct Node {
   uintptr_t words[2]; float place[8]; uintptr_t pad[5]; std::vector<Node *> body, above;
   Node(Class &c, float x, float y, float half = 0) : words{c.Methods(), 0}, place{x, y, 1, half, half} { memset(pad, 0, sizeof(pad)); }
@@ -91,7 +95,7 @@ struct TextLayer {
   /* the layout call: the hook first, then the engine takes the words, 10 characters of 30 pixels to a row */
   void Say(const char *id, const char *text, int count, const char *reading = nullptr, int readings = 0) {
     char key[24]; if (reading) ArtemisLines::Ruby(reading);
-    ArtemisBody::Name(key, id, (uintptr_t)this); ArtemisLines::Piece((uintptr_t)this, id, key, text); ArtemisLines::Word((uintptr_t)this, id, key, text, "");
+    ArtemisBody::Name(key, id, (uintptr_t)this); if (!*id) strcpy_s(key, "5.1"); /* the alpha of a nameless layer is set through its object, tested below */ ArtemisLines::Piece((uintptr_t)this, id, key, text); ArtemisLines::Word((uintptr_t)this, id, key, text, "");
     Lay(count, readings);
   }
   void Word(const char *id, const char *text, int count, const char *reading, int readings) {
@@ -163,6 +167,10 @@ static void LineTests()
   Check(!Told(L"ToMe_UNITYLINE lost").empty() && layers["5.1"] == "200" && !ArtemisLines::Keeps((uintptr_t)&line), "not all of the text is known: the game draws it, the streams are the line");
   line.Clear(); line.laid = true; wire.clear(); line.Say("5.1", "\u307e\u305f\u8aad\u3081\u308b\u3002", 6); Wait();
   Check(!Told(L"ToMe_UNITYLINE cells").empty() && layers["5.1"] == "0", "the next page is read again");
+  /* a font with much room above its letters: the picture of each character hangs in its cell, and the letter is where the picture is */
+  line.Clear(); wire.clear(); line.Say("5.1", "\u4eca\u65e5\u306f\u591c\u3002", 5);
+  for (auto c : line.rows[0]->body[0]->body) c->pad[0] = (uintptr_t)new Picture(1, 11);
+  Wait(); Check(Told(L"ToMe_UNITYLINE cells").find(L"\t101,511,30,30,4eca;131,511,30,30,65e5;") != std::wstring::npos, "each character stands where its picture is drawn, not at the corner of its cell");
   /* a word with a reading that the layout call never brings: the layer's method gets it, and each other character with an empty reading */
   line.Clear(); wire.clear(); line.Say("5.1", "\u898b\u3048\u308b\u5cf6\u3001", 5); line.Word("5.1", "\u7dbf\u6d25", 2, "\u308f\u305f\u3064", 3); line.Say("5.1", "\u3060\u3002", 2); Wait();
   { const std::wstring all = Told(L"ToMe_UNITYLINE cells"); Check(Told(L"ToMe_UNITYLINE lost").empty() && layers["5.1"] == "0" && all.find(L",7dbf;") != std::wstring::npos && all.find(L",6d25;") != std::wstring::npos && all.find(L",308fr;") != std::wstring::npos, "a word that comes with its reading only: the sentence is whole, told and hidden"); }
@@ -186,6 +194,28 @@ static void LineTests()
   TextLayer again(100, 500); again.Say("5.1", "\u307e\u305f\u8aad\u3081\u308b\u3002", 6); wire.clear(); Wait();
   again.Clear(); wire.clear(); TextLayer quick(100, 500); quick.Say("5.1", "\u6b21\u306e\u6587\u3067\u3059\u3002", 6); Wait();
   Check(Told(L"ToMe_UNITYLINE cells").find(L",6587;") != std::wstring::npos && layers["5.1"] == "0", "a quick load: the sentence read before stands in the line's layer made anew, and is the line"); quick.Clear(); }
+  /* 「これは」, a line without a mark behind it (2026-12-25, cloud run): on the layer of the lines it is one, elsewhere a caption */
+  { TextLayer more(100, 500), other(300, 700); wire.clear(); more.Say("5.1", "\u3053\u308c\u306f", 3);
+  Check(layers["5.1"] == "0", "the layer made anew sets its pages whole as before: hidden from its first frame"); Wait();
+  Check(Told(L"ToMe_UNITYLINE cells").find(L",3053;") != std::wstring::npos && layers["5.1"] == "0", "three characters without a mark are a line where the lines stand");
+  more.Clear(); more.Say("5.1", "\u5144\u5f1f", 2); Wait(); Check(Told(L"ToMe_UNITYLINE cells").find(L",5144;") != std::wstring::npos, "and a word without kana");
+  more.Clear(); Wait(); wire.clear(); other.Say("7.1", "\u3053\u308c\u306f", 3); Wait(); Check(wire.empty(), "on another layer they are not"); other.Clear(); }
+  /* the next start of the game: nothing is known but what the last one kept */
+  auto start = [&](const char *kept) { ArtemisLines::Asked = 0; LinesHide = false; Frames(); ArtemisLines::Forget(); Forget(); layers.clear(); GameSets("5.1", "255"); ArtemisLines::LineId[0] = 0; ArtemisLines::LineSeen = ArtemisLines::LineWhole = ArtemisLines::KeptReady = false;
+    EngineLearned::Told().clear(); wire.clear(); if (kept) ArtemisLines::Remembered(kept); ArtemisLines::Asked = 2; LinesHide = true; Frames(); };
+  start(nullptr); Check(Told(L"ToMe_UNITYLINE known").empty(), "the first start: no layer is known");
+  { TextLayer first(100, 500); first.Say("5.1", "\u3053\u308c\u306f", 3); Wait(); Check(layers["5.1"] == "255" && Told(L"ToMe_UNITYLINE cells").empty(), "a caption or a line: the game's own");
+  first.Clear(); first.Say("5.1", "\u6b21\u306e\u6587\u3067\u3059\u3002", 6); Wait(); Check(Told(L"ToMe_DRAWRUN engine=artemis learned").empty(), "one sentence: not kept yet");
+  first.Clear(); first.Say("5.1", "\u307e\u305f\u8aad\u3081\u308b\u3002", 6); Wait(); Check(Told(L"ToMe_DRAWRUN engine=artemis learned") == L"ToMe_DRAWRUN engine=artemis learned v=1 line=5.1 whole=1", "two: the layer is kept for the next start"); first.Clear(); }
+  start("#learned artemis v=1 line=5.1 whole=1"); Check(!Told(L"ToMe_UNITYLINE known").empty(), "the next start: the layer is known before its first line");
+  { TextLayer next(100, 500); next.Say("5.1", "\u3053\u308c\u306f", 3); Check(layers["5.1"] == "0", "its first line is hidden from its first frame"); Wait();
+  Check(Told(L"ToMe_UNITYLINE cells").find(L",3053;") != std::wstring::npos && Told(L"ToMe_UNITYLINE cells").find(L"\t0\t1\t1\t30") == std::wstring::npos && layers["5.1"] == "0", "and told, never as the game's own"); next.Clear(); }
+  /* an older build: the layer of the lines has an empty name, and is known by that */
+  start(nullptr); { TextLayer first(100, 500); first.Say("", "\u6b21\u306e\u6587\u3067\u3059\u3002", 6); Wait(); first.Clear(); first.Say("", "\u307e\u305f\u8aad\u3081\u308b\u3002", 6); Wait();
+  Check(Told(L"ToMe_DRAWRUN engine=artemis learned") == L"ToMe_DRAWRUN engine=artemis learned v=1 line=- whole=1", "a layer without a name is kept as one"); first.Clear();
+  ArtemisLines::Forget(); TextLayer again(100, 500); wire.clear(); again.Say("", "\u3053\u308c\u306f", 3); Wait(); Check(Told(L"ToMe_UNITYLINE cells").find(L",3053;") != std::wstring::npos, "begun again in the same run: three characters without a mark are its first line"); again.Clear(); }
+  start("#learned artemis v=1 line=- whole=1"); { TextLayer next(100, 500); next.Say("", "\u3053\u308c\u306f", 3); Wait(); Check(!Told(L"ToMe_UNITYLINE known").empty() && Told(L"ToMe_UNITYLINE cells").find(L",3053;") != std::wstring::npos, "and at the next start"); next.Clear(); }
+  start("#learned artemis v=1 line=5.1"); Check(Told(L"ToMe_UNITYLINE known").empty(), "a line of the file cut short is not taken");
   ArtemisLines::Asked = 0; LinesHide = false; Frames(); Following = false;
   Lines = nullptr; LinesDue = nullptr; Forget(); layers.clear();
 }

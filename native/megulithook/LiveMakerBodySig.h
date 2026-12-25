@@ -28,6 +28,7 @@ struct Hit {
   unsigned decor = 0, ruby = 0, link = 0, linkText = 0;            // in a character: its style, the reading in it; its link, the text in that
   unsigned size = 0, border = 0, shadow = 0;                       // in a style: the letter's height, its outline, its shadow
   unsigned baseSize = 0, baseBorder = 0, baseShadow = 0;           // the same in what all characters share, for a style that says nothing
+  unsigned baseEdge = 0;                                           // the outline's colour in what all characters share; 0: not known
   unsigned menu = 0, button = 0;                                   // the class tables of a menu of pictures and of a picture in it; 0: not known
   unsigned kids = 0, width = 0, height = 0;                        // in every component: what stands in it, its size
   unsigned bases = 0, front = 0;                                   // in what owns every component: its two screens, the number of the one shown
@@ -92,6 +93,8 @@ inline Hit Find(const Image &m) {
   else if (Is(m, link, "53 56 8bf2 8bd8 8bc6 8b53?? e8", &none)) { h.link = Byte(m, link + 10); h.linkText = 0; }
   else return h;
   h.why = "no character size"; if (!Measure(m, &h)) return h;
+  // the colour of the outline (slot 38), as the character fills in what its style leaves out. A build without it keeps everything else
+  unsigned edge = 0; if (Is(m, Slot(m, h.glyph, 0x38), "8b40?? 8b40?? c3", &none) && Find(m, "8b10 ff5238 40 75?? 8b??04 8b50?? 8b40?? 8b08 ff51", &none, &edge)) h.baseEdge = Byte(m, edge + 13);
   Pictures(m, &h);
   h.why = ""; return h;
 }

@@ -228,6 +228,7 @@ namespace
               if (plain && used)
               {
                 roles.Line(line);
+                ArtemisLines::Remembered(line);
                 body = body || !strcmp(line, "#layerhide");
                 lines = !strcmp(line, "#layerlines hide") ? 2 : !strcmp(line, "#layerlines") ? 1 : lines;
               }

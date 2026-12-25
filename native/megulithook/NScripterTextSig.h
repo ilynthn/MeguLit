@@ -46,6 +46,47 @@ namespace NScripterTextSig
     uint32_t raise = 0, grow = 0;
   };
 
+  // The code as the linker left it, for a build Windows loads somewhere else each time (2026-12-25: at 13 of 384 places the built-in
+  // backlog's global was not found, or the choice routine seemed to start in its middle). The searches read bytes at every offset, and
+  // a moved address holds bytes that look like an instruction or like another address at some places only. So they read a copy with the
+  // image's own relocations taken back: what they find is the same wherever it stands. Without relocations the code is read as it is.
+  constexpr uint32_t Linked = 0x400000;
+  struct Unmoved
+  {
+    std::vector<uint8_t> bytes[16]; Window code[16] = {}; int n = 0;
+    uint32_t delta = 0; // an address found here + delta = the address in the process
+    Unmoved(const Window *w, int count, uint32_t base, const uint8_t *reloc, size_t size)
+    {
+      if (reloc && size >= 8) delta = base - Linked;
+      for (n = 0; n < count && n < 16; n++)
+      {
+        code[n] = w[n];
+        if (!delta) continue;
+        bytes[n].assign(w[n].bytes, w[n].bytes + w[n].size);
+        code[n] = {w[n].va - delta, bytes[n].data(), bytes[n].size()};
+      }
+      for (size_t p = 0; delta && p + 8 <= size;)
+      {
+        const uint32_t page = Linked + U32(reloc + p); const size_t block = U32(reloc + p + 4);
+        if (block < 8 || block > size - p) break;
+        for (size_t q = p + 8; q + 2 <= p + block; q += 2)
+        {
+          const uint32_t e = reloc[q] | reloc[q + 1] << 8, va = page + (e & 0xfff);
+          if (e >> 12 != 3) continue; // HIGHLOW: four bytes
+          for (int k = 0; k < n; k++)
+            if (va >= code[k].va && (size_t)(va - code[k].va) + 4 <= code[k].size)
+            {
+              uint8_t *at = bytes[k].data() + (va - code[k].va);
+              const uint32_t v = U32(at) - delta; memcpy(at, &v, 4);
+            }
+        }
+        p += block;
+      }
+    }
+    void Back(uint32_t &va) const { if (va) va += delta; }
+    template <class... T> void Back(uint32_t &va, T &...more) const { Back(va); Back(more...); }
+  };
+
   inline const Window *At(const Window *w, int n, uint32_t va)
   {
     for (int i = 0; i < n; i++) if (va >= w[i].va && va - w[i].va < w[i].size) return w + i;

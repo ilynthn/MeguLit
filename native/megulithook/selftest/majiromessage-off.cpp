@@ -210,6 +210,12 @@ static void Copying(int *sprite, int *shownBy) {
   look(); look(); Check(body() == 1 && count(7) == 400 * 100 && Lines.back().find("pen=220,640,24") != std::string::npos, "taken over from the page it was copied to");
   copy(10, 0, 120, 60, 10, 30, 9); Check(count(7) == 400 * 100, "and a later copy of it is left out");
   InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); Check(count(9) == 120 * 60, "and given back as the scripts made it"); std::fill(window.begin(), window.end(), 7u);
+  // the same while it is typed: only its first character was copied when the page is found
+  MajiroBody::Clear(); Fresh(); Lines.clear(); InterlockedExchange(&MajiroBody::Hide, 1); for (auto &c : MajiroLayers::Copies) c = {};
+  MajiroBody::Message(full); MajiroBody::Message(part); Draw(part, 20, 10, hidden, proc); copy(10, 0, 34, 60, 10, 30, 9); look(); look();
+  Check(body() == 1 && count(7) == 400 * 100, "a line taken over while it is typed: what stands there is left out at once, not when the last character is there");
+  copy(44, 0, 60, 60, 44, 30, 9); Check(count(7) == 400 * 100, "and the characters that follow never show");
+  InterlockedExchange(&MajiroBody::Hide, 0); MajiroBody::GiveBack(); Check(count(9) == 94 * 60, "given back, all of it is there"); std::fill(window.begin(), window.end(), 7u);
   MajiroBody::ByRow = false; MajiroBody::Clear(); sprite[0] = (int)shown; sprite[3] = 400; sprite[6] = 200; sprite[7] = 600;
  }
  MajiroBody::Draw = (uintptr_t)&StringDraw;

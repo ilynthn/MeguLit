@@ -787,6 +787,8 @@ fn main() {
     let isolated=std::env::args().any(|arg|arg=="--headless-check"||arg=="--headless-ui-check");
     /* 维护者 11-30 / 12-01：普通启动交给管理员实例（计划任务或 runas，single_instance::relaunch_elevated），本进程等它退出再以同一个退出码退出 */
     if !isolated&&!std::env::args().any(|arg|matches!(arg.as_str(),"--from-task"|"--take-over"|"--stop-instance")){if let Some(code)=single_instance::relaunch_elevated(&root){std::process::exit(code);}}
+    #[cfg(windows)]
+    if std::env::args().any(|arg|arg=="--from-task"){single_instance::normal_priority();}
     if !isolated&&std::env::args().any(|arg|arg=="--take-over"||arg=="--from-task"){single_instance::take_over(&root);}
     let _instance_lease=if isolated{None}else{match single_instance::acquire(&root,control){Ok(single_instance::Acquisition::Owner(lease))=>{if control.is_none()&&std::env::var("MEGULIT_SIDE_BY_SIDE").map(|v|v!="1").unwrap_or(true){single_instance::retire_other_installations(&root);}Some(lease)},Ok(_)=>{yui::mark("closed");return},Err(error)=>{yui::mark("instance-failed");let _=std::fs::create_dir_all(root.join("logs"));let _=std::fs::write(root.join("logs/instance-error.log"),error);return;}}};
     startup_mark(&root,"process-start");
