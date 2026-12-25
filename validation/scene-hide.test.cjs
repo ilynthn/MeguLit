@@ -101,3 +101,19 @@ test('page.coveredByPage: asked for in a game nobody calibrated only, and an eng
  assert.match(bridge,/ReaderPointerGate\.WheelSeen=ScenePages\?GameWheel:/);
  assert.match(bridge,/SceneInput\(DateTime\.UtcNow,wheel==1\|\|keyed\)/);
 });
+
+/* 2026-12-25 cloud run, a game's first line on its first start: the click that ended the title, the line 90 ms later, the scene fading in under
+   both. The picture was compared with the one at the click, "scene changed 100%", and the reader was away for as long as the line stood */
+test('台词在那次点击之后才出现：画面变了是它自己的场景淡入，阅读层留着；之后再打开菜单照样收起',t=>{
+ const {GalNative}=require('../core/gal-native.cjs'),Body=require('../core/engine-body.cjs'),{live}=require('./helpers/engine-body-live.cjs');
+ const {hook}=live(t,require('../core/profiles/index.cjs').profileFor({engine:'horkeye',exe:'Z:/no/game.exe'})),gal=Object.assign(Object.create(GalNative.prototype),{hooks:hook});
+ let now=1090;hook.now=()=>now;
+ const changed=(inputAt,more)=>gal.staleScene({type:'dialogScene',visible:false,box:false,inputAt,...more});
+ assert.equal(changed(1000),false,'没有台词在页上：听画面的');
+ Body.receive(hook,'ToMe_DRAWRUN engine=horkeye body=1 at=0 canvas=960,540 size=24 color=- pen=224,420,24;248,420,24 text=夜、');
+ assert.ok(Body.standing(hook));
+ assert.equal(changed(1000),true);
+ assert.equal(changed(1000,{page:true}),false,'游戏自己的页面盖上来');
+ assert.equal(changed(3000),false,'台词出来以后又点开的菜单');
+ Body.clear(hook);assert.equal(changed(1000),false,'引擎清掉这句以后');
+});
