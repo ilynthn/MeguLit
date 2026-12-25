@@ -51,8 +51,11 @@
  const onPage=(list,s)=>{const L=window.MeguLitLineOnce;return !!s&&list.some(x=>L?L.variant(x,s):x.replace(/\s+/g,'')===s.replace(/\s+/g,''));};
  const join=(list,old,next)=>!old||onPage(list,old)||onPage([next],old)?list.filter(x=>!onPage([next],x)):list.concat(old).filter(x=>!onPage([next],x));
  const token=value=>{value=value.replace(/[ \u3000\r\n]/g,'');let h=2166136261;for(let i=0;i<value.length;i++)h=Math.imul(h^value.charCodeAt(i),16777619);return h>>>0;};
- const decide=same=>{if(!pending)return;const p=pending;pending=null;clearTimeout(p.timer);page=same&&p.previous?join(p.page,p.previous,text):[];paint();window.__megulitTextPosition?.refresh?.();};
- const resetPage=()=>{lineFields=null;pageMetadata.clear();boxCleared=true;if(pending)clearTimeout(pending.timer);pending=null;page=[];early=null;reports.clear();lastPageLine=0;pageEngineAt=0;engine='';};/* 2026-11-20 text-place.js: the game drew this line where a new page starts (not under the page's earlier lines): they go */b.hookPageReset=()=>{if(!page.length)return;page=[];paint();};
+ /* 2026-12-26 (CatSystem2): the box was closed, a new line is here and waits for the engine's word on its page (up to 1.2 s). What stands in the document is the
+    line of before the box closed: it is not shown again. The box closed over a menu brings no new line, and its line is back at once */
+ let over=false;const lineOver=on=>{if(over===on)return;over=on;document.body.classList.toggle('megulit-line-over',on);window.__megulitHitRegionsRefresh?.(true);};
+ const decide=same=>{if(!pending)return;const p=pending;pending=null;clearTimeout(p.timer);lineOver(false);page=same&&p.previous?join(p.page,p.previous,text):[];paint();window.__megulitTextPosition?.refresh?.();};
+ const resetPage=()=>{lineOver(false);lineFields=null;pageMetadata.clear();boxCleared=true;if(pending)clearTimeout(pending.timer);pending=null;page=[];early=null;reports.clear();lastPageLine=0;pageEngineAt=0;engine='';};/* 2026-11-20 text-place.js: the game drew this line where a new page starts (not under the page's earlier lines): they go */b.hookPageReset=()=>{if(!page.length)return;page=[];paint();};
  b.hookPage=m=>{/* #468 the engine's page text shows the page was turned before the current line */if(m&&m.reset===true){b.hookPageReset();return;}if(b.islandPage?.page(m))return;if(!m||typeof m.same!=='boolean')return;
   if(Number.isSafeInteger(m.line)){if(m.line<=lastPageLine)return;lastPageLine=m.line;}
   pageEngineAt=Date.now();
@@ -93,7 +96,7 @@
   if(typeof m.hookActive==='boolean')active=m.hookActive;if(typeof m.hookRecovering==='boolean')recovering=m.hookRecovering;
   if(typeof m.hookSourceEngine==='string'&&m.hookSourceEngine!==engine){if(engine)resetPage();engine=m.hookSourceEngine;}
   if(typeof m.hookSource==='string'&&hiddenAt&&Date.now()-hiddenAt>=HIDDEN_HOLD_MS&&m.hookSource!==text){held={m,at:Date.now()};heldKeys.add(m.hookSource);b.hookHiddenHeld=(b.hookHiddenHeld||0)+1;return;}
-  if(dialogue){const next=dialogue.scriptReading?dialogue.text:once(dialogue.text),old=text,oldSequence=sequence;sequence=Number.isSafeInteger(m.hookSequence)?m.hookSequence:next===text?sequence:sequence+1;/* the same line redrawn from its start (a shorter piece of what is shown) keeps the whole line: nothing is cut, nothing typed again */{const k=window.MeguLitLineOnce?.key||(v=>String(v||'').replace(/[\s　]+/g,''));text=sequence===oldSequence&&old&&k(next)&&k(next).length<k(old).length&&k(old).startsWith(k(next))?old:next;}
+  if(dialogue){const next=dialogue.scriptReading?dialogue.text:once(dialogue.text),old=text,oldSequence=sequence;let reopened=false;sequence=Number.isSafeInteger(m.hookSequence)?m.hookSequence:next===text?sequence:sequence+1;/* the same line redrawn from its start (a shorter piece of what is shown) keeps the whole line: nothing is cut, nothing typed again */{const k=window.MeguLitLineOnce?.key||(v=>String(v||'').replace(/[\s　]+/g,''));text=sequence===oldSequence&&old&&k(next)&&k(next).length<k(old).length&&k(old).startsWith(k(next))?old:next;}
    for(const key of pageMetadata.keys())if(!page.includes(key)&&key!==pending?.previous)pageMetadata.delete(key);
    const hasInk=colorSpans.length||lineSpeaker;
    if(old&&old!==text&&(hasInk||lineFields))pageMetadata.set(old,{spans:colorSpans,offset:colorOffset,
@@ -111,11 +114,11 @@
    {const who=String(m.hookSpeaker||dialogue.name),before=flat(old),after=flat(text);
     const appended=Number(m.hookSourceContinues)>0&&before&&after.length>before.length&&after.startsWith(before);
     if(sequence===oldSequence){}else if(!boxCleared&&!(who&&speaker&&who!==speaker)&&(appended||grows(old,text)))continued=sequence;else continued=null;
-    lineSpeaker=who;if(who)speaker=who;boxCleared=false;}
-   if(b.textPlaceEngineRowsActive?.()){if(pending)clearTimeout(pending.timer);pending=null;page=[];}
+    lineSpeaker=who;if(who)speaker=who;reopened=sequence!==oldSequence&&boxCleared;boxCleared=false;}
+   if(b.textPlaceEngineRowsActive?.()){if(pending)clearTimeout(pending.timer);pending=null;lineOver(false);page=[];}
    else if(sequence!==oldSequence&&continued!==sequence){if(pending)decide(false);const key=/^(?:cs2|krkr|renpy|ocr)$/.test(engine)?token(m.studyLine?.original||next):null,report=key!==null?reports.get(key):early&&Date.now()-early.at<300?early:null;early=null;
     if(report&&Date.now()-report.at<5000){if(key!==null)reports.delete(key);page=report.same&&old?join(page,old,next):[];}
-    else if((/^(?:cs2|krkr|renpy|ocr)$/.test(engine)||Date.now()-pageEngineAt<10*60*1000)&&next){pending={page,previous:old,token:key,timer:setTimeout(()=>decide(false),/^(?:cs2|krkr|renpy|ocr)$/.test(engine)?1200:150)};return;}else page=[];}}
+    else if((/^(?:cs2|krkr|renpy|ocr)$/.test(engine)||Date.now()-pageEngineAt<10*60*1000)&&next){pending={page,previous:old,token:key,timer:setTimeout(()=>decide(false),/^(?:cs2|krkr|renpy|ocr)$/.test(engine)?1200:150)};if(reopened&&old)lineOver(true);return;}else page=[];}}
   if(!pending){paint();window.__megulitTextPosition?.refresh?.();}};
  // Current native coordinates describe the current line. Earlier page lines occupy space above it in the DOM.
  b.pagePositionReady=()=>!pending;
@@ -153,5 +156,5 @@
   b.textPlaceFirstPaint?.(root,sentence);
  }
  b.hookReaderStatus=()=>b.pageTranslationActive?.()?b.islandPage.status():({active,recovering,sequence,chars:text.length,rendered:!!root?.isConnected,typing:window.MeguLitTypewriter?.status(root?.querySelector('.sentence-text'))||null});
- const style=document.createElement('style');style.textContent='body.megulit-hook-reader-active .sentence-window:not(.megulit-hook-reader){display:none!important}.megulit-hook-reader .sentence-text{white-space:pre-wrap}body:not(.megulit-inline-off):not(.megulit-readonly-hook) .sentence-window .sentence-text [data-inline-color]{-webkit-text-fill-color:var(--megulit-inline-color)!important;--megulit-gal-gradient:none}body:not(.megulit-inline-off):not(.megulit-readonly-hook) [data-inline-edge]{--megulit-jp-stroke-color:var(--megulit-inline-edge)}.megulit-hook-reader .char-token{position:relative;cursor:pointer;display:inline}.megulit-hook-reader .megulit-page-lines{display:block;text-indent:0}';document.head.append(style);new MutationObserver(()=>{if((active||recovering)&&text&&!root?.isConnected)paint();}).observe(document.documentElement,{childList:true,subtree:true});
+ const style=document.createElement('style');style.textContent='body.megulit-hook-reader-active .sentence-window:not(.megulit-hook-reader){display:none!important}body.megulit-line-over .sentence-window.megulit-hook-reader{opacity:0!important}.megulit-hook-reader .sentence-text{white-space:pre-wrap}body:not(.megulit-inline-off):not(.megulit-readonly-hook) .sentence-window .sentence-text [data-inline-color]{-webkit-text-fill-color:var(--megulit-inline-color)!important;--megulit-gal-gradient:none}body:not(.megulit-inline-off):not(.megulit-readonly-hook) [data-inline-edge]{--megulit-jp-stroke-color:var(--megulit-inline-edge)}.megulit-hook-reader .char-token{position:relative;cursor:pointer;display:inline}.megulit-hook-reader .megulit-page-lines{display:block;text-indent:0}';document.head.append(style);new MutationObserver(()=>{if((active||recovering)&&text&&!root?.isConnected)paint();}).observe(document.documentElement,{childList:true,subtree:true});
 })();
