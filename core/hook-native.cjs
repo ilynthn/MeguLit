@@ -2713,7 +2713,7 @@ class HookNative{
     text=sp.text;
    }
   }
-  if(!engine&&!nativeLine&&this.flowPage)engine='nvl';
+  const flowed=!engine&&!nativeLine&&this.flowPage;if(flowed)engine='nvl';
   const nextSpeaker=(named||packet?.conflict) && row.text===this.state.hookSource && row.id!==this.state.hookScriptId && row.speaker!==this.state.hookSpeaker;
   const wasUnidentified=this.state.hookSourceOrigin==='naninovel-ui'&&
    require('./profiles/engines/naninovel.cjs').unidentifiedDebate(this.state,this.state.hookSource);
@@ -2796,7 +2796,10 @@ class HookNative{
   if(packet?.labels.length)this.showScriptOptions(packet.labels);
   if(authority?.streamSelection)authority.streamSelection.shownSequence=this.state.hookSequence;
   this.il2cppShown=require('./unity-il2cpp-source.cjs').tagged(authority)?{authority,sequence:this.state.hookSequence}:null;
-  if(!engine&&!nativeLine&&(origin||'live')==='live')this.layoutLine(text);
+  /* 2026-12-25 (3days（三天）, first start): VNDB calls that game a full-screen one, so its lines went out as a flow page and nobody asked here who
+     draws them: pieces of a sentence and their translations stood across the game's own text until its layout was known. A guess about the page
+     says nothing about the drawing: in a game nobody calibrated the question is asked all the same */
+  if((!engine||flowed&&String(this.profile?.layers||'').split('+').includes('engine-uncalibrated'))&&!nativeLine&&(origin||'live')==='live')this.layoutLine(text);
  }
  /* #141 (CLANNAD: a bare name sent as its own string, with no brackets, before the 「…」 line). A short name-like line
     followed within 2 s by a quoted line is a name candidate; the second time it happens the name is learned, so from then
