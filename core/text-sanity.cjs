@@ -118,4 +118,7 @@ const FACES=/UmePlus P? ?Gothic|VL P?Gothic|Courier New|Times New Roman|Segoe UI
 function fontNames(text){
  const found=new Set(),rest=String(text||'').normalize('NFC').replace(/([a-z])(?=(?:New|Gothic)\b)/g,'$1 ').replace(FACES,m=>{found.add(m.toLowerCase());return '';}).replace(/[\s,;、\0]/g,'');
  return found.size>=2&&rest.length<=14;}
-module.exports={warmUp,repairMojibake,repairShiftJisAsGbk,StreamCodepage,garbledSource,noiseLine,printfTemplate,metaReply,foreignScript,fontNames};
+/* 2026-12-25 (a KiriKiri title screen: 「スタートボタンロードボタン終了ボタン」 was read and translated over it): what a script calls its buttons,
+   one after another and nothing between them. */
+function buttonNames(text){return /^(?:[ァ-ヶー一-龠々A-Za-zＡ-Ｚａ-ｚ0-9]{1,10}?ボタン[\s、,・/]*){2,}$/.test(String(text||'').normalize('NFC').trim());}
+module.exports={warmUp,repairMojibake,repairShiftJisAsGbk,StreamCodepage,garbledSource,noiseLine,printfTemplate,metaReply,foreignScript,fontNames,buttonNames};

@@ -19,6 +19,7 @@ const SCENES={
  'S19, two rows and room for one more':{engine:'reallive',client:[1920,1080],cell:[43,43],text:[[809,869,18,43],[852,930,13,43]],zh:TWO,rows:1,line:1058,writes:[]},
  'S01, three rows, the frame under them':{engine:'krkr',client:[804,604],cell:[23,23],text:[[185,478,27,21],[185,508,27,21],[185,537,5,21]],zh:LONG,rows:1,line:591,writes:[{box:[185,445,82,25]}]},
  'S05, three rows, the menu\'s words under them':{engine:'renpy',client:[1739,978],cell:[27,44],text:[[411,663,7,27],[411,708,11,27],[411,752,23,27]],zh:LONG,rows:1,line:841,writes:[{box:[517,902,748,22],seen:true}]},
+ 'S29, a short second row, the icons a row under it':{engine:'advhd',client:[1280,720],cell:[20,21],text:[[240,595,33,20],[240,632,5,20]],zh:'“致在这个美好的日子参加入学典礼的所有新生。恭喜你们被录取。”',rows:1,writes:[{box:[768,693,268,18],seen:true}]},
  'S28, two rows in a box for three':{engine:'advhd',client:[1280,720],cell:[26,21],text:[[230,615,30,26],[230,645,18,26]],zh:TWO,rows:1,writes:[]},
  'S38, two rows with the space for a third':{engine:'livemaker',client:[1280,720],cell:[28,27],text:[[177,601,19,28],[177,632,28,28]],zh:TWO,rows:1,writes:[]},
  'S40, two rows, the name on the box over them, a menu under them':{engine:'lightvn',client:[1280,720],cell:[32,32],text:[[292,587,14,32],[293,628,18,32]],zh:TWO,rows:1,writes:[{box:[240,520,120,28],seen:true},{box:[860,696,372,22],seen:true}]},

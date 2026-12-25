@@ -423,6 +423,9 @@ class OverlayPlacement {
     /* the GPU layer hides the sentences of a page and says when their text is gone (its box); until then they stand. The last sentence of a
        page waits with another mark than the ones before it, and the reader left a page the game still showed (2026-12-25) */
     if (this.current?.engine === 'gpu' && this.gpuPaged && this.rowPage?.length) return true;
+    /* a web page that owns its line (source.textPath) says when it clears it. A sentence that waits for a click in its middle keeps no mark
+       while the game goes on after that click, and the reader left it for a second (2026-12-25, TyranoScript) */
+    if (this.clears === true && ['web', 'rpgm'].includes(this.current?.engine) && this.current.id !== this.goneId && require('./profiles/index.cjs').get(this.profile, 'source.textPath', false) === true) return true;
     if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() && !require('./engine-body.cjs').asked(this.profile) ||
       require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true) return null;
     return this.current.id !== this.goneId;

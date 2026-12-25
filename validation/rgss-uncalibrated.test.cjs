@@ -269,3 +269,15 @@ test('a line of two rows that the engine still has on its page stays, whoever el
   hook.setProfile(bare); hook.sourcePage({ type: 'hookSource', id: '1', text: 'Courier NewＭＳ ゴシックUmePlus Gothic', sourceName: 'GetGlyphOutlineW', sourceCode: 'HW-4' });
   assert.deepEqual(said, []); await hook.stop();
 });
+
+test('S01: the names of the title screen\'s buttons are no line', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-buttons-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { buttonNames } = require('../core/text-sanity.cjs');
+  for (const s of ['スタートボタンロードボタン終了ボタン', 'スタートボタン\nロードボタン']) assert.equal(buttonNames(s), true, s);
+  for (const s of ['スタートボタン', '赤いボタンと青いボタン', '「ボタン」', 'このボタンを押すと、終了ボタンが出る。']) assert.equal(buttonNames(s), false, s);
+  const said = [], hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, m => { if (m.hookSource) said.push(m.hookSource); }, () => {}, () => 100000);
+  hook.setProfile(Profiles.profileFor({ engine: 'kirikiri', exe: 'game.exe' })); hook.sourcePage({ type: 'hookSource', id: '1', text: 'スタートボタンロードボタン終了ボタン', sourceName: 'Krkr2wcs', sourceCode: 'EXHQXN8' });
+  assert.deepEqual(said, []);
+  hook.sourcePage({ type: 'hookSource', id: '1', text: '「もうすぐ雪が降るね」', sourceName: 'Krkr2wcs', sourceCode: 'EXHQXN8' });
+  assert.deepEqual(said, ['「もうすぐ雪が降るね」']); await hook.stop();
+});
