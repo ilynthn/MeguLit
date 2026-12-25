@@ -17,7 +17,7 @@ const line=(id,text,y)=>({type:'textPlace',id,engine:'gpu',text,rects:at(text,y)
 const source=(text,n)=>({hookActive:true,hookSource:text,hookSequence:n,hookSourceOrigin:'live'});
 
 /* steps: [[ms, message], ...] after the first page has settled -> frames of {t, chars: {'x,y,char'}, tr, ruby} */
-async function record(t,{profile,typewriter,before,steps,run=900}){
+async function record(t,{profile,typewriter,before,steps,run=900,late=LATE}){
  const reader=await openReader(t,m=>Number.isSafeInteger(m.id)&&typeof m.text==='string'?new Promise(r=>setTimeout(()=>r({replies:[{method:'deliver',args:[m.id,'译文'+m.text.length,false,'',{target:'zh',source:'mt'}]}]}),120)):{replies:[]});
  if(!reader)return null;
  const {page:tab,errors}=reader;
@@ -44,7 +44,7 @@ async function record(t,{profile,typewriter,before,steps,run=900}){
   (function frame(){requestAnimationFrame(()=>{frames.push({t:Math.round(performance.now()-t0),...look()});if(on)frame();});})();
   for(const [ms,m] of steps)setTimeout(()=>send(m),ms);
   await wait(run);on=false;return {frames,shapes:window.__shapes};
- },{profile,typewriter,before,steps,run,LATE});
+ },{profile,typewriter,before,steps,run,LATE:late});
  assert.deepEqual(errors,[]);return out;
 }
 /* what changed from one frame to the next: ms:characters/readings/translation */
@@ -176,11 +176,23 @@ for(const typewriter of [true,false])test(`换到下一句的那一帧就有新�
  assert.equal(after.at(-1).chars.length,[...FOUR].length,say);
  if(typewriter)assert.ok(after.some(f=>f.chars.length===1),'还是一个一个出 '+say);
 });
+/* 2026-12-25 (Siglus, Majiro and Artemis in the cloud runs: 90 to 143 ms): the bridge polls the press, and told it only after the page it cleared; the
+   old sentence went as if the box had been closed. The mouse hook tells the same press at once, and the bridge's key watch a key and the wheel
+   (the messages as the bridge writes them, through the reader service). The poll comes 366 ms after the press */
+const told=m=>{const sent=[];Object.assign(Object.create(require('../services/reader.cjs').Reader.prototype),{root:require('node:path').join(__dirname,'no-such-root'),active:()=>true,gal:{hooks:{}},emit:(_,e)=>sent.push(e)}).event(m);return sent;};
+const PRESSES={'鼠标':{type:'hostFrame',pointer:'down',button:0,isolated:false,dismissLookup:false},'键盘':{type:'gamePress'}};
+for(const [by,press] of Object.entries(PRESSES))for(const [what,[clear,placed,said]] of Object.entries({'文字晚 130 毫秒':[165,169,300],'文字晚 80 毫秒':[40,60,120]}))for(const typewriter of [true,false])test(`轮询晚到，旧句也留到新句来（${by}，${what}，打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
+ const own=(...lines)=>({...page(...lines),ownRows:false}),half=FOUR.slice(0,9);
+ const r=await record(t,{profile:Profiles.profileFor({engine:'siglus',exe:'game.exe'}),typewriter,before:ALONE,steps:[...told(press).map(m=>[25,m]),[clear,gone('g:2',TWO)],[clear,own()],
+  [placed,line('g:7',half,200)],[placed,own(row('g:7',half,200))],[placed+3,line('g:7',FOUR,200)],[placed+3,own(row('g:7',FOUR,200))],[said,source(FOUR,9)],[391,{type:'readerInput',complete:true}]],run:1300});if(!r)return;
+ const say=summary(r.frames);assert.deepEqual(r.frames.filter(f=>!f.chars.length).map(f=>f.t),[],'有几帧是空的 '+say);
+ assert.equal(r.frames.at(-1).chars.length,[...FOUR].length,say);
+});
 /* 2026-12-25 (RealLive, cloud run: 「いってらっしゃい」 stands after its speaker's name, the next sentence has none and begins two characters further
    left): the first character was painted where the window was not open yet, and only its right edge showed for 0.1 s */
-for(const [what,late] of [['文字先到',[[60,source(FOUR,3)],[75,1]]],['位置先到',[[60,1],[90,source(FOUR,3)]]]])for(const typewriter of [true,false])for(const paged of [true,false])test(`新句比上一句更靠左：第一个字不会只露半边（${what}，${paged?'整页':'单句'}，打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
+for(const [what,late] of [['文字先到',[[60,source(FOUR,3)],[75,1]]],['位置先到',[[60,1],[90,source(FOUR,3)]]]])for(const typewriter of [true,false])for(const paged of [true,false])for(const slow of [LATE,100])test(`新句比上一句更靠左：第一个字不会只露半边（${what}，${paged?'整页':'单句'}，打字机${typewriter?'开':'关'}${slow>LATE?'，窗口晚 '+slow+' 毫秒才开':''}）`,{timeout:60000},async t=>{
  const from=(x,text,y)=>at(text,y).map(q=>[q[0]+x,...q.slice(1)]),place=(id,text,x)=>paged?{...page({...row(id,text,200),rects:from(x,text,200)})}:{...line(id,text,200),rects:from(x,text,200)};
- const r=await record(t,{profile:profiles.gpu(),typewriter,before:[[0,place('g:1',TWO,60)],[5,source(TWO,1)]],
+ const r=await record(t,{late:slow,profile:profiles.gpu(),typewriter,before:[[0,place('g:1',TWO,60)],[5,source(TWO,1)]],
   steps:[PRESS,[20,paged?page():{type:'textPlace',clear:true}],...late.map(([ms,m])=>[ms,m===1?place('g:2',FOUR,0):m])]});if(!r)return;
  const cut=r.frames.filter(f=>f.cut);assert.deepEqual(cut.map(f=>f.t+':'+f.cut),[],summary(r.frames));
  assert.ok(r.frames.at(-1).chars.some(c=>c.startsWith('200,')),'新句画出来了 '+summary(r.frames));

@@ -127,8 +127,13 @@ class Reader{
   /* A Chinese-patched game read in Japanese: the patch's line is the translation, cached before the page asks. */
   if(message.type==='hookPatchTranslation'){if(this.zeroLatencyEnabled?.(this.targetLanguage?.())&&(message.machine||message.filled||message.japanese===message.chinese))return;if(typeof message.japanese==='string'&&typeof message.chinese==='string'&&message.chinese.length<=4000){
    if(!message.machine&&!message.filled&&message.chinese.trim())this.logVisibility({type:'patchLine'});this.embedCached(message.japanese,message.chinese.trim(),{language:'',source:message.filled?'filled':message.machine?'machine':this.gal?.hooks?.originalText?.kind==='original'?'official':'patch'});/* 2026-11-21 (owner, 千恋＊万花 中文版, r26 21:40:06 / 21:40:10: the patch translation stored, the reader never asked for it): a stored patch line is offered to the line on screen at once; the reader fills it when that line shows no translation of its own */try{if(message.chinese.trim())this.emit('reader-event',{type:'call',method:'deliverBackfill',args:[message.japanese,message.chinese.trim(),message.filled?'filled':message.machine===true?'machine':this.gal?.hooks?.originalText?.kind==='original'?'official':'patch',{target:'zh'}]});}catch{}/* learning: remember which lines carry a human translation (group patch / official Chinese) */if(!message.machine&&!message.filled){const source=this.gal?.hooks?.originalText?.kind==='original'?'official':'group';this.humanLine(message.japanese,{text:message.chinese.trim(),source});if(this.gameId)this.stats.translation(this.gameId,message.japanese,message.chinese.trim(),source);}}return;}
+  /* Space, Enter, Ctrl and the wheel, told ahead of the poll like the mouse button below (native/ReaderPointerGate.cs WatchKeys) */
+  if(message.type==='gamePress'){this.emit('reader-event',{type:'gamePress'});return;}
   if(message.type==='hostFrame'){
    if(message.dismissLookup===true)this.emit('reader-event',{type:'call',method:'closeLocalSelection',args:[]});
+   /* 2026-12-25 (page turns in the cloud runs): readerInput is polled by the bridge's loop, and where that is busy it told a press 40 to 370 ms late, after
+      the page the press cleared: the reader took that page for a closed box and stood empty until the next text came. The mouse hook knows the press at once */
+   else if(message.pointer==='down'&&message.button===0&&message.isolated===false)this.emit('reader-event',{type:'gamePress'});
    try{logSink.append(path.join(this.root,'logs','reader-host.log'),JSON.stringify({at:new Date().toISOString(),...message})+'\n');}catch{}
    return;
   }
