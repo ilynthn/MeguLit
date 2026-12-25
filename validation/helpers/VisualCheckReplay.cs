@@ -329,10 +329,12 @@ class VisualCheckReplay {
    schedule.Next();schedule.Search((bool)recovering.GetValue(null));
   };
   var last=typeof(GameSceneProbe).GetField("last",BindingFlags.Instance|BindingFlags.NonPublic);
+  // the click is compared with a picture taken since this line came
+  var own=typeof(GameSceneProbe).GetField("own",BindingFlags.Instance|BindingFlags.NonPublic);
   Func<string,bool,bool,bool> phase=(name,full,skip)=>{
    Send("dialogConfig","active",false,"scene",full);
    Send("dialogSceneLine");host("resume");Send("visualPage","settled",true);box=true;form.Refresh();
-   ObserveUntil(form,scene,observe,()=>last.GetValue(scene)!=null,6000);
+   ObserveUntil(form,scene,observe,()=>last.GetValue(scene)!=null&&(own==null||(bool)own.GetValue(scene)),6000);
    Pump(200);click();
    box=false;form.Refresh();
    ObserveUntil(form,scene,observe,()=>scene.Reason.StartsWith("text window hidden"),20000);

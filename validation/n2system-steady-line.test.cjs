@@ -80,10 +80,10 @@ for(const vertical of [false,true])test('N2System：打字途中已经出现的�
 /* 2026-12-25, the same game, 60 frames a second: at a click the translation just read jumped one row down for three frames before it went
    (the next sentence stood under its own before its source was here), and at a page turn it stood lower for four frames. The messages reach
    the page one by one here, with frames between them: a translation is only ever seen at the one place it was first shown at. */
-for(const vertical of [false,true])test('N2System：下一句或换页到来时，上一句的译文不跳到别处再消失'+(vertical?'（竖排）':''),{skip:!chromium&&'playwright-core unavailable',timeout:90000},async t=>{
+for(const [vertical,gap] of [[false,4],[true,4],[false,12]])test('N2System：下一句或换页到来时，上一句的译文不跳到别处再消失'+(vertical?'（竖排）':'')+(gap>4?'（消息来得慢）':''),{skip:!chromium&&'playwright-core unavailable',timeout:90000},async t=>{
  const profile=profileIn(t),steps=sentences(profile,vertical);
  assert.ok(steps[2].some(m=>m.gone===true||m.type==='textPlacePage'&&!m.lines?.length),JSON.stringify(steps[2]).slice(0,600));
- const out=await readerPage(profile,async({profile,steps})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms)),frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r)));
+ const out=await readerPage(profile,async({profile,steps,gap})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms)),frame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r)));
   b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:'',pos:'助詞',source:'SudachiDict Full'}));
   window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
   b.galLayout({clientX:0,clientY:0,clientWidth:800,clientHeight:600,readerX:60,readerY:240,readerWidth:680,readerHeight:200});
@@ -92,11 +92,11 @@ for(const vertical of [false,true])test('N2System：下一句或换页到来时�
   const look=()=>{for(const o of document.querySelectorAll('.megulit-cn-output')){const words=o.textContent.trim(),r=o.getBoundingClientRect();if(!/^译文/.test(words)||!r.width||!o.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
    const at=words+'@'+Math.round(r.left)+','+Math.round(r.top);if(!places.includes(at))places.push(at);}};
   for(const [i,s] of steps.entries()){
-   for(const m of s){send(m);for(let n=0;n<4;n++){await frame();look();}}
+   for(const m of s){send(m);for(let n=0;n<gap;n++){await frame();look();}}
    await wait(450);look();b.deliverBackfill(b.sourceText,'译文'+(i+1));for(let n=0;n<30;n++){await frame();look();}
   }
   return places;
- },{steps});
+ },{steps,gap});
  assert.deepEqual(out.map(p=>p.split('@')[0]),['译文1','译文2','译文3'],JSON.stringify(out));
 });
 

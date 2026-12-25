@@ -164,7 +164,7 @@ function minutes(prev, next, after) {
 /* 十分 is one word read じゅうぶん (enough). It is ten minutes, じゅっぷん, before a word that measures time (十分前, 十分後, 十分くらい) and in
    あと十分, but not in このあと十分気をつけて. So it is
    - after an hour: 二時十分, 午後七時十分発 (朝の六時十分明るい is enough);
-   - for the way there: 徒歩十分, 歩いて十分の駅, 駅から歩いて十分です (車で十分だ, 駅まで十分だ may be enough);
+   - for the way there: 徒歩十分, 歩いて十分の駅, 駅から歩いて十分です, 車で十分かかる (車で十分だ, 駅まで十分だ may be enough);
    - before what only a time goes with: 十分しかない, 十分足らず, 十分も待った, 十分だけ休む;
    - at the head of the sentence, 十分かかる, 十分遅刻した, 十分で着く (圧力が十分かかっている, 余裕十分で勝つ are enough). */
 const SPENT = ['待つ', '休む', '寝る', '眠る', '歩く', '走る'], PASSES = ['経つ', 'たつ', '過ぎる'];
@@ -189,7 +189,7 @@ function tenMinutes(before, prev, next, after, tokens, i) {
   if (n === 'が') return PASSES.includes(after?.base_form);
   if (n === 'だけ') return SPENT.includes((a === 'で' && tokens[i + 3]?.surface === 'も' ? tokens[i + 4] : after)?.base_form);
   if (isHead(tokens[i - 1]) && (n === '遅刻' || n === 'で' && DONE.includes(after?.base_form))) return true;
-  if (next?.base_form === 'かかる' && !/^て/.test(a) && (isHead(tokens[i - 1]) || onFoot(tokens, i, ['て', 'と', 'ば']))) return true;
+  if (next?.base_form === 'かかる' && !/^て/.test(a) && (isHead(tokens[i - 1]) || onFoot(tokens, i, ['て', 'と', 'ば']) || p === 'で' && RIDE.test(tokens[i - 2]?.surface))) return true;
   // 十分強そう is strong enough (強 a suffix in 十分強で着く), もう十分前を向いてる looks ahead
   if (/^(?:弱|強)$/.test(n)) return next.grammar?.[0] === '接尾辞';
   if (/^(?:前|後|以内|おき|ごと|毎|くらい|ぐらい|ほど|程|刻み)$/.test(n)) return !/^[をへ]$/.test(after?.surface || '');

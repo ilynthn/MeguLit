@@ -32,6 +32,7 @@
    '.megulit-choice{position:fixed;pointer-events:none;box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;background:none}'+
    '.megulit-choice-jp{position:relative;white-space:nowrap;line-height:1;color:transparent;text-shadow:none;background:none}'+
    '.megulit-choice-jp rt{font-size:var(--mg-choice-ruby-px,calc(.5em * var(--mg-choice-ruby-scale,1)));font-family:var(--mg-choice-ruby-font,inherit);line-height:1;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000,0 0 1px #000)}'+
+   '.megulit-choice-jp rt>span{display:inline-block;transform:var(--mg-choice-ruby-flat,none)}'+/* a ruby text itself takes no transform */
    /* 2026-11-28 the option's furigana and translation take the offsets from Alt+T 外观 → 选项; the Japanese copy is invisible, so moving it moves only its furigana */
    '.megulit-choice-jp{translate:var(--mg-choice-ruby-x,0px) calc(var(--mg-choice-ruby-y,0px) + var(--mg-choice-ruby-fit-y,0px))}'+
    /* rubyRows: no room for a reading between the options' rows */
@@ -250,7 +251,7 @@
    }
    if(nodes[0]?.matches('.megulit-choice-summary')){layer.replaceChildren();nodes.length=0;}
    /* rubyRows' size is set again below: the options are measured at the size the settings give */
-   layer.style.removeProperty('--mg-choice-ruby-px');layer.classList.remove('megulit-choice-ruby-none');
+   layer.style.removeProperty('--mg-choice-ruby-px');layer.style.removeProperty('--mg-choice-ruby-flat');layer.classList.remove('megulit-choice-ruby-none');
    /* one text size for every option, from the lowest row (OCR boxes differ by a few pixels; CLANNAD drew one option larger) */const low=Math.min(...current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr).height));
    coverLine(current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr)));
    /* 2026-12-24 (戦国ランス（战国兰斯）: 18 px options 32 px apart) options the engine places, with no room between them for a translation and
@@ -297,10 +298,12 @@
    if(current.shades!==shadesOf){shadesOf=current.shades;try{shades=shadesOf?atob(shadesOf):null;}catch{shades=null;}if(shades?.length!==3600)shades=null;}
    const own=/^#[0-9a-f]{6}$/i.test(p.choiceCnColor||'')?p.choiceCnColor:'',game=mapBox({x0:0,y0:0,x1:current.sw,y1:current.sh},current.sw,current.sh,info,dpr);
    for(const cn of layer.querySelectorAll('.megulit-choice-cn')){
-    cn.style.color=cn.style.textShadow='';if(!shades||cn.hidden)continue;
+    cn.style.color=cn.style.textShadow=cn.style.webkitTextStroke='';if(!shades||cn.hidden)continue;
     const r=cn.getBoundingClientRect(),cell=(v,from,size,n)=>Math.max(0,Math.min(n-1,Math.floor((v-from)/size*n)));let sum=0,n=0;
     for(let y=cell(r.top,game.y,game.height,45),y1=cell(r.bottom-1,game.y,game.height,45);y<=y1;y++)for(let x=cell(r.left,game.x,game.width,80),x1=cell(r.right-1,game.x,game.width,80);x<=x1;x++){sum+=shades.charCodeAt(y*80+x);n++;}
     if(!(sum/n>LIGHT_GROUND))continue;
+    /* 2026-12-25 (cloud run: it still looked pale) the rim eats into strokes one pixel wide: they are drawn a little heavier */
+    if(w.MeguLitProfile?.get?.('page.rowsAsTyped',false)===true)cn.style.webkitTextStroke='.035em '+(own||DARK);
     if(!own)cn.style.color=DARK;cn.style.textShadow=gameStyle?.shadowFor?.(own||DARK,'outline')||'0 0 2px #fff,0 0 1px #fff';
    }
   }
@@ -328,11 +331,16 @@
     size=Math.min(size,...rts.map(rt=>parseFloat(getComputedStyle(rt).fontSize)||Infinity));room=Math.min(room,low-above-1);
     return {jp,rts,low};});
    if(!bands.some(Boolean))return;
-   const over=question&&room<6&&room>=4&&size>=6?(5-room)/2:0;size=over?6:Math.min(size,room);
+   const wanted=size,over=question&&room<6&&room>=4&&size>=6?(5-room)/2:0;size=over?6:Math.min(size,room);
    if(size<6){layer.classList.add('megulit-choice-ruby-none');return;}
+   /* 2026-12-25 (NScripter, 26 px glyphs on 28 px rows, nobody calibrated it: 6 px readings that nobody can read) as the readings of a line do
+      (gal.js RUBY_FLAT): in little room a reading stays as wide as it can and is set flatter */
+   const tall=size,want=wanted,share=tall/want,flat=share<1&&w.MeguLitProfile?.get?.('page.rowsAsTyped',false)===true;
+   if(flat){size=share<.7?Math.max(Math.min(want,8),want*share/.7):want;layer.style.setProperty('--mg-choice-ruby-flat','scaleY('+tall/size+')');
+    for(const band of bands)for(const rt of band?.rts||[])if(!rt.firstElementChild){const s=d.createElement('span');s.append(...rt.childNodes);rt.append(s);}}
    layer.style.setProperty('--mg-choice-ruby-px',size+'px');
    /* a reading's row box is taller than its font: the font's own box is in the middle of it */
-   for(const band of bands)if(band){const bottom=Math.max(...band.rts.map(rt=>{const r=rt.getBoundingClientRect();return (r.top+r.bottom+size)/2;}))-own,low=band.low+over;
+   for(const band of bands)if(band){const bottom=Math.max(...band.rts.map(rt=>{const r=rt.getBoundingClientRect();return (r.top+r.bottom+tall)/2;}))-own,low=band.low+over;
     if(bottom>low)band.jp.style.setProperty('--mg-choice-ruby-fit-y',(low-bottom)+'px');}
   }
   function ownRows(info,dpr,p){

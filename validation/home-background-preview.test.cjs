@@ -99,3 +99,21 @@ test('主页背景: every control changes the home page in the preview',{skip:!h
  assert.notEqual(result.after.lines,result.before.lines,'背景细线 changes the home glass in the preview');
  assert.deepEqual({before:result.before.glow,after:result.after.glow,shown:result.glowShown},{before:'on',after:'off',shown:'none'});
 });
+
+/* A library refresh (a cover downloaded, a game's data filled in) used to put the picture controls' preview back to the saved
+   values while they were still being adjusted; the next preference save then kept it there. */
+test('主页背景: a library refresh while adjusting keeps the unsaved picture values in the preview',{skip:!hasEdge,timeout:180000},async t=>{
+ const browser=await openPreview(t,['千恋＊万花'],{deferPreferences:true});
+ const vars=`['--background-dim','--background-blur','--background-saturation'].map(k=>__frame().documentElement.style.getPropertyValue(k).trim())`;
+ const during=await browser.evaluate(`(async()=>{const form=document.querySelector('#advanced-settings-form'),
+   set=(el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}));};
+  set(form.elements.dim,80);set(form.elements.blur,20);set(form.elements.saturate,40);
+  dispatchEvent(new Event('megulit-covers-changed'));await __sleep(800);
+  set(document.querySelector('[data-search-key="homeLines"] input'),40);return 1;})()`);
+ assert.equal(during,1);
+ browser.releasePreferences();
+ await browser.preferenceRefresh;
+ assert.deepEqual(await browser.evaluate(`(async()=>{await __sleep(500);return ${vars};})()`),['0.8','20px','40%'],'before the values are saved');
+ browser.allowBackgroundSave();
+ assert.deepEqual(await browser.evaluate(`(async()=>{await __sleep(1500);return ${vars};})()`),['0.8','20px','40%'],'after the values are saved');
+});

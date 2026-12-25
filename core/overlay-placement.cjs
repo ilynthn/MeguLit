@@ -135,12 +135,17 @@ class OverlayPlacement {
     if (!this.picture || require('./profiles/index.cjs').get(this.profile, 'placement.translationAboveFirst', false) !== true) return;
     const top = Math.min(...rects.map(r => r[1])), foot = Math.max(...rects.map(r => r[1] + r[3])), key = [Math.round(top), Math.round(foot), ...this.client, ...(vertical ? [Math.round(Math.min(...rects.map(r => r[0])))] : []), ...(/^\s*[「『（(“"]/.test(text) ? ['said'] : [])].join();
     const known = this.seen || (this.seen = new Map()), had = known.get(key);
-    if (had) this.tellDrawn(had);
-    else if (!vertical) {
+    if (had && !(had.held && text && (had.held.startsWith(text) || text.startsWith(had.held)))) { had.held = ''; this.tellDrawn(had); }
+    else if (!had && !vertical) {
       /* 2026-12-25 (a Unity game, its lines on a torn note): the first line of two rows stood 3 s before its own picture came, its translation half under the
          note. A line that began in the same place told where the box ends, and what is over it. */
       const same = [...known.values()].reverse().find(n => n.message?.frame > foot + 1 && Math.abs(n.top - top) <= 2 && n.message.client.join() === this.client.join());
-      if (same) this.tellDrawn({ at: 0, top, message: { ...same.message, rects: same.message.rects.filter(r => r[1] + r[3] <= top + 2), plain: same.message.frame, aside: 0 } });
+      /* 2026-12-25 (Artemis, its box has no edge): what is over the line is the same however many rows it has. Told only with the line's own picture, the
+         reading under the name changed its size while the sentence stood */
+      const said = key.endsWith(',said'), over = [...known].reverse().find(([k, n]) => n.message && Math.abs(n.top - top) <= 2 && n.message.client.join() === this.client.join() && k.endsWith(',said') === said)?.[1];
+      const names = (over || same)?.message.rects.filter(r => r[1] + r[3] <= top + 2) || [];
+      if (same) this.tellDrawn({ at: 0, top, message: { ...same.message, rects: names, plain: same.message.frame, aside: 0 } });
+      else if (names.length) this.tellDrawn({ at: 0, top, message: { type: 'textPlaceDrawn', rects: null, over: names, client: this.client.slice() } });
     }
     /* 2026-12-25 (AdvHD): the line went on into a second row, a place known already, and the picture asked for its first row was taken all the
        same: the second row stood in it as something the game wrote there, and every one-row line had its translation far below for a minute */
@@ -166,8 +171,11 @@ class OverlayPlacement {
       if (!vertical && found) this.keepIcons(note, found.boxes.findIndex(b => b.icons), known);
       if (!vertical) this.sceneryOut(note, known);
       known.set(key, note);
+      /* the second picture of a place, a minute later, is the next line's: this one stands already, its translation does not move under the player's
+         eyes (2026-12-25, an AliceSoft game: 8 px up when the backlog was closed) */
+      if (had && this.told === had && text) note.held = text;
       this.why('around:' + key, vertical ? 'around the line: its box begins at ' + note.message.left : found ? 'around the line: ' + found.boxes.length + ' thing(s) written by the game, plain down to ' + note.message.plain + (note.message.frame ? ', the box ends at ' + note.message.frame : '') : 'around the line: too much in the picture to tell');
-      this.tellDrawn(note);
+      if (!note.held) this.tellDrawn(note);
     };
     this.lookTimer = setTimeout(look, OverlayPlacement.LookAfter);
     this.lookTimer.unref?.();
@@ -225,7 +233,8 @@ class OverlayPlacement {
         // AliceSoft's observer says of each character whether it kept it off the screen, on the read route too: no stream is written back there.
         const hiding = this.hiding || m.engine === 'alicesoft';
         if (hiding && m.hidden === true && rects.length && this.profile?.page?.engineRows === true &&
-            (rects.length < flat.length || rects.length === flat.length && (this.profile.draw?.engineBody === true || m.engine === 'krkr' || m.engine === 'alicesoft'))) {
+            (rects.length < flat.length || rects.length === flat.length && (this.profile.draw?.engineBody === true || m.engine === 'krkr' || m.engine === 'alicesoft' ||
+              /* 2026-12-25 (YU-RIS, cloud run): its page took a sentence only once it was typed out, up to 0.5 s after its first character */ m.engine === 'yuris' && this.profile.page.rowsAsTyped === true))) {
           const cells = OverlayPlacement.sane(rects, this.client), emBox = require('./text-paths.cjs').emBox(m);
           if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells, canvas: m.reproject && m, ...(emBox ? { emBox } : {}), ...(m.inks && { inks: m.inks }), ...(m.color && { color: m.color, ...(m.look && { look: m.look }) }) });
           return;

@@ -137,6 +137,21 @@ test('a line still being typed is painted as far as it is drawn, and becomes the
  assert.deepEqual(rec.rects[n-1],[62+((n-1)%30)*21,484+Math.floor((n-1)/30)*30,20,21]);
 });
 
+/* 2026-12-25 云端实测：换场景后的第一句，字的位置早到了，阅读层等整句打完（0.15 秒）才回来，页面也等整句才换 */
+test('换场景后的一句：第一批字一到，阅读层就回来，页面上就有这些字；已适配的游戏照旧等整句',()=>{
+ const {HookNative}=require('../core/hook-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs'),{Immersion}=require('../core/immersion.cjs');
+ const line='それは、とても静かな朝だった。空には雲ひとつなく、風もない。ただ、遠くで鳥の声がするだけだ。';
+ for(const adapted of [false,true]){
+  const base=Profiles.profileFor({engine:'yuris'}),profile=adapted?{...base,page:{...base.page,rowsAsTyped:false}}:base,out=[];let now=10000;
+  const place=new OverlayPlacement({send:m=>out.push(m)});place.wanted=()=>true;place.profile=profile;place.configure({hookProfile:'embed',hookHide:true},{bound:true,clientWidth:800,clientHeight:600});
+  const im=new Immersion(()=>{},()=>now);im.enabled=true;im.visible=false;im.reason='window';
+  const {h,say,feed}=rig(profile);h.state={};h.lineOnPage=HookNative.prototype.lineOnPage;h.emit=m=>{if(m.type==='hookPageLine')im.lineDrawn();else place.hook(m);};
+  say(line,1000);im.showAt=now+700;feed(records(2,typed(line)).slice(0,1));
+  const rows=out.filter(m=>m.type==='textPlacePage').at(-1)?.lines||[],seen=JSON.stringify({visible:im.visible,rows:rows.map(r=>r.text)});
+  assert.equal(im.visible,!adapted,seen);assert.deepEqual(rows.map(r=>r.text),adapted?[]:[line.slice(0,rows[0]?.text.length||1)],seen);
+ }
+});
+
 test('the name and the ruby readings the same call draws are not the body: another layer, another size',()=>{
  const {lines,say,feed}=rig();
  say('叡「明日は試験だ」',1000);
