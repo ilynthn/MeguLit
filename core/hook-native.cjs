@@ -1959,8 +1959,9 @@ class HookNative{
  nameNotDrawn(m,name,scripted){
   const text=String(m?.text??''),waiting=this.askedName;
   if(waiting&&!m.drawnAsked){this.askedName=null;clearTimeout(waiting.timer);if(HookNative.flat(waiting.m.text)!==HookNative.flat(text))this.nameVerdict(waiting);}
-  const known=scripted||['exact','high'].includes(this.originalText&&this.resolveSource(text.trim())?.status);if(known)this.storySaid=true;
-  if(known||m.drawnAsked||m.origin==='ocr'||m.sourceName!=='Krkr2wcs'||!this.originalText||!HookNative.flat(text))return false;
+  if(scripted)this.storySaid=true;
+  if(scripted||m.drawnAsked||m.origin==='ocr'||m.sourceName!=='Krkr2wcs'||!this.originalText||!HookNative.flat(text))return false;
+  if(['exact','high'].includes(this.resolveSource(text.trim())?.status)){this.storySaid=true;return false;}
   if(this.wasDrawn(text)||this.storySaid&&(this.recentSources||[]).slice(-8).filter(s=>this.wasDrawn(s)).length<3)return false;
   const held={m,name,serial:this.serial,timer:null};held.timer=setTimeout(()=>{if(this.askedName===held&&held.serial===this.serial){this.askedName=null;this.nameVerdict(held);}},NAME_WAIT_MS);held.timer.unref?.();
   this.askedName=held;return true;
