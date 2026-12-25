@@ -36,6 +36,8 @@ struct Boxes {
     if (!first || box != dialogue) return;
     const Box &d = all[box]; if (!d.back || d.most >= Long || begins(*first)) rows = *first; // or a plate at the old dialogue's address
   }
+  // this box is the dialogue, however its text came (QlieBody.h: a loaded message)
+  void take(const void *box, size_t n, unsigned long now) { if (all.size() > 256) all.clear(); all[box] = {n, now, now, false}; dialogue = box; }
   void follow(const void *box, size_t n, bool typing, unsigned long now, const Ink *first) {
     auto known = all.find(box); if (known == all.end()) { if (!typing || !n) return; if (all.size() > 256) all.clear(); known = all.emplace(box, Box()).first; known->second.typed = now; }
     Box &b = known->second; if (b.drawn && now - b.drawn >= Away) { b.most = 0; b.back = true; }

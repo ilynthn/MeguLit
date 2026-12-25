@@ -75,6 +75,11 @@ test('存字图的游戏认出来以后学到的照样存，下次启动第一�
 });
 /* 穢翼のユースティア：在选项处存的档，读出来那句是一次画完的，不经过打字机；是不是正文要看它起笔的地方。重开游戏后第一件事就读这个档，这一局还没
    见过正文，靠上一局记下的起笔处认（原生那一段在 native/megulithook/selftest/bgibody.cpp） */
+test('QLIE：读档读回的那句也是一次给全的，同样靠正文起笔的地方认，上一局说过的下一局带着',async t=>{
+ const AT='v=1 at=304,919,42,1920,1080',root=folder(t),found={type:'hookEnginePackage',engine:'qlie'},ready={type:'hookEngineDraw',engine:'qlie',line:'ToMe_DRAWRUN engine=qlie ready'},one=await start(t,root);
+ await one.says(found);await one.says(ready);await one.says(from('qlie',AT));assert.equal(auto.learnedLoad(root,KEY,'qlie'),AT);
+ const two=await start(t,root);await two.says(found);await two.says(ready);assert.equal(two.control().trimEnd().split('\r\n').at(-1),'#learned qlie '+AT);
+});
 test('BGI：正文从哪里起笔，上一局说过的下一局一开始就带着；没有这一层的游戏不带',async t=>{
  const AT='v=1 at=0,0,140,520,400,120,5c1a0;24,0,140,520,400,120,5c1a0',root=folder(t),one=await start(t,root);
  await one.says({type:'hookEnginePackage',engine:'bgi'});await one.says({type:'hookEngineDraw',engine:'bgi',line:'ToMe_DRAWRUN engine=bgi ready'});
