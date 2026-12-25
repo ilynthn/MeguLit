@@ -162,9 +162,9 @@ class HookNative{
  /* 2026-11-12 a KiriKiri page DLL draws the game's own text invisible itself (MeguLitKrkr __megulitKrkrHide): nothing to look at
     before hiding, so the preflight that shows the original first (and stayed in read mode when its check was cancelled) is skipped.
     E472: except while the game style is being calibrated: the probe samples the game's own glyphs, so the game must draw them. */
- get preflight(){const o=this.profile?.hide?.preflight;return this._preflight===true&&this.flowPage!==true&&((typeof o==='boolean'?o:this.pageMode?.engine!=='krkr')||this.calibrating===true&&(!this.configuredTextTarget||o!==false||this.manualStyleWindow>0));}
+ get preflight(){const o=this.profile?.hide?.preflight;if(this.aliceDrawn&&!(this.manualStyleWindow>0))return false;return this._preflight===true&&this.flowPage!==true&&((typeof o==='boolean'?o:this.pageMode?.engine!=='krkr')||this.calibrating===true&&(!this.configuredTextTarget||o!==false||this.manualStyleWindow>0));}
  /* E472: the game itself draws the current line invisible (KiriKiri page DLL): calibration has to wait for the next line. */
- get drawsHidden(){const p=this.profile?.hide,o=p?.drawsHidden;return this.enabled===true&&(typeof o==='boolean'?o:this.pageMode?.engine==='krkr'||/* hidden by the engine side alone, without a look first: so from the first line, before its page DLL is known */p?.preflight===false&&p.engineAlone===true);}
+ get drawsHidden(){const p=this.profile?.hide,o=p?.drawsHidden;return this.enabled===true&&(typeof o==='boolean'?o:this.pageMode?.engine==='krkr'||this.aliceDrawn||/* hidden by the engine side alone, without a look first: so from the first line, before its page DLL is known */p?.preflight===false&&p.engineAlone===true);}
  /* 2026-12-03: this game's hide is a switch that gives the line on screen back as soon as it is paused (hide.pauseShowsLine) */
  get pauseShowsLine(){return this.profile?.hide?.pauseShowsLine===true;}
  /* the engine's own drawing puts this text into the message box in the place of the line before it: the placement host knows, and YU-RIS before its
@@ -437,7 +437,7 @@ class HookNative{
      to the reader, in the game picture or in the reader window alike; it follows 隐藏游戏原文 and Alt+H, not the 文字显示 choice.
      AliceSoft: only while MeguLit draws in the text's own place. In the reader window or the 悬浮框 the observer goes on reading, and
      hiding is decided as for any other game */
-  const inPlace=preferences.textRenderer!=='overlay'&&preferences.coverFrame!==true;
+  const inPlace=HookNative.inPlace(preferences);
   const engineTableBody=coverOn&&!showOriginal&&(this.profile?.draw?.engineTable?.engine==='nitroplus'&&Profiles.get(this.profile,'draw.sourceHide',0)>0||this.n2systemOwnsText&&this.n2systemPlaced||this.aliceOwnsText&&inPlace);
   let enabled=state.bound===true&&(rendererOwnsText||allowEmbed||engineTableBody&&preferences.hookHide===true&&preferences.hookAutoStart===true&&!this.streamProbe);/* 2026-11-16 (QQ group, Fate/stay night with a Traditional Chinese patch: neither the game's text nor MeguLit's): the selected stream carries no Japanese the reader can draw, so hiding the game's own line leaves nothing on screen. Every engine: the game keeps its text until a Japanese line comes again (japaneseGuard). */if(this.noJapaneseSource===true&&this.noJapanesePid===pid)enabled=false;
   /* 2026-12-24 (Artemis live, learning switched on over a standing line): the hook says the line within a second, the reader's page can
@@ -467,6 +467,7 @@ class HookNative{
   this.nscripterBodyOnly=nscripter&&(preferences.textRenderer==='overlay'||pendingBody);
   const rendererReady=!needsRenderer||(rendererOwnsText||this.nscripterBodyOnly)&&!this.preflight;
   this.hidingWanted=HookNative.nscripterHiding({enabled,hookHide:preferences.hookHide,hookProfile:preferences.hookProfile,showOriginal,rendererReady,pendingBody});
+  this.aliceHoldFirst(coverOn&&!(this.manualStyleWindow>0)&&inPlace&&state.bound===true&&preferences.hookHide===true&&preferences.hookAutoStart===true&&!this.streamProbe);
   this.syncEngineHide();
   if(this.process&&this.profile?.engine==='spikechunsoft')require('./spike-draw.cjs').sync(this);
   require('./yuzu-placement.cjs').sync(this);if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncGlyphMode();this.syncSourceHide();this.syncLayerRoles();}
@@ -3080,12 +3081,20 @@ class HookNative{
  /* AliceSoft (core/alice-draw.cjs): what the observer is asked for rides on the draw profile, read once a game; aliceReady: the reader
     has its first whole line, so the game's own characters may go (never a hidden sentence with nothing drawn for it) */
  aliceProfile(p){const exe=String(this.profileInput?.exe||'');if(this.aliceCalls?.exe!==exe){const D=require('./alice-draw.cjs'),lines=D.controlLines(exe),captions=lines.length?[...D.choicesOf(exe),...D.talkOf(exe).flat()]:[];this.aliceCalls={exe,lines:[...lines,...D.screenLine(exe,lines),...D.choiceLines(captions)]};}
-  const now=this.aliceNow;return {...p,aliceCalls:[...this.aliceCalls.lines,...(now?.windows||[])],aliceReady:now?.ready===true};}
+  const now=this.aliceNow;return {...p,aliceCalls:[...this.aliceCalls.lines,...(now?.windows||[])],aliceReady:now?.ready===true,aliceFirst:this.aliceFirst===true};}
  /* what is known of the observer in the game process that runs now: {pid,on,off,ready,windows} */
  get aliceNow(){const pid=this.gamePid?.()||0;return pid&&this.aliceState?.pid===pid?this.aliceState:null;}
  /* the observer of the game's own text calls is at work in this process: it alone says what the sentence is (the text streams of these
     engines carry script names and resource strings). Until it says so, or when it says it cannot, the streams are the source as ever */
  get aliceOwnsText(){const now=this.aliceNow;return now?.on===true&&!now.off&&Profiles.get(this.profile,'draw.aliceText',false)===true;}
+ static inPlace(preferences){return preferences?.textRenderer!=='overlay'&&preferences?.coverFrame!==true;}
+ /* and the reader draws its sentences in the text's own place: every character comes with its box, so nothing is measured on the game's own
+    text first (the picture check, the automatic calibration). In a game started again that look fell on its first sentence */
+ get aliceDrawn(){return this.aliceOwnsText&&HookNative.inPlace(this.preferences);}
+ /* the observer says it is at work with the first sentence, which is being typed by then: that the game's text is to be held (aliceHold)
+    is asked for before. In a game started again nothing else had asked, and it typed its first sentence itself, under the reader's */
+ aliceHoldFirst(wanted){const first=wanted===true&&Profiles.get(this.profile,'draw.aliceText',false)===true&&!this.aliceNow?.off;
+  if(first===(this.aliceFirst===true))return;this.aliceFirst=first;if(this.engineDraw)this.drawSync();}
  aliceDraw(line){
   const pid=this.gamePid?.()||0;
   if(this.aliceState?.pid!==pid){this.aliceState?.reader.reset();this.aliceState=null;const D=require('./alice-draw.cjs'),exe=String(this.profileInput?.exe||''),now={pid,on:false,off:false,ready:false,windows:[],choices:null};
