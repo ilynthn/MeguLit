@@ -411,11 +411,12 @@ class AlicePage{
   const runs=[];
   for(const r of rows){
    r.g.sort((a,b)=>a.x-b.x);
-   let run=null;
+   /* a blank is as wide as the font's widest: after a narrow ｒ (9 of 23) one blank cut ランス4（兰斯4）'s title in two, and only the last piece was shown */
+   let run=null,wide=0;
    for(const g of r.g){
     const last=run?.g.at(-1);
-    if(!last||g.x-(last.x+last.w)>2*last.w){run={y:r.y,h:g.h,g:[]};runs.push(run);}
-    run.g.push(g);run.h=Math.max(run.h,g.h);
+    if(!last||g.x-(last.x+last.w)>2*wide){run={y:r.y,h:g.h,g:[]};runs.push(run);wide=0;}
+    run.g.push(g);run.h=Math.max(run.h,g.h);wide=Math.max(wide,g.w);
    }
   }
   const blocks=[];
