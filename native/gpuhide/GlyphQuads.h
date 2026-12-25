@@ -18,6 +18,7 @@
 #pragma once
 #include <string>
 #include <vector>
+#include <cwchar>
 #include <map>
 #include <set>
 #include <algorithm>
@@ -201,21 +202,21 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    const unsigned born = k.call.cells == c.cells ? k.bornAt : now; k = Candidate{ std::move(c), frameNo, born, batchNo }; return; }
   if (!adds.grows && std::none_of(c.chars.begin(), c.chars.end(), [&](const Rect &r) { return BodyInBand(r); })) return;
   if (adds.grows) { const auto out = adds.Verdict(c, now); verdict.assign(q.size(), 1); for (size_t i = 0; i < q.size(); i++) if (c.part[i] >= 0 && out[c.part[i]]) verdict[i] = 2; }
-  else if (adds.uneven) { verdict.assign(q.size(), 0); for (size_t i = 0; i < q.size(); i++) if (c.part[i] >= 0) verdict[i] = 3; }
+  else if (adds.uneven) { verdict.assign(q.size(), 0); for (size_t i = 0; i < q.size(); i++) if (c.part[i] >= 0) verdict[i] = adds.Own(c, c.part[i]) ? 1 : 3; }
   if (pageCallFrame != frameNo || c.chars.size() >= pageCall.chars.size()) { pageCall = std::move(c); pageCallFrame = frameNo; pageCallKey = gk; }
  }
  // the sentences of the page, each told once and again when the hide went on or off
  void PageTell() {
   auto at = groups.find(adds.key); if (at == groups.end()) return; const int hidden = readOnly ? 0 : 1;
   for (auto &s : adds.said) { if (s.hidden == hidden) continue;
-   if (s.seq == seq) { if (hidden) Hit(s.count); std::vector<Rect> cs; for (size_t i = 0; i < s.count; i++) cs.push_back(adds.page[s.from + i].r); reported = false; Report(at->second, cs); if (reported) s.hidden = hidden; }
+   if (s.seq == seq) { if (hidden) Hit(s.text.size()); std::vector<Rect> cs; for (size_t i = 0; i < s.count; i++) if (adds.page[s.from + i].line > 0) cs.push_back(adds.page[s.from + i].r); reported = false; Report(at->second, cs); if (reported) s.hidden = hidden; }
    else { float em = 0; if (Say(at->second, s.seq, s.text, hidden != 0, adds.Cells(s, em), em, true)) s.hidden = hidden; } }
  }
  /* what the rules above did not find on a page that has not grown yet: the first sentence of a session, one whose small letters are not as
     tall as the others */
  void PageFirst(unsigned now) {
   if (reported && hiddenSent == (hitSent && !readOnly)) return;
-  if (learned) { if (adds.said.empty() || adds.said.back().seq != seq) return; auto at = groups.find(adds.key); if (at == groups.end()) return; const auto &s = adds.said.back(); std::vector<Rect> cs; for (size_t i = 0; i < s.count; i++) cs.push_back(adds.page[s.from + i].r); if (drawBatches) TextTop(cs); Report(at->second, cs); return; }
+  if (learned) { if (adds.said.empty() || adds.said.back().seq != seq) return; auto at = groups.find(adds.key); if (at == groups.end()) return; const auto &s = adds.said.back(); std::vector<Rect> cs; for (size_t i = 0; i < s.count; i++) if (adds.page[s.from + i].line > 0) cs.push_back(adds.page[s.from + i].r); if (drawBatches) TextTop(cs); Report(at->second, cs); return; }
   const typename std::map<long long, Candidate>::value_type *best = nullptr; bool bestMapped = false;
   for (auto &k : firstCalls) { const Candidate &c = k.second; if (c.frame != frameNo - 1 || c.call.chars.size() != n || (int)(c.bornAt - (lineAt - 3000)) < 0) continue; auto at = groups.find(k.first); if (at == groups.end()) continue;
    Adds one; one.on = true; one.Sync(c.call, k.first, now); unsigned proof = 0; if (!one.Fits(text, 0, n, proof) || (n < 8 && !Repeats(text, c.call.cells))) continue;
@@ -239,7 +240,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
     were matched on, and when; their glyphs are never the new line's (they made a typed-out line look complete, and the line was
     hidden and placed on the earlier line's glyphs: its own last row stayed visible) */
  std::vector<Rect> lastRects, earlierRects; std::set<std::pair<long long, long long>> lastKeys, earlierKeys; unsigned frameNow = 0;
- unsigned nameN = 0; std::wstring text; unsigned n = 0, seq = 0, lineAt = 0, prevLineAt = 0, armedUntil = 0; bool reported = false, hitSent = false, hiddenSent = false; unsigned hiddenQuads = 0;
+ unsigned nameN = 0; std::wstring text, toldTwice; unsigned n = 0, seq = 0, lineAt = 0, prevLineAt = 0, armedUntil = 0; bool reported = false, hitSent = false, hiddenSent = false; unsigned hiddenQuads = 0;
  // learned
  bool learned = false, areaTraced = false; void *areaRt = nullptr; unsigned areaW = 0, areaH = 0; Rect area{}; std::set<long long> atlases; unsigned learnedSeq = 0; float glyphH = 0;
  size_t learnedGlyphs = 0;
@@ -290,11 +291,11 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   { size_t a = 0; while (a < body.size() && Blank(body[a])) a++; if (a < body.size() && body[a] == L'\u3010') { size_t c = body.find(L'\u3011', a); if (c != std::wstring::npos && c - a >= 2 && c - a <= 17 && c + 1 < body.size()) { for (size_t k = a; k <= c; k++) if (!Blank(body[k])) nameN++; body = body.substr(c + 1); } } }
   const std::wstring t = Undouble(body);
   std::wstring s; for (wchar_t c : t) if (!Blank(c)) s += c; if (s.empty()) return;
-  if (s == text && Armed(now)) { armedUntil = now + 60000; return; } // the same line again (re-read): keep its state
+  if ((s == text || s == toldTwice) && Armed(now)) { armedUntil = now + 60000; return; } // the same line again (re-read): keep its state
   redrawUntil = learned && PageRedraw(s, text) ? now + RedrawMs : 0;
   { size_t a = 0, b = t.size(); while (a < b && Blank(t[a])) a++; while (b > a && Blank(t[b - 1])) b--; blankAt.clear(); nb = 0;
     for (size_t i = a; i < b; i++) { if (t[i] == L'\n' || t[i] == L'\r' || t[i] == 0x1F) continue; bool bl = Blank(t[i]); blankAt.push_back(bl); if (bl) nb++; } }
-  prevLineAt = lineAt; text = s; n = (unsigned)s.size(); seq++; lineAt = now; armedUntil = now + 60000; reported = hitSent = hiddenSent = false; hiddenQuads = 0;
+  prevLineAt = lineAt; text = s; toldTwice.clear(); n = (unsigned)s.size(); seq++; lineAt = now; armedUntil = now + 60000; reported = hitSent = hiddenSent = false; hiddenQuads = 0;
   if (!lastKeys.empty()) { earlierRects.insert(earlierRects.end(), lastRects.begin(), lastRects.end()); earlierKeys.insert(lastKeys.begin(), lastKeys.end()); if (earlierRects.size() > 512 || earlierKeys.size() > 1024) { earlierRects.clear(); earlierKeys.clear(); } lastRects.clear(); lastKeys.clear(); }
   PageLineAdd(t, n, now); adds.Line(s, seq, now);
   if (log) log("LINE seq=%u n=%u", seq, n);
@@ -652,8 +653,16 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   bbW = backW; bbH = backH; frameNow = now; PageFrame(now); frameNo++; if (pageOn) return; FollowText(now);
   if (adds.on && !bodyRecheck && learned && pageCallFrame == frameNo - 1 && !pageCall.chars.empty()) { const size_t had = adds.page.size(); const unsigned no = adds.pageNo; adds.Sync(pageCall, pageCallKey, now); if (log && (had != adds.page.size() || no != adds.pageNo)) LogPage(no != adds.pageNo ? 0 : had); }
   if (!Armed(now)) return; Refuted(now);
-  if (adds.on && learned) { const size_t open = adds.Open(); adds.Claim(now); if (log && open != adds.Open()) log("page %u: %u characters placed, %u left, sentences %u, waiting %u", adds.pageNo, (unsigned)(adds.Open() - open), (unsigned)(adds.page.size() - adds.Open()), (unsigned)adds.said.size(), (unsigned)adds.want.size()); if (adds.grows) { PageTell(); return; } }
+  if (adds.on && learned) { const size_t open = adds.Open(); adds.Claim(now); Once(); if (log && open != adds.Open()) log("page %u: %u characters placed, %u left, sentences %u, waiting %u", adds.pageNo, (unsigned)(adds.Open() - open), (unsigned)(adds.page.size() - adds.Open()), (unsigned)adds.said.size(), (unsigned)adds.want.size()); if (adds.grows) { PageTell(); return; } }
   FrameLine(now); if (adds.on && !adds.grows) PageFirst(now);
+ }
+ // the page has the line without what its text said twice (GlyphPageAdds.h Again): from here on that is the line
+ void Once() {
+  if (adds.said.empty() || adds.said.back().seq != seq || adds.said.back().text == text) return; const std::wstring s = adds.said.back().text;
+  const size_t gone = text.size() - s.size(); if (s.size() >= text.size() || text.compare(gone, s.size(), s) != 0) return;
+  size_t k = 0, at = 0; while (at < blankAt.size() && k < gone) if (!blankAt[at++]) k++; while (at < blankAt.size() && blankAt[at]) at++;
+  blankAt.erase(blankAt.begin(), blankAt.begin() + at); nb = (unsigned)std::count(blankAt.begin(), blankAt.end(), true);
+  toldTwice = text; if (boxSeq == seq) boxText = s; text = s; n = (unsigned)s.size(); nameN = 0; if (log) log("LINE seq=%u once n=%u", seq, n);
  }
  // diagnostics: the characters that came up on the page, x,y wxh of their quads
  void LogPage(size_t from) const { std::string s; for (size_t i = from; i < adds.page.size(); i++) { const Rect &r = adds.page[i].r; char x[64]; snprintf(x, sizeof x, " %.0f,%.0f %.0fx%.0f", r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0); s += x; if (s.size() > 900 || i + 1 == adds.page.size()) { log("page %u +%u of %u waiting=%u h=%.1f pitch=%.1f:%s", adds.pageNo, (unsigned)(i + 1 - from), (unsigned)adds.page.size(), (unsigned)adds.want.size(), adds.height, adds.pitch, s.c_str()); s.clear(); } } }
@@ -824,7 +833,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   const auto projected = cs.size() > count ? BodyStrategy::StartupPlacement(box, count) : std::vector<Rect>{};
   // the first sentence of a session, found by the rules above: read as a page, too, so its first report already has the letters' size
   if (adds.on && adds.said.empty()) for (auto &k : firstCalls) { auto at = groups.find(k.first); if (at == groups.end() || &at->second != &g || k.second.frame + 1 < frameNo || k.second.call.chars.size() != cs.size()) continue; adds.Sync(k.second.call, k.first, frameNow); adds.Claim(frameNow); break; }
-  float em = 0; std::vector<Rect> cells; if (adds.uneven && !adds.said.empty() && adds.said.back().seq == seq && adds.said.back().count == cs.size()) cells = adds.Cells(adds.said.back(), em);
+  float em = 0; std::vector<Rect> cells; if (adds.uneven && !adds.said.empty() && adds.said.back().seq == seq && adds.said.back().text.size() == cs.size()) cells = adds.Cells(adds.said.back(), em);
   if (!Say(g, seq, text, hidden, !cells.empty() ? cells : projected.empty() ? cs : projected, em, false)) return; // try again next frame
   reported = true; hiddenSent = hidden; lastRects = cs; lastKeys.clear();
   if (bodyRecheck && hidden) cmvs.bodyReportAt = frameNow;
