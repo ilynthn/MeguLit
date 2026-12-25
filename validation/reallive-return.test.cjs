@@ -14,7 +14,7 @@ test('a BGI backlog or an unmeasured RealLive layout still pauses comparisons on
   gal.visualEvent({gameProfile:profile});
   if(engine==='bgi')assert.ok(gal.backlogObserver);
   gal.visualEvent({type:'dialogScene',visible:false});
-  assert.deepEqual(sent.filter(m=>m.type==='visualActivity').at(-1),{type:'visualActivity',paused:true,skip:true},engine);
+  assert.deepEqual(sent.filter(m=>m.type==='visualActivity').at(-1),{type:'visualActivity',paused:true,skip:true,looks:true},engine+': only the look for options goes on');
   assert.equal(sent.filter(m=>m.type==='captureProfile').at(-1).recovery,false,engine);
   clearTimeout(gal.artScanTimer);
  }

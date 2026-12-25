@@ -78,7 +78,7 @@ test('the steady marker watch costs at most one frame per 100 ms, and nothing ex
 
 test('the bridge takes its probe frames through the plan, marker watch frames included',()=>{
  const bridge=fs.readFileSync(path.join(__dirname,'../native/GalWindowBridge.cs'),'utf8');
- assert.ok(/ProbeFrames\.Take\(epoch,recovery,WaitMarker!=null&&WaitMarker\.WantsPicture\|\|looking,DateTime\.UtcNow,/.test(bridge),'ObserveWindow asks the plan for its frame, for the marker or the scene probe');
+ assert.ok(/ProbeFrames\.Take\(epoch,recovery,!options&&WaitMarker!=null&&WaitMarker\.WantsPicture\|\|looking,DateTime\.UtcNow,/.test(bridge),'ObserveWindow asks the plan for its frame, for the marker or the scene probe');
  assert.ok(/schedule\.Run\(use,delegate\{/.test(bridge),'the frame is taken for the use the plan chose');
 });
 
