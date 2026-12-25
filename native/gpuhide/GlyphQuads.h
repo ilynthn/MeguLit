@@ -283,6 +283,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   if (at[h] - at[h - 1] < 3) return t; // fewer than two blanks between the halves
   return t.substr(0, at[h - 1] + 1);
  }
+ bool again = false; // AGAIN: the next LINE is the game's own word, not the bridge keeping the line armed
  void Line(const std::wstring &raw, unsigned now) {
   /* 2026-11-20 (CHAOS;CHILD: every voiced line stayed unplaced): a speaker tag the hook puts before the line (【大谷】, LunaHook's
      MAGES reader and others) is not drawn in the text box (the name has its own plate): the line is the text after it. A game
@@ -291,13 +292,16 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   { size_t a = 0; while (a < body.size() && Blank(body[a])) a++; if (a < body.size() && body[a] == L'\u3010') { size_t c = body.find(L'\u3011', a); if (c != std::wstring::npos && c - a >= 2 && c - a <= 17 && c + 1 < body.size()) { for (size_t k = a; k <= c; k++) if (!Blank(body[k])) nameN++; body = body.substr(c + 1); } } }
   const std::wstring t = Undouble(body);
   std::wstring s; for (wchar_t c : t) if (!Blank(c)) s += c; if (s.empty()) return;
-  if ((s == text || s == toldTwice) && Armed(now)) { armedUntil = now + 60000; return; } // the same line again (re-read): keep its state
+  /* the same line again (re-read): keep its state. 2026-12-26 (back to the title and on from there: the page opened on the very sentence it was
+     left on, its letters from other cells of the sheet, and it stayed the game's own): handed over anew after its box was put away, it is written anew */
+  const bool redone = again && boxAway; again = false;
+  if ((s == text || s == toldTwice) && Armed(now)) { armedUntil = now + 60000; if (!redone) return; boxText = s; lineCells.clear(); lastCells.clear(); otherText = false; }
   redrawUntil = learned && PageRedraw(s, text) ? now + RedrawMs : 0;
   { size_t a = 0, b = t.size(); while (a < b && Blank(t[a])) a++; while (b > a && Blank(t[b - 1])) b--; blankAt.clear(); nb = 0;
     for (size_t i = a; i < b; i++) { if (t[i] == L'\n' || t[i] == L'\r' || t[i] == 0x1F) continue; bool bl = Blank(t[i]); blankAt.push_back(bl); if (bl) nb++; } }
   prevLineAt = lineAt; text = s; toldTwice.clear(); n = (unsigned)s.size(); seq++; lineAt = now; armedUntil = now + 60000; reported = hitSent = hiddenSent = false; hiddenQuads = 0;
   if (!lastKeys.empty()) { earlierRects.insert(earlierRects.end(), lastRects.begin(), lastRects.end()); earlierKeys.insert(lastKeys.begin(), lastKeys.end()); if (earlierRects.size() > 512 || earlierKeys.size() > 1024) { earlierRects.clear(); earlierKeys.clear(); } lastRects.clear(); lastKeys.clear(); }
-  PageLineAdd(t, n, now); adds.Line(s, seq, now);
+  PageLineAdd(t, n, now); adds.Line(s, seq, now, redone);
   if (log) log("LINE seq=%u n=%u", seq, n);
  }
  void Off() { n = 0; armedUntil = 0; adds.want.clear(); for (auto &s : adds.said) s.hidden = -1; /* told again once the hide is back */ PageOff(); if (log) log("OFF"); }
@@ -656,12 +660,12 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   if (adds.on && learned) { const size_t open = adds.Open(); adds.Claim(now); Once(); if (log && open != adds.Open()) log("page %u: %u characters placed, %u left, sentences %u, waiting %u", adds.pageNo, (unsigned)(adds.Open() - open), (unsigned)(adds.page.size() - adds.Open()), (unsigned)adds.said.size(), (unsigned)adds.want.size()); if (adds.grows) { PageTell(); return; } }
   FrameLine(now); if (adds.on && !adds.grows) PageFirst(now);
  }
- // the page has the line without what its text said twice (GlyphPageAdds.h Again): from here on that is the line
+ // the page has the line without what its text said twice (GlyphPageAdds.h Once): from here on that is the line
  void Once() {
   if (adds.said.empty() || adds.said.back().seq != seq || adds.said.back().text == text) return; const std::wstring s = adds.said.back().text;
-  const size_t gone = text.size() - s.size(); if (s.size() >= text.size() || text.compare(gone, s.size(), s) != 0) return;
-  size_t k = 0, at = 0; while (at < blankAt.size() && k < gone) if (!blankAt[at++]) k++; while (at < blankAt.size() && blankAt[at]) at++;
-  blankAt.erase(blankAt.begin(), blankAt.begin() + at); nb = (unsigned)std::count(blankAt.begin(), blankAt.end(), true);
+  const std::vector<bool> keep = Adds::Once(text); if (keep.empty() || Adds::Left(text, keep) != s) return;
+  std::vector<bool> blanks; size_t k = 0; for (size_t at = 0; at < blankAt.size(); at++) if (k < keep.size() && keep[k] && (!blankAt[at] || !blanks.empty())) blanks.push_back(blankAt[at]), k += !blankAt[at]; else k += !blankAt[at];
+  blankAt = blanks; nb = (unsigned)std::count(blankAt.begin(), blankAt.end(), true);
   toldTwice = text; if (boxSeq == seq) boxText = s; text = s; n = (unsigned)s.size(); nameN = 0; if (log) log("LINE seq=%u once n=%u", seq, n);
  }
  // diagnostics: the characters that came up on the page, x,y wxh of their quads

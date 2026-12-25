@@ -19,7 +19,7 @@
 template <class Rect> struct PageAdds {
  struct Char { Rect r; float row; long long cell; unsigned at; int line; wchar_t c; }; // row: the middle of its row; line: the LINE it belongs to, 0 = nobody's yet, -1 = the game's own
  struct Call { std::vector<Rect> chars; std::vector<float> rows; std::vector<long long> cells; std::vector<int> part; std::vector<bool> body; float height = 0, pitch = 0; bool uneven = false; }; // part: each quad's character, -1 = none; body: that quad has the letters' height
- struct Want { std::wstring text; unsigned seq, at; std::wstring once; }; // once: the text without what it says twice (Again)
+ struct Want { std::wstring text; unsigned seq, at; std::wstring once; }; // once: the text without what it says twice (Once)
  struct Said { std::wstring text; unsigned seq; size_t from, count; int hidden; }; // count: its places on the page, strokes the game adds included; hidden: what the last report said, -1 = none yet
  static const unsigned HoldMs = 600, WantMs = 30000;
 
@@ -98,10 +98,15 @@ template <class Rect> struct PageAdds {
 
  /* 2026-12-25 (a visual novel started again at a save): the engine lays the page before its newest sentence out and then the page whole, so
     the hook hands over one text that begins with the same sentences twice: 「A」「A」B for a page of 「A」B. How often it says them is the hook's
-    business, how often they stand there the page's: only its glyphs decide between the two (Page). Where the second copy starts, 0 = nothing is said twice. */
- static size_t Again(const std::wstring &t) {
-  for (size_t p = t.size() / 2; p >= 4; p--) if (std::wcschr(L"\u3002\u300d\u300f\uff09\uff01\uff1f!?\u2026", t[p - 1]) && t.compare(p, p, t, 0, p) == 0) return p;
-  return 0; }
+    business, how often they stand there the page's: only its glyphs decide between the two (Page).
+    2026-12-26 (the same game, a page of three): every sentence but the newest twice, 「A」「A」「B」「B」C, so it is looked for wherever a sentence
+    can begin. What of the text is left without the first copies, by character; empty: nothing is said twice. */
+ static std::vector<bool> Once(const std::wstring &t) {
+  static const wchar_t *const ends = L"\u3002\u300d\u300f\uff09\uff01\uff1f!?\u2026"; std::vector<bool> keep(t.size(), true); bool twice = false;
+  for (size_t i = 0; i < t.size();) { size_t p = i && !std::wcschr(ends, t[i - 1]) ? 0 : (t.size() - i) / 2; while (p >= 4 && !(std::wcschr(ends, t[i + p - 1]) && t.compare(i + p, p, t, i, p) == 0)) p--;
+   if (p < 4) { i++; continue; } std::fill(keep.begin() + i, keep.begin() + i + p, false); twice = true; i += p; }
+  return twice ? keep : std::vector<bool>(); }
+ static std::wstring Left(const std::wstring &t, const std::vector<bool> &keep) { std::wstring s; for (size_t i = 0; i < keep.size(); i++) if (keep[i]) s += t[i]; return s; }
  bool Stroke(const Char &c) const { const float w = c.r.x1 - c.r.x0, h = c.r.y1 - c.r.y0; return h <= height * 0.3f && w >= h * 2; }
  /* the whole page against the text, in reading order. A stroke the text has no dash for is the game's own (it draws ―― itself and tells no hook).
     all: the text ends with the page; else the page may be its beginning. at: the characters' places */
@@ -123,13 +128,14 @@ template <class Rect> struct PageAdds {
   for (size_t i = 0; i < at.size(); i++) { Char &p = page[at[i]]; p.line = (int)w.seq; p.c = w.once[i]; if (std::fabs(p.r.y1 - p.r.y0 - height) > height * 0.25f) uneven = true; }
   said.push_back(Said{ w.once, w.seq, 0, page.size(), -1 }); want.clear(); }
 
- void Line(const std::wstring &t, unsigned seq, unsigned now) {
+ // redone: the box was put away and the game has written the same sentence once more
+ void Line(const std::wstring &t, unsigned seq, unsigned now, bool redone = false) {
   if (!on) return;
   // the sentence on the page once more, after the original had been shown: the page is told again
-  if (!said.empty() && said.back().text == t && Open() == page.size()) { said.back().seq = seq; for (size_t i = said.back().from; i < page.size(); i++) if (page[i].line > 0) page[i].line = (int)seq; for (auto &s : said) s.hidden = -1; pageNo++; return; }
+  if (!said.empty() && said.back().text == t && Open() == page.size()) { said.back().seq = seq; for (size_t i = said.back().from; i < page.size(); i++) if (page[i].line > 0) page[i].line = (int)seq; for (auto &s : said) s.hidden = -1; pageNo++; if (!redone) return; /* its letters can come from other cells of the sheet now: then it is a new page (Sync), and the sentence is this one */ }
   // what has stood there while the sentence before this one came, and does not begin with it, is no text of either
   const size_t open = Open(), left = page.size() - open; unsigned proof = 0; if (left && !want.empty() && now - grownAt >= 500 && std::none_of(want.begin(), want.end(), [&](const Want &w) { return w.text.size() < left && Fits(w.text, open, w.text.size(), proof); })) { for (size_t i = open; i < page.size(); i++) page[i].line = -1; want.clear(); }
-  const size_t twice = Again(t); want.push_back(Want{ t, seq, now, twice ? t.substr(twice) : std::wstring() }); if (want.size() > 16) want.erase(want.begin());
+  want.push_back(Want{ t, seq, now, Left(t, Once(t)) }); if (want.size() > 16) want.erase(want.begin());
  }
  size_t Open() const { size_t i = page.size(); while (i && page[i - 1].line == 0) i--; return i; } // where the characters nobody has begin
  void Take(size_t a, size_t b, size_t from) {
