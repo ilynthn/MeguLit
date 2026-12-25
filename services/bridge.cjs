@@ -456,7 +456,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    /* E303: Steam may prepare a first start (cloud sync, install scripts) for longer than 15 s; wait up to 45 s for its window. */
    const startedAt=Date.now();
    const checkHelperHandoff=!!early&&!steamApp&&require('./locale-launch.cjs').josouOriginal(game.executable);
-   try{state=await waitForVisibleGame(anyProcess,{helper:steam||!!early,indirect:steam,checkHelperHandoff,japaneseOnly:!steamApp&&!textPath&&!emulatorPlan,helperError:'GAME_LAUNCH_FAILED',exit:()=>child.exit,trace,alive:rows=>rows.length>0||!!early&&!child.exit,...(steam?{attempts:180,timeout:45000}:textPath?{attempts:720,timeout:180000}:require('./emulator-games.cjs').emulatorOf(game.executable)?{attempts:240,timeout:60000}:{})});}/* an emulator opens its window after loading its game list or the game *//* ③ shadow start: BepInEx (IL2CPP) builds its interop assemblies on the first start, minutes before the game window */
+   try{state=await waitForVisibleGame(anyProcess,{helper:steam||!!early,own:steam||early?0:child.pid,indirect:steam,checkHelperHandoff,japaneseOnly:!steamApp&&!textPath&&!emulatorPlan,helperError:'GAME_LAUNCH_FAILED',exit:()=>child.exit,trace,alive:rows=>rows.length>0||!!early&&!child.exit,...(steam?{attempts:180,timeout:45000}:textPath?{attempts:720,timeout:180000}:require('./emulator-games.cjs').emulatorOf(game.executable)?{attempts:240,timeout:60000}:{})});}/* an emulator opens its window after loading its game list or the game *//* ③ shadow start: BepInEx (IL2CPP) builds its interop assemblies on the first start, minutes before the game window */
    catch(error){
     if(error.message==='LAUNCH_CANCELLED')throw error;
     if(error.message==='GAME_JAPANESE_ONLY')state=await japaneseStart(game.executable,error.refused,{follow:followStart});else{
@@ -480,7 +480,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
      try{state=await waitForVisibleGame(anyProcess,{helper:false,indirect:true,exit:()=>gone?{code:0,signal:null}:null,trace,attempts:2400,timeout:600000});}
      catch(waitError){if(waitError.message==='LAUNCH_CANCELLED')throw waitError;throw Object.assign(Error('STEAM_LAUNCHER_START'),{detail:waitError.message});}finally{clearInterval(poll);}    }else{
     const LE=require('../core/locale-emulator.cjs'),fallbackExe=['rgss','web'].includes(textPath?.path)?textPath.exe:game.executable;
-    if(error.message!=='GAME_PROCESS_EXITED'||followed?.followed()||steam||elevation||windowsLaunch||((error.exitedAt??error.absenceStartedAt??Date.now())-startedAt>3000&&error.detail!=='HELPER_FINISHED_WITHOUT_GAME')||!LE.x86(fallbackExe)||LE.steamApi(fallbackExe))throw error;
+    if(error.message!=='GAME_PROCESS_EXITED'||followed?.followed()||steam||elevation||windowsLaunch||((error.exitedAt??error.absenceStartedAt??Date.now())-startedAt>6000/* its own 3 s and the hold at the start (native/fontprobe/StartHold.h) */&&error.detail!=='HELPER_FINISHED_WITHOUT_GAME')||!LE.x86(fallbackExe)||LE.steamApi(fallbackExe))throw error;
     const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
     trace('locale-fallback',error.detail?{reason:error.detail}:{});stage='locale-start';const result=await lib.locale.launch(fallbackExe,{trace,playOnly:disabled(),cancelled,args:textPath?.path==='web'?textPath.args:[],follow:textPath?null:followStart});if(result.needLocaleEmulator)throw error;
     state={pid:result.gamePid,started:result.started,locale:'japanese'};
