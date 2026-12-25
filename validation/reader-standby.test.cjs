@@ -78,3 +78,14 @@ test('「仅文库」: no window bridge starts in standby either',async t=>{
  assert.equal((await runtime.call({action:'reader_standby',pid:process.pid})).libraryOnly,true);
  assert.deepEqual(spawned,[]);
 });
+
+/* 2026-12-25: a game started right after MeguLit had no reading layer at all. Creating a webview ends with MoveFocus unless focused(false) is
+   given; WebView2 refused it (0x80070057), wry dropped the page, and build() had already answered Ok. */
+test('a hidden window of the app never asks for the keyboard while it is created, and the reader window is only "created" once it exists',()=>{
+ const fs=require('node:fs'),path=require('node:path'),dir=path.join(__dirname,'../desktop/src');
+ const builders=fs.readdirSync(dir).filter(f=>f.endsWith('.rs')).flatMap(f=>fs.readFileSync(path.join(dir,f),'utf8').split('WebviewWindowBuilder::new(').slice(1).map(s=>({f,s:s.slice(0,s.indexOf('.build()'))})));
+ assert.ok(builders.some(b=>/^&app,"reader"/.test(b.s)));
+ for(const {f,s} of builders)if(/\.visible\(false\)/.test(s))assert.match(s,/\.focused\(false\)/,`${f}: ${s.slice(0,40)}`);
+ const main=fs.readFileSync(path.join(dir,'main.rs'),'utf8'),reader=main.slice(main.indexOf('WebviewWindowBuilder::new(&app,"reader"'));
+ assert.match(reader.slice(reader.indexOf('.build()'),reader.indexOf('"window-created"')),/\.hwnd\(\)[\s\S]*"window-create-failed"/);
+});

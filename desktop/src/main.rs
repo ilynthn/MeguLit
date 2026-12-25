@@ -232,11 +232,14 @@ async fn reader_open(app:tauri::AppHandle,background:Option<bool>)->Result<(),St
     if let Some(window)=app.get_webview_window("reader"){if background!=Some(true){app.state::<DesktopState>().reader_background.store(false,Ordering::SeqCst);window.show().map_err(|e|e.to_string())?;}return Ok(());}
     let state=app.state::<DesktopState>();
     state.reader_background.store(background==Some(true),Ordering::SeqCst);
+    // focused(false): wry ends every creation with MoveFocus unless told not to. WebView2 answers E_INVALIDARG while the window is
+    // disabled or minimised, and wry then drops the finished page: no reading layer all session (seen 2026-12-25 with a game starting).
+    // build() only queues the creation from here and answers Ok; hwnd() waits for the window itself, so a failure is reported.
     tauri::WebviewWindowBuilder::new(&app,"reader",tauri::WebviewUrl::App("reader/index.html".into()))
-        .title("MeguLit tools").inner_size(1000.0,700.0).decorations(false).shadow(false).resizable(false).transparent(true).background_color(tauri::utils::config::Color(0,0,0,0)).visible(false).skip_taskbar(true)
+        .title("MeguLit tools").inner_size(1000.0,700.0).decorations(false).shadow(false).resizable(false).transparent(true).background_color(tauri::utils::config::Color(0,0,0,0)).visible(false).focused(false).skip_taskbar(true)
         .data_directory(browser_profile(&state.root.join("cache"), "webview-profile", single_instance::elevated()))
         .initialization_script("document.addEventListener('contextmenu',event=>event.preventDefault(),true);")
-        .build().map_err(|e|{reader_log(&state.root,"window-create-failed",&e.to_string());e.to_string()})
+        .build().and_then(|w|w.hwnd().map(|_|w)).map_err(|e|{reader_log(&state.root,"window-create-failed",&e.to_string());e.to_string()})
         .map(|w|{window_policy::no_accent_border(&w);window_policy::chromeless(&w);})?;reader_log(&state.root,"window-created","");Ok(())
 }
 
