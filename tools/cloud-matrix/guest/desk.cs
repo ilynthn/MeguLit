@@ -60,6 +60,8 @@ static class Desk {
     uint d; uint t = GetWindowThreadProcessId(GetForegroundWindow(), out d), me = GetCurrentThreadId(); bool at = t != 0 && t != me && AttachThreadInput(me, t, true);
     try { if (IsIconic(w)) ShowWindow(w, 9); BringWindowToTop(w); SetForegroundWindow(w); } finally { if (at) AttachThreadInput(me, t, false); }
   }
+  [DllImport("user32.dll")] static extern bool GetClipCursor(out RECT r);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
   static void Mouse(uint flags, uint data) { var i = new INPUT(); i.u.m.flags = flags; i.u.m.data = data; SendInput(1, new[] { i }, Marshal.SizeOf(typeof(INPUT))); }
   static void Key(int vk, bool up) { var i = new INPUT { type = 1 }; i.u.k.vk = (ushort)vk; i.u.k.scan = (ushort)MapVirtualKey((uint)vk, 0); i.u.k.flags = (uint)((up ? 2 : 0) | (vk >= 0x21 && vk <= 0x2E ? 1 : 0)); SendInput(1, new[] { i }, Marshal.SizeOf(typeof(INPUT))); }
   static Bitmap Screen() { int w = GetSystemMetrics(0), h = GetSystemMetrics(1); var b = new Bitmap(w, h, PixelFormat.Format24bppRgb); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(0, 0, 0, 0, b.Size); return b; }
@@ -76,17 +78,19 @@ static class Desk {
       case "res": { var m = new DEVMODE(); m.size = (short)Marshal.SizeOf(typeof(DEVMODE)); EnumDisplaySettings(null, -1, ref m); m.w = n(1); m.h = n(2); m.fields = 0x180000; return ChangeDisplaySettings(ref m, 0); }
       case "minimize": { int c = 0; EnumWindows((h, l) => { var s = new StringBuilder(256); GetClassName(h, s, 256); if (IsWindowVisible(h) && (s.ToString() == "CASCADIA_HOSTING_WINDOW_CLASS" || s.ToString() == "ConsoleWindowClass")) { ShowWindow(h, 6); c++; } return true; }, IntPtr.Zero); return c; }
       case "wins": return Wins();
-      case "front": Front(new IntPtr(long.Parse(a[1]))); Thread.Sleep(120); return GetForegroundWindow().ToInt64();
-      case "click": { bool right = a.Length > 3 && a[3] == "right"; SetCursorPos(n(1), n(2)); Thread.Sleep(120); Mouse(right ? 8u : 2u, 0); Thread.Sleep(70); Mouse(right ? 16u : 4u, 0); return true; }
+      case "front": { var w = new IntPtr(long.Parse(a[1])); var t = new Thread(() => Front(w)) { IsBackground = true }; t.Start(); t.Join(4000); } // a game that is not answering would hold this thread for good
+        Thread.Sleep(120); return GetForegroundWindow().ToInt64();
+      case "click": { bool right = a.Length > 3 && a[3] == "right"; SetCursorPos(n(1), n(2)); Thread.Sleep(120); Mouse(right ? 8u : 2u, 0); Thread.Sleep(a.Length > 4 ? n(4) : 70); Mouse(right ? 16u : 4u, 0); return true; }
       case "move": return SetCursorPos(n(1), n(2));
+      case "pointer": { RECT c; POINT q; GetClipCursor(out c); GetCursorPos(out q); return new[] { q.X, q.Y, c.L, c.T, c.R, c.B }; }
       case "wheel": Mouse(0x800, unchecked((uint)(n(1) * 120))); return true;
       case "key": { int mod = a.Length > 2 ? (a[2] == "alt" ? 0x12 : a[2] == "ctrl" ? 0x11 : 0) : 0; if (mod != 0) { Key(mod, false); Thread.Sleep(40); } Key(n(1), false); Thread.Sleep(70); Key(n(1), true); if (mod != 0) { Thread.Sleep(40); Key(mod, true); } return true; }
       case "hold": Key(n(1), false); Thread.Sleep(n(2)); Key(n(1), true); return true;
       case "grab": { Bitmap old; if (Frames.TryGetValue(a[1], out old)) old.Dispose(); var b = Screen(); Frames[a[1]] = b; return new[] { b.Width, b.Height }; }
       case "save": {
-        var b = Frames[a[1]]; var r = a.Length > 6 ? Rectangle.Intersect(new Rectangle(0, 0, b.Width, b.Height), new Rectangle(n(3), n(4), n(5), n(6))) : new Rectangle(0, 0, b.Width, b.Height);
+        var b = Frames[a[1]]; var r = a.Length > 6 ? Rectangle.Intersect(new Rectangle(0, 0, b.Width, b.Height), new Rectangle(n(3), n(4), n(5), n(6))) : Rectangle.Empty; if (r.Width < 2 || r.Height < 2) r = new Rectangle(0, 0, b.Width, b.Height); // a window that is just opening has no size yet
         int max = a.Length == 4 ? n(3) : a.Length > 7 ? n(7) : 0; double k = max > 0 && r.Width > max ? (double)max / r.Width : 1;
-        using (var o = new Bitmap((int)(r.Width * k), (int)(r.Height * k), PixelFormat.Format24bppRgb)) using (var g = Graphics.FromImage(o)) {
+        using (var o = new Bitmap((int)(r.Width * k), Math.Max(1, (int)(r.Height * k)), PixelFormat.Format24bppRgb)) using (var g = Graphics.FromImage(o)) {
           g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(b, new Rectangle(0, 0, o.Width, o.Height), r, GraphicsUnit.Pixel);
           var p = new EncoderParameters(1); p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L); foreach (var c in ImageCodecInfo.GetImageEncoders()) if (c.MimeType == "image/jpeg") o.Save(a[2], c, p); }
         return true; }
