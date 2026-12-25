@@ -52,7 +52,7 @@ struct Begins { size_t n = 0; bool kept = false; /* the range is of an earlier s
 struct Mark { int word = -1; unsigned value = 0; }; static Mark Sign; // tells the dialogue from a text that begins at the same place
 struct Writer { uintptr_t sp, object; }; static std::vector<Writer> Others_; static std::vector<std::vector<unsigned>> Aliens; // the ones that wrote such a text
 static std::vector<unsigned> HeadWords; static size_t Written = 0; static unsigned long WroteAt = 0; // of the writer the dialogue has now
-static bool Found = false;              // the page its places were found on is still there: the game draws it, and the reader is told its text
+static bool Found = false;              // the page its places were found on is still there: the game draws it, and the reader is told its text and where it stands
 static bool Blind = false;              // the character is the dialogue's, but its numbers cannot be read
 static bool Joined = false;             // this character begins a page, whatever else changed around it
 // An object is known by the first word of the stack that points to it, and that one may only have been left there by an older call: from another
@@ -340,6 +340,9 @@ static bool Known(const Call &c) {
   Mine = 0; Placed = true; Any = Kept.on = false; Said.clear(); InterlockedExchange(&FoundOne, 1);
   Msg::Log("ToMe_DRAWRUN engine=gdi body on: as in the start before, moved %d,%d", Where.dx, Where.dy); return true;
 }
+static BodyPage::Glyph Stood(const Lane &l, const Point &p, wchar_t ch, long inc) {
+  const int scale = l.pens[0].scale; return {{(long)std::floor(p.x) + Where.dx, (long)std::floor(p.y) + Where.dy - std::lround(l.rise / scale), (std::max)(1L, inc / scale), Utf8(ch)}, std::lround(l.cell / scale), Where.rgb};
+}
 // a character of the dialogue; true: the game is not to draw it
 static bool Take(const Call &c, Lane &l) {
   Pen &pen = l.pens[0]; Point p{0, 0}; Blind = !Value(c.stack, l.bases, pen.x, &p.x) || (!Flat && !Value(c.stack, l.bases, pen.y, &p.y)); if (Blind) return false;
@@ -357,17 +360,16 @@ static bool Take(const Call &c, Lane &l) {
   if (Any && c.ch == LastCh && p.x == Last.x && p.y == Last.y) return Active; // drawn once more at one place
   const bool row = Any && std::fabs(p.y - Last.y) < em / 2;
   if (!Any || turn || GlyphPen::Turns(Last, p, em) || (row && p.x == Last.x)) { Turn(c.now); if (Placed) Begun(c, l, p); } // two letters at one place: pages of one letter each
-  else if (!row) { if (!Placed || Found) Said += '\n'; }
+  else if (!row) { if (!Placed) Said += '\n'; }
   else if (p.x - Last.x > em * 1.6) { // it keeps the pictures it had before, and does not ask for them again: not every character comes this way
     Gaps++; if (Taken > 60 && Gaps * 5 > Taken) { Lane done = l; done.dead = true; done.shots.clear(); Lose("characters kept by the game"); Lanes.push_back(done); return false; }
     if (Placed && !Now.glyphs.empty()) { const BodyPage::Glyph &g = Now.glyphs.back(); Now.glyphs.push_back({{g.at.x + g.at.w, g.at.y, g.at.w, "\xE3\x80\x80"}, g.size, g.rgb}); }
   }
   Last = p; LastCh = c.ch; Any = true; AfterSmall = false;
   if (c.ch >= 0xe000 && c.ch < 0xf900) return false; // the reader has no picture for it
-  if (!Placed || Found) { Said += Utf8(c.ch); SaidAt = c.now; return false; }
-  if (!Fresh) return false; // the page the places were read from is the game's own to its end
-  const long size = std::lround(em), x = (long)std::floor(p.x) + Where.dx, y = (long)std::floor(p.y) + Where.dy - std::lround(l.rise / pen.scale);
-  Now.glyphs.push_back({{x, y, (std::max)(1L, (long)c.gm->gmCellIncX / pen.scale), Utf8(c.ch)}, size, Where.rgb});
+  if (!Placed) { Said += Utf8(c.ch); SaidAt = c.now; return false; }
+  if (!Fresh && !Found) return false; // the page the places were read from is the game's own to its end
+  Now.glyphs.push_back(Stood(l, p, c.ch, c.gm->gmCellIncX));
   Readings(); Page.show(Now, c.now); return Active;
 }
 // one reading seen in the picture is enough where all that fitted it say the same place now; else a second one decides
@@ -530,11 +532,14 @@ static void Search(unsigned long now) {
       if (near_) { std::vector<unsigned> words(o.shots[0].words.begin(), o.shots[0].words.begin() + GlyphPen::StackWords); Alien({o.sp, 0}, words); }
     }
     if (!x.shots.empty()) Twins = TwinsOf(x.shots.back().words, x.bases, pen, one); for (size_t k = page0; k < x.shots.size(); k++) Narrow(x.shots[k].words, x.bases);
-    // its text goes to the reader: the stream is known by the time the next page is left out, not two seconds into that page
+    // its text goes to the reader, and its places, as a page the game draws: the stream is known by the time the next page is left out, not two seconds
+    // into that page, and a long page typed in pieces is not taken for lines nobody has a place of
+    Page.leave(); Page.setHide(false); Now = BodyPage::Frame(); Now.width = Width; Now.height = Height; Now.rest = Rest; Small.clear();
     for (size_t k = page0; k < x.shots.size(); k++) {
-      const Point &b = pen.at[k]; if (k > page0) { const Point &a = pen.at[k - 1]; if (a.x == b.x && a.y == b.y && x.shots[k].ch == x.shots[k - 1].ch) continue; if (b.y > a.y + x.cell / pen.scale / 2) Said += '\n'; }
-      Said += Utf8(x.shots[k].ch);
+      const Point &b = pen.at[k]; if (k > page0) { const Point &a = pen.at[k - 1]; if (a.x == b.x && a.y == b.y && x.shots[k].ch == x.shots[k - 1].ch) continue; }
+      if (x.shots[k].ch < 0xe000 || x.shots[k].ch >= 0xf900) Now.glyphs.push_back(Stood(x, b, x.shots[k].ch, x.shots[k].inc));
     }
+    if (!Now.glyphs.empty()) Page.show(Now, x.shots.back().at);
     Found = true; SaidAt = x.shots.back().at; Written = x.shots.size(); WroteAt = x.shots.back().at; Joined = false;
     Msg::Log("ToMe_DRAWRUN engine=gdi body on: moved %d,%d agrees %d%%", best.dx, best.dy, (int)(best.score * 100));
     for (Lane &o : Lanes) { o.shots.clear(); o.shots.shrink_to_fit(); }
