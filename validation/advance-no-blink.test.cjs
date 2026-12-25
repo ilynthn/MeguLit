@@ -176,6 +176,14 @@ for(const typewriter of [true,false])test(`换到下一句的那一帧就有新�
  assert.equal(after.at(-1).chars.length,[...FOUR].length,say);
  if(typewriter)assert.ok(after.some(f=>f.chars.length===1),'还是一个一个出 '+say);
 });
+/* 2026-12-25 云端实测（Majiro 的「……………………」）：位置在清页后 46 毫秒就到，文字晚了 0.6 秒。旧句收走以后屏上空了 0.4 秒 */
+for(const typewriter of [true,false])test(`文字比位置晚半秒多：旧句一走新句就开始出字，中间不空（打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
+ const own=(...lines)=>({...page(...lines),ownRows:false}),DOTS='「……………………」';
+ const r=await record(t,{profile:Profiles.profileFor({engine:'majiro',exe:'game.exe'}),typewriter,before:ALONE,steps:[PRESS,[54,gone('g:2',TWO)],[55,own()],[100,line('g:7',DOTS,200)],[101,own(row('g:7',DOTS,200))],[737,source(DOTS,9)]],run:1500});if(!r)return;
+ const say=summary(r.frames);assert.deepEqual(r.frames.filter(f=>!f.chars.length).map(f=>f.t),[],'有几帧是空的 '+say);
+ assert.equal(r.frames.at(-1).chars.length,[...DOTS].length,say);
+ if(typewriter)assert.ok(r.frames.some(f=>f.chars.length===1),'还是一个一个出 '+say);
+});
 /* 2026-12-25 (Siglus, Majiro and Artemis in the cloud runs: 90 to 143 ms): the bridge polls the press, and told it only after the page it cleared; the
    old sentence went as if the box had been closed. The mouse hook tells the same press at once, and the bridge's key watch a key and the wheel
    (the messages as the bridge writes them, through the reader service). The poll comes 366 ms after the press */
@@ -210,6 +218,27 @@ for(const typewriter of [true,false])test(`游戏自己清掉又画出同一句�
  const r=await record(t,{profile:Profiles.profileFor({engine:'nexas',exe:'game.exe',layoutReady:'nexas'}),typewriter,before,steps:[...again(20,43,8),...again(700,120,9)],run:1500});if(!r)return;
  const say=summary(r.frames),[first,...rest]=r.frames;assert.ok(first.chars.length===[...FOUR].length&&first.ruby.length&&first.tr,say);
  for(const f of rest){assert.deepEqual(f.chars,first.chars,f.t+' 毫秒字变了 '+say);assert.deepEqual(f.ruby,first.ruby,f.t+' 毫秒注音变了 '+say);assert.equal(f.tr,first.tr,f.t+' 毫秒译文变了 '+say);}
+});
+/* 2026-12-25 云端实测（QLIE）：同样的事，三个字的短句，隔 70 毫秒 */
+test('游戏第一次自己清掉又画出一个短句，隔 70 毫秒：字也不断',{timeout:60000},async t=>{
+ const r=await record(t,{profile:Profiles.profileFor({engine:'qlie',exe:'game.exe',layoutReady:'qlie'}),typewriter:false,before:[[0,line('g:7',THREE,200)],[0,page(row('g:7',THREE,200))],[5,source(THREE,2)]],
+  steps:[[20,gone('g:7',THREE)],[20,page()],[90,line('g:8',THREE,200)],[90,page(row('g:8',THREE,200))]],run:500});if(!r)return;
+ assert.deepEqual(r.frames.filter(f=>f.chars.length!==[...THREE].length).map(f=>f.t),[],'有几帧缺字 '+summary(r.frames));
+});
+/* 2026-12-25 云端实测（YU-RIS）：点了以后换场景，文字框收起半秒，回来时引擎还没报新句，读完的上一句又整句露了 0.4 秒 */
+for(const [what,adapted,closed] of [['换场景以后文字框回来：点过的上一句不再露出来，新句一到就出',false,false],['在文字框收起时点回来的：上一句马上回来',false,true],['已适配的游戏：文字框回来就显示，和原来一样',true,false]])test(what,{timeout:60000},async t=>{
+ const nobody=Profiles.profileFor({engine:'yuris',exe:'game.exe'}),profile=adapted?{...nobody,page:{...nobody.page,rowsAsTyped:false}}:nobody;
+ const r=await record(t,{profile,typewriter:false,before:[[0,line('g:7',THREE,200)],[0,page(row('g:7',THREE,200))],[5,source(THREE,2)]],run:1500,
+  steps:[[20,{type:'gamePress'}],[300,{type:'dialogVisibility',visible:false}],...closed?[[600,{type:'gamePress'}]]:[],[700,{type:'dialogVisibility',visible:true}],...closed||adapted?[]:[[820,source(FOUR,3)],[840,line('g:8',FOUR,200)],[840,page(row('g:8',FOUR,200))]]]});if(!r)return;
+ const say=summary(r.frames),after=(a,z)=>r.frames.filter(f=>f.t>a&&f.t<z);
+ if(closed||adapted)return assert.ok(after(780,1500).every(f=>f.chars.length===[...THREE].length),'上一句马上回来 '+say);
+ assert.ok(after(700,840).every(f=>!f.chars.length&&!f.tr),'读完的上一句又露了出来 '+say);
+ assert.ok(after(920,1500).every(f=>f.chars.length===[...FOUR].length),'新句到了就出 '+say);
+});
+test('文字框收起又回来，没有新句：上一句稍后照样回来',{timeout:60000},async t=>{
+ const r=await record(t,{profile:Profiles.profileFor({engine:'yuris',exe:'game.exe'}),typewriter:false,before:[[0,line('g:7',THREE,200)],[0,page(row('g:7',THREE,200))],[5,source(THREE,2)]],run:1500,
+  steps:[[20,{type:'gamePress'}],[300,{type:'dialogVisibility',visible:false}],[700,{type:'dialogVisibility',visible:true}]]});if(!r)return;
+ assert.ok(r.frames.filter(f=>f.t>1100).every(f=>f.chars.length===[...THREE].length),summary(r.frames));
 });
 test('已适配的游戏：没人点就清掉的那一页，还是下一帧就收走',{timeout:60000},async t=>{
  const nobody=Profiles.profileFor({engine:'nexas',exe:'game.exe',layoutReady:'nexas'}),profile={...nobody,page:{...nobody.page,rowsAsTyped:false}};

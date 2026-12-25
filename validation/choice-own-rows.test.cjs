@@ -123,13 +123,16 @@ test('a translation on a light ground is dark with a light rim, on a dark ground
   const page=await browser.newPage({viewport:{width:1280,height:720}});
   await page.setContent('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>window.__sent=[];window.__prefs={};window.__megulitTranslateRequest=s=>__sent.push(JSON.parse(s));window.__megulitChinese={galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:1280,clientHeight:720}),galPreferences:()=>__prefs,rubyAnnotations:t=>[{start:0,end:1,reading:'+"'よみ'"+'}]};</script></body>');
   for(const f of ['game-style','choice-overlay'])await page.addScriptTag({content:fs.readFileSync(path.join(__dirname,'..','web','reader','modules',f+'.js'),'utf8')});
-  const show=prefs=>page.evaluate(async([shades,prefs])=>{const b=window.__megulitChinese;window.__prefs=prefs;b.choiceOverlay.accept(null);
+  const show=(prefs,fresh=false)=>page.evaluate(async([shades,prefs,fresh])=>{const b=window.__megulitChinese;window.__prefs=prefs;window.MeguLitProfile={get:(k,d)=>fresh&&k==='page.rowsAsTyped'?true:d};b.choiceOverlay.accept(null);
    b.choiceOverlay.accept({sw:1280,sh:720,shades,items:[{text:'鏡の事',x0:400,y0:200,x1:640,y1:240,doubt:true},{text:'司の事',x0:400,y0:500,x1:640,y1:540}]});
    const ask=__sent.filter(m=>m.type==='choiceTranslations').at(-1);b.deliverChoiceTranslations(ask.request,{rows:[{text:'想着镜'},{text:'想着司'}]});await new Promise(r=>setTimeout(r,100));
-   return [...document.querySelectorAll('.megulit-choice')].map(n=>{const cn=n.querySelector('.megulit-choice-cn'),c=getComputedStyle(cn);return {text:cn.textContent,ink:c.color.match(/[\d.]+/g).map(Number),rim:c.textShadow.match(/[\d.]+/g).map(Number).slice(0,3),readings:n.querySelectorAll('rt').length};});},[shades.toString('base64'),prefs]);
+   return [...document.querySelectorAll('.megulit-choice')].map(n=>{const cn=n.querySelector('.megulit-choice-cn'),c=getComputedStyle(cn);return {text:cn.textContent,stroke:parseFloat(c.webkitTextStrokeWidth),strokeInk:c.webkitTextStrokeColor.match(/[\d.]+/g).map(Number),ink:c.color.match(/[\d.]+/g).map(Number),rim:c.textShadow.match(/[\d.]+/g).map(Number).slice(0,3),readings:n.querySelectorAll('rt').length};});},[shades.toString('base64'),prefs,fresh]);
   const light=v=>v[0]*.2126+v[1]*.7152+v[2]*.0722,[a,b]=await show({}),seen=JSON.stringify([a,b]);
   assert.ok(light(a.ink)<90&&light(a.rim)>200,'dark ink, light rim '+seen);assert.ok(light(b.ink)>200&&light(b.rim)<40,'pale ink, dark rim '+seen);
   assert.deepEqual([a.readings,b.readings,a.text],[0,1,'想着镜'],seen);
+  /* 2026-12-25 (cloud run) one pixel strokes with a light rim still looked pale: heavier in a game nobody calibrated, as before in the others */
+  assert.deepEqual([a.stroke,b.stroke],[0,0],seen);
+  const [c,d]=await show({},true);assert.ok(c.stroke>0&&light(c.strokeInk)<90,JSON.stringify(c));assert.equal(d.stroke,0,JSON.stringify(d));
   const [own]=await show({choiceCnColor:'#ffffff'});assert.deepEqual(own.ink.slice(0,3),[255,255,255]);
  }finally{await browser.close();}
 });

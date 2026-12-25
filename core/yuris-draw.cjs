@@ -145,7 +145,10 @@ function place(h){
  const [sw,sh]=page.canvas;
  // A prefix is for painting only (core/reallive-draw.cjs): it never enters recognition, history or the hidden-line gate.
  clearTimeout(page.wait);
- if(!done){page.wait=setTimeout(()=>waited(h,page),PAUSE_MS);page.wait.unref?.();if(page.guessed)return;h.emit({type:'hookCharRects',engine:'yuris',line:page.serial,hidden:true,typing:true,sw,sh,viewport:[0,0,0,0],rects,text});return;}
+ if(!done){page.wait=setTimeout(()=>waited(h,page),PAUSE_MS);page.wait.unref?.();if(page.guessed)return;const part={type:'hookCharRects',engine:'yuris',line:page.serial,hidden:true,typing:true,sw,sh,viewport:[0,0,0,0],rects,text};
+  /* 2026-12-25 (cloud run: after a scene change the reader stayed away until the sentence was typed out, 0.15 s) as HookNative.charRects does with a prefix */
+  if(h.profile?.page?.rowsAsTyped===true)h.lineOnPage?.(part);
+  h.emit(part);return;}
  learnRows(h,got);
  h.charRects(formatChars({engine:'yuris',line:page.serial,hidden:true,sw,sh,rects,text}));
 }

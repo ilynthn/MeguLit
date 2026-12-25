@@ -47,7 +47,7 @@ function paint(s){
 /* what the kernel tells the reader about the line */
 async function kernel(s){
  const boxes=boxesOf(s),text=s.jp||[...JP.repeat(2)].slice(0,boxes.length).join(''),sent=[],profile=structuredClone(Profiles.profileFor({engine:s.layer||s.engine}));
- const p=new OverlayPlacement({send:m=>sent.push(structuredClone(m)),picture:async()=>paint(s)});if(s.vertical)profile.page.engineRows=true;/* its blocks make the page (core/profiles/engines/nitroplus.cjs) */p.profile=profile;
+ const p=new OverlayPlacement({send:m=>sent.push(structuredClone(m)),picture:async()=>s.image||paint(s)});if(s.vertical)profile.page.engineRows=true;/* its blocks make the page (core/profiles/engines/nitroplus.cjs) */p.profile=profile;
  p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:s.client[0],clientHeight:s.client[1]}});
  if(s.area){profile.placement.dialogueArea=structuredClone(s.area);p.lineCame(text);}
  else p.hook({type:'hookCharRects',engine:s.engine,line:1,hidden:true,sw:s.client[0],sh:s.client[1],text,rects:boxes,...(s.vertical&&{vertical:true})});
@@ -128,6 +128,25 @@ test('S49: a line that fills the box has the edge a shorter one told',async()=>{
  assert.equal(told.length,2,JSON.stringify(told));assert.ok(told[0]>=568&&told[0]<=578);assert.ok(told[1]>572&&told[1]<=578,'the same edge, under the last row '+told[1]);
 });
 
+/* 2026-12-25 (cloud run, an AliceSoft game): the translation stood right under the line or 8 px below it, from line to line, as the lower edge of the box
+   was taken for icons; and it jumped by as much while its line stood, when the backlog was closed and the picture was taken again */
+test('S49: the scene behind the box is no icon: the translation does not move up from it',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async t=>{
+ const s={engine:'system4',client:[800,600],cell:[24,24],text:[[215,492,6,22],[237,520,15,22]],zh:'“不不不！再说了，你的家乡是哪里？”',writes:[]};
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{const tops=[];for(const plain of [600,560]){const {m}=await shown(browser,{...s,image:GLASS([800,600],578),plain});tops.push(Math.min(...m.seen.map(q=>q[1])));}
+  assert.ok(Math.max(...tops)-Math.min(...tops)<=1,'one place whether the scene shows through the box or not '+tops);
+ }finally{await browser.close();}
+});
+test('S49: the picture is taken again while the line stands: the reader is told with the next line',async()=>{
+ const again=OverlayPlacement.LookAgain,sent=[];let edge=578;const p=new OverlayPlacement({send:m=>sent.push(m),picture:async()=>GLASS([800,600],edge)});p.profile=structuredClone(Profiles.profileFor({engine:'system4'}));
+ p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:800,clientHeight:600}});
+ const say=(line,text)=>p.hook({type:'hookCharRects',engine:'system4',line,hidden:true,sw:800,sh:600,text,rects:Array.from(text,(_,i)=>[215+i*24,492,24,24])}),told=()=>sent.filter(m=>m.type==='textPlaceDrawn'&&m.rects);
+ try{say(1,'一つ目の台詞です');await wait(300);const first=told().at(-1),n=told().length;assert.ok(first);
+  OverlayPlacement.LookAgain=0;edge=560;say(2,'一つ目の台詞です');await wait(300);say(3,'一つ目の台詞です');await wait(20);assert.equal(told().length,n,'nothing moves under the line that stands');
+  say(4,'次の台詞が来ました');await wait(20);assert.ok(told().at(-1).frame<first.frame-10,JSON.stringify(told()));
+ }finally{OverlayPlacement.LookAgain=again;p.stop();}
+});
+
 test('S31: the scene seen through the box takes no room under the line',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async t=>{
  const s={engine:'fvp',client:[1024,640],cell:[26,30],text:[[200,510,25,26],[200,547,25,26]],zh:TWO,line:616,writes:[{box:[0,578,238,48],seen:true}]};
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
@@ -190,7 +209,7 @@ test('S02: what comes down from behind the line is the scene, not writing under 
 
 /* the reader's page with the line and its translation on it, and where the translation's rows stand */
 async function shown(browser,s,shrink=true){
-  const {text,sent,profile}=await kernel(s),[SW,SH]=s.client;
+  const {text,sent,profile}=await kernel(s),[SW,SH]=s.client;for(const q of sent)if(s.plain&&q.type==='textPlaceDrawn'&&q.rects)q.plain=s.plain;
   assert.equal(Profiles.get(profile,'placement.translationAboveFirst'),true);
   const page=await browser.newPage({viewport:{width:SW,height:SH}});
   try{
