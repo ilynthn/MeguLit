@@ -73,3 +73,27 @@ test('a stream row holding a reading or a name besides the drawn sentence: the s
   assert.equal(pieces.end(said),true);assert.deepEqual(shown,[said]);t.mock.timers.reset();
  }
 });
+
+/* 2026-12-25 cloud run of a KiriKiri game: 「ああそうだよ悪いか！！ waits for a click, then 悪いかよ！！！」 goes on in the same row. The reader took it for two
+   lines: the translation was that of the second half alone. */
+function quotation(t,ends,stream){
+ t.mock.timers.enable({apis:['setTimeout']});let now=100000;const events=[];
+ const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>events.push(m),()=>{},()=>now);
+ clearInterval(hook.timer);hook.trace=()=>{};hook.send=()=>{};t.after(()=>hook.stop());
+ hook.setProfile(Profiles.profileFor({engine:'kirikiri'}));
+ const tick=ms=>{now+=ms;t.mock.timers.tick(ms);},box={x0:185,y0:476,x1:445,y1:476,size:23,sw:800,sh:600};
+ ends.forEach(([text,same],i)=>{const line=i+1;
+  hook.pageLine({type:'hookEngineLine',engine:'krkr',phase:'begin',line,same,nvl:false,...box,count:0,text:''});tick(100);
+  if(stream)require('../core/drawn-pieces.cjs').of(hook)?.stream(text,'live');tick(500);
+  hook.pageLine({type:'hookEngineLine',engine:'krkr',phase:'end',line,same,nvl:false,...box,count:[...text].length,text});tick(3000);});
+ return events.filter(m=>typeof m.hookSource==='string'&&m.hookSource).map(m=>m.hookSource);
+}
+for(const stream of [false,true])test('a quotation the game draws in two goes grows into one line'+(stream?', with a stream that says its pieces':''),t=>{
+ assert.deepEqual(quotation(t,[['「ああそうだよ悪いか！！',false],['悪いかよ！！！」',true],['「別に良いだろ」',false]],stream),
+  ['「ああそうだよ悪いか！！','「ああそうだよ悪いか！！悪いかよ！！！」','「別に良いだろ」']);
+});
+test('a closed quotation, a new one, narration or a cleared page is a line of its own',t=>{
+ for(const [first,next,same] of [['「一つ目だ。」','二つ目だ。',true],['「一つ目だ','「二つ目だ」',true],['一つ目だ。','二つ目だ。',true],['「一つ目だ','二つ目だ。',false]]){
+  assert.deepEqual(quotation(t,[[first,false],[next,same]]),[first,next]);t.mock.timers.reset();
+ }
+});

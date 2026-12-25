@@ -135,9 +135,14 @@ class OverlayPlacement {
     if (had) this.tellDrawn(had);
     if (had && Date.now() - had.at < OverlayPlacement.LookAgain || this.looking === key) return;
     clearTimeout(this.lookTimer); this.looking = key;
-    this.lookTimer = setTimeout(async () => {
+    let asks = 0;
+    const look = async () => {
       let image = null; try { image = await this.picture(); } catch {}
-      if (this.looking !== key) return; this.looking = '';
+      if (this.looking !== key) return;
+      /* 2026-12-25 (a QLIE game's first lines): the picture is refused while the capture is busy; not asked for again, the translation of that line
+         went up onto the name for as long as it stood */
+      if (this.on && this.client[0] && !(image?.width > 0) && ++asks < 12) { this.lookTimer = setTimeout(look, OverlayPlacement.LookAfter * 3); this.lookTimer.unref?.(); return; }
+      this.looking = '';
       if (!this.on || !(image?.width > 0) || !this.client[0]) return;
       const kx = image.width / this.client[0], ky = image.height / this.client[1];
       const drawn = require('./drawn-text.cjs'), own = rects.map(r => [r[0] * kx, r[1] * ky, r[2] * kx, r[3] * ky]);
@@ -147,7 +152,8 @@ class OverlayPlacement {
       known.set(key, note);
       this.why('around:' + key, vertical ? 'around the line: its box begins at ' + note.message.left : found ? 'around the line: ' + found.boxes.length + ' thing(s) written by the game, plain down to ' + note.message.plain + (note.message.frame ? ', the box ends at ' + note.message.frame : '') : 'around the line: too much in the picture to tell');
       this.tellDrawn(note);
-    }, OverlayPlacement.LookAfter);
+    };
+    this.lookTimer = setTimeout(look, OverlayPlacement.LookAfter);
     this.lookTimer.unref?.();
   }
   tellDrawn(note) { if (this.told === note) return; this.told = note; this.send(note.message || { type: 'textPlaceDrawn', rects: null }); }

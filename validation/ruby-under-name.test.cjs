@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-25 素晴らしき日々（素晴日）: the name is drawn right over the first row, and the readings of that row were printed on it. A reading takes
+   the room under the name; the Japanese keeps its place and its size. The name is one MeguLit draws, or one read off the game's picture. */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const Profiles=require('../core/profiles/index.cjs');
+const {OverlayPlacement}=require('../core/overlay-placement.cjs');
+const TEXT='行こうかどちらへ、誰もまだ知らない。',WORDS={行:'い',誰:'だれ',知:'し'};
+async function readerPage(browser){
+ const root=path.join(__dirname,'..'),page=await browser.newPage({viewport:{width:1280,height:720}});
+ await page.route('http://reader.test/**',route=>{const asset=path.join(root,'web',new URL(route.request().url()).pathname);return fs.existsSync(asset)?route.fulfill({path:asset}):route.fulfill({status:404});});
+ await page.addInitScript(()=>{let handler;window.__TAURI_INTERNALS__={transformCallback(fn){handler=fn;return 1;},async invoke(cmd,args){if(args?.event==='reader-event'){const l=handler;window.readerEvent=m=>l({payload:m});}
+  switch(args?.request?.action){case 'home':return {preferences:{language:'zh',themeMode:'dark'},games:[]};case 'reader_bootstrap':return {engines:[],native:{}};case 'reader_message':return {replies:[]};default:return {};}}};});
+ await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
+ return page;
+}
+const TOP=560,NAME=[60,522,90,28],CELL=28;
+for(const way of ['drawn by MeguLit','read off the picture'])test('the readings of the first row stay under the name over it, '+way,{timeout:90000},async t=>{
+ let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
+ const profile=Profiles.profileFor({engine:'bgi',exe:'D:/g/Unknown.exe'});
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ t.after(()=>browser.close());
+ const look=async named=>{
+  const sent=[],placement=new OverlayPlacement({send:m=>{if(/^textPlace/.test(m.type))sent.push(m);}});
+  placement.profile=profile;placement.configure({},{bound:true,clientWidth:1280,clientHeight:720});placement.on=placement.hiding=true;
+  placement.hook({type:'hookCharRects',engine:'bgi',line:1,hidden:true,sw:1280,sh:720,viewport:[0,0,0,0],text:TEXT,rects:[...TEXT].map((c,i)=>i<9?[60+i*CELL,TOP,CELL,CELL]:[60+(i-9)*CELL,TOP+48,CELL,CELL])});
+  const after=!named?null:way==='drawn by MeguLit'?{type:'textPlaceExtra',items:[{kind:'n',text:'水上由',rects:[0,1,2].map(i=>[NAME[0]+i*30,NAME[1],30,NAME[3]])}],client:[1280,720]}:{type:'textPlaceDrawn',rects:[NAME],plain:720,frame:0,client:[1280,720]};
+  const page=await readerPage(browser);
+  const seen=await page.evaluate(async({profile,sent,after,TEXT,WORDS})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
+   const cut=new RegExp(Object.keys(WORDS).join('|')+'|.','gsu');
+   b.localTokenize=async text=>text.match(cut).map(c=>({surface:c,reading:WORDS[c]||'',pos:'名詞',source:'SudachiDict Full'}));
+   window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
+   b.galLayout({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,readerX:20,readerY:500,readerWidth:1240,readerHeight:200});
+   b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
+   b.applyGalPreferences({furigana:true,japaneseSize:28,typewriterSpeed:0},{persist:false});
+   b.textPlaceMode({on:true,game:'1'});
+   send({hookActive:true,hookSource:TEXT,hookSequence:1,hookSourceOrigin:'live',hookSourceEngine:'bgi',hookSourceLine:1});
+   for(const m of sent)send(m);await wait(1500);
+   /* the name is told once the line is up */
+   if(after){send(after);await wait(600);}
+   return Object.fromEntries([...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .megulit-ruby-base[data-megulit-reading]')].map(n=>{
+    /* what is painted: the reading's ink, set flatter about the middle of its box where its row has little room */
+    const s=getComputedStyle(n,'::before'),em=parseFloat(s.fontSize),flat=new DOMMatrix(s.transform).d,middle=n.getBoundingClientRect().top+parseFloat(s.top)-em/2;
+    const c=document.createElement('canvas').getContext('2d');c.font=em+'px '+s.fontFamily;const m=c.measureText(WORDS[n.textContent]),base=(m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2;
+    return [n.textContent,{size:em*flat,top:middle-(m.actualBoundingBoxAscent-base)*flat,bottom:middle+(m.actualBoundingBoxDescent+base)*flat,glyph:n.firstElementChild.getBoundingClientRect().top,cell:parseFloat(getComputedStyle(n.firstElementChild).fontSize)}];}));
+  },{profile,sent,after,TEXT,WORDS});
+  await page.close();return seen;
+ };
+ const plain=await look(false),seen=await look(true),told=JSON.stringify({plain,seen});t.diagnostic(told);
+ assert.deepEqual(Object.keys(seen),['行','誰','知'],told);
+ assert.ok(plain.行.top<NAME[1]+NAME[3]-1,'without the fit it would lie on the name '+told);
+ assert.ok(seen.行.top>=NAME[1]+NAME[3]-1,'under the name '+told);assert.ok(seen.行.size>=8&&seen.行.bottom<=seen.行.glyph+3,'over its own character '+told);
+ for(const w of ['行','誰','知']){assert.equal(seen[w].glyph,plain[w].glyph,'the Japanese stays '+told);assert.equal(seen[w].cell,plain[w].cell,told);}
+ for(const w of ['誰','知'])assert.equal(seen[w].top,plain[w].top,'the second row is as it was '+told);
+});

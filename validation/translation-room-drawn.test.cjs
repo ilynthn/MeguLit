@@ -26,10 +26,10 @@ const SCENES={
  'S48, three rows down to the foot of the box':{engine:'system4',client:[800,600],cell:[32,32],text:[[80,236,8,32],[112,284,15,32],[112,332,11,32]],zh:TWO,rows:1,line:394,box:394,writes:[]},
  'S49, two rows and room for one more over the buttons':{engine:'system4',client:[800,600],cell:[24,24],text:[[215,492,19,22],[215,520,20,22]],zh:TWO,rows:1,line:578,box:578,writes:[{box:[624,582,168,18],seen:true}]},
  'S42, characters larger than their boxes':{engine:'majiro',client:[1920,1080],cell:[36,30],text:[[312,908,34,36],[312,955,3,36]],zh:TWO,rows:1,line:1040,box:1040,spill:3,writes:[]},
- 'S32, two rows in a box for three':{engine:'malie',client:[1280,720],cell:[27,27],text:[[262,589,30,27],[262,629,19,27]],zh:TWO,rows:2,writes:[{box:[1036,554,231,33],seen:true},{box:[1106,658,161,27],seen:true}]},
+ 'S32, two rows in a box for three':{engine:'malie',client:[1280,720],cell:[27,27],text:[[262,589,30,27],[262,629,19,27]],zh:TWO,rows:1,writes:[{box:[1036,554,231,33],seen:true},{box:[1106,658,161,27],seen:true}]},
 };
 const JP='あのひとはきのうまでここにいたのにいまはもうどこにもいないのだとだれかがちいさなこえでいったのでわたしはだまったままそらをみていたそしてながいよるがあけるのをまつのだった';
-const boxesOf=s=>s.text.flatMap(([x,y,n,step])=>Array.from({length:n},(_,i)=>s.vertical?[x,y+i*step,...s.cell]:[x+i*step,y,...s.cell]));
+const boxesOf=s=>s.rects||s.text.flatMap(([x,y,n,step])=>Array.from({length:n},(_,i)=>s.vertical?[x,y+i*step,...s.cell]:[x+i*step,y,...s.cell]));
 /* columns in a box that holds four */
 const COLUMNS={engine:'n2system',layer:'nitroplus',vertical:true,client:[1024,576],cell:[20,20],text:[[545,154,20,20],[516,154,11,20],[487,154,17,20]],zh:TWO,left:447,writes:[]};
 /* writing: upright strokes 2 px wide, six to a character's height, in cells with a gap between them */
@@ -42,7 +42,7 @@ function paint(s){
 }
 /* what the kernel tells the reader about the line */
 async function kernel(s){
- const boxes=boxesOf(s),text=[...JP.repeat(2)].slice(0,boxes.length).join(''),sent=[],profile=structuredClone(Profiles.profileFor({engine:s.layer||s.engine}));
+ const boxes=boxesOf(s),text=s.jp||[...JP.repeat(2)].slice(0,boxes.length).join(''),sent=[],profile=structuredClone(Profiles.profileFor({engine:s.layer||s.engine}));
  const p=new OverlayPlacement({send:m=>sent.push(structuredClone(m)),picture:async()=>paint(s)});if(s.vertical)profile.page.engineRows=true;/* its blocks make the page (core/profiles/engines/nitroplus.cjs) */p.profile=profile;
  p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:s.client[0],clientHeight:s.client[1]}});
  p.hook({type:'hookCharRects',engine:s.engine,line:1,hidden:true,sw:s.client[0],sh:s.client[1],text,rects:boxes,...(s.vertical&&{vertical:true})});
@@ -87,9 +87,8 @@ test('one picture for each place the lines stand at, none for a calibrated game'
  }
 });
 
-test('the translation takes the free rows under the line, off the game\'s words',{skip:!chromium&&'playwright-core unavailable',timeout:180000},async t=>{
- const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
- try{for(const [name,s] of Object.entries({...SCENES,'S45, three columns in a box for four':COLUMNS}))await t.test(name,async t=>{
+/* the reader's page with the line and its translation on it, and where the translation's rows stand */
+async function shown(browser,s,shrink=true){
   const {text,sent,profile}=await kernel(s),[SW,SH]=s.client;
   assert.equal(Profiles.get(profile,'placement.translationAboveFirst'),true);
   const page=await browser.newPage({viewport:{width:SW,height:SH}});
@@ -98,13 +97,13 @@ test('the translation takes the free rows under the line, off the game\'s words'
    await page.addInitScript(zh=>{let handler;window.__TAURI_INTERNALS__={transformCallback(fn){handler=fn;return 1;},async invoke(cmd,args){const m=args?.request?.message;if(args?.event==='reader-event'){const l=handler;window.readerEvent=m=>l({payload:m});}
     switch(args?.request?.action){case 'home':return {preferences:{language:'zh',themeMode:'dark'},games:[]};case 'reader_bootstrap':return {engines:[],native:{}};case 'reader_message':return {replies:m?.text&&!m.type?[{method:'deliver',args:[m.id,zh,null]}]:[]};default:return {};}}};},s.zh);
    await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
-   const m=await page.evaluate(async({sent,text,profile,zh,SW,SH})=>{
+   const m=await page.evaluate(async({sent,text,profile,zh,shrink,SW,SH})=>{
     const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
     window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
     b.localTokenize=async t=>[...t].map(c=>({surface:c,reading:c,pos:'名詞',source:'SudachiDict Full'}));
     b.galLayout({clientX:0,clientY:0,clientWidth:SW,clientHeight:SH,readerX:SW*.05,readerY:SH*.7,readerWidth:SW*.9,readerHeight:SH*.27});
     b.galStatus({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
-    b.applyGalPreferences({furigana:true,japaneseSize:34,translationSize:30,rubyScale:.55,typewriter:false,translationAutoShrink:true},{persist:false});
+    b.applyGalPreferences({furigana:true,japaneseSize:34,translationSize:30,rubyScale:.55,typewriter:false,translationAutoShrink:shrink},{persist:false});
     for(const m of sent)send(m);
     send({hookActive:true,hookSource:text,hookSequence:5,hookSourceOrigin:'live',hookSourceEngine:'unity',hookSourceLine:1});
     const out=()=>document.querySelector('.megulit-hook-reader .megulit-cn-output');
@@ -115,22 +114,54 @@ test('the translation takes the free rows under the line, off the game\'s words'
     const lines=[...range.getClientRects()].filter(q=>q.width>1).map(q=>[q.left,(q.top+q.bottom)/2-size/2,q.right,(q.top+q.bottom)/2+size/2]);
     const seen=lines.filter(q=>q[1]>=r.top-1&&q[3]<=r.bottom+1),jp=[...document.querySelectorAll('.megulit-hook-reader .sentence-text .char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.width);
     return {shown:out().textContent,row:[r.left,r.top,r.right,r.bottom],size,line,lead,all:new Set(lines.map(q=>Math.round(q[1]))).size,seen,rows:new Set(seen.map(q=>Math.round(q[1]))).size,scrolls:row.hasAttribute('data-scroll')||row.hasAttribute('data-vscroll'),columns:[...range.getClientRects()].filter(q=>q.height>1&&q.right>r.left+1&&q.left<r.right-1).map(q=>[(q.left+q.right-size)/2,(q.left+q.right+size)/2]),jpFoot:Math.max(...jp.map(q=>q.bottom)),cls:row.className};
-   },{sent,text,profile,zh:s.zh,SW,SH});
-   const at=JSON.stringify({...m,columns:undefined,shown:undefined,seen:[Math.min(...m.seen.map(q=>q[0])),Math.min(...m.seen.map(q=>q[1])),Math.max(...m.seen.map(q=>q[2])),Math.max(...m.seen.map(q=>q[3]))].map(Math.round)});t.diagnostic(at);
-   if(s.vertical){
-    assert.ok(m.scrolls&&m.columns.length>0,'a column of it, the wheel brings the rest '+at);
-    assert.ok(m.row[0]>=s.left-1&&m.row[2]<=487,'between the edge of the box and the last column of the line '+at);
-    assert.ok(m.columns.some(q=>q[0]>=m.row[0]-1&&q[1]<=m.row[2]+1),'a whole column '+at);
-    return;
-   }
-   const foot=Math.max(...boxesOf(s).map(r=>r[1]+r[3]));
-   assert.ok(m.rows>=s.rows,'whole rows under the line '+at);
-   assert.ok(m.rows===m.all||m.scrolls,'the wheel brings the rest '+at);
-   for(const q of m.seen){
-    assert.ok(q[1]>=foot+(s.spill||-2),'under the line '+at);
-    assert.ok(q[0]>=0&&q[2]<=SW&&q[3]<=(s.box||SH)+1,'inside the game and the box '+at);
-    for(const {box:[x,y,w,h]} of s.writes)assert.ok(q[2]<=x||q[0]>=x+w||q[3]<=y+1||q[1]>=y+h-1,'off '+[x,y,w,h]+' '+at);
-   }
+   },{sent,text,profile,zh:s.zh,shrink,SW,SH});
+   return {m,text};
   }finally{await page.close();}
+}
+
+test('the translation takes the free rows under the line, off the game\'s words',{skip:!chromium&&'playwright-core unavailable',timeout:180000},async t=>{
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{for(const [name,s] of Object.entries({...SCENES,'S45, three columns in a box for four':COLUMNS}))await t.test(name,async t=>{
+  const {m}=await shown(browser,s),[SW,SH]=s.client;
+  const at=JSON.stringify({...m,columns:undefined,shown:undefined,seen:[Math.min(...m.seen.map(q=>q[0])),Math.min(...m.seen.map(q=>q[1])),Math.max(...m.seen.map(q=>q[2])),Math.max(...m.seen.map(q=>q[3]))].map(Math.round)});t.diagnostic(at);
+  if(s.vertical){
+   assert.ok(m.scrolls&&m.columns.length>0,'a column of it, the wheel brings the rest '+at);
+   assert.ok(m.row[0]>=s.left-1&&m.row[2]<=487,'between the edge of the box and the last column of the line '+at);
+   assert.ok(m.columns.some(q=>q[0]>=m.row[0]-1&&q[1]<=m.row[2]+1),'a whole column '+at);
+   return;
+  }
+  const foot=Math.max(...boxesOf(s).map(r=>r[1]+r[3]));
+  assert.ok(m.rows>=s.rows,'whole rows under the line '+at);
+  assert.ok(m.rows===m.all||m.scrolls,'the wheel brings the rest '+at);
+  for(const q of m.seen){
+   assert.ok(q[1]>=foot+(s.spill||-2),'under the line '+at);
+   assert.ok(q[0]>=0&&q[2]<=SW&&q[3]<=(s.box||SH)+1,'inside the game and the box '+at);
+   /* 2026-12-25 (S06): the last row stood on the lower edge of the picture */assert.ok(q[3]<=SH-8+1||q[1]<=m.jpFoot+3,'as far from the lower edge of the game as from its sides, or right under the line '+at);
+   for(const {box:[x,y,w,h]} of s.writes)assert.ok(q[2]<=x||q[0]>=x+w||q[3]<=y+1||q[1]>=y+h-1,'off '+[x,y,w,h]+' '+at);
+  }
  });}finally{await browser.close();}
+});
+
+/* 2026-12-25 (S01 live, 800x600 in a window of 804x604): three rows, the last one five characters long, and a whole free row under them. The
+   translation began right of the last character and showed half of itself, with nothing to say that there was more. */
+const THREE='185,476,12,23;197,476,23,23;220,476,22,23;242,476,23,23;265,476,23,23;288,476,23,23;311,476,22,23;333,476,20,23;353,476,16,23;369,476,23,23;392,476,22,23;414,476,20,23;434,476,22,23;456,476,23,23;479,476,23,23;502,476,23,23;525,476,23,23;548,476,23,23;571,476,23,23;594,476,23,23;617,476,23,23;640,476,19,23;659,476,21,23;680,476,22,23;702,476,22,23;724,476,20,23;744,476,15,23;185,505,21,23;206,505,21,23;227,505,15,23;242,505,23,23;265,505,23,23;288,505,23,23;311,505,23,23;334,505,18,23;352,505,22,23;374,505,21,23;395,505,22,23;417,505,23,23;440,505,23,23;463,505,21,23;484,505,22,23;506,505,20,23;526,505,23,23;549,505,22,23;571,505,23,23;594,505,21,23;615,505,19,23;634,505,23,23;657,505,21,23;678,505,22,23;700,505,23,23;723,505,19,23;742,505,23,23;185,534,23,23;208,534,21,23;229,534,23,23;252,534,20,23;272,534,12,23'.split(';').map(r=>r.split(',').map(Number));
+const S01={engine:'krkr',client:[804,604],rects:THREE,jp:'「別に彼氏がいようがいまいが人の価値は変わらないけど、チエミの場合はこんだけ求めているのに与えられないから悲惨なのよ」',
+ zh:'“一个人的价值不会因为他有没有男朋友而改变，但在Chiemi的例子中，这是悲剧，因为他想要太多却无法给他。”',line:591,box:591,writes:[{box:[0,562,180,42],seen:true}]};
+test('S01: a free row under three rows of Japanese takes the translation, the wheel brings the rest, with 译文自动缩小 on and off',{skip:!chromium&&'playwright-core unavailable',timeout:120000},async t=>{
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{for(const shrink of [true,false])await t.test(shrink?'on':'off',async t=>{
+  const {m}=await shown(browser,S01,shrink),foot=Math.max(...THREE.map(r=>r[1]+r[3])),at=JSON.stringify(m);t.diagnostic(at);
+  assert.ok(m.rows>=1&&m.seen.every(q=>q[1]>=foot-2&&q[3]<=S01.box+1),'whole rows under the line, in the box '+at);
+  assert.ok(Math.min(...m.seen.map(q=>q[0]))<=THREE[0][0]+4,'from the left edge of the line '+at);
+  assert.ok(m.rows===m.all||m.scrolls,'the wheel brings the rest '+at);
+ });}finally{await browser.close();}
+});
+
+test('a picture refused while the capture is busy is asked for again while the line stands',async()=>{
+ const s=SCENES['S32, two rows in a box for three'],sent=[];let asked=0;
+ const p=new OverlayPlacement({send:m=>sent.push(m),picture:async()=>++asked<3?null:paint(s)});p.profile=structuredClone(Profiles.profileFor({engine:s.engine}));
+ p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:1280,clientHeight:720}});
+ p.hook({type:'hookCharRects',engine:s.engine,line:1,hidden:true,sw:1280,sh:720,text:[...JP].slice(0,30).join(''),rects:boxesOf(s).slice(0,30)});
+ for(let i=0;i<40&&!sent.some(m=>m.type==='textPlaceDrawn');i++)await wait(100);
+ p.stop();assert.equal(asked,3);assert.ok(sent.find(m=>m.type==='textPlaceDrawn')?.rects.length,'the reader is told what stands round this very line');
 });
