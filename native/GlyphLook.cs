@@ -62,14 +62,17 @@ public static class GlyphLook {
         var all = new List<Rectangle>(); foreach (string cell in (said ?? "").Split(';')) { var v = cell.Split(','); int x, y, w, h; if (v.Length == 4 && Int32.TryParse(v[0], out x) && Int32.TryParse(v[1], out y) && Int32.TryParse(v[2], out w) && Int32.TryParse(v[3], out h) && w > 0 && h > 0) all.Add(new Rectangle(x, y, w, h)); }
         return all;
     }
+    // written from top to bottom: the next character stands under the one before
+    static bool Down(List<Rectangle> cells) { return cells.Count > 1 && Math.Abs(cells[1].Y - cells[0].Y) * 2 >= cells[0].Height && Math.Abs(cells[1].X - cells[0].X) * 2 < cells[0].Width; }
     // The two pictures are of two moments, with another line between them: they say something only where nothing but the text is another. Letters
-    // fill no more than part of their cells, and right above and below the rows little is on either picture
+    // fill no more than part of their cells, and right above and below the rows (beside them, where a line runs down) little is on either picture
     public static bool Same(byte[] without, byte[] with, int W, int H, List<Rectangle> cells, bool tight = false) {
-        var all = new Rectangle(0, 0, W, H); int inside = 0, changed = 0, round = 0, other = 0;
+        var all = new Rectangle(0, 0, W, H); int inside = 0, changed = 0, round = 0, other = 0; bool down = Down(cells);
         foreach (var c in cells) {
             int tall = Math.Max(c.Width, c.Height), pad = Math.Max(3, tall / 5), far = pad + Math.Max(2, tall / 8); var r = Rectangle.Intersect(c, all);
             for (int y = r.Top; y < r.Bottom; y++) for (int x = r.Left; x < r.Right; x++) { inside++; if (Far(At(without, y * W + x), At(with, y * W + x)) > Differs) changed++; }
-            if (!tight) for (int x = r.Left; x < r.Right; x++) for (int k = pad; k < far; k++) foreach (int y in new[] { c.Top - 1 - k, c.Bottom + k }) if (y >= 0 && y < H) { round++; if (Far(At(without, y * W + x), At(with, y * W + x)) > Differs) other++; }
+            if (!tight && down) for (int y = r.Top; y < r.Bottom; y++) for (int k = pad; k < far; k++) foreach (int x in new[] { c.Left - 1 - k, c.Right + k }) if (x >= 0 && x < W) { round++; if (Far(At(without, y * W + x), At(with, y * W + x)) > Differs) other++; }
+            if (!tight && !down) for (int x = r.Left; x < r.Right; x++) for (int k = pad; k < far; k++) foreach (int y in new[] { c.Top - 1 - k, c.Bottom + k }) if (y >= 0 && y < H) { round++; if (Far(At(without, y * W + x), At(with, y * W + x)) > Differs) other++; }
         }
         return inside > 0 && changed * 10 <= inside * 8 && other * 4 <= round;
     }
@@ -92,7 +95,7 @@ public static class GlyphLook {
         int gone = 0; foreach (int i in letters) if (Far(At(was, i), At(now, i)) > Differs) gone++;
         return gone * 2 > letters.Count;
     }
-    public static List<Rectangle> FirstRow(List<Rectangle> cells) { return cells.Count == 0 ? cells : cells.GetRange(0, cells.TakeWhile(c => Math.Abs(c.Y - cells[0].Y) * 2 < Math.Max(1, cells[0].Height)).Count()); }
+    public static List<Rectangle> FirstRow(List<Rectangle> cells) { return cells.Count == 0 ? cells : cells.GetRange(0, Down(cells) ? cells.TakeWhile(c => Math.Abs(c.X - cells[0].X) * 2 < Math.Max(1, cells[0].Width)).Count() : cells.TakeWhile(c => Math.Abs(c.Y - cells[0].Y) * 2 < Math.Max(1, cells[0].Height)).Count()); }
     // one entry for every cell asked for: none was measured of the others
     public static int[][] Fill(int[][] inks, int all) { var to = new List<int[]>(inks); while (to.Count < all) to.Add(new[] { 0, 0 }); return to.ToArray(); }
     // tight: nothing outside the cells is looked at, there something else can stand

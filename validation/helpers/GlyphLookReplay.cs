@@ -42,11 +42,13 @@ static class GlyphLookReplay {
  // the reader's own reading over the row: what is outside the cells is not the game's letters
  static byte[] Reading(byte[] px){var to=(byte[])px.Clone();for(int y=533;y<539;y++)for(int x=140;x<400;x++)for(int k=0;k<3;k++)to[(y*W+x)*4+k]=(byte)(x%3==0?0:255);return to;}
  static bool Alike(GlyphLook.Look a,GlyphLook.Look b){return a!=null&&b!=null&&b.Edge==null&&Math.Abs(a.StemX-b.StemX)<.1&&a.Fill[0]==b.Fill[0]&&GlyphLook.Fill(b.Inks,20).Length==20;}
+ /* the same picture with rows and columns changed over: a line that runs down */
+ static byte[] Turned(byte[] px){var to=new byte[px.Length];for(int y=0;y<H;y++)for(int x=0;x<W;x++)for(int k=0;k<4;k++)to[(x*H+y)*4+k]=px[(y*W+x)*4+k];return to;}
  static void Pair(){
   Color box=Color.FromArgb(20,28,60),scene=Color.FromArgb(70,110,160);var cells=new List<Rectangle>();for(int i=0;i<Text.Length;i++)cells.Add(new Rectangle(140+i*30,540,30,30));
   byte[] none=Moment("",box,scene),half=Moment(Text.Substring(0,6),box,scene),line=Moment(Text,box,scene),next=Moment("\u7A93\u306E\u5916\u306F\u307E\u3060\u6697\u304B\u3063\u305F",box,scene),white=Moment("",Color.White,scene),bare=Moment("",scene,scene);
   var letters=GlyphLook.Letters(line,none,W,H,cells);var fine=GlyphLook.Letters(line,bare,W,H,cells);
-  Console.WriteLine("pair "+new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new{pair=new{same=GlyphLook.Same(none,line,W,H,cells),tight=GlyphLook.Same(none,line,W,H,cells,true)&&Alike(GlyphLook.Read(none,line,W,H,cells,0xffffff),GlyphLook.Read(none,Reading(line),W,H,cells,0xffffff,true)),otherScene=GlyphLook.Same(white,line,W,H,cells),otherBox=GlyphLook.Same(bare,line,W,H,cells),
+  Console.WriteLine("pair "+new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new{pair=new{down=GlyphLook.Same(Turned(none),Turned(line),H,W,cells.ConvertAll(c=>new Rectangle(c.Y,c.X,c.Height,c.Width)))&&!GlyphLook.Same(Turned(white),Turned(line),H,W,cells.ConvertAll(c=>new Rectangle(c.Y,c.X,c.Height,c.Width))),same=GlyphLook.Same(none,line,W,H,cells),tight=GlyphLook.Same(none,line,W,H,cells,true)&&Alike(GlyphLook.Read(none,line,W,H,cells,0xffffff),GlyphLook.Read(none,Reading(line),W,H,cells,0xffffff,true)),otherScene=GlyphLook.Same(white,line,W,H,cells),otherBox=GlyphLook.Same(bare,line,W,H,cells),
    still=GlyphLook.Still(line,line,W,H,cells),typing=GlyphLook.Still(half,line,W,H,cells),stays=GlyphLook.Left(line,line,letters),left=GlyphLook.Left(line,none,letters),typedOver=GlyphLook.Left(line,next,letters),boxToo=fine!=null&&GlyphLook.Left(line,none,fine),empty=GlyphLook.Letters(none,null,W,H,cells)==null}}));
  }
  static int Main(){

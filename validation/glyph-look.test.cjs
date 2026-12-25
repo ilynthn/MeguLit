@@ -43,7 +43,7 @@ test('两张画面里量出填充色、描边、投影和笔画粗细',{skip:!wi
 
 /* 量的是两个时刻：中间换了一句，别的东西可能也变了；字什么时候来齐、什么时候走，也从画面上看 */
 test('两个时刻的画面：只有字不一样才拿来比；字来了、停稳了、走了都认得出',{skip:!windows&&'needs the .NET Framework compiler'},t=>{
- const p=replay(t).pair;assert.deepEqual(p,{same:true,tight:true,otherScene:false,otherBox:false,still:true,typing:false,stays:false,left:true,typedOver:true,boxToo:true,empty:true});
+ const p=replay(t).pair;assert.deepEqual(p,{down:true/* S45: a line from top to bottom was "another scene" every time */,same:true,tight:true,otherScene:false,otherBox:false,still:true,typing:false,stays:false,left:true,typedOver:true,boxToo:true,empty:true});
 });
 test('游戏要的字体这台电脑没有：问 Windows 给了哪一个，阅读层跟着用那一个',{skip:!windows&&'needs the .NET Framework compiler'},t=>{
  const c=replay(t),F=require('../core/engine-font.cjs');
