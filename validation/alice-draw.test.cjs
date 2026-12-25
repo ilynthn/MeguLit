@@ -433,8 +433,9 @@ test('System4 with '+what+': the streams stay until the observer is at work, the
  const hide=()=>h.engineDraw?.cfg.aliceHide===true;
  assert.equal(JSON.parse(env().MEGULIT_PROFILE).textTarget,undefined,'nothing is taken from the streams before the observer reports');
  assert.equal(h.engineDraw?.cfg.aliceText,true);
+ assert.equal(h.bridgeProfile().scriptStringsWait,true,'the game is still loading: nothing is written into its strings before the observer answers');
  draw(h,send,ON);await settle();
- assert.equal(h.bridgeProfile().textTarget,'alicesoft');
+ assert.equal(h.bridgeProfile().scriptStringsWait,undefined);assert.equal(h.bridgeProfile().textTarget,'alicesoft');
  assert.equal(h.hidingWanted,true,'no stream is needed for 隐藏游戏原文 to reach the observer');
  assert.equal(hide(),false,'the reader has no line yet: the game keeps its text');
  send({type:'hookSource',hookSource:'Ｅ＿システム効果音設定',sourceName:'System43',sourceCode:'EDNHSN4'});
@@ -455,7 +456,7 @@ test('System4 with '+what+': the streams stay until the observer is at work, the
  /* the observer could not be installed in this process: the text streams are the source again, as before */
  send({type:'hookEngineDraw',engine:'alicesoft',line:'ToMe_DRAWRUN engine=alicesoft off: no text call found'});
  await settle();
- assert.equal(h.bridgeProfile().textTarget,undefined);
+ assert.equal(h.bridgeProfile().textTarget,undefined);assert.equal(h.bridgeProfile().scriptStringsWait,undefined);
 });
 /* 戦国ランス: every line lost its translation and its reader window at the next two-second heartbeat of the bridge */
 test('the observer gives the line: the idle text streams\' heartbeat does not retire it, the end of the observer does',async t=>{
