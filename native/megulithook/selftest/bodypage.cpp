@@ -40,6 +40,20 @@ static void Pages() {
   BodyPage::Frame mixed; mixed.width = 640; mixed.height = 480; mixed.glyphs = {{{40, 300, 25, "大"}, 25, 0}, {{65, 311, 14, "小"}, 14, 0}, {{79, 308, 17, "中"}, 17, 0}, {{40, 330, 14, "次"}, 14, 0}};
   BodyPage::Page sizes("test", Speak); sizes.show(mixed, 9000); Said.clear(); sizes.tick(9700); Check(Said.size() == 1 && Said[0] == "大小中\n次", "letters of different sizes beside each other are one row");
   Check(Logged("body=", "size=24") && Logged("at=2", "size=30 color=ffff0000"), "a record has one size and one colour");
+  {
+    /* 2026-12-25, a HorkEye game nobody calibrated (cloud run, ms of the log): the line stood whole at 3709, its object was drawn empty at 4106
+       and had the same text again at 4115. The reader's line was gone for 47 ms */
+    const char *line = "しろいながれほしがおちていく";
+    BodyPage::Page q("test", Speak); q.blank = 40; q.setHide(true); q.show(Line(line), 2657); q.tick(3709); Reset();
+    q.show(BodyPage::Frame(), 4106); q.show(Line(line), 4115); q.tick(4211);
+    Check(Logs.empty() && Said.empty() && q.size() == 14, "emptied for one frame, the same page again: the reader's line stands");
+    q.show(BodyPage::Frame(), 5678); q.tick(5700); Check(Logs.empty(), "an emptied window may have it back");
+    q.tick(5718); Check(Logged("cleared=1") && !q.size(), "still empty: the line goes");
+    q.show(Line(line), 6100); q.tick(6800); Reset(); q.show(BodyPage::Frame(), 7000); q.show(Line("か"), 7010);
+    Check(Logged("cleared=2") && Logged("typing=3 at=0", "text=か"), "another line comes: the old one goes in that frame");
+    q.tick(7700); Reset(); q.show(BodyPage::Frame(), 8000); q.show(Line("か"), 8010); q.tick(8700);
+    Check(Logged("cleared=3") && Said.size() == 1, "a short line said twice in a row is said twice");
+  }
 }
 
 // a game that shows its log in the window of its dialogue
