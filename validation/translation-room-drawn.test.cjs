@@ -171,6 +171,16 @@ test('S63: a piece of the scene behind the box is not taken for writing under th
   assert.deepEqual(last(),menu?[true]:[],'the narration, its picture has the piece of scene in it');}
 });
 
+test('快进时底部的图标变暗、画面上认不出：前面认出过的那排仍然算数，译文不压上去；从没认出过就没有',async()=>{
+ for(const lit of [true,false]){
+  const s={client:[1280,720],writes:[],icons:[290,678,13,60,26]},sent=[],views=[lit];const p=new OverlayPlacement({send:m=>sent.push(structuredClone(m)),picture:async()=>paint({...s,icons:views.shift()&&s.icons})});p.profile=structuredClone(Profiles.profileFor({engine:'krkr'}));
+  p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:1280,clientHeight:720}});
+  const say=(line,rows)=>{const rects=Array.from({length:rows},(_,r)=>Array.from({length:18},(_,i)=>[208+i*34,530+r*51,34,34])).flat();p.hook({type:'hookCharRects',engine:'krkr',line,hidden:true,sw:1280,sh:720,text:[...JP].slice(0,rects.length).join(''),rects});};
+  const icons=()=>sent.filter(m=>m.type==='textPlaceDrawn'&&m.rects).at(-1).rects.filter(r=>r[1]>=670&&r[2]>600).length;
+  say(1,1);await wait(300);assert.equal(icons(),lit?1:0);
+  say(2,2);await wait(300);p.on=false;clearTimeout(p.doneTimer);assert.equal(icons(),lit?1:0,'the picture of the second line has them dimmed');}
+});
+
 test('S02: what comes down from behind the line is the scene, not writing under it; a row of buttons is writing, under the line and beside it',()=>{
  const {around}=require('../core/drawn-text.cjs'),rows=Array.from({length:18},(_,i)=>[215+i*24,492,24,24]),boxes=(...ink)=>around(ink.reduce(INK,BOX()),rows).boxes.filter(r=>r[1]>=516).map(r=>r[0]>=600?'beside':'under');
  assert.deepEqual(boxes([380,500,60,34]),[]);

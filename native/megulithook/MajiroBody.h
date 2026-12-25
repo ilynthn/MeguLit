@@ -219,15 +219,17 @@ static void __cdecl GiveBack() {
   if (any) EnumThreadWindows(Thread, Refresh, 0);
   Msg::Log("ToMe_DRAWRUN engine=majiro restored=%u", upto);
 }
-// the picture of every character the game drew is known, so it can be taken off
+/* the picture of every character the game drew is known, so it can be taken off. A page taken over late (Joining) has been followed since it was
+   drawn: a character of it that nothing copied to the shown page yet is not on the screen, and its copy is left out when it comes. Waiting for
+   that one, the first line of a game stood there in the game's own letters until it was typed out (2026-12-25, a Majiro game, cloud run) */
 static bool Covered() {
   for (const Cell &c : Page) {
     if (c.hidden) continue;
     const std::uintptr_t on = c.to ? c.to : c.surface; const int x = c.sx + (c.to ? c.dx : 0) + c.w / 2, y = c.sy + (c.to ? c.dy : 0) + c.h / 2; size_t i = 0;
     while (i < Copied.size() && !(Copied[i].page == on && EngineBody::Inside(Copied[i].at, x, y))) i++;
-    if (i == Copied.size()) return false;
+    if (i == Copied.size() && !(Joining && c.to)) return false;
   }
-  return !Page.empty();
+  return !Page.empty() && !Copied.empty();
 }
 /* the hide is on again and the game's own line stands there: it is left out now, not from the next one on. While it is still being typed its
    last copy may be missing, so it is looked at a few times more */

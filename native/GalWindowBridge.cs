@@ -1214,7 +1214,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     // the probe's step runs on these frames, and the cover text check when one is due. Returns whether it took the frame.
     static bool ObserveBoxReturn(IntPtr window,int width,int height,CaptureSchedule schedule,int epoch){
         /* lineStands: the engine still has the line on its page, so a scene hide can end the same way (a menu or the backlog over it) */
-        bool boxHidden;lock(Scene)boxHidden=Scene.BoxHidden||schedule.LineStands&&Scene.Hidden;
+        bool boxHidden;lock(Scene){boxHidden=Scene.BoxHidden||schedule.LineStands&&Scene.Hidden;if(Scene.BoxHidden&&Scene.Page)ProbeFrames.Page(Scene.InputMillis,DateTime.UtcNow);}
         if(!boxHidden||Interlocked.CompareExchange(ref ObservationBusy,1,0)!=0)return false;
         CaptureSchedule.FrameGroup group;
         if(!ProbeFrames.TakeBoxReturn(epoch,boxHidden,DateTime.UtcNow,out group)){Interlocked.Exchange(ref ObservationBusy,0);return false;}

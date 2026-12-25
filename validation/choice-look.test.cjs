@@ -53,6 +53,8 @@ test('选项的底板跟着选项一起报给阅读器，译文就排在底板�
  const plates=[[377,187,902,248],[377,267,902,328]],rows=(g,items,p)=>{g.hook.choiceBoxes({type:'hookChoiceBoxes',look:true,sw:1280,sh:720,items,plates:p,status:'found'});return g.hook.state.hookChoices.items.map(i=>i.row);};
  const g=rig(t);g.say(1,'お誕生っすか？　お戻りっすか？');
  assert.deepEqual(rows(g,TWO,plates),plates);g.hook.clearChoices('test');assert.deepEqual(rows(g,TWO,plates.slice(0,1)),[undefined,undefined]);
+ g.hook.clearChoices('test');const asked=[box('どうして戻ってきたのか',480,140),...TWO];/* 徒花異譚（徒花异谭）：题目写在画面上，没有底板，宽度跟着选项的底板 */
+ assert.deepEqual(rows(g,asked,plates),[[377,140,902,170],...plates]);g.hook.clearChoices('test');assert.deepEqual(rows(g,[...TWO,box('やめる',480,400)],plates),[undefined,undefined,undefined]);
  const m={items:TWO,plates};assert.equal(Look.plates({profile:{engine:'bgi'}},m),m);
 });
 
@@ -163,6 +165,14 @@ test('选项的底板：两块底板的边都找得到，直接写在画面上�
  const got=plates('480,204,252,30;480,284,252,30').split(';').map(p=>p.split(',').map(Number)),want=[[370,190,910,246],[370,270,910,326]];
  assert.equal(got.length,2);got.forEach((p,i)=>p.forEach((v,k)=>assert.ok(Math.abs(v-want[i][k])<=2,JSON.stringify(got))));
  assert.equal(plates('560,694,60,15;670,694,60,15'),'none');
+});
+
+test('题目没有底板、选项的底板是切角的、第一块正亮着：两块底板照样找得到；缺底板的不是最上面那行就不算',win,t=>{
+ const b=build(t),exe=b.make('ChoiceLookReplay','plates.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]);b.run(exe,'--draw',b.work);
+ const plates=boxes=>b.run(exe,'--plates',path.join(b.work,'asked.png'),boxes).find(l=>l.startsWith('PLATES ')).slice(7);
+ const all=plates('480,134,300,30;480,187,252,30;480,253,252,30'),got=all.split(';').map(p=>p.split(',').map(Number)),want=[[210,173,1070,229],[210,239,1070,295]];
+ assert.equal(got.length,2,all);got.forEach((p,i)=>p.forEach((v,k)=>assert.ok(Math.abs(v-want[i][k])<=8,all)));
+ assert.equal(plates('480,187,252,30;480,253,252,30;480,400,252,30'),'none');
 });
 
 /* the models are not in the repository: MEGULIT_TEXT_MODELS is a folder with both, as tools/package-text-detect.ps1 fetches them */

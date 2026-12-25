@@ -40,15 +40,17 @@ function find({va,mem,text,textSize}){
  if(!pattern('Node')||!at(f.sprite,'Sprite'))return no('another scene');
  if(!['Turn','Depth','Scale','Middle','Place','Screen'].every(p=>within(f.sprite,SPRITE_BYTES,p)))return no('another way to the screen');
  if(!pattern('Charset'))return no('not a Shift-JIS font');
+ /* optional: how a loaded save reads its backlog back */
+ {const c=compiled('LogLoad'),rx=new RegExp(c.src,'g'),hits=[...latin.matchAll(rx)];r.logLoad=0;if(hits.length===1){const a=text+hits[0].index,to=(u32(hits[0][1])+a+c.names[0].at+4)>>>0;if(code(to)){need(a,c.length);r.logLoad=to;}}}
  r.ok=true;return r;
 }
-const describe=r=>r.ok?{ok:true,fields:Object.fromEntries(FIELDS.map(k=>[k,r.fields[k]]))}:{ok:false,why:r.why};
+const describe=r=>r.ok?{ok:true,fields:Object.fromEntries(FIELDS.map(k=>[k,r.fields[k]])),logLoad:r.logLoad}:{ok:false,why:r.why};
 const read=()=>fs.existsSync(JSON_FILE)?JSON.parse(fs.readFileSync(JSON_FILE,'utf8')):{note:'FVP text slots (tools/engine-sigs/fvp-body.cjs): the ranges that decide, static, read only',games:{}};
 function header(fx=read()){
  const id=n=>n.replace(/-/g,'_'),out=['// generated from validation/fixtures/engine-sigs/fvp-body.json (tools/engine-sigs/fvp-body.cjs header)','#pragma once','struct FvpWindow{unsigned va;const char*hex;};'];
  for(const [n,g] of Object.entries(fx.games))out.push('static const FvpWindow FvpBody_'+id(n)+'[]={',g.segments.map(s=>' {'+s[0]+',"'+s[1]+'"}').join(',\n')+'};');
- out.push('static const char *const FvpFields[]={'+FIELDS.map(f=>'"'+f+'"').join(',')+'};','struct FvpBodyGame{const char*name;unsigned va,size,text,textSize;const FvpWindow*w;int n;unsigned f['+FIELDS.length+'];};','static const FvpBodyGame FvpBodyGames[]={');
- out.push(Object.entries(fx.games).map(([n,g])=>' {"'+n+'",'+[g.va,g.size,g.text,g.textSize,'FvpBody_'+id(n),g.segments.length].join(',')+',{'+FIELDS.map(f=>g.expect.fields[f]).join(',')+'}}').join(',\n')+'};');
+ out.push('static const char *const FvpFields[]={'+FIELDS.map(f=>'"'+f+'"').join(',')+'};','struct FvpBodyGame{const char*name;unsigned va,size,text,textSize;const FvpWindow*w;int n;unsigned f['+FIELDS.length+'],logLoad;};','static const FvpBodyGame FvpBodyGames[]={');
+ out.push(Object.entries(fx.games).map(([n,g])=>' {"'+n+'",'+[g.va,g.size,g.text,g.textSize,'FvpBody_'+id(n),g.segments.length].join(',')+',{'+FIELDS.map(f=>g.expect.fields[f]).join(',')+'},'+g.expect.logLoad+'}').join(',\n')+'};');
  return out.join('\r\n').replace(/\r?\n/g,'\r\n')+'\r\n';
 }
 module.exports={find,describe,image,header,JSON_FILE,HEADER};

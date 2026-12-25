@@ -4,8 +4,8 @@
    KeptGlyphs.h; native/gpuhide/GlyphQuads.h Known), or one whose engine does not say which text box is the dialogue (LightVnBody.h), kept from one start of the game to the next: a game may show its first sentences itself
    the first time learning mode is on, never again after that. Beside the calibration record of the exe's hash
    (core/auto-profile.cjs learnedStore), on this PC only; clearing the calibration clears it.
-     in   hookEngineDraw  `ToMe_DRAWRUN engine=<gdi|keptglyphs|lightvn|bgi|qlie> learned v=1 key=value ...`   (`learned none`: it does not hold any more; bgi and qlie
-          know their engine and keep only where messages begin, native/megulithook/BgiBody.h and QlieBody.h Start)
+     in   hookEngineDraw  `ToMe_DRAWRUN engine=<gdi|keptglyphs|lightvn|bgi|qlie|artemis> learned v=1 key=value ...`   (`learned none`: it does not hold any more; bgi and qlie
+          know their engine and keep only where messages begin, native/megulithook/BgiBody.h and QlieBody.h Start; artemis the text layer the lines stand in, ArtemisLines.h Keep)
           hookLearned     {layer:'gpu', text}
           core/drawn-pieces.cjs  {layer 'pieces', `v=1 split=1`}: the game stops inside a row of its text stream; read there, sent nowhere
           core/alice-draw.cjs  {layer 'alicesoft'}: the windows a System 3.x game writes its messages in; they go out as its own `#alice window` lines
@@ -13,7 +13,7 @@
      out  `#learned <engine> v=1 ...` in the game's control file (core/engine-draw.cjs), {type:'learned',layer:'gpu',text} to the bridge
    What the text says is the layer's own business, and so is checking it against the game before anything is hidden with it. */
 const Profiles=require('./profiles/index.cjs');
-const LAYERS=['gdi','keptglyphs','lightvn','bgi','qlie','gpu','font','pieces','alicesoft'],NATIVE=['gdi','keptglyphs','lightvn','bgi','qlie'],KEY={bgi:'draw.engineBody',qlie:'draw.engineBody',gpu:'hide.gpuRemember',font:'draw.fontRemember',pieces:'source.drawnPieces',alicesoft:'draw.aliceText'};
+const LAYERS=['gdi','keptglyphs','lightvn','bgi','qlie','artemis','gpu','font','pieces','alicesoft'],NATIVE=['gdi','keptglyphs','lightvn','bgi','qlie','artemis'],KEY={artemis:'draw.artemisLines',bgi:'draw.engineBody',qlie:'draw.engineBody',gpu:'hide.gpuRemember',font:'draw.fontRemember',pieces:'source.drawnPieces',alicesoft:'draw.aliceText'};
 const TEXT=/^v=1(?: [a-z][a-z0-9]{0,11}=[-\w.,:;]{1,400}){1,40}$/i;
 const valid=text=>typeof text==='string'&&text.length<=900&&TEXT.test(text);
 /* lightvn: a game of that engine nobody calibrated, and nobody made a diff for */
@@ -40,7 +40,7 @@ const lines=h=>NATIVE.map(l=>[l,kept(h,l)]).filter(([,t])=>t).map(([l,t])=>'#lea
 function offer(h){
  if(!h.process?.stdin?.writable||h.learnedOffer?.process===h.process)return;const text=kept(h,'gpu');if(!text)return;
  h.learnedOffer={process:h.process};h.send({type:'learned',layer:'gpu',text});}
-const LINE=/^#learned (?:gdi|keptglyphs|lightvn|bgi|qlie) (v=1 .+)$/;
+const LINE=/^#learned (?:gdi|keptglyphs|lightvn|bgi|qlie|artemis) (v=1 .+)$/;
 const isLine=l=>typeof l==='string'&&valid(LINE.exec(l)?.[1]);
 /* the face the font probe named (native/fontprobe: only after 30 characters, so the first sentences of every start were in another face, the one
    the last game had left in the settings). in: the probe's hookFont; out: the same message again, of the probe's rank, so what it reports in

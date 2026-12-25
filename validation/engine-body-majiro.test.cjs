@@ -63,6 +63,17 @@ test('右键收走对话框、开设置页：阅读层整个收起，译文不�
  /* 收走期间清了页（读了别的档）：新句照常读 */
  feed(g,'window=0','cleared=1');said('夜になった。');assert.equal(h.state.hookSource,'夜になった。');
 });
+/* 2026-12-25 云端实测 Closed GAME（Closed GAME）首次第一句：那一页还没上屏就画好了，引擎晚 3 秒才报位置，阅读层先按默认框画了一遍，和原文叠成两层 */
+test('引擎认出了排版、第一句的位置还没报：阅读层不画，只留游戏原文；位置一到就接手，以后的句子不再等',t=>{
+ const g=live(t,UNSEEDED,{client:[1024,768]}),h=g.hook,ready={engine:'majiro',exe:'game.exe',layoutReady:'majiro'};
+ h.identity='424243|1';h.gamePid=()=>424243;h.profile=g.place.profile=Profiles.profileFor(ready);h.layoutOther='majiro';h.engineLayout={pid:424243,engine:'majiro',own:false};
+ const say=text=>{h.state={...h.state,hookSource:text};h.layoutLine(text);},drawn=()=>h.state.hookGameDraws!==true;
+ say('「春の');assert.equal(drawn(),false,'原文还站着，不叠');
+ feed(g,body(1,0,3,100,600,'「春の'));assert.equal(drawn(),true,'位置到了');assert.deepEqual(g.page().lines.map(l=>l.text),['「春の']);
+ feed(g,'cleared=1');say('風。」');assert.equal(drawn(),true,'下一句的文字先到，不闪');
+ h.engineBody=null;h.enabled=true;h.glyphBlankWritable=true;say('夜。');assert.equal(drawn(),true,'原文已经写成空白的，照旧由阅读层画');
+});
+
 test('Majiro、BGI 停着的那一页由同一个部件接回；组件进构建',()=>{
  const fs=require('node:fs'),path=require('node:path'),read=f=>fs.readFileSync(path.join(__dirname,'../native/megulithook',f),'utf8');
  for(const f of ['MajiroBody.h','BgiBody.h'])assert.match(read(f),/EngineBody::TakeOff\(/,f);

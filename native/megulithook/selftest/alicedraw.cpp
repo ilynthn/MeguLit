@@ -73,11 +73,23 @@ static std::map<int, int> Alpha;                         // what the "engine" ho
 static std::map<int, std::string> Shown;
 static std::vector<int> Released;
 static int PlaceX = 100;
+static std::map<int, bool> Hidden;                       // a message window: its picture 9000 and the mark 9001 beside the text
 static bool __cdecl FakeParts(int fn, void **argv, void *ret)
 {
   const int id = (int)(intptr_t)argv[0];
+  if (id == 9000 || id == 9001)
+    switch (fn)
+    {
+    case 90: *(float *)ret = id == 9000 ? 60.0f : 200.0f; return true;
+    case 91: *(float *)ret = id == 9000 ? 540.0f : 560.0f; return true;
+    case 100: *(int *)ret = id == 9000 ? 700 : 20; return true;
+    case 101: *(int *)ret = id == 9000 ? 180 : 20; return true;
+    }
   switch (fn)
   {
+  case 102: Hidden[id] = !argv[1]; return true;
+  case 103: *(int *)ret = !Hidden[id]; return true;
+  case 152: *(int *)ret = 8000; return true;
   case 409: Shown[id] = ((Text *)argv[1])->Get(); if (!Alpha.count(id)) Alpha[id] = 255; *(int *)ret = 1; return true;
   case 106: Alpha[id] = (int)(intptr_t)argv[1]; return true;
   case 107: *(int *)ret = Alpha[id]; return true;
@@ -412,6 +424,28 @@ int main()
     InterlockedExchange(&AliceDraw::Hide, 1); Frames(2);
     Check(Alpha[5000] == 0 && Alpha[5002] == 0, "until it has one");
     InterlockedExchange(&AliceDraw::On, 0); InterlockedExchange(&AliceDraw::Hide, 0); InterlockedExchange(&AliceDraw::Hold, 0); Frames(1); AliceDraw::Drain();
+
+    // the window put away with its text
+    {
+      Control w{}; const char *shows = "#cfg aliceText=1\r\n#alice parts PartsEngine n=563 text=409 alpha=106 getalpha=107 release=0 x=90f y=91f w=100 h=101 show=103 parent=152 setshow=102\r\n#alice log AnteaterADVEngine n=20 add=1\r\n";
+      ParseControl(shows, strlen(shows), w); AliceDraw::H[K_PARTS].lib = w.lib[K_PARTS];
+      Alpha.clear(); InterlockedExchange(&AliceDraw::On, 1); InterlockedExchange(&AliceDraw::Hide, 1);
+      auto page = [] { Say("\x82\xa0\x82\xa2"); Draw(5000, "\x82\xa0"); Draw(5001, "\x82\xa2"); Frames(3); AliceDraw::Drain(); Logs.clear(); };
+      auto clear = [] { Parts(0, 5000); Parts(0, 5001); };
+      page(); Parts(102, 9001, 0); clear(); Frames(3); AliceDraw::Drain();
+      Check(Logged("ev=gone") && !Logged("ev=shut"), "a page turned: the mark beside the text goes, the window stays, nothing is said");
+      Parts(102, 9001, 1); page(); clear(); Parts(102, 9000, 0); AliceDraw::Drain();
+      Check(Logged("ev=gone") && Logged("ev=shut"), "the picture under the text goes after it: the window is closed");
+      page(); clear(); Parts(102, 9000, 0); Frames(3); AliceDraw::Drain();
+      Check(!Logged("ev=shut"), "a picture that was out of sight already is not the window of this text");
+      Parts(102, 9000, 1); page(); Parts(102, 9000, 0); AliceDraw::Drain();
+      Check(!Logged("ev=shut"), "nothing is said while the text stands");
+      clear(); AliceDraw::Drain();
+      Check(Logged("ev=shut"), "and the window is closed when the text follows");
+      Parts(102, 9000, 1); page(); Parts(102, 9000, 0); Parts(102, 9000, 1); clear(); AliceDraw::Drain();
+      Check(!Logged("ev=shut"), "a window put away and brought back is open");
+      InterlockedExchange(&AliceDraw::On, 0); InterlockedExchange(&AliceDraw::Hide, 0); Frames(1); AliceDraw::Drain();
+    }
   }
   // 5. System 3.x: characters drawn with GDI into a screen bitmap, shown with BitBlt (a window that is never shown)
   {

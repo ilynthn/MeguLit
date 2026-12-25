@@ -71,7 +71,7 @@ const readyMissing=(p,f)=>{if(f.ready==='')return String(p?.layers||'').split('+
    profile was made with its hash, or the step failed (no seed or calibration can know the game by its hash then) */
 function hashSettled(hook){const p=hook.profile,run=targetOf(hook.target),{hash}=factsOf(hook,run);return !!p&&!!run&&hook.profileRun===run&&(hash===''||!!hash&&p.exeSha256===hash);}
 function profileSettled(hook){const e=hook.profile?.engine;return !!e&&e!=='unknown'&&hashSettled(hook);}
-const SKIP_BURST_GAP_MS=300,SKIP_BURST_SETTLE_MS=400,SKIP_BURST_MAX_HOLD_MS=800;
+const BEHIND_MS=40,SKIP_BURST_GAP_MS=300,SKIP_BURST_SETTLE_MS=400,SKIP_BURST_MAX_HOLD_MS=800;
 const QUOTE_OPEN='「『（(',QUOTE_CLOSE='」』）)';
 function splitSpeaker(raw,known){const s=String(raw||'');const t=s.replace(/^[\s　]+/,'');if(!t)return {name:'',text:s};
  const kn=n=>!!known&&typeof known.has==='function'&&known.has(n);
@@ -563,7 +563,7 @@ class HookNative{
   // The final hookError can still be in stdout when the child emits exit.
   child.on('close',failed);
   const naninovelPanels=new Map(),naninovelMenus=new Set(),streamSelections=new Map();
-  createInterface({input:child.stdout}).on('line',line=>{if(serial!==this.serial||line.length>30000)return;let m;try{m=JSON.parse(line);}catch{return;}
+  createInterface({input:child.stdout}).on('line',line=>{if(serial!==this.serial||line.length>30000)return;this.keepsUp();let m;try{m=JSON.parse(line);}catch{return;}
    // Drain diagnostics after exit, never dialogue from a retired process.
    if((child.exitCode!=null||child.signalCode!=null)&&m?.type!=='hookError')return;
    if(this.state.hookRecovering&&m?.origin==='history')return;
@@ -1341,7 +1341,9 @@ class HookNative{
      as art text and drawn translated next to the subtitle): a side-stream text waits until the dialogue line of that moment
      has arrived, then the usual "part of the current line" check drops it */
   if(!choiceOnly){const t=m.text;const at=setTimeout(()=>this.artCandidate(t),AUX_ART_DELAY_MS);at.unref?.();try{this.textEffectsFrame(m.text);}catch{}}/* 2026-11-19 (千恋＊万花 settings page: 「オオ」「テテ」 went to OCR as options) no choice candidates while the dialogue box is gone for a known reason */if(this.dialogGoneAt&&Date.now()-this.dialogGoneAt>=800){this.trace('choice aux skipped: dialogue box gone');return;}const C=this.choice||(this.choice=this.newChoiceCapture());if(/^SiglusEngine[234]$/.test(m.sourceName||''))C.noteSiglusFrame(m.text);const added=C.add(m.text,this.lastSource,this.speaker?.text);
-  this.trace('choice aux '+String(m.sourceName||'').slice(0,40)+' role='+(m.role??'')+' added='+JSON.stringify(added)+' text='+JSON.stringify(String(m.text).slice(0,80)));
+  /* a game that writes everything again in every picture sends the same texts back all the time: one record each */
+  const told=this.auxTold||(this.auxTold=[]),again=told.includes(m.text);if(!again&&told.push(m.text)>12)told.shift();
+  if(added.length||!again)this.trace('choice aux '+String(m.sourceName||'').slice(0,40)+' role='+(m.role??'')+' added='+JSON.stringify(added)+' text='+JSON.stringify(String(m.text).slice(0,80)));
   /* #1143 (euphoria HD, every engine): the stream taken as the dialogue drew the options of a choice screen together, other streams drew
      them apart; the "line" is the options: it is taken back from the reader and the pieces go to the choice detector */
   {const now=this.now();this.auxRecent=(this.auxRecent||[]).filter(x=>now-x.at<800);this.auxRecent.push({text:String(m.text),at:now});
@@ -2570,6 +2572,9 @@ class HookNative{
      and the font names and paths of its code page calls passed for labels. An engine that reports its page's clear has not reported this one */if(EngineLines.standing(this)||this.textPath?.kemco?.speaks===true||this.lineStands()){L.labels.clear();return false;}
   if(!this.lastSource||!this.lastSourceAt||now-this.lastSourceAt<12000||L.labels.size<3)return false;/* 2026-11-13 (Summer Pockets: the choice screen is silent too, its menu labels changed): a choice screen OCR still finds is not leaving */if(this.choice?.active)return false;
   this.trace('left dialogue screen: stream silent '+Math.round((now-this.lastSourceAt)/1000)+'s, labels='+JSON.stringify([...L.labels].slice(0,5)));
+  /* the reader is empty now, so the line drawn again after it is not "the current line again" (2026-12-25, Wolf RPG: the save menu closed over a line
+     and the line stood there without its translation for good) */
+  this.pageText?.reset();
   this.lastSource='';this.lastSourceAt=0;this.sentencePieces?.reset();L.labels.clear();this.clearChoices('left dialogue screen');
   this.notify({hookSource:'',hookSpeaker:'',hookSourceOrigin:'leave',hookSequence:(this.state.hookSequence||0)+1,hookMessage:'游戏离开对话界面，已清空阅读器'});return true;}catch{return false;}}
  /* a menu/title label: letters, at most 24 chars or 4 words, no sentence end */
@@ -2589,6 +2594,8 @@ class HookNative{
  placedHidden(raw,info){const text=String(raw||'').replace(/\u001f/g,'\n').replace(/\n/g,''),f=HookNative.flat(text);if(!f||f.length<2)return;const covered=g=>(this.recentSources||[]).some(s=>s.includes(g)||g.includes(s)),seen=()=>covered(f);if(seen()){if(Array.isArray(info?.rects)&&info.rects.length)this.lastDialogRects=info.rects;return;}/* 2026-12-22 source.textPath: the page is the line and gives it once typed out; its typewriter's halves are no lines of their own */if(require('./rpgm-source.cjs').owns(this,this.textPath))return;if((this.placedWait||(this.placedWait=new Map())).has(f))return;
   {const held=this.takePageHeld?.(f);if(held){this.deliverSource(held.text,held.origin,'',0,held.authority);return;}}
   const serial=this.serial,t=setTimeout(()=>{this.placedWait.delete(f);if(serial!==this.serial||seen())return;const B=this.hiddenBatch||(this.hiddenBatch={items:[],timer:null});B.items.push({text,rects:info?.rects||null,drawn:String(info?.id||'').startsWith('krkr:'),gone:info?.gone});clearTimeout(B.timer);B.timer=setTimeout(()=>{/* 2026-12-25 (TyranoScript, a line typed for 1.6 s whose source came 0.27 s after the last character): the source can come while the batch waits; what it carried is not delivered again, cut short. 2026-12-25 (Dark Blue, skipped up to its options): a line the game has cleared again by now is not the page either, it was read out over the options */const items=B.items.splice(0).filter(i=>i.gone?.()!==true&&!covered(HookNative.flat(i.text)));if(serial!==this.serial||!items.length)return;const boxed=items.filter(i=>Array.isArray(i.rects)&&i.rects.length);if(items.length>=2&&boxed.length===items.length&&items.every(i=>!HookNative.interleaved?.(i.text,Profiles.get(this.profile,'choice.contentInterleave',false)===true))&&HookNative.choiceShape(items,this.lastDialogRects)){this.trace('placement lines without a source line, taken as '+items.length+' options');try{this.onHiddenChoices?.(items);}catch{}return;}for(const i of items){if(Array.isArray(i.rects)&&i.rects.length)this.lastDialogRects=i.rects;this.trace('placement line without a source line, delivered from the placement chars='+HookNative.flat(i.text).length);/* r34: 4 of the 8 misses were script lines delivered from the placement, which never went through the pairing (no patch-text); they do now */try{this.originalTextFor(i.text);}catch{}this.deliverSource(i.text,'placement','',0,i.drawn&&DrawnPieces.of(this,ENGINE_DRAW)?ENGINE_DRAW:undefined);}},200);B.timer.unref?.();},450);t.unref?.();this.placedWait.set(f,t);if(this.placedWait.size>16){const k=this.placedWait.keys().next().value;clearTimeout(this.placedWait.get(k));this.placedWait.delete(k);}}
+ /* what the bridge sent is handled in one turn of the event loop for as long as more of it waits. Past BEHIND_MS no frame has been painted since the turn began: behind */
+ keepsUp(){if(!this.turnAt){this.turnAt=performance.now();setImmediate(()=>{this.turnAt=0;this.behind=false;});}this.behind=performance.now()-this.turnAt>BEHIND_MS;}
  giveWay(ms){this.send({type:'engineGiveWay',ms:Math.max(0,Math.min(10000,Number(ms)||3000))});}
  setScriptModel(scripts){
   if(this.state?.hookScriptReading)this.notify({hookScriptReading:false,hookScriptFields:null});
@@ -2714,7 +2721,7 @@ class HookNative{
     text=sp.text;
    }
   }
-  if(!engine&&!nativeLine&&this.flowPage)engine='nvl';
+  const flowed=!engine&&!nativeLine&&this.flowPage;if(flowed)engine='nvl';
   const nextSpeaker=(named||packet?.conflict) && row.text===this.state.hookSource && row.id!==this.state.hookScriptId && row.speaker!==this.state.hookSpeaker;
   const wasUnidentified=this.state.hookSourceOrigin==='naninovel-ui'&&
    require('./profiles/engines/naninovel.cjs').unidentifiedDebate(this.state,this.state.hookSource);
@@ -2797,7 +2804,10 @@ class HookNative{
   if(packet?.labels.length)this.showScriptOptions(packet.labels);
   if(authority?.streamSelection)authority.streamSelection.shownSequence=this.state.hookSequence;
   this.il2cppShown=require('./unity-il2cpp-source.cjs').tagged(authority)?{authority,sequence:this.state.hookSequence}:null;
-  if(!engine&&!nativeLine&&(origin||'live')==='live')this.layoutLine(text);
+  /* 2026-12-25 (3days（三天）, first start): VNDB calls that game a full-screen one, so its lines went out as a flow page and nobody asked here who
+     draws them: pieces of a sentence and their translations stood across the game's own text until its layout was known. A guess about the page
+     says nothing about the drawing: in a game nobody calibrated the question is asked all the same */
+  if((!engine||flowed&&String(this.profile?.layers||'').split('+').includes('engine-uncalibrated'))&&!nativeLine&&(origin||'live')==='live')this.layoutLine(text);
  }
  /* #141 (CLANNAD: a bare name sent as its own string, with no brackets, before the 「…」 line). A short name-like line
     followed within 2 s by a quoted line is a name candidate; the second time it happens the name is learned, so from then
@@ -2997,7 +3007,7 @@ class HookNative{
  engineDrawProfile(){let p=this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile;
   /* a seed or a calibration may still come in with the exe's hash: nothing is changed in the game before */
   if(Profiles.get(p,'draw.glyphWatch',false)===true&&!hashSettled(this))p=Profiles.apply(p,{draw:{glyphWatch:false}},'exe-unknown-yet');
-  {const learned=require('./engine-learned.cjs').lines(this);if(learned.length&&(Profiles.get(p,'draw.glyphWatch',false)===true||Profiles.get(p,'draw.engineBody',false)===true))p={...p,draw:{...p.draw,learned}};}
+  {const learned=require('./engine-learned.cjs').lines(this);if(learned.length&&['draw.glyphWatch','draw.engineBody','draw.artemisLines'].some(k=>Profiles.get(p,k,false)===true))p={...p,draw:{...p.draw,learned}};}
   const want=Profiles.get(p,'draw.sourceHide',0);
   if(want>0){const mask=this.sourceHideWanted(p),was=this.sourceHideSent;this.sourceHideSent=mask;
    /* the engine stops leaving the dialogue undrawn: a message it is typing is the game's from here on (core/engine-body.cjs untype) */
@@ -3109,7 +3119,7 @@ class HookNative{
     view:()=>D.viewOf(exe)||[Math.round(Number(this.windowState?.clientWidth)||0),Math.round(Number(this.windowState?.clientHeight)||0)],
     emit:rec=>{if(!now.ready&&/ n=[1-9]/.test(rec)&&!/ role=/.test(rec)){now.ready=true;this.drawSync();}this.charRects(rec);},
     choices:menu=>{now.choices=menu;this.notify({hookChoices:menu&&{...menu,at:this.now()}});},
-    buttons:at=>this.emit({type:'hookButtons',...at}),
+    buttons:at=>this.emit({type:'hookButtons',...at}),shut:()=>this.emit({type:'hookWindowShut'}),
     say:(text,spans)=>this.emitSource(this.originalTextFor(text),'live','alicesoft',0,spans?.length?{colorSource:{text,spans}}:undefined),
     keep:text=>require('./engine-learned.cjs').keep(this,'alicesoft',text),
     script:()=>D.scriptOf(require('node:path').dirname(exe)),none:off,

@@ -196,6 +196,13 @@ test('按下以后过 1.1 秒游戏才清页：旧句也留到新句来；没有
  assert.deepEqual(r.frames.filter(f=>!f.chars.length).map(f=>f.t),[],'有几帧是空的 '+summary(r.frames));
  const idle=await run([],false);assert.ok(idle.frames.filter(f=>f.t>1140+110).every(f=>!f.chars.length),'框收起时旧句不该留着 '+summary(idle.frames));
 });
+/* ランス03（兰斯03）：按下以后切场景，框和字一起收，上一句还在背景上留了 0.2 秒 */
+test('按下以后游戏连框一起收：上一句跟着走，不在背景上多留',{timeout:60000},async t=>{
+ const own=(...lines)=>({...page(...lines),ownRows:false});
+ const r=await record(t,{profile:Profiles.profileFor({engine:'system4',exe:'game.exe'}),typewriter:true,before:ALONE,steps:[PRESS,[40,gone('g:2',TWO)],[40,own()],[45,{type:'textPlaceOver'}]],run:500});if(!r)return;
+ assert.ok(r.frames[0].chars.length,summary(r.frames));
+ const last=r.frames.findLast(f=>f.chars.length).t;assert.ok(last<=45+50,'字留到 '+last+' 毫秒 '+summary(r.frames));
+});
 /* 2026-12-25 云端实测（NeXAS）：没有人按，游戏自己清页，43 毫秒后又画出同一句，阅读层的字没了 96 毫秒。别的引擎隔到 130 毫秒 */
 for(const typewriter of [true,false])test(`游戏自己清掉又画出同一句：字、注音、译文一帧不断（打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
  const own=(...lines)=>page(...lines),half=[...FOUR].slice(0,16).join(''),before=[[0,line('g:7',FOUR,200)],[0,own(row('g:7',FOUR,200))],[5,source(FOUR,2)]];

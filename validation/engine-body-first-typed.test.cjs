@@ -44,3 +44,15 @@ test(name,{skip:!chromium&&'playwright-core unavailable',timeout:60000},async t=
   for(const s of seen)for(const f of s.frames)assert.ok(!/[お兄朝]/.test(f),s.name+' 闪出上一句：'+f);
  }finally{await browser.close();}
 });
+/* 3days（三天）首次启动：VNDB 说它是整屏文字，台词按整页那条路送出去，谁也没问这一句归谁画，碎字和碎片的译文叠在游戏自己的字上 */
+test('没学会之前只留游戏的原文，VNDB 说是整屏文字的也一样；藏住第一句才接手',async t=>{
+ const seed=Profiles.profileFor({exe:'D:/g/old.exe'}),g=live(t,seed,{client:[800,600]}),h=g.hook,run=h.constructor.runOf(424243,'1');
+ h.setProfile({...seed,vndbLayout:'nvl'},{exe:'D:/g/old.exe'},run);h.identity=run;h.windowState={bound:true,clientWidth:800,clientHeight:600};
+ const wait=()=>new Promise(r=>setTimeout(r,700)),mine=()=>h.state.hookGameDraws!==true,nvl=()=>h.profile={...h.profile,vndbLayout:'nvl'};
+ assert.equal(h.flowPage,true);
+ h.deliverSource('こんなところで！！','live');assert.equal(mine(),false,'还在学');await wait();
+ h.learnEngine('gdi');B.ready(h,'gdi',true);nvl();g.place.profile=h.profile;h.hidingWanted=true;h.enabled=true;assert.equal(h.flowPage,true);
+ B.receive(h,record('shown',1,'リョウ、どこにいるの。'));h.deliverSource('リョウ、どこにいるの。','live');assert.equal(mine(),false,'刚认出来，这一句还是游戏画的');await wait();
+ [...NEXT].forEach((c,i)=>B.receive(h,record('typing',2,c,i)));B.receive(h,record('body',2,NEXT));h.deliverSource(NEXT,'live');assert.equal(mine(),true,'藏住的第一句');await wait();
+ h.deliverSource('もう朝だった。','live');assert.equal(mine(),true,'以后照常');
+});
