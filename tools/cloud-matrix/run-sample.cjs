@@ -332,8 +332,8 @@ async function choice(p) {
 }
 /* Ten lines in a row turned like a player does, with every frame of the reader page watched */
 /* One turn of the page, looked at 60 times a second: letters that stay must not leave for even one picture, and between two pages the box may not stand empty
-   for more than 80 ms. By pictures of the screen where the machine takes them fast enough; elsewhere by the page's own frames and the shape of MeguLit's window. */
-const PAGE = { take: async () => { try { return JSON.parse(await cdp('/reader/', 'window.__cloudSteady.take()', 5000)); } catch { return []; } } }, WATCH = 2600;
+   for more than two frames. By pictures of the screen where the machine takes them fast enough; elsewhere by the page's own frames and the shape of MeguLit's window. */
+const PAGE = { take: async () => { try { return JSON.parse(await cdp('/reader/', 'window.__cloudSteady.take()', 5000)); } catch { return []; } } }, WATCH = 2600, EMPTY = 34; // two frames
 async function watch(g, letters, o, hwnd) { // letters in page coordinates; false: nothing to look at
   if (!letters.length) return false; const top = Math.min(...letters.map(a => a[2])) + o[1], end = Math.max(...letters.map(a => a[2] + a[4])) + o[1], h = median(letters.map(a => a[4])), y = Math.max(g.client[1], Math.round(top - h * 2)), Y = Math.min(g.client[1] + g.client[3], Math.round(end + h * 5));
   return desk('watch', g.client[0], y, g.client[2], Y - y, WATCH, hwnd);
@@ -352,7 +352,7 @@ async function turn(p, go) {
     const set = turnOf.plan(was, now), steps = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b), step = steps[steps.length >> 1], fast = step <= 17.5 && steps[Math.floor(steps.length * .9)] <= 25;
     const A = await pictures(set, o, times), B = turnOf.merge(states, windows, set), T = { line: q.text.slice(0, 16), same: set.same, by: fast ? 'screen' : 'page', step: Math.round(step * 10) / 10 }, of = f => set.same ? { blinks: turnOf.blinks(f).map(({ t, ...b }) => ({ at: Math.round(t - times[0]), ...b })) } : { gap: turnOf.gap(f) };
     T.screen = of(A); T.page = of(B); const s = T[T.by]; if (set.same) T.blinks = s.blinks.length ? s.blinks : T.screen.blinks; /* a slow camera may miss one, but what it saw was there */ else T.gap = s.gap ?? T.page.gap;
-    (R.turns ||= []).push(T); if (T.blinks?.length || T.gap > 80) { log('turn', T); if (R.turns.filter(x => x.shot).length < 6) { const at_ = T.blinks?.length ? T.blinks[0].at : A.find((f, i) => i && !f.old.some(Boolean))?.t - times[0]; if (at_ >= 0) { const k = times.findIndex(t => t - times[0] >= at_ - 1); await desk('pick', Math.max(0, k), 'turn-now'); T.shot = await shot(T.blinks?.length ? 'blink' : 'empty', { frame: 'turn-now' }); } } }
+    (R.turns ||= []).push(T); if (T.blinks?.length || T.gap > EMPTY) { log('turn', T); if (R.turns.filter(x => x.shot).length < 6) { const at_ = T.blinks?.length ? T.blinks[0].at : A.find((f, i) => i && !f.old.some(Boolean))?.t - times[0]; if (at_ >= 0) { const k = times.findIndex(t => t - times[0] >= at_ - 1); await desk('pick', Math.max(0, k), 'turn-now'); T.shot = await shot(T.blinks?.length ? 'blink' : 'empty', { frame: 'turn-now' }); } } }
   } catch (e) { log('turn', e.message); } return q;
 }
 async function steady(p) {
@@ -465,7 +465,7 @@ function judge() {
   if (R.backlog?.over?.drawn > .01 && R.backlog.over.share >= .3) why('log-overlap', JSON.stringify(R.backlog.over));
   if (R.backlog?.line) { const b = R.backlog.line; if (b.ruby[0] && !b.ruby[1] || b.cn[0] && !b.cn[1]) why('log-line-bare', JSON.stringify(b)); }
   if (R.steady) { const s = R.steady; if (s.retyped.length) why('twitch-retyped', `${s.retyped.length} in ${s.lines} lines, ${s.retyped[0].gap} ms`); if (!s.sizes.length && s.across?.length) why('twitch-size', `${s.across.length}: ${s.across[0].from} > ${s.across[0].to} (readings of like lines)`); if (s.sizes.length) why('twitch-size', `${s.sizes.length}: ${s.sizes[0].c} ${s.sizes[0].from} > ${s.sizes[0].to}${s.sizes[0].reading ? ' (reading)' : ''}`); }
-  if (R.turns) { const b = R.turns.filter(t => t.blinks?.length), e = R.turns.filter(t => t.gap > 80), by = [...new Set(R.turns.map(t => t.by))].join('+'); if (b.length) why('turn-blink', `${b.length}/${R.turns.filter(t => t.same).length} turns, ${Math.max(...b.flatMap(t => t.blinks.map(x => x.ms)))} ms, by ${by}`);
+  if (R.turns) { const b = R.turns.filter(t => t.blinks?.length), e = R.turns.filter(t => t.gap > EMPTY), by = [...new Set(R.turns.map(t => t.by))].join('+'); if (b.length) why('turn-blink', `${b.length}/${R.turns.filter(t => t.same).length} turns, ${Math.max(...b.flatMap(t => t.blinks.map(x => x.ms)))} ms, by ${by}`);
     if (e.length) why('turn-empty', `${e.length}/${R.turns.filter(t => !t.same).length} turns, ${median(e.map(t => t.gap))} ms, game alone ${R.ownGap ?? '?'}, by ${by}`); }
   if (R.buttons?.some(b => b.kept)) why('button-dead', R.buttons.filter(b => b.kept).map(b => b.name).join(' '));
   if (R.word && !R.word.popup) why('word-dead'); if (R.word && !R.word.sameLine) why('word-click-advanced'); if (R.stuck) why('stuck'); if (R.lost && L.length < 4) why('walk-lost');
@@ -519,14 +519,15 @@ function finish() {
       prev = p.text; await advance(p); await sleep(900);
     }
     say('steady'); p = await steady(await settle(prev, 3500)); prev = p.text; if (!isChoice(p)) await advance(p);
-    say('pages'); let stuck = 0;
+    say('pages'); let stuck = 0, turning = 0;
     for (let i = 0; i < (S.pages || 40) && left() > 2.5 * 60000; i++) {
       p = await nextLine(prev, 3500); if (R.lost) break; read.add(p.text); if (isChoice(p)) { await choice(p); if (R.choices.length >= 3) break; prev = ''; stuck = 0; continue; }
       if (p.text === prev || !p.text) { missed++; if (++stuck === 2) { const g = await game(); if (g) { await front(g); if (S.whenStuck) for (const s of S.whenStuck) await step(s); else await desk('key', VK.enter); } } if (stuck === 3) { // maybe options MeguLit did not see as options: the player's way, point at one and click
         await shot('stuck'); scans = 0; tried.length = 0; const g = await game(), was = p.text; if (g && S.options) { const q = await probe(); log('options', q.cls, q.cn, q.extras.map(e => [e.c, e.t])); if (!optionsOf(q).length) why('choice-unread'); await shot('options', { box: g.client }); await at(g, ...S.options); p = await settle(was, 4000); R.choices.push({ items: [], unread: true, taken: p.text !== was }); stuck = 0; prev = ''; delete S.options; continue; } if (g && await pressButton(g)) { p = await settle(was, 4000); const taken = !!p.text && p.text !== was; const options = asOptions(lit); R.choices.push({ items: [], unread: options, taken, lit }); await shot('stuck-clicked', { box: g.client }); if (taken) { if (options) why('choice-unread'); stuck = 0; prev = ''; continue; } }
       } if (stuck > 5) { R.stuck = true; break; } } else stuck = missed = 0;
       if (S.buttons?.length && rows(p) >= 3) { await pressOwn(p); p = await probe(); }
-      if (i % 10 === 5) p = await inspect(100 + i, prev); prev = p.text; const gone = !(await advance(p)); if (gone) throw new Stop('game-exited', 'while turning pages'); await sleep(500);
+      if (i % 10 === 5) p = await inspect(100 + i, prev); prev = p.text; let went = true; const few = (R.turns?.length || 0) < 8 && turning++ < 14; // a film or a menu took the turns meant for this
+      if (few) { if (turning === 1) await cdp('/reader/', STEADY, 5000).catch(() => 0); p = await turn(p, async () => (went = await advance(p)) ? nextLine(prev, 3500) : p); } else went = await advance(p); if (!went) throw new Stop('game-exited', 'while turning pages'); await sleep(500);
     }
     p = await settle('', 2500); for (let i = 0; i < 4 && [...p.text].filter(c => /[ぁ-んァ-ヶ一-龠]/.test(c)).length < 8 && !isChoice(p); i++) { const was = p.text; await advance(p); p = await nextLine(was, 3500); } // 「……」 is too little to see come and go
     if (R.stuck && body(p) && p.text !== prev) R.stuck = false; /* a film, over by now */ say('log'); const up = await lineUp(p); if (!up && R.stuck) { R.stuck = false; log('stuck without a line: a title or a film'); } if (!WALK) { if (up) await backlog(p); else unjudged('log'); } /* RPG Maker has none */ p = await probe(); say('close MeguLit'); await leaveMeguLit(p);
