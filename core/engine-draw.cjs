@@ -334,6 +334,8 @@ class UiTracker{
  /* returns the art-text messages to apply now; `later` gets the removals of a replaced snapshot once it is complete */
  feed(rec,later=()=>{}){
   const role=rec.role||'system',id=String(rec.id||''),group=role+':'+(id.includes(':')?id.split(':')[0]:''),line=Number(rec.line)||0,out=[];
+  /* gone=1: the engine says this group's text left the screen with the frame it shows now; nothing to wait for, no fade (2026-12-25) */
+  if(rec.gone===true){const ids=this.groups.get(group)?.ids||[];this.groups.set(group,{line,ids:new Set()});for(const k of ids){this.items.delete(k);out.push({type:'artText',id:k,visible:false,gone:true});}return out;}
   const g=this.groups.get(group);
   if(!g||g.line!==line){const was=g?g.ids:new Set();this.groups.set(group,{line,ids:new Set()});
    if(was.size)this.defer(()=>{const now=this.groups.get(group);const gone=[...was].filter(k=>!now||!now.ids.has(k));for(const k of gone)this.items.delete(k);if(gone.length)later(gone.map(k=>({type:'artText',id:k,visible:false})));});}

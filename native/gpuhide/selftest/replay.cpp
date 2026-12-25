@@ -89,7 +89,9 @@ bool ReadTape(std::istream &in, ReplayInput &tape) {
   case 'P':
    if (!(in >> c.height >> c.bw >> c.bh >> flag) || !Coordinate(c.height, 1000000)) return false;
    break;
-  case 'M': case 'B': case 'N': if (!(in >> flag)) return false; break;
+  case 'H': { PictureHop &h = c.hop; if (!(in >> target >> texture >> h.left >> h.top >> h.right >> h.bottom >> h.x0 >> h.y0 >> h.x1 >> h.y1 >> h.dstH) || h.dstH > MaxDimension) return false;
+   for (float v : {h.left, h.top, h.right, h.bottom, h.x0, h.y0, h.x1, h.y1}) if (!Coordinate(v, 1000000)) return false; h.dst = Key(texture); break; }
+  case 'M': case 'B': case 'N': case 'A': if (!(in >> flag)) return false; break;
   case 'O': break;
   default: return false;
   }
@@ -128,6 +130,8 @@ std::string Run(const ReplayInput &tape) {
   case 'M': learner.readOnly = c.flag; break;
   case 'B': learner.bodyRecheck = c.flag; break;
   case 'N': learner.drawBatches = c.flag; break;
+  case 'A': learner.SetPageAdds(c.flag); break;
+  case 'H': learner.AddHop(c.rt, c.hop); break;
   case 'O': learner.Off(); break;
   }
  }

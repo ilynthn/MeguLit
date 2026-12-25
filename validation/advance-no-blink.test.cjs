@@ -49,6 +49,8 @@ async function record(t,{profile,typewriter,before,steps,run=900}){
 /* what changed from one frame to the next: ms:characters/readings/translation */
 const summary=f=>f.map(x=>`${x.t}:${x.chars.length}/${x.ruby.length}/${x.tr}`).filter((s,i,a)=>!i||s.replace(/^-?\d+/,'')!==a[i-1].replace(/^-?\d+/,'')).join('  ');
 const profiles={kirikiri:()=>Profiles.profileFor({engine:'kirikiri',exe:'game.exe'}),bgi:()=>Profiles.profileFor({engine:'bgi',exe:'BGI.exe'}),gpu:()=>Profiles.profileFor({engine:'未知引擎',exe:'game.exe',layoutReady:true})};
+/* every one of these is the player going on */
+const PRESS=[10,{type:'readerInput',complete:true}];
 const START=[[0,line('g:1',ONE,200)],[0,page(row('g:1',ONE,200))],[5,source(ONE,1)],[900,line('g:2',TWO,250)],[0,page(row('g:1',ONE,200),row('g:2',TWO,250))],[5,source(TWO,2)]];
 const cases={
  /* the page goes on: the glyph layer's report without a place, then the page with the new row (as recorded) */
@@ -85,8 +87,53 @@ function steady(r,stays){
 }
 const runs=[['gpu',true,Object.keys(cases)],['bgi',true,['清空后整页重报','换页，位置先到']],['kirikiri',true,['清空后整页重报','换页，位置先到']],['kirikiri',false,['换页']]];
 for(const [engine,typewriter,names] of runs)for(const name of names)test(`推进一句不闪：${name}（${engine}，打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
- const r=await record(t,{profile:profiles[engine](),typewriter,before:START,steps:cases[name]});if(r)steady(r,!name.startsWith('换页'));
+ const r=await record(t,{profile:profiles[engine](),typewriter,before:START,steps:[PRESS,...cases[name]]});if(r)steady(r,!name.startsWith('换页'));
 });
 for(const typewriter of [true,false])for(const [name,steps] of Object.entries(lineCases))if(typewriter||name!=='一句换一句，报没了')test(`推进一句不闪：${name}（打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
- const r=await record(t,{profile:Profiles.profileFor({}),typewriter,before:LINE,steps});if(r)steady(r,false);
+ const r=await record(t,{profile:Profiles.profileFor({}),typewriter,before:LINE,steps:[PRESS,...steps]});if(r)steady(r,false);
+});
+
+/* 2026-12-25, KiriKiri and TyranoScript as recorded: the game empties its page and says nothing for about 0.2 s, then the next sentence comes.
+   Where a next sentence is sure to come (the player pressed, or the game goes on by itself) the last one waits for it, 300 ms at most, and every
+   sign that none comes takes it away at once. */
+const gone=(id,text)=>({type:'textPlace',id,gone:true,text});
+const NEXT=[[200,source(FOUR,9)],[214,line('g:7',FOUR,200)],[215,page(row('g:7',FOUR,200))]];
+const CLEAR=[[20,gone('g:2',TWO)],[21,page()]];
+/* the last page came without a press: autoplay */
+const AUTO=[[0,line('g:1',ONE,200)],[0,page(row('g:1',ONE,200))],[5,source(ONE,1)],[1300,gone('g:1',ONE)],[0,page()],[60,line('g:2',TWO,200)],[0,page(row('g:2',TWO,200))],[5,source(TWO,2)]];
+const ALONE=[[0,line('g:2',TWO,200)],[0,page(row('g:2',TWO,200))],[5,source(TWO,2)]];
+const slow=(name,before,steps,check)=>{for(const engine of ['kirikiri','gpu'])test(`${name}（${engine}）`,{timeout:60000},async t=>{
+ const r=await record(t,{profile:profiles[engine](),typewriter:false,before,steps,run:1100});if(!r)return;
+ const say=summary(r.frames),[first,...rest]=r.frames,old=new Set(first.chars);assert.ok(old.size>=14&&first.tr,'前一句和译文在屏幕上 '+say);
+ const lines=rest.map(f=>({t:f.t,old:f.chars.filter(c=>old.has(c)).length,fresh:f.chars.filter(c=>!old.has(c)).length,tr:f.tr}));
+ for(const f of lines){assert.ok(!f.old||!f.fresh,f.t+' 毫秒两句叠在一起 '+say);assert.ok(f.old||f.tr!==first.tr,f.t+' 毫秒旧译文还在，日文已经走了 '+say);}
+ check(lines,say,old.size);
+});};
+const follows=(lines,say)=>{const last=lines.findLast(f=>f.old).t,next=lines.find(f=>f.fresh)?.t;assert.ok(next>last&&next-last<=75,'空了 '+(next-last)+' 毫秒 '+say);};
+const leaves=(from,to)=>(lines,say,size)=>{const last=lines.findLast(f=>f.old===size)?.t??0;assert.ok(last>=from&&last<=to,'旧句到 '+last+' 毫秒 '+say);assert.ok(lines.filter(f=>f.t>to+40).every(f=>!f.old&&!f.fresh),'之后是空的 '+say);};
+slow('玩家点了，200 毫秒才来新句：不空',ALONE,[PRESS,...CLEAR,...NEXT],follows);
+slow('自动播放，200 毫秒才来新句：不空',AUTO,[...CLEAR,...NEXT],follows);
+slow('点了，300 毫秒没有新句：收走',ALONE,[PRESS,...CLEAR],leaves(270,400));
+slow('没人点也不是自动播放：当帧就收',ALONE,CLEAR,leaves(0,110));
+slow('清掉的一瞬间才报来点击：照样留到新句',ALONE,[...CLEAR,[21,PRESS[1]],...NEXT],follows);
+for(const [what,m] of Object.entries({'对话框收起':{type:'dialogScene',dialogVisible:false},'引擎说这一页撤了':{hookSource:'',hookSpeaker:'',hookSourceOrigin:'page-retired',hookSourceRuby:[],receivedText:false,hookSequence:3},'游戏自己又画出原文':{type:'textPlace',visible:true,text:TWO},'回想或菜单打开':{type:'artText',menuOpen:true},
+ '选项出现':{type:'textPlaceExtra',client:[1088,640],items:[{id:1,kind:'o',text:'はい',rects:at('はい',420)}]}}))
+ slow('点了，'+what+'：当帧就收',ALONE,[PRESS,...CLEAR,[90,m]],(lines,say,size)=>{const last=lines.findLast(f=>f.old===size)?.t??0;assert.ok(last>=60&&last<=90+70,'旧句到 '+last+' 毫秒 '+say);});
+
+/* 2026-12-25, about 0.2 s a sentence up to a choice: the text of a sentence the game has already taken away came after the options, and its
+   translation stood under them. A translation goes with its Japanese: one that is off the page is for the log only. */
+const FAST='もう一度だけ振り返った。';
+const OPTIONS=[{type:'textPlaceExtra',client:[1088,640],items:['はい','いいえ'].map((text,i)=>({id:i+1,kind:'o',text,rects:at(text,380+i*50)}))},{hookChoices:{items:['はい','いいえ'].map((text,i)=>({text,x0:200,y0:380+i*50,x1:300,y1:410+i*50})),sw:1088,sh:640}}];
+const passing=(id,text,from,paged)=>[[from,line(id,text,200)],...(paged?[[from+1,page(row(id,text,200))]]:[]),[from+90,gone(id,text)],...(paged?[[from+91,page()]]:[])];
+for(const paged of [true,false])for(const [what,late] of Object.entries({'最后一句':FAST,'再前一句':THREE}))test(`快速点到选项，${what}的文字晚到：只进记录，译文不留在选项下面（${paged?'整页':'单句'}）`,{timeout:60000},async t=>{
+ const before=paged?ALONE:[[0,line('g:2',TWO,200)],[5,source(TWO,2)]];
+ const steps=[PRESS,[20,gone('g:2',TWO)],...(paged?[[21,page()]]:[]),...passing('g:3',THREE,60,paged),...passing('g:4',FAST,200,paged),[330,OPTIONS[0]],[331,OPTIONS[1]],[430,source(late,5)]];
+ const r=await record(t,{profile:profiles.kirikiri(),typewriter:false,before,steps,run:1900});if(!r)return;
+ const say=summary(r.frames);
+ assert.ok(r.frames[0].tr,'前一句的译文在 '+say);
+ assert.deepEqual(r.frames.filter(f=>f.t>400&&f.tr).map(f=>f.t+':'+f.tr),[],'选项下面有译文 '+say);
+});
+test('同样的话又说一遍：这次画在页上，照样有译文',{timeout:60000},async t=>{
+ const r=await record(t,{profile:profiles.kirikiri(),typewriter:false,before:ALONE,steps:[PRESS,[20,gone('g:2',TWO)],[21,page()],[60,source(TWO,3)],[120,line('g:3',TWO,200)],[121,page(row('g:3',TWO,200))]],run:1500});if(!r)return;
+ const say=summary(r.frames);assert.ok(r.frames.at(-1).tr&&r.frames.at(-1).chars.length>=14,say);
 });
