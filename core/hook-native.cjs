@@ -51,7 +51,7 @@ const HOOK_BLOCKED_NOTICE={
  en:'MeguLit was denied access to the game, possibly by security software. Allow MeguLit there and it connects on its own; no need to restart the game.',
  ja:'MeguLit がゲームへのアクセスを拒否されました。セキュリティソフトにブロックされている可能性があります。セキュリティソフトで MeguLit を許可すると自動で接続します。ゲームの再起動は不要です',
 };
-const HOOK_RETRY_MAX=6,HOOK_ATTACH_GRACE_MS=45000,OCR_LINE_SETTLE_MS=500,OCR_LINE_MAX_BLOCKS=4,OCR_LINE_QUIET_MS=5000,OCR_LINE_REPEAT_MS=60000,OCR_LINE_STALE_MS=60000,OCR_LINE_HOLD_MS=6000,OCR_LINE_EMPTY_MS=1500;
+const HOOK_RETRY_MAX=6,HOOK_ATTACH_GRACE_MS=45000,OCR_LINE_SETTLE_MS=500,OCR_LINE_MAX_BLOCKS=4,OCR_LINE_QUIET_MS=5000,NAME_WAIT_MS=700,OCR_LINE_REPEAT_MS=60000,OCR_LINE_STALE_MS=60000,OCR_LINE_HOLD_MS=6000,OCR_LINE_EMPTY_MS=1500;
 const OCR_NOTICE=Symbol('confirmed OCR notice');
 /* a run: one game process, its id and start time. Every fact and every profile is kept with the run its producer saw (the bridge's
    for the engine it names, the reader's for the exe hash and the profiles it sets), so they meet whatever the order, and one run's
@@ -380,7 +380,7 @@ class HookNative{
   this.pageText=null;
   this.pageSaidSame=false;
   this.hookRecent=[];
-  this.recentSources=[];
+  this.recentSources=[];this.wordsDrawn=[];this.storySaid=false;clearTimeout(this.askedName?.timer);this.askedName=null;
   this.loopGuard=null;
   this.pageQueue=null;
   this.advanceTimes=[];
@@ -1321,7 +1321,7 @@ class HookNative{
  utageMarkup(m){return this.profile?.source?.utageMarkup===true&&typeof m?.text==='string'&&m.text.includes('<')?{...m,text:require('./utage-text.cjs').utageMarkup(m.text)}:m;}
  /* the dialogue stream is a Switch Unity setter hooked by the emulator's generic scan (unityStream, …:JIT:YUZU) */
  emulatorUnityDialogue(){const c=String(this.dialogueCode||'');return c.endsWith(':JIT:YUZU')&&unityStream(this.dialogueHook,c);}
- auxText(m){m=this.utageMarkup(m);if(this.sadisticPage&&['TextOutA','NNNhook'].includes(m.sourceName)&&this.sadisticPage.isRedraw(m.text))return;/* #1248 names, choices and side lines carry no rich-text markup either */let text=this.stripHookAnnotations(m.text);if(typeof text==='string'&&text.includes('<'))text=require('./rich-text.cjs').stripRichTextInJapanese(text);/* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: TextRender's side copy keeps KiriKiri inline commands (%n;あの瞬間の…), so it never matched the line already said and two narration lines went to choice locate */if(typeof text==='string'&&/[%#]/.test(text))text=require('./language-tracks.cjs').inlineCommands(text);if(!text?.trim())return;if(text!==m.text)m={...m,text};/* draw.cs2Plane: the dialogue is the text plane's stream, the select records still come on the script's */if(m.sourceName==='EmbedCS2'&&this.profile?.draw?.cs2Plane===true&&Profiles.get(this.profile,'choice.selectRecords',false)===true&&this.selectRecord(m.text))return;this.auxPage(m);this.noteAuxName(m.text);if(this.pastScreenAux(m.text))return;{const sp=splitSpeaker(m?.text,this.knownSpeakers);if(sp.name&&!sp.text.trim()){/* a name drawn just after a line is that line's (noteAuxName), not the next one's */if(!(this.now()-(this.lastSourceAt||0)<AUX_NAME_LATE_MS))this.speaker={text:sp.name,at:this.now()};this.noteSpeaker(sp.name);return;}}/* 2026-11-15 (沙耶の唄, user: 「ocr遮挡又出来了」): the dialogue hook sends each line on two thread contexts; the one not selected
+ auxText(m){{const f=HookNative.flat(m.text);if(f&&m.sourceName!=='Krkr2wcs'){const seen=this.wordsDrawn??=[];seen.push(f);if(seen.length>80)seen.shift();}}m=this.utageMarkup(m);if(this.sadisticPage&&['TextOutA','NNNhook'].includes(m.sourceName)&&this.sadisticPage.isRedraw(m.text))return;/* #1248 names, choices and side lines carry no rich-text markup either */let text=this.stripHookAnnotations(m.text);if(typeof text==='string'&&text.includes('<'))text=require('./rich-text.cjs').stripRichTextInJapanese(text);/* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: TextRender's side copy keeps KiriKiri inline commands (%n;あの瞬間の…), so it never matched the line already said and two narration lines went to choice locate */if(typeof text==='string'&&/[%#]/.test(text))text=require('./language-tracks.cjs').inlineCommands(text);if(!text?.trim())return;if(text!==m.text)m={...m,text};/* draw.cs2Plane: the dialogue is the text plane's stream, the select records still come on the script's */if(m.sourceName==='EmbedCS2'&&this.profile?.draw?.cs2Plane===true&&Profiles.get(this.profile,'choice.selectRecords',false)===true&&this.selectRecord(m.text))return;this.auxPage(m);this.noteAuxName(m.text);if(this.pastScreenAux(m.text))return;{const sp=splitSpeaker(m?.text,this.knownSpeakers);if(sp.name&&!sp.text.trim()){/* a name drawn just after a line is that line's (noteAuxName), not the next one's */if(!(this.now()-(this.lastSourceAt||0)<AUX_NAME_LATE_MS))this.speaker={text:sp.name,at:this.now()};this.noteSpeaker(sp.name);return;}}/* 2026-11-15 (沙耶の唄, user: 「ocr遮挡又出来了」): the dialogue hook sends each line on two thread contexts; the one not selected
     came here as aux text, went to the art path and its translation was drawn over the game's own line. A line from the same hook
     as the dialogue stream is dialogue, never art text. */
 
@@ -1685,6 +1685,7 @@ class HookNative{
   let scripted=false;if(typeof m.text==='string'&&this.originalText){try{const r=this.resolveSource(String(m.text).trim());scripted=!!r&&r.status==='exact';}catch{}}
   const pageParts=this.filterHookRedraws()?this.pageScriptParts(m.text):[];
   const authored=semanticBody||pageParts.length===1||pageParts.length>1&&this.pageNvl();
+  if(!authored&&this.nameNotDrawn(m,name,scripted))return;
   /* A wide hook proves decoding, not that a redraw frame is a sentence. Only this opt-in effect-page
      policy applies, and a line verified exactly in the script remains the game's authored dialogue. */
   if(this.originalText&&!scripted&&!authored&&Profiles.get(this.profile,'choice.dropEffectFrames',false)===true&&Profiles.get(this.profile,'page.pairByDrawn',false)===true&&HookNative.interleaved(m.text,Profiles.get(this.profile,'choice.contentInterleave',false)===true)){this.trace('source effect redraw left to the engine');return;}
@@ -1950,6 +1951,26 @@ class HookNative{
   return Profiles.get(this.profile,'page.filterHookRedraws',false)===true&&(!page||page.engine==='krkr');
  }
  pageScriptParts(text){return HookNative.flat(text)?this.originalText?.pageParts?.(text)||[]:[];}
+ /* 2026-12-26 (ファタモルガーナの館（海市蜃楼之馆）: 「選択ライン」, 「女中のテーマ…」, the names of its pictures and music, were shown and translated
+    as lines on the black opening and back on the title screen): Krkr2wcs hooks the engine's string copy, so it hands over every string,
+    drawn or not. What the player sees is in the game's script or goes through a hook of the drawing as well. A string with neither waits
+    this long for a drawing; then it is a name. A short card can be written in its picture: the art scan looks for it there. Asked only of
+    a game whose script is read, and once the story runs only where its lines do show up in the drawing. */
+ nameNotDrawn(m,name,scripted){
+  const text=String(m?.text??''),waiting=this.askedName;
+  if(waiting&&!m.drawnAsked){this.askedName=null;clearTimeout(waiting.timer);if(HookNative.flat(waiting.m.text)!==HookNative.flat(text))this.nameVerdict(waiting);}
+  const known=scripted||['exact','high'].includes(this.originalText&&this.resolveSource(text.trim())?.status);if(known)this.storySaid=true;
+  if(known||m.drawnAsked||m.origin==='ocr'||m.sourceName!=='Krkr2wcs'||!this.originalText||!HookNative.flat(text))return false;
+  if(this.wasDrawn(text)||this.storySaid&&(this.recentSources||[]).slice(-8).filter(s=>this.wasDrawn(s)).length<3)return false;
+  const held={m,name,serial:this.serial,timer:null};held.timer=setTimeout(()=>{if(this.askedName===held&&held.serial===this.serial){this.askedName=null;this.nameVerdict(held);}},NAME_WAIT_MS);held.timer.unref?.();
+  this.askedName=held;return true;
+ }
+ nameVerdict({m,name}){
+  if(this.wasDrawn(m.text)){this.source({...m,drawnAsked:true},name);return;}
+  const text=String(m.text).trim(),card=HookNative.artCard(text);this.trace((card?'not drawn, looked for in the picture ':'a name, nothing drew it ')+JSON.stringify(text.slice(0,40)));if(card)this.artCandidate(text);
+ }
+ /* a hook of the drawing gave these words, whole or a part of them (a line comes in pieces there) */
+ wasDrawn(text){const f=HookNative.flat(text);return (this.wordsDrawn||[]).some(d=>d.includes(f)||d.length>=3&&f.includes(d));}
  // A recent A, B, A, B can be a load followed by a genuine advance. Only
  // the selected stream's current successful writeback can challenge a redraw.
  confirmedScriptAdvance(text,origin,m){
