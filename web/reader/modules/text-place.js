@@ -883,6 +883,11 @@
     };
     const plate = () => { const height = Math.min(rb.height, b.translationRow(row)); return { y: b.translationRowOver(ceiling(), first, last, height), height, whole: height === rb.height, plate: true }; };
     const band = (aboveFirst ? fitted(under) || line && fitted(beside) || round && !boxed && line && fitted(oneUnder) || fitted(over) || boxed && line && fitted(oneUnder) : fitted(under)) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
+    /* 2026-12-25 (an AdvHD game): the row ended where the game's icons begin and touched them, with free room over it: it keeps 6 px off them */
+    if (round && line && !band.plate && band.x === undefined && round.plain < round.bottom) {
+      const lead = leading(), near = line.y + line.h + spill - lead;
+      if (band.y > near) band.y = Math.max(near, Math.min(band.y, round.plain - 6 + lead - band.height));
+    }
     if (band.plate) row.classList.add('megulit-cn-plate');
     const dx = band.x !== undefined ? band.x - rb.left : Math.min(edge - rb.right, Math.max(0, Math.max(0, left) - rb.left));
     if (!band.whole) {

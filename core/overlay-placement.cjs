@@ -128,9 +128,11 @@ class OverlayPlacement {
   /* What the game has written round this line (drawn-text.cjs: the name over it, the menu under it), for a game nobody calibrated: the
      reader keeps its translation off it and takes the room that is really free. One picture for each place its lines stand at, taken
      once the line is up; it is looked at again after a minute, for a menu that came later. */
-  lookAround(rects, vertical = false) {
+  /* text: a spoken line has its speaker's name over it, one that is told has none. 2026-12-25 (Artemis): the picture taken under the narration
+     stood for both, and the readings of the spoken lines were printed on the name */
+  lookAround(rects, vertical = false, text = '') {
     if (!this.picture || require('./profiles/index.cjs').get(this.profile, 'placement.translationAboveFirst', false) !== true) return;
-    const top = Math.min(...rects.map(r => r[1])), foot = Math.max(...rects.map(r => r[1] + r[3])), key = [Math.round(top), Math.round(foot), ...this.client, ...(vertical ? [Math.round(Math.min(...rects.map(r => r[0])))] : [])].join();
+    const top = Math.min(...rects.map(r => r[1])), foot = Math.max(...rects.map(r => r[1] + r[3])), key = [Math.round(top), Math.round(foot), ...this.client, ...(vertical ? [Math.round(Math.min(...rects.map(r => r[0])))] : []), ...(/^\s*[「『（(“"]/.test(text) ? ['said'] : [])].join();
     const known = this.seen || (this.seen = new Map()), had = known.get(key);
     if (had) this.tellDrawn(had);
     /* 2026-12-25 (AdvHD): the line went on into a second row, a place known already, and the picture asked for its first row was taken all the
@@ -166,7 +168,7 @@ class OverlayPlacement {
     if (!this.on || !own || !(own.size > 0) || !(own.w > 0) || !area.client || !this.client[0]) return;
     const k = Math.min(this.client[0] / area.client[0], this.client[1] / area.client[1]), ox = (this.client[0] - area.client[0] * k) / 2, oy = (this.client[1] - area.client[1] * k) / 2;
     const step = own.step > 0 ? own.step : own.size * 1.5, rows = String(text).split('\n').reduce((n, r) => n + Math.max(1, Math.ceil([...r].length * own.size / own.w)), 0);
-    this.lookAround(Array.from({ length: rows }, (_, i) => [ox + own.x * k, oy + (own.y + i * step) * k, own.w * k, own.size * k]));
+    this.lookAround(Array.from({ length: rows }, (_, i) => [ox + own.x * k, oy + (own.y + i * step) * k, own.w * k, own.size * k]), false, text);
   }
   tellDrawn(note) { if (this.told === note) return; this.told = note; this.send(note.message || { type: 'textPlaceDrawn', rects: null }); }
   forgetDrawn() { clearTimeout(this.lookTimer); this.looking = ''; this.seen = null; if (this.told) { this.told = null; this.send({ type: 'textPlaceDrawn', rects: null }); } }
@@ -782,7 +784,7 @@ class OverlayPlacement {
         const { id, engine, text, client, sourceToken, color, read } = line;
         line = { id, engine, text, client, fallback: true, ...(sourceToken != null ? { sourceToken } : {}), ...(color ? { color } : {}), ...(typeof read === 'boolean' ? { read } : {}) };
       }
-      if (rects) this.lookAround(rects.filter(Boolean), line.vertical === true);
+      if (rects) this.lookAround(rects.filter(Boolean), line.vertical === true, line.text);
       if (rects && !line.approx && !line.vertical) this.learn(rects); /* the learned dialogue area is one of rows */
     }
     const key = JSON.stringify(line);

@@ -89,6 +89,17 @@ test('one picture for each place the lines stand at, none for a calibrated game'
  }
 });
 
+/* 2026-12-25 (S24 live, Artemis): the readings of a spoken line lay on the name the game draws over it; the picture had been taken under the narration */
+test('S24: the name over a spoken line is told, whatever stood over the narration before it',async()=>{
+ const NAME=[77,383,56,30],s={engine:'artemis',client:[800,600],writes:[]},sent=[];let named=false;
+ const p=new OverlayPlacement({send:m=>sent.push(m),picture:async()=>paint({...s,writes:named?[{box:NAME,seen:true}]:[]})});p.profile=structuredClone(Profiles.profileFor({engine:'artemis'}));
+ p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:800,clientHeight:600}});
+ const say=async(line,text)=>{p.hook({type:'hookCharRects',engine:'artemis',line,hidden:true,sw:800,sh:600,text,rects:[...text].map((_,i)=>[36+i*27,424,27,27])});await wait(300);return sent.filter(m=>m.type==='textPlaceDrawn').at(-1)?.rects;};
+ assert.deepEqual(await say(1,'そこには扉が吹き飛んでいた。'),[]);
+ named=true;const over=await say(2,'「電子レンジが爆発した！」');assert.ok(over.length===1&&Math.abs(over[0][1]-NAME[1])<=6,JSON.stringify(over));
+ named=false;assert.deepEqual(await say(3,'部屋は静かになった。'),[]);p.stop();
+});
+
 /* the reader's page with the line and its translation on it, and where the translation's rows stand */
 async function shown(browser,s,shrink=true){
   const {text,sent,profile}=await kernel(s),[SW,SH]=s.client;
@@ -189,11 +200,21 @@ test('S15: a line placed by the window\'s own data keeps its translation off the
   assert.ok(m.rows>=1&&(m.rows===m.all||m.cnScrolls),'a whole row, the wheel brings the rest '+at);
   const box=m.cn;for(const q of m.seen.filter(q=>q[3]<=box[3]+6))assert.ok(q[3]<=682||q[2]<=510,'off the icons '+at);
   assert.ok(box[1]+m.lead>=647-3,'under the line '+at);
+  for(const q of m.seen.filter(q=>q[3]<=box[3]+6&&q[2]>510))assert.ok(q[3]<=681-6,'and does not touch them '+at);
  }finally{await browser.close();}
 });
 
 /* 2026-12-25 (S35 live, Unity): BitBlt reads nothing from such a window. The look round the line shared its one picture a page with the glyph
    locator, and three blank ones stopped it for 30 s: no name and no menu were ever told, and the translation lay on Q.SAVE and LOG. */
+/* 2026-12-25 (S29 live, AdvHD): one row of translation under two rows ended at the very top of the icons, with 10 px free over it */
+test('S29: a row under the line keeps a little off the icons where there is room',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async t=>{
+ const s={engine:'advhd',client:[1280,720],cell:[20,20],text:[[240,585,31,20],[240,617,10,20]],zh:'从今天开始，学园的体育馆里就充满了紧张的气氛。',writes:[520,610,700,790].map(x=>({box:[x,678,18,18],seen:true}))};
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{const {m}=await shown(browser,s),at=JSON.stringify({...m,columns:undefined});t.diagnostic(at);
+  assert.equal(m.rows,m.all);for(const q of m.seen)assert.ok(q[3]<=678-5&&q[1]>=637-2,'between the line and the icons '+at);
+ }finally{await browser.close();}
+});
+
 test('the look round the line asks for a picture of its own',()=>{
  const {GalNative}=require('../core/gal-native.cjs'),sent=[],self={layout:{},send:m=>sent.push(m)};
  const raw=(GalNative||require('../core/gal-native.cjs')).prototype.rawFrame;
