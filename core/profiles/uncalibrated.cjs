@@ -20,7 +20,7 @@ module.exports={
  /* draw.lookFromPicture is not here: an engine's own file says true once its games were watched on recordings, frame by frame: no line redrawn, none missing,
     no wrong colour, no line left to the game (2026-12-26: Softpal, Siglus, NScripter, NeXAS and others showed the first three, Artemis and Majiro the
     last: words of that line could not be clicked). None says so now: they take the colour their engine names */
- draw:{fontRemember:true},
+ draw:{fontRemember:true,plainOutline:true},
  page:{rowsAsTyped:true,placesOverFlow:true,coveredByPage:true,oldLineRuby:true,lineColors:true},
  placement:{insideClient:true,translationAboveFirst:true,calibrateThenHide:true,webPageBottom:true,unplacedKeepsSize:true},
 };

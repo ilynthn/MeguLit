@@ -157,7 +157,11 @@
   const skew=Number(/^matrix\([^,]+,[^,]+,\s*([^,]+),/.exec(s.transform)?.[1])||0;
   if(!lettersReady(size+'px '+s.fontFamily))return 0;
   let best=0,off=Infinity;for(const weight of WEIGHTS){const at=strokeOf(weight,size,s.fontFamily,light,skew)*squeezed;if(at&&Math.abs(at-stem)<off-.003){best=weight;off=Math.abs(at-stem);}}return best;};
- let painted=null;
+ let painted=null,plainPaint={};
+ const plainOutline=()=>{const p=b.galPreferences?.()||{},of=window.MeguLitGameStyle?.plainEdge,base=plainPaint.read&&p.readTextColor||p.textColor,
+  edge=plainPaint.color?plainPaint.plain&&of?.(p,plainPaint.color)||'':of?.(p,base)||'',root=document.documentElement.style;
+  document.body.classList.toggle('megulit-plain-outline',!!edge);if(edge)root.setProperty('--megulit-plain-edge',edge);else root.removeProperty('--megulit-plain-edge');};
+ b.plainOutline=plainOutline; /* the outline settings changed (gal.js) */
  const paintLine=(color,text,style)=>{const gs=window.MeguLitGameStyle,p=b.galPreferences?.()||{},root=document.documentElement.style,mineAll=p.colorSource==='user',game=mineAll?{...p,colorSource:''}:p;
   /* 2026-11-29 a sentence the game neither drew nor showed in pixels takes the colour its script writes it in (KAG [font color], Artemis
      {"font", color}; hookScriptColor), under the same rules as a drawn colour (同步原文样式, the user's colour first); it is that line's own,
@@ -180,7 +184,7 @@
      (hook-reader.js), the furigana and the translation follow --megulit-gal-line-color (owner 12-01: 「译文和注音也用同一个角色色」).
      Not through lineColor: a dark speaker colour (実桜 #003c3c) is the fill here, never an outline, and the glyphs show it with
      the contrast outline in its span. */
-  if(useSpeakerColors&&lineInk&&!mineAll&&!readFirst&&!color&&!style&&p.autoGameStyle!==false)paint={color:lineInk.color.toLowerCase(),edge:lineInk.edge||'',sampled:true};
+  if(useSpeakerColors&&lineInk&&!mineAll&&!readFirst&&!color&&!style&&p.autoGameStyle!==false)paint={color:lineInk.color.toLowerCase(),edge:lineInk.edge||'',sampled:true,plain:lineInk.edge?'':gs?.plainEdge?.(p,lineInk.color)||''};
   const who=text&&String(lineSpeaker||inlineColorSpeaker||'').trim();
   if(who){
    /* the speaker's colour the line itself carries is the game's own colour for that speaker (分角色) */
@@ -189,13 +193,15 @@
    const remembered=useSpeakerColors&&!mineAll&&!readFirst&&!color&&!style&&!lineInk&&b.speakerColorsSeen?.(who);
    if(remembered)paint=gs?.linePaint?.(p,text,remembered);
    const mine=b.speakerColorsOverride?.(who);
-   if(mine){speakerOverride=true;paint={color:mine,edge:paint?.edge||'',sampled:false};}
+   if(mine){speakerOverride=true;paint={color:mine,edge:paint?.edge||'',sampled:false,plain:!paint||paint.plain?gs?.plainEdge?.(p,mine)||'':''};}
   }
   // A full-line Utage speaker span also paints every glyph inline. Let the
   // current read palette through, keeping individual coloured words intact.
   const readSpeaker=readState==='read'&&(readFirst||fromScript)&&useSpeakerColors&&lineInk&&lineInk.start===0&&lineInk.end===String(text||'').length;
   document.body.classList.toggle('megulit-inline-off',mineAll||speakerOverride||readSpeaker||p.autoGameStyle===false);
   painted=paint&&(speakerOverride||style?.own===true)?{text:compact(text),paint}:null;
+  /* nobody said how the game outlines this line (draw.plainOutline, gal.js) */
+  plainPaint=paint||{read:readState==='read'};plainOutline();
   const on=!!paint?.color,bare=on&&paint.bare===true,lineEdge=bare?'transparent':on&&paint.edge||'',edge=!!lineEdge;document.body.classList.toggle('megulit-line-color',on);document.body.classList.toggle('megulit-line-edge',edge);
   const shadow=on&&typeof paint.glow==='string'?paint.glow:bare?'none':on&&typeof paint.shadow==='string'?paint.shadow:'';document.body.classList.toggle('megulit-line-shadow',!!shadow);if(shadow)root.setProperty('--megulit-gal-line-shadow',shadow);else root.removeProperty('--megulit-gal-line-shadow');
   /* the engine told every copy under its glyphs: the line and its readings look like the game's own text, without the reader's stroke */const copies=on&&paint.copies||'';document.body.classList.toggle('megulit-line-copies',!!copies);if(copies)root.setProperty('--megulit-gal-line-copies',copies);else root.removeProperty('--megulit-gal-line-copies');
@@ -226,7 +232,7 @@
   const dark=css=>dim>0?String(css).replace(/#([0-9a-f]{6})/gi,(_,c)=>'#'+c.match(/../g).map(v=>Math.round(parseInt(v,16)*dim).toString(16).padStart(2,'0')).join('')):css,set=(name,value)=>node.style.setProperty(name,value);
   set('--megulit-gal-color',dark(paint.color));set('--megulit-gal-gradient','none');set('--megulit-gal-fill','currentColor');
   if(typeof paint.glow==='string')set('--megulit-gal-text-shadow',dark(paint.glow));
-  const edge=paint.bare?'transparent':paint.edge?dark(paint.edge):'';if(edge)for(const name of OLD_LOOK.slice(4))set(name,edge);};
+  const edge=paint.bare?'transparent':paint.edge?dark(paint.edge):paint.plain||'';if(edge)for(const name of OLD_LOOK.slice(4))set(name,edge);};
  /* The game's own pixels for a sentence, one slot for both ways of seeing them: the engine side reading the glyphs it just drew
     (ToMe_CHARS color, live 死に逝く君、館に芽吹く憎悪: TextRender, read yellow -> new white, chColor white for both) and the helper
     measuring the game window (core/game-style-sync.cjs lineStyle). Used when no engine draw call claimed the sentence.
