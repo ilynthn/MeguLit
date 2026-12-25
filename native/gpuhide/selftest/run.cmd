@@ -39,7 +39,7 @@ set FAIL=0
 call "%~dp0run-scope.cmd" || set FAIL=1
 "%OUT%\replay32.exe" --check "%~dp0replay-fixtures" || set FAIL=1
 "%OUT%\replay.exe" --check "%~dp0replay-fixtures" || set FAIL=1
-for %%m in (d3d9-up d3d9-vb d3d9-ivb d3d9-quad4 d3d9-decl d3d11 d3d11-index gl gl-ff gdi) do (
+for %%m in (d3d9-up d3d9-vb d3d9-ivb d3d9-quad4 d3d9-decl d3d11 d3d11-index gl gl-ff gl-batch gdi) do (
  "%OUT%\host32.exe" "%DLLS%\MeguLitGpu32.dll" %%m || set FAIL=1
  "%OUT%\host64.exe" "%DLLS%\MeguLitGpu64.dll" %%m || set FAIL=1
 )

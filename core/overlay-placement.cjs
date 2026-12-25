@@ -276,6 +276,9 @@ class OverlayPlacement {
         this.rows({ id, text, rects: cells, nativeCells, bitmapPage: m.bitmapPage }, true);
         return;
       }
+      /* a sentence above the newest one on a page the GPU layer follows (native/gpuhide/GlyphPageAdds.h): it stands on the page and is never the line */
+      if (m.page && m.old === true) { const cells = m.hidden === true && OverlayPlacement.sane(rects, this.client); if (cells) this.rows({ id, text, rects: cells, page: m.page, ...(style.emBox ? { emBox: style.emBox } : {}) }); return; }
+      if (m.engine === 'gpu' && this.gpuPaged && (!m.page || m.hidden !== true)) { this.gpuPaged = false; this.rowPage = []; this.rowsUnpage(); }
       if (m.hidden !== true) { this.why('shown:' + id, 'not placed: line ' + (Number(m.line) || 0) + ' is drawn by the game itself (hidden=0)'); if (this.current?.id === id) this.clear(); const vis = flat.join(''); this.gameLine = vis ? { id, text: vis } : null; const vkey = vis + (m.emb ? '|emb' + m.emb : ''); if (vis && vkey !== this.visibleKey) { this.visibleKey = vkey; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}), ...(m.emb === 1 || m.emb === 2 ? { embedded: m.emb } : {}) }); }
         /* 2026-12-24 (装甲悪鬼村正, 隐藏游戏原文 off): a page of columns the game draws itself. The reader's own box lay across the columns with its
            translation; told where they stand, it sets the translation in a column beside them, as beside a bitmap the game keeps (littlecheese) */
@@ -295,6 +298,7 @@ class OverlayPlacement {
       this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...(m.approx === true && { approx: true }), ...style });
       if (m.nameRow && Array.isArray(m.nameRow.rects))
         this.rows({ id: id + '.name', text: m.nameRow.text, rects: rectsToClient({ ...m, rects: m.nameRow.rects }, this.client[0], this.client[1]) });
+      if (m.page && this.current && !this.current.fallback && this.current.id === id) this.rows({ id, text, rects: this.current.rects, page: m.page, ...(style.emBox ? { emBox: style.emBox } : {}) });
       if (m.engine !== 'gpu') this.rows({ id, text, rects: this.current && !this.current.fallback && this.current.id === id ? this.current.rects : null, /* N2System reports a paragraph once, however long it stays: its page follows the window to full screen */canvas: (m.reproject || m.engine === 'n2system') && m, vertical: m.vertical === true, ...(style.emBox ? { emBox: style.emBox } : {}),
         ...edges(m, this.client) });
     }
@@ -304,14 +308,15 @@ class OverlayPlacement {
      engine's clear report, page.reportClear) and its top is below every row already on it; otherwise it starts a new page. The page
      goes to the reader as textPlacePage: every line on its own boxes, the earlier ones as old lines (ruby, lookups, the line colour) */
   rows(l, retainedBitmap = false) {
-    const mode = retainedBitmap || require('./profiles/index.cjs').get(this.profile, 'page.engineRows', false);
+    /* the layer that reports the line also says which page it stands on: its sentences are one page whatever the profile says about rows */
+    const told = l && l.page > 0, mode = told || retainedBitmap || require('./profiles/index.cjs').get(this.profile, 'page.engineRows', false); if (told) this.gpuPaged = true;
     if (mode === false || !l || !Array.isArray(l.rects) || !l.rects.length) return;
     const ok = r => Array.isArray(r) && r.length >= 4, rs = l.rects.filter(ok); if (!rs.length) return;
     const top = Math.min(...rs.map(r => r[1])), P = this.rowPage || (this.rowPage = []);
     if (l.vertical !== true && this.client[0] > 0) { const right = Math.max(...rs.map(r => r[0] + r[2])) / this.client[0], E = this.rowEnds || (this.rowEnds = new Map());
       E.delete(l.id); E.set(l.id, right); if (E.size > 60) E.delete(E.keys().next().value); }
-    const bitmap = retainedBitmap && Number.isSafeInteger(l.bitmapPage);
-    if (bitmap && this.bitmapPage !== l.bitmapPage) { P.length = 0; this.bitmapPage = l.bitmapPage; }
+    const bitmap = told || retainedBitmap && Number.isSafeInteger(l.bitmapPage), pageOf = told ? 'gpu:' + l.page : l.bitmapPage;
+    if (bitmap && this.bitmapPage !== pageOf) { P.length = 0; this.bitmapPage = pageOf; }
     const entry = { id: l.id, text: l.text, rects: l.rects, ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.canvas && { canvas: l.canvas }), ...(l.vertical === true && { vertical: true }), ...(l.emBox > 0 && { emBox: l.emBox }), ...(l.over > 0 && { over: l.over }), ...(l.foot > 0 && { foot: l.foot }), ...(l.side > 0 && { side: l.side }) };
     const at = P.findIndex(x => x.id === l.id);
     if (at >= 0) P[at] = entry;
@@ -327,11 +332,11 @@ class OverlayPlacement {
       const leftOf = columns && Math.max(...rs.map(r => r[0] + r[2])) <= Math.min(...P.flatMap(x => x.rects.filter(ok).map(r => r[0]))) + 2;
       if (P.length && (bitmap || (columns ? leftOf : follows || below))) this.why('rows:' + l.id, 'page: ' + l.id + ' goes on the page under ' + P[P.length - 1].id + ' (no clear since, ' + (columns ? 'starts left of its columns)' : follows ? 'goes on in its last row)' : 'starts below its rows)'));
       else { if (P.length) this.why('rows:' + l.id, 'page: ' + l.id + ' starts a new page (' + (columns ? 'not left of the page' : below ? 'cleared' : 'not below the page') + ')'); P.length = 0; }
-      P.push(entry); if (P.length > (goesOn ? 48 : 12)) P.shift(); }
+      P.push(entry); if (P.length > (goesOn || told ? 48 : 12)) P.shift(); }
     if (mode === true || P.length >= 2) {
       this.rowsPaged = true;
       const armed = !retainedBitmap || P.some(row => !row.nativeCells || row.nativeCells.some(cell => !cell));
-      this.page({ awake: true, armed, sw: this.client[0], sh: this.client[1], lines: P }, { engineRows: mode === true, retainedBitmap });
+      this.page({ awake: true, armed, sw: this.client[0], sh: this.client[1], lines: P }, { engineRows: mode === true, retainedBitmap, ownRows: told });
     } else this.rowsUnpage();
   }
   /* 2026-12-25 (KiriKiri live: 「…上げられた。人々／は砂や…」 went to the translator as two). Which rows of a line the window's width ended: how
@@ -397,6 +402,9 @@ class OverlayPlacement {
      null = this engine does not say. draw.engineBody: the observer that leaves the line undrawn says when its page is cleared (クダンノフォークロア, cloud run
      2026-12-24: the wait mark is a turning diamond, lost whenever it is seen from its side; the reader went away and nobody drew the line) */
   enginePage() {
+    /* the GPU layer hides the sentences of a page and says when their text is gone (its box); until then they stand. The last sentence of a
+       page waits with another mark than the ones before it, and the reader left a page the game still showed (2026-12-25) */
+    if (this.current?.engine === 'gpu' && this.gpuPaged && this.rowPage?.length) return true;
     if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() && !require('./engine-body.cjs').asked(this.profile) ||
       require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true) return null;
     return this.current.id !== this.goneId;
@@ -404,6 +412,9 @@ class OverlayPlacement {
   ownsEngineRows() {
     return this.rowsPaged === true && require('./profiles/index.cjs').get(this.profile, 'page.engineRows', false) === true;
   }
+  /* the skip key goes down: the GPU layer lets go at once and the game draws its text itself again, page after page. The page it told before
+     is over; it came back over the game's own text when the key was let go (2026-12-25) */
+  skipped() { if (!this.gpuPaged || !this.rowPage?.length) return; this.rowPage = []; this.page({ awake: true, armed: true, sw: this.client[0], sh: this.client[1], lines: [] }, { engineRows: true }); }
   rowsCleared(id) { if (!this.rowPage || !this.rowPage.length) return; this.why('rowsgone:' + id, 'page: cleared by the game with ' + id + ', its ' + this.rowPage.length + ' row(s) go'); this.rowPage = [];
     if (require('./profiles/index.cjs').get(this.profile, 'page.engineRows', null) === true) this.page({ awake: true, armed: true, sw: this.client[0], sh: this.client[1], lines: [] }, { engineRows: true }); else this.rowsUnpage(); }
   scriptRow(text, layout, sequence, frame) {
@@ -474,6 +485,8 @@ class OverlayPlacement {
     const id = 'glyph:' + (Number(table.seq) || 0);
     // A glyph fragment from the same draw can otherwise replace the native page's source.
     if (this.ownsEngineRows() || this.nativeEmbed?.text === table.text) return;
+    // the GPU layer tells every sentence of the page with its places; a glyph line without any came first and took the page off the reader's rows for a moment
+    if (this.gpuPaged && this.rowPage.length) return;
     // A glyph table can arrive after the GPU has placed the same line, with fragments from the previous box.
     if (this.current?.engine === 'gpu' && this.current.rects && this.current.text === table.text) return;
     /* laid out from the calibrated layout (core/layout-learn.cjs): the glyph layer of such a game has no screen position, its estimate
@@ -707,7 +720,7 @@ class OverlayPlacement {
     const elsewhere = !m.armed && !!m.awake && o.replaced === true;
     const lines = m.awake && (m.armed || o.retainedBitmap) ? m.lines.map(l => ({ id: l.id, text: l.text, rects: l.rects.slice(0, [...l.text].length).map(r => r ? [Math.round(r[0] * kx), Math.round(r[1] * ky), Math.round(r[2] * kx), Math.round(r[3] * ky)] : null), ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.vertical === true ? { vertical: true } : {}), ...(l.emBox > 0 ? { emBox: l.emBox } : {}), ...(l.over > 0 ? { over: Math.round(l.over * ky) } : {}), ...(l.foot > 0 ? { foot: Math.round(l.foot * ky) } : {}), ...(l.side > 0 ? { side: Math.round(l.side * kx) } : {}) })) : [];
     const out = elsewhere ? { type: 'textPlacePage', awake: true, armed: false, elsewhere: true, lines: [], client: this.client.slice() }
-      : { type: 'textPlacePage', awake: m.awake, armed: m.armed, ...(o.engineRows ? { engineRows: true } : {}), ...(o.retainedBitmap ? { retainedBitmap: true } : {}), own: m.own, ownRects: m.ownRects, lines, client: this.client.slice() };
+      : { type: 'textPlacePage', awake: m.awake, armed: m.armed, ...(o.engineRows ? { engineRows: true } : {}), ...(o.ownRows ? { ownRows: true } : {}), ...(o.retainedBitmap ? { retainedBitmap: true } : {}), own: m.own, ownRects: m.ownRects, lines, client: this.client.slice() };
     const key = JSON.stringify(out);
     if (key === this.pageKey) return; this.pageKey = key; this.paged = true;
     for (const l of lines) if (!l.vertical) this.learn(l.rects);

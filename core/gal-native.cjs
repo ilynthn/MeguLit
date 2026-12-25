@@ -511,7 +511,7 @@ class GalNative {
     }
     const flags=this.visualFlags||(this.visualFlags={});
     if(m.type==='readerInput'){
-      if(typeof m.skipHeld==='boolean')flags.skip=m.skipHeld;
+      if(typeof m.skipHeld==='boolean'){if(m.skipHeld&&!flags.skip)this.placement?.skipped?.();flags.skip=m.skipHeld;}
       if(m.complete===true)this.hooks.pageOver=false;
       // A click may only finish the typewriter. An engine page/scene event is
       // authoritative; use advance input only on a picture-only page.
