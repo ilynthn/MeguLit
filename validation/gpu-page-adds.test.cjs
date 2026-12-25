@@ -48,6 +48,15 @@ test('while the GPU layer tells the page, the next sentence is not announced wit
   assert.equal(sent.some(m => m.type === 'textPlace' && m.fallback), true, 'no page: as before');
 });
 
+test('the skip key ends the page: its sentences do not come back over the game\'s own text when the key is let go', () => {
+  const { say, page, placement } = reader();
+  say(1, 100, 'それは。', ' page=1 old=1'); say(2, 140, '心臓を。', ' page=1');
+  const host = Object.create(require('../core/gal-native.cjs').GalNative.prototype); Object.assign(host, { placement, hooks: { pageOver: false }, state: {}, send() {} });
+  host.visualEvent({ type: 'readerInput', skipHeld: true });
+  assert.deepEqual([page().armed, page().lines], [true, []]);
+  say(7, 100, '止まった頁。', ' page=2'); assert.deepEqual(page().lines.map(l => l.text), ['止まった頁。']);
+});
+
 let chromium; try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 test('the reader draws the sentences above on their places and keeps the translation off them', { skip: !chromium }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });

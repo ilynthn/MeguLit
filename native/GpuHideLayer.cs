@@ -116,7 +116,8 @@ public static partial class HookBridge {
     string mode=GlyphMode;try{GlyphMode="blank";c.gdiProbe=true;ReplacementEnabled=false;CoverOff=true;GpuDisarm();if(!sent("OFF"))return false;GpuHold(DateTime.UtcNow);GpuLine(line);if(!sent(""))return false; /* Alt+H: this line and the next stay the game's own */
      ReplacementEnabled=true;GpuDisarm();GpuHold(DateTime.UtcNow);if(!sent("LINE "+line))return false;}finally{GlyphMode=mode;c.gdiProbe=false;CoverOff=false;} /* and back: hidden again without a new line */
     GpuPageAdds=true;ReplacementEnabled=false;GpuLine("一つ目。");GpuLine("二つ目。");if(!sent("OFF"))return false;ReplacementEnabled=true;GpuHold(DateTime.UtcNow);if(!sent("LINE 一つ目。\nLINE 二つ目。"))return false; /* a page of sentences: what came meanwhile too */
-    GpuLine(line);if(!sent("LINE "+line))return false;GpuPageAdds=false;ReplacementEnabled=false;GpuLine("一つ目。");ReplacementEnabled=true;GpuLine(line);if(!sent("OFF\nLINE "+line))return false; /* without the key only the line itself */
+    GpuLine(line);if(!sent("LINE "+line))return false;SetSkipHeld(true);if(!sent("OFF"))return false;GlyphLine("三つ目。");GlyphLine("四つ目。");GpuHold(DateTime.UtcNow);if(!sent(""))return false;SetSkipHeld(false);GpuHold(DateTime.UtcNow);if(!sent("LINE 三つ目。\nLINE 四つ目。"))return false; /* fast-forward */
+    GpuPageAdds=false;ReplacementEnabled=false;GpuLine("一つ目。");ReplacementEnabled=true;GpuLine(line);if(!sent("OFF\nLINE "+line))return false; /* without the key only the line itself */
     c.role=2;GpuLine(line);if(!sent("OFF"))return false;GpuHold(later.AddSeconds(60));return sent("");
    }finally{
     lock(GpuGate){GpuCtlPipe=null;GpuSent=false;}
@@ -132,7 +133,9 @@ public static partial class HookBridge {
  /* hide.gpuPageAdds: a page keeps its sentences. Those that came while the original was shown stand on it when it is hidden again (Alt+H, two
     clicks, Alt+H: only the last sentence was placed, the ones before it stayed the game's own), so the layer hears them first. */
  static readonly List<string> GpuMissed=new List<string>();static string GpuMissedStream="";
- static void GpuMiss(string stream,string text){lock(GpuGate){if(GpuMissedStream!=stream){GpuMissed.Clear();GpuMissedStream=stream;}if(!GpuPageAdds||String.IsNullOrWhiteSpace(text)||GpuMissed.Count>0&&GpuMissed[GpuMissed.Count-1]==text)return;GpuMissed.Add(text);if(GpuMissed.Count>5)GpuMissed.RemoveAt(0);}}
+ static void GpuMiss(string stream,string text){lock(GpuGate){if(GpuMissedStream!=stream){GpuMissed.Clear();GpuMissedStream=stream;}if(!GpuPageAdds||String.IsNullOrWhiteSpace(text)||GpuMissed.Count>0&&GpuMissed[GpuMissed.Count-1]==text)return;GpuMissed.Add(text);if(GpuMissed.Count>15)GpuMissed.RemoveAt(0);}}
+ /* and those of a page the game was fast-forwarded to: the hide comes back with the key (GpuHold), not with the next click */
+ static void GpuSkipped(string text){if(!SkipHeld||!GpuPageAdds)return;string s;lock(Gate){s=Selected;}GpuMiss(s,text);GpuLastText=text??"";}
  static string[] GpuTakeMissed(string stream,string text){lock(GpuGate){var m=GpuMissedStream==stream&&GpuPageAdds?GpuMissed.FindAll(x=>x!=text).ToArray():new string[0];GpuMissed.Clear();return m;}}
  static void GpuLine(string text){GpuLastText=text??"";bool w=GpuWanted();if((w?1:0)!=GpuWantLog){GpuWantLog=w?1:0;string why;lock(Gate){Candidate c;Candidates.TryGetValue(Selected??"",out c);why="enabled="+Enabled+" replace="+ReplacementEnabled+" probe="+ProbeWanted+" mode="+GlyphMode+" gdiProbe="+(c!=null&&c.gdiProbe)+" embed="+(c!=null&&c.embed)+" probeable="+(c!=null&&GdiProbeable(c))+" converted="+ConvertedLine(c);}Diagnostic("gpu hide wanted="+w+" ("+why+")");}string s;lock(Gate){s=Selected;}if(w){foreach(string m in GpuTakeMissed(s,text))GpuArm(s,m);GpuArm(s,text);}else{GpuMiss(s,text);GpuDisarm();}}
  /* 2026-11-15 (user: 保存了设置的游戏从开游戏开始就绑定，第一句就替换): the glyph height and target size a run learned are kept per game

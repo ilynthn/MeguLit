@@ -360,6 +360,9 @@ class OverlayPlacement {
   ownsEngineRows() {
     return this.rowsPaged === true && require('./profiles/index.cjs').get(this.profile, 'page.engineRows', false) === true;
   }
+  /* the skip key goes down: the GPU layer lets go at once and the game draws its text itself again, page after page. The page it told before
+     is over; it came back over the game's own text when the key was let go (2026-12-25) */
+  skipped() { if (!this.gpuPaged || !this.rowPage?.length) return; this.rowPage = []; this.page({ awake: true, armed: true, sw: this.client[0], sh: this.client[1], lines: [] }, { engineRows: true }); }
   rowsCleared(id) { if (!this.rowPage || !this.rowPage.length) return; this.why('rowsgone:' + id, 'page: cleared by the game with ' + id + ', its ' + this.rowPage.length + ' row(s) go'); this.rowPage = [];
     if (require('./profiles/index.cjs').get(this.profile, 'page.engineRows', null) === true) this.page({ awake: true, armed: true, sw: this.client[0], sh: this.client[1], lines: [] }, { engineRows: true }); else this.rowsUnpage(); }
   scriptRow(text, layout, sequence, frame) {

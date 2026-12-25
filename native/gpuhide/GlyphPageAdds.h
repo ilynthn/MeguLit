@@ -102,7 +102,7 @@ template <class Rect> struct PageAdds {
   if (!said.empty() && said.back().text == t && Open() == page.size()) { said.back().seq = seq; for (size_t i = said.back().from; i < page.size(); i++) page[i].line = (int)seq; for (auto &s : said) s.hidden = -1; pageNo++; return; }
   // what has stood there while the sentence before this one came, and does not begin with it, is no text of either
   const size_t open = Open(), left = page.size() - open; unsigned proof = 0; if (left && !want.empty() && now - grownAt >= 500 && std::none_of(want.begin(), want.end(), [&](const Want &w) { return w.text.size() < left && Fits(w.text, open, w.text.size(), proof); })) { for (size_t i = open; i < page.size(); i++) page[i].line = -1; want.clear(); }
-  want.push_back(Want{ t, seq, now }); if (want.size() > 6) want.erase(want.begin());
+  want.push_back(Want{ t, seq, now }); if (want.size() > 16) want.erase(want.begin());
  }
  size_t Open() const { size_t i = page.size(); while (i && page[i - 1].line == 0) i--; return i; } // where the characters nobody has begin
  void Take(size_t a, size_t b, size_t from) {
