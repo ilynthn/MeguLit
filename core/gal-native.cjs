@@ -222,10 +222,12 @@ class GalNative {
      observer has a newer word (core/profiles/engines/nitroplus.cjs).
      2026-12-25 (a game's first line, cloud run): the scene faded in under a line that came after the click the picture is compared with. What
      changed since the click is that line's own scene, not a menu over it, so the picture is looked at afresh from here */
-  openedScene(message){return message.type==='dialogScene'&&message.visible===false&&(this.hooks?.textBoxOpenedSince?.(message.inputAt)===true||require('./engine-body.cjs')[message.page===true?'backSince':'standingSince'](this.hooks,message.inputAt)===true);}
+  openedScene(message){return message.type==='dialogScene'&&message.visible===false&&(this.hooks?.textBoxOpenedSince?.(message.inputAt)===true||(message.page===true?require('./engine-body.cjs').backSince(this.hooks,message.inputAt)===true:this.lineSince(message.inputAt)));}
+  /* the engine began the line after that click */
+  lineSince(inputAt){return require('./engine-body.cjs').standingSince(this.hooks,inputAt)===true||this.hooks?.aliceSince?.(inputAt)===true;}
   lineOnPage(){return require('./engine-body.cjs').standing(this.hooks)||this.placement?.lineOnPage?.()===true;}
   /* the answer to the probe's question about a click: a line put on its page after it is what changed the picture (openedScene) */
-  scenePage(message){if(require('./engine-body.cjs').standingSince(this.hooks,message.inputAt)||this.hooks.aliceSince?.(message.inputAt))return {type:'dialogSceneLine'};/* a small box the game put into its picture: only where the text is */if(message.over&&this.placement?.textUnder?.(message.over)!==true)return null;
+  scenePage(message){if(this.lineSince(message.inputAt))return {type:'dialogSceneLine'};/* a small box the game put into its picture: only where the text is */if(message.over&&this.placement?.textUnder?.(message.over)!==true)return null;
     if(this.lineOnPage())return {type:'scenePage',inputAt:message.inputAt};
     /* 2026-12-25 (YU-RIS): an engine that places its lines and never says that one left. The line it placed last stands until the next one */
     const placed=this.placement?.placedAlone?.();return !placed?null:placed>=message.inputAt?{type:'dialogSceneLine'}:{type:'scenePage',inputAt:message.inputAt};}

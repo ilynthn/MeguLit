@@ -916,7 +916,10 @@ test('a sentence that began after the click is no page over the line, one that s
  const {h,send,settle}=hooked(t,'system4',{'Game.ain':AIN(),'AliceStart.ini':'CodeName = "Game.ain"\r\n'},'Game.exe');
  await settle();draw(h,send,ON);
  const before=Date.now()-1;draw(h,send,R+'msg m=1 win=0 text=あい');draw(h,send,R+'g m=1 hid=1 g=10:0:1:100:300:24:24 text=あ');await settle();
- const ask=inputAt=>Object.assign(Object.create(GalNative.prototype),{hooks:h,placement:{lineOnPage:()=>true}}).scenePage({inputAt});
+ const gal=Object.assign(Object.create(GalNative.prototype),{hooks:h,placement:{lineOnPage:()=>true}}),ask=inputAt=>gal.scenePage({inputAt});
+ /* the probe that puts the reader away without asking: the scene fades in under the sentence (one pale frame in the middle of the typing) */
+ const away=inputAt=>gal.staleScene({type:'dialogScene',visible:false,page:false,box:false,inputAt});
+ assert.equal(away(before),true);assert.equal(away(Date.now()+1),false);
  assert.deepEqual(ask(before),{type:'dialogSceneLine'});
  const after=Date.now();draw(h,send,R+'g m=1 hid=1 g=11:1:1:124:300:24:24 text=い');await settle();
  assert.deepEqual(ask(after),{type:'scenePage',inputAt:after},'the same sentence, still being typed: it began before');
