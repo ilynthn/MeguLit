@@ -13,5 +13,5 @@ module.exports={
  uncalibrated:{/* the engine layer reports the places */placement:{calibrateThenHide:false},page:{engineRows:true,reportClear:true,rowContinues:true,lineWithoutWait:true,engineRowsFit:true,pageVerdict:true,scriptWindow:true},
   source:{drawnPieces:true,labelRecheck:true,joinWraps:true},
   hide:{giveBack:true,engineAlone:true,awayWithoutLine:true,engineResync:true,engineOpenLine:true},
-  draw:{backlogSignal:true,engineWeight:true,placedRubyFit:true,krkrAnyPackage:true,krkrStdcall:true,krkrStrings:true,krkrNameLayers:true,ownFill:true}},
+  draw:{backlogSignal:true,engineWeight:true,placedRubyFit:true,krkrAnyPackage:true,krkrStdcall:true,krkrStrings:true,krkrNameLayers:true,ownFill:true,lookFromPicture:false}},
 };

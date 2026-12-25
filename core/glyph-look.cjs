@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* draw.lookFromPicture (games nobody calibrated): how the game paints its letters. The engines' own observers say where a hidden character
+   stands and at most what colour it has. The outline round it, the shadow under it and how thick its strokes are were on nobody's record,
+   so the reader drew a bold white line with a black outline as a thin grey one (2026-12-25, a cloud run: ten games of eight engines).
+   They are on the picture whenever the game's own text is, so one line is looked at, once for every colour a line comes in:
+     - a line that stands, placed by its engine and left out of the game's picture: one picture of the window is kept (without),
+     - the game's text is let through for a moment, under the reader's line, which stays; a second picture (with); it is left out again,
+     - what differs between the two inside the line's own cells is the game's text (native/GlyphLook.cs). Its numbers become the look the
+       records carry for the reader (core/text-paths.cjs LOOK), kept for this exe on this PC.
+   Every sentence keeps the colour its own record names, and the outline colour its engine names for it: only what the engine does not
+   say comes from the picture. A game that does not draw its text again when it is let through answers nothing, and TRIES such answers
+   end it for the run. What the engine reports while the text is let through waits and is taken in order afterwards. */
+const Profiles = require('./profiles/index.cjs');
+const {toClient} = require('./text-paths.cjs');
+const STANDS_MS = 900, REHIDE_MS = 260, ANSWER_MS = 3000, TRIES = 3, MOST = 6, LETTERS = 5;
+/* a colour the line's record names and the one on the picture are the same one up to here (rgb, summed): letters are smoothed. A game that
+   lays a run of colours or a shade over the named one is farther off, and its lines take what the picture shows */
+const SAME = 30, APART = 120;
+/* shares of the font size: an outline or a shadow thinner than this is the smoothing of the letters */
+const THIN = .012;
+const REPORTS = new Set(['hookEngineDraw', 'hookChars', 'hookEngineText', 'hookEngineLine', 'hookPage', 'hookDialog', 'hookPageLine']);
+const rgb = c => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c || ''); return m ? m.slice(1).map(v => parseInt(v, 16)) : null; };
+const hex = v => v.map(n => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0')).join('');
+const far = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+const share = n => String(Math.round(Math.max(-1, Math.min(1, n)) * 1000) / 1000);
+const keyOf = color => rgb(color) ? hex(rgb(color)) : '-';
+/* a look that only names an outline's colour; any other one is the engine's whole word about the line */
+const NAMED = /^s:[\d.]+:([0-9a-f]{6})[0-9a-f]{2}$/;
+const wanted = h => Profiles.get(h.profile, 'draw.lookFromPicture', false) === true;
+
+/* what native/GlyphLook.cs measured -> {fill, edge, line, shadow, stem} in shares of the font size, null when it says nothing */
+function decide(look, em = look?.em) {
+  if (!look || !Array.isArray(look.fill) || !(em > 0)) return null;
+  const around = look.edge ? look.around / em : 0, below = look.edge ? look.below / em : 0, line = around >= THIN ? around : 0, over = below - line;
+  return {fill: hex(look.fill), edge: look.edge && (line || over >= THIN) ? hex(look.edge) : '', line, shadow: over >= THIN ? over : 0, stem: look.stemX > 0 ? look.stemX / em : 0};
+}
+/* the look of one record: its own colour, and its own outline colour where the engine names one */
+function paint(looks, rec) {
+  const keys = Object.keys(looks || {}); if (!keys.length) return null;
+  const key = keyOf(rec.color), own = looks[key], use = own || looks[keys[0]], told = rgb(rec.color);
+  const color = own && (!told || far(told, rgb(own.fill)) > SAME) || !told ? '#' + use.fill : rec.color;
+  const named = NAMED.exec(rec.look || ''); if (rec.look && !named) return null;
+  const edge = named ? named[1] : use.edge && far(rgb(use.edge), rgb(color)) > APART ? use.edge : '';
+  const parts = [];
+  if (edge && (use.line || named)) parts.push('o:' + share(use.line || .03) + ':' + edge + 'ff');
+  if (edge && use.shadow) parts.push('h:' + share(use.shadow) + ':' + share(use.shadow) + ':0:' + edge + 'ff');
+  /* another colour than the one that was looked at, and no outline that shows on it: nothing is known about it */
+  if (!parts.length) { if (!own && use.edge) return null; parts.push('none'); }
+  if (use.stem) parts.push('w:' + share(use.stem));
+  return {color, look: parts.join(';')};
+}
+function state(h) {
+  if (h.glyphLook && h.glyphLook.run === h.identity) { const s = h.glyphLook; if (!s.stored && h.lookStorage?.run === h.layoutRun?.()) stored(h, s); return s; }
+  stop(h); const s = h.glyphLook = {run: h.identity, looks: {}, tries: 0, stored: false, busy: null, queue: [], timer: null, last: null};
+  if (h.lookStorage?.run === h.layoutRun?.()) stored(h, s);
+  return s;
+}
+function stored(h, s) { s.stored = true; let kept = null; try { kept = h.lookStorage.load?.(); } catch {} s.looks = {...(kept || {}), ...s.looks}; }
+/* a dialogue record on its way to the reader */
+function dress(h, rec) {
+  if (!wanted(h) || rec.hidden !== true || !rec.text) return rec;
+  const p = paint(state(h).looks, rec); return p ? {...rec, ...p} : rec;
+}
+/* the line on the page was reported (again): it is looked at once it stands */
+function seen(h, rec) {
+  if (!wanted(h) || !h.lookRead) return;
+  const s = state(h); if (s.busy) return;
+  clearTimeout(s.timer); s.last = rec.hidden === true && !rec.typing && (!rec.look || NAMED.test(rec.look)) ? rec : null;
+  if (!s.last || s.tries >= TRIES || s.looks[keyOf(rec.color)] || Object.keys(s.looks).length >= MOST) return;
+  if ((String(rec.text).match(/[ぁ-ヺ一-鿿]/g) || []).length < LETTERS) return;
+  s.timer = setTimeout(() => begin(h, s, rec), h.lookStandsMs ?? STANDS_MS); s.timer.unref?.();
+}
+const free = h => h.enabled === true && !h.preflight && !h.calibrating && !h.skipKey && !h.streamProbe && h.preferences?.hookHide !== false && h.preferences?.coverFrame !== true && h.ownTextFn?.() === true;
+function ask(h, s, phase) {
+  const {busy} = s; clearTimeout(busy.timer); busy.phase = phase; busy.timer = setTimeout(() => finish(h, s), ANSWER_MS); busy.timer.unref?.();
+  h.lookRead({id: busy.id, phase, cells: busy.cells, told: busy.told});
+}
+function begin(h, s, rec) {
+  const client = h.layoutClient?.(); if (h.glyphLook !== s || s.last !== rec || s.busy || !client || !free(h)) return;
+  const cells = toClient(rec, client[0], client[1]).map(r => r.map(Math.round)), told = rgb(rec.color);
+  s.busy = {id: String(s.serial = (s.serial || 0) + 1), rec, cells: cells.map(r => r.join(',')).join(';'), told: told ? parseInt(hex(told), 16) : -1, scale: cells[0][3] / (rec.rects[0][3] || 1)};
+  ask(h, s, 'without');
+}
+/* the bridge's answer (gal-native.cjs) */
+function answer(h, m) {
+  const s = h.glyphLook, busy = s?.busy; if (!busy || m.id !== busy.id || m.phase !== busy.phase) return;
+  if (m.phase === 'without') { if (!m.ok || !free(h)) { finish(h, s); return; } through(h, s, true); ask(h, s, 'with'); return; }
+  const look = m.ok ? decide(m.look, busy.rec.em > 0 ? busy.rec.em * busy.scale : m.look?.em) : null;
+  h.trace?.('look: ' + (look ? JSON.stringify(look) + ' for ' + keyOf(busy.rec.color) : 'nothing (' + (m.reason || 'unread') + ')'));
+  if (look) { s.looks = {...s.looks, [keyOf(busy.rec.color)]: look}; try { h.lookStorage?.save?.(s.looks); } catch {} }
+  finish(h, s, !!look);
+}
+/* the game's text is let through, or left out again; the reader's own state does not change */
+function through(h, s, on) {
+  if ((h.lookThrough === true) === on) return;
+  h.lookThrough = on; h.syncSourceHide(); h.syncEngineHide(); try { h.textPath?.hide?.(!on && h.enabled === true)?.catch?.(() => {}); } catch {}
+}
+function finish(h, s, found = false) {
+  const {busy} = s; if (!busy || busy.phase === 'end') return;
+  clearTimeout(busy.timer); if (!found) s.tries++;
+  busy.phase = 'end'; h.lookRead?.({id: busy.id, phase: 'end', cells: '', told: -1});
+  const was = h.lookThrough === true; through(h, s, false);
+  const done = () => { if (s.busy === busy) release(h, s, found ? busy.rec : null); };
+  if (!was) { done(); return; }
+  busy.timer = setTimeout(done, h.lookRehideMs ?? REHIDE_MS); busy.timer.unref?.();
+}
+/* what the engine said meanwhile, in its order */
+function release(h, s, rec) {
+  clearTimeout(s.busy?.timer); s.busy = null; const queue = s.queue; s.queue = [];
+  for (const message of queue) try { h.replay?.(message); } catch {}
+  if (rec && s.last === rec) h.lookLearned?.(rec);
+}
+/* a report of the engine while its text is let through: kept (true) */
+function hold(h, m) {
+  const s = h.glyphLook; if (!s?.busy || h.lookThrough !== true && s.busy.phase !== 'end' || !REPORTS.has(m?.type)) return false;
+  s.queue.push(m); return true;
+}
+/* the next line came, or the game went: nothing is let through any more */
+function stop(h) {
+  const s = h.glyphLook; if (!s) return; clearTimeout(s.timer); if (!s.busy) return;
+  if (s.busy.phase !== 'end') h.lookRead?.({id: s.busy.id, phase: 'end', cells: '', told: -1});
+  through(h, s, false); release(h, s, null);
+}
+module.exports = {decide, paint, dress, seen, answer, hold, stop, wanted};

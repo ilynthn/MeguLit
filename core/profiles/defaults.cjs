@@ -602,6 +602,10 @@ module.exports={
   /* KiriKiri reports the bold flag of its dialogue font with the face: the reader takes the weight too. A pre-rendered font has its own
      glyphs and is left out. false = the kernel: only the face */
   engineWeight:false,
+  /* 2026-12-25 how the game paints its letters (their outline, shadow and weight, and the colour where the engine names none), looked at
+     once on the picture of the game: a hidden line is let through for a moment under the reader's own (core/glyph-look.cjs). For games whose
+     engine reports where the characters stand. false = the kernel: only what the engine reports, and the player's own outline */
+  lookFromPicture:false,
   /* 2026-12-22 (TRUE REMEMBRANCE: 20 px text on 28 px rows): on the game's own places a reading that does not fit above its row takes the
      room the game left between the two rows, over the player's ruby offsets for that row: it is set flatter, and smaller (down to 8 px)
      only past that. The other readings of the sentence keep the player's size.

@@ -244,6 +244,7 @@
     /* A bound normal-mode reader also fills solid glyphs with currentColor. Use the same line colour as its ruby. */
     body.megulit-gal-bound:is(.megulit-line-read,.megulit-line-color) .sentence-window:not(.megulit-island-page) :is(.sentence-text .char-token,.megulit-cn-output) { color:var(--megulit-gal-color)!important; }
     body.megulit-line-edge .sentence-window:not(.megulit-island-page) { --megulit-jp-stroke-color:color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-jp-stroke-alpha,100%),transparent); --megulit-ruby-stroke-color:color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-ruby-stroke-alpha,100%),transparent); --megulit-cn-stroke-color:color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-cn-stroke-alpha,100%),transparent); } /* the outline the game drew this sentence with; furigana and the translation under it follow the line (they take its colour too) */
+    body.megulit-line-stroke .sentence-window:not(.megulit-island-page) { --megulit-gal-jp-stroke:var(--megulit-gal-line-stroke); --megulit-jp-stroke-alpha:100%; }
     body.megulit-surface-pending .sentence-window, body.megulit-surface-pending .megulit-native-mask, body.megulit-surface-pending .megulit-inline-wait { visibility:hidden!important; }
     .megulit-subtitle-drag-guide { position:fixed;box-sizing:border-box;border:2px dashed var(--theme-primary,#e0495a);background:transparent;pointer-events:auto;touch-action:none;cursor:var(--mg-cursor-move,move);z-index:2147481000; }
     .megulit-subtitle-drag-guide[hidden] { display:none!important; }
@@ -305,6 +306,7 @@
     .megulit-gal-fields button { background:#343847; color:var(--megulit-picture-text,#eef1fa); border:1px solid #505465; border-radius:5px; padding:5px 8px; margin:6px 6px 0 0; cursor:pointer; }
     .megulit-gal-state { margin-top:6px; color:var(--megulit-picture-muted,#b5d8fc); }
     body.megulit-gal-bound .sentence-text, body.megulit-game-style .sentence-text { font-weight:var(--megulit-jp-weight,400)!important; }
+    body.megulit-line-weight.megulit-gal-bound .sentence-window:not(.megulit-island-page) .sentence-text, body.megulit-line-weight.megulit-game-style .sentence-window:not(.megulit-island-page) .sentence-text { font-weight:var(--megulit-gal-line-weight)!important; }
     body.megulit-ui-translation .megulit-cn-output,body.megulit-ui-translation .megulit-cn-output *,body.megulit-game-style .megulit-cn-output,body.megulit-game-style .megulit-cn-output * { font-weight:var(--megulit-cn-weight,400)!important; font-synthesis:weight!important; font-synthesis-weight:auto!important; }
     .sentence-window.megulit-cn-active .sentence-text, .sentence-window.megulit-cn-active .megulit-cn-row { box-sizing:border-box!important; align-self:stretch!important; min-width:0!important; width:100%!important; margin-left:0!important; margin-right:0!important; padding-left:0!important; padding-right:0!important; border-left:0!important; border-right:0!important; text-indent:0!important; text-align:left!important; }
     .megulit-cn-output { margin:0!important; padding:0!important; text-indent:0!important; text-align:left!important; white-space:pre-line!important; }

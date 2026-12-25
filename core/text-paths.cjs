@@ -37,7 +37,7 @@ const MAX_RECTS=4000;
    vx..vh: where the game screen sits in the client area, client pixels; all 0 = unknown (aspect fit, centred). */
 const num=v=>{const n=Number(v);return Number.isFinite(n)?Math.round(n*100)/100:0;};
 /* look (optional, before text): how the engine paints the line's letters besides their colour, sizes in shares of the font size */
-const LOOK=/^(?:none|(?:s:[\d.]{1,6}|h(?::-?[\d.]{1,7}){3}):[0-9a-f]{8}(?:;(?:s:[\d.]{1,6}|h(?::-?[\d.]{1,7}){3}):[0-9a-f]{8}){0,16})$/;
+const PART='(?:(?:[so]:[\\d.]{1,6}|h(?::-?[\\d.]{1,7}){3}):[0-9a-f]{8}|w:[\\d.]{1,6})',LOOK=new RegExp('^(?:none(?:;w:[\\d.]{1,6})?|'+PART+'(?:;'+PART+'){0,16})$');
 function formatChars(r){
  const rects=(r.rects||[]).slice(0,MAX_RECTS).map(q=>q.map(num).join(',')).join(';');
  const v=r.viewport||[0,0,0,0];

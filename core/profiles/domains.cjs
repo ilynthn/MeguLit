@@ -200,6 +200,7 @@ const DOMAINS={
  'draw.krkrBacklog':{bool:true},
  'draw.backlogSignal':{bool:true},
  'draw.engineWeight':{bool:true},
+ 'draw.lookFromPicture':{bool:true},
  'draw.tyranoBacklog':{bool:true},
  'draw.webUiHide':{bool:true},
  'draw.webNameHide':{bool:true},

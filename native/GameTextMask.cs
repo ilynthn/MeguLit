@@ -784,6 +784,31 @@ public sealed class GameTextMask : IDisposable {
         if(read.Count==0)return new{type="layoutRows",source=source,cw=w,ch=h,rows=(object)null,reason="no text",reader=reader};
         return new{type="layoutRows",source=source,cw=w,ch=h,vertical=found.Vertical,page=found.Page||found.Continues,rows=LayoutInk.Message(read),reader=reader,device=TextDetect.Device,ms=Math.Round(clock.Elapsed.TotalMilliseconds)};
     }
+    // draw.lookFromPicture (core/glyph-look.cjs): two pictures of the window with one line of the game on it. "without": the game's text is
+    // left out now; that picture is kept. "with": it was let through again, and it is there once the line's cells differ from the kept
+    // picture and two pictures in a row agree. The answer is what GlyphLook reads off the two; no pixels leave the bridge.
+    byte[] LookWithout;Size LookSize;volatile int LookEpoch;
+    public void Look(string id,string phase,List<Rectangle> cells,int told,IntPtr target){
+        int epoch=++LookEpoch,width=LastWidth,height=LastHeight;
+        if(phase=="end"){LookWithout=null;if(!LayoutOn&&!LayoutBusy)LayoutEnd();return;}
+        if(target==IntPtr.Zero||width<64||height<64||LayoutOn){CoverOut.Enqueue(new{type="glyphLook",id=id,phase=phase,ok=false,reason=LayoutOn?"calibrating":"no window"});return;}
+        new System.Threading.Thread(delegate(){
+            string reason="no picture";object found=null;bool ok=false;
+            try{
+                var frames=new CaptureSchedule.FrameGroup(CaptureSchedule.For(target).Epoch,16);var whole=new Rectangle(0,0,width,height);
+                if(phase=="without"){for(int tries=0;tries<4&&!ok&&epoch==LookEpoch;tries++){try{using(var picture=Capture(target,width,height,whole,false,CaptureSchedule.Use.Layout,frames)){LookWithout=Bytes(picture);LookSize=picture.Size;ok=true;}}catch(OperationCanceledException){System.Threading.Thread.Sleep(60);}}}
+                else if(LookWithout!=null&&LookSize==new Size(width,height)){
+                    int before=0;reason="no text";
+                    for(int tries=0;tries<14&&epoch==LookEpoch;tries++){
+                        System.Threading.Thread.Sleep(60);byte[] px;try{using(var picture=Capture(target,width,height,whole,false,CaptureSchedule.Use.Layout,frames))px=Bytes(picture);}catch(OperationCanceledException){continue;}
+                        var look=GlyphLook.Read(LookWithout,px,width,height,cells,told);int now=look==null?0:look.Changed;
+                        if(now>0&&Math.Abs(now-before)*50<=now){ok=true;found=new{fill=look.Fill,top=look.Top,bottom=look.Bottom,edge=look.Edge,around=look.Around,below=look.Below,stemX=look.StemX,stemY=look.StemY,em=look.Em,changed=look.Changed,filled=look.Filled};break;}
+                        before=now;}
+                }
+            }catch(Exception error){reason=error.GetType().Name;}
+            if(epoch==LookEpoch)CoverOut.Enqueue(ok?(object)new{type="glyphLook",id=id,phase=phase,ok=true,look=found}:new{type="glyphLook",id=id,phase=phase,ok=false,reason=reason});
+        }){IsBackground=true}.Start();
+    }
     static Rectangle TextUnion(List<Rectangle> rows){var u=rows[0];foreach(var r in rows)u=Rectangle.Union(u,r);return u;
     }
     // The lines on a picture of the box: Windows OCR, rows with Japanese or two letters or more.

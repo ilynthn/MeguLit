@@ -159,6 +159,7 @@ const settingNames = {
  'draw.krkrBacklog':'KAG 独立回想文字层逐行原位显示',
  'draw.backlogSignal':'引擎上报回想页开关',
  'draw.engineWeight':'阅读层跟随引擎的字体粗细',
+ 'draw.lookFromPicture':'从游戏画面看一次字的描边、阴影和粗细',
  'source.drawnPieces':'按引擎画出的内容分句',
  'source.engineLines':'以引擎排出的句子为准，引擎没报的句子才用文本流',
  'hide.giveBack':'关闭隐藏时把当前页还给游戏',
