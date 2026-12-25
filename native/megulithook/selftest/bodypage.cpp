@@ -154,6 +154,25 @@ static void ByLetters() {
   for (int i = 0; i < 30; i++, t += 33) { all &= ByLetter(lane, "こんにちは", 40, 360, t, true); lane.settle(true, t); }
   Check(all && Said.size() == 1 && Said[0] == "こんにちは", "a message written that way is not drawn, neither the letters nor their shadow");
 }
+// back at the title the game makes its fonts again: the same font, another handle
+static bool Again(DxTextLane::Lane &lane, unsigned long &t, const char *s, long x, unsigned font) {
+  bool all = true; std::string cur;
+  for (int i = 0; i < 10; i++, t += 33) { lane.draw(Piece("はじめる", 200, 200, 7), true, t); lane.settle(true, t); }
+  for (const std::string &c : Letters(s)) { cur += c; all &= lane.draw(Piece(cur.c_str(), x, 360, font), true, t); lane.settle(true, t); t += 33; }
+  for (int i = 0; i < 30; i++, t += 33) { all &= lane.draw(Piece(s, x, 360, font), true, t); lane.settle(true, t); }
+  return all;
+}
+static void FontAgain() {
+  BodyPage::Page page("test", Speak); DxTextLane::Lane lane(page); unsigned long t = 1000;
+  Again(lane, t, "こんにちは", 40, 1); Reset();
+  Check(Again(lane, t, "おはよう", 40, 9) && Said.size() == 1 && Said[0] == "おはよう", "the message in the same font made again is the reader's from its first letter on");
+  for (int i = 0; i < 10; i++, t += 33) lane.settle(true, t);
+  Reset(); Check(Again(lane, t, "「おやすみ", 40, 10) && Said.size() == 1 && Said[0] == "「おやすみ", "also when it begins with a quotation mark");
+  for (int i = 0; i < 10; i++, t += 33) lane.settle(true, t);
+  Reset(); Check(Again(lane, t, "さようなら", 64, 9) && Said.size() == 1 && Said[0] == "さようなら", "or is set in by a character");
+  lane.draw(Piece("さようなら", 64, 360, 9), true, t); const bool other = lane.draw(Piece("なまえ", 40, 360, 3), true, t); lane.settle(true, t);
+  Check(!other && lane.font == 9, "while a message stands in the window, another font there is another font");
+}
 // options in the message window under their question, in the dialogue's font: they stand there at once, so they are the game's, with
 // the colour that shows which one is chosen; the question is still the reader's
 static void Typed(DxTextLane::Lane &lane, unsigned long &t, const char *s, long y) {
@@ -193,4 +212,4 @@ static void Options() {
   for (int i = 0; i < 30; i++, t += 33) { all &= lane.draw(Piece("たちつてとなにぬねのはひふへほまみむめ", 40, 360), true, t); all &= lane.draw(Piece("もやゆよ", 40, 392), true, t); lane.settle(true, t); }
   Check(all && Said.size() == 1 && Said[0] == "たちつてとなにぬねのはひふへほまみむめ\nもやゆよ", "a line clicked through is still the reader's");
 }
-int main() { Pages(); Reset(); Log(); Reset(); Painted(); Reset(); Lanes(); Reset(); ByLetters(); Reset(); Options(); return Result(); }
+int main() { Pages(); Reset(); Log(); Reset(); Painted(); Reset(); Lanes(); Reset(); ByLetters(); Reset(); FontAgain(); Reset(); Options(); return Result(); }

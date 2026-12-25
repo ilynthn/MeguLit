@@ -2571,6 +2571,9 @@ class HookNative{
      and the font names and paths of its code page calls passed for labels. An engine that reports its page's clear has not reported this one */if(EngineLines.standing(this)||this.textPath?.kemco?.speaks===true||this.lineStands()){L.labels.clear();return false;}
   if(!this.lastSource||!this.lastSourceAt||now-this.lastSourceAt<12000||L.labels.size<3)return false;/* 2026-11-13 (Summer Pockets: the choice screen is silent too, its menu labels changed): a choice screen OCR still finds is not leaving */if(this.choice?.active)return false;
   this.trace('left dialogue screen: stream silent '+Math.round((now-this.lastSourceAt)/1000)+'s, labels='+JSON.stringify([...L.labels].slice(0,5)));
+  /* the reader is empty now, so the line drawn again after it is not "the current line again" (2026-12-25, Wolf RPG: the save menu closed over a line
+     and the line stood there without its translation for good) */
+  this.pageText?.reset();
   this.lastSource='';this.lastSourceAt=0;this.sentencePieces?.reset();L.labels.clear();this.clearChoices('left dialogue screen');
   this.notify({hookSource:'',hookSpeaker:'',hookSourceOrigin:'leave',hookSequence:(this.state.hookSequence||0)+1,hookMessage:'游戏离开对话界面，已清空阅读器'});return true;}catch{return false;}}
  /* a menu/title label: letters, at most 24 chars or 4 words, no sentence end */

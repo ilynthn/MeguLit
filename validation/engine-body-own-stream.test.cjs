@@ -168,7 +168,7 @@ test('只有省略号的一句也是台词：引擎记录里就在画面上，�
 });
 test('正在打的一句被别的流切成碎片，不会当成选项去找；真的选项照收',t=>{
  const g=live(t,Profiles.profileFor({engine:'gdi',exe:'game.exe',layoutReady:'gdi'}),{client:[800,600]}),h=g.hook,tried=[];
- h.newChoiceCapture=()=>({add:text=>{tried.push(text);return [text];}});
+ h.newChoiceCapture=()=>({add:text=>{tried.push(text);return [];}});/* nothing new: no search for it starts when this test is over already */
  [...'この幸福が永遠に続けと、'].forEach((c,i)=>B.receive(h,`ToMe_DRAWRUN engine=gdi typing=5 at=${i} canvas=800,600 size=24 color=ffffffff pen=${80+i*24},470,24 text=${c}`));
  for(const [text,sourceName] of [['幸福が永遠に続けと、','MultiByteToWideChar'],['永永遠遠にに','GetGlyphOutlineA'],['家に帰る','MultiByteToWideChar']])h.auxText({text,sourceName});
  assert.deepEqual(tried,['家に帰る']);
@@ -192,6 +192,16 @@ test('停在一句上慢慢读：别的流冒出来的字体名、文件名不�
  h.state.hookThreads=['MENU','ole32.dll','ＭＳ ゴシック'].map((sample,i)=>({id:'s'+i,name:'WideCharToMultiByte',sample}));
  at+=26000;assert.equal(h.leaveCheck(),false);
  assert.equal(h.lastSource,'おっきした？');
+});
+test('存档菜单关掉后同一句重画：逐字叠出来的头几个字被当成离开对话，整句画完要重新交出来',t=>{
+ const g=live(t,Profiles.profileFor({engine:'wolf',exe:'game.exe'}),{client:[640,480]}),h=g.hook;let at=1e6;h.now=()=>at;
+ const line='ノアの死体が上がったのは、もう日が出てからだった。',say=()=>h.source({text:line,sourceName:'MeguLitBody',origin:'live'},'MeguLitBody');
+ B.receive(h,body('wolf',5,0,line.length,40,344,line));say();assert.equal(h.state.hookSource,line);
+ at+=31000;B.receive(h,'ToMe_DRAWRUN engine=wolf cleared=1');
+ h.state.hookThreads=['ノノ','ノノア','ノノノア'].map((sample,i)=>({id:'s'+i,name:'MultiByteToWideChar',sample}));
+ h.leaveCheck();
+ at+=2200;B.receive(h,body('wolf',6,0,line.length,40,344,line));say();
+ assert.equal(h.state.hookSource,line);assert.equal(h.lastSource,line);
 });
 /* 2026-12-25 审核：有种子（校准过）或认得引擎的游戏，一个钩子都不能多下。引擎侧看到控制行的 glyphs=1 才改游戏的导入表（GdiGlyphBody.h Step），别的情形这个词根本不出现 */
 test('取字形的钩子只给没人认得、没校准过的游戏，而且等 exe 哈希查完、确定没有种子才放行',t=>{
