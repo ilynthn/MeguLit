@@ -107,6 +107,7 @@ class GalNative {
       if(message.type==='bound'&&message.gameExecutable){const key=require('./game-handoff.cjs').recordHash(this.layout.root,message.gameExecutable);if(key)message.gameStyleKey=key;}
       /* Cardinal's tape: the session's bridge records, in memory, for the replay after the session (core/cardinal/tape.cjs) */
       cardinalTape.record('gwb',message);
+      if(message.type==='dialogScene'&&message.visible===false)this.sceneTold=message.inputAt;
       if(this.staleScene(message)){if(this.openedScene(message))this.send({type:'dialogSceneLine'});/* the probe looks at the picture afresh, so a menu over it is still seen */return;}
       /* the picture changed after a click, text window and all (native/GameSceneProbe.cs): the next line, or the game's menu over this one.
          The engine knows; a line it has not taken off its page is covered */
@@ -246,6 +247,8 @@ class GalNative {
     this.pending=null;
   }
   send(message) { if(this.stopped&&message?.type!=='quit')return;
+    /* which page of the game was known here when the line was told of: the two can cross (native/GameSceneProbe.cs Crossed) */
+    if(message?.type==='dialogSceneLine'&&this.sceneTold)message={...message,scene:this.sceneTold};
     const type=message?.type,job=this.rebinding;
     if(type==='quit'||type==='unbind')this.disableBinding();
     // The bridge keeps watching the selected game in both display modes.

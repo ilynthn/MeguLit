@@ -31,3 +31,9 @@ test('a line the story wrote while the page was up stays; so does one that was r
   g.at(115000); g.place.hook(box(2, '', true)); g.read(NEXT); g.drawn(3, NEXT); g.at(120000); g.page(true, 119800); assert.equal(g.line(), NEXT);
   const early = game(t); early.at(105000); early.read(NEXT); early.at(110450); early.page(false, 110100); early.at(120000); early.page(true, 119800); assert.equal(early.line(), NEXT);
 });
+
+test('a line says which page of the game was known when it was told of, so that the bridge knows one that crossed with the page', t => {
+  const sent = [], gal = Object.assign(Object.create(GalNative.prototype), { stopped: false, preferences: {}, state: { bound: true }, process: { stdin: { writable: true, write: line => { sent.push(JSON.parse(line)); return true; } } } });
+  gal.send({ type: 'dialogSceneLine' }); gal.sceneTold = 110100; gal.send({ type: 'dialogSceneLine' });
+  assert.deepEqual(sent.map(m => m.scene), [undefined, 110100]);
+});
