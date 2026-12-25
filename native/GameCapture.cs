@@ -118,7 +118,9 @@ public static class GameCapture{
  }
  // One picture that is needed (what the game wrote round its line): a window BitBlt reads nothing from is printed, never read off the screen.
  public static bool ScheduledPicture(IntPtr hwnd,Bitmap image){
-  if(Into(hwnd,image,2,false)&&!FromScreen)return true;
+  /* 3: the client area alone. With 2 the window's caption came in too, and all that was read stood its height too low (2026-12-25, a Unity game: the
+     translation's second row lay under the note its line is written on) */
+  if(Into(hwnd,image,3,false)&&!FromScreen)return true;
   if(Skipped)throw new OperationCanceledException();
   return false;
  }
