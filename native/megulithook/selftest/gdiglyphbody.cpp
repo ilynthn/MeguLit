@@ -41,14 +41,14 @@ static __declspec(noinline) void Type(const wchar_t *s, int wait, Box *to = &Mes
   }
 }
 // a game whose row is beside the pen, and where another object the stack points to has a number that has nothing to do with the place: other calls
-// leave this or that in it, a row's height as well
-struct Piece_ { int gap[40]; int down; int rest[40]; }; static Piece_ Piece;
-static __declspec(noinline) void Letter2(Box *b, Piece_ *o, wchar_t ch) {
-  Picture_ p; Raster(ch, Large, &p); const int y = b->y; o->rest[0] = (int)ch; Put(*b->on, p, b->x + 1, y + 1, 0xff000010); Put(*b->on, p, b->x, y, 0xfffff0e0); b->x += p.step;
+// leave this or that in it, a row's height as well; two such objects have the same number, a fraction, that moves with the row
+struct Piece_ { int gap[40]; int down; float part; int rest[40]; }; static Piece_ Piece, Twin_;
+static __declspec(noinline) void Letter2(Box *b, Piece_ *o, Piece_ *t, wchar_t ch) {
+  Picture_ p; Raster(ch, Large, &p); const int y = b->y; o->rest[0] = t->rest[0] = (int)ch; Put(*b->on, p, b->x + 1, y + 1, 0xff000010); Put(*b->on, p, b->x, y, 0xfffff0e0); b->x += p.step;
 }
 static __declspec(noinline) void Pieces_(const wchar_t *s, int down, bool on) {
-  if (!on) std::fill(Paper.begin(), Paper.end(), 0); Message.x = 10; Message.y = 20; Piece.down = down;
-  for (; *s; s++) { if (*s == L'\n') { Message.x = 10; Message.y += 36; continue; } Letter2(&Message, &Piece, *s); Sleep(12); }
+  if (!on) std::fill(Paper.begin(), Paper.end(), 0); Message.x = 10; Message.y = 20; Piece.down = down; Piece.part = Twin_.part = 0;
+  for (; *s; s++) { if (*s == L'\n') { Message.x = 10; Message.y += 36; Piece.part = Twin_.part = 42.12f; continue; } Letter2(&Message, &Piece, &Twin_, *s); Sleep(12); }
 }
 // every page from one depth of the stack: the compiler takes the arguments of a few calls off together, so the test itself stands at several
 static __declspec(noinline) void Pieces(const wchar_t *s, int down, bool on = false) {

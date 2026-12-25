@@ -348,7 +348,7 @@ static bool Take(const Call &c, Lane &l) {
   if (joined) { // the stack around it is another one now: what stands still there may still be the row's number, what differs says nothing about a row
     turn = true; if (!Row.known && Row.all.size()) { Row.still(Words(c.stack, l.bases)); if (Row.all.empty()) { Lose("no number is the row's"); return false; } }
   } else if (Row.all.size() && Any && p.x < Last.x - em / 3) {
-    turn = !Row.turned(Words(c.stack, l.bases), em, c.now - before >= Quiet ? &pen.x : nullptr); if (Row.all.empty()) { Lose("no number is the row's"); return false; }
+    turn = !Row.turned(Words(c.stack, l.bases), em, pen.x, c.now - before >= Quiet); if (Row.all.empty()) { Lose("no number is the row's"); return false; }
     if (Row.known) {
       const double was = Flat ? 0 : First.y, is = Row.all[0].first; pen.y = Row.all[0].slot; Twins = TwinsOf(Words(c.stack, l.bases), l.bases, pen, false); if (!Value(c.stack, l.bases, pen.y, &p.y)) { Blind = true; return false; }
       Where.dy -= (int)std::floor(is) - (int)std::floor(was); Last.y += is - was; First.y = is; if (Flat) { Start.y0 = Start.y1 = is; Changed = true; } Flat = false;
