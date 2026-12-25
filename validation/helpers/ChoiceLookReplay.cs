@@ -43,6 +43,16 @@ static class ChoiceLookReplay{
             image.Save(file);
         }
     }
+    // a question without a plate over two dark plates with cut corners and a light rim; the first is lit: white, on a picture white below it
+    static void Asked(string file){
+        using(var image=new Bitmap(1280,720))using(var g=Graphics.FromImage(image)){
+            g.Clear(Color.SlateGray);for(int x=0;x<1280;x+=24)g.FillRectangle(x/24%5<3?Brushes.White:Brushes.SaddleBrown,x,200,24,37);
+            Text(g,"どうして戻ってきたのか",28,480,132);
+            for(int i=0;i<2;i++){int y=173+i*66;var rim=new[]{new Point(230,y),new Point(1050,y),new Point(1070,y+16),new Point(1070,y+40),new Point(1050,y+56),new Point(230,y+56),new Point(210,y+40),new Point(210,y+16)};
+                using(var fill=new SolidBrush(i==0?Color.White:Color.FromArgb(70,70,78)))g.FillPolygon(fill,rim);using(var pen=new Pen(Color.White,3))g.DrawPolygon(pen,rim);Text(g,i==0?"このまま話を続ける":"いいから話を飛ばす",28,480,y+12);}
+            image.Save(file);
+        }
+    }
     // read: what the reader made of the line ("" when nothing); v: the line's box
     static void Known(string name,string options,string[] read,params int[] v){
         var rows=new List<PageLocator.Row>();var lines=new List<Rectangle>();var items=new List<object>();
@@ -64,7 +74,7 @@ static class ChoiceLookReplay{
         return 0;
     }
     static int Main(string[] a){
-        if(a[0]=="--draw"){Screen(Path.Combine(a[1],"line.png"));Screen(Path.Combine(a[1],"menu.png"),"このまま話を続ける","いいから話を飛ばす");Screen(Path.Combine(a[1],"hit.png"),"屋上へ");Small(Path.Combine(a[1],"small.png"));Rimmed(Path.Combine(a[1],"rimmed.png"));return 0;}
+        if(a[0]=="--draw"){Asked(Path.Combine(a[1],"asked.png"));Screen(Path.Combine(a[1],"line.png"));Screen(Path.Combine(a[1],"menu.png"),"このまま話を続ける","いいから話を飛ばす");Screen(Path.Combine(a[1],"hit.png"),"屋上へ");Small(Path.Combine(a[1],"small.png"));Rimmed(Path.Combine(a[1],"rimmed.png"));return 0;}
         if(a[0]=="--plates"){using(var image=new Bitmap(a[1])){
             var boxes=new List<Rectangle>();foreach(var one in a[2].Split(';')){var v=Array.ConvertAll(one.Split(','),Int32.Parse);boxes.Add(new Rectangle(v[0],v[1],v[2],v[3]));}
             var plates=PageLocator.Plates(image,boxes);Console.WriteLine("PLATES "+(plates==null?"none":String.Join(";",plates.ConvertAll(p=>p.Left+","+p.Top+","+p.Right+","+p.Bottom).ToArray())));return 0;}}
