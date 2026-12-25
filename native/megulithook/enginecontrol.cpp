@@ -235,14 +235,14 @@ static bool DetectLate()
     ReleaseSRWLockExclusive(&DetectLock);
     return done;
 }
-static void Hijack();
+static void DetectFirst();
 void HIJACK()
 {
     AcquireSRWLockExclusive(&DetectLock);
-    Hijack();
+    DetectFirst();
     ReleaseSRWLockExclusive(&DetectLock);
 }
-static void Hijack()
+static void DetectFirst()
 {
     static bool once = false;
     if (once && !MeguLitRehijack)
