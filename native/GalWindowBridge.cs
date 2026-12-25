@@ -1089,10 +1089,13 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         bool bound=TranslationMode&&Target!=IntPtr.Zero&&IsWindow(Target);
         var s=ReaderLayerPolicy.Decide(bound?FrontNow():ReaderLayerPolicy.Foreign,MenuOpen,MenuRegionReady,PreferredOverlay!=IntPtr.Zero,bound&&!GameOnDesktop(),NowMs());
         if(!bound){s.Float=false;s.Pinned=false;s.Context=false;}
-        /* every change is logged (reader-host.log "layerState"): a report of the text vanishing is matched against it */
-        string key=s.Front+"|"+s.Float+"|"+s.Context+"|"+s.Pinned+"|"+MenuOpen+"|"+IsShown+"|"+DialogVisible+"|"+CoverEnabled;
-        if(bound&&key!=LastLayerKey){LastLayerKey=key;/* the place is checked in this pass, not up to 250 ms later */LastZCheck=DateTime.MinValue;Emit(new{type="layerState",front=s.Front,floating=s.Float,context=s.Context,pinned=s.Pinned,menu=MenuOpen,shown=IsShown,dialog=DialogVisible,cover=CoverEnabled,topmost=Overlay!=IntPtr.Zero&&(GetWindowLong(Overlay,-20)&8)!=0});}
+        if(bound)SayLayer(s);
         return s;}
+    /* every change is logged (reader-host.log "layerState"): a report of the text vanishing is matched against it */
+    static void SayLayer(ReaderLayerPolicy.State s){
+        string key=s.Front+"|"+s.Float+"|"+s.Context+"|"+s.Pinned+"|"+MenuOpen+"|"+IsShown+"|"+DialogVisible+"|"+CoverEnabled;
+        if(key!=LastLayerKey){LastLayerKey=key;/* the place is checked in this pass, not up to 250 ms later */LastZCheck=DateTime.MinValue;Emit(new{type="layerState",front=s.Front,floating=s.Float,context=s.Context,pinned=s.Pinned,menu=MenuOpen,shown=IsShown,dialog=DialogVisible,cover=CoverEnabled,topmost=Overlay!=IntPtr.Zero&&(GetWindowLong(Overlay,-20)&8)!=0});}
+        }
     static void ReaderInputTick(bool foregroundGame){
         if(Interlocked.Exchange(ref MenuScrollPending,0)!=0&&foregroundGame&&PageLocate!=null)PageLocate.RelocateMenu(Target);
         ReaderActivationPolicy();RefreshReaderPointer();if(PointerGate!=null)ShowPassed();
@@ -1401,7 +1404,8 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
            the opening and first lines never showed, while the game hid its own text): the cached LastRect said the window
            was already placed. The real window rect is checked too, so a window moved by any other path is put back. */
         Rect placed;bool strayed=HasLastRect&&GetWindowRect(Overlay,out placed)&&(placed.Left!=box.Left||placed.Top!=box.Top||placed.Right!=box.Right||placed.Bottom!=box.Bottom);
-        PlaceReader(box,strayed);IsShown=true;AckRegion();
+        /* a window put up is said at once: the marks looked for further down can take this pass a tenth of a second more */
+        bool rose=!IsShown;PlaceReader(box,strayed);IsShown=true;if(rose)SayLayer(Layer);AckRegion();
         FocusMenuOnce();
         /* 2026-11-14 (user, beta.36: a translation drawn big over MeguLit's own game page while a file picker was open):
            with a MeguLit window in front the layer went directly under that window. An unowned window of MeguLit (the file

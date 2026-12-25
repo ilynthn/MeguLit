@@ -2580,7 +2580,10 @@ class HookNative{
      2026-12-25 (KAG3 options page 「どちらへ行こうか。」: question and options went after 12 s of reading them; the "labels" were pieces of the
      options themselves, を見 / 行く / を見に行). The same day NScripter: 13 s on one line,
      and the font names and paths of its code page calls passed for labels. An engine that reports its page's clear has not reported this one */if(EngineLines.standing(this)||this.textPath?.kemco?.speaks===true||this.lineStands()){L.labels.clear();return false;}
-  if(!this.lastSource||!this.lastSourceAt||now-this.lastSourceAt<12000||L.labels.size<3)return false;/* 2026-11-13 (Summer Pockets: the choice screen is silent too, its menu labels changed): a choice screen OCR still finds is not leaving */if(this.choice?.active)return false;
+  /* 2026-12-26 (YU-RIS in the cloud: back from the game's own log the line was gone until the next one, whenever the look at the log ended 12 s
+     after the line had come). The names and rows of the log pass for menu labels, and the engine says that its log is up: the line waits under
+     it. The silence is counted from the moment the log was closed */const log=this.engineLog;if(log?.open){L.labels.clear();return false;}const quietSince=Math.max(this.lastSourceAt||0,log?.closedAt||0);
+  if(!this.lastSource||!this.lastSourceAt||now-quietSince<12000||L.labels.size<3)return false;/* 2026-11-13 (Summer Pockets: the choice screen is silent too, its menu labels changed): a choice screen OCR still finds is not leaving */if(this.choice?.active)return false;
   this.trace('left dialogue screen: stream silent '+Math.round((now-this.lastSourceAt)/1000)+'s, labels='+JSON.stringify([...L.labels].slice(0,5)));
   /* the reader is empty now, so the line drawn again after it is not "the current line again" (2026-12-25, Wolf RPG: the save menu closed over a line
      and the line stood there without its translation for good) */
