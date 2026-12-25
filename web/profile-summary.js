@@ -191,6 +191,7 @@ const settingNames = {
  'page.newestWaits':'最新一句等到读音和译文就绪再逐字出现',
  'page.engineRowsFit':'整页译文避开其他句子并可用到对话框底部',
  'page.oldLineRuby':'同一页里前面的句子补上注音',
+ 'page.lineColors':'同一页里每句用自己的颜色，读过的和游戏一样变暗',
  'page.rowsAsTyped':'打字过程中按游戏画出的字逐个原位显示',
  'page.coveredByPage':'游戏的回想、设置页盖住对话框时收起当前句',
  'placement.unplacedKeepsSize':'没拿到位置的句子沿用这部游戏的字号',
@@ -318,6 +319,7 @@ export const foreignNames = {
  'hide.engineOnly':['Hide the original only through the engine, never by rewriting a text stream','原文はエンジン側だけで隠し、テキストストリームを書き換えない'],
  'draw.artemisLayerHide':['Artemis: hide the dialogue as a layer, so the sentence on screen returns at once','Artemis の本文をレイヤーごと隠し、非表示をやめると表示中の文がすぐ戻る'],
  'draw.artemisLines':['Artemis: read the dialogue and its place from the characters the engine laid out','Artemis の本文と位置を、エンジンが並べた文字から読み取る'],
+ 'page.lineColors':['Keep each sentence of a page in its own colour, dimmed once read as in the game','同じページの文をそれぞれの色で描き、既読はゲームと同じ暗さにする'],
  'page.oldLineRuby':['Add readings to the earlier sentences of the same page','同じページの前の文にもルビを付ける'],
  'draw.n2systemText':['N2System: read and place the text by the engine\'s own text blocks, and leave them out of the picture while hidden','N2System の本文をエンジン自身の文字ブロックで読み取って配置し、非表示中は画面に合成しない'],
 };

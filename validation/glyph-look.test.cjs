@@ -119,6 +119,29 @@ test('悬浮框、按住快进、有种子的游戏都不看',async t=>{
  for(const engine of ['kirikiri','tyrano','rpgmaker'])assert.equal(L.wanted({profile:Profiles.profileFor({engine})}),false,engine+' tells the look itself');
 });
 
+/* S60 NeXAS，整屏一页，每个人物一种颜色，读过的句子暗一半：a0a0f0 的那句读过后是 505078，f0f0f0 的是 787878（云端画面上量到的）。
+   以前整页都用当前这句的颜色 */
+const NEXAS=Profiles.profileFor({engine:'nexas',exe:'game.exe'}),PAGE=[['「でも、換気だけはしてあったのかも？」','a0a0f0'],['適当に指を這わすも、汚れはそれほどつかない。','f0f0f0'],['「さっきも用務員さんとすれ違ったし」','a0a0f0']];
+const tell=(g,n,[text,color])=>B.receive(g.hook,`ToMe_DRAWRUN engine=nexas body=${n} at=0 canvas=1280,720 size=33 color=ff${color} pen=${[...text].map((_,i)=>`${90+i*33},${60+n*60},33`).join(';')} text=${text}`);
+async function readPage(t,profile=NEXAS){
+ const g=rig(t,profile),known={fill:'f0f0f0',edge:'0a0a14',line:.04,shadow:0,stem:.09};
+ g.hook.lookStorage={run:g.hook.layoutRun(),load:()=>({f0f0f0:known,a0a0f0:{...known,fill:'a0a0f0'}}),save:l=>{g.saved=l;}};
+ for(const [i,l] of PAGE.entries())tell(g,i+1,l);
+ return g;
+}
+test('一页好几句：每句留自己的颜色，读过的和游戏一样暗，一部游戏只量一次',async t=>{
+ const g=await readPage(t);assert.deepEqual(g.page().lines.map(l=>l.color),['#a0a0f0','#f0f0f0','#a0a0f0']);assert.equal(g.page().dim,undefined);
+ await later(60);assert.equal(g.asked.length,1);const m=g.asked[0],want=[...PAGE[1][0]].map((_,i)=>`${90+i*33},180,33,33`).join(';');assert.equal(m.cells,want,'the line above the newest one is looked at');
+ g.hook.lookAnswer({id:m.id,phase:'without',ok:true});g.hook.lookAnswer({id:m.id,phase:'with',ok:true,look:{fill:[120,120,120],edge:null,em:33}});await later(40);
+ assert.equal(g.page().dim,.5);assert.deepEqual(g.saved.earlier,{dim:.5});assert.equal(g.text.at(-1),'hidden');
+ tell(g,4,['次の文がここに出てくるはずだ',  'f0f0f0']);await later(60);assert.equal(g.page().dim,.5);assert.equal(g.asked.filter(a=>a.phase==='without').length,1);
+ assert.equal(L.dim([238,239,240],'#f0f0f0'),1,'a game that leaves them as they were');
+});
+test('有种子的游戏：一页还是跟当前这句的颜色',async t=>{
+ const g=await readPage(t,{...NEXAS,draw:{...NEXAS.draw,lookFromPicture:false},page:{...NEXAS.page,lineColors:Profiles.get(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'nexas'}),'page.lineColors',null)}});
+ assert.deepEqual(g.page().lines.map(l=>l.color),[undefined,undefined,undefined]);await later(60);assert.deepEqual(g.asked,[]);
+});
+
 test('阅读层：描边宽度、描边色、投影和粗细都画在字上',{timeout:120000},async t=>{
  let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{t.skip('playwright-core unavailable');return;}
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});t.after(()=>browser.close());
@@ -138,4 +161,10 @@ test('阅读层：描边宽度、描边色、投影和粗细都画在字上',{ti
  assert.equal(look.color,'rgb(244, 248, 251)');assert.match(look.edge,/^(rgb\(13, 23, 47\)|color\(srgb 0\.0509\d* 0\.0901\d* 0\.1843\d*\))$/);near(look.stroke/look.size,.076,.01,'outline, both sides of the letter\'s border');
  assert.match(look.order,/stroke/,'the outline lies under the letter, so the letter keeps its thickness');assert.match(look.shadow,/^(rgb\(13, 23, 47\)|color\(srgb 0\.0509)/);
   assert.ok(look.thin<=400&&look.thick>=600&&Number(look.weight)>=look.thin&&Number(look.weight)<=look.thick,JSON.stringify(look));
+ /* the page of three sentences, the two already read darker */
+ const p=await readPage(t);p.hook.glyphLook.looks={...p.hook.glyphLook.looks,earlier:{dim:.5}};tell(p,4,['次の文がここに出てくるはずだ','f0f0f0']);p.hook.deliverSource('次の文がここに出てくるはずだ','live');await later(300);
+ const inks=await page.evaluate(async({profile,sent})=>{const wait=ms=>new Promise(r=>setTimeout(r,ms));window.readerEvent({gameProfile:profile});for(const m of sent)window.readerEvent(m);await wait(500);
+  const ink=n=>{const s=getComputedStyle(n.querySelector('.char-token')||n);return s.webkitTextFillColor;};return {old:[...document.querySelectorAll('.megulit-old-line')].map(n=>[n.textContent.slice(0,3),ink(n)]),now:ink(document.querySelector('.sentence-window .sentence-text:not(.megulit-old-line)'))};
+ },{profile:p.hook.profile,sent:[...p.sent.filter(m=>/^textPlace/.test(m.type)),...p.events.filter(m=>m.hookSource)]});
+ assert.deepEqual(inks,{old:[['「でも','rgb(80, 80, 120)'],['適当に','rgb(120, 120, 120)'],['「さっ','rgb(80, 80, 120)']],now:'rgb(240, 240, 240)'});
 });

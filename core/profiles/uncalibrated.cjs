@@ -16,8 +16,9 @@ module.exports={
     game's size from its first frame, however the sentence's text arrives (whole, in pieces, or only once it is typed out) */
  /* coveredByPage: the game's backlog or settings page over the line, whichever engine */
  /* oldLineRuby: a sentence that left before its readings came still gets them on its place on the page (2026-12-25, KiriKiri clicked through fast) */
+ /* lineColors: every sentence of a page in its own colour, whichever engine names one */
  /* lookFromPicture: whichever engine says where its characters are; one that tells the whole look itself (web pages, KiriKiri) says false */
  draw:{lookFromPicture:true},
- page:{rowsAsTyped:true,coveredByPage:true,oldLineRuby:true},
+ page:{rowsAsTyped:true,coveredByPage:true,oldLineRuby:true,lineColors:true},
  placement:{insideClient:true,translationAboveFirst:true,calibrateThenHide:true,webPageBottom:true,unplacedKeepsSize:true},
 };
