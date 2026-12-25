@@ -62,7 +62,7 @@ class LayoutLearn {
     this.state = usable(this.layout) ? 'ready' : 'learning';
     /* a stored layout is used from the first line: it is this exe's (an updated game is another key), and the font it was read in
        is stored with it, so a font changed in the game's settings is noticed */
-    this.held = null; this.giving = null; this.asked = false; this.resume = false; /* the edge the game's text is not at */ this.textSide = 'top'; this.proof = this.trusted ? PROOF : 0; this.hideFails = 0;
+    this.held = null; this.giving = null; this.asked = false; this.resume = false; this.proof = this.trusted ? PROOF : 0; this.hideFails = 0;
     /* an earlier start of this exe saw that the hide reaches its text; and what the hide does when it goes off was looked at */
     this.sure = this.layout?.proved === true; this.asked = this.layout?.looked === true;
     this.counts = counts || {repeat: 0, kept: 0}; this.blank = this.layout?.redraws === true || this.trusted && this.layout.redraws !== false;
@@ -164,10 +164,6 @@ class LayoutLearn {
   /* the bridge's reading of a line the game drew: {source, rows|null, reason, cw, ch, vertical}. context: {font, glyphs: the glyph layer counts}.
      Returns {seen: text} when the reading is proof that the game is drawing this line. */
   rows(m, context = {}) {
-    const tops = Array.isArray(m?.rows) && m.ch > 0 ? m.rows.map(r => r.box?.[1]).filter(Number.isFinite) : [];
-    /* the translation moves to the other edge only when text of the game is at its own and none at the other: a page that fills from the
-       top (each line under the last) sent it up and down with every line read */
-    if (tops.length) { const high = Math.min(...tops) < m.ch * .25, low = Math.max(...m.rows.map(r => r.box?.[1] + r.box?.[3]).filter(Number.isFinite)) > m.ch * .75; if (high !== low) this.textSide = high ? 'bottom' : 'top'; }
     if (this.held && m && flat(m.source) === this.held.key) return this.checked(m);
     if (this.giving && m && flat(m.source) === flat(this.giving.text)) return this.returned(m);
     /* a reading that comes when the next line is up already is still one of a line the game drew: it is learned from */

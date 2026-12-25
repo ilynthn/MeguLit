@@ -93,16 +93,13 @@ test('the first lines stay the game\'s and are read; then the hide comes on and 
   }
 });
 
-test('while nobody knows where the game\'s text stands its translation is shown alone, at the edge the text is not at', () => {
-  assert.ok(JSON.parse(fs.readFileSync(path.join(__dirname, '../web/reader/modules.json'), 'utf8')).includes('apart-translation'), 'the reader loads what draws it');
-  const r = rig(), apart = () => r.hook.state.hookTranslationApart || '';
+test('while nobody knows where the game\'s text stands the reader shows nothing, its translation neither; the first line with a place has both', () => {
+  const r = rig();
   r.game(LINES[0], null, GAME, {type: 'layoutRows', source: LINES[0], rows: null, reason: 'no picture'});
-  assert.deepEqual([r.aside(), apart()], [true, 'top'], 'no picture of the line: the original is the game\'s, the translation is there');
-  r.game(LINES[0]); assert.equal(apart(), 'top', 'text at the bottom, translation at the top');
-  r.game(LINES[1]); assert.equal(apart(), 'top', 'the line that settles it is still the game\'s');
-  r.game(LINES[2]); assert.deepEqual([r.aside(), apart()], [false, ''], 'the first line on its own place');
-  const high = rig(), g = {...GAME, y0: 60};
-  high.game(LINES[0], undefined, g); assert.equal(high.hook.state.hookTranslationApart, 'bottom', 'a page that starts at the top');
+  assert.equal(r.aside(), true, 'no picture of the line: it is the game\'s');
+  r.game(LINES[0]); r.game(LINES[1]); assert.equal(r.aside(), true);
+  r.game(LINES[2]); assert.equal(r.aside(), false, 'the first line on its own place');
+  assert.equal(r.hook.state.hookTranslationApart, undefined, 'no place, no translation: it is not put anywhere else');
 });
 
 test('lines whose row breaks are not certain are not laid out; after several in a row the next line is left to the game and read', () => {
@@ -432,7 +429,7 @@ test('a game given up on after a line it hid: the next lines are the game\'s alo
     assert.equal(r.switches().at(-1).type, 'disable'); assert.equal(r.aside(), false, 'the line that was hidden stays the reader\'s');
     r.hook.state = {...r.hook.state, hookSequence: 9}; r.hook.layoutLine(LINES[4]);
     if (drawSkipped) { assert.equal(r.aside(), false, 'a hook that may go on leaving the text out: until the game was seen drawing'); continue; }
-    assert.equal(r.aside(), true, 'one Japanese line on screen'); assert.equal(r.hook.state.hookGameLinePlaced, true); assert.equal(r.hook.state.hookTranslationApart, '');
+    assert.equal(r.aside(), true, 'one Japanese line on screen'); assert.equal(r.hook.state.hookGameLinePlaced, true);
     const at = r.over().at(-1); assert.equal(at.text, LINES[4]); cellsOf(LINES[4]).forEach(([x, y], i) => assert.ok(Math.abs(at.rects[i][0] - x) <= 2 && Math.abs(at.rects[i][1] - y) <= 2));
   }
   const css = fs.readFileSync(path.join(__dirname, '../web/reader/modules/gal.js'), 'utf8');

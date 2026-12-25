@@ -61,10 +61,29 @@ static void Typing() {
 // こうげき on a button after the page is gone; a page of many texts; the dialogue is back
 static void Choice() {
   const std::vector<Ink> hit{At(0x3053, 352, 326, 22, 24, 24), At(0x3046, 376, 326, 20, 24, 24)}; Kept k;
-  const std::vector<Ink> date{At(0x6708, 20, 20, 20, 20, 20)}; k.box(date, "d"); Check(!k.frame(true, 1000) && k.said.empty(), "beside the dialogue nothing is an option"); k.box(date, "d");
-  k.box(hit, "a"); Check(!k.frame(false, 1100), "one that has just come may still move"); k.box(hit, "a"); Check(k.frame(false, 1400) && k.said.size() == 1, "one option alone is a choice");
+  const std::vector<Ink> date{At(0x6708, 20, 20, 20, 20, 20)}; k.box(date, "d"); k.frame(true, 900, 1); k.box(date, "d"); Check(!k.frame(true, 1000, 2) && k.said.empty(), "beside the dialogue nothing is an option"); k.box(date, "d");
+  k.box(hit, "a"); Check(!k.frame(false, 1100, 2), "one that has just come may still move"); k.box(hit, "a"); Check(k.frame(false, 1400, 2) && k.said.size() == 1, "one option alone is a choice");
   Check(k.said[0].x == 352 && k.said[0].y == 326 && k.said[0].w == 44 && k.said[0].h == 24, "with the place of its letters");
-  k.box(hit, "a"); Check(!k.frame(false, 1500), "said once"); Check(k.frame(false, 1600) && k.said.empty(), "gone with the button");
-  for (int f = 0; f < 5; f++) { for (int i = 0; i < 9; i++) k.box(hit, "a"); k.frame(false, 2000 + f * 200); } Check(k.said.empty(), "a page of settings is no choice");
+  k.box(hit, "a"); Check(!k.frame(false, 1500, 2), "said once"); Check(k.frame(false, 1600, 2) && k.said.empty(), "gone with the button");
+  for (int f = 0; f < 5; f++) { for (int i = 0; i < 9; i++) k.box(hit, "a"); k.frame(false, 2000 + f * 200, 2); } Check(k.said.empty(), "a page of settings is no choice");
+  // the button is up with the last line already, and stays when the line is off the screen
+  Kept w; w.box(date, "d"); w.frame(true, 100, 7); w.box(date, "d"); w.box(hit, "a"); w.frame(true, 200, 8); for (int f = 0; f < 4; f++) { w.box(date, "d"); w.box(hit, "a"); w.frame(false, 1000 + f * 200, 8); }
+  Check(w.said.size() == 1 && w.said[0].text == "a", "one that came with the last line is an option, the date is not");
 }
-int main() { WhichBox(); Cells(); Typing(); Choice(); return Result(); }
+// the notice before the title: three centred rows of small letters, shown at once
+static void PageOfItsOwn() {
+  auto rows = [](std::vector<std::wstring> text, double em) { std::vector<Ink> v; double y = 313; for (const std::wstring &t : text) { double x = 640 - t.size() * em / 2; for (wchar_t c : t) { v.push_back(At(c, x, y, em - 2, em, em)); x += em; } y += em * 1.5; } return v; };
+  const std::vector<Ink> notice = rows({L"この物語はフィクションです。", L"登場する人物・団体などは架空であり、", L"実在のものとは関係ありません。"}, 20), next = rows({L"第一部はここで終わります。"}, 24);
+  const std::vector<Ink> asks = rows({L"タイトルに戻りますか？"}, 24), name = rows({L"はじめから"}, 24), chapter = rows({L"第一章　はじまりの朝"}, 30); int a, b, c;
+  Card k; k.drawn(&a, notice, true); Check(k.box == nullptr, "a page of its own: not known before the frame is over");
+  k.frame(); Check(k.box == &a, "a notice alone on the screen is the reader's");
+  k.drawn(&a, notice, true); k.frame(); Check(k.box == &a, "for as long as it stands");
+  k.drawn(&a, next, true); k.frame(); Check(k.box == &a, "the next page in the same box");
+  k.drawn(&a, next, true); k.drawn(&b, name, true); k.frame(); Check(k.box == nullptr, "a menu over it: the game's");
+  k.drawn(&a, next, true); k.frame(); Check(k.box == nullptr, "and it does not go back and forth while it stands");
+  k.frame(); k.drawn(&a, notice, true); k.frame(); Check(k.box == &a, "away and back: it is one again");
+  k.frame(); Check(k.box == nullptr, "gone");
+  Card d; d.drawn(&b, name, false); d.drawn(&a, notice, true); d.frame(); Check(d.box == nullptr, "a text beside the dialogue is none");
+  Card m; for (const std::vector<Ink> *t : {&asks, &name, &chapter}) { m.drawn(&c, *t, true); m.frame(); Check(m.box == nullptr, "a question, a button, a heading stay the game's"); }
+}
+int main() { WhichBox(); Cells(); Typing(); Choice(); PageOfItsOwn(); return Result(); }

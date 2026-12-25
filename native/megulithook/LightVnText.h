@@ -8,6 +8,8 @@
 //   - that place is kept from one start of the game to the next (LightVnBody.h Recall): until this run has a dialogue, any box that begins
 //     there is it, also one that shows its text at once. A box that comes in the dialogue's place is known at its first letter, before
 //     anything of it is on the screen;
+//   - a page of its own (the notice before the title, a chapter's opening words) is no dialogue: it is shown at once, anywhere, in letters
+//     of any size. A sentence that is the only text on the screen is one (Card);
 //   - a box of small letters over the rows of the dialogue is a reading of it; every other box stays the game's.
 #pragma once
 #include <algorithm>
@@ -59,21 +61,47 @@ struct Boxes {
     if (away ? b.most >= Long : b.most * 2 > d.most * 3 && (!d.back || b.most >= Long)) dialogue = box;
   }
 };
+inline std::vector<std::vector<Ink>> Rows(const std::vector<Ink> &ink);
+// The one text on the screen: shown whole, a sentence, nothing else written beside it and no dialogue. Whether it stands alone is known when
+// the frame is over, so it is left out from the next one on. Another text comes up (a menu over it): the game has it back until it was away.
+struct Card {
+  const void *box = nullptr, *refused = nullptr, *only = nullptr; size_t others = 0; bool stood = false;
+  static bool sentence(const std::vector<Ink> &ink) {
+    if (ink.size() < Long) return false;
+    size_t kana = 0; bool ends = false; for (const Ink &i : ink) { if (i.ch >= 0x3041 && i.ch < 0x30a0) kana++; if (i.ch == 0x3002) ends = true; }
+    return kana >= 2 && (ends || (Rows(ink).size() > 1 && ink.back().ch != 0xff1f && ink.back().ch != '?')); // a question has its answers beside it, as pictures
+  }
+  // a box was drawn; free: it was not typed and is not the dialogue
+  void drawn(const void *b, const std::vector<Ink> &ink, bool free) {
+    if (ink.empty()) return;
+    if (b == refused) stood = true;
+    if (free && !only && sentence(ink)) only = b; else if (b != only) others++;
+  }
+  // a frame is over
+  void frame() {
+    if (!stood) refused = nullptr;
+    const void *next = others ? nullptr : only;
+    if (box && others && only == box) refused = box;
+    box = next == refused ? nullptr : next; only = nullptr; others = 0; stood = false;
+  }
+};
 // The options of a choice: with the dialogue off the screen, the boxes that are up and were never typed. A page of settings, saves or the
-// backlog has more of them, and what stood beside the dialogue too (a date, a button) is no option. They stay the game's; their words and places go to the reader once they stand still.
+// backlog has more of them, and what stood beside the dialogue for longer than its last line (a date, a button) is no option; one that came
+// up with the last line is. They stay the game's; their words and places go to the reader once they stand still.
 struct Kept {
   struct Option { std::string text; long x, y, w, h; bool operator==(const Option &o) const { return text == o.text && x == o.x && y == o.y && w == o.w && h == o.h; } };
   enum : unsigned long { Still = 300 }; enum : size_t { Most = 8 };
-  std::vector<Option> now, last, said, beside; unsigned long since = 0;
+  std::vector<Option> now, last, said; std::vector<std::pair<Option, long>> beside; unsigned long since = 0;
   void box(const std::vector<Ink> &ink, const std::string &text) {
     if (ink.empty()) return; double l = ink[0].left, t = ink[0].top, r = ink[0].right, b = ink[0].bottom;
     for (const Ink &i : ink) { l = (std::min)(l, i.left); t = (std::min)(t, i.top); r = (std::max)(r, i.right); b = (std::max)(b, i.bottom); }
     now.push_back({text, (long)l, (long)t, (long)(r - l + .5), (long)(b - t + .5)});
   }
-  // a frame is over; true: `said` is another list than before
-  bool frame(bool dialogue, unsigned long at) {
-    if (dialogue) { beside = now; now.clear(); }
-    now.erase(std::remove_if(now.begin(), now.end(), [&](const Option &o) { return std::find(beside.begin(), beside.end(), o) != beside.end(); }), now.end());
+  // a frame is over, `line` counts the dialogue's lines; true: `said` is another list than before
+  bool frame(bool dialogue, unsigned long at, long line) {
+    auto stood = [&](const Option &o) { return std::find_if(beside.begin(), beside.end(), [&](const std::pair<Option, long> &b) { return b.first == o; }); };
+    if (dialogue) { std::vector<std::pair<Option, long>> up; for (const Option &o : now) { const auto b = stood(o); up.push_back({o, b == beside.end() ? line : b->second}); } beside = up; now.clear(); }
+    now.erase(std::remove_if(now.begin(), now.end(), [&](const Option &o) { const auto b = stood(o); return b != beside.end() && b->second != line; }), now.end());
     if (now.size() > Most) now.clear();
     if (!(now == last)) { last = now; since = at; }
     now.clear();
