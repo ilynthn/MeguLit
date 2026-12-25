@@ -8,7 +8,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n');
 
 test('a held game whose engine is not known yet, or only half of it, has detection look again', () => {
-  const src = read('native/megulithook/enginecontrol.cpp'), hijack = src.slice(src.indexOf('static void Hijack()\n{'));
+  const src = read('native/megulithook/enginecontrol.cpp'), hijack = src.slice(src.indexOf('static void DetectFirst()\n{'));
   assert.match(hijack, /LateModules::Before\(\);\s+if \(!DetectSafely\(\)\)/);
   assert.match(hijack, /if \(!EngineWhole\(\)\)\s+LateModules::Start\(DetectLate\);/);
   assert.match(src, /EngineTook != "Alice" \|\| MeguLitVmHooked/);
