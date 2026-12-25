@@ -3,7 +3,7 @@ import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps}
 import {openPlayReader,standbyPlayReader} from './library-mode.js';
 import {chooseLaunch,mountLearningMode,showLearningMode} from './launch-options.js';
 import {mountTitlebarQQ} from './qq-group.js';
-import {MARK,sendable,withOldNames} from './reader/storage-names.js';
+import {MARK,sendable,withOldNames,restoreState} from './reader/storage-names.js';
 import './idle-gate.js';
 import {mountOriginalScan,originalScanPresentation,originalScanWords,restoreEstimate} from './original-scan.js';
 import {mountOriginalExecutable,originalLabel} from './game-language.js';
@@ -134,7 +134,7 @@ async function editHomeBackground(path=null){
     const saved=path?await api('asset_set',{slot:'home',path}):null,committedSrc=saved?.src||src;
     await api('settings_save',{scope:'background',values:{'crop.x':crop.x,'crop.y':crop.y,'crop.zoom':crop.zoom}});
     await api('save_preferences',{values:{homeBackground:true}});
-    const ui=await api('ui_state');for(const[key,value]of Object.entries(ui))localStorage.setItem(key,value);
+    const ui=await api('ui_state');restoreState(ui,localStorage);
     model=await api('home');backgroundPreview=null;setAppearance();
     // The image was already decoded in the crop preview and persisted above.
     // A superseded paint is not a failed save and must not strand the crop dialog.
