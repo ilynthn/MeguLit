@@ -25,14 +25,27 @@ test('没有种子的 RealLive 游戏：第一句之前就要求引擎不画正�
  g.hook.hidingWanted=false;assert.equal(g.hook.sourceHideWanted(),0,'隐藏关着就由游戏画');
 });
 
-test('校准过的 智代アフター ～It\'s a Wonderful Life～（智代After）和 鬼畜眼鏡（鬼畜眼镜）与原来一字不差',()=>{
- for(const exeSha256 of ['0075c027058b0c2f68d486e730fb5fe7948f979452518cc13d28b2b860364f9a',JSON.parse(fs.readFileSync(require.resolve('./fixtures/engine-sigs/reallive-draw.json'),'utf8')).games['kichiku-megane'].sha256]){
+const AFTER={engine:'reallive',exe:'RealLive.exe',exeSha256:'0075c027058b0c2f68d486e730fb5fe7948f979452518cc13d28b2b860364f9a'};
+test('校准过的 鬼畜眼鏡（鬼畜眼镜）与原来一字不差；智代アフター ～It\'s a Wonderful Life～（智代After）在引擎认出排版之前也是',()=>{
+ for(const exeSha256 of [AFTER.exeSha256,JSON.parse(fs.readFileSync(require.resolve('./fixtures/engine-sigs/reallive-draw.json'),'utf8')).games['kichiku-megane'].sha256]){
   const p=Profiles.profileFor({engine:'reallive',exe:'RealLive.exe',exeSha256});
   assert.doesNotMatch(p.layers,/engine-uncalibrated/);
   assert.equal(Profiles.get(p,'draw.engineBody',null),false);
   assert.doesNotMatch(ED.krkrControlText(ED.settings(p)),/ body=/);
   assert.equal(B.asked(p),false);
  }
+});
+
+/* 2026-12-26: its seed kept it off the engine's layer (and never asked for a hide), so every line stood there twice, the game's and MeguLit's */
+test('智代アフター ～It\'s a Wonderful Life～（智代After）：引擎认出排版后，正文和名字游戏不画、由阅读层画在原位；不再报自己量过的文字区',t=>{
+ const p=Profiles.profileFor({...AFTER,layoutReady:'reallive'}),control=ED.krkrControlText(ED.settings(p));
+ assert.match(control,/^#cfg [^\r\n]*srcHide=3 body=1\r\n/);
+ assert.doesNotMatch(control,/^#table/m,'两样都报时引擎按文字区走，不藏');
+ const g=live(t,p,{client});assert.equal(B.asked(p),true);assert.equal(g.hook.sourceHideWanted(),3);
+ feed(g,`body=1 at=0 ${at}${row(3,64,484)} text=朝だ。`);
+ assert.deepEqual(g.page().lines.map(l=>[l.text,l.rects[0].slice(0,2)]),[['朝だ。',[64,484]]]);
+ const kichiku=Profiles.profileFor({engine:'reallive',exe:'RealLive.exe',layoutReady:'reallive',exeSha256:JSON.parse(fs.readFileSync(require.resolve('./fixtures/engine-sigs/reallive-draw.json'),'utf8')).games['kichiku-megane'].sha256});
+ assert.doesNotMatch(kichiku.layers,/engine-uncalibrated/);
 });
 
 test('正在打字的一句跟着长出来，停下后才成为一句；读音跟着自己的字，点得到每个字',t=>{
@@ -137,11 +150,12 @@ test('RealLiveMax：引擎侧认出这一版后，正文走它自己的文本流
 
 /* 2026-12-24 云端实测：回想翻到最后一页（就是当前句）时汉字没了，剩「いを　かべ、　を　す。」。引擎重排这一页要重新取汉字字形，通用字形隐藏把它们当成
    要藏的当前句给了空白，引擎存进缓存。桥这边由 HookBridge --self-test 的 SourceHideSelfTest 断言（引擎从源头不画的流，字形层一个字都不动） */
-test('引擎侧认出这一版后，通用字形隐藏不再动当前句的字形；没认出的和校准过的照旧',t=>{
+test('引擎侧认出这一版后，通用字形隐藏不再动当前句的字形；没认出的照旧',t=>{
  const sent=p=>live(t,p,{client}).hook.bridgeProfile().engineAlone;
  assert.equal(sent(Profiles.profileFor({engine:'reallive',exe:'RealLiveMax.exe',layoutReady:'reallive'})),true);
  assert.equal(sent(UNSEEDED),undefined);
- assert.equal(sent(Profiles.profileFor({engine:'reallive',exe:'RealLive.exe',exeSha256:'0075c027058b0c2f68d486e730fb5fe7948f979452518cc13d28b2b860364f9a',layoutReady:'reallive'})),undefined);
+ assert.equal(sent(Profiles.profileFor(AFTER)),undefined);
+ assert.equal(sent(Profiles.profileFor({...AFTER,layoutReady:'reallive'})),true);
 });
 
 test('RealLiveMax：桥转发的 ready 记录走到同一条路，第一句就画在引擎报的位置',async t=>{

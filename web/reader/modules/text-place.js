@@ -14,7 +14,7 @@
   let unmatched = null;
   let bandWindow = null, bandRetired = null, appliedOffset = null;
   const UNMATCHED_MS = 400, STILL_MS = 1500 /* page.rowsAsTyped: counted from the page's last new character: its sentence comes once it is typed out */;
-  let on = false, line = null, frame = 0, lastGeom = '', anchor = null, anchorLine = '', anchorLimit = NaN, anchorMode = true, drawnByGame = '', drawnHiding = false, drawnEmbedded = 0, pageOwn = false, page = null; const clones = new Map();
+  let on = false, line = null, frame = 0, lastGeom = '', anchor = null, anchorLine = '', anchorLimit = NaN, anchorMode = true, drawnKept = false, drawnByGame = '', drawnHiding = false, drawnEmbedded = 0, pageOwn = false, page = null; const clones = new Map();
   const style = document.createElement('style');
   const inline = 'html body.megulit-inline-translation:not(.megulit-place-game-drawn):not(.megulit-readonly-hook) .sentence-window.megulit-hook-reader:not(.megulit-place-window):not(.megulit-island-page)';
   style.textContent = [
@@ -578,7 +578,7 @@
     if (!enabled) { coverLine = line && !line.cleared && line.text ? { line, text: readerLine() } : null; return; }
     const held = coverLine; coverLine = null;
     const now = readerLine(); if (!held || !now || held.text !== now) return;
-    if (drawnByGame && !drawnHiding) return; /* reading without hiding: the game's line is really on screen */
+    if (drawnByGame && (!drawnHiding || drawnKept)) return; /* reading without hiding: the game's line is really on screen */
     drawnByGame = ''; drawnHiding = false; drawnEmbedded = 0; briefSync(false);
     document.body.classList.remove('megulit-place-gone', 'megulit-place-game-drawn');
     if (!line || line.cleared) line = held.line;
@@ -950,10 +950,13 @@
   function briefSync(lineBrief) { const brief = lineBrief === true || pageOwn; if (document.body.classList.contains('megulit-game-line-brief') !== brief) document.body.classList.toggle('megulit-game-line-brief', brief); }
   function gameDrawn() {
     const text = on && drawnByGame ? readerLine() : '';
-    const drawn = !!text && drawnByGame.includes(text);
+    /* nothing hides the game's text at all (core/overlay-placement.cjs `kept`): every line is the game's, whatever piece of it was told. The
+       frame over the game's box (cover-frame.js) covers that text: there the reader's line is drawn */
+    const kept = drawnKept && !document.body.classList.contains('megulit-cover-frame-on');
+    const drawn = !!text && (kept || drawnByGame.includes(text));
     if (document.body.classList.contains('megulit-place-game-drawn') !== drawn) { document.body.classList.toggle('megulit-place-game-drawn', drawn); window.__megulitHitRegionsRefresh?.(true); }
     /* the same line while MeguLit is hiding the game's text (core/overlay-placement.cjs `hiding`): the game's own line is there until the hide is back, wherever the reader's line sits */
-    briefSync(drawn && drawnHiding);
+    briefSync(drawn && (drawnHiding || kept));
     /* engine-draw (docs/engine-draw-protocol.md): emb=2, the game drew this line's ruby and Chinese itself; the reader adds nothing */
     const embedded = drawn && drawnEmbedded === 2; if (document.body.classList.contains('megulit-game-embedded') !== embedded) document.body.classList.toggle('megulit-game-embedded', embedded);
     return drawn;
@@ -2068,7 +2071,7 @@
        earlier lines and the placed one together, while its hidden line leaves the screen): the placed line goes with the page until the next line */
     if (m.hiding === true && cur && vis.length > cur.length && vis.endsWith(cur)) { document.body.classList.add('megulit-place-gone'); line = null; schedule(); return; }
     if (line?.cleared) { line = null; document.body.classList.remove('megulit-place-gone'); }
-    drawnEmbedded = m.embedded === 1 || m.embedded === 2 ? m.embedded : 0; drawnByGame = vis; drawnHiding = m.hiding === true; schedule(); return; } if (m?.text && (m.fallback || Array.isArray(m.rects))) { drawnByGame = ''; if (!m.fallback) stale.delete([...String(m.text)].filter(c => !blank(c)).join('')); } { const nb = t => [...String(t || '')].filter(c => !blank(c)).join(''), cur = line && !line.fallback ? nb(line.text) : '', nt = m?.fallback && m.text ? nb(m.text) : '';
+    drawnEmbedded = m.embedded === 1 || m.embedded === 2 ? m.embedded : 0; drawnKept = m.kept === true; drawnByGame = vis; drawnHiding = m.hiding === true; schedule(); return; } if (m?.text && (m.fallback || Array.isArray(m.rects))) { drawnByGame = ''; if (!m.fallback) stale.delete([...String(m.text)].filter(c => !blank(c)).join('')); } { const nb = t => [...String(t || '')].filter(c => !blank(c)).join(''), cur = line && !line.fallback ? nb(line.text) : '', nt = m?.fallback && m.text ? nb(m.text) : '';
     /* the same page redraw seen first as an unplaced line of the whole page (earlier lines + the placed one) */
     if (cur && nt.length > cur.length && nt.endsWith(cur)) { document.body.classList.add('megulit-place-gone'); line = null; schedule(); return; } }
     document.body.classList.remove('megulit-place-gone'); if (m?.clear) line = null; else if (m?.text && (m.fallback || Array.isArray(m.rects))) {

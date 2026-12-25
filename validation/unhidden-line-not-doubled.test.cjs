@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-26 智代アフター ～It's a Wonderful Life～（智代After）：文字流只能读、没有任何一层能藏住原文，字形层每句都说「游戏自己画的」，阅读层还是把
+   日文画在同一个位置上，两份日文叠在一起看不清。字形层报的往往只是句子的后半截（「sentence piece joined chars=9->17」），按句子对不上。
+   真实的 GalNative → HookNative → OverlayPlacement 出消息，真实的阅读页（无头 Edge）显示。 */
+process.env.MEGULIT_RELAY_BASE??='off';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {GalNative}=require('../core/gal-native.cjs'),Profiles=require('../core/profiles/index.cjs');
+const LINE='「ふたり暮らし兼、ひとり立ち祝いか」',PIECE='ひとり立ち祝いか」',NEXT='「それはぜんぶ私たちが過ごしてきた記念だ」';
+
+function core(t){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-not-doubled-')),sent=[];
+ const gal=new GalNative({native:dir,hook:dir,config:dir,logs:dir},0,m=>sent.push(m));clearInterval(gal.hooks.timer);clearInterval(gal.artScanTimer);
+ t.after(()=>{clearInterval(gal.hooks.timer);fs.rmSync(dir,{recursive:true,force:true});});
+ const h=gal.hooks,p=gal.placement;h.trace=()=>{};h.send=()=>{};p.trace=()=>{};
+ h.profile=p.profile=Profiles.profileFor({engine:'gdi',exe:'game.exe'});
+ const prefs={hookProfile:'read',hookHide:true,hookAutoStart:true,bindEnabled:true,textRenderer:'compositor'};
+ h.preferences=prefs;h.enabled=false;h.hidingWanted=false;h.preflight=false;h.probing=false;
+ const state={bound:true,gameProcessId:4242,gameStarted:'1',layout:{clientWidth:800,clientHeight:600}};
+ const configure=next=>{h.preferences={...h.preferences,...next};p.configure(h.preferences,state);};configure({});
+ let seq=0;
+ return {h,p,sent,configure,glyph:text=>{const from=sent.length;p.glyph({seq:++seq,text,dots:[]});return sent.slice(from).filter(m=>m.type==='textPlace');}};
+}
+
+test('什么都藏不住：字形层报的每一句都告诉阅读层「游戏在画」；一旦能藏，马上收回',t=>{
+ const c=core(t);
+ assert.deepEqual(c.glyph(PIECE),[{type:'textPlace',visible:true,text:PIECE,kept:true}]);
+ c.h.enabled=c.h.hidingWanted=true;
+ assert.deepEqual(c.glyph(NEXT).at(0),{type:'textPlace',visible:false,text:PIECE});
+});
+
+test('玩家自己要两份都看（隐藏关着）、还在试藏、引擎在藏：不算',t=>{
+ const c=core(t);
+ c.configure({hookHide:false});assert.equal(c.h.gameKeepsText,false);
+ c.configure({hookHide:true});assert.equal(c.h.gameKeepsText,true);
+ c.h.preflight=true;assert.equal(c.h.gameKeepsText,false);c.h.preflight=false;
+ t.mock.method(c.h,'sourceHideWanted',()=>1);assert.equal(c.h.gameKeepsText,false);
+});
+
+test('阅读页：游戏自己的字在屏幕上时只有一份日文，译文照常；能藏了，下一句就由我们画',async t=>{
+ let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{t.skip('playwright-core unavailable');return;}
+ const c=core(t),web=path.join(__dirname,'..','web'),browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:800,height:600}});
+ await page.route('http://reader.test/**',route=>{const f=path.join(web,new URL(route.request().url()).pathname);return fs.existsSync(f)?route.fulfill({path:f}):route.fulfill({status:404});});
+ await page.addInitScript(()=>{window.__TAURI_INTERNALS__={transformCallback:()=>1,async invoke(cmd,args){switch(args?.request?.action){case 'home':return {preferences:{language:'zh',themeMode:'dark'},games:[]};
+  case 'reader_bootstrap':return {engines:[],native:{}};case 'reader_message':return {replies:[]};default:return {};}}};});
+ await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
+ await page.evaluate(()=>{const b=window.__megulitChinese;window.__megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation',coverEnabled:true});
+  b.galLayout({clientX:0,clientY:0,clientWidth:800,clientHeight:600,readerX:64,readerY:484,readerWidth:683,readerHeight:92,surfaceWidth:800,surfaceHeight:600});
+  b.restoreGalSettings({display:'bilingual',translationBlur:false,furigana:false});b.textPlaceMode({on:true,game:'4242'});});
+ const show=async(text,messages)=>{await page.evaluate(({text,messages})=>{let w=document.querySelector('.sentence-window.megulit-hook-reader');if(!w){w=document.createElement('div');w.className='sentence-window megulit-hook-reader';document.body.append(w);}
+   w.innerHTML='<div class="sentence-text">'+[...text].map((ch,i)=>'<span class="char-token" data-index="'+i+'">'+ch+'</span>').join('')+'</div><div class="megulit-cn-row"><span class="megulit-cn-output" data-state="ready">译文</span></div>';
+   for(const m of messages)window.__megulitChinese.textPlace(m);},{text,messages});
+  await page.waitForTimeout(300);
+  return page.evaluate(()=>{const seen=s=>{const e=document.querySelector('.sentence-window.megulit-hook-reader '+s);return e.checkVisibility({visibilityProperty:true});};return {japanese:seen('.sentence-text'),translation:seen('.megulit-cn-row')};});};
+ assert.deepEqual(await show(LINE,c.glyph(PIECE)),{japanese:false,translation:true},'原文在屏幕上：我们的日文不叠上去');
+ assert.deepEqual(await show(NEXT,[]),{japanese:false,translation:true},'下一句的字形还没报来，原文也已经在屏幕上');
+ await page.evaluate(()=>document.body.classList.add('megulit-cover-frame-on'));
+ assert.equal((await show(NEXT,[])).japanese,true,'悬浮框盖着原文：日文画在框里');
+ await page.evaluate(()=>document.body.classList.remove('megulit-cover-frame-on'));
+ c.h.enabled=c.h.hidingWanted=true;
+ assert.equal((await show(LINE,c.glyph(LINE).filter(m=>m.visible===false))).japanese,true,'原文藏住了：由我们画');
+});

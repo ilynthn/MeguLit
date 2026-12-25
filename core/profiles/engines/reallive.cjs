@@ -124,7 +124,9 @@ function menuObserver(gal,profile){
    text stream cannot write back: the hide is asked for from the start (sourceHideProbe). AVG32, the engine before it, has the same
    profile and its own observer (Avg32BodySig.h, Avg32Body.h). */
 const uncalibrated={
- draw:{sourceHide:3,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
+ /* engineTable: a game with a calibration whose seed leaves the layout to the engine (ext.engineLayout) no longer names its own text areas;
+    with both, the areas win and the game draws every line itself (智代アフター（智代After）, 2026-12-26) */
+ draw:{sourceHide:3,sourceHideProbe:true,engineBody:true,placedRubyFit:true,engineTable:null},
  hide:{awayWithoutLine:true},
  page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
  source:{labelRecheck:true,joinWraps:true,typedStream:true}

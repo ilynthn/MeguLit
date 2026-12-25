@@ -67,7 +67,7 @@ call copy; add esp,8; push ebx; push ebp; push esi; lea eax,[esp+18h]; push edi;
 
 ## 没校准过的游戏
 
-没有种子、没人校准过的 RealLive 游戏走引擎层的 `uncalibrated` 块（`core/profiles/engines/reallive.cjs`），不需要 `draw.engineTable`。有种子或本机校准过的游戏不走这一层，行为不变
+没有种子、没人校准过的 RealLive 游戏走引擎层的 `uncalibrated` 块（`core/profiles/engines/reallive.cjs`），不需要 `draw.engineTable`。有种子或本机校准过的游戏不走这一层，行为不变；例外是种子写了 `ext.engineLayout: true` 的智代アフター ～It's a Wonderful Life～（智代After，2026-12-26）：引擎侧报 `ready` 后走这一层，自己量的文字区（`draw.engineTable`）不再发（两样都发时引擎按文字区走，不藏正文）；没报 `ready` 就还是原来的种子
 
 - 控制文件多 `body=1`（`draw.engineBody`，只在 `srcHide` 含正文位时发），画字例程照原来的笔位排版，正文和名字画成空白
 - 位置从引擎自己的消息窗对象读：`native/megulithook/RealliveBodySig.h` 按结构认出窗口坐标、笔位、名字面和边距的字段，`RealliveBody.h` 每个字读一次。两个样本的字段偏移不同（笔位 `3584h` / `3580h`，边距 0/−1 与 −6/−6），所以字段从代码里取，不写死
