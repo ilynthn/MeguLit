@@ -472,6 +472,34 @@ test('an auto-calibrated game after the update: no blank page on the way, and th
  assert.deepEqual(recs.map(m=>[m.text,m.hidden]),[['「あ」',false],['「あ」',true]]);
  assert.equal(events.filter(m=>m.hookSource).length,1,'the sentence is told once');
 });
+/* S49, started again: the observer says it is at work with the first sentence. That one was typed by the game under the reader's, and then
+   shown once more for the look at the original that comes before the hide in other games */
+test('a game started again: its text is held before the first sentence, which is not shown for a look at it either',async t=>{
+ const {HookControl}=require('../core/hook-control.cjs');
+ const {h,send,settle,prefs,state}=hooked(t,'system4',{'Game.ain':AIN()},'Game.exe');
+ const styleSync={latest:null,status(){},request(){},begin(){},cancel(){},endWindowCapture(){},configure(){}};
+ const host={hooks:h,styleSync,state:{...state,coverEnabled:true},preferences:{...prefs,autoGameStyle:true},onEvent(){},notify(){},send(){},placement:{current:null,on:true}};
+ host.save=p=>{host.preferences=p;h.configure(p,host.state);};
+ h.ownTextFn=()=>true;
+ const control=new HookControl(host);t.after(()=>{control.finishStyleSync(false,true);clearTimeout(h.giveWayTimer);});
+ await settle();
+ const text=()=>{const c=h.engineDraw.cfg;return c.aliceHide===true?'hidden':c.aliceHold===true?'held':'shown';},seen=[];
+ const write=h.engineDraw.transport.write.bind(h.engineDraw.transport);h.engineDraw.transport.write=c=>{write(c);seen.push(text());};
+ assert.equal(h.hidingWanted,false,'no stream, no observer yet');
+ assert.equal(text(),'held','asked for before the game says anything');
+ h.preflight=true;h.configure(host.preferences,host.state);control.start('read',true);
+ draw(h,send,ON);draw(h,send,R+'msg m=1 win=1 text=「あ」');draw(h,send,R+'g m=1 hid=0 g=1:0:1:16:400:16:16,2:1:1:32:400:16:16,3:2:1:48:400:16:16 text=「あ」');
+ await settle();control.beginStyleSync();control.source('「あ」');await settle();
+ assert.equal(text(),'hidden');assert.equal(seen.includes('shown'),false,seen.join(' '));
+ /* the user's switch and the reader window give the game its text back */
+ for(const other of [{hookHide:false},{textRenderer:'overlay'},{coverFrame:true}]){h.configure({...prefs,...other},host.state);assert.equal(text(),'shown',JSON.stringify(other));}
+});
+test('an observer that cannot work holds nothing back',async t=>{
+ const {h,send,settle}=hooked(t,'system4',{'Game.ain':AIN()},'Game.exe');await settle();
+ assert.equal(h.engineDraw.cfg.aliceHold,true);
+ draw(h,send,'ToMe_DRAWRUN engine=alicesoft off: no text call found');await settle();
+ assert.equal(h.engineDraw.cfg.aliceHold,undefined);
+});
 /* only a game nobody calibrated has the reader, and each of them is drawn as the game types */
 test('no profile has the AliceSoft reader without the growing page',()=>{
  const all=require('./helpers/profile-cases.cjs').cases(Profiles).map(([label,input])=>[label,Profiles.profileFor(input)]).filter(([,p])=>Profiles.get(p,'draw.aliceText',false)===true);

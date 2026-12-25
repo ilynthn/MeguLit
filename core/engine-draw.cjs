@@ -260,6 +260,7 @@ class EngineDraw{
   if(c.yurisBacklog===true&&this.hiding)c.yurisLogHide=true;
   if(c.majiroRows&&this.hiding)c.majiroHide=true;
   if(c.aliceText===true&&this.hiding)c[profile?.aliceReady===true?'aliceHide':'aliceHold']=true;
+  else if(c.aliceText===true&&profile?.aliceFirst===true&&profile.aliceReady!==true)c.aliceHold=true;
   if(c.aliceText===true)c.aliceReader=this.reader;
   if(c.aliceText===true&&process.env.MEGULIT_ALICE_TRACE==='1')c.aliceTrace=true;
   if((c.majiroRows&1)&&!this.hiding)delete c.majiroMessage;
