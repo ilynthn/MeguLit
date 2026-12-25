@@ -70,6 +70,16 @@ static void Choice() {
   Kept w; w.box(date, "d"); w.frame(true, 100, 7); w.box(date, "d"); w.box(hit, "a"); w.frame(true, 200, 8); for (int f = 0; f < 4; f++) { w.box(date, "d"); w.box(hit, "a"); w.frame(false, 1000 + f * 200, 8); }
   Check(w.said.size() == 1 && w.said[0].text == "a", "one that came with the last line is an option, the date is not");
 }
+// a save is loaded: the plate and the line of it show at once, the line where the dialogue stands
+static void Loaded() {
+  int line, plate, second; const Ink was = At(0x305d, 293, 588, 26, 26, 32);
+  const std::vector<Ink> hello{At(0x304a, 294, 589, 28, 27, 32), At(0x306f, 326, 589, 28, 27, 32)}, name{At(0x30d5, 243, 531, 22, 22, 28), At(0x30a1, 271, 535, 18, 18, 28)}, under{At(0x3044, 294, 637, 28, 27, 32)}, right{At(0x3044, 494, 589, 28, 27, 32)};
+  Boxes b; b.rows = was; b.dialogue = &second; Kept k; k.box(hello, "a", &line); k.box(name, "b", &plate); k.frame(false, 1000, 3, &b);
+  Check(k.line == &line, "a short text shown at once where the dialogue stands is the loaded line"); k.frame(false, 1400, 3, &b); Check(k.said.empty() && !k.line, "neither it nor its plate is an option");
+  b.stand(&line, 1000); Check(b.dialogue == &line && !b.takes(&line, hello[0], 2, false, 1010), "and its box the dialogue");
+  for (const std::vector<Ink> *o : {&under, &right}) { Kept c; for (int f = 0; f < 3; f++) { c.box(hello, "a", &line); c.box(*o, "b", &second); c.frame(false, 1000 + f * 200, 3, &b); Check(!c.line, "with another under or beside it they are options"); } Check(c.said.size() == 2, "both of them"); }
+  Kept far_; far_.box(name, "b", &plate); far_.frame(false, 1000, 3, &b); Check(!far_.line, "a text elsewhere is no line");
+}
 // the notice before the title: three centred rows of small letters, shown at once
 static void PageOfItsOwn() {
   auto rows = [](std::vector<std::wstring> text, double em) { std::vector<Ink> v; double y = 313; for (const std::wstring &t : text) { double x = 640 - t.size() * em / 2; for (wchar_t c : t) { v.push_back(At(c, x, y, em - 2, em, em)); x += em; } y += em * 1.5; } return v; };
@@ -86,4 +96,4 @@ static void PageOfItsOwn() {
   Card d; d.drawn(&b, name, false); d.drawn(&a, notice, true); d.frame(); Check(d.box == nullptr, "a text beside the dialogue is none");
   Card m; for (const std::vector<Ink> *t : {&asks, &name, &chapter}) { m.drawn(&c, *t, true); m.frame(); Check(m.box == nullptr, "a question, a button, a heading stay the game's"); }
 }
-int main() { WhichBox(); Cells(); Typing(); Choice(); PageOfItsOwn(); return Result(); }
+int main() { WhichBox(); Cells(); Typing(); Choice(); Loaded(); PageOfItsOwn(); return Result(); }

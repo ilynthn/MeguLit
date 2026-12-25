@@ -129,7 +129,7 @@ static void End() {
   Boxes.drawn(box, Ink.size(), Typing, now, Ink.empty() ? nullptr : &Ink.front());
   Card.drawn(box, Ink, !Typing && !Odd && box != Boxes.dialogue && !Boxes.all.count(box));
   if (!Body(box)) {
-    if (Boxes.dialogue && !Typing && !Odd && Alpha > .5f && !Boxes.all.count(box)) { std::string text; for (const LightVnText::Ink &i : Ink) text += LightVnText::Utf8(i.ch); Options.box(Ink, text); View[0] = view[2]; View[1] = view[3]; }
+    if ((Boxes.dialogue || Boxes.rows.em > 0) && !Typing && !Odd && Alpha > .5f && !Boxes.all.count(box)) { std::string text; for (const LightVnText::Ink &i : Ink) text += LightVnText::Utf8(i.ch); Options.box(Ink, text, box); View[0] = view[2]; View[1] = view[3]; }
     if (Ink.empty() || Placed.empty()) return;
     const BodyPage::Reading r = LightVnText::Over(Ink, Placed); if (!r.n) return;
     for (const BodyPage::Reading &o : Readings) if (o.at == r.at) return;
@@ -177,7 +177,10 @@ static BOOL WINAPI Shown(void *display, void *surface) {
     Card.frame();
     if (Page.size() && ++Idle == 6) { Page.gone(); Placed.clear(); Readings.clear(); }
     const DWORD now = GetTickCount(); const auto d = Boxes.all.find(Boxes.dialogue); const size_t before = Options.said.size();
-    if (Options.frame(d != Boxes.all.end() && now - d->second.drawn < LightVnText::Gone && Page.size(), now, Page.size() ? (long)Page.pages : (long)Page.pages - 1)) {
+    const bool other = Options.frame(d != Boxes.all.end() && now - d->second.drawn < LightVnText::Gone && Page.size(), now, Page.size() ? (long)Page.pages : (long)Page.pages - 1, &Boxes);
+    if (Options.line) { Boxes.stand(Options.line, now); OddPage = false; }
+    if (!Boxes.dialogue) Options.said.clear(); // a title's menu, with the place known from an earlier start
+    else if (other) {
       for (size_t i = 0; i < before; i++) Msg::Log("ToMe_ENGINE_TEXT engine=lightvn ev=gone id=k%u", (unsigned)i);
       for (size_t i = 0; i < Options.said.size(); i++) { const auto &o = Options.said[i]; Msg::Log("ToMe_ENGINE_TEXT engine=lightvn ev=kept id=k%u box=%ld,%ld,%ld,%ld canvas=%dx%d text=%s", (unsigned)i, o.x, o.y, o.w, o.h, View[0], View[1], o.text.c_str()); }
     }

@@ -42,6 +42,8 @@ struct Boxes {
     if (dialogue && !(away && (typing || count >= Long))) return false;
     dialogue = box; Box &b = all[box]; b = Box(); b.typed = b.drawn = now; return true;
   }
+  // a save was loaded: its line shows whole in a new box, and it is the dialogue however short it is (Kept::line)
+  void stand(const void *box, unsigned long now) { dialogue = box; Box &b = all[box]; b = Box(); b.typed = b.drawn = now; }
   // a box was drawn: n characters, still being typed or whole; the first of them
   void drawn(const void *box, size_t n, bool typing, unsigned long now, const Ink *first = nullptr) {
     follow(box, n, typing, now, first);
@@ -87,21 +89,34 @@ struct Card {
 };
 // The options of a choice: with the dialogue off the screen, the boxes that are up and were never typed. A page of settings, saves or the
 // backlog has more of them, and what stood beside the dialogue for longer than its last line (a date, a button) is no option; one that came
-// up with the last line is. They stay the game's; their words and places go to the reader once they stand still.
+// up with the last line is. A text that begins where the dialogue does is no option either, unless others are lined up with it or stand under it:
+// it is the line of a loaded save. The options stay the game's; their words and places go to the reader once they stand still.
 struct Kept {
-  struct Option { std::string text; long x, y, w, h; bool operator==(const Option &o) const { return text == o.text && x == o.x && y == o.y && w == o.w && h == o.h; } };
+  struct Option { std::string text; long x, y, w, h; const void *box; Ink first; bool operator==(const Option &o) const { return text == o.text && x == o.x && y == o.y && w == o.w && h == o.h; } };
   enum : unsigned long { Still = 300 }; enum : size_t { Most = 8 };
   std::vector<Option> now, last, said; std::vector<std::pair<Option, long>> beside; unsigned long since = 0;
-  void box(const std::vector<Ink> &ink, const std::string &text) {
+  const void *line = nullptr; // the box of a line that is up already, of the frame that is over
+  void box(const std::vector<Ink> &ink, const std::string &text, const void *of = nullptr) {
     if (ink.empty()) return; double l = ink[0].left, t = ink[0].top, r = ink[0].right, b = ink[0].bottom;
     for (const Ink &i : ink) { l = (std::min)(l, i.left); t = (std::min)(t, i.top); r = (std::max)(r, i.right); b = (std::max)(b, i.bottom); }
-    now.push_back({text, (long)l, (long)t, (long)(r - l + .5), (long)(b - t + .5)});
+    now.push_back({text, (long)l, (long)t, (long)(r - l + .5), (long)(b - t + .5), of, ink[0]});
+  }
+  void find(const Boxes &boxes) {
+    line = nullptr;
+    for (const Option &o : now) {
+      if (!boxes.begins(o.first)) continue;
+      bool lone = true;
+      for (const Option &p : now) if (&p != &o && std::abs(p.first.em - o.first.em) * 8 <= o.first.em && // a plate stands above it, moved to the side
+        (std::abs(p.first.left - o.first.left) * 2 < o.first.em || Middle(p.first.top, p.first.bottom) > Middle(o.first.top, o.first.bottom) - o.first.em * .75)) lone = false;
+      if (lone) line = o.box;
+    }
   }
   // a frame is over, `line` counts the dialogue's lines; true: `said` is another list than before
-  bool frame(bool dialogue, unsigned long at, long line) {
+  bool frame(bool dialogue, unsigned long at, long line, const Boxes *boxes = nullptr) {
     auto stood = [&](const Option &o) { return std::find_if(beside.begin(), beside.end(), [&](const std::pair<Option, long> &b) { return b.first == o; }); };
     if (dialogue) { std::vector<std::pair<Option, long>> up; for (const Option &o : now) { const auto b = stood(o); up.push_back({o, b == beside.end() ? line : b->second}); } beside = up; now.clear(); }
     now.erase(std::remove_if(now.begin(), now.end(), [&](const Option &o) { const auto b = stood(o); return b != beside.end() && b->second != line; }), now.end());
+    if (boxes) { find(*boxes); if (this->line) now.clear(); }
     if (now.size() > Most) now.clear();
     if (!(now == last)) { last = now; since = at; }
     now.clear();
