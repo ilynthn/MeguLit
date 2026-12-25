@@ -70,6 +70,7 @@ function height(text, inks, cells) {
   const mean = k => use.reduce((n, o) => n + o[k], 0) / use.length / tall;
   return use.length < HEIGHTS ? null : {by: mean('h'), of: use.map(o => o.ch).join(''), ...(mean('w') > 0 ? {wide: mean('w')} : {})};
 }
+const tallIn = looks => Object.values(looks).find(l => l?.tall)?.tall;
 /* the family of the game's letters: level strokes much thinner than the upright ones are a serif face's. '' = not known. A game has one: the line
    that shows it best settles it, so it does not change with the colours of the next lines (2026-12-25, a bold serif face measured .62 to .79 in
    six colours went to a gothic and back; a bold gothic whose first sentence measured .777 was written in a serif face until the font was known) */
@@ -101,7 +102,7 @@ function paint(looks, rec) {
   if (!parts.length) { if (!own && use.edge) return null; parts.push('none'); }
   if (use.stem) parts.push('w:' + share(use.stem));
   if (own?.run) parts.push('g:' + own.run.join(':'));
-  const tall = use.tall || Object.values(looks).find(l => l?.tall)?.tall; if (tall) parts.push('k:' + share(tall.by) + ':' + tall.of + (tall.wide > 0 ? ':' + share(tall.wide) : ''));
+  const tall = tallIn(looks); if (tall) parts.push('k:' + share(tall.by) + ':' + tall.of + (tall.wide > 0 ? ':' + share(tall.wide) : ''));
   return {color, look: parts.join(';')};
 }
 function state(h) {
@@ -178,7 +179,10 @@ function answer(h, m) {
   }
   const read = m.ok ? decide(m.look, busy.rec.em > 0 ? busy.rec.em * busy.scale : m.look?.em) : null, look = read && sound(read, busy.rec.color, s.looks) ? read : null;
   h.trace?.('look: ' + (read ? (look ? '' : 'not the letters: ') + JSON.stringify(read) + ' for ' + keyOf(busy.rec.color) : 'nothing (' + (m.reason || 'unread') + ')'));
-  const tall = look && height(busy.rec.text, m.look.inks, busy.cells.split(';').map(c => c.split(',').map(Number))); if (tall) look.tall = tall;
+  const tall = look && height(busy.rec.text, m.look.inks, busy.cells.split(';').map(c => c.split(',').map(Number)));
+  /* one height for the whole game, the first one: measured anew with each colour it came out a few per cent apart, and the letters changed size with
+     the speaker (2026-12-25, S60: 31 px and 33 px in one scene) */
+  const settled = tallIn(s.looks) || tall; if (look && settled) look.tall = settled;
   const before = s.looks[keyOf(busy.rec.color)];
   if (look) keep(h, s, keyOf(busy.rec.color), before?.early && alike(before, look) ? {...before, early: undefined} : busy.first ? {...look, early: true} : readable(busy.rec.text) ? look : {...look, few: true});
   finish(h, s, !!look);

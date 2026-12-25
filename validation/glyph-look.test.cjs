@@ -142,6 +142,17 @@ function rig(t,profile=UNSEEDED){
  h.lookAside=on=>text.push(on?'ours aside':'ours');h.lookFirstMs=0;h.lookStandsMs=20;h.lookRehideMs=10;h.lookOverMs=10;h.lookRead=m=>asked.push(m);h.syncSourceHide=()=>{};h.syncEngineHide=()=>text.push(h.lookThrough===true?'game':'hidden');
  return {...g,asked,text,/* the line the reader was told to draw, with its look */line:()=>g.sent.filter(m=>m.type==='textPlace'&&m.text).at(-1)};
 }
+/* S60: every speaker has a colour, and the height measured with each was a few per cent apart: 31 px and 33 px in one scene */
+test('换一个颜色的人说话，字号不跟着变：一部游戏的字高只认第一次量到的',async t=>{
+ const g=rig(t),told=[];
+ for(const [n,color,tall,text] of [[1,'ffffffff',27,'窓の外はまだ暗かったから'],[2,'ffa0a0f0',29,'先輩今日雨降るそうですよ'],[3,'fff08070',25,'本当早起損気分今日最悪']]){
+  B.receive(g.hook,P+`body=${n} at=0 canvas=1280,720 size=26 color=${color} pen=${[...text].map((_,i)=>`${200+i*26},534,26`).join(';')} text=${text}`);await later(120);
+  const m=g.asked.at(-1),rgb=[2,4,6].map(i=>parseInt(color.slice(i,i+2),16)),inks=[...text].map(()=>[24,tall]);
+  g.hook.lookAnswer({id:m.id,phase:'without',ok:true,look:{ground:[120,130,140]}});g.hook.lookAnswer({id:m.id,phase:'with',ok:true,look:{...MEASURED,fill:rgb,inks,ground:[120,130,140]}});await later(120);
+  told.push(/k:[\d.]+/.exec(g.line().look)?.[0]);
+ }
+ assert.equal(Object.keys(g.hook.glyphLook.looks).length>=3,true,'three colours measured');assert.ok(told[0]);assert.deepEqual(told,[told[0],told[0],told[0]]);
+});
 test('一句停稳后：先拍没有游戏字的一张，放出来拍第二张，马上再藏好，这一句就换成游戏的画法',async t=>{
  const g=rig(t);say(g,1,LINE);assert.equal(g.line().look,undefined);
  await later(60);assert.deepEqual(g.asked.map(m=>m.phase),['without']);assert.deepEqual(g.text,[],'the game stays hidden until the first picture is there');
