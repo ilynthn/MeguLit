@@ -82,8 +82,8 @@ static bool __cdecl FakeParts(int fn, void **argv, void *ret)
   case 106: Alpha[id] = (int)(intptr_t)argv[1]; return true;
   case 107: *(int *)ret = Alpha[id]; return true;
   case 0: Released.push_back(id); Alpha.erase(id); Shown.erase(id); return true;
-  case 90: *(float *)ret = (float)(PlaceX + (id - 5000) * 28); return true;
-  case 91: *(float *)ret = 560.0f; return true;
+  case 90: *(float *)ret = (float)(PlaceX + (id >= 6000 ? id % 100 : id - 5000) * 28); return true;
+  case 91: *(float *)ret = id < 6000 ? 560.0f : (float)((id < 7000 ? 560 : 40) + id % 1000 / 100 * 36); return true;   // 6000: rows of a message; 7000: rows from the top of the screen
   case 100: *(int *)ret = 28; return true;
   case 101: *(int *)ret = 30; return true;
   }
@@ -140,14 +140,15 @@ static int __cdecl TextHookGate(int sp, void *t) { TextHookSaw++; return TextHoo
 void RemoveHook(uint64_t addr, int) { if (TextHookAt && addr == (uintptr_t)TextHookAt) { MH_DisableHook((void *)TextHookAt); MH_RemoveHook((void *)TextHookAt); TextHookAt = nullptr; } }
 static int Role2(int fn, int a, int b = 0) { void *argv[4] = {(void *)(intptr_t)a, (void *)(intptr_t)b, nullptr, nullptr}; union { int i; float f; } r; r.i = 0; FakeParts(fn, argv, &r); return fn == 90 || fn == 91 ? (int)r.f : r.i; }
 static int S7Text(int sp, void *t) { return Role2(409, sp, (int)(intptr_t)t); }
-static int S7Dash(int sp, int, int) { if (!Alpha.count(sp)) Alpha[sp] = 255; return 1; }
+static std::map<int, int> DashWide;   // what a line drawn for dashes was given, where the places leave room for it (6000 on)
+static int S7Dash(int sp, int w, int) { if (sp >= 6000) DashWide[sp] = w; if (!Alpha.count(sp)) Alpha[sp] = 255; return 1; }
 static int S7SetRate(int sp, int v) { Role2(106, sp, v); return 1; }
 static int S7Rate(int sp) { return Role2(107, sp); }
 static int S7Delete(int sp) { Role2(0, sp); return 1; }
 static int S7All() { Alpha.clear(); Shown.clear(); return 1; }
 static int S7X(int sp) { return Role2(90, sp); }
 static int S7Y(int sp) { return Role2(91, sp); }
-static int S7W(int sp) { return Role2(100, sp); }
+static int S7W(int sp) { if (DashWide.count(sp)) return DashWide[sp]; return Role2(100, sp); }
 static int S7H(int sp) { return Role2(101, sp); }
 static int S7Frame() { return 1; }
 struct Layer { int z; bool show, alpha; int at; };   // `at`: what its alpha map says everywhere
@@ -737,20 +738,35 @@ int main()
     S::OnDeleteAll(); AliceDraw::Drain();
     // S49: a look back at the scene before draws another sentence with some of the page's characters in it, all at once, then the page again
     AliceDraw::Restart = S::Never;
+    // (the look back deletes the page's characters one by one, the last first)
+    auto back = [] { while (!Alpha.empty()) S::OnDelete(Alpha.rbegin()->first); };
     const char *open = "\x81\x75", *chi = "\x88\xe1", *u = "\x82\xa4", *so = "\x82\xbb", *q = "\x81\x48", *close = "\x81\x76";
     AliceDraw::VmSaid("\x81\x75\x88\xe1\x82\xa4\x81\x48\x81\x76", 10); text(5000, open); text(5001, chi); text(5002, u); text(5003, q); text(5004, close); frames(3);
-    Logs.clear(); S::OnDeleteAll(); text(5000, open); text(5001, so); text(5002, chi); text(5003, u); text(5004, close); frames(3);
+    Logs.clear(); back(); text(5000, open); text(5001, so); text(5002, chi); text(5003, u); text(5004, close); frames(3);
     Check(!Logged("ev=g ") && Alpha[5000] == 255 && Alpha[5002] == 255 && Alpha[5003] == 255, "the scene before a page of one row is the game's own picture");
     S::OnDeleteAll();
     AliceDraw::VmSaid("\x81\x75\x88\xe1\x82\xa4", 6); AliceDraw::VmSaid("\x81\x40\x81\x5c\x81\x5c\x81\x48\x81\x76", 10);
     auto page = [&] { text(5000, open); text(5001, chi); text(5002, u); S::OnSetDash(5003, 56, 30); text(5005, q); text(5006, close); };
     page(); frames(3); Check(Alpha[5000] == 0 && Alpha[5006] == 0, "a page of two rows is hidden");
-    Logs.clear(); S::OnDeleteAll(); text(5000, open); text(5001, so); text(5002, chi); text(5003, u); text(5004, close); frames(3);
+    Logs.clear(); back(); text(5000, open); text(5001, so); text(5002, chi); text(5003, u); text(5004, close); frames(3);
     Check(!Logged("ev=g ") && Alpha[5000] == 255 && Alpha[5002] == 255 && Alpha[5003] == 255 && Alpha[5004] == 255, "the scene before is the game's own picture: none of its characters is taken for the page's");
-    S::OnDeleteAll(); page(); text(5007, u); frames(3); Check(Alpha[5000] == 255, "nor is a sentence that only begins like the page");
-    Logs.clear(); S::OnDeleteAll(); page(); frames(3);
+    back(); page(); text(5007, u); frames(3); Check(Alpha[5000] == 255, "nor is a sentence that only begins like the page");
+    Logs.clear(); back(); page(); frames(3);
     Check(Alpha[5000] == 0 && Alpha[5002] == 0 && Alpha[5003] == 0 && Alpha[5006] == 0 && Logged("5000:0:1:") && Logged("5003:0:2:") && Logged("5006:3:1:"), "back at the page: both of its rows are hidden and told again");
-    S::OnDeleteAll(); AliceDraw::Drain();
+    // S49: a saved game read back deletes every sprite at once and draws its sentence with no message of the script machine
+    auto loaded = [&] { text(6000, open); text(6001, so); S::OnSetDash(6002, 56, 30); text(6004, u); text(6100, chi); text(6101, q); text(6102, close); };
+    auto log = [&] { for (int row = 7000; row < 7500; row += 100) { text(row, open); text(row + 1, so); text(row + 2, q); text(row + 3, close); } };
+    Logs.clear(); S::OnDeleteAll(); log(); frames(4); Check(!Logged("ev=msg") && !Logged("ev=g ") && Alpha[7000] == 255, "the log page is not read as a sentence");
+    Logs.clear(); S::OnDeleteAll(); text(7000, so); loaded(); frames(4);
+    Check(Alpha[6000] == 0 && Alpha[6002] == 0 && Alpha[6004] == 0 && Alpha[6100] == 0 && Alpha[6102] == 0 && Alpha[7000] == 255, "a saved game is read back: the sentence it stands at is hidden, both rows of it");
+    Check(Logged("ev=msg") && Logged("6000:0:1:") && Logged("6002:2:2:") && Logged("6004:4:1:") && Logged("6100:0:1:") && Logged("6102:2:1:"), "and told with its characters");
+    Logs.clear(); back(); AliceDraw::VmSaid(a, 2); text(5000, a); frames(3); Check(Alpha[5000] == 0 && Logged("5000:0:1:"), "the next message goes on as ever");
+    // the same before the session has shown a sentence
+    auto fresh = [] { S::OnDeleteAll(); AliceDraw::Q = Queue{}; S::Rows = 0; S::MsgAt = {}; AliceDraw::VmProven = false; S::OnDeleteAll(); AliceDraw::Drain(); Logs.clear(); };
+    fresh(); loaded(); frames(4); Check(Alpha[6000] == 0 && Alpha[6102] == 0 && Logged("on: the script machine") && Logged("ev=msg") && Logged("6102:2:1:"), "the session begins with a saved game: its sentence is hidden and told");
+    fresh(); loaded(); text(7000, so); frames(4); Check(Alpha[6000] == 255 && !Logged("ev=msg"), "with other writing on the screen nothing says which is the sentence: left alone");
+    fresh(); text(7000, so); text(7001, u); frames(4); Check(Alpha[7000] == 255 && !Logged("ev=msg"), "nor is a title a sentence");
+    S::OnDeleteAll(); AliceDraw::VmProven = true; AliceDraw::Drain();
     Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 1); AliceDraw::VmSaid(a, 2); text(5000, a); InterlockedExchange(&AliceDraw::On, 0); S::OnFrame();
     Check(Alpha[5000] == 255 && AliceDraw::NP == 0, "MeguLit is gone: the sprites are given back with the next frame");
     AliceDraw::Hide = 0;

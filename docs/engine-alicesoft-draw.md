@@ -70,6 +70,7 @@ System4 的脚本把一句话按行交出来，一段文字是一行。窗口里
 - `CharSprite` 那一代：库不回答字的位置，所以记下脚本给的位置。字体报的是行高，字身的高取全角字的宽，底边按字体的下伸量（`SP_GetFontDescent`）定；精灵四周的描边不算进字格。脚本放掉一个字有三条路：`CharSprite_Release`、`CharSpriteManager_ReleaseHandle`、`CharSpriteManager_Clear`。
 - 部件库那一代的字色取自 `Parts_SetFont` / `Parts_SetPartsFontColor`（控制行的 `font=`、`ink=`），只认按钮没被指着时的状态 1。
 - 一字一精灵的 DLL（`StoatSpriteEngine`）：脚本每帧拿对话框旁边的每个按钮去问 `SP_IsPtIn` / `SP_IsPtInRect`。被问到、正显示着、又不压着台词的精灵就是按钮，位置随 `ev=btn` 报出来；阅读层的译文行让开它们，点击归游戏。
+- 同一代读档时，库一次清光全部精灵（`SP_DeleteAll`），再把存档那一句整句画出来，脚本机不报消息。清光之后没有新消息时，站在原来台词位置上的那块字就是这一句；这一局还没出现过台词的，要求它是屏幕上唯一的字，并且以句末标点结尾。回看上一幕是逐个 `SP_Delete`，不走这条；回想页也清光，但字不在台词的位置上。
 - 库是 DLL 的 System4：画在游戏画面以外的字（控制行 `#alice screen`，大小取自启动 ini）不算对白，不藏也不读进句子。人物卡片上的数字就是在卡片还停在画面外时画的。
 - 游戏写存档时先把藏着的字的透明度还回去，写完再藏，存档里不会留下看不见的字。
 - MeguLit 被直接结束时控制文件还留在磁盘上，所以还要看主机连接（`host_connected`）：断了就当没有请求，下一帧还给游戏。

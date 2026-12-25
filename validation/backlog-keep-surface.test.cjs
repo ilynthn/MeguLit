@@ -18,7 +18,7 @@ async function rig(t){
  fs.writeFileSync(path.join(dirs[0],'HookBridge.exe'),'');for(const n of ['LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(dirs[1],n),'');
  const sent=[],surface=[],sentence=[];let placement;
  /* the reader: Immersion's dialogVisible hides the sentence window (sentence) and asks the native layer for the window (surface) */
- const reader={gal:{send:m=>{if(m.type==='dialogVisibility')surface.push(m.visible);}}};
+ const reader={gal:{send:m=>{if(m.type==='dialogVisibility')surface.push(m.visible||m.waiting===true);}}};
  reader.immersion=new Immersion(m=>{if(typeof m.dialogVisible==='boolean'){sentence.push(m.dialogVisible);Reader.prototype.syncDialogSurface.call(reader);}});
  const h=new HookNative({native:dirs[0],hook:dirs[1],logs:dirs[2]},e=>{if(e.type==='hookGlyphExtra')placement.extras(h.state.hookGlyphExtras);if(e.type==='hookDialog')reader.immersion.engine(e.visible,e.engine,e.settled===true);},()=>child,()=>Date.now());
  clearInterval(h.timer);t.after(()=>{clearInterval(h.timer);clearTimeout(h.engineLog?.timer);});
@@ -44,7 +44,8 @@ test('backlog open: the sentence window goes, the reading layer and the backlog 
 test('no backlog signal: the engine hiding its text window hides the reading layer window as before',async t=>{
  const r=await rig(t);
  r.h.emit({type:'hookDialog',engine:'krkr',visible:false,settled:true});
- assert.deepEqual(r.sentence,[false]);assert.deepEqual(r.surface,[false],'the layer window goes with the game\'s text window');
+ /* 2026-12-25: for as long as a next line may follow the window stays up, empty (line-wait-keeps-window.test.cjs) */
+ assert.deepEqual(r.sentence,[false]);await wait(4100);assert.equal(r.surface.at(-1),false,'the layer window goes with the game\'s text window');
  r.h.emit({type:'hookDialog',engine:'krkr',visible:true,settled:true});
  assert.equal(r.surface.at(-1),true);
 });
