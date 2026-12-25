@@ -11,6 +11,7 @@
 #include "BodyPage.h"
 #include "BodyStream.h"
 #include "EngineBodyControl.h"
+#include "EngineLearned.h"
 #include "LightVnText.h"
 namespace LightVnBody {
 typedef unsigned char u8;
@@ -22,11 +23,13 @@ typedef void (*DrawBare)(void *letter, void *glyph, const float *matrix, float a
 typedef BOOL (WINAPI *Swap)(void *, void *); typedef void (WINAPI *GetInt)(unsigned, int *);
 static u8 *BoxAt = nullptr, *EdgeAt = nullptr, *FillAt = nullptr; static bool With = false; static const char *Why = "";
 static DrawBox Box = nullptr; static void *Edge = nullptr, *Fill = nullptr; static Swap Flip = nullptr; static GetInt Get = nullptr;
-static SRWLOCK Lock = SRWLOCK_INIT; static BodyPage::Page Page("lightvn", BodyStream::Speak); static LightVnText::Boxes Boxes; static LightVnText::Kept Options; static int View[2] = {};
+static SRWLOCK Lock = SRWLOCK_INIT; static BodyPage::Page Page("lightvn", BodyStream::Speak); static LightVnText::Boxes Boxes; static LightVnText::Card Card; static LightVnText::Kept Options; static int View[2] = {};
 static volatile LONG Hide = 0, Named = 0; static bool Installed = false;
 // the box being drawn now, on the game's thread
 static void *Now = nullptr; static bool Leave = false, Typing = false; static std::vector<LightVnText::Ink> Ink; static float Alpha = 0;
-static std::vector<BodyPage::Glyph> Placed; static std::vector<BodyPage::Reading> Readings; static unsigned Idle = 0; static bool Odd = false, OddPage = false; static int Told = 0;
+static std::vector<BodyPage::Glyph> Placed; static std::vector<BodyPage::Reading> Readings; static unsigned Idle = 0; static bool Odd = false, OddPage = false; static int Told = 0; static size_t Count = 0; static bool First = false;
+// where the dialogue begins, from an earlier start of the game (EngineLearned.h), on a canvas of Of[0] x Of[1]; Places: this run's own, to be kept
+static LightVnText::Ink Known{}; static int Of[2] = {}; static std::string Places;
 
 static u8 *Through(u8 *p) { for (int i = 0; i < 4 && *p == 0xe9; i++) p += 5 + *(int *)(p + 1); return p; } // a build linked with jump tables
 static bool Routine(u8 *p, u8 **from, u8 **to) {
@@ -96,20 +99,43 @@ static void Letter(const u8 *letter, const float *m, float alpha) {
   Alpha = alpha;
   Ink.push_back({l.ch, L, T, R, B, (B - T) * l.size / h, LightVnText::Color(l.color), LightVnText::Edge(l.edge, l.wide, l.size)});
 }
-static void Begin(void *box, bool typing) {
-  Now = box; Typing = typing; Ink.clear(); Odd = false; Leave = false;
+static std::string Placed_(const LightVnText::Ink &i, int w, int h) { char b[200]; snprintf(b, sizeof b, "v=1 at=%.1f,%.1f,%.1f,%.1f em=%.1f canvas=%d,%d", i.left, i.top, i.right, i.bottom, i.em, w, h); return b; }
+static bool Recall(const std::string &t) {
+  LightVnText::Ink i{}; int w = 0, h = 0; if (sscanf_s(t.c_str(), "v=1 at=%lf,%lf,%lf,%lf em=%lf canvas=%d,%d", &i.left, &i.top, &i.right, &i.bottom, &i.em, &w, &h) != 7) return false;
+  if (w < 320 || h < 240 || !(i.em > 4 && i.em < h) || !(i.right > i.left && i.bottom > i.top)) return false;
+  Known = i; Of[0] = w; Of[1] = h; return true;
+}
+// the text the reader draws: the dialogue, or a page of its own
+static bool Body(const void *box) { return box && (box == Boxes.dialogue || box == Card.box); }
+// the first letter of a box, before it is drawn
+static void Opens(const u8 *letter, const float *matrix, float alpha) {
+  First = false; const size_t n = Ink.size(); Letter(letter, matrix, alpha); if (Ink.size() == n) { First = true; return; } // a blank: the next one
+  int view[4] = {}; Get(0x0ba2, view);
+  if (!Boxes.dialogue && Known.em > 0 && std::abs((double)view[2] / Of[0] - (double)view[3] / Of[1]) < .02) {
+    const double k = (double)view[3] / Of[1]; Boxes.rows = {Known.ch, Known.left * k, Known.top * k, Known.right * k, Known.bottom * k, Known.em * k, 0};
+  }
+  if (Boxes.takes(Now, Ink.back(), Count, Typing, GetTickCount())) { OddPage = false; Leave = true; }
+  Ink.resize(n);
+}
+static void Begin(void *box, size_t count, bool typing) {
+  Now = box; Typing = typing; Count = count; First = !Body(box); Ink.clear(); Odd = false; Leave = false;
   if (!Hide || !host_connected) return;
-  Leave = box == Boxes.dialogue && !OddPage;
+  Leave = Body(box) && !OddPage;
 }
 static void End() {
   const DWORD now = GetTickCount(); void *box = Now; Now = nullptr; int view[4] = {}; Get(0x0ba2, view);
   Boxes.drawn(box, Ink.size(), Typing, now, Ink.empty() ? nullptr : &Ink.front());
-  if (box != Boxes.dialogue) {
-    if (Boxes.dialogue && !Typing && !Odd && Alpha > .5f && !Boxes.all.count(box)) { std::string text; for (const LightVnText::Ink &i : Ink) text += LightVnText::Utf8(i.ch); Options.box(Ink, text); View[0] = view[2]; View[1] = view[3]; }
+  Card.drawn(box, Ink, !Typing && !Odd && box != Boxes.dialogue && !Boxes.all.count(box));
+  if (!Body(box)) {
+    if ((Boxes.dialogue || Boxes.rows.em > 0) && !Typing && !Odd && Alpha > .5f && !Boxes.all.count(box)) { std::string text; for (const LightVnText::Ink &i : Ink) text += LightVnText::Utf8(i.ch); Options.box(Ink, text, box); View[0] = view[2]; View[1] = view[3]; }
     if (Ink.empty() || Placed.empty()) return;
     const BodyPage::Reading r = LightVnText::Over(Ink, Placed); if (!r.n) return;
     for (const BodyPage::Reading &o : Readings) if (o.at == r.at) return;
     Readings.push_back(r); return;
+  }
+  if (Places.empty() && box == Boxes.dialogue && Typing && Ink.size() >= LightVnText::Long && LightVnText::Whole(Ink[0].ch) && !Odd) { // a bracket stands to the right of where letters begin
+    const double k = Of[1] ? (double)view[3] / Of[1] : 0; const LightVnText::Boxes was{{}, nullptr, {0, Known.left * k, Known.top * k, Known.right * k, Known.bottom * k, Known.em * k, 0}};
+    Places = was.begins(Ink[0]) ? "known" : Placed_(Ink[0], view[2], view[3]);
   }
   Idle = 0; OddPage = Odd; Page.setHide(Leave && !Odd);
   if (Ink.empty()) { Placed.clear(); Readings.clear(); if (Page.size()) { if (Alpha < .9f) Page.gone(); else Page.leave(); } return; }
@@ -119,7 +145,7 @@ static void End() {
 }
 template <class F> static void Alone(F f) { AcquireSRWLockExclusive(&Lock); __try { f(); } __except (EXCEPTION_EXECUTE_HANDLER) {} ReleaseSRWLockExclusive(&Lock); }
 static void BoxGate(void *buffer, void *box, int first, int count, int ms) {
-  void *outer = Now; Alone([&] { Begin(box, ms != -1); });
+  void *outer = Now; Alone([&] { Begin(box, count > 0 ? (size_t)count : 0, ms != -1); });
   Box(buffer, box, first, count, ms);
   Alone([] { End(); }); Now = outer;
 }
@@ -128,9 +154,10 @@ static bool Skip(const u8 *letter, const float *matrix, float alpha, bool fill) 
   bool skip = false;
   Alone([&] {
     if (!Now) return;
+    if (First && Hide && host_connected) Opens(letter, matrix, alpha);
     if (fill) Letter(letter, matrix, alpha);
     skip = Leave && !Odd;
-    if (!skip && Hide && host_connected && Page.hide && Now != Boxes.dialogue && !Placed.empty()) {
+    if (!skip && Hide && host_connected && Page.hide && !Body(Now) && !Placed.empty()) {
       const size_t n = Ink.size(); if (!fill) Letter(letter, matrix, alpha);
       if (Ink.size() > (fill ? 0 : n)) { std::vector<LightVnText::Ink> one{Ink.back()}; skip = LightVnText::Over(one, Placed).n > 0; }
       if (!fill) Ink.resize(n);
@@ -145,9 +172,13 @@ static void FillBare(void *l, void *g, const float *m, float a) { if (!Skip((u8 
 // frames go by and the dialogue is in none of them: a menu lies over it, or the scene is over
 static BOOL WINAPI Shown(void *display, void *surface) {
   Alone([] {
+    Card.frame();
     if (Page.size() && ++Idle == 6) { Page.gone(); Placed.clear(); Readings.clear(); }
     const DWORD now = GetTickCount(); const auto d = Boxes.all.find(Boxes.dialogue); const size_t before = Options.said.size();
-    if (Options.frame(d != Boxes.all.end() && now - d->second.drawn < LightVnText::Gone && Page.size(), now)) {
+    const bool other = Options.frame(d != Boxes.all.end() && now - d->second.drawn < LightVnText::Gone && Page.size(), now, Page.size() ? (long)Page.pages : (long)Page.pages - 1, &Boxes);
+    if (Options.line) { Boxes.stand(Options.line, now); OddPage = false; }
+    if (!Boxes.dialogue) Options.said.clear(); // a title's menu, with the place known from an earlier start
+    else if (other) {
       for (size_t i = 0; i < before; i++) Msg::Log("ToMe_ENGINE_TEXT engine=lightvn ev=gone id=k%u", (unsigned)i);
       for (size_t i = 0; i < Options.said.size(); i++) { const auto &o = Options.said[i]; Msg::Log("ToMe_ENGINE_TEXT engine=lightvn ev=kept id=k%u box=%ld,%ld,%ld,%ld canvas=%dx%d text=%s", (unsigned)i, o.x, o.y, o.w, o.h, View[0], View[1], o.text.c_str()); }
     }
@@ -160,6 +191,7 @@ static bool Install() {
     MH_CreateHook(FillAt, With ? (void *)FillWith : (void *)FillBare, &Fill) == MH_OK && MH_CreateHook(swap, (void *)Shown, (void **)&Flip) == MH_OK &&
     MH_EnableHook(EdgeAt) == MH_OK && MH_EnableHook(FillAt) == MH_OK && MH_EnableHook(swap) == MH_OK && MH_EnableHook(BoxAt) == MH_OK;
 }
+static std::string (*Remembered)() = [] { return EngineLearned::Find("lightvn"); }; // the self-test brings its own
 static DWORD WINAPI Watch(void *) {
   // the program is loaded before its graphics library
   for (int i = 0; !LocateSafe(); i++) { if (!*Why) return 0; if (std::strcmp(Why, "no screen") || i > 300) { Msg::Log("ToMe_DRAWRUN engine=lightvn body off: %s", Why); return 0; } Sleep(100); }
@@ -172,7 +204,9 @@ static DWORD WINAPI Watch(void *) {
       Installed = true; BodyStream::Open(); Msg::Log("ToMe_DRAWRUN engine=lightvn body on: %s", With ? "with state" : "bare");
     }
     if (!Installed) continue;
-    EngineBody::Ready("lightvn", Boxes.dialogue != nullptr); // text shown at once is never typed: nothing to go by, nothing is left out
+    static int looks = 0; if (asked && !Known.em && !Boxes.dialogue && looks < 100) { looks++; const std::string t = Remembered(); if (!t.empty()) Alone([&] { Recall(t); }); }
+    std::string places; Alone([&] { if (Places != "known") places = Places; }); if (!places.empty()) EngineLearned::Say("lightvn", places);
+    EngineBody::Ready("lightvn", Boxes.dialogue != nullptr || Card.box != nullptr || Known.em > 0);
     if (InterlockedExchange(&Hide, asked) != (LONG)asked && asked) BodyStream::Undrawn("lightvn");
     Alone([] { Page.tick(GetTickCount()); });
   }

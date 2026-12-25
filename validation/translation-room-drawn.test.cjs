@@ -89,6 +89,50 @@ test('one picture for each place the lines stand at, none for a calibrated game'
  }
 });
 
+/* 2026-12-25 (S24 live, Artemis): the readings of a spoken line lay on the name the game draws over it; the picture had been taken under the narration */
+test('S24: the name over a spoken line is told, whatever stood over the narration before it',async()=>{
+ const NAME=[77,383,56,30],s={engine:'artemis',client:[800,600],writes:[]},sent=[];let named=false;
+ const p=new OverlayPlacement({send:m=>sent.push(m),picture:async()=>paint({...s,writes:named?[{box:NAME,seen:true}]:[]})});p.profile=structuredClone(Profiles.profileFor({engine:'artemis'}));
+ p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:800,clientHeight:600}});
+ const say=async(line,text)=>{p.hook({type:'hookCharRects',engine:'artemis',line,hidden:true,sw:800,sh:600,text,rects:[...text].map((_,i)=>[36+i*27,424,27,27])});await wait(300);return sent.filter(m=>m.type==='textPlaceDrawn').at(-1)?.rects;};
+ assert.deepEqual(await say(1,'そこには扉が吹き飛んでいた。'),[]);
+ named=true;const over=await say(2,'「電子レンジが爆発した！」');assert.ok(over.length===1&&Math.abs(over[0][1]-NAME[1])<=6,JSON.stringify(over));
+ named=false;assert.deepEqual(await say(3,'部屋は静かになった。'),[]);p.stop();
+});
+
+/* 2026-12-25, an AliceSoft game: the box is glass over a scene, its border glows over ten rows and what is under the box is as light as the border */
+const GLASS=([width,height],edge,rule=0)=>{
+ const data=Buffer.alloc(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  let v=y>=edge?250:y>edge-10?150+(y-edge+10)*10:150;
+  if(y<edge-12&&(x>>4)+(y>>4)&1&&(x%16<3||y%16<3))v=100;/* a pavement seen through it */
+  if(rule&&(y===rule||y===rule+1))v=230;
+  data.fill(v,(y*width+x)*4,(y*width+x)*4+4);}
+ return {width,height,data};
+};
+test('S49: the glowing border of a glass box is where the box ends; a line ruled on the box is not',()=>{
+ const rows=[[215,492,500,24],[215,520,400,24]];
+ const {around}=require('../core/drawn-text.cjs');
+ const glow=around(GLASS([800,600],578),rows).frame;assert.ok(glow>=568&&glow<=578,'the border '+glow);
+ const ruled=around(GLASS([800,640],612,560),rows).frame;assert.ok(ruled>=600&&ruled<=612,'the border under the ruled line '+ruled);
+});
+test('S49: a line that fills the box has the edge a shorter one told',async()=>{
+ const sent=[],p=new OverlayPlacement({send:m=>sent.push(m),picture:async()=>GLASS([800,600],578)});p.profile=structuredClone(Profiles.profileFor({engine:'system4'}));
+ p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:800,clientHeight:600}});
+ const say=(line,n)=>p.hook({type:'hookCharRects',engine:'system4',line,hidden:true,sw:800,sh:600,text:JP.repeat(4).slice(0,n*20),rects:Array.from({length:n*20},(_,i)=>[215+i%20*24,492+Math.floor(i/20)*28,24,24])});
+ say(1,2);await wait(400);say(2,3);await wait(400);p.on=false;clearTimeout(p.doneTimer);
+ const told=sent.filter(m=>m.type==='textPlaceDrawn'&&m.rects).map(m=>m.frame);
+ assert.equal(told.length,2,JSON.stringify(told));assert.ok(told[0]>=568&&told[0]<=578);assert.ok(told[1]>572&&told[1]<=578,'the same edge, under the last row '+told[1]);
+});
+
+test('S31: the scene seen through the box takes no room under the line',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async t=>{
+ const s={engine:'fvp',client:[1024,640],cell:[26,30],text:[[200,510,25,26],[200,547,25,26]],zh:TWO,line:616,writes:[{box:[0,578,238,48],seen:true}]};
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{const {m}=await shown(browser,s),at=JSON.stringify({...m,columns:undefined});t.diagnostic(at);
+  assert.ok(m.rows>=1&&m.seen.every(q=>q[1]>=577-2&&q[3]<=616+1),'a whole row under the line, in the box '+at);
+ }finally{await browser.close();}
+});
+
 /* the reader's page with the line and its translation on it, and where the translation's rows stand */
 async function shown(browser,s,shrink=true){
   const {text,sent,profile}=await kernel(s),[SW,SH]=s.client;
@@ -189,16 +233,41 @@ test('S15: a line placed by the window\'s own data keeps its translation off the
   assert.ok(m.rows>=1&&(m.rows===m.all||m.cnScrolls),'a whole row, the wheel brings the rest '+at);
   const box=m.cn;for(const q of m.seen.filter(q=>q[3]<=box[3]+6))assert.ok(q[3]<=682||q[2]<=510,'off the icons '+at);
   assert.ok(box[1]+m.lead>=647-3,'under the line '+at);
+  for(const q of m.seen.filter(q=>q[3]<=box[3]+6&&q[2]>510))assert.ok(q[3]<=681-6,'and does not touch them '+at);
  }finally{await browser.close();}
 });
 
 /* 2026-12-25 (S35 live, Unity): BitBlt reads nothing from such a window. The look round the line shared its one picture a page with the glyph
    locator, and three blank ones stopped it for 30 s: no name and no menu were ever told, and the translation lay on Q.SAVE and LOG. */
+/* 2026-12-25 (S29 live, AdvHD): one row of translation under two rows ended at the very top of the icons, with 10 px free over it */
+test('S29: a row under the line keeps a little off the icons where there is room',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async t=>{
+ const s={engine:'advhd',client:[1280,720],cell:[20,20],text:[[240,585,31,20],[240,617,10,20]],zh:'从今天开始，学园的体育馆里就充满了紧张的气氛。',writes:[520,610,700,790].map(x=>({box:[x,678,18,18],seen:true}))};
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{const {m}=await shown(browser,s),at=JSON.stringify({...m,columns:undefined});t.diagnostic(at);
+  assert.equal(m.rows,m.all);for(const q of m.seen)assert.ok(q[3]<=678-5&&q[1]>=637-2,'between the line and the icons '+at);
+ }finally{await browser.close();}
+});
+
 test('the look round the line asks for a picture of its own',()=>{
  const {GalNative}=require('../core/gal-native.cjs'),sent=[],self={layout:{},send:m=>sent.push(m)};
  const raw=(GalNative||require('../core/gal-native.cjs')).prototype.rawFrame;
  raw.call(self,undefined,true);raw.call(self);
  assert.equal(sent[0].around,true);assert.ok(!('around' in sent[1]),'the locator keeps its own');
  const bridge=fs.readFileSync(path.join(root,'native/GalWindowBridge.cs'),'utf8');
- assert.match(bridge,/around\?CaptureSchedule\.Use\.Around:CaptureSchedule\.Use\.Glyph,\(\)=>around\?GameCapture\.ScheduledPicture/);
+ assert.match(bridge,/around\?CaptureSchedule\.Use\.Around:CaptureSchedule\.Use\.Glyph,\(\)=>around\?GameCapture\.ScheduledPicture/); /* and the picture printed for it is the client area: with the caption in it the edge of the note stood 31 px too low (a Unity game) */
+ const capture=fs.readFileSync(path.join(root,'native/GameCapture.cs'),'utf8');
+ assert.match(capture,/bool ScheduledPicture\(IntPtr hwnd,Bitmap image\)\{\s*(?:\/\*[\s\S]*?\*\/\s*)?if\(Into\(hwnd,image,3,false\)/);
+});
+
+/* 2026-12-25 (S28 live, AdvHD): 48 characters came in three pieces, the first of one row; the picture asked for that row was taken with the second one in it */
+test('S28: a line that goes on into a second row leaves no picture of itself for the one-row lines',async()=>{
+ const sent=[],s={engine:'advhd',client:[1280,720],writes:[]};let rows=[];
+ const p=new OverlayPlacement({send:m=>sent.push(m),picture:async()=>paint({...s,writes:rows})});p.profile=structuredClone(Profiles.profileFor({engine:'advhd'}));
+ p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:1280,clientHeight:720}});
+ const boxes=n=>Array.from({length:n},(_,i)=>[230+i%30*26,615+(i>=30?30:0),26,21]),say=(line,n)=>p.hook({type:'hookCharRects',engine:'advhd',line,hidden:true,sw:1280,sh:720,text:[...JP].slice(0,n).join(''),rects:boxes(n)});
+ const drawn=()=>sent.filter(m=>m.type==='textPlaceDrawn').at(-1);
+ say(1,40);await wait(400);assert.deepEqual(drawn().rects,[]);
+ rows=[{box:[230,645,470,21],seen:true}];say(2,16);say(2,32);say(2,48);await wait(600);
+ rows=[];say(3,13);await wait(400);const last=drawn();p.stop();
+ assert.deepEqual(last.rects,[],'nothing stands under a one-row line');assert.ok(last.plain>=700,'free down to the foot of the window: '+last.plain);
 });

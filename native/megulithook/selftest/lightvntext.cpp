@@ -29,6 +29,12 @@ static void WhichBox() {
   brief.drawn(&other, 1, true, 5000, &open); Check(brief.dialogue == &other, "a short line where the dialogue was is the dialogue, from its first letter");
   Boxes taken; taken.drawn(&line, 17, true, 1000, &was); taken.drawn(&line, 2, true, 5000, &plate); taken.drawn(&other, 1, true, 5010, &open);
   Check(taken.dialogue == &other, "also when a plate has the old box's address");
+  // the place is known from an earlier start: the very first line shows at once, whole, and is known before its first letter is drawn
+  Boxes again; again.rows = was; Check(!again.takes(&name, plate, 7, true, 100) && !again.takes(&menu, tiny, 5, false, 100) && !again.dialogue, "an earlier start's place: a plate or a reading is not it");
+  Check(again.takes(&line, open, 9, false, 110) && again.dialogue == &line, "a line shown at once where the dialogue was at the last start is the dialogue, at its first letter");
+  again.drawn(&line, 9, false, 110, &open); Check(!again.takes(&other, was, 12, false, 200), "while it stands no other box is"); again.drawn(&line, 9, false, 300, &open);
+  Check(!again.takes(&other, was, 3, false, 900), "gone, a short text shown at once there may be an option"); Check(again.takes(&other, was, 1, true, 900), "one that types is the dialogue in a new box");
+  Boxes fresh; Check(!fresh.takes(&line, was, 20, true, 100), "with no place known nothing is taken early");
   Boxes alone; alone.drawn(&line, 2, true, 100); alone.drawn(&line, 2, false, 1000); Check(!alone.dialogue, "a short text waits"); alone.drawn(&line, 2, false, 2100); Check(alone.dialogue == &line, "the only box that types is the dialogue, however short");
 }
 static void Cells() {
@@ -63,10 +69,39 @@ static void Colours() {
 // こうげき on a button after the page is gone; a page of many texts; the dialogue is back
 static void Choice() {
   const std::vector<Ink> hit{At(0x3053, 352, 326, 22, 24, 24), At(0x3046, 376, 326, 20, 24, 24)}; Kept k;
-  const std::vector<Ink> date{At(0x6708, 20, 20, 20, 20, 20)}; k.box(date, "d"); Check(!k.frame(true, 1000) && k.said.empty(), "beside the dialogue nothing is an option"); k.box(date, "d");
-  k.box(hit, "a"); Check(!k.frame(false, 1100), "one that has just come may still move"); k.box(hit, "a"); Check(k.frame(false, 1400) && k.said.size() == 1, "one option alone is a choice");
+  const std::vector<Ink> date{At(0x6708, 20, 20, 20, 20, 20)}; k.box(date, "d"); k.frame(true, 900, 1); k.box(date, "d"); Check(!k.frame(true, 1000, 2) && k.said.empty(), "beside the dialogue nothing is an option"); k.box(date, "d");
+  k.box(hit, "a"); Check(!k.frame(false, 1100, 2), "one that has just come may still move"); k.box(hit, "a"); Check(k.frame(false, 1400, 2) && k.said.size() == 1, "one option alone is a choice");
   Check(k.said[0].x == 352 && k.said[0].y == 326 && k.said[0].w == 44 && k.said[0].h == 24, "with the place of its letters");
-  k.box(hit, "a"); Check(!k.frame(false, 1500), "said once"); Check(k.frame(false, 1600) && k.said.empty(), "gone with the button");
-  for (int f = 0; f < 5; f++) { for (int i = 0; i < 9; i++) k.box(hit, "a"); k.frame(false, 2000 + f * 200); } Check(k.said.empty(), "a page of settings is no choice");
+  k.box(hit, "a"); Check(!k.frame(false, 1500, 2), "said once"); Check(k.frame(false, 1600, 2) && k.said.empty(), "gone with the button");
+  for (int f = 0; f < 5; f++) { for (int i = 0; i < 9; i++) k.box(hit, "a"); k.frame(false, 2000 + f * 200, 2); } Check(k.said.empty(), "a page of settings is no choice");
+  // the button is up with the last line already, and stays when the line is off the screen
+  Kept w; w.box(date, "d"); w.frame(true, 100, 7); w.box(date, "d"); w.box(hit, "a"); w.frame(true, 200, 8); for (int f = 0; f < 4; f++) { w.box(date, "d"); w.box(hit, "a"); w.frame(false, 1000 + f * 200, 8); }
+  Check(w.said.size() == 1 && w.said[0].text == "a", "one that came with the last line is an option, the date is not");
 }
-int main() { WhichBox(); Cells(); Typing(); Colours(); Choice(); return Result(); }
+// a save is loaded: the plate and the line of it show at once, the line where the dialogue stands
+static void Loaded() {
+  int line, plate, second; const Ink was = At(0x305d, 293, 588, 26, 26, 32);
+  const std::vector<Ink> hello{At(0x304a, 294, 589, 28, 27, 32), At(0x306f, 326, 589, 28, 27, 32)}, name{At(0x30d5, 243, 531, 22, 22, 28), At(0x30a1, 271, 535, 18, 18, 28)}, under{At(0x3044, 294, 637, 28, 27, 32)}, right{At(0x3044, 494, 589, 28, 27, 32)};
+  Boxes b; b.rows = was; b.dialogue = &second; Kept k; k.box(hello, "a", &line); k.box(name, "b", &plate); k.frame(false, 1000, 3, &b);
+  Check(k.line == &line, "a short text shown at once where the dialogue stands is the loaded line"); k.frame(false, 1400, 3, &b); Check(k.said.empty() && !k.line, "neither it nor its plate is an option");
+  b.stand(&line, 1000); Check(b.dialogue == &line && !b.takes(&line, hello[0], 2, false, 1010), "and its box the dialogue");
+  for (const std::vector<Ink> *o : {&under, &right}) { Kept c; for (int f = 0; f < 3; f++) { c.box(hello, "a", &line); c.box(*o, "b", &second); c.frame(false, 1000 + f * 200, 3, &b); Check(!c.line, "with another under or beside it they are options"); } Check(c.said.size() == 2, "both of them"); }
+  Kept far_; far_.box(name, "b", &plate); far_.frame(false, 1000, 3, &b); Check(!far_.line, "a text elsewhere is no line");
+}
+// the notice before the title: three centred rows of small letters, shown at once
+static void PageOfItsOwn() {
+  auto rows = [](std::vector<std::wstring> text, double em) { std::vector<Ink> v; double y = 313; for (const std::wstring &t : text) { double x = 640 - t.size() * em / 2; for (wchar_t c : t) { v.push_back(At(c, x, y, em - 2, em, em)); x += em; } y += em * 1.5; } return v; };
+  const std::vector<Ink> notice = rows({L"この物語はフィクションです。", L"登場する人物・団体などは架空であり、", L"実在のものとは関係ありません。"}, 20), next = rows({L"第一部はここで終わります。"}, 24);
+  const std::vector<Ink> asks = rows({L"タイトルに戻りますか？"}, 24), name = rows({L"はじめから"}, 24), chapter = rows({L"第一章　はじまりの朝"}, 30); int a, b, c;
+  Card k; k.drawn(&a, notice, true); Check(k.box == nullptr, "a page of its own: not known before the frame is over");
+  k.frame(); Check(k.box == &a, "a notice alone on the screen is the reader's");
+  k.drawn(&a, notice, true); k.frame(); Check(k.box == &a, "for as long as it stands");
+  k.drawn(&a, next, true); k.frame(); Check(k.box == &a, "the next page in the same box");
+  k.drawn(&a, next, true); k.drawn(&b, name, true); k.frame(); Check(k.box == nullptr, "a menu over it: the game's");
+  k.drawn(&a, next, true); k.frame(); Check(k.box == nullptr, "and it does not go back and forth while it stands");
+  k.frame(); k.drawn(&a, notice, true); k.frame(); Check(k.box == &a, "away and back: it is one again");
+  k.frame(); Check(k.box == nullptr, "gone");
+  Card d; d.drawn(&b, name, false); d.drawn(&a, notice, true); d.frame(); Check(d.box == nullptr, "a text beside the dialogue is none");
+  Card m; for (const std::vector<Ink> *t : {&asks, &name, &chapter}) { m.drawn(&c, *t, true); m.frame(); Check(m.box == nullptr, "a question, a button, a heading stay the game's"); }
+}
+int main() { WhichBox(); Cells(); Typing(); Colours(); Choice(); Loaded(); PageOfItsOwn(); return Result(); }

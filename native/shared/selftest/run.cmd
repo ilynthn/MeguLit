@@ -9,6 +9,7 @@ set "WORK=%TEMP%\megulit-safe-unhook"
 if not exist "%WORK%" mkdir "%WORK%"
 set "MH=..\minhook"
 set SRC=unhook-stress.cpp %MH%\src\hook.c %MH%\src\buffer.c %MH%\src\trampoline.c %MH%\src\hde\hde32.c %MH%\src\hde\hde64.c
+set MHC=%MH%\src\hook.c %MH%\src\buffer.c %MH%\src\trampoline.c %MH%\src\hde\hde32.c %MH%\src\hde\hde64.c
 set BENCH=minhook-bench.cpp %MH%\src\hook.c %MH%\src\buffer.c %MH%\src\trampoline.c %MH%\src\hde\hde32.c %MH%\src\hde\hde64.c
 set FLAGS=/nologo /O2 /MT /EHsc /W3 /utf-8 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /I%MH%\include
 for %%B in (32 64 b32 b64) do if not exist "%WORK%\%%B" mkdir "%WORK%\%%B"
@@ -16,14 +17,18 @@ setlocal
 call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul 2>&1
 cl %FLAGS% /Fo"%WORK%\32\\" %SRC% /Fe:"%WORK%\stress32.exe" >nul || (echo build x86 failed& exit /b 1)
 cl %FLAGS% /Fo"%WORK%\b32\\" %BENCH% /Fe:"%WORK%\bench32.exe" >nul || (echo build bench x86 failed& exit /b 1)
+cl %FLAGS% /LD /Fo"%WORK%\b32\\" freeze-turn-layer.c %MHC% /Fe:"%WORK%\layerA32.dll" >nul && copy /y "%WORK%\layerA32.dll" "%WORK%\layerB32.dll" >nul && cl %FLAGS% /Fo"%WORK%\b32\\" freeze-turn.c /Fe:"%WORK%\turn32.exe" >nul || (echo build freeze turn x86 failed& exit /b 1)
 endlocal
 setlocal
 call "%MEGULIT_VS%" -arch=x64 -host_arch=x64 -no_logo >nul 2>&1
 cl %FLAGS% /Fo"%WORK%\64\\" %SRC% /Fe:"%WORK%\stress64.exe" >nul || (echo build x64 failed& exit /b 1)
 cl %FLAGS% /Fo"%WORK%\b64\\" %BENCH% /Fe:"%WORK%\bench64.exe" >nul || (echo build bench x64 failed& exit /b 1)
+cl %FLAGS% /LD /Fo"%WORK%\b64\\" freeze-turn-layer.c %MHC% /Fe:"%WORK%\layerA64.dll" >nul && copy /y "%WORK%\layerA64.dll" "%WORK%\layerB64.dll" >nul && cl %FLAGS% /Fo"%WORK%\b64\\" freeze-turn.c /Fe:"%WORK%\turn64.exe" >nul || (echo build freeze turn x64 failed& exit /b 1)
 endlocal
 for %%B in (32 64) do (
  echo [%%B-bit]
+ rem two DLLs, each with a MinHook of its own, that change their hooks at the same moment
+ "%WORK%\turn%%B.exe" || exit /b 1
  rem MinHook freeze (native\shared\minhook, local patch): 30 hooks one by one and queued; fails when one freeze is slow again
  "%WORK%\bench%%B.exe" || exit /b 1
  "%WORK%\stress%%B.exe" || exit /b 1

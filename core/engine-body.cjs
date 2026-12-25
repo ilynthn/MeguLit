@@ -60,8 +60,19 @@ function typing(h,m){
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
  t.cells.push(...m.cells);
  const em=fontOf(h,t.cells)||knownEm(s,t.cells);/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
- const row={type:'hookCharRects',engine:m.engine,...(em?{em}:{}),line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')};
- t.line=row.line;h.lineOnPage?.(row);GlyphLook.seen(h,row);h.emit(GlyphLook.dress(h,row));if(first(h,s)&&!t.lets){t.lets=setTimeout(()=>{if(h.engineBody===s&&s.typing===t&&!t.gone&&first(h,s))h.layoutHold(false);},PAINTED_MS);t.lets.unref?.();}returned(h,row.text,true);
+ const row={type:'hookCharRects',engine:m.engine,...(em?{em}:{}),line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),...(m.color?{color:'#'+m.color}:{}),look:m.look,text:t.cells.map(c=>c.ch).join('')};
+ t.line=row.line;h.lineOnPage?.(row);GlyphLook.seen(h,row);h.emit(GlyphLook.dress(h,row));if(first(h,s)&&!t.lets){t.lets=setTimeout(()=>{if(h.engineBody===s&&s.typing===t&&!t.gone&&first(h,s))h.layoutHold(false);},PAINTED_MS);t.lets.unref?.();}returned(h,row.text,true);comes(h,t,m.canvas);h.nativeLog?.release?.();
+}
+/* 2026-12-25 (Dark Blue, the first sentence after the title screen: 0.6 to 1.3 seconds of an empty box). The title or a load screen had put the
+   reader away for its picture, and only the text of a sentence brought it back, which comes once the sentence is typed out. The two layers that know
+   no engine leave out the dialogue page alone (KeptGlyphs.h, BodyPage.h replays), so characters typed on it are the page on the screen. A backlog can
+   look like a page being typed for a moment: once a page of this process is known, only one that begins at the same height counts */
+const NAMELESS=h=>['keptglyphs','gdi'].includes(h.profile?.engine);
+function comes(h,t,canvas){
+ if(t.came||!h.sceneAway||!NAMELESS(h)||!allowed(h)||!t.cells.some(c=>c.ch.trim()))return;
+ const [,top,,size]=t.cells[0].rect,b=h.engineBody.begins;
+ if(b&&b.height===canvas[1]&&Math.abs(b.top-top)>size)return;
+ t.came=true;h.emit({type:'dialogScene',visible:true,box:false,reason:'page typed'});
 }
 /* the first message these two layers leave out: it is on nobody's screen while the reader still stands aside for the line before, which the game drew
    (3days（三天）: two seconds without a sentence, until its text had come whole). Its characters are on the reader's page by now, and the page is all
@@ -218,6 +229,15 @@ function current(h,text){
  const m=s.message&&!(s.typing?.key>s.message.key)?s.message:s.typing,bare=t=>String(t||'').replace(/[\s\u3000]+/g,'');
  return m&&bare(m.cells.map(c=>c.ch).join(''))===bare(text)?m:null;
 }
+/* the text that has just come is the message those two layers have on the page, typed out or still being typed, and it comes for the first time: it
+   stands on the screen, however often it was read before (core/hook-native.cjs source: an earlier line waits 0.4 s in case it is the game's LOG) */
+function here(h,text){
+ const s=h.engineBody;if(!s||!NAMELESS(h)||!allowed(h))return false;
+ const open=s.typing&&!s.typing.gone&&!(s.message?.key>=s.typing.key),m=open?s.typing:s.message;if(!m)return false;
+ const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text),line=bare(m.cells.map(c=>c.ch).join('')),said=m.key+'|'+want;
+ if(!want||s.handed===said||line!==want&&!(open&&Math.min(line.length,want.length)>1&&(want.startsWith(line)||line.startsWith(want))))return false;
+ s.handed=said;return true;
+}
 /* the hook folds a text of one character repeated (「…………」) to that character before it is handed over: the message the engine has just put on
    the page says how many there were */
 function unfolded(h,text){
@@ -339,4 +359,4 @@ const windowTold=h=>h?.engineBodyWindow!==undefined&&h.engineBodyWindow===(h.gam
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
 /* the line on the page was put there after `input` (ms) */
 const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=input;
-module.exports={windowTold,standingSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,piece,unfolded,turned,unsaid,reset};
+module.exports={windowTold,standingSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,here,current,piece,unfolded,turned,unsaid,reset};

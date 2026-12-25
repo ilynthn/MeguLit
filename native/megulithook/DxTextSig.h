@@ -84,7 +84,19 @@ inline unsigned Stored(const Image &m, unsigned from, unsigned at, int *flag, un
   unsigned n = 0; while (n < 64 && (slots >> n & 1)) n++;
   return n * 4;
 }
-struct Hit { unsigned at = 0; const Abi *abi = nullptr; };
+struct Hit { unsigned at = 0; const Abi *abi = nullptr; unsigned area = 0; }; // area: the RECT the library may draw in, 0: not found
+// the area is what the library's own calls of the string draw give as clip: a fixed place among the data, pushed as it is
+inline unsigned Area(const Image &m, const Site *calls, size_t n) {
+  std::vector<unsigned> all;
+  for (size_t i = 0; i < n; i++)
+    for (unsigned k = 7; k < 0x48 && calls[i].at - m.text > k; k++) {
+      const unsigned char *p = m.at(calls[i].at - k); if (*p != 0x68) continue;
+      const unsigned v = U32(p + 1); if (m.has(v, 16) && !m.code(v) && !(v & 3)) all.push_back(v);
+    }
+  unsigned best = 0; size_t most = 0;
+  for (unsigned v : all) { const size_t same = (size_t)std::count(all.begin(), all.end(), v); if (same > most) { most = same; best = v; } }
+  return best;
+}
 inline Hit Find(const Image &m, const std::vector<Site> &calls) {
   Hit hit; int found = 0;
   std::vector<unsigned> order; order.reserve(calls.size()); for (const Site &c : calls) order.push_back(c.at); std::sort(order.begin(), order.end());
@@ -117,7 +129,7 @@ inline Hit Find(const Image &m, const std::vector<Site> &calls) {
       const unsigned long long xy = abi->xf >= 0 ? 1ull << abi->xf | 1ull << abi->yf : 0;
       if (xy && (floats[k - i] & xy) == xy) { draws |= flags[k - i] == 1; measures |= flags[k - i] == 0; }
     }
-    if (draws && measures) { hit.at = calls[i].to; hit.abi = abi; found++; }
+    if (draws && measures) { hit.at = calls[i].to; hit.abi = abi; hit.area = Area(m, &calls[i], n); found++; }
   }
   return found == 1 ? hit : Hit();
 }

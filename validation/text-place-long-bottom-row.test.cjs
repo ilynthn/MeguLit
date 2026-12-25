@@ -45,8 +45,11 @@ test('a long centered bottom row fits the native glyph span at the configured fo
         });
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const boxes = [...sentence.children].map(token => token.getBoundingClientRect());
+        /* the letter's middle stands on the middle of the game's 32 px cell (2026-12-25): the top of the cell it stands in */
+        const ruler = document.createElement('canvas').getContext('2d'); ruler.font = font + 'px Meiryo, sans-serif';
+        const m = ruler.measureText('あ'), middle = boxes[0].top + boxes[0].height / 2 + (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 - font * .38;
         return {
-          left: boxes[0].left, right: boxes.at(-1).right, top: boxes[0].top,
+          left: boxes[0].left, right: boxes.at(-1).right, top: middle - 16 * clientScale,
           rows: new Set(boxes.map(box => box.top)).size,
           font: parseFloat(getComputedStyle(sentence).fontSize),
           lineHeight: parseFloat(getComputedStyle(sentence).lineHeight)

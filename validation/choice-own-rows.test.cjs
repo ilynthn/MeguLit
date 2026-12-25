@@ -74,6 +74,66 @@ test('options read off the picture keep their translations off the edges of thei
  }finally{await browser.close();}
 });
 
+/* 2026-12-25 (cloud run) a confirmation with two buttons side by side: the first translation stood between them, the second on the line below */
+test('two buttons side by side: every translation belongs to its button and lies on nothing else',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async()=>{
+ const at=[[439,324,571,388],[681,324,870,385]],plates=[[398,316,608,396],[673,316,883,396]],texts=[[361,275,743,306],[654,414,899,437]];let shown=null;
+ const h=Object.assign(Object.create(HookNative.prototype),{state:{},profile:Profiles.profileFor({engine:'bgi',exe:'game.exe'}),choiceOptions:['はい','いいえ'],choice:{},trace(){},now:()=>1,notify:o=>{shown=o.hookChoices;}});
+ h.choiceBoxes({sw:1280,sh:720,plates,texts,drawn:true,missed:[],items:h.choiceOptions.map((text,i)=>({text,x0:at[i][0],y0:at[i][1],x1:at[i][2],y1:at[i][3]}))});
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{
+  const page=await browser.newPage({viewport:{width:1280,height:720}});
+  await page.setContent('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>window.__sent=[];window.__megulitTranslateRequest=s=>__sent.push(JSON.parse(s));window.__megulitChinese={galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:1280,clientHeight:720}),galPreferences:()=>({})};</script></body>');
+  await page.addScriptTag({content:fs.readFileSync(path.join(__dirname,'..','web','reader','modules','choice-overlay.js'),'utf8')});
+  const out=await page.evaluate(async boxes=>{const b=window.__megulitChinese;b.choiceOverlay.accept(boxes);
+   const ask=__sent.filter(m=>m.type==='choiceTranslations').at(-1);b.deliverChoiceTranslations(ask.request,{rows:[{text:'是的'},{text:'不'}]});
+   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+   return [...document.querySelectorAll('.megulit-choice-cn')].map(cn=>{const r=cn.getBoundingClientRect();return {size:parseFloat(getComputedStyle(cn).fontSize),box:[r.left,r.top,r.right,r.bottom].map(Math.round)};});},shown);
+  const seen=JSON.stringify(out);assert.equal(out.length,2,seen);
+  out.forEach((t,i)=>{const [x0,y0,x1,y1]=t.box;assert.ok(plates.every(p=>x1<=p[0]||x0>=p[2]||y1<=p[1]||y0>=p[3]||x0>=p[0]-1&&x1<=p[2]+1&&y0>=p[1]-1&&y1<=p[3]+1),'over no plate edge '+seen);
+   assert.ok((x0+x1)/2>plates[i][0]&&(x0+x1)/2<plates[i][2],'at its own button '+seen);assert.ok(t.size>=12,seen);
+   for(const o of [...at,...texts])assert.ok(x1<=o[0]||x0>=o[2]||y1<=o[1]||y0>=o[3],'over no option '+seen);});
+ }finally{await browser.close();}
+});
+
+/* 2026-12-25 (cloud run) two hexagons side by side, no box found for either: the second option was read two pixels lower, counted as the one
+   under the first, and the first translation went after its option, across the second one */
+test('two options side by side without a box: no translation lies on the other option, long ones neither',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async()=>{
+ const at=[[333,253,580,303],[692,255,938,303]],browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{for(const rows of [['这是你的生日','欢迎回来'],['今天是你的生日对不对呀真的吗','欢迎回来我们一直都在等你回家']]){
+  const page=await browser.newPage({viewport:{width:1280,height:720}});
+  await page.setContent('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>window.__sent=[];window.__megulitTranslateRequest=s=>__sent.push(JSON.parse(s));window.__megulitChinese={galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:1280,clientHeight:720}),galPreferences:()=>({})};</script></body>');
+  await page.addScriptTag({content:fs.readFileSync(path.join(__dirname,'..','web','reader','modules','choice-overlay.js'),'utf8')});
+  const out=await page.evaluate(async([at,rows])=>{const b=window.__megulitChinese;b.choiceOverlay.accept({sw:1280,sh:720,items:['お誕生っす','お戻りっす'].map((text,i)=>({text,x0:at[i][0],y0:at[i][1],x1:at[i][2],y1:at[i][3]}))});
+   const ask=__sent.filter(m=>m.type==='choiceTranslations').at(-1);b.deliverChoiceTranslations(ask.request,{rows:rows.map(text=>({text}))});
+   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+   return [...document.querySelectorAll('.megulit-choice-cn')].map(cn=>{const r=cn.getBoundingClientRect();return {size:parseFloat(getComputedStyle(cn).fontSize),box:[r.left,r.top,r.right,r.bottom].map(Math.round)};});},[at,rows]);
+  const seen=JSON.stringify(out),clear=(a,c)=>a[2]<=c[0]||a[0]>=c[2]||a[3]<=c[1]||a[1]>=c[3];assert.equal(out.length,2,seen);
+  assert.ok(clear(out[0].box,out[1].box),'not over each other '+seen);
+  out.forEach((t,i)=>{const x=(t.box[0]+t.box[2])/2;assert.ok(x>at[i][0]&&x<at[i][2],'at its own option '+seen);assert.ok(t.size>=12,seen);
+   assert.ok(clear(t.box,at[1-i]),'not over the other option '+seen);});await page.close();}
+ }finally{await browser.close();}
+});
+
+/* 2026-12-25 (cloud run) pale yellow translations on a cream wall could hardly be read. How bright the picture is under a translation picks its
+   ink; an option read with a doubtful letter shows no reading, its translation stays */
+test('a translation on a light ground is dark with a light rim, on a dark ground as before; a colour the user picked stays; no reading for a doubtful option',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async()=>{
+ const shades=Buffer.alloc(3600);for(let y=0;y<45;y++)for(let x=0;x<80;x++)shades[y*80+x]=y<24?225:40;/* light above, dark below */
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{
+  const page=await browser.newPage({viewport:{width:1280,height:720}});
+  await page.setContent('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>window.__sent=[];window.__prefs={};window.__megulitTranslateRequest=s=>__sent.push(JSON.parse(s));window.__megulitChinese={galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:1280,clientHeight:720}),galPreferences:()=>__prefs,rubyAnnotations:t=>[{start:0,end:1,reading:'+"'よみ'"+'}]};</script></body>');
+  for(const f of ['game-style','choice-overlay'])await page.addScriptTag({content:fs.readFileSync(path.join(__dirname,'..','web','reader','modules',f+'.js'),'utf8')});
+  const show=prefs=>page.evaluate(async([shades,prefs])=>{const b=window.__megulitChinese;window.__prefs=prefs;b.choiceOverlay.accept(null);
+   b.choiceOverlay.accept({sw:1280,sh:720,shades,items:[{text:'鏡の事',x0:400,y0:200,x1:640,y1:240,doubt:true},{text:'司の事',x0:400,y0:500,x1:640,y1:540}]});
+   const ask=__sent.filter(m=>m.type==='choiceTranslations').at(-1);b.deliverChoiceTranslations(ask.request,{rows:[{text:'想着镜'},{text:'想着司'}]});await new Promise(r=>setTimeout(r,100));
+   return [...document.querySelectorAll('.megulit-choice')].map(n=>{const cn=n.querySelector('.megulit-choice-cn'),c=getComputedStyle(cn);return {text:cn.textContent,ink:c.color.match(/[\d.]+/g).map(Number),rim:c.textShadow.match(/[\d.]+/g).map(Number).slice(0,3),readings:n.querySelectorAll('rt').length};});},[shades.toString('base64'),prefs]);
+  const light=v=>v[0]*.2126+v[1]*.7152+v[2]*.0722,[a,b]=await show({}),seen=JSON.stringify([a,b]);
+  assert.ok(light(a.ink)<90&&light(a.rim)>200,'dark ink, light rim '+seen);assert.ok(light(b.ink)>200&&light(b.rim)<40,'pale ink, dark rim '+seen);
+  assert.deepEqual([a.readings,b.readings,a.text],[0,1,'想着镜'],seen);
+  const [own]=await show({choiceCnColor:'#ffffff'});assert.deepEqual(own.ink.slice(0,3),[255,255,255]);
+ }finally{await browser.close();}
+});
+
 /* 2026-12-23 レイジングループ（人狼村之谜）, KEMCO's Unity component: five buttons, their text boxes and glyph cells as measured in a
    1600x900 window. The plugin only told the text's own box, so no translation had room and the readings stood on the characters.
    With the button told, every translation stands right under its option inside the button, and no reading touches the option. */
