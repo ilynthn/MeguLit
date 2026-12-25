@@ -255,11 +255,13 @@ DWORD WINAPI Pipe(LPVOID)
 		MeguLitYurisBeforeDetach(); /* YurisRedraw.h: the message drawn blank is drawn again as the game wrote it */
 		MeguLitCatSystemBeforeDetach(); /* CS2Plane.h: the same for a line the text plane holds as blanks */
 #endif
+		/* nobody listens from here on: every engine's layer (EngineBodyControl.h) gives its line back at its next look. It used to be said
+		   only when all hooks were out, each of which may wait two seconds for the game's threads */
+		host_connected = false;
 	}
 
 	if (dont_detach)
 	{
-		host_connected = false;
 		return Pipe(0);
 	}
 	else
@@ -283,7 +285,6 @@ DWORD WINAPI Pipe(LPVOID)
 			FreeLibraryAndExitThread((HMODULE)&__ImageBase, 0);
 		}
 		isDetachClear = false;
-		host_connected = false;
 		/* every hook was removed above: the next host gets the engine hooks again (enginecontrol.cpp HIJACK) */
 		MeguLitRehijack = true;
 		return Pipe(0);
