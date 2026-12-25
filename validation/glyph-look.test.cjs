@@ -79,7 +79,7 @@ test('字的高矮：量的是游戏画出来的字，不是引擎报的字号�
  const cells=n=>Array.from({length:n},(_,i)=>[i*22,0,22,30]),inks=n=>Array.from({length:n},()=>[20,27]);
  assert.deepEqual(L.height('先輩起今日雨',inks(6),cells(6)),{by:.9,of:'先輩起今日雨',wide:20/30});assert.equal(L.height('ーー一つ',inks(4),cells(4)),null,'flat letters say nothing');assert.equal(L.height('先輩起今日雨',inks(5),cells(6)),null);
  const h=level=>({profile:UNSEEDED,glyphLook:{run:undefined,looks:{ffffff:{stem:.104,level}}}});
- assert.equal(L.face(h(.061)),'mincho');assert.equal(L.face(h(.098)),'gothic');assert.equal(L.face({profile:UNSEEDED}),'');
+ assert.equal(L.face(h(.061)),'mincho');assert.equal(L.face(h(.098)),'gothic');assert.equal(L.face({profile:UNSEEDED,glyphLook:{run:undefined,looks:{'-':{stem:.1377,level:.107}}}}),'gothic','S51 第一句：粗黑体');assert.equal(L.face({profile:UNSEEDED}),'');
  /* S60: one bold serif font in six colours; its family changed with every new colour */
  const six=[.617,.722,.683,.746,.724],seen={};for(const [i,by] of six.entries()){seen['a0a0f'+i]={stem:.111,level:.111*by};assert.equal(L.face({profile:UNSEEDED,glyphLook:{run:undefined,looks:seen}}),'mincho','colour '+(i+1));}
  assert.equal(L.face(h(.104*.84)),'gothic');

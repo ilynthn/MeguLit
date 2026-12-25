@@ -72,8 +72,8 @@ function height(text, inks, cells) {
 }
 /* the family of the game's letters: level strokes much thinner than the upright ones are a serif face's. '' = not known. A game has one: the line
    that shows it best settles it, so it does not change with the colours of the next lines (2026-12-25, a bold serif face measured .62 to .79 in
-   six colours went to a gothic and back; gothic ones measure .84 and more) */
-const SERIF = .78;
+   six colours went to a gothic and back; a bold gothic whose first sentence measured .777 was written in a serif face until the font was known) */
+const SERIF = .72;
 function face(h) {
   if (!wanted(h)) return ''; const looks = Object.entries(state(h).looks).filter(([k, l]) => k !== EARLIER && !l.few && l.stem > 0 && l.level > 0).map(([, l]) => l.level / l.stem);
   return !looks.length ? '' : Math.min(...looks) < SERIF ? 'mincho' : 'gothic';

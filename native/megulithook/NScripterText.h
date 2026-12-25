@@ -648,6 +648,7 @@ namespace NScripterText
     static NScripterGive::Seen seen;
     static NScripterGive::Page page;
     static NScripterGive::Pen pen;
+    pen.smooth = PlacedOnly != 0;
     static int drawn = 0, painted = 0;
     RECT client;
     AcquireSRWLockShared(&PageLock);
