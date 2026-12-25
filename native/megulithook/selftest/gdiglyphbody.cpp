@@ -144,7 +144,7 @@ int main(int argc, char **argv) {
     Load(L"見つけ直した後の台詞\nはまた隠れています。", 3); Check(Placed && InkOf(Paper) == 0, "and hidden again once its places are found"); BeginX = was; Wait(true, 900);
     for (const wchar_t *m : more) { if (Placed && InkOf(Paper) == 0) break; Type(m, 12); Wait(true, 400); } Type(L"元の枠に戻った台詞も\n隠れています。", 12); Check(InkOf(Paper) == 0, "and so back in the first box"); Wait(true, 900); }
   Learned(); Logs.clear(); Wait(false, 60); Check(Logged("cleared="), "the hide goes off: the reader's line goes"); Type(L"次の行はゲームが描きます。", 12); Check(InkOf(Paper) > 300, "the next line is the game's again");
-  Type(L"そしてまた、\n隠しています。", 12); Wait(true, 60); Type(L"これは見えない。", 12); Check(InkOf(Paper) == 0, "and hidden again when it goes on");
+  Type(L"そしてまた、\n隠しています。", 12); Wait(true, 400); Type(L"これは見えない。", 12); Check(InkOf(Paper) == 0, "and hidden again when it goes on");
   Wait(true, 900); host_connected = false; Wait(false, 60); Type(L"だれも聞いていない。", 0); Check(InkOf(Paper) > 200, "nobody listens: the game draws its text");
   return Result();
 }

@@ -358,7 +358,9 @@ static bool Seen(const Call &c) {
   // box, another part of the program). Names, options and the history are there at once
   if (Placed && c.cell == l.cell) {
     bool alien = false; for (const Writer &o : Others_) alien |= o.sp == (uintptr_t)c.stack; if (c.now - AstrayAt > 1500) Astray = AstraySteps = 0;
-    if (!alien) { if (Astray++ && c.now != AstrayAt) AstraySteps++; AstrayAt = c.now; if (Astray >= 8 && AstraySteps >= 5) { Lose(c.stack[0] == l.back ? "typed by the same routine, not where the pages begin" : "typed by another routine"); Learn(c); return false; } }
+    { if (Astray++ && c.now != AstrayAt) AstraySteps++; AstrayAt = c.now; if (Astray >= 8 && AstraySteps >= 5) {
+      if (alien) { Others_.erase(std::remove_if(Others_.begin(), Others_.end(), [&](const Writer &o) { return o.sp == (uintptr_t)c.stack; }), Others_.end()); Aliens.clear(); Astray = AstraySteps = 0; Changed = true; return false; } // no name is typed: from its next page on it is the dialogue
+      Lose(c.stack[0] == l.back ? "typed by the same routine, not where the pages begin" : "typed by another routine"); Learn(c); if (!Lanes.empty()) Lanes.back().total++; /* it did not begin here */ return false; } }
   }
   if (c.now - OtherAt > 300) Others = 0; OtherAt = c.now; if (++Others >= 8) BurstAt = c.now; return false;
 }
