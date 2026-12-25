@@ -29,6 +29,12 @@ static void WhichBox() {
   brief.drawn(&other, 1, true, 5000, &open); Check(brief.dialogue == &other, "a short line where the dialogue was is the dialogue, from its first letter");
   Boxes taken; taken.drawn(&line, 17, true, 1000, &was); taken.drawn(&line, 2, true, 5000, &plate); taken.drawn(&other, 1, true, 5010, &open);
   Check(taken.dialogue == &other, "also when a plate has the old box's address");
+  // the place is known from an earlier start: the very first line shows at once, whole, and is known before its first letter is drawn
+  Boxes again; again.rows = was; Check(!again.takes(&name, plate, 7, true, 100) && !again.takes(&menu, tiny, 5, false, 100) && !again.dialogue, "an earlier start's place: a plate or a reading is not it");
+  Check(again.takes(&line, open, 9, false, 110) && again.dialogue == &line, "a line shown at once where the dialogue was at the last start is the dialogue, at its first letter");
+  again.drawn(&line, 9, false, 110, &open); Check(!again.takes(&other, was, 12, false, 200), "while it stands no other box is"); again.drawn(&line, 9, false, 300, &open);
+  Check(!again.takes(&other, was, 3, false, 900), "gone, a short text shown at once there may be an option"); Check(again.takes(&other, was, 1, true, 900), "one that types is the dialogue in a new box");
+  Boxes fresh; Check(!fresh.takes(&line, was, 20, true, 100), "with no place known nothing is taken early");
   Boxes alone; alone.drawn(&line, 2, true, 100); alone.drawn(&line, 2, false, 1000); Check(!alone.dialogue, "a short text waits"); alone.drawn(&line, 2, false, 2100); Check(alone.dialogue == &line, "the only box that types is the dialogue, however short");
 }
 static void Cells() {
