@@ -196,6 +196,8 @@ class OverlayPlacement {
     if (m?.type === 'hookButtons') return this.gameButtons(m);
     if (m && m.type === 'hookCharRects' && !this.on) this.why('off:' + m.line, 'off: line ' + (Number(m.line) || 0) + ' not placed (文字显示 is not 画进游戏画面, or no window bound)');
     if (!this.on || !m) return;
+    /* the engine closed its text window with the text: the reader does not keep the old page for a next one (text-place.js turnOver) */
+    if (m.type === 'hookWindowShut') { this.why('shut', 'the game closed its text window'); this.send({ type: 'textPlaceOver' }); return; }
     /* engine position hooks (hookTextPos: line box in game-screen px) anchor lines that come without device positions */
     if (m.type === 'hookTextPos') { const k = m.sw > 0 && this.client[0] ? this.client[0] / m.sw : 1, ky = m.sh > 0 && this.client[1] ? this.client[1] / m.sh : k; if ([m.x0, m.y0, m.x1, m.size].every(Number.isFinite) && m.size > 0) this.anchor({ x: m.x0 * k, y: m.y0 * ky, size: m.size * ky, width: Math.max((m.x1 - m.x0) * k, m.size * ky * 16) }); return; }
     if (m.type === 'hookOptionRow') return this.optionRow(m);

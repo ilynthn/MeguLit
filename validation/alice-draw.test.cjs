@@ -232,6 +232,23 @@ function live(view=[1024,768]){
  const l=new A.AliceLive({view,emit:r=>out.push(parseChars(r)),timers});
  return {l,out,quiet(){for(const t of pending.splice(0))t.f();}};
 }
+/* ランス03（兰斯03）: at a change of scene the box went and the sentence stood on the background 0.2 s longer: the reader keeps a cleared page
+   for the next one, and nothing said that the window had closed */
+test('the window put away with its text is told to the reader, a turned page is not',t=>{
+ const lib=['PartsEngine',[...PARTS03[1],['Parts_GetParentPartsNumber',10,[10]],['SetComponentShow',0,[10,47]],['IsComponentShow',47,[10]]]];
+ const [parts]=A.controlLines(game(t,'Rance3',packed(sections(6,[lib,LOG])))),n=Number(/ n=(\d+)/.exec(parts)[1]);
+ assert.ok(parts.endsWith(` show=${n-1} parent=${n-3} setshow=${n-2}`),parts);
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs'),sent=[],placement=new OverlayPlacement({send:m=>sent.push(m.type)});
+ placement.profile=Profiles.profileFor({engine:'system4'});placement.configure({},{bound:true,clientWidth:1024,clientHeight:768});
+ const reader=new A.AliceLive({view:[1024,768],emit(){},shut:()=>placement.hook({type:'hookWindowShut'})}),over=()=>sent.filter(x=>x==='textPlaceOver').length;
+ const say=m=>{reader.feed(R+'msg m='+m+' win=0 text=あ');reader.feed(R+'g m='+m+' hid=1 g='+(5000+m)+':0:1:120:560:28:30 text=あ');};
+ say(1);reader.feed(R+'gone ids=5001');say(2);
+ assert.equal(over(),0);
+ reader.feed(R+'gone ids=5002');reader.feed(R+'shut');
+ assert.equal(over(),1);
+ const boot=fs.readFileSync(path.join(__dirname,'..','web','reader','bootstrap.js'),'utf8');assert.match(boot,/textPlaceOver:'textPlaceTurnOver'/);
+ reader.reset();
+});
 test('the characters of a piece become one line with the boxes the engine gave them',()=>{
  const {l,out,quiet}=live();
  l.feed(R+'msg m=7 win=0 text=「あ　い」');
@@ -629,6 +646,26 @@ test('System 3.x: a sentence the script composes is dialogue in the known window
  S.out.length=0;
  for(const bad of [R+'c hid=1 s=0000aaaa sw=640 sh=480 g=9:1:1:16:16 text=あい',R+'c hid=1 s=0000aaaa sw=640 sh=480 g=9:1:1:0:16 text=あ',R+'c hid=1 sw=640 sh=480 g=9:1:1:16:16 text=あ'])S.p.feed(bad);
  assert.equal(S.waiting,false);
+});
+/* ランス4（兰斯4）: the opening is written on the board under the 480 rows of the picture and scrolled in from there. It was wiped, and stood
+   in the reader's own box over the version page and the first chapter's title */
+test('System 3.5: text drawn below the picture, to be scrolled in, stays the game\'s; the message in the picture is read',t=>{
+ const S=screen(t),n={id:1},MSG='0000aaaa',board=drawn(n,MSG,80,772,'あいうえ、おはなす。');
+ S.p.feed(board.line);S.tick();S.fire();
+ assert.deepEqual([S.out,S.said,S.told,S.kept],[[],[],[],[]],'neither told nor hidden');
+ S.p.feed(R+'gone ids='+board.ids.join(','));S.p.feed(drawn(n,MSG,104,340,'あいうえ、おはなす。').line);S.fire();
+ assert.deepEqual(S.said,['あいうえ、おはなす。']);
+ assert.deepEqual(S.told.at(-1),['#alice window x=104 y=340 w=160 h=16 site='+MSG]);
+});
+/* ランス4（兰斯4）: a proportional font set 18 apart. The reader sized a sentence by its characters' widths: 17 px one time, 22 px the next */
+test('System 3.5: every sentence of a proportional font set at one distance has the same cells',()=>{
+ const sizes=[];
+ const p=new A.AlicePage({emit:r=>{const m=parseChars(r);if(m.rects.length)sizes.push([...new Set(m.rects.map(q=>q[2]))]);},say(){},script:()=>({begins:()=>true,label:()=>false,message:()=>true}),timers:{set:(f,ms)=>{if(ms)fire=f;return 1;},clear(){}}});let fire,id=1;
+ const put=(text,widths)=>{const ids=widths.map(()=>id++);p.feed(R+'c hid=1 s=0000aaaa sw=640 sh=480 g='+widths.map((w,i)=>ids[i]+':'+(104+18*i)+':340:'+w+':18').join(',')+' text='+text);fire();p.feed(R+'gone ids='+ids.join(','));fire();};
+ put('「まだか、メリム。」',[12,20,21,23,15,16,17,22,15,12]);
+ put('「メリム、どうかしたのか？」',[12,16,17,22,15,20,16,23,17,21,23,23,23,12]);
+ put('「あ',[12,22]);
+ assert.deepEqual(sizes,[[18],[18],[18]]);
 });
 /* Rance 1: the status (rows 20 apart) ends 15 pixels above the message window, and a full row of the message reaches under it */
 test('System 3.x: the status right above a long message row stays the game\'s own, and the message stays a sentence',t=>{
