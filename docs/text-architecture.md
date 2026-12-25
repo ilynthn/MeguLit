@@ -239,6 +239,12 @@ other programs' messages (native/fontprobe/StartHold.h). HookBridge sets the eve
 nothing new came for 300 ms; after 4 s the game goes on by itself. Not used for web, Unity, RGSS and emulator games, for 只玩, or for a
 program that runs with more rights than MeguLit. Self-test: `run-hold.cmd`.
 
+A thread that is inside the loader (a DLL of the game writes in the window while it is being loaded) does not wait: nothing could be
+loaded into the game then, MeguLit included. It waits at the next window or text. And a game whose engine sits in DLLs of its own
+(AliceSoft System4) loads them after its first window, so for a held game the DLLs of its folder are watched while it starts: with no
+engine found yet, engine detection looks again 150 ms after the last of them came, and the generic hooks go once the engine is known
+(native/megulithook/LateModules.h, self-test `run-latemodules.cmd`).
+
 ### Placement (`MODE blank`, spec 3)
 
 For the reader overlay (feat/overlay-placement), which draws MeguLit's text over the game window where the game's own

@@ -107,6 +107,12 @@ bool safeattach(ENGINE *m, const char *enginename)
 #include "NitroDraw.h" /* Nitroplus system.dll glyph routine: run records and the dialogue left undrawn, opt-in (draw.roles / draw.sourceHide) */
 #include "N2Text.h" /* Nitroplus N2System text blocks: paragraph records and the block left out of the frame, opt-in (draw.n2systemText) */
 #include "AliceDraw.h" /* AliceSoft System4 library calls: the message window's characters placed and kept unseen, opt-in (draw.aliceText) */
+#include "LateModules.h" /* a game held at its first window loads its engine's DLLs after it: detection looks again */
+extern volatile LONG MeguLitVmHooked;                /* texthook.cc: AliceSoft's script machine is hooked */
+LONG MeguLitHookSlot();                              /* main.cc */
+void MeguLitDropHooks(LONG after, LONG last);        /* main.cc */
+static std::string EngineTook;                       /* the engine whose hooks are in */
+static LONG GenericAfter = 0, GenericLast = 0;       /* the hooks put in because no engine took the game */
 bool checkengine()
 {
     DrawSites::Arm();
@@ -160,6 +166,7 @@ bool checkengine()
             if (enginename == "CMVS" && !wcscmp(processName_lower, L"cmvs64.exe"))
                 CmvsLog64::Arm();
 #endif
+            EngineTook = enginename;
             Msg::EngineType(enginename.c_str());
             if (enginename == "DxLib")
                 DxLibBody::Arm();
@@ -195,7 +202,47 @@ bool checkengine()
    host found it "already injected" and the engine hooks never came back (HIJACK ran once per process): no text until the game
    was restarted. main.cc sets MeguLitRehijack after that removal; the next connection runs engine detection once more. Any engine. */
 bool MeguLitRehijack = false;
+static SRWLOCK DetectLock = SRWLOCK_INIT;
+static bool DetectSafely()
+{
+    __try
+    {
+        return checkengine();
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Msg::Log(TR[HIJACK_ERROR]);
+    }
+    return false;
+}
+/* AliceSoft's drawing and its script machine are two DLLs, loaded one after the other: the engine is whole with both */
+static bool EngineWhole() { return !EngineTook.empty() && (EngineTook != "Alice" || MeguLitVmHooked); }
+/* LateModules.h: DLLs of the game's own came after detection had looked */
+static bool DetectLate()
+{
+    AcquireSRWLockExclusive(&DetectLock);
+    bool done = MeguLitRehijack; /* the host is gone: its successor runs detection itself */
+    if (!done)
+    {
+        Msg::Log("ToMe_ENGINE more of the game's own DLLs are loaded: detection looks again");
+        if (DetectSafely() && GenericLast > GenericAfter)
+        {
+            MeguLitDropHooks(GenericAfter, GenericLast);
+            GenericAfter = GenericLast = 0;
+        }
+        done = EngineWhole();
+    }
+    ReleaseSRWLockExclusive(&DetectLock);
+    return done;
+}
+static void Hijack();
 void HIJACK()
+{
+    AcquireSRWLockExclusive(&DetectLock);
+    Hijack();
+    ReleaseSRWLockExclusive(&DetectLock);
+}
+static void Hijack()
 {
     static bool once = false;
     if (once && !MeguLitRehijack)
@@ -216,19 +263,15 @@ void HIJACK()
     if (processStartAddress + 0x40000 > processStopAddress)
         Msg::Log(TR[WarningDummy]);
 
-    bool result = false;
-    __try
+    EngineTook.clear();
+    LateModules::Before();
+    if (!DetectSafely())
     {
-        result = checkengine();
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        Msg::Log(TR[HIJACK_ERROR]);
-    }
-
-    if (!result)
-    {
+        GenericAfter = MeguLitHookSlot();
         PcHooks::hookGdiGdiplusD3dxFunctions();
         PcHooks::hookOtherPcFunctions();
+        GenericLast = MeguLitHookSlot();
     }
+    if (!EngineWhole())
+        LateModules::Start(DetectLate);
 }

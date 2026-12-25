@@ -147,3 +147,5 @@ call "%~dp0run-danganronpa-draw.cmd" || exit /b 1
 rem Wolf RPG Editor, DxLib and LiveMaker observers with a text stream of their own (draw.engineBody)
 call "%~dp0run-ownstream.cmd" || exit /b 1
 call "%~dp0run-lucabody.cmd" || exit /b 1
+rem A game held at its first window: the DLLs of its engine come after it
+call "%~dp0run-latemodules.cmd" || exit /b 1
