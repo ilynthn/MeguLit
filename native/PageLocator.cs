@@ -321,28 +321,33 @@ public sealed class PageLocator : IDisposable {
   lock(Gate){ClearArt();ScanClear(!on);}
   if(!on||Disposed||target==IntPtr.Zero)return;
   new Thread(delegate(){
+   /* The captures share one lock: held for the picture only, not for the seconds it takes to read it. Options that came up after a click
+      waited for that (素晴らしき日々, 2026-12-25: 3 to 4 s before their first picture, and more on a busy computer) */
+   Bitmap page=null;int w=0,h=0;
    try {CaptureSchedule.For(target).Run(namedOnly?CaptureSchedule.Use.NamedArt:CaptureSchedule.Use.Art,delegate{
     if(Disposed||serial!=ScanSerial)return true;
     RECT rect;
     if(!GetClientRect(target,out rect)||rect.Right<64||rect.Bottom<64||rect.Right>7680||rect.Bottom>4320)
      throw new InvalidOperationException("window unavailable");
-    int w=rect.Right,h=rect.Bottom;
+    w=rect.Right;h=rect.Bottom;var shot=new Bitmap(w,h,PixelFormat.Format24bppRgb);
+    try{if(!EvidenceCapture.Read(target,shot))return false;page=shot;return true;}finally{if(page==null)shot.Dispose();}
+   },current:()=>!Disposed&&serial==ScanSerial,retryCurrent:true,brief:true);
+    if(page==null)return;
     List<List<Row>> groups,foreignGroups=new List<List<Row>>();
     int dates,others;bool dialogSeen;string active;lock(Gate)active=ArtActive;
-    using(var image=new Bitmap(w,h,PixelFormat.Format24bppRgb)){
-     if(Disposed||serial!=ScanSerial)return true;
-     if(!EvidenceCapture.Read(target,image))return false;
+    using(var image=page){
+     if(Disposed||serial!=ScanSerial)return;
      OwnCover.Paint(image, OwnCover.Parts(target, w, h, OwnPids));
      var picture = Array.Find(PageArtTemplate.FromMessage(pictures), p => p.Matches(image));
      if(picture!=null){
       lock(Gate){
-       if(Disposed||serial!=ScanSerial)return true;
+       if(Disposed||serial!=ScanSerial)return;
        ScanClear();
        ShowPicture(picture.Name);
       }
-      return true;
+      return;
      }
-     if(namedOnly){Emit(new{type="pageLocateStatus",status="named art miss "+w+"x"+h});return true;}
+     if(namedOnly){Emit(new{type="pageLocateStatus",status="named art miss "+w+"x"+h});return;}
      if(!EngineTried){EngineTried=true;Engine=OcrEngine.TryCreateFromLanguage(new Language("ja"));}
      if(Engine==null)throw new InvalidOperationException("no Japanese OCR");
      List<Row> rows; lock (OcrLock) rows = Read(image, w, h);
@@ -361,7 +366,7 @@ public sealed class PageLocator : IDisposable {
      foreach (var g in foreignGroups) foreach (var r in g) Paint(image, r);
     }
     lock(Gate){
-     if(Disposed||serial!=ScanSerial)return true;
+     if(Disposed||serial!=ScanSerial)return;
      ScanDialogSeen=dialogSeen;ScanOthers=others;
      if (dates != ScanDates) {
       ScanDates = dates;
@@ -371,8 +376,7 @@ public sealed class PageLocator : IDisposable {
      Emit(new{type="pageLocateStatus",status="art scan "+(seen.Length>60?seen.Substring(0,60):seen)});
      ScanReconcile(groups,foreignGroups,w,h);
     }
-    return true;
-   },current:()=>!Disposed&&serial==ScanSerial,retryCurrent:true);}catch(Exception e){Emit(new{type="pageLocateStatus",status="art scan error "+e.Message});}
+   }catch(Exception e){Emit(new{type="pageLocateStatus",status="art scan error "+e.Message});}
   }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit page art"}.Start();
  }
  /* Groups the Japanese OCR read with almost no kana (Chinese drawn by a localized build, read by the Japanese OCR as kanji
@@ -991,7 +995,7 @@ public sealed class PageLocator : IDisposable {
   RECT rect; if (!GetClientRect(target, out rect)) throw new OperationCanceledException(); if (rect.Right < 64 || rect.Bottom < 64 || rect.Right > 7680 || rect.Bottom > 4320) return null;
   var schedule = CaptureSchedule.For(target); if (frames == null || frames.Epoch != schedule.Epoch || frames.Remaining == 0) frames = new CaptureSchedule.FrameGroup(schedule.Epoch, 1000);
   var image = new Bitmap(rect.Right, rect.Bottom, PixelFormat.Format24bppRgb); bool ok = false;
-  try { ok = schedule.Run(CaptureSchedule.Use.Choices, () => { var clock = System.Diagnostics.Stopwatch.StartNew(); bool got = Shot(target, image); Copy = clock.ElapsedMilliseconds; if (!got) throw new OperationCanceledException(); return true; }, current: () => !Disposed && serial == ChoiceSerial, group: frames); Blind = ok ? 0 : Math.Min(Blind + 1, 20); return ok ? image : null; } finally { if (!ok) image.Dispose(); }
+  try { ok = schedule.Run(CaptureSchedule.Use.Choices, () => { var clock = System.Diagnostics.Stopwatch.StartNew(); bool got = Shot(target, image); Copy = clock.ElapsedMilliseconds; if (!got) throw new OperationCanceledException(); return true; }, current: () => !Disposed && serial == ChoiceSerial, group: frames, brief: true); Blind = ok ? 0 : Math.Min(Blind + 1, 20); return ok ? image : null; } finally { if (!ok) image.Dispose(); }
  }
  void Watch(int serial, IntPtr target, Action watch) {
   new Thread(delegate(){

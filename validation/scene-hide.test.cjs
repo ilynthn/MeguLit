@@ -97,7 +97,7 @@ test('page.coveredByPage: asked for in a game nobody calibrated only, and an eng
  assert.equal(gal.staleScene({type:'dialogScene',visible:false,box:true}),true);
  for(const visible of [false,true])assert.equal(gal.staleScene({type:'dialogScene',visible,box:true,page:true}),false);
  const bridge=read('native/GalWindowBridge.cs'),gate=read('native/ReaderPointerGate.cs');
- assert.match(gate,/seen\(under,/,'the wheel over the game reaches the probe');
+ assert.match(gate,/bool RouteWheel\(int message,Mouse mouse\)\{\s*TellWheel\(message,mouse\);/,'the wheel over the game reaches the probe, also while the layer is away (ReaderPointerGate.SelfTest)');
  assert.match(bridge,/ReaderPointerGate\.WheelSeen=ScenePages\?GameWheel:/);
  assert.match(bridge,/SceneInput\(DateTime\.UtcNow,wheel==1\|\|keyed\)/);
 });
@@ -188,4 +188,37 @@ test('选项还在时，只有要找历史记录这类页面的游戏才继续�
  const bridge=read('native/GalWindowBridge.cs');
  assert.match(bridge,/bool options=schedule\.ChoicesVisible;if\(options&&!ScenePages\)return;/);
  assert.match(bridge,/if\(options&&!looking\)return;/);
+});
+
+/* 2026-12-25 (素晴らしき日々 live, a save loaded from the title screen right at its options): the way from the title to the load page was a new
+   scene, no line ever ended it, and every capture stayed paused: the options were never looked at. */
+test('换了场景以后出来的是选项：没校准过的游戏继续找，找到就算这个场景结束；玩家自己打开的页面底下不找',()=>{
+ const {GalNative}=require('../core/gal-native.cjs'),{profileFor}=require('../core/profiles/index.cjs');
+ const game=profile=>{const sent=[],gal=Object.assign(Object.create(GalNative.prototype),{hooks:{profile},send:m=>sent.push(m),artScan(){}});return {gal,last:()=>sent.filter(m=>m.type==='visualActivity').at(-1)};};
+ const away={type:'dialogScene',visible:false,box:false};
+ const {gal,last}=game(profileFor({engine:'bgi',exe:'Z:/no/game.exe'}));gal.visualEvent(away);
+ assert.equal(last().paused,true);assert.equal(last().looks,true);assert.equal(gal.hooks.lineAway,true);
+ gal.visualEvent({hookChoices:{items:[{text:'屋上へ'},{text:'体育館へ'}]}});
+ assert.equal(last().paused,false,'the backlog over these options can be looked for');assert.equal(last().looks,undefined);
+ const page=game(profileFor({engine:'bgi',exe:'Z:/no/game.exe'}));page.gal.visualEvent({...away,box:true,page:true});
+ assert.equal(page.last().looks,undefined);page.gal.visualEvent({hookChoices:{items:[{text:'屋上へ'},{text:'体育館へ'}]}});
+ assert.equal(page.last().paused,true,'the page is still up');
+ const known=game(require('./helpers/kirikiri-seeded.cjs').seeded());known.gal.visualEvent(away);assert.equal(known.last().looks,undefined,'a calibrated game as before');
+});
+test('找选项的截图在换场景后不停；只截图的那一步不被忙碌的电脑拖住，读字时不占着截图锁',{skip:!csc&&'no csc'},()=>{
+ const dir=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-options-scene-')),exe=path.join(dir,'looks.exe'),main=path.join(dir,'main.cs');
+ fs.writeFileSync(main,`using System;using System.Diagnostics;using System.Threading;static class M{static int Main(){using(var g=new CaptureSchedule((uint)Process.GetCurrentProcess().Id,null)){g.Bind();
+  g.Activity(true);if(g.Run(CaptureSchedule.Use.Choices,()=>true))return 1;
+  g.Activity(true,looks:true);if(!g.Run(CaptureSchedule.Use.Choices,()=>true)||g.Run(CaptureSchedule.Use.Scene,()=>true))return 2;
+  g.Activity(true,true,looks:true);if(!g.Run(CaptureSchedule.Use.Choices,()=>true))return 3;
+  g.Activity(true);if(g.Run(CaptureSchedule.Use.Choices,()=>true))return 4;
+  g.Activity(false);var own=Thread.CurrentThread.Priority;Thread.CurrentThread.Priority=ThreadPriority.BelowNormal;var held=ThreadPriority.Lowest;
+  g.Run(CaptureSchedule.Use.Art,()=>{held=Thread.CurrentThread.Priority;return true;},brief:true);
+  return held==ThreadPriority.Normal&&Thread.CurrentThread.Priority==ThreadPriority.BelowNormal?0:5;}}}`);
+ try{execFileSync(csc,['/nologo','/out:'+exe,path.join(__dirname,'../native/CaptureSchedule.cs'),main],{windowsHide:true});
+  let code=0;try{execFileSync(exe,[],{windowsHide:true,timeout:30000});}catch(e){code=e.status;}assert.equal(code,0);}
+ finally{fs.rmSync(dir,{recursive:true,force:true});}
+ const locator=read('native/PageLocator.cs'),scan=locator.slice(locator.indexOf('CaptureSchedule.Use.NamedArt:'));
+ const locked=scan.slice(0,scan.indexOf('brief:true'));
+ assert.match(locked,/EvidenceCapture\.Read\(target,shot\)/);assert.doesNotMatch(locked,/OcrLock|Matches\(/,'read after the lock is given back');
 });

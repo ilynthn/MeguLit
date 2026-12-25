@@ -66,6 +66,13 @@ test('读档直接落在选项上，一句台词都还没有：看整个画面�
  }
 });
 
+test('台词那个场景已经没了：回到标题菜单不当选项，出来的真选项照认',t=>{
+ for(const [items,want] of [[TWO,TWO.map(i=>i.text)],[[box('はじめから',500,300),box('つづきから',500,360)],null]]){
+  const g=rig(t);g.say(1,'それは、とある夜のことだった。');g.hook.lineAway=true;Look.later(g.hook,false);g.tick(200);assert.equal(g.asked.length,1);
+  g.see(items);assert.deepEqual(shown(g)?.map(i=>i[0])||null,want);t.mock.timers.reset();
+ }
+});
+
 test('读错一两个字的选项换成剧本原文；太短的不猜；没有剧本时，有字读不准的选项不给注音',t=>{
  const real=['鏡の事を考えてた','司の事を考えてた'],read=['鏡の事を考しえてた','司の事を考ええた'].map((s,i)=>({...box(s,284,332+i*160,420,38),sure:.5+i*.45}));
  for(const [groups,items,want,doubt] of [

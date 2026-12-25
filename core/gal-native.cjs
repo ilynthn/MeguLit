@@ -521,6 +521,8 @@ class GalNative {
       if(visible!==!!this.choicePanelVisible){
         this.choicePanelVisible=visible;
         this.send({type:'choicePanel',visible});
+        /* options found on the picture end the scene the line was away for, as options the engine names do (choiceGroup below) */
+        if(visible&&this.visualLooks){this.visualFlags.dialogScene=false;this.visualFlags.dialogBox=false;}
         if(!visible)this.captureChoices=null;
       }
     }
@@ -579,7 +581,12 @@ class GalNative {
     /* the engine says that its text window is away (core/engine-body.cjs textWindow), whatever else is on the screen: a backlog that writes two
        names in a row passed for a group of options, and the return of the line for a new scene */
     const covered=this.hooks?.engineBodyAway!==undefined;
-    if(covered!==!!this.visualCovered||paused!==!!this.visualPaused||skip!==!!this.visualSkip||lineStands!==!!this.visualLineStands||hiddenBox!==!!this.visualHiddenBox||pictureScene!==!!this.visualPictureScene||readScene!==!!this.visualReadScene){
+    /* the scene or the text window went, and options may be what came: the look for them keeps getting pictures (core/choice-look.cjs), except
+       under a page of the game the player opened. 2026-12-25 (素晴らしき日々, a save loaded right at its options from the title screen): the way
+       from the title to the load page was a new scene, no line ever ended it, and the options were never looked at */
+    const looks=!!(flags.dialogScene||flags.dialogBox)&&!flags.skip&&!flags.burst&&!flags.hookDialog&&!flags.fullscreenMenu&&this.hooks.pageOver!==true&&require('./engine-body.cjs').asked(this.hooks.profile);
+    this.hooks.lineAway=looks;
+    if(looks!==!!this.visualLooks||covered!==!!this.visualCovered||paused!==!!this.visualPaused||skip!==!!this.visualSkip||lineStands!==!!this.visualLineStands||hiddenBox!==!!this.visualHiddenBox||pictureScene!==!!this.visualPictureScene||readScene!==!!this.visualReadScene){
       this.visualPictureScene=pictureScene;
       this.visualReadScene=readScene;
       this.visualHiddenBox=hiddenBox;
@@ -587,7 +594,8 @@ class GalNative {
       this.visualLineStands=lineStands;
       this.visualPaused=paused;
       this.visualCovered=covered;
-      this.send({type:'visualActivity',paused,skip,...(pictureScene&&{pictureScene:true}),...(readScene&&{readScene:true}),...(hiddenBox&&{hiddenBox:true}),...(covered&&{covered:true}),...(lineStands&&{lineStands:true})});
+      this.visualLooks=looks;
+      this.send({type:'visualActivity',paused,skip,...(pictureScene&&{pictureScene:true}),...(readScene&&{readScene:true}),...(hiddenBox&&{hiddenBox:true}),...(covered&&{covered:true}),...(lineStands&&{lineStands:true}),...(looks&&{looks:true})});
       clearTimeout(this.artScanTimer);
       if(!paused)boundary=true;
     }
