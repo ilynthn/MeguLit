@@ -169,8 +169,19 @@ void CommunicationInitialize(HANDLE hostPipe, HANDLE hookPipe, bool &running)
 			return;
 		if (size == -1)
 			break;
+		/* 2026-12-26 (Unity games started from MeguLit's own folder, data/unity-shadow, their data folder a junction to the game's; also any
+		   game folder with such a link to another drive): the host names a file by its way from the game's folder, and from one drive to
+		   another there is none. It says so with a length of 0 and an empty message, and the hook left at every connection */
+		if (size == 0)
+		{
+			wchar_t none;
+			running = ReadFile(hostPipe, &none, sizeof(none), &count, nullptr) && count == 0;
+			if (!running)
+				return;
+			continue;
+		}
 		// A Windows path's UTF-16 byte length must fit in a USHORT.
-		if (size <= 0 || size > USHRT_MAX / sizeof(wchar_t))
+		if (size < 0 || size > USHRT_MAX / sizeof(wchar_t))
 		{
 			running = false;
 			return;
