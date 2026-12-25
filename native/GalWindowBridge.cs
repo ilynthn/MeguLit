@@ -97,7 +97,7 @@ public class GalWindowBridge {
         Schedule=CaptureSchedule.For(target);Schedule.Bind();Glass.Scheduler=Schedule;ProbeFrames.Reset();Recovering=false;
     }
     static GameHookVerifier HookVerifier;
-    static bool DialogVisible=true,VisualDetection,SceneDetection,ReaderMenuDown;static readonly GameSceneProbe Scene=new GameSceneProbe();static readonly CoverTextWatch CoverText=new CoverTextWatch{Detect=CoverDetect};static List<System.Drawing.Rectangle> CoverDetect(System.Drawing.Bitmap picture){var mask=TextMask;return mask==null?null:mask.CoverDetect(picture);}static readonly GameUiLayer GameUi=new GameUiLayer();static DialogDetector Dialog=new DialogDetector();
+    static bool DialogVisible=true,DialogWaiting,VisualDetection,SceneDetection,ReaderMenuDown;static readonly GameSceneProbe Scene=new GameSceneProbe();static readonly CoverTextWatch CoverText=new CoverTextWatch{Detect=CoverDetect};static List<System.Drawing.Rectangle> CoverDetect(System.Drawing.Bitmap picture){var mask=TextMask;return mask==null?null:mask.CoverDetect(picture);}static readonly GameUiLayer GameUi=new GameUiLayer();static DialogDetector Dialog=new DialogDetector();
     static bool Captured,MenuOpen,MenuRegionReady,MenuFocusPending,LookupOpen,IsShown=true,CoverEnabled=true,TranslationMode,FloatingPlaced,ModeConfigured;
     // Translation mode without a game: the main window shrinks to a dialogue strip along its own bottom edge. Dragging
     // the strip moves it by (FloatDX,FloatDY); leaving translation mode moves the main window by the same amount, so
@@ -616,6 +616,8 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     public static bool ReadingVisible(bool context,bool gameMinimized,bool overlayMinimized,bool cover,bool dialogue,bool menu){return context&&!gameMinimized&&!overlayMinimized&&(menu||(cover&&dialogue));}
     /* the reader is not visible for one reason only: no line is on show (the host's dialogVisibility); everything else would show it */
     public static bool LoweredBetweenLines(bool context,bool gameMinimized,bool overlayMinimized,bool cover,bool dialogue,bool menu){return context&&!gameMinimized&&!overlayMinimized&&cover&&!dialogue&&!menu;}
+    /* one that is up stays up for the next line; one that is down (just bound, the cover switch) is not put up for nothing */
+    public static bool KeptBetweenLines(bool lowered,bool waiting,bool up){return lowered&&waiting&&up;}
     static void FocusMenuOnce(){
         if(!MenuOpen||!MenuRegionReady||!MenuFocusPending)return;
         if(TranslationMode&&FullscreenTarget()){MenuFocusPending=false;return;}
@@ -759,7 +761,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         /* the engine still has the line on its page: what the click opened lies over it (GameSceneProbe.OverLine) */
         else if(type=="scenePage"){lock(Scene){long input=Convert.ToInt64(d["inputAt"]);if(Scene.OverLine(input))Emit(new{type="dialogScene",visible=false,page=true,reason=Scene.Reason,box=Scene.Box,inputAt=input});}}
         else if(type=="dialogSceneLine"){EvidenceCapture.Line(Target);lock(Scene){Scene.Line();Recovering=false;if(Schedule!=null)Schedule.Search(false);}CoverText.Line(DateTime.UtcNow);GameUi.Clear();}
-        else if(type=="dialogVisibility"){DialogVisible=Bool(d,"visible");}
+        else if(type=="dialogVisibility"){DialogVisible=Bool(d,"visible");DialogWaiting=!DialogVisible&&Bool(d,"waiting");}
         else if(type=="visualActivity"){
             bool paused=Bool(d,"paused");lock(Scene){Scene.Cover(Bool(d,"covered"));if(!paused&&Schedule!=null&&Schedule.Paused)Scene.Uncovered();}if(Schedule!=null)Schedule.Activity(paused,Bool(d,"skip"),Bool(d,"hiddenBox"),Bool(d,"pictureScene"),Bool(d,"readScene"),Bool(d,"lineStands"),Bool(d,"looks"));
             if(paused){if(HookVerifier!=null)HookVerifier.Cancel();if(PageLocate!=null)PageLocate.Scan(Target,false,null,null,false);}
@@ -1354,6 +1356,17 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(gameOwned&&Layer.Float)RestoreFullscreenLayer(false);
         bool visible=ReadingVisible(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled,DialogVisible||(PageLocate!=null&&PageLocate.PictureVisible),MenuOpen);
         if(!contextActive)MenuFocusPending=false;
+        /* 2026-12-25 (cloud run: 35 to 70 ms of empty box with every line of the games that clear their page first): the window was put away
+           between two lines and the new line, already on the page, waited for it to be put up again. While the host says the next line is
+           being waited for (services/reader.cjs syncDialogSurface), the window stays where it is: the page draws nothing on it, its shape
+           is the page's, and its empty rooms let the pointer through as under a line. */
+        if(!visible&&KeptBetweenLines(LoweredBetweenLines(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled,DialogVisible||(PageLocate!=null&&PageLocate.PictureVisible),MenuOpen),DialogWaiting,IsShown&&Captured&&IsWindowVisible(Overlay))){
+            if(TextMask!=null)TextMask.Hide();
+            Rect kept;if(GetClientRect(Overlay,out kept))ApplyRegion(kept.Right,kept.Bottom);KeepAboveGame(gameRoot,Layer.Float);
+            Rect keptClient;Point keptOrigin=new Point();
+            if(contextActive&&WaitMarker!=null&&WaitMarker.PresenceWanted&&GetClientRect(Target,out keptClient)&&ClientToScreen(Target,ref keptOrigin)){WaitMarker.ProbeOnly=true;WaitMarker.ScreenX=keptOrigin.X;WaitMarker.ScreenY=keptOrigin.Y;MarkerTick(keptClient.Right,keptClient.Bottom,true,0,0);}
+            else if(WaitMarker!=null)WaitMarker.Hide();
+            return;}
         if(!visible){Surface(false,LoweredBetweenLines(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled,DialogVisible||(PageLocate!=null&&PageLocate.PictureVisible),MenuOpen));if(IsShown){EndReaderTyping();HideReason("menu="+MenuOpen+"/"+MenuRegionReady+" cover="+CoverEnabled+" dialog="+DialogVisible+" iconic="+IsIconic(Target)+" fg="+(fg==gameRoot?"game":fg==overlayRoot?"overlay":"other"));ShowWindow(Overlay,0);}IsShown=false;if(TextMask!=null)TextMask.Hide();
             // Hidden only because no dialogue was detected: keep looking for the wait marker, so its return brings the layer back.
             Rect probeClient;Point probeOrigin=new Point();
@@ -1496,6 +1509,7 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
         if(args.Length>0&&args[0]=="--focus-self-test"){
             if(!ReadingVisible(true,false,false,true,true,false)||!ReadingVisible(true,false,false,false,false,true)||ReadingVisible(false,false,false,true,true,true)||ReadingVisible(true,true,false,true,true,true)||ReadingVisible(true,false,true,true,true,true)||ReadingVisible(true,false,false,false,true,false))return 5;
             if(!LoweredBetweenLines(true,false,false,true,false,false)||LoweredBetweenLines(true,false,false,false,false,false)||LoweredBetweenLines(false,false,false,true,false,false)||LoweredBetweenLines(true,true,false,true,false,false)||LoweredBetweenLines(true,false,true,true,false,false)||LoweredBetweenLines(true,false,false,true,true,false)||LoweredBetweenLines(true,false,false,true,false,true))return 8;
+            if(!KeptBetweenLines(true,true,true)||KeptBetweenLines(true,false,true)||KeptBetweenLines(false,true,true)||KeptBetweenLines(true,true,false))return 10;
             if(!CoversMonitor(0,0,1920,1080,0,0,1920,1080)||CoversMonitor(0,0,1280,720,0,0,1920,1080)||!CoversMonitor(-8,-8,1928,1088,0,0,1920,1080)||OverlayMayActivate(true,true,true)||!OverlayMayActivate(false,true,true)||OverlayMayActivate(false,true,false))return 6;
             if(CursorStep(true,true,false)!=1||CursorStep(true,true,true)!=0||CursorStep(false,true,true)!=2||CursorStep(false,true,false)!=0||CursorStep(true,false,true)!=3||CursorStep(true,false,false)!=0||CursorStep(false,false,true)!=3)return 9;
             if(!ClipIsTight(new Rect(960,540,961,541),new Rect(0,0,1920,1080))||ClipIsTight(new Rect(0,0,1920,1080),new Rect(0,0,1920,1080))||!ClipIsTight(new Rect(0,0,1280,720),new Rect(0,0,1920,1080)))return 9;

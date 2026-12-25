@@ -118,3 +118,13 @@ test('a missing initialization reply after scripts were installed restores the p
  assert.equal(f.calls.filter(m=>m.method==='Page.removeScriptToEvaluateOnNewDocument').length,2);
  assert.equal(p.pages.size,0);
 });
+/* 2026-12-25 (TyranoScript on NW.js 0.12): the page was asked every 200 ms, so every cleared and every new line was known up to 200 ms late */
+test('Chrome 41: what the page tells is known within a few frames, also when it is told right after the last answer',async t=>{
+ const f=socketFixture(t,{legacy:true}),p=new WebTextPath({port:1});t.after(()=>p.stop());
+ await p.attachPage({id:'page',webSocketDebuggerUrl:'ws://fixture'});
+ const awake=setInterval(()=>{},50);t.after(()=>clearInterval(awake)); /* the reader's own timer keeps no process alive */
+ let seen;p.report=()=>seen(performance.now());const late=[];
+ for(let i=0;i<6;i++){const told=new Promise(done=>{seen=done;}),at=performance.now();f.sockets[0].ctx.__megulitReport('{}');late.push(await told-at);}
+ /* the first falls anywhere between two questions; the best of the rest is what a machine without other work needs */
+ assert.ok(Math.min(...late.slice(1))<100,'told after '+late.map(Math.round).join(', ')+' ms');
+});
