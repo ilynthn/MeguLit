@@ -72,6 +72,8 @@ MeguLitHook 是所有游戏共用的内核。会因游戏而异的行为全部�
 
 引擎识别结果（如 `Unity (Utage)`）或作品 Seed 的 `ext.framework` 可指定同目录下声明 `parent` 的框架差分。它位于父引擎和作品之间，记录为 `engine-<框架>`。
 
+作品 Seed 写了 `ext.engineLayout:true` 时，引擎端报出排版（`layoutReady`）后位置和字色改由引擎的画字层给出：叠加顺序是引擎层、作品 Seed（记为 `seed-engine-layout`）、`engine-uncalibrated`，本机校准和用户开关仍在上面。没报出排版时照 Seed 原样。
+
 - 本机退档永远在最上面：哪一层出问题，这台电脑都会记下来并在 Alt+T 提示可以手动切读模式
 - 数组整组替换，不合并；`null` 表示交给内核原有判断
 - `profileFor({engine,exe,title,folder,steamAppId,vndb,exeSha256,match,sharedGame,shared,auto,officialGame,official,stepDown})` → 冻结对象 `{gameKey,engine,exeSha256,match,layers,matched,rejected,...键}`；后六个是设置对象，由 `services/self-check-live.cjs inputOf` 从本机记录和 relay 下发里取

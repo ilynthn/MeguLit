@@ -94,5 +94,5 @@
   doc.addEventListener('keyup',event=>{if(event.key==='Control')setSkipping(false);},true);
   root.addEventListener?.('blur',()=>setSkipping(false));
  }
- return {createReveal,reveal,text,stop,finishAll,configure,bindBridge,setSkipping,status:element=>active.get(element)?.controller.status()||null};
+ return {createReveal,reveal,text,stop,finishAll,configure,bindBridge,setSkipping,/* characters a second, 0: a line comes at once */pace:()=>enabled&&!skipping?rate(speed):0,status:element=>active.get(element)?.controller.status()||null};
 });

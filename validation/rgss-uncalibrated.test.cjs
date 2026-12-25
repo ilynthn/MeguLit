@@ -245,3 +245,39 @@ test('nothing is taken over before the engine says ready; then this run\'s profi
   }
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+/* 2026-12-25 (a VX game live): two streams drew each row of 「そこは…／鍵が…」 as well, so it passed for two options drawn together and was taken off
+   the reader while the game, its own text hidden, still showed the page: an empty box */
+test('a line of two rows that the engine still has on its page stays, whoever else draws its rows; a list of font names is no line', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rgss-rows-')), rows = ['そこは“開かずのロッカー”よ', '鍵が見つからないからお掃除が出来ないの'];
+  for (const reported of [true, false]) {
+    const said = [], hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, m => { if (typeof m.hookSource === 'string') said.push(m.hookSource); }, () => {}, () => 100000);
+    t.after(() => hook.stop());
+    hook.locateChoices = () => {}; hook.setProfile(bare); hook.windowState = { bound: true, gameProcessId: 42 }; hook.gamePid = () => 42;
+    if (reported) hook.charRects('ToMe_CHARS engine=rgss line=14 hidden=1 sw=544 sh=416 vx=0 vy=0 vw=0 vh=0 n=33 rects=' + [...rows.join('')].map((_, i) => [128 + i % 13 * 18, 43 + Math.floor(i / 13) * 24, 18, 18].join()).join(';') + ' color=ffffff text=' + rows.join(''));
+    hook.sourcePage({ type: 'hookSource', id: '1', text: rows.join('\n'), sourceName: 'MeguLitBody', sourceCode: 'HW0' });
+    for (const text of rows) hook.auxText({ type: 'hookAuxText', text, sourceName: 'GetGlyphOutlineW', role: 0 });
+    assert.ok(said.some(s => s.includes(rows[0])), 'the line was read');
+    if (reported) assert.notEqual(said.at(-1), '', 'and it stays');
+    else assert.equal(said.at(-1), '', 'with no word from the engine its rows are taken for options, as before');
+    clearTimeout(hook.choiceTimer);
+  }
+  const { fontNames } = require('../core/text-sanity.cjs');
+  for (const s of ['CourierNewＭＳゴシックUmePlusGothic', 'Courier NewＭＳ ゴシックUmePlus Gothic', 'UmePlus Gothic・ｭ・ｳ 繧ｴ繧ｷ繝・けCourier New']) assert.equal(fontNames(s), true, s);
+  for (const s of ['「Arialって何？」と彼はVerdanaを見ながら静かに言ったのだった。', 'メイリオ', rows[0]]) assert.equal(fontNames(s), false, s);
+  const said = [], hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, m => { if (m.hookSource) said.push(m.hookSource); }, () => {}, () => 100000);
+  hook.setProfile(bare); hook.sourcePage({ type: 'hookSource', id: '1', text: 'Courier NewＭＳ ゴシックUmePlus Gothic', sourceName: 'GetGlyphOutlineW', sourceCode: 'HW-4' });
+  assert.deepEqual(said, []); await hook.stop();
+});
+
+test('S01: the names of the title screen\'s buttons are no line', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-buttons-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { buttonNames } = require('../core/text-sanity.cjs');
+  for (const s of ['スタートボタンロードボタン終了ボタン', 'スタートボタン\nロードボタン']) assert.equal(buttonNames(s), true, s);
+  for (const s of ['スタートボタン', '赤いボタンと青いボタン', '「ボタン」', 'このボタンを押すと、終了ボタンが出る。']) assert.equal(buttonNames(s), false, s);
+  const said = [], hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, m => { if (m.hookSource) said.push(m.hookSource); }, () => {}, () => 100000);
+  hook.setProfile(Profiles.profileFor({ engine: 'kirikiri', exe: 'game.exe' })); hook.sourcePage({ type: 'hookSource', id: '1', text: 'スタートボタンロードボタン終了ボタン', sourceName: 'Krkr2wcs', sourceCode: 'EXHQXN8' });
+  assert.deepEqual(said, []);
+  hook.sourcePage({ type: 'hookSource', id: '1', text: '「もうすぐ雪が降るね」', sourceName: 'Krkr2wcs', sourceCode: 'EXHQXN8' });
+  assert.deepEqual(said, ['「もうすぐ雪が降るね」']); await hook.stop();
+});

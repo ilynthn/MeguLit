@@ -283,7 +283,7 @@ static void Look(ULONGLONG now) {
   }
   Page *body = nullptr, *line = Standing();
   for (auto &p : Pages)
-    if (!p.text.empty() && !(line && Beside(*line, p.id, p.sentences)) && (!body || p.order > body->order) && (!Shown || Shown(p.id)) && Dialogue(p.text) && (p.sentences || !SystemText(p.text))) body = &p;
+    if (!p.text.empty() && !(line && Beside(*line, p.id, p.sentences)) && (!body || p.order > body->order) && (!Shown || Shown(p.id)) && (Dialogue(p.text) || p.sentences && Voiced(p.text)) && (p.sentences || !SystemText(p.text))) body = &p;
   /* the game's log over the dialogue: a newer text that has a sentence just read somewhere inside */
   if (body) {
     const std::wstring own = Flat(body->text);

@@ -53,7 +53,7 @@ BGI（Buriko General Interpreter，又名 Ethornell）各版本从哪里读正�
 
 ## 没有种子的游戏：正文不画、位置照报（2026-12-23）
 
-`core/profiles/engines/bgi.cjs` 的 `uncalibrated` 块打开 `draw.sourceHide: 1` 和 `draw.engineBody`；有种子的游戏没有这一层。原生一侧是 `native/megulithook/BgiBody.h`，签名在 `BgiBodySig.h`（参考实现 `tools/engine-sigs/bgi-body.cjs`）。
+`core/profiles/engines/bgi.cjs` 的 `uncalibrated` 块打开 `draw.sourceHide: 1` 和 `draw.engineBody`；有种子的游戏没有这一层，除非种子写了 `ext.engineLayout: true`（素晴らしき日々（素晴日）、穢翼のユースティア（秽翼的尤斯蒂娅））。原生一侧是 `native/megulithook/BgiBody.h`，签名在 `BgiBodySig.h`（参考实现 `tools/engine-sigs/bgi-body.cjs`）。
 
 怎么分出正文：名字、选项、菜单、回想把整条字节点链一次画完就释放；只有消息窗的链由打字机一个节点一个节点地画。所以「由打字机的画字调用画出来的链」就是正文，不用调用链、不用角色表。画字函数的钩子核对返回地址，不是签名找到的打字机调用点就照原样画。注音放在节点的另一个地方时（读出来不是指针或不是文字）只丢注音，正文照报。
 
@@ -62,16 +62,19 @@ BGI（Buriko General Interpreter，又名 Ethornell）各版本从哪里读正�
 | 打字机画一个字 | `push 1; push 40h; lea r,[节点+20h]; …; call Draw`，接着 `push 1; …; call Draw`，再把变化的矩形报给显示对象 | 四处，同一个 Draw 0x431b60 | 四处，Draw 0x429c80 |
 | 画字函数 Draw | 参数全在栈上（`ret 1Ch`）：窗口、返回的屏幕矩形、x、y、图、方式、透明度（0 = 不透明，100h = 全透明） | 文字层在窗口对象 +194h | +184h |
 | 清页 | `lea r,[窗口+文字层]; xor edx,edx; call` | 0x431f63，只有一处 | 颜色放在 ecx（`xor ecx,ecx`），0x42a083 |
-| 画面尺寸 | 显示对象 → +14h → +54h → +18h 的矩形 | 0x5722bc | 0x55149c |
+| 画面尺寸 | 显示对象 → +14h → +54h → +18h 的矩形；中间那个偏移从上报变化矩形的函数里读（`mov ecx,[表+偏移]; …; add ecx,18h`），2011 年那一版是 +44h | 0x5722bc | 0x55149c |
+| 窗口在不在画面上 | 引擎自己的查询函数：几个开关都对、透明度小于 100h、缩放大于 0；2007 和 2011 年的版本只查两个开关和透明度。找不到就不报，照旧看画面 | 0x421080，透明度在 +b8h | 0x419800，+b0h |
 | 排版插入一个字节点 | 坐标写进节点后紧跟的那次调用；字符在 `cmp [esp+S],8140h` 的格子里，颜色在 `or r,0xff000000` 前几个字节读的参数里 | 0x43d40d | 0x435441；没有和全角空格的比较，字符在 `lea esi,[esp+S]; …; call; mov ebx,[esp+S]` 的格子里；颜色参数隔着画字形的调用才被 `or` |
 
 - 藏：正文节点的透明度改成 100h（打字机淡入的第一步本来就是这个值），打字节奏、语音、点击等待都还是引擎的
 - 位置：第一个画出来的字给出文字层在屏幕上的偏移，整句的位置随它一起报
+- 字高：字图比字号高出近一半的版本（2015 年那一版 42 对 28，1.647 是 51 对 34），字站在字图上部，字高按字号报；1.647 由字图里汉字的脚落在哪里判断
 - 一句要么整句藏，要么整句不藏；关掉隐藏，整页当场补画回来；再打开，停着的那页当场收回并重报（`EngineBodyStanding.h`）
+- 消息窗收走（游戏的藏窗口按钮、菜单、回想、演出）和放回都由引擎端报 `window=0` / `window=1`：正文的字画进哪个窗口就查哪个窗口，每画一个字和每 100 毫秒查一次，只读不写。报过 `window=1` 以后，画面上「框没了」的推断不再采用（`core/engine-body.cjs` 的 `windowTold`）
 - 打字机、清页、画面尺寸、字节点插入点、链释放，缺一样就不挂钩
 - 打开时，写回的空白答复不写进引擎（引擎要按原文排版），有内容的答复照旧
 
-测试：`validation/engine-body-bgi.test.cjs`（阅读层看到什么）、`validation/engine-sig-bgi-body.test.cjs`（签名）、`native/megulithook/selftest/bgibody.cpp`（真实 MinHook，谁画、谁不画）。
+测试：`validation/engine-body-bgi.test.cjs`（阅读层看到什么）、`validation/engine-sig-bgi-body.test.cjs`（签名）、`validation/engine-body-bgi-builds.test.cjs`（2007、2011、2019 年的版本）、`validation/bgi-window-own-word.test.cjs`（窗口收走和放回）、`native/megulithook/selftest/bgibody.cpp`（真实 MinHook，谁画、谁不画）。
 
 ## 没做的
 

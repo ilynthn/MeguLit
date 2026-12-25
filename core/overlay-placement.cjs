@@ -135,9 +135,14 @@ class OverlayPlacement {
     if (had) this.tellDrawn(had);
     if (had && Date.now() - had.at < OverlayPlacement.LookAgain || this.looking === key) return;
     clearTimeout(this.lookTimer); this.looking = key;
-    this.lookTimer = setTimeout(async () => {
+    let asks = 0;
+    const look = async () => {
       let image = null; try { image = await this.picture(); } catch {}
-      if (this.looking !== key) return; this.looking = '';
+      if (this.looking !== key) return;
+      /* 2026-12-25 (a QLIE game's first lines): the picture is refused while the capture is busy; not asked for again, the translation of that line
+         went up onto the name for as long as it stood */
+      if (this.on && this.client[0] && !(image?.width > 0) && ++asks < 12) { this.lookTimer = setTimeout(look, OverlayPlacement.LookAfter * 3); this.lookTimer.unref?.(); return; }
+      this.looking = '';
       if (!this.on || !(image?.width > 0) || !this.client[0]) return;
       const kx = image.width / this.client[0], ky = image.height / this.client[1];
       const drawn = require('./drawn-text.cjs'), own = rects.map(r => [r[0] * kx, r[1] * ky, r[2] * kx, r[3] * ky]);
@@ -147,8 +152,18 @@ class OverlayPlacement {
       known.set(key, note);
       this.why('around:' + key, vertical ? 'around the line: its box begins at ' + note.message.left : found ? 'around the line: ' + found.boxes.length + ' thing(s) written by the game, plain down to ' + note.message.plain + (note.message.frame ? ', the box ends at ' + note.message.frame : '') : 'around the line: too much in the picture to tell');
       this.tellDrawn(note);
-    }, OverlayPlacement.LookAfter);
+    };
+    this.lookTimer = setTimeout(look, OverlayPlacement.LookAfter);
     this.lookTimer.unref?.();
+  }
+  /* A line whose place comes from the window's own data (CatSystem2, AdvHD: placement.dialogueArea.text), not from an engine that reports its
+     characters: the rows it takes there. The data ends the text where its box ends, and the menu's icons lie inside that. */
+  lookAtWindow(text) {
+    const area = this.profile?.placement?.dialogueArea, own = area?.text;
+    if (!this.on || !own || !(own.size > 0) || !(own.w > 0) || !area.client || !this.client[0]) return;
+    const k = Math.min(this.client[0] / area.client[0], this.client[1] / area.client[1]), ox = (this.client[0] - area.client[0] * k) / 2, oy = (this.client[1] - area.client[1] * k) / 2;
+    const step = own.step > 0 ? own.step : own.size * 1.5, rows = String(text).split('\n').reduce((n, r) => n + Math.max(1, Math.ceil([...r].length * own.size / own.w)), 0);
+    this.lookAround(Array.from({ length: rows }, (_, i) => [ox + own.x * k, oy + (own.y + i * step) * k, own.w * k, own.size * k]));
   }
   tellDrawn(note) { if (this.told === note) return; this.told = note; this.send(note.message || { type: 'textPlaceDrawn', rects: null }); }
   forgetDrawn() { clearTimeout(this.lookTimer); this.looking = ''; this.seen = null; if (this.told) { this.told = null; this.send({ type: 'textPlaceDrawn', rects: null }); } }
@@ -172,13 +187,15 @@ class OverlayPlacement {
         // printed. An active page owns the reader even between two lines.
         // Let it reveal just the reported cells, without claiming a new source.
         // One that knows only what it has typed so far (draw.engineBody, KiriKiri's #typed, AliceSoft's window) grows its row of the page the same way.
-        if (this.hiding && m.hidden === true && rects.length && this.profile?.page?.engineRows === true &&
+        // AliceSoft's observer says of each character whether it kept it off the screen, on the read route too: no stream is written back there.
+        const hiding = this.hiding || m.engine === 'alicesoft';
+        if (hiding && m.hidden === true && rects.length && this.profile?.page?.engineRows === true &&
             (rects.length < flat.length || rects.length === flat.length && (this.profile.draw?.engineBody === true || m.engine === 'krkr' || m.engine === 'alicesoft'))) {
           const cells = OverlayPlacement.sane(rects, this.client), emBox = require('./text-paths.cjs').emBox(m);
           if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells, color: m.color, look: m.look, canvas: m.reproject && m, ...(emBox ? { emBox } : {}) });
           return;
         }
-        const cells = this.hiding && m.hidden === true && text && flat.length === rects.length && OverlayPlacement.sane(rects, this.client);
+        const cells = hiding && m.hidden === true && text && flat.length === rects.length && OverlayPlacement.sane(rects, this.client);
         if (cells && cells.every(Boolean)) this.send({ type: 'textPlace', typing: true, id, text, rects: cells, client: this.client.slice() });
         return;
       }
@@ -209,7 +226,7 @@ class OverlayPlacement {
         const pageRow = m.retire === true && this.ownsEngineRows() && this.rowPage?.at(-1);
         const retiring = pageRow || this.current;
         if (retiring?.id === id && !retiring.fallback && this.goneId !== id) {
-          this.goneId = id;
+          this.goneId = id; this.clears = true;
           this.why('gone:' + id, 'gone: line ' + (Number(m.line) || 0) + ' cleared by the game');
           // A closed window can keep the exact same reader sentence until
           // it is opened again. Retire its hit targets as well as the boxes.
@@ -387,6 +404,7 @@ class OverlayPlacement {
      translation stood there alone. A line that is not on the screen and has no place UNPLACED_MS after it came goes by the line model, which
      draws it where the last one stood; a place that comes later still takes it. */
   lineCame(text) {
+    if (text && !this.engineSeen) this.lookAtWindow(text);
     clearTimeout(this.unplacedTimer);
     const waits = () => this.on && this.ownsEngineRows() && !this.rowPage?.length;
     if (!text || !waits() || require('./profiles/index.cjs').get(this.profile, 'placement.unplacedKeepsSize', false) !== true) return;
@@ -405,9 +423,23 @@ class OverlayPlacement {
     /* the GPU layer hides the sentences of a page and says when their text is gone (its box); until then they stand. The last sentence of a
        page waits with another mark than the ones before it, and the reader left a page the game still showed (2026-12-25) */
     if (this.current?.engine === 'gpu' && this.gpuPaged && this.rowPage?.length) return true;
+    /* a web page that owns its line (source.textPath) says when it clears it. A sentence that waits for a click in its middle keeps no mark
+       while the game goes on after that click, and the reader left it for a second (2026-12-25, TyranoScript) */
+    if (this.clears === true && ['web', 'rpgm'].includes(this.current?.engine) && this.current.id !== this.goneId && require('./profiles/index.cjs').get(this.profile, 'source.textPath', false) === true) return true;
     if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() && !require('./engine-body.cjs').asked(this.profile) ||
       require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true) return null;
     return this.current.id !== this.goneId;
+  }
+  /* the line is on the game's page now: the engine says so, or it has cleared lines in this game and not this one */
+  lineOnPage() {
+    return this.enginePage() === true || this.clears === true && !!this.current && !this.current.fallback && this.engineSeen === true && this.current.id !== this.goneId;
+  }
+  /* a box, in parts of the window, lies on the text of the page or on the two rows under it, where the translation is */
+  textUnder(box) {
+    const [w, h] = this.client, rects = [...(this.rowPage || []).flatMap(row => row.rects || []), ...(this.current?.rects || [])].filter(r => r?.[2] > 0 && r[3] > 0);
+    if (!rects.length || !(w > 0 && h > 0)) return false;
+    const [x, y, bw, bh] = [box[0] * w, box[1] * h, box[2] * w, box[3] * h];
+    return rects.some(r => r[0] < x + bw && r[0] + r[2] > x && r[1] < y + bh && r[1] + 3 * r[3] > y);
   }
   ownsEngineRows() {
     return this.rowsPaged === true && require('./profiles/index.cjs').get(this.profile, 'page.engineRows', false) === true;
@@ -739,7 +771,7 @@ class OverlayPlacement {
       const rects = OverlayPlacement.sane(line.rects, line.client);
       /* 2026-11-21 (owner: 「原地补画不就能二次认领了吗」): a line the game drew hidden goes to the source side with its boxes; a line no source
          carried becomes a source line (furigana, translation, lookups) or, with others at once, the options of a choice */
-      if (rects) try { this.hidden({ text: line.text, rects, client: line.client }); } catch {}
+      if (rects) try { this.hidden({ text: line.text, rects, client: line.client, gone: () => this.goneId === line.id }); } catch {}
       if (!rects) this.why('insane:' + line.id + ':' + line.text, 'not placed: ' + line.id + ' has no box on the game client (off the client, or all on its top edge: a buffer drawn at its own origin); the reader keeps its own box and the anchor is not taught');
       if (rects) line = { ...line, rects };
       else {
@@ -775,7 +807,7 @@ class OverlayPlacement {
     this.lastKey = '';
     this.visibleKey = '';
     this.nativeEmbed = null;
-    this.goneId = '';
+    this.goneId = ''; this.clears = false;
     this.whyKey = '';
     this.anchorBox = null;
     this.gpuHiding = 0;

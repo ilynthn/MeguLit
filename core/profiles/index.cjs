@@ -224,11 +224,15 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
     build decides, and the seed's values go in under the advice.
     2026-12-25: not where an archive or script print says this copy holds the data the seed was made from (only its program is another file). */
  const named=game?.seed&&!seedVersion&&(game.settings?.source?.versionMatch??s.source.versionMatch)==='prints'?require('./seed.cjs').versionFor({exeSha256:input.exeSha256,gameKey:game.key,prints:input.versionPrints||copyPrints(input),fallback:true}):null;
- const layoutDecides=!!game?.seed&&game.status==='skeleton'&&!seedVersion&&!named&&!!eng?.uncalibratedReady&&input.advice!==false&&/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))&&!game.match.exeSha256.includes(input.exeSha256)&&
+ /* ext.engineLayout: a seed that measured nothing of where the game's text stands, or in what colour, because the engine itself says it (素晴らしき日々,
+    2026-12-25: its seed kept the game off the layer that knows, and the line stood 60 px below the game's, white for black). It says so for
+    every build it names: found by the engine side, the layout decides, and the seed's values go in under the advice. */
+ const seedLayout=!!game?.seed&&game.ext?.engineLayout===true&&!!eng?.uncalibratedReady&&input.advice!==false;
+ const layoutDecides=seedLayout||!!game?.seed&&game.status==='skeleton'&&!seedVersion&&!named&&!!eng?.uncalibratedReady&&input.advice!==false&&/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))&&!game.match.exeSha256.includes(input.exeSha256)&&
   !hit.why.some(w=>w==='script'||w==='pack'),
   otherBuild=layoutDecides&&input.layoutReady===engine;
- if(otherBuild){s=merge(s,clone(game.settings||{}));layers.push('seed-other-build');}
- const uncalibrated=(!game||otherBuild)&&!seedVersion&&!relayDiff,advice=uncalibrated&&(eng||input.exe)?[require('./uncalibrated.cjs'),input.advice!==false&&(typeof eng?.uncalibrated==='function'?eng.uncalibrated(input):eng?.uncalibrated)].filter(part=>plain(part)&&Object.keys(part).length):[];
+ if(otherBuild){s=merge(s,clone(game.settings||{}));if(seedLayout&&seedVersion)s=merge(s,clone(seedVersion.settings||{}));layers.push(seedLayout?'seed-engine-layout':'seed-other-build');}
+ const uncalibrated=(!game||otherBuild)&&(!seedVersion||seedLayout)&&!relayDiff,advice=uncalibrated&&(eng||input.exe)?[require('./uncalibrated.cjs'),input.advice!==false&&(typeof eng?.uncalibrated==='function'?eng.uncalibrated(input):eng?.uncalibrated)].filter(part=>plain(part)&&Object.keys(part).length):[];
  if(advice.length){for(const part of advice)s=merge(s,clone(part));layers.push('engine-uncalibrated');if(input.advice===false)layers.push('advice-off');}
   /* what holds only while the engine's own text layout hides the dialogue (hide.preflight, drawsHidden, glyphTrial): a build whose layout
      was not found is measured and calibrated like any other game. input.layoutReady: the engine that said it found it (HookNative layoutFound) */
@@ -262,12 +266,12 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
  let candidate=null;
  if(named&&named.match!=='exe'){candidate=named;s=merge(s,clone(known(named.doc.settings||{})));layers.push('seed-version~'+named.match);}
  const take=(seedDoc,field,rev)=>seedDoc&&(!plain(input[field])||!(Number(input[rev])>Number(seedDoc.rev||0)));
- const seedGame=game?.seed&&game.status!=='skeleton'?game:null;
+ const seedGame=game?.seed&&game.status!=='skeleton'&&!(seedLayout&&uncalibrated)?game:null;
  // A bundled revision has no checked runtime/script binding at this stage.
  const evidence=require('../seed-evidence.cjs');
  const scoped=seedVersion?.evidence?.trials;
  const bundled=scoped ? evidence.applyStatus(seedVersion,evidence.status(seedVersion,null)) : seedVersion;
- const useBundled=take(seedVersion,'official','officialRev') &&
+ const useBundled=take(seedVersion,'official','officialRev') && !(seedLayout&&uncalibrated) &&
   !(scoped && input.verifiedTrialRevision===seedVersion.rev && input.officialRev===seedVersion.rev);
  const slots={officialGame:take(seedGame,'officialGame','officialGameRev')?['seed-game',game.settings]:null,official:useBundled?['seed',bundled.settings]:null};
  const owners=new Map(),revisions=new Map();

@@ -25,3 +25,17 @@ test('a page that refuses an order of the kernel does not end the service',()=>{
   h.textPath={hide(){asked++;return Promise.reject(Error('CDP_SCRIPT_REJECTED'));}};h.send({type:'disable'});h.send({type:'enable'});setTimeout(()=>console.log('alive '+asked),60);`],{cwd:path.join(__dirname,'..'),encoding:'utf8',windowsHide:true,timeout:20000});
  assert.equal(r.status,0,String(r.stderr).split('\n').find(l=>/Error/.test(l)));assert.match(r.stdout,/alive 2/);
 });
+/* 2026-12-25 (RPG Maker MV, a cloud run): F5 took the game back to its title, and the sentence before it stood there with its translation */
+test('the page is loaded again: the line that stood on it is gone, and the first line of the new one is read',async()=>{
+ const {WebTextPath}=require('../core/text-paths-web.cjs'),{parseChars}=require('../core/text-paths.cjs'),said=[],read=[];
+ const w=new WebTextPath({port:1,onChars:l=>said.push(parseChars(l)),onSource:m=>read.push(m)});
+ const handlers=new Set(),c={handlers,ready:Promise.resolve(),closed:new Promise(()=>{}),close(){},send:async method=>method==='Runtime.evaluate'?{result:{value:true}}:method==='Page.addScriptToEvaluateOnNewDocument'?{identifier:'1'}:{}};
+ await w.attachPage({id:'p',url:'file:///game/index.html',connection:{start:()=>c}},1000);
+ const tell=(line,text)=>w.report(JSON.stringify({engine:'rpgm',line,hidden:true,done:true,sw:864,sh:480,text,rects:[...text].map((_,i)=>[38+i*18,380,18,18])}),c);
+ tell(60,'空が見える。');assert.equal(said.at(-1).text,'空が見える。');
+ for(const h of [...handlers])h({method:'Runtime.executionContextsCleared',params:{}});
+ assert.deepEqual([said.at(-1).line,said.at(-1).text,said.at(-1).rects.length],[60,'',0],'the game\'s page went away, and its line with it');
+ assert.equal(read.at(-1).clear,true);
+ for(const h of [...handlers])h({method:'Runtime.executionContextCreated',params:{context:{id:2}}});await new Promise(r=>setTimeout(r,400));
+ tell(1,'駅に着いた。');assert.equal(read.at(-1).text,'駅に着いた。');
+});

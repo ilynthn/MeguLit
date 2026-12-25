@@ -24,6 +24,8 @@ function look(h,line,emptied=false){
 }
 function later(h,line){
  clearTimeout(h.choiceLookTimer);if(!body().asked(h.profile))return;
+ /* the click may have picked one: what stood beside the options goes with the click, not 1.2 s later over the next picture. Still there: the look brings it back */
+ if(!line&&h.choiceLooked&&h.state?.hookChoices)h.clearChoices('the player picked');
  h.choiceLookTimer=setTimeout(()=>look(h,line),line?LINE:INPUT);h.choiceLookTimer.unref?.();
 }
 /* what the look found (HookNative.choiceBoxes). true: handled here */
@@ -39,4 +41,11 @@ function found(h,m){
  h.choiceSearch=null;h.choiceOptions=h.choiceDisplayOptions=items.map(i=>String(i.text));h.choiceScriptItems=null;h.choice??=h.newChoiceCapture();
  h.choiceBoxes({...m,look:false,missed:[],drawn:true});h.choiceLooked=true;
 }
-module.exports={look,later,found,bottom};
+/* the plates the look saw (native/PageLocator.cs Plates): each option's own box, so its translation is laid out inside it (item.row in
+   web/reader/modules/choice-overlay.js). Only where nobody calibrated the options; all of them have one, or none is told */
+function plates(h,m){
+ const P=Array.isArray(m.plates)?m.plates:[],items=Array.isArray(m.items)?m.items:[];if(!P.length||!body().asked(h.profile))return m;
+ const rows=items.map(i=>P.find(p=>(i.y0+i.y1)/2>p[1]&&(i.y0+i.y1)/2<p[3]&&i.x0>=p[0]&&i.x1<=p[2]));
+ return rows.every(Boolean)?{...m,items:items.map((i,n)=>({...i,row:rows[n]}))}:m;
+}
+module.exports={look,later,found,bottom,plates};

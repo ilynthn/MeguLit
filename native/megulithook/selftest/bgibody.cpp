@@ -123,6 +123,16 @@ int main(){
   Check(say(true,true)=="size=30 color=ffffffff edge=101010"+pens,"the 2015 build: as tall as its font and outline, on the same places");
   Check(say(true,false)=="size=28 color=ffffffff"+pens,"without an outline: as tall as its font");
   Check(say(false,true)=="size=42 color=ffffffff edge=101010"+pens,"another build with such pictures is told as before");BgiBody::Steps.clear();}
+ {// 1.647 (2026-12-25): pictures 51 tall for a font of 34. The characters themselves say where they stand in them
+  auto type=[](int from,int to){Logs.clear();Drew.clear();Chain m;m.Add(0x8df7,0,0,51,51);m.Add(0x82cc,34,0,51,51);
+   for(int i=0;i<m.count;i++){memset(Pixels[i],0,51*51*4);for(int y=from;y<to;y++)for(int x=2;x<30;x++)memset(Pixels[i]+(y*51+x)*4,255,4);}
+   m.Type();m.Free();return Logs.size()==1?Logs[0].substr(Logs[0].find("size="),8):std::string();};
+  BgiBody::Tops=BgiBody::Deep=false;
+  Check(type(14,18)=="size=51 ","a dash alone says nothing: as before");
+  Check(type(3,32)=="size=34 ","a character as tall as the font, at the top of its picture: the line is as tall as its font");
+  Check(type(14,18)=="size=34 ","and so are the lines after it");
+  Check(type(12,46)=="size=51 "&&type(3,32)=="size=51 ","a character that stands lower: the whole picture is the character's place, from then on");
+  BgiBody::Tops=BgiBody::Deep=false;BgiBody::Steps.clear();}
  {// a build without a text hook: the message goes to the host as the layer's own stream, hidden or not
   static std::vector<std::string> Heard;BgiBody::Voice=[](const char *s){Heard.push_back(s);};
   {Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type();m.Free();}InterlockedExchange(&BgiBody::Hide,0);{Chain m;m.Add(0x82a2,0,0);m.Type();m.Free();}InterlockedExchange(&BgiBody::Hide,1);
@@ -181,17 +191,43 @@ int main(){
   Check(!off&&BgiBody::Keeps(),"while the hide stands aside for the skip key a blank answer is not written either");
   {Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);m.Type();Check(NoneHidden()&&Count("shown=")==1&&!Count("body=")&&Count("pen=140,520,24")==1,"the message the game draws then is said with its place, as the game's own");m.Free();}
   EngineBody::AskedMask((const unsigned char *)L"\xfeff#cfg roles=0\r\n",24);Check(!BgiBody::Keeps(),"without the layer it is");BgiBody::Hide=was;}
+ {// the window's own Hide button (1.647: +B8h goes to 100h and back), a scene that takes it away, another window
+  auto tick=[]{HANDLE t=CreateThread(nullptr,0,[](void *)->DWORD{BgiBody::Return();BgiBody::LookAtBox();return 0;},nullptr,0,nullptr);WaitForSingleObject(t,INFINITE);CloseHandle(t);};
+  static DWORD Kind[16]={},Ask=0;const int seen[5]={0x14,4,0xc,0xb8,0xbc};memcpy(Kind,VTable,sizeof Kind);WindowObject[0]=(DWORD)Kind;DWORD *w=WindowObject;w[0x14/4]=w[1]=1;w[3]=0;w[0xb8/4]=0x100;w[0xbc/4]=0x100;
+  auto type=[]{Chain m;m.Add(0x82a0,0,0);m.Type();m.Free();};
+  ClearWindow(Window);BgiBody::Sig.shown=-1;Logs.clear();type();tick();Check(!Count("window="),"a build whose question was not found says nothing about its window");
+  memcpy(BgiBody::Sig.seen,seen,sizeof seen);BgiBody::Sig.shown=(std::ptrdiff_t)&Ask;ClearWindow(Window);Logs.clear();type();tick();Check(!Count("window="),"nor does a window that is asked another way");
+  Kind[2]=(DWORD)&Ask;BgiBody::Box=BgiBody::BoxKind=0;ClearWindow(Window);Logs.clear();type();tick();Check(!Count("window="),"a window that never stood is not said to be away");
+  w[0xb8/4]=0xc0;ClearWindow(Window);Logs.clear();type();Check(Logs.size()==2&&Logs[0]=="ToMe_DRAWRUN engine=bgi window=1"&&Count("body=")==1,"the window is said to stand before the line in it, from the first step of its fade");
+  w[0xb8/4]=0;Logs.clear();tick();type();Check(!Count("window="),"once");
+  Logs.clear();w[0xb8/4]=0x80;tick();Check(Logs.empty(),"half faded it is still there");w[0xb8/4]=0x100;tick();tick();Check(Logs.size()==1&&Logs[0]=="ToMe_DRAWRUN engine=bgi window=0","the Hide button: away is said once, the page is not over");
+  Logs.clear();w[0xb8/4]=0;tick();Check(Logs.size()==1&&Logs[0]=="ToMe_DRAWRUN engine=bgi window=1","and back at once, without a new line");
+  Logs.clear();InterlockedExchange(&BgiBody::BoxSaid,0);tick();Check(Count("window=1")==1,"a new bridge is told again");
+  Logs.clear();w[1]=0;tick();Check(Count("window=0")==1,"switched off another way it is away too");w[0]=0;w[1]=1;tick();Check(Logs.size()==1,"an object that is no longer that window says nothing");
+  w[0]=(DWORD)Kind;host_connected=false;tick();host_connected=true;Check(Count("window=")==1,"nobody listens: nothing is said");
+  w[0]=(DWORD)VTable;BgiBody::Sig.shown=-1;BgiBody::Box=0;ClearWindow(Window);}
+ {// 穢翼のユースティア (2011): the same bytes as validation/engine-body-bgi-builds.test.cjs
+  std::vector<unsigned char> code(0x1200,0xcc);const auto put=[&](size_t at,const char *hex){for(size_t i=0;hex[2*i];i++){unsigned v=0;sscanf_s(hex+2*i,"%2x",&v);code[at+i]=(unsigned char)v;}};
+  put(0x40,"8b410885c074198b410485c0741281b998000000000100007306b801000000c333c0c3");put(0x100,"83ec2c535556578bf9897c24108b47308b4f343bc10f8d920300008b4f448b74244483c1185156e8b437feff83c40885");put(0x1000,"8b4914e99841ffff");const std::int32_t to=0x100-0x1008;memcpy(&code[0x1004],&to,4);
+  BgiBodySig::Hit h;BgiBodySig::ShownAt(code.data(),code.size(),&h);
+  Check(h.shown==0x40&&h.seen[0]==8&&h.seen[1]==4&&h.seen[2]==-1&&h.seen[3]==0x98&&h.seen[4]==-1,"the 2011 build: how it asks for its window");
+  Check(BgiBodySig::ScreenAt(code.data(),code.size(),0x1000)==0x44&&BgiBodySig::ScreenAt(code.data(),code.size(),0x40)==0x54,"and where it keeps the screen");
+  // hidden and said with the screen kept there
+  DWORD *list=(DWORD *)((DWORD *)(DWORD_PTR)Global)[0x14/4];const DWORD screen=list[0x54/4];list[0x54/4]=0x5a;list[0x44/4]=screen;ClearWindow(Window);Logs.clear();Drew.clear();
+  {Chain m;m.Add(0x82a0,0,0);m.Type();Check(NoneHidden()&&!Count("body="),"read at the later builds' place there is no screen: the line stays the game's");m.Free();}
+  BgiBody::Sig.screen=0x44;ClearWindow(Window);Logs.clear();Drew.clear();{Chain m;m.Add(0x82a0,0,0);m.Type();Check(AllHidden()&&Count("body=")==1&&Count("canvas=1280,720")==1,"read at its own the line is left out and said");m.Free();}
+  BgiBody::Sig.screen=0x54;list[0x54/4]=screen;list[0x44/4]=0;}
  Check(BgiBody::Keeps()&&BgiBody::Blank("\x81\x40\r\n ")&&BgiBody::Blank("")&&BgiBody::Blank("\x05\x81\x40\x81\x40")&&!BgiBody::Blank("\x05\x82\xa0")&&!BgiBody::Blank("\x82\xa0"),"a blank answer is told from a text");
  {unsigned char none[0x400];memset(none,0x90,sizeof none);BgiBodySig::Hit h;Check(!BgiBodySig::Find(none,sizeof none,&h),"no typewriter in the code: nothing is found");}
  {// the real bytes of 素晴らしき日々 HD, each piece at its own address
-  const unsigned base=0x431000;std::vector<unsigned char> code(0x19000,0xcc);
+  const unsigned base=0x421000;std::vector<unsigned char> code(0x29000,0xcc);
   for(auto &p:Subahibi)for(size_t i=0;p.hex[2*i];i++){unsigned v=0;sscanf_s(p.hex+2*i,"%2x",&v);code[p.va-base+i]=(unsigned char)v;}
-  BgiBodySig::Hit h;Check(BgiBodySig::Find(code.data(),code.size(),&h)&&!BgiBodySig::ColorInEcx(&code[h.clear[0]])&&h.draw+base==0x431b60&&h.layer==0x194&&h.display==0x5722bc&&h.clears==1&&h.update+base==0x4495e0&&h.plane==0x1c&&h.clear[0]+base==0x431f63&&h.calls>=2&&code[h.call[0]]==0xe8&&code[h.call[1]]==0xe8,"the message window of a real build is found where the reference finds it");
+  BgiBodySig::Hit h;Check(BgiBodySig::Find(code.data(),code.size(),&h)&&!BgiBodySig::ColorInEcx(&code[h.clear[0]])&&h.draw+base==0x431b60&&h.layer==0x194&&h.display==0x5722bc&&h.clears==1&&h.update+base==0x4495e0&&h.plane==0x1c&&h.clear[0]+base==0x431f63&&h.shown+base==0x421080&&h.seen[0]==0x14&&h.seen[1]==4&&h.seen[2]==0xc&&h.seen[3]==0xb8&&h.seen[4]==0xbc&&h.calls>=2&&code[h.call[0]]==0xe8&&code[h.call[1]]==0xe8,"the message window of a real build is found where the reference finds it");
   code[0x431b60-base]=0x90;Check(!BgiBodySig::Find(code.data(),code.size(),&h),"a call that goes to no function is not it");}
  {// サクラノ詩 (2015): the layer is emptied with the colour in ecx
-  const unsigned base=0x429000;std::vector<unsigned char> code(0x19000,0xcc);
+  const unsigned base=0x419000;std::vector<unsigned char> code(0x29000,0xcc);
   for(auto &p:Sakuranouta)for(size_t i=0;p.hex[2*i];i++){unsigned v=0;sscanf_s(p.hex+2*i,"%2x",&v);code[p.va-base+i]=(unsigned char)v;}
-  BgiBodySig::Hit h;Check(BgiBodySig::Find(code.data(),code.size(),&h)&&BgiBodySig::ColorInEcx(&code[h.clear[0]])&&h.draw+base==0x429c80&&h.layer==0x184&&h.display==0x55149c&&h.clears==1&&h.update+base==0x441750&&h.plane==0x1c&&h.clear[0]+base==0x42a083&&h.calls==8,"the 2015 build: its message window and the place that empties the page");
+  BgiBodySig::Hit h;Check(BgiBodySig::Find(code.data(),code.size(),&h)&&BgiBodySig::ColorInEcx(&code[h.clear[0]])&&h.draw+base==0x429c80&&h.layer==0x184&&h.display==0x55149c&&h.clears==1&&h.update+base==0x441750&&h.plane==0x1c&&h.clear[0]+base==0x42a083&&h.calls==8&&h.shown+base==0x419800&&h.seen[3]==0xb0&&h.seen[4]==0xb4,"the 2015 build: its message window and the place that empties the page");
   BgiBody::Text=(std::uintptr_t)code.data();BgiBody::Sig=h;Check(BgiBody::ComposeAt()==(std::uintptr_t)code.data()+0x42b0c0-base,"and what puts the window's picture together after it");}
  MH_DisableHook(MH_ALL_HOOKS);MH_Uninitialize();
  printf("BGI body: %d checks, %d failures\n",Checks,Failures);return Failures;

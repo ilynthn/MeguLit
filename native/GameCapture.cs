@@ -116,6 +116,12 @@ public static class GameCapture{
  static bool KeepBlank(IntPtr hwnd,Choice c,long ticket){
   lock(Gate){Choice cur;return !c.Dropped&&Choices.TryGetValue(hwnd,out cur)&&cur==c&&c.Proven&&!c.Frozen&&ticket>c.Accepted;}
  }
+ // One picture that is needed (what the game wrote round its line): a window BitBlt reads nothing from is printed, never read off the screen.
+ public static bool ScheduledPicture(IntPtr hwnd,Bitmap image){
+  if(Into(hwnd,image,2,false)&&!FromScreen)return true;
+  if(Skipped)throw new OperationCanceledException();
+  return false;
+ }
  // screenFallback: some DirectX/Unity windows give a blank picture to both BitBlt and PrintWindow (style sync then saw
  // "ocrLines=0"). Only callers that hide MeguLit's own text first (style measurement) may read the screen instead: it
  // includes overlays, so marker and mask detection never use it.

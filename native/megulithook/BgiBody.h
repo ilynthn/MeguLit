@@ -16,6 +16,7 @@
 //   ToMe_DRAWRUN engine=bgi shown=<message> at= ... the same for a message the game draws itself while the reader waits (the skip key)
 //   ToMe_DRAWRUN engine=bgi restored=<message>    the page up to that message is the game's own again
 //   ToMe_DRAWRUN engine=bgi cleared=<message>     the engine emptied the text layer; the page may have been the game's own (a skip, the hide off)
+//   ToMe_DRAWRUN engine=bgi window=0|1            the message window left the screen with its text still in it (its Hide button, a scene) or is back
 #pragma once
 #include <windows.h>
 #include <intrin.h>
@@ -72,7 +73,7 @@ static void OnFree(std::uintptr_t head) {
 static bool Screen(int *w, int *h) {
   std::uintptr_t display = *(const std::uintptr_t *)(std::uintptr_t)Sig.display; if (!display) return false;
   std::uintptr_t updates = *(const std::uintptr_t *)(display + 0x14); if (!updates) return false;
-  std::uintptr_t screen = *(const std::uintptr_t *)(updates + 0x54); if (!screen) return false;
+  std::uintptr_t screen = *(const std::uintptr_t *)(updates + Sig.screen); if (!screen) return false;
   const long *r = (const long *)(screen + 0x18);
   *w = r[2] + 1; *h = r[3] + 1;
   return !r[0] && !r[1] && *w >= 320 && *w <= 8192 && *h >= 240 && *h <= 8192;
@@ -171,7 +172,27 @@ static long EdgeOf(const std::vector<Cell> &cells) {
 }
 /* How tall a character stands. The 2015 build's pictures are half as tall again as its font (42 for 28), the character at the top and clear
    pixels below it: the height told is the font's, which is the step of a full-width character, with the outline above and below it */
-static bool Tops = false; // this build is that one
+static bool Tops = false; // this build is that one, or its pictures are such
+/* 2026-12-25 (1.647, pictures 51 tall for a font of 34; the line stood 7 px below the game's): a build whose pictures are half as tall again is one of
+   these when a character about as tall as the font (a kanji, not a dash or a small kana) stands with its feet inside the font's height. One
+   that reaches below says that the pictures are used to the bottom, and that stays */
+static bool Deep = false, Fixed = false; // Fixed: the build itself says so
+static void Feet(const std::vector<Cell> &cells) {
+  if (Own || Fixed || Deep) return;
+  __try {
+    long step = 0; for (size_t i = 0; i < cells.size(); i++) if ((cells[i].code & 0xffff) > 0xff) step = max(step, Wide(cells, i));
+    if (step < 8) return;
+    for (size_t i = 0; i < cells.size() && i < 24; i++) {
+      const DWORD *p = (const DWORD *)(cells[i].node + 0x20);
+      if (!p[0] || p[5] != 4 || !p[2] || p[2] > 400 || p[3] > 400 || p[1] < p[2] * 4 || p[1] > 16000 || (long)p[3] * 5 < step * 7) continue;
+      long top = -1, foot = -1;
+      for (long y = 0; y < (long)p[3]; y++) for (DWORD x = 0; x < p[2]; x++) if (((const unsigned char *)p[0])[y * p[1] + x * 4 + 3] >= 0x80) { if (top < 0) top = y; foot = y; break; }
+      if (foot < 0 || (foot - top + 1) * 4 < step * 3) continue;
+      if (foot >= step + 2) { Deep = true; Tops = false; return; }
+      Tops = true;
+    }
+  } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
 static long Tall(const std::vector<Cell> &cells, long high, bool edged) {
   long step = 0;
   if (Tops) for (size_t i = 0; i < cells.size(); i++) if ((cells[i].code & 0xffff) > 0xff) step = max(step, Wide(cells, i));
@@ -230,7 +251,7 @@ static bool Before(std::uintptr_t window, std::uintptr_t image) {
 }
 static void After(const long *out, long x, long y) {
   if (Waiting.empty()) return;
-  std::vector<Cell> cells; cells.swap(Waiting);
+  std::vector<Cell> cells; cells.swap(Waiting); Learn(cells); Feet(cells);
   Say(cells, out[0] - x, out[1] - y, Width, Height); Tell(cells);
 }
 // what a hidden glyph looks like: the engine's picture {pixels, bytes a row, width, height, format, bytes a pixel}, its pixels copied (the
@@ -356,10 +377,36 @@ static void Return() {
 }
 static bool BeforeSafe(std::uintptr_t window, std::uintptr_t image) { __try { return Before(window, image); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 static void AfterSafe(const long *out, long x, long y) { __try { After(out, x, y); } __except (EXCEPTION_EXECUTE_HANDLER) { Hidden = false; } } // not said: the rest stays the game's
+/* The window itself: the engine fades it to fully transparent and back, and draws no glyph for that. What the engine asks before it draws a
+   window (BgiBodySig.h ShownAt) is asked of the one the dialogue was typed into: with every glyph, so the window is said to be back before
+   the line in it, and from the thread that reads the control file. Away is said only of a window that was seen standing */
+static std::uintptr_t Box = 0, BoxKind = 0; static volatile LONG BoxStood = 0, BoxSaid = 0; // BoxSaid: 0 nothing yet, 1 standing, 2 away
+static bool Asks(std::uintptr_t kind) { for (int i = 0; i < 16; i++) if (((const std::uintptr_t *)kind)[i] == Text + Sig.shown) return true; return false; }
+static int Standing() { // -1: not a window we know
+  __try {
+    if (!Box || *(const std::uintptr_t *)Box != BoxKind) return -1;
+    const auto at = [](int i) { return *(const DWORD *)(Box + Sig.seen[i]); };
+    return at(0) && at(1) && (Sig.seen[2] < 0 || !at(2)) && at(3) < 0x100 && (Sig.seen[4] < 0 || at(4));
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+static void LookAtBox() {
+  if (!host_connected || !Follows()) return;
+  const int on = Standing(); if (on < 0) return;
+  if (on) InterlockedExchange(&BoxStood, 1); else if (!BoxStood) return;
+  const LONG now = on ? 1 : 2; if (InterlockedExchange(&BoxSaid, now) != now) Msg::Log("ToMe_DRAWRUN engine=bgi window=%d", on);
+}
+static void TypedInto(std::uintptr_t window) {
+  if (Sig.shown < 0) return;
+  __try {
+    const std::uintptr_t kind = *(const std::uintptr_t *)window;
+    if (window != Box || kind != BoxKind) { const bool known = Asks(kind); InterlockedExchange(&BoxStood, 0); BoxKind = kind; Box = known ? window : 0; }
+  } __except (EXCEPTION_EXECUTE_HANDLER) { Box = 0; }
+  LookAtBox();
+}
 // only the typewriters type a message; whatever else draws a glyph (a name, an option, the backlog) keeps it
 static bool Typewriter(std::uintptr_t ret) { for (int i = 0; i < Sig.calls; i++) if (ret == Text + Sig.call[i] + 5) return true; return false; }
 static int Drawn(std::uintptr_t ret, std::uintptr_t window, long *out, long x, long y, std::uintptr_t image, int mode, int fade) {
-  Followed = false; const std::uintptr_t last = Window; const bool hidden = Typewriter(ret) && BeforeSafe(window, image);
+  Followed = false; const std::uintptr_t last = Window; const bool typed = Typewriter(ret), hidden = typed && BeforeSafe(window, image); if (typed) TypedInto(window);
   if (Window != last && !(Drew.empty() && Page.empty())) Missed = true; // a page over two windows
   const bool own = !hidden && Followed && mode == 1; EngineBody::Patch *drew = nullptr;
   if (hidden && mode == 1) KeepSafe(window, x, y, image);
@@ -483,7 +530,7 @@ static bool Install() {
   if (Installed) return true;
   if (!Found || (Own && !InstallOther())) return false;
   void *draw = (void *)(Text + Sig.draw), *clear = (void *)(Text + Sig.clear[0]);
-  Tops = !Own && BgiBodySig::ColorInEcx((const unsigned char *)clear); ClearRegister = ((const unsigned char *)clear)[1] & 7; ComposeFn = ComposeAt();
+  Tops = Fixed = !Own && BgiBodySig::ColorInEcx((const unsigned char *)clear); Deep = false; ClearRegister = ((const unsigned char *)clear)[1] & 7; ComposeFn = ComposeAt();
   if (MH_CreateHook(draw, Own ? (void *)OwnDrawHook : (void *)DrawHook, &DrawOriginal) != MH_OK || MH_CreateHook(clear, (void *)ClearGate, &ClearOriginal) != MH_OK ||
       MH_EnableHook(clear) != MH_OK || MH_EnableHook(draw) != MH_OK) {
     MH_RemoveHook(draw); MH_RemoveHook(clear); Found = false; Msg::Log("ToMe_DRAWRUN engine=bgi body off: hook failed"); return false;
