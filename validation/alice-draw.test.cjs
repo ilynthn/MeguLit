@@ -472,6 +472,12 @@ test('an auto-calibrated game after the update: no blank page on the way, and th
  assert.deepEqual(recs.map(m=>[m.text,m.hidden]),[['「あ」',false],['「あ」',true]]);
  assert.equal(events.filter(m=>m.hookSource).length,1,'the sentence is told once');
 });
+/* only a game nobody calibrated has the reader, and each of them is drawn as the game types */
+test('no profile has the AliceSoft reader without the growing page',()=>{
+ const all=require('./helpers/profile-cases.cjs').cases(Profiles).map(([label,input])=>[label,Profiles.profileFor(input)]).filter(([,p])=>Profiles.get(p,'draw.aliceText',false)===true);
+ assert.ok(all.length);
+ for(const [label,p] of all)assert.equal(Profiles.get(p,'page.rowsAsTyped',false),true,label);
+});
 test('Rance VI and its seed: nothing of the AliceSoft reader reaches it',()=>{
  const seed=Profiles.profileFor(require('./helpers/profile-cases.cjs').cases(Profiles).find(([label])=>label==='game:rance-vi-zeth-houkai')[1]);
  assert.equal(seed.seedStatus,'skeleton');
@@ -738,53 +744,106 @@ function typedRecords(){
  }
  return out;
 }
-test('S49: every character the game types stands in the reader when the game has typed it, the sentence is read once, whole',{timeout:90000},async t=>{
- const {OverlayPlacement}=require('../core/overlay-placement.cjs');
- const profile=Profiles.profileFor({engine:'system4'});
- /* the log's clock: what the reader is told, and when */
- let now=0,timers=[];const steps=[],step=()=>steps.at(-1)?.at===now?steps.at(-1):(steps.push({at:now,send:[],typed:0,said:''}),steps.at(-1));
+/* records [ms, line] played on their own clock through a reader and the placement of a game nobody calibrated: what the reading layer is
+   told and when, with the number of characters the game has in its window by then */
+function replay(Reader,records,{engine='system4',size=[800,600],typed=()=>true,...more}={}){
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs'),profile=Profiles.profileFor({engine});
+ let now=0,timers=[],count=0;const steps=[],whole=[],told=[],step=()=>steps.at(-1)?.at===now?steps.at(-1):(steps.push({at:now,send:[],typed:count,said:''}),steps.at(-1));
  const placement=new OverlayPlacement({send:m=>{if(/^textPlace/.test(m.type))step().send.push(JSON.parse(JSON.stringify(m)));}});
- placement.profile=profile;placement.configure({hookProfile:'embed',hookHide:true},{bound:true,clientWidth:800,clientHeight:600});steps.length=0;
- const whole=[],live=new A.AliceLive({view:[800,600],typed:()=>true,emit:r=>{const rec=parseChars(r);assert.ok(rec,r);if(!rec.typing&&rec.text)whole.push(rec.text);placement.hook(rec);},say:text=>step().said=text,
-  timers:{set(f,ms){const x={f,at:now+ms};timers.push(x);return x;},clear(x){timers=timers.filter(y=>y!==x);}}});
- let typed=0;
- for(const [at,line] of typedRecords()){
-  for(let due;(due=timers.filter(x=>x.at<=at).sort((a,b)=>a.at-b.at)[0]);){timers=timers.filter(x=>x!==due);now=due.at;due.f();}
-  now=at;live.feed(R+line);
-  if(line.startsWith('g '))typed+=[...line.split(' text=')[1]].length;else if(line.startsWith('gone'))typed=0;
-  step().typed=typed;
+ placement.profile=profile;placement.configure({hookProfile:'embed',hookHide:true},{bound:true,clientWidth:size[0],clientHeight:size[1]});steps.length=0;
+ const reader=new Reader({view:size,typed,emit:r=>{const rec=parseChars(r);assert.ok(rec,r);told.push(rec);if(!rec.typing&&rec.text)whole.push(rec.text);placement.hook(rec);},say:text=>step().said=text,
+  timers:{set(f,ms){const x={f,at:now+ms};timers.push(x);return x;},clear(x){timers=timers.filter(y=>y!==x);}},...more});
+ const until=at=>{for(let due;(due=timers.filter(x=>x.at<at).sort((a,b)=>a.at-b.at)[0]);){timers=timers.filter(x=>x!==due);now=due.at;due.f();}now=at;};
+ for(const [at,line] of records){
+  until(at);reader.feed(R+line);
+  if(/^[gc] /.test(line))count+=[...line.split(' text=')[1]].length;else if(line.startsWith('gone'))count=0;
+  step().typed=count;
  }
- const texts=S49.map(s=>s.rows.map(r=>r.replaceAll('|','')));
- assert.deepEqual(whole,texts.map(r=>r.join('\n')),'half a sentence is never a line');
- assert.deepEqual(steps.map(s=>s.said).filter(Boolean),texts.map(r=>r.join('')),'nor read');
- let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
- const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
- t.after(()=>browser.close());
+ until(now+1000);
+ return {profile,size,steps,whole,told,said:steps.map(s=>s.said).filter(Boolean)};
+}
+/* the same in the real reading layer: after every step the characters on the screen; for a sentence also the fewest in any frame after it, and
+   how it stands in the end: each character's place, size and colour, and its translation */
+async function onScreen(browser,{profile,size,steps},patience=300){
  const page=await readerPage(browser);
- const seen=await page.evaluate(async({profile,steps})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
+ const seen=await page.evaluate(async({profile,size,steps,patience})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
   b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:'',pos:'名詞',source:'SudachiDict Full'}));
   window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
-  b.galLayout({clientX:0,clientY:0,clientWidth:800,clientHeight:600,readerX:20,readerY:470,readerWidth:760,readerHeight:120});
+  b.galLayout({clientX:0,clientY:0,clientWidth:size[0],clientHeight:size[1],readerX:20,readerY:size[1]*.78,readerWidth:size[0]-40,readerHeight:size[1]*.2});
   b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});b.textPlaceMode({on:true,game:'1'});
   b.applyGalPreferences({furigana:true,japaneseSize:24,typewriter:true,typewriterSpeed:35},{persist:false});
-  /* the characters on the screen, each at the game's place */
-  const boxes=()=>[...document.querySelectorAll('.sentence-window .char-token,#megulit-place-extras .megulit-place-line span')].filter(n=>n.textContent.trim()&&!n.classList.contains('megulit-typewriter-pending')&&n.getBoundingClientRect().width>0&&n.checkVisibility({visibilityProperty:true})).map(n=>{const r=n.getBoundingClientRect();return [n.textContent,Math.round(r.x),Math.round(r.y)];});
-  const count=()=>boxes().length,out=[];let sequence=0;
+  const box=n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(v=>Math.round(v*10)/10);};
+  const look=()=>[...document.querySelectorAll('.sentence-window .char-token,#megulit-place-extras .megulit-place-line span')].filter(n=>n.textContent.trim()&&!n.classList.contains('megulit-typewriter-pending')&&n.getBoundingClientRect().width>0&&n.checkVisibility({visibilityProperty:true}));
+  const count=()=>look().length,out=[];let sequence=0;
+  /* the reader is still coming in (interface-mode-host.js) */
+  await wait(300);while(/megulit-mode-/.test(document.documentElement.className))await wait(20);
   for(const s of steps){
    for(const m of s.send)send(m);
-   if(s.said)send({hookActive:true,hookSource:s.said,hookSequence:++sequence,hookSourceOrigin:'live',hookSourceEngine:'alicesoft',hookSourceLine:sequence});
+   if(s.said){send({hookActive:true,hookSource:s.said,hookSequence:++sequence,hookSourceOrigin:'live',hookSourceEngine:'alicesoft',hookSourceLine:sequence});}
    let least=Infinity;
    /* a busy PC paints rarely: wait for what is drawn, not for a time; after the sentence itself no frame may lose a character */
-   if(s.said)for(let i=0;i<40;i++){await wait(20);least=Math.min(least,count());}
-   else for(let i=0;i<60&&count()!==s.typed;i++)await wait(10);
-   out.push([s.at,s.typed,count(),...(s.said?[least,boxes()]:[])]);
+   if(s.said)for(let i=0;i<70;i++){await wait(20);if(i===30)b.deliverBackfill(s.said,'第'+sequence+'句的译文，长短和一行差不多。','better',{source:'machine',target:'zh'});least=Math.min(least,count());}
+   else for(let i=0;i<patience&&count()!==s.typed;i++)await wait(10);
+   const cn=document.querySelector('.megulit-hook-reader .megulit-cn-output');
+   out.push({at:s.at,typed:s.typed,shown:count(),...(s.said?{least,end:{letters:look().map(n=>[n.textContent,...box(n),getComputedStyle(n).fontSize,getComputedStyle(n).color]),cn:cn&&[cn.textContent,...box(cn),getComputedStyle(cn).color]}}:{})});
   }
   return out;
- },{profile,steps});
- await page.close();
- for(const [at,want,got,least] of seen){assert.equal(got,want,'at '+at+' ms the game has typed '+want+' characters: '+JSON.stringify(seen.map(s=>s.slice(0,4))));if(least!==undefined)assert.equal(least,want,'the sentence comes without a gap');}
+ },{profile,size,steps,patience});
+ await page.close();return seen;
+}
+const grows=seen=>{for(const s of seen){assert.equal(s.shown,s.typed,'at '+s.at+' ms the game has typed '+s.typed+' characters: '+JSON.stringify(seen.map(x=>[x.at,x.typed,x.shown])));if(s.end)assert.equal(s.least,s.typed,'the sentence comes without a gap');}};
+async function edge(t){
+ let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{t.skip('playwright-core unavailable');return null;}
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});t.after(()=>browser.close());return browser;
+}
+/* ランス03（兰斯03）'s second line, its boxes as the engine told them, in a colour of its own; then a line of one row */
+const RANCE=[[0,'msg m=1 win=1 text=「……リア様。駄目です、'],[0,'msg m=2 win=1 text=　城内はもう、ヘルマン兵で……」'],
+ ...[...'「……リア様。駄目です、'].map((c,i)=>[30*(i+1),'g m=1 hid=1 g='+(i+1)+':'+i+':1:'+(27+i*25)+':630:26:36 c=402010 text='+c]),
+ ...[...'城内はもう、ヘルマン兵で……」'].map((c,i)=>[400+30*i,'g m=2 hid=1 g='+(i+20)+':'+i+':1:'+(52+i*25)+':671:26:36 c=402010 text='+c]),
+ [2000,'gone ids='+[...Array(12)].map((_,i)=>i+1).concat([...Array(15)].map((_,i)=>i+20)).join(',')],
+ [2050,'msg m=3 win=1 text=もう、兄上！'],...[...'もう、兄上！'].map((c,i)=>[2100+30*i,'g m=3 hid=1 g='+(i+1)+':'+i+':1:'+(27+i*25)+':630:26:36 c=402010 text='+c])];
+test('S49: every character the game types stands in the reader when the game has typed it, the sentence is read once, whole',{timeout:120000},async t=>{
+ const now=replay(A.AliceLive,typedRecords()),texts=S49.map(s=>s.rows.map(r=>r.replaceAll('|','')));
+ assert.deepEqual(now.whole,texts.map(r=>r.join('\n')),'half a sentence is never a line');
+ assert.deepEqual(now.said,texts.map(r=>r.join('')),'nor read');
+ const browser=await edge(t);if(browser)grows(await onScreen(browser,now));
 });
-/* ランス with a seed is drawn as it was checked: nothing before its row is whole */
+/* System 3.x has no word of how long the line will be: it is a line once its window has been still for 150 ms. Two sentences, a character
+   every 30 ms, each with its shadow one pixel off; the window is known from the first */
+function system3(t){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-alice3-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));scenario(dir,PAGE);
+ const out=[],texts=[['あいうえ、おはなす。'],['そして、ねこがねている。','いぬもいる。'],['おわり。']];let id=1,at=0;
+ texts.forEach((rows,n)=>{const ids=[];
+  rows.forEach((row,y)=>[...row].forEach((c,i)=>{at+=30;for(const d of [1,0]){ids.push(id);out.push([at,'c hid='+(n?1:0)+' s=0000aaaa sw=640 sh=480 g='+id++ +':'+(16+20*i+d)+':'+(400+26*y+d)+':20:20 text='+c]);}}));
+  at+=1000;out.push([at,'gone ids='+ids.join(',')]);});
+ return {out,texts,script:()=>A.scriptOf(dir)};
+}
+test('System 3.x: from its second sentence on every character stands in the reader when the game has typed it',{timeout:120000},async t=>{
+ const {out,texts,script}=system3(t),now=replay(A.AlicePage,out,{engine:'system3',size:[640,480],script});
+ assert.deepEqual(now.whole,texts.map(r=>r.join('\n')),'half a sentence is never a line');assert.deepEqual(now.said,texts.map(r=>r.join('\n')),'nor read');
+ const growing=now.told.filter(r=>r.typing);
+ assert.deepEqual(growing.map(r=>r.text.replace('\n','')).slice(0,18),[...texts[1].join('')].map((_,i,all)=>all.slice(0,i+1).join('')),'a shadow and its character are one');
+ assert.equal(new Set(growing.slice(0,18).map(r=>r.line)).size,1,'the same line from the first character on');
+ assert.equal(growing[0].line,now.told.find(r=>!r.typing&&r.text===texts[1].join('\n')).line);
+ for(const s of now.steps)s.typed/=2;
+ const browser=await edge(t);if(!browser)return;
+ grows((await onScreen(browser,{...now,steps:now.steps.filter(s=>s.at>1300&&s.typed)})));
+});
+/* the ランス series must not move: with the typing told and without it, the sentence ends up the same */
+test('a sentence drawn while it was typed ends where, and as, it stood before: characters, sizes, colours, translation',{timeout:240000},async t=>{
+ const three=system3(t),cases=[['S49',A.AliceLive,typedRecords(),{}],['ランス03',A.AliceLive,RANCE,{size:[1024,768]}],['System 3.x',A.AlicePage,three.out,{engine:'system3',size:[640,480],script:three.script}]];
+ const browser=await edge(t);
+ for(const [name,Reader,records,options] of cases){
+  const [was,now]=[()=>false,()=>true].map(typed=>replay(Reader,records,{...options,typed}));
+  assert.ok(now.told.some(r=>r.typing)&&!was.told.some(r=>r.typing),name);
+  assert.deepEqual(now.told.filter(r=>!r.typing),was.told,name+': every record of a whole line is the same');assert.deepEqual(now.said,was.said,name);
+  if(!browser)continue;
+  const [a,b]=[await onScreen(browser,was,2),await onScreen(browser,now,2)].map(seen=>seen.filter(s=>s.end).map(s=>s.end));
+  assert.ok(a.length===was.said.length&&a.every(s=>s.cn?.[0])&&a.at(-1).letters.length,name+' '+JSON.stringify(a.map(s=>s.cn)));
+  assert.deepEqual(b,a,name);
+ }
+});
+/* the page of a game that does not grow its rows is told as it was */
 test('only the page of a game nobody calibrated grows with the typing',async t=>{
  const {h,events,send,settle}=hooked(t,'system4',{'Game.ain':AIN(),'AliceStart.ini':'CodeName = "Game.ain"\r\n'},'Game.exe');
  await settle();draw(h,send,ON);
