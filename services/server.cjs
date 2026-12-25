@@ -25,7 +25,7 @@ async function handle(line){
 }
 setTimeout(async()=>{if(!closing)try{await runtime.autoAnki();}catch{}},1500).unref();
 /* 2026-12-25 the Windows font files the reader draws with, read once before a game needs them (services/font-files.cjs) */
-require('./font-files.cjs').read(root,{stopped:()=>closing}).catch(()=>{});
+try{require('./font-files.cjs').read(root,{stopped:()=>closing}).catch(()=>{});}catch{}
 /* E361 read library games' scripts in a worker thread, a while after start */
 try{require('./script-prewarm.cjs').start(root,{onDone:()=>{/* E545 scripts read by the prewarm reach a running game */try{runtime.reader?.refreshTextSource?.({force:false});}catch{}if(!closing)reply({event:'library-updated',data:{}});}});}catch{}
 /* E562 adapter packs between releases (feed sync in a worker thread, 3 min after start, then every 6 h); E560 a library
