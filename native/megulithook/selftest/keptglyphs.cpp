@@ -68,17 +68,24 @@ static void Mode(DWORD mode) {
 static const wchar_t *Lines[] = {L"「私も、最後に君に伝えておこう」", L"その男は、革張りの椅子に腰掛けながら、青年へと向けて\r\nそう口を開いた。", L"青年は、その言葉の意味を考えながら、男の顔を見た。", L"「君にだって、私達と同じになる可能性はある」", L"男の言葉は、青年の胸に重く響いた。"};
 
 int main(int argc, char **argv) {
-  using namespace KeptGlyphs; Keeps = argc < 2; MH_Initialize();
+  using namespace KeptGlyphs; Keeps = argc != 2; MH_Initialize();
   Screen.dc = Picture(800, 600, &Screen.bits); Letters = Picture(64, 64, &LetterBits); Ground(); Mode(MeguLitGdiHide::Watch);
   SelectObject(Letters, CreateFontW(22, 0, 0, 0, 400, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, ANTIALIASED_QUALITY, FIXED_PITCH, L"MS Gothic")); SetTextColor(Letters, 0xffffff); SetBkMode(Letters, TRANSPARENT);
   MeguLitGdiHide::Rasterised = Rasterised; MeguLitGdiHide::Repeated = Kept; MeguLitGdiHide::LineOf = Line; MeguLitGdiHide::Followed = Follows;
   Feed(L"「"); // the stream is chosen
+  if (argc > 2) EngineBody::Take("gdi"); // a layer that was first (GdiGlyphBody.h) keeps the game
   for (int i = 0; i < 5; i++) { Say(Lines[i]); if (Repeated && !Learns) Install(); }
   if (!Keeps) { // a game that rasterises every time: the way MeguLitGdiHide.h hides it is left to work, nothing here is switched on
     Check(!Repeated && !Learns && !Paste, "a game that draws every character anew is not watched");
     return printf("%d failure(s)\n", Failures), Failures;
   }
+  if (argc > 2) {
+    for (int i = 0; i < 3; i++) Say(Lines[i]);
+    Check(!Paste && Closed && Logged("body off: another layer") && !Logged("body on") && !Logged("found"), "another layer has the dialogue already: this one stops");
+    return printf("%d failure(s)\n", Failures), Failures;
+  }
   Say(Lines[0]); Say(Lines[1]);
+  Check(EngineBody::Owner == std::string("keptglyphs") && !EngineBody::Take("gdi"), "from here on no other layer takes this game");
   Check(MeguLitGdiHide::Kept > 0 && Learns, "characters came up again without being rasterised: their callers are watched");
   Check(Paste && Paste->at == (DWORD)(uintptr_t)&PasteAt && Place.x == 1 && Place.y == 2 && Place.size >= 19 && Place.size <= 24, "the paste, its place and its size are found by what they do to the picture");
   Rest(); Gate *const paste = Paste;

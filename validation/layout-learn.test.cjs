@@ -308,7 +308,7 @@ test('glyphs drawn on the frame are a screen position: the picture is not calibr
 const started = input => Profiles.profileFor({exe: 'C:/x/none.exe', ...input}).placement;
 const OWN_PLACES = ['kirikiri', 'rpgmaker', 'tyrano', 'unity', 'utage', 'naninovel', 'yuris', 'catsystem2'];
 /* the engine side says when it found this build's own text layout (input.layoutReady); a build it does not know is calibrated like any other */
-const SAYS_READY = ['nscripter', 'renpy', 'rgss', 'reallive', 'siglus', 'bgi', 'majiro', 'mages', 'softpal', 'advhd', 'fvp', 'malie', 'nexas', 'wolf', 'livemaker', 'dxlib', 'cmvs', 'ddsystem', 'lightvn','horkeye','med','qlie','luca','silky','rugp','keptglyphs'];
+const SAYS_READY = ['nscripter', 'renpy', 'rgss', 'reallive', 'siglus', 'bgi', 'majiro', 'mages', 'softpal', 'advhd', 'fvp', 'malie', 'nexas', 'wolf', 'livemaker', 'dxlib', 'cmvs', 'ddsystem', 'lightvn','horkeye','med','qlie','luca','silky','rugp','gdi','keptglyphs'];
 test('a game nobody calibrated starts with it, unless its engine reports where a line is; a calibrated game is as before', () => {
   for (const engine of ['qlie', 'nitroplus', undefined]) assert.equal(started({engine}).calibrateThenHide, true, engine || 'an unknown engine');
   for (const engine of OWN_PLACES) assert.equal(started({engine}).calibrateThenHide, false, engine);
@@ -534,11 +534,21 @@ test('a hidden line nobody has read off the picture yet is drawn after a moment,
   t.mock.timers.enable({apis: ['setTimeout']});
   const r = rig(); r.game(LINES[0]); r.game(LINES[1]);
   for (const [k, text] of [LINES[2], LINES[3], LINES[4]].entries()) {
-    r.hook.state = {...r.hook.state, hookSequence: 9 + k}; r.hook.layoutLine(text); assert.equal(r.aside(), true);
+    r.hook.state = {...r.hook.state, hookSequence: 9 + k}; r.hook.writeback = {serial: r.hook.serial, replaced: true, text}; r.hook.layoutLine(text); assert.equal(r.aside(), true);
     t.mock.timers.tick(1500);
     assert.equal(r.aside(), false, 'one whole line is on the screen'); assert.equal(r.placed().at(-1)?.text, text);
   }
   r.hook.layoutRows(reading(LINES[4])); assert.equal(r.aside(), true, 'the hide did not reach it: the game\'s line alone');
+});
+
+/* 3days（三天） 2026-12-25: the hide did not reach the game's text, no picture had said so yet, and the Japanese stood there twice */
+test('a line no layer left out is not drawn before the picture says it is gone', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const r = rig(); r.game(LINES[0]); r.game(LINES[1]); const before = r.placed().length;
+  r.hook.state = {...r.hook.state, hookSequence: 9, hookSource: LINES[2]}; r.hook.layoutLine(LINES[2]); assert.equal(r.aside(), true);
+  t.mock.timers.tick(5000);
+  assert.equal(r.aside(), true, 'the game may be drawing it'); assert.equal(r.placed().length, before);
+  r.hook.layoutNotNeeded('gdi'); assert.equal(r.aside(), true, 'an engine side that begins later says nothing of the line on screen');
 });
 
 /* サクラノ詩 -櫻の森の上を舞う-（樱之诗）, live 2026-12-25 */

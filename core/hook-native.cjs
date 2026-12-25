@@ -68,8 +68,8 @@ const factsOf=(hook,run)=>hook.runFacts?.get(run)||{};
 const readyMissing=(p,f)=>{if(!f.ready||p?.engine!==f.ready||!Profiles.loadEngine(f.ready)?.uncalibratedReady)return false;const on=String(p.layers||'').split('+');return p.layoutDecides===true||on.includes('engine-uncalibrated')&&!on.includes('engine-uncalibrated-ready');};
 /* settled: the bound game's profile, its engine known (the library's, or the one the hook named), and its exe hash step done: the
    profile was made with its hash, or the step failed (no seed or calibration can know the game by its hash then) */
-function profileSettled(hook){const p=hook.profile,run=targetOf(hook.target),{hash}=factsOf(hook,run);if(!p||!run||hook.profileRun!==run)return false;
- return !!p.engine&&p.engine!=='unknown'&&(hash===''||!!hash&&p.exeSha256===hash);}
+function hashSettled(hook){const p=hook.profile,run=targetOf(hook.target),{hash}=factsOf(hook,run);return !!p&&!!run&&hook.profileRun===run&&(hash===''||!!hash&&p.exeSha256===hash);}
+function profileSettled(hook){const e=hook.profile?.engine;return !!e&&e!=='unknown'&&hashSettled(hook);}
 const SKIP_BURST_GAP_MS=300,SKIP_BURST_SETTLE_MS=400,SKIP_BURST_MAX_HOLD_MS=800;
 const QUOTE_OPEN='「『（(',QUOTE_CLOSE='」』）)';
 function splitSpeaker(raw,known){const s=String(raw||'');const t=s.replace(/^[\s　]+/,'');if(!t)return {name:'',text:s};
@@ -338,7 +338,7 @@ class HookNative{
   const was=this.profile;this.runFact(run,'ready',id);if(this.profile!==was)this.reapplyConfig();}
  /* the result of a run's exe hash step (services/self-check-live.cjs hashStep): the hash, or '' when it could not be made. A failed
     step settles the profile as it is (profileSettled), so HookBridge gets the message that starts KrkrText. */
- exeHashed(key,run){this.runFact(String(run),'hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');}
+ exeHashed(key,run){this.runFact(String(run),'hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');if(Profiles.get(this.profile,'draw.glyphWatch',false)===true)this.drawSync();}
  static runOf(pid,started){return runOf(pid,started);}
  notify(v){
   // Clears and side streams can bypass emitSource. Metadata belongs to
@@ -623,7 +623,7 @@ class HookNative{
    if(m.type==='hookEngineDraw'&&m.engine==='spikechunsoft'){require('./spike-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='reallive'&&!require('./engine-body.cjs').asked(this.profile)){require('./reallive-draw.cjs').receive(this,m.line);return;}
    /* draw.engineBody (native/megulithook/*Body.h): the hidden dialogue's characters at the engine's own places (core/engine-body.cjs) */
-   if(m.type==='hookEngineDraw'&&['bgi','majiro','malie','nexas','reallive','softpal','advhd','fvp','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp','keptglyphs'].includes(m.engine)){require('./engine-body.cjs').receive(this,m.line);return;}
+   if(m.type==='hookEngineDraw'&&['bgi','majiro','malie','nexas','reallive','softpal','advhd','fvp','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp','gdi','keptglyphs'].includes(m.engine)){require('./engine-body.cjs').receive(this,m.line);return;}
    /* engine-draw YU-RIS (native/megulithook/YurisBody.h): the hidden message's characters at the engine's own pens (core/yuris-draw.cjs) */
    if(m.type==='hookEngineDraw'&&m.engine==='cs2'){require('./cs2-plane.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='yuris'){require('./yuris-draw.cjs').receive(this,m.line);return;}
@@ -1314,6 +1314,7 @@ class HookNative{
      (「りかこ」 and a piece of the line) were located as a two-option choice */
   if(this.kemcoOwnsText)return;
   if(EngineLines.past(this,m.text)){this.trace('choice aux skipped: a sentence that was read');return;}
+  if(require('./engine-body.cjs').piece(this,m.text)){this.trace('choice aux skipped: a piece of the line being typed');return;}
   this.lastAuxText={text:String(m.text),at:this.now()};if(this.scriptOptionsAfterLine(m.text))return;
   /* 2026-11-15 (死に逝く君、館に芽吹く憎悪: the side stream's 「X　X　」 frame came 4-25 ms before the dialogue stream's line, was located
      as art text and drawn translated next to the subtitle): a side-stream text waits until the dialogue line of that moment
@@ -1641,6 +1642,7 @@ class HookNative{
      script's text: delivered, hidden, redrawn in place and translated like every other line. Only replacement characters
      and code-page mojibake stay unreadable there. */
   /* user: 「按照剧本来上遮罩防止误杀」 - a line the game's own script holds exactly is its text, whatever it looks like */
+  if(m.sourceName===require('./engine-body.cjs').OWN_STREAM&&typeof m.text==='string')m={...m,text:require('./engine-body.cjs').unfolded(this,m.text)};
   let scripted=false;if(typeof m.text==='string'&&this.originalText){try{const r=this.resolveSource(String(m.text).trim());scripted=!!r&&r.status==='exact';}catch{}}
   const pageParts=this.filterHookRedraws()?this.pageScriptParts(m.text):[];
   const authored=semanticBody||pageParts.length===1||pageParts.length>1&&this.pageNvl();
@@ -1661,7 +1663,10 @@ class HookNative{
   const frame=authored?m.text:require('./language-tracks.cjs').japaneseTrack(LineOnce.stripStageNotes(scriptSource(cleanSource(m.text,name,String(m.sourceCode||''))),this.captionOptions()));
   const stream=String(m.sourceCode||m.sourceName||name||'');this.sourceStream=stream;
   let drawn=frame;
-  if(!authored){
+  /* the engine's own record of its page holds this very text: 「…………」 is four characters, not two drawn twice, and no menu's help either
+     (a game without a known engine: every line of dots was dropped, and the stream given up for one without whole lines) */
+  const onPage=!!require('./engine-body.cjs').current(this,m.text);
+  if(!authored&&!onPage){
    drawn=this.repeats.normalize(stream,frame);
    const rc=require('./ruby-copies.cjs').collapse(drawn);if(rc){this.trace('source ruby copies folded ('+rc.copies+')');/* the readings of the folded copies go to the furigana */for(const pair of LineOnce.collapse(drawn).ruby)if(!ruby.some(q=>q[0]===pair[0]))ruby.push(pair);drawn=rc.text;}
   /* E408 one frame holding the line twice (redraw), collapsed only on same-stream evidence.
@@ -1684,7 +1689,7 @@ class HookNative{
      and was read as a story line, and one line once arrived twice in one piece. Text without any Japanese is menu/help text here, and a line made of
      the same sentence twice is that sentence. */
   /* 2026-11-19 (ファタモルガーナの館 live: 「館がある」 read from the picture went back to the art path and was shown nowhere with artText off) a line the art scan read is already a card: it is shown as it is */
-  if(this.flowPage&&m.origin!=='ocr'){if(!this.flowStory(text)){
+  if(this.flowPage&&m.origin!=='ocr'&&!onPage){if(!this.flowStory(text)){
     /* E532 (user: ファタモルガーナの館 opening 「館がある」「聖なるかな」 stayed Japanese only): a short Japanese card with no sentence stop is
        opening/title-card text, not menu help. It goes to the art path (located on the picture, translated in the original's style)
        and the selected stream stays: switching on every card made the streams flip every 2 s and resend the story line. */
@@ -2124,7 +2129,7 @@ class HookNative{
      Latin with katakana ruby) falls through to the layout test instead of being dropped. The hint test sees the indent. */
   try{const r=this.originalText?this.resolveSource(t):null;if(r&&(r.status&&r.status!=='none'||r.method==='untranslated'))return true;}catch{}
   return /^[\u3000「『“（(]/.test(String(text||''))||/[。！？!?…」』”）)―]$/.test(t);}
- flowStreamCheck(now=false){if(!this.flowPage||!this.process)return false;const threads=this.state.hookThreads||[],cur=threads.find(t=>t.selected);if(!cur||!now&&(!cur.sample||this.flowStory(cur.sample)))return false;
+ flowStreamCheck(now=false){if(!this.flowPage||!this.process)return false;const threads=this.state.hookThreads||[],cur=threads.find(t=>t.selected);if(!cur||cur.name===require('./engine-body.cjs').OWN_STREAM||!now&&(!cur.sample||this.flowStory(cur.sample)))return false;
   const next=threads.filter(t=>t.id!==cur.id&&t.sample&&this.flowStory(t.sample)).sort((a,b)=>(b.embeddable===true)-(a.embeddable===true))[0];if(!next)return false;
   if(this.flowSwitchAt&&this.now()-this.flowSwitchAt<2000)return false;this.flowSwitchAt=this.now();this.trace('flow page: selected stream carries menu/help text, switching to '+next.id);this.select(next.id);return true;}
  /* E350 (user, WoH: hovering the top control bar filled the page with its tooltips, run together). Control hints are short
@@ -2314,6 +2319,8 @@ class HookNative{
   let same=0;for(let i=0;i+1<read.length;i++)if(line.includes(read.slice(i,i+2)))same++;
   return same*2>=read.length-1;
  }
+ /* a layer says that the game did not get to draw this line */
+ leftOut(text){return this.skippedAtSource()||this.originalBlank(text);}
  /* the bridge answered this very line with blanks, however the switch stands by now */
  originalBlank(text){const r=this.writeback;return !!r&&r.serial===this.serial&&r.replaced===true&&r.text===cleanSource(text).replace(/\s+/g,'');}
  layoutPlaced(placed,client){
@@ -2362,9 +2369,10 @@ class HookNative{
   const over=!this.lineHidden&&!this.handedBack&&this.preferences?.hookHide!==false?learn.over(text,client):null;
   this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false,!!over);
   /* 2026-12-24 (LOOPERS: a picture takes 0.6 s there, and to see that a line is not on it took ten seconds; the player clicked on, and twelve
-     lines were neither the game's nor the reader's): at any time one whole line is on the screen, so the wait for the picture has an end */
+     lines were neither the game's nor the reader's): at any time one whole line is on the screen, so the wait for the picture has an end, where a layer says it left this line out.
+     No layer says so: the line may well be the game's own (3days（三天）: both stood there on top of each other), and only the picture tells */
   clearTimeout(this.layoutHeldTimer);
-  if(placed?.hold===true){const run=this.identity;this.layoutHeldTimer=setTimeout(()=>{if(this.identity===run&&this.layoutLearn===learn)this.layoutDraw(learn.overdue());},HELD_MS);this.layoutHeldTimer.unref?.();}
+  if(placed?.hold===true){const run=this.identity;this.layoutHeldTimer=setTimeout(()=>{if(this.identity===run&&this.layoutLearn===learn&&this.leftOut(text))this.layoutDraw(learn.overdue());},HELD_MS);this.layoutHeldTimer.unref?.();}
   if(placed?.cells||over)this.layoutPlaced(placed?.cells?placed:over,client);
   /* an engine that adds to a page with a message of its own (BGI \x05, 0.4 s later): the hide does not come back on between the two, or the
      game would draw the first half and the second would be on nobody's screen */
@@ -2394,7 +2402,10 @@ class HookNative{
  layoutNotNeeded(layer){
   if(require('./engine-body.cjs').ENGINES.has(layer))this.layoutFound(layer);
   if(this.layoutOther||this.profile?.placement?.calibrateThenHide!==true)return;
-  const before=this.layoutLearn?this.layoutLearn.waits:false;this.layoutOther=layer;if(this.layoutLearn?.held)this.layoutHold(false);
+  const before=this.layoutLearn?this.layoutLearn.waits:false;this.layoutOther=layer;
+  /* a line still waiting for its picture: what is reported of the line itself decides from here on; an engine side that only says it is ready reports the
+     lines after it, so that line stays the game's unless it was left out */
+  if(this.layoutLearn?.held&&(!require('./engine-body.cjs').ENGINES.has(layer)||this.leftOut(this.state?.hookSource)))this.layoutHold(false);
   if(this.layoutLearn){this.trace('layout: the '+layer+' layer reports where this game\'s characters are; not calibrated from the picture');try{this.layoutRead?.(null);}catch{}this.layoutLearn=null;}
   if(before&&this.preferences&&this.windowState)this.configure(this.preferences,this.windowState);
  }
@@ -2912,13 +2923,15 @@ class HookNative{
    if(this.process)this.send({type:'profile',...this.bridgeProfile()});
   }
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
-  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.guestNames===true||cfg.embedAll===true||cfg.renpyNameHide||cfg.renpyChoiceHide||cfg.renpyBacklog||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.majiroRows>0||cfg.cmvsMessage===true||cfg.cmvsBacklog===true||cfg.softpalMessage===true||cfg.aliceText===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityLines===true||cfg.rgssLines===true||cfg.unityBacklog===true||cfg.unityChoiceHide===true||cfg.unityNameHide===true||(cfg.unityComponents||[]).length>0||cfg.nscripterText===true||cfg.n2systemText===true||cfg.hideNames===true||cfg.krkrLinkHide===true||cfg.backlogSignal===true||cfg.cs2Plane===true||cfg.yurisMessage===true||cfg.yurisName===true||cfg.yurisChoice===true||cfg.yurisBacklog===true||cfg.realliveBacklog===true||cfg.sourceHide>0||cfg.engineBodyWaits===true||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length||cfg.yuzuUnity===true||(cfg.yuzuMethods||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
+  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.guestNames===true||cfg.embedAll===true||cfg.renpyNameHide||cfg.renpyChoiceHide||cfg.renpyBacklog||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.majiroRows>0||cfg.cmvsMessage===true||cfg.cmvsBacklog===true||cfg.softpalMessage===true||cfg.aliceText===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityLines===true||cfg.rgssLines===true||cfg.unityBacklog===true||cfg.unityChoiceHide===true||cfg.unityNameHide===true||(cfg.unityComponents||[]).length>0||cfg.nscripterText===true||cfg.n2systemText===true||cfg.hideNames===true||cfg.krkrLinkHide===true||cfg.backlogSignal===true||cfg.cs2Plane===true||cfg.yurisMessage===true||cfg.yurisName===true||cfg.yurisChoice===true||cfg.yurisBacklog===true||cfg.realliveBacklog===true||cfg.sourceHide>0||cfg.engineBodyWaits===true||cfg.glyphWatch===true||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length||cfg.yuzuUnity===true||(cfg.yuzuMethods||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable')?.catch?.(()=>{});}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one control file per game process (KiriKiri, Ren'Py and the native readers) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */
  /* draw.sourceHide (the engine leaves a role's glyphs undrawn at its own glyph function) follows the hide itself: only while MeguLit hides the game's
     text (this.enabled: bound, 隐藏游戏原文 on, no calibration baseline) does the control file ask for it; read mode and a paused hide get the game's own glyphs */
  engineDrawProfile(){let p=this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile;
+  /* a seed or a calibration may still come in with the exe's hash: nothing is changed in the game before */
+  if(Profiles.get(p,'draw.glyphWatch',false)===true&&!hashSettled(this))p=Profiles.apply(p,{draw:{glyphWatch:false}},'exe-unknown-yet');
   const want=Profiles.get(p,'draw.sourceHide',0);
   if(want>0){const mask=this.sourceHideWanted(p);this.sourceHideSent=mask;if(mask!==want)p=Profiles.apply(p,{draw:{sourceHide:mask}},'source-hide-limited');
    /* the first line after the skip key can reach the engine before the engine has read that the hide is on again: it is then the game's to draw,

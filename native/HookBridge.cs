@@ -2482,11 +2482,21 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  /* Streams with whole-line callbacks can place glyphs at 30 ms. A run of regularly spaced single
     Japanese characters indicates that the native host is flushing between typewriter steps. */
  sealed class TypewriterCadence {
-  int count, minGap, maxGap;
+  int count, minGap, maxGap, pairs;
   long last;
-  public void Reset(){count=0;}
+  public void Reset(){count=0;pairs=0;}
+  /* 2026-12-25 (a game of no known engine, blind test: 「…かき回される。」 was read as 「。。」): GDI is asked twice for every character, once for its
+     size and once for its picture, so a flush between two typewriter steps holds one to a few characters, each of them doubled. No whole
+     line comes in four such pieces in a row. */
+  static bool Doubled(string text){
+   if(text.Length<2||text.Length>32||text.Length%2!=0||!Regex.IsMatch(text,"[ぁ-ヿ㐀-鿿、。！？「」…]"))return false;
+   for(int i=0;i<text.Length;i+=2)if(text[i]!=text[i+1])return false;
+   return true;
+  }
   public bool Observe(string text,long now){
    text=text.Trim();
+   if(Doubled(text)){long pause=now-last;last=now;count=0;pairs=pairs==0||pause>250?1:pairs+1;return pairs>=4;}
+   pairs=0;
    if(text.Length!=1 || !Regex.IsMatch(text,@"^[ぁ-ヿ㐀-鿿｡-ﾟ、。！？「」…]$")){Reset();return false;}
    long gap=now-last;
    last=now;
@@ -2555,6 +2565,9 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    if(wholeLine.cadence.Observe(line,tick)||ReaderFlushDelay(wholeLine,true,false)!=30)return false;
    tick+=94;
   }
+  {var typed=new Candidate{name="MultiByteToWideChar"}.cadence;long at=100;int learned=0;
+   foreach(string piece in new[]{"深深","いい","ままどど","ろろみみをを"}){at+=60;if(typed.Observe(piece,at))learned++;}
+   if(learned!=1||!typed.Observe("打打",at+60)||typed.Observe("今日はいい天気。",at+120)||typed.Observe("はは",at+180)||typed.Observe("……",at+1200)||typed.Observe("「「",at+2400)||typed.Observe("。。",at+3600))return false;}
   var cadence=unknown.cadence;
   if(cadence.Observe("社",100)||cadence.Observe("会",130)||cadence.Observe("待",330)||
      cadence.Observe("長い行",422)||cadence.Observe("社",516)||cadence.Observe("会",610)||
@@ -3410,9 +3423,9 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     // draw.engineBody (core/engine-body.cjs): the hidden dialogue's characters, readings and page end; the observation rows (run=) stay diagnostics
     // a game the library names no engine for: its exe is on DxLib alone (native/megulithook/DxLibBody.h), known once it runs
     if(s=="ToMe_DRAWRUN engine=dxlib found")return new{type="hookEnginePackage",engine="dxlib"};
-    if(s=="ToMe_DRAWRUN engine=lightvn found")return new{type="hookEnginePackage",engine="lightvn"};if(s=="ToMe_DRAWRUN engine=horkeye found")return new{type="hookEnginePackage",engine="horkeye"};if(s=="ToMe_DRAWRUN engine=med found")return new{type="hookEnginePackage",engine="med"};if(s=="ToMe_DRAWRUN engine=qlie found")return new{type="hookEnginePackage",engine="qlie"};if(s=="ToMe_DRAWRUN engine=luca found")return new{type="hookEnginePackage",engine="luca"};if(s=="ToMe_DRAWRUN engine=silky found")return new{type="hookEnginePackage",engine="silky"};if(s=="ToMe_DRAWRUN engine=keptglyphs found")return new{type="hookEnginePackage",engine="keptglyphs"};
+    if(s=="ToMe_DRAWRUN engine=lightvn found")return new{type="hookEnginePackage",engine="lightvn"};if(s=="ToMe_DRAWRUN engine=horkeye found")return new{type="hookEnginePackage",engine="horkeye"};if(s=="ToMe_DRAWRUN engine=med found")return new{type="hookEnginePackage",engine="med"};if(s=="ToMe_DRAWRUN engine=qlie found")return new{type="hookEnginePackage",engine="qlie"};if(s=="ToMe_DRAWRUN engine=luca found")return new{type="hookEnginePackage",engine="luca"};if(s=="ToMe_DRAWRUN engine=silky found")return new{type="hookEnginePackage",engine="silky"};if(s=="ToMe_DRAWRUN engine=gdi found")return new{type="hookEnginePackage",engine="gdi"};if(s=="ToMe_DRAWRUN engine=keptglyphs found")return new{type="hookEnginePackage",engine="keptglyphs"};
     {var ready=Regex.Match(s??"",@"^ToMe_DRAWRUN engine=([a-z]{2,16}) ready(?: stream=own)?$");if(ready.Success)return new{type="hookEngineDraw",engine=ready.Groups[1].Value,line=s};}
-    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas|reallive|softpal|advhd|fvp|nscripter|wolf|livemaker|dxlib|cmvs|ddsystem|lightvn|horkeye|med|qlie|luca|silky|rugp|keptglyphs) (?:body|shown|typing|ruby|cleared|restored|window)=[0-9]");
+    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas|reallive|softpal|advhd|fvp|nscripter|wolf|livemaker|dxlib|cmvs|ddsystem|lightvn|horkeye|med|qlie|luca|silky|rugp|gdi|keptglyphs) (?:body|shown|typing|ruby|cleared|restored|window)=[0-9]");
      if(body.Success)return s.Length<=1000?new{type="hookEngineDraw",engine=body.Groups[1].Value,line=s}:null;}
     // engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): runs, clears, screen origins and choice items go to the kernel as they are
     // (core/siglus-draw.cjs); the hook's own on / off notes stay diagnostics
@@ -3489,7 +3502,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(Convert.ToString(siglusRun["type"])!="hookEngineDraw"||Convert.ToString(siglusRun["engine"])!="siglus"||Convert.ToString(siglusRun["line"])!="ToMe_DRAWRUN engine=siglus clear id=16b77234"||
      EngineInfo("ToMe_DRAWRUN engine=siglus on: push e54a00")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus off: no bracket check")!=null||EngineInfo("ToMe_DRAWRUN engine=siglus sel gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin gone id=1")==null||EngineInfo("ToMe_DRAWRUN engine=siglus origin id=1 ox=2 oy=3")==null||
      EngineInfo("ToMe_DRAWRUN engine=siglus run=1 role=line "+new string('a',1000))!=null)return false;
-  foreach(string engine in new[]{"bgi","majiro","malie","nexas","reallive","softpal","advhd","fvp","nscripter","wolf","livemaker","dxlib","cmvs","ddsystem","lightvn","horkeye","med","qlie","luca","silky","rugp","keptglyphs"}){
+  foreach(string engine in new[]{"bgi","majiro","malie","nexas","reallive","softpal","advhd","fvp","nscripter","wolf","livemaker","dxlib","cmvs","ddsystem","lightvn","horkeye","med","qlie","luca","silky","rugp","gdi","keptglyphs"}){
    string row="ToMe_DRAWRUN engine="+engine+" body=3 at=0 canvas=1280,720 size=27 color=ffffffff pen=238,520,25;263,520,25 text=ドア";
    var run=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(row)));
    if(Convert.ToString(run["type"])!="hookEngineDraw"||Convert.ToString(run["engine"])!=engine||Convert.ToString(run["line"])!=row||
@@ -3507,10 +3520,10 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     RealLiveDialogue=0;ProfileBodyStream="";LearnRealLiveDialogue(hit,SourceHideStream(hit));if(RealLiveDialogue!=0)return false;
    }finally{RealLiveDialogue=site;RealLiveLearned=0;}
   }finally{ProfileBodyStream=was;Selected=sel;}}
-  foreach(string ready in new[]{"bgi","majiro","siglus","mages","malie","nexas","reallive","softpal","advhd","fvp","nscripter","wolf","livemaker","dxlib","cmvs","ddsystem","lightvn","horkeye","med","qlie","luca","silky","rugp","keptglyphs"}){var said=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine="+ready+" ready")));
+  foreach(string ready in new[]{"bgi","majiro","siglus","mages","malie","nexas","reallive","softpal","advhd","fvp","nscripter","wolf","livemaker","dxlib","cmvs","ddsystem","lightvn","horkeye","med","qlie","luca","silky","rugp","gdi","keptglyphs"}){var said=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine="+ready+" ready")));
    if(said==null||Convert.ToString(said["type"])!="hookEngineDraw"||Convert.ToString(said["engine"])!=ready||Convert.ToString(said["line"])!="ToMe_DRAWRUN engine="+ready+" ready")return false;}
   if(EngineInfo("ToMe_DRAWRUN engine=bgi ready ")!=null||EngineInfo("ToMe_DRAWRUN engine=reallive ready stream=own")==null)return false;
-  {var found=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=dxlib found")));if(found==null||Convert.ToString(found["type"])!="hookEnginePackage"||Convert.ToString(found["engine"])!="dxlib"||EngineInfo("ToMe_DRAWRUN engine=lightvn found")==null||EngineInfo("ToMe_DRAWRUN engine=horkeye found")==null||EngineInfo("ToMe_DRAWRUN engine=med found")==null||EngineInfo("ToMe_DRAWRUN engine=qlie found")==null||EngineInfo("ToMe_DRAWRUN engine=luca found")==null||EngineInfo("ToMe_DRAWRUN engine=silky found")==null||EngineInfo("ToMe_DRAWRUN engine=keptglyphs found")==null||EngineInfo("ToMe_DRAWRUN engine=wolf found")!=null)return false;}
+  {var found=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=dxlib found")));if(found==null||Convert.ToString(found["type"])!="hookEnginePackage"||Convert.ToString(found["engine"])!="dxlib"||EngineInfo("ToMe_DRAWRUN engine=lightvn found")==null||EngineInfo("ToMe_DRAWRUN engine=horkeye found")==null||EngineInfo("ToMe_DRAWRUN engine=med found")==null||EngineInfo("ToMe_DRAWRUN engine=qlie found")==null||EngineInfo("ToMe_DRAWRUN engine=luca found")==null||EngineInfo("ToMe_DRAWRUN engine=silky found")==null||EngineInfo("ToMe_DRAWRUN engine=gdi found")==null||EngineInfo("ToMe_DRAWRUN engine=keptglyphs found")==null||EngineInfo("ToMe_DRAWRUN engine=wolf found")!=null)return false;}
   var mages=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=mages ev=clear page=0 seq=1")));
   if(Convert.ToString(mages["type"])!="hookEngineDraw"||Convert.ToString(mages["line"])!="ToMe_DRAWRUN engine=mages ev=clear page=0 seq=1"||EngineInfo("ToMe_DRAWRUN engine=yuris run=1")!=null)return false;
   string yurisBody="ToMe_DRAWRUN engine=yuris body=3 at=0 layer=1a2b3c size=20,21 canvas=800,600 pen=62,484;83,484 text=ドア";

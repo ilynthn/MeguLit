@@ -260,12 +260,14 @@ static bool Enter(int index, DWORD *slot, DWORD self) {
   }
   Calls.push_back(std::move(k)); return true;
 }
+static void Failed(const char *why);
 static void Learn(const Call &k) {
   Gate &g = *k.gate; Sample s = k.what; memcpy(s.a, k.a, sizeof s.a); s.ink = {LONG_MAX, LONG_MAX, -1, -1};
   Changed(k, [&](long x, long y, DWORD, DWORD) { s.ink = {(std::min)(s.ink.left, x), (std::min)(s.ink.top, y), (std::max)(s.ink.right, x + 1), (std::max)(s.ink.bottom, y + 1)}; });
   if (s.ink.right < 0) { g.dib++; return; }
   if (k.outs != Outs || s.ink.right - s.ink.left > 128 || s.ink.bottom - s.ink.top > 128) return; // rasterised in this call
   g.samples.push_back(s); if (!Solve(&g, k.on.h)) return;
+  if (!EngineBody::Take(Name)) { Failed("another layer has the dialogue"); return; }
   Paste = &g; Late = true; Msg::Log("ToMe_DRAWRUN engine=%s body on: paste %x canvas %dx%dx%d x=%d y=%d size=%d", Name, g.at, k.on.w, k.on.h, k.on.unit * 8, Place.x, Place.y, Place.size);
 }
 // a thin letter has no pixel of the full colour: it is the colour of the one before it
@@ -385,7 +387,8 @@ static volatile LONG Named = 0;
 static DWORD WINAPI Watch(void *) {
   DWORD looked = 0; bool asked = false;
   for (;; Sleep(Paste ? 15 : 100)) {
-    if (Closed) { if (Paper.off && !Cells.empty()) { __try { Turn(); } __except (EXCEPTION_EXECUTE_HANDLER) {} } return 0; }
+    if (!Paste && !Closed && EngineBody::Others(Name)) Failed("another layer has the dialogue");
+    if (Closed) { if (!Paste) Rest(); if (Paper.off && !Cells.empty()) { __try { Turn(); } __except (EXCEPTION_EXECUTE_HANDLER) {} } return 0; }
     if (!Learns && Repeated && !EngineBody::ReadySaid) Install(); // an engine whose own layer has the text needs none of this
 #ifdef DIRECT_MOUSE_HOOK
     if (Learns) DirectMouse::Arm(); // games of these years read the mouse through DirectInput: a click on a word turned the page as well

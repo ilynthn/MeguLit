@@ -21,12 +21,12 @@
      ToMe_DRAWRUN engine=<e> ready [stream=own]         the text layout of this build was found, said once a connection; own: its line comes
                                                         from the observer's stream too */
 const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs');
-const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp','keptglyphs']);
+const ENGINES=new Set(['siglus','bgi','majiro','mages','reallive','softpal','advhd','fvp','malie','nexas','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp','keptglyphs','gdi']);
 /* the observers that read the message window themselves (native/megulithook/WolfBody.h, LiveMakerBody.h, DxLibBody.h, DDSystemBody.h, MalieBody.h, NexasBody.h, CmvsBody.h, RugpBody.h) and the stream they
    write its text to (BodyStream.h): with it there, the engine's other text hooks only repeat or cut up the same line. An engine whose
    builds differ in this (RealLive: RealliveMaxBody.h) says so when it is ready, `ready stream=own` */
 const OWN_STREAM='MeguLitBody';
-const ownStream=(profile,h)=>asked(profile)&&profile.hide?.drawsHidden===true&&
+const ownStream=(profile,h)=>asked(profile)&&(profile.hide?.drawsHidden===true||Profiles.loadEngine(profile.engine).streamFirst===true)&&/* streamFirst: the engine is only named once its stream is there */
  (Profiles.loadEngine(profile.engine).bodyStream===OWN_STREAM||h?.engineLayout?.own===true&&h.engineLayout.engine===profile.engine&&h.engineLayout.pid===(h.gamePid?.()||0));
 const MAX_CELLS=2000;/* of one record; a longer message goes on as another line of the page */
 /* the profile asks for it: the engine's dialogue left undrawn at the source, its places reported */
@@ -84,7 +84,8 @@ function emOf(s,cells){
  return s.ems?.get(high)||0;
 }
 /* the same size for a row of which only the first characters are there: too few to say a new size, so nothing is noted */
-function knownEm(s,cells){
+function knownEm(s,cells,exact=false){
+ if(exact)return middle(cells.map(c=>c.rect[3]));
  const was=s.ems?.get(middle(cells.map(c=>c.rect[3])))||0,wide=cells.filter(c=>WIDE.test(c.ch)).map(c=>c.rect[2]);
  return was&&(!wide.length||Math.abs(middle(wide)-was)<=was*SAME_EM)?was:0;
 }
@@ -188,6 +189,20 @@ function current(h,text){
  const m=s.message&&!(s.typing?.key>s.message.key)?s.message:s.typing,bare=t=>String(t||'').replace(/[\s\u3000]+/g,'');
  return m&&bare(m.cells.map(c=>c.ch).join(''))===bare(text)?m:null;
 }
+/* the hook folds a text of one character repeated (「…………」) to that character before it is handed over: the message the engine has just put on
+   the page says how many there were */
+function unfolded(h,text){
+ const m=allowed(h)&&h.engineBody?.message,line=m?m.cells.map(c=>c.ch).join('').replace(/[\s\u3000]+/g,''):'',chars=[...new Set(String(text||'').replace(/[\s\u3000]+/g,''))];
+ return chars.length===1&&line.length>[...text].length&&[...line].every(c=>c===chars[0])?line:text;
+}
+/* a piece of the line the game is still typing, from a stream that has no whole lines (the system's text conversion: 「幸福が永遠に続けと、」, each
+   character twice from the glyph calls): the sentence is not said yet, so nothing else knows that it is one, and it was looked for as an option */
+function piece(h,text){
+ const s=h.engineBody,t=s?.typing;if(!t||!allowed(h)||s.message?.key>=t.key)return false;
+ const line=t.cells.map(c=>c.ch).filter(c=>c.trim()).join(''),want=[...String(text||'').replace(/\s+/g,'')];
+ const once=want.length%2===0&&want.every((c,i)=>i%2?c===want[i-1]:true)?want.filter((c,i)=>i%2===0).join(''):'';
+ return !!want.length&&(line.includes(want.join(''))||!!once&&line.includes(once));
+}
 /* A fast skip can end on a line the text stream never hands over (素晴らしき日々: the last lines before a choice). The engine's own record says
    which message is on the page: once the skip key is up and it has stood there without its line, it is delivered from the record */
 const UNSAID_MS=700,letters=t=>String(t||'').replace(/[^\p{L}\p{N}]/gu,'');
@@ -245,7 +260,7 @@ function reset(h){if(h.engineBodyAway!==undefined)textWindow(h,h.engineBodyAway,
    with: those say it again (no engine) when they have it */
 const PLACES={siglus:h=>require('./siglus-draw.cjs').canPlace(h),mages:h=>require('./mages-draw.cjs').confirmed(h)};
 function ready(h,engine,own=false){
- if(engine==='keptglyphs'&&h.profile?.engine!==engine)return;/* a game with an engine file of its own stays that engine's: KeptGlyphs.h knows no engine */
+ if((engine==='keptglyphs'||engine==='gdi')&&h.profile?.engine!==engine)return;/* a game with an engine file of its own stays that engine's: KeptGlyphs.h and GdiGlyphBody.h know no engine; of the two, the one named first */
  const pid=h.gamePid?.()||0;
  if(engine)h.engineLayout={pid,engine,own};
  const e=h.engineLayout?.pid===pid?h.engineLayout.engine:'';
@@ -285,4 +300,4 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,turned,unsaid,reset};
+module.exports={whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,piece,unfolded,turned,unsaid,reset};

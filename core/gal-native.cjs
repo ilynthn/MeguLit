@@ -496,7 +496,7 @@ class GalNative {
     if(m.bound===false||m.type==='gameClosed'){this.hooks.pageOver=false;this.backlogObserver=null;this.recoverHiddenScene=false;}
     if(m.type==='bound'||m.bound===false){
       clearTimeout(this.artScanTimer);
-      this.visualFlags={};this.visualPaused=false;this.visualPage=null;
+      this.visualFlags={};this.visualPaused=this.visualCovered=false;this.visualPage=null;
       if(this.controller)this.controller.lastVisualLine=null;
       this.lastCaptureLine=null;boundary=m.bound===true;
     }
@@ -556,14 +556,18 @@ class GalNative {
        2026-12-25 (KiriKiri live, the settings page): so for every engine that says when it cleared its line (core/overlay-placement.cjs enginePage) */
     const lineStands=skip&&!flags.skip&&!flags.burst&&(require('./engine-body.cjs').standing(this.hooks)||this.placement?.enginePage?.()===true);
     const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox||flags.fullscreenMenu);
-    if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||lineStands!==!!this.visualLineStands||hiddenBox!==!!this.visualHiddenBox||pictureScene!==!!this.visualPictureScene||readScene!==!!this.visualReadScene){
+    /* the engine says that its text window is away (core/engine-body.cjs textWindow), whatever else is on the screen: a backlog that writes two
+       names in a row passed for a group of options, and the return of the line for a new scene */
+    const covered=this.hooks?.engineBodyAway!==undefined;
+    if(covered!==!!this.visualCovered||paused!==!!this.visualPaused||skip!==!!this.visualSkip||lineStands!==!!this.visualLineStands||hiddenBox!==!!this.visualHiddenBox||pictureScene!==!!this.visualPictureScene||readScene!==!!this.visualReadScene){
       this.visualPictureScene=pictureScene;
       this.visualReadScene=readScene;
       this.visualHiddenBox=hiddenBox;
       this.visualSkip=skip;
       this.visualLineStands=lineStands;
       this.visualPaused=paused;
-      this.send({type:'visualActivity',paused,skip,...(pictureScene&&{pictureScene:true}),...(readScene&&{readScene:true}),...(hiddenBox&&{hiddenBox:true}),...(lineStands&&{lineStands:true})});
+      this.visualCovered=covered;
+      this.send({type:'visualActivity',paused,skip,...(pictureScene&&{pictureScene:true}),...(readScene&&{readScene:true}),...(hiddenBox&&{hiddenBox:true}),...(covered&&{covered:true}),...(lineStands&&{lineStands:true})});
       clearTimeout(this.artScanTimer);
       if(!paused)boundary=true;
     }
