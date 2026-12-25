@@ -389,6 +389,7 @@ class WebTextPath{
   const wire=this.wire(o);this.onChars(wire);
   /* a page that knows its sentence (RPG Maker's message window, TyranoScript's typing state) reads the line itself */
   const body=!o.role&&!o.ui;if(body&&(o.engine==='rpgm'&&o.text||typeof o.done==='boolean'))this.ownsLine=true;
+  if(body&&o.done===false&&o.hidden&&o.text.trim())this.onTyped?.();
   const feed=connection&&body&&(o.engine==='rpgm'?connection.rpgmSource:connection.webSource);
   if(feed){const rec=require('./text-paths.cjs').parseChars(wire);if(rec)rec.done=o.engine==='rpgm'?o.done!==false:o.done===true;const source=rec&&feed.feed(rec);if(source)this.onSource(source);}}
  /* 2026-12-25 (RPG Maker MV, F5: the last sentence stood on the title screen for as long as it was up): a page that is loaded again takes what

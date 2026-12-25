@@ -252,15 +252,20 @@ internal sealed class ReaderPointerGate {
     }
 
     // Every vertical wheel, told before it is routed: the window under it and its delta (the scene probe, page.coveredByPage).
+    // With the reading layer away there is nothing to route to, and the wheel that closes the page it went away for is told all the same
+    // (2026-12-25: options and line stayed away after the backlog was closed by the wheel).
     internal static Action<IntPtr,int> WheelSeen;
+    static void TellWheel(int message,Mouse mouse){
+        var seen=WheelSeen;if(seen!=null&&message==Wheel)seen(GetAncestor(WindowFromPoint(mouse.Position),2),unchecked((short)(mouse.Data>>16)));
+    }
     bool RouteWheel(int message,Mouse mouse){
+        TellWheel(message,mouse);
         // A click's captured geometry belongs to that gesture. A wheel uses the live surface.
         var context=Current;
         if(context==null||!IsWindowVisible(context.Overlay))return false;
         var point=mouse.Position;
         if(!ScreenToClient(context.Overlay,ref point))return false;
         var under=GetAncestor(WindowFromPoint(mouse.Position),2);
-        var seen=WheelSeen;if(seen!=null&&message==Wheel)seen(under,unchecked((short)(mouse.Data>>16)));
         var foreground=GetAncestor(GetForegroundWindow(),2);
         bool active=context.Game!=IntPtr.Zero&&(foreground==context.Game||foreground==context.Overlay);
         // The card can move before the native window region catches up. Resolve against the live card in that gap.
@@ -431,6 +436,9 @@ internal sealed class ReaderPointerGate {
         if(!DismissOutside(true,false,false,true,true,true)||DismissOutside(false,false,false,true,true,true)||DismissOutside(true,true,false,true,true,true)||
            DismissOutside(true,false,true,false,true,true)||DismissOutside(true,false,false,true,false,true)||DismissOutside(true,false,false,true,true,false))return false;
         {var held=new Gesture();held.Owner=lookup;held.Button=0;held.Dismiss=true;held.End();if(held.Dismiss||held.Owner!=null)return false;}
+        /* the layer is away (no context): the wheel stays the game's, and the scene probe is told of it */
+        {var gate=(ReaderPointerGate)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(ReaderPointerGate));int told=0;var before=WheelSeen;WheelSeen=(under,delta)=>told+=delta;
+         try{var wheel=new Mouse();wheel.Data=0xff880000u;if(gate.Route(Wheel,wheel)||told!=-120||gate.Route(HorizontalWheel,wheel)||told!=-120)return false;}finally{WheelSeen=before;}}
         if(!NeedsWheelHitTest(false,false,true,false,true)||!NeedsWheelHitTest(false,true,false,true,true)||
            !NeedsWheelHitTest(true,false,false,true,true)||NeedsWheelHitTest(false,false,false,true,true)||
            NeedsWheelHitTest(true,true,false,false,true)||NeedsWheelHitTest(true,true,false,true,false))return false;

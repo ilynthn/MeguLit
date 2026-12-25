@@ -109,7 +109,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...sourceHide(Profiles.get(profile,'draw.sourceHide',0)),/* SiglusEngine / RealLive: the engine leaves a role's glyphs undrawn (docs/engine-siglus-embed.md) */
  ...(profile?.draw?.engineBody==='waits'?{engineBodyWaits:true}:{}),/* the hide stands aside for the skip key: the file says body=0 */
  ...(require('./engine-body.cjs').asked(profile)?{engineBody:true,...(profile.engine==='mages'&&profile.draw.unread?{unread:profile.draw.unread}:{})}:{}),
- ...(Profiles.get(profile,'draw.glyphWatch',false)===true?{glyphWatch:true}:{}),...learned(profile?.draw?.learned),/* the native side changes nothing in the program before it reads this (GdiGlyphBody.h) */
+ ...(Profiles.get(profile,'draw.glyphWatch',false)===true?{glyphWatch:true}:{}),...learned(profile?.draw?.learned),/* the native side changes nothing in the program before it reads glyphWatch (GdiGlyphBody.h) */
  ...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null))),
  ...(profile?.engine==='yuzu'&&Profiles.get(profile,'source.yuzuUnitySetters',false)===true?{yuzuUnity:true}:{}),
  ...yuzuMethods(profile?.engine==='yuzu'?Profiles.get(profile,'draw.yuzuGuestMethods',[]):[]),

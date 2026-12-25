@@ -189,7 +189,7 @@ const DOMAINS={
  'draw.unityUiHide':{bool:true},
  'draw.unityLines':{bool:true},
  'draw.rgssLines':{bool:true},
- 'draw.inkIsText':{bool:true},'draw.bodySizeIsFont':{bool:true},'draw.glyphWatch':{bool:true},'draw.webLook':{bool:true,layer:'game'},
+ 'draw.inkIsText':{bool:true},'draw.bodySizeIsFont':{bool:true},'draw.glyphWatch':{bool:true},'draw.fontRemember':{bool:true},'draw.webLook':{bool:true,layer:'game'},
  'draw.unityNameHide':{bool:true},
  'draw.yuzuTextTitles':{titleIds:true},
  'draw.yuzuNameTitles':{titleIds:true},

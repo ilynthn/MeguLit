@@ -133,6 +133,17 @@ test('S31: the scene seen through the box takes no room under the line',{skip:!c
  }finally{await browser.close();}
 });
 
+/* 2026-12-25, a Unity game: its picture is given once in two seconds, and the first line of two rows had none for as long as it was read */
+test('S34: a line that begins where another did has the edge of its box before its own picture',async()=>{
+ const sent=[];let given=0;const p=new OverlayPlacement({send:m=>sent.push(m),picture:async()=>given++?null:GLASS([800,600],578)});p.profile=structuredClone(Profiles.profileFor({engine:'unity'}));
+ p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:800,clientHeight:600}});
+ const say=(line,n,up=0)=>p.hook({type:'hookCharRects',engine:'unity',line,hidden:true,sw:800,sh:600,text:JP.repeat(4).slice(0,n*20),rects:Array.from({length:n*20},(_,i)=>[215+i%20*24,492-up+Math.floor(i/20)*28,24,24])});
+ const last=()=>sent.filter(m=>m.type==='textPlaceDrawn').at(-1);
+ say(1,1);await wait(300);const own=last();assert.ok(own?.frame>=568&&own.frame<=578,JSON.stringify(own));
+ say(2,2);await wait(60);assert.notEqual(last(),own,'told for this line, before its picture');assert.equal(last().frame,own.frame);assert.equal(last().plain,own.frame);
+ const n=sent.length;say(3,1,200);await wait(60);assert.equal(sent.slice(n).filter(m=>m.type==='textPlaceDrawn').length,0,'a line elsewhere has no part in it');p.stop();
+});
+
 /* the reader's page with the line and its translation on it, and where the translation's rows stand */
 async function shown(browser,s,shrink=true){
   const {text,sent,profile}=await kernel(s),[SW,SH]=s.client;
@@ -256,7 +267,7 @@ test('the look round the line asks for a picture of its own',()=>{
  const bridge=fs.readFileSync(path.join(root,'native/GalWindowBridge.cs'),'utf8');
  assert.match(bridge,/around\?CaptureSchedule\.Use\.Around:CaptureSchedule\.Use\.Glyph,\(\)=>around\?GameCapture\.ScheduledPicture/); /* and the picture printed for it is the client area: with the caption in it the edge of the note stood 31 px too low (a Unity game) */
  const capture=fs.readFileSync(path.join(root,'native/GameCapture.cs'),'utf8');
- assert.match(capture,/bool ScheduledPicture\(IntPtr hwnd,Bitmap image\)\{\s*(?:\/\*[\s\S]*?\*\/\s*)?if\(Into\(hwnd,image,3,false\)/);
+ assert.match(capture,/bool ScheduledPicture\(IntPtr hwnd,Bitmap image\)\{\s*(?:\/\*[\s\S]*?\*\/\s*)?(?:\/\*[\s\S]*?\*\/\s*)?(?:Asking=true;try\{)?if\(Into\(hwnd,image,3,false\)/);
 });
 
 /* 2026-12-25 (S28 live, AdvHD): 48 characters came in three pieces, the first of one row; the picture asked for that row was taken with the second one in it */

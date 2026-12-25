@@ -136,6 +136,12 @@ class OverlayPlacement {
     const top = Math.min(...rects.map(r => r[1])), foot = Math.max(...rects.map(r => r[1] + r[3])), key = [Math.round(top), Math.round(foot), ...this.client, ...(vertical ? [Math.round(Math.min(...rects.map(r => r[0])))] : []), ...(/^\s*[「『（(“"]/.test(text) ? ['said'] : [])].join();
     const known = this.seen || (this.seen = new Map()), had = known.get(key);
     if (had) this.tellDrawn(had);
+    else if (!vertical) {
+      /* 2026-12-25 (a Unity game, its lines on a torn note): the first line of two rows stood 3 s before its own picture came, its translation half under the
+         note. A line that began in the same place told where the box ends, and what is over it. */
+      const same = [...known.values()].reverse().find(n => n.message?.frame > foot + 1 && Math.abs(n.top - top) <= 2 && n.message.client.join() === this.client.join());
+      if (same) this.tellDrawn({ at: 0, top, message: { ...same.message, rects: same.message.rects.filter(r => r[1] + r[3] <= top + 2), plain: same.message.frame, aside: 0 } });
+    }
     /* 2026-12-25 (AdvHD): the line went on into a second row, a place known already, and the picture asked for its first row was taken all the
        same: the second row stood in it as something the game wrote there, and every one-row line had its translation far below for a minute */
     if (this.looking && this.looking !== key) { clearTimeout(this.lookTimer); this.looking = ''; }
@@ -156,7 +162,7 @@ class OverlayPlacement {
       /* 2026-12-25 (an AliceSoft game): under a line that fills the box there is no picture left to tell its edge by; a shorter line in the same box told it */
       if (found && !vertical && !found.frame) { const same = [...known].filter(([k, n]) => n.message?.frame > foot - rects[0][3] * .5 && n.message.frame < foot + rects[0][3] * 1.5 && k.includes(this.client.join(','))).map(([, n]) => n.message.frame); if (same.length) found.frame = Math.max(foot + 1, ...same.slice(0, 1)) * ky; }
       if (known.size >= 12) known.delete(known.keys().next().value);
-      const note = { at: Date.now(), message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
+      const note = { at: Date.now(), top, message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
       known.set(key, note);
       this.why('around:' + key, vertical ? 'around the line: its box begins at ' + note.message.left : found ? 'around the line: ' + found.boxes.length + ' thing(s) written by the game, plain down to ' + note.message.plain + (note.message.frame ? ', the box ends at ' + note.message.frame : '') : 'around the line: too much in the picture to tell');
       this.tellDrawn(note);
@@ -439,6 +445,12 @@ class OverlayPlacement {
     if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() && !require('./engine-body.cjs').asked(this.profile) ||
       require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true) return null;
     return this.current.id !== this.goneId;
+  }
+  /* when the line of an engine that never says that one left was put on its page (ms), 0 for none and for an engine that does say */
+  placedAlone() {
+    const line = this.current;
+    return line && !line.fallback && this.engineSeen === true && this.clears !== true && line.id !== this.goneId && line.id === this.placedId &&
+      require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true ? this.placedAt : 0;
   }
   /* the line is on the game's page now: the engine says so, or it has cleared lines in this game and not this one */
   lineOnPage() {
@@ -801,6 +813,7 @@ class OverlayPlacement {
     }
     const key = JSON.stringify(line);
     if (this.current && key === this.lastKey) return; this.lastKey = key; this.current = line; this.visibleKey = '';
+    if (!line.fallback && line.id !== this.placedId) { this.placedId = line.id; this.placedAt = Date.now(); }
     this.send({ type: 'textPlace', ...line });
     if (!line.fallback) this.placed();
   }
