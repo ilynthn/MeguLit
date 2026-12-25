@@ -28,6 +28,6 @@ test('HookBridge: the read-only stream is remembered, read before the game conne
  const src=read('native/HookBridge.cs');
  assert.match(src,/if\(Selected==""&&\(RememberedRead\(c,text\)\|\|ProfileFirstSentence&&ShortSpoken\(text\)\)\)return true;/);
  assert.ok(src.lastIndexOf('LoadReadMemory();')<src.indexOf('Luna_ConnectProcess(Pid);Emit('));
- assert.match(src,/if\(DialogueLike\(text\)\)RememberRead\(\);/);
+ assert.match(src,/&&DialogueLike\(text\)\)RememberRead\(\);/);
  assert.match(src,/if\(!FirstReadSelfTest\(\)\)\{/);
 });
