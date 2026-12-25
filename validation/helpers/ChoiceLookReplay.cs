@@ -3,6 +3,7 @@ using System;using System.Collections.Generic;using System.Drawing;using System.
 // Compiled with the reader bridge (validation/choice-look.test.cjs).
 //  --groups          one JSON line per screen: which of its text lines are the options (PageLocator.OptionGroup)
 //  --known           where the options of a script are put: the lines on the picture and what was read off some of them
+//  --busy            how long asking for the options keeps the bridge's loop while the detector is reading another picture
 //  --idle <models> <menu.png>   the models are let go when nothing was looked at for a while
 //  --plates <picture> x,y,w,h;...   the plates the options stand on (PageLocator.Plates)
 //  --draw <folder>   game pictures: line.png (a line with a tool bar), menu.png (the same with two painted options), hit.png (one button)
@@ -79,6 +80,13 @@ static class ChoiceLookReplay{
             Func<long,bool,bool,int> count=(copy,line,menu)=>{var m=new PageLocator.Moment();m.Done(new byte[3600]);int n=0;for(long ms=0;ms<10000;n++){var p=new byte[3600];if(menu&&ms>=5000)for(int c=1000;c<1400;c++)p[c]=(byte)Math.Min(200,(ms-5000)/3+20);
                 if(m.Ripe(p,ms)){m.Done(p);m.Settled();}ms+=copy+PageLocator.Pause(ms,line,m.Coming,copy);}return n;};
             Console.WriteLine(count(4,true,false)+" "+count(4,true,true)+" "+count(4,false,false)+" "+count(20,true,false)+" "+count(20,false,false));return 0;}
+        if(a[0]=="--busy"){
+            var gate=typeof(TextDetect).GetField("Gate",BindingFlags.Static|BindingFlags.NonPublic).GetValue(null);
+            var held=new System.Threading.ManualResetEvent(false);var done=new System.Threading.ManualResetEvent(false);
+            new System.Threading.Thread(()=>{lock(gate){held.Set();done.WaitOne(3000);}}){IsBackground=true}.Start();held.WaitOne();
+            var locator=new PageLocator(m=>{});var clock=System.Diagnostics.Stopwatch.StartNew();
+            locator.RequestChoices(new IntPtr(1),new List<string>{"はい","いいえ"},false,true);
+            Console.WriteLine(clock.ElapsedMilliseconds);locator.Dispose();done.Set();return 0;}
         if(a[0]=="--known"){Console.OutputEncoding=System.Text.Encoding.UTF8;
             // four options in a wide-set serif, the tool bar's label under them; then a picture on which only three lines were found
             string rooms="自分の教室へ|体育館へ|高島の教室へ|屋上へ";

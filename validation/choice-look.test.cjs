@@ -128,6 +128,11 @@ test('什么时候去认字：画面不变就不认；菜单出来、站稳了�
   ['still 1','menu 1 21','fade 1 28','petals 7 20 24','blink few']);
 });
 
+test('认字模型正忙着读另一张画面时来了选项：窗口那一头不等它，藏起来的阅读层照样能回来（Light.vn 开头几句对话框空了半分钟）',win,t=>{
+ const b=build(t),ms=Number(b.run(b.make('ChoiceLookReplay','busy.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]),'--busy')[0]);
+ assert.ok(ms<1000,'等了 '+ms+' 毫秒');
+});
+
 test('台词还在时一秒只看四次，菜单出来才加密；点了之后看得密；截一次很慢的游戏少看，截图最多占十二分之一的时间',win,t=>{
  const b=build(t),[still,menu,click,slow,slowClick]=b.run(b.make('ChoiceLookReplay','pace.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]),'--pace')[0].split(' ').map(Number);
  assert.ok(still<=40,'十秒 '+still);assert.ok(menu>still&&menu<=still+16,'菜单出来 '+menu);assert.ok(click>=75&&click<=90,'点了之后 '+click);assert.ok(slow*20<=10000/12&&slowClick*20<=10000/12,slow+' '+slowClick);
