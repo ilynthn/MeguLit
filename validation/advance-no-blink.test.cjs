@@ -119,3 +119,21 @@ slow('清掉的一瞬间才报来点击：照样留到新句',ALONE,[...CLEAR,[2
 for(const [what,m] of Object.entries({'对话框收起':{type:'dialogScene',dialogVisible:false},'引擎说这一页撤了':{hookSource:'',hookSpeaker:'',hookSourceOrigin:'page-retired',hookSourceRuby:[],receivedText:false,hookSequence:3},'游戏自己又画出原文':{type:'textPlace',visible:true,text:TWO},'回想或菜单打开':{type:'artText',menuOpen:true},
  '选项出现':{type:'textPlaceExtra',client:[1088,640],items:[{id:1,kind:'o',text:'はい',rects:at('はい',420)}]}}))
  slow('点了，'+what+'：当帧就收',ALONE,[PRESS,...CLEAR,[90,m]],(lines,say,size)=>{const last=lines.findLast(f=>f.old===size)?.t??0;assert.ok(last>=60&&last<=90+70,'旧句到 '+last+' 毫秒 '+say);});
+
+/* 2026-12-25, about 0.2 s a sentence up to a choice: the text of a sentence the game has already taken away came after the options, and its
+   translation stood under them. A translation goes with its Japanese: one that is off the page is for the log only. */
+const FAST='もう一度だけ振り返った。';
+const OPTIONS=[{type:'textPlaceExtra',client:[1088,640],items:['はい','いいえ'].map((text,i)=>({id:i+1,kind:'o',text,rects:at(text,380+i*50)}))},{hookChoices:{items:['はい','いいえ'].map((text,i)=>({text,x0:200,y0:380+i*50,x1:300,y1:410+i*50})),sw:1088,sh:640}}];
+const passing=(id,text,from,paged)=>[[from,line(id,text,200)],...(paged?[[from+1,page(row(id,text,200))]]:[]),[from+90,gone(id,text)],...(paged?[[from+91,page()]]:[])];
+for(const paged of [true,false])for(const [what,late] of Object.entries({'最后一句':FAST,'再前一句':THREE}))test(`快速点到选项，${what}的文字晚到：只进记录，译文不留在选项下面（${paged?'整页':'单句'}）`,{timeout:60000},async t=>{
+ const before=paged?ALONE:[[0,line('g:2',TWO,200)],[5,source(TWO,2)]];
+ const steps=[PRESS,[20,gone('g:2',TWO)],...(paged?[[21,page()]]:[]),...passing('g:3',THREE,60,paged),...passing('g:4',FAST,200,paged),[330,OPTIONS[0]],[331,OPTIONS[1]],[430,source(late,5)]];
+ const r=await record(t,{profile:profiles.kirikiri(),typewriter:false,before,steps,run:1900});if(!r)return;
+ const say=summary(r.frames);
+ assert.ok(r.frames[0].tr,'前一句的译文在 '+say);
+ assert.deepEqual(r.frames.filter(f=>f.t>400&&f.tr).map(f=>f.t+':'+f.tr),[],'选项下面有译文 '+say);
+});
+test('同样的话又说一遍：这次画在页上，照样有译文',{timeout:60000},async t=>{
+ const r=await record(t,{profile:profiles.kirikiri(),typewriter:false,before:ALONE,steps:[PRESS,[20,gone('g:2',TWO)],[21,page()],[60,source(TWO,3)],[120,line('g:3',TWO,200)],[121,page(row('g:3',TWO,200))]],run:1500});if(!r)return;
+ const say=summary(r.frames);assert.ok(r.frames.at(-1).tr&&r.frames.at(-1).chars.length>=14,say);
+});

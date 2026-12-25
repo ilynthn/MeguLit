@@ -509,7 +509,14 @@
   /* the reader's sentence once the game has moved past it. A game that skips places and clears lines faster than their text comes;
      each of those going must not bring the sentence before them back */
   let retiredLine = '';
-  function pageCleared(text) { goneText = [...String(text || '')].filter(c => !blank(c)).join(''); retireBand(goneText); waits.clear(); orphanWait = null; if (orphans.length) { orphans = []; extraKey = ''; } schedule(); }
+  /* every text the game took off its page, until it is drawn again. Clicked through fast, a sentence's text can come once that sentence and
+     others after it are gone (2026-12-25: up to a choice, and it stood with its translation under the options): it is for the log only */
+  const left = new Set();
+  const inked = text => [...String(text || '')].filter(c => !blank(c)).join('');
+  function leftPage(text) { const t = inked(text); if (!t) return; left.delete(t); left.add(t); if (left.size > 24) left.delete(left.values().next().value); }
+  function backOnPage(text) { const t = inked(text); if (t) for (const p of [...left]) if (t.includes(p)) left.delete(p); }
+  const hasLeft = text => !!text && left.has(text);
+  function pageCleared(text) { leftPage(text); goneText = [...String(text || '')].filter(c => !blank(c)).join(''); retireBand(goneText); waits.clear(); orphanWait = null; if (orphans.length) { orphans = []; extraKey = ''; } schedule(); }
   let orphans = [], orphanWait = null;
   /* 2026-11-21 (owner, ファタモルガーナの館 r30: the choice screen showed its frames and nothing in them): the game draws its options one right
      after the other, each a hidden line of its own; only the last one stayed current for ORPHAN_MS, the others never became orphans. Every
@@ -1630,7 +1637,7 @@
     // A native clear can precede retirement of the reader sentence and its asynchronous translation.
     const cleared = on && page?.engineRows && !page.lines.length && (goneText || page.retiredReader) /* the next line's place empties goneText before its page is here */;
     const reader = cleared ? readerLine() : null;
-    const hideTranslation = !!cleared && (!reader || reader === goneText || reader === page.retiredReader) || takingBack();
+    const hideTranslation = !!cleared && (!reader || reader === goneText || reader === page.retiredReader || hasLeft(reader)) || takingBack();
     document.body.classList.toggle('megulit-cleared-translation', hideTranslation);
     if (!page?.retainedBitmap && b.textPlaceUsesDialogueArea()) {
       const win = target(), text = readerLine(), sentence = win?.querySelector('.sentence-text:not(.megulit-old-line)');
@@ -1658,7 +1665,7 @@
     /* 2026-11-21 (ファタ acceptance 3/9: at each click the reader hid its new line as a "broken copy" and drew the old one in white):
        the game cleared this line (textPlace gone, an engine that reports its clear) and the reader already shows the next one before
        its placement: the cleared line is the anchor only, never matched against the reader's text */
-    if (goneText && [...String(line.text)].filter(c => !blank(c)).join('') === goneText) { document.body.classList.remove('megulit-place-garbled'); if (anchorMode && anchor) { release(true); pin(win, sentence); } return; }
+    if (goneText && [...String(line.text)].filter(c => !blank(c)).join('') === goneText) { document.body.classList.remove('megulit-place-garbled'); const off = readerLine() !== goneText && hasLeft(readerLine()) || extras.items.some(i => i.kind === 'o') && readerLine() === goneText; document.body.classList.toggle('megulit-place-gone', off); if (off) { release(true); return; } if (anchorMode && anchor) { release(true); pin(win, sentence); } return; }
     const tokens = [...sentence.querySelectorAll('.char-token')].filter(t => !t.closest('.megulit-page-lines'));
     const shown = tokens.filter(t => !t.hasAttribute('data-megulit-leading-space') && !blank(t.textContent));
     const readerText = shown.map(t => t.textContent).join(''), placeText = [...line.text].filter(c => !blank(c)).join('');
@@ -1904,7 +1911,7 @@
       retireBand(line.text);
       schedule(); return;
     }
-    if (m?.gone === true) { pageCleared(m.text); return; } if (m && Array.isArray(m.rects) && m.text && [...String(m.text)].filter(c => !blank(c)).join('') !== goneText) goneText = '';
+    if (m?.gone === true) { pageCleared(m.text); return; } if (m && Array.isArray(m.rects) && m.text) backOnPage(m.text); if (m && Array.isArray(m.rects) && m.text && [...String(m.text)].filter(c => !blank(c)).join('') !== goneText) goneText = '';
     const draw = Number.isSafeInteger(m?.sourceToken) ? m.id + '/' + m.sourceToken : undefined;
     if (m?.text && typeof m.read === 'boolean') b.lineReadDrawn?.(m.text, m.read, draw);
     if (m?.text && typeof m.color === 'string') { b.lineColorDrawn?.(m.text, m.color, draw, m.look); if (profileOn('page.lineAhead')) b.lineColorAhead?.(m.text, m.color, m.look); }
@@ -1976,6 +1983,7 @@
       if (had) { pageGone(); dropOld(null); document.getElementById('megulit-page-ahead')?.replaceChildren(); document.body.classList.remove('megulit-place-game-drawn'); }
       schedule(); return;
     }
+    for (const l of m?.lines || []) if (l?.rects?.length) backOnPage(l.text);
     page = Array.isArray(m?.lines) ? {
       awake: m.awake === true, armed: m.armed === true, engineRows: m.engineRows === true, ownRows: m.ownRows === true, retainedBitmap: m.retainedBitmap === true,
       lines: m.lines.filter(l => l && typeof l.text === 'string' && Array.isArray(l.rects)).map(solid),
