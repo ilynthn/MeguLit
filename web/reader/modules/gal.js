@@ -485,7 +485,7 @@
            (the characters on the screen are asked only without them) */
         kanji??=inkOf(style.fontWeight,style.fontFamily,'国花見鬱');kana??=inkOf(400,family,'がじりょぱ');
         const em=baseFont*scaleY,middle=(glyph.top+glyph.bottom)/2,high=middle-kanji.up*em,edge=placed?Math.max(0,bridge.gameArea?.()?.top||0):-Infinity;
-        const row=placed?bridge.placedRowAbove?.(glyph.top,glyph.height,2*kanji.down*em/glyph.height):null,above=row??(previous?previous.center+kanji.down*previous.em:-Infinity),low=Math.max(above,edge);
+        const row=placed?bridge.placedRowAbove?.(glyph.top,glyph.height,2*kanji.down*em/glyph.height,rect.left,rect.right):null,above=row??(previous?previous.center+kanji.down*previous.em:-Infinity),low=Math.max(above,edge);
         const tall=(kana.up+kana.down)*font*scaleY,room=high-low,inkTop=boxTop-(lift+(.5+kana.up)*font)*scaleY;
         /* never the whole room (22 px text on 35 px rows: readings that filled it read as part of the row above): what is left free is mostly
            under the row above. A narrow gap leaves a pixel over the word */

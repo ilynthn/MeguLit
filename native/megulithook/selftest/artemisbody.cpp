@@ -136,6 +136,11 @@ static void LineTests()
   Frames(); Check(Told(L"ToMe_UNITYLINE cells").empty(), "not placed by the engine yet: nothing is said");
   { float x = 0; for (auto c : line.rows[0]->body[0]->body) { c->place[0] = x; x += 30; } }
   Wait(); Check(Told(L"ToMe_UNITYLINE cells").find(L"\t2\t1\t") != std::wstring::npos, "said once it is, as the next page");
+  /* 2026-12-25 (cloud run): a line of a silence alone has no kana, so it was taken for no line at all, and the place it stands in was never said */
+  wire.clear(); line.Clear(); line.laid = true; line.Say("5.1", "\u300c\u2026\u2026\u300d", 4); Wait();
+  Check(Told(L"ToMe_UNITYLINE cells").find(L",2026;") != std::wstring::npos && layers["5.1"] == "0", "a silence on the layer of the lines is a line, with its place");
+  { TextLayer other(300, 700); wire.clear(); other.Say("7.1", "\u300c\u2026\u2026\u300d", 4); Wait(); Check(wire.empty(), "on a layer that never had a line it says nothing"); other.Clear(); }
+  line.Clear(); line.Say("5.1", "\u6b21\u306e\u6587\u3067\u3059\u3002", 6); Wait();
   GameTag fade = {}; fade.attrs["id"] = "5.1"; fade.attrs["param"] = "alpha"; fade.attrs["to"] = "200"; Tween((uintptr_t)&fade); layers["5.1"] = "90"; Frames();
   Check(layers["5.1"] == "0", "a window that fades in stays hidden");
   /* the pointer on a button of the message window: its hint is a sentence, on a layer inside the same window */

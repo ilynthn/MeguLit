@@ -11,7 +11,7 @@ call "%MEGULIT_VS%" -arch=x86 -no_logo >nul 2>nul || exit /b 1
 set "INCLUDE=%MEGULIT_HOOK_TREE%\atl\VC\Tools\MSVC\14.44.35207\atlmfc\include;%INCLUDE%"
 set "LIB=%MEGULIT_HOOK_TREE%\atl\VC\Tools\MSVC\14.44.35207\atlmfc\lib\x86;%LIB%"
 rem GDI hide (MeguLitGdiHide.h): the hook core files changed for it are copied over the upstream tree first
-for %%F in (MeguLitGdiHide.h MeguLitMarks.h MeguLitEmbedWait.h texthook.cc hijackfuns.cc embed_util.cc main.cc veh_hook.cpp hookfinder.cc enginecontrol.cpp) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
+for %%F in (MeguLitGdiHide.h LateModules.h MeguLitMarks.h MeguLitEmbedWait.h texthook.cc hijackfuns.cc embed_util.cc main.cc veh_hook.cpp hookfinder.cc enginecontrol.cpp) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 rem hide.rawBlank (MeguLitBlankMerge.h): texthook.cc and embed_util.cc include it, so it sits next to them
 copy /y "%~dp0MeguLitBlankMerge.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\MeguLitBlankMerge.h" >nul || exit /b 1
 rem per-engine GDI hide switches (MeguLitGdiHideFlags.h), next to MeguLitGdiHide.h (engine32\Ciel.cpp finds it there too: include_directories(.))

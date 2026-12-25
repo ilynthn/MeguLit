@@ -17,7 +17,7 @@
 //    ID2D1RenderTarget::DrawText / DrawTextLayout skip it. Nothing is hidden before a line is pushed, nothing once the
 //    pushes stop (60 s) or OFF arrives; menus and names (other sizes, other characters) are never touched.
 // Lines to HookBridge over \\.\pipe\MeguLitFont-<pid>:
-//   ToMe_FONT src=gdi|gdip|dwrite size=<px> weight=<100..900> chars=<n> face=<face>
+//   ToMe_FONT src=gdi|gdip|dwrite size=<px> weight=<100..900> chars=<n> face=<face>[<tab>drawn=<face>]   drawn: Windows used this font, face is not there
 //   ToMe_FONTFILE kind=mem|file path=<utf-8 path>
 //   ToMe_GLYPHHIDE hit path=ggo|text|gdip|d2d size=<px> seq=<n>        first hidden draw of a line
 //   ToMe_GLYPHHIDE key size=<px> face=<face> | line seq=.. chars=.. placed=.. hidden=.. requested=.. repeat=.. missing=..
@@ -45,6 +45,7 @@
 #include <set>
 #include <algorithm>
 #include "../shared/minhook/include/MinHook.h"
+#include "DrawnFace.h"
 #include "GlyphMatch.h"
 #include "JapaneseWindows.h"
 #include "StartHold.h"
@@ -76,15 +77,21 @@ int CountA(const char *s, int n) { if (!s || n <= 0 || n > 8192) return 0; int k
 // ---- which font draws ----------------------------------------------------------------------------------------------
 struct Face { std::wstring name; int size, weight; };
 std::map<HFONT, Face> AnsiFonts; // fonts created through an A function: their decoded name
-struct Score { std::string src; Face face; long long chars; };
+// drawn: the installed font Windows used instead of face (DrawnFace.h), "" = face itself; reported, never matched against.
+struct Score { std::string src; Face face; long long chars; std::wstring drawn; bool asked; };
 std::vector<Score> Scores; std::string Reported; DWORD LastReport;
-void Count(const char *src, const Face &f, int chars) {
+void Count(const char *src, const Face &f, int chars, HDC dc = NULL) {
  if (chars <= 0 || f.name.empty() || f.name.size() > 63) return;
+ auto find = [&]() -> Score * { for (auto &s : Scores) if (s.src == src && s.face.name == f.name && s.face.size == f.size && s.face.weight == f.weight) return &s; return NULL; };
  EnterCriticalSection(&Gate);
- bool hit = false; for (auto &s : Scores) if (s.src == src && s.face.name == f.name && s.face.size == f.size && s.face.weight == f.weight) { s.chars += chars; hit = true; break; }
- if (!hit && Scores.size() < 64) Scores.push_back({src, f, chars});
- LeaveCriticalSection(&Gate);
+ Score *s = find(); if (!s && Scores.size() < 64) { Scores.push_back({src, f, 0, L"", false}); s = &Scores.back(); }
+ if (s) s->chars += chars; bool ask = s && dc && !s->asked; if (ask) s->asked = true;
+ LeaveCriticalSection(&Gate); if (!ask) return;
+ std::wstring drawn = DrawnFace::Substitute(dc, f.name);
+ EnterCriticalSection(&Gate); if ((s = find())) s->drawn = drawn; LeaveCriticalSection(&Gate);
 }
+// The game loaded a font of its own: a face that was missing may be there now.
+void AskFacesAgain() { EnterCriticalSection(&Gate); for (auto &s : Scores) s.asked = false; LeaveCriticalSection(&Gate); }
 Face FaceOf(HDC dc) {
  Face f{L"", 0, 400}; HFONT font = (HFONT)GetCurrentObject(dc, OBJ_FONT); if (!font) return f;
  LOGFONTW lf{}; if (GetObjectW(font, sizeof lf, &lf)) { f.name = Clean(lf.lfFaceName); f.size = lf.lfHeight < 0 ? -lf.lfHeight : lf.lfHeight; f.weight = lf.lfWeight ? lf.lfWeight : 400; }
@@ -365,8 +372,8 @@ void Report() {
  std::string line; GlyphHide::Key lead; EnterCriticalSection(&Gate);
  const Score *best = NULL; for (auto &s : Scores) if (!best || s.chars > best->chars) best = &s;
  if (best && best->chars >= 30) {
-  line = "ToMe_FONT src=" + best->src + " size=" + std::to_string(best->face.size) + " weight=" + std::to_string(best->face.weight) + " chars=" + std::to_string(best->chars) + " face=" + Utf8(best->face.name);
-  std::string key = best->src + "|" + Utf8(best->face.name) + "|" + std::to_string(best->face.size) + "|" + std::to_string(best->face.weight);
+  line = "ToMe_FONT src=" + best->src + " size=" + std::to_string(best->face.size) + " weight=" + std::to_string(best->face.weight) + " chars=" + std::to_string(best->chars) + " face=" + Utf8(best->face.name) + (best->drawn.empty() ? "" : "\tdrawn=" + Utf8(best->drawn));
+  std::string key = best->src + "|" + Utf8(best->face.name) + "|" + std::to_string(best->face.size) + "|" + std::to_string(best->face.weight) + "|" + Utf8(best->drawn);
   if (key == Reported) line.clear(); else Reported = key;
   lead = KeyOf(best->face);
  }
@@ -470,27 +477,27 @@ BOOL Matched(HDC dc, int x, int y, UINT o, const RECT *r, const std::wstring &te
 std::vector<int> DxOf(const INT *dx, UINT n, UINT o) { return dx ? std::vector<int>(dx, dx + n * ((o & ETO_PDY) ? 2 : 1)) : std::vector<int>(); }
 BOOL WINAPI HExtTextOutW(HDC dc, int x, int y, UINT o, const RECT *r, LPCWSTR s, UINT n, const INT *dx) {
  StartHold::Text();
- if (!(o & ETO_GLYPH_INDEX)) { int k = CountW(s, (int)n); if (k) Count("gdi", FaceOf(dc), k); }
+ if (!(o & ETO_GLYPH_INDEX)) { int k = CountW(s, (int)n); if (k) Count("gdi", FaceOf(dc), k, dc); }
  if (HideOn && s && n && n <= 4096) { const WORD *g = (o & ETO_GLYPH_INDEX) ? (const WORD *)s : NULL; std::wstring text = g ? FromIndices(dc, g, n) : std::wstring(s, n); std::vector<GlyphHide::Served> sv; long seq = 0;
   if (HideText(text, FaceOf(dc), "text", &sv, &seq)) return Matched(dc, x, y, o, r, text, g, n, DxOf(dx, n, o), sv, seq); }
  return OExtTextOutW(dc, x, y, o, r, s, n, dx);
 }
 BOOL WINAPI HExtTextOutA(HDC dc, int x, int y, UINT o, const RECT *r, LPCSTR s, UINT n, const INT *dx) {
  StartHold::Text();
- if (!(o & ETO_GLYPH_INDEX)) { int k = CountA(s, (int)n); if (k) Count("gdi", FaceOf(dc), k); }
+ if (!(o & ETO_GLYPH_INDEX)) { int k = CountA(s, (int)n); if (k) Count("gdi", FaceOf(dc), k, dc); }
  if (HideOn && s && n && n <= 8192) { const WORD *g = (o & ETO_GLYPH_INDEX) ? (const WORD *)s : NULL; std::wstring text = g ? FromIndices(dc, g, n) : GameText(s, (int)n); std::vector<GlyphHide::Served> sv; long seq = 0;
   if (HideText(text, FaceOf(dc), "text", &sv, &seq)) return Matched(dc, x, y, o, r, text, g, n, g ? DxOf(dx, n, o) : WideDx(s, n, dx, (o & ETO_PDY) != 0, text.size()), sv, seq); }
  return OExtTextOutA(dc, x, y, o, r, s, n, dx);
 }
 BOOL WINAPI HTextOutW(HDC dc, int x, int y, LPCWSTR s, int n) {
  StartHold::Text();
- int k = CountW(s, n); if (k) Count("gdi", FaceOf(dc), k);
+ int k = CountW(s, n); if (k) Count("gdi", FaceOf(dc), k, dc);
  if (HideOn && s && n > 0 && n <= 4096) { std::wstring text(s, n); std::vector<GlyphHide::Served> sv; long seq = 0; if (HideText(text, FaceOf(dc), "text", &sv, &seq)) return Matched(dc, x, y, 0, NULL, text, NULL, 0, std::vector<int>(), sv, seq); }
  return OTextOutW(dc, x, y, s, n);
 }
 BOOL WINAPI HTextOutA(HDC dc, int x, int y, LPCSTR s, int n) {
  StartHold::Text();
- int k = CountA(s, n); if (k) Count("gdi", FaceOf(dc), k);
+ int k = CountA(s, n); if (k) Count("gdi", FaceOf(dc), k, dc);
  if (HideOn && s && n > 0 && n <= 8192) { std::wstring text = GameText(s, n); std::vector<GlyphHide::Served> sv; long seq = 0; if (HideText(text, FaceOf(dc), "text", &sv, &seq)) return Matched(dc, x, y, 0, NULL, text, NULL, 0, std::vector<int>(), sv, seq); }
  return OTextOutA(dc, x, y, s, n);
 }
@@ -547,8 +554,8 @@ DWORD WINAPI HGetGlyphOutlineW(HDC dc, UINT c, UINT f, LPGLYPHMETRICS gm, DWORD 
  StartHold::Text();
  GgoKind(c, f);
  bool index = (f & GGO_GLYPH_INDEX) != 0; Face face{L"", 0, 400}; bool known = false;
- if (!index && c < 0x10000 && Japanese((wchar_t)c)) { face = FaceOf(dc); known = true; Count("gdi", face, 1); }
- else if (index && (f & 0x0f) != GGO_METRICS) { face = FaceOf(dc); known = true; Count("gdi", face, 1); } // glyph-index engines: every rasterised glyph ranks its font
+ if (!index && c < 0x10000 && Japanese((wchar_t)c)) { face = FaceOf(dc); known = true; Count("gdi", face, 1, dc); }
+ else if (index && (f & 0x0f) != GGO_METRICS) { face = FaceOf(dc); known = true; Count("gdi", face, 1, dc); } // glyph-index engines: every rasterised glyph ranks its font
  GlyphHide::Served sv; long seq = 0; wchar_t ch = 0;
  bool hide = HideOn && c && c < 0x10000 && HideGlyph(dc, c, index, known ? face : FaceOf(dc), (f & 0x0f) != GGO_METRICS, &sv, &seq, &ch);
  if (!hide) hide = FontBlanked(dc, f, b, n, &sv);
@@ -559,7 +566,7 @@ DWORD WINAPI HGetGlyphOutlineW(HDC dc, UINT c, UINT f, LPGLYPHMETRICS gm, DWORD 
 DWORD WINAPI HGetGlyphOutlineA(HDC dc, UINT c, UINT f, LPGLYPHMETRICS gm, DWORD n, LPVOID b, const MAT2 *m) {
  StartHold::Text();
  GgoKind(c, f);
- bool index = (f & GGO_GLYPH_INDEX) != 0; if ((!index && c > 0x8100) || (index && (f & 0x0f) != GGO_METRICS)) Count("gdi", FaceOf(dc), 1);
+ bool index = (f & GGO_GLYPH_INDEX) != 0; if ((!index && c > 0x8100) || (index && (f & 0x0f) != GGO_METRICS)) Count("gdi", FaceOf(dc), 1, dc);
  bool hide = false; GlyphHide::Served sv; long seq = 0; wchar_t ch = 0;
  if (HideOn && c) { UINT code = c; if (!index) { char bytes[2]; int len = 0; if (c > 0xff) bytes[len++] = (char)(c >> 8); bytes[len++] = (char)(c & 0xff); std::wstring w = GameText(bytes, len); code = w.size() == 1 ? w[0] : 0; }
   hide = code && HideGlyph(dc, code, index, FaceOf(dc), (f & 0x0f) != GGO_METRICS, &sv, &seq, &ch); }
@@ -568,9 +575,9 @@ DWORD WINAPI HGetGlyphOutlineA(HDC dc, UINT c, UINT f, LPGLYPHMETRICS gm, DWORD 
  if (hide && r != GDI_ERROR) r = ServeGlyph(dc, f, gm, b, n, r, sv, seq, ch);
  return r;
 }
-HANDLE WINAPI HAddFontMemResourceEx(PVOID p, DWORD n, PVOID r, DWORD *k) { HANDLE h = OAddFontMemResourceEx(p, n, r, k); if (h) SaveMemory(p, n); return h; }
-int WINAPI HAddFontResourceExW(LPCWSTR f, DWORD fl, PVOID r) { int n = OAddFontResourceExW(f, fl, r); if (n > 0 && f) ReportFile(f); return n; }
-int WINAPI HAddFontResourceExA(LPCSTR f, DWORD fl, PVOID r) { int n = OAddFontResourceExA(f, fl, r); if (n > 0 && f) ReportFile(Ansi(f)); return n; }
+HANDLE WINAPI HAddFontMemResourceEx(PVOID p, DWORD n, PVOID r, DWORD *k) { HANDLE h = OAddFontMemResourceEx(p, n, r, k); if (h) { AskFacesAgain(); SaveMemory(p, n); } return h; }
+int WINAPI HAddFontResourceExW(LPCWSTR f, DWORD fl, PVOID r) { int n = OAddFontResourceExW(f, fl, r); if (n > 0 && f) { AskFacesAgain(); ReportFile(f); } return n; }
+int WINAPI HAddFontResourceExA(LPCSTR f, DWORD fl, PVOID r) { int n = OAddFontResourceExA(f, fl, r); if (n > 0 && f) { AskFacesAgain(); ReportFile(Ansi(f)); } return n; }
 
 // ---- GDI+ ------------------------------------------------------------------------------------------------------------
 typedef int(WINAPI *GPAM)(void *, const void *, INT); GPAM OGdipPrivateAddMemoryFont;

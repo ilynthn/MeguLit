@@ -11,4 +11,5 @@ const uncalibrated={
 };
 /* only once the engine side found this build's text layout (core/profiles/index.cjs) */
 const uncalibratedReady={hide:{preflight:false,drawsHidden:true,glyphTrial:false}};
-module.exports={engine:'softpal',bodyStream:'Pal:1',settings:{source:{scriptSemantics:true}},uncalibrated,uncalibratedReady};
+module.exports={engine:'softpal',bodyStream:'Pal:1',bodySkip:'^Pal(?:Sprite|Font)\\w*$',/* with the message call known: the title's menu comes through these before the first line, and is not one */
+ settings:{source:{scriptSemantics:true}},uncalibrated,uncalibratedReady};

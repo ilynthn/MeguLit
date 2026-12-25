@@ -18,6 +18,19 @@ test('没有种子的 Softpal 游戏：控制文件要求藏正文并上报位�
  assert.equal(h.bridgeProfile().bodyStream,'Pal:1');
 });
 
+/* 第一次开局还没有记住的流：标题菜单先经文字精灵出字，桥把它当成第一句台词，带注音画在画面下方 */
+test('引擎认出正文以后，标题菜单走的文字精灵流不会被当成台词；没认出时照旧可选',()=>{
+ const {HookNative}=require('../core/hook-native.cjs');
+ const skipped=(profile,name)=>{const h=Object.create(HookNative.prototype);h.profile=profile;h.profileInput={};h.state={};return (h.bridgeProfile().autoSelectSkip||[]).some(x=>new RegExp(x).test(name));};
+ const ready=Profiles.profileFor({engine:'softpal',exe:'game.exe',layoutReady:'softpal'});
+ assert.match(ready.layers,/engine-uncalibrated-ready/);
+ for(const name of ['PalSpriteCreateText','PalSpriteCreateTextEx','PalFontDrawText'])assert.equal(skipped(ready,name),true,name);
+ assert.equal(skipped(ready,'Pal'),false,'正文流');
+ assert.equal(skipped(UNSEEDED,'PalSpriteCreateText'),false,'没认出正文的版本只有它们可读');
+ const seeded=Profiles.profileFor({engine:'softpal',exe:'LeyLine.exe',exeSha256:'9a502090106c713c6a7ee1b9ca2cfb57eb3c6ef375c9d2006ae89dbe356ffb77'});
+ assert.equal(skipped(seeded,'PalSpriteCreateText'),false,'有种子的游戏不变');
+});
+
 test('有种子的 時計仕掛けのレイライン -黄昏時の境界線-（时钟机关的地脉 -黄昏时的境界线-）与原来一字不差',()=>{
  const p=Profiles.profileFor({engine:'softpal',exe:'LeyLine.exe',exeSha256:'9a502090106c713c6a7ee1b9ca2cfb57eb3c6ef375c9d2006ae89dbe356ffb77'});
  assert.doesNotMatch(p.layers,/engine-uncalibrated/);assert.equal(B.asked(p),false);

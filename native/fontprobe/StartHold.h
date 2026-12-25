@@ -18,7 +18,17 @@ static volatile LONG Taken;
 static void (*Said)(DWORD ms, bool released);
 
 inline void Ask() { wchar_t name[48]; wsprintfW(name, L"MeguLitHold-%lu", GetCurrentProcessId()); Go = OpenEventW(SYNCHRONIZE, FALSE, name); }
-inline bool Open() { return Go && !InterlockedCompareExchange(&Taken, 0, 0); }
+// this thread is inside the loader (a DLL of the game shows a window or writes while it is being loaded): nobody can load anything while
+// it stands there, so MeguLit could not come in at all. It goes on, and waits at the next window or text
+inline bool Loading() {
+#ifdef _WIN64
+ const RTL_CRITICAL_SECTION *lock = *(RTL_CRITICAL_SECTION **)(__readgsqword(0x60) + 0x110);
+#else
+ const RTL_CRITICAL_SECTION *lock = *(RTL_CRITICAL_SECTION **)(__readfsdword(0x30) + 0xA0);
+#endif
+ return lock->OwningThread == (HANDLE)(ULONG_PTR)GetCurrentThreadId();
+}
+inline bool Open() { return Go && !InterlockedCompareExchange(&Taken, 0, 0) && !Loading(); }
 inline BOOL CALLBACK IsButton(HWND w, LPARAM found) {
  wchar_t name[64] = {}; if (!GetClassNameW(w, name, 64)) return TRUE; CharUpperW(name); // BUTTON, TButton, WindowsForms10.BUTTON.app...
  if (!wcsstr(name, L"BUTTON")) return TRUE; *(bool *)found = true; return FALSE;

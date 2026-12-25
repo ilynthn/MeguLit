@@ -9,6 +9,7 @@
     - the same stream sent X alone in the last 3 s,
     - the same stream already sent a doubled frame in its last 8 frames (it draws twice).
    Kept: 「はい。はい。」 the first time from a stream that never doubled. */
+const {MARKS}=require('./repeat-normalizer.cjs');
 const plain=s=>String(s||'').replace(/\s+/g,'');
 const doubled=p=>p.length>=4&&p.length%2===0&&p.slice(0,p.length/2)===p.slice(p.length/2);
 class DoubleLine{
@@ -26,7 +27,9 @@ class DoubleLine{
  fix(stream,text,previous='',drawn=text){
   const now=this.now(),s=this.state(stream),p=plain(text);s.singles=s.singles.filter(x=>now-x.at<3000);
   let unit='';if(p.length>=4&&p.length%2===0&&p.slice(0,p.length/2)===p.slice(p.length/2))unit=p.slice(0,p.length/2);
-  s.frames.push(!!unit||doubled(plain(drawn)));if(s.frames.length>8)s.frames.shift();
+  /* 2026-12-25 (うたわれるもの 「‥‥‥‥‥‥‥‥」): a line of marks only is as long as it is written; only a stream known to draw twice doubles it */
+  if(MARKS.test(p)&&!s.frames.some(Boolean))return {text,collapsed:false,reason:''};
+  s.frames.push(!MARKS.test(p)&&!!unit||!MARKS.test(p)&&doubled(plain(drawn)));if(s.frames.length>8)s.frames.shift();
   if(!unit){s.singles.push({key:p,at:now});if(s.singles.length>20)s.singles.shift();return {text,collapsed:false,reason:''};}
   const reason=plain(previous)===unit?'redraw of previous line':s.singles.some(x=>x.key===unit)?'stream sent it alone just before':s.frames.slice(0,-1).some(Boolean)?'stream draws lines twice':/* 2026-11-16 (死に逝く君、館に芽吹く憎悪: the first line of a run, before any evidence, was drawn twice) a whole sentence of 8+ characters, closed by its punctuation, twice in one frame is a redraw: nobody writes that */unit.length>=8&&/[。！？!?」』）)…―～]$/.test(unit)?'whole sentence twice':'';
   if(!reason)return {text,collapsed:false,reason:''};

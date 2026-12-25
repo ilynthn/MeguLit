@@ -167,7 +167,7 @@
   /* one row of the translation at its present size, with its padding (b.translationRows gives it back as one row) */
   const oneRow=cn=>{const cs=w.getComputedStyle(cn);return (parseFloat(cs.lineHeight)||(parseFloat(cs.fontSize)||16)*1.4)+(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0)+.5;};
   /* stay: the translation keeps its place under the line (cover mode in place, cover-frame.js): never moved above it */
-  function fitTranslation(cn,limit,win,client,engineBox,stay=false){
+  function fitTranslation(cn,limit,win,client,engineBox,stay=false,icons=null){
    let next=1,cap=0,offset=0;
    const cnRow=cn?.closest('.megulit-cn-row');
    const scrolledTo=cn?.scrollTop||0;
@@ -209,6 +209,12 @@
      }
      const previous=rowOffset();
      offset=Math.max(0,top+previous-cn.getBoundingClientRect().top);
+     if(icons&&!offset){
+      /* the blank over and under its characters is no room lost: a row that would reach the icons moves up under the line */
+      const one=measureAt(min),row=oneRow(cn),lead=Math.max(0,(row-base*min)/2);
+      limit=Math.min(icons.limit,icons.y+lead);
+      offset=-Math.max(0,Math.min(one.top-previous+lead-icons.foot-2,one.top-previous+row-limit));
+     }
      const at=limit+previous-offset;
      // Breaks are discrete. Find the largest fitting size rather than scaling by height.
      function largest(floor){
@@ -344,8 +350,12 @@
     const inPlace=b.coverFrameInPlace?.()||null;
     /* a window whose own data says where its text ends has no button of its own above that, and keeps the translation under the line */
     const own=b.textPlaceOwnBottom?.(win)??null;
-    const limit=Math.min(Math.max(own??edge,edge),client.bottom-inset,w.innerHeight-inset,b.textPlaceDialogueBottom?.(win)??Infinity,inPlace?.bottom??Infinity);
-    fitTranslation(cn,limit,win,client,engineBox,!!inPlace||own!=null);return;
+    let limit=Math.min(Math.max(own??edge,edge),client.bottom-inset,w.innerHeight-inset,b.textPlaceDialogueBottom?.(win)??Infinity,inPlace?.bottom??Infinity);
+    /* ... but its data does not say where the menu's icons are (2026-12-25, a CatSystem2 game: they lie inside the text's own end) */
+    let icons=null;
+    if(own!=null&&cn&&b.drawnUnder){const c=cn.getBoundingClientRect(),foot=Math.max(...[...jp.querySelectorAll('.char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.height).map(q=>(q.top+q.bottom+glyph)/2)),y=b.drawnUnder(foot,c.left,c.right);
+     if(y-4<limit){icons={foot,y:y-4,limit};limit=y-4;}}
+    fitTranslation(cn,limit,win,client,engineBox,!!inPlace||own!=null,icons);return;
    }
    /* measured with the current shift taken out, so moving up is decided again from the real place */
    const m=measure(win);if(!m)return;const box={top:m.top-shift,bottom:m.bottom-shift};
