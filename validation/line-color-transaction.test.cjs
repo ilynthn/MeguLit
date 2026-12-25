@@ -216,3 +216,14 @@ test('the engine names the colours, the game\'s own picture how wide the outline
   t.mock.timers.reset();
  }
 });
+
+/* S02 吉里吉里Z：引擎把一份模糊的黑影叠得很浓垫在字下面，看起来是一圈柔和的粗黑边；以前只传了颜色，阅读层画成细细一圈 */
+test('the soft copy KiriKiri lays under its letters is painted in its own width and depth, only for a game nobody calibrated',t=>{
+ const at=(own,paint)=>{const f=fixture(t),text='「んー……ちょっと待って」';if(own){f.profile({'draw.ownFill':true});f.hook.profile={...f.hook.profile,draw:{...f.hook.profile.draw,ownFill:true}};}
+  f.source(text);f.hook.pageLine({type:'hookEngineLine',engine:'krkr',line:1,phase:'begin',nvl:false,same:false,x0:120,y0:540,x1:1000,y1:540,size:36,sw:1920,sh:1080,count:0,color:'#ffffff',paint,text:''});
+  const got={color:f.color(),shadow:f.vars.get('--megulit-gal-line-shadow')||'',edge:f.edge()};t.mock.timers.reset();return got;};
+ const soft=at(true,'f:ffffffff,e:000000ff:4:1024');assert.equal(soft.color,'#ffffff');assert.equal(soft.shadow,Array(5).fill('0em 0em 0.108em #000000ff').join(','));assert.equal(soft.edge,'transparent','no stroke of the reader on top of it');
+ assert.equal(at(true,'f:ffffffff,s:102030ff:2:3:0:255').shadow,'0.056em 0.083em 0em #102030ff');
+ assert.equal(at(true,'f:ffffffff,e:000000ff:4').edge,'#000000','a DLL of before says no level: as it was');
+ assert.deepEqual(at(false,'f:ffffffff,e:000000ff:4:1024'),at(false,'f:ffffffff,e:000000ff:4'),'a game that has a seed looks as it did');
+});

@@ -47,7 +47,7 @@ LR"MGLT((function(){
     this.report(s);
    } incontextof st;
    /* What this sentence is really drawn with, for the reader to paint it the same (read / unread colours, dimming, outline):
-      paint=f:rrggbbaa[,e:rrggbbaa:width][,s:rrggbbaa:dx:dy]. From the arguments of the line layer's own drawText call
+      paint=f:rrggbbaa[,e:rrggbbaa:width:level][,s:rrggbbaa:dx:dy:width:level]. From the arguments of the line layer's own drawText call
       (this.drawArgs, kept by __megulitDraw before anything is changed); a layer that is not wrapped reports the KAG fields
       processCh draws from (chColor, edge / edgeColor / edgeExtent / edgeEmphasis, shadow / shadowColor). */
    st.hex=function(v,n){var h='';v=int(v);for(var i=0;i<n;i++) {h='0123456789abcdef'.charAt(v&15)+h;v=v>>4;} return h;} incontextof st;
@@ -59,11 +59,11 @@ LR"MGLT((function(){
          highest one it was drawn with (a dimmed read line is drawn at one constant opacity) */
       var op=a.count>4?+a[4]:255;if(op<this.drawOp) op=this.drawOp;if(op<0) op=0;if(op>255) op=255;
       var s='f:'+this.hex(+a[3]&0xffffff,6)+this.hex(op,2);
-      var lv=a.count>6?+a[6]:0;if(lv>255) lv=255;
+      var lv=a.count>6?+a[6]:0,deep=lv;if(lv>255) lv=255; /* deep: over 255 the soft shadow is laid on that many times as thick */
       if(lv>0) {
        var sc=a.count>7?(+a[7]&0xffffff):0,sw=a.count>8?+a[8]:0,ox=a.count>9?+a[9]:0,oy=a.count>10?+a[10]:0;
-       if(ox==0 && oy==0) s+=',e:'+this.hex(sc,6)+this.hex(lv,2)+':'+int(sw);
-       else s+=',s:'+this.hex(sc,6)+this.hex(lv,2)+':'+int(ox)+':'+int(oy);
+       if(ox==0 && oy==0) s+=',e:'+this.hex(sc,6)+this.hex(lv,2)+':'+int(sw)+':'+int(deep);
+       else s+=',s:'+this.hex(sc,6)+this.hex(lv,2)+':'+int(ox)+':'+int(oy)+':'+int(sw)+':'+int(deep);
       }
       return op<255?s+',a:1':s; /* not settled until st.fade says so */
      }

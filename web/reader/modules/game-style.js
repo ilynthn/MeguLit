@@ -189,6 +189,12 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
         /* read off the game's own picture (core/glyph-look.cjs): how wide its outline is, and how thick its strokes (gal.js lineWeight) */
         ...(line?.[0] === 'o' ? { stroke: Number(line[1]) || 0 } : {}), ...(stem ? { stem } : {}) };
     }
+    /* the soft copy KiriKiri lays under each letter (core/hook-native.cjs drawnPaint), in the engine's own numbers instead of the reader's stroke */
+    const cast = certain && own && Array.isArray(style.cast) && style.cast.every(Number.isFinite) ? style.cast : null, under = cast && [style.edge, style.shadow].find(hex);
+    if (under) {
+      const ink = under.toLowerCase() + aa(style.edge ? style.edgeAlpha ?? 1 : style.shadowAlpha ?? 1), one = cast[0] + 'em ' + cast[1] + 'em ' + cast[2] + 'em ' + ink;
+      return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge: '', sampled, glow: Array(Math.max(1, Math.min(8, cast[3]))).fill(one).join(','), bare: true };
+    }
     /* the glow follows the colour the line is really painted in, not the saved text colour */
     const copies = certain && own ? copiesOf(style.copies) : {};
     return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge, sampled, ...(certain && own ? { shadow: shadowFor(fill, settings.shadow) } : {}), ...copies, /* a draw call that names a dark fill and no outline (draw.ownFill) is such text too: the reader's dark stroke round it left bitmap
