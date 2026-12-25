@@ -278,7 +278,7 @@ static std::string KnownText() {
   std::string s = "v=1 at=" + EngineLearned::Offset(l.back) + " by=" + std::to_string(by.word) + "," + EngineLearned::Offset(by.value);
   snprintf(b, sizeof b, " cell=%.3f,%.3f,%d", l.cell, l.rise, p.scale); s += b; s += " x=" + SlotText(p.x, l.bases); s += " y=" + SlotText(p.y, l.bases);
   snprintf(b, sizeof b, " win=%d,%d to=%d,%d,%06x from=%.2f,%.2f,%.2f,%.2f", Width, Height, Where.dx, Where.dy, Where.rgb & 0xffffff, Start.x0, Start.x1, Start.y0, Start.y1); s += b;
-  for (const Twin &t : Twins) { std::string at; for (int i : t.at) if (i != l.bases[t.base]) at += (at.empty() ? "" : "/") + std::to_string(i); if (!at.empty()) s += (&t == &Twins[0] ? " twin=" : " twin2=") + std::to_string(l.bases[t.base]) + "," + at; }
+  for (const Twin &t : Twins) { std::string at; for (int i : t.at) if (i != l.bases[t.base]) at += (at.empty() ? "" : ".") + std::to_string(i); if (!at.empty()) s += (&t == &Twins[0] ? " twin=" : " twin2=") + std::to_string(l.bases[t.base]) + "," + at; }
   if (sign.word >= 0) { snprintf(b, sizeof b, ",%u", sign.value); s += " sign=" + SlotText({sign.word, false}, l.bases) + b; }
   if (Confirmed >= 2 && !Pairs.empty()) s += " ruby=" + SlotText(Pairs[0].x, SmallBases) + "," + SlotText(Pairs[0].y, SmallBases) + "," + std::to_string(Pairs[0].down);
   return s;
@@ -293,7 +293,7 @@ static bool Comes(const std::string &t, Kept_ *k) {
   k->where.found = true; k->where.dx = dx; k->where.dy = dy; k->where.rgb = rgb & 0xffffff;
   for (const char *name : {"twin", "twin2"}) {
     const std::string w = Word(t, name); const size_t i = w.find(','); if (i == std::string::npos) continue; const auto b = std::find(k->bases.begin(), k->bases.end(), std::atoi(w.c_str())); if (b == k->bases.end()) continue;
-    Twin n{(int)(b - k->bases.begin()), {*b}}; for (size_t j = i; j != std::string::npos && n.at.size() < 12; j = w.find('/', j + 1)) { const int v = std::atoi(w.c_str() + j + 1); if (v > 0 && v < GlyphPen::StackWords) n.at.push_back(v); } k->twins.push_back(n);
+    Twin n{(int)(b - k->bases.begin()), {*b}}; for (size_t j = i; j != std::string::npos && n.at.size() < 12; j = w.find('.', j + 1)) { const int v = std::atoi(w.c_str() + j + 1); if (v > 0 && v < GlyphPen::StackWords) n.at.push_back(v); } k->twins.push_back(n);
   }
   const std::string sign = Word(t, "sign"), ruby = Word(t, "ruby"); GlyphPen::Slot a;
   if (!sign.empty()) { const size_t at = sign.find(','); if (at == std::string::npos || !SlotOf(sign.substr(0, at), &k->bases, &a)) return false; k->sign = {a.word, (unsigned)std::strtoul(sign.c_str() + at + 1, nullptr, 10)}; }
