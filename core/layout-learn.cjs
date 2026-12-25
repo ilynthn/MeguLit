@@ -66,7 +66,7 @@ class LayoutLearn {
     /* an earlier start of this exe saw that the hide reaches its text; and what the hide does when it goes off was looked at */
     this.sure = this.layout?.proved === true; this.asked = this.layout?.looked === true;
     this.counts = counts || {repeat: 0, kept: 0}; this.blank = this.layout?.redraws === true || this.trusted && this.layout.redraws !== false;
-    this.through = false; this.pending = null; this.misses = 0; this.streak = 0; this.unread = 0; this.doubt = false; this.unplaced = 0; this.patience = UNPLACED;
+    this.through = false; this.pending = null; this.misses = 0; this.blind = 0; this.told = false; this.streak = 0; this.unread = 0; this.doubt = false; this.unplaced = 0; this.patience = UNPLACED;
     this.fonts = Array.isArray(this.layout?.fonts) ? this.layout.fonts.slice(-FONTS) : []; this.font = '';
     if (this.layout) this.trace('layout: stored for this game, ' + this.describe());
   }
@@ -172,7 +172,8 @@ class LayoutLearn {
     if (!p || !m || this.state === 'off') return null;
     this.shown = (this.shown || []).filter(s => s !== p);
     /* no picture (another reader of the window held the turn): says nothing about the line, asked for again */
-    if (unseen(m)) { p.failed = (p.failed || 0) + 1; if (p.failed < FAILED_READS) this.read(p.text); else { this.pending = null; this.trace('layout: no picture of a line' + (m.message ? ' (' + String(m.message).slice(0, 80) + ')' : '')); } return null; }
+    if (unseen(m)) { p.failed = (p.failed || 0) + 1; if (p.failed < FAILED_READS) this.read(p.text); else { this.pending = null; this.trace('layout: no picture of a line' + (m.message ? ' (' + String(m.message).slice(0, 80) + ')' : '')); this.unpictured(); } return null; }
+    this.blind = 0;
     if (!late) this.pending = null;
     const client = m.cw > 0 && m.ch > 0 ? [m.cw, m.ch] : p.client;
     /* the glyph layer's font size is the em when the game draws at that size; a game that scales its picture does not */
@@ -211,6 +212,8 @@ class LayoutLearn {
     this.trace('layout: ready after ' + this.layout.seen + ' lines; the game\'s text is hidden from the next line' + (this.counts.repeat ? '; glyphs rasterised again ' + (this.counts.repeat - this.counts.kept) + ' of ' + this.counts.repeat + (this.blank ? '' : ', none is blanked') : ''));
     return {seen: p.text, ready: true};
   }
+  /* the learning goes on, a picture may come yet; the player is told once that nothing is shown until then */
+  unpictured() { if (this.state === 'learning' && ++this.blind === GIVE_UP && !this.told) { this.told = true; this.hint('layoutOff'); } }
   missed(reason, p) {
     this.trace('layout: line not fitted (' + reason + ') chars=' + p.text.length);
     /* a check: a short line or a moving picture cannot be read. With another font or window size the layout is not known to hold:
@@ -222,12 +225,12 @@ class LayoutLearn {
       if (this.doubt) { this.trace('layout: three lines in a row could not be read with the new font or window size; learning again'); this.forget(); } else this.through = false;
       return null;
     }
-    if (this.state === 'learning' && reason !== 'short' && ++this.misses >= GIVE_UP) { this.state = 'off'; this.trace('layout: ' + GIVE_UP + ' lines in a row did not fit; this game keeps its own text for this run'); this.hint('layoutOff'); return {off: true}; }
+    if (this.state === 'learning' && reason !== 'short' && ++this.misses >= GIVE_UP) { this.state = 'off'; this.trace('layout: ' + GIVE_UP + ' lines in a row did not fit; this game keeps its own text for this run'); if (!this.told) { this.told = true; this.hint('layoutOff'); } return {off: true}; }
     return null;
   }
   forget() { this.sure = false; this.held = this.giving = null; this.hideFails = 0; this.layout = null; this.trusted = false; this.state = 'learning'; this.through = this.doubt = false; this.unread = 0; this.streak = 0; this.misses = 0; this.unplaced = 0; this.patience = UNPLACED; this.fonts = this.font ? [this.font] : []; this.save(null); }
   /* 重新校准: a layout in use is compared on the next line; a game that was given up on is learned again */
-  recheck() { if (this.state === 'ready') this.through = this.doubt = true; else if (this.state === 'off') this.forget(); }
+  recheck() { if (this.state === 'ready') this.through = this.doubt = true; else if (this.state === 'off') { this.told = false; this.forget(); } }
   /* the colour the game writes its lines in, off the rows that fitted: a hidden line has no ink of its own to measure. Lines of more than
      one colour (a colour per speaker, read and unread) say none */
   inkOf(fit) {

@@ -164,6 +164,16 @@ test('lines that never fit: the game keeps its own text for the run and nothing 
   assert.equal(r.game(LINES[2]).hidden, true, '重新校准 learns the game again');
 });
 
+test('a game no picture can be had of: the player is told once after as many lines, and it is learned all the same when a picture comes', () => {
+  const r = rig(), notices = [], notify = r.hook.notify.bind(r.hook); r.hook.notify = m => { if (m.hookNotice) notices.push(m.hookNotice); notify(m); };
+  const blind = i => { r.hook.state = {...r.hook.state, hookSequence: i + 1}; r.hook.layoutLine(LINES[i % 5]); for (let k = 0; k < 4; k++) r.hook.layoutRows({type: 'layoutRows', source: LINES[i % 5], cw: 1280, ch: 720, rows: null, reason: 'no picture'}); };
+  for (let i = 0; i < GIVE_UP - 1; i++) blind(i);
+  assert.equal(notices.length, 0, 'not in the first lines');
+  for (let i = GIVE_UP - 1; i < GIVE_UP * 3; i++) blind(i);
+  assert.equal(notices.length, 1); assert.match(notices[0], /悬浮框/);
+  r.game(LINES[0]); r.game(LINES[1]); assert.equal(r.game(LINES[2]).hidden, true);
+});
+
 /* 2026-12-23 あやかしびと（妖人）体験版, live: the hide was tried, did not reach the whole line and was taken back; the glyphs blanked
    meanwhile stayed in the engine's sheet and the game's own lines had holes until it was restarted. An engine is a sheet of glyphs
    here: a character is rasterised on first use, blank while the layer blanks (keeps), or for every line (redraws). */
