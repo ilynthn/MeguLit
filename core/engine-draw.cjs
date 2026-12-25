@@ -310,6 +310,8 @@ class EngineDraw{
   ||this.cfg.yuzuUnity===true
   ||(this.cfg.yuzuMethods||[]).length>0);}
  sync(){if(this.closed)return;if(this.cfg.sourceHide>0)this.hidOnce=true;if(this.active)this.transport.write(this.cfg);else this.transport.stop();}
+ /* written now and not with the next change: the line that comes is out of the picture from its first letter (core/glyph-look.cjs) */
+ hurry(){if(this.active)this.transport.flush?.(this.cfg);}
  stop(){this.closed=true;return this.transport.stop({terminal:true});}
 }
 

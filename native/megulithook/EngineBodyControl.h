@@ -7,6 +7,7 @@
 #include <cstring>
 #include <cwchar>
 #include <string>
+#include "ControlWait.h"
 namespace EngineBody {
 // a CP932 character the reader can draw too: not a gaiji (private use area), not a code the table does not have. A message with
 // one the reader cannot draw stays the game's as a whole

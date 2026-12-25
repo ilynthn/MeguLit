@@ -545,6 +545,7 @@ class GalNative {
     const flags=this.visualFlags||(this.visualFlags={});
     if(m.type==='readerInput'){
       if(typeof m.skipHeld==='boolean'){if(m.skipHeld&&!flags.skip)this.placement?.skipped?.();flags.skip=m.skipHeld;}
+      if(m.complete===true||m.skipHeld===true)require('./glyph-look.cjs').pressed(this.hooks);
       if(m.complete===true){/* a click on a button of the page (a slot to save in) leaves it open */if(!this.hooks.pageCovers?.())this.hooks.pageOver=false;require('./choice-look.cjs').later(this.hooks,false);}
       // A click may only finish the typewriter. An engine page/scene event is
       // authoritative; use advance input only on a picture-only page.

@@ -213,7 +213,7 @@ namespace PalPos
   static uintptr_t Kind(uintptr_t routine, const char *text, const uintptr_t *stack);
   static DWORD WINAPI WatchBody(void *)
   {
-    for (;; Sleep(250))
+    for (;; ControlWait::Pause(250))
     {
       EngineBody::Ready("softpal", true);
       bool on = EngineBody::Control();

@@ -226,7 +226,7 @@ static void RefreshControl(){
  if(BgiBody::Own)EngineBody::KeepText=BgiBody::Hide?"BGI":nullptr; // the later builds' stream can write back: blanks there would be laid out in the text's place
  if(!BgiBody::Own&&ReadControl()&&Install()){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}
 }
-static DWORD WINAPI Watch(void *stop){for(;;){RefreshControl();const DWORD wait=BgiBody::Installed?100:2000;if(stop){if(WaitForSingleObject((HANDLE)stop,wait)==WAIT_OBJECT_0)return 0;}else Sleep(wait);}}
+static DWORD WINAPI Watch(void *stop){for(;;){RefreshControl();const DWORD wait=BgiBody::Installed?100:2000;if(ControlWait::Pause(wait,(HANDLE)stop))return 0;}}
 // called from BGI::attach_function; never fails the engine
 static void Arm(uintptr_t imageBase) {
   EngineBody::Renew(); InterlockedExchange(&Spoken, 0); InterlockedExchange(&BgiBody::Repeat, 1); InterlockedExchange(&BgiBody::BoxSaid, 0); // the page that is left out is told to a new bridge

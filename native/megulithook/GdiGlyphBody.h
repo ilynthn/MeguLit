@@ -607,7 +607,7 @@ static bool Step(const std::string &line, unsigned long now) {
   return !EngineBody::Others("gdi");
 }
 static DWORD WINAPI Watch(void *) {
-  for (;; Sleep(100)) { unsigned char raw[512]; const size_t n = host_connected ? EngineBody::File(raw, sizeof raw) : 0; if (!Step(EngineBody::FirstLine(raw, n), GetTickCount())) return 0; }
+  for (;; ControlWait::Pause(100)) { unsigned char raw[512]; const size_t n = host_connected ? EngineBody::File(raw, sizeof raw) : 0; if (!Step(EngineBody::FirstLine(raw, n), GetTickCount())) return 0; }
 }
 static void Arm() {
   static volatile LONG once = 0;

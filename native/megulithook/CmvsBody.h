@@ -197,7 +197,7 @@ static bool Locate() {
 static bool LocateSafe() { __try { return Locate(); } __except (EXCEPTION_EXECUTE_HANDLER) { Found.why = "not readable"; return false; } }
 static bool Hook(const char *at, void *to, void **old) { void *p = (void *)(uintptr_t)Found.f.get(at); return MH_CreateHook(p, to, old) == MH_OK && MH_EnableHook(p) == MH_OK; }
 static DWORD WINAPI Watch(void *) {
-  for (;; Sleep(100)) {
+  for (;; ControlWait::Pause(100)) {
     const int mask = EngineBody::Mask();
     if (mask && !Installed) {
       if (!Hook("append", (void *)AppendGate, &TheAppend) || !Hook("tick", (void *)OnTurn, (void **)&TheTurn)) { Msg::Log("ToMe_DRAWRUN engine=cmvs body off: hook failed"); return 0; }

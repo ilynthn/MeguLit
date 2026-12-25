@@ -23,7 +23,7 @@ const Profiles = require('./profiles/index.cjs');
 const {toClient} = require('./text-paths.cjs');
 /* START_MS: how long a line may wait for the comparison before it is left to the game; BACK_MS: a line that left and no other came: the reader's
    letters are not kept away for longer; OLD_MS: a picture from before the first line, taken in case one stood there */
-const OLD_MS = 15000, START_MS = 700, BACK_MS = 700, STANDS_MS = 900, REHIDE_MS = 260, ANSWER_MS = 6000, LINES = 6, MORE = 3, LETTERS = 5, ROW = 12;
+const OLD_MS = 15000, START_MS = 700, BACK_MS = 700, STANDS_MS = 900, REHIDE_MS = 260, TYPES_MS = 1500, ANSWER_MS = 6000, LINES = 6, MORE = 3, LETTERS = 5, ROW = 12;
 /* a colour the line's record names and the one on the picture are the same one up to here (rgb, summed): letters are smoothed. A game that
    lays a run of colours or a shade over the named one is farther off, and its lines take what the picture shows */
 const SAME = 30, APART = 120;
@@ -257,7 +257,7 @@ function answer(h, m) {
   if (m.phase === 'ground') { if (m.ok && total(m.look?.ground) >= BLACK) more(s); drop(h, s); over(h, s); return; }
   if (m.phase === 'with') {
     if (!m.ok) { h.trace?.('look: nothing (' + (m.reason || 'no picture') + ')'); if (m.reason === 'no text' || m.reason === 'no picture') s.never = true; back(h, s); return; }
-    clearTimeout(busy.timer); busy.phase = 'stands'; return;
+    clearTimeout(busy.timer); busy.phase = 'stands'; busy.at = h.now(); return;
   }
   measured(h, s, m); settle(h, s);
 }
@@ -280,7 +280,7 @@ function aside(h, on) { if ((h.lookIsAside === true) === on) return; h.lookIsAsi
 /* the game's text is let through, or left out again; the reader's own state does not change */
 function through(h, s, on) {
   if ((h.lookThrough === true) === on) return;
-  h.lookThrough = on; h.send?.({type: 'lineStays', on}); /* what the engine reads meanwhile is not written back blank */ h.syncSourceHide(); h.syncEngineHide(); /* the GPU layer goes on following the line and only leaves it in the picture */if (s.busy?.rec?.engine === 'gpu') h.send?.({type: 'gpuRead', on}); try { h.textPath?.hide?.(!on && h.enabled === true)?.catch?.(() => {}); } catch {}
+  h.lookThrough = on; h.send?.({type: 'lineStays', on}); /* what the engine reads meanwhile is not written back blank */ h.syncSourceHide(); h.syncEngineHide(); h.engineDraw?.hurry?.(); /* the GPU layer goes on following the line and only leaves it in the picture */if (s.busy?.rec?.engine === 'gpu') h.send?.({type: 'gpuRead', on}); try { h.textPath?.hide?.(!on && h.enabled === true)?.catch?.(() => {}); } catch {}
 }
 /* the game does not draw its line again: it is the reader's after all */
 function back(h, s) {
@@ -295,6 +295,9 @@ function leave(h, s) {
   s.on = ''; through(h, s, false); release(h, s);
   clearTimeout(s.back); s.back = setTimeout(() => { if (h.glyphLook === s && !s.busy && !s.on) aside(h, false); }, h.lookBackMs ?? BACK_MS); s.back.unref?.();
 }
+/* the player's click or key: the line that stands there is over in a moment, and by the time its picture says so the game has typed half of the next one
+   (2026-12-25, S24 and S34). While it is still being typed the press only finishes it */
+function pressed(h) { const s = h.glyphLook, {busy} = s || {}; if (busy?.phase === 'stands' && !(s.last?.typing && h.now() - busy.at < (h.lookTypesMs ?? TYPES_MS))) leave(h, s); }
 /* a question nobody waits for any more */
 function drop(h, s) { const {busy} = s; if (!busy) return; clearTimeout(busy.timer); if (h.lookThrough === true) { through(h, s, false); release(h, s); } else if (busy.phase === 'end') release(h, s); else s.busy = null; }
 /* what the engine said meanwhile, in its order */
@@ -311,4 +314,4 @@ function stop(h) {
   const s = h.glyphLook; if (!s) return; for (const t of [s.timer, s.back, s.shown]) clearTimeout(t);
   aside(h, false); if (s.busy || s.asked || s.kept) h.lookRead?.({id: s.busy?.id || '0', phase: 'end', cells: '', told: -1}); s.kept = null; if (s.busy) { through(h, s, false); release(h, s); }
 }
-module.exports = {face, height, decide, sound, paint, dim, earlier, dress, comes, turn, ready, seen, answer, hold, stop, wanted};
+module.exports = {face, height, decide, sound, paint, dim, earlier, dress, comes, turn, ready, seen, pressed, answer, hold, stop, wanted};

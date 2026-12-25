@@ -299,6 +299,17 @@ test('学习模式关掉再开：关之前留的图和没看完的事都不带�
 test('只是想再看一眼的那一句没比成：画法早就知道，直接是我们的，不在句子中间再放原文',async t=>{
  const g=await readPage(t);await later(60);tell(g,4,MORE_PAGE[0]);stands(g);tell(g,5,MORE_PAGE[1]);compared(g,null);assert.equal(g.text.at(-1),'ours');assert.equal(g.asked.at(-1).phase,'end');
 });
+test('玩家一按就藏回去，不等画面上看出那句走了：下一句从第一个字起就不是游戏画的；还在打字时按的只是把这句放完',async t=>{
+ const g=rig(t),hurried=[];g.hook.engineDraw={setHiding(){},hurry:()=>hurried.push(g.text.at(-1))};g.hook.lookTypesMs=60;
+ L.pressed(g.hook);say(g,1,LINE);L.pressed(g.hook);assert.equal(g.text.at(-1),'game','before it stands nothing is known of it');
+ g.hook.lookAnswer({id:g.asked.at(-1).id,phase:'with',ok:true});g.hook.glyphLook.last={...g.hook.glyphLook.last,typing:true};L.pressed(g.hook);assert.equal(g.text.at(-1),'game');
+ g.hook.glyphLook.last={...g.hook.glyphLook.last,typing:false};L.pressed(g.hook);assert.equal(g.text.at(-1),'hidden');assert.equal(g.asked.at(-1).phase,'hold');assert.deepEqual(hurried,['game','hidden'],'written at once, both ways');
+ say(g,2,NEXT);compared(g,MEASURED);assert.equal(g.text.at(-1),'ours');
+});
+test('控制文件改了就马上写出去，不等攒够一批',()=>{
+ const {EngineDraw}=require('../core/engine-draw.cjs'),out=[],d=new EngineDraw({profile:UNSEEDED,hiding:true,transport:{write:c=>out.push(['later',c]),flush:c=>out.push(['now',c]),stop(){}}});
+ d.setHiding(false);d.hurry();assert.equal(out.at(-1)[0],'now');assert.equal(out.at(-1)[1],d.cfg);
+});
 test('原文放着的时候游戏把整页重画、从头再报一遍：不当成翻到了下一句',async t=>{
  const g=await readPage(t);await later(60);tell(g,4,MORE_PAGE[0]);assert.equal(g.text.at(-1),'game');L.turn(g.hook,PAGE[0][0]);assert.equal(g.text.at(-1),'game','the line that stands there stays');
  stands(g);const asked=g.asked.length;for(const [i,l] of PAGE.entries())tell(g,i+5,l);assert.equal(g.asked.length,asked,'the page told again is not the next line');

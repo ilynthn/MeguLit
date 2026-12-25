@@ -256,7 +256,7 @@ static bool Install() {
   return MH_CreateHook(paint, (void *)PaintGate, &Paint) == MH_OK && MH_CreateHook(draw, (void *)DrawGate, &Draw) == MH_OK && MH_EnableHook(draw) == MH_OK && MH_EnableHook(paint) == MH_OK;
 }
 static DWORD WINAPI Watch(void *) {
-  for (bool owed = false;; Sleep(100)) {
+  for (bool owed = false;; ControlWait::Pause(100)) {
     const bool asked = EngineBody::Control();
     if (asked && !Installed) {
       if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=livemaker body off: hook failed"); return 0; }

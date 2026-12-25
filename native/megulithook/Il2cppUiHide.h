@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "ControlWait.h"
 // MeguLit 2026-12-01 (星空鉄道とシロの旅, Unity IL2CPP 32-bit, Utage): hiding a uGUI dialogue without touching its text.
 // When this game's diff turns draw.unityUiHide on (control file %TEMP%\MeguLit\draw\<pid>.txt, "#cfg ... unityUiHide=1",
 // core/engine-draw.cjs), the UnityEngine.UI.Text.set_text stream the bridge switched on for replacement is not written
@@ -392,7 +393,7 @@ namespace Il2cppUiHide
       InterlockedExchange(&BacklogHide, (asked & 16) && frame ? 1 : 0);
       InterlockedExchange(&LinesHide, (asked & 128) && frame && host_connected ? 1 : 0); // MeguLit gone without its file: the game draws
       InterlockedExchange(&LinesOn, (asked & 64) && frame ? 1 : 0);
-      Sleep(LinesOn ? 200 : 1000); // the hide of the lines follows the player's switch through this file
+      ControlWait::Pause(LinesOn ? 200 : 1000); // the hide of the lines follows the player's switch through this file
     }
   }
 
