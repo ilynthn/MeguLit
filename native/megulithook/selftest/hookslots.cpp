@@ -9,6 +9,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 #include <map>
 #include <set>
@@ -34,7 +35,11 @@ enum { MH_OK, MH_ERROR_ALREADY_CREATED, MH_ERROR_UNSUPPORTED_FUNCTION };
 static const char *MH_StatusToString(MH_STATUS) { return ""; }
 static MH_STATUS MH_CreateHook(void *target, void *, void **original) { *original = (char *)target + 1; return MH_OK; }
 static MH_STATUS MH_EnableHook(void *) { return MH_OK; }
-namespace MeguLitUnhook { static void RetryKept(void *) {} static bool IsKept(void *) { return false; } }
+namespace MeguLitUnhook
+{
+  struct Kept { struct { uintptr_t lo, hi; } spans[4]; int nspans; };
+  static void RetryKept(void *) {} static bool IsKept(void *) { return false; } static bool TakeKept(void *, Kept &) { return false; } static void KeepAgain(const Kept &) {}
+}
 
 struct TextHook
 {

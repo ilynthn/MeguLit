@@ -543,12 +543,43 @@ void TextHook::RemoveBreakPoint()
 {
 	remove_veh_hook(location);
 }
+/* A hook removed under a thread that may still return into it stays created and switched off (RemoveHookCode), and MinHook takes no second
+   one there. The game's thread can stay like that for as long as a line is up: it waits for the click inside the hooked function, with an old
+   return address of the stub left on its stack. MeguLit's bridge started again in that moment got no hook there, so the engine's text and
+   places were gone until the game was restarted (NScripter, 2026-12-25). That hook is whole: its stub now calls the new TextHook, and the
+   jump goes back in. Nothing is freed and what the waiting thread returns to is not touched.
+   ReusedStubs: the stub that is entered at such a target, for the next removal; the hook's own is never run there. */
+static std::mutex reusedLock;
+static std::unordered_map<void *, BYTE *> ReusedStubs;
+static void *ReuseKept(TextHook *hook, void *target, void *send)
+{
+	MeguLitUnhook::Kept kept = {};
+	if (!MeguLitUnhook::TakeKept(target, kept))
+		return nullptr;
+	BYTE *stub = kept.nspans > 1 ? (BYTE *)kept.spans[kept.nspans - 1].lo : nullptr;
+	if (!stub || *(void **)(stub + send_offset) != send) /* a function replaced there (embed_util.cc) */
+	{
+		MeguLitUnhook::KeepAgain(kept);
+		return nullptr;
+	}
+	*(TextHook **)(stub + this_offset) = hook;
+	std::lock_guard _(reusedLock);
+	ReusedStubs[target] = stub;
+	return *(void **)(stub + original_offset);
+}
 bool TextHook::InsertHookCode()
 {
 
 	VirtualProtect(location, 10, PAGE_EXECUTE_READWRITE, DUMMY);
 	void *original;
 	MH_STATUS error;
+	auto send = &TextHook::Send;
+	if ((original = ReuseKept(this, location, *(void **)&send)))
+	{
+		memcpy(trampoline, common_hook, sizeof(common_hook));
+		*(void **)(trampoline + original_offset) = original;
+		return MH_EnableHook(location) == MH_OK;
+	}
 	/* a hook removed here earlier may have been kept (a thread could still have been inside): free it first. Its
 	   address is no TextHook's any more, so RemoveHook below would never clear it (that looped forever) */
 	MeguLitUnhook::RetryKept(location);
@@ -660,6 +691,15 @@ void TextHook::RemoveHookCode()
 		Sleep(1);
 	void *original = *(void **)(trampoline + original_offset);
 	MeguLitUnhook::Span stub{(uintptr_t)trampoline, (uintptr_t)trampoline + sizeof(common_hook)};
+	{
+		std::lock_guard _(reusedLock);
+		auto reused = ReusedStubs.find(location);
+		if (reused != ReusedStubs.end())
+		{
+			stub = {(uintptr_t)reused->second, (uintptr_t)reused->second + sizeof(common_hook)};
+			ReusedStubs.erase(reused);
+		}
+	}
 	const volatile LONG *counts[1] = {(const volatile LONG *)&useCount};
 	if (!MeguLitUnhook::RemoveMinHook(location, original, &stub, 1, counts, 1, 2000))
 		Msg::Log("MeguLit hook at %p kept, not freed: a thread may still return into it", location);
