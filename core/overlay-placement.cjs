@@ -24,7 +24,7 @@ class OverlayPlacement {
   constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, picture = null, placed = () => {} } = {}) {
     this.placed = placed; /* a line's own boxes were told */
     this.picture = picture; /* one picture of the game's own window: {width, height, data: BGRA} or null */
-    this.goneIds = new Set(); this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
+    this.goneIds = new Map(); this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
     /* the running game's layered profile (core/profiles), set by gal-native setGameProfile; branches read this.profile.placement.* */
     this.profile = require('./profiles/index.cjs').profileFor({});
   }
@@ -252,7 +252,7 @@ class OverlayPlacement {
         const retiring = pageRow || this.current;
         if (retiring?.id === id && !retiring.fallback && this.goneId !== id) {
           this.goneId = id; this.clears = true;
-          this.goneIds.add(id); if (this.goneIds.size > 256) this.goneIds.delete(this.goneIds.values().next().value);
+          this.goneIds.set(id, { text: String(retiring.text || '').replace(/\s/g, ''), at: Date.now() }); if (this.goneIds.size > 256) this.goneIds.delete(this.goneIds.keys().next().value);
           /* 2026-12-25 (a LightVN game, a save list opened over the line): the picture asked for this line came 3 s after it had gone, and what stood in it was
              taken for things written under the line: the next lines there had their translation up on the name, with a free row under them */
           if (this.looking) { clearTimeout(this.lookTimer); this.looking = ''; }
@@ -442,6 +442,9 @@ class OverlayPlacement {
     if (!text || !waits() || require('./profiles/index.cjs').get(this.profile, 'placement.unplacedKeepsSize', false) !== true) return;
     this.unplacedTimer = setTimeout(() => {
       if (!waits() || !this.replaced(text)) return;
+      /* a skip gives the line after the engine has shown it and cleared it again: it had its place, and it is gone (徒花異譚（徒花异谭）: over the movie) */
+      const flat = String(text).replace(/\s/g, '');
+      if ([...this.goneIds.values()].some(g => g.text && flat.endsWith(g.text) && Date.now() - g.at < UNPLACED_MS + 2000)) return;
       this.why('unplaced:' + text, 'fallback: the original of this line is hidden and the engine gave it no place (the reader draws it where the last line stood)');
       this.rowsUnpage();
     }, UNPLACED_MS);
@@ -850,7 +853,7 @@ class OverlayPlacement {
     this.lastKey = '';
     this.visibleKey = '';
     this.nativeEmbed = null;
-    this.goneId = ''; this.goneIds = new Set(); this.clears = false; this.left = null;
+    this.goneId = ''; this.goneIds = new Map(); this.clears = false; this.left = null;
     this.whyKey = '';
     this.anchorBox = null;
     this.gpuHiding = 0;

@@ -37,6 +37,19 @@ test('lines the game placed and cleared while it skipped are not delivered after
   /* the one it stops at stands, and one that comes back after its page was cleared is on the page again */
   say(1,said[0]);await wait(900);assert.deepEqual(h.delivered.map(d=>d[0]),[said[0]]);p.on=false;clearTimeout(p.doneTimer);p.stop?.();
 });
+/* the same skip once more: the text hook gives the last line 0.1 s after the engine cleared it with its window. The rule for a line without a
+   place drew it where the last one stood, over the movie */
+test('a line that comes once the game has cleared it is not one without a place',async()=>{
+  const {OverlayPlacement}=require('../core/overlay-placement.cjs'),Profiles=require('../core/profiles/index.cjs'),sent=[];
+  const p=new OverlayPlacement({send:m=>sent.push(m),replaced:()=>true});p.profile=structuredClone(Profiles.profileFor({engine:'silky'}));p.profile.placement.unplacedKeepsSize=true;p.profile.page.engineRows=true;
+  p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:1280,clientHeight:720}});
+  const back=()=>sent.filter(m=>m.type==='textPlacePage'&&m.lines===null).length,text='『わかりました。それでは──』';
+  const rec=(line,text,hidden)=>p.hook({type:'hookCharRects',engine:'silky',line,hidden,sw:1280,sh:720,text,rects:[...text].map((_,i)=>[208+i*32,530,32,32])});
+  rec(1,text,true);await wait(30);rec(1,'',false);await wait(80);p.lineCame(text);await wait(900);
+  assert.equal(back(),0,'its window is gone, nothing is drawn');
+  p.lineCame('エンジンが位置を言わなかった文。');await wait(900);assert.equal(back(),1,'a line the engine gave no place to is still drawn');
+  p.on=false;clearTimeout(p.doneTimer);p.stop?.();
+});
 test('no source at all: the line is still delivered from the placement', async () => {
   const h = fake(); for (const n of STEPS) { h.placedHidden([...LINE].slice(0, n).join('')); await wait(133); }
   await wait(900);
