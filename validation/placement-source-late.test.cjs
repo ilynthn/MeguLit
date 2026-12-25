@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 2026-12-25 (TyranoScript, no calibration, the web route: a narration of two rows at the bottom of the screen): the game types the line
    hidden, one record every 0.13 s for 1.6 s, and its source comes 0.27 s after the last character. The records older than 450 ms waited
