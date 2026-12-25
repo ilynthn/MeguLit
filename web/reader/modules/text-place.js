@@ -709,6 +709,7 @@
         span.style.cssText = 'position:absolute;left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px;line-height:' + r[3] + 'px;font-size:' + size + 'px;text-align:center;white-space:pre';
         for (const [p, v] of extraLook || []) span.style.setProperty(p, v);
         if (item.kind === 'o' && /^#[0-9a-f]{6}$/.test(item.accent)) span.style.color = item.accent;
+        if (item.kind === 'l' && /^#[0-9a-f]{6}$/.test(item.color)) span.style.color = item.color; // the ink the game types this sentence in
         // Keep the pen and line height when a history row scrolls through the top of its viewport.
         if (item.kind === 'b' && item.cropTop > 0 && item.cropTop < 1) span.style.clipPath = 'inset(' + (item.cropTop * 100) + '% 0 0)';
         span.dataset.megulitChar = String(i); group.append(span); });
@@ -1900,7 +1901,8 @@
   };
   function placeLine(m) {
     if (m?.typing === true) {
-      if (on && m.text && Array.isArray(m.rects)) typePreview({ id: m.id, kind: 'l', text: m.text, rects: m.rects, client: m.client });
+      if (on && m.text && Array.isArray(m.rects)) typePreview({ id: m.id, kind: 'l', text: m.text, rects: m.rects, client: m.client, color: m.color });
+      if (on && m.color) b.lineColorTyped?.(m.text, m.color, m.look);
       schedule(); return;
     }
     if (typing) typePreview(m?.id === typing.id && m?.text && Array.isArray(m.rects) ?
@@ -2001,6 +2003,7 @@
       if (profileOn('page.rowsAsTyped')) page.lines = page.lines.map(l => { const t = [...l.text]; if (t.length !== l.rects.length || !t.some(blank)) return l;
         const ink = (v, i) => !blank(t[i]); return { ...l, text: t.filter(ink).join(''), rects: l.rects.filter(ink), ...(Array.isArray(l.nativeCells) ? { nativeCells: l.nativeCells.filter(ink) } : {}) }; });
       line = null; drawnByGame = '';
+      { const typed = page.lines.at(-1); if (typed?.color) b.lineColorTyped?.(typed.text, typed.color, typed.look); }
       sizeReported();
     } else if (had) pageGone();
     schedule();
