@@ -17,13 +17,14 @@ const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/A
 function readerStub(fixture){
  return `<script>(${function({state,home}){
   localStorage.clear();
-  window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{
+  window.__TAURI_INTERNALS__={transformCallback:fn=>{window.__hostEvent=payload=>fn({payload});return 1;},invoke:async(cmd,args)=>{
    if(cmd!=='service')return null;
    const {action,message}=args.request;
    if(action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};
    if(action==='ui_state')return state;
    if(action==='reader_bootstrap')return {engines:[],native:{}};
    if(action==='reader_message'){
+    if(message.type==='loadGalPreferences'&&window.__galPreferences)return window.__galPreferences;
     if(message.type==='v4'){const result=message.action==='backgroundGet'?{image:message.args.slot==='game'?'':home}:{};return {replies:[{method:'v4Deliver',args:[message.id,result,'']}]};}
     return {replies:[]};
    }
