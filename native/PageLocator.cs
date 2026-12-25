@@ -613,9 +613,12 @@ public sealed class PageLocator : IDisposable {
  // ones drawn as a row of their own come back, with their pixel boxes, so the reader can draw over the buttons.
  readonly object OcrLock = new object();
  int ChoiceSerial;
- public void RequestChoices(IntPtr target, List<string> options, bool loose = false) {
+ // quick: a game nobody calibrated (core/gal-native.cjs): the options are looked for as soon as the picture stands still, and again when
+ // it changes, instead of once after a fixed wait
+ public void RequestChoices(IntPtr target, List<string> options, bool loose = false, bool quick = false) {
   if (target == IntPtr.Zero || options == null || options.Count == 0 || options.Count > 12) return;
   int serial = Interlocked.Increment(ref ChoiceSerial);
+  if (quick && Reads) { Watch(serial, target, () => LocateWatch(target, options, serial, loose)); return; }
   new Thread(delegate(){
    Thread.Sleep(350);if(serial!=ChoiceSerial||Disposed)return;
    try{CaptureSchedule.For(target).Run(CaptureSchedule.Use.Choices,()=>LocateChoices(target,options,serial,loose),current:()=>!Disposed&&serial==ChoiceSerial,retryCurrent:true);}
@@ -816,20 +819,40 @@ public sealed class PageLocator : IDisposable {
  // One line the detector found, as black on white; null when it is not Japanese the reader is sure of.
  // Letters on a picture as bright as they are (the option under the pointer on its lit plate) do not come apart in two shades: then the picture itself is read.
  static Row Printed(Bitmap image, Rectangle line) {
-  if (line.Width < line.Height || line.Height < 8) return null; int air = Math.Max(1, line.Height / 10);
+  if (line.Width < line.Height || line.Height < 8) return null; int air = Math.Max(1, line.Height / 10); Row was; long key = Key(image, line);
+  lock (ReadBefore) if (ReadBefore.TryGetValue(key, out was)) return was == null ? null : new Row(was.Text, line);
+  was = PrintedNow(image, line, air); lock (ReadBefore) { if (ReadBefore.Count >= 64) ReadBefore.Clear(); ReadBefore[key] = was; } return was;
+ }
+ // What was read off the same pixels before: a look after the next click reads only the lines that are new.
+ static readonly Dictionary<long, Row> ReadBefore = new Dictionary<long, Row>();
+ static long Key(Bitmap image, Rectangle line) {
+  var b = Rectangle.Intersect(line, new Rectangle(0, 0, image.Width, image.Height)); long key = 1469598103934665603L ^ ((long)b.Width << 20) ^ b.Height; var data = image.LockBits(b, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+  try { var row = new byte[b.Width * 3]; for (int y = 0; y < b.Height; y++) { System.Runtime.InteropServices.Marshal.Copy(new IntPtr(data.Scan0.ToInt64() + (long)y * data.Stride), row, 0, row.Length); foreach (byte v in row) key = unchecked((key ^ v) * 1099511628211L); } } finally { image.UnlockBits(data); }
+  return key;
+ }
+ static Row PrintedNow(Bitmap image, Rectangle line, int air) {
   var cut = Rectangle.Intersect(Rectangle.Inflate(line, air, air), new Rectangle(0, 0, image.Width, image.Height)); double sure; string text;
   using (var ink = Ink(image, cut)) using (var plain = ink.Clone(new Rectangle(InkEdge, InkEdge, cut.Width, cut.Height), ink.PixelFormat)) text = TextRead.Line(plain, out sure);
   if (text == null || sure < 0.8) using (var own = image.Clone(cut, PixelFormat.Format24bppRgb)) text = TextRead.Line(own, out sure);
   if (text == null || sure < 0.8) return null; text = Tidy(text); return Japanese(text) ? new Row(text, line) : null;
  }
  static List<Row> PrintedRows(Bitmap image, List<Rectangle> lines) { var rows = new List<Row>(); foreach (var l in lines) { var r = Printed(image, l); if (r != null) rows.Add(r); } return rows; }
+ // two options alike (「自分の教室へ」, 「高島の教室へ」) both reach the row of the one that was read
+ static int Unplaced(List<Row> rows, List<string> options, List<Rectangle> lines) { var missed = new List<string>(); ChoiceItems(rows, options, new List<object>(), missed, false, lines); return missed.FindAll(o => Plain(o, null).Length >= 2).Count; }
+ // Options are looked for at one size: a small game picture is read enlarged (800x600: a three-letter option was not seen at its own size).
+ const int LookSide = 960;
  // The rows known options are looked for on: Windows OCR where it is, the shipped reader where it is not or missed one.
- List<Row> OptionRows(Bitmap image, List<string> options, out List<Rectangle> lines) {
+ List<Row> OptionRows(Bitmap image, List<string> options, out List<Rectangle> lines, bool shipped = false) {
   lines = null;
-  var rows = new List<Row>(); if (Engine != null) lock (OcrLock) rows = Read(image, image.Width, image.Height);
-  if (!Missing(rows, options) || !Reads) return rows;
-  lines = TextDetect.Lines(image); if (lines == null) return rows;
-  var own = PrintedRows(image, lines); return Missing(own, options) ? Merge(own, rows) : own;
+  var rows = new List<Row>(); if (Engine != null && !shipped) lock (OcrLock) rows = Read(image, image.Width, image.Height);
+  if (!Reads || rows.Count > 0 && !Missing(rows, options) && Unplaced(rows, options, null) == 0) return rows;
+  lines = TextDetect.Lines(image, LookSide); if (lines == null) return rows;
+  // The lines as long as an option come first: with all options placed, the tool bar and the dialogue need not be read.
+  var own = new List<Row>(); var later = new List<Rectangle>(); var likely = new List<Rectangle>();
+  foreach (var l in lines) (options.Exists(o => { double n = Math.Max(1, Plain(o, null).Length), long_ = (double)l.Width / l.Height; return long_ >= n * 0.5 && long_ <= n * 1.8 + 1; }) ? likely : later).Add(l);
+  own.AddRange(PrintedRows(image, likely));
+  if (Unplaced(own, options, lines) == 0) return own;
+  own.AddRange(PrintedRows(image, later)); own.Sort((a, c) => a.Box.Top != c.Box.Top ? a.Box.Top.CompareTo(c.Box.Top) : a.Box.Left.CompareTo(c.Box.Left)); return Missing(own, options) ? Merge(own, rows) : own;
  }
  // 2026-12-25 options nobody named: the game paints them and no stream, script or engine hook has them (core/choice-look.cjs asks). They
  // stand apart from each other, above the dialogue (bottom: the height it begins at, 0..1), one under another on one middle or one left
@@ -848,15 +871,17 @@ public sealed class PageLocator : IDisposable {
    for (int i = 1; i < group.Count && apart; i++) { var a = group[i - 1]; var b = group[i]; apart = way == 2 ? b.Left - a.Right >= seed.Height * 1.5 : b.Top - a.Bottom >= Math.Min(a.Height, b.Height) * 0.7 && !able.Exists(l => l != a && l != b && l.Top >= a.Top && l.Bottom <= b.Bottom && l.Left < Math.Max(a.Right, b.Right) && l.Right > Math.Min(a.Left, b.Left)); }
    if (apart && (group.Count > best.Count || group.Count == best.Count && group[0].Height > best[0].Height)) best = group;
   }
-  // a settings, save or backlog page has more on it than its aligned rows
-  return able.Count - best.Count > 2 ? new List<Rectangle>() : best;
+  // a settings, save or backlog page has more on it than its aligned rows; a tool bar in smaller letters is none of it
+  if (best.Count == 0) return best; var tall = best.ConvertAll(l => l.Height); tall.Sort();
+  return able.FindAll(l => l.Height >= tall[0] * 0.8).Count - best.Count > 2 ? new List<Rectangle>() : best;
  }
- // The group that stood on the picture of an earlier line is part of the screen, not a choice; so is one shown as a choice that the next
- // line still has.
- List<Rectangle> StoodGroup, ShownGroup;
+ // What stood on the picture of an earlier line (a tool bar, a sign) is part of the screen, not a choice; so is a group shown as a choice
+ // that the next line still has.
+ List<Rectangle> StoodLines, ShownGroup;
+ static bool SameBox(Rectangle a, Rectangle b) { var o = Rectangle.Intersect(a, b); return o.Width * (long)o.Height * 2 >= Math.Max(a.Width * (long)a.Height, b.Width * (long)b.Height); }
  static bool SameGroup(List<Rectangle> a, List<Rectangle> b) {
-  if (a == null || a.Count != b.Count) return false;
-  for (int i = 0; i < a.Count; i++) { var o = Rectangle.Intersect(a[i], b[i]); if (o.Width * (long)o.Height * 2 < Math.Max(a[i].Width * (long)a[i].Height, b[i].Width * (long)b[i].Height)) return false; }
+  if (a == null || b == null || a.Count != b.Count) return false;
+  for (int i = 0; i < a.Count; i++) if (!SameBox(a[i], b[i])) return false;
   return true;
  }
  // The plates the options stand on, one to each box; null when they have none that is plain to see (letters on the bare picture, plates
@@ -871,7 +896,7 @@ public sealed class PageLocator : IDisposable {
    foreach (int a in at) for (int c = 0; c < 3; c++) { int d = px[from + a + step + c] - px[from + a + c]; if (d >= 10) up[c]++; else if (d <= -10) down[c]++; }
    for (int c = 0; c < 3; c++) if (Math.Max(up[c], down[c]) * 5 >= at.Count * 4) return true; return false;
   };
-  var tops = new List<int>(); var ends = new List<int>(); int left = w, right = 0, low = int.MaxValue, high = 0;
+  var tops = new List<int>(); var ends = new List<int>(); bool beside = boxes.TrueForAll(b => Aligned(b, boxes[0], 2)); int left = w, right = 0, low = int.MaxValue, high = 0;
   foreach (var b in boxes) {
    if (b.Left < 0 || b.Right > w || b.Height < 6 || b.Width < 1) return null;
    var across = new List<int>(); for (int x = b.Left; x < b.Right; x++) across.Add(x * 3);
@@ -884,44 +909,160 @@ public sealed class PageLocator : IDisposable {
    tops.Add(top); ends.Add(end); left = Math.Min(left, b.Left); right = Math.Max(right, b.Right); low = Math.Min(low, end - top); high = Math.Max(high, end - top);
   }
   if (high * 2 > low * 3) return null; var down1 = new List<int>();
+  if (beside) { // one after another on a row: every plate has its own sides
+   var own = new List<Rectangle>();
+   for (int i = 0; i < boxes.Count; i++) {
+    var rows = new List<int>(); for (int y = tops[i] + 4; y < ends[i] - 3; y++) rows.Add(y * stride); int a = boxes[i].Left - 2, z = boxes[i].Right;
+    while (a >= 0 && !steps(6, a * 3, rows)) a--; while (z + 2 < w && !steps(6, z * 3, rows)) z++; if (a < 0 || z + 2 >= w) return null; own.Add(Rectangle.FromLTRB(a + 1, tops[i], z + 1, ends[i]));
+   }
+   for (int i = 0; i < own.Count; i++) for (int o = 0; o < i; o++) if (own[i].IntersectsWith(own[o])) return null; return own;
+  }
   for (int i = 0; i < tops.Count; i++) { if (i > 0 && tops[i] < ends[i - 1]) return null; for (int y = tops[i] + 4; y < ends[i] - 3; y++) down1.Add(y * stride); }
   int l = left - 2, r = right; while (l >= 0 && !steps(6, l * 3, down1)) l--; while (r + 2 < w && !steps(6, r * 3, down1)) r++;
   if (l < 0 || r + 2 >= w) return null; var plates = new List<Rectangle>(); for (int i = 0; i < tops.Count; i++) plates.Add(Rectangle.FromLTRB(l + 1, tops[i], r + 1, ends[i])); return plates;
  }
  // items: the options just placed ({ x0, y0, x1, y1 }) -> [x0, y0, x1, y1] of each one's plate, from the top down; none: empty
+ static Rectangle BoxOf(object item) { var t = item.GetType(); Func<string, int> v = n => (int)t.GetProperty(n).GetValue(item, null); return Rectangle.FromLTRB(v("x0"), v("y0"), v("x1"), v("y1")); }
  static int[][] PlatesOf(Bitmap image, List<object> items) {
-  var boxes = items.ConvertAll(o => { var t = o.GetType(); Func<string, int> v = n => (int)t.GetProperty(n).GetValue(o, null); return Rectangle.FromLTRB(v("x0"), v("y0"), v("x1"), v("y1")); });
+  var boxes = items.ConvertAll(BoxOf);
   boxes.Sort((a, b) => a.Top.CompareTo(b.Top)); var plates = Plates(image, boxes); return plates == null ? new int[0][] : plates.ConvertAll(p => new[] { p.Left, p.Top, p.Right, p.Bottom }).ToArray();
  }
- // line: a line has just come up (its picture is what the next one is compared with); else the player waits on a page without one
- List<object> Look(Bitmap image, double bottom, bool line) {
-  var items = new List<object>(); var lines = TextDetect.Lines(image); if (lines == null) return items;
-  var group = OptionGroup(lines, image.Width, image.Height, bottom); 
-  if (line) { bool stands = StoodGroup == null || SameGroup(StoodGroup, group) || SameGroup(ShownGroup, group); ShownGroup = null; if (stands || group.Count == 0) { StoodGroup = group; return items; } }
-  else if (group.Count == 0 || SameGroup(StoodGroup, group)) return items;
+ // first: the first look since the line came or the player clicked. line: a line is up (what stands on its first picture is what the later
+ // ones are compared with); else the player waits on a page without one
+ List<object> Look(Bitmap image, List<Rectangle> lines, double bottom, bool line, bool first) {
+  var items = new List<object>(); if (lines == null) return items;
+  if (line && first && ShownGroup != null) { if (StoodLines == null) StoodLines = new List<Rectangle>(); StoodLines.AddRange(ShownGroup); ShownGroup = null; }
+  var able = StoodLines == null ? lines : lines.FindAll(l => !StoodLines.Exists(s => SameBox(s, l)));
+  var group = line && first && StoodLines == null ? new List<Rectangle>() : OptionGroup(able, image.Width, image.Height, bottom);
+  if (group.Count == 0) { if (line && first) StoodLines = lines; ShownGroup = null; return items; }
   foreach (var r in PrintedRows(image, group)) if (Plain(r.Text, null).Length >= 2) items.Add(new { text = r.Text, x0 = r.Box.Left, y0 = r.Box.Top, x1 = r.Box.Right, y1 = r.Box.Bottom });
   if (items.Count < 2) items.Clear(); else ShownGroup = group; return items;
  }
- public void RequestLook(IntPtr target, double bottom, bool line) {
-  if (target == IntPtr.Zero) return; int serial = Interlocked.Increment(ref ChoiceSerial);
+ // The part of the picture options can stand on, read at LookSide whatever the size of the part
+ static List<Rectangle> LinesAbove(Bitmap image, double bottom) {
+  int h = Math.Min(image.Height, (int)Math.Ceiling(image.Height * bottom)); if (h >= image.Height) return TextDetect.Lines(image, LookSide);
+  using (var part = image.Clone(new Rectangle(0, 0, image.Width, h), image.PixelFormat)) return TextDetect.Lines(part, (int)Math.Round((double)LookSide * Math.Max(image.Width, h) / Math.Max(image.Width, image.Height)));
+ }
+ // The same when most of the picture is the one read before: only the part that is new is searched, the lines outside it are known.
+ static List<Rectangle> LinesNew(Bitmap image, double bottom, List<Rectangle> known, byte[] was, byte[] now) {
+  int h = Math.Min(image.Height, (int)Math.Ceiling(image.Height * bottom)); if (known == null || was == null) return LinesAbove(image, bottom);
+  int x0 = 80, y0 = 45, x1 = -1, y1 = -1; for (int c = 0; c < now.Length; c++) if (Math.Abs(now[c] - was[c]) > 5) { int x = c % 80, y = c / 80; x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = Math.Max(y1, y); }
+  if (x1 < 0) return known; double cw = image.Width / 80.0, ch = h / 45.0; int air = (int)(cw * 3);
+  var part = Rectangle.FromLTRB((int)(x0 * cw) - air, (int)(y0 * ch) - air, (int)((x1 + 1) * cw) + air, (int)((y1 + 1) * ch) + air); foreach (var l in known) if (l.IntersectsWith(part)) part = Rectangle.Union(part, l);
+  part.Intersect(new Rectangle(0, 0, image.Width, h)); if (part.Width * (long)part.Height * 10 > image.Width * (long)h * 6) return LinesAbove(image, bottom);
+  using (var cut = image.Clone(part, image.PixelFormat)) {
+   var lines = TextDetect.Lines(cut, Math.Max(64, (int)Math.Round((double)LookSide * Math.Max(part.Width, part.Height) / Math.Max(image.Width, image.Height)))); if (lines == null) return null;
+   lines = lines.ConvertAll(l => { l.Offset(part.Location); return l; }); lines.AddRange(known.FindAll(l => !l.IntersectsWith(part))); return lines;
+  }
+ }
+ // How bright the picture is in 80 x 45 places: cheap enough to compare several times a second, without reading anything.
+ public static byte[] Shades(Bitmap image, double bottom) {
+  const int cols = 80, rows = 45; int w = image.Width, h = Math.Max(rows, Math.Min(image.Height, (int)(image.Height * bottom))), step = Math.Max(1, w / 640); var sum = new int[cols * rows]; var n = new int[cols * rows];
+  var data = image.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+  try { var row = new byte[w * 3]; for (int y = 0; y < h; y += step) { System.Runtime.InteropServices.Marshal.Copy(new IntPtr(data.Scan0.ToInt64() + (long)y * data.Stride), row, 0, row.Length); int at = y * rows / h * cols; for (int x = 0; x < w; x += step) { int c = at + x * cols / w; sum[c] += row[x * 3] + row[x * 3 + 1] * 2 + row[x * 3 + 2]; n[c]++; } } } finally { image.UnlockBits(data); }
+  var o = new byte[sum.Length]; for (int c = 0; c < o.Length; c++) if (n[c] > 0) o[c] = (byte)(sum[c] / n[c] / 4); return o;
+ }
+ public static int Differing(byte[] a, byte[] b) { if (a == null || b == null) return int.MaxValue; int n = 0; for (int c = 0; c < a.Length; c++) if (Math.Abs(a[c] - b[c]) > 5) n++; return n; }
+ // When the picture is worth reading: it is another one than the last one read and it stands (what still moves is a small part of what is
+ // new: petals over a menu). A picture that never stands is read now and then, less and less often.
+ public sealed class Moment {
+  byte[] Read, Last; int Wait = 500, Gap = 250; long Due, Next, Taken = -100000; bool Moving;
+  public bool Ripe(byte[] now, long ms) {
+   int isNew = Differing(now, Read), moves = Differing(now, Last); Last = now; if (isNew < 6) { Moving = false; return false; }
+   if (moves < 6 || isNew != int.MaxValue && moves != int.MaxValue && moves * 4 <= isNew) {
+    if (ms < Next) return false; /* a picture that goes back and forth is not read each time */
+    Gap = ms - Taken > 5000 ? 250 : Math.Min(4000, Gap * 2); Taken = ms; Next = ms + Gap; Wait = 500; return true;
+   }
+   if (!Moving) { Moving = true; if (Due < ms + Wait) Due = ms + Wait; }
+   if (ms < Due) return false; Wait = Math.Min(8000, Wait * 2); Due = ms + Wait; return true;
+  }
+  public void Done(byte[] picture) { Read = picture; }
+ }
+ // No picture just now (a fade, a busy window) is no failure that keeps the options from being looked for half a minute long: the watch only waits longer.
+ public static Func<IntPtr, Bitmap, bool> Shot = GameCapture.ScheduledBlt; int Blind;
+ // One picture of the game's client area; the lock the captures share is held for the capture only, not while the picture is read.
+ Bitmap Picture(IntPtr target, int serial, ref CaptureSchedule.FrameGroup frames) {
+  RECT rect; if (!GetClientRect(target, out rect)) throw new OperationCanceledException(); if (rect.Right < 64 || rect.Bottom < 64 || rect.Right > 7680 || rect.Bottom > 4320) return null;
+  var schedule = CaptureSchedule.For(target); if (frames == null || frames.Epoch != schedule.Epoch || frames.Remaining == 0) frames = new CaptureSchedule.FrameGroup(schedule.Epoch, 1000);
+  var image = new Bitmap(rect.Right, rect.Bottom, PixelFormat.Format24bppRgb); bool ok = false;
+  try { ok = schedule.Run(CaptureSchedule.Use.Choices, () => { if (!Shot(target, image)) throw new OperationCanceledException(); return true; }, current: () => !Disposed && serial == ChoiceSerial, group: frames); Blind = ok ? 0 : Math.Min(Blind + 1, 20); return ok ? image : null; } finally { if (!ok) image.Dispose(); }
+ }
+ void Watch(int serial, IntPtr target, Action watch) {
   new Thread(delegate(){
-   try{if(!Reads)return;CaptureSchedule.For(target).Run(CaptureSchedule.Use.Choices,delegate{
-    RECT rect; if (!GetClientRect(target, out rect) || rect.Right < 64 || rect.Bottom < 64 || rect.Right > 7680 || rect.Bottom > 4320) return false;
-    using (var image = new Bitmap(rect.Right, rect.Bottom, PixelFormat.Format24bppRgb)) {
-     if (!GameCapture.ScheduledBlt(target, image)) return false;
-     var items = Look(image, bottom, line); if (serial != ChoiceSerial || Disposed) throw new OperationCanceledException();
-     Emit(new { type = "hookChoiceBoxes", look = true, sw = image.Width, sh = image.Height, items = items.ToArray(), plates = PlatesOf(image, items), status = items.Count > 0 ? "found" : "miss" });
-     return true;
+   try { watch(); } catch (OperationCanceledException) { } catch (Exception e) { Emit(new { type = "pageLocateStatus", status = "choice error " + e.Message }); }
+  }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "MeguLit choices" }.Start();
+ }
+ bool Current(int serial) { return !Disposed && serial == ChoiceSerial; }
+ // Often at first, when options are likely; then four times a second for as long as the player stays.
+ int Pause(long ms) { return Math.Max(ms < 1500 ? 50 : ms < 4000 ? 80 : 250, Blind * 100); }
+ static bool Warm; int LookId; bool LookAgain; int LookSerial; bool LookLine; double LookBottom;
+ // id comes back with the answer: the host drops one that is about an earlier page. bottom 0: stop looking.
+ public void RequestLook(IntPtr target, double bottom, bool line, int id = 0) {
+  if (target == IntPtr.Zero) return;
+  lock (Gate) {
+   LookId = id;
+   /* the player clicked again on the same page: the look under way goes on */
+   if (!line && !LookLine && bottom > 0 && bottom == LookBottom && LookSerial != 0 && LookSerial == ChoiceSerial) { LookAgain = true; return; }
+   LookSerial = Interlocked.Increment(ref ChoiceSerial); LookLine = line; LookBottom = bottom; LookAgain = false; if (bottom <= 0) return;
+   int serial = LookSerial; Watch(serial, target, () => { try { LookWatch(target, bottom, line, serial); } finally { lock (Gate) if (LookSerial == serial) LookSerial = 0; } });
+  }
+ }
+ void LookWatch(IntPtr target, double bottom, bool line, int serial) {
+  if (!Reads) return; if (!Warm) { Warm = true; using (var blank = new Bitmap(240, 40, PixelFormat.Format24bppRgb)) Printed(blank, new Rectangle(4, 4, 220, 30)); } /* the first words of a session would take twice as long */
+  var clock = System.Diagnostics.Stopwatch.StartNew(); var moment = new Moment(); CaptureSchedule.FrameGroup frames = null; bool first = true; string said = null; int most = 0; long asked = 0;
+  while (Current(serial)) {
+   long began = clock.ElapsedMilliseconds;
+   using (var image = Picture(target, serial, ref frames)) if (image != null) {
+    long shot = clock.ElapsedMilliseconds - began; var now = Shades(image, bottom); lock (Gate) if (LookAgain) { LookAgain = false; said = null; most = 0; asked = began; first = true; }
+    if (SeenSize != image.Size || SeenBottom != bottom) { SeenShades = null; SeenLines = null; SeenSize = image.Size; SeenBottom = bottom; } moment.Done(SeenShades);
+    /* the picture that was read already: its lines are known. After a click the game gets a moment to take its options away first */
+    bool same = Differing(now, SeenShades) < 6, ripe = moment.Ripe(now, clock.ElapsedMilliseconds) || first && same && (line || began - asked >= 600);
+    if (ripe) {
+     long t = clock.ElapsedMilliseconds; var lines = same ? SeenLines : LinesNew(image, bottom, SeenLines, SeenShades, now); long found = clock.ElapsedMilliseconds; if (!Current(serial)) return;
+     var before = ShownGroup; var items = Look(image, lines, bottom, line, first); first = false; SeenShades = now; SeenLines = lines;
+     var spots = PlatesOf(image, items); if (!Current(serial)) return; int id; lock (Gate) id = LookId;
+     string text = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(items);
+     /* the pointer went over an option and it reads worse now: the options are still the ones shown */
+     bool worse = items.Count < most && SameGroup(before, ShownGroup);
+     if (!worse && text != said) { said = text; most = items.Count; Emit(new { type = "hookChoiceBoxes", look = true, id = id, sw = image.Width, sh = image.Height, items = items.ToArray(), plates = spots, texts = Around(lines, items), status = items.Count > 0 ? "found" : "miss", ms = new[] { t, shot, found - t, clock.ElapsedMilliseconds - found } }); }
     }
-   },current:()=>!Disposed&&serial==ChoiceSerial,retryCurrent:true);}
-   catch(Exception e){Emit(new{type="pageLocateStatus",status="choice error "+e.Message});}
-  }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit choices"}.Start();
+   }
+   Thread.Sleep(Pause(clock.ElapsedMilliseconds - asked));
+  }
+ }
+ // the picture read last, also by the look before this one
+ byte[] SeenShades; List<Rectangle> SeenLines; Size SeenSize; double SeenBottom;
+ void LocateWatch(IntPtr target, List<string> options, int serial, bool loose) {
+  var clock = System.Diagnostics.Stopwatch.StartNew(); var moment = new Moment(); CaptureSchedule.FrameGroup frames = null; int best = -1;
+  while (Current(serial)) {
+   bool last = clock.ElapsedMilliseconds > 6000; long began = clock.ElapsedMilliseconds;
+   using (var image = Picture(target, serial, ref frames)) if (image != null) {
+    long shot = clock.ElapsedMilliseconds - began; var now = Shades(image, 1);
+    if (moment.Ripe(now, clock.ElapsedMilliseconds)) {
+     long t = clock.ElapsedMilliseconds; List<Rectangle> lines; var rows = OptionRows(image, options, out lines, true); var items = new List<object>(); var missed = new List<string>(); ChoiceItems(rows, options, items, missed, loose, lines); moment.Done(now);
+     var spots = PlatesOf(image, items); if (!Current(serial)) return;
+     /* a menu that is still coming up shows some of its options: the rest get a moment before the ones there are drawn alone */
+     if (items.Count > best && (missed.Count == 0 || clock.ElapsedMilliseconds > 1000)) { best = items.Count; SayChoices(serial, image.Size, items, spots, missed, rows, lines, new[] { t, shot, clock.ElapsedMilliseconds - t }); }
+     if (missed.Count == 0) return;
+    }
+   }
+   if (last) { if (best < 0) Emit(new { type = "hookChoiceBoxes", serial = serial, items = new object[0], missed = options.ToArray(), rows = new string[0], status = "miss" }); return; }
+   Thread.Sleep(Pause(clock.ElapsedMilliseconds));
+  }
+ }
+ void SayChoices(int serial, Size image, List<object> items, int[][] spots, List<string> missed, List<Row> rows, List<Rectangle> lines, long[] ms) {
+  var seen = new List<string>(); foreach (var r in rows) { if (seen.Count >= 24) break; seen.Add(r.Text.Length > 40 ? r.Text.Substring(0, 40) : r.Text); }
+  Emit(new { type = "hookChoiceBoxes", serial = serial, sw = image.Width, sh = image.Height, items = items.ToArray(), plates = spots, texts = Around(lines, items), missed = missed.ToArray(), rows = seen.ToArray(), status = items.Count >= 2 ? "found" : "miss", ms = ms });
+ }
+ // the other lines on the picture: the options' translations keep off them
+ static int[][] Around(List<Rectangle> lines, List<object> items) {
+  if (lines == null) return new int[0][]; var boxes = items.ConvertAll(BoxOf); return lines.FindAll(l => !boxes.Exists(b => b.IntersectsWith(l))).ConvertAll(l => new[] { l.Left, l.Top, l.Right, l.Bottom }).ToArray();
  }
  /* GalWindowBridge --look-choices <bottom> <picture> [picture ...]: each picture as the next line's, the last one as a page without a line */
  public static string LookFiles(string[] files, double bottom) {
   if (!Reads) return "no reader"; var locator = new PageLocator(m => { }); object last = null;
   for (int i = 0; i < files.Length; i++) using (var src = new Bitmap(files[i])) using (var image = new Bitmap(src.Width, src.Height, PixelFormat.Format24bppRgb)) {
-   using (var g = Graphics.FromImage(image)) g.DrawImage(src, 0, 0, src.Width, src.Height); last = locator.Look(image, bottom, i < files.Length - 1);
+   using (var g = Graphics.FromImage(image)) g.DrawImage(src, 0, 0, src.Width, src.Height); last = locator.Look(image, LinesAbove(image, bottom), bottom, i < files.Length - 1, true);
   }
   return new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(last);
  }
@@ -975,8 +1116,7 @@ public sealed class PageLocator : IDisposable {
     ChoiceItems(rows, options, items, missed, loose, lines); plates = PlatesOf(image, items);
    }
    {
-    var seen = new List<string>(); foreach (var r in rows) { if (seen.Count >= 24) break; seen.Add(r.Text.Length > 40 ? r.Text.Substring(0, 40) : r.Text); }
-    Emit(new { type = "hookChoiceBoxes", serial = serial, sw = w, sh = h, items = items.ToArray(), plates = plates, missed = missed.ToArray(), rows = seen.ToArray(), status = items.Count >= 2 ? "found" : "miss" });
+    SayChoices(serial, new Size(w, h), items, plates, missed, rows, lines, null);
     return true;
    }
   }

@@ -328,12 +328,29 @@
    const fits=side=>nodes.every((n,i)=>{const cn=shown[i];if(!cn)return true;n.classList.toggle('megulit-choice-side',side);const r=cn.getBoundingClientRect(),row=rows[i];
     return r.left>=row.x-1&&r.right<=row.x+row.width+1&&r.top>=row.y-1&&r.bottom<=row.y+row.height+1;});
    if(fits(false)||underRows(nodes,rows,shown,p)||fits(true))return;
+   if(rows.some((a,i)=>rows.some((c,j)=>j<i&&a.y<c.y+c.height/2&&c.y<a.y+a.height/2))){besideRows(nodes,rows,shown,p,game,info,dpr,fits);return;}
    for(const n of nodes)n.classList.remove('megulit-choice-side');
    const x0=Math.min(...rows.map(r=>r.x)),x1=Math.max(...rows.map(r=>r.x+r.width)),before=x0-game.x,after=game.x+game.width-x1,left=before>after,room=Math.max(1,(left?before:after)-12);
    nodes.forEach((n,i)=>{const cn=shown[i];if(!cn)return;n.classList.add('megulit-choice-beside');const box=n.getBoundingClientRect(),row=rows[i];
     Object.assign(cn.style,{width:'max-content',maxWidth:room+'px',whiteSpace:'normal',transform:'none'});const r=cn.getBoundingClientRect();
     const x=left?x0-8-r.width:x1+8,y=Math.max(game.y,Math.min(game.y+game.height-r.height,row.y+(row.height-r.height)/2));
     Object.assign(cn.style,{left:(x-box.left)+'px',top:(y-box.top)+'px'});});
+  }
+  /* 2026-12-25 (a confirmation with two buttons side by side: はい, いいえ; the first translation stood between the buttons, the second on the
+     line under them) buttons on one row have no free column beside them: the translations go after their option inside the button, else
+     under all the buttons, else over them, at one size, off every other line on the game's picture (texts). */
+  function besideRows(nodes,rows,shown,p,game,info,dpr,fits){
+   const others=current.texts.map(([x0,y0,x1,y1])=>mapBox({x0,y0,x1,y1},current.sw,current.sh,info,dpr)).concat(rows);
+   const own=Math.min(...shown.filter(Boolean).map(cn=>parseFloat(getComputedStyle(cn).fontSize)||12)),least=p.translationAutoShrink===false?own:Math.min(own,12);
+   const put=(size,over)=>{const at=[];
+    nodes.forEach((n,i)=>{const cn=shown[i];n.classList.remove('megulit-choice-side');if(!cn)return;const row=rows[i],box=n.getBoundingClientRect();
+     Object.assign(cn.style,{fontSize:size+'px',lineHeight:'1.1',width:'max-content',maxWidth:'none',whiteSpace:'nowrap',transform:'none'});const r=cn.getBoundingClientRect();
+     const x=row.x+(row.width-r.width)/2,y=over?row.y-r.height-1:row.y+row.height+1;Object.assign(cn.style,{left:(x-box.left)+'px',top:(y-box.top)+'px'});at.push({x,y,width:r.width,height:r.height});});
+    const hits=(a,c)=>a.x<c.x+c.width&&c.x<a.x+a.width&&a.y<c.y+c.height&&c.y<a.y+a.height;
+    return at.every((a,i)=>a.x>=game.x&&a.x+a.width<=game.x+game.width&&a.y>=game.y&&a.y+a.height<=game.y+game.height&&!others.some(o=>hits(a,o))&&!at.some((c,j)=>j<i&&hits(a,c)));};
+   const plain=size=>{for(const cn of shown)if(cn)Object.assign(cn.style,{fontSize:size+'px',left:'',top:'',transform:'',width:'',maxWidth:'',whiteSpace:'',lineHeight:''});};
+   for(let size=own;size>=least;size-=1){if(put(size,false)||put(size,true))return;plain(size);if(fits(true))return;}
+   put(least,false);
   }
   /* 2026-12-23 (レイジングループ（人狼村之谜）: 122 px buttons round 48 px text) a button with room under its text, though not for the
      translation at the player's size: 译文自动缩小 makes all of them one smaller size that stays in the button, off its frame. A glyph box
@@ -356,7 +373,7 @@
    const items=value.items.filter(i=>typeof i?.text==='string'&&i.text&&(buttonGeometry||geometryPending||i.x1>i.x0&&i.y1>i.y0)).slice(0,12);if(!items.length){clear();return;}
    const {studyMenu,languages}=value,drawn=value.drawn===true;
    const nextKey=JSON.stringify([translationOn(),studyMenu?languages:b.translationTarget?.(),studyMenu,rubyOn(),...items.map(i=>[i.text,i.displayText,i.choiceGroup,i.target])]);
-   const next={items,studyMenu,languages,geometryPending,buttonGeometry,drawn,sw:value.sw,sh:value.sh,unboxed:Number(value.unboxed)||0};
+   const next={items,studyMenu,languages,geometryPending,buttonGeometry,drawn,texts:Array.isArray(value.texts)?value.texts:[],sw:value.sw,sh:value.sh,unboxed:Number(value.unboxed)||0};
    const geometry=JSON.stringify(next);
    if(!refresh&&nextKey===key&&geometry===layoutKey)return;
    layoutKey=geometry;current=next;

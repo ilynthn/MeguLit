@@ -24,7 +24,7 @@ test('这一页清空后没有下一句，剧本也没有选项：在画面上�
  const g=rig(t);g.say(1,'それは、とある夜のことだった。');g.hook.deliverSource('それは、とある夜のことだった。','live');
  g.clear(1);g.tick(1000);
  assert.equal(g.asked.length,1);assert.equal(g.asked[0].emptied,true);assert.ok(g.asked[0].bottom>.7&&g.asked[0].bottom<.8,'只看对话框和名牌上方');
- g.see([]);assert.equal(shown(g),null);g.tick(2100);assert.equal(g.asked.length,2,'还在淡入：再看一次');
+ g.see([]);assert.equal(shown(g),null);/* 还在淡入：原生端一直看着，出来了就报 */
  g.see(TWO);assert.deepEqual(shown(g),TWO.map(i=>[i.text,i.x0,i.y0]));assert.equal(g.hook.state.hookChoices.drawn,true,'注音画在字的上方');
  g.say(2,'次の夜。');g.hook.source({type:'hookSource',text:'次の夜。',sourceName:'MeguLitBody',origin:'live'},'MeguLitBody');assert.equal(shown(g),null);
 });
@@ -56,6 +56,22 @@ test('选项的底板跟着选项一起报给阅读器，译文就排在底板�
  const m={items:TWO,plates};assert.equal(Look.plates({profile:{engine:'bgi'}},m),m);
 });
 
+test('读档直接落在选项上，一句台词都还没有：看整个画面；剧本认得的选项用剧本的字，标题菜单和剧本里没有的不算',t=>{
+ const rooms=['自分の教室へ','体育館へ','高島の教室へ','屋上へ'],read=['白分の教室へ','体育館へ','高島の_教室へ','屋上'].map((s,i)=>box(s,180,157+i*75,200,24));
+ for(const [groups,items,want] of [[[],TWO,TWO.map(i=>i.text)],[[],[box('はじめから',500,300),box('つづきから',500,360)],null],
+  [[{options:[{text:'はい'},{text:'いいえ'}]},{options:rooms.map(text=>({text}))}],read,rooms],[[{options:rooms.map(text=>({text}))}],TWO,null]]){
+  const g=rig(t);if(groups.length)g.hook.scriptSync={groups,choiceGroup:()=>null};
+  Look.later(g.hook,false);g.tick(200);assert.equal(g.asked.length,1);assert.equal(g.asked[0].bottom,1,'整个画面');
+  g.see(items);assert.deepEqual(shown(g)?.map(i=>i[0])||null,want);t.mock.timers.reset();
+ }
+});
+
+test('上一页还没认完，下一句已经来了：迟到的结果不画',t=>{
+ const g=rig(t);g.say(1,'お誕生っすか？　お戻りっすか？');Look.later(g.hook,false);g.tick(200);const id=g.hook.choiceLookId;Look.later(g.hook,true);
+ g.hook.choiceBoxes({type:'hookChoiceBoxes',look:true,id,sw:1280,sh:720,items:TWO,status:'found'});assert.equal(shown(g),null);
+ g.tick(400);g.hook.choiceBoxes({type:'hookChoiceBoxes',look:true,id:g.hook.choiceLookId,sw:1280,sh:720,items:TWO,status:'found'});assert.equal(shown(g).length,2);
+});
+
 test('快进中不看；引擎自己会报选项的游戏不看；没开这一层的游戏不看',t=>{
  const g=rig(t);g.say(1,'それは、とある夜のことだった。');
  g.hook.skipKey=true;Look.later(g.hook,true);g.tick(1600);assert.equal(g.asked.length,0);g.hook.skipKey=false;
@@ -85,7 +101,12 @@ function build(t){
 }
 test('画面上哪几行是选项：竖排的两个、并排的两个；段落、设置页、单张字卡不是',win,t=>{
  const b=build(t),out=Object.fromEntries(b.run(b.make('ChoiceLookReplay','groups.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]),'--groups').filter(Boolean).map(l=>l.split(' ')));
- assert.deepEqual(out,{column:'0,1',row:'0,1',paragraph:'',settings:'',card:''});
+ assert.deepEqual(out,{column:'0,1',row:'0,1',paragraph:'',settings:'',confirm:'0,1',card:''});
+});
+
+test('什么时候去认字：画面不变就不认；菜单出来、站稳了才认一次；淡入等它停；樱花一直飘也不耽误；来回闪的不会一直认',win,t=>{
+ const b=build(t);assert.deepEqual(b.run(b.make('ChoiceLookReplay','moment.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]),'--moment').filter(Boolean),
+  ['still 1','menu 1 21','fade 1 28','petals 7 20 24','blink few']);
 });
 
 test('剧本里的四个选项有两个没读对：按顺序落在剩下的那两行上；画面上行数不够时只画读出来的，两个选项不会叠在同一行',win,t=>{
@@ -114,6 +135,8 @@ test('没有 Windows 日文识别也读得出：两个画成图的选项一字�
  const known=json(b.run(exe,'--choice-file',at('hit.png'),'屋上へ|体育館へ'));
  assert.deepEqual([known.items.map(i=>i.text),known.missed],[['屋上へ'],['体育館へ']]);
  assert.ok(Math.abs(known.items[0].x0-480)<15&&Math.abs(known.items[0].y0-200)<15,JSON.stringify(known.items));
+ const small=json(b.run(exe,'--choice-file',at('small.png'),'自分の教室へ|体育館へ|高島の教室へ|屋上へ'));assert.deepEqual(small.missed,[],'800x600 的小字');
+ assert.deepEqual(small.items.map(i=>i.text).sort(),['体育館へ','屋上へ','自分の教室へ','高島の教室へ'].sort());assert.equal(json(b.run(exe,'--look-choices','1',at('small.png'))).length,4);
 });
 
 test('一段时间没看选项：两个识别模型放掉，内存还回去，下次照样读得出；盖住原文的模式开着时检测模型留着',

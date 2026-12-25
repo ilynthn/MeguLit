@@ -46,8 +46,9 @@ public static class TextDetect{
     // test: 14 s on a busy PC), and the bridge waited there with its click regions, layout and layer not moving. wanted is asked
     // under the lock as for Warm: cover turned on again before this ran, the model stays.
     public static void Release(Func<bool> wanted){new System.Threading.Thread(delegate(){lock(Gate)if(!wanted()){Close();Gpu=false;}}){IsBackground=true}.Start();}
-    static void Shape(int width,int height,out int w,out int h){
-        double scale=Math.Min(1.0,(double)Side/Math.Max(width,height));
+    static void Shape(int width,int height,out int w,out int h){Shape(width,height,0,out w,out h);}
+    static void Shape(int width,int height,int side,out int w,out int h){
+        double scale=side>0?(double)side/Math.Max(width,height):Math.Min(1.0,(double)Side/Math.Max(width,height));
         w=Math.Max(32,(int)Math.Round(width*scale/32)*32);h=Math.Max(32,(int)Math.Round(height*scale/32)*32);
     }
     static bool Load(){
@@ -69,7 +70,7 @@ public static class TextDetect{
     // On the CPU Windows ML takes every core and keeps them spinning between two steps: one look at the options cost 5 to 15 seconds of CPU
     // time in half a second, while the game draws. A few threads that sleep when they wait do the same work (ILearningModelSessionOptionsNative,
     // Windows 10 2004 and later; an older one runs as before).
-    public static uint Threads=(uint)Math.Max(1,Math.Min(4,Environment.ProcessorCount/4));
+    public static uint Threads=(uint)Math.Max(Math.Min(2,Environment.ProcessorCount),Math.Min(4,Environment.ProcessorCount/4));
     [ComImport,Guid("c71e953f-37b4-4564-8658-d8396866db0d"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface ISessionThreads{void SetIntraOpNumThreadsOverride(uint count);}
     [ComImport,Guid("5da37a26-0526-414b-91e4-2a0fa3ddba40"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -96,11 +97,13 @@ public static class TextDetect{
         return map;
     }
     // The text on a picture: one rectangle per line (a column for vertical text), in the picture's pixels. Null when there is no detector.
-    public static List<Rectangle> Lines(Bitmap image){
+    // side: how long the longer side is when it is read (0: at most 960, never enlarged)
+    public static List<Rectangle> Lines(Bitmap image){return Lines(image,0);}
+    public static List<Rectangle> Lines(Bitmap image,int side){
         lock(Gate){
             if(!Load())return null;
             var clock=Stopwatch.StartNew();
-            int width,height;Shape(image.Width,image.Height,out width,out height);
+            int width,height;Shape(image.Width,image.Height,side,out width,out height);
             float[] map;
             try{map=Run(Session,Input(image,width,height),width,height);}
             catch(Exception error){Log(Device+" run failed: "+error.Message);return null;}
