@@ -103,6 +103,9 @@ static void Over(int (*draw)(Fake &), const char *engine) {
   frame(true, nullptr); check(shown(), "the page is taken away: back with that frame");
   frame(false, Page); check(!shown(), "a page the engine draws alone: gone with that frame"); frame(true, nullptr); check(shown(), "and back");
   frame(true, [] { Fill(0, 0, Wide, High, 0, 120); }); check(shown(), "a scene half dark still shows it"); frame(true, [] { Fill(0, 0, Wide, High, 0, 230); }); check(!shown(), "a scene gone dark does not"); frame(true, nullptr);
+  // the row of the log that had moved under the black bar: the engine cuts the dirty box to what the bar leaves, for what is below it
+  { const auto bar = [&](long left) { Box[0] = Box[1] = 0; Box[2] = Wide; Box[3] = left; Fill(0, 0, Wide, High, 0x203040); Paint = left > 60 ? Letters : nullptr; draw(c); Paint = nullptr; Fill(0, left, Wide, High, 0); Frame(0, 0, Wide, left); };
+    c.Corners(577, 57); bar(40); check(!shown(), "it moves under a bar the engine has cut the frame to: gone"); bar(120); check(shown(), "half of it out of the bar: back"); c.Corners(575, 55); frame(true, nullptr); check(shown(), "in its place again"); }
   frame(true, nullptr, 0, 300, 40, 340); check(shown(), "a frame somewhere else leaves it on the screen");
   S.surface = 0; frame(true, Page); check(shown(), "a build whose picture is not known works as before"); c.Free(); Now = was; Lines.clear();
 }
