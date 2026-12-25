@@ -19,6 +19,7 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <string.h>
+#include "MeguLitFreezeTurn.h" /* native/shared/minhook/include: no two DLLs suspend each other */
 
 namespace MeguLitUnhook
 {
@@ -213,6 +214,7 @@ namespace MeguLitUnhook
 		LONGLONG longest = 0;
 		if (allAtOnce)
 		{
+			MeguLitFreezeEnter();
 			QueryPerformanceCounter(&t0);
 			for (DWORD i = 0; i < n; i++)
 				if (SuspendThread(held[i]) == (DWORD)-1) /* an exiting thread */
@@ -228,17 +230,23 @@ namespace MeguLitUnhook
 				if (held[i])
 					ResumeThread(held[i]);
 			QueryPerformanceCounter(&t1);
+			MeguLitFreezeLeave();
 			longest = t1.QuadPart - t0.QuadPart;
 		}
 		else
 			for (DWORD i = 0; i < n && !busy; i++)
 			{
+				MeguLitFreezeEnter();
 				QueryPerformanceCounter(&t0);
 				if (SuspendThread(held[i]) == (DWORD)-1) /* an exiting thread: it cannot enter a disabled hook any more */
+				{
+					MeguLitFreezeLeave();
 					continue;
+				}
 				busy = ThreadInside(held[i], spans, nspans, stackBytes);
 				ResumeThread(held[i]);
 				QueryPerformanceCounter(&t1);
+				MeguLitFreezeLeave();
 				if (t1.QuadPart - t0.QuadPart > longest)
 					longest = t1.QuadPart - t0.QuadPart;
 			}
