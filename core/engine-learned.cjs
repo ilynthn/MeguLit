@@ -6,15 +6,16 @@
    (core/auto-profile.cjs learnedStore), on this PC only; clearing the calibration clears it.
      in   hookEngineDraw  `ToMe_DRAWRUN engine=<gdi|keptglyphs|lightvn> learned v=1 key=value ...`   (`learned none`: it does not hold any more)
           hookLearned     {layer:'gpu', text}
+          core/drawn-pieces.cjs  {layer 'pieces', `v=1 split=1`}: the game stops inside a row of its text stream; read there, sent nowhere
      out  `#learned <engine> v=1 ...` in the game's control file (core/engine-draw.cjs), {type:'learned',layer:'gpu',text} to the bridge
    What the text says is the layer's own business, and so is checking it against the game before anything is hidden with it. */
 const Profiles=require('./profiles/index.cjs');
-const LAYERS=['gdi','keptglyphs','lightvn','gpu'];
+const LAYERS=['gdi','keptglyphs','lightvn','gpu','pieces'],KEY={gpu:'hide.gpuRemember',pieces:'source.drawnPieces'};
 const TEXT=/^v=1(?: [a-z][a-z0-9]{0,11}=[-\w.,:;]{1,400}){1,40}$/i;
 const valid=text=>typeof text==='string'&&text.length<=900&&TEXT.test(text);
 /* lightvn: a game of that engine nobody calibrated, and nobody made a diff for */
 const uncalibrated=p=>p?.engine==='lightvn'&&Profiles.get(p,'draw.engineBody',false)===true&&/engine-uncalibrated/.test(String(p.layers||''));
-const allowed=(h,layer)=>LAYERS.includes(layer)&&(layer==='lightvn'?uncalibrated(h.profile):Profiles.get(h.profile,layer==='gpu'?'hide.gpuRemember':'draw.glyphWatch',false)===true);
+const allowed=(h,layer)=>LAYERS.includes(layer)&&(layer==='lightvn'?uncalibrated(h.profile):Profiles.get(h.profile,KEY[layer]||'draw.glyphWatch',false)===true);
 /* the exe's hash is known and belongs to this very run (services/self-check-live.cjs bindKey), else nothing is read or written */
 const storage=h=>{const s=h.learnedStorage,run=h.constructor.runOf;return s&&(h.target?.pid&&s.run===run(h.target.pid,h.target.started)||s.run===run(h.pid,h.started))?s:null;};
 /* `ToMe_DRAWRUN engine=<e> learned <text>` -> the text, '' for any other line */
@@ -31,7 +32,7 @@ function kept(h,layer){
  if(!(layer in texts)){let v='';try{v=s.load(layer)||'';}catch{}texts[layer]=valid(v)?v:'';}
  return texts[layer];}
 /* the control file's lines */
-const lines=h=>LAYERS.filter(l=>l!=='gpu').map(l=>[l,kept(h,l)]).filter(([,t])=>t).map(([l,t])=>'#learned '+l+' '+t);
+const lines=h=>LAYERS.filter(l=>!KEY[l]).map(l=>[l,kept(h,l)]).filter(([,t])=>t).map(([l,t])=>'#learned '+l+' '+t);
 /* the graphics layer has no control file: the bridge gets its text once per bridge process, after the profile */
 function offer(h){
  if(!h.process?.stdin?.writable||h.learnedOffer?.process===h.process)return;const text=kept(h,'gpu');if(!text)return;

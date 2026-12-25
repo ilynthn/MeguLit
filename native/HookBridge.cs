@@ -520,8 +520,10 @@ static volatile bool ProfileEmulatorGuestWrite;
   try{return Convert.ToString(m["code"])==c.code&&Convert.ToString(m["name"])==c.name&&Convert.ToString(m["ctx"])==(c.tp.ctx&0xffff).ToString("x")&&Convert.ToString(m["ctx2"])==(c.tp.ctx2&0xffff).ToString("x");}catch{return false;}}
  static void LoadReadMemory(){try{string f=ReadMemoryPath();if(f==""||!File.Exists(f))return;ReadMemory=Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(f));Diagnostic("read stream memory loaded "+Convert.ToString(ReadMemory["name"])+" "+Convert.ToString(ReadMemory["code"]));}catch{ReadMemory=null;}}
  static Dictionary<string,object> ReadRecord(Candidate c){return new Dictionary<string,object>{{"code",c.code},{"name",c.name},{"ctx",(c.tp.ctx&0xffff).ToString("x")},{"ctx2",(c.tp.ctx2&0xffff).ToString("x")}};}
+ /* a stream whose glyphs a hide layer blanks is marked embed once that is confirmed, and still writes nothing back */
+ static bool ReadsOnly(Candidate c){return !c.embed||c.hideOnly||c.gdiProbe;}
  /* Called under Gate. */
- static void RememberRead(){Candidate c;if(SelectedReadableRun<3||ReadSaved==Selected||Selected==""||!Candidates.TryGetValue(Selected,out c)||c.embed||c.code==null)return;ReadSaved=Selected;var record=ReadRecord(c);
+ static void RememberRead(){Candidate c;if(SelectedReadableRun<3||ReadSaved==Selected||Selected==""||!Candidates.TryGetValue(Selected,out c)||!ReadsOnly(c)||c.code==null)return;ReadSaved=Selected;var record=ReadRecord(c);
   ThreadPool.QueueUserWorkItem(_=>{try{string f=ReadMemoryPath();if(f=="")return;File.WriteAllText(f,Json.Serialize(record));Diagnostic("read stream remembered "+Convert.ToString(record["name"])+" "+Convert.ToString(record["code"]));}catch{}});}
  /* The same line on a first start: a groan or a gasp has kana and pauses (two marks or more together) and is too short for the
     count of four. No other sign may be in it. */
@@ -533,6 +535,7 @@ static volatile bool ProfileEmulatorGuestWrite;
   ProfileFirstSentence=false;if(FirstDialoguePiece(reads,"　ゥ‥‥ア‥‥‥"))return false;
   ReadMemory=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(ReadRecord(reads)));reads.tp.ctx=0x7ff51234;reads.tp.addr=0x5e0fb4;
   if(!FirstDialoguePiece(reads,"‥‥‥‥")||!FirstDialoguePiece(reads,"「あ」")||FirstDialoguePiece(reads,"ロード")||FirstDialoguePiece(other,"‥‥‥‥"))return false;
+  if(!ReadsOnly(reads)||!ReadsOnly(new Candidate{embed=true,hideOnly=true})||ReadsOnly(new Candidate{embed=true}))return false;
   Selected="x";return !FirstDialoguePiece(reads,"‥‥‥‥");}finally{ProfileFirstSentence=was;Selected=selected;ReadMemory=memory;}}
  static DateTime LastSourceAt=DateTime.MinValue;
  /* 2026-12-06 (#1872 WHITE ALBUM2, first run on a PC, hook-diagnostics 21:06:21.19 "auto-select Leaf" + "source id=45151f chars=11", .21
@@ -1457,14 +1460,14 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   KrkrWaitKagAt=0;KrkrKagSeen=false;if(!AutoSkipped(KrkrDrawText))return false;KrkrKagStatus("wait kag");if(!AutoSkipped(KrkrDrawText))return false;/* not yet 20 s */
   KrkrWaitKagAt=DateTime.UtcNow.AddSeconds(-30).Ticks;if(AutoSkipped(KrkrDrawText)||!AutoSkipped("GDI TextOutW")||!AutoSkipped("KiriKiri name"))return false;
   if(KrkrDrawnLabels("KiriKiri1","コンフィグを開くコンフィグを開くメッセージウィンドウを隠すセーブロード"))return false;/* no KAG for sure: any text may be the line */
-  KrkrKagStatus("ok layers=2");if(!AutoSkipped(KrkrDrawText))return false;foreach(string label in new[]{"コンフィグを開くコンフィグを開くメッセージウィンドウを隠すセーブロード","宇佐美 ハル浅井 花音美輪 椿姫"})if(!KrkrDrawnLabels("KiriKiri1",label)||!KrkrDrawnLabels("KiriKiri2",label)||KrkrDrawnLabels("KiriKiri4",label))return false;if(KrkrDrawnLabels("KiriKiri1","　十月もなかばを過ぎたばかりだというのに、"))return false;KrkrKagStatus("wait kag");return AutoSkipped(KrkrDrawText);/* a KAG game stays a KAG game */
+  KrkrKagStatus("ok layers=2");if(!AutoSkipped(KrkrDrawText))return false;foreach(string label in new[]{"コンフィグを開くコンフィグを開くメッセージウィンドウを隠すセーブロード","宇佐美 ハル浅井 花音美輪 椿姫","タイトル画面に戻ります。本当に宜しいですか？","クイックセーブします。宜しいですか？","ゲームを終了しますか？"})if(!KrkrDrawnLabels("KiriKiri1",label)||!KrkrDrawnLabels("KiriKiri2",label)||KrkrDrawnLabels("KiriKiri4",label))return false;if(KrkrDrawnLabels("KiriKiri1","　十月もなかばを過ぎたばかりだというのに、")||KrkrDrawnLabels("KiriKiri1","「データを上書きしてもいいですか？」")||KrkrDrawnLabels("KiriKiri1","いいですか？"))return false;KrkrKagStatus("wait kag");return AutoSkipped(KrkrDrawText);/* a KAG game stays a KAG game */
  }finally{KrkrWaitKagAt=keep;KrkrKagSeen=seen;}}
  /* 2026-12-25 (KiriKiri 2.2x, the game started a second time: the hooks were in before the title, and the button hints it lays out there,
     「コンフィグを開くコンフィグを開くメッセージウィンドウを隠す…」, then its list of names, came through a stream that sees every text the engine
     rasterises. The hints were chosen as the first dialogue line, stood over the menu, and the story's own stream was no longer chosen:
     its first line came 2 s late). Such a stream is chosen by a text with a sentence's marks only; a game without KAG, whose lines have no
     other way in, after KrkrNoKag as before */
- static bool KrkrDrawnLabels(string name,string text){return KrkrRank(name)>0&&!KrkrNoKag()&&EmbedTextPolicy.Unmarked(text);}
+ static bool KrkrDrawnLabels(string name,string text){return KrkrRank(name)>0&&!KrkrNoKag()&&(EmbedTextPolicy.Unmarked(text)||EmbedTextPolicy.ConfirmBox(text));}
  static bool AutoSkipped(string name){if(String.Equals(name,KrkrDrawText,StringComparison.Ordinal)&&KrkrNoKag())return false;return System.Text.RegularExpressions.Regex.IsMatch(name??"",AutoSkip,System.Text.RegularExpressions.RegexOptions.IgnoreCase);}
  /* 2026-11-26 source no-draw (MeguLitHook MeguLitDrawSkip.h; オルフレール: the original stayed on screen because the stream read
     cannot write back, the GPU hide layer missed the per-character glyphs and the GDI hide never applies to KiriKiri's own glyphs).

@@ -82,6 +82,10 @@ internal static class EmbedTextPolicy {
     /* a sentence's own marks, blanks apart (a list of names has blanks too) */
     static readonly Regex SentenceMark = new Regex(@"[、。，．！？!?…‥「」『』（）()―—“”]");
     public static bool Unmarked(string value) { return !SentenceMark.IsMatch(value ?? ""); }
+    /* the question of a game's own box before it saves, loads or leaves (「タイトル画面に戻ります。本当に宜しいですか？」): a sentence,
+       and not one of the story. Someone's words stand in brackets, these never do. */
+    static readonly Regex Confirm = new Regex(@"^[^「」『』（）]*(?:セーブ|ロード|タイトル|終了|上書き|データ|初期)[^「」『』（）]*(?:(?:よろしい|宜しい|いい|良い)(?:です|でしょう)か|ますか|ませんか)\s*[？?。]?\s*$");
+    public static bool ConfirmBox(string value) { return Confirm.IsMatch(value ?? ""); }
     public static bool Label(string value) {
         string plain = Ruby.Replace(Construct.Replace(value ?? "", ""), m => m.Groups[2].Value).Trim();
         return plain.Length > 0 && (Caption.IsMatch(plain) || plain.Length <= 12 && !Sentence.IsMatch(plain));
