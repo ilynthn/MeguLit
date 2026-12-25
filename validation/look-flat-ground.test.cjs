@@ -14,8 +14,8 @@ test('纯色底上只有字：收起字的那张画面照样能用，底色对�
   'static bool '+api+'('+args+'){return FlatFrameReplay.'+api+'('+args.split(',').map(a=>a.trim().split(' ').at(-1)).join(',')+');}');
  const capture=path.join(work,'GameCapture.cs'),entry=path.join(work,'Entry.cs');fs.writeFileSync(capture,code);
  /* the call GameTextMask.LookPicture makes */
- const call=read('GameTextMask.cs').match(/GameCapture\.LookFrame\(target,client,flat\)/);
- fs.writeFileSync(entry,'partial class FlatFrameReplay {static bool Frame(System.IntPtr hwnd,System.Drawing.Bitmap client,bool flat){return '+call[0].replace('target','hwnd')+';}}');
+ const call=read('GameTextMask.cs').match(/GameCapture\.LookFrame\(target,client,flat,out screen\)/);
+ fs.writeFileSync(entry,'partial class FlatFrameReplay {static bool Frame(System.IntPtr hwnd,System.Drawing.Bitmap client,bool flat){bool screen;return '+call[0].replace('target','hwnd')+';}}');
  execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),['/nologo','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll','/out:'+exe,...files,capture,entry],{cwd:work,windowsHide:true});
  const r=spawnSync(process.execPath,[path.join(root,'tools/run-isolated.cjs'),exe],{cwd:work,encoding:'utf8',timeout:25000});
  assert.equal(r.status,0,r.stdout+r.stderr);

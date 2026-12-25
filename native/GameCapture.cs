@@ -324,10 +324,16 @@ public static class GameCapture{
  static bool FlatFrame(IntPtr hwnd,Bitmap image){return !Busy(hwnd)&&Blt(hwnd,image)&&Blank(image);}
  // For GameTextMask.Look, which the player must not notice: the window is never printed (an extra black frame in a DirectX game) and no yellow border
  // comes round it. No picture this moment is a cancelled turn.
- public static bool LookFrame(IntPtr hwnd,Bitmap image,bool flat){
-  if(BltOnly(hwnd,image)||!Busy(hwnd)&&LayoutPicture(hwnd,image,true)&&(flat||!Blank(image))||flat&&FlatFrame(hwnd,image))return true;
+ // Windows 10 gives no other picture of a flip-model window than the screen (2026-12-25, S25: never measured): taken while the game is in front, with
+ // the reader's own readings and translation on it, which screen says. A window BitBlt has read is dark when it reads nothing, not blind.
+ public static bool LookFrame(IntPtr hwnd,Bitmap image,bool flat,out bool screen){
+  screen=false;
+  if(BltOnly(hwnd,image)||!Busy(hwnd)&&LayoutPicture(hwnd,image,true)&&(flat||!Blank(image)))return true;
+  if(!Seen(hwnd)&&GetForegroundWindow()==hwnd&&ScreenInto(hwnd,image))return screen=true;
+  if(flat&&FlatFrame(hwnd,image))return true;
   throw new OperationCanceledException();
  }
+ static bool Seen(IntPtr hwnd){lock(Gate){Choice c;return Choices.TryGetValue(hwnd,out c)&&c.Proven&&!c.Frozen;}}
  public static bool LayoutFrame(IntPtr hwnd,Bitmap image){
   if(BltOnly(hwnd,image))return true;
   if(!Busy(hwnd)&&LayoutPicture(hwnd,image)&&!Blank(image)){Skipped=false;return true;}
