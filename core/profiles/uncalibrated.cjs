@@ -9,7 +9,6 @@
 module.exports={
  source:{drawnOnly:true,firstSentence:true,bracketRuby:true,boxLineWave:true},
  hide:{webMarkStays:true,webRehide:true,gpuByConvertedText:true,gpuIndexRead:true,gpuDrawBatches:true,gpuHoldLine:true,gpuFollowText:true,gpuRemember:true,gpuPageAdds:true,gpuTargetMap:true,twoDotLine:true,startHold:true},
- draw:{fontRemember:true},
  /* calibrateThenHide: the first lines stay the game's until its layout was read off them. For engines nothing reports a line's place in; an
     engine whose own layer does says false in its `uncalibrated` block, or its engine side says when it found this build's text
     (profileFor, input.layoutReady) */
@@ -17,6 +16,9 @@ module.exports={
     game's size from its first frame, however the sentence's text arrives (whole, in pieces, or only once it is typed out) */
  /* coveredByPage: the game's backlog or settings page over the line, whichever engine */
  /* oldLineRuby: a sentence that left before its readings came still gets them on its place on the page (2026-12-25, KiriKiri clicked through fast) */
- page:{rowsAsTyped:true,coveredByPage:true,oldLineRuby:true},
+ /* lineColors: every sentence of a page in its own colour, whichever engine names one */
+ /* lookFromPicture: whichever engine says where its characters are; one that tells the whole look itself (web pages) says false */
+ draw:{lookFromPicture:true,fontRemember:true},
+ page:{rowsAsTyped:true,coveredByPage:true,oldLineRuby:true,lineColors:true},
  placement:{insideClient:true,translationAboveFirst:true,calibrateThenHide:true,webPageBottom:true,unplacedKeepsSize:true},
 };

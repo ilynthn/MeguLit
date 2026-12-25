@@ -23,7 +23,7 @@
 namespace ArtemisLines {
 using ArtemisTags::Peek;
 static const unsigned W = sizeof(uintptr_t);
-enum Kind { Other, Row, Block, Char, Matrix };
+enum Kind { Other, Row, Block, Char, Matrix, Picture };
 volatile int Asked = 0;                       // 1: report, 2: hide as well
 bool (*Shown)(const char *id) = nullptr;      // no layer on this path was switched off by the scripts (ArtemisLayers.h)
 struct Reading { size_t at, count; std::wstring text; };
@@ -63,6 +63,7 @@ static Kind KindOf(uintptr_t object) {
       else if (!strcmp(name, ".?AVCOneBlock@COneLine@CTextLayer@artemis@@")) kind = Block;
       else if (!strcmp(name, ".?AVCOneChar@COneBlock@COneLine@CTextLayer@artemis@@") || !strcmp(name, ".?AVCLinkableOneChar@CLinkableTextLayer@artemis@@")) kind = Char;
       else if (!strcmp(name, ".?AVCMatrix2D@artemis@@")) kind = Matrix;
+      else if (strstr(name, "Layer@artemis@@") && !strstr(name, "TextLayer")) kind = Picture;
     }
   }
   if (Tables.size() > 4096) Tables.clear();
@@ -75,13 +76,15 @@ static bool Vector(uintptr_t at, std::vector<uintptr_t> &out) {
   out.resize((v[1] - v[0]) / W);
   return Peek(v[0], out.data(), v[1] - v[0]);
 }
-// Where an object keeps its objects of one class, 0 while there are none to know it by. A matrix is a member, the others are vectors.
+// Where an object keeps its objects of one class, 0 while there are none to know it by. A matrix is a member, a picture is held by its
+// address, the others are vectors.
 static unsigned Where(uintptr_t object, Kind kind, unsigned size) {
   uintptr_t table; if (!Peek(object, &table, W)) return 0;
   const auto key = std::make_pair(table, (int)kind);
   auto known = Offsets.find(key); if (known != Offsets.end()) return known->second;
   for (unsigned at = 2 * W; at < size; at += W) {
     if (kind == Matrix) { if (KindOf(object + at) != Matrix) continue; }
+    else if (kind == Picture) { uintptr_t held; if (!Peek(object + at, &held, W)) return 0; if (KindOf(held) != Picture) continue; }
     else {
       uintptr_t v[3], first;
       if (!Peek(object + at, v, sizeof(v))) return 0;
@@ -116,6 +119,15 @@ static bool Place(uintptr_t object, Display &d) {
   auto fine = [](float v) { return v > -20000 && v < 20000; }; // no NaN either
   return Peek(object + 2 * W, &d, sizeof(d)) && fine(d.x) && fine(d.y) && fine(d.ax) && fine(d.ay);
 }
+// The place of a character is its cell's corner; the picture of it hangs in that cell as far below and beside the corner as its font says
+// (2026-12-25: a font with much room over its letters, every line stood a third of a character above the game's). The picture is a layer,
+// and a layer has the part with its place two words further in than a character. No picture: a blank
+static bool Hangs(uintptr_t character, float &x, float &y) {
+  Display d; uintptr_t held; x = y = 0;
+  const unsigned at = Where(character, Picture, 0x200);
+  if (!at || !Peek(character + at, &held, W) || KindOf(held) != Picture || !Place(held + 2 * W, d) || std::fabs(d.x) > 400 || std::fabs(d.y) > 400) return false;
+  x = d.x; y = d.y; return true;
+}
 enum Read { Good, Later, Never };
 // The characters of the page with their places in the picture the engine composes. Later: the engine has not placed them yet
 static Read Measure(Page &page, std::vector<std::wstring> &cells, float &em, std::wstring &signature, bool &scaled) {
@@ -138,7 +150,8 @@ static Read Measure(Page &page, std::vector<std::wstring> &cells, float &em, std
       if (!Children(b, Char, chars) || !Place(b, block)) return Never;
       auto box = [&](uintptr_t c, Ink &k) {
         if (!Place(c, one)) return false;
-        const float x = row.x + block.x + one.x, y = row.y + block.y + one.y;
+        float in, down; Hangs(c, in, down);
+        const float x = row.x + block.x + one.x + in, y = row.y + block.y + one.y + down;
         k.x0 = m[0] * x + m[2]; k.x1 = m[0] * (x + 2 * one.ax) + m[2]; k.y0 = m[4] * y + m[5]; k.y1 = m[4] * (y + 2 * one.ay) + m[5];
         k.drawn = one.ax > 0 && one.ay > 0;
         return true;

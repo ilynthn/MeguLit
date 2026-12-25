@@ -39,8 +39,8 @@ test('the normal bridge input limit still rejects oversized NeXAS records',async
 test('a library engine name does not enable an advanced draw path or require a special launch session',async()=>{
  const p=Profiles.profileFor({engine:'NeXAS'}),kernel=Profiles.profileFor({engine:'unknown'}).draw;assert.equal(p.engine,'nexas');
  assert.deepEqual(Profiles.profileFor({engine:'NeXAS',officialGame:{source:{scriptReading:true}}}).draw,kernel,'engine metadata must not change the kernel draw defaults');
- /* 2026-12-23 a game nobody calibrated gets the engine's own body layer (native/megulithook/NexasBody.h) and nothing else */
- assert.deepEqual(p.draw,{...kernel,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true,fontRemember:true});
+ /* 2026-12-23 a game nobody calibrated gets the engine's own body layer (native/megulithook/NexasBody.h) and nothing else of its own */
+ assert.deepEqual(p.draw,{...kernel,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true,fontRemember:true,lookFromPicture:true});
  for(const key of ['roles','majiroInput','advhdInput','minoriInput','kemcoSprites','spikechunsoftInput'])assert.notEqual(p.draw?.[key],true,key+' must not be inferred from the engine name');
  assert.equal(await require('../core/text-paths-launch.cjs').prepare({root:os.tmpdir(),exe:path.join(os.tmpdir(),'BaldrForce.exe'),profile:p,enabled:false}),null);
 });

@@ -137,6 +137,7 @@ static void Pictures() {
 }
 
 struct Text { BodyPage::Frame frame; bool typing = false, odd = false; };
+static unsigned Rgb(int color) { return color < 0 ? (unsigned)EngineBody::NoColor : (unsigned)((color & 255) << 16 | (color & 0xff00) | (color >> 16 & 255)); }
 // the page the component shows. Its characters say where they stand on the canvas only while it paints itself
 static bool PageOf(const BYTE *box, Text *t) {
   const BYTE *pages = (const BYTE *)(uintptr_t)U32(box + Hit.pages); const int at = (int)U32(box + Hit.at);
@@ -161,6 +162,7 @@ static bool PageOf(const BYTE *box, Text *t) {
       const auto styled = [&](unsigned at, unsigned base, int least) { const int v = own ? (int)U32(own + at) : -1; return v < least ? (long)U32(shared + base) : (long)v; };
       const long size = styled(Hit.size, Hit.baseSize, 1), border = styled(Hit.border, Hit.baseBorder, 0), shadow = styled(Hit.shadow, Hit.baseShadow, 0);
       if (size <= 0 || size > h || border < 0 || border > 64 || shadow < 0 || shadow > 64) return false;
+      int edge = -1; if (border && Hit.baseEdge) { edge = Virtual(g, 0x38, 0); if (edge == -1) edge = (int)U32(shared + Hit.baseEdge); } // every speaker may have an outline of their own colour
       const size_t now = t->frame.glyphs.size();
       if (ruby && *ruby) {
         if (own == style && !t->frame.readings.empty()) t->frame.readings.back().n++;
@@ -168,7 +170,7 @@ static bool PageOf(const BYTE *box, Text *t) {
       }
       style = own;
       // the letter stands at the bottom of its box, inside its outline: over it is room for its reading
-      t->frame.glyphs.push_back({{x + border, y + h - size - border - shadow, w > border * 2 + shadow ? w - border * 2 - shadow : w, ch}, size, ink < 0 ? (unsigned)EngineBody::NoColor : (unsigned)((ink & 255) << 16 | (ink & 0xff00) | (ink >> 16 & 255))});
+      t->frame.glyphs.push_back({{x + border, y + h - size - border - shadow, w > border * 2 + shadow ? w - border * 2 - shadow : w, ch}, size, Rgb(ink), Rgb(edge)});
     }
   }
   t->typing = hiddenLeft > 0; t->frame.rest = hiddenLeft ? 600 : 100;
