@@ -41,7 +41,7 @@ const state=h=>{const pid=h.gamePid?.()||0;return h.engineBody?.pid===pid?h.engi
    ruby = [[first cell, cells, reading]] the game sets over them */
 function add(h,{engine,message,canvas,cells,color,look,ruby=[]}){
  if(!allowed(h)||engine!==h.profile.engine||!Array.isArray(canvas)||!cells.length)return;
- const s=state(h);
+ const s=state(h);s.placed=true;
  const last=s.message?.key===message?s.message:null;
  if(!last||last.cells.length+cells.length>MAX_CELLS)s.message={key:message,line:++s.line,from:last?last.from+last.cells.length:0,cells:[],ruby:[],at:h.now?.()||0};
  const m=s.message;
@@ -54,7 +54,7 @@ function add(h,{engine,message,canvas,cells,color,look,ruby=[]}){
 /* characters of a message the game is still typing: a prefix for painting only, under the number the whole line will have. It must never
    enter recognition, translation or history */
 function typing(h,m){
- const s=state(h);
+ const s=state(h);s.placed=true;
  if(!m.at)s.typing={key:m.typing,cells:[]};
  const t=s.typing;
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
@@ -82,9 +82,13 @@ const first=(h,s)=>['keptglyphs','gdi'].includes(h.profile?.engine)&&!s.message&
 /* 2026-12-25 (Dark Blue: found while a line was on the screen, and that line's text came a moment later: the reader drew it in its default box over the
    game's own): the two layers that know no engine take over from the next line on, and report each character they leave out. Until the first report
    of this process nothing is left out, so the line is the game's and the reader does not draw it (HookNative.lineOnPage lets it back in) */
+/* 2026-12-25 (a Majiro game nobody calibrated, cloud run): the same for an engine side that has found its text layout. Its first line can be drawn before
+   the page it stands on shows, so it is told late, and the reader's copy lay across the game's own for three seconds. Not where the text goes back
+   blank: that line is on nobody's screen without a report */
 function notYet(h){
- if(!['keptglyphs','gdi'].includes(h.profile?.engine)||!asked(h.profile)||h.preferences?.hookHide===false)return false;
- const s=state(h);return !s.typing&&!s.message;
+ const own=!['keptglyphs','gdi'].includes(h.profile?.engine);
+ if(!asked(h.profile)||h.preferences?.hookHide===false||own&&(h.engineLayout?.engine!==h.profile.engine||h.engineLayout.pid!==(h.gamePid?.()||0)||h.glyphBlanking?.()||h.leftOut?.(h.state?.hookSource)))return false;
+ const s=state(h);return own?!s.placed:!s.typing&&!s.message;
 }
 /* what is reported on the page may let the reader back in: not yet, and not for the first characters of a line whose text is still on its way, or
    the line before is drawn once more, at the place of whatever was seen last (the GPU layer's: the mark that waits for a click) */
