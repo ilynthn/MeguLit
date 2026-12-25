@@ -49,15 +49,15 @@ test('接在最后一行右边的译文也不超过游戏自己换行的宽度',
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await page.setContent(html);
-    await page.evaluate(() => { window.MeguLitProfile = { get: (k, d) => k === 'page.engineRowsFit' || k === 'page.rowsAsTyped' ? true : d }; const b = window.__megulitChinese = {}; b.galPreferences = () => ({}); b.galLayoutInfo = () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720 }); });
+    await page.evaluate(() => { window.MeguLitProfile = { get: (k, d) => k === 'page.engineRowsFit' || k === 'page.rowsAsTyped' || k === 'placement.translationAboveFirst' ? true : d }; const b = window.__megulitChinese = {}; b.galPreferences = () => ({}); b.galLayoutInfo = () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720 }); });
     await page.addScriptTag({ content: code });
-    /* 游戏自己换的行，和剧本在读点处换的行（对话框多宽没人知道） */
+    /* 游戏自己换的行，和剧本在读点处换的行（对话框多宽没人知道，画面上看得到右边的时钟） */
     for (const [first, edge] of [['あ'.repeat(CELLS), X + CELLS * SIZE + SIZE], ['あ'.repeat(12) + '、', X + 20 * SIZE]]) {
     const got = await page.evaluate(([size, x, first]) => {
-      const b = window.__megulitChinese; b.textPlaceMode({ on: true }); b.textPlaceAnchor(true);
+      const b = window.__megulitChinese; b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); b.textPlaceDrawn({ rects: [], plain: 720, frame: 0, aside: x + 20 * size, client: [1280, 720] });
       const cells = first.length, text = first + 'あ'.repeat(6);
       document.querySelector('.sentence-text').innerHTML = [...text].map(c => `<span class="char-token">${c}</span>`).join('');
-      document.querySelector('.megulit-cn-output').textContent = '我没有告诉身边的任何人这件事情不过众所周知我们从小一起长大'.repeat(2);
+      document.querySelector('.megulit-cn-output').textContent = first.endsWith('、') ? '我没有告诉身边的任何人这件事情不过' : '我没有告诉身边的任何人这件事情不过众所周知我们从小一起长大'.repeat(2);
       b.textPlacePage({ awake: true, armed: true, engineRows: true, client: [1280, 720], lines: [{ id: 'g:1', text, rects: [...text].map((c, i) => [x + (i % cells) * size, 655 + Math.floor(i / cells) * 30, size, size]) }] });
       return new Promise(done => setTimeout(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.megulit-cn-output')); const rects = [...r.getClientRects()], row = document.querySelector('.megulit-cn-row'); done({ tail: row.classList.contains('megulit-cn-tail'), right: Math.max(...rects.map(b => b.right)) }); }, 700));
     }, [SIZE, first.endsWith('、') ? X + 60 : X, first]);

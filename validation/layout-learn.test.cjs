@@ -297,6 +297,18 @@ test('a game whose engine reports where its characters are is not calibrated fro
   assert.equal(r.game(LINES[1]).hidden, true); assert.deepEqual(r.placed(), []);
 });
 
+/* Dark Blue (LiLiM), live 2026-12-25: the typewriter's first character came as a line of its own, the GPU layer found one quad for it (the
+   page-turn mark), and the game was taken for one with places: its text stayed on the screen from the first line to the last */
+test('one character the GPU layer found a quad for is no place of the lines: the game is still calibrated', () => {
+  const gpu = (rects, text) => 'ToMe_CHARS engine=gpu line=2 hidden=0 sw=800 sh=600 vx=0 vy=0 vw=800 vh=600 n=' + rects.length + ' rects=' + rects.map(q => q.join()).join(';') + ' text=' + text;
+  const r = rig();
+  r.game(LINES[0]);
+  r.hook.charRects(gpu([[634, 568, 24, 33]], 'そ'));
+  assert.equal(r.hook.layoutOther || '', ''); assert.equal(r.hook.layoutWaits, true, 'the game still draws its lines while they are read');
+  r.hook.charRects(gpu([...'その男は'].map((c, i) => [70 + i * 21, 500, 20, 20]), 'その男は'));
+  assert.equal(r.hook.layoutOther, 'gpu', 'a whole line does say it');
+});
+
 /* euphoria (YU-RIS), live 2026-12-23: every glyph is rasterised on a 128x128 surface of its own */
 const dots = (text, seq, space) => ({state: 'dots', seq, path: 'text', dots: [...text].map((ch, i) => ({i, ch, h: 28, b: 24, a: 28, x: 4, y: 4, s: 0, k: 'd', at: {x: 4, y: 4, space}}))});
 test('glyphs drawn on small surfaces of their own are no screen position: the lines are calibrated, and stay on the game\'s cells', () => {
@@ -553,6 +565,48 @@ test('a hidden line nobody has read off the picture yet is drawn after a moment,
     assert.equal(r.aside(), false, 'one whole line is on the screen'); assert.equal(r.placed().at(-1)?.text, text);
   }
   r.hook.layoutRows(reading(LINES[4])); assert.equal(r.aside(), true, 'the hide did not reach it: the game\'s line alone');
+});
+
+/* Dark Blue (LiLiM), live 2026-12-25: the picture answered after 1.8 s, and from 1.2 s on the reader's line lay over the game's */
+test('an engine that keeps its glyphs: the reader does not draw over the game\'s line while the picture is still out', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const r = rig(); r.game(LINES[0]); r.game(LINES[1]);
+  /* the count of the line before comes just after the text of this one */
+  r.hook.state = {...r.hook.state, hookSequence: 9}; r.hook.layoutLine(LINES[2]); r.hook.layoutLearn.glyphs({repeat: 4, kept: 4});
+  t.mock.timers.tick(1800); assert.deepEqual(r.placed(), [], 'the game\'s line alone');
+  t.mock.timers.tick(8000); assert.deepEqual(r.placed(), [], 'no layer says it left the line out: only the picture tells');
+  /* a layer does say so: the longer wait has an end */
+  const e = rig(); e.game(LINES[0]); e.game(LINES[1]); e.hook.leftOut = () => true;
+  e.hook.state = {...e.hook.state, hookSequence: 9}; e.hook.layoutLine(LINES[2]); e.hook.layoutLearn.glyphs({repeat: 4, kept: 4});
+  t.mock.timers.tick(1800); assert.deepEqual(e.placed(), []); t.mock.timers.tick(3000); assert.equal(e.placed().at(-1)?.text, LINES[2]);
+  const q = rig(); q.game(LINES[0]); q.game(LINES[1]); q.hook.layoutLearn.glyphs({repeat: 4, kept: 4});
+  q.hook.state = {...q.hook.state, hookSequence: 9}; q.hook.layoutLine(LINES[2]); t.mock.timers.tick(1800); q.hook.layoutRows(reading(LINES[2]));
+  t.mock.timers.tick(5000); assert.deepEqual(q.placed(), [], 'the picture still shows it: it stays the game\'s');
+});
+
+test('a game whose text the hide did not reach: the next run waits for the picture as well, and forgets it once the hide does reach', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reach-')), key = 'c'.repeat(64);
+  const storage = {load: () => auto.layoutLoad(root, key), save: l => auto.layoutStore(root, key, l)};
+  try {
+    const r = rig({storage}); r.game(LINES[0]); r.game(LINES[1]); r.game(LINES[2], undefined, GAME, null, reading(LINES[2]));
+    assert.equal(auto.layoutLoad(root, key).reaches, false);
+    const q = rig({storage}); q.hook.state = {...q.hook.state, hookSequence: 1}; q.hook.layoutLine(LINES[0]);
+    t.mock.timers.tick(20000); assert.deepEqual(q.placed(), [], 'the game\'s line alone');
+    q.hook.layoutLearn.checked({rows: null, reason: 'no text'}); q.hook.layoutLearn.checked({rows: null, reason: 'no text'});
+    assert.equal('reaches' in auto.layoutLoad(root, key), false);
+  } finally { fs.rmSync(root, {recursive: true, force: true}); }
+});
+
+test('the engine is recognised while a line is held for the picture: the held line is not drawn afterwards', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const r = rig(); r.game(LINES[0]); r.game(LINES[1]);
+  r.hook.state = {...r.hook.state, hookSequence: 9}; r.hook.layoutLine(LINES[2]); assert.equal(r.hook.layoutLearn.held?.text, LINES[2]);
+  r.hook.setProfile({...r.hook.profile, placement: {...r.hook.profile.placement, calibrateThenHide: false}}); r.hook.layoutNotNeeded('keptglyphs');
+  t.mock.timers.tick(6000); assert.deepEqual(r.placed(), [], 'the line is not drawn over the game\'s');
+  /* 2026-12-25 (Dark Blue: taken off the picture before the reader had a place for it, the line was on nobody's screen for 0.15 to 1.8 s) */
+  assert.equal(r.aside(), true, 'the game\'s line stands until the next one');
+  r.hook.state = {...r.hook.state, hookSequence: 10}; r.hook.layoutLine(LINES[0]); assert.equal(r.aside(), false, 'from there on the reader has the lines');
 });
 
 /* 3days（三天） 2026-12-25: the hide did not reach the game's text, no picture had said so yet, and the Japanese stood there twice */

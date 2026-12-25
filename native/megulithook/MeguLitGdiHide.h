@@ -139,6 +139,31 @@ namespace MeguLitGdiHide
       return false;
     return Keeps = true;
   }
+  // the same count for the line that stands, before the next one comes: false while it may still be drawn
+  inline bool CameAgain(DWORD now)
+  {
+    if (now - LastFeed <= BeforeFeed + 100)
+      return false;
+    bool drawn = false;
+    long repeats = 0, kept = 0;
+    std::set<wchar_t> seen;
+    for (const auto &d : DrawnAt)
+      if (now - d.second <= BeforeFeed)
+        return false;
+    for (wchar_t c : Current)
+    {
+      if (Blank(c) || !seen.insert(c).second)
+        continue;
+      const bool anew = DrawnNow(DrawnAt.find(c));
+      drawn = drawn || anew;
+      if (Known.count(c))
+      {
+        repeats++;
+        kept += !anew;
+      }
+    }
+    return drawn && Kept + kept >= 2 && (Kept + kept) * 2 >= Repeats + repeats;
+  }
   inline bool DrawsAnew() { return !Keeps && Repeats >= EnoughRepeats && Kept * 10 <= Repeats; }
 
   // KeptGlyphs.h (32-bit): a game that keeps its characters' pictures has its line taken off where it pastes them. It is told of each

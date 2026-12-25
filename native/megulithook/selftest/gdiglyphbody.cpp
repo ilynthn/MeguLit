@@ -52,7 +52,7 @@ static std::vector<std::string> Heard; static void __cdecl Keep(const char *s) {
 static void Wait(bool asked, unsigned long ms) { for (const unsigned long t = GetTickCount(); GetTickCount() - t < ms; Sleep(30)) Round(asked, GetTickCount()); }
 static bool Told(const char *s) { for (const std::string &h : Heard) if (h == s) return true; return false; }
 
-static std::string Learned() { std::string t; for (const std::string &l : Logs) { const size_t at = l.find(" learned "); if (at != std::string::npos) t = l.substr(at + 9); } return t; }
+static std::string Learned() { static std::string t; for (const std::string &l : Logs) { const size_t at = l.find(" learned "); if (at != std::string::npos) t = l.substr(at + 9); } return t; }
 // a save is loaded: the same routine writes the page, from another depth of the stack into a box of its own
 static __declspec(noinline) void Load(const wchar_t *s, int deep) { volatile char room[700]; room[deep] = 1; if (deep) { Load(s, deep - 1); room[deep] = 2; return; } Box *b = new Box{&Paper}; Type(s, 12, b); }
 // the game is closed and started again: this program once more, with what the first one said
@@ -77,7 +77,7 @@ static int Restarted(const std::string &mode) {
   size_t least = 100000; const wchar_t *const lines[] = {L"目を開けると、そこは見知らぬ\n部屋の中の寝台の上でした。", L"窓の外は明るく鳥が鳴いて\nいるのが聞こえてきます。", L"起き上がってみると机の上に\n手紙が一通ありました。", L"それを手に取り封を切ると中\nから鍵が出てきました。"};
   for (const wchar_t *l : lines) { if (Placed) break; Type(l, 12); least = (std::min)(least, InkOf(Paper)); Wait(!Logged(" lost"), 400); }
   Check(least > 300, "what was kept does not fit: every sentence until it is learned again is the game's, whole"); Check(mode != "window" || (Logged("learned none") && Logged(" lost")), "places of another window are dropped, and the reader is told"); Check(Placed && Logged("engine=gdi ready"), "the places are found again");
-  Wait(true, 60); std::string now = Learned(); Logs.clear(); Type(L"そして次の台詞からは\nまた隠れています。", 12); Check(InkOf(Paper) == 0, "and the next sentence is hidden again"); Wait(true, 100); if (!Learned().empty()) now = Learned(); Check(now.compare(0, 4, "v=1 ") == 0, "what is right now is kept instead");
+  Wait(true, 60); Learned(); Logs.clear(); Type(L"そして次の台詞からは\nまた隠れています。", 12); Check(InkOf(Paper) == 0, "and the next sentence is hidden again"); Wait(true, 100); const std::string now = Learned(); Check(now.compare(0, 4, "v=1 ") == 0, "what is right now is kept instead");
   return Result();
 }
 
@@ -138,10 +138,10 @@ int main(int argc, char **argv) {
   Name.other[1] = 7; for (int i = 0; i < 5; i++) { Type(L"束さん", 0, &Name); Type(L"名前の後に出る台詞は\nいつも通り隠れます。", 12); if (i) Check(InkOf(Plate) > 100 && InkOf(Paper) == 0, "a name of the same routine is the game's, the line after it hidden"); Wait(true, 700); }
   { const std::string t = Learned(); Check(t == "none" || t.find(" sign=") != std::string::npos, "it is kept only with what tells the two apart"); }
   // the dialogue goes on in another box, typed by the same routine: what stood there goes, the game's text stays, and it is found again
-  { Logs.clear(); Name.other[1] = 0; std::fill(Plate.begin(), Plate.end(), 0); const int was = BeginX; BeginX = 150; Type(L"別の枠に出る台詞が続く", 12); Wait(true, 100);
+  { Logs.clear(); Name.other[1] = 0; std::fill(Plate.begin(), Plate.end(), 0); const int was = BeginX; BeginX = 150; Load(L"別の枠に出る台詞が続く", 3); Wait(true, 100);
     Check(InkOf(Paper) > 200 && Logged("body off: ") && Logged("cleared=") && Logged("engine=gdi lost"), "lost: the reason is said, the reader's line goes, the reader is told, the game's text stays");
-    const wchar_t *const more[] = {L"次の台詞も同じ枠の中に\n二行で出てきます。", L"さらに続く台詞もここで\n同じように出ます。", L"三つ目の台詞もここから\n始まって続きます。"}; for (const wchar_t *m : more) { if (Placed) break; Type(m, 12); Wait(true, 400); }
-    Type(L"見つけ直した後の台詞\nはまた隠れています。", 12); Check(Placed && InkOf(Paper) == 0, "and hidden again once its places are found"); BeginX = was; Wait(true, 900);
+    const wchar_t *const more[] = {L"次の台詞も同じ枠の中に\n二行で出てきます。", L"さらに続く台詞もここで\n同じように出ます。", L"三つ目の台詞もここから\n始まって続きます。"}; for (const wchar_t *m : more) { if (Placed) break; Load(m, 3); Wait(true, 400); }
+    Load(L"見つけ直した後の台詞\nはまた隠れています。", 3); Check(Placed && InkOf(Paper) == 0, "and hidden again once its places are found"); BeginX = was; Wait(true, 900);
     for (const wchar_t *m : more) { if (Placed && InkOf(Paper) == 0) break; Type(m, 12); Wait(true, 400); } Type(L"元の枠に戻った台詞も\n隠れています。", 12); Check(InkOf(Paper) == 0, "and so back in the first box"); Wait(true, 900); }
   Logs.clear(); Wait(false, 60); Check(Logged("cleared="), "the hide goes off: the reader's line goes"); Type(L"次の行はゲームが描きます。", 12); Check(InkOf(Paper) > 300, "the next line is the game's again");
   Type(L"そしてまた、\n隠しています。", 12); Wait(true, 60); Type(L"これは見えない。", 12); Check(InkOf(Paper) == 0, "and hidden again when it goes on");

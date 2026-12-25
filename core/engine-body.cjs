@@ -60,6 +60,20 @@ function typing(h,m){
  const row={type:'hookCharRects',engine:m.engine,...(em?{em}:{}),line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')};
  t.line=row.line;h.lineOnPage?.(row);h.emit(row);returned(h,row.text,true);
 }
+/* 2026-12-25 (Dark Blue: found while a line was on the screen, and that line's text came a moment later: the reader drew it in its default box over the
+   game's own): the two layers that know no engine take over from the next line on, and report each character they leave out. Until the first report
+   of this process nothing is left out, so the line is the game's and the reader does not draw it (HookNative.lineOnPage lets it back in) */
+function notYet(h){
+ if(!['keptglyphs','gdi'].includes(h.profile?.engine)||!asked(h.profile)||h.preferences?.hookHide===false)return false;
+ const s=state(h);return !s.typing&&!s.message;
+}
+/* what is reported on the page may let the reader back in: not yet, and not for the first characters of a line whose text is still on its way, or
+   the line before is drawn once more, at the place of whatever was seen last (the GPU layer's: the mark that waits for a click) */
+function lets(h,text){
+ if(!['keptglyphs','gdi'].includes(h.profile?.engine))return true;
+ const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),t=bare(text),line=bare(h.state?.hookSource);
+ return !notYet(h)&&line.startsWith(t)&&(t.length>1||t===line);
+}
 /* The page the engine cleared last is being put on the screen again: its backlog or a menu was over it and is closed. The scene probe, which hid
    the layer for that picture, stopped looking when the page was cleared, so it is told (Dark Blue, a game that empties its window for the
    backlog: back from it, the game's text stayed hidden and nobody drew the line) */
@@ -312,4 +326,4 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,piece,unfolded,turned,unsaid,reset};
+module.exports={notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,piece,unfolded,turned,unsaid,reset};

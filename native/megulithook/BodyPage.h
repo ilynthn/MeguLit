@@ -4,6 +4,7 @@
 //   - characters added to the ones already standing go on with the page; anything else in their place is a new page;
 //   - while the text grows it is said as `typing`; once it rests it is a message: said as `body`, and its text goes to the stream;
 //   - what is added after that (a click wait inside a page) is the next message of the same page;
+//   - a game can empty its window for one frame and put the same page back: with `blank` set the page stands through that frame;
 //   - lines of more than one earlier page, there all at once, are the game's own log in the window of its dialogue (replays()).
 // No Windows call and no clock in here: the observers bring the time (validation of the rules: selftest/bodypage.cpp).
 #pragma once
@@ -24,6 +25,7 @@ struct Page {
   const char *engine; void (*speak)(const char *);
   Frame page; std::vector<size_t> starts; size_t told = 0, typed = 0; // characters of finished messages; characters said as typing
   unsigned serial = 0; unsigned long grown = 0; bool open = false, shown = false, hide = false;
+  unsigned long blank = 0, emptied = 0; bool empty = false;           // ms an emptied window may take to have the same page back; when it was emptied
   std::string put; bool away = false;                                 // the whole page when its window went away; the next one may be the same page back
   struct Message { unsigned page; std::string text; };
   enum : size_t { Kept = 64, Long = 18 };                            // messages remembered for replays(); bytes: a short one ("yes") stands in any text
@@ -111,13 +113,21 @@ struct Page {
   }
   void cleared() { if (shown) EngineBody::Cleared(engine, serial); shown = false; }
   // the window is empty, closed, or shows something else
-  void leave() { finish(); cleared(); if (size()) { last = Plain(page, 0, size()); pages++; } page = Frame(); starts.clear(); told = typed = 0; }
+  void leave() { empty = false; finish(); cleared(); if (size()) { last = Plain(page, 0, size()); pages++; } page = Frame(); starts.clear(); told = typed = 0; }
   // the window went away: a menu lies over it, or the scene is over
-  void gone() { if (!size()) return; finish(); put = text(0, size()); leave(); away = true; }
+  void gone() { if (!size()) return; if (empty) { leave(); return; } finish(); put = text(0, size()); leave(); away = true; }
   void typing() { if (hide && open && typed < size()) { say("typing", told, size(), typed); typed = size(); } }
   void show(Frame f, unsigned long now) {
     long dx = 0, dy = 0;
-    if (f.glyphs.empty()) { if (size()) leave(); return; }
+    if (f.glyphs.empty()) {
+      if (!size()) return;
+      if (!blank) { leave(); return; }
+      if (!empty) { empty = true; emptied = now; }
+      tick(now); return;
+    }
+    if (empty) { // a short text ("……") may be said twice in a row: that is a page of its own
+      if (Same(page, f, &dx, &dy) && Plain(page, 0, size()).size() >= Long) empty = false; else leave();
+    }
     if (size() && !Same(page, f, &dx, &dy)) { leave(); dx = dy = 0; }
     if (f.glyphs.size() > size()) {
       for (Glyph &g : f.glyphs) { g.at.x -= dx; g.at.y -= dy; }
@@ -127,10 +137,11 @@ struct Page {
     } else { page.rest = f.rest; if (f.readings.size() > page.readings.size()) page.readings = f.readings; }
     tick(now);
   }
-  void tick(unsigned long now) { if (open && now - grown >= page.rest) finish(); }
+  void tick(unsigned long now) { if (empty) { if (now - emptied >= blank) leave(); return; } if (open && now - grown >= page.rest) finish(); }
   // the hide goes on while a page stands: the game stops drawing it, so all of it is said again. It goes off: the reader's page is over
   void setHide(bool on) {
     if (on == hide) return;
+    if (empty) leave();
     hide = on;
     if (!on) cleared();
     again();

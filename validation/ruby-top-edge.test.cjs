@@ -35,8 +35,10 @@ for(const [y,least] of [[16,9],[9,6],[2,6]])test('the readings of a row on y '+y
    send({hookActive:true,hookSource:TEXT,hookSequence:1,hookSourceOrigin:'web',hookSourceEngine:'nscripter',hookSourceLine:1});
    for(const m of sent)send(m);await wait(1800);
    return Object.fromEntries([...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .megulit-ruby-base[data-megulit-reading]')].map(n=>{
-    const s=getComputedStyle(n,'::before'),size=parseFloat(s.fontSize),bottom=n.getBoundingClientRect().top+parseFloat(s.top);
-    return [n.textContent,{size,top:bottom-size,bottom,glyph:n.firstElementChild.getBoundingClientRect().top}];}));
+    /* what is painted: the reading's ink, set flatter about the middle of its box where its row has little room */
+    const s=getComputedStyle(n,'::before'),em=parseFloat(s.fontSize),flat=new DOMMatrix(s.transform).d,middle=n.getBoundingClientRect().top+parseFloat(s.top)-em/2;
+    const c=document.createElement('canvas').getContext('2d');c.font=em+'px '+s.fontFamily;const m=c.measureText(WORDS[n.textContent]),base=(m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2;
+    return [n.textContent,{size:em*flat,top:middle-(m.actualBoundingBoxAscent-base)*flat,bottom:middle+(m.actualBoundingBoxDescent+base)*flat,glyph:n.firstElementChild.getBoundingClientRect().top}];}));
   },{profile,sent,TEXT,WORDS});
   await page.close();return seen;
  };
