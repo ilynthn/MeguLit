@@ -1527,6 +1527,7 @@
        had no place (Alt+H off) are measured again (2026-12-25, CHAOS;HEAD（混沌之脑）: 8 px for one frame, then 6) */
     if (cur && page.engineRows) { if (b.knownReadings?.(sentence)) window.__megulitHitRegionsRefresh?.(true); else if (standing !== sentence) b.measurePlacedRuby?.(sentence); }
     standing = cur ? sentence : null;
+    if (cur) window.MeguLitTypewriter?.placed?.(sentence);
     if (key !== lastGeom) { lastGeom = key; dispatchEvent(new CustomEvent('megulit-reveal-progress', { detail: { typing: false } })); window.__megulitHitRegionsRefresh?.(true); }
   }
   /* the line's top-left: the leftmost box of its top row (the first matched character may sit further right), taken once per

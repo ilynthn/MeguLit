@@ -120,7 +120,10 @@ function around(image, rows) {
   const under = runs(image, y, image.height, em) || frame && runs(image, y, frame, em);
   if (!under) return null;
   const last = rows.filter(r => r[1] + r[3] > foot - em * .5);
-  return { boxes: [...(over || []), ...under], plain: plainTo(image, y, left, right), frame, aside: asideOf(image, foot - em, em, Math.max(...last.map(r => r[0] + r[2])) + em * .5, em) };
+  /* 2026-12-25 (an FVP game, its box is glass): what comes in from the edge of the picture and goes on across the lower edge of the box is the
+     scene behind it. It took the row under the line, and the translation went up over the box */
+  const scene = o => frame && (o[0] <= em / 2 || o[0] + o[2] >= image.width - em / 2) && o[1] < frame - em * .3 && o[1] + o[3] > frame + em * .3;
+  return { boxes: [...(over || []), ...under.filter(o => !scene(o))], plain: plainTo(image, y, left, right), frame, aside: asideOf(image, foot - em, em, Math.max(...last.map(r => r[0] + r[2])) + em * .5, em) };
 }
 /* A line in columns: the left edge of its box, 0 where none is told. The page fills leftwards, so left is this line's "under": the
    picture is turned a quarter, its left side down. */
