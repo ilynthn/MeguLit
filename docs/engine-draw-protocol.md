@@ -5,7 +5,7 @@
 ## 记录：ToMe_CHARS（向后兼容的扩展）
 
 ```
-ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] [role=R] [id=I] [box=x,y,w,h] [sel=0|1] [emb=0|1|2] [ruby=...] [bitmap=N [painted=01..]] [em=px] [dir=v] text=...
+ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] [role=R] [id=I] [box=x,y,w,h] [sel=0|1] [emb=0|1|2] [ruby=...] [bitmap=N [painted=01..]] [em=px] [dir=v] [gone=1] text=...
 ```
 
 旧字段不变（见 `core/text-paths.cjs` 头注释）。新字段都可选，顺序固定，缺省 = 旧行为：
@@ -21,6 +21,8 @@ ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,
 | `dir` | `v` | 这一行是竖排：`rects` 仍是每个字在屏幕上的格子，字从上往下、列从右往左。阅读层按竖排画字，注音放在字的右侧，译文竖排放在这一行左边（`web/reader/modules/text-place.js`）。缺省为横排，见下面「竖排」 |
 
 `engine` 新增 `rpgm`（RPG Maker MV/MZ 的 JS 层）、`n2system`（Nitroplus N2System 的文字块，见 [engine-n2system.md](engine-n2system.md)）
+
+**撤下**：UI 项的空记录带 `gone=1` 时，引擎确定这一组的字已经随当前这一帧离开屏幕，译文当场撤掉，不等下一份快照、不淡出。不带时照旧：先等 60 ms 看有没有新的一份，再淡出。
 
 **竖排**：`dir=v` 在内核里变成 `vertical:true`，跟着 `hookCharRects`、阅读层的 `textPlace` 消息、`textPlacePage` 的每一行（`lines[].vertical`）和 UI 项走；没有这个字段就是横排。
 
