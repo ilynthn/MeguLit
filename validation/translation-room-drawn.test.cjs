@@ -144,6 +144,37 @@ test('S34: a line that begins where another did has the edge of its box before i
  const n=sent.length;say(3,1,200);await wait(60);assert.equal(sent.slice(n).filter(m=>m.type==='textPlaceDrawn').length,0,'a line elsewhere has no part in it');p.stop();
 });
 
+/* letters of the game's on a picture: strokes, 14 px apart */
+const INK=(image,[x0,y0,w,h])=>{for(let y=y0;y<y0+h;y++)for(let x=x0;x<x0+w;x++)if((x-x0)%14<3||(y-y0)%9<2&&(x-x0)%14<10)image.data.fill(20,(y*image.width+x)*4,(y*image.width+x)*4+4);return image;};
+const under=m=>m?.rects.filter(r=>r[1]>=516);
+const BOX=()=>{const data=Buffer.alloc(800*600*4,90);for(let y=470;y<578;y++)data.fill(200,(y*800+40)*4,(y*800+760)*4);return {width:800,height:600,data};};
+test('S64: a picture that comes after its line has gone is not the picture round that line',async()=>{
+ const sent=[];let give,asked=0;const p=new OverlayPlacement({send:m=>sent.push(m),picture:()=>asked++?Promise.resolve(BOX()):new Promise(r=>{give=r;})});p.profile=structuredClone(Profiles.profileFor({engine:'lightvn'}));
+ p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:800,clientHeight:600}});
+ const say=(line,n)=>p.hook({type:'hookCharRects',engine:'lightvn',line,hidden:true,sw:800,sh:600,text:JP.slice(0,n),rects:Array.from({length:n},(_,i)=>[215+i*24,492,24,24])});
+ say(1,20);await wait(200);assert.ok(give,'asked for');
+ p.hook({type:'hookCharRects',engine:'lightvn',line:1,hidden:false,sw:800,sh:600,text:'',rects:[]});give(INK(BOX(),[230,534,120,22]));await wait(50);
+ say(2,15);await wait(400);p.on=false;clearTimeout(p.doneTimer);
+ const told=sent.filter(m=>m.type==='textPlaceDrawn'&&m.rects);assert.deepEqual(told.map(under),told.map(()=>[]),'nothing stands under the line');assert.ok(told.length&&told.at(-1).frame>=568,JSON.stringify(told));
+});
+test('S63: a piece of the scene behind the box is not taken for writing under the line; the menu of the game is',async()=>{
+ for(const menu of [false,true]){
+  const sent=[],views=[[],[[230,534,120,22]],[]];const p=new OverlayPlacement({send:m=>sent.push(m),picture:async()=>{const image=BOX();for(const box of views.shift()||[])INK(image,box);return menu?INK(image,[470,535,120,22]):image;}});p.profile=structuredClone(Profiles.profileFor({engine:'qlie'}));
+  p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:800,clientHeight:600}});
+  const say=(line,text)=>p.hook({type:'hookCharRects',engine:'qlie',line,hidden:true,sw:800,sh:600,text,rects:Array.from(text,(_,i)=>[215+i*24,492,24,24])});
+  const last=()=>under(sent.filter(m=>m.type==='textPlaceDrawn'&&m.rects).at(-1)).map(r=>r[0]>=460);
+  say(1,'「'+JP.slice(0,15)+'」');await wait(300);assert.deepEqual(last(),menu?[true]:[]);
+  say(2,JP.slice(0,18));await wait(300);p.on=false;clearTimeout(p.doneTimer);
+  assert.deepEqual(last(),menu?[true]:[],'the narration, its picture has the piece of scene in it');}
+});
+
+test('S02: what comes down from behind the line is the scene, not writing under it; a row of buttons is writing, under the line and beside it',()=>{
+ const {around}=require('../core/drawn-text.cjs'),rows=Array.from({length:18},(_,i)=>[215+i*24,492,24,24]),boxes=(...ink)=>around(ink.reduce(INK,BOX()),rows).boxes.filter(r=>r[1]>=516).map(r=>r[0]>=600?'beside':'under');
+ assert.deepEqual(boxes([380,500,60,34]),[]);
+ assert.deepEqual(boxes([380,524,60,22]),['under']);
+ assert.deepEqual(boxes([660,500,60,34]),['beside']);
+});
+
 /* the reader's page with the line and its translation on it, and where the translation's rows stand */
 async function shown(browser,s,shrink=true){
   const {text,sent,profile}=await kernel(s),[SW,SH]=s.client;

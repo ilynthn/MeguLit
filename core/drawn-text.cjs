@@ -140,7 +140,11 @@ function around(image, rows) {
   /* 2026-12-25 (an FVP game, its box is glass): what comes in from the edge of the picture and goes on across the lower edge of the box is the
      scene behind it. It took the row under the line, and the translation went up over the box */
   const scene = o => frame && (o[0] <= em / 2 || o[0] + o[2] >= image.width - em / 2) && o[1] < frame - em * .3 && o[1] + o[3] > frame + em * .3;
-  return { boxes: [...(over || []), ...under.filter(o => !scene(o))], plain: plainTo(image, y, left, right), frame, aside: asideOf(image, foot - em, em, Math.max(...last.map(r => r[0] + r[2])) + em * .5, em) };
+  /* 2026-12-25 (a KiriKiri game without a box, a stool behind the line): what is there from the very first pixels under the last row, no wider than the row,
+     comes down from behind it. The game writes nothing that touches its own characters (the buttons beside them do begin there); one row of the
+     translation was shown where two had room */
+  const through = o => o[1] <= Math.floor(y) && o[0] >= Math.min(...last.map(r => r[0])) && o[0] + o[2] <= Math.max(...last.map(r => r[0] + r[2]));
+  return { boxes: [...(over || []), ...under.filter(o => !scene(o) && !through(o))], plain: plainTo(image, y, left, right), frame, aside: asideOf(image, foot - em, em, Math.max(...last.map(r => r[0] + r[2])) + em * .5, em) };
 }
 /* A line in columns: the left edge of its box, 0 where none is told. The page fills leftwards, so left is this line's "under": the
    picture is turned a quarter, its left side down. */

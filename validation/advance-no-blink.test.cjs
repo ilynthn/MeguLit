@@ -176,6 +176,15 @@ for(const typewriter of [true,false])test(`换到下一句的那一帧就有新�
  assert.equal(after.at(-1).chars.length,[...FOUR].length,say);
  if(typewriter)assert.ok(after.some(f=>f.chars.length===1),'还是一个一个出 '+say);
 });
+/* 2026-12-25 (Siglus, Majiro and Artemis in the cloud runs: 90 to 143 ms): the bridge polls the press, and told it only after the page it cleared; the
+   old sentence went as if the box had been closed. The mouse hook tells the same press at once */
+for(const [what,[clear,placed,said,told]] of Object.entries({'文字晚 130 毫秒':[165,169,300,391],'文字晚 80 毫秒':[40,60,120,200]}))for(const typewriter of [true,false])test(`按键的轮询晚到，旧句也留到新句来（${what}，打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
+ const own=(...lines)=>({...page(...lines),ownRows:false}),half=FOUR.slice(0,9);
+ const r=await record(t,{profile:Profiles.profileFor({engine:'siglus',exe:'game.exe'}),typewriter,before:ALONE,steps:[[25,{type:'gamePress'}],[clear,gone('g:2',TWO)],[clear,own()],
+  [placed,line('g:7',half,200)],[placed,own(row('g:7',half,200))],[placed+3,line('g:7',FOUR,200)],[placed+3,own(row('g:7',FOUR,200))],[said,source(FOUR,9)],[told,{type:'readerInput',complete:true}]],run:1300});if(!r)return;
+ const say=summary(r.frames);assert.deepEqual(r.frames.filter(f=>!f.chars.length).map(f=>f.t),[],'有几帧是空的 '+say);
+ assert.equal(r.frames.at(-1).chars.length,[...FOUR].length,say);
+});
 /* 2026-12-25 (RealLive, cloud run: 「いってらっしゃい」 stands after its speaker's name, the next sentence has none and begins two characters further
    left): the first character was painted where the window was not open yet, and only its right edge showed for 0.1 s */
 for(const [what,late] of [['文字先到',[[60,source(FOUR,3)],[75,1]]],['位置先到',[[60,1],[90,source(FOUR,3)]]]])for(const typewriter of [true,false])for(const paged of [true,false])test(`新句比上一句更靠左：第一个字不会只露半边（${what}，${paged?'整页':'单句'}，打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
