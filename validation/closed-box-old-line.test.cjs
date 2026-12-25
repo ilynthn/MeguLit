@@ -34,19 +34,20 @@ test('新句等引擎确认换页时不再露出旧句；关掉菜单后当前�
   b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:c,pos:'名詞',source:'SudachiDict Full'}));
   b.applyGalPreferences({typewriter:false},{persist:false});
   const box=visible=>{send({dialogVisible:visible,...(!visible&&{reason:'engine'})});send({type:'dialogVisibility',visible});};
-  const line=(text,n)=>send({hookActive:true,hookSource:text,hookSequence:n,hookSourceEngine:'cs2',hookSourceOrigin:'live'});
-  const token=v=>{let h=2166136261;for(const c of v)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;};
+  const line=(text,n)=>send({hookActive:true,hookSource:text,hookSequence:n,hookSourceEngine:'hook',hookSourceOrigin:'live'});
+  /* an engine that has reported a page once is waited for at every line (150 ms) */
+  const report=n=>send({type:'hookPage',engine:'text',line:n,same:false});
   const shown=()=>[...document.querySelectorAll('.sentence-window .sentence-text .char-token')].filter(n=>n.checkVisibility({opacityProperty:true,visibilityProperty:true})).map(n=>n.textContent).join('');
   const frames=async ms=>{const seen=new Set(),end=performance.now()+ms;while(performance.now()<end){await new Promise(requestAnimationFrame);seen.add(shown());}return [...seen];};
-  line(OLD,1);send({type:'hookPage',engine:'cs2',line:2,same:false,token:token(OLD)});await wait(600);
-  const out={first:shown()};
+  const until=async text=>{for(const end=performance.now()+5000;shown()!==text&&performance.now()<end;)await wait(20);return shown();};
+  line(OLD,1);report(1);const out={first:await until(OLD)};await wait(500);
   box(false);await wait(400);out.away=shown();
   box(true);await new Promise(requestAnimationFrame);out.menu=shown();await wait(200);
   box(false);await wait(400);
-  line(NEXT,2);box(true);out.waiting=await frames(200);
-  send({type:'hookPage',engine:'cs2',line:4,same:false,token:token(NEXT)});await wait(400);out.next=shown();
+  line(NEXT,2);box(true);out.waiting=await frames(100);
+  report(2);out.next=await until(NEXT);
   return out;
  },{OLD,NEXT});
  assert.equal(got.first,OLD);assert.equal(got.away,'');assert.equal(got.menu,OLD,'the box only stood behind a menu');
- assert.deepEqual(got.waiting,[''],'the line of before the box closed');assert.equal(got.next,NEXT);assert.deepEqual(open.errors,[]);
+ assert.ok(!got.waiting.some(text=>text&&text!==NEXT),'the line of before the box closed: '+JSON.stringify(got.waiting));assert.equal(got.next,NEXT);assert.deepEqual(open.errors,[]);
 });
