@@ -138,8 +138,9 @@ class Immersion{
     0.7 s at the latest, so games without those signals still show it. */
  /* engineDrew (reader service, draw.engineBody): the engine has already said where the line it left undrawn stands on its page */
  /* 2026-12-26 (cloud run of a CatSystem2 game: every line after its window had been away stood empty 0.2 s longer than the game's own): the engine
-    has said that its text window is up again and that is only waiting out a blink (resumeAt, 150 ms). A new line in that window is no blink. */
- windowUp(){return this.resumeAt>0&&this.engineSignal===true;}
+    has said that its text window is up again and that is only waiting out a blink (resumeAt, 150 ms). A new line in that window is no blink.
+    Not the GPU layer's window: that layer says itself when the new line is on its page (lineDrawn), and the page has to be there first. */
+ windowUp(){return this.resumeAt>0&&this.engineSignal===true&&this.engineBy!=='gpu';}
  showWhenDrawn(){if(!this.enabled||this.visible||!this.sceneHidden&&this.skipAt==null&&(this.engineDrew?.()===true||this.windowUp())){this.set(true,'','line');return;}this.showAt=this.now()+700;}
  /* 2026-12-23 (塩味の夢の中（在咸味的梦中）, TyranoScript: the reader's text went away in the middle of every sentence) a page that reports its line
     while it types (page.lineAhead) clears it and types the next one at once, while its text arrives as a source only when it is typed out. The
@@ -162,7 +163,7 @@ class Immersion{
     game's text was hidden: an empty box. */
  engineLive(){return this.boxKnown?.()===true||this.engineSignal!=null&&(this.engineAt||0)>=this.lineAt-1500;}
  /* settled (2026-12-06, Artemis): the sender has already waited out a window that only blinks (core/artemis-dialog-layer.cjs), so its "away" hides at once instead of after the 600 ms a raw engine signal waits */
- engine(visible,engine,settled=false){if(!/^[a-z][a-z0-9_-]{1,40}$/i.test(engine||'')||typeof visible!=='boolean')return;this.engineAt=this.now();this.engineSignal=visible;/* 2026-11-12 (user: our text must do what the game's does) when the engine itself shows or hides its text window, so do our lines, whatever the immersion setting */if(!this.enabled){this.set(visible,visible?'':'engine','engine');return;}if(visible){this.drawn();if(this.sceneHidden||this.skipAt!=null)return;this.pending=null;if(this.visible)this.set(true,'','engine');else if(!this.resumeAt)this.resumeAt=this.now()+150;}else{this.resumeAt=0;if(settled===true){this.pending=null;this.set(false,'engine','engine');}else this.evidence(false,'engine');}}
+ engine(visible,engine,settled=false){if(!/^[a-z][a-z0-9_-]{1,40}$/i.test(engine||'')||typeof visible!=='boolean')return;this.engineAt=this.now();this.engineSignal=visible;this.engineBy=engine;/* 2026-11-12 (user: our text must do what the game's does) when the engine itself shows or hides its text window, so do our lines, whatever the immersion setting */if(!this.enabled){this.set(visible,visible?'':'engine','engine');return;}if(visible){this.drawn();if(this.sceneHidden||this.skipAt!=null)return;this.pending=null;if(this.visible)this.set(true,'','engine');else if(!this.resumeAt)this.resumeAt=this.now()+150;}else{this.resumeAt=0;if(settled===true){this.pending=null;this.set(false,'engine','engine');}else this.evidence(false,'engine');}}
  // E263: the auto-calibrated box probe (any game, no setup). A visible wait marker or an engine signal wins.
  autoBox(visible){if(!this.enabled||typeof visible!=='boolean'||this.engineLive()||this.isFlow())return;if(this.frozen())return this.refuse('auto',visible);if(visible){this.drawn();if(this.hiddenByAuto){this.hiddenByAuto=false;if(!this.sceneHidden&&this.skipAt==null)this.set(true,'','auto');}if(this.pending?.source==='auto')this.pending=null;return;}if(this.typing||this.present())return;this.hiddenByAuto=true;this.evidence(false,'auto');}
  marker(present){
