@@ -283,8 +283,11 @@ test('游戏的页面盖住台词以后，引擎又说文字窗口回来了：�
  const {GalNative}=require('../core/gal-native.cjs'),{profileFor}=require('../core/profiles/index.cjs'),B=require('../core/engine-body.cjs');
  const sent=[],hooks={profile:profileFor({engine:'advhd',exe:'Z:/no/game.exe'}),trace(){},now:()=>1e6,gamePid:()=>1,emit:m=>gal.visualEvent(m)};
  const gal=Object.assign(Object.create(GalNative.prototype),{hooks,state:{},send:m=>sent.push(m),artScan(){}});
- const last=()=>sent.filter(m=>m.type==='visualActivity').at(-1),window=shown=>B.receive(hooks,'ToMe_DRAWRUN engine=advhd window='+(shown?1:0));
+ const last=()=>sent.filter(m=>m.type==='visualActivity').at(-1);
+ /* AdvHD 自己的层用 ToMe_DIALOG 报（AdvhdBody.h，HookBridge.cs 转成 hookDialog），别的层用 window= */
+ for(const window of [shown=>gal.visualEvent({type:'hookDialog',engine:'advhd',visible:shown}),shown=>B.receive(hooks,'ToMe_DRAWRUN engine=advhd window='+(shown?1:0))]){
  window(false);assert.deepEqual([last().paused,last().covered],[true,true]);window(true);assert.deepEqual([last().paused,!!last().covered],[false,false]);
  gal.visualEvent({type:'dialogScene',visible:false,page:true,box:true});assert.equal(last().paused,true);assert.equal(hooks.pageOver,true);
  window(false);window(true);assert.deepEqual([last().paused,!!last().covered],[false,false],'有人看着');assert.equal(hooks.pageOver,false);
+ }
 });
