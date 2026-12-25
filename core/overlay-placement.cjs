@@ -21,7 +21,8 @@ function edges(m, client) {
 }
 const UNPLACED_MS = 600;
 class OverlayPlacement {
-  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, picture = null } = {}) {
+  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, picture = null, placed = () => {} } = {}) {
+    this.placed = placed; /* a line's own boxes were told */
     this.picture = picture; /* one picture of the game's own window: {width, height, data: BGRA} or null */
     this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
     /* the running game's layered profile (core/profiles), set by gal-native setGameProfile; branches read this.profile.placement.* */
@@ -152,6 +153,8 @@ class OverlayPlacement {
       const kx = image.width / this.client[0], ky = image.height / this.client[1];
       const drawn = require('./drawn-text.cjs'), own = rects.map(r => [r[0] * kx, r[1] * ky, r[2] * kx, r[3] * ky]);
       const found = vertical ? { boxes: [], plain: 0, frame: 0, left: drawn.boxLeft(image, own) } : drawn.around(image, own);
+      /* 2026-12-25 (an AliceSoft game): under a line that fills the box there is no picture left to tell its edge by; a shorter line in the same box told it */
+      if (found && !vertical && !found.frame) { const same = [...known].filter(([k, n]) => n.message?.frame > foot - rects[0][3] * .5 && n.message.frame < foot + rects[0][3] * 1.5 && k.includes(this.client.join(','))).map(([, n]) => n.message.frame); if (same.length) found.frame = Math.max(foot + 1, ...same.slice(0, 1)) * ky; }
       if (known.size >= 12) known.delete(known.keys().next().value);
       const note = { at: Date.now(), message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
       known.set(key, note);
@@ -791,6 +794,7 @@ class OverlayPlacement {
     const key = JSON.stringify(line);
     if (this.current && key === this.lastKey) return; this.lastKey = key; this.current = line; this.visibleKey = '';
     this.send({ type: 'textPlace', ...line });
+    if (!line.fallback) this.placed();
   }
   stop() {
     this.endScriptRow();

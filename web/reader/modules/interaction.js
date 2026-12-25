@@ -245,6 +245,16 @@
  });
  window.__megulitRegion={
   paintable,
+  /* room for a sentence that is about to be drawn in rect (viewport CSS pixels): true when the window is open there; otherwise it is asked for, and
+     done is called once it is */
+  open(rect,done){
+   if(!window.__megulitRegion.supported()||!roomsKept||!document.body?.classList.contains('megulit-gal-bound'))return true;
+   const scale=Number(devicePixelRatio)||1,has=()=>[...textRegions.values()].some(p=>p.shown?coveredBy([p],rect,scale):p.had?.length&&coveredBy(p.had,rect,scale));
+   if(rect.x+rect.w<=0||rect.y+rect.h<=0||rect.x>=innerWidth||rect.y>=innerHeight||has())return true;if(!done)return false;/* asked already */
+   coming={x:Math.floor(Math.max(0,rect.x)*scale),y:Math.floor(Math.max(0,rect.y)*scale),right:Math.ceil(Math.min(innerWidth,rect.x+rect.w)*scale),bottom:Math.ceil(Math.min(innerHeight,rect.y+rect.h)*scale)};
+   window.__megulitRegion.after(()=>{for(const p of textRegions.values())if(!p.shown&&coveredBy([p],rect,scale))p.shown=true;done();},rect);
+   return false;
+  },
   /* the game shows its own text again (Alt+H, a menu, the placement off): no room is kept over it */
   keepRooms:on=>{if(on===roomsKept)return;roomsKept=on;if(!on)stood=[];window.__megulitHitRegionsRefresh?.(true);},
   supported:()=>window.__megulitChinese?.regionAck===true,
@@ -374,9 +384,10 @@
     shape, empty (the press on it is the game's, native/ReaderPointerGate.cs Opening), so an advance on it changes no shape at all.
     One box per place the game writes on, the last three; they go with the text (STOOD_MS after it) and the size of the screen. The box also
     has the room a longer sentence takes: as far from the other side of the screen as from its own, and two rows more. */
- const STOOD_MS=4000;let stood=[],stoodOf='',stoodAt=0,stoodTimer=0,roomsKept=true;
+ const STOOD_MS=4000;let coming=null,stood=[],stoodOf='',stoodAt=0,stoodTimer=0,roomsKept=true;
  function stoodRooms(texts,of,line){
   if(!roomsKept)return [];
+  if(coming){texts=[...texts,coming];coming=null;}
   const now=performance.now();
   if(of!==stoodOf||texts.length===0&&now-stoodAt>=STOOD_MS){stood=[];stoodOf=of;}
   if(texts.length){

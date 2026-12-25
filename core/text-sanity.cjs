@@ -120,5 +120,7 @@ function fontNames(text){
  return found.size>=2&&rest.length<=14;}
 /* 2026-12-25 (a KiriKiri title screen: 「スタートボタンロードボタン終了ボタン」 was read and translated over it): what a script calls its buttons,
    one after another and nothing between them. */
-function buttonNames(text){return /^(?:[ァ-ヶー一-龠々A-Za-zＡ-Ｚａ-ｚ0-9]{1,10}?ボタン[\s、,・/]*){2,}$/.test(String(text||'').normalize('NFC').trim());}
+/* 2026-12-25 (the settings of a KiriKiri game: 「スライダー背景スライダータブスライダータブ…」 was read as a sentence): the parts of its controls */
+const PARTS=/^(?:(?:スライダー|ボタン|タブ|背景|つまみ|ツマミ|チェックボックス|チェック|ラジオボタン|スクロールバー|バー|枠)[\s、,・/0-9０-９]*){4,}/;
+function buttonNames(text){return PARTS.test(String(text||'').normalize('NFC').trim())||/^(?:[ァ-ヶー一-龠々A-Za-zＡ-Ｚａ-ｚ0-9]{1,10}?ボタン[\s、,・/]*){2,}$/.test(String(text||'').normalize('NFC').trim());}
 module.exports={warmUp,repairMojibake,repairShiftJisAsGbk,StreamCodepage,garbledSource,noiseLine,printfTemplate,metaReply,foreignScript,fontNames,buttonNames};
