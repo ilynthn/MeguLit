@@ -306,6 +306,7 @@ test('a line of two rows that the engine still has on its page stays, whoever el
     t.after(() => hook.stop());
     hook.locateChoices = () => {}; hook.setProfile(bare); hook.windowState = { bound: true, gameProcessId: 42 }; hook.gamePid = () => 42;
     if (reported) hook.charRects('ToMe_CHARS engine=rgss line=14 hidden=1 sw=544 sh=416 vx=0 vy=0 vw=0 vh=0 n=33 rects=' + [...rows.join('')].map((_, i) => [128 + i % 13 * 18, 43 + Math.floor(i / 13) * 24, 18, 18].join()).join(';') + ' color=ffffff text=' + rows.join(''));
+    else EngineLines.lost(hook, 'run');
     hook.sourcePage({ type: 'hookSource', id: '1', text: rows.join('\n'), sourceName: 'MeguLitBody', sourceCode: 'HW0' });
     for (const text of rows) hook.auxText({ type: 'hookAuxText', text, sourceName: 'GetGlyphOutlineW', role: 0 });
     assert.ok(said.some(s => s.includes(rows[0])), 'the line was read');
@@ -314,11 +315,37 @@ test('a line of two rows that the engine still has on its page stays, whoever el
     clearTimeout(hook.choiceTimer);
   }
   const { fontNames } = require('../core/text-sanity.cjs');
-  for (const s of ['CourierNewＭＳゴシックUmePlusGothic', 'Courier NewＭＳ ゴシックUmePlus Gothic', 'UmePlus Gothic・ｭ・ｳ 繧ｴ繧ｷ繝・けCourier New']) assert.equal(fontNames(s), true, s);
-  for (const s of ['「Arialって何？」と彼はVerdanaを見ながら静かに言ったのだった。', 'メイリオ', rows[0]]) assert.equal(fontNames(s), false, s);
+  for (const s of ['CourierNewＭＳゴシックUmePlusGothic', 'Courier NewＭＳ ゴシックUmePlus Gothic', 'UmePlus Gothic・ｭ・ｳ 繧ｴ繧ｷ繝・けCourier New',
+    'UmePlus GothicUmePlus Gothic・ｭ・ｳ 繧ｴ繧ｷ繝・けCourier New'.repeat(6) + 'UmePlus Gothic・ｭ・ｳ 繧', 'ＭＳＰ明朝', 'ＭＳ Ｐ明朝', 'ＭＳ ゴシック', 'MS PMincho']) assert.equal(fontNames(s), true, s);
+  for (const s of ['「Arialって何？」と彼はVerdanaを見ながら静かに言ったのだった。', 'メイリオ', 'ＭＳの明朝体で書かれた手紙', rows[0]]) assert.equal(fontNames(s), false, s);
   const said = [], hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, m => { if (m.hookSource) said.push(m.hookSource); }, () => {}, () => 100000);
   hook.setProfile(bare); hook.sourcePage({ type: 'hookSource', id: '1', text: 'Courier NewＭＳ ゴシックUmePlus Gothic', sourceName: 'GetGlyphOutlineW', sourceCode: 'HW-4' });
   assert.deepEqual(said, []); await hook.stop();
+});
+
+/* 2026-12-25 (RPG Maker VX Ace and VX, cloud runs): the title's menu 「続きから遊ぶゲームを終了する」, the name of an event of ours and the fonts' names
+   were read and translated before the first sentence: the script goes in with the first text drawn after the hook */
+test('nothing of the title is a line while the script is on its way in; a game it cannot go into is read from its streams at once', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rgss-title-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const game = () => {
+    const said = [], hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, m => { if (m.hookSource) said.push(m.hookSource); }, () => {}, () => 100000);
+    t.after(() => hook.stop());
+    hook.locateChoices = () => {}; hook.windowState = { bound: true, gameProcessId: 42 }; hook.gamePid = () => 42; hook.setProfile(bare);
+    return { said, hook, stream: text => hook.sourcePage({ type: 'hookSource', id: '1', text, sourceName: 'GetGlyphOutlineW', sourceCode: 'HW8' }) };
+  };
+  const title = ['MeguLitHold-%lu', '続きから遊ぶゲームを終了する', 'はじめから遊ぶ続きから遊ぶ'];
+  const own = game(); title.forEach(own.stream); assert.deepEqual(own.said, []);
+  own.hook.setProfile(Profiles.profileFor({ engine: 'rgss', exe: 'D:/g/Game.exe', layoutReady: 'rgss' }));
+  assert.match(own.hook.profile.layers, /engine-uncalibrated-ready/);
+  for (const text of ['ゲームを終了する', '続きから遊ぶ', '音量画面の大きさ', '戻る']) own.stream(text);
+  assert.deepEqual(own.said, [], 'nor any page of the title while the script is in place');
+  own.hook.charRects('ToMe_CHARS engine=rgss line=1 hidden=1 sw=544 sh=416 vx=0 vy=0 vw=0 vh=0 n=4 rects=0,0,18,18;18,0,18,18;36,0,18,18;54,0,18,18 color=ffffff text=８月３日');
+  assert.deepEqual(own.said, ['８月３日']);
+  const without = game(); without.stream('続きから遊ぶゲームを終了する'); without.stream('「もうすぐ雪が降るね」'); assert.deepEqual(without.said, []);
+  EngineLines.lost(without.hook, 'run'); assert.deepEqual(without.said, ['「もうすぐ雪が降るね」'], 'the held sentence comes at once');
+  const windows = game(); // the game's own message window, of which the script knows nothing
+  for (const text of ['「もうすぐ雪が降るね」', '「そうだね」', '「帰ろうか」']) windows.stream(text);
+  assert.equal(windows.said.at(-1), '「帰ろうか」');
 });
 
 test('S01: the names of the title screen\'s buttons are no line', async t => {

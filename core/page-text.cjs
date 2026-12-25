@@ -57,6 +57,8 @@ class PageText {
     }
     const newest = lastPart === this.recent.length - 1;
     if (best === k.length) {
+      /* not when the engine has just put these very words on a new page: a loaded save, and a sentence that was read in two pieces before */
+      if (parts >= 2 && confirmedAdvance?.()) return this.ended = true, { text: raw };
       if (parts >= 2) return this.ended = true, this.paging = true, { drop: 'page drawn again (' + parts + ' lines)' };
       /* One redrawn line ends an established page. ADV streams also resend the current line. */
       if (newest && (k.length >= 6 || now - this.recent[lastPart].at < 650)) return this.ended = true, { drop: 'current line again' };

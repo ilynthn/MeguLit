@@ -839,7 +839,9 @@ fn main() {
     let startup=Startup{job:Mutex::new(Some(job)),done:std::sync::OnceLock::new()};
     let window_memory=window_memory::WindowMemory::new(&root);
     let state = DesktopState { root, exiting: AtomicBool::new(false), headless, main_ready: AtomicBool::new(false), startup,window_memory,reader_background:AtomicBool::new(true),home_transition:home_transition::HomeTransition::default(), main_ui_zoom_bits: AtomicU64::new(1.0_f64.to_bits()) };
-    let app = tauri::Builder::default().manage(state).plugin(tauri_plugin_dialog::init())
+    let builder=tauri::Builder::default();
+    #[cfg(windows)] let builder=builder.plugin(window_policy::no_key_menu());
+    let app = builder.manage(state).plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_standby, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, source_verify::source_verify, app_exit_for_update, hot_reload])
         .setup(move |app| {
             broker::attach(app.handle().clone());

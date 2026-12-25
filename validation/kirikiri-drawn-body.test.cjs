@@ -122,8 +122,8 @@ function firstRun(t,kept){
  const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>events.push(m),()=>{},()=>now);
  clearInterval(hook.timer);hook.trace=()=>{};hook.send=()=>{};t.after(()=>hook.stop());hook.setProfile(Profiles.profileFor({engine:'kirikiri'}));
  hook.pid=7;hook.started='s';hook.learnedStorage={run:HookNative.runOf(7,'s'),load:l=>l==='pieces'?kept:null,save:(l,v)=>{saved.push([l,v]);return true;}};
- const {of}=require('../core/drawn-pieces.cjs'),tick=ms=>{now+=ms;t.mock.timers.tick(ms);},row='　十月もなかばだ。街は日没を待つ。';
- const waits=of(hook,Symbol('draw')).stream(row,'live');if(!waits)hook.emitSource(row,'live');
+ const tick=ms=>{now+=ms;t.mock.timers.tick(ms);},row='　十月もなかばだ。街は日没を待つ。';
+ hook.deliverSource(row,'live','',0,{type:'hookSource',origin:'live',hookSource:row});
  const line=(phase,text='')=>hook.pageLine({type:'hookEngineLine',engine:'krkr',phase,line:1,same:false,nvl:false,x0:56,y0:459,x1:748,y1:459,size:22,sw:804,sh:604,count:[...text].length,text});
  tick(300);line('begin');tick(900);line('end','　十月もなかばだ。');tick(3000);
  return {shown:events.filter(m=>m.hookSource).map(m=>m.hookSource.trim()),saved};
