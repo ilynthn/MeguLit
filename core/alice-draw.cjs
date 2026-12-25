@@ -23,10 +23,12 @@ const PARTS=[
  ['w',['Parts_GetPartsWidth'],null],['h',['Parts_GetPartsHeight'],null],
 ];
 /* where the library says it: whether a part is on the screen (its choices are followed by it), and what writes the parts into a saved game */
-const SEEN=[['show',['Parts_GetPartsShow'],f=>f.args.length===1&&whole(f.args[0])],['parent',['Parts_GetParentPartsNumber'],f=>f.args.length===1&&whole(f.args[0])&&whole(f.ret)],
+const SEEN=[['show',['IsComponentShow','Parts_GetPartsShow'],f=>f.args.length===1&&whole(f.args[0])],['parent',['Parts_GetParentPartsNumber'],f=>f.args.length===1&&whole(f.args[0])&&whole(f.ret)],
  ['save',['Save'],f=>f.args.length===1],['savepart',['SaveWithoutHideParts'],f=>f.args.length===1],
  /* the colour of a part's text: with the whole font, or by itself */
- ['font',['Parts_SetFont'],f=>f.args.length===12&&f.args.slice(0,6).every(whole)],['ink',['Parts_SetPartsFontColor'],f=>f.args.length===5&&f.args.every(whole)]];
+ ['font',['Parts_SetFont'],f=>f.args.length===12&&f.args.slice(0,6).every(whole)],['ink',['Parts_SetPartsFontColor'],f=>f.args.length===5&&f.args.every(whole)],
+ /* what puts a part out of sight: the message window's picture goes this way when the window closes */
+ ['setshow',['SetComponentShow','Parts_SetShow'],f=>f.args.length===2&&f.args.every(whole)]];
 const LOG=[['add',['ADVLogList_AddText'],f=>f.args.length===2&&string(f.args[0])&&whole(f.args[1])]];
 /* the games of 2018 on: the engine lays the message window's text out itself (native/megulithook/AliceDrawView.h) */
 const VIEW=[['text',['SetMessageWindowText'],f=>f.args.length>1&&whole(f.args[0])&&string(f.args[1])]];
@@ -146,9 +148,9 @@ const menuOf=([sw,sh],list)=>list.length?{items:list.map(({text,box:[x,y,w,h]})=
    say(text) gets the page's sentence once: at once when its quote is closed, else when the window has been still for `quiet` ms
    (the script hands the next row over only after the row before it) */
 class AliceLive{
- constructor({view,emit,typed=()=>false,choices=()=>{},buttons=()=>{},say=()=>{},captions=()=>[],talk=()=>[],quiet=250,timers={set:setTimeout,clear:clearTimeout}}){
+ constructor({view,emit,typed=()=>false,choices=()=>{},buttons=()=>{},say=()=>{},shut=()=>{},captions=()=>[],talk=()=>[],quiet=250,timers={set:setTimeout,clear:clearTimeout}}){
   this.viewed=typeof view==='function'?view:()=>view;this.view=null;
-  this.emit=emit;this.typed=typed;this.say=say;this.quiet=quiet;this.timers=timers;
+  this.shut=shut;this.emit=emit;this.typed=typed;this.say=say;this.quiet=quiet;this.timers=timers;
   this.parts=new Map();   // part -> {m,index,chars,x,y,w,h,text,hid}
   this.pieces=new Map();  // piece -> how many characters it has to show
   this.page=null;         // what is in the window now: {first,line,sent,said}
@@ -206,6 +208,8 @@ class AliceLive{
    for(const p of this.parts.values())p.hid=hid;
    return this.send();
   }
+  /* the window went with its text: no next page is about to come in its place */
+  if(body==='shut'){if(!this.parts.size)this.shut();return;}
   /* the engine's own picture size (ランスX: its ini does not say) */
   if((m=/^view w=(\d{3,4}) h=(\d{3,4})$/.exec(body))){this.view=[Number(m[1]),Number(m[2])];return this.changed();}
   if(body.startsWith('reset'))this.reset();
@@ -358,6 +362,7 @@ class AlicePage{
   this.mixed=new Set();                // routines that also draw menus in the dialogue's window
   this.wrong=new Set();                // blocks that begin like a message and are none
   this.keep=keep;this.kept='';
+  this.pitch=new Map();                  // routine:height -> how far apart a proportional font is set
   this.menu=null;                      // {line,key,ids}
  }
  feed(raw){
@@ -426,10 +431,26 @@ class AlicePage{
   }
   return blocks;
  }
- laid(){return [...new Set([...this.glyphs.values()].map(g=>g.site))].flatMap(site=>this.layout(site).map(b=>({...b,site})));}
+ laid(){return [...new Set([...this.glyphs.values()].map(g=>g.site))].flatMap(site=>this.layout(site).filter(b=>this.onScreen(b)).map(b=>({...b,site})));}
+ /* System 3.5 keeps a drawing board under its picture: ランス4（兰斯4） writes its opening there and scrolls it in afterwards. Where that text is seen
+    is not where it was drawn, so it stays the game's: taken for a message it was wiped, and stood in the reader's own box over the next two pages */
+ onScreen(b){const g=b.runs[0].g[0];return !this.view||g.x<this.view[0]&&g.y<this.view[1];}
  lineOf(b){const all=b.runs.flatMap(r=>r.g);return {b,all,key:Math.min(...all.map(g=>g.first))};}
  blockOf(key){let k=this.blocks.get(key);if(!k){k={line:++this.line,sent:'',said:'',grown:''};this.blocks.set(key,k);}return k;}
- record({b,all},k){const [sw,sh]=this.view;return {engine:'alicesoft',line:k.line,sw,sh,hidden:all.every(g=>g.hid),rects:all.map(g=>[g.x,g.y,g.w,g.h]),text:b.runs.map(r=>r.g.map(g=>g.ch).join('')).join('\n'),color:this.colorOf(all),inks:this.inksOf(all)};}
+ record({b,all},k){const [sw,sh]=this.view;return {engine:'alicesoft',line:k.line,sw,sh,hidden:all.every(g=>g.hid),rects:this.cells(b,all),text:b.runs.map(r=>r.g.map(g=>g.ch).join('')).join('\n'),color:this.colorOf(all),inks:this.inksOf(all)};}
+ /* A proportional font set at one distance (ランス4（兰斯4）: characters 12 to 25 wide, 18 apart): the distance is the character's place, not its own
+    width. By their widths one sentence came out a quarter larger than the next, and its first bracket alone smaller still */
+ cells(b,all){
+  const font=b.site+':'+all[0].h,wide=all.map(g=>g.w);
+  if(Math.max(...wide)-Math.min(...wide)>all[0].h/4){
+   const steps=new Map();
+   for(const r of b.runs)r.g.forEach((g,i)=>{const d=i?g.x-r.g[i-1].x:0;if(d>0)steps.set(d,(steps.get(d)||0)+1);});
+   const [step,times]=[...steps].sort((x,y)=>y[1]-x[1])[0]||[0,0];
+   if(times>=4&&step>=all[0].h/2&&step<=all[0].h*1.25)this.pitch.set(font,step);
+  }
+  const step=this.pitch.get(font);
+  return all.map(g=>[g.x,g.y,step||g.w,g.h]);
+ }
  /* the colour most of the line is drawn in; the words in another one are told beside the sentence (Rance 1 names people and things in colours) */
  colorOf(all){const inks=new Map();for(const g of all)if(g.color)inks.set(g.color,(inks.get(g.color)||0)+1);return [...inks].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';}
  inksOf(all){

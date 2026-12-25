@@ -3108,7 +3108,7 @@ class HookNative{
     view:()=>D.viewOf(exe)||[Math.round(Number(this.windowState?.clientWidth)||0),Math.round(Number(this.windowState?.clientHeight)||0)],
     emit:rec=>{if(!now.ready&&/ n=[1-9]/.test(rec)&&!/ role=/.test(rec)){now.ready=true;this.drawSync();}this.charRects(rec);},
     choices:menu=>{now.choices=menu;this.notify({hookChoices:menu&&{...menu,at:this.now()}});},
-    buttons:at=>this.emit({type:'hookButtons',...at}),
+    buttons:at=>this.emit({type:'hookButtons',...at}),shut:()=>this.emit({type:'hookWindowShut'}),
     say:(text,spans)=>this.emitSource(this.originalTextFor(text),'live','alicesoft',0,spans?.length?{colorSource:{text,spans}}:undefined),
     keep:text=>require('./engine-learned.cjs').keep(this,'alicesoft',text),
     script:()=>D.scriptOf(require('node:path').dirname(exe)),none:off,
