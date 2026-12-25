@@ -36,6 +36,11 @@
     whole = flat(text); placed = { id, at: now };
     if (shown && shown === bridge.sourceText && shown !== bridge.current && !bridge.studyLine && arrived(shown)) { clearTimeout(bridge.timer); read(); }
   };
+  /* 2026-12-26 (cloud run, a game that puts its page on the screen line by line): three lines came within 0.4 s, the request for the first was
+     still waiting its turn when the second asked, and the service gave it up as passed; it was asked for again after 3 s. A request
+     names the lines asked for before it that are still on the screen: those keep their turn. */
+  let requested = [];
+  const stillStanding = text => { const lines = requested.filter(t => t !== text && stands(t)); requested = [...lines, text].slice(-12); return lines.slice(-11); };
   let row, output, parent, translatedLine = '';
   let translationVisible = true;
   bridge.isTranslationVisible = () => translationVisible;
@@ -213,7 +218,7 @@
     bridge.growingId = growing ? id : 0; if (!growing) bridge.growRetries = 0;
     if (!growing) { reserve(text); setText(bridge.quietTranslation ? '' : '翻译中…'); output.dataset.state = 'pending'; }
     try {
-      window.__megulitTranslateRequest(JSON.stringify({ id, text, speaker: bridge.hookLineSpeaker?.(text), options: bridge.options?.() || {} }));
+      window.__megulitTranslateRequest(JSON.stringify({ id, text, speaker: bridge.hookLineSpeaker?.(text), standing: stillStanding(text), options: bridge.options?.() || {} }));
     } catch {
       setText('翻译组件未连接，请通过中文启动器重新打开 MeguLit', true);
     }

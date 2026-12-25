@@ -11,7 +11,7 @@ test('runtime-dump entry is replaced in place, other entries and line endings ke
   const f=write(dir,['                  "archives":  {"size":  1},','                  "archives-legacy":  {"size":  2},','                  "runtime-dump":  {"size":3,"contract":3},','                  "disc-mount": {"size": 4}']);
   run(f);const raw=fs.readFileSync(f,'utf8'),j=JSON.parse(raw);
   assert.deepStrictEqual(Object.keys(j.packs),['archives','archives-legacy','runtime-dump','disc-mount']);
-  assert.strictEqual(j.packs['runtime-dump'].contract,4);assert.strictEqual(j.packs['runtime-dump'].sha256,'AB');
+  assert.strictEqual(j.packs['runtime-dump'].contract,5);assert.strictEqual(j.packs['runtime-dump'].sha256,'AB');
   assert.strictEqual(j.packs['archives-legacy'].size,2);assert.ok(!/[^\r]\n/.test(raw));
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

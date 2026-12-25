@@ -2144,7 +2144,7 @@
     unhold(turning); turning = null; next = null; if (m?.lines?.length) turnDone(m.lines.map(l => l?.text).join('')); pagePlaced(m);
   };
   function pagePlaced(m) {
-    const had = !!page;
+    const had = !!page, stood = page?.engineRows && profileOn('page.rowsAsTyped') ? inked(page.lines.map(l => l.text).join('')) : '';
     if (m) window.__megulitRegion?.keepRooms?.(m.awake === true && m.armed === true || m.elsewhere === true || !Array.isArray(m.lines));
     if (m?.elsewhere === true || !Array.isArray(m?.lines)) {
       if (pageOwn) { pageOwn = false; briefSync(false); }
@@ -2164,7 +2164,9 @@
       const goneNow = goneText || m.left || '';
       if (page.engineRows && !page.lines.length && goneNow) {
         const reader = readerLine();
-        if (goneNow.includes(reader) || reader && reader === retiredLine) page.retiredReader = retiredLine = reader;
+        /* 2026-12-26 (S57, an old Majiro game, two rows drawn one after the other): the row named here is the last one drawn. The sentence of both was
+           not taken for gone, and its translation stood beside the empty box until the next one came */
+        if (goneNow.includes(reader) || reader && (reader === retiredLine || stood.includes(reader))) page.retiredReader = retiredLine = reader;
       } else if (page.engineRows && page.lines.length) {
         const reader = readerLine(), shown = page.lines.map(l => [...l.text].filter(c => !blank(c)).join('')).join('');
         retiredLine = reader && !shown.includes(reader) && !reader.includes(shown) ? reader : '';

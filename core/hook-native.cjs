@@ -546,6 +546,8 @@ class HookNative{
   this.notify({...disconnected,hookRecovering:true,hookMessage:message+'；正在自动重连'});
  }
  start({pid,hwnd,name,started}){if(this.disposed||this.stopPending||this.stopError||this.state.hookPermissionNotice)return;if(!/^[A-Za-z0-9_\-. \u0080-\uffff]{1,100}$/.test(name)||!/^\d{10,20}$/.test(started))return;this.drawSync();
+  /* MeguLit was killed while the game ran on: its control file still asks for the hide, and the game would lose its text to a reader that has nothing yet */
+  if(this.engineDraw?.pid!==pid)try{new(require('./engine-draw.cjs').KrkrTransport)(pid).stop();}catch(error){this.trace('left control file '+error.code);}
   // Do not keep re-attaching to a game process that has exited; wait for the window bridge to bind the new one.
   if(this.spawn===spawn)try{process.kill(pid,0);}catch(e){if(e.code==='ESRCH'){this.retryAt=this.now()+3000;this.notify({hookActive:false,processAttached:false,streamSelected:false,receivedText:false,hookMessage:'游戏进程已退出，等待游戏重新启动后自动绑定'});return;}}
   // A HookBridge built while ToMe ran is staged as HookBridge.updated.exe and installed here, before the bridge starts.

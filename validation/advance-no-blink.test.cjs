@@ -240,6 +240,15 @@ test('文字框收起又回来，没有新句：上一句稍后照样回来',{ti
   steps:[[20,{type:'gamePress'}],[300,{type:'dialogVisibility',visible:false}],[700,{type:'dialogVisibility',visible:true}]]});if(!r)return;
  assert.ok(r.frames.filter(f=>f.t>1100).every(f=>f.chars.length===[...THREE].length),summary(r.frames));
 });
+/* 2026-12-26 云端实测（旧版 Majiro）：一句分两次画成两行，游戏清页时只报最后画的那一行；日文收走了，译文跳到旁边又留了 0.8 秒 */
+test('分两次画成的一句被游戏清掉：译文和日文一起走，不留在空框里',{timeout:60000},async t=>{
+ const r=await record(t,{profile:Profiles.profileFor({engine:'majiro',exe:'game.exe'}),typewriter:false,
+  before:[[0,line('g:7',ONE,200)],[0,page(row('g:7',ONE,200))],[5,source(ONE,2)],[600,line('g:8',THREE,250)],[0,page(row('g:7',ONE,200),row('g:8',THREE,250))],[5,source(ONE+THREE,3)]],
+  steps:[PRESS,[20,gone('g:8',THREE)],[20,page()],[1100,line('g:9',FOUR,200)],[1100,page(row('g:9',FOUR,200))],[1150,source(FOUR,4)]],run:1900});if(!r)return;
+ const say=summary(r.frames);assert.ok(r.frames[0].chars.length===[...ONE+THREE].length&&r.frames[0].tr,say);
+ assert.deepEqual(r.frames.filter(f=>!f.chars.length&&f.tr).map(f=>f.t),[],'日文已经不在，译文还在 '+say);
+ assert.ok(r.frames.at(-1).chars.length===[...FOUR].length&&r.frames.at(-1).tr,'下一句照样有译文 '+say);
+});
 test('已适配的游戏：没人点就清掉的那一页，还是下一帧就收走',{timeout:60000},async t=>{
  const nobody=Profiles.profileFor({engine:'nexas',exe:'game.exe',layoutReady:'nexas'}),profile={...nobody,page:{...nobody.page,rowsAsTyped:false}};
  const r=await record(t,{profile,typewriter:false,before:[[0,line('g:7',FOUR,200)],[0,page(row('g:7',FOUR,200))],[5,source(FOUR,2)]],steps:[[20,gone('g:7',FOUR)],[20,page()]],run:300});if(!r)return;

@@ -521,6 +521,8 @@ int main()
       memcpy(bits, drawn.data(), all); AliceDraw::Drain();
       MessageChar(196, 300, "\x82\xa2"); MessageChar(100, 330, "\x82\xa2");
       Check(G::NG == 5 && G::G[3].in && G::G[4].in, "a longer row and one more row go on from the dialogue: hidden from their first showing");
+      MessageChar(196, 330, "\x82\xa2"); MessageChar(400, 330, "\x82\xa2");
+      Check(G::G[5].in && !G::G[6].in, "past blanks in the next row: the dialogue's where a row above reaches across them, else not");
       while (G::NG > 3) G::Drop(G::NG - 1);
       memcpy(bits, drawn.data(), all); AliceDraw::Drain();
       G::OnBitBlt(mem, 0, 0, 10, 10, mem, 20, 20, SRCCOPY);

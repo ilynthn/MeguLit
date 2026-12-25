@@ -14,6 +14,9 @@
 // line stands, so the text comes back at once when the hide goes off.
 // A picture of the engine's own in the line (its code %0: a heart) is no character and has nothing to say to the reader: it stays in the
 // sprite, drawn by the game, and the characters after it keep their places.
+// The game takes its text window off the screen by hiding the window's sprites (PalSpriteViewCtrl; the script's "text off" before a
+// transition, a right click) and leaves the line in them until the next one is drawn, which can be seconds later. The dialogue's sprite is
+// followed: ToMe_DRAWRUN engine=softpal window=0|1. The next line is drawn while the window is still away and shown right after.
 // A build whose dialogue call was not found never gets here: the write-back hides its line as before.
 #pragma once
 #include <cstdint>
@@ -40,6 +43,7 @@ struct Page {
   bool on = false, drawing = false, shown = false, waiting = false, sure = false, hidden = false;
   Call call; std::vector<Reading> markup;
   uintptr_t sprite = 0; unsigned long thread = 0; // of the dialogue
+  uintptr_t window = 0; bool away = false; // the sprite of the last line taken, whatever became of the line, and what was said of it
   long px = 0, py = 0, canvasW = 0, canvasH = 0; unsigned message = 0;
   std::vector<Glyph> glyphs;
   Pixel *pixels = nullptr; long width = 0, height = 0; std::vector<Pixel> empty, full, before; // the sprite without the line and with it
@@ -47,6 +51,12 @@ struct Page {
 
   void clear(bool restored = false) { if (shown) (restored ? EngineBody::Restored : EngineBody::Cleared)("softpal", message); shown = false; }
   void forget() { clear(); call = Call(); drawing = waiting = sure = hidden = false; sprite = 0; glyphs.clear(); empty.clear(); full.clear(); }
+  static void Window(bool shown_) { Msg::Log("ToMe_DRAWRUN engine=softpal window=%d", (int)shown_); }
+  void leave(bool gone) { if (gone != away) { away = gone; Window(!gone); } }
+  // the game shows or hides a sprite; followed while the hide is off too, or the window would come back unseen
+  void view(uintptr_t of, bool visible) { if (window && of == window) leave(!visible); }
+  // the game gave a sprite back: the line went with it, and its number can be another sprite's next
+  void released(uintptr_t of) { if (!window || of != window) return; if (of == sprite) forget(); window = 0; }
   // -> the picture on the screen is not the one asked for: repaint() on the game's thread. Asked at every look, not only when the hide
   // flips: a repaint the game's thread did not take (a load, a transition) is still owed at the next one
   bool enable(bool value) {
@@ -77,13 +87,14 @@ struct Page {
     glyphs.push_back({x, y, size, text});
   }
   // the glyphs are drawn, the picture is still open. known: where the sprite stands; one the game has not put anywhere yet is said when
-  // it does (placed)
-  void unlocked(uintptr_t of, bool known, long x, long y, long cw, long ch) {
+  // it does (placed). visible: whether the sprite is on the screen, -1 when the game does not say
+  void unlocked(uintptr_t of, bool known, long x, long y, long cw, long ch, int visible = -1) {
     if (!drawing) return;
     drawing = false; if (sure && pixels) keep();
     if (!sure || !pixels || glyphs.empty()) { sure = false; return; }
     full.resize(empty.size()); sure = Copy(full.data(), pixels, full.size() * sizeof(Pixel)) && inside() && layout(); if (!sure) return;
-    sprite = of; waiting = !known; canvasW = cw; canvasH = ch; px = x; py = y;
+    if (visible >= 0) leave(!visible); else if (of != window) leave(false);
+    window = of; sprite = of; waiting = !known; canvasW = cw; canvasH = ch; px = x; py = y;
     if (known && Copy(pixels, empty.data(), empty.size() * sizeof(Pixel))) { hidden = true; say(); }
   }
   // -> the sprite now stands somewhere: repaint() (this is the game's thread)
@@ -95,7 +106,7 @@ struct Page {
     const std::vector<Pixel> *now, *next; if (!plan(&now, &next)) return;
     // the game drew something else there meanwhile: it is not our line any more
     if (!open || w != width || h != height || !Same(open, now->data(), now->size() * sizeof(Pixel)) || !Copy(open, next->data(), next->size() * sizeof(Pixel))) { sure = false; return; }
-    hidden = !hidden; if (hidden) say();
+    hidden = !hidden; if (hidden) { say(); if (away) Window(false); } // to a reader that may not have heard it
   }
   // the picture is what it was taken for (32 bits a pixel, rows as wide as the sprite): what the glyphs changed lies where they stand
   bool inside() const {

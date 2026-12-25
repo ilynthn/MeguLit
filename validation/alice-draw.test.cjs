@@ -667,6 +667,23 @@ test('System 3.5: every sentence of a proportional font set at one distance has 
  put('「あ',[12,22]);
  assert.deepEqual(sizes,[[18],[18],[18]]);
 });
+/* ランス4（兰斯4）'s title, met in the dialogue's window after a restart: a blank after a narrow letter made a sentence of its own of what follows,
+   and the reader, which shows one sentence, had only the end of the page while all of it was hidden */
+test('System 3.5: a page of a proportional font stays one sentence across its blanks',()=>{
+ const said=[];let fire;
+ const p=new A.AlicePage({emit(){},say:s=>said.push(s),script:()=>({begins:()=>true,label:()=>false,message:()=>true}),timers:{set:(f,ms)=>{if(ms)fire=f;return 1;},clear(){}}});
+ const rows=[[340,'［Ｆｏｒ','Ｗｉｎ９５］',[[392,23],[428,15],[446,14],[464,9]],[[500,22],[518,6],[536,14],[554,16],[572,16],[590,12]]],
+  [400,'Ｃｐｅｃ','７：',[[392,16],[446,14],[464,13],[482,13]],[[554,16],[572,12]]]];
+ let id=1;for(const [y,a,b,...at] of rows)[a,b].forEach((text,i)=>p.feed(R+'c hid=1 s=0000aaaa sw=640 sh=480 g='+at[i].map(([x,w])=>[id++,x,y,w,18].join(':')).join(',')+' text='+text));
+ fire();
+ assert.deepEqual(said.slice(0,1).map(s=>s.split('\n')[0]),['［ＦｏｒＷｉｎ９５］']);
+});
+/* ランス4（兰斯4）, opened again: its script was read only when the first sentence came, which stood empty for as long */
+test('System 3.x: the script is read once the observer is at work, before the first sentence',()=>{
+ let read=0;const p=new A.AlicePage({emit(){},script:()=>{read++;return {begins:()=>true,label:()=>false,message:()=>true};},timers:{set:()=>1,clear(){}}});
+ p.feed('ToMe_DRAWRUN engine=alicesoft on: gdi textout=1 blit=2');assert.equal(read,1);
+ p.feed(R+'c hid=1 s=0000aaaa sw=640 sh=480 g=1:104:340:18:18 text=あ');assert.equal(read,1);
+});
 /* Rance 1: the status (rows 20 apart) ends 15 pixels above the message window, and a full row of the message reaches under it */
 test('System 3.x: the status right above a long message row stays the game\'s own, and the message stays a sentence',t=>{
  const S=screen(t),n={id:1},MSG='0000aaaa',one=drawn(n,MSG,16,304,'あいうえ、おはなす。');

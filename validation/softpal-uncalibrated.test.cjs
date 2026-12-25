@@ -52,3 +52,21 @@ test('一句两行：每个字画在引擎排的位置，读音跟着自己的�
 test('桥转发的记录走到阅读层',async t=>{
  assert.deepEqual(await throughBridge(t,UNSEEDED,[P+`body=1 at=0 ${at}${row(2,200,534)} text=夜。`]),['夜。']);
 });
+
+/* 2026-12-26 云端实测样本 S23：一句点过以后剧本先收窗口、再转场，约 1.7 秒后才来下一句。以前引擎不说窗口走了，上一句一直留在转场画面上。
+   原生侧跟着正文精灵的显示开关报 window=0 / window=1（PalBody.h view，selftest/palbody.cpp 断言时机） */
+for(const immersion of [true,false])test('转场前收走文字窗口：上一句马上离开，下一句和窗口一起出来（沉浸'+(immersion?'开':'关')+'）',t=>{
+ const {Immersion}=require('../core/immersion.cjs'),g=live(t,UNSEEDED);let now=1e6;const shown=[];
+ const reader=new Immersion(m=>{if(typeof m.dialogVisible==='boolean')shown.push(m.dialogVisible);},()=>now);
+ reader.configure({immersion,dialogDetection:'marker'});reader.awayWithoutLine=()=>true;reader.source('宇宙','softpal','live');now+=5000;
+ const say=(...lines)=>{for(const l of lines){const n=g.events.length;feed(g,l);for(const m of g.events.slice(n))if(m.type==='hookDialog')reader.engine(m.visible,m.engine,m.settled===true);}};
+ say(`body=1 at=0 ${at}${row(2,200,534)} text=宇宙`);assert.equal(reader.visible,true);
+ say('window=0');assert.equal(reader.visible,false,'转场画面上没有上一句');now+=1700;reader.tick?.();assert.equal(reader.visible,false);
+ say('cleared=1',`body=2 at=0 ${at}${row(2,200,534)} text=夜。`,'window=1');now+=200;reader.tick?.();
+ assert.equal(reader.visible,true);assert.deepEqual(shown.slice(-2),[false,true],'只收一次、只回来一次');
+ assert.deepEqual(g.page().lines.map(l=>l.text),['夜。']);
+});
+test('钩子跟着正文精灵的显示和释放',()=>{
+ const pal=require('node:fs').readFileSync(require('node:path').join(__dirname,'../native/megulithook/Pal.cpp'),'latin1');
+ for(const [name,fn] of [['PalSpriteViewCtrl','Viewing'],['PalSpriteRelease','Releasing']])assert.match(pal,new RegExp(`Observe\\("${name}", PalPos::${fn}\\)`));
+});
