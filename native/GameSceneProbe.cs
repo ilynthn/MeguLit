@@ -188,10 +188,13 @@ public sealed class GameSceneProbe : IDisposable {
  int[] stood,stoodBox;
  public void Cover(bool on,DateTime at){
   if(covered==on)return;covered=on;
-  if(on){if(stood==null&&!hidden&&ClickPages&&fresh>=2&&Difference(prior,last,BandCell)<=Returned){stood=baseline??last;stoodBox=baseline!=null?baseBox:lastBox;}return;}
-  if(hidden)return;
+  if(on){if(stood==null&&!hidden&&ClickPages&&fresh>=2&&Difference(prior,last,BandCell)<=Returned){stood=baseline??last;stoodBox=baseline!=null?baseBox:lastBox;}
+   else if(stood==null&&hidden&&ClickPages&&baseline!=null&&Difference(linePicture,baseline,BandCell)<=Returned){stood=linePicture;stoodBox=lineBox;}return;}
+  // Hidden meanwhile: the reader shows the line again at the engine's word, so it is held against that picture every time the engine says so
+  // (it said it three times on the way into the new game, and the third time the old line stayed).
+  if(hidden&&stood==null)return;
   Settle();last=lastBox=lastView=null;lineAt=at;fresh=0;
-  if(stood!=null){baseline=linePicture=stood;baseBox=lineBox=stoodBox;baseView=null;inputAt=at;look=true;}
+  if(stood!=null){baseline=linePicture=stood;baseBox=lineBox=stoodBox;baseView=null;inputAt=at;look=true;asked=false;}
  }
  // the comparison is over, the line is still the same
  void Settle(){Ask=wondering=slight=slightHidden=put=putHidden=still=stir=fadeHidden=false;stirPicture=null;stirMask=null;askAt=DateTime.MinValue;baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=look=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
@@ -495,6 +498,9 @@ public sealed class GameSceneProbe : IDisposable {
     // the engine's window is said to be back over another picture: the old line goes, and is there again when its own picture is; not when that is what came back
     p.ClickPages=true;p.Line(t);run(day,2400);p.Cover(true,t);run(night,170);p.Cover(false,t);if(run(day,2600)==false||p.Hidden)return false;
     p.Cover(true,t);run(night,170);p.Cover(false,t);if(run(cg,700)!=false||!p.Page||run(cg,2000)==true||run(day,600)!=true)return false;
+    p.Cover(true,t);run(night,170);p.Cover(false,t);if(run(cg,700)!=false)return false;p.Cover(true,t);run(cg,170);p.Cover(false,t);if(p.Hidden||run(cg,700)!=false||run(day,600)!=true)return false;
+    // a page of the game hid it before the engine's window went
+    p.Line(t);run(day,2400);p.Input(t,true);if(run(cg,700)!=false)return false;p.Cover(true,t);run(cg,170);p.Cover(false,t);if(run(cg,700)!=false||run(day,600)!=true)return false;
     p.Cover(true,t);p.Cover(false,t);p.Line(t);if(run(cg,1000)==false)return false;p.ClickPages=false;p.Full=false;
     p.Line();run(day,170);p.Input(t,true);if(run(dark,700)!=false||run(dark,2000)==true||run(day,600)!=true)return false;}
    // the picture before the page was the line before this one: another speaker's face and name on the text window. The page gone, the
