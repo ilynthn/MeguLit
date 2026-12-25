@@ -230,6 +230,27 @@ public class GalWindowBridge {
     // Each report received is answered once it is applied, a number sent again included (2026-12-18: an answer lost on the way
     // held the page's text for good when the same number came again and was never answered).
     static long RegionSeq,RegionSeqShown;
+    /* 2026-12-25 (a line came up 0.6 s late, its shape shrinking and growing again): setting a region waits for the reader window's own
+       thread. While that thread was busy the page's reports queued up here and were then put on the window one after another, old shapes
+       first. A report with a newer one of the same kind behind it is passed over: the answer to the newer number covers it (interaction.js,
+       a waiter keeps its first number only while every later report still holds it). The menu's shape and the whole-layer shape of a
+       lookup drag are other kinds, and nothing is passed over across the menu or the lookup opening or closing. */
+    static bool RegionOutdated(Dictionary<string,object> command){
+        if(Str(command,"type")!="hitRegions")return false;
+        foreach(var later in Commands){
+            string type=Str(later,"type");
+            if(type=="menu"||type=="lookup")return false;
+            if(type=="hitRegions")return Bool(later,"menuOpen")==Bool(command,"menuOpen")&&(Num(later,"lookupDrag",0)>0)==(Num(command,"lookupDrag",0)>0);
+        }
+        return false;
+    }
+    static void RunCommands(){
+        Dictionary<string,object> command;
+        while(Commands.TryDequeue(out command)){
+            if(RegionOutdated(command))continue;
+            try{Command(command);}catch(Exception error){Emit(new{type="error",message=error.Message});}
+        }
+    }
     static void RegionShown(){
         if(RegionSeq==0||RegionSeq==RegionSeqShown)return;
         RegionSeqShown=RegionSeq;
@@ -1504,7 +1525,7 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
         Emit(new{type="ready",hotkey=hotkey,coverHotkey=coverHotkey,modeHotkey=modeHotkey,coverEnabled=true,interfaceMode="normal"});
         DateTime nextHotkeyTry=DateTime.UtcNow.AddSeconds(2);
         var input=new Thread(delegate(){string line;while((line=Console.ReadLine())!=null){try{var command=Json.Deserialize<Dictionary<string,object>>(line);if(Str(command,"type")=="glass"){GlassCommand(command);continue;}Commands.Enqueue(command);}catch{}}Running=false;});input.IsBackground=true;input.Start();
-        try{while(Running){Dictionary<string,object> command;while(Commands.TryDequeue(out command)){try{Command(command);}catch(Exception error){Emit(new{type="error",message=error.Message});}}Msg message;while(PeekMessage(out message,IntPtr.Zero,0,0,1)){if(message.message==0x0312)MaskAltRelease();if(message.message==0x0312){HotkeyAction(message.wParam.ToUInt64(),message.time);}else{TranslateMessage(ref message);DispatchMessage(ref message);}}BridgeHotkeys.Press fired;while(BridgeHotkeys.Fired.TryDequeue(out fired)){MaskAltRelease();HotkeyAction((ulong)BridgeHotkeys.Ids[fired.Slot],fired.Time);};object typed;while(BridgeHotkeys.Typed.TryDequeue(out typed))Emit(typed);
+        try{while(Running){RunCommands();Msg message;while(PeekMessage(out message,IntPtr.Zero,0,0,1)){if(message.message==0x0312)MaskAltRelease();if(message.message==0x0312){HotkeyAction(message.wParam.ToUInt64(),message.time);}else{TranslateMessage(ref message);DispatchMessage(ref message);}}BridgeHotkeys.Press fired;while(BridgeHotkeys.Fired.TryDequeue(out fired)){MaskAltRelease();HotkeyAction((ulong)BridgeHotkeys.Ids[fired.Slot],fired.Time);};object typed;while(BridgeHotkeys.Typed.TryDequeue(out typed))Emit(typed);
           if(HotkeysDirty||BridgeHotkeys.PauseChanged()){HotkeysDirty=false;HotkeysApplied(noHotkeys,ref hotkey,ref coverHotkey,ref modeHotkey);BridgeHotkeys.UpdateMouseHook(noHotkeys);BridgeHotkeys.UpdateKeyHook(noHotkeys);}try{ModeRequestTick();PickTick();Tick();}catch{}try{BacklogHotkeyTick(noHotkeys);}catch{}try{HotkeyTakenTick(noHotkeys);}catch{}try{FollowKeyHold.Tick(!noHotkeys&&GameKeyInFront()&&!BridgeHotkeys.Paused);}catch{}
           /* E476: keys another program held are taken as soon as it lets go, so "not ready" heals by itself */
           if(!noHotkeys&&(!hotkey||!coverHotkey||!modeHotkey)&&DateTime.UtcNow>=nextHotkeyTry){nextHotkeyTry=DateTime.UtcNow.AddSeconds(2);HotkeysApplied(noHotkeys,ref hotkey,ref coverHotkey,ref modeHotkey);}
