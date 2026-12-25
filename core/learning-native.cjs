@@ -58,7 +58,7 @@ const SMALL_KANJI={だけ:'丈',ほど:'程',ぐらい:'位',くらい:'位',ま
 /* すみません is sorry, not 済む (to end) in the negative: words JMdict lists as they are inflected and that no longer mean what their verb or
    adjective does, by JMdict entry. The verb's own entries follow on the card. */
 const LISTED=new Map(Object.entries({1295060:'すみません 済みません すみませ',1985560:'すいません',1610020:'すまない',2083600:'すまん',2853982:'すまぬ',
- 1000730:'いけない',1612750:'いけません',2829697:'いかん',1008190:'つまらない 詰まらない',2256180:'つまらん',2450680:'つまんない',1184360:'くだらない 下らない',2175080:'くだらん 下らん',
+ 1000730:'いけない いけん',1612750:'いけません',2829697:'いかん',1000230:'あかん',1959910:'そら',1008190:'つまらない 詰まらない',2256180:'つまらん',2450680:'つまんない',1184360:'くだらない 下らない',2175080:'くだらん 下らん',
  1211340:'たまらない 堪らない たまんない たまりません 堪りません',2829689:'たまらん 堪らん',1866610:'かまわない 構わない かまわん 構わん',1279670:'かまいません 構いません',2827068:'信じられない 信じられません 信じられん 信じらんない',1384940:'きれない きれません',
  1625780:'はじめまして',1184270:'ください 下さい くださいませ 下さいませ くださいまし 下さいまし',1000930:'いらっしゃいませ',1928670:'だろう だろ',1008420:'でしょう でしょ',1009470:'なら ならば',1007400:'だったら',2840820:'でしたら',
  2272830:'すごく 凄く',2725230:'すっごく',1218370:'危うく あやうく',1309460:'思わず',
@@ -67,10 +67,18 @@ const FOLLOWED=/(?:さん|ちゃん|くん|君|様|たち|達|先輩|先生|後|
 const HERE=/^(?:[こそど]こ|あそこ|こっち|こちら|町|街|村|家|部屋|店|学校|学園|教室|島|駅)$/,FAR=/^(?:どこ|遠く|町|街|村|国|海|山)$/;
 const CLOGGED=/^(?:掃除|鼻|喉|のど|息|胸|血管|排水|パイプ|トイレ|差|ゴミ|ごみ|許可|判決|命令|罰|熱|腹|山)$/; // what is blocked (詰まる) or comes down (下る)
 const STAINS=/^(?:嘘|匂い|臭い|傷|汚れ|泥|癖|力|自信)$/; // 俺についてきた嘘: stuck to me
+const DOOR=/^(?:[開閉鍵扉窓戸蓋門瓶箱錠]|ドア|かぎ|ノブ|ロック)/;
+const CUP=/^(?:口|クチ)$/;
+const BAD=/^(?:もの|物|遊び|気持ち|考え|想像|妄想|行為|関係)$/; // いけない遊び
+/* the words before, as 学校/名詞 に/格助詞, and those that say where or how one goes: どこにもいけない, 歩いていけない, but not 本当に, なのに */
+const classed=prev=>prev.map(t=>t.surface.replace(/\s/g,'')+'/'+(t.pos==='助詞'?t.grammar?.[1]:t.pos)).join(' ');
+const ALSO='(?: (?:は|も|で|じゃ|だ|って|さえ|すら|しか)\\/\\S+)*(?: \\S+\\/副詞| 、\\/補助記号)*$',RIDES='バス|車|タクシー|新幹線|船|飛行機|バイク|徒歩|歩き';
+const GOING=new RegExp(`(?: (?:(?<!(?:^| )(?:本当|ほんと|ほんま|絶対|さすが|流石|の)\\/\\S+ )に|へ|から)\\/格助詞|まで\\/副助詞|(?:${RIDES})\\/\\S+ (?:で\\/格助詞|じゃ\\/\\S+))${ALSO}|[てで]\\/動詞$`);
 const DULL=/^(?:話|こと|事|もの|物|モノ|奴|やつ|ヤツ|冗談|ギャグ|嘘|質問|理由|人生|人間|男|女|ネタ|用事|真似|意地|喧嘩|毎日|日常|世界|授業|映画|本|番組|小説|ゲーム|仕事)$/;
+const isTwice=([after,next])=>/^[はも]$/.test(after?.surface)&&/^(?:ない|無い)$/.test(next?.base_form); // いけなくもない
 /* Whether the words around say it is the listed word. Most of these forms are the verb's own in another sentence (気がすまない, 許可が下らない, そこまではいけない,
-   お金がたまらない, 俺に構わない), so each needs a sign of its own; where there is none, as 今日はいけない (no good, or cannot go), the verb stays first. */
-function listedAs(form,{prev,rest,drawn}){
+   お金がたまらない, 俺に構わない), so each needs a sign of its own; where there is none, the verb stays first. Only いけない is no good unless something says one cannot go, as 今日 in 今日はいけない. */
+function listedAs(form,{pos,prev,rest,drawn}){
  const [after,next,third]=rest;
  const mark=t=>!t||t.pos==='補助記号',before=prev.at(-1),prior=prev.at(-2),then=after?.surface,person=t=>!!t&&(FOLLOWED.test(t.surface)||t.pos==='代名詞'&&!/(?:こ|っち|ちら)$/.test(t.surface)||t.grammar?.[2]==='人名');
  const clause=prev.slice(prev.findLastIndex(mark)+1),lead=clause.map(t=>t.surface).join(''),said=before?.pos==='助詞'?before.surface:''; // what comes before it since the last mark
@@ -81,6 +89,7 @@ function listedAs(form,{prev,rest,drawn}){
  if(/^(?:しまった|まいった|参った|やった[ーぁ]?)$/.test(form))return cried&&!asked&&!(then==='ぞ'&&/^[ま参]/.test(form))&&!/^(?:うん|はい|ええ|いや|ああ)$/.test(prior?.surface)&&!(form==='やった'&&/^(?:な|わ)/.test(then)); // しまった！, but 箱にしまった and うん、やった
  if(form==='はじめまして')return !clause.length&&!earlier.endsWith('を、');
  if(!clause.length&&(/^(?:堪|す[まみ]|つま|詰ま|下ら|くだら|たま|思わ)/.test(form)&&(last?.surface==='を'||last?.surface==='が'&&last.grammar?.[1]==='格助詞'||/.(?:では|じゃ)$|(?:だけ|ただ|[こそ]れ|一度)で$|そうは$/.test(earlier.replace(/[、…]+$/,'')))||/^す/.test(form)&&/(?:な(?:いと|ければ|きゃ|くては|くちゃ)|(?:(?<!と)て|[んい]で)も|まだ|気は)[、…]+$/.test(earlier)))return false; // 気が、すまない, ただでは……すまない: as without the comma
+ const denied=/^[はも]$/.test(next?.surface)&&/^(?:ない|無い|ありません)$/.test(third?.surface); // いけないことはない
  const so=/^(?:もう)?$/.test(lead)&&after?.pos!=='名詞'&&/(?:から|ので|[ただな]ら|ば)[、…]+$/.test(earlier); // 掃除したから、もう詰まらない: does not clog
  if(/^[す済]/.test(form)&&!/^すっ?ご/.test(form)){ // 気がすまない, 宿題がまだすみません, 払わないですみませんか: is not over
   if(form==='すみませ')return /^(?:[ーぇ]|んっ)/.test(then); // すみませーんでしたっ, すみませんっと謝る: ん is no word of its own there
@@ -96,11 +105,35 @@ function listedAs(form,{prev,rest,drawn}){
   if(/^(?:ほう|方)$/.test(then)||after?.base_form==='なる'||then==='と'&&mark(next)||/で、$/.test(earlier))return false;
   return opens||joined(before)&&before.pos!=='形容詞'||prior?.grammar?.[1]==='準体助詞'||/[こそ]れ[はで]$|そりゃ$/.test(lead)||/^(?:俺|オレ|おれ|私|わたし|あたし|僕|ぼく|ボク|うち|こっち)(?:は|も|なら)$/.test(lead)||/(?<!に[はも]?|[をが])(?:別に|べつに|全然|ぜんぜん|全く|まったく|一向に|もちろん|勿論)$/.test(lead);
  }
- if(/^いけ(?:ない|ません)$|^いかん$/.test(form)){ // 学校にいけない, 生きてはいけない, そこまではいけない: cannot
+ if(form==='そら')return pos!=='名詞'&&mark(before)&&!(after?.pos==='助詞'&&!/^[なねよ]$/.test(after.surface)||/^(?:助動詞|接尾辞)$/.test(after?.pos)); // そら、見ろ, そら大変だ (それは), not そらが青い, そらちゃん
+ if(form==='あかん'){ // 鍵閉めんとあかん, もうあかん, それはあかんて, not ドアがあかん, なんであかんのや、この扉, ここあかんわ、鍵かかってる
+  const [of,by]=[,,...before?.surface==='、'?prev.slice(0,-1):prev].slice(-2),predicate=t=>/^(?:動詞|形容詞|助動詞)$/.test(t?.pos);
+  if(predicate(by)&&(/(?:なきゃ|なければ)$/.test(by.surface)||/[ただ]ら$/.test(by.surface)&&after?.surface!=='た')||by?.surface==='と'&&predicate(of)&&/(?:ん|ない)$/.test(of.surface)||by?.surface==='は'&&joined(of)||/^(?:ちゃ|じゃ)$/.test(by?.surface))return true; // 開けようとしたらあかんかった: did not open
+  const sentence=prev.slice(prev.findLastIndex(t=>/^(?:句点|括弧閉)$/.test(t.grammar?.[1]))+1),stop=rest.findIndex(t=>mark(t)&&t.surface!=='、'),line=stop<0?rest:rest.slice(0,stop),tail=line.slice(line.findIndex(mark)>>>0);
+  if((tail.length>1?tail:[...prev,...rest]).some(t=>DOOR.test(t.normalized)||DOOR.test(t.surface)))return false; // 開けてみた。あかん。, but 「ドア開けて」あかん、寒い
+  if((tail[1]?.pos==='連体詞'||!/もう/.test(lead))&&tail.at(-1)?.pos==='名詞'||/^[はが]$/.test(tail.at(-1)?.surface))sentence.push(...tail.filter(t=>t.pos==='名詞')); // なんであかんのや、引き出し, not もうあかん、限界
+  return sentence.every(t=>mark(t)||person(t)&&t.surface!=='チャック'||/^(?:副詞|感動詞|接続詞|代名詞|助詞)$/.test(t.pos)||t.grammar?.[2]==='副詞可能'||/^(?:ほんま|ほんと|本当)$/.test(t.surface));
+ }
+ const forbids=()=>{ // 学校にいけない, 生きてはいけない, そこまではいけない: cannot
   if(cried&&!asked&&!prev.some(t=>/^行/.test(t.base_form))&&!/無理|ごめん|用事|仕事|予定|忙し|嫌だ|断|[はも]いかん/.test(earlier)||/(?:[こそ]れ|まま)では$|[こそ]れは$|[こそ]りゃ$|(?:なきゃ|なければ|なけりゃ|なくちゃ|ねば)$|(?:の|何|なに)が$|(?:[こそ]う|ああ)いうのは$/.test(lead)||before?.grammar?.[1]==='接続助詞'&&said==='と')return true;
-  if(/^(?:こと|子)$/.test(then)&&(!clause.length||before.pos==='連体詞'))return !(/^[はも]$/.test(next?.surface)&&/^(?:ない|無い|ありません)$/.test(third?.surface)); // いけないことはない
+  if(/^(?:こと|子)$/.test(then)&&(!clause.length||before.pos==='連体詞'))return !denied;
   if(/(?:生き|暮らし|生活し|養っ|置い|連れ|つい|残し|持っ)(?:て|ちゃ)|だけで|うまく|仲良く|(?:と[はも]?|人では?|なしでは?)やっ(?:て|ちゃ)/.test(lead)||/給料|収入|稼|年金|いないと、/.test(text)||then==='距離')return false;
   return said==='は'&&joined(prior)||before?.surface==='ては'||/(?:ちゃ|じゃ)$/.test(lead)&&[before,prior].some(t=>t?.pos==='動詞');
+ };
+ if(form==='いかん')return forbids();
+ if(/^いけ/.test(form)){ // no good, unless the line says where, how or why one cannot go; 行ける, to do well, is neither
+  if(pos==='名詞'||CUP.test(then)||drinks(prev))return false; // 意見, いけない口, お酒はいけない: cannot drink, or no good
+  if(forbids())return true;
+  if(isTwice(rest))return false; // いけなくもない: is not bad, but 食べちゃいけなくはない
+  const said=classed(prev),ahead=rest.map(t=>t.surface).join(''),noun=prev.findLast(t=>!/^(?:助詞|副詞|補助記号)$/.test(t.pos)),goes=GOING.test(said)&&!/(?:しまっ|ちゃっ|じゃっ|なっ|[す過]ぎ)て\/動詞$/.test(said); // いじめたくなっていけない
+  if(BAD.test(after?.suru_noun?.surface||then)&&!/(?:やっ|生き)て\/動詞$/.test(said))return true; // not うまくやっていけないものか
+  if(/^(?:こと|事(?!\p{Script=Han}))/u.test(ahead))return !denied&&(!goes||/^..?を?(?:し|する)/.test(ahead)||person(noun)||noun?.grammar?.[2]==='副詞可能'); // 妹にいけないことをする, 兄さんにいけないこと, 夜にいけないこと, not 学校にいけないこと
+  const refused=/(?:無理|ごめん|用事|仕事|予定|忙し|断)[^、]*$|(?:無理|ごめん)、$/.test(earlier)||!/^[！!]/.test(then)&&(/行(?!くな)[^、]*$/.test(earlier)&&prev.some(t=>/^行/.test(t.base_form))||/来た(?:い|かった)|(?:来(?:ら?れ)?(?:る|ない)|飲み会)\p{L}*[？?]/u.test(earlier)); // ごめん。いけない, 来られる？ いけない
+  return !(goes||then==='距離'||after?.base_form==='なる'||/^て、?(?:ごめん|すま|すみ|申し訳|残念)/.test(ahead)
+   ||/(?:(?:一|二|ひと|ふた|独)[人り]|自分)\/\S+ (?:で\/格助詞|じゃ\/\S+)(?: は\/係助詞)?(?: 、\/\S+)?$|(?:名詞|接尾辞) と\/格助詞(?: は\/係助詞)?$|うまく\/形容詞$|忙しくて\/形容詞$/.test(said) // 一人でいけない, 友達といけない
+   ||/(?:学校|会社|仕事|バイト|部活|病院|トイレ|デート|旅行|パーティー|飲み会|祭り|海|プール)\/\S+(?: 、\/\S+)?$|(?:今夜|今晩|今週|来週|週末|日曜|土曜|当分|日)\/\S+(?: [はも]\/係助詞)?(?: 、\/\S+)?$|今\/\S+$/.test(said)||/[行い]き(?:たくても|た(?:い|かった)(?:んだ)?(?:のに|けど|が))、?$/.test(text)
+   ||/(?:生き|暮らし|生活し|養っ|連れ|(?:に[はも]?|とても)つい)(?:ては|ちゃ)$|(?:と[はも]?|人では?|なしでは?|うまく|仲良く|いないと、)やっては$|てしか$/.test(text)||/(?:だけで|給料|収入|稼|年金).*(?:食べ|食っ)ては$/.test(text)||/を(?:置い|残し)ては$/.test(lead)&&prev.some((t,k)=>/^(?:置い|残し)て/.test(t.surface)&&(person(prev[k-2])||/^(?:人|子供|家族|恋人|仲間)$/.test(prev[k-2]?.surface)))
+   ||!lead&&then!=='、'&&(mark(after)||/^[なねぞわよのん]/.test(then))&&!/^…*いけ/.test(ahead)&&refused&&!/(?:な(?:きゃ|ければ|けりゃ)|ねば|[いん]と|ちゃ|ては|たら)…*$/.test(earlier)); // not 行かなきゃ…いけない
  }
  if(/^信じ/.test(form))return cried||opens&&/^(?:こと|事|もの|物|話|光景|思い|気持ち|出来事|顔|ほど|くらい|ぐらい)$/.test(then)||/(?<!こ)とは$/.test(lead)||said==='なんて'&&/^(?:動詞|助動詞|形容詞)$/.test(prior?.pos); // 君が, 君なんて信じられない: do not trust you
  if(/^(?:つま|詰ま|くだ|下ら)/.test(form)&&!/^くださ/.test(form)){
@@ -132,7 +165,7 @@ function saidAlone(t,{prev,next}){
  if(t.surface==='お'&&/^(?:お|にい|ねえ|かあ|とう|じい|ばあ)/.test(kana(then?.reading))&&!(then.pos==='感動詞'&&/^お(?:[いうぅおぉっー]|や$)/.test(then.surface)))return false;
  return free(prev.at(-1))&&(free(next[0])||/^(?:もう|そう)$/.test(next[0].surface));
 }
-const ROOT=/(?:ない|ません|来る|くる|行く|いく)$/; // what goes on to be inflected
+const ROOT=/(?:ない|ません|来る|くる|行く|いく|(?:あか|いけ|^)ん)$/; // what goes on to be inflected
 const CLASS=[['形容詞',/adjective \(/],['副詞',/adverb/],['接続詞',/conjunction/],['連体詞',/prenominally/],['動詞',/ verb /],['感動詞',/interjection/]];
 /* すみませーん, 分かりませぇんっ, 行きませんっ, してませんー: ません said long or cut short. SudachiDict cuts it into ませ, the mark and an interjection ん; what
    follows ませ, over the game's line break too, is the ん of ません. いらっしゃいませ～ん and 行ってらっしゃいませ～ん are greetings. */
@@ -151,13 +184,38 @@ function wholeMasen(tokens){
 function listed(t,{prev,next},byId){
  const {parts}=t;
  for(let k=parts.length;k;k--){
-  const last=parts[k-1],stem=parts.slice(0,k-1).map(p=>p.surface).join(''),root=/^ね[えぇー]$/.test(last.surface)?'ない':last.base_form,form=[stem+(last.written||last.surface),ROOT.test(root)&&stem+root].find(x=>LISTED.has(x)),id=LISTED.get(form);
-  if(!byId.has(id)||t.within||k<parts.length&&!ROOT.test(form)||!listedAs(form,{prev,rest:[...parts.slice(k),...next],drawn:last.written}))continue;
+  const last=parts[k-1],stem=parts.slice(0,k-1).map(p=>p.surface).join(''),root=/^ね[えぇー]?$/.test(last.surface)?'ない':/^あかんかっ$/.test(stem+last.surface)?'ん':last.base_form,form=[stem+(last.written||last.surface),ROOT.test(root)&&stem+root].map(x=>x&&x.replace(/\s/g,'')).find(x=>LISTED.has(x)),id=LISTED.get(form); // the game's line break may stand in い｜けない
+  if(!byId.has(id)||t.within||k<parts.length&&!ROOT.test(form)||!listedAs(form,{pos:parts[0].pos,prev,rest:[...parts.slice(k),...next],drawn:last.written}))continue;
   const cut=form==='すみませ'?'ん':'',word=form+cut;
   const head={...last,surface:stem+last.surface,base_form:word,normalized:word,reading:parts.slice(0,k).map(p=>p.reading).join('')+cut,start:parts[0].start,pos:k===1&&last.pos==='助動詞'?last.pos:form.endsWith('ない')?'形容詞':(CLASS.find(([,p])=>p.test(byId.get(id).pos))||[parts[0].pos])[0]};
   return {...t,base_form:word,normalized:word,derived_from:undefined,derivation:undefined,lookup_from:undefined,parts:[head,...parts.slice(k)],listed:id,plain:t};
  }
  return t;
+}
+/* Whether the words before いける make it 行く, can go: 歩いていける, 会いにいける, どこへでもいける, 学校に行ける. いける is to do well and to taste good too (試してみていける,
+   つまみにいける, この中にいけるやつ, 意外といける), so only what cannot be those counts. */
+const ONWARD=/^(?:生きる|遣る|歩く|飛ぶ|進む|上る|連れる|守る|見守る|乗り越える|立ち向かう)$/,ERRAND=/^(?:会う|迎える|助ける|遊ぶ|見る|買う|食べる|飲む|探す|取る)$/;
+const PLACE=/^(?:学校|家|駅|店|海|空|海外|旅行|買い物|デート|パーティー)$/,EVEN='(?: (?:で|も|だ|って|だって)\\/\\S+)';
+const ANYWHERE=new RegExp(` へ\\/格助詞${EVEN}*$|(?:^| )どこ\\/代名詞 (?:に\\/格助詞${EVEN}+|まで\\/副助詞${EVEN}*)$|(?:^| )(?:そこ|遠く)\\/\\S+ まで\\/副助詞$`);
+function canGo(prev,kanji){
+ const before=prev.at(-1),to=prev.at(-2);
+ if(before?.surface==='に'&&to&&(to.pos==='動詞'&&(kanji||ERRAND.test(to.normalized))||kanji&&(to.grammar?.[2]==='地名'||PLACE.test(to.surface))))return true;
+ return ONWARD.test(before?.normalized)&&before.parts.length===2&&/^[てで]$/.test(before.parts[1].surface)||ANYWHERE.test(classed(prev.slice(-5)));
+}
+/* 酒は行けない and ビールはあまり行けない: cannot drink, but not 酒の席に, 酒のせいで, 酒だから */
+const DRINK=/(?:(?<!飲)酒|焼酎|ビール|ワイン|ウ[イィ]スキー|ブランデー|シャンパン|カクテル|アルコール)\//,SOBER=/^(?:\S+\/(?:動詞|形容詞|接続助詞)|[^、…]+\/補助記号|(?:に|へ|で)\/格助詞)/;
+const drinks=prev=>{const words=classed(prev).split(' ');for(let i=words.length;i--;){if(DRINK.test(words[i]))return true;if(SOBER.test(words[i])&&!/^本当\/\S+ に/.test(words.slice(i-1,i+1).join(' ')))return false;}return false;};
+/* 学校に行けない is 行く too. JMdict has 行ける only for doing well, tasting good and holding one's drink, which its imperative (病院いけよ) does not mean, and its negative
+   only of a drink. いけない (no good) is next to it on the card. */
+function going(t,{prev,next},byId){
+ if(!/^[行い]ける$/.test((t.plain||t).base_form)||t.normalized!=='行く'&&!t.listed||!byId.has(1578850))return t; // not 花をいけず (生ける)
+ if(t.listed)return {...t,plain:going(t.plain,{prev,next},byId)};
+ const [head,then]=t.parts;
+ if(CUP.test(next[0]?.surface)||drinks(prev))return t; // お酒は行けない, 行けない口だ
+ const negative=t.parts.some(p=>/^(?:ない|ね[えぇー]|ぬ|ず|へん)$/.test(p.base_form))&&then?.base_form!=='てる'&&!isTwice(next); // いけてない: is not cool
+ if(!negative&&!/命令/.test(head.grammar?.[5])&&!/けよっ$/.test(head.surface)&&(then?.surface==='って'||!canGo(prev,head.surface[0]==='行')))return t; // あっちに行けって: told to go
+ const go={...t,derived_from:t.base_form.replace(/ける$/,'く'),derivation:'potential',listed:1578850,plain:t};
+ return negative&&byId.has(1000730)?{...go,plain:{...t,listed:1000730,plain:t}}:go;
 }
 /* そう in そう言う is the adverb, not the そう of 嬉しそう; おいた is 置く, not 奥 */
 const OPEN=new Set(['副詞','動詞','形容詞','接続詞','形状詞','感動詞']);
@@ -238,11 +296,17 @@ function saidOtherwise(entry,key,run,before,inflected){
  const read=t=>(t.parts||[t]).map(p=>p.reading||p.surface).join(''),said=kana(run.slice(0,-1).map(read).join('')+(inflected?last.base_form:read(last)));
  return !/\p{Script=Han}/u.test(said)&&!entry.readings.some(r=>kana(r)===said); // a word nobody read decides nothing
 }
+/* はいはい、わかった and はいはいと答えた are what is said: not はいはいする, はいはいが上手, はいはいって、何ヶ月から？, はいはいっていうのは, はいはいと言っても */
+const isAnswer=(before,after,more,last)=>{const alone=t=>!t||/^(?:補助記号|感動詞)$/.test(t.pos),quoted=/^(?:っ?と|って)$/.test(after?.surface)&&(!more||more.pos==='補助記号'&&(after.surface!=='って'||more.surface!=='、')||/^(?:言う|答える|返す|返事|認める|頷く)/.test(more.normalized)&&!/(?:[言い]う|えば)$/.test(more.surface)&&last?.surface!=='も');return (alone(before)||quoted)&&(alone(after)||quoted||after.pos==='代名詞'||after.surface==='そう'||after.normalized==='分かる'||more?.surface==='いっ');}; // はいはいはいっ is read はいはい, は, いっ
 function meansWords(entry,key,run){
  const pos=entry?.pos||[],small=run.filter(t=>closedWord(t)||t.pos==='副詞'&&/^[そこど]う$/.test(t.surface));
  if(run[0].surface==='そう'&&run[0].grammar?.[1]==='助動詞語幹'&&run.slice(1).every(closedWord)&&!(run[0].pos==='名詞'&&/^そう(?:だ|です)$/.test(key)))return false; // 降りそうだ is not そうだ, yes; 降るそうだ is its 'I heard'
  if(run[0].pos==='代名詞'&&pos.some(p=>/^(?:auxiliary|copula)/.test(p)))return false; // なんだ is 何だ, not なのだ
  if(key.includes('ー')&&pos.some(p=>p.startsWith('adjective')))return true; // ひでー, はえー
+ const noun=pos.every(p=>/^(?:noun (?:\(|or part)|adjectival noun|(?:in)?transitive )/.test(p)),[said,[then,more,last]]=run.near;
+ const here=[...run,then].map(t=>t?.surface).join('').replace(/\s/g,'');
+ if(noun&&/^(?:もうあ[^く]|おまたせ)/.test(here)||/^しまー*すっ/.test(here))return false; // もうあかん is not 猛悪 (もうあく), nor 盲唖 and かん, おまたせ not 雄松 (おまつ), しますっ not 島 and すっ
+ if(noun&&run.every(t=>t.pos==='感動詞'&&t.surface===run[0].surface)&&isAnswer(said.at(-1),then,more,last)&&!said.some(t=>/^赤(?:ちゃん|ん坊)$/.test(t.surface)))return false; // はいはい is yes, yes, not 這い這い
  if(!small.length||pos.some(p=>PHRASE.test(p))||PHRASES.has(key))return true;
  const written=(entry.spellings||[]).map(kana);
  if(written.length)return written.some(s=>small.every(t=>[t.surface,t.base_form,SMALL_KANJI[t.surface]].some(k=>k&&s.includes(kana(k)))));
@@ -655,6 +719,10 @@ class LocalLearning{
    return fits(left)-fits(right)||match(left)-match(right)||(left.freq_rank||999999)-(right.freq_rank||999999);
   });
   const reached=new Set(homophones);ids=[...order(ids),...order(lemma),...order(homophones)];
+  const noun=token.suru_noun;if(noun){ // 取得する (しゅとく) is not 取り柄, spelled alike. A word that is rare or not ranked is a slip of the tagger: 胡坐する is あぐら, not こざ
+   const at=ids.findIndex(id=>{const e=this.byId.get(id);return e.spellings?.[0]===noun.surface&&e.freq_rank&&e.freq_rank<30000&&e.pos.some(p=>/takes the aux. verb suru/.test(p))&&e.readings.some(r=>kana(r)===kana(noun.reading));});
+   if(at>0)ids.unshift(...ids.splice(at,1));
+  }
   return ids.slice(0,20).map(id=>{if(reached.has(id))return {...this.entryFor(id,token,language),match:'reading'};return this.entryFor(id,token,language);});
  }
  entryFor(id,token,language){
@@ -741,7 +809,7 @@ class LocalLearning{
     const found=[t.base_form,t.normalized,t.surface].some(k=>this.index.has(k));
     return !found&&t.subtokens?.length>1?this.groups(t.subtokens):[t];
   }).map((t,i,all)=>{const near={prev:all.slice(Math.max(0,i-8),i),next:all.slice(i+1,i+13)};
-   return listed(t.pos==='感動詞'&&!saidAlone(t,near)?{...t,within:true}:t,near,this.byId);});
+   return going(listed(t.pos==='感動詞'&&!saidAlone(t,near)?{...t,within:true}:t,near,this.byId),near,this.byId);});
   const make=t=>{const morphology=conjugation(t,language);return {start:t.start,end:t.end,surface:t.surface,entries:this.entries(t,language),related_entries:[],morphology,deconjugated_from:morphology.forms.length?[morphology.forms.join(' · '),morphology.rules.join('；')].filter(Boolean).join('｜'):null};};
   /* QQ group (舐めんなし, わかんねえ, ええやん: the card stayed empty): when neither SudachiDict nor JMdict knows the word, it is read
      colloquially (core/colloquial.cjs: dialect ending cut, contractions written out, deinflected), else its longest prefix that is
@@ -767,7 +835,7 @@ class LocalLearning{
     if(run.length>1&&literally(key,surface,before,after,[...text].slice(t.end).join(''),groups.slice(0,a),[...text].slice(0,groups[a].start).join('')))continue;
     if(endsWordBefore(key,run,groups.slice(0,a),groups.slice(z+1),k=>(this.index.get(k)||[]).map(id=>this.byId.get(id))))continue;
     if(/^(?:わけない|訳ない|訳無い)$/.test(key)&&describes(before))key=key[0]==='訳'?'訳がない':'わけがない'; // そんなわけない: impossible, not easy
-    const words=run.slice();if(!this.index.get(key).some(id=>meansWords(this.byId.get(id),key,words)&&!saidOtherwise(this.byId.get(id),key,words,before,key!==surface)))continue;
+    const words=run.slice();words.near=[groups.slice(0,a),groups.slice(z+1)];if(!this.index.get(key).some(id=>meansWords(this.byId.get(id),key,words)&&!saidOtherwise(this.byId.get(id),key,words,before,key!==surface)))continue;
     const readings=[...new Set(this.index.get(key).flatMap(id=>this.byId.get(id).readings))];best={...groups[a],listed:undefined,plain:undefined,derived_from:undefined,derivation:undefined,start:groups[a].start,end:t.end,surface,base_form:key,normalized:key,reading:readings.length===1?readings[0]:parts.map(p=>p.reading||'').join(''),parts:parts.slice(),aux:[],run:words};}}group=best;}
   if(command==='lookup_at_position'&&Number(args.skip)>0)return null;
   if(group){const next=groups.findIndex(t=>t.start>=group.end),at=groups.findIndex(t=>t.start===group.start);group=withSense(group,groups.slice(0,at),next<0?[]:groups.slice(next,next+12));}
