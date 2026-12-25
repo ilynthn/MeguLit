@@ -73,15 +73,11 @@ static int Restarted(const std::string &mode) {
     Wait(true, 900); Check(Logged("ruby=", "text=へや") && Told("目を開けると、そこは\n見知らぬ部屋でした。"), "the whole of it goes to the reader"); Check(!Logged("learned none") && !Logged(" lost"), "nothing is dropped");
     return Result();
   }
-  if (mode == "flat") {
-    Type(L"一行目だけの短い台詞。", 12); Check(InkOf(Paper) == 0, "learned from pages of one row: the first page is hidden too"); Wait(true, 700); Type(L"そして二行になる\n長めの台詞でした。", 12);
-    Check(InkOf(Paper) == 0 && Logged("pen=50,69"), "and the first page of two rows has its second row where the game's is"); return Result();
-  }
   if (mode == "window") Wide_ = 40; if (mode == "place") BeginX = 90; if (mode == "font") { DeleteObject(Font); Font = CreateFontW(-20, 0, 0, 0, 700, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, 0, FIXED_PITCH, L"MS Gothic"); SelectObject(Dc, Font); }
   size_t least = 100000; const wchar_t *const lines[] = {L"目を開けると、そこは見知らぬ\n部屋の中の寝台の上でした。", L"窓の外は明るく鳥が鳴いて\nいるのが聞こえてきます。", L"起き上がってみると机の上に\n手紙が一通ありました。", L"それを手に取り封を切ると中\nから鍵が出てきました。"};
   for (const wchar_t *l : lines) { if (Placed) break; Type(l, 12); least = (std::min)(least, InkOf(Paper)); Wait(!Logged(" lost"), 400); }
   Check(least > 300, "what was kept does not fit: every sentence until it is learned again is the game's, whole"); Check(mode != "window" || (Logged("learned none") && Logged(" lost")), "places of another window are dropped, and the reader is told"); Check(Placed && Logged("engine=gdi ready"), "the places are found again");
-  Wait(true, 60); Logs.clear(); Type(L"そして次の台詞からは\nまた隠れています。", 12); Check(InkOf(Paper) == 0, "and the next sentence is hidden again"); Wait(true, 100); const std::string now = Learned(); Check(now.compare(0, 4, "v=1 ") == 0, "what is right now is kept instead");
+  Wait(true, 60); std::string now = Learned(); Logs.clear(); Type(L"そして次の台詞からは\nまた隠れています。", 12); Check(InkOf(Paper) == 0, "and the next sentence is hidden again"); Wait(true, 100); if (!Learned().empty()) now = Learned(); Check(now.compare(0, 4, "v=1 ") == 0, "what is right now is kept instead");
   return Result();
 }
 
@@ -121,7 +117,6 @@ int main(int argc, char **argv) {
   Wait(true, 900); Check(Logged("body=", "text=……う、うはは、束さん"), "the whole line goes to the reader");
   Check(Told("……う、うはは、束さんは\n今日もとても元気ですね。"), "the text stream has the line once, whole: nothing doubled, a real double letter kept");
   Label(Plate, L"はい、行きます", 10, 60); Check(InkOf(Plate, 60, 100) > 200, "options stay the game's");
-  { const std::string flat = Learned(); Check(flat.find(" y=") == std::string::npos ? Again("flat", flat) : true, "started again after pages of one row alone"); }
   Check(!Flat && Where.dx == 40 && Where.dy == 340, "a page of two rows told which number is the row's");
   // the history: other text at once, and another picture where the line stood
   Wait(true, 100); Heard.clear(); Logs.clear(); Label(Plate, L"はい、行きます。いいえ", 10, 60); Wait(true, 300); Check(!Logged("window="), "options beside the line do not send the reader away");
