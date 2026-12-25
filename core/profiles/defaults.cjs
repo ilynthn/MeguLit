@@ -631,7 +631,7 @@ module.exports={
   /* 2026-12-22 (TRUE REMEMBRANCE: 20 px text on 28 px rows): on the game's own places a reading that does not fit above its row takes the
      room the game left between the two rows, over the player's ruby offsets for that row: it is set flatter, and smaller (down to 8 px)
      only past that. The other readings of the sentence keep the player's size.
-     false = the kernel: the reading keeps its size and the player's offsets */
+     false = the kernel: the reading keeps its size and the player's offsets, unless its letters would stand in those of a row the page tells above it */
   placedRubyFit:false,
   /* 2026-12-23 (a Unity game with black text on light paper: MeguLit's line was white): the colour reported with a line is the text
      component's own, so a colour near black is the text. false = the kernel: near black over a light text setting is taken for an
