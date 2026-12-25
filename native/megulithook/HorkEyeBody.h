@@ -16,7 +16,8 @@ typedef void (__fastcall *Draw)(BYTE *, void *);
 static HorkEyeText::Hit Hit; static Draw Original = nullptr; static bool Installed = false; static volatile LONG Hide = 0, Named = 0;
 static SRWLOCK Lock = SRWLOCK_INIT; static BodyPage::Page Page("horkeye", BodyStream::Speak);
 static std::vector<BodyPage::Reading> Readings; static bool Known = false; static BodyAway::Absence Gone;
-enum : DWORD { Away = 150 }; // ms the game goes on without the message being drawn: the window was put away
+enum : DWORD { Blank = 40, // ms: the script can set the line anew, and the object is drawn empty for one frame before it has the same text again
+  Away = 150 }; // ms the game goes on without the message being drawn: the window was put away
 template <class F> static bool Alone(F f) { AcquireSRWLockExclusive(&Lock); bool r = false; __try { r = f(); } __except (EXCEPTION_EXECUTE_HANDLER) {} ReleaseSRWLockExclusive(&Lock); return r; }
 // the corners are pixels of what is drawn to now: the game's own picture, stretched to the window or the screen only afterwards
 static bool Canvas(int *w, int *h) {
@@ -46,7 +47,8 @@ static bool Line(const BYTE *count) {
   const DWORD now = GetTickCount(); Gone.here(now); BodyPage::Frame f;
   const bool whole = Read(count, true, &f.glyphs) && Canvas(&f.width, &f.height), leave = whole && Hide && host_connected;
   Page.setHide(leave);
-  if (!whole || f.glyphs.empty()) { Readings.clear(); Page.leave(); return leave; }
+  if (!whole) { Readings.clear(); Page.leave(); return leave; }
+  if (f.glyphs.empty()) { Readings.clear(); Page.show(f, now); return leave; }
   if (Page.size() && !Page.follows(f)) Readings.clear();
   Known = true; f.rest = *(const int *)(count + HorkEyeText::Shown) >= *(const int *)count ? 80 : 600; f.readings = Readings; Page.show(f, now);
   return leave;
@@ -66,7 +68,7 @@ static bool Install() { BodyAway::InstallPump(Turn); void *p = (void *)(uintptr_
 static void Tick(DWORD now) { Alone([&] { if (Page.size() && Gone.gone(now, Away)) { Page.gone(); Readings.clear(); } else Page.tick(now); return false; }); }
 static bool Locate() { __try { Hit = HorkEyeText::Find(CodePattern::Loaded()); } __except (EXCEPTION_EXECUTE_HANDLER) { Hit.draw = 0; } return Hit.draw != 0; }
 static DWORD WINAPI Watch(void *) {
-  for (;; Sleep(Installed ? 30 : 100)) {
+  for (Page.blank = Blank;; Sleep(Installed ? 30 : 100)) {
     if (host_connected && !InterlockedExchange(&Named, 1)) Msg::Log("ToMe_DRAWRUN engine=horkeye found");
     static DWORD looked = 0; const DWORD now = GetTickCount(); static bool asked = false; if (now - looked >= 100) { looked = now; asked = EngineBody::Control(); }
     if (asked && !Installed) {
