@@ -74,9 +74,22 @@ test('a stream that writes back sits on the engine\'s display call: its lines ar
 
 test('the page moved on to a line nobody saw drawn: the line before it leaves the reader until the next one that is',()=>{
  const a='最初の行です。',c='三つ目の行です。';
- const r=play([readOnly,pushed(1,a),rasterised(1,a),line(a),line(LOADED),pushed(3,c),rasterised(3,c),line(c)]);
+ const r=play([readOnly,pushed(1,a),rasterised(1,a),line(a),line(LOADED),pushed(3,c),rasterised(3,c),line(c)],undefined,900);
  assert.deepEqual(r.shown,[a,c]);
  assert.deepEqual(r.aside,[true,false],'the reader steps aside for the unseen line and comes back with the next');
+});
+
+/* 2026-12-25 (recorded on a full-screen text game: with every click the lines of the page, their readings and the translation were gone for
+   4-7 frames and came back with the new line). The text of a line arrives a moment before the game draws it */
+test('the draw of the next line follows its text: the lines on the page never leave the reader in between',()=>{
+ const a='最初の行です。',b='二つ目の行です。',c='三つ目の行です。',reading=Array(20).fill({type:'none'}),next=(n,text)=>[...reading,pushed(n,text),line(text),rasterised(n,text)];
+ for(const gap of [20,60,500]){
+  const r=play([readOnly,pushed(1,a),rasterised(1,a),line(a),...next(2,b),...next(3,c)],undefined,gap);
+  assert.deepEqual(r.shown,[a,b,c]);
+  assert.deepEqual(r.aside,[],'nothing tells the reader to step aside while the draw may still come: '+gap+' ms'); }
+ /* a line held right after one that was drawn gets its own time, not what was left of the one before */
+ const quick=play([readOnly,pushed(1,a),rasterised(1,a),line(a),pushed(2,b),line(b),rasterised(2,b),pushed(3,c),line(c),{type:'none'},rasterised(3,c)],undefined,250);
+ assert.deepEqual(quick.shown,[a,b,c]);assert.deepEqual(quick.aside,[]);
 });
 
 /* 2026-12-24 a Majiro game nobody calibrated, cloud run: the backlog hands over earlier lines glued together, the reader steps aside for
@@ -84,8 +97,8 @@ test('the page moved on to a line nobody saw drawn: the line before it leaves th
 test('back from the backlog on the same line: the reader is there again once the engine draws it, without a new text',()=>{
  const a='死を意識した時の記憶。',drew=(n,text)=>({type:'hookChars',line:formatChars({engine:'majiro',line:n,hidden:true,sw:1280,sh:720,text,rects:[...text].map((_,i)=>[315+i*26,603,26,26])})});
  const profile=Profiles.profileFor({engine:'majiro',exe:'D:/g/Unknown.exe'}),open=[readOnly,drew(1,a),line(a),line(LOADED)];
- assert.deepEqual(play([...open,drew(2,'まったく別の行。')],profile).aside,[true],'another line on the page says nothing about this one');
- const r=play([...open,drew(2,a)],profile);
+ assert.deepEqual(play([...open,drew(2,'まったく別の行。')],profile,900).aside,[true],'another line on the page says nothing about this one');
+ const r=play([...open,drew(2,a)],profile,900);
  assert.deepEqual(r.shown,[a]);assert.deepEqual(r.aside,[true,false]);
 });
 
