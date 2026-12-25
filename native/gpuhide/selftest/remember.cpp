@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// OPT remember / KNOWN of the glyph learner (GlyphQuads.h Memory): what one start of a game learned hides the first sentence of the next one, and a
+// font sheet made anew in the same start; what does not hold is dropped and learned again, the game's text in the frame. Exit code = failures.
+#include <windows.h>
+#include <string>
+#include <vector>
+#include <map>
+#include <set>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <functional>
+#include "../GlyphQuads.h"
+struct Game { // draws its whole text every frame, one character more every third one
+  GlyphLearner G; std::vector<std::string> said; unsigned now = 1000; void *tex; float x = 340, y = 550, h = 32; int w = 1280, high = 720, seen = 0, last = 0;
+  Game(void *sheet, bool remember, const std::string &known = "") : tex(sheet) { G.drawBatches = true; G.remember = remember; G.emit = [this](const std::string &s) { said.push_back(s); }; if (!known.empty()) G.Known(known); }
+  static std::vector<Quad> quads(float x, float y, float h, int count, int cell) { std::vector<Quad> v; for (int i = 0; i < count; i++) { Quad q{}; q.x0 = x + i * (h - 2); q.y0 = y; q.x1 = q.x0 + h; q.y1 = y + h; q.u0 = ((cell + i) % 40) / 41.0f; q.v0 = ((cell + i) / 40) / 41.0f; q.u1 = q.u0 + 32 / 1792.0f; q.v1 = q.v0 + 32 / 1504.0f; v.push_back(q); } return v; }
+  // seen: characters of the text left in any frame; last: in the last one. name: from the same sheet, in a draw of its own
+  int name = 0; int nameLost = 0;
+  void play(const wchar_t *text, int chars, int cell, int still = 60) { G.Line(text, now); seen = 0;
+    for (int f = 0; f < chars * 3 + still; f++, now += 16) { const int typed = (std::min)(chars, f / 3 + 1);
+      if (name) nameLost += (int)G.Draw(tex, 1792, 1504, nullptr, w, high, w, high, quads(310, 500, 30, name, 1100), now).size();
+      last = typed - (int)G.Draw(tex, 1792, 1504, nullptr, w, high, w, high, quads(x, y, h, typed, cell), now).size(); seen += last; G.Frame(now, w, high); } }
+  std::string known() const { std::string k; for (auto &s : said) if (s.find("ToMe_GPUHIDE known ") == 0) k = s.substr(19); return k; }
+  bool placed(const char *at) const { for (auto &s : said) if (s.find("ToMe_CHARS") == 0 && s.find("hidden=1") != std::string::npos && s.find(at) != std::string::npos) return true; return false; }
+};
+int main() {
+  int fail = 0; auto ok = [&](bool c, const char *m) { std::printf("%s %s\n", c ? "PASS" : "FAIL", m); if (!c) fail++; };
+  void *one = (void *)0x1000, *two = (void *)0x2000, *three = (void *)0x3000;
+  Game first(one, true); first.play(L"最初の台詞は覚える。", 10, 0); ok(first.seen > 0, "first start: the first sentence is learned on, the game draws it"); first.play(L"次からは隠れる。", 8, 40); ok(first.seen == 0, "the next one is hidden");
+  const std::string known = first.known(); ok(known.find("v=1 rt=1280,720,1 bb=1280,720 ") == 0, "what was learned is said"); std::printf("     %s\n", known.c_str());
+  { Game off(two, false); off.play(L"二度目の起動です。", 9, 80); ok(off.seen > 0 && off.known().empty(), "without the option (the kernel) every start learns on its first sentence, and nothing is said"); }
+  { Game g(two, true, known); g.name = 3; g.play(L"二度目の起動です。", 9, 80); ok(g.seen == 0, "second start: the first sentence is left out from its first glyph"); ok(g.placed(" n=9 rects=340,550,32,32;370,550"), "and placed on the game's own places");
+    ok(g.nameLost == 0, "the name above it stays"); ok(g.known() != "none", "it holds"); g.play(L"続きも隠れる。", 7, 120); ok(g.seen == 0, "so is the sentence after it"); }
+  { // the same start: a save is loaded, the font sheet is made anew
+    first.tex = three; first.play(L"読み込んだ直後の台詞。", 11, 160); ok(first.seen == 0, "same start, a new font sheet: the first sentence after it is left out"); ok(first.placed(" n=11 rects=340,550"), "and placed");
+    Game off(one, false); off.play(L"最初の台詞は覚える。", 10, 0); off.play(L"次からは隠れる。", 8, 40); off.tex = three; off.play(L"読み込んだ直後の台詞。", 11, 160); ok(off.seen > 0, "without the option it was the game's"); }
+  { Game g(two, true, known); g.x = 200; g.y = 300; g.play(L"別の場所の台詞です。", 10, 80); ok(g.seen > 0, "the text begins elsewhere: nothing is left out on the word of the last start"); g.play(L"学び直した後。", 7, 120); ok(g.seen == 0 && g.placed("rects=200,300"), "it is learned again, at the right place"); }
+  { Game g(two, true, known); g.w = 1920; g.high = 1080; g.play(L"窓の大きさが違う。", 9, 80); ok(g.seen > 0, "a window of another size: not taken over"); g.play(L"学び直した後。", 7, 120); ok(g.seen == 0, "learned again"); }
+  { Game g(two, true, known); g.h = 24; g.play(L"字の大きさが違う。", 9, 80); ok(g.seen > 0, "another font size: not taken over"); g.play(L"学び直した後。", 7, 120); ok(g.seen == 0, "learned again"); }
+  { Game g(two, true, known); g.play(L"数が合わない。", 5, 80, 200); ok(g.last == 5 && g.known() == "none", "as many glyphs as the line has characters are not there: it is dropped, the game's text is back in the frame"); g.play(L"学び直した後。", 7, 120); g.play(L"もう隠れる。", 6, 160); ok(g.seen == 0 && g.known().find("v=1 ") == 0, "learned again, and kept again"); }
+  { for (const char *t : { "v=1", "v=1 rt=1280,720,1", "v=1 rt=0,0,1 bb=1280,720 area=0,1,2,3 gh=32.0 from=1,1,1,1 tex=1x1", "v=1 rt=1280,720,1 bb=1280,720 area=0,518,1280,128 gh=32.0 from=340,340,550,550 tex=x" }) { Game g(two, true, t); ok(!g.G.kept, "a text that says too little is nothing"); } }
+  std::printf("%d failure(s)\n", fail); return fail;
+}

@@ -29,6 +29,8 @@ cl %FLAGS% /Fo"%OUT%\fontdots64.obj" fontdotshost.cpp /Fe:"%OUT%\fontdots64.exe"
 cl %FLAGS% /I%MH%\include /Fo"%OUT%\freeze64\\" %FREEZE% /Fe:"%OUT%\freeze64.exe" >nul || exit /b 1
 rem page redraw rule of the glyph learner (CHAOS;CHILD 2026-11-21)
 cl %FLAGS% /std:c++17 /Fo"%OUT%\redraw.obj" redraw.cpp /Fe:"%OUT%\redraw.exe" >nul || exit /b 1
+rem what was learned is kept for the next start (OPT remember)
+cl %FLAGS% /std:c++17 /Fo"%OUT%\remember.obj" remember.cpp /Fe:"%OUT%\remember.exe" >nul || exit /b 1
 cl %FLAGS% /std:c++17 /Fo"%OUT%\replay.obj" replay.cpp /Fe:"%OUT%\replay.exe" >nul || exit /b 1
 cl %FLAGS% /std:c++17 /Fo"%OUT%\d3d11-budget\\" d3d11-draw-budget.cpp %MH%\src\hook.c %MH%\src\buffer.c %MH%\src\trampoline.c %MH%\src\hde\hde32.c %MH%\src\hde\hde64.c /Fe:"%OUT%\d3d11-budget.exe" /link user32.lib gdi32.lib >nul || exit /b 1
 endlocal
@@ -55,6 +57,7 @@ findstr /b /c:"ToMe_CHARS engine=gpu line=2 hidden=1" "%REPLAY_OUT%" >nul || set
 if exist "%REPLAY_TAPE%" del /q "%REPLAY_TAPE%"
 del /q "%REPLAY_OUT%"
 "%OUT%\redraw.exe" || set FAIL=1
+"%OUT%\remember.exe" || set FAIL=1
 "%OUT%\unload.exe" "%DLLS%\MeguLitGpu32.dll" || set FAIL=1
 "%OUT%\fontdots32.exe" "%DLLS%\MeguLitGpu32.dll" || set FAIL=1
 "%OUT%\fontdots64.exe" "%DLLS%\MeguLitGpu64.dll" || set FAIL=1
