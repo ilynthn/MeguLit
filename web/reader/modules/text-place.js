@@ -1965,7 +1965,10 @@
     if (roomOpen(m.rects, m.client, () => { if (arriving === a) arrived(); })) return false;
     a.timer = setTimeout(() => { if (arriving === a) arrived(); }, ADVANCE_MS); arriving = a; return true;
   }
+  /* the sentences on the page now; of a page about to be replaced, those of the next one */
+  b.linesStanding = () => ((turning && next || page)?.lines || []).map(l => String(l?.text || ''));
   b.textPlace = m => {
+    if (m?.text && Array.isArray(m.rects) && m.typing !== true && m.fallback !== true) b.linePlaced?.(m.text);
     /* the same line told again, longer or corrected, takes the place of the one that waits; anything else comes after it */
     if (arriving) { if (m?.text && Array.isArray(m.rects) && m.id === arriving.m.id) { clearTimeout(arriving.timer); arriving = null; } else arrived(); }
     if (clearing) { const c = clearing; clearing = null; unhold(c.timer); if (!(m?.text && Array.isArray(m.rects)) && !m?.clear) placeLine(c.m); }
