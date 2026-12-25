@@ -48,6 +48,8 @@ static bool Read(const BYTE *count, bool spaced, std::vector<BodyPage::Glyph> *o
 // true: not drawn
 static bool Line(const BYTE *count) {
   const DWORD now = GetTickCount(); Gone.here(now); BodyPage::Frame f;
+  { static DWORD was[64]; static int told = 0; const DWORD *w = (const DWORD *)(count - 0x80); if (told < 12 && *(const int *)count && memcmp(was, w, 25 * 4)) { memcpy(was, w, 25 * 4); told++; char t[700]; int n = sprintf_s(t, "ToMe_DRAWRUN engine=horkeye words"); for (int i = 0; i < 40; i++) n += sprintf_s(t + n, sizeof t - n, " %x", w[i]); Msg::Log(t);
+    const DWORD *q = *(const DWORD *const *const *)(count + HorkEyeText::Quads) ? (*(const DWORD *const *const *)(count + HorkEyeText::Quads))[0] : nullptr; if (q) { n = sprintf_s(t, "ToMe_DRAWRUN engine=horkeye quad"); for (int i = 0; i < 28; i++) n += sprintf_s(t + n, sizeof t - n, " %x", q[i]); Msg::Log(t); } } }
   const bool whole = Read(count, true, &f.glyphs) && Canvas(&f.width, &f.height), leave = whole && Hide && host_connected;
   Page.setHide(leave);
   if (!whole) { Readings.clear(); Page.leave(); return leave; }
