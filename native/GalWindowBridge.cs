@@ -763,7 +763,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="dialogSceneLine"){lock(Scene)if(Scene.Crossed((long)Num(d,"scene",0)))return;EvidenceCapture.Line(Target);lock(Scene){Scene.Line();Recovering=false;if(Schedule!=null)Schedule.Search(false);}CoverText.Line(DateTime.UtcNow);GameUi.Clear();}
         else if(type=="dialogVisibility"){DialogVisible=Bool(d,"visible");DialogWaiting=!DialogVisible&&Bool(d,"waiting");}
         else if(type=="visualActivity"){
-            bool paused=Bool(d,"paused");lock(Scene){Scene.Cover(Bool(d,"covered"));if(!paused&&Schedule!=null&&Schedule.Paused)Scene.Uncovered();}if(Schedule!=null)Schedule.Activity(paused,Bool(d,"skip"),Bool(d,"hiddenBox"),Bool(d,"pictureScene"),Bool(d,"readScene"),Bool(d,"lineStands"),Bool(d,"looks"));
+            bool paused=Bool(d,"paused");lock(Scene)Scene.Activity(Bool(d,"covered"),!paused&&Schedule!=null&&Schedule.Paused,DateTime.UtcNow);if(Schedule!=null)Schedule.Activity(paused,Bool(d,"skip"),Bool(d,"hiddenBox"),Bool(d,"pictureScene"),Bool(d,"readScene"),Bool(d,"lineStands"),Bool(d,"looks"));
             if(paused){if(HookVerifier!=null)HookVerifier.Cancel();if(PageLocate!=null)PageLocate.Scan(Target,false,null,null,false);}
         }
         else if(type=="visualPage"){if(Schedule!=null){if(Bool(d,"settled")){Recovering=false;Schedule.Search(false);if(PageLocate!=null)PageLocate.ClearScannedText();}Schedule.Next();}}

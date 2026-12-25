@@ -560,6 +560,10 @@ class GalNative {
         if(m.type==='dialogScene'){flags.dialogBox=!m.visible&&m.box===true;flags.dialogScene=!m.visible&&!flags.dialogBox;this.hooks.sceneAway=flags.dialogScene;/* core/engine-body.cjs comes */}
       }
     }
+    /* the engine's own text window is back (core/engine-body.cjs textWindow): the reader shows the line again, and the scene probe holds the picture
+       against the line's own once more (GameSceneProbe.Cover). A page or scene it saw before is over with that, or nobody would look: 2026-12-25, S28:
+       through the title into a new game the engine said it three times, and the last time the old line stood over the caption */
+    if(m.type==='hookDialog'&&m.visible===true&&m.reason==='window'){flags.dialogScene=flags.dialogBox=false;this.hooks.sceneAway=this.hooks.pageOver=false;this.hooks.pageCovers=null;}
     if(m.choiceGroup){flags.dialogScene=false;flags.dialogBox=false;flags.hookDialog=false;}
     /* 2026-12-18 cover mode (euphoria, right click hide/show): the line's own text seen back on the game's picture ends the scene
        probe's box hide, so the captures it paused run again */

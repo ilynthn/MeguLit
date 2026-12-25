@@ -276,3 +276,15 @@ test('找选项的截图在换场景后不停；只截图的那一步不被忙�
  const locked=scan.slice(0,scan.indexOf('brief:true'));
  assert.match(locked,/EvidenceCapture\.Read\(target,shot\)/);assert.doesNotMatch(locked,/OcrLock|Matches\(/,'read after the lock is given back');
 });
+
+/* 2026-12-25 云端实测 S28：从标题开新游戏，引擎说了三次「文字窗口回来了」，头一次阅读层看出上面盖着游戏的页面。那之后截图一直停着，
+   后两次没有人再看，旧的那句就画在序章的标题画面上，直到新句子出来。 */
+test('游戏的页面盖住台词以后，引擎又说文字窗口回来了：截图要重新开始，原生侧才看得出那还是不是这一句',()=>{
+ const {GalNative}=require('../core/gal-native.cjs'),{profileFor}=require('../core/profiles/index.cjs'),B=require('../core/engine-body.cjs');
+ const sent=[],hooks={profile:profileFor({engine:'advhd',exe:'Z:/no/game.exe'}),trace(){},now:()=>1e6,gamePid:()=>1,emit:m=>gal.visualEvent(m)};
+ const gal=Object.assign(Object.create(GalNative.prototype),{hooks,state:{},send:m=>sent.push(m),artScan(){}});
+ const last=()=>sent.filter(m=>m.type==='visualActivity').at(-1),window=shown=>B.receive(hooks,'ToMe_DRAWRUN engine=advhd window='+(shown?1:0));
+ window(false);assert.deepEqual([last().paused,last().covered],[true,true]);window(true);assert.deepEqual([last().paused,!!last().covered],[false,false]);
+ gal.visualEvent({type:'dialogScene',visible:false,page:true,box:true});assert.equal(last().paused,true);assert.equal(hooks.pageOver,true);
+ window(false);window(true);assert.deepEqual([last().paused,!!last().covered],[false,false],'有人看着');assert.equal(hooks.pageOver,false);
+});

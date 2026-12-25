@@ -177,6 +177,9 @@ public sealed class GameSceneProbe : IDisposable {
  public void Options(DateTime at){if(hidden&&Page||look)return;Settle();linePicture=lineBox=null;lineAt=at;fresh=0;}
  // Whatever else hid the line (the engine names its backlog itself) shows it again: the page looked for has been and gone.
  public void Uncovered(){if(look&&!hidden)Settle();}
+ // What the reader says of its own state. The captures start again as the engine's window comes back: the look Cover just began is not the old one that
+ // Uncovered ends (2026-12-25, S28: the old line stood over the new game's caption, nobody had looked).
+ public void Activity(bool over,bool resumed,DateTime at){bool back=covered&&!over;Cover(over,at);if(resumed&&!back)Uncovered();}
  // The engine says that its text window is away: every picture until it is back is of what lies over the line, and nothing to compare the
  // line's return with. (3days（三天）: the click that closed the backlog was compared with the backlog, and hid the line that came back.)
  // Then the line gets pictures of its own again.
@@ -501,6 +504,7 @@ public sealed class GameSceneProbe : IDisposable {
     p.Cover(true,t);run(night,170);p.Cover(false,t);if(run(cg,700)!=false)return false;p.Cover(true,t);run(cg,170);p.Cover(false,t);if(p.Hidden||run(cg,700)!=false||run(day,600)!=true)return false;
     // a page of the game hid it before the engine's window went
     p.Line(t);run(day,2400);p.Input(t,true);if(run(cg,700)!=false)return false;p.Cover(true,t);run(cg,170);p.Cover(false,t);if(run(cg,700)!=false||run(day,600)!=true)return false;
+    p.Line(t);run(day,2400);p.Activity(true,false,t);run(night,170);p.Activity(false,true,t);if(run(cg,700)!=false||run(day,600)!=true)return false;
     p.Cover(true,t);p.Cover(false,t);p.Line(t);if(run(cg,1000)==false)return false;p.ClickPages=false;p.Full=false;
     p.Line();run(day,170);p.Input(t,true);if(run(dark,700)!=false||run(dark,2000)==true||run(day,600)!=true)return false;}
    // the picture before the page was the line before this one: another speaker's face and name on the text window. The page gone, the
