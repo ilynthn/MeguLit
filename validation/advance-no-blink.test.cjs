@@ -17,7 +17,7 @@ const line=(id,text,y)=>({type:'textPlace',id,engine:'gpu',text,rects:at(text,y)
 const source=(text,n)=>({hookActive:true,hookSource:text,hookSequence:n,hookSourceOrigin:'live'});
 
 /* steps: [[ms, message], ...] after the first page has settled -> frames of {t, chars: {'x,y,char'}, tr, ruby} */
-async function record(t,{profile,typewriter,before,steps,run=900}){
+async function record(t,{profile,typewriter,before,steps,run=900,late=LATE}){
  const reader=await openReader(t,m=>Number.isSafeInteger(m.id)&&typeof m.text==='string'?new Promise(r=>setTimeout(()=>r({replies:[{method:'deliver',args:[m.id,'译文'+m.text.length,false,'',{target:'zh',source:'mt'}]}]}),120)):{replies:[]});
  if(!reader)return null;
  const {page:tab,errors}=reader;
@@ -44,7 +44,7 @@ async function record(t,{profile,typewriter,before,steps,run=900}){
   (function frame(){requestAnimationFrame(()=>{frames.push({t:Math.round(performance.now()-t0),...look()});if(on)frame();});})();
   for(const [ms,m] of steps)setTimeout(()=>send(m),ms);
   await wait(run);on=false;return {frames,shapes:window.__shapes};
- },{profile,typewriter,before,steps,run,LATE});
+ },{profile,typewriter,before,steps,run,LATE:late});
  assert.deepEqual(errors,[]);return out;
 }
 /* what changed from one frame to the next: ms:characters/readings/translation */
@@ -187,9 +187,9 @@ for(const [what,[clear,placed,said,told]] of Object.entries({'文字晚 130 毫�
 });
 /* 2026-12-25 (RealLive, cloud run: 「いってらっしゃい」 stands after its speaker's name, the next sentence has none and begins two characters further
    left): the first character was painted where the window was not open yet, and only its right edge showed for 0.1 s */
-for(const [what,late] of [['文字先到',[[60,source(FOUR,3)],[75,1]]],['位置先到',[[60,1],[90,source(FOUR,3)]]]])for(const typewriter of [true,false])for(const paged of [true,false])test(`新句比上一句更靠左：第一个字不会只露半边（${what}，${paged?'整页':'单句'}，打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
+for(const [what,late] of [['文字先到',[[60,source(FOUR,3)],[75,1]]],['位置先到',[[60,1],[90,source(FOUR,3)]]]])for(const typewriter of [true,false])for(const paged of [true,false])for(const slow of [LATE,100])test(`新句比上一句更靠左：第一个字不会只露半边（${what}，${paged?'整页':'单句'}，打字机${typewriter?'开':'关'}${slow>LATE?'，窗口晚 '+slow+' 毫秒才开':''}）`,{timeout:60000},async t=>{
  const from=(x,text,y)=>at(text,y).map(q=>[q[0]+x,...q.slice(1)]),place=(id,text,x)=>paged?{...page({...row(id,text,200),rects:from(x,text,200)})}:{...line(id,text,200),rects:from(x,text,200)};
- const r=await record(t,{profile:profiles.gpu(),typewriter,before:[[0,place('g:1',TWO,60)],[5,source(TWO,1)]],
+ const r=await record(t,{late:slow,profile:profiles.gpu(),typewriter,before:[[0,place('g:1',TWO,60)],[5,source(TWO,1)]],
   steps:[PRESS,[20,paged?page():{type:'textPlace',clear:true}],...late.map(([ms,m])=>[ms,m===1?place('g:2',FOUR,0):m])]});if(!r)return;
  const cut=r.frames.filter(f=>f.cut);assert.deepEqual(cut.map(f=>f.t+':'+f.cut),[],summary(r.frames));
  assert.ok(r.frames.at(-1).chars.some(c=>c.startsWith('200,')),'新句画出来了 '+summary(r.frames));
