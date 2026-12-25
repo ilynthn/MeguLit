@@ -202,6 +202,8 @@ class Reader{
   if(message.type==='imageShown'&&typeof message.name==='string'&&this.gameExe)try{require('./card-wall.cjs').noteSeen(this.root,this.gameExe,message.name);}catch{}
   if(message.type==='hookFont')this.engineFont(message);
   if(message.type==='hookFontFile')this.engineFontFile(message);
+  if(message.type==='fontGiven')this.fontGiven(message);
+  if(message.gameProfile)this.fontGiven();
   if(message.type==='markerPresence')this.immersion.marker(message.present===true);
   if(message.hookSequence!==undefined)require('./self-check-live.cjs').seedBoundary(this,message);
   if(message.type==='waitMarkerDrawn'){this.immersion.markerDrawn();this.gal?.send({type:'markerHookDrawn'});}
@@ -248,7 +250,11 @@ class Reader{
   for(const file of r.files||[])try{const label=r.labels?.[file];this.fonts.addFile(file,label?'archive':'file',label||'');}catch{}
   this.gal?.hooks?.trace?.('engine font scan '+r.engine+': '+JSON.stringify(r.face||r.family||'')+' ('+r.reason+')');try{fs.appendFileSync(path.join(this.root,'logs','engine-font-scan.log'),JSON.stringify({at:new Date().toISOString(),root,engine:r.engine,face:r.face,family:r.family,reason:r.reason,files:r.files})+'\n');}catch{}
   if(r.face||r.family)this.engineFont({type:'hookFont',engine:r.engine,face:r.face||'',family:r.family,scanned:true,listed:r.listed===true,bold:typeof r.bold==='boolean'?r.bold:undefined,size:r.size});}catch{}}
- applyEngineFont(message){const g=this.gal;const choice=require('../core/engine-font.cjs').pick({face:message.face,prerendered:message.prerendered,family:message.family,fonts:this.fonts?.current?.fonts});if(!choice)return null;
+ /* a face this PC does not have: the bridge says which one Windows gives the game for it. Only for games nobody calibrated */
+ fontGiven(message){const g=this.gal,seen=this.engineFontSeen,all=this.fontsGiven??=new Map();if(message)all.set(String(message.face||''),String(message.real||''));
+  const face=String(seen?.message?.face||'');if(face&&seen.pid===this.gamePid&&all.get(face)&&g?.preferences?.japaneseFontSource!=='user')try{this.applyEngineFont(seen.message);}catch{}}
+ applyEngineFont(message){const g=this.gal,face=String(message.face||''),given=(this.fontsGiven??=new Map()).get(face);if(face&&given===undefined){this.fontsGiven.set(face,'');g.send?.({type:'fontGiven',face});}
+  const choice=require('../core/engine-font.cjs').pick({face:message.face,prerendered:message.prerendered,family:message.family,fonts:this.fonts?.current?.fonts,given:require('../core/glyph-look.cjs').wanted(g.hooks||{})?given:''});if(!choice)return null;
   const values={japaneseFont:choice.key,japaneseFontSource:'game'};if(typeof message.bold==='boolean'&&(message.probe||message.scanned||!message.prerendered&&require('../core/profiles/index.cjs').get(g.hooks?.profile,'draw.engineWeight',false)===true))values.japaneseBold=message.bold;
   if(Object.keys(values).some(k=>g.preferences?.[k]!==values[k]))g.save({...g.preferences,...values});this.emit('reader-event',{type:'enginePreferences',values});
   this.gal.hooks?.trace?.('engine font '+JSON.stringify(choice.face)+(message.size?' '+message.size+'px':'')+(message.engine?' via '+message.engine:'')+(message.prerendered?' pfont='+message.prerendered:'')+' -> '+choice.key+' ('+choice.reason+')');return values;}

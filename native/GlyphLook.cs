@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Text;
 
 // draw.lookFromPicture (core/glyph-look.cjs): how the game paints its letters, measured on two pictures of the window with one line on
 // it, the same moment without the game's text and with it. What differs inside the line's own cells is the game's text and nothing else, so
@@ -129,5 +131,24 @@ public static class GlyphLook {
             }
         }
         if (runs.Count < 8) return 0; runs.Sort(); return runs[runs.Count / 2];
+    }
+}
+
+// The font Windows gives a game that asks for a face this PC does not have (core/engine-font.cjs): Japanese text in MS Mincho comes out in
+// MS Gothic on most of them. "" when the face is there.
+public static class FontGiven {
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateFontW(int height, int width, int escapement, int orientation, int weight, uint italic, uint underline, uint strike, uint charset, uint precision, uint clip, uint quality, uint pitch, string face);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern int GetTextFaceW(IntPtr dc, int count, StringBuilder face);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr value);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr value);
+    const uint Japanese = 128;
+    public static string For(string face) {
+        if (string.IsNullOrEmpty(face) || face.Length > 31) return "";
+        try { using (new FontFamily(face)) return ""; } catch (ArgumentException) { } // by its English or its Japanese name
+        IntPtr dc = CreateCompatibleDC(IntPtr.Zero), font = CreateFontW(-26, 0, 0, 0, 400, 0, 0, 0, Japanese, 0, 0, 0, 0, face), old = SelectObject(dc, font);
+        try { var real = new StringBuilder(64); GetTextFaceW(dc, 64, real); string name = real.ToString().TrimStart('@'); return string.Equals(name, face, StringComparison.OrdinalIgnoreCase) ? "" : name; }
+        finally { SelectObject(dc, old); DeleteObject(font); DeleteDC(dc); }
     }
 }

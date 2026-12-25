@@ -128,10 +128,10 @@
     are like the page's own only on a canvas without transparency */
  const STROKES='の一日中見国は本い大し人た東け',strokes=new Map(),WEIGHTS=[400,700,350,450,300,500,550,600,650,800,900],LIGHT=8;
  const lightness=color=>{const c=/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(String(color||''))?.slice(1).map(v=>(parseInt(v,16)/255)**2.2);return c?Math.round((.2126*c[0]+.7152*c[1]+.0722*c[2])**(1/2.2)*(LIGHT-1)):LIGHT-1;};
- function strokeOf(weight,size,family,light){const font=weight+' '+size+'px '+family,key=light+' '+font;if(strokes.has(key))return strokes.get(key);
+ function strokeOf(weight,size,family,light,skew){const font=weight+' '+size+'px '+family,key=light+' '+skew+' '+font;if(strokes.has(key))return strokes.get(key);
   const c=document.createElement('canvas'),w=c.width=Math.ceil(size*1.25)*STROKES.length,h=c.height=Math.ceil(size*1.5),x=c.getContext('2d',{alpha:false});if(!x)return 0;
   const ink=Math.round(light*255/(LIGHT-1)),paper=ink<128?255:0;x.fillStyle=`rgb(${paper},${paper},${paper})`;x.fillRect(0,0,w,h);x.fillStyle=`rgb(${ink},${ink},${ink})`;
-  x.font=font;x.textBaseline='middle';[...STROKES].forEach((ch,i)=>x.fillText(ch,Math.ceil(size*1.25)*i,h/2));
+  if(skew)x.setTransform(1,0,skew,1,0,0);x.font=font;x.textBaseline='middle';[...STROKES].forEach((ch,i)=>x.fillText(ch,Math.ceil(size*1.25)*i,h/2));
   const px=x.getImageData(0,0,w,h).data,runs=[];for(let y=0;y<h;y++){let sum=0,most=0;for(let i=0;i<=w;i++){const v=i<w?(px[(y*w+i)*4+1]-paper)/(ink-paper):0;if(v>.05){sum+=v;most=Math.max(most,v);}else{if(most>=.6&&sum<=size*.3)runs.push(sum);sum=most=0;}}}
   runs.sort((a,z)=>a-z);const at=runs.length<8?0:runs[runs.length>>1]/size;if(strokes.size>256)strokes.clear();strokes.set(key,at);return at;}
  /* The reader's font comes in after the first line may stand: until then the canvas draws another one, whose strokes say nothing about it */
@@ -143,8 +143,11 @@
   document.body.classList.toggle('megulit-line-weight',!!weight);if(weight)root.setProperty('--megulit-gal-line-weight',String(weight));else root.removeProperty('--megulit-gal-line-weight');}
  /* the plain and the bold face first: a font that has no others draws the weights between as one of the two */
  b.lineWeight=(stem,color)=>{const el=document.querySelector('.sentence-window .sentence-text');if(!el)return 0;const s=getComputedStyle(el),size=Math.max(12,Math.round(parseFloat(s.fontSize)||0)),light=lightness(color);
+  /* the page draws the outlines of MS Gothic and MS Mincho by a skew one cannot see (gal.js --megulit-gal-jp-outlines); without it the canvas
+     takes their bitmaps, one pixel wide at every weight but the bold one (cloud run 2026-12-25: a plain line came out bold) */
+  const skew=Number(/^matrix\([^,]+,[^,]+,\s*([^,]+),/.exec(s.transform)?.[1])||0;
   if(!lettersReady(size+'px '+s.fontFamily))return 0;
-  let best=0,off=Infinity;for(const weight of WEIGHTS){const at=strokeOf(weight,size,s.fontFamily,light);if(at&&Math.abs(at-stem)<off-.003){best=weight;off=Math.abs(at-stem);}}return best;};
+  let best=0,off=Infinity;for(const weight of WEIGHTS){const at=strokeOf(weight,size,s.fontFamily,light,skew);if(at&&Math.abs(at-stem)<off-.003){best=weight;off=Math.abs(at-stem);}}return best;};
  let painted=null;
  const paintLine=(color,text,style)=>{const gs=window.MeguLitGameStyle,p=b.galPreferences?.()||{},root=document.documentElement.style,mineAll=p.colorSource==='user',game=mineAll?{...p,colorSource:''}:p;
   /* 2026-11-29 a sentence the game neither drew nor showed in pixels takes the colour its script writes it in (KAG [font color], Artemis

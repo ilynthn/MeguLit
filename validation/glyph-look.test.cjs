@@ -19,7 +19,7 @@ function replay(t){
  execFileSync(csc,['/nologo','/optimize+','/langversion:5','/codepage:65001','/platform:x64','/out:'+exe,'/reference:System.dll','/reference:System.Core.dll','/reference:System.Drawing.dll','/reference:System.Web.Extensions.dll',
   ...['native/GlyphLook.cs','validation/helpers/GlyphLookReplay.cs'].map(f=>path.join(ROOT,f))],{windowsHide:true,timeout:240000});
  const out=execFileSync(exe,[],{windowsHide:true,timeout:120000,encoding:'utf8'});
- return cases=Object.fromEntries(out.trim().split(/\r?\n/).map(l=>{const i=l.indexOf(' '),{look:v}=JSON.parse(l.slice(i+1));
+ return cases=Object.fromEntries(out.trim().split(/\r?\n/).map(l=>{const i=l.indexOf(' '),{look:v,given}=JSON.parse(l.slice(i+1));if(given!==undefined)return [l.slice(0,i),given];
   return [l.slice(0,i),v&&{fill:v.Fill,edge:v.Edge,around:v.Around,below:v.Below,stemX:v.StemX,em:v.Em}];}));
 }
 const near=(got,want,by,what)=>assert.ok(Math.abs(got-want)<=by,`${what}: ${got}, drawn ${want}`);
@@ -38,6 +38,34 @@ test('两张画面里量出填充色、描边、投影和笔画粗细',{skip:!wi
  for(const name of ['thin','bold'])assert.equal(c[name].edge,null,name+': a letter without an outline gets none');
  assert.ok(c.bold.stemX>c.thin.stemX*1.5,'thick strokes are told from thin ones');near(c['bold-outline'].stemX,c.bold.stemX,.2,'an outline does not count as stroke');
  assert.equal(c['not-drawn'],null,'the game did not draw its text again: nothing is said');
+});
+
+test('游戏要的字体这台电脑没有：问 Windows 给了哪一个，阅读层跟着用那一个',{skip:!windows&&'needs the .NET Framework compiler'},t=>{
+ const c=replay(t),F=require('../core/engine-font.cjs');
+ assert.equal(c['given:9'],'','a face that is there, by its English name');assert.equal(c['given:7'],'','and by its Japanese one');assert.ok(c['given:20'].length>2,'another one stands in for it');
+ assert.equal(F.pick({face:'ＭＳ 明朝',given:'MS Gothic'}).key,'engine:MS Gothic');assert.equal(F.pick({face:'ＭＳ 明朝',given:'Arial'}).key,'engine:ＭＳ ゴシック','a face without Japanese borrows it from a gothic');
+ assert.equal(F.pick({face:'ＭＳ 明朝',given:''}).key,'engine:ＭＳ 明朝');assert.equal(F.pick({face:'ＭＳ 明朝'}).key,'engine:ＭＳ 明朝');
+ assert.equal(F.pick({face:'ＤＦ平成明朝体W7',given:'MS Gothic',fonts:[{id:'7',family:'ＤＦ平成明朝体W7'}]}).key,'game:7','a font the game brings along is there');
+ /* through the service: asked once, the answer changes the font of a game nobody calibrated, and only that */
+ const {Reader}=require('../services/reader.cjs'),run=(profile,source)=>{const sent=[],events=[],r=Object.create(Reader.prototype);
+  Object.assign(r,{gamePid:7,root:'',emit:(n,m)=>events.push(m),fonts:{current:{fonts:[]},note(){}},gal:{preferences:{japaneseFontSource:source},hooks:{profile},send:m=>sent.push(m),save(v){this.preferences=v;}}});
+  r.engineFont({type:'hookFont',engine:'softpal',face:'ＭＳ 明朝',size:26});r.fontGiven({type:'fontGiven',face:'ＭＳ 明朝',real:'MS Gothic'});r.engineFont({type:'hookFont',engine:'softpal',face:'ＭＳ 明朝',size:28});return {sent,font:r.gal.preferences.japaneseFont,events};};
+ const g=run(UNSEEDED,'game');assert.deepEqual(g.sent,[{type:'fontGiven',face:'ＭＳ 明朝'}]);assert.equal(g.font,'engine:MS Gothic');assert.equal(g.events.at(-1).values.japaneseFont,'engine:MS Gothic');
+ assert.equal(run({...UNSEEDED,draw:{...UNSEEDED.draw,lookFromPicture:false}},'game').font,'engine:ＭＳ 明朝','a game that has a seed keeps what it had');
+ assert.equal(run(UNSEEDED,'user').font,undefined,'the font the user picked stays');
+});
+
+/* what the cloud measured wrongly: a scene that moved between the two pictures, letters still coming in */
+test('量错的不算数：没有哪种字是这样的笔画、颜色或描边，留着原来的，下一句再量',()=>{
+ const m=(fill,edge,line,shadow,stem)=>({fill,edge,line,shadow,stem}),known={ffffff:m('fdfdfd','2f2f2f',.051,0,.118)};
+ assert.equal(L.sound(m('434343','2f2f2f',.05,0,.1),'ffffff',{}),false,'S35: a white line in dark grey');
+ assert.equal(L.sound(m('c2a996','06060e',.037,.03,.25),'90f090',{}),false,'S50: strokes a quarter of the letter wide');
+ assert.equal(L.sound(m('73b8e3','',0,0,0),'a0b0f0',{}),false,'S50: no strokes at all');
+ assert.equal(L.sound(m('f08070','23292e',.34,0,.1),'f08070',{}),false,'S60: an outline wider than a stroke');
+ assert.equal(L.sound(m('8050f0','',0,0,.1),'8050f0',known),false,'S60: the only colour without an outline');
+ assert.equal(L.sound(m('8050f0','',0,0,.1),'8050f0',{earlier:{dim:.5}}),true,'a game without outlines');
+ for(const [name,color,look] of REAL)assert.equal(L.sound(L.decide(look),color,{}),true,name);
+ assert.equal(L.dim([48,48,48],'f0f0f0'),0,'S45: read lines a fifth as bright are the picture behind them, not text');assert.equal(L.dim([120,120,120],'f0f0f0'),.5);assert.equal(L.dim([236,236,236],'f0f0f0'),1);
 });
 
 /* sample, the colour its record names, what native/GlyphLook.cs measured on the two pictures (px) -> what the reader paints */
@@ -76,7 +104,7 @@ const MEASURED={fill:[244,248,251],edge:[13,23,47],around:1,below:1.4,stemX:2.7,
 const later=ms=>new Promise(r=>setTimeout(r,ms));
 function rig(t,profile=UNSEEDED){
  const g=live(t,profile),h=g.hook,asked=[],text=[];h.enabled=true;h.ownTextFn=()=>true;h.preferences={...h.preferences,hookHide:true};h.windowState={bound:true,clientWidth:1280,clientHeight:720};
- h.lookStandsMs=20;h.lookRehideMs=10;h.lookOverMs=10;h.lookRead=m=>asked.push(m);h.syncSourceHide=()=>{};h.syncEngineHide=()=>text.push(h.lookThrough===true?'game':'hidden');
+ h.lookAside=on=>text.push(on?'ours aside':'ours');h.lookStandsMs=20;h.lookRehideMs=10;h.lookOverMs=10;h.lookRead=m=>asked.push(m);h.syncSourceHide=()=>{};h.syncEngineHide=()=>text.push(h.lookThrough===true?'game':'hidden');
  return {...g,asked,text,/* the line the reader was told to draw, with its look */line:()=>g.sent.filter(m=>m.type==='textPlace'&&m.text).at(-1)};
 }
 test('一句停稳后：先拍没有游戏字的一张，放出来拍第二张，马上再藏好，这一句就换成游戏的画法',async t=>{
@@ -84,9 +112,11 @@ test('一句停稳后：先拍没有游戏字的一张，放出来拍第二张�
  await later(60);assert.deepEqual(g.asked.map(m=>m.phase),['without']);assert.deepEqual(g.text,[],'the game stays hidden until the first picture is there');
  assert.equal(g.asked[0].cells.split(';').length,[...LINE].length);
  g.hook.lookAnswer({id:g.asked[0].id,phase:'without',ok:true});assert.deepEqual(g.text,['game']);assert.equal(g.asked.at(-1).phase,'with');
+ assert.deepEqual(g.text,['game'],'nothing of ours goes before the game\'s own text is really there');
+ g.hook.lookAnswer({id:g.asked[0].id,phase:'shown',ok:true});assert.deepEqual(g.text,['game','ours aside'],'the two never stand there together');
  g.hook.lookAnswer({id:g.asked[0].id,phase:'with',ok:true,look:MEASURED});
- assert.deepEqual(g.text,['game']);assert.match(g.line().look,/^o:0\.038/,'the reader paints like the game while the game still stands under it: no line that changes twice');
- await later(40);assert.deepEqual(g.text,['game','hidden']);assert.equal(g.asked.at(-1).phase,'end');
+ assert.deepEqual(g.text,['game','ours aside','ours']);assert.match(g.line().look,/^o:0\.038/,'the reader paints like the game while the game still stands under it: no line that changes twice');
+ await later(40);assert.deepEqual(g.text,['game','ours aside','ours','hidden']);assert.equal(g.asked.at(-1).phase,'end');
  assert.equal(g.line().text,LINE);assert.equal(String(g.line().color).replace('#',''),'f4f8fb');assert.match(g.line().look,/^o:0\.038:0d172fff;h:0\.015:0\.015:0:0d172fff;w:0\.104$/);
  const next='窓の外はまだ暗かった';say(g,2,next);assert.equal(g.line().text,next);assert.match(g.line().look,/^o:0\.038/,'the next sentence has it from its first frame');
  await later(60);assert.equal(g.asked.length,3,'one look a colour: the game is not shown again');
@@ -178,6 +208,14 @@ test('阅读层：描边宽度、描边色、投影和粗细都画在字上',{ti
  const drawn=await page.evaluate(async({shot,size})=>{const i=new Image();i.src='data:image/png;base64,'+shot;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);const px=g.getImageData(0,0,c.width,c.height).data,runs=[];
   for(let y=0;y<c.height;y++){let sum=0,most=0;for(let x=0;x<=c.width;x++){const v=x<c.width?Math.max(0,(px[(y*c.width+x)*4]-60)/184):0;if(v>.05){sum+=v;most=Math.max(most,v);}else{if(most>=.6&&sum<=size*.3)runs.push(sum);sum=most=0;}}}runs.sort((a,b)=>a-b);return runs[runs.length>>1]/size;},{shot,size:look.size});
  near(drawn,MEASURED.stemX/MEASURED.em,.012,'strokes on the screen, weight '+look.weight);
+ /* while the game's own letters stand there ours are gone, the readings and what one can click are not; then they are back */
+ const steps=await page.evaluate(async()=>{const at=()=>{const t=document.querySelector('.sentence-window .sentence-text .char-token'),base=document.querySelector('.sentence-window .megulit-ruby-base[data-megulit-reading]');return [getComputedStyle(t).opacity,base&&getComputedStyle(base).opacity,t.getBoundingClientRect().width>0];};
+  const out=[];for(const aside of [true,false]){window.readerEvent({type:'textPlace',aside});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));out.push(at());}return out;});
+ assert.equal(steps[0][0],'0');assert.equal(steps[1][0],'1');assert.ok(steps[0][2]);assert.notEqual(steps[0][1],'0');
+ /* MS Gothic below 23 px: the page draws its outlines, so those are weighed, not the bitmap whose strokes are one pixel at any weight */
+ const gothic=await page.evaluate(()=>{const b=window.__megulitChinese,el=document.querySelector('.sentence-window .sentence-text');el.style.setProperty('font-family','"MS Gothic"','important');el.style.setProperty('font-size','20px','important');
+  el.style.setProperty('transform','matrix(1,0,.001,1,0,0)','important');const out=[b.lineWeight(.083,'#ffffff'),b.lineWeight(.17,'#ffffff')];for(const p of ['font-family','font-size','transform'])el.style.removeProperty(p);return out;});
+ assert.ok(gothic[0]<=450&&gothic[1]>=600,'plain strokes stay plain, bold ones bold: '+gothic);
  /* the page of three sentences, the two already read darker */
  const p=await readPage(t);p.hook.glyphLook.looks={...p.hook.glyphLook.looks,earlier:{dim:.5}};tell(p,4,['次の文がここに出てくるはずだ','f0f0f0']);p.hook.deliverSource('次の文がここに出てくるはずだ','live');await later(300);
  const inks=await page.evaluate(async({profile,sent})=>{const wait=ms=>new Promise(r=>setTimeout(r,ms));window.readerEvent({gameProfile:profile});for(const m of sent)window.readerEvent(m);await wait(500);

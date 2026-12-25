@@ -5,7 +5,7 @@
    so the reader drew a bold white line with a black outline as a thin grey one (2026-12-25, a cloud run: ten games of eight engines).
    They are on the picture whenever the game's own text is, so one line is looked at, once for every colour a line comes in:
      - a line that stands, placed by its engine and left out of the game's picture: one picture of the window is kept (without),
-     - the game's text is let through for a moment, under the reader's line, which stays; a second picture (with); it is left out again,
+     - the game's text is let through for a moment, and the reader's letters step aside for it (aside); a second picture (with); it is left out again,
      - what differs between the two inside the line's own cells is the game's text (native/GlyphLook.cs). Its numbers become the look the
        records carry for the reader (core/text-paths.cjs LOOK), kept for this exe on this PC.
    Every sentence keeps the colour its own record names, and the outline colour its engine names for it: only what the engine does not
@@ -38,6 +38,15 @@ function decide(look, em = look?.em) {
   const around = look.edge ? look.around / em : 0, below = look.edge ? look.below / em : 0, line = around >= THIN ? around : 0, over = below - line;
   return {fill: hex(look.fill), edge: look.edge && (line || over >= THIN) ? hex(look.edge) : '', line, shadow: over >= THIN ? over : 0, stem: look.stemX > 0 ? look.stemX / em : 0};
 }
+/* what the two pictures can say wrongly: something else of the scene changed between them, or the letters were still on their way in. Strokes
+   no letter has, an outline or a shadow as wide as a stroke, a fill that is nowhere near the colour the engine names, or no outline where
+   the game's other colours have one. Such an answer is no look: the line keeps what was known, and a later one is looked at */
+const STROKES = [.03, .2], WIDE = .15, NEAR = 200;
+function sound(look, color, looks) {
+  const told = rgb(color), others = Object.entries(looks || {}).filter(([k]) => k !== EARLIER).map(([, v]) => v);
+  if (!(look.stem > STROKES[0] && look.stem <= STROKES[1]) || look.line > WIDE || look.shadow > WIDE) return false;
+  return !(told && far(told, rgb(look.fill)) > NEAR) && !(!look.edge && others.some(v => v.edge));
+}
 /* the look of one record: its own colour, and its own outline colour where the engine names one */
 function paint(looks, rec) {
   const keys = Object.keys(looks || {}).filter(k => k !== EARLIER); if (!keys.length) return null;
@@ -60,10 +69,12 @@ function state(h) {
   return s;
 }
 function stored(h, s) { s.stored = true; let kept = null; try { kept = h.lookStorage.load?.(); } catch {} s.looks = {...(kept || {}), ...s.looks}; }
+/* darker than this nobody could read them: it is the picture behind them that was measured */
+const DIMMEST = .3;
 /* how bright the lines already read are, as they stand on a page beside the newest one: 0 = not known, or as they were */
 function dim(fill, color) {
   const a = rgb(color), sum = v => v[0] + v[1] + v[2]; if (!Array.isArray(fill) || !a || sum(a) < 90) return 0;
-  const by = sum(fill) / sum(a); return by > .94 ? 1 : Math.max(.2, Math.round(by * 100) / 100);
+  const by = sum(fill) / sum(a); return by > .94 ? 1 : by < DIMMEST ? 0 : Math.round(by * 100) / 100;
 }
 function earlier(h) { const by = wanted(h) && state(h).looks[EARLIER]?.dim; return by > 0 && by < 1 ? by : 0; }
 const readable = text => (String(text).match(/[ぁ-ヺ一-鿿]/g) || []).length >= LETTERS;
@@ -100,19 +111,24 @@ function begin(h, s, rec, past = false) {
 }
 /* the bridge's answer (gal-native.cjs) */
 function answer(h, m) {
-  const s = h.glyphLook, busy = s?.busy; if (!busy || m.id !== busy.id || m.phase !== busy.phase) return;
+  const s = h.glyphLook, busy = s?.busy; if (!busy || m.id !== busy.id) return;
+  if (m.phase === 'shown') { if (busy.phase === 'with') aside(h, true); return; }
+  if (m.phase !== busy.phase) return;
   if (m.phase === 'without') { if (!m.ok || !free(h)) { finish(h, s); return; } through(h, s, true); ask(h, s, 'with'); return; }
   if (busy.past) {
     const by = m.ok ? dim(m.look?.fill, busy.past) : 0; h.trace?.('look: the lines already read are ' + (by || '?') + ' as bright');
     if (by) keep(h, s, EARLIER, {dim: by});
     finish(h, s, !!by); return;
   }
-  const look = m.ok ? decide(m.look, busy.rec.em > 0 ? busy.rec.em * busy.scale : m.look?.em) : null;
-  h.trace?.('look: ' + (look ? JSON.stringify(look) + ' for ' + keyOf(busy.rec.color) : 'nothing (' + (m.reason || 'unread') + ')'));
+  const read = m.ok ? decide(m.look, busy.rec.em > 0 ? busy.rec.em * busy.scale : m.look?.em) : null, look = read && sound(read, busy.rec.color, s.looks) ? read : null;
+  h.trace?.('look: ' + (read ? (look ? '' : 'not the letters: ') + JSON.stringify(read) + ' for ' + keyOf(busy.rec.color) : 'nothing (' + (m.reason || 'unread') + ')'));
   if (look) keep(h, s, keyOf(busy.rec.color), look);
   finish(h, s, !!look);
 }
 function keep(h, s, key, look) { s.looks = {...s.looks, [key]: look}; try { h.lookStorage?.save?.(s.looks); } catch {} }
+/* the reader's letters stand aside while the game's own stand there: both at once, one a little bolder than the other or a pixel beside it, is
+   a line that swells for a moment (the frames of a cloud run, 2026-12-25). Readings and translation stay */
+function aside(h, on) { if ((h.lookIsAside === true) === on) return; h.lookIsAside = on; h.lookAside?.(on); }
 /* the game's text is let through, or left out again; the reader's own state does not change */
 function through(h, s, on) {
   if ((h.lookThrough === true) === on) return;
@@ -123,7 +139,7 @@ function finish(h, s, found = false) {
   clearTimeout(busy.timer); if (!found) s.tries++;
   busy.phase = 'end'; h.lookRead?.({id: busy.id, phase: 'end', cells: '', told: -1});
   /* the reader's letters become the game's while the game's still stand under them, and only then the game's go: the player sees one change */
-  const was = h.lookThrough === true, over = found && was && s.last === busy.rec; if (over) h.lookLearned?.(busy.rec);
+  const was = h.lookThrough === true, over = found && was && s.last === busy.rec; if (over) h.lookLearned?.(busy.rec); aside(h, false);
   const done = () => { if (s.busy === busy) release(h, s, found && !over ? busy.rec : null); };
   const hide = () => { if (s.busy !== busy) return; through(h, s, false); busy.timer = setTimeout(done, h.lookRehideMs ?? REHIDE_MS); busy.timer.unref?.(); };
   if (!was) { done(); return; } if (!over) { hide(); return; }
@@ -144,6 +160,6 @@ function hold(h, m) {
 function stop(h) {
   const s = h.glyphLook; if (!s) return; clearTimeout(s.timer); if (!s.busy) return;
   if (s.busy.phase !== 'end') h.lookRead?.({id: s.busy.id, phase: 'end', cells: '', told: -1});
-  through(h, s, false); release(h, s, null);
+  aside(h, false); through(h, s, false); release(h, s, null);
 }
-module.exports = {decide, paint, dim, earlier, dress, seen, answer, hold, stop, wanted};
+module.exports = {decide, sound, paint, dim, earlier, dress, seen, answer, hold, stop, wanted};

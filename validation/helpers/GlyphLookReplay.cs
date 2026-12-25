@@ -42,6 +42,7 @@ static class GlyphLookReplay {
   Case("untold",30,2,Color.FromArgb(244,248,251),Color.FromArgb(244,248,251),Color.FromArgb(13,23,47),1,1,light,-1,true);
   Case("named-top-colour",32,1,Color.FromArgb(0,223,223),white,black,2,0,Color.FromArgb(180,160,110),0x00dfdf,true);
   Case("not-drawn",30,2,white,white,black,2,1,dark,0xffffff,false);
+  foreach(string face in new[]{"MS Gothic","\uFF2D\uFF33 \u30B4\u30B7\u30C3\u30AF","Some Face Nobody Has"})Console.WriteLine("given:"+face.Length+" "+new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new{given=FontGiven.For(face)}));
   return 0;
  }
 }
