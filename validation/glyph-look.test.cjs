@@ -48,12 +48,14 @@ test('游戏要的字体这台电脑没有：问 Windows 给了哪一个，阅�
  assert.equal(F.pick({face:'ＭＳ 明朝',given:''}).key,'engine:ＭＳ 明朝');assert.equal(F.pick({face:'ＭＳ 明朝'}).key,'engine:ＭＳ 明朝');
  assert.equal(F.pick({face:'ＤＦ平成明朝体W7',given:'MS Gothic',fonts:[{id:'7',family:'ＤＦ平成明朝体W7'}]}).key,'game:7','a font the game brings along is there');
  /* through the service: asked once, the answer changes the font of a game nobody calibrated, and only that */
- const {Reader}=require('../services/reader.cjs'),run=(profile,source)=>{const sent=[],events=[],r=Object.create(Reader.prototype);
-  Object.assign(r,{gamePid:7,root:'',emit:(n,m)=>events.push(m),fonts:{current:{fonts:[]},note(){}},gal:{preferences:{japaneseFontSource:source},hooks:{profile},send:m=>sent.push(m),save(v){this.preferences=v;}}});
+ const {Reader}=require('../services/reader.cjs'),run=(profile,source,glyphLook)=>{const sent=[],events=[],r=Object.create(Reader.prototype);
+  Object.assign(r,{gamePid:7,root:'',emit:(n,m)=>events.push(m),fonts:{current:{fonts:[]},note(){}},gal:{preferences:{japaneseFontSource:source},hooks:{profile,...(glyphLook?{glyphLook}:{})},send:m=>sent.push(m),save(v){this.preferences=v;}}});
   r.engineFont({type:'hookFont',engine:'softpal',face:'ＭＳ 明朝',size:26});r.fontGiven({type:'fontGiven',face:'ＭＳ 明朝',real:'MS Gothic'});r.engineFont({type:'hookFont',engine:'softpal',face:'ＭＳ 明朝',size:28});return {sent,font:r.gal.preferences.japaneseFont,events};};
  const g=run(UNSEEDED,'game');assert.deepEqual(g.sent,[{type:'fontGiven',face:'ＭＳ 明朝'}]);assert.equal(g.font,'engine:MS Gothic');assert.equal(g.events.at(-1).values.japaneseFont,'engine:MS Gothic');
  assert.equal(run({...UNSEEDED,draw:{...UNSEEDED.draw,lookFromPicture:false}},'game').font,'engine:ＭＳ 明朝','a game that has a seed keeps what it had');
  assert.equal(run(UNSEEDED,'user').font,undefined,'the font the user picked stays');
+ /* S60: the game brings a bold serif for itself; its first line measured .732, and the reader wrote in the gothic Windows has instead */
+ assert.equal(run(UNSEEDED,'game',{run:undefined,looks:{f0f0f0:{stem:.10892,level:.07973}}}).font,'notoSerifJP');assert.equal(run(UNSEEDED,'game',{run:undefined,looks:{f0f0f0:{stem:.1032,level:.0981}}}).font,'engine:MS Gothic');
 });
 
 /* S61、S50：字从上到下是渐变的，以前取中间一个颜色画成平的 */
@@ -86,6 +88,10 @@ test('字的高矮：量的是游戏画出来的字，不是引擎报的字号�
  /* S60: one bold serif font in six colours; its family changed with every new colour */
  const six=[.617,.722,.683,.746,.724],seen={};for(const [i,by] of six.entries()){seen['a0a0f'+i]={stem:.111,level:.111*by};assert.equal(L.face({profile:UNSEEDED,glyphLook:{run:undefined,looks:seen}}),'mincho','colour '+(i+1));}
  assert.equal(L.face(h(.104*.84)),'gothic');
+ /* S60 again, its first line this time over the share; and what Windows' own gothics measure when a serif was asked for (S39, S51) */
+ const first=(stem,level)=>({profile:UNSEEDED,glyphLook:{run:undefined,looks:{f0f0f0:{stem,level}}}});
+ assert.equal(L.face(first(.10892,.07973),'mincho'),'mincho','S60 第一句：游戏要的就是明朝体');assert.equal(L.face(first(.10892,.07973)),'gothic','no name, no word');
+ for(const [stem,level] of [[.1377,.107],[.1227,.1077],[.1032,.0981]])assert.equal(L.face(first(stem,level),'mincho'),'gothic','drawn in a gothic: '+level);
  const {pick}=require('../core/engine-font.cjs'),asked={face:'ＤＦ平成明朝体W7',given:'MS PGothic'};
  assert.equal(pick({...asked,drawn:'mincho'}).key,'notoSerifJP','the game loaded that font for itself');assert.equal(pick({...asked,drawn:'gothic'}).key,'engine:MS PGothic');assert.equal(pick(asked).key,'engine:MS PGothic');
  const Auto=require('../core/auto-profile.cjs'),root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-look-')),key='d'.repeat(64),look={fill:'90dad9',edge:'020c07',line:.063,shadow:0,stem:.09,level:.08,run:['36cac7','e5e9ea'],tall:{by:.9,of:'先輩起今日雨',wide:1.1}};

@@ -75,10 +75,13 @@ const tallIn = looks => Object.values(looks).find(l => l?.tall)?.tall;
 /* the family of the game's letters: level strokes much thinner than the upright ones are a serif face's. '' = not known. A game has one: the line
    that shows it best settles it, so it does not change with the colours of the next lines (2026-12-25, a bold serif face measured .62 to .79 in
    six colours went to a gothic and back; a bold gothic whose first sentence measured .777 was written in a serif face until the font was known) */
-const SERIF = .72;
-function face(h) {
-  if (!wanted(h)) return ''; const looks = Object.entries(state(h).looks).filter(([k, l]) => k !== EARLIER && !l.few && l.stem > 0 && l.level > 0).map(([, l]) => l.level / l.stem);
-  return !looks.length ? '' : Math.min(...looks) < SERIF ? 'mincho' : 'gothic';
+/* A bold serif face can come out over that share on its first line (2026-12-25, S60: .732, and the game's line stood in a gothic for the whole
+   session). `asked`, the family in the name of the font the game asks for, says which it is as long as the level strokes are thinner than any
+   gothic's (.095 and more), so a serif asked for and drawn in the gothic Windows has instead stays a gothic */
+const SERIF = .72, NAMED_SERIF = .85, GOTHIC_LEVEL = .09;
+function face(h, asked = '') {
+  if (!wanted(h)) return ''; const looks = Object.entries(state(h).looks).filter(([k, l]) => k !== EARLIER && !l.few && l.stem > 0 && l.level > 0).map(([, l]) => l), by = l => l.level / l.stem;
+  return !looks.length ? '' : looks.some(l => by(l) < SERIF || asked === 'mincho' && by(l) < NAMED_SERIF && l.level < GOTHIC_LEVEL) ? 'mincho' : 'gothic';
 }
 /* what the two pictures can say wrongly: something else of the scene changed between them, or the letters were still on their way in. Strokes
    no letter has, an outline or a shadow as wide as a stroke, a fill that is nowhere near the colour the engine names, or no outline where
