@@ -18,13 +18,13 @@ static PalBody::Page P;
 // the game: a routine that draws a string into a sprite, called with its return address on the stack
 struct Glyph { long x, y, size; const char *text; };
 struct Sprite {
-  enum { W = 400, H = 120 }; uintptr_t id; std::vector<PalBody::Pixel> px; bool known = true; long x = 200, y = 520;
+  enum { W = 400, H = 120 }; uintptr_t id; std::vector<PalBody::Pixel> px; bool known = true; int visible = -1; long x = 200, y = 520;
   explicit Sprite(uintptr_t n) : id(n), px(W * H, 0x01020304) {}
   bool text() const { for (auto p : px) if (p != 0x01020304) return true; return false; }
   void transaction(const uintptr_t *stack, const std::vector<Glyph> &all, long miss = 0) {
     P.locked(1, stack);
     for (const Glyph &g : all) { P.glyph(px.data(), W, H, g.x, g.y, g.size, g.text); for (long r = 0; r < (g.size ? g.size : 20); r++) for (long c = 0; c < (g.size ? g.size : 20); c++) if (g.text[0] && g.text[0] != ' ') px[(g.y + r) * W + g.x + c + miss] = 0xffffffff; }
-    P.unlocked(id, known, x, y, 1280, 720);
+    P.unlocked(id, known, x, y, 1280, 720, visible);
   }
   void place(long nx, long ny) { known = true; if (P.placed(id, nx, ny)) P.repaint(px.data(), W, H); }
 };
@@ -78,6 +78,20 @@ int main() {
   Check(P.enable(false) && P.enable(false), "off, and the game took no message: the next look still asks for the repaint");
   P.repaint(box.px.data(), Sprite::W, Sprite::H); Check(box.text() && !P.enable(false), "done once its thread takes it, and not asked for again");
   P.enable(true); P.repaint(box.px.data(), Sprite::W, Sprite::H); P.enable(false); P.repaint(nullptr, 0, 0); Check(!P.enable(false), "a sprite that cannot be opened is not asked for again"); P.enable(true);
+  // the text window leaves with the line in it and is back with the next one, drawn before it is shown
+  { Sprite line(21); Logs.clear(); Line(line, {{0, 14, 26, "夜"}}); const std::string m = std::to_string(P.message), next = std::to_string(P.message + 1);
+    Logs.clear(); P.view(9, false); Check(Logs.empty(), "another sprite is hidden: nothing to say");
+    P.view(21, true); Check(Logs.empty(), "shown again while it is shown: nothing to say");
+    P.view(21, false); P.view(21, false); Check(Logs.size() == 1 && Logs[0] == "ToMe_DRAWRUN engine=softpal window=0", "the script takes the window away before a transition: said at once, once");
+    Logs.clear(); line.visible = 0; Line(line, {{0, 14, 26, "海"}}); Check(Logs.size() == 2 && Logs[0] == "ToMe_DRAWRUN engine=softpal cleared=" + m && Logs[1] == "ToMe_DRAWRUN engine=softpal body=" + next + " at=0" ROW "200,534,26 text=海", "the next line is drawn into the hidden window");
+    Logs.clear(); P.view(21, true); line.visible = 1; Check(Logs.size() == 1 && Logs[0] == "ToMe_DRAWRUN engine=softpal window=1", "and is on the screen when the window is");
+    // while the hide is off
+    P.view(21, false); P.enable(false); P.repaint(line.px.data(), Sprite::W, Sprite::H); Logs.clear(); P.view(21, true); Check(Said("ToMe_DRAWRUN engine=softpal window=1"), "a window that comes back while the hide is off is not lost");
+    P.view(21, false); Logs.clear(); P.enable(true); P.repaint(line.px.data(), Sprite::W, Sprite::H); Check(Logs.size() == 2 && Logs[1] == "ToMe_DRAWRUN engine=softpal window=0", "the hide goes on again under a window that is away: the line is not on the screen");
+    // the game gives the sprite back, the number is another one's later
+    Logs.clear(); P.released(9); Check(Logs.empty(), "another sprite is given back"); P.released(21); Check(Logs.size() == 1 && Logs[0].find("cleared=") != std::string::npos && !P.enable(false), "its own: the line went with it, nothing is owed to it"); P.enable(true);
+    Logs.clear(); P.view(21, true); Check(Logs.empty(), "the number means nothing until a line is drawn there");
+    line.visible = -1; Line(line, {{0, 14, 26, "空"}}); Check(Logs.size() == 2 && Logs[0] == "ToMe_DRAWRUN engine=softpal window=1", "a new window: there, before its line is said"); }
   // MeguLit went away without a word
   { Logs.clear(); host_connected = false; EngineBody::Ready("softpal", true); Check(Logs.empty() && !EngineBody::Mask(), "nobody listens: nothing is said, nothing is asked for, whatever the file still says");
     host_connected = true; EngineBody::Ready("softpal", false); Check(Logs.empty(), "a build whose layout was not found is never ready");
