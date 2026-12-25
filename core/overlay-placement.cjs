@@ -19,6 +19,7 @@ function edges(m, client) {
   const to = (x, y) => rectsToClient({ ...m, rects: [[x, y, 0, 0]] }, client[0], client[1])[0];
   return { ...Object.fromEntries(['over', 'foot'].filter(k => m[k] > 0).map(k => [k, to(0, m[k])[1]])), ...(m.box?.[2] > 0 && { side: to(m.box[0] + m.box[2], 0)[0] }) };
 }
+const UNPLACED_MS = 600;
 class OverlayPlacement {
   constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false } = {}) {
     this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
@@ -348,6 +349,21 @@ class OverlayPlacement {
   }
   /* auto (null): back to the line model once the page holds one line again */
   rowsUnpage() { if (!this.rowsPaged) return; this.rowsPaged = false; this.pageKey = ''; this.send({ type: 'textPlacePage', lines: null }); }
+  /* 2026-12-25 (an Artemis sentence the engine side could not read whole): the engine cleared its page and reported no place for the next
+     sentence, whose original was blanked all the same. An empty page tells the reader that the game draws the sentence itself: the
+     translation stood there alone. A line that is not on the screen and has no place UNPLACED_MS after it came goes by the line model, which
+     draws it where the last one stood; a place that comes later still takes it. */
+  lineCame(text) {
+    clearTimeout(this.unplacedTimer);
+    const waits = () => this.on && this.ownsEngineRows() && !this.rowPage?.length;
+    if (!text || !waits() || require('./profiles/index.cjs').get(this.profile, 'placement.unplacedKeepsSize', false) !== true) return;
+    this.unplacedTimer = setTimeout(() => {
+      if (!waits() || !this.replaced(text)) return;
+      this.why('unplaced:' + text, 'fallback: the original of this line is hidden and the engine gave it no place (the reader draws it where the last line stood)');
+      this.rowsUnpage();
+    }, UNPLACED_MS);
+    this.unplacedTimer.unref?.();
+  }
   engineAlone() { return require('./profiles/index.cjs').get(this.profile, 'hide.engineAlone', false) === true; }
   /* what the engine itself says about the line's place (core/immersion.cjs): true = it stands on the page, false = the engine cleared it,
      null = this engine does not say. draw.engineBody: the observer that leaves the line undrawn says when its page is cleared (クダンノフォークロア, cloud run
@@ -491,7 +507,7 @@ class OverlayPlacement {
      came for DoneAfter ms (the timer lays the line out again then) or the line has no record at all */
   typed(table, n, recorded) {
     const key = (Number(table.seq) || 0) + '|' + table.text, count = recorded.size, last = count ? Math.max(...recorded) + 1 : 0;
-    clearTimeout(this.doneTimer);
+    clearTimeout(this.doneTimer); clearTimeout(this.unplacedTimer);
     if (this.typing?.key !== key || this.typing.count !== count) this.typing = { key, count, done: false };
     if (!count || this.typing.done || last >= n) return n;
     this.doneTimer = setTimeout(() => { if (this.typing?.key !== key) return; this.typing.done = true; this.glyph(table); }, OverlayPlacement.DoneAfter);
@@ -690,7 +706,7 @@ class OverlayPlacement {
   stop() {
     this.endScriptRow();
     this.on = false;
-    clearTimeout(this.doneTimer);
+    clearTimeout(this.doneTimer); clearTimeout(this.unplacedTimer);
     this.typing = null;
     this.clear();
     if (this.paged) this.send({ type: 'textPlacePage', lines: null });

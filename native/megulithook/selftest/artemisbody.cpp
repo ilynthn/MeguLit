@@ -91,7 +91,14 @@ struct TextLayer {
   /* the layout call: the hook first, then the engine takes the words, 10 characters of 30 pixels to a row */
   void Say(const char *id, const char *text, int count, const char *reading = nullptr, int readings = 0) {
     char key[24]; if (reading) ArtemisLines::Ruby(reading);
-    ArtemisBody::Name(key, id, (uintptr_t)this); ArtemisLines::Piece((uintptr_t)this, id, key, text);
+    ArtemisBody::Name(key, id, (uintptr_t)this); ArtemisLines::Piece((uintptr_t)this, id, key, text); ArtemisLines::Word((uintptr_t)this, id, key, text, "");
+    Lay(count, readings);
+  }
+  void Word(const char *id, const char *text, int count, const char *reading, int readings) {
+    char key[24]; ArtemisBody::Name(key, id, (uintptr_t)this); ArtemisLines::Word((uintptr_t)this, id, key, text, reading);
+    Lay(count, readings);
+  }
+  void Lay(int count, int readings) {
     if (rows.empty() || pen >= 300) { rows.push_back(new Node(RowClass, 0, 40.f * rows.size())); pen = 0; }
     Node *block = new Node(BlockClass, laid ? pen : 0, 0);
     for (int i = 0; i < count; i++) block->body.push_back(new Node(CharClass, laid ? 30.f * i : 0, 0, 15));
@@ -151,6 +158,10 @@ static void LineTests()
   Check(!Told(L"ToMe_UNITYLINE lost").empty() && layers["5.1"] == "200" && !ArtemisLines::Keeps((uintptr_t)&line), "not all of the text is known: the game draws it, the streams are the line");
   line.Clear(); line.laid = true; wire.clear(); line.Say("5.1", "\u307e\u305f\u8aad\u3081\u308b\u3002", 6); Wait();
   Check(!Told(L"ToMe_UNITYLINE cells").empty() && layers["5.1"] == "0", "the next page is read again");
+  /* a word with a reading that the layout call never brings: the layer's method gets it, and each other character with an empty reading */
+  line.Clear(); wire.clear(); line.Say("5.1", "\u898b\u3048\u308b\u5cf6\u3001", 5); line.Word("5.1", "\u7dbf\u6d25", 2, "\u308f\u305f\u3064", 3); line.Say("5.1", "\u3060\u3002", 2); Wait();
+  { const std::wstring all = Told(L"ToMe_UNITYLINE cells"); Check(Told(L"ToMe_UNITYLINE lost").empty() && layers["5.1"] == "0" && all.find(L",7dbf;") != std::wstring::npos && all.find(L",6d25;") != std::wstring::npos && all.find(L",308fr;") != std::wstring::npos, "a word that comes with its reading only: the sentence is whole, told and hidden"); }
+  line.Clear(); line.Say("5.1", "\u307e\u305f\u8aad\u3081\u308b\u3002", 6); Wait();
   ArtemisLines::Asked = 0; LinesHide = false; Frames();
   Check(layers["5.1"] == "200" && !Told(L"ToMe_UNITYLINE off").empty(), "learning mode off: given back");
   /* switched on again: the sentence that stands there, laid out before or in between, is the line without another click */

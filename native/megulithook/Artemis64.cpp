@@ -151,6 +151,15 @@ bool InsertArtemisHook2()
 	hp.offset = regoffset(rdx);
 	hp.type = USING_STRING | CODEC_UTF8 | NO_CONTEXT;
 	hp.filter_fun = Utf8TypeChecker;
+	// rcx the text layer, rdx the text, r8 the reading over it (ArtemisLines.h Word)
+	hp.text_fun = [](hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
+	{
+		auto text = (const char *)context->rdx;
+		if (!text)
+			return;
+		buffer->from(text);
+		WordText(context->rcx, text, (const char *)context->r8);
+	};
 	return NewHook(hp, "Artemis");
 }
 bool Artemis::attach_function()
