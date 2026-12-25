@@ -184,7 +184,9 @@ function answer(h, m) {
   }
   const read = m.ok ? decide(m.look, busy.rec.em > 0 ? busy.rec.em * busy.scale : m.look?.em) : null, look = read && sound(read, busy.rec.color, s.looks) ? read : null;
   h.trace?.('look: ' + (read ? (look ? '' : 'not the letters: ') + JSON.stringify(read) + ' for ' + keyOf(busy.rec.color) : 'nothing (' + (m.reason || 'unread') + ')'));
-  const tall = look && height(busy.rec.text, m.look.inks, busy.cells.split(';').map(c => c.split(',').map(Number)));
+  /* a letter is measured past the top and bottom of its cell; in a column its neighbours stand there (2026-12-26: 20 px letters came out 25 high, and
+     ours stood a fifth too large) */
+  const tall = look && busy.rec.vertical !== true && height(busy.rec.text, m.look.inks, busy.cells.split(';').map(c => c.split(',').map(Number)));
   /* one height for the whole game, the first one: measured anew with each colour it came out a few per cent apart, and the letters changed size with
      the speaker (2026-12-25, S60: 31 px and 33 px in one scene) */
   const settled = tallIn(s.looks) || tall; if (look && settled) look.tall = settled;

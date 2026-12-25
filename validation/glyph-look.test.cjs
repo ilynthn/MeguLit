@@ -162,6 +162,15 @@ test('换一个颜色的人说话，字号不跟着变：一部游戏的字高�
  }
  assert.equal(Object.keys(g.hook.glyphLook.looks).length>=3,true,'three colours measured');assert.ok(told[0]);assert.deepEqual(told,[told[0],told[0],told[0]]);
 });
+/* 2026-12-26: a vertical page of 20 px letters. What is measured above and below a letter there is the letters before and after it */
+test('竖排的字：上下紧挨着别的字，量出来的字高不算数，字号还用游戏的',async t=>{
+ for(const vertical of [false,true]){
+  const g=rig(t,Profiles.profileFor({engine:'unknown',exe:'game.exe'})),h=g.hook,text='陣頭見厳武士達立';
+  h.charRects(formatChars({engine:'n2system',line:1,hidden:true,sw:1024,sh:576,rects:[...text].map((_,i)=>vertical?[545,75+i*20,20,20]:[100+i*20,75,20,20]),text,...(vertical?{vertical}:{})}));await later(60);
+  const m=g.asked.at(-1);h.lookAnswer({id:m.id,phase:'without',ok:true});h.lookAnswer({id:m.id,phase:'with',ok:true,look:{...MEASURED,stemX:2.2,em:20,inks:[...text].map(()=>[17,25])}});await later(120);
+  assert.equal(/;k:/.test(g.line().look),!vertical,vertical?'a column':'a row');
+ }
+});
 test('一句停稳后：先拍没有游戏字的一张，放出来拍第二张，马上再藏好，这一句就换成游戏的画法',async t=>{
  const g=rig(t);say(g,1,LINE);assert.equal(g.line().look,undefined);
  await later(60);assert.deepEqual(g.asked.map(m=>m.phase),['without']);assert.deepEqual(g.text,[],'the game stays hidden until the first picture is there');
