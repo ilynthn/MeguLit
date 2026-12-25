@@ -7,6 +7,9 @@
 //   - its glyphs are drawn fully transparent (the typewriter's own first fade step), so timing, voice and click waits are the game's.
 //   - the pictures of the page's hidden glyphs are kept until the engine empties the layer: when the hide is withdrawn they are drawn
 //     where they belong, on the game's own thread, and the rest of a message still being typed is typed for all to see.
+//   - a message can also be drawn in one go, before the typewriter ever runs: a save loaded at a choice, a skip that ends there. AtOnce tells it
+//     from a name by the place it begins at on an emptied page, and by its ink on the text layer. Where messages begin is kept for the
+//     next start of the game (EngineLearned.h).
 //   - from the first hide on the page is followed while the game draws it too: what the layer looked like under each glyph is kept, so the
 //     line standing there is left out at once when the hide comes back (EngineBodyStanding.h).
 // Records (MESSAGE_SIZE caps a line at 500 bytes; the readings of a message come before its characters):
@@ -32,6 +35,7 @@
 #include "EngineBodyControl.h"
 #include "EngineBodyThread.h"
 #include "EngineBodyStanding.h"
+#include "EngineLearned.h"
 namespace BgiBody {
 struct Cell { std::uintptr_t node; long x, y; unsigned code; };
 static const size_t MaxCells = 2000, MaxNodes = 6000;
@@ -66,8 +70,9 @@ static bool Reaches(std::uintptr_t head, std::uintptr_t node) {
   return false;
 }
 // the engine frees a chain: its nodes are no longer ours to look at (what they drew stays on the layer)
+static void AtOnce(std::uintptr_t head, std::vector<Cell> *cells);
 static void OnFree(std::uintptr_t head) {
-  if (!Open.empty() && Reaches(head, Open.front().node)) Open.clear();
+  if (!Open.empty() && Reaches(head, Open.front().node)) { std::vector<Cell> cells; cells.swap(Open); AtOnce(head, &cells); }
   if (!Shown.empty() && Reaches(head, Shown.front())) Shown.clear();
 }
 static bool Screen(int *w, int *h) {
@@ -235,6 +240,13 @@ static int CallDraw(std::uintptr_t window, long *out, long x, long y, std::uintp
 static void(__cdecl *Voice)(const char *) = nullptr;
 static void Tell(const std::vector<Cell> &cells) { if (!Voice || cells.empty()) return; std::string text; for (const Cell &c : cells) text += CharOf(c.code); Voice(text.c_str()); }
 static std::vector<Cell> Waiting; static int Width = 0, Height = 0; // the message whose place is not known yet
+/* where the first message of a page begins on the text layer: the layer's place on the screen and its size, and the window's class (its
+   vtable, from the exe). seen: on how many pages; twice is a habit and is kept */
+struct Start { long x, y, dx, dy; int w, h; unsigned kind; int seen; };
+static std::vector<Start> Starts, Given; static volatile LONG Arrived = 0, Knows = 0; // Given: what an earlier start of the game knew
+static std::vector<std::uintptr_t> Emptied; static bool First = false;  // windows whose layer was emptied and not typed on since; First: the message begins a page
+static std::uintptr_t Once = 0; static long OnceX = 0, OnceY = 0;       // the window whose page was drawn in one go, and where its last message stands
+static bool Unlist(std::uintptr_t window) { for (size_t i = 0; i < Emptied.size(); i++) if (Emptied[i] == window) { Emptied.erase(Emptied.begin() + i); return true; } return false; }
 static bool Followed = false;                                    // this glyph belongs to a message that was measured
 static bool Before(std::uintptr_t window, std::uintptr_t image) {
   const std::uintptr_t node = image - 0x20; bool ours = false;
@@ -245,13 +257,14 @@ static bool Before(std::uintptr_t window, std::uintptr_t image) {
     const bool known = Follows() && Whole(cells) && ScreenSafe(&Width, &Height);
     Known = known; Hidden = Hide && host_connected && known; // the whole message is hidden, or none of it
     if (known) { Serial++; Waiting.swap(cells); } else { Waiting.clear(); Tell(cells); }
-    Window = window;
+    Window = window; First = Unlist(window); Once = 0;
   }
   Followed = Known; return Hidden;
 }
+static void Begins(const Cell &first, long dx, long dy);
 static void After(const long *out, long x, long y) {
   if (Waiting.empty()) return;
-  std::vector<Cell> cells; cells.swap(Waiting); Learn(cells); Feet(cells);
+  std::vector<Cell> cells; cells.swap(Waiting); Learn(cells); Feet(cells); if (First) Begins(cells[0], out[0] - x, out[1] - y);
   Say(cells, out[0] - x, out[1] - y, Width, Height); Tell(cells);
 }
 // what a hidden glyph looks like: the engine's picture {pixels, bytes a row, width, height, format, bytes a pixel}, its pixels copied (the
@@ -268,6 +281,34 @@ static bool Look(std::uintptr_t window, EngineBody::Surface *to) {
     const DWORD *p = (const DWORD *)(window + Sig.layer); *to = {}; to->plane[0] = {(unsigned char *)p[0], (int)p[1], (int)p[2], (int)p[3], (int)p[5]};
     return p[0] && p[5] >= 1 && p[5] <= 4 && p[2] && p[3] && p[2] <= 8192 && p[3] <= 8192 && p[1] >= p[2] * p[5];
   } __except (EXCEPTION_EXECUTE_HANDLER) { *to = {}; return false; }
+}
+static unsigned KindOf(std::uintptr_t window) { __try { return (unsigned)(*(const std::uintptr_t *)window - (std::uintptr_t)GetModuleHandleW(nullptr)); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+static bool Same(const Start &a, const Start &b) { return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h && a.kind == b.kind; }
+static void Recall() { // on the game's thread
+  if (!InterlockedExchange(&Arrived, 0)) return;
+  for (const Start &g : Given) { bool have = false; for (const Start &s : Starts) have |= Same(s, g); if (!have) Starts.push_back(g); }
+}
+static void Begins(const Cell &first, long dx, long dy) {
+  EngineBody::Surface s; First = false; Recall(); if (!Look(Window, &s)) return;
+  Start now = {first.x, first.y, dx, dy, s.plane[0].w, s.plane[0].h, KindOf(Window), 1}; size_t i = 0, least = 0;
+  while (i < Starts.size() && !Same(Starts[i], now)) { if (Starts[i].seen < Starts[least].seen) least = i; i++; }
+  if (i < Starts.size()) { now.seen = Starts[i].seen + (Starts[i].seen < 1000); const bool moved = Starts[i].dx != dx || Starts[i].dy != dy; Starts[i] = now; if (now.seen != 2 && !moved) return; }
+  else if (Starts.size() < 8) Starts.push_back(now); else Starts[least] = now;
+  std::string at; for (const Start &k : Starts) if (k.seen > 1) { char b[100]; sprintf_s(b, "%s%ld,%ld,%ld,%ld,%d,%d,%x", at.empty() ? "" : ";", k.x, k.y, k.dx, k.dy, k.w, k.h, k.kind); at += b; }
+  if (!at.empty()) { InterlockedExchange(&Knows, 1); EngineLearned::Say("bgi", "v=1 at=" + at); }
+}
+// from the thread that reads the control file: the line can come after the hide, when the program's hash is known
+static std::string (*Remembered)() = [] { return EngineLearned::Find("bgi"); }; // the self-test brings its own
+static void Ask() {
+  if (Knows || !host_connected) return;
+  const std::string at = EngineLearned::Word(Remembered(), "at"); if (at.empty()) return;
+  InterlockedExchange(&Knows, 1); std::vector<Start> all;
+  for (size_t i = 0; i < at.size() && all.size() < 8;) {
+    size_t end = at.find(';', i); if (end == std::string::npos) end = at.size();
+    Start s = {}; if (sscanf_s(at.substr(i, end - i).c_str(), "%ld,%ld,%ld,%ld,%d,%d,%x", &s.x, &s.y, &s.dx, &s.dy, &s.w, &s.h, &s.kind) == 7) { s.seen = 2; all.push_back(s); }
+    i = end + 1;
+  }
+  Given.swap(all); InterlockedExchange(&Arrived, 1);
 }
 static EngineBody::Patch *Under(std::uintptr_t window, long x, long y, const DWORD *picture, std::uintptr_t image) {
   for (size_t i = Drew.size(); i-- > 0;) if (Drew[i].key == image && Drew[i].screen[0] == x && Drew[i].screen[1] == y) return &Drew[i]; // the next step of its fade
@@ -339,6 +380,36 @@ static void Refresh(const long *all, bool compose) { __try { if (compose) Compos
 static void Widen(long *all, long left, long top, long right, long bottom) { all[0] = min(all[0], left); all[1] = min(all[1], top); all[2] = max(all[2], right); all[3] = max(all[3], bottom); }
 static void Widen(long *all, const EngineBody::Patch &p) { Widen(all, p.at.x + OffX, p.at.y + OffY, p.at.x + p.at.w + OffX, p.at.y + p.at.h + OffY); }
 static int DrawSafe(long *out, const Kept &k) { __try { return CallDraw(Window, out, k.x, k.y, (std::uintptr_t)k.picture, 1, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; } }
+/* the chain is on this window's layer, and nothing else is where it stands: every pixel no glyph has ink for is the emptied layer's, the glyphs'
+   solid ones are not. -> the page's patches, `under` being the emptied layer */
+static bool Stands(std::uintptr_t window, std::uintptr_t head, std::vector<EngineBody::Patch> *to) {
+  EngineBody::Surface s; if (!Look(window, &s) || s.plane[0].unit != 4) return false;
+  const EngineBody::Plane &p = s.plane[0]; std::vector<unsigned char> cover((size_t)p.w * p.h); std::uintptr_t node = head;
+  for (size_t i = 0; i < MaxNodes && node; i++, node = Next(node)) {
+    const DWORD *g = (const DWORD *)(node + 0x20); const long x = *(const long *)(node + 0x10), y = *(const long *)(node + 0x14);
+    if (!Own && *(const DWORD *)(node + 0x40) & 0x80000000 || !g[0] || g[5] != 4 || !g[2] || !g[3] || g[2] > 999 || g[3] > 999 || g[1] < g[2] * 4 || g[1] > 16000) continue;
+    EngineBody::Patch q{}; q.at = EngineBody::Clip(p, {(int)x, (int)y, (int)g[2], (int)g[3]}); if (q.at.w <= 0 || q.at.h <= 0) continue;
+    if (to->size() >= 2000 || !EngineBody::Read(s, q.at, q.text)) return false;
+    q.page = window; q.w = p.w; q.h = p.h; q.key = node + 0x20; q.screen[0] = x; q.screen[1] = y; to->push_back(std::move(q));
+    const EngineBody::Box &at = to->back().at;
+    for (int j = at.y; j < at.y + at.h; j++) for (int k = at.x; k < at.x + at.w; k++) {
+      const unsigned char ink = ((const unsigned char *)g[0])[(j - y) * (long)g[1] + (k - x) * 4 + 3]; unsigned char &c = cover[(size_t)j * p.w + k];
+      if (ink) c = ink >= 0x80 ? 2 : max(c, (unsigned char)1);
+    }
+  }
+  DWORD bare = 0; bool any = false; size_t ink = 0, there = 0;
+  for (int pass = 0; pass < 2; pass++) for (const EngineBody::Patch &q : *to) for (int j = 0; j < q.at.h; j++) for (int k = 0; k < q.at.w; k++) {
+    DWORD now; std::memcpy(&now, &q.text[0][((size_t)j * q.at.w + k) * 4], 4); const unsigned char c = cover[(size_t)(q.at.y + j) * p.w + q.at.x + k];
+    if (!pass) { if (!c) { if (any && now != bare) return false; bare = now; any = true; } }
+    else if (c == 2) { ink++; there += now != bare; }
+  }
+  if (!any || !ink || there * 10 < ink * 9) return false;
+  for (EngineBody::Patch &q : *to) {
+    q.under[0] = q.text[0];
+    for (int j = 0; j < q.at.h; j++) for (int k = 0; k < q.at.w; k++) if (cover[(size_t)(q.at.y + j) * p.w + q.at.x + k]) std::memcpy(&q.under[0][((size_t)j * q.at.w + k) * 4], &bare, 4);
+  }
+  return true;
+}
 static void __cdecl GiveBack() {
   if (!Owed || Hide && host_connected) return;
   long all[4] = {LONG_MAX, LONG_MAX, LONG_MIN, LONG_MIN}; bool any = false, back = false; std::vector<Kept> page; page.swap(Page);
@@ -355,6 +426,10 @@ static void __cdecl GiveBack() {
   if (any) Refresh(all, back);
   Msg::Log("ToMe_DRAWRUN engine=bgi restored=%u", Serial);
 }
+// the page is said (again) while its window is away: a save that fades in, the engine's settings page opened by the same key as the hide. The reader
+// takes a line for one on the screen, so where the window is goes after it
+static volatile LONG BoxSaid = 0; static void LookAtBox(); // BoxSaid: 0 nothing yet, 1 standing, 2 away
+static void AwayStill() { if (BoxSaid == 2) { InterlockedExchange(&BoxSaid, 0); LookAtBox(); } }
 // the hide is on again and the game's own line stands there: it is left out now, not from the next one on
 static void __cdecl TakeBack() {
   if (!Shows || !(Hide && host_connected)) return;
@@ -362,10 +437,31 @@ static void __cdecl TakeBack() {
   const char *why = !ComposeFn ? "no compose" : Missed ? "a glyph is not known" : Skipped ? "" : Drew.empty() ? "" : !Waiting.empty() || !SameWindow(Window) ? "another window" : EngineBody::TakeOff(Drew, Look) ? nullptr : "another picture";
   if (why) { if (*why) Msg::Log("ToMe_DRAWRUN engine=bgi body kept: %s", why); return; } // the line stays the game's, the next one is left out
   long all[4] = {LONG_MAX, LONG_MAX, LONG_MIN, LONG_MIN}; for (const EngineBody::Patch &p : Drew) Widen(all, p);
-  Hidden = Known; InterlockedExchange(&Owed, 1); InterlockedExchange(&Repeat, 0); Refresh(all, true); Told.again();
+  Hidden = Known; InterlockedExchange(&Owed, 1); InterlockedExchange(&Repeat, 0); Refresh(all, true); Told.again(); AwayStill();
+}
+/* a chain that is freed and that nobody typed: a name, a menu, or a message drawn in one go (穢翼のユースティア: a save loaded at a choice; its line
+   had neither readings nor translation, 2026-12-25). It is on the page like a line the game drew while the hide was off, and is taken over the same way */
+static void TypedInto(std::uintptr_t window);
+static void AtOnce(std::uintptr_t head, std::vector<Cell> *of) {
+  std::vector<Cell> &cells = *of; if (cells.empty() || !Follows() || !Whole(cells)) return;
+  for (Cell &c : cells) { c.x = *(const long *)(c.node + 0x10); c.y = *(const long *)(c.node + 0x14); }
+  Recall(); std::uintptr_t window = 0; long dx = OffX, dy = OffY; std::vector<EngineBody::Patch> page; const bool live = Window && SameWindow(Window);
+  for (size_t i = Emptied.size(); i-- > 0 && !window;) {
+    EngineBody::Surface s; if (live && Emptied[i] != Window || !Look(Emptied[i], &s)) continue;
+    for (const Start &k : Starts) if (k.x == cells[0].x && k.y == cells[0].y && k.w == s.plane[0].w && k.h == s.plane[0].h && k.kind == KindOf(Emptied[i])) { window = Emptied[i]; dx = k.dx; dy = k.dy; break; }
+    if (window && !Stands(window, head, &page)) window = 0, page.clear();
+  }
+  if (!window && live && Once == Window && cells[0].x == OnceX && cells[0].y > OnceY && Stands(Window, head, &page)) window = Window; // the next one of that page
+  if (!window || !ScreenSafe(&Width, &Height)) return;
+  if (window != Window) Forget();
+  Window = window; Identify(window); Unlist(window); Once = window; OnceX = cells[0].x; OnceY = cells.back().y; OffX = dx; OffY = dy;
+  Learn(cells); Feet(cells); Waiting.clear(); Typed = Known = true; Hidden = false; Serial++;
+  for (EngineBody::Patch &p : page) Drew.push_back(std::move(p));
+  TypedInto(window); InterlockedExchange(&Shows, 1); TakeBack();
+  Say(cells, dx, dy, Width, Height); Tell(cells); AwayStill();
 }
 // from the thread that reads the control file
-static void SayAgain() { if (Owed && Hide) Told.again(); }
+static void SayAgain() { if (Owed && Hide) { Told.again(); AwayStill(); } }
 static void Return() {
   if (!(Hide && host_connected)) {
     static bool said = false; if (!Owed) return;
@@ -380,7 +476,7 @@ static void AfterSafe(const long *out, long x, long y) { __try { After(out, x, y
 /* The window itself: the engine fades it to fully transparent and back, and draws no glyph for that. What the engine asks before it draws a
    window (BgiBodySig.h ShownAt) is asked of the one the dialogue was typed into: with every glyph, so the window is said to be back before
    the line in it, and from the thread that reads the control file. Away is said only of a window that was seen standing */
-static std::uintptr_t Box = 0, BoxKind = 0; static volatile LONG BoxStood = 0, BoxSaid = 0; // BoxSaid: 0 nothing yet, 1 standing, 2 away
+static std::uintptr_t Box = 0, BoxKind = 0; static volatile LONG BoxStood = 0;
 static bool Asks(std::uintptr_t kind) { for (int i = 0; i < 16; i++) if (((const std::uintptr_t *)kind)[i] == Text + Sig.shown) return true; return false; }
 static int Standing() { // -1: not a window we know
   __try {
@@ -419,8 +515,9 @@ static int Drawn(std::uintptr_t ret, std::uintptr_t window, long *out, long x, l
 static int __stdcall DrawHook(std::uintptr_t window, long *out, long x, long y, std::uintptr_t image, int mode, int fade) { return Drawn((std::uintptr_t)_ReturnAddress(), window, out, x, y, image, mode, fade); }
 static int __fastcall OwnDrawHook(std::uintptr_t window, int, long *out, long x, long y, std::uintptr_t image, int mode, int fade) { return Drawn((std::uintptr_t)_ReturnAddress(), window, out, x, y, image, mode, fade); }
 static void OnClear(std::uintptr_t window) {
+  Unlist(window); if (Emptied.size() >= 16) Emptied.erase(Emptied.begin()); Emptied.push_back(window);
   if (window != Window) return;
-  Forget();
+  Forget(); Once = 0;
   if (!Typed) return;
   Typed = false; Msg::Log("ToMe_DRAWRUN engine=bgi cleared=%u", Serial);
 }

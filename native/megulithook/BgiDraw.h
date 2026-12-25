@@ -220,7 +220,7 @@ static void RefreshControl(){
  const bool found=BgiBody::Found&&FreeAt;EngineBody::Ready("bgi",found);
  const bool body=found&&EngineBody::Control();
  const LONG was=BgiBody::Hide;
- InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);if(BgiBody::Own&&!was&&BgiBody::Hide)BodyStream::Undrawn("bgi");BgiBody::Return();BgiBody::LookAtBox();
+ InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);if(BgiBody::Own&&!was&&BgiBody::Hide)BodyStream::Undrawn("bgi");if(BgiBody::Hide)BgiBody::Ask();BgiBody::Return();BgiBody::LookAtBox();
  if(BgiBody::Installed&&BgiBody::Own&&!InterlockedExchange(&Spoken,1)){BgiBody::Voice=BodyStream::Speak;BodyStream::Open();}
  if(BgiBody::Own&&BgiBody::Hide)MeguLitGdiHide::EngineHides=true; // for good: the backlog is made of the same glyphs, one left blank in the moment the hide goes off or on would be missing from then on
  if(BgiBody::Own)EngineBody::KeepText=BgiBody::Hide?"BGI":nullptr; // the later builds' stream can write back: blanks there would be laid out in the text's place

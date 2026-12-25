@@ -50,7 +50,7 @@ test('有种子、引擎有自己那份配置的游戏：不存也不带，控�
 test('文件被改坏、内容不是这种格式：当没有',async t=>{
  const root=folder(t),file=path.join(auto.dir(root),KEY+'.learned.json');
  for(const text of ['v=2 at=1','v=1','v=1 at="x"','v=1 at=1\r\n#cfg','v=1 a='+'1'.repeat(950)])assert.equal(auto.learnedStore(root,KEY,'gdi',text),false,text.slice(0,20));
- assert.equal(auto.learnedStore(root,'../x','gdi',GDI),false);assert.equal(auto.learnedStore(root,KEY,'bgi',GDI),false);
+ assert.equal(auto.learnedStore(root,'../x','gdi',GDI),false);assert.equal(auto.learnedStore(root,KEY,'siglus',GDI),false);
  assert.equal(auto.learnedStore(root,KEY,'gdi',GDI),true);
  fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace('at=1a2b','at=1a 2b'));assert.equal(auto.learnedLoad(root,KEY,'gdi'),null);
  fs.writeFileSync(file,'{');assert.equal(auto.learnedLoad(root,KEY,'gdi'),null);
@@ -72,6 +72,17 @@ test('存字图的游戏认出来以后学到的照样存，下次启动第一�
  const two=await start(t,root);assert.equal(two.control().trimEnd().split('\r\n').at(-1),'#learned keptglyphs '+K);
  await two.says({type:'hookEnginePackage',engine:'keptglyphs'});await two.says(line('ready'));await two.says(from('keptglyphs','none'));
  assert.doesNotMatch((await start(t,root)).control(),/#learned/);
+});
+/* 穢翼のユースティア：在选项处存的档，读出来那句是一次画完的，不经过打字机；是不是正文要看它起笔的地方。重开游戏后第一件事就读这个档，这一局还没
+   见过正文，靠上一局记下的起笔处认（原生那一段在 native/megulithook/selftest/bgibody.cpp） */
+test('BGI：正文从哪里起笔，上一局说过的下一局一开始就带着；没有这一层的游戏不带',async t=>{
+ const AT='v=1 at=0,0,140,520,400,120,5c1a0;24,0,140,520,400,120,5c1a0',root=folder(t),one=await start(t,root);
+ await one.says({type:'hookEnginePackage',engine:'bgi'});await one.says({type:'hookEngineDraw',engine:'bgi',line:'ToMe_DRAWRUN engine=bgi ready'});
+ assert.match(one.control().split('\r\n')[0],/ body=1/);assert.doesNotMatch(one.control(),/#learned/);
+ await one.says(from('bgi',AT));assert.equal(auto.learnedLoad(root,KEY,'bgi'),AT);
+ const two=await start(t,root);await two.says({type:'hookEnginePackage',engine:'bgi'});await two.says({type:'hookEngineDraw',engine:'bgi',line:'ToMe_DRAWRUN engine=bgi ready'});
+ assert.equal(two.control().trimEnd().split('\r\n').at(-1),'#learned bgi '+AT);
+ const plain=await start(t,root,{input:{officialGame:{source:{scriptReading:true}}}});assert.doesNotMatch(plain.control(),/#learned/);
 });
 /* 字体探针要画满 30 个字才报字体：每次重开游戏，头几句都是上一个游戏留在设置里的字体（实机：重开后三句细明朝，第四句才变回粗黑体） */
 process.env.MEGULIT_RELAY_BASE??='off';/* tests never reach the real relay */
