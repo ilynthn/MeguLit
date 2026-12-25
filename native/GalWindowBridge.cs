@@ -868,8 +868,8 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="markerHookDrawn"){if(WaitMarker!=null)WaitMarker.HookDrawn();}
         else if(type=="layoutCalibrate"){if(TextMask!=null){TextMask.Calibrate(Bool(d,"on"));if(Bool(d,"on"))TextMask.CalibrateLine(Str(d,"text"),Bool(d,"hidden"));}}
         else if(type=="fontGiven"){string face=Str(d,"face");Emit(new{type="fontGiven",face=face,real=FontGiven.For(face)});}
-        else if(type=="glyphLook"){if(TextMask!=null){var cells=new List<System.Drawing.Rectangle>();foreach(string cell in Str(d,"cells").Split(';')){var v=cell.Split(',');int x,y,w,h;if(v.Length==4&&Int32.TryParse(v[0],out x)&&Int32.TryParse(v[1],out y)&&Int32.TryParse(v[2],out w)&&Int32.TryParse(v[3],out h)&&w>0&&h>0)cells.Add(new System.Drawing.Rectangle(x,y,w,h));}
-            TextMask.Look(Str(d,"id"),Str(d,"phase"),cells,(int)Num(d,"told",-1),Target);}}
+        else if(type=="glyphLook"){if(TextMask!=null){
+            TextMask.Look(Str(d,"id"),Str(d,"phase"),GlyphLook.Cells(Str(d,"cells")),GlyphLook.Cells(Str(d,"earlier")),(int)Num(d,"told",-1),Target);}}
         else if(type=="coverPlate"){if(TextMask!=null){var box=CoverBoxOnClient(Num(d,"x",0),Num(d,"y",0),Num(d,"width",0),Num(d,"height",0),CoverScaleX,CoverScaleY);TextMask.Cover(Bool(d,"on"),box.X,box.Y,box.Width,box.Height,Bool(d,"plate"),Bool(d,"locate"),Bool(d,"inplace"),new System.Drawing.Size((int)Math.Round(Num(d,"cw",0)*CoverScaleX),(int)Math.Round(Num(d,"ch",0)*CoverScaleY)));}
             /* cover mode on: the game's text under the frame followed from the line up now (CoverTextWatch); off: a frame away
                because the text was gone gives the line back */

@@ -9,6 +9,7 @@ using System.Windows.Forms;
 /* 2026-12-25 S51: the opening of the game is one dark blue with nothing on it but the text. With the text left out (native/GameTextMask.cs Look) the
    picture has one colour and was thrown away as that of a window nobody can read. BitBlt gives the pictures here. */
 partial class FlatFrameReplay {
+ static readonly System.Collections.Generic.List<Rectangle> cells=new System.Collections.Generic.List<Rectangle>{new Rectangle(40,33,20,20),new Rectangle(60,33,20,20),new Rectangle(80,33,20,20)};
  static Color ground=Color.FromArgb(28,39,56);static bool text;
  public static bool BitBlt(IntPtr dc,int x,int y,int w,int h,IntPtr src,int sx,int sy,int rop){
   using(var g=Graphics.FromHdc(dc)){g.Clear(ground);if(text)g.FillRectangle(Brushes.White,40,40,60,6);}return true;
@@ -20,11 +21,11 @@ partial class FlatFrameReplay {
  [STAThread] static int Main(){
   using(var form=new Form())using(var image=new Bitmap(160,120,PixelFormat.Format32bppArgb)){
    form.ClientSize=new Size(160,120);form.Show();form.Update();bool passed=true;
-   passed&=Say("a calibration still gets no picture of one colour",!Whole(form.Handle,image,false));
+   passed&=Say("one colour is no picture for who did not ask for it",!Whole(form.Handle,image,false));
    passed&=Say("the look at the letters gets it",Whole(form.Handle,image,true));var without=Bytes(image);
    text=true;passed&=Say("the game's text on the same ground",Whole(form.Handle,image,false));var with=Bytes(image);
-   passed&=Say("and the two belong together",GlyphLook.Flat(without,160,120)&&!GlyphLook.Flat(with,160,120)&&GlyphLook.Around(without,with,160,120));
-   ground=Color.DarkRed;Whole(form.Handle,image,false);passed&=Say("another ground: the first was no picture of the game",!GlyphLook.Around(without,Bytes(image),160,120));
+   passed&=Say("and the two belong together",GlyphLook.Same(without,with,160,120,cells));
+   ground=Color.DarkRed;Whole(form.Handle,image,false);passed&=Say("another ground: the first was no picture of the game",!GlyphLook.Same(without,Bytes(image),160,120,cells));
    return passed?0:1;
   }
  }

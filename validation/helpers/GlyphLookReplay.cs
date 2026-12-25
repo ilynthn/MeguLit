@@ -7,7 +7,7 @@ using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Runtime.InteropServices;
 
-// native/GlyphLook.cs on two pictures of the same moment, one without a line of text and one with it (no game): the text as games paint it,
+// native/GlyphLook.cs on two pictures, one without a line of text and one with it (no game): the text as games paint it,
 // filled with one colour or with a run from one to another, with an outline round it, a shadow to the right and below, in a thin or a
 // thick face. One line per case, "<case> {json}": what was measured. validation/glyph-look.test.cjs says what it has to be.
 static class GlyphLookReplay {
@@ -36,7 +36,18 @@ static class GlyphLookReplay {
   string whole=json.Serialize(GlyphLook.Read(without,with,W,H,cells,told)),cut=json.Serialize(GlyphLook.Read(Cut(without,part),Cut(with,part),part.Width,part.Height,at,told));
   Console.WriteLine(name+" "+json.Serialize(new{look=GlyphLook.Read(without,with,W,H,cells,told),same=whole==cut,drawn=GlyphLook.Drawn(Cut(without,part),Cut(with,part),part.Width,part.Height,at)}));
  }
+ // a line on a box, its next moments: more of it typed, the empty box, another line, the whole scene another one
+ static byte[] Moment(string text,Color box,Color scene){using(var picture=new Bitmap(W,H,PixelFormat.Format32bppArgb))using(var g=Graphics.FromImage(picture))using(var font=new Font("MS Gothic",30,GraphicsUnit.Pixel)){
+  g.Clear(scene);using(var b=new SolidBrush(box))g.FillRectangle(b,90,500,1100,200);for(int i=0;i<text.Length;i++)g.DrawString(text.Substring(i,1),font,Brushes.White,140+i*30,540,StringFormat.GenericTypographic);return Bytes(picture);}}
+ static void Pair(){
+  Color box=Color.FromArgb(20,28,60),scene=Color.FromArgb(70,110,160);var cells=new List<Rectangle>();for(int i=0;i<Text.Length;i++)cells.Add(new Rectangle(140+i*30,540,30,30));
+  byte[] none=Moment("",box,scene),half=Moment(Text.Substring(0,6),box,scene),line=Moment(Text,box,scene),next=Moment("\u7A93\u306E\u5916\u306F\u307E\u3060\u6697\u304B\u3063\u305F",box,scene),white=Moment("",Color.White,scene),bare=Moment("",scene,scene);
+  var letters=GlyphLook.Letters(line,none,W,H,cells);var fine=GlyphLook.Letters(line,bare,W,H,cells);
+  Console.WriteLine("pair "+new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new{pair=new{same=GlyphLook.Same(none,line,W,H,cells),otherScene=GlyphLook.Same(white,line,W,H,cells),otherBox=GlyphLook.Same(bare,line,W,H,cells),
+   still=GlyphLook.Still(line,line,W,H,cells),typing=GlyphLook.Still(half,line,W,H,cells),stays=GlyphLook.Left(line,line,letters),left=GlyphLook.Left(line,none,letters),typedOver=GlyphLook.Left(line,next,letters),boxToo=fine!=null&&GlyphLook.Left(line,none,fine),empty=GlyphLook.Letters(none,null,W,H,cells)==null}}));
+ }
  static int Main(){
+  Pair();
   Color white=Color.White,black=Color.FromArgb(6,6,14),dark=Color.FromArgb(20,28,60),light=Color.FromArgb(200,214,226),none=Color.Empty;
   Case("bold-outline",30,2,white,white,black,2,1,dark,0xffffff,true);
   Case("thin",30,0,white,white,black,0,0,dark,0xffffff,true);

@@ -320,12 +320,18 @@ public static class GameCapture{
     read needs several pictures of one line. Windows.Graphics.Capture gives them from the window's own surface, without a repaint of
     the game and without MeguLit's layer. No picture this moment is a cancelled turn, not a failure that starts a cooldown. */
  // flat (2026-12-25, S51: the first six sentences drawn too thin): a visual novel's opening may be one colour with nothing on it but the text, and with
- // the text left out nothing varies. That is the window's picture for who asks for it so, and checks it against the next one (GameTextMask.Look).
+ // the text left out nothing varies. That is the window's picture for who asks for it so, and checks it against the other one (GameTextMask.Look).
  static bool FlatFrame(IntPtr hwnd,Bitmap image){return !Busy(hwnd)&&Blt(hwnd,image)&&Blank(image);}
- public static bool LayoutFrame(IntPtr hwnd,Bitmap image,bool flat=false){
+ // For GameTextMask.Look, which the player must not notice: the window is never printed (an extra black frame in a DirectX game) and no yellow border
+ // comes round it. No picture this moment is a cancelled turn.
+ public static bool LookFrame(IntPtr hwnd,Bitmap image,bool flat){
+  if(BltOnly(hwnd,image)||!Busy(hwnd)&&LayoutPicture(hwnd,image,true)&&(flat||!Blank(image))||flat&&FlatFrame(hwnd,image))return true;
+  throw new OperationCanceledException();
+ }
+ public static bool LayoutFrame(IntPtr hwnd,Bitmap image){
   if(BltOnly(hwnd,image))return true;
   if(!Busy(hwnd)&&LayoutPicture(hwnd,image)&&!Blank(image)){Skipped=false;return true;}
-  if(Into(hwnd,image,3,false)||flat&&FlatFrame(hwnd,image)){Skipped=false;return true;}
+  if(Into(hwnd,image,3,false)){Skipped=false;return true;}
   if(Skipped)throw new OperationCanceledException();
   return false;
  }
@@ -333,10 +339,10 @@ public static class GameCapture{
     line, 80 ms apart) took 29 s of processor time and 683 ms a picture where the session takes 1.7 s and 20 ms (1920x1080, measured), and
     each new session may flash Windows 10's yellow border. */
  static readonly object LayoutGate=new object();static WgcFrames LayoutSession;
- static bool LayoutPicture(IntPtr hwnd,Bitmap image){
+ static bool LayoutPicture(IntPtr hwnd,Bitmap image,bool borderless=false){
   uint pid;if(GetWindowThreadProcessId(hwnd,out pid)==0)return false;
   lock(LayoutGate){
-   if(LayoutSession==null)LayoutSession=new WgcFrames(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitWgcShot.exe"));
+   if(LayoutSession==null)LayoutSession=new WgcFrames(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitWgcShot.exe"),borderless);
    /* any time will do: the session keeps the window's newest picture */
    try{return LayoutSession.Read(hwnd,(int)pid,"",0,1,image);}
    catch(System.ComponentModel.Win32Exception){return false;}

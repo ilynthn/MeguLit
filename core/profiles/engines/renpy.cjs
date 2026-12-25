@@ -2,6 +2,9 @@
 'use strict';
 module.exports={
  engine:'renpy',settings:{source:{scriptSemantics:true},placement:{scriptLayout:true}},
+ /* 2026-12-25 (cloud runs of every game of this engine): a line that was left out does not come back while it stands, so none is let through to see how
+    the game writes (core/glyph-look.cjs) */
+ letsThrough:false,
  /* 2026-12-23 a game nobody calibrated: native/MeguLitRenpy.py follows the sentences on screen (page.reportClear, its #clearline), so
     what it reports is the line and the page; the name and the captions are hidden and drawn in place like it. The history screen
     stays the game's: its rows are packed closer than readings and a translation need, and the reader's line goes away while it is up.

@@ -13,12 +13,14 @@ test('纯色底上只有字：收起字的那张画面照样能用，底色对�
  for(const api of ['BitBlt','PrintWindow'])code=code.replace(new RegExp('\\[DllImport\\([^\\n]*?\\)\\]static extern bool '+api+'\\(([^;]+)\\);'),(_all,args)=>
   'static bool '+api+'('+args+'){return FlatFrameReplay.'+api+'('+args.split(',').map(a=>a.trim().split(' ').at(-1)).join(',')+');}');
  const capture=path.join(work,'GameCapture.cs'),entry=path.join(work,'Entry.cs');fs.writeFileSync(capture,code);
- /* the call GameTextMask.Capture makes */
- const call=read('GameTextMask.cs').match(/GameCapture\.LayoutFrame\(hwnd,client(,flat)?\)/);
- fs.writeFileSync(entry,'partial class FlatFrameReplay {static bool Frame(System.IntPtr hwnd,System.Drawing.Bitmap client,bool flat){return '+call[0]+';}}');
+ /* the call GameTextMask.LookPicture makes */
+ const call=read('GameTextMask.cs').match(/GameCapture\.LookFrame\(target,client,flat\)/);
+ fs.writeFileSync(entry,'partial class FlatFrameReplay {static bool Frame(System.IntPtr hwnd,System.Drawing.Bitmap client,bool flat){return '+call[0].replace('target','hwnd')+';}}');
  execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),['/nologo','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll','/out:'+exe,...files,capture,entry],{cwd:work,windowsHide:true});
  const r=spawnSync(process.execPath,[path.join(root,'tools/run-isolated.cjs'),exe],{cwd:work,encoding:'utf8',timeout:25000});
  assert.equal(r.status,0,r.stdout+r.stderr);
  const look=read('GameTextMask.cs').match(/public void Look\([\s\S]*?\n    \}/)[0];
- assert.match(look,/phase=="without"[^\n]*frames,true\)/);assert.match(look,/if\(flat&&!GlyphLook\.Around\(/);
+ assert.match(look,/phase=="start"[\s\S]*?var px=take\(true\)[\s\S]*?if\(!GlyphLook\.Same\(/);
+ /* S60：拍的时候前后各黑一帧。PrintWindow 会让 DirectX 游戏多交一帧黑的，这里一次都不许用 */
+ assert.doesNotMatch(read('GameCapture.cs').match(/public static bool LookFrame\([\s\S]*?\n \}/)[0],/\bInto\(|PrintWindow|LayoutFrame/);assert.doesNotMatch(look,/[^.\w]Capture\(/);
 });

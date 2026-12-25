@@ -5,8 +5,8 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text;
 
-// draw.lookFromPicture (core/glyph-look.cjs): how the game paints its letters, measured on two pictures of the window with one line on
-// it, the same moment without the game's text and with it. What differs inside the line's own cells is the game's text and nothing else, so
+// draw.lookFromPicture (core/glyph-look.cjs): how the game paints its letters, measured on two pictures of the window: one with a line of the
+// game on it, and the next moment without any text. What differs inside the line's own cells is the game's text and nothing else, so
 // no text has to be found and no background guessed: the letters' fill, the outline round them, how wide it is on the side a shadow does
 // not fall on and on the other one, and how thick the strokes are. Only these numbers leave here, no pixels.
 //  - a pixel on the way from the fill to what is behind it is a smoothed edge of the letter; one that is off that way is another colour
@@ -57,15 +57,39 @@ public static class GlyphLook {
         foreach (var c in cells) { var r = Rectangle.Intersect(c, new Rectangle(0, 0, W, H)); for (int y = r.Top; y < r.Bottom; y++) for (int x = r.Left; x < r.Right; x++) if (Far(At(without, y * W + x), At(with, y * W + x)) > Differs && ++changed >= most) return true; }
         return false;
     }
-    // one colour from side to side
-    public static bool Flat(byte[] px, int W, int H) {
-        int first = At(px, 0); for (int y = 0; y < H; y += Math.Max(1, H / 16)) for (int x = 0; x < W; x += Math.Max(1, W / 16)) if (Far(first, At(px, y * W + x)) > Differs) return false;
-        return true;
+    public static List<Rectangle> Cells(string said) {
+        var all = new List<Rectangle>(); foreach (string cell in (said ?? "").Split(';')) { var v = cell.Split(','); int x, y, w, h; if (v.Length == 4 && Int32.TryParse(v[0], out x) && Int32.TryParse(v[1], out y) && Int32.TryParse(v[2], out w) && Int32.TryParse(v[3], out h) && w > 0 && h > 0) all.Add(new Rectangle(x, y, w, h)); }
+        return all;
     }
-    // a picture of one colour may be what a window gives that cannot be read: the game's, if that colour is still round its text
-    public static bool Around(byte[] without, byte[] with, int W, int H) {
-        foreach (int i in new[] { 0, W - 1, (H - 1) * W, H * W - 1 }) if (Far(At(without, i), At(with, i)) > Differs) return false;
-        return true;
+    // The two pictures are of two moments, with another line between them: they say something only where nothing but the text is another. Letters
+    // fill no more than part of their cells, and right above and below the rows little is on either picture
+    public static bool Same(byte[] without, byte[] with, int W, int H, List<Rectangle> cells) {
+        var all = new Rectangle(0, 0, W, H); int inside = 0, changed = 0, round = 0, other = 0;
+        foreach (var c in cells) {
+            int tall = Math.Max(c.Width, c.Height), pad = Math.Max(3, tall / 5), far = pad + Math.Max(2, tall / 8); var r = Rectangle.Intersect(c, all);
+            for (int y = r.Top; y < r.Bottom; y++) for (int x = r.Left; x < r.Right; x++) { inside++; if (Far(At(without, y * W + x), At(with, y * W + x)) > Differs) changed++; }
+            for (int x = r.Left; x < r.Right; x++) for (int k = pad; k < far; k++) foreach (int y in new[] { c.Top - 1 - k, c.Bottom + k }) if (y >= 0 && y < H) { round++; if (Far(At(without, y * W + x), At(with, y * W + x)) > Differs) other++; }
+        }
+        return inside > 0 && changed * 10 <= inside * 8 && other * 4 <= round;
+    }
+    // Where the letters of a line are on its own part of a picture (null: there are none): what is another colour than before they came, or,
+    // where they were there already or the whole box came with them, the borders of whatever is drawn finely there
+    public static List<int> Letters(byte[] px, byte[] before, int W, int H, List<Rectangle> cells) {
+        var sizes = cells.ConvertAll(c => Math.Max(c.Width, c.Height)); sizes.Sort(); int least = sizes[sizes.Count / 2] * 3, inside = 0; List<int> changed = new List<int>(), fine = new List<int>();
+        foreach (var c in cells) { var r = Rectangle.Intersect(c, new Rectangle(0, 0, W, H)); for (int y = r.Top; y < r.Bottom; y++) for (int x = r.Left; x < r.Right; x++) {
+            int i = y * W + x; inside++; if (before != null && Far(At(px, i), At(before, i)) > Differs) changed.Add(i); if (x + 2 < W && Far(At(px, i), At(px, i + 2)) > 150) fine.Add(i); } }
+        if (changed.Count >= least && changed.Count * 10 <= inside * 6) return changed;
+        return fine.Count >= least ? fine : null;
+    }
+    // nothing in the cells is another colour than a moment ago
+    public static bool Still(byte[] was, byte[] now, int W, int H, List<Rectangle> cells) {
+        int inside = 0, changed = 0; foreach (var c in cells) { var r = Rectangle.Intersect(c, new Rectangle(0, 0, W, H)); for (int y = r.Top; y < r.Bottom; y++) for (int x = r.Left; x < r.Right; x++) { inside++; if (Far(At(was, y * W + x), At(now, y * W + x)) > Differs / 2) changed++; } }
+        return changed * 200 <= inside;
+    }
+    // half of the letters are not there any more
+    public static bool Left(byte[] was, byte[] now, List<int> letters) {
+        int gone = 0; foreach (int i in letters) if (Far(At(was, i), At(now, i)) > Differs) gone++;
+        return gone * 2 > letters.Count;
     }
     public static Look Read(byte[] without, byte[] with, int W, int H, List<Rectangle> cells, int told) {
         if (cells.Count == 0) return null;

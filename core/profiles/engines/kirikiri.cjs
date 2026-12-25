@@ -8,6 +8,9 @@ module.exports={
  /* 2026-12-19 a release may ship one .xp3 set per language beside one launcher per language (core/language-file-sets.cjs) */
  languageFiles:['xp3'],
  settings:{source:{scriptSemantics:true},input:{keepPhysicalWheelOutsideLookup:true}},
+ /* 2026-12-25 (cloud runs of every game of this engine): a line that was left out does not come back while it stands, so none is let through to see how
+    the game writes (core/glyph-look.cjs) */
+ letsThrough:false,
  /* 2026-12-22 a game nobody calibrated (no seed of its own): the message layer reports every sentence with its boxes, so what it drew
     is the line, and the lines still on screen are drawn together, each on its own rows */
  uncalibrated:{/* the engine layer reports the places */placement:{calibrateThenHide:false},page:{engineRows:true,reportClear:true,rowContinues:true,lineWithoutWait:true,engineRowsFit:true,pageVerdict:true,scriptWindow:true},

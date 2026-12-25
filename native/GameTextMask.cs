@@ -163,11 +163,11 @@ public sealed class GameTextMask : IDisposable {
        }
       }
     }
-    internal static Bitmap Capture(IntPtr hwnd,int width,int height,Rectangle region,bool verify=false,CaptureSchedule.Use use=CaptureSchedule.Use.Mask,CaptureSchedule.FrameGroup group=null,bool flat=false){
+    internal static Bitmap Capture(IntPtr hwnd,int width,int height,Rectangle region,bool verify=false,CaptureSchedule.Use use=CaptureSchedule.Use.Mask,CaptureSchedule.FrameGroup group=null){
         if(width<1||height<1||width>7680||height>4320)throw new InvalidOperationException("游戏画面尺寸暂不支持局部遮字");
         using(var client=new Bitmap(width,height,PixelFormat.Format24bppRgb)){
             {
-                bool ok=verify?EvidenceCapture.Read(hwnd,client):CaptureSchedule.For(hwnd).Run(use,()=>use==CaptureSchedule.Use.Layout?GameCapture.LayoutFrame(hwnd,client,flat):GameCapture.ScheduledBlt(hwnd,client),group:group);
+                bool ok=verify?EvidenceCapture.Read(hwnd,client):CaptureSchedule.For(hwnd).Run(use,()=>use==CaptureSchedule.Use.Layout?GameCapture.LayoutFrame(hwnd,client):GameCapture.ScheduledBlt(hwnd,client),group:group);
                 if(!ok&&verify)return null;
                 if(!ok)throw new OperationCanceledException();
             }
@@ -783,37 +783,72 @@ public sealed class GameTextMask : IDisposable {
         if(read.Count==0)return new{type="layoutRows",source=source,cw=w,ch=h,rows=(object)null,reason="no text",reader=reader};
         return new{type="layoutRows",source=source,cw=w,ch=h,vertical=found.Vertical,page=found.Page||found.Continues,rows=LayoutInk.Message(read),reader=reader,device=TextDetect.Device,ms=Math.Round(clock.Elapsed.TotalMilliseconds)};
     }
-    // draw.lookFromPicture (core/glyph-look.cjs): two pictures of the window with one line of the game on it. "without": the game's text is
-    // left out now; that picture is kept. "with": it was let through again, and it is there once the line's cells differ from the kept
-    // picture and two pictures in a row agree. The answer is what GlyphLook reads off the two; no pixels leave the bridge.
-    byte[] LookWithout;Size LookSize;volatile int LookEpoch;
-    // Said from the thread that saw it, not on the window loop's next turn: until "shown" is heard the reader's letters stand on the game's
-    // own (2026-12-25, frames of a cloud run: half a second of swollen letters). For the same reason only the line's own part is copied.
-    public void Look(string id,string phase,List<Rectangle> cells,int told,IntPtr target){
+    // draw.lookFromPicture (core/glyph-look.cjs): a picture of the window with a line of the game on it, and one without. No pixels leave the bridge.
+    //   keep    whatever stands on the window now is kept: a line the game drew itself, before anything of it was hidden;
+    //   with    the game's text was let through just now: answered once it is there and has stood still, its picture kept, and the line then
+    //           watched: "left" is said when it goes off the picture (the player went on, a menu) - the next line has to be hidden from its beginning;
+    //   hold    the line has gone, its picture stays;
+    //   start   the next line, still hidden: the picture without text beside the kept one, inside the kept line's cells;
+    //   ground  how bright it is under a line that stands there hidden.
+    byte[] LookLine;Size LookSize;bool LookFound;volatile int LookEpoch;
+    // Every turn of the page has its own frames (CaptureSchedule), and this goes on over it: the line is watched until it leaves. Never a print of the
+    // window: a DirectX game shows an extra black frame for each (2026-12-25, S60: one before and one after its first line).
+    static byte[] LookPicture(IntPtr target,int width,int height,Rectangle region,bool flat){
+        var turns=CaptureSchedule.For(target);using(var client=new Bitmap(width,height,PixelFormat.Format24bppRgb)){
+            if(!turns.Run(CaptureSchedule.Use.Layout,()=>GameCapture.LookFrame(target,client,flat),group:new CaptureSchedule.FrameGroup(turns.Epoch,1)))return null;
+            using(var part=client.Clone(region,PixelFormat.Format32bppArgb))return Bytes(part);
+        }
+    }
+    public void Look(string id,string phase,List<Rectangle> cells,List<Rectangle> earlier,int told,IntPtr target){
         int epoch=++LookEpoch,width=LastWidth,height=LastHeight;
-        if(phase=="end"){LookWithout=null;if(!LayoutOn&&!LayoutBusy)LayoutEnd();return;}
+        if(phase=="end"){LookLine=null;if(!LayoutOn&&!LayoutBusy)LayoutEnd();return;}
+        if(phase=="hold")return;
         if(target==IntPtr.Zero||width<64||height<64||LayoutOn){Emit(new{type="glyphLook",id=id,phase=phase,ok=false,reason=LayoutOn?"calibrating":"no window"});return;}
         new System.Threading.Thread(delegate(){
-            string reason="no picture";object found=null;bool ok=false;
+            string reason="no picture";object found=null;int[] read=null;bool ok=false;var size=new Size(width,height);var clock=System.Diagnostics.Stopwatch.StartNew();
+            // flat: one colour from side to side can be all there is without the text (2026-12-25, S51: an opening on black)
+            var whole=new Rectangle(0,0,width,height);Func<bool,byte[]> take=flat=>LookPicture(target,width,height,whole,flat);
             try{
-                var frames=new CaptureSchedule.FrameGroup(CaptureSchedule.For(target).Epoch,16);var whole=new Rectangle(0,0,width,height);
-                if(phase=="without"){for(int tries=0;tries<4&&!ok&&epoch==LookEpoch;tries++){try{using(var picture=Capture(target,width,height,whole,false,CaptureSchedule.Use.Layout,frames,true)){LookWithout=Bytes(picture);LookSize=picture.Size;found=new{ground=GlyphLook.Ground(LookWithout,width,height,cells)};ok=true;}}catch(OperationCanceledException){System.Threading.Thread.Sleep(60);}}}
-                else if(LookWithout!=null&&LookSize==new Size(width,height)){
-                    int before=0;bool shown=false;reason="no text";
-                    var part=whole;if(cells.Count>0){part=cells[0];foreach(var c in cells)part=Rectangle.Union(part,c);part=Rectangle.Intersect(Rectangle.Inflate(part,part.Height,part.Height),whole);}if(part.Width<1||part.Height<1)part=whole;
-                    var without=CoverCrop(LookWithout,width,part);var at=cells.ConvertAll(c=>new Rectangle(c.X-part.X,c.Y-part.Y,c.Width,c.Height));
-                    bool flat=GlyphLook.Flat(LookWithout,width,height);var clock=System.Diagnostics.Stopwatch.StartNew();
-                    while(clock.ElapsedMilliseconds<900&&epoch==LookEpoch){
-                        System.Threading.Thread.Sleep(8);byte[] px;try{using(var picture=Capture(target,width,height,part,false,CaptureSchedule.Use.Layout,frames))px=Bytes(picture);}catch(OperationCanceledException){continue;}
-                        if(flat&&!GlyphLook.Around(without,px,part.Width,part.Height))continue;
-                        /* the game's text is back: the reader's own letters step aside until it is measured */
-                        if(!shown&&GlyphLook.Drawn(without,px,part.Width,part.Height,at)&&epoch==LookEpoch){shown=true;Emit(new{type="glyphLook",id=id,phase="shown",ok=true});}
-                        var look=GlyphLook.Read(without,px,part.Width,part.Height,at,told);int now=look==null?0:look.Changed;
-                        if(now>0&&Math.Abs(now-before)*50<=now){ok=true;found=new{fill=look.Fill,top=look.Top,bottom=look.Bottom,edge=look.Edge,around=look.Around,below=look.Below,stemX=look.StemX,stemY=look.StemY,em=look.Em,ground=look.Ground,inks=look.Inks,changed=look.Changed,filled=look.Filled};break;}
-                        before=now;}
+                if(phase=="keep"){var px=take(false);if(px!=null&&epoch==LookEpoch){LookLine=px;LookSize=size;LookFound=true;ok=true;}}
+                else if(phase=="ground"){var px=take(true);if(px!=null){found=new{ground=GlyphLook.Ground(px,width,height,cells)};ok=true;}}
+                else if(phase=="start"){
+                    var line=LookLine;if(line==null||LookSize!=size)reason="no line kept";
+                    else while(!ok&&epoch==LookEpoch&&clock.ElapsedMilliseconds<300){
+                        var px=take(true);if(px==null){System.Threading.Thread.Sleep(20);continue;}
+                        if(read==null&&earlier.Count>0&&GlyphLook.Same(px,line,width,height,earlier)){var old=GlyphLook.Read(px,line,width,height,earlier,-1);if(old!=null)read=old.Fill;}
+                        if(!GlyphLook.Same(px,line,width,height,cells)){reason="another scene";if(LookFound)break;System.Threading.Thread.Sleep(30);continue;} // a picture from before the first line: nobody said a line was on it
+                        var look=GlyphLook.Read(px,line,width,height,cells,told);if(look==null){reason="no text";System.Threading.Thread.Sleep(30);continue;}
+                        ok=true;found=new{fill=look.Fill,top=look.Top,bottom=look.Bottom,edge=look.Edge,around=look.Around,below=look.Below,stemX=look.StemX,stemY=look.StemY,em=look.Em,ground=look.Ground,inks=look.Inks,changed=look.Changed,filled=look.Filled};
+                    }
+                }
+                else if(phase=="with"&&cells.Count>0){
+                    var part=cells[0];foreach(var c in cells)part=Rectangle.Union(part,c);part=Rectangle.Intersect(part,whole);if(part.Width<1||part.Height<1)part=whole;
+                    var at=cells.ConvertAll(c=>new Rectangle(c.X-part.X,c.Y-part.Y,c.Width,c.Height));int pw=part.Width,ph=part.Height;
+                    byte[] first=null,was=null,all=null;long there=-1,still=0;List<int> letters=null;
+                    while(epoch==LookEpoch&&clock.ElapsedMilliseconds<4500){
+                        var px=take(there<0);if(px==null){if(first==null&&clock.ElapsedMilliseconds>1500)break;System.Threading.Thread.Sleep(20);continue;}
+                        var now=CoverCrop(px,width,part);if(first==null){first=now;reason="no text";}long t=clock.ElapsedMilliseconds;
+                        // the first picture can be from before the text came back or have it already
+                        if(there<0){if(GlyphLook.Drawn(first,now,pw,ph,at)||t>700&&GlyphLook.Letters(now,null,pw,ph,at)!=null)there=t;else if(t>900)break;}
+                        else{
+                            if(was==null||!GlyphLook.Still(was,now,pw,ph,at))still=t;
+                            if(t-there>=400&&t-still>=200||t>4000){all=px;letters=GlyphLook.Letters(now,first,pw,ph,at);was=now;break;}
+                        }
+                        was=now;System.Threading.Thread.Sleep(50);
+                    }
+                    if(all!=null&&epoch==LookEpoch){
+                        LookLine=all;LookSize=size;LookFound=false;Emit(new{type="glyphLook",id=id,phase=phase,ok=true});
+                        for(int turn=1;epoch==LookEpoch&&letters!=null;turn++){
+                            // a long line goes on being typed after its first row: twice a second the kept picture is the newest one with that row unchanged
+                            System.Threading.Thread.Sleep(50);bool renew=turn%10==0;var now=LookPicture(target,width,height,renew?whole:part,true);if(now==null)continue;
+                            if(renew){var px=now;now=CoverCrop(px,width,part);if(epoch==LookEpoch&&GlyphLook.Still(was,now,pw,ph,at))LookLine=px;}
+                            if(epoch==LookEpoch&&GlyphLook.Left(was,now,letters)){Emit(new{type="glyphLook",id=id,phase="left",ok=true});break;}
+                        }
+                        return;
+                    }
                 }
             }catch(Exception error){reason=error.GetType().Name;}
-            if(epoch==LookEpoch)Emit(ok?(object)new{type="glyphLook",id=id,phase=phase,ok=true,look=found}:new{type="glyphLook",id=id,phase=phase,ok=false,reason=reason});
+            if(epoch==LookEpoch)Emit(new{type="glyphLook",id=id,phase=phase,ok=ok,look=found,earlier=read,reason=ok?"":reason});
         }){IsBackground=true}.Start();
     }
     static Rectangle TextUnion(List<Rectangle> rows){var u=rows[0];foreach(var r in rows)u=Rectangle.Union(u,r);return u;
