@@ -291,10 +291,9 @@ test('悬浮框、按住快进、有种子的游戏都不看',async t=>{
  await later(60);for(const g of [cover,skip]){assert.deepEqual(g.asked,[]);assert.deepEqual(g.text,[]);}
  for(const engine of ['softpal','livemaker','nexas','unity','kirikiri'])assert.equal(L.wanted({profile:require('./helpers/kirikiri-seeded.cjs').seededInput({engine})}),false,engine);
  for(const engine of ['tyrano','rpgmaker'])assert.equal(L.wanted({profile:Profiles.profileFor({engine})}),false,engine+' tells the look itself');
- /* 在录像上一句句看过、没有重画、没有空句、没有错颜色，才在引擎文件里打开；别的一个都不量 */
- const ON=['advhd','artemis','horkeye','majiro'];
+ /* 在录像上一句句看过、没有重画、没有空句、没有错颜色、也没有把整句留给游戏，才在引擎文件里打开；现在一个都没有（2026-12-26 Artemis、Majiro 有一句原文露着、点不了词） */
  for(const engine of [...require('node:fs').readdirSync(require('node:path').join(__dirname,'../core/profiles/engines')).map(f=>f.replace(/\.cjs$/,'')),'unknown'])
-  assert.equal(L.wanted({profile:Profiles.profileFor({engine,exe:'game.exe'})}),ON.includes(engine),engine);
+  assert.equal(L.wanted({profile:Profiles.profileFor({engine,exe:'game.exe'})}),false,engine);
 });
 
 /* S60 NeXAS，整屏一页，每个人物一种颜色，读过的句子暗一半：a0a0f0 的那句读过后是 505078，f0f0f0 的是 787878（云端画面上量到的）。
