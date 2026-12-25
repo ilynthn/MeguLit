@@ -41,7 +41,9 @@ class GdiRedrawReplay {
         bridge.GetField("GameWindow", Fields).SetValue(null, window);
         var capture = new StringWriter();
         bridge.GetField("OutTarget", Fields).SetValue(null, capture);
-        var output = bridge.GetMethod("OnOutput", Fields);
+        // the text host's own; the other one takes a line read off the hook itself
+        var output = bridge.GetMethod("OnOutput", Fields, null,
+            new[] {typeof(string), typeof(string), typeof(HookBridge.ThreadParam), typeof(string)}, null);
         Action<string> draw = text => output.Invoke(null, new object[] {code, name, stream, text});
         const string first = "今日は図書館へ行きます。", next = "明日は海に出かけます。";
         const string multiline = "風がやんだ。\n船が見えた。";
