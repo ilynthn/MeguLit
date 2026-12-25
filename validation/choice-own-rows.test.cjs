@@ -114,6 +114,21 @@ test('two options side by side without a box: no translation lies on the other o
  }finally{await browser.close();}
 });
 
+/* #2203: boxes OCR read, their upper edge the ink's: the readings lay on the upper half of the kanji */
+test('options OCR found: a reading ends above the glyphs, as for options the engine places',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async()=>{
+ const at=[[388,86,871,113],[386,197,1020,224]],words=['何かが、女の子たちを肉の塊に変えている。','流れてきた血に身体を半分浸したまま、じっと息を殺す。'],browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{
+  const page=await browser.newPage({viewport:{width:1280,height:720}});
+  await page.setContent('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>window.__megulitTranslateRequest=()=>{};window.MeguLitProfile={get:(k,d)=>k==="draw.placedRubyFit"?true:d};window.__megulitChinese={galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:1280,clientHeight:720}),galPreferences:()=>({}),rubyAnnotations:t=>[{start:0,end:1,reading:t[0]==="何"?"なに":"なが"}]};</script></body>');
+  await page.addScriptTag({content:fs.readFileSync(path.join(__dirname,'..','web','reader','modules','choice-overlay.js'),'utf8')});
+  const out=await page.evaluate(async([at,words])=>{window.__megulitChinese.choiceOverlay.accept({sw:1280,sh:720,items:words.map((text,i)=>({text,x0:at[i][0],y0:at[i][1],x1:at[i][2],y1:at[i][3]}))});
+   for(let i=0;i<6;i++)await new Promise(r=>requestAnimationFrame(r));
+   return [...document.querySelectorAll('.megulit-choice-jp rt')].map(rt=>{const r=rt.getBoundingClientRect(),size=parseFloat(getComputedStyle(rt).fontSize);return {size,bottom:(r.top+r.bottom+size)/2};});},[at,words]);
+  const seen=JSON.stringify(out);assert.equal(out.length,2,seen);
+  out.forEach((r,i)=>{assert.ok(r.size>=8,seen);assert.ok(r.bottom<=at[i][1]+3,'above the ink '+seen);assert.ok(r.bottom>=at[i][1]-12,'and next to it '+seen);});
+ }finally{await browser.close();}
+});
+
 /* 2026-12-25 (cloud run) pale yellow translations on a cream wall could hardly be read. How bright the picture is under a translation picks its
    ink; an option read with a doubtful letter shows no reading, its translation stays */
 test('a translation on a light ground is dark with a light rim, on a dark ground as before; a colour the user picked stays; no reading for a doubtful option',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async()=>{

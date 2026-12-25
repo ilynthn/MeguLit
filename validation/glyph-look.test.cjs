@@ -182,6 +182,14 @@ test('换一个颜色的人说话：字号、描边、粗细都不变，颜色�
  for(const [n,color,text] of [[3,'ffa0a0f0','先輩今日雨降るそうですよ'],[4,'fff08070','本当早起損気分今日最悪']]){say(g,n,text,color);await later(60);assert.equal(String(g.line().color).replace('#',''),color.slice(2));assert.match(g.line().look,/^o:0\.038/);assert.equal(/k:[\d.]+/.exec(g.line().look)?.[0],tall);}
  assert.equal(g.text.length,shown);
 });
+/* 2026-12-26: a vertical page of 20 px letters. What is measured above and below a letter there is the letters before and after it */
+test('竖排的字：上下紧挨着别的字，量出来的字高不算数，字号还用游戏的',t=>{
+ for(const vertical of [false,true]){
+  const g=rig(t,Profiles.profileFor({engine:'unknown',exe:'game.exe'})),page=(line,text)=>g.hook.charRects(formatChars({engine:'n2system',line,hidden:true,sw:1024,sh:576,rects:[...text].map((_,i)=>vertical?[545,75+i*20,20,20]:[100+i*20,75,20,20]),text,...(vertical?{vertical}:{})}));
+  page(1,LINE);stands(g);page(2,NEXT);compared(g,{...MEASURED,stemX:2.2,em:20,inks:[...LINE].map(()=>[17,25])});
+  assert.match(g.line().look,/w:0\.11/);assert.equal(/;k:/.test(g.line().look),!vertical,vertical?'a column':'a row');
+ }
+});
 test('学习模式打开时那句已经在屏幕上：藏之前先留一张，藏好直接换成我们的，不再放出来',async t=>{
  const g=rig(t);L.ready(g.hook);assert.deepEqual(g.asked.map(m=>m.phase),['keep']);g.hook.lookAnswer({id:g.asked[0].id,phase:'keep',ok:true});
  say(g,1,LINE);compared(g,MEASURED);assert.deepEqual(g.text,['ours aside','ours']);assert.equal(g.first[0].text,LINE);assert.match(g.first[0].look,/^o:0\.038/);

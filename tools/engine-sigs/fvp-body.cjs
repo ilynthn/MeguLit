@@ -41,7 +41,7 @@ function find({va,mem,text,textSize}){
  if(!['Turn','Depth','Scale','Middle','Place','Screen'].every(p=>within(f.sprite,SPRITE_BYTES,p)))return no('another way to the screen');
  if(!pattern('Charset'))return no('not a Shift-JIS font');
  /* optional: how a loaded save reads its backlog back */
- {const c=compiled('LogLoad'),rx=new RegExp(c.src,'g'),hits=[...latin.matchAll(rx)];r.logLoad=0;if(hits.length===1){const a=text+hits[0].index,to=(u32(hits[0][1])+a+c.names[0].at+4)>>>0;if(code(to)){need(a,c.length);r.logLoad=to;}}}
+ r.logLoad=0;for(const name of ['LogLoad','LogLoadOld']){const c=compiled(name),rx=new RegExp(c.src,'g'),hits=[...latin.matchAll(rx)];if(!r.logLoad&&hits.length===1){const a=text+hits[0].index,to=(u32(hits[0][1])+a+c.names[0].at+4)>>>0;if(code(to)){need(a,c.length);r.logLoad=to;}}}
  r.ok=true;return r;
 }
 const describe=r=>r.ok?{ok:true,fields:Object.fromEntries(FIELDS.map(k=>[k,r.fields[k]])),logLoad:r.logLoad}:{ok:false,why:r.why};

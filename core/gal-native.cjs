@@ -524,7 +524,7 @@ class GalNative {
     if(m.bound===false||m.type==='gameClosed'){this.hooks.pageOver=false;this.backlogObserver=null;this.recoverHiddenScene=false;}
     if(m.type==='bound'||m.bound===false){
       clearTimeout(this.artScanTimer);
-      this.visualFlags={};this.visualPaused=this.visualCovered=false;this.visualPage=null;this.engineWindow=undefined;
+      this.visualFlags={};this.visualPaused=this.visualCovered=this.gpuBoxAway=false;this.visualPage=null;this.engineWindow=undefined;
       if(this.controller)this.controller.lastVisualLine=null;
       this.lastCaptureLine=null;boundary=m.bound===true;
     }
@@ -551,10 +551,15 @@ class GalNative {
       // authoritative; use advance input only on a picture-only page.
       boundary=m.complete===true&&!this.hooks.lastSource;
     }
+    /* the line is shown again on another word than the scene probe's own (its messages carry inputAt): the engine put the page back.
+       The probe is told, or it waits on for the picture and drops the player's next input: the backlog then opened under the line and the
+       options (2026-12-25, Light.vn; every engine that says when its page is back) */
+    if(m.visible===true&&m.type==='dialogScene'&&m.inputAt===undefined&&(flags.dialogScene||flags.dialogBox))this.send({type:'dialogSceneBack',scene:this.sceneTold||0});
     if(m.type==='hookDialog'||m.type==='dialogScene'){
       if(typeof m.visible==='boolean'){
         boundary=m.visible&&(flags[m.type]===true||m.type==='dialogScene'&&flags.dialogBox);
         flags[m.type]=!m.visible;
+        if(m.type==='hookDialog'&&m.engine==='gpu')this.gpuBoxAway=!m.visible;
         /* a page the player opened stands over the line (page.coveredByPage): the lines it draws again are not read (core/hook-native.cjs) */
         if(m.type==='dialogScene'){
           const stands=this.hooks.pageCovers?.()===true;
@@ -605,8 +610,10 @@ class GalNative {
     const lineStands=skip&&!flags.skip&&!flags.burst&&(require('./engine-body.cjs').standing(this.hooks)||this.placement?.enginePage?.()===true);
     const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox||flags.fullscreenMenu);
     /* the engine says that its text window is away (core/engine-body.cjs textWindow), whatever else is on the screen: a backlog that writes two
-       names in a row passed for a group of options, and the return of the line for a new scene */
-    const covered=this.hooks?.engineBodyAway!==undefined||this.engineWindow===false;
+       names in a row passed for a group of options, and the return of the line for a new scene.
+       2026-12-25 (an OpenGL novel, back to the title and on from there): the GPU layer says so too (hide.gpuFollowText). The page that came
+       back was compared with the title and taken for a page of the game over the line, and the sentence after it was not read */
+    const covered=this.hooks?.engineBodyAway!==undefined||this.engineWindow===false||this.gpuBoxAway===true;
     /* the scene or the text window went, and options may be what came: the look for them keeps getting pictures (core/choice-look.cjs), except
        under a page of the game the player opened. 2026-12-25 (素晴らしき日々, a save loaded right at its options from the title screen): the way
        from the title to the load page was a new scene, no line ever ended it, and the options were never looked at */

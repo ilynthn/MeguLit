@@ -26,6 +26,7 @@ int wmain(int argc, wchar_t **argv) {
  const char face[] = "\x82\x6c\x82\x72\x20\x96\xbe\x92\xa9";
  HFONT font = CreateFontA(-28, 0, 0, 0, 700, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, 0, 0, face);
  HDC dc = CreateCompatibleDC(NULL); SelectObject(dc, font);
+ wchar_t used[LF_FACESIZE] = {}; GetTextFaceW(dc, LF_FACESIZE, used); char usedName[200] = {}; WideCharToMultiByte(CP_UTF8, 0, used, -1, usedName, sizeof usedName, NULL, NULL);
  const wchar_t *text = L"吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。";
  MAT2 m = {{0, 1}, {0, 0}, {0, 0}, {0, 1}}; GLYPHMETRICS gm;
  for (const wchar_t *c = text; *c; c++) GetGlyphOutlineW(dc, *c, GGO_GRAY8_BITMAP, &gm, 0, NULL, &m);
@@ -33,6 +34,9 @@ int wmain(int argc, wchar_t **argv) {
  Sleep(3500);
  printf("%s", Got.c_str());
  bool ok = Got.find("ToMe_FONT src=gdi size=28 weight=700") != std::string::npos && Got.find("face=\xef\xbc\xad\xef\xbc\xb3 \xe6\x98\x8e\xe6\x9c\x9d") != std::string::npos && Got.find("ToMe_FONTFILE kind=mem path=") != std::string::npos && mem;
+ // whatever the name in the LOGFONT, the line follows the screen: misread by the system code page, the name finds no font
+ const bool itself = !wcscmp(used, L"MS Mincho") || !wcscmp(used, L"\xff2d\xff33 \x660e\x671d"), told = Got.find("\xe6\x98\x8e\xe6\x9c\x9d\tdrawn=" + std::string(usedName) + "\n") != std::string::npos;
+ printf("name in Shift-JIS: %s (%s)\n", told != itself ? "ok" : "FAIL", usedName); ok = ok && told != itself;
  // the face this machine has not: more text, so it leads
  HFONT gone = CreateFontW(-36, 0, 0, 0, 700, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, 0, 0, L"MeguLit Missing Mincho"); SelectObject(dc, gone);
  for (int i = 0; i < 3; i++) for (const wchar_t *c = text; *c; c++) GetGlyphOutlineW(dc, *c, GGO_GRAY8_BITMAP, &gm, 0, NULL, &m);

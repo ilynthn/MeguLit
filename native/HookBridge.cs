@@ -1093,7 +1093,7 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
   // A remembered JIT address can be recycled by another title. Wait for
   // OnCreate to report the real reader, title and current write permission.
   if(LiveGuestStream(code)){AnnounceGuest(address,code);return;}
-    try{ThreadParam tp;string name;if(Resume!=null&&code!=null&&code.StartsWith("E")&&Convert.ToString(Resume["code"])==code&&(Convert.ToString(Resume["addr"])==address.ToString("x")||FromMemory&&!KnownIsland&&MagesAddress==0/* E520: the same hook code inserted at another address (module relocated, game updated in place) is the same hook: the address the code resolved to now is used */)){tp=new ThreadParam{processId=pid,addr=address,ctx=Convert.ToUInt64(Convert.ToString(Resume["ctx"]),16),ctx2=Convert.ToUInt64(Convert.ToString(Resume["ctx2"]),16)};name=Convert.ToString(Resume["name"]);BeginResumeSelection();{int resumeRole=EmbedTextPolicy.Role(true,tp.ctx2);if(!EmbedTextPolicy.Writable(resumeRole)||Unsafe(name,resumeRole))return;}}
+    try{ThreadParam tp;string name;if(Resume!=null&&code!=null&&code.StartsWith("E")&&Convert.ToString(Resume["code"])==code&&(Convert.ToString(Resume["addr"])==address.ToString("x")||FromMemory&&!KnownIsland&&MagesAddress==0/* E520: the same hook code inserted at another address (module relocated, game updated in place) is the same hook: the address the code resolved to now is used */)){tp=new ThreadParam{processId=pid,addr=address,ctx=Convert.ToUInt64(Convert.ToString(Resume["ctx"]),16),ctx2=Convert.ToUInt64(Convert.ToString(Resume["ctx2"]),16)};name=Convert.ToString(Resume["name"]);BeginResumeSelection();/* 2026-12-26 (KEMCO on Unity: the save list's text setter, remembered from an earlier launch, was the dialogue again although the profile already named it) a remembered stream is an automatic choice too */if(AutoSelectSkipped(name))return;{int resumeRole=EmbedTextPolicy.Role(true,tp.ctx2);if(!EmbedTextPolicy.Writable(resumeRole)||Unsafe(name,resumeRole))return;}}
    // Upstream EmbedBGI2 sets ctx=0 and ctx2=ScenarioRole (1).
    // Pre-arm this verified dialogue role only; names (2) remain untouched.
    else if(Resume==null&&Selected==""&&TryIslandThread(KnownIsland,pid,address,code,out tp)){name="EmbedToMeCS2_DrawPreserve";Emit(new{type="hookEngineFeature",framework="cs2"});}
@@ -2952,6 +2952,11 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
    foreach(string one in new[]{"夜が明けても雨は降りつづいた。","「傘を持っていったほうがいい」","彼は黙ってうなずいて外へ出た。"}){OnOutput(tipCode,"Artemis",tips,one);lock(Gate){DialogueRival hit;if(DialogueRivals.TryGetValue(tips.Key(),out hit))hit.at=DateTime.MinValue;}}
    if(Selected!=tips.Key())return fail("the story goes on beside the closed backlog, and the stream that tells it is not taken");
    UnityLinesInfo("ToMe_UNITYLINE off");ApplyProfile(new Dictionary<string,object>{{"autoSelectSkip",new List<object>{"^Artemis$"}}});Select(b.Key());
+   /* the stream remembered from the last launch comes back, unless the list names it */
+   foreach(string list in new[]{"^String:","^TMP_Text:"}){
+    ApplyProfile(new Dictionary<string,object>{{"autoSelectSkip",new List<object>{list}}});lock(Gate){Selected="";ManualPick=false;}
+    Resume=new Dictionary<string,object>{{"code",T},{"addr",b.addr.ToString("x")},{"ctx",b.ctx.ToString("x")},{"ctx2","0"},{"name",TN}};OnInsert(42,b.addr,T);
+    if(Selected!=(list=="^String:"?b.Key():""))return fail("the remembered stream, list "+list);}
    /* a stream the user picked stays whatever the list says */
    ManualPick=true;Select(a.Key());ApplyProfile(new Dictionary<string,object>{{"autoSelectSkip",new List<object>{"^String:"}}});if(Selected!=a.Key())return fail("a manual pick stays");
    const string rl="HA14:-14@15B00:RealLive.exe";

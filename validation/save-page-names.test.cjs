@@ -31,6 +31,22 @@ test('文字窗口收着时出现过选项，选项没了：那句台词不跟�
  g.wait(1500);g.options([],[NAME,OTHER]);assert.deepEqual(g.seen,{reader:false,line:false});
  g.feed('window=1');g.wait(300);assert.equal(g.seen.line,true);
 });
+/* #2203 实机：回想列表的三行被当成选项，阅读层回来给它们标注音，压在字上；再往上翻，当前句盖到了列表上 */
+test('游戏的回想：读过的几行不是选项，往上翻到没读过的也不是；关掉回想那句回来，之后真的选项照样认',t=>{
+ const g=play(t),PAST=['何かが、女の子たちを肉の塊に変えている。','狩人が自分を見逃してくれる幸運を祈りながら。'];
+ for(const [n,text] of [...PAST,'そのうちの何人か……'].entries()){g.wait(3000);g.h.deliverSource(text,'live');assert.ok(g.h.lastSource,n);}
+ g.wait(3000);g.feed('window=0');g.wait(1400);
+ g.options([...PAST,OTHER]);assert.equal(g.h.state.hookChoices??null,null);assert.equal(g.seen.reader,false,'列表上什么都不画');
+ g.wait(5000);g.options([NAME,OTHER]);assert.equal(g.seen.reader,false,'翻上去还是回想');
+ g.wait(1500);g.options([],[NAME,OTHER]);assert.equal(g.seen.reader,false);
+ g.feed('window=1');g.wait(300);assert.equal(g.seen.line,true,'关掉回想，那句回来');
+ g.feed('window=0');g.wait(1400);g.options([NAME,OTHER]);assert.ok(g.h.state.hookChoices,'下一次窗口收起时的选项不受影响');
+});
+test('翻到最新一页时列表里就有当前这句：一行也认得出是回想；窗口还在时，和读过的话一样的选项还是选项',t=>{
+ const g=play(t);g.h.deliverSource('そのうちの何人か……','live');g.wait(3000);
+ g.options(['そのうちの何人か……',OTHER]);assert.ok(g.h.state.hookChoices);
+ g.h.clearChoices('test');g.im.choices(false);g.feed('window=0');g.wait(1400);g.options(['そのうちの何人か……',OTHER]);assert.equal(g.seen.reader,false);
+});
 test('窗口还在时，台词里说到日期不影响选项',t=>{
  const g=play(t);g.h.auxText({text:'2026/12/25の記録',sourceName:'TextOutA'});g.options([NAME,OTHER]);assert.ok(g.h.state.hookChoices);assert.equal(g.seen.line,true);
 });

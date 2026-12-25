@@ -18,6 +18,8 @@ static const char LogGet[] = "83 f9 01 75 ?? 8b cf e8 ?? ?? ?? ?? 8d b4 86 ?? ??
 // a save is loaded: its hundred backlog rows are read back, right before the text slots are filled and drawn again. Not every build has to
 // have it: without it only what is printed is known (Optional)
 static const char LogLoad[] = "51 8b 8e ?? ?? ?? ?? 03 cf e8 {>logLoad} 83 c7 0c 81 ff b0 04 00 00 7c";
+// the same loop of an older compiler, which hands the save over last (2026-12-26: a loaded save showed the game's own line until the next one)
+static const char LogLoadOld[] = "8b 8e ?? ?? ?? ?? 56 03 cf e8 {>logLoad} 83 c7 0c 81 ff b0 04 00 00 7c";
 // TextPrint: the text is put behind the slot's words, then laid out from the first
 static const char Print[] = "56 8b cd e8 {>append}";
 static const char Append[] = "83 ec 0c 55 56 57 8b f9 8d 44 24 0c 8d b7 ?? ?? ?? ?? 50 8b ce 89 7c 24 18 c7 44 24 10 01 00 00 00 e8";
@@ -88,7 +90,7 @@ inline Result FindAll(const Image &m) {
   if (!Find(m, Node, &r.f, &where) || !at(r.f.get("sprite"), Sprite)) return no("another scene");
   for (const char *p : {Turn, Depth, Scale, Middle, Place, Screen}) if (!in(r.f.get("sprite"), SpriteBytes, p)) return no("another way to the screen");
   if (!Find(m, Charset, &r.f, &where)) return no("not a Shift-JIS font");
-  { Fields own; if (Find(m, LogLoad, &own, &where) && m.code(own.get("logLoad"))) r.logLoad = own.get("logLoad"); }
+  for (const char *p : {LogLoad, LogLoadOld}) { Fields own; if (!r.logLoad && Find(m, p, &own, &where) && m.code(own.get("logLoad"))) r.logLoad = own.get("logLoad"); }
   r.ok = true; return r;
 }
 }

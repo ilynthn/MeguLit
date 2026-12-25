@@ -717,6 +717,7 @@ static void Command(const std::string &line) {
   RecordGpu([&](GpuReplay::Tape &t) { return t.Line(w, now); });
   Learner.Line(w, now); Trace.Line(Learner.seq, now);
  }
+ else if (line == "AGAIN") { Guard g; Learner.again = true; }
  else if (line == "OFF") {
   Guard g;
 #ifdef _M_IX86

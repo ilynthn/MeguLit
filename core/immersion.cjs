@@ -18,6 +18,8 @@
    the Alt+T menu changes focus, z-order and the picture the probes read, and each earlier fix closed only the one probe
    that had just misread it. */
 const FACT=new Set(['engine','hook','line','choices','config','bind','input','return']),SETTLE=500,RETURN=2500;
+/* the engine's own word that it draws the line again (core/engine-body.cjs, page typed also core/hook-native.cjs and core/rpgm-source.cjs) */
+const ENGINE_BACK=/^scene page (?:put back|typed)$/;
 class Immersion{
  constructor(emit,now=Date.now){this.emit=emit;this.now=now;this.thawAt=0;this.deferred={};this.visible=true;this.pending=null;this.enabled=false;this.mode='hook';this.target='';this.markerPresent=false;this.resetLine();}
  // markerPresent mirrors the screen and is kept: the native side reports only changes, and a new line's marker is
@@ -118,7 +120,12 @@ class Immersion{
   if(this.skipAt==null)this.set(true,'','cover');
  }
  scene(visible,why='scene',recover=false){
-  if(!this.enabled||typeof visible!=='boolean')return;
+  if(typeof visible!=='boolean')return;
+  /* 2026-12-26 (Light.vn, cloud runs: at the options, a right click put the text window away and the next one brought it back). The line was cleared, so
+     the reader stayed for the options alone, and the picture's word for a scene does not end that; the engine's does, or the box stands empty.
+     It ends the text window's hide as well, whatever the immersion switch says: the scene probe is told and says no more of it */
+  const engine=visible&&ENGINE_BACK.test(why);
+  if(!this.enabled&&!(engine&&(this.windowHidden||this.choiceOnly)))return;
   if(this.frozen())return this.refuse('scene',visible,why);
   if(this.isFlow()){if(this.sceneHidden){this.sceneHidden=false;if(this.skipAt==null)this.set(true,'','scene');}return;}
   // The marker disappeared on the way into the menu. Its old timeout
@@ -126,7 +133,7 @@ class Immersion{
   if(recover&&visible&&this.sceneHidden){this.markerSeen=false;this.markerGoneAt=0;this.drawnAt=0;}
   this.sceneHidden=!visible;this.sceneLost=false;this.sceneAt=this.now();
   if(!visible){this.pending=null;this.resumeAt=0;this.set(false,why,'scene');}
-  else if(this.skipAt==null)this.set(true,'','scene');
+  else{if(engine)this.windowHidden=false;if(this.skipAt==null)this.set(true,'',engine?'engine':'scene');}
  }
  /* E323: a flow page (WoH) has no dialogue box; the box probes (auto box, scene) hid and showed the layer at random there. */
  source(text,engine,origin){

@@ -270,7 +270,8 @@ function measured(h, s, m) {
   const chars = own || sameLine(kept.text, of.text) ? charsOf(of, kept.text) : [], n = Math.min(chars.length, cells.length), said = chars.slice(0, n).join('');
   /* one height for the whole game, the first one: measured anew with each colour it came out a few per cent apart, and the letters changed size with
      the speaker (2026-12-25, S60: 31 px and 33 px in one scene) */
-  const settled = tallIn(s.looks) || height(said, m.look.inks?.slice(0, n), cells.slice(0, n)); if (settled) look.tall = settled;
+  /* in a column the letters before and after a letter stand where its height is measured (2026-12-26: 20 px letters came out 25 high) */
+  const settled = tallIn(s.looks) || of.vertical !== true && height(said, m.look.inks?.slice(0, n), cells.slice(0, n)); if (settled) look.tall = settled;
   keep(h, s, key, !own || readable(said) ? look : {...look, few: true});
 }
 function keep(h, s, key, look) { s.looks = {...s.looks, [key]: look}; if (look.few) return; try { h.lookStorage?.save?.(s.looks); } catch {} h.lookKept?.(); }
