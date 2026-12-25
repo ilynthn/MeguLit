@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Web.Script.Serialization;
@@ -95,10 +96,11 @@ static class LayoutRowsReplay {
     This program, copied beside itself under the helper's name, stands in for it. */
  static string Beside(string name){return System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name);}
  static void Note(string what){System.IO.File.AppendAllText(Beside("helper.log"),what+"\n");}
- static int Helper(string[] args){Note("start");
+ static int Helper(string[] args){Note("start");bool none=Array.IndexOf(args,"--borderless")>=0&&System.IO.File.Exists(Beside("border"));
   if(Array.IndexOf(args,"--session")>=0){Thread.Sleep(600);
    using(var input=new System.IO.BinaryReader(Console.OpenStandardInput()))using(var output=new System.IO.BinaryWriter(Console.OpenStandardOutput())){
     try{for(;;){input.ReadInt64();int w=input.ReadInt32(),h=input.ReadInt32();
+     if(none){output.Write(-1L);output.Write(0);output.Write(0);output.Flush();continue;}
      using(var shot=new Bitmap(Beside("flip.png"))){var data=shot.LockBits(new Rectangle(0,0,w,h),ImageLockMode.ReadOnly,PixelFormat.Format32bppRgb);var px=new byte[w*h*4];
       System.Runtime.InteropServices.Marshal.Copy(data.Scan0,px,0,px.Length);shot.UnlockBits(data);output.Write(1L);output.Write(w);output.Write(h);output.Write(px);output.Flush();}}}
     catch(System.IO.EndOfStreamException){}}
@@ -122,13 +124,42 @@ static class LayoutRowsReplay {
    for(var end=DateTime.UtcNow.AddSeconds(5);DateTime.UtcNow<end&&!System.IO.File.ReadAllText(Beside("helper.log")).Contains("end");)Thread.Sleep(50);
    Console.WriteLine("HELPER "+Json.Serialize(new{during=log.Trim().Split('\n'),after=System.IO.File.ReadAllText(Beside("helper.log")).Trim().Split('\n')}));}
  }
+ /* ASKED: a window of the same kind, a line of a game that names no pages of its own, and the game's question over it after Escape; then gone again.
+    Through the bridge's own look at the window (ObserveWindow), as each of its rounds takes it. */
+ static object Bridge(string name,object value=null,bool set=false){var f=typeof(GalWindowBridge).GetField(name,BindingFlags.NonPublic|BindingFlags.Public|BindingFlags.Static);if(set)f.SetValue(null,value);return f.GetValue(null);}
+ static void Asked(string[] line){
+  using(var picture=Scene(false))using(var form=new Quiet{ClientSize=new Size(W,H),FormBorderStyle=FormBorderStyle.None,ShowInTaskbar=false,BackColor=Color.Black}){
+   boxes.Clear();Draw(picture,line,170,545,44);picture.Save(Beside("flip.png"),ImageFormat.Png);
+   form.Show();form.Update();Application.DoEvents();
+   using(var none=new Bitmap(W,H,PixelFormat.Format32bppArgb))GameCapture.BltOnly(form.Handle,none);
+   var windows=(System.Collections.IDictionary)typeof(GameCapture).GetField("Choices",BindingFlags.NonPublic|BindingFlags.Static).GetValue(null);
+   var known=windows[form.Handle];known.GetType().GetField("Blind").SetValue(known,true); /* no foreground on this desktop to see it by */
+   var schedule=CaptureSchedule.For(form.Handle);schedule.Bind();schedule.Activity(false);
+   Bridge("OutWriter",new Thread(delegate(){}),true);Bridge("Schedule",schedule,true);Bridge("ScenePages",true,true);
+   var scene=(GameSceneProbe)Bridge("Scene");var said=(System.Collections.Concurrent.ConcurrentQueue<string>)Bridge("OutQueue");
+   var look=typeof(GalWindowBridge).GetMethod("ObserveWindow",BindingFlags.NonPublic|BindingFlags.Static);
+   var input=typeof(GalWindowBridge).GetMethod("SceneInput",BindingFlags.NonPublic|BindingFlags.Static,null,new[]{typeof(DateTime),typeof(bool)},null);
+   Func<double,string,double> until=(seconds,word)=>{var from=DateTime.UtcNow;for(;(DateTime.UtcNow-from).TotalSeconds<seconds;Thread.Sleep(30)){look.Invoke(null,new object[]{form.Handle,W,H});Application.DoEvents();string m;
+     while(said.TryDequeue(out m))if(word!=null&&m.Contains("\"dialogScene\"")&&m.Contains(word))return (DateTime.UtcNow-from).TotalMilliseconds;}return -1;};
+   lock(scene){scene.ClickPages=true;scene.Line();}
+   until(4,null);
+   using(var asked=new Bitmap(picture)){using(var g=Graphics.FromImage(asked))using(var blue=new SolidBrush(Color.FromArgb(0,80,240)))using(var dim=new SolidBrush(Color.FromArgb(150,0,0,0))){g.FillRectangle(dim,0,0,W,H);g.FillRectangle(blue,W/4,H/5,W/2,H*7/10);}asked.Save(Beside("flip.png"),ImageFormat.Png);}
+   input.Invoke(null,new object[]{DateTime.UtcNow,true});double hidden=until(6,"\"visible\":false");
+   schedule.Activity(true,false,true);picture.Save(Beside("flip.png"),ImageFormat.Png);
+   input.Invoke(null,new object[]{DateTime.UtcNow,true});double back=until(6,"\"visible\":true");
+   Console.WriteLine("ASKED "+Json.Serialize(new{hidden=hidden,back=back,why=scene.Reason}));
+   /* BORDER: Windows would draw its border round the game: the helper says so, and is asked once */
+   GameCapture.EndPages();System.IO.File.WriteAllText(Beside("border"),"");System.IO.File.WriteAllText(Beside("helper.log"),"");int pictures=0;
+   using(var shot=new Bitmap(W,H,PixelFormat.Format32bppArgb))for(int i=0;i<3;i++)try{if(GameCapture.PageFrame(form.Handle,shot)&&shot.GetPixel(W/2,H/2).ToArgb()!=Color.Black.ToArgb())pictures++;}catch(OperationCanceledException){}
+   GameCapture.EndPages();Console.WriteLine("BORDER "+Json.Serialize(new{starts=System.IO.File.ReadAllText(Beside("helper.log")).Split('\n').Count(l=>l=="start"),pictures=pictures}));}
+ }
  [STAThread] static int Main(string[] args){
   if(Array.IndexOf(args,"--hwnd")>=0)return Helper(args);
   Console.OutputEncoding=new System.Text.UTF8Encoding(false);
   try{
    GameTextMask.Locator=delegate(Bitmap shot){return new List<Rectangle>(boxes);};
    string[] one={"「昨日の夜、駅前の本屋で偶然先生に会ったんだけ","ど、なんだか様子がおかしくて声をかけたんだ」"};
-  if(args.Length>0&&args[0]=="--capture"){Window();Shot("SHOT",one,null);Shot("TYPED",one,new[]{one[0]});Shot("MOVING",one,null,true);Shot("MOVINGTYPED",one,new[]{one[0]},true);Shot("TYPING",one,null,false,true);Flip(one);return 0;}
+  if(args.Length>0&&args[0]=="--capture"){Window();Shot("SHOT",one,null);Shot("TYPED",one,new[]{one[0]});Shot("MOVING",one,null,true);Shot("MOVINGTYPED",one,new[]{one[0]},true);Shot("TYPING",one,null,false,true);Flip(one);Asked(one);return 0;}
    {var mask=new GameTextMask(o=>{});boxes.Clear();using(var picture=Scene(false)){var d=Draw(picture,one,170,545,44);Print("LINE",Read(mask,picture,d.Text),d);}}
    {var mask=new GameTextMask(o=>{});boxes.Clear();
     using(var picture=Scene(true)){

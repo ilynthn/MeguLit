@@ -23,7 +23,10 @@ test('automatic page capture keeps the first usable backend frame',{skip:process
   const file=path.join(work,name);fs.writeFileSync(file,code);files.push(file);
  }
  const entry=path.join(work,'Entry.cs');
- fs.writeFileSync(entry,'partial class CaptureRouteReplay {static bool Read(System.IntPtr h,System.Drawing.Bitmap image){return '+backend+'(h,image);}}');
+ const bridge=read('GalWindowBridge.cs').match(/type=="dialogSceneLine"\)\{(EvidenceCapture\.Line\(Target\);)?/);
+ fs.writeFileSync(entry,'partial class CaptureRouteReplay {static bool Read(System.IntPtr h,System.Drawing.Bitmap image){return '+backend+'(h,image);}'
+  /* what the bridge does when the reader has a line of the game */
+  +'static void Line(System.IntPtr Target){'+(bridge[1]||'')+'}}');
  execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),['/nologo','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll','/out:'+exe,...files,entry],{cwd:work,windowsHide:true});
  const r=spawnSync(process.execPath,[path.join(root,'tools/run-isolated.cjs'),exe],{cwd:work,encoding:'utf8',timeout:25000});
  t.diagnostic(r.stdout.trim());

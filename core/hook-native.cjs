@@ -1678,6 +1678,7 @@ class HookNative{
   const scriptNoise=scripted||authored||engineText||typeof m.text==='string'&&this.codepage?.mode(name||m.sourceCode||m.sourceName||'')==='native'&&/[\u3041-\u309f\u30a1-\u30fa]/.test(m.text)&&!/\ufffd/.test(m.text)&&!require('./text-sanity.cjs').repairShiftJisAsGbk(m.text);
   if(!scripted&&require('./text-sanity.cjs').fontNames(m.text)){this.trace('font names, no line');return;}
   if(!scripted&&(require('./text-sanity.cjs').buttonNames(m.text)||require('./text-sanity.cjs').controlNames(m.text))){this.trace('names of buttons, no line');return;}
+  if(!scripted&&require('./text-sanity.cjs').fileNames(m.text)){this.trace('names of files, no line');return;}
   if(scriptNoise)this.trace('script noise line kept '+JSON.stringify(String(m.text).slice(0,20)));
   if(!scriptNoise&&require('./text-sanity.cjs').garbledSource(m.text,{controls:false})){this.trace('source dropped unreadable '+JSON.stringify(String(m.text).slice(0,20)));if(!this.lineUnreadable){this.lineUnreadable=true;this.notify({hookLineUnreadable:true});}return;}
   // Multilingual containers keep only the Japanese track (E243); streams that deliver every line several times (or every character doubled) are learned and undone per stream (E215).
@@ -1764,6 +1765,8 @@ class HookNative{
       engine never said, the game back by another way): the backlog is taken as closed and the line is read */
    /* 2026-12-24 (an AliceSoft backlog, cloud run): the picture says so too (page.coveredByPage, core/gal-native.cjs) where no engine does */
    if(this.pageOver===true&&(m?.origin||'live')==='live'&&key&&!back&&(L.seen.has(key)||HookNative.gluedLines(key,recent)||/* the save page writes the line's beginning on a slot */this.pageCovers?.()===true)){this.trace('earlier line while a page of the game is over the line: not read '+JSON.stringify(text.slice(0,24)));return;}
+   /* 2026-12-25 (Majiro, cloud run: the sample sentence of the settings page became the line): the engine put its text window away with the line on it */
+   if((m?.origin||'live')==='live'&&key&&!here&&require('./engine-body.cjs').keeps(this)){this.trace('text while the text window is away with its line: not read '+JSON.stringify(text.slice(0,24)));return;}
    if(this.engineLog?.open&&!this.engineLog.timer&&(m?.origin||'live')==='live'&&key){
     if(L.seen.has(key)||HookNative.gluedLines(key,recent)){this.trace('earlier line while the engine backlog page is open: not read '+JSON.stringify(text.slice(0,24)));return;}
     /* 2026-12-24 (KiriKiri cloud runs: names and rows of the page became the line once it closed): an engine whose own drawing is the line
@@ -2781,6 +2784,7 @@ class HookNative{
    this.attempt=0;
    if(this.state.hookRecovering&&!this.streamProbe){this.recoveryUntil=0;this.notify({hookReselectState:'recovered'});}
   }
+  if(!preview&&this.profile?.page?.coveredByPage===true)require('./page-line.cjs').read(this,[text,origin,engine,nativeLine,authority]);
   this.lastSource=text;this.lastSourceAt=this.now();this.lastDrawn={at:this.lastSourceAt,forms:new Set()};/* YU-RIS draws that came before their line (core/yuris-draw.cjs) */if(this.yurisBody)queueMicrotask(()=>require('./yuris-draw.cjs').source(this));/* #468 the lines the game's own text gave (never an OCR line): an OCR reading of the same page is refused (ocrLineRefused) */if(origin!=='ocr'){const R=this.hookRecent||(this.hookRecent=[]);R.push({key:HookNative.flat(text),at:this.now()});if(R.length>24)R.shift();}if(!sideBody){this.notePastLine(text,origin);if(origin!=='ocr')EngineLines.note(this,text);}this.palFlush?.();this.lastSourceStream=this.sourceStream||'';this.trace('source chars='+text.length+' sequence='+((this.state.hookSequence||0)+1));this.textEffectsLine(text,this.fxNext===true||origin==='placement');if(paged){/* the reader keeps the page's earlier lines above this one while the page stays (web hook-reader.js); never for an engine that declares its text box holds one sentence (page.textPages false; 2026-11-29 Ciel: the scene buffer sent again made the page rules stack six lines) */if(!continues&&this.pageText.pages&&Profiles.get(this.profile,'page.textPages',true)!==false){const same=this.pageText.samePage(this.now());this.pageSaidSame=same;this.emit({type:'hookPage',engine:'text',line:(this.state.hookSequence||0)+1,same,at:this.now()});}this.pageText.shown(part,text,this.now());}
   /* a line that is not the page text's own took the place of the last one: nothing goes on from that one any more */
   else if(!sideBody&&this.pageText)this.pageText.display='';

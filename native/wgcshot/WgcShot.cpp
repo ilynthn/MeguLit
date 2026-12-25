@@ -48,7 +48,7 @@ using winrt::com_ptr;
 namespace wgc = winrt::Windows::Graphics::Capture;
 namespace wdx = winrt::Windows::Graphics::DirectX;
 namespace wd3d = winrt::Windows::Graphics::DirectX::Direct3D11;
-static const char Marker[] = "MeguLitWgcShot version=2";
+static const char Marker[] = "MeguLitWgcShot version=3";
 
 static std::string Utf8(const std::wstring &w) { if (w.empty()) return {}; int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), nullptr, 0, nullptr, nullptr); std::string s(n, 0); WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), s.data(), n, nullptr, nullptr); return s; }
 static std::string Esc(const std::string &s) { std::string o; for (char c : s) { if (c == '"' || c == '\\') { o += '\\'; o += c; } else if (unsigned(c) < 0x20) o += ' '; else o += c; } return o; }
@@ -202,7 +202,14 @@ struct Wgc {
     return true;
   }
 
+  // Borderless: no capture at all where Windows keeps its yellow border round the window (every Windows 10 client). Windows itself is asked,
+  // before the capture starts: the property is missing there, or stays set.
+  bool borderless = false;
   bool Start(HWND w, std::string &err) {
+      using winrt::Windows::Foundation::Metadata::ApiInformation;
+      const auto cls = winrt::name_of<wgc::GraphicsCaptureSession>();
+      const bool canDrop = ApiInformation::IsPropertyPresent(cls, L"IsBorderRequired");
+      if (borderless && !canDrop) { err = "wgc-border"; return false; }
       if (!wdev && !Device(err)) return false;
       Stage("device");
       auto interop = winrt::get_activation_factory<wgc::GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
@@ -222,10 +229,9 @@ struct Wgc {
         try { std::lock_guard guard(state->lock); ++state->notifications; state->Drain(sender); } catch (const winrt::hresult_error &) {}
       });
       auto capture = framePool.CreateCaptureSession(target);
-      using winrt::Windows::Foundation::Metadata::ApiInformation;
-      const auto cls = winrt::name_of<wgc::GraphicsCaptureSession>();
       if (ApiInformation::IsPropertyPresent(cls, L"IsCursorCaptureEnabled")) capture.IsCursorCaptureEnabled(false);
-      if (ApiInformation::IsPropertyPresent(cls, L"IsBorderRequired")) capture.IsBorderRequired(false);
+      if (canDrop) capture.IsBorderRequired(false);
+      if (borderless && capture.IsBorderRequired()) { capture.Close(); framePool.Close(); err = "wgc-border"; return false; }
       capture.StartCapture();
       Stage("session");
       item=std::move(target); pool=std::move(framePool); session=std::move(capture); poolSize=size;
@@ -336,9 +342,10 @@ static bool OnInputDesktop() {
 // A response has the same layout followed by tightly packed BGRA pixels. A zero header means no matching frame.
 struct FramePacket { int64_t time; int32_t width, height; };
 static_assert(sizeof(FramePacket) == 16);
-static int Serve(HWND window, DWORD pid, DWORD timeout) {
+// A borderless session Windows would draw its border for answers every request with stamp -1 and no picture.
+static int Serve(HWND window, DWORD pid, DWORD timeout, bool borderless) {
   _setmode(_fileno(stdin), _O_BINARY); _setmode(_fileno(stdout), _O_BINARY);
-  Wgc capture;
+  Wgc capture; capture.borderless = borderless;
   const bool supported = WgcSupported() && OnInputDesktop();
   FramePacket request{};
   while (std::fread(&request, sizeof request, 1, stdin) == 1) {
@@ -355,24 +362,25 @@ static int Serve(HWND window, DWORD pid, DWORD timeout) {
       if (capture.Shot(window, startup ? timeout : 0, picture, why, nullptr, request.time, &stamp)
           && picture.w == request.width && picture.h == request.height)
         response = {stamp, picture.w, picture.h};
+      else if (why == "wgc-border") response.time = -1;
       else if (startup && !why.empty()) std::fprintf(stderr, "WGC first frame: %s\n", why.c_str());
     }
     if (std::fwrite(&response, sizeof response, 1, stdout) != 1) return 1;
-    if (response.time && std::fwrite(picture.bgra.data(), 1, picture.bgra.size(), stdout) != picture.bgra.size()) return 1;
+    if (response.time > 0 && std::fwrite(picture.bgra.data(), 1, picture.bgra.size(), stdout) != picture.bgra.size()) return 1;
     if (std::fflush(stdout) != 0) return 1;
   }
   return 0;
 }
 
 // auto: WGC first, then PrintWindow with the reason; wgc: WGC only; print: PrintWindow only (the old way).
-static Result Capture(HWND w, const std::string &method, DWORD timeoutMs, void (*pump)() = nullptr) {
+static Result Capture(HWND w, const std::string &method, DWORD timeoutMs, void (*pump)() = nullptr, bool borderless = false) {
   Result r; std::string why;
   if (method != "print") {
     if (!IsWindow(w)) { r.error = "no such window"; return r; }
     if (IsIconic(w)) why = "minimized";
     else if (!WgcSupported()) why = "wgc-unsupported";
     else if (!OnInputDesktop()) why = "hidden-desktop";
-    else { Wgc g; std::string err; const bool ok = g.Shot(w, timeoutMs, r.pic, err, pump); if (ok) { r.ok = true; r.method = "wgc"; return r; } why = "wgc-failed: " + err; }
+    else { Wgc g; g.borderless = borderless; std::string err; const bool ok = g.Shot(w, timeoutMs, r.pic, err, pump); if (ok) { r.ok = true; r.method = "wgc"; return r; } why = "wgc-failed: " + err; }
     if (method == "wgc") { r.error = why; return r; }
   }
   r.fallback = why; r.method = "printwindow";
@@ -605,7 +613,7 @@ static int StillWindow(int x, int y, int w, int h) {
 int wmain(int argc, wchar_t **argv) {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   winrt::init_apartment(winrt::apartment_type::multi_threaded);
-  HWND w = nullptr; DWORD pid = 0; std::wstring out; std::string method = "auto"; DWORD timeout = 3000; bool self = false, onscreen = false, serve = false;
+  HWND w = nullptr; DWORD pid = 0; std::wstring out; std::string method = "auto"; DWORD timeout = 3000; bool borderless = false, self = false, onscreen = false, serve = false;
   for (int i = 1; i < argc; ++i) {
     std::wstring a = argv[i]; auto next = [&]() -> std::wstring { return i + 1 < argc ? argv[++i] : L""; };
     if (a == L"--hwnd") w = HWND(uintptr_t(wcstoull(next().c_str(), nullptr, 0)));
@@ -617,15 +625,16 @@ int wmain(int argc, wchar_t **argv) {
     else if (a == L"--selftest") self = true;
     else if (a == L"--session") serve = true;
     else if (a == L"--onscreen") onscreen = true;
+    else if (a == L"--borderless") borderless = true;
     else if (a == L"--still-window" && i + 4 < argc) { const int x = _wtoi(argv[i + 1]), y = _wtoi(argv[i + 2]), sw = _wtoi(argv[i + 3]), sh = _wtoi(argv[i + 4]); return StillWindow(x, y, sw, sh); }
     else if (a == L"--version") { std::printf("%s\n", Marker); return 0; }
     else { std::fprintf(stderr, "unknown argument\n"); return 2; }
   }
   if (self) return SelfTest(onscreen);
-  if (serve) return w && pid ? Serve(w, pid, timeout) : 2;
+  if (serve) return w && pid ? Serve(w, pid, timeout, borderless) : 2;
   if (!w && pid) w = WindowOf(pid);
   if (!w || out.empty() || (method != "auto" && method != "wgc" && method != "print")) { std::fprintf(stderr, "usage: MeguLitWgcShot.exe (--hwnd n | --pid n) --out file.png [--method auto|wgc|print]\n"); if (!w && pid) { Result r; r.error = "no visible window for the pid"; Print(r); return 1; } return 2; }
-  Result r = Capture(w, method, timeout);
+  Result r = Capture(w, method, timeout, nullptr, borderless);
   if (r.ok) { std::string err; if (!SavePng(r.pic, out, err)) { r.ok = false; r.error = err; } Stage("saved"); }
   char hw[64]; std::snprintf(hw, sizeof hw, ",\"hwnd\":%llu", (unsigned long long)uintptr_t(w));
   Print(r, hw);

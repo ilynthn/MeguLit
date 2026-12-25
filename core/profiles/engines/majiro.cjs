@@ -32,6 +32,7 @@ function combinedMessage(draw,stream){
  return stream==='Majiro'&&draw?.majiroMessage===true&&!(nameLayout(draw)&&(roleMask(draw)&~2));
 }
 module.exports={engine:'majiro',nameLayout,choiceLayout,logLayout,roleMask,combinedMessage,settings:{source:{scriptSemantics:true}},
+ windowKeepsPage:true,/* a page that was read is cleared before the text window is put away: what stands on it then is the line, and comes back with it (MajiroBody.h Window) */
  bodyStream:'Majiro',/* the string draw: hooked from the start in the old engine, in the later builds (Majiro2) once the layer is asked for */
  /* no seed and no calibration: the message's own pieces are drawn as blanks of the same width and the engine says where each
     character goes (native/megulithook/MajiroBody.h); the speaker, the options and the history stay the game's */

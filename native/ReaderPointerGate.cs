@@ -166,7 +166,32 @@ internal sealed class ReaderPointerGate {
         new Thread(()=>{foreach(var item in events.GetConsumingEnumerable()){try{emit(item);}catch(System.IO.IOException){}catch(ObjectDisposedException){}}}){IsBackground=true,Name="Reader pointer relay"}.Start();
         new Thread(Watch){IsBackground=true,Name="Reader mouse hook"}.Start();
         new Thread(Guard){IsBackground=true,Name="Reader mouse hook guard"}.Start();
+        new Thread(WatchKeys){IsBackground=true,Priority=ThreadPriority.AboveNormal,Name="Reader key watch"}.Start();
     }
+
+    /* 2026-12-25 (page turns in the cloud runs): the bridge's loop reads the keys as well (ReaderInputTick), but where it is busy it did so up to 0.4 s late,
+       after the page the press cleared, and the reader took that page for a closed box. Space, Enter and Ctrl are read here on a thread of their own, the way
+       the loop reads them (no hook), and the reader is told at once that the player goes on; a key held down goes on turning pages, so it is told again.
+       What a press does to a line stays with readerInput. */
+    static readonly int[] Keys={0x20,0x0d,0x11};
+    internal const uint HeldMs=200;
+    internal sealed class KeyPress {
+        bool down;uint told;
+        internal bool Due(bool pressed,bool game,uint now){
+            bool due=pressed&&game&&(!down||unchecked(now-told)>=HeldMs);
+            down=pressed;if(due)told=now;return due;
+        }
+    }
+    static bool InGame(Context context){return context!=null&&!context.Lookup&&context.Game!=IntPtr.Zero&&GetAncestor(GetForegroundWindow(),2)==context.Game;}
+    void WatchKeys(){
+        var keys=new KeyPress[Keys.Length];for(int i=0;i<keys.Length;i++)keys[i]=new KeyPress();
+        for(;;){Thread.Sleep(10);bool game=InGame(Current),due=false;uint now=GetTickCount();
+            for(int i=0;i<keys.Length;i++)due|=keys[i].Due(GetAsyncKeyState(Keys[i])<0,game,now);
+            if(due)TellPress();}
+    }
+    void TellPress(){events.Add(new{type="gamePress"});}
+    /* a wheel turned down over the game goes on in most games */
+    static bool WheelOn(int message,Mouse mouse){return message==Wheel&&unchecked((short)(mouse.Data>>16))<0;}
 
     /* 2026-11-21: Windows removes a low-level mouse hook without a word when its callback is late (LowLevelHooksTimeout), and
        every click then reaches the game. The guard polls the mouse; when it moved or a button went down and the hook has seen
@@ -207,6 +232,7 @@ internal sealed class ReaderPointerGate {
             // Only signal the bridge loop. OCR never runs in the mouse callback.
             if((int)message==0x20a||(int)message==0x202)Interlocked.Exchange(ref GalWindowBridge.MenuScrollPending,1);
             TraceGameClick((int)message,mouse);
+            if(WheelOn((int)message,mouse)){var context=Current;if(InGame(context)&&GetAncestor(WindowFromPoint(mouse.Position),2)==context.Game)TellPress();}
         }
         return CallNextHookEx(IntPtr.Zero,code,message,ref mouse);
     }
@@ -297,6 +323,7 @@ internal sealed class ReaderPointerGate {
         }else{
             var foreground=GetAncestor(GetForegroundWindow(),2);
             if(context.Game==IntPtr.Zero||foreground!=context.Game&&foreground!=context.Overlay)return;
+            if(WheelOn(wheel.Message,wheel.Mouse)&&InGame(context))TellPress();
             PostGameWheel(context.Game,wheel);
         }
     }
@@ -404,6 +431,12 @@ internal sealed class ReaderPointerGate {
     }
 
     internal static bool SelfTest(){
+        /* a key is told when it goes down in the game, again while it is held, and not for a press that began elsewhere before HeldMs */
+        {var key=new KeyPress();
+         if(!key.Due(true,true,1000)||key.Due(true,true,1010)||!key.Due(true,true,1200)||key.Due(false,true,1210)||!key.Due(true,true,1220)||
+            key.Due(false,true,1300)||key.Due(true,false,1310)||key.Due(false,false,1320))return false;
+         var on=new Mouse();on.Data=0xff880000u;var back=new Mouse();back.Data=0x00780000u;
+         if(!WheelOn(Wheel,on)||WheelOn(Wheel,back)||WheelOn(HorizontalWheel,on))return false;}
         {GamePress press=null;var game=new IntPtr(1);
          GamePress.Remember(ref press,game,100);
          if(!GamePress.Take(ref press,game,146)||GamePress.Take(ref press,game,147))return false;

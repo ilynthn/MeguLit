@@ -127,7 +127,7 @@ static void End() {
   Boxes.drawn(box, Ink.size(), Typing, now, Ink.empty() ? nullptr : &Ink.front());
   Card.drawn(box, Ink, !Typing && !Odd && box != Boxes.dialogue && !Boxes.all.count(box));
   if (!Body(box)) {
-    if ((Boxes.dialogue || Boxes.rows.em > 0) && !Typing && !Odd && Alpha > .5f && !Boxes.all.count(box)) { std::string text; for (const LightVnText::Ink &i : Ink) text += LightVnText::Utf8(i.ch); Options.box(Ink, text, box); View[0] = view[2]; View[1] = view[3]; }
+    if ((Boxes.dialogue || Boxes.rows.em > 0) && !Typing && !Odd && Alpha > .5f) { std::string text; for (const LightVnText::Ink &i : Ink) text += LightVnText::Utf8(i.ch); Options.box(Ink, text, box, Boxes.all.count(box) > 0); View[0] = view[2]; View[1] = view[3]; }
     if (Ink.empty() || Placed.empty()) return;
     const BodyPage::Reading r = LightVnText::Over(Ink, Placed); if (!r.n) return;
     for (const BodyPage::Reading &o : Readings) if (o.at == r.at) return;

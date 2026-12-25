@@ -36,6 +36,9 @@ module.exports={
   /* 2026-12-23 (Ren'Py and Unity games nobody calibrated): the sentence the engine laid out is the line, the text streams are only
      read until the engine reported one (core/engine-lines.cjs). false = the kernel: the selected stream is the line */
   engineLines:false,
+  /* 2026-12-25 (Ren'Py, started again): with engineLines, the text streams wait for the engine's first sentence as well. false = the kernel:
+     they are read until the engine reported one */
+  engineLinesFirst:false,
   /* 2026-12-22 (塩味の夢の中, TyranoScript on NW.js, never calibrated: the web path hid the dialogue, no generic hook stream said it, and the
      reader stayed empty) a web engine's own page (core/text-paths-web.cjs: TyranoScript's message layer, RPG Maker MV/MZ's
      Window_Message) is the line: the path is prepared at launch without the owner switch, every finished sentence it reads is the

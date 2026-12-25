@@ -73,6 +73,13 @@ test('台词那个场景已经没了：回到标题菜单不当选项，出来�
  }
 });
 
+test('选项上开着历史记录：看不见选项不等于没了，关掉后不用重新认；没有这种页面时看不见就收走',t=>{
+ for(const over of [true,false]){
+  const g=rig(t);g.say(1,'お誕生っすか？　お戻りっすか？');Look.later(g.hook,true);g.tick(1600);g.see(TWO);assert.equal(shown(g).length,2);
+  g.hook.pageOver=over;g.see([]);assert.equal(shown(g)?.length,over?2:undefined);t.mock.timers.reset();
+ }
+});
+
 test('读错一两个字的选项换成剧本原文；太短的不猜；没有剧本时，有字读不准的选项不给注音',t=>{
  const real=['鏡の事を考えてた','司の事を考えてた'],read=['鏡の事を考しえてた','司の事を考ええた'].map((s,i)=>({...box(s,284,332+i*160,420,38),sure:.5+i*.45}));
  for(const [groups,items,want,doubt] of [
@@ -83,6 +90,13 @@ test('读错一两个字的选项换成剧本原文；太短的不猜；没有�
   Look.later(g.hook,false);g.tick(200);g.see(items);
   assert.deepEqual(shown(g)?.map(i=>i[0]),want);assert.deepEqual(g.hook.state.hookChoices.items.map(i=>i.doubt),doubt);t.mock.timers.reset();
  }
+});
+
+test('同一个选项先读准、后来一次读得没把握：注音留着；换了字或换了地方的照旧不给',t=>{
+ const g=rig(t);g.say(1,'お誕生っすか？　お戻りっすか？');
+ const read=(sure,text='お戻りっす',y=250)=>{Look.later(g.hook,false);g.tick(1300);g.see([{...box('お誕生っす',332,247,250),sure:.99},{...box(text,698,y,240),sure}]);return g.hook.state.hookChoices.items[1].doubt;};
+ assert.equal(read(.7),true);assert.equal(read(.97),undefined);assert.equal(read(.7),undefined);assert.equal(read(.7),undefined);
+ assert.equal(read(.7,'お房りっす'),true);read(.97);assert.equal(read(.7,'お戻りっす',400),true);
 });
 
 test('上一页还没认完，下一句已经来了：迟到的结果不画',t=>{
@@ -126,6 +140,11 @@ test('画面上哪几行是选项：竖排的两个、并排的两个；段落�
 test('什么时候去认字：画面不变就不认；菜单出来、站稳了才认一次；淡入等它停；樱花一直飘也不耽误；来回闪的不会一直认',win,t=>{
  const b=build(t);assert.deepEqual(b.run(b.make('ChoiceLookReplay','moment.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]),'--moment').filter(Boolean),
   ['still 1','menu 1 21','fade 1 28','petals 7 20 24','blink few']);
+});
+
+test('认字模型正忙着读另一张画面时来了选项：窗口那一头不等它，藏起来的阅读层照样能回来（Light.vn 开头几句对话框空了半分钟）',win,t=>{
+ const b=build(t),ms=Number(b.run(b.make('ChoiceLookReplay','busy.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]),'--busy')[0]);
+ assert.ok(ms<1000,'等了 '+ms+' 毫秒');
 });
 
 test('台词还在时一秒只看四次，菜单出来才加密；点了之后看得密；截一次很慢的游戏少看，截图最多占十二分之一的时间',win,t=>{
