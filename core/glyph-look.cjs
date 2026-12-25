@@ -181,10 +181,11 @@ function finish(h, s, found = false, quiet = false) {
   const {busy} = s; if (!busy || busy.phase === 'end') return;
   clearTimeout(busy.timer); if (!found && !quiet) s.tries++;
   busy.phase = 'end'; h.lookRead?.({id: busy.id, phase: 'end', cells: '', told: -1});
-  /* the reader's letters become the game's while the game's still stand under them, and only then the game's go: the player sees one change */
-  const was = h.lookThrough === true, over = found && was && s.last === busy.rec; if (over) h.lookLearned?.(busy.rec); aside(h, false);
+  /* the reader's letters become the game's while they are still aside; then they come back as the game's go: the player sees one change, and
+     the two do not stand on each other meanwhile */
+  const was = h.lookThrough === true, over = found && was && s.last === busy.rec; if (over) h.lookLearned?.(busy.rec); else aside(h, false);
   const done = () => { if (s.busy === busy) release(h, s, found && !over ? busy.rec : null); };
-  const hide = () => { if (s.busy !== busy) return; through(h, s, false); busy.timer = setTimeout(done, h.lookRehideMs ?? REHIDE_MS); busy.timer.unref?.(); };
+  const hide = () => { if (s.busy !== busy) return; through(h, s, false); aside(h, false); busy.timer = setTimeout(done, h.lookRehideMs ?? REHIDE_MS); busy.timer.unref?.(); };
   if (!was) { done(); return; } if (!over) { hide(); return; }
   busy.timer = setTimeout(hide, h.lookOverMs ?? OVER_MS); busy.timer.unref?.();
 }

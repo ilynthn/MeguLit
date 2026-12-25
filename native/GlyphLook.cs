@@ -51,6 +51,12 @@ public static class GlyphLook {
     }
     // without, with: 32bpp BGRA, W x H. cells: the line's characters on it. told: the colour the engine named for the line, -1 = none.
     // Null when too little of the text is there to say anything.
+    // is the game's text there at all: as many pixels of the cells as Read asks for are another colour
+    public static bool Drawn(byte[] without, byte[] with, int W, int H, List<Rectangle> cells) {
+        if (cells.Count == 0 || with.Length != without.Length) return false; var sizes = cells.ConvertAll(c => Math.Max(c.Width, c.Height)); sizes.Sort(); int most = sizes[sizes.Count / 2] * 3, changed = 0;
+        foreach (var c in cells) { var r = Rectangle.Intersect(c, new Rectangle(0, 0, W, H)); for (int y = r.Top; y < r.Bottom; y++) for (int x = r.Left; x < r.Right; x++) if (Far(At(without, y * W + x), At(with, y * W + x)) > Differs && ++changed >= most) return true; }
+        return false;
+    }
     public static Look Read(byte[] without, byte[] with, int W, int H, List<Rectangle> cells, int told) {
         if (cells.Count == 0) return null;
         var sizes = cells.ConvertAll(c => Math.Max(c.Width, c.Height)); sizes.Sort(); int em = sizes[sizes.Count / 2]; if (em < 8) return null;

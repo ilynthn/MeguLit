@@ -19,7 +19,7 @@ function replay(t){
  execFileSync(csc,['/nologo','/optimize+','/langversion:5','/codepage:65001','/platform:x64','/out:'+exe,'/reference:System.dll','/reference:System.Core.dll','/reference:System.Drawing.dll','/reference:System.Web.Extensions.dll',
   ...['native/GlyphLook.cs','validation/helpers/GlyphLookReplay.cs'].map(f=>path.join(ROOT,f))],{windowsHide:true,timeout:240000});
  const out=execFileSync(exe,[],{windowsHide:true,timeout:120000,encoding:'utf8'});
- return cases=Object.fromEntries(out.trim().split(/\r?\n/).map(l=>{const i=l.indexOf(' '),{look:v,given}=JSON.parse(l.slice(i+1));if(given!==undefined)return [l.slice(0,i),given];
+ return cases=Object.fromEntries(out.trim().split(/\r?\n/).map(l=>{const i=l.indexOf(' '),{look:v,given,same,drawn}=JSON.parse(l.slice(i+1));if(given===undefined){assert.equal(same,true,l.slice(0,i)+': read off the line\'s part of the picture');assert.equal(drawn,!!v,l.slice(0,i)+': is it there');}if(given!==undefined)return [l.slice(0,i),given];
   return [l.slice(0,i),v&&{fill:v.Fill,edge:v.Edge,around:v.Around,below:v.Below,stemX:v.StemX,em:v.Em}];}));
 }
 const near=(got,want,by,what)=>assert.ok(Math.abs(got-want)<=by,`${what}: ${got}, drawn ${want}`);
@@ -147,8 +147,8 @@ test('一句停稳后：先拍没有游戏字的一张，放出来拍第二张�
  assert.deepEqual(g.text,['game'],'nothing of ours goes before the game\'s own text is really there');
  g.hook.lookAnswer({id:g.asked[0].id,phase:'shown',ok:true});assert.deepEqual(g.text,['game','ours aside'],'the two never stand there together');
  g.hook.lookAnswer({id:g.asked[0].id,phase:'with',ok:true,look:MEASURED});
- assert.deepEqual(g.text,['game','ours aside','ours']);assert.match(g.line().look,/^o:0\.038/,'the reader paints like the game while the game still stands under it: no line that changes twice');
- await later(120);assert.deepEqual(g.text,['game','ours aside','ours','hidden']);assert.equal(g.asked.at(-1).phase,'end');
+ assert.deepEqual(g.text,['game','ours aside'],'ours takes the new look on where nobody sees it');assert.match(g.line().look,/^o:0\.038/,'the reader paints like the game while the game still stands under it: no line that changes twice');
+ await later(120);assert.deepEqual(g.text,['game','ours aside','hidden','ours'],'and comes back as the game\'s goes');assert.equal(g.asked.at(-1).phase,'end');
  assert.equal(g.line().text,LINE);assert.equal(String(g.line().color).replace('#',''),'f4f8fb');assert.match(g.line().look,/^o:0\.038:0d172fff;h:0\.015:0\.015:0:0d172fff;w:0\.104$/);
  const next='窓の外はまだ暗かった';say(g,2,next);assert.equal(g.line().text,next);assert.match(g.line().look,/^o:0\.038/,'the next sentence has it from its first frame');
  await later(60);assert.equal(g.asked.length,3,'one look a colour: the game is not shown again');

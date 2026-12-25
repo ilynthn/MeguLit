@@ -14,6 +14,7 @@ static class GlyphLookReplay {
  const int W=1280,H=720;const string Text="今日は雨の音で目が覚めた東の国";
  static byte[] Bytes(Bitmap image){var bits=image.LockBits(new Rectangle(0,0,W,H),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
   try{var all=new byte[W*H*4];for(int y=0;y<H;y++)Marshal.Copy(bits.Scan0+y*bits.Stride,all,y*W*4,W*4);return all;}finally{image.UnlockBits(bits);}}
+ static byte[] Cut(byte[] all,Rectangle r){var some=new byte[r.Width*r.Height*4];for(int y=0;y<r.Height;y++)System.Buffer.BlockCopy(all,((r.Y+y)*W+r.X)*4,some,y*r.Width*4,r.Width*4);return some;}
  static void Case(string name,int em,int bold,Color top,Color low,Color edge,int outline,int shadow,Color box,int told,bool shown){
   var cells=new List<Rectangle>();byte[] without,with;
   using(var picture=new Bitmap(W,H,PixelFormat.Format32bppArgb))using(var g=Graphics.FromImage(picture)){
@@ -29,7 +30,10 @@ static class GlyphLookReplay {
       if(outline>0)g.DrawPath(ink,letter);}
      using(var fill=new LinearGradientBrush(new Rectangle(x,y-1,em,em+2),top,low,90f))using(var thick=new Pen(fill,bold){LineJoin=LineJoin.Round}){if(bold>0)g.DrawPath(thick,letter);g.FillPath(fill,letter);}}}}
    with=Bytes(picture);}
-  Console.WriteLine(name+" "+new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new{look=GlyphLook.Read(without,with,W,H,cells,told)}));
+  // the line's own part of the picture is all the bridge copies: it says the same
+  var json=new System.Web.Script.Serialization.JavaScriptSerializer();var part=Rectangle.Inflate(new Rectangle(140,540,em*Text.Length,em),em,em);var at=cells.ConvertAll(c=>new Rectangle(c.X-part.X,c.Y-part.Y,c.Width,c.Height));
+  string whole=json.Serialize(GlyphLook.Read(without,with,W,H,cells,told)),cut=json.Serialize(GlyphLook.Read(Cut(without,part),Cut(with,part),part.Width,part.Height,at,told));
+  Console.WriteLine(name+" "+json.Serialize(new{look=GlyphLook.Read(without,with,W,H,cells,told),same=whole==cut,drawn=GlyphLook.Drawn(Cut(without,part),Cut(with,part),part.Width,part.Height,at)}));
  }
  static int Main(){
   Color white=Color.White,black=Color.FromArgb(6,6,14),dark=Color.FromArgb(20,28,60),light=Color.FromArgb(200,214,226),none=Color.Empty;

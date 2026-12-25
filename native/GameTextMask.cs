@@ -788,10 +788,12 @@ public sealed class GameTextMask : IDisposable {
     // left out now; that picture is kept. "with": it was let through again, and it is there once the line's cells differ from the kept
     // picture and two pictures in a row agree. The answer is what GlyphLook reads off the two; no pixels leave the bridge.
     byte[] LookWithout;Size LookSize;volatile int LookEpoch;
+    // Said from the thread that saw it, not on the window loop's next turn: until "shown" is heard the reader's letters stand on the game's
+    // own (2026-12-25, frames of a cloud run: half a second of swollen letters). For the same reason only the line's own part is copied.
     public void Look(string id,string phase,List<Rectangle> cells,int told,IntPtr target){
         int epoch=++LookEpoch,width=LastWidth,height=LastHeight;
         if(phase=="end"){LookWithout=null;if(!LayoutOn&&!LayoutBusy)LayoutEnd();return;}
-        if(target==IntPtr.Zero||width<64||height<64||LayoutOn){CoverOut.Enqueue(new{type="glyphLook",id=id,phase=phase,ok=false,reason=LayoutOn?"calibrating":"no window"});return;}
+        if(target==IntPtr.Zero||width<64||height<64||LayoutOn){Emit(new{type="glyphLook",id=id,phase=phase,ok=false,reason=LayoutOn?"calibrating":"no window"});return;}
         new System.Threading.Thread(delegate(){
             string reason="no picture";object found=null;bool ok=false;
             try{
@@ -799,17 +801,19 @@ public sealed class GameTextMask : IDisposable {
                 if(phase=="without"){for(int tries=0;tries<4&&!ok&&epoch==LookEpoch;tries++){try{using(var picture=Capture(target,width,height,whole,false,CaptureSchedule.Use.Layout,frames)){LookWithout=Bytes(picture);LookSize=picture.Size;found=new{ground=GlyphLook.Ground(LookWithout,width,height,cells)};ok=true;}}catch(OperationCanceledException){System.Threading.Thread.Sleep(60);}}}
                 else if(LookWithout!=null&&LookSize==new Size(width,height)){
                     int before=0;bool shown=false;reason="no text";
+                    var part=whole;if(cells.Count>0){part=cells[0];foreach(var c in cells)part=Rectangle.Union(part,c);part=Rectangle.Intersect(Rectangle.Inflate(part,part.Height,part.Height),whole);}if(part.Width<1||part.Height<1)part=whole;
+                    var without=CoverCrop(LookWithout,width,part);var at=cells.ConvertAll(c=>new Rectangle(c.X-part.X,c.Y-part.Y,c.Width,c.Height));
                     var clock=System.Diagnostics.Stopwatch.StartNew();
                     while(clock.ElapsedMilliseconds<900&&epoch==LookEpoch){
-                        System.Threading.Thread.Sleep(16);byte[] px;try{using(var picture=Capture(target,width,height,whole,false,CaptureSchedule.Use.Layout,frames))px=Bytes(picture);}catch(OperationCanceledException){continue;}
-                        var look=GlyphLook.Read(LookWithout,px,width,height,cells,told);int now=look==null?0:look.Changed;
+                        System.Threading.Thread.Sleep(8);byte[] px;try{using(var picture=Capture(target,width,height,part,false,CaptureSchedule.Use.Layout,frames))px=Bytes(picture);}catch(OperationCanceledException){continue;}
                         /* the game's text is back: the reader's own letters step aside until it is measured */
-                        if(now>0&&!shown&&epoch==LookEpoch){shown=true;CoverOut.Enqueue(new{type="glyphLook",id=id,phase="shown",ok=true});}
+                        if(!shown&&GlyphLook.Drawn(without,px,part.Width,part.Height,at)&&epoch==LookEpoch){shown=true;Emit(new{type="glyphLook",id=id,phase="shown",ok=true});}
+                        var look=GlyphLook.Read(without,px,part.Width,part.Height,at,told);int now=look==null?0:look.Changed;
                         if(now>0&&Math.Abs(now-before)*50<=now){ok=true;found=new{fill=look.Fill,top=look.Top,bottom=look.Bottom,edge=look.Edge,around=look.Around,below=look.Below,stemX=look.StemX,stemY=look.StemY,em=look.Em,ground=look.Ground,inks=look.Inks,changed=look.Changed,filled=look.Filled};break;}
                         before=now;}
                 }
             }catch(Exception error){reason=error.GetType().Name;}
-            if(epoch==LookEpoch)CoverOut.Enqueue(ok?(object)new{type="glyphLook",id=id,phase=phase,ok=true,look=found}:new{type="glyphLook",id=id,phase=phase,ok=false,reason=reason});
+            if(epoch==LookEpoch)Emit(ok?(object)new{type="glyphLook",id=id,phase=phase,ok=true,look=found}:new{type="glyphLook",id=id,phase=phase,ok=false,reason=reason});
         }){IsBackground=true}.Start();
     }
     static Rectangle TextUnion(List<Rectangle> rows){var u=rows[0];foreach(var r in rows)u=Rectangle.Union(u,r);return u;
