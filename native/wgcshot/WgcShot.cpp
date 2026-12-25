@@ -342,9 +342,10 @@ static bool OnInputDesktop() {
 // A response has the same layout followed by tightly packed BGRA pixels. A zero header means no matching frame.
 struct FramePacket { int64_t time; int32_t width, height; };
 static_assert(sizeof(FramePacket) == 16);
-static int Serve(HWND window, DWORD pid, DWORD timeout) {
+// A borderless session Windows would draw its border for answers every request with stamp -1 and no picture.
+static int Serve(HWND window, DWORD pid, DWORD timeout, bool borderless) {
   _setmode(_fileno(stdin), _O_BINARY); _setmode(_fileno(stdout), _O_BINARY);
-  Wgc capture;
+  Wgc capture; capture.borderless = borderless;
   const bool supported = WgcSupported() && OnInputDesktop();
   FramePacket request{};
   while (std::fread(&request, sizeof request, 1, stdin) == 1) {
@@ -361,10 +362,11 @@ static int Serve(HWND window, DWORD pid, DWORD timeout) {
       if (capture.Shot(window, startup ? timeout : 0, picture, why, nullptr, request.time, &stamp)
           && picture.w == request.width && picture.h == request.height)
         response = {stamp, picture.w, picture.h};
+      else if (why == "wgc-border") response.time = -1;
       else if (startup && !why.empty()) std::fprintf(stderr, "WGC first frame: %s\n", why.c_str());
     }
     if (std::fwrite(&response, sizeof response, 1, stdout) != 1) return 1;
-    if (response.time && std::fwrite(picture.bgra.data(), 1, picture.bgra.size(), stdout) != picture.bgra.size()) return 1;
+    if (response.time > 0 && std::fwrite(picture.bgra.data(), 1, picture.bgra.size(), stdout) != picture.bgra.size()) return 1;
     if (std::fflush(stdout) != 0) return 1;
   }
   return 0;
@@ -629,7 +631,7 @@ int wmain(int argc, wchar_t **argv) {
     else { std::fprintf(stderr, "unknown argument\n"); return 2; }
   }
   if (self) return SelfTest(onscreen);
-  if (serve) return w && pid ? Serve(w, pid, timeout) : 2;
+  if (serve) return w && pid ? Serve(w, pid, timeout, borderless) : 2;
   if (!w && pid) w = WindowOf(pid);
   if (!w || out.empty() || (method != "auto" && method != "wgc" && method != "print")) { std::fprintf(stderr, "usage: MeguLitWgcShot.exe (--hwnd n | --pid n) --out file.png [--method auto|wgc|print]\n"); if (!w && pid) { Result r; r.error = "no visible window for the pid"; Print(r); return 1; } return 2; }
   Result r = Capture(w, method, timeout, nullptr, borderless);

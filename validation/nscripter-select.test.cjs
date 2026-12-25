@@ -46,6 +46,17 @@ test('隐藏着的选项：阅读层在原位画（游戏画布 640x480 放大�
  assert.deepEqual(drawn(),[]);
 });
 
+test('引擎报了选项之后，之前在画面上找选项的结果才到：没找到也好、找到别处也好，选项的注音译文都留着', async t=>{
+ const {h,say}=await rig(t),texts=['海を見に行く','山を見に行く'];
+ h.profile=require('../core/profiles/index.cjs').profileFor({engine:'nscripter',exe:'Z:/no/game.exe'});
+ await say(...texts.map((text,i)=>row(1,i,1,34,264+i*28,26,text)));
+ h.choiceBoxes({type:'hookChoiceBoxes',sw:640,sh:480,items:texts.map((text,i)=>({text,x0:21,y0:44+i*28,x1:177,y1:70+i*28})),missed:[],drawn:true});/* the places come back through the placement */
+ const up=()=>h.state.hookChoices?.items.map(i=>[i.text,i.x0,i.y0]),before=up();assert.deepEqual(before.map(i=>i[0]),texts);
+ h.choiceBoxes({type:'hookChoiceBoxes',serial:3,items:[],missed:texts,rows:[],status:'miss'});assert.deepEqual(up(),before);
+ h.choiceBoxes({type:'hookChoiceBoxes',serial:3,sw:640,sh:480,items:texts.map((text,i)=>({text,x0:300,y0:100+i*40,x1:400,y1:120+i*40})),missed:[],rows:[],status:'found'});assert.deepEqual(up(),before);
+ await say(gone(1,0),gone(1,1));assert.equal(up(),undefined);
+});
+
 test('游戏自己画的选项（没在隐藏）：一个都不画第二遍', async t=>{
  const {say,drawn,sent}=await rig(t);
  await say(row(2,0,0,34,264,26,'はい'),row(2,1,0,34,290,26,'いいえ'),gone(2,0),gone(2,1));

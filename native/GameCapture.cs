@@ -338,6 +338,30 @@ public static class GameCapture{
   }
  }
  public static void EndLayout(){lock(LayoutGate){if(LayoutSession!=null)LayoutSession.Dispose();LayoutSession=null;}}
+ /* 2026-12-25 (a Unity game, cloud run: the question whether to end the game came up under MeguLit's line): the scene probe had not one
+    picture of a flip-model window, each miss counted towards the cooldown, and the player's Escape fell into 30 s without a try. Such a window is
+    read from its own surface, by one session from the first line to the game's end; the pictures come without a repaint and the wait is short, so
+    a page is seen as soon as in a window BitBlt reads. Where Windows would draw its yellow border round the game for it (Windows 10) the helper takes
+    none and says so: there the window is printed, once every PrintGapMs as ever. No picture this moment is a cancelled turn. */
+ static readonly object PageGate=new object();static WgcFrames PageSession;
+ public static bool PageFrame(IntPtr hwnd,Bitmap image){
+  if(BltOnly(hwnd,image))return true;
+  if(Skipped)throw new OperationCanceledException();
+  bool unseen;lock(Gate){Choice c;unseen=Choices.TryGetValue(hwnd,out c)&&(c.Blind||c.Frozen);}
+  if(unseen&&PagePicture(hwnd,image)&&!Blank(image))return true;
+  if(Into(hwnd,image,3,false)&&!FromScreen)return true;
+  if(Skipped)throw new OperationCanceledException();
+  return false;
+ }
+ static bool PagePicture(IntPtr hwnd,Bitmap image){
+  uint pid;if(GetWindowThreadProcessId(hwnd,out pid)==0)return false;
+  lock(PageGate){
+   if(PageSession==null)PageSession=new WgcFrames(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitWgcShot.exe"),true);
+   try{return PageSession.Read(hwnd,(int)pid,"",0,1,image);}
+   catch(System.ComponentModel.Win32Exception){return false;}
+  }
+ }
+ public static void EndPages(){lock(PageGate){if(PageSession!=null)PageSession.Dispose();PageSession=null;}}
  // Calibration only: after the renderer acknowledges its reader/menu are hidden, prefer what the user actually sees.
  public static bool ScreenInto(IntPtr hwnd,Bitmap image){
   Skipped=false;Choice c;long ticket=TakeTicket(hwnd,out c);
@@ -659,16 +683,19 @@ internal sealed class WgcFrames : IDisposable {
  string started;
  long line=-1,cutoff;
  byte[] pixels;
- public WgcFrames(string helper){this.helper=helper;}
+ /* borderless: no picture is taken where Windows would draw its yellow border for it. The helper says so once (bordered), and is not asked again */
+ readonly bool borderless;bool bordered;
+ public WgcFrames(string helper,bool borderless=false){this.helper=helper;this.borderless=borderless;}
  public static long ObservedAt(double ageMs){
   long now=(long)((decimal)Stopwatch.GetTimestamp()*TimeSpan.TicksPerSecond/Stopwatch.Frequency);
   return (long)Math.Max(1,now-ageMs*TimeSpan.TicksPerMillisecond);
  }
  public bool Read(IntPtr target,int targetPid,string targetStarted,long generation,long observedAt,Bitmap frame){
+  if(bordered)return false;
   if(process!=null&&(process.HasExited||window!=target||pid!=targetPid||started!=targetStarted))Dispose();
   if(process==null){
    if(!File.Exists(helper))return false;
-   var start=new ProcessStartInfo(helper,"--session --hwnd "+target.ToInt64()+" --pid "+targetPid+" --timeout-ms 1800"){
+   var start=new ProcessStartInfo(helper,"--session --hwnd "+target.ToInt64()+" --pid "+targetPid+" --timeout-ms 1800"+(borderless?" --borderless":"")){
     UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true};
    process=Process.Start(start);
    input=new BinaryReader(process.StandardOutput.BaseStream);output=new BinaryWriter(process.StandardInput.BaseStream);
@@ -687,6 +714,7 @@ internal sealed class WgcFrames : IDisposable {
     output.Write(cutoff);output.Write(frame.Width);output.Write(frame.Height);output.Flush();
     long stamp=input.ReadInt64();int width=input.ReadInt32(),height=input.ReadInt32();
     if(stamp==0&&width==0&&height==0)return false;
+    if(stamp==-1){bordered=true;Dispose();return false;}
     if(stamp<cutoff||width!=frame.Width||height!=frame.Height)throw new IOException("unexpected WGC frame");
     int length=checked(width*height*4);
     if(pixels==null||pixels.Length!=length)pixels=new byte[length];

@@ -408,10 +408,13 @@
   const lookupDrag=Number(document.querySelector('.megulit-selection-card[data-lookup-drag]')?.dataset.lookupDrag)||0;
   const dragKey=lookupDrag?`lookup:${lookupDrag}:${menuOpen}:${innerWidth}:${innerHeight}:${scale}`:'';
   if(dragKey&&last===dragKey)return;
+  /* no line on show, the window still up for the next one (services/reader.cjs syncDialogSurface): what #reader-base holds is not painted
+     (host-surface.css), so a press where it stood is the game's */
+  const away=document.body?.classList.contains('megulit-dialog-hidden')&&!menuOpen;
   const clipRects=new Map();
   /* the game's own buttons under a translation that found no place clear of them (text-place.js clipAt): painted there, the press is the game's */
   const keys=bound?(window.__megulitChinese?.gameButtonBoxes?.()||[]).map(([x,y,w,h])=>({x:Math.floor(x*scale),y:Math.floor(y*scale),right:Math.ceil((x+w)*scale),bottom:Math.ceil((y+h)*scale)})):[],onKeys=[];
-  if(bound)for(const node of document.querySelectorAll(NODES)){if(node.closest('body.megulit-choice-covers-line .sentence-window:not(.megulit-island-page),body.megulit-choice-only .sentence-window:not(.megulit-island-page)'))continue;if(!watched.has(node)){resize.observe(node);watched.add(node);}
+  if(bound)for(const node of document.querySelectorAll(NODES)){if(node.closest('body.megulit-choice-covers-line .sentence-window:not(.megulit-island-page),body.megulit-choice-only .sentence-window:not(.megulit-island-page)')||away&&node.closest('#reader-base'))continue;if(!watched.has(node)){resize.observe(node);watched.add(node);}
    const contents=node.matches('.megulit-page-lines>div,.megulit-cn-output');
    if(node.closest('[hidden]')||contents&&!node.firstChild||node.matches('.megulit-cn-output')&&node.querySelector('.megulit-translation-char'))continue;
    const style=getComputedStyle(node),isMenu=node.matches(MENUS);

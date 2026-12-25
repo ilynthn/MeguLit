@@ -2001,10 +2001,12 @@
      the last one waits ADVANCE_MS for it; turnOver() is every sign that it does not come: the box put away, the backlog or a menu,
      options, the game's own text back. A page taken away without either is the box being closed: it goes with the next frame (one frame, as the
      press is polled every 16 ms and can be told just after the page it cleared), and the same page coming back is no going on. */
-  const TURN_MS = 150, ADVANCE_MS = 300, PRESS_MS = 500; let turning = null, next = null, clearing = null, pressAt = -Infinity, turnAt = 0, turned = '', placedAt = 0, turnOpen = false, bySelf = false;
+  const TURN_MS = 150, ADVANCE_MS = 300, PRESS_MS = 500, SLOW_MS = 1200; let turning = null, next = null, clearing = null, pressAt = -Infinity, turnAt = 0, turned = '', placedAt = 0, turnOpen = false, bySelf = false;
   const solidText = t => [...String(t || '')].filter(c => !blank(c)).join('');
   function hold(done) {
-    if (!bySelf && turnAt - pressAt >= PRESS_MS) return { frame: requestAnimationFrame(done) };
+    /* 2026-12-25 (cloud runs: Siglus, FVP and NeXAS games empty their page 510 to 1140 ms after the press): as long as no sentence has come since the press,
+       the page that goes is the one it turned */
+    if (!bySelf && turnAt - pressAt >= (placedAt < pressAt ? SLOW_MS : PRESS_MS)) return { frame: requestAnimationFrame(done) };
     return { timer: setTimeout(done, Math.max(0, turnAt + ADVANCE_MS - performance.now())) };
   }
   function unhold(h) { if (h?.frame) cancelAnimationFrame(h.frame); if (h?.timer) clearTimeout(h.timer); }
