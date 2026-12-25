@@ -1286,6 +1286,18 @@
      line, often of the same answer, take every reading of the window away, and the next pass makes the copy again from what is kept */
   /* a copy of a line. A reading is kept on its base until the layout shows it (gal.js paint), and cloning leaves that behind: a line
      copied in between lost its readings the next time it was put back (Alt+H off and on) */
+  /* the characters the game draws in another colour than the rest of a row the reader has no sentence for yet (hook-reader.js paints a
+     sentence's own the same way): `at` says which character of the row each of the line's is. The page is in the colour of its last row: a row in
+     another one says so on every character */
+  function tint(line, l, at) {
+    const spans = l.inks || [], own = l.color && l.color !== page.lines.at(-1).color ? l.color : ''; if (!spans.length && !own && !line.__megulitTinted) return; line.__megulitTinted = true;
+    line.querySelectorAll('.char-token').forEach((token, i) => {
+      const color = spans.find(s => at(i) >= s.start && at(i) < s.end)?.color || own;
+      if ((token.dataset.inlineColor || '') === color) return;
+      if (color) { token.dataset.inlineColor = color; token.style.setProperty('--megulit-inline-color', color); }
+      else { delete token.dataset.inlineColor; token.style.removeProperty('--megulit-inline-color'); }
+    });
+  }
   function copyLine(line) {
     const copy = line.cloneNode(true), to = copy.querySelectorAll('.megulit-ruby-base');
     copy.classList.remove(OWN_BY_GAME);
@@ -1492,6 +1504,7 @@
       let node = [...win.querySelectorAll(':scope>.megulit-line-rest')].find(x => x.__megulitLine === l.id);
       if (!idx.length) { node?.remove(); return; }
       if (!node || node.__megulitKey !== key) { node?.remove(); node = plain(idx.map(i => all[i]).join('')); node.classList.add('megulit-old-line', 'megulit-line-rest'); node.__megulitKey = key; node.__megulitLine = l.id; win.append(node); }
+      if (clones.get(l.id)?.__megulitAhead) tint(node, l, i => idx[i]);
       keep.add(node); layout(node, idx.map(i => map(l.rects[i])), geom, undefined, idx.map(i => l.nativeCells?.[i]), l.vertical === true, l.emBox);
     };
     if (cur) rest(cur, typedOf ? 0 : [...cur.text.slice(0, cur.text.indexOf(readerText))].length, [...readerText].length);
@@ -1523,6 +1536,7 @@
       }
       keep.add(node);
       const start = node.__megulitAt, end = start + [...node.__megulitText].length;
+      if (src.__megulitAhead) tint(node, l, i => start + i);
       layout(node, l.rects.slice(start, end).map(map), geom, begun || undefined, l.nativeCells?.slice(start, end), l.vertical === true, l.emBox);
       if (!bases && !begun && !typed) readOldLine(l.id, src, node);
       if (asTyped) onScreen.set(l.id, Math.min(l.rects.length, begun || Infinity));
@@ -2089,7 +2103,7 @@
       }
       /* a space draws nothing and the reader's sentence is matched without it: it goes with its box */
       if (profileOn('page.rowsAsTyped')) page.lines = page.lines.map(l => { const t = [...l.text]; if (t.length !== l.rects.length || !t.some(blank)) return l;
-        const ink = (v, i) => !blank(t[i]); return { ...l, text: t.filter(ink).join(''), rects: l.rects.filter(ink), ...(Array.isArray(l.nativeCells) ? { nativeCells: l.nativeCells.filter(ink) } : {}) }; });
+        const ink = (v, i) => !blank(t[i]); return { ...l, text: t.filter(ink).join(''), rects: l.rects.filter(ink), ...(l.inks ? { inks: l.inks.map(s => ({ ...s, start: t.slice(0, s.start).filter(ink).length, end: t.slice(0, s.end).filter(ink).length })) } : {}), ...(Array.isArray(l.nativeCells) ? { nativeCells: l.nativeCells.filter(ink) } : {}) }; });
       line = null; drawnByGame = '';
       { const typed = page.lines.at(-1); if (typed?.color) b.lineColorTyped?.(typed.text, typed.color, typed.look); }
       sizeReported();

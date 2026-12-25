@@ -344,7 +344,7 @@ class HookNative{
   const was=this.profile;this.runFact(run,'ready','');if(this.profile!==was)this.reapplyConfig();}
  /* the result of a run's exe hash step (services/self-check-live.cjs hashStep): the hash, or '' when it could not be made. A failed
     step settles the profile as it is (profileSettled), so HookBridge gets the message that starts KrkrText. */
- exeHashed(key,run){this.runFact(String(run),'hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');if(Profiles.get(this.profile,'draw.glyphWatch',false)===true||Profiles.get(this.profile,'draw.engineBody',false)===true)this.drawSync();}
+ exeHashed(key,run){this.runFact(String(run),'hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');if(Profiles.get(this.profile,'draw.glyphWatch',false)===true||Profiles.get(this.profile,'draw.engineBody',false)===true||Profiles.get(this.profile,'draw.aliceText',false)===true)this.drawSync();}
  static runOf(pid,started){return runOf(pid,started);}
  notify(v){
   // Clears and side streams can bypass emitSource. Metadata belongs to
@@ -3081,7 +3081,9 @@ class HookNative{
  /* AliceSoft (core/alice-draw.cjs): what the observer is asked for rides on the draw profile, read once a game; aliceReady: the reader
     has its first whole line, so the game's own characters may go (never a hidden sentence with nothing drawn for it) */
  aliceProfile(p){const exe=String(this.profileInput?.exe||'');if(this.aliceCalls?.exe!==exe){const D=require('./alice-draw.cjs'),lines=D.controlLines(exe),captions=lines.length?[...D.choicesOf(exe),...D.talkOf(exe).flat()]:[];this.aliceCalls={exe,lines:[...lines,...D.screenLine(exe,lines),...D.choiceLines(captions)]};}
-  const now=this.aliceNow;return {...p,aliceCalls:[...this.aliceCalls.lines,...(now?.windows||[])],aliceReady:now?.ready===true,aliceFirst:this.aliceFirst===true};}
+  const now=this.aliceNow;return {...p,aliceCalls:[...this.aliceCalls.lines,...(now?.recalled||now?.windows.length?now.windows:require('./alice-draw.cjs').recalledLines(require('./engine-learned.cjs').kept(this,'alicesoft')))],aliceReady:now?.ready===true,aliceFirst:this.aliceFirst===true};}
+ /* the message windows an earlier start of this exe learned, as soon as the exe is known (core/engine-learned.cjs) */
+ aliceRecall(now){const L=require('./engine-learned.cjs');if(now.recalled||!L.storage(this))return;now.recalled=true;const text=L.kept(this,'alicesoft');if(text)now.reader.recall(text);}
  /* what is known of the observer in the game process that runs now: {pid,on,off,ready,windows} */
  get aliceNow(){const pid=this.gamePid?.()||0;return pid&&this.aliceState?.pid===pid?this.aliceState:null;}
  /* the observer of the game's own text calls is at work in this process: it alone says what the sentence is (the text streams of these
@@ -3107,7 +3109,8 @@ class HookNative{
     emit:rec=>{if(!now.ready&&/ n=[1-9]/.test(rec)&&!/ role=/.test(rec)){now.ready=true;this.drawSync();}this.charRects(rec);},
     choices:menu=>{now.choices=menu;this.notify({hookChoices:menu&&{...menu,at:this.now()}});},
     buttons:at=>this.emit({type:'hookButtons',...at}),
-    say:text=>this.emitSource(this.originalTextFor(text),'live','alicesoft',0),
+    say:(text,spans)=>this.emitSource(this.originalTextFor(text),'live','alicesoft',0,spans?.length?{colorSource:{text,spans}}:undefined),
+    keep:text=>require('./engine-learned.cjs').keep(this,'alicesoft',text),
     script:()=>D.scriptOf(require('node:path').dirname(exe)),none:off,
     windows:lines=>{now.windows=lines;this.drawSync();}});
    now.stop=off;this.aliceState=now;}
@@ -3116,6 +3119,7 @@ class HookNative{
   if(!now.on){now.on=true;this.aliceSync();
    /* what a stream gave in the moment before (ランスX: the title's buttons) is not the game's sentence; left there it covers them */
    if(this.state.hookSource)this.notify({hookSource:'',hookSpeaker:'',hookSourceOrigin:'leave',hookSequence:(this.state.hookSequence||0)+1});}
+  this.aliceRecall(now);
   if(!now.off)now.reader.feed(line);
  }
  aliceSync(){this.drawSync();this.reapplyConfig();}

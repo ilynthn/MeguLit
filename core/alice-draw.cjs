@@ -311,13 +311,13 @@ class AliceLive{
  }
  reset(){this.parts.clear();this.pieces.clear();this.send();this.options=[];this.choices();}
 }
-const CHARS=/^c hid=([01]) s=([0-9a-f]{8}) sw=(\d{3,4}) sh=(\d{3,4}) g=([\d:,-]{1,360}) text=([^\u0000-\u001f]{1,40})$/u;
+const CHARS=/^c hid=([01]) s=([0-9a-f]{8}) sw=(\d{3,4}) sh=(\d{3,4}) g=([\d:,-]{1,360})(?: c=([0-9a-f]{6}))? text=([^\u0000-\u001f]{1,40})$/u;
 /* What the script of a System 3.x game says: the text its message commands print, and the captions of its $label…$ menus.
    The two are different commands of the engine; the screen shows both in the same way. null when no scenario can be read. */
 const PUNCT=/[。、！？…‥」』）]/u,squeeze=t=>String(t).replace(/[\s　]+/gu,'');
 function scriptOf(dir){
  const E=require('../services/original-engines/alicesoft.cjs'),{SJIS}=require('../services/original-engines/kit.cjs');
- const said=new Set(),labels=new Set();
+ const said=new Set(),labels=new Set(),heads=new Map();
  let scenes=[];try{scenes=E.engine.scenes(dir);}catch{}
  for(const scene of scenes){
   let events;try{const b=scene.read();events=E.walk(b,b.ain);}catch{continue;}
@@ -328,13 +328,16 @@ function scriptOf(dir){
    if(e.kind==='choice')labels.add(t);else if([...t].length>=4&&PUNCT.test(t))said.add(t.slice(0,MOST));
   }
  }
+ for(const t of said){const h=[...t].slice(0,FEWEST).join('');if(heads.has(h))heads.get(h).push(t);else heads.set(h,[t]);}
  return said.size?{
+  /* the row is how a message of the script begins, as far as it is typed */
+  begins:row=>{const t=squeeze(row),h=[...t].slice(0,FEWEST).join('');return !labels.has(t)&&(heads.get(h)||[]).some(m=>m.startsWith(t)||t.startsWith(m));},
   label:t=>labels.has(squeeze(t)),
   /* a row of the block begins with a whole sentence of the script (the engine wraps it over the following rows) */
   message:rows=>rows.some((_,i)=>{const t=squeeze(rows.slice(i).join(''));for(let n=4;n<=t.length&&n<=MOST;n++)if(said.has(t.slice(0,n)))return true;return false;}),
  }:null;
 }
-const MOST=48;
+const MOST=48,FEWEST=4;
 /* System 3.x: the observer reports every character the game draws into its screen (ev=c), which routine of the engine drew it
    (s=) and when it is gone. The characters of one routine are laid out here as the eye reads them: rows, a row cut where two
    windows stand side by side, rows stacked closer than a line apart are one block.
@@ -345,7 +348,7 @@ const MOST=48;
    typed(): what the game has drawn so far of a hidden block in such a window is told at once as `typing=1`, to be painted and never
    read; the line itself, as ever, once the window has been still for `quiet` ms. */
 class AlicePage{
- constructor({emit,typed=()=>false,choices=()=>{},say=()=>{},script=()=>null,windows=()=>{},none=()=>{},quiet=150,timers={set:setTimeout,clear:clearTimeout}}){
+ constructor({emit,typed=()=>false,choices=()=>{},say=()=>{},script=()=>null,windows=()=>{},none=()=>{},quiet=150,keep=()=>{},timers={set:setTimeout,clear:clearTimeout}}){
   this.emit=emit;this.typed=typed;this.say=say;this.quiet=quiet;this.timers=timers;
   this.glyphs=new Map();  // id -> {id,x,y,w,h,ch,hid}
   this.blocks=new Map();  // first character's id -> {line,sent,said,grown}
@@ -353,6 +356,8 @@ class AlicePage{
   this.offer=choices;this.load=script;this.script=undefined;this.none=none;
   this.told=windows;this.windows=[];   // {x,y,w,h,site,cell}
   this.mixed=new Set();                // routines that also draw menus in the dialogue's window
+  this.wrong=new Set();                // blocks that begin like a message and are none
+  this.keep=keep;this.kept='';
   this.menu=null;                      // {line,key,ids}
  }
  feed(raw){
@@ -362,15 +367,15 @@ class AlicePage{
   if((m=CHARS.exec(body))){
    if(this.script===undefined){this.script=this.load();if(!this.script)this.none();}
    if(!this.script)return;
-   const cells=m[5].split(','),chars=[...m[6]];
+   const cells=m[5].split(','),chars=[...m[7]],color=m[6]||'';
    if(cells.length!==chars.length)return;
    const rows=cells.map(c=>c.split(':').map(Number));
    if(rows.some(v=>v.length!==5||v.some(n=>!Number.isInteger(n))||v[3]<1||v[4]<1))return;
    this.view=[Number(m[3]),Number(m[4])];
-   rows.forEach(([id,x,y,w,h],i)=>this.glyphs.set(id,{id,x,y,w,h,ch:chars[i],hid:m[1]==='1',site:m[2]}));
+   rows.forEach(([id,x,y,w,h],i)=>this.glyphs.set(id,{id,x,y,w,h,ch:chars[i],hid:m[1]==='1',site:m[2],color}));
    this.touch();
    /* the records of one look at the screen come together: one step of the typing */
-   if(!this.growing&&this.windows.length&&this.typed()){this.growing=this.timers.set(()=>{this.growing=null;this.grow();},0);this.growing?.unref?.();}
+   if(!this.growing){this.growing=this.timers.set(()=>{this.growing=null;this.grow();},0);this.growing?.unref?.();}
    return;
   }
   if((m=GONE.exec(body))){
@@ -424,7 +429,19 @@ class AlicePage{
  laid(){return [...new Set([...this.glyphs.values()].map(g=>g.site))].flatMap(site=>this.layout(site).map(b=>({...b,site})));}
  lineOf(b){const all=b.runs.flatMap(r=>r.g);return {b,all,key:Math.min(...all.map(g=>g.first))};}
  blockOf(key){let k=this.blocks.get(key);if(!k){k={line:++this.line,sent:'',said:'',grown:''};this.blocks.set(key,k);}return k;}
- record({b,all},k){const [sw,sh]=this.view;return {engine:'alicesoft',line:k.line,sw,sh,hidden:all.every(g=>g.hid),rects:all.map(g=>[g.x,g.y,g.w,g.h]),text:b.runs.map(r=>r.g.map(g=>g.ch).join('')).join('\n')};}
+ record({b,all},k){const [sw,sh]=this.view;return {engine:'alicesoft',line:k.line,sw,sh,hidden:all.every(g=>g.hid),rects:all.map(g=>[g.x,g.y,g.w,g.h]),text:b.runs.map(r=>r.g.map(g=>g.ch).join('')).join('\n'),color:this.colorOf(all),inks:this.inksOf(all)};}
+ /* the colour most of the line is drawn in; the words in another one are told beside the sentence (Rance 1 names people and things in colours) */
+ colorOf(all){const inks=new Map();for(const g of all)if(g.color)inks.set(g.color,(inks.get(g.color)||0)+1);return [...inks].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';}
+ inksOf(all){
+  const most=this.colorOf(all),inks=[];
+  all.forEach((g,at)=>{const last=inks.at(-1);if(!g.color||g.color===most)return;if(last?.end===at&&last.color===g.color)last.end++;else inks.push({start:at,end:at+1,color:g.color});});
+  return inks;
+ }
+ spansOf({b,all}){
+  const most=this.colorOf(all),spans=[];let at=0;
+  b.runs.forEach((r,i)=>{if(i)at++;for(const g of r.g){const end=at+g.ch.length,last=spans.at(-1);if(g.color&&g.color!==most){if(last?.end===at&&last.color==='#'+g.color)last.end=end;else spans.push({start:at,end,color:'#'+g.color});}at=end;}});
+  return spans;
+ }
  /* the lines that are gone first: an empty line is the end of what the reader shows */
  ended(lines){
   const [sw,sh]=this.view;
@@ -432,7 +449,10 @@ class AlicePage{
  }
  /* the hidden blocks in the dialogue's windows as far as the game has drawn them, for painting only */
  grow(){
-  const lines=this.laid().map(b=>this.lineOf(b));
+  const laid=this.laid();
+  this.guess(laid);
+  if(!this.windows.length||!this.typed())return;
+  const lines=laid.map(b=>this.lineOf(b));
   this.ended(lines);
   for(const l of lines){
    if(!this.windowOf(l.b)||!l.all.every(g=>g.hid))continue;
@@ -441,7 +461,12 @@ class AlicePage{
    k.grown=line;this.emit(line);
   }
  }
- key({text,hidden,rects}){return text+'|'+hidden+'|'+rects.join(';');}
+ /* a message is known by how it begins, not only when it stands whole: a page the game types for two seconds was the game's own for
+    as long (Rance 1's first page). Such a window counts for good when the whole block turns out to be a message */
+ guess(laid){
+  for(const b of laid)if(!this.windowOf(b)&&!this.mixed.has(b.site)&&!this.wrong.has(this.lineOf(b).key)&&this.script.begins(b.runs[0].g.map(g=>g.ch).join('')))this.learn(b,null,true);
+ }
+ key({text,hidden,rects,color,inks}){return text+'|'+hidden+'|'+color+'|'+JSON.stringify(inks)+'|'+rects.join(';');}
  flush(){
   this.timers.clear(this.timer);this.timer=null;this.timers.clear(this.growing);this.growing=null;
   if(!this.view)return;
@@ -456,12 +481,13 @@ class AlicePage{
   for(const l of lines){
    const k=this.blockOf(l.key),record=this.record(l,k),sent=this.key(record),{text}=record;
    if(sent!==k.sent){k.sent=sent;this.emit(formatChars(record));}
-   if(text!==k.said){k.said=text;this.say(text);}
+   if(text!==k.said){k.said=text;this.say(text,this.spansOf(l));}
   }
   this.choices(menu);
  }
- /* the dialogue's window the block starts in */
- windowOf(b){const first=b.runs[0].g[0];return this.windows.find(w=>w.site===b.site&&Math.abs(first.x-w.x)<=2*w.cell&&first.y>=w.y-w.cell&&first.y<w.y+w.h);}
+ /* the dialogue's window the block starts in. A block set further in belongs to it as well when the observer kept it off the screen:
+    nobody else would show it (Rance 1's title page, its version line) */
+ windowOf(b){const first=b.runs[0].g[0];return this.windows.find(w=>w.site===b.site&&(Math.abs(first.x-w.x)<=2*w.cell||first.hid&&first.x>w.x&&first.x<w.x+w.w)&&first.y>=w.y-w.cell&&first.y<w.y+w.h);}
  kindOf(b){
   const rows=b.runs.map(r=>r.g.map(g=>g.ch).join('')),at=this.windowOf(b);
   if(rows.every(r=>this.script.label(r))&&(rows.length>1||!at)){
@@ -469,20 +495,36 @@ class AlicePage{
    if(at){this.mixed.add(b.site);this.windows=this.windows.filter(w=>w.site!==b.site);this.tell();}
    return 'menu';
   }
-  if(!at&&!this.script.message(rows))return '';
+  if((!at||at.guess)&&!this.script.message(rows)){
+   if(at){this.windows=this.windows.filter(w=>w!==at);this.wrong.add(this.lineOf(b).key);this.tell();}
+   return '';
+  }
+  if(at)delete at.guess;
   this.learn(b,at);
   return 'line';
  }
  /* the window grows with what it is seen to hold */
- learn(b,w){
+ learn(b,w,guess=false){
   if(this.mixed.has(b.site))return;
   const all=b.runs.flatMap(r=>r.g),x=Math.min(...all.map(g=>g.x)),y=Math.min(...all.map(g=>g.y));
   const r=Math.max(...all.map(g=>g.x+g.w)),d=Math.max(...all.map(g=>g.y+g.h)),was=JSON.stringify(w);
-  if(!w){if(this.windows.length===8)return;w={x,y,w:r-x,h:d-y,site:b.site,cell:Math.max(...all.map(g=>g.w))};this.windows.push(w);}
+  if(!w){if(this.windows.length===8)return;w={x,y,w:r-x,h:d-y,site:b.site,cell:Math.max(...all.map(g=>g.w)),...(guess?{guess}:{})};this.windows.push(w);}
   else{const x0=Math.min(w.x,x),y0=Math.min(w.y,y);w.w=Math.max(w.x+w.w,r)-x0;w.h=Math.max(w.y+w.h,d)-y0;w.x=x0;w.y=y0;}
   if(JSON.stringify(w)!==was)this.tell();
  }
- tell(){this.told(this.windows.map(w=>'#alice window x='+w.x+' y='+w.y+' w='+w.w+' h='+w.h+' site='+w.site));}
+ tell(){this.told(this.windows.map(windowLine));this.save();}
+ /* what is sure, for the next start of the game (core/engine-learned.cjs): its first sentence is known for dialogue from the first character on */
+ save(){
+  const windows=this.windows.filter(w=>!w.guess).map(w=>[w.x,w.y,w.w,w.h,w.cell,w.site].join(':')),mixed=[...this.mixed].slice(-16);
+  const text=windows.length||mixed.length?'v=1'+(windows.length?' windows='+windows.join(';'):'')+(mixed.length?' mixed='+mixed.join(','):''):'';
+  if(text&&text!==this.kept){this.kept=text;this.keep(text);}
+ }
+ recall(text){
+  const known=recalled(text);if(!known)return;
+  this.kept=text;for(const s of known.mixed)this.mixed.add(s);
+  for(const w of known.windows)if(this.windows.length<8&&!this.mixed.has(w.site)&&!this.windows.some(o=>o.site===w.site&&o.x===w.x&&o.y===w.y))this.windows.push(w);
+  this.told(this.windows.map(windowLine));
+ }
  choices(rows){
   const key=rows.map(g=>g.map(x=>x.ch+x.x+','+x.y).join('')).join('|');
   if(key===(this.menu?.key||''))return;
@@ -491,10 +533,18 @@ class AlicePage{
  }
  reset(){this.glyphs.clear();this.flush();}
 }
+const windowLine=w=>'#alice window x='+w.x+' y='+w.y+' w='+w.w+' h='+w.h+' site='+w.site;
+const recalledLines=text=>(recalled(text)?.windows||[]).map(windowLine);
+/* the windows of an earlier start, null when the text is none of ours */
+function recalled(text){
+ const m=/^v=1(?: windows=((?:\d{1,4}:){5}[0-9a-f]{8}(?:;(?:\d{1,4}:){5}[0-9a-f]{8}){0,7}))?(?: mixed=([0-9a-f]{8}(?:,[0-9a-f]{8}){0,15}))?$/.exec(text||'');
+ return m?{windows:(m[1]?.split(';')||[]).map(v=>{const p=v.split(':'),[x,y,w,h,cell]=p.map(Number);return {x,y,w,h,site:p[5],cell};}),mixed:m[2]?.split(',')||[]}:null;
+}
 /* one game process: whichever kind of record its observer sends */
 class AliceReader{
  constructor(options){this.live=new AliceLive(options);this.page=new AlicePage(options);}
  feed(raw){this.live.feed(raw);this.page.feed(raw);}
+ recall(text){this.page.recall(text);}
  reset(){this.live.reset();this.page.reset();}
 }
-module.exports={controlLines,screenLine,choicesOf,talkOf,choiceLines,viewOf,scriptOf,AliceLive,AlicePage,AliceReader};
+module.exports={recalledLines,controlLines,screenLine,choicesOf,talkOf,choiceLines,viewOf,scriptOf,AliceLive,AlicePage,AliceReader};
