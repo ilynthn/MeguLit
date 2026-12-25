@@ -57,6 +57,21 @@ test('the skip key ends the page: its sentences do not come back over the game\'
   say(7, 100, '止まった頁。', ' page=2'); assert.deepEqual(page().lines.map(l => l.text), ['止まった頁。']);
 });
 
+test('a wait mark that changes on the last sentence does not take the page away; the GPU layer saying the text is gone does', () => {
+  const { Immersion } = require('../core/immersion.cjs');
+  const run = paged => {
+    const { say, placement } = reader(); let now = 1000; const im = new Immersion(() => {}, () => now);
+    im.configure({ immersion: true, dialogDetection: 'marker' }); im.enginePage = () => placement.enginePage();
+    const wait = ms => { for (let i = 0; i < ms; i += 100) { now += 100; im.tick(); } };
+    say(1, 100, 'それは。', paged ? ' page=1 old=1' : ''); im.source('それは。', 'gpu', 'hook'); wait(2000); im.marker(true); wait(1000);
+    im.input(); im.marker(false); say(2, 140, '心臓を。', paged ? ' page=1' : ''); im.source('心臓を。', 'gpu', 'hook'); wait(400); im.marker(true); wait(300); im.marker(false); wait(5000);
+    return { im, wait };
+  };
+  const a = run(true); assert.equal(a.im.visible, true, 'the page still stands in the game');
+  a.im.evidence(false, 'engine'); a.wait(1000); assert.equal(a.im.visible, false, 'the game cleared it');
+  assert.equal(run(false).im.visible, false, 'a line without a page: as before');
+});
+
 let chromium; try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 test('the reader draws the sentences above on their places and keeps the translation off them', { skip: !chromium }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });

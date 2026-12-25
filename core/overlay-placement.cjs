@@ -358,6 +358,9 @@ class OverlayPlacement {
      null = this engine does not say. draw.engineBody: the observer that leaves the line undrawn says when its page is cleared (クダンノフォークロア, cloud run
      2026-12-24: the wait mark is a turning diamond, lost whenever it is seen from its side; the reader went away and nobody drew the line) */
   enginePage() {
+    /* the GPU layer hides the sentences of a page and says when their text is gone (its box); until then they stand. The last sentence of a
+       page waits with another mark than the ones before it, and the reader left a page the game still showed (2026-12-25) */
+    if (this.current?.engine === 'gpu' && this.gpuPaged && this.rowPage?.length) return true;
     if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() && !require('./engine-body.cjs').asked(this.profile) ||
       require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true) return null;
     return this.current.id !== this.goneId;
