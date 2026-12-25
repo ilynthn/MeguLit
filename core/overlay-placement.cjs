@@ -433,6 +433,9 @@ class OverlayPlacement {
     /* a web page that owns its line (source.textPath) says when it clears it. A sentence that waits for a click in its middle keeps no mark
        while the game goes on after that click, and the reader left it for a second (2026-12-25, TyranoScript) */
     if (this.clears === true && ['web', 'rpgm'].includes(this.current?.engine) && this.current.id !== this.goneId && require('./profiles/index.cjs').get(this.profile, 'source.textPath', false) === true) return true;
+    /* AliceSoft's observer follows every character of the message until its part is gone (ランス03（兰斯03）: a sentence cleared as the player
+       began to skip stood on the dungeon map two seconds after the key was let go) */
+    if (this.clears === true && this.current?.engine === 'alicesoft') return this.current.id !== this.goneId;
     if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() && !require('./engine-body.cjs').asked(this.profile) ||
       require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true) return null;
     return this.current.id !== this.goneId;

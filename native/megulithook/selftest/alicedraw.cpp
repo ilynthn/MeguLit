@@ -84,8 +84,8 @@ static bool __cdecl FakeParts(int fn, void **argv, void *ret)
   case 0: Released.push_back(id); Alpha.erase(id); Shown.erase(id); return true;
   case 90: *(float *)ret = (float)(PlaceX + (id - 5000) * 28); return true;
   case 91: *(float *)ret = 560.0f; return true;
-  case 100: *(int *)ret = 28; return true;
-  case 101: *(int *)ret = 30; return true;
+  case 100: *(int *)ret = Alpha.count(id) ? 28 : 0; return true;
+  case 101: *(int *)ret = Alpha.count(id) ? 30 : 0; return true;
   }
   return true;
 }
@@ -387,6 +387,30 @@ int main()
     InterlockedExchange(&AliceDraw::On, 0);
     Frames(1); AliceDraw::Drain();
     Check(Alpha[5000] == 200 && AliceDraw::NP == 0 && Logged("ev=reset"), "switched off: every part has its alpha back and nothing is kept");
+
+    // the script starts over (back to the title): its parts are gone without a release
+    InterlockedExchange(&AliceDraw::On, 1); InterlockedExchange(&AliceDraw::Hide, 1);
+    Say("\x82\xa0\x82\xa2"); Draw(5000, "\x82\xa0"); Draw(5001, "\x82\xa2"); Frames(3); AliceDraw::Drain(); Logs.clear();
+    Alpha.erase(5000); Alpha.erase(5001); Frames(14); AliceDraw::Drain();
+    Check(Logged("ev=gone ids=") && AliceDraw::NP == 0, "parts the engine no longer has are gone, though nobody released them");
+    InterlockedExchange(&AliceDraw::On, 0); Frames(1); AliceDraw::Drain();
+
+    // the first line of a game: MeguLit is to hide the game's text and has no line yet
+    Logs.clear(); InterlockedExchange(&AliceDraw::Hide, 0); InterlockedExchange(&AliceDraw::Hold, 1); InterlockedExchange(&AliceDraw::On, 1);
+    Frames(2); Alpha[5000] = 255;
+    Say("\x82\xa0\x82\xa2"); Draw(5000, "\x82\xa0");
+    Check(Alpha[5000] == 0 && Alpha[7000] == 128, "the first line is held back from its first character on, nothing else is");
+    Frames(3); AliceDraw::Drain();
+    Check(Logged(" hid=1 g=5000:0:1:"), "and told as hidden, so MeguLit can draw it");
+    InterlockedExchange(&AliceDraw::Hide, 1); InterlockedExchange(&AliceDraw::Hold, 0); Frames(80);
+    Check(Alpha[5000] == 0, "MeguLit has the line: it stays hidden");
+    InterlockedExchange(&AliceDraw::Hide, 0); InterlockedExchange(&AliceDraw::Hold, 1); Frames(80);
+    Check(Alpha[5000] == 255, "MeguLit took no line within a moment: the game shows it");
+    Say("\x82\xa4"); Alpha[5002] = 255; Draw(5002, "\x82\xa4"); Frames(2);
+    Check(Alpha[5002] == 255, "and the ones after it");
+    InterlockedExchange(&AliceDraw::Hide, 1); Frames(2);
+    Check(Alpha[5000] == 0 && Alpha[5002] == 0, "until it has one");
+    InterlockedExchange(&AliceDraw::On, 0); InterlockedExchange(&AliceDraw::Hide, 0); InterlockedExchange(&AliceDraw::Hold, 0); Frames(1); AliceDraw::Drain();
   }
   // 5. System 3.x: characters drawn with GDI into a screen bitmap, shown with BitBlt (a window that is never shown)
   {

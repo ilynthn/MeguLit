@@ -893,7 +893,8 @@ class HookNative{
  }
  charRects(raw){const tp=require('./text-paths.cjs'),rec=tp.parseChars(raw);if(!rec)return;
   /* the characters drawn so far of a sentence still being typed: painted, never read as a line */
-  if(rec.typing){if(rec.hidden&&rec.rects.length){this.lineOnPage(rec);this.emit({...rec,at:this.now()});}return;}
+  if(rec.engine==='alicesoft')this.aliceLine(rec);
+  if(rec.typing){if(rec.hidden&&rec.rects.length){this.lineOnPage(rec);this.emit({...rec,at:this.now()});this.aliceTyped(rec);}return;}
   /* before drawnSeen: that hands over a line held until it is drawn */
   if(rec.engine==='gpu'&&rec.old!==true)this.gpuStands=rec.hidden&&rec.text?{pid:this.gamePid?.()||0,text:HookNative.flat(rec.text)}:null;
   this.drawLog(raw);if(require('./engine-draw.cjs').routeOf(rec)!=='ui'){if(rec.text){this.drawnSeen(rec.text,rec.engine==='gpu'?'gpu':'engine',rec);if(rec.hidden!==true)this.gameDrewAgain(rec.engine);}else this.drawnProof?.cleared(rec.engine,rec.line);}/* engine-draw (docs/engine-draw-protocol.md): a UI item (name, choice, button, menu, system) is annotated beside its box, never hidden or replaced; a dialogue line may ask for its in-game replacement */if(require('./engine-draw.cjs').routeOf(rec)==='ui'){/* a web name / choice the engine layer hid with the line (draw.webUiHide): drawn in place by the reader (core/web-ui-text.cjs) *//* page.lineWithoutWait without draw.roles: the options are the game's own text; the page keeps its translations off them, and each whole one gets its translation beside it */if(rec.engine==='krkr'&&rec.role==='choice'&&Profiles.get(this.profile,'page.lineWithoutWait',false)===true&&Profiles.get(this.profile,'draw.roles',false)!==true){const id=String(rec.id||'').replace(/\.$/,'');this.emit({...rec,id,type:'hookOptionRow'});if(id===String(rec.id||''))this.emit({...rec,type:'hookDrawUi',beside:true});return;}if(!require('./web-ui-text.cjs').receive(this,rec))this.emit({...rec,type:'hookDrawUi'});return;}/* a dialogue line with its boxes; a name plate or a choice says nothing about where the text is *//* the GPU layer matches quads by their number: of a character or two (the first of a typewriter, flushed on its own) any button fits, and that says nothing about the lines */if(rec.rects?.length&&(rec.engine!=='gpu'||[...String(rec.text||'').replace(/\s/g,'')].length>=GPU_TELLS))this.layoutNotNeeded(rec.engine==='gpu'?'gpu':'engine');if(rec.engine==='krkr')this.krkrLine(rec);this.nativeLineRuby(rec);this.engineDrawLine(rec);const gate=this.charGates||(this.charGates=new Map());if(!gate.has(rec.engine))gate.set(rec.engine,new tp.HiddenGate());rec.hidden=gate.get(rec.engine).report(rec)&&rec.hidden;rec.at=this.now();if(!this.textPathActive&&(rec.engine==='unity'||rec.engine==='web')){this.textPathActive=true;this.syncGlyphMode?.();}this.emit(rec);
@@ -3085,6 +3086,14 @@ class HookNative{
   if(!now.off)now.reader.feed(line);
  }
  aliceSync(){this.drawSync();this.reapplyConfig();}
+ /* when the sentence in the window began. A picture that changed after a click changed for that sentence when it began after the click: no page of the
+    game lies over it (ランス03（兰斯03）, the start pressed a second time: the first sentence went for a second, compared with the title) */
+ aliceLine(rec){const now=this.aliceNow;if(now&&(rec.role||'line')==='line'&&rec.text&&now.line?.line!==rec.line)now.line={line:rec.line,at:this.now()};}
+ aliceSince(input){return input>0&&this.aliceNow?.line?.at>=input;}
+ /* a sentence the script gave the message window is being typed there: that window is on the screen, whatever the picture said a moment ago
+    (ランス03（兰斯03）, the first sentence after a change of scene: two seconds of an empty box). Once a sentence, as core/engine-body.cjs comes */
+ aliceTyped(rec){const now=this.aliceNow;if(rec.engine!=='alicesoft'||!now||!this.sceneAway||now.came===rec.line||!rec.text.trim())return;
+  now.came=rec.line;this.emit({type:'dialogScene',visible:true,box:false,reason:'page typed'});}
  layerRolesHiding(){return this.enabled===true&&this.preferences?.hookHide!==false;}
  layerRoleProfile(profile){const roles=profile?.draw?.layerRoles,backlog=profile?.draw?.artemisBacklog===true;
   const body=profile?.placement?.engineBody===true&&Profiles.loadEngine(Profiles.engineId(profile.engine))?.probesLayers===true;

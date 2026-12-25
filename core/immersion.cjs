@@ -84,7 +84,7 @@ class Immersion{
  /* 2026-12-24 live test (沙耶の唄 (沙耶之歌)): Ctrl alone skips nothing there; the key let go, the same sentence still stood on the page and the
     layer stayed away until the next one. Two seconds without a new line after the key: nothing was skipped, the line is back. */
  skipEnded(){const s=this.skipped;if(!s||this.skipAt!=null||this.now()-s.to<2000)return;this.skipped=null;
-  if(!this.visible&&this.reason==='skip'&&this.currentText&&this.lineAt<s.from&&!this.sceneHidden&&!this.windowHidden&&!this.coverHidden)this.set(true,'','input');}
+  if(!this.visible&&this.reason==='skip'&&this.currentText&&this.lineAt<s.from&&this.enginePage?.()!==false/* the engine cleared it: nothing to come back to */&&!this.sceneHidden&&!this.windowHidden&&!this.coverHidden)this.set(true,'','input');}
  /* E422 (user, WoH: the layer still hid by itself; reader log: "scene changed 98%"). A scene hide that came before the first
     page line stayed: once the game was known as a page game every "scene back" was ignored. The page game is known from
     the hook (flowGame) before any line, and a hide already in place is lifted. */

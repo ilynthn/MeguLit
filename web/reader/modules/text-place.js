@@ -1503,6 +1503,10 @@
       if (begun === true) continue;
       let src = clones.get(l.id);
       if (src && asTyped && !l.text.slice([...l.text].slice(0, src.__megulitAt).join('').length).startsWith(src.__megulitText)) src = null; /* the row went on as another sentence */
+      /* page.rowsAsTyped, 2026-12-25 (ランス03（兰斯03）: 降 got its own reading こう while the game typed 降って): a row still being typed has no
+         readings, its first characters are no word yet. One no sentence came for is read as it stands in the end */
+      const typed = asTyped && l === page.lines[page.lines.length - 1] && performance.now() - tailRow.at < TAIL_MS;
+      if (asTyped && !typed && src?.__megulitAhead && src.__megulitText !== l.text && !src.querySelector('.megulit-ruby-base')) src = null;
       if (!src) { src = plain(l.text); src.__megulitText = l.text; src.__megulitAt = 0; src.__megulitAhead = true; clones.set(l.id, src); }
       src.__megulitBegun = begun || 0;
       /* the kept copy stays out of the document; what is shown is a copy of it, made again when the reader's own passes
@@ -1517,7 +1521,7 @@
       keep.add(node);
       const start = node.__megulitAt, end = start + [...node.__megulitText].length;
       layout(node, l.rects.slice(start, end).map(map), geom, begun || undefined, l.nativeCells?.slice(start, end), l.vertical === true, l.emBox);
-      if (!bases && !begun) readOldLine(l.id, src, node);
+      if (!bases && !begun && !typed) readOldLine(l.id, src, node);
       if (asTyped) onScreen.set(l.id, Math.min(l.rects.length, begun || Infinity));
       rest(l, node.__megulitAt, [...node.__megulitText].length);
     }
