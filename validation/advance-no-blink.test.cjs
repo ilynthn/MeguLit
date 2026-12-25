@@ -177,11 +177,14 @@ for(const typewriter of [true,false])test(`换到下一句的那一帧就有新�
  if(typewriter)assert.ok(after.some(f=>f.chars.length===1),'还是一个一个出 '+say);
 });
 /* 2026-12-25 (Siglus, Majiro and Artemis in the cloud runs: 90 to 143 ms): the bridge polls the press, and told it only after the page it cleared; the
-   old sentence went as if the box had been closed. The mouse hook tells the same press at once */
-for(const [what,[clear,placed,said,told]] of Object.entries({'文字晚 130 毫秒':[165,169,300,391],'文字晚 80 毫秒':[40,60,120,200]}))for(const typewriter of [true,false])test(`按键的轮询晚到，旧句也留到新句来（${what}，打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
+   old sentence went as if the box had been closed. The mouse hook tells the same press at once, and the bridge's key watch a key and the wheel
+   (the messages as the bridge writes them, through the reader service). The poll comes 366 ms after the press */
+const told=m=>{const sent=[];Object.assign(Object.create(require('../services/reader.cjs').Reader.prototype),{root:require('node:path').join(__dirname,'no-such-root'),active:()=>true,gal:{hooks:{}},emit:(_,e)=>sent.push(e)}).event(m);return sent;};
+const PRESSES={'鼠标':{type:'hostFrame',pointer:'down',button:0,isolated:false,dismissLookup:false},'键盘':{type:'gamePress'}};
+for(const [by,press] of Object.entries(PRESSES))for(const [what,[clear,placed,said]] of Object.entries({'文字晚 130 毫秒':[165,169,300],'文字晚 80 毫秒':[40,60,120]}))for(const typewriter of [true,false])test(`轮询晚到，旧句也留到新句来（${by}，${what}，打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
  const own=(...lines)=>({...page(...lines),ownRows:false}),half=FOUR.slice(0,9);
- const r=await record(t,{profile:Profiles.profileFor({engine:'siglus',exe:'game.exe'}),typewriter,before:ALONE,steps:[[25,{type:'gamePress'}],[clear,gone('g:2',TWO)],[clear,own()],
-  [placed,line('g:7',half,200)],[placed,own(row('g:7',half,200))],[placed+3,line('g:7',FOUR,200)],[placed+3,own(row('g:7',FOUR,200))],[said,source(FOUR,9)],[told,{type:'readerInput',complete:true}]],run:1300});if(!r)return;
+ const r=await record(t,{profile:Profiles.profileFor({engine:'siglus',exe:'game.exe'}),typewriter,before:ALONE,steps:[...told(press).map(m=>[25,m]),[clear,gone('g:2',TWO)],[clear,own()],
+  [placed,line('g:7',half,200)],[placed,own(row('g:7',half,200))],[placed+3,line('g:7',FOUR,200)],[placed+3,own(row('g:7',FOUR,200))],[said,source(FOUR,9)],[391,{type:'readerInput',complete:true}]],run:1300});if(!r)return;
  const say=summary(r.frames);assert.deepEqual(r.frames.filter(f=>!f.chars.length).map(f=>f.t),[],'有几帧是空的 '+say);
  assert.equal(r.frames.at(-1).chars.length,[...FOUR].length,say);
 });
