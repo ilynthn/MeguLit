@@ -23,15 +23,17 @@ class DrawnPieces {
     this.reset();
   }
   reset() { clearTimeout(this.timer); this.timer = null; this.held = null; this.row = ''; this.split = false; this.beganAt = this.endedAt = -Infinity; this.said = this.page = ''; this.pid = null; }
-  /* a live row of the selected stream. true = it waits for the engine */
-  stream(text, origin, authority) {
+  /* a live row of the selected stream. true = it waits for the engine. drawing: the engine has reported a drawn line in this run; before
+     that only what an earlier start knew makes the first row wait */
+  stream(text, origin, authority, drawing = true) {
     const h = this.h, pid = h.gamePid?.();
     if (pid !== this.pid) { this.reset(); this.pid = pid; }
     this.row = flat(text);
     /* seen in an earlier start of this exe: the first row waits too, or the whole row stands there until the next click */
-    if (!this.split && Learned.kept(h, 'pieces')) this.split = true;
+    const known = !!Learned.kept(h, 'pieces');
+    if (known) this.split = true;
     /* inside an open quotation the row may be its next piece: the engine says so when it has drawn it, and the reader is not sent the piece alone first */
-    if (!this.split && !(this.page && open(this.page) && continues(text))) return false;
+    if (!(this.split && (drawing || known)) && !(this.page && open(this.page) && continues(text))) return false;
     clearTimeout(this.timer);
     this.held = { text, origin, authority, at: h.now() };
     this.timer = setTimeout(() => this.release(), QUIET_MS); this.timer.unref?.();

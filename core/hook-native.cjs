@@ -2467,8 +2467,8 @@ class HookNative{
   if(!engine&&!nativeLine&&(origin||'live')==='live'){const line=require('./engine-body.cjs').whole(this,text);if(line!==text){/* the engine's own record of its page: drawn, and no row of three is half of it */authority={...authority,drawnBy:'engine'};this.trace('the rest of a message: its whole line chars='+text.length+'->'+line.length);text=line;if(require('./engine-body.cjs').onRow(this,line))this.pageGrown=HookNative.flat(line);/* the same sentence going on: no line skipped to */try{this.originalTextFor(text,authority);}catch{}}}
   if(require('./drawn-proof.cjs').waits(this,origin,engine,nativeLine,authority)&&this.undrawn(text,origin,authority))return;
   this.drawnProof?.release();this.keepLine();
-  if(!engine&&!nativeLine&&(origin||'live')==='live'&&selectedHook(authority)&&this.krkrChars?.n>0&&this.krkrChars.pid===this.gamePid()&&
-     DrawnPieces.of(this,ENGINE_DRAW)?.stream(text,origin,authority))return;
+  if(!engine&&!nativeLine&&(origin||'live')==='live'&&selectedHook(authority)&&
+     DrawnPieces.of(this,ENGINE_DRAW)?.stream(text,origin,authority,this.krkrChars?.n>0&&this.krkrChars.pid===this.gamePid()))return;
   if(!engine&&!nativeLine&&origin==='history'&&DrawnPieces.of(this,ENGINE_DRAW)?.history())return;
   const now=this.now(),live=!engine&&!nativeLine&&(origin||'live')==='live',S=this.skipBurst||(this.skipBurst={last:0,held:null,settle:null,cap:null,count:0});
   if(!live||this.stashFlush){if(this.stashFlush)S.last=now;this.emitSource(text,origin,engine,nativeLine,authority);return;}
