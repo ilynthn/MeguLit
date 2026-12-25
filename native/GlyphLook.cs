@@ -18,6 +18,8 @@ public static class GlyphLook {
         public int[] Fill, Top, Bottom, Edge;      // rgb; Top, Bottom: of the letters' upper and lower quarter; Edge: null = none
         public double Around, Below, StemX, StemY, Em; // px of the picture; StemX: the width of upright strokes, StemY: of level ones
         public int Changed, Filled;                // pixels the text changed, and those of them in the fill
+        public int[] Ground;                       // rgb: the mean colour of the picture under the characters
+        public int[][] Inks;                       // for every cell, how wide and how high the letter in it is, px
     }
     const int Differs = 48, Bin = 60, Off = 60, Rings = 12;
     static int Far(int a, int b) { return Math.Abs((a >> 16 & 255) - (b >> 16 & 255)) + Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.Abs((a & 255) - (b & 255)); }
@@ -93,8 +95,22 @@ public static class GlyphLook {
         if (run) for (int k = 0; k < 3; k++) look.Fill[k] = (look.Top[k] + look.Bottom[k]) / 2; // the smoothed pixels of a small letter would grey the mean
         if (line >= 0) { look.Edge = Rgb(line); Widths(look, body, now, was, ink, line, w, h); if (look.Around < .5 && look.Below < .5) look.Edge = null; }
         var lost = new bool[w * h]; for (int i = 0; i < lost.Length; i++) lost[i] = same[i] && Far(was[i], ink) < 150;
+        look.Ground = Ground(without, W, H, cells); look.Inks = Inks(body, area, w, h, cells, pad);
         look.StemX = Stem(part, lost, w, h, em, true); look.StemY = Stem(part, lost, w, h, em, false);
         return look;
+    }
+    public static int[] Ground(byte[] px, int W, int H, List<Rectangle> cells) {
+        double[] sum = new double[3]; double n = 0; foreach (var c in cells) { var r = Rectangle.Intersect(c, new Rectangle(0, 0, W, H)); for (int y = r.Top; y < r.Bottom; y += 2) for (int x = r.Left; x < r.Right; x += 2) { var v = Rgb(At(px, y * W + x)); for (int k = 0; k < 3; k++) sum[k] += v[k]; n++; } }
+        return Array.ConvertAll(sum, v => (int)(v / Math.Max(1, n) + .5));
+    }
+    // a letter can stand out of its cell above and below, where nothing else is beside it; to the sides the next one begins
+    static int[][] Inks(bool[] body, Rectangle area, int w, int h, List<Rectangle> cells, int pad) {
+        return cells.ConvertAll(c => {
+            int x0 = int.MaxValue, x1 = -1, y0 = int.MaxValue, y1 = -1;
+            for (int y = Math.Max(0, c.Top - pad - area.Top); y < Math.Min(h, c.Bottom + pad - area.Top); y++) for (int x = Math.Max(0, c.Left - area.Left); x < Math.Min(w, c.Right - area.Left); x++)
+                if (body[y * w + x]) { x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = Math.Max(y1, y); }
+            return x1 < 0 ? new[] { 0, 0 } : new[] { x1 - x0 + 1, y1 - y0 + 1 };
+        }).ToArray();
     }
     // how far the other colour goes from the letters, to the left and above and to the right and below: the middle one of the ways out of a
     // letter, each followed until the other colour ends (what stands farther out belongs to the next stroke)

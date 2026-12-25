@@ -982,13 +982,28 @@
     for (const [p, v] of [['-webkit-text-fill-color', 'transparent'], ['-webkit-text-stroke-width', '0px'], ['text-shadow', 'none'], ['paint-order', 'normal'], ['background-image', 'none']]) t.style.setProperty(p, v, 'important');
   }
   const DASH = /^[‒-―─━⸺⸻]+$/;
+  /* how high the game's own letters are, measured on its picture (core/glyph-look.cjs height, in the look as k:share:letters): the font is set to
+     the size at which the same letters of it are as high. An engine's font size can be another one than its letters have, and the width of its
+     cells says nothing about letters set narrower or wider than they are high */
+  let inkTall = null;
+  function learnTall(look) { const m = /(?:^|;)k:([\d.]+):([^;:]+)/.exec(String(look || '')); if (m) inkTall = { by: Number(m[1]), of: m[2] }; }
+  const tallOf = new Map();
+  function inkShare(of) {
+    const el = document.querySelector('.sentence-window .sentence-text'); if (!el) return 0;
+    const font = '100px ' + getComputedStyle(el).fontFamily, key = font + of; if (tallOf.has(key)) return tallOf.get(key);
+    if (document.fonts?.check && (!document.fonts.check(font, of) || document.fonts.status === 'loading')) return 0;
+    const c = document.createElement('canvas').getContext('2d'); c.font = font; let sum = 0;
+    for (const ch of of) { const m = c.measureText(ch); sum += m.actualBoundingBoxAscent + m.actualBoundingBoxDescent; }
+    const by = sum / [...of].length / 100; if (tallOf.size > 64) tallOf.clear(); tallOf.set(key, by); return by;
+  }
   function glyphSize(shown, boxes, emBox) {
     const cjk = boxes.filter((r, j) => r && shown[j] && /[^\x00-\x7f｡-ﾟ]/.test(shown[j].textContent)).map(r => r[2]);
-    return fontPx(boxes, cjk, emBox);
+    const size = fontPx(boxes, cjk, emBox), own = inkTall && inkShare(inkTall.of); if (!(own > 0)) return size;
+    const by = median(boxes.filter(Boolean).map(r => r[3])) * inkTall.by / own / size; return Math.abs(by - 1) > .06 && by > .6 && by < 1.7 ? size * by : size;
   }
   function placeGlyphs(sentence, place, size, geom, reported = place, vertical = false) {
     if (size > 0 && !sentence.classList.contains('megulit-old-line')) placedEm = size / clientWide();
-    let rubyMoved = false;
+    let rubyMoved = false; const narrow = [];
     if (sentence.classList.contains('megulit-vertical') !== vertical) {
       sentence.classList.toggle('megulit-vertical', vertical); rubyMoved = true;
       if (!vertical) for (const t of sentence.querySelectorAll('.megulit-upright')) t.classList.remove('megulit-upright');
@@ -1023,7 +1038,7 @@
         geom?.push(r.map(Math.round).join(','));
         continue;
       }
-      const width = wide ? Math.max(size, r[2]) : r[2];
+      const width = wide ? Math.max(size, r[2]) : r[2]; if (wide && r[2] > 0) narrow.push(r[2] / width);
       set(t, '--megulit-cell-scale', String(r[2] / width));
       set(t, 'left', (r[0] - o[0]) + 'px'); set(t, 'top', (r[1] - o[1]) + 'px');
       set(t, 'width', width + 'px'); set(t, 'height', r[3] + 'px');
@@ -1032,6 +1047,7 @@
       markDash(t);
       geom?.push(r.map(Math.round).join(','));
     }
+    if (narrow.length && !sentence.classList.contains('megulit-old-line')) b.letterSqueeze?.(median(narrow));
     if (vertical) { if (rubyMoved || sentence.querySelector('.megulit-ruby-base:not([data-megulit-reading])')) verticalRuby(sentence, size, [...reported.values()]); }
     else if (rubyMoved) b.measurePlacedRuby?.(sentence);
   }
@@ -1956,7 +1972,7 @@
   function placeLine(m) {
     if (m?.typing === true) {
       if (on && m.text && Array.isArray(m.rects)) typePreview({ id: m.id, kind: 'l', text: m.text, rects: m.rects, client: m.client, color: m.color });
-      if (on && m.color) b.lineColorTyped?.(m.text, m.color, m.look);
+      learnTall(m.look); if (on && m.color) b.lineColorTyped?.(m.text, m.color, m.look);
       schedule(); return;
     }
     if (typing) typePreview(m?.id === typing.id && m?.text && Array.isArray(m.rects) ?
@@ -1970,7 +1986,7 @@
     if (m?.gone === true) { pageCleared(m.text); return; } if (m && Array.isArray(m.rects) && m.text) backOnPage(m.text); if (m && Array.isArray(m.rects) && m.text && [...String(m.text)].filter(c => !blank(c)).join('') !== goneText) goneText = '';
     const draw = Number.isSafeInteger(m?.sourceToken) ? m.id + '/' + m.sourceToken : undefined;
     if (m?.text && typeof m.read === 'boolean') b.lineReadDrawn?.(m.text, m.read, draw);
-    if (m?.text && typeof m.color === 'string') { b.lineColorDrawn?.(m.text, m.color, draw, m.look); if (profileOn('page.lineAhead')) b.lineColorAhead?.(m.text, m.color, m.look); }
+    learnTall(m?.look); if (m?.text && typeof m.color === 'string') { b.lineColorDrawn?.(m.text, m.color, draw, m.look); if (profileOn('page.lineAhead')) b.lineColorAhead?.(m.text, m.color, m.look); }
     /* core/overlay-placement.cjs sourceShown: the line it said the game drew is no longer the game's (the next one came hidden) */
     if (m?.visible === false) { if (drawnByGame && drawnByGame === [...String(m.text || '')].filter(c => !blank(c)).join('')) { drawnByGame = ''; drawnHiding = false; drawnEmbedded = 0; } schedule(); return; }
     if (m?.visible === true) { const vis = [...String(m.text || '')].filter(c => !blank(c)).join(''), cur = line && !line.fallback ? [...String(line.text || '')].filter(c => !blank(c)).join('') : '';
@@ -2031,6 +2047,7 @@
   }
   function readNow(m) { const row = flatRow(m.lines.at(-1)?.text), reader = readerLine(); return !!row && !!reader && (row.includes(reader) || reader.includes(row)); }
   b.textPlacePage = m => {
+    for (const l of m?.lines || []) learnTall(l?.look);
     if (page?.lines.length && page.awake && page.armed && m?.awake === true && m.armed === true && m.elsewhere !== true && Array.isArray(m.lines) && (!m.lines.length || !opened(m) || unread(m))) {
       if (!m.lines.length && !next) { turnStarts(page.lines.map(l => l.text).join('')); turning = hold(turn); }
       else if (m.lines.length && !next?.lines.length) { unhold(turning); turning = { timer: setTimeout(turn, TURN_MS) }; }
@@ -2076,7 +2093,7 @@
   b.textPlaceDrawn = m => { written = { rects: Array.isArray(m?.rects) ? m.rects : null, plain: Number(m?.plain) || 0, frame: Number(m?.frame) || 0, left: Number(m?.left) || 0, aside: Number(m?.aside) || 0, client: Array.isArray(m?.client) ? m.client : null }; standing = null /* the readings are fitted under what stands over the line */; schedule(); };
   b.textPlaceExtra = m => { if (m?.items?.some?.(i => i?.kind === 'o')) turnOver(); extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; standing = null; schedule(); };
   let modeGame = null;
-  b.textPlaceMode = m => { on = m?.on === true; if (!on) document.body.classList.remove('megulit-look-aside'); window.__megulitRegion?.keepRooms?.(on); if (!on) { unhold(turning); turning = null; next = null; if (clearing) { unhold(clearing.timer); clearing = null; } } if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
+  b.textPlaceMode = m => { on = m?.on === true; if (!on) document.body.classList.remove('megulit-look-aside'); window.__megulitRegion?.keepRooms?.(on); if (!on) { unhold(turning); turning = null; next = null; if (clearing) { unhold(clearing.timer); clearing = null; } } if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (g !== modeGame) inkTall = null; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
   /* 2026-11-21 (owner's recording 08:28, 千恋＊万花): game-fit.js measured the reader on its own place in the gap between two lines and cut the
      next line's translation; while this module anchors lines on the game's place it owns their layout, gaps included */
   b.textPlaceOwns = () => on && anchorMode && (!!anchor || !!bandWindow);

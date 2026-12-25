@@ -212,7 +212,7 @@ test('the engine names the colours, the game\'s own picture how wide the outline
   f.source(text);
   const picture=()=>f.b.lineColorDrawn(text,'#f4f4f4','d1',look),engine=()=>f.hook.pageLine({type:'hookEngineLine',engine:'krkr',line:1,phase:'begin',nvl:false,same:false,x0:120,y0:540,x1:1000,y1:540,size:36,sw:1920,sh:1080,count:0,color:'#ffffff',paint:'f:ffffffff,e:000000ff:3',text:''});
   if(first==='picture'){picture();engine();}else{engine();picture();}
-  assert.equal(f.color(),'#ffffff',first);assert.equal(f.edge(),'#000000ff',first);assert.equal(f.vars.get('--megulit-gal-line-stroke'),'0.180em',first);
+  assert.equal(f.color(),'#ffffff',first);assert.equal(f.edge(),'#000000ff',first);assert.equal(f.vars.get('--megulit-gal-line-stroke'),'calc(0.180em + 0.4px)',first);
   t.mock.timers.reset();
  }
 });

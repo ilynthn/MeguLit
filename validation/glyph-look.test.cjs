@@ -64,6 +64,28 @@ test('从上到下渐变的字：两头的颜色量出来，跟着记录送到�
  assert.equal(L.decide({...RUN,top:[233,234,234],bottom:[230,234,233]}).run,undefined);
 });
 
+/* S24 Artemis、S45：开场是黑底，黑描边看不见，量成「没有描边」，之后换了场景白字一直光秃秃的 */
+test('黑底上看不出有没有描边：先照没有描边画，换到亮一点的画面再量；底还是黑的时候不放游戏的字出来',async t=>{
+ const g=rig(t),black={...MEASURED,edge:null,around:0,below:0,ground:[4,4,6]};
+ say(g,1,LINE);await later(120);g.hook.lookAnswer({id:g.asked[0].id,phase:'without',ok:true,look:{ground:[4,4,6]}});g.hook.lookAnswer({id:g.asked[0].id,phase:'with',ok:true,look:black});await later(120);
+ assert.match(g.line().look,/^none/);const shown=g.text.length;
+ for(const [n,text] of [[2,'窓の外はまだ暗かったから'],[3,'もう一度だけ眠ろうとした'],[4,'でも眠れそうになかったな'],[5,'仕方がないので起きてみた']]){say(g,n,text);await later(120);const m=g.asked.at(-1);assert.equal(m.phase,'without');g.hook.lookAnswer({id:m.id,phase:'without',ok:true,look:{ground:[9,9,9]}});await later(60);}
+ assert.equal(g.text.length,shown,'nothing on the screen moved for it');
+ say(g,6,'カーテンを開けると朝だった');await later(120);const m=g.asked.at(-1);g.hook.lookAnswer({id:m.id,phase:'without',ok:true,look:{ground:[120,130,140]}});g.hook.lookAnswer({id:m.id,phase:'with',ok:true,look:{...MEASURED,ground:[120,130,140]}});await later(120);
+ assert.match(g.line().look,/^o:0\.038/);const asked=g.asked.length;say(g,7,'それから朝ご飯を食べたんだ');await later(120);assert.equal(g.asked.length,asked,'and that is it');
+ assert.equal(L.decide({...black,ground:[90,90,90]}).dark,undefined,'on a ground an outline would show on it has none');
+});
+test('字的高矮：量的是游戏画出来的字，不是引擎报的字号；笔画横细竖粗的是明朝体',()=>{
+ const cells=n=>Array.from({length:n},(_,i)=>[i*22,0,22,30]),inks=n=>Array.from({length:n},()=>[20,27]);
+ assert.deepEqual(L.height('先輩起今日雨',inks(6),cells(6)),{by:.9,of:'先輩起今日雨'});assert.equal(L.height('ーー一つ',inks(4),cells(4)),null,'flat letters say nothing');assert.equal(L.height('先輩起今日雨',inks(5),cells(6)),null);
+ const h=level=>({profile:UNSEEDED,glyphLook:{run:undefined,looks:{ffffff:{stem:.104,level}}}});
+ assert.equal(L.face(h(.061)),'mincho');assert.equal(L.face(h(.098)),'gothic');assert.equal(L.face({profile:UNSEEDED}),'');
+ const {pick}=require('../core/engine-font.cjs'),asked={face:'ＤＦ平成明朝体W7',given:'MS PGothic'};
+ assert.equal(pick({...asked,drawn:'mincho'}).key,'originalMincho','the game loaded that font for itself');assert.equal(pick({...asked,drawn:'gothic'}).key,'engine:MS PGothic');assert.equal(pick(asked).key,'engine:MS PGothic');
+ const Auto=require('../core/auto-profile.cjs'),root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-look-')),key='d'.repeat(64),look={fill:'90dad9',edge:'020c07',line:.063,shadow:0,stem:.09,level:.08,run:['36cac7','e5e9ea'],tall:{by:.9,of:'先輩起今日雨'}};
+ try{Auto.lookStore(root,key,{ffffff:look,a0a0f0:{...look,dark:true}});assert.deepEqual(Auto.lookLoad(root,key),{ffffff:look,a0a0f0:{...look,dark:true}},'the next start has all of it');}finally{fs.rmSync(root,{recursive:true,force:true});}
+});
+
 /* what the cloud measured wrongly: a scene that moved between the two pictures, letters still coming in */
 test('量错的不算数：没有哪种字是这样的笔画、颜色或描边，留着原来的，下一句再量',()=>{
  const m=(fill,edge,line,shadow,stem)=>({fill,edge,line,shadow,stem}),known={ffffff:m('fdfdfd','2f2f2f',.051,0,.118)};
@@ -96,7 +118,8 @@ const painted=rec=>{const r=parseChars(formatChars({engine:'softpal',line:1,hidd
 for(const [name,color,look,want] of REAL)test(`${name}：量到的画法就是阅读层画的，逐句留各自的颜色`,()=>{
  const learned=L.decide(look),looks={[color||'-']:learned},p=painted(L.paint(looks,{color}));
  assert.equal(p.color,want.color);assert.equal(p.edge,want.edge);assert.equal(p.stroke,want.stroke);near(p.stem,look.stemX/look.em,.001,'stem');
- if(want.shadow)assert.equal(p.glow,`${want.shadow}em ${want.shadow}em 0em ${want.edge}`);else assert.equal(p.glow,'none');
+ /* the browser's shadow lies under the letter without its outline: what shows past the outline starts at the outline's edge */
+ if(want.shadow){const past=+(want.shadow+want.stroke).toFixed(4);assert.equal(p.glow,`${past}em ${past}em 0em ${want.edge}`);}else assert.equal(p.glow,'none');
  if(color){const other=painted(L.paint(looks,{color:want.edge==='#effdffff'?'204020':'a0f0c0'}));assert.equal(other.color,want.edge==='#effdffff'?'#204020':'#a0f0c0','the next sentence comes in its own colour');assert.equal(other.edge,want.edge);assert.equal(other.stroke,want.stroke);}
 });
 test('没量到时记录原样；引擎自己报全了画法的不动；引擎报了描边色的句子留自己的描边色',()=>{
@@ -223,7 +246,7 @@ test('阅读层：描边宽度、描边色、投影和粗细都画在字上',{ti
   let el;for(let n=0;n<200&&!(el=document.querySelector('.sentence-window .sentence-text .char-token'));n++)await wait(20);await document.fonts.load('26px "Noto Sans JP"','日本');await wait(400);el=document.querySelector('.sentence-window .sentence-text .char-token');
   const s=getComputedStyle(el),size=parseFloat(s.fontSize),box=document.querySelector('.sentence-window .sentence-text').getBoundingClientRect();return {box:[box.x,box.y,box.width,box.height],size,color:s.webkitTextFillColor||s.color,stroke:parseFloat(s.webkitTextStrokeWidth),edge:s.webkitTextStrokeColor,shadow:s.textShadow,weight:s.fontWeight,order:s.paintOrder,thin:b.lineWeight(.06),thick:b.lineWeight(.14)};
  },{profile:g.hook.profile,sent});
- assert.equal(look.color,'rgb(244, 248, 251)');assert.match(look.edge,/^(rgb\(13, 23, 47\)|color\(srgb 0\.0509\d* 0\.0901\d* 0\.1843\d*\))$/);near(look.stroke/look.size,.076,.01,'outline, both sides of the letter\'s border');
+ assert.equal(look.color,'rgb(244, 248, 251)');assert.match(look.edge,/^(rgb\(13, 23, 47\)|color\(srgb 0\.0509\d* 0\.0901\d* 0\.1843\d*\))$/);near((look.stroke-.4)/look.size,.076,.004,'outline, both sides of the letter\'s border');
  assert.match(look.order,/stroke/,'the outline lies under the letter, so the letter keeps its thickness');assert.match(look.shadow,/^(rgb\(13, 23, 47\)|color\(srgb 0\.0509)/);
   assert.ok(look.thin<=400&&look.thick>=600&&Number(look.weight)>=look.thin&&Number(look.weight)<=look.thick,JSON.stringify(look));
  /* how thick the letters come out on the screen: as thick as the game's (its strokes: .104 of the font size), light letters too */
@@ -231,6 +254,14 @@ test('阅读层：描边宽度、描边色、投影和粗细都画在字上',{ti
  const drawn=await page.evaluate(async({shot,size})=>{const i=new Image();i.src='data:image/png;base64,'+shot;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);const px=g.getImageData(0,0,c.width,c.height).data,runs=[];
   for(let y=0;y<c.height;y++){let sum=0,most=0;for(let x=0;x<=c.width;x++){const v=x<c.width?Math.max(0,(px[(y*c.width+x)*4]-60)/184):0;if(v>.05){sum+=v;most=Math.max(most,v);}else{if(most>=.6&&sum<=size*.3)runs.push(sum);sum=most=0;}}}runs.sort((a,b)=>a-b);return runs[runs.length>>1]/size;},{shot,size:look.size});
  near(drawn,MEASURED.stemX/MEASURED.em,.012,'strokes on the screen, weight '+look.weight);
+ /* the letters are set as high as the game's own were on its picture, whatever font size and cells the engine names; narrow cells squeeze them */
+ const set=await page.evaluate(async sent=>{const b=window.__megulitChinese,rec=sent.filter(m=>m.type==='textPlace'&&m.text).at(-1),token=()=>document.querySelector('.sentence-window .sentence-text .char-token');
+  const c=document.createElement('canvas').getContext('2d');c.font='100px '+getComputedStyle(token()).fontFamily;const own=[...'今日雨音'].reduce((n,ch)=>{const m=c.measureText(ch);return n+m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;},0)/400,out=[];
+  for(const [k,narrow] of [[.85,1],[1.02,1],[1,.75]]){const rects=rec.rects.map((r,i)=>[rec.rects[0][0]+i*r[2]*narrow,r[1],r[2]*narrow,r[3]]);window.readerEvent({...rec,rects,look:rec.look.replace(/;k:.*$/,'')+';k:'+(own*k).toFixed(4)+':今日雨音'});
+   const page=sent.filter(m=>m.type==='textPlacePage'&&m.lines?.length).at(-1);if(page)window.readerEvent({...page,lines:page.lines.map(l=>({...l,rects:l.rects.map((r,i)=>[l.rects[0][0]+i*r[2]*narrow,r[1],r[2]*narrow,r[3]])}))});
+   await new Promise(r=>setTimeout(r,250));const s=getComputedStyle(token());out.push([parseFloat(s.fontSize)/rec.rects[0][3],parseFloat(s.scale)||1]);}
+  return out;},sent);
+ near(set[0][0],.85,.01,'letters lower than their cells');near(set[1][0],1,.001,'a difference one cannot see changes nothing');near(set[2][0],1,.01,'as high as they were');near(set[2][1],.75,.01,'and as narrow as their cells');
  /* while the game's own letters stand there ours are gone, the readings and what one can click are not; then they are back */
  const steps=await page.evaluate(async()=>{const at=()=>{const t=document.querySelector('.sentence-window .sentence-text .char-token'),base=document.querySelector('.sentence-window .megulit-ruby-base[data-megulit-reading]');return [getComputedStyle(t).opacity,base&&getComputedStyle(base).opacity,t.getBoundingClientRect().width>0];};
   const out=[];for(const aside of [true,false]){window.readerEvent({type:'textPlace',aside});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));out.push(at());}return out;});

@@ -203,7 +203,7 @@ class Reader{
   if(message.type==='hookFont')this.engineFont(message);
   if(message.type==='hookFontFile')this.engineFontFile(message);
   if(message.type==='fontGiven')this.fontGiven(message);
-  if(message.gameProfile)this.fontGiven();
+  if(message.gameProfile||message.type==='lookKept')this.fontGiven();
   if(message.type==='markerPresence')this.immersion.marker(message.present===true);
   if(message.hookSequence!==undefined)require('./self-check-live.cjs').seedBoundary(this,message);
   if(message.type==='waitMarkerDrawn'){this.immersion.markerDrawn();this.gal?.send({type:'markerHookDrawn'});}
@@ -254,7 +254,7 @@ class Reader{
  fontGiven(message){const g=this.gal,seen=this.engineFontSeen,all=this.fontsGiven??=new Map();if(message)all.set(String(message.face||''),String(message.real||''));
   const face=String(seen?.message?.face||'');if(face&&seen.pid===this.gamePid&&all.get(face)&&g?.preferences?.japaneseFontSource!=='user')try{this.applyEngineFont(seen.message);}catch{}}
  applyEngineFont(message){const g=this.gal,face=String(message.face||''),given=(this.fontsGiven??=new Map()).get(face);if(face&&given===undefined){this.fontsGiven.set(face,'');g.send?.({type:'fontGiven',face});}
-  const choice=require('../core/engine-font.cjs').pick({face:message.face,prerendered:message.prerendered,family:message.family,fonts:this.fonts?.current?.fonts,given:require('../core/glyph-look.cjs').wanted(g.hooks||{})?given:''});if(!choice)return null;
+  const choice=require('../core/engine-font.cjs').pick({face:message.face,prerendered:message.prerendered,family:message.family,fonts:this.fonts?.current?.fonts,given:require('../core/glyph-look.cjs').wanted(g.hooks||{})?given:'',drawn:given?require('../core/glyph-look.cjs').face(g.hooks):''});if(!choice)return null;
   const values={japaneseFont:choice.key,japaneseFontSource:'game'};if(typeof message.bold==='boolean'&&(message.probe||message.scanned||!message.prerendered&&require('../core/profiles/index.cjs').get(g.hooks?.profile,'draw.engineWeight',false)===true))values.japaneseBold=message.bold;
   if(Object.keys(values).some(k=>g.preferences?.[k]!==values[k]))g.save({...g.preferences,...values});this.emit('reader-event',{type:'enginePreferences',values});
   this.gal.hooks?.trace?.('engine font '+JSON.stringify(choice.face)+(message.size?' '+message.size+'px':'')+(message.engine?' via '+message.engine:'')+(message.prerendered?' pfont='+message.prerendered:'')+' -> '+choice.key+' ('+choice.reason+')');return values;}

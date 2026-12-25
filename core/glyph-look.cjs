@@ -45,7 +45,30 @@ function run(top, bottom) {
 function decide(look, em = look?.em) {
   if (!look || !Array.isArray(look.fill) || !(em > 0)) return null;
   const around = look.edge ? look.around / em : 0, below = look.edge ? look.below / em : 0, line = around >= THIN ? around : 0, over = below - line, shades = run(look.top, look.bottom);
-  return {fill: hex(look.fill), edge: look.edge && (line || over >= THIN) ? hex(look.edge) : '', line, shadow: over >= THIN ? over : 0, stem: look.stemX > 0 ? look.stemX / em : 0, ...(shades ? {run: shades} : {})};
+  const edge = look.edge && (line || over >= THIN) ? hex(look.edge) : '';
+  return {fill: hex(look.fill), edge, line, shadow: over >= THIN ? over : 0, stem: look.stemX > 0 ? look.stemX / em : 0, ...(look.stemY > 0 ? {level: look.stemY / em} : {}), ...(shades ? {run: shades} : {}), ...(!edge && unseen(look.fill, look.ground) ? {dark: true} : {})};
+}
+/* light letters on a ground as dark as an outline would be: whether they have one does not show there (2026-12-25, two games that open on black
+   and write over the scene later). It is looked at again on a lighter one */
+const LIGHT = 380, BLACK = 150;
+const total = v => Array.isArray(v) ? v[0] + v[1] + v[2] : NaN;
+const unseen = (fill, ground) => total(fill) > LIGHT && total(ground) < BLACK;
+/* how high the letters themselves are, as a share of the cells the engine names, with the letters it was measured on: the font size an engine
+   names can be another one than its letters have (2026-12-25: letters 22 wide and 30 high, others a tenth smaller than their font). The reader
+   sets the same letters of its own font as high */
+const SAYS = /[ぁあ-おか-ぢつ-もやゆよ-ろわ-んァア-オカ-ヂツ-モヤユヨ-ロワ-ヴ一-鿿]/, FLAT = /[ぁぃぅぇぉァィゥェォへヘつツニこ一二三]/, HEIGHTS = 4, SAMPLE = 12;
+function height(text, inks, cells) {
+  const chars = [...String(text)], tall = cells.map(c => c[3]).sort((a, b) => a - b)[cells.length >> 1];
+  if (!Array.isArray(inks) || inks.length !== chars.length || cells.length !== chars.length || !(tall > 0)) return null;
+  const all = chars.map((ch, i) => ({ch, h: inks[i]?.[1]})).filter(o => o.h > 0 && SAYS.test(o.ch) && !FLAT.test(o.ch));
+  const kanji = all.filter(o => /[一-鿿]/.test(o.ch)), use = (kanji.length >= HEIGHTS ? kanji : all).slice(0, SAMPLE);
+  return use.length < HEIGHTS ? null : {by: use.reduce((n, o) => n + o.h, 0) / use.length / tall, of: use.map(o => o.ch).join('')};
+}
+/* the family of the game's letters: level strokes much thinner than the upright ones are a serif face's. '' = not known */
+const SERIF = .7;
+function face(h) {
+  if (!wanted(h)) return ''; const looks = Object.entries(state(h).looks).filter(([k, l]) => k !== EARLIER && !l.few && l.stem > 0 && l.level > 0).map(([, l]) => l.level / l.stem).sort((a, b) => a - b);
+  return !looks.length ? '' : looks[looks.length >> 1] < SERIF ? 'mincho' : 'gothic';
 }
 /* what the two pictures can say wrongly: something else of the scene changed between them, or the letters were still on their way in. Strokes
    no letter has, an outline or a shadow as wide as a stroke, a fill that is nowhere near the colour the engine names, or no outline where
@@ -70,6 +93,7 @@ function paint(looks, rec) {
   if (!parts.length) { if (!own && use.edge) return null; parts.push('none'); }
   if (use.stem) parts.push('w:' + share(use.stem));
   if (own?.run) parts.push('g:' + own.run.join(':'));
+  const tall = use.tall || Object.values(looks).find(l => l?.tall)?.tall; if (tall) parts.push('k:' + share(tall.by) + ':' + tall.of);
   return {color, look: parts.join(';')};
 }
 function state(h) {
@@ -102,7 +126,7 @@ function seen(h, rec) {
   const s = state(h); if (s.busy) return;
   clearTimeout(s.timer); s.last = rec.hidden === true && !rec.typing && (!rec.look || NAMED.test(rec.look)) ? rec : null;
   if (!s.last || s.tries >= TRIES) return;
-  const look = s.looks[keyOf(rec.color)], known = look && !look.few || Object.keys(s.looks).length >= MOST;
+  const look = s.looks[keyOf(rec.color)], known = look && !look.few && !look.dark || Object.keys(s.looks).length >= MOST;
   if (known ? s.looks[EARLIER] || !h.earlierRow : !readable(rec.text) && !rough(s, rec)) return;
   s.timer = setTimeout(() => begin(h, s, rec, !!known), h.lookStandsMs ?? STANDS_MS); s.timer.unref?.();
 }
@@ -127,7 +151,10 @@ function answer(h, m) {
   const s = h.glyphLook, busy = s?.busy; if (!busy || m.id !== busy.id) return;
   if (m.phase === 'shown') { if (busy.phase === 'with') aside(h, true); return; }
   if (m.phase !== busy.phase) return;
-  if (m.phase === 'without') { if (!m.ok || !free(h)) { finish(h, s); return; } through(h, s, true); ask(h, s, 'with'); return; }
+  if (m.phase === 'without') { if (!m.ok || !free(h)) { finish(h, s); return; }
+    /* still as dark as where nothing could be seen: the game's text is not let through for that */
+    if (!busy.past && s.looks[keyOf(busy.rec.color)]?.dark && !(total(m.look?.ground) >= BLACK)) { finish(h, s, false, true); return; }
+    through(h, s, true); ask(h, s, 'with'); return; }
   if (busy.past) {
     const by = m.ok ? dim(m.look?.fill, busy.past) : 0; h.trace?.('look: the lines already read are ' + (by || '?') + ' as bright');
     if (by) keep(h, s, EARLIER, {dim: by});
@@ -135,10 +162,11 @@ function answer(h, m) {
   }
   const read = m.ok ? decide(m.look, busy.rec.em > 0 ? busy.rec.em * busy.scale : m.look?.em) : null, look = read && sound(read, busy.rec.color, s.looks) ? read : null;
   h.trace?.('look: ' + (read ? (look ? '' : 'not the letters: ') + JSON.stringify(read) + ' for ' + keyOf(busy.rec.color) : 'nothing (' + (m.reason || 'unread') + ')'));
+  const tall = look && height(busy.rec.text, m.look.inks, busy.cells.split(';').map(c => c.split(',').map(Number))); if (tall) look.tall = tall;
   if (look) keep(h, s, keyOf(busy.rec.color), readable(busy.rec.text) ? look : {...look, few: true});
   finish(h, s, !!look);
 }
-function keep(h, s, key, look) { s.looks = {...s.looks, [key]: look}; if (look.few) return; try { h.lookStorage?.save?.(s.looks); } catch {} }
+function keep(h, s, key, look) { s.looks = {...s.looks, [key]: look}; if (look.few) return; try { h.lookStorage?.save?.(s.looks); } catch {} h.lookKept?.(); }
 /* the reader's letters stand aside while the game's own stand there: both at once, one a little bolder than the other or a pixel beside it, is
    a line that swells for a moment (the frames of a cloud run, 2026-12-25). Readings and translation stay */
 function aside(h, on) { if ((h.lookIsAside === true) === on) return; h.lookIsAside = on; h.lookAside?.(on); }
@@ -147,9 +175,9 @@ function through(h, s, on) {
   if ((h.lookThrough === true) === on) return;
   h.lookThrough = on; h.syncSourceHide(); h.syncEngineHide(); /* the GPU layer goes on following the line and only leaves it in the picture */if (s.busy?.rec?.engine === 'gpu') h.send?.({type: 'gpuRead', on}); try { h.textPath?.hide?.(!on && h.enabled === true)?.catch?.(() => {}); } catch {}
 }
-function finish(h, s, found = false) {
+function finish(h, s, found = false, quiet = false) {
   const {busy} = s; if (!busy || busy.phase === 'end') return;
-  clearTimeout(busy.timer); if (!found) s.tries++;
+  clearTimeout(busy.timer); if (!found && !quiet) s.tries++;
   busy.phase = 'end'; h.lookRead?.({id: busy.id, phase: 'end', cells: '', told: -1});
   /* the reader's letters become the game's while the game's still stand under them, and only then the game's go: the player sees one change */
   const was = h.lookThrough === true, over = found && was && s.last === busy.rec; if (over) h.lookLearned?.(busy.rec); aside(h, false);
@@ -175,4 +203,4 @@ function stop(h) {
   if (s.busy.phase !== 'end') h.lookRead?.({id: s.busy.id, phase: 'end', cells: '', told: -1});
   aside(h, false); through(h, s, false); release(h, s, null);
 }
-module.exports = {decide, sound, paint, dim, earlier, dress, seen, answer, hold, stop, wanted};
+module.exports = {face, height, decide, sound, paint, dim, earlier, dress, seen, answer, hold, stop, wanted};

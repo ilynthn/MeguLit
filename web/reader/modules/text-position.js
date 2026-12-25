@@ -139,6 +139,8 @@
  function lettersReady(font){const fonts=document.fonts;if(!fonts?.check||fonts.check(font,STROKES))return true;
   if(!waited.has(font)){waited.add(font);fonts.load(font,STROKES).then(()=>{if(weighed)weigh(...weighed);}).catch(()=>{});return false;}
   return fonts.status!=='loading';}
+ /* letters set narrower than their font (text-place.js, the cells' width over the font size): so are their upright strokes */
+ let squeezed=1;b.letterSqueeze=by=>{if(!(by>0)||Math.abs(by-squeezed)<.04)return;squeezed=by;if(weighed)weigh(...weighed);};
  function weigh(stem,color){weighed=stem>0?[stem,color]:null;const weight=weighed&&b.lineWeight(stem,color)||0,root=document.documentElement.style;
   document.body.classList.toggle('megulit-line-weight',!!weight);if(weight)root.setProperty('--megulit-gal-line-weight',String(weight));else root.removeProperty('--megulit-gal-line-weight');}
  /* the plain and the bold face first: a font that has no others draws the weights between as one of the two */
@@ -147,7 +149,7 @@
      takes their bitmaps, one pixel wide at every weight but the bold one (cloud run 2026-12-25: a plain line came out bold) */
   const skew=Number(/^matrix\([^,]+,[^,]+,\s*([^,]+),/.exec(s.transform)?.[1])||0;
   if(!lettersReady(size+'px '+s.fontFamily))return 0;
-  let best=0,off=Infinity;for(const weight of WEIGHTS){const at=strokeOf(weight,size,s.fontFamily,light,skew);if(at&&Math.abs(at-stem)<off-.003){best=weight;off=Math.abs(at-stem);}}return best;};
+  let best=0,off=Infinity;for(const weight of WEIGHTS){const at=strokeOf(weight,size,s.fontFamily,light,skew)*squeezed;if(at&&Math.abs(at-stem)<off-.003){best=weight;off=Math.abs(at-stem);}}return best;};
  let painted=null;
  const paintLine=(color,text,style)=>{const gs=window.MeguLitGameStyle,p=b.galPreferences?.()||{},root=document.documentElement.style,mineAll=p.colorSource==='user',game=mineAll?{...p,colorSource:''}:p;
   /* 2026-11-29 a sentence the game neither drew nor showed in pixels takes the colour its script writes it in (KAG [font color], Artemis
@@ -191,11 +193,12 @@
   const shadow=on&&typeof paint.glow==='string'?paint.glow:bare?'none':on&&typeof paint.shadow==='string'?paint.shadow:'';document.body.classList.toggle('megulit-line-shadow',!!shadow);if(shadow)root.setProperty('--megulit-gal-line-shadow',shadow);else root.removeProperty('--megulit-gal-line-shadow');
   /* the engine told every copy under its glyphs: the line and its readings look like the game's own text, without the reader's stroke */const copies=on&&paint.copies||'';document.body.classList.toggle('megulit-line-copies',!!copies);if(copies)root.setProperty('--megulit-gal-line-copies',copies);else root.removeProperty('--megulit-gal-line-copies');
   /* the width of the game's own outline (half of a stroke lies under the letter), and the weight whose strokes are as thick as the game's */
-  const stroke=on&&paint.stroke>0?(paint.stroke*2).toFixed(3)+'em':'';document.body.classList.toggle('megulit-line-stroke',!!stroke);if(stroke)root.setProperty('--megulit-gal-line-stroke',stroke);else root.removeProperty('--megulit-gal-line-stroke');
+  /* BORDER: the smoothed pixel at the letter's border is half the letter's, whose fill lies over the stroke: the same outline measured a fifth of a
+     pixel thinner on every side than the game's (2026-12-25, five games) */const BORDER=.2,stroke=on&&paint.stroke>0?'calc('+(paint.stroke*2).toFixed(3)+'em + '+BORDER*2+'px)':'';document.body.classList.toggle('megulit-line-stroke',!!stroke);if(stroke)root.setProperty('--megulit-gal-line-stroke',stroke);else root.removeProperty('--megulit-gal-line-stroke');
   /* letters that run from one colour to another (core/glyph-look.cjs run): the fill is a background seen through the letter, so what goes under
      the letter is laid on by filters (gal.js gradientOutline): a stroke or a shadow would show through it */
   const run=on&&paint.run||'',shades=[];if(run){const size=parseFloat(getComputedStyle(document.querySelector('.sentence-window .sentence-text')||document.documentElement).fontSize)||24;
-   if(edge&&!bare)b.gradientOutline?.('line',true,(paint.stroke||.03)*size,lineEdge.slice(0,7));if(edge&&!bare)shades.push('var(--megulit-gradient-line-outline)');
+   if(edge&&!bare)b.gradientOutline?.('line',true,(paint.stroke||.03)*size+BORDER,lineEdge.slice(0,7));if(edge&&!bare)shades.push('var(--megulit-gradient-line-outline)');
    for(const part of String(paint.glow||'').split(','))if(/^[-\d.]+em /.test(part))shades.push('drop-shadow('+part+')');
    root.setProperty('--megulit-gal-line-run','linear-gradient(to bottom,'+run+')');root.setProperty('--megulit-gal-line-filter',shades.join(' ')||'none');}
   document.body.classList.toggle('megulit-line-run',!!run);
