@@ -17,9 +17,9 @@ module.exports={
  /* coveredByPage: the game's backlog or settings page over the line, whichever engine */
  /* oldLineRuby: a sentence that left before its readings came still gets them on its place on the page (2026-12-25, KiriKiri clicked through fast) */
  /* lineColors: every sentence of a page in its own colour, whichever engine names one */
- /* lookFromPicture: an engine's own file says true once its games were watched on recordings, frame by frame: no line redrawn, none missing,
+ /* draw.lookFromPicture is not here: an engine's own file says true once its games were watched on recordings, frame by frame: no line redrawn, none missing,
     no wrong colour (2026-12-26: Softpal, Siglus, NScripter, NeXAS and others showed all three). The rest take the colour their engine names */
- draw:{lookFromPicture:false,fontRemember:true},
+ draw:{fontRemember:true},
  page:{rowsAsTyped:true,placesOverFlow:true,coveredByPage:true,oldLineRuby:true,lineColors:true},
  placement:{insideClient:true,translationAboveFirst:true,calibrateThenHide:true,webPageBottom:true,unplacedKeepsSize:true},
 };
