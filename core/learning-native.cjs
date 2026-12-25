@@ -85,7 +85,8 @@ function listedAs(form,{prev,rest,drawn}){
  if(/^[す済]/.test(form)&&!/^すっ?ご/.test(form)){ // 気がすまない, 宿題がまだすみません, 払わないですみませんか: is not over
   if(form==='すみませ')return /^(?:[ーぇ]|んっ)/.test(then); // すみませーんでしたっ, すみませんっと謝る: ん is no word of its own there
   const smokes=/^すい/.test(form)&&prev.some(t=>/^(?:タバコ|たばこ|煙草|お?腹|おなか)$/.test(t.surface)); // タバコは、すいません
-  if(drawn&&!smokes&&!/まだ|.(?:では|じゃ)$/.test(lead))return true; // どうもすみませんっ, 先輩すみませーん; not ただではすみませんっ
+  const left=/まだ\/副詞(?: \S+\/(?:名詞|接頭辞|接尾辞))*(?: [がはも]\/助詞)?$/.test(clause.map(t=>t.surface+'/'+t.pos).join(' '))||/(?:ただ|タダ|冗談|無事|遊び|笑い事|怪我|だけ|まま)(?:では|じゃ)$/.test(lead); // まだ宿題がすみませんっ, not まだ慣れてなくてすみませんっ
+  if(drawn&&form[0]==='す'&&!smokes&&!left)return true; // どうもすみませんっ, 先輩すみませーん; not ただではすみませんっ
   if(then==='か'||clause.some(t=>/^(?:まだ|もう|ただ)$/.test(t.surface))||smokes)return false;
   return bare||/(?:本当に|ほんとに|急に|いつも|何度も|^では|こちらこそ|[こそ]れは|すまん|すま?[みい]ません)$/.test(lead)||joined(before)&&!/(?:ないで|謝(?:っ|らなく)て)$/.test(lead)&&(after?.pos!=='名詞'||then==='こと')||/(?:時間|時|とき|ところ|とこ|夜分|最中)に$|(?:ところ|とこ|中)$|(?:先日|先程|先ほど|さっき|昨日|昨夜|この前|この間)は$/.test(lead);
  }
