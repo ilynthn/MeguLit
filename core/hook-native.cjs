@@ -2393,7 +2393,8 @@ class HookNative{
   if(r&&'place' in r)this.layoutDraw(r);
   if(r?.kept){learn.gameDrew=true;this.lineHidden=false;this.layoutHold(true);}
   /* the hide goes off first, then the picture is read: is the line the game's again */
-  if(r?.giveBack){this.layoutSync(before);learn.reading=true;try{this.layoutRead?.(r.giveBack,true);}catch{}return;}
+  /* the reader may have drawn the held line already (overdue): it steps aside while the game may draw it again */
+  if(r?.giveBack){this.layoutHold(true);this.layoutSync(before);learn.reading=true;try{this.layoutRead?.(r.giveBack,true);}catch{}return;}
   /* a line that fits is a line the game is drawing (source.drawnOnly, core/drawn-proof.cjs) */
   if(r?.seen){this.drawnSeen?.(r.seen,'layout');this.gameDrewAgain('picture');}
   if(this.state?.hookGameDraws===true)this.layoutHold(true);
