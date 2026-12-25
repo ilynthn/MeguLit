@@ -226,7 +226,7 @@ async function levels(){if(!levelsMod){try{levelsMod=await import(require('url')
    clause after a word it can attach to. Each match gets a confidence; below MIN it is not an example (one line fewer
    beats a wrong one). Without the tokenizer only long, clearly bounded forms pass. Results are kept per line in
    grammar_level_lines so each line is tokenized once. */
-const MATCH_V=5,MIN_CONF=0.6;
+const MATCH_V=6,MIN_CONF=0.6;
 const CONTENT=new Set(['名詞','代名詞','感動詞','副詞','接続詞','連体詞','形状詞']);
 const ATTACH=new Set(['名詞','代名詞','動詞','形容詞','形状詞','助動詞','接尾辞']);
 const FINAL_GROUPS=new Set(['ending']);
@@ -253,8 +253,8 @@ const POINT_RULES={
   'n4-temoii':({core,g})=>/^[てで]/.test(core.surface)&&g(core)[1]==='接続助詞',
   /* must: after a verb or an adjective, not 時間がないと (without) */
   'n4-nakereba':({prev,P})=>!!prev&&['動詞','助動詞','形容詞'].includes(P(prev)),
-  /* うちに: while. うちに来て is my house, 遅刻のうちに入らない counts as */
-  'n3-uchini':({prev,next,T,P})=>!!prev&&!/^仮定形/.test(form(prev))&&!(/^入/.test(next?.surface||'')&&(prev.surface==='た'||prev.surface==='の'&&T[T.indexOf(prev)-1]?.surface!=='今'))&&(['動詞','助動詞','形容詞'].includes(P(prev))||['な','みるみる','見る見る','その'].includes(prev.surface)||prev.surface==='の'&&P(T[T.indexOf(prev)-1]||{})!=='代名詞'),
+  /* うちに: while. うちに来て, 早くうちに帰ろう and 美咲のうちに泊まる are a home, 遅刻のうちに入らない counts as */
+  'n3-uchini':({prev,next,T,P})=>!!prev&&!/^(?:仮定|連用)形/.test(form(prev))&&!(/^入/.test(next?.surface||'')&&(prev.surface==='た'||prev.surface==='の'&&T[T.indexOf(prev)-1]?.surface!=='今'))&&(['動詞','助動詞','形容詞'].includes(P(prev))||['な','みるみる','見る見る','その'].includes(prev.surface)||prev.surface==='の'&&P(T[T.indexOf(prev)-1]||{})!=='代名詞'&&T[T.indexOf(prev)-1]?.grammar?.[2]!=='人名'),
   /* 気にしては, 口にしては (to mind, to say); 病気にしては is the point */
   'n2-nishitewa':({prev})=>!['気','口'].includes(prev?.surface),
   /* 取るに足らない, not 絶対に足りない (not enough) */
@@ -280,6 +280,8 @@ const WORDING={
   'n4-tara':(l,r)=>!/^し(?:[いく]|かっ)/.test(r)&&!insists(l,r), // 危うかったらしい; やだったら、やだ！
   'n4-ba':(l,r)=>!/[っん]て$/.test(l)&&!/^れ/.test(r), // 言ってるってば, 藤林さんてば, いずればれる
   'n4-tewaikenai':l=>!/なく$/.test(l),
+  /* a home, not while: 早くうちに帰ろう, 友達のうちに泊まる, 広いうちに一人で住んでる, 新しいうちに引っ越した */
+  'n3-uchini':(l,r)=>!/(?:早|はや)く$|[広狭]い$|(?:立派|豪華)な$|(?:さん|(?<!赤)ちゃん|くん|君|様|先輩|先生|友達|友だち|親戚|彼氏|彼女|幼馴染|幼なじみ|(?<![新大一二老])人|隣|よそ)の$/.test(l)&&!(/(?:(?<!な)い|な)$/.test(l)&&/^(?:住|暮ら|生まれ|引っ越)/.test(r)),
   /* ないと, なきゃ, なくちゃ: the clause ends there or goes on with いけない, not ないと思う, ないという or みさきがいないと、つまらない (if … not) */
   'n4-nakereba':(l,r,h)=>!['ないと','なきゃ','なくちゃ'].includes(h)||!/じゃ$/.test(l)&&(h!=='ないと'&&/^(?:[─—]+(?:[。！!？?…」』]|$)|♪|って|と(?!も)|だ(?:っ|から|けど)|なり(?!た)|なん(?:ない|ね|です|だ(?!って|と))|なの|なって)/.test(r)||/^(?:[。！!？?…―ー〜～」』）)♡]|$)/.test(r)||/^、?(?:いけ|いか|だめ|ダメ|駄目|なら|まず|マズ|困|やば|ヤバ|間に合)/.test(r)||/^(?:です|だ[なねよし]|な[ぁあ]|ね[ぇえっ]|[なねさ](?:[。、！!？?…―ー〜～」』]|$))/.test(r)),
   'n4-teoku':(l,r,h)=>h!=='とく'||!/ご$/.test(l)&&!/^っつ/.test(r), // ごとく, ぴったりとくっついて
