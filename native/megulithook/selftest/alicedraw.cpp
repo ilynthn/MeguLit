@@ -542,9 +542,23 @@ int main()
     S::OnTextClear(7); S::OnTextDraw(7, &button, &font); say(first, 7); AliceDraw::Drain(); Logs.clear(); mode(1, 0); S::OnFrame(); AliceDraw::Drain();
     Check(Sprites[7].ink == second + first && !Logged("ev=hid v=1"), "a sprite with other text of the game in it is not emptied");
     S::OnTextClear(7); say(first, 7); InterlockedExchange(&AliceDraw::On, 0); S::OnFrame();
-    Check(Sprites[7].ink == blank + first && !S::NBack, "MeguLit is closed: the game has its text, nothing is kept");
+    Check(Sprites[7].ink == blank + first, "MeguLit is closed: the game has its text");
+    // S48: the game goes on without MeguLit, and MeguLit opens again over a line that stands
+    auto alone = [&](const std::string &s, int sp, int y = 0) { Text t; t.p = s.c_str(); if (y) { Sprites[sp].x = 0; Sprites[sp].y = y; } S::OnTextDraw(sp, &t, &font); };
+    mode(0, 0); S::OnFrame(); S::OnTextClear(7); alone(first, 7); alone(second, 7); alone(second, 7, 30); alone(second, 9); S::OnFrame();
+    { font.v[3] = 10; alone(first, 7, 60); font.v[3] = 24; }
+    AliceDraw::Drain(); Logs.clear(); Check(Sprites[7].ink == first + second + second + first, "without MeguLit the game draws its text itself");
+    InterlockedExchange(&AliceDraw::On, 1); mode(0, 1); S::OnFrame(); AliceDraw::Drain();
+    { int rows = 0; for (auto &l : Logs) if (l.find("ev=msg ") != std::string::npos) rows++;
+      Check(rows == 2 && Logged(":0:1:40:300:24:24,") && Logged(":3:1:112:300:24:24 ") && Logged(":0:1:40:330:24:24,"), "opened again: the line that stands is told at once, row by row, where it is; its ruby and other texts are not"); }
+    Logs.clear(); mode(1, 0); S::OnFrame(); AliceDraw::Drain();
+    Check(Sprites[7].ink.empty() && Logged("ev=hid v=1"), "and hidden once MeguLit has it");
+    mode(0, 0); S::OnFrame(); Check(Sprites[7].ink == first + second + second + first && Sprites[9].ink.size() >= second.size(), "the user shows it: whole again");
+    Logs.clear(); S::OnTextClear(7); mode(1, 0); say(second, 7); AliceDraw::Drain();
+    Check(Logged("ev=gone ids=") && Logged("hid=1") && Sprites[7].ink == blank, "the next line is hidden from its first string on");
+    InterlockedExchange(&AliceDraw::On, 0); S::OnFrame(); S::OnDelete(7); alone(first, 7); AliceDraw::Drain(); Logs.clear();
     InterlockedExchange(&AliceDraw::On, 1); mode(1, 0); S::OnFrame(); say(second, 7); mode(0, 0); S::OnFrame(); mode(1, 0); S::OnFrame();
-    Check(Sprites[7].ink == blank + first + blank + second, "opened again: a text it does not know is never emptied");
+    Check(Sprites[7].ink == first + blank + second, "a text it does not know is never emptied");
     // the game opens its settings over the message and closes them
     S::OnTextClear(7); mode(1, 0); say(first, 7); AliceDraw::Drain(); Logs.clear();
     CoverCalls(true); Layers = {{7, {50, true, true, 0}}, {9000, {10000, true, false, 0}}};

@@ -918,10 +918,16 @@ namespace AliceDraw
     // ---- the message's strings as the game drew them, in its order (the game's thread). One that is held back or hidden went
     // in as blanks; one that is `shown` is on the game's screen, and is kept so that it can be taken off it again ----
     enum { Metrics = 13, MaxHeld = 512, HeldFor = 1500 };
-    struct Held { int sp; bool shown; long x, y; int len; int tm[Metrics]; char text[MaxPiece + 1]; };
+    struct Held { int sp; bool shown; int part /* of the message: 1 yes, 0 no (its ruby), -1 drawn while MeguLit was away */; long x, y, end; int len; int tm[Metrics]; char text[MaxPiece + 1]; };
     static Held Back[MaxHeld]; static int NBack = 0;
     static DWORD HeldAt = 0; static bool Late = false;   // Late: MeguLit did not take a line in time, nothing is held until it does
     static bool Broken = false;                          // the library did not take a kept string: nothing is held or hidden any more
+    // The sprites the message was drawn into. While MeguLit is away (closed, or 学习模式 off) what stands in them is still kept, so
+    // that the line on the screen is told and hidden as soon as it is back, not from the next one on
+    static int MsgSp[MaxBound]; static int NMsgSp = 0; static bool Away = false;
+    static bool IsMsgSp(int sp) { for (int i = 0; i < NMsgSp; i++) if (MsgSp[i] == sp) return true; return false; }
+    static void AddMsgSp(int sp) { if (IsMsgSp(sp)) return; if (NMsgSp == MaxBound) { memmove(MsgSp, MsgSp + 1, sizeof(int) * (MaxBound - 1)); NMsgSp--; } MsgSp[NMsgSp++] = sp; }
+    static void DropMsgSp(int sp) { for (int i = NMsgSp - 1; i >= 0; i--) if (MsgSp[i] == sp) MsgSp[i] = MsgSp[--NMsgSp]; }
     static uint8_t Foreign[8192];                        // a bit a sprite: it has text in it that is not among the kept strings
     static bool HasForeign(int sp) { return Foreign[(sp & 0xffff) >> 3] >> (sp & 7) & 1; }
     static void SetForeign(int sp, bool on) { uint8_t &b = Foreign[(sp & 0xffff) >> 3]; const uint8_t bit = (uint8_t)(1 << (sp & 7)); b = on ? b | bit : b & ~bit; }
@@ -1006,13 +1012,15 @@ namespace AliceDraw
       }
       PutSimple('h', 1);
     }
-    // MeguLit is gone: the game gets its text back, and a next session starts from the next message
+    // MeguLit is gone: the game gets its text back; what stands is kept for the next session (Resume)
     static void LetGo()
     {
       if (Any(false)) GiveBackHeld();
+      if (Away) return;
+      Away = true;
+      if (Broken) { for (int i = 0; i < NBack; i++) SetForeign(Back[i].sp, true); NBack = 0; }
       if (!NG && !NBound && !NBack) return;
-      for (int i = 0; i < NBack; i++) SetForeign(Back[i].sp, true);
-      Forget(0, true); Q = Queue{}; PutSimple('r');
+      NG = NBound = 0; Q = Queue{}; PutSimple('r');
     }
     static void CoverUp()
     {
@@ -1073,10 +1081,12 @@ namespace AliceDraw
       return result;
     }
     static void CoverUpSafe() { __try { CoverUp(); LookOptions(); } __except (EXCEPTION_EXECUTE_HANDLER) { Covers::Count = nullptr; } }
+    static void ResumeSafe();
     // the game draws a frame: held strings MeguLit did not take, or the user wants to see, go into their sprites now
     static int __cdecl OnFrame()
     {
-      if (!On) LetGo();
+      if (!On) LetGo(); else ResumeSafe();
+      if (!On) {}
       else if (Hide) { Late = false; if (!Broken && Any(true)) HideShown(); }
       else if (Any(false) && (!Hold || GetTickCount() - HeldAt >= HeldFor)) { Late = Hold != 0; GiveBackHeld(); }
       if (On) CoverUpSafe();
@@ -1092,6 +1102,7 @@ namespace AliceDraw
       return x >= ScreenW || y >= ScreenH || x + len * size / 2 <= 0 || y + size <= 0;
     }
     struct Run { bool mine, report; unsigned m; int index, len, color; long x0, y0, size; uint8_t text[MaxPiece]; };
+    static void Bind(int sp, unsigned m) { AddMsgSp(sp); if (NBound < MaxBound) { Bound[NBound].sp = sp; Bound[NBound++].m = m; } }
     static void Begin(int sp, void *text, void *font, Run &r)
     {
       const char *s = Str(text);
@@ -1105,14 +1116,14 @@ namespace AliceDraw
       // anything else drawn into a sprite that holds the message (its ruby) is hidden with it, and not reported
       r.mine = r.report || at < NBound;
       if (!r.mine) return;
-      if (r.report && at == NBound && NBound < MaxBound) { Bound[NBound].sp = sp; Bound[NBound++].m = r.m; }
+      if (r.report && at == NBound) Bind(sp, r.m);
       r.len = len; memcpy(r.text, s, (size_t)len);
       r.x0 = TextPosX(sp); r.y0 = TextPosY(sp);
     }
-    static void End(int sp, const Run &r, bool hidden)
+    static void End(int sp, const Run &r, bool hidden, long x1)
     {
       if (!r.report) return;
-      const long x1 = TextPosX(sp), left = PosX(sp), top = PosY(sp);
+      const long left = PosX(sp), top = PosY(sp);
       long xs[MaxPiece], ws[MaxPiece]; int n = 0;
       long height = r.size;
       if (height <= 0) { int units = 0; for (int i = 0; i < r.len;) { const int c = CharLen(r.text + i, r.len - i); units += c; i += c; } height = x1 > r.x0 && units ? (x1 - r.x0) * 2 / units : 0; }
@@ -1133,11 +1144,52 @@ namespace AliceDraw
       }
     }
     static bool BeginSafe(int sp, void *text, void *font, Run &r) { __try { Begin(sp, text, font, r); } __except (EXCEPTION_EXECUTE_HANDLER) { r.mine = false; } return r.mine; }
-    static void EndSafe(int sp, const Run &r, bool hidden) { __try { End(sp, r, hidden); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+    static void EndSafe(int sp, const Run &r, bool hidden) { __try { End(sp, r, hidden, TextPosX(sp)); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+    // MeguLit is back while a message stands: its rows are told as a message each, where they were drawn
+    static void Resume()
+    {
+      Away = false;
+      int most = 0;
+      for (int i = 0; i < NBack; i++) if (Back[i].tm[3] > most) most = Back[i].tm[3];
+      const auto told = [&](const Held &h) { return h.part && !HasForeign(h.sp) && (h.part > 0 || h.tm[3] * 10 >= most * 7); };   // ruby is written small
+      for (int i = 0; i < NBack; i++)
+      {
+        if (!told(Back[i])) continue;
+        bool begun = false;   // in the row of an earlier string
+        for (int j = 0; j < i && !begun; j++) begun = Back[j].sp == Back[i].sp && Back[j].y == Back[i].y && told(Back[j]);
+        if (begun) continue;
+        const auto row = [&](const Held &h) { return h.sp == Back[i].sp && h.y == Back[i].y && told(h); };
+        uint8_t text[MaxPiece]; int len = 0;
+        for (int j = i; j < NBack; j++) if (row(Back[j]) && len + Back[j].len <= MaxPiece) { memcpy(text + len, Back[j].text, (size_t)Back[j].len); len += Back[j].len; }
+        if (FromVm && !VmProven) { VmProven = true; PutSimple('o'); for (int k = 0; k < Q.n; k++) VmTell(Q.q[k]); }
+        // a message the script has said meanwhile stays the next one to be drawn
+        Queue own = {}; own.seq = Q.seq; const unsigned m = Push(own, text, len, 0); Q.seq = own.seq; VmTell(own.q[0]);
+        Bind(Back[i].sp, m);
+        const int from = NG;
+        for (int j = i; j < NBack; j++)
+        {
+          const Held &h = Back[j]; Run r = {}; if (!row(h)) continue;
+          r.report = Take(own, (const uint8_t *)h.text, h.len, &r.m, &r.index, (unsigned)h.sp * 1000u + (unsigned)h.tm[3]);
+          r.len = h.len; memcpy(r.text, h.text, (size_t)h.len); r.x0 = h.x; r.y0 = h.y; r.size = h.tm[3]; r.color = Ink(h.tm);
+          End(h.sp, r, false, h.end);
+        }
+        for (int k = from; k < NG; k++) G[k].shown = true;
+        if (Q.n < 2 && (!Q.n || Q.q[0].first)) Q = own;   // the game may draw the page again
+      }
+    }
+    static void ResumeSafe() { if (Away) __try { Resume(); } __except (EXCEPTION_EXECUTE_HANDLER) { Away = false; } }
     static Run Now;
     static int __cdecl OnTextDraw(int sp, void *text, void *tm)
     {
-      if (!On) { LetGo(); return DrawOther(sp, text, tm); }
+      if (!On)
+      {
+        LetGo();
+        if (!IsMsgSp(sp) || Broken || NBack == MaxHeld || !Keep(sp, text, tm, Back[NBack])) return DrawOther(sp, text, tm);
+        const int at = NBack, result = TextDraw(sp, text, tm);
+        Back[at].shown = true; Back[at].part = -1; Back[at].end = TextPosX(sp); NBack = at + 1;
+        return result;
+      }
+      ResumeSafe();
       Now.mine = Now.report = false;
       if (!BeginSafe(sp, text, tm, Now)) return DrawOther(sp, text, tm);
       if (FromVm && !VmProven && Now.report) VmProve(Now.m);
@@ -1154,7 +1206,7 @@ namespace AliceDraw
       }
       if (!hide) result = TextDraw(sp, text, tm);
       else HeldAt = GetTickCount();
-      if (kept && !Broken) Back[NBack++].shown = !hide;
+      if (kept && !Broken) { Held &h = Back[NBack++]; h.shown = !hide; h.part = Now.report; h.end = TextPosX(sp); }
       else SetForeign(sp, true);
       EndSafe(sp, Now, hide);
       return result;
@@ -1163,7 +1215,7 @@ namespace AliceDraw
     // 戦国ランス（战国兰斯）: a button is drawn once, copied to the sprite that is shown, and the first one deleted
     static int(__cdecl *TextCopy)(int, int) = nullptr;
     static int __cdecl OnTextCopy(int to, int from) { Options::Copy((uintptr_t)to, (uintptr_t)from); return TextCopy(to, from); }
-    static int __cdecl OnDelete(int sp) { if (NG || NBound || NBack) Forget(sp, false); Options::Drop((uintptr_t)sp); SetForeign(sp, false); return Delete(sp); }
+    static int __cdecl OnDelete(int sp) { DropMsgSp(sp); if (NG || NBound || NBack) Forget(sp, false); Options::Drop((uintptr_t)sp); SetForeign(sp, false); return Delete(sp); }
     static void Said(void *text, int type)
     {
       const char *s = Str(text);
