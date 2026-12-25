@@ -190,12 +190,12 @@ test('S63: a piece of the scene behind the box is not taken for writing under th
   assert.deepEqual(last(),menu?[true]:[],'the narration, its picture has the piece of scene in it');}
 });
 
-/* 2026-12-26 (S63 live, a game loaded): the place was looked at again just as the backlog closed; what was left of that page under the line sent every
+/* 2026-12-26 (S63 live, a game loaded): the place was looked at again just after the player had saved; what was going away under the line sent every
    translation of the next minute up over the name */
 test('S63: what one picture of a known place has under the line, and the next line has not, does not move the translation; a menu that stays counts',async()=>{
  const again=OverlayPlacement.LookAgain;
- for(const stays of [false,true]){
-  const sent=[],piece=[230,534,120,22],views=[[],[piece],stays?[piece]:[]];const p=new OverlayPlacement({send:m=>sent.push(structuredClone(m)),picture:async()=>{const image=BOX();for(const box of views.length>1?views.shift():views[0])INK(image,box);return image;}});p.profile=structuredClone(Profiles.profileFor({engine:'qlie'}));
+ for(const boxed of [true,false])for(const stays of [false,true]){
+  const sent=[],piece=boxed?[230,534,120,22]:[230,550,340,22],views=[[],[piece],stays?[piece]:[]];const p=new OverlayPlacement({send:m=>sent.push(structuredClone(m)),picture:async()=>{const boxes=views.length>1?views.shift():views[0];if(!boxed)return paint({client:[800,600],writes:boxes.map(box=>({box,seen:true}))});const image=BOX();for(const box of boxes)INK(image,box);return image;}});p.profile=structuredClone(Profiles.profileFor({engine:'qlie'}));
   p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:800,clientHeight:600}});
   const say=(line,text)=>p.hook({type:'hookCharRects',engine:'qlie',line,hidden:true,sw:800,sh:600,text,rects:Array.from(text,(_,i)=>[215+i*24,492,24,24])});
   const last=()=>under(sent.filter(m=>m.type==='textPlaceDrawn'&&m.rects).at(-1)).length;

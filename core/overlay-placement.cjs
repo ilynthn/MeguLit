@@ -201,12 +201,12 @@ class OverlayPlacement {
     };
     for (const n of known.values()) if (n !== had && note.at - n.at < OverlayPlacement.LookAgain) { under(note, n); under(n, note); }
   }
-  /* 2026-12-26 (the same QLIE game, a game loaded): the picture of a place, taken again when the backlog had just closed, had a piece of the page going away under
-     the line, and for the next minute every translation went up over the name. A thing that was not there the last time counts when the next line has it too */
+  /* 2026-12-26 (the same QLIE game and an Artemis one without an edge to its box, a game loaded): the picture of a place, taken again just after the player had
+     saved, had a piece of what was going away under the line, and for the next minute every translation went up over the name. A thing that was not there the last time counts when the next line has it too */
   doubted(note, had, text) {
-    if (!text || !had?.message?.frame || Math.abs(had.message.frame - note.message.frame) > 2 || had.message.client.join() !== note.message.client.join()) return;
+    if (!text || !had?.message || had.message.client.join() !== note.message.client.join()) return;
     const meets = (r, all) => all.some(o => o[0] < r[0] + r[2] && o[0] + o[2] > r[0] && o[1] < r[1] + r[3] && o[1] + o[3] > r[1]);
-    const rects = note.message.rects.filter(r => r[1] >= note.foot && r[1] < note.message.frame && !meets(r, had.message.rects) && !meets(r, had.doubt?.rects || []));
+    const rects = note.message.rects.filter(r => r[1] >= note.foot && r[1] < (note.message.frame || Infinity) && !meets(r, had.message.rects) && !meets(r, had.doubt?.rects || []));
     if (!rects.length) return;
     note.message.rects = note.message.rects.filter(r => !rects.includes(r));
     /* a scene that moves under every line is not asked about for ever */
