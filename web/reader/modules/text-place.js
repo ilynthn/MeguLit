@@ -2053,7 +2053,8 @@
       /* the same day (a NeXAS game: the sentence went for 0.1 s in the middle of being read): a game takes its page down and draws the same sentence again
          by itself, 4 to 130 ms later. A moment's wait covers the short ones; a game that has done it once gets the longer one. Not in an adapted game: there the page goes with the frame, as before */
       if (!redrawn()) return { frame: requestAnimationFrame(done) };
-      return { timer: setTimeout(done, Math.max(0, turnAt + (redraws ? TURN_MS : BLINK_MS) - performance.now())) };
+      /* gone at that moment, not a frame later: on a slow computer that frame made the sentence stay past 110 ms */
+      return { timer: setTimeout(() => { done(); if (frame) { cancelAnimationFrame(frame); apply(); } }, Math.max(0, turnAt + (redraws ? TURN_MS : BLINK_MS) - performance.now())) };
     }
     return { timer: setTimeout(done, Math.max(0, turnAt + ADVANCE_MS - performance.now())) };
   }
