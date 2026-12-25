@@ -93,7 +93,7 @@ function scheduler(root,{accounts={[DESKTOP_SID]:DESKTOP_SID,[ADMIN_SID]:ADMIN_S
    const account=accounts[principal(script)];
    if(!account)return {code:Number(/catch\{.*?;exit (\d+)\}/.exec(script)?.[1]||1),stdout:'',stderr:refuse+'\r\n'};
    state.task={exe:path.join(root,'MeguLit.exe'),account};
-   fs.writeFileSync(path.join(root,'elevated-task.json'),JSON.stringify({exe:state.task.exe}));
+   fs.writeFileSync(path.join(root,'elevated-task.json'),JSON.stringify({exe:state.task.exe,priority:Number(/;priority=(\d+)\}/.exec(script)?.[1])||undefined}));
    return {code:0,stdout:'',stderr:''};
   },
   'task-query':()=>({code:0,stdout:state.task?Buffer.from(state.task.exe).toString('base64')+'\r\n':'',stderr:''}),
@@ -120,6 +120,26 @@ test('计划任务按桌面用户 SID 注册：中文账户名（GBK 输出）�
   assert.ok(!second.runner.calls.some(c=>c[0]==='powershell.exe'),label+': the next --take-over start does not lock the installation again');
   assert.deepEqual(second.result,{silent:true});
  }
+});
+/* 2026-12-25：计划任务没写优先级，系统默认 7 就是「低于正常」，MeguLit、它的服务和它启动的游戏全都跟着低。游戏占满处理器时主进程
+   一停就是一秒以上，云端实测一部 RPG Maker 的台词最多晚了 4 分钟 */
+test('计划任务按正常优先级启动 MeguLit：新登记的带上，旧任务由管理员实例改一次，改失败下次再试',async t=>{
+ if(process.platform!=='win32')return t.skip('Windows administrator startup');
+ assert.match(E.enableScript({sid:DESKTOP_SID}),/New-ScheduledTaskSettingsSet [^\n]*-Priority 4\n/);
+ const {root,exe}=install(t),marker=path.join(root,'elevated-task.json'),scripts=[];let code=1;
+ fs.writeFileSync(marker,JSON.stringify({exe,sid:DESKTOP_SID}));
+ const start=async()=>{const runner=shell({...installedAt(root),whoami:account('PC\\P',DESKTOP_SID),schtasks:()=>({code:0,stdout:'',stderr:''}),
+  'powershell.exe':args=>{scripts.push(Buffer.from(args.at(-1),'base64').toString('utf16le'));return {code,stdout:'',stderr:''};}});
+  assert.deepEqual(await E.ensureDefault(root,exe,runner.exec,async()=>true),{silent:true});};
+ await start();
+ assert.equal(scripts.length,1);assert.match(scripts[0],/Settings\.Priority=4\n[\s\S]*Set-ScheduledTask/);
+ assert.ok(!/icacls \$|Register-ScheduledTask/.test(scripts[0]),'the installation is not locked again');
+ assert.equal(JSON.parse(fs.readFileSync(marker,'utf8')).priority,undefined);
+ code=0;await start();assert.equal(scripts.length,2,'refused once: tried again');
+ assert.deepEqual(JSON.parse(fs.readFileSync(marker,'utf8')),{exe,sid:DESKTOP_SID,priority:4});
+ await start();assert.equal(scripts.length,2,'done once');
+ const main=fs.readFileSync(path.join(__dirname,'../desktop/src/main.rs'),'utf8');
+ assert.ok(main.indexOf('"--from-task"){single_instance::normal_priority();}')>0&&main.indexOf('normal_priority()')<main.indexOf('single_instance::take_over(&root)'),'an old task\'s start is lifted before anything is started from it');
 });
 const version=(root,label)=>{fs.mkdirSync(path.join(root,'web'),{recursive:true});fs.writeFileSync(path.join(root,'web','about.js'),`export const VERSION='${label}';\n`);};
 test('注册被拒时诊断记下原因，同一版本不再每次启动重锁、更新后再试一次；任务只在缺失或指向别的 exe 时重做，旧版账户名形式的记录照样认',async t=>{
@@ -344,7 +364,7 @@ test('默认以管理员身份运行：管理员实例自动登记计划任务�
  const high='Mandatory Label\High Mandatory Level Label S-1-16-12288',medium='Mandatory Label\Medium Mandatory Level Label S-1-16-8192';
  let registered=false;
  const admin=shell({...installedAt(root),whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\P\r\n',stderr:''}),
-  'powershell.exe':()=>{registered=true;fs.writeFileSync(path.join(root,'elevated-task.json'),JSON.stringify({exe}));return {code:0,stdout:'',stderr:''};},
+  'powershell.exe':()=>{registered=true;fs.writeFileSync(path.join(root,'elevated-task.json'),JSON.stringify({exe,priority:4}));return {code:0,stdout:'',stderr:''};},
   schtasks:()=>({code:registered?0:1,stdout:'',stderr:''})});
  const headless=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\\P\r\n',stderr:''}),schtasks:()=>({code:1,stdout:'',stderr:''})});
  assert.deepEqual(await E.ensureDefault(root,exe,headless.exec,isolated),{silent:false});

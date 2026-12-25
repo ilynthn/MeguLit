@@ -59,7 +59,7 @@ function runs(image, from, to, em, icons = false) {
       if (Math.abs(step) >= STEP && Math.sign(step) !== way) { way = Math.sign(step); turns++; }
     }
     return turns * em >= o[2] * o[3] * 1.7;
-  }).concat(rowOfIcons);
+  }).concat(rowOfIcons.map(o => Object.assign(o, { icons: true })));
 }
 
 /* Icons stand further apart than words, so a row of them has too few edges for one: five or more marks of about a character, on one height,
@@ -145,7 +145,7 @@ function asideOf(image, y, height, from, em) {
   return 0;
 }
 
-/* rows: the boxes of the line's characters, in the picture's pixels. -> {boxes, plain, frame, aside} or null when nothing can be told */
+/* rows: the boxes of the line's characters, in the picture's pixels. -> {boxes, plain, frame, aside} (a row of icons among the boxes has .icons) or null when nothing can be told */
 function around(image, rows) {
   const heights = rows.map(r => r[3]).sort((a, z) => a - z), em = heights[heights.length >> 1];
   const top = Math.min(...rows.map(r => r[1])), foot = Math.max(...rows.map(r => r[1] + r[3]));

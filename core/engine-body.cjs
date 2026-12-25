@@ -58,7 +58,14 @@ function typing(h,m){
  if(!m.at)s.typing={key:m.typing,cells:[]};
  const t=s.typing;
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
- t.cells.push(...m.cells);
+ t.cells.push(...m.cells);t.last=m;
+ /* 2026-12-25 (徒花異譚（徒花异谭）, skipped into its opening movie): each character sent the whole line again, this process fell behind the game, and the lines went on over
+    the movie for 2.6 s. Behind (HookNative.keepsUp), the characters that wait are told together */
+ if(h.behind){if(!t.late){t.late=true;setImmediate(()=>tellTyped(h,s,t));}return;}
+ tellRow(h,s,t,m);
+}
+function tellTyped(h,s,t){if(!t?.late)return;t.late=false;if(h.engineBody===s&&s.typing===t&&!t.gone)tellRow(h,s,t,t.last);}
+function tellRow(h,s,t,m){
  const em=fontOf(h,t.cells)||knownEm(s,t.cells);/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
  const row={type:'hookCharRects',engine:m.engine,...(em?{em}:{}),line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),...(m.color?{color:'#'+m.color}:{}),look:m.look,text:t.cells.map(c=>c.ch).join('')};
  t.line=row.line;h.lineOnPage?.(row);h.emit(row);if(first(h,s)&&!t.lets){t.lets=setTimeout(()=>{if(h.engineBody===s&&s.typing===t&&!t.gone&&first(h,s))h.layoutHold(false);},PAINTED_MS);t.lets.unref?.();}returned(h,row.text,true);comes(h,t,m.canvas);h.nativeLog?.release?.();
@@ -268,10 +275,22 @@ function unfolded(h,text){
  const m=allowed(h)&&h.engineBody?.message,line=m?m.cells.map(c=>c.ch).join('').replace(/[\s\u3000]+/g,''):'',chars=[...new Set(String(text||'').replace(/[\s\u3000]+/g,''))];
  return chars.length===1&&line.length>[...text].length&&[...line].every(c=>c===chars[0])?line:text;
 }
+/* Wolf RPG writes a line character by character, each with its outline, and again in every picture: 「朝だ。」 comes back from the text
+   conversion as 「朝朝朝朝だだだだ」 and 「朝朝だ朝だ」. Every character is one of the line's, and there more often than the line has it: no option.
+   Nor is the line begun again and again, a character further each time (「おき「おきな) */
+function overdrawn(line,text){
+ const all=[...String(line||'').replace(/\s+/g,'')],want=[...String(text||'').replace(/\s+/g,'')];
+ let at=-1,begun=0;
+ for(const c of want){if(c===all[at+1])at++;else if(at>=0&&c===all[at]);else if(c===all[0])at=0;else{begun=0;break;}if(!at)begun++;}
+ if(begun>1&&all.length>1&&want.length>3)return true;
+ const count=t=>{const n=new Map();for(const c of String(t||''))if(c.trim())n.set(c,(n.get(c)||0)+1);return n;},has=count(line),got=count(text);
+ return got.size>1&&[...got].every(([c,n])=>has.has(c)&&n>has.get(c));
+}
 /* a piece of the line the game is still typing, from a stream that has no whole lines (the system's text conversion: 「幸福が永遠に続けと、」, each
    character twice from the glyph calls): the sentence is not said yet, so nothing else knows that it is one, and it was looked for as an option */
 function piece(h,text){
- const s=h.engineBody,t=s?.typing;if(!t||!allowed(h)||s.message?.key>=t.key)return false;
+ const s=h.engineBody,t=s?.typing;if(allowed(h)&&[t,s?.message].some(m=>m?.cells&&overdrawn(m.cells.map(c=>c.ch).join(''),text)))return true;
+ if(!t||!allowed(h)||s.message?.key>=t.key)return false;
  const line=t.cells.map(c=>c.ch).filter(c=>c.trim()).join(''),want=[...String(text||'').replace(/\s+/g,'')];
  const once=want.length%2===0&&want.every((c,i)=>i%2?c===want[i-1]:true)?want.filter((c,i)=>i%2===0).join(''):'';
  return !!want.length&&(line.includes(want.join(''))||!!once&&line.includes(once));
@@ -367,6 +386,7 @@ function parse(line){
 }
 function receive(h,line){
  const m=parse(line);if(!m||m.engine!==h.profile?.engine||m.ready)return;
+ if(m.typing===undefined&&h.engineBody)tellTyped(h,h.engineBody,h.engineBody.typing);
  if(m.cleared!==undefined){clear(h);h.pageClearedAt=h.now?.()||0;h.pageEmptied();return;}
  if(m.restored!==undefined){restored(h);return;}
  if(m.shown!==undefined){shown(h,m);return;}
