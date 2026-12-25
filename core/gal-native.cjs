@@ -10,6 +10,9 @@ const { HookNative } = require('./hook-native.cjs');
 const {HookControl}=require('./hook-control.cjs');
 const {GameStyleSync}=require('./game-style-sync.cjs');const {GameRuby}=require('./game-ruby.cjs');
 const windowFailed=state=>['READER_NATIVE_EXITED','OTHER'].includes(state?.error);
+// The window is let go, being replaced or lost, so its lines may not be shown.
+// bound=false alone is not that: the game's first line can precede the bind.
+const withholdsLines=g=>!!(g.rebinding||g.unbinding||g.retiredWindow)&&!g.state.bound||windowFailed(g.state);
 const retiredOwner=(owner,pid,started)=>owner&&Number(pid)===owner.pid&&(!started||String(started)===owner.started);
 const MAX_WINDOW_POLLS=13,WINDOW_POLL_MS=1500,FIRST_WINDOW_POLL_MS=800;
 class GalNative {
@@ -293,7 +296,7 @@ class GalNative {
     this.hooks.ocrLine(message);
   }
   hookEvent(message){if(this.stopped)return;
-    if(((this.rebinding||this.unbinding||this.retiredWindow)&&!this.state.bound||windowFailed(this.state))&&message.hookSource!==null)return;
+    if(withholdsLines(this)&&message.hookSource!==null)return;
     if(message.hookSource===null&&message.hookActive===false&&(message.hookRecovering||message.hookGaveUp)){
       clearTimeout(this.choiceWait);this.captureChoices=null;
       if(this.visualFlags)this.visualFlags.skip=false;
@@ -651,4 +654,4 @@ class GalNative {
     return result;
   }
 }
-module.exports = { cleanGal, GalNative };
+module.exports = { cleanGal, GalNative, withholdsLines };

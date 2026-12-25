@@ -11,6 +11,7 @@ const {Settings}=require('./settings.cjs');
 /* A line with no kana that uses Chinese-only words or simplified forms is another language slot, not the Japanese. */
 const notJapanese=t=>!/[぀-ヿ]/.test(t)&&/[吗吧呢嘛们这哪说还给让从对时过为个么吃]/.test(t);
 const {dialogueQuotes,joinWraps,normalizeTranslation,untranslatedJapanese}=require('../core/translation-format.cjs');
+const {withholdsLines}=require('../core/gal-native.cjs');
 const {artJunk,artNoTranslation,artList}=require('../core/art-filter.cjs');
 const atomic=(file,value)=>{const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2));fs.renameSync(tmp,file);};
 /* what a key press asks of the reader page (native/GalWindowBridge.cs HotkeyAction): it waits for the page in standby */
@@ -30,7 +31,8 @@ function invalidateReplies(reader){
 function currentSnapshot(g){
  const s={...g?.state,type:'restore'},h=g?.hooks;
  if(!h||!s.hookSource)return s;
- if(s.bound&&s.hookActive&&s.receivedText&&!s.hookRecovering&&!s.hookSourcePreview&&
+ // The same rule as a live line: a page that loads late gets what it would have been sent.
+ if(!withholdsLines(g)&&s.hookActive&&s.receivedText&&!s.hookRecovering&&!s.hookSourcePreview&&
     !h.skipKey&&!h.skipBurst?.held&&s.hookSourceOrigin!=='history'&&
     h.target&&h.target.pid===s.gameProcessId&&h.target.started===String(s.gameStarted)&&
     h.state.hookSequence===s.hookSequence&&h.state.hookSource===s.hookSource&&
