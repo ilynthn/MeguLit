@@ -7,7 +7,7 @@
 //
 // NO SPOILERS: loading is not seeing (games preload the next CG, galleries load tables). A candidate is recorded only when
 // the game's own window shows it: about once a second, while a decoded candidate waits, a 32x18 grey signature of the
-// window (BitBlt on screen, WM_PRINT for an off-screen client) is compared with each
+// window (a copy of what is on the screen already; the game is never asked to paint) is compared with each
 // candidate's signature (decoded with WIC, scaled down first). The upper two thirds must match (the text box covers the
 // bottom) on average AND in every cell (a variant CG with another face or outfit differs strongly in a few cells), only
 // the closest candidate of a frame counts, it must win two polls in a row, and flat pictures (fades) never count. A CG
@@ -128,6 +128,9 @@ HDC ShotDc; HBITMAP ShotBmp; void *ShotBits; int ShotW, ShotH;
 bool Screen(int *sig) {
  Find f = { GetCurrentProcessId(), NULL, 0 }; EnumWindows(Each, (LPARAM)&f);
  if (!f.best || f.area < 320 * 240 || IsIconic(f.best) || IsHungAppWindow(f.best)) return false;
+ // Never ask the game for a picture (a print message, a print of its window): it paints an extra frame for it, and a Direct3D 9 game
+ // shows that one black (2026-12-26). A window on no monitor has nothing to copy, and nobody sees a CG in it either.
+ if (!MonitorFromWindow(f.best, MONITOR_DEFAULTTONULL)) return false;
  RECT r; GetClientRect(f.best, &r); int w = r.right, h = r.bottom;
  if (w > 8192 || h > 8192) return false;
  if (!ShotDc) ShotDc = CreateCompatibleDC(NULL);
@@ -139,19 +142,9 @@ bool Screen(int *sig) {
   if (!ShotBmp) return false;
  }
  HGDIOBJ old = SelectObject(ShotDc, ShotBmp);
- bool ok;
- if (MonitorFromWindow(f.best, MONITOR_DEFAULTTONULL)) {
-  HDC source = GetDC(f.best);
-  ok = source && BitBlt(ShotDc, 0, 0, w, h, source, 0, 0, SRCCOPY);
-  if (source) ReleaseDC(f.best, source);
- } else {
-  // An off-screen window can have an empty DWM surface even after its first
-  // paint. Ask it to draw the client. An unsupported print must leave a flat
-  // frame, never the previous CG's pixels in our reusable DIB.
-  PatBlt(ShotDc, 0, 0, w, h, BLACKNESS);
-  SendMessageW(f.best, WM_PRINT, (WPARAM)ShotDc, PRF_CLIENT | PRF_CHILDREN);
-  ok = true;
- }
+ HDC source = GetDC(f.best);
+ bool ok = source && BitBlt(ShotDc, 0, 0, w, h, source, 0, 0, SRCCOPY);
+ if (source) ReleaseDC(f.best, source);
  GdiFlush(); SelectObject(ShotDc, old);
  if (ok) Grid((const unsigned char *)ShotBits, w, h, w * 4, sig);
  return ok;

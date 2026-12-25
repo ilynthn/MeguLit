@@ -6,7 +6,7 @@ MeguLitDump32/64.dll 是冷工具：用户看不到、也不用开。它在 Megu
 
 1. **注册**：`setup/runtime.json` 里 `packs["runtime-dump"]` 占一行（`native/runtimedump/pack.ps1` 生成）：`onDemand:true`、`hidden:true`、`dest:"runtime/runtime-dump"`、`files:[MeguLitDump32.dll, MeguLitDump64.dll, pack.json]`、sha256、`urls` 指向 GitHub release `runtime-dump-v<ver>`（镜像规则和其他包一样）
 2. **下载**：`core/hook-native.cjs` 的 `HookNative.fetchRuntimeDump()`。每次开始 hook 游戏时调用；如果没装，就在后台跑 `RuntimePacks.ensure('runtime-dump')`，同一时间只跑一个。失败（离线、校验不对）就静默放弃，不报错不提示，下次启动游戏再试一次
-3. **注入**：`native/HookBridge.cs` 的 `RuntimeDump()`。DLL 先找 `<安装目录>\runtime\runtime-dump\`，找不到再找 HookBridge 旁边（开发构建用）。第一次启动时如果包还在下载，后台线程会等最多 15 分钟，文件一到就注入，只要游戏还开着。注入失败只写进 `logs\hook-diagnostics.log`。注入前 HookBridge 把 dump 根目录写进 DLL 旁边的 `root.txt`：游戏进程里拿不到 MeguLit 的环境变量，DLL 只能从这个文件知道根目录
+3. **注入**：`native/HookBridge.cs` 的 `RuntimeDump()`。DLL 先找 `<安装目录>\runtime\runtime-dump\`，找不到再找 HookBridge 旁边（开发构建用）。两处都先看 DLL 是哪一版编的（`native/RuntimeDumpPack.cs`），低于要求的约定号就不注入，这项功能停着，等新包到位；不会先用旧的顶着。第一次启动时如果包还在下载，后台线程会等最多 15 分钟，文件一到就注入，只要游戏还开着。注入失败只写进 `logs\hook-diagnostics.log`。注入前 HookBridge 把 dump 根目录写进 DLL 旁边的 `root.txt`：游戏进程里拿不到 MeguLit 的环境变量，DLL 只能从这个文件知道根目录
 4. **默认开启**：DLL 只看 `cache\runtime-dump\<key>\off`（key = 小写游戏目录的 FNV-1a）。这个文件只在 DLL 自己出错时写（比如反复读内存出错），之后这个游戏就不再碰。`MEGULIT_RUNTIME_DUMP_OFF=1` 是测试用的总开关
 5. **runtime-packs 的规则**：`hidden` 包不出现在 `status()` 里，不能 `uninstall`，也不参加「全部下载」。包是否完整按它自己的 `files` 判断
 
@@ -16,15 +16,16 @@ MeguLitDump32/64.dll 是冷工具：用户看不到、也不用开。它在 Megu
 MeguLit-runtime-dump-v<ver>.zip
 ├─ MeguLitDump32.dll
 ├─ MeguLitDump64.dll
-└─ pack.json        {"pack":"runtime-dump","version":"<ver>","contract":4,"commit":"<sha>"}
+└─ pack.json        {"pack":"runtime-dump","version":"<ver>","contract":5,"commit":"<sha>"}
 ```
 
-发包步骤：`native\runtimedump\build.cmd` → `native\runtimedump\selftest\run.ps1` → `native\runtimedump\pack.ps1 -Version x.y.z`（会改 `setup/runtime.json`）→ 把 zip 上传到 release `runtime-dump-vx.y.z`。上传算发版，要先问用户。zip 每次打包的 sha 都会变，所以 runtime.json 必须和实际上传的那个 zip 是同一次打出来的
+发包步骤：`native\runtimedump\build.cmd` → `native\runtimedump\selftest\run.ps1` → `native\runtimedump\pack.ps1 -Version x.y.z`（会改 `setup/runtime.json`，约定号也在这时写进去；包还没上传就先别改，否则每次开游戏都会白下一遍旧包）→ 把 zip 上传到 release `runtime-dump-vx.y.z`。上传算发版，要先问用户。zip 每次打包的 sha 都会变，所以 runtime.json 必须和实际上传的那个 zip 是同一次打出来的
 
 ## DLL 导出
 
-- `int MeguLitDumpVersion()`：约定版本号，目前是 2。改了模块接口就加 1
-- 没有别的导出：DllMain 起一个观察线程，所有东西都从这个线程里跑
+- `int MeguLitDumpVersion()`：约定版本号，目前是 5。改了模块接口，或者旧版 DLL 会影响游戏、不能再用，就加 1。`MeguLitDumpContract`、`RuntimeDumpPack.cs` 的 `Min`、`pack.ps1`、`pack-manifest.cjs` 一起改
+- `MeguLitDumpContract`：同一个数字写成字符串，HookBridge 不加载 DLL 就能读到
+- 没有别的导出（测试用的除外）：DllMain 起一个观察线程，所有东西都从这个线程里跑
 
 ## 加功能模块（mem-voice / mem-cg 等）
 

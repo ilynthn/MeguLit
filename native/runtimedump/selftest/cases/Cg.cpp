@@ -1,5 +1,5 @@
 // Case Cg (modules/Cg.cpp, runtime CG unlock): the stand-in game keeps CGs in its encrypted pack, decrypts them in
-// memory the ways real engines do and draws some in its own window (placed off screen, never activated). Only CGs that
+// memory the ways real engines do and draws some in its own window (on the screen, never activated: a window on no monitor is not read). Only CGs that
 // were drawn may be recorded.
 //   A  PNG in the pack, decrypted in place, shown with a text box over the bottom          -> recorded
 //   B  PNG in the pack, decrypted in place and into a fresh buffer, never shown (preloaded)  -> never recorded
@@ -16,6 +16,7 @@ namespace {
 IWICImagingFactory *Wic;
 const int W = 800, H = 600;
 std::vector<unsigned char> Shown; int ShownW, ShownH; HWND Win;
+int Asked; // times somebody had the window paint itself into another picture (a print message, PrintWindow)
 
 typedef unsigned (*Pattern)(int x, int y);
 unsigned PA(int x, int y) { return ((y / 40) & 1) ? 0xFFE04080 : 0xFF2040A0; }
@@ -97,7 +98,7 @@ void Paint(HDC dc) {
 }
 LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
  if (m == WM_PAINT) { PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps); Paint(dc); EndPaint(h, &ps); return 0; }
- if (m == WM_PRINTCLIENT) { Paint((HDC)w); return 0; }
+ if (m == WM_PRINT || m == WM_PRINTCLIENT) { Asked++; Paint((HDC)w); return 0; }
  if (m == WM_ERASEBKGND) return 1;
  return DefWindowProcW(h, m, w, l);
 }
@@ -119,8 +120,8 @@ int CaseCg(FakeGame &g) {
  if (!Wic) { printf("FAIL cg: no WIC\n"); return 1; }
  WNDCLASSW wc = {}; wc.lpfnWndProc = Proc; wc.hInstance = GetModuleHandleW(NULL); wc.lpszClassName = L"MeguLitCgCase"; RegisterClassW(&wc);
  RECT r = { 0, 0, W, H }; AdjustWindowRectEx(&r, WS_POPUP, FALSE, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
- Win = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName, L"cg case", WS_POPUP, -32000, -32000, r.right - r.left, r.bottom - r.top, NULL, NULL, wc.hInstance, NULL);
- ShowWindow(Win, SW_SHOWNOACTIVATE);
+ Win = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName, L"cg case", WS_POPUP, 0, 0, r.right - r.left, r.bottom - r.top, NULL, NULL, wc.hInstance, NULL);
+ SetWindowPos(Win, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
  std::string a = Encode(PA, W, H, GUID_ContainerFormatPng), b = Encode(PB, W, H, GUID_ContainerFormatPng), c = Encode(PC, W, H, GUID_ContainerFormatJpeg),
   d = Encode(PD, W, H, GUID_ContainerFormatPng), e = Encode(PE, 200, 200, GUID_ContainerFormatPng);
  Pack p; p.Write("cg.fpk", { { "ev/a.png", a }, { "ev/b.png", b }, { "ev/d.png", d }, { "fg/e.png", e } });
@@ -151,6 +152,7 @@ int CaseCg(FakeGame &g) {
  int waiting = 0; { WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA((g.dir + "cg-wait\\*.tlg").c_str(), &fd); if (h != INVALID_HANDLE_VALUE) { do waiting++; while (FindNextFileA(h, &fd)); FindClose(h); } }
  if (waiting != 2) { printf("FAIL cg: %d TLG files waiting, want 2 (F G)\n", waiting); fail++; }
  if (ReadFileAll(g.dir + "cg-screens.bin").size() < 8 + 32 * 18) { printf("FAIL cg: no screen logged while TLG waited\n"); fail++; }
+ if (Asked) { printf("FAIL cg: the game was asked to paint itself %d times; a player sees each as a black flash\n", Asked); fail++; }
  printf("cg: %d recorded, %d TLG waiting, %d failures\n", lines, waiting, fail);
  printf("cg: page %ld, last capture page %ld, capture failures %ld, paused %ld\n",
         captureState[0], captureState[(32+14*16)/4], captureState[(32+14*16)/4+1], captureState[1]);
