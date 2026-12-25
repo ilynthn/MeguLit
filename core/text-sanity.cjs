@@ -132,10 +132,13 @@ function fileNames(text){
  const s=String(text||'').normalize('NFC').trim();
  if(/^(?:[A-Za-z]:[\\/¥]|\\\\[^\\\s])[^\r\n「」『』]*$/.test(s))return true;
  return /^(?:[^\s\\/:*?"<>|.。、，！？!「」『』（）…]{1,60}\.(?=[0-9]{0,3}[A-Za-z])[A-Za-z0-9]{2,4}[\s,;]*){2,}$/.test(s);}
+/* 2026-12-26 (CLANNAD: 「seen6900」「_system_cancel」 were taken for the labels of a menu, and the line was gone for good): what a script calls its scenes,
+   pictures and sounds. One ASCII word with an underscore, or letters and a number of three digits or more; a menu's own words (Load, SAVE01, BGM) are neither. */
+function resourceName(text){return /^(?=.*[A-Za-z])(?:[A-Za-z0-9.]*_[A-Za-z0-9_.]*|[A-Za-z]+[0-9]{3,}[A-Za-z0-9]*)$/.test(String(text||'').trim());}
 /* 2026-12-25 (a KiriKiri settings page: 「スライダー背景スライダータブスライダータブ…」, 686 characters of it, stood in the text box after the page was
    closed): the names of the page's layers, one after another. Four of them, of two kinds, and at most a short word before each. */
 const CONTROLS=/スライダー?|ボタン|タブ|つまみ|ツマミ|チェックボックス|ラジオ|カーソル|背景/g;
 function controlNames(text){
  const s=String(text||'').normalize('NFC').replace(/[\s、,・/]+/g,''),names=s.match(CONTROLS)||[];
  return names.length>=4&&new Set(names).size>=2&&s.split(CONTROLS).every((p,i,all)=>i===all.length-1&&names.length<8?!p:/^[ァ-ヶー一-龠々A-Za-zＡ-Ｚａ-ｚ0-9]{0,10}$/.test(p));}
-module.exports={controlNames,warmUp,repairMojibake,repairShiftJisAsGbk,StreamCodepage,garbledSource,noiseLine,printfTemplate,metaReply,foreignScript,fontNames,buttonNames,fileNames};
+module.exports={controlNames,warmUp,repairMojibake,repairShiftJisAsGbk,StreamCodepage,garbledSource,noiseLine,printfTemplate,metaReply,foreignScript,fontNames,buttonNames,fileNames,resourceName};

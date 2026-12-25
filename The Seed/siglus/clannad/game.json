@@ -62,8 +62,9 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 2,
+ "rev": 3,
  "ext": {
+  "engineLayout": true,
   "translationQuality": {
    "116a1b6ab5902bb6dc49e25086b1ef6f07d941dbb090b497fb7a158e997dea2d": {
     "script": "459edbf644eda6cf38ccdd4db65883449d0a16772694cba82a6b33725f3bb63e",

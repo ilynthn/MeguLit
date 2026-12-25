@@ -51,7 +51,7 @@ test('阅读页：游戏自己的字在屏幕上时只有一份日文，译文�
   b.restoreGalSettings({display:'bilingual',translationBlur:false,furigana:false});b.textPlaceMode({on:true,game:'4242'});});
  const show=async(text,messages)=>{await page.evaluate(({text,messages})=>{let w=document.querySelector('.sentence-window.megulit-hook-reader');if(!w){w=document.createElement('div');w.className='sentence-window megulit-hook-reader';document.body.append(w);}
    w.innerHTML='<div class="sentence-text">'+[...text].map((ch,i)=>'<span class="char-token" data-index="'+i+'">'+ch+'</span>').join('')+'</div><div class="megulit-cn-row"><span class="megulit-cn-output" data-state="ready">译文</span></div>';
-   for(const m of messages)window.__megulitChinese.textPlace(m);},{text,messages});
+   for(const m of messages)window.__megulitChinese[m.type](m);},{text,messages});
   await page.waitForTimeout(300);
   return page.evaluate(()=>{const seen=s=>{const e=document.querySelector('.sentence-window.megulit-hook-reader '+s);return e.checkVisibility({visibilityProperty:true});};return {japanese:seen('.sentence-text'),translation:seen('.megulit-cn-row')};});};
  assert.deepEqual(await show(LINE,c.glyph(PIECE)),{japanese:false,translation:true},'原文在屏幕上：我们的日文不叠上去');
@@ -61,4 +61,19 @@ test('阅读页：游戏自己的字在屏幕上时只有一份日文，译文�
  await page.evaluate(()=>document.body.classList.remove('megulit-cover-frame-on'));
  c.h.enabled=c.h.hidingWanted=true;
  assert.equal((await show(LINE,c.glyph(LINE).filter(m=>m.visible===false))).japanese,true,'原文藏住了：由我们画');
+ /* 2026-12-26 CLANNAD（克兰娜德）：Alt+H 关了再开，引擎已经把这一句还给游戏：日文只有游戏那一份，译文还在；游戏清掉这一句时译文跟着走 */
+ const siglus=Profiles.profileFor({engine:'siglus',exe:'SiglusEngine.exe'}),g=require('./helpers/engine-body-live.cjs').live(t,siglus,{client:[800,600]}),S=require('../core/siglus-draw.cjs'),SNOW='そう、雪だ。';
+ g.hook.siglusDraw={pid:g.hook.gamePid(),folder:null,tracker:new S.SiglusTracker({canvas:[800,600]})};
+ const said=line=>{const from=g.sent.length;S.receive(g.hook,'ToMe_DRAWRUN engine=siglus '+line);return g.sent.slice(from).filter(m=>/^textPlace/.test(m.type));};
+ const switched=on=>{const from=g.sent.length;g.hook.enabled=g.hook.hidingWanted=on;g.hook.engineDrawProfile();/* the control file is written anew */return g.sent.slice(from).filter(m=>/^textPlace/.test(m.type));};
+ const hiding=on=>{return page.evaluate(on=>window.__megulitChinese.galStatus({bound:true,interfaceMode:'translation',coverEnabled:on}),on);};
+ switched(true);
+ const first=[...said('origin id=9 ox=100 oy=460'),...said('run=1 role=line id=print:9 n=6 x0=0 y0=0 x1=180 y1=30 size=30 color=0 msg=1 ox=100 oy=460 hid=1 gw=30x5 text='+SNOW)];
+ assert.deepEqual(await show(SNOW,first),{japanese:true,translation:true});
+ await hiding(false);switched(false);await show(SNOW,said('restored id=9'));await hiding(true);
+ const again=switched(true);await show(SNOW,again);await page.waitForTimeout(1600);/* text-place.js STILL_MS: the engine may still take its text back */
+ assert.deepEqual(await show(SNOW,[]),{japanese:false,translation:true},'重新打开隐藏：译文在游戏那一句下面');
+ const box=await page.evaluate(()=>{const r=document.querySelector('.megulit-cn-output').getBoundingClientRect();return {x:r.x,y:r.y};});
+ assert.ok(Math.abs(box.x-100)<30&&box.y>=488&&box.y<540,'译文从那一句的左边、下一行起：'+JSON.stringify(box));
+ assert.equal((await show(SNOW,said('clear id=9'))).translation,false,'游戏清掉这一句：译文不留下');
 });
