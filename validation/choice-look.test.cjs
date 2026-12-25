@@ -73,6 +73,13 @@ test('台词那个场景已经没了：回到标题菜单不当选项，出来�
  }
 });
 
+test('选项上开着历史记录：看不见选项不等于没了，关掉后不用重新认；没有这种页面时看不见就收走',t=>{
+ for(const over of [true,false]){
+  const g=rig(t);g.say(1,'お誕生っすか？　お戻りっすか？');Look.later(g.hook,true);g.tick(1600);g.see(TWO);assert.equal(shown(g).length,2);
+  g.hook.pageOver=over;g.see([]);assert.equal(shown(g)?.length,over?2:undefined);t.mock.timers.reset();
+ }
+});
+
 test('读错一两个字的选项换成剧本原文；太短的不猜；没有剧本时，有字读不准的选项不给注音',t=>{
  const real=['鏡の事を考えてた','司の事を考えてた'],read=['鏡の事を考しえてた','司の事を考ええた'].map((s,i)=>({...box(s,284,332+i*160,420,38),sure:.5+i*.45}));
  for(const [groups,items,want,doubt] of [

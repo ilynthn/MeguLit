@@ -64,7 +64,8 @@ function found(h,m){
  let items=Array.isArray(m.items)?m.items:[];
  h.trace?.('choice look '+String(m.status||'')+' '+JSON.stringify(items.map(i=>i.text))+(Array.isArray(m.ms)?' ms='+m.ms.join('/'):''));
  if(m.id>0&&m.id!==h.choiceLookId)return;
- if(items.length<2){if(h.choiceLooked&&h.state?.hookChoices)h.clearChoices('choices no longer on screen');return;}
+ /* under a page of the game the options are out of sight, not gone: they come back with the line when it closes */
+ if(items.length<2){if(h.pageOver!==true&&h.choiceLooked&&h.state?.hookChoices)h.clearChoices('choices no longer on screen');return;}
  if(!wanted(h))return;
  const known=scripted(h,items);if(known)items=known;else items=items.map(i=>i.sure<SURE?{...i,doubt:true}:i);if(!known&&unread(h)&&(h.scriptSync?.groups?.length||items.some(i=>MENU.test(String(i.text).replace(/\s/g,'')))))return;
  h.choiceSearch=null;h.choiceOptions=h.choiceDisplayOptions=items.map(i=>String(i.text));h.choiceScriptItems=null;h.choice??=h.newChoiceCapture();

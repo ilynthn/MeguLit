@@ -143,6 +143,13 @@ test('台词在那次点击之后才出现：画面变了是它自己的场景�
  assert.deepEqual(gal.scenePage({inputAt:1000}),{type:'dialogSceneLine'},'点击之后才放上来的台词：不收，画面从这里重新比');
  assert.deepEqual(gal.scenePage({inputAt:3000}),{type:'scenePage',inputAt:3000},'台词出来以后点开的菜单：收起');
  Body.clear(hook);assert.equal(changed(1000),false,'引擎清掉这句以后');
+ /* 2026-12-25 cloud run: a right click hid the text window and the options, the next one brought them back, and that was taken for a page */
+ const say=(n,y)=>Body.receive(hook,`ToMe_DRAWRUN engine=horkeye body=${n} at=0 canvas=960,540 size=24 color=- pen=${[...'「お誕生っすか」'].map((_,i)=>`${224+i*24},${y},24`).join(';')} text=「お誕生っすか」`);
+ for(const [y,stale] of [[420,true],[100,false]]){
+  now+=20000;say(2,420);now+=1000;Body.clear(hook);now+=9000;const input=now;now+=40;say(3,y);
+  assert.equal(changed(input,{page:true}),stale,stale?'右键把藏起来的台词框放回来':'历史记录把同一句写在别处');
+  assert.equal(changed(now+3000,{page:true}),false,'之后再打开的页面照样收');Body.clear(hook);
+ }
 });
 
 /* 2026-12-25 cloud run (NeXAS, a page of text over the whole window): the game asked 「タイトルに戻りますか？」 in a small box, and the page and its
