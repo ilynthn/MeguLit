@@ -341,7 +341,7 @@ class HookNative{
   const was=this.profile;this.runFact(run,'ready','');if(this.profile!==was)this.reapplyConfig();}
  /* the result of a run's exe hash step (services/self-check-live.cjs hashStep): the hash, or '' when it could not be made. A failed
     step settles the profile as it is (profileSettled), so HookBridge gets the message that starts KrkrText. */
- exeHashed(key,run){this.runFact(String(run),'hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');if(Profiles.get(this.profile,'draw.glyphWatch',false)===true)this.drawSync();}
+ exeHashed(key,run){this.runFact(String(run),'hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');if(Profiles.get(this.profile,'draw.glyphWatch',false)===true||Profiles.get(this.profile,'draw.engineBody',false)===true)this.drawSync();}
  static runOf(pid,started){return runOf(pid,started);}
  notify(v){
   // Clears and side streams can bypass emitSource. Metadata belongs to
@@ -1221,7 +1221,7 @@ class HookNative{
   O.emptyTimer=setTimeout(()=>this.ocrEmptyCheck(),due-now);O.emptyTimer.unref?.();}
  ocrClear(why){const O=this.ocr,C=O?.current;if(!C)return;O.current=null;clearTimeout(O.emptyTimer);O.emptyTimer=null;
   if(this.state?.hookSequence!==C.sequence||this.state?.hookSourceOrigin!=='ocr')return;
-  this.trace(why);this.lastSource='';this.lastSourceAt=0;this.sentencePieces?.reset();
+  this.trace(why);this.pageText?.forget(this.lastSource);this.lastSource='';this.lastSourceAt=0;this.sentencePieces?.reset();
   this.notify({hookSource:'',hookSpeaker:'',hookSourceOrigin:'leave',hookSequence:(this.state.hookSequence||0)+1,hookMessage:'画面上的文字已消失，已清空阅读器'});}
  static ocrSentence(flat){const t=String(flat||''),n=[...t].length;return n>=12&&/[぀-ヿ]/.test(t)&&(/[。！？!?]/.test(t)||/(ます|ました|ましょう|ません|です|ください)/.test(t));}
  ocrChoiceRefused(rows=[]){
@@ -2500,7 +2500,7 @@ class HookNative{
   S.held=null;S.count=0;
   if(held&&held.sequence===this.state.hookSequence){
    this.trace('skip burst settled; skipped='+(count-1)+(preview?' (preview)':''));
-   this.emitSource(held.text,held.origin,'',0,held.authority,preview);
+   this.emitSource(held.text,held.origin,'',0,held.authority,preview);this.burstSequence=this.state.hookSequence;/* may be several skipped lines in one (core/engine-body.cjs unsaid) */
   }
   /* the line may have been shown already as the preview */
   if(!preview&&(held||this.state.hookSourcePreview)&&this.emptiedAt>=S.last)this.choiceAfterPage();
@@ -2974,7 +2974,7 @@ class HookNative{
  engineDrawProfile(){let p=this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile;
   /* a seed or a calibration may still come in with the exe's hash: nothing is changed in the game before */
   if(Profiles.get(p,'draw.glyphWatch',false)===true&&!hashSettled(this))p=Profiles.apply(p,{draw:{glyphWatch:false}},'exe-unknown-yet');
-  {const learned=require('./engine-learned.cjs').lines(this);if(learned.length&&Profiles.get(p,'draw.glyphWatch',false)===true)p={...p,draw:{...p.draw,learned}};}
+  {const learned=require('./engine-learned.cjs').lines(this);if(learned.length&&(Profiles.get(p,'draw.glyphWatch',false)===true||Profiles.get(p,'draw.engineBody',false)===true))p={...p,draw:{...p.draw,learned}};}
   const want=Profiles.get(p,'draw.sourceHide',0);
   if(want>0){const mask=this.sourceHideWanted(p),was=this.sourceHideSent;this.sourceHideSent=mask;
    /* the engine stops leaving the dialogue undrawn: a message it is typing is the game's from here on (core/engine-body.cjs untype) */
