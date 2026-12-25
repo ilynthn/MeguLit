@@ -151,3 +151,16 @@ for(const [last,order] of Object.entries({'最后一句':a=>a,'很早的一句':
  const say=summary(r.frames);assert.ok(r.frames[0].tr,'前一句的译文在 '+say);
  assert.deepEqual(r.frames.filter(f=>f.t>away+100&&(f.tr||f.chars.length)).map(f=>f.t+':'+f.chars.length+'/'+f.tr),[],'动画上还有字 '+say);
 });
+
+/* 2026-12-25, an old Majiro game: its page is empty for 0.2 to 0.8 s between two sentences, then the places come, and the text 50 ms after them. The
+   screen stood empty for those 50 ms and what the reader needs on top, after the game had its sentence. */
+for(const typewriter of [true,false])test(`页面空了一阵才来新句，文字比位置晚 50 毫秒：位置一到就开始出字，不等文字（打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
+ const own=(...lines)=>({...page(...lines),ownRows:false});
+ const r=await record(t,{profile:Profiles.profileFor({engine:'majiro',exe:'game.exe'}),typewriter,before:ALONE,steps:[PRESS,[20,gone('g:2',TWO)],[21,own()],[800,line('g:7',FOUR,200)],[801,own(row('g:7',FOUR,200))],[850,source(FOUR,9)]],run:1700});if(!r)return;
+ const say=summary(r.frames),after=r.frames.filter(f=>f.t>=800),first=after.find(f=>f.chars.length);
+ assert.ok(r.frames.some(f=>f.t>400&&f.t<800&&!f.chars.length),'中间是空的 '+say);
+ assert.ok(first&&first.t<=850,'出字 '+first?.t+' 毫秒 '+say);
+ let most=0;for(const f of after){assert.ok(f.chars.length>=most,f.t+' 毫秒少了字 '+say);most=f.chars.length;}
+ if(typewriter)assert.ok(first.chars.length<=3,'一个一个出，不是整句跳出来 '+say);
+ assert.equal(most,[...FOUR].length,say);assert.equal(after.at(-1).ruby.length,3,'注音都在 '+say);
+});

@@ -666,7 +666,7 @@
     for (const l of page?.lines || []) {
       const src = clones.get(l.id); if (!src?.__megulitAhead || !src.__megulitShown?.isConnected) continue;
       const L = flat(l.text), at = L.includes(T) ? L.indexOf(T) : T.startsWith(L) ? 0 : -1; if (at < 0) continue;
-      shown = Math.min([...T].length, [...L.slice(at)].length); reveal = { id: l.id, n: shown, t: now };
+      shown = Math.min([...T].length, [...L.slice(at)].length, src.__megulitBegun || Infinity); reveal = { id: l.id, n: shown, t: now };
     }
     let n = 0; for (const c of text) { if (!shown) break; n++; if (!blank(c)) shown--; }
     return n;
@@ -1217,13 +1217,20 @@
     }
   }
   /* page.newestWaits: the newest line of the page is the one whose source is on its way: it comes in with the reader's own typewriter and
-     furigana, not first bare and whole and then typed again. A line no source came for within UNMATCHED_MS is drawn as it is */
-  function waitsForSource(l) {
-    if (l !== page.lines.at(-1) || clones.has(l.id) || !profileOn('page.newestWaits')) return false;
-    if (newest?.id !== l.id) { newest = { id: l.id, at: performance.now() }; setTimeout(schedule, UNMATCHED_MS + 20); }
-    return performance.now() - newest.at < UNMATCHED_MS;
+     furigana, not first bare and whole and then typed again. A line no source came for within UNMATCHED_MS is drawn as it is.
+     2026-12-25 (an old Majiro game, the page empty for 0.2 to 0.8 s between its sentences): the text came 50 ms after the places, and the screen
+     stood empty for that long after the game had its sentence. On a page that was empty the row begins at once, at the typewriter's own pace, and
+     the reader's typing goes on after what stands there (takeShownAhead). -> true: it waits; a number: so many characters; false: all of it */
+  function waitsForSource(l, begun = false) {
+    if (l !== page.lines.at(-1) || clones.has(l.id) && !begun || !profileOn('page.newestWaits')) return false;
+    const now = performance.now();
+    if (newest?.id !== l.id) { newest = { id: l.id, at: now, begins: page.lines.length === 1 && emptyAt > 0 && now - emptyAt >= 100 }; setTimeout(schedule, UNMATCHED_MS + 20); }
+    if (now - newest.at >= UNMATCHED_MS) return false;
+    if (!newest.begins) return true;
+    const pace = window.MeguLitTypewriter?.pace?.() || 0; if (!pace) return false;
+    schedule(); return 1 + Math.floor((now - newest.at) * pace / 1000);
   }
-  const joined = new Map(); let newest = null;
+  const joined = new Map(); let newest = null, emptyAt = 0 /* since when the page has had no line */;
   /* page.engineRowsFit: how wide the game's text box is, from the widest row a sentence of this page or an earlier one was broken at (the
      same left edge, the same size); 0 = no sentence was broken yet. Without it a translation got 34 characters of room, and ran out of a
      box that takes 28. A row that ends in a punctuation mark was most likely ended by the script, well before the box's edge (13
@@ -1319,6 +1326,7 @@
   function applyPage() {
     const body = document.body, win = target(), sentence = win?.querySelector('.sentence-text:not(.megulit-old-line)');
     /* E610 (DDLC Plus live: the layer never armed for a Unity write-back stream, said awake=0, and the reader was hidden for good) only an armed layer's "no page" hides the reader */const asleep = on && page.armed === true && page.awake === false, live = on && page.awake && page.armed && page.lines.length > 0;
+    if (page.lines.length) queueMicrotask(() => { emptyAt = 0; }); else emptyAt ||= performance.now();
     if (body.classList.contains('megulit-place-asleep') !== asleep) { body.classList.toggle('megulit-place-asleep', asleep); window.__megulitHitRegionsRefresh?.(true); }
     if (!live || !sentence) { rooms(on && page.awake && page.armed && !page.lines.length && profileOn('page.rowsAsTyped') ? pageRoom : []); dropOld(null); clones.clear(); const p = page; page = null; release(); page = p; body.classList.remove('megulit-placed'); /* a page the layer does not hide (not armed, or no line has places yet): the game's own text is on screen, the reader's Japanese is never drawn at its own place over it; the translation stays */ const own = on && page.awake; if (body.classList.contains('megulit-place-game-drawn') !== own) { body.classList.toggle('megulit-place-game-drawn', own); window.__megulitHitRegionsRefresh?.(true); } /* only where the reader's line follows the game's place (anchor mode): in its own box elsewhere it stays, Japanese on top */ pageOwn = own === true && anchorMode === true; briefSync(false); /* page.pageVerdict: a page that is not awake says nothing about this line: the engine's own report does (it drew the line itself) */ if (!own && profileOn('page.pageVerdict')) gameDrawn(); if (own && sentence) underGameLine(win, sentence); return; }
     if (pageOwn) { pageOwn = false; briefSync(false); }
@@ -1467,10 +1475,12 @@
     for (const id of [...onScreen.keys()]) if (!ids.has(id)) onScreen.delete(id);
     for (const l of page.lines) {
       if (l === cur || !l.rects.length || l.nativeCells?.every(Boolean)) continue;
-      if (waitsForSource(l)) continue;
+      const begun = waitsForSource(l, clones.get(l.id)?.__megulitBegun > 0);
+      if (begun === true) continue;
       let src = clones.get(l.id);
       if (src && asTyped && !l.text.slice([...l.text].slice(0, src.__megulitAt).join('').length).startsWith(src.__megulitText)) src = null; /* the row went on as another sentence */
       if (!src) { src = plain(l.text); src.__megulitText = l.text; src.__megulitAt = 0; src.__megulitAhead = true; clones.set(l.id, src); }
+      src.__megulitBegun = begun || 0;
       /* the kept copy stays out of the document; what is shown is a copy of it, made again when the reader's own passes
          (a new sentence's ruby pass clears every base in the window) took its ruby away */
       const bases = src.querySelectorAll('.megulit-ruby-base').length;
@@ -1482,9 +1492,9 @@
       }
       keep.add(node);
       const start = node.__megulitAt, end = start + [...node.__megulitText].length;
-      layout(node, l.rects.slice(start, end).map(map), geom, undefined, l.nativeCells?.slice(start, end), l.vertical === true, l.emBox);
-      if (!bases) readOldLine(l.id, src, node);
-      if (asTyped) onScreen.set(l.id, l.rects.length);
+      layout(node, l.rects.slice(start, end).map(map), geom, begun || undefined, l.nativeCells?.slice(start, end), l.vertical === true, l.emBox);
+      if (!bases && !begun) readOldLine(l.id, src, node);
+      if (asTyped) onScreen.set(l.id, Math.min(l.rects.length, begun || Infinity));
       rest(l, node.__megulitAt, [...node.__megulitText].length);
     }
     dropOld(win, keep);
