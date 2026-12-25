@@ -426,6 +426,9 @@ module.exports={
   gpuTargetMap:false,
   /* 2026-12-25: a short line written with ‥ (水‥‥) is hidden as one written with … is. false = the kernel: it counts as a label */
   twoDotLine:false,
+  /* 2026-12-25: a game MeguLit starts waits at its first window, at most 4 seconds, until the hooks are in, so a game that opens on its
+     first line shows it hidden and annotated (core/start-hold.cjs). false = the kernel: the hooks join while the game runs */
+  startHold:false,
   // A dedicated script reader can leave dialogue rendering to the existing Unity TMP setter.
   textTarget:null,
   legacyUnityDialogue:false,

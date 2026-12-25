@@ -8,7 +8,7 @@
    game's own text is; when it cannot tell, the game is left as it is. */
 module.exports={
  source:{drawnOnly:true,firstSentence:true,bracketRuby:true,boxLineWave:true},
- hide:{webMarkStays:true,webRehide:true,gpuByConvertedText:true,gpuIndexRead:true,gpuDrawBatches:true,gpuHoldLine:true,gpuFollowText:true,gpuRemember:true,gpuPageAdds:true,gpuTargetMap:true,twoDotLine:true},
+ hide:{webMarkStays:true,webRehide:true,gpuByConvertedText:true,gpuIndexRead:true,gpuDrawBatches:true,gpuHoldLine:true,gpuFollowText:true,gpuRemember:true,gpuPageAdds:true,gpuTargetMap:true,twoDotLine:true,startHold:true},
  /* calibrateThenHide: the first lines stay the game's until its layout was read off them. For engines nothing reports a line's place in; an
     engine whose own layer does says false in its `uncalibrated` block, or its engine side says when it found this build's text
     (profileFor, input.layoutReady) */
