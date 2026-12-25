@@ -144,3 +144,17 @@ test('台词在那次点击之后才出现：画面变了是它自己的场景�
  assert.deepEqual(gal.scenePage({inputAt:3000}),{type:'scenePage',inputAt:3000},'台词出来以后点开的菜单：收起');
  Body.clear(hook);assert.equal(changed(1000),false,'引擎清掉这句以后');
 });
+
+/* 2026-12-25 cloud run (NeXAS, a page of text over the whole window): the game asked 「タイトルに戻りますか？」 in a small box, and the page and its
+   translation stayed over YES and NO. The probe says where such a box lies (its self-test above); it covers the line only where the text is */
+test('整页台词上弹出游戏的确认框：压在字上就收起台词，没压到字的不收',()=>{
+ const {GalNative}=require('../core/gal-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs'),{profileFor}=require('../core/profiles/index.cjs');
+ const row=(y,n)=>Array.from({length:n},(_,i)=>[80+i*32,y,31,33]),ask=(rects,over)=>{
+  const placement=Object.assign(Object.create(OverlayPlacement.prototype),{profile:profileFor({engine:'nexas',exe:'Z:/no/game.exe'}),client:[1280,720],rowPage:rects.map((r,i)=>({id:'nexas:'+i,rects:r})),current:{id:'nexas:9',engine:'nexas',rects:rects.at(-1)},engineSeen:true,clears:true,goneId:null});
+  return Object.assign(Object.create(GalNative.prototype),{hooks:{},placement}).scenePage({inputAt:5,over:over&&[.267,.342,.466,.278]});};
+ const page=[row(54,17),row(214,22),row(318,17),row(366,23)],foot=[row(590,20)];
+ assert.deepEqual(ask(page,true),{type:'scenePage',inputAt:5});
+ assert.equal(ask(foot,true),null,'the line in its box at the foot of the window stays');
+ assert.deepEqual(ask(foot,false),{type:'scenePage',inputAt:5},'a page of the game over everything, as before');
+ assert.match(read('native/GalWindowBridge.cs'),/type="scenePage",inputAt=Scene\.InputMillis,over=Scene\.Over/);
+});

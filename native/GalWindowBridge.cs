@@ -1182,7 +1182,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                         string old=Scene.Reason;
                         bool? visible=Scene.Step(frame,DateTime.UtcNow);
                         if(visible.HasValue)Emit(new{type="dialogScene",visible=visible.Value,page=Scene.Page,reason=Scene.Reason,box=Scene.Box,inputAt=Scene.InputMillis});
-                        else if(Scene.Ask){Scene.Ask=false;Emit(new{type="scenePage",inputAt=Scene.InputMillis});}
+                        else if(Scene.Ask){Scene.Ask=false;Emit(new{type="scenePage",inputAt=Scene.InputMillis,over=Scene.Over});}
                         else if(Scene.Reason!=old&&Scene.Reason.StartsWith("kept"))Emit(new{type="dialogSceneKept",reason=Scene.Reason});
                         if(!Scene.AwaitingChange){Recovering=false;schedule.Search(false);}
                         confirm=Scene.AwaitingChange&&!visible.HasValue;
