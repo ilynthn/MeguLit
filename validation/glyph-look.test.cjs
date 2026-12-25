@@ -137,5 +137,5 @@ test('阅读层：描边宽度、描边色、投影和粗细都画在字上',{ti
  },{profile:g.hook.profile,sent});
  assert.equal(look.color,'rgb(244, 248, 251)');assert.match(look.edge,/^(rgb\(13, 23, 47\)|color\(srgb 0\.0509\d* 0\.0901\d* 0\.1843\d*\))$/);near(look.stroke/look.size,.076,.01,'outline, both sides of the letter\'s border');
  assert.match(look.order,/stroke/,'the outline lies under the letter, so the letter keeps its thickness');assert.match(look.shadow,/^(rgb\(13, 23, 47\)|color\(srgb 0\.0509)/);
- assert.deepEqual([look.thin,look.thick],[400,700]);assert.ok(['400','700'].includes(look.weight));
+  assert.ok(look.thin<=400&&look.thick>=600&&Number(look.weight)>=look.thin&&Number(look.weight)<=look.thick,JSON.stringify(look));
 });

@@ -822,7 +822,8 @@ class HookNative{
  magesDraw(line){require('./mages-draw.cjs').receive(this,line);}
  clearNativeRuby(){const own=this.nativeRuby;if(own)for(const key of own.keys)if(this.sourceRuby?.get(key)===own.pairs)this.sourceRuby.delete(key);this.nativeRuby=null;}
  nativeLineRuby(rec){
-  if(rec.engine!=='krkr'&&rec.engine!=='renpy'&&!require('./engine-body.cjs').asked(this.profile))return;
+  /* unityLines, artemisLines: the engine's own text layer, read in games nobody calibrated (「聖地」 with the game's 「ウタキ」 was shown as 「せいち」) */
+  if(rec.engine!=='krkr'&&rec.engine!=='renpy'&&!require('./engine-body.cjs').asked(this.profile)&&!['unityLines','artemisLines','rgssLines'].some(k=>Profiles.get(this.profile,'draw.'+k,false)===true))return;
   this.clearNativeRuby();const pid=this.gamePid();if(!(pid>0)||!rec.text||!rec.ruby?.length)return;
   const pairs=require('./text-paths.cjs').rubyPairs(rec);if(!pairs.length)return;
   const keys=[...new Set([rec.text,rec.text.replace(/\s+/g,''),...(rec.engine==='renpy'?[RenpyAdvSource.textOf(rec)]:[])])],map=this.sourceRuby||(this.sourceRuby=new Map());

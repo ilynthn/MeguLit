@@ -90,7 +90,8 @@ public static class GlyphLook {
         look.Filled = filled; look.Fill = Rgb(ink); look.Top = tops < 8 ? look.Fill : Array.ConvertAll(top, v => (int)(v / tops + .5)); look.Bottom = lows < 8 ? look.Fill : Array.ConvertAll(low, v => (int)(v / lows + .5));
         if (run) for (int k = 0; k < 3; k++) look.Fill[k] = (look.Top[k] + look.Bottom[k]) / 2; // the smoothed pixels of a small letter would grey the mean
         if (line >= 0) { look.Edge = Rgb(line); Widths(look, body, now, was, ink, line, w, h); if (look.Around < .5 && look.Below < .5) look.Edge = null; }
-        look.StemX = Stem(part, w, h, em, true); look.StemY = Stem(part, w, h, em, false);
+        var lost = new bool[w * h]; for (int i = 0; i < lost.Length; i++) lost[i] = same[i] && Far(was[i], ink) < 150;
+        look.StemX = Stem(part, lost, w, h, em, true); look.StemY = Stem(part, lost, w, h, em, false);
         return look;
     }
     // how far the other colour goes from the letters, to the left and above and to the right and below: the middle one of the ways out of a
@@ -114,10 +115,19 @@ public static class GlyphLook {
         }
         for (int s = 0; s < 2; s++) { ways[s].Sort(); double v = ways[s].Count < 8 ? 0 : ways[s][ways[s].Count / 2]; if (s == 0) look.Around = v; else look.Below = v; }
     }
-    // the middle thickness of the strokes a row (a column) crosses
-    static double Stem(double[] part, int w, int h, int em, bool along) {
+    // the middle thickness of the strokes a row (a column) crosses. lost: where the game's picture has nearly the fill's own colour, so that a
+    // letter over it shows no difference: a stroke that ends there is cut, not thin
+    static double Stem(double[] part, bool[] lost, int w, int h, int em, bool along) {
         var runs = new List<double>(); int n = along ? h : w, m = along ? w : h;
-        for (int a = 0; a < n; a++) { double sum = 0, most = 0; for (int b = 0; b <= m; b++) { double v = b == m ? 0 : part[along ? a * w + b : b * w + a]; if (v > 0) { sum += v; most = Math.Max(most, v); } else { if (most >= .6 && sum <= em * .3) runs.Add(sum); sum = most = 0; } } }
+        for (int a = 0; a < n; a++) {
+            double sum = 0, most = 0; bool cut = false;
+            for (int b = 0; b <= m; b++) {
+                int i = b == m ? -1 : along ? a * w + b : b * w + a; double v = i < 0 ? 0 : part[i];
+                if (v > 0) { sum += v; most = Math.Max(most, v); continue; }
+                if (most >= .6 && sum <= em * .3 && !cut && !(i >= 0 && lost[i])) runs.Add(sum);
+                sum = most = 0; cut = i >= 0 && lost[i];
+            }
+        }
         if (runs.Count < 8) return 0; runs.Sort(); return runs[runs.Count / 2];
     }
 }

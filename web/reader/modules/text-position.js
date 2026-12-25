@@ -129,9 +129,10 @@
   const c=document.createElement('canvas'),w=c.width=Math.ceil(size*1.25)*STROKES.length,h=c.height=Math.ceil(size*1.5),x=c.getContext('2d',{willReadFrequently:true});if(!x)return 0;
   x.font=key;x.textBaseline='middle';[...STROKES].forEach((ch,i)=>x.fillText(ch,Math.ceil(size*1.25)*i,h/2));
   const px=x.getImageData(0,0,w,h).data,runs=[];for(let y=0;y<h;y++){let sum=0,most=0;for(let i=0;i<=w;i++){const v=i<w?px[(y*w+i)*4+3]/255:0;if(v>.05){sum+=v;most=Math.max(most,v);}else{if(most>=.6&&sum<=size*.3)runs.push(sum);sum=most=0;}}}
-  runs.sort((a,z)=>a-z);const at=runs.length<8?0:runs[runs.length>>1]/size;if(strokes.size>32)strokes.clear();strokes.set(key,at);return at;}
- b.lineWeight=stem=>{const el=document.querySelector('.sentence-window .sentence-text');if(!el)return 0;const s=getComputedStyle(el),size=Math.max(12,Math.round(parseFloat(s.fontSize)||0)),plain=strokeOf(400,size,s.fontFamily),bold=strokeOf(700,size,s.fontFamily);
-  return plain&&bold?Math.abs(bold-stem)<Math.abs(plain-stem)?700:400:0;};
+  runs.sort((a,z)=>a-z);const at=runs.length<8?0:runs[runs.length>>1]/size;if(strokes.size>64)strokes.clear();strokes.set(key,at);return at;}
+ /* the plain and the bold face first: a font that has no others draws the weights between as one of the two */
+ b.lineWeight=stem=>{const el=document.querySelector('.sentence-window .sentence-text');if(!el)return 0;const s=getComputedStyle(el),size=Math.max(12,Math.round(parseFloat(s.fontSize)||0));
+  let best=0,off=Infinity;for(const weight of [400,700,300,500,600,800,900]){const at=strokeOf(weight,size,s.fontFamily);if(at&&Math.abs(at-stem)<off-.003){best=weight;off=Math.abs(at-stem);}}return best;};
  const paintLine=(color,text,style)=>{const gs=window.MeguLitGameStyle,p=b.galPreferences?.()||{},root=document.documentElement.style,mineAll=p.colorSource==='user',game=mineAll?{...p,colorSource:''}:p;
   /* 2026-11-29 a sentence the game neither drew nor showed in pixels takes the colour its script writes it in (KAG [font color], Artemis
      {"font", color}; hookScriptColor), under the same rules as a drawn colour (同步原文样式, the user's colour first); it is that line's own,
