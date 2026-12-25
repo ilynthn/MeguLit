@@ -36,6 +36,9 @@ module.exports={
   /* 2026-12-23 (Ren'Py and Unity games nobody calibrated): the sentence the engine laid out is the line, the text streams are only
      read until the engine reported one (core/engine-lines.cjs). false = the kernel: the selected stream is the line */
   engineLines:false,
+  /* 2026-12-25 (Ren'Py, started again): with engineLines, the text streams wait for the engine's first sentence as well. false = the kernel:
+     they are read until the engine reported one */
+  engineLinesFirst:false,
   /* 2026-12-22 (塩味の夢の中, TyranoScript on NW.js, never calibrated: the web path hid the dialogue, no generic hook stream said it, and the
      reader stayed empty) a web engine's own page (core/text-paths-web.cjs: TyranoScript's message layer, RPG Maker MV/MZ's
      Window_Message) is the line: the path is prepared at launch without the owner switch, every finished sentence it reads is the
@@ -634,6 +637,10 @@ module.exports={
      (native/megulithook/GdiGlyphBody.h). Set by profileFor alone, for a game without a seed, a calibration that hides or an engine
      file, and asked for only once the exe hash step is done (core/hook-native.cjs engineDrawProfile). false = not one hook */
   glyphWatch:false,
+  /* 2026-12-25 (after a restart the first three sentences stood in the face another game had left in the settings: the font probe names a face
+     only once 30 characters were drawn with it): the probed face is kept for this exe on this PC (core/engine-learned.cjs) and the next
+     start of the game has it from its first sentence. false = the kernel */
+  fontRemember:false,
   /* 2026-12-24 (塩味の夢の中: pink letters with a pale shadow were set with a black outline): the page tells the outline and the shadows
      of its own letters and the reader draws the same. false = the kernel: the reader's own outline and glow */
   webLook:false,

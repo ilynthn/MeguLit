@@ -79,13 +79,15 @@ test('一句话中间停过一次、又接着打下一行：译文排在已经�
       document.querySelector('.sentence-text').innerHTML = [...'ん……？'].map(c => `<span class="char-token">${c}</span>`).join('');
       document.querySelector('.megulit-cn-output').textContent = '嗯……？';
     });
-    const top = async typed => {
+    /* 忙的机器上 400 毫秒内还没排完，量到的是排版前的位置：等它排到 `place` 说的地方（一直没到就是错），再看它停在那里 */
+    const top = async (typed, place) => {
       await page.evaluate(typed => window.__megulitChinese.textPlacePage({ awake: true, armed: true, engineRows: true, client: [1280, 720],
         lines: [{ id: 'r:1', text: 'ん……？' + typed, rects: [...'ん……？'].map((c, i) => [200 + i * 26, 500, 26, 26]).concat([...typed].map((c, i) => [200 + i * 26, 536, 26, 26])) }] }), typed);
+      await page.waitForFunction(([over, under]) => { const y = document.querySelector('.megulit-cn-output').getBoundingClientRect().top; return y >= over && y < under; }, place, { timeout: 15000 }).catch(() => {});
       await page.waitForTimeout(400);
       return page.evaluate(() => document.querySelector('.megulit-cn-output').getBoundingClientRect().top);
     };
-    assert.ok(await top('') < 540, '停着的时候在第一行下面');
-    const later = await top('ミミちゃん、ど'); assert.ok(later >= 562, '第二行打出来以后：' + later);
+    assert.ok(await top('', [0, 540]) < 540, '停着的时候在第一行下面');
+    const later = await top('ミミちゃん、ど', [562, 720]); assert.ok(later >= 562, '第二行打出来以后：' + later);
   } finally { await browser.close(); }
 });

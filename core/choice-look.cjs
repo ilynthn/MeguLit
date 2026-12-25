@@ -31,8 +31,9 @@ function later(h,line){
  if(line)h.choiceLookId=(h.choiceLookId||0)+1;/* what is still being read is about the page before */
  h.choiceLookTimer=setTimeout(()=>look(h,line),line?LINE:INPUT);h.choiceLookTimer.unref?.();
 }
-/* no line yet in this game: a title screen or a save list is as likely as options */
-const unread=h=>!h.engineBody?.begins;
+/* no line yet in this game: a title screen or a save list is as likely as options,
+   nor once the scene the line stood in is gone: it may be the title screen the player went back to */
+const unread=h=>!h.engineBody?.begins||h.lineAway===true;
 const MENU=/^(はじめから|始めから|最初から|つづきから|続きから|ゲーム(開始|終了|を(始|終).*)|スタート|ロード|セーブ|コンフィグ|設定|環境設定|システム設定|オプション|ギャラリー|CG鑑賞|音楽鑑賞|回想(モード|シーン)?|シーン(回想|鑑賞)|(おまけ|エクストラ|アルバム|ミュージック)|終了(する)?|タイトル(へ|に戻る)?|クイック(セーブ|ロード)|戻る)$/;
 /* how many letters differ (put in, left out, another one) */
 function apart(a,b){
@@ -58,14 +59,19 @@ function scripted(h,items){
 /* without the script a wrong letter would get a wrong reading: an option with a letter the reader is not sure of (Row.Sure) has none, the
    translation stays. On screens of seven games every option read right was at .93 and more, but one (.80 read wrong, .61 and .64 as well) */
 const SURE=.9;
+/* read for certain a moment ago, the same words at the same place: a later look that is less sure of them (2026-12-25 cloud run: a page closing over
+   them cut the first letter) takes no reading away */
+const certain=(h,i)=>(h.choiceCertain||[]).some(c=>c.text===i.text&&c.x0<i.x1&&i.x0<c.x1&&c.y0<i.y1&&i.y0<c.y1);
 /* what the look found (HookNative.choiceBoxes). true: handled here */
 function found(h,m){
  let items=Array.isArray(m.items)?m.items:[];
  h.trace?.('choice look '+String(m.status||'')+' '+JSON.stringify(items.map(i=>i.text))+(Array.isArray(m.ms)?' ms='+m.ms.join('/'):''));
  if(m.id>0&&m.id!==h.choiceLookId)return;
- if(items.length<2){if(h.choiceLooked&&h.state?.hookChoices)h.clearChoices('choices no longer on screen');return;}
+ /* under a page of the game the options are out of sight, not gone: they come back with the line when it closes */
+ if(items.length<2){if(h.pageOver!==true&&h.choiceLooked&&h.state?.hookChoices)h.clearChoices('choices no longer on screen');return;}
  if(!wanted(h))return;
- const known=scripted(h,items);if(known)items=known;else items=items.map(i=>i.sure<SURE?{...i,doubt:true}:i);if(!known&&unread(h)&&(h.scriptSync?.groups?.length||items.some(i=>MENU.test(String(i.text).replace(/\s/g,'')))))return;
+ const known=scripted(h,items);if(known)items=known;else items=items.map(i=>i.sure<SURE&&!certain(h,i)?{...i,doubt:true}:i);if(!known&&unread(h)&&(h.scriptSync?.groups?.length||items.some(i=>MENU.test(String(i.text).replace(/\s/g,'')))))return;
+ h.choiceCertain=items.filter(i=>!i.doubt);
  h.choiceSearch=null;h.choiceOptions=h.choiceDisplayOptions=items.map(i=>String(i.text));h.choiceScriptItems=null;h.choice??=h.newChoiceCapture();
  h.choiceBoxes({...m,items,look:false,missed:[],drawn:true});h.choiceLooked=true;
 }

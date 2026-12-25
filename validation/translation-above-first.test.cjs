@@ -73,6 +73,12 @@ test('a line alone on the screen with no room under it',{skip:!chromium&&'playwr
    const m=await at1080('page',ROOM(3,over)),at=JSON.stringify(m);t.diagnostic(at);
    assert.ok(m.shown&&m.top>=0&&m.bottom<=830,'over the name drawn from 830 to 865 '+at);
   });
+  /* 2026-12-25 (a Ren'Py game opened again): a line without quotes, the name over it drawn by the game, and no picture read yet */
+  await t.test('no row under three, no quotes and no picture of the game yet: over the line, clear of the name',async t=>{
+   const scene=ROOM(3,0),cells=scene.cells.map(c=>/[「『]/.test(c.c)?{...c,c:'声'}:/[」』]/.test(c.c)?{...c,c:'。'}:c),rows=scene.rows.map(r=>r.replace(/[「『]/g,'声').replace(/[」』]/g,'。'));
+   const m=await at1080('page',{...scene,rows,cells}),at=JSON.stringify(m);t.diagnostic(at);
+   assert.ok(m.shown&&m.top>=0&&m.bottom<=830,'over the name drawn from 830 to 865 '+at);
+  });
   await t.test('off: as before, right of the last row',async t=>{
    const page=await open();try{
     const m=await place(page,'page',false,NAME),at=JSON.stringify(m);t.diagnostic(at);

@@ -18,7 +18,7 @@ function rig(){
  const hide=id=>h.ocrLine({type:'artText',source:'ocr',id,visible:false});
  const shown=()=>{const s=[...events].reverse().find(e=>typeof e?.hookSource==='string');return s?{text:s.hookSource,origin:s.hookSourceOrigin}:null;};
  const done=()=>{global.setTimeout=realSet;global.clearTimeout=realClear;};
- return {h,group,hide,run,shown,traces,done};}
+ return {h,group,hide,run,shown,traces,events,done};}
 const NOTICE='本作品には暴力的、残酷的シーン、犯罪にあたる行為等、過激な表現が含まれています。気分を害するおそれがありますので御注意ください。';
 
 test('the warning notice read from the picture leaves the reader when the title screen replaced it',()=>{
@@ -88,3 +88,15 @@ test('the art scan status line gives the count the reader uses',()=>{
  assert.equal(GalNative.artScanCount?.('art scan off'),null);
  assert.equal(GalNative.artScanCount?.('art scan skipped: the window gives no picture to BitBlt'),undefined);
 });
+
+/* 2026-12-25 (穢翼のユースティア（秽翼的尤斯蒂娅）, the first load after a start): the load menu shows the saved line in its preview, the art scan read it
+   there, and the menu closed. The line itself was then taken for the current line drawn again: furigana, and no translation until the next click */
+test('a line read off the load menu is read again when the game shows it as its line',()=>{
+ const r=rig(),line='しかしまあ、しばらくはこいつの機嫌は取らねばならない。';try{
+  r.run(2000);r.group(1000061,line,300);r.run(2600);assert.deepEqual(r.shown(),{text:line,origin:'ocr'});
+  r.run(4000);r.hide(1000061);assert.deepEqual(r.shown(),{text:'',origin:'leave'});
+  r.run(4600);r.h.emitSource(line,'live');
+  assert.deepEqual(r.shown(),{text:line,origin:'live'});
+  /* the same line sent once more while it stands is still no new line */
+  const n=r.events?.length;r.run(9000);r.h.emitSource(line,'live');assert.equal(r.events?.length,n);
+ }finally{r.done();}});

@@ -184,6 +184,14 @@ test('快进停下的那一句由游戏自己画：阅读层知道它在哪，�
  feed(g,'cleared=1');assert.deepEqual(g.page().lines,[]);
 });
 
+test('快进停在选项前，松开键引擎把站着的那句收回来重报：在原位画日文，已经给出过的不再给一遍',async t=>{
+ const g=live(t,UNSEEDED);g.hook.enabled=true;const said=()=>g.events.map(m=>m.hookSource).filter(Boolean),text='しかしまあ、しばらくは取らねばならない。';
+ const drawn=kind=>`${kind}=7 at=0 canvas=1280,720 size=24 color=ffffffff pen=${row([...text].length,100,80)} text=${text}`;
+ g.hook.skipHeld(true);feed(g,drawn('shown'));g.hook.deliverSource(text,'live');
+ g.hook.skipHeld(false);feed(g,drawn('body'));await new Promise(r=>setTimeout(r,800));
+ const l=g.page()?.lines.filter(l=>l.text===text);assert.equal(l?.length,1);assert.ok(!l[0].nativeCells?.some(Boolean),'日文由阅读层画');assert.deepEqual(l[0].rects[0].slice(0,2),[100,80]);assert.deepEqual(said(),[text]);
+});
+
 test('快进松开时最后一句已经先给出来过：停下后照样查它后面的选项',t=>{
  const g=live(t,UNSEEDED);let asked=0;g.hook.choiceAfterPage=()=>asked++;
  const S={held:null,count:0,last:1};g.hook.emptiedAt=2;g.hook.state.hookSourcePreview=true;
@@ -217,4 +225,17 @@ test('剧本里有的前半句不带行首空格，接上后半句时也不带�
  feed(g,`body=1 at=0 canvas=1280,720 size=30 color=ff000000 pen=${row([...A].length,90,586)} text=${A}`);src(A);
  feed(g,`body=2 at=0 canvas=1280,720 size=30 color=ff000000 pen=${row([...HALF].length,118,628)} text=${HALF}`);src('\x05'+HALF);await new Promise(r=>setTimeout(r,50));
  assert.deepEqual(g.events.map(m=>m.hookSource).filter(Boolean),[A.trimStart(),A.trimStart()+'\n'+HALF]);
+});
+
+/* 2026-12-25 穢翼のユースティア（秽翼的尤斯蒂娅），按住快进到选项再松开：最后交出去的是快进途中并在一起的几句，站着的那句只是它的末尾，
+   当成已经读过，注音有了，译文一直不来，直到点了选项 */
+test('快进停在一句上：交出去的是并在一起的几句时，站着的那句自己再作为台词交付一次',async t=>{
+ const g=live(t,{...UNSEEDED,hide:{...UNSEEDED.hide}}),h=g.hook,line='しかしまあ、しばらくはこいつの機嫌は取らねばならない。',n=[...line].length;
+ const read=()=>g.events.filter(e=>e.hookSource).map(e=>e.hookSource);
+ h.skipKey=true;h.skipBurst={cap:null,settle:null,held:{text:'「それなら結構」アイリスは黙ったままだ。'+line,origin:'live',sequence:h.state.hookSequence},count:3,last:0};
+ h.flushSkipBurst(h.skipBurst,true);assert.equal(read().length,1);
+ h.skipHeld(false);
+ feed(g,`body=9 at=0 canvas=1280,720 size=24 color=ffffffff pen=${row(16,140,520)} text=${line.slice(0,16)}`,`body=9 at=16 canvas=1280,720 size=24 color=ffffffff pen=${row(n-16,140,560)} text=${line.slice(16)}`);
+ await new Promise(r=>setTimeout(r,1100));
+ assert.equal(read().at(-1),line);assert.equal(read().length,2);
 });

@@ -97,7 +97,7 @@ test('page.coveredByPage: asked for in a game nobody calibrated only, and an eng
  assert.equal(gal.staleScene({type:'dialogScene',visible:false,box:true}),true);
  for(const visible of [false,true])assert.equal(gal.staleScene({type:'dialogScene',visible,box:true,page:true}),false);
  const bridge=read('native/GalWindowBridge.cs'),gate=read('native/ReaderPointerGate.cs');
- assert.match(gate,/seen\(under,/,'the wheel over the game reaches the probe');
+ assert.match(gate,/bool RouteWheel\(int message,Mouse mouse\)\{\s*TellWheel\(message,mouse\);/,'the wheel over the game reaches the probe, also while the layer is away (ReaderPointerGate.SelfTest)');
  assert.match(bridge,/ReaderPointerGate\.WheelSeen=ScenePages\?GameWheel:/);
  assert.match(bridge,/SceneInput\(DateTime\.UtcNow,wheel==1\|\|keyed\)/);
 });
@@ -143,6 +143,13 @@ test('台词在那次点击之后才出现：画面变了是它自己的场景�
  assert.deepEqual(gal.scenePage({inputAt:1000}),{type:'dialogSceneLine'},'点击之后才放上来的台词：不收，画面从这里重新比');
  assert.deepEqual(gal.scenePage({inputAt:3000}),{type:'scenePage',inputAt:3000},'台词出来以后点开的菜单：收起');
  Body.clear(hook);assert.equal(changed(1000),false,'引擎清掉这句以后');
+ /* 2026-12-25 cloud run: a right click hid the text window and the options, the next one brought them back, and that was taken for a page */
+ const say=(n,y)=>Body.receive(hook,`ToMe_DRAWRUN engine=horkeye body=${n} at=0 canvas=960,540 size=24 color=- pen=${[...'「お誕生っすか」'].map((_,i)=>`${224+i*24},${y},24`).join(';')} text=「お誕生っすか」`);
+ for(const [y,stale] of [[420,true],[100,false]]){
+  now+=20000;say(2,420);now+=1000;Body.clear(hook);now+=9000;const input=now;now+=40;say(3,y);
+  assert.equal(changed(input,{page:true}),stale,stale?'右键把藏起来的台词框放回来':'历史记录把同一句写在别处');
+  assert.equal(changed(now+3000,{page:true}),false,'之后再打开的页面照样收');Body.clear(hook);
+ }
 });
 
 /* 2026-12-25 cloud run (NeXAS, a page of text over the whole window): the game asked 「タイトルに戻りますか？」 in a small box, and the page and its
@@ -157,4 +164,102 @@ test('整页台词上弹出游戏的确认框：压在字上就收起台词，�
  assert.equal(ask(foot,true),null,'the line in its box at the foot of the window stays');
  assert.deepEqual(ask(foot,false),{type:'scenePage',inputAt:5},'a page of the game over everything, as before');
  assert.match(read('native/GalWindowBridge.cs'),/type="scenePage",inputAt=Scene\.InputMillis,over=Scene\.Over/);
+});
+
+/* 2026-12-25 cloud runs of games nobody calibrated: MeguLit's line stood over the game's save page and menus.
+   Artemis: the question was asked and answered (the line is still on its page), and then the answer to it was thrown away, because an engine
+   that says when its line leaves is not to be asked about its text window. It says nothing about a page over it.
+   YU-RIS: it never says that a line left, so the question had no answer. */
+test('没校准的游戏点开存档页、菜单：引擎自己报台词在不在的（Artemis）、从不报离开的（YU-RIS）都收起台词，关掉后第一眼就有',()=>{
+ const {GalNative}=require('../core/gal-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs'),{profileFor}=require('../core/profiles/index.cjs');
+ const over=Object.create(GalNative.prototype);
+ const shown=[];Object.assign(over,{hooks:{textBoxKnown:true},placement:{lineOnPage:()=>true},visualEvent:m=>shown.push(m.visible),send(){}});
+ const say=m=>{if(!over.staleScene(m))over.visualEvent(m);};
+ say({type:'dialogScene',visible:false,box:true,inputAt:5});assert.deepEqual(shown,[],'the text window alone: the engine knows');
+ say({type:'dialogScene',visible:false,box:true,page:true,inputAt:5});say({type:'dialogScene',visible:true,box:true,page:true,inputAt:5});
+ assert.deepEqual(shown,[false,true]);
+ const ask=(engine,more,inputAt=5000)=>{
+  const placement=Object.assign(Object.create(OverlayPlacement.prototype),{profile:profileFor({engine,exe:'Z:/no/game.exe'}),client:[800,600],send(){},hidden(){},lookAround(){},learn(){},why(){},placed(){},engineSeen:true,clears:false,goneId:null,...more});
+  const clock=Date.now;Date.now=()=>3000;try{placement.emitLine({id:engine+':2',engine,text:'そう',rects:[[231,451,23,25],[256,451,23,25]],client:[800,600]});}finally{Date.now=clock;}
+  return Object.assign(Object.create(GalNative.prototype),{hooks:{},placement}).scenePage({inputAt});};
+ assert.deepEqual(ask('yuris'),{type:'scenePage',inputAt:5000});
+ assert.deepEqual(ask('yuris',{},2000),{type:'dialogSceneLine'},'the line came after that click: its own scene');
+ assert.equal(ask('horkeye',{clears:true,goneId:'horkeye:2'}),null,'an engine that says its line left');
+});
+
+/* 2026-12-25 cloud run (KiriKiri): opening the settings page sent the names of its layers through the text hook, and they stood in the text
+   box as the line when the page was closed */
+test('开过设置页再退回来，台词还是那一句，不是设置控件的名字',()=>{
+ const {HookNative}=require('../core/hook-native.cjs'),{profileFor}=require('../core/profiles/index.cjs'),{controlNames}=require('../core/text-sanity.cjs');
+ let now=100000;const events=[],hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>events.push(m),()=>{},()=>now+=5000),from={origin:'live',sourceName:'KiriKiri4',sourceCode:'HW-4*14:-4*0@141254'};
+ hook.trace=()=>{};hook.send=()=>{};hook.profile=profileFor({engine:'kirikiri',exe:'Z:/no/game.exe'});
+ hook.source({text:'「街も浮かれてきたわね」',...from},'KiriKiri4');
+ hook.source({text:'スライダー背景'+'スライダータブ'.repeat(97),...from},'KiriKiri4');
+ assert.deepEqual(events.filter(m=>m.hookSource).map(m=>m.hookSource),['「街も浮かれてきたわね」']);
+ assert.equal(controlNames('スライダー背景スライダータブスライダータブスライダー背景音量'),true);
+ for(const s of ['「タブを開いて、背景のボタンを押して」','背景のスライダーとタブを直した。','背景','ドキドキドキドキドキドキ','タスケテタスケテタスケテタスケテ'])assert.equal(controlNames(s),false,s);
+});
+
+/* 2026-12-25 cloud run of an uncalibrated game: the backlog opened while options were up. Nothing looked at the picture as long as options
+   stood, so their readings and the line stayed on the backlog; and a hide found there would have left the options. */
+test('选项还在时打开历史记录：选项和台词一起收起，关掉后一起回来',()=>{
+ const game=()=>{let now=1000;const out=[],im=new Immersion(m=>out.push(m),()=>now);im.configure({immersion:true,dialogDetection:'hook'});im.bind('game');im.source('「お誕生っすか」','lightvn','');im.choices(true);return {im,out};};
+ for(const cleared of [false,true]){
+  const {im,out}=game();im.window(false,'window a page of the game over the line',true);
+  assert.equal(im.visible,false);assert.equal(out.at(-1).dialogVisible,false,'the whole layer, options too');
+  const n=out.length;if(cleared)im.choices(false);im.choices(true);
+  assert.equal(out.length,n,'options read while the page is up do not bring the layer back over it');
+  im.window(true,'window text window back',true);
+  assert.deepEqual(out.at(-1),{dialogVisible:true},'line and options are back');
+ }
+ /* only the text window gone: the options stay, without the line; a page over them and its end leave it so */
+ const {im,out}=game();im.window(false,'window text window hidden');
+ assert.deepEqual(out.at(-1),{dialogVisible:true,choiceOnly:true});
+ im.window(false,'page',true);assert.equal(out.at(-1).dialogVisible,false);im.window(true,'back');assert.deepEqual(out.at(-1),{dialogVisible:true,choiceOnly:true});
+ assert.match(read('services/reader.cjs'),/immersion\.window\(message\.visible,'window '\+\(message\.reason\|\|''\),message\.page===true\)/);
+});
+test('选项还在时，只有要找历史记录这类页面的游戏才继续看画面',{skip:!csc&&'no csc'},()=>{
+ const dir=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-options-page-')),exe=path.join(dir,'over.exe'),main=path.join(dir,'main.cs');
+ fs.writeFileSync(main,`using System;using System.Diagnostics;static class M{static int Main(){using(var g=new CaptureSchedule((uint)Process.GetCurrentProcess().Id,null)){g.Bind();g.ChoicePanel(true);
+  var use=CaptureSchedule.Use.Scene;if(g.Run(use,()=>true))return 1;object over;try{over=Enum.Parse(typeof(CaptureSchedule.Use),"Over");}catch(ArgumentException){return 2;}
+  use=(CaptureSchedule.Use)over;if(!g.Run(use,()=>true))return 3;g.Activity(true,false,true);return g.Run(use,()=>true)?4:0;}}}`);
+ try{execFileSync(csc,['/nologo','/out:'+exe,path.join(__dirname,'../native/CaptureSchedule.cs'),main],{windowsHide:true});
+  let code=0;try{execFileSync(exe,[],{windowsHide:true,timeout:30000});}catch(e){code=e.status;}assert.equal(code,0);}
+ finally{fs.rmSync(dir,{recursive:true,force:true});}
+ const bridge=read('native/GalWindowBridge.cs');
+ assert.match(bridge,/bool options=schedule\.ChoicesVisible;if\(options&&!ScenePages\)return;/);
+ assert.match(bridge,/if\(options&&!looking\)return;/);
+});
+
+/* 2026-12-25 (素晴らしき日々 live, a save loaded from the title screen right at its options): the way from the title to the load page was a new
+   scene, no line ever ended it, and every capture stayed paused: the options were never looked at. */
+test('换了场景以后出来的是选项：没校准过的游戏继续找，找到就算这个场景结束；玩家自己打开的页面底下不找',()=>{
+ const {GalNative}=require('../core/gal-native.cjs'),{profileFor}=require('../core/profiles/index.cjs');
+ const game=profile=>{const sent=[],gal=Object.assign(Object.create(GalNative.prototype),{hooks:{profile},send:m=>sent.push(m),artScan(){}});return {gal,last:()=>sent.filter(m=>m.type==='visualActivity').at(-1)};};
+ const away={type:'dialogScene',visible:false,box:false};
+ const {gal,last}=game(profileFor({engine:'bgi',exe:'Z:/no/game.exe'}));gal.visualEvent(away);
+ assert.equal(last().paused,true);assert.equal(last().looks,true);assert.equal(gal.hooks.lineAway,true);
+ gal.visualEvent({hookChoices:{items:[{text:'屋上へ'},{text:'体育館へ'}]}});
+ assert.equal(last().paused,false,'the backlog over these options can be looked for');assert.equal(last().looks,undefined);
+ const page=game(profileFor({engine:'bgi',exe:'Z:/no/game.exe'}));page.gal.visualEvent({...away,box:true,page:true});
+ assert.equal(page.last().looks,undefined);page.gal.visualEvent({hookChoices:{items:[{text:'屋上へ'},{text:'体育館へ'}]}});
+ assert.equal(page.last().paused,true,'the page is still up');
+ const known=game(require('./helpers/kirikiri-seeded.cjs').seeded());known.gal.visualEvent(away);assert.equal(known.last().looks,undefined,'a calibrated game as before');
+});
+test('找选项的截图在换场景后不停；只截图的那一步不被忙碌的电脑拖住，读字时不占着截图锁',{skip:!csc&&'no csc'},()=>{
+ const dir=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-options-scene-')),exe=path.join(dir,'looks.exe'),main=path.join(dir,'main.cs');
+ fs.writeFileSync(main,`using System;using System.Diagnostics;using System.Threading;static class M{static int Main(){using(var g=new CaptureSchedule((uint)Process.GetCurrentProcess().Id,null)){g.Bind();
+  g.Activity(true);if(g.Run(CaptureSchedule.Use.Choices,()=>true))return 1;
+  g.Activity(true,looks:true);if(!g.Run(CaptureSchedule.Use.Choices,()=>true)||g.Run(CaptureSchedule.Use.Scene,()=>true))return 2;
+  g.Activity(true,true,looks:true);if(!g.Run(CaptureSchedule.Use.Choices,()=>true))return 3;
+  g.Activity(true);if(g.Run(CaptureSchedule.Use.Choices,()=>true))return 4;
+  g.Activity(false);var own=Thread.CurrentThread.Priority;Thread.CurrentThread.Priority=ThreadPriority.BelowNormal;var held=ThreadPriority.Lowest;
+  g.Run(CaptureSchedule.Use.Art,()=>{held=Thread.CurrentThread.Priority;return true;},brief:true);
+  return held==ThreadPriority.Normal&&Thread.CurrentThread.Priority==ThreadPriority.BelowNormal?0:5;}}}`);
+ try{execFileSync(csc,['/nologo','/out:'+exe,path.join(__dirname,'../native/CaptureSchedule.cs'),main],{windowsHide:true});
+  let code=0;try{execFileSync(exe,[],{windowsHide:true,timeout:30000});}catch(e){code=e.status;}assert.equal(code,0);}
+ finally{fs.rmSync(dir,{recursive:true,force:true});}
+ const locator=read('native/PageLocator.cs'),scan=locator.slice(locator.indexOf('CaptureSchedule.Use.NamedArt:'));
+ const locked=scan.slice(0,scan.indexOf('brief:true'));
+ assert.match(locked,/EvidenceCapture\.Read\(target,shot\)/);assert.doesNotMatch(locked,/OcrLock|Matches\(/,'read after the lock is given back');
 });

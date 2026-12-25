@@ -6,11 +6,15 @@
 // entry and return, is the dialogue; the options, the pictures and the menus come from other calls of the same routine and stay the
 // game's. So the hide needs nothing put back: the next frame draws the text again. A page with a character the reader does not have
 // stays the game's as a whole.
+//
+// A game can leave the message window empty and write its dialogue as pictures of text instead, through the same routine. As long as the
+// window said nothing, those are watched the way the texts of a game on DxLib alone are (DxTextLane.h): the row that is typed is the dialogue.
 #pragma once
 #ifndef _WIN64
 #include "DxText.h"
 #include "WolfBodySig.h"
 #include "PaintedText.h"
+#include "DxTextLane.h"
 #include "BodyStream.h"
 #include "EngineBodyControl.h"
 namespace WolfBody {
@@ -18,6 +22,7 @@ using PaintedText::Letter;
 static WolfBodySig::Hit Hit; static void *Draw = nullptr;
 static SRWLOCK Lock = SRWLOCK_INIT; static const DWORD PlainMxcsr = 0x1f80;
 static BodyPage::Page Page("wolf", BodyStream::Speak);
+static DxTextLane::Lane Lane(Page); static bool Talks = false;           // Talks: the message window is where this game speaks
 static volatile LONG Hide = 0; static bool Installed = false;
 static bool Inside = false, Odd = false, OddNow = false; static DWORD Back = 0, Object = 0;
 static std::vector<Letter> Letters; static int Width = 0, Height = 0;
@@ -26,7 +31,11 @@ static DWORD Painted = 0; static unsigned Loops = 0;                   // when t
 template <class F> static int Alone(F f) { AcquireSRWLockExclusive(&Lock); int r = 0; __try { r = f(); } __except (EXCEPTION_EXECUTE_HANDLER) {} ReleaseSRWLockExclusive(&Lock); return r; }
 
 static bool TakePiece(const DxText::Piece &p) {
-  if (!Inside) return false;
+  if (!Inside) {
+    if (Talks) return false;
+    DxTextLane::Piece q{p.font, p.x, p.y, p.size, p.rgb, p.width, p.height, false, DxText::Cells(p)}; for (const DxText::Char &c : p.chars) q.odd |= c.odd;
+    return Lane.draw(q, Hide && host_connected && DxText::OnScreen(p.width, p.height), GetTickCount());
+  }
   Width = p.width; Height = p.height;
   for (const DxText::Char &c : p.chars) if (c.odd) OddNow = true;
   for (const EngineBody::Cell &c : DxText::Cells(p)) PaintedText::Add(Letters, c, p.size, p.rgb);
@@ -51,7 +60,10 @@ static int Wanted(const BYTE *o) {
 }
 static int WantedSafe() { __try { return Wanted((const BYTE *)(uintptr_t)Object); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
 static void Finished() {
-  Inside = false; Odd = OddNow; Painted = GetTickCount(); Loops = 0;
+  Inside = false; Odd = OddNow; Painted = GetTickCount(); Loops = 0; DxText::Area();
+  if (Letters.empty() && !Talks) { Lane.settle(Hide && host_connected, Painted); Lane.lost.clear(); return; } // the game draws all of it again itself
+  if (!Lane.known) for (const Letter &l : Letters) Talks |= DxTextLane::Kana(l.at.text);
+  Lane.now.clear();
   BodyPage::Frame f = PaintedText::Frame(Letters, Width, Height);
   int drawn = 0; for (const Letter &l : Letters) if ((BYTE)l.at.text[0] >= 0x80) drawn++;
   const int wanted = WantedSafe(); f.rest = wanted && drawn >= wanted ? 100 : 600;

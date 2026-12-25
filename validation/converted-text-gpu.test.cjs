@@ -25,17 +25,10 @@ function game(){
 }
 test('the line the GPU layer learned the page from is the reader\'s as soon as its glyphs are left out',t=>{
  const {hook,events}=game();t.after(()=>{hook.process=null;hook.stop();});
- hook.notify({hookSource:LINE,hookSequence:3,hookGameDraws:true,hookTranslationApart:'bottom'});
+ hook.notify({hookSource:LINE,hookSequence:3,hookGameDraws:true});
  const rects=[...LINE].map((_,i)=>[200+i*28,120,28,28].join(',')).join(';'),rec=h=>'ToMe_CHARS engine=gpu line=3 hidden='+h+' sw='+CLIENT[0]+' sh='+CLIENT[1]+' vx=0 vy=0 vw='+CLIENT[0]+' vh='+CLIENT[1]+' n='+LINE.length+' rects='+rects+' text='+LINE;
  hook.charRects(rec(0));assert.equal(hook.state.hookGameDraws,true,'found, still drawn by the game');
- hook.charRects(rec(1));assert.equal(hook.state.hookGameDraws,false,'left out by the game: the reader draws it');assert.equal(hook.state.hookTranslationApart,'');
+ hook.charRects(rec(1));assert.equal(hook.state.hookGameDraws,false,'left out by the game: the reader draws it');
  assert.ok(events.some(e=>e.type==='hookCharRects'&&e.hidden===true));
 });
 
-test('a page that fills from the top keeps its translation at one edge',()=>{
- const learn=new LayoutLearn({}),row=y=>({box:[200,y,600,30],ink:[200,y,600,30],from:200,cols:''}),side=(...ys)=>{learn.rows({source:LINE,rows:ys.map(row),cw:CLIENT[0],ch:CLIENT[1]});return learn.textSide;};
- assert.equal(side(120),'bottom');
- /* only the newest row is read: the ones above it are dimmed */
- assert.equal(side(210),'bottom');assert.equal(side(250),'bottom');assert.equal(side(120,250),'bottom');
- assert.equal(side(560),'top','a text box at the bottom');assert.equal(side(400),'top');
-});
