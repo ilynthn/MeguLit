@@ -1105,7 +1105,7 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
  static void Status(string message){lock(Gate){Emit(new{type="hookStatus",hookMessage=message,hookActive=Enabled&&Selected!=""&&Connected,processAttached=Connected,streamSelected=Selected!="",receivedText=ReceivedText,replacementState=!ReplacementEnabled?"disabled":ReplacementCallback?"callback-acknowledged":Enabled&&Selected!=""&&Candidates.ContainsKey(Selected)&&Candidates[Selected].embed?"clear-requested":"unverified"});}}
  static void Heartbeat(){if((DateTime.UtcNow-LastHeartbeat).TotalSeconds<2)return;LastHeartbeat=DateTime.UtcNow;lock(Gate){if(GdiPages!=null)GdiPages.FlushExpired((long)GetTickCount64());List();Emit(new{type="hookHeartbeat",hookActive=Enabled&&Selected!=""&&Connected,processAttached=Connected,streamSelected=Selected!="",receivedText=ReceivedText,replacementState=!ReplacementEnabled?"disabled":ReplacementCallback?"callback-acknowledged":Enabled&&Selected!=""&&Candidates.ContainsKey(Selected)&&Candidates[Selected].embed?"clear-requested":"unverified"});}}
  static void Rescan(){Candidate c=null;long probe;lock(Gate){List();if(StreamProbePending)return;probe=StreamProbe;if(Selected!=""&&Candidates.ContainsKey(Selected)&&Candidates[Selected].created)c=Candidates[Selected];}if(c!=null&&c.name!="EmbedToMeCS2_DrawPreserve"&&c.name!="EmbedEuphoria474_DrawHide_TEST2"){
- HistoryEvent history=s=>{s=SetterHistory(c.code,c.name,s);lock(Gate){if(probe==StreamProbe&&Selected==c.tp.Key()&&!ReceivedText&&!String.IsNullOrWhiteSpace(s)&&!(ProfileLabelRecheck&&UnshownLabel(s))){if(!ProfileHistoryAfterLive&&!HistoryCurrent(LastLiveSourceAt,DateTime.UtcNow)){Diagnostic("history not sent "+c.name+": a live line of this click is newer");return;}ReceivedText=true;Emit(new{type="hookSource",text=s,origin="history",sourceName=c.name,sourceCode=c.code,hookActive=true,glyphWatch=GlyphWatching()});}}};QueryHistoryLater(c.tp,history);}}
+ HistoryEvent history=s=>{if(ScriptStringsOnly||ScriptStringsUnanswered(c.name))return;s=SetterHistory(c.code,c.name,s);lock(Gate){if(probe==StreamProbe&&Selected==c.tp.Key()&&!ReceivedText&&!String.IsNullOrWhiteSpace(s)&&!(ProfileLabelRecheck&&UnshownLabel(s))){if(!ProfileHistoryAfterLive&&!HistoryCurrent(LastLiveSourceAt,DateTime.UtcNow)){Diagnostic("history not sent "+c.name+": a live line of this click is newer");return;}ReceivedText=true;Emit(new{type="hookSource",text=s,origin="history",sourceName=c.name,sourceCode=c.code,hookActive=true,glyphWatch=GlyphWatching()});}}};QueryHistoryLater(c.tp,history);}}
  /* 2026-12-26 (ランス03: once at the start of a session the game froze, its main thread in a write to the hook pipe that nobody read): LunaHost runs
     OnOutput under its output lock, and its pipe reader waits for that lock (an embed line, a console line) while it holds the list of threads.
     A stream selected inside OnOutput asked for its history there, which needs that list: each waited for the other, the pipe filled up and the
@@ -1113,7 +1113,7 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
  static void QueryHistoryLater(ThreadParam tp,HistoryEvent history){ThreadPool.QueueUserWorkItem(_=>{try{Luna_QueryThreadHistory(tp,true,history);}catch(Exception e){Diagnostic("history query failed "+e.Message);}GC.KeepAlive(history);});}
  /* the two locks of LunaHost as above: an output callback selects a stream while the pipe reader is inside an embed line */
  static string HistoryLockSelfTest(){object output=new object(),threads=new object();var tp=new ThreadParam{processId=42,addr=0x401000,ctx=1,ctx2=0};
-  var old=_Luna_QueryThreadHistory;var saved=OutTarget;var cap=new System.IO.StringWriter();try{DrainOutput();OutTarget=cap;Pid=42;Selected="";Enabled=true;ReceivedText=false;lock(Gate){Candidates.Clear();Candidates[tp.Key()]=new Candidate{tp=tp,code="HS0@1000:game.exe",name="System43",created=true};}
+  var old=_Luna_QueryThreadHistory;var saved=OutTarget;var cap=new System.IO.StringWriter();try{DrainOutput();OutTarget=cap;Pid=42;Selected="";Enabled=true;ReceivedText=false;lock(Gate){Candidates.Clear();Candidates[tp.Key()]=new Candidate{tp=tp,code="HS0@1000:game.exe",name="UserHook1",created=true};}
    _Luna_QueryThreadHistory=(t,latest,done)=>{lock(threads){}done("「読み終えた本を閉じる」");};
    var inOutput=new ManualResetEvent(false);var inReader=new ManualResetEvent(false);
    var writer=new Thread(()=>{lock(output){inOutput.Set();inReader.WaitOne();Select(tp.Key());}}){IsBackground=true};
@@ -1814,7 +1814,10 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     is made; its engine may stay unknown (profileMade: core/hook-native.cjs), which profileSettled never says */
  static volatile bool ProfileMade;
  static bool ProgramStringCopy(string name){return name=="EMbedUnicornOther"||name=="SRPGStudio"||name=="debonosu"||name=="PyUnicode_Format";}
- static bool ScriptStringsHeld(string name){return (!ProfileSettled||ScriptStringsWait)&&ScriptStringCopy(name)||!ProfileMade&&ProgramStringCopy(name);}
+ /* and they are no dialogue until then either (ランス03, one start of ten: three pages of the data the game was loading counted as three lines
+    without a place, so the observer was given up for the whole run: core/hook-native.cjs NO_PLACES) */
+ static bool ScriptStringsUnanswered(string name){return (!ProfileSettled||ScriptStringsWait)&&ScriptStringCopy(name);}
+ static bool ScriptStringsHeld(string name){return ScriptStringsUnanswered(name)||!ProfileMade&&ProgramStringCopy(name);}
  static volatile bool NitroplusDrawTarget;
  static uint ScriptGeneration;
  static bool ScriptBox(string frame,uint generation){
@@ -1888,7 +1891,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   // During skip the system.dll font callbacks flood stream selection
   // under Gate, which the heartbeat also needs. The draw rows and buttons
   // arrive independently through EngineInfo. Keep explicit probes usable.
-  if(NitroplusDrawTarget&&!StreamProbePending)return;
+  if((NitroplusDrawTarget||ScriptStringsUnanswered(name))&&!StreamProbePending)return;
   long probe = Interlocked.Read(ref StreamProbe);
   if(tp.processId==Pid&&LiveGuestStream(code))lock(Gate){
    GuestSite guest=GuestSiteFor(code,name,tp);
@@ -2984,6 +2987,11 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
     if(ask(new Dictionary<string,object>())!="kept False")return fail("a remembered script string copy is written back before the profile is settled");
     if(ask(new Dictionary<string,object>{{"profileSettled",true},{"scriptStringsWait",true}})!="kept False")return fail("a script string copy is written back before the observer has answered");
     if(ask(new Dictionary<string,object>{{"profileSettled",true}})!="written True")return fail("a script string copy is written back once no observer takes the text");
+    /* and read: what the game loads is no line until then */
+    Func<Dictionary<string,object>,string,bool> read=(profile,line)=>{ApplyProfile(profile);OnOutput(S43,"System43",b,line);return cap.Snapshot().Contains(line);};
+    if(read(new Dictionary<string,object>(),"「まだ読み込み中の文字列です」"))return fail("a script string copy is read as dialogue before the profile is settled");
+    if(read(new Dictionary<string,object>{{"profileSettled",true},{"scriptStringsWait",true}},"「観察器の返事を待つ文字列です」"))return fail("a script string copy is read as dialogue before the observer has answered");
+    if(!read(new Dictionary<string,object>{{"profileSettled",true}},"「観察器のないゲームの台詞です」"))return fail("a script string copy is read once no observer takes the text");
     foreach(string copyName in new[]{"EMbedUnicornOther","SRPGStudio","debonosu","PyUnicode_Format"}){
      lock(Gate){Selected="";Candidates.Clear();}ApplyProfile(new Dictionary<string,object>());OnCreate("E@"+copyName+":game.exe",copyName,b,true);lock(Gate)Selected=b.Key();
      if(ask(new Dictionary<string,object>())!="kept False")return fail(copyName+" is written back before the profile of this run is made");
