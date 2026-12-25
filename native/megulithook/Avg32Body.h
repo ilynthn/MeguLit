@@ -164,9 +164,9 @@ static bool Install() {
 static bool Tick(int mask) { return Alone([&] { const bool owed = State.configure(mask); State.flush(GetTickCount()); return (int)owed; }) != 0; }
 static void Owed() { __try { Redraw_(0, 0); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 static DWORD WINAPI Watch(void *) {
-  bool installed = false, owed = false; int mask = 0; DWORD asked = 0;
-  for (;; Sleep(installed && mask ? 12 : 250)) {
-    if (!asked || GetTickCount() - asked >= 250) { EngineBody::Ready("reallive", true); mask = EngineBody::Mask() & 3; asked = GetTickCount(); }
+  bool installed = false, owed = false; int mask = 0; ControlWait::Poll file;
+  for (;; ControlWait::Pause(installed && mask ? 12 : 250)) {
+    if (file.due(250)) { EngineBody::Ready("reallive", true); mask = EngineBody::Mask() & 3; }
     if (mask && !installed) { if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=reallive avg32 body off: no hook"); return 0; } installed = true; }
     if (!installed) continue;
     EngineBody::KeepText = mask ? "avg321" : nullptr; if (Tick(mask)) owed = true; if (mask) owed = false;

@@ -254,7 +254,7 @@ static bool Install() {
 }
 static DWORD WINAPI Watch(void *) {
   bool installed = false;
-  for (;; Sleep(250)) {
+  for (;; ControlWait::Pause(250)) {
     EngineBody::Ready("advhd", true);
     const int mask = EngineBody::Mask() & (Body | Name);
     if (mask & Body && !installed) { if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=advhd body off: no hook"); return 0; } installed = true; }

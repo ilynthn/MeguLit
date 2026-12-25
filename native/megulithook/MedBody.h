@@ -101,7 +101,7 @@ static bool Locate() { __try { Hit = MedText::Find(CodePattern::Loaded()); } __e
 static DWORD WINAPI Watch(void *) {
   for (;; Sleep(Installed ? 30 : 100)) {
     if (host_connected && !InterlockedExchange(&Named, 1)) Msg::Log("ToMe_DRAWRUN engine=med found");
-    static DWORD looked = 0; const DWORD now = GetTickCount(); static bool asked = false; if (now - looked >= 100) { looked = now; asked = EngineBody::Control(); }
+    static ControlWait::Poll file; const DWORD now = GetTickCount(); static bool asked = false; if (file.due(100)) { asked = EngineBody::Control(); }
     if (asked && !Installed) {
       if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=med body off: hook failed"); return 0; }
       Installed = true; BodyStream::Open(); Msg::Log("ToMe_DRAWRUN engine=med body on: draw %x add %x table %x", Hit.draw, Hit.add, Hit.count);

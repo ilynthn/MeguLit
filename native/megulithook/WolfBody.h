@@ -138,7 +138,7 @@ static bool Install() {
   return MH_CreateHook(draw, (void *)DrawGate, &Draw) == MH_OK && MH_EnableHook(draw) == MH_OK && DxText::Install(Take) && DxText::InstallPump(OnFrame);
 }
 static DWORD WINAPI Watch(void *) {
-  for (;; Sleep(100)) {
+  for (;; ControlWait::Pause(100)) {
     const bool asked = EngineBody::Control();
     if (asked && !Installed) {
       if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=wolf body off: hook failed"); return 0; }

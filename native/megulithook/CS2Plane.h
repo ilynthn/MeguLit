@@ -10,6 +10,7 @@
 // back at the next frame when the hide is switched off or MeguLit goes, and take it away again when it is switched on.
 // Opt-in: nothing is hooked until MeguLit's control file says cs2Plane=1. cs2Keep=1: read, but leave the text on screen.
 #pragma once
+#include "ControlWait.h"
 #include <windows.h>
 #include <cstdint>
 #include <cstring>
@@ -374,7 +375,7 @@ static DWORD WINAPI Watch(void *) {
     bool asked = Asked();
     if (asked) Install();
     InterlockedExchange(&On, asked ? 1 : 0);
-    Sleep(Hooked ? 200 : 1000);
+    ControlWait::Pause(Hooked ? 200 : 1000);
   }
 }
 static void FindAll(std::uintptr_t base) {

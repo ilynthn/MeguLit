@@ -699,11 +699,11 @@ static void RefreshControl(){
  catch(...){InterlockedExchange(&HideMask,0);EnterCriticalSection(&Lock);RevokeLocked();LeaveCriticalSection(&Lock);}
 }
 static DWORD WINAPI Watch(void *stop){
- DWORD last=GetTickCount()-2000;
+ ControlWait::Poll file;
  for(;;){
-  DWORD now=GetTickCount();if(now-last>=(DWORD)(Installed?250:2000)){RefreshControl();last=now;}
+  if(file.due(Installed?250:2000))RefreshControl();
   if(Observing)FlushIdle();
-  DWORD delay=Observing?50:Installed?250:2000;if(stop){if(WaitForSingleObject((HANDLE)stop,delay)==WAIT_OBJECT_0)return 0;}else Sleep(delay);
+  if(ControlWait::Pause(Observing?50:Installed?250:2000,(HANDLE)stop))return 0;
  }
 }
 // For the scenario hook on add_msg (Siglus.cpp), while the source hide is on (draw.sourceHide in the control file now, not

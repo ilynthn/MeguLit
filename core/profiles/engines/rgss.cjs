@@ -2,6 +2,9 @@
 'use strict';
 /* Ruby RGSS1-3 is separate from the NW.js MV/MZ path. The bounded RGSS2 observer requires a per-game grant. */
 module.exports={engine:'rgss',settings:{draw:{roles:false}},
+ /* 2026-12-25 (cloud runs of every game of this engine): a line that was left out does not come back while it stands, so none is let through to see how
+    the game writes (core/glyph-look.cjs) */
+ letsThrough:false,
  /* 2026-12-23 a game nobody calibrated: a script in the game's own Ruby follows the message window (draw.rgssLines, native/megulithook/
     RgssLines.h), so what that window holds is the line and the page. The strings behind the text streams belong to the game's scripts
     and are never written back (hide.engineOnly) */

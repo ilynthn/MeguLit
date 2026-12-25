@@ -16,6 +16,7 @@
 // Off unless this process's control file (core/engine-draw.cjs) says `#cfg ... majiroMessage=1` (profile draw.majiroMessage),
 // and only for the one call MajiroMessageSig.h recognises. The host receives every piece as before.
 #pragma once
+#include "ControlWait.h"
 #ifndef _WIN64
 #include <windows.h>
 #include <cstdio>
@@ -184,7 +185,7 @@ namespace MajiroMessage
     for (;;)
     {
       ReadControl();
-      Sleep(!ProcHooked || !MajiroBody::Root ? 1000 : MajiroBody::Soon() ? 30 : 100);
+      ControlWait::Pause(!ProcHooked || !MajiroBody::Root ? 1000 : MajiroBody::Soon() ? 30 : 100);
     }
   }
   static std::uintptr_t Widths(std::uint32_t lo, std::uint32_t hi, std::uint32_t size) {

@@ -13,26 +13,28 @@ test('纯色底上只有字：收起字的那张画面照样能用，底色对�
  for(const api of ['BitBlt','PrintWindow'])code=code.replace(new RegExp('\\[DllImport\\([^\\n]*?\\)\\]static extern bool '+api+'\\(([^;]+)\\);'),(_all,args)=>
   'static bool '+api+'('+args+'){return FlatFrameReplay.'+api+'('+args.split(',').map(a=>a.trim().split(' ').at(-1)).join(',')+');}');
  const capture=path.join(work,'GameCapture.cs'),entry=path.join(work,'Entry.cs');fs.writeFileSync(capture,code);
- /* the call GameTextMask.Capture makes */
- const call=read('GameTextMask.cs').match(/GameCapture\.LayoutFrame\(hwnd,client(,flat)?\)/);
- fs.writeFileSync(entry,'partial class FlatFrameReplay {static bool Frame(System.IntPtr hwnd,System.Drawing.Bitmap client,bool flat){return '+call[0]+';}}');
+ /* the call GameTextMask.LookPicture makes */
+ const call=read('GameTextMask.cs').match(/GameCapture\.LookFrame\(target,client,flat,out screen\)/);
+ fs.writeFileSync(entry,'partial class FlatFrameReplay {static bool Frame(System.IntPtr hwnd,System.Drawing.Bitmap client,bool flat){bool screen;return '+call[0].replace('target','hwnd')+';}}');
  execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),['/nologo','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll','/out:'+exe,...files,capture,entry],{cwd:work,windowsHide:true});
  const r=spawnSync(process.execPath,[path.join(root,'tools/run-isolated.cjs'),exe],{cwd:work,encoding:'utf8',timeout:25000});
  assert.equal(r.status,0,r.stdout+r.stderr);
  const look=read('GameTextMask.cs').match(/public void Look\([\s\S]*?\n    \}/)[0];
- assert.match(look,/phase=="without"[^\n]*frames,true\)/);assert.match(look,/if\(flat&&!GlyphLook\.Around\(/);
+ assert.match(look,/phase=="start"[\s\S]*?var px=take\(true\)[\s\S]*?if\(!GlyphLook\.Same\(/);
+ /* S60：拍的时候前后各黑一帧。PrintWindow 会让 DirectX 游戏多交一帧黑的，这里一次都不许用 */
+ assert.doesNotMatch(read('GameCapture.cs').match(/public static bool LookFrame\([\s\S]*?\n \}/)[0],/\bInto\(|PrintWindow|LayoutFrame/);assert.doesNotMatch(look,/[^.\w]Capture\(/);
 });
 
 /* 2026-12-26 竖排的一部：引擎收到「把字放出来」后约 0.25 秒才画，量字的画面张数在那之前就用完了，连着三句都说没有字，
-   译文整场没有描边。 */
+   译文整场没有描边。每张画面自己算一轮，不会用完 */
 test('游戏慢一点才把字画出来，量字的那段时间里还拿得到有字的画面',{skip:process.platform!=='win32'},t=>{
  const work=fs.mkdtempSync(path.join(os.tmpdir(),'look-frames-'));t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
- const look=read('GameTextMask.cs').match(/public void Look\([\s\S]*?\n    \}/)[0],group=look.match(/new CaptureSchedule\.FrameGroup\(CaptureSchedule\.For\(target\)\.Epoch,[^;]*?\);/)[0].replace('CaptureSchedule.For(target)','schedule');
- const within=Number(look.match(/clock\.ElapsedMilliseconds<(\d+)/)[1]),pause=Number(look.match(/while\(clock[\s\S]*?Thread\.Sleep\((\d+)\)/)[1]);
+ const mask=read('GameTextMask.cs'),look=mask.match(/public void Look\([\s\S]*?\n    \}/)[0],group=mask.match(/byte\[\] LookPicture\([\s\S]*?group:(new CaptureSchedule\.FrameGroup\(turns\.Epoch,\d+\))/)[1].replace('turns','schedule');
+ const within=Number(look.match(/else if\(t>(\d+)\)break;/)[1]),pause=Number(look.match(/was=now;System\.Threading\.Thread\.Sleep\((\d+)\)/)[1]);
  const entry=path.join(work,'Entry.cs'),exe=path.join(work,'frames.exe');
- fs.writeFileSync(entry,`using System;static class Frames{static int Main(){string phase="with";using(var schedule=new CaptureSchedule((uint)System.Diagnostics.Process.GetCurrentProcess().Id,null)){
-  schedule.Bind();var frames=${group}
-  int after=0;for(int at=0;at<${within};at+=${pause}+5){int now=at;schedule.Run(CaptureSchedule.Use.Layout,delegate{if(now>=250)after++;return true;},group:frames);}
+ fs.writeFileSync(entry,`using System;static class Frames{static int Main(){using(var schedule=new CaptureSchedule((uint)System.Diagnostics.Process.GetCurrentProcess().Id,null)){
+  schedule.Bind();
+  int after=0;for(int at=0;at<${within};at+=${pause}+5){int now=at;schedule.Run(CaptureSchedule.Use.Layout,delegate{if(now>=250)after++;return true;},group:${group});}
   Console.WriteLine(after);return after>=2?0:1;}}}`);
  execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),['/nologo','/out:'+exe,path.join(root,'native','CaptureSchedule.cs'),entry],{cwd:work,windowsHide:true});
  const r=spawnSync(exe,[],{cwd:work,encoding:'utf8',windowsHide:true,timeout:20000});assert.equal(r.status,0,'pictures of the text: '+r.stdout+r.stderr);

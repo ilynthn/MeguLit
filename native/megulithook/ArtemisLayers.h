@@ -3,6 +3,7 @@
 // reports and blanks the layers this game's diff names, the tags say where a layer stands (ArtemisTags.h), and the dialogue layer
 // is hidden as a layer (ArtemisBody.h). Included once per engine file, after the hook API.
 #pragma once
+#include "ControlWait.h"
 #include "ArtemisTags.h"
 #include "ArtemisBody.h"
 #include "ArtemisLines.h"
@@ -256,6 +257,7 @@ namespace
   }
   DWORD WINAPI WatchLayerRoles(void *)
   {
+    ControlWait::Poll file;
     for (;;)
     {
       ReadLayerRoles();
@@ -263,7 +265,7 @@ namespace
       {
         ArtemisBody::Look(i % 7 == 0); // the player's switch, MeguLit gone: the body layer follows within a tenth of a second
         Sleep(15);
-        if (ArtemisLines::Asked && i % 13 == 12)
+        if (ArtemisLines::Asked && file.due(200))
           ReadLayerRoles(); // the sentence on screen comes back with the switch, not with the next second
       }
     }

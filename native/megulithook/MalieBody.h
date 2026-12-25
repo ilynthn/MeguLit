@@ -145,7 +145,7 @@ static bool FindIn(std::uintptr_t base) {
   } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 static DWORD WINAPI Watch(void *) {
-  for (;; Sleep(100)) { EngineBody::Ready("malie", Found); const LONG hide = EngineBody::Control(); if (InterlockedExchange(&Hide, hide) != hide && hide) BodyStream::Undrawn("malie", Sig.draw); }
+  for (;; ControlWait::Pause(100)) { EngineBody::Ready("malie", Found); const LONG hide = EngineBody::Control(); if (InterlockedExchange(&Hide, hide) != hide && hide) BodyStream::Undrawn("malie", Sig.draw); }
 }
 static bool Hook(std::uintptr_t at, const char *name, void (*run)(hook_context *, HookParam *, TextBuffer *, uintptr_t *)) {
   HookParam hp; hp.address = at; hp.type = CODEC_UTF16 | USING_STRING | NO_CONTEXT; hp.text_fun = run; return NewHook(hp, name);

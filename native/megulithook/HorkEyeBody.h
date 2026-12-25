@@ -94,7 +94,7 @@ static bool Locate() { __try { Hit = HorkEyeText::Find(CodePattern::Loaded()); }
 static DWORD WINAPI Watch(void *) {
   for (Page.blank = Blank;; Sleep(Installed ? 30 : 100)) {
     if (host_connected && !InterlockedExchange(&Named, 1)) Msg::Log("ToMe_DRAWRUN engine=horkeye found");
-    static DWORD looked = 0; const DWORD now = GetTickCount(); static bool asked = false; if (now - looked >= 100) { looked = now; asked = EngineBody::Control(); }
+    static ControlWait::Poll file; const DWORD now = GetTickCount(); static bool asked = false; if (file.due(100)) { asked = EngineBody::Control(); }
     if (asked && !Installed) {
       if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=horkeye body off: hook failed"); return 0; }
       Installed = true; BodyStream::Open(); Msg::Log("ToMe_DRAWRUN engine=horkeye body on: draw %x line %x ruby %x", Hit.draw, Hit.line, Hit.ruby);

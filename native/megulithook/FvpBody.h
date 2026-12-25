@@ -214,7 +214,7 @@ static bool Install() {
 }
 static DWORD WINAPI Watch(void *) {
   bool installed = false;
-  for (;; Sleep(250)) {
+  for (;; ControlWait::Pause(250)) {
     EngineBody::Ready("fvp", true);
     const int mask = EngineBody::Mask() & 1;
     if (mask && !installed) { if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=fvp body off: no hook"); return 0; } installed = true; }

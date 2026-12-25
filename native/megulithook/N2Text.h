@@ -51,6 +51,7 @@
 // (%TEMP%\MeguLit\draw\<pid>.txt, core/engine-draw.cjs) every 2 s; the image is searched and hooked only once the file says
 // n2systemText=1 (draw.n2systemText, off in the kernel). x86 only.
 #pragma once
+#include "ControlWait.h"
 #ifndef _WIN64
 #include <windows.h>
 #include <cstdio>
@@ -642,12 +643,11 @@ static void Refresh(bool control) {
   LeaveCriticalSection(&Lock);
 }
 static DWORD WINAPI Watch(void *) {
-  DWORD last = GetTickCount() - 2000;
+  ControlWait::Poll file;
   for (;;) {
-    const DWORD now = GetTickCount(); const bool control = now - last >= (DWORD)(Installed ? 250 : 2000);
-    if (control) last = now;
+    const bool control = file.due(Installed ? 250 : 2000);
     if (control || On) Refresh(control);
-    Sleep(On ? 33 : Installed ? 250 : 2000);
+    ControlWait::Pause(On ? 33 : Installed ? 250 : 2000);
   }
 }
 // enginecontrol.cpp checkengine, every game: only a program beside .npa archives gets the thread

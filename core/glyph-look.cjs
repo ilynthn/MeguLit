@@ -3,22 +3,27 @@
 /* draw.lookFromPicture (games nobody calibrated): how the game paints its letters. The engines' own observers say where a hidden character
    stands and at most what colour it has. The outline round it, the shadow under it and how thick its strokes are were on nobody's record,
    so the reader drew a bold white line with a black outline as a thin grey one (2026-12-25, a cloud run: ten games of eight engines).
-   They are on the picture whenever the game's own text is, so one line is looked at, once for every colour a line comes in:
-     - a line that stands, placed by its engine and left out of the game's picture: one picture of the window is kept (without),
-     - the game's text is let through for a moment, and the reader's letters step aside for it (aside); a second picture (with); it is left out again,
-     - what differs between the two inside the line's own cells is the game's text (native/GlyphLook.cs). Its numbers become the look the
-       records carry for the reader (core/text-paths.cjs LOOK), kept for this exe on this PC.
+   They are on the picture whenever the game's own text is, so one line is looked at. The player must not see that (2026-12-25, recordings of 55
+   games: the game's line and ours on top of each other, half a line, letters that got bold a second later), so nothing changes while a line
+   stands:
+     - while nobody knows how the game writes, a line stays the game's from its first character to its last: its text is let through as soon as the
+       line comes, and the reader's letters step aside before they were ever painted (aside). Readings, translation and clicks are there as ever,
+     - once it stands still its picture is kept (with). The bridge says when the line leaves it (left), and the game's text is left out again,
+     - with the next line, hidden from its first frame, comes the picture without text. What differs between the two inside the kept line's
+       cells is the game's text (native/GlyphLook.cs). Its numbers become the look the records carry for the reader (core/text-paths.cjs LOOK),
+       kept for this exe on this PC, and this line is the first one of the reader's: in the game's own look from its first frame. A pair that says
+       nothing (another scene) leaves this line to the game as well, LINES of them at most.
+     - A line the game drew before anything was hidden (learning mode switched on over it) is kept the same way and needs no letting through.
    Every sentence keeps the colour its own record names, and the outline colour its engine names for it: only what the engine does not
-   say comes from the picture. A game that does not draw its text again when it is let through answers nothing, and TRIES such answers
-   end it for the run. A page of several sentences can show the ones already read in a darker colour (NeXAS: half as bright): that is looked at
-   on an earlier line of the page, once a game (page.lineColors), and goes to the reader as one share for all of them. What the engine reports while the text is let through waits and is taken in order afterwards. */
+   say comes from the picture. A game that does not draw its text again when it is let through ends it for the run; an engine file whose
+   layer never gives a standing line back says letsThrough:false. A page of several sentences can show the ones already read in a darker colour
+   (NeXAS: half as bright): that is looked at on an earlier line of the page, once a game (page.lineColors), and goes to the reader as one share
+   for all of them. What the engine reports while the text is let through waits and is taken in order afterwards. */
 const Profiles = require('./profiles/index.cjs');
 const {toClient} = require('./text-paths.cjs');
-/* The first sentence of a game nobody has looked at is looked at as soon as it stands, before the reader's letters are up: they come in the
-   right font and as thick as the game's, not thin and then thicker (2026-12-25, S51 and S60). It can still have been fading in, so the usual
-   look follows, and the first one is kept for this start alone. A same answer changes nothing */
-const FIRST_MS = 200, ALIKE = .012;
-const STANDS_MS = 900, REHIDE_MS = 260, OVER_MS = 60, ANSWER_MS = 3000, TRIES = 3, MOST = 6, LETTERS = 5, FEW = 2;
+/* START_MS: how long a line may wait for the comparison before it is left to the game; BACK_MS: a line that left and no other came: the reader's
+   letters are not kept away for longer; OLD_MS: a picture from before the first line, taken in case one stood there */
+const OLD_MS = 15000, START_MS = 700, BACK_MS = 700, STANDS_MS = 900, REHIDE_MS = 260, TYPES_MS = 1500, ANSWER_MS = 6000, LINES = 6, MORE = 3, LETTERS = 5, ROW = 12;
 /* a colour the line's record names and the one on the picture are the same one up to here (rgb, summed): letters are smoothed. A game that
    lays a run of colours or a shade over the named one is farther off, and its lines take what the picture shows */
 const SAME = 30, APART = 120;
@@ -26,7 +31,7 @@ const SAME = 30, APART = 120;
 const THIN = .012;
 const REPORTS = new Set(['hookEngineDraw', 'hookChars', 'hookEngineText', 'hookEngineLine', 'hookPage', 'hookDialog', 'hookPageLine', 'hookGpuBox']);
 /* the GPU layer says that it shows the line: that is this look, no news */
-const OWN = /^ToMe_CHARS engine=gpu .*?\bhidden=0 /;
+const OWN = /^ToMe_CHARS engine=gpu .*?\bhidden=0 /, SHOWN = /^ToMe_DRAWRUN engine=[a-z0-9]+ shown=/;
 const rgb = c => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c || ''); return m ? m.slice(1).map(v => parseInt(v, 16)) : null; };
 const hex = v => v.map(n => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0')).join('');
 const far = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
@@ -111,11 +116,14 @@ function paint(looks, rec) {
 }
 function state(h) {
   if (h.glyphLook && h.glyphLook.run === h.identity) { const s = h.glyphLook; if (!s.stored && h.lookStorage?.run === h.layoutRun?.()) stored(h, s); return s; }
-  stop(h); const s = h.glyphLook = {run: h.identity, looks: {}, tries: 0, stored: false, busy: null, queue: [], timer: null, last: null};
+  stop(h); const s = h.glyphLook = {run: h.identity, looks: {}, lines: 0, more: 0, never: false, again: false, stored: false, asked: false, busy: null, queue: [], kept: null, on: '', last: null, timer: null, back: null, shown: null};
   if (h.lookStorage?.run === h.layoutRun?.()) stored(h, s);
   return s;
 }
-function stored(h, s) { s.stored = true; let kept = null; try { kept = h.lookStorage.load?.(); } catch {} s.looks = {...(kept || {}), ...s.looks}; }
+function stored(h, s) { s.stored = true; let kept = null; try { kept = h.lookStorage.load?.(); } catch {} s.looks = {...(kept || {}), ...s.looks}; if (s.asked && !s.busy && !unknown(s)) over(h, s); }
+const colours = s => Object.entries(s.looks).filter(([k]) => k !== EARLIER).map(([, l]) => l);
+/* nothing is known yet of how this game writes, or only from a line of two or three letters */
+const unknown = s => colours(s).every(l => l.few);
 /* darker than this nobody could read them: it is the picture behind them that was measured */
 const DIMMEST = .3;
 /* how bright the lines already read are, as they stand on a page beside the newest one: 0 = not known, or as they were */
@@ -125,113 +133,186 @@ function dim(fill, color) {
 }
 function earlier(h) { const by = wanted(h) && state(h).looks[EARLIER]?.dim; return by > 0 && by < 1 ? by : 0; }
 const readable = (text, letters = LETTERS) => (String(text).match(/[ぁ-ヺ一-鿿]/g) || []).length >= letters;
-/* A game whose engine names no colour can open on lines of a few letters (「ゥ‥‥ア‥‥‥」, 2026-12-25: its first four stood white on a light box
-   where the game writes nearly black). Until a longer line is measured such a one will do; it is not kept for the next start */
-const rough = (s, rec) => !rgb(rec.color) && !s.looks[keyOf(rec.color)] && readable(rec.text, FEW);
 /* a dialogue record on its way to the reader */
 function dress(h, rec) {
   if (!wanted(h) || rec.hidden !== true || !rec.text) return rec;
   const p = paint(state(h).looks, rec); return p ? {...rec, ...p} : rec;
 }
-/* the line on the page was reported (again): it is looked at once it stands */
+const flat = t => String(t || '').replace(/[\s\u3000]+/g, '');
+/* a text of the stream and a record of the page are one line: one may be the beginning of the other, or come with the name in front */
+const sameLine = (a, b) => { a = flat(a); b = flat(b); return !!a && !!b && (a.includes(b) || b.includes(a)); };
+/* the engine's layer gives a line back while it stands (letsThrough in its engine file) */
+const lets = (h, s) => !s.never && Profiles.loadEngine(h.profile?.engine)?.letsThrough !== false;
+/* the page told once more (the game drew its window anew): lines of it that were there before are no news (2026-12-25, S60) */
+const SAID = 8, again = (s, text) => { const b = flat(text); return b.length >= LETTERS && (s.said || []).some(a => a.startsWith(b)); };
+/* a line begins, before the reader has any of it. Whose it is, is settled here and stays so until it leaves */
+function comes(h, rec) {
+  if (!wanted(h) || !h.lookRead) return;
+  /* the player went on while the two pictures were compared: the line they were taken for is no longer there to be painted */
+  if (!rec.text) { const s = h.glyphLook; if (s?.busy?.phase === 'start' && s.on === rec.engine + '|' + rec.line) s.busy.gone = true; return; }
+  if (rec.hidden !== true || !rec.rects?.length || rec.old === true || rec.look && !NAMED.test(rec.look)) return;
+  const s = state(h), id = rec.engine + '|' + rec.line;
+  /* what the engine said about the line that just left, told again now that the game's text is left out, or taken from the queue: no line begins with
+     it (2026-12-25, recordings of S51, S53 and S54: the old line was painted over the one the game had written meanwhile, and stayed there) */
+  if (s.left && !s.busy && h.now() - s.left.at < (h.lookBackMs ?? BACK_MS) && (s.left.id === id && sameLine(s.left.text, rec.text) || again(s, rec.text))) return;
+  const same = s.on === id || !!s.last && s.on !== '' && (h.lookThrough === true || s.busy?.phase === 'start' ? sameLine(s.last.text, rec.text) : s.ours === true && flat(s.last.text) === flat(rec.text));
+  clearTimeout(s.shown);
+  if (same) { s.on = id; s.last = rec; if (s.said?.length && flat(rec.text).startsWith(s.said.at(-1))) s.said[s.said.length - 1] = flat(rec.text); if (s.busy?.rec) s.busy.rec = rec; return; }
+  /* the game has drawn the next line already: the engine says it once more when it is left out */
+  if (h.lookThrough === true && s.busy && s.busy.phase !== 'end') { leave(h, s); return; }
+  clearTimeout(s.timer); clearTimeout(s.back); s.on = id; s.last = rec; s.ours = false; s.said = [...(s.said || []), flat(rec.text)].slice(-SAID);
+  if (s.busy) { const {phase, kept} = s.busy; drop(h, s); if (phase === 'start' && kept.rec) s.kept = kept; /* skipped: the same picture will do for this one */ }
+  if (s.kept && !s.kept.rec && !s.kept.text && h.now() - s.kept.at > OLD_MS) s.kept = null;
+  const wants = (s.again || unknown(s) || !!s.kept?.rec) && (s.lines < LINES || !!s.kept) && (!!s.kept || lets(h, s));
+  if (!wants) { s.ours = true; aside(h, false); return; }
+  if (!h.layoutClient?.() || !free(h)) { waits(h, s, h.layoutClient?.() ? held(h) : 'no window size'); s.ours = true; aside(h, false); return; }
+  aside(h, true); if (s.kept) compare(h, s); else open(h, s);
+}
+/* a line of the game's text stream (HookNative.emitSource), before it is taken for the current one */
+function turn(h, text) {
+  if (!wanted(h) || !h.lookRead) return; const s = state(h), {busy} = s;
+  if (busy) { if (h.lookThrough === true && busy.phase !== 'end' && !sameLine(text, busy.rec.text) && !again(s, text)) leave(h, s); return; }
+  /* a line the game draws itself (nothing is hidden yet): its picture is as good as one that was let through */
+  clearTimeout(s.shown); if (!unknown(s) || s.last && sameLine(text, s.last.text)) return;
+  s.shown = setTimeout(() => { if (h.glyphLook === s && !s.busy && unknown(s) && h.layoutClient?.()) keepLine(h, s, text); }, h.lookStandsMs ?? STANDS_MS); s.shown.unref?.();
+}
+/* the window is there: what stands on it now may be a line, and the hide is about to take it off */
+function ready(h) {
+  if (!wanted(h) || !h.lookRead) return; if (h.preferences?.hookHide === false) { forget(h); return; } if (!h.layoutClient?.()) return; const s = state(h);
+  if (!s.asked && !s.busy && !s.on && unknown(s)) keepLine(h, s, '');
+}
+/* the player switched the hiding off: a picture from before, or a question put off to the next line, is not carried over. The page is told again when
+   it comes back, and what is told then is the reader's at once (2026-12-25, S60: its first line was given to the game again, and 1.8 s later the
+   page still had one row) */
+function forget(h) {
+  const s = h.glyphLook; if (!s || !(s.busy || s.on || s.again || s.kept?.rec)) return;
+  clearTimeout(s.timer); clearTimeout(s.back); drop(h, s); aside(h, false); if (s.again) s.more--;
+  Object.assign(s, {kept: null, again: false, on: '', last: null, ours: false, left: null, said: []}); h.lookRead({id: String(s.serial || 0), phase: 'end', cells: '', told: -1});
+}
+function keepLine(h, s, text) { s.asked = true; s.standing = {id: String(s.serial = (s.serial || 0) + 1), text}; h.lookRead({id: s.standing.id, phase: 'keep', cells: '', told: -1}); }
+/* the reader's line stands: does it stand on a lighter ground now than the one nothing could be seen on, and has its page lines that were
+   read already? Then one of the next lines is the game's once more, from its beginning */
 function seen(h, rec) {
   if (!wanted(h) || !h.lookRead) return;
-  const s = state(h); if (s.busy) return;
-  clearTimeout(s.timer); s.last = rec.hidden === true && !rec.typing && (!rec.look || NAMED.test(rec.look)) ? rec : null;
-  if (!s.last || s.tries >= TRIES) return;
-  const look = s.looks[keyOf(rec.color)], known = look && !look.few && !look.dark && !look.early || Object.keys(s.looks).length >= MOST;
-  if (known ? s.looks[EARLIER] || !h.earlierRow : !readable(rec.text) && !rough(s, rec)) return;
-  const first = !known && !s.early && h.lookFirstMs !== 0 && readable(rec.text) && !Object.keys(s.looks).some(k => k !== EARLIER);
-  s.timer = setTimeout(() => { begin(h, s, rec, !!known, first); if (first && !s.busy && s.last === rec) { s.early = true; seen(h, rec); } }, first ? h.lookFirstMs ?? FIRST_MS : h.lookStandsMs ?? STANDS_MS); s.timer.unref?.();
+  const s = state(h); if (s.busy || h.lookIsAside === true || !s.ours) return;
+  clearTimeout(s.timer); if (rec.hidden !== true || rec.typing || s.again || s.more >= MORE || !lets(h, s) || unknown(s)) return;
+  const dark = s.looks[keyOf(rec.color)]?.dark === true, past = !s.looks[EARLIER] && !!h.earlierRow; if (!dark && !past) return;
+  s.timer = setTimeout(() => {
+    if (h.glyphLook !== s || s.busy || !s.ours || !h.layoutClient?.() || !free(h)) return;
+    if (past && earlierOf(h)) { more(s); return; }
+    if (dark) { s.busy = {id: String(s.serial = (s.serial || 0) + 1), rec}; ask(h, s, 'ground', {cells: cellsOf(h, rec).join(';')}); }
+  }, h.lookStandsMs ?? STANDS_MS); s.timer.unref?.();
 }
-const free = h => h.enabled === true && !h.preflight && !h.calibrating && !h.skipKey && !h.streamProbe && h.preferences?.hookHide !== false && h.preferences?.coverFrame !== true && h.ownTextFn?.() === true;
+function more(s) { s.again = true; s.more++; s.lines = Math.min(s.lines, LINES - 1); }
+function earlierOf(h) { const row = h.earlierRow?.(); return row && readable(row.text) && rgb(row.color) ? row : null; }
+const free = h => (h.enabled === true || (h.sourceHideSent & 1) === 1) && !h.preflight && !h.calibrating && !h.skipKey && !h.streamProbe && h.preferences?.hookHide !== false && h.preferences?.coverFrame !== true && h.ownTextFn?.() === true;
 /* what keeps a line from being looked at, for the log; told once */
 const held = h => ['enabled', 'preflight', 'calibrating', 'skipKey', 'streamProbe'].filter(k => (k === 'enabled') !== !!h[k]).join(' ') || 'the player\'s own settings';
 function waits(h, s, why) { if (s.why !== why) { s.why = why; h.trace?.('look: waits (' + why + ')'); } }
-function ask(h, s, phase) {
-  const {busy} = s; clearTimeout(busy.timer); busy.phase = phase; busy.timer = setTimeout(() => { h.trace?.('look: no answer (' + phase + ')'); finish(h, s); }, ANSWER_MS); busy.timer.unref?.();
-  h.lookRead({id: busy.id, phase, cells: busy.cells, told: busy.told});
+function ask(h, s, phase, more = {}, ms = ANSWER_MS, late = null) {
+  const {busy} = s; clearTimeout(busy.timer); busy.phase = phase; busy.timer = setTimeout(() => { h.trace?.('look: no answer (' + phase + ')'); (late || (() => drop(h, s)))(); }, ms); busy.timer.unref?.();
+  h.lookRead({id: busy.id, phase, cells: '', told: -1, ...more});
 }
-function begin(h, s, rec, past = false, first = false) {
-  const client = h.layoutClient?.(); if (h.glyphLook !== s || s.last !== rec || s.busy) return;
-  if (!client || !free(h)) { waits(h, s, client ? held(h) : 'no window size'); return; }
-  if (past) {
-    const row = h.earlierRow(); if (!row || !readable(row.text) || !rgb(row.color)) return;
-    s.busy = {id: String(s.serial = (s.serial || 0) + 1), rec, past: row.color, cells: row.rects.map(r => r.map(Math.round).join(',')).join(';'), told: -1, scale: 1};
-    ask(h, s, 'without'); return;
-  }
-  if (first) s.early = true;
-  const cells = toClient(rec, client[0], client[1]).map(r => r.map(Math.round)), told = rgb(rec.color);
-  s.busy = {id: String(s.serial = (s.serial || 0) + 1), rec, first, cells: cells.map(r => r.join(',')).join(';'), told: told ? parseInt(hex(told), 16) : -1, scale: cells[0][3] / (rec.rects[0][3] || 1)};
-  ask(h, s, 'without');
+const toldOf = rec => { const c = rgb(rec.color); return c ? parseInt(hex(c), 16) : -1; };
+/* the cells of a line on the window. Of one that is still being typed only its first characters are known: the row goes on as it began */
+function cellsOf(h, rec) {
+  const client = h.layoutClient(), cells = toClient(rec, client[0], client[1]).map(r => r.slice(0, 4)), n = cells.length, [x, y, w, tall] = cells[0];
+  const pitch = n > 1 && Math.abs(cells[1][1] - y) < tall / 2 && cells[1][0] > x ? cells[1][0] - x : Math.max(w, tall);
+  if (rec.typing) for (let i = n; i < ROW && x + (i + 1) * pitch < client[0]; i++) if (cells.every(c => Math.abs(c[1] - y) < tall / 2)) cells.push([x + i * pitch, y, w, tall]); else break;
+  return cells.map(c => c.map(Math.round).join(','));
 }
+/* the characters those cells hold, '' where it is not known */
+function charsOf(rec, text) {
+  const own = [...String(rec.text)], line = [...flat(text)]; if (!rec.typing) return own;
+  return line.length > own.length && line.join('').startsWith(flat(rec.text)) && line.slice(0, ROW).every(c => /[\u3000-\u30ff\u3400-\u9fff\uff01-\uff60]/.test(c)) ? line : own;
+}
+/* the picture of the line before beside this one, which nobody has painted yet */
+function compare(h, s) {
+  const {kept, last} = s, rec = kept.rec || last; s.kept = null; s.busy = {id: String(s.serial = (s.serial || 0) + 1), rec: last, kept};
+  const cells = kept.rec ? cellsOf(h, rec) : cellsOf(h, last); s.busy.cells = cells.map(c => c.split(',').map(Number)); s.busy.of = rec;
+  ask(h, s, 'start', {cells: cells.join(';'), told: toldOf(rec), ...(kept.past ? {earlier: kept.past.cells} : {})}, h.lookStartMs ?? START_MS, () => settle(h, s));
+}
+/* the line is the game's: from here until it leaves */
+function open(h, s) {
+  s.lines++; s.again = false; h.trace?.('look: this line stays the game\'s'); const rec = s.last, busy = s.busy = {id: s.busy?.id && s.busy.phase === 'start' ? s.busy.id : String(s.serial = (s.serial || 0) + 1), rec, timer: s.busy?.timer};
+  through(h, s, true); const row = !s.looks[EARLIER] && earlierOf(h); if (row) busy.past = {color: row.color, cells: row.rects.map(r => r.map(Math.round).join(',')).join(';')};
+  ask(h, s, 'with', {cells: cellsOf(h, rec).join(';'), told: toldOf(rec)}, ANSWER_MS, () => back(h, s));
+}
+/* what the comparison left open decides whose this line is */
+function settle(h, s) {
+  if (s.busy?.gone) { clearTimeout(s.busy.timer); const {kept} = s.busy; s.busy = null; s.on = ''; s.ours = false; aside(h, false); if (!unknown(s)) over(h, s); else if (kept.rec) s.kept = kept; return; }
+  /* known already, and only looked at once more: this line was kept waiting for it and is not taken away again; a later one is asked (seen) */
+  if (unknown(s) && s.lines < LINES && lets(h, s) && free(h)) { open(h, s); return; }
+  clearTimeout(s.busy?.timer); s.busy = null; s.ours = true; if (colours(s).length) h.lookLearned?.(s.last); aside(h, false); over(h, s); seen(h, s.last);
+}
+/* nothing more is looked at: the bridge lets its pictures go */
+function over(h, s) { s.kept = null; h.lookRead?.({id: String(s.serial || 0), phase: 'end', cells: '', told: -1}); }
 /* the bridge's answer (gal-native.cjs) */
 function answer(h, m) {
-  const s = h.glyphLook, busy = s?.busy; if (!busy || m.id !== busy.id) return;
-  if (m.phase === 'shown') { if (busy.phase === 'with') aside(h, true); return; }
+  const s = h.glyphLook; if (!s) return;
+  if (m.phase === 'keep') { if (m.id !== s.standing?.id) return; if (m.ok && !s.busy && unknown(s) && !s.kept) s.kept = {text: s.standing.text, at: h.now()}; s.standing = null; return; }
+  const {busy} = s; if (!busy || m.id !== busy.id) return;
+  if (m.phase === 'left') { if (busy.phase === 'with' || busy.phase === 'stands') leave(h, s); return; }
   if (m.phase !== busy.phase) return;
-  /* no picture of the window: the game was not asked for anything, so that is not one of its TRIES (2026-12-25, S51: three such ones and a whole
-     session was never looked at) */
-  if (m.phase === 'without') { if (!m.ok || !free(h)) { h.trace?.('look: not begun (' + (m.ok ? held(h) : m.reason || 'no picture') + ')'); finish(h, s, false, true); return; }
-    /* still as dark as where nothing could be seen: the game's text is not let through for that */
-    const before = s.looks[keyOf(busy.rec.color)]; /* the first sentence's one is still to be looked at once more, or it is never kept: a game that opens on black was measured again at every start (2026-12-26) */
-    if (!busy.past && before?.dark && !before.early && !(total(m.look?.ground) >= BLACK)) { finish(h, s, false, true); return; }
-    through(h, s, true); ask(h, s, 'with'); return; }
-  if (busy.past) {
-    const by = m.ok ? dim(m.look?.fill, busy.past) : 0; h.trace?.('look: the lines already read are ' + (by || '?') + ' as bright');
-    if (by) keep(h, s, EARLIER, {dim: by});
-    finish(h, s, !!by); return;
+  if (m.phase === 'ground') { if (m.ok && total(m.look?.ground) >= BLACK) more(s); drop(h, s); over(h, s); return; }
+  if (m.phase === 'with') {
+    if (!m.ok) { h.trace?.('look: nothing (' + (m.reason || 'no picture') + ')'); if (m.reason === 'no text' || m.reason === 'no picture') s.never = true; back(h, s); return; }
+    clearTimeout(busy.timer); busy.phase = 'stands'; busy.at = h.now(); return;
   }
-  const read = m.ok ? decide(m.look, busy.rec.em > 0 ? busy.rec.em * busy.scale : m.look?.em) : null, look = read && sound(read, busy.rec.color, s.looks) ? read : null;
-  h.trace?.('look: ' + (read ? (look ? '' : 'not the letters: ') + JSON.stringify(read) + ' for ' + keyOf(busy.rec.color) : 'nothing (' + (m.reason || 'unread') + ')'));
-  /* a letter is measured past the top and bottom of its cell; in a column its neighbours stand there (2026-12-26: 20 px letters came out 25 high, and
-     ours stood a fifth too large) */
-  const tall = look && busy.rec.vertical !== true && height(busy.rec.text, m.look.inks, busy.cells.split(';').map(c => c.split(',').map(Number)));
+  measured(h, s, m); settle(h, s);
+}
+function measured(h, s, m) {
+  const {kept, of, cells} = s.busy, own = !!kept.rec, key = keyOf(of.color);
+  if (kept.past && m.earlier) { const by = dim(m.earlier, kept.past.color); h.trace?.('look: the lines already read are ' + (by || '?') + ' as bright'); if (by) keep(h, s, EARLIER, {dim: by}); }
+  const scale = cells[0][3] / (of.rects[0][3] || 1), read = m.ok ? decide(m.look, of.em > 0 ? of.em * scale : m.look?.em) : null, look = read && sound(read, of.color, s.looks) ? read : null;
+  h.trace?.('look: ' + (read ? (look ? '' : 'not the letters: ') + JSON.stringify(read) + ' for ' + key : 'nothing (' + (m.reason || 'unread') + ')')); if (!look) return;
+  /* which letters stand in those cells is known of a line that was let through, and of one that is the reader's now */
+  const chars = own || sameLine(kept.text, of.text) ? charsOf(of, kept.text) : [], n = Math.min(chars.length, cells.length), said = chars.slice(0, n).join('');
   /* one height for the whole game, the first one: measured anew with each colour it came out a few per cent apart, and the letters changed size with
      the speaker (2026-12-25, S60: 31 px and 33 px in one scene) */
-  const settled = tallIn(s.looks) || tall; if (look && settled) look.tall = settled;
-  const before = s.looks[keyOf(busy.rec.color)];
-  if (look) keep(h, s, keyOf(busy.rec.color), before?.early && alike(before, look) ? {...before, early: undefined} : busy.first ? {...look, early: true} : readable(busy.rec.text) ? look : {...look, few: true});
-  finish(h, s, !!look);
+  /* in a column the letters before and after a letter stand where its height is measured (2026-12-26: 20 px letters came out 25 high) */
+  const settled = tallIn(s.looks) || of.vertical !== true && height(said, m.look.inks?.slice(0, n), cells.slice(0, n)); if (settled) look.tall = settled;
+  keep(h, s, key, !own || readable(said) ? look : {...look, few: true});
 }
-const alike = (a, b) => far(rgb(a.fill), rgb(b.fill)) <= SAME && !a.edge === !b.edge && Math.abs(a.stem - b.stem) < ALIKE && Math.abs(a.line - b.line) < ALIKE && !a.run === !b.run;
-function keep(h, s, key, look) { if (look.early === undefined) delete look.early; s.looks = {...s.looks, [key]: look}; if (look.few) return; if (!look.early) try { h.lookStorage?.save?.(s.looks); } catch {} h.lookKept?.(); }
+function keep(h, s, key, look) { s.looks = {...s.looks, [key]: look}; if (look.few) return; try { h.lookStorage?.save?.(s.looks); } catch {} h.lookKept?.(); }
 /* the reader's letters stand aside while the game's own stand there: both at once, one a little bolder than the other or a pixel beside it, is
    a line that swells for a moment (the frames of a cloud run, 2026-12-25). Readings and translation stay */
 function aside(h, on) { if ((h.lookIsAside === true) === on) return; h.lookIsAside = on; h.lookAside?.(on); }
 /* the game's text is let through, or left out again; the reader's own state does not change */
 function through(h, s, on) {
   if ((h.lookThrough === true) === on) return;
-  h.lookThrough = on; h.syncSourceHide(); h.syncEngineHide(); /* the GPU layer goes on following the line and only leaves it in the picture */if (s.busy?.rec?.engine === 'gpu') h.send?.({type: 'gpuRead', on}); try { h.textPath?.hide?.(!on && h.enabled === true)?.catch?.(() => {}); } catch {}
+  h.lookThrough = on; h.send?.({type: 'lineStays', on}); /* what the engine reads meanwhile is not written back blank */ h.syncSourceHide(); h.syncEngineHide(); h.engineDraw?.hurry?.(); /* the GPU layer goes on following the line and only leaves it in the picture */if (s.busy?.rec?.engine === 'gpu') h.send?.({type: 'gpuRead', on}); try { h.textPath?.hide?.(!on && h.enabled === true)?.catch?.(() => {}); } catch {}
 }
-function finish(h, s, found = false, quiet = false) {
+/* the game does not draw its line again: it is the reader's after all */
+function back(h, s) {
   const {busy} = s; if (!busy || busy.phase === 'end') return;
-  clearTimeout(busy.timer); if (!found && !quiet && !busy.first) s.tries++;
-  busy.phase = 'end'; h.lookRead?.({id: busy.id, phase: 'end', cells: '', told: -1});
-  /* the reader's letters become the game's while they are still aside; then they come back as the game's go: the player sees one change, and
-     the two do not stand on each other meanwhile */
-  const was = h.lookThrough === true, over = found && was && s.last === busy.rec; if (over) h.lookLearned?.(busy.rec); else aside(h, false);
-  const done = () => { if (s.busy === busy) release(h, s, found && !over ? busy.rec : null); };
-  const hide = () => { if (s.busy !== busy) return; through(h, s, false); aside(h, false); busy.timer = setTimeout(done, h.lookRehideMs ?? REHIDE_MS); busy.timer.unref?.(); };
-  if (!was) { done(); return; } if (!over) { hide(); return; }
-  busy.timer = setTimeout(hide, h.lookOverMs ?? OVER_MS); busy.timer.unref?.();
+  clearTimeout(busy.timer); busy.phase = 'end'; s.ours = true; h.lookRead?.({id: busy.id, phase: 'end', cells: '', told: -1});
+  through(h, s, false); aside(h, false); busy.timer = setTimeout(() => { if (s.busy === busy) release(h, s); }, h.lookRehideMs ?? REHIDE_MS); busy.timer.unref?.();
 }
+/* the line the game had leaves the screen: the next one is hidden from its beginning, and nobody has painted it yet */
+function leave(h, s) {
+  const {busy} = s; clearTimeout(busy.timer); h.trace?.('look: the game\'s line left' + (busy.phase === 'stands' ? '' : ' too soon')); if (busy.phase === 'stands') s.kept = {rec: s.last, text: h.lastSource, past: busy.past}; h.lookRead?.({id: busy.id, phase: 'hold', cells: '', told: -1});
+  if (s.on && s.last) s.left = {id: s.on, text: s.last.text, at: h.now()};
+  s.on = ''; through(h, s, false); release(h, s);
+  clearTimeout(s.back); s.back = setTimeout(() => { if (h.glyphLook === s && !s.busy && !s.on) aside(h, false); }, h.lookBackMs ?? BACK_MS); s.back.unref?.();
+}
+/* the player's click or key: the line that stands there is over in a moment, and by the time its picture says so the game has typed half of the next one
+   (2026-12-25, S24 and S34). While it is still being typed the press only finishes it */
+function pressed(h) { const s = h.glyphLook, {busy} = s || {}; if (busy?.phase === 'stands' && !(s.last?.typing && h.now() - busy.at < (h.lookTypesMs ?? TYPES_MS))) leave(h, s); }
+/* a question nobody waits for any more */
+function drop(h, s) { const {busy} = s; if (!busy) return; clearTimeout(busy.timer); if (h.lookThrough === true) { through(h, s, false); release(h, s); } else if (busy.phase === 'end') release(h, s); else s.busy = null; }
 /* what the engine said meanwhile, in its order */
-function release(h, s, rec) {
-  const first = s.busy?.first && s.busy.rec; clearTimeout(s.busy?.timer); s.busy = null; const queue = s.queue; s.queue = [];
-  for (const message of queue) try { h.replay?.(message); } catch {}
-  if (rec && s.last === rec) h.lookLearned?.(rec);
-  if (first && s.last === first && !s.busy) seen(h, first);
-}
-/* a report of the engine while its text is let through: kept (true) */
+function release(h, s) { clearTimeout(s.busy?.timer); s.busy = null; const queue = s.queue; s.queue = []; for (const message of queue) try { h.replay?.(message); } catch {} }
+/* a report of the engine while its text is let through: kept (true). The places of the line that stands there are the reader's as they come: it
+   lays its readings on them and takes the clicks, whoever painted the letters */
 function hold(h, m) {
   const s = h.glyphLook; if (!s?.busy || h.lookThrough !== true && s.busy.phase !== 'end' || !REPORTS.has(m?.type)) return false;
+  if (h.lookThrough === true && SHOWN.test(m.line || '')) { m.line = m.line.replace(' shown=', ' body='); return false; }
   if (!(m.type === 'hookChars' && OWN.test(m.line || ''))) s.queue.push(m); return true;
 }
-/* the next line came, or the game went: nothing is let through any more */
+/* the game went, or another one came: nothing is let through any more */
 function stop(h) {
-  const s = h.glyphLook; if (!s) return; clearTimeout(s.timer); if (!s.busy) return;
-  if (s.busy.phase !== 'end') h.lookRead?.({id: s.busy.id, phase: 'end', cells: '', told: -1});
-  aside(h, false); through(h, s, false); release(h, s, null);
+  const s = h.glyphLook; if (!s) return; for (const t of [s.timer, s.back, s.shown]) clearTimeout(t);
+  aside(h, false); if (s.busy || s.asked || s.kept) h.lookRead?.({id: s.busy?.id || '0', phase: 'end', cells: '', told: -1}); s.kept = null; if (s.busy) { through(h, s, false); release(h, s); }
 }
-module.exports = {face, height, decide, sound, paint, dim, earlier, dress, seen, answer, hold, stop, wanted};
+module.exports = {face, height, decide, sound, paint, dim, earlier, dress, comes, turn, ready, seen, pressed, answer, hold, stop, wanted};

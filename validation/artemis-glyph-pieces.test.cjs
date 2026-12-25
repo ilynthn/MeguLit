@@ -26,5 +26,5 @@ test('the hook engine makes Artemis2 writable, HookBridge reads the list and che
  assert.match(fs.readFileSync(path.join(__dirname,'..','native','megulithook','build-x86.cmd'),'utf8'),/for %%F in \(Artemis\.cpp /,'the x86 build copies the changed engine file');
  const cs=fs.readFileSync(path.join(__dirname,'..','native','HookBridge.cs'),'utf8');
  assert.match(cs,/ProfileGlyphPieces=d!=null&&d\.TryGetValue\("embedGlyphPieces",out av\)\?AutoSelectSkipFrom\(av\)/);
- assert.match(cs,/string piece=GlyphPieceReply\(candidate\.name,text,SkipHeld\|\|EngineDialogHidden\)/);
+ assert.match(cs,/string piece=GlyphPieceReply\(candidate\.name,text,SkipHeld\|\|EngineDialogHidden\|\|LineStays\)/);
  assert.match(cs,/if\(!GlyphPieceSelfTest\(\)\)/,'checked by --self-test');});

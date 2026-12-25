@@ -443,7 +443,7 @@ static void RefreshControl(){
  LeaveCriticalSection(&Lock);
 }
 static DWORD WINAPI Watch(void *stop){
- for(;;){RefreshControl();if(stop){if(WaitForSingleObject((HANDLE)stop,2000)==WAIT_OBJECT_0)return 0;}else Sleep(Installed?250:2000);}
+ for(;;){RefreshControl();if(ControlWait::Pause(stop||!Installed?2000:250,(HANDLE)stop))return 0;}
 }
 // called from the MAGES engines' attach (the STEINS;GATE adapter and upstream MAGES); never fails the engine. One per
 // process even though two translation units carry this header: the first Arm takes a named per-process mutex.

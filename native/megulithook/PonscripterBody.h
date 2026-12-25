@@ -173,12 +173,12 @@ static bool Look(unsigned long now) {
 // not take (a load, a transition) is asked for again at the next look, as while MeguLit is there
 static void Asked(bool taken) { Held held; if (!host_connected && taken) { Left = false; Stale = false; } }
 static DWORD WINAPI Watch(void *) {
-  DWORD looked = 0; bool failed = false, asked = false;
+  ControlWait::Poll file; bool failed = false, asked = false;
   for (;; Sleep(15)) {
     if (InterlockedExchange(&Again, 0)) { Held held; Installed = failed = false; Page.leave(); Page.away = false; Letters.clear(); Before = 0; Left = false; Stale = true; }
     const DWORD now = GetTickCount();
-    if (now - looked >= 100 || !host_connected) {
-      looked = now; bool on = false, hide = false, placed = false; unsigned roles = 0; NScripterTextSig::Pin pin;
+    if (file.due(100) || !host_connected) {
+      bool on = false, hide = false, placed = false; unsigned roles = 0; NScripterTextSig::Pin pin;
       asked = host_connected && NScripterText::ReadControl(&on, &pin, &hide, &roles, &placed) && on && placed && (roles & NScripterTextSig::Body);
       EngineBody::Ready("nscripter", true, true);
       if (asked && !Installed && !failed) { Installed = Install(); failed = !Installed; Msg::Log(Installed ? "ToMe_NSCRIPTER on: glyph=%x char=%x restore=%x" : "ToMe_NSCRIPTER off: hooks not installed (glyph=%x char=%x restore=%x)", Hit.glyph, Hit.letter, Hit.restore); }

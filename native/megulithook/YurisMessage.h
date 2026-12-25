@@ -6,6 +6,7 @@
 // Only yurisMessage=1 permits blanking dialogue. Switched off again, the hook stays in
 // place and passes every message through untouched. Builds whose two handlers are not found exactly once are left alone.
 #pragma once
+#include "ControlWait.h"
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
@@ -510,7 +511,7 @@ static DWORD WINAPI Watch(void *) {
     if (On) { InstallPlate(); InstallBody(); }
     if (!asked) { InterlockedExchange(&Hiding, 0); InterlockedExchange(&LogOpen, 0); }
     Follow();
-    Sleep(BodyReady ? 200 : 2000); // the hide switched off or on again shows at once where the message can be drawn again
+    ControlWait::Pause(BodyReady ? 200 : 2000); // the hide switched off or on again shows at once where the message can be drawn again
   }
 }
 // called from Yuris::attach_function; never fails the engine

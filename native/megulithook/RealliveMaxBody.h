@@ -191,7 +191,7 @@ static bool LocateSafe() { __try { return Locate(); } __except (EXCEPTION_EXECUT
 static bool Hook(const char *at, void *to, void **old) { void *p = (void *)(uintptr_t)Found.f.get(at); return MH_CreateHook(p, to, old) == MH_OK && MH_EnableHook(p) == MH_OK; }
 static bool Install() { return Hook("layout", (void *)LayoutGate, &TheLayout) && Hook("type", (void *)OnPrint, (void **)&ThePrint) && Hook("update", (void *)OnTurn, (void **)&TheTurn); }
 static DWORD WINAPI Watch(void *) {
-  for (;; Sleep(100)) {
+  for (;; ControlWait::Pause(100)) {
     const int mask = EngineBody::Mask();
     if (mask && !Installed) {
       if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=reallive body off: hook failed"); return 0; }

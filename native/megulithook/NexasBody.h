@@ -162,7 +162,7 @@ static bool FindIn(std::uintptr_t base) {
   } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 static DWORD WINAPI Watch(void *) {
-  for (;; Sleep(100)) { EngineBody::Ready("nexas", Found); const LONG hide = EngineBody::Control(); if (InterlockedExchange(&Hide, hide) != hide && hide) BodyStream::Undrawn("nexas", Sig.draw);
+  for (;; ControlWait::Pause(100)) { EngineBody::Ready("nexas", Found); const LONG hide = EngineBody::Control(); if (InterlockedExchange(&Hide, hide) != hide && hide) BodyStream::Undrawn("nexas", Sig.draw);
 #ifdef DIRECT_MOUSE_HOOK
     if (hide) DirectMouse::Arm(); // these games read the mouse through DirectInput
 #endif

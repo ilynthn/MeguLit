@@ -19,6 +19,7 @@
 // x / y are pixels of the game's own canvas (the text object's place on it plus its pen), size is the character height. The
 // canvas is cmvs.cfg [WINDOW_RESOLVING] BASE=<w>,<h> beside the program; a game without it is left alone.
 #pragma once
+#include "ControlWait.h"
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
@@ -375,7 +376,7 @@ namespace CmvsMessage
     for (;;)
     {
       ReadControl();
-      Sleep(InterlockedCompareExchange(&LogMode, 0, 0) ? 90 : 1000);
+      ControlWait::Pause(InterlockedCompareExchange(&LogMode, 0, 0) ? 90 : 1000);
     }
   }
   // cmvs.cfg beside the program: [WINDOW_RESOLVING] BASE=<w>,<h>, the size every script coordinate is written in
