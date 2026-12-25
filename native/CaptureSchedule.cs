@@ -26,7 +26,10 @@ internal sealed class CaptureSchedule : IDisposable {
   BoxReturn,
   /* 2026-12-23 calibrate, then hide (GameTextMask.LayoutRead): one line is read until it stands still, so it needs several frames
      of one page (its own FrameGroup) and takes none of the other readers' */
-  Layout }
+  Layout,
+  /* 2026-12-25 what the game has written round its line (core/overlay-placement.cjs lookAround): its own pictures. It shared Glyph's, one a page and
+     none for 30 s after three failures, and a game with a place for every character had no name and no menu told for its two-row lines */
+  Around }
  internal sealed class FrameGroup {
   internal readonly int Epoch;
   internal int Remaining;
