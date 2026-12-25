@@ -842,7 +842,19 @@ public sealed class PageLocator : IDisposable {
   var cut = Rectangle.Intersect(Rectangle.Inflate(line, air, air), new Rectangle(0, 0, image.Width, image.Height)); double sure, weakest; string text;
   using (var ink = Ink(image, cut)) using (var plain = ink.Clone(new Rectangle(InkEdge, InkEdge, cut.Width, cut.Height), ink.PixelFormat)) text = TextRead.Line(plain, out sure, out weakest);
   if (text == null || sure < 0.8 || weakest < 0.97) using (var own = image.Clone(cut, PixelFormat.Format24bppRgb)) { double sure2, weakest2; string text2 = TextRead.Line(own, out sure2, out weakest2); if (text2 != null && (text == null || sure2 >= 0.8 && (sure < 0.8 || weakest2 > weakest))) { text = text2; sure = sure2; weakest = weakest2; } }
-  if (text == null || sure < 0.8) return null; text = Tidy(text); return Japanese(text) ? new Row(text, line) { Sure = weakest } : null;
+  if (text == null || sure < 0.8) return null; text = Kin(Tidy(text)); return Japanese(text) ? new Row(text, line) { Sure = weakest } : null;
+ }
+ // A letter alone between others that is katakana as well as kanji to the eye goes by the katakana next to it (徒花異譚（徒花异谭）: シロ was read
+ // with the kanji for mouth). Longer words keep it (ドア口 is a word), so does one with a kanji after it.
+ const string LikeKanji = "口力夕二工卜八", LikeKana = "ロカタニエトハ";
+ static bool Katakana(char c) { return c >= 'ァ' && c <= 'ヺ' || c == 'ー'; }
+ public static string Kin(string s) {
+  var o = new StringBuilder(s);
+  for (int i = 1; i < o.Length; i++) {
+   int k = LikeKanji.IndexOf(o[i]); if (k < 0 || !Katakana(o[i - 1])) continue; char next = i + 1 < o.Length ? o[i + 1] : ' ';
+   if (Katakana(next) || !Kanji(next) && (i < 2 || !Katakana(o[i - 2]))) o[i] = LikeKana[k];
+  }
+  return o.ToString();
  }
  static List<Row> PrintedRows(Bitmap image, List<Rectangle> lines) { var rows = new List<Row>(); foreach (var l in lines) { var r = Printed(image, l); if (r != null) rows.Add(r); } return rows; }
  // two options alike (「自分の教室へ」, 「高島の教室へ」) both reach the row of the one that was read
@@ -913,9 +925,12 @@ public sealed class PageLocator : IDisposable {
     for (int k = 0; k < b.Height * 8 / 5; k++) { int y = start + way * k; if (!edge(y)) continue; int last = y; for (int j = 1; j < Math.Max(4, b.Height / 3); j++) if (edge(y + way * j)) last = y + way * j; return last + 1; }
     return -1;
    };
-   int top = find(b.Top + b.Height / 6, -1), end = find(b.Bottom - b.Height / 6, 1); if (top < 0 || end < 0 || end - top < b.Height) { if (b != boxes[0] || beside || boxes.Count < 3) return null; continue; } // the question over the options may have no plate
+   int top = find(b.Top + b.Height / 6, -1), end = find(b.Bottom - b.Height / 6, 1); if (top < 0 || end < 0 || end - top < b.Height) { if (b != boxes[0] || beside) return null; continue; } // the question over the options may have no plate
    tops.Add(top); ends.Add(end); left = Math.Min(left, b.Left); right = Math.Max(right, b.Right); low = Math.Min(low, end - top); high = Math.Max(high, end - top);
   }
+  if (tops.Count == 0) return null;
+  // one plate, nothing to measure it by: the option stands in the middle of it, so there is as much room under the letters as over them
+  if (tops.Count == 1) { var b = boxes[boxes.Count - 1]; int air = Math.Min(b.Top - tops[0], ends[0] - b.Bottom); if (air < 0) return null; tops[0] = b.Top - air; ends[0] = b.Bottom + air; }
   // a lit plate whose own lower edge is lost on the picture reached the next one: it is as high as the others
   if (!beside) { high = 0; for (int i = 0; i < tops.Count; i++) { if (i + 1 < tops.Count && ends[i] > tops[i + 1]) ends[i] = tops[i] + low; high = Math.Max(high, ends[i] - tops[i]); } }
   if (high * 2 > low * 3) return null; var down1 = new List<int>();

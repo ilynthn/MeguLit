@@ -74,7 +74,7 @@ static class ChoiceLookReplay{
         return 0;
     }
     static int Main(string[] a){
-        if(a[0]=="--draw"){Asked(Path.Combine(a[1],"asked.png"));Screen(Path.Combine(a[1],"line.png"));Screen(Path.Combine(a[1],"menu.png"),"このまま話を続ける","いいから話を飛ばす");Screen(Path.Combine(a[1],"hit.png"),"屋上へ");Small(Path.Combine(a[1],"small.png"));Rimmed(Path.Combine(a[1],"rimmed.png"));return 0;}
+        if(a[0]=="--draw"){Asked(Path.Combine(a[1],"asked.png"));Screen(Path.Combine(a[1],"line.png"));Screen(Path.Combine(a[1],"menu.png"),"このまま話を続ける","いいから話を飛ばす");Screen(Path.Combine(a[1],"hit.png"),"屋上へ");Screen(Path.Combine(a[1],"quiet.png"),"シロが戻ってきてよかった","クロが戻ってきてよかった");Small(Path.Combine(a[1],"small.png"));Rimmed(Path.Combine(a[1],"rimmed.png"));return 0;}
         if(a[0]=="--plates"){using(var image=new Bitmap(a[1])){
             var boxes=new List<Rectangle>();foreach(var one in a[2].Split(';')){var v=Array.ConvertAll(one.Split(','),Int32.Parse);boxes.Add(new Rectangle(v[0],v[1],v[2],v[3]));}
             var plates=PageLocator.Plates(image,boxes);Console.WriteLine("PLATES "+(plates==null?"none":String.Join(";",plates.ConvertAll(p=>p.Left+","+p.Top+","+p.Right+","+p.Bottom).ToArray())));return 0;}}
