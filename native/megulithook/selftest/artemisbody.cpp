@@ -181,7 +181,11 @@ static void LineTests()
   loaded.Say("5.1", "\u307e\u305f\u8aad\u3081\u308b\u3002", 6); name.Say("5.0", "\u71d5", 1); Wait();
   Check(Told(L"ToMe_UNITYLINE cells").find(L",8aad;") != std::wstring::npos && layers["5.1"] == "0", "a save loaded: the sentence read before is told and hidden");
   wire.clear(); loaded.Clear(); loaded.Say("5.1", "\u6b21\u306e\u6587\u3067\u3059\u3002", 6); Wait();
-  Check(Told(L"ToMe_UNITYLINE cells").find(L",6587;") != std::wstring::npos && layers["5.1"] == "0", "and the one after it"); loaded.Clear(); name.Clear(); }
+  Check(Told(L"ToMe_UNITYLINE cells").find(L",6587;") != std::wstring::npos && layers["5.1"] == "0", "and the one after it"); loaded.Clear(); name.Clear();
+  /* a build whose quick load starts nothing over: only the layers are made anew, under the names they had */
+  TextLayer again(100, 500); again.Say("5.1", "\u307e\u305f\u8aad\u3081\u308b\u3002", 6); wire.clear(); Wait();
+  again.Clear(); wire.clear(); TextLayer quick(100, 500); quick.Say("5.1", "\u6b21\u306e\u6587\u3067\u3059\u3002", 6); Wait();
+  Check(Told(L"ToMe_UNITYLINE cells").find(L",6587;") != std::wstring::npos && layers["5.1"] == "0", "a quick load: the sentence read before stands in the line's layer made anew, and is the line"); quick.Clear(); }
   ArtemisLines::Asked = 0; LinesHide = false; Frames(); Following = false;
   Lines = nullptr; LinesDue = nullptr; Forget(); layers.clear();
 }
