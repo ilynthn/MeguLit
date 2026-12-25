@@ -1809,7 +1809,9 @@ class HookNative{
     KiriKiri games read exactly as before.
     E301: the same protocol carries Ren'Py (MeguLitRenpy32/64.dll + native/MeguLitRenpy.py, NVL pages); every name
     here takes the engine from the report (PAGE_ENGINES), positions go out as <engine>_screen_v1. */
- pageReset(){this.sentencePieces?.reset();this.drawnPieces?.reset();if(this.pageState)clearTimeout(this.pageState.timer);this.pageState=null;this.pageMode=null;this.flowMarkerAt=null;RenpyAdvSource.reset(this);}
+ /* first: the engine's first line of this run, no page is left behind and the stream row it is drawing came just before
+     (2026-12-25, KiriKiri's first sentence: the row was forgotten here, so the whole row stayed instead of the sentence) */
+ pageReset(first=false){this.sentencePieces?.reset();if(!first)this.drawnPieces?.reset();if(this.pageState)clearTimeout(this.pageState.timer);this.pageState=null;this.pageMode=null;this.flowMarkerAt=null;RenpyAdvSource.reset(this);}
  pageNvl(){return this.pageMode?.mode==='nvl'&&this.now()-this.pageMode.at<120000;}
  drawSourceToken(raw){
   let text=require('./language-tracks.cjs').japaneseTrack(scriptSource(cleanSource(String(raw||''))));if(!text.trim())return null;
@@ -1823,7 +1825,7 @@ class HookNative{
   if(m.engine==='ocr'&&(this.higurashiSourceActive()||this.flowPage||this.sadisticPage?.isRedraw(m.text)))return;
   this.learnEngine(m.engine);
   if(!Number.isSafeInteger(m.line)||m.line<1||!['begin','end'].includes(m.phase))return;
-  const now=this.now(),engine=m.engine,K=this.pageState&&this.pageState.engine===engine?this.pageState:(this.pageReset(),this.pageState={engine,lines:new Map(),held:[],timer:null});
+  const now=this.now(),engine=m.engine,K=this.pageState&&this.pageState.engine===engine?this.pageState:(this.pageReset(!this.pageState),this.pageState={engine,lines:new Map(),held:[],timer:null});
   // A normal ADV begin also occurs between overlapping layers. Only an
   // explicit page boundary or active skip retires a pending draw here.
   if(m.phase==='begin'&&(this.skipKey||m.nvl&&m.same===false))clearTimeout(this.advTextTimer);
