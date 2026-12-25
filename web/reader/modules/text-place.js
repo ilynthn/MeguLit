@@ -1141,6 +1141,11 @@
   }
   /* bottom of the game's row right above a glyph on a page, or null: gal.js fits a reading between the two rows; fill: the part of
      a box its font takes (a box taller than its font leaves room the reading can take) */
+  /* the lower edge of the speaker's name over a glyph of the page's first row (a plate whose place is known), or null */
+  b.placedNameAbove = (top, height) => {
+    const ends = extras.items.filter(i => i.kind === 'n').flatMap(i => i.rects.map(mapper(i.client || extras.client))).filter(r => r && r[1] + r[3] / 2 < top).map(r => r[1] + r[3]);
+    return ends.length ? Math.max(...ends) : null;
+  };
   b.placedRowAbove = (top, height, fill = 1) => {
     if (!page?.lines?.length) return null;
     const map = pageMap();

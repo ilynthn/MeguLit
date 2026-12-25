@@ -442,6 +442,10 @@
     const fitted=placed&&window.MeguLitProfile?.get?.('draw.placedRubyFit',false)===true;
     /* how far a character's ink reaches above and below the middle of its line, as a part of the font size: the same characters every time */
     const inkOf=(weight,name,text)=>{canvas.font=weight+' 100px '+name;const m=canvas.measureText(text),base=(m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2;return {up:(m.actualBoundingBoxAscent-base)/100,down:(m.actualBoundingBoxDescent+base)/100};};
+    /* the first row of a page: the game draws the speaker's name above it, and most engines say nothing about that row. A name whose place is
+       known ends where it ends; over a spoken line with none told, the name keeps half a character off the line (the games of the cloud
+       runs of 2026-12-25, four engines: 0.5 to 0.7) */
+    const nameEdge=(glyph,high,em)=>bridge.placedNameAbove?.(glyph.top,glyph.height)??(/^\s*[「『（(“"]/.test(sourceText(sentence))?high-em*.5:-Infinity);
     let kanji=null,kana=null;
     for(const node of bases){
       if(fitted&&standing&&!node.__megulitOrigin)continue;
@@ -484,7 +488,7 @@
            (the characters on the screen are asked only without them) */
         kanji??=inkOf(style.fontWeight,style.fontFamily,'国花見鬱');kana??=inkOf(400,family,'がじりょぱ');
         const em=baseFont*scaleY,middle=(glyph.top+glyph.bottom)/2,high=middle-kanji.up*em,edge=placed?Math.max(0,bridge.gameArea?.()?.top||0):-Infinity;
-        const row=placed?bridge.placedRowAbove?.(glyph.top,glyph.height,2*kanji.down*em/glyph.height):null,above=row??(previous?previous.center+kanji.down*previous.em:-Infinity),low=Math.max(above,edge);
+        const row=placed?bridge.placedRowAbove?.(glyph.top,glyph.height,2*kanji.down*em/glyph.height):null,above=row??(previous?previous.center+kanji.down*previous.em:placed?nameEdge(glyph,high,em):-Infinity),low=Math.max(above,edge);
         const tall=(kana.up+kana.down)*font*scaleY,room=high-low,inkTop=boxTop-(lift+(.5+kana.up)*font)*scaleY;
         /* never the whole room (22 px text on 35 px rows: readings that filled it read as part of the row above): what is left free is mostly
            under the row above. A narrow gap leaves a pixel over the word */
