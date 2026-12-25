@@ -55,14 +55,16 @@ const total = v => Array.isArray(v) ? v[0] + v[1] + v[2] : NaN;
 const unseen = (fill, ground) => total(fill) > LIGHT && total(ground) < BLACK;
 /* how high the letters themselves are, as a share of the cells the engine names, with the letters it was measured on: the font size an engine
    names can be another one than its letters have (2026-12-25: letters 22 wide and 30 high, others a tenth smaller than their font). The reader
-   sets the same letters of its own font as high */
+   sets the same letters of its own font as high; and as wide, because a game can stretch its font (2026-12-25, S42: letters a fifth wider than
+   their font has them, ours narrow and thin among them) */
 const SAYS = /[ぁあ-おか-ぢつ-もやゆよ-ろわ-んァア-オカ-ヂツ-モヤユヨ-ロワ-ヴ一-鿿]/, FLAT = /[ぁぃぅぇぉァィゥェォへヘつツニこ一二三]/, HEIGHTS = 4, SAMPLE = 12;
 function height(text, inks, cells) {
   const chars = [...String(text)], tall = cells.map(c => c[3]).sort((a, b) => a - b)[cells.length >> 1];
   if (!Array.isArray(inks) || inks.length !== chars.length || cells.length !== chars.length || !(tall > 0)) return null;
-  const all = chars.map((ch, i) => ({ch, h: inks[i]?.[1]})).filter(o => o.h > 0 && SAYS.test(o.ch) && !FLAT.test(o.ch));
+  const all = chars.map((ch, i) => ({ch, w: inks[i]?.[0], h: inks[i]?.[1]})).filter(o => o.h > 0 && SAYS.test(o.ch) && !FLAT.test(o.ch));
   const kanji = all.filter(o => /[一-鿿]/.test(o.ch)), use = (kanji.length >= HEIGHTS ? kanji : all).slice(0, SAMPLE);
-  return use.length < HEIGHTS ? null : {by: use.reduce((n, o) => n + o.h, 0) / use.length / tall, of: use.map(o => o.ch).join('')};
+  const mean = k => use.reduce((n, o) => n + o[k], 0) / use.length / tall;
+  return use.length < HEIGHTS ? null : {by: mean('h'), of: use.map(o => o.ch).join(''), ...(mean('w') > 0 ? {wide: mean('w')} : {})};
 }
 /* the family of the game's letters: level strokes much thinner than the upright ones are a serif face's. '' = not known */
 const SERIF = .7;
@@ -93,7 +95,7 @@ function paint(looks, rec) {
   if (!parts.length) { if (!own && use.edge) return null; parts.push('none'); }
   if (use.stem) parts.push('w:' + share(use.stem));
   if (own?.run) parts.push('g:' + own.run.join(':'));
-  const tall = use.tall || Object.values(looks).find(l => l?.tall)?.tall; if (tall) parts.push('k:' + share(tall.by) + ':' + tall.of);
+  const tall = use.tall || Object.values(looks).find(l => l?.tall)?.tall; if (tall) parts.push('k:' + share(tall.by) + ':' + tall.of + (tall.wide > 0 ? ':' + share(tall.wide) : ''));
   return {color, look: parts.join(';')};
 }
 function state(h) {

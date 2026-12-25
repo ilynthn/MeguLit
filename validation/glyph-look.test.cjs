@@ -77,12 +77,12 @@ test('黑底上看不出有没有描边：先照没有描边画，换到亮一�
 });
 test('字的高矮：量的是游戏画出来的字，不是引擎报的字号；笔画横细竖粗的是明朝体',()=>{
  const cells=n=>Array.from({length:n},(_,i)=>[i*22,0,22,30]),inks=n=>Array.from({length:n},()=>[20,27]);
- assert.deepEqual(L.height('先輩起今日雨',inks(6),cells(6)),{by:.9,of:'先輩起今日雨'});assert.equal(L.height('ーー一つ',inks(4),cells(4)),null,'flat letters say nothing');assert.equal(L.height('先輩起今日雨',inks(5),cells(6)),null);
+ assert.deepEqual(L.height('先輩起今日雨',inks(6),cells(6)),{by:.9,of:'先輩起今日雨',wide:20/30});assert.equal(L.height('ーー一つ',inks(4),cells(4)),null,'flat letters say nothing');assert.equal(L.height('先輩起今日雨',inks(5),cells(6)),null);
  const h=level=>({profile:UNSEEDED,glyphLook:{run:undefined,looks:{ffffff:{stem:.104,level}}}});
  assert.equal(L.face(h(.061)),'mincho');assert.equal(L.face(h(.098)),'gothic');assert.equal(L.face({profile:UNSEEDED}),'');
  const {pick}=require('../core/engine-font.cjs'),asked={face:'ＤＦ平成明朝体W7',given:'MS PGothic'};
  assert.equal(pick({...asked,drawn:'mincho'}).key,'originalMincho','the game loaded that font for itself');assert.equal(pick({...asked,drawn:'gothic'}).key,'engine:MS PGothic');assert.equal(pick(asked).key,'engine:MS PGothic');
- const Auto=require('../core/auto-profile.cjs'),root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-look-')),key='d'.repeat(64),look={fill:'90dad9',edge:'020c07',line:.063,shadow:0,stem:.09,level:.08,run:['36cac7','e5e9ea'],tall:{by:.9,of:'先輩起今日雨'}};
+ const Auto=require('../core/auto-profile.cjs'),root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-look-')),key='d'.repeat(64),look={fill:'90dad9',edge:'020c07',line:.063,shadow:0,stem:.09,level:.08,run:['36cac7','e5e9ea'],tall:{by:.9,of:'先輩起今日雨',wide:1.1}};
  try{Auto.lookStore(root,key,{ffffff:look,a0a0f0:{...look,dark:true}});assert.deepEqual(Auto.lookLoad(root,key),{ffffff:look,a0a0f0:{...look,dark:true}},'the next start has all of it');}finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 
@@ -261,6 +261,17 @@ test('阅读层：描边宽度、描边色、投影和粗细都画在字上',{ti
    const page=sent.filter(m=>m.type==='textPlacePage'&&m.lines?.length).at(-1);if(page)window.readerEvent({...page,lines:page.lines.map(l=>({...l,rects:l.rects.map((r,i)=>[l.rects[0][0]+i*r[2]*narrow,r[1],r[2]*narrow,r[3]])}))});
    await new Promise(r=>setTimeout(r,250));const s=getComputedStyle(token());out.push([parseFloat(s.fontSize)/rec.rects[0][3],parseFloat(s.scale)||1]);}
   return out;},sent);
+ /* S42: the game stretches its font, so are ours, their strokes with them; letters only set wide apart are not */
+ const wide=await page.evaluate(async sent=>{const rec=sent.filter(m=>m.type==='textPlace'&&m.text).at(-1),token=()=>document.querySelector('.sentence-window .sentence-text .char-token'),el=token().closest('.sentence-text');
+  const share=()=>{const c=document.createElement('canvas').getContext('2d');c.font='100px '+getComputedStyle(token()).fontFamily;let w=0,h=0;for(const ch of '今日雨音'){const m=c.measureText(ch);h+=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;w+=m.actualBoundingBoxLeft+m.actualBoundingBoxRight;}return [h/400,w/400];},out=[];
+  const at=async(by,cell)=>{const [h,w]=share(),on=l=>l.map((r,i)=>[l[0][0]+i*r[3]*cell,r[1],r[3]*cell,r[3]]);window.readerEvent({...rec,rects:on(rec.rects),look:rec.look.replace(/;k:.*$/,'')+';k:'+h.toFixed(4)+':今日雨音:'+(w*by).toFixed(4)});
+   const page=sent.filter(m=>m.type==='textPlacePage'&&m.lines?.length).at(-1);if(page)window.readerEvent({...page,lines:page.lines.map(l=>({...l,rects:on(l.rects)}))});await new Promise(r=>setTimeout(r,250));return parseFloat(getComputedStyle(token()).scale)||1;};
+  out.push(await at(1.2,1.2),await at(1,1.2));
+  /* a proportional font's kana: as wide as the font has it, not a square squeezed into its cell */
+  const kana=[...document.querySelectorAll('.sentence-window .sentence-text .char-token')].find(t=>/[くしりい]/.test(t.textContent)),c=document.createElement('canvas').getContext('2d');c.font='100px "MS PGothic"';const by=kana?c.measureText(kana.textContent).width/100:1;
+  if(by<.9){el.style.setProperty('font-family','"MS PGothic"','important');await at(1,by);out.push(parseFloat(getComputedStyle(kana).scale)||1);el.style.removeProperty('font-family');}else out.push(null);
+  await at(1,1);return out;},sent);
+ near(wide[0],1.2,.02,'as wide as the game\'s');near(wide[1],1,.001,'wide cells alone widen nothing');if(wide[2]!==null)near(wide[2],1,.02,'a narrow kana keeps its shape');
  near(set[0][0],.85,.01,'letters lower than their cells');near(set[1][0],1,.001,'a difference one cannot see changes nothing');near(set[2][0],1,.01,'as high as they were');near(set[2][1],.75,.01,'and as narrow as their cells');
  /* while the game's own letters stand there ours are gone, the readings and what one can click are not; then they are back */
  const steps=await page.evaluate(async()=>{const at=()=>{const t=document.querySelector('.sentence-window .sentence-text .char-token'),base=document.querySelector('.sentence-window .megulit-ruby-base[data-megulit-reading]');return [getComputedStyle(t).opacity,base&&getComputedStyle(base).opacity,t.getBoundingClientRect().width>0];};

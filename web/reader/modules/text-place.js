@@ -986,15 +986,30 @@
      the size at which the same letters of it are as high. An engine's font size can be another one than its letters have, and the width of its
      cells says nothing about letters set narrower or wider than they are high */
   let inkTall = null;
-  function learnTall(look) { const m = /(?:^|;)k:([\d.]+):([^;:]+)/.exec(String(look || '')); if (m) inkTall = { by: Number(m[1]), of: m[2] }; }
+  function learnTall(look) { const m = /(?:^|;)k:([\d.]+):([^;:]+)(?::([\d.]+))?/.exec(String(look || '')); if (m) inkTall = { by: Number(m[1]), of: m[2], wide: Number(m[3]) || 0 }; }
   const tallOf = new Map();
   function inkShare(of) {
     const el = document.querySelector('.sentence-window .sentence-text'); if (!el) return 0;
     const font = '100px ' + getComputedStyle(el).fontFamily, key = font + of; if (tallOf.has(key)) return tallOf.get(key);
     if (document.fonts?.check && (!document.fonts.check(font, of) || document.fonts.status === 'loading')) return 0;
-    const c = document.createElement('canvas').getContext('2d'); c.font = font; let sum = 0;
-    for (const ch of of) { const m = c.measureText(ch); sum += m.actualBoundingBoxAscent + m.actualBoundingBoxDescent; }
-    const by = sum / [...of].length / 100; if (tallOf.size > 64) tallOf.clear(); tallOf.set(key, by); return by;
+    const c = document.createElement('canvas').getContext('2d'); c.font = font; let sum = 0, wide = 0;
+    for (const ch of of) { const m = c.measureText(ch); sum += m.actualBoundingBoxAscent + m.actualBoundingBoxDescent; wide += m.actualBoundingBoxLeft + m.actualBoundingBoxRight; }
+    const n = [...of].length * 100, by = sum / n; if (tallOf.size > 64) tallOf.clear(); tallOf.set(key, by); wideOf.set(key, wide / n); return by;
+  }
+  /* how much wider the game sets its letters than our font has them at this size: 1 = as they are. Two fonts differ by less than a tenth */
+  const wideOf = new Map();
+  function letterStretch(boxes, size) {
+    if (!(inkTall?.wide > 0) || !(inkShare(inkTall.of) > 0)) return 1;
+    const own = wideOf.get('100px ' + getComputedStyle(document.querySelector('.sentence-window .sentence-text')).fontFamily + inkTall.of), by = median(boxes.filter(Boolean).map(r => r[3])) * inkTall.wide / own / size;
+    return by > 1.1 && by < 1.7 ? by : 1;
+  }
+  /* a proportional font's kana take less than the font size (く in ＭＳ Ｐゴシック half of it): squeezed from a full square into the game's cell they came out half as wide again */
+  const advances = new Map();
+  function advanceOf(ch, family) {
+    const key = family + ch; let by = advances.get(key); if (by) return by;
+    if (document.fonts?.check && (!document.fonts.check('100px ' + family, ch) || document.fonts.status === 'loading')) return 1;
+    const c = document.createElement('canvas').getContext('2d'); c.font = '100px ' + family; by = Math.min(1, c.measureText(ch).width / 100) || 1;
+    if (advances.size > 4096) advances.clear(); advances.set(key, by); return by;
   }
   function glyphSize(shown, boxes, emBox) {
     const cjk = boxes.filter((r, j) => r && shown[j] && /[^\x00-\x7f｡-ﾟ]/.test(shown[j].textContent)).map(r => r[2]);
@@ -1003,7 +1018,7 @@
   }
   function placeGlyphs(sentence, place, size, geom, reported = place, vertical = false) {
     if (size > 0 && !sentence.classList.contains('megulit-old-line')) placedEm = size / clientWide();
-    let rubyMoved = false; const narrow = [];
+    let rubyMoved = false; const narrow = [], family = getComputedStyle(sentence).fontFamily, stretch = vertical ? 1 : letterStretch([...place.values()], size);
     if (sentence.classList.contains('megulit-vertical') !== vertical) {
       sentence.classList.toggle('megulit-vertical', vertical); rubyMoved = true;
       if (!vertical) for (const t of sentence.querySelectorAll('.megulit-upright')) t.classList.remove('megulit-upright');
@@ -1038,7 +1053,7 @@
         geom?.push(r.map(Math.round).join(','));
         continue;
       }
-      const width = wide ? Math.max(size, r[2]) : r[2]; if (wide && r[2] > 0) narrow.push(r[2] / width);
+      const width = wide ? Math.max(inkTall?.wide > 0 ? size * advanceOf(t.textContent, family) : size, r[2] / stretch) : r[2] / stretch; if (wide && r[2] > 0) narrow.push(r[2] / width);
       set(t, '--megulit-cell-scale', String(r[2] / width));
       set(t, 'left', (r[0] - o[0]) + 'px'); set(t, 'top', (r[1] - o[1]) + 'px');
       set(t, 'width', width + 'px'); set(t, 'height', r[3] + 'px');
