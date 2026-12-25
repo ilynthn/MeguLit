@@ -543,6 +543,13 @@ bool NewHook(HookParam hp, LPCSTR name)
 	hp.type |= BREAK_POINT;
 	return NewHook_2(hp, name);
 }
+/* enginecontrol.cpp: the hooks put in between two moments, taken out again once the game's engine is known after all */
+LONG MeguLitHookSlot() { return currentHook; }
+void MeguLitDropHooks(LONG after, LONG last)
+{
+	for (LONG slot = after + 1; slot <= last && slot < MAX_HOOK; slot++)
+		(*hooks)[slot].Clear();
+}
 void RemoveHook(uint64_t addr, int maxOffset)
 {
 	for (auto &hook : *hooks)
