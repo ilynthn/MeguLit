@@ -182,7 +182,7 @@ struct Rows {
     for (const One &o : all) if (Read(words, o.slot, &v)) { if (v == o.first) still.push_back(o); else if (v - o.first >= em * 0.8 && v - o.first <= em * 3.5) { down.push_back(o); by.push_back(v - o.first); } }
     if (known) { if (still.empty()) return true; all = still; return false; }
     if (down.empty()) { all = still; return false; }
-    double step = 0; long most = 0; for (double b : by) { const long n = (long)std::count(by.begin(), by.end(), b); if (n > most) { most = n; step = b; } }
+    double step = 0; long most = 0; for (double b : by) { const long n = (long)std::count(by.begin(), by.end(), b); if (n > most || (n == most && std::fabs(b - em * 1.5) < std::fabs(step - em * 1.5))) { most = n; step = b; } } // of as many, the one most like a row's
     all.clear(); for (size_t i = 0; i < down.size(); i++) if (by[i] == step) all.push_back(down[i]);
     return known = true;
   }
