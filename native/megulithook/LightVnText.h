@@ -5,6 +5,9 @@
 //     held the longest text is the dialogue: a name plate is typed too, and stays short. A new scene brings new boxes, some at the
 //     address of an old one: what a box held before it was away counts no more. The box whose text begins where the dialogue's did, in
 //     letters of its size, is the dialogue again, however short its first line;
+//   - that place is kept from one start of the game to the next (LightVnBody.h Recall): until this run has a dialogue, any box that begins
+//     there is it, also one that shows its text at once. A box that comes in the dialogue's place is known at its first letter, before
+//     anything of it is on the screen;
 //   - a box of small letters over the rows of the dialogue is a reading of it; every other box stays the game's.
 #pragma once
 #include <algorithm>
@@ -29,6 +32,13 @@ struct Boxes {
   Ink rows{}; // the first letter of the dialogue, where it was last
   bool begins(const Ink &i) const { // there too: a bracket's ink stands half a cell to the right of a letter's, a plate over a row away
     return rows.em > 0 && std::abs(i.em - rows.em) * 8 <= rows.em && std::abs(i.left - rows.left) < rows.em && std::abs(Middle(i.top, i.bottom) - Middle(rows.top, rows.bottom)) * 4 < rows.em * 3;
+  }
+  // a box begins to be drawn, `count` characters: is it the dialogue in a new box? Asked before its first letter is on the screen
+  bool takes(const void *box, const Ink &first, size_t count, bool typing, unsigned long now) {
+    if (box == dialogue || !begins(first)) return false;
+    const auto held = all.find(dialogue); const bool away = dialogue && (held == all.end() || now - held->second.drawn >= Gone);
+    if (dialogue && !(away && (typing || count >= Long))) return false;
+    dialogue = box; Box &b = all[box]; b = Box(); b.typed = b.drawn = now; return true;
   }
   // a box was drawn: n characters, still being typed or whole; the first of them
   void drawn(const void *box, size_t n, bool typing, unsigned long now, const Ink *first = nullptr) {
