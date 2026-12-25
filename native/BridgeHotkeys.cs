@@ -118,13 +118,20 @@ public static class BridgeHotkeys {
                     if(button!=0){
                         /* the release of a press MeguLit took is taken too, wherever the pointer is now */
                         if(!down&&Swallowed[button]){Swallowed[button]=false;return (IntPtr)1;}
-                        if(down&&!Paused){int slot=MouseSlot(button,ModsNow());if(slot>=0&&InFront()){Swallowed[button]=true;Fired.Enqueue(new Press{Slot=slot,Time=info.time});return (IntPtr)1;}}
+                        if(down&&!Paused){int slot=MouseSlot(button,ModsNow());if(slot>=0&&InFront()){Swallowed[button]=true;Fired.Enqueue(new Press{Slot=slot,Time=info.time});MaskAltRelease();return (IntPtr)1;}}
                     }
                 }
             }
         }catch{}
         return CallNextHookEx(Hook,code,w,l);
     }
+    /* A key or button taken while Alt is down leaves the window in front a lone Alt press, and its release opens that window's menu:
+       a game then sits in its modal menu loop and paints nothing until the next key. An unassigned key (VK 0xE8, AutoHotkey's menu
+       mask key) while Alt is still down makes the release ordinary.
+       2026-12-25 (cloud runs: Alt+H, and the game's own line did not come back until Alt+H was pressed again): the hooks do this
+       themselves. The bridge's main loop did it when it got to the press, and on a busy machine Alt was up by then. */
+    [DllImport("user32.dll")] static extern void keybd_event(byte vk,byte scan,uint flags,UIntPtr extra);
+    public static void MaskAltRelease(){if((GetAsyncKeyState(0x12)&0x8000)==0)return;keybd_event(0xE8,0,0,UIntPtr.Zero);keybd_event(0xE8,0,2,UIntPtr.Zero);}
     /* the hook runs only while some action is on a mouse button */
     public static void UpdateMouseHook(bool noHotkeys){bool want=!noHotkeys&&(Mouse[0]|Mouse[1]|Mouse[2]|Mouse[3]|Mouse[4])!=0;if(want&&HookThread==null)StartMouseHook();else if(!want&&HookThread!=null)StopMouseHook();}
     static void StartMouseHook(){
@@ -172,7 +179,7 @@ public static class BridgeHotkeys {
             if(code>=0){
                 var info=(KeyInfo)Marshal.PtrToStructure(l,typeof(KeyInfo));int slot;
                 int d=KeyDecision((uint)w.ToInt64(),info.vkCode,ModsNow(),KeyState,KeyLive,InFront(),Paused,out slot);
-                if(d==2)Fired.Enqueue(new Press{Slot=slot,Time=info.time});
+                if(d==2){Fired.Enqueue(new Press{Slot=slot,Time=info.time});MaskAltRelease();}
                 if(d!=0)return (IntPtr)1;
                 if(TypeIntoReader((uint)w.ToInt64(),info.vkCode,info.scanCode))return (IntPtr)1;
             }
