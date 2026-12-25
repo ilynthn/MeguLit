@@ -30,15 +30,17 @@ foreach($bit in 64,32){
   $id=[HoldDesk]::Start($exe,"`"$out`" $how");$answer=$null;$open=$false
   if($release -ge 0){Start-Sleep -Milliseconds $release;$answer=[HoldDesk]::Ask();try{$go=[Threading.EventWaitHandle]::OpenExisting("MeguLitHold-$id");$open=$true;$null=$go.Set();$go.Dispose()}catch{}}
   for($k=0;$k -lt 400 -and -not (Test-Path $out);$k++){Start-Sleep -Milliseconds 20};Start-Sleep -Milliseconds 100
-  $line=if(Test-Path $out){(Get-Content $out -Raw).Trim()}else{'nothing'};if($watch){$null=$watch.WaitForExit(20000)}
+  $line=if(Test-Path $out){(Get-Content $out -Raw).Trim()}else{'nothing'};if($watch){try{$watch.Kill()}catch{}}
   "[$bit] $how release=$release held=${held}: $line answer=$answer open=$open" | Out-Host
-  if($line -match 'wrote=(\d+)'){@{wrote=[int]$Matches[1];answer=$answer;open=$open}}else{@{wrote=-1;answer=$answer;open=$open}}
+  if($line -match 'wrote=(\d+).*opens=(\d+)'){@{wrote=[int]$Matches[1];opens=[int]$Matches[2];answer=$answer;open=$open}}else{@{wrote=-1;opens=-1;answer=$answer;open=$open}}
  }
  $plain=Run 'show' -1 $false;Check ($plain.wrote -ge 0 -and $plain.wrote -lt 1000) "[$bit] without a hold the sentence is written at once"
  foreach($how in 'show','create','small'){
   $r=Run $how 1500;Check ($r.open -and $r.wrote -ge 1200 -and $r.wrote -lt 2800) "[$bit] ${how}: nothing is written before MeguLit is there, and at once after"
   Check ($r.answer -eq 77) "[$bit] ${how}: the waiting window still answers other programs"
  }
+ $r=Run 'settings' 1500;Check ($r.opens -ge 0 -and $r.opens -lt 1000 -and $r.wrote -ge 1200) "[$bit] settings: a settings window does not wait, the game's own does"
+ $r=Run 'again' -1;Check ($r.wrote -ge 3500) "[$bit] again: a program that only starts the game does not take the game's place"
  $r=Run 'show' -1;Check ($r.wrote -ge 3500 -and $r.wrote -lt 6000) "[$bit] nobody comes: the game goes on by itself"
 }
 if($failed){"FAIL $failed";exit 1}

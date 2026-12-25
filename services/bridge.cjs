@@ -300,7 +300,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   /* a game that opens on its first line waits at its window for the hooks (core/start-hold.cjs) */
   if(focused==='absent'&&runtime&&!privateLaunchPolicy&&!scriptStarted&&!rgssPath&&!profile.emulator?.key&&!disabled())try{
    const StartHold=require('../core/start-hold.cjs'),held=await require('./self-check-live.cjs').launchProfile(root,gameProcessExe,{original,title:game.title,gameId:id});
-   if(StartHold.wanted(held,gameProcessExe))endStartHold=await StartHold.arm({root,exes:[gameProcessExe,game.executable],trace});
+   if(StartHold.wanted(held,gameProcessExe))endStartHold=await StartHold.arm({root,exes:[gameProcessExe,...require('../core/game-handoff.cjs').programsOf(root,game.executable)],trace});
   }catch(error){trace('start-hold-failed',{error:String(error?.message||error).slice(0,120)});}
   trace('launch-request',{windowsLaunch});markLaunch(id,'request');
   /* a Windows feature install window the game still opens is closed at once (the game goes on as if it was cancelled);
@@ -497,7 +497,8 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   await require('./background-games.cjs').unmute(root,state?.pid);trace('new-window-ready',state);markLaunch(id,'ready');if(!disabled())try{require('../core/japanese-auto.cjs').launchResult(root,id,true);}catch{}
   if(ownerSteam?.session.stopped||ownerAbort?.signal.aborted)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');
   if(ownerPublisher&&!Owner.publisherLaunch(ownerPublisherGrant,{exe:game.executable,engine:ownerEngine}))throw Error('OWNER_PUBLISHER_IDENTITY_UNVERIFIED');
-  endStartHold?.();
+  /* a settings window may start the game after this */
+  if(endStartHold)setTimeout(endStartHold,30000).unref?.();
   if(featureWatch){const watch=featureWatch;featureWatch=null;setTimeout(()=>watch.stop(),30000).unref?.();}
   db.prepare('UPDATE games SET last_launched_at=? WHERE id=?').run(Math.floor(Date.now()/1000),id);
   bindReady(state);return {action:'launched',connected:false};
