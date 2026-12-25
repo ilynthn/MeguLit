@@ -112,7 +112,7 @@ public sealed class GameSceneProbe : IDisposable {
  static int Far(int a,int b){return Math.Abs((a&255)-(b&255))+Math.Abs((a>>8&255)-(b>>8&255))+Math.Abs((a>>16&255)-(b>>16&255));}
  const double SlightBox=.6;
  bool wondering,slight,slightHidden,askedBox;
- DateTime askAt;
+ DateTime askAt,askedAt;
  int bandPercent;
  public bool Ask;
  public bool OverLine(long input){
@@ -172,8 +172,12 @@ public sealed class GameSceneProbe : IDisposable {
  int fresh=2;
  // Whether the next picture is looked at whatever else is going on. Options on the screen stop the regular pictures: a page that hid the line and them is
  // watched on until it is gone, or the probe stays at hidden and sees no page after it (2026-12-25, S64: the backlog opened under the options' translations).
+ // An input has four pictures 0.8 s apart: a change seen in the last of them was never asked about (S22: the question's box went, was asked about, and the
+ // title came with the fourth). What is to be asked about is watched until it is, and for a while after the game's own question went.
  // So is a click still being looked at when the options it answered are read once more as they fade (S22: the title came up in that time, and nobody looked).
- public bool Watches(DateTime now,bool options){return Looking||ClickPages&&(WantsPicture(now)||options&&(hidden||baseline!=null));}
+ public bool Watches(DateTime now,bool options){return Looking||ClickPages&&(WantsPicture(now)||options&&(hidden||baseline!=null)||baseline!=null&&!hidden&&askAt!=DateTime.MinValue);}
+ // The kernel had its time to answer, and what was asked about is not over the line.
+ bool Answered(DateTime now){return (now-askedAt).TotalMilliseconds>=500;}
  // A picture of that look was not taken (options stood in its way for a moment): another one is due, or the look stands still until the next input.
  public bool Due(DateTime now){return baseline!=null&&!hidden&&(now-inputAt).TotalMilliseconds<4000;}
  // A picture was read since this line came. Before that, nothing is compared with: the text window may not have been up yet in the last one,
@@ -239,6 +243,7 @@ public sealed class GameSceneProbe : IDisposable {
      picture was watched on for 1.9 s, and a click on the menu in the last of it was never looked at: the line stood over menu and save page
      (2026-12-25). */
   if(!hidden&&baseline!=null&&changed==0&&candidateAt==DateTime.MinValue&&askAt==DateTime.MinValue&&boxAt==DateTime.MinValue&&pageAt==DateTime.MinValue){inputAt=at;seen=0;return;}
+  if(!hidden&&baseline!=null&&wondering&&askedBox&&Answered(at))Settle();
   if(hidden||baseline!=null||last==null||!own)return;
   look=page;pageAt=askAt=DateTime.MinValue;still=page&&Apart(prior,last,priorBox,lastBox)<=StillCells;
   baseView=lastView;baseClient=lastClient;
@@ -335,7 +340,7 @@ public sealed class GameSceneProbe : IDisposable {
   if(!(slight||put||stir||page&&!look)){askAt=DateTime.MinValue;Ask=wondering=false;}
   // the small box asked about was only the game's own question going away; what comes up after it is another matter
   else if(askAt==DateTime.MinValue||wondering&&askedBox&&page){askAt=now;Ask=wondering=false;}
-  else if(!wondering&&(now-askAt).TotalMilliseconds>=ClickMs){Ask=wondering=true;askedBox=put||stir;bandPercent=(int)Math.Round((slight?slightDelta:bandDelta)*100);}
+  else if(!wondering&&(now-askAt).TotalMilliseconds>=ClickMs){Ask=wondering=true;askedAt=now;askedBox=put||stir;bandPercent=(int)Math.Round((slight?slightDelta:bandDelta)*100);}
   if(candidateAt==DateTime.MinValue){
    if(look){
     if(page||fading){
@@ -357,7 +362,7 @@ public sealed class GameSceneProbe : IDisposable {
     /* 2026-11-21 (user, Aokana): a window read by PrintWindow gives a picture every 2 s (GameCapture, frozen BitBlt); the change
        after an input is looked for over at least three pictures, not only 1.9 s */
     // what came late in that time still gets the ClickMs it is held for, and the kernel its time to answer: a title that faded in 1.4 s after the click was let go 0.1 s too early
-    if((now-inputAt).TotalMilliseconds>1900&&seen>=3&&(askAt==DateTime.MinValue||(now-askAt).TotalMilliseconds>=ClickMs+500)){Settle();return null;}
+    if((now-inputAt).TotalMilliseconds>1900&&seen>=3&&(askAt==DateTime.MinValue||wondering&&Answered(now)&&(!askedBox||!Due(now)))){Settle();return null;}
     return null;
    }
   }
@@ -502,6 +507,17 @@ public sealed class GameSceneProbe : IDisposable {
       p.Line();run(day,170);p.Input(t);click=p.InputMillis;run(question,1000);run(day,340);if(p.OverLine(click))return false;p.Ask=false;}
      // the question is answered: it goes, which is asked about like any box, and then the title comes up, which is asked about anew
      p.Full=false;p.Line();run(question,2400);p.Input(t);run(day,850);if(!p.Ask||p.Over==null)return false;p.Ask=false;run(menu5b,850);if(!p.Ask||p.Over!=null||!p.OverLine(p.InputMillis))return false;p.Settle();
+     // the same at the pace the bridge takes its pictures: four after an input, 825 ms apart, and more only while the probe watches
+     foreach(bool full in new[]{true,false})foreach(int late in new[]{1800,3000}){p.Full=full;p.Line(t);run(question,2400);p.Input(t);
+      DateTime began=t,due=t,watch=t;int left=4;bool asked=false;
+      for(;(t-began).TotalMilliseconds<late+900;t=t.AddMilliseconds(17)){
+       bool scene=left>0&&t>=due;if(!scene&&!(t>=watch&&p.Watches(t,false)))continue;
+       double at=(t-began).TotalMilliseconds;if(scene){left--;due=DateTime.MaxValue;}watch=t.AddMilliseconds(100);
+       p.Step(at<700?question:at<late?day:menu5b,t);if(p.Ask&&p.Over==null)asked=true;p.Ask=false;
+       if(scene&&p.AwaitingChange)due=t.AddMilliseconds(825);}
+      if(!asked)return false;p.Settle();}
+     // that box is gone and nothing followed: the next click is looked at on its own
+     p.Line(t);run(question,2400);p.Input(t);run(day,1400);long before=p.InputMillis;p.Input(t);if(p.InputMillis==before)return false;p.Ask=false;run(menu5b,850);if(!p.Ask||p.Over!=null)return false;p.Settle();
      p.ClickPages=false;}}
    // the page draws the line again while it opens and the hook reads that as a line: still found. After a click it is the next line.
    // A line the engine hid under its own backlog and showed again is not hidden by the page left behind. A page nearly as dark as the

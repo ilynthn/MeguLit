@@ -111,7 +111,7 @@ class GalNative {
       if(this.staleScene(message)){if(this.openedScene(message))this.send({type:'dialogSceneLine'});/* the probe looks at the picture afresh, so a menu over it is still seen */return;}
       /* the picture changed after a click, text window and all (native/GameSceneProbe.cs): the next line, or the game's menu over this one.
          The engine knows; a line it has not taken off its page is covered */
-      if(message.type==='scenePage'){const answer=this.scenePage(message);if(answer)this.send(answer);return;}
+      if(message.type==='scenePage'){const answer=this.scenePage(message);this.hooks.trace?.('scene page asked'+(message.over?' (a box)':'')+': '+(!answer?'nothing of the line':answer.type==='scenePage'?'over the line':'the next line'));if(answer)this.send(answer);return;}
       this.visualEvent(message);
       if(message.type==='sceneBack')return;
       if(message.type==='hookVisual'){this.controller.visual(message);return;}
