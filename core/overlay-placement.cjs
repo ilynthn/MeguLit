@@ -228,7 +228,8 @@ class OverlayPlacement {
         // AliceSoft's observer says of each character whether it kept it off the screen, on the read route too: no stream is written back there.
         const hiding = this.hiding || m.engine === 'alicesoft';
         if (hiding && m.hidden === true && rects.length && this.profile?.page?.engineRows === true &&
-            (rects.length < flat.length || rects.length === flat.length && (this.profile.draw?.engineBody === true || m.engine === 'krkr' || m.engine === 'alicesoft'))) {
+            (rects.length < flat.length || rects.length === flat.length && (this.profile.draw?.engineBody === true || m.engine === 'krkr' || m.engine === 'alicesoft' ||
+              /* 2026-12-25 (YU-RIS, cloud run): its page took a sentence only once it was typed out, up to 0.5 s after its first character */ m.engine === 'yuris' && this.profile.page.rowsAsTyped === true))) {
           const cells = OverlayPlacement.sane(rects, this.client), emBox = require('./text-paths.cjs').emBox(m);
           if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells, canvas: m.reproject && m, ...(emBox ? { emBox } : {}), ...(m.inks && { inks: m.inks }), ...(m.color && { color: m.color, ...(m.look && { look: m.look }) }) });
           return;
