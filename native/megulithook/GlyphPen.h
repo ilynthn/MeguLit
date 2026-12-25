@@ -199,6 +199,9 @@ inline bool Fits(const Picture &p, const std::vector<Shot> &run, const Pair &q, 
   for (size_t i = 0; i < run.size(); i++) {
     double x, y; if (!Read(run[i].words, q.x, &x) || !Read(run[i].words, q.y, &y) || x < was) return false; was = x;
     if (y > o.y - o.em * 0.2 || y < o.y - o.em * 1.8 || x < o.left - o.em || x > o.right + o.em * 1.5) return false;
+    if (!p.w) { // no picture: letter after letter, each about as far as the one before it is wide
+      if (run.size() < 2) return false; double a; if (!i) continue; if (!Read(run[i - 1].words, q.x, &a)) return false;
+      const double step = x - a, wide = (double)run[i - 1].inc / o.scale; if (step < wide * 0.6 || step > wide * 2.5 + 1) return false; continue; }
     if (!inks[i].w) continue;
     double best = 0; for (int j = -1; j <= 1; j++) for (int k = -(int)(o.em / 3); k <= (int)(o.em / 3); k++) best = (std::max)(best, std::fabs(Agrees(p, inks[i], (int)std::floor(x) + inks[i].x + o.dx + k, (int)std::floor(y) + inks[i].y + o.dy - q.down + j)));
     if (best < 0.55) return false;
