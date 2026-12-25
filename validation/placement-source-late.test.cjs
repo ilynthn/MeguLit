@@ -1,0 +1,30 @@
+'use strict';
+/* 2026-12-25 (TyranoScript, no calibration, the web route: a narration of two rows at the bottom of the screen): the game types the line
+   hidden, one record every 0.13 s for 1.6 s, and its source comes 0.27 s after the last character. The records older than 450 ms waited
+   in the batch of placement lines; the batch went out 0.2 s after its last record, after the source had come, and the reader was left
+   with the line cut short (「…並んでい」): no longer the only line on the page, so its translation went right of the last row with the
+   wheel instead of above it. Only some runs: when the game paused over 0.2 s while typing, the batch went out early and the rest of the
+   line counted as said. A batch holds no line a source has carried by the time it goes out. */
+const test = require('node:test'), assert = require('node:assert/strict');
+const { HookNative } = require('../core/hook-native.cjs');
+const fake = () => { const o = { serial: 1, traced: [], delivered: [], sent: [] }; o.trace = t => o.traced.push(t); o.deliverSource = (t, origin) => o.delivered.push([t, origin, o.recentSources ? 'after' : 'before']); o.send = m => o.sent.push(m);
+  o.placedHidden = HookNative.prototype.placedHidden; return o; };
+const LINE = '駅前の本屋には新しい小説がたくさん並んでいました。', wait = ms => new Promise(r => setTimeout(r, ms));
+/* the records of the Wine run row6-c1ff (S4): 2, 3, 5 … 25 characters, 133 ms apart */
+const STEPS = [2, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25];
+async function typed(h, sourceAfterLast) {
+  for (const n of STEPS) { h.placedHidden([...LINE].slice(0, n).join('')); await wait(133); }
+  await wait(sourceAfterLast - 133); h.recentSources = [HookNative.flat(LINE)];
+  await wait(900);
+}
+test('a source that comes while the batch waits: nothing of its line is delivered after it', async () => {
+  const h = fake(); await typed(h, 266);
+  /* a pause over 0.2 s in the typing (a slow machine) may send the first pieces before the source: those are replaced by it */
+  const late = h.delivered.filter(d => d[2] === 'after').map(d => d[0]);
+  assert.deepEqual(late, [], 'delivered after the source: ' + JSON.stringify(late));
+});
+test('no source at all: the line is still delivered from the placement', async () => {
+  const h = fake(); for (const n of STEPS) { h.placedHidden([...LINE].slice(0, n).join('')); await wait(133); }
+  await wait(900);
+  assert.ok(h.delivered.length > 0 && h.delivered.at(-1)[0] === LINE && h.delivered.every(d => d[1] === 'placement'), JSON.stringify(h.delivered));
+});

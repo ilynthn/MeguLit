@@ -21,7 +21,8 @@ function edges(m, client) {
 }
 const UNPLACED_MS = 600;
 class OverlayPlacement {
-  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false } = {}) {
+  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, picture = null } = {}) {
+    this.picture = picture; /* one picture of the game's own window: {width, height, data: BGRA} or null */
     this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
     /* the running game's layered profile (core/profiles), set by gal-native setGameProfile; branches read this.profile.placement.* */
     this.profile = require('./profiles/index.cjs').profileFor({});
@@ -124,6 +125,33 @@ class OverlayPlacement {
     this.buttons = m;
     if (this.on) this.send({ type: 'textPlaceButtons', rects: rectsToClient(m, this.client[0], this.client[1]), client: this.client.slice() });
   }
+  /* What the game has written round this line (drawn-text.cjs: the name over it, the menu under it), for a game nobody calibrated: the
+     reader keeps its translation off it and takes the room that is really free. One picture for each place its lines stand at, taken
+     once the line is up; it is looked at again after a minute, for a menu that came later. */
+  lookAround(rects, vertical = false) {
+    if (!this.picture || require('./profiles/index.cjs').get(this.profile, 'placement.translationAboveFirst', false) !== true) return;
+    const top = Math.min(...rects.map(r => r[1])), foot = Math.max(...rects.map(r => r[1] + r[3])), key = [Math.round(top), Math.round(foot), ...this.client, ...(vertical ? [Math.round(Math.min(...rects.map(r => r[0])))] : [])].join();
+    const known = this.seen || (this.seen = new Map()), had = known.get(key);
+    if (had) this.tellDrawn(had);
+    if (had && Date.now() - had.at < OverlayPlacement.LookAgain || this.looking === key) return;
+    clearTimeout(this.lookTimer); this.looking = key;
+    this.lookTimer = setTimeout(async () => {
+      let image = null; try { image = await this.picture(); } catch {}
+      if (this.looking !== key) return; this.looking = '';
+      if (!this.on || !(image?.width > 0) || !this.client[0]) return;
+      const kx = image.width / this.client[0], ky = image.height / this.client[1];
+      const drawn = require('./drawn-text.cjs'), own = rects.map(r => [r[0] * kx, r[1] * ky, r[2] * kx, r[3] * ky]);
+      const found = vertical ? { boxes: [], plain: 0, frame: 0, left: drawn.boxLeft(image, own) } : drawn.around(image, own);
+      if (known.size >= 12) known.delete(known.keys().next().value);
+      const note = { at: Date.now(), message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
+      known.set(key, note);
+      this.why('around:' + key, vertical ? 'around the line: its box begins at ' + note.message.left : found ? 'around the line: ' + found.boxes.length + ' thing(s) written by the game, plain down to ' + note.message.plain + (note.message.frame ? ', the box ends at ' + note.message.frame : '') : 'around the line: too much in the picture to tell');
+      this.tellDrawn(note);
+    }, OverlayPlacement.LookAfter);
+    this.lookTimer.unref?.();
+  }
+  tellDrawn(note) { if (this.told === note) return; this.told = note; this.send(note.message || { type: 'textPlaceDrawn', rects: null }); }
+  forgetDrawn() { clearTimeout(this.lookTimer); this.looking = ''; this.seen = null; if (this.told) { this.told = null; this.send({ type: 'textPlaceDrawn', rects: null }); } }
   hook(m) {
     if (m?.type === 'hookButtons') return this.gameButtons(m);
     if (m && m.type === 'hookCharRects' && !this.on) this.why('off:' + m.line, 'off: line ' + (Number(m.line) || 0) + ' not placed (文字显示 is not 画进游戏画面, or no window bound)');
@@ -697,6 +725,7 @@ class OverlayPlacement {
         const { id, engine, text, client, sourceToken, color, read } = line;
         line = { id, engine, text, client, fallback: true, ...(sourceToken != null ? { sourceToken } : {}), ...(color ? { color } : {}), ...(typeof read === 'boolean' ? { read } : {}) };
       }
+      if (rects) this.lookAround(rects.filter(Boolean), line.vertical === true);
       if (rects && !line.approx && !line.vertical) this.learn(rects); /* the learned dialogue area is one of rows */
     }
     const key = JSON.stringify(line);
@@ -705,6 +734,7 @@ class OverlayPlacement {
   }
   stop() {
     this.endScriptRow();
+    this.forgetDrawn();
     this.on = false;
     clearTimeout(this.doneTimer); clearTimeout(this.unplacedTimer);
     this.typing = null;
@@ -736,6 +766,7 @@ class OverlayPlacement {
 
 /* a typing engine sends a record every few tens of ms; this long without one, the line is complete */
 OverlayPlacement.DoneAfter = 450;
+OverlayPlacement.LookAfter = 120; OverlayPlacement.LookAgain = 60000;
 
 /* "ToMe_PAGE sw=1280 sh=960 awake=1 armed=1 gh=41 own=0" then, per line, TAB id TAB n TAB x,y,w,h;... TAB text */
 function parsePage(raw) {

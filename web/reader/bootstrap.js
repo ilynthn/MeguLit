@@ -2,7 +2,7 @@
 import {performanceDiagnostic} from './performance-diagnostic.js';
 import {installPermissionCard} from './permission-card.js';
 import {modules} from './module-list.js';
-import {persisted,stateKey,sendable,withOldNames} from './storage-names.js';
+import {persisted,sendable,withOldNames,restoreState,onStateChange} from './storage-names.js';
 import {hostRegionMessage,installHostRegions} from './host-regions.js';
 import {installHostTransport} from './host-transport.js';
 import {installLearningNotice} from './learning-notice.js';
@@ -71,7 +71,7 @@ function event(message){
  if(message.type==='bindHotkeyResult'){b.bindHotkeyResult?.(message);return;}
  /* 2026-11-27 再带我走一遍 from the main window (services/bridge.cjs onboarding_replay) */
  if(message.type==='onboarding'){if(message.action==='replay')b.onboardingReplay?.(message.step);return;}
- const method={workPromptSuggestion:'workPromptSuggestion',glassFrame:'glassFrame',coverPlate:'coverPlate',coverExclusive:'coverExclusive',gameStyleStatus:'gameStyleStatus',hookTextPos:'textPosition',lineStyleSample:'lineStyleSample',textPlace:'textPlace',textPlaceMode:'textPlaceMode',textPlaceExtra:'textPlaceExtra',textPlaceButtons:'textPlaceButtons',textPlacePage:'textPlacePage',artText:'artText',enginePreferences:'enginePreferences',hookPage:'hookPage',waitMarkerFrame:'waitMarkerFrame',maskFrame:'galMaskFrame',typingEnded:'typingEnded',typingExclusive:'typingExclusive'}[message.type];
+ const method={workPromptSuggestion:'workPromptSuggestion',glassFrame:'glassFrame',coverPlate:'coverPlate',coverExclusive:'coverExclusive',gameStyleStatus:'gameStyleStatus',hookTextPos:'textPosition',lineStyleSample:'lineStyleSample',textPlace:'textPlace',textPlaceMode:'textPlaceMode',textPlaceExtra:'textPlaceExtra',textPlaceButtons:'textPlaceButtons',textPlaceDrawn:'textPlaceDrawn',textPlacePage:'textPlacePage',artText:'artText',enginePreferences:'enginePreferences',hookPage:'hookPage',waitMarkerFrame:'waitMarkerFrame',maskFrame:'galMaskFrame',typingEnded:'typingEnded',typingExclusive:'typingExclusive'}[message.type];
  if(method){b[method]?.(message);return;}
  if(message.type==='workTranslationPrompt'){b.workTranslationPrompt?.(message.key,message.prompt);return;}
  if(typeof message.hookNativeLog==='boolean'){document.body.classList.toggle('megulit-native-log',message.hookNativeLog);window.__megulitHitRegionsRefresh?.(true);}
@@ -96,7 +96,7 @@ try{
  if((await api('reader_status')).libraryOnly){await native('window_action',{action:'reader_disabled'});throw Error('READER_DISABLED');}
  const home=await api('home',{preferencesOnly:true}),saved=await api('ui_state'),bootstrap=await api('reader_bootstrap');
  uiState=saved;window.__megulitEngines=bootstrap.engines;window.__megulitModelLists=bootstrap.models||{};window.__megulitNativePreferences=bootstrap.native;window.__megulitReaderLayout=bootstrap.readerLayout;
- for(const[key,value]of Object.entries(saved))localStorage.setItem(key,value);
+ restoreState(saved,localStorage);
  for(const[key,value]of Object.entries(saved))if(key.startsWith('tome-')&&persisted('megulit-'+key.slice(5))&&localStorage.getItem('megulit-'+key.slice(5))===null)localStorage.setItem('megulit-'+key.slice(5),value);
  window.__megulitUiState=snapshot();localStorage.setItem('megulit-ui-language',home.preferences.language);appearance(home.preferences);
  const callback=internal.transformCallback(response=>event(response.payload));await native('plugin:event|listen',{event:'reader-event',target:{kind:'Any'},handler:callback});
@@ -128,5 +128,5 @@ try{
  await restorePreferences();
  // The faces a bound game shows are loaded now, not inside its first frame (font-warmup.js).
  warmFonts(document);window.__MEGULIT_READER_READY__=true;document.documentElement?.classList?.add?.('megulit-ready');await health('ready');
- const set=Storage.prototype.setItem;let timer;Storage.prototype.setItem=function(key,value){set.call(this,key,value);if(this===localStorage&&stateKey(key)){clearTimeout(timer);timer=setTimeout(()=>{uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});},400);}};
+ let timer;onStateChange(Storage.prototype,localStorage,()=>{clearTimeout(timer);timer=setTimeout(()=>{uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});},400);});
 }catch(error){status.textContent=String(error);await health(phase,error);}
