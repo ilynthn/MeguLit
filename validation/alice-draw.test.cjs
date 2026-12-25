@@ -561,9 +561,9 @@ const PAGE=[sjis('あいうえ、おはなす。'),Buffer.from([0x41]),sjis('ね
 function drawn(next,site,x,y,text,hid=0){const ids=[],cells=[...text].map((ch,i)=>{const id=next.id++;ids.push(id);return id+':'+(x+16*i)+':'+y+':16:16';});return {ids,line:R+'c hid='+hid+' s='+site+' sw=640 sh=480 g='+cells.join(',')+' text='+text};}
 function screen(t){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-alice3-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));scenario(dir,PAGE);
- const menus=[],out=[],said=[],told=[];let fire=null;
- const p=new A.AlicePage({emit:r=>out.push(parseChars(r)),choices:m=>menus.push(m),say:x=>said.push(x),windows:l=>told.push(l),script:()=>A.scriptOf(dir),timers:{set:f=>(fire=f,1),clear(){fire=null;}}});
- return {p,out,menus,said,told,fire(){const f=fire;fire=null;f?.();},get waiting(){return !!fire;}};
+ const menus=[],out=[],said=[],told=[],kept=[],spans=[];let fire=null,tick=null;
+ const p=new A.AlicePage({emit:r=>out.push(parseChars(r)),choices:m=>menus.push(m),say:(x,c)=>{said.push(x);spans.push(c);},windows:l=>told.push(l),keep:v=>kept.push(v),script:()=>A.scriptOf(dir),timers:{set:(f,ms)=>ms?(fire=f,1):(tick=f,2),clear(id){if(id===1)fire=null;if(id===2)tick=null;}}});
+ return {p,out,menus,said,told,kept,spans,tick(){const f=tick;tick=null;f?.();},fire(){const f=fire;fire=null;f?.();},get waiting(){return !!fire;}};
 }
 /* review of #2691: a menu, the choices and the status line were hidden and told as sentences like the dialogue; the last block on
    screen (HP) became the current sentence */
@@ -631,6 +631,56 @@ test('System 3.x: a menu the message routine draws in the message window ends hi
  S.p.feed(R+'gone ids='+one.ids.join(','));S.p.feed(drawn(n,MSG,16,400,'はなす').line);S.p.feed(drawn(n,MSG,16,418,'にげる').line);S.fire();
  assert.deepEqual(S.told.at(-1),[],'the options are on screen again');
  assert.deepEqual(S.said,['あいうえ、おはなす。']);
+});
+/* Rance 1's first page: the game typed it for two seconds, in its own characters, before anybody knew it for dialogue */
+test('System 3.x: a message is known by its first characters; a status that only begins like one is the game\'s again',t=>{
+ const S=screen(t),n={id:1},MSG='0000aaaa';
+ S.p.feed(drawn(n,MSG,16,400,'あいうえ').line);S.tick();
+ assert.deepEqual(S.told.at(-1),['#alice window x=16 y=400 w=64 h=16 site='+MSG],'the window goes to the observer while the game is typing');
+ assert.deepEqual(S.kept,[],'not sure yet');
+ S.p.feed(drawn(n,MSG,80,400,'、おはなす。').line);S.fire();
+ assert.deepEqual(S.said,['あいうえ、おはなす。']);assert.deepEqual(S.kept,['v=1 windows=16:400:160:16:16:'+MSG]);
+ const T=screen(t),m={id:1};
+ T.p.feed(drawn(m,MSG,16,400,'あいうえ').line);T.tick();assert.equal(T.told.at(-1).length,1);T.fire();
+ assert.deepEqual([T.told.at(-1),T.said,T.kept],[[],[],[]]);
+ T.p.feed(drawn(m,'0000bbbb',300,20,'ＨＰ').line);T.tick();assert.equal(T.told.length,2,'not asked about twice');
+ T.p.feed(drawn(m,MSG,16,200,'あいうえ、おはなす。').line);T.fire();assert.deepEqual(T.said,['あいうえ、おはなす。'],'the routine still draws messages');
+});
+test('System 3.x: a window learned in the last start hides the first sentence of this one',t=>{
+ const S=screen(t),MSG='0000aaaa',from='v=1 windows=16:400:160:34:16:'+MSG+' mixed=0000bbbb';
+ S.p.recall(from);assert.deepEqual(S.told,[['#alice window x=16 y=400 w=160 h=34 site='+MSG]]);
+ assert.deepEqual(A.recalledLines(from),S.told[0]);assert.deepEqual(A.recalledLines('v=1 windows=1:2'),[]);
+ S.p.feed(drawn({id:1},MSG,16,400,'ねこ',1).line);S.fire();
+ assert.deepEqual(S.said,['ねこ'],'a sentence the script composes, the first of this start');
+ assert.deepEqual(S.kept,[],'nothing new to keep');
+});
+/* Rance 1's title page: the version stands further in than the title. It was kept off the screen with the rest of the window and shown by nobody */
+test('System 3.x: a block set further in, hidden with the window, is shown by the reader',t=>{
+ const S=screen(t),n={id:1},MSG='0000aaaa';S.p.recall('v=1 windows=16:400:160:52:16:'+MSG);
+ S.p.feed(drawn(n,MSG,16,400,'ねこ',1).line);S.p.feed(drawn(n,MSG,80,436,'いぬ',1).line);S.fire();
+ assert.deepEqual(S.said,['ねこ','いぬ']);
+ const T=screen(t);T.p.recall('v=1 windows=16:400:160:52:16:'+MSG);T.p.feed(drawn({id:1},MSG,80,436,'いぬ').line);T.fire();
+ assert.deepEqual(T.said,[],'what the game shows itself stays its own');
+});
+/* Rance 1 writes names in yellow, green and magenta: the reader had them all white */
+test('System 3.x: the colours the game draws its characters in reach the reader',t=>{
+ const S=screen(t),n={id:1},MSG='0000aaaa',ink=(d,c)=>d.line.replace(' text=',' c='+c+' text=');
+ S.p.feed(ink(drawn(n,MSG,16,400,'あいうえ、'),'ffffff'));S.p.feed(ink(drawn(n,MSG,16,418,'おは'),'ffff00'));S.p.feed(ink(drawn(n,MSG,48,418,'なす。'),'ffffff'));S.fire();
+ assert.equal(S.out.at(-1).color,'#ffffff');
+ assert.deepEqual(S.spans.at(-1),[{start:6,end:8,color:'#ffff00'}]);
+ assert.deepEqual(S.out.at(-1).inks,[{start:5,end:7,color:'#ffff00'}],'counted like the boxes, for the row that is painted before its sentence is read');
+ S.p.feed(ink(drawn(n,MSG,16,300,'あいうえ、おはなす。'),'00ff00'));S.fire();
+ assert.equal(S.out.at(-1).color,'#00ff00');assert.deepEqual(S.spans.at(-1),[]);
+});
+/* Rance 1's start: the speed test is typed and cleared at once. The reader kept it over the maker's logo for ten seconds */
+test('a page the game cleared while it was being typed leaves the reader at once',()=>{
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs'),{formatChars}=require('../core/text-paths.cjs'),sent=[],p=new OverlayPlacement({send:m=>sent.push(m)}),profile=Profiles.profileFor({engine:'System 3.x (AliceSoft)',exe:'D:/g/SYSTEM35.EXE',title:'zz-no-seed'});
+ p.setProfile?.(profile);p.profile=profile;p.on=true;p.client=[640,400];
+ const rec=x=>p.hook({...parseChars(formatChars({engine:'alicesoft',line:1,sw:640,sh:400,hidden:true,rects:[[0,20,17,16],[16,20,17,16]],text:'ねこ',...x})),at:1});
+ rec({typing:true});assert.ok(sent.some(m=>JSON.stringify(m).includes('ねこ')),'painted as it is typed');
+ sent.length=0;rec({hidden:false,rects:[],text:''});
+ assert.ok(sent.some(m=>m.gone===true),'and gone with the game\'s own');
+ assert.equal(p.rowPage?.length||0,0);
 });
 test('System 3.x without a scenario that can be read gives up, and the text streams take over',()=>{
  let none=0;const p=new A.AlicePage({emit(){throw Error('nothing');},script:()=>null,none:()=>none++});

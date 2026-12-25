@@ -433,6 +433,7 @@ int main()
       struct { BITMAPINFOHEADER h; RGBQUAD c[256]; } bi = {};
       bi.h.biSize = sizeof bi.h; bi.h.biWidth = 640; bi.h.biHeight = kind.h; bi.h.biPlanes = 1; bi.h.biBitCount = (WORD)kind.bits;
       for (int i = 0; i < 256; i++) bi.c[i].rgbRed = bi.c[i].rgbGreen = bi.c[i].rgbBlue = (BYTE)i;
+      bi.c[200] = RGBQUAD{0, 255, 255, 0};   // yellow
       void *bits = nullptr;
       HDC mem = CreateCompatibleDC(nullptr);
       HBITMAP bm = CreateDIBSection(mem, (BITMAPINFO *)&bi, DIB_RGB_COLORS, &bits, nullptr, 0);
@@ -455,7 +456,7 @@ int main()
       std::vector<uint8_t> drawn((uint8_t *)bits, (uint8_t *)bits + all);
       AliceDraw::Drain();
       char want[160];
-      sprintf_s(want, "ev=c hid=0 s=%08x sw=640 sh=%ld g=1:101:301:24:24,2:100:300:24:24,3:148:300:12:24 text=\xe3\x81\x82\xe3\x81\x82" "A", G::NG ? G::G[0].site : 0, high);
+      sprintf_s(want, "ev=c hid=0 s=%08x sw=640 sh=%ld g=1:101:301:24:24,2:100:300:24:24,3:148:300:12:24 c=ffffff text=\xe3\x81\x82\xe3\x81\x82" "A", G::NG ? G::G[0].site : 0, high);
       Check(G::NG == 3 && drawn != clean && Logged(want), kind.what);
       auto cover = [&]() { return G::Cover(screen, mem, 0, 0, 640, (int)high, 0, 0, 640, (int)high); };
       Check(!cover(), "shown: the bitmap is left alone");
@@ -503,6 +504,37 @@ int main()
       Check(Logged(want) && Logged(":100:300:24:24"), "places are told in the part of the bitmap the window shows");
       Logs.clear(); G::OnBitBlt(screen, 0, 0, 640, high / 2, mem, 0, high / 2, SRCCOPY); AliceDraw::Drain();
       Check(G::Part.y == high / 2 && Logged(":100:60:24:24") == (high == 480), "and move with it");
+      // before MeguLit has a line. A game never seen: no window is known
+      SetWindowPos(win, nullptr, 0, 0, 640, high, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+      auto start = [&](const Control &c) { while (G::NG) G::Drop(G::NG - 1); memset(bits, 0x30, all); G::NFree = 0; G::Tick(c); G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY); AliceDraw::Drain(); Logs.clear(); };
+      auto gone = [&]() { const bool c = cover(); GdiFlush(); const bool r = c && !memcmp(bits, clean.data(), all); if (c) G::Uncover(mem); return r; };
+      Control none = {}; none.on = none.hold = true;
+      InterlockedExchange(&AliceDraw::Hide, 0); InterlockedExchange(&AliceDraw::Hold, 1);
+      start(none);
+      SetTextColor(mem, RGB(255, 255, 0));
+      MessageChar(100, 300, "\x82\xa0"); MessageChar(124, 300, "\x82\xa2");
+      Check(gone(), "no window known yet: a new character waits out of sight");
+      AliceDraw::Drain();
+      Check(Logged("ev=c hid=0 ") && Logged(" c=ffff00 text="), "it is told as the game's own, in the colour it has on the screen");
+      G::Tick(place); AliceDraw::Drain();
+      Check(gone() && Logged("ev=c hid=1 "), "MeguLit names the window in time: not seen for a moment, and told as hidden");
+      start(none);
+      MenuChar(164, 300, "\x82\xa2");
+      Check(gone(), "a menu waits as well");
+      Sleep(450); G::Tick(none);
+      Check(!cover(), "nobody claimed it: it is the game's");
+      MenuChar(188, 300, "\x82\xa2");
+      Check(!cover(), "and its routine does not wait a second time");
+      // the same game started again: its window is known before its first character
+      start(place);
+      MessageChar(100, 300, "\x82\xa0"); AliceDraw::Drain();
+      Check(gone() && Logged("ev=c hid=1 "), "a window from the last start: the first character is hidden and told as hidden");
+      MenuChar(164, 330, "\x82\xa2");
+      Check(!gone(), "the menu beside it shows at once");
+      G::Drop(G::NG - 1); Sleep(1550); Logs.clear(); G::Tick(place); AliceDraw::Drain();
+      Check(!cover() && Logged("ev=c hid=0 "), "MeguLit took no line: the game's text is back");
+      InterlockedExchange(&AliceDraw::Hold, 0); InterlockedExchange(&AliceDraw::Hide, 1); G::Tick(place);
+      Check(cover(), "MeguLit has its line: hidden"); G::Uncover(mem);
       InterlockedExchange(&AliceDraw::On, 0);
       Logs.clear();
       G::OnBitBlt(screen, 0, 0, 640, high, mem, 0, 0, SRCCOPY);

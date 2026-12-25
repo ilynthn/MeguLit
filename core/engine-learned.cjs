@@ -8,11 +8,12 @@
           know their engine and keep only where messages begin, native/megulithook/BgiBody.h and QlieBody.h Start)
           hookLearned     {layer:'gpu', text}
           core/drawn-pieces.cjs  {layer 'pieces', `v=1 split=1`}: the game stops inside a row of its text stream; read there, sent nowhere
+          core/alice-draw.cjs  {layer 'alicesoft'}: the windows a System 3.x game writes its messages in; they go out as its own `#alice window` lines
      in   the font probe's hookFont (services/reader.cjs engineFont, recallFont)
      out  `#learned <engine> v=1 ...` in the game's control file (core/engine-draw.cjs), {type:'learned',layer:'gpu',text} to the bridge
    What the text says is the layer's own business, and so is checking it against the game before anything is hidden with it. */
 const Profiles=require('./profiles/index.cjs');
-const LAYERS=['gdi','keptglyphs','lightvn','bgi','qlie','gpu','font','pieces'],NATIVE=['gdi','keptglyphs','lightvn','bgi','qlie'],KEY={bgi:'draw.engineBody',qlie:'draw.engineBody',gpu:'hide.gpuRemember',font:'draw.fontRemember',pieces:'source.drawnPieces'};
+const LAYERS=['gdi','keptglyphs','lightvn','bgi','qlie','gpu','font','pieces','alicesoft'],NATIVE=['gdi','keptglyphs','lightvn','bgi','qlie'],KEY={bgi:'draw.engineBody',qlie:'draw.engineBody',gpu:'hide.gpuRemember',font:'draw.fontRemember',pieces:'source.drawnPieces',alicesoft:'draw.aliceText'};
 const TEXT=/^v=1(?: [a-z][a-z0-9]{0,11}=[-\w.,:;]{1,400}){1,40}$/i;
 const valid=text=>typeof text==='string'&&text.length<=900&&TEXT.test(text);
 /* lightvn: a game of that engine nobody calibrated, and nobody made a diff for */
@@ -51,4 +52,4 @@ function keepFont(h,m){
 function font(h){
  const m=/^v=1 src=([a-z]{1,8}) size=(\d{1,4}) weight=(\d{1,4}) face=((?:[0-9a-f]{2}){1,200})$/.exec(kept(h,'font'));if(!m)return null;
  return {type:'hookFont',engine:m[1],probe:true,remembered:true,face:Buffer.from(m[4],'hex').toString('utf8'),size:+m[2],weight:+m[3],bold:+m[3]>=600,prerendered:''};}
-module.exports={LAYERS,keepFont,font,valid,said,keep,kept,offer,lines,isLine};
+module.exports={LAYERS,storage,keepFont,font,valid,said,keep,kept,offer,lines,isLine};

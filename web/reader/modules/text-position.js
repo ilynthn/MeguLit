@@ -181,7 +181,7 @@
  /* a sample that is not the current sentence's is either late (dropped at the next source) or early (its source comes next): it waits
     beside the current one and never replaces it. A page can be drawn several sentences at a time before the first of them
     arrives (素晴らしき日々, full-screen pages: only the last kept its colour, the rest stood in the reader's white), so each of them waits */
- const pixelSeen=(sample)=>{if(retired(sample))return;if(matchesSample(sample,colorSource))pixelPaint=sample;else{pixelEarly.push(sample);if(pixelEarly.length>24)pixelEarly.shift();}const own=pixelFor(colorSource);claimPlacement(own);if(own&&!(colorDraw?.claimed&&(colorDraw.color||colorDraw.style)))paintLine(own.color,colorSource,own.style);};
+ const pixelSeen=(sample)=>{if(retired(sample))return;if(matchesSample(sample,colorSource))pixelPaint=sample;else{pixelEarly.push(sample);if(pixelEarly.length>24)pixelEarly.shift();}const own=pixelFor(colorSource);claimPlacement(own);if(own&&!typedInk /* the next one is on the screen already, being typed */&&!(colorDraw?.claimed&&(colorDraw.color||colorDraw.style)))paintLine(own.color,colorSource,own.style);};
  /* look (core/text-paths.cjs): the engine's own outline and shadows of these letters */
  const lookStyle=(color,look)=>typeof look==='string'&&look?{fill:color,look}:null;
  b.lineColorDrawn=(text,color,draw,look)=>{if(!/^#[0-9a-f]{6}$/i.test(String(color)))return;pixelSeen({text:String(text||''),token:draw?sourceToken(text):null,draw,color,style:lookStyle(color,look)});};
