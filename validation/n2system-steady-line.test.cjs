@@ -177,7 +177,7 @@ test('N2System：从菜单回来，这一句的注音不闪',{skip:!chromium&&'p
   painted.port1.onmessage=()=>{loose.add(astray());if(on)seen.add(chars()+' '+(readings()-cut()));}; /* what each single frame showed */
   const look=()=>{painted.port2.postMessage(0);requestAnimationFrame(look);};look();
   for(let n=0;n<8;n++){ /* the sentence comes at any moment of a frame */
-   send({...page,lines:[]});send({hookSource:'',hookSpeaker:'',hookSourceOrigin:'page-retired',hookSourceRuby:[],receivedText:false,hookSequence:++sequence}) /* core/profiles/engines/nitroplus.cjs */;await wait(150);away.push(chars());
+   send({...page,lines:[]});send({hookSource:'',hookSpeaker:'',hookSourceOrigin:'page-retired',hookSourceRuby:[],receivedText:false,hookSequence:++sequence}) /* core/profiles/engines/nitroplus.cjs */;await wait(260)/* the page stays 150 ms for the next one (advance-no-blink.test.cjs) */;away.push(chars());
    send(page);await wait(300);stands.push([chars(),readings(),document.querySelectorAll('.megulit-old-line').length].join(' '));
    on=true;await new Promise(r=>requestAnimationFrame(r));const at=performance.now()+n*2;while(performance.now()<at);send({...said,hookSequence:++sequence});await wait(300);on=false;}
   return {whole,away,stands,loose:[...loose],seen:[...seen]};
@@ -231,7 +231,7 @@ for(const vertical of [false,true])test('N2System：换页清空的那一下，�
   const at=[...document.querySelectorAll('.sentence-window .char-token')].map(n=>n.getBoundingClientRect()).filter(r=>r.width).map(r=>[(r.left+r.right)/2,(r.top+r.bottom)/2]);
   const inside=()=>at.map(([x,y])=>window.__regions.filter(r=>x>=r.x&&x<r.x+r.width&&y>=r.y&&y<r.y+r.height));
   const page=steps[1].findLast(m=>m.type==='textPlacePage'&&m.lines?.length);
-  send({...page,lines:[]});await wait(120);
+  send({...page,lines:[]});await wait(260);
   const empty=inside(),drawn=[...document.querySelectorAll('.sentence-window .char-token')].filter(n=>n.getBoundingClientRect().width&&n.checkVisibility({visibilityProperty:true})).length;
   /* the next page is typed character by character: the shape has the room of all of it from its first character on */
   const least=[],spots=next.findLast(m=>m.type==='textPlacePage'&&m.lines?.length).lines.flatMap(l=>l.rects).map(r=>[r[0]+r[2]/2,r[1]+r[3]/2]);

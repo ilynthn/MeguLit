@@ -529,7 +529,7 @@
      for it. When the cover comes back on the same line, the reader takes the line back at once from its last place. */
   let coverOn = true, coverLine = null;
   function coverChanged(enabled) {
-    if (enabled === coverOn) return; coverOn = enabled;
+    if (enabled === coverOn) return; coverOn = enabled; window.__megulitRegion?.keepRooms?.(enabled);
     if (!enabled) backAt = page?.armed && page.engineRows ? -1 : 0;
     else if (backAt) { backAt = performance.now(); schedule(); setTimeout(schedule, STILL_MS + 20); }
     if (!enabled) { coverLine = line && !line.cleared && line.text ? { line, text: readerLine() } : null; return; }
@@ -1922,6 +1922,7 @@
   };
   function pagePlaced(m) {
     const had = !!page;
+    if (m) window.__megulitRegion?.keepRooms?.(m.awake === true && m.armed === true || m.elsewhere === true || !Array.isArray(m.lines));
     if (m?.elsewhere === true || !Array.isArray(m?.lines)) {
       if (pageOwn) { pageOwn = false; briefSync(false); }
     }
@@ -1954,7 +1955,7 @@
   b.textPlaceButtons = m => { buttons = { rects: Array.isArray(m?.rects) ? m.rects : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); window.__megulitHitRegionsRefresh?.(); };
   b.textPlaceExtra = m => { extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
   let modeGame = null;
-  b.textPlaceMode = m => { on = m?.on === true; if (!on) { clearTimeout(turning); turning = 0; next = null; if (clearing) { clearTimeout(clearing.timer); clearing = null; } } if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
+  b.textPlaceMode = m => { on = m?.on === true; window.__megulitRegion?.keepRooms?.(on); if (!on) { clearTimeout(turning); turning = 0; next = null; if (clearing) { clearTimeout(clearing.timer); clearing = null; } } if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
   /* 2026-11-21 (owner's recording 08:28, 千恋＊万花): game-fit.js measured the reader on its own place in the gap between two lines and cut the
      next line's translation; while this module anchors lines on the game's place it owns their layout, gaps included */
   b.textPlaceOwns = () => on && anchorMode && (!!anchor || !!bandWindow);

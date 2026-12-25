@@ -245,6 +245,8 @@
  });
  window.__megulitRegion={
   paintable,
+  /* the game shows its own text again (Alt+H, a menu, the placement off): no room is kept over it */
+  keepRooms:on=>{if(on===roomsKept)return;roomsKept=on;if(!on)stood=[];window.__megulitHitRegionsRefresh?.(true);},
   supported:()=>window.__megulitChinese?.regionAck===true,
   // rect is a viewport CSS rectangle (DOMRect or {x,y,w,h}). Without one, wait for the next report.
   after(done,rect){
@@ -372,8 +374,9 @@
     shape, empty (the press on it is the game's, native/ReaderPointerGate.cs Opening), so an advance on it changes no shape at all.
     One box per place the game writes on, the last three; they go with the text (STOOD_MS after it) and the size of the screen. The box also
     has the room a longer sentence takes: as far from the other side of the screen as from its own, and two rows more. */
- const STOOD_MS=4000;let stood=[],stoodOf='',stoodAt=0,stoodTimer=0;
+ const STOOD_MS=4000;let stood=[],stoodOf='',stoodAt=0,stoodTimer=0,roomsKept=true;
  function stoodRooms(texts,of,line){
+  if(!roomsKept)return [];
   const now=performance.now();
   if(of!==stoodOf||texts.length===0&&now-stoodAt>=STOOD_MS){stood=[];stoodOf=of;}
   if(texts.length){
