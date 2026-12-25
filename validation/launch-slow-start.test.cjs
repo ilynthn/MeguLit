@@ -33,7 +33,7 @@ const seen=(visible,pid=8176)=>[{pid,visible,started:'639336262256530198'}];
 
 test('the recorded cold start: game after 13.2 s, window at 13.7 s, is launched and bound',async t=>{
  const f=replay(t,{helper:[14500,0],game:ms=>ms<13170?[]:seen(ms>=13738)});
- assert.deepEqual(await f.go(),{action:'launched',connected:false});
+ assert.deepEqual(await f.go(),{action:'launched',connected:false,pid:8176},'the main window puts this game in front of itself');
  assert.deepEqual(f.runtime.bound,[8176]);
  assert.equal(f.started.length,1,'started once');
 });

@@ -12,6 +12,8 @@ mod browser_access;
 #[cfg(not(target_os = "macos"))]
 mod runtime_setup;
 mod single_instance;
+#[cfg(windows)]
+mod game_front;
 mod clipboard;
 mod source_verify;
 #[tauri::command]
@@ -357,6 +359,10 @@ async fn service(request: Value, state: State<'_, DesktopState>, _window: tauri:
     let (request, capture_target) = macos_reader::capture_request(&_window, request).await?;
     let root = state.root.clone();
     let anki_open = request.get("action").and_then(|v| v.as_str()) == Some("anki_open");
+    #[cfg(windows)]
+    let game_start = request.get("action").and_then(|v| v.as_str()) == Some("launch");
+    #[cfg(windows)]
+    if game_start { game_front::allow(); }
     #[cfg(target_os = "macos")]
     let update_keys = matches!(request["action"].as_str(), Some("hotkeys_get" | "hotkeys_save" | "hotkeys_pause"));
     let mut result = tauri::async_runtime::spawn_blocking(move || run_service(root, request)).await.map_err(|e| e.to_string())??;
@@ -372,6 +378,10 @@ async fn service(request: Value, state: State<'_, DesktopState>, _window: tauri:
         let shortcut = result.get("shortcut").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let focused = tauri::async_runtime::spawn_blocking(move || anki_focus(&shortcut)).await.unwrap_or(false);
         if let Some(object) = result.as_object_mut() { object.insert("focused".into(), Value::Bool(focused)); }
+    }
+    #[cfg(windows)]
+    if game_start {
+        if let Some(pid) = result.get("pid").and_then(Value::as_u64) { game_front::hand_over(pid as u32); }
     }
     Ok(result)
 }
