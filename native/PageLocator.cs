@@ -967,8 +967,10 @@ public sealed class PageLocator : IDisposable {
  // new: petals over a menu). A picture that never stands is read now and then, less and less often.
  public sealed class Moment {
   byte[] Read, Last; int Wait = 500, Gap = 250; long Due, Next, Taken = -100000; bool Moving;
+  // something large has just come up (a menu): worth looking at more often until it stands, for a few pictures and not for as long as petals fall
+  public bool Coming { get { return Close > 0; } } int Close, Before;
   public bool Ripe(byte[] now, long ms) {
-   int isNew = Differing(now, Read), moves = Differing(now, Last); Last = now; if (isNew < 6) { Moving = false; return false; }
+   int isNew = Differing(now, Read), moves = Differing(now, Last); Last = now; if (isNew != int.MaxValue) { Close = isNew >= Before + 30 ? 8 : isNew < 6 ? 0 : Math.Max(0, Close - 1); Before = isNew; } if (isNew < 6) { Moving = false; return false; }
    if (moves < 6 || isNew != int.MaxValue && moves != int.MaxValue && moves * 4 <= isNew) {
     if (ms < Next) return false; /* a picture that goes back and forth is not read each time */
     Gap = ms - Taken > 5000 ? 250 : Math.Min(4000, Gap * 2); Taken = ms; Next = ms + Gap; Wait = 500; return true;
@@ -977,6 +979,7 @@ public sealed class PageLocator : IDisposable {
    if (ms < Due) return false; Wait = Math.Min(8000, Wait * 2); Due = ms + Wait; return true;
   }
   public void Done(byte[] picture) { Read = picture; }
+  public void Settled() { Close = Before = 0; }
  }
  // No picture just now (a fade, a busy window) is no failure that keeps the options from being looked for half a minute long: the watch only waits longer.
  public static Func<IntPtr, Bitmap, bool> Shot = GameCapture.ScheduledBlt; int Blind;
@@ -985,7 +988,7 @@ public sealed class PageLocator : IDisposable {
   RECT rect; if (!GetClientRect(target, out rect)) throw new OperationCanceledException(); if (rect.Right < 64 || rect.Bottom < 64 || rect.Right > 7680 || rect.Bottom > 4320) return null;
   var schedule = CaptureSchedule.For(target); if (frames == null || frames.Epoch != schedule.Epoch || frames.Remaining == 0) frames = new CaptureSchedule.FrameGroup(schedule.Epoch, 1000);
   var image = new Bitmap(rect.Right, rect.Bottom, PixelFormat.Format24bppRgb); bool ok = false;
-  try { ok = schedule.Run(CaptureSchedule.Use.Choices, () => { if (!Shot(target, image)) throw new OperationCanceledException(); return true; }, current: () => !Disposed && serial == ChoiceSerial, group: frames); Blind = ok ? 0 : Math.Min(Blind + 1, 20); return ok ? image : null; } finally { if (!ok) image.Dispose(); }
+  try { ok = schedule.Run(CaptureSchedule.Use.Choices, () => { var clock = System.Diagnostics.Stopwatch.StartNew(); bool got = Shot(target, image); Copy = clock.ElapsedMilliseconds; if (!got) throw new OperationCanceledException(); return true; }, current: () => !Disposed && serial == ChoiceSerial, group: frames); Blind = ok ? 0 : Math.Min(Blind + 1, 20); return ok ? image : null; } finally { if (!ok) image.Dispose(); }
  }
  void Watch(int serial, IntPtr target, Action watch) {
   new Thread(delegate(){
@@ -993,8 +996,11 @@ public sealed class PageLocator : IDisposable {
   }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "MeguLit choices" }.Start();
  }
  bool Current(int serial) { return !Disposed && serial == ChoiceSerial; }
- // Often at first, when options are likely; then four times a second for as long as the player stays.
- int Pause(long ms) { return Math.Max(ms < 1500 ? 50 : ms < 4000 ? 80 : 250, Blind * 100); }
+ // After a click, or with options known to come, often at first; then four times a second for as long as the player stays. With a line up
+ // four times a second from the start (a line is read far more often than options come), more often only once something large comes up.
+ // However it is, taking pictures is a twelfth of the time at most: a game whose picture takes long to copy is asked less often.
+ public static int Pause(long ms, bool line, bool coming, long copy) { return (int)Math.Max(line ? coming ? 80 : 250 : ms < 1500 ? 50 : ms < 4000 ? 80 : 250, Math.Min(2000, copy * 12)); }
+ int Pause(long ms, bool line = false, bool coming = false) { return Math.Max(Pause(ms, line, coming, Copy), Blind * 100); } long Copy;
  static bool Warm; int LookId; bool LookAgain; int LookSerial; bool LookLine; double LookBottom;
  // id comes back with the answer: the host drops one that is about an earlier page. bottom 0: stop looking.
  public void RequestLook(IntPtr target, double bottom, bool line, int id = 0) {
@@ -1019,7 +1025,7 @@ public sealed class PageLocator : IDisposable {
     bool same = Differing(now, SeenShades) < 6, ripe = moment.Ripe(now, clock.ElapsedMilliseconds) || first && same && (line || began - asked >= 600);
     if (ripe) {
      long t = clock.ElapsedMilliseconds; var lines = same ? SeenLines : LinesNew(image, bottom, SeenLines, SeenShades, now); long found = clock.ElapsedMilliseconds; if (!Current(serial)) return;
-     var before = ShownGroup; var items = Look(image, lines, bottom, line, first); first = false; SeenShades = now; SeenLines = lines;
+     var before = ShownGroup; var items = Look(image, lines, bottom, line, first); first = false; SeenShades = now; SeenLines = lines; moment.Settled();
      var spots = PlatesOf(image, items); if (!Current(serial)) return; int id; lock (Gate) id = LookId;
      string text = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(items);
      /* the pointer went over an option and it reads worse now: the options are still the ones shown */
@@ -1027,7 +1033,7 @@ public sealed class PageLocator : IDisposable {
      if (!worse && text != said) { said = text; most = items.Count; Emit(new { type = "hookChoiceBoxes", look = true, id = id, sw = image.Width, sh = image.Height, items = items.ToArray(), plates = spots, texts = Around(lines, items), status = items.Count > 0 ? "found" : "miss", ms = new[] { t, shot, found - t, clock.ElapsedMilliseconds - found } }); }
     }
    }
-   Thread.Sleep(Pause(clock.ElapsedMilliseconds - asked));
+   Thread.Sleep(Pause(clock.ElapsedMilliseconds - asked, line, moment.Coming));
   }
  }
  // the picture read last, also by the look before this one

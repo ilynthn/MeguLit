@@ -109,6 +109,11 @@ test('什么时候去认字：画面不变就不认；菜单出来、站稳了�
   ['still 1','menu 1 21','fade 1 28','petals 7 20 24','blink few']);
 });
 
+test('台词还在时一秒只看四次，菜单出来才加密；点了之后看得密；截一次很慢的游戏少看，截图最多占十二分之一的时间',win,t=>{
+ const b=build(t),[still,menu,click,slow,slowClick]=b.run(b.make('ChoiceLookReplay','pace.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]),'--pace')[0].split(' ').map(Number);
+ assert.ok(still<=40,'十秒 '+still);assert.ok(menu>still&&menu<=still+16,'菜单出来 '+menu);assert.ok(click>=75&&click<=90,'点了之后 '+click);assert.ok(slow*20<=10000/12&&slowClick*20<=10000/12,slow+' '+slowClick);
+});
+
 test('剧本里的四个选项有两个没读对：按顺序落在剩下的那两行上；画面上行数不够时只画读出来的，两个选项不会叠在同一行',win,t=>{
  const b=build(t),out=Object.fromEntries(b.run(b.make('ChoiceLookReplay','known.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]),'--known').filter(Boolean).map(l=>[l.split(' ')[0],l.split(' ')[1].split(',')]));
  assert.deepEqual(out,{four:['体育館へ@295','屋上へ@490','自分の教室へ@201','高島の教室へ@393'],three:['自分の教室へ@157']});

@@ -63,6 +63,11 @@ static class ChoiceLookReplay{
                 for(int k=0;k<v[2];k++)p[(k*37+i*91)%3600]=250;if(m.Ripe(p,i*80)){m.Done(p);o+=" "+i;}}return o;};
             Console.WriteLine(play("still",i=>new[]{50,50,0},40));Console.WriteLine(play("menu",i=>new[]{50,i<20?50:120,0},40));Console.WriteLine(play("fade",i=>new[]{50,i<20?50:Math.Min(120,50+(i-20)*10),0},40));
             Console.WriteLine(play("petals",i=>new[]{50,i<23?50:120,40},40));Console.WriteLine(play("blink",i=>new[]{50,i/2%2==0?50:120,0},120).Split(' ').Length<=8?"blink few":"blink often");return 0;}
+        if(a[0]=="--pace"){
+            // pictures taken in ten seconds: (how long one takes, a line is up, a menu comes up after five seconds)
+            Func<long,bool,bool,int> count=(copy,line,menu)=>{var m=new PageLocator.Moment();m.Done(new byte[3600]);int n=0;for(long ms=0;ms<10000;n++){var p=new byte[3600];if(menu&&ms>=5000)for(int c=1000;c<1400;c++)p[c]=(byte)Math.Min(200,(ms-5000)/3+20);
+                if(m.Ripe(p,ms)){m.Done(p);m.Settled();}ms+=copy+PageLocator.Pause(ms,line,m.Coming,copy);}return n;};
+            Console.WriteLine(count(4,true,false)+" "+count(4,true,true)+" "+count(4,false,false)+" "+count(20,true,false)+" "+count(20,false,false));return 0;}
         if(a[0]=="--known"){Console.OutputEncoding=System.Text.Encoding.UTF8;
             // four options in a wide-set serif, the tool bar's label under them; then a picture on which only three lines were found
             string rooms="自分の教室へ|体育館へ|高島の教室へ|屋上へ";
