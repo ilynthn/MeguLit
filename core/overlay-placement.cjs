@@ -143,7 +143,7 @@ class OverlayPlacement {
       const drawn = require('./drawn-text.cjs'), own = rects.map(r => [r[0] * kx, r[1] * ky, r[2] * kx, r[3] * ky]);
       const found = vertical ? { boxes: [], plain: 0, frame: 0, left: drawn.boxLeft(image, own) } : drawn.around(image, own);
       if (known.size >= 12) known.delete(known.keys().next().value);
-      const note = { at: Date.now(), message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
+      const note = { at: Date.now(), message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
       known.set(key, note);
       this.why('around:' + key, vertical ? 'around the line: its box begins at ' + note.message.left : found ? 'around the line: ' + found.boxes.length + ' thing(s) written by the game, plain down to ' + note.message.plain + (note.message.frame ? ', the box ends at ' + note.message.frame : '') : 'around the line: too much in the picture to tell');
       this.tellDrawn(note);

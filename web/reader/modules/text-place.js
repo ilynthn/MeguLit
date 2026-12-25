@@ -399,7 +399,7 @@
   const drawnRound = () => {
     if (!written.rects || !profileOn('placement.translationAboveFirst')) return null;
     const map = mapper(written.client), foot = y => { const at = y > 0 && map([0, y - 1, 1, 1]); return at ? at[1] + at[3] : 0; };
-    return { boxes: written.rects.map(map).filter(Boolean), plain: foot(written.plain), frame: foot(written.frame), left: written.left > 0 ? map([written.left, 0, 1, 1])?.[0] || 0 : 0, bottom: Math.min(innerHeight, map.bounds[3]) };
+    return { boxes: written.rects.map(map).filter(Boolean), plain: foot(written.plain), frame: foot(written.frame), left: written.left > 0 ? map([written.left, 0, 1, 1])?.[0] || 0 : 0, aside: written.aside > 0 ? map([written.aside, 0, 1, 1])?.[0] || 0 : 0, bottom: Math.min(innerHeight, map.bounds[3]) };
   };
   function placeBand(win, sentence, area, text) {
     /* `text`: the window's own data names the first character's place, the size and the row step (catsystem2-window.cjs). Its first row
@@ -491,7 +491,7 @@
      text style, click-through (a click on an option reaches the game's own blank button underneath) */
   let extras = { items: [], client: null }, extraKey = '';
   /* the game's buttons beside its message (core/overlay-placement.cjs gameButtons) */
-  let buttons = { rects: [], client: null }, written = { rects: null, plain: 0, frame: 0, left: 0, client: null };
+  let buttons = { rects: [], client: null }, written = { rects: null, plain: 0, frame: 0, left: 0, aside: 0, client: null };
   /* 2026-11-21 (owner, ファタモルガーナの館 (KiriKiri): 「选项直接没了，而且对话一直少很多很多」): once the engine hide is proven the game draws
      every message-layer line invisible, choices included, while the reader drew only the lines it could align with a hooked
      sentence (this game's hook text is garbled by its text effects: 「いき、い、き」). A line the game drew hidden that the reader
@@ -1214,7 +1214,7 @@
      characters of an AliceSoft box that takes 38): it says nothing about the box */
   const ROW_ENDS = /[\p{P}\s～〜♪♥☆]/u;
   let widest = null, wrapped = null;
-  function wrapWidth(cells, chars, x0, size) {
+  function wrapWidth(cells, chars, x0, size, [L, , R]) {
     if (!profileOn('page.engineRowsFit')) return 0;
     if (wrapped && (Math.abs(wrapped.x0 - x0) > size * 1.5 || Math.abs(wrapped.size - size) > size * .06)) wrapped = null;
     if (widest && (Math.abs(widest.x0 - x0) > size * 1.5 || Math.abs(widest.size - size) > size * .06)) widest = null;
@@ -1227,8 +1227,9 @@
     const broken = ends.filter(e => !ROW_ENDS.test(e.c || ''));
     if (broken.length) { const width = Math.max(...broken.map(({ r }) => r[0] + r[2])) - x0 + size / 2; if (width >= size * 12 && !(wrapped?.width >= width)) wrapped = { x0, size, width }; }
     const reach = Math.max(...cells.filter(Boolean).map(r => r[0] + r[2])) - x0; if (!(widest?.width >= reach)) widest = { x0, size, width: reach };
-    /* Where the script breaks every row itself, how wide the box is nobody knows: as wide as its rows have been, or as an ordinary short row. */
-    return wrapped?.width || (profileOn('page.rowsAsTyped') ? Math.max(widest.width, size * 20) : 0);
+    /* Where the script breaks every row itself, how wide the box is nobody knows: as wide as its rows have been, or as far from the game's
+       right edge as they begin from its left one, up to what the picture shows standing in it (3days: a clock). */
+    return wrapped?.width || (profileOn('page.rowsAsTyped') && profileOn('placement.translationAboveFirst') ? Math.max(widest.width, Math.min(Math.max(size * 20, Math.min(size * 34, R + L - x0 * 2)), (drawnRound()?.aside || Infinity) - x0)) : 0);
   }
   /* page.oldLineRuby: a line that left the reader before its readings came (the game's next paragraph follows at once) has none on its
      kept copy. They are asked for once for each copy on the page and kept the moment they are there: the readings of the reader's own
@@ -1386,7 +1387,7 @@
         /* the text box the engine told of is as wide as it says, whatever its rows were broken at */
         const told = cur.side > 0 ? map([cur.side - 1, 0, 1, 1]) : null;
         const width = own.width > 0 ? userRowWidth(own, x0, L, R, size) : told ? Math.max(told[0] + told[2], x1) - x0 :
-          page.retainedBitmap ? free : Math.max(pageRight - x0, x1 - x0, wrapWidth(boxes, [...readerText], x0, size) || size * 34);
+          page.retainedBitmap ? free : Math.max(pageRight - x0, x1 - x0, wrapWidth(boxes, [...readerText], x0, size, map.bounds) || size * 34);
         set(row, 'width', Math.min(free, width) + 'px');
         if (own.lineHeight) set(row, 'line-height', String(Math.max(.9, 1.25 + own.lineHeight))); else row.style.removeProperty('line-height');
         const userCn = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-cn-size'));
@@ -1969,7 +1970,7 @@
     schedule();
   }
   b.textPlaceButtons = m => { buttons = { rects: Array.isArray(m?.rects) ? m.rects : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); window.__megulitHitRegionsRefresh?.(); };
-  b.textPlaceDrawn = m => { written = { rects: Array.isArray(m?.rects) ? m.rects : null, plain: Number(m?.plain) || 0, frame: Number(m?.frame) || 0, left: Number(m?.left) || 0, client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
+  b.textPlaceDrawn = m => { written = { rects: Array.isArray(m?.rects) ? m.rects : null, plain: Number(m?.plain) || 0, frame: Number(m?.frame) || 0, left: Number(m?.left) || 0, aside: Number(m?.aside) || 0, client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
   b.textPlaceExtra = m => { extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
   let modeGame = null;
   b.textPlaceMode = m => { on = m?.on === true; window.__megulitRegion?.keepRooms?.(on); if (!on) { clearTimeout(turning); turning = 0; next = null; if (clearing) { clearTimeout(clearing.timer); clearing = null; } } if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
