@@ -60,9 +60,58 @@ static void WindowFlags()
     Check(!NScripterWindow::Find(two, 2, data, 0).shown, "two different globals of that form: unknown");
   }
 }
+// The same build where Windows put it elsewhere (0xa30000 of a cloud run, 2026-12-25). Between the loop's first write of the global and the
+// place that reads the colour stands an instruction whose address, moved there, holds `call`: the loop seemed to start after that write.
+static void Moved()
+{
+  int tried = 0;
+  for (const auto &build : NScripterWindowBuilds)
+  {
+    if (!build.lookback) continue;
+    std::vector<uint8_t> names[6], loop(build.loopSize); Window data[6]; int m = 0;
+    for (int k = 0; k < 6; k++) if (build.data[k].hex) { names[k] = Bytes(build.data[k].hex); data[m++] = {build.data[k].va, names[k].data(), names[k].size()}; }
+    for (const auto &p : build.parts) if (p.hex) { auto b = Bytes(p.hex); memcpy(&loop[p.va], b.data(), b.size()); }
+    const uint32_t delta = 0xa30000 - build.base, flag = build.base + build.lookback;
+    Window w[1] = {{build.loop, loop.data(), loop.size()}};
+    const uint32_t colour = NScripterWindow::FirstStore(w, 1, data, m, "lookbackcolor", true);
+    size_t first = 0;
+    for (size_t i = 2; i + 8 <= loop.size() && !first; i++) if (U32(&loop[i]) == flag && loop[i - 2] == 0xc7 && U32(&loop[i + 4]) == 1) first = i;
+    size_t read = 0;
+    for (size_t i = first; first && i + 4 <= loop.size() && !read; i++) if (U32(&loop[i]) == colour) read = i;
+    const uint32_t other = build.base + 0x10e800; const size_t at = first + 0x20, start = at + 6 + ((other + delta) >> 16 & 0xff);
+    bool room = first && read && start + 4 < read;
+    for (size_t i = first + 8; room && i < start + 4; i++) room = !loop[i];
+    if (!room) continue;
+    memcpy(&loop[at], &other, 4); loop[start - 1] = 0xc3;
+    std::vector<uint8_t> reloc; // a block for each address, as the image's own table has them
+    for (size_t i = 0; i + 4 <= loop.size(); i++)
+    {
+      const uint32_t v = U32(&loop[i]); bool address = v == flag || v == colour || i == at;
+      for (int k = 0; k < m; k++) address = address || (v > data[k].va && v <= data[k].va + 2);
+      if (!address) continue;
+      const uint32_t rva = build.loop - build.base + (uint32_t)i, head[2] = {rva & ~0xfffu, 12}; const uint16_t e[2] = {(uint16_t)(0x3000 | (rva & 0xfff)), 0};
+      reloc.insert(reloc.end(), (const uint8_t *)head, (const uint8_t *)head + 8); reloc.insert(reloc.end(), (const uint8_t *)e, (const uint8_t *)e + 4);
+      i += 3;
+    }
+    const bool here = NScripterWindow::Find(w, 1, data, m).lookback == flag;
+    auto moved = loop;
+    for (size_t p = 0; p < reloc.size(); p += 12) { uint8_t *x = &moved[U32(&reloc[p]) + (reloc[p + 8] | (reloc[p + 9] & 15) << 8) + build.base - build.loop]; const uint32_t v = U32(x) + delta; memcpy(x, &v, 4); }
+    Window there[1] = {{build.loop + delta, moved.data(), moved.size()}}; Window text[6];
+    for (int k = 0; k < m; k++) { text[k] = data[k]; text[k].va += delta; }
+    printf("[%s] moved\n", build.name); tried++;
+    Check(here && !NScripterWindow::Find(there, 1, text, m).lookback, "the backlog's global is found where the image was linked, not where it was moved to");
+    const Unmoved u(there, 1, 0xa30000, reloc.data(), reloc.size());
+    auto f = NScripterWindow::Find(u.code, u.n, data, m); u.Back(f.lookback);
+    Check(f.lookback == flag + delta && !memcmp(u.code[0].bytes, loop.data(), loop.size()), "with the relocations taken back it is found, at its address in the process");
+    const Unmoved none(there, 1, 0xa30000, nullptr, 0), still(w, 1, build.base, reloc.data(), build.base == Linked ? reloc.size() : 0);
+    Check(!none.delta && none.code[0].bytes == moved.data() && !still.delta && still.code[0].bytes == loop.data(), "no relocations, or not moved: read as it is");
+  }
+  Check(tried > 0, "a build was moved");
+}
 int main()
 {
   WindowFlags();
+  Moved();
   bool seenReg[8] = {}, seenDirect = false, seenRet4 = false, seenRet8 = false, seenEcx = false, seenNoRuby = false, seenNoTate = false, seenFramed = false, seenAligned = false, seenPlain = false;
   for (const auto &build : NScripterTextBuilds)
   {

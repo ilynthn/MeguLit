@@ -166,7 +166,7 @@ test('the text window the player hides and shows again brings the line back, wit
   for(const m of messages){r.event(m);advance(200);seen.push(immersion.visible);}
   return seen;
  };
- for(const [phase,config] of [['immersion-on',{immersion:true,dialogDetection:'marker'}],['immersion-off',{immersion:false}]]){
+ for(const [phase,config] of [['immersion-on',{immersion:true,dialogDetection:'marker'}],['immersion-off',{immersion:false}],['uncalibrated',{immersion:true,dialogDetection:'marker'}]]){
   const p=phases[phase];
   assert.ok(p?.hidden,phase+': the probe saw the text window hidden');
   assert.equal(p.idle,0,phase+': no capture while the box stays hidden and the player does nothing');

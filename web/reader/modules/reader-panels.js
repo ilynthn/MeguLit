@@ -9,6 +9,9 @@
  if(window.__megulitPanels)return;window.__megulitPanels=true;
  const R='html:not(#mgp1):not(#mgp2):not(#mgp3):not(#mgp4):not(#mgp5):not(#mgp6):not(#mgp7):not(#mgp8):not(#mgp9) body';
  const P=':is(.megulit-cn-dialog,.megulit-selection-card,.megulit-backlog)';
+ /* The background tab's blocks by name. 2026-12-25 (the cloud runs, a page of five sentences): as [class*=megulit-bg] every class changed on body had
+    every element of the page styled again, three times a sentence, 4-7 ms each on a free computer and the longer part of a turn on a busy one */
+ const BG=':is(.megulit-bg,.megulit-bg-actions,.megulit-bg-grid,.megulit-bg-hint,.megulit-bg-menu,.megulit-bg-panel,.megulit-bg-panels,.megulit-bg-range,.megulit-bg-selected,.megulit-bg-surfaces,.megulit-bg-tab)';
  const G=R.replace('html','html:is([data-megulit-card-surface=glass],[data-megulit-card-surface=both])');
  const pictureSurfaces=':is([data-megulit-menu-surface=image][data-megulit-menu-picture] .megulit-cn-dialog,[data-megulit-log-surface=image][data-megulit-log-picture] .megulit-backlog,[data-megulit-card-surface=image][data-megulit-card-picture] .megulit-selection-card)';
  /* the bookshelf host (library.html) floats the same panels over a page: its picture surfaces read the same as over a game */
@@ -145,8 +148,8 @@ ${R} .megulit-cn-dialog .megulit-menu-content p.megulit-bg-hint,${R} .megulit-cn
 ${R} .megulit-selection-card .megulit-word-heading{align-items:center!important}
 ${R} .megulit-selection-card .megulit-word-pos{align-self:center!important}
 
-${R} .megulit-cn-dialog .megulit-menu-content [class*=megulit-bg] details>summary{padding:0 14px!important}
-${R} .megulit-cn-dialog .megulit-menu-content [class*=megulit-bg] details>:not(summary){padding-inline:14px!important}
+${R} .megulit-cn-dialog .megulit-menu-content ${BG} details>summary{padding:0 14px!important}
+${R} .megulit-cn-dialog .megulit-menu-content ${BG} details>:not(summary){padding-inline:14px!important}
 
 /* ---------- 外观 → 危险区 (settings-reset.js): the menu's own h4 and button rules gave the heading a 22 px top margin and
    white 15 px type, and the button a 10 px top / 8 px right margin, so the zone looked loose and lopsided (2026-11-14). ---------- */
