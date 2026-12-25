@@ -168,31 +168,34 @@ pub unsafe fn install(hwnd: HWND) -> bool {
    opens the system menu, unseen on a window without a caption, and waits for the next key or click. With a page in
    front the key came through the WebView2 browser process, which waits for that answer: every page of MeguLit, the reading
    layer over the game included, stood still until then. No window of ours has such a menu, so the request ends here.
-   Alt+Space (lParam ' ') is a menu the user asked for and stays. */
-const WM_SYSCOMMAND: u32 = 0x0112;
+   Alt+Space (lParam ' ') is a menu the user asked for and stays.
+   A window procedure is not the place: WebView2 puts its own over the window's and hands this message to DefWindowProc
+   itself. Windows asks the thread's CBT hook right before any system command is carried out, whoever passed it on. */
+const HCBT_SYSCOMMAND: i32 = 8;
 const SC_KEYMENU: usize = 0xF100;
-pub fn asks_for_unseen_menu(message: u32, wparam: usize, lparam: isize) -> bool {
-  message == WM_SYSCOMMAND && wparam & 0xFFF0 == SC_KEYMENU && lparam == 0
+pub fn asks_for_unseen_menu(code: i32, wparam: usize, lparam: isize) -> bool {
+  code == HCBT_SYSCOMMAND && wparam & 0xFFF0 == SC_KEYMENU && lparam == 0
 }
 #[cfg(windows)]
-type SUBCLASSPROC = unsafe extern "system" fn(HWND, u32, usize, isize, usize, usize) -> isize;
-#[cfg(windows)]
-#[link(name = "comctl32")]
+#[link(name = "user32")]
 extern "system" {
-  fn SetWindowSubclass(hwnd: HWND, proc: SUBCLASSPROC, id: usize, data: usize) -> i32;
-  fn RemoveWindowSubclass(hwnd: HWND, proc: SUBCLASSPROC, id: usize) -> i32;
-  fn DefSubclassProc(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> isize;
+  fn SetWindowsHookExW(kind: i32, proc: unsafe extern "system" fn(i32, usize, isize) -> isize, module: *mut c_void, thread: u32) -> *mut c_void;
+  fn CallNextHookEx(hook: *mut c_void, code: i32, wparam: usize, lparam: isize) -> isize;
 }
 #[cfg(windows)]
-unsafe extern "system" fn key_menu_proc(hwnd: HWND, message: u32, wparam: usize, lparam: isize, id: usize, _data: usize) -> isize {
-  if asks_for_unseen_menu(message, wparam, lparam) { return 0; }
-  if message == WM_NCDESTROY { RemoveWindowSubclass(hwnd, key_menu_proc, id); }
-  DefSubclassProc(hwnd, message, wparam, lparam)
-}
-/// Alt alone never puts this window into menu mode. Call it on the thread that owns the window; twice is harmless.
+#[link(name = "kernel32")]
+extern "system" { fn GetCurrentThreadId() -> u32; }
 #[cfg(windows)]
-pub unsafe fn no_key_menu(hwnd: HWND) -> bool {
-  !hwnd.is_null() && IsWindow(hwnd) != 0 && SetWindowSubclass(hwnd, key_menu_proc, 0x4D4C_4B31, 0) != 0
+unsafe extern "system" fn key_menu_hook(code: i32, wparam: usize, lparam: isize) -> isize {
+  if asks_for_unseen_menu(code, wparam, lparam) { return 1; }
+  CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam)
+}
+/// Alt alone puts no window of the calling thread into menu mode, those it has and those to come. Call it once, on the thread
+/// the windows live on; it ends with the thread.
+#[cfg(windows)]
+pub fn no_key_menu() -> bool {
+  const WH_CBT: i32 = 5;
+  unsafe { !SetWindowsHookExW(WH_CBT, key_menu_hook, std::ptr::null_mut(), GetCurrentThreadId()).is_null() }
 }
 
 /// What is wrong with a window that should be chromeless, as words for a log; empty when all holds.
@@ -354,27 +357,31 @@ mod tests {
   }
 
   static MENUS: AtomicUsize = AtomicUsize::new(0);
-  /* DefWindowProc would wait inside the menu here: the request is counted instead */
-  unsafe extern "system" fn menu_proc(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> isize {
-    if message == WM_SYSCOMMAND { MENUS.fetch_add(1, Ordering::SeqCst); return 0; }
-    DefWindowProcW(hwnd, message, wparam, lparam)
+  /* stands behind the app's hook: what reaches it, Windows would carry out */
+  unsafe extern "system" fn carried_out(code: i32, _wparam: usize, _lparam: isize) -> isize {
+    if code == HCBT_SYSCOMMAND { MENUS.fetch_add(1, Ordering::SeqCst); return 1; }
+    0
   }
 
   #[test]
   fn alt_on_its_own_never_opens_a_menu() {
+    const WM_SYSCOMMAND: u32 = 0x0112;
     unsafe {
-      let hwnd = tao_like("MeguLitChromeGuardTestKeyMenu", menu_proc);
-      assert!(!hwnd.is_null());
+      let hwnd = tao_like("MeguLitChromeGuardTestKeyMenu", DefWindowProcW);
+      assert!(!hwnd.is_null() && !SetWindowsHookExW(5, carried_out, std::ptr::null_mut(), GetCurrentThreadId()).is_null());
       SendMessageW(hwnd, WM_SYSCOMMAND, SC_KEYMENU, 0);
-      assert_eq!(MENUS.load(Ordering::SeqCst), 1, "without the guard the window gets the request");
-      assert!(no_key_menu(hwnd) && no_key_menu(hwnd));
-      assert!(install(hwnd));
-      assert_eq!(violations(hwnd), Vec::<String>::new(), "both guards on one window");
+      assert_eq!(MENUS.load(Ordering::SeqCst), 1, "without the hook the window goes into its menu");
+      assert!(no_key_menu());
       for _ in 0..3 { SendMessageW(hwnd, WM_SYSCOMMAND, SC_KEYMENU, 0); }
-      assert_eq!(MENUS.load(Ordering::SeqCst), 1, "Alt alone ends at the guard");
+      assert_eq!(MENUS.load(Ordering::SeqCst), 1, "Alt alone ends at the hook");
+      let later = tao_like("MeguLitChromeGuardTestKeyMenu", DefWindowProcW);
+      SendMessageW(later, WM_SYSCOMMAND, SC_KEYMENU, 0);
+      assert_eq!(MENUS.load(Ordering::SeqCst), 1, "in a window made later too");
       SendMessageW(hwnd, WM_SYSCOMMAND, SC_KEYMENU, b' ' as isize);
+      assert_eq!(MENUS.load(Ordering::SeqCst), 2, "Alt+Space still opens the menu");
       SendMessageW(hwnd, WM_SYSCOMMAND, 0xF020, 0);
-      assert_eq!(MENUS.load(Ordering::SeqCst), 3, "Alt+Space and minimise still arrive");
+      assert_eq!(MENUS.load(Ordering::SeqCst), 3, "minimise still works");
+      DestroyWindow(later);
       DestroyWindow(hwnd);
     }
   }

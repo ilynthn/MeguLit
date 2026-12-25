@@ -21,8 +21,8 @@ test('the reader window gets the chrome guard as soon as it is built, on the thr
 /* 2026-12-25: Alt tapped while a MeguLit page had the keyboard left the window in its unseen system menu, and the browser process
    waiting for it: no page drew anything, the reading layer over the game included, until the next key or click. */
 test('Alt on its own opens no menu in any window of the app',()=>{
- assert.match(read('desktop/src/main.rs'),/let builder=builder\.plugin\(window_policy::no_key_menu\(\)\)/);
- assert.match(read('desktop/src/window_policy.rs'),/on_window_ready\([\s\S]{0,240}crate::window_chrome::no_key_menu\(/);
+ const main=read('desktop/src/main.rs');
+ assert.match(main,/window_chrome::no_key_menu\(\);\s*let app = tauri::Builder::default\(\)/,'on the thread every window lives on, before the first one');
 });
 
 test('the guard sits at every place a frame can come back through',()=>{

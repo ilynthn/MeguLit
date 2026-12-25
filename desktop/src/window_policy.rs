@@ -68,14 +68,6 @@ pub fn chromeless(window:&tauri::WebviewWindow){
   if let Ok(handle)=window.hwnd(){let raw=handle.0 as isize;let _=window.run_on_main_thread(move||unsafe{crate::window_chrome::install(raw as *mut std::ffi::c_void);});}
  }
 }
-// Every window of the app, from the moment it exists (desktop/src/window_chrome.rs, no_key_menu): the pages share one browser
-// process, so Alt tapped in any of them held all of them, the reading layer too.
-#[cfg(windows)]
-pub fn no_key_menu<R:tauri::Runtime>()->tauri::plugin::TauriPlugin<R>{
- tauri::plugin::Builder::new("no-key-menu").on_window_ready(|window|{
-  if let Ok(handle)=window.hwnd(){let raw=handle.0 as isize;let _=window.run_on_main_thread(move||unsafe{crate::window_chrome::no_key_menu(raw as *mut std::ffi::c_void);});}
- }).build()
-}
 pub fn configure_home_frame(window:&tauri::WebviewWindow){
  if window.label()!="main"{return;}
  #[cfg(windows)]unsafe{
