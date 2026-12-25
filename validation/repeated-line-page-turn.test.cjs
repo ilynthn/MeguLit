@@ -14,6 +14,8 @@ function fixture(t){
  const at=(text,line,x,y,more)=>P.hook({type:'hookCharRects',engine:'majiro',line,hidden:true,sw:1920,sh:1080,text,rects:[...text].map((_,i)=>[x+i*36,y,30,30]),...more});
  return {read,logs,tick(ms){now+=ms;t.mock.timers.tick(ms);},
   /* the game clears its box and writes the line `text` at x, y; then its text is read */
+  /* one more sentence under the last one, on the same page */
+  under(text,x,y){seq++;at(text,seq,x,y);now+=40;hook.source({text,sourceName:'Majiro3',origin:'live'},'');},
   turn(text,x=312,y=908){if(seq)P.hook({type:'hookCharRects',engine:'majiro',line:seq,hidden:false,retire:true,sw:1920,sh:1080,text:'',rects:[]});seq++;at(text,seq,x,y);now+=40;hook.source({text,sourceName:'Majiro3',origin:'live'},'');}};
 }
 test('a line said again is read at once when the message box turned to it',t=>{
@@ -24,6 +26,11 @@ test('a line said again is read at once when the message box turned to it',t=>{
 test('the line before last said again in the message box is read, not taken for its page drawn again',t=>{
  const f=fixture(t);for(const s of LINES){f.turn(s);f.tick(2500);}
  f.turn(LINES[1]);f.tick(600);assert.deepEqual(f.read,[...LINES,LINES[1]]);assert.deepEqual(f.logs,[]);
+});
+/* the next cloud run: the page cleared before the repeated line held two sentences, and the last of them began a row lower */
+test('a line said again is read at once after a page of two sentences too',t=>{
+ const f=fixture(t);f.turn(LINES[0]);f.tick(2500);f.turn(LINES[2]);f.tick(2500);f.under(LINES[1],330,1002);f.tick(2500);
+ f.turn(LINES[0]);assert.deepEqual(f.read,[LINES[0],LINES[2],LINES[1],LINES[0]]);assert.deepEqual(f.logs,[]);
 });
 test('the rows of a backlog stand elsewhere: nothing of it is read',t=>{
  const f=fixture(t);for(const s of LINES){f.turn(s);f.tick(2500);}
