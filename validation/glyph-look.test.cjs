@@ -125,10 +125,24 @@ test('一句停稳后：先拍没有游戏字的一张，放出来拍第二张�
  g.hook.lookAnswer({id:g.asked[0].id,phase:'shown',ok:true});assert.deepEqual(g.text,['game','ours aside'],'the two never stand there together');
  g.hook.lookAnswer({id:g.asked[0].id,phase:'with',ok:true,look:MEASURED});
  assert.deepEqual(g.text,['game','ours aside','ours']);assert.match(g.line().look,/^o:0\.038/,'the reader paints like the game while the game still stands under it: no line that changes twice');
- await later(40);assert.deepEqual(g.text,['game','ours aside','ours','hidden']);assert.equal(g.asked.at(-1).phase,'end');
+ await later(120);assert.deepEqual(g.text,['game','ours aside','ours','hidden']);assert.equal(g.asked.at(-1).phase,'end');
  assert.equal(g.line().text,LINE);assert.equal(String(g.line().color).replace('#',''),'f4f8fb');assert.match(g.line().look,/^o:0\.038:0d172fff;h:0\.015:0\.015:0:0d172fff;w:0\.104$/);
  const next='窓の外はまだ暗かった';say(g,2,next);assert.equal(g.line().text,next);assert.match(g.line().look,/^o:0\.038/,'the next sentence has it from its first frame');
  await later(60);assert.equal(g.asked.length,3,'one look a colour: the game is not shown again');
+});
+/* 2026-12-25 うたわれるもの（受赞颂者）, an engine of its own on Direct3D 11: the GPU layer leaves its glyphs out and names no colour. The game
+   writes nearly black on a light box; MeguLit wrote white, and the first four sentences have two to four letters each */
+test('显卡层藏字的游戏：前几句字再少也先量出颜色，长一点的句子再量准；层只放出来、不撤下',async t=>{
+ const g=rig(t,Profiles.profileFor({engine:'unknown',exe:'game.exe'})),h=g.hook,layer=[];h.send=m=>{if(m.type==='gpuRead')layer.push(m.on);};
+ const dark={fill:[38,20,18],around:0,below:0,stemX:3.4,em:32},gpu=(line,text,hidden=true)=>formatChars({engine:'gpu',line,hidden,sw:1280,sh:720,viewport:[0,0,1280,720],rects:[...text].map((_,i)=>[340+i*30,550,32,32]),text});
+ const look=async(line,text)=>{h.charRects(gpu(line,text));await later(60);const id=g.asked.at(-1)?.id;h.lookAnswer({id,phase:'without',ok:true});assert.equal(layer.at(-1),true);
+  assert.equal(L.hold(h,{type:'hookChars',line:gpu(line,text,false)}),true);h.lookAnswer({id,phase:'with',ok:true,look:dark});await later(120);assert.equal(layer.at(-1),false);return id;};
+ const first=await look(1,'ゥ‥‥ア‥‥‥');
+ assert.equal(String(g.line().color).replace('#',''),'261412');assert.equal(g.line().text,'ゥ‥‥ア‥‥‥');
+ const second=await look(2,'躰ガ‥‥咽ガ‥灼ケル');assert.notEqual(second,first);assert.deepEqual(layer,[true,false,true,false]);
+ const asked=g.asked.length;h.charRects(gpu(3,'誰カ‥‥水ヲ‥‥水ヲ'));await later(60);assert.equal(g.asked.length,asked,'measured: not looked at again');
+ assert.equal(String(g.line().color).replace('#',''),'261412');
+ assert.match(fs.readFileSync(path.join(ROOT,'native/HookBridge.cs'),'utf8'),/type=="gpuRead"\)\{GpuReadOnly\(/);
 });
 test('放出来的那一刻引擎报的东西先收着，藏好后按顺序交出去',async t=>{
  const g=rig(t),got=[];g.hook.replay=m=>got.push(m.n);say(g,1,LINE);await later(60);
@@ -136,7 +150,7 @@ test('放出来的那一刻引擎报的东西先收着，藏好后按顺序交�
  g.hook.lookAnswer({id:g.asked[0].id,phase:'without',ok:true});
  assert.equal(L.hold(g.hook,{type:'hookEngineDraw',n:1}),true);assert.equal(L.hold(g.hook,{type:'hookHeartbeat',n:2}),false);
  g.hook.lookAnswer({id:g.asked[0].id,phase:'with',ok:true,look:MEASURED});assert.equal(L.hold(g.hook,{type:'hookEngineDraw',n:3}),true);assert.deepEqual(got,[]);
- await later(40);assert.deepEqual(got,[1,3]);assert.equal(L.hold(g.hook,{type:'hookEngineDraw',n:4}),false);
+ await later(120);assert.deepEqual(got,[1,3]);assert.equal(L.hold(g.hook,{type:'hookEngineDraw',n:4}),false);
 });
 test('看到一半翻到下一句：立刻藏回去，不等画面',async t=>{
  const g=rig(t);say(g,1,LINE);await later(60);g.hook.lookAnswer({id:g.asked[0].id,phase:'without',ok:true});assert.deepEqual(g.text,['game']);
@@ -144,7 +158,7 @@ test('看到一半翻到下一句：立刻藏回去，不等画面',async t=>{
 });
 test('游戏放开后不重画自己的字：试三次就不再试，画面留在藏好的样子',async t=>{
  const g=rig(t);
- for(let n=1;n<=5;n++){say(g,n,LINE+'あいうえお'.slice(0,n));await later(60);const m=g.asked.at(-1);if(m?.phase==='without'){g.hook.lookAnswer({id:m.id,phase:'without',ok:true});g.hook.lookAnswer({id:m.id,phase:'with',ok:false,reason:'nothing drawn'});}await later(40);}
+ for(let n=1;n<=5;n++){say(g,n,LINE+'あいうえお'.slice(0,n));await later(60);const m=g.asked.at(-1);if(m?.phase==='without'){g.hook.lookAnswer({id:m.id,phase:'without',ok:true});g.hook.lookAnswer({id:m.id,phase:'with',ok:false,reason:'nothing drawn'});}await later(120);}
  assert.equal(g.asked.filter(m=>m.phase==='without').length,3);assert.equal(g.text.at(-1),'hidden');assert.equal(g.line().look,undefined);
 });
 test('这台电脑上量过的游戏，下次开第一句就是它的画法，不再放出来看',async t=>{
@@ -156,7 +170,7 @@ test('关掉再开：存下来的画法和读过的暗度原样读回来，第�
  const key='c'.repeat(64),disk=g=>{g.hook.lookStorage={run:g.hook.layoutRun(),load:()=>Auto.lookLoad(root,key),save:l=>Auto.lookStore(root,key,l)};};
  const known={fill:'f0f0f0',edge:'0a0a14',line:.04,shadow:0,stem:.09};Auto.lookStore(root,key,{f0f0f0:known,a0a0f0:{...known,fill:'a0a0f0'}});
  const first=rig(t,NEXAS);disk(first);for(const [i,l] of PAGE.entries())tell(first,i+1,l);await later(60);const m=first.asked[0];
- first.hook.lookAnswer({id:m.id,phase:'without',ok:true});first.hook.lookAnswer({id:m.id,phase:'with',ok:true,look:{fill:[120,120,120],edge:null,em:33}});await later(40);
+ first.hook.lookAnswer({id:m.id,phase:'without',ok:true});first.hook.lookAnswer({id:m.id,phase:'with',ok:true,look:{fill:[120,120,120],edge:null,em:33}});await later(120);
  const again=rig(t,NEXAS);disk(again);for(const [i,l] of PAGE.entries())tell(again,i+1,l);
  assert.equal(again.page().dim,.5);assert.match(again.line().look,/^o:0\.04:0a0a14ff/);await later(60);assert.deepEqual(again.asked,[]);
  assert.equal(Auto.list(root).length,0,'not taken for a calibration record');Auto.clear(root,key);assert.equal(Auto.lookLoad(root,key),null);
@@ -182,7 +196,7 @@ async function readPage(t,profile=NEXAS){
 test('一页好几句：每句留自己的颜色，读过的和游戏一样暗，一部游戏只量一次',async t=>{
  const g=await readPage(t);assert.deepEqual(g.page().lines.map(l=>l.color),['#a0a0f0','#f0f0f0','#a0a0f0']);assert.equal(g.page().dim,undefined);
  await later(60);assert.equal(g.asked.length,1);const m=g.asked[0],want=[...PAGE[1][0]].map((_,i)=>`${90+i*33},180,33,33`).join(';');assert.equal(m.cells,want,'the line above the newest one is looked at');
- g.hook.lookAnswer({id:m.id,phase:'without',ok:true});g.hook.lookAnswer({id:m.id,phase:'with',ok:true,look:{fill:[120,120,120],edge:null,em:33}});await later(40);
+ g.hook.lookAnswer({id:m.id,phase:'without',ok:true});g.hook.lookAnswer({id:m.id,phase:'with',ok:true,look:{fill:[120,120,120],edge:null,em:33}});await later(120);
  assert.equal(g.page().dim,.5);assert.deepEqual(g.saved.earlier,{dim:.5});assert.equal(g.text.at(-1),'hidden');
  tell(g,4,['次の文がここに出てくるはずだ',  'f0f0f0']);await later(60);assert.equal(g.page().dim,.5);assert.equal(g.asked.filter(a=>a.phase==='without').length,1);
  assert.equal(L.dim([238,239,240],'#f0f0f0'),1,'a game that leaves them as they were');

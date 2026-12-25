@@ -14,13 +14,15 @@
    on an earlier line of the page, once a game (page.lineColors), and goes to the reader as one share for all of them. What the engine reports while the text is let through waits and is taken in order afterwards. */
 const Profiles = require('./profiles/index.cjs');
 const {toClient} = require('./text-paths.cjs');
-const STANDS_MS = 900, REHIDE_MS = 260, OVER_MS = 60, ANSWER_MS = 3000, TRIES = 3, MOST = 6, LETTERS = 5;
+const STANDS_MS = 900, REHIDE_MS = 260, OVER_MS = 60, ANSWER_MS = 3000, TRIES = 3, MOST = 6, LETTERS = 5, FEW = 2;
 /* a colour the line's record names and the one on the picture are the same one up to here (rgb, summed): letters are smoothed. A game that
    lays a run of colours or a shade over the named one is farther off, and its lines take what the picture shows */
 const SAME = 30, APART = 120;
 /* shares of the font size: an outline or a shadow thinner than this is the smoothing of the letters */
 const THIN = .012;
-const REPORTS = new Set(['hookEngineDraw', 'hookChars', 'hookEngineText', 'hookEngineLine', 'hookPage', 'hookDialog', 'hookPageLine']);
+const REPORTS = new Set(['hookEngineDraw', 'hookChars', 'hookEngineText', 'hookEngineLine', 'hookPage', 'hookDialog', 'hookPageLine', 'hookGpuBox']);
+/* the GPU layer says that it shows the line: that is this look, no news */
+const OWN = /^ToMe_CHARS engine=gpu .*?\bhidden=0 /;
 const rgb = c => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c || ''); return m ? m.slice(1).map(v => parseInt(v, 16)) : null; };
 const hex = v => v.map(n => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0')).join('');
 const far = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
@@ -85,7 +87,10 @@ function dim(fill, color) {
   const by = sum(fill) / sum(a); return by > .94 ? 1 : by < DIMMEST ? 0 : Math.round(by * 100) / 100;
 }
 function earlier(h) { const by = wanted(h) && state(h).looks[EARLIER]?.dim; return by > 0 && by < 1 ? by : 0; }
-const readable = text => (String(text).match(/[ぁ-ヺ一-鿿]/g) || []).length >= LETTERS;
+const readable = (text, letters = LETTERS) => (String(text).match(/[ぁ-ヺ一-鿿]/g) || []).length >= letters;
+/* A game whose engine names no colour can open on lines of a few letters (「ゥ‥‥ア‥‥‥」, 2026-12-25: its first four stood white on a light box
+   where the game writes nearly black). Until a longer line is measured such a one will do; it is not kept for the next start */
+const rough = (s, rec) => !rgb(rec.color) && !s.looks[keyOf(rec.color)] && readable(rec.text, FEW);
 /* a dialogue record on its way to the reader */
 function dress(h, rec) {
   if (!wanted(h) || rec.hidden !== true || !rec.text) return rec;
@@ -97,8 +102,8 @@ function seen(h, rec) {
   const s = state(h); if (s.busy) return;
   clearTimeout(s.timer); s.last = rec.hidden === true && !rec.typing && (!rec.look || NAMED.test(rec.look)) ? rec : null;
   if (!s.last || s.tries >= TRIES) return;
-  const known = s.looks[keyOf(rec.color)] || Object.keys(s.looks).length >= MOST;
-  if (known ? s.looks[EARLIER] || !h.earlierRow : !readable(rec.text)) return;
+  const look = s.looks[keyOf(rec.color)], known = look && !look.few || Object.keys(s.looks).length >= MOST;
+  if (known ? s.looks[EARLIER] || !h.earlierRow : !readable(rec.text) && !rough(s, rec)) return;
   s.timer = setTimeout(() => begin(h, s, rec, !!known), h.lookStandsMs ?? STANDS_MS); s.timer.unref?.();
 }
 const free = h => h.enabled === true && !h.preflight && !h.calibrating && !h.skipKey && !h.streamProbe && h.preferences?.hookHide !== false && h.preferences?.coverFrame !== true && h.ownTextFn?.() === true;
@@ -130,17 +135,17 @@ function answer(h, m) {
   }
   const read = m.ok ? decide(m.look, busy.rec.em > 0 ? busy.rec.em * busy.scale : m.look?.em) : null, look = read && sound(read, busy.rec.color, s.looks) ? read : null;
   h.trace?.('look: ' + (read ? (look ? '' : 'not the letters: ') + JSON.stringify(read) + ' for ' + keyOf(busy.rec.color) : 'nothing (' + (m.reason || 'unread') + ')'));
-  if (look) keep(h, s, keyOf(busy.rec.color), look);
+  if (look) keep(h, s, keyOf(busy.rec.color), readable(busy.rec.text) ? look : {...look, few: true});
   finish(h, s, !!look);
 }
-function keep(h, s, key, look) { s.looks = {...s.looks, [key]: look}; try { h.lookStorage?.save?.(s.looks); } catch {} }
+function keep(h, s, key, look) { s.looks = {...s.looks, [key]: look}; if (look.few) return; try { h.lookStorage?.save?.(s.looks); } catch {} }
 /* the reader's letters stand aside while the game's own stand there: both at once, one a little bolder than the other or a pixel beside it, is
    a line that swells for a moment (the frames of a cloud run, 2026-12-25). Readings and translation stay */
 function aside(h, on) { if ((h.lookIsAside === true) === on) return; h.lookIsAside = on; h.lookAside?.(on); }
 /* the game's text is let through, or left out again; the reader's own state does not change */
 function through(h, s, on) {
   if ((h.lookThrough === true) === on) return;
-  h.lookThrough = on; h.syncSourceHide(); h.syncEngineHide(); try { h.textPath?.hide?.(!on && h.enabled === true)?.catch?.(() => {}); } catch {}
+  h.lookThrough = on; h.syncSourceHide(); h.syncEngineHide(); /* the GPU layer goes on following the line and only leaves it in the picture */if (s.busy?.rec?.engine === 'gpu') h.send?.({type: 'gpuRead', on}); try { h.textPath?.hide?.(!on && h.enabled === true)?.catch?.(() => {}); } catch {}
 }
 function finish(h, s, found = false) {
   const {busy} = s; if (!busy || busy.phase === 'end') return;
@@ -162,7 +167,7 @@ function release(h, s, rec) {
 /* a report of the engine while its text is let through: kept (true) */
 function hold(h, m) {
   const s = h.glyphLook; if (!s?.busy || h.lookThrough !== true && s.busy.phase !== 'end' || !REPORTS.has(m?.type)) return false;
-  s.queue.push(m); return true;
+  if (!(m.type === 'hookChars' && OWN.test(m.line || ''))) s.queue.push(m); return true;
 }
 /* the next line came, or the game went: nothing is let through any more */
 function stop(h) {
