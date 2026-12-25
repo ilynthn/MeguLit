@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <shellapi.h>
 #include <tlhelp32.h>
+#include <iterator>
 #include <map>
 #include <vector>
 #include <string>
@@ -151,7 +152,9 @@ static int Hold(int argc, wchar_t **argv) {
  std::vector<Starting> starting; bool held = false;
  const ULONGLONG from = GetTickCount64(), until = from + 1000ull * wcstoul(argv[1], NULL, 10);
  for (; GetTickCount64() < until; Sleep(starting.empty() ? GetTickCount64() - from < 5000 ? 4 : 15 : 2)) {
-  for (DWORD pid : watch.look(Processes(), read)) {
+  const std::vector<HoldWatch::Process> now = Processes();
+  for (auto l = late.begin(); l != late.end();) { bool there = now.empty(); for (const HoldWatch::Process &p : now) there |= p.pid == l->first; l = there ? std::next(l) : late.erase(l); } // its number may come again
+  for (DWORD pid : watch.look(now, read)) {
    HANDLE game = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ | SYNCHRONIZE, FALSE, pid);
    BOOL wowGame = FALSE, wowSelf = FALSE; if (game) { IsWow64Process(game, &wowGame); IsWow64Process(GetCurrentProcess(), &wowSelf); }
    if (!game || wowGame != wowSelf) { if (game) CloseHandle(game); printf("%lu failed\n", pid); fflush(stdout); continue; }
