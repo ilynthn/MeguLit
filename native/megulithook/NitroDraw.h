@@ -16,6 +16,7 @@
 // Opt-in: nothing is hooked until MeguLit's control file %TEMP%\MeguLit\draw\<pid>.txt says roles=1 (draw.roles) or
 // srcHide=<mask>. system.dll is loaded by the game after it starts; it is looked for every 2 s until it is there. x86 only.
 #pragma once
+#include "ControlWait.h"
 #ifndef _WIN64
 #include <windows.h>
 #include <cstdio>
@@ -205,7 +206,7 @@ static void Refresh() {
   if (!Observing && Installed) Drain(true);
 }
 static DWORD WINAPI Watch(void *) {
-  DWORD last = GetTickCount() - 2000; int looks = 0;
+  DWORD last = GetTickCount() - 2000; int looks = 0; ControlWait::Poll file;
   for (;;) {
     DWORD now = GetTickCount();
     if (!Found) {
@@ -215,10 +216,10 @@ static DWORD WINAPI Watch(void *) {
         if (Missing || (!f && ++looks >= 30)) return 0;
         if (f) InterlockedExchange(&Found, 1);
       }
-    } else if (now - last >= (DWORD)(Installed ? 250 : 2000)) { Refresh(); last = now; }
+    } else if (file.due(Installed ? 250 : 2000)) Refresh();
     if (Observing) Drain(false);
     SayHit();
-    Sleep(Observing ? 50 : 250);
+    ControlWait::Pause(Observing ? 50 : 250);
   }
 }
 // enginecontrol.cpp checkengine, every game: a game without system.dll costs a GetModuleHandle every 2 s for a minute

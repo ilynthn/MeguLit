@@ -29,6 +29,7 @@
 // instruction carries, which LunaHook's own System42 hook reads on the game's thread (MeguLitVmMessage, texthook.cc).
 // Opt-in: nothing is hooked until the control file %TEMP%\MeguLit\draw\<pid>.txt says aliceText=1 and names the libraries.
 #pragma once
+#include "ControlWait.h"
 #ifndef _WIN64
 #include <windows.h>
 #include <tlhelp32.h>
@@ -2014,13 +2015,11 @@ namespace AliceDraw
   static bool Asked(Control &c) { return host_connected && LoadControl(c) && c.on && Welcome(c); }
   static DWORD WINAPI Watch(void *)
   {
-    DWORD last = GetTickCount() - 250;
+    ControlWait::Poll file;
     for (;;)
     {
-      const DWORD now = GetTickCount();
-      if (now - last >= 250)
+      if (file.due(250))
       {
-        last = now;
         Control c;
         const bool asked = Asked(c);
         const bool on = asked && (c.lib[K_PARTS].set && c.lib[K_LOG].set ? Install(c) : c.lib[K_SACT].set ? Sact::Install(c) : c.lib[K_CHARS].set ? Chars::Install(c) : c.lib[K_VIEW].set ? View::Install(c) : c.lib[K_SPRITE].set ? Stoat::Install(c) : c.lib[K_GDI].set && Gdi::Install(c));
@@ -2033,7 +2032,7 @@ namespace AliceDraw
         View::Tick();
       }
       if (Installed) Drain();
-      Sleep(On ? 30 : 250);
+      ControlWait::Pause(On ? 30 : 250);
     }
   }
   // enginecontrol.cpp checkengine: only a game that has System4's start file or script, or a System 3.x scenario archive, beside its

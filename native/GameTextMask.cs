@@ -790,19 +790,20 @@ public sealed class GameTextMask : IDisposable {
     //   hold    the line has gone, its picture stays;
     //   start   the next line, still hidden: the picture without text beside the kept one, inside the kept line's cells;
     //   ground  how bright it is under a line that stands there hidden.
-    byte[] LookLine;Size LookSize;bool LookFound;volatile int LookEpoch;
+    byte[] LookLine;Size LookSize;bool LookFound,LookScreen;volatile int LookEpoch;
     // Every turn of the page has its own frames (CaptureSchedule), and this goes on over it: the line is watched until it leaves. Never a print of the
     // window: a DirectX game shows an extra black frame for each (2026-12-25, S60: one before and one after its first line).
-    static byte[] LookPicture(IntPtr target,int width,int height,Rectangle region,bool flat){
-        var turns=CaptureSchedule.For(target);using(var client=new Bitmap(width,height,PixelFormat.Format24bppRgb)){
-            if(!turns.Run(CaptureSchedule.Use.Layout,()=>GameCapture.LookFrame(target,client,flat),group:new CaptureSchedule.FrameGroup(turns.Epoch,1)))return null;
+    byte[] LookPicture(IntPtr target,int width,int height,Rectangle region,bool flat){
+        bool screen=false;var turns=CaptureSchedule.For(target);using(var client=new Bitmap(width,height,PixelFormat.Format24bppRgb)){
+            if(!turns.Run(CaptureSchedule.Use.Layout,()=>GameCapture.LookFrame(target,client,flat,out screen),group:new CaptureSchedule.FrameGroup(turns.Epoch,1)))return null;
+            if(screen)LookScreen=true;
             using(var part=client.Clone(region,PixelFormat.Format32bppArgb))return Bytes(part);
         }
     }
     public void Look(string id,string phase,List<Rectangle> cells,List<Rectangle> earlier,int told,IntPtr target){
         int epoch=++LookEpoch,width=LastWidth,height=LastHeight;
         if(phase=="end"){LookLine=null;if(!LayoutOn&&!LayoutBusy)LayoutEnd();return;}
-        if(phase=="hold")return;
+        if(phase=="hold")return;if(phase=="keep"||phase=="with")LookScreen=false;
         if(target==IntPtr.Zero||width<64||height<64||LayoutOn){Emit(new{type="glyphLook",id=id,phase=phase,ok=false,reason=LayoutOn?"calibrating":"no window"});return;}
         new System.Threading.Thread(delegate(){
             string reason="no picture";object found=null;int[] read=null;bool ok=false;var size=new Size(width,height);var clock=System.Diagnostics.Stopwatch.StartNew();
@@ -812,13 +813,15 @@ public sealed class GameTextMask : IDisposable {
                 if(phase=="keep"){var px=take(false);if(px!=null&&epoch==LookEpoch){LookLine=px;LookSize=size;LookFound=true;ok=true;}}
                 else if(phase=="ground"){var px=take(true);if(px!=null){found=new{ground=GlyphLook.Ground(px,width,height,cells)};ok=true;}}
                 else if(phase=="start"){
+                    // off the screen: the reader's readings stand round the rows and its translation can lie on the second one
+                    int all=cells.Count;if(LookScreen)cells=GlyphLook.FirstRow(cells);
                     var line=LookLine;if(line==null||LookSize!=size)reason="no line kept";
-                    else while(!ok&&epoch==LookEpoch&&clock.ElapsedMilliseconds<300){
+                    else while(!ok&&epoch==LookEpoch&&clock.ElapsedMilliseconds<(reason=="no picture"?500:300)){ // the first picture of a window can take its time
                         var px=take(true);if(px==null){System.Threading.Thread.Sleep(20);continue;}
-                        if(read==null&&earlier.Count>0&&GlyphLook.Same(px,line,width,height,earlier)){var old=GlyphLook.Read(px,line,width,height,earlier,-1);if(old!=null)read=old.Fill;}
-                        if(!GlyphLook.Same(px,line,width,height,cells)){reason="another scene";if(LookFound)break;System.Threading.Thread.Sleep(30);continue;} // a picture from before the first line: nobody said a line was on it
-                        var look=GlyphLook.Read(px,line,width,height,cells,told);if(look==null){reason="no text";System.Threading.Thread.Sleep(30);continue;}
-                        ok=true;found=new{fill=look.Fill,top=look.Top,bottom=look.Bottom,edge=look.Edge,around=look.Around,below=look.Below,stemX=look.StemX,stemY=look.StemY,em=look.Em,ground=look.Ground,inks=look.Inks,changed=look.Changed,filled=look.Filled};
+                        if(read==null&&earlier.Count>0&&GlyphLook.Same(px,line,width,height,earlier,LookScreen)){var old=GlyphLook.Read(px,line,width,height,earlier,-1,LookScreen);if(old!=null)read=old.Fill;}
+                        if(!GlyphLook.Same(px,line,width,height,cells,LookScreen)){reason="another scene";if(LookFound)break;System.Threading.Thread.Sleep(30);continue;} // a picture from before the first line: nobody said a line was on it
+                        var look=GlyphLook.Read(px,line,width,height,cells,told,LookScreen);if(look==null){reason="no text";System.Threading.Thread.Sleep(30);continue;}
+                        ok=true;found=new{fill=look.Fill,top=look.Top,bottom=look.Bottom,edge=look.Edge,around=look.Around,below=look.Below,stemX=look.StemX,stemY=look.StemY,em=look.Em,ground=look.Ground,inks=GlyphLook.Fill(look.Inks,all),changed=look.Changed,filled=look.Filled};
                     }
                 }
                 else if(phase=="with"&&cells.Count>0){
@@ -838,10 +841,11 @@ public sealed class GameTextMask : IDisposable {
                     }
                     if(all!=null&&epoch==LookEpoch){
                         LookLine=all;LookSize=size;LookFound=false;Emit(new{type="glyphLook",id=id,phase=phase,ok=true});
-                        for(int turn=1;epoch==LookEpoch&&letters!=null;turn++){
+                        int dark=0;for(int turn=1;epoch==LookEpoch&&letters!=null;turn++){
                             // a long line goes on being typed after its first row: twice a second the kept picture is the newest one with that row unchanged
                             System.Threading.Thread.Sleep(50);bool renew=turn%10==0;var now=LookPicture(target,width,height,renew?whole:part,true);if(now==null)continue;
                             if(renew){var px=now;now=CoverCrop(px,width,part);if(epoch==LookEpoch&&GlyphLook.Still(was,now,pw,ph,at))LookLine=px;}
+                            if(dark<4&&GlyphLook.Blackout(was,now,letters)){dark++;continue;}dark=0;
                             if(epoch==LookEpoch&&GlyphLook.Left(was,now,letters)){Emit(new{type="glyphLook",id=id,phase="left",ok=true});break;}
                         }
                         return;

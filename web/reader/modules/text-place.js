@@ -82,8 +82,9 @@
     'body.megulit-place-game-drawn.megulit-anchored .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line),body.megulit-place-game-drawn.megulit-placed .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line){visibility:hidden!important}',
     'body.megulit-place-game-drawn.megulit-game-line-brief .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line){visibility:hidden!important}',
     /* the game's own text stands there while its look is measured (core/glyph-look.cjs aside): our letters are gone for that moment, the
-       readings (a base's ::before), the translation and everything one can click stay where they are */
-    'body.megulit-look-aside .megulit-hook-reader .sentence-text .char-token,body.megulit-look-aside .megulit-hook-reader .megulit-old-line:not(:has(.char-token)),body.megulit-look-aside .megulit-place-extra>span{opacity:0!important;transition:none!important}',
+       readings (a base's ::before), the translation and everything one can click stay where they are. The first rows of a game stand in the
+       window of the page itself, before there is a sentence of the hook's (2026-12-25, S48: they lay over the game's own for half a second) */
+    'body.megulit-look-aside .sentence-window .sentence-text .char-token,body.megulit-look-aside .sentence-window .megulit-old-line:not(:has(.char-token)),body.megulit-look-aside .megulit-place-extra>span{opacity:0!important;transition:none!important}',
     'body.megulit-place-game-drawn .sentence-window.megulit-hook-reader .megulit-cn-row{visibility:visible!important}',
     /* not while the game's text is learned from its picture (host-surface.css megulit-game-draws): nobody knows yet where that text is,
        and the translation stood across it (あやかしびと（妖人） trial, 2026-12-24) */

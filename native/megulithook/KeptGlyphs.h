@@ -447,7 +447,7 @@ static bool Tick(DWORD now) { // true: the page is to be turned
   Away = 0; Page.tick(now); return Paper.off != (Hide != 0);
 }
 static DWORD WINAPI Watch(void *) {
-  DWORD looked = 0; bool asked = false, rested = false;
+  ControlWait::Poll file; bool asked = false, rested = false;
   for (;; Sleep(Paste ? 15 : 100)) {
     if (!Paste && !Closed && EngineBody::Others(Name)) Failed("another layer has the dialogue");
     if (Closed) { if (!Paste) Rest(); if (Paper.off && !Cells.empty()) { __try { Turn(); } __except (EXCEPTION_EXECUTE_HANDLER) {} } return 0; }
@@ -460,7 +460,7 @@ static DWORD WINAPI Watch(void *) {
     if (!rested) { rested = true; Rest(); }
     if (host_connected && !InterlockedExchange(&Named, 1)) Msg::Log("ToMe_DRAWRUN engine=%s found", Name);
     EngineBody::Ready(Name, true);
-    const DWORD now = GetTickCount(); if (now - looked >= 100) { looked = now; asked = EngineBody::Control(); }
+    const DWORD now = GetTickCount(); if (file.due(100)) asked = EngineBody::Control();
     asked = asked && host_connected; // MeguLit was closed or killed: the line is given back at this look, not at the next one of the file
     if (InterlockedExchange(&Hide, asked) != (LONG)asked && asked) { MeguLitGdiHide::EngineHides = true; Msg::Log("MeguLit_SRCHIDE hit engine=%s stream=%llx:%llx:%llx n=1", Name, (unsigned long long)Tp.addr, (unsigned long long)Tp.ctx, (unsigned long long)Tp.ctx2); }
     if (Tick(now)) EngineBody::OnGameThread(Thread, Turn);

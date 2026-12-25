@@ -143,7 +143,7 @@ static bool Locate() { __try { Hit = QlieText::Find(CodePattern::Loaded()); } __
 static DWORD WINAPI Watch(void *) {
   for (;; Sleep(Installed ? 30 : 100)) {
     if (host_connected && !InterlockedExchange(&Named, 1)) Msg::Log("ToMe_DRAWRUN engine=qlie found");
-    static DWORD looked = 0; const DWORD now = GetTickCount(); static bool asked = false; if (now - looked >= 100) { looked = now; asked = EngineBody::Control(); if (asked) Recollect(); }
+    static ControlWait::Poll file; const DWORD now = GetTickCount(); static bool asked = false; if (file.due(100)) { asked = EngineBody::Control(); if (asked) Recollect(); }
     if (asked && !Installed) {
       if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=qlie body off: hook failed"); return 0; }
       Installed = true; BodyStream::Open(); Msg::Log("ToMe_DRAWRUN engine=qlie body on: add %x text %x picture %x", Hit.add, Hit.text, Hit.quad);

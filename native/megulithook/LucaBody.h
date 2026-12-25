@@ -78,7 +78,7 @@ static bool Install() {
 static DWORD WINAPI Watch(void *) {
   // Steam's wrapper puts the code in place only once the program begins
   const char *why; for (int i = 0; !LocateSafe(&why); i++) { if (!why) return 0; if (i > 20) { Msg::Log("ToMe_DRAWRUN engine=luca body off: %s", why); return 0; } Sleep(500); }
-  for (;; Sleep(100)) {
+  for (;; ControlWait::Pause(100)) {
     if (host_connected && !InterlockedExchange(&Named, 1)) Msg::Log("ToMe_DRAWRUN engine=luca found");
     const bool asked = EngineBody::Control();
     if (asked && !Installed) {

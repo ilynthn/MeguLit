@@ -210,7 +210,7 @@ static void Look() {
   Seen = on; if (on) Tell(GetTickCount()); else Page.gone();
 }
 static DWORD WINAPI Watch(void *) {
-  for (bool owed = false;; Sleep(100)) {
+  for (bool owed = false;; ControlWait::Pause(100)) {
     const bool asked = EngineBody::Control();
     if (asked && !Installed) {
       if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=ddsystem body off: hook failed"); return 0; }

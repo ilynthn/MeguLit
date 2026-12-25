@@ -43,7 +43,7 @@ test('两张画面里量出填充色、描边、投影和笔画粗细',{skip:!wi
 
 /* 量的是两个时刻：中间换了一句，别的东西可能也变了；字什么时候来齐、什么时候走，也从画面上看 */
 test('两个时刻的画面：只有字不一样才拿来比；字来了、停稳了、走了都认得出',{skip:!windows&&'needs the .NET Framework compiler'},t=>{
- const p=replay(t).pair;assert.deepEqual(p,{same:true,otherScene:false,otherBox:false,still:true,typing:false,stays:false,left:true,typedOver:true,boxToo:true,empty:true});
+ const p=replay(t).pair;assert.deepEqual(p,{down:true/* S45: a line from top to bottom was "another scene" every time */,same:true,tight:true,otherScene:false,otherBox:false,still:true,typing:false,stays:false,left:true,blackout:true/* S60: one black frame of the game's own is no line that left; on a black ground an empty page is */,typedOver:true,boxToo:true,empty:true});
 });
 test('游戏要的字体这台电脑没有：问 Windows 给了哪一个，阅读层跟着用那一个',{skip:!windows&&'needs the .NET Framework compiler'},t=>{
  const c=replay(t),F=require('../core/engine-font.cjs');
@@ -220,6 +220,25 @@ test('翻得很快，画面还没站稳就到下一句：立刻藏回去；后�
  const g=rig(t);say(g,1,LINE);g.hook.emitSource(NEXT,'live');assert.deepEqual(g.text,['ours aside','game','hidden']);assert.equal(g.hook.lookThrough,false);
  await later(90);assert.equal(g.text.at(-1),'ours');
 });
+/* 云端录屏 S51 S53 S54：玩家往下点，游戏先清掉第一句、写好第二句，桥才说「走了」；收着的回报再交出来时，走掉的那一句被当成新的一句，
+   量完画在游戏自己的第二句上，一直叠着 */
+const row=(g,line,text,hidden=true)=>g.hook.charRects(formatChars({engine:'softpal',line,hidden,sw:1280,sh:720,viewport:[0,0,0,0],rects:[...text].map((_,i)=>[200+i*26,534,26,26]),text}));
+test('走掉的那一句晚到的回报不算新的一句：不拿来比，也不画回屏幕上；下一句藏好的才是我们的',async t=>{
+ const g=rig(t),told=()=>g.sent.filter(m=>m.type==='textPlace'&&m.text===LINE&&m.look).length;row(g,1,LINE);stands(g);
+ row(g,1,LINE);assert.equal(g.asked.at(-1).phase,'hold','the line that left is not the next one');row(g,1,'',false);row(g,2,NEXT,false);await later(80);
+ assert.equal(g.asked.at(-1).phase,'hold');assert.equal(told(),0);
+ row(g,3,'もう一度だけ眠ろうとした');compared(g,MEASURED);assert.equal(g.first.at(-1).text,'もう一度だけ眠ろうとした');assert.match(g.first.at(-1).look,/^o:0\.038/);assert.equal(told(),0,'and is not painted again');
+});
+/* 云端录屏 S28：原文放着的时候引擎从文本流里读走了下一句，读到的是写回去的空白，那一句谁也没画，阅读层画在上一句的旧位置上 */
+test('原文放着的时候，引擎读走的下一句是原样的，不写回空白；藏回去之前就恢复',async t=>{
+ const g=rig(t),told=[];g.hook.send=m=>{if(m.type==='lineStays')told.push(m.on);};g.hook.syncEngineHide=()=>told.push(g.hook.lookThrough===true?'game':'hidden');row(g,1,LINE);assert.deepEqual(told,[true,'game']);
+ stands(g);assert.deepEqual(told,[true,'game',false,'hidden']);
+});
+test('比画面的时候玩家已经翻过去：不把走掉的一句画回来，同一张留着给下一句用，不再放原文',async t=>{
+ const g=rig(t),of=text=>g.sent.filter(m=>m.type==='textPlace'&&m.text===text).length;row(g,1,LINE);stands(g);row(g,2,NEXT);assert.equal(g.asked.at(-1).phase,'start');row(g,2,'',false);const n=of(NEXT);
+ compared(g,MEASURED);assert.equal(of(NEXT),n,'a line that is gone is not painted');row(g,3,'もう一度だけ眠ろうとした');assert.match(g.line().look,/^o:0\.038/);assert.equal(g.asked.filter(m=>m.phase==='with').length,1);
+ const fast=rig(t);row(fast,1,LINE);stands(fast);row(fast,2,NEXT);row(fast,3,'もう一度だけ眠ろうとした');assert.equal(fast.asked.at(-1).phase,'start');compared(fast,MEASURED);assert.equal(fast.asked.filter(m=>m.phase==='with').length,1);assert.match(fast.first.at(-1).look,/^o:0\.038/);
+});
 test('游戏放开后不重画自己的字：换回我们的，这一次运行不再放；引擎文件写明放不出来的一次都不放',async t=>{
  const g=rig(t);say(g,1,LINE);g.hook.lookAnswer({id:g.asked[0].id,phase:'with',ok:false,reason:'no text'});assert.deepEqual(g.text,['ours aside','game','hidden','ours']);await later(30);
  for(let n=2;n<=5;n++){say(g,n,LINE+'あいうえお'.slice(0,n));await later(30);}assert.equal(g.asked.filter(m=>m.phase==='with').length,1);assert.equal(g.text.length,4);assert.equal(g.line().look,undefined);
@@ -269,6 +288,32 @@ test('一页好几句：每句留自己的颜色，读过的和游戏一样暗�
  assert.equal(g.page().dim,.5);assert.deepEqual(g.saved.earlier,{dim:.5});assert.equal(g.text.at(-1),'ours');
  const asked=g.asked.length;tell(g,6,['次の次の文もここに出るのだった','f0f0f0']);await later(60);assert.equal(g.page().dim,.5);assert.equal(g.asked.length,asked);
  assert.equal(L.dim([238,239,240],'#f0f0f0'),1,'a game that leaves them as they were');
+});
+/* S60：学习模式关掉再开，游戏把整页重报一遍。以前拿着关之前那张旧图去比，对不上又把这一句放回给游戏，1.8 秒后只有第一行、没有注音 */
+test('学习模式关掉再开：关之前留的图和没看完的事都不带过来，重报的整页第一眼就全是我们的',async t=>{
+ const g=await readPage(t);await later(60);tell(g,4,MORE_PAGE[0]);assert.equal(g.text.at(-1),'game');stands(g);
+ g.hook.preferences={...g.hook.preferences,hookHide:false};L.ready(g.hook);assert.equal(g.hook.lookIsAside===true,false);assert.equal(g.hook.lookThrough===true,false);assert.equal(g.asked.at(-1).phase,'end');
+ g.hook.preferences={...g.hook.preferences,hookHide:true};L.ready(g.hook);const asked=g.asked.length,shown=g.text.length;
+ for(const [i,l] of [...PAGE,MORE_PAGE[0]].entries())tell(g,i+5,l);assert.equal(g.asked.length,asked);assert.equal(g.text.length,shown,'no letter steps aside, and the game\'s are not let through');
+});
+test('只是想再看一眼的那一句没比成：画法早就知道，直接是我们的，不在句子中间再放原文',async t=>{
+ const g=await readPage(t);await later(60);tell(g,4,MORE_PAGE[0]);stands(g);tell(g,5,MORE_PAGE[1]);compared(g,null);assert.equal(g.text.at(-1),'ours');assert.equal(g.asked.at(-1).phase,'end');
+});
+test('玩家一按就藏回去，不等画面上看出那句走了：下一句从第一个字起就不是游戏画的；还在打字时按的只是把这句放完',async t=>{
+ const g=rig(t),hurried=[];g.hook.engineDraw={setHiding(){},hurry:()=>hurried.push(g.text.at(-1))};g.hook.lookTypesMs=60;
+ L.pressed(g.hook);say(g,1,LINE);L.pressed(g.hook);assert.equal(g.text.at(-1),'game','before it stands nothing is known of it');
+ g.hook.lookAnswer({id:g.asked.at(-1).id,phase:'with',ok:true});g.hook.glyphLook.last={...g.hook.glyphLook.last,typing:true};L.pressed(g.hook);assert.equal(g.text.at(-1),'game');
+ g.hook.glyphLook.last={...g.hook.glyphLook.last,typing:false};L.pressed(g.hook);assert.equal(g.text.at(-1),'hidden');assert.equal(g.asked.at(-1).phase,'hold');assert.deepEqual(hurried,['game','hidden'],'written at once, both ways');
+ say(g,2,NEXT);compared(g,MEASURED);assert.equal(g.text.at(-1),'ours');
+});
+test('控制文件改了就马上写出去，不等攒够一批',()=>{
+ const {EngineDraw}=require('../core/engine-draw.cjs'),out=[],d=new EngineDraw({profile:UNSEEDED,hiding:true,transport:{write:c=>out.push(['later',c]),flush:c=>out.push(['now',c]),stop(){}}});
+ d.setHiding(false);d.hurry();assert.equal(out.at(-1)[0],'now');assert.equal(out.at(-1)[1],d.cfg);
+});
+test('原文放着的时候游戏把整页重画、从头再报一遍：不当成翻到了下一句',async t=>{
+ const g=await readPage(t);await later(60);tell(g,4,MORE_PAGE[0]);assert.equal(g.text.at(-1),'game');L.turn(g.hook,PAGE[0][0]);assert.equal(g.text.at(-1),'game','the line that stands there stays');
+ stands(g);const asked=g.asked.length;for(const [i,l] of PAGE.entries())tell(g,i+5,l);assert.equal(g.asked.length,asked,'the page told again is not the next line');
+ tell(g,9,MORE_PAGE[1]);assert.equal(g.asked.at(-1).phase,'start');
 });
 test('有种子的游戏：一页还是跟当前这句的颜色',async t=>{
  const g=await readPage(t,{...NEXAS,draw:{...NEXAS.draw,lookFromPicture:false},page:{...NEXAS.page,lineColors:Profiles.get(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'nexas'}),'page.lineColors',null)}});

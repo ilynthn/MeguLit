@@ -180,8 +180,9 @@ static void Look() {
 static void Turn() { Alone([] { if (Hide) Away(); else Whole(); return 0; }); } // on the game's thread
 static DWORD WINAPI Watch(void *) {
   bool owed = false;
-  for (int n = 0;; n++, Sleep(25)) {
-    if (n % 4 == 0) {
+  ControlWait::Poll file;
+  for (;; Sleep(25)) {
+    if (file.due(100)) {
       const bool asked = EngineBody::Control();
       if (asked && !Installed) {
         if (!Install()) { Msg::Log("ToMe_DRAWRUN engine=silky body off: hook failed"); return 0; }

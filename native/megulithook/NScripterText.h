@@ -31,6 +31,7 @@
 // hook (main.cc): the page is given back the same way, the next host gets the hooks again, and what it never heard of stays given
 // back until the page turns.
 #pragma once
+#include "ControlWait.h"
 #include "NScripterTextSig.h"
 #ifndef _WIN64
 #include "NScripterLog.h"
@@ -744,7 +745,7 @@ namespace NScripterText
       // the game from here on, the rest of it would stand in the game's picture until the page turns, also when the hide is on again
       if ((!body || !hide) && !Placed) { InterlockedExchange(&Hidden, 0); InterlockedExchange(&RubyHidden, 0); }
       InterlockedExchange(&Back, !(want && installed && hide));
-      Sleep(250);
+      ControlWait::Pause(250);
     }
   }
   inline void Start()

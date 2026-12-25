@@ -45,7 +45,7 @@ static bool Locate() {
 }
 static bool LocateSafe() { __try { return Locate(); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 static DWORD WINAPI Watch(void *) {
-  for (;; Sleep(100)) {
+  for (;; ControlWait::Pause(100)) {
     const bool asked = EngineBody::Control();
     // the library has no engine for a game like this until it runs (native/HookBridge.cs hookEnginePackage)
     if (host_connected && !InterlockedExchange(&Named, 1)) Msg::Log("ToMe_DRAWRUN engine=dxlib found");

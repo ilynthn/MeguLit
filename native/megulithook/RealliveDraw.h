@@ -296,11 +296,11 @@ static void FlushIdle() {
   LeaveCriticalSection(&Lock);
 }
 static DWORD WINAPI Watch(void *stop) {
-  DWORD last = GetTickCount() - 2000;
+  ControlWait::Poll file;
   for (;;) {
-    DWORD now = GetTickCount(); if (now - last >= (DWORD)(Installed || Window.ok ? 250 : 2000)) { EngineBody::Ready("reallive", Window.ok); RefreshControl(); last = now; if (Body.blank) EngineBody::OnGameThread(BodyThread, WipeSeh); if (!Body.owed.empty()) EngineBody::OnGameThread(BodyThread, DrawOwedSeh); } // not taken (the game is busy): owed until it is, or until its page is gone
+    if (file.due(Installed || Window.ok ? 250 : 2000)) { EngineBody::Ready("reallive", Window.ok); RefreshControl(); if (Body.blank) EngineBody::OnGameThread(BodyThread, WipeSeh); if (!Body.owed.empty()) EngineBody::OnGameThread(BodyThread, DrawOwedSeh); } // not taken (the game is busy): owed until it is, or until its page is gone
     if (Observing || Placing || Bodying) FlushIdle();
-    DWORD delay = Placing || Bodying ? 16 : Observing ? 50 : Installed || Window.ok ? 250 : 2000; if (stop) { if (WaitForSingleObject((HANDLE)stop, delay) == WAIT_OBJECT_0) return 0; } else Sleep(delay);
+    DWORD delay = Placing || Bodying ? 16 : Observing ? 50 : Installed || Window.ok ? 250 : 2000; if (ControlWait::Pause(delay, (HANDLE)stop)) return 0;
   }
 }
 // Reallive::attach_function calls this; never fails the engine. false: the routine is not in this build (RealliveMaxBody.h looks next). The image is read here, before LunaHook's own hook goes

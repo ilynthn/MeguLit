@@ -195,7 +195,7 @@ static std::string (*Remembered)() = [] { return EngineLearned::Find("lightvn");
 static DWORD WINAPI Watch(void *) {
   // the program is loaded before its graphics library
   for (int i = 0; !LocateSafe(); i++) { if (!*Why) return 0; if (std::strcmp(Why, "no screen") || i > 300) { Msg::Log("ToMe_DRAWRUN engine=lightvn body off: %s", Why); return 0; } Sleep(100); }
-  for (;; Sleep(100)) {
+  for (;; ControlWait::Pause(100)) {
     // the library may have no name for the engine of this game: its profile asks for this layer
     if (host_connected && !InterlockedExchange(&Named, 1)) Msg::Log("ToMe_DRAWRUN engine=lightvn found");
     const bool asked = EngineBody::Control();
