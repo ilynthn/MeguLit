@@ -15,8 +15,9 @@ async function readerPage(browser){
  return page;
 }
 const TOP=560,NAME=[60,522,90,28],CELL=28;
-/* the last two: the picture was read under a line whose speaker has a shorter name; the line has no picture of its own yet */
-for(const way of ['drawn by MeguLit','read off the picture','read off the picture under a shorter name','known before its own picture'])test('the readings of the first row stay under the name over it, '+way,{timeout:90000},async t=>{
+/* the last three: the picture was read under a line whose speaker has a shorter name; the line has no picture of its own yet; the next sentence's
+   picture came while this one stood */
+for(const way of ['drawn by MeguLit','read off the picture','read off the picture under a shorter name','known before its own picture','read off the picture, and gone from the next one while the sentence stands'])test('the readings of the first row stay under the name over it, '+way,{timeout:90000},async t=>{
  let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
  const profile=Profiles.profileFor({engine:'bgi',exe:'D:/g/Unknown.exe'});
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
@@ -25,9 +26,9 @@ for(const way of ['drawn by MeguLit','read off the picture','read off the pictur
   const sent=[],placement=new OverlayPlacement({send:m=>{if(/^textPlace/.test(m.type))sent.push(m);}});
   placement.profile=profile;placement.configure({},{bound:true,clientWidth:1280,clientHeight:720});placement.on=placement.hiding=true;
   placement.hook({type:'hookCharRects',engine:'bgi',line:1,hidden:true,sw:1280,sh:720,viewport:[0,0,0,0],text:TEXT,rects:[...TEXT].map((c,i)=>i<9?[60+i*CELL,TOP,CELL,CELL]:[60+(i-9)*CELL,TOP+48,CELL,CELL])});
-  const after=!named?null:way==='drawn by MeguLit'?{type:'textPlaceExtra',items:[{kind:'n',text:'水上由',rects:[0,1,2].map(i=>[NAME[0]+i*30,NAME[1],30,NAME[3]])}],client:[1280,720]}:way==='known before its own picture'?{type:'textPlaceDrawn',rects:null,over:[NAME],client:[1280,720]}:{type:'textPlaceDrawn',rects:[way==='read off the picture'?NAME:[0,NAME[1],50,NAME[3]]],plain:720,frame:0,client:[1280,720]};
+  const after=!named?null:way==='drawn by MeguLit'?{type:'textPlaceExtra',items:[{kind:'n',text:'水上由',rects:[0,1,2].map(i=>[NAME[0]+i*30,NAME[1],30,NAME[3]])}],client:[1280,720]}:way==='known before its own picture'?{type:'textPlaceDrawn',rects:null,over:[NAME],client:[1280,720]}:{type:'textPlaceDrawn',rects:[way!=='read off the picture under a shorter name'?NAME:[0,NAME[1],50,NAME[3]]],plain:720,frame:0,client:[1280,720]};
   const page=await readerPage(browser);
-  const seen=await page.evaluate(async({profile,sent,after,TEXT,WORDS})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const seen=await page.evaluate(async({profile,sent,after,gone,TEXT,WORDS})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
    const cut=new RegExp(Object.keys(WORDS).join('|')+'|.','gsu');
    b.localTokenize=async text=>text.match(cut).map(c=>({surface:c,reading:WORDS[c]||'',pos:'名詞',source:'SudachiDict Full'}));
    window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
@@ -38,13 +39,13 @@ for(const way of ['drawn by MeguLit','read off the picture','read off the pictur
    send({hookActive:true,hookSource:TEXT,hookSequence:1,hookSourceOrigin:'live',hookSourceEngine:'bgi',hookSourceLine:1});
    for(const m of sent)send(m);await wait(1500);
    /* the name is told once the line is up */
-   if(after){send(after);await wait(600);}
+   if(after){send(after);await wait(600);if(gone){send({...after,rects:[]});await wait(600);}}
    return Object.fromEntries([...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .megulit-ruby-base[data-megulit-reading]')].map(n=>{
     /* what is painted: the reading's ink, set flatter about the middle of its box where its row has little room */
     const s=getComputedStyle(n,'::before'),em=parseFloat(s.fontSize),flat=new DOMMatrix(s.transform).d,middle=n.getBoundingClientRect().top+parseFloat(s.top)-em/2;
     const c=document.createElement('canvas').getContext('2d');c.font=em+'px '+s.fontFamily;const m=c.measureText(WORDS[n.textContent]),base=(m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2;
     return [n.textContent,{size:em*flat,top:middle-(m.actualBoundingBoxAscent-base)*flat,bottom:middle+(m.actualBoundingBoxDescent+base)*flat,glyph:n.firstElementChild.getBoundingClientRect().top,cell:parseFloat(getComputedStyle(n.firstElementChild).fontSize)}];}));
-  },{profile,sent,after,TEXT,WORDS});
+  },{profile,sent,after,gone:/gone/.test(way),TEXT,WORDS});
   await page.close();return seen;
  };
  const plain=await look(false),seen=await look(true),told=JSON.stringify({plain,seen});t.diagnostic(told);
