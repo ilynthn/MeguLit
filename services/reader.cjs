@@ -279,7 +279,7 @@ class Reader{
   if(Object.keys(values).some(k=>g.preferences?.[k]!==values[k]))g.save({...g.preferences,...values});this.emit('reader-event',{type:'enginePreferences',values});
   this.gal.hooks?.trace?.('engine font '+JSON.stringify(choice.face)+(message.size?' '+message.size+'px':'')+(message.engine?' via '+message.engine:'')+(message.prerendered?' pfont='+message.prerendered:'')+' -> '+choice.key+' ('+choice.reason+')');return values;}
  engineFontFile(message){try{if(!this.fonts||!message?.path)return;const go=()=>{const added=this.fonts.addFile(String(message.path),message.kind==='mem'?'mem':'file');if(added?.length){this.fonts.note('registered',{found:(this.fonts.current?.fonts||[]).filter(f=>f.loaded==='mem'||f.loaded==='file').length});this.gal?.hooks?.trace?.('game font loaded from '+(message.kind==='mem'?'memory':'file')+': '+added.map(f=>f.family).join(', '));const seen=this.engineFontSeen;if(seen&&seen.pid===this.gamePid&&this.gal?.preferences?.japaneseFontSource!=='user')this.applyEngineFont(seen.message);}};
-  if(this.fonts.current?.status==='ready')go();else if(this.gamePid)this.fonts.detect(this.gamePid).then(go,()=>{});}catch{}}
+  if(this.fonts.current?.status==='ready'&&!this.fonts.running)go();else if(this.gamePid)this.fonts.detect(this.gamePid).then(go,()=>{});}catch{}}
  /* 2026-11-19 (user: "给我自动装上 校准的时候也要自动去换 手动点查找的时候也要自动去找"): one pass over every source of the
     game's font, run when a game is bound, after a calibration and on 重新查找游戏字体: (a) font files in the game folder,
     (b) fonts in its archives, and a pre-rendered dialogue font turned into an outline font (core/engine-font-scan.cjs),
