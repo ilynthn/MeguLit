@@ -339,13 +339,15 @@ const MOST=48;
    A message, a menu and a status line all come this way. A block is dialogue when the game's script prints it as a message, or
    when it starts in a window such a message was found in; only that is a line of the protocol, told as a sentence and, through
    windows(lines), hidden by the observer. A block whose rows are captions of the script's menus is reported as choices, left as
-   the game drew them. Anything else is neither hidden nor told. */
+   the game drew them. Anything else is neither hidden nor told.
+   typed(): what the game has drawn so far of a hidden block in such a window is told at once as `typing=1`, to be painted and never
+   read; the line itself, as ever, once the window has been still for `quiet` ms. */
 class AlicePage{
- constructor({emit,choices=()=>{},say=()=>{},script=()=>null,windows=()=>{},none=()=>{},quiet=150,timers={set:setTimeout,clear:clearTimeout}}){
-  this.emit=emit;this.say=say;this.quiet=quiet;this.timers=timers;
+ constructor({emit,typed=()=>false,choices=()=>{},say=()=>{},script=()=>null,windows=()=>{},none=()=>{},quiet=150,timers={set:setTimeout,clear:clearTimeout}}){
+  this.emit=emit;this.typed=typed;this.say=say;this.quiet=quiet;this.timers=timers;
   this.glyphs=new Map();  // id -> {id,x,y,w,h,ch,hid}
-  this.blocks=new Map();  // first character's id -> {line,sent,said}
-  this.view=null;this.line=0;this.timer=null;
+  this.blocks=new Map();  // first character's id -> {line,sent,said,grown}
+  this.view=null;this.line=0;this.timer=null;this.growing=null;
   this.offer=choices;this.load=script;this.script=undefined;this.none=none;
   this.told=windows;this.windows=[];   // {x,y,w,h,site,cell}
   this.mixed=new Set();                // routines that also draw menus in the dialogue's window
@@ -364,7 +366,10 @@ class AlicePage{
    if(rows.some(v=>v.length!==5||v.some(n=>!Number.isInteger(n))||v[3]<1||v[4]<1))return;
    this.view=[Number(m[3]),Number(m[4])];
    rows.forEach(([id,x,y,w,h],i)=>this.glyphs.set(id,{id,x,y,w,h,ch:chars[i],hid:m[1]==='1',site:m[2]}));
-   return this.touch();
+   this.touch();
+   /* the records of one look at the screen come together: one step of the typing */
+   if(!this.growing&&this.windows.length&&this.typed()){this.growing=this.timers.set(()=>{this.growing=null;this.grow();},0);this.growing?.unref?.();}
+   return;
   }
   if((m=GONE.exec(body))){
    let any=false;
@@ -383,7 +388,11 @@ class AlicePage{
   /* a character drawn twice almost in one place (its shadow, a second stroke): the later one stands for both */
   const kept=[];
   for(const g of [...this.glyphs.values()].filter(g=>g.site===site).sort((a,b)=>b.id-a.id))
-   if(!kept.some(k=>k.ch===g.ch&&Math.abs(k.x-g.x)<=k.w/3&&Math.abs(k.y-g.y)<=k.h/3))kept.push(g);
+  {
+   const k=kept.find(k=>k.ch===g.ch&&Math.abs(k.x-g.x)<=k.w/3&&Math.abs(k.y-g.y)<=k.h/3);
+   /* first: the shadow comes before its character, and the block is the same one from the first of the two on */
+   if(k)k.first=Math.min(k.first,g.id);else{g.first=g.id;kept.push(g);}
+  }
   kept.sort((a,b)=>a.y-b.y||a.x-b.x);
   const rows=[];
   for(const g of kept){const r=rows.find(r=>Math.abs(r.y-g.y)<=g.h/2);if(r)r.g.push(g);else rows.push({y:g.y,g:[g]});}
@@ -406,32 +415,49 @@ class AlicePage{
   }
   return blocks;
  }
+ laid(){return [...new Set([...this.glyphs.values()].map(g=>g.site))].flatMap(site=>this.layout(site).map(b=>({...b,site})));}
+ lineOf(b){const all=b.runs.flatMap(r=>r.g);return {b,all,key:Math.min(...all.map(g=>g.first))};}
+ blockOf(key){let k=this.blocks.get(key);if(!k){k={line:++this.line,sent:'',said:'',grown:''};this.blocks.set(key,k);}return k;}
+ record({b,all},k){const [sw,sh]=this.view;return {engine:'alicesoft',line:k.line,sw,sh,hidden:all.every(g=>g.hid),rects:all.map(g=>[g.x,g.y,g.w,g.h]),text:b.runs.map(r=>r.g.map(g=>g.ch).join('')).join('\n')};}
+ /* the lines that are gone first: an empty line is the end of what the reader shows */
+ ended(lines){
+  const [sw,sh]=this.view;
+  for(const [key,k] of this.blocks)if(!lines.some(l=>l.key===key)){this.blocks.delete(key);this.emit(formatChars({engine:'alicesoft',line:k.line,sw,sh,hidden:false,rects:[],text:''}));}
+ }
+ /* the hidden blocks in the dialogue's windows as far as the game has drawn them, for painting only */
+ grow(){
+  const lines=this.laid().map(b=>this.lineOf(b));
+  this.ended(lines);
+  for(const l of lines){
+   if(!this.windowOf(l.b)||!l.all.every(g=>g.hid))continue;
+   const k=this.blockOf(l.key),record=this.record(l,k),line=formatChars({...record,typing:true});
+   if(line===k.grown||this.key(record)===k.sent)continue;
+   k.grown=line;this.emit(line);
+  }
+ }
+ key({text,hidden,rects}){return text+'|'+hidden+'|'+rects.join(';');}
  flush(){
-  this.timers.clear(this.timer);this.timer=null;
+  this.timers.clear(this.timer);this.timer=null;this.timers.clear(this.growing);this.growing=null;
   if(!this.view)return;
-  const [sw,sh]=this.view,lines=[],menu=[];
-  for(const b of [...new Set([...this.glyphs.values()].map(g=>g.site))].flatMap(site=>this.layout(site).map(b=>({...b,site})))){
+  const lines=[],menu=[];
+  for(const b of this.laid()){
    const kind=this.kindOf(b);
    if(kind==='menu')menu.push(...b.runs.map(r=>r.g));
    if(kind!=='line')continue;
-   const all=b.runs.flatMap(r=>r.g);
-   lines.push({b,all,key:Math.min(...all.map(g=>g.id))});
+   lines.push(this.lineOf(b));
   }
-  /* the lines that are gone first: an empty line is the end of what the reader shows */
-  for(const [key,k] of this.blocks)if(!lines.some(l=>l.key===key)){this.blocks.delete(key);this.emit(formatChars({engine:'alicesoft',line:k.line,sw,sh,hidden:false,rects:[],text:''}));}
-  for(const {b,all,key} of lines){
-   let k=this.blocks.get(key);
-   if(!k){k={line:++this.line,sent:'',said:''};this.blocks.set(key,k);}
-   const text=b.runs.map(r=>r.g.map(g=>g.ch).join('')).join('\n'),rects=all.map(g=>[g.x,g.y,g.w,g.h]),hidden=all.every(g=>g.hid);
-   const sent=text+'|'+hidden+'|'+rects.join(';');
-   if(sent!==k.sent){k.sent=sent;this.emit(formatChars({engine:'alicesoft',line:k.line,sw,sh,hidden,rects,text}));}
+  this.ended(lines);
+  for(const l of lines){
+   const k=this.blockOf(l.key),record=this.record(l,k),sent=this.key(record),{text}=record;
+   if(sent!==k.sent){k.sent=sent;this.emit(formatChars(record));}
    if(text!==k.said){k.said=text;this.say(text);}
   }
   this.choices(menu);
  }
+ /* the dialogue's window the block starts in */
+ windowOf(b){const first=b.runs[0].g[0];return this.windows.find(w=>w.site===b.site&&Math.abs(first.x-w.x)<=2*w.cell&&first.y>=w.y-w.cell&&first.y<w.y+w.h);}
  kindOf(b){
-  const rows=b.runs.map(r=>r.g.map(g=>g.ch).join('')),first=b.runs[0].g[0];
-  const at=this.windows.find(w=>w.site===b.site&&Math.abs(first.x-w.x)<=2*w.cell&&first.y>=w.y-w.cell&&first.y<w.y+w.h);
+  const rows=b.runs.map(r=>r.g.map(g=>g.ch).join('')),at=this.windowOf(b);
   if(rows.every(r=>this.script.label(r))&&(rows.length>1||!at)){
    /* a menu drawn by the dialogue's own routine in the dialogue's window: what is drawn there cannot be told apart in time */
    if(at){this.mixed.add(b.site);this.windows=this.windows.filter(w=>w.site!==b.site);this.tell();}
