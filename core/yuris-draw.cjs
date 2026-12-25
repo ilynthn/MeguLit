@@ -133,6 +133,9 @@ function place(h){
  if(!body)return;
  const got=align(cells(page.draws),body);
  if(!got.length)return;
+ // the line comes before its own draws (native/HookBridge.cs HandWhole): what is left of the message before it is no part of it, also where
+ // both open with the same bracket
+ if(page.body&&page.body!==body)return;page.body=body;
  if(got.some(c=>!onCanvas(c,page.canvas))){page.broken=true;return;}
  const text=[...body].slice(0,got.length).join('');
  const rects=got.map(c=>[c.x,c.y,half(c.ch)?Math.max(1,Math.round(c.sx/2)):c.sx,c.sy]);

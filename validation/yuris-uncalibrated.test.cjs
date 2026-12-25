@@ -240,6 +240,18 @@ test('a half-width character takes half a cell',()=>{
  assert.deepEqual(lines[0].rects,[[62,484,10,21],[72,484,10,21],[82,484,20,21]]);
 });
 
+test('台词比画字先到：上一句没画完的字不算进这一句，这一句从第一个字起放到位',()=>{
+ const {h,sent,lines,say,feed}=rig();
+ const cut='「それは、とても静かな朝だった。空には雲ひとつなく、風もない。」',next='「そうだね、行こうか」';
+ say(cut,1000);feed(records(5,typed(cut)).slice(0,1));const before=sent.length;assert.equal(sent.at(-1).typing,true);
+ say(next,2000);
+ assert.equal(sent.length,before,'nothing is said of the new line on the draws of the one before');assert.equal(lines.length,0);
+ const recs=records(6,typed(next));feed(recs.slice(0,1));
+ assert.equal(sent.at(-1).line,6);assert.equal(sent.at(-1).typing,true);assert.ok(next.startsWith(sent.at(-1).text));
+ feed(recs.slice(1));assert.equal(lines.at(-1).text,next);assert.equal(lines.at(-1).line,6);
+ clearTimeout(h.yurisBody.wait);
+});
+
 test('draws that come before their line wait for it; draws with a part missing place nothing',()=>{
  const {h,sent,lines,say,feed}=rig();
  say('一行目。',1000);feed(records(5,typed('一行目。')));
