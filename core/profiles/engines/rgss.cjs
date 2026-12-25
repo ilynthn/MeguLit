@@ -6,7 +6,8 @@ module.exports={engine:'rgss',settings:{draw:{roles:false}},
     RgssLines.h), so what that window holds is the line and the page. The strings behind the text streams belong to the game's scripts
     and are never written back (hide.engineOnly) */
  uncalibrated:{
-  source:{engineLines:true,labelRecheck:true,joinWraps:true},
+  /* what the streams carry before the script is in place is the title's menu and the fonts' names (core/engine-lines.cjs waits) */
+  source:{engineLines:true,engineLinesFirst:true,labelRecheck:true,joinWraps:true},
   page:{engineRows:true,reportClear:true,engineRowsFit:true,pageVerdict:true},
   hide:{engineOnly:true,engineAlone:true,awayWithoutLine:true,engineResync:true},
   draw:{rgssLines:true,placedRubyFit:true,inkIsText:true},

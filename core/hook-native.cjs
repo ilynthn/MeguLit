@@ -1329,6 +1329,7 @@ class HookNative{
   /* 2026-12-23 (レイジングループ（人狼村之谜）): the component names its speaker and choices itself; the script's strings beside it
      (「りかこ」 and a piece of the line) were located as a two-option choice */
   if(this.kemcoOwnsText)return;
+  if(require('./text-sanity.cjs').fontNames(m.text)){this.trace('choice aux skipped: font names');return;}
   if(EngineLines.past(this,m.text)){this.trace('choice aux skipped: a sentence that was read');return;}
   if(require('./engine-body.cjs').piece(this,m.text)){this.trace('choice aux skipped: a piece of the line being typed');return;}
   this.lastAuxText={text:String(m.text),at:this.now()};if(this.scriptOptionsAfterLine(m.text))return;

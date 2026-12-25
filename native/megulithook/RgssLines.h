@@ -21,7 +21,7 @@ typedef int(__cdecl *DrawText_t)(int argc, void *argv, void *self);
 static DrawText_t Orig = nullptr;
 static void *Eval = nullptr, *Hooked = nullptr;
 static volatile LONG Armed = 0, Wanted = 0, Busy = 0;
-static DWORD Last = 0;
+static DWORD Last = 0; static int Tries = 0;
 static const char Ready[] = "MEGULIT_RGSS_LINES"; // the script sets it in the environment once it is in place
 static bool InPlace() { char v[4]; return GetEnvironmentVariableA(Ready, v, sizeof v) == 1 && v[0] == '1'; }
 struct Part { const unsigned char *b; size_t n; bool code; };
@@ -74,7 +74,8 @@ static void RunUnsafe() { __try { Call(Eval, RgssPage::Script); } __except (EXCE
 static int __cdecl Gate(int argc, void *argv, void *self) {
   if (Wanted && !InterlockedExchange(&Busy, 1)) {
     const DWORD now = GetTickCount();
-    if (now - Last >= 1000) { Last = now; RunUnsafe(); if (InPlace()) InterlockedExchange(&Wanted, 0); }
+    // a game without Window_Message has no place for it: three times is enough, and MeguLit reads the streams
+    if (now - Last >= 1000) { Last = now; RunUnsafe(); if (InPlace() || ++Tries >= 3) InterlockedExchange(&Wanted, 0); }
     InterlockedExchange(&Busy, 0);
   }
   return Orig(argc, argv, self);
@@ -90,7 +91,7 @@ static int Install() {
   if (!module) return 0;
   Part parts[16]; const int n = Parts(module, parts, 16);
   const unsigned draw = FindDraw(parts, n);
-  if (!draw) { Msg::Log("ToMe_RGSSLINE off: Bitmap#draw_text not found"); return -1; }
+  if (!draw) { return -1; }
   Hooked = (void *)(uintptr_t)draw;
   if (MH_CreateHook(Hooked, (void *)Gate, (void **)&Orig) != MH_OK) return -1;
   InterlockedExchange(&Wanted, 1);
@@ -114,7 +115,7 @@ static DWORD WINAPI Watch(void *) {
   while (!Asked()) Sleep(500);
   int hooked = 0;
   for (int looks = 0; !hooked && looks < 120; looks++) { __try { hooked = Install(); } __except (EXCEPTION_EXECUTE_HANDLER) { hooked = -1; } if (!hooked) Sleep(500); }
-  if (hooked < 1) return 0;
+  if (hooked < 1) { Msg::Log("ToMe_RGSSLINE off: not in this game"); return 0; }
   while (Wanted) Sleep(200);
   MH_DisableHook(Hooked); // its trampoline stays: the game's thread may still be in it
   Msg::Log(InPlace() ? "ToMe_RGSSLINE on" : "ToMe_RGSSLINE off: the script did not run");

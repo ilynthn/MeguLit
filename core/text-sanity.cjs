@@ -83,8 +83,9 @@ function noiseLine(text){
  return glued>=2&&touch>=2;}
 /* たいせつなきみのために、ぼくにできるいちばんのこと: the game logs through user32 wvsprintfA, whose hook hands over the format templates
    themselves ("%s%s%s%s%s%snone%s%s"). Two printf conversions in one string are a template, never a line the game shows; the same rule
-   keeps such a stream from being auto-selected (native/EmbedTextPolicy.cs PrintfTemplate). One "%s" or "50%OFF" is ordinary text. */
-function printfTemplate(text){return (String(text||'').match(/%(?:[-0]?\d{1,2})?(?:ll|l|h)?[sdxXuc](?![A-Za-z])|%S(?![A-Za-z])/g)||[]).length>=2;}
+   keeps such a stream from being auto-selected (native/EmbedTextPolicy.cs PrintfTemplate). One "%s" or "50%OFF" is ordinary text.
+   The names of our own events in the game ("MeguLitHold-%lu") go through the same call. */
+function printfTemplate(text){return /^MeguLit[A-Za-z]+-(?:%lu|\d+)$/.test(String(text||'').trim())||(String(text||'').match(/%(?:[-0]?\d{1,2})?(?:ll|l|h)?[sdxXuc](?![A-Za-z])|%S(?![A-Za-z])/g)||[]).length>=2;}
 /* a reply about the text instead of a translation of it, in Chinese, Japanese or English */
 const META=[
  /乱码|亂碼|文字化け|mojibake|garbled|gibberish|encoding (error|issue)|编码(错误|问题)/i,
@@ -113,11 +114,15 @@ function foreignScript(translation,source=''){
  const tr=String(translation||'');if(!tr.trim())return false;
  return HANGUL.test(tr)&&!HANGUL.test(String(source||''));}
 /* 2026-12-25 (an RPG Maker VX title screen: 「CourierNewＭＳゴシックUmePlusGothic」 was read and translated): the faces a game sets up its fonts with
-   go through the code page calls like its text. Two of them and next to nothing else is that list, never a line. */
-const FACES=/UmePlus P? ?Gothic|VL P?Gothic|Courier New|Times New Roman|Segoe UI|Yu (?:Gothic|Mincho)|Arial|Verdana|Tahoma|Meiryo|MS ?U?I? ?P?(?:Gothic|Mincho)|ＭＳ ?Ｐ?(?:ゴシック|明朝)|メイリオ|游(?:ゴシック|明朝)|HG[A-Zぁ-ん一-龠ァ-ヶー]{2,14}/gi;
+   go through the code page calls like its text. Two of them and next to nothing else is that list, never a line. The list comes several
+   times over in one piece, a Japanese name in it as the wrong code page's characters (「・ｭ・ｳ 繧ｴ繧ｷ繝・け」): what is left is counted once.
+   One alone (「ＭＳ Ｐ明朝」, found as an option) is a name too when nobody could be called that. */
+const ONE_FACE=/^@?(?:(?:UmePlus|VL|MS)\b.*(?:Gothic|Mincho)|Courier New|Times New Roman|Segoe UI|Yu (?:Gothic|Mincho)|ＭＳ.*)$/i;
+const FACES=/UmePlus P? ?Gothic|VL P?Gothic|Courier New|Times New Roman|Segoe UI|Yu (?:Gothic|Mincho)|Arial|Verdana|Tahoma|Meiryo|MS ?U?I? ?P?(?:Gothic|Mincho)|ＭＳ[ 　]?[PＰ]?[ 　]?(?:ゴシック|明朝)|メイリオ|游(?:ゴシック|明朝)|HG[A-Zぁ-ん一-龠ァ-ヶー]{2,14}/gi;
 function fontNames(text){
- const found=new Set(),rest=String(text||'').normalize('NFC').replace(/([a-z])(?=(?:New|Gothic)\b)/g,'$1 ').replace(FACES,m=>{found.add(m.toLowerCase());return '';}).replace(/[\s,;、\0]/g,'');
- return found.size>=2&&rest.length<=14;}
+ const found=new Set(),rest=String(text||'').normalize('NFC').replace(/([a-z])(?=(?:New|Gothic)\b)/g,'$1 ').replace(FACES,m=>{found.add(m.toLowerCase());return '\0';}).split('\0').map(s=>s.replace(/[\s,;、]/g,'')).filter(Boolean);
+ const left=[...new Set(rest)].filter((s,i,all)=>!all.some((o,k)=>k!==i&&o.includes(s)));
+ return found.size>=2&&left.join('').length<=14||found.size===1&&!left.join('').replace('@','')&&ONE_FACE.test([...found][0]);}
 /* 2026-12-25 (a KiriKiri title screen: 「スタートボタンロードボタン終了ボタン」 was read and translated over it): what a script calls its buttons,
    one after another and nothing between them. */
 function buttonNames(text){return /^(?:[ァ-ヶー一-龠々A-Za-zＡ-Ｚａ-ｚ0-9]{1,10}?ボタン[\s、,・/]*){2,}$/.test(String(text||'').normalize('NFC').trim());}

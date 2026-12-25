@@ -3516,6 +3516,8 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     if(script.Success)return new{type="hookScript",engine=script.Groups[1].Value,stopped=script.Groups[2].Value=="1",ran=script.Groups[3].Value=="1"};
     // Artemis: what the game's own tags did to a layer (native/megulithook/ArtemisTags.h). Which layer is the text window is the profile's to say (core/artemis-dialog-layer.cjs).
     // NScripter: where the text routine starts drawing a piece, canvas pixels (native/megulithook/NScripterText.h); read by core/hook-native.cjs.
+    /* native/megulithook/RgssLines.h: its script did not go into this RPG Maker game, so the streams are its lines */
+    if((s??"").StartsWith("ToMe_RGSSLINE off",StringComparison.Ordinal))return new{type="hookEngineLost",engine="rgss",what="run"};
     if((s??"").StartsWith("ToMe_NSCRIPTER_POS ",StringComparison.Ordinal))return s.Length<=200?new{type="hookNscripterPos",line=s}:null;
     var layer=System.Text.RegularExpressions.Regex.Match(s??"",@"^ToMe_ARTEMIS_LAYER ev=(?:(visible) id=([0-9A-Za-z._-]{1,23}) value=([01])|(del|msg) id=([0-9A-Za-z._-]{1,23})|(boot))$");
     if(layer.Success)return layer.Groups[1].Success?(object)new{type="hookArtemisLayer",ev="visible",id=layer.Groups[2].Value,visible=layer.Groups[3].Value=="1"}:layer.Groups[4].Success?(object)new{type="hookArtemisLayer",ev=layer.Groups[4].Value,id=layer.Groups[5].Value}:new{type="hookArtemisLayer",ev="boot"};
@@ -3535,6 +3537,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(EngineInfo(spike)==null||EngineInfo("ToMe_DRAWRUN engine=spikechunsoft clear=1")==null||EngineInfo(spike+new string('0',420))!=null)return false;
   const string logRow="ToMe_CHARS engine=unity line=3 hidden=1 sw=800 sh=600 vx=0 vy=0 vw=800 vh=600 n=1 rects=40,60,20,24 role=log id=Nlog:19_0 text=声";
   const string unityLine="ToMe_UNITYLINE cells\tline\t1\t1\t1280\t720\t24\tffffff\t0\t1\t100,500,24,24,54b2;";
+  if(!Json.Serialize(EngineInfo("ToMe_RGSSLINE off: not in this game")).Contains("\"what\":\"run\"")||EngineInfo("ToMe_RGSSLINE on")!=null)return false;
   if(EngineInfo(unityLine)==null||EngineInfo("ToMe_UNITYLINE gone\tline\t1")==null||EngineInfo("ToMe_UNITYLINE who\t82b9;")==null||EngineInfo("ToMe_UNITYLINE on")!=null||EngineInfo(unityLine+new string('0',450))!=null)return false;
   if(EngineInfo(logRow)==null||EngineInfo(logRow.Replace("Nlog:","Other:"))!=null)return false;
   const string ui="UnityEngine.UI:UnityEngine.UI:Text:set_text:1:JIT:UNITY",line="駅に着いた。";

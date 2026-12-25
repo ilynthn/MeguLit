@@ -12,6 +12,9 @@
    page of a game started again showed that and its translation before the first line. lost ends the wait at once; so does the EARLY'th
    piece the engine did not report, unless it is far longer than any sentence. Such a piece is no line later either: back on the title and
    begun again, the first sentence stood right and 1.2 s later the page (1387 characters) took its place.
+   RPG Maker (rgss) is waited for before its script is in place too: it goes in with the first text the game draws after the hook, and
+   until then the menu of the title and the names of the fonts were read as lines. Only a piece with a mark of a sentence in it counts
+   there; a game the script cannot go into says so (ToMe_RGSSLINE off).
    RPG Maker XP, VX and VX Ace (RGSS) are the exception to that last rule: the script in the game reports every message, and what else
    the streams carry there is one letter drawn five times over (a shadow, the 国 the engine measures a row with) and the names of
    fonts. 2026-12-24 such a string took the place of the sentence on the screen in two games.
@@ -157,6 +160,7 @@ function waits(hooks, message, origin) {
   const state = hooks.engineLineRun, text = flat(message.text);
   if (state.lost || !text) return false;
   if (ahead(hooks, text)) return true;
+  if (Profiles.engineId(hooks.profile.engine) === SOLE && !/[。、！？!?…」』]/.test(text)) return true;
   const pieces = state.pieces ||= new Set();
   pieces.add(text); state.early = { message };
   return pieces.size < EARLY;
