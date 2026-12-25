@@ -125,7 +125,7 @@ function environment(stage,{exitDelay=0,neverExit=false,cleanupFails=false,pageA
  }
  const io={WebSocket:BrowserSocket,signalProcess:()=>true,endProfileProcesses:async()=>({ended:[],left:[]}),
   fs:{mkdtempSync(){state.made++;return profile;},readFileSync(){return stage==='start-fail'?'':'1234\n/devtools/browser/one';},rmSync(dir){state.removed.push(dir);assert.equal(path.resolve(dir),profile);if(cleanupFails)throw Error('profile locked');}},
-  spawn(_exe,args,options){state.spawned++;assert.ok(args.includes('--headless=new'));assert.ok(args.includes('--window-position=-32000,-32000'),'under node --test the browser window is kept off the desktop');assert.equal(options.windowsHide,true);if(stage==='spawn-throw')throw Error('spawn rejected');return child;},
+  spawn(_exe,args,options){state.spawned++;assert.ok(args.includes('--headless=new'));assert.ok(args.includes('--window-position=-32000,-32000'),'the browser window is kept off the desktop');assert.equal(options.windowsHide,true);if(stage==='spawn-throw')throw Error('spawn rejected');return child;},
   fetch:async()=>stage==='target-hang'?new Promise(()=>{}):{json:async()=>Date.now()-born<pageAfter?[{type:'browser'}]:[{type:'page',webSocketDebuggerUrl:'ws://unit/page/one'}]},
   sleep:()=>new Promise(r=>setTimeout(r,1))};
  return {io,state,child,options:{executable:'virtual-edge.exe',timeouts:{startup:15,target:15,connect:15,command:15,init:25,close:15,exit:60,cleanupAttempts:2}}};

@@ -32,12 +32,19 @@ async function warm(binary, args) {
   await (await startBrowser(binary, args, { visible: false, agent: 'probe' })).close();
 }
 
+/* A session without a window still has one for Windows: Edge creates it at 10,10, 780x580, and the desktop draws its frame, a
+   dark empty panel with the accent colour's border over the game, for as long as the session runs (12-25). It is placed far off
+   the desktop. The page is told the ordinary position, so a site's checks read what they read before. A visible window started
+   later from the same profile opens on the desktop: Chromium brings a saved position back onto a screen. */
+const OFF_DESKTOP = '--window-position=-32000,-32000';
+const ORDINARY_PLACE = { width: 0, height: 0, deviceScaleFactor: 0, mobile: false, screenWidth: 800, screenHeight: 600, positionX: 10, positionY: 10 };
+
 async function startBrowser(binary, args, { visible, app = false, agent }) {
   if (!visible && !agent) agent = await headlessAgent(binary, args);
   if (visible) await warm(binary, args).catch(() => {});
   // MeguLit usually runs elevated; Chromium otherwise relaunches de-elevated and the debugging pipe closes at once.
   // headless also says navigator.webdriver, which the same checks read as a robot
-  const chrome = spawn(binary, [...args, ...(agent && agent !== 'probe' ? ['--user-agent=' + agent, '--disable-blink-features=AutomationControlled'] : []), '--do-not-de-elevate', '--remote-debugging-pipe', ...(visible ? [] : ['--headless=new']),
+  const chrome = spawn(binary, [...args, ...(agent && agent !== 'probe' ? ['--user-agent=' + agent, '--disable-blink-features=AutomationControlled'] : []), '--do-not-de-elevate', '--remote-debugging-pipe', ...(visible ? [] : ['--headless=new', OFF_DESKTOP]),
     visible && app ? APP : 'about:blank'], {
     stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: !visible
   });
@@ -106,6 +113,7 @@ async function startBrowser(binary, args, { visible, app = false, agent }) {
       // Sites tie verification to the User-Agent, so the hidden session presents the same one as the visible window.
       ({ userAgent } = await send('Browser.getVersion'));
       await command('Emulation.setUserAgentOverride', { userAgent: userAgent.replace('HeadlessChrome/', 'Chrome/') });
+      await command('Emulation.setDeviceMetricsOverride', ORDINARY_PLACE);
     }
     // Page.navigate answers once the first response arrives, which a slow site keeps back for well over a command's time
     const navigate = url => command('Page.navigate', { url }, 30000);

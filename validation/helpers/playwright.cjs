@@ -27,4 +27,13 @@ if (!found) {
   throw new Error(`${why}. Run \`npm ci --ignore-scripts\` in tools/playwright or set MEGULIT_PLAYWRIGHT.`);
 }
 
+/* Headless Edge still creates a window at the desktop's top left, and Windows draws its frame there: a dark empty panel over
+   whatever the person at this PC is doing, a recorded game included (12-25). Every headless start is placed off the desktop. */
+const OFF_DESKTOP = '--window-position=-32000,-32000';
+const offDesktop = (options = {}) => options.headless === false || (options.args || []).some(a => a.startsWith('--window-position='))
+  ? options : { ...options, args: [...(options.args || []), OFF_DESKTOP] };
+const { chromium } = found, { launch, launchPersistentContext } = chromium;
+chromium.launch = options => launch.call(chromium, offDesktop(options));
+chromium.launchPersistentContext = (folder, options) => launchPersistentContext.call(chromium, folder, offDesktop(options));
+
 module.exports = found;
