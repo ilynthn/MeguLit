@@ -802,12 +802,12 @@
   /* One fit for pinned rows, native Japanese, NVL pages and individual glyphs. A short translation stays at its natural
      position, including the configured gap. One that does not fit takes the first of these places that holds a whole row:
      1. under the line, down to the strip kept for the game's buttons; the configured gap gives way before the place does;
-     2. the rest of the line's own last row, right of its last character (line: where that row is; for a centred line after 3);
+     2. the rest of the line's own last row, right of its last character (line: where that row is; for a centred line after 3; not for translationAboveFirst);
      3. above a line that is alone on the screen (upper: its top edge), clear of the speaker's name;
      4. one row on a plate, right above the line (b.translationRowOver): on a page of several paragraphs it covers one
         already read, never the line itself. The strip of the game's buttons stays free throughout.
      placement.translationAboveFirst, for a line alone on the screen: 1 with the whole rows it holds, one of them is enough (the wheel
-     brings the rest), then 2 only where 1 holds not even one row and 2 shows all of it, then 3, then 4. There 1 counts the characters
+     brings the rest), then 3, then 4; never 2 (decided 2026-12-25). There 1 counts the characters
      of its rows: the blank leading over the first and under the last takes no room from them. (2026-12-25, a KiriKiri game, a last row
      of five characters: the translation began right of them, with a free row under the line.) Where the picture of the game's window was read (drawnRound), 1 reaches down to the first thing drawn under the line, however small the
      strip leaves it, and never past the lower edge of the line's box; without such an edge one row of 1 down to the game's own edge, off
@@ -898,7 +898,12 @@
       return got && { ...got, y: got.hi - got.height };
     };
     const plate = () => { const height = Math.min(rb.height, b.translationRow(row)); return { y: b.translationRowOver(ceiling(), first, last, height), height, whole: height === rb.height, plate: true }; };
-    const band = (aboveFirst ? fitted(under) || line && fitted(beside) || round && !boxed && line && fitted(oneUnder) || fitted(over) || boxed && line && fitted(oneUnder) : fitted(under)) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
+    const band = (aboveFirst ? fitted(under) || round && !boxed && line && fitted(oneUnder) || fitted(over) || boxed && line && fitted(oneUnder) : fitted(under)) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
+    /* 2026-12-25 (an AdvHD game): the row ended where the game's icons begin and touched them, with free room over it: it keeps 6 px off them */
+    if (round && line && !band.plate && band.x === undefined && round.plain < round.bottom) {
+      const lead = leading(), near = line.y + line.h + spill - lead;
+      if (band.y > near) band.y = Math.max(near, Math.min(band.y, round.plain - 6 + lead - band.height));
+    }
     if (band.plate) row.classList.add('megulit-cn-plate');
     const dx = band.x !== undefined ? band.x - rb.left : Math.min(edge - rb.right, Math.max(0, Math.max(0, left) - rb.left));
     if (!band.whole) {

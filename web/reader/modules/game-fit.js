@@ -213,7 +213,7 @@
       /* the blank over and under its characters is no room lost: a row that would reach the icons moves up under the line */
       const one=measureAt(min),row=oneRow(cn),lead=Math.max(0,(row-base*min)/2);
       limit=Math.min(icons.limit,icons.y+lead);
-      offset=-Math.max(0,Math.min(one.top-previous+lead-icons.foot-2,one.top-previous+row-limit));
+      offset=-Math.max(0,Math.min(one.top-previous+lead-icons.foot-2,one.top-previous+row-limit+4/* and not touching them, where the line leaves room */));
      }
      const at=limit+previous-offset;
      // Breaks are discrete. Find the largest fitting size rather than scaling by height.
