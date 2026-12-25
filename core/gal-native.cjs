@@ -550,10 +550,10 @@ class GalNative {
       // authoritative; use advance input only on a picture-only page.
       boundary=m.complete===true&&!this.hooks.lastSource;
     }
-    /* the line is shown again on another word than the scene probe's own (its messages carry inputAt): the engine put the page back, or the text was
-       seen. The probe is told, or it waits on for the picture and drops the player's next input: the backlog then opened under the line and the
+    /* the line is shown again on another word than the scene probe's own (its messages carry inputAt): the engine put the page back.
+       The probe is told, or it waits on for the picture and drops the player's next input: the backlog then opened under the line and the
        options (2026-12-25, Light.vn; every engine that says when its page is back) */
-    if(m.visible===true&&(m.type==='dialogScene'&&m.inputAt===undefined||m.type==='dialogCover')&&(flags.dialogScene||flags.dialogBox))this.send({type:'dialogSceneBack',scene:this.sceneTold||0});
+    if(m.visible===true&&m.type==='dialogScene'&&m.inputAt===undefined&&(flags.dialogScene||flags.dialogBox))this.send({type:'dialogSceneBack',scene:this.sceneTold||0});
     if(m.type==='hookDialog'||m.type==='dialogScene'){
       if(typeof m.visible==='boolean'){
         boundary=m.visible&&(flags[m.type]===true||m.type==='dialogScene'&&flags.dialogBox);
