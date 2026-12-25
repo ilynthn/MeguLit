@@ -166,7 +166,7 @@ function empty(prev, next, after, tokens, i) {
   const n = surf(next), p = surf(prev), a = after?.base_form || '', topic = /^[はがも]$/.test(p) ? tokens[i - 2] : null;
   if (n === 'の') {
     if (CONTAINER.test(surf(after))) return true;
-    if (/(?:誰も(?:い|居)|(?<!も)何も(?:入ってい?|な))な?い$/.test(tokens.slice(0, i).map(surf).join(''))) return HAD.test(surf(after)) || HOLDS.test(surf(after));
+    if (/(?:誰も(?:い|居)|(?<!も)何も(?:入ってい?|な)|(?:家具|荷物)[もの])な?い$|がらんと(?:した)?$/.test(tokens.slice(0, i).map(surf).join(''))) return HAD.test(surf(after)) || HOLDS.test(surf(after));
     if (/^(?:から|に入っ)/.test(surf(tokens[i + 3]) + surf(tokens[i + 4]))) return false; // 空の冷蔵庫から牛乳を取り出す
     return HOLDS.test(surf(after)) && !is(prev, '形容詞', '連体詞', '動詞', '助動詞') && !/^[のとや]$/.test(p);
   }
@@ -275,12 +275,13 @@ function unpopular(tokens, i) {
   return LIKED.test(noun) && /^(?:[がはをと、。！？!?」』]|だ|です|なら|って|)$/.test(surf(tokens[k + 1]));
 }
 /* 今日 is きょう, this day; こんにち, the present age, only where the line says so: 江戸時代から今日に至るまで, 今日における, 今日の国際社会.
-   What may be either stays: 昨日から今日に至るまで, 今日に至るまで目を覚まさない, 今日の世界情勢, 今日では, 今日の日本. */
+   今日の日本 is こんにち where it was built or thrives (戦後の復興が今日の日本を作った, 今日の日本があるのは先人のおかげ).
+   What may be either stays: 昨日から今日に至るまで, 今日に至るまで目を覚まさない, 今日の世界情勢, 今日では, 今日の日本は平和だ. */
 const LONG_AGO = /(?:昔|古く|古来|太古|創業|創立|建国|開国|時代|世紀|明治|大正|昭和|戦前|戦後|(?:千[一二三四五六七八九十百]*|[1１][0-9０-９]{3})年)から$/;
 const OTHER_DAY = /昨日|きのう|おととい|先週|明日|あした/;
 function nowadays(prev, next, after, tokens, i) {
   const n = surf(next), a = surf(after), then = surf(tokens[i + 3]), text = tokens.slice(0, i).map(surf).join('');
-  if (n === 'の') return /^(?:隆盛|繁栄|国際社会|日本社会)[はがをにもでと]/.test(tokens.slice(i + 2, i + 5).map(surf).join(''));
+  if (n === 'の') return /^(?:隆盛|繁栄|国際社会|日本社会)[はがをにもでと]|^日本(?:の(?:隆盛|繁栄|発展)(?:[はが]|を(?:支え|もたら|築|生))|があるの[はも][^。！？!?]*(?:おかげ|お陰|賜物|努力|犠牲)|を(?:作(?:り上|った(?:$|[。、のん人]))|築))/.test(tokens.slice(i + 2).map(surf).join(''));
   if (n !== 'に') return false;
   if (/^(?:おい|於い)$/.test(a)) return /^[はも]$/.test(surf(tokens[i + 4])) && !OTHER_DAY.test(tokens.map(surf).join(''));
   if (/^(?:おけ|於け)$/.test(a)) return then === 'る';
@@ -302,6 +303,20 @@ function goodSense(prev, next, after, tokens, i) {
   return SENSIBLE.test(noun) || noun === '年' && /く$/.test(a) || /^(?:こと|事)$/.test(noun) && /[無な]い$/.test(a) && surf(tokens[i + 4]) === 'を' && /^(?:言う|いう|する)$/.test(tokens[i + 5]?.base_form);
 }
 
+/* 外の寒気, 北からの寒気, 冬の寒気を感じる: cold air. 夜の寒気が止まらない and 早朝から寒気を感じて、仕事を休んだ are a chill */
+function coldAir(prev, next, after, tokens, i) {
+  const of = surf(prev) === 'の', k = surf(prev) === 'から' || of && surf(tokens[i - 2]) !== 'から' ? i - 2 : of ? i - 3 : -1, from = surf(tokens[k]);
+  return /^(?:外|屋外|窓|北|上空|大陸|シベリア)$/.test(from) || of && /^(?:冬|真冬|早朝)$/.test(surf(tokens[i - 2])) && /^感[じず]る$/.test(after?.base_form);
+}
+/* 寒気がする, 寒気が走る, 寒気を覚える, 風邪か、寒気を感じる: a chill in the body; not 寒気がするすると南へ下りる, 寒気がさせる業, 寒気が走り抜ける, cold air */
+const ILL = /(?<!から)熱[がも](?:出て(?!い[くっ])|あって|(?:出た|ある)(?:か|の[かだで]|よう|みたい|らし|せい|し|。))|風邪(?:か(?!ら|と)|だろ|ではな|気味(?!の|だった)|っぽ|(?:を|でも)?[引ひ]いた(?:か|の[かだで]|よう|みたい|らし))/;
+const SHAKEN = /(?:(?:背筋|背中|首筋|体)が(?:震え|ふるえ|こわば|強張|だる|重|火照)|全身が震え|[ぞゾ][くクわワ]?[っッ]と).{0,4}$/;
+function chill(prev, next, after, tokens, i) {
+  const n = surf(next), verb = after?.base_form;
+  return /^[がはもの]$/.test(n) && verb === 'する' && !/^(?:する|せる)$/.test(tokens[i + 3]?.base_form) ||
+    n === 'が' && /^[走奔]る$/.test(verb) || n === 'を' && /^(?:覚える|憶える|催す)$/.test(verb) ||
+    /^感[じず]る$/.test(verb) && !coldAir(prev, next, after, tokens, i) && (ILL.test(tokens.map(surf).join('')) || SHAKEN.test(tokens.slice(0, i).map(surf).join('')));
+}
 const RULES = [
   /* 今日は止めにする; not 止めに入る, 止めになる, ピン止めにする */
   { surface: '止め', from: 'とめ', to: 'やめ', alone: true, when: (prev, next, after) =>
@@ -340,11 +355,10 @@ const RULES = [
   /* SudachiDict reads 今日一日, 今日最後の試合 こんにち, nowadays: that is 今日市場では, 今日人情として */
   { surface: '今日', from: 'こんにち', to: 'きょう', pitch: [1], alone: true, when: (prev, next) => !/^(?!(?!一[般流種])[一二三四五六七八九十何最0-9０-９]|学校(?!教育|制度)|学園|部活|授業|日直|当番|台本|仕事|試験|試合).*\p{Script=Han}.*(?<![式祭])$/u.test(surf(next)) },
   { surface: '今日', from: 'きょう', to: 'こんにち', pitch: [1], alone: true, when: nowadays },
-  /* 寒気がする, 寒気が走る, 寒気を覚える: a chill in the body; not 寒気がするすると南へ下りる, 寒気がさせる業, 寒気が走り抜ける, cold air */
-  { surface: '寒気', from: 'かんき', to: 'さむけ', pitch: [3], alone: true, when: (prev, next, after, tokens, i) =>
-    /^[がはもの]$/.test(surf(next)) && after?.base_form === 'する' && !/^(?:する|せる)$/.test(tokens[i + 3]?.base_form) ||
-    surf(next) === 'が' && /^[走奔]る$/.test(after?.base_form) || surf(next) === 'を' && /^(?:覚える|憶える|催す)$/.test(after?.base_form) },
-  { surface: '中', from: 'ちゅう', to: 'じゅう', alone: true, when: (prev, next, after, tokens, i) => allOver(prev, next, tokens, i) },
+  { surface: '寒気', from: 'かんき', to: 'さむけ', pitch: [3], alone: true, when: chill },
+  { surface: '寒気', from: 'さむけ', to: 'かんき', pitch: [1], alone: true, when: (...at) => coldAir(...at) && !chill(...at) },
+  /* 明日中 is あすじゅう, like 今日中 and 今年中; 今夜中 is left alone */
+  { surface: '中', from: 'ちゅう', to: 'じゅう', alone: true, when: (prev, next, after, tokens, i) => surf(prev) === '明日' || allOver(prev, next, tokens, i) },
   { surface: '身体中', from: 'しんたいじゅう', to: 'からだじゅう', alone: true, when: () => true },
   { surface: '家中', from: 'かちゅう', to: 'うちじゅう', alone: true, when: (...at) => !retainers(...at) },
   { surface: '家中', from: 'うちじゅう', to: 'かちゅう', alone: true, when: (...at) => retainers(...at) },
@@ -501,7 +515,22 @@ function holdsFeeling(tokens, i) {
 const byFinger = (before, tool) => before.some((t, k) => surf(t) === 'で' && tool.test(surf(before[k + 1])));
 /* 止める: とめる brings something to a halt (足を止める, 誰か止めて); やめる gives up what one does or was about to do. Only the clear cases are やめる:
    a thing that is done (考えるのを止めた, 冗談は止めろ), 止めにする, 止めておく, and a plea with nothing to halt (もう止めて！).
-   酒を止める is left alone: one gives it up, or keeps another from it. */
+   酒を止める is left alone, one gives it up or keeps another from it, but where it is for good (forGood). */
+const HABIT = '(?:お?酒|煙草|タバコ|たばこ|ギャンブル|パチンコ)', FROM = '(?:今日|明日|[今来][月年])(?:から|で)は?', CLEAN = '[きす]っぱりと?', I = '、?(?:[俺僕私]は、?)?';
+const DATED = new RegExp(FROM), QUIT = new RegExp(`(?:^|[はが、]|もう)${HABIT}を$`), SINCE = /^止めて(?:から)?、?(?:もう)?[0-9０-９一二三四五六七八九十何数半]+(?:年|[かヶ]月|週間|日)(?:にな|だ|経)/;
+const GIVEN_UP = new RegExp(`${FROM}${I}${HABIT}を?、?$|(?:^|[は、])${HABIT}を、?${FROM}$|${CLEAN}${I}${HABIT}[をは]?、?$|(?:^|[は、])${HABIT}[をは]?、?${CLEAN}$`);
+/* who gives it up: 父は酒をきっぱり止めた. 先生はきっぱり酒を止めた may keep another from it */
+const QUITTER = new RegExp(`^(?:${HABIT}|[俺僕私父兄彼])$`), PLAN = /^(?:つもり|こと|事|決心|決意|覚悟|約束|予定)$/;
+/* 今日から酒を止める, 煙草はきっぱり止めた, 酒を止めてから三年になる. 父の酒 and 兄が飲む酒 are another's; 今日から酒は止めるわよ, ついに酒を止めた, 酒も煙草も止めた, 止めてくれる, 止める人 may be
+   keeping one from it */
+function forGood(tokens, i, before) {
+  const text = before.map(surf).reverse().join('');
+  if (before.some(t => OTHERS.test(surf(t)))) return false;
+  if (QUIT.test(text) && SINCE.test(tokens.slice(i).map(surf).join(''))) return true;
+  const next = tokens[i + 1], then = /^(?:た|ます|まし)$/.test(surf(next)) ? tokens[i + 2] : surf(tokens[i]) !== '止め' && next;
+  return GIVEN_UP.test(text) && then !== false && (!then || is(then, '助詞', '助動詞', '補助記号') && surf(then) !== 'の' || PLAN.test(surf(then))) &&
+    !before.some((t, k) => surf(t) === 'が' || !DATED.test(text) && /^[はも]$/.test(surf(t)) && !QUITTER.test(surf(before[k + 1])));
+}
 const HALTED = /(?:[手足腰指息血口涙車船音声曲火水湯雨計]|バス|動き|時間|呼吸|機械|列車|電車|エンジン|ボール|心臓|アラーム|タイマー|目覚まし|テレビ|ラジオ|ストーブ|換気扇|エレベーター|放送|BGM|ビデオ|カメラ|録画|動画|音楽|シャワー|エアコン|冷房|暖房|ガス|出血|バイク|タクシー|洗濯機|点滴|暴走|侵攻|進行|敵|戦い)$/;
 /* who tells or keeps somebody from it, beside the people isPerson knows: みんなは止めろと言う */
 const OTHERS = /^(?:みんな|皆|両?親|家族|周り|まわり|周囲|[先後]輩|店長|部長|会長|医者|警察)$/;
@@ -511,6 +540,7 @@ const PLEA = /^(?:くだ|下さ|[よ。！!」っ]|$)/;
 function givesUp(tokens, i) {
   const before = clauseBefore(tokens, i), said = surf(tokens[i]), next = surf(tokens[i + 1]), after = surf(tokens[i + 2]), then = tokens[i + 2]?.base_form;
   const k = ['を', 'は', 'も', 'なんて', 'なんか'].includes(surf(before[0])) ? 1 : 0, noun = surf(before[k]);
+  if (forGood(tokens, i, before)) return true;
   /* 止めてくれた, 止めてくれなかった tells of somebody who held one back; 止めてくれ asks */
   const told = next === 'て' && ['くれる', 'もらう', 'くださる'].includes(then) && /^(?:た|て|なかっ|ず|なけれ)/.test(surf(tokens[i + 3]));
   /* doing it, by the one who stops. Not another's doing (俺が怒って出ていくのを止めた, 殴ろうとしているのを止めた, 飛び降りるのを止めてくれた, 喧嘩するのを
