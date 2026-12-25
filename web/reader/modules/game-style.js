@@ -169,6 +169,14 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     if (globalThis.MeguLitProfile?.get?.('draw.inkIsText', false) !== true || !color || lineColor(settings, '', color) !== String(color).toLowerCase()) return false;
     return darkInk(color);
   }
+  /* draw.plainOutline: the outline of a line painted in `color` whose own outline nobody told, '' where the settings' outline stays: a game that was
+     calibrated, an outline the player changed (the white one is the kernel's, the black one core/text-defaults.cjs'), a gradient */
+  function plainEdge(settings, color) {
+    if (!settings || globalThis.MeguLitProfile?.get?.('draw.plainOutline', false) !== true || settings.textGradient || settings.readTextGradient) return '';
+    for (const k of ['japanese','chinese','ruby']) if (settings[k + 'Outline'] === false || !/^#(?:0{6}|f{6})$/i.test(settings[k + 'OutlineColor']) || Number(settings[k + 'OutlineWidth']) !== defaults[k + 'OutlineWidth']) return '';
+    const m = /^(#[0-9a-f]{6})([0-9a-f]{2})?$/i.exec(String(color || settings.textColor || ''));
+    return m ? (darkInk(m[1]) ? '#ffffff' : '#101014') + (m[2] || '') : '';
+  }
   /* What to paint one sentence with, from what the game drew it with (style: fill, alpha, edge... from the engine's draw call or
      the game's pixels). color: #rrggbb or #rrggbbaa (the game dims or fades read text), edge: the outline colour or ''.
      sampled: the fill is this sentence's own evidence, not a learned or saved colour. copies: the whole look of the game's glyphs as a
@@ -200,10 +208,12 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
       return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge: '', sampled, glow: Array(Math.max(1, Math.min(8, cast[3]))).fill(one).join(','), bare: true };
     }
     /* the glow follows the colour the line is really painted in, not the saved text colour */
-    const copies = certain && own ? copiesOf(style.copies) : {};
-    return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge, sampled, ...(certain && own ? { shadow: shadowFor(fill, settings.shadow) } : {}), ...copies, /* a draw call that names a dark fill and no outline (draw.ownFill) is such text too: the reader's dark stroke round it left bitmap
+    const copies = certain && own ? copiesOf(style.copies) : {}, painted = fill + (alpha < 1 ? aa(alpha) : '');
+    /* a dark fill named by a draw call without an outline has none in the game */
+    const plain = edge || copies.copies || hex(style?.shadow) || certain && own && darkInk(fill) ? '' : plainEdge(settings, painted);
+    return { color: painted, edge, sampled, ...(certain && own || plain && darkInk(fill) ? { shadow: shadowFor(fill, settings.shadow) } : {}), ...copies, ...(plain ? { plain } : {}), /* a draw call that names a dark fill and no outline (draw.ownFill) is such text too: the reader's dark stroke round it left bitmap
          glyphs (ＭＳ ゴシック up to 22 px) hollow */
-      ...(!copies.copies && sampled && !edge && (bareInk(settings, fill) || certain && own && darkInk(fill)) ? { bare: true } : {}) };
+      ...(!copies.copies && !plain && sampled && !edge && (bareInk(settings, fill) || certain && own && darkInk(fill)) ? { bare: true } : {}) };
   }
   function copiesOf(c) {
     if (!c || !/^#[0-9a-f]{6}$/i.test(c.color) || !Array.isArray(c.at) || c.at.length > 8 || !c.at.every(p => Array.isArray(p) && p.length === 2 && p.every(n => Math.abs(n) <= 1))) return {};
@@ -345,5 +355,5 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     if (!darkInk(valid)) return shadows[kind] || shadows.outline;
     return kind === 'soft' ? '0 1px 3px #fff9' : '-1px 0 0 #fff9,1px 0 0 #fff9,0 -1px 0 #fff9,0 1px 0 #fff9';
   }
-  return { defaults, layerRanges, clean, lineKind, lineColor, linePaint, bareInk, paintFor, paintVariables, lineOffsetFor, lineHeightFor, defaultLineOffsetFor, insets, scaleForViewport, gameScaleFor, fonts, shadows, shadowFor, japaneseFonts,chineseFonts,englishFonts,fontOptions,outlineFor };
+  return { defaults, layerRanges, clean, lineKind, lineColor, linePaint, plainEdge, bareInk, paintFor, paintVariables, lineOffsetFor, lineHeightFor, defaultLineOffsetFor, insets, scaleForViewport, gameScaleFor, fonts, shadows, shadowFor, japaneseFonts,chineseFonts,englishFonts,fontOptions,outlineFor };
 });

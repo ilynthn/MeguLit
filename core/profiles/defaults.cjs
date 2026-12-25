@@ -653,6 +653,12 @@ module.exports={
      only once 30 characters were drawn with it): the probed face is kept for this exe on this PC (core/engine-learned.cjs) and the next
      start of the game has it from its first sentence. false = the kernel */
   fontRemember:false,
+  /* 2026-12-26 (white letters on cream paper: the reading and the translation could hardly be read, their outline a thin grey): what the outline of a
+     sentence looks like when nothing said how the game draws it (no draw call, no look of the page, no measured picture): a solid one, near
+     black round light letters and white round dark ones, .05 em wide for the Japanese, the readings and the translation alike. An outline or a
+     shadow that was told, and an outline the player set, stay. false = the kernel: the settings' outline, one pixel at 1280 wide and thinner for
+     the readings */
+  plainOutline:false,
   /* 2026-12-24 (塩味の夢の中: pink letters with a pale shadow were set with a black outline): the page tells the outline and the shadows
      of its own letters and the reader draws the same. false = the kernel: the reader's own outline and glow */
   webLook:false,
