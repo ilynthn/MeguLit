@@ -284,6 +284,17 @@ static void Body() {
  Check(Draw("\x8a\x43\x81\x42", 100, 600) && Lines.size() == 6 && Lines[5].find("at=0 ") != std::string::npos, "the same message painted after a clear is said again");
  MajiroBody::Message("\x89\xc4\x81\x42");
  Check(Draw("\x89\xc4\x81\x42", 100, 600) && Lines.size() == 8 && Lines[6].find("cleared=") != std::string::npos, "another message in the same place: the old one leaves first");
+ // the text window put away with its line on it (CONSOLE_OFF; its CONSOLE_CLS came first when the line was read), and back
+ const auto event2 = [](uint32_t code) { hook_context e{}; e.stack[1] = code; MajiroRows::Event(&e, nullptr, nullptr, nullptr); };
+ Lines.clear(); event2(MajiroRows::ConsoleOff); event2(MajiroRows::ConsoleOff);
+ Check(Lines.size() == 1 && Lines[0].find("window=0") != std::string::npos, "the window is put away: said once, its page is not cleared");
+ event2(MajiroRows::ConsoleOn); event2(MajiroRows::ConsoleOn);
+ Check(Lines.size() == 2 && Lines[1].find("window=1") != std::string::npos && Draw("\x89\xc4\x81\x42", 100, 600) && Lines.size() == 2, "the window is back with the same line, still left out");
+ event2(MajiroRows::ConsoleOff); MajiroBody::Message("\x89\xc4\x81\x42");
+ Check(Draw("\x89\xc4\x81\x42", 100, 600) && Lines.size() == 6 && Lines[3].find("cleared=") != std::string::npos && Lines[4].find("body=") != std::string::npos && Lines[5].find("window=1") != std::string::npos, "a script that draws the line anew for its return");
+ event2(MajiroRows::ConsoleClear); Lines.clear(); event2(MajiroRows::ConsoleOff); event2(MajiroRows::ConsoleOn);
+ Check(Lines.empty(), "a window without a line on it says nothing");
+ MajiroBody::Message("\x89\xc4\x81\x42"); Draw("\x89\xc4\x81\x42", 100, 600);
  Lines.clear(); MajiroBody::Message("\x89\xc4\xf0\x40"); Check(!Draw("\x89\xc4\xf0\x40", 100, 640) && Lines.empty(), "a message with a character only the game's font has stays the game's");
  MajiroBody::Message("\x89\xc4\x81\x42");
  Check(!Draw("\x89\xc4\x81\x42", 0, 0, Small) && Lines.size() == 1 && Lines[0].find("600x40") != std::string::npos, "a surface with no known place on the screen: the game draws, the size is noted");

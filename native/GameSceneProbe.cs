@@ -153,6 +153,10 @@ public sealed class GameSceneProbe : IDisposable {
  // the game's next line, or nothing
  // The input that opens a page never brings the next line, so text the hook reads before the player's next click is the page drawing lines
  // again (a backlog's newest entry is the line itself): the comparison goes on.
+ // The host tells of a line (dialogSceneLine) with the last page it had heard of (told: that page's inputAt). A line it told of before it heard of
+ // the page that is up crossed with it: that text is the page's own or the line's under it, and says nothing of the page being gone. Taken for a
+ // new line it ended the wait for the text window to come back (2026-12-25, one cloud run in three: back from the settings the box stood empty).
+ public bool Crossed(long told){return hidden&&Page&&InputMillis!=told;}
  public void Line(){Line(DateTime.UtcNow);}
  public void Line(DateTime at){if(asked&&look&&!hidden)return;linePicture=lineBox=null;Settle();lineAt=at;fresh=0;}
  // The picture a page is compared with has to be this line's own: the last one read can be the line before it, on another scene, with
@@ -408,7 +412,7 @@ public sealed class GameSceneProbe : IDisposable {
    // band as it was brings it back. A new scene behind the box asks nothing, and a line that came meanwhile makes the answer too late.
    using(var menu3=pic(Color.FromArgb(95,155,185),Color.FromArgb(55,70,85))){p.ClickPages=true;
     foreach(bool full in new[]{true,false}){p.Full=full;
-     p.Line();run(day,170);p.Input(t);long click=p.InputMillis;if(run(menu3,1000)==false||!p.Ask||p.OverLine(click+1)||!p.OverLine(click)||!p.Page||!p.Hidden)return false;
+     p.Line();run(day,170);p.Input(t);long click=p.InputMillis;if(run(menu3,1000)==false||!p.Ask||p.OverLine(click+1)||p.Crossed(0)||!p.OverLine(click)||!p.Page||!p.Hidden||!p.Crossed(0)||p.Crossed(click))return false;
      if(run(menu3,3000)==true||run(day,600)!=true||p.Ask)return false;
      p.Line();run(day,170);p.Input(t);run(night,1000);if(p.Ask)return false;
      p.Line();run(day,170);p.Input(t);click=p.InputMillis;run(menu3,1000);p.Line();if(p.OverLine(click)||p.Hidden)return false;

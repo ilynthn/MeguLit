@@ -52,6 +52,17 @@ test('学习模式关了再开：屏幕上停着的那一页当场接回，不�
  }
  feed(g,...page,'cleared=2');assert.deepEqual(g.page().lines,[]);
 });
+test('右键收走对话框、开设置页：阅读层整个收起，译文不留在外面；设置页的试看文字不当台词；框回来还是那一句（2026-12-25 云端）',t=>{
+ const g=live(t,UNSEEDED,{client:[1024,768]}),h=g.hook;h.enabled=true;let now=1e6;h.now=()=>now+=1500;
+ const shown=()=>g.events.filter(m=>m.type==='hookDialog').at(-1)?.visible,said=text=>h.source({text,origin:'live'},'Majiro');
+ feed(g,body(1,0,3,100,600,'朝だ。'));said('朝だ。');assert.equal(h.state.hookSource,'朝だ。');
+ feed(g,'window=0');assert.equal(shown(),false);
+ said('文字の速さを確かめるための文章です。');assert.equal(h.state.hookSource,'朝だ。');
+ feed(g,'window=1');assert.equal(shown(),true);
+ assert.deepEqual(g.page().lines.map(l=>l.text),['朝だ。']);assert.equal(h.state.hookSource,'朝だ。');
+ /* 收走期间清了页（读了别的档）：新句照常读 */
+ feed(g,'window=0','cleared=1');said('夜になった。');assert.equal(h.state.hookSource,'夜になった。');
+});
 test('Majiro、BGI 停着的那一页由同一个部件接回；组件进构建',()=>{
  const fs=require('node:fs'),path=require('node:path'),read=f=>fs.readFileSync(path.join(__dirname,'../native/megulithook',f),'utf8');
  for(const f of ['MajiroBody.h','BgiBody.h'])assert.match(read(f),/EngineBody::TakeOff\(/,f);
@@ -112,7 +123,7 @@ test('从回想退回正文：引擎重新放上页面的当前句马上接回�
 test('一句占三行：整句马上给阅读层；文字流没来时补交的也是整句',async t=>{
  const rows=['事故どころじゃ済まない話。乗っていた車は、','おそらく原型をとどめていないほどの勢いで','突っ込んだはずだ。'],all=rows.join('');
  for(const stream of [true,false]){
-  const g=live(t,UNSEEDED,{client:[1024,768]}),h=g.hook;h.enabled=true;h.state.hookThreads=[{selected:true,embeddable:false}];
+  const g=live(t,UNSEEDED,{client:[1024,768]}),h=g.hook;h.enabled=true;let now=1e6;h.now=()=>now+=1500;h.state.hookThreads=[{selected:true,embeddable:false}];
   const read=text=>h.deliverSource(text,'live','',0,{type:'hookSource',glyphWatch:true}),wait=()=>new Promise(r=>setTimeout(r,1300));
   feed(g,body(1,0,[...rows[0]].length,100,600,rows[0]));read(rows[0]);await wait();
   feed(g,body(2,0,[...rows[1]].length,100,640,rows[1]),body(3,0,[...rows[2]].length,100,680,rows[2]));if(stream)read(rows[1]+rows[2]);await wait();

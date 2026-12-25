@@ -307,6 +307,8 @@ function textWindow(h,engine,shown){
  h.trace?.('text window '+(shown?'back':'away')+' ('+engine+')');
  h.emit({type:'hookDialog',engine,visible:shown,settled:true,reason:'window'});
 }
+/* its text window is away, and the page on it comes back with it */
+function keeps(h){return h.engineBodyAway!==undefined&&h.engineBody?.page?.length>0&&allowed(h)&&Profiles.loadEngine(h.engineBodyAway).windowKeepsPage===true;}
 function reset(h){h.engineBodyWindow=undefined;if(h.engineBodyAway!==undefined)textWindow(h,h.engineBodyAway,true);h.engineBody=null;}
 /* the engine side found the text layout of this build. Siglus also needs the game's canvas, MAGES the character list its codes are read
    with: those say it again (no engine) when they have it */
@@ -365,4 +367,4 @@ const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
    return). The bridge looks at the button some 100 ms after the game had it. A backlog writes the line at a place of its own */
 const EARLY=250,backSince=(h,input)=>{const b=h?.engineBody?.back;return input>0&&standing(h)&&b?.same===true&&b.from<input-EARLY&&b.at>=input-EARLY;};
 const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=input;
-module.exports={windowTold,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,here,current,piece,unfolded,turned,unsaid,reset};
+module.exports={windowTold,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,here,current,piece,unfolded,turned,unsaid,reset};
