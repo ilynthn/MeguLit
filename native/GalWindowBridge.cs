@@ -88,7 +88,7 @@ public class GalWindowBridge {
     static readonly ObservationPlan ProbeFrames=new ObservationPlan();
     static bool SceneBackEnabled;
     // page.coveredByPage: the wheel over the game since the last tick (1 up, 2 down) and the log keys, inputs that open or close its pages
-    static bool ScenePages,PageKeyDown;
+    static bool ScenePages,PageKeyDown;static int ShortcutDown;
     static int SceneWheel;
     static void GameWheel(IntPtr under,int delta){if(delta!=0&&under!=IntPtr.Zero&&(under==GetAncestor(Target,2)||under==GetAncestor(Overlay,2)))Interlocked.Exchange(ref SceneWheel,delta>0?1:2);}
     static void BindCapture(IntPtr target){
@@ -761,13 +761,15 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         /* the engine still has the line on its page: what the click opened lies over it (GameSceneProbe.OverLine) */
         else if(type=="scenePage"){lock(Scene){long input=Convert.ToInt64(d["inputAt"]);if(Scene.OverLine(input))Emit(new{type="dialogScene",visible=false,page=true,reason=Scene.Reason,box=Scene.Box,inputAt=input});}}
         else if(type=="dialogSceneLine"){EvidenceCapture.Line(Target);lock(Scene)if(Scene.Crossed((long)Num(d,"scene",0)))return;lock(Scene){Scene.Line();Recovering=false;if(Schedule!=null)Schedule.Search(false);}CoverText.Line(DateTime.UtcNow);GameUi.Clear();}
+        /* the reader shows the line again on the engine's word, not the probe's */
+        else if(type=="dialogSceneBack"){lock(Scene)Scene.Back((long)Num(d,"scene",0),DateTime.UtcNow);}
         else if(type=="dialogVisibility"){DialogVisible=Bool(d,"visible");DialogWaiting=!DialogVisible&&Bool(d,"waiting");}
         else if(type=="visualActivity"){
-            bool paused=Bool(d,"paused");lock(Scene){Scene.Cover(Bool(d,"covered"));if(!paused&&Schedule!=null&&Schedule.Paused)Scene.Uncovered();}if(Schedule!=null)Schedule.Activity(paused,Bool(d,"skip"),Bool(d,"hiddenBox"),Bool(d,"pictureScene"),Bool(d,"readScene"),Bool(d,"lineStands"),Bool(d,"looks"));
+            bool paused=Bool(d,"paused");lock(Scene)Scene.Activity(Bool(d,"covered"),!paused&&Schedule!=null&&Schedule.Paused,DateTime.UtcNow);if(Schedule!=null)Schedule.Activity(paused,Bool(d,"skip"),Bool(d,"hiddenBox"),Bool(d,"pictureScene"),Bool(d,"readScene"),Bool(d,"lineStands"),Bool(d,"looks"));
             if(paused){if(HookVerifier!=null)HookVerifier.Cancel();if(PageLocate!=null)PageLocate.Scan(Target,false,null,null,false);}
         }
         else if(type=="visualPage"){if(Schedule!=null){if(Bool(d,"settled")){Recovering=false;Schedule.Search(false);if(PageLocate!=null)PageLocate.ClearScannedText();}Schedule.Next();}}
-        else if(type=="choicePanel"){if(Schedule!=null)Schedule.ChoicePanel(Bool(d,"visible"));if(ScenePages&&Bool(d,"visible"))lock(Scene)Scene.Options(DateTime.UtcNow);}
+        else if(type=="choicePanel"){if(Schedule!=null)Schedule.ChoicePanel(Bool(d,"visible"));if(ScenePages&&Bool(d,"visible"))lock(Scene)Scene.Options(DateTime.UtcNow,Bool(d,"again"));}
         else if(type=="captureProfile"){
             SceneBackEnabled=Bool(d,"sceneBack");ScenePages=Bool(d,"coveredByPage");lock(Scene)Scene.ClickPages=ScenePages;ReaderPointerGate.WheelSeen=ScenePages?GameWheel:(Action<IntPtr,int>)null;
             lock(Scene)Scene.ReferenceAspect=Num(d,"sceneAspect",0);
@@ -1169,7 +1171,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
            the cover text check, to see the line's text come back */
         if(schedule.Paused&&!recovery){if(!ObserveBoxReturn(window,width,height,schedule,epoch)&&!options&&schedule.Allows(CaptureSchedule.Use.Presence)&&CoverDue()&&Interlocked.CompareExchange(ref ObservationBusy,1,0)==0)ObserveCover(window,width,height,schedule,epoch);return;}
         if(recovery&&!schedule.RecoveryDue)return;
-        CaptureSchedule.Use use;CaptureSchedule.FrameGroup group;bool first,looking;lock(Scene)looking=Scene.Looking||ScenePages&&Scene.WantsPicture(DateTime.UtcNow);
+        CaptureSchedule.Use use;CaptureSchedule.FrameGroup group;bool first,looking;lock(Scene)looking=Scene.Watches(DateTime.UtcNow,options);
         if(options&&!looking)return;
         if(Interlocked.CompareExchange(ref ObservationBusy,1,0)!=0)return;
         if(!ProbeFrames.Take(epoch,recovery,!options&&WaitMarker!=null&&WaitMarker.WantsPicture||looking,DateTime.UtcNow,out use,out group,out first)){
@@ -1179,7 +1181,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         bool watch=use==CaptureSchedule.Use.Marker;if(options)use=CaptureSchedule.Use.Over;
         var game=TrackedGame;int framePid=game==null?0:game.Id;long started=TrackedGameStarted;
         LoopWorker.Start(delegate(){
-            try{schedule.Run(use,delegate{
+            try{if(!schedule.Run(use,delegate{
                 using(var frame=new System.Drawing.Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
                     if(!(ScenePages?GameCapture.PageFrame(window,frame):GameCapture.ScheduledBlt(window,frame)))return false;
                     if(Schedule!=schedule||schedule.Epoch!=epoch)return true;
@@ -1187,7 +1189,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                         Emit(new{type="firstGameFrame",pid=framePid,started=started.ToString(),width=width,height=height,at=DateTime.UtcNow.ToString("o")});
                     bool confirm;
                     using(new LoopLock(Scene)){
-                        string old=Scene.Reason;
+                        string old=Scene.Reason;if(ScenePages)Scene.Seen(GameCapture.Freezes(window));
                         bool? visible=Scene.Step(frame,DateTime.UtcNow);
                         if(visible.HasValue)Emit(new{type="dialogScene",visible=visible.Value,page=Scene.Page,reason=Scene.Reason,box=Scene.Box,inputAt=Scene.InputMillis});
                         else if(Scene.Ask){Scene.Ask=false;Emit(new{type="scenePage",inputAt=Scene.InputMillis,over=Scene.Over});}
@@ -1209,7 +1211,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                     }
                 }
                 return true;
-            },recovery,current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group,retryCurrent:!watch);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
+            },recovery,current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group,retryCurrent:!watch)&&!watch&&schedule.Epoch==epoch)lock(Scene)if(Scene.Due(DateTime.UtcNow))ProbeFrames.Confirm(DateTime.UtcNow);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
         },"MeguLit dialog observation");
     }
     // 2026-12-18 (ObservationPlan.TakeBoxReturn): the captures paused by the scene probe's own text-window hide; after an input of
@@ -1312,7 +1314,8 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         int wheel=Interlocked.Exchange(ref SceneWheel,0);
         if(ScenePages&&foregroundGame&&!MenuOpen&&!LookupOpen){
             bool key=GetAsyncKeyState(0x21)<0||GetAsyncKeyState(0x26)<0,keyed=key&&!PageKeyDown;PageKeyDown=key;
-            if(!sceneInput&&(wheel!=0||keyed))SceneInput(DateTime.UtcNow,wheel==1||keyed);
+            int shortcut=GameSceneProbe.Shortcut(k=>GetAsyncKeyState(k)<0);bool pressed=shortcut!=0&&shortcut!=ShortcutDown;ShortcutDown=shortcut;
+            if(!sceneInput&&(wheel!=0||keyed||pressed))SceneInput(DateTime.UtcNow,wheel==1||keyed);
         }
 
         Rect uiRect;var uiOrigin=new Point();

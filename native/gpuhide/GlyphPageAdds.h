@@ -19,8 +19,8 @@
 template <class Rect> struct PageAdds {
  struct Char { Rect r; float row; long long cell; unsigned at; int line; wchar_t c; }; // row: the middle of its row; line: the LINE it belongs to, 0 = nobody's yet, -1 = the game's own
  struct Call { std::vector<Rect> chars; std::vector<float> rows; std::vector<long long> cells; std::vector<int> part; std::vector<bool> body; float height = 0, pitch = 0; bool uneven = false; }; // part: each quad's character, -1 = none; body: that quad has the letters' height
- struct Want { std::wstring text; unsigned seq, at; };
- struct Said { std::wstring text; unsigned seq; size_t from, count; int hidden; }; // hidden: what the last report said, -1 = none yet
+ struct Want { std::wstring text; unsigned seq, at; std::wstring once; }; // once: the text without what it says twice (Once)
+ struct Said { std::wstring text; unsigned seq; size_t from, count; int hidden; }; // count: its places on the page, strokes the game adds included; hidden: what the last report said, -1 = none yet
  static const unsigned HoldMs = 600, WantMs = 30000;
 
  bool on = false;     // the option
@@ -96,13 +96,46 @@ template <class Rect> struct PageAdds {
   return clash * 10 <= count && other <= (std::max)(proof, (unsigned)count / 5); // a sheet may hold a letter twice
  }
 
- void Line(const std::wstring &t, unsigned seq, unsigned now) {
+ /* 2026-12-25 (a visual novel started again at a save): the engine lays the page before its newest sentence out and then the page whole, so
+    the hook hands over one text that begins with the same sentences twice: 「A」「A」B for a page of 「A」B. How often it says them is the hook's
+    business, how often they stand there the page's: only its glyphs decide between the two (Page).
+    2026-12-26 (the same game, a page of three): every sentence but the newest twice, 「A」「A」「B」「B」C, so it is looked for wherever a sentence
+    can begin. What of the text is left without the first copies, by character; empty: nothing is said twice. */
+ static std::vector<bool> Once(const std::wstring &t) {
+  static const wchar_t *const ends = L"\u3002\u300d\u300f\uff09\uff01\uff1f!?\u2026"; std::vector<bool> keep(t.size(), true); bool twice = false;
+  for (size_t i = 0; i < t.size();) { size_t p = i && !std::wcschr(ends, t[i - 1]) ? 0 : (t.size() - i) / 2; while (p >= 4 && !(std::wcschr(ends, t[i + p - 1]) && t.compare(i + p, p, t, i, p) == 0)) p--;
+   if (p < 4) { i++; continue; } std::fill(keep.begin() + i, keep.begin() + i + p, false); twice = true; i += p; }
+  return twice ? keep : std::vector<bool>(); }
+ static std::wstring Left(const std::wstring &t, const std::vector<bool> &keep) { std::wstring s; for (size_t i = 0; i < keep.size(); i++) if (keep[i]) s += t[i]; return s; }
+ bool Stroke(const Char &c) const { const float w = c.r.x1 - c.r.x0, h = c.r.y1 - c.r.y0; return h <= height * 0.3f && w >= h * 2; }
+ /* the whole page against the text, in reading order. A stroke the text has no dash for is the game's own (it draws ―― itself and tells no hook).
+    all: the text ends with the page; else the page may be its beginning. at: the characters' places */
+ bool Page(const std::wstring &t, bool all, std::vector<size_t> &at) const {
+  at.clear(); std::map<long long, wchar_t> letter; std::map<wchar_t, long long> cell; size_t k = 0, clash = 0, other = 0, proof = 0;
+  for (size_t i = 0; i < page.size(); i++) {
+   if (Stroke(page[i]) && (k >= t.size() || !std::wcschr(L"\u30fc\u2015\u2014\u2500\u4e00\uff0d-\uff5e\u301c\u2026\u2025", t[k]))) continue;
+   if (k >= t.size()) return false; const auto a = letter.emplace(page[i].cell, t[k]); const auto b = cell.emplace(t[k], page[i].cell);
+   if (!a.second) { if (a.first->second == t[k]) proof++; else clash++; } else if (!b.second) other++;
+   at.push_back(i); k++; }
+  return (!all || k == t.size()) && k > 0 && clash * 10 <= k && other <= (std::max)(proof, k / 5); }
+ // a character of this draw call that no sentence has and none will
+ bool Own(const Call &c, int i) const { return i >= 0 && (size_t)i < page.size() && page[i].line < 0 && page[i].cell == c.cells[i] && Near(page[i].r, c.chars[i]); }
+ // the page is the newest sentence said once, and not the beginning of it as it came
+ void Whole() {
+  if (want.empty() || want.back().once.empty() || Open()) return; Want &w = want.back(); std::vector<size_t> at, no;
+  if (!Page(w.once, true, at) || Page(w.text, false, no)) return;
+  for (auto &p : page) p.line = -1; home = true; homeX = page[0].r.x0; homeY = page[0].row;
+  for (size_t i = 0; i < at.size(); i++) { Char &p = page[at[i]]; p.line = (int)w.seq; p.c = w.once[i]; if (std::fabs(p.r.y1 - p.r.y0 - height) > height * 0.25f) uneven = true; }
+  said.push_back(Said{ w.once, w.seq, 0, page.size(), -1 }); want.clear(); }
+
+ // redone: the box was put away and the game has written the same sentence once more
+ void Line(const std::wstring &t, unsigned seq, unsigned now, bool redone = false) {
   if (!on) return;
   // the sentence on the page once more, after the original had been shown: the page is told again
-  if (!said.empty() && said.back().text == t && Open() == page.size()) { said.back().seq = seq; for (size_t i = said.back().from; i < page.size(); i++) page[i].line = (int)seq; for (auto &s : said) s.hidden = -1; pageNo++; return; }
+  if (!said.empty() && said.back().text == t && Open() == page.size()) { said.back().seq = seq; for (size_t i = said.back().from; i < page.size(); i++) if (page[i].line > 0) page[i].line = (int)seq; for (auto &s : said) s.hidden = -1; pageNo++; if (!redone) return; /* its letters can come from other cells of the sheet now: then it is a new page (Sync), and the sentence is this one */ }
   // what has stood there while the sentence before this one came, and does not begin with it, is no text of either
   const size_t open = Open(), left = page.size() - open; unsigned proof = 0; if (left && !want.empty() && now - grownAt >= 500 && std::none_of(want.begin(), want.end(), [&](const Want &w) { return w.text.size() < left && Fits(w.text, open, w.text.size(), proof); })) { for (size_t i = open; i < page.size(); i++) page[i].line = -1; want.clear(); }
-  want.push_back(Want{ t, seq, now }); if (want.size() > 16) want.erase(want.begin());
+  want.push_back(Want{ t, seq, now, Left(t, Once(t)) }); if (want.size() > 16) want.erase(want.begin());
  }
  size_t Open() const { size_t i = page.size(); while (i && page[i - 1].line == 0) i--; return i; } // where the characters nobody has begin
  void Take(size_t a, size_t b, size_t from) {
@@ -114,6 +147,7 @@ template <class Rect> struct PageAdds {
  bool Pass(size_t a, size_t b, size_t from, unsigned &proof) const { std::wstring t; for (size_t w = a; w <= b; w++) t += want[w].text; return Fits(t, from, t.size(), proof); }
  void Claim(unsigned now) {
   while (!want.empty() && now - want.front().at > WantMs) want.erase(want.begin());
+  Whole();
   for (bool again = true; again;) { again = false; const size_t open = Open(), left = page.size() - open; if (!left || want.empty()) break; const size_t last = want.size() - 1; unsigned proof = 0;
    // one sentence, or several in a row, is all that is new
    for (size_t b = last + 1; b-- > 0 && !again;) { size_t sum = 0; for (size_t a = b + 1; a-- > 0;) { sum += want[a].text.size(); if (sum > left) break; if (sum == left && Pass(a, b, open, proof)) { Take(a, b, open); again = true; break; } } }
@@ -133,7 +167,8 @@ template <class Rect> struct PageAdds {
  std::vector<bool> Verdict(const Call &c, unsigned now) const {
   std::vector<bool> out(c.chars.size(), false); const std::vector<Char> *p = Along(page, c) ? &page : Along(kept, c) ? &kept : nullptr;
   if (!p) { const bool starts = home && std::fabs(c.chars[0].x0 - homeX) <= height * 3 && std::fabs(c.rows[0] - homeY) <= height * 0.6f && std::fabs(c.height - height) <= height * 0.1f; // a new page
-   if (starts && (!said.empty() || Hold(now))) out.assign(out.size(), true); return out; }
+   const bool first = !home && page.empty() && !want.empty(); // the first one after a start, its sentence known already
+   if (first || (starts && (!said.empty() || Hold(now)))) out.assign(out.size(), true); return out; }
   for (size_t i = 0; i < out.size(); i++) out[i] = i < p->size() && (*p)[i].line ? (*p)[i].line > 0 : p == &kept || Hold(now);
   return out;
  }
@@ -146,11 +181,11 @@ template <class Rect> struct PageAdds {
  /* Where the letters of a sentence stand. Quads as tall as their ink say nothing about the letter's size, and a 、 none about its place in
     the row: each letter gets a cell as wide as the letters stand apart, a small one between its neighbours. em: the letters' size. */
  std::vector<Rect> Cells(const Said &s, float &em) const {
-  std::vector<Rect> out; em = 0; if (!uneven) { for (size_t i = 0; i < s.count; i++) out.push_back(page[s.from + i].r); return out; }
+  std::vector<Rect> out; em = 0; if (!uneven) { for (size_t i = 0; i < s.count; i++) if (page[s.from + i].line > 0) out.push_back(page[s.from + i].r); return out; }
   auto mid = [&](size_t i) { return (page[i].r.x0 + page[i].r.x1) / 2; }; auto wide = [&](size_t i) { return page[i].r.x1 - page[i].r.x0 >= height * 0.6f; }; auto same = [&](size_t a, size_t b) { return std::fabs(page[a].row - page[b].row) < height * 0.5f; };
   std::vector<float> steps; for (size_t i = 1; i < page.size(); i++) if (same(i, i - 1) && wide(i) && wide(i - 1)) steps.push_back(mid(i) - mid(i - 1)); std::sort(steps.begin(), steps.end());
   float step = steps.empty() ? 0 : steps[steps.size() / 2]; if (step < height * 0.8f || step > height * 1.8f) step = height * 1.08f; em = (std::min)(step, height * 1.08f);
-  for (size_t i = s.from; i < s.from + s.count; i++) { float x = mid(i);
+  for (size_t i = s.from; i < s.from + s.count; i++) { if (page[i].line <= 0) continue; float x = mid(i);
    if (!wide(i)) { size_t l = i, r = i; bool hasL = false, hasR = false; while (l > 0 && same(l - 1, i)) if (wide(--l)) { hasL = true; break; } while (r + 1 < page.size() && same(r + 1, i)) if (wide(++r)) { hasR = true; break; }
     const float at = hasL && hasR ? mid(l) + (mid(r) - mid(l)) * (i - l) / (r - l) : hasL ? mid(l) + step * (i - l) : hasR ? mid(r) - step * (r - i) : x; if (std::fabs(at - x) <= step * 0.6f) x = at; }
    out.push_back(Rect{ x - step / 2, page[i].row - step / 2, x + step / 2, page[i].row + step / 2 }); }

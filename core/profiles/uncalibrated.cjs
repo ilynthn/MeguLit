@@ -19,6 +19,6 @@ module.exports={
  /* lineColors: every sentence of a page in its own colour, whichever engine names one */
  /* lookFromPicture: whichever engine says where its characters are; one that tells the whole look itself (web pages) says false */
  draw:{lookFromPicture:true,fontRemember:true},
- page:{rowsAsTyped:true,coveredByPage:true,oldLineRuby:true,lineColors:true},
+ page:{rowsAsTyped:true,placesOverFlow:true,coveredByPage:true,oldLineRuby:true,lineColors:true},
  placement:{insideClient:true,translationAboveFirst:true,calibrateThenHide:true,webPageBottom:true,unplacedKeepsSize:true},
 };

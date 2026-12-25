@@ -17,6 +17,17 @@ static void *ChainTable[10] = {nullptr, nullptr, (void *)Free, nullptr, nullptr,
 static void *TargetTable[14] = {nullptr, nullptr, (void *)Free, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, (void *)Desc}, *Surface = TargetTable;
 static HRESULT __stdcall Target(void *, DWORD, void **s) { *s = &Surface; return 0; }
 static HRESULT __stdcall Swap(void *, UINT, void **c) { *c = &Chain; return 0; }
+// a character's picture: a letter of two pixels of edge and one of shadow, white at the top and paler to the foot
+static DWORD Pixels[32][32]; static HRESULT Locked = 0;
+static D3DRESOURCETYPE __stdcall Kind(void *) { return D3DRTYPE_TEXTURE; }
+static HRESULT __stdcall Level(void *, UINT, D3DSURFACE_DESC *p) { p->Format = D3DFMT_A8R8G8B8; p->Width = p->Height = 32; return 0; }
+static HRESULT __stdcall Open(void *, UINT, D3DLOCKED_RECT *r, const RECT *, DWORD) { r->Pitch = 128; r->pBits = Pixels; return Locked; }
+static HRESULT __stdcall Close(void *, UINT) { return 0; }
+static void *PictureTable[22] = {}, *Letter = PictureTable;
+static void Paint(DWORD foot) {
+  memset(Pixels, 0, sizeof Pixels); for (int y = 2; y < 30; y++) for (int x = 8; x < 24; x++) Pixels[y][x] = 0xff102040;
+  for (int y = 4; y < 27; y++) for (int x = 10; x < 21; x++) Pixels[y][x] = y < 10 ? 0xffffffff : foot;
+}
 static void *DeviceTable[40] = {}, *Device = DeviceTable, *DeviceAt = &Device;
 static void Shape() {
   static BYTE code[0x400]; memset(code, 0x90, sizeof code);
@@ -45,6 +56,13 @@ int main() {
   auto pump = [] { MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE); };
   pump(); frame(); Logs.clear(); Sleep(300); Tick(GetTickCount()); pump(); frame(); Check(!Logged("cleared="), "the game stands still for a moment, its main loop too: the line stays");
   for (int i = 0; i < 16; i++) { pump(); Sleep(20); } Tick(GetTickCount()); Check(Logged("cleared="), "the main loop goes on without the message: the line goes");
+  line.count() = line.shown() = 0; frame(); Sleep(60); frame(); Logs.clear(); line.put(0x8d61, 100, 500); line.put(0x8edf, 126, 500); for (int i = 0; i < 2; i++) *(unsigned *)&line.quad[i][4] = 0xffd8c8ff;
+  frame(); Sleep(100); frame(); Tick(GetTickCount()); Check(Logged("body=", "color=ffd8c8ff"), "a sentence read before is written in another colour: it is said");
+  PictureTable[10] = (void *)Kind; PictureTable[17] = (void *)Level; PictureTable[19] = (void *)Open; PictureTable[20] = (void *)Close; void *pictures[32]; for (void *&p : pictures) p = &Letter; *(void **)(line.body + 0x80 - 0x50) = pictures;
+  auto again = [&](DWORD foot, WORD c) { line.count() = line.shown() = 0; frame(); Sleep(60); frame(); Logs.clear(); Paint(foot); line.put(0x8d61, 100, 500); line.put(c, 126, 500); for (int i = 0; i < 2; i++) *(unsigned *)&line.quad[i][4] = 0xffffffff; frame(); Sleep(100); frame(); Tick(GetTickCount()); };
+  again(0xffd4d8e8, 0x8edf); Check(Logged("body=", "color=ffd4d8e8"), "the colour is in the characters' pictures: the letter's own, not its edge's");
+  again(0xffffffff, 0x82cd); Check(Logged("body=", "color=-"), "the next sentence is white, as one with no colour to tell");
+  Locked = E_FAIL; again(0xffd4d8e8, 0x8edf); Check(Logged("body=", "color=-"), "a picture that cannot be read says nothing"); Locked = 0;
   line.put(0xf040, 204, 500); frame(); Check(Drew >= 1, "a character the reader does not have: the line stays the game's");
   return Result();
 }
