@@ -114,3 +114,12 @@ for(const [localeMode,helper] of [['japanese',true],['off',false]])test('a progr
  if(helper){assert.deepEqual(f.shell,[],'Windows would start it without the Japanese locale');assert.deepEqual(f.started,[{file:'LEProc.exe',args:['-runas','ja',f.exe]}]);}
  else{assert.deepEqual(f.shell,[f.exe]);assert.deepEqual(f.started,[]);}
 });
+
+/* 2026-12-25, 穢翼のユースティア（秽翼的尤斯蒂娅）on a PC that is not Japanese: the program ends itself (code 0) 2.3 s after its start. One launch went on with
+   the Japanese locale, the next failed with GAME_PROCESS_EXITED: the program was still in the list of processes when its end was seen */
+for(const [name,listed] of [['gone from the list at once',2240],['still in the list for one look',3100],['ended late, held at its start',4600]])test('a game that ends itself outside Japanese Windows is started again with 日文区域 ('+name+')',async t=>{
+ const f=replay(t,{library:{localeMode:'auto'},helper:[listed===4600?4500:2240,0],game:ms=>ms<listed?seen(false,6336):[]});
+ fs.writeFileSync(f.exe,Buffer.from('MZ'));const LE=require('../core/locale-emulator.cjs');t.mock.method(LE,'x86',()=>true);t.mock.method(LE,'steamApi',()=>false);
+ const locale=f.runtime.library().locale,asked=[];locale.launch=async exe=>{asked.push(exe);return {gamePid:900,started:'1'};};
+ assert.equal((await f.go()).action,'launched');assert.deepEqual(asked,[f.exe]);assert.deepEqual(f.runtime.bound,[900]);
+});

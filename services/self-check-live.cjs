@@ -98,7 +98,7 @@ function inputOf(s){const admitted=admittedStored(s),st=diagnosis(admitted)?null
  if(s.user)out.user=s.user;
  if(s.confirmedPresentation)out.auto={...out.auto,page:{...out.auto?.page,presentation:s.confirmedPresentation}};
  return out;}
-function applyLayer(s){try{const p=require('../core/owner-tests.cjs').apply(Profiles.profileFor(inputOf(s)),s.reader.gal?.hooks?.ownerTestGrant,{exe:s.exe,engine:s.profile?.engine});s.profile=p;/* Cardinal's tape keeps the lines this game's rules replay */require('../core/cardinal/tape.cjs').keep(p.cardinal?.lines);s.reader.gal?.setGameProfile?.(p,s.input,runOfSession(s));}catch{}}
+function applyLayer(s){try{const p=require('../core/owner-tests.cjs').apply(Profiles.profileFor(inputOf(s)),s.reader.gal?.hooks?.ownerTestGrant,{exe:s.exe,engine:s.profile?.engine});s.profile=p;/* Cardinal's tape keeps the lines this game's rules replay */require('../core/cardinal/tape.cjs').keep(p.cardinal?.lines);s.reader.gal?.setGameProfile?.(p,s.input,runOfSession(s));s.reader.recallFont?.();}catch{}}
 /* which layer wins (see above) */
 function choose(s){const st=admittedStored(s),sh=feed.forExe(s.shared,s.key,s.input?.exe||s.exe,{pinned:true});
  const gate=st?.source==='gate',superseded=gate&&supersedesGate(profileInput(s,sh),st);

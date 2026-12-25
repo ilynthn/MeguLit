@@ -341,7 +341,7 @@ class HookNative{
   const was=this.profile;this.runFact(run,'ready','');if(this.profile!==was)this.reapplyConfig();}
  /* the result of a run's exe hash step (services/self-check-live.cjs hashStep): the hash, or '' when it could not be made. A failed
     step settles the profile as it is (profileSettled), so HookBridge gets the message that starts KrkrText. */
- exeHashed(key,run){this.runFact(String(run),'hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');if(Profiles.get(this.profile,'draw.glyphWatch',false)===true||require('./engine-learned.cjs').uncalibrated(this.profile))this.drawSync();}
+ exeHashed(key,run){this.runFact(String(run),'hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');if(Profiles.get(this.profile,'draw.glyphWatch',false)===true||Profiles.get(this.profile,'draw.engineBody',false)===true)this.drawSync();}
  static runOf(pid,started){return runOf(pid,started);}
  notify(v){
   // Clears and side streams can bypass emitSource. Metadata belongs to
@@ -1221,7 +1221,7 @@ class HookNative{
   O.emptyTimer=setTimeout(()=>this.ocrEmptyCheck(),due-now);O.emptyTimer.unref?.();}
  ocrClear(why){const O=this.ocr,C=O?.current;if(!C)return;O.current=null;clearTimeout(O.emptyTimer);O.emptyTimer=null;
   if(this.state?.hookSequence!==C.sequence||this.state?.hookSourceOrigin!=='ocr')return;
-  this.trace(why);this.lastSource='';this.lastSourceAt=0;this.sentencePieces?.reset();
+  this.trace(why);this.pageText?.forget(this.lastSource);this.lastSource='';this.lastSourceAt=0;this.sentencePieces?.reset();
   this.notify({hookSource:'',hookSpeaker:'',hookSourceOrigin:'leave',hookSequence:(this.state.hookSequence||0)+1,hookMessage:'画面上的文字已消失，已清空阅读器'});}
  static ocrSentence(flat){const t=String(flat||''),n=[...t].length;return n>=12&&/[぀-ヿ]/.test(t)&&(/[。！？!?]/.test(t)||/(ます|ました|ましょう|ません|です|ください)/.test(t));}
  ocrChoiceRefused(rows=[]){
@@ -1670,7 +1670,7 @@ class HookNative{
   const engineText=/^H[WQUV]/.test(String(m.sourceCode||''))&&typeof m.text==='string'&&!/\ufffd/.test(m.text);
   const scriptNoise=scripted||authored||engineText||typeof m.text==='string'&&this.codepage?.mode(name||m.sourceCode||m.sourceName||'')==='native'&&/[\u3041-\u309f\u30a1-\u30fa]/.test(m.text)&&!/\ufffd/.test(m.text)&&!require('./text-sanity.cjs').repairShiftJisAsGbk(m.text);
   if(!scripted&&require('./text-sanity.cjs').fontNames(m.text)){this.trace('font names, no line');return;}
-  if(!scripted&&require('./text-sanity.cjs').buttonNames(m.text)){this.trace('names of buttons, no line');return;}
+  if(!scripted&&(require('./text-sanity.cjs').buttonNames(m.text)||require('./text-sanity.cjs').controlNames(m.text))){this.trace('names of buttons, no line');return;}
   if(!scripted&&require('./text-sanity.cjs').fileNames(m.text)){this.trace('names of files, no line');return;}
   if(scriptNoise)this.trace('script noise line kept '+JSON.stringify(String(m.text).slice(0,20)));
   if(!scriptNoise&&require('./text-sanity.cjs').garbledSource(m.text,{controls:false})){this.trace('source dropped unreadable '+JSON.stringify(String(m.text).slice(0,20)));if(!this.lineUnreadable){this.lineUnreadable=true;this.notify({hookLineUnreadable:true});}return;}
@@ -1785,7 +1785,7 @@ class HookNative{
    // The first earlier line waits 0.4 s: a LOG sends the next one at once, a script repeating one line does not.
    /* 2026-12-25 (Majiro, cloud run: 「……………………」 said again eight lines later; the page stood empty for the wait): a line the game put into its
       message box in the place of the one it cleared is the story's. It is no proof of progress, so a second one at once still opens the LOG */
-   else if(replay&&!(turned=!L.held&&!this.engineLog?.open&&this.pageTurnedTo?.(key)===true)){const held=L.held={m,name};L.heldKey=key;const read=()=>{clearTimeout(timer);if(L.held!==held)return;L.held=null;L.bypass=key;this.source(m,name);},timer=setTimeout(read,400);timer.unref?.();/* its characters come on the game's page meanwhile (core/engine-body.cjs typing) */L.release=()=>{if(L.held===held&&require('./engine-body.cjs').here(this,text))read();};return;}
+   else if(replay&&!(turned=!L.held&&!this.engineLog?.open&&this.pageTurnedTo?.(key)===true)){const held=L.held={m,name};L.heldKey=key;const read=()=>{clearTimeout(timer);if(L.held!==held)return;L.held=null;L.bypass=key;this.source(m,name);},timer=setTimeout(read,400);held.turned=()=>{if(L.held!==held||this.engineLog?.open||this.pageTurnedTo?.(key)!==true)return;clearTimeout(timer);L.held=null;this.source(m,name);};timer.unref?.();/* its characters come on the game's page meanwhile (core/engine-body.cjs typing) */L.release=()=>{if(L.held===held&&require('./engine-body.cjs').here(this,text))read();};return;}
    if(!replay){end(false);stash.length=0;}L.lastKey=key;L.progressAt=turned?progressWas:now;if(forward&&!repeatCurrent){recent.push(key);if(recent.length>40)recent.shift();}L.seen.delete(key);L.seen.set(key,now);if(L.seen.size>3000)L.seen.delete(L.seen.keys().next().value);}
   // Scene/chapter keys and asset ids ("10_1", "bg_01.png", "Chapter2") from engine string streams are never dialogue.
   if(identifierNoise(text)){this.trace('drop identifier text '+JSON.stringify(text.slice(0,60)));return;}
@@ -1815,7 +1815,9 @@ class HookNative{
     KiriKiri games read exactly as before.
     E301: the same protocol carries Ren'Py (MeguLitRenpy32/64.dll + native/MeguLitRenpy.py, NVL pages); every name
     here takes the engine from the report (PAGE_ENGINES), positions go out as <engine>_screen_v1. */
- pageReset(){this.sentencePieces?.reset();this.drawnPieces?.reset();if(this.pageState)clearTimeout(this.pageState.timer);this.pageState=null;this.pageMode=null;this.flowMarkerAt=null;RenpyAdvSource.reset(this);}
+ /* first: the engine's first line of this run, no page is left behind and the stream row it is drawing came just before
+     (2026-12-25, KiriKiri's first sentence: the row was forgotten here, so the whole row stayed instead of the sentence) */
+ pageReset(first=false){this.sentencePieces?.reset();if(!first)this.drawnPieces?.reset();if(this.pageState)clearTimeout(this.pageState.timer);this.pageState=null;this.pageMode=null;this.flowMarkerAt=null;RenpyAdvSource.reset(this);}
  pageNvl(){return this.pageMode?.mode==='nvl'&&this.now()-this.pageMode.at<120000;}
  drawSourceToken(raw){
   let text=require('./language-tracks.cjs').japaneseTrack(scriptSource(cleanSource(String(raw||''))));if(!text.trim())return null;
@@ -1829,7 +1831,7 @@ class HookNative{
   if(m.engine==='ocr'&&(this.higurashiSourceActive()||this.flowPage||this.sadisticPage?.isRedraw(m.text)))return;
   this.learnEngine(m.engine);
   if(!Number.isSafeInteger(m.line)||m.line<1||!['begin','end'].includes(m.phase))return;
-  const now=this.now(),engine=m.engine,K=this.pageState&&this.pageState.engine===engine?this.pageState:(this.pageReset(),this.pageState={engine,lines:new Map(),held:[],timer:null});
+  const now=this.now(),engine=m.engine,K=this.pageState&&this.pageState.engine===engine?this.pageState:(this.pageReset(!this.pageState),this.pageState={engine,lines:new Map(),held:[],timer:null});
   // A normal ADV begin also occurs between overlapping layers. Only an
   // explicit page boundary or active skip retires a pending draw here.
   if(m.phase==='begin'&&(this.skipKey||m.nvl&&m.same===false))clearTimeout(this.advTextTimer);
@@ -2500,7 +2502,7 @@ class HookNative{
   S.held=null;S.count=0;
   if(held&&held.sequence===this.state.hookSequence){
    this.trace('skip burst settled; skipped='+(count-1)+(preview?' (preview)':''));
-   this.emitSource(held.text,held.origin,'',0,held.authority,preview);
+   this.emitSource(held.text,held.origin,'',0,held.authority,preview);this.burstSequence=this.state.hookSequence;/* may be several skipped lines in one (core/engine-body.cjs unsaid) */
   }
   /* the line may have been shown already as the preview */
   if(!preview&&(held||this.state.hookSourcePreview)&&this.emptiedAt>=S.last)this.choiceAfterPage();
@@ -2517,6 +2519,13 @@ class HookNative{
   const last=String(this.lastSource||''),D=this.lastDrawn;if(!last)return false;
   if(D?.forms.has(key)||LineOnce.readingOf(last,key,this.sourceRuby?.get(last)))return true;
   return key.length>=6&&this.now()-(D?.at??this.lastSourceAt??0)<=650&&LineOnce.variant(key,last);
+ }
+ /* 2026-12-25 (KiriKiri, cloud run: the line before last said again, or a save of it loaded, stayed away): the text can come a moment before its boxes. Once those say that the
+    message box turned to it, a line that waits in case of a LOG, or was taken for its page drawn again, is read */
+ linePlaced(){
+  this.nativeLog?.held?.turned?.();
+  const again=this.redrawn;if(!again||this.pageTurnedTo?.(again[0])!==true)return;
+  this.redrawn=null;this.trace('page text: the message box turned to it, read '+JSON.stringify(String(again[0]).slice(0,40)));this.emitSource(...again);
  }
  /* the last line was drawn again and not shown again */
  noteRedraw(text){
@@ -2667,10 +2676,12 @@ class HookNative{
     const advance=EngineLines.own(authority)||require('./engine-body.cjs').putBack(this,text)?()=>true:!preview&&this.profile?.page?.recoverScriptAdvance===true?()=>this.confirmedScriptAdvance(text,origin,authority):null;
     const r=P.take(text,this.now(),()=>!!advance?.()||!!require('./engine-body.cjs').current(this,text)||this.pageTurnedTo?.(text)===true);
     /* the engine's line comes back while the reader stands empty (cleared as a left screen while the game's menu lay over it): shown again */
+    this.redrawn=r.earlier?[text,origin,engine,nativeLine,authority,preview]:null;/* until another line comes */
     if(r.drop&&!(EngineLines.own(authority)&&!this.lastSource)){this.noteRedraw(text);this.trace('page text: '+r.drop+' '+JSON.stringify(String(text).slice(0,40)));return;}
     if(r.page){this.trace('page text: new part after '+r.page+' shown lines');text=r.text;}
    }
   }
+  this.redrawn=null;
   let packetRuby;
   const stream=authority?.sourceName,layer=stream&&Profiles.loadEngine(this.profile?.engine);
   /* 2026-12-23 (YU-RIS, a script without a name command: 「？？？「おはよう」」) the script's row is the hook's text with the name still in
@@ -2970,7 +2981,7 @@ class HookNative{
  engineDrawProfile(){let p=this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile;
   /* a seed or a calibration may still come in with the exe's hash: nothing is changed in the game before */
   if(Profiles.get(p,'draw.glyphWatch',false)===true&&!hashSettled(this))p=Profiles.apply(p,{draw:{glyphWatch:false}},'exe-unknown-yet');
-  {const learned=require('./engine-learned.cjs').lines(this);if(learned.length&&(Profiles.get(p,'draw.glyphWatch',false)===true||hashSettled(this)&&require('./engine-learned.cjs').uncalibrated(p)))p={...p,draw:{...p.draw,learned}};}
+  {const learned=require('./engine-learned.cjs').lines(this);if(learned.length&&(Profiles.get(p,'draw.glyphWatch',false)===true||Profiles.get(p,'draw.engineBody',false)===true))p={...p,draw:{...p.draw,learned}};}
   const want=Profiles.get(p,'draw.sourceHide',0);
   if(want>0){const mask=this.sourceHideWanted(p),was=this.sourceHideSent;this.sourceHideSent=mask;
    /* the engine stops leaving the dialogue undrawn: a message it is typing is the game's from here on (core/engine-body.cjs untype) */

@@ -35,6 +35,8 @@ HHOOK MessageHook;
 UINT TickMessage;
 iTJSDispatch2 *ReportFn;
 bool Installed;                  // __megulitKrkrState exists: later ticks only refresh
+bool NotMade;                    // the last tick found no message window of the game yet
+volatile LONG Asked;             // a tick is on its way to the game's thread
 DWORD LastTick;
 
 std::string Utf8(const wchar_t *s) {
@@ -352,6 +354,7 @@ void Tick() {
  Evaluate(&call);
  std::string status = Utf8((error.empty() ? result : error).c_str());
  if (error.empty() && result.compare(0, 3, L"ok ") == 0) Installed = true;
+ NotMade = error.empty() && result.compare(0, 5, L"wait ") == 0;
  if (result == L"lost") Installed = false;
  SetStatus(status);
 #ifdef MEGULIT_KRKR_DEBUG
@@ -375,7 +378,7 @@ bool TickSafe() { __try { Tick(); return true; } __except (EXCEPTION_EXECUTE_HAN
 void TickGuarded() { if (!TickSafe()) { TickMessage = 0; SetStatus("crashed; stopped"); } }
 LRESULT CALLBACK OnMessage(int code, WPARAM w, LPARAM l) {
  MSG *m = (MSG *)l;
- if (code >= 0 && w == PM_REMOVE && TickMessage && m->message == TickMessage) { m->message = WM_NULL; TickGuarded(); }
+ if (code >= 0 && w == PM_REMOVE && TickMessage && m->message == TickMessage) { m->message = WM_NULL; InterlockedExchange(&Asked, 0); TickGuarded(); }
  return CallNextHookEx(MessageHook, code, w, l);
 }
 BOOL CALLBACK OwnWindow(HWND h, LPARAM out) {
@@ -466,8 +469,16 @@ DWORD WINAPI Run(void *) {
  HideFn = new HideFunction();
  MakeCtlPath();
  TickMessage = RegisterWindowMessageW(L"MeguLitKrkrTick-v1");
+ // 2026-12-25 (KAG3, cloud run): a game without a title screen writes its first sentence about a second after its window opened, before the
+ // first tick, which came a second after this DLL: that sentence stayed the game's own on every start. The first tick goes out at once, for
+ // a thread that is held (native/fontprobe/StartHold.h) to find first, and while the game is still making its message window the next ones
+ // follow closely.
+ const DWORD from = GetTickCount(); DWORD posted = from; bool first = true;
  for (;;) {
-  Sleep(Installed ? 3000 : 1000);
+  const bool starting = !Installed && GetTickCount() - from < 15000 && (!MessageHook || Asked || NotMade);
+  if (!first) Sleep(Installed ? 3000 : starting ? 50 : 1000);
+  first = false;
+  if (starting && Installed || Asked && GetTickCount() - posted < 1000) continue;
   if (!wheelChecked) wheelChecked = InstallKrkrWheel();
   if (!TickMessage) return 0;
   HWND window[1] = {NULL};
@@ -480,7 +491,8 @@ DWORD WINAPI Run(void *) {
    GameThread = tid; GameWindow = window[0];
    if (!MessageHook) { SetStatus("off: no message hook"); continue; }
   }
-  PostMessageW(window[0], TickMessage, 0, 0);
+  posted = GetTickCount(); InterlockedExchange(&Asked, 1);
+  if (!PostMessageW(window[0], TickMessage, 0, 0)) InterlockedExchange(&Asked, 0);
  }
 }
 } // namespace

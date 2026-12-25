@@ -35,7 +35,7 @@ public static class GameCapture{
  // picture) do not void each other, and ProvenAt never moves back. Round and VoteId only say which freeze vote is current: a
  // vote counts for its round when no newer vote started. Dropped: Drop() removed this window; reads under way change nothing.
  internal enum EvidenceBackend { BitBlt, PrintWindow, WGC }
- sealed class Choice{public EvidenceBackend Evidence;public bool Proven,Blind,Dropped;public int Votes;public DateTime Printed,ProvenAt;public bool HasSig,Frozen;public int Sig,Round,VoteId,FrozenVotes;public long NextTicket,Accepted;public DateTime SigAt,VoteAfter;public int[] Screen;public Bitmap Last;public DateTime LastAt;}
+ sealed class Choice{public EvidenceBackend Evidence;public bool Proven,Blind,Dropped;public int Votes;public DateTime Printed,ProvenAt,Wanted;public bool HasSig,Frozen;public int Sig,Round,VoteId,FrozenVotes;public long NextTicket,Accepted;public DateTime SigAt,VoteAfter;public int[] Screen;public Bitmap Last;public DateTime LastAt;}
  // 2026-11-21 (user, Aokana: 「画面都切换了译文还存在上一句」): a Unity window gave BitBlt one old picture for the whole session
  // (not blank, so it counted as proven) while the screen showed the game moving on; every scene and box check compared that
  // picture with itself. A BitBlt picture that has not changed for FreezeMs is checked against the screen while the game is in
@@ -117,8 +117,12 @@ public static class GameCapture{
   lock(Gate){Choice cur;return !c.Dropped&&Choices.TryGetValue(hwnd,out cur)&&cur==c&&c.Proven&&!c.Frozen&&ticket>c.Accepted;}
  }
  // One picture that is needed (what the game wrote round its line): a window BitBlt reads nothing from is printed, never read off the screen.
+ [ThreadStatic] static bool Asking;const int WantedMs=700;
  public static bool ScheduledPicture(IntPtr hwnd,Bitmap image){
-  if(Into(hwnd,image,2,false)&&!FromScreen)return true;
+  /* 3: the client area alone. With 2 the window's caption came in too, and all that was read stood its height too low (2026-12-25, a Unity game: the
+     translation's second row lay under the note its line is written on) */
+  /* one that is refused has the next print: the readers that ask all the time took every turn, and a line waited 3.5 s for it (the same game) */
+  Asking=true;try{if(Into(hwnd,image,3,false)&&!FromScreen)return true;}finally{Asking=false;}
   if(Skipped)throw new OperationCanceledException();
   return false;
  }
@@ -144,6 +148,7 @@ public static class GameCapture{
  // to its ticket). frozen: printed as a frozen window (client area, kept for Recent); else as a blind one.
  static bool PrintTurn(IntPtr hwnd,Choice c,long ticket,DateTime now,out bool frozen,out long printTicket){
   frozen=false;printTicket=0;
+  lock(Gate){if(Asking)c.Wanted=now;else if(now>=c.Wanted&&(now-c.Wanted).TotalMilliseconds<WantedMs)return false;}
   lock(Gate){Choice cur;if(c.Dropped||!Choices.TryGetValue(hwnd,out cur)||cur!=c||!(c.Frozen||c.Blind)||ticket<c.Accepted||(now-c.Printed).TotalMilliseconds<PrintGapMs)return false;
    frozen=c.Frozen;c.Printed=now;printTicket=++c.NextTicket;return true;}
  }
@@ -623,7 +628,12 @@ public static class GameCapture{
    Skipped=false;if(!DeliverPrint(fk,fc,pt,p,true,true,pf,false)||Skipped||fc.Last==null)return false;
    if(PrintTurn(fk,fc,tick(fc),now0.AddMilliseconds(PrintGapMs-1),out pf,out pt))return false;
    if(!PrintTurn(fk,fc,tick(fc),now0.AddMilliseconds(PrintGapMs),out pf,out pt)||!pf)return false;
-   var bl=new Choice{Blind=true};lock(Gate)Choices[fk]=bl;if(!PrintTurn(fk,bl,tick(bl),now0,out pf,out pt)||pf)return false;}}
+   var bl=new Choice{Blind=true};lock(Gate)Choices[fk]=bl;if(!PrintTurn(fk,bl,tick(bl),now0,out pf,out pt)||pf)return false;
+   // a picture that is needed and was refused comes before the readers that ask all the time, for as long as it asks
+   Asking=true;try{if(PrintTurn(fk,bl,tick(bl),now0.AddMilliseconds(PrintGapMs-100),out pf,out pt))return false;}finally{Asking=false;}
+   if(PrintTurn(fk,bl,tick(bl),now0.AddMilliseconds(PrintGapMs+50),out pf,out pt))return false;
+   Asking=true;try{if(!PrintTurn(fk,bl,tick(bl),now0.AddMilliseconds(PrintGapMs+200),out pf,out pt))return false;}finally{Asking=false;}
+   if(!PrintTurn(fk,bl,tick(bl),now0.AddMilliseconds(2*PrintGapMs+1000),out pf,out pt))return false;}}
   finally{lock(Gate){Choices.Remove(fk);Release(fc);}}
   return true;
  }

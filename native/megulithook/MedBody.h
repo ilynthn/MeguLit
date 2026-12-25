@@ -48,10 +48,18 @@ static int __cdecl Seen(int alpha, const BYTE *back) {
   if (back[-10] == 0xb8 && back[-9] == 0xff && !back[-8] && !back[-7] && !back[-6]) return alpha; // the sample line of the settings
   return Alone([] { return Frame(); }, 0) ? 0 : alpha;
 }
-static void __cdecl Note(int code, const BYTE *back) {
+// the page put back whole from the message the engine keeps (a save loaded, a menu closed): the call of the routine that fills the table
+// from a text has that message in edx, `mov edx, [message]`. Other screens give it a text of their own
+static bool Kept(const DWORD *frame) {
+  if (!Hit.message) return false;
+  const BYTE *back = (const BYTE *)(uintptr_t)frame[1] - 5;
+  for (int i = 6; i <= 14; i++) if (back[-i] == 0x8b && back[1 - i] == 0x15 && *(const unsigned *)(back + 2 - i) == Hit.message) return true;
+  return false;
+}
+static void __cdecl Note(int code, const BYTE *back, const DWORD *frame) {
   Alone([&] {
     const int i = At(Hit.count); if (i < 0 || i >= MedText::Most || code < 0x20) return 0;
-    Codes[i] = (WORD)code; Other[i] = !(back[-14] == 0x8b && back[-13] == 0x15); // the scenario's text takes the colour set for the message, other text brings its own
+    Codes[i] = (WORD)code; Other[i] = !(back[-14] == 0x8b && back[-13] == 0x15) && !Kept(frame); // the scenario's text takes the colour set for the message, other text brings its own
     return 0;
   }, 0);
 }
@@ -67,19 +75,21 @@ static __declspec(naked) void DrawGate() { __asm {
 } }
 static __declspec(naked) void AddGate() { __asm {
   pushad
-  push [esp + 32]
+  push [esp + 8]
+  push [esp + 36]
   push eax
   call Note
-  add esp, 8
+  add esp, 12
   popad
   jmp dword ptr [Add]
 } }
 static __declspec(naked) void SizedGate() { __asm {
   pushad
-  push [esp + 32]
+  push [esp + 8]
+  push [esp + 36]
   push eax
   call Note
-  add esp, 8
+  add esp, 12
   popad
   jmp dword ptr [Sized]
 } }

@@ -61,6 +61,30 @@ static __declspec(naked) void Elsewhere() { __asm {
   leave
   ret
 } }
+static unsigned Message = 0, Another = 0;
+// the engine's routine that fills the table from a text, here one character; its callers give it the message or a text of their own
+static __declspec(naked) void Fill() { __asm {
+  push ebp
+  mov ebp, esp
+  push Code
+  mov edx, [ebp - 4]
+  mov eax, [ebp - 4]
+  call FakeAdd
+  leave
+  ret
+} }
+static __declspec(naked) void Loads() { __asm {
+  mov edx, dword ptr [Message]
+  mov eax, dword ptr [Ink]
+  call Fill
+  ret
+} }
+static __declspec(naked) void Example() { __asm {
+  mov edx, dword ptr [Another]
+  or eax, -1
+  call Fill
+  ret
+} }
 static __declspec(naked) void Draws() { __asm {
   push ebp
   mov ebp, esp
@@ -82,14 +106,14 @@ static int Program(const char *file) {
   std::ifstream in(file, std::ios::binary); std::vector<char> d((std::istreambuf_iterator<char>(in)), {}); auto nt = (IMAGE_NT_HEADERS32 *)(d.data() + ((IMAGE_DOS_HEADER *)d.data())->e_lfanew); auto s = IMAGE_FIRST_SECTION(nt);
   std::vector<unsigned char> m(nt->OptionalHeader.SizeOfImage); for (int i = 0; i < nt->FileHeader.NumberOfSections; i++) memcpy(m.data() + s[i].VirtualAddress, d.data() + s[i].PointerToRawData, min(s[i].SizeOfRawData, s[i].Misc.VirtualSize));
   const unsigned va = nt->OptionalHeader.ImageBase; const MedText::Hit h = MedText::Find({m.data(), va, (unsigned)m.size(), va + s[0].VirtualAddress, s[0].Misc.VirtualSize});
-  printf("draw %x add %x sized %x count %x start %x kind %x fade %x letter %x lower %x area %x\n", h.draw, h.add, h.sized, h.count, h.start, h.kind, h.fade, h.letter, h.lower, h.area); return h.draw ? 0 : 1;
+  printf("draw %x add %x sized %x count %x start %x kind %x fade %x letter %x lower %x area %x message %x\n", h.draw, h.add, h.sized, h.count, h.start, h.kind, h.fade, h.letter, h.lower, h.area, h.message); return h.draw ? 0 : 1;
 }
 #define A(v) ((unsigned)(uintptr_t)&(v))
 int main(int argc, char **argv) {
   if (argc > 1) return Program(argv[1]);
   using namespace MedBody; MH_Initialize();
   Hit.draw = A(FakeDraw); Hit.add = A(FakeAdd); Hit.sized = A(FakeSized); Hit.count = A(Count); Hit.start = A(Start); Hit.x = A(X); Hit.y = A(Y); Hit.rows = A(Rows); Hit.color = A(Color); Hit.size = A(Size); Hit.kind = A(Kind); Hit.fade = A(Fade);
-  Hit.ox[0] = A(Ox); Hit.ox[1] = Hit.ox[2] = Hit.oy[1] = Hit.oy[2] = Hit.close = Hit.lower = A(Zero); Hit.oy[0] = A(Oy); Hit.pitch = A(Pitch); Hit.letter = A(LetterSize); Hit.area = A(Area);
+  Hit.ox[0] = A(Ox); Hit.ox[1] = Hit.ox[2] = Hit.oy[1] = Hit.oy[2] = Hit.close = Hit.lower = A(Zero); Hit.oy[0] = A(Oy); Hit.pitch = A(Pitch); Hit.letter = A(LetterSize); Hit.area = A(Area); Hit.message = A(Message);
   Check(Install(), "hooked");
   Put(Scenario, 0x93fa, 0, 12); Put(Scenario, 0x967b, 26, 12); Put(Reading, 0x82c9, 4, 0, 10); Put(Scenario, 0x82cd, 52, 12);
   Draws(); Check(Alpha == 200, "not asked for: the game draws its own line");
@@ -105,5 +129,8 @@ int main(int argc, char **argv) {
   pump(); Draws(); Logs.clear(); Sleep(300); Tick(GetTickCount()); pump(); Draws(); Check(!Logged("cleared="), "the game stands still for a moment, its main loop too: the line stays");
   for (int i = 0; i < 16; i++) { pump(); Sleep(20); } Tick(GetTickCount()); Check(Logged("cleared="), "the main loop goes on without the message: the line goes");
   Count = 0; Put(Elsewhere, 0x93fa, 0, 12); Draws(); Check(Alpha == 200, "text that is not the scenario's stays the game's");
+  Count = 0; Put(Example, 0x93fa, 0, 12); Draws(); Check(Alpha == 200, "nor is a text another screen fills the table with");
+  Count = 0; Logs.clear(); Put(Loads, 0x93fa, 0, 12); Put(Loads, 0x967b, 26, 12); Draws(); Sleep(100); Tick(GetTickCount());
+  Check(Alpha == 0 && Logged("body=", "pen=100,518,24;126,518,24"), "a save is loaded: the page the engine puts back from the message it keeps is the story's");
   return Result();
 }

@@ -28,7 +28,7 @@ async function startProcess(file,args,cwd,errorCode,spawnProcess=spawn,env=null)
  const batch=require('./launch-script.cjs').isBatch(file),run=batch?require('./launch-script.cjs').cmdLine(file,args):{file,args};
  const child=spawnProcess(run.file,run.args,{cwd,detached:true,stdio:'ignore',windowsHide:false,...(batch?{windowsVerbatimArguments:true}:{}),...(env?{env}:{})});
  const state={pid:child.pid,exit:null};
- child.once('exit',(code,signal)=>{state.exit={code,signal};});
+ child.once('exit',(code,signal)=>{state.exit=Object.defineProperty({code,signal},'at',{value:Date.now()});});/* when it ended, however long the next look at the processes takes */
  await new Promise((resolve,reject)=>{
   child.once('error',error=>reject(Object.assign(Error(errorCode),{detail:error.code})));
   child.once('spawn',resolve);
@@ -40,7 +40,7 @@ async function startProcess(file,args,cwd,errorCode,spawnProcess=spawn,env=null)
    runs (its helper or the game itself): attempts and timeout then count from the last sample that found it running. Without `alive` they
    bound the whole wait. cancelled(): the player stopped waiting. japaneseOnly: the caller can start the program again when it stands at
    its own 「This Game is Japan Only」 message (GAME_JAPANESE_ONLY, core/locale-emulator.cjs). */
-async function waitForVisibleGame(query,{alive=()=>false,cancelled=()=>false,attempts=60,interval=250,stableSamples=4,timeout=15000,exit,helper=false,helperError='LE_HELPER_FAILED',checkHelperHandoff=false,indirect=false,japaneseOnly=false,trace=()=>{},sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+async function waitForVisibleGame(query,{alive=()=>false,cancelled=()=>false,own=0,attempts=60,interval=250,stableSamples=4,timeout=15000,exit,helper=false,helperError='LE_HELPER_FAILED',checkHelperHandoff=false,indirect=false,japaneseOnly=false,trace=()=>{},sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
  let pid=null,started='',pending=null,stable=0,seenProcess=false,exitLogged=false,answered=false,lastError=null;
  let absentAfterHandoff=0,sawWindow=false,absenceStartedAt,cleanExitAt=null;
  let deadline=Date.now()+timeout;
@@ -70,9 +70,11 @@ async function waitForVisibleGame(query,{alive=()=>false,cancelled=()=>false,att
   const ended=exit?.();
   if(ended&&!exitLogged){
    trace(helper?'launch-helper-exited':'game-process-exited',ended);exitLogged=true;
-   if(!helper&&!indirect&&ended.code===0&&!ended.signal&&!sawWindow)cleanExitAt=Date.now();
+   if(!helper&&!indirect&&ended.code===0&&!ended.signal&&!sawWindow)cleanExitAt=ended.at??Date.now();
   }
-  if(processes.length)cleanExitAt=null;
+  /* the program that has just ended can still be in the list for one look: that is no game of its own (穢翼のユースティア（秽翼的尤斯蒂娅）, a PC
+     that is not Japanese: it ends itself after 2 s, and every other start failed instead of going on with 日文区域) */
+  if(processes.some(p=>!own||p.pid!==own))cleanExitAt=null;
   const directHandoff=cleanExitAt!==null;
   const checkingMissingChild=(checkHelperHandoff||directHandoff)&&!sawWindow;
   if(!processes.length&&!checkingMissingChild&&((ended&&!helper)||seenProcess&&!indirect))throw Error('GAME_PROCESS_EXITED');

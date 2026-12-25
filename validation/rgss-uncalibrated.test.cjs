@@ -139,6 +139,48 @@ m.contents.clear;put(m,'行くよ');put(m,'もう朝だ。',0,24);step('rows')
   assert.deepEqual([step.rows.records[1].text, step.rows.shown], ['行くよ\nもう朝だ。', ['']], 'a short first row before no quote is dialogue');
 });
 
+/* 2026-12-25 (RPG Maker VX Ace, cloud run): the game typed the sentence for half a second in its own picture, and only then the reader had it. */
+const TYPED = String.raw`
+$game_message=Struct.new(:texts).new([])
+$game_actors={1=>Struct.new(:name).new('健人')};$game_variables={3=>12}
+def type(w,text,x=0,y=0);text.each_char{|c| w.contents.draw_text(x,y,40,24,c);x+=w.contents.text_size(c).width;Graphics.update};end
+`;
+test('a message the game types is told and hidden with its first character, and stays hidden while the rest is typed', { skip }, () => {
+  const { step } = play(TYPED, script, WINDOW, OPEN, String.raw`
+$game_message.texts=["\\C[2]こいつは\\N[1]。\\C[0]","\\V[3]歳だ。\\."]
+type(m,'');m.contents.draw_text(0,0,40,24,'こ');step('first')
+type(m,'いつは健人。',20);type(m,'12歳だ。',0,24);step('typed');m.pause=true;step('waits')
+$game_message.texts=['次。'];m.pause=false;m.contents.clear;step('cleared')
+`);
+  assert.deepEqual(step.first.records.map(r => [r.text, r.hidden]), [['こいつは健人。\n12歳だ。', true]]);
+  assert.ok(step.first.shown.length > 10 && step.first.shown.every(s => s === ''), 'the game shows none of it, frame after frame');
+  assert.deepEqual([texts(step.typed), step.typed.shown], [[], ['']]);
+  assert.deepEqual([texts(step.waits), step.waits.shown], [[], ['']], 'nothing told twice');
+  assert.deepEqual(texts(step.cleared), ['']);
+});
+test('a window that puts the characters elsewhere than foreseen has its page back until the page stands', { skip }, () => {
+  const { step } = play(TYPED, script, WINDOW, OPEN, String.raw`
+$game_message.texts=['空は青い。']
+type(m,'空は');step('two');type(m,'青い。',0,24);step('wrapped');m.pause=true;step('waits')
+$game_message.texts=['終わる。まだ'];m.pause=false;m.contents.clear;type(m,'終わる。');m.pause=true;step('short')
+$game_message.texts=['\\X[1]謎。'];m.pause=false;m.contents.clear;type(m,'謎');step('unknown')
+`);
+  assert.deepEqual(step.two.shown, ['', '空は青', '空は青い', '空は青い。'], 'the frame it is drawn elsewhere');
+  assert.deepEqual([step.wrapped.shown, texts(step.wrapped)], [['空は青い。'], []]);
+  assert.deepEqual([texts(step.waits), step.waits.shown[0]], [['空は\n青い。'], '']);
+  assert.deepEqual([texts(step.short).at(-1), step.short.shown[0]], ['終わる。', '']);
+  assert.deepEqual([texts(step.unknown), step.unknown.shown], [[], ['謎']]);
+});
+test('the name row of a typed message is there before the page is told, and stays', { skip }, () => {
+  const { step } = play(TYPED, script, WINDOW, OPEN, String.raw`
+$game_message.texts=['【アリス】','「おはよう」']
+m.contents.draw_text(0,0,40,24,'【');step('begun');type(m,'アリス】',20);step('name');type(m,'「お',0,24);step('body')
+`);
+  assert.deepEqual([texts(step.begun), step.begun.shown.slice(0, 4)], [[], ['【', '【ア', '【アリ', '【アリス']]);
+  assert.deepEqual(step.body.shown, ['【アリス】']);
+  assert.deepEqual([texts(step.name), texts(step.body)], [[], []], 'told once, with the last character of the name');
+});
+
 test('choices inside the message window and in a window of their own are never hidden and never dialogue', { skip }, () => {
   const xp = play(XP, script, WINDOW, OPEN, String.raw`
 $game_temp.choice_start=1;$game_temp.choice_max=2
