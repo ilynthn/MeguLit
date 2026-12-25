@@ -275,7 +275,7 @@ function unpopular(tokens, i) {
   return LIKED.test(noun) && /^(?:[がはをと、。！？!?」』]|だ|です|なら|って|)$/.test(surf(tokens[k + 1]));
 }
 /* 今日 is きょう, this day; こんにち, the present age, only where the line says so: 江戸時代から今日に至るまで, 今日における, 今日の国際社会.
-   今日の日本 is こんにち where it was built or thrives (戦後の復興が今日の日本を作った, 今日の日本があるのは).
+   今日の日本 is こんにち where it was built or thrives (戦後の復興が今日の日本を作った, 今日の日本があるのは先人のおかげ).
    What may be either stays: 昨日から今日に至るまで, 今日に至るまで目を覚まさない, 今日の世界情勢, 今日では, 今日の日本は平和だ. */
 const LONG_AGO = /(?:昔|古く|古来|太古|創業|創立|建国|開国|時代|世紀|明治|大正|昭和|戦前|戦後|(?:千[一二三四五六七八九十百]*|[1１][0-9０-９]{3})年)から$/;
 const OTHER_DAY = /昨日|きのう|おととい|先週|明日|あした/;
@@ -309,7 +309,7 @@ function coldAir(prev, next, after, tokens, i) {
   return /^(?:外|屋外|窓|北|上空|大陸|シベリア)$/.test(from) || of && /^(?:冬|真冬|早朝)$/.test(surf(tokens[i - 2])) && /^感[じず]る$/.test(after?.base_form);
 }
 /* 寒気がする, 寒気が走る, 寒気を覚える, 風邪か、寒気を感じる: a chill in the body; not 寒気がするすると南へ下りる, 寒気がさせる業, 寒気が走り抜ける, cold air */
-const ILL = /熱[がも](?:出て(?!い[くっ])|あって|(?:出た|ある)(?:か|の[かだで]|よう|みたい|らし|せい|し|。))|風邪(?:か(?!ら|と)|だろ|ではな|気味(?!の|だった)|っぽ|(?:を|でも)?[引ひ]いた(?:か|の[かだで]|よう|みたい|らし))/;
+const ILL = /(?<!から)熱[がも](?:出て(?!い[くっ])|あって|(?:出た|ある)(?:か|の[かだで]|よう|みたい|らし|せい|し|。))|風邪(?:か(?!ら|と)|だろ|ではな|気味(?!の|だった)|っぽ|(?:を|でも)?[引ひ]いた(?:か|の[かだで]|よう|みたい|らし))/;
 const SHAKEN = /(?:(?:背筋|背中|首筋|体)が(?:震え|ふるえ|こわば|強張|だる|重|火照)|全身が震え|[ぞゾ][くクわワ]?[っッ]と).{0,4}$/;
 function chill(prev, next, after, tokens, i) {
   const n = surf(next), verb = after?.base_form;
