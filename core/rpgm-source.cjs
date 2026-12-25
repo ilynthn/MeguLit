@@ -43,4 +43,7 @@ function deliver(h,s,m){
  if(sequence>before&&h.state.hookSourceOrigin===m.engine&&h.state.hookSourceLine===m.line){owned.set(s,{pid,birth,sequence,line:m.line,owner:m.owner,engine:m.engine});return true;}
  return false;
 }
-module.exports={RpgmSource,deliver,clear,owns,holds,shouldBlock};
+/* the page types the sentence it owns, hidden: that is the dialogue on the screen. The reader that stood aside for another picture (the title screen,
+   a scene change) comes back with the first character instead of the whole text (as core/engine-body.cjs comes) */
+function typing(h,s){if(h.sceneAway&&owns(h,s))h.emit({type:'dialogScene',visible:true,box:false,reason:'page typed'});}
+module.exports={typing,RpgmSource,deliver,clear,owns,holds,shouldBlock};
