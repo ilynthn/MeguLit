@@ -129,7 +129,8 @@ class Immersion{
     screen, and the layer showed before the game drew a single character. While the layer is auto-hidden, a new line
     shows it only once something proves it is on screen (wait marker, dialog box, engine signal, scene) or after
     0.7 s at the latest, so games without those signals still show it. */
- /* engineDrew (reader service, draw.engineBody): the engine has already said where the line it left undrawn stands on its page */
+ /* engineDrew (reader service, draw.engineBody): the engine has already said where the line it left undrawn stands on its page; since 2026-12-25
+    the GPU layer too (Fate/stay night, at every page turn: the line stood there and waited 150 ms and a tick for the text window it is in) */
  showWhenDrawn(){if(!this.enabled||this.visible||!this.sceneHidden&&this.skipAt==null&&this.engineDrew?.()===true){this.set(true,'','line');return;}this.showAt=this.now()+700;}
  /* 2026-12-23 (塩味の夢の中（在咸味的梦中）, TyranoScript: the reader's text went away in the middle of every sentence) a page that reports its line
     while it types (page.lineAhead) clears it and types the next one at once, while its text arrives as a source only when it is typed out. The

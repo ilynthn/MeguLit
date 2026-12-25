@@ -93,3 +93,25 @@ test('the reader draws the sentences above on their places and keeps the transla
     assert.deepEqual(seen.now, ['心100,140', '臓130,140', 'を160,140', '。190,140']);
   } finally { await browser.close(); }
 });
+
+/* Fate/stay night at every page turn (recorded 2026-12-25): the layer reported the new sentence, undrawn on the game's page, and 13 ms later its text window was
+   back; the reader drew the sentence 170-230 ms after that, while the game's wait mark already stood behind it */
+test('at a page turn the sentence the GPU layer keeps undrawn brings the reader back at once; in a game whose profile does not add pages it waits as before', () => {
+  const { HookNative } = require('../core/hook-native.cjs'), { Immersion } = require('../core/immersion.cjs'), Profiles = require('../core/profiles/index.cjs');
+  for (const [adds, at] of [[true, 0], [false, 200]]) {
+    let now = 5000; const shown = [];
+    const input = { engine: 'nobody-knows', exe: 'D:/g/Game.exe' }, h = Object.create(HookNative.prototype);
+    Object.assign(h, { state: {}, target: { pid: 7 }, gamePid: () => 7, now: () => now, serial: 1, lastSource: '', emit() {}, send() {}, trace() {}, notify() {}, drawLog() {}, lineOnPage() {}, layoutGlyph() {},
+      deliverSource(t) { this.lastSource = t; im.source(t, 'mbtowc'); } });
+    h.setProfile(Profiles.profileFor({ ...input, user: { hide: { gpuPageAdds: adds } } }), input, '7:1');
+    assert.equal(h.profile.hide.gpuPageAdds, adds); assert.equal(h.profile.source.drawnOnly, true);
+    const im = new Immersion(m => { if (typeof m.dialogVisible === 'boolean') shown.push([now, m.dialogVisible]); }, () => now);
+    im.engineDrew = () => h.gpuLineStands(); im.configure({ immersion: true, dialogDetection: 'hook' });
+    im.engine(true, 'gpu'); h.charRects(row(7, 300, '前の頁の文。', ' page=2')); assert.equal(h.undrawn('前の頁の文。', 'live', {}), false); h.deliverSource('前の頁の文。'); now += 3000; im.engine(false, 'gpu'); now += 700; im.tick();
+    assert.equal(im.visible, false, 'the page turned'); shown.length = 0; const start = now;
+    assert.equal(h.undrawn('次の頁の文。', 'live', {}), true, 'held until the game draws it');
+    im.engine(true, 'gpu'); h.charRects(row(8, 100, '次の頁の文。', ' page=3'));
+    for (; now < start + 1500; now += 100) im.tick();
+    assert.deepEqual(shown.map(([t, v]) => [t - start, v]), [[at, true]], 'gpuPageAdds=' + adds);
+  }
+});
