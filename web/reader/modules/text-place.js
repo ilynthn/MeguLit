@@ -1230,7 +1230,7 @@
     node.__megulitAsked = true;
     b.prepareRuby(node, { past: true }).catch(() => false).then(done => {
       if (!done || clones.get(id) !== src || src.__megulitShown !== node) return;
-      const kept = copyLine(node); kept.__megulitText = src.__megulitText; kept.__megulitAt = src.__megulitAt; kept.__megulitShown = node; clones.set(id, kept);
+      const kept = copyLine(node); kept.__megulitText = src.__megulitText; kept.__megulitAt = src.__megulitAt; kept.__megulitAhead = src.__megulitAhead /* still a row the reader has not read: read later, it is not typed a second time (takeShownAhead) */; kept.__megulitShown = node; clones.set(id, kept);
       /* in this frame: until they are placed the new readings stand at the window's corner (装甲悪鬼村正（装甲恶鬼村正）, Alt+H on again) */
       cancelAnimationFrame(frame); apply();
     });
@@ -1598,9 +1598,11 @@
     if (on && page?.engineRows && !(page.armed && page.lines.length) && performance.now() - backAt < STILL_MS) return true;
     backAt = 0; return false;
   }
+  let matched = null /* the sentence and the place that were last put together */, apart = { pair: '', at: 0 }, brokenIn = null;
   function apply() {
     frame = 0;
     appliedOffset = null;
+    if (next?.lines.length && readNow(next)) turn();
     if (waits.size) flushWaits();
     drawExtras();
     if (document.body.classList.contains('megulit-typing')) return;
@@ -1689,11 +1691,19 @@
       /* 2026-11-21 (ファタモルガーナの館: its hook text garbled by the text effects, 「いき、い、き」 for 「呼吸をひとつする度に、指先に感覚が宿る。」): the
          game's line is Japanese too, so the reader's line is not another language of it but a broken copy. The game's own text is drawn on its
          place (and core delivers it as a source line for furigana and translation); the broken copy is not shown */
-      if (got0.length && readerText && /[぀-ヿ]/.test(placeText)) { orphan(line); release(); document.body.classList.add('megulit-place-garbled'); return; }
+      /* 2026-12-25: at an advance the place and the text of the next sentence come apart, up to 0.1 s. That is no broken copy: the sentence
+         that stands there stays until both are here (a place that came first), and a text that came first is
+         shown where the last one stood (not in a game whose text came broken before) */
+      if (got0.length && readerText && matched && (readerText === matched.reader || placeText === matched.place && brokenIn !== modeGame)) {
+        const pair = readerText + '|' + placeText; if (apart.pair !== pair) { apart = { pair, at: performance.now() }; setTimeout(schedule, TURN_MS + 10); }
+        if (performance.now() - apart.at < TURN_MS) { orphan(line); return; }
+      }
+      if (got0.length && readerText && /[぀-ヿ]/.test(placeText)) { orphan(line); release(); brokenIn = modeGame; document.body.classList.add('megulit-place-garbled'); return; }
       document.body.classList.remove('megulit-place-garbled');
       if (got0.length && !readerText) orphan(line); /* nothing of the reader's for this hidden line (its hook line was dropped) */
       if (got0.length) { if (readerText) { fxCount('paired', line.text); drawn(line); } anchorFrom(got0, median(got0.map(r => r[3])) || 0, map0, String(line.text || '')); release(true); pin(win, sentence); return; } }
     if (!idx) { if (!gameDrawn()) orphan(line); if (gameDrawn()) release(); else release(true); return; }
+    matched = { reader: readerText, place: placeText };
     if (document.body.classList.contains('megulit-place-game-drawn')) { document.body.classList.remove('megulit-place-game-drawn'); window.__megulitHitRegionsRefresh?.(true); }
     /* record px are game-client px; the reader surface may be larger than the game (galLayoutInfo: client origin and size
        in physical px), CSS px = physical / devicePixelRatio */
@@ -1850,7 +1860,16 @@
     }
     schedule();
   };
+  /* 2026-12-25: a line whose place is taken back and given again a moment later (the next sentence) left the sentence on the screen jumping
+     to the reader's own box and back. It stays where it is until the next place comes, TURN_MS at most; anything else said meanwhile
+     (the game shows the line itself, a line without a place) ends the wait at once */
+  let clearing = null;
   b.textPlace = m => {
+    if (clearing) { const c = clearing; clearing = null; clearTimeout(c.timer); if (!(m?.text && Array.isArray(m.rects)) && !m?.clear) placeLine(c.m); }
+    if (m?.clear === true && on && anchorMode && anchor && !page && line && !line.fallback && !line.cleared) { clearing = { m, timer: setTimeout(() => { clearing = null; placeLine(m); }, TURN_MS) }; return; }
+    placeLine(m);
+  };
+  function placeLine(m) {
     if (m?.typing === true) {
       if (on && m.text && Array.isArray(m.rects)) typePreview({ id: m.id, kind: 'l', text: m.text, rects: m.rects, client: m.client });
       schedule(); return;
@@ -1881,11 +1900,27 @@
       const text = String(m.text);
       if (!m.fallback && line && !line.currentOnly && !line.nativeCells && line.text !== text) noteReplaced(line);
       line = { text, engine: m.engine, currentOnly: m.currentOnly === true && !m.fallback && Array.isArray(m.rects), frameLayout: m.frameLayout, previousCells: Array.isArray(m.previousCells) ? m.previousCells : null, nativeCells: Array.isArray(m.nativeCells) && m.nativeCells.length === [...text].length ? m.nativeCells : null, fallback: m.fallback === true, approx: m.approx === true, emBox: m.emBox > 0 ? m.emBox : 0, rects: m.rects, client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight] };
-    } schedule(); };
+    } schedule(); }
   const pageGone = () => { for (const n of document.querySelectorAll('.megulit-old-line')) n.remove(); clones.clear(); document.body.classList.remove('megulit-place-asleep'); };
   /* 2026-11-15 `elsewhere` (core/overlay-placement.cjs page()): the layer is not armed and another path hides the game's
      line (write-back, glyph layer); the page says nothing about the line, so the reader places it as without a page */
+  /* 2026-12-25 (the maintainer's video: "every advance blinks, in very many games"): a game empties its page and draws the next one a moment
+     later, 20 to 110 ms with the way its rows take to get here, and the reader showed that moment as an empty screen. The page that was
+     there stays until the next one is, and the two change in one frame. A page that nothing follows goes after TURN_MS; one that is hidden
+     (a menu, Alt+H, the backlog) is not up any more and goes at once. */
+  const TURN_MS = 150; let turning = 0, next = null;
+  const turn = () => { const m = next; clearTimeout(turning); turning = 0; next = null; if (m) pagePlaced(m); };
+  /* page.newestWaits: a page of one new row shows nothing before its sentence is here */
+  const unread = m => profileOn('page.newestWaits') && m.lines.length === 1 && !page.lines.some(l => l.id === m.lines[0].id) && !readNow(m);
+  function readNow(m) { const row = flatRow(m.lines.at(-1)?.text), reader = readerLine(); return !!row && !!reader && (row.includes(reader) || reader.includes(row)); }
   b.textPlacePage = m => {
+    if (page?.lines.length && page.awake && page.armed && m?.awake === true && m.armed === true && m.elsewhere !== true && Array.isArray(m.lines) && (!m.lines.length || unread(m))) {
+      if (!next || m.lines.length && !next.lines.length) { clearTimeout(turning); turning = setTimeout(turn, TURN_MS); }
+      next = m; return;
+    }
+    clearTimeout(turning); turning = 0; next = null; pagePlaced(m);
+  };
+  function pagePlaced(m) {
     const had = !!page;
     if (m?.elsewhere === true || !Array.isArray(m?.lines)) {
       if (pageOwn) { pageOwn = false; briefSync(false); }
@@ -1915,11 +1950,11 @@
       sizeReported();
     } else if (had) pageGone();
     schedule();
-  };
+  }
   b.textPlaceButtons = m => { buttons = { rects: Array.isArray(m?.rects) ? m.rects : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); window.__megulitHitRegionsRefresh?.(); };
   b.textPlaceExtra = m => { extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
   let modeGame = null;
-  b.textPlaceMode = m => { on = m?.on === true; if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
+  b.textPlaceMode = m => { on = m?.on === true; if (!on) { clearTimeout(turning); turning = 0; next = null; if (clearing) { clearTimeout(clearing.timer); clearing = null; } } if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
   /* 2026-11-21 (owner's recording 08:28, 千恋＊万花): game-fit.js measured the reader on its own place in the gap between two lines and cut the
      next line's translation; while this module anchors lines on the game's place it owns their layout, gaps included */
   b.textPlaceOwns = () => on && anchorMode && (!!anchor || !!bandWindow);
