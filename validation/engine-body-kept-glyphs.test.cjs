@@ -121,5 +121,5 @@ test('有种子的游戏一个钩子都不多下：许可只给指纹已知、�
 /* MeguLit 退出或被杀掉：先说「没人听了」，各引擎层下一眼就把原文放回去，再去拆钩子（每个钩子最多等游戏的线程两秒） */
 test('MeguLit 一断开就放回原文，不等钩子拆完',()=>{
  const pipe=read('native/megulithook/main.cc').split('DWORD WINAPI Pipe(LPVOID)')[1],gone=pipe.indexOf('host_connected = false;');
- assert.ok(gone>pipe.indexOf('BeforeDetach();')&&gone<pipe.indexOf('hook.Clear();'),'host_connected 要在拆钩子之前放下');
+ assert.ok(gone>pipe.indexOf('BeforeDetach();')&&gone<pipe.indexOf('if (dont_detach)'),'host_connected 要在拆钩子之前放下');
 });
