@@ -176,12 +176,19 @@ struct Rows {
   }
   // one more character of the same row: what changed is not the row's number
   void still(const std::vector<unsigned> &words) { double v; all.erase(std::remove_if(all.begin(), all.end(), [&](const One &o) { return !Read(words, o.slot, &v) || v != o.first; }), all.end()); }
-  // the pen went back: true for a further row, false for a new page
-  bool turned(const std::vector<unsigned> &words, double em) {
+  // the pen went back: true for a further row, false for a new page. x: the pen's. What moved by about a row may be anything the program left there
+  // (half a pointer read as a fraction, in two objects at once), so a number that stands with the pen goes before all others.
+  // waited: it went back after a rest, as before a page. While one that stands with the pen says the row is the same, what else moved is not believed
+  // yet; all of them are kept, a row that goes on at the pace of the typing tells
+  bool turned(const std::vector<unsigned> &words, double em, Slot x, bool waited) {
     std::vector<One> still, down; std::vector<double> by; double v;
     for (const One &o : all) if (Read(words, o.slot, &v)) { if (v == o.first) still.push_back(o); else if (v - o.first >= em * 0.8 && v - o.first <= em * 3.5) { down.push_back(o); by.push_back(v - o.first); } }
     if (known) { if (still.empty()) return true; all = still; return false; }
     if (down.empty()) { all = still; return false; }
+    auto with = [&](const One &o) { return o.slot.real == x.real && std::abs(o.slot.word - x.word) <= 2 && (o.slot.word < StackWords) == (x.word < StackWords) && (o.slot.word < StackWords || (o.slot.word - StackWords) / BaseWords == (x.word - StackWords) / BaseWords); };
+    const bool beside = std::any_of(down.begin(), down.end(), with);
+    if (waited && !beside && std::any_of(still.begin(), still.end(), with)) { still.insert(still.end(), down.begin(), down.end()); all = still; return false; }
+    if (beside) for (size_t i = down.size(); i--;) if (!with(down[i])) { down.erase(down.begin() + i); by.erase(by.begin() + i); }
     double step = 0; long most = 0; for (double b : by) { const long n = (long)std::count(by.begin(), by.end(), b); if (n > most || (n == most && std::fabs(b - em * 1.5) < std::fabs(step - em * 1.5))) { most = n; step = b; } } // of as many, the one most like a row's
     all.clear(); for (size_t i = 0; i < down.size(); i++) if (by[i] == step) all.push_back(down[i]);
     return known = true;

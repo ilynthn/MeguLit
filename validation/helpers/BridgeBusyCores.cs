@@ -25,6 +25,12 @@ static class BridgeBusyCores {
             Worker(()=>{started.Set();emit(new{type="picture",data=picture});});
             started.WaitOne();Thread.Sleep(5);Spin();
             clock.Start();emit(new{type="cover"});
+        }else if(args[0]=="start"){
+            // the bridge's own way to hand work to a worker, called by the loop
+            var hand=(Action<ThreadStart>)Delegate.CreateDelegate(typeof(Action<ThreadStart>),typeof(GalWindowBridge).GetMethod("MediaWork",BindingFlags.NonPublic|BindingFlags.Static));
+            var own=ThreadPriority.Normal;
+            Spin();clock.Start();hand(()=>{own=Thread.CurrentThread.Priority;started.Set();});clock.Stop();
+            started.WaitOne();emit(new{type="worker",priority=own.ToString()});
         }else{
             var gate=new object();
             // "plain": an ordinary lock, to see what the priority is good for

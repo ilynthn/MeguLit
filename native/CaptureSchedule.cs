@@ -12,6 +12,15 @@ internal sealed class LoopLock : IDisposable {
  public void Dispose(){Monitor.Exit(gate);if(thread.Priority!=own)thread.Priority=own;}
 }
 
+// A worker the window loop starts. Thread.Start returns only once the new thread has had its first turn, and with every core busy a thread below
+// normal priority gets that seconds later (2026-12-25, a full cloud machine: up to 18 s in which the reader stayed away). So it starts at the
+// loop's own priority and lowers itself before it does anything.
+internal static class LoopWorker {
+ internal static Thread Start(ThreadStart work,string name=null,ThreadPriority priority=ThreadPriority.BelowNormal){
+  var thread=new Thread(delegate(){Thread.CurrentThread.Priority=priority;work();}){IsBackground=true,Name=name};thread.Start();return thread;
+ }
+}
+
 // The bridge publishes the current page and activity. All helpers share the
 // same capture mutex and per-purpose cooldowns. No pixels leave the caller.
 internal sealed class CaptureSchedule : IDisposable {

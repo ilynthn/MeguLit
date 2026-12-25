@@ -188,6 +188,14 @@ for(const [by,press] of Object.entries(PRESSES))for(const [what,[clear,placed,sa
  const say=summary(r.frames);assert.deepEqual(r.frames.filter(f=>!f.chars.length).map(f=>f.t),[],'有几帧是空的 '+say);
  assert.equal(r.frames.at(-1).chars.length,[...FOUR].length,say);
 });
+/* the same runs: some games let 0.55 to 1.1 s go by between the press and the empty page, and the new sentence is there 30 to 60 ms after that */
+test('按下以后过 1.1 秒游戏才清页：旧句也留到新句来；没有按过的，照样马上收走',{timeout:60000},async t=>{
+ const own=(...lines)=>({...page(...lines),ownRows:false}),run=press=>record(t,{profile:Profiles.profileFor({engine:'siglus',exe:'game.exe'}),typewriter:true,before:ALONE,steps:[...press,[1140,gone('g:2',TWO)],[1140,own()],
+  [1180,line('g:7',FOUR,200)],[1180,own(row('g:7',FOUR,200))],[1210,source(FOUR,9)]],run:2400});
+ const r=await run([[25,{type:'gamePress'}]]);if(!r)return;
+ assert.deepEqual(r.frames.filter(f=>!f.chars.length).map(f=>f.t),[],'有几帧是空的 '+summary(r.frames));
+ const idle=await run([]);assert.ok(idle.frames.some(f=>f.t>1140&&f.t<1210&&!f.chars.length),'框收起时旧句不该留着 '+summary(idle.frames));
+});
 /* 2026-12-25 (RealLive, cloud run: 「いってらっしゃい」 stands after its speaker's name, the next sentence has none and begins two characters further
    left): the first character was painted where the window was not open yet, and only its right edge showed for 0.1 s */
 for(const [what,late] of [['文字先到',[[60,source(FOUR,3)],[75,1]]],['位置先到',[[60,1],[90,source(FOUR,3)]]]])for(const typewriter of [true,false])for(const paged of [true,false])for(const slow of [LATE,100])test(`新句比上一句更靠左：第一个字不会只露半边（${what}，${paged?'整页':'单句'}，打字机${typewriter?'开':'关'}${slow>LATE?'，窗口晚 '+slow+' 毫秒才开':''}）`,{timeout:60000},async t=>{

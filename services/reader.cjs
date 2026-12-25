@@ -13,6 +13,7 @@ const notJapanese=t=>!/[぀-ヿ]/.test(t)&&/[吗吧呢嘛们这哪说还给让�
 const {dialogueQuotes,joinWraps,normalizeTranslation,untranslatedJapanese}=require('../core/translation-format.cjs');
 const {withholdsLines}=require('../core/gal-native.cjs');
 const {artJunk,artNoTranslation,artList}=require('../core/art-filter.cjs');
+const LINE_WAIT=4000;
 const atomic=(file,value)=>{const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2));fs.renameSync(tmp,file);};
 /* what a key press asks of the reader page (native/GalWindowBridge.cs HotkeyAction): it waits for the page in standby */
 const WAKE=new Set(['hotkey','bindHotkey','backlogHotkey','followHotkey']);
@@ -46,7 +47,13 @@ class Reader{
  /* 2026-12-08 (Siglus live, #2085: the backlog page came up empty) while an engine says its backlog page is up (core/engine-log.cjs) the reading
     layer stays on screen: only the sentence window goes (body class megulit-dialog-text-hidden), the rows MeguLit draws in place on the page
     (kind b) and the names and options stay. No backlog signal: as before */
- syncDialogSurface(){this.gal?.send({type:'dialogVisibility',visible:this.namedPageVisible===true||this.immersion?.visible!==false||this.gal?.hooks?.state?.hookGaveUp===true||this.gal?.hooks?.engineLog?.open===true});}
+ /* 2026-12-25: a page the game cleared for its next line (S10 on the cloud, 1.7 s) keeps the window up, so the line is seen the moment it is
+    drawn. LINE_WAIT is how long the page keeps the room of its sentences too (interaction.js STOOD_MS); no line by then: put away as before. */
+ syncDialogSurface(){
+  const visible=this.namedPageVisible===true||this.immersion?.visible!==false||this.gal?.hooks?.state?.hookGaveUp===true||this.gal?.hooks?.engineLog?.open===true;
+  const left=visible?0:this.immersion?.waitsForLine?.(LINE_WAIT)||0;clearTimeout(this.lineWaitTimer);
+  if(left>0){this.lineWaitTimer=setTimeout(()=>{if(!this.closed)Reader.prototype.syncDialogSurface.call(this);},left);this.lineWaitTimer.unref?.();}
+  this.gal?.send({type:'dialogVisibility',visible,...(left>0&&{waiting:true})});}
  emit(event,data){if(this.active())this.runtime.emit(event,data);}
  prefs(){return cleanPreferences(readJSON(path.join(this.folder,'preferences.json')));}
  clearGameVisuals(){
@@ -1208,7 +1215,7 @@ class Reader{
   try{require('../core/owner-tests.cjs').revokeFor(this.root);}catch{}
   if(this.stopping)return this.stopping;
   Reader.prototype.clearGameVisuals.call(this);this.visualIdentity='';
-  this.closed=true;++this.latest;++this.lookup;this.pageScope='';this.gamePid=null;this.hotkeyBind=null;clearInterval(this.tick);clearTimeout(this.hideTimer);
+  this.closed=true;++this.latest;++this.lookup;this.pageScope='';this.gamePid=null;this.hotkeyBind=null;clearInterval(this.tick);clearTimeout(this.hideTimer);clearTimeout(this.lineWaitTimer);
   // Keep failed teardown resources out of the live reader, but reachable for another stop.
   const gal=this.gal||this.stoppingGal,child=gal?.process;this.stoppingGal=gal;this.gal=null;this.windowFault=null;
   const stops=[()=>this.translation?.clearContext?.(),()=>this.retryQueue?.clear(),()=>this.stats.reset(),()=>gal?.send?.({type:'unbind'}),()=>gal?.stop(),()=>require('../core/owned-exit.cjs').trackStop(this,child)];

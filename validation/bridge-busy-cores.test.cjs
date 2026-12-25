@@ -46,4 +46,12 @@ test('the window loop does not wait for a worker below normal priority while eve
   assert.ok(ms>=30,'the worker did not hold the lock');
   assert.ok(ms<900,'the loop waited '+ms+' ms for the lock');
  });
+ /* The same day, the same machines: the reader stayed away for the first lines after a start or a loaded save, up to 18 s. Every stop of the
+    loop was in Thread.Start, which returns only once the new thread has had a turn. */
+ await t.test('the loop hands work to a worker: it goes on at once, and the worker still runs below it',()=>{
+  const lines=run('start'),ms=lines.find(l=>l.type==='waited').ms;
+  t.diagnostic('handed over after '+ms+' ms');
+  assert.ok(ms<900,'the loop waited '+ms+' ms for the new worker to get a turn');
+  assert.equal(lines.find(l=>l.type==='worker').priority,'BelowNormal');
+ });
 });

@@ -17,7 +17,7 @@ public sealed class GameHookVerifier : IDisposable {
  public void Tick(){
   if(Disposed||Pending==null||DateTime.UtcNow<Due)return;
   var request=Pending;Pending=null;IntPtr hwnd=Target;int serial=Generation,cancel=CancelGeneration;
-  new Thread(delegate(){
+  LoopWorker.Start(delegate(){
    string source=Convert.ToString(request["source"]),stage=Convert.ToString(request["stage"]);
    long sequence=Convert.ToInt64(request["sequence"]);
    Bitmap image=null;
@@ -41,7 +41,7 @@ public sealed class GameHookVerifier : IDisposable {
     if(cancel==CancelGeneration)Emit(new{type="hookVisual",sequence=sequence,stage=stage,sample=1,final=true,valid=true,matched=result.Matched,japaneseCharacters=result.JapaneseCharacters,recognizedCharacters=result.Characters,sourceCharacters=GameTextMask.Normalize(source).Length,checkedAt=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),region=new{x=region.X,y=region.Y,width=region.Width,height=region.Height}});
    }catch(Exception e){if(cancel==CancelGeneration)Emit(new{type="hookVisual",sequence=sequence,stage=stage,valid=false,error=e.Message});}
    finally{if(image!=null)image.Dispose();}
-  }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit hide check"}.Start();
+  },"MeguLit hide check");
  }
  public void Dispose(){Disposed=true;Cancel();}
 }

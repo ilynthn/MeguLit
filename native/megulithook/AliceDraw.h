@@ -683,7 +683,76 @@ namespace AliceDraw
         return;
       }
     }
-    static void LookPageSafe() { __try { LookPage(); } __except (EXCEPTION_EXECUTE_HANDLER) { Rows = 0; } }
+    // A saved game read back (S49): every sprite is deleted at once, then the sentence the save stands at is drawn, all of it at once
+    // and with no message of the script machine: no page seen here. The log page clears the screen the same way, a look back at the
+    // scene before does not (it deletes its characters one by one). What is written where the message stood is the sentence. In a
+    // session that has shown none, it is the only thing written on the screen, and ends like a sentence.
+    static bool Cleared = false; static unsigned Heard = 0; static uint32_t Stood = 0;
+    static struct { bool known; long x, y, w, h; } MsgAt = {};
+    static bool Ends(const uint8_t *s, int n)
+    {
+      if (n < 2 || s[n - 2] != 0x81) return false;
+      switch (s[n - 1]) { case 0x42: case 0x48: case 0x49: case 0x63: case 0x64: case 0x6a: case 0x76: case 0x78: case 0xf4: return true; } // 。？！…‥）」』♪
+      return false;
+    }
+    // the rows from L[i] on that stand below each other, as text; returns how many characters were taken
+    struct Row { uint8_t text[MaxPiece]; int len; };
+    static int Block(int i, Row *rows, int *count)
+    {
+      const long x = PosX(L[i].sp), h = Height(L[i].sp); long y = PosY(L[i].sp); int k = i; *count = 0;
+      while (k < NL && *count < 8)
+      {
+        const long at = PosY(L[k].sp), left = PosX(L[k].sp);
+        if (k > i && (at <= y + 2 || at - y > h * 5 / 2 || labs(left - x) > h * 2)) break;
+        Row &r = rows[(*count)++]; r.len = 0; y = at;
+        for (const int first = k; k < NL && (k == first || Beside(L[k - 1].sp, L[k].sp)); k++)
+        {
+          char dash[17]; const char *s = L[k].text; int n = L[k].len;
+          if (!n)
+          {
+            for (long units = h > 0 ? (Width(L[k].sp) + h / 2) / h : 0; n < 16 && n / 2 < units; n += 2) { dash[n] = (char)0x81; dash[n + 1] = 0x5c; }
+            s = dash;
+          }
+          if (r.len + n > MaxPiece) return 0;
+          memcpy(r.text + r.len, s, (size_t)n); r.len += n;
+        }
+        if (!r.len) return 0;
+      }
+      return k - i;
+    }
+    static void LookLoaded()
+    {
+      for (int i = 0; Rows && i < NP; i++) if (P[i].m == Page[0].seq && !P[i].index) MsgAt = {true, PosX(P[i].id), PosY(P[i].id), Width(P[i].id), Height(P[i].id)};
+      if (!Cleared) return;
+      if (NP || Q.seq != Heard) { Cleared = false; return; }
+      uint32_t stand = (uint32_t)NL;
+      for (int i = 0; i < NL; i++) { const long at[3] = {L[i].sp, PosX(L[i].sp), PosY(L[i].sp)}; stand = stand * 31 + CaptionHash((const uint8_t *)at, sizeof at); }
+      const bool rest = stand == Stood; Stood = stand;
+      if (!NL || !rest) return;   // where they stand is set after the text
+      static Row rows[8]; int count = 0, n = 0, i = 0;
+      if (MsgAt.known)
+      {
+        for (; i < NL && !n; i++)
+        {
+          const long dx = PosX(L[i].sp) - MsgAt.x;
+          if (labs(PosY(L[i].sp) - MsgAt.y) <= 2 && Height(L[i].sp) == MsgAt.h && (labs(dx) <= 2 || labs(dx - MsgAt.w) <= 2) && !(i && Beside(L[i - 1].sp, L[i].sp))) { n = Block(i, rows, &count); break; }
+        }
+      }
+      else if ((n = Block(0, rows, &count)) != NL || !Ends(rows[count - 1].text, rows[count - 1].len) || (rows[0].text[0] == 0x81 && rows[0].text[1] == 0x79)) n = 0;
+      if (!n || (count == 1 && IsCaption((const char *)rows[0].text, rows[0].len))) return;
+      const unsigned first = Q.seq + 1;
+      for (int r = 0; r < count; r++) VmSaid((const char *)rows[r].text, (size_t)rows[r].len);
+      Rows = 0;
+      for (int k = 0; k < Q.n; k++) if (Q.q[k].seq >= first)
+      {
+        Page[Rows++] = Q.q[k];
+        Q.q[k].cur = Q.q[k].len; Q.q[k].first = 1;   // drawn: the next message's characters are looked for behind it
+      }
+      Cleared = false;
+      LookPage();
+      if (NP && !VmProven) VmProve(first);
+    }
+    static void LookPageSafe() { __try { LookPage(); LookLoaded(); } __except (EXCEPTION_EXECUTE_HANDLER) { Rows = 0; Cleared = false; } }
     static int __cdecl OnSetText(int sp, void *text)
     {
       const int r = SetText(sp, text);
@@ -780,6 +849,7 @@ namespace AliceDraw
     {
       for (int i = 0; i < NP; i++) PutSimple('x', P[i].id);
       NP = 0; NL = 0; Keys::N = 0;
+      Cleared = true; Heard = Q.seq; Stood = 0;
       return DeleteAll();
     }
     static void CoverUp()
