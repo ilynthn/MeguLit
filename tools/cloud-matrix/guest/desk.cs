@@ -5,7 +5,11 @@
 //   save NAME PATH [X Y W H] [MAX] write it (or a part) as JPEG, at most MAX pixels wide
 //   ink NAME X Y W H ...           share of pixels in each box that stand out from the box's median grey
 //   diff A B X Y W H               share of pixels that differ between two grabs
-using System; using System.Collections.Generic; using System.Drawing; using System.Drawing.Imaging; using System.Globalization;
+//   watch X Y W H MS HWND          look at that part of the screen 60 times a second from now on, and at the shape of the window HWND
+//   watched                        wait for the end: times of the pictures, changes of the window [t, shown, x, y, region boxes or null]
+//   seen first|last X Y W H ...    per picture, one 1 or 0 per box: whether it holds what the first or last picture has there ('-': too flat to tell)
+//   pick N NAME                    picture N as a grab
+using System; using System.Collections.Generic; using System.Drawing; using System.Drawing.Imaging; using System.Globalization; using System.ComponentModel;
 using System.IO; using System.Runtime.InteropServices; using System.Text; using System.Threading; using System.Web.Script.Serialization;
 static class Desk {
   delegate bool EnumProc(IntPtr h, IntPtr l);
@@ -71,6 +75,29 @@ static class Desk {
     for (int j = 0; j < r.Height; j++) { Marshal.Copy(d.Scan0 + j * d.Stride, row, 0, row.Length); for (int i = 0; i < r.Width; i++) o[j * r.Width + i] = (byte)((row[i * 3] * 114 + row[i * 3 + 1] * 587 + row[i * 3 + 2] * 299) / 1000); }
     b.UnlockBits(d); return o;
   }
+  [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
+  [DllImport("gdi32.dll")] static extern IntPtr CreateRectRgn(int a, int b, int c, int d);
+  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetWindowRgn(IntPtr h, IntPtr r);
+  [DllImport("gdi32.dll")] static extern uint GetRegionData(IntPtr r, uint n, byte[] b);
+  static Thread Watcher; static readonly List<byte[]> Seen = new List<byte[]>(); static readonly List<double> Times = new List<double>(); static readonly List<object> Shapes = new List<object>(); static Rectangle Part;
+  static double Now() { return (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }
+  static int[] Region(IntPtr h) {
+    var r = CreateRectRgn(0, 0, 0, 0); try { if (GetWindowRgn(h, r) == 0) return null; uint n = GetRegionData(r, 0, null); var b = new byte[Math.Max(32, n)]; GetRegionData(r, n, b); var o = new int[(b.Length - 32) / 4]; Buffer.BlockCopy(b, 32, o, 0, o.Length * 4); return o; } finally { DeleteObject(r); }
+  }
+  static void Watch(int ms, IntPtr w) {
+    var clock = System.Diagnostics.Stopwatch.StartNew(); double start = Now(), next = 0; string was = null;
+    using (var b = new Bitmap(Part.Width, Part.Height, PixelFormat.Format24bppRgb)) using (var g = Graphics.FromImage(b)) while (clock.ElapsedMilliseconds < ms) {
+      try { g.CopyFromScreen(Part.X, Part.Y, 0, 0, b.Size); Times.Add(Math.Round(start + clock.Elapsed.TotalMilliseconds, 1)); Seen.Add(Grey(b, 0, 0, b.Width, b.Height)); } catch (Win32Exception) { }
+      if (w != IntPtr.Zero) { RECT r; bool up = IsWindowVisible(w) && GetWindowRect(w, out r); GetWindowRect(w, out r); var shape = Region(w); string s = up + "," + r.L + "," + r.T + "," + (shape == null ? "" : string.Join(",", shape)); if (s != was) { was = s; Shapes.Add(new object[] { Math.Round(start + clock.Elapsed.TotalMilliseconds, 1), up, r.L, r.T, shape }); } }
+      next = Math.Max(next + 1000.0 / 60, clock.Elapsed.TotalMilliseconds - 8); int rest = (int)(next - clock.Elapsed.TotalMilliseconds); if (rest > 0) Thread.Sleep(rest);
+    }
+  }
+  /* the same letter, brighter or darker, on a background that moves: correlation of the two patches */
+  static double Like(byte[] a, byte[] b, Rectangle r, out double spread) {
+    double sa = 0, sb = 0, aa = 0, bb = 0, ab = 0; int n = r.Width * r.Height; for (int y = r.Y; y < r.Bottom; y++) for (int x = r.X; x < r.Right; x++) { double p = a[y * Part.Width + x], q = b[y * Part.Width + x]; sa += p; sb += q; aa += p * p; bb += q * q; ab += p * q; }
+    double va = aa / n - sa / n * sa / n, vb = bb / n - sb / n * sb / n; spread = Math.Sqrt(Math.Max(0, va)); return va < 1 || vb < 1 ? 0 : (ab / n - sa / n * sb / n) / Math.Sqrt(va * vb);
+  }
   static double Ink(byte[] g) { if (g.Length < 16) return 0; var s = (byte[])g.Clone(); Array.Sort(s); int m = s[s.Length / 2], n = 0; foreach (var v in g) if (Math.Abs(v - m) > 70) n++; return Math.Round((double)n / g.Length, 4); }
   static object Run(string[] a) {
     Func<int, int> n = k => (int)double.Parse(a[k], CultureInfo.InvariantCulture);
@@ -94,6 +121,13 @@ static class Desk {
           g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(b, new Rectangle(0, 0, o.Width, o.Height), r, GraphicsUnit.Pixel);
           var p = new EncoderParameters(1); p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L); foreach (var c in ImageCodecInfo.GetImageEncoders()) if (c.MimeType == "image/jpeg") o.Save(a[2], c, p); }
         return true; }
+      case "watch": { Part = Rectangle.Intersect(new Rectangle(0, 0, GetSystemMetrics(0), GetSystemMetrics(1)), new Rectangle(n(1), n(2), n(3), n(4))); Seen.Clear(); Times.Clear(); Shapes.Clear(); if (Part.Width < 8 || Part.Height < 8) return false;
+        int ms = n(5); var w = new IntPtr(long.Parse(a[6])); timeBeginPeriod(1); Watcher = new Thread(() => Watch(ms, w)) { IsBackground = true, Priority = ThreadPriority.AboveNormal }; Watcher.Start(); return true; }
+      case "watched": if (Watcher != null) Watcher.Join(); Watcher = null; return new { times = Times, windows = Shapes };
+      case "seen": { var o = new List<string>(); if (Seen.Count == 0) return o; var k = Seen[a[1] == "last" ? Seen.Count - 1 : 0]; foreach (var f in Seen) { var s = new StringBuilder(); for (int i = 2; i + 3 < a.Length; i += 4) {
+            var r = Rectangle.Intersect(new Rectangle(0, 0, Part.Width, Part.Height), new Rectangle(n(i) - Part.X, n(i + 1) - Part.Y, n(i + 2), n(i + 3))); double spread = 0, like = r.Width < 4 || r.Height < 4 ? 0 : Like(k, f, r, out spread); s.Append(spread < 10 ? '-' : like >= .5 ? '1' : '0'); } o.Add(s.ToString()); } return o; }
+      case "pick": { var f = Seen[n(1)]; var b = new Bitmap(Part.Width, Part.Height, PixelFormat.Format24bppRgb); var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.WriteOnly, PixelFormat.Format24bppRgb); var row = new byte[b.Width * 3];
+        for (int y = 0; y < b.Height; y++) { for (int x = 0; x < b.Width; x++) row[x * 3] = row[x * 3 + 1] = row[x * 3 + 2] = f[y * b.Width + x]; Marshal.Copy(row, 0, d.Scan0 + y * d.Stride, row.Length); } b.UnlockBits(d); Bitmap old; if (Frames.TryGetValue(a[2], out old)) old.Dispose(); Frames[a[2]] = b; return true; }
       case "ink": { var o = new List<double>(); for (int k = 2; k + 3 < a.Length; k += 4) o.Add(Ink(Grey(Frames[a[1]], n(k), n(k + 1), n(k + 2), n(k + 3)))); return o; }
       case "diff": { var x = Grey(Frames[a[1]], n(3), n(4), n(5), n(6)); var y = Grey(Frames[a[2]], n(3), n(4), n(5), n(6)); if (x.Length == 0 || x.Length != y.Length) return 1; int c = 0; for (int i = 0; i < x.Length; i++) if (Math.Abs(x[i] - y[i]) > 24) c++; return Math.Round((double)c / x.Length, 4); }
     }
