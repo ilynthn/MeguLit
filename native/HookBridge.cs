@@ -1223,7 +1223,7 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
  /* askedState: AnswerState() when the line was asked; an answer is remembered only if nothing changed since. line: the first answer set the selected line (LastEmbedText), covered: what it set LastEmbedCovered to */
  static void RememberAnswer(ThreadParam tp,string text,string reply,string askedState,bool line,bool covered){if(String.IsNullOrEmpty(reply))return;lock(Gate){if(tp.Key()!=Selected)return;string now=AnswerState();if(now==null||now!=askedState)return;if(MemoState!=now||MemoAnswers.Count>=4096){MemoAnswers.Clear();MemoState=now;}MemoAnswers[text]=new MemoAnswer{reply=reply,line=line,covered=covered};}}
  static bool AnswerFromMemo(ThreadParam tp,string text){lock(Gate){MemoAnswer m;if(tp.Key()!=Selected||MemoState!=AnswerState()||!MemoAnswers.TryGetValue(text,out m))return false;Luna_EmbedCallback(tp,text,m.reply);if(m.line){LastEmbedAt=DateTime.UtcNow;LastEmbedText=text;LastEmbedCovered=m.covered;}return true;}}
- static string EmbedStateKey(){lock(Gate){Candidate c=null;if(Selected!="")Candidates.TryGetValue(Selected,out c);return Selected+"|"+Enabled+"|"+Connected+"|"+SeparateTmpTarget+"|"+ScriptStringsOnly+"|"+ScriptStringsWait+"|"+ProfileSettled+"|"+ReplacementEnabled+"|"+MarksMode+"|"+MarksPaused+"|"+GlyphAll+"|"+SkipHeld+"|"+EngineDialogHidden+"|"+LineStays+"|"+HookTarget.ChineseText+"|"+(c==null?"-":c.embed+"|"+c.hideOnly+"|"+c.glyphHide+"|"+c.gdiProbe);}}
+ static string EmbedStateKey(){lock(Gate){Candidate c=null;if(Selected!="")Candidates.TryGetValue(Selected,out c);return Selected+"|"+Enabled+"|"+Connected+"|"+SeparateTmpTarget+"|"+ScriptStringsOnly+"|"+ScriptStringsWait+"|"+ProfileSettled+"|"+ProfileMade+"|"+ReplacementEnabled+"|"+MarksMode+"|"+MarksPaused+"|"+GlyphAll+"|"+SkipHeld+"|"+EngineDialogHidden+"|"+LineStays+"|"+HookTarget.ChineseText+"|"+(c==null?"-":c.embed+"|"+c.hideOnly+"|"+c.glyphHide+"|"+c.gdiProbe);}}
  static void SyncEmbedGeneration(){if(!Connected)return;string key;try{key=EmbedStateKey();}catch{return;}lock(EmbedGenGate){if(key==EmbedState)return;try{if(EmbedView==null){EmbedMem=System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("EMBED_SHARED_MEM"+Pid);EmbedView=EmbedMem.CreateViewAccessor(16,8);}EmbedView.Write(0,++EmbedGen);EmbedState=key;}catch(Exception e){EmbedView=null;if(!EmbedGenNoted){EmbedGenNoted=true;Diagnostic("embed generation unavailable "+e.Message);}}}}
  /* 2026-11-20 how long the bridge takes to answer a line the game thread waits for (OnEmbed), reported every 30 s with the slowest line: the game-side histogram ("MeguLit embed waits") says the game waited, this one says whether the bridge was the slow part */
  static readonly long[] EmbedAnswerBuckets=new long[6];static long EmbedAnswerWorstTicks;static DateTime EmbedAnswerReported=DateTime.UtcNow;static readonly object EmbedAnswerGate=new object();
@@ -1809,7 +1809,12 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     have (scriptStringsWait: the observer is asked for and has said neither on nor off), these copies are only read */
  static volatile bool ScriptStringsWait;
  static bool ScriptStringCopy(string name){return name=="System43"||name=="EmbedSysmtem44";}
- static bool ScriptStringsHeld(string name){return (!ProfileSettled||ScriptStringsWait)&&ScriptStringCopy(name);}
+ /* 2026-12-26 the same kind of hook in other engines: every string of the program goes through it, not the drawn ones only (Unicorn's string
+    assign, SysAllocString, the program's lua_tolstring calls, Python's string format). Nothing is written there before the profile of this run
+    is made; its engine may stay unknown (profileMade: core/hook-native.cjs), which profileSettled never says */
+ static volatile bool ProfileMade;
+ static bool ProgramStringCopy(string name){return name=="EMbedUnicornOther"||name=="SRPGStudio"||name=="debonosu"||name=="PyUnicode_Format";}
+ static bool ScriptStringsHeld(string name){return (!ProfileSettled||ScriptStringsWait)&&ScriptStringCopy(name)||!ProfileMade&&ProgramStringCopy(name);}
  static volatile bool NitroplusDrawTarget;
  static uint ScriptGeneration;
  static bool ScriptBox(string frame,uint generation){
@@ -2979,6 +2984,10 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
     if(ask(new Dictionary<string,object>())!="kept False")return fail("a remembered script string copy is written back before the profile is settled");
     if(ask(new Dictionary<string,object>{{"profileSettled",true},{"scriptStringsWait",true}})!="kept False")return fail("a script string copy is written back before the observer has answered");
     if(ask(new Dictionary<string,object>{{"profileSettled",true}})!="written True")return fail("a script string copy is written back once no observer takes the text");
+    foreach(string copyName in new[]{"EMbedUnicornOther","SRPGStudio","debonosu","PyUnicode_Format"}){
+     lock(Gate){Selected="";Candidates.Clear();}ApplyProfile(new Dictionary<string,object>());OnCreate("E@"+copyName+":game.exe",copyName,b,true);lock(Gate)Selected=b.Key();
+     if(ask(new Dictionary<string,object>())!="kept False")return fail(copyName+" is written back before the profile of this run is made");
+     if(ask(new Dictionary<string,object>{{"profileMade",true}})!="written True")return fail(copyName+" is written back once the profile is made, its engine unknown");}
     _Luna_EmbedCallback=callback;ReplacementEnabled=replacing;Connected=connected;lock(Gate){Selected="";Candidates.Clear();}}
    ApplyProfile(new Dictionary<string,object>());
    /* the WARNING screen: one stream so far, the profile not there yet */
@@ -3182,7 +3191,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   {bool was=ProfileScriptWindow;ProfileScriptWindow=d!=null&&d.TryGetValue("scriptWindow",out av)&&true.Equals(av);if(was!=ProfileScriptWindow)Diagnostic("profile scriptWindow "+ProfileScriptWindow);}
   /* #window gone in the run (advice turned off, the exe hash met a seed): a stop the plugin said before is not the script's any more; kept, it held the stream choice and every write-back for the rest of the run */
   if(!ProfileScriptWindow&&EngineScriptStopped){EngineScriptStopped=false;Diagnostic("script stop dropped: the profile no longer asks for #window");}
-  bool settledBefore=ProfileSettled;
+  bool settledBefore=ProfileSettled,madeBefore=ProfileMade;ProfileMade=d!=null&&d.TryGetValue("profileMade",out av)&&true.Equals(av);
   {bool was=ProfileSettled;lock(KrkrWait)ProfileSettled=d!=null&&d.TryGetValue("profileSettled",out av)&&true.Equals(av);if(was!=ProfileSettled)Diagnostic("profile settled "+ProfileSettled);if(ProfileSettled)KrkrSettled();}
   {bool was=ProfileGlyphTrial;ProfileGlyphTrial=!(d!=null&&d.TryGetValue("glyphTrial",out av)&&false.Equals(av));if(was!=ProfileGlyphTrial)Diagnostic("profile glyphTrial "+ProfileGlyphTrial);}
   string target=d!=null&&d.TryGetValue("textTarget",out av)?Convert.ToString(av):"";
@@ -3190,7 +3199,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   bool rendererOnly=target=="unityTmp";
   bool scriptStrings=target=="alicesoft";
   bool stringsWait=d!=null&&d.TryGetValue("scriptStringsWait",out av)&&true.Equals(av);
-  if(rendererOnly!=SeparateTmpTarget||scriptStrings!=ScriptStringsOnly||stringsWait!=ScriptStringsWait||settledBefore!=ProfileSettled){
+  if(rendererOnly!=SeparateTmpTarget||scriptStrings!=ScriptStringsOnly||stringsWait!=ScriptStringsWait||settledBefore!=ProfileSettled||madeBefore!=ProfileMade){
    lock(Gate){SeparateTmpTarget=rendererOnly;ScriptStringsOnly=scriptStrings;ScriptStringsWait=stringsWait;MarkAllEmbedDirty();}
    SyncEmbedGeneration();ScheduleEmbedSync();
   }
