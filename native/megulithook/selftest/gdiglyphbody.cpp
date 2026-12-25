@@ -40,11 +40,11 @@ static __declspec(noinline) void Type(const wchar_t *s, int wait, Box *to = &Mes
     at = Message.x; Letter_(&Message, *s); if (wait) Sleep(wait);
   }
 }
-// a game whose row is two numbers: the row within a piece of text is beside the pen, where the piece begins is somebody else's, and in some parts
-// of the program that one is not set at all
+// a game whose row is beside the pen, and where another object the stack points to has a number that has nothing to do with the place: other calls
+// leave this or that in it, a row's height as well
 struct Piece_ { int gap[40]; int down; int rest[40]; }; static Piece_ Piece;
 static __declspec(noinline) void Letter2(Box *b, Piece_ *o, wchar_t ch) {
-  Picture_ p; Raster(ch, Large, &p); const int y = b->y + (o->down < BoxH ? o->down : 0); Put(*b->on, p, b->x + 1, y + 1, 0xff000010); Put(*b->on, p, b->x, y, 0xfffff0e0); b->x += p.step;
+  Picture_ p; Raster(ch, Large, &p); const int y = b->y; o->rest[0] = (int)ch; Put(*b->on, p, b->x + 1, y + 1, 0xff000010); Put(*b->on, p, b->x, y, 0xfffff0e0); b->x += p.step;
 }
 static __declspec(noinline) void Pieces_(const wchar_t *s, int down, bool on) {
   if (!on) std::fill(Paper.begin(), Paper.end(), 0); Message.x = 10; Message.y = 20; Piece.down = down;
@@ -78,14 +78,15 @@ static bool Again(const char *mode, const std::string &text) {
   if (!CreateProcessA(nullptr, &line[0], nullptr, nullptr, TRUE, 0, nullptr, nullptr, &s, &p)) return false;
   WaitForSingleObject(p.hProcess, 60000); GetExitCodeProcess(p.hProcess, &code); CloseHandle(p.hProcess); CloseHandle(p.hThread); return code == 0;
 }
-static int TwoNumbers() {
-  Step("#cfg glyphs=1 ", 0); Lanes.clear(); Pieces(L"一行だけの短い台詞です。", 0); Wait(false, 350); Pieces(L"二番目の短い台詞です。", 0); Wait(false, 350); Pieces(L"三つ目の台詞も一行です。", 0); Wait(true, 400); Check(Placed && Flat, "two numbers: found on pages of one row");
-  Pieces(L"最初の一行はここまで。", 0); Wait(true, 700); Learned(); Logs.clear(); Pieces(L"下に続きが出てきます。", 29, true); Wait(true, 700);
-  Check(!Flat && InkOf(Paper) == 0 && !Logged("cleared=") && Logged("body=", "50,368,"), "text that goes on under the page's first piece belongs to the page");
-  Heard.clear(); Pieces(L"次の台詞は二行の長さで\nこの行も消えません。", 0); Wait(true, 900); Check(InkOf(Paper) == 0 && Told("次の台詞は二行の長さで\nこの行も消えません。"), "a page of two rows goes to the reader whole: its first row is not taken for a page of its own");
+static int Strangers() {
+  Step("#cfg glyphs=1 ", 0); Lanes.clear(); Pieces(L"一行だけの短い台詞です。", 0); Wait(false, 350); Pieces(L"二番目の短い台詞です。", 0); Wait(false, 350); Pieces(L"三つ目の台詞も一行です。", 0); Wait(true, 400); Check(Placed && Flat, "a strange number: found on pages of one row");
+  Pieces(L"最初の一行はここまで。", 0); Wait(true, 700); Learned(); Logs.clear(); Pieces(L"次の頁も上から始まる。", 29); Wait(true, 700);
+  Check(InkOf(Paper) == 0 && Logged("body=", "pen=50,339,") && !Logged("body=", "50,368,"), "a new page stands where pages stand, though a strange number grew by a row");
+  Heard.clear(); Pieces(L"次の台詞は二行の長さで\nこの行も消えません。", 0); Wait(true, 900); Check(!Flat && InkOf(Paper) == 0 && Told("次の台詞は二行の長さで\nこの行も消えません。"), "a page of two rows goes to the reader whole: its first row is not taken for a page of its own");
   Learned(); Logs.clear(); Pieces(L"もう一つの台詞もここに\n二行で出てきます。", 0); Wait(true, 900); Check(Logged("body=", "pen=50,339,") && Logged("body=", ";50,375,"), "its second row is told a row lower");
-  Pieces(L"おかしな数になっても\n同じように隠れます。", 1701924); Wait(true, 900); Check(InkOf(Paper) == 0 && Told("おかしな数になっても\n同じように隠れます。"), "the number that is not set any more does not matter");
-  const std::string known = Learned(); Check(known.find(" row=") != std::string::npos, "both numbers are kept for the next start"); Check(Again("pieces", known), "the game is started again");
+  Pieces(L"おかしな数になっても\n同じように隠れます。", 1701924); Wait(true, 900); Check(InkOf(Paper) == 0 && Told("おかしな数になっても\n同じように隠れます。"), "whatever the strange number is");
+  Learned(); Logs.clear(); Pieces(L"読み込んだ後の台詞も\n同じ所に出てきます。", 35); Wait(true, 900); Check(Logged("body=", "pen=50,339,") && Logged("body=", ";50,375,") && !Logged("body=", "50,374,"), "a row's height in it, as after a save is loaded: the page is told where it stands");
+  Check(Again("pieces", KnownText()), "the game is started again");
   // the pen itself cannot be read any more
   Learned(); Logs.clear(); Lanes[Mine].pens[0].x.word -= 3; Message.gap[48] = 1701924; Twins.clear(); Pieces(L"どこにあるか分からない台詞です。", 0); Wait(true, 100);
   Check(InkOf(Paper) > 200 && Logged("body off: ") && Logged("cleared=") && Logged("engine=gdi lost"), "the dialogue's numbers cannot be read: the reason is said, the line before goes from the reader");
@@ -124,7 +125,7 @@ int main(int argc, char **argv) {
     Check(EngineBody::Take("keptglyphs") && !Step("#cfg roles=0 embed=0 zh=1 glyphs=1 ", 0) && !In && !call(), "a layer that has the dialogue already keeps it: nothing is changed here");
     return Result();
   }
-  if (argc > 1 && !strcmp(argv[1], "numbers")) return TwoNumbers();
+  if (argc > 1 && !strcmp(argv[1], "numbers")) return Strangers();
   if (argc > 1) return Restarted(argv[1]);
   Step("#cfg glyphs=1 ", 0); Lanes.clear(); if (argc == 1) { EngineBody::Owner = "keptglyphs"; Check(!Step("#cfg glyphs=1 ", 0) && !In && !call(), "it comes first while this one still looks: this one gives the import back"); EngineBody::Owner = nullptr; Lanes.clear(); }
   Step("#cfg glyphs=1 ", 0);

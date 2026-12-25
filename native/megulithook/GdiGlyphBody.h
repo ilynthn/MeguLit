@@ -48,16 +48,12 @@ static volatile LONG Hide = 0, Named = 0, FoundOne = 0; static DWORD Drawer = 0;
 static bool (*Look)(GlyphPen::Picture *) = nullptr;     // the window's picture (the self-test brings its own)
 struct Under { long x, y; GlyphPen::Picture is; }; static Under Ground{}; static size_t GroundOf = 0; static bool Away = false; // what the game shows where the line stands
 // where the dialogue's pages begin (the pen of their first character), and what of the caller's stands there every time
-struct Begins { size_t n = 0; bool kept = false; /* the range is of an earlier start */ double x0 = 0, x1 = 0, y0 = 0, y1 = 0; std::vector<unsigned> steady;
-  // The row may be two numbers: where a piece of text begins, and beside the pen the row within the piece. inner: that one, row0: what it is on
-  // a page's first row, base: what the first of them is there
-  GlyphPen::Slot inner; double row0 = 0, base = 0; }; static Begins Start;
-struct Beside_ { std::vector<GlyphPen::Rows::One> all; size_t pages = 0; }; static Beside_ Beside; // the numbers beside the pen that stood still along every row and began every page the same
-static double Held = 0; static bool Blind = false; // of the page's piece: how far under the first one it began. Blind: the dialogue's, but its numbers cannot be read
+struct Begins { size_t n = 0; bool kept = false; /* the range is of an earlier start */ double x0 = 0, x1 = 0, y0 = 0, y1 = 0; std::vector<unsigned> steady; }; static Begins Start;
 struct Mark { int word = -1; unsigned value = 0; }; static Mark Sign; // tells the dialogue from a text that begins at the same place
 struct Writer { uintptr_t sp, object; }; static std::vector<Writer> Others_; static std::vector<std::vector<unsigned>> Aliens; // the ones that wrote such a text
 static std::vector<unsigned> HeadWords; static size_t Written = 0; static unsigned long WroteAt = 0; // of the writer the dialogue has now
 static bool Found = false;              // the page its places were found on is still there: the game draws it, and the reader is told its text
+static bool Blind = false;              // the character is the dialogue's, but its numbers cannot be read
 static bool Joined = false;             // this character begins a page, whatever else changed around it
 // An object is known by the first word of the stack that points to it, and that one may only have been left there by an older call: from another
 // place of the program it holds something else. The other words that pointed to it all the time are kept with it (Mend)
@@ -185,7 +181,7 @@ static void Back() { if (Away) { Away = false; Msg::Log("ToMe_DRAWRUN engine=gdi
 // the dialogue is not where it was any more, or is somebody else's: the line goes, the game's text stays on the screen until its places are found again
 static void Lose(const char *why) {
   Back(); if (Placed) { Page.leave(); Page.setHide(false); } Msg::Log("ToMe_DRAWRUN engine=gdi body off: %s", why);
-  Beside = Beside_(); Held = 0; Mine = -1; Placed = Active = Fresh = Any = Joined = Found = false; First = Seen_(); Lanes.clear(); Said.clear(); Astray = AstraySteps = 0; Drop = true; Twins.clear();
+  Mine = -1; Placed = Active = Fresh = Any = Joined = Found = false; First = Seen_(); Lanes.clear(); Said.clear(); Astray = AstraySteps = 0; Drop = true; Twins.clear();
 }
 static void Turn(unsigned long) {
   Back(); GroundOf = 0; BurstAt = 0; Found = false;
@@ -210,12 +206,9 @@ static bool SlotOf(const std::string &text, std::vector<int> *bases, GlyphPen::S
   s->real = kind == 'f'; return kind == 'f' || kind == 'i';
 }
 static bool Size(int *w, int *h) { if (!Look) return Client(w, h); GlyphPen::Picture p; if (!Look(&p)) return false; *w = p.w; *h = p.h; return true; }
-static bool Below(double d, double em) { return d >= em * 0.8 && d <= em * 12; } // a piece of text under the one that stands there
 // Does a page of the dialogue begin with this character
 static bool Head(const unsigned *stack, const std::vector<int> &bases, const Pen &pen, double em, bool flat, const Begins &s, Mark sign, Point *p) {
-  unsigned v; p->y = 0; if (!s.n || !Value(stack, bases, pen.x, &p->x)) return false;
-  if (s.inner.word >= 0) { double z, y; if (!Value(stack, bases, s.inner, &z) || z != s.row0 || (Value(stack, bases, pen.y, &y) && Below(y - s.base, em))) return false; p->y = s.base; }
-  else if (!flat && !Value(stack, bases, pen.y, &p->y)) return false;
+  unsigned v; p->y = 0; if (!s.n || !Value(stack, bases, pen.x, &p->x) || (!flat && !Value(stack, bases, pen.y, &p->y))) return false;
   if (sign.word >= 0 && (!Raw(stack, bases, sign.word, &v) || v != sign.value)) return false;
   return p->x >= s.x0 - em * 0.6 && p->x <= s.x1 + em * 0.6 && (flat || (p->y >= s.y0 - 0.5 && p->y <= s.y1 + 0.5));
 }
@@ -295,7 +288,7 @@ static bool Joins(const Call &c, Lane &l) {
   if (!Calls(c.stack, Caller()) || (!Head(c.stack, l.bases, l.pens[0], l.cell / l.pens[0].scale, Flat, Start, Sign, &p) && !Mended(c.stack, l, &p))) return false;
   if (Any && c.now - WroteAt < Quiet) {
     if (Written >= (size_t)GlyphPen::Enough) { Alien(w, Words(c.stack, l.bases)); return false; }
-    Alien({l.sp, Object}, HeadWords); Begins again; again.inner = Start.inner; again.row0 = Start.row0; again.base = Start.base; Start = again; Sign = Mark();
+    Alien({l.sp, Object}, HeadWords); Start = Begins(); Sign = Mark();
   }
   l.sp = w.sp; if (Object || ObjectWord >= 0) Object = w.object; Written = 0; Joined = true; return true;
 }
@@ -307,7 +300,6 @@ static std::string KnownText() {
   snprintf(b, sizeof b, " win=%d,%d to=%d,%d,%06x from=%.2f,%.2f,%.2f,%.2f", Width, Height, Where.dx, Where.dy, Where.rgb & 0xffffff, Start.x0, Start.x1, Start.y0, Start.y1); s += b;
   for (const Twin &t : Twins) { std::string at; for (int i : t.at) if (i != l.bases[t.base]) at += (at.empty() ? "" : ".") + std::to_string(i); if (!at.empty()) s += (&t == &Twins[0] ? " twin=" : " twin2=") + std::to_string(l.bases[t.base]) + "," + at; }
   if (sign.word >= 0) { snprintf(b, sizeof b, ",%u", sign.value); s += " sign=" + SlotText({sign.word, false}, l.bases) + b; }
-  if (Start.inner.word >= 0) { snprintf(b, sizeof b, ",%.2f", Start.row0); s += " row=" + SlotText(Start.inner, l.bases) + b; }
   if (Confirmed >= 2 && !Pairs.empty()) s += " ruby=" + SlotText(Pairs[0].x, SmallBases) + "," + SlotText(Pairs[0].y, SmallBases) + "," + std::to_string(Pairs[0].down);
   return s;
 }
@@ -323,8 +315,7 @@ static bool Comes(const std::string &t, Kept_ *k) {
     const std::string w = Word(t, name); const size_t i = w.find(','); if (i == std::string::npos) continue; const auto b = std::find(k->bases.begin(), k->bases.end(), std::atoi(w.c_str())); if (b == k->bases.end()) continue;
     Twin n{(int)(b - k->bases.begin()), {*b}}; for (size_t j = i; j != std::string::npos && n.at.size() < 12; j = w.find('.', j + 1)) { const int v = std::atoi(w.c_str() + j + 1); if (v > 0 && v < GlyphPen::StackWords) n.at.push_back(v); } k->twins.push_back(n);
   }
-  const std::string sign = Word(t, "sign"), ruby = Word(t, "ruby"), row = Word(t, "row"); GlyphPen::Slot a;
-  if (!row.empty()) { const size_t at = row.find(','); if (at == std::string::npos || !SlotOf(row.substr(0, at), &k->bases, &s.inner)) return false; s.row0 = std::strtod(row.c_str() + at + 1, nullptr); s.base = s.y0; }
+  const std::string sign = Word(t, "sign"), ruby = Word(t, "ruby"); GlyphPen::Slot a; if (!Word(t, "row").empty()) return false; // kept while two numbers were taken for the row: the first of them is not it
   if (!sign.empty()) { const size_t at = sign.find(','); if (at == std::string::npos || !SlotOf(sign.substr(0, at), &k->bases, &a)) return false; k->sign = {a.word, (unsigned)std::strtoul(sign.c_str() + at + 1, nullptr, 10)}; }
   if (!ruby.empty()) { const size_t i = ruby.find(','), j = ruby.find(',', i + 1); GlyphPen::Pair q; if (i != std::string::npos && j != std::string::npos && SlotOf(ruby.substr(0, i), &k->rubyBases, &q.x) && SlotOf(ruby.substr(i + 1, j - i - 1), &k->rubyBases, &q.y)) { q.down = std::atoi(ruby.c_str() + j + 1); k->pairs.push_back(q); } }
   return k->on = true;
@@ -335,7 +326,7 @@ static bool Known(const Call &c) {
   Point p; int w = 0, h = 0; const double em = Kept.cell / Kept.pen.scale;
   if (std::fabs(c.cell - Kept.cell) > 0.01 || std::fabs(c.rise - Kept.rise) > 0.01) { if (++Strange >= 80) Drop = true; return false; }
   if (!Head(c.stack, Kept.bases, Kept.pen, em, false, Kept.start, Kept.sign, &p) && !Mend(c.stack, &Kept.bases, Kept.twins, Kept.pen, em, false, Kept.start, Kept.sign, &p)) {
-    double x, y = 0; const bool read = Value(c.stack, Kept.bases, Kept.pen.x, &x) && Value(c.stack, Kept.bases, Kept.start.inner.word >= 0 ? Kept.start.inner : Kept.pen.y, &y); const Point q{x, y};
+    double x, y = 0; const bool read = Value(c.stack, Kept.bases, Kept.pen.x, &x) && Value(c.stack, Kept.bases, Kept.pen.y, &y); const Point q{x, y};
     if (!read) { if (++Strange >= 80) Drop = true; return false; }
     if ((!KeptAny || GlyphPen::Turns(KeptLast, q, em)) && ++Elsewhere >= 3) Drop = true;
     KeptLast = q; KeptAny = true; return false;
@@ -343,55 +334,27 @@ static bool Known(const Call &c) {
   if (!Size(&w, &h) || w != Kept.w || h != Kept.h) { Drop = true; return false; } // the places are of a window of another size
   if (!EngineBody::Take("gdi")) return false;
   Lanes.clear(); Lanes.push_back(Lane{c.stack[0], (uintptr_t)c.stack, c.cell, c.rise, c.tall}); Lane &l = Lanes.back(); l.bases = Kept.bases; l.pens = {Kept.pen}; l.last = c.now;
-  Row = GlyphPen::Rows(); Flat = false; Twins = Kept.twins; Beside = Beside_(); Held = 0;
+  Row = GlyphPen::Rows(); Flat = false; Twins = Kept.twins;
   First = Seen_(); Where = Kept.where; Width = w; Height = h; Start = Kept.start; Start.n = 0; Start.kept = true; Sign = Kept.sign; SmallBases = Kept.rubyBases; Pairs = Kept.pairs; Confirmed = Pairs.empty() ? 0 : 2;
   if (Kept.pen.x.word >= GlyphPen::StackWords) { ObjectWord = Kept.bases[(Kept.pen.x.word - GlyphPen::StackWords) / GlyphPen::BaseWords]; Object = c.stack[ObjectWord]; }
   Mine = 0; Placed = true; Any = Kept.on = false; Said.clear(); InterlockedExchange(&FoundOne, 1);
   Msg::Log("ToMe_DRAWRUN engine=gdi body on: as in the start before, moved %d,%d", Where.dx, Where.dy); return true;
 }
-// the row of the character at x, as if one number said it
-static bool RowOf(const unsigned *stack, const Lane &l, double x, double em, double *y, double *held) {
-  const Pen &pen = l.pens[0]; double v, z; *y = 0; if (Flat) return true; const bool back = !Any || x <= Last.x, read = Value(stack, l.bases, pen.y, &v);
-  if (Start.inner.word >= 0) {
-    if (!Value(stack, l.bases, Start.inner, &z)) return false;
-    if (back) *held = read && Below(v - Start.base, em) ? v - Start.base : 0; // it holds something else in some parts of the program: then the piece is the page's first
-    *y = Start.base + *held + z - Start.row0; return true;
-  }
-  if (read) { *y = v; return true; }
-  if (!Placed || !Any || !Start.n || Beside.all.empty()) return false;
-  *y = back ? Start.y0 : Last.y; return true; // what is beside the pen tells the rows (Further)
-}
-// The pen went back and its row's number stood still: does one beside the pen step down by a row, that never moved before? Then this is a further
-// row of the page, not a new page
-static bool Further(const unsigned *stack, const Lane &l, const Point &p, double em) {
-  if (!Placed || Start.inner.word >= 0) return false; const int x = l.pens[0].x.word; double v; const bool back = Any && p.x < Last.x - em / 3, still = Any && std::fabs(p.y - Last.y) < em / 2;
-  if (Beside.all.empty()) {
-    if (Any && !back) return false; Beside.pages = 0; const int from = x < GlyphPen::StackWords ? 0 : x - (x - GlyphPen::StackWords) % GlyphPen::BaseWords, to = x < GlyphPen::StackWords ? GlyphPen::StackWords : from + GlyphPen::BaseWords;
-    for (int w = (std::max)(from, x - 4); w <= x + 4 && w < to; w++) for (int real = 0; real < 2; real++) { const GlyphPen::Slot s{w, real != 0}; if (w != x && w != l.pens[0].y.word && Value(stack, l.bases, s, &v)) Beside.all.push_back({s, v}); }
-    return false;
-  }
-  if (back && still && !Flat && Beside.pages >= 2) for (const GlyphPen::Rows::One &o : Beside.all) if (Value(stack, l.bases, o.slot, &v) && v - o.first >= em * 0.8 && v - o.first <= em * 3.5) {
-    Start.inner = o.slot; Start.row0 = o.first; Start.base = Start.y0; Changed = true; return true;
-  }
-  Beside.all.erase(std::remove_if(Beside.all.begin(), Beside.all.end(), [&](const GlyphPen::Rows::One &o) { return !Value(stack, l.bases, o.slot, &v) || v != o.first; }), Beside.all.end());
-  if (back) Beside.pages++; return false;
-}
 // a character of the dialogue; true: the game is not to draw it
 static bool Take(const Call &c, Lane &l) {
-  Pen &pen = l.pens[0]; const double em = l.cell / pen.scale; Point p{0, 0}; Blind = false; if (!Value(c.stack, l.bases, pen.x, &p.x) || !RowOf(c.stack, l, p.x, em, &p.y, &Held)) { Blind = true; return false; }
-  bool turn = false; Taken++; Written++; WroteAt = c.now;
+  Pen &pen = l.pens[0]; Point p{0, 0}; Blind = !Value(c.stack, l.bases, pen.x, &p.x) || (!Flat && !Value(c.stack, l.bases, pen.y, &p.y)); if (Blind) return false;
+  const double em = l.cell / pen.scale; bool turn = false; const unsigned long before = WroteAt; Taken++; Written++; WroteAt = c.now;
   const bool joined = Joined; Joined = false;
   if (joined) { // the stack around it is another one now: what stands still there may still be the row's number, what differs says nothing about a row
     turn = true; if (!Row.known && Row.all.size()) { Row.still(Words(c.stack, l.bases)); if (Row.all.empty()) { Lose("no number is the row's"); return false; } }
-  } else if (Start.inner.word < 0 && Row.all.size() && Any && p.x < Last.x - em / 3) {
-    turn = !Row.turned(Words(c.stack, l.bases), em); if (Row.all.empty()) { Lose("no number is the row's"); return false; }
+  } else if (Row.all.size() && Any && p.x < Last.x - em / 3) {
+    turn = !Row.turned(Words(c.stack, l.bases), em, c.now - before >= Quiet ? &pen.x : nullptr); if (Row.all.empty()) { Lose("no number is the row's"); return false; }
     if (Row.known) {
       const double was = Flat ? 0 : First.y, is = Row.all[0].first; pen.y = Row.all[0].slot; Twins = TwinsOf(Words(c.stack, l.bases), l.bases, pen, false); if (!Value(c.stack, l.bases, pen.y, &p.y)) { Blind = true; return false; }
       Where.dy -= (int)std::floor(is) - (int)std::floor(was); Last.y += is - was; First.y = is; if (Flat) { Start.y0 = Start.y1 = is; Changed = true; } Flat = false;
     }
   }
   if (Any && c.ch == LastCh && p.x == Last.x && p.y == Last.y) return Active; // drawn once more at one place
-  if (Further(c.stack, l, p, em)) { turn = false; RowOf(c.stack, l, p.x, em, &p.y, &Held); }
   const bool row = Any && std::fabs(p.y - Last.y) < em / 2;
   if (!Any || turn || GlyphPen::Turns(Last, p, em) || (row && p.x == Last.x)) { Turn(c.now); if (Placed) Begun(c, l, p); } // two letters at one place: pages of one letter each
   else if (!row) { if (!Placed || Found) Said += '\n'; }
@@ -447,7 +410,7 @@ static bool Belongs(const Call &c, const Lane &l) {
   return c.stack[0] == l.back && c.cell == l.cell && ((uintptr_t)c.stack == l.sp || (Object && (size_t)ObjectWord < Deep(c.stack) && c.stack[ObjectWord] == Object));
 }
 static bool Goes(const unsigned *stack, const Lane &l, double em) { // on from the last character
-  Point p{0, 0}; double held = Held; if (!Any || !Value(stack, l.bases, l.pens[0].x, &p.x) || !RowOf(stack, l, p.x, em, &p.y, &held)) return false;
+  Point p{0, 0}; if (!Any || !Value(stack, l.bases, l.pens[0].x, &p.x) || (!Flat && !Value(stack, l.bases, l.pens[0].y, &p.y))) return false;
   return Flat || std::fabs(p.y - Last.y) < em / 2 ? p.x >= Last.x && p.x - Last.x <= em * 1.6 : !GlyphPen::Turns(Last, p, em);
 }
 // Two places of the program can call the routine from one depth of the stack: a name's is not the dialogue's unless it goes on where the
@@ -550,7 +513,7 @@ static void Search(unsigned long now) {
     if (!best.found && Mine < 0 && (!tried || ++x.missed < 4)) return 0;
     if (Mine < 0) { x.pens = {pen}; Any = false; Mine = at; InterlockedExchange(&FoundOne, 1); Msg::Log("ToMe_DRAWRUN engine=gdi body: text at %x size %d/%d", (unsigned)x.back, (int)x.cell, pen.scale); }
     if (!best.found) return 0;
-    Start = Begins(); Beside = Beside_(); Held = 0; Sign = Mark(); Kept.on = false; Others_.clear(); Aliens.clear(); Written = 0;
+    Start = Begins(); Sign = Mark(); Kept.on = false; Others_.clear(); Aliens.clear(); Written = 0;
     x.pens = {pen}; Flat = one; Row = rows; First = first; Where = best; Width = p.w; Height = p.h; Placed = true; Fresh = false; Said.clear();
     Last = pen.at.back(); LastCh = x.shots.back().ch; Any = true;
     if (pen.x.word >= GlyphPen::StackWords) { ObjectWord = x.bases[(pen.x.word - GlyphPen::StackWords) / GlyphPen::BaseWords]; Object = x.shots.back().words[ObjectWord]; }
