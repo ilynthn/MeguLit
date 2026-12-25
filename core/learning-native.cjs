@@ -57,7 +57,7 @@ const closedWord=t=>CLOSED.has(t.pos)||t.grammar?.[1]==='助動詞語幹';
 const SMALL_KANJI={だけ:'丈',ほど:'程',ぐらい:'位',くらい:'位',まで:'迄',よう:'様',ばかり:'許り',きり:'切り',っきり:'っ切り',そう:'然う',どう:'如何'};
 /* すみません is sorry, not 済む (to end) in the negative: words JMdict lists as they are inflected and that no longer mean what their verb or
    adjective does, by JMdict entry. The verb's own entries follow on the card. */
-const LISTED=new Map(Object.entries({1295060:'すみません 済みません',1985560:'すいません',1610020:'すまない',2083600:'すまん',2853982:'すまぬ',
+const LISTED=new Map(Object.entries({1295060:'すみません 済みません すみませ',1985560:'すいません',1610020:'すまない',2083600:'すまん',2853982:'すまぬ',
  1000730:'いけない',1612750:'いけません',2829697:'いかん',1008190:'つまらない 詰まらない',2256180:'つまらん',2450680:'つまんない',1184360:'くだらない 下らない',2175080:'くだらん 下らん',
  1211340:'たまらない 堪らない たまんない たまりません 堪りません',2829689:'たまらん 堪らん',1866610:'かまわない 構わない かまわん 構わん',1279670:'かまいません 構いません',2827068:'信じられない 信じられません 信じられん 信じらんない',1384940:'きれない きれません',
  1625780:'はじめまして',1184270:'ください 下さい くださいませ 下さいませ くださいまし 下さいまし',1000930:'いらっしゃいませ',1928670:'だろう だろ',1008420:'でしょう でしょ',1009470:'なら ならば',1007400:'だったら',2840820:'でしたら',
@@ -70,7 +70,7 @@ const STAINS=/^(?:嘘|匂い|臭い|傷|汚れ|泥|癖|力|自信)$/; // 俺に�
 const DULL=/^(?:話|こと|事|もの|物|モノ|奴|やつ|ヤツ|冗談|ギャグ|嘘|質問|理由|人生|人間|男|女|ネタ|用事|真似|意地|喧嘩|毎日|日常|世界|授業|映画|本|番組|小説|ゲーム|仕事)$/;
 /* Whether the words around say it is the listed word. Most of these forms are the verb's own in another sentence (気がすまない, 許可が下らない, そこまではいけない,
    お金がたまらない, 俺に構わない), so each needs a sign of its own; where there is none, as 今日はいけない (no good, or cannot go), the verb stays first. */
-function listedAs(form,{prev,rest}){
+function listedAs(form,{prev,rest,drawn}){
  const [after,next,third]=rest;
  const mark=t=>!t||t.pos==='補助記号',before=prev.at(-1),prior=prev.at(-2),then=after?.surface,person=t=>!!t&&(FOLLOWED.test(t.surface)||t.pos==='代名詞'&&!/(?:こ|っち|ちら)$/.test(t.surface)||t.grammar?.[2]==='人名');
  const clause=prev.slice(prev.findLastIndex(mark)+1),lead=clause.map(t=>t.surface).join(''),said=before?.pos==='助詞'?before.surface:''; // what comes before it since the last mark
@@ -83,7 +83,10 @@ function listedAs(form,{prev,rest}){
  if(!clause.length&&(/^(?:堪|す[まみ]|つま|詰ま|下ら|くだら|たま|思わ)/.test(form)&&(last?.surface==='を'||last?.surface==='が'&&last.grammar?.[1]==='格助詞'||/.(?:では|じゃ)$|(?:だけ|ただ|[こそ]れ|一度)で$|そうは$/.test(earlier.replace(/[、…]+$/,'')))||/^す/.test(form)&&/(?:な(?:いと|ければ|きゃ|くては|くちゃ)|(?:(?<!と)て|[んい]で)も|まだ|気は)[、…]+$/.test(earlier)))return false; // 気が、すまない, ただでは……すまない: as without the comma
  const so=/^(?:もう)?$/.test(lead)&&after?.pos!=='名詞'&&/(?:から|ので|[ただな]ら|ば)[、…]+$/.test(earlier); // 掃除したから、もう詰まらない: does not clog
  if(/^[す済]/.test(form)&&!/^すっ?ご/.test(form)){ // 気がすまない, 宿題がまだすみません, 払わないですみませんか: is not over
-  if(then==='か'||clause.some(t=>/^(?:まだ|もう|ただ)$/.test(t.surface))||/^すい/.test(form)&&prev.some(t=>/^(?:タバコ|たばこ|煙草|お?腹|おなか)$/.test(t.surface)))return false; // タバコは、すいません
+  if(form==='すみませ')return /^(?:[ーぇ]|んっ)/.test(then); // すみませーんでしたっ, すみませんっと謝る: ん is no word of its own there
+  const smokes=/^すい/.test(form)&&prev.some(t=>/^(?:タバコ|たばこ|煙草|お?腹|おなか)$/.test(t.surface)); // タバコは、すいません
+  if(drawn&&!smokes&&!/まだ|.(?:では|じゃ)$/.test(lead))return true; // どうもすみませんっ, 先輩すみませーん; not ただではすみませんっ
+  if(then==='か'||clause.some(t=>/^(?:まだ|もう|ただ)$/.test(t.surface))||smokes)return false;
   return bare||/(?:本当に|ほんとに|急に|いつも|何度も|^では|こちらこそ|[こそ]れは|すまん|すま?[みい]ません)$/.test(lead)||joined(before)&&!/(?:ないで|謝(?:っ|らなく)て)$/.test(lead)&&(after?.pos!=='名詞'||then==='こと')||/(?:時間|時|とき|ところ|とこ|夜分|最中)に$|(?:ところ|とこ|中)$|(?:先日|先程|先ほど|さっき|昨日|昨夜|この前|この間)は$/.test(lead);
  }
  if(/^(?:かま|構)/.test(form)){ // 俺に構わない, 俺には構わなくていい: leaves alone
@@ -131,15 +134,15 @@ function saidAlone(t,{prev,next}){
 const ROOT=/(?:ない|ません|来る|くる|行く|いく)$/; // what goes on to be inflected
 const CLASS=[['形容詞',/adjective \(/],['副詞',/adverb/],['接続詞',/conjunction/],['連体詞',/prenominally/],['動詞',/ verb /],['感動詞',/interjection/]];
 /* すみませーん, 分かりませぇんっ, 行きませんっ, してませんー: ません said long or cut short. SudachiDict cuts it into ませ, the mark and an interjection ん; what
-   follows ませ, over the game's line break too, is the ん of ません. いらっしゃいませ～ん is the greeting. */
+   follows ませ, over the game's line break too, is the ん of ません. いらっしゃいませ～ん and 行ってらっしゃいませ～ん are greetings. */
 function wholeMasen(tokens){
  const out=[];
  for(let i=0;i<tokens.length;i++){
   let k=i+1;out.push(tokens[i]);if(tokens[i].surface!=='ませ')continue;
-  while(/^[ーぇ～〜\r\n]+$/.test(tokens[k]?.surface))k++;
-  const n=tokens[k];if(!/^んー*っ?$/.test(n?.surface)||k===i+1&&n.surface==='ん'||k>i+1&&/^(?:いらっしゃ|くださ|下さ|なさ)い$/.test(tokens[i-1]?.surface))continue;
-  const said=tokens.slice(i+1,k+1);i=k;
-  out.push({...n,start:said[0].start,surface:said.map(t=>t.surface).join(''),reading:said.map(t=>t.reading).join(''),pos:'助動詞',grammar:['助動詞','*','*','*','助動詞-ヌ','終止形-撥音便'],base_form:'ぬ',normalized:'ず',pitch:[],written:'ん'});
+  while(/^[ーぇ～\r\n]+$/.test(tokens[k]?.surface))k++;
+  const n=tokens[k];if(!/^んー*っ?$/.test(n?.surface)||k===i+1&&n.surface==='ん'||k>i+1&&/(?:らっしゃ|くださ|下さ|なさ)い$/.test(tokens[i-1]?.surface))continue;
+  const said=tokens.slice(i+1,k+1).filter(t=>/\S/.test(t.surface));i=k;
+  out.push({...n,start:out.at(-1).end,surface:said.map(t=>t.surface).join(''),reading:said.map(t=>t.reading).join(''),pos:'助動詞',grammar:['助動詞','*','*','*','助動詞-ヌ','終止形-撥音便'],base_form:'ぬ',normalized:'ず',pitch:[],written:'ん'});
  }
  return out;
 }
@@ -148,9 +151,10 @@ function listed(t,{prev,next},byId){
  const {parts}=t;
  for(let k=parts.length;k;k--){
   const last=parts[k-1],stem=parts.slice(0,k-1).map(p=>p.surface).join(''),root=/^ね[えぇー]$/.test(last.surface)?'ない':last.base_form,form=[stem+(last.written||last.surface),ROOT.test(root)&&stem+root].find(x=>LISTED.has(x)),id=LISTED.get(form);
-  if(!byId.has(id)||t.within||k<parts.length&&!ROOT.test(form)||!listedAs(form,{prev,rest:[...parts.slice(k),...next]}))continue;
-  const head={...last,surface:stem+last.surface,base_form:form,normalized:form,reading:parts.slice(0,k).map(p=>p.reading).join(''),start:parts[0].start,pos:k===1&&last.pos==='助動詞'?last.pos:form.endsWith('ない')?'形容詞':(CLASS.find(([,p])=>p.test(byId.get(id).pos))||[parts[0].pos])[0]};
-  return {...t,base_form:form,normalized:form,derived_from:undefined,derivation:undefined,lookup_from:undefined,parts:[head,...parts.slice(k)],listed:id,plain:t};
+  if(!byId.has(id)||t.within||k<parts.length&&!ROOT.test(form)||!listedAs(form,{prev,rest:[...parts.slice(k),...next],drawn:last.written}))continue;
+  const cut=form==='すみませ'?'ん':'',word=form+cut;
+  const head={...last,surface:stem+last.surface,base_form:word,normalized:word,reading:parts.slice(0,k).map(p=>p.reading).join('')+cut,start:parts[0].start,pos:k===1&&last.pos==='助動詞'?last.pos:form.endsWith('ない')?'形容詞':(CLASS.find(([,p])=>p.test(byId.get(id).pos))||[parts[0].pos])[0]};
+  return {...t,base_form:word,normalized:word,derived_from:undefined,derivation:undefined,lookup_from:undefined,parts:[head,...parts.slice(k)],listed:id,plain:t};
  }
  return t;
 }
