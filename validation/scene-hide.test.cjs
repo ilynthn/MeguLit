@@ -220,6 +220,21 @@ test('停在选项时右键收起又放回台词框，再打开历史：引擎�
  assert.match(read('native/GalWindowBridge.cs'),/type=="dialogSceneBack"\)\{lock\(Scene\)Scene\.Back\(/);
 });
 
+/* 2026-12-26 cloud runs (Light.vn): the same right clicks, and in every other run the text box came back empty beside its options */
+test('停在选项时收起又放回台词框：引擎说台词回来了，台词和选项一起显示；沉浸开关关着也一样',()=>{
+ for(const immersion of [true,false])for(const page of [true,false]){
+  let now=1000;const out=[],im=new Immersion(m=>out.push(m),()=>now);im.configure({immersion,dialogDetection:'hook'});im.bind('game');im.source('「お誕生っすか」','lightvn');
+  im.choices(true);
+  if(immersion){im.source('','lightvn');now+=400;im.tick();assert.deepEqual(out.at(-1),{dialogVisible:true,choiceOnly:true},'the engine cleared the line');}
+  im.window(false,'window hidden',page);
+  im.scene(true,'scene page put back');
+  assert.equal(im.visible,true);assert.ok(!im.choiceOnly);assert.equal(out.at(-1).dialogVisible,true);assert.ok(!out.at(-1).choiceOnly,'the line stands beside the options');
+ }
+ /* the picture's word alone, and the options' own hide, stay as they are */
+ const out=[],im=new Immersion(m=>out.push(m),()=>1000);im.configure({immersion:true,dialogDetection:'hook'});im.bind('game');im.choices(true);im.window(false,'window hidden');im.scene(true,'scene scene back');
+ assert.equal(im.choiceOnly,true);
+});
+
 /* 2026-12-25 cloud run (KiriKiri): opening the settings page sent the names of its layers through the text hook, and they stood in the text
    box as the line when the page was closed */
 test('开过设置页再退回来，台词还是那一句，不是设置控件的名字',()=>{
