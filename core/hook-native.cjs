@@ -1687,7 +1687,7 @@ class HookNative{
   let scripted=false;if(typeof m.text==='string'&&this.originalText){try{const r=this.resolveSource(String(m.text).trim());scripted=!!r&&r.status==='exact';}catch{}}
   const pageParts=this.filterHookRedraws()?this.pageScriptParts(m.text):[];
   const authored=semanticBody||pageParts.length===1||pageParts.length>1&&this.pageNvl();
-  if(!authored&&this.nameNotDrawn(m,name,scripted))return;
+  if(this.nameNotDrawn(m,name,scripted||authored))return;
   /* A wide hook proves decoding, not that a redraw frame is a sentence. Only this opt-in effect-page
      policy applies, and a line verified exactly in the script remains the game's authored dialogue. */
   if(this.originalText&&!scripted&&!authored&&Profiles.get(this.profile,'choice.dropEffectFrames',false)===true&&Profiles.get(this.profile,'page.pairByDrawn',false)===true&&HookNative.interleaved(m.text,Profiles.get(this.profile,'choice.contentInterleave',false)===true)){this.trace('source effect redraw left to the engine');return;}
@@ -1955,14 +1955,15 @@ class HookNative{
  pageScriptParts(text){return HookNative.flat(text)?this.originalText?.pageParts?.(text)||[]:[];}
  /* 2026-12-26 (ファタモルガーナの館（海市蜃楼之馆）: 「選択ライン」, 「女中のテーマ…」, the names of its pictures and music, were shown and translated
     as lines on the black opening and back on the title screen): Krkr2wcs hooks the engine's string copy, so it hands over every string,
-    drawn or not. What the player sees is in the game's script or goes through a hook of the drawing as well. A string with neither waits
+    drawn or not. What the player sees is in the game's script or goes through a hook of the drawing as well. On the first start the
+    script model is there before the original text is (it is still being indexed): either one is a script that is read. A string with neither waits
     this long for a drawing; then it is a name. A short card can be written in its picture: the art scan looks for it there. Asked only of
     a game whose script is read, and once the story runs only where its lines do show up in the drawing. */
  nameNotDrawn(m,name,scripted){
   const text=String(m?.text??''),waiting=this.askedName;
   if(waiting&&!m.drawnAsked){this.askedName=null;clearTimeout(waiting.timer);if(HookNative.flat(waiting.m.text)!==HookNative.flat(text))this.nameVerdict(waiting);}
   if(scripted)this.storySaid=true;
-  if(scripted||m.drawnAsked||m.origin==='ocr'||m.sourceName!=='Krkr2wcs'||!this.originalText||!HookNative.flat(text))return false;
+  if(scripted||m.drawnAsked||m.origin==='ocr'||m.sourceName!=='Krkr2wcs'||!this.originalText&&!this.scriptSync?.hasScriptLines||!HookNative.flat(text))return false;
   if(['exact','high'].includes(this.resolveSource(text.trim())?.status)){this.storySaid=true;return false;}
   if(this.wasDrawn(text)||this.storySaid&&(this.recentSources||[]).slice(-8).filter(s=>this.wasDrawn(s)).length<3)return false;
   const held={m,name,serial:this.serial,timer:null};held.timer=setTimeout(()=>{if(this.askedName===held&&held.serial===this.serial){this.askedName=null;this.nameVerdict(held);}},NAME_WAIT_MS);held.timer.unref?.();

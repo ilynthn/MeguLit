@@ -32,3 +32,10 @@ test('画字的钩子听不到这部游戏的句子，或没有剧本：照旧',
  t.mock.timers.reset();const none=rig(t);none.h.originalText=null;none.line('その瞬間、私は死体を見下ろしていた。');assert.equal(none.out.length,1);
 });
 test('短的标题卡字可能写在图上：交给画面识别去找',t=>{const r=rig(t,STORY);r.line('館がある');r.pass(1500);assert.deepEqual([r.out,r.art],[[],['館がある']]);});
+test('刚装好第一次启动：原文表还在建，剧本模型已经读好，名字照样不上屏，剧本里的句子当场就来',t=>{
+ const row=(text,i)=>({id:String(i),kind:'narration',text,langs:{ja:text}}),r=rig(t);r.h.originalText=null;
+ r.h.setScriptModel([{records:STORY.map(row)}]);assert.equal(r.h.scriptSync?.hasScriptLines,true);
+ for(const name of NAMES){r.line(name);r.pass(1500);}assert.deepEqual(r.out,[]);
+ r.line(STORY[2]);assert.deepEqual(r.out,[STORY[2]]);
+ r.line('ミシェルさん、おはようございます。');assert.equal(r.out.length,2,'故事开始了、画字的钩子又听不到：剧本里没有的句子也不拦');
+});
