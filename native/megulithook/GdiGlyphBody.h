@@ -213,7 +213,7 @@ static Mark Caller() {
   for (size_t i = 1; i < Start.steady.size() && i < (size_t)GlyphPen::StackWords; i++) { { const uintptr_t v = Start.steady[i]; if (v != 0x7fffffff && v > exe && v - exe < 0x8000000 && EngineLearned::Returns(EngineLearned::Offset(v))) {
     if (near_.word < 0) near_ = {(int)i, (unsigned)v}; const BYTE *p = (const BYTE *)v; if (p[-5] != 0xe8) continue;
     const uintptr_t to = v + *(const int *)(p - 4); if (to < in && in - to < 0x4000 && to > begins) { begins = to; best = {(int)i, (unsigned)v}; }
-  } }
+  } } }
   return best.word < 0 ? near_ : best;
 }
 static bool Calls(const unsigned *stack, Mark by) { return by.word > 0 && (size_t)by.word < Deep(stack) && stack[by.word] == by.value; }
