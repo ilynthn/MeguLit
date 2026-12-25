@@ -48,12 +48,86 @@ struct NativeGroupOrder {
 
 template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
  explicit OrderedGlyphLearner(GroupOrder order = {}) : GroupOrder(std::move(order)) {}
- struct Rect { float x0, y0, x1, y1; bool traced = false; };
+ struct Rect { float x0, y0, x1, y1; bool traced = false; unsigned batch = 0; };
  struct Seen { Rect r; unsigned firstAt, lastFrame, glyph, tracedAt; bool fixedCell = false; };
  struct Group { void *rt, *tex; unsigned tw, th, rtW, rtH; std::map<long long, Seen> keys; std::vector<Rect> frame, prev; unsigned prevFrame; CmvsBodyAtlas<Rect> cmvs; };
  std::function<void(const std::string &)> emit; void (*log)(const char *, ...) = nullptr;
  bool readOnly = false;
  bool bodyRecheck = false;
+ /* OPT drawBatches (2026-12-25: the name plate and the text come from one glyph sheet, the name in a draw call of its own):
+    while a line typed out, name + the characters so far added up to the line's length, so the name was taken for the line's first
+    characters and left out of the frame. With the option every rect knows its draw call: a call that is exactly the line is the line;
+    a sum over several calls counts only once nothing new has appeared for StillMs; and once a whole line came in one call, a call
+    lying entirely above the text's first row is not text (nothing of it is hidden or counted) unless it is all there is. */
+ bool drawBatches = false; static const unsigned StillMs = 150;
+ bool batched = false; float batchTop = 0; unsigned batchNo = 0, upFrame = 0, upSince = 0; size_t upN = 0; std::vector<Rect> up; long long upKey = 0; // up: the calls above the text in the latest frame that had one
+ // the one draw call of several quads that holds exactly the line (the lowest one when a name is as long as the line)
+ bool OneBatch(const std::vector<Rect> &live, const std::vector<Rect> &fresh, std::vector<Rect> &out, unsigned now, unsigned firstAt) const {
+  std::map<unsigned, std::vector<Rect>> by; for (auto &r : live) by[r.batch].push_back(r);
+  bool found = false, foundIn = false;
+  for (auto &b : by) { if (b.second.size() < 2 && n > 1) continue; std::vector<Rect> keep, c = Chars(b.second); const std::vector<Rect> *hit = Match(c, {}, keep); if (!hit) continue;
+   if (!learned) { /* nothing tells the text's place yet: labels that came with the box (key help) are smaller than its text, or older than the line */
+    const float h = (*hit)[0].y1 - (*hit)[0].y0; if (std::none_of(fresh.begin(), fresh.end(), [&](const Rect &f) { return SamePlace(f, (*hit)[0]); })) continue;
+    if (std::any_of(live.begin(), live.end(), [&](const Rect &r) { return r.y1 - r.y0 > h * 1.15f && std::any_of(fresh.begin(), fresh.end(), [&](const Rect &f) { return SamePlace(f, r); }); })) continue;
+    if ((int)(firstAt - lineAt) < -200 && now - lineAt < 1000) continue; }
+   const bool in = learned && BodyInBand((*hit)[0]); if (!found || (in && !foundIn) || (in == foundIn && (*hit)[0].y0 > out[0].y0)) { out = *hit; found = true; foundIn = in; } }
+  return found;
+ }
+ static bool SeveralBatches(const std::vector<Rect> &live) {
+  std::map<unsigned, int> by; bool wide = false; for (auto &r : live) if (++by[r.batch] > 1) wide = true; return wide && by.size() > 1; }
+ bool AboveText(const std::vector<Quad> &q, unsigned tw, unsigned th) const {
+  if (!drawBatches || !batched || !learned) return false; bool any = false;
+  for (auto &x : q) { if (!GlyphLike(x, tw, th)) continue; if (x.y0 >= batchTop - glyphH * 0.5f || x.y1 > batchTop + glyphH * 0.5f) return false; if (std::fabs((x.y1 - x.y0) - glyphH) <= glyphH * 0.35f) any = true; }
+  return any; }
+ /* OPT followText (2026-12-25): the reader draws its line on the game's text box, so it has to go when the box goes. Two things
+    say so without knowing the engine: the line's glyphs, drawn every frame so far, are no longer drawn (the box was put away, a
+    scene change), and the picture that holds them is taken as a source and painted back over itself after they were drawn (the
+    game blurs or dims its own picture under a menu). A game that does the latter from the line's first frame on always does it.
+    A third: the box shows other text than the line's for half a second and no line came for it (a log that pages through old lines
+    in the same box): that text is left to the game. The cells of the sheet the line was drawn from tell the two apart. */
+ bool followText = false, boxAway = false, boxNext = false, postAtFirst = false;
+ std::wstring boxText; bool otherText = false; std::set<long long> drawnCells, lineCells, lastCells; unsigned cellsAt = 0;
+ unsigned textFrame = 0, postFrame = 0, boxSeq = 0, boxFrames = 0, boxSince = 0, boxAt = 0; std::set<void *> tookText;
+ void Sampled(void *tex, void *rt) {
+  if (!followText || !learned || textFrame != frameNo || tex == rt) return;
+  if (tex == areaRt) tookText.insert(rt); else if (rt == areaRt && tookText.count(tex)) postFrame = frameNo;
+ }
+ void SayBox(bool away) { boxAway = boxNext = away; if (emit) emit(std::string("ToMe_GPUHIDE box ") + (away ? "0" : "1")); }
+ /* the sheets that show something, but nothing in the text's rows, while a line stands in the box (the key help under it). When the box
+    comes back they are up before the first character, sliding in, and a line as long as them was placed on them */
+ std::set<void *> labelTex;
+ void NoteLabels() {
+  labelTex.clear(); if (!drawBatches) return;
+  for (auto &kv : groups) { const Group &g = kv.second; if (g.prevFrame != frameNo - 1 || g.rt != areaRt || g.frame.empty() || LearnedAtlas(g.tex)) continue;
+   if (std::none_of(g.frame.begin(), g.frame.end(), [&](const Rect &r) { return BodyInBand(r); })) labelTex.insert(g.tex); } }
+ void FollowText(unsigned now) {
+  tookText.clear(); if (!followText) return;
+  const bool drawn = textFrame && textFrame == frameNo - 1, post = postFrame && postFrame == frameNo - 1;
+  if (boxSeq != seq && text == boxText) boxSeq = seq; // the same line armed again (hiding switched off and on): a box that was put away still is
+  if (boxSeq != seq) { boxSeq = seq; boxText = text; boxFrames = 0; boxNext = otherText = false; lineCells.clear(); lastCells.clear(); cellsAt = now; if (boxAway) SayBox(false); }
+  bool strange = false;
+  if (drawn) {
+   if (drawnCells != lastCells) { lastCells = drawnCells; cellsAt = now; }
+   const bool still = now - cellsAt >= 500; if (lineCells.empty() && still) { lineCells = drawnCells; NoteLabels(); }
+   if (!lineCells.empty()) { size_t same = 0; for (long long c : drawnCells) same += lineCells.count(c); if (same == lineCells.size()) lineCells = drawnCells; /* typed on after a pause */ else strange = same * 2 < (std::max)(drawnCells.size(), lineCells.size()); }
+   otherText = strange && (still || otherText);
+  }
+  if (!boxFrames) { if (!drawn) return; postAtFirst = post; boxSince = now; }
+  if (drawn && boxFrames < 1000) boxFrames++;
+  const bool away = (!drawn && boxFrames >= 20 && now - boxSince >= 500) || (post && !postAtFirst) || otherText || (boxAway && strange);
+  if (away != boxNext) { boxNext = away; boxAt = now; }
+  if (away != boxAway && (!away || now - boxAt >= 100)) SayBox(away);
+ }
+ // with draw batches the ruby of a line being typed is known from the body glyph under it in its own draw call, not only once the line is placed
+ bool RubyInDraw(const Quad &x, const std::vector<Quad> &q) const {
+  if (!drawBatches) return false; const float cy = (x.y0 + x.y1) / 2; if (cy < area.y0 || cy > area.y1) return false;
+  for (auto &b : q) { const float bh = b.y1 - b.y0, gap = b.y0 - x.y1; if (BodyInBand(Rect{ b.x0, b.y0, b.x1, b.y1 }) && x.x1 > b.x0 - bh * 0.25f && x.x0 < b.x1 + bh * 0.25f && gap >= -bh * 0.3f && gap <= bh * 0.7f) return true; }
+  return false; }
+ /* a line of one character, or a run of the same one that reached the hook as a single character: placed on the first glyph of the text
+    once it has stood still, so the first character of the line after it is never taken for it */
+ bool Single(const std::vector<Rect> &live, unsigned now, unsigned newest, std::vector<Rect> &out) const {
+  out.clear(); if (now - lineAt < StillMs || now - newest < StillMs) return false; std::vector<Rect> in; for (auto &r : live) if (!learned || BodyInBand(r)) in.push_back(r);
+  in = Chars(in); if (in.empty() || (!learned && in.size() > 1)) return false; out.push_back(in[0]); return true; }
  using BodyStrategy = CmvsBodyStrategy<OrderedGlyphLearner>;
  BodyStrategy cmvs;
 
@@ -304,14 +378,21 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
  std::vector<int> Draw(void *tex, unsigned tw, unsigned th, void *rt, unsigned rtW, unsigned rtH, unsigned backW, unsigned backH, const std::vector<Quad> &q, unsigned now) {
   std::vector<int> drop; bbW = backW; bbH = backH;
   long long gk = GroupKey(rt, tex); Group *g = nullptr; bool armed = Armed(now);
-  bool startupDrop = false;
+  bool startupDrop = false; batchNo++;
+  if (LearnedAtlas(tex) && rtW == areaW && rtH == areaH && AboveText(q, tw, th)) {
+   if (upFrame != frameNo) { upFrame = frameNo; up.clear(); }
+   for (auto &x : q) if (GlyphLike(x, tw, th)) up.push_back(Rect{ x.x0, x.y0, x.x1, x.y1, x.glyph != 0, batchNo });
+   upKey = gk; g = &groups[gk]; g->rt = rt; g->tex = tex; g->tw = tw; g->th = th; g->rtW = rtW; g->rtH = rtH;
+   if (g->prevFrame != frameNo) { g->prev.swap(g->frame); g->frame.clear(); g->prevFrame = frameNo; }
+   return drop;
+  }
   // a texture first used for this line (per-line glyph sheets); UI sheets in use before the line never count as sheets
   bool freshTex = false; { auto ft = texFirst.find(tex); if (ft == texFirst.end()) { if (texFirst.size() > 8192) texFirst.clear(); texFirst[tex] = now; ft = texFirst.find(tex); } freshTex = (int)(ft->second - (lineAt - 3000)) >= 0; }
   for (size_t i = 0; i < q.size(); i++) {
    const Quad &x = q[i]; if (!GlyphLike(x, tw, th)) continue;
    { bool leave = false; if (PageQuad(x, tex, tw, th, rt, rtW, rtH, now, &leave)) { if (leave) { drop.push_back((int)i); hiddenQuads++; if (log && hiddenQuads < 60) log("drop page tex=%p %ux%u [%.0f,%.0f %.0fx%.0f]", tex, tw, th, x.x0, x.y0, x.x1 - x.x0, x.y1 - x.y0); } continue; } }
    if (!g) { g = &groups[gk]; g->rt = rt; g->tex = tex; g->tw = tw; g->th = th; g->rtW = rtW; g->rtH = rtH; if (groups.size() > 64) { groups.clear(); g = &groups[gk]; g->rt = rt; g->tex = tex; g->tw = tw; g->th = th; g->rtW = rtW; g->rtH = rtH; } }
-   Rect r{ x.x0, x.y0, x.x1, x.y1, x.glyph != 0 };
+   Rect r{ x.x0, x.y0, x.x1, x.y1, x.glyph != 0, batchNo };
    if (g->prevFrame != frameNo) { g->prev.swap(g->frame); g->frame.clear(); g->prevFrame = frameNo; }
    if (g->frame.size() < 4096) g->frame.push_back(r);
    long long k = ((long long)(int)(x.x0 * 0.5f) << 44) ^ ((long long)(int)(x.y0 * 0.5f) << 30) ^ ((long long)(int)(x.u0 * 4096) << 15) ^ (long long)(int)(x.v0 * 4096);
@@ -336,11 +417,12 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    bool sameAtlas = rtW == areaW && rtH == areaH && LearnedAtlas(tex), sheet = freshTex && LineSized(tw, th) && rtW == areaW && rtH == areaH && std::fabs((x.y1 - x.y0) - glyphH) <= glyphH * 0.25f;
    // glyph height only: a wait cursor or icon drawn from the same sheet inside the area stays
    bool glyphSize = BodyHeight(r);
-   if (!glyphSize && RubySized(x.y1 - x.y0) && RubyOver(Rect{ x.x0, x.y0, x.x1, x.y1 })) glyphSize = true; /* the line's ruby goes with it */
+   if (!glyphSize && RubySized(x.y1 - x.y0) && (RubyOver(Rect{ x.x0, x.y0, x.x1, x.y1 }) || RubyInDraw(x, q))) glyphSize = true; /* the line's ruby goes with it */
    bool redraw = (int)(redrawUntil - now) > 0 && rtW == areaW && rtH == areaH;
+   if ((followText || drawBatches) && learned && sameAtlas && rt == areaRt && BodyInBand(r)) { if (textFrame != frameNo) drawnCells.clear(); textFrame = frameNo; if (followText) drawnCells.insert(((long long)(int)(x.u0 * 4096) << 20) | (long long)(int)(x.v0 * 4096)); }
    const float cx = (x.x0 + x.x1) / 2, cy = (x.y0 + x.y1) / 2;
    const bool hide = startup ? BodyStrategy::MaskStartup(*g, frameNo, k, r, fixedCell, !readOnly) :
-    learned && armed && !readOnly && glyphSize && (sameAtlas || sheet || redraw) &&
+    learned && armed && !readOnly && !otherText && glyphSize && (sameAtlas || sheet || redraw) &&
     cx >= area.x0 && cx <= area.x1 && cy >= area.y0 && cy <= area.y1;
    if (hide) {
     drop.push_back((int)i);
@@ -449,7 +531,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   return Relocated(live, fresh, n, area, glyphH);
  }
  void Frame(unsigned now, unsigned backW, unsigned backH) {
-  bbW = backW; bbH = backH; frameNow = now; PageFrame(now); frameNo++; if (pageOn) return; if (!Armed(now)) return;
+  bbW = backW; bbH = backH; frameNow = now; PageFrame(now); frameNo++; if (pageOn) return; FollowText(now); if (!Armed(now)) return;
   /* the earlier lines are on screen while most of their glyphs are still drawn: a text box that replaces its line (most ADV
      games) drops them at once, and its new glyphs on the old places are the new line's again */
   if (!earlierKeys.empty()) { size_t on = 0; for (auto &e : earlierKeys) { auto g = groups.find(e.first); if (g == groups.end()) continue; auto it = g->second.keys.find(e.second); if (it != g->second.keys.end() && frameNo - it->second.lastFrame <= 2) on++; } if (on * 2 < earlierKeys.size()) { earlierKeys.clear(); earlierRects.clear(); } }
@@ -476,7 +558,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   Group *movedGroup = nullptr; std::vector<Rect> movedRects, bandDrawn; bool ambiguousMove = false, freshBand = false;
   const bool recoverBand = learned && hitSent && !areaTraced && !readOnly && !reported;
   for (auto &kv : groups) {
-   Group &g = kv.second; std::vector<Rect> fresh, live, freshTraced, retainedBody;
+   Group &g = kv.second; std::vector<Rect> fresh, live, freshTraced, retainedBody; unsigned newest = 0;
    if (learned && (g.rtW != areaW || g.rtH != areaH)) continue;
    const bool currentFrame = g.prevFrame == frameNo - 1, fromAtlas = LearnedAtlas(g.tex);
    const auto initial = policy.InitialBody(g, currentFrame);
@@ -490,13 +572,14 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    const bool checkBand = recoverBand && currentFrame && fromAtlas && g.rt == areaRt;
    for (auto &s : g.keys) {
     const Seen &seen = s.second;
+    if (drawBatches && seen.lastFrame == frameNo - 1 && (!newest || (int)(seen.firstAt - newest) > 0)) newest = seen.firstAt;
     if (checkBody && policy.Retains(seen) && EarlierGlyph(kv.first, s.first))
      retainedBody.push_back(seen.r);
     const bool isFresh = (int)(seen.firstAt - since) >= 0;
     const bool isFreshTrace = recover && seen.lastFrame == frameNo - 1 && seen.r.traced && (int)(seen.tracedAt - since) >= 0;
     if (!isFresh && !isFreshTrace) continue;
     if (!EarlierGlyph(kv.first, s.first)) {
-     if (isFresh) fresh.push_back(seen.r);
+     if (isFresh && (!batched || seen.lastFrame == frameNo - 1)) fresh.push_back(seen.r); /* a game that draws the whole line every frame: what is no longer drawn is an older line's */
      if (isFreshTrace) freshTraced.push_back(seen.r);
     }
     if (checkBand && isFresh && seen.lastFrame == frameNo - 1 && BodyInBand(seen.r)) freshBand = true;
@@ -508,9 +591,18 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    if (settled) continue;
    if (checkBand && !freshBand) for (const Rect &r : g.frame) if (BodyInBand(r)) bandDrawn.push_back(r);
    const std::vector<Rect> &last = currentFrame ? g.frame : g.prev; for (auto &r : last) if (earlierRects.empty() || !Earlier(r)) live.push_back(r);
+   if (drawBatches && learned && fromAtlas && !recover) { /* ruby, and the game's small labels on the same sheet, are no characters of the line */
+    auto other = [&](const Rect &r) { return !BodyHeight(r); }; live.erase(std::remove_if(live.begin(), live.end(), other), live.end()); fresh.erase(std::remove_if(fresh.begin(), fresh.end(), other), fresh.end()); }
    std::vector<Rect> a = Chars(Cluster(Chars(live))), b = Chars(Cluster(Chars(fresh)));
    if (log && (now / 500) != ((now - 17) / 500)) log("frame %u group rt=%p %ux%u live=%u fresh=%u n=%u", frameNo, g.rt, g.tw, g.th, (unsigned)a.size(), (unsigned)b.size(), n);
    std::vector<Rect> keep; const std::vector<Rect> *hit = Match(a, b, keep);
+   bool one = false;
+   if (drawBatches && n == 1) hit = Single(live, now, newest, keep) ? &keep : nullptr;
+   else if (drawBatches && SeveralBatches(live)) {
+    if (OneBatch(live, fresh, keep, now, newest)) { hit = &keep; one = true; }
+    else if (now - newest < StillMs) hit = nullptr;
+   } else if (drawBatches && hit == &a && a.size() > 1) one = std::all_of(a.begin(), a.end(), [&](const Rect &r) { return r.batch == a[0].batch; });
+   if (one && !learned) hit = OneBatch(live, fresh, keep, now, newest) ? &keep : nullptr;
    bool moved = canMove && !hitSent && Relocated(a, b);
    if (recover) {
     // A stale atlas can drop toolbar art. Move only when live and recently written glyph cells agree.
@@ -526,16 +618,26 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
     if (confirmed.size() == lastRects.size() && !confirmed.empty() &&
         std::equal(confirmed.begin(), confirmed.end(), lastRects.begin(), SamePlace)) hit = &lastRects;
    }
+   if (drawBatches && learned && fromAtlas && hit && textFrame == frameNo - 1 && !BodyInBand((*hit)[0])) hit = nullptr; // the text box still shows text: as many characters elsewhere are not the line
    if (!hit) continue;
    if (learned && !fromAtlas) {
+    if (labelTex.count(g.tex)) continue;
     if (moved && movedGroup) ambiguousMove = true;
     else if (moved) { movedGroup = &g; movedRects.swap(a); }
     continue;
    }
+   if (one) TextTop(*hit);
    Report(g, *hit, moved);
    return;
   }
   if (settled) return;
+  /* a call above the text's rows that is all there is on the screen and exactly the line: the text box moved up */
+  const size_t above = upFrame == frameNo - 1 ? up.size() : 0; if (above != upN) { upN = above; upSince = now; }
+  if (drawBatches && batched && above && now - upSince >= 2 * StillMs) {
+   bool below = false; for (auto &kv : groups) if (LearnedAtlas(kv.second.tex) && kv.second.prevFrame == frameNo - 1 && !kv.second.frame.empty()) below = true;
+   std::vector<Rect> keep, c = Chars(up); const std::vector<Rect> *hit = below ? nullptr : Match(c, {}, keep); auto at = groups.find(upKey);
+   if (hit && at != groups.end()) { TextTop(*hit); Report(at->second, *hit); return; }
+  }
   // Try a confirmed new atlas only after checking all previously learned atlases.
   if (movedGroup && !ambiguousMove && !freshBand) {
    const auto occupied = Chars(Cluster(Chars(std::move(bandDrawn))));
@@ -553,15 +655,19 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   for (auto &kv : byRt) {
    if (kv.second.size() < 2 || (learned && (kv.second[0]->rtW != areaW || kv.second[0]->rtH != areaH))) continue;
    std::vector<Rect> fresh, live; Group *big = kv.second[0]; size_t most = 0;
-   for (Group *g : kv.second) { const std::vector<Rect> &last = g->prevFrame == frameNo - 1 ? g->frame : g->prev; for (auto &r : last) if (earlierRects.empty() || !Earlier(r)) live.push_back(r); if (last.size() > most) { most = last.size(); big = g; }
+   for (Group *g : kv.second) { if (learned && labelTex.count(g->tex)) continue; const std::vector<Rect> &last = g->prevFrame == frameNo - 1 ? g->frame : g->prev; for (auto &r : last) if (earlierRects.empty() || !Earlier(r)) live.push_back(r); if (last.size() > most) { most = last.size(); big = g; }
     for (auto &s : g->keys) if ((int)(s.second.firstAt - since) >= 0 && !EarlierGlyph(GroupKey(g->rt, g->tex), s.first)) fresh.push_back(s.second.r); }
+   if (drawBatches && learned) { /* labels in the game's small letters, with their icons from another sheet, are no characters of the line here either */
+    auto other = [&](const Rect &r) { return !BodyHeight(r); }; live.erase(std::remove_if(live.begin(), live.end(), other), live.end()); fresh.erase(std::remove_if(fresh.begin(), fresh.end(), other), fresh.end()); }
    std::vector<Rect> a = Chars(Cluster(Chars(live))), b = Chars(Cluster(Chars(fresh)));
    if (log && (now / 500) != ((now - 17) / 500)) log("frame %u target rt=%p pages=%u live=%u fresh=%u n=%u", frameNo, kv.first, (unsigned)kv.second.size(), (unsigned)a.size(), (unsigned)b.size(), n);
    std::vector<Rect> keep; const std::vector<Rect> *hit = Match(a, b, keep); if (!hit) continue;
+   if (drawBatches && SeveralBatches(live)) { unsigned newest = 0; for (Group *g : kv.second) for (auto &s : g->keys) if (s.second.lastFrame == frameNo - 1 && (!newest || (int)(s.second.firstAt - newest) > 0)) newest = s.second.firstAt; if (now - newest < StillMs) continue; }
    Report(*big, *hit);
    return;
   }
  }
+ void TextTop(const std::vector<Rect> &cs) { float top = cs[0].y0; for (auto &r : cs) top = (std::min)(top, r.y0); batchTop = batched ? (std::min)(batchTop, top) : top; batched = true; }
  void Report(Group &g, const std::vector<Rect> &cs, bool moved = false, bool startup = false) {
   if (bodyRecheck && CmvsFrame().WaitForBody(g, cs, [&](void *tex) { return LearnedAtlas(tex); })) return;
   if (moved) { learned = false; atlases.clear(); hitSent = false; }

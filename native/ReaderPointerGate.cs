@@ -306,6 +306,19 @@ internal sealed class ReaderPointerGate {
         PostMessage(game,(uint)wheel.Message,new UIntPtr((wheel.Mouse.Data&0xffff0000u)|keys),new IntPtr(unchecked((int)position)));
     }
 
+    /* 2026-12-25 (哥哥と一緒！ (LiveMaker)): the option under the pointer did not light up, and the first click only lit it: a game picks the
+       option it already knows the pointer is on. Windows gives the overlay the moves over what MeguLit painted there, so they are
+       told to the game as well; the real pointer is where the message says. */
+    uint lastPassed;
+    void PassMove(Mouse mouse){
+        var context=Current;var point=mouse.Position;
+        if(context==null||context.Lookup||context.Game==IntPtr.Zero||context.Passes.Length==0||unchecked(mouse.Time-lastPassed)<8)return;
+        if(!ScreenToClient(context.Overlay,ref point)||!context.PassedOn(point.X,point.Y))return;
+        if(!IsWindowVisible(context.Overlay)||GetAncestor(WindowFromPoint(mouse.Position),2)!=context.Overlay)return;
+        var window=GameWindowAt(context.Game,mouse.Position);if(window==IntPtr.Zero)return;
+        lastPassed=mouse.Time;PostButton(window,Move,mouse.Position,handed!=null?ButtonFlags[handed.Button]:0);
+    }
+
     bool Route(int message,Mouse mouse){
         if(message==Wheel||message==HorizontalWheel)return RouteWheel(message,mouse);
         int index=Array.IndexOf(Buttons,message),up=Array.IndexOf(Buttons,message-1);
@@ -318,7 +331,7 @@ internal sealed class ReaderPointerGate {
             if(up==handed.Button){var h=handed;handed=null;PostButton(h.Window,message,mouse.Position,0);GameClick(h.Context,message,mouse);return false;}
             if(index==handed.Button)handed=null;
         }
-        if(gesture.Owner==null&&index<0)return false;
+        if(gesture.Owner==null&&index<0){if(moving)PassMove(mouse);return false;}
         var context=gesture.Owner??Current;
         if(context==null)return false;
         var point=mouse.Position;

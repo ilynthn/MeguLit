@@ -4,9 +4,13 @@
 // GDI and everybody else's hooks stay as they are): one call that takes a picture is one character, whatever it is drawn with after that.
 //   - which characters belong together: the same call, from the same depth of the stack, in the same size. A name, options and the
 //     history come from other places of the program and stay the game's;
-//   - the dialogue is the one that is typed. Its places are found once, on its first text of two rows (GlyphPen.h), while the game still
-//     shows it: until then nothing here says a word and the game is read as before;
+//   - the dialogue is the one that is typed. Its places are found once, on its first text of two rows or on two pages of one row
+//     (GlyphPen.h), while the game still shows it: until then nothing here says a word and the game is read as before;
 //   - from the next page on the character the game gets is empty, and the reader is told where it would have stood.
+//   - text written from somewhere else in one go, and another picture where the line stood: the history or a menu lies over it. The reader is
+//     told that the dialogue is away, and that it is back when that picture is.
+// Nothing of this runs in a game somebody knows (its engine, a seed, a calibration): the program's import is only changed once MeguLit asks
+// for it (`glyphs=1` in the control file, core/engine-draw.cjs), and is given back when it no longer does or another layer has the dialogue.
 // The game draws a character once: what was left out while the hide was on is not there when it goes off, the next page is the game's again.
 #pragma once
 #ifndef _WIN64
@@ -20,7 +24,7 @@ namespace GdiGlyphBody {
 using GlyphPen::Shot; using GlyphPen::Pen; using GlyphPen::Point;
 typedef DWORD(WINAPI *OutlineFn)(HDC, UINT, UINT, LPGLYPHMETRICS, DWORD, LPVOID, const MAT2 *);
 static OutlineFn RealA = nullptr, RealW = nullptr;
-enum : unsigned long { Quiet = 250, Rest = 600 };
+enum : unsigned long { Quiet = 250, Rest = 600, Opens = 1500 }; // Opens: how long after its text a history may take to be on the screen
 enum : size_t { Tries = 400 };        // characters after which a text without a pen is left alone
 struct Lane {                          // the characters of one call, one depth, one size
   uintptr_t back, sp; double cell, rise, tall; unsigned long last = 0; size_t total = 0, tried = 0; bool dead = false; int missed = 0;
@@ -31,12 +35,15 @@ struct Run { std::vector<Shot> shots; GlyphPen::Over over; std::vector<int> base
 static SRWLOCK Lock = SRWLOCK_INIT; static BodyPage::Page Page("gdi", BodyStream::Speak);
 static std::vector<Lane> Lanes; static int Mine = -1;   // the lane of the dialogue
 static bool Placed = false, Active = false, Fresh = false; static GlyphPen::Place Where; static int Width = 0, Height = 0;
-static uintptr_t Object = 0; static int ObjectWord = -1;
+static uintptr_t Object = 0; static int ObjectWord = -1; static GlyphPen::Rows Row; static bool Flat = false; // Flat: no text of two rows came yet
+struct Seen_ { size_t start = 0; int lane = -1, missed = 0; GlyphPen::Slot x; GlyphPen::Place where; double y = 0; }; static Seen_ First; // the page of one row whose place was found first; y: the row's number on a first row
 static BodyPage::Frame Now; static std::vector<Letter> Small; static Point Last{0, 0}; static wchar_t LastCh = 0; static bool Any = false;
 static std::string Said; static unsigned long SaidAt = 0; static unsigned Pages = 0, Runs = 0; static size_t Taken = 0, Gaps = 0;
 static std::vector<Run> Pending; static std::vector<GlyphPen::Pair> Pairs; static int Confirmed = 0; static double PairX = 0; static std::vector<int> SmallBases; static bool AfterSmall = false;
 static volatile LONG Hide = 0, Named = 0, FoundOne = 0; static DWORD Drawer = 0; static HWND Window = nullptr;
 static bool (*Look)(GlyphPen::Picture *) = nullptr;     // the window's picture (the self-test brings its own)
+struct Under { long x, y; GlyphPen::Picture is; }; static Under Ground{}; static size_t GroundOf = 0; static bool Away = false; // what the game shows where the line stands
+static unsigned long OtherAt = 0, BurstAt = 0; static int Others = 0;
 template <class F> static int Alone(F f) { AcquireSRWLockExclusive(&Lock); int r = 0; __try { r = f(); } __except (EXCEPTION_EXECUTE_HANDLER) {} ReleaseSRWLockExclusive(&Lock); return r; }
 
 static BOOL CALLBACK Biggest(HWND w, LPARAM best) {
@@ -49,13 +56,13 @@ static bool Client(int *w, int *h) {
   if (!Window || !GetClientRect(Window, &r) || r.right < 100 || r.bottom < 100) return false;
   *w = r.right; *h = r.bottom; return true;
 }
-static bool Grab(GlyphPen::Picture *p) {
-  int w, h; if (!Client(&w, &h) || w > 4096 || h > 4096) return false;
+static bool Grab(GlyphPen::Picture *p, int x = 0, int y = 0, int w = 0, int h = 0) { // all of the window, or a part of it
+  int all, high; if (!Client(&all, &high) || all > 4096 || high > 4096) return false; if (!w) { w = all; h = high; }
   HDC from = GetDC(Window); if (!from) return false;
   BITMAPINFO i{}; i.bmiHeader.biSize = sizeof i.bmiHeader; i.bmiHeader.biWidth = w; i.bmiHeader.biHeight = -h; i.bmiHeader.biPlanes = 1; i.bmiHeader.biBitCount = 32;
   void *bits = nullptr; HDC to = CreateCompatibleDC(from); HBITMAP b = CreateDIBSection(from, &i, DIB_RGB_COLORS, &bits, nullptr, 0); bool ok = false;
   if (to && b) {
-    HGDIOBJ was = SelectObject(to, b); ok = BitBlt(to, 0, 0, w, h, from, 0, 0, SRCCOPY) != 0; GdiFlush();
+    HGDIOBJ was = SelectObject(to, b); ok = BitBlt(to, 0, 0, w, h, from, x, y, SRCCOPY) != 0; GdiFlush();
     if (ok) { p->w = w; p->h = h; p->px.assign((unsigned *)bits, (unsigned *)bits + (size_t)w * h); }
     SelectObject(to, was);
   }
@@ -127,18 +134,27 @@ static void Readings() {
   }
 }
 static bool Fitting() { int w, h; return Look != nullptr || (Client(&w, &h) && w == Width && h == Height); }
+static void Back() { if (Away) { Away = false; Msg::Log("ToMe_DRAWRUN engine=gdi window=1"); } }
 static void Turn(unsigned long) {
+  Back(); GroundOf = 0; BurstAt = 0;
   if (!Said.empty()) { BodyStream::Speak(Said.c_str()); Said.clear(); }
   if (Placed) { Page.leave(); Fresh = true; Active = Hide && host_connected && Fitting(); Page.setHide(Active); }
   Now = BodyPage::Frame(); Now.width = Width; Now.height = Height; Now.rest = Rest; Small.clear(); Pages++;
 }
 // a character of the dialogue; true: the game is not to draw it
 static bool Take(const Call &c, Lane &l) {
-  const Pen &pen = l.pens[0]; Point p; if (!Value(c.stack, l.bases, pen.x, &p.x) || !Value(c.stack, l.bases, pen.y, &p.y)) return false;
-  const double em = l.cell / pen.scale; Taken++;
+  Pen &pen = l.pens[0]; Point p{0, 0}; if (!Value(c.stack, l.bases, pen.x, &p.x) || (!Flat && !Value(c.stack, l.bases, pen.y, &p.y))) return false;
+  const double em = l.cell / pen.scale; bool turn = false; Taken++;
+  if (Row.all.size() && Any && p.x < Last.x - em / 3) {
+    turn = !Row.turned(Words(c.stack, l.bases), em); if (Row.all.empty()) { if (Placed) { Page.leave(); Page.setHide(false); } Mine = -1; Placed = Active = false; return false; }
+    if (Row.known) {
+      const double was = Flat ? 0 : First.y, is = Row.all[0].first; pen.y = Row.all[0].slot; if (!Value(c.stack, l.bases, pen.y, &p.y)) return false;
+      Where.dy -= (int)std::floor(is) - (int)std::floor(was); Last.y += is - was; First.y = is; Flat = false;
+    }
+  }
   if (Any && c.ch == LastCh && p.x == Last.x && p.y == Last.y) return Active; // drawn once more at one place
   const bool row = Any && std::fabs(p.y - Last.y) < em / 2;
-  if (!Any || GlyphPen::Turns(Last, p, em)) Turn(c.now);
+  if (!Any || turn || GlyphPen::Turns(Last, p, em) || (row && p.x == Last.x)) Turn(c.now); // two letters at one place: pages of one letter each
   else if (!row) { if (!Placed) Said += '\n'; }
   else if (p.x - Last.x > em * 1.6) { // it keeps the pictures it had before, and does not ask for them again: not every character comes this way
     Gaps++; if (Taken > 60 && Gaps * 5 > Taken) { Msg::Log("ToMe_DRAWRUN engine=gdi body off: characters kept by the game"); l.dead = true; if (Placed) { Page.leave(); Page.setHide(false); } Mine = -1; Placed = Active = false; return false; }
@@ -163,6 +179,7 @@ static bool Agree(const unsigned *stack) {
 }
 // small characters while the dialogue is written: its readings
 static bool TakeSmall(const Call &c, Lane &l) {
+  if (Flat) return false; // over which row is not known yet
   const double em = l.cell / l.pens[0].scale; if (!AfterSmall) { Runs++; AfterSmall = true; }
   if (Confirmed == 1 && Agree(c.stack)) Confirmed = 2;
   if (Confirmed >= 2) {
@@ -186,7 +203,8 @@ static bool Seen(const Call &c) {
   if (Mine < 0) { Learn(c); return false; }
   Lane &l = Lanes[Mine]; const bool own = Belongs(c, l);
   if (own) { const bool taken = Take(c, l); if (Mine >= 0 && !Placed) Learn(c); return taken; }
-  return Placed && Any && c.cell <= l.cell * 0.7 && c.now - Page.grown < 2000 && TakeSmall(c, l);
+  if (Placed && Any && c.cell <= l.cell * 0.7 && c.now - Page.grown < 2000) return TakeSmall(c, l);
+  if (c.now - OtherAt > 300) Others = 0; OtherAt = c.now; if (++Others >= 8) BurstAt = c.now; return false;
 }
 static void On(HDC dc, wchar_t ch, UINT format, const GLYPHMETRICS *gm, DWORD size, void *buf, const MAT2 *m, DWORD got, const unsigned *stack) {
   const DWORD last = GetLastError(); const UINT kind = format & ~(UINT)GGO_UNHINTED; TEXTMETRICW t;
@@ -227,21 +245,36 @@ static void Search(unsigned long now) {
     Alone([&] { if (!Confirmed || x != PairX) { Pairs = left; PairX = x; Confirmed++; Msg::Log("ToMe_DRAWRUN engine=gdi readings placed (%d)", (int)left.size()); } return 0; });
   }
   if (at < 0) return;
-  std::vector<Pen> pens = GlyphPen::Solve(l.shots); if (pens.empty()) return;
-  GlyphPen::Place best; Pen pen = pens[0]; const bool seen = Look ? Look(&p) : Grab(&p); bool tried = false;
+  std::vector<Pen> flat, pens = GlyphPen::Solve(l.shots, &flat); if (pens.empty() && flat.empty()) return;
+  GlyphPen::Place best; Pen pen = pens.empty() ? flat[0] : pens[0]; const bool seen = Look ? Look(&p) : Grab(&p); bool tried = false;
   if (seen) for (const Pen &q : pens) {
     const double em = l.cell / q.scale; size_t from = 0; bool rows = false; for (size_t i = 1; i < q.at.size(); i++) if (GlyphPen::Turns(q.at[i - 1], q.at[i], em)) from = i;
     for (size_t i = from + 1; i < q.at.size(); i++) rows |= q.at[i].y > q.at[i - 1].y + em / 2;
     if (!rows || q.at.size() - from < 8) continue; // one row says nothing about the step to the next
     tried = true; const GlyphPen::Place w = GlyphPen::Locate(p, l.shots, q, from); if (w.found && w.score > best.score + 0.02) { best = w; pen = q; }
   }
+  // no text of two rows yet: a page of one row says where the row stands, and one more page that it always does
+  Seen_ first = First; if (first.lane != at) first = Seen_(); GlyphPen::Rows rows; bool one = false;
+  if (seen && !best.found) for (const Pen &q : flat) {
+    size_t from = 0; for (size_t i = 1; i < q.at.size(); i++) if (q.at[i].x < q.at[i - 1].x) from = i;
+    const size_t start = l.total - q.at.size() + from; // of all its characters, the first of this page
+    if (first.lane < 0) { if (q.at.size() - from >= 8) { const GlyphPen::Place w = GlyphPen::Locate(p, l.shots, q, from); if (w.found && w.score > first.where.score + 0.02) { first.where = w; first.x = q.x; first.start = start; } } continue; }
+    if (first.x.word != q.x.word || first.x.real != q.x.real || first.start == start) continue;
+    if (!GlyphPen::Stands(p, l.shots, q, from, first.where)) { if (++first.missed >= 4) first = Seen_(); break; }
+    const size_t back = l.total - first.start; std::vector<Shot> since(l.shots.end() - (std::min)(back, l.shots.size()), l.shots.end());
+    rows.learn(since); if (!rows.all.empty()) { best = first.where; pen = q; one = true; } break;
+  }
+  if (first.where.found && first.lane < 0) first.lane = at;
   Alone([&] {
     Lane &x = Lanes[at]; if (x.total != x.tried) return 0; // it went on meanwhile: the picture may be of the next page
+    if (first.lane == at || First.lane == at) First = first;
+    if (!best.found && (first.lane >= 0 || pens.empty())) return 0;
+    if (!EngineBody::Take("gdi")) { Lanes.clear(); return 0; } // another layer has the dialogue: Watch gives the program its import back
     // pages of one row each have more numbers that look like a pen: the picture decides. Only a text whose picture cannot be had is taken for its words alone
     if (!best.found && Mine < 0 && (!tried || ++x.missed < 4)) return 0;
     if (Mine < 0) { x.pens = {pen}; Any = false; Mine = at; InterlockedExchange(&FoundOne, 1); Msg::Log("ToMe_DRAWRUN engine=gdi body: text at %x size %d/%d", (unsigned)x.back, (int)x.cell, pen.scale); }
     if (!best.found) return 0;
-    x.pens = {pen}; Where = best; Width = p.w; Height = p.h; Placed = true; Fresh = false; Said.clear();
+    x.pens = {pen}; Flat = one; Row = rows; First = first; Where = best; Width = p.w; Height = p.h; Placed = true; Fresh = false; Said.clear();
     Last = pen.at.back(); LastCh = x.shots.back().ch; Any = true;
     if (pen.x.word >= GlyphPen::StackWords) { ObjectWord = x.bases[(pen.x.word - GlyphPen::StackWords) / GlyphPen::BaseWords]; Object = x.shots.back().words[ObjectWord]; }
     Msg::Log("ToMe_DRAWRUN engine=gdi body on: moved %d,%d agrees %d%%", best.dx, best.dy, (int)(best.score * 100));
@@ -249,34 +282,68 @@ static void Search(unsigned long now) {
     return 0;
   });
 }
-static bool Asked() { std::string first; const bool on = EngineBody::Control(&first); return on && first.find(" glyphs=1 ") != std::string::npos; }
+// what the game shows where the line stands, once the line rests; and after somebody else's text, whether that is still there
+static void Cover(unsigned long now) {
+  int x0 = Width, y0 = Height, x1 = 0, y1 = 0, does = 0; unsigned page = 0; size_t n = 0;
+  Alone([&] {
+    if (!Placed || !Fresh || Now.glyphs.empty()) return 0;
+    for (const BodyPage::Glyph &g : Now.glyphs) { x0 = (std::min)(x0, (int)g.at.x); y0 = (std::min)(y0, (int)g.at.y); x1 = (std::max)(x1, (int)(g.at.x + g.at.w)); y1 = (std::max)(y1, (int)(g.at.y + g.size)); }
+    page = Pages; n = Now.glyphs.size(); const bool other = BurstAt && now - BurstAt <= Opens;
+    if (Away || (other && GroundOf)) { does = 2; x0 = Ground.x; y0 = Ground.y; x1 = x0 + Ground.is.w; y1 = y0 + Ground.is.h; } else if (!other && GroundOf != n && now - Page.grown >= Quiet) does = 1;
+    return 0;
+  });
+  x0 = (std::max)(x0, 0); y0 = (std::max)(y0, 0); x1 = (std::min)(x1, Width); y1 = (std::min)(y1, Height); if (!does || x1 - x0 < 4 || y1 - y0 < 4) return;
+  GlyphPen::Picture p;
+  if (!Look) { if (!Grab(&p, x0, y0, x1 - x0, y1 - y0)) return; }
+  else { GlyphPen::Picture all; if (!Look(&all)) return; p.w = x1 - x0; p.h = y1 - y0; for (int y = y0; y < y1; y++) p.px.insert(p.px.end(), &all.px[(size_t)y * all.w + x0], &all.px[(size_t)y * all.w + x0] + p.w); }
+  Alone([&] {
+    if (page != Pages) return 0;
+    if (does == 1) { if (Now.glyphs.size() == n && !(BurstAt && now - BurstAt <= Opens)) { Ground = {x0, y0, p}; GroundOf = n; } return 0; }
+    size_t other = 0; for (size_t i = 0; i < p.px.size(); i++) other += GlyphPen::Apart(p.px[i], Ground.is.px[i]) > 24;
+    if (!Away && other * 20 > p.px.size() * 7) { Away = true; Msg::Log("ToMe_DRAWRUN engine=gdi window=0"); }
+    else if (Away && other * 20 < p.px.size() * 3) { Back(); BurstAt = 0; }
+    return 0;
+  });
+}
 static void Round(bool asked, unsigned long now) {
-  Search(now);
+  Search(now); Cover(now);
   if (host_connected && FoundOne && !InterlockedExchange(&Named, 1)) { BodyStream::Open(); Msg::Log("ToMe_DRAWRUN engine=gdi found"); }
   if (Placed) EngineBody::Ready("gdi", true);
   if (InterlockedExchange(&Hide, asked) != (LONG)asked && asked) BodyStream::Undrawn("gdi");
   Alone([&] {
-    if (!Hide && Active) { Page.leave(); Active = Fresh = false; Page.setHide(false); } // what was left out is not on the screen: the next page is the game's
+    if (!Hide && Active) { Back(); Page.leave(); Active = Fresh = false; Page.setHide(false); } // what was left out is not on the screen: the next page is the game's
     Page.tick(now); if (!Said.empty() && now - SaidAt >= Rest) { BodyStream::Speak(Said.c_str()); Said.clear(); }
     return 0;
   });
 }
-static DWORD WINAPI Watch(void *) { for (;; Sleep(100)) Round(Asked(), GetTickCount()); }
-// the program's own imports: nobody else's calls, and no other hook is touched
+// the program's own imports: nobody else's calls, and no other hook is touched. was: where the real one is kept; none: it is put back
 static bool Import(HMODULE exe, const char *name, void *to, void **was) {
   BYTE *b = (BYTE *)exe; const IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(b + ((IMAGE_DOS_HEADER *)b)->e_lfanew); const IMAGE_DATA_DIRECTORY &d = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
   if (!d.VirtualAddress) return false; void *real = (void *)GetProcAddress(GetModuleHandleW(L"gdi32.dll"), name); if (!real) return false;
   for (IMAGE_IMPORT_DESCRIPTOR *i = (IMAGE_IMPORT_DESCRIPTOR *)(b + d.VirtualAddress); i->Name; i++) {
     if (_stricmp((char *)b + i->Name, "gdi32.dll")) continue;
-    for (void **t = (void **)(b + i->FirstThunk); *t; t++) if (*t == real) { *was = real; DWORD old; if (!VirtualProtect(t, 4, PAGE_READWRITE, &old)) return false; InterlockedExchangePointer(t, to); VirtualProtect(t, 4, old, &old); return true; }
+    for (void **t = (void **)(b + i->FirstThunk); *t; t++) if (*t == (was ? real : to)) { if (was) *was = real; DWORD old; if (!VirtualProtect(t, 4, PAGE_READWRITE, &old)) return false; InterlockedExchangePointer(t, was ? to : real); VirtualProtect(t, 4, old, &old); return true; }
   }
   return false;
 }
 static bool Install() { __try { const HMODULE exe = GetModuleHandleW(nullptr); const bool a = Import(exe, "GetGlyphOutlineA", (void *)OutlineA, (void **)&RealA), w = Import(exe, "GetGlyphOutlineW", (void *)OutlineW, (void **)&RealW); return a || w; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+static void Remove() { __try { const HMODULE exe = GetModuleHandleW(nullptr); Import(exe, "GetGlyphOutlineA", (void *)OutlineA, nullptr); Import(exe, "GetGlyphOutlineW", (void *)OutlineW, nullptr); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+static bool In = false;
+// line: the control file's first line. A program without the import has nothing changed and is asked no more
+static bool Step(const std::string &line, unsigned long now) {
+  const bool want = line.find(" glyphs=1 ") != std::string::npos && !EngineBody::Others("gdi");
+  if (want && !In) { Alone([] { Any = false; return 0; }); if (!(In = Install())) return false; }
+  if (In) Round(want && EngineBody::Control(), now);
+  if (!want && In) { Remove(); In = false; }
+  return !EngineBody::Others("gdi");
+}
+static DWORD WINAPI Watch(void *) {
+  for (;; Sleep(100)) { unsigned char raw[512]; const size_t n = host_connected ? EngineBody::File(raw, sizeof raw) : 0; if (!Step(EngineBody::FirstLine(raw, n), GetTickCount())) return 0; }
+}
 static void Arm() {
   static volatile LONG once = 0;
   if (InterlockedExchange(&once, 1)) { EngineBody::Renew(); InterlockedExchange(&Named, 0); return; } // a new bridge is told again (Round)
-  if (!Install()) return;
+  // nothing is changed before MeguLit asks for it
   if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(t);
 }
 }

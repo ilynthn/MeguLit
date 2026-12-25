@@ -135,6 +135,8 @@ LR"MGLT((function(){
     if(cx>rec.x1) rec.x1=cx;
     if(cy<rec.y0) rec.y0=cy;
     if(cy>rec.y1) rec.y1=cy;
+    /* #typed: told as it is drawn, not at the next 100 ms tick: the game's wait mark stood there before the last characters did */
+    if(this.cfg.typed && role=='line') {try {var T=global.System.getTickCount();if(!(T-this.typedAt<30)) {this.typedAt=T;this.typed();}} catch(e) {}}
    } incontextof st;
    st.chars=function(rec,typing){
     if(!(rec.cn>0)) return;
@@ -145,7 +147,8 @@ LR"MGLT((function(){
     for(var j=0;j<rec.text.length;j++) {c=rec.text.charAt(j);if(c=="\n") {if(row!='') t+=(t!=''?"\n":'')+row;row='';} else if(c!=' ' && c!='　' && c!="\t") row+=c;}
     if(row!='') t+=(t!=''?"\n":'')+row;
     var head='ToMe_CHARS engine=krkr line='+rec.line+' hidden='+h+' sw='+int(rec.sw)+' sh='+int(rec.sh)+' vx=0 vy=0 vw=0 vh=0 n='+rec.cn+' rects='+rec.rs;
-    if(typing) {if(h) this.report(head+' typing=1 text='+t);return;}
+    /* the font size goes with the part too: without it the reader sized the part by its boxes and the whole sentence by its font */
+    if(typing) {if(h) this.report(head+((this.cfg.strings || this.cfg.nameRows)?this.sizeWire(rec):'')+' typing=1 text='+t);return;}
     var prefix=head+(rec.role=='name'?((h && rec.color>=0)?' color='+this.hex(rec.color,6):'')+' role=name':'');var rubyField=this.rubyWire(rec.rb);
     if((prefix+rubyField+' text='+t).length>=28000) rubyField='';
     if(rec.role!='name' && (this.cfg.strings || this.cfg.nameRows)) rubyField+=this.sizeWire(rec);

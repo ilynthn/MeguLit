@@ -189,3 +189,32 @@ test('快进松开时最后一句已经先给出来过：停下后照样查它�
  const S={held:null,count:0,last:1};g.hook.emptiedAt=2;g.hook.state.hookSourcePreview=true;
  g.hook.flushSkipBurst(S,false);assert.equal(asked,1);
 });
+
+/* サクラノ詩 -櫻の森の上を舞う-（樱之诗）：一句之后约半秒，引擎不等点击就在同一页的下一行接上第二句（消息以 \x05 开头）。
+   以前阅读层把第二句当成新的一句，第一句的注音和译文还没到就没人管了；再往前，第二句被写回成空白，两句都丢了位置（selftest/bgibody.cpp） */
+test('同一页自动接上的后半句：和前半句读成一句，两行各在引擎报的位置、各用引擎的颜色；点过一下才来的仍是另一句',async t=>{
+ const page=async(gap,a,b)=>{
+  const g=live(t,UNSEEDED);g.hook.enabled=true;g.hook.pid=424243;g.hook.layoutNotNeeded('bgi');let now=1e6,n=0;g.hook.now=()=>now;
+  const said=(y,x,text)=>{feed(g,`body=${++n} at=0 canvas=1280,720 size=42 color=ff000000 pen=${Array.from({length:[...text].length},(_,i)=>`${x+i*28},${y},28`).join(';')} text=${text}`);};
+  const src=text=>g.hook.source({type:'hookSource',text,sourceCode:'HS-1C@43B350:BGI.exe',sourceName:'EmbedBGI'},'EmbedBGI');
+  said(586,90,a);src(a);now+=gap;said(628,118,b);src('\x05'+b);await new Promise(r=>setTimeout(r,50));
+  const colors=g.events.filter(m=>m.type==='hookCharRects'&&m.text).map(m=>m.color);
+  return {read:g.events.map(m=>m.hookSource).filter(Boolean),rows:g.page().lines.map(l=>[l.text,...l.rects[0].slice(0,2)]),colors:[...new Set(colors)]};
+ };
+ for(const [a,b] of [['　彼は窓の外を見ている。','返事はなかった。'],['　桜の花が静かに散る中で、','ただ、それだけだった。']]){
+  const rows=[[a,90,586],[b,118,628]];
+  /* 100：机器慢的时候两条消息挤在一起到，不能当成快进扣下 */
+  for(const gap of [500,100])assert.deepEqual(await page(gap,a,b),{read:[a,a+'\n'+b],rows,colors:['#000000']});
+  const later=await page(5000,'　彼は窓の外を見ている。','返事はなかった。');
+  assert.deepEqual(later.read,['　彼は窓の外を見ている。','返事はなかった。']);assert.equal(later.rows.length,2);
+ }
+});
+
+test('剧本里有的前半句不带行首空格，接上后半句时也不带：开头不变，阅读层只接后半句',async t=>{
+ const g=live(t,UNSEEDED),A='　桜の花が静かに散る中で、',HALF='木箱を見つめていた。';g.hook.enabled=true;g.hook.pid=424243;g.hook.layoutNotNeeded('bgi');
+ const script=g.hook.originalTextFor.bind(g.hook);g.hook.originalTextFor=(text,...rest)=>text===A?A.trimStart():script(text,...rest);
+ const src=text=>g.hook.source({type:'hookSource',text,sourceCode:'HS-1C@43B350:BGI.exe',sourceName:'EmbedBGI'},'EmbedBGI');
+ feed(g,`body=1 at=0 canvas=1280,720 size=30 color=ff000000 pen=${row([...A].length,90,586)} text=${A}`);src(A);
+ feed(g,`body=2 at=0 canvas=1280,720 size=30 color=ff000000 pen=${row([...HALF].length,118,628)} text=${HALF}`);src('\x05'+HALF);await new Promise(r=>setTimeout(r,50));
+ assert.deepEqual(g.events.map(m=>m.hookSource).filter(Boolean),[A.trimStart(),A.trimStart()+'\n'+HALF]);
+});

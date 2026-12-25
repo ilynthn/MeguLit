@@ -3,9 +3,9 @@
 // a menu, another screen, the window put away. A game that stands still for a moment paints nothing at all, and its line has to stay (a
 // QLIE game stood still for 177 ms, and the page was taken away and said again). So only the time the game goes on without the message
 // counts: from one sign of life to the next, and never more than Step for one of them.
-//   - the sign of life is whatever the observer sees once a frame: any picture laid on the screen (QLIE), or the main loop (InstallPump);
+//   - the sign of life is whatever the observer sees once a frame: any picture or layer drawn (AdvHD, FVP, QLIE), or the main loop (InstallPump);
 //   - a game that gave no sign yet is judged by the clock alone; and no line stays longer than Still.
-// Used by HorkEyeBody.h, LucaBody.h, MedBody.h, QlieBody.h; the pump also by DxText.h.
+// Used by AdvhdBody.h, FvpBody.h, HorkEyeBody.h, LucaBody.h, MedBody.h, QlieBody.h; the pump also by DxText.h.
 #pragma once
 #include <windows.h>
 #include "MinHook.h"

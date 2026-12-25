@@ -110,6 +110,12 @@ module.exports={
      so the bridge waits its usual rest for the whole line, also where it would cut that short (native/HookBridge.cs ReaderFlushDelay).
      false = the kernel */
   typedStream:false,
+  /* 2026-12-25: [漢字*よみ] in the hook text is a word with its reading, not five characters of the line (core/source-ruby.cjs, HookBridge
+     BracketRubyBase). false = the kernel: the text stays as it came */
+  bracketRuby:false,
+  /* 2026-12-25: └┐ and └──┐ inside a line are the pieces some fonts draw a long wave dash from; read as that many ～ (never a table in
+     a game's dialogue). false = the kernel */
+  boxLineWave:false,
   /* 2026-12-06 (#1872 WHITE ALBUM2（白色相簿2）: the opening monologue is eight cards inside the video mv01, no script line carries
      them) subtitle tracks of videos whose text is part of the picture: [{cue, skip?, lines:[{start, end, ja, zh?}]}]. cue = the
      script string that plays the video, as the hook reports it; start / end = milliseconds from the video's first frame; ja = the
@@ -384,6 +390,25 @@ module.exports={
      wants at every sample, so a give-way switched off and on inside one sample does not leave the game drawing its own text.
      false = the kernel: the event is set or cleared only when the wanted state changes */
   engineResync:false,
+  /* 2026-12-25 (an OpenGL game whose lines are read where it converts them, WideCharToMultiByte): the stream is never written back, but its
+     line tells the GPU layer what to look for among the game's draws (native/GpuHideLayer.cs). false = the kernel: a line read from a
+     string conversion leaves the game's own text on the screen */
+  gpuByConvertedText:false,
+  /* 2026-12-25 (a D3D11 game that fills one index buffer at start and draws every batch of glyphs through it): the GPU layer reads an index
+     buffer it never saw written, once, so those draws can be matched with the line. false = the kernel: such draws are not looked at */
+  gpuIndexRead:false,
+  /* 2026-12-25 (the same game: the name plate comes from the text's glyph sheet in a draw call of its own; while a line typed out, name +
+     characters so far added up to the line's length, and the name was hidden and taken for the text's start): the GPU layer tells draw
+     calls apart (native/gpuhide/GlyphQuads.h, drawBatches). false = the kernel: every glyph of a frame counts alike */
+  gpuDrawBatches:false,
+  /* 2026-12-25 (a line left standing for over a minute showed the game's text again under MeguLit's): the bridge pushes the line on the
+     screen again while it is still to be hidden. false = the kernel: the GPU layer lets go 60 s after the line came */
+  gpuHoldLine:false,
+  /* 2026-12-25: the reader's line goes while the game's text box is away: its glyphs, drawn every frame so far, are not drawn any more,
+     or the game blurs its own picture with the text in it under a menu (native/gpuhide/GlyphQuads.h, followText). false = the kernel */
+  gpuFollowText:false,
+  /* 2026-12-25: a short line written with ‥ (水‥‥) is hidden as one written with … is. false = the kernel: it counts as a label */
+  twoDotLine:false,
   // A dedicated script reader can leave dialogue rendering to the existing Unity TMP setter.
   textTarget:null,
   legacyUnityDialogue:false,
@@ -580,6 +605,14 @@ module.exports={
      component's own, so a colour near black is the text. false = the kernel: near black over a light text setting is taken for an
      outline or a field nobody set, and the player's text colour stays */
   inkIsText:false,
+  /* 2026-12-25 (an AdvHD game with a proportional font: 21 px text, a sentence of kana was drawn at 16, one of kanji at 23): the size the
+     engine side reports with its own text (draw.engineBody, `size=`) is the font's, and every line is drawn at it.
+     false = the kernel: the size is the usual width of the line's full-width characters */
+  bodySizeIsFont:false,
+  /* 2026-12-25: MeguLitHook may change the program's own import of GetGlyphOutline to find the typed text of a game nobody knows
+     (native/megulithook/GdiGlyphBody.h). Set by profileFor alone, for a game without a seed, a calibration that hides or an engine
+     file, and asked for only once the exe hash step is done (core/hook-native.cjs engineDrawProfile). false = not one hook */
+  glyphWatch:false,
   /* 2026-12-24 (塩味の夢の中: pink letters with a pale shadow were set with a black outline): the page tells the outline and the shadows
      of its own letters and the reader draws the same. false = the kernel: the reader's own outline and glow */
   webLook:false,

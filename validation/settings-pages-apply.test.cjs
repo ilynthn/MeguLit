@@ -96,12 +96,13 @@ test('标记下划线宽度 under 1 draws a visibly lighter underline than 1',{s
  const {browser}=await openSettings(t);
  await browser.send('Emulation.setFocusEmulationEnabled',{enabled:true});
  await browser.evaluate(`(async()=>{await __open('lookup');__set('word_highlight_enabled',true);__set('underline_mined_words',true);__set('word_level_colors.1','#d03030');
-  document.querySelector('.settings-content .sc-stage .pv-w[data-level="1"]').style.webkitTextFillColor='transparent';
+  const css=document.head.appendChild(document.createElement('style'));
   /* The stage is translucent glass over the blurred home picture, and what headless Edge composites behind it is not the same in
      every capture: with nothing animating and the width unchanged, the whole clip came out in two brightnesses (every pixel 2-3
      levels apart, 5 switches in 60 captures), which the red-minus-green sum counts as ink. The CI failures were the first width's
      two captures landing on different sides of that. An opaque stage leaves only the underline to differ (60 captures, one image). */
-  document.querySelector('.settings-content .sc-stage').style.background='#808080';return 1;})()`);
+  /* as page rules, so they hold for a stage the page draws anew as well */
+  css.textContent='.settings-content .sc-stage{background:#808080!important}.settings-content .sc-stage .pv-w[data-level="1"]{-webkit-text-fill-color:transparent!important}';return 1;})()`);
  /* the word at width 0 and at the width, captured back to back at the same place. The settings page rises in (g-enter, boot-rise) and
     the page may scroll while settings save, so each capture waits until no animation moves the word and it sits still for two frames */
  const capture=async width=>{const shot=[];for(const value of [0,width]){const rect=await browser.evaluate(`(async()=>{__set('status_underline_width','${value}');
@@ -110,6 +111,8 @@ test('标记下划线宽度 under 1 draws a visibly lighter underline than 1',{s
    const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));let last='';
    for(const end=Date.now()+30000;;){await frame();const moving=document.getAnimations().some(a=>a.playState!=='finished'&&a.effect?.target?.contains?.(w)),now=box();
     if(!moving&&now===last)break;last=now;if(Date.now()>end)throw Error('Timed out waiting for the underline stage to stop moving: '+now);}
+   const b=w.getBoundingClientRect(),top=document.elementFromPoint(b.left+b.width/2,b.bottom-1),css=getComputedStyle(w);
+   (window.__drawn||=[]).push(['${value}',css.textDecorationLine,css.textDecorationThickness,css.textDecorationColor,top===w?'on top':'under '+top?.tagName+'.'+top?.className].join(' '));
    return JSON.parse(last);})()`);
   if(shot[0])assert.deepEqual(rect,shot[0].rect,`the word stayed in place between the width 0 and width ${width} captures`);
   shot.push({rect,data:(await browser.send('Page.captureScreenshot',{format:'png',clip:{...rect,scale:1}})).data});}
@@ -120,7 +123,7 @@ test('标记下划线宽度 under 1 draws a visibly lighter underline than 1',{s
   const shots=${JSON.stringify(shots)},out={};
   for(const [width,[blank,data]] of Object.entries(shots)){const base=await pixels(blank),p=await pixels(data);let sum=0;for(let i=0;i<p.length;i+=4)sum+=(p[i]-p[i+1])-(base[i]-base[i+1]);out[width]=sum;}
   return out;})()`);
- assert.ok(ink['0.3']>0,'0.3 still draws a line');
+ assert.ok(ink['0.3']>0,`0.3 still draws a line: ${JSON.stringify(ink)}, drawn as ${await browser.evaluate('JSON.stringify(window.__drawn)')}`);
  assert.ok(ink['0.3']<ink['0.6']&&ink['0.6']<ink['1']&&ink['1']<ink['2'],'underline ink grows with the width: '+JSON.stringify(ink));
 });
 

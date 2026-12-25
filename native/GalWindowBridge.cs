@@ -743,7 +743,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="dialogSceneLine"){lock(Scene){Scene.Line();Recovering=false;if(Schedule!=null)Schedule.Search(false);}CoverText.Line(DateTime.UtcNow);GameUi.Clear();}
         else if(type=="dialogVisibility"){DialogVisible=Bool(d,"visible");}
         else if(type=="visualActivity"){
-            bool paused=Bool(d,"paused");if(!paused&&Schedule!=null&&Schedule.Paused)lock(Scene)Scene.Uncovered();if(Schedule!=null)Schedule.Activity(paused,Bool(d,"skip"),Bool(d,"hiddenBox"),Bool(d,"pictureScene"),Bool(d,"readScene"),Bool(d,"lineStands"));
+            bool paused=Bool(d,"paused");lock(Scene){Scene.Covered=paused&&Bool(d,"hiddenBox");if(!paused&&Schedule!=null&&Schedule.Paused)Scene.Uncovered();}if(Schedule!=null)Schedule.Activity(paused,Bool(d,"skip"),Bool(d,"hiddenBox"),Bool(d,"pictureScene"),Bool(d,"readScene"),Bool(d,"lineStands"));
             if(paused){if(HookVerifier!=null)HookVerifier.Cancel();if(PageLocate!=null)PageLocate.Scan(Target,false,null,null,false);}
         }
         else if(type=="visualPage"){if(Schedule!=null){if(Bool(d,"settled")){Recovering=false;Schedule.Search(false);if(PageLocate!=null)PageLocate.ClearScannedText();}Schedule.Next();}}
@@ -754,6 +754,14 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             if(Schedule!=null)Schedule.Recovery(Bool(d,"recovery"));
         }
         else if(type=="hookVerify"){if(HookVerifier!=null)HookVerifier.Request(Target,d);}
+        else if(type=="choicePictures"){
+            var boxes=new List<System.Drawing.Rectangle>();object list;
+            foreach(var one in (d.TryGetValue("boxes",out list)?list as System.Collections.IList:null)??new object[0]){
+                var v=one as System.Collections.IList;if(v==null||v.Count!=4)return;
+                boxes.Add(new System.Drawing.Rectangle(Convert.ToInt32(v[0]),Convert.ToInt32(v[1]),Convert.ToInt32(v[2]),Convert.ToInt32(v[3])));
+            }
+            if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.RequestPictures(Target,boxes,(int)Num(d,"cw",0),(int)Num(d,"ch",0));
+        }
         else if(type=="choiceLocate"){object list;var options=ChoiceCaptions(d.TryGetValue("options",out list)?list as System.Collections.ArrayList:null);if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.RequestChoices(Target,options,Bool(d,"loose"));}
         else if(type=="menuVisibility"){
             if(Bool(d,"open")){if(Schedule!=null)Schedule.Search(false);if(PageLocate!=null)PageLocate.RelocateMenu(Target);}
@@ -1034,12 +1042,13 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(GameDialogFront(w))return ReaderLayerPolicy.Foreign;
         return ReaderLayerPolicy.Classify(true,target&&fg==GetAncestor(Target,3),target&&fgPid!=0&&(fgPid==gamePid||ImeHost(ProcessName(fgPid))),Overlay!=IntPtr.Zero&&GetAncestor(w,2)==Overlay,fgPid!=0&&fgPid==(uint)OverlayPid,target&&CaptureSurfaceFront(fg));}
     /* is the foreground a dialog of the game's own over the game (ReaderLayerPolicy.GameDialog)? */
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
     static bool GameDialogFront(IntPtr w){
         if(w==IntPtr.Zero||Target==IntPtr.Zero||!IsWindow(Target))return false;
         IntPtr root=GetAncestor(w,2);uint pid,game;GetWindowThreadProcessId(w,out pid);GetWindowThreadProcessId(Target,out game);
         if(root==GetAncestor(Target,2)||pid!=game)return false;
         Rect d,c;var o=new Point();if(!GetWindowRect(root,out d)||!GetClientRect(Target,out c)||!ClientToScreen(Target,ref o))return false;
-        return ReaderLayerPolicy.GameDialog(false,true,GetAncestor(w,3)==GetAncestor(Target,3),(GetWindowLong(root,-16)&0x00C00000)==0x00C00000,
+        return ReaderLayerPolicy.GameDialog(false,true,GetAncestor(w,3)==GetAncestor(Target,3),(GetWindowLong(root,-16)&0x00C00000)==0x00C00000,!IsWindowEnabled(GetAncestor(Target,2)),
             d.Left<o.X+c.Right&&d.Right>o.X&&d.Top<o.Y+c.Bottom&&d.Bottom>o.Y);}
     /* #468: is this foreground root a screenshot surface over the game (ReaderLayerPolicy.CaptureSurface)? */
     static bool CaptureSurfaceFront(IntPtr fg){
@@ -1069,6 +1078,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             if(gameReturned||switched||pressed||!IsShown||IsIconic(Overlay)||!IsWindow(Target))EndReaderTyping();
         }
         BridgeHotkeys.TypingTick(foregroundGame,IsShown);
+        BridgeHotkeys.SetClosing(foregroundGame&&IsShown&&(LookupOpen||MenuOpen));
         bool mouse=(GetAsyncKeyState(0x01)&0x8000)!=0,space=(GetAsyncKeyState(0x20)&0x8000)!=0,enter=(GetAsyncKeyState(0x0d)&0x8000)!=0;
         bool allowed=foregroundGame&&!MenuOpen&&!LookupOpen&&CoverEnabled&&!IsIconic(Target);
         /* the probes are believed only after the game has been back in front, menu and word card closed, for the settle time; a click or key below is a fact and is reported at once */
@@ -1415,6 +1425,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             }
         }
         if(args.Length>=1&&args[0]=="--page-locator-ocr-test"){string r=PageLocator.OcrSelfTest(args.Length>1?args[1]:null);Console.WriteLine(r=="0"?"PASS page locator OCR: three drawn paragraphs found, wrapped where they were drawn, boxes at the drawn margin":(r.StartsWith("skip")?"SKIP "+r:"FAIL page locator OCR: "+r));return r=="0"||r.StartsWith("skip")?0:13;}
+        if(args.Length==4&&args[0]=="--picture-choices"){Console.OutputEncoding=Encoding.UTF8;Console.Write(PageLocator.PictureFile(args[1],args[2],args[3]));return 0;}
         if((args.Length==3||args.Length==4&&args[3]=="--loose")&&args[0]=="--choice-file"){Console.OutputEncoding=Encoding.UTF8;Console.Write(PageLocator.ChoiceFile(args[1],args[2],args.Length==4));return 0;}
 if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.UTF8;Console.Write(PageLocator.ScanFile(args[1]));return 0;}
         if(args.Length>=1&&args[0]=="--art-scan-mask-test"){string r=PageLocator.ScanMaskSelfTest(args.Length>1?args[1]:null);Console.WriteLine(r=="0"?"PASS art scan mask: MeguLit's menu over a corner painted out, only the game's quote read":r.StartsWith("skip")?"SKIP "+r:"FAIL art scan mask: "+r);return r=="0"||r.StartsWith("skip")?0:1;}

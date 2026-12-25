@@ -6,8 +6,8 @@
    core/engine-body.cjs, docs/engine-gdi-glyph.md). It says so only then, so `streamFirst`: its text stream is there as soon as the
    engine is named, and is the only one with whole lines, each character once. Everything written from elsewhere in the program (names,
    options, the history) stays the game's. */
-module.exports={engine:'gdi',bodyStream:'MeguLitBody',streamFirst:true,sizeIsEm:true,bodyClears:true,settings:{},
- uncalibrated:{draw:{sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true,inkIsText:true},
+module.exports={engine:'gdi',bodyStream:'MeguLitBody',streamFirst:true,settings:{},
+ uncalibrated:{draw:{sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true,inkIsText:true,bodySizeIsFont:true},
   hide:{awayWithoutLine:true},
   page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
   source:{labelRecheck:true,joinWraps:true}},

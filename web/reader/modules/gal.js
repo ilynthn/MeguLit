@@ -67,7 +67,7 @@
      document.head.append(st);}
     document.body.append(box);
   }
-  bridge.onSourceText = text => {if(text!==lastText&&!bridge.pageTranslationActive?.()){renderSerial++;clearRuby();}checkStoryLanguage(text);alignText();send({ type:'galSource',
+  bridge.onSourceText = text => {if(text!==lastText&&!bridge.pageTranslationActive?.()){renderSerial++;if(!goesOn(document.querySelector('.sentence-text'),text))clearRuby();}checkStoryLanguage(text);alignText();send({ type:'galSource',
    text });};
   if (bridge.sourceText) bridge.onSourceText(bridge.sourceText);
   function placeLayers() {
@@ -351,9 +351,18 @@
       .filter(({start,end})=>chars[start]&&chars[end-1]&&!chars.slice(start,end).some(n=>n.textContent.includes('\n')));
     const key=JSON.stringify(annotations),bases=()=>[...sentence.querySelectorAll('.megulit-ruby-base')];
     if(sentence.__megulitRubyBases!==key||bases().length!==annotations.length){
-      clearRuby(sentence);sentence.__megulitRubyBases=key;
+      /* a reading that is there already and stays the same is not made again: it would fade in once more */
+      const stays=new Set();
+      for(const annotation of annotations){
+        const base=chars[annotation.start].parentElement;
+        if(base.classList.contains('megulit-ruby-base')&&base.__megulitReading===annotation.reading&&base.children.length===annotation.end-annotation.start&&
+          chars.slice(annotation.start,annotation.end).every((n,i)=>base.children[i]===n))stays.add(base);
+      }
+      for(const base of bases())if(!stays.has(base)&&!base.closest('.megulit-old-line'))base.replaceWith(...base.childNodes);
+      sentence.__megulitRubyBases=key;
       for(const annotation of annotations){
         const nodes=chars.slice(annotation.start,annotation.end),first=nodes[0];
+        if(stays.has(first.parentElement))continue;
         if(nodes.some((n,i)=>i>0&&nodes[i-1].nextSibling!==n))continue;
         const base=document.createElement('span');
         base.className='megulit-ruby-base';base.__megulitReading=annotation.reading;base.style.setProperty('--megulit-ruby-chars',String(nodes.length));
@@ -362,6 +371,7 @@
         first.before(base);base.append(...nodes);
       }
     }
+    sentence.__megulitRubyLine=text;
     measureRuby(sentence, chars, bases());
   }
   bridge.measurePlacedRuby = sentence => measureRuby(sentence, [...sentence.querySelectorAll('.char-token')], sentence.querySelectorAll('.megulit-ruby-base'));
@@ -485,7 +495,7 @@
       node.style.setProperty('--megulit-ruby-lift',lift+'px');
       canvas.font=font+'px '+family;
       items.push({node,reading,left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
-        top:glyph.top,height:glyph.height,scaleY,font,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
+        top:glyph.top,height:glyph.height,scaleY,boxTop,lift,font,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
         limitLeft,limitRight,priority:node.childElementCount});
     }
     // One reading size for the whole sentence (user: 一样大最好): the smallest that fits any of its rows.
@@ -500,6 +510,16 @@
       sentence.__megulitRubyHeld=waiting||held?.key===key?{key,font:common}:null;
     }
     for(const i of items){i.width*=common/i.font;i.font=common;}
+    /* 2026-12-25 (NScripter, 26 px text on y 16 of the picture: the upper half of its readings was cut off) nothing is shown over the game's
+       picture: a reading that would pass its upper edge comes down to it, takes the room left over its own characters, and at 6 px stays
+       inside the picture even where that room is less. Only the readings that pass the edge; every other one is where it was */
+    if(placed){const area=bridge.gameArea?.(),edge=Math.max(0,area?.top||0);
+     for(const i of items){
+      if(i.boxTop-(i.lift+i.font)*i.scaleY>=edge)continue;
+      const font=Math.max(6,Math.min(i.font,(i.top+i.height*.04-edge)/i.scaleY));
+      i.width*=font/i.font;i.font=font;
+      i.node.style.setProperty('--megulit-ruby-lift',(i.boxTop-edge)/i.scaleY-font+'px');
+     }}
     {const n=Math.min(16,rows.length);if(n&&n!==window.__megulitRubyRows){window.__megulitRubyRows=n;dispatchEvent(new Event('megulit-ruby-rows'));}} /* E270: the rows of the current sentence, not the most ever seen */
     if (placed) {
       // The game fixes every word's centre. Keep the requested height and fit only readings that
@@ -606,11 +626,15 @@
     if (tokenCache.size > 400) tokenCache.delete(tokenCache.keys().next().value);
     return result;
   }
+  /* the line on screen with more text after it: its readings stay until those of the whole line are there (paint takes away the ones that changed).
+     inject.js hands the text over without its spaces and breaks.
+     A new line that happens to begin the same has characters of its own, without any */
+  const goesOn = (sentence,text) => {const bare=t=>(t||'').replace(/\s/gu,''),had=bare(sentence?.__megulitRubyLine);return !!had && bare(text).startsWith(had);};
   async function updateLineRuby() {
     const sentence=document.querySelector('.sentence-text'),text=sourceText(sentence),id=++renderSerial;
     if(!preferences.furigana||!text){paint([],sentence);return;}
     preserveNativeBreaks(sentence,text);
-    if(text!==lastText)clearRuby(sentence);
+    if(text!==lastText&&!goesOn(sentence,text))clearRuby(sentence);
     const current=()=>id===renderSerial&&preferences.furigana&&document.querySelector('.sentence-text')===sentence&&sourceText(sentence)===text;
     try {
       const tokens=await rubyTokens(text);

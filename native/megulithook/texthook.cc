@@ -455,6 +455,9 @@ void TextHook::Send(hook_context *context)
 					*plpdatain = ((*plpdatain) & ~(uintptr_t)0xffff) | b;
 			}
 		}
+		/* MeguLit (KeptGlyphs.h): the paste of a kept character is told from others by the text of this stream, whether or not it is switched on now */
+		else if (!(hp.type & EMBED_ABLE))
+			MeguLitGdiHide::Overheard(tp, hp, buff);
 
 		if (canembed && (check_embed_able(tp)))
 		{

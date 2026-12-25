@@ -9,7 +9,7 @@
 using namespace GdiGlyphBody;
 enum { W = 640, H = 480, BoxW = 560, BoxH = 140, Left = 40, Top = 320, Em = 24, Large = 4 };
 static std::vector<unsigned> Window_(W * H), Paper(BoxW * BoxH), Plate(BoxW * BoxH);
-struct Box { std::vector<unsigned> *on; int gap[50]; int x, y; int other[4]; int rx, ry; };
+struct Box { std::vector<unsigned> *on; int gap[50]; int before; int x, y; int other[4]; int rx, ry; };
 static Box Message{&Paper}, Name{&Plate}; static HDC Dc; static HFONT Font;
 struct Picture_ { std::vector<unsigned char> on; int w, h, x, y, step; };
 static __declspec(noinline) void Raster(const wchar_t ch, int large, Picture_ *p) {
@@ -25,7 +25,7 @@ static void Put(std::vector<unsigned> &on, const Picture_ &p, int x, int y, unsi
   for (int j = 0; j < p.h; j++) for (int i = 0; i < p.w; i++) if (p.on[j * p.w + i] > 60 && x + p.x + i >= 0 && x + p.x + i < BoxW && y + p.y + j >= 0 && y + p.y + j < BoxH) on[(y + p.y + j) * BoxW + x + p.x + i] = rgb;
 }
 static __declspec(noinline) void Letter_(Box *b, wchar_t ch) { // the message: the pen is in the box
-  Picture_ p; Raster(ch, Large, &p); Put(*b->on, p, b->x + 1, b->y + 1, 0xff000010); Put(*b->on, p, b->x, b->y, 0xfffff0e0); b->x += p.step;
+  Picture_ p; Raster(ch, Large, &p); Put(*b->on, p, b->x + 1, b->y + 1, 0xff000010); Put(*b->on, p, b->x, b->y, 0xfffff0e0); b->before = b->x; /* where the one before stands: as good a pen, one character late */ b->x += p.step;
 }
 static __declspec(noinline) void Reading_(Box *b, wchar_t ch) { Picture_ p; Raster(ch, Large / 2, &p); Put(*b->on, p, b->rx, b->ry, 0xfffff0e0); b->rx += p.step; }
 static __declspec(noinline) void Label(std::vector<unsigned> &on, const wchar_t *s, int x, int y) { for (; *s; s++) { Picture_ p; Raster(*s, Large, &p); Put(on, p, x, y, 0xfffff0e0); x += p.step; } }
@@ -38,9 +38,10 @@ static __declspec(noinline) void Type(const wchar_t *s, int wait) {
     at = Message.x; Letter_(&Message, *s); if (wait) Sleep(wait);
   }
 }
+static bool Dark = false; // the game's history lies over everything
 static bool Shown(GlyphPen::Picture *p) {
   p->w = W; p->h = H; p->px.resize(W * H);
-  for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) p->px[y * W + x] = (unsigned)((40 + y / 8) << 16 | (30 + (x * 7 + y * 13) % 23) << 8 | (60 + x / 16));
+  for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) p->px[y * W + x] = Dark ? 0x101010 : (unsigned)((40 + y / 8) << 16 | (30 + (x * 7 + y * 13) % 23) << 8 | (60 + x / 16));
   for (int y = 0; y < BoxH; y++) for (int x = 0; x < BoxW; x++) { if (const unsigned c = Paper[y * BoxW + x]) p->px[(y + Top) * W + x + Left] = c & 0xffffff; if (const unsigned c = Plate[y * BoxW + x]) p->px[(y + 100) * W + x + Left] = c & 0xffffff; }
   return true;
 }
@@ -49,20 +50,33 @@ static std::vector<std::string> Heard; static void __cdecl Keep(const char *s) {
 static void Wait(bool asked, unsigned long ms) { for (const unsigned long t = GetTickCount(); GetTickCount() - t < ms; Sleep(30)) Round(asked, GetTickCount()); }
 static bool Told(const char *s) { for (const std::string &h : Heard) if (h == s) return true; return false; }
 
-int main() {
+int main(int argc, char **) {
   Dc = CreateCompatibleDC(nullptr); Font = CreateFontW(-Em, 0, 0, 0, 700, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, 0, FIXED_PITCH, L"MS Gothic"); SelectObject(Dc, Font);
   void *was; MH_Initialize(); MH_CreateHook((void *)&BodyStream::Speak, (void *)Keep, &was); MH_EnableHook((void *)&BodyStream::Speak); Look = Shown;
-  Check(Install(), "the program's own import of GetGlyphOutlineA is watched");
+  // the program itself: nothing is changed before MeguLit asks, and nothing stays changed
+  const auto call = [] { GLYPHMETRICS g{}; const MAT2 m{{0, 1}, {0, 0}, {0, 0}, {0, 1}}; const size_t had = RealA ? Lanes.size() : 0; char b[4096]; GetGlyphOutlineA(Dc, 0x82a0, GGO_BITMAP, &g, sizeof b, b, &m); return RealA && Lanes.size() > had; };
+  Check(Step("", 0) && !In && !RealA && !call(), "no word from MeguLit: the program's import is as it was");
+  Check(Step("#cfg roles=0 embed=0 zh=1 ", 0) && !In && !RealA, "a game MeguLit knows (its file does not ask for this): not one hook");
+  Check(Step("#cfg roles=0 embed=0 zh=1 glyphs=1 ", 0) && In && call(), "asked for, the program's own import of GetGlyphOutlineA is watched"); Lanes.clear();
+  Check(Step("#cfg roles=0 embed=0 zh=1 ", 0) && !In && !call(), "no longer asked for (a seed or a calibration came): the import is the program's again"); Lanes.clear();
+  if (argc > 1) { // the layer for games that keep their letters' pictures was first (and the other way round in keptglyphs.cpp)
+    Check(EngineBody::Take("keptglyphs") && !Step("#cfg roles=0 embed=0 zh=1 glyphs=1 ", 0) && !In && !call(), "a layer that has the dialogue already keeps it: nothing is changed here");
+    return Result();
+  }
+  Step("#cfg glyphs=1 ", 0); Lanes.clear(); if (argc == 1) { EngineBody::Owner = "keptglyphs"; Check(!Step("#cfg glyphs=1 ", 0) && !In && !call(), "it comes first while this one still looks: this one gives the import back"); EngineBody::Owner = nullptr; Lanes.clear(); }
+  Step("#cfg glyphs=1 ", 0);
   Type(L"「履歴の一行目はいつもこうして\n　一度に全部出てくるのです」", 0); Wait(false, 400);
   Check(!Logged("engine=gdi"), "text that stands there all at once is not known to be the dialogue");
   // pages of one row, and a number beside the pen that grows from page to page like a row does
-  for (int i = 0; i < 3; i++) { Message.other[0] = 100 + i * 30; Type(L"一行だけの短い台詞です。", 12); Wait(false, 350); }
-  Check(!Logged("engine=gdi"), "a number that only looks like the rows' place is not taken for it");
-  Label(Plate, L"束さん", 200, 10);
-  Type(L"深いまどろみを打ち消すように、\n携帯のアラームが鳴りました。", 12); const size_t first = InkOf(Paper); Wait(false, 500);
-  Check(first > 500 && Logged("engine=gdi found"), "the typed text is found while the game still shows it");
-  Check(Logged("body on: moved 40,340 "), "its surface is found in the window's picture");
-  Check(Logged("engine=gdi ready"), "the reader is told that the places are known");
+  const wchar_t *const one[] = {L"一行だけの短い台詞です。", L"えっと。"};
+  size_t first = 0;
+  for (int i = 0; i < 2; i++) {
+    Message.other[0] = 100 + i * 30; Type(one[i], 12); first = InkOf(Paper); Wait(false, 350); // one call of the game, one depth of its stack
+    if (!i) { Check(!Logged("engine=gdi"), "one page of one row is not enough"); Label(Plate, L"束さん", 200, 10); }
+  }
+  Check(first > 100 && Logged("engine=gdi found"), "two pages of one row at the same place: the typed text is found while the game still shows it");
+  Check(Logged("body on: moved 40,360 ") && Placed && Flat, "its place is read off the window's picture, the row's number is not guessed");
+  Check(Logged("engine=gdi ready") && EngineBody::Owner == std::string("gdi") && !EngineBody::Take("keptglyphs"), "the reader is told that the places are known, and no other layer takes this game");
   Heard.clear(); Logs.clear(); Wait(true, 60);
   std::fill(Plate.begin(), Plate.end(), 0); Label(Plate, L"束さん", 200, 10); const size_t plate = InkOf(Plate);
   Type(L"……う、うはは、束さんは\n今日もとても元気ですね。", 12);
@@ -71,6 +85,13 @@ int main() {
   Wait(true, 900); Check(Logged("body=", "text=……う、うはは、束さん"), "the whole line goes to the reader");
   Check(Told("……う、うはは、束さんは\n今日もとても元気ですね。"), "the text stream has the line once, whole: nothing doubled, a real double letter kept");
   Label(Plate, L"はい、行きます", 10, 60); Check(InkOf(Plate, 60, 100) > 200, "options stay the game's");
+  Check(!Flat && Where.dx == 40 && Where.dy == 340, "a page of two rows told which number is the row's");
+  // the history: other text at once, and another picture where the line stood
+  Wait(true, 100); Heard.clear(); Logs.clear(); Label(Plate, L"はい、行きます。いいえ", 10, 60); Wait(true, 300); Check(!Logged("window="), "options beside the line do not send the reader away");
+  { const std::vector<unsigned> page = Paper; Dark = true; std::vector<unsigned> log(BoxW * BoxH); Label(log, L"前に読んだ台詞がここに並ぶ", 10, 20); Paper = log; Wait(true, 300);
+    Check(Logged("window=0") && !Logged("cleared="), "the history lies over the line: the reader is told that the dialogue is away"); Wait(true, 1800); Check(!Logged("window=1"), "for as long as it is there");
+    Dark = false; Paper = page; Wait(true, 200); Check(Logged("window=1") && Heard.empty(), "it is closed: the line is back, and is no new one"); }
+  std::fill(Plate.begin(), Plate.end(), 0);
   // readings
   Type(L"この束/たば/はとても\nおぼつかない手つき", 12); Wait(true, 900); Check(InkOf(Paper, 0, 20) > 5, "a reading seen for the first time is still the game's");
   Type(L"それでも昨日/きのう/は\n晴れていましたから。", 12); Wait(true, 900); Check(Logged("readings placed"), "the place of the readings is known from the picture");

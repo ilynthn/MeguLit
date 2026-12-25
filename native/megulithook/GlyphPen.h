@@ -34,8 +34,17 @@ struct Picture { int w = 0, h = 0; std::vector<unsigned> px; unsigned get(int x,
 inline bool Turns(const Point &a, const Point &b, double em) { return b.y < a.y - em / 2 || (std::fabs(b.y - a.y) < em / 2 && b.x < a.x - em / 3); }
 inline bool Wide(wchar_t c) { return (c >= 0x3041 && c <= 0x30ff) || (c >= 0x4e00 && c <= 0x9fff); }
 
-// the numbers that behave like a pen, as many as there are (copies of it, a shadow's); the ones that only differ by a constant are one
-inline std::vector<Pen> Solve(const std::vector<Shot> &shots) {
+// The pen of the character before stands there as well, and is as good a pen on one row: it goes back one character late. The wait before a page
+// is over with the page's first character, so where the long wait is one character earlier the number is not this character's
+inline bool Late(const std::vector<Shot> &shots, const std::vector<char> &back) {
+  int late = 0, right = 0;
+  for (size_t i = 2; i < shots.size(); i++) if (back[i]) { const long a = (long)(shots[i].at - shots[i - 1].at), b = (long)(shots[i - 1].at - shots[i - 2].at); if (b > a + 100) late++; else if (a > b + 100) right++; }
+  return late > right;
+}
+
+// the numbers that behave like a pen, as many as there are (copies of it, a shadow's); the ones that only differ by a constant are one.
+// flat: the same without the number for the row, which pages of one row each do not tell (its place in the window does: Locate)
+inline std::vector<Pen> Solve(const std::vector<Shot> &shots, std::vector<Pen> *flat = nullptr) {
   std::vector<Pen> out; const size_t n = shots.size(); if (n < Enough) return out;
   size_t words = shots[0].words.size(); for (const Shot &s : shots) if (s.words.size() < words) words = s.words.size();
   struct Row { Slot slot; std::vector<double> v; double step; std::vector<char> back; }; std::vector<Row> xs;
@@ -52,7 +61,7 @@ inline std::vector<Pen> Solve(const std::vector<Shot> &shots) {
     if (odd || even * 10 < up.size() * 7) continue;
     Row r{s, v, step, std::vector<char>(n)}; bool holds = true;
     for (size_t i = 1; i < n && holds; i++) { r.back[i] = v[i] < v[i - 1]; if (v[i] == v[i - 1]) holds = shots[i].ch == shots[i - 1].ch; } // drawn twice at one place
-    if (!holds) continue;
+    if (!holds || Late(shots, r.back)) continue;
     bool had = false; for (const Row &x : xs) had |= same(x.v, v); if (!had && xs.size() < 6) xs.push_back(r);
   }
   for (const Row &x : xs) {
@@ -61,6 +70,7 @@ inline std::vector<Pen> Solve(const std::vector<Shot> &shots) {
     std::nth_element(inc.begin(), inc.begin() + inc.size() / 2, inc.end()); int scale = 0;
     for (int k = 1; k <= 16; k *= 2) { const double r = (double)inc[inc.size() / 2] / k / x.step; if (r > 0.72 && r < 1.4) scale = k; }
     if (!scale) continue;
+    if (flat) { Pen p; p.x = x.slot; p.scale = scale; for (size_t i = 0; i < n; i++) p.at.push_back({x.v[i], 0}); flat->push_back(p); }
     std::vector<std::vector<double>> ys;
     for (int real = 0; real < 2; real++) for (int w = 0; w < (int)words; w++) {
       const Slot s{w, real != 0}; if (!take(s)) continue;
@@ -145,6 +155,36 @@ inline Place Locate(const Picture &p, const std::vector<Shot> &shots, const Pen 
   }
   return best;
 }
+
+// is the text from..to there, at the place known already: for a page too short to be looked for
+inline bool Stands(const Picture &p, const std::vector<Shot> &shots, const Pen &pen, size_t from, const Place &at) {
+  double sum = 0, all = 0; int count = 0; // a large character says more than a full stop
+  for (size_t i = from; i < shots.size(); i++) { if (shots[i].bits.empty()) continue; const Ink k = Reduce(shots[i], pen.scale); if (!k.w) continue; const double n = (double)k.w * k.h; sum += n * std::fabs(Agrees(p, k, (int)std::floor(pen.at[i].x) + k.x + at.dx, (int)std::floor(pen.at[i].y) + k.y + at.dy)); all += n; count++; }
+  return count >= 3 && sum > all * 0.5;
+}
+
+// Which number is the row's, once a page has a second one: it stood still as long as every page had one row, and steps down by a row
+// where the pen goes back. first: what it was on the first row
+struct Rows {
+  struct One { Slot slot; double first; }; std::vector<One> all; bool known = false;
+  void learn(const std::vector<Shot> &shots) {
+    all.clear(); known = false; if (shots.empty()) return;
+    for (int real = 0; real < 2; real++) for (int w = 0; w < (int)shots[0].words.size(); w++) {
+      const Slot s{w, real != 0}; double v, u; bool still = Read(shots[0].words, s, &v); for (size_t i = 1; i < shots.size() && still; i++) still = Read(shots[i].words, s, &u) && u == v;
+      if (still) all.push_back({s, v});
+    }
+  }
+  // the pen went back: true for a further row, false for a new page
+  bool turned(const std::vector<unsigned> &words, double em) {
+    std::vector<One> still, down; std::vector<double> by; double v;
+    for (const One &o : all) if (Read(words, o.slot, &v)) { if (v == o.first) still.push_back(o); else if (v - o.first >= em * 0.8 && v - o.first <= em * 3.5) { down.push_back(o); by.push_back(v - o.first); } }
+    if (known) { if (still.empty()) return true; all = still; return false; }
+    if (down.empty()) { all = still; return false; }
+    double step = 0; long most = 0; for (double b : by) { const long n = (long)std::count(by.begin(), by.end(), b); if (n > most) { most = n; step = b; } }
+    all.clear(); for (size_t i = 0; i < down.size(); i++) if (by[i] == step) all.push_back(down[i]);
+    return known = true;
+  }
+};
 
 // Small characters over a row (a reading): one row at a time, so nothing goes back and Solve has nothing to go by. The surface is known by
 // then: the two numbers stand side by side, a little above the row the game is on, and the picture has the character there.

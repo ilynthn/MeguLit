@@ -50,6 +50,15 @@ static bool Measured(std::vector<unsigned char> code) {
   code.resize(0x200); LiveMakerBodySig::Hit h; const unsigned at = P(code.data());
   return LiveMakerBodySig::Measure({code.data(), at, 0x200, at, 0x200}, &h) && h.size == 0x14 && h.baseSize == 4 && h.border == 0x28 && h.shadow == 0x2c && h.baseBorder == 0x90 && h.baseShadow == 0x94;
 }
+// the game's window on one thread; an animated picture on another, which paints the box once and then waits for its next frame
+static volatile LONG Asked = 0; static DWORD AskedOn = 0; static HANDLE Frame;
+static void Ask() { AskedOn = GetCurrentThreadId(); InterlockedIncrement(&Asked); }
+static DWORD WINAPI WindowOwner(void *) {
+  HWND window = CreateWindowA("STATIC", "", WS_POPUP | WS_VISIBLE | WS_DISABLED, -4000, -4000, 640, 480, nullptr, nullptr, nullptr, nullptr); MSG m;
+  while (GetMessageA(&m, nullptr, 0, 0) > 0) DispatchMessageA(&m);
+  DestroyWindow(window); return 0;
+}
+static DWORD WINAPI PictureThread(void *box) { MSG m; PeekMessageA(&m, nullptr, 0, 0, PM_NOREMOVE); Drawn(*(Box *)box); SetEvent(Frame); Sleep(3000); return 0; }
 int main() {
   Check(Measured({0x85, 0xdb, 0x74, 8, 0x8b, 0x43, 0x14, 0x89, 0x47, 4, 0xeb, 5, 0x33, 0xc0, 0x89, 0x47, 4, 0x83, 0x7f, 4, 0, 0x75, 9, 0x8b, 0x46, 0x10, 0x8b, 0x40, 4, 0x89, 0x47, 4,
       0x83, 0x7b, 0x28, 0, 0x7d, 0x1d, 0x8b, 0x46, 0x10, 0x8b, 0x80, 0x90, 0, 0, 0, 3, 0xc0, 1, 7, 0x83, 0x7b, 0x2c, 0, 0x7d, 0x19, 0x8b, 0x46, 0x10, 0x8b, 0x80, 0x94, 0, 0, 0, 1, 7}), "the size, outline and shadow are read out of the measuring routine");
@@ -94,5 +103,34 @@ int main() {
   Check(Logged("body=", "size=20 color=ffff0000 pen=41,361,10;65,361,20;89,361,10"), "every letter has the size of its font, and stands on the row, not in the room for the reading");
   Check(Spoken.find('\n') == std::string::npos, "it is one row");
   Check(LiveMakerBody::OnScreen((const BYTE *)&box), "the box is on the screen"); box.at[0x30 / 4] = 0; Check(!LiveMakerBody::OnScreen((const BYTE *)&box), "put away it is not");
+  // Alt+H after an animated picture painted the box: its line stood nowhere for 1 to 3 seconds
+  Fill(box, now, now.size()); LiveMakerBody::Box = (BYTE *)&box; LiveMakerBody::Hit.invalidate = P(&Ask); Frame = CreateEventA(nullptr, FALSE, FALSE, nullptr);
+  DWORD window = 0; HANDLE w = CreateThread(nullptr, 0, WindowOwner, nullptr, 0, &window); Sleep(200);
+  HANDLE t = CreateThread(nullptr, 0, PictureThread, &box, 0, nullptr); WaitForSingleObject(Frame, 2000);
+  Check(LiveMakerBody::AskAgain() && Asked == 1 && AskedOn == window, "the line is asked for again on the thread of the game's window, whoever painted it last");
+  PostThreadMessageA(window, WM_QUIT, 0, 0); WaitForSingleObject(w, 2000); WaitForSingleObject(t, 4000);
+  // a choice made of pictures: the window's own buttons (another menu of the same kind) are up while a line is typed, the choice comes after it
+  struct Part { DWORD at[0x20] = {}; DWORD list[3] = {}, kids[4] = {}; void in(Part &p) { p.at[0x3c / 4] = P(p.list); p.list[1] = P(p.kids); p.kids[p.list[2]++] = P(this); at[0x34 / 4] = P(&p); } };
+  static DWORD PlainClass[4], MenuClass[4], ButtonClass[0x40]; ButtonClass[LiveMakerBodySig::Left / 4] = P(&X); ButtonClass[LiveMakerBodySig::Top / 4] = P(&Y);
+  h.menu = P(MenuClass); h.button = P(ButtonClass); h.kids = 0x3c; h.width = 0x20; h.height = 0x24; h.bases = 0x18; h.front = 0x44;
+  static DWORD owner[0x14]; static Part other, root, pane, controls, choice, button[4]; root.at[0] = pane.at[0] = P(PlainClass); controls.at[0] = choice.at[0] = P(MenuClass);
+  for (Part *p : {&root, &pane, &controls}) p->at[0x30 / 4] = 1;
+  for (int i = 0; i < 4; i++) { DWORD *b = button[i].at; b[0] = P(ButtonClass); b[0x30 / 4] = 1; b[0x20 / 4] = i < 2 ? 60 : 800; b[0x24 / 4] = 33; b[0x70 / 4] = i < 2 ? 10 : 0; b[0x74 / 4] = i < 2 ? 400 + 40 * i : 200 + 104 * (i - 2); button[i].in(i < 2 ? controls : choice); }
+  other.at[0] = P(PlainClass); other.at[0x30 / 4] = 1; root.at[1] = other.at[1] = P(owner); owner[0x18 / 4] = P(&root); owner[0x1c / 4] = P(&other);
+  pane.in(root); controls.in(pane); choice.in(root); box.at[0x34 / 4] = P(&pane); box.at[0x30 / 4] = 1;
+  const auto look = [] { for (int i = 0; i < 3; i++) { LiveMakerBody::Pictures(); if (EngineBody::Work) EngineBody::TakeWork(); } };
+  // the box was painted by a thread that is not the window's (this one): the places are asked for on the window's
+  w = CreateThread(nullptr, 0, WindowOwner, nullptr, 0, &window); Sleep(200);
+  Sleep(110); Fill(box, {0x82a0, 0x82a2, 0x82a4}, 1); box.at[0x34 / 4] = P(&pane); Drawn(box); Logs.clear(); look();
+  Check(!Logged("ev=picture"), "the buttons beside a line being typed are no choice");
+  choice.at[0x30 / 4] = 1; look();
+  Check(Logged("ev=picture id=p0 box=0,200,800,33 canvas=640x480") && Logged("ev=picture id=p1 box=0,304,800,33"), "the pictures of a choice are told with their places");
+  Logs.clear(); look(); Check(Logs.empty(), "once"); choice.at[0x30 / 4] = 0; look(); Check(Logged("ev=gone id=p0") && Logged("ev=gone id=p1"), "picked: they are gone");
+  choice.at[0x30 / 4] = 1; button[3].at[0x74 / 4] = 210; Logs.clear(); look(); Check(Logs.empty(), "pictures that are not one under the other are no choice");
+  // the game turns to its second screen and puts the choice there; the one the line stood on is left empty
+  button[3].at[0x74 / 4] = 304; choice.at[0x30 / 4] = 0; look(); root.list[2] = 0; choice.in(other); choice.at[0x30 / 4] = 1; Logs.clear(); look();
+  Check(!Logged("ev=picture"), "a choice on the screen that is not shown is not told");
+  owner[0x44 / 4] = 1; look(); Check(Logged("ev=picture id=p0 box=0,200,800,33") && Logged("ev=picture id=p1 box=0,304,800,33"), "a choice on the game's second screen is told");
+  PostThreadMessageA(window, WM_QUIT, 0, 0); WaitForSingleObject(w, 2000);
   return Result();
 }

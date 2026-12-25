@@ -17,7 +17,7 @@
    after the game is back) an inference can neither hide nor show the layer and collects no evidence: opening or closing
    the Alt+T menu changes focus, z-order and the picture the probes read, and each earlier fix closed only the one probe
    that had just misread it. */
-const FACT=new Set(['engine','hook','line','choices','config','bind','input','return']),SETTLE=500;
+const FACT=new Set(['engine','hook','line','choices','config','bind','input','return']),SETTLE=500,RETURN=2500;
 class Immersion{
  constructor(emit,now=Date.now){this.emit=emit;this.now=now;this.thawAt=0;this.deferred={};this.visible=true;this.pending=null;this.enabled=false;this.mode='hook';this.target='';this.markerPresent=false;this.resetLine();}
  // markerPresent mirrors the screen and is kept: the native side reports only changes, and a new line's marker is
@@ -42,7 +42,11 @@ class Immersion{
  /* enginePage (reader service, core/overlay-placement.cjs): an engine that reports its cleared line knows better than the wait marker. While
     it says the line stands, a marker that blinks out after a click hides nothing (the page was hidden 1.2 s into a line still on screen,
     and the game drew the next one itself); once it says the line is gone, there is nothing to give back. */
- awayByDialog(){return this.visible===false&&((this.currentText===''||this.engineSignal===false&&this.reason==='engine')&&this.awayWithoutLine?.()===true||this.enginePage?.()===false||this.reason==='skip'||this.skipAt==null&&(this.windowHidden===true||this.sceneHidden===true||this.coverHidden===true));}
+ awayByDialog(){return this.visible===false&&((this.currentText===''||this.engineSignal===false&&this.reason==='engine')&&this.awayWithoutLine?.()===true||this.enginePage?.()===false||this.reason==='skip'||this.skipAt==null&&(this.windowHidden===true||this.sceneHidden===true&&!this.sceneLost||this.coverHidden===true));}
+ /* 2026-12-25 (KiriKiri live: back from the settings page neither the game's text nor MeguLit's stood there). The engine still has the line
+    on its page and the player did something under the changed picture; the scene probe looks for RETURN ms after that (native
+    ObservationPlan.ReturnWindowMs). Not found by then: the line may be on screen without the layer, so the game gets its text back. */
+ sceneSearch(){if(this.sceneHidden&&!this.sceneLost&&this.inputAt!=null&&this.inputAt>this.sceneAt&&this.now()-this.inputAt>=RETURN&&this.enginePage?.()===true)this.sceneLost=true;}
  /* an inference that arrived while frozen: a hide is dropped, a "shown again" of the text window or the scene is kept for the thaw */
  refuse(source,visible,why=''){if(visible&&(source==='window'||source==='scene'||source==='cover'))this.deferred[source]=why;else delete this.deferred[source];this.onDecision?.({refused:true,source,visible,why,frozen:this.contextActive===false?'context':this.menuOpen?'menu':'settling'});return false;}
  /* the menu was opened or closed (reader service): frozen while it is open and for a while after, with or without a native context report */
@@ -111,7 +115,7 @@ class Immersion{
   // The marker disappeared on the way into the menu. Its old timeout
   // cannot disprove a confirmed return. Keep the live presence signal.
   if(recover&&visible&&this.sceneHidden){this.markerSeen=false;this.markerGoneAt=0;this.drawnAt=0;}
-  this.sceneHidden=!visible;
+  this.sceneHidden=!visible;this.sceneLost=false;this.sceneAt=this.now();
   if(!visible){this.pending=null;this.resumeAt=0;this.set(false,why,'scene');}
   else if(this.skipAt==null)this.set(true,'','scene');
  }
@@ -175,6 +179,7 @@ class Immersion{
   if(!this.enabled)return;
   if(this.skipAt!=null&&this.now()-this.skipAt>=350){this.set(false,'skip','input');return;}
   this.skipEnded();
+  this.sceneSearch();
   if(this.sceneHidden)return;
   if(this.showAt&&this.now()>=this.showAt){this.set(true,'','line');return;}
   // A show precedes a new line. Let its confirmed source replace the old page before restoring the layer.

@@ -730,6 +730,77 @@ public sealed class PageLocator : IDisposable {
   }
  }
 
+ /* 2026-12-25 (S39, LiveMaker: both options had no reading and no translation) options that are pictures: the engine says where each one
+    stands on its canvas (ToMe_ENGINE_TEXT ev=picture), the words are read off that part of the game's picture. boxes: x,y,w,h each. */
+ public void RequestPictures(IntPtr target, List<Rectangle> boxes, int cw, int ch) {
+  if (target == IntPtr.Zero || boxes == null || boxes.Count == 0 || boxes.Count > 12 || cw < 64 || ch < 64) return;
+  int serial = Interlocked.Increment(ref ChoiceSerial);
+  new Thread(delegate(){
+   Thread.Sleep(350);if(serial!=ChoiceSerial||Disposed)return;
+   try{CaptureSchedule.For(target).Run(CaptureSchedule.Use.Choices,delegate{
+    if (!EngineTried) { EngineTried = true; try { Engine = OcrEngine.TryCreateFromLanguage(new Language("ja")); } catch { Engine = null; } }
+    if (Engine == null) { Emit(new { type = "hookChoiceBoxes", pictures = true, items = new object[0], status = "no Japanese OCR" }); return false; }
+    RECT rect; if (!GetClientRect(target, out rect) || rect.Right < 64 || rect.Bottom < 64 || rect.Right > 7680 || rect.Bottom > 4320) return false;
+    using (var image = new Bitmap(rect.Right, rect.Bottom, PixelFormat.Format24bppRgb)) {
+     if (!GameCapture.ScheduledBlt(target, image)) return false;
+     var items = ReadPictures(image, boxes, cw, ch); if (serial != ChoiceSerial || Disposed) throw new OperationCanceledException();
+     Emit(new { type = "hookChoiceBoxes", pictures = true, sw = image.Width, sh = image.Height, items = items.ToArray(), status = items.Count == boxes.Count ? "found" : "miss" });
+     return true;
+    }
+   },current:()=>!Disposed&&serial==ChoiceSerial,retryCurrent:true);}
+   catch(Exception e){Emit(new{type="pageLocateStatus",status="choice error "+e.Message});}
+  }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit choices"}.Start();
+ }
+ /* the canvas keeps its shape inside the window. The words are read as black on white: a see-through plate shows the scene behind it, which
+    Windows OCR takes for letters */
+ List<object> ReadPictures(Bitmap image, List<Rectangle> boxes, int cw, int ch) {
+  var items = new List<object>(); double k = Math.Min(image.Width / (double)cw, image.Height / (double)ch), ox = (image.Width - cw * k) / 2, oy = (image.Height - ch * k) / 2;
+  for (int i = 0; i < boxes.Count; i++) {
+   var b = Rectangle.Intersect(new Rectangle((int)Math.Round(ox + boxes[i].X * k), (int)Math.Round(oy + boxes[i].Y * k), (int)Math.Round(boxes[i].Width * k), (int)Math.Round(boxes[i].Height * k)), new Rectangle(0, 0, image.Width, image.Height));
+   if (b.Width < 16 || b.Height < 8) continue;
+   using (var ink = Ink(image, b)) {
+    List<Row> rows; lock (OcrLock) rows = Read(ink, ink.Width, ink.Height);
+    var text = new StringBuilder(); Rectangle all = Rectangle.Empty; foreach (var r in rows) { text.Append(r.Text); all = all.IsEmpty ? r.Box : Rectangle.Union(all, r.Box); }
+    string t = Tidy(text.ToString()); if (all.IsEmpty || !Japanese(t)) continue;
+    int x = b.Left + all.Left - InkEdge, y = b.Top + all.Top - InkEdge;
+    items.Add(new { index = i, text = t, x0 = Math.Max(b.Left, x), y0 = Math.Max(b.Top, y), x1 = Math.Min(b.Right, x + all.Width), y1 = Math.Min(b.Bottom, y + all.Height) });
+   }
+  }
+  return items;
+ }
+ const int InkEdge = 8;
+ /* the letters are the smaller part of the picture, on one side of the grey that divides it best (Otsu) */
+ static Bitmap Ink(Bitmap image, Rectangle b) {
+  var grey = new byte[b.Width * b.Height]; var count = new int[256];
+  var data = image.LockBits(b, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+  try {
+   var line = new byte[b.Width * 3];
+   for (int y = 0; y < b.Height; y++) {
+    System.Runtime.InteropServices.Marshal.Copy(new IntPtr(data.Scan0.ToInt64() + (long)y * data.Stride), line, 0, line.Length);
+    for (int x = 0; x < b.Width; x++) { int g = (line[x * 3] * 29 + line[x * 3 + 1] * 150 + line[x * 3 + 2] * 77) >> 8; grey[y * b.Width + x] = (byte)g; count[g]++; }
+   }
+  } finally { image.UnlockBits(data); }
+  double sum = 0, low = 0, best = -1; int n = 0, cut = 127, dark = 0; for (int g = 0; g < 256; g++) sum += (double)g * count[g];
+  for (int g = 0; g < 255; g++) {
+   n += count[g]; low += (double)g * count[g]; if (n == 0 || n == grey.Length) continue;
+   double d = low / n - (sum - low) / (grey.Length - n), v = (double)n * (grey.Length - n) * d * d; if (v > best) { best = v; cut = g; dark = n; }
+  }
+  bool light = dark * 2 > grey.Length; var o = new Bitmap(b.Width + InkEdge * 2, b.Height + InkEdge * 2, PixelFormat.Format24bppRgb);
+  using (var g = Graphics.FromImage(o)) g.Clear(Color.White);
+  for (int y = 0; y < b.Height; y++) for (int x = 0; x < b.Width; x++) if ((grey[y * b.Width + x] > cut) == light) o.SetPixel(x + InkEdge, y + InkEdge, Color.Black);
+  return o;
+ }
+ /* GalWindowBridge --picture-choices <picture> x,y,w,h;... <canvas w>x<h> */
+ public static string PictureFile(string file, string boxList, string canvas) {
+  var locator = new PageLocator(m => { }); try { locator.Engine = OcrEngine.TryCreateFromLanguage(new Language("ja")); } catch { } if (locator.Engine == null) return "no Japanese OCR";
+  var boxes = new List<Rectangle>(); foreach (var one in boxList.Split(';')) { var v = Array.ConvertAll(one.Split(','), Int32.Parse); boxes.Add(new Rectangle(v[0], v[1], v[2], v[3])); }
+  var size = Array.ConvertAll(canvas.Split('x'), Int32.Parse);
+  using (var src = new Bitmap(file)) using (var image = new Bitmap(src.Width, src.Height, PixelFormat.Format24bppRgb)) {
+   using (var g = Graphics.FromImage(image)) g.DrawImage(src, 0, 0, src.Width, src.Height);
+   return new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(locator.ReadPictures(image, boxes, size[0], size[1]));
+  }
+ }
+
  bool LocateChoices(IntPtr target, List<string> options, int serial, bool loose = false) {
   if (!EngineTried) { EngineTried = true; try { Engine = OcrEngine.TryCreateFromLanguage(new Language("ja")); } catch { Engine = null; } }
   if (Engine == null) { Emit(new { type = "hookChoiceBoxes", serial = serial, items = new object[0], missed = options.ToArray(), rows = new string[0], status = "no Japanese OCR" }); return false; }

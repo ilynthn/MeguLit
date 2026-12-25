@@ -113,6 +113,16 @@ int main(){
   Logs.clear();Chain m;for(int i=0;i<20;i++)m.Add(0x82a0,i%18*34,i/18*45,68,51);m.Type();
   Check(Logs.size()==2&&Count("650,520,34 text=")==1&&Count("pen=684,520,34;718,520,34;140,565,34;174,565,34 text=")==1&&!Count(",68"),"the last character of a record, a row and a message is as wide as the others");m.Free();
   Logs.clear();Chain n;n.Add(0x82a2,0,0,68,51);n.Type();Check(Count("pen=140,520,34 text=")==1,"so is a message of one character");n.Free();}
+ {// the 2015 build's pictures are 42 tall for a font of 28, the character at the top: its height is the font's, its place and step stay.
+  // Every other build is told as before, whatever its pictures are like
+  auto say=[](bool tops,bool edge){Logs.clear();Chain m;m.Add(0x8df7,0,0,42,42);m.Add(0x82cc,28,0,42,42);m.Add(0x8142,0,42,42,42);
+   for(int i=0;i<m.count;i++){memset(Pixels[i],0,42*42*4);for(int y=1;y<29;y++)for(int x=1;x<29;x++){const bool core=y>3&&y<26&&x>3&&x<26;if(!core&&!edge)continue;unsigned char *c=Pixels[i]+(y*42+x)*4;c[0]=c[1]=c[2]=core?255:16;c[3]=255;}}
+   std::vector<BgiBody::Cell> cells;cells.swap(BgiBody::Open);BgiBody::Tops=tops;BgiBody::Hidden=true;BgiBody::OpenColor=0xffffffffu;BgiBody::Say(cells,90,586,1280,720);
+   BgiBody::Tops=false;m.Free();return Logs.size()==1?Logs[0].substr(Logs[0].find("size="),Logs[0].find(" text=")-Logs[0].find("size=")):std::string();};
+  const std::string pens=" pen=90,586,28;118,586,28;90,628,28";
+  Check(say(true,true)=="size=30 color=ffffffff edge=101010"+pens,"the 2015 build: as tall as its font and outline, on the same places");
+  Check(say(true,false)=="size=28 color=ffffffff"+pens,"without an outline: as tall as its font");
+  Check(say(false,true)=="size=42 color=ffffffff edge=101010"+pens,"another build with such pictures is told as before");BgiBody::Steps.clear();}
  {// a build without a text hook: the message goes to the host as the layer's own stream, hidden or not
   static std::vector<std::string> Heard;BgiBody::Voice=[](const char *s){Heard.push_back(s);};
   {Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type();m.Free();}InterlockedExchange(&BgiBody::Hide,0);{Chain m;m.Add(0x82a2,0,0);m.Type();m.Free();}InterlockedExchange(&BgiBody::Hide,1);
@@ -171,17 +181,17 @@ int main(){
   Check(!off&&BgiBody::Keeps(),"while the hide stands aside for the skip key a blank answer is not written either");
   {Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);m.Type();Check(NoneHidden()&&Count("shown=")==1&&!Count("body=")&&Count("pen=140,520,24")==1,"the message the game draws then is said with its place, as the game's own");m.Free();}
   EngineBody::AskedMask((const unsigned char *)L"\xfeff#cfg roles=0\r\n",24);Check(!BgiBody::Keeps(),"without the layer it is");BgiBody::Hide=was;}
- Check(BgiBody::Keeps()&&BgiBody::Blank("\x81\x40\r\n ")&&BgiBody::Blank("")&&!BgiBody::Blank("\x82\xa0"),"a blank answer is told from a text");
+ Check(BgiBody::Keeps()&&BgiBody::Blank("\x81\x40\r\n ")&&BgiBody::Blank("")&&BgiBody::Blank("\x05\x81\x40\x81\x40")&&!BgiBody::Blank("\x05\x82\xa0")&&!BgiBody::Blank("\x82\xa0"),"a blank answer is told from a text");
  {unsigned char none[0x400];memset(none,0x90,sizeof none);BgiBodySig::Hit h;Check(!BgiBodySig::Find(none,sizeof none,&h),"no typewriter in the code: nothing is found");}
  {// the real bytes of 素晴らしき日々 HD, each piece at its own address
   const unsigned base=0x431000;std::vector<unsigned char> code(0x19000,0xcc);
   for(auto &p:Subahibi)for(size_t i=0;p.hex[2*i];i++){unsigned v=0;sscanf_s(p.hex+2*i,"%2x",&v);code[p.va-base+i]=(unsigned char)v;}
-  BgiBodySig::Hit h;Check(BgiBodySig::Find(code.data(),code.size(),&h)&&h.draw+base==0x431b60&&h.layer==0x194&&h.display==0x5722bc&&h.clears==1&&h.update+base==0x4495e0&&h.plane==0x1c&&h.clear[0]+base==0x431f63&&h.calls>=2&&code[h.call[0]]==0xe8&&code[h.call[1]]==0xe8,"the message window of a real build is found where the reference finds it");
+  BgiBodySig::Hit h;Check(BgiBodySig::Find(code.data(),code.size(),&h)&&!BgiBodySig::ColorInEcx(&code[h.clear[0]])&&h.draw+base==0x431b60&&h.layer==0x194&&h.display==0x5722bc&&h.clears==1&&h.update+base==0x4495e0&&h.plane==0x1c&&h.clear[0]+base==0x431f63&&h.calls>=2&&code[h.call[0]]==0xe8&&code[h.call[1]]==0xe8,"the message window of a real build is found where the reference finds it");
   code[0x431b60-base]=0x90;Check(!BgiBodySig::Find(code.data(),code.size(),&h),"a call that goes to no function is not it");}
  {// サクラノ詩 (2015): the layer is emptied with the colour in ecx
   const unsigned base=0x429000;std::vector<unsigned char> code(0x19000,0xcc);
   for(auto &p:Sakuranouta)for(size_t i=0;p.hex[2*i];i++){unsigned v=0;sscanf_s(p.hex+2*i,"%2x",&v);code[p.va-base+i]=(unsigned char)v;}
-  BgiBodySig::Hit h;Check(BgiBodySig::Find(code.data(),code.size(),&h)&&h.draw+base==0x429c80&&h.layer==0x184&&h.display==0x55149c&&h.clears==1&&h.update+base==0x441750&&h.plane==0x1c&&h.clear[0]+base==0x42a083&&h.calls==8,"the 2015 build: its message window and the place that empties the page");
+  BgiBodySig::Hit h;Check(BgiBodySig::Find(code.data(),code.size(),&h)&&BgiBodySig::ColorInEcx(&code[h.clear[0]])&&h.draw+base==0x429c80&&h.layer==0x184&&h.display==0x55149c&&h.clears==1&&h.update+base==0x441750&&h.plane==0x1c&&h.clear[0]+base==0x42a083&&h.calls==8,"the 2015 build: its message window and the place that empties the page");
   BgiBody::Text=(std::uintptr_t)code.data();BgiBody::Sig=h;Check(BgiBody::ComposeAt()==(std::uintptr_t)code.data()+0x42b0c0-base,"and what puts the window's picture together after it");}
  MH_DisableHook(MH_ALL_HOOKS);MH_Uninitialize();
  printf("BGI body: %d checks, %d failures\n",Checks,Failures);return Failures;

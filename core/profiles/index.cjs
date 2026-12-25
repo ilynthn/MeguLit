@@ -19,7 +19,7 @@ const ALIASES={'bgi':'bgi','ethornell':'bgi','bgi/ethornell':'bgi','yuris':'yuri
 /* 2026-12-10 seed engine folders the adapter names apart from the library's engine names (tools/megulit-adapter/engines.cjs ALIAS):
    The Seed/nitropak/ is the library's "Nitroplus (NPA)" */
 ALIASES.nitropak='nitroplus';
-Object.assign(ALIASES,{wolf:'wolf',wolfrpg:'wolf',wolfrpgeditor:'wolf',dxlib:'dxlib',ddsystem:'ddsystem',bootup:'ddsystem',lightvn:'lightvn','light.vn':'lightvn',horkeye:'horkeye',med:'med',luca:'luca',lucasystem:'luca',rugp:'rugp',ages:'rugp',gdi:'gdi'/* what the engine side calls a game nobody knows (native/megulithook/GdiGlyphBody.h) */,silky:'silky'/* only what the engine side says (native/megulithook/SilkyBody.h): the library's "Silky's" is a family, and its older programs stay as they are */});/* the library's names (services/original-engines/registry.cjs) */
+Object.assign(ALIASES,{wolf:'wolf',wolfrpg:'wolf',wolfrpgeditor:'wolf',dxlib:'dxlib',ddsystem:'ddsystem',bootup:'ddsystem',lightvn:'lightvn','light.vn':'lightvn',horkeye:'horkeye',med:'med',keptglyphs:'keptglyphs',luca:'luca',lucasystem:'luca',rugp:'rugp',ages:'rugp',gdi:'gdi'/* what the engine side calls a game nobody knows (native/megulithook/GdiGlyphBody.h) */,silky:'silky'/* only what the engine side says (native/megulithook/SilkyBody.h): the library's "Silky's" is a family, and its older programs stay as they are */});/* the library's names (services/original-engines/registry.cjs) */
 Object.assign(ALIASES,{rgss:'rgss',rgss1:'rgss',rgss2:'rgss',rgss3:'rgss',rgss13:'rgss',rpgmakerxp:'rgss',rpgmakervx:'rgss',rpgmakervxace:'rgss',rpgmakervxxp:'rgss'});
 /* program names many unrelated games share: they count as a weak sign only */
 const GENERIC_EXE=new Set(['game.exe','bgi.exe','siglusengine.exe','advhd.exe','malie.exe','cs2.exe','start.exe','launcher.exe','system.exe','reallive.exe','krkr.exe','krkrz.exe','tvpwin32.exe','nscripter.exe','nscr.exe','gamepro.exe','main.exe','play.exe','run.exe','setup.exe','config.exe','avg32.exe','avg3216d.exe','avg3217d.exe','sys4.exe','system4.exe','livemaker.exe','windows.exe','nw.exe','ruby.exe','soft.exe','pal.exe','renpy.exe','python.exe','cmvs32.exe','cmvs64.exe','cmvs.exe','siglusengine_steam.exe']);
@@ -237,7 +237,10 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
      without calibrate-then-hide (on a build before it, or over an engine block that says false): it hid the game from its first line,
      and still does. input.localThenHide: it was measured with it on (core/auto-profile.cjs record thenHide) */
   const hidesHere=c=>plain(c?.calibrate)&&c.calibrate.hideMethod==='hide';
-  if(advice.length&&input.localThenHide!==true&&(hidesHere(input.auto)||overAdvice('verifiedLocal')&&hidesHere(input.verifiedLocal)))s=merge(s,{placement:{calibrateThenHide:false}});
+  const hiddenHere=hidesHere(input.auto)||overAdvice('verifiedLocal')&&hidesHere(input.verifiedLocal);
+  /* the typed text of a game nobody knows is looked for in the program itself (draw.glyphWatch): not in one this PC hides already */
+  if(advice.length&&input.exe&&!hiddenHere&&(!eng||engine==='gdi'))s=merge(s,{draw:{glyphWatch:true}});
+  if(advice.length&&input.localThenHide!==true&&hiddenHere)s=merge(s,{placement:{calibrateThenHide:false}});
  if(uncalibrated&&input.advice!==false&&(!engine||engine==='unity')&&input.exe){const id=unityComponent(input.exe);if(id){s=merge(s,clone(loadEngine(id).uncalibrated));layers.push('engine-'+id+'-uncalibrated');}}
  const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
  if(family){s=merge(s,clone(family.settings));layers.push('engine-'+family.id);}

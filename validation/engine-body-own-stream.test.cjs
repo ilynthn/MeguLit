@@ -181,3 +181,26 @@ test('停在一句上慢慢读：别的流冒出来的字体名、文件名不�
  at+=26000;assert.equal(h.leaveCheck(),false);
  assert.equal(h.lastSource,'おっきした？');
 });
+/* 2026-12-25 审核：有种子（校准过）或认得引擎的游戏，一个钩子都不能多下。引擎侧看到控制行的 glyphs=1 才改游戏的导入表（GdiGlyphBody.h Step），别的情形这个词根本不出现 */
+test('取字形的钩子只给没人认得、没校准过的游戏，而且等 exe 哈希查完、确定没有种子才放行',t=>{
+ const ask=(input,settle='a'.repeat(64))=>{
+  const g=live(t,Profiles.profileFor({exe:'D:/g/old.exe',...input}),{hiding:false}),h=g.hook,run=HookNative.runOf(424243,'1');h.drawSync=()=>{};
+  h.setProfile(Profiles.profileFor({exe:'D:/g/old.exe',...input}),{exe:'D:/g/old.exe',...input},run);const line=()=>ED.krkrControlText(ED.settings(h.hookDrawProfile())).split('\r\n')[0];
+  const before=line();if(settle!==null)h.exeHashed(settle,run);return [before,line()].map(l=>/ glyphs=1( |$)/.test(l));};
+ assert.deepEqual(ask({}),[false,true],'没人认得：哈希查完才放行');
+ assert.deepEqual(ask({},''),[false,true],'哈希算不出来：也不会再有种子了');
+ for(const engine of ['bgi','kirikiri','livemaker','unity','keptglyphs'])assert.deepEqual(ask({engine}),[false,false],engine);
+ assert.deepEqual(ask({officialGame:{source:{scriptReading:true}}}),[false,false],'有差分');
+ assert.deepEqual(ask({auto:{calibrate:{hideMethod:'hide'}}}),[false,false],'这台电脑上校准过，已经在藏');
+});
+test('两层都不认引擎：先说出名字的那层接手，另一层说什么都不算',()=>{
+ for(const [first,second] of [['gdi','keptglyphs'],['keptglyphs','gdi']]){
+  const h=bridge(Profiles.profileFor({exe:'game.exe'}),{gamePid:()=>7,identity:'7|1',profileRun:'7|1',emit(){},trace(){},send(){},reapplyConfig(){},layoutNotNeeded(){}});h.profileInput={exe:'game.exe'};
+  h.learnEngine(first);B.ready(h,first);const was=JSON.stringify(h.profile);assert.equal(h.profile.engine,first);assert.match(h.profile.layers,/engine-uncalibrated-ready/);
+  h.learnEngine(second);B.ready(h,second);assert.equal(JSON.stringify(h.profile),was,second+' came after '+first);
+ }
+});
+/* 哥哥と一緒！: the reading and the translation drawn over an option made of a picture kept the click, and the option could not be picked */
+test('LiveMaker without a seed: a press on what is drawn over an option goes to the game',()=>{
+ for(const ready of [false,true])assert.equal(Profiles.get(unseeded('livemaker',ready),'input.choicesToGame',false),true,'layout found: '+ready);
+});

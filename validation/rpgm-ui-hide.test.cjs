@@ -165,3 +165,16 @@ test('名字牌也换成 MeguLit 的字 off (no cfg.names): the name box keeps t
  r.api.config({roles:true,uiHide:true,names:true});r.tick();assert.equal(r.shows('name'),'');assert.deepEqual(r.extras().map(i=>i.text).sort(),['いいえ','はい','ハルカ']);
  r.api.config({roles:true,uiHide:true});r.tick();assert.equal(r.shows('name'),'ハルカ');assert.deepEqual(r.extras().map(i=>i.text),['はい','いいえ']);
 });
+
+/* 2026-12-25 RPG Maker MZ: a cursor move clears and redraws the whole list */
+test('the choices reach the reader together, and a cursor move that redraws the same list leaves them alone',()=>{
+ const r=rig();r.api.config({roles:true,uiHide:true,names:true});r.api.hide(true);
+ const lists=()=>r.sent.filter(m=>m.type==='textPlaceExtra').map(m=>m.items.filter(i=>i.kind==='o').map(i=>i.text).join('/'));
+ r.open();
+ assert.equal(lists().at(-1),'はい/いいえ');assert.ok(!lists().includes('はい'),'never half a list');
+ const before=r.sent.length;
+ for(const i of [1,0,1]){r.choice._index=i;r.choice.index=()=>i;r.choice.refresh();r.tick();}
+ assert.deepEqual(r.sent.slice(before).filter(m=>m.type==='textPlaceExtra'||m.type==='placeChoiceBoxes'),[],'nothing taken back, nothing put again');
+ const open=lists().length;r.choice.openness=0;r.tick();
+ assert.deepEqual(lists().slice(open),[''],'one report closes the list');
+});

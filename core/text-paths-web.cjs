@@ -207,7 +207,7 @@ const PAGE_SCRIPT=String.raw`(function(){
    /* the style the reader draws with goes in the key: a choice that only changes its colour on hover (review of #2684) is reported again */
    var key=JSON.stringify(items.map(function(it){return [it.t,it.box.map(Math.round),it.rects.map(function(q){return q.map(Math.round);}),it.hidden,it.color,it.em];})),had=S.uiKey[rs[0]];if(had===key||had===undefined&&!items.length)return;S.uiKey[rs[0]]=key;var line=++S.ui;
    if(!items.length){send({ui:true,line:line,hidden:false,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':',box:[0,0,0,0],rects:[],text:''});return;}
-   items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':'+j,box:it.box,rects:it.rects,text:it.t,em:it.em,color:it.color});});});restoreLog(keep);
+   items.forEach(function(it,j){var o={ui:true,line:line,hidden:it.hidden,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':'+j,box:it.box,rects:it.rects,text:it.t,em:it.em,color:it.color};if(items.length>1)o.of=items.length;send(o);});});restoreLog(keep);
  }catch(e){}}
  /* the last character of a typewriter changes nothing in the page: the end of typing is looked for while a sentence is still typing */
  /* 2026-12-22 the engine the page runs, said once (WebTextPath.onEngine -> HookNative.learnEngine): a game the library names no engine for */
@@ -360,17 +360,22 @@ class WebTextPath{
   const roles=cfg?.roles===true||names||choices||cfg?.rpgmBacklog===true;
   const c={roles,...(cfg?.textPath===true?{line:true}:{}),...(roles&&!cfg.roles?{uiOnly:true}:{}),...(cfg?.roles===true&&cfg?.rpgmMessageOnly===true?{windows:false}:{}),...(cfg?.tyranoBacklog===true?{log:true}:{}),
    ...(cfg?.rpgmBacklog===true?{rpgmLog:true}:{}),...(choices?{uiHide:true}:{}),...(names?{names:true}:{}),...(cfg?.webMarkStays===true?{stay:true}:{}),...(cfg?.webRehide===true?{rehide:true}:{}),...(cfg?.webLook===true?{look:true}:{}),...(cfg?.rpgmUiSize===true?{uiSize:true}:{})};
-  if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;for(const p of this.pages.values())await this.sync(p);}
+  if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;await this.tell();}
  async hide(on){this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('web')){this.on=false;this.onStatus('web invisible drawing off for this game (crash canary)');}
-  for(const c of this.pages.values())await this.sync(c);}
- async want(text){this.wanted=String(text||'');for(const c of this.pages.values())await this.sync(c);}
+  await this.tell();}
+ async want(text){this.wanted=String(text||'');await this.tell();}
+ /* 2026-12-25 (RPG Maker MZ: the game was closed, and the next one started was never read) the kernel gives these orders without waiting
+    for them. The one that shows the original again goes out as the game closes: its page went away before the answer, nobody took the
+    refusal, and Node ended the whole service with it. A page that is gone has nothing left to show; evaluate() has said why already.
+    A page that is still there and refuses is the caller's to know (stop cannot claim it showed the original again). */
+ async tell(){await Promise.all([...this.pages.values()].map(c=>this.sync(c).catch(e=>{if(e?.message!=='CDP_CLOSED')throw e;})));}
  /* placement.webPageBottom (2026-12-23, 旧夜今宵譚 -Trace tag-, RPG Maker MZ on NW.js: every line stood 31 px too high, on the message
     window's upper edge). NW.js draws the title bar itself, inside its window's client area: the client was 816x655, the page
     816x624. The page's pixels start below what the browser draws, at the client's bottom. A client of another width, or one the
     page fills, is taken as it was. */
  pageTop(o){if(!this.pageAtBottom?.()||!this.client)return 0;const [cw,ch]=this.client,d=ch-o.sh;return Math.abs(cw-o.sw)<=2&&d>2&&d<ch/3?d:0;}
  wire(o){const top=this.pageTop(o),down=r=>Array.isArray(r)?[r[0],r[1]+top,r[2],r[3]]:r;
-  return formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh+top,viewport:[0,0,o.sw,o.sh+top],rects:top?o.rects.map(down):o.rects,text:o.text,em:o.em,color:o.color,look:o.look,over:o.over>0?o.over+top:0,foot:o.foot>0?o.foot+top:0,role:o.role,id:o.id,box:top&&o.box&&o.text?down(o.box):o.box,sel:o.sel});}
+  return formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh+top,viewport:[0,0,o.sw,o.sh+top],rects:top?o.rects.map(down):o.rects,text:o.text,em:o.em,color:o.color,look:o.look,over:o.over>0?o.over+top:0,foot:o.foot>0?o.foot+top:0,role:o.role,id:o.id,box:top&&o.box&&o.text?down(o.box):o.box,sel:o.sel,of:o.of});}
  /* the window's client changed: what stands on the page is told again on its new place (the page itself saw no change to report) */
  setClient(w,h){if(!(w>0&&h>0)||this.client&&this.client[0]===w&&this.client[1]===h)return;const was=this.client;
   const tops=[...this.rows.values()].map(o=>[o,this.pageTop(o)]);this.client=[w,h];if(this.stopped||!was)return;

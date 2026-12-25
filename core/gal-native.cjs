@@ -44,6 +44,13 @@ class GalNative {
     const {menuFields}=require('./menu-paragraphs.cjs');
     this.hooks.showMenuGeometry=(slot,text,geometry)=>this.send({type:'menuGeometry',slot,text,...geometry,...menuFields(this.hooks,slot,text)});
     this.hooks.locateMenu=(slot,text,column)=>this.send({type:'menuLocate',slot,text,column,...menuFields(this.hooks,slot,text)});
+    /* options that are pictures (core/engine-text-rows.cjs): their words are read off the places the engine said */
+    this.hooks.readChoicePictures=(boxes,[cw,ch])=>{
+      if(!this.state.bound||this.preferences?.choiceOverlay===false)return;
+      this.visualEvent({choiceGroup:true});
+      this.send({type:'visualPage',settled:true});
+      this.send({type:'choicePictures',boxes,cw,ch});
+    };
     this.hooks.locateChoices=(options,scriptGroup)=>{
       const identity=JSON.stringify(options);
       if(identity!==this.captureChoices){
@@ -115,6 +122,7 @@ class GalNative {
       if (message.type === 'maskFrame') { this.lastFrameId = message.id; this.onEvent(message); return; }
       // E306 OCR page locator (PageLocator.cs): sentence boxes go through the same page path as the native engines.
       if(message.type==='hookEngineLine'){this.hooks.pageLine?.(message);return;}
+      if(message.type==='hookChoiceBoxes'&&message.pictures){require('./engine-text-rows.cjs').picturesRead(this.hooks,message);return;}
       if(message.type==='hookChoiceBoxes'){this.hooks.choiceBoxes?.(message);return;}
       if(message.type==='pageLocateStatus'){this.hooks.trace?.('ocr page '+message.status);const c=GalNative.artScanCount(message.status);if(c!==undefined)this.hooks.artScanCount?.(...(c||[null]));return;}
       if(message.type==='artScreen'){this.hooks.artScreen?.(message);return;}
@@ -544,8 +552,9 @@ class GalNative {
     const skip=!!(flags.skip||flags.burst||(flags.dialogScene&&!flags.fullscreenMenu&&!pictureScene&&!this.backlogObserver?.probeWhileHidden));
     /* 2026-12-24 (素晴らしき日々: the menu, the backlog out of it, then back: the line never returned, and the game leaves its own text out).
        While the engine says the line still stands on its page (core/engine-body.cjs) a changed picture is something over it, so what the
-       player does next may bring it back: the scene probe looks after each input. Everything else stays paused as for any scene */
-    const lineStands=skip&&!flags.skip&&!flags.burst&&require('./engine-body.cjs').standing(this.hooks);
+       player does next may bring it back: the scene probe looks after each input. Everything else stays paused as for any scene.
+       2026-12-25 (KiriKiri live, the settings page): so for every engine that says when it cleared its line (core/overlay-placement.cjs enginePage) */
+    const lineStands=skip&&!flags.skip&&!flags.burst&&(require('./engine-body.cjs').standing(this.hooks)||this.placement?.enginePage?.()===true);
     const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox||flags.fullscreenMenu);
     if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||lineStands!==!!this.visualLineStands||hiddenBox!==!!this.visualHiddenBox||pictureScene!==!!this.visualPictureScene||readScene!==!!this.visualReadScene){
       this.visualPictureScene=pictureScene;
