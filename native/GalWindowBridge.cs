@@ -734,7 +734,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(!CoverEnabled)LookupOpen=false;
         Emit(new{type="cover",coverEnabled=CoverEnabled,message=CoverEnabled?"MeguLit 覆盖已显示；Alt+H 可隐藏":"MeguLit 覆盖已隐藏；Alt+H 可恢复"});
     }
-    static void MediaWork(ThreadStart work){new Thread(work){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit media"}.Start();}
+    static void MediaWork(ThreadStart work){LoopWorker.Start(work,"MeguLit media");}
     static string[] MenuParagraphs(Dictionary<string,object> message){
         object value;
         if(!message.TryGetValue("paragraphs",out value))return null;
@@ -1173,7 +1173,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         }
         bool watch=use==CaptureSchedule.Use.Marker;if(options)use=CaptureSchedule.Use.Over;
         var game=TrackedGame;int framePid=game==null?0:game.Id;long started=TrackedGameStarted;
-        new Thread(delegate(){
+        LoopWorker.Start(delegate(){
             try{schedule.Run(use,delegate{
                 using(var frame=new System.Drawing.Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
                     if(!(ScenePages?GameCapture.PageFrame(window,frame):GameCapture.ScheduledBlt(window,frame)))return false;
@@ -1205,7 +1205,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                 }
                 return true;
             },recovery,current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group,retryCurrent:!watch);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
-        }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit dialog observation"}.Start();
+        },"MeguLit dialog observation");
     }
     // 2026-12-18 (ObservationPlan.TakeBoxReturn): the captures paused by the scene probe's own text-window hide; after an input of
     // the player the probe reads the game's picture again until it sees the box back (Use.BoxReturn, never while skipping). Only
@@ -1216,7 +1216,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(!boxHidden||Interlocked.CompareExchange(ref ObservationBusy,1,0)!=0)return false;
         CaptureSchedule.FrameGroup group;
         if(!ProbeFrames.TakeBoxReturn(epoch,boxHidden,DateTime.UtcNow,out group)){Interlocked.Exchange(ref ObservationBusy,0);return false;}
-        new Thread(delegate(){
+        LoopWorker.Start(delegate(){
             try{schedule.Run(CaptureSchedule.Use.BoxReturn,delegate{
                 using(var frame=new System.Drawing.Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
                     if(!(ScenePages?GameCapture.PageFrame(window,frame):GameCapture.ScheduledBlt(window,frame)))return false;
@@ -1230,7 +1230,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                 }
                 return true;
             },current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
-        }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit box return"}.Start();
+        },"MeguLit box return");
         return true;
     }
     // 2026-12-18 cover mode: the game's text under the frame (CoverTextWatch, ported from GameSentenceMiner's presence check), read
@@ -1251,7 +1251,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(part.Width<8||part.Height<8){Interlocked.Exchange(ref ObservationBusy,0);return;}
         if(CoverFrames==null||CoverFrames.Epoch!=epoch)CoverFrames=new CaptureSchedule.FrameGroup(epoch,int.MaxValue);
         var group=CoverFrames;
-        new Thread(delegate(){
+        LoopWorker.Start(delegate(){
             try{schedule.Run(CaptureSchedule.Use.Presence,delegate{
                 using(var picture=new System.Drawing.Bitmap(part.Width,part.Height,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
                     if(!GameCapture.Part(window,picture,part,width,height,2))return false;
@@ -1259,7 +1259,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                 }
                 return true;
             },current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
-        }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit cover text"}.Start();
+        },"MeguLit cover text");
     }
     static void MarkerTick(int width,int height,bool visible,int dx,int dy){
         using(var frame=Interlocked.Exchange(ref MarkerObservation,null)){

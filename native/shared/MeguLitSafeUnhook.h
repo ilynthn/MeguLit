@@ -332,13 +332,12 @@ namespace MeguLitUnhook
 		ReleaseSRWLockShared(&KeptLock());
 		return found;
 	}
-	/* Before hooking a target again: frees a kept hook on it if no thread is inside now. True when target has no kept
-	   hook left (MH_CreateHook can go ahead). */
-	inline bool RetryKept(void *target, DWORD timeoutMs = 2000)
+	/* Takes target's kept hook out of the table: whoever calls this frees it, uses it again (its trampoline and its detour are
+	   whole, only the jump at target is off) or puts it back with KeepAgain. False: target has none. */
+	inline bool TakeKept(void *target, Kept &k)
 	{
 		AcquireSRWLockExclusive(&KeptLock());
 		Kept *t = KeptTable();
-		Kept k = {};
 		bool found = false;
 		for (LONG i = 0; i < KeptCount(); i++)
 			if (t[i].target == target)
@@ -350,13 +349,10 @@ namespace MeguLitUnhook
 				break;
 			}
 		ReleaseSRWLockExclusive(&KeptLock());
-		if (!found)
-			return true;
-		if (WaitQuiet(k.spans, k.nspans, k.counts, k.ncounts, timeoutMs))
-		{
-			MH_RemoveHook(target);
-			return true;
-		}
+		return found;
+	}
+	inline void KeepAgain(const Kept &k)
+	{
 		AcquireSRWLockExclusive(&KeptLock());
 		if (KeptCount() < MaxKept)
 		{
@@ -364,6 +360,20 @@ namespace MeguLitUnhook
 			KeptCount() = KeptCount() + 1;
 		}
 		ReleaseSRWLockExclusive(&KeptLock());
+	}
+	/* Before hooking a target again: frees a kept hook on it if no thread is inside now. True when target has no kept
+	   hook left (MH_CreateHook can go ahead). */
+	inline bool RetryKept(void *target, DWORD timeoutMs = 2000)
+	{
+		Kept k = {};
+		if (!TakeKept(target, k))
+			return true;
+		if (WaitQuiet(k.spans, k.nspans, k.counts, k.ncounts, timeoutMs))
+		{
+			MH_RemoveHook(target);
+			return true;
+		}
+		KeepAgain(k);
 		return false;
 	}
 	/* spans of every kept hook (for a whole-DLL check before unloading); returns how many were written */

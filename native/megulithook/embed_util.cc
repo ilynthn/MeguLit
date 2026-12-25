@@ -112,6 +112,24 @@ bool ReplaceFunction(PVOID oldf, PVOID newf, PVOID *pOrigin)
   if (!pOrigin)
     pOrigin = &oldx;
   RemoveHook((uintptr_t)oldf);
+  MeguLitUnhook::Kept kept = {};
+  if (MeguLitUnhook::TakeKept(oldf, kept))
+  {
+    /* the same replacement, taken out under a thread that may still return into it: it is whole and only switched off (texthook.cc ReuseKept) */
+    if (kept.nspans > 1 && kept.spans[1].lo == (uintptr_t)newf)
+    {
+      *pOrigin = (PVOID)kept.spans[0].lo;
+      if (MH_OK != MH_EnableHook(oldf))
+      {
+        MeguLitUnhook::KeepAgain(kept);
+        return false;
+      }
+      std::lock_guard _(replacedLock);
+      replacedHooks[oldf] = {*pOrigin, newf};
+      return true;
+    }
+    MeguLitUnhook::KeepAgain(kept);
+  }
   MeguLitUnhook::RetryKept(oldf);
   MH_STATUS created = MH_CreateHook(oldf, newf, pOrigin);
   if (MH_OK == created)

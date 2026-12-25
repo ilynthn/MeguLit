@@ -105,7 +105,7 @@ public sealed class GameTextMask : IDisposable {
         int radius=Math.Max(5,(int)Math.Round(Radius*width/1280)),padding=Math.Max(1,(int)Math.Round(Padding*width/1280));
         bool blendBackground=Blend;var template=Cached;bool fastMask=Fast;
         Busy=true;Started=DateTime.UtcNow;Next=DateTime.UtcNow.AddMilliseconds((DateTime.UtcNow-SourceChanged).TotalSeconds<2?160:900);
-        new System.Threading.Thread(delegate(){
+        LoopWorker.Start(delegate(){
             Frame result=new Frame{Generation=generation,Width=width,Height=height,Region=region};
             try{
                 using(Bitmap capture=Capture(target,width,height,region)){
@@ -124,7 +124,7 @@ public sealed class GameTextMask : IDisposable {
                 }
             }catch(OperationCanceledException){result.Skipped=true;}catch(Exception error){result.Message=error is InvalidOperationException?error.Message:"局部遮字无法读取此游戏画面；原文未被隐藏，可关闭或调整扫描范围";}
             lock(Frames){if(Disposed)result.Dispose();else Frames.Enqueue(result);}
-        }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
+        });
         return changed;
     }
     public static Rectangle ScanRegion(int width,int height,double x,double y,double w,double h){
@@ -463,12 +463,11 @@ public sealed class GameTextMask : IDisposable {
     bool DetectWanted(){return LayoutOn||CoverOn&&(CoverLocate||CoverInPlace);}
     bool EraseWanted(){return CoverOn&&CoverInPlace;}
     void CoverWarm(int width,int height){
-        CoverWarming=new System.Threading.Thread(delegate(){TextDetect.Warm(width,height,DetectWanted);}){IsBackground=true,Priority=System.Threading.ThreadPriority.Lowest};
-        CoverWarming.Start();
+        CoverWarming=LoopWorker.Start(delegate(){TextDetect.Warm(width,height,DetectWanted);},priority:System.Threading.ThreadPriority.Lowest);
     }
     // The text erase model (AOT) loaded and run once at each of its fixed sizes when 像游戏原框 in place is turned on, off the bridge's
     // thread, on a hardware GPU only (TextErase.Available); released when it is turned off.
-    void EraseWarm(){new System.Threading.Thread(delegate(){TextErase.Warm(EraseWanted);}){IsBackground=true,Priority=System.Threading.ThreadPriority.Lowest}.Start();}
+    void EraseWarm(){LoopWorker.Start(delegate(){TextErase.Warm(EraseWanted);},priority:System.Threading.ThreadPriority.Lowest);}
     void CoverReset(){lock(CoverPlates){CoverPlates.Clear();CoverSamples.Clear();CoverKey=null;CoverShown=null;CoverOpaqueKnown=false;}}
     // A stillness check compares consecutive captures of the same line.
     // Ordinary plates keep their one frame per page.
@@ -493,7 +492,7 @@ public sealed class GameTextMask : IDisposable {
         }
         /* locating, the reader waits on a page for the answer to its line (source): every read answers, found or not */
         object answer=new{type="coverPlate",source=source};
-        new System.Threading.Thread(delegate(){
+        LoopWorker.Start(delegate(){
             try{object output=null;using(Bitmap capture=Capture(target,width,height,region,false,CaptureSchedule.Use.Cover,frames))lock(CoverPlates){
                     if(CoverStale){CoverStale=false;CoverShown=null;}
                     if(locate){var found=CoverFind(capture,chars,source);if(epoch==CoverEpoch)CoverOut.Enqueue(found??answer);
@@ -511,7 +510,7 @@ public sealed class GameTextMask : IDisposable {
             catch(Exception error){if(epoch==CoverEpoch){CoverOut.Enqueue(new{type="coverPlate",x=box.X,y=box.Y,width=box.Width,height=box.Height,plate=false,stale=false,message=error is InvalidOperationException?error.Message:"游戏画面读取失败",source=source});
                 if(inplace)CoverOut.Enqueue(new{type="coverPlate",source=source,inplace=(object)null,reason="read failed"});}}
             finally{CoverBusy=false;}
-        }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
+        });
     }
     // 像游戏原框 in place (2026-12-18, owner: only the rows the game drew this line on, erased and filled from the picture of this
     // moment, MeguLit's line drawn on them; TextErase). On each line's read: the lines on the box (the text detection model, else
@@ -551,10 +550,10 @@ public sealed class GameTextMask : IDisposable {
         var seen=new List<Rectangle>();foreach(var r in patch.Ink)seen.Add(new Rectangle(r.X+origin.X,r.Y+origin.Y,r.Width,r.Height));coverSeen=seen;
         string plan=TextErase.Plan(patch,patch.Textured&&TextErase.Available);
         var client=CoverClient;var answer=InPlaceAnswer(patch,origin,client,source,plan,1,detectMs);
-        if(plan=="aot")new System.Threading.Thread(delegate(){
+        if(plan=="aot")LoopWorker.Start(delegate(){
             if(epoch!=CoverEpoch||source!=Source)return;
             if(TextErase.Refine(patch,px,w,h)&&epoch==CoverEpoch&&source==Source)CoverOut.Enqueue(InPlaceAnswer(patch,origin,client,source,plan,2,detectMs));
-        }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
+        });
         return answer;
     }
     static object InPlaceAnswer(TextErase.Patch patch,Point origin,Size client,string source,string plan,int stage,double detectMs){
@@ -728,7 +727,7 @@ public sealed class GameTextMask : IDisposable {
     void LayoutRead(IntPtr target,int width,int height){
         LayoutPending=false;if(width<64||height<64)return;
         string source=LayoutSource;int epoch=LayoutEpoch,chars=0;var frames=LayoutGroup(target,epoch);foreach(char c in source)if(!Char.IsWhiteSpace(c))chars++;LayoutBusy=true;
-        new System.Threading.Thread(delegate(){
+        LoopWorker.Start(delegate(){
             try{object answer=null;bool taken=false;
                 using(Bitmap capture=Capture(target,width,height,new Rectangle(0,0,width,height),false,CaptureSchedule.Use.Layout,frames)){LayoutTries=0;taken=epoch==LayoutEpoch;answer=LayoutRows(capture,source,chars,epoch);}
                 /* the next line may have come while this picture was searched: what it says about its own line holds */
@@ -737,7 +736,7 @@ public sealed class GameTextMask : IDisposable {
             catch(OperationCanceledException){if(epoch==LayoutEpoch&&source==LayoutSource){if(++LayoutTries<6){LayoutPending=true;LayoutDue=DateTime.UtcNow.AddMilliseconds(160);}else CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="no picture"});}}
             catch(Exception error){if(epoch==LayoutEpoch)CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="read failed",message=error is InvalidOperationException?error.Message:error.GetType().Name});}
             finally{LayoutBusy=false;if(!LayoutOn)LayoutEnd();}
-        }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
+        });
     }
     // a window BitBlt gives no picture of (a flip-model D3D game): GameCapture.LayoutFrame; a few pictures per line, only while calibrating
     object LayoutRows(Bitmap capture,string source,int chars,int epoch){

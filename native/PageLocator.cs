@@ -103,12 +103,12 @@ public sealed class PageLocator : IDisposable {
     MenuEpoch = epoch;
    }
    ClearArt();
-   if (art) { Target = target; Text = text; At = DateTime.UtcNow; Serial++; Art = true; if (Worker == null) { Worker = new Thread(Run) { IsBackground = true, Name = "MeguLit page locator", Priority = ThreadPriority.BelowNormal }; Worker.Start(); } Wake.Set(); return; }
+   if (art) { Target = target; Text = text; At = DateTime.UtcNow; Serial++; Art = true; if (Worker == null) Worker = LoopWorker.Start(Run, "MeguLit page locator"); Wake.Set(); return; }
    Art = false;
    // After 12 ADV lines in a row only every fourth line is read; a page found again restores every line.
    if (AdvRun >= 12 && ++Skipped % 4 != 0) return;
    Target = target; Text = text; At = DateTime.UtcNow; Serial++;
-   if (Worker == null) { Worker = new Thread(Run) { IsBackground = true, Name = "MeguLit page locator", Priority = ThreadPriority.BelowNormal }; Worker.Start(); }
+   if (Worker == null) Worker = LoopWorker.Start(Run, "MeguLit page locator");
   }
   Wake.Set();
  }
@@ -320,7 +320,7 @@ public sealed class PageLocator : IDisposable {
   int serial=Interlocked.Increment(ref ScanSerial);
   lock(Gate){ClearArt();ScanClear(!on);}
   if(!on||Disposed||target==IntPtr.Zero)return;
-  new Thread(delegate(){
+  LoopWorker.Start(delegate(){
    /* The captures share one lock: held for the picture only, not for the seconds it takes to read it. Options that came up after a click
       waited for that (素晴らしき日々, 2026-12-25: 3 to 4 s before their first picture, and more on a busy computer) */
    Bitmap page=null;int w=0,h=0;
@@ -377,7 +377,7 @@ public sealed class PageLocator : IDisposable {
      ScanReconcile(groups,foreignGroups,w,h);
     }
    }catch(Exception e){Emit(new{type="pageLocateStatus",status="art scan error "+e.Message});}
-  }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit page art"}.Start();
+  },"MeguLit page art");
  }
  /* Groups the Japanese OCR read with almost no kana (Chinese drawn by a localized build, read by the Japanese OCR as kanji
     soup or a short "kanji card") are read again with the Chinese OCR; the Chinese groups over them leave the Japanese list
@@ -777,7 +777,7 @@ public sealed class PageLocator : IDisposable {
  public void RequestPictures(IntPtr target, List<Rectangle> boxes, int cw, int ch) {
   if (target == IntPtr.Zero || boxes == null || boxes.Count == 0 || boxes.Count > 12 || cw < 64 || ch < 64) return;
   int serial = Interlocked.Increment(ref ChoiceSerial);
-  new Thread(delegate(){
+  LoopWorker.Start(delegate(){
    Thread.Sleep(350);if(serial!=ChoiceSerial||Disposed)return;
    try{CaptureSchedule.For(target).Run(CaptureSchedule.Use.Choices,delegate{
     if (!EngineTried) { EngineTried = true; try { Engine = OcrEngine.TryCreateFromLanguage(new Language("ja")); } catch { Engine = null; } }
@@ -791,7 +791,7 @@ public sealed class PageLocator : IDisposable {
     }
    },current:()=>!Disposed&&serial==ChoiceSerial,retryCurrent:true);}
    catch(Exception e){Emit(new{type="pageLocateStatus",status="choice error "+e.Message});}
-  }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit choices"}.Start();
+  },"MeguLit choices");
  }
  /* the canvas keeps its shape inside the window. The words are read as black on white: a see-through plate shows the scene behind it, which
     Windows OCR takes for letters */
@@ -999,9 +999,9 @@ public sealed class PageLocator : IDisposable {
   try { ok = schedule.Run(CaptureSchedule.Use.Choices, () => { var clock = System.Diagnostics.Stopwatch.StartNew(); bool got = Shot(target, image); Copy = clock.ElapsedMilliseconds; if (!got) throw new OperationCanceledException(); return true; }, current: () => !Disposed && serial == ChoiceSerial, group: frames, brief: true); Blind = ok ? 0 : Math.Min(Blind + 1, 20); return ok ? image : null; } finally { if (!ok) image.Dispose(); }
  }
  void Watch(int serial, IntPtr target, Action watch) {
-  new Thread(delegate(){
+  LoopWorker.Start(delegate(){
    try { watch(); } catch (OperationCanceledException) { } catch (Exception e) { Emit(new { type = "pageLocateStatus", status = "choice error " + e.Message }); }
-  }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "MeguLit choices" }.Start();
+  },"MeguLit choices");
  }
  bool Current(int serial) { return !Disposed && serial == ChoiceSerial; }
  // After a click, or with options known to come, often at first; then four times a second for as long as the player stays. With a line up
