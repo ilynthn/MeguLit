@@ -7,6 +7,9 @@ static __declspec(naked) void Count() { __asm { mov eax, [eax + 4]
   ret } }
 static __declspec(naked) void Item() { __asm { mov eax, [eax + edx * 4 + 8]
   ret } }
+static __declspec(naked) void Edge() { __asm { mov eax, [eax + 0x20]
+  mov eax, [eax + 0xc]
+  ret } }
 #define FIELD(name, at) static __declspec(naked) void name() { __asm mov eax, [eax + at] __asm ret }
 FIELD(W, 0x60) FIELD(H, 0x64) FIELD(Ink, 0x68) FIELD(Code, 0x6c) FIELD(X, 0x70) FIELD(Y, 0x74) FIELD(Opacity, 0x78)
 static std::vector<DWORD *> Seen;
@@ -65,7 +68,7 @@ int main() {
   Check(Measured({0x85, 0xf6, 0x74, 8, 0x8b, 0x46, 0x14, 0x89, 0x47, 4, 0xeb, 5, 0x33, 0xc0, 0x89, 0x47, 4, 0x83, 0x7f, 4, 0, 0x75, 9, 0x8b, 0x43, 0x10, 0x8b, 0x40, 4, 0x89, 0x47, 4,
       0x83, 0x7e, 0x28, 0, 0x7d, 0x1d, 0x8b, 0x43, 0x10, 0x8b, 0x80, 0x90, 0, 0, 0, 3, 0xc0, 1, 7, 0x83, 0x7e, 0x2c, 0, 0x7d, 0x19, 0x8b, 0x43, 0x10, 0x8b, 0x80, 0x94, 0, 0, 0, 1, 7}), "also in the build that swapped the registers");
   ListClass[2] = P(&Count); ListClass[3] = P(&Item); CanvasClass[0x34 / 4] = 0; BoxClass[0] = 0;
-  GlyphClass[0x10 / 4] = P(&W); GlyphClass[0x14 / 4] = P(&H); GlyphClass[0x30 / 4] = P(&Ink); GlyphClass[0x58 / 4] = P(&Code); GlyphClass[0x78 / 4] = P(&X); GlyphClass[0x7c / 4] = P(&Y);
+  GlyphClass[0x10 / 4] = P(&W); GlyphClass[0x14 / 4] = P(&H); GlyphClass[0x30 / 4] = P(&Ink); GlyphClass[0x38 / 4] = P(&Edge); GlyphClass[0x58 / 4] = P(&Code); GlyphClass[0x78 / 4] = P(&X); GlyphClass[0x7c / 4] = P(&Y);
   GlyphClass[OpacitySlot / 4] = P(&Opacity); GlyphClass[DrawSlot / 4] = P(&DrawStub);
   static DWORD Picture[0x20]; Picture[0] = P(CanvasClass); Picture[0x60 / 4] = 640; Picture[0x64 / 4] = 480; CanvasClass[0x34 / 4] = P(&W); CanvasClass[0x30 / 4] = P(&H); Shared[0x34 / 4] = P(Picture);
   LiveMakerBodySig::Hit &h = LiveMakerBody::Hit; h.page = P(BoxClass); h.draw = P(&DrawStub); h.paint = P(&PaintStub); h.drawSlot = DrawSlot; h.opacity = OpacitySlot; h.pages = 0xc4; h.at = 0xc8; h.clip = 0x40; h.shown = 0x30; h.parent = 0x34; h.decor = 0x20; h.ruby = 0x10; h.link = 0x28; h.linkText = 0;
@@ -102,6 +105,11 @@ int main() {
   Logs.clear(); Drawn(box); LiveMakerBody::Page.tick(GetTickCount() + 150);
   Check(Logged("body=", "size=20 color=ffff0000 pen=41,361,10;65,361,20;89,361,10"), "every letter has the size of its font, and stands on the row, not in the room for the reading");
   Check(Spoken.find('\n') == std::string::npos, "it is one row");
+  // two speakers, each with an outline of their own colour; a style that names none takes the one all characters share
+  static DWORD blue[0x10], bare[0x10]; memcpy(blue, plain, sizeof plain); memcpy(bare, plain, sizeof plain); blue[0xc / 4] = 0x8a1417; bare[0xc / 4] = (DWORD)-1; Shared[0x48 / 4] = 0x0000c0; LiveMakerBody::Hit.baseEdge = 0x48;
+  Fill(box, {0x82a0, 0x82a2, 0x82a4}, 3); for (int i = 0; i < 3; i++) box.glyph[i].at[0x20 / 4] = P(i < 2 ? blue : bare);
+  Logs.clear(); Drawn(box); LiveMakerBody::Page.tick(GetTickCount() + 150); LiveMakerBody::Hit.baseEdge = 0;
+  Check(Logged("body=", "color=ffff0000 edge=17148a pen=") && Logged("at=2", "color=ffff0000 edge=c00000 pen="), "every line is told with the outline its speaker has");
   Check(LiveMakerBody::OnScreen((const BYTE *)&box), "the box is on the screen"); box.at[0x30 / 4] = 0; Check(!LiveMakerBody::OnScreen((const BYTE *)&box), "put away it is not");
   // Alt+H after an animated picture painted the box: its line stood nowhere for 1 to 3 seconds
   Fill(box, now, now.size()); LiveMakerBody::Box = (BYTE *)&box; LiveMakerBody::Hit.invalidate = P(&Ask); Frame = CreateEventA(nullptr, FALSE, FALSE, nullptr);

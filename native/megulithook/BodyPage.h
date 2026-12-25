@@ -12,7 +12,7 @@
 #include <vector>
 #include "EngineBodyRows.h"
 namespace BodyPage {
-struct Glyph { EngineBody::Cell at; long size; unsigned rgb; };
+struct Glyph { EngineBody::Cell at; long size; unsigned rgb; unsigned edge = EngineBody::NoColor; }; // edge: the colour of its outline
 struct Reading { size_t at, n; std::string text; };
 struct Frame {
   std::vector<Glyph> glyphs; std::vector<Reading> readings;
@@ -81,12 +81,12 @@ struct Page {
     if (found) { leave(); put = last; away = true; }
     return log = found;
   }
-  // one record has one size and one colour
+  // one record has one size, one colour and one outline
   void say(const char *kind, size_t from, size_t to, size_t at) const {
     std::vector<EngineBody::Cell> cells; for (size_t i = from; i < to; i++) cells.push_back(page.glyphs[i].at);
     for (size_t a = at; a < to;) {
-      size_t b = a + 1; while (b < to && page.glyphs[b].size == page.glyphs[a].size && page.glyphs[b].rgb == page.glyphs[a].rgb) b++;
-      EngineBody::Say(engine, kind, serial, cells, a - from, page.width, page.height, page.glyphs[a].size, page.glyphs[a].rgb, b - from);
+      size_t b = a + 1; while (b < to && page.glyphs[b].size == page.glyphs[a].size && page.glyphs[b].rgb == page.glyphs[a].rgb && page.glyphs[b].edge == page.glyphs[a].edge) b++;
+      EngineBody::Say(engine, kind, serial, cells, a - from, page.width, page.height, page.glyphs[a].size, page.glyphs[a].rgb, b - from, page.glyphs[a].edge);
       a = b;
     }
   }
