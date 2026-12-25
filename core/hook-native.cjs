@@ -865,7 +865,9 @@ class HookNative{
   const left=Profiles.get(this.profile,'page.rowsAsTyped',false)===true,own=left&&rec.engine!=='gpu';
   /* also for the GPU layer: it hides the line it learned the page from, and that line came while the game drew its own */
   if(left&&this.state?.hookGameDraws===true&&!(this.layoutLearn&&rec.engine==='gpu'&&[...rec.text].length<GPU_TELLS)&&require('./engine-body.cjs').lets(this,rec.text))this.layoutHold(false);
-  if(own||Profiles.get(this.profile,'page.lineAhead',false)===true)this.emit({type:'hookPageLine'});
+  /* 2026-12-25 (Fate/stay night, at every page turn): the GPU layer has the new line on the game's page, and the reader still waited 150 ms and a
+     tick for the text window that line stands in. Said after the record itself: the reader's page is the new one by the time it shows */
+  if(own||Profiles.get(this.profile,'page.lineAhead',false)===true||rec.engine==='gpu'&&rec.old!==true&&this.gpuLineStands())this.emit({type:'hookPageLine'});
  }
  /* the line the engine says is on its page, until it says that line was cleared (page.reportClear) */
  pageStands(rec){
