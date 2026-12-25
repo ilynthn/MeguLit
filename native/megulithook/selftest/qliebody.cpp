@@ -111,5 +111,17 @@ int main(int argc, char **argv) {
   frame(); Hide = 0; frame(); Check(Seen == 2 && Logged("cleared="), "the hide goes off: the same line is back in the next frame, none of its letters missing");
   Hide = 1; frame(); Logs.clear(); Call((void *)FakeClear, line); frame(); Check(Logged("cleared="), "the message is emptied: the reader's line goes too");
   Write(&a, 0, 10, 24, L"\xe000"); frame(); Check(Seen == 2, "a letter the reader does not have: the message stays the game's");
+  // a load: the message comes back whole, nothing is typed, in an object of its own
+  const wchar_t *more = L"\x68ee\x306f\x6697\x304b\x3063\x305f\x306d\x3002"; Call((void *)FakeClear, line); line[8] = 1; for (int i = 0; i < 8; i++) { const wchar_t c[2] = {more[i], 0}; Write(&a, i * 26, 10, 24, c); frame(); }
+  line[8] = 0; Logs.clear(); frame(); Tick(GetTickCount()); Check(Logged("learned v=1 at=250,600,24,1280,720"), "two sentences typed from one place: that is where they begin");
+  static BYTE fresh[64], c, menu[64], d; *(BYTE **)fresh = &c; *(BYTE **)menu = &d; auto loaded = [&](bool old) { Seen = 0; if (old) Lay(&a); Lay(&b); Lay(&c); Lay(&d); };
+  Call((void *)FakeClear, fresh); Write(&c, 0, 10, 24, text); Call((void *)FakeClear, menu); Write(&d, 0, 90, 24, text);
+  for (int i = 0; i < 3; i++) { loaded(true); Sleep(20); } Check(Seen == 3, "the dialogue is still there: another message at its place is not taken for it");
+  Logs.clear(); loaded(false); Sleep(20); loaded(false); Sleep(20); loaded(false); Check(Seen == 2, "the dialogue is gone and this one begins where sentences do: it is the dialogue, a message elsewhere is not");
+  Sleep(100); loaded(false); Tick(GetTickCount()); Check(Logged("body=", "pen=250,600,24"), "and it is said");
+  // the next start of the game: the loaded message is the first one of all
+  Page.gone(); Boxes = {}; All.clear(); Starts.clear(); Given.clear(); Knows = 0; Remembered = [] { return std::string("v=1 at=250,600,24,1280,720 "); };
+  Call((void *)FakeClear, fresh); Write(&c, 0, 10, 24, text); Call((void *)FakeClear, menu); Write(&d, 0, 90, 24, text); loaded(false); Check(Seen == 3, "nothing is known of an earlier start: the game draws it");
+  Recollect(); Logs.clear(); loaded(false); Check(Seen == 2, "what an earlier start knew names the loaded message at once"); Sleep(100); loaded(false); Tick(GetTickCount()); Check(Logged("body=", "pen=250,600,24"), "with its places");
   return Result();
 }

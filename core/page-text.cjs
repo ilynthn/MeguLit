@@ -60,7 +60,7 @@ class PageText {
       /* one earlier line alone again: the current line is another one, and it was shown only a moment ago */
       /* (only the line just before: a game started again from the title shows its first lines again, and they are read) */
       if (lastPart === this.recent.length - 2 && k.length >= 6 && now - this.recent[lastPart].at < REDRAW_MS &&
-          !confirmedAdvance?.()) return { drop: 'earlier line drawn again' };
+          !confirmedAdvance?.()) return { drop: 'earlier line drawn again', earlier: true };
       return { text: raw };
     }
     /* the page so far, then the new part: a page of at least one whole earlier line of some length */
@@ -86,6 +86,8 @@ class PageText {
     if (unfinished(before)) return null;
     return { text: before + t.replace(/^[\s　]+/, ''), continues: before.length };
   }
+  /* the line shown last was no line of the game's text box (read off a picture that has left the screen): when it comes, it is new */
+  forget(text) { if (this.recent.at(-1)?.key === key(text)) this.recent.pop(); this.display = ''; }
   /* a line was shown: `part` is what the stream added, `shown` the whole text the reader shows */
   shown(part, shown, now = Date.now()) {
     const k = key(part);

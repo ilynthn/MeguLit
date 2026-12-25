@@ -9,6 +9,9 @@
 // the same frame: everything else that went into the bitmap (faces, icons, the name row, the rows of a choice) stays. The bitmap with
 // the text is kept beside it and comes back the frame the hide ends or the pipe to MeguLit breaks. Characters added to a hidden page
 // are shown by the game until the page stands again.
+// VX and Ace type a message character by character. Where the whole message is known ($game_message.texts, no control code that moves
+// or stops the text), its first character says where all of it goes: the page is told and hidden in that frame, and every character the
+// game draws is held against it. One that comes elsewhere ends that: the page is the game's again until it stands.
 // Told through the pipe \\.\pipe\MeguLitRgss-<pid> (native/HookBridge.cs PagePipe); hidden while the event Local\MeguLitRgssHide-<pid> is set.
 //   ToMe_CHARS engine=rgss line=<page> hidden=<0|1> ... text=<rows separated by \x1f>     (no characters: the page is gone)
 //   ToMe_CHARS engine=rgss ... role=choice id=W<window>:<row> box=... sel=...              never hidden
@@ -139,6 +142,7 @@ module ::MeguLitRgssLines
    drop(p)
    p[:glyphs]=[]; p[:rows]=[]; p[:line]=(@line+=1); p[:stands]=0; p[:quiet]=0
    p[:begun]=false; p[:bad]=false; p[:named]=nil; p[:who]=nil; p[:first]=p[:last]=nil
+   p[:plan]=nil; p[:marks]=0
   end
   def drop(p)
    [p[:clean],p[:full]].each{|b| b.dispose if b && !b.disposed?}
@@ -193,6 +197,7 @@ module ::MeguLitRgssLines
    if choice
     p[:rows]+=list; p[:rows_told]=nil
    else
+    plan(p,list[0],box) if p[:glyphs].empty? && list.size==1 && (align || 0)==0
     add(p,list)
    end
   rescue StandardError
@@ -218,16 +223,43 @@ R"RGSS(
    end
    list
   end
+  # The message as its window will type it, one code for each character and 10 between rows; [] when that is not certain
+  def typed
+   return [] unless defined?($game_message) && $game_message.respond_to?(:texts)
+   t=$game_message.texts
+   t=t[0,$game_message.choice_start] if $game_message.respond_to?(:choice_start) && $game_message.choice_max.to_i>0
+   t=t.join("\n").gsub(/\\[Vv]\[(\d+)\]/){$game_variables[$1.to_i].to_s}
+   t=t.gsub(/\\[Nn]\[(\d+)\]/){$game_actors[$1.to_i].name}.gsub(/\\(?:[Cc]\[\d+\]|[.|<>^$])/,'')
+   t.index("\\") ? [] : t.unpack('U*')
+  end
+  def plan(p,g,box)
+   return unless hiding?
+   codes=watch{typed} || []; return if codes[0]!=g[:code]
+   x,y=box; list=[]
+   codes.each do |c|
+    if c==10 then x=box[0]; y+=box[3]; next end
+    m=c<32 || y+box[3]>p[:bmp].height ? nil : measure(p[:bmp],[x,y,9999,box[3]],[c].pack('U'),0)[0]
+    return unless m
+    m[:plan]=true; list << m; x+=m[:w]
+   end
+   p[:glyphs]=list; p[:stands]=list.size; p[:plan]=true
+  end
+  def unplan(p)
+   show(p); gone(p); p[:line]=(@line+=1) # what was told of this line was not so
+   p[:glyphs].delete_if{|g| g[:plan]}; p[:stands]=0; p[:plan]=nil
+  end
   # The same characters a pixel or two aside are the shadow or the outline a script draws under its text
   def add(p,list)
    list.each do |g|
     i=nil
     p[:glyphs].each_with_index{|o,k| i=k if o[:code]==g[:code] && (o[:x]-g[:x]).abs<=3 && (o[:top]-g[:top]).abs<=3 && g[:w]>6}
-    if i then p[:glyphs][i]=g else p[:glyphs] << g end
+    unplan(p) if !i && p[:plan]
+    if i && p[:plan] then p[:glyphs][i].delete(:plan); p[:glyphs][i][:color]=g[:color]
+    elsif i then p[:glyphs][i]=g else p[:glyphs] << g end
    end
    return if list.empty?
    raise 'page too long' if p[:glyphs].size>900
-   p[:quiet]=0; p[:last]=@frame; p[:first]||=@frame
+   p[:quiet]=0; p[:marks]+=1; p[:last]=@frame; p[:first]||=@frame
   end
   # The rows of an open choice inside the message window: XP and VX say them as row numbers
   def choice_row?(middle)
@@ -261,10 +293,12 @@ R"RGSS(
    return gone(p) if p[:glyphs].empty? || !seen
    # a story window is told and stays the game's: its text may scroll, and nothing of it was kept from before its first character
    if p[:kind]==:story then p[:stands]=p[:glyphs].size if stands?(p) || said_all?(p); tell(p,false) if p[:stands]>0; return end
+   # the window waits and part of the message never came
+   unplan(p) if p[:plan] && (w.respond_to?(:pause) && w.pause || p[:quiet]>=QUIET*2) && p[:glyphs].find{|g| g[:plan]}
    p[:stands]=p[:glyphs].size if stands?(p)
    return if p[:stands]==0
    whole=p[:stands]==p[:glyphs].size
-   name_row(p) if whole
+   return if whole && name_row(p)==:wait
    hide=want && (whole || p[:full] ? true : false)
    hide(p) if tell(p,hide) && hide && whole
   end
@@ -282,9 +316,9 @@ R"RGSS(
    v=w.viewport; !v || !v.disposed? && v.visible
   end
   def hide(p)
-   return if p[:full] && p[:hid]==p[:glyphs].size
+   now=[p[:marks],p[:glyphs].size]; return if p[:full] && p[:hid]==now
    p[:full]||=copy(p[:bmp])
-   put(p[:bmp],p[:clean]); p[:hid]=p[:glyphs].size
+   put(p[:bmp],p[:clean]); p[:hid]=now
   end
   def show(p)
    return unless p[:full]
@@ -304,6 +338,7 @@ R"RGSS(
    bracket=a[0]==0x3010 && a[-1]==0x3011
    short=a.size<=12 && [0x300c,0x300e,0xff08].include?(b) && (a & [0x3001,0x3002,0xff01,0xff1f,0x2026,0x300c,0x300d,0x300e,0x300f]).empty?
    return unless bracket || short
+   return :wait if r[0].find{|g| g[:plan]} # its picture is kept, so it has to be there
    p[:named]=r[0]; p[:who]=(bracket ? r[0][1..-2] : r[0]).map{|g| g[:ch]}.join
    top=r[0].map{|g| g[:y]}.min; band(p[:clean],p[:bmp],top,r[0].map{|g| g[:y]+g[:h]}.max-top)
   end

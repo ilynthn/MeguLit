@@ -35,10 +35,11 @@ async function record(t,{profile,typewriter,before,steps,run=900}){
   for(const [ms,m] of before){await wait(ms);send(m);}await wait(1500);
   const scale=devicePixelRatio||1,inside=r=>{for(const [x,y] of [[.5,.5],[.15,.5],[.85,.5],[.5,.2],[.5,.8]])if(!shape.some(s=>{const px=(r.left+r.width*x)*scale,py=(r.top+r.height*y)*scale;return px>=s.x&&px<s.x+s.width&&py>=s.y&&py<s.y+s.height;}))return false;return true;};
   const painted=n=>n.checkVisibility({opacityProperty:true,visibilityProperty:true})&&(()=>{const r=n.getBoundingClientRect();return r.width>0&&r.height>0&&inside(r);})();
-  const look=()=>{const chars=[],ruby=[];
+  const look=()=>{const chars=[],ruby=[],cut=[];/* shown by the page, outside the window's shape: half of it is missing */
+   for(const c of document.querySelectorAll('.sentence-window .sentence-text:not(.megulit-old-line) .char-token'))if(c.textContent.trim()&&c.checkVisibility({opacityProperty:true,visibilityProperty:true})&&!painted(c))cut.push(c.textContent);
    for(const c of document.querySelectorAll('.sentence-window .sentence-text .char-token'))if(c.textContent.trim()&&painted(c)){const r=c.getBoundingClientRect();chars.push([Math.round(r.left),Math.round(r.top),c.textContent].join());}
    for(const c of document.querySelectorAll('.sentence-window .megulit-ruby-base[data-megulit-reading]'))if([...c.querySelectorAll('.char-token')].every(painted)){const r=c.getBoundingClientRect();ruby.push([Math.round(r.left),Math.round(r.top),c.dataset.megulitReading].join());}
-   const tr=[...document.querySelectorAll('.sentence-window .megulit-cn-output')].filter(painted).map(n=>n.textContent.trim()).join('');return {chars:[...new Set(chars)],ruby:[...new Set(ruby)],tr};};
+   const tr=[...document.querySelectorAll('.sentence-window .megulit-cn-output')].filter(painted).map(n=>n.textContent.trim()).join('');return {chars:[...new Set(chars)],ruby:[...new Set(ruby)],cut:cut.join(''),tr};};
   const frames=[{t:-1,...look()}],t0=window.__t0=performance.now();window.__shapes=[];let on=true;
   (function frame(){requestAnimationFrame(()=>{frames.push({t:Math.round(performance.now()-t0),...look()});if(on)frame();});})();
   for(const [ms,m] of steps)setTimeout(()=>send(m),ms);
@@ -163,4 +164,24 @@ for(const typewriter of [true,false])test(`页面空了一阵才来新句，文�
  let most=0;for(const f of after){assert.ok(f.chars.length>=most,f.t+' 毫秒少了字 '+say);most=f.chars.length;}
  if(typewriter)assert.ok(first.chars.length<=3,'一个一个出，不是整句跳出来 '+say);
  assert.equal(most,[...FOUR].length,say);assert.equal(after.at(-1).ruby.length,3,'注音都在 '+say);
+});
+
+/* 2026-12-25, page turns in the cloud runs (cmvs, Artemis: 70 to 90 ms): the game clears its page and has written the next sentence at once, its text comes 40 ms
+   later. The old sentence waits for it, but the new one took the page over with all its characters still invisible, for a step of the typewriter and a frame */
+for(const typewriter of [true,false])test(`换到下一句的那一帧就有新句的字（打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
+ const own=(...lines)=>({...page(...lines),ownRows:false});
+ const r=await record(t,{profile:Profiles.profileFor({engine:'majiro',exe:'game.exe'}),typewriter,before:ALONE,steps:[PRESS,[50,gone('g:2',TWO)],[51,own()],[54,line('g:7',FOUR,200)],[55,own(row('g:7',FOUR,200))],[99,source(FOUR,9)]],run:900});if(!r)return;
+ const say=summary(r.frames),after=r.frames.filter(f=>f.t>=0);
+ assert.deepEqual(after.filter(f=>!f.chars.length).map(f=>f.t),[],'有一帧是空的 '+say);
+ assert.equal(after.at(-1).chars.length,[...FOUR].length,say);
+ if(typewriter)assert.ok(after.some(f=>f.chars.length===1),'还是一个一个出 '+say);
+});
+/* 2026-12-25 (RealLive, cloud run: 「いってらっしゃい」 stands after its speaker's name, the next sentence has none and begins two characters further
+   left): the first character was painted where the window was not open yet, and only its right edge showed for 0.1 s */
+for(const [what,late] of [['文字先到',[[60,source(FOUR,3)],[75,1]]],['位置先到',[[60,1],[90,source(FOUR,3)]]]])for(const typewriter of [true,false])for(const paged of [true,false])test(`新句比上一句更靠左：第一个字不会只露半边（${what}，${paged?'整页':'单句'}，打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
+ const from=(x,text,y)=>at(text,y).map(q=>[q[0]+x,...q.slice(1)]),place=(id,text,x)=>paged?{...page({...row(id,text,200),rects:from(x,text,200)})}:{...line(id,text,200),rects:from(x,text,200)};
+ const r=await record(t,{profile:profiles.gpu(),typewriter,before:[[0,place('g:1',TWO,60)],[5,source(TWO,1)]],
+  steps:[PRESS,[20,paged?page():{type:'textPlace',clear:true}],...late.map(([ms,m])=>[ms,m===1?place('g:2',FOUR,0):m])]});if(!r)return;
+ const cut=r.frames.filter(f=>f.cut);assert.deepEqual(cut.map(f=>f.t+':'+f.cut),[],summary(r.frames));
+ assert.ok(r.frames.at(-1).chars.some(c=>c.startsWith('200,')),'新句画出来了 '+summary(r.frames));
 });

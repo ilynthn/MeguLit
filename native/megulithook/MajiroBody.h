@@ -116,7 +116,7 @@ static std::vector<Patch> Copied; static Patch Coming{}, Half{}; static bool Goi
 struct Plain { std::uintptr_t surface; Box at; };               // the game's own pieces on such a page (the speaker)
 static std::vector<Plain> Own;
 static EngineBody::Records Told{"majiro"};
-static volatile LONG Follow = 0, Shows = 0, Repeat = 0; static int Tries = 0; static bool Skipped = false; // Shows: the game draws a page we know; Skipped: with the skip key held, the reader has it as the game's
+static volatile LONG Follow = 0, Shows = 0, Repeat = 0; static int Tries = 0; // Shows: the game draws a page we know
 // a new patch, over the ones it covers
 static void Add(Patch &&n, std::vector<Patch> &all = Copied) {
   for (size_t i = all.size(); i-- > 0;) { const Patch &o = all[i]; if (o.page == n.page && o.at.x >= n.at.x && o.at.y >= n.at.y && o.at.x + o.at.w <= n.at.x + n.at.w && o.at.y + o.at.h <= n.at.y + n.at.h) all.erase(all.begin() + i); }
@@ -144,7 +144,7 @@ static bool Look(std::uintptr_t page, EngineBody::Surface *to) {
 }
 static bool SameSize(std::uintptr_t page, int w, int h) { __try { const int *p = (const int *)page; return p[0] == w && p[1] == h; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 static bool Follows() { if (Hide) InterlockedExchange(&Follow, 1); return Hide || EngineBody::Waits || Follow && MajiroLayers::Known.alpha; }
-static void Forget() { Left.clear(); Copied.clear(); Told.rows.clear(); Going = Halved = Skipped = Joining = false; Tries = 0; InterlockedExchange(&Owed, 0); InterlockedExchange(&Shows, 0); InterlockedExchange(&Repeat, 0); }
+static void Forget() { Left.clear(); Copied.clear(); Told.rows.clear(); Going = Halved = Joining = false; Tries = 0; InterlockedExchange(&Owed, 0); InterlockedExchange(&Shows, 0); InterlockedExchange(&Repeat, 0); }
 static bool Start(Patch *p, std::uintptr_t page, const Box &at) {
   EngineBody::Surface s; *p = Patch{}; if (!Look(page, &s)) return false;
   p->page = page; p->w = s.plane[0].w; p->h = s.plane[0].h; p->at = at; if (!EngineBody::Read(s, at, p->under)) return false;
@@ -236,7 +236,7 @@ static void __cdecl TakeBack() {
     if (!Covered()) { if (++Tries > 12) InterlockedExchange(&Shows, 0); }
     else {
       InterlockedExchange(&Shows, 0);
-      if (!Skipped && EngineBody::TakeOff(Copied, Look)) {
+      if (EngineBody::TakeOff(Copied, Look)) {
         for (Cell &c : Page) c.hidden = true;
         Hidden = Known; taken = true; InterlockedExchange(&Owed, 1); InterlockedExchange(&Repeat, 0); Told.again();
         Returning = true; for (const Patch &p : Copied) Changed(p); Returning = false;
@@ -314,7 +314,7 @@ static std::string Utf8(const wchar_t *w, int n) { char u[16]; int m = WideCharT
 static void Say(const char *piece, const int *widths, const Pen &p, std::uintptr_t surface, int sx, int sy, const MajiroLayers::Copy *by) {
   const int color = 0xff000000 | (p.ink & 255) << 16 | (p.ink & 0xff00) | (p.ink >> 16 & 255);
   const char *kind = Hidden ? "body" : EngineBody::Waits ? "shown" : nullptr; int x = p.x;
-  if (!Hidden) { InterlockedExchange(&Shows, 1); Skipped |= kind != nullptr; Tries = 0; Thread = GetCurrentThreadId(); }
+  if (!Hidden) { InterlockedExchange(&Shows, 1); Tries = 0; Thread = GetCurrentThreadId(); }
   for (size_t i = 0, at = 0; piece[i];) {
     char head[120]; sprintf_s(head, "at=%u canvas=%d,%d size=%d color=%08x pen=", (unsigned)Count, p.w, p.h, p.size, color);
     std::string pens, text;

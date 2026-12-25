@@ -14,20 +14,9 @@ static SRWLOCK Lock = SRWLOCK_INIT;
 static BodyPage::Page Page("dxlib", BodyStream::Speak); static DxTextLane::Lane Lane(Page);
 static volatile LONG Hide = 0; static bool Installed = false; static volatile LONG Named = 0;
 static std::map<unsigned, DxText::Later> Kept; static unsigned Serial = 0; static DWORD Drawer = 0; // held calls by the piece's id; the thread the game draws on
-static HWND Window = nullptr; static bool Odd = false;
+using DxText::Window; using DxText::OnScreen;
 template <class F> static int Alone(F f) { AcquireSRWLockExclusive(&Lock); int r = 0; __try { r = f(); } __except (EXCEPTION_EXECUTE_HANDLER) {} ReleaseSRWLockExclusive(&Lock); return r; }
 
-static BOOL CALLBACK Biggest(HWND w, LPARAM best) {
-  RECT a, b; if (!IsWindowVisible(w) || !GetClientRect(w, &a)) return TRUE;
-  HWND *to = (HWND *)best; if (!*to || (GetClientRect(*to, &b) && a.right * a.bottom > b.right * b.bottom)) *to = w;
-  return TRUE;
-}
-// drawn on a surface of another shape than the window, the text goes to the screen some other way: its place there is not known
-static bool OnScreen(int width, int height) {
-  RECT r; if (!IsWindow(Window)) { Window = nullptr; EnumThreadWindows(GetCurrentThreadId(), Biggest, (LPARAM)&Window); }
-  if (!Window || !GetClientRect(Window, &r) || !r.right || !r.bottom) return false;
-  const double a = (double)width / height, b = (double)r.right / r.bottom; return a / b < 1.03 && b / a < 1.03;
-}
 static bool TakePiece(const DxText::Piece &p) {
   DxTextLane::Piece q{p.font, p.x, p.y, p.size, p.rgb, p.width, p.height, false, DxText::Cells(p), ++Serial}; Drawer = GetCurrentThreadId();
   for (const DxText::Char &c : p.chars) q.odd |= c.odd;
@@ -37,6 +26,7 @@ static bool TakePiece(const DxText::Piece &p) {
 }
 static bool Take(const DxText::Piece &p) { return Alone([&] { return (int)TakePiece(p); }) != 0; }
 static void OnFrame() {
+  DxText::Area();
   if (GetCurrentThreadId() != Drawer) return;
   Alone([] {
     if (!Lane.now.empty() || Lane.known || !Lane.held.empty()) Lane.settle(Hide && host_connected, GetTickCount());

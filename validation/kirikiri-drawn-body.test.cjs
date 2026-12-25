@@ -109,3 +109,28 @@ test('a closed quotation, a new one, narration or a cleared page is a line of it
   assert.deepEqual(quotation(t,[[first,false],[next,same]]),[first,next]);t.mock.timers.reset();
  }
 });
+/* 2026-12-25 (the same game on a slow machine, 05:54:47-05:54:50, sentence 05:54:49.196, the whole row 05:54:50.264) */
+test('a row that reaches the reader after its first sentence was drawn does not take its place either',t=>{
+ const {pieces,shown,tick}=drawn(t);
+ pieces.stream('静かだ。次だ。','live');pieces.begin();tick(100);pieces.end('静かだ。');tick(5000);shown.length=0;
+ pieces.begin();tick(900);pieces.end('　十月もなかばだ。');tick(200);pieces.stream('　十月もなかばだ。街は日没を待つ。','live');tick(3000);
+ assert.deepEqual(shown,['　十月もなかばだ。']);
+});
+/* the first sentence of a run: the stream's row, then the engine's first line */
+function firstRun(t,kept){
+ t.mock.timers.enable({apis:['setTimeout']});let now=100000;const events=[],saved=[];
+ const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>events.push(m),()=>{},()=>now);
+ clearInterval(hook.timer);hook.trace=()=>{};hook.send=()=>{};t.after(()=>hook.stop());hook.setProfile(Profiles.profileFor({engine:'kirikiri'}));
+ hook.pid=7;hook.started='s';hook.learnedStorage={run:HookNative.runOf(7,'s'),load:l=>l==='pieces'?kept:null,save:(l,v)=>{saved.push([l,v]);return true;}};
+ const {of}=require('../core/drawn-pieces.cjs'),tick=ms=>{now+=ms;t.mock.timers.tick(ms);},row='　十月もなかばだ。街は日没を待つ。';
+ const waits=of(hook,Symbol('draw')).stream(row,'live');if(!waits)hook.emitSource(row,'live');
+ const line=(phase,text='')=>hook.pageLine({type:'hookEngineLine',engine:'krkr',phase,line:1,same:false,nvl:false,x0:56,y0:459,x1:748,y1:459,size:22,sw:804,sh:604,count:[...text].length,text});
+ tick(300);line('begin');tick(900);line('end','　十月もなかばだ。');tick(3000);
+ return {shown:events.filter(m=>m.hookSource).map(m=>m.hookSource.trim()),saved};
+}
+test('the first sentence ever: the row stands until the game stops inside it, and that is kept for the next start',t=>{
+ const r=firstRun(t,null);assert.equal(r.shown.at(-1),'十月もなかばだ。');assert.deepEqual(r.saved,[['pieces','v=1 split=1']]);
+});
+test('the next start of the game shows only the drawn sentence from its first one on',t=>{
+ const r=firstRun(t,'v=1 split=1');assert.deepEqual(r.shown,['十月もなかばだ。']);assert.deepEqual(r.saved,[]);
+});

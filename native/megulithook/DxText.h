@@ -5,6 +5,7 @@
 #pragma once
 #ifndef _WIN64
 #include <windows.h>
+#include <cstdlib>
 #include <map>
 #include <string>
 #include <utility>
@@ -69,13 +70,27 @@ static bool SizeOf(const Call &c, DWORD font, const std::string &raw, SIZE *size
   Sizes[key] = *size; return true;
 }
 static std::string Utf8(const wchar_t *w, int n) { char u[16]; const int k = WideCharToMultiByte(CP_UTF8, 0, w, n, u, sizeof u, nullptr, nullptr); return std::string(u, k > 0 ? k : 0); }
+// Text that is blended (half transparent, or faded in) the library first draws on a small picture of its own, at 0,0, and then pastes that
+// picture. Where the text goes only the call the game made knows: DrawStringToHandle(x, y, text, color, font, ...), further up the stack.
+// The size of the screen is what the library may draw in outside such a call (Area).
+static SIZE Canvas = {0, 0};
+static void Area() { __try { if (const RECT *r = (const RECT *)(uintptr_t)Hit.area) if (!r->left && !r->top && r->right >= 320 && r->right <= 8192 && r->bottom >= 240 && r->bottom <= 8192) Canvas = {r->right, r->bottom}; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+static const DWORD *Blended(const Call &c) {
+  const DxTextSig::Abi &a = *Hit.abi; const DWORD *v = c.args; if (!Canvas.cx || a.regs || v[a.x] || v[a.y]) return nullptr;
+  const DWORD *p = v + a.clean / 4, *end = (const DWORD *)((const NT_TIB *)NtCurrentTeb())->StackBase; if (end - p > 0x100) end = p + 0x100;
+  for (; p + 5 <= end; p++) if (p[2] == v[a.str] && p[3] == v[a.color] && p[4] == v[a.font] && std::labs((long)p[0]) < 8192 && std::labs((long)p[1]) < 8192) return p;
+  return nullptr;
+}
 static bool Read(const Call &c, Piece *p) {
   const DxTextSig::Abi &a = *Hit.abi; const DWORD *v = c.args;
   const RECT *clip = (const RECT *)(uintptr_t)v[a.clip]; const BYTE *s = (const BYTE *)(uintptr_t)v[a.str];
   if (!clip || !s || clip->left || clip->top) return false;
-  p->width = clip->right; p->height = clip->bottom; if (p->width < 320 || p->width > 8192 || p->height < 240 || p->height > 8192) return false;
+  p->width = clip->right; p->height = clip->bottom;
+  const DWORD *own = p->width < 320 ? Blended(c) : nullptr; if (own) { p->width = Canvas.cx; p->height = Canvas.cy; }
+  if (p->width < 320 || p->width > 8192 || p->height < 240 || p->height > 8192) return false;
   p->font = v[a.font]; p->rgb = v[a.color] & 0xffffff;
-  if (a.whole < 0 || v[a.whole]) { p->x = a.regs ? (long)c.regs[5] : (long)v[a.x]; p->y = (long)v[a.y]; }
+  if (own) { p->x = (long)own[0]; p->y = (long)own[1]; }
+  else if (a.whole < 0 || v[a.whole]) { p->x = a.regs ? (long)c.regs[5] : (long)v[a.x]; p->y = (long)v[a.y]; }
   else { float x, y; if (a.regs) memcpy(&x, c.xmm3, 4); else memcpy(&x, v + a.xf, 4); memcpy(&y, v + a.yf, 4); p->x = (long)x; p->y = (long)y; }
   const int unit = a.wide ? 2 : 1; const long given = (long)v[a.len]; const size_t most = given >= 0 && given < 2000 ? (size_t)given : 2000;
   // the height of the font's letters: a kana fills its cell, the cell of an outlined or spaced font can be higher
@@ -155,6 +170,18 @@ static bool Install(bool (*take)(const Piece &)) {
 }
 
 using BodyAway::Pump; using BodyAway::InstallPump; // the main loop of every DxLib game looks for window messages once a frame
+static HWND Window = nullptr;
+static BOOL CALLBACK Biggest(HWND w, LPARAM best) {
+  RECT a, b; if (!IsWindowVisible(w) || !GetClientRect(w, &a)) return TRUE;
+  HWND *to = (HWND *)best; if (!*to || (GetClientRect(*to, &b) && a.right * a.bottom > b.right * b.bottom)) *to = w;
+  return TRUE;
+}
+// drawn on a surface of another shape than the window, the text goes to the screen some other way: its place there is not known
+static bool OnScreen(int width, int height) {
+  RECT r; if (!IsWindow(Window)) { Window = nullptr; EnumThreadWindows(GetCurrentThreadId(), Biggest, (LPARAM)&Window); }
+  if (!Window || !GetClientRect(Window, &r) || !r.right || !r.bottom) return false;
+  const double a = (double)width / height, b = (double)r.right / r.bottom; return a / b < 1.03 && b / a < 1.03;
+}
 static bool Foreground() { DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &pid); return pid == GetCurrentProcessId(); }
 }
 #endif

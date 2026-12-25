@@ -60,6 +60,7 @@ static void __stdcall F_Try(tTVPTryBlockFunction t, tTVPCatchBlockFunction c, tT
  if (f) f(data);
 }
 static iTJSDispatch2 *Report, *Hide;
+static DWORD Since; // the game's thread went on; then: the last tick
 // the sentence waits for its click: the script has nothing to report
 static volatile bool Quiet;
 class Scripts : public tTJSDispatch {
@@ -67,7 +68,14 @@ public:
  tjs_error TJS_INTF_METHOD FuncCall(tjs_uint32, const tjs_char *member, tjs_uint32 *, tTJSVariant *result, tjs_int n, tTJSVariant **param, iTJSDispatch2 *) {
   if (!member || wcscmp(member, L"eval") || n != 1 || param[0]->Type() != tvtString) return TJS_E_INVALIDPARAM;
   ttstr source(*param[0]);
-  if (++Evals == 3) throw 1; // one eval fails inside the engine: the DLL must survive it through TVPDoTryBlock
+  const DWORD now = GetTickCount();
+  if (Evals < 2) { // the game has just gone on after its hold, and makes its message window a moment later: neither may wait for the DLL
+   const DWORD took = now - Since; Since = now;
+   printf("%s tick %d came %lu ms after %s\n", took <= 300 ? "PASS" : "FAIL", Evals + 1, took, Evals ? "the one before" : "the game went on");
+   if (took > 300) { fflush(stdout); ExitProcess(6); }
+  }
+  if (++Evals == 1) { if (result) *result = tTJSVariant(L"wait kag"); return TJS_S_OK; }
+  if (Evals == 3) throw 1; // one eval fails inside the engine: the DLL must survive it through TVPDoTryBlock
   if (Report && !Quiet) {
    const wchar_t *lines[] = {L"ToMe_KRKR begin line=1 same=0 nvl=1 x0=60 y0=80 x1=1180 y1=80 size=28 sw=1280 sh=720 n=0",
                              L"ToMe_KRKR end line=1 same=0 nvl=1 x0=60 y0=80 x1=1150 y1=120 size=28 sw=1280 sh=720 n=12 text=一行目の文\n二行目の文。",
@@ -203,6 +211,7 @@ int wmain(int argc, wchar_t **argv) {
  RegisterClassW(&wc);
  Window = CreateWindowW(L"MeguLitKrkrHost", L"stand-in", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0, 0, 640, 400, NULL, NULL, wc.hInstance, NULL);
  if (!LoadLibraryW(argv[1])) { printf("FAIL load %lu\n", GetLastError()); return 1; }
+ Sleep(500); Since = GetTickCount(); // held at its first window (native/fontprobe/StartHold.h) while the DLL comes in
  DWORD until = GetTickCount() + 30000;
  // KiriKiri's own loop peeks messages; the DLL's tick arrives through its WH_GETMESSAGE hook.
  while (GetTickCount() < until) {

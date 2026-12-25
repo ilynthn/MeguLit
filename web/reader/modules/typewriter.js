@@ -28,6 +28,9 @@
     if(running){const id=serial;timer=schedule(()=>tick(id),Math.min(50,1000/speed));}else done();
    },
    finish(){if(!running)return;whole=true;if(allow(total)<total){clear();const id=serial;timer=schedule(()=>tick(id),Math.min(50,1000/speed));return;}clear();serial++;running=false;paint(total);done();},
+   /* the text has its place on the screen now: its first character is due at once, not a step and a frame later (2026-12-25: every page turn
+      stood empty for that long, 70 to 90 ms on a slow computer) */
+   placed(){if(!running||shown)return;if(!whole)started=Math.min(started,now()-1000/speed-1);clear();tick(serial);},
    stop(){clear();serial++;running=false;},
    setSpeed(next){speed=rate(next);if(running){base=shown;started=now();clear();const id=serial;timer=schedule(()=>tick(id),Math.min(50,1000/speed));}},
    status:()=>({running,shown,total,speed})
@@ -53,7 +56,7 @@
   const state={controller:null,started:root.performance?.now?.()||0};
   state.controller=createReveal({gate(shown,want,whole){const paintable=root.__megulitRegion?.paintable;if(!paintable)return want;let i=shown;while(i<want&&paintable(nodes[i]))i++;return whole&&i<want?shown:i;},schedule:root.requestAnimationFrame?fn=>root.requestAnimationFrame(()=>fn()):undefined,cancel:root.cancelAnimationFrame?id=>root.cancelAnimationFrame(id):undefined,
    update(count,total){
-    for(let i=painted;i<count;i++){nodes[i].classList.remove('megulit-typewriter-pending');if(fadeIn){const node=nodes[i];node.classList.add('megulit-reveal-fade');node.addEventListener('animationend',e=>{if(e.target===node&&e.animationName==='megulit-reveal-fade')node.classList.remove('megulit-reveal-fade');});}}
+    for(let i=painted;i<count;i++){if(state.first&&!i&&enabled)nodes[i].style.transition='none';nodes[i].classList.remove('megulit-typewriter-pending');if(fadeIn){const node=nodes[i];node.classList.add('megulit-reveal-fade');node.addEventListener('animationend',e=>{if(e.target===node&&e.animationName==='megulit-reveal-fade')node.classList.remove('megulit-reveal-fade');});}}
     painted=count;element.dataset.megulitTyping=String(count<total);if(count===0||count===total)root.dispatchEvent?.(new root.CustomEvent('megulit-reveal-progress',{detail:{typing:count<total}}));element.dataset.megulitRevealed=String(count);
     root.__megulitHitRegionsRefresh?.();root.__megulitRevealStep?.(element);
    },
@@ -94,5 +97,5 @@
   doc.addEventListener('keyup',event=>{if(event.key==='Control')setSkipping(false);},true);
   root.addEventListener?.('blur',()=>setSkipping(false));
  }
- return {createReveal,reveal,text,stop,finishAll,configure,bindBridge,setSkipping,/* characters a second, 0: a line comes at once */pace:()=>enabled&&!skipping?rate(speed):0,status:element=>active.get(element)?.controller.status()||null};
+ return {createReveal,reveal,text,stop,finishAll,configure,bindBridge,setSkipping,/* characters a second, 0: a line comes at once */pace:()=>enabled&&!skipping?rate(speed):0,placed(element){const state=active.get(element);if(!state)return;state.first=true;state.controller.placed();state.first=false;},status:element=>active.get(element)?.controller.status()||null};
 });

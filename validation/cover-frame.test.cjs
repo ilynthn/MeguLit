@@ -1227,30 +1227,32 @@ test('a line the game draws itself (a game being calibrated): nothing of the rea
  assert.equal((await seen(page)).lineVisible,true);
 });
 
-test('a game whose text nobody can place yet: the translation alone stands at the edge, the original is not drawn, and presses go to the game',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
- const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page));
- const jp='彼女は静かに笑った。',zh='她静静地笑了。';
+test('a line nobody can place (a notice in the middle of the screen, before the first dialogue): the game keeps it, and no part of a translation is painted anywhere',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),jp='この物語はフィクションです。',zh='这个故事是虚构的。';
  await host({type:'hookStatus',hookGameDraws:true,hookTranslationApart:'top'});
  await host({hookSource:jp,hookSequence:31,hookSourceOrigin:'live',hookActive:true});
  await page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[jp,zh]);await settle(page);
- const at=()=>page.evaluate(()=>{const e=document.querySelector('.megulit-apart'),r=e?.getBoundingClientRect();return {text:e&&e.checkVisibility()?e.textContent:'',bottom:r?.bottom,x:r&&r.x+r.width/4,y:r&&r.y+r.height/2,press:e?getComputedStyle(e).pointerEvents:''};});
- let v=await at();assert.equal(v.text,zh);assert.ok(v.bottom<CLIENT.height*.25,JSON.stringify(v));assert.equal(v.press,'none');
- assert.equal((await seen(page)).lineVisible,false,'the original is the game\'s alone');
- /* not beside it: the handle of the menu stands at the same edge */
- const over=((await page.evaluate(()=>window.__sent.filter(m=>m.type==='galHitRegions').at(-1)))?.regions||[]).filter(r=>r.x<=v.x&&r.x+r.width>=v.x&&r.y<=v.y&&r.y+r.height>=v.y);
- assert.ok(over.length&&over.every(r=>r.pass===true),JSON.stringify([v,over])+' painted, and a press on it goes to the game');
- await host({type:'hookStatus',hookGameDraws:false,hookTranslationApart:''});assert.equal((await at()).text,'','placed: gone');
+ const painted=()=>page.evaluate(zh=>[...document.querySelectorAll('body *')].filter(e=>e.textContent.trim()===zh&&e.checkVisibility({visibilityProperty:true,opacityProperty:true})&&e.getClientRects().length).map(e=>e.className),zh);
+ assert.deepEqual(await painted(),[]);assert.equal((await seen(page)).lineVisible,false,'the original is the game\'s alone');
+ await host({type:'hookStatus',hookGameDraws:false,hookTranslationApart:''});assert.ok((await painted()).length>0,'with a place: the translation is there');
 });
 
-test('the notice that this game cannot hide its original yet stands beside the translation at that edge, never on it',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
- const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),jp='彼女は静かに笑った。',zh='她静静地笑了。';
- await host({hookSource:jp,hookSequence:31,hookSourceOrigin:'live',hookActive:true});
- await page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[jp,zh]);
- await host({type:'hookStatus',hookEmbedUnsupported:true,hookGameDraws:true,hookTranslationApart:'bottom'});
- const boxes=()=>page.evaluate(()=>['.megulit-apart','.megulit-embed-feedback'].map(q=>{const r=document.querySelector(q)?.getBoundingClientRect();return r&&{top:r.top,bottom:r.bottom};}));
- let [cn,note]=await boxes();assert.ok(cn&&note,JSON.stringify([cn,note]));assert.ok(note.bottom<=cn.top&&note.top>CLIENT.height*.5,'above it '+JSON.stringify([cn,note]));
- await host({type:'hookStatus',hookTranslationApart:'top'});[cn,note]=await boxes();assert.ok(note.top>=cn.bottom&&note.bottom<CLIENT.height*.5,'below it '+JSON.stringify([cn,note]));
- await host({type:'hookStatus',hookGameDraws:false,hookTranslationApart:''});[cn,note]=await boxes();assert.ok(!cn&&note.top>CLIENT.height*.5,'back at its own place '+JSON.stringify([cn,note]));
+test('a game that was given up on (no line can be placed): the player reads once, over the game, that the floating box can be turned on; nothing is turned on',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page));
+ const notice=()=>page.evaluate(()=>{const all=[...document.querySelectorAll('.megulit-hook-notice')].filter(e=>e.checkVisibility({visibilityProperty:true,opacityProperty:true})),r=all[0]?.getBoundingClientRect();
+  return {count:all.length,text:all[0]?.textContent||'',top:r?.top,bottom:r?.bottom,left:r?.left,right:r?.right,clicks:all[0]&&getComputedStyle(all[0]).pointerEvents};});
+ /* what the core sends, from the learner that gives up */
+ const {LayoutLearn,GIVE_UP}=require('../core/layout-learn.cjs'),core=fs.readFileSync(path.join(__dirname,'../core/hook-native.cjs'),'utf8'),hints=[];
+ const learn=new LayoutLearn({hint:code=>hints.push(code)});for(let i=0;i<GIVE_UP;i++)learn.missed('no rows',{text:'一二三四五六七八'});assert.deepEqual(hints,['layoutOff']);
+ const sent=[];new Function('code',core.match(/hint:code=>(\{const text=.*?hookNoticeAt:this\.now\(\)\}\);\})/)[1]).call({notify:m=>sent.push(m),now:()=>1},hints[0]);assert.equal(sent.length,1);
+ for(let i=0;i<3;i++){await host({type:'hookStatus',hookGameDraws:true});await host({type:'hook',hookSource:'まだ学習中の台詞です。'+i,hookSequence:40+i,hookSourceOrigin:'live',hookActive:true});assert.equal((await notice()).count,0,'learning: nothing said');}
+ await host({type:'hook',...sent[0]});let n=await notice();
+ assert.equal(n.count,1,'seen while the game draws its own lines');assert.match(n.text,/悬浮框/);assert.equal(n.clicks,'none');
+ assert.ok(n.top>=0&&n.bottom<CLIENT.height*.6&&n.left>=0&&n.right<=CLIENT.width,'off the dialogue: '+JSON.stringify(n));
+ await host({type:'hook',hookSource:'次の台詞です。',hookSequence:50,hookSourceOrigin:'live',hookActive:true});assert.equal((await notice()).count,1,'the next line does not take it away');
+ for(const [lang,word] of [['en',/floating box/],['ja',/フローティング枠/]]){await page.evaluate(l=>window.__megulitI18n.set(l),lang);await settle(page);assert.match((await notice()).text,word,lang);}
+ assert.equal(await page.evaluate(()=>window.__megulitChinese.galPreferences().coverFrame===true||document.body.classList.contains('megulit-cover-frame-on')),false,'the floating box is the player\'s to turn on');
+ await page.waitForFunction(()=>!document.querySelector('.megulit-hook-notice'),null,{timeout:20000});
 });
 
 test('a calibrated game, line by line as the core sends it: while the game draws a line nothing of ours is seen, the translation neither; the first hidden line stands on its place',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
