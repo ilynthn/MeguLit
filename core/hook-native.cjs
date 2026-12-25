@@ -71,7 +71,7 @@ const readyMissing=(p,f)=>{if(f.ready==='')return String(p?.layers||'').split('+
    profile was made with its hash, or the step failed (no seed or calibration can know the game by its hash then) */
 function hashSettled(hook){const p=hook.profile,run=targetOf(hook.target),{hash}=factsOf(hook,run);return !!p&&!!run&&hook.profileRun===run&&(hash===''||!!hash&&p.exeSha256===hash);}
 function profileSettled(hook){const e=hook.profile?.engine;return !!e&&e!=='unknown'&&hashSettled(hook);}
-const SKIP_BURST_GAP_MS=300,SKIP_BURST_SETTLE_MS=400,SKIP_BURST_MAX_HOLD_MS=800;
+const BEHIND_MS=40,SKIP_BURST_GAP_MS=300,SKIP_BURST_SETTLE_MS=400,SKIP_BURST_MAX_HOLD_MS=800;
 const QUOTE_OPEN='「『（(',QUOTE_CLOSE='」』）)';
 function splitSpeaker(raw,known){const s=String(raw||'');const t=s.replace(/^[\s　]+/,'');if(!t)return {name:'',text:s};
  const kn=n=>!!known&&typeof known.has==='function'&&known.has(n);
@@ -562,7 +562,7 @@ class HookNative{
   // The final hookError can still be in stdout when the child emits exit.
   child.on('close',failed);
   const naninovelPanels=new Map(),naninovelMenus=new Set(),streamSelections=new Map();
-  createInterface({input:child.stdout}).on('line',line=>{if(serial!==this.serial||line.length>30000)return;let m;try{m=JSON.parse(line);}catch{return;}
+  createInterface({input:child.stdout}).on('line',line=>{if(serial!==this.serial||line.length>30000)return;this.keepsUp();let m;try{m=JSON.parse(line);}catch{return;}
    // Drain diagnostics after exit, never dialogue from a retired process.
    if((child.exitCode!=null||child.signalCode!=null)&&m?.type!=='hookError')return;
    if(this.state.hookRecovering&&m?.origin==='history')return;
@@ -2587,6 +2587,8 @@ class HookNative{
  placedHidden(raw,info){const text=String(raw||'').replace(/\u001f/g,'\n').replace(/\n/g,''),f=HookNative.flat(text);if(!f||f.length<2)return;const covered=g=>(this.recentSources||[]).some(s=>s.includes(g)||g.includes(s)),seen=()=>covered(f);if(seen()){if(Array.isArray(info?.rects)&&info.rects.length)this.lastDialogRects=info.rects;return;}/* 2026-12-22 source.textPath: the page is the line and gives it once typed out; its typewriter's halves are no lines of their own */if(require('./rpgm-source.cjs').owns(this,this.textPath))return;if((this.placedWait||(this.placedWait=new Map())).has(f))return;
   {const held=this.takePageHeld?.(f);if(held){this.deliverSource(held.text,held.origin,'',0,held.authority);return;}}
   const serial=this.serial,t=setTimeout(()=>{this.placedWait.delete(f);if(serial!==this.serial||seen())return;const B=this.hiddenBatch||(this.hiddenBatch={items:[],timer:null});B.items.push({text,rects:info?.rects||null,drawn:String(info?.id||'').startsWith('krkr:'),gone:info?.gone});clearTimeout(B.timer);B.timer=setTimeout(()=>{/* 2026-12-25 (TyranoScript, a line typed for 1.6 s whose source came 0.27 s after the last character): the source can come while the batch waits; what it carried is not delivered again, cut short. 2026-12-25 (Dark Blue, skipped up to its options): a line the game has cleared again by now is not the page either, it was read out over the options */const items=B.items.splice(0).filter(i=>i.gone?.()!==true&&!covered(HookNative.flat(i.text)));if(serial!==this.serial||!items.length)return;const boxed=items.filter(i=>Array.isArray(i.rects)&&i.rects.length);if(items.length>=2&&boxed.length===items.length&&items.every(i=>!HookNative.interleaved?.(i.text,Profiles.get(this.profile,'choice.contentInterleave',false)===true))&&HookNative.choiceShape(items,this.lastDialogRects)){this.trace('placement lines without a source line, taken as '+items.length+' options');try{this.onHiddenChoices?.(items);}catch{}return;}for(const i of items){if(Array.isArray(i.rects)&&i.rects.length)this.lastDialogRects=i.rects;this.trace('placement line without a source line, delivered from the placement chars='+HookNative.flat(i.text).length);/* r34: 4 of the 8 misses were script lines delivered from the placement, which never went through the pairing (no patch-text); they do now */try{this.originalTextFor(i.text);}catch{}this.deliverSource(i.text,'placement','',0,i.drawn&&DrawnPieces.of(this,ENGINE_DRAW)?ENGINE_DRAW:undefined);}},200);B.timer.unref?.();},450);t.unref?.();this.placedWait.set(f,t);if(this.placedWait.size>16){const k=this.placedWait.keys().next().value;clearTimeout(this.placedWait.get(k));this.placedWait.delete(k);}}
+ /* what the bridge sent is handled in one turn of the event loop for as long as more of it waits. Past BEHIND_MS no frame has been painted since the turn began: behind */
+ keepsUp(){if(!this.turnAt){this.turnAt=performance.now();setImmediate(()=>{this.turnAt=0;this.behind=false;});}this.behind=performance.now()-this.turnAt>BEHIND_MS;}
  giveWay(ms){this.send({type:'engineGiveWay',ms:Math.max(0,Math.min(10000,Number(ms)||3000))});}
  setScriptModel(scripts){
   if(this.state?.hookScriptReading)this.notify({hookScriptReading:false,hookScriptFields:null});
