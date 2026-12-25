@@ -190,11 +190,24 @@ for(const [by,press] of Object.entries(PRESSES))for(const [what,[clear,placed,sa
 });
 /* the same runs: some games let 0.55 to 1.1 s go by between the press and the empty page, and the new sentence is there 30 to 60 ms after that */
 test('按下以后过 1.1 秒游戏才清页：旧句也留到新句来；没有按过的，照样马上收走',{timeout:60000},async t=>{
- const own=(...lines)=>({...page(...lines),ownRows:false}),run=press=>record(t,{profile:Profiles.profileFor({engine:'siglus',exe:'game.exe'}),typewriter:true,before:ALONE,steps:[...press,[1140,gone('g:2',TWO)],[1140,own()],
-  [1180,line('g:7',FOUR,200)],[1180,own(row('g:7',FOUR,200))],[1210,source(FOUR,9)]],run:2400});
+ const own=(...lines)=>({...page(...lines),ownRows:false}),run=(press,next=true)=>record(t,{profile:Profiles.profileFor({engine:'siglus',exe:'game.exe'}),typewriter:true,before:ALONE,steps:[...press,[1140,gone('g:2',TWO)],[1140,own()],
+  ...next?[[1180,line('g:7',FOUR,200)],[1180,own(row('g:7',FOUR,200))],[1210,source(FOUR,9)]]:[]],run:2400});
  const r=await run([[25,{type:'gamePress'}]]);if(!r)return;
  assert.deepEqual(r.frames.filter(f=>!f.chars.length).map(f=>f.t),[],'有几帧是空的 '+summary(r.frames));
- const idle=await run([]);assert.ok(idle.frames.some(f=>f.t>1140&&f.t<1210&&!f.chars.length),'框收起时旧句不该留着 '+summary(idle.frames));
+ const idle=await run([],false);assert.ok(idle.frames.filter(f=>f.t>1140+110).every(f=>!f.chars.length),'框收起时旧句不该留着 '+summary(idle.frames));
+});
+/* 2026-12-25 云端实测（NeXAS）：没有人按，游戏自己清页，43 毫秒后又画出同一句，阅读层的字没了 96 毫秒。别的引擎隔到 130 毫秒 */
+for(const typewriter of [true,false])test(`游戏自己清掉又画出同一句：字、注音、译文一帧不断（打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
+ const own=(...lines)=>page(...lines),half=[...FOUR].slice(0,16).join(''),before=[[0,line('g:7',FOUR,200)],[0,own(row('g:7',FOUR,200))],[5,source(FOUR,2)]];
+ const again=(at,after,id)=>[[at,gone('g:'+(id-1),FOUR)],[at,own()],[at+after,line('g:'+id,half,200)],[at+after,own(row('g:'+id,half,200))],[at+after+6,line('g:'+id,FOUR,200)],[at+after+6,own(row('g:'+id,FOUR,200))]];
+ const r=await record(t,{profile:Profiles.profileFor({engine:'nexas',exe:'game.exe',layoutReady:'nexas'}),typewriter,before,steps:[...again(20,43,8),...again(700,120,9)],run:1500});if(!r)return;
+ const say=summary(r.frames),[first,...rest]=r.frames;assert.ok(first.chars.length===[...FOUR].length&&first.ruby.length&&first.tr,say);
+ for(const f of rest){assert.deepEqual(f.chars,first.chars,f.t+' 毫秒字变了 '+say);assert.deepEqual(f.ruby,first.ruby,f.t+' 毫秒注音变了 '+say);assert.equal(f.tr,first.tr,f.t+' 毫秒译文变了 '+say);}
+});
+test('已适配的游戏：没人点就清掉的那一页，还是下一帧就收走',{timeout:60000},async t=>{
+ const nobody=Profiles.profileFor({engine:'nexas',exe:'game.exe',layoutReady:'nexas'}),profile={...nobody,page:{...nobody.page,rowsAsTyped:false}};
+ const r=await record(t,{profile,typewriter:false,before:[[0,line('g:7',FOUR,200)],[0,page(row('g:7',FOUR,200))],[5,source(FOUR,2)]],steps:[[20,gone('g:7',FOUR)],[20,page()]],run:300});if(!r)return;
+ const last=r.frames.findLast(f=>f.chars.length).t;assert.ok(last<=20+40,'字留到 '+last+' 毫秒 '+summary(r.frames));
 });
 /* 2026-12-25 (RealLive, cloud run: 「いってらっしゃい」 stands after its speaker's name, the next sentence has none and begins two characters further
    left): the first character was painted where the window was not open yet, and only its right edge showed for 0.1 s */
