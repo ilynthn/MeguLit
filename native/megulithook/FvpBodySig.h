@@ -15,6 +15,9 @@ using namespace CodePattern;
 // HistorySet(1, text): the script puts a line of dialogue into the game's backlog; HistoryGet(1, n) reads one back
 static const char LogSet[] = "83 fa 01 75 ?? 83 c0 08 50 e8 ?? ?? ?? ?? 85 c0 74 ?? 89 44 24 04 8b 81 ?? ?? ?? ?? 8d 14 40 8b 81 ?? ?? ?? ?? 8d 0c 90 e9 {>logSet}";
 static const char LogGet[] = "83 f9 01 75 ?? 8b cf e8 ?? ?? ?? ?? 8d b4 86 ?? ?? ?? ?? 8b ce 89 44 24 14 e8 ?? ?? ?? ?? 53 8b cd e8 {>logGet}";
+// a save is loaded: its hundred backlog rows are read back, right before the text slots are filled and drawn again. Not every build has to
+// have it: without it only what is printed is known (Optional)
+static const char LogLoad[] = "51 8b 8e ?? ?? ?? ?? 03 cf e8 {>logLoad} 83 c7 0c 81 ff b0 04 00 00 7c";
 // TextPrint: the text is put behind the slot's words, then laid out from the first
 static const char Print[] = "56 8b cd e8 {>append}";
 static const char Append[] = "83 ec 0c 55 56 57 8b f9 8d 44 24 0c 8d b7 ?? ?? ?? ?? 50 8b ce 89 7c 24 18 c7 44 24 10 01 00 00 00 e8";
@@ -56,7 +59,7 @@ static const char Screen[] = "8b 0d {app} d9 ee 8b 41 64 99 2b c2 d1 f8 89 44 24
 static const char Charset[] = "6a 00 6a 00 6a 00 6a 00 68 80 00 00 00 6a 00 6a 00 6a 00 c1 fa 05 6a 00";
 
 enum { StyleBytes = 0x28, GlyphWidth = 0x6600, HandlerBytes = 0x180, SpriteBytes = 0x900 };
-struct Result { bool ok = false; std::string why; Fields f; };
+struct Result { bool ok = false; std::string why; Fields f; unsigned logLoad = 0; };
 // the code the program binds to a script command: the address it handles last before the command's name
 inline unsigned Handler(const Image &m, const char *name) {
   const unsigned s = String(m, name); if (!s) return 0;
@@ -85,6 +88,7 @@ inline Result FindAll(const Image &m) {
   if (!Find(m, Node, &r.f, &where) || !at(r.f.get("sprite"), Sprite)) return no("another scene");
   for (const char *p : {Turn, Depth, Scale, Middle, Place, Screen}) if (!in(r.f.get("sprite"), SpriteBytes, p)) return no("another way to the screen");
   if (!Find(m, Charset, &r.f, &where)) return no("not a Shift-JIS font");
+  { Fields own; if (Find(m, LogLoad, &own, &where) && m.code(own.get("logLoad"))) r.logLoad = own.get("logLoad"); }
   r.ok = true; return r;
 }
 }

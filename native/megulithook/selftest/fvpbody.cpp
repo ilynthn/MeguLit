@@ -18,6 +18,7 @@ namespace Msg { void Log(const char *f, ...) { char b[700]; va_list a; va_start(
 #include "fvpbody-snippets.h"
 static int Failures = 0, Checks = 0;
 static void Check(bool ok, const char *what) { Checks++; if (!ok) { Failures++; printf("FAIL %s\n", what); for (auto &l : Logs) printf("  %s\n", l.c_str()); } }
+static bool Tells(const char *end) { const std::string e = end; for (auto &l : Logs) if (l.size() > e.size() && !l.compare(l.size() - e.size(), e.size(), e)) return true; return false; }
 static bool Said(const char *line) { for (auto &l : Logs) if (l == line) return true; return false; }
 static int Digit(char c) { return c <= '9' ? c - '0' : c - 'a' + 10; }
 using namespace FvpBodySig;
@@ -70,7 +71,7 @@ int main() {
   for (const FvpBodyGame &g : FvpBodyGames) {
     Copy c(g); const Result r = FindAll(c.m); Check(r.ok, r.why.c_str());
     bool same = r.ok; for (int i = 0; same && i < (int)(sizeof g.f / 4); i++) same = r.f.get(FvpFields[i]) == g.f[i];
-    Check(same, "the fields and the routines are the reference tool's");
+    Check(same, "the fields and the routines are the reference tool's"); Check(r.logLoad == g.logLoad, "and the way a save reads its backlog back");
     auto f = [&](const char *n) { return r.f.get(n); };
     o = {0, f("slots"), f("words"), f("wordsEnd"), f("styles"), f("stylesEnd"), f("queue"), f("queueEnd"), f("width"), f("height"), f("penX"), f("penY"), f("originX"), f("originY"), f("waiting"), f("skip")};
     for (const char *part : {LogSet, LogGet, AppendEnd, WordList, Reading, Pause, Picture, Row, PutReading, Put, Point, Step, Again, ClearOf, Clear, Queue, Tick, Skip, Node, Sprite, Scale, Middle, Place, Screen, Charset}) {
@@ -132,6 +133,13 @@ int main() {
   P.configure(0); for (int i = 0; i < 3; i++) box.frame(); P.configure(1); for (int i = 0; i < 12; i++) box.frame();
   Check(Logs.size() == 3 && Said("ToMe_DIALOG engine=fvp visible=1") && Said("ToMe_DRAWRUN engine=fvp restored=8") && Logs.back() == "ToMe_DIALOG engine=fvp visible=0", "the hide off and on under the menu: nothing is said over it"); Logs.clear();
   box.node[7] = 255; for (int i = 0; i < 4; i++) box.frame(); Check(!box.drawn && Said("ToMe_DIALOG engine=fvp visible=1") && Said("ToMe_DRAWRUN engine=fvp body=9 at=0 " ROW "180,496,28;208,496,28 text=朝。"), "the menu closes: the line is the reader's again");
+  // a save is loaded: nothing is printed, the backlog of the save is read back and the slots are filled and drawn again
+  { auto load = [&](Slot &s, const std::string &t) { s.words = {1}; for (WORD c : FvpBody::Split(t.c_str())) s.words.push_back(c); s.words.push_back(0x7e); s.sync(); s.layout(); };
+    box.clear(); Logs.clear(); P.restored(night.c_str()); P.restored(sky.c_str()); load(name, Sjis(L"真紅")); load(box, sky);
+    Check(name.drawn && !box.drawn && Logs.size() == 2 && Tells("text=宇宙の声"), "a loaded save: the line that stands there is left out at once, the name is not");
+    box.frame(); load(page, night); Check(page.drawn && !box.drawn, "after the first picture nothing is taken for a loaded line");
+    FvpBody::Page fresh; fresh.o = o; std::swap(P, fresh); P.configure(1); Logs.clear(); P.restored(sky.c_str()); load(box, sky); for (int i = 0; i < 4; i++) box.frame();
+    Check(!box.drawn && Tells("text=宇宙の声"), "loaded right after the game was started: the reader's too"); std::swap(P, fresh); }
   { static uintptr_t (*marks)(uintptr_t, const char *, const uintptr_t *) = [](uintptr_t, const char *, const uintptr_t *) -> uintptr_t { return 1; }; EngineBody::KindOf = "EmbedFVP"; EngineBody::Kind = marks; EngineBody::KeepText = nullptr;
     Check(EngineBody::Marks("EmbedFVP") && !EngineBody::Marks("FVP") && !EngineBody::Keeps("EmbedFVP"), "read mode, the original shown: the dialogue's stream stays marked, its text is not held back"); }
   EngineBody::KeepText = "EmbedFVP"; Check(EngineBody::Keeps("EmbedFVP") && !EngineBody::Keeps("FVP"), "only this engine's own stream keeps its text");

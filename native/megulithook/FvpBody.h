@@ -4,7 +4,8 @@
 //
 // Which slot is the dialogue is the script's own word: it puts each line into the game's backlog and then prints that same line. A slot
 // that prints anything else (the name, options, menus) is drawn by the game; one that prints a line read back from the backlog is the
-// backlog's page. The typewriter and the game's own waiting go on as they were: they work on the picture's rows, empty or not.
+// backlog's page. A loaded save prints nothing: its slots are filled and drawn again, right after its backlog was read back, so the slot that
+// says what a row of that backlog says is the dialogue. The typewriter and the game's own waiting go on as they were: they work on the picture's rows, empty or not.
 #pragma once
 #ifndef _WIN64
 #include <windows.h>
@@ -40,6 +41,7 @@ struct Page {
   struct Spot { long x = 0, y = 0; int width = 0, height = 0, still = 0; bool ok = false; };
   std::map<uintptr_t, Spot> spots;
   Text armed, line;                         // the text just put into the backlog; the dialogue on screen
+  std::set<Text> loaded;                    // the backlog of the save being loaded, until the next picture
   std::set<Text> taken; std::set<uintptr_t> logs; bool logOpen = false; BodyAway::Absence logGone;
   uintptr_t body = 0, laying = 0; BodyAway::Absence gone;
   bool hidden = false, refused = false, owed = false, up = false, shut = false, look = false; // look: the hide just went on, is the slot on the screen? owed: laid out without points and not handed over
@@ -58,6 +60,7 @@ struct Page {
 
   void put(const char *s) { armed = Split(s); }
   void read(const char *s) { if (!s || !*s) return; if (taken.size() > 200) taken.clear(); taken.insert(Split(s)); }
+  void restored(const char *s) { if (s && *s) loaded.insert(Split(s)); }
   int kind(const char *s) const { const Text t = Split(s); return !t.empty() && (t == armed || t == line) ? 1 : 3; }
   void cleared(bool restored = false) { if (told) (restored ? EngineBody::Restored : EngineBody::Cleared)("fvp", message); told = false; }
   void dialog(bool visible) { if (shut == !visible) return; shut = !visible; Msg::Log("ToMe_DIALOG engine=fvp visible=%d", visible ? 1 : 0); }
@@ -95,6 +98,7 @@ struct Page {
   bool begin(uintptr_t slot) {
     laying = 0; if (slot == body) owed = false; const Text t = printed(words(slot));
     if (!t.empty() && t == armed) { armed.clear(); leave(); body = slot; line = t; logs.erase(slot); }
+    else if (!t.empty() && loaded.count(t)) { leave(); body = slot; line = t; logs.erase(slot); }
     else if (slot != body || t.empty() || t != line) { if (slot == body) leave(); if (!t.empty() && slot != body && taken.count(t)) logs.insert(slot); else logs.erase(slot); return false; }
     cleared(); hidden = false; const auto spot = spots.find(slot);
     if (!(mask & 1) || refused || spot == spots.end() || !spot->second.ok) return false;
@@ -141,6 +145,7 @@ struct Page {
   }
   // some picture was drawn: what the game goes on without is off the screen, however slowly it draws (BodyAway.h)
   void alive(DWORD now) {
+    loaded.clear();
     gone.turn(now); logGone.turn(now);
     if (logOpen && logGone.without > Unseen) log(false);
     if (look) { look = false; up = true; gone.here(now); }
@@ -154,18 +159,21 @@ static volatile LONG Want = 0;
 static BYTE Empty[GlyphWidth + 0x100]; // a character without a point; only its width is filled in
 typedef void(__fastcall *LogSetter)(uintptr_t, void *, const char *);
 typedef const char *(__fastcall *LogGetter)(uintptr_t, void *, int);
+typedef void(__fastcall *LogLoader)(uintptr_t, void *, void *);
 typedef int(__fastcall *Layouter)(uintptr_t, void *, int, int, int);
 typedef void(__fastcall *Putter)(uintptr_t, void *, uintptr_t, const BYTE *, DWORD);
 typedef void(__fastcall *Slotter)(uintptr_t, void *);
 typedef void(__fastcall *Spriter)(uintptr_t, void *, int, int, uintptr_t, uintptr_t);
-static LogSetter SetLog = nullptr; static LogGetter GetLog = nullptr; static Layouter Layout = nullptr; static Putter Put_ = nullptr; static Slotter Clear_ = nullptr; static Spriter Sprite_ = nullptr;
+static LogSetter SetLog = nullptr; static LogGetter GetLog = nullptr; static LogLoader LoadLog = nullptr; static Layouter Layout = nullptr; static Putter Put_ = nullptr; static Slotter Clear_ = nullptr; static Spriter Sprite_ = nullptr;
 static void Armed(const char *s) { __try { State.put(s); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 static void Taken(const char *s) { __try { State.read(s); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+static void Loaded_(uintptr_t entry) { __try { State.restored(Read<const char *>(entry + 4)); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 static bool Begin(uintptr_t slot) { __try { State.configure(Want); return State.begin(slot); } __except (EXCEPTION_EXECUTE_HANDLER) { State.laying = 0; State.refused = true; return false; } }
 static void End(uintptr_t slot) { __try { State.end(slot); } __except (EXCEPTION_EXECUTE_HANDLER) { State.refused = State.owed = true; } }
 static void Again_(uintptr_t slot) { ((Slotter)(uintptr_t)Sig.f.get("again"))(slot, nullptr); }
 static void __fastcall OnLogSet(uintptr_t entry, void *edx, const char *s) { Armed(s); SetLog(entry, edx, s); }
 static const char *__fastcall OnLogGet(uintptr_t log, void *edx, int n) { const char *s = GetLog(log, edx, n); Taken(s); return s; }
+static void __fastcall OnLogLoad(uintptr_t entry, void *edx, void *save) { LoadLog(entry, edx, save); Loaded_(entry); }
 static int __fastcall OnLayout(uintptr_t slot, void *edx, int from, int style, int now) {
   const bool ours = from == 0 && Begin(slot); const int r = Layout(slot, edx, from, style, now);
   if (ours) End(slot);
@@ -201,6 +209,7 @@ static bool Install() {
   const struct { const char *at; void *to; void **was; } hooks[] = {{"logSet", (void *)&OnLogSet, (void **)&SetLog}, {"logGet", (void *)&OnLogGet, (void **)&GetLog}, {"layout", (void *)&OnLayout, (void **)&Layout}, {"put", (void *)&OnPut, (void **)&Put_}, {"clear", (void *)&OnClear, (void **)&Clear_}, {"sprite", (void *)&OnSprite, (void **)&Sprite_}};
   for (const auto &h : hooks) if (MH_CreateHook((void *)(uintptr_t)f(h.at), h.to, h.was) != MH_OK) return false;
   for (const auto &h : hooks) if (MH_EnableHook((void *)(uintptr_t)f(h.at)) != MH_OK) { for (const auto &u : hooks) MH_DisableHook((void *)(uintptr_t)f(u.at)); return false; }
+  if (Sig.logLoad) { void *at = (void *)(uintptr_t)Sig.logLoad; if (MH_CreateHook(at, (void *)&OnLogLoad, (void **)&LoadLog) == MH_OK) MH_EnableHook(at); }
   EngineBody::Kind = Kind; EngineBody::KindOf = "EmbedFVP"; return true;
 }
 static DWORD WINAPI Watch(void *) {
