@@ -95,9 +95,15 @@ const refreshLibrary=createLibraryRefresh({api:(...args)=>api(...args),onBusy:li
  }});
 
 let locale='zh',text=messages.zh;
-let homeImageDimensions=null,backgroundPreview=null,currentBackgroundSrc='',backgroundRequest=0,backgroundEditRequest=0;
-function placeBackground(){const layer=document.querySelector('.app-backdrop');if(!layer||!homeImageDimensions)return;const crop=backgroundPreview?.crop||model.background?.crop||{
- },g=backgroundGeometry(homeImageDimensions,crop,{width:innerWidth,height:innerHeight},model.background?.blur||0);layer.style.setProperty('--home-image-position',
+let homeImageDimensions=null,backgroundPreview=null,backgroundEdits={},currentBackgroundSrc='',backgroundRequest=0,backgroundEditRequest=0;
+/* The picture controls' values that are not saved yet live beside the model: a library refresh replaces the model with the saved
+   values, and used to take the preview back to them while the user was still adjusting. */
+function backgroundNow(){const now={...model.background,crop:{...model.background?.crop}};for(const[key,value]of Object.entries(backgroundEdits)){
+ if(key.startsWith('crop.'))now.crop[key.slice(5)]=value;else now[key]=value;}return now;}
+function backgroundSaved(){const saved=model.background||{};for(const[key,value]of Object.entries(backgroundEdits)){
+ if(String(key.startsWith('crop.')?saved.crop?.[key.slice(5)]:saved[key])===String(value))delete backgroundEdits[key];}}
+function placeBackground(){const layer=document.querySelector('.app-backdrop');if(!layer||!homeImageDimensions)return;const background=backgroundNow(),crop=backgroundPreview?.crop||background.crop,
+ g=backgroundGeometry(homeImageDimensions,crop,{width:innerWidth,height:innerHeight},background.blur||0);layer.style.setProperty('--home-image-position',
  `${g.ox}px ${g.oy}px`);layer.style.setProperty('--home-image-size',`${Math.ceil(g.dw)}px ${Math.ceil(g.dh)}px`);}
 /* v1.1.0: with no picture of the user's own, the bundled default follows the light/dark theme */
 const defaultBackground=()=>document.documentElement.dataset.theme==='light'?'assets/default-background-light.webp':'assets/default-background-dark.webp';let backgroundIsDefault=false;
@@ -117,8 +123,7 @@ async function applyBackground(image){const revision=++backgroundRequest;backgro
  homeImageDimensions=[img.naturalWidth,img.naturalHeight];if(!backgroundPreview)currentBackgroundSrc=image;placeBackground();return true;}catch{return false;}}
 
 addEventListener('resize',placeBackground);
-addEventListener('megulit-background-preview',event=>{const next={...model.background,crop:{...model.background?.crop}};for(const[key,value]of Object.entries(event.detail||{
- })){if(key.startsWith('crop.'))next.crop[key.slice(5)]=value;else next[key]=value;}model.background=next;setAppearance();});
+addEventListener('megulit-background-preview',event=>{Object.assign(backgroundEdits,event.detail);setAppearance();});
 async function editHomeBackground(path=null){
  const ticket=++backgroundEditRequest;
  try{
@@ -127,7 +132,7 @@ async function editHomeBackground(path=null){
   const src=path?await api('asset_preview',{path}):currentBackgroundSrc||await api('background');
   if(ticket!==backgroundEditRequest)return;
   if(!src){toast({zh:'请先选择背景图片',en:'Choose a background image first',ja:'先に背景画像を選択してください'}[locale]);return;}
-  openBackgroundCrop({src,crop:path?{x:50,y:50,zoom:1}:model.background?.crop,blur:model.background?.blur||0,locale,
+  openBackgroundCrop({src,crop:path?{x:50,y:50,zoom:1}:backgroundNow().crop,blur:backgroundNow().blur||0,locale,
    onPreview:value=>{backgroundPreview=value;applyBackground(value?.src||previousImage);},
    onCommit:async crop=>{try{
     // Use the exact result of the save rather than racing a second background read.
@@ -135,7 +140,7 @@ async function editHomeBackground(path=null){
     await api('settings_save',{scope:'background',values:{'crop.x':crop.x,'crop.y':crop.y,'crop.zoom':crop.zoom}});
     await api('save_preferences',{values:{homeBackground:true}});
     const ui=await api('ui_state');for(const[key,value]of Object.entries(ui))localStorage.setItem(key,value);
-    model=await api('home');backgroundPreview=null;setAppearance();
+    model=await api('home');backgroundPreview=null;for(const key of Object.keys(backgroundEdits))if(key.startsWith('crop.'))delete backgroundEdits[key];setAppearance();
     // The image was already decoded in the crop preview and persisted above.
     // A superseded paint is not a failed save and must not strand the crop dialog.
     if(ticket!==backgroundEditRequest)return;
@@ -245,7 +250,7 @@ function setAppearance(preferences=model.preferences){
   if(preferences.fontFamily)document.documentElement.style.fontFamily=`"${preferences.fontFamily.replace(/["\\]/g,'')}","Segoe UI","Yu Gothic UI","Microsoft YaHei UI",sans-serif`;
   else document.documentElement.style.removeProperty('font-family');
   document.documentElement.style.setProperty('--background-dim',preferences.backgroundDim??.78);if(typeof applyVeil==='function')applyVeil(preferences);
-  const bg=model.background||{},clamp=(value,min,max,fallback)=>Number.isFinite(Number(value))?Math.max(min,Math.min(max,Number(value))):fallback;
+  const bg=backgroundNow(),clamp=(value,min,max,fallback)=>Number.isFinite(Number(value))?Math.max(min,Math.min(max,Number(value))):fallback;
   document.documentElement.style.setProperty('--background-blur',clamp(bg.blur,0,40,0)+'px');
   document.documentElement.style.setProperty('--background-saturation',clamp(bg.saturate,0,200,100)+'%');
   if(Object.hasOwn(bg,'dim'))document.documentElement.style.setProperty('--background-dim',clamp(bg.dim,0,100,35)/100);
@@ -1710,7 +1715,7 @@ async function settings(token){
    },profile:settingsProfile,setProfile:value=>settingsProfile=value,onSaved:async result=>{const next=await api('home'),reload=!result?.scope||result.scope==='background-toggle';
    const image=reload?(next.preferences.homeBackground?await api('background'):''):undefined;
    /* Glow and line preferences save separately from the picture controls. A preference-only refresh must not replace their unsaved preview. */
-   model=result?.scope==='home-background'?{...next,background:model.background}:next;
+   model=next;if(!result?.scope||result.scope==='reset')backgroundEdits={};else backgroundSaved();
    setAppearance();showLearningMode(model.launchDefaults,locale);if(reload)applyBackground(image);}});
   if(token===pageToken&&settingsSection)restoreSettingsScroll(settingsSection);
 }
