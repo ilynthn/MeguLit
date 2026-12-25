@@ -145,6 +145,22 @@ function asideOf(image, y, height, from, em) {
   return 0;
 }
 
+/* 2026-12-25 (a Majiro game: a ring printed on its box touches the name): the box of a name goes no further up or down than its characters. A row of
+   pixels through writing turns bright and dark many times, one through a line of the picture beside it two or three */
+function written(image, box) {
+  const { width: w, height: h, data } = image, turns = [];
+  for (let y = box[1]; y < Math.min(h, box[1] + box[3]); y++) {
+    let n = 0;
+    for (let x = box[0], p = (y * w + x) * 4 + 1, way = 0; x < Math.min(w - 1, box[0] + box[2]); x++, p += 4) {
+      const step = data[p + 4] - data[p];
+      if (Math.abs(step) >= STEP && Math.sign(step) !== way) { way = Math.sign(step); n++; }
+    }
+    turns.push(n);
+  }
+  const least = Math.max(...turns) * .2, first = turns.findIndex(n => n > least), last = turns.findLastIndex(n => n > least);
+  return first < 0 ? box : [box[0], box[1] + first, box[2], last - first + 1];
+}
+
 /* rows: the boxes of the line's characters, in the picture's pixels. -> {boxes, plain, frame, aside} (a row of icons among the boxes has .icons) or null when nothing can be told */
 function around(image, rows) {
   const heights = rows.map(r => r[3]).sort((a, z) => a - z), em = heights[heights.length >> 1];
@@ -162,7 +178,7 @@ function around(image, rows) {
      comes down from behind it. The game writes nothing that touches its own characters (the buttons beside them do begin there); one row of the
      translation was shown where two had room */
   const through = o => o[1] <= Math.floor(y) && o[0] >= Math.min(...last.map(r => r[0])) && o[0] + o[2] <= Math.max(...last.map(r => r[0] + r[2]));
-  return { boxes: [...(over || []), ...under.filter(o => !scene(o) && !through(o))], plain: plainTo(image, y, left, right), frame, aside: asideOf(image, foot - em, em, Math.max(...last.map(r => r[0] + r[2])) + em * .5, em) };
+  return { boxes: [...(over || []).map(o => written(image, o)), ...under.filter(o => !scene(o) && !through(o))], plain: plainTo(image, y, left, right), frame, aside: asideOf(image, foot - em, em, Math.max(...last.map(r => r[0] + r[2])) + em * .5, em) };
 }
 /* A line in columns: the left edge of its box, 0 where none is told. The page fills leftwards, so left is this line's "under": the
    picture is turned a quarter, its left side down. */
