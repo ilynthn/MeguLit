@@ -66,6 +66,18 @@ test('读档直接落在选项上，一句台词都还没有：看整个画面�
  }
 });
 
+test('读错一两个字的选项换成剧本原文；太短的不猜；没有剧本时，有字读不准的选项不给注音',t=>{
+ const real=['鏡の事を考えてた','司の事を考えてた'],read=['鏡の事を考しえてた','司の事を考ええた'].map((s,i)=>({...box(s,284,332+i*160,420,38),sure:.5+i*.45}));
+ for(const [groups,items,want,doubt] of [
+  [[['司の事を言ってた','鏡の事を言ってた'],real],read,real,[undefined,undefined]],
+  [[['いえ','はは']],[box('いいえ',500,300),box('はい',500,360)],['いいえ','はい'],[undefined,undefined]],
+  [[],read,read.map(i=>i.text),[true,undefined]]]){
+  const g=rig(t);g.say(1,'お誕生っすか？　お戻りっすか？');if(groups.length)g.hook.scriptSync={groups:groups.map(o=>({options:o.map(text=>({text}))})),choiceGroup:()=>null};
+  Look.later(g.hook,false);g.tick(200);g.see(items);
+  assert.deepEqual(shown(g)?.map(i=>i[0]),want);assert.deepEqual(g.hook.state.hookChoices.items.map(i=>i.doubt),doubt);t.mock.timers.reset();
+ }
+});
+
 test('上一页还没认完，下一句已经来了：迟到的结果不画',t=>{
  const g=rig(t);g.say(1,'お誕生っすか？　お戻りっすか？');Look.later(g.hook,false);g.tick(200);const id=g.hook.choiceLookId;Look.later(g.hook,true);
  g.hook.choiceBoxes({type:'hookChoiceBoxes',look:true,id,sw:1280,sh:720,items:TWO,status:'found'});assert.equal(shown(g),null);
@@ -140,6 +152,7 @@ test('没有 Windows 日文识别也读得出：两个画成图的选项一字�
  const known=json(b.run(exe,'--choice-file',at('hit.png'),'屋上へ|体育館へ'));
  assert.deepEqual([known.items.map(i=>i.text),known.missed],[['屋上へ'],['体育館へ']]);
  assert.ok(Math.abs(known.items[0].x0-480)<15&&Math.abs(known.items[0].y0-200)<15,JSON.stringify(known.items));
+ assert.deepEqual(json(b.run(exe,'--look-choices','1',at('line.png'),at('rimmed.png'))).map(i=>i.text),['鏡の事を考えてた','体育館に行こう'],'白边细字压在画上');
  const small=json(b.run(exe,'--choice-file',at('small.png'),'自分の教室へ|体育館へ|高島の教室へ|屋上へ'));assert.deepEqual(small.missed,[],'800x600 的小字');
  assert.deepEqual(small.items.map(i=>i.text).sort(),['体育館へ','屋上へ','自分の教室へ','高島の教室へ'].sort());assert.equal(json(b.run(exe,'--look-choices','1',at('small.png'))).length,4);
 });

@@ -34,16 +34,30 @@ function later(h,line){
 /* no line yet in this game: a title screen or a save list is as likely as options */
 const unread=h=>!h.engineBody?.begins;
 const MENU=/^(はじめから|始めから|最初から|つづきから|続きから|ゲーム(開始|終了|を(始|終).*)|スタート|ロード|セーブ|コンフィグ|設定|環境設定|システム設定|オプション|ギャラリー|CG鑑賞|音楽鑑賞|回想(モード|シーン)?|シーン(回想|鑑賞)|(おまけ|エクストラ|アルバム|ミュージック)|終了(する)?|タイトル(へ|に戻る)?|クイック(セーブ|ロード)|戻る)$/;
-/* the script's own words for the options read off the picture: one of its groups has as many, and half of them or more read the same */
-function scripted(h,items){
- const flat=x=>String(x||'').normalize('NFKC').replace(/[\s\p{P}\p{S}]/gu,''),read=items.map(i=>flat(i.text));
- for(const g of h.scriptSync?.groups||[]){
-  if(g.partial||g.options?.length!==items.length)continue;const left=g.options.map(o=>flat(o.text)),at=read.map(t=>{const i=t?left.indexOf(t):-1;if(i>=0)left[i]=null;return i;});
-  if(at.filter(i=>i>=0).length*2<items.length)continue;
-  const rest=left.flatMap((t,i)=>t===null?[]:[i]);return items.map((it,n)=>({...it,text:g.options[at[n]>=0?at[n]:rest.shift()].text}));
- }
- return null;
+/* how many letters differ (put in, left out, another one) */
+function apart(a,b){
+ let row=[...b].map((_,j)=>j+1);row.unshift(0);
+ [...a].forEach((x,i)=>{const next=[i+1];[...b].forEach((y,j)=>next.push(Math.min(next[j]+1,row[j+1]+1,row[j]+(x===y?0:1))));row=next;});
+ return row.at(-1);
 }
+/* the script's own words for the options read off the picture: one of its groups has as many, and half of them or more read the same, or
+   more than half do but for a letter or two (素晴らしき日々（素晴日）: 「鏡の事を考しえてた」, 「司の事を考ええた」, both wrong by one). A short option has to
+   read the same: はい and いえ are one letter apart. Of several such groups the one that reads nearest */
+function scripted(h,items){
+ const flat=x=>String(x||'').normalize('NFKC').replace(/[\s\p{P}\p{S}]/gu,''),read=items.map(i=>flat(i.text)),slip=t=>t.length<4?0:t.length<8?1:2;let best=null;
+ for(const g of h.scriptSync?.groups||[]){
+  if(g.partial||g.options?.length!==items.length)continue;const words=g.options.map(o=>flat(o.text)),at=read.map(()=>-1),free=new Set(words.keys());let same=0,near=0,off=0;
+  const pairs=read.flatMap((t,n)=>t?words.map((w,i)=>({n,i,d:apart(t,w)})).filter(p=>p.d<=slip(words[p.i])):[]).sort((a,b)=>a.d-b.d);
+  for(const p of pairs)if(at[p.n]<0&&free.delete(p.i)){at[p.n]=p.i;off+=p.d;near++;if(!p.d)same++;}
+  if(same*2<items.length&&near*2<=items.length)continue;
+  const rate=near-off/100;if(best&&rate<=best.rate)continue;const rest=[...free];
+  best={rate,items:items.map((it,n)=>({...it,text:g.options[at[n]>=0?at[n]:rest.shift()].text}))};
+ }
+ return best?.items||null;
+}
+/* without the script a wrong letter would get a wrong reading: an option with a letter the reader is not sure of (Row.Sure) has none, the
+   translation stays. On screens of seven games every option read right was at .93 and more, but one (.80 read wrong, .61 and .64 as well) */
+const SURE=.9;
 /* what the look found (HookNative.choiceBoxes). true: handled here */
 function found(h,m){
  let items=Array.isArray(m.items)?m.items:[];
@@ -51,7 +65,7 @@ function found(h,m){
  if(m.id>0&&m.id!==h.choiceLookId)return;
  if(items.length<2){if(h.choiceLooked&&h.state?.hookChoices)h.clearChoices('choices no longer on screen');return;}
  if(!wanted(h))return;
- const known=scripted(h,items);if(known)items=known;else if(unread(h)&&(h.scriptSync?.groups?.length||items.some(i=>MENU.test(String(i.text).replace(/\s/g,'')))))return;
+ const known=scripted(h,items);if(known)items=known;else items=items.map(i=>i.sure<SURE?{...i,doubt:true}:i);if(!known&&unread(h)&&(h.scriptSync?.groups?.length||items.some(i=>MENU.test(String(i.text).replace(/\s/g,'')))))return;
  h.choiceSearch=null;h.choiceOptions=h.choiceDisplayOptions=items.map(i=>String(i.text));h.choiceScriptItems=null;h.choice??=h.newChoiceCapture();
  h.choiceBoxes({...m,items,look:false,missed:[],drawn:true});h.choiceLooked=true;
 }

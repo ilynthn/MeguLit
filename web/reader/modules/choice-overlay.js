@@ -265,8 +265,8 @@
     const original=!current.studyMenu&&!!item.displayText&&item.displayText!==item.text;node.classList.toggle('megulit-choice-original',original);
     const jp=node.querySelector('.megulit-choice-jp');
     if(current.studyMenu){delete jp.dataset.text;jp.innerHTML=rubyHtml(item.displayText||item.text,rubyOn()?translations[i]?.displayRuby:[]);}
-    else if(jp.dataset.text!==item.text){jp.dataset.text=item.text;jp.innerHTML=rubyHtml(item.text,[],original);
-     const ask=item.text;Promise.resolve(b.rubyAnnotations?.(ask)).then(notes=>{if(jp.dataset.text===ask&&Array.isArray(notes)){jp.innerHTML=rubyHtml(ask,notes,original);if(current)place();}}).catch(()=>{});}
+    else if(jp.dataset.text!==item.text||jp.dataset.doubt!==String(!!item.doubt)){jp.dataset.text=item.text;jp.dataset.doubt=String(!!item.doubt);jp.innerHTML=rubyHtml(item.text,[],original);
+     const ask=item.text;/* a letter of it may be read wrong (core/choice-look.cjs): no reading rather than a wrong one */Promise.resolve(item.doubt?[]:b.rubyAnnotations?.(ask)).then(notes=>{if(jp.dataset.text===ask&&Array.isArray(notes)){jp.innerHTML=rubyHtml(ask,notes,original);if(current)place();}}).catch(()=>{});}
     /* 2026-11-13 the drawn text never runs past the game's own row (ファタ: 35 px text over a 168 px row spilled out) */const fit=()=>{/* measured with the furigana at its default size and font: a furigana set larger in 选项 must not shrink the copy off the game glyphs */const st=layer.style,keep=['--mg-choice-ruby-scale','--mg-choice-ruby-font'].map(k=>[k,st.getPropertyValue(k)]);for(const [k] of keep)st.removeProperty(k);const wide=jp.scrollWidth;for(const [k,v] of keep)if(v)st.setProperty(k,v);if(wide>0&&Math.abs(wide-box.width)>box.width*.04)node.style.fontSize=Math.max(10,Math.min(size*1.4,size*box.width/wide))+'px';};/* the invisible copy spans the game's row, so the ruby lands on the game's glyphs */if(original)node.style.fontSize=size+'px';else fit();
     const cn=node.querySelector('.megulit-choice-cn'),row=translations[i];cn.style.fontSize=Math.max(9,Math.max(12,size*.8)*cnScale(p))+'px';if(current.studyMenu)supplement(cn,row);else{cn.textContent=row?.text||'';cn.hidden=!translationOn()||!row?.text||original&&row.text.trim()===item.displayText.trim();}b.markTranslationSource?.(cn,row);cn.title=row?.provider||row?.source||'';
     resetFit(cn);
@@ -284,8 +284,25 @@
    });
    ownRows(info,dpr,p);
    rubyRows(info,dpr,p,question);
+   onGround(info,dpr,p);
    for(const extra of nodes.slice(current.items.length))extra.remove();
    w.__megulitHitRegionsRefresh?.();
+  }
+  /* 2026-12-25 (cloud run: the pale yellow translations on a cream wall, hard to read) the line takes the ink the game picked for its box; an
+     option read off the picture has none. How bright the picture is right under each translation (shades: 80 x 45 places over the whole
+     picture, native/PageLocator.cs) picks a dark ink on a light ground, with the light rim the line's dark ink gets (game-style.js
+     shadowFor). A colour the user picked stays and gets the rim that belongs to it. */
+  const DARK='#4a2f00',LIGHT_GROUND=150;let shades=null,shadesOf='';
+  function onGround(info,dpr,p){
+   if(current.shades!==shadesOf){shadesOf=current.shades;try{shades=shadesOf?atob(shadesOf):null;}catch{shades=null;}if(shades?.length!==3600)shades=null;}
+   const own=/^#[0-9a-f]{6}$/i.test(p.choiceCnColor||'')?p.choiceCnColor:'',game=mapBox({x0:0,y0:0,x1:current.sw,y1:current.sh},current.sw,current.sh,info,dpr);
+   for(const cn of layer.querySelectorAll('.megulit-choice-cn')){
+    cn.style.color=cn.style.textShadow='';if(!shades||cn.hidden)continue;
+    const r=cn.getBoundingClientRect(),cell=(v,from,size,n)=>Math.max(0,Math.min(n-1,Math.floor((v-from)/size*n)));let sum=0,n=0;
+    for(let y=cell(r.top,game.y,game.height,45),y1=cell(r.bottom-1,game.y,game.height,45);y<=y1;y++)for(let x=cell(r.left,game.x,game.width,80),x1=cell(r.right-1,game.x,game.width,80);x<=x1;x++){sum+=shades.charCodeAt(y*80+x);n++;}
+    if(!(sum/n>LIGHT_GROUND))continue;
+    if(!own)cn.style.color=DARK;cn.style.textShadow=gameStyle?.shadowFor?.(own||DARK,'outline')||'0 0 2px #fff,0 0 1px #fff';
+   }
   }
   /* 2026-12-22 (Tokyo Pandora Gate（东京潘多拉之门）, RPG Maker MV: options on 36 px rows of 32 px glyphs) options that come with their own
      box (the row the game lets the player pick) keep their translations in that box: under the option when the box has the room, else
@@ -377,8 +394,8 @@
    if(!Array.isArray(value?.items)||(!geometryPending&&!buttonGeometry&&!(value.sw>0&&value.sh>0))){clear();return;}
    const items=value.items.filter(i=>typeof i?.text==='string'&&i.text&&(buttonGeometry||geometryPending||i.x1>i.x0&&i.y1>i.y0)).slice(0,12);if(!items.length){clear();return;}
    const {studyMenu,languages}=value,drawn=value.drawn===true;
-   const nextKey=JSON.stringify([translationOn(),studyMenu?languages:b.translationTarget?.(),studyMenu,rubyOn(),...items.map(i=>[i.text,i.displayText,i.choiceGroup,i.target])]);
-   const next={items,studyMenu,languages,geometryPending,buttonGeometry,drawn,texts:Array.isArray(value.texts)?value.texts:[],sw:value.sw,sh:value.sh,unboxed:Number(value.unboxed)||0};
+   const nextKey=JSON.stringify([translationOn(),studyMenu?languages:b.translationTarget?.(),studyMenu,rubyOn(),...items.map(i=>[i.text,i.displayText,i.choiceGroup,i.target,...(i.doubt?[true]:[])])]);
+   const next={items,studyMenu,languages,geometryPending,buttonGeometry,drawn,texts:Array.isArray(value.texts)?value.texts:[],shades:typeof value.shades==='string'?value.shades:'',sw:value.sw,sh:value.sh,unboxed:Number(value.unboxed)||0};
    const geometry=JSON.stringify(next);
    if(!refresh&&nextKey===key&&geometry===layoutKey)return;
    layoutKey=geometry;current=next;

@@ -13,6 +13,17 @@ static class ChoiceLookReplay{
     }
     static void Text(Graphics g,string s,float size,float x,float y){using(var p=new GraphicsPath())using(var f=new FontFamily("Yu Gothic UI"))using(var edge=new Pen(Color.Black,4)){p.AddString(s,f,1,size,new PointF(x,y),StringFormat.GenericTypographic);g.DrawPath(edge,p);g.FillPath(Brushes.White,p);}}
     // an 800x600 game: four short options in thin wide-set letters
+    // two options in thin black letters with a white rim, over a drawing: what the 素晴らしき日々（素晴日） options look like
+    static void Rimmed(string file){
+        using(var im=new Bitmap(900,480,System.Drawing.Imaging.PixelFormat.Format24bppRgb))using(var g=Graphics.FromImage(im)){
+            g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using(var sky=new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0,0,900,120),Color.FromArgb(90,140,220),Color.FromArgb(235,240,250),20f))g.FillRectangle(sky,0,0,900,480);
+            for(int row=0;row<4;row++)for(int i=0;i<30;i++)using(var p=new Pen(i%2==0?Color.White:Color.FromArgb(70,60,90),i%5+2))g.DrawLine(p,i*37,row*120,i*37-90,row*120+120);
+            int y=150;foreach(var text in new[]{"鏡の事を考えてた","体育館に行こう"}){using(var path=new System.Drawing.Drawing2D.GraphicsPath()){
+                path.AddString(text,new FontFamily("MS Mincho"),1,18,new Point(60,y),StringFormat.GenericTypographic);
+                using(var p=new Pen(Color.White,2)){p.LineJoin=System.Drawing.Drawing2D.LineJoin.Round;g.DrawPath(p,path);}g.FillPath(Brushes.Black,path);}y+=90;}
+            im.Save(file);}
+    }
     static void Small(string file){
         using(var image=new Bitmap(800,600))using(var g=Graphics.FromImage(image)){
             g.SmoothingMode=SmoothingMode.AntiAlias;using(var sky=new LinearGradientBrush(new Rectangle(0,0,800,600),Color.SteelBlue,Color.DarkOliveGreen,60f))g.FillRectangle(sky,0,0,800,600);
@@ -52,7 +63,7 @@ static class ChoiceLookReplay{
         return 0;
     }
     static int Main(string[] a){
-        if(a[0]=="--draw"){Screen(Path.Combine(a[1],"line.png"));Screen(Path.Combine(a[1],"menu.png"),"このまま話を続ける","いいから話を飛ばす");Screen(Path.Combine(a[1],"hit.png"),"屋上へ");Small(Path.Combine(a[1],"small.png"));return 0;}
+        if(a[0]=="--draw"){Screen(Path.Combine(a[1],"line.png"));Screen(Path.Combine(a[1],"menu.png"),"このまま話を続ける","いいから話を飛ばす");Screen(Path.Combine(a[1],"hit.png"),"屋上へ");Small(Path.Combine(a[1],"small.png"));Rimmed(Path.Combine(a[1],"rimmed.png"));return 0;}
         if(a[0]=="--plates"){using(var image=new Bitmap(a[1])){
             var boxes=new List<Rectangle>();foreach(var one in a[2].Split(';')){var v=Array.ConvertAll(one.Split(','),Int32.Parse);boxes.Add(new Rectangle(v[0],v[1],v[2],v[3]));}
             var plates=PageLocator.Plates(image,boxes);Console.WriteLine("PLATES "+(plates==null?"none":String.Join(";",plates.ConvertAll(p=>p.Left+","+p.Top+","+p.Right+","+p.Bottom).ToArray())));return 0;}}
