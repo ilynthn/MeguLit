@@ -157,7 +157,7 @@ static void Back() { if (Away) { Away = false; Msg::Log("ToMe_DRAWRUN engine=gdi
 // the dialogue is not where it was any more, or is somebody else's: the line goes, the game's text stays on the screen until its places are found again
 static void Lose(const char *why) {
   Back(); if (Placed) { Page.leave(); Page.setHide(false); } Msg::Log("ToMe_DRAWRUN engine=gdi body off: %s", why);
-  Mine = -1; Placed = Active = Fresh = Any = Joined = false; First = Seen_(); Said.clear(); Astray = AstraySteps = 0; Drop = true;
+  Mine = -1; Placed = Active = Fresh = Any = Joined = false; First = Seen_(); Lanes.clear(); Said.clear(); Astray = AstraySteps = 0; Drop = true;
 }
 static void Turn(unsigned long) {
   Back(); GroundOf = 0; BurstAt = 0;
@@ -298,7 +298,7 @@ static bool Take(const Call &c, Lane &l) {
   if (!Any || turn || GlyphPen::Turns(Last, p, em) || (row && p.x == Last.x)) { Turn(c.now); if (Placed) Begun(c, l, p); } // two letters at one place: pages of one letter each
   else if (!row) { if (!Placed) Said += '\n'; }
   else if (p.x - Last.x > em * 1.6) { // it keeps the pictures it had before, and does not ask for them again: not every character comes this way
-    Gaps++; if (Taken > 60 && Gaps * 5 > Taken) { l.dead = true; Lose("characters kept by the game"); return false; }
+    Gaps++; if (Taken > 60 && Gaps * 5 > Taken) { Lane done = l; done.dead = true; done.shots.clear(); Lose("characters kept by the game"); Lanes.push_back(done); return false; }
     if (Placed && !Now.glyphs.empty()) { const BodyPage::Glyph &g = Now.glyphs.back(); Now.glyphs.push_back({{g.at.x + g.at.w, g.at.y, g.at.w, "\xE3\x80\x80"}, g.size, g.rgb}); }
   }
   Last = p; LastCh = c.ch; Any = true; AfterSmall = false;
@@ -418,6 +418,8 @@ static void Search(unsigned long now) {
   Seen_ first = First; if (first.lane != at) first = Seen_(); GlyphPen::Rows rows; bool one = false;
   if (seen && !best.found) for (const Pen &q : flat) {
     size_t from = 0; for (size_t i = 1; i < q.at.size(); i++) if (q.at[i].x < q.at[i - 1].x) from = i;
+    // a page begins after a wait; a row that goes on at the pace of the typing is the second one of its page, and the place would be a row too low
+    if (from ? l.shots[from].at - l.shots[from - 1].at < 100 : l.total != l.shots.size()) continue;
     const size_t start = l.total - q.at.size() + from; // of all its characters, the first of this page
     if (first.lane < 0) { if (q.at.size() - from >= 8) { const GlyphPen::Place w = GlyphPen::Locate(p, l.shots, q, from); if (w.found && w.score > first.where.score + 0.02) { first.where = w; first.x = q.x; first.start = start; } } continue; }
     if (first.x.word != q.x.word || first.x.real != q.x.real || first.start == start) continue;

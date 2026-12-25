@@ -68,7 +68,7 @@ static int Restarted(const std::string &mode) {
   Step("#cfg glyphs=1 ", 0); Lanes.clear(); Wait(false, 60); Check(Logged("engine=gdi found") && Logged("engine=gdi ready"), "started again: ready before the first character");
   Wait(true, 60); Label(Plate, L"第一章　はじまりの朝", 10, 60); Check(InkOf(Plate) > 200, "a title is the game's");
   if (mode == "again") {
-    Logs.clear(); Type(L"目を開けると、そこは\n見知らぬ部屋/へや/でした。", 12);
+    Learned(); Logs.clear(); Type(L"目を開けると、そこは\n見知らぬ部屋/へや/でした。", 12);
     Check(InkOf(Paper) == 0, "the first sentence of the second start: the game draws none of it, its reading neither"); Check(Logged("typing=", "pen=50,33") && Logged("size=24"), "and it is told at the game's own place from its first character");
     Wait(true, 900); Check(Logged("ruby=", "text=へや") && Told("目を開けると、そこは\n見知らぬ部屋でした。"), "the whole of it goes to the reader"); Check(!Logged("learned none") && !Logged(" lost"), "nothing is dropped");
     return Result();
@@ -109,7 +109,7 @@ int main(int argc, char **argv) {
   Check(first > 100 && Logged("engine=gdi found"), "two pages of one row at the same place: the typed text is found while the game still shows it");
   Check(Logged("body on: moved 40,360 ") && Placed && Flat, "its place is read off the window's picture, the row's number is not guessed");
   Check(Logged("engine=gdi ready") && EngineBody::Owner == std::string("gdi") && !EngineBody::Take("keptglyphs"), "the reader is told that the places are known, and no other layer takes this game");
-  Heard.clear(); Logs.clear(); Wait(true, 60);
+  Heard.clear(); Learned(); Logs.clear(); Wait(true, 60);
   std::fill(Plate.begin(), Plate.end(), 0); Label(Plate, L"束さん", 200, 10); const size_t plate = InkOf(Plate);
   Type(L"……う、うはは、束さんは\n今日もとても元気ですね。", 12);
   Check(InkOf(Paper) == 0, "from the next line on the game draws none of it"); Check(plate > 100 && InkOf(Plate) == plate, "a name written from somewhere else stays the game's");
@@ -119,7 +119,7 @@ int main(int argc, char **argv) {
   Label(Plate, L"はい、行きます", 10, 60); Check(InkOf(Plate, 60, 100) > 200, "options stay the game's");
   Check(!Flat && Where.dx == 40 && Where.dy == 340, "a page of two rows told which number is the row's");
   // the history: other text at once, and another picture where the line stood
-  Wait(true, 100); Heard.clear(); Logs.clear(); Label(Plate, L"はい、行きます。いいえ", 10, 60); Wait(true, 300); Check(!Logged("window="), "options beside the line do not send the reader away");
+  Wait(true, 100); Heard.clear(); Learned(); Logs.clear(); Label(Plate, L"はい、行きます。いいえ", 10, 60); Wait(true, 300); Check(!Logged("window="), "options beside the line do not send the reader away");
   { const std::vector<unsigned> page = Paper; Dark = true; std::vector<unsigned> log(BoxW * BoxH); Label(log, L"前に読んだ台詞がここに並ぶ", 10, 20); Paper = log; Wait(true, 300);
     Check(Logged("window=0") && !Logged("cleared="), "the history lies over the line: the reader is told that the dialogue is away"); Wait(true, 1800); Check(!Logged("window=1"), "for as long as it is there");
     Dark = false; Paper = page; Wait(true, 200); Check(Logged("window=1") && Heard.empty(), "it is closed: the line is back, and is no new one"); }
@@ -127,7 +127,7 @@ int main(int argc, char **argv) {
   // readings
   Type(L"この束/たば/はとても\nおぼつかない手つき", 12); Wait(true, 900); Check(InkOf(Paper) == 0 && Logged("ruby=", "text=たば"), "a reading goes with its line from the first one on, and is told");
   Type(L"それでも昨日/きのう/は\n晴れていましたから。", 12); Wait(true, 900); Check(Logged("readings placed"), "the place of the readings is known from the numbers");
-  Logs.clear(); Type(L"では明日/あす/また\n同じ場所で会おうね。", 12); Wait(true, 900);
+  Learned(); Logs.clear(); Type(L"では明日/あす/また\n同じ場所で会おうね。", 12); Wait(true, 900);
   Check(InkOf(Paper) == 0, "then they go with the line"); Check(Logged("ruby=", "text=あす"), "and the reader is told which characters they read");
   // the same start of the game: a save is loaded, a new game is begun
   Load(L"読み込んだ所の台詞も\n最初から隠れています。", 3); Check(InkOf(Paper) == 0 && Logged("typing="), "a loaded page is hidden from its first character"); Wait(true, 900);
@@ -138,12 +138,12 @@ int main(int argc, char **argv) {
   Name.other[1] = 7; for (int i = 0; i < 5; i++) { Type(L"束さん", 0, &Name); Type(L"名前の後に出る台詞は\nいつも通り隠れます。", 12); if (i) Check(InkOf(Plate) > 100 && InkOf(Paper) == 0, "a name of the same routine is the game's, the line after it hidden"); Wait(true, 700); }
   { const std::string t = Learned(); Check(t == "none" || t.find(" sign=") != std::string::npos, "it is kept only with what tells the two apart"); }
   // the dialogue goes on in another box, typed by the same routine: what stood there goes, the game's text stays, and it is found again
-  { Logs.clear(); Name.other[1] = 0; std::fill(Plate.begin(), Plate.end(), 0); const int was = BeginX; BeginX = 150; Load(L"別の枠に出る台詞が続く", 3); Wait(true, 100);
+  { Learned(); Logs.clear(); Name.other[1] = 0; std::fill(Plate.begin(), Plate.end(), 0); const int was = BeginX; BeginX = 150; Load(L"別の枠に出る台詞が続く", 3); Wait(true, 100);
     Check(InkOf(Paper) > 200 && Logged("body off: ") && Logged("cleared=") && Logged("engine=gdi lost"), "lost: the reason is said, the reader's line goes, the reader is told, the game's text stays");
     const wchar_t *const more[] = {L"次の台詞も同じ枠の中に\n二行で出てきます。", L"さらに続く台詞もここで\n同じように出ます。", L"三つ目の台詞もここから\n始まって続きます。"}; for (const wchar_t *m : more) { if (Placed) break; Load(m, 3); Wait(true, 400); }
     Load(L"見つけ直した後の台詞\nはまた隠れています。", 3); Check(Placed && InkOf(Paper) == 0, "and hidden again once its places are found"); BeginX = was; Wait(true, 900);
     for (const wchar_t *m : more) { if (Placed && InkOf(Paper) == 0) break; Type(m, 12); Wait(true, 400); } Type(L"元の枠に戻った台詞も\n隠れています。", 12); Check(InkOf(Paper) == 0, "and so back in the first box"); Wait(true, 900); }
-  Logs.clear(); Wait(false, 60); Check(Logged("cleared="), "the hide goes off: the reader's line goes"); Type(L"次の行はゲームが描きます。", 12); Check(InkOf(Paper) > 300, "the next line is the game's again");
+  Learned(); Logs.clear(); Wait(false, 60); Check(Logged("cleared="), "the hide goes off: the reader's line goes"); Type(L"次の行はゲームが描きます。", 12); Check(InkOf(Paper) > 300, "the next line is the game's again");
   Type(L"そしてまた、\n隠しています。", 12); Wait(true, 60); Type(L"これは見えない。", 12); Check(InkOf(Paper) == 0, "and hidden again when it goes on");
   Wait(true, 900); host_connected = false; Wait(false, 60); Type(L"だれも聞いていない。", 0); Check(InkOf(Paper) > 200, "nobody listens: the game draws its text");
   return Result();
