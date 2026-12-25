@@ -163,6 +163,7 @@ class OverlayPlacement {
       if (found && !vertical && !found.frame) { const same = [...known].filter(([k, n]) => n.message?.frame > foot - rects[0][3] * .5 && n.message.frame < foot + rects[0][3] * 1.5 && k.includes(this.client.join(','))).map(([, n]) => n.message.frame); if (same.length) found.frame = Math.max(foot + 1, ...same.slice(0, 1)) * ky; }
       if (known.size >= 12) known.delete(known.keys().next().value);
       const note = { at: Date.now(), top, foot, message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
+      if (!vertical && found) this.keepIcons(note, found.boxes.findIndex(b => b.icons), known);
       if (!vertical) this.sceneryOut(note, known);
       known.set(key, note);
       this.why('around:' + key, vertical ? 'around the line: its box begins at ' + note.message.left : found ? 'around the line: ' + found.boxes.length + ' thing(s) written by the game, plain down to ' + note.message.plain + (note.message.frame ? ', the box ends at ' + note.message.frame : '') : 'around the line: too much in the picture to tell');
@@ -190,12 +191,21 @@ class OverlayPlacement {
     };
     for (const n of known.values()) if (note.at - n.at < OverlayPlacement.LookAgain) { under(note, n); under(n, note); }
   }
+  /* 2026-12-25 (徒花異譚（徒花异谭）, skipping): the row of icons under the lines goes dim while the game skips, the picture taken then shows no row, and the
+     translation lay on the icons. Seen once in this window it is there under every line that stands over it */
+  keepIcons(note, at, known) {
+    const client = note.message.client.join(), missing = n => n.message?.client.join() === client && this.icons[1] >= n.foot - 2 && !n.message.rects.some(r => r[0] <= this.icons[0] + 2 && r[0] + r[2] >= this.icons[0] + this.icons[2] - 2 && Math.abs(r[1] - this.icons[1]) <= this.icons[3] / 2);
+    if (at >= 0) { this.icons = note.message.rects[at]; this.iconsClient = client; }
+    if (this.icons && this.iconsClient === client) for (const n of [note, ...known.values()]) if (n.foot && missing(n)) n.message.rects.push(this.icons.slice());
+  }
   tellDrawn(note) { if (this.told === note) return; this.told = note; this.send(note.message || { type: 'textPlaceDrawn', rects: null }); }
-  forgetDrawn() { clearTimeout(this.lookTimer); this.looking = ''; this.seen = null; if (this.told) { this.told = null; this.send({ type: 'textPlaceDrawn', rects: null }); } }
+  forgetDrawn() { clearTimeout(this.lookTimer); this.looking = ''; this.seen = this.icons = null; if (this.told) { this.told = null; this.send({ type: 'textPlaceDrawn', rects: null }); } }
   hook(m) {
     if (m?.type === 'hookButtons') return this.gameButtons(m);
     if (m && m.type === 'hookCharRects' && !this.on) this.why('off:' + m.line, 'off: line ' + (Number(m.line) || 0) + ' not placed (文字显示 is not 画进游戏画面, or no window bound)');
     if (!this.on || !m) return;
+    /* the engine closed its text window with the text: the reader does not keep the old page for a next one (text-place.js turnOver) */
+    if (m.type === 'hookWindowShut') { this.why('shut', 'the game closed its text window'); this.send({ type: 'textPlaceOver' }); return; }
     /* engine position hooks (hookTextPos: line box in game-screen px) anchor lines that come without device positions */
     if (m.type === 'hookTextPos') { const k = m.sw > 0 && this.client[0] ? this.client[0] / m.sw : 1, ky = m.sh > 0 && this.client[1] ? this.client[1] / m.sh : k; if ([m.x0, m.y0, m.x1, m.size].every(Number.isFinite) && m.size > 0) this.anchor({ x: m.x0 * k, y: m.y0 * ky, size: m.size * ky, width: Math.max((m.x1 - m.x0) * k, m.size * ky * 16) }); return; }
     if (m.type === 'hookOptionRow') return this.optionRow(m);

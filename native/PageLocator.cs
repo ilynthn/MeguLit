@@ -913,9 +913,11 @@ public sealed class PageLocator : IDisposable {
     for (int k = 0; k < b.Height * 8 / 5; k++) { int y = start + way * k; if (!edge(y)) continue; int last = y; for (int j = 1; j < Math.Max(4, b.Height / 3); j++) if (edge(y + way * j)) last = y + way * j; return last + 1; }
     return -1;
    };
-   int top = find(b.Top + b.Height / 6, -1), end = find(b.Bottom - b.Height / 6, 1); if (top < 0 || end < 0 || end - top < b.Height) return null;
+   int top = find(b.Top + b.Height / 6, -1), end = find(b.Bottom - b.Height / 6, 1); if (top < 0 || end < 0 || end - top < b.Height) { if (b != boxes[0] || beside || boxes.Count < 3) return null; continue; } // the question over the options may have no plate
    tops.Add(top); ends.Add(end); left = Math.Min(left, b.Left); right = Math.Max(right, b.Right); low = Math.Min(low, end - top); high = Math.Max(high, end - top);
   }
+  // a lit plate whose own lower edge is lost on the picture reached the next one: it is as high as the others
+  if (!beside) { high = 0; for (int i = 0; i < tops.Count; i++) { if (i + 1 < tops.Count && ends[i] > tops[i + 1]) ends[i] = tops[i] + low; high = Math.Max(high, ends[i] - tops[i]); } }
   if (high * 2 > low * 3) return null; var down1 = new List<int>();
   if (beside) { // one after another on a row: every plate has its own sides
    var own = new List<Rectangle>();
@@ -925,7 +927,7 @@ public sealed class PageLocator : IDisposable {
    }
    for (int i = 0; i < own.Count; i++) for (int o = 0; o < i; o++) if (own[i].IntersectsWith(own[o])) return null; return own;
   }
-  for (int i = 0; i < tops.Count; i++) { if (i > 0 && tops[i] < ends[i - 1]) return null; for (int y = tops[i] + 4; y < ends[i] - 3; y++) down1.Add(y * stride); }
+  for (int i = 0; i < tops.Count; i++) { if (i > 0 && tops[i] < ends[i - 1]) return null; int cut = Math.Max(4, (ends[i] - tops[i]) / 4); for (int y = tops[i] + cut; y < ends[i] - cut; y++) down1.Add(y * stride); } // the corners may be cut off
   int l = left - 2, r = right; while (l >= 0 && !steps(6, l * 3, down1)) l--; while (r + 2 < w && !steps(6, r * 3, down1)) r++;
   if (l < 0 || r + 2 >= w) return null; var plates = new List<Rectangle>(); for (int i = 0; i < tops.Count; i++) plates.Add(Rectangle.FromLTRB(l + 1, tops[i], r + 1, ends[i])); return plates;
  }

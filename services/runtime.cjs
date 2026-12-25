@@ -58,7 +58,7 @@ class Runtime {
   })();
   work.then(()=>{this.readingStopPending=null;this.readingStopFailed=false;this.readerError='';resolve();},error=>{this.readingStopPending=null;this.readingStopFailed=true;this.readerError='READER_STOP_INCOMPLETE';reject(error);});return result;
  }
- config(){return require('../core/v4-config.cjs').cleanV4(readJSON(path.join(this.folder,'v4-preferences.json')));}
+ config(){return require('../core/v4-config.cjs').cleanV4(require('../core/json-file.cjs').readKept(path.join(this.folder,'v4-preferences.json')));}
  // Bind the window of a game MeguLit just launched; retried a few times while the reader/bridge finishes starting.
  bindLaunched(pid,started){if(this.libraryOnly())return;const generation=this.bindGeneration||0,current=()=>!this.stopped&&!this.libraryOnly()&&generation===(this.bindGeneration||0);if(!Number.isInteger(Number(pid))||Number(pid)<=0)return;/* the game MeguLit started itself (its script is injected early) */let marks=0;const mark=()=>{if(!current())return;const h=this.reader?.gal?.hooks;if(h)h.launchedPid=Number(pid);else if(++marks<40)setTimeout(mark,500).unref?.();};mark();let tries=0;const go=()=>{if(!current())return;const g=this.reader?.gal;if(g){g.send({type:'bindProcess',pid:String(pid),...(started?{started:String(started)}:{})});if(++tries<4)setTimeout(go,1500);}else if(++tries<20)setTimeout(go,500);};setTimeout(go,300);}
  prepareGame(executable,{enter=true}={}){if(this.libraryOnly())return;this.bindGeneration=(this.bindGeneration||0)+1;this.pendingGameEnter=enter;this.pendingGame=path.basename(executable,path.extname(executable));this.pendingExecutable=executable;this.reader?.selectGame(this.pendingGame,enter,executable);}

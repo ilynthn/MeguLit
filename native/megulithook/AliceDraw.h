@@ -158,6 +158,7 @@ namespace AliceDraw
         else Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=btn i=%d n=%d at=%ld:%ld:%ld:%ld", e.id, e.index, e.x, e.y, e.w, e.h);
         i++;
       }
+      else if (e.kind == 'w') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=shut"); i++; }
       else if (e.kind == 'h') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=hid v=%d", e.id); i++; }
       else if (e.kind == 'o') { State("ToMe_DRAWRUN engine=alicesoft on: the script machine's message"); i++; }
       else if (e.kind == 'v') { Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=view w=%ld h=%ld", e.w, e.h); i++; }
@@ -284,8 +285,31 @@ namespace AliceDraw
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
   }
+  // The message window put away with its text (ランス03（兰斯03）: at a change of scene). The library has no word for it, and an emptied
+  // window alone says nothing: every turn of a page begins so, and MeguLit keeps the old page the moment until the next one comes. What
+  // is left out then is the picture the text stood on: a part hung on the same parent, with the whole text inside it
+  static struct { bool any; int parent; long x, y, r, b; } Page = {};
+  static bool Shut = false;
+  static void Closed() { if (Shut && !NP) { Shut = false; Page = {}; PutSimple('w'); } }
+  static void InPage(const Part &p)
+  {
+    if (!Page.any) Page = {true, H[K_PARTS].lib.fn[R_PARENT] >= 0 ? AskInt(R_PARENT, p.id, 0) : 0, p.x, p.y, p.x + p.w, p.y + p.h};
+    if (p.x < Page.x) Page.x = p.x;
+    if (p.y < Page.y) Page.y = p.y;
+    if (p.x + p.w > Page.r) Page.r = p.x + p.w;
+    if (p.y + p.h > Page.b) Page.b = p.y + p.h;
+  }
+  static void NoteShow(int id, bool show)
+  {
+    if (!Page.any || Page.parent <= 0 || Find(id) || AskInt(R_PARENT, id, 0) != Page.parent) return;
+    const long x = AskInt(R_X, id, 1), y = AskInt(R_Y, id, 1);
+    if (x > Page.x || y > Page.y || x + AskInt(R_W, id, 1) < Page.r || y + AskInt(R_H, id, 1) < Page.b) return;
+    if (show) Shut = false;
+    else if (H[K_PARTS].lib.fn[R_SHOW] < 0 || AskInt(R_SHOW, id, 0)) { Shut = true; Closed(); }
+  }
   static void Report(const Part &p)
   {
+    InPage(p);
     Ev e = {}; e.kind = 'g'; e.hid = p.hidden; e.m = p.m; e.id = p.id; e.index = p.index; e.chars = p.chars;
     e.x = p.x; e.y = p.y; e.w = p.w; e.h = p.h; e.color = p.color; e.len = p.len; memcpy(e.text, p.text, (size_t)p.len);
     Put(e);
@@ -309,7 +333,7 @@ namespace AliceDraw
   static void GiveBack()
   {
     for (int i = 0; i < NP; i++) if (P[i].hidden) SetAlpha(P[i].id, P[i].want);
-    NP = 0; Q = Queue{}; Applied = 0; HeldLate = false;
+    NP = 0; Q = Queue{}; Applied = 0; HeldLate = false; Shut = false; Page = {};
     PutSimple('r');
   }
   // a part is on the screen while it and every part it hangs on are shown and not faded out
@@ -374,6 +398,7 @@ namespace AliceDraw
       if (P[i].covered || (!all && P[i].reported) || Look(P[i])) i++;
       else { PutSimple('x', P[i].id); Drop(&P[i]); }
     }
+    Closed();
     LookOptions();
   }
   // before the library's own routine; true: the call is answered here and the routine is not run
@@ -402,8 +427,9 @@ namespace AliceDraw
     if (fn == l.fn[R_RELEASE])
     {
       Part *p = Find((int)(intptr_t)argv[0]);
-      if (p) { PutSimple('x', p->id); Drop(p); }
+      if (p) { PutSimple('x', p->id); Drop(p); Closed(); }
     }
+    if (fn == l.fn[R_SETSHOW]) NoteShow((int)(intptr_t)argv[0], *(const uint8_t *)&argv[1] != 0);
     return false;
   }
   // The log of a game with a sprite a character (cloud sample S49) opened over the message: its first character that was the last
@@ -418,6 +444,7 @@ namespace AliceDraw
     if (!p)
     {
       if (NP == MaxParts) return;
+      if (!NP) { Shut = false; Page = {}; }
       p = &P[NP++]; *p = Part{}; p->id = id; p->want = AskInt(R_GETALPHA, id, 0); p->color = InkOf(id);
     }
     p->state = state; p->m = m; p->index = index; p->len = len; memcpy(p->text, s, (size_t)len);

@@ -89,6 +89,16 @@ test('BGI：正文从哪里起笔，上一局说过的下一局一开始就带�
  assert.equal(two.control().trimEnd().split('\r\n').at(-1),'#learned bgi '+AT);
  const plain=await start(t,root,{input:{officialGame:{source:{scriptReading:true}}}});assert.doesNotMatch(plain.control(),/#learned/);
 });
+/* 云端实机（Artemis）：同一次里重新开始，第一句是没有标点的「これは」。不知道哪一层是台词，就分不出它是台词还是标题，游戏自己画了一遍，
+   阅读层又画了一遍。台词那一层的编号记到下一局，第一句之前就去掉校准、要求隐藏（原生那一段在 native/megulithook/selftest/artemisbody.cpp） */
+test('Artemis：台词在哪一层，上一局说过的下一局带着；钩子说认得了，第一句之前就藏，不再看着画面学',async t=>{
+ const AT='v=1 line=1.80.mw.adv_text whole=1',root=folder(t),input={input:{engine:'artemis',artemisLayerRoles:null}},known={type:'hookEngineDraw',engine:'unity',line:'ToMe_UNITYLINE known'},ready=g=>/engine-uncalibrated-ready/.test(g.h.profile.layers);
+ const one=await start(t,root,input);assert.equal(one.h.profile.engine,'artemis');assert.match(one.control(),/#layerlines/);assert.doesNotMatch(one.control(),/#learned/);assert.equal(ready(one),false);
+ await one.says(from('artemis',AT));assert.equal(auto.learnedLoad(root,KEY,'artemis'),AT);
+ const two=await start(t,root,input);assert.equal(two.control().trimEnd().split('\r\n').at(-1),'#learned artemis '+AT);assert.equal(two.h.profile.placement.calibrateThenHide,true);
+ await two.says(known);assert.equal(ready(two),true);assert.equal(two.h.profile.placement.calibrateThenHide,false);
+ const other=await start(t,folder(t),{input:{engine:'bgi'}});await other.says(from('artemis',AT));assert.doesNotMatch(other.control(),/artemis/);
+});
 /* 字体探针要画满 30 个字才报字体：每次重开游戏，头几句都是上一个游戏留在设置里的字体（实机：重开后三句细明朝，第四句才变回粗黑体） */
 process.env.MEGULIT_RELAY_BASE??='off';/* tests never reach the real relay */
 const {Reader}=require('../services/reader.cjs'),selfCheck=require('../services/self-check-live.cjs');
@@ -129,7 +139,7 @@ test('Light.vn 学到的正文位置存下来，下次启动写进控制文件�
  await two.says(pack);assert.match(two.control().split('\r\n')[0],/ body=1( |$)/);assert.equal(two.control().trimEnd().split('\r\n').at(-1),'#learned lightvn '+L);
  const seeded=await start(t,root,{input:{officialGame:{source:{scriptReading:true}}}});await seeded.says(pack);
  assert.doesNotMatch(seeded.control(),/#learned/);
- assert.match(fs.readFileSync(path.join(__dirname,'../native/HookBridge.cs'),'utf8'),/engine=\(gdi\|keptglyphs\|lightvn\|bgi\|qlie\) learned /);
+ assert.match(fs.readFileSync(path.join(__dirname,'../native/HookBridge.cs'),'utf8'),/engine=\(gdi\|keptglyphs\|lightvn\|bgi\|qlie\|artemis\) learned /);
 });
 /* Rance 1（System 3.x）：对白窗口每个进程从头学，每次启动的标题说明页都先露两秒原文 */
 test('System 3.x 的对白窗口学会以后，下次启动第一个字之前就在控制文件里；换了 exe 不带',async t=>{

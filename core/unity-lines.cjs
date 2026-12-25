@@ -6,6 +6,7 @@
      ToMe_UNITYLINE cells <role> <page> <hidden> <sw> <sh> <em> <rrggbb> <at> <count> x,y,w,h,code[r];...   (tabs between fields)
      ToMe_UNITYLINE gone <role> <page>
      ToMe_UNITYLINE who <code>;<code>;...   who says the page reported next
+     ToMe_UNITYLINE known                   Artemis: the layer of the lines is known from an earlier start of the game
      ToMe_UNITYLINE lost                    the dialogue on screen cannot be placed: its text stream is the line (core/engine-lines.cjs)
 
    code = hex UTF-16 character, a (newline) between two rows; r = a character of a reading the game sets above its words. A long
@@ -182,6 +183,8 @@ function receive(hooks, raw) {
   const pid = hooks.gamePid?.();
   if (!(pid > 0)) return;
   if (raw === 'ToMe_UNITYLINE lost') { require('./engine-lines.cjs').lost(hooks, 'line'); return; }
+  /* an Artemis game whose text layer is known from its last start (core/engine-learned.cjs): nothing is measured before the hide */
+  if (raw === 'ToMe_UNITYLINE known') { if (hooks.profile?.engine === 'artemis') { hooks.layoutNotNeeded('artemis'); hooks.layoutFound('artemis'); } return; }
   const who = /^ToMe_UNITYLINE who\t((?:[0-9a-f]{1,4};){1,32})$/.exec(raw);
   if (who) { hooks.recordSpeaker(String.fromCharCode(...who[1].split(';').slice(0, -1).map(c => parseInt(c, 16)))); return; }
   if (hooks.unityLines?.pid !== pid) hooks.unityLines = { pid };
