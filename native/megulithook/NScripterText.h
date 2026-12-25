@@ -832,7 +832,7 @@ namespace NScripterText
     else Msg::Log("ToMe_NSCRIPTER choices off: %s", ChoiceWhy);
     if (F.pen.pitchX) Msg::Log("ToMe_NSCRIPTER pen: col=%x row=%x pitch=%x,%x origin=%x,%x canvas=%x,%x font=%x vertical=%x", F.pen.col - Base, F.pen.row - Base, F.pen.pitchX - Base, F.pen.pitchY - Base, F.pen.originX - Base, F.pen.originY - Base, F.pen.canvasW - Base, F.pen.canvasH - Base, F.pen.fontH - Base, Rva(F.pen.tate));
     else Msg::Log("ToMe_NSCRIPTER pen: not found (lines are read and hidden without their place)");
-    Msg::Log(W.shown ? "ToMe_NSCRIPTER window: shown=%x hidden=%x lookback=%x" : "ToMe_NSCRIPTER window: not found (the page stays over menus)", W.shown - Base, Rva(W.hidden), Rva(W.lookback));
+    Msg::Log(W.shown ? "ToMe_NSCRIPTER window: shown=%x hidden=%x lookback=%x base=%x" : "ToMe_NSCRIPTER window: not found (the page stays over menus)", W.shown - Base, Rva(W.hidden), Rva(W.lookback), Base);
     Start();
   }
 #endif
