@@ -82,6 +82,8 @@ Artemis 的 ADV 层是脚本（Lua，或 IET 标签脚本）。所有文字都�
 
 测试：`validation/artemis-uncalibrated.test.cjs`，钩子自测 `native/megulithook/selftest/run-artemisbody.cmd`（x86、x64）。
 
+没有差分的游戏由钩子直接读引擎排好的字（`draw.artemisLines`，`ArtemisLines.h`）。台词层认出来以后，这一层里没有标点的短句（「これは」）也是台词；层编号说过两句后存进本机（`core/engine-learned.cjs`，`v=1 line=<层号> whole=1`），下次启动第一句之前就藏。
+
 ### 给一部游戏找层号
 
 把这部游戏的差分临时设成 `draw.layerRoles: ["**=probe"]`。`probe` 只上报不留空白，每个排了文字且位置已知的层在追踪日志里出现一行 `artemis layer <层号> at <x>,<y> size <字高>: <文字>`。对着画面认出名字层和选项层，写进差分。

@@ -67,6 +67,12 @@ namespace LineReport
     for (wchar_t c : s) if (wcschr(L"。！？!?…‥「『（", c) || Dash(c)) return true;
     return false;
   }
+  /* any words at all, 「これは」 or 「兄弟」 without a mark behind them: a line too, where the lines are known to stand */
+  static bool Worded(const std::wstring &s)
+  {
+    for (wchar_t c : s) if ((c >= 0x3041 && c <= 0x30fe) || (c >= 0x3400 && c <= 0x9fff)) return true;
+    return Voiced(s);
+  }
   static std::wstring Flat(std::wstring s)
   {
     s.erase(std::remove_if(s.begin(), s.end(), [](wchar_t c) { return c == L'\n' || c == L'\r' || c == L' ' || c == L'　'; }), s.end());
