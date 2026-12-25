@@ -1062,7 +1062,7 @@
       markDash(t);
       geom?.push(r.map(Math.round).join(','));
     }
-    if (narrow.length && !sentence.classList.contains('megulit-old-line')) b.letterSqueeze?.(median(narrow));
+    if (!sentence.classList.contains('megulit-old-line')) b.letterSet?.(size, narrow.length ? median(narrow) : 0);
     if (vertical) { if (rubyMoved || sentence.querySelector('.megulit-ruby-base:not([data-megulit-reading])')) verticalRuby(sentence, size, [...reported.values()]); }
     else if (rubyMoved) b.measurePlacedRuby?.(sentence);
   }

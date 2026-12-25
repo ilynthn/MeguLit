@@ -140,13 +140,16 @@
   if(!waited.has(font)){waited.add(font);fonts.load(font,STROKES).then(()=>{if(weighed)weigh(...weighed);}).catch(()=>{});return false;}
   return fonts.status!=='loading';}
  /* letters set narrower than their font (text-place.js, the cells' width over the font size): so are their upright strokes */
- let squeezed=1;b.letterSqueeze=by=>{if(!(by>0)||Math.abs(by-squeezed)<.04)return;squeezed=by;if(weighed)weigh(...weighed);};
+ let squeezed=1,placed=0;
+ /* and the size they are placed at: the line's own is the reader's setting, and a bold MS Gothic of 26 px was weighed as one of 17 px, where the browser draws
+    every weight thicker, and came out plain (2026-12-25, S51 after a load and after a restart) */
+ b.letterSet=(size,by)=>{const wide=by>0&&Math.abs(by-squeezed)>=.04,tall=size>0&&Math.round(size)!==placed;if(!wide&&!tall)return;if(wide)squeezed=by;if(tall)placed=Math.round(size);if(weighed)weigh(...weighed);};
  /* another font (gal.js): its strokes are others at the same weight */
  b.letterFont=()=>{if(weighed)weigh(...weighed);};
- function weigh(stem,color){weighed=stem>0?[stem,color]:null;const weight=weighed&&b.lineWeight(stem,color)||0,root=document.documentElement.style;
+ function weigh(stem,color){weighed=stem>0?[stem,color]:null;const weight=weighed&&b.lineWeight(stem,color,document.body.classList.contains('megulit-placed')?placed:0)||0,root=document.documentElement.style;
   document.body.classList.toggle('megulit-line-weight',!!weight);if(weight)root.setProperty('--megulit-gal-line-weight',String(weight));else root.removeProperty('--megulit-gal-line-weight');}
  /* the plain and the bold face first: a font that has no others draws the weights between as one of the two */
- b.lineWeight=(stem,color)=>{const el=document.querySelector('.sentence-window .sentence-text');if(!el)return 0;const s=getComputedStyle(el),size=Math.max(12,Math.round(parseFloat(s.fontSize)||0)),light=lightness(color);
+ b.lineWeight=(stem,color,set=0)=>{const el=document.querySelector('.sentence-window .sentence-text');if(!el)return 0;const s=getComputedStyle(el),size=set||Math.max(12,Math.round(parseFloat(s.fontSize)||0)),light=lightness(color);
   /* the page draws the outlines of MS Gothic and MS Mincho by a skew one cannot see (gal.js --megulit-gal-jp-outlines); without it the canvas
      takes their bitmaps, one pixel wide at every weight but the bold one (cloud run 2026-12-25: a plain line came out bold) */
   const skew=Number(/^matrix\([^,]+,[^,]+,\s*([^,]+),/.exec(s.transform)?.[1])||0;

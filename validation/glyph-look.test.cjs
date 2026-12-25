@@ -305,7 +305,7 @@ test('阅读层：描边宽度、描边色、投影和粗细都画在字上',{ti
  assert.ok(gothic[0]<=450&&gothic[1]>=600,'plain strokes stay plain, bold ones bold: '+gothic);
  /* the game's font becomes known after the line came: its weight is that font's own */
  const other=await page.evaluate(()=>{const b=window.__megulitChinese,root=document.documentElement,at=()=>root.style.getPropertyValue('--megulit-gal-line-weight'),was=at();b.applyGalPreferences({japaneseFont:'notoSerifJP',japaneseFontSource:'game'});
-  return new Promise(done=>setTimeout(()=>{const now=at(),el=document.querySelector('.sentence-window .sentence-text'),want=String(b.lineWeight(2.7/26,'#f4f8fb'));done({was,now,want,family:getComputedStyle(el).fontFamily});},700));});
+  return new Promise(done=>setTimeout(()=>{const now=at(),el=document.querySelector('.sentence-window .sentence-text'),drawn=Math.round(parseFloat(getComputedStyle(el.querySelector('.char-token')).fontSize)),want=String(b.lineWeight(2.7/26,'#f4f8fb',drawn));done({was,now,want,family:getComputedStyle(el).fontFamily});},700));});
  assert.match(other.family,/Noto Serif JP/);assert.equal(other.now,other.want,JSON.stringify(other));
  /* letters that run from one colour to another: the upper half of the line is the one, the lower half the other, on the outline of the game */
  const u=rig(t);u.hook.lookStorage={run:u.hook.layoutRun(),load:()=>({'-':L.decide({...RUN,fill:[144,218,217]})}),save(){}};say(u,2,'国国国国国国国国');u.hook.deliverSource('国国国国国国国国','live');await later(300);
@@ -320,4 +320,10 @@ test('阅读层：描边宽度、描边色、投影和粗细都画在字上',{ti
   const ink=n=>{const s=getComputedStyle(n.querySelector('.char-token')||n);return s.webkitTextFillColor;};return {old:[...document.querySelectorAll('.megulit-old-line')].map(n=>[n.textContent.slice(0,3),ink(n)]),now:ink(document.querySelector('.sentence-window .sentence-text:not(.megulit-old-line)'))};
  },{profile:p.hook.profile,sent:[...p.sent.filter(m=>/^textPlace/.test(m.type)),...p.events.filter(m=>m.hookSource)]});
  assert.deepEqual(inks,{old:[['「でも','rgb(80, 80, 120)'],['適当に','rgb(120, 120, 120)'],['「さっ','rgb(80, 80, 120)']],now:'rgb(240, 240, 240)'});
+ /* S51（云端实测）：游戏是 26 px 的粗体 ＭＳ ゴシック，阅读层自己的字号设置是 17 px。读档、重开之后按 17 px 去比粗细，选成了细体。画多大就按多大比 */
+ const bold=[];for(const [n,share] of [[5,.1391],[6,.1]]){const v=rig(t);v.hook.lookStorage={run:v.hook.layoutRun(),load:()=>({'-':L.decide({...MEASURED,stemX:share*MEASURED.em})}),save(){}};say(v,n,LINE);v.hook.deliverSource(LINE,'live');await later(300);
+  bold.push(await page.evaluate(async({profile,sent})=>{const b=window.__megulitChinese;window.readerEvent({gameProfile:profile});for(const m of sent)window.readerEvent(m);b.applyGalPreferences({japaneseFont:'engine:ＭＳ ゴシック',japaneseFontSource:'game',japaneseSize:17});
+   await new Promise(r=>setTimeout(r,500));const t=document.querySelector('.sentence-window .sentence-text:not(.megulit-old-line) .char-token'),s=getComputedStyle(t);return [parseFloat(getComputedStyle(t.closest('.sentence-text')).fontSize),parseFloat(s.fontSize),Number(s.fontWeight)];
+  },{profile:v.hook.profile,sent:[...v.sent.filter(m=>/^textPlace/.test(m.type)),...v.events.filter(m=>m.hookSource)]}));}
+ assert.ok(bold[0][1]===26&&bold[0][2]>=600&&bold[1][2]<=500,'粗的还是粗的，细的还是细的：'+JSON.stringify(bold));
 });

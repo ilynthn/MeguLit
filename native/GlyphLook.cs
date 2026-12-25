@@ -57,6 +57,16 @@ public static class GlyphLook {
         foreach (var c in cells) { var r = Rectangle.Intersect(c, new Rectangle(0, 0, W, H)); for (int y = r.Top; y < r.Bottom; y++) for (int x = r.Left; x < r.Right; x++) if (Far(At(without, y * W + x), At(with, y * W + x)) > Differs && ++changed >= most) return true; }
         return false;
     }
+    // one colour from side to side
+    public static bool Flat(byte[] px, int W, int H) {
+        int first = At(px, 0); for (int y = 0; y < H; y += Math.Max(1, H / 16)) for (int x = 0; x < W; x += Math.Max(1, W / 16)) if (Far(first, At(px, y * W + x)) > Differs) return false;
+        return true;
+    }
+    // a picture of one colour may be what a window gives that cannot be read: the game's, if that colour is still round its text
+    public static bool Around(byte[] without, byte[] with, int W, int H) {
+        foreach (int i in new[] { 0, W - 1, (H - 1) * W, H * W - 1 }) if (Far(At(without, i), At(with, i)) > Differs) return false;
+        return true;
+    }
     public static Look Read(byte[] without, byte[] with, int W, int H, List<Rectangle> cells, int told) {
         if (cells.Count == 0) return null;
         var sizes = cells.ConvertAll(c => Math.Max(c.Width, c.Height)); sizes.Sort(); int em = sizes[sizes.Count / 2]; if (em < 8) return null;
