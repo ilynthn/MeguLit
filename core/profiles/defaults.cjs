@@ -291,6 +291,10 @@ module.exports={
      rows the newest line waits for its source, at most 0.4 s, and comes in with the reader's typewriter and furigana. false = the kernel:
      it is drawn bare as soon as the engine reports its places */
   newestWaits:false,
+  /* 2026-12-26 (a full-screen page on an engine of its own, its lines placed by the graphics layer): the script or the database says that the
+     game writes whole pages, so its lines are stacked in the text box (island-page.js, engine 'nvl'); that is for a game that reports no places.
+     true = once a line of the game came with its places, the lines stand there. false = the kernel: the stack, whatever is reported */
+  placesOverFlow:false,
   /* 2026-12-22 on a page of engine rows (engineRows) the translation of a line keeps off the page's other lines, and when the page is
      full it takes the strip down to the dialogue box's bottom before it shrinks. false = the kernel: only the line's own rows count,
      the translation stays inside the band above the game's buttons */

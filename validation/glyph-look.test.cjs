@@ -162,6 +162,15 @@ test('换一个颜色的人说话，字号不跟着变：一部游戏的字高�
  }
  assert.equal(Object.keys(g.hook.glyphLook.looks).length>=3,true,'three colours measured');assert.ok(told[0]);assert.deepEqual(told,[told[0],told[0],told[0]]);
 });
+/* 2026-12-26: a vertical page of 20 px letters. What is measured above and below a letter there is the letters before and after it */
+test('竖排的字：上下紧挨着别的字，量出来的字高不算数，字号还用游戏的',async t=>{
+ for(const vertical of [false,true]){
+  const g=rig(t,Profiles.profileFor({engine:'unknown',exe:'game.exe'})),h=g.hook,text='陣頭見厳武士達立';
+  h.charRects(formatChars({engine:'n2system',line:1,hidden:true,sw:1024,sh:576,rects:[...text].map((_,i)=>vertical?[545,75+i*20,20,20]:[100+i*20,75,20,20]),text,...(vertical?{vertical}:{})}));await later(60);
+  const m=g.asked.at(-1);h.lookAnswer({id:m.id,phase:'without',ok:true});h.lookAnswer({id:m.id,phase:'with',ok:true,look:{...MEASURED,stemX:2.2,em:20,inks:[...text].map(()=>[17,25])}});await later(120);
+  assert.equal(/;k:/.test(g.line().look),!vertical,vertical?'a column':'a row');
+ }
+});
 test('一句停稳后：先拍没有游戏字的一张，放出来拍第二张，马上再藏好，这一句就换成游戏的画法',async t=>{
  const g=rig(t);say(g,1,LINE);assert.equal(g.line().look,undefined);
  await later(60);assert.deepEqual(g.asked.map(m=>m.phase),['without']);assert.deepEqual(g.text,[],'the game stays hidden until the first picture is there');
@@ -208,6 +217,16 @@ test('显卡层藏字的游戏：前几句字再少也先量出颜色，长一�
  const asked=g.asked.length;h.charRects(gpu(3,'誰カ‥‥水ヲ‥‥水ヲ'));await later(60);assert.equal(g.asked.length,asked,'measured: not looked at again');
  assert.equal(String(g.line().color).replace('#',''),'261412');
  assert.match(fs.readFileSync(path.join(ROOT,'native/HookBridge.cs'),'utf8'),/type=="gpuRead"\)\{GpuReadOnly\(/);
+});
+/* 2026-12-26: a game that opens on black had its first sentence measured on every start, the original shown for half a second each time:
+   what was measured there was never looked at again and so never kept */
+test('开场是黑底的游戏：第一句量完再量一次就记下来，下次开游戏不用再把原文放出来',async t=>{
+ const g=rig(t),h=g.hook,saved=[];h.lookFirstMs=5;h.lookStorage={run:h.layoutRun(),load:()=>null,save:v=>saved.push(v)};
+ const night={...MEASURED,fill:[248,248,248],edge:null,around:0,below:0,ground:[10,12,20]},answer=async()=>{await later(60);const id=g.asked.at(-1).id;h.lookAnswer({id,phase:'without',ok:true,look:{ground:[10,12,20]}});h.lookAnswer({id,phase:'with',ok:true,look:night});await later(120);return id;};
+ say(g,1,LINE);const first=await answer();assert.deepEqual(saved,[],'the first look may have caught letters still fading in');
+ say(g,2,'窓の外はまだ暗かった');const second=await answer();assert.notEqual(second,first);assert.equal(Object.values(saved.at(-1)||{})[0]?.dark,true,'kept for the next start');
+ const asked=g.asked.filter(m=>m.phase==='with').length;say(g,3,'もう一度だけ言うよ');await later(60);h.lookAnswer({id:g.asked.at(-1).id,phase:'without',ok:true,look:{ground:[10,12,20]}});await later(60);
+ assert.equal(g.asked.filter(m=>m.phase==='with').length,asked,'still as dark: the original stays hidden');
 });
 test('放出来的那一刻引擎报的东西先收着，藏好后按顺序交出去',async t=>{
  const g=rig(t),got=[];g.hook.replay=m=>got.push(m.n);say(g,1,LINE);await later(60);

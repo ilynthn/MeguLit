@@ -346,13 +346,30 @@ function restored(h){
 function textWindow(h,engine,shown){
  if(shown&&Profiles.loadEngine(engine).windowTold===true)h.engineBodyWindow=h.gamePid?.()||0;
  if((h.engineBodyAway===undefined)===shown)return;
- h.engineBodyAway=shown?undefined:engine;
+ h.engineBodyAway=shown?undefined:engine;h.engineBodyAwayAt=h.now?.()||0;
  h.trace?.('text window '+(shown?'back':'away')+' ('+engine+')');
  h.emit({type:'hookDialog',engine,visible:shown,settled:true,reason:'window'});
 }
 /* its text window is away, and the page on it comes back with it */
 function keeps(h){return h.engineBodyAway!==undefined&&h.engineBody?.page?.length>0&&allowed(h)&&Profiles.loadEngine(h.engineBodyAway).windowKeepsPage===true;}
-function reset(h){h.engineBodyWindow=undefined;if(h.engineBodyAway!==undefined)textWindow(h,h.engineBodyAway,true);h.engineBody=null;}
+/* the game's own save or load page: the engine put its text window away and the game wrote a date at that time (each slot carries the day it was
+   saved). The names of chapters on the slots are no options (3days（三天）: the reader came back for one of them, over the page) */
+const DATE=/(?:19|20)\d\d\s?[/.-]\s?\d{1,2}\s?[/.-]\s?\d{1,2}/;
+function dated(h,text){if(DATE.test(String(text||'')))h.datedAt=h.now?.()||0;}
+function slots(h){return Profiles.get(h.profile,'hide.awayWithoutLine',false)===true&&h.engineBodyAway!==undefined&&h.datedAt!==undefined&&h.datedAt>=h.engineBodyAwayAt-1000;}
+/* the game's backlog, #2203 (穢翼のユースティア（秽翼的尤斯蒂娅）): its rows passed for options, the reader came back over the page for them, and scrolled
+   on, the line of the moment stood in the list. The text window is away, or a page lies over the line, and what was found is what was read
+   before: two of those lines, or the very line of the moment, which is no option of its own. Known as the backlog it stays that until the text
+   window is back: further up are lines of another day, which nobody here has read */
+function backlog(h,items){
+ const away=h.engineBodyAway!==undefined;if(!away&&h.pageOver!==true||!allowed(h))return false;
+ if(away&&h.backlogAwayAt===h.engineBodyAwayAt)return true;
+ const flat=h.constructor.flat,now=flat(h.lastSource),said=new Set([...(h.recentSources||[]),...(h.pastLines?.at?.keys()||[])]);
+ const read=new Set(items.map(i=>flat(i.text)).filter(t=>[...t].length>=6&&(t===now||said.has(t))));
+ if(read.size<2&&!(now&&read.has(now)))return false;
+ if(away)h.backlogAwayAt=h.engineBodyAwayAt;return true;
+}
+function reset(h){h.backlogAwayAt=undefined;h.engineBodyWindow=h.datedAt=undefined;if(h.engineBodyAway!==undefined)textWindow(h,h.engineBodyAway,true);h.engineBody=null;}
 /* the engine side found the text layout of this build. Siglus also needs the game's canvas, MAGES the character list its codes are read
    with: those say it again (no engine) when they have it */
 const PLACES={siglus:h=>require('./siglus-draw.cjs').canPlace(h),mages:h=>require('./mages-draw.cjs').confirmed(h)};
@@ -411,4 +428,4 @@ const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
    return). The bridge looks at the button some 100 ms after the game had it. A backlog writes the line at a place of its own */
 const EARLY=250,backSince=(h,input)=>{const b=h?.engineBody?.back;return input>0&&standing(h)&&b?.same===true&&b.from<input-EARLY&&b.at>=input-EARLY;};
 const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=input;
-module.exports={onRow,windowTold,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,reset};
+module.exports={onRow,windowTold,dated,slots,backlog,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,reset};

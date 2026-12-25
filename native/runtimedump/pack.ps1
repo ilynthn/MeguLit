@@ -8,8 +8,13 @@ $ErrorActionPreference='Stop'
 $repo=Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $stage=Join-Path $Out 'stage';if(Test-Path $stage){Remove-Item $stage -Recurse -Force};New-Item -ItemType Directory $stage -Force | Out-Null
 foreach($bit in '32','64'){Copy-Item (Join-Path $repo "native\MeguLitDump$bit.dll") $stage}
+foreach($bit in '32','64'){
+ $built=[Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes((Join-Path $stage "MeguLitDump$bit.dll")))
+ if(-not $built.Contains('MeguLitDump contract=5')){throw "MeguLitDump$bit.dll is an older build: run build.cmd first"}
+ if($built.Contains('PrintWindow')){throw "MeguLitDump$bit.dll has the game paint itself, which flashes black (2026-12-26)"}
+}
 $commit=(git -C $repo rev-parse --short HEAD)
-[IO.File]::WriteAllText((Join-Path $stage 'pack.json'),(@{pack='runtime-dump';version=$Version;contract=4;commit=$commit}|ConvertTo-Json -Compress))
+[IO.File]::WriteAllText((Join-Path $stage 'pack.json'),(@{pack='runtime-dump';version=$Version;contract=5;commit=$commit}|ConvertTo-Json -Compress))
 $zip=Join-Path $Out "MeguLit-runtime-dump-v$Version.zip";if(Test-Path $zip){Remove-Item $zip -Force}
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
 $sha=(Get-FileHash $zip -Algorithm SHA256).Hash;$size=(Get-Item $zip).Length

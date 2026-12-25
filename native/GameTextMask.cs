@@ -796,12 +796,14 @@ public sealed class GameTextMask : IDisposable {
         new System.Threading.Thread(delegate(){
             string reason="no picture";object found=null;bool ok=false;
             try{
-                var frames=new CaptureSchedule.FrameGroup(CaptureSchedule.For(target).Epoch,16);var whole=new Rectangle(0,0,width,height);
+                var frames=new CaptureSchedule.FrameGroup(CaptureSchedule.For(target).Epoch,phase=="without"?16:int.MaxValue);var whole=new Rectangle(0,0,width,height);
                 if(phase=="without"){for(int tries=0;tries<4&&!ok&&epoch==LookEpoch;tries++){try{using(var picture=Capture(target,width,height,whole,false,CaptureSchedule.Use.Layout,frames,true)){LookWithout=Bytes(picture);LookSize=picture.Size;found=new{ground=GlyphLook.Ground(LookWithout,width,height,cells)};ok=true;}}catch(OperationCanceledException){System.Threading.Thread.Sleep(60);}}}
                 else if(LookWithout!=null&&LookSize==new Size(width,height)){
                     int before=0;bool shown=false;reason="no text";
                     var part=whole;if(cells.Count>0){part=cells[0];foreach(var c in cells)part=Rectangle.Union(part,c);part=Rectangle.Intersect(Rectangle.Inflate(part,part.Height,part.Height),whole);}if(part.Width<1||part.Height<1)part=whole;
                     var without=CoverCrop(LookWithout,width,part);var at=cells.ConvertAll(c=>new Rectangle(c.X-part.X,c.Y-part.Y,c.Width,c.Height));
+                    // as many pictures as the 900 ms hold: the engine can take a quarter of a second to draw the text again, and sixteen were used up on
+                    // the line without it, three times (2026-12-26, vertical text: no outline round the translation until the game was closed)
                     bool flat=GlyphLook.Flat(LookWithout,width,height);var clock=System.Diagnostics.Stopwatch.StartNew();
                     while(clock.ElapsedMilliseconds<900&&epoch==LookEpoch){
                         System.Threading.Thread.Sleep(8);byte[] px;try{using(var picture=Capture(target,width,height,part,false,CaptureSchedule.Use.Layout,frames))px=Bytes(picture);}catch(OperationCanceledException){continue;}

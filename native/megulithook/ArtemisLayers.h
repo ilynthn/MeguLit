@@ -340,10 +340,12 @@ namespace
                           if (ArtemisTags::Attr(TagOf(context), "size", size, sizeof(size)))
                             Mute = !strcmp(size, "0");
                           Places.Font(TagOf(context));
+                          static int named = 0; char colour[24];
+                          if (named < 8 && ArtemisTags::Attr(TagOf(context), "color", colour, sizeof(colour)) && ++named) Msg::Log("ToMe_ENGINE_TEXT engine=artemis font color=%s", colour);
                         }, "ArtemisTagFont");
       if (uintptr_t endfont = TagHandler("/font"))
         TagHook(endfont, [](hook_context *, HookParam *, TextBuffer *, uintptr_t *)
-                { Mute = false; }, "ArtemisTagEndFont");
+                { Mute = false; if (PlacesOn) Places.EndFont(); }, "ArtemisTagEndFont");
       places &= TagHook(fontinit, [](hook_context *, HookParam *, TextBuffer *, uintptr_t *)
                         { if (PlacesOn) Places.FontInit(); }, "ArtemisTagFontinit");
       places &= TagHook(tween, [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *)
@@ -359,6 +361,7 @@ namespace
         TagHook(ruby, [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *)
                 { char text[64]; if (PlacesOn && ArtemisTags::Attr(TagOf(context), "text", text, sizeof(text))) ArtemisLines::Ruby(text); }, "ArtemisTagRuby");
       ArtemisLines::Shown = LayerShown;
+      ArtemisLines::ColourOf = [](const char *id) { return Places.ColourOf(id); };
       ArtemisBody::MatrixOf = ArtemisLines::MatrixIn;
       ArtemisBody::LinesDue = ArtemisLines::Due;
       ArtemisBody::Lines = ArtemisLines::Frame;

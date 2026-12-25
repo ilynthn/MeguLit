@@ -18,6 +18,8 @@
    the Alt+T menu changes focus, z-order and the picture the probes read, and each earlier fix closed only the one probe
    that had just misread it. */
 const FACT=new Set(['engine','hook','line','choices','config','bind','input','return']),SETTLE=500,RETURN=2500;
+/* the engine's own word that it draws the line again (core/engine-body.cjs, page typed also core/hook-native.cjs and core/rpgm-source.cjs) */
+const ENGINE_BACK=/^scene page (?:put back|typed)$/;
 class Immersion{
  constructor(emit,now=Date.now){this.emit=emit;this.now=now;this.thawAt=0;this.deferred={};this.visible=true;this.pending=null;this.enabled=false;this.mode='hook';this.target='';this.markerPresent=false;this.resetLine();}
  // markerPresent mirrors the screen and is kept: the native side reports only changes, and a new line's marker is
@@ -75,7 +77,7 @@ class Immersion{
  /* 2026-12-25 (NScripter's own backlog opened at a choice): on the way back the engine puts its text window up and the options right after it, before
     the window's own 150 ms (resumeAt) are over. The line above the options is back with them, not left out for as long as they stand. */
  /* left: the engine took its options off the screen and no line came with that. The window it had put away before them is still away, so is the line */
- choices(on,left=false){this.choiceUp=on===true;if(this.choiceUp)this.drawn();if(this.choiceUp&&!this.visible&&this.resumeAt&&this.engineSignal===true)this.set(true,'','engine');if(this.pageOver){if(!this.choiceUp)this.choiceOnly=false;return;}if(this.choiceUp&&!this.visible){this.set(true,'','choices');this.choiceOnly=true;this.emit({dialogVisible:true,choiceOnly:true});}else if(!this.choiceUp&&this.choiceOnly){this.choiceOnly=false;if(left&&(this.windowHidden||this.sceneHidden||this.engineSignal===false)){this.set(false,'window','window');return;}this.emit({dialogVisible:true,choiceOnly:false});}}
+ choices(on,left=false){this.choiceUp=on===true;if(this.choiceUp)this.drawn();if(this.choiceUp&&!this.visible&&this.resumeAt&&this.engineSignal===true)this.set(true,'','engine');if(this.pageOver){if(!this.choiceUp)this.choiceOnly=false;return;}if(this.choiceUp&&!this.visible){this.set(true,'','choices');this.choiceOnly=true;this.emit({dialogVisible:true,choiceOnly:true});}else if(!this.choiceUp&&this.choiceOnly){this.choiceOnly=false;/* 2026-12-25 (3days（三天）, live: a name on the save page passed for options, and once they were gone the line stood on that page and took the click on its LOAD button) the reader was here for the options alone: without them it is as the engine said, its text window is away */if(this.engineSignal===false&&this.awayWithoutLine?.()===true){this.set(false,'engine','engine');return;}if(left&&(this.windowHidden||this.sceneHidden||this.engineSignal===false)){this.set(false,'window','window');return;}this.emit({dialogVisible:true,choiceOnly:false});}}
  /* a hide while choices are up keeps the reader for them but not its dialogue line (the game hid its text box) */set(visible,why='',source='unknown'){if(this.visible!==visible&&!FACT.has(source)&&this.frozen())return this.refuse(source,visible,why);if(!visible&&this.choiceUp&&!this.pageOver){if(!this.choiceOnly){this.choiceOnly=true;this.emit({dialogVisible:true,choiceOnly:true});}return;}if(visible&&this.choiceOnly&&(!this.choiceUp||source==='engine')){this.choiceOnly=false;/* 2026-12-25 (CHAOS;HEAD（混沌之脑）: a chat log stood on the screen like a list of options, and the lines the characters spoke meanwhile were hidden by the game and not drawn here) the engine says its text window is back: the line is drawn beside the options */if(this.choiceUp&&this.visible)this.emit({dialogVisible:true,choiceOnly:false});}this.reason=visible?'':why;this.showAt=0;if(visible){this.pageOver=false;this.windowPast=true;this.hiddenByMarker=false;this.coverHidden=false;this.markerAdvanceAt=null;this.markerReturnAt=0;this.hiddenByAuto=false;this.resumeAt=0;}if(this.visible!==visible){this.visible=visible;if(!visible)this.awayAt=this.now();this.onDecision?.({source,visible,why});this.emit(visible?{dialogVisible:true,...(this.choiceOnly&&{choiceOnly:true})}:{dialogVisible:false,reason:why||'unknown'});}}
  // CS2 re-sends the current line's text several times per line and again on redraws: only a different line counts as
  // a new line, or a repeat would cancel every pending hide (OP, CG) right after the sprite went off.
@@ -94,7 +96,9 @@ class Immersion{
  /* E422 (user, WoH: the layer still hid by itself; reader log: "scene changed 98%"). A scene hide that came before the first
     page line stayed: once the game was known as a page game every "scene back" was ignored. The page game is known from
     the hook (flowGame) before any line, and a hide already in place is lifted. */
- isFlow(){return this.flow===true||this.flowGame?.()===true;}
+ /* 2026-12-25 (3days（三天）, live): how a game lays out its text is a guess from its script. Taken for a page game, its title screen and save page never
+    took the line away, though the scene probe had seen both. In a game nobody calibrated, an engine that says when its line leaves the page knows better. */
+ isFlow(){return this.flow===true||this.flowGame?.()===true&&!(this.awayWithoutLine?.()===true&&typeof this.enginePage?.()==='boolean');}
  /* E578 (live beta39, ダストマニア, immersion off): the player hid the game's text window and MeguLit's line stayed on the bare
     picture. The text window is followed whatever the immersion switch says; a flow page has no text window. */
  /* page: one of the game's own pages, opened by the player, lies over everything (page.coveredByPage). 2026-12-25 (cloud run, the backlog opened at a
@@ -117,7 +121,12 @@ class Immersion{
   if(this.skipAt==null)this.set(true,'','cover');
  }
  scene(visible,why='scene',recover=false){
-  if(!this.enabled||typeof visible!=='boolean')return;
+  if(typeof visible!=='boolean')return;
+  /* 2026-12-26 (Light.vn, cloud runs: at the options, a right click put the text window away and the next one brought it back). The line was cleared, so
+     the reader stayed for the options alone, and the picture's word for a scene does not end that; the engine's does, or the box stands empty.
+     It ends the text window's hide as well, whatever the immersion switch says: the scene probe is told and says no more of it */
+  const engine=visible&&ENGINE_BACK.test(why);
+  if(!this.enabled&&!(engine&&(this.windowHidden||this.choiceOnly)))return;
   if(this.frozen())return this.refuse('scene',visible,why);
   if(this.isFlow()){if(this.sceneHidden){this.sceneHidden=false;if(this.skipAt==null)this.set(true,'','scene');}return;}
   // The marker disappeared on the way into the menu. Its old timeout
@@ -125,7 +134,7 @@ class Immersion{
   if(recover&&visible&&this.sceneHidden){this.markerSeen=false;this.markerGoneAt=0;this.drawnAt=0;}
   this.sceneHidden=!visible;this.sceneLost=false;this.sceneAt=this.now();
   if(!visible){this.pending=null;this.resumeAt=0;this.set(false,why,'scene');}
-  else if(this.skipAt==null)this.set(true,'','scene');
+  else{if(engine)this.windowHidden=false;if(this.skipAt==null)this.set(true,'',engine?'engine':'scene');}
  }
  /* E323: a flow page (WoH) has no dialogue box; the box probes (auto box, scene) hid and showed the layer at random there. */
  source(text,engine,origin){

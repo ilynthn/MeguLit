@@ -14,6 +14,8 @@ foreach($bit in '32','64'){
   cmd /c "call `"$vs`" -arch=$arch -host_arch=x64 -no_logo >nul && cd /d `"$PSScriptRoot`" && cl /nologo /Od /MT /LD /utf-8 /Fo`"$game/`" fakedll\$($f.Name) /Fe:`"$game\$($f.BaseName).dll`" /link /OPT:NOICF >nul"
   if($LASTEXITCODE){throw "build $bit $($f.Name) failed"}
  }
+ # The old DLL's PrintWindow (contract 4) sent the stand-in game's window no message it could count, so look for the import.
+ if([Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot "..\..\MeguLitDump$bit.dll"))).Contains('PrintWindow')){throw "x$bit DLL has the game paint itself (PrintWindow): Direct3D 9 games flash black"}
  Push-Location $game;try{& .\host.exe (Join-Path $PSScriptRoot "..\..\MeguLitDump$bit.dll") $out;$code=$LASTEXITCODE}finally{Pop-Location}
  Get-ChildItem $out -Recurse -Filter dump.log | Get-Content | ForEach-Object {"  [$bit] $_"}
  if($code){throw "x$bit self-test failed ($code)"}

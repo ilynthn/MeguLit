@@ -77,11 +77,12 @@
  const openLine=v=>{const t=String(v||'').replace(/\s+$/,'');if(!t)return false;return Math.max(t.lastIndexOf('「'),t.lastIndexOf('『'))>Math.max(t.lastIndexOf('」'),t.lastIndexOf('』'));};
  const grows=(old,next)=>{const a=flat(old),c=flat(next);return !!a&&c.length>a.length&&c.startsWith(a)&&openLine(old);};const HIDDEN_HOLD_MS=800,RELEASE_MS=3000,GONE=/^(?:window|scene|engine)$/;
  const previous=b.galStatus;b.galStatus=m=>{
-  const dialogue=m.studyLine?{name:m.hookSpeaker||'',text:m.hookSource,scriptReading:true}:typeof m.hookSource==='string'?b.splitDialogue(m.hookSource,m):null;
+  const split=()=>m.studyLine?{name:m.hookSpeaker||'',text:m.hookSource,scriptReading:true}:typeof m.hookSource==='string'?b.splitDialogue(m.hookSource,m):null;let dialogue=split();
   // LOG can be notified synchronously by a page, or later by the rendered line.
   if(m.type==='gameClosed'||m.hookActive===false||m.hookSource===null||m.hookScriptReading===false)b.hookScriptDialogue=null;
   else if(dialogue)b.hookScriptDialogue=dialogue.scriptReading?dialogue:null;
   if(!replaying)previous(m);if((m.dialogVisible===false&&GONE.test(String(m.reason||'')))||m.type==='gameClosed'||m.hookSource===null)boxCleared=true;if(typeof m.dialogVisible==='boolean'){if(m.dialogVisible){hiddenAt=0;const h=held,n=heldKeys.size;held=null;heldKeys=new Set();if(h&&n===1&&Date.now()-h.at<=RELEASE_MS){replaying=true;try{b.galStatus(h.m);}finally{replaying=false;}}}else hiddenAt=GONE.test(String(m.reason||''))?(hiddenAt||Date.now()):0;}if(typeof m.hookSourceRead==='boolean')document.body.classList.toggle('megulit-line-read',m.hookSourceRead);if(b.islandPage?.accept(m,dialogue)){active=recovering=false;text='';resetPage();root?.remove();root=null;return;}
+  dialogue??=split();/* the page let go of its line: it is this reader's now */
   if(m.type==='gameClosed'||m.hookSource===null){colorSpans=emptyColors;held=null;heldKeys=new Set();hiddenAt=0;speaker=lineSpeaker='';continued=null;document.body.classList.toggle('megulit-line-read',false);resetPage();text='';}
   if(m.hookActive===false||m.hookSource===''){
    lineFields=null;

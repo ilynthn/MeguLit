@@ -22,3 +22,18 @@ test('纯色底上只有字：收起字的那张画面照样能用，底色对�
  const look=read('GameTextMask.cs').match(/public void Look\([\s\S]*?\n    \}/)[0];
  assert.match(look,/phase=="without"[^\n]*frames,true\)/);assert.match(look,/if\(flat&&!GlyphLook\.Around\(/);
 });
+
+/* 2026-12-26 竖排的一部：引擎收到「把字放出来」后约 0.25 秒才画，量字的画面张数在那之前就用完了，连着三句都说没有字，
+   译文整场没有描边。 */
+test('游戏慢一点才把字画出来，量字的那段时间里还拿得到有字的画面',{skip:process.platform!=='win32'},t=>{
+ const work=fs.mkdtempSync(path.join(os.tmpdir(),'look-frames-'));t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+ const look=read('GameTextMask.cs').match(/public void Look\([\s\S]*?\n    \}/)[0],group=look.match(/new CaptureSchedule\.FrameGroup\(CaptureSchedule\.For\(target\)\.Epoch,[^;]*?\);/)[0].replace('CaptureSchedule.For(target)','schedule');
+ const within=Number(look.match(/clock\.ElapsedMilliseconds<(\d+)/)[1]),pause=Number(look.match(/while\(clock[\s\S]*?Thread\.Sleep\((\d+)\)/)[1]);
+ const entry=path.join(work,'Entry.cs'),exe=path.join(work,'frames.exe');
+ fs.writeFileSync(entry,`using System;static class Frames{static int Main(){string phase="with";using(var schedule=new CaptureSchedule((uint)System.Diagnostics.Process.GetCurrentProcess().Id,null)){
+  schedule.Bind();var frames=${group}
+  int after=0;for(int at=0;at<${within};at+=${pause}+5){int now=at;schedule.Run(CaptureSchedule.Use.Layout,delegate{if(now>=250)after++;return true;},group:frames);}
+  Console.WriteLine(after);return after>=2?0:1;}}}`);
+ execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),['/nologo','/out:'+exe,path.join(root,'native','CaptureSchedule.cs'),entry],{cwd:work,windowsHide:true});
+ const r=spawnSync(exe,[],{cwd:work,encoding:'utf8',windowsHide:true,timeout:20000});assert.equal(r.status,0,'pictures of the text: '+r.stdout+r.stderr);
+});

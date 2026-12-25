@@ -20,4 +20,5 @@ function matches(exe){
 }
 /* for a game nobody calibrated: the plugin reads the component, hides its glyphs while MeguLit hides, and the reader draws the line,
    the name plate and the choices in place, a press on a choice going to the game's own hidden button (native/unitytext/MeguLitUnityText.Kemco.cs, core/web-ui-text.cjs) */
-module.exports={engine:'kemco',parent:'unity',matches,settings:{},uncalibrated:{/* the plugin reports the places */placement:{calibrateThenHide:false},/* and tells the whole sentence itself (unity-kemco-source.cjs): the rows it reports while they are typed are not sentences */source:{engineLines:false},draw:{kemcoSprites:true,placedRubyFit:true},page:{engineRows:true,engineRowsFit:true},input:{choicesToGame:true}}};
+module.exports={engine:'kemco',parent:'unity',matches,settings:{},uncalibrated:{/* the plugin reports the places */placement:{calibrateThenHide:false},/* and tells the whole sentence itself (unity-kemco-source.cjs): the rows it reports while they are typed are not sentences.
+   2026-12-26: nothing it does not tell is a line either; the backlog's 「戻る」 button was read off the picture and stood there translated */source:{engineLines:false,ocrDialogue:false},draw:{kemcoSprites:true,placedRubyFit:true},page:{engineRows:true,engineRowsFit:true},input:{choicesToGame:true}}};

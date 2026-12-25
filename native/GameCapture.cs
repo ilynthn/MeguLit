@@ -35,7 +35,7 @@ public static class GameCapture{
  // picture) do not void each other, and ProvenAt never moves back. Round and VoteId only say which freeze vote is current: a
  // vote counts for its round when no newer vote started. Dropped: Drop() removed this window; reads under way change nothing.
  internal enum EvidenceBackend { BitBlt, PrintWindow, WGC }
- sealed class Choice{public EvidenceBackend Evidence;public bool Proven,Blind,Dropped;public int Votes;public DateTime Printed,ProvenAt,Wanted;public bool HasSig,Frozen;public int Sig,Round,VoteId,FrozenVotes;public long NextTicket,Accepted;public DateTime SigAt,VoteAfter;public int[] Screen;public Bitmap Last;public DateTime LastAt;}
+ sealed class Choice{public EvidenceBackend Evidence;public bool Proven,Blind,Dropped;public int Votes;public DateTime Printed,ProvenAt,Wanted;public bool HasSig,Frozen;public int Freezes,Sig,Round,VoteId,FrozenVotes;public long NextTicket,Accepted;public DateTime SigAt,VoteAfter;public int[] Screen;public Bitmap Last;public DateTime LastAt;}
  // 2026-11-21 (user, Aokana: 「画面都切换了译文还存在上一句」): a Unity window gave BitBlt one old picture for the whole session
  // (not blank, so it counted as proven) while the screen showed the game moving on; every scene and box check compared that
  // picture with itself. A BitBlt picture that has not changed for FreezeMs is checked against the screen while the game is in
@@ -55,6 +55,8 @@ public static class GameCapture{
  internal static void RememberEvidence(IntPtr window,EvidenceBackend backend){
   lock(Gate){Choice c;if(Choices.TryGetValue(window,out c))c.Evidence=backend;}
  }
+ // How often BitBlt was found to give an old picture of this window: whatever was read before the last time may never have been on the screen.
+ public static int Freezes(IntPtr hwnd){lock(Gate){Choice c;return Choices.TryGetValue(hwnd,out c)?c.Freezes:0;}}
  static long TakeTicket(IntPtr hwnd,out Choice c){
   lock(Gate){if(!Choices.TryGetValue(hwnd,out c)){if(Choices.Count>16)Drop();c=new Choice();Choices[hwnd]=c;}return ++c.NextTicket;}
  }
@@ -442,7 +444,7 @@ public static class GameCapture{
    if(c.Dropped||c.Round!=round||c.VoteId!=voteId)return 2;
    if(c.Frozen)return 1;
    /* nothing moved Accepted since this read's ticket: a new round or a freeze changes Round or VoteId, a kept print needs Frozen */
-   if(v>0){if(++c.FrozenVotes>=3){c.Frozen=true;c.Proven=false;c.Accepted=ticket;return 1;}}else if(v<0){c.FrozenVotes=0;c.VoteAfter=now.AddMilliseconds(FreezeIdleMs);}
+   if(v>0){if(++c.FrozenVotes>=3){c.Frozen=true;c.Freezes++;c.Proven=false;c.Accepted=ticket;return 1;}}else if(v<0){c.FrozenVotes=0;c.VoteAfter=now.AddMilliseconds(FreezeIdleMs);}
    else c.VoteAfter=now.AddMilliseconds(FreezeUnsureMs);
    Prove(c,now);
   }

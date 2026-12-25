@@ -23,7 +23,7 @@ public static partial class HookBridge {
  public static string[] GpuCapabilities(){lock(GpuGate){return GpuLoaded&&GpuApis.Length>0?GpuApis.Split(','):new string[0];}}
  /// <summary>Hide the given line of the given stream from now on (60 s, renewed by every call). The DLL learns first and
  /// hides only after it found the line's glyphs; nothing is hidden when it is unsure.</summary>
- public static void GpuArm(string streamId,string line){if(HookTarget.ChineseText){GpuDisarm();return;}lock(GpuGate){GpuStream=streamId??"";GpuSent=true;}string push="LINE "+System.Text.RegularExpressions.Regex.Replace(line??"",@"[\r\n  ]+"," ");lock(GpuGate){GpuArmedLine=push;GpuArmedAt=DateTime.UtcNow;GpuSend(push);}}
+ public static void GpuArm(string streamId,string line){if(HookTarget.ChineseText){GpuDisarm();return;}bool armed;lock(GpuGate){armed=GpuSent;GpuStream=streamId??"";GpuSent=true;}string push="LINE "+System.Text.RegularExpressions.Regex.Replace(line??"",@"[\r\n  ]+"," ");lock(GpuGate){if(armed&&push==GpuArmedLine)GpuSend("AGAIN");/* the game's own word for it, not GpuHold's */GpuArmedLine=push;GpuArmedAt=DateTime.UtcNow;GpuSend(push);}}
  /// <summary>Stop hiding at once.</summary>
  public static void GpuDisarm(){
   lock(GpuGate){
@@ -111,7 +111,7 @@ public static partial class HookBridge {
     Candidates.Add(id,c);Selected=id;Enabled=true;ReplacementEnabled=false;ProbeWanted=true;HookTarget.ChineseText=false;GpuSact2Ready=false;
     GpuLine(line);if(!sent(""))return false; /* the key off: as before */
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>(on));
-    GpuLine(line);if(!sent("LINE "+line))return false;
+    GpuLine(line);if(!sent("LINE "+line))return false;GpuLine(line);if(!sent("AGAIN\nLINE "+line))return false; /* handed over once more by the game */
     if(BracketRubyBase("[\u8eb0*\u30ab\u30e9\u30c0]\u30ac")!="[\u8eb0*\u30ab\u30e9\u30c0]\u30ac")return false;
     if(HideDialogueLine("\u6c34\u2025\u2025"))return false;ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"twoDotLine\":true}"));if(!HideDialogueLine("\u6c34\u2025\u2025")||HideDialogueLine("\u30ed\u30fc\u30c9"))return false;
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuByConvertedText\":true,\"bracketRuby\":true,\"boxLineWave\":true}"));if(BracketRubyBase("[\u8eb0*\u30ab\u30e9\u30c0]\u30ac[1*2]")!="\u8eb0\u30ac[1*2]"||BoxLineWave("\u266a\u2514\u2500\u2510\u2514\u2510\u2500")!="\u266a\uff5e\uff5e\uff5e\uff5e\uff5e\u2500")return false;

@@ -318,11 +318,12 @@
      option above to the ink of its own glyphs (a glyph's box has a little room over and under its ink), at one size for the whole
      list; under 6 px no option gets one, but right under their line (question) 4 px will do: 6 px, half a pixel over either edge. draw.placedRubyFit, as for the rows of a line (gal.js).
      question: the row of the line right above the first option, for options that follow their line (underLine).
-     `drawn`: the engine said where the option's glyphs are, not OCR (AliceSoft, core/alice-draw.cjs): the same, without a row. */
+     `drawn`: the engine said where the option's glyphs are, not OCR (AliceSoft, core/alice-draw.cjs): the same, without a row.
+     2026-12-26 (#2203): so for boxes OCR read: their upper edge is the ink's, and the readings lay on the upper half of the kanji. */
   function rubyRows(info,dpr,p,question){
    const nodes=[...layer.children].slice(0,current.items.length),jps=nodes.map(n=>n.querySelector('.megulit-choice-jp'));
    for(const jp of jps)jp?.style.removeProperty('--mg-choice-ruby-fit-y');
-   if(w.MeguLitProfile?.get?.('draw.placedRubyFit',false)!==true||!current.drawn&&!question&&!current.items.every(i=>Array.isArray(i.row)))return;
+   if(w.MeguLitProfile?.get?.('draw.placedRubyFit',false)!==true)return;
    const boxes=current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr)),own=num(p.choiceRubyY,0);
    let size=Infinity,room=Infinity;
    const bands=jps.map((jp,i)=>{const rts=jp?[...jp.querySelectorAll('rt')]:[];if(!rts.length)return null;

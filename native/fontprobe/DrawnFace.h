@@ -27,13 +27,8 @@ inline int Answers(HDC dc, const std::wstring &name) {
 // no Japanese glyphs of its own (Windows then borrows them from a font GDI does not name).
 inline std::wstring Substitute(HDC dc, const std::wstring &asked) {
  if (!dc || asked.empty() || asked.size() >= LF_FACESIZE || Answers(dc, asked) != 0) return L"";
- // The game's ANSI name may have been misread by the system code page although the font is there: ask for it by its real name.
- LOGFONTW lf{}; HFONT now = (HFONT)GetCurrentObject(dc, OBJ_FONT); if (!now || !GetObjectW(now, sizeof lf, &lf)) return L"";
- if (asked != (lf.lfFaceName[0] == L'@' ? lf.lfFaceName + 1 : lf.lfFaceName)) {
-  wcscpy_s(lf.lfFaceName, asked.c_str()); HFONT named = CreateFontIndirectW(&lf); HDC own = CreateCompatibleDC(NULL); int there = -1;
-  if (named && own) { HGDIOBJ old = SelectObject(own, named); there = Answers(own, asked); SelectObject(own, old); }
-  if (own) DeleteDC(own); if (named) DeleteObject(named); if (there != 0) return L"";
- }
+ // An ANSI name the system code page misreads (ＭＳ 明朝 in Shift-JIS on a Chinese Windows) is no exception: the font may be
+ // there, but Windows did not find it by that name and the screen shows another one (N2System: MS Gothic, 2026-12-26).
  WORD kana = 0xffff; if (GetGlyphIndicesW(dc, L"\x3042", 1, &kana, GGI_MARK_NONEXISTING_GLYPHS) != 1 || kana == 0xffff) return L"";
  wchar_t real[LF_FACESIZE] = {}; if (GetTextFaceW(dc, LF_FACESIZE, real) <= 0) return L"";
  return real[0] == L'@' ? real + 1 : real;

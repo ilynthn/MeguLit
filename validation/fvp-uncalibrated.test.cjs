@@ -63,6 +63,15 @@ test('一句两行：每个字画在引擎排的位置，读音跟着自己的�
  feed(g,'cleared=2');assert.deepEqual(g.page().lines,[]);
 });
 
+/* 2026-12-25 云端：读回上一句的存档再往下，「…………」又来一次。中间隔的那一句是照剧本认出来的，不在整页规则记着的几句里，
+   这一句就被当成「还是当前这句」丢掉，阅读层停在再下一句上，游戏自己的字已经藏了 */
+test('读档后再次出现的短句换得上去：中间隔着一句照剧本认出来的话；引擎没有重新画它时仍算重发',t=>{
+ const play=drawn=>{const g=live(t,UNSEEDED);let line=0,now=1e6;g.hook.now=()=>now;g.hook.enabled=true;
+  const say=(text,script=0,body=true)=>{if(body){if(line)feed(g,'cleared='+line);feed(g,`body=${++line} at=0 ${at}${row([...text].length,212,560)} text=${text}`);}now+=5000;g.hook.deliverSource(text,'live','',script,{type:'hookSource',origin:'live',text});};
+  say('「…………」');say('見た事もない学生服だった。',1);say('「…………」',0,drawn);return g.hook.lastSource;};
+ assert.equal(play(true),'「…………」');assert.equal(play(false),'見た事もない学生服だった。');
+});
+
 test('桥转发的记录走到阅读层',async t=>{
  assert.deepEqual(await throughBridge(t,UNSEEDED,[P+`body=1 at=0 ${at}${row(2,212,560)} text=夜。`]),['夜。']);
 });

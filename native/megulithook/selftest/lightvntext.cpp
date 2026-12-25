@@ -37,6 +37,18 @@ static void WhichBox() {
   Boxes fresh; Check(!fresh.takes(&line, was, 20, true, 100), "with no place known nothing is taken early");
   Boxes alone; alone.drawn(&line, 2, true, 100); alone.drawn(&line, 2, false, 1000); Check(!alone.dialogue, "a short text waits"); alone.drawn(&line, 2, false, 2100); Check(alone.dialogue == &line, "the only box that types is the dialogue, however short");
 }
+// the settings are opened from the title, after a game or at a later start: they type a sample again and again, in smaller letters
+static void Sample() {
+  int line, menu, scroll; const Ink was = At(0x3053, 292, 590, 28, 28, 32), little = At(0x0054, 260, 544, 11, 17, 24); const auto start = [&](Boxes &b) { b.drawn(&line, 20, true, 1000, &was, 1); b.drawn(&line, 20, false, 1500, &was, 1); };
+  Boxes b; start(b); b.drawn(&line, 26, true, 3000, &was, 2);
+  for (unsigned long t = 9000; t < 13000; t += 1000) { b.drawn(&menu, 3, true, t, &little); b.drawn(&menu, 21, true, t + 400, &little, 7); b.drawn(&menu, 21, false, t + 500, &little, 7); b.drawn(&menu, 0, false, t + 600); }
+  Check(b.dialogue == &line, "the sample of a sentence in the settings is no line");
+  Boxes known; known.rows = was; known.sure = true; for (unsigned long t = 100; t < 6000; t += 1000) { known.drawn(&menu, 21, true, t, &little, 7); known.drawn(&menu, 21, false, t + 500, &little, 7); }
+  Check(!known.dialogue, "nor before the first line, when an earlier start knows where that stands");
+  Check(known.takes(&line, was, 1, true, 9000) && known.dialogue == &line, "the first line after it is the dialogue at its first letter");
+  b.drawn(&scroll, 21, true, 20000, &little, 8); Check(b.dialogue == &scroll, "letters of another size that say something else are the scenario in a new window");
+  Boxes one; start(one); one.drawn(&scroll, 21, true, 9000, &little, 7); Check(one.dialogue == &scroll, "what has said one thing only may have been the sample itself");
+}
 static void Cells() {
   // 今日、「はい」 at 100,500 with a cell of 40: the pictures are cut to the ink
   std::vector<Ink> ink{At(0x4eca, 102, 502, 36, 36), At(0x65e5, 146, 503, 28, 34), At(0x3001, 182, 528, 10, 10), At(0x306f, 223, 504, 34, 33), At(0x3044, 263, 507, 34, 27), At(0x300d, 300, 512, 14, 26)};
@@ -114,4 +126,4 @@ static void PageOfItsOwn() {
   Card d; d.drawn(&b, name, false); d.drawn(&a, notice, true); d.frame(); Check(d.box == nullptr, "a text beside the dialogue is none");
   Card m; for (const std::vector<Ink> *t : {&asks, &name, &chapter}) { m.drawn(&c, *t, true); m.frame(); Check(m.box == nullptr, "a question, a button, a heading stay the game's"); }
 }
-int main() { WhichBox(); Cells(); Typing(); Colours(); Choice(); Loaded(); PageOfItsOwn(); return Result(); }
+int main() { WhichBox(); Sample(); Cells(); Typing(); Colours(); Choice(); Loaded(); PageOfItsOwn(); return Result(); }

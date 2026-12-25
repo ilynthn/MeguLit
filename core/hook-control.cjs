@@ -24,7 +24,7 @@ class HookControl{
   if(!['read','euphoria474','embed','off'].includes(profile))return;
   const h=this.host;
   if(profile==='euphoria474'&&h.state.hookExact474!==true){this.status({hookCheckState:'unsupported',hookCheckMessage:'此游戏版本不匹配，YU-RIS 0.474 隐藏没有启动'});return;}
-  if(profile==='embed'&&!h.hooks.state.hookThreads.some(t=>t.embeddable)){this.status({hookCheckState:'unsupported',hookCheckMessage:'还没有支持内嵌的文本流，先启动通用读取并推进一句'});return;}
+  if(profile==='embed'&&!h.hooks.kemcoOwnsText&&!h.hooks.state.hookThreads.some(t=>t.embeddable)){this.status({hookCheckState:'unsupported',hookCheckMessage:'还没有支持内嵌的文本流，先启动通用读取并推进一句'});return;}
   if(this.styleCalibration&&this.styleTimer)this.finishStyleSync(false,true);
   this.lastVisualLine=null;this.running=profile!=='off';this.plan=profile;this.baseline=false;this.baselineMisses=0;this.missSequence=null;this.seq=0;const styleIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');this.styleCalibration=!!(force&&!h.hooks.remembered/* E520 */&&this.autoStyleNeedsReveal()&&h.styleSync&&!h.styleSync.latest&&this.styleCalibrationIdentity!==styleIdentity);if(this.styleCalibration)force=false;h.hooks.onGiveWayCapped=()=>this.giveWayCapped();h.hooks.preflight=this.running&&profile!=='read'&&!force&&!h.hooks.remembered;
   h.send({type:'hookVerifyCancel'});
@@ -184,12 +184,16 @@ class HookControl{
   if(!p.hookHide){h.hooks.probeHide?.(false);this.ocr(false);if(h.textEffectsHold&&this.unsupported===true)this.status({hookEmbedUnsupported:false,hookCheckMessage:READ_ON_PURPOSE(h.textEffectsHold.why)});if(hiding)this.start('read');else if(explicit&&this.plan==='off')this.start('read');return;}
   // The verified YU-RIS 0.474 build uses a custom draw hook; read-only discovery does not expose that hook.
   if(h.state.hookExact474===true){if(!explicit&&!(h.state.bound&&h.state.coverEnabled!==false))return;if(this.plan!=='euphoria474')this.start('euphoria474',p.hookFast!==false);return;}
-  const identity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');if(this.discoveryIdentity!==identity){this.discoveryIdentity=identity;this.readOnlySince=null;}
+  const identity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');if(this.discoveryIdentity!==identity){this.discoveryIdentity=identity;this.readOnlySince=null;/* the verdict was the last run's: carried over (it can also fall while that game is closing), the reader left the first sentence of the next start unpainted for eight seconds (2026-12-26) */if(this.unsupported===true)this.status({hookEmbedUnsupported:false});}
   const threads=h.hooks.state.hookThreads||[],naninovel=h.state.hookFramework==='naninovel'||/^manosaba$/i.test(h.state.processName||'');
   /* 2026-11-13 (DDLC Plus in English): many TMP streams rank the same; the one the foreign-language picker mapped to dialogue wins */const separate=h.hooks.separateTextTarget;
   /* 2026-12-01 (owner, test pack 1130k, ひぐらしのなく頃に奉 綿流し編: the reader drew the line but the game's own text stayed): 'read' with
      隐藏原文 on is the default plan before a stream is found, not the user's read mode (that is hookHide off, handled above); the
      07th TMP text target is upgraded to embed like every other game's dialogue stream. */
+  /* the component gives and hides the line (hook-native.cjs kemcoOwnsText): hiding is switched on without a stream. The ranking took the
+     TextMesh setter on the save list: a saved line stood on the chart as the dialogue, and each line came in pieces of two or three
+     characters, every one of them translated by itself (2026-12-26). A stream the user picked stays */
+  if(h.hooks.kemcoOwnsText&&!h.hooks.manualThread){h.hooks.probeHide?.(false);if(!hiding&&(explicit||h.state.bound&&h.state.coverEnabled!==false))this.start('embed',p.hookFast!==false);return;}
   const targets=separate?threads.filter(x=>x.textTarget):threads;
   /* the engine side leaves the line undrawn and says it in a stream of its own: another hook of the same text that can write back (EmbedSilkysX)
      is not taken, however early it speaks; its blanks would be all the engine side gets to read */

@@ -31,13 +31,16 @@ function fontsInFile(file,limit=2**31){const out=[];let fd;try{fd=fs.openSync(fi
  }catch{}finally{if(fd!==undefined)try{fs.closeSync(fd);}catch{}}return out;}
 
 function coverage(buf){let kana=0,kanji=0,hangul=0;try{const m=cmap(tables(buf));for(let c=0x3041;c<0x30fb;c++)if(m.has(c))kana++;for(let c=0x4e00;c<0x9fa0;c+=1)if(m.has(c))kanji++;for(let c=0xac00;c<0xac00+400;c++)if(m.has(c))hangul++;}catch{}return {kana,kanji,hangul};}
-const OTHER_LANG=/(^|[^a-z])(kr|korean|sc|tc|hk|cn|chs|cht|gb|big5|hans|hant)([^a-z]|$)|简|繁|體|韓|한|仿宋|黑体|宋体|楷体|Source Han (Sans|Serif) (K|SC|TC|HC)\b/i;
+const OTHER_LANG=/(^|[^a-z])(kr|korean|sc|tc|hk|cn|chs|cht|chinese|gb|big5|hans|hant)([^a-z]|$)|简|繁|體|韓|한|仿宋|黑体|宋体|楷体|Source Han (Sans|Serif) (K|SC|TC|HC)\b/i;
 const JP_NAME=/(^|[^a-z])(jp|ja|jpn|japanese)([^a-z]|$)|日本|ゴシック|明朝|mincho|gothic|ming|go$/i;
 const DECOR=/pixel|pop|tegaki|手書|hand|dos|vga|cute|comic|brush|毛筆|ポップ|雑|marker|pen|kids|chalk|grunge|ドット|dot|8x|12x|mplus10|10$/i;
+/* 2026-12-26 (KEMCO on Unity: 「最後」 was drawn 「絮後」, 「厳」 「煙」): the build's Chinese face, only called "… Chinese", has more kanji than the
+   Japanese one beside it, and puts other characters' shapes on some Japanese code points */
+const otherLanguage=names=>OTHER_LANG.test(names)&&!JP_NAME.test(names);
 /* score of one font as the dialogue font; null when it cannot draw Japanese text */
 function score(names,cov,hint=''){
  if(cov.kana<80||cov.kanji<1500)return null;const all=names.join(' ')+' '+hint;
- if(OTHER_LANG.test(all)&&!JP_NAME.test(all))return null;
+ if(otherLanguage(all))return null;
  return (JP_NAME.test(all)?20:0)-(DECOR.test(all)?30:0)+Math.min(cov.kanji,21000)/1000;}
 function candidate(buf,source,hint=''){const names=allNames(buf),cov=coverage(buf),s=score(names,cov,hint);return {family:familyName(buf)||names[0]||'',names,source,score:s,...cov,data:buf};}
 
@@ -229,7 +232,7 @@ function scan(root,cacheDir,{matcher,installed=installedFaces}={}){const engine=
  return null;}
 /* cached per game folder (a Unity scan reads hundreds of MB once) */
 function cached(root,cacheDir,force=false){const file=path.join(cacheDir,'engine-font-scan.json');let all={};try{all=JSON.parse(fs.readFileSync(file,'utf8'))||{};}catch{}const key=root.toLowerCase();const hit=all[key];
- /* a game first read before its engine had a reader of its own is read again */if(!force&&hit&&hit.version===3&&(hit.engine!=='archive'||engineOf(root)==='archive')&&(hit.files||[]).every(f=>fs.existsSync(f)))return hit;const result=scan(root,cacheDir);if(!result)return null;const keep={version:3,...result};
+ /* a game first read before its engine had a reader of its own is read again */if(!force&&hit&&hit.version===3&&(hit.engine!=='archive'||engineOf(root)==='archive')&&!(hit.engine==='unity'&&otherLanguage(hit.face||''))&&(hit.files||[]).every(f=>fs.existsSync(f)))return hit;const result=scan(root,cacheDir);if(!result)return null;const keep={version:3,...result};
  try{fs.mkdirSync(cacheDir,{recursive:true});all[key]=keep;fs.writeFileSync(file,JSON.stringify(all,null,1));}catch{}return keep;}
 /* run in a worker thread so the reader service keeps answering while hundreds of MB are read */
 function inWorker(root,cacheDir,force=false){return new Promise(resolve=>{try{const {Worker}=require('node:worker_threads');const w=new Worker(__filename,{workerData:{engineFontScan:{root,cacheDir,force}}});let done=false;const end=v=>{if(!done){done=true;resolve(v);}};w.once('message',end);w.once('error',()=>end(null));w.once('exit',()=>end(null));}catch{resolve(null);}});}
