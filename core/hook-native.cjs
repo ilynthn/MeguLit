@@ -2631,7 +2631,7 @@ class HookNative{
  /* a menu/title label: letters, at most 24 chars or 4 words, no sentence end. 2026-12-26 (うみねこのなく頃に（海猫鸣泣之时）: 13 s on one line, or the
     game's menu opened and closed over it, and the line was gone; labels=["ＭＳ ゴシック","ＭＳ ゴシックＭＳ ゴシック","arc.nsa"]): the font a program
     sets up and the files it reads go through the code page calls beside its text. Nobody sees them on a menu */
- static leaveLabel(x){const S=require('./text-sanity.cjs');return !!x&&!S.fontNames(x)&&!S.fileNames(x)&&!/^\S+\.[A-Za-z][A-Za-z0-9]{1,3}$/.test(x)&&x.length<=24&&x.split(/\s+/).length<=4&&/[\p{L}]{2,}/u.test(x)&&!/[。．.!?！？…」』"”]\s*$/.test(x);}
+ static leaveLabel(x){const S=require('./text-sanity.cjs');return !!x&&!S.fontNames(x)&&!S.fileNames(x)&&!S.resourceName(x)&&!/^\S+\.[A-Za-z][A-Za-z0-9]{1,3}$/.test(x)&&x.length<=24&&x.split(/\s+/).length<=4&&/[\p{L}]{2,}/u.test(x)&&!/[。．.!?！？…」』"”]\s*$/.test(x);}
  /* 2026-11-19 (rig2 千恋＊万花 bound after the game was already on its title: its TextRender renderers existed before MeguLit's
     script wrapped the class, so no line reported its character boxes and the reader stayed in its own box at the left edge;
     the same since v1.4.16). A game on the TextRender plugin that MeguLit did not start itself and whose dialogue stream gives
@@ -3066,6 +3066,7 @@ class HookNative{
   if(want>0){const mask=this.sourceHideWanted(p),was=this.sourceHideSent;this.sourceHideSent=mask;
    /* the engine stops leaving the dialogue undrawn: a message it is typing is the game's from here on (core/engine-body.cjs untype) */
    if(was&1&&!(mask&1))require('./engine-body.cjs').untype(this);
+   if(!(was&1)&&mask&1)require('./engine-body.cjs').hidesAgain(this);
    if(mask!==want)p=Profiles.apply(p,{draw:{sourceHide:mask}},'source-hide-limited');
    /* the first line after the skip key can reach the engine before the engine has read that the hide is on again: it is then the game's to draw,
       never written back blank (素晴らしき日々: an empty box until the next click) */

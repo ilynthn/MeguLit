@@ -22,6 +22,17 @@ test('the names of fonts and archives a game asks for are no menu: the line bein
  for(let i=0;i<40;i++){f.tick(1000);f.threads([sel,{id:'w',sample:beside[i%beside.length]}]);}
  assert.equal(f.cleared(),false);assert.equal(f.h.lastSource,'もう一杯頼む。');
  for(const sample of ['画面フォント','文字速度','バージョン情報'])f.threads([sel,{id:'w',sample}]);assert.equal(f.cleared(),true);});
+/* 2026-12-26 CLANNAD（克兰娜德）: the menu closed over a line, or 14 s on it, and the line was gone until the next one; the labels are its log's */
+test('the names a script gives its scenes and pictures are no menu: the line stays, a menu in English still clears it',()=>{
+ for(const names of [['KUROSIRO','_system_adv','jazhjazh♪'],['seen6900','_system_cancel','★★exワイプした']]){
+  const f=fixture();f.h.lastSource='雪…';f.h.lastSourceAt=1000;
+  for(let i=0;i<30;i++){f.tick(1000);f.threads([sel,{id:'w',sample:names[i%3]}]);}
+  assert.equal(f.cleared(),false,names.join());
+  for(const sample of ['LOAD','SAVE01','CONFIG'])f.threads([sel,{id:'w',sample}]);assert.equal(f.cleared(),true);
+ }
+ for(const x of ['bgm101','b_bg204','_00menu','mw_name'])assert.equal(HookNative.leaveLabel(x),false,x);
+ for(const x of ['New Game','Load','OPTIONS','SAVE01','BGM','Stage2','AUTO MODE'])assert.equal(HookNative.leaveLabel(x),true,x);
+});
 test('leaveLabel and the side-by-side switch',()=>{assert.equal(HookNative.leaveLabel('タイトルメニュー'),true);assert.equal(HookNative.leaveLabel('12:30'),false);assert.equal(HookNative.leaveLabel('「そうだね」'),false);
  assert.match(fs.readFileSync(path.join(__dirname,'..','desktop','src','main.rs'),'utf8'),/MEGULIT_SIDE_BY_SIDE/);});
 test('a page the engine says it has not cleared is not left while its options are being read',()=>{

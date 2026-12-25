@@ -172,7 +172,8 @@ function shown(h,m){
  if(m.at!==(was?was.cells.length:0)||m.at+m.cells.length>MAX_CELLS)return;
  const g=s.game=was||{key:m.shown,line:++s.line,cells:[]};
  g.cells.push(...m.cells);s.last=g;h.emptiedAt=0;unsaid(h);
- h.emit({type:'hookCharRects',engine:m.engine,line:g.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:g.cells.map(c=>c.rect),color:m.color,text:g.cells.map(c=>c.ch).join(''),...(allowed(h)&&{beside:true})});/* one line left to the game while it is being hidden (the skip key): its translation goes under it */
+ g.beside=allowed(h);g.told={type:'hookCharRects',engine:m.engine,line:g.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:g.cells.map(c=>c.rect),color:m.color,text:g.cells.map(c=>c.ch).join('')};
+ h.emit({...g.told,...(g.beside&&{beside:true})});/* one line left to the game while it is being hidden (the skip key): its translation goes under it */
 }
 /* one click can put several messages on the page (素晴らしき日々's message boards: the poster's row, then the post) while the text stream hands
    over only the last of them. The ones before it are lines too and come before it: -> their texts, each given once */
@@ -340,7 +341,13 @@ function restored(h){
  const s=h.engineBody,m=s?.message,read=s?.page?.map(p=>p.text);clear(h);if(!m)return;
  s.read=read;s.page=undefined;/* the page still stands, only not told: turned() has no answer */
  const line={engine:h.profile.engine,line:++s.line,hidden:false,sw:m.canvas[0],sh:m.canvas[1],rects:m.cells.map(c=>c.rect),color:m.color,look:m.look,text:m.cells.map(c=>c.ch).join('')};
- s.shown={...line,rects:[],text:''};h.charRects(formatChars(line));
+ s.shown={...line,rects:[],text:''};s.game={line:line.line,told:{type:'hookCharRects',...line,viewport:[0,0,0,0]}};/* its clear is told as the game's own: the translation goes with the line */h.charRects(formatChars(line));
+}
+/* the hide is on again (Alt+H twice) and the line on the screen is still the one the game drew meanwhile: its translation goes under it, and the
+   Japanese stays the game's (2026-12-26, CLANNAD（克兰娜德）: nothing of MeguLit's was there until the next line) */
+function hidesAgain(h){
+ const g=h.engineBody?.game;if(!g?.told||g.beside||!allowed(h))return;
+ g.beside=true;h.emit({...g.told,beside:true});
 }
 /* the game's text window: the reader follows it whatever the immersion setting (core/immersion.cjs engine); the page itself stands */
 function textWindow(h,engine,shown){
@@ -428,4 +435,4 @@ const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
    return). The bridge looks at the button some 100 ms after the game had it. A backlog writes the line at a place of its own */
 const EARLY=250,backSince=(h,input)=>{const b=h?.engineBody?.back;return input>0&&standing(h)&&b?.same===true&&b.from<input-EARLY&&b.at>=input-EARLY;};
 const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=input;
-module.exports={onRow,windowTold,dated,slots,backlog,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,reset};
+module.exports={onRow,windowTold,dated,slots,backlog,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,reset};
