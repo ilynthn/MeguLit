@@ -158,12 +158,16 @@ public sealed class GameSceneProbe : IDisposable {
  // new line it ended the wait for the text window to come back (2026-12-25, one cloud run in three: back from the settings the box stood empty).
  public bool Crossed(long told){return hidden&&Page&&InputMillis!=told;}
  public void Line(){Line(DateTime.UtcNow);}
- public void Line(DateTime at){if(asked&&look&&!hidden)return;linePicture=lineBox=null;Settle();lineAt=at;fresh=0;}
+ public void Line(DateTime at){if(asked&&look&&!hidden)return;linePicture=lineBox=null;own=false;Settle();lineAt=at;fresh=0;}
  // The picture a page is compared with has to be this line's own: the last one read can be the line before it, on another scene, with
  // another face or name on the text window. Two pictures a line, once it stands and once a slow change of scene is over.
  static readonly int[] FreshMs={700,2000};
  DateTime lineAt;
  int fresh=2;
+ // A picture was read since this line came. Before that, nothing is compared with: the text window may not have been up yet in the last one,
+ // and its own coming then looked like a page over the line (2026-12-25, a Unity game's first line, clicked 0.44 s after it came: the box
+ // stood there empty until the next one).
+ bool own=true;
  public bool WantsPicture(DateTime now){return !hidden&&baseline==null&&fresh<FreshMs.Length&&(now-lineAt).TotalMilliseconds>=FreshMs[fresh];}
  // Options came up beside the line: the picture a page over them is compared with has them on it.
  // They are the outcome of whatever was looked at till then: the scene that went (a save loaded right at its options), or the click that
@@ -176,7 +180,7 @@ public sealed class GameSceneProbe : IDisposable {
  // Then the line gets pictures of its own again.
  bool covered;
  public void Cover(bool on){Cover(on,DateTime.UtcNow);}
- public void Cover(bool on,DateTime at){if(covered==on)return;covered=on;if(on||hidden)return;Settle();last=lastBox=lastView=null;lineAt=at;fresh=0;}
+ public void Cover(bool on,DateTime at){if(covered==on)return;covered=on;if(on||hidden)return;Settle();last=lastBox=lastView=null;own=true;lineAt=at;fresh=0;}
  // the comparison is over, the line is still the same
  void Settle(){Ask=wondering=slight=slightHidden=put=putHidden=still=stir=fadeHidden=false;stirPicture=null;stirMask=null;askAt=DateTime.MinValue;baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=look=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Input(){Input(DateTime.UtcNow);}
@@ -194,7 +198,7 @@ public sealed class GameSceneProbe : IDisposable {
      picture was watched on for 1.9 s, and a click on the menu in the last of it was never looked at: the line stood over menu and save page
      (2026-12-25). */
   if(!hidden&&baseline!=null&&changed==0&&candidateAt==DateTime.MinValue&&askAt==DateTime.MinValue&&boxAt==DateTime.MinValue&&pageAt==DateTime.MinValue){inputAt=at;seen=0;return;}
-  if(hidden||baseline!=null||last==null)return;
+  if(hidden||baseline!=null||last==null||!own)return;
   look=page;pageAt=askAt=DateTime.MinValue;still=page&&Apart(prior,last,priorBox,lastBox)<=StillCells;
   baseView=lastView;baseClient=lastClient;
   if(linePicture==null){linePicture=last;lineBox=lastBox;}
@@ -251,7 +255,7 @@ public sealed class GameSceneProbe : IDisposable {
   var box=Cells(image,new Rectangle(w/10,h*7/10,w*8/10,h/4),BoxRows);
   if(pixels==null||box==null)return null;
   if(baseline==null){prior=last;priorBox=lastBox;}
-  last=pixels;lastBox=box;
+  last=pixels;lastBox=box;own=true;
   while(fresh<FreshMs.Length&&(now-lineAt).TotalMilliseconds>=FreshMs[fresh])fresh++;
   lastClient=image.Size;lastView=ViewCells(image,pixels);
   if(baseline==null)return null;
@@ -459,6 +463,8 @@ public sealed class GameSceneProbe : IDisposable {
    using(var log3=pic(Color.FromArgb(95,155,185),Color.FromArgb(55,70,85)))using(var other=pic(Color.SkyBlue,Color.FromArgb(30,30,60))){
     using(var g=Graphics.FromImage(other))g.FillRectangle(Brushes.Orange,64,252,200,108);
     p.Line();run(day,170);p.Input(t,true);if(run(log3,700)!=false||run(log3,2000)==true||run(other,600)!=true)return false;}
+   // the first line of a scene: its text window comes up just after the click, and is no page over it
+   using(var none=pic(Color.SkyBlue,Color.SkyBlue)){p.ClickPages=true;foreach(bool right in new[]{false,true}){p.Line();run(none,170);p.Line();p.Input(t,right);if(run(day,2600)==false||p.Ask)return false;}p.ClickPages=false;}
    // A right click over a scene that stands still: a few words of a menu on the black screen the line is written on, and a text window as light
    // as the scene leaving it. Both are asked about, with their place, and the line is back when they are gone, not while another page follows.
    // The same picture after a click, or in a scene that moves, asks nothing.
