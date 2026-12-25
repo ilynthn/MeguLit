@@ -57,6 +57,12 @@ inline void Ready(const char *engine, bool found, bool own = false) {
   if (!host_connected) { Renew(); return; }
   if (found && !InterlockedExchange(&ReadySaid, 1)) Msg::Log("ToMe_DRAWRUN engine=%s ready%s", engine, own ? " stream=own" : "");
 }
+// a layer that was ready with what it knew from an earlier start (EngineLearned.h), and the game does not do that any more: the game's text is
+// anybody's again, and the reader measures the game as before
+inline void Lost(const char *engine) {
+  if (InterlockedCompareExchangePointer((void *volatile *)&Owner, nullptr, (void *)engine) != (void *)engine) return;
+  Renew(); if (host_connected) Msg::Log("ToMe_DRAWRUN engine=%s lost", engine);
+}
 inline size_t File(unsigned char *raw, DWORD size) {
   wchar_t tmp[MAX_PATH], file[MAX_PATH + 64]; DWORD n = GetTempPathW(MAX_PATH, tmp); if (!n || n >= MAX_PATH) return 0;
   swprintf_s(file, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());

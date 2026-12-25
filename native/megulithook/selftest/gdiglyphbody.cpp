@@ -29,9 +29,10 @@ static __declspec(noinline) void Letter_(Box *b, wchar_t ch) { // the message: t
 }
 static __declspec(noinline) void Reading_(Box *b, wchar_t ch) { Picture_ p; Raster(ch, Large / 2, &p); Put(*b->on, p, b->rx, b->ry, 0xfffff0e0); b->rx += p.step; }
 static __declspec(noinline) void Label(std::vector<unsigned> &on, const wchar_t *s, int x, int y) { for (; *s; s++) { Picture_ p; Raster(*s, Large, &p); Put(on, p, x, y, 0xfffff0e0); x += p.step; } }
+static int BeginX = 10;
 // /…/ sets a reading over the character before it, like a script does
-static __declspec(noinline) void Type(const wchar_t *s, int wait) {
-  std::fill(Paper.begin(), Paper.end(), 0); Message.x = 10; Message.y = 20; int at = 0;
+static __declspec(noinline) void Type(const wchar_t *s, int wait, Box *to = &Message) {
+  Box &Message = *to; std::fill(Message.on->begin(), Message.on->end(), 0); Message.x = BeginX; Message.y = 20; int at = 0;
   for (; *s; s++) {
     if (*s == L'\n') { Message.x = 10; Message.y += 36; continue; }
     if (*s == L'/') { Message.rx = at; Message.ry = Message.y - 13; for (s++; *s != L'/'; s++) Reading_(&Message, *s); continue; }
@@ -39,8 +40,9 @@ static __declspec(noinline) void Type(const wchar_t *s, int wait) {
   }
 }
 static bool Dark = false; // the game's history lies over everything
+static int Wide_ = 0; // the window grew
 static bool Shown(GlyphPen::Picture *p) {
-  p->w = W; p->h = H; p->px.resize(W * H);
+  p->w = W; p->h = H + Wide_; p->px.assign(W * (H + Wide_), 0);
   for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) p->px[y * W + x] = Dark ? 0x101010 : (unsigned)((40 + y / 8) << 16 | (30 + (x * 7 + y * 13) % 23) << 8 | (60 + x / 16));
   for (int y = 0; y < BoxH; y++) for (int x = 0; x < BoxW; x++) { if (const unsigned c = Paper[y * BoxW + x]) p->px[(y + Top) * W + x + Left] = c & 0xffffff; if (const unsigned c = Plate[y * BoxW + x]) p->px[(y + 100) * W + x + Left] = c & 0xffffff; }
   return true;
@@ -50,7 +52,40 @@ static std::vector<std::string> Heard; static void __cdecl Keep(const char *s) {
 static void Wait(bool asked, unsigned long ms) { for (const unsigned long t = GetTickCount(); GetTickCount() - t < ms; Sleep(30)) Round(asked, GetTickCount()); }
 static bool Told(const char *s) { for (const std::string &h : Heard) if (h == s) return true; return false; }
 
-int main(int argc, char **) {
+static std::string Learned() { std::string t; for (const std::string &l : Logs) { const size_t at = l.find(" learned "); if (at != std::string::npos) t = l.substr(at + 9); } return t; }
+// a save is loaded: the same routine writes the page, from another depth of the stack into a box of its own
+static __declspec(noinline) void Load(const wchar_t *s, int deep) { volatile char room[700]; room[deep] = 1; if (deep) { Load(s, deep - 1); room[deep] = 2; return; } Box *b = new Box{&Paper}; Type(s, 12, b); }
+// the game is closed and started again: this program once more, with what the first one said
+static std::string Text;
+static bool Again(const char *mode, const std::string &text) {
+  char exe[MAX_PATH]; GetModuleFileNameA(nullptr, exe, MAX_PATH); SetEnvironmentVariableA("GDIBODY_LEARNED", text.c_str());
+  std::string line = std::string("\"") + exe + "\" " + mode; STARTUPINFOA s{sizeof s}; PROCESS_INFORMATION p{}; DWORD code = 1; fflush(stdout);
+  if (!CreateProcessA(nullptr, &line[0], nullptr, nullptr, TRUE, 0, nullptr, nullptr, &s, &p)) return false;
+  WaitForSingleObject(p.hProcess, 60000); GetExitCodeProcess(p.hProcess, &code); CloseHandle(p.hProcess); CloseHandle(p.hThread); return code == 0;
+}
+static int Restarted(const std::string &mode) {
+  char t[1200] = {}; GetEnvironmentVariableA("GDIBODY_LEARNED", t, sizeof t); Text = std::string(t) + ' '; Remembered = [] { return Text; };
+  Step("#cfg glyphs=1 ", 0); Lanes.clear(); Wait(false, 60); Check(Logged("engine=gdi found") && Logged("engine=gdi ready"), "started again: ready before the first character");
+  Wait(true, 60); Label(Plate, L"第一章　はじまりの朝", 10, 60); Check(InkOf(Plate) > 200, "a title is the game's");
+  if (mode == "again") {
+    Logs.clear(); Type(L"目を開けると、そこは\n見知らぬ部屋/へや/でした。", 12);
+    Check(InkOf(Paper) == 0, "the first sentence of the second start: the game draws none of it, its reading neither"); Check(Logged("typing=", "pen=50,33") && Logged("size=24"), "and it is told at the game's own place from its first character");
+    Wait(true, 900); Check(Logged("ruby=", "text=へや") && Told("目を開けると、そこは\n見知らぬ部屋でした。"), "the whole of it goes to the reader"); Check(!Logged("learned none") && !Logged(" lost"), "nothing is dropped");
+    return Result();
+  }
+  if (mode == "flat") {
+    Type(L"一行目だけの短い台詞。", 12); Check(InkOf(Paper) == 0, "learned from pages of one row: the first page is hidden too"); Wait(true, 700); Type(L"そして二行になる\n長めの台詞でした。", 12);
+    Check(InkOf(Paper) == 0 && Logged("pen=50,69"), "and the first page of two rows has its second row where the game's is"); return Result();
+  }
+  if (mode == "window") Wide_ = 40; if (mode == "place") BeginX = 90; if (mode == "font") { DeleteObject(Font); Font = CreateFontW(-20, 0, 0, 0, 700, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, 0, FIXED_PITCH, L"MS Gothic"); SelectObject(Dc, Font); }
+  size_t least = 100000; const wchar_t *const lines[] = {L"目を開けると、そこは見知らぬ\n部屋の中の寝台の上でした。", L"窓の外は明るく鳥が鳴いて\nいるのが聞こえてきます。", L"起き上がってみると机の上に\n手紙が一通ありました。", L"それを手に取り封を切ると中\nから鍵が出てきました。"};
+  for (const wchar_t *l : lines) { if (Placed) break; Type(l, 12); least = (std::min)(least, InkOf(Paper)); Wait(!Logged(" lost"), 400); }
+  Check(least > 300, "what was kept does not fit: every sentence until it is learned again is the game's, whole"); Check(mode != "window" || (Logged("learned none") && Logged(" lost")), "places of another window are dropped, and the reader is told"); Check(Placed && Logged("engine=gdi ready"), "the places are found again");
+  Wait(true, 60); Logs.clear(); Type(L"そして次の台詞からは\nまた隠れています。", 12); Check(InkOf(Paper) == 0, "and the next sentence is hidden again"); Wait(true, 100); const std::string now = Learned(); Check(now.compare(0, 4, "v=1 ") == 0, "what is right now is kept instead");
+  return Result();
+}
+
+int main(int argc, char **argv) {
   Dc = CreateCompatibleDC(nullptr); Font = CreateFontW(-Em, 0, 0, 0, 700, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, 0, FIXED_PITCH, L"MS Gothic"); SelectObject(Dc, Font);
   void *was; MH_Initialize(); MH_CreateHook((void *)&BodyStream::Speak, (void *)Keep, &was); MH_EnableHook((void *)&BodyStream::Speak); Look = Shown;
   // the program itself: nothing is changed before MeguLit asks, and nothing stays changed
@@ -59,10 +94,11 @@ int main(int argc, char **) {
   Check(Step("#cfg roles=0 embed=0 zh=1 ", 0) && !In && !RealA, "a game MeguLit knows (its file does not ask for this): not one hook");
   Check(Step("#cfg roles=0 embed=0 zh=1 glyphs=1 ", 0) && In && call(), "asked for, the program's own import of GetGlyphOutlineA is watched"); Lanes.clear();
   Check(Step("#cfg roles=0 embed=0 zh=1 ", 0) && !In && !call(), "no longer asked for (a seed or a calibration came): the import is the program's again"); Lanes.clear();
-  if (argc > 1) { // the layer for games that keep their letters' pictures was first (and the other way round in keptglyphs.cpp)
+  if (argc > 1 && !strcmp(argv[1], "second")) { // the layer for games that keep their letters' pictures was first (and the other way round in keptglyphs.cpp)
     Check(EngineBody::Take("keptglyphs") && !Step("#cfg roles=0 embed=0 zh=1 glyphs=1 ", 0) && !In && !call(), "a layer that has the dialogue already keeps it: nothing is changed here");
     return Result();
   }
+  if (argc > 1) return Restarted(argv[1]);
   Step("#cfg glyphs=1 ", 0); Lanes.clear(); if (argc == 1) { EngineBody::Owner = "keptglyphs"; Check(!Step("#cfg glyphs=1 ", 0) && !In && !call(), "it comes first while this one still looks: this one gives the import back"); EngineBody::Owner = nullptr; Lanes.clear(); }
   Step("#cfg glyphs=1 ", 0);
   Type(L"「履歴の一行目はいつもこうして\n　一度に全部出てくるのです」", 0); Wait(false, 400);
@@ -85,6 +121,7 @@ int main(int argc, char **) {
   Wait(true, 900); Check(Logged("body=", "text=……う、うはは、束さん"), "the whole line goes to the reader");
   Check(Told("……う、うはは、束さんは\n今日もとても元気ですね。"), "the text stream has the line once, whole: nothing doubled, a real double letter kept");
   Label(Plate, L"はい、行きます", 10, 60); Check(InkOf(Plate, 60, 100) > 200, "options stay the game's");
+  { const std::string flat = Learned(); Check(flat.find(" y=") == std::string::npos ? Again("flat", flat) : true, "started again after pages of one row alone"); }
   Check(!Flat && Where.dx == 40 && Where.dy == 340, "a page of two rows told which number is the row's");
   // the history: other text at once, and another picture where the line stood
   Wait(true, 100); Heard.clear(); Logs.clear(); Label(Plate, L"はい、行きます。いいえ", 10, 60); Wait(true, 300); Check(!Logged("window="), "options beside the line do not send the reader away");
@@ -97,6 +134,14 @@ int main(int argc, char **) {
   Type(L"それでも昨日/きのう/は\n晴れていましたから。", 12); Wait(true, 900); Check(Logged("readings placed"), "the place of the readings is known from the picture");
   Logs.clear(); Type(L"では明日/あす/また\n同じ場所で会おうね。", 12); Wait(true, 900);
   Check(InkOf(Paper) == 0, "then they go with the line"); Check(Logged("ruby=", "text=あす"), "and the reader is told which characters they read");
+  // the same start of the game: a save is loaded, a new game is begun
+  Load(L"読み込んだ所の台詞も\n最初から隠れています。", 3); Check(InkOf(Paper) == 0 && Logged("typing="), "a loaded page is hidden from its first character"); Wait(true, 900);
+  Type(L"最初から始めた一行目も\n同じように隠れます。", 12); Check(InkOf(Paper) == 0, "and so is the first line of a new game"); Wait(true, 900);
+  // a name the same routine writes, at the same place of a surface of its own
+  const std::string known = Learned(); Check(known.compare(0, 4, "v=1 ") == 0 && known.find(" ruby=") != std::string::npos, "what was learned is said for the next start");
+  Check(Again("again", known), "the game is started again"); Check(Again("window", known), "the game is started again in a larger window"); Check(Again("place", known), "the game is started again, its text begins elsewhere"); Check(Again("font", known), "the game is started again with a smaller font");
+  Name.other[1] = 7; for (int i = 0; i < 5; i++) { Type(L"束さん", 0, &Name); Type(L"名前の後に出る台詞は\nいつも通り隠れます。", 12); if (i) Check(InkOf(Plate) > 100 && InkOf(Paper) == 0, "a name of the same routine is the game's, the line after it hidden"); Wait(true, 700); }
+  { const std::string t = Learned(); Check(t == "none" || t.find(" sign=") != std::string::npos, "it is kept only with what tells the two apart"); }
   Logs.clear(); Wait(false, 60); Check(Logged("cleared="), "the hide goes off: the reader's line goes"); Type(L"次の行はゲームが描きます。", 12); Check(InkOf(Paper) > 300, "the next line is the game's again");
   Type(L"そしてまた、\n隠しています。", 12); Wait(true, 60); Type(L"これは見えない。", 12); Check(InkOf(Paper) == 0, "and hidden again when it goes on");
   Wait(true, 900); host_connected = false; Wait(false, 60); Type(L"だれも聞いていない。", 0); Check(InkOf(Paper) > 200, "nobody listens: the game draws its text");

@@ -174,6 +174,8 @@ struct Rows {
       if (still) all.push_back({s, v});
     }
   }
+  // one more character of the same row: what changed is not the row's number
+  void still(const std::vector<unsigned> &words) { double v; all.erase(std::remove_if(all.begin(), all.end(), [&](const One &o) { return !Read(words, o.slot, &v) || v != o.first; }), all.end()); }
   // the pen went back: true for a further row, false for a new page
   bool turned(const std::vector<unsigned> &words, double em) {
     std::vector<One> still, down; std::vector<double> by; double v;
