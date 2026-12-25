@@ -3049,6 +3049,9 @@ class HookNative{
  get n2systemOwnsText(){const s=this.n2system;return !!s&&s.on===true&&s.pid===this.gamePid()&&Profiles.get(this.profile,'draw.n2systemText',false)===true;}
  /* its text is left out of the game's picture only where MeguLit draws the line in the text's own place: the reader window and 悬浮框 read along
     with the game's text, and so does the game's own fast-forward, which the reader stays out of */
+ /* the player wants the game's text hidden, the stream can only be read and nothing hides the text either: the game draws every line */
+ get gameKeepsText(){const p=this.preferences;return p?.hookProfile==='read'&&p.hookHide===true&&p.hookAutoStart===true&&this.enabled!==true&&
+  this.hidingWanted!==true&&this.preflight!==true&&this.n2systemHide!==true&&!(this.sourceHideWanted()>0);}
  get n2systemPlaced(){return this.ownTextFn?.()===true&&this.preferences?.coverFrame!==true;}
  get n2systemFramed(){return this.n2systemOwnsText&&this.ownTextFn?.()===true&&this.preferences?.coverFrame===true;}
  get n2systemHide(){return Profiles.get(this.profile,'draw.n2systemText',false)===true&&this.n2systemPlaced&&this.n2system?.skipping!==true;}

@@ -21,10 +21,10 @@ function edges(m, client) {
 }
 const UNPLACED_MS = 600;
 class OverlayPlacement {
-  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, picture = null, dim = () => 0, placed = () => {} } = {}) {
+  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, kept = () => false, picture = null, dim = () => 0, placed = () => {} } = {}) {
     this.earlierDim = dim; this.placed = placed; /* a line's own boxes were told */
     this.picture = picture; /* one picture of the game's own window: {width, height, data: BGRA} or null */
-    this.goneIds = new Map(); this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
+    this.goneIds = new Map(); this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.kept = kept; this.keptSent = ''; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
     /* the running game's layered profile (core/profiles), set by gal-native setGameProfile; branches read this.profile.placement.* */
     this.profile = require('./profiles/index.cjs').profileFor({});
   }
@@ -39,7 +39,16 @@ class OverlayPlacement {
        文字显示 choice turns it off */
     return (preferences?.textRenderer || 'compositor') === 'compositor';
   }
+  /* 2026-12-26 (智代アフター（智代After）, a stream that cannot be written back and nothing that hides the text: every line stood there twice, MeguLit's on
+     top of the game's). As long as nothing at all hides the game's text, every line is the game's, not only the piece the glyph layer
+     told of; as soon as something hides it, the reader has its lines back */
+  keptEnd() {
+    if (!this.keptSent || this.kept() === true) return;
+    const text = this.keptSent; this.keptSent = '';
+    if (this.on) this.send({ type: 'textPlace', visible: false, text });
+  }
   configure(preferences, state) {
+    this.keptEnd();
     /* GalWindowBridge reports the client size in its layout message (state.layout); older callers passed it flat */
     const size = state?.layout?.clientWidth ? state.layout : state;
     if (this.scriptLine && (preferences?.hookHide === false || preferences?.hookProfile === 'off' ||
@@ -598,6 +607,7 @@ class OverlayPlacement {
      g / - = no device position (not placeable). A character the engine drew from its glyph cache has no record: it sits
      right after the previous placed one on the same row (advance), as long as a later character of the line was drawn. */
   glyph(table, scriptLayout) {
+    this.keptEnd();
     if (table && typeof table.text === 'string' && table.text && !this.on) this.why('goff:' + (Number(table.seq) || 0), 'off: glyph line ' + (Number(table.seq) || 0) + ' not placed (文字显示 is not 画进游戏画面, or no window bound)');
     if (!this.on || !table || typeof table.text !== 'string' || !table.text) return;
     if (this.scriptLine && scriptLayout?.isRedraw(table.text)) return;
@@ -644,7 +654,7 @@ class OverlayPlacement {
        source (drawSkipped on the selected stream), so the game never draws this line: the reader draws its Japanese. Any engine with a source skip */
     if (!this.hideSeen && this.skipping()) { this.why('gskip:' + id, 'fallback: glyph line ' + (Number(table.seq) || 0) + ' has no hidden glyph, but the bridge skips the game\'s own draw at the source (the reader draws it)'); return this.emitLine({ id, engine: 'glyph', text: table.text, fallback: true, client: this.client.slice() }); }
     if (!this.hideSeen) this.why('gshown:' + id, 'not placed: glyph line ' + (Number(table.seq) || 0) + ' has no hidden glyph yet (the game draws it itself)');
-    if (!this.hideSeen) { const vis = chars.filter(c => !/\s/.test(c)).join(''); if (this.current?.id === id) this.clear(); if (vis && vis !== this.visibleKey) { this.visibleKey = vis; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}) }); } return; }
+    if (!this.hideSeen) { const vis = chars.filter(c => !/\s/.test(c)).join(''); if (this.current?.id === id) this.clear(); const kept = this.kept() === true; if (vis && (vis !== this.visibleKey || kept && !this.keptSent)) { this.visibleKey = vis; this.keptSent = kept ? vis : ''; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}), ...(kept ? { kept: true } : {}) }); } return; }
     const typed = this.typed(table, chars.length, recorded), drawn = new Set(chars.map((c, i) => i).filter(i => i < typed));
     let first = -1, last = -1; for (let i = 0; i < rects.length; i++) if (rects[i]) { if (first < 0) first = i; last = i; }
     if (last >= 0) {
