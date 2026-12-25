@@ -5,7 +5,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const Profiles=require('../core/profiles/index.cjs'),B=require('../core/engine-body.cjs'),{formatChars}=require('../core/text-paths.cjs'),{live}=require('./helpers/engine-body-live.cjs');
 const root=path.join(__dirname,'..');let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
-const NEW='「お兄ちゃん、朝だよ。」',READ='めくれた布団を被り直す。',WHITE='ffffff',GREEN='a0f0d0';
+const NEW='「お兄ちゃん、朝だよ。」',READ='めくれた布団を被り直す。',FALL='降って湧いた話だ。',WHITE='ffffff',GREEN='a0f0d0';
 const run=(kind,m,text,color,at=0)=>`ToMe_DRAWRUN engine=keptglyphs ${kind}=${m} at=${at} canvas=800,600 size=24 color=ff${color} pen=${[...text].map((_,i)=>`${81+(at+i)*24},470,24`).join(';')} text=${text}`;
 const alice=(line,text,color,extra)=>formatChars({engine:'alicesoft',line,sw:800,sh:600,hidden:true,rects:[...text].map((_,i)=>[81+i*24,470,24,24]),text,color,...extra});
 const engines={
@@ -18,7 +18,7 @@ async function played(t,e){
  let now=[];g.place.send=m=>now.push(m);
  const step=(name,f,ms)=>{now=[];f();steps.push({name,ms,messages:now.filter(m=>/^textPlace/.test(m.type||'')||m.hookSource!==undefined)});};
  const say=(text,n)=>{const m={hookActive:true,hookSource:text,hookSequence:n,hookSourceOrigin:'live',hookSourceRead:false,hookSourceReadOrigin:'megulit-history'};now.push(m);h.emit(m);};
- for(const [n,text,color] of [[1,NEW,WHITE],[2,READ,GREEN],[3,NEW,WHITE]]){const chars=[...text];
+ for(const [n,text,color] of [[1,NEW,WHITE],[2,READ,GREEN],[3,FALL,WHITE]]){const chars=[...text];
   if(n>1)step(n+' clear',()=>e.clear(h,n-1),30);
   chars.forEach((_,i)=>step(n+' typed '+i,()=>e.typed(h,n,chars,color,i),30));
   step(n+' said',()=>say(text,n),180);step(n+' whole',()=>e.whole(h,n,chars,color),700);}
@@ -37,18 +37,24 @@ for(const [name,e] of Object.entries(engines))test(`一句的颜色从第一个�
    window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
    b.galLayout({clientX:0,clientY:0,clientWidth:800,clientHeight:600,readerX:40,readerY:430,readerWidth:720,readerHeight:150});
    b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
-   b.applyGalPreferences({typewriter:false,autoGameStyle:true},{persist:false});b.textPlaceMode({on:true,game:'1'});await wait(400);
+   /* 降 alone is こう, in 降って it is ふ */
+   const word=(surface,reading)=>({surface,reading,pos:'動詞',source:'SudachiDict Full'});
+   b.localTokenize=async text=>text.startsWith('降って')?[word('降って','フッテ'),...[...text.slice(3)].map(c=>word(c,''))]:[...text].map(c=>word(c,c==='降'?'コウ':''));
+   b.applyGalPreferences({furigana:true,typewriter:false,autoGameStyle:true},{persist:false});b.textPlaceMode({on:true,game:'1'});await wait(400);
    const out=[];let on=true,step='';
    const look=()=>{const seen=[...document.querySelectorAll('.sentence-window .char-token,#megulit-place-extras span,#megulit-page-ahead span')].filter(n=>!n.children.length&&n.textContent.trim()&&n.getBoundingClientRect().width&&n.checkVisibility({opacityProperty:true,visibilityProperty:true}));
-    out.push({step,text:seen.map(n=>n.textContent).join(''),colors:[...new Set(seen.map(n=>getComputedStyle(n).webkitTextFillColor))]});if(on)requestAnimationFrame(look);};
+    out.push({step,ruby:[...document.querySelectorAll('.sentence-window .megulit-ruby-base')].map(n=>n.__megulitReading||n.dataset.megulitReading).join(),text:seen.map(n=>n.textContent).join(''),colors:[...new Set(seen.map(n=>getComputedStyle(n).webkitTextFillColor))]});if(on)requestAnimationFrame(look);};
    requestAnimationFrame(look);
-   for(const s of steps){step=s.name;for(const m of s.messages)send(m);await wait(s.ms);}on=false;return out;},{profile,steps});
+   /* 机器忙时画得少：上一条至少被看到三帧才发下一条 */
+   for(const s of steps){step=s.name;const seen=out.length;for(const m of s.messages)send(m);await wait(s.ms);while(out.length<seen+3)await wait(5);}on=false;return out;},{profile,steps});
   const rgb=c=>`rgb(${[0,2,4].map(i=>parseInt(c.slice(i,i+2),16)).join(', ')})`;
-  for(const [n,text,color] of [[1,NEW,WHITE],[2,READ,GREEN],[3,NEW,WHITE]]){
+  for(const [n,text,color] of [[1,NEW,WHITE],[2,READ,GREEN],[3,FALL,WHITE]]){
    const own=frames.filter(f=>f.step.startsWith(n+' ')&&f.text&&text.startsWith(f.text)),typed=own.filter(f=>f.step.includes('typed'));
    assert.ok(typed.length>3,'第 '+n+' 句打字时就在屏幕上');assert.equal(own.at(-1).text,text);
    const wrong=own.filter(f=>f.colors.some(c=>c!==rgb(color)));
    assert.deepEqual(wrong.map(f=>f.step+' '+f.text+' '+f.colors),[],'第 '+n+' 句应该一直是 '+rgb(color));
+   /* ランス03（兰斯03）：打字时只有「降」一个字，注成了 こう，整句到了才变成 ふ */
+   if(text===FALL)assert.deepEqual([...new Set(own.map(f=>f.ruby).filter(Boolean))],['ふ'],'注音只有这个词的');
   }
  }finally{await browser.close();}
 });

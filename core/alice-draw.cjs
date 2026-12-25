@@ -196,7 +196,9 @@ class AliceLive{
   if((m=GONE.exec(body))){
    let any=false;
    for(const id of m[1].split(',').map(Number))any=this.parts.delete(id)||any;
-   if(any)this.changed();
+   /* a long sentence is told as gone in several records: what is left of it in between is not a sentence being typed (ランス03（兰斯03）: at a
+      click its first six characters came up again on the empty page) */
+   if(any)this.changed(false);
    return;
   }
   if(/^hid v=[01]$/.test(body)){
@@ -252,13 +254,13 @@ class AliceLive{
   for(const p of this.parts.values()){if(!by.has(p.m))by.set(p.m,[]);by.get(p.m).push(p);}
   return [...by].sort((a,b)=>a[0]-b[0]).map(([m,g])=>({m,g:g.sort((a,b)=>a.index-b.index),drawn:g.reduce((n,x)=>n+x.chars,0)}));
  }
- changed(){
+ changed(typed=true){
   this.timers.clear(this.timer);this.timer=null;
   const rows=this.rows();
   /* given out at once when every piece the script announced for this window has all its characters, or the window is empty */
   const waiting=rows.length>0&&[...this.pieces].some(([m,want])=>m>=rows[0].m&&want>0&&(rows.find(r=>r.m===m)?.drawn||0)<want);
   if(!waiting)return this.send();
-  if(this.typed())this.grow(rows);
+  if(typed&&this.typed())this.grow(rows);
   this.timer=this.timers.set(()=>{this.timer=null;this.send();},this.quiet);
   this.timer?.unref?.();
  }
@@ -409,9 +411,13 @@ class AlicePage{
   const blocks=[];
   for(const run of runs){
    const x0=run.g[0].x,x1=run.g.at(-1).x+run.g.at(-1).w;
-   const b=blocks.find(b=>run.y-(b.y+b.h)<b.h&&run.y>b.y&&x0<b.x1&&b.x0<x1);
-   if(b){b.runs.push(run);b.y=run.y;b.h=run.h;b.x0=Math.min(b.x0,x0);b.x1=Math.max(b.x1,x1);}
-   else blocks.push({runs:[run],y:run.y,h:run.h,x0,x1});
+   /* a wide gap in a row, under rows that reach across it: two columns of one window */
+   const beside=blocks.find(b=>b.y===run.y&&b.runs.length>1&&x0<b.x1);
+   if(beside){beside.runs.at(-1).g.push(...run.g);beside.x1=Math.max(beside.x1,x1);continue;}
+   /* rows of one window keep their distance: a wider step is the next window (Rance 1: the message right below the status) */
+   const b=blocks.find(b=>run.y-(b.y+b.h)<b.h&&run.y>b.y&&run.y-b.y<=b.step+b.h/2&&x0<b.x1&&b.x0<x1);
+   if(b){b.runs.push(run);b.step=Math.min(b.step,run.y-b.y);b.y=run.y;b.h=run.h;b.x0=Math.min(b.x0,x0);b.x1=Math.max(b.x1,x1);}
+   else blocks.push({runs:[run],y:run.y,h:run.h,step:Infinity,x0,x1});
   }
   return blocks;
  }

@@ -6,7 +6,7 @@
 //   - a piece given to the log library is remembered;
 //   - a part whose text continues that piece is a character of the message. Where the engine put it is asked from the
 //     engine (upper-left corner, width, height) and reported;
-//   - while MeguLit hides the game's text (aliceHide=1), such a part is kept at alpha 0, and the script is answered the
+//   - while MeguLit hides the game's text (aliceHide=1) or is to have its first line (aliceHold=1), such a part is kept at alpha 0, and the script is answered the
 //     alpha it asked for, so its fades and waits run as before. Nothing else is touched: buttons, menus, battle text and
 //     the backlog are parts whose text is not the message's.
 // Records (the watcher thread writes them; the game's thread only fills a queue):
@@ -236,6 +236,10 @@ namespace AliceDraw
   static Part P[MaxParts]; static int NP = 0;
   static Queue Q = {};
   static DWORD Ticked = 0, Looked = 0; static LONG Applied = 0;
+  // the parts are held from the first one on, before MeguLit has a line. HeldLate: it did not take one within a moment after the last
+  // part, they were given back, and nothing is held until it does
+  enum { PartsHeldFor = 1500 };
+  static DWORD PartsHeldAt = 0; static bool HeldLate = false;
   static Part *Find(int id) { for (int i = 0; i < NP; i++) if (P[i].id == id) return &P[i]; return nullptr; }
   static void Drop(Part *p) { *p = P[--NP]; }
   // the library's string argument: an object whose first virtual function returns its bytes
@@ -286,14 +290,17 @@ namespace AliceDraw
     Put(e);
   }
   // where the engine has the part now; a part is reported once two looks a clock tick apart agree (the script sets the text
-  // first and the place after it), and again when it moved
-  static void Look(Part &p)
+  // first and the place after it), and again when it moved. false: the engine has no such part any more. Back to the title the script
+  // starts over and its parts go without a release: the sentence was still told as standing, and MeguLit drew it over the title
+  static bool Look(Part &p)
   {
     const long x = AskInt(R_X, p.id, p.state), y = AskInt(R_Y, p.id, p.state), w = AskInt(R_W, p.id, p.state), h = AskInt(R_H, p.id, p.state);
+    if (p.seen && p.w > 0 && p.h > 0 && w <= 0 && h <= 0) return false;
     const bool same = p.seen && x == p.x && y == p.y && w == p.w && h == p.h;
     p.x = x; p.y = y; p.w = w; p.h = h; p.seen = true;
     if (same && !p.reported && w > 0 && h > 0) { p.reported = true; Report(p); }
     else if (!same && p.reported) p.reported = false;
+    return true;
   }
   // The game writes its parts into a saved game: with the alpha the script asked for, or the line would stay out of sight when that
   // save is loaded without MeguLit
@@ -301,7 +308,7 @@ namespace AliceDraw
   static void GiveBack()
   {
     for (int i = 0; i < NP; i++) if (P[i].hidden) SetAlpha(P[i].id, P[i].want);
-    NP = 0; Q = Queue{}; Applied = 0;
+    NP = 0; Q = Queue{}; Applied = 0; HeldLate = false;
     PutSimple('r');
   }
   // a part is on the screen while it and every part it hangs on are shown and not faded out
@@ -350,16 +357,22 @@ namespace AliceDraw
     const DWORD now = GetTickCount();
     if (now - Ticked < 10) return;
     Ticked = now;
-    const LONG hide = Hide;
+    if (Hide) HeldLate = false;
+    else if (Applied && Hold && NP && now - PartsHeldAt >= PartsHeldFor) HeldLate = true;
+    const LONG hide = Hide || (Hold && !HeldLate);
     if (hide != Applied)
     {
-      Applied = hide;
+      Applied = hide; PartsHeldAt = now;
       for (int i = 0; i < NP; i++) { P[i].hidden = hide != 0; SetAlpha(P[i].id, hide ? 0 : P[i].want); }
       PutSimple('h', hide ? 1 : 0);
     }
     const bool all = now - Looked >= 250;
     if (all) Looked = now;
-    for (int i = 0; i < NP; i++) if (!P[i].covered && (all || !P[i].reported)) Look(P[i]);
+    for (int i = 0; i < NP;)
+    {
+      if (P[i].covered || (!all && P[i].reported) || Look(P[i])) i++;
+      else { PutSimple('x', P[i].id); Drop(&P[i]); }
+    }
     LookOptions();
   }
   // before the library's own routine; true: the call is answered here and the routine is not run
@@ -410,7 +423,7 @@ namespace AliceDraw
     p->chars = 0;
     for (int i = 0; i < len;) { i += CharLen((const uint8_t *)s + i, len - i); p->chars++; }
     p->seen = p->reported = false;
-    if (Applied) { p->hidden = true; SetAlpha(id, 0); }
+    if (Applied) { p->hidden = true; PartsHeldAt = GetTickCount(); SetAlpha(id, 0); }
   }
   static bool (*Restart)(unsigned seq) = nullptr;   // whether a message may not begin again by its characters (Take, standing)
   static void After(int kind, int fn, void **argv, void *ret)
