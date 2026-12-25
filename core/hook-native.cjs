@@ -169,6 +169,14 @@ class HookNative{
  get pauseShowsLine(){return this.profile?.hide?.pauseShowsLine===true;}
  /* the engine's own drawing puts this text into the message box in the place of the line before it: the placement host knows, and YU-RIS before its
     characters are placed. Only asked in a game nobody calibrated (page.coveredByPage) */
+ /* 2026-12-26 (YU-RIS, cloud runs: a save loaded, its sentence never read) the game asks for a message before it draws any of it
+    (native/HookBridge.cs HandWhole), so the box cannot speak for an earlier line yet when it comes. Its first character does */
+ boxDrawn(){
+  this.nativeLog?.held?.turned?.();
+  const u=this.underPage;if(!u)return;
+  if(this.turnedBox(u.text)){this.underPage=null;this.source(u.m,u.name);}
+  else if(this.yurisBody?.serial!==u.serial)this.underPage=null;
+ }
  turnedBox(text){return this.profile?.page?.coveredByPage===true&&(this.pageTurnedTo?.(text)===true||require('./engine-body.cjs').turnedTo(this,text)||!!this.yurisBody&&require('./yuris-draw.cjs').turnedTo(this,text));}
  sact2Hidden(text){const p=this.sact2Paint;return this.enabled===true&&!this.skipKey&&p?.serial===this.serial&&p.line===HookNative.flat(text);}
  set preflight(v){this._preflight=v===true;}
@@ -1785,7 +1793,8 @@ class HookNative{
       together, is that page's text: not read, and the sentence window stays away. A line never read means the story went on (a close the
       engine never said, the game back by another way): the backlog is taken as closed and the line is read */
    /* 2026-12-24 (an AliceSoft backlog, cloud run): the picture says so too (page.coveredByPage, core/gal-native.cjs) where no engine does */
-   if(this.pageOver===true&&(m?.origin||'live')==='live'&&key&&!back&&!loaded&&(L.seen.has(key)||HookNative.gluedLines(key,recent)||/* the save page writes the line's beginning on a slot */this.pageCovers?.()===true)){this.trace('earlier line while a page of the game is over the line: not read '+JSON.stringify(text.slice(0,24)));return;}
+   if((m?.origin||'live')==='live')this.underPage=null;
+   if(this.pageOver===true&&(m?.origin||'live')==='live'&&key&&!back&&!loaded&&(L.seen.has(key)||HookNative.gluedLines(key,recent)||/* the save page writes the line's beginning on a slot */this.pageCovers?.()===true)){this.trace('earlier line while a page of the game is over the line: not read '+JSON.stringify(text.slice(0,24)));this.underPage={m,name,text,serial:this.yurisBody?.serial};return;}
    /* 2026-12-25 (Majiro, cloud run: the sample sentence of the settings page became the line): the engine put its text window away with the line on it */
    if((m?.origin||'live')==='live'&&key&&!here&&require('./engine-body.cjs').keeps(this)){this.trace('text while the text window is away with its line: not read '+JSON.stringify(text.slice(0,24)));return;}
    if(this.engineLog?.open&&!this.engineLog.timer&&(m?.origin||'live')==='live'&&key){
@@ -1815,7 +1824,7 @@ class HookNative{
    // The first earlier line waits 0.4 s: a LOG sends the next one at once, a script repeating one line does not.
    /* 2026-12-25 (Majiro, cloud run: 「……………………」 said again eight lines later; the page stood empty for the wait): a line the game put into its
       message box in the place of the one it cleared is the story's. It is no proof of progress, so a second one at once still opens the LOG */
-   else if(replay&&!(turned=!L.held&&!this.engineLog?.open&&(loaded||this.pageTurnedTo?.(key)===true))){const held=L.held={m,name};L.heldKey=key;const read=()=>{clearTimeout(timer);if(L.held!==held)return;L.held=null;L.bypass=key;this.source(m,name);},timer=setTimeout(read,400);held.turned=()=>{if(L.held!==held||this.engineLog?.open||this.pageTurnedTo?.(key)!==true)return;clearTimeout(timer);L.held=null;this.source(m,name);};timer.unref?.();/* its characters come on the game's page meanwhile (core/engine-body.cjs typing) */L.release=()=>{if(L.held===held&&require('./engine-body.cjs').here(this,text))read();};return;}
+   else if(replay&&!(turned=!L.held&&!this.engineLog?.open&&(loaded||this.pageTurnedTo?.(key)===true))){const held=L.held={m,name};L.heldKey=key;const read=()=>{clearTimeout(timer);if(L.held!==held)return;L.held=null;L.bypass=key;this.source(m,name);},timer=setTimeout(read,400);held.turned=()=>{if(L.held!==held||this.engineLog?.open||this.pageTurnedTo?.(key)!==true&&!this.turnedBox(text))return;clearTimeout(timer);L.held=null;this.source(m,name);};timer.unref?.();/* its characters come on the game's page meanwhile (core/engine-body.cjs typing) */L.release=()=>{if(L.held===held&&require('./engine-body.cjs').here(this,text))read();};return;}
    if(!replay){end(false);stash.length=0;}L.lastKey=key;L.progressAt=turned?progressWas:now;if(forward&&!repeatCurrent){recent.push(key);if(recent.length>40)recent.shift();}L.seen.delete(key);L.seen.set(key,now);if(L.seen.size>3000)L.seen.delete(L.seen.keys().next().value);}
   // Scene/chapter keys and asset ids ("10_1", "bg_01.png", "Chapter2") from engine string streams are never dialogue.
   if(identifierNoise(text)){this.trace('drop identifier text '+JSON.stringify(text.slice(0,60)));return;}
@@ -2609,7 +2618,10 @@ class HookNative{
      2026-12-25 (KAG3 options page 「どちらへ行こうか。」: question and options went after 12 s of reading them; the "labels" were pieces of the
      options themselves, を見 / 行く / を見に行). The same day NScripter: 13 s on one line,
      and the font names and paths of its code page calls passed for labels. An engine that reports its page's clear has not reported this one */if(EngineLines.standing(this)||this.textPath?.kemco?.speaks===true||this.lineStands()){L.labels.clear();return false;}
-  if(!this.lastSource||!this.lastSourceAt||now-this.lastSourceAt<12000||L.labels.size<3)return false;/* 2026-11-13 (Summer Pockets: the choice screen is silent too, its menu labels changed): a choice screen OCR still finds is not leaving */if(this.choice?.active)return false;
+  /* 2026-12-26 (YU-RIS in the cloud: back from the game's own log the line was gone until the next one, whenever the look at the log ended 12 s
+     after the line had come). The names and rows of the log pass for menu labels, and the engine says that its log is up: the line waits under
+     it. The silence is counted from the moment the log was closed */const log=this.engineLog;if(log?.open){L.labels.clear();return false;}const quietSince=Math.max(this.lastSourceAt||0,log?.closedAt||0);
+  if(!this.lastSource||!this.lastSourceAt||now-quietSince<12000||L.labels.size<3)return false;/* 2026-11-13 (Summer Pockets: the choice screen is silent too, its menu labels changed): a choice screen OCR still finds is not leaving */if(this.choice?.active)return false;
   this.trace('left dialogue screen: stream silent '+Math.round((now-this.lastSourceAt)/1000)+'s, labels='+JSON.stringify([...L.labels].slice(0,5)));
   /* the reader is empty now, so the line drawn again after it is not "the current line again" (2026-12-25, Wolf RPG: the save menu closed over a line
      and the line stood there without its translation for good) */

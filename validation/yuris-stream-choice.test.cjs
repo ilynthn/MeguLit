@@ -69,3 +69,36 @@ test('a CatSystem2 game nobody calibrated is read at its text plane, also after 
   ['CatSystem2','EmbedCS2Plane','EmbedCS2Plane','EmbedCS2Plane','EmbedCS2Plane']);
  assert.deepEqual(chosen(profile,[['EmbedCS2',LINE],['EmbedCS2',NEXT]]),['EmbedCS2','EmbedCS2'],'a build without such a plane: the script stream');
 });
+
+/* 2026-12-26 (cloud runs: two YU-RIS games and a CatSystem2 one showed every line 0.2 s after the original had left its box). The text
+   host holds a line until its stream has been quiet for 180 ms, in case more characters are typed; a message these hooks hand over is
+   finished. */
+test('a stream that hands over the whole message is not waited on for more of it; every other stream still is',t=>{
+ const h=reader();t.after(()=>h.stop());
+ const profile=h.bridgeProfile(),plane={cs2Plane:true,keepStream:['^EmbedCS2Plane$']};
+ assert.deepEqual(chosen(profile,[['EmbedYURISMessage',LINE],['quiet',''],['EmbedYURISMessage',NEXT],['quiet','']]),['EmbedYURISMessage','30','EmbedYURISMessage','30']);
+ assert.deepEqual(chosen(plane,[['EmbedCS2Plane',LINE],['quiet','']]),['EmbedCS2Plane','30']);
+ // the font stream a title screen chose types; the message stream takes over with its first line
+ assert.deepEqual(chosen(profile,[['YU-RIS2',LINE],['quiet',''],['EmbedYURISMessage',NEXT],['quiet','']]),['YU-RIS2','180','EmbedYURISMessage','30']);
+ assert.deepEqual(chosen(plane,[['EmbedCS2',LINE],['quiet','']]),['EmbedCS2','180']);
+ // the same stream without the layer that makes it the message itself, and a layer withdrawn while it is read
+ assert.deepEqual(chosen({},[['EmbedYURISMessage',LINE],['quiet','']]),['EmbedYURISMessage','180']);
+ assert.deepEqual(chosen(plane,[['EmbedCS2Plane',LINE],['quiet',''],['profile','{}'],['quiet','']]),['EmbedCS2Plane','30','EmbedCS2Plane','180']);
+});
+
+/* 2026-12-26 (the same games: the first letter still came 0.1 s after the game would have shown its own). The game asks what to write in place
+   of its message before it draws any of it; the text host gives the same text again later. */
+test('整句在游戏问要写什么的那一刻就交给阅读层，文本组件随后送来的同一句不再报一遍',t=>{
+ const h=reader();t.after(()=>h.stop());
+ const plane={cs2Plane:true,keepStream:['^EmbedCS2Plane$']};
+ for(const [profile,name] of [[h.bridgeProfile(),'EmbedYURISMessage'],[plane,'EmbedCS2Plane']]){
+  const ask='ask:'+name,host='host:'+name;
+  assert.deepEqual(chosen(profile,[[name,LINE],[ask,NEXT],[host,NEXT],[ask,THIRD],[host,THIRD]]).slice(1),[NEXT,'-',THIRD,'-'],name);
+  assert.deepEqual(chosen(profile,[[name,LINE],[ask,NEXT],[ask,THIRD],[host,NEXT+THIRD]]).slice(1),[NEXT,THIRD,'-'],'the host took two messages together');
+  assert.deepEqual(chosen(profile,[[name,LINE],[ask,NEXT],[ask,NEXT],[host,NEXT+NEXT]]).slice(1),[NEXT,'-','-'],'a message the engine sets twice');
+  assert.deepEqual(chosen(profile,[[name,LINE],[host,NEXT]]).slice(1),[NEXT],'a message nothing was asked about');
+ }
+ // a stream that is not the message itself is read from the host alone, and so is one that is not chosen
+ assert.deepEqual(chosen({},[['EmbedCS2',LINE],['ask:EmbedCS2',NEXT],['host:EmbedCS2',NEXT]]).slice(1),['-',NEXT]);
+ assert.deepEqual(chosen(plane,[['EmbedCS2Plane',LINE],['EmbedCS2',LINE],['ask:EmbedCS2',NEXT]]).slice(2),['-']);
+});

@@ -168,7 +168,7 @@
  .megulit-log-name i{font-style:normal;font-size:11px;line-height:22px;color:var(--megulit-picture-muted,color-mix(in srgb,var(--theme-text,#eee) 32%,transparent))}
  .megulit-log-body{min-width:0}
  .megulit-log-src{font-family:var(--log-jp-font);font-size:var(--log-jp-size,18px);line-height:var(--log-lh,1.75);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;color:var(--theme-text,#eee)}
- body:has(.megulit-backlog[data-open]) .megulit-selection-card{z-index:2147482600!important}
+ body.megulit-log-open .megulit-selection-card{z-index:2147482600!important}
  .megulit-log-tr{margin-top:5px;padding-left:12px;border-left:2px solid color-mix(in srgb,var(--log-accent) 45%,transparent);font-family:var(--log-cn-font);font-size:var(--log-tr-size,14.5px);line-height:calc(var(--log-lh,1.75) - .05);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;color:var(--megulit-picture-muted,color-mix(in srgb,var(--theme-text,#eee) 72%,transparent))}
  :is(.megulit-backlog,.megulit-log-preview)[data-no-tr] .megulit-log-tr{display:none}
  .megulit-log-tr[data-missing]{border-left-color:color-mix(in srgb,var(--theme-text,#eee) 14%,transparent);font-size:12px;opacity:.6}
@@ -294,7 +294,7 @@
   panel.addEventListener('contextmenu',e=>{if(e.target.closest('input'))return;e.preventDefault();close();});
   const list=panel.querySelector('.megulit-log-list');
   // The log stays open at either edge; wheel momentum must never fall through to the game.
-  b.textPlaceTurnOver?.();const opening=panel;opening.style.opacity='0';document.body.append(opening);opening.setAttribute('data-open','');opening.style.animation='none';send({type:'galMenu',open:true});render();asked.clear();askMissing();window.__megulitWaitForSurface(opening,()=>{if(panel!==opening)return;opening.style.removeProperty('opacity');opening.style.removeProperty('animation');opening.focus({preventScroll:true});settle(opening);},220);
+  b.textPlaceTurnOver?.();const opening=panel;opening.style.opacity='0';document.body.append(opening);opening.setAttribute('data-open','');document.body.classList.add('megulit-log-open');opening.style.animation='none';send({type:'galMenu',open:true});render();asked.clear();askMissing();window.__megulitWaitForSurface(opening,()=>{if(panel!==opening)return;opening.style.removeProperty('opacity');opening.style.removeProperty('animation');opening.focus({preventScroll:true});settle(opening);},220);
  }
  // The open animation always ends in the final state (user, 2026-11-14: on beta38 the log stayed a 70 px translucent strip
  // with squashed rows: the 推镜 GSAP push on the same element read the running keyframe scale, baked it into an inline
@@ -303,7 +303,7 @@
    if(!node.classList.contains('megulit-log-dragging'))for(const k of ['transform','scale','translate','rotate'])node.style.removeProperty(k);
    node.setAttribute('data-shown','');window.__megulitHitRegionsRefresh?.(true);};
   const onEnd=e=>{if(e.target===node)end();};node.addEventListener('animationend',onEnd);setTimeout(end,400);}
- function close(){if(!panel)return;const old=panel;panel=null;rubyObserver?.disconnect();rubyObserver=null;old.removeAttribute('data-open');old.setAttribute('data-leaving','');let gone=false;const finish=()=>{if(gone)return;gone=true;old.remove();if(!panel&&!menuOpen())send({type:'galMenu',open:false});};old.addEventListener('animationend',e=>{if(e.target===old)finish();});setTimeout(finish,320);}
+ function close(){if(!panel)return;const old=panel;panel=null;rubyObserver?.disconnect();rubyObserver=null;old.removeAttribute('data-open');document.body.classList.remove('megulit-log-open');old.setAttribute('data-leaving','');let gone=false;const finish=()=>{if(gone)return;gone=true;old.remove();if(!panel&&!menuOpen())send({type:'galMenu',open:false});};old.addEventListener('animationend',e=>{if(e.target===old)finish();});setTimeout(finish,320);}
  b.openBacklog=open;b.closeBacklog=close;b.toggleBacklog=()=>panel?close():open();
  // The game window moved or resized (new bridge layout) or the overlay changed size: keep the log on the game.
  // Wrapped again on open in case gal.js installed its handler after this script.

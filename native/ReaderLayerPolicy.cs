@@ -18,6 +18,16 @@
 // No window calls in here: --layer-policy-self-test replays recorded and random sequences. C# 5 (.NET Framework csc).
 using System;
 
+/// <summary>2026-12-26 (cloud runs: 30 to 80 ms of empty box each time a line brought the reader's window back): the bridge takes its orders
+/// once a round, and a round ends with a sleep of 16 ms that Windows makes 31 as often as not. "A line is on show again" ends
+/// the sleep; everything else waits for the next round as before.</summary>
+internal static class LinePrompt {
+    static readonly System.Threading.AutoResetEvent Told=new System.Threading.AutoResetEvent(false);
+    static bool Shown=true;
+    public static void Heard(string type,bool visible){if(type!="dialogVisibility")return;if(visible&&!Shown)Told.Set();Shown=visible;}
+    public static void Rest(int ms){Told.WaitOne(ms);}
+}
+
 internal static class ReaderLayerPolicy {
     public const int Game=0,OwnLayer=1,OwnHome=2,Foreign=3,None=4,Capture=5;
     public static int SettleMs=700,HoldMs=1000;

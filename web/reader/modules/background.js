@@ -63,7 +63,7 @@
   .megulit-crop footer button[data-ok]{background:var(--theme-primary,#e0495a);border-color:transparent;color:#fff}
   body.megulit-ui-translation #megulit-bg{display:none!important}
   html.megulit-has-bg body:not(.megulit-ui-translation),html.megulit-has-bg body:not(.megulit-ui-translation) main.page{background:transparent!important}
-  html.megulit-has-bg:has(body:not(.megulit-ui-translation)){background:var(--theme-background,#0d0d0f)}
+  html.megulit-has-bg:not(.megulit-ui-translation){background:var(--theme-background,#0d0d0f)}
   html.megulit-glass body:not(.megulit-ui-translation) .side-nav,html.megulit-glass body:not(.megulit-ui-translation) .page .card,html.megulit-glass body:not(.megulit-ui-translation):not(.megulit-library-host) .megulit-cn-dialog{background:color-mix(in srgb,var(--theme-surface,#121218) calc(var(--megulit-glass-alpha,.55)*100%),transparent)!important;-webkit-backdrop-filter:blur(var(--megulit-glass-blur,14px)) saturate(1.2);backdrop-filter:blur(var(--megulit-glass-blur,14px)) saturate(1.2);border-radius:14px}
   html.megulit-glass body:not(.megulit-ui-translation) .page .card{padding:8px}
   .settings-content>.megulit-bg-panel{display:none}.settings-content.megulit-bg-selected>:not(.megulit-bg-panel){display:none!important}.settings-content.megulit-bg-selected>.megulit-bg-panel{display:block!important}

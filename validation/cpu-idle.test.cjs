@@ -34,6 +34,6 @@ test('shared background permission requires actual input idle, AC, low CPU and n
  for(const patch of [{idleMs:299999},{ac:false},{cpu:.2},{cpu:NaN},{fullscreen:true}])assert.equal(await games.idle('root',{reading:async()=>({...await reading(),...patch})}),false);
 });
 test('native bridge lowers only unbound polling and the perf probe has no idle frame loop',()=>{
- const native=fs.readFileSync(path.join(root,'native/GalWindowBridge.cs'),'utf8');assert.match(native,/Thread\.Sleep\(Dragging\?8:Target==IntPtr\.Zero\?250:16\)/);
+ const native=fs.readFileSync(path.join(root,'native/GalWindowBridge.cs'),'utf8');assert.match(native,/LinePrompt\.Rest\(Dragging\?8:Target==IntPtr\.Zero\?250:16\)/);
  const probe=fs.readFileSync(path.join(root,'web/reader/perf-probe.js'),'utf8');assert.match(probe,/if\(typing\)raf=requestAnimationFrame\(frame\)/);assert.match(probe,/cancelAnimationFrame\(raf\)/);
 });

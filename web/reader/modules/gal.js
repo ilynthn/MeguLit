@@ -266,7 +266,7 @@
     }
     body.megulit-gal-bound.megulit-saya-page .megulit-hook-reader .sentence-text { display:none!important; }
     body.megulit-gal-bound.megulit-saya-page .megulit-hook-reader .megulit-cn-output { white-space:pre-wrap!important; overflow-wrap:anywhere; }
-    html:has(body.megulit-gal-bound), body.megulit-gal-bound, body.megulit-gal-bound [data-gal-reader-container], body.megulit-gal-bound .sentence-window { background-color:transparent!important; background-image:none!important; box-shadow:none!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
+    html[data-gal-bound], body.megulit-gal-bound, body.megulit-gal-bound [data-gal-reader-container], body.megulit-gal-bound .sentence-window { background-color:transparent!important; background-image:none!important; box-shadow:none!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
     body.megulit-gal-bound .lookup-limit-badge { display:none!important; }
     body.megulit-ui-translation.megulit-cover-hidden .sentence-window, body.megulit-ui-translation.megulit-cover-hidden .megulit-native-mask { visibility:hidden!important; pointer-events:none!important; }
     body.megulit-gal-bound, body.megulit-gal-bound [data-gal-reader-container] { overflow:hidden!important; }
@@ -936,6 +936,8 @@
     bridge.setTranslationVisible(display !== 'japanese' && display !== 'none');
     bridge.cardinalPair?.refresh();
     document.body.classList.toggle('megulit-gal-bound', bound);
+    /* on the root too, for the one rule that is about it: a :has() on html or body styles every character again whenever one comes or goes */
+    document.documentElement.toggleAttribute('data-gal-bound', bound);
     bridge.islandPage?.refresh();
     markReader();
     alignText();

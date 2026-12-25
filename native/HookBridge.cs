@@ -1214,7 +1214,42 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
  static readonly long[] EmbedAnswerBuckets=new long[6];static long EmbedAnswerWorstTicks;static DateTime EmbedAnswerReported=DateTime.UtcNow;static readonly object EmbedAnswerGate=new object();
  internal static int EmbedAnswerBucket(double ms){return ms<1?0:ms<5?1:ms<20?2:ms<50?3:ms<100?4:5;}
  static void EmbedAnswerNote(long ticks){double ms=ticks*1000.0/System.Diagnostics.Stopwatch.Frequency;string line=null;lock(EmbedAnswerGate){EmbedAnswerBuckets[EmbedAnswerBucket(ms)]++;if(ticks>EmbedAnswerWorstTicks)EmbedAnswerWorstTicks=ticks;if((DateTime.UtcNow-EmbedAnswerReported).TotalSeconds>=30){EmbedAnswerReported=DateTime.UtcNow;line="embed answer ms <1:"+EmbedAnswerBuckets[0]+" <5:"+EmbedAnswerBuckets[1]+" <20:"+EmbedAnswerBuckets[2]+" <50:"+EmbedAnswerBuckets[3]+" <100:"+EmbedAnswerBuckets[4]+" >=100:"+EmbedAnswerBuckets[5]+" worst="+(EmbedAnswerWorstTicks*1000.0/System.Diagnostics.Stopwatch.Frequency).ToString("0.0");Array.Clear(EmbedAnswerBuckets,0,6);EmbedAnswerWorstTicks=0;}}if(line!=null)Diagnostic(line);}
- static void OnEmbed(string text,ThreadParam tp){long t0=System.Diagnostics.Stopwatch.GetTimestamp();try{OnEmbedAnswer(text,tp);}finally{EmbedAnswerNote(System.Diagnostics.Stopwatch.GetTimestamp()-t0);}}
+ static void OnEmbed(string text,ThreadParam tp){long t0=System.Diagnostics.Stopwatch.GetTimestamp();try{OnEmbedAnswer(text,tp);}finally{EmbedAnswerNote(System.Diagnostics.Stopwatch.GetTimestamp()-t0);}HandWhole(text,tp);}
+ /* 2026-12-26 (cloud runs of YU-RIS and CatSystem2 games: the reader's line came 0.1 s after the game would have shown its own first letter).
+    The game asks what to write in place of its message before it draws any of it, and that question holds the whole message
+    (WholeMessage). The same text comes a second time through the text host, which keeps every stream back until it has been quiet for a
+    while: the line is read off the question, and the host's copy of it is dropped. Not while the player skips: those lines go by unread
+    and the host's batches spare the reader most of them. */
+ const int HandedMs=2000,HandedAgainMs=650;
+ sealed class HandedText{public string key,text;public DateTime at;}
+ static readonly List<HandedText> Handed=new List<HandedText>();static readonly Queue<Action> HandQueue=new Queue<Action>();static bool HandRunning;
+ internal static Action<Action> HandDispatch=run=>ThreadPool.QueueUserWorkItem(_=>run());
+ static void HandWhole(string text,ThreadParam tp){
+  string code,name,packed=Packed(text??"");if(packed.Length==0||SkipHeld)return;
+  lock(Gate){Candidate c;if(!Enabled||!Connected||tp.Key()!=Selected||!Candidates.TryGetValue(Selected,out c)||!WholeMessage(c))return;code=c.code;name=c.name;}
+  lock(HandQueue){
+   DateTime now=DateTime.UtcNow;string key=tp.Key();
+   Handed.RemoveAll(h=>(now-h.at).TotalMilliseconds>HandedMs);
+   bool again=Handed.Exists(h=>h.key==key&&h.text==packed&&(now-h.at).TotalMilliseconds<HandedAgainMs);
+   Handed.Add(new HandedText{key=key,text=packed,at=now});
+   if(again)return;/* the engine sets one message twice */
+   HandQueue.Enqueue(()=>OnOutput(code,name,tp,text,true));
+   if(HandRunning)return;HandRunning=true;
+  }
+  HandDispatch(RunHanded);
+ }
+ static void RunHanded(){for(;;){Action one;lock(HandQueue){if(HandQueue.Count==0){HandRunning=false;return;}one=HandQueue.Dequeue();}try{one();}catch(Exception e){Diagnostic("handed line failed "+e.Message);}}}
+ /* the host's copy: one message, or several it took together. Anything else in it is news */
+ static bool HandedAlready(ThreadParam tp,string text){
+  lock(HandQueue){
+   if(Handed.Count==0)return false;
+   string rest=Packed(text??""),key=tp.Key();DateTime now=DateTime.UtcNow;var used=new List<HandedText>();
+   foreach(var h in Handed)if(h.key==key&&(now-h.at).TotalMilliseconds<=HandedMs&&rest.StartsWith(h.text,StringComparison.Ordinal)){used.Add(h);rest=rest.Substring(h.text.Length);if(rest.Length==0)break;}
+   if(used.Count==0||rest.Length>0)return false;
+   foreach(var h in used)Handed.Remove(h);
+   return true;
+  }
+ }
  /* draw.unityLines (native/megulithook/UnityLines.h): while the hook covers the dialogue component itself, the setters' and the
     printer's strings go back as they are: nothing of the game's text is rewritten, so there is no veil a typewriter could read
     back and no colour inside a line that could show through it. */
@@ -1378,7 +1413,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    // LeaveSelected ended startup when the requested stream disappeared.
    SyncGpuRenderers();
    throw new Exception("请选择支持内嵌的对话文本流");
-  }SelectGen++;if(Selected==id&&Enabled){SyncGpuRenderers();MarkAllEmbedDirty();List();Diagnostic("select retained id="+id+" replacement="+ReplacementEnabled);Status("文本流已选择；"+(ReplacementEnabled&&c.embed?"等待内嵌替换回调":"仅读取，不清空游戏原文"));return;}if(Selected!="")MarkEmbedDirty(Selected);EmbedBatch.Clear();Selected=id;Enabled=true;c.cadence.Reset();ReceivedText=false;ReplacementCallback=false;/* E417 old BGI: the per-character hook of the stream chosen as dialogue can blank its own glyphs (MeguLitHook BGI1Text); it can hide but not write a translation, and only the selected dialogue stream is ever switched on */if(!c.embed&&OldBgiCharHook(c)){c.embed=true;c.hideOnly=true;Diagnostic("old BGI character hook "+c.code+": hide-only (glyphs blanked, no write-back)");}if(GdiProbeable(c)){c.gdiProbe=true;Diagnostic("gdi hide probe on "+c.name+" "+c.code);}if(ReaderFlushDelay(c,GlyphAll,GpuPageOn)==180)FlushFit();SyncGpuRenderers();MarkEmbedDirty(id);SaveSelection(c);List();Diagnostic("select id="+id+" name="+c.name+" embed="+c.embed+" replacement="+ReplacementEnabled);}Status("文本流已选择；"+(ReplacementEnabled&&Candidates[id].embed?"等待内嵌替换回调":"仅读取，不清空游戏原文"));if(readHistory)Rescan();}finally{FlushEmbedSync();}}
+  }SelectGen++;if(Selected==id&&Enabled){SyncGpuRenderers();MarkAllEmbedDirty();List();Diagnostic("select retained id="+id+" replacement="+ReplacementEnabled);Status("文本流已选择；"+(ReplacementEnabled&&c.embed?"等待内嵌替换回调":"仅读取，不清空游戏原文"));return;}if(Selected!="")MarkEmbedDirty(Selected);EmbedBatch.Clear();Selected=id;Enabled=true;c.cadence.Reset();ReceivedText=false;ReplacementCallback=false;/* E417 old BGI: the per-character hook of the stream chosen as dialogue can blank its own glyphs (MeguLitHook BGI1Text); it can hide but not write a translation, and only the selected dialogue stream is ever switched on */if(!c.embed&&OldBgiCharHook(c)){c.embed=true;c.hideOnly=true;Diagnostic("old BGI character hook "+c.code+": hide-only (glyphs blanked, no write-back)");}if(GdiProbeable(c)){c.gdiProbe=true;Diagnostic("gdi hide probe on "+c.name+" "+c.code);}if(WholeMessage(c)||ReaderFlushDelay(c,GlyphAll,GpuPageOn)==180)FlushFit();SyncGpuRenderers();MarkEmbedDirty(id);SaveSelection(c);List();Diagnostic("select id="+id+" name="+c.name+" embed="+c.embed+" replacement="+ReplacementEnabled);}Status("文本流已选择；"+(ReplacementEnabled&&Candidates[id].embed?"等待内嵌替换回调":"仅读取，不清空游戏原文"));if(readHistory)Rescan();}finally{FlushEmbedSync();}}
  static void OnConnect(uint pid){if(pid!=Pid)return;Connected=true;ReattachHooks();ApplySettings();StartGuard();
   lock(Gate){
    if(!Quit&&GpuRendererDisconnected){GpuRendererDisconnected=false;SyncGpuRenderers();}
@@ -1816,7 +1851,9 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   finally{lock(Gate){foreach(var t in new[]{steps,skip,hint,late}){SetterCallers.Remove(t.Key());SetterJoins.Remove(t.Key());}SetterJoins.Remove(hint.Key());SetterLines.Remove("5f630:0:"+component.ToString("x"));}}}
  static bool SetterCallsSelfTest(){var a=SetterCalls("（わ\u001e（わた\u001e（わたし\u001e");var b=SetterCalls("決定\u001eキャンセル\u001e");var c=SetterCalls("一行目\n二行目\u001e");
   return a.Count==1&&a[0]=="（わたし"&&b.Count==2&&b[0]=="決定"&&b[1]=="キャンセル"&&c.Count==1&&c[0]=="一行目\n二行目"&&SetterCalls("同じ\u001e同じ\u001e").Count==1&&SetterCalls("\u001e").Count==0&&SetterHistory("EXBQXN1@8206B210:JIT:YUZU","Unity:TextMesh.set_text","（わ\u001e（わた\u001e")=="（わた"&&SetterHistory("HS0@0:JIT:YUZU","Yuzu","a\u001eb")=="a\u001eb";}
- static void OnOutput(string code, string name, ThreadParam tp, string text) {
+ static void OnOutput(string code, string name, ThreadParam tp, string text) {OnOutput(code,name,tp,text,false);}
+ static void OnOutput(string code, string name, ThreadParam tp, string text, bool handed) {
+  if(!handed&&HandedAlready(tp,text))return;
   name=HookName(code,name);
   if(text!=null&&text.IndexOf('\u001e')>=0&&GuestSetterStream(code,name)){foreach(var call in SetterCalls(text))OnOutput(code,name,tp,call);return;}
   if(GuestSetterStream(code,name))tp=SetterStream(tp,text??"");
@@ -2612,9 +2649,14 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  static System.Text.RegularExpressions.Regex[] ProfileStripCodes=new System.Text.RegularExpressions.Regex[0];
  static string StripCodes(string t){if(String.IsNullOrEmpty(t))return t;foreach(var r in ProfileStripCodes){try{t=r.Replace(t,m=>m.Groups.Count>1?m.Groups[1].Value:"");}catch{}}return t;}
  static volatile bool EngineLayoutReady,ProfileEngineBody,ProfileTypedStream;
+ static bool WholeMessage(Candidate c){return c!=null&&c.embed&&!c.hideOnly&&BodyMessageStream(c.name);}
  static int ReaderFlushDelay(Candidate selected,bool glyphAll,bool gpuPage){
   /* source.typedStream: each character comes as the game types it, a shorter wait would cut the line up */
   if(ProfileTypedStream)return 180;
+  /* 2026-12-26 (cloud runs of two YU-RIS games and a CatSystem2 one: every line stood empty 0.2 s longer than the game's own): the stream is
+     the engine's message itself (BodyMessageStream). Its hook is called once, with the finished message; no typing can cut it up, and every
+     millisecond of quiet waited for is one the player looks at a box the original has already left */
+  if(WholeMessage(selected))return 30;
   /* the engine's own text layout reports the line it left undrawn at once (`ToMe_DRAWRUN engine=<e> ready`): the reader has its place and
      waits for its text; the engine's write-back hook hands the message over in one go */
   if(selected!=null&&EngineLayoutReady&&ProfileEngineBody&&selected.embed&&!ReaderTypewriters.Contains(ReaderStreamKey(selected)))return 30;
@@ -2681,7 +2723,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    try{
     Luna_Settings(want,932,4000,4000,false);
     FlushMs=want;
-    Diagnostic("hook flush delay "+want+" ms"+(want==30?" (read-only stream under glyph placement)":""));
+    Diagnostic("hook flush delay "+want+" ms"+(want!=30?"":WholeMessage(c)?" (the stream hands over whole messages)":" (read-only stream under glyph placement)"));
    }catch{}
   }
  }
@@ -3075,8 +3117,10 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   ProfileNscripterBody=d!=null&&d.TryGetValue("nscripterBody",out av)&&true.Equals(av);
   BodyStreamSpoke="";ProfileBodyStream=d!=null&&d.TryGetValue("bodyStream",out av)&&av is string&&((string)av).Length<=40?(string)av:"";
   if(RealLiveDialogue==0&&BodyStream("RealLive",0))RealLiveDialogue=RealLiveLearned;
-  ProfileYurisBody=d!=null&&d.TryGetValue("yurisBody",out av)&&true.Equals(av);
-  ProfileCs2Plane=d!=null&&d.TryGetValue("cs2Plane",out av)&&true.Equals(av);
+  {bool body=ProfileYurisBody,plane=ProfileCs2Plane;
+   ProfileYurisBody=d!=null&&d.TryGetValue("yurisBody",out av)&&true.Equals(av);
+   ProfileCs2Plane=d!=null&&d.TryGetValue("cs2Plane",out av)&&true.Equals(av);
+   if(body!=ProfileYurisBody||plane!=ProfileCs2Plane)FlushFit();}
   ApplyGuestProfile(d);
   ProfileBgiQuoteSpans=d!=null&&d.TryGetValue("bgiQuoteSpans",out av)&&true.Equals(av);
   {bool body=d!=null&&d.TryGetValue("engineBody",out av)&&true.Equals(av);bool typed=d!=null&&d.TryGetValue("typedStream",out av)&&true.Equals(av);if(body!=ProfileEngineBody||typed!=ProfileTypedStream){ProfileEngineBody=body;ProfileTypedStream=typed;FlushFit();}}

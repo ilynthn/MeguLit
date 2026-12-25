@@ -55,3 +55,14 @@ test('KEMCO: the page its message component still reports is not left while menu
  clock+=600;f.tick(1000);f.threads(menu);f.threads([sel,{id:'b',sample:'Title'},{id:'c',sample:'Extras'},{id:'d',sample:'Album'}]);
  assert.equal(f.cleared(),true,'without the heartbeat the ordinary inference applies again');
 });
+test('打开游戏自带的回想看了十几秒再退回，当前句还在；真的回到标题后照旧清掉',()=>{
+ /* YU-RIS: the engine says when its log is up (core/engine-log.cjs); the names in the log's rows are what the other streams carried meanwhile */
+ const EngineLog=require('../core/engine-log.cjs'),f=fixture();f.h.lastSource='「いらない！出ていって！」';f.h.lastSourceAt=1000;
+ const names=['アリエッタ','ルーラント','はじめ','ミヤコ','カネア','ネアア'];
+ f.threads([sel,{id:'k',sample:''}]);f.tick(4000);EngineLog.receive(f.h,'ToMe_ENGINE_LOG engine=yuris ev=open');
+ for(const sample of names){f.tick(2500);f.threads([sel,{id:'k',sample}]);}
+ EngineLog.receive(f.h,'ToMe_ENGINE_LOG engine=yuris ev=close');f.h.engineLog.open=false;clearTimeout(f.h.engineLog.timer);
+ for(const sample of names.slice(0,4)){f.tick(1000);f.threads([sel,{id:'k',sample}]);}
+ assert.equal(f.cleared(),false,'the line the log was opened over is still the current one');
+ f.tick(9000);f.threads([sel,{id:'k',sample:'New Game'}]);assert.equal(f.cleared(),true,'the game went to its menu afterwards');
+});
