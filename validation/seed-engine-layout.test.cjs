@@ -21,7 +21,14 @@ test('the run takes it from the message of the engine side',()=>{
  const h=run();assert.equal(h.profile.draw.engineBody,false);
  h.layoutFound('bgi','7:1');assert.equal(h.profile.draw.engineBody,true);assert.equal(h.applied,1);
 });
+/* 2026-12-25 (穢翼のユースティア live): its seed kept the game off the layer too: file paths were read as lines on the title, then the line was calibrated from
+   the picture and drawn over the game's own */
+test('穢翼のユースティア (its seed only names the stream): the engine places the line there too',()=>{
+ const eustia={engine:'BGI',exe:'Z:/no/BGI.exe',exeSha256:'17a4dc70dcc6dfa2b11c8cb48a5f846aac3c7e58cced04e8a1303115a4343add'};
+ assert.equal(Profiles.profileFor(eustia).draw.engineBody,false);
+ const p=Profiles.profileFor({...eustia,layoutReady:'bgi'});assert.equal(p.draw.engineBody,true);assert.equal(p.draw.sourceHide&1,1);assert.equal(p.hide.drawsHidden,true);assert.equal(p.page.reportClear,true);
+});
 test('a seed that does not say so runs as it did',()=>{
- const p=Profiles.profileFor({engine:'BGI',exe:'Z:/no/BGI.exe',exeSha256:'17a4dc70dcc6dfa2b11c8cb48a5f846aac3c7e58cced04e8a1303115a4343add',layoutReady:'bgi'});
+ const p=Profiles.profileFor({engine:'CMVS',exe:'Z:/no/cmvs32.exe',exeSha256:'8b09e6b23e0eeaecccf6a584cb94720d239c00f177ed02036ab8845120d99197',layoutReady:'cmvs'});
  assert.match(p.layers,/seed/);assert.equal(p.draw.engineBody,false);
 });

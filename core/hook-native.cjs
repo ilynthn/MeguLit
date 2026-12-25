@@ -3003,7 +3003,9 @@ class HookNative{
     leaves the screen, a window switched off included. The picture took a box that had just faded in for a closed one. */
  /* the window opened after the input the picture's comparison starts from (ms): what changed since is the backlog or the menu going away */
  textBoxOpenedSince(input){return this.textBoxKnown&&input>0&&this.engineOpenedAt>=input;}
- get textBoxKnown(){return this.profile?.draw?.cs2Plane===true&&this.engineDialog===true||this.engineLineStands;}
+ /* 2026-12-25 (BGI live, the box hidden with the game's own button and brought back): so does the message window of an engine that says each time
+    it leaves and returns (core/engine-body.cjs windowTold). The picture took the box coming back for the box leaving */
+ get textBoxKnown(){return this.profile?.draw?.cs2Plane===true&&this.engineDialog===true||this.engineLineStands||require('./engine-body.cjs').windowTold(this);}
  get engineLineStands(){return Profiles.get(this.profile,'source.engineLines',false)===true&&this.unityLines?.pid===this.gamePid?.()&&this.unityLines?.line?.sent.size>0;}
  get engineOwnsText(){return this.nitroplusOwnsText||this.n2systemOwnsText||this.aliceOwnsText;}
  get kemcoOwnsText(){return this.textPath?.kemco?.present===true;}

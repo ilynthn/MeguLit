@@ -41,6 +41,7 @@ function skipped(h,line,m){
 module.exports={
  engine:'bgi',
  settings:{source:{scriptSemantics:true}},
+ windowTold:true,/* the message window's leaving and coming back are the engine's own word (native/megulithook/BgiBody.h LookAtBox), once it has said that it stands */
  bodyStream:'EmbedBGI:1|MeguLitBody',/* the message window; the names, options and menus of the same hook are role 0. The builds of 2007 and 2019 have the layer's own */
  bodySkip:'^(?:BGI|MultiByteToWideChar|WideCharToMultiByte)$',/* with the message window known, not the dialogue: the glyph hook of 2007 blanks the glyphs the backlog and the
   restored line are made of, and a font's name went through the conversions last (2026-12-24) */

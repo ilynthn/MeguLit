@@ -16,6 +16,7 @@
 //   ToMe_DRAWRUN engine=bgi shown=<message> at= ... the same for a message the game draws itself while the reader waits (the skip key)
 //   ToMe_DRAWRUN engine=bgi restored=<message>    the page up to that message is the game's own again
 //   ToMe_DRAWRUN engine=bgi cleared=<message>     the engine emptied the text layer; the page may have been the game's own (a skip, the hide off)
+//   ToMe_DRAWRUN engine=bgi window=0|1            the message window left the screen with its text still in it (its Hide button, a scene) or is back
 #pragma once
 #include <windows.h>
 #include <intrin.h>
@@ -72,7 +73,7 @@ static void OnFree(std::uintptr_t head) {
 static bool Screen(int *w, int *h) {
   std::uintptr_t display = *(const std::uintptr_t *)(std::uintptr_t)Sig.display; if (!display) return false;
   std::uintptr_t updates = *(const std::uintptr_t *)(display + 0x14); if (!updates) return false;
-  std::uintptr_t screen = *(const std::uintptr_t *)(updates + 0x54); if (!screen) return false;
+  std::uintptr_t screen = *(const std::uintptr_t *)(updates + Sig.screen); if (!screen) return false;
   const long *r = (const long *)(screen + 0x18);
   *w = r[2] + 1; *h = r[3] + 1;
   return !r[0] && !r[1] && *w >= 320 && *w <= 8192 && *h >= 240 && *h <= 8192;
@@ -376,10 +377,36 @@ static void Return() {
 }
 static bool BeforeSafe(std::uintptr_t window, std::uintptr_t image) { __try { return Before(window, image); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 static void AfterSafe(const long *out, long x, long y) { __try { After(out, x, y); } __except (EXCEPTION_EXECUTE_HANDLER) { Hidden = false; } } // not said: the rest stays the game's
+/* The window itself: the engine fades it to fully transparent and back, and draws no glyph for that. What the engine asks before it draws a
+   window (BgiBodySig.h ShownAt) is asked of the one the dialogue was typed into: with every glyph, so the window is said to be back before
+   the line in it, and from the thread that reads the control file. Away is said only of a window that was seen standing */
+static std::uintptr_t Box = 0, BoxKind = 0; static volatile LONG BoxStood = 0, BoxSaid = 0; // BoxSaid: 0 nothing yet, 1 standing, 2 away
+static bool Asks(std::uintptr_t kind) { for (int i = 0; i < 16; i++) if (((const std::uintptr_t *)kind)[i] == Text + Sig.shown) return true; return false; }
+static int Standing() { // -1: not a window we know
+  __try {
+    if (!Box || *(const std::uintptr_t *)Box != BoxKind) return -1;
+    const auto at = [](int i) { return *(const DWORD *)(Box + Sig.seen[i]); };
+    return at(0) && at(1) && (Sig.seen[2] < 0 || !at(2)) && at(3) < 0x100 && (Sig.seen[4] < 0 || at(4));
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+static void LookAtBox() {
+  if (!host_connected || !Follows()) return;
+  const int on = Standing(); if (on < 0) return;
+  if (on) InterlockedExchange(&BoxStood, 1); else if (!BoxStood) return;
+  const LONG now = on ? 1 : 2; if (InterlockedExchange(&BoxSaid, now) != now) Msg::Log("ToMe_DRAWRUN engine=bgi window=%d", on);
+}
+static void TypedInto(std::uintptr_t window) {
+  if (Sig.shown < 0) return;
+  __try {
+    const std::uintptr_t kind = *(const std::uintptr_t *)window;
+    if (window != Box || kind != BoxKind) { const bool known = Asks(kind); InterlockedExchange(&BoxStood, 0); BoxKind = kind; Box = known ? window : 0; }
+  } __except (EXCEPTION_EXECUTE_HANDLER) { Box = 0; }
+  LookAtBox();
+}
 // only the typewriters type a message; whatever else draws a glyph (a name, an option, the backlog) keeps it
 static bool Typewriter(std::uintptr_t ret) { for (int i = 0; i < Sig.calls; i++) if (ret == Text + Sig.call[i] + 5) return true; return false; }
 static int Drawn(std::uintptr_t ret, std::uintptr_t window, long *out, long x, long y, std::uintptr_t image, int mode, int fade) {
-  Followed = false; const std::uintptr_t last = Window; const bool hidden = Typewriter(ret) && BeforeSafe(window, image);
+  Followed = false; const std::uintptr_t last = Window; const bool typed = Typewriter(ret), hidden = typed && BeforeSafe(window, image); if (typed) TypedInto(window);
   if (Window != last && !(Drew.empty() && Page.empty())) Missed = true; // a page over two windows
   const bool own = !hidden && Followed && mode == 1; EngineBody::Patch *drew = nullptr;
   if (hidden && mode == 1) KeepSafe(window, x, y, image);
