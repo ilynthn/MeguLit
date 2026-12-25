@@ -172,7 +172,7 @@ test('没校准的游戏点开存档页、菜单：引擎自己报台词在不�
  say({type:'dialogScene',visible:false,box:true,page:true,inputAt:5});say({type:'dialogScene',visible:true,box:true,page:true,inputAt:5});
  assert.deepEqual(shown,[false,true]);
  const ask=(engine,more,inputAt=5000)=>{
-  const placement=Object.assign(Object.create(OverlayPlacement.prototype),{profile:profileFor({engine,exe:'Z:/no/game.exe'}),client:[800,600],send(){},hidden(){},lookAround(){},learn(){},why(){},engineSeen:true,clears:false,goneId:null,...more});
+  const placement=Object.assign(Object.create(OverlayPlacement.prototype),{profile:profileFor({engine,exe:'Z:/no/game.exe'}),client:[800,600],send(){},hidden(){},lookAround(){},learn(){},why(){},placed(){},engineSeen:true,clears:false,goneId:null,...more});
   const clock=Date.now;Date.now=()=>3000;try{placement.emitLine({id:engine+':2',engine,text:'そう',rects:[[231,451,23,25],[256,451,23,25]],client:[800,600]});}finally{Date.now=clock;}
   return Object.assign(Object.create(GalNative.prototype),{hooks:{},placement}).scenePage({inputAt});};
  assert.deepEqual(ask('yuris'),{type:'scenePage',inputAt:5000});
@@ -191,6 +191,7 @@ test('开过设置页再退回来，台词还是那一句，不是设置控件�
  assert.deepEqual(events.filter(m=>m.hookSource).map(m=>m.hookSource),['「街も浮かれてきたわね」']);
  assert.equal(controlNames('スライダー背景スライダータブスライダータブスライダー背景音量'),true);
  for(const s of ['「タブを開いて、背景のボタンを押して」','背景のスライダーとタブを直した。','背景','ドキドキドキドキドキドキ','タスケテタスケテタスケテタスケテ'])assert.equal(controlNames(s),false,s);
+});
 
 /* 2026-12-25 cloud run of an uncalibrated game: the backlog opened while options were up. Nothing looked at the picture as long as options
    stood, so their readings and the line stayed on the backlog; and a hide found there would have left the options. */
