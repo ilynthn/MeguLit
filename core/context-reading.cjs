@@ -281,7 +281,7 @@ const LONG_AGO = /(?:昔|古く|古来|太古|創業|創立|建国|開国|時代
 const OTHER_DAY = /昨日|きのう|おととい|先週|明日|あした/;
 function nowadays(prev, next, after, tokens, i) {
   const n = surf(next), a = surf(after), then = surf(tokens[i + 3]), text = tokens.slice(0, i).map(surf).join('');
-  if (n === 'の') return /^(?:隆盛|繁栄|国際社会|日本社会)[はがをにもでと]|^日本(?:の(?:隆盛|繁栄|発展)[はがを]|があるの[はも]|を(?:作(?:っ|り上)|築))/.test(tokens.slice(i + 2, i + 7).map(surf).join(''));
+  if (n === 'の') return /^(?:隆盛|繁栄|国際社会|日本社会)[はがをにもでと]|^日本(?:の(?:隆盛|繁栄|発展)(?:[はが]|を(?:支え|もたら|築|生))|があるの[はも][^。！？!?]*(?:おかげ|お陰|賜物|努力|犠牲)|を(?:作(?:り上|った(?:$|[。、のん人]))|築))/.test(tokens.slice(i + 2).map(surf).join(''));
   if (n !== 'に') return false;
   if (/^(?:おい|於い)$/.test(a)) return /^[はも]$/.test(surf(tokens[i + 4])) && !OTHER_DAY.test(tokens.map(surf).join(''));
   if (/^(?:おけ|於け)$/.test(a)) return then === 'る';
@@ -306,16 +306,16 @@ function goodSense(prev, next, after, tokens, i) {
 /* 外の寒気, 北からの寒気, 冬の寒気を感じる: cold air. 夜の寒気が止まらない and 早朝から寒気を感じて、仕事を休んだ are a chill */
 function coldAir(prev, next, after, tokens, i) {
   const of = surf(prev) === 'の', k = surf(prev) === 'から' || of && surf(tokens[i - 2]) !== 'から' ? i - 2 : of ? i - 3 : -1, from = surf(tokens[k]);
-  return /^(?:外|屋外|窓|北|上空|大陸|シベリア)$/.test(from) || of && /^(?:冬|真冬|早朝)$/.test(from) && /^感[じず]る$/.test(after?.base_form);
+  return /^(?:外|屋外|窓|北|上空|大陸|シベリア)$/.test(from) || of && /^(?:冬|真冬|早朝)$/.test(surf(tokens[i - 2])) && /^感[じず]る$/.test(after?.base_form);
 }
 /* 寒気がする, 寒気が走る, 寒気を覚える, 風邪か、寒気を感じる: a chill in the body; not 寒気がするすると南へ下りる, 寒気がさせる業, 寒気が走り抜ける, cold air */
-const ILL = /熱が[出あ]|風邪(?:か|だろ|で|気味(?!の)|っぽ|を?[引ひ]いた(?:か|の[かだで]|よう|みたい|らし))/, BODY = /^(?:背筋|背中|首筋|全身|身体|体)$/, SHIVER = /^(?:震え|ふるえ|こわば|強張|だる|重|火照)/;
+const ILL = /熱[がも](?:出て(?!い[くっ])|あって|(?:出た|ある)(?:か|の[かだで]|よう|みたい|らし|せい|し|。))|風邪(?:か(?!ら|と)|だろ|ではな|気味(?!の|だった)|っぽ|(?:を|でも)?[引ひ]いた(?:か|の[かだで]|よう|みたい|らし))/;
+const SHAKEN = /(?:(?:背筋|背中|首筋|体)が(?:震え|ふるえ|こわば|強張|だる|重|火照)|全身が震え|[ぞゾ][くクわワ]?[っッ]と).{0,4}$/;
 function chill(prev, next, after, tokens, i) {
   const n = surf(next), verb = after?.base_form;
   return /^[がはもの]$/.test(n) && verb === 'する' && !/^(?:する|せる)$/.test(tokens[i + 3]?.base_form) ||
     n === 'が' && /^[走奔]る$/.test(verb) || n === 'を' && /^(?:覚える|憶える|催す)$/.test(verb) ||
-    /^感[じず]る$/.test(verb) && !coldAir(prev, next, after, tokens, i) && (ILL.test(tokens.map(surf).join('')) ||
-      tokens.slice(0, i).some((t, k) => /^[ぞゾ][くクわワっッ]/.test(surf(t)) || BODY.test(surf(t)) && surf(tokens[k + 1]) === 'が' && SHIVER.test(surf(tokens[k + 2]))));
+    /^感[じず]る$/.test(verb) && !coldAir(prev, next, after, tokens, i) && (ILL.test(tokens.map(surf).join('')) || SHAKEN.test(tokens.slice(0, i).map(surf).join('')));
 }
 const RULES = [
   /* 今日は止めにする; not 止めに入る, 止めになる, ピン止めにする */
@@ -516,19 +516,19 @@ const byFinger = (before, tool) => before.some((t, k) => surf(t) === 'で' && to
 /* 止める: とめる brings something to a halt (足を止める, 誰か止めて); やめる gives up what one does or was about to do. Only the clear cases are やめる:
    a thing that is done (考えるのを止めた, 冗談は止めろ), 止めにする, 止めておく, and a plea with nothing to halt (もう止めて！).
    酒を止める is left alone, one gives it up or keeps another from it, but where it is for good (forGood). */
-const HABIT = '(?:お?酒|煙草|タバコ|たばこ|ギャンブル|パチンコ)', FROM = '(?:今日|明日|[今来][月年])(?:から|で)は?', FOR_GOOD = `(?:${FROM}|[きす]っぱりと?|ついに|とうとう)`;
+const HABIT = '(?:お?酒|煙草|タバコ|たばこ|ギャンブル|パチンコ)', FROM = '(?:今日|明日|[今来][月年])(?:から|で)は?', CLEAN = '[きす]っぱりと?', I = '、?(?:[俺僕私]は、?)?';
 const DATED = new RegExp(FROM), QUIT = new RegExp(`(?:^|[はが、]|もう)${HABIT}を$`), SINCE = /^止めて(?:から)?、?(?:もう)?[0-9０-９一二三四五六七八九十何数半]+(?:年|[かヶ]月|週間|日)(?:にな|だ|経)/;
-const GIVEN_UP = new RegExp(`${FOR_GOOD}、?(?:[俺僕私]は、?)?${HABIT}[をはも]?、?$|(?:^|[はが、])${HABIT}(?:[をはも]?、?${FOR_GOOD}|も${HABIT}も)$`);
-/* who gives it up: 父は酒も煙草も止めた. 主治医はついに酒を止めた, 先生がきっぱり酒を止めた and 妻はついに酒を止めた may keep another from it */
-const QUITTER = new RegExp(`^(?:${HABIT}|[俺僕私父兄彼])$`), PLAN = /^(?:つもり|こと|事|日|決心|決意|覚悟|約束|予定)$/;
-/* 今日から酒を止める, 煙草はきっぱり止めた, 酒も煙草も止めた, 酒を止めてから三年になる. 父の酒 and 兄が飲む酒 are another's; 酒も煙草も止めないけど, 止めてくれる, 止めに来た, 止める人 may be
+const GIVEN_UP = new RegExp(`${FROM}${I}${HABIT}を?、?$|(?:^|[は、])${HABIT}を、?${FROM}$|${CLEAN}${I}${HABIT}[をは]?、?$|(?:^|[は、])${HABIT}[をは]?、?${CLEAN}$`);
+/* who gives it up: 父は酒をきっぱり止めた. 先生はきっぱり酒を止めた may keep another from it */
+const QUITTER = new RegExp(`^(?:${HABIT}|[俺僕私父兄彼])$`), PLAN = /^(?:つもり|こと|事|決心|決意|覚悟|約束|予定)$/;
+/* 今日から酒を止める, 煙草はきっぱり止めた, 酒を止めてから三年になる. 父の酒 and 兄が飲む酒 are another's; 今日から酒は止めるわよ, ついに酒を止めた, 酒も煙草も止めた, 止めてくれる, 止める人 may be
    keeping one from it */
 function forGood(tokens, i, before) {
   const text = before.map(surf).reverse().join('');
   if (before.some(t => OTHERS.test(surf(t)))) return false;
   if (QUIT.test(text) && SINCE.test(tokens.slice(i).map(surf).join(''))) return true;
   const next = tokens[i + 1], then = /^(?:た|ます|まし)$/.test(surf(next)) ? tokens[i + 2] : surf(tokens[i]) !== '止め' && next;
-  return GIVEN_UP.test(text) && then !== false && !/聞|言うこと/.test(tokens.slice(i).map(surf).join('')) && (!then || is(then, '助詞', '助動詞', '補助記号') || PLAN.test(surf(then))) &&
+  return GIVEN_UP.test(text) && then !== false && (!then || is(then, '助詞', '助動詞', '補助記号') && surf(then) !== 'の' || PLAN.test(surf(then))) &&
     !before.some((t, k) => surf(t) === 'が' || !DATED.test(text) && /^[はも]$/.test(surf(t)) && !QUITTER.test(surf(before[k + 1])));
 }
 const HALTED = /(?:[手足腰指息血口涙車船音声曲火水湯雨計]|バス|動き|時間|呼吸|機械|列車|電車|エンジン|ボール|心臓|アラーム|タイマー|目覚まし|テレビ|ラジオ|ストーブ|換気扇|エレベーター|放送|BGM|ビデオ|カメラ|録画|動画|音楽|シャワー|エアコン|冷房|暖房|ガス|出血|バイク|タクシー|洗濯機|点滴|暴走|侵攻|進行|敵|戦い)$/;
