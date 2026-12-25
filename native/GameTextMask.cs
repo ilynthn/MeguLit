@@ -841,10 +841,11 @@ public sealed class GameTextMask : IDisposable {
                     }
                     if(all!=null&&epoch==LookEpoch){
                         LookLine=all;LookSize=size;LookFound=false;Emit(new{type="glyphLook",id=id,phase=phase,ok=true});
-                        for(int turn=1;epoch==LookEpoch&&letters!=null;turn++){
+                        int dark=0;for(int turn=1;epoch==LookEpoch&&letters!=null;turn++){
                             // a long line goes on being typed after its first row: twice a second the kept picture is the newest one with that row unchanged
                             System.Threading.Thread.Sleep(50);bool renew=turn%10==0;var now=LookPicture(target,width,height,renew?whole:part,true);if(now==null)continue;
                             if(renew){var px=now;now=CoverCrop(px,width,part);if(epoch==LookEpoch&&GlyphLook.Still(was,now,pw,ph,at))LookLine=px;}
+                            if(dark<4&&GlyphLook.Blackout(was,now,letters)){dark++;continue;}dark=0;
                             if(epoch==LookEpoch&&GlyphLook.Left(was,now,letters)){Emit(new{type="glyphLook",id=id,phase="left",ok=true});break;}
                         }
                         return;

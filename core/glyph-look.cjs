@@ -143,6 +143,8 @@ const flat = t => String(t || '').replace(/[\s\u3000]+/g, '');
 const sameLine = (a, b) => { a = flat(a); b = flat(b); return !!a && !!b && (a.includes(b) || b.includes(a)); };
 /* the engine's layer gives a line back while it stands (letsThrough in its engine file) */
 const lets = (h, s) => !s.never && Profiles.loadEngine(h.profile?.engine)?.letsThrough !== false;
+/* the page told once more (the game drew its window anew): lines of it that were there before are no news (2026-12-25, S60) */
+const SAID = 8, again = (s, text) => { const b = flat(text); return b.length >= LETTERS && (s.said || []).some(a => a.startsWith(b)); };
 /* a line begins, before the reader has any of it. Whose it is, is settled here and stays so until it leaves */
 function comes(h, rec) {
   if (!wanted(h) || !h.lookRead) return;
@@ -152,13 +154,13 @@ function comes(h, rec) {
   const s = state(h), id = rec.engine + '|' + rec.line;
   /* what the engine said about the line that just left, told again now that the game's text is left out, or taken from the queue: no line begins with
      it (2026-12-25, recordings of S51, S53 and S54: the old line was painted over the one the game had written meanwhile, and stayed there) */
-  if (s.left?.id === id && !s.busy && h.now() - s.left.at < (h.lookBackMs ?? BACK_MS) && sameLine(s.left.text, rec.text)) return;
+  if (s.left && !s.busy && h.now() - s.left.at < (h.lookBackMs ?? BACK_MS) && (s.left.id === id && sameLine(s.left.text, rec.text) || again(s, rec.text))) return;
   const same = s.on === id || !!s.last && s.on !== '' && (h.lookThrough === true || s.busy?.phase === 'start' ? sameLine(s.last.text, rec.text) : s.ours === true && flat(s.last.text) === flat(rec.text));
   clearTimeout(s.shown);
-  if (same) { s.on = id; s.last = rec; if (s.busy?.rec) s.busy.rec = rec; return; }
+  if (same) { s.on = id; s.last = rec; if (s.said?.length && flat(rec.text).startsWith(s.said.at(-1))) s.said[s.said.length - 1] = flat(rec.text); if (s.busy?.rec) s.busy.rec = rec; return; }
   /* the game has drawn the next line already: the engine says it once more when it is left out */
   if (h.lookThrough === true && s.busy && s.busy.phase !== 'end') { leave(h, s); return; }
-  clearTimeout(s.timer); clearTimeout(s.back); s.on = id; s.last = rec; s.ours = false;
+  clearTimeout(s.timer); clearTimeout(s.back); s.on = id; s.last = rec; s.ours = false; s.said = [...(s.said || []), flat(rec.text)].slice(-SAID);
   if (s.busy) { const {phase, kept} = s.busy; drop(h, s); if (phase === 'start' && kept.rec) s.kept = kept; /* skipped: the same picture will do for this one */ }
   if (s.kept && !s.kept.rec && !s.kept.text && h.now() - s.kept.at > OLD_MS) s.kept = null;
   const wants = (s.again || unknown(s) || !!s.kept?.rec) && (s.lines < LINES || !!s.kept) && (!!s.kept || lets(h, s));
@@ -169,15 +171,23 @@ function comes(h, rec) {
 /* a line of the game's text stream (HookNative.emitSource), before it is taken for the current one */
 function turn(h, text) {
   if (!wanted(h) || !h.lookRead) return; const s = state(h), {busy} = s;
-  if (busy) { if (h.lookThrough === true && busy.phase !== 'end' && !sameLine(text, busy.rec.text)) leave(h, s); return; }
+  if (busy) { if (h.lookThrough === true && busy.phase !== 'end' && !sameLine(text, busy.rec.text) && !again(s, text)) leave(h, s); return; }
   /* a line the game draws itself (nothing is hidden yet): its picture is as good as one that was let through */
   clearTimeout(s.shown); if (!unknown(s) || s.last && sameLine(text, s.last.text)) return;
   s.shown = setTimeout(() => { if (h.glyphLook === s && !s.busy && unknown(s) && h.layoutClient?.()) keepLine(h, s, text); }, h.lookStandsMs ?? STANDS_MS); s.shown.unref?.();
 }
 /* the window is there: what stands on it now may be a line, and the hide is about to take it off */
 function ready(h) {
-  if (!wanted(h) || !h.lookRead || !h.layoutClient?.()) return; const s = state(h);
+  if (!wanted(h) || !h.lookRead) return; if (h.preferences?.hookHide === false) { forget(h); return; } if (!h.layoutClient?.()) return; const s = state(h);
   if (!s.asked && !s.busy && !s.on && unknown(s)) keepLine(h, s, '');
+}
+/* the player switched the hiding off: a picture from before, or a question put off to the next line, is not carried over. The page is told again when
+   it comes back, and what is told then is the reader's at once (2026-12-25, S60: its first line was given to the game again, and 1.8 s later the
+   page still had one row) */
+function forget(h) {
+  const s = h.glyphLook; if (!s || !(s.busy || s.on || s.again || s.kept?.rec)) return;
+  clearTimeout(s.timer); clearTimeout(s.back); drop(h, s); aside(h, false); if (s.again) s.more--;
+  Object.assign(s, {kept: null, again: false, on: '', last: null, ours: false, left: null, said: []}); h.lookRead({id: String(s.serial || 0), phase: 'end', cells: '', told: -1});
 }
 function keepLine(h, s, text) { s.asked = true; s.standing = {id: String(s.serial = (s.serial || 0) + 1), text}; h.lookRead({id: s.standing.id, phase: 'keep', cells: '', told: -1}); }
 /* the reader's line stands: does it stand on a lighter ground now than the one nothing could be seen on, and has its page lines that were
@@ -231,8 +241,8 @@ function open(h, s) {
 /* what the comparison left open decides whose this line is */
 function settle(h, s) {
   if (s.busy?.gone) { clearTimeout(s.busy.timer); const {kept} = s.busy; s.busy = null; s.on = ''; s.ours = false; aside(h, false); if (!unknown(s)) over(h, s); else if (kept.rec) s.kept = kept; return; }
-  const due = unknown(s) || !s.looks[EARLIER] && !!earlierOf(h);
-  if (due && s.lines < LINES && lets(h, s) && free(h)) { open(h, s); return; }
+  /* known already, and only looked at once more: this line was kept waiting for it and is not taken away again; a later one is asked (seen) */
+  if (unknown(s) && s.lines < LINES && lets(h, s) && free(h)) { open(h, s); return; }
   clearTimeout(s.busy?.timer); s.busy = null; s.ours = true; if (colours(s).length) h.lookLearned?.(s.last); aside(h, false); over(h, s); seen(h, s.last);
 }
 /* nothing more is looked at: the bridge lets its pictures go */

@@ -95,6 +95,12 @@ public static class GlyphLook {
         int gone = 0; foreach (int i in letters) if (Far(At(was, i), At(now, i)) > Differs) gone++;
         return gone * 2 > letters.Count;
     }
+    // One black frame of the game's own (2026-12-25, S60: every now and then while its line stands): the whole of it black, and what was round the
+    // letters a moment ago was not. No line has left by that
+    public static bool Blackout(byte[] was, byte[] now, List<int> letters) {
+        int n = was.Length / 4, lit = 0, light = 0; for (int i = 0; i < n; i++) { if (Far(At(now, i), 0) > 36) lit++; if (Far(At(was, i), 0) > 60) light++; }
+        return lit * 50 <= n && (light - letters.Count) * 2 > n - letters.Count;
+    }
     public static List<Rectangle> FirstRow(List<Rectangle> cells) { return cells.Count == 0 ? cells : cells.GetRange(0, Down(cells) ? cells.TakeWhile(c => Math.Abs(c.X - cells[0].X) * 2 < Math.Max(1, cells[0].Width)).Count() : cells.TakeWhile(c => Math.Abs(c.Y - cells[0].Y) * 2 < Math.Max(1, cells[0].Height)).Count()); }
     // one entry for every cell asked for: none was measured of the others
     public static int[][] Fill(int[][] inks, int all) { var to = new List<int[]>(inks); while (to.Count < all) to.Add(new[] { 0, 0 }); return to.ToArray(); }
