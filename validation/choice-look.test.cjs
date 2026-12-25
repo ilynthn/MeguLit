@@ -11,7 +11,7 @@ const box=(text,x,y,w=313,h=30)=>({text,x0:x,y0:y,x1:x+w,y1:y+h}),TWO=[box('こ�
 const shown=g=>g.hook.state.hookChoices?.items.map(i=>[i.text,i.x0,i.y0])||null;
 
 function rig(t,engine='bgi'){
- t.mock.timers.enable({apis:['setTimeout']});
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.now()});
  const g=live(t,Profiles.profileFor({engine,exe:'game.exe'})),asked=[];g.hook.enabled=true;g.hook.locateChoices=()=>{};
  g.hook.lookChoices=(bottom,line,emptied)=>asked.push({bottom,line,emptied});
  const say=(n,text)=>B.receive(g.hook,`ToMe_DRAWRUN engine=${engine} body=${n} at=0 canvas=1280,720 size=24 color=ffffffff pen=${[...text].map((_,i)=>`${300+i*24},590,24`).join(';')} text=${text}`);
@@ -65,6 +65,11 @@ function build(t){
 test('画面上哪几行是选项：竖排的两个、并排的两个；段落、设置页、单张字卡不是',win,t=>{
  const b=build(t),out=Object.fromEntries(b.run(b.make('ChoiceLookReplay','groups.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]),'--groups').filter(Boolean).map(l=>l.split(' ')));
  assert.deepEqual(out,{column:'0,1',row:'0,1',paragraph:'',settings:'',card:''});
+});
+
+test('剧本里的四个选项有两个没读对：按顺序落在剩下的那两行上；画面上行数不够时只画读出来的，两个选项不会叠在同一行',win,t=>{
+ const b=build(t),out=Object.fromEntries(b.run(b.make('ChoiceLookReplay','known.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]),'--known').filter(Boolean).map(l=>[l.split(' ')[0],l.split(' ')[1].split(',')]));
+ assert.deepEqual(out,{four:['体育館へ@295','屋上へ@490','自分の教室へ@201','高島の教室へ@393'],three:['自分の教室へ@157']});
 });
 
 /* the models are not in the repository: MEGULIT_TEXT_MODELS is a folder with both, as tools/package-text-detect.ps1 fetches them */
