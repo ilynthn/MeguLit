@@ -11,6 +11,8 @@ for %%T in (bodypage dxtext livemakerbody ddsystembody lightvntext horkeyebody m
  cl /nologo /O2 /EHsc /Oy- /std:c++17 /utf-8 /I"%MH%\include" %%T.cpp "%MH%\src\hook.c" "%MH%\src\buffer.c" "%MH%\src\trampoline.c" "%MH%\src\hde\hde32.c" /Fe:"%OUT%\%%T.exe" /Fo"%OUT%\\" /link user32.lib gdi32.lib || exit /b 1
  "%OUT%\%%T.exe" || exit /b 1
 )
+rem a game that draws its characters anew, and one with a seed: KeptGlyphs.h stays out of both
+for %%M in (redraw seeded) do "%OUT%\keptglyphs.exe" %%M || exit /b 1
 rem the two that know no engine: the game is the other one's already
 "%OUT%\gdiglyphbody.exe" second || exit /b 1
 "%OUT%\keptglyphs.exe" second run || exit /b 1

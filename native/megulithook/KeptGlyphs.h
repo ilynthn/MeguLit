@@ -3,7 +3,7 @@
 // from then on only pastes it on the screen it composes in memory. Blanking the TextOut (MeguLitGdiHide.h) would leave a hole in the kept
 // picture for good, so nothing is done there. Known by what the game does, never by its name or engine:
 //   1. while it still rasterises, every caller up the stack that was handed the character is noted (Sites);
-//   2. characters come up again without a TextOut (MeguLitGdiHide LineOver): those callers are watched (Gate). The one that changes a DIB of
+//   2. characters come up again without a TextOut (MeguLitGdiHide CameAgain), in a game MeguLit asks it for (glyphs=1): those callers are watched (Gate). The one that changes a DIB of
 //      the game without a TextOut inside is the paste; where it was changed says which arguments are the place (Solve);
 //   3. the pastes that follow the text of the stream being read are the dialogue. The paste runs as ever, then what it changed is taken off
 //      the DIB again (Sheet). The kept pictures are never touched, names, options and menus stay the game's. A
@@ -159,7 +159,7 @@ static bool Stands(const Sheet &s) { __try { return s.stands(); } __except (EXCE
 static void Silent(const char *) {} // the text comes from the game's own stream
 static Sheet Paper; static BodyPage::Page Page(Name, Silent); static std::vector<BodyPage::Glyph> Cells; static size_t Away = 0; // ticks without the page
 static std::wstring Want; static size_t Next = 0; static DWORD FedAt = 0, PastedAt = 0; static bool Whole = false; static ThreadParam Tp{};
-static volatile LONG Hide = 0; static bool New = false; static DWORD Thread = 0; static bool Late = false; // Late: the paste was found in the middle of a line, which stays the game's
+static volatile LONG Hide = 0; static bool New = false; static DWORD Thread = 0; static bool Late = false; // Late: the paste was found in the middle of a line. It stays the game's to its end: the reader has no place for it yet, and taken off it was on nobody's screen for up to 1.8 s
 
 // The backlog comes through the same text and the same paste. What tells it from dialogue: a line that was read already, drawn again within one
 // go, at another place than it had then (an engine's page that comes back stands where it stood). Such a page is the game's: all of it is put
@@ -365,6 +365,17 @@ static void Install() {
   Msg::Log("ToMe_DRAWRUN engine=%s watch: %d of %d callers", Name, Count, (int)Sites.size());
   if (!Count) { Held lock; Learns = false; Sites.clear(); } // nobody was handed the character often enough yet
 }
+// The one way to a hook in the game: MeguLit asks for it (EngineBody::GlyphWatch, as for GdiGlyphBody.h), and the game shows characters again without
+// rasterising them. Not asked, or no more before the paste was found (a diff came in): the functions are the game's alone. line: the control file's first
+static void Look(const std::string &line) {
+  static bool open = true; const bool may = EngineBody::GlyphWatch(line);
+  if (Paste || Closed) return;
+  if (Learns) { if (may != open) { open = may; for (int i = 0; i < Count; i++) open ? MH_EnableHook((void *)(uintptr_t)Gated[i].at) : MH_DisableHook((void *)(uintptr_t)Gated[i].at); } return; }
+  if (!may || EngineBody::ReadySaid) return; // an engine whose own layer has the text needs none of this
+  bool again = Repeated != 0; if (!again) { AcquireSRWLockShared(&MeguLitGdiHide::Lock); again = MeguLitGdiHide::CameAgain(GetTickCount()); ReleaseSRWLockShared(&MeguLitGdiHide::Lock); }
+  if (again) { open = true; Install(); }
+}
+static void Asked() { unsigned char raw[512]; const size_t n = host_connected ? EngineBody::File(raw, sizeof raw) : 0; Look(EngineBody::FirstLine(raw, n)); }
 static void Rest() { for (int i = 0; i < Count; i++) if (&Gated[i] != Paste) MH_DisableHook((void *)(uintptr_t)Gated[i].at); } // the others are the game's alone again
 // ---- 4. the hide goes on or off while a page stands: between two messages of the game
 static void Flip() { __try { if (Paper.off && !Hide) Paper.show(); else if (!Paper.off && Hide) Paper.hide(); } __except (EXCEPTION_EXECUTE_HANDLER) { Failed("canvas gone"); } }
@@ -389,9 +400,9 @@ static DWORD WINAPI Watch(void *) {
   for (;; Sleep(Paste ? 15 : 100)) {
     if (!Paste && !Closed && EngineBody::Others(Name)) Failed("another layer has the dialogue");
     if (Closed) { if (!Paste) Rest(); if (Paper.off && !Cells.empty()) { __try { Turn(); } __except (EXCEPTION_EXECUTE_HANDLER) {} } return 0; }
-    if (!Learns && Repeated && !EngineBody::ReadySaid) Install(); // an engine whose own layer has the text needs none of this
+    if (!Paste) Asked();
 #ifdef DIRECT_MOUSE_HOOK
-    if (Learns) DirectMouse::Arm(); // games of these years read the mouse through DirectInput: a click on a word turned the page as well
+    if (Hide) DirectMouse::Arm(); // games of these years read the mouse through DirectInput: a click on a word turned the page as well
 #endif
     if (!Paste) continue;
     static bool rested = false; if (!rested) { rested = true; Rest(); }

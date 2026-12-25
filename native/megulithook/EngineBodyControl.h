@@ -29,6 +29,9 @@ inline std::string FirstLine(const unsigned char *raw, size_t bytes) {
   }
   return whole && line.compare(0, 5, "#cfg ") == 0 ? line + ' ' : "";
 }
+// draw.glyphWatch: a game nobody calibrated and no engine file knows, its program's hash known (core/hook-native.cjs engineDrawProfile). The two layers that
+// know no engine (KeptGlyphs.h, GdiGlyphBody.h) change nothing in the game without it. line: FirstLine
+inline bool GlyphWatch(const std::string &line) { return line.find(" glyphs=1 ") != std::string::npos; }
 // first: the line itself, for an engine that reads more of it (MagesDraw.h)
 inline int AskedMask(const unsigned char *raw, size_t bytes, std::string *first = nullptr) {
   InterlockedExchange(&Waits, 0);
