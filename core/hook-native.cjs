@@ -61,8 +61,9 @@ const targetOf=t=>t?runOf(t.pid,t.started):'';
 /* what a run has learned about its game (HookNative runFact): engine, the engine the hook named; hash, the exe hash step's result
    ('' when it failed) */
 /* placesDue: lines, and how long after the last of them */
-const NO_PLACES=3,PLACES_LATE_MS=1200,HELD_MS=1200,PAGE_ADDS_MS=900;
+const NO_PLACES=3,PLACES_LATE_MS=1200,HELD_MS=1200,HELD_KEPT_MS=4000,PAGE_ADDS_MS=900;
 /* BGI: this message goes on the page of the one before it, on a row of its own */
+const GPU_TELLS=4;
 const PAGE_ADD=/^\x05/;
 const factsOf=(hook,run)=>hook.runFacts?.get(run)||{};
 const readyMissing=(p,f)=>{if(!f.ready||p?.engine!==f.ready||!Profiles.loadEngine(f.ready)?.uncalibratedReady)return false;const on=String(p.layers||'').split('+');return p.layoutDecides===true||on.includes('engine-uncalibrated')&&!on.includes('engine-uncalibrated-ready');};
@@ -881,7 +882,7 @@ class HookNative{
  charRects(raw){const tp=require('./text-paths.cjs'),rec=tp.parseChars(raw);if(!rec)return;
   /* the characters drawn so far of a sentence still being typed: painted, never read as a line */
   if(rec.typing){if(rec.hidden&&rec.rects.length){this.lineOnPage(rec);this.emit({...rec,at:this.now()});}return;}
-  this.drawLog(raw);if(require('./engine-draw.cjs').routeOf(rec)!=='ui'){if(rec.text){this.drawnSeen(rec.text,rec.engine==='gpu'?'gpu':'engine',rec);if(rec.hidden!==true)this.gameDrewAgain(rec.engine);}else this.drawnProof?.cleared(rec.engine,rec.line);}/* engine-draw (docs/engine-draw-protocol.md): a UI item (name, choice, button, menu, system) is annotated beside its box, never hidden or replaced; a dialogue line may ask for its in-game replacement */if(require('./engine-draw.cjs').routeOf(rec)==='ui'){/* a web name / choice the engine layer hid with the line (draw.webUiHide): drawn in place by the reader (core/web-ui-text.cjs) *//* page.lineWithoutWait without draw.roles: the options are the game's own text; the page keeps its translations off them, and each whole one gets its translation beside it */if(rec.engine==='krkr'&&rec.role==='choice'&&Profiles.get(this.profile,'page.lineWithoutWait',false)===true&&Profiles.get(this.profile,'draw.roles',false)!==true){const id=String(rec.id||'').replace(/\.$/,'');this.emit({...rec,id,type:'hookOptionRow'});if(id===String(rec.id||''))this.emit({...rec,type:'hookDrawUi',beside:true});return;}if(!require('./web-ui-text.cjs').receive(this,rec))this.emit({...rec,type:'hookDrawUi'});return;}/* a dialogue line with its boxes; a name plate or a choice says nothing about where the text is */if(rec.rects?.length)this.layoutNotNeeded(rec.engine==='gpu'?'gpu':'engine');if(rec.engine==='krkr')this.krkrLine(rec);this.nativeLineRuby(rec);this.engineDrawLine(rec);const gate=this.charGates||(this.charGates=new Map());if(!gate.has(rec.engine))gate.set(rec.engine,new tp.HiddenGate());rec.hidden=gate.get(rec.engine).report(rec)&&rec.hidden;rec.at=this.now();if(!this.textPathActive&&(rec.engine==='unity'||rec.engine==='web')){this.textPathActive=true;this.syncGlyphMode?.();}this.emit(rec);
+  this.drawLog(raw);if(require('./engine-draw.cjs').routeOf(rec)!=='ui'){if(rec.text){this.drawnSeen(rec.text,rec.engine==='gpu'?'gpu':'engine',rec);if(rec.hidden!==true)this.gameDrewAgain(rec.engine);}else this.drawnProof?.cleared(rec.engine,rec.line);}/* engine-draw (docs/engine-draw-protocol.md): a UI item (name, choice, button, menu, system) is annotated beside its box, never hidden or replaced; a dialogue line may ask for its in-game replacement */if(require('./engine-draw.cjs').routeOf(rec)==='ui'){/* a web name / choice the engine layer hid with the line (draw.webUiHide): drawn in place by the reader (core/web-ui-text.cjs) *//* page.lineWithoutWait without draw.roles: the options are the game's own text; the page keeps its translations off them, and each whole one gets its translation beside it */if(rec.engine==='krkr'&&rec.role==='choice'&&Profiles.get(this.profile,'page.lineWithoutWait',false)===true&&Profiles.get(this.profile,'draw.roles',false)!==true){const id=String(rec.id||'').replace(/\.$/,'');this.emit({...rec,id,type:'hookOptionRow'});if(id===String(rec.id||''))this.emit({...rec,type:'hookDrawUi',beside:true});return;}if(!require('./web-ui-text.cjs').receive(this,rec))this.emit({...rec,type:'hookDrawUi'});return;}/* a dialogue line with its boxes; a name plate or a choice says nothing about where the text is *//* the GPU layer matches quads by their number: of a character or two (the first of a typewriter, flushed on its own) any button fits, and that says nothing about the lines */if(rec.rects?.length&&(rec.engine!=='gpu'||[...String(rec.text||'').replace(/\s/g,'')].length>=GPU_TELLS))this.layoutNotNeeded(rec.engine==='gpu'?'gpu':'engine');if(rec.engine==='krkr')this.krkrLine(rec);this.nativeLineRuby(rec);this.engineDrawLine(rec);const gate=this.charGates||(this.charGates=new Map());if(!gate.has(rec.engine))gate.set(rec.engine,new tp.HiddenGate());rec.hidden=gate.get(rec.engine).report(rec)&&rec.hidden;rec.at=this.now();if(!this.textPathActive&&(rec.engine==='unity'||rec.engine==='web')){this.textPathActive=true;this.syncGlyphMode?.();}this.emit(rec);
   this.lineOnPage(rec);this.pageStands(rec);
   if(rec.engine==='renpy')RenpyAdvSource.draw(this,rec);
   EngineLines.receive(this,rec);
@@ -2273,7 +2274,10 @@ class HookNative{
  get layoutWaits(){const learn=this.layoutFor();return !!learn&&learn.waits===true;}
  layoutClient(){const w=this.windowState,size=w?.layout?.clientWidth?w.layout:w;return size?.clientWidth>0&&size?.clientHeight>0?[size.clientWidth,size.clientHeight]:null;}
  /* before the switch of the hide: what the glyph layer may do with this game's glyphs (HookBridge GlyphUseSet) */
- syncGlyphUse(){if(!this.process)return;const learn=this.layoutFor(),use=learn?.glyphUse||'',waits=!!use&&learn.waits===true,key=this.serial+'|'+use+'|'+waits;if(this.glyphUseSent===key||!use&&!this.glyphUseSent)return;this.glyphUseSent=key;this.send({type:'glyphUse',use,waits});}
+ /* whether the hook may look for the paste of a game that keeps its characters' pictures (native/megulithook/KeptGlyphs.h: it hooks functions
+    of the game): only once the program's hash is known and no seed, no calibration and no engine file has the game */
+ keptGlyphsMay(){const p=this.profile;return /^[0-9a-f]{64}$/.test(String(p?.exeSha256||''))&&String(p.layers||'').split('+').includes('engine-uncalibrated')&&!Profiles.loadEngine(p.engine||'');}
+ syncGlyphUse(){if(!this.process)return;const learn=this.layoutFor(),use=learn?.glyphUse||'',waits=!!use&&learn.waits===true,kept=!!use&&use!=='blank'&&this.keptGlyphsMay(),key=this.serial+'|'+use+'|'+waits+'|'+kept;if(this.glyphUseSent===key||!use&&!this.glyphUseSent)return;this.glyphUseSent=key;this.send({type:'glyphUse',use,waits,...(kept&&{kept:true})});}
  layoutSync(before){const learn=this.layoutLearn;this.syncGlyphUse();if(learn&&!learn.waits&&!learn.proving&&learn.reading){learn.reading=false;try{this.layoutRead?.(null);}catch{}}if(this.layoutWaits!==before&&this.preferences&&this.windowState)this.configure(this.preferences,this.windowState);}
  /* the hide comes on: the next lines show whether it reaches the game's text; the line on screen is one the game drew itself, so the
     reader does not draw it over that. Not once the engine side reports the places (the profile no longer calibrates): it leaves out the line
@@ -2363,8 +2367,11 @@ class HookNative{
   this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false,!!over);
   /* 2026-12-24 (LOOPERS: a picture takes 0.6 s there, and to see that a line is not on it took ten seconds; the player clicked on, and twelve
      lines were neither the game's nor the reader's): at any time one whole line is on the screen, so the wait for the picture has an end */
+  /* 2026-12-25 (Dark Blue: the engine keeps its characters' pictures, the hide did not reach them, the picture took 1.8 s): drawn after the short
+     wait, the line and its translation lay over the game's own for half a second. Where the hide most likely does not reach, the picture gets longer;
+     where a picture has shown that it does not, the line is on the screen as the game's, and only a picture takes it over */
   clearTimeout(this.layoutHeldTimer);
-  if(placed?.hold===true){const run=this.identity;this.layoutHeldTimer=setTimeout(()=>{if(this.identity===run&&this.layoutLearn===learn)this.layoutDraw(learn.overdue());},HELD_MS);this.layoutHeldTimer.unref?.();}
+  if(placed?.hold===true){const run=this.identity,wait=(ms,last)=>{this.layoutHeldTimer=setTimeout(()=>{if(this.identity!==run||this.layoutLearn!==learn)return;if(learn.unreached)return;if(!last&&learn.doubtful)wait(HELD_KEPT_MS-ms,true);else this.layoutDraw(learn.overdue());},ms);this.layoutHeldTimer.unref?.();};wait(HELD_MS,false);}
   if(placed?.cells||over)this.layoutPlaced(placed?.cells?placed:over,client);
   /* an engine that adds to a page with a message of its own (BGI \x05, 0.4 s later): the hide does not come back on between the two, or the
      game would draw the first half and the second would be on nobody's screen */
@@ -2393,8 +2400,10 @@ class HookNative{
  }
  layoutNotNeeded(layer){
   if(require('./engine-body.cjs').ENGINES.has(layer))this.layoutFound(layer);
-  if(this.layoutOther||this.profile?.placement?.calibrateThenHide!==true)return;
-  const before=this.layoutLearn?this.layoutLearn.waits:false;this.layoutOther=layer;if(this.layoutLearn?.held)this.layoutHold(false);
+  /* layoutFound may have given the game a profile that does not calibrate any more: the learning under way ends all the same, or the line it
+     held is drawn a second later over the engine's (Dark Blue: three characters of the line in place of the whole one) */
+  const calibrates=this.profile?.placement?.calibrateThenHide===true;if(this.layoutOther||!calibrates&&!this.layoutLearn)return;
+  const before=this.layoutLearn?this.layoutLearn.waits:false;clearTimeout(this.layoutHeldTimer);if(calibrates)this.layoutOther=layer;if(this.layoutLearn?.held)this.layoutHold(false);
   if(this.layoutLearn){this.trace('layout: the '+layer+' layer reports where this game\'s characters are; not calibrated from the picture');try{this.layoutRead?.(null);}catch{}this.layoutLearn=null;}
   if(before&&this.preferences&&this.windowState)this.configure(this.preferences,this.windowState);
  }

@@ -61,3 +61,16 @@ test('字第一次用到时游戏停下来画字图，文本流在那里断成�
  B.receive(h,record('body',5,text,61,490));assert.equal(B.whole(h,text),text);assert.deepEqual(B.before(h,text),[]);
  B.receive(h,'ToMe_DRAWRUN engine=keptglyphs cleared=5');assert.equal(B.whole(h,'見上げていると'),'見上げていると','清页以后不再算');
 });
+/* 找贴字的那一步要给游戏的函数下钩子：只有确认没人校准过才许可（{type:'glyphUse',kept:true} → HookBridge 写进 MeguLitGdiWatch → KeptGlyphs.h Look；
+   钩子那一头见 selftest/keptglyphs.cpp seeded） */
+test('有种子的游戏一个钩子都不多下：许可只给指纹已知、没种子、引擎也没人认得的游戏',t=>{
+ const said=input=>{const g=running(t,input),sent=[];g.hook.send=m=>sent.push(m);g.hook.process={kill(){},exitCode:null};g.hook.glyphUseSent='';g.hook.syncGlyphUse();return sent.filter(m=>m.type==='glyphUse');};
+ const exe='D:/g/old.exe',exeSha256='cd'.repeat(32);
+ assert.deepEqual(said({exe,exeSha256}).map(m=>m.kept),[true],'没人校准过');
+ const seeded=[...require('../core/profiles/seed.cjs').seeds().versions.keys()];assert.ok(seeded.length>20);
+ for(const sha of seeded)assert.ok(said({exe,exeSha256:sha}).every(m=>m.kept===undefined),sha);
+ assert.ok(said({exe}).every(m=>m.kept===undefined),'指纹还没算出来：也可能是有种子的');
+ assert.ok(said({exe,exeSha256,engine:'kirikiri'}).every(m=>m.kept===undefined),'引擎有自己的办法');
+ assert.ok(said({exe,exeSha256,officialGame:{source:{scriptReading:true}}}).every(m=>m.kept===undefined),'有人给它做过差分');
+ const b=read('native/HookBridge.cs');assert.match(b,/v\.Write\(12,GlyphKept&&GlyphUse!=""\?1u:0u\)/);
+});
