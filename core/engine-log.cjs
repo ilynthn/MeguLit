@@ -29,8 +29,14 @@ function receive(h,line){
  const S=state(h);
  if(m.open){S.engine=m.engine;say(h,S,true);return;}
  if(!S.open||S.engine!==m.engine){clearTimeout(S.timer);S.timer=null;return;}
+ S.closedAt=h.now?.()||0;
  clearTimeout(S.timer);S.timer=setTimeout(()=>say(h,S,false),CLOSE_SETTLE_MS);S.timer.unref?.();
 }
 /* another process is bound, or the engine started over: a backlog said open is closed (the line comes back) */
 function reset(h){const S=h.engineLog;if(!S)return;clearTimeout(S.timer);if(S.open)say(h,S,false);h.engineLog=null;}
-module.exports={parse,receive,reset,CLOSE_SETTLE_MS};
+/* 2026-12-26 (cloud run of a YU-RIS game: back from the backlog, the line went away again half a second later and stayed away). The click that
+   closed the backlog changed the whole picture, which looks just like a page of the game's put over the line (native/GameSceneProbe.cs). The
+   engine said what that click did. EARLY: the click is noticed on the bridge's next round, so the engine can be the first to know. */
+const EARLY=250;
+const closedBy=(h,input)=>input>0&&h?.engineLog?.closedAt>=input-EARLY;
+module.exports={parse,receive,reset,closedBy,CLOSE_SETTLE_MS};
