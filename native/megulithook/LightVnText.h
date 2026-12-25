@@ -49,6 +49,28 @@ struct Boxes {
     if (away ? b.most >= Long : b.most * 2 > d.most * 3 && (!d.back || b.most >= Long)) dialogue = box;
   }
 };
+// The options of a choice: with the dialogue off the screen, the boxes that are up and were never typed. A page of settings, saves or the
+// backlog has more of them, and what stood beside the dialogue too (a date, a button) is no option. They stay the game's; their words and places go to the reader once they stand still.
+struct Kept {
+  struct Option { std::string text; long x, y, w, h; bool operator==(const Option &o) const { return text == o.text && x == o.x && y == o.y && w == o.w && h == o.h; } };
+  enum : unsigned long { Still = 300 }; enum : size_t { Most = 8 };
+  std::vector<Option> now, last, said, beside; unsigned long since = 0;
+  void box(const std::vector<Ink> &ink, const std::string &text) {
+    if (ink.empty()) return; double l = ink[0].left, t = ink[0].top, r = ink[0].right, b = ink[0].bottom;
+    for (const Ink &i : ink) { l = (std::min)(l, i.left); t = (std::min)(t, i.top); r = (std::max)(r, i.right); b = (std::max)(b, i.bottom); }
+    now.push_back({text, (long)l, (long)t, (long)(r - l + .5), (long)(b - t + .5)});
+  }
+  // a frame is over; true: `said` is another list than before
+  bool frame(bool dialogue, unsigned long at) {
+    if (dialogue) { beside = now; now.clear(); }
+    now.erase(std::remove_if(now.begin(), now.end(), [&](const Option &o) { return std::find(beside.begin(), beside.end(), o) != beside.end(); }), now.end());
+    if (now.size() > Most) now.clear();
+    if (!(now == last)) { last = now; since = at; }
+    now.clear();
+    if (last == said || (!last.empty() && at - since < Still)) return false;
+    said = last; return true;
+  }
+};
 // a row ends where the next character stands to the left of the one before it
 inline std::vector<std::vector<Ink>> Rows(const std::vector<Ink> &ink) {
   std::vector<std::vector<Ink>> rows;

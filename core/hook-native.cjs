@@ -1408,7 +1408,8 @@ class HookNative{
   clearTimeout(this.choiceSearch?.timer);const at=this.emptiedAt,search=this.choiceSearch={round};
   search.timer=setTimeout(()=>{
    const options=this.scriptSync?.optionsNearby?.()||[];
-   if(!at||this.emptiedAt!==at||this.skipKey||this.skipBurst?.held||this.state.hookChoices||options.length<2||typeof this.locateChoices!=='function'){this.choiceSearch=null;return;}
+   if(!at||this.emptiedAt!==at||this.skipKey||this.skipBurst?.held||this.state.hookChoices||typeof this.locateChoices!=='function'){this.choiceSearch=null;return;}
+   if(options.length<2){if(!require('./choice-look.cjs').look(this,false,true))this.choiceSearch=null;return;}
    this.trace('choice looked for round='+round+' '+JSON.stringify(options));
    this.choice||=this.newChoiceCapture();this.choiceOptions=this.choiceDisplayOptions=options;this.choiceScriptItems=null;
    this.locateChoices(options,false);
@@ -1466,7 +1467,7 @@ class HookNative{
   this.trace('choice locate round='+round+' options='+JSON.stringify(this.choiceOptions));
   this.locateChoices(this.choiceDisplayOptions,!!group);
  }
- choiceBoxes(m){if(process.env.MEGULIT_HOOK_RECORD)try{fs.appendFileSync(process.env.MEGULIT_HOOK_RECORD,JSON.stringify({t:this.now(),m:{...m,type:'hookChoiceBoxes'}})+'\n');}catch{}const n=v=>Number.isFinite(Number(v))?Math.round(Number(v)):0,items=(Array.isArray(m.items)?m.items:[]).filter(i=>i&&typeof i.text==='string').slice(0,12).map(i=>({text:i.text.slice(0,320),x0:n(i.x0),y0:n(i.y0),x1:n(i.x1),y1:n(i.y1),/* the option's own box, when the engine said it (OverlayPlacement.ownRow) */...(Array.isArray(i.row)&&i.row.length===4&&i.row.every(Number.isFinite)?{row:i.row.map(n)}:{})}));
+ choiceBoxes(m){if(m.look===true){require('./choice-look.cjs').found(this,m);return;}if(process.env.MEGULIT_HOOK_RECORD)try{fs.appendFileSync(process.env.MEGULIT_HOOK_RECORD,JSON.stringify({t:this.now(),m:{...m,type:'hookChoiceBoxes'}})+'\n');}catch{}const n=v=>Number.isFinite(Number(v))?Math.round(Number(v)):0,items=(Array.isArray(m.items)?m.items:[]).filter(i=>i&&typeof i.text==='string').slice(0,12).map(i=>({text:i.text.slice(0,320),x0:n(i.x0),y0:n(i.y0),x1:n(i.x1),y1:n(i.y1),/* the option's own box, when the engine said it (OverlayPlacement.ownRow) */...(Array.isArray(i.row)&&i.row.length===4&&i.row.every(Number.isFinite)?{row:i.row.map(n)}:{})}));
   this.trace('choice ocr '+String(m.status||'')+' found='+items.length+' boxes='+JSON.stringify(items.map(i=>[i.text,i.x0,i.y0,i.x1,i.y1]))+' missed='+JSON.stringify(m.missed||[])+' screen='+m.sw+'x'+m.sh+' rows='+JSON.stringify(m.rows||[]));
   if(!this.choiceOptions||this.state.hookChoices?.buttonGeometry)return;
   const scriptGroup=this.state.hookChoices?.scriptGroup===true;
@@ -1498,7 +1499,7 @@ class HookNative{
   else if(this.choice?.active)this.clearChoices('choices no longer on screen');
   else if(this.choiceSearch?.round<2)this.lookForChoice(this.choiceSearch.round+1);/* the menu may still be fading in */}
  /* 2026-11-13 the choice detector also knows the names learned from bare name lines (CLANNAD 「朋也」) */newChoiceCapture(){const C=new ChoiceCapture(()=>this.now());C.extraNames=()=>this.knownSpeakers||[];return C;}
- clearChoices(why,keep=0,line=''){this.naninovelOptions=null;this.engineOptions=null;this.semanticPartialLabels=null;clearTimeout(this.choiceTimer);const shown=!!this.choice?.active||!!this.state.hookChoices;this.choice?.reset(keep,line);this.choiceOptions=null;this.choiceDisplayOptions=null;this.choiceScriptItems=null;/* 2026-11-13 candidates that came with the line itself are asked for again */if(keep&&this.choice?.items.length){this.choiceTimer=setTimeout(()=>this.requestChoices(0),450);this.choiceTimer.unref?.();}if(!shown)return;this.trace('choice cleared: '+why);this.notify({hookChoices:null});}
+ clearChoices(why,keep=0,line=''){this.choiceLooked=false;this.naninovelOptions=null;this.engineOptions=null;this.semanticPartialLabels=null;clearTimeout(this.choiceTimer);const shown=!!this.choice?.active||!!this.state.hookChoices;this.choice?.reset(keep,line);this.choiceOptions=null;this.choiceDisplayOptions=null;this.choiceScriptItems=null;/* 2026-11-13 candidates that came with the line itself are asked for again */if(keep&&this.choice?.items.length){this.choiceTimer=setTimeout(()=>this.requestChoices(0),450);this.choiceTimer.unref?.();}if(!shown)return;this.trace('choice cleared: '+why);this.notify({hookChoices:null});}
  /* E542 (user, CLANNAD HD prologue: one sentence per click, but eight sentences arrived as one line): HookBridge marks an
     output that is exactly several separate engine callbacks with parts (oldest first) and partsAgeMs. Only the first part
     is shown; each advance input of the player (click / Space / Enter in the game, readerInput) shows the next. Inputs made

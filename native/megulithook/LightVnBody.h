@@ -22,7 +22,7 @@ typedef void (*DrawBare)(void *letter, void *glyph, const float *matrix, float a
 typedef BOOL (WINAPI *Swap)(void *, void *); typedef void (WINAPI *GetInt)(unsigned, int *);
 static u8 *BoxAt = nullptr, *EdgeAt = nullptr, *FillAt = nullptr; static bool With = false; static const char *Why = "";
 static DrawBox Box = nullptr; static void *Edge = nullptr, *Fill = nullptr; static Swap Flip = nullptr; static GetInt Get = nullptr;
-static SRWLOCK Lock = SRWLOCK_INIT; static BodyPage::Page Page("lightvn", BodyStream::Speak); static LightVnText::Boxes Boxes;
+static SRWLOCK Lock = SRWLOCK_INIT; static BodyPage::Page Page("lightvn", BodyStream::Speak); static LightVnText::Boxes Boxes; static LightVnText::Kept Options; static int View[2] = {};
 static volatile LONG Hide = 0, Named = 0; static bool Installed = false;
 // the box being drawn now, on the game's thread
 static void *Now = nullptr; static bool Leave = false, Typing = false; static std::vector<LightVnText::Ink> Ink; static float Alpha = 0;
@@ -107,6 +107,7 @@ static void End() {
   const DWORD now = GetTickCount(); void *box = Now; Now = nullptr; int view[4] = {}; Get(0x0ba2, view);
   Boxes.drawn(box, Ink.size(), Typing, now, Ink.empty() ? nullptr : &Ink.front());
   if (box != Boxes.dialogue) {
+    if (Boxes.dialogue && !Typing && !Odd && Alpha > .5f && !Boxes.all.count(box)) { std::string text; for (const LightVnText::Ink &i : Ink) text += LightVnText::Utf8(i.ch); Options.box(Ink, text); View[0] = view[2]; View[1] = view[3]; }
     if (Ink.empty() || Placed.empty()) return;
     const BodyPage::Reading r = LightVnText::Over(Ink, Placed); if (!r.n) return;
     for (const BodyPage::Reading &o : Readings) if (o.at == r.at) return;
@@ -145,7 +146,14 @@ static void EdgeBare(void *l, void *g, const float *m, float a) { if (!Skip((u8 
 static void FillBare(void *l, void *g, const float *m, float a) { if (!Skip((u8 *)l, m, a, true)) ((DrawBare)Fill)(l, g, m, a); }
 // frames go by and the dialogue is in none of them: a menu lies over it, or the scene is over
 static BOOL WINAPI Shown(void *display, void *surface) {
-  Alone([] { if (Page.size() && ++Idle == 6) { Page.gone(); Placed.clear(); Readings.clear(); } });
+  Alone([] {
+    if (Page.size() && ++Idle == 6) { Page.gone(); Placed.clear(); Readings.clear(); }
+    const DWORD now = GetTickCount(); const auto d = Boxes.all.find(Boxes.dialogue); const size_t before = Options.said.size();
+    if (Options.frame(d != Boxes.all.end() && now - d->second.drawn < LightVnText::Gone && Page.size(), now)) {
+      for (size_t i = 0; i < before; i++) Msg::Log("ToMe_ENGINE_TEXT engine=lightvn ev=gone id=k%u", (unsigned)i);
+      for (size_t i = 0; i < Options.said.size(); i++) { const auto &o = Options.said[i]; Msg::Log("ToMe_ENGINE_TEXT engine=lightvn ev=kept id=k%u box=%ld,%ld,%ld,%ld canvas=%dx%d text=%s", (unsigned)i, o.x, o.y, o.w, o.h, View[0], View[1], o.text.c_str()); }
+    }
+  });
   return Flip(display, surface);
 }
 static bool Install() {

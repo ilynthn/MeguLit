@@ -51,6 +51,12 @@ class GalNative {
       this.send({type:'visualPage',settled:true});
       this.send({type:'choicePictures',boxes,cw,ch});
     };
+    /* options nobody named are looked for on the game's picture (core/choice-look.cjs) */
+    this.hooks.lookChoices=(bottom,line,emptied)=>{
+      if(!this.state.bound||this.preferences?.choiceOverlay===false)return;
+      if(emptied){this.visualEvent({choiceGroup:true});this.send({type:'visualPage',settled:true});}
+      this.send({type:'choiceLook',bottom:Math.round(bottom*1000)/1000,line});
+    };
     this.hooks.locateChoices=(options,scriptGroup)=>{
       const identity=JSON.stringify(options);
       if(identity!==this.captureChoices){
@@ -512,7 +518,7 @@ class GalNative {
     const flags=this.visualFlags||(this.visualFlags={});
     if(m.type==='readerInput'){
       if(typeof m.skipHeld==='boolean')flags.skip=m.skipHeld;
-      if(m.complete===true)this.hooks.pageOver=false;
+      if(m.complete===true){this.hooks.pageOver=false;require('./choice-look.cjs').later(this.hooks,false);}
       // A click may only finish the typewriter. An engine page/scene event is
       // authoritative; use advance input only on a picture-only page.
       boundary=m.complete===true&&!this.hooks.lastSource;
@@ -589,6 +595,7 @@ class GalNative {
       this.captureChoices=null;this.lastCaptureLine=line;this.lastCaptureSequence=m.hookSequence;
       clearTimeout(this.artScanTimer);
       this.send({type:'visualPage',settled:true});
+      require('./choice-look.cjs').later(this.hooks,true);
     }
     if(!boundary)return;
     this.send({type:'visualPage'});

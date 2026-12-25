@@ -762,6 +762,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             }
             if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.RequestPictures(Target,boxes,(int)Num(d,"cw",0),(int)Num(d,"ch",0));
         }
+        else if(type=="choiceLook"){if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.RequestLook(Target,Num(d,"bottom",1),Bool(d,"line"));}
         else if(type=="choiceLocate"){object list;var options=ChoiceCaptions(d.TryGetValue("options",out list)?list as System.Collections.ArrayList:null);if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.RequestChoices(Target,options,Bool(d,"loose"));}
         else if(type=="menuVisibility"){
             if(Bool(d,"open")){if(Schedule!=null)Schedule.Search(false);if(PageLocate!=null)PageLocate.RelocateMenu(Target);}
@@ -1425,6 +1426,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             }
         }
         if(args.Length>=1&&args[0]=="--page-locator-ocr-test"){string r=PageLocator.OcrSelfTest(args.Length>1?args[1]:null);Console.WriteLine(r=="0"?"PASS page locator OCR: three drawn paragraphs found, wrapped where they were drawn, boxes at the drawn margin":(r.StartsWith("skip")?"SKIP "+r:"FAIL page locator OCR: "+r));return r=="0"||r.StartsWith("skip")?0:13;}
+        if(args.Length>=3&&args[0]=="--look-choices"){Console.OutputEncoding=Encoding.UTF8;var files=new string[args.Length-2];Array.Copy(args,2,files,0,files.Length);Console.Write(PageLocator.LookFiles(files,Double.Parse(args[1],System.Globalization.CultureInfo.InvariantCulture)));return 0;}
         if(args.Length==4&&args[0]=="--picture-choices"){Console.OutputEncoding=Encoding.UTF8;Console.Write(PageLocator.PictureFile(args[1],args[2],args[3]));return 0;}
         if((args.Length==3||args.Length==4&&args[3]=="--loose")&&args[0]=="--choice-file"){Console.OutputEncoding=Encoding.UTF8;Console.Write(PageLocator.ChoiceFile(args[1],args[2],args.Length==4));return 0;}
 if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.UTF8;Console.Write(PageLocator.ScanFile(args[1]));return 0;}
