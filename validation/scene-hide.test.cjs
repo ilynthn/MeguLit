@@ -158,3 +158,34 @@ test('整页台词上弹出游戏的确认框：压在字上就收起台词，�
  assert.deepEqual(ask(foot,false),{type:'scenePage',inputAt:5},'a page of the game over everything, as before');
  assert.match(read('native/GalWindowBridge.cs'),/type="scenePage",inputAt=Scene\.InputMillis,over=Scene\.Over/);
 });
+
+/* 2026-12-25 cloud run of an uncalibrated game: the backlog opened while options were up. Nothing looked at the picture as long as options
+   stood, so their readings and the line stayed on the backlog; and a hide found there would have left the options. */
+test('选项还在时打开历史记录：选项和台词一起收起，关掉后一起回来',()=>{
+ const game=()=>{let now=1000;const out=[],im=new Immersion(m=>out.push(m),()=>now);im.configure({immersion:true,dialogDetection:'hook'});im.bind('game');im.source('「お誕生っすか」','lightvn','');im.choices(true);return {im,out};};
+ for(const cleared of [false,true]){
+  const {im,out}=game();im.window(false,'window a page of the game over the line',true);
+  assert.equal(im.visible,false);assert.equal(out.at(-1).dialogVisible,false,'the whole layer, options too');
+  const n=out.length;if(cleared)im.choices(false);im.choices(true);
+  assert.equal(out.length,n,'options read while the page is up do not bring the layer back over it');
+  im.window(true,'window text window back',true);
+  assert.deepEqual(out.at(-1),{dialogVisible:true},'line and options are back');
+ }
+ /* only the text window gone: the options stay, without the line; a page over them and its end leave it so */
+ const {im,out}=game();im.window(false,'window text window hidden');
+ assert.deepEqual(out.at(-1),{dialogVisible:true,choiceOnly:true});
+ im.window(false,'page',true);assert.equal(out.at(-1).dialogVisible,false);im.window(true,'back');assert.deepEqual(out.at(-1),{dialogVisible:true,choiceOnly:true});
+ assert.match(read('services/reader.cjs'),/immersion\.window\(message\.visible,'window '\+\(message\.reason\|\|''\),message\.page===true\)/);
+});
+test('选项还在时，只有要找历史记录这类页面的游戏才继续看画面',{skip:!csc&&'no csc'},()=>{
+ const dir=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-options-page-')),exe=path.join(dir,'over.exe'),main=path.join(dir,'main.cs');
+ fs.writeFileSync(main,`using System;using System.Diagnostics;static class M{static int Main(){using(var g=new CaptureSchedule((uint)Process.GetCurrentProcess().Id,null)){g.Bind();g.ChoicePanel(true);
+  var use=CaptureSchedule.Use.Scene;if(g.Run(use,()=>true))return 1;object over;try{over=Enum.Parse(typeof(CaptureSchedule.Use),"Over");}catch(ArgumentException){return 2;}
+  use=(CaptureSchedule.Use)over;if(!g.Run(use,()=>true))return 3;g.Activity(true,false,true);return g.Run(use,()=>true)?4:0;}}}`);
+ try{execFileSync(csc,['/nologo','/out:'+exe,path.join(__dirname,'../native/CaptureSchedule.cs'),main],{windowsHide:true});
+  let code=0;try{execFileSync(exe,[],{windowsHide:true,timeout:30000});}catch(e){code=e.status;}assert.equal(code,0);}
+ finally{fs.rmSync(dir,{recursive:true,force:true});}
+ const bridge=read('native/GalWindowBridge.cs');
+ assert.match(bridge,/bool options=schedule\.ChoicesVisible;if\(options&&!ScenePages\)return;/);
+ assert.match(bridge,/if\(options&&!looking\)return;/);
+});

@@ -29,7 +29,10 @@ internal sealed class CaptureSchedule : IDisposable {
   Layout,
   /* 2026-12-25 what the game has written round its line (core/overlay-placement.cjs lookAround): its own pictures. It shared Glyph's, one a page and
      none for 30 s after three failures, and a game with a place for every character had no name and no menu told for its two-row lines */
-  Around }
+  Around,
+  /* 2026-12-25 the scene probe's pictures while options are up, only in a game whose own pages it looks for (page.coveredByPage): the backlog
+     opened at a choice was not looked at, and options and line stood on it */
+  Over }
  internal sealed class FrameGroup {
   internal readonly int Epoch;
   internal int Remaining;
@@ -83,6 +86,7 @@ internal sealed class CaptureSchedule : IDisposable {
   // still takes one frame for the group and user-initiated reads stay available.
   if(ChoicesVisible&&(use==Use.Verify||use==Use.Scene||use==Use.Art||use==Use.Dialog||use==Use.Marker))return true;
   int mode=state.ReadInt32(4);
+  if(use==Use.Over)return mode!=0;
   if(mode==2||mode==6&&use!=Use.BoxReturn)return true;
   /* 2026-12-18 live test (euphoria, cover mode off: the player hid the box with a right click and showed it again): the
      probe's hide paused every capture, its own with them, so the line came back only with the next line. Never while skipping. */

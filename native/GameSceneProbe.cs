@@ -126,6 +126,8 @@ public sealed class GameSceneProbe : IDisposable {
  DateTime lineAt;
  int fresh=2;
  public bool WantsPicture(DateTime now){return !hidden&&baseline==null&&fresh<FreshMs.Length&&(now-lineAt).TotalMilliseconds>=FreshMs[fresh];}
+ // Options came up beside the line: the picture a page over them is compared with has them on it.
+ public void Options(DateTime at){if(!hidden&&baseline==null){linePicture=lineBox=null;lineAt=at;fresh=0;}}
  // Whatever else hid the line (the engine names its backlog itself) shows it again: the page looked for has been and gone.
  public void Uncovered(){if(look&&!hidden)Settle();}
  // The engine says that its text window is away: every picture until it is back is of what lies over the line, and nothing to compare the
@@ -414,6 +416,11 @@ public sealed class GameSceneProbe : IDisposable {
    p.Line(t);if(p.WantsPicture(t.AddMilliseconds(600))||!p.WantsPicture(t.AddMilliseconds(700)))return false;
    t=t.AddMilliseconds(700);p.Step(night,t);if(p.WantsPicture(t.AddMilliseconds(500))||!p.WantsPicture(t.AddMilliseconds(1300)))return false;
    t=t.AddMilliseconds(1300);p.Step(day,t);if(p.WantsPicture(t.AddMilliseconds(9000)))return false;
+   // options come up over a darkened scene: the line's picture is taken again with them on it, and the wheel that opens nothing hides nothing
+   using(var options=pic(Color.FromArgb(60,85,100),Color.FromArgb(10,10,20)))using(var log4=pic(Color.Black,Color.FromArgb(70,70,70))){
+    p.Line(t);t=t.AddMilliseconds(2000);p.Step(day,t);p.Options(t);if(!p.WantsPicture(t.AddMilliseconds(700)))return false;
+    t=t.AddMilliseconds(2000);p.Step(options,t);p.Input(t,true);if(run(options,2600)==false)return false;
+    p.Input(t,true);if(run(log4,700)!=false||!p.Page||run(options,600)!=true)return false;}
    // E578: with immersion off (Full=false) a scene change is left alone, the text window is still followed.
    using(var bare2=pic(Color.SkyBlue,Color.SkyBlue)){p.Full=false;p.Line();run(day,170);p.Input();if(run(cg,2000)==false)return false;p.Line();run(day,170);p.Input();if(run(bare2,1000)!=false||!p.Box)return false;if(run(day,600)!=true)return false;p.Full=true;}
   }
