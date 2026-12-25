@@ -316,7 +316,7 @@ int main()
   {
     InitializeCriticalSection(&AliceDraw::Lock);
     Control c;
-    const char *full = "#cfg aliceText=1\r\n#alice parts PartsEngine n=563 text=409 alpha=106 getalpha=107 release=0 x=90f y=91f w=100 h=101 font=276 ink=279 save=557 saveback=558 saveone=561\r\n#alice log AnteaterADVEngine n=20 add=1\r\n";
+    const char *full = "#cfg aliceText=1\r\n#alice parts PartsEngine n=563 text=409 alpha=106 getalpha=107 release=0 x=90f y=91f w=100 h=101 font=276 ink=279 save=557 saveback=558 saveone=561 back=560 backend=552\r\n#alice log AnteaterADVEngine n=20 add=1\r\n";
     ParseControl(full, strlen(full), c);
     AliceDraw::H[K_PARTS].lib = c.lib[K_PARTS]; AliceDraw::H[K_PARTS].orig = FakeParts;
     AliceDraw::H[K_LOG].lib = c.lib[K_LOG]; AliceDraw::H[K_LOG].orig = FakeLog;
@@ -387,6 +387,15 @@ int main()
     Check(Alpha[5002] == 0, "a character drawn while hidden never shows");
     Frames(3); AliceDraw::Drain();
     Check(Logged("ev=g m=2 hid=1 g=5002:0:1:156:560:28:30"), "and is reported as hidden");
+
+    // the back scene screen in front of it
+    Logs.clear(); Parts(560, 0); Frames(3); AliceDraw::Drain();
+    Check(Logged("ev=gone ids=5000,5001,5002") && !Logged("ev=g "), "the back scene screen: the sentence behind it is told as gone, not drawn over the older page");
+    Check(Alpha[5000] == 0 && AliceDraw::NP == 3, "and stays held");
+    Logs.clear(); Parts(560, 0); Frames(3); AliceDraw::Drain();
+    Check(!Logged("ev="), "leafing on in it says nothing");
+    Parts(552, 0); Frames(3); AliceDraw::Drain();
+    Check(Logged("g=5000:0:1:") && Logged("g=5002:0:1:"), "closed, the sentence is told again with its places");
 
     // the page ends
     Logs.clear();

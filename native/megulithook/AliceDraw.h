@@ -402,6 +402,17 @@ namespace AliceDraw
     Closed();
     LookOptions();
   }
+  // The back scene screen shows an older page in the message's own place; the sentence that waits behind it is off the screen until it closes
+  static void Behind(bool on)
+  {
+    for (int i = 0; i < NP; i++)
+    {
+      Part &p = P[i];
+      if (p.covered == on) continue;
+      if (p.reported) PutSimple('x', p.id);
+      p.covered = on; p.seen = p.reported = false;
+    }
+  }
   // before the library's own routine; true: the call is answered here and the routine is not run
   static bool Before(int kind, int fn, void **argv)
   {
@@ -430,6 +441,7 @@ namespace AliceDraw
       Part *p = Find((int)(intptr_t)argv[0]);
       if (p) { PutSimple('x', p->id); Drop(p); Closed(); }
     }
+    if (fn == l.fn[R_BACK] || fn == l.fn[R_BACKEND]) Behind(fn == l.fn[R_BACK]);
     if (fn == l.fn[R_SETSHOW]) NoteShow((int)(intptr_t)argv[0], *(const uint8_t *)&argv[1] != 0);
     return false;
   }
@@ -451,7 +463,7 @@ namespace AliceDraw
     p->state = state; p->m = m; p->index = index; p->len = len; memcpy(p->text, s, (size_t)len);
     p->chars = 0;
     for (int i = 0; i < len;) { i += CharLen((const uint8_t *)s + i, len - i); p->chars++; }
-    p->seen = p->reported = false;
+    p->seen = p->reported = p->covered = false;
     if (Applied) { p->hidden = true; PartsHeldAt = GetTickCount(); SetAlpha(id, 0); }
   }
   static bool (*Restart)(unsigned seq) = nullptr;   // whether a message may not begin again by its characters (Take, standing)

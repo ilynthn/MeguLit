@@ -27,6 +27,8 @@ const SEEN=[['show',['IsComponentShow','Parts_GetPartsShow'],f=>f.args.length===
  ['save',['Save'],f=>f.args.length===1],['savepart',['SaveWithoutHideParts'],f=>f.args.length===1],
  /* the picture of a page its back scene screen shows again, and one part with what hangs on it */
  ['saveback',['SaveBackScene'],f=>f.args.length===1],['saveone',['SaveParts'],f=>f.args.length===2],
+ /* that screen shows a page, and closes */
+ ['back',['LoadBackScene'],f=>f.args.length===1],['backend',['ClearBackScene'],f=>f.args.length===0],
  /* the colour of a part's text: with the whole font, or by itself */
  ['font',['Parts_SetFont'],f=>f.args.length===12&&f.args.slice(0,6).every(whole)],['ink',['Parts_SetPartsFontColor'],f=>f.args.length===5&&f.args.every(whole)],
  /* what puts a part out of sight: the message window's picture goes this way when the window closes */
