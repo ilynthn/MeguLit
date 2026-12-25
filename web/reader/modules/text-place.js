@@ -89,6 +89,7 @@
     /* layer 4 page model: older lines of the page (their own .sentence-text, placed like the current one) */
     'body.megulit-cleared-translation .megulit-hook-reader .megulit-cn-row{display:none!important}',
     'body.megulit-place-asleep .sentence-window.megulit-hook-reader{visibility:hidden!important}',
+    'body.megulit-line-passed .sentence-window.megulit-hook-reader{opacity:0!important}',
     'body:not(.megulit-placed) .megulit-old-line{display:none!important}',
     '#megulit-page-ahead{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none}','#megulit-page-ahead>i{position:fixed;display:block;pointer-events:none;background:none}',
     /* every line of the page is a full-window .sentence-text: only its characters take the pointer, or the top one swallows the clicks meant for the lines under it */
@@ -1250,11 +1251,12 @@
      furigana, not first bare and whole and then typed again. A line no source came for within UNMATCHED_MS is drawn as it is.
      2026-12-25 (an old Majiro game, the page empty for 0.2 to 0.8 s between its sentences): the text came 50 ms after the places, and the screen
      stood empty for that long after the game had its sentence. On a page that was empty the row begins at once, at the typewriter's own pace, and
-     the reader's typing goes on after what stands there (takeShownAhead). -> true: it waits; a number: so many characters; false: all of it */
+     the reader's typing goes on after what stands there (takeShownAhead). The same day (Majiro 「……」, its text 0.6 s late; Siglus, a page empty
+     for 23 ms): in a game nobody has calibrated any new row that stands alone begins at once, the last page is gone by then. -> true: it waits; a number: so many characters; false: all of it */
   function waitsForSource(l, begun = false) {
     if (l !== page.lines.at(-1) || clones.has(l.id) && !begun || !profileOn('page.newestWaits')) return false;
     const now = performance.now();
-    if (newest?.id !== l.id) { newest = { id: l.id, at: now, begins: page.lines.length === 1 && emptyAt > 0 && now - emptyAt >= 100 }; setTimeout(schedule, UNMATCHED_MS + 20); }
+    if (newest?.id !== l.id) { newest = { id: l.id, at: now, begins: page.lines.length === 1 && (profileOn('page.rowsAsTyped') || emptyAt > 0 && now - emptyAt >= 100) }; setTimeout(schedule, UNMATCHED_MS + 20); }
     if (now - newest.at >= UNMATCHED_MS) return false;
     if (!newest.begins) return true;
     const pace = window.MeguLitTypewriter?.pace?.() || 0; if (!pace) return false;
@@ -1693,11 +1695,24 @@
     if (on && page?.engineRows && !(page.armed && page.lines.length) && performance.now() - backAt < STILL_MS) return true;
     backAt = 0; return false;
   }
+  /* 2026-12-25 (a YU-RIS game, cloud run): the player went on, the scene changed and took the text window away; it came back 0.1 s before the engine
+     told of the next sentence, and the last one, long read, stood there again for that time. A sentence that was up at a press which came before the
+     window went is over: it waits for the page to change. PASSED_MS later it is shown all the same (the press had opened a menu, closed with a key);
+     a press while the window was away closed what lay over it, and there it is back at once. In the games nobody has calibrated only */
+  const PASSED_MS = 300, onPage = () => page ? page.lines.map(l => l.text).join('\n') : ''; let awayAt = 0, passed = null;
+  function passedOver() { if (!passed) return; clearTimeout(passed.timer); passed = null; document.body.classList.remove('megulit-line-passed'); window.__megulitHitRegionsRefresh?.(true); }
+  b.textPlaceWindow = visible => {
+    if (!visible) { awayAt ||= performance.now(); return; }
+    const at = awayAt; awayAt = 0;
+    if (!at || !on || !redrawn() || !page?.engineRows || !page.lines.length || next?.lines.length || !(pressAt > placedAt && pressAt < at)) return;
+    passed = { text: onPage(), timer: setTimeout(passedOver, PASSED_MS) }; document.body.classList.add('megulit-line-passed');
+  };
   let matched = null /* the sentence and the place that were last put together */, apart = { pair: '', at: 0 }, brokenIn = null;
   function apply() {
     frame = 0;
     appliedOffset = null;
     if (next?.lines.length && readNow(next) && !partial(next) && opened(next)) turn();
+    if (passed && passed.text !== onPage()) passedOver();
     if (waits.size) flushWaits();
     drawExtras();
     if (document.body.classList.contains('megulit-typing')) return;
@@ -2023,7 +2038,7 @@
      the last one waits ADVANCE_MS for it; turnOver() is every sign that it does not come: the box put away, the backlog or a menu,
      options, the game's own text back. A page taken away without either is the box being closed: it goes with the next frame (one frame, as the
      press is polled every 16 ms and can be told just after the page it cleared), and the same page coming back is no going on. */
-  const TURN_MS = 150, ADVANCE_MS = 300, PRESS_MS = 500, SLOW_MS = 1200, BLINK_MS = 60, REDRAW_MS = 200; let turning = null, next = null, clearing = null, pressAt = -Infinity, turnAt = 0, turned = '', placedAt = 0, turnOpen = false, bySelf = false, redraws = false;
+  const TURN_MS = 150, ADVANCE_MS = 300, PRESS_MS = 500, SLOW_MS = 1200, BLINK_MS = 100, REDRAW_MS = 200; let turning = null, next = null, clearing = null, pressAt = -Infinity, turnAt = 0, turned = '', placedAt = 0, turnOpen = false, bySelf = false, redraws = false;
   const solidText = t => [...String(t || '')].filter(c => !blank(c)).join('');
   const redrawn = () => window.MeguLitProfile?.get?.('page.rowsAsTyped', false) === true;/* on in the games nobody has calibrated, and only there */
   function hold(done) {
@@ -2075,6 +2090,7 @@
     if (page?.lines.length && page.awake && page.armed && m?.awake === true && m.armed === true && m.elsewhere !== true && Array.isArray(m.lines) && (!m.lines.length || partial(m) || !opened(m) || unread(m))) {
       if (!m.lines.length && !next) { turnStarts(page.lines.map(l => l.text).join('')); turning = hold(turn); }
       else if (m.lines.length && !next?.lines.length) { unhold(turning); turning = { timer: setTimeout(turn, TURN_MS) }; }
+      if (!m.lines.length && redrawn()) m = { ...m, left: goneText }; /* the next line's place can come while the empty page waits, and takes goneText */
       next = m; return;
     }
     unhold(turning); turning = null; next = null; if (m?.lines?.length) turnDone(m.lines.map(l => l?.text).join('')); pagePlaced(m);
@@ -2097,9 +2113,10 @@
       client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight]
     } : null;
     if (page) {
-      if (page.engineRows && !page.lines.length && goneText) {
+      const goneNow = goneText || m.left || '';
+      if (page.engineRows && !page.lines.length && goneNow) {
         const reader = readerLine();
-        if (goneText.includes(reader) || reader && reader === retiredLine) page.retiredReader = retiredLine = reader;
+        if (goneNow.includes(reader) || reader && reader === retiredLine) page.retiredReader = retiredLine = reader;
       } else if (page.engineRows && page.lines.length) {
         const reader = readerLine(), shown = page.lines.map(l => [...l.text].filter(c => !blank(c)).join('')).join('');
         retiredLine = reader && !shown.includes(reader) && !reader.includes(shown) ? reader : '';
