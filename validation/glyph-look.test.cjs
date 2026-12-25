@@ -191,6 +191,13 @@ test('竖排的字：上下紧挨着别的字，量出来的字高不算数，�
   assert.match(g.line().look,/w:0\.11/);assert.equal(/;k:/.test(g.line().look),!vertical,vertical?'a column':'a row');
  }
 });
+/* 2026-12-26: a game that opens on black: what was measured there was never kept, and its original stood there again at every start */
+test('开场是黑底的游戏：量到的存下来，下次开游戏不用再把原文放出来',async t=>{
+ const night={...MEASURED,fill:[248,248,248],edge:null,around:0,below:0,ground:[10,12,20]},g=rig(t);let saved=null;g.hook.lookStorage={run:g.hook.layoutRun(),load:()=>null,save:v=>{saved=v;}};
+ L.ready(g.hook);say(g,1,LINE);if(g.asked.at(-1).phase==='start')compared(g,null);stands(g);assert.equal(saved,null);say(g,2,NEXT);compared(g,night);assert.equal(Object.values(saved||{})[0]?.dark,true,'kept for the next start');
+ const next=rig(t);next.hook.lookStorage={run:next.hook.layoutRun(),load:()=>saved,save(){}};L.ready(next.hook);say(next,1,LINE);await later(60);
+ assert.deepEqual(next.text,[]);assert.equal(next.asked.some(m=>m.phase==='with'),false,'the original stays hidden');assert.equal(next.line().text,LINE);
+});
 test('学习模式打开时那句已经在屏幕上：藏之前先留一张，藏好直接换成我们的，不再放出来',async t=>{
  const g=rig(t);L.ready(g.hook);assert.deepEqual(g.asked.map(m=>m.phase),['keep']);g.hook.lookAnswer({id:g.asked[0].id,phase:'keep',ok:true});
  say(g,1,LINE);compared(g,MEASURED);assert.deepEqual(g.text,['ours aside','ours']);assert.equal(g.first[0].text,LINE);assert.match(g.first[0].look,/^o:0\.038/);
@@ -257,6 +264,13 @@ test('游戏放开后不重画自己的字：换回我们的，这一次运行�
 test('窗口一时截不到图：换回我们的，后面的句子照样量；为什么没量写进日志',async t=>{
  const g=rig(t),h=g.hook,log=[];h.trace=m=>log.push(m);say(g,1,LINE);h.lookAnswer({id:g.asked.at(-1).id,phase:'with',ok:false,reason:'no window'});await later(30);assert.ok(log.some(m=>/nothing \(no window\)/.test(m)));
  say(g,2,NEXT);stands(g);say(g,3,'もう一度だけ眠ろうとした');compared(g,MEASURED);assert.match(g.line().look,/^o:0\.038/);
+});
+/* 2026-12-26: a game that writes each character once. Its text let through, the sentence was over for the engine, and the box stood empty */
+test('一个字只画一次的游戏：不放原文出来量，这一句一直留在框里',async t=>{
+ const g=rig(t,Profiles.profileFor({engine:'gdi',exe:'game.exe'})),h=g.hook,row=(line,text)=>formatChars({engine:'gdi',line,hidden:true,sw:1280,sh:720,rects:[...text].map((_,i)=>[200+i*26,534,26,26]),text});
+ h.charRects(row(1,LINE));await later(120);
+ for(const phase of ['without','with'])if(g.asked.length)h.lookAnswer({id:g.asked[0].id,phase,ok:true,look:MEASURED});await later(60);
+ assert.equal(g.text.includes('game'),false,'the original is never let through');assert.equal(g.text.includes('ours aside'),false);assert.equal(g.line().text,LINE);
 });
 test('这台电脑上量过的游戏，下次开第一句就是它的画法，不再放出来看',async t=>{
  const g=rig(t);g.hook.lookStorage={run:g.hook.layoutRun(),load:()=>({'-':L.decide(MEASURED)}),save(){}};L.ready(g.hook);say(g,1,LINE);

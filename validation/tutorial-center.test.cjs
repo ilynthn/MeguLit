@@ -216,6 +216,8 @@ test('the main window: the spotlight lights the real control and waits for it, g
     const file = path.join(root, 'data', 'tutorial-progress.json');
     const saved = await until(() => { try { const x = JSON.parse(fs.readFileSync(file, 'utf8')); return x.done?.grammar ? x : null; } catch { return null; } }, 'learned, taken back and learned again is saved');
     assert.ok(saved.ever.grammar > 0);
+    /* the file is written before the answer reaches the page, and the event waits for the answer (web/tutorial-state.js) */
+    await until(() => cdp.evaluate(`window.__done.length>0`), 'the first-time event comes with the service\'s answer'); await sleep(500);
     assert.equal(await cdp.evaluate(`JSON.stringify(window.__done.map(d=>[d.id,d.first]))`), JSON.stringify([['grammar', true]]), 'the first-time event once, not again after taking it back');
     assert.match(await cdp.evaluate(`document.querySelector('dialog[open] [data-tut-progress]').textContent`), /已学会\s*1\s*\//);
     await closeAll();
