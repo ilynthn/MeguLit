@@ -204,3 +204,15 @@ test('draw.ownFill: a sentence the engine has not told the colour of yet keeps t
  ink(2,'#7a0000');assert.equal(f.color(),'#7a0000','what the engine says of this sentence wins');
  f.window.__megulitTextPosition.resetSession('next');f.source('「次のゲームの最初の台詞」');assert.equal(f.color(),undefined,'another game starts without it');
 });
+/* S02 吉里吉里Z：引擎的画字调用报了白字黑边，边有多宽、笔画多粗没报，阅读层画成细边细字，整句比游戏的淡；画面上量过一次后，颜色仍听引擎的，
+   粗细听画面的。先到的是哪一边都一样 */
+test('the engine names the colours, the game\'s own picture how wide the outline is and how thick the letters: both go on the line',t=>{
+ for(const first of ['picture','engine']){
+  const f=fixture(t),text='「えっ！？やだ、どこどこ！？」',look='o:0.09:101010ff;w:0.11';f.profile({'draw.ownFill':true});f.hook.profile={...f.hook.profile,draw:{...f.hook.profile.draw,ownFill:true}};
+  f.source(text);
+  const picture=()=>f.b.lineColorDrawn(text,'#f4f4f4','d1',look),engine=()=>f.hook.pageLine({type:'hookEngineLine',engine:'krkr',line:1,phase:'begin',nvl:false,same:false,x0:120,y0:540,x1:1000,y1:540,size:36,sw:1920,sh:1080,count:0,color:'#ffffff',paint:'f:ffffffff,e:000000ff:3',text:''});
+  if(first==='picture'){picture();engine();}else{engine();picture();}
+  assert.equal(f.color(),'#ffffff',first);assert.equal(f.edge(),'#000000ff',first);assert.equal(f.vars.get('--megulit-gal-line-stroke'),'0.180em',first);
+  t.mock.timers.reset();
+ }
+});

@@ -1405,7 +1405,7 @@
           gap, side: x0 + Math.min(free, width), shrink: only ? [] : [row], others: neighbours(cur, map), line: only ? undefined : lastRow(under), size, upper: y0, alone: alone(cur, at, n)
         });
       }
-      const copy = copyLine(sentence); copy.__megulitText = readerText; copy.__megulitAt = at; copy.__megulitInk = b.lineOwnInk?.() || ''; clones.set(cur.id, copy);
+      const copy = copyLine(sentence); copy.__megulitText = readerText; copy.__megulitAt = at; copy.__megulitInk = b.linePainted?.(readerText) || null; clones.set(cur.id, copy);
     }
     /* The reader window paints only inside its regions, and a character's own region reached the window a frame or two
        after the character: every new character came in cut off on its right. While the newest line is being typed the

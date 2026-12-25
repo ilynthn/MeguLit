@@ -116,7 +116,7 @@ test('悬浮框、按住快进、有种子的游戏都不看',async t=>{
  const skip=rig(t);say(skip,1,LINE);skip.hook.skipKey=true;
  await later(60);assert.deepEqual(cover.asked,[]);assert.deepEqual(skip.asked,[]);
  for(const engine of ['softpal','livemaker','nexas','unity','kirikiri'])assert.equal(L.wanted({profile:require('./helpers/kirikiri-seeded.cjs').seededInput({engine})}),false,engine);
- for(const engine of ['kirikiri','tyrano','rpgmaker'])assert.equal(L.wanted({profile:Profiles.profileFor({engine})}),false,engine+' tells the look itself');
+ for(const engine of ['tyrano','rpgmaker'])assert.equal(L.wanted({profile:Profiles.profileFor({engine})}),false,engine+' tells the look itself');
 });
 
 /* S60 NeXAS，整屏一页，每个人物一种颜色，读过的句子暗一半：a0a0f0 的那句读过后是 505078，f0f0f0 的是 787878（云端画面上量到的）。
