@@ -756,6 +756,8 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="dialogCalibrate"){Rect rect;if(Target!=IntPtr.Zero&&GetClientRect(Target,out rect)){bool success;lock(Dialog)success=Dialog.Calibrate(Target,rect.Right,rect.Bottom,Num(d,"x",2),Num(d,"y",58),Num(d,"width",96),Num(d,"height",2));Emit(new{type="dialogCalibration",success=success,message=success?"已记录对话框边缘，请勿把人物或字幕放入检测区域":"无法取得游戏画面"});}}
         else if(type=="windows")ThreadPool.QueueUserWorkItem(delegate{try{Emit(new{type="windows",windows=Windows()});}catch{}}); // read-only and slow (a process lookup per window): kept off the loop so the menu's region is not held up
         else if(type=="gameUi"){object rows;GameUi.Set(Target,d.TryGetValue("items",out rows)?rows as System.Collections.ArrayList:null,Bool(d,"preview"));}
+        /* the engine still has the line on its page: what the click opened lies over it (GameSceneProbe.OverLine) */
+        else if(type=="scenePage"){lock(Scene){long input=Convert.ToInt64(d["inputAt"]);if(Scene.OverLine(input))Emit(new{type="dialogScene",visible=false,page=true,reason=Scene.Reason,box=Scene.Box,inputAt=input});}}
         else if(type=="dialogSceneLine"){lock(Scene){Scene.Line();Recovering=false;if(Schedule!=null)Schedule.Search(false);}CoverText.Line(DateTime.UtcNow);GameUi.Clear();}
         else if(type=="dialogVisibility"){DialogVisible=Bool(d,"visible");}
         else if(type=="visualActivity"){
@@ -765,7 +767,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="visualPage"){if(Schedule!=null){if(Bool(d,"settled")){Recovering=false;Schedule.Search(false);if(PageLocate!=null)PageLocate.ClearScannedText();}Schedule.Next();}}
         else if(type=="choicePanel"){if(Schedule!=null)Schedule.ChoicePanel(Bool(d,"visible"));}
         else if(type=="captureProfile"){
-            SceneBackEnabled=Bool(d,"sceneBack");ScenePages=Bool(d,"coveredByPage");ReaderPointerGate.WheelSeen=ScenePages?GameWheel:(Action<IntPtr,int>)null;
+            SceneBackEnabled=Bool(d,"sceneBack");ScenePages=Bool(d,"coveredByPage");lock(Scene)Scene.ClickPages=ScenePages;ReaderPointerGate.WheelSeen=ScenePages?GameWheel:(Action<IntPtr,int>)null;
             lock(Scene)Scene.ReferenceAspect=Num(d,"sceneAspect",0);
             if(Schedule!=null)Schedule.Recovery(Bool(d,"recovery"));
         }
@@ -1176,6 +1178,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                         string old=Scene.Reason;
                         bool? visible=Scene.Step(frame,DateTime.UtcNow);
                         if(visible.HasValue)Emit(new{type="dialogScene",visible=visible.Value,page=Scene.Page,reason=Scene.Reason,box=Scene.Box,inputAt=Scene.InputMillis});
+                        else if(Scene.Ask){Scene.Ask=false;Emit(new{type="scenePage",inputAt=Scene.InputMillis});}
                         else if(Scene.Reason!=old&&Scene.Reason.StartsWith("kept"))Emit(new{type="dialogSceneKept",reason=Scene.Reason});
                         if(!Scene.AwaitingChange){Recovering=false;schedule.Search(false);}
                         confirm=Scene.AwaitingChange&&!visible.HasValue;

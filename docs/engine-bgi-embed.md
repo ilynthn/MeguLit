@@ -53,7 +53,7 @@ BGI（Buriko General Interpreter，又名 Ethornell）各版本从哪里读正�
 
 ## 没有种子的游戏：正文不画、位置照报（2026-12-23）
 
-`core/profiles/engines/bgi.cjs` 的 `uncalibrated` 块打开 `draw.sourceHide: 1` 和 `draw.engineBody`；有种子的游戏没有这一层。原生一侧是 `native/megulithook/BgiBody.h`，签名在 `BgiBodySig.h`（参考实现 `tools/engine-sigs/bgi-body.cjs`）。
+`core/profiles/engines/bgi.cjs` 的 `uncalibrated` 块打开 `draw.sourceHide: 1` 和 `draw.engineBody`；有种子的游戏没有这一层，除非种子写了 `ext.engineLayout: true`（素晴らしき日々（素晴日））。原生一侧是 `native/megulithook/BgiBody.h`，签名在 `BgiBodySig.h`（参考实现 `tools/engine-sigs/bgi-body.cjs`）。
 
 怎么分出正文：名字、选项、菜单、回想把整条字节点链一次画完就释放；只有消息窗的链由打字机一个节点一个节点地画。所以「由打字机的画字调用画出来的链」就是正文，不用调用链、不用角色表。画字函数的钩子核对返回地址，不是签名找到的打字机调用点就照原样画。注音放在节点的另一个地方时（读出来不是指针或不是文字）只丢注音，正文照报。
 
@@ -67,6 +67,7 @@ BGI（Buriko General Interpreter，又名 Ethornell）各版本从哪里读正�
 
 - 藏：正文节点的透明度改成 100h（打字机淡入的第一步本来就是这个值），打字节奏、语音、点击等待都还是引擎的
 - 位置：第一个画出来的字给出文字层在屏幕上的偏移，整句的位置随它一起报
+- 字高：字图比字号高出近一半的版本（2015 年那一版 42 对 28，1.647 是 51 对 34），字站在字图上部，字高按字号报；1.647 由字图里汉字的脚落在哪里判断
 - 一句要么整句藏，要么整句不藏；关掉隐藏，整页当场补画回来；再打开，停着的那页当场收回并重报（`EngineBodyStanding.h`）
 - 打字机、清页、画面尺寸、字节点插入点、链释放，缺一样就不挂钩
 - 打开时，写回的空白答复不写进引擎（引擎要按原文排版），有内容的答复照旧

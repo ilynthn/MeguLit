@@ -49,6 +49,18 @@ public sealed class GameSceneProbe : IDisposable {
  const double PageGone=.25;
  const int PageMs=300;
  bool look,asked;
+ // A click can open such a page too (a button on the text window: the game's menu, save and load), or be the next line. The picture alone
+ // does not tell; whether the engine still has the line on its page does (core/gal-native.cjs), so once the change has held this long the
+ // probe asks, and OverLine is the answer. ClickPages is page.coveredByPage.
+ const int ClickMs=600;
+ public bool ClickPages;
+ bool wondering;
+ int bandPercent;
+ public bool Ask;
+ public bool OverLine(long input){
+  if(!wondering||hidden||baseline==null||InputMillis!=input)return false;
+  hidden=boxHidden=Box=Page=true;wondering=false;returned=0;Reason="a page of the game over the line: box "+bandPercent+"%";return true;
+ }
  DateTime pageAt;
  public bool Page;
  public bool Looking { get { return look&&!hidden&&baseline!=null; } }
@@ -77,7 +89,7 @@ public sealed class GameSceneProbe : IDisposable {
  public bool Hidden { get { return hidden; } }
  public bool BoxHidden { get { return hidden&&boxHidden; } }
 
- public void Reset(){ReferenceAspect=0;last=null;baseline=null;lastBox=null;baseBox=null;linePicture=lineBox=null;changed=returned=0;hidden=boxHidden=look=Page=covered=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
+ public void Reset(){ReferenceAspect=0;Ask=wondering=false;last=null;baseline=null;lastBox=null;baseBox=null;linePicture=lineBox=null;changed=returned=0;hidden=boxHidden=look=Page=covered=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  // the game's next line, or nothing
  // The input that opens a page never brings the next line, so text the hook reads before the player's next click is the page drawing lines
  // again (a backlog's newest entry is the line itself): the comparison goes on.
@@ -98,7 +110,7 @@ public sealed class GameSceneProbe : IDisposable {
  public void Cover(bool on){Cover(on,DateTime.UtcNow);}
  public void Cover(bool on,DateTime at){if(covered==on)return;covered=on;if(on||hidden)return;Settle();last=lastBox=lastView=null;lineAt=at;fresh=0;}
  // the comparison is over, the line is still the same
- void Settle(){baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=look=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
+ void Settle(){Ask=wondering=false;baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=look=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Input(){Input(DateTime.UtcNow);}
  // The first observation of a line can still show the previous animation.
  // Reuse a settled probe only until the next input freezes the comparison.
@@ -109,7 +121,7 @@ public sealed class GameSceneProbe : IDisposable {
  public void Input(DateTime at,bool page){
   if(covered&&!hidden)return;
   asked=page;
-  if(page&&!hidden&&baseline!=null){look=true;inputAt=at;seen=0;return;}
+  if(page&&!hidden&&baseline!=null){look=true;Ask=wondering=false;inputAt=at;seen=0;return;}
   if(hidden||baseline!=null||last==null)return;
   look=page;pageAt=DateTime.MinValue;
   baseView=lastView;baseClient=lastClient;
@@ -186,12 +198,17 @@ public sealed class GameSceneProbe : IDisposable {
    if(returned>=2){Box=boxHidden;Reason=boxHidden?"text window back":"scene back";Settle();if(LineStands){baseline=pixels;baseBox=box;inputAt=now;}return true;}
    return null;
   }
+  double bandDelta=Difference(baseBox,box,BandCell);
+  // the page that was up before this input is closed: the line's own picture is no page
+  bool page=(look||ClickPages)&&bandDelta>=PageBox&&Difference(baseline,pixels,BandCell)>=Changed&&
+   !(Difference(linePicture,pixels)<=Returned&&Difference(lineBox,box,BandCell)<=Returned);
+  if(!look){
+   if(!page){pageAt=DateTime.MinValue;Ask=wondering=false;}
+   else if(pageAt==DateTime.MinValue)pageAt=now;
+   else if(!wondering&&(now-pageAt).TotalMilliseconds>=ClickMs){Ask=wondering=true;bandPercent=(int)Math.Round(bandDelta*100);}
+  }
   if(candidateAt==DateTime.MinValue){
-   double bandDelta=Difference(baseBox,box,BandCell);
    if(look){
-    // the page that was up before this input is closed: the line's own picture is no page
-    bool page=bandDelta>=PageBox&&Difference(baseline,pixels,BandCell)>=Changed&&
-     !(Difference(linePicture,pixels)<=Returned&&Difference(lineBox,box,BandCell)<=Returned);
     if(page){
      if(pageAt==DateTime.MinValue)pageAt=now;
      else if((now-pageAt).TotalMilliseconds>=PageMs){hidden=boxHidden=Box=Page=true;returned=0;Reason="a page of the game over the line: box "+Math.Round(bandDelta*100)+"%";return false;}
@@ -312,6 +329,16 @@ public sealed class GameSceneProbe : IDisposable {
      p.Line();run(day,170);p.Input(t);if(p.Looking||run(log,2600)==false)return false;
      p.Line();run(day,170);p.Input(t,true);if(run(night,2600)==false)return false;}
     p.Line();run(day,170);p.Input(t);run(menu2,170);p.Settle();run(menu2,170);p.Input(t,true);if(run(day,2600)==false)return false;}
+   // a click on a button of the text window opens the menu: the probe asks once, the engine's word that the line stands hides it, and the
+   // band as it was brings it back. A new scene behind the box asks nothing, and a line that came meanwhile makes the answer too late.
+   using(var menu3=pic(Color.FromArgb(95,155,185),Color.FromArgb(55,70,85))){p.ClickPages=true;
+    foreach(bool full in new[]{true,false}){p.Full=full;
+     p.Line();run(day,170);p.Input(t);long click=p.InputMillis;if(run(menu3,1000)==false||!p.Ask||p.OverLine(click+1)||!p.OverLine(click)||!p.Page||!p.Hidden)return false;
+     if(run(menu3,3000)==true||run(day,600)!=true||p.Ask)return false;
+     p.Line();run(day,170);p.Input(t);run(night,1000);if(p.Ask)return false;
+     p.Line();run(day,170);p.Input(t);click=p.InputMillis;run(menu3,1000);p.Line();if(p.OverLine(click)||p.Hidden)return false;
+     p.Line();run(day,170);p.Input(t);click=p.InputMillis;run(menu3,1000);run(day,340);if(p.OverLine(click))return false;}
+    p.ClickPages=false;}
    // the page draws the line again while it opens and the hook reads that as a line: still found. After a click it is the next line.
    // A line the engine hid under its own backlog and showed again is not hidden by the page left behind. A page nearly as dark as the
    // text window (a quarter of the band changes) is one too.

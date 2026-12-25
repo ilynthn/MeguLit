@@ -172,13 +172,15 @@ class OverlayPlacement {
         // printed. An active page owns the reader even between two lines.
         // Let it reveal just the reported cells, without claiming a new source.
         // One that knows only what it has typed so far (draw.engineBody, KiriKiri's #typed, AliceSoft's window) grows its row of the page the same way.
-        if (this.hiding && m.hidden === true && rects.length && this.profile?.page?.engineRows === true &&
+        // AliceSoft's observer says of each character whether it kept it off the screen, on the read route too: no stream is written back there.
+        const hiding = this.hiding || m.engine === 'alicesoft';
+        if (hiding && m.hidden === true && rects.length && this.profile?.page?.engineRows === true &&
             (rects.length < flat.length || rects.length === flat.length && (this.profile.draw?.engineBody === true || m.engine === 'krkr' || m.engine === 'alicesoft'))) {
           const cells = OverlayPlacement.sane(rects, this.client), emBox = require('./text-paths.cjs').emBox(m);
           if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells, canvas: m.reproject && m, ...(emBox ? { emBox } : {}) });
           return;
         }
-        const cells = this.hiding && m.hidden === true && text && flat.length === rects.length && OverlayPlacement.sane(rects, this.client);
+        const cells = hiding && m.hidden === true && text && flat.length === rects.length && OverlayPlacement.sane(rects, this.client);
         if (cells && cells.every(Boolean)) this.send({ type: 'textPlace', typing: true, id, text, rects: cells, client: this.client.slice() });
         return;
       }
@@ -209,7 +211,7 @@ class OverlayPlacement {
         const pageRow = m.retire === true && this.ownsEngineRows() && this.rowPage?.at(-1);
         const retiring = pageRow || this.current;
         if (retiring?.id === id && !retiring.fallback && this.goneId !== id) {
-          this.goneId = id;
+          this.goneId = id; this.clears = true;
           this.why('gone:' + id, 'gone: line ' + (Number(m.line) || 0) + ' cleared by the game');
           // A closed window can keep the exact same reader sentence until
           // it is opened again. Retire its hit targets as well as the boxes.
@@ -408,6 +410,10 @@ class OverlayPlacement {
     if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() && !require('./engine-body.cjs').asked(this.profile) ||
       require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true) return null;
     return this.current.id !== this.goneId;
+  }
+  /* the line is on the game's page now: the engine says so, or it has cleared lines in this game and not this one */
+  lineOnPage() {
+    return this.enginePage() === true || this.clears === true && !!this.current && !this.current.fallback && this.engineSeen === true && this.current.id !== this.goneId;
   }
   ownsEngineRows() {
     return this.rowsPaged === true && require('./profiles/index.cjs').get(this.profile, 'page.engineRows', false) === true;
@@ -731,7 +737,7 @@ class OverlayPlacement {
       const rects = OverlayPlacement.sane(line.rects, line.client);
       /* 2026-11-21 (owner: 「原地补画不就能二次认领了吗」): a line the game drew hidden goes to the source side with its boxes; a line no source
          carried becomes a source line (furigana, translation, lookups) or, with others at once, the options of a choice */
-      if (rects) try { this.hidden({ text: line.text, rects, client: line.client }); } catch {}
+      if (rects) try { this.hidden({ text: line.text, rects, client: line.client, gone: () => this.goneId === line.id }); } catch {}
       if (!rects) this.why('insane:' + line.id + ':' + line.text, 'not placed: ' + line.id + ' has no box on the game client (off the client, or all on its top edge: a buffer drawn at its own origin); the reader keeps its own box and the anchor is not taught');
       if (rects) line = { ...line, rects };
       else {
@@ -767,7 +773,7 @@ class OverlayPlacement {
     this.lastKey = '';
     this.visibleKey = '';
     this.nativeEmbed = null;
-    this.goneId = '';
+    this.goneId = ''; this.clears = false;
     this.whyKey = '';
     this.anchorBox = null;
     this.gpuHiding = 0;
