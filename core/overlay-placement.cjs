@@ -415,6 +415,13 @@ class OverlayPlacement {
   lineOnPage() {
     return this.enginePage() === true || this.clears === true && !!this.current && !this.current.fallback && this.engineSeen === true && this.current.id !== this.goneId;
   }
+  /* a box, in parts of the window, lies on the text of the page or on the two rows under it, where the translation is */
+  textUnder(box) {
+    const [w, h] = this.client, rects = [...(this.rowPage || []).flatMap(row => row.rects || []), ...(this.current?.rects || [])].filter(r => r?.[2] > 0 && r[3] > 0);
+    if (!rects.length || !(w > 0 && h > 0)) return false;
+    const [x, y, bw, bh] = [box[0] * w, box[1] * h, box[2] * w, box[3] * h];
+    return rects.some(r => r[0] < x + bw && r[0] + r[2] > x && r[1] < y + bh && r[1] + 3 * r[3] > y);
+  }
   ownsEngineRows() {
     return this.rowsPaged === true && require('./profiles/index.cjs').get(this.profile, 'page.engineRows', false) === true;
   }
