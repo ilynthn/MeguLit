@@ -395,6 +395,8 @@
   // An armed page that shows more than one of its lines.
   const severalLines = () => !!page?.armed && page.awake && page.lines.filter(l => l.rects.some(Boolean) && !(isName(l) && profileOn('placement.translationAboveFirst'))).length > 1;
   /* where the game's own buttons are on the screen: a press there is the game's, also where a translation found no other place (interaction.js) */
+  /* the first thing the picture shows written under y, between left and right (Infinity: nothing) */
+  b.drawnUnder = (y, left, right) => Math.min(Infinity, ...(drawnRound()?.boxes || []).filter(r => r[1] >= y && r[0] < right && r[0] + r[2] > left).map(r => r[1]));
   b.gameButtonBoxes = () => buttons.rects.length ? buttons.rects.map(mapper(buttons.client)).filter(Boolean) : [];
   /* What the picture of the game's window shows round the line (core/drawn-text.cjs), a game nobody calibrated: words and icons the
      translation keeps off, how far down there is nothing under the line, and the lower edge of its box (0: none is drawn, or the line
@@ -776,7 +778,8 @@
       .concat(page ? page.lines.filter(isName).flatMap(l => l.rects).map(pageMap()) : []).filter(Boolean).sort((a, z) => z[1] - a[1]);
     const said = page?.lines.findLast(l => l.over > 0), low = said && pageMap()([0, said.over - 1, 1, 1]), foot = low ? low[1] + low[3] : upper;
     if (!names.length && (low || /^\s*[「『（(“"]/.test(readerLine()))) names.push([rb.left, foot - tall * 1.4, 1, tall * 1.4]);
-    names.push(...drawnRound()?.boxes || []); names.sort((a, z) => z[1] - a[1]);
+    /* a name read off the picture is its characters; the plate under them goes on to the right (2026-12-25, a NeXAS game: the third row lay on it) */
+    names.push(...(drawnRound()?.boxes || []).map(n => n[1] + n[3] <= upper ? [n[0], n[1], n[2] + tall * 4, n[3]] : n)); names.sort((a, z) => z[1] - a[1]);
     for (const n of names) if (n[0] < rb.right && n[0] + n[2] > rb.left && n[1] < edge && n[1] + n[3] > edge - rb.height) edge = Math.min(edge, n[1] - gap);
     return edge;
   }

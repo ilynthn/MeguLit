@@ -112,6 +112,12 @@ public static class GameCapture{
   if(Skipped)throw new OperationCanceledException();
   return false;
  }
+ // One picture that is needed (what the game wrote round its line): a window BitBlt reads nothing from is printed, never read off the screen.
+ public static bool ScheduledPicture(IntPtr hwnd,Bitmap image){
+  if(Into(hwnd,image,2,false)&&!FromScreen)return true;
+  if(Skipped)throw new OperationCanceledException();
+  return false;
+ }
  // A blank BitBlt picture is delivered only for a window BitBlt has shown and that is not frozen, with a ticket not overtaken.
  static bool KeepBlank(IntPtr hwnd,Choice c,long ticket){
   lock(Gate){Choice cur;return !c.Dropped&&Choices.TryGetValue(hwnd,out cur)&&cur==c&&c.Proven&&!c.Frozen&&ticket>c.Accepted;}

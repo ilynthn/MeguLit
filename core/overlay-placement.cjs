@@ -156,6 +156,15 @@ class OverlayPlacement {
     this.lookTimer = setTimeout(look, OverlayPlacement.LookAfter);
     this.lookTimer.unref?.();
   }
+  /* A line whose place comes from the window's own data (CatSystem2, AdvHD: placement.dialogueArea.text), not from an engine that reports its
+     characters: the rows it takes there. The data ends the text where its box ends, and the menu's icons lie inside that. */
+  lookAtWindow(text) {
+    const area = this.profile?.placement?.dialogueArea, own = area?.text;
+    if (!this.on || !own || !(own.size > 0) || !(own.w > 0) || !area.client || !this.client[0]) return;
+    const k = Math.min(this.client[0] / area.client[0], this.client[1] / area.client[1]), ox = (this.client[0] - area.client[0] * k) / 2, oy = (this.client[1] - area.client[1] * k) / 2;
+    const step = own.step > 0 ? own.step : own.size * 1.5, rows = String(text).split('\n').reduce((n, r) => n + Math.max(1, Math.ceil([...r].length * own.size / own.w)), 0);
+    this.lookAround(Array.from({ length: rows }, (_, i) => [ox + own.x * k, oy + (own.y + i * step) * k, own.w * k, own.size * k]));
+  }
   tellDrawn(note) { if (this.told === note) return; this.told = note; this.send(note.message || { type: 'textPlaceDrawn', rects: null }); }
   forgetDrawn() { clearTimeout(this.lookTimer); this.looking = ''; this.seen = null; if (this.told) { this.told = null; this.send({ type: 'textPlaceDrawn', rects: null }); } }
   hook(m) {
@@ -395,6 +404,7 @@ class OverlayPlacement {
      translation stood there alone. A line that is not on the screen and has no place UNPLACED_MS after it came goes by the line model, which
      draws it where the last one stood; a place that comes later still takes it. */
   lineCame(text) {
+    if (text && !this.engineSeen) this.lookAtWindow(text);
     clearTimeout(this.unplacedTimer);
     const waits = () => this.on && this.ownsEngineRows() && !this.rowPage?.length;
     if (!text || !waits() || require('./profiles/index.cjs').get(this.profile, 'placement.unplacedKeepsSize', false) !== true) return;

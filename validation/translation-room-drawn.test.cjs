@@ -45,7 +45,8 @@ async function kernel(s){
  const boxes=boxesOf(s),text=s.jp||[...JP.repeat(2)].slice(0,boxes.length).join(''),sent=[],profile=structuredClone(Profiles.profileFor({engine:s.layer||s.engine}));
  const p=new OverlayPlacement({send:m=>sent.push(structuredClone(m)),picture:async()=>paint(s)});if(s.vertical)profile.page.engineRows=true;/* its blocks make the page (core/profiles/engines/nitroplus.cjs) */p.profile=profile;
  p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:s.client[0],clientHeight:s.client[1]}});
- p.hook({type:'hookCharRects',engine:s.engine,line:1,hidden:true,sw:s.client[0],sh:s.client[1],text,rects:boxes,...(s.vertical&&{vertical:true})});
+ if(s.area){profile.placement.dialogueArea=structuredClone(s.area);p.lineCame(text);}
+ else p.hook({type:'hookCharRects',engine:s.engine,line:1,hidden:true,sw:s.client[0],sh:s.client[1],text,rects:boxes,...(s.vertical&&{vertical:true})});
  await wait(400);p.on=false;clearTimeout(p.doneTimer);
  return {text,sent,profile};
 }
@@ -113,7 +114,7 @@ async function shown(browser,s,shrink=true){
     const line=parseFloat(getComputedStyle(out()).lineHeight),size=parseFloat(getComputedStyle(out()).fontSize),lead=(line-size)/2;
     const lines=[...range.getClientRects()].filter(q=>q.width>1).map(q=>[q.left,(q.top+q.bottom)/2-size/2,q.right,(q.top+q.bottom)/2+size/2]);
     const seen=lines.filter(q=>q[1]>=r.top-1&&q[3]<=r.bottom+1),jp=[...document.querySelectorAll('.megulit-hook-reader .sentence-text .char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.width);
-    return {shown:out().textContent,row:[r.left,r.top,r.right,r.bottom],size,line,lead,all:new Set(lines.map(q=>Math.round(q[1]))).size,seen,rows:new Set(seen.map(q=>Math.round(q[1]))).size,scrolls:row.hasAttribute('data-scroll')||row.hasAttribute('data-vscroll'),columns:[...range.getClientRects()].filter(q=>q.height>1&&q.right>r.left+1&&q.left<r.right-1).map(q=>[(q.left+q.right-size)/2,(q.left+q.right+size)/2]),jpFoot:Math.max(...jp.map(q=>q.bottom)),cls:row.className};
+    return {shown:out().textContent,row:[r.left,r.top,r.right,r.bottom],size,line,lead,all:new Set(lines.map(q=>Math.round(q[1]))).size,seen,rows:new Set(seen.map(q=>Math.round(q[1]))).size,cn:(q=>[q.left,q.top,q.right,q.bottom])(out().getBoundingClientRect()),cnScrolls:out().hasAttribute('data-scroll'),scrolls:row.hasAttribute('data-scroll')||row.hasAttribute('data-vscroll'),columns:[...range.getClientRects()].filter(q=>q.height>1&&q.right>r.left+1&&q.left<r.right-1).map(q=>[(q.left+q.right-size)/2,(q.left+q.right+size)/2]),jpFoot:Math.max(...jp.map(q=>q.bottom)),cls:row.className};
    },{sent,text,profile,zh:s.zh,shrink,SW,SH});
    return {m,text};
   }finally{await page.close();}
@@ -164,4 +165,39 @@ test('a picture refused while the capture is busy is asked for again while the l
  p.hook({type:'hookCharRects',engine:s.engine,line:1,hidden:true,sw:1280,sh:720,text:[...JP].slice(0,30).join(''),rects:boxesOf(s).slice(0,30)});
  for(let i=0;i<40&&!sent.some(m=>m.type==='textPlaceDrawn');i++)await wait(100);
  p.stop();assert.equal(asked,3);assert.ok(sent.find(m=>m.type==='textPlaceDrawn')?.rects.length,'the reader is told what stands round this very line');
+});
+
+/* 2026-12-25 (S50 live): the name was read off the picture as its two characters, and the third row of the translation over the box lay on the
+   right half of the plate under them */
+const PLATE=[162,458,236,46];
+test('S50: a translation over a full box keeps off the whole name plate, not only off the name\'s characters',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async t=>{
+ const s={engine:'nexas',client:[1280,720],cell:[22,30],text:[[335,551,23,23],[358,595,23,23],[358,639,18,23]],zh:'“你醒了吗？下雨了，天气很好不是吗？根据天气预报，全天下雨的几率是0%，居然永远不会下雨，真是太神奇了。”',line:688,box:688,writes:[{box:[160,475,128,28],seen:true}]};
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{const {m}=await shown(browser,s,false),at=JSON.stringify(m.seen);t.diagnostic(at);
+  assert.ok(m.seen.length);for(const q of m.seen)assert.ok(q[2]<=PLATE[0]||q[0]>=PLATE[0]+PLATE[2]||q[3]<=PLATE[1]+18||q[1]>=PLATE[1]+PLATE[3],'off the plate '+at);
+ }finally{await browser.close();}
+});
+
+/* 2026-12-25 (S15 live): the text plane of a CatSystem2 game ends at 700, its row of icons begins at 680 inside it. No engine reports places here. */
+test('S15: a line placed by the window\'s own data keeps its translation off the icons drawn inside the text\'s end',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async t=>{
+ const s={engine:'catsystem2',client:[1280,720],jp:'○○したい。○○になりたい。○○へ行きたい……\n願いは人それぞれ、カラフルで綺麗な色をしている。',text:[[284,575,23,26],[284,621,23,26]],cell:[26,26],
+  area:{client:[800,600],x:80,y:470,w:620,h:113,text:{x:103,y:479,w:576,size:22,step:38}},zh:'我想做○○。我想成为○○。我想去○○...\n每个人的愿望都是多彩而美丽的。',writes:[{box:[510,681,570,24],seen:true}]};
+ const {sent}=await kernel(s);assert.ok(sent.find(m=>m.type==='textPlaceDrawn')?.rects.some(r=>Math.abs(r[1]-681)<6),'the kernel looks round it too '+JSON.stringify(sent.map(m=>m.type)));
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{const {m}=await shown(browser,s),at=JSON.stringify({...m,columns:undefined});t.diagnostic(at);
+  assert.ok(m.rows>=1&&(m.rows===m.all||m.cnScrolls),'a whole row, the wheel brings the rest '+at);
+  const box=m.cn;for(const q of m.seen.filter(q=>q[3]<=box[3]+6))assert.ok(q[3]<=682||q[2]<=510,'off the icons '+at);
+  assert.ok(box[1]+m.lead>=647-3,'under the line '+at);
+ }finally{await browser.close();}
+});
+
+/* 2026-12-25 (S35 live, Unity): BitBlt reads nothing from such a window. The look round the line shared its one picture a page with the glyph
+   locator, and three blank ones stopped it for 30 s: no name and no menu were ever told, and the translation lay on Q.SAVE and LOG. */
+test('the look round the line asks for a picture of its own',()=>{
+ const {GalNative}=require('../core/gal-native.cjs'),sent=[],self={layout:{},send:m=>sent.push(m)};
+ const raw=(GalNative||require('../core/gal-native.cjs')).prototype.rawFrame;
+ raw.call(self,undefined,true);raw.call(self);
+ assert.equal(sent[0].around,true);assert.ok(!('around' in sent[1]),'the locator keeps its own');
+ const bridge=fs.readFileSync(path.join(root,'native/GalWindowBridge.cs'),'utf8');
+ assert.match(bridge,/around\?CaptureSchedule\.Use\.Around:CaptureSchedule\.Use\.Glyph,\(\)=>around\?GameCapture\.ScheduledPicture/);
 });
