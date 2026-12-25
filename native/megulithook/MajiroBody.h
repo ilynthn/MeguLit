@@ -232,13 +232,13 @@ static bool Covered() {
   return !Page.empty() && !Copied.empty();
 }
 /* the hide is on again and the game's own line stands there: it is left out now, not from the next one on. While it is still being typed its
-   last copy may be missing, so it is looked at a few times more */
+   last copy may be missing, so it is looked at again for three seconds (Look every 30 ms) */
 static void __cdecl TakeBack() {
   bool taken = false;
   AcquireSRWLockExclusive(&Lock);
   if (Shows && Hide && host_connected) {
     Finish();
-    if (!Covered()) { if (++Tries > 12) InterlockedExchange(&Shows, 0); }
+    if (!Covered()) { if (++Tries > 100) InterlockedExchange(&Shows, 0); }
     else {
       InterlockedExchange(&Shows, 0);
       if (EngineBody::TakeOff(Copied, Look)) {
@@ -253,6 +253,9 @@ static void __cdecl TakeBack() {
   if (taken) EnumThreadWindows(Thread, Refresh, 0);
 }
 static void __cdecl Settle();
+static void __cdecl SettleHome();
+// something of the game's stands there that is to be left out, or will be as soon as the skip key is let go: the next look comes soon
+static bool Soon() { return EngineBody::Waits || Hide && (Shows || Due); }
 // from the thread that reads the control file
 static void Return() {
   if (!(Hide && host_connected)) {
@@ -260,7 +263,9 @@ static void Return() {
     if (!Owed || EngineBody::OnGameThread(Thread, GiveBack)) said = false; else if (!said) { said = true; Msg::Log("ToMe_DRAWRUN engine=majiro body waits: the game takes no message"); }
     return;
   }
-  if (Due) EngineBody::OnGameThread(Thread, Settle);
+  // a page that stands elsewhere has to stay there from one look to the next, a quarter of a second: it may be sliding in
+  static DWORD steady = 0; const DWORD now = GetTickCount(); const bool full = now - steady >= 250; if (full) steady = now;
+  if (Due) EngineBody::OnGameThread(Thread, full ? Settle : SettleHome);
   if (Shows) EngineBody::OnGameThread(Thread, TakeBack);
   if (!InterlockedExchange(&Repeat, 0)) return;
   AcquireSRWLockExclusive(&Lock); if (Owed) { Told.again(); if (Away) Msg::Log("ToMe_DRAWRUN engine=majiro window=0"); } ReleaseSRWLockExclusive(&Lock);
@@ -416,6 +421,11 @@ static bool Settled(bool now) {
 static void __cdecl Settle() {
   AcquireSRWLockExclusive(&Lock);
   if (Due && Hide && host_connected) Settled(false);
+  ReleaseSRWLockExclusive(&Lock);
+}
+static void __cdecl SettleHome() {
+  AcquireSRWLockExclusive(&Lock);
+  if (Due && Hide && host_connected) Settled(true);
   ReleaseSRWLockExclusive(&Lock);
 }
 /* The first piece of a message whose page still waits with the one before it (one page, two messages: the first drawn before the page shows, the

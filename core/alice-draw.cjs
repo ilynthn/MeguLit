@@ -315,6 +315,7 @@ class AliceLive{
  }
  reset(){this.parts.clear();this.pieces.clear();this.send();this.options=[];this.choices();}
 }
+const AT_WORK='ToMe_DRAWRUN engine=alicesoft on: gdi ';
 const CHARS=/^c hid=([01]) s=([0-9a-f]{8}) sw=(\d{3,4}) sh=(\d{3,4}) g=([\d:,-]{1,360})(?: c=([0-9a-f]{6}))? text=([^\u0000-\u001f]{1,40})$/u;
 /* What the script of a System 3.x game says: the text its message commands print, and the captions of its $label…$ menus.
    The two are different commands of the engine; the screen shows both in the same way. null when no scenario can be read. */
@@ -366,11 +367,14 @@ class AlicePage{
   this.menu=null;                      // {line,key,ids}
  }
  feed(raw){
+  /* the whole script is read as soon as the observer is at work, over the title: read with the first sentence, that one stood empty for as long
+     (ランス4（兰斯4）, 0.4 s on a slow machine) */
+  if(typeof raw==='string'&&raw.startsWith(AT_WORK))return this.ready();
   if(typeof raw!=='string'||raw.length>1000||!raw.startsWith(HEAD))return;
   const body=raw.slice(HEAD.length);
   let m;
   if((m=CHARS.exec(body))){
-   if(this.script===undefined){this.script=this.load();if(!this.script)this.none();}
+   this.ready();if(!this.script&&!this.refused){this.refused=true;this.none();}
    if(!this.script)return;
    const cells=m[5].split(','),chars=[...m[7]],color=m[6]||'';
    if(cells.length!==chars.length)return;
@@ -391,6 +395,7 @@ class AlicePage{
   }
   if(body.startsWith('reset'))this.reset();
  }
+ ready(){if(this.script===undefined)this.script=this.load();}
  touch(){
   this.timers.clear(this.timer);
   this.timer=this.timers.set(()=>{this.timer=null;this.flush();},this.quiet);
@@ -411,11 +416,12 @@ class AlicePage{
   const runs=[];
   for(const r of rows){
    r.g.sort((a,b)=>a.x-b.x);
-   let run=null;
+   /* a blank is as wide as the font's widest: after a narrow ｒ (9 of 23) one blank cut ランス4（兰斯4）'s title in two, and only the last piece was shown */
+   let run=null,wide=0;
    for(const g of r.g){
     const last=run?.g.at(-1);
-    if(!last||g.x-(last.x+last.w)>2*last.w){run={y:r.y,h:g.h,g:[]};runs.push(run);}
-    run.g.push(g);run.h=Math.max(run.h,g.h);
+    if(!last||g.x-(last.x+last.w)>2*wide){run={y:r.y,h:g.h,g:[]};runs.push(run);wide=0;}
+    run.g.push(g);run.h=Math.max(run.h,g.h);wide=Math.max(wide,g.w);
    }
   }
   const blocks=[];

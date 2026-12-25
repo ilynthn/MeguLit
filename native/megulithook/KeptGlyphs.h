@@ -313,7 +313,7 @@ static void Leave(Call &k) {
     if (first) { Paper.tips.push_back(tip); Paper.mark(from); } else if (k.cell >= 0 && k.cell < (int)Paper.tips.size()) Paper.tips[k.cell] = tip;
     if (k.on.unit >= 3 && k.cell >= 0) Cells[k.cell].rgb = k.cell && Alike(tip.now, Cells[k.cell - 1].rgb) ? Cells[k.cell - 1].rgb : tip.now & 0xffffff;
   }
-  if (Hide) Paper.hide();
+  if (Hide && host_connected) Paper.hide(); // MeguLit gone just now: the line on its way is the game's already
   New = true; // said by the next Tick: its outline may come before the letter itself, in another colour
 }
 static void Failed(const char *why) { Closed = true; Hide = 0; Msg::Log("ToMe_DRAWRUN engine=%s body off: %s", Name, why); }
@@ -461,6 +461,7 @@ static DWORD WINAPI Watch(void *) {
     if (host_connected && !InterlockedExchange(&Named, 1)) Msg::Log("ToMe_DRAWRUN engine=%s found", Name);
     EngineBody::Ready(Name, true);
     const DWORD now = GetTickCount(); if (now - looked >= 100) { looked = now; asked = EngineBody::Control(); }
+    asked = asked && host_connected; // MeguLit was closed or killed: the line is given back at this look, not at the next one of the file
     if (InterlockedExchange(&Hide, asked) != (LONG)asked && asked) { MeguLitGdiHide::EngineHides = true; Msg::Log("MeguLit_SRCHIDE hit engine=%s stream=%llx:%llx:%llx n=1", Name, (unsigned long long)Tp.addr, (unsigned long long)Tp.ctx, (unsigned long long)Tp.ctx2); }
     if (Tick(now)) EngineBody::OnGameThread(Thread, Turn);
     Tell();

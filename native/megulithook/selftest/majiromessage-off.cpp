@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <cstdint>
 #include <cstdio>
+#include <share.h>
 #include <cstring>
 #include <initializer_list>
 #include <string>
@@ -351,6 +352,13 @@ static void NewBridge() {
  Check(!Draw(line, 100, 600), "a new bridge: the last message's characters are not blanked in later ones");
  MajiroMessage::ReadControl(); Check(Names == "MajiroProc MajiroEvent ", "a new bridge: both hooks go in again");
  MajiroBody::Message(line); Check(Draw(line, 100, 600), "a new bridge: the next message is hidden again");
+ // the skip key is held (body=0) and let go (body=1): the hide is back as fast as a player sees it. Written right after a look, so a slow watch shows its whole wait
+ auto ask = [&](int body) { char a[128]; const int n = sprintf_s(a, "#cfg roles=1 embed=0 zh=1 srcHide=1 body=%d majiroMessage=1\r\n", body); wchar_t w[129] = {0xfeff}; for (int i = 0; i < n; i++) w[i + 1] = a[i];
+  for (;; Sleep(1)) if (FILE *f = _wfsopen(file, L"wb", _SH_DENYNO)) { fwrite(w, 2, n + 1, f); fclose(f); return; } };
+ auto until = [](LONG hide) { const ULONGLONG from = GetTickCount64(); while (MajiroBody::Hide != hide && GetTickCount64() - from < 5000) Sleep(1); return GetTickCount64() - from; };
+ MajiroBody::Clear(); CloseHandle(CreateThread(nullptr, 0, MajiroMessage::Watch, nullptr, 0, nullptr)); ULONGLONG best = 5000;
+ for (int i = 0; i < 4; i++) { ask(0); until(0); ask(1); const ULONGLONG took = until(1); if (took < best) best = took; }
+ printf("  the skip key let go: hidden again after %llu ms\n", best); Check(best < 120, "the skip key let go: the line is MeguLit's again at once");
  DeleteFileW(file);
 }
 int main() {

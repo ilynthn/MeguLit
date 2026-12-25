@@ -139,6 +139,9 @@ int main(int argc, char **argv) {
   Hide = 1; Say(Lines[3]); Quiet(); Logs.clear(); const std::vector<DWORD> gone = Part(470, 560); Ground(470, 560); for (int i = 0; i < 4; i++) Tick(GetTickCount());
   Check(Logged("cleared="), "the game empties its window: the reader's line goes"); Hide = 0; Check(!Tick(GetTickCount()) && Even(470, 560), "and a hide that goes off then puts nothing on the empty window");
   Hide = 1; Logs.clear(); memcpy(Screen.bits + 470 * 800, gone.data(), gone.size() * 4); Tick(GetTickCount()); Tick(GetTickCount()); Quiet(); Check(Logged("body=") || Logged("typing="), "the window comes back from under a menu: so does the line");
+  // MeguLit is killed: its pipe is gone at once, the hide is asked for until the next look at the control file. A line that comes in between is the game's
+  host_connected = false; Say(Lines[2]); Check(!Even(470, 560), "MeguLit gone: the line the game draws just then is on the screen, whole"); Hide = 0; Tick(GetTickCount()); const std::vector<DWORD> left = Part(470, 560); Turn(); Check(Part(470, 560) == left, "and stays as it is");
+  host_connected = true; Hide = 1; Check(Tick(GetTickCount()), "MeguLit is started again"); Turn(); Check(Even(470, 560), "and the line is taken off again");
   // the backlog: the same text, the same paste, elsewhere, with lines read before
   Say(Lines[0]); Quiet(); Say(Lines[3]); Quiet(); const std::vector<DWORD> talk = Part(470, 560);
   auto log = [&](const std::wstring &text) { Settle(); Ground(); const std::vector<DWORD> bare = Part(0, 200); Feed(text.c_str()); Window w{32, 13}; DrawText_(&w, Sjis(text.c_str()).c_str()); const std::vector<DWORD> is = Part(0, 200);
