@@ -184,7 +184,7 @@ class HookControl{
   if(!p.hookHide){h.hooks.probeHide?.(false);this.ocr(false);if(h.textEffectsHold&&this.unsupported===true)this.status({hookEmbedUnsupported:false,hookCheckMessage:READ_ON_PURPOSE(h.textEffectsHold.why)});if(hiding)this.start('read');else if(explicit&&this.plan==='off')this.start('read');return;}
   // The verified YU-RIS 0.474 build uses a custom draw hook; read-only discovery does not expose that hook.
   if(h.state.hookExact474===true){if(!explicit&&!(h.state.bound&&h.state.coverEnabled!==false))return;if(this.plan!=='euphoria474')this.start('euphoria474',p.hookFast!==false);return;}
-  const identity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');if(this.discoveryIdentity!==identity){this.discoveryIdentity=identity;this.readOnlySince=null;}
+  const identity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');if(this.discoveryIdentity!==identity){this.discoveryIdentity=identity;this.readOnlySince=null;/* the verdict was the last run's: carried over (it can also fall while that game is closing), the reader left the first sentence of the next start unpainted for eight seconds (2026-12-26) */if(this.unsupported===true)this.status({hookEmbedUnsupported:false});}
   const threads=h.hooks.state.hookThreads||[],naninovel=h.state.hookFramework==='naninovel'||/^manosaba$/i.test(h.state.processName||'');
   /* 2026-11-13 (DDLC Plus in English): many TMP streams rank the same; the one the foreign-language picker mapped to dialogue wins */const separate=h.hooks.separateTextTarget;
   /* 2026-12-01 (owner, test pack 1130k, ひぐらしのなく頃に奉 綿流し編: the reader drew the line but the game's own text stayed): 'read' with

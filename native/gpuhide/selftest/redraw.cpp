@@ -150,9 +150,12 @@ int main() {
       const std::wstring again = L"やめてくれ！やめてくれ！頼む！"; fresh(kept); G.Line(again, now); for (size_t k = 1; k <= again.size(); k++) frames(12, page({ again.substr(0, k) }, 358, 210)); ok(at(again.c_str()).n == 15 && !shown && order.size() == 1, "so is one that begins with it");
       /* 2026-12-26 the same game: a page of three sentences comes with both older ones twice, and what was known of the game was thrown away over it */
       fresh(kept); frames(20, {}); line(a + a + b + b + c); frames(200, page({ a, b, c }, 358, 210)); ok(at(L"それは、稲妻のような切っ先だった。心臓を串刺しにせんと繰り出される槍の穂先。躱そうとする試みは、無意味だろう。").n == 55 && !shown && known.find("v=1 ") == 0, "page said twice: every sentence but the newest of three");
+      /* the same save: its page stands lower than every page seen before, and the original stayed until the next page */
+      ok(kept.find(" pg=1") != std::string::npos, "a page that grows is known as one"); fresh(kept); frames(20, {}); line(a + a + b + b + c); flash = 0; frames(60, page({ a, b, c }, 358, 520)); ok(at(L"それは、稲妻のような切っ先だった。心臓を串刺しにせんと繰り出される槍の穂先。躱そうとする試みは、無意味だろう。").n == 55 && !shown && !flash, "the first page after a new start is left out on whatever row it begins, from its first frame");
+      fresh(kept); line(c); frames(200, page({ a, b }, 358, 520)); ok(shown == chars && known == "none", "one that is not the sentence stays, and what was known is given up"); known = "";
       /* back to the title and on from there: the page opens on the very sentence it was left on, the letters of the sheet put elsewhere */
       fresh(kept); line(c); frames(60, page({ c }, 358, 210)); ok(!shown, "written anew: the sentence is left out"); frames(60, {}); ok(box.back() == "0", "written anew: the box is away on the title");
-      line(c); frames(20, page({ L"はい\n", L"いいえ\n" }, 700, 500)); ok(box.back() == "0" && shown == chars, "written anew: kept armed by the bridge, it does not come back over the title's own text");
+      line(c); frames(60, page({ L"はい\n", L"いいえ\n" }, 700, 500)); ok(box.back() == "0" && shown == chars, "written anew: kept armed by the bridge, it does not come back over the title's own text");
       cells.clear(); for (wchar_t k = 0; k < 40; k++) cells[(wchar_t)(0xE000 + k)] = k; G.again = true; line(c); order.clear(); frames(20, {}); ok(box.back() == "0", "written anew: not before it is drawn"); frames(60, page({ c }, 358, 210)); ok(box.back() == "1" && !shown && at(L"躱そうとする試みは、無意味だろう。").n == 17 && !order.empty(), "written anew: it is left out again and told again"); }
   }
   /* the way into the window: upside down pictures, a picture nobody drew lately, one that comes back to itself */

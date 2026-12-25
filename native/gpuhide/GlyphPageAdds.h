@@ -167,7 +167,8 @@ template <class Rect> struct PageAdds {
  std::vector<bool> Verdict(const Call &c, unsigned now) const {
   std::vector<bool> out(c.chars.size(), false); const std::vector<Char> *p = Along(page, c) ? &page : Along(kept, c) ? &kept : nullptr;
   if (!p) { const bool starts = home && std::fabs(c.chars[0].x0 - homeX) <= height * 3 && std::fabs(c.rows[0] - homeY) <= height * 0.6f && std::fabs(c.height - height) <= height * 0.1f; // a new page
-   if (starts && (!said.empty() || Hold(now))) out.assign(out.size(), true); return out; }
+   const bool first = !home && page.empty() && !want.empty(); // the first one after a start, its sentence known already
+   if (first || (starts && (!said.empty() || Hold(now)))) out.assign(out.size(), true); return out; }
   for (size_t i = 0; i < out.size(); i++) out[i] = i < p->size() && (*p)[i].line ? (*p)[i].line > 0 : p == &kept || Hold(now);
   return out;
  }

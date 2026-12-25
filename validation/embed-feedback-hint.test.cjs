@@ -115,3 +115,12 @@ test('the hint is its own fixed box, never inside the sentence window (an anchor
  const ui=fs.readFileSync(path.join(__dirname,'..','web/reader/modules/hook-panel.js'),'utf8'),f=ui.slice(ui.indexOf('function captionFeedback'),ui.indexOf('function captionFeedback')+1600);
  assert.ok(!/host\.appendChild\(n\)/.test(f));assert.match(f,/position:fixed/);assert.match(f,/document\.body\.appendChild\(n\)/);
 });
+/* 2026-12-26: the verdict fell while a game was closing and was still there at its next start: for the first eight seconds the reader took the original
+   for visible and did not paint its own letters, although the original was hidden from the first sentence on */
+test('「不能隐藏原文」只算那一次启动的：重开游戏后第一句马上就能画出来',()=>{
+ let now=0;const h=host([{id:'a',name:'WideCharToMultiByte',sample:'「こんにちは」',selected:true,embeddable:false}]);const c=new HookControl(h,()=>now);c.plan='read';c.running=true;
+ c.apply();now=9000;c.apply();assert.equal(h.sent.at(-1).hookEmbedUnsupported,true);
+ h.state={...h.state,gameProcessId:8,gameStarted:'u'};now=10000;c.apply();
+ assert.equal(h.sent.filter(m=>'hookEmbedUnsupported' in m).at(-1).hookEmbedUnsupported,false,'said with the first check of the new run');
+ now=19000;c.apply();assert.equal(h.sent.at(-1).hookEmbedUnsupported,true,'and found again if it still holds');
+});
