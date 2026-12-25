@@ -190,3 +190,19 @@ test('review 3: the hash and the profile come before the hook has bound the game
  /* the previous run's facts never count for the next one */
  hook.target=RUN_B;assert.equal(hook.bridgeProfile().profileSettled,undefined);
 });
+
+/* 2026-12-26 the hooks every string of a program goes through (native/HookBridge.cs ProgramStringCopy) wait for profileMade: every bound
+   game gets it, whatever is known of it */
+test('every bound game is told that its profile is made: seeded, uncalibrated, engine unknown, no engine file, failed hash, no path',t=>{
+ const seeded=[...require('../core/profiles/seed.cjs').seeds().versions.keys()][0],sha='12'.repeat(32);
+ for(const [what,input,hash] of [['seeded',{engine:'kirikiri',exe:EXE},seeded],['uncalibrated',{engine:'renpy',exe:EXE},sha],['engine unknown',{engine:'',exe:EXE},sha],
+  ['no engine file',{engine:'Unicorn',exe:EXE},sha],['failed hash',{engine:'',exe:EXE},''],['no path',{engine:'',exe:''},'']])
+  for(const order of ['profile first','hash first']){
+   const {hook,sent}=rig(t),profile=()=>hook.setProfile(Profiles.profileFor(input),input);
+   if(order==='profile first'){profile();assert.equal(hook.bridgeProfile().profileMade,undefined,what+': waiting');hook.exeHashed(hash,RUN);}
+   else{hook.exeHashed(hash,RUN);profile();}
+   assert.equal(hook.bridgeProfile().profileMade,true,what+', '+order);assert.equal(sent.filter(m=>m.profileMade===true).length>0,true,what+', '+order+': sent');
+  }
+ /* the self-check's remake failed: the run still gets it */
+ {const {hook}=rig(t),input={engine:'',exe:EXE};hook.reprofile=()=>true;hook.setProfile(Profiles.profileFor(input),input);hook.exeHashed(sha,RUN);assert.equal(hook.bridgeProfile().profileMade,true);}
+});
