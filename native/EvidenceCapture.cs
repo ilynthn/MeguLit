@@ -49,9 +49,15 @@ internal static class EvidenceCapture {
  // thread paint at once, wherever it is. It was waiting for its drawing threads to end, looked at its messages meanwhile, painted, and the
  // painting waited for those same threads. WGC takes the picture from DWM and asks the game for nothing, so it is read first; the game is
  // made to paint only where WGC can never read (an old Windows, a hidden desktop, no helper), not because it had no picture this time.
+ // Windows 10 draws a yellow border round the window for every WGC session and has no way to leave it out: WGC is not used there either.
+ // And the game is made to paint only once it has given a line: until then it opens and closes its windows, threads and devices, its black
+ // screen is nothing to read, and this is where both games stopped.
+ static uint lineGame;
+ internal static void Line(IntPtr window){lineGame=CaptureSchedule.Owner(window);}
+ static bool GaveLine(IntPtr window){uint game=CaptureSchedule.Owner(window);return game!=0&&game==lineGame;}
  [ThreadStatic]static bool OnlyPrint;
  static bool WgcNever(string error){
-  return error=="helper missing"||error.StartsWith("win32=")||error.Contains("wgc-unsupported")||error.Contains("hidden-desktop");
+  return error=="helper missing"||error.StartsWith("win32=")||error.Contains("wgc-unsupported")||error.Contains("wgc-border")||error.Contains("hidden-desktop");
  }
  static bool ReadAlternate(Backend backend,IntPtr window,Bitmap frame){
   var timer=Stopwatch.StartNew();
@@ -92,10 +98,11 @@ internal static class EvidenceCapture {
   if(!ReadAlternate(selected,window,frame)){
    if(!OnlyPrint)return false;
    selected=Backend.PrintWindow;
+   if(!GaveLine(window)){Report(selected,Stopwatch.StartNew(),false,"skipped=no line yet",window,frame);return false;}
    if(!ReadAlternate(selected,window,frame))return false;
   }
   GameCapture.RememberEvidence(window,selected);
   return true;
  }
- static string ReadWgc(IntPtr window,Bitmap frame){return GameCapture.WgcInto(window,frame);}
+ static string ReadWgc(IntPtr window,Bitmap frame){return GameCapture.WgcInto(window,frame,true);}
 }
