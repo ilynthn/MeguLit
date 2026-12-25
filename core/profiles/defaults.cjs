@@ -598,7 +598,8 @@ module.exports={
      glyphs and is left out. false = the kernel: only the face */
   engineWeight:false,
   /* 2026-12-22 (TRUE REMEMBRANCE: 20 px text on 28 px rows): on the game's own places a reading that does not fit above its row takes the
-     room the game left between the two rows and gets smaller (down to 6 px), over the player's ruby offsets for that row.
+     room the game left between the two rows, over the player's ruby offsets for that row: it is set flatter, and smaller (down to 8 px)
+     only past that. The other readings of the sentence keep the player's size.
      false = the kernel: the reading keeps its size and the player's offsets */
   placedRubyFit:false,
   /* 2026-12-23 (a Unity game with black text on light paper: MeguLit's line was white): the colour reported with a line is the text

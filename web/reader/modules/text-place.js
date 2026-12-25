@@ -54,7 +54,7 @@
     '.megulit-anchor-window.megulit-rows-predicted .sentence-text{white-space:normal!important;max-width:var(--megulit-centre-width)!important;margin-left:auto!important;margin-right:auto!important}', /* a line on the game's rows breaks where the game broke it, nowhere else */ /* dialogue lines never carry the dimmed page above them (2026-11-20 user: the old lines covered the screen) */
     'body.megulit-placed .megulit-place-window .megulit-ruby-base{position:absolute!important;display:block!important;margin:0!important;padding:0!important}',
     'body.megulit-placed .megulit-place-window .megulit-ruby-base:not(:has(.char-token:not(.megulit-unplaced)))::before{visibility:hidden}',
-    'body.megulit-placed .megulit-place-window .megulit-ruby-base[data-megulit-reading]::before{transform:translate(-50%,-100%) scaleX(var(--megulit-cell-ruby-scale,1))}',
+    'body.megulit-placed .megulit-place-window .megulit-ruby-base[data-megulit-reading]::before{transform:translate(-50%,-100%) scale(var(--megulit-cell-ruby-scale,1),var(--megulit-ruby-flat,1))}',
     'body.megulit-placed .megulit-place-window .char-token{scale:var(--megulit-cell-scale,1) 1;transform-origin:left center}',
     'body.megulit-placed .megulit-place-window .char-token{position:absolute!important;display:block!important;margin:0!important;padding:0!important;text-align:center!important;white-space:pre!important;letter-spacing:0!important;text-indent:0!important;pointer-events:auto}',
     'body.megulit-placed .megulit-place-window .char-token.megulit-unplaced{display:none!important}',
@@ -1135,14 +1135,6 @@
     move.bounds = map.bounds;
     return move;
   }
-  /* the distance the game keeps between two rows of glyphs as high as this one (0: no two rows seen yet), as a share of their height */
-  let rowPitch = 0;
-  b.placedRowPitch = height => {
-    const tops = [...new Set((page?.lines || []).filter(l => !l.vertical).flatMap(l => l.rects).filter(Boolean).map(r => r[1]))].sort((x, y) => x - y);
-    const high = median((page?.lines || []).flatMap(l => l.rects).filter(Boolean).map(r => r[3])), gaps = tops.slice(1).map((t, i) => t - tops[i]).filter(g => g >= high);
-    if (gaps.length) rowPitch = Math.min(...gaps) / high;
-    return rowPitch * height;
-  };
   /* bottom of the game's row right above a glyph on a page, or null: gal.js fits a reading between the two rows; fill: the part of
      a box its font takes (a box taller than its font leaves room the reading can take) */
   b.placedRowAbove = (top, height, fill = 1) => {
