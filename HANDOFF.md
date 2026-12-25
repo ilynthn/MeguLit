@@ -44,7 +44,6 @@
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
 | RRFZ | 查词第一条：もうあかん、はいはい、「そら、見ろ」、取得する、いけない／行けない 先出句子里的意思 | — | rrfz/known-first-entry | 12-25 | 在做 |
-| RRFZ | 喇叭：すみませーん 读全（不再停在「すみませ」） | — | rrfz/known-sumimasen-voice | 12-25 | 在做 |
 | RRFZ | 查词：みさきちゃんと、食べやすさも、強がったり 不再拼成 ちゃんと、然も、がったり | — | rrfz/known-lookup | 12-25 | 在做 |
 | 魚魚棟 · Claude | 没有种子的游戏通用层：屏幕上游戏没在画的字不显示也不翻译、阅读层不画出游戏窗口、渐变字风格下破折号画成两条、第一句缺失与选错流、TyranoScript 新句闪原文、RPG Maker 关开显示后原文不重新藏、自动校准自己降成读模式 | — | t3/generic-onscreen-rules | 12-23 | 已合并 PR #2686 |
 | 魚魚棟 · Claude | 没有种子的网页类引擎（TyranoScript、RPG Maker MV / MZ）：逐句开头原文闪现、逐字途中隐藏中断、多进程窗口差一个标题栏高、选项文字点不动 | — | t3/web-engines-live、t3/typing-leftover | 12-23 | 已合并 PR #2707；打字途中的剩余问题和 RPG Maker MV 旧运行时的连接并入 #2720，塩味の夢の中、Trace Tag、ふるえ 待实测 |
