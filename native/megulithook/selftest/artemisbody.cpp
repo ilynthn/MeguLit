@@ -117,7 +117,7 @@ static void LineTests()
 {
   using namespace ArtemisBody;
   Forget(); on = true; Asked = true; LinesHide = true; ArtemisLines::Asked = 2; LinesDue = ArtemisLines::Due; Lines = ArtemisLines::Frame;
-  layers.clear(); GameSets("5.1", "255");
+  layers.clear(); GameSets("5.1", "255"); ArtemisLines::ColourOf = [](const char *) { return 0xd8c0b8; };
   TextLayer line(100, 500);
   for (auto c : {"\u300c", "\u4eca", "\u65e5"}) line.Say("5.1", c, 1);
   line.Say("5.1", "\u306f\u6674\u308c\u3060\u304b\u3089", 6);
@@ -125,7 +125,7 @@ static void LineTests()
   Check(layers["5.1"] == "255", "nothing is hidden before the reader has it");
   Wait();
   std::wstring said = Told(L"ToMe_UNITYLINE cells\tline");
-  Check(said.find(L"\t1\t1\t") != std::wstring::npos && said.find(L"\t30\tffffff\t0\t") != std::wstring::npos && said.find(L"\t100,500,30,30,300c;130,500,30,30,4eca;") != std::wstring::npos, "the line with the place of each character, in the size it stands in");
+  Check(said.find(L"\t1\t1\t") != std::wstring::npos && said.find(L"\t30\td8c0b8\t0\t") != std::wstring::npos && said.find(L"\t100,500,30,30,300c;130,500,30,30,4eca;") != std::wstring::npos, "the line with the place of each character, in the size it stands in and the colour the scripts asked for (a line read before is written in another one)"); ArtemisLines::ColourOf = nullptr;
   Check(said.find(L"0,0,0,0,a;100,540,30,30,6563;") != std::wstring::npos && said.find(L"100,526,12,12,3055r;112,526,12,12,3093r;124,526,12,12,307dr;") != std::wstring::npos, "the second row where the engine broke it, and the game's reading above its word");
   Check(said.find(L"\t1\t1\t1\t1\t30\t") != std::wstring::npos, "places in the canvas: no size of the window goes with them");
   Check(layers["5.1"] == "0", "told, and hidden");

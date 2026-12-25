@@ -28,6 +28,25 @@ inline Hit Find(const CodePattern::Image &m) {
   if (pairs != 1) return h;
   h.device = f.get("device"); h.count = count; h.draw = at; return h;
 }
+// a character's picture (32 bits a pixel, `border` pixels of edge and shadow round the letter): the colour of the letter itself, on the row nearest to the
+// middle that shows any of it. A letter can run from one colour to another downwards: the same row is the same colour in every character.
+// off: how far from the middle that row is; false: strokes too thin to tell the letter from its edge
+inline bool Ink(const unsigned char *bits, int pitch, int w, int h, int border, unsigned *rgb, int *off) {
+  auto at = [&](int x, int y) { return *(const unsigned *)(bits + y * pitch + x * 4); };
+  for (int r = border + 1; r >= (std::max)(border, 1); r--)
+    for (int step = 0; step < h; step++) {
+      const int y = h / 2 + (step & 1 ? -(step + 1) / 2 : step / 2); if (y < r || y >= h - r) continue;
+      std::vector<unsigned> seen;
+      for (int x = r; x < w - r; x++) {
+        bool inside = true; for (int dy = -r; dy <= r && inside; dy++) for (int dx = -r; dx <= r; dx++) if (at(x + dx, y + dy) >> 24 < 250) { inside = false; break; }
+        if (inside) seen.push_back(at(x, y) & 0xffffff);
+      }
+      if (seen.empty()) continue;
+      auto light = [](unsigned c) { return (c >> 16 & 255) + (c >> 8 & 255) + (c & 255); };
+      std::sort(seen.begin(), seen.end(), [&](unsigned a, unsigned b) { return light(a) < light(b); }); *rgb = seen[seen.size() / 2]; *off = std::abs(y - h / 2); return true;
+    }
+  return false;
+}
 inline bool Kanji(const std::string &s) { return s.size() == 3 && ((s >= "\xE3\x90\x80" && s < "\xEA\x80\x80") || s == "\xE3\x80\x85"); }
 // a space is laid out but is no character of the object: it is what the gap says
 inline void Add(std::vector<BodyPage::Glyph> *out, const BodyPage::Glyph &g) {

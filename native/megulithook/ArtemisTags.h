@@ -177,7 +177,7 @@ static bool Wire(const char* piece,char* out,int cap,bool& ansi){
 }
 struct Places {
  typedef void(*Say)(const char* line);
- struct Layer{char id[24];int left,top;bool placed,off;unsigned char warp;int fontLeft,fontTop,fontSize;unsigned stamp;}; // warp: bit per xscale, yscale, zoom, rotate that is not at rest
+ struct Layer{char id[24];int left,top;bool placed,off;unsigned char warp;int fontLeft,fontTop,fontSize;unsigned stamp;int colours[9];unsigned char fonts;}; // colours: of each [font] not ended yet, 1 more than rrggbb, 0 = no tag named one. // warp: bit per xscale, yscale, zoom, rotate that is not at rest
  struct Text{char id[24];char role;char text[200];unsigned size;int x,y,height;bool hidden,shown,fresh,said;}; // said: its place was known and the text went out
  Layer layers[192];unsigned count=0,clock=0;
  char stack[16][24];unsigned depth=0;char message[24]="";
@@ -188,6 +188,12 @@ struct Places {
   char* end=nullptr;double value=strtod(text,&end);
   if(end==text||*end||!(value>-100000&&value<100000))return false;
   out=(int)(value<0?value-0.5:value+0.5);return true;
+ }
+ // 0xrrggbb, #rrggbb, rrggbb, or the same number in decimal digits; a leading byte of alpha is left out
+ static bool Colour(const char* text,int& out){
+  const bool marked=text[0]=='#'||text[0]=='0'&&(text[1]|32)=='x';const char* digits=text+(text[0]=='#'?1:marked?2:0);const size_t n=strlen(digits);
+  const bool hex=marked||n==6;if(!n||n>(hex?8u:10u)||digits[strspn(digits,hex?"0123456789abcdefABCDEF":"0123456789")])return false;
+  out=(int)(strtoul(digits,nullptr,hex?16:10)&0xffffff);return true;
  }
  Layer* Find(const char* id){for(unsigned i=0;i<count;i++)if(!strcmp(layers[i].id,id))return &layers[i];return nullptr;}
  Layer* Take(const char* id){
@@ -299,8 +305,14 @@ struct Places {
   if(Attr(tag,"left",value,sizeof(value))&&Number(value,v))layer->fontLeft=v;
   if(Attr(tag,"top",value,sizeof(value))&&Number(value,v))layer->fontTop=v;
   if(Attr(tag,"size",value,sizeof(value))&&Number(value,v)&&v>0&&v<1000)layer->fontSize=v;
+  if(layer->fonts==8){memmove(layer->colours,layer->colours+1,sizeof(int)*8);layer->fonts=7;}
+  int is=layer->colours[layer->fonts];if(Attr(tag,"color",value,sizeof(value))&&Colour(value,v))is=v+1;
+  layer->colours[++layer->fonts]=is;
  }
- void FontInit(){if(Layer* layer=message[0]?Find(message):nullptr)layer->fontLeft=layer->fontTop=layer->fontSize=0;}
+ void EndFont(){if(Layer* layer=message[0]?Find(message):nullptr)if(layer->fonts)layer->fonts--;}
+ // the colour the scripts asked for the text laid out next on this layer; -1 = they named none
+ int ColourOf(const char* id){Layer* layer=Find(id);return layer?layer->colours[layer->fonts]-1:-1;}
+ void FontInit(){if(Layer* layer=message[0]?Find(message):nullptr){layer->fontLeft=layer->fontTop=layer->fontSize=0;layer->fonts=0;layer->colours[0]=0;}}
  void Boot(Say say){while(textCount)Gone(&texts[textCount-1],say);count=clock=depth=0;message[0]=0;said=false;}
  // The role of the layer the next text is laid out in: 'n' name, 'o' choice, 'p' probed, 0 none of ours. A layer whose place
  // cannot be known has none; one that is only not placed yet has its role (its text is said when the place comes).
