@@ -13,9 +13,9 @@
   /* 2026-12-25 (cloud runs, every engine: each request left about 260 ms after its line, the answer took 40): the 220 ms of schedule() are for
      a line that grows character by character. One the engine has placed whole (text-place.js linePlaced) has nothing to wait for.
      The wait stays for a line that took the place of one shown for less than that (the player is skipping), unless both stand on the page,
-     and for the rest of the run in a game whose placed line was seen to grow. */
-  const DEBOUNCE_MS = 220;
-  let whole = '', grows = false, shown = '', shownAt = -Infinity, before = '', rushed = false, asked = '';
+     and for the rest of the run in a game whose placed line was seen to grow (TYPED_MS: a longer pause is the player going on). */
+  const DEBOUNCE_MS = 220, TYPED_MS = 600;
+  let whole = '', grows = false, shown = '', shownAt = -Infinity, before = '', rushed = false, asked = '', placed = { id: '', at: 0 };
   const stands = text => !!text && (bridge.linesStanding?.() || []).concat(bridge.hookPageLines?.() || []).some(line => flat(line) === flat(text));
   const arrived = text => !grows && !!text && whole === flat(text) && (!rushed || stands(before));
   function lineShown(text) {
@@ -30,8 +30,10 @@
       try { window.__megulitTranslateRequest(JSON.stringify({ type: 'translateGuard', text: before, speaker: bridge.hookLineSpeaker?.(before), detached: true })); } catch {}
     }
   }
-  bridge.linePlaced = text => {
-    whole = flat(text);
+  bridge.linePlaced = (id, text) => {
+    const now = Date.now();
+    if (id === placed.id && grown(whole, text) && now - placed.at < TYPED_MS) grows = true;
+    whole = flat(text); placed = { id, at: now };
     if (shown && shown === bridge.sourceText && shown !== bridge.current && !bridge.studyLine && arrived(shown)) { clearTimeout(bridge.timer); read(); }
   };
   let row, output, parent, translatedLine = '';

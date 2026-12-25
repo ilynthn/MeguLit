@@ -74,6 +74,14 @@ test('a line is asked for as soon as it is whole', { skip: !chromium && 'no play
     await r.wait(220);
     assert.deepEqual(await r.asked(), [C.slice(0, 1), C]);
   });
+  await t.test('nor is a piece of it that stood for a while, from the second line on', async t => {
+    const r = await reader(t, browser);
+    for (let n = 1; n <= A.length; n++) { await r.place('e:1', A.slice(0, n)); await r.wait(100); }
+    await r.say(A); await r.wait(400);
+    await r.place('e:2', B.slice(0, 1)); await r.say(B.slice(0, 1));
+    assert.deepEqual(await r.asked(), [A]);
+    await r.wait(219); assert.deepEqual(await r.asked(), [A]);
+  });
   await t.test('lines skipped past are not asked for', async t => {
     const r = await reader(t, browser);
     for (const [i, text] of [A, B, C].entries()) { await r.place('e:' + i, text); await r.say(text); await r.wait(60); }
