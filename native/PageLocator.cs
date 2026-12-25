@@ -814,10 +814,12 @@ public sealed class PageLocator : IDisposable {
  // 2026-12-25: Windows without its Japanese OCR component (most installations outside Japan) placed no option and read no picture.
  static bool Reads { get { return TextDetect.Available && TextRead.Available; } }
  // One line the detector found, as black on white; null when it is not Japanese the reader is sure of.
+ // Letters on a picture as bright as they are (the option under the pointer on its lit plate) do not come apart in two shades: then the picture itself is read.
  static Row Printed(Bitmap image, Rectangle line) {
   if (line.Width < line.Height || line.Height < 8) return null; int air = Math.Max(1, line.Height / 10);
   var cut = Rectangle.Intersect(Rectangle.Inflate(line, air, air), new Rectangle(0, 0, image.Width, image.Height)); double sure; string text;
   using (var ink = Ink(image, cut)) using (var plain = ink.Clone(new Rectangle(InkEdge, InkEdge, cut.Width, cut.Height), ink.PixelFormat)) text = TextRead.Line(plain, out sure);
+  if (text == null || sure < 0.8) using (var own = image.Clone(cut, PixelFormat.Format24bppRgb)) text = TextRead.Line(own, out sure);
   if (text == null || sure < 0.8) return null; text = Tidy(text); return Japanese(text) ? new Row(text, line) : null;
  }
  static List<Row> PrintedRows(Bitmap image, List<Rectangle> lines) { var rows = new List<Row>(); foreach (var l in lines) { var r = Printed(image, l); if (r != null) rows.Add(r); } return rows; }
@@ -857,6 +859,40 @@ public sealed class PageLocator : IDisposable {
   for (int i = 0; i < a.Count; i++) { var o = Rectangle.Intersect(a[i], b[i]); if (o.Width * (long)o.Height * 2 < Math.Max(a[i].Width * (long)a[i].Height, b[i].Width * (long)b[i].Height)) return false; }
   return true;
  }
+ // The plates the options stand on, one to each box; null when they have none that is plain to see (letters on the bare picture, plates
+ // that are no rectangles). Over and under the letters the colour steps the same way along the whole option; the sides stand at one place
+ // for all of them. The translation then stays inside its option's plate instead of lying across the edge (the reader, item.row).
+ public static List<Rectangle> Plates(Bitmap image, List<Rectangle> boxes) {
+  int w = image.Width, h = image.Height; if (boxes.Count < 2) return null; byte[] px; int stride;
+  var data = image.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+  try { stride = data.Stride; px = new byte[stride * h]; System.Runtime.InteropServices.Marshal.Copy(data.Scan0, px, 0, px.Length); } finally { image.UnlockBits(data); }
+  Func<int, int, List<int>, bool> steps = (step, from, at) => { // from + each of at: the pixels compared with the ones two rows or columns on
+   var up = new int[3]; var down = new int[3];
+   foreach (int a in at) for (int c = 0; c < 3; c++) { int d = px[from + a + step + c] - px[from + a + c]; if (d >= 10) up[c]++; else if (d <= -10) down[c]++; }
+   for (int c = 0; c < 3; c++) if (Math.Max(up[c], down[c]) * 5 >= at.Count * 4) return true; return false;
+  };
+  var tops = new List<int>(); var ends = new List<int>(); int left = w, right = 0, low = int.MaxValue, high = 0;
+  foreach (var b in boxes) {
+   if (b.Left < 0 || b.Right > w || b.Height < 6 || b.Width < 1) return null;
+   var across = new List<int>(); for (int x = b.Left; x < b.Right; x++) across.Add(x * 3);
+   Func<int, bool> edge = y => y >= 0 && y + 2 < h && steps(stride * 2, y * stride, across);
+   Func<int, int, int> find = (start, way) => {
+    for (int k = 0; k < b.Height * 8 / 5; k++) { int y = start + way * k; if (!edge(y)) continue; int last = y; for (int j = 1; j < Math.Max(4, b.Height / 3); j++) if (edge(y + way * j)) last = y + way * j; return last + 1; }
+    return -1;
+   };
+   int top = find(b.Top + b.Height / 6, -1), end = find(b.Bottom - b.Height / 6, 1); if (top < 0 || end < 0 || end - top < b.Height) return null;
+   tops.Add(top); ends.Add(end); left = Math.Min(left, b.Left); right = Math.Max(right, b.Right); low = Math.Min(low, end - top); high = Math.Max(high, end - top);
+  }
+  if (high * 2 > low * 3) return null; var down1 = new List<int>();
+  for (int i = 0; i < tops.Count; i++) { if (i > 0 && tops[i] < ends[i - 1]) return null; for (int y = tops[i] + 4; y < ends[i] - 3; y++) down1.Add(y * stride); }
+  int l = left - 2, r = right; while (l >= 0 && !steps(6, l * 3, down1)) l--; while (r + 2 < w && !steps(6, r * 3, down1)) r++;
+  if (l < 0 || r + 2 >= w) return null; var plates = new List<Rectangle>(); for (int i = 0; i < tops.Count; i++) plates.Add(Rectangle.FromLTRB(l + 1, tops[i], r + 1, ends[i])); return plates;
+ }
+ // items: the options just placed ({ x0, y0, x1, y1 }) -> [x0, y0, x1, y1] of each one's plate, from the top down; none: empty
+ static int[][] PlatesOf(Bitmap image, List<object> items) {
+  var boxes = items.ConvertAll(o => { var t = o.GetType(); Func<string, int> v = n => (int)t.GetProperty(n).GetValue(o, null); return Rectangle.FromLTRB(v("x0"), v("y0"), v("x1"), v("y1")); });
+  boxes.Sort((a, b) => a.Top.CompareTo(b.Top)); var plates = Plates(image, boxes); return plates == null ? new int[0][] : plates.ConvertAll(p => new[] { p.Left, p.Top, p.Right, p.Bottom }).ToArray();
+ }
  // line: a line has just come up (its picture is what the next one is compared with); else the player waits on a page without one
  List<object> Look(Bitmap image, double bottom, bool line) {
   var items = new List<object>(); var lines = TextDetect.Lines(image); if (lines == null) return items;
@@ -874,7 +910,7 @@ public sealed class PageLocator : IDisposable {
     using (var image = new Bitmap(rect.Right, rect.Bottom, PixelFormat.Format24bppRgb)) {
      if (!GameCapture.ScheduledBlt(target, image)) return false;
      var items = Look(image, bottom, line); if (serial != ChoiceSerial || Disposed) throw new OperationCanceledException();
-     Emit(new { type = "hookChoiceBoxes", look = true, sw = image.Width, sh = image.Height, items = items.ToArray(), status = items.Count > 0 ? "found" : "miss" });
+     Emit(new { type = "hookChoiceBoxes", look = true, sw = image.Width, sh = image.Height, items = items.ToArray(), plates = PlatesOf(image, items), status = items.Count > 0 ? "found" : "miss" });
      return true;
     }
    },current:()=>!Disposed&&serial==ChoiceSerial,retryCurrent:true);}
@@ -928,7 +964,7 @@ public sealed class PageLocator : IDisposable {
    if (serial != ChoiceSerial || Disposed) return false;
    RECT rect; if (!GetClientRect(target, out rect) || rect.Right < 64 || rect.Bottom < 64 || rect.Right > 7680 || rect.Bottom > 4320) return false;
    int w = rect.Right, h = rect.Bottom;
-   List<Row> rows; List<Rectangle> lines;
+   List<Row> rows; List<Rectangle> lines; var items = new List<object>(); var missed = new List<string>(); int[][] plates;
    using (var image = new Bitmap(w, h, PixelFormat.Format24bppRgb)) {
     if (!GameCapture.ScheduledBlt(target, image)) return false;
     rows = OptionRows(image, options, out lines);
@@ -936,11 +972,11 @@ public sealed class PageLocator : IDisposable {
        layout; a band across the options reads them): when an option is not on the rows, the picture is read again in
        overlapping horizontal bands and the rows found there are added */
     if (Engine != null && serial == ChoiceSerial && Missing(rows, options)) rows = Merge(rows, ReadBands(image, w, h, serial));
+    ChoiceItems(rows, options, items, missed, loose, lines); plates = PlatesOf(image, items);
    }
-   var items = new List<object>(); var missed = new List<string>(); ChoiceItems(rows, options, items, missed, loose, lines);
    {
     var seen = new List<string>(); foreach (var r in rows) { if (seen.Count >= 24) break; seen.Add(r.Text.Length > 40 ? r.Text.Substring(0, 40) : r.Text); }
-    Emit(new { type = "hookChoiceBoxes", serial = serial, sw = w, sh = h, items = items.ToArray(), missed = missed.ToArray(), rows = seen.ToArray(), status = items.Count >= 2 ? "found" : "miss" });
+    Emit(new { type = "hookChoiceBoxes", serial = serial, sw = w, sh = h, items = items.ToArray(), plates = plates, missed = missed.ToArray(), rows = seen.ToArray(), status = items.Count >= 2 ? "found" : "miss" });
     return true;
    }
   }

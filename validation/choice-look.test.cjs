@@ -35,6 +35,27 @@ test('选项出来时那一句还留在框里：停在这一句上就看一次�
  Look.later(g.hook,false);g.tick(1300);assert.deepEqual(g.asked.map(a=>a.line),[true,false]);g.see([]);assert.equal(shown(g),null);
 });
 
+test('点了选项：注音和译文跟着这一下就收走，不留在下一个画面上；其实没点中，再看一次又回来',t=>{
+ const g=rig(t);g.say(1,'お誕生っすか？　お戻りっすか？');Look.later(g.hook,true);g.tick(1600);g.see(TWO);assert.equal(shown(g).length,2);
+ Look.later(g.hook,false);assert.equal(shown(g),null);
+ g.tick(1300);g.see(TWO);assert.equal(shown(g).length,2);
+});
+
+test('快进到选项：游戏已经清掉的那一句不再送给阅读器，不会盖在选项上；还在页面上的照送',t=>{
+ for(const cleared of [true,false]){
+  const g=rig(t),said=[];g.place.hidden=l=>g.hook.placedHidden(l.text,l);g.hook.deliverSource=(text,origin)=>said.push([text,origin]);
+  g.say(1,'それは、とある夜のことだった。');g.tick(50);if(cleared)g.clear(1);g.tick(500);g.tick(400);
+  assert.deepEqual([...new Set(said.filter(s=>s[1]==='placement').map(s=>s[0]))],cleared?[]:['それは、とある夜のことだった。']);t.mock.timers.reset();
+ }
+});
+
+test('选项的底板跟着选项一起报给阅读器，译文就排在底板里；有一个选项不在底板上就都不报；校准过的游戏照旧',t=>{
+ const plates=[[377,187,902,248],[377,267,902,328]],rows=(g,items,p)=>{g.hook.choiceBoxes({type:'hookChoiceBoxes',look:true,sw:1280,sh:720,items,plates:p,status:'found'});return g.hook.state.hookChoices.items.map(i=>i.row);};
+ const g=rig(t);g.say(1,'お誕生っすか？　お戻りっすか？');
+ assert.deepEqual(rows(g,TWO,plates),plates);g.hook.clearChoices('test');assert.deepEqual(rows(g,TWO,plates.slice(0,1)),[undefined,undefined]);
+ const m={items:TWO,plates};assert.equal(Look.plates({profile:{engine:'bgi'}},m),m);
+});
+
 test('快进中不看；引擎自己会报选项的游戏不看；没开这一层的游戏不看',t=>{
  const g=rig(t);g.say(1,'それは、とある夜のことだった。');
  g.hook.skipKey=true;Look.later(g.hook,true);g.tick(1600);assert.equal(g.asked.length,0);g.hook.skipKey=false;
@@ -70,6 +91,14 @@ test('画面上哪几行是选项：竖排的两个、并排的两个；段落�
 test('剧本里的四个选项有两个没读对：按顺序落在剩下的那两行上；画面上行数不够时只画读出来的，两个选项不会叠在同一行',win,t=>{
  const b=build(t),out=Object.fromEntries(b.run(b.make('ChoiceLookReplay','known.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]),'--known').filter(Boolean).map(l=>[l.split(' ')[0],l.split(' ')[1].split(',')]));
  assert.deepEqual(out,{four:['体育館へ@295','屋上へ@490','自分の教室へ@201','高島の教室へ@393'],three:['自分の教室へ@157']});
+});
+
+test('选项的底板：两块底板的边都找得到，直接写在画面上的字没有底板',win,t=>{
+ const b=build(t),exe=b.make('ChoiceLookReplay','plates.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]);b.run(exe,'--draw',b.work);
+ const plates=boxes=>b.run(exe,'--plates',path.join(b.work,'menu.png'),boxes).find(l=>l.startsWith('PLATES ')).slice(7);
+ const got=plates('480,204,252,30;480,284,252,30').split(';').map(p=>p.split(',').map(Number)),want=[[370,190,910,246],[370,270,910,326]];
+ assert.equal(got.length,2);got.forEach((p,i)=>p.forEach((v,k)=>assert.ok(Math.abs(v-want[i][k])<=2,JSON.stringify(got))));
+ assert.equal(plates('560,694,60,15;670,694,60,15'),'none');
 });
 
 /* the models are not in the repository: MEGULIT_TEXT_MODELS is a folder with both, as tools/package-text-detect.ps1 fetches them */
