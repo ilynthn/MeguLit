@@ -3,7 +3,7 @@
 // from then on only pastes it on the screen it composes in memory. Blanking the TextOut (MeguLitGdiHide.h) would leave a hole in the kept
 // picture for good, so nothing is done there. Known by what the game does, never by its name or engine:
 //   1. while it still rasterises, every caller up the stack that was handed the character is noted (Sites);
-//   2. characters come up again without a TextOut (MeguLitGdiHide CameAgain) in a game nobody calibrated (MayWatch): those callers are watched (Gate). The one that changes a DIB of
+//   2. characters come up again without a TextOut (MeguLitGdiHide CameAgain), in a game MeguLit asks it for (glyphs=1): those callers are watched (Gate). The one that changes a DIB of
 //      the game without a TextOut inside is the paste; where it was changed says which arguments are the place (Solve);
 //   3. the pastes that follow the text of the stream being read are the dialogue. The paste runs as ever, then what it changed is taken off
 //      the DIB again (Sheet). The kept pictures are never touched, names, options and menus stay the game's. A
@@ -101,20 +101,18 @@ static std::vector<Where> Dibs(const DWORD *a) {
 }
 
 // ---- 2. the callers watched until one is the paste
-struct Dot { DWORD at, old, now; };
-struct Sample { DWORD a[Args]; RECT ink; wchar_t c[Args][Kinds]; bool fresh; size_t line; std::vector<Dot> dots; }; // c: what each argument is as a character of the text; 0: none. fresh: rasterised in this call, which proves nothing
+struct Sample { DWORD a[Args]; RECT ink; wchar_t c[Args][Kinds]; }; // c: what each argument is as a character of the text; 0: none
 struct Gate { DWORD at; int arg, kind; std::vector<Where> dibs; size_t dib; std::vector<Sample> samples; int calls; };
 static Gate Gated[Gates]; static int Count = 0; static Gate *volatile Paste = nullptr;
-static struct { int x, y, size; bool flip; } Place; static size_t LineNo = 0;
+static struct { int x, y, size; bool flip; } Place;
 static bool Solve(Gate *g, int height) {
-  std::vector<const Sample *> known; for (const Sample &s : g->samples) if (!s.fresh) known.push_back(&s);
-  size_t most = 0; for (int i = 0; i < Args; i++) for (int k = 0; k < Kinds; k++) { size_t n = 0; for (const Sample *s : known) n += s->c[i][k] != 0; if (n > most) { most = n; g->arg = i; g->kind = k; } }
-  if (most < 6 || most * 10 < known.size() * 6) return false;
-  std::vector<const Sample *> all; std::vector<wchar_t> chars;
-  for (const Sample *s : known) if (const wchar_t c = s->c[g->arg][g->kind]) { all.push_back(s); if (std::find(chars.begin(), chars.end(), c) == chars.end()) chars.push_back(c); }
+  size_t most = 0; for (int i = 0; i < Args; i++) for (int k = 0; k < Kinds; k++) { size_t n = 0; for (const Sample &s : g->samples) n += s.c[i][k] != 0; if (n > most) { most = n; g->arg = i; g->kind = k; } }
+  if (most < 6 || most * 10 < g->samples.size() * 6) return false;
+  std::vector<Sample> all; std::vector<wchar_t> chars;
+  for (const Sample &s : g->samples) if (const wchar_t c = s.c[g->arg][g->kind]) { all.push_back(s); if (std::find(chars.begin(), chars.end(), c) == chars.end()) chars.push_back(c); }
   if (chars.size() < 4) return false;
   auto fits = [&](int i, auto edge, int *kinds) {
-    std::vector<DWORD> v; for (const Sample *p : all) { const Sample &s = *p; const long d = edge(s) - (long)s.a[i]; if (d < -8 || d > 64) return false; if (std::find(v.begin(), v.end(), s.a[i]) == v.end()) v.push_back(s.a[i]); }
+    std::vector<DWORD> v; for (const Sample &s : all) { const long d = edge(s) - (long)s.a[i]; if (d < -8 || d > 64) return false; if (std::find(v.begin(), v.end(), s.a[i]) == v.end()) v.push_back(s.a[i]); }
     *kinds = (int)v.size(); return true;
   };
   for (int flip = 0; flip < 2; flip++) for (int x = 0; x < Args; x++) {
@@ -122,7 +120,7 @@ static bool Solve(Gate *g, int height) {
     auto top = [&](const Sample &s) { return flip ? height - s.ink.bottom : s.ink.top; };
     int y = -1, best = 0; for (int i = 0; i < Args; i++) if (i != x && fits(i, top, &n) && n + (i == x + 1) > best) { best = n + (i == x + 1); y = i; }
     if (y < 0) continue;
-    long size = 0; for (const Sample *s : all) size = (std::max)({size, s->ink.right - (long)s->a[x], top(*s) + (s->ink.bottom - s->ink.top) - (long)s->a[y]});
+    long size = 0; for (const Sample &s : all) size = (std::max)({size, s.ink.right - (long)s.a[x], top(s) + (s.ink.bottom - s.ink.top) - (long)s.a[y]});
     if (size < 8 || size > 128) continue;
     Place = {x, y, (int)size, flip != 0}; return true;
   }
@@ -130,6 +128,7 @@ static bool Solve(Gate *g, int height) {
 }
 
 // ---- 3. the dialogue on the DIB: what every paste changed, taken off and put back as often as the player wants
+struct Dot { DWORD at, old, now; };
 struct Sheet {
   Dib on = {}; std::vector<Dot> dots, tips; bool off = false; // off: taken off; tips: one full pixel of each character
   // A pixel of the ground under a character with the last bit of its blue turned: nobody sees it, and it is gone when the game paints the
@@ -160,7 +159,7 @@ static bool Stands(const Sheet &s) { __try { return s.stands(); } __except (EXCE
 static void Silent(const char *) {} // the text comes from the game's own stream
 static Sheet Paper; static BodyPage::Page Page(Name, Silent); static std::vector<BodyPage::Glyph> Cells; static size_t Away = 0; // ticks without the page
 static std::wstring Want; static size_t Next = 0; static DWORD FedAt = 0, PastedAt = 0; static bool Whole = false; static ThreadParam Tp{};
-static volatile LONG Hide = 0; static bool New = false; static DWORD Thread = 0; static bool Late = false; // Late: the line the paste was found in was not watched from its first character; it stays the game's
+static volatile LONG Hide = 0; static bool New = false; static DWORD Thread = 0; static bool Late = false; // Late: the paste was found in the middle of a line. It stays the game's to its end: the reader has no place for it yet, and taken off it was on nobody's screen for up to 1.8 s
 
 // The backlog comes through the same text and the same paste. What tells it from dialogue: a line that was read already, drawn again within one
 // go, at another place than it had then (an engine's page that comes back stands where it stood). Such a page is the game's: all of it is put
@@ -190,7 +189,7 @@ static bool Again(DWORD now) {
 // the stream the reader follows, a character or a sentence at a time, before the game draws it
 static bool Follows(const ThreadParam &tp) { return Paste && Tp == tp; }
 static void Line(const ThreadParam &tp, const std::wstring &text) {
-  Held lock; const DWORD now = GetTickCount(); if (!(Tp == tp) || now - FedAt > 400 || Next >= Want.size()) { if (now - FedAt > 400) { Remember(); Late = Loose = false; Burst = Cells.size(); LineNo++; } Want.clear(); Next = 0; }
+  Held lock; const DWORD now = GetTickCount(); if (!(Tp == tp) || now - FedAt > 400 || Next >= Want.size()) { if (now - FedAt > 400) { Remember(); Late = Loose = false; Burst = Cells.size(); } Want.clear(); Next = 0; }
   Tp = tp; FedAt = now; Whole = text.size() > 1; Want += text; if (Want.size() > 2048) { Want.erase(0, Want.size() - 2048); Next = 0; }
 }
 // the paste draws the next character of the text; a few the game shows otherwise (a reading, a mark) are passed over
@@ -224,10 +223,6 @@ template <class F> static void Changed(const Call &k, F f) {
     for (int x = 0; x < n; x += k.on.unit) if (memcmp(a + x, b + x, k.on.unit)) { DWORD was = 0, is = 0; memcpy(&was, a + x, k.on.unit); memcpy(&is, b + x, k.on.unit); f(k.part.left + x / k.on.unit, y, was, is); }
   }
 }
-static bool Add(wchar_t c, long x, long y) {
-  char u[8]; const int n = WideCharToMultiByte(CP_UTF8, 0, &c, 1, u, sizeof u, nullptr, nullptr); if (n <= 0) return false;
-  Cells.push_back({{x, y, c < 0x100 ? Place.size / 2 : Place.size, std::string(u, n)}, Place.size, 0xffffff}); Said += Fold(c); return true;
-}
 static bool Enter(int index, DWORD *slot, DWORD self) {
   Gate &g = Gated[index]; Held lock; if (Closed || (Paste && Paste != &g)) return false;
   if (!Thread) Thread = GetCurrentThreadId(); if (Thread != GetCurrentThreadId()) return false;
@@ -235,7 +230,7 @@ static bool Enter(int index, DWORD *slot, DWORD self) {
   if (Calls.size() >= Nested) return false;
   Call k = {slot, slot[0], &g}; memcpy(k.a, slot + 1, Args * 4); k.a[Args] = self; k.outs = Outs; k.cell = -1;
   if (!Paste) {
-    if (g.samples.size() >= 160 || g.calls > 400) return false; g.calls++;
+    if (g.samples.size() >= 64 || g.calls > 400) return false; g.calls++;
     bool any = false; for (int i = 0; i < Args; i++) for (int d = 0; d < Kinds; d++) { const wchar_t c = Read(k.a[i], d); any |= (k.what.c[i][d] = c && !Blank(c) && Want.find(c) != std::wstring::npos ? c : 0) != 0; }
     if (!any) return false;
     if (g.dibs.empty()) g.dibs = Dibs(k.a);
@@ -253,7 +248,8 @@ static bool Enter(int index, DWORD *slot, DWORD self) {
       const bool over = std::any_of(Cells.begin(), Cells.end(), [&](const BodyPage::Glyph &g) { return near_(g, size * 3 / 5); });
       if (!Cells.empty() && (over || Paper.on.bits != k.on.bits || (now - PastedAt > 100 && !Stands(Paper)))) Clear();
       if (Cells.size() >= 1500) { Next = was; return false; }
-      if (!Add(as, x, y)) return false; k.cell = (int)Cells.size() - 1;
+      char u[8]; const int n = WideCharToMultiByte(CP_UTF8, 0, &as, 1, u, sizeof u, nullptr, nullptr); if (n <= 0) return false;
+      Cells.push_back({{x, y, as < 0x100 ? size / 2 : size, std::string(u, n)}, size, 0xffffff}); k.cell = (int)Cells.size() - 1; Said += Fold(as);
     } else return false;
     Paper.on = k.on; PastedAt = now; Paper.show();
     if (k.cell == (int)Cells.size() - 1 && Again(now)) { Clear(); Loose = true; if (!Over) Msg::Log("ToMe_DRAWRUN engine=%s window=0", Name); Over = true; return false; }
@@ -264,47 +260,29 @@ static bool Enter(int index, DWORD *slot, DWORD self) {
   }
   Calls.push_back(std::move(k)); return true;
 }
-// a thin letter has no pixel of the full colour: it is the colour of the one before it
-static bool Alike(DWORD a, DWORD b) { for (int i = 0; i < 24; i += 8) if (std::abs((long)(a >> i & 255) - (long)(b >> i & 255)) > 16) return false; return true; }
-static void Dots(const Call &k, std::vector<Dot> *to) { Changed(k, [&](long x, long y, DWORD was, DWORD is) { to->push_back({(DWORD)(y * k.on.pitch + x * k.on.unit), was, is}); }); }
-// what one paste changed belongs to this cell of the page
-static void Take(const std::vector<Dot> &dots, int cell) {
-  const int unit = Paper.on.unit; const size_t from = Paper.dots.size(); long best = 0; Dot tip = {}; const bool first = cell == (int)Paper.tips.size();
-  for (const Dot &d : dots) {
-    Paper.dots.push_back(d);
-    long far_ = 0; for (int b = 0; b < unit * 8; b += 8) far_ += std::abs((long)((d.old >> b) & 255) - (long)((d.now >> b) & 255)); if (far_ > best) { best = far_; tip = d; }
-  }
-  if (!best) return;
-  if (first) { Paper.tips.push_back(tip); Paper.mark(from); } else if (cell >= 0 && cell < (int)Paper.tips.size()) Paper.tips[cell] = tip;
-  if (unit >= 3 && cell >= 0) Cells[cell].rgb = cell && Alike(tip.now, Cells[cell - 1].rgb) ? Cells[cell - 1].rgb : tip.now & 0xffffff;
-}
-// the line the paste was found in, when it was watched from its first character on: what was pasted of it is taken over, so this line is the first
-// one hidden, not the next
-static bool Replay(const Gate &g, const Dib &on, DWORD now) {
-  size_t first = 0; while (first < Want.size() && Blank(Want[first])) first++;
-  Next = 0; Paper.on = on; bool any = false;
-  for (const Sample &s : g.samples) {
-    const wchar_t c = s.c[g.arg][g.kind]; if (s.line != LineNo || !c) continue;
-    const long x = (long)s.a[Place.x], y = (long)s.a[Place.y], slack = (std::max)(2l, (long)Place.size / 3); wchar_t as = 0;
-    const bool again = any && Fold(Want[Next - 1]) == Fold(c) && std::labs(Cells.back().at.x - x) <= slack && std::labs(Cells.back().at.y - y) <= slack;
-    if (again) { Cells.back().at.x = x; Cells.back().at.y = y; }
-    else if ((!any && (first >= Want.size() || Fold(Want[first]) != Fold(c))) || !Expected(c, &as) || !Add(as, x, y)) { Clear(); return false; }
-    any = true; Take(s.dots, (int)Cells.size() - 1);
-  }
-  if (any) { Burst = 0; BurstAt = PastedAt = now; New = true; }
-  return any;
-}
+static void Failed(const char *why);
 static void Learn(const Call &k) {
   Gate &g = *k.gate; Sample s = k.what; memcpy(s.a, k.a, sizeof s.a); s.ink = {LONG_MAX, LONG_MAX, -1, -1};
   Changed(k, [&](long x, long y, DWORD, DWORD) { s.ink = {(std::min)(s.ink.left, x), (std::min)(s.ink.top, y), (std::max)(s.ink.right, x + 1), (std::max)(s.ink.bottom, y + 1)}; });
   if (s.ink.right < 0) { g.dib++; return; }
-  if (s.ink.right - s.ink.left > 128 || s.ink.bottom - s.ink.top > 128) return;
-  s.fresh = k.outs != Outs; s.line = LineNo; Dots(k, &s.dots); g.samples.push_back(std::move(s)); if (g.samples.back().fresh || !Solve(&g, k.on.h)) return;
-  Paste = &g; Late = false; Late = !Replay(g, k.on, GetTickCount()); for (Sample &x : g.samples) x.dots = {}; Msg::Log("ToMe_DRAWRUN engine=%s body on: paste %x canvas %dx%dx%d x=%d y=%d size=%d from=%s", Name, g.at, k.on.w, k.on.h, k.on.unit * 8, Place.x, Place.y, Place.size, Late ? "next" : "this");
+  if (k.outs != Outs || s.ink.right - s.ink.left > 128 || s.ink.bottom - s.ink.top > 128) return; // rasterised in this call
+  g.samples.push_back(s); if (!Solve(&g, k.on.h)) return;
+  if (!EngineBody::Take(Name)) { Failed("another layer has the dialogue"); return; }
+  Paste = &g; Late = true; Msg::Log("ToMe_DRAWRUN engine=%s body on: paste %x canvas %dx%dx%d x=%d y=%d size=%d", Name, g.at, k.on.w, k.on.h, k.on.unit * 8, Place.x, Place.y, Place.size);
 }
+// a thin letter has no pixel of the full colour: it is the colour of the one before it
+static bool Alike(DWORD a, DWORD b) { for (int i = 0; i < 24; i += 8) if (std::abs((long)(a >> i & 255) - (long)(b >> i & 255)) > 16) return false; return true; }
 static void Leave(Call &k) {
   if (k.learn) { if (!Paste) Learn(k); return; }
-  std::vector<Dot> dots; Dots(k, &dots); Take(dots, k.cell);
+  const size_t from = Paper.dots.size(); long best = 0; Dot tip = {}; const bool first = k.cell == (int)Paper.tips.size();
+  Changed(k, [&](long x, long y, DWORD was, DWORD is) {
+    const Dot d = {(DWORD)(y * k.on.pitch + x * k.on.unit), was, is}; Paper.dots.push_back(d);
+    long far_ = 0; for (int b = 0; b < k.on.unit * 8; b += 8) far_ += std::abs((long)((was >> b) & 255) - (long)((is >> b) & 255)); if (far_ > best) { best = far_; tip = d; }
+  });
+  if (best) {
+    if (first) { Paper.tips.push_back(tip); Paper.mark(from); } else if (k.cell >= 0 && k.cell < (int)Paper.tips.size()) Paper.tips[k.cell] = tip;
+    if (k.on.unit >= 3 && k.cell >= 0) Cells[k.cell].rgb = k.cell && Alike(tip.now, Cells[k.cell - 1].rgb) ? Cells[k.cell - 1].rgb : tip.now & 0xffffff;
+  }
   if (Hide) Paper.hide();
   New = true; // said by the next Tick: its outline may come before the letter itself, in another colour
 }
@@ -387,16 +365,17 @@ static void Install() {
   Msg::Log("ToMe_DRAWRUN engine=%s watch: %d of %d callers", Name, Count, (int)Sites.size());
   if (!Count) { Held lock; Learns = false; Sites.clear(); } // nobody was handed the character often enough yet
 }
-// The one way to a hook in the game: MeguLit said that nobody calibrated it (native/HookBridge.cs SyncGdiWatch), and it shows characters again
-// without rasterising them. Not told, or told no more before the paste was found (a diff came in): the functions are the game's alone
-static void Look() {
-  const bool may = MeguLitGdiHide::MayWatch(); static bool open = true;
+// The one way to a hook in the game: MeguLit asks for it (EngineBody::GlyphWatch, as for GdiGlyphBody.h), and the game shows characters again without
+// rasterising them. Not asked, or no more before the paste was found (a diff came in): the functions are the game's alone. line: the control file's first
+static void Look(const std::string &line) {
+  static bool open = true; const bool may = EngineBody::GlyphWatch(line);
   if (Paste || Closed) return;
   if (Learns) { if (may != open) { open = may; for (int i = 0; i < Count; i++) open ? MH_EnableHook((void *)(uintptr_t)Gated[i].at) : MH_DisableHook((void *)(uintptr_t)Gated[i].at); } return; }
   if (!may || EngineBody::ReadySaid) return; // an engine whose own layer has the text needs none of this
   bool again = Repeated != 0; if (!again) { AcquireSRWLockShared(&MeguLitGdiHide::Lock); again = MeguLitGdiHide::CameAgain(GetTickCount()); ReleaseSRWLockShared(&MeguLitGdiHide::Lock); }
-  if (again) Install();
+  if (again) { open = true; Install(); }
 }
+static void Asked() { unsigned char raw[512]; const size_t n = host_connected ? EngineBody::File(raw, sizeof raw) : 0; Look(EngineBody::FirstLine(raw, n)); }
 static void Rest() { for (int i = 0; i < Count; i++) if (&Gated[i] != Paste) MH_DisableHook((void *)(uintptr_t)Gated[i].at); } // the others are the game's alone again
 // ---- 4. the hide goes on or off while a page stands: between two messages of the game
 static void Flip() { __try { if (Paper.off && !Hide) Paper.show(); else if (!Paper.off && Hide) Paper.hide(); } __except (EXCEPTION_EXECUTE_HANDLER) { Failed("canvas gone"); } }
@@ -419,8 +398,9 @@ static volatile LONG Named = 0;
 static DWORD WINAPI Watch(void *) {
   DWORD looked = 0; bool asked = false;
   for (;; Sleep(Paste ? 15 : 100)) {
-    if (Closed) { if (Paper.off && !Cells.empty()) { __try { Turn(); } __except (EXCEPTION_EXECUTE_HANDLER) {} } return 0; }
-    Look();
+    if (!Paste && !Closed && EngineBody::Others(Name)) Failed("another layer has the dialogue");
+    if (Closed) { if (!Paste) Rest(); if (Paper.off && !Cells.empty()) { __try { Turn(); } __except (EXCEPTION_EXECUTE_HANDLER) {} } return 0; }
+    if (!Paste) Asked();
 #ifdef DIRECT_MOUSE_HOOK
     if (Hide) DirectMouse::Arm(); // games of these years read the mouse through DirectInput: a click on a word turned the page as well
 #endif

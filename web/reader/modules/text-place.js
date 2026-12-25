@@ -1192,10 +1192,11 @@
      box that takes 28. A row that ends in a punctuation mark was most likely ended by the script, well before the box's edge (13
      characters of an AliceSoft box that takes 38): it says nothing about the box */
   const ROW_ENDS = /[\p{P}\s～〜♪♥☆]/u;
-  let wrapped = null;
+  let widest = null, wrapped = null;
   function wrapWidth(cells, chars, x0, size) {
     if (!profileOn('page.engineRowsFit')) return 0;
     if (wrapped && (Math.abs(wrapped.x0 - x0) > size * 1.5 || Math.abs(wrapped.size - size) > size * .06)) wrapped = null;
+    if (widest && (Math.abs(widest.x0 - x0) > size * 1.5 || Math.abs(widest.size - size) > size * .06)) widest = null;
     const last = Math.max(...cells.filter(Boolean).map(r => r[1])), ends = [];
     cells.forEach((r, i) => {
       if (!r || r[1] >= last - size * .6) return;
@@ -1204,7 +1205,9 @@
     });
     const broken = ends.filter(e => !ROW_ENDS.test(e.c || ''));
     if (broken.length) { const width = Math.max(...broken.map(({ r }) => r[0] + r[2])) - x0 + size / 2; if (width >= size * 12 && !(wrapped?.width >= width)) wrapped = { x0, size, width }; }
-    return wrapped?.width || 0;
+    const reach = Math.max(...cells.filter(Boolean).map(r => r[0] + r[2])) - x0; if (!(widest?.width >= reach)) widest = { x0, size, width: reach };
+    /* Where the script breaks every row itself, how wide the box is nobody knows: as wide as its rows have been, or as an ordinary short row. */
+    return wrapped?.width || (profileOn('page.rowsAsTyped') ? Math.max(widest.width, size * 20) : 0);
   }
   /* page.oldLineRuby: a line that left the reader before its readings came (the game's next paragraph follows at once) has none on its
      kept copy. They are asked for once for each copy on the page and kept the moment they are there: the readings of the reader's own

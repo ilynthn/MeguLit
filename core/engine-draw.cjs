@@ -109,6 +109,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...sourceHide(Profiles.get(profile,'draw.sourceHide',0)),/* SiglusEngine / RealLive: the engine leaves a role's glyphs undrawn (docs/engine-siglus-embed.md) */
  ...(profile?.draw?.engineBody==='waits'?{engineBodyWaits:true}:{}),/* the hide stands aside for the skip key: the file says body=0 */
  ...(require('./engine-body.cjs').asked(profile)?{engineBody:true,...(profile.engine==='mages'&&profile.draw.unread?{unread:profile.draw.unread}:{})}:{}),
+ ...(Profiles.get(profile,'draw.glyphWatch',false)===true?{glyphWatch:true}:{}),/* the native side changes nothing in the program before it reads this (GdiGlyphBody.h) */
  ...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null))),
  ...(profile?.engine==='yuzu'&&Profiles.get(profile,'source.yuzuUnitySetters',false)===true?{yuzuUnity:true}:{}),
  ...yuzuMethods(profile?.engine==='yuzu'?Profiles.get(profile,'draw.yuzuGuestMethods',[]):[]),
@@ -166,6 +167,7 @@ function krkrControlText(cfg){
   +(cfg.realliveLogHide===true?' realliveLogHide=1':'')
   +(cfg.sourceHide>0?' srcHide='+cfg.sourceHide:'')
   +(cfg.engineBody===true&&cfg.sourceHide&1?' body=1'+(cfg.unread?' unread='+cfg.unread:''):cfg.engineBodyWaits===true?' body=0':'')
+  +(cfg.glyphWatch===true?' glyphs=1':'')
  ];
  if(cfg.table)lines.push(cfg.table);
  if(cfg.clear)lines.push('#clearline');
@@ -295,7 +297,7 @@ class EngineDraw{
   ||this.cfg.krkrLinkHide===true||this.cfg.lineWithoutWait===true
   ||this.cfg.backlogSignal===true
   ||this.cfg.embedAll===true||RENPY_ROLES.some(k=>this.cfg[k]===true)
-  ||this.cfg.realliveBacklog===true||this.cfg.sourceHide>0||this.cfg.engineBodyWaits===true
+  ||this.cfg.realliveBacklog===true||this.cfg.sourceHide>0||this.cfg.engineBodyWaits===true||this.cfg.glyphWatch===true
   /* Nitroplus: once hidden in this process, the rows keep coming with the hide off, so a page read past is known to be gone (core/nitroplus-draw.cjs) */
   ||this.hidOnce===true&&/^#table nitroplus /.test(this.cfg.table||'')
   ||(this.cfg.layerRoles||[]).length>0

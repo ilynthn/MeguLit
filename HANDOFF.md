@@ -55,7 +55,7 @@
 | 魚魚棟 · Claude | 没有种子的 LiveMaker、Wolf RPG 和直接用 DxLib 画字的游戏原位显示：位置和隐藏取自逐字贴图那一步 | — | t3/uncalibrated-wolf-livemaker | 12-23 | 草稿 PR #2709，原生自测已过，等云端样本 |
 | 魚魚棟 · Claude | 没有种子的 Ren'Py、Artemis、RGSS 和通用 Unity 游戏原位显示：位置取自文字对象 | — | t3/uncalibrated-script-runtimes | 12-23 | 草稿 PR #2694，实测中 |
 | 魚魚棟 · Claude | 整页文字的译文摆放：日文留在原位原大小，译文放不下时按自适应开关缩小或原位滚动（#2688 撤出的那一项重做） | — | t3/page-translation-fit | 12-23 | 已合并 PR #2701 |
-| 魚魚棟 · Claude | 云端 Windows 并行实测：手动触发，一台机器测一部作品，出截图和结论汇总 | — | t3/cloud-windows-matrix | 12-23 | 已合并 PR #2699；一半样本在云端机器上起不来（日文区域、运行库、下载页），另开一个 PR 修 |
+| 魚魚棟 · Claude | 云端 Windows 并行实测：手动触发，一台机器测一部作品，出截图和结论汇总 | — | t3/cloud-windows-matrix | 12-23 | 已合并 PR #2699 #2785 |
 | 魚魚棟 · Claude | 浏览器会话接管文件的完成事件偶发等不到（CI 上 site-browser 用例连续失败），查根因 | — | t3/site-browser-ci-flake | 12-23 | 已合并 PR #2697 |
 | 魚魚棟 · Claude | CI：草稿 PR 不占 macOS 机器，等合并的 PR 才排得到；三处机器忙时偶发失败的浏览器测试 | — | t3/flaky-tests-1223 | 12-23 | 已合并 PR #2717 |
 | 魚魚棟 · Claude | README 重做、换成现在的界面图，官网补上空着的配图 | — | t3/readme-site-1223、t3/ui-fix-1223 | 12-23 | 已合并 PR #2700、#2713，官网已更新 |

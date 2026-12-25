@@ -74,7 +74,7 @@ namespace MeguLitGdiHide
 #pragma pack(push, 4)
   struct WatchMode
   {
-    DWORD magic, version, mode, kept; // kept: KeptGlyphs.h may look for the paste (a game nobody calibrated); 0 = not said
+    DWORD magic, version, mode;
   };
 #pragma pack(pop)
   inline volatile const WatchMode *ModeView = nullptr;
@@ -101,7 +101,6 @@ namespace MeguLitGdiHide
     }
     return ModeView->magic == 0x5747474D && ModeView->version == 1 ? ModeView->mode : Free;
   }
-  inline bool MayWatch() { return Mode() != Free && ModeView && ModeView->kept == 1; }
   // which characters the game drew one by one, and whether those an earlier line had were drawn again for a later one (Lock held)
   inline std::map<wchar_t, DWORD> DrawnAt;
   inline std::set<wchar_t> Known;

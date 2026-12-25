@@ -62,6 +62,7 @@
   - Luca System：[engine-luca-embed.md](engine-luca-embed.md) 64 位，每帧重画的行，消息窗里最后画的那段是正文，跳过不画
   - 不分引擎，字只画一次、存成字图反复贴的老游戏：[engine-kept-glyphs-embed.md](engine-kept-glyphs-embed.md) 从画字函数往上找到贴字的那一步，贴完把当前句的点从画布上取下来，字图不碰
   - Silky's（Unicode 剧本）：[engine-silky-embed.md](engine-silky-embed.md) 图片字库、只画一次，正文逐字跳过，关隐藏时补画
+  - 认不出引擎、逐字向 GDI 要字形：[engine-gdi-glyph.md](engine-gdi-glyph.md) 从调用者手里找笔的位置，拿字形对画面定偏移
   - NScripter：[engine-nscripter-embed.md](engine-nscripter-embed.md) 逐构建读码表（正文显示例程、选项、回想在哪）
   - CatSystem2：[engine-catsystem2-embed.md](engine-catsystem2-embed.md) **[权威]** 内嵌读码表：逐版本的剧本文字拷贝点、逐字合成点，正文、名字、选项现在各在哪一层
   - AdvHD / WillPlus：[engine-advhd-embed.md](engine-advhd-embed.md) **[权威]** 内嵌读码表：各代的文本入口，AdvHD 1.3 字形缓存之上的整串输入点（静态）；旧版输入诊断见 [re-advhd-input.md](re-advhd-input.md)

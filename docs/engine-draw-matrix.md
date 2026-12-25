@@ -52,6 +52,7 @@ AdvHD、CMVS 与 FVP 输入诊断分别使用独立、默认 false 的 `draw.adv
 | Unity IL2CPP（魔法少女ノ魔女裁判、海沙风云） | Il2cppDraw.h（LunaHook Unity 引擎里看文字 setter，自己不建钩子） | 已进 main，默认不观察 |
 | WHITE ALBUM2、ダンガンロンパ 1 / 2 / V3、みにくいモジカの子 | 无 | 没做：静态做不出，实机采集方案见 engine-draw-native.md |
 | Silky's（Unicode 剧本） | `SilkyBody.h` | 未校准也能原位：正文逐字跳过、报位置（[engine-silky-embed.md](engine-silky-embed.md)） |
+| 认不出的引擎（逐字 GetGlyphOutline） | `GdiGlyphBody.h` | 逐字打出的正文：第一段两行字之后原位（[engine-gdi-glyph.md](engine-gdi-glyph.md)） |
 | 更早的 Silky's、LiveMaker、System4、Escu:de、Kaguya 等 | 无 | 没做：本机没有样本 |
 
 AdvHD 的本机样本已静态确认缓存命中会绕过旧 GetGlyphOutline 点，新输入诊断在缓存判断之前，尚未游戏实测，见 [AdvHD 诊断交付](re-advhd-input.md)。其余 GetGlyphOutline 类签名和 NScripter 字形小图仍需确认缓存覆盖，见 engine-draw-native.md「注意：字形缓存」

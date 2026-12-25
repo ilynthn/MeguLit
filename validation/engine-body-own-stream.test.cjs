@@ -7,7 +7,9 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),B=require('../core/engine-body.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
 const {live,throughBridge}=require('./helpers/engine-body-live.cjs');
-const ENGINES=['wolf','livemaker','dxlib','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp','malie','nexas'];
+const ENGINES=['wolf','livemaker','dxlib','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp','gdi','malie','nexas'];
+/* gdi：没人认得的引擎，引擎侧找到正文的位置以后才说出这个名字，那时它的文本流已经在了；控制行多带 glyphs=1，别的引擎的那层不会跟着动手 */
+const LATE=new Set(['gdi']);
 const row=(n,x,y)=>Array.from({length:n},(_,i)=>`${x+i*24},${y},24`).join(';');
 const body=(e,m,at,n,x,y,text)=>`ToMe_DRAWRUN engine=${e} body=${m} at=${at} canvas=640,480 size=24 color=ffffffff pen=${row(n,x,y)} text=${text}`;
 const unseeded=(engine,ready)=>Profiles.profileFor({engine,exe:'game.exe',...(ready&&{layoutReady:engine})});
@@ -17,11 +19,11 @@ for(const engine of ENGINES){
  test(`${engine}：没有种子的游戏只要求藏正文并上报位置，选项、名字、历史的开关都不动`,()=>{
   const p=unseeded(engine);
   assert.match(p.layers,/engine-uncalibrated/);
-  assert.equal(ED.krkrControlText(ED.settings(p)).split('\r\n')[0],'#cfg roles=0 embed=0 zh=1 srcHide=1 body=1');
+  assert.equal(ED.krkrControlText(ED.settings(p)).split('\r\n')[0],'#cfg roles=0 embed=0 zh=1 srcHide=1 body=1'+(LATE.has(engine)?' glyphs=1':''));
  });
 
  test(`${engine}：引擎侧没认出这一版之前，别的文本流照常可选；认出以后只用引擎侧自己的那条`,()=>{
-  assert.equal(bridge(unseeded(engine)).bridgeProfile().autoSelectSkip,undefined);
+  if(!LATE.has(engine))assert.equal(bridge(unseeded(engine)).bridgeProfile().autoSelectSkip,undefined);
   const q=bridge(unseeded(engine,true)).bridgeProfile();
   assert.equal(q.bodyStream,'MeguLitBody');
   const skip=new RegExp(q.autoSelectSkip.join('|'));
@@ -41,7 +43,7 @@ for(const engine of ENGINES){
   const own={id:'9:0:0',code:'HVXN0@2000:hook.dll',name:'MeguLitBody',embeddable:true,hideOnly:true,sample:'朝が来た。'};
   assert.equal(run(true,[other]),undefined);
   assert.equal(run(true,[other,own]),own.id);
-  assert.equal(run(false,[other]),other.id);
+  assert.equal(run(false,[other]),LATE.has(engine)?undefined:other.id);
  });
 
  test(`${engine}：有种子的游戏照旧用原来的文本流，不会自动换到引擎侧自己的那条`,()=>{
@@ -124,7 +126,94 @@ test('库里写的引擎名都认得出来',()=>{
  for(const name of ["Silky's",'AI6WIN'])assert.notEqual(unseeded(name).engine,'silky',name);
  assert.equal(unseeded('silky').engine,'silky');
 });
+
+/* 2026-12-25 盲测：没人认得的引擎，逐字 GDI 画字。桥先选了系统转码函数 MultiByteToWideChar，每句只剩「。。」；引擎侧找到整句的流以后要换过去 */
+test('认不出的引擎：引擎侧一说找到正文，系统函数的碎片流就让位给整句的流，不用等位置',()=>{
+ const {h}={h:bridge(Profiles.profileFor({engine:'',exe:'game.exe'}),{gamePid:()=>7,identity:'7|1',profileRun:'7|1',emit(){},trace(){},send(){},reapplyConfig(){}})};
+ h.profileInput={engine:'',exe:'game.exe'};
+ assert.equal(new RegExp((h.bridgeProfile().autoSelectSkip||['^$']).join('|')).test('MultiByteToWideChar'),false,'before that every stream may be chosen');
+ h.learnEngine('gdi');
+ assert.equal(h.profile.engine,'gdi');
+ const q=h.bridgeProfile(),skip=new RegExp(q.autoSelectSkip.join('|'));
+ assert.equal(q.bodyStream,'MeguLitBody');
+ for(const other of ['MultiByteToWideChar','GetGlyphOutlineA','lstrlenA'])assert.equal(skip.test(other),true,other);
+ assert.equal(skip.test('MeguLitBody'),false);
+});
+test('认得的引擎不会被它换掉：引擎的差分和流照旧',()=>{
+ const h=bridge(Profiles.profileFor({engine:'kirikiri',exe:'game.exe'}),{gamePid:()=>7,identity:'7|1',profileRun:'7|1',emit(){},trace(){},send(){},reapplyConfig(){}});h.profileInput={engine:'kirikiri',exe:'game.exe'};
+ const before=JSON.stringify(h.bridgeProfile());h.learnEngine('gdi');
+ assert.equal(h.profile.engine,'kirikiri');assert.equal(JSON.stringify(h.bridgeProfile()),before);
+});
+
+test('比例字体的一行：字号用引擎侧说的，不按字宽猜小',()=>{
+ const p=Profiles.profileFor({engine:'gdi',exe:'game.exe',layoutReady:'gdi'}),out=[];
+ const h=bridge(p,{hidingWanted:true,gamePid:()=>7,charRects:r=>out.push(r),emit:r=>out.push(r),trace(){},deliverBody(){}});
+ B.receive(h,'ToMe_DRAWRUN engine=gdi typing=1 at=0 canvas=800,600 size=24 color=ffffffff pen=80,470,18;98,470,17;115,470,18;133,470,18 text=うっせぇ');
+ B.receive(h,'ToMe_DRAWRUN engine=gdi body=1 at=0 canvas=800,600 size=24 color=ffffffff pen=80,470,18;98,470,17;115,470,18;133,470,18 text=うっせぇ');
+ B.reset(h);
+ assert.equal(out.find(r=>r.typing).em,24);
+ assert.match(out.find(r=>typeof r==='string'),/ em=24 /);
+});
+
+/* 2026-12-25 同一部：「…………」被当成画了两遍折成「……」，又被当成菜单帮助文字丢掉、换去转码流，画面上空了 6 秒，旧句子还画了回来 */
+test('只有省略号的一句也是台词：引擎记录里就在画面上，不折半，不当菜单丢掉，也不换流',t=>{
+ const g=live(t,Profiles.profileFor({engine:'gdi',exe:'game.exe',layoutReady:'gdi'}),{client:[800,600]}),h=g.hook,notes=[],picked=[];let at=1e6;h.now=()=>at;
+ h.trace=s=>notes.push(s);h.select=id=>picked.push(id);h.process={};h.flowPage=true;
+ h.state.hookThreads=[{id:'own',name:'MeguLitBody',selected:true,sample:'…………'},{id:'conv',name:'MultiByteToWideChar',sample:'出るまで鳴り続ける。'}];
+ const line=(key,text)=>{at+=4000;B.receive(h,body('gdi',key,0,[...text].length,80,470,text));h.source({text:'…'/* the hook folds a text of one repeated character */,sourceName:'MeguLitBody',origin:'live'},'MeguLitBody');};
+ line(1,'……');line(2,'…………');
+ assert.equal(h.lastSource,'…………',notes.join('\n'));
+ h.flowStreamCheck();
+ assert.deepEqual(picked,[]);
+});
+test('正在打的一句被别的流切成碎片，不会当成选项去找；真的选项照收',t=>{
+ const g=live(t,Profiles.profileFor({engine:'gdi',exe:'game.exe',layoutReady:'gdi'}),{client:[800,600]}),h=g.hook,tried=[];
+ h.newChoiceCapture=()=>({add:text=>{tried.push(text);return [text];}});
+ [...'この幸福が永遠に続けと、'].forEach((c,i)=>B.receive(h,`ToMe_DRAWRUN engine=gdi typing=5 at=${i} canvas=800,600 size=24 color=ffffffff pen=${80+i*24},470,24 text=${c}`));
+ for(const [text,sourceName] of [['幸福が永遠に続けと、','MultiByteToWideChar'],['永永遠遠にに','GetGlyphOutlineA'],['家に帰る','MultiByteToWideChar']])h.auxText({text,sourceName});
+ assert.deepEqual(tried,['家に帰る']);
+});
+test('停在一句上慢慢读：别的流冒出来的字体名、文件名不算离开对话，这一句不会消失',t=>{
+ const g=live(t,Profiles.profileFor({engine:'gdi',exe:'game.exe',layoutReady:'gdi'}),{client:[800,600]}),h=g.hook;let at=1e6;h.now=()=>at;
+ B.receive(h,body('gdi',1,0,6,80,470,'おっきした？'));h.source({text:'おっきした？',sourceName:'MeguLitBody',origin:'live'},'MeguLitBody');
+ assert.equal(h.lastSource,'おっきした？');
+ h.state.hookThreads=['MENU','ole32.dll','ＭＳ ゴシック'].map((sample,i)=>({id:'s'+i,name:'WideCharToMultiByte',sample}));
+ at+=26000;assert.equal(h.leaveCheck(),false);
+ assert.equal(h.lastSource,'おっきした？');
+});
+/* 2026-12-25 审核：有种子（校准过）或认得引擎的游戏，一个钩子都不能多下。引擎侧看到控制行的 glyphs=1 才改游戏的导入表（GdiGlyphBody.h Step），别的情形这个词根本不出现 */
+test('取字形的钩子只给没人认得、没校准过的游戏，而且等 exe 哈希查完、确定没有种子才放行',t=>{
+ const ask=(input,settle='a'.repeat(64))=>{
+  const g=live(t,Profiles.profileFor({exe:'D:/g/old.exe',...input}),{hiding:false}),h=g.hook,run=HookNative.runOf(424243,'1');h.drawSync=()=>{};
+  h.setProfile(Profiles.profileFor({exe:'D:/g/old.exe',...input}),{exe:'D:/g/old.exe',...input},run);const line=()=>ED.krkrControlText(ED.settings(h.hookDrawProfile())).split('\r\n')[0];
+  const before=line();if(settle!==null)h.exeHashed(settle,run);return [before,line()].map(l=>/ glyphs=1( |$)/.test(l));};
+ assert.deepEqual(ask({}),[false,true],'没人认得：哈希查完才放行');
+ assert.deepEqual(ask({},''),[false,true],'哈希算不出来：也不会再有种子了');
+ for(const engine of ['bgi','kirikiri','livemaker','unity','keptglyphs'])assert.deepEqual(ask({engine}),[false,false],engine);
+ assert.deepEqual(ask({officialGame:{source:{scriptReading:true}}}),[false,false],'有差分');
+ assert.deepEqual(ask({auto:{calibrate:{hideMethod:'hide'}}}),[false,false],'这台电脑上校准过，已经在藏');
+});
+test('两层都不认引擎：先说出名字的那层接手，另一层说什么都不算',()=>{
+ for(const [first,second] of [['gdi','keptglyphs'],['keptglyphs','gdi']]){
+  const h=bridge(Profiles.profileFor({exe:'game.exe'}),{gamePid:()=>7,identity:'7|1',profileRun:'7|1',emit(){},trace(){},send(){},reapplyConfig(){},layoutNotNeeded(){}});h.profileInput={exe:'game.exe'};
+  h.learnEngine(first);B.ready(h,first);const was=JSON.stringify(h.profile);assert.equal(h.profile.engine,first);assert.match(h.profile.layers,/engine-uncalibrated-ready/);
+  h.learnEngine(second);B.ready(h,second);assert.equal(JSON.stringify(h.profile),was,second+' came after '+first);
+ }
+});
 /* 哥哥と一緒！: the reading and the translation drawn over an option made of a picture kept the click, and the option could not be picked */
 test('LiveMaker without a seed: a press on what is drawn over an option goes to the game',()=>{
  for(const ready of [false,true])assert.equal(Profiles.get(unseeded('livemaker',ready),'input.choicesToGame',false),true,'layout found: '+ready);
+});
+
+/* 3days（三天） 2026-12-25：回想一打开写了两个字体名，被当成一组选项，截图又开始跑；关回想那一下拿回想页去比，台词刚回来又被收掉 */
+test('引擎说台词窗口不在，场景检查就一直知道；回想页上像选项的字不算台词回来了', () => {
+  const {GalNative} = require('../core/gal-native.cjs'), {HookNative} = require('../core/hook-native.cjs');
+  const sent = [], gal = Object.assign(Object.create(GalNative.prototype), {send: m => sent.push(m), artScan() {}, onEvent() {}});
+  const h = gal.hooks = new HookNative({}, m => gal.visualEvent(m)); h.trace = () => {};
+  const last = () => sent.filter(m => m.type === 'visualActivity').at(-1);
+  const {receive} = require('../core/engine-body.cjs'); h.profile = {...h.profile, engine: 'gdi'};
+  receive(h, 'ToMe_DRAWRUN engine=gdi window=0'); assert.equal(last()?.covered, true);
+  gal.visualEvent({choiceGroup: true}); assert.equal(last().covered, true);
+  receive(h, 'ToMe_DRAWRUN engine=gdi window=1'); assert.equal(last().covered, undefined); assert.equal(last().paused, false);
+  clearTimeout(gal.artScanTimer);
 });

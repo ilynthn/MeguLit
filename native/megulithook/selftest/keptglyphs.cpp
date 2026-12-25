@@ -61,37 +61,47 @@ static void Quiet() { Sleep(120); KeptGlyphs::Tick(GetTickCount()); }
 static HDC Picture(int w, int h, DWORD **bits) {
   BITMAPINFO i = {}; i.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB}; HDC dc = CreateCompatibleDC(nullptr); SelectObject(dc, CreateDIBSection(dc, &i, DIB_RGB_COLORS, (void **)bits, nullptr, 0)); return dc;
 }
-static void Mode(DWORD mode, DWORD kept) {
-  static MeguLitGdiHide::WatchMode *v = nullptr; if (!v) { wchar_t n[64]; swprintf_s(n, L"Local\\MeguLitGdiWatch-%lu", GetCurrentProcessId()); v = (MeguLitGdiHide::WatchMode *)MapViewOfFile(CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 16, n), FILE_MAP_WRITE, 0, 0, 16); v->magic = 0x5747474D; v->version = 1; }
-  v->mode = mode; v->kept = kept;
+static void Mode(DWORD mode) {
+  static MeguLitGdiHide::WatchMode *v = nullptr; if (!v) { wchar_t n[64]; swprintf_s(n, L"Local\\MeguLitGdiWatch-%lu", GetCurrentProcessId()); v = (MeguLitGdiHide::WatchMode *)MapViewOfFile(CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 12, n), FILE_MAP_WRITE, 0, 0, 12); v->magic = 0x5747474D; v->version = 1; }
+  v->mode = mode;
 }
-static void Rests() { MeguLitGdiHide::LastFeed -= 1000; MeguLitGdiHide::LineAt -= 1000; for (auto &d : MeguLitGdiHide::DrawnAt) d.second -= 1000; KeptGlyphs::Look(); } // the line stood a while
+static const char *const Watched = "#cfg v=1 glyphs=1 "; static std::string Asked_ = Watched; // the control file's first line
+static void Rests() { MeguLitGdiHide::LastFeed -= 1000; MeguLitGdiHide::LineAt -= 1000; for (auto &d : MeguLitGdiHide::DrawnAt) d.second -= 1000; KeptGlyphs::Look(Asked_); } // the line stood a while
 static const wchar_t *Lines[] = {L"「私も、最後に君に伝えておこう」", L"その男は、革張りの椅子に腰掛けながら、青年へと向けて\r\nそう口を開いた。", L"青年は、その言葉の意味を考えながら、男の顔を見た。", L"「君にだって、私達と同じになる可能性はある」", L"男の言葉は、青年の胸に重く響いた。"};
 
 int main(int argc, char **argv) {
   using namespace KeptGlyphs; const std::string way = argc > 1 ? argv[1] : ""; Keeps = way != "redraw"; MH_Initialize();
-  Screen.dc = Picture(800, 600, &Screen.bits); Letters = Picture(64, 64, &LetterBits); Ground(); Mode(MeguLitGdiHide::Watch, 1);
+  Screen.dc = Picture(800, 600, &Screen.bits); Letters = Picture(64, 64, &LetterBits); Ground(); Mode(MeguLitGdiHide::Watch);
   SelectObject(Letters, CreateFontW(22, 0, 0, 0, 400, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, ANTIALIASED_QUALITY, FIXED_PITCH, L"MS Gothic")); SetTextColor(Letters, 0xffffff); SetBkMode(Letters, TRANSPARENT);
   MeguLitGdiHide::Rasterised = Rasterised; MeguLitGdiHide::Repeated = Kept; MeguLitGdiHide::LineOf = Line; MeguLitGdiHide::Followed = Follows;
   Feed(L"「"); // the stream is chosen
   if (way == "seeded") { // a game with a seed keeps its characters' pictures as well: not one function of it is hooked
-    Mode(MeguLitGdiHide::Watch, 0); for (int turn = 0; turn < 2; turn++) for (const wchar_t *l : Lines) { Say(l); Rests(); }
-    Check(MeguLitGdiHide::Kept > 0 && !Count && !Learns, "MeguLit did not say that nobody calibrated it: nothing is hooked, whatever the game does");
-    Mode(MeguLitGdiHide::Free, 0); for (int turn = 0; turn < 2; turn++) for (const wchar_t *l : Lines) { Say(l); Rests(); }
-    Check(!Count && !Learns, "a game with a seed: nothing in it is hooked");
-    Mode(MeguLitGdiHide::Watch, 1); Say(Lines[0]); Rests(); Check(Count > 0, "said: its callers are watched");
-    Mode(MeguLitGdiHide::Free, 0); Look(); const int before = (int)Gated[0].calls; Say(Lines[1]); Check(!Paste && Gated[0].calls == before, "a diff came in before the paste was found: the functions are the game's alone again");
+    Asked_ = "#cfg v=1 srcHide=1 body=1 "; for (int turn = 0; turn < 2; turn++) for (const wchar_t *l : Lines) { Say(l); Rests(); }
+    Check(MeguLitGdiHide::Kept > 0 && !Count && !Learns, "MeguLit did not ask for it: nothing is hooked, whatever the game does");
+    Asked_ = Watched; Say(Lines[0]); Rests(); Check(Count > 0, "asked: its callers are watched");
+    Asked_ = "#cfg v=1 "; Rests(); const int before = Gated[0].calls; Say(Lines[1]); Check(!Paste && Gated[0].calls == before, "a diff came in before the paste was found: the functions are the game's alone again");
     return printf("%d failure(s)\n", Failures), Failures;
   }
+  if (way == "second") EngineBody::Take("gdi"); // a layer that was first (GdiGlyphBody.h) keeps the game
   Say(Lines[0]); Rests(); Say(Lines[1]); Rests(); if (Keeps) Check(Learns && !Paste, "the second line shows characters again without rasterising them: their callers are watched from then on");
-  Logs.clear(); Say(Lines[2]); if (Keeps) { Quiet(); Check(Paste && !Late && Logged("shown=", "pen=40,480,"), "the third line is known from its first character on"); 
-    const std::vector<DWORD> third = Part(470, 560); Hide = 1; Turn(); Check(Even(470, 560), "and is the first one hidden"); Hide = 0; Turn(); Check(Part(470, 560) == third, "and comes back pixel for pixel"); }
+  Say(Lines[2]);
+  if (Keeps && way != "second") { // the reader has no place for the line the paste was found in: it stays on the screen, and the next one is hidden from its first character
+    Quiet(); Check(Paste != nullptr, "the third line shows which one is the paste"); const std::vector<DWORD> third = Part(470, 560);
+    Hide = 1; Tick(GetTickCount()); Turn(); Check(!Even(470, 560) && Part(470, 560) == third && !Logged("body=") && !Logged("typing="), "the hide comes on: that line stays the game's, whole");
+    Logs.clear(); Say(Lines[3]); Check(Even(470, 560) && Logged("typing=", "pen=40,480,"), "the line after it is hidden, and has its places"); Hide = 0; Tick(GetTickCount()); Turn();
+  }
   Rests(); for (int i = 3; i < 5; i++) { Say(Lines[i]); Rests(); }
   if (!Keeps) { // a game that rasterises every time: the way MeguLitGdiHide.h hides it is left to work, nothing here is switched on
     Check(!Repeated && !Learns && !Paste, "a game that draws every character anew is not watched");
     return printf("%d failure(s)\n", Failures), Failures;
   }
+  if (way == "second") {
+    for (int i = 0; i < 3; i++) Say(Lines[i]);
+    Check(!Paste && Closed && Logged("body off: another layer") && !Logged("body on") && !Logged("found"), "another layer has the dialogue already: this one stops");
+    return printf("%d failure(s)\n", Failures), Failures;
+  }
   Say(Lines[0]); Say(Lines[1]);
+  Check(EngineBody::Owner == std::string("keptglyphs") && !EngineBody::Take("gdi"), "from here on no other layer takes this game");
   Check(MeguLitGdiHide::Kept > 0 && Learns, "characters came up again without being rasterised: their callers are watched");
   Check(Paste && Paste->at == (DWORD)(uintptr_t)&PasteAt && Place.x == 1 && Place.y == 2 && Place.size >= 19 && Place.size <= 24, "the paste, its place and its size are found by what they do to the picture");
   Rest(); Gate *const paste = Paste;

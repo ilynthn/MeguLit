@@ -43,6 +43,29 @@ test('译文不超过游戏自己换行的宽度', { skip: !chromium && 'no play
   } finally { await browser.close(); }
 });
 
+/* 3days（三天） 2026-12-25：两行的句子下面没有地方，译文接在第二行右边，一直排到窗口右边，压在对话框外的时钟上 */
+test('接在最后一行右边的译文也不超过游戏自己换行的宽度', { skip: !chromium && 'no playwright-core', timeout: 60000 }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await page.setContent(html);
+    await page.evaluate(() => { window.MeguLitProfile = { get: (k, d) => k === 'page.engineRowsFit' || k === 'page.rowsAsTyped' ? true : d }; const b = window.__megulitChinese = {}; b.galPreferences = () => ({}); b.galLayoutInfo = () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720 }); });
+    await page.addScriptTag({ content: code });
+    /* 游戏自己换的行，和剧本在读点处换的行（对话框多宽没人知道） */
+    for (const [first, edge] of [['あ'.repeat(CELLS), X + CELLS * SIZE + SIZE], ['あ'.repeat(12) + '、', X + 20 * SIZE]]) {
+    const got = await page.evaluate(([size, x, first]) => {
+      const b = window.__megulitChinese; b.textPlaceMode({ on: true }); b.textPlaceAnchor(true);
+      const cells = first.length, text = first + 'あ'.repeat(6);
+      document.querySelector('.sentence-text').innerHTML = [...text].map(c => `<span class="char-token">${c}</span>`).join('');
+      document.querySelector('.megulit-cn-output').textContent = '我没有告诉身边的任何人这件事情不过众所周知我们从小一起长大'.repeat(2);
+      b.textPlacePage({ awake: true, armed: true, engineRows: true, client: [1280, 720], lines: [{ id: 'g:1', text, rects: [...text].map((c, i) => [x + (i % cells) * size, 655 + Math.floor(i / cells) * 30, size, size]) }] });
+      return new Promise(done => setTimeout(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.megulit-cn-output')); const rects = [...r.getClientRects()], row = document.querySelector('.megulit-cn-row'); done({ tail: row.classList.contains('megulit-cn-tail'), right: Math.max(...rects.map(b => b.right)) }); }, 700));
+    }, [SIZE, first.endsWith('、') ? X + 60 : X, first]);
+    assert.equal(got.tail, true, '在最后一行右边'); assert.ok(got.right <= edge + (first.endsWith('、') ? 60 : 0), '不出对话框 ' + got.right);
+    }
+  } finally { await browser.close(); }
+});
+
 test('一句话中间停过一次、又接着打下一行：译文排在已经打出来的最后一行下面，不压在字上', { skip: !chromium && 'no playwright-core', timeout: 60000 }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {

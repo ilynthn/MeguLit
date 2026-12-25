@@ -614,6 +614,10 @@ module.exports={
      engine side reports with its own text (draw.engineBody, `size=`) is the font's, and every line is drawn at it.
      false = the kernel: the size is the usual width of the line's full-width characters */
   bodySizeIsFont:false,
+  /* 2026-12-25: MeguLitHook may change the program's own import of GetGlyphOutline to find the typed text of a game nobody knows
+     (native/megulithook/GdiGlyphBody.h). Set by profileFor alone, for a game without a seed, a calibration that hides or an engine
+     file, and asked for only once the exe hash step is done (core/hook-native.cjs engineDrawProfile). false = not one hook */
+  glyphWatch:false,
   /* 2026-12-24 (塩味の夢の中: pink letters with a pale shadow were set with a black outline): the page tells the outline and the shadows
      of its own letters and the reader draws the same. false = the kernel: the reader's own outline and glow */
   webLook:false,
