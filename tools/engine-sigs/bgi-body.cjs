@@ -64,7 +64,37 @@ function clears(b,layer){
   return out;};
  const edx=by(0xd2);return edx.length?edx:by(0xc9);
 }
-/* code: Buffer of the code section, va: its address -> {draw, layer, display, clears:[va], calls:[va] of the typewriters' calls of Draw, update, plane}; null unless one Draw serves every typewriter */
+/* the engine's own question whether a window is on the screen (a method of the window): linked, switched on, not held back, not fully
+   transparent, not scaled to nothing -> {at, seen: the five fields it reads}, or null when no place or more than one looks like it */
+const bytes=text=>text.split(' ').map(x=>x==='??'?-1:parseInt(x,16));
+const SHOWN=bytes('83 79 ?? 00 74 ?? 83 79 ?? 00 74 ?? 83 79 ?? 00 75 ?? 81 b9 ?? ?? 00 00 00 01 00 00 73 ?? 83 b9 ?? ?? 00 00 00 76 ?? b8 01 00 00 00 c3 33 c0 c3');
+/* the early generation (2007, 2011) asks for the first two and the transparency; -1 = not asked */
+const EARLY_SHOWN=bytes('8b 41 ?? 85 c0 74 ?? 8b 41 ?? 85 c0 74 ?? 81 b9 ?? ?? 00 00 00 01 00 00 73 ?? b8 01 00 00 00 c3 33 c0 c3');
+function only(b,p){
+ let at=-1;
+ for(let i=0;i+p.length<=b.length;i++)if(b[i]===p[0]&&p.every((x,k)=>x<0||b[i+k]===x)){if(at>=0)return -1;at=i;}
+ return at;
+}
+function shown(b){
+ let at=only(b,SHOWN);if(at>=0)return {at,seen:[b[at+2],b[at+8],b[at+14],b.readInt32LE(at+20),b.readInt32LE(at+32)]};
+ at=only(b,EARLY_SHOWN);return at<0?null:{at,seen:[b[at+2],b[at+9],-1,b.readInt32LE(at+16),-1]};
+}
+/* where the list of changed rectangles ([display+14h]) keeps the screen's picture, from the function Update hands its rectangle to:
+   mov ecx,[list+SCREEN] ; ... ; add ecx,18h ; 54h where it is not read this way */
+function screen(b,update){
+ for(let i=update;i<update+0x18&&i+5<b.length;i++){
+  if(b[i]!==0xe8&&b[i]!==0xe9)continue;
+  const t=i+5+b.readInt32LE(i+1);if(t<0||t+0x60>b.length)continue;
+  for(let k=t;k<t+0x50;k++){
+   if(b[k]!==0x83||b[k+1]!==0xc1||b[k+2]!==0x18)continue;
+   for(let j=k-3;j>=k-10&&j>=t;j--)if(b[j]===0x8b&&(b[j+1]&0xf8)===0x48&&(b[j+1]&7)!==4&&!(b[j+2]&3))return b[j+2];
+   break;
+  }
+  break;
+ }
+ return 0x54;
+}
+/* code: Buffer of the code section, va: its address -> {draw, layer, display, clears:[va], calls:[va] of the typewriters' calls of Draw, update, plane, shown: va or null, seen, screen}; null unless one Draw serves every typewriter */
 function find(code,va){
  let hit=null;const calls=[];
  for(let i=0;i+0x80<code.length;i++){
@@ -72,8 +102,8 @@ function find(code,va){
   if(hit&&['draw','display','update','plane'].some(k=>hit[k]!==g[k]))return null;
   hit=g;calls.push(...g.calls);
  }
- const layer=hit?layerOf(code,hit.draw):-1;
- return layer<0?null:{draw:va+hit.draw,layer,display:hit.display,clears:clears(code,layer).map(o=>va+o),calls:calls.map(o=>va+o),update:va+hit.update,plane:hit.plane};
+ const layer=hit?layerOf(code,hit.draw):-1,window=shown(code);
+ return layer<0?null:{draw:va+hit.draw,layer,display:hit.display,clears:clears(code,layer).map(o=>va+o),calls:calls.map(o=>va+o),update:va+hit.update,plane:hit.plane,shown:window?va+window.at:null,seen:window?.seen||null,screen:screen(code,hit.update)};
 }
-module.exports={find,glyphAt,layerOf,clears};
+module.exports={find,glyphAt,layerOf,clears,shown,screen};
 if(require.main===module)for(const f of process.argv.slice(2)){const t=require('./bgi-draw.cjs').textOf(require('node:fs').readFileSync(f)),r=find(t.code,t.va);console.log(f,JSON.stringify(r,(k,v)=>typeof v==='number'?v.toString(16):v));}

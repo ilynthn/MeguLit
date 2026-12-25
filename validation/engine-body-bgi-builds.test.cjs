@@ -43,6 +43,19 @@ test('BGI, the early generation: a message window laid out by a function of its 
  const body=fs.readFileSync(path.join(root,'native/megulithook/BgiBody.h'),'utf8');
  assert.match(body,/MH_CreateHook\(rows, \(void \*\)RowsGate, &RowsOriginal\)/);
 });
+/* 2026-12-25 (穢翼のユースティア, the build of 2011, live): the layer knew the build and hid nothing, because the screen's size stands elsewhere in it */
+const y2011={shown:'8b410885c074198b410485c0741281b998000000000100007306b801000000c333c0c3',update:'8b4914e99841ffff',list:'83ec2c535556578bf9897c24108b47308b4f343bc10f8d920300008b4f448b74244483c1185156e8b437feff83c40885'};
+test('BGI, the build of 2011: the screen is read where this build keeps it, elsewhere where it always was',()=>{
+ const B=require('../tools/engine-sigs/bgi-body.cjs'),code=Buffer.alloc(0x1200,0xcc),update=0x1000,list=0x100;
+ Buffer.from(y2011.update,'hex').copy(code,update);code.writeInt32LE(list-(update+8),update+4);Buffer.from(y2011.list,'hex').copy(code,list);
+ assert.equal(B.screen(code,update),0x44);
+ code[list+Buffer.from(y2011.list,'hex').indexOf(Buffer.from('83c118','hex'))]=0x90;assert.equal(B.screen(code,update),0x54);
+});
+test('BGI, the early generation: the window is asked for its visibility in fewer words',()=>{
+ const B=require('../tools/engine-sigs/bgi-body.cjs'),code=Buffer.alloc(0x200,0xcc);Buffer.from(y2011.shown,'hex').copy(code,0x40);
+ assert.deepEqual(B.shown(code),{at:0x40,seen:[8,4,-1,0x98,-1]});
+ Buffer.from(y2011.shown,'hex').copy(code,0x100);assert.equal(B.shown(code),null,'two places: neither');
+});
 test('BGI, the other generations: nothing is written back into the text while the layer hides the picture of it',()=>{
  assert.match(fs.readFileSync(path.join(root,'native/megulithook/BgiDraw.h'),'utf8'),/if\(BgiBody::Own\)EngineBody::KeepText=BgiBody::Hide\?"BGI":nullptr;/,'blanks written into the text would be laid out as the line: one glyph, and blanks when the text is given back');
 });

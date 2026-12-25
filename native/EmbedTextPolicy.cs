@@ -79,6 +79,9 @@ internal static class EmbedTextPolicy {
        marker symbol and has no sentence punctuation (千恋＊万花 「■自動車（車内／走行）」, a sound-effect caption) is a label. */
     static readonly Regex Sentence = new Regex(@"[、。，．！？!?…‥「」『』（）()―—\s""“”]|\.\.|\p{L}\.$");
     static readonly Regex Caption = new Regex(@"^[■□◆◇▼▽★☆※◎●○][^、。「」『』！？!?\r\n]{1,29}$");
+    /* a sentence's own marks, blanks apart (a list of names has blanks too) */
+    static readonly Regex SentenceMark = new Regex(@"[、。，．！？!?…‥「」『』（）()―—“”]");
+    public static bool Unmarked(string value) { return !SentenceMark.IsMatch(value ?? ""); }
     public static bool Label(string value) {
         string plain = Ruby.Replace(Construct.Replace(value ?? "", ""), m => m.Groups[2].Value).Trim();
         return plain.Length > 0 && (Caption.IsMatch(plain) || plain.Length <= 12 && !Sentence.IsMatch(plain));
