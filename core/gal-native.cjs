@@ -57,6 +57,7 @@ class GalNative {
       if(emptied){this.visualEvent({choiceGroup:true});this.send({type:'visualPage',settled:true});}
       this.send({type:'choiceLook',bottom:Math.round(bottom*1000)/1000,line});
     };
+    this.hooks.pageTurnedTo=text=>this.placement?.turnedTo?.(text)===true;
     this.hooks.locateChoices=(options,scriptGroup)=>{
       const identity=JSON.stringify(options);
       if(identity!==this.captureChoices){

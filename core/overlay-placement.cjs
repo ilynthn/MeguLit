@@ -230,6 +230,7 @@ class OverlayPlacement {
         const retiring = pageRow || this.current;
         if (retiring?.id === id && !retiring.fallback && this.goneId !== id) {
           this.goneId = id; this.clears = true;
+          this.left = { id, at: OverlayPlacement.start(retiring.rects), client: this.client.join('x') };
           this.why('gone:' + id, 'gone: line ' + (Number(m.line) || 0) + ' cleared by the game');
           // A closed window can keep the exact same reader sentence until
           // it is opened again. Retire its hit targets as well as the boxes.
@@ -436,6 +437,14 @@ class OverlayPlacement {
   /* the line is on the game's page now: the engine says so, or it has cleared lines in this game and not this one */
   lineOnPage() {
     return this.enginePage() === true || this.clears === true && !!this.current && !this.current.fallback && this.engineSeen === true && this.current.id !== this.goneId;
+  }
+  static start(rects) { const r = (rects || []).find(r => r?.[2] > 0 && r[3] > 0); return r ? [r[0], r[1]] : null; }
+  /* the game cleared its sentence and put this one where that one began: its message box turned to it. The rows of a backlog stand elsewhere */
+  turnedTo(text) {
+    const was = this.left, now = this.current;
+    if (!was?.at || !now || now.fallback || now.id === was.id || now.id === this.goneId || was.client !== this.client.join('x')) return false;
+    const at = OverlayPlacement.start(now.rects), flat = s => String(s || '').replace(/\s+/g, '');
+    return !!at && Math.abs(at[0] - was.at[0]) <= 2 && Math.abs(at[1] - was.at[1]) <= 2 && flat(now.text) === flat(text);
   }
   /* a box, in parts of the window, lies on the text of the page or on the two rows under it, where the translation is */
   textUnder(box) {
@@ -802,7 +811,7 @@ class OverlayPlacement {
     this.lastKey = '';
     this.visibleKey = '';
     this.nativeEmbed = null;
-    this.goneId = ''; this.clears = false;
+    this.goneId = ''; this.clears = false; this.left = null;
     this.whyKey = '';
     this.anchorBox = null;
     this.gpuHiding = 0;
