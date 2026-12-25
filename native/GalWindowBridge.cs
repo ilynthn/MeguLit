@@ -1176,7 +1176,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         bool watch=use==CaptureSchedule.Use.Marker;if(options)use=CaptureSchedule.Use.Over;
         var game=TrackedGame;int framePid=game==null?0:game.Id;long started=TrackedGameStarted;
         LoopWorker.Start(delegate(){
-            try{schedule.Run(use,delegate{
+            try{if(!schedule.Run(use,delegate{
                 using(var frame=new System.Drawing.Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
                     if(!(ScenePages?GameCapture.PageFrame(window,frame):GameCapture.ScheduledBlt(window,frame)))return false;
                     if(Schedule!=schedule||schedule.Epoch!=epoch)return true;
@@ -1206,7 +1206,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                     }
                 }
                 return true;
-            },recovery,current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group,retryCurrent:!watch);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
+            },recovery,current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group,retryCurrent:!watch)&&!watch&&schedule.Epoch==epoch)lock(Scene)if(Scene.Due(DateTime.UtcNow))ProbeFrames.Confirm(DateTime.UtcNow);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
         },"MeguLit dialog observation");
     }
     // 2026-12-18 (ObservationPlan.TakeBoxReturn): the captures paused by the scene probe's own text-window hide; after an input of

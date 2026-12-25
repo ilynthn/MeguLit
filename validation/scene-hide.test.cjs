@@ -264,6 +264,8 @@ test('点掉确认框以后同一组选项又被认出一次：告诉原生侧�
  assert.deepEqual(say(['行く','行かない']),{type:'choicePanel',visible:true});say(null);
  state.hookSequence=8;assert.deepEqual(say(['行く','行かない']),{type:'choicePanel',visible:true});
  assert.match(read('native/GalWindowBridge.cs'),/looking=Scene\.Watches\(DateTime\.UtcNow,options\)/);
+ /* the options read again while they fade block a frame that was due: another one is taken, or nobody sees the title come up (S22) */
+ assert.match(read('native/GalWindowBridge.cs'),/retryCurrent:!watch\)&&!watch&&schedule\.Epoch==epoch\)lock\(Scene\)if\(Scene\.Due\(DateTime\.UtcNow\)\)ProbeFrames\.Confirm\(/);
 });
 
 /* 2026-12-25 (素晴らしき日々 live, a save loaded from the title screen right at its options): the way from the title to the load page was a new
