@@ -81,8 +81,8 @@ static bool Picture(const u8 *letter, int *w, int *h) {
   return false;
 }
 static void Letter(const u8 *letter, const float *m, float alpha) {
-  struct { wchar_t ch; u8 pad[22]; int size; int bold; float color[4]; } l; float t[16]; int view[4] = {}, w = 0, h = 0;
-  static_assert(offsetof(decltype(l), size) == 0x18 && offsetof(decltype(l), color) == 0x20, "a letter");
+  struct { wchar_t ch; u8 pad[22]; int size; int bold; float color[4]; float place[2]; float edge[4]; float wide; } l; float t[16]; int view[4] = {}, w = 0, h = 0;
+  static_assert(offsetof(decltype(l), size) == 0x18 && offsetof(decltype(l), color) == 0x20 && offsetof(decltype(l), edge) == 0x38 && offsetof(decltype(l), wide) == 0x48, "a letter");
   if (!Read(letter, &l, sizeof l) || !Read(m, t, sizeof t) || l.ch < 0x20 || l.size <= 0 || l.size > 512) return;
   if (l.ch >= 0xd800 && l.ch < 0xf900) Odd = true; // the reader does not have it: the page stays the game's
   Get(0x0ba2, view); if (view[2] < 320 || view[3] < 240) return;
@@ -92,11 +92,9 @@ static void Letter(const u8 *letter, const float *m, float alpha) {
   const double L = (x0 + 1) / 2 * view[2], R = (x1 + 1) / 2 * view[2]; double T = (1 - y0) / 2 * view[3], B = (1 - y1) / 2 * view[3];
   if (B < T) { T = view[3] - T; B = view[3] - B; } // drawn upside down into a picture that is turned over later
   if (R <= L || B <= T) return;
-  unsigned rgb = EngineBody::NoColor; bool fine = true; for (int i = 0; i < 3; i++) if (!(l.color[i] >= 0 && l.color[i] <= 1.001f)) fine = false;
-  if (fine) rgb = (unsigned)(l.color[0] * 255 + .5) << 16 | (unsigned)(l.color[1] * 255 + .5) << 8 | (unsigned)(l.color[2] * 255 + .5);
   if (Told < 12 && l.ch >= 0x3000) { Told++; Msg::Log("ToMe_DRAWRUN engine=lightvn letter=%x size=%d picture=%d,%d at=%d,%d,%d,%d view=%d,%d,%d,%d", l.ch, l.size, ink ? w : 0, h, (int)L, (int)T, (int)R, (int)B, view[0], view[1], view[2], view[3]); }
   Alpha = alpha;
-  Ink.push_back({l.ch, L, T, R, B, (B - T) * l.size / h, rgb});
+  Ink.push_back({l.ch, L, T, R, B, (B - T) * l.size / h, LightVnText::Color(l.color), LightVnText::Edge(l.edge, l.wide, l.size)});
 }
 static void Begin(void *box, bool typing) {
   Now = box; Typing = typing; Ink.clear(); Odd = false; Leave = false;
