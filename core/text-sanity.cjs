@@ -121,4 +121,10 @@ function fontNames(text){
 /* 2026-12-25 (a KiriKiri title screen: 「スタートボタンロードボタン終了ボタン」 was read and translated over it): what a script calls its buttons,
    one after another and nothing between them. */
 function buttonNames(text){return /^(?:[ァ-ヶー一-龠々A-Za-zＡ-Ｚａ-ｚ0-9]{1,10}?ボタン[\s、,・/]*){2,}$/.test(String(text||'').normalize('NFC').trim());}
-module.exports={warmUp,repairMojibake,repairShiftJisAsGbk,StreamCodepage,garbledSource,noiseLine,printfTemplate,metaReply,foreignScript,fontNames,buttonNames};
+/* 2026-12-25 (an AliceSoft game being opened again: the full path of its save, then the names of its archives one after another, were read and sent
+   to be translated): what a game opens goes through the same calls as its text. A path from its drive on, or two file names and nothing else. */
+function fileNames(text){
+ const s=String(text||'').normalize('NFC').trim();
+ if(/^(?:[A-Za-z]:[\\/¥]|\\\\[^\\\s])[^\r\n「」『』]*$/.test(s))return true;
+ return /^(?:[^\s\\/:*?"<>|.。、，！？!「」『』（）…]{1,60}\.(?=[0-9]{0,3}[A-Za-z])[A-Za-z0-9]{2,4}[\s,;]*){2,}$/.test(s);}
+module.exports={warmUp,repairMojibake,repairShiftJisAsGbk,StreamCodepage,garbledSource,noiseLine,printfTemplate,metaReply,foreignScript,fontNames,buttonNames,fileNames};

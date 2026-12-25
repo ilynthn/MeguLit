@@ -210,6 +210,29 @@ test('a sentence only its text stream carries still reaches the reader; one the 
   assert.deepEqual(r.said().slice(2), ['はい。いいえ。'], 'the stream ran ahead of the screen');
 });
 
+const ready = () => Profiles.profileFor({ engine: 'renpy', exe: 'D:/g/Unknown.exe', layoutReady: 'renpy' });
+test('the script formatted ahead of the first line is never read as a line', { skip }, t => {
+  const r = reader(t, ready());
+  r.stream('石段の先には、提灯に照らされた光景が広がっていた。'.repeat(55)); r.wait(240000); r.stream('別れの朝。桜が散る。'); r.wait(1500);
+  assert.deepEqual(r.said(), [], 'nothing is on the screen yet');
+  r.step('line');
+  assert.deepEqual([r.said(), r.page()], [[FIRST], [FIRST]], 'the first line the reader gets is the one the game shows');
+});
+
+test('a first sentence the script cannot place is read at once from the stream that waited', { skip }, t => {
+  const r = reader(t, ready());
+  r.stream('読めない行'); r.wait(1500);
+  assert.deepEqual(r.said(), []);
+  r.step('no glyphs');
+  assert.deepEqual(r.said(), ['読めない行']);
+});
+
+test('a screen of the game\'s own the script never reports: read from the third piece on', { skip }, t => {
+  const r = reader(t, ready());
+  for (const text of ['一つ目の文章。', '二つ目の文章。', '三つ目の文章。', '四つ目の文章。']) { r.stream(text); r.wait(1500); }
+  assert.deepEqual(r.said(), ['三つ目の文章。', '四つ目の文章。']);
+});
+
 test('a sentence the script cannot place, and a game it cannot follow any more, are read from the text stream', { skip }, t => {
   const r = reader(t, bare);
   r.step('line');

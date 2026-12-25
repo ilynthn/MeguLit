@@ -7,6 +7,10 @@
    of the screen, so other words wait HOLD_MS for the engine to report them. Until the engine reported its first sentence the
    streams are read as before, and again from the moment it stops: its reader says it cannot follow a sentence (or the game's
    screens at all, ToMe_RENPY lost / miss), or a stream's words went unreported (a scene whose text stands somewhere else).
+   2026-12-25 source.engineLinesFirst: an engine whose reader said it is in place is waited for from the start. Ren'Py formats the script's
+   coming sentences while the title or a loading picture is up; the stream handed them over in one piece (816 to 4000 characters), and the
+   page of a game started again showed that and its translation before the first line. lost ends the wait at once; so does the EARLY'th
+   piece the engine did not report, unless it is far longer than any sentence.
    RPG Maker XP, VX and VX Ace (RGSS) are the exception to that last rule: the script in the game reports every message, and what else
    the streams carry there is one letter drawn five times over (a shadow, the 国 the engine measures a row with) and the names of
    fonts. 2026-12-24 such a string took the place of the sentence on the screen in two games.
@@ -16,7 +20,7 @@ const Profiles = require('./profiles/index.cjs');
 const { spansForLine } = require('./source-color-spans.cjs');
 const OWN = Symbol('a sentence the engine laid out'), WAITED = Symbol('the engine had its time to report these words');
 const SOLE = 'rgss', WATCHED = /^(?:TMP_Text|TextMeshPro(?:UGUI)?|Text):/;
-const KEPT = 64, RECENT = 8, HOLD_MS = 400;
+const KEPT = 64, RECENT = 8, HOLD_MS = 400, EARLY = 3, LONGEST = 300;
 const flat = text => String(text || '').replace(/[\s\u200b\ufeff]/gu, '');
 /* the words of a stream's text without its tags, the readings Ren'Py sets over a word ({rt}, {art}) and the places a script fills in */
 const words = text => String(text || '').replace(/\{(rt|art)\}.*?\{\/\1\}/gsu, '').split(/<[^<>]*>|\{[^{}]*\}|\[[^\[\]]*\]|%(?:\(\w+\))?[sdr]/u).map(flat).filter(Boolean);
@@ -115,10 +119,10 @@ function lost(hooks, what) {
   const pid = hooks.gamePid?.();
   if (!(pid > 0) || !enabled(hooks)) return;
   if (hooks.engineLineRun?.pid !== pid) hooks.engineLineRun = { pid, said: new Map() };
-  const state = hooks.engineLineRun, held = state.held;
+  const state = hooks.engineLineRun, held = state.held || (state.said.size ? null : state.early);
   state.lost = state.lost === 'run' ? 'run' : what;
   state.said.clear();
-  drop(state);
+  drop(state); state.early = null;
   hooks.trace?.('engine lines lost: ' + what);
   if (held) hooks.source({ ...held.message, [WAITED]: true }, held.message.sourceName);
 }
@@ -136,12 +140,27 @@ function drop(state) {
   clearTimeout(state.held?.timer); state.held = null;
 }
 
+/* before the engine's first sentence in this run */
+function waits(hooks, message, origin) {
+  if (origin || message?.[WAITED] || typeof message?.text !== 'string' || Profiles.get(hooks.profile, 'source.engineLinesFirst', false) !== true) return false;
+  const pid = hooks.gamePid?.();
+  if (!(pid > 0) || !enabled(hooks)) return false;
+  if (hooks.engineLineRun?.pid !== pid) hooks.engineLineRun = { pid, said: new Map() };
+  const state = hooks.engineLineRun, text = flat(message.text);
+  if (state.lost || !text) return false;
+  if (text.length > LONGEST) { hooks.trace?.('stream before the first line: ' + text.length + ' characters, not a sentence'); return true; }
+  const pieces = state.pieces ||= new Set();
+  pieces.add(text); state.early = { message };
+  return pieces.size < EARLY;
+}
+
 /* a text stream after the engine spoke for itself (core/source-gates.cjs): HookNative.source asks with the message and no origin,
    the later steps with the line's authority and origin. Picture text (title cards, pictures of text) always comes through */
 function shouldBlock(hooks, message, origin) {
   if (message?.[OWN] || (origin || message?.origin) === 'ocr') return false;
   const state = run(hooks);
-  if (!state || typeof message?.text !== 'string') return false;
+  if (!state?.said.size) return waits(hooks, message, origin);
+  if (typeof message?.text !== 'string') return false;
   if ([...state.said.values()].slice(-RECENT).some(sentence => repeats(message.text, sentence))) return true;
   if ((state.sole || state.watched && WATCHED.test(message.sourceName || message.name || '')) && !state.lost) return true;
   if (origin || message[WAITED] || state.lost || state.quiet) return false;
