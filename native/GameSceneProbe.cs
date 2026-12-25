@@ -163,6 +163,14 @@ public sealed class GameSceneProbe : IDisposable {
  // the page that is up crossed with it: that text is the page's own or the line's under it, and says nothing of the page being gone. Taken for a
  // new line it ended the wait for the text window to come back (2026-12-25, one cloud run in three: back from the settings the box stood empty).
  public bool Crossed(long told){return hidden&&Page&&InputMillis!=told;}
+ // The host shows the line again on the engine's own word (the page was put back), which this probe did not see: the hide it told of (told: that hide's
+ // inputAt) is over here too. Left at hidden, it dropped the next input: a right click put the text window away beside the options and back, and the
+ // backlog opened after that had the line, the options and their translations over it (2026-12-25, Light.vn). The line is held against its own picture
+ // until there is a new one. A hide the host had not heard of yet stays.
+ public void Back(long told,DateTime at){
+  if(!hidden||InputMillis!=told)return;
+  last=linePicture??baseline;lastBox=linePicture!=null?lineBox:baseBox;lastView=prior=priorBox=null;own=true;Settle();lineAt=at;fresh=0;
+ }
  public void Line(){Line(DateTime.UtcNow);}
  public void Line(DateTime at){if(asked&&look&&!hidden)return;linePicture=lineBox=stood=stoodBox=null;own=touched=false;Settle();lineAt=at;fresh=0;}
  // The picture a page is compared with has to be this line's own: the last one read can be the line before it, on another scene, with
@@ -456,6 +464,13 @@ public sealed class GameSceneProbe : IDisposable {
    p.Line();run(day,170);p.Input();t=t.AddMilliseconds(3000);p.Resumed(t);if(run(cg,2000)!=false||run(day,600)!=true)return false;
    using(var bare4=pic(Color.SkyBlue,Color.SkyBlue)){p.Line();run(day,170);p.Input();t=t.AddMilliseconds(170);p.Resumed(t);p.Step(bare4,t);
     t=t.AddMilliseconds(3000);p.Resumed(t);if(p.Step(bare4,t)==false||run(day,600)==false)return false;}
+   // the page over the line, then the engine's word that the line is back before any picture says so: the next page is seen, the very next moment and
+   // later on; a word about an earlier hide leaves this one alone
+   using(var log2=pic(Color.FromArgb(95,155,185),Color.FromArgb(55,70,85)))using(var bare6=pic(Color.SkyBlue,Color.SkyBlue))foreach(int wait in new[]{0,2600}){
+    p.Line(t);run(day,2400);p.Input(t,true);if(run(bare6,1000)!=false)return false;long hid=p.InputMillis;
+    p.Back(hid-1,t);if(!p.Hidden)return false;
+    p.Back(hid,t);if(p.Hidden||run(day,wait)==false)return false;
+    p.Input(t,true);if(run(log2,1000)!=false||!p.Page||run(day,900)!=true)return false;}
    // slow frames: old, new, a pause, new, new hides: giving up counts the pictures after the pause only (#714 review)
    p.Line();slow(day,1);p.Input(t);if(slow(day,1)!=null||slow(cg,1)!=null)return false;p.Resumed(t);t=t.AddMilliseconds(3000);p.Resumed(t);
    if(slow(cg,2)!=false||slow(day,2)!=true)return false;
