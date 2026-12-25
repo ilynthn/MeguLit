@@ -56,7 +56,8 @@ test('游戏要的字体这台电脑没有：问 Windows 给了哪一个，阅�
   Object.assign(r,{gamePid:7,root:'',emit:(n,m)=>events.push(m),fonts:{current:{fonts:[]},note(){}},gal:{preferences:{japaneseFontSource:source},hooks:{profile,...(glyphLook?{glyphLook}:{})},send:m=>sent.push(m),save(v){this.preferences=v;}}});
   r.engineFont({type:'hookFont',engine:'softpal',face:'ＭＳ 明朝',size:26});r.fontGiven({type:'fontGiven',face:'ＭＳ 明朝',real:'MS Gothic'});r.engineFont({type:'hookFont',engine:'softpal',face:'ＭＳ 明朝',size:28});return {sent,font:r.gal.preferences.japaneseFont,events};};
  const g=run(UNSEEDED,'game');assert.deepEqual(g.sent,[{type:'fontGiven',face:'ＭＳ 明朝'}]);assert.equal(g.font,'engine:MS Gothic');assert.equal(g.events.at(-1).values.japaneseFont,'engine:MS Gothic');
- assert.equal(run({...UNSEEDED,draw:{...UNSEEDED.draw,lookFromPicture:false}},'game').font,'engine:ＭＳ 明朝','a game that has a seed keeps what it had');
+ assert.equal(run({...UNSEEDED,draw:{...UNSEEDED.draw,lookFromPicture:false}},'game').font,'engine:MS Gothic','also where nothing is measured');
+ assert.equal(run({...UNSEEDED,draw:{...UNSEEDED.draw,fontRemember:false}},'game').font,'engine:ＭＳ 明朝','a game that has a seed keeps what it had');
  assert.equal(run(UNSEEDED,'user').font,undefined,'the font the user picked stays');
  /* S60: the game brings a bold serif for itself; its first line measured .732, and the reader wrote in the gothic Windows has instead */
  assert.equal(run(UNSEEDED,'game',{run:undefined,looks:{f0f0f0:{stem:.10892,level:.07973}}}).font,'notoSerifJP');assert.equal(run(UNSEEDED,'game',{run:undefined,looks:{f0f0f0:{stem:.1032,level:.0981}}}).font,'engine:MS Gothic');
@@ -147,7 +148,7 @@ test('没量到时记录原样；引擎自己报全了画法的不动；引擎�
  assert.match(L.paint(looks,{color:'ffffff',look:'s:0.05:8a1414ff'}).look,/^o:0\.069:8a1414ff;/);
 });
 
-const P='ToMe_DRAWRUN engine=softpal ',LINE='今日は雨の音で目が覚めた',NEXT='窓の外はまだ暗かった',UNSEEDED=Profiles.profileFor({engine:'softpal',exe:'game.exe'});
+const P='ToMe_DRAWRUN engine=softpal ',LINE='今日は雨の音で目が覚めた',NEXT='窓の外はまだ暗かった',measured=p=>({...p,draw:{...p.draw,lookFromPicture:true}}),UNSEEDED=measured(Profiles.profileFor({engine:'softpal',exe:'game.exe'}));
 const drawn=(n,text,mark='body',color='-')=>P+`${mark}=${n} at=0 canvas=1280,720 size=26 color=${color} pen=${[...text].map((_,i)=>`${200+i*26},534,26`).join(';')} text=${text}`;
 const say=(g,n,text,color)=>B.receive(g.hook,drawn(n,text,'body',color));
 const MEASURED={fill:[244,248,251],edge:[13,23,47],around:1,below:1.4,stemX:2.7,em:26};
@@ -185,7 +186,7 @@ test('换一个颜色的人说话：字号、描边、粗细都不变，颜色�
 /* 2026-12-26: a vertical page of 20 px letters. What is measured above and below a letter there is the letters before and after it */
 test('竖排的字：上下紧挨着别的字，量出来的字高不算数，字号还用游戏的',t=>{
  for(const vertical of [false,true]){
-  const g=rig(t,Profiles.profileFor({engine:'unknown',exe:'game.exe'})),page=(line,text)=>g.hook.charRects(formatChars({engine:'n2system',line,hidden:true,sw:1024,sh:576,rects:[...text].map((_,i)=>vertical?[545,75+i*20,20,20]:[100+i*20,75,20,20]),text,...(vertical?{vertical}:{})}));
+  const g=rig(t,measured(Profiles.profileFor({engine:'unknown',exe:'game.exe'}))),page=(line,text)=>g.hook.charRects(formatChars({engine:'n2system',line,hidden:true,sw:1024,sh:576,rects:[...text].map((_,i)=>vertical?[545,75+i*20,20,20]:[100+i*20,75,20,20]),text,...(vertical?{vertical}:{})}));
   page(1,LINE);stands(g);page(2,NEXT);compared(g,{...MEASURED,stemX:2.2,em:20,inks:[...LINE].map(()=>[17,25])});
   assert.match(g.line().look,/w:0\.11/);assert.equal(/;k:/.test(g.line().look),!vertical,vertical?'a column':'a row');
  }
@@ -208,7 +209,7 @@ test('比画面的回答没来：这一句不等，交给游戏',async t=>{
 /* 2026-12-25 うたわれるもの（受赞颂者）, an engine of its own on Direct3D 11: the GPU layer leaves its glyphs out and names no colour. The game
    writes nearly black on a light box; MeguLit wrote white, and the first four sentences have two to four letters each */
 test('显卡层藏字的游戏：前几句字太少就继续留给游戏，量到够长的一句再接过来；层只放出来、不撤下',async t=>{
- const g=rig(t,Profiles.profileFor({engine:'unknown',exe:'game.exe'})),h=g.hook,layer=[];h.send=m=>{if(m.type==='gpuRead')layer.push(m.on);};
+ const g=rig(t,measured(Profiles.profileFor({engine:'unknown',exe:'game.exe'}))),h=g.hook,layer=[];h.send=m=>{if(m.type==='gpuRead')layer.push(m.on);};
  const dark={fill:[38,20,18],around:0,below:0,stemX:3.4,em:32},gpu=(line,text,hidden=true)=>formatChars({engine:'gpu',line,hidden,sw:1280,sh:720,viewport:[0,0,1280,720],rects:[...text].map((_,i)=>[340+i*30,550,32,32]),text});
  h.charRects(gpu(1,'ゥ‥‥ア‥‥‥'));assert.deepEqual(layer,[true]);assert.equal(L.hold(h,{type:'hookChars',line:gpu(1,'ゥ‥‥ア‥‥‥',false)}),true);stands(g);assert.deepEqual(layer,[true,false]);
  h.charRects(gpu(2,'躰ガ‥‥咽ガ‥灼ケル'));compared(g,dark);assert.deepEqual(layer,[true,false,true]);assert.deepEqual(g.first,[],'nothing of ours yet');stands(g);
@@ -250,7 +251,7 @@ test('比画面的时候玩家已经翻过去：不把走掉的一句画回来�
 test('游戏放开后不重画自己的字：换回我们的，这一次运行不再放；引擎文件写明放不出来的一次都不放',async t=>{
  const g=rig(t);say(g,1,LINE);g.hook.lookAnswer({id:g.asked[0].id,phase:'with',ok:false,reason:'no text'});assert.deepEqual(g.text,['ours aside','game','hidden','ours']);await later(30);
  for(let n=2;n<=5;n++){say(g,n,LINE+'あいうえお'.slice(0,n));await later(30);}assert.equal(g.asked.filter(m=>m.phase==='with').length,1);assert.equal(g.text.length,4);assert.equal(g.line().look,undefined);
- for(const engine of ['kirikiri','renpy','rgss']){const profile=Profiles.profileFor({engine,exe:'game.exe'}),one=rig(t,profile);assert.equal(L.wanted(one.hook),true);assert.equal(Profiles.loadEngine(engine).letsThrough,false,engine);
+ for(const engine of ['kirikiri','renpy','rgss']){const profile=measured(Profiles.profileFor({engine,exe:'game.exe'})),one=rig(t,profile);assert.equal(L.wanted(one.hook),true);assert.equal(Profiles.loadEngine(engine).letsThrough,false,engine);
   L.comes(one.hook,{engine,line:1,hidden:true,text:LINE,rects:[...LINE].map((_,i)=>[200+i*26,534,26,26])});await later(30);assert.deepEqual(one.asked,[],engine);assert.deepEqual(one.text,[],engine);}
 });
 test('窗口一时截不到图：换回我们的，后面的句子照样量；为什么没量写进日志',async t=>{
@@ -276,11 +277,15 @@ test('悬浮框、按住快进、有种子的游戏都不看',async t=>{
  await later(60);for(const g of [cover,skip]){assert.deepEqual(g.asked,[]);assert.deepEqual(g.text,[]);}
  for(const engine of ['softpal','livemaker','nexas','unity','kirikiri'])assert.equal(L.wanted({profile:require('./helpers/kirikiri-seeded.cjs').seededInput({engine})}),false,engine);
  for(const engine of ['tyrano','rpgmaker'])assert.equal(L.wanted({profile:Profiles.profileFor({engine})}),false,engine+' tells the look itself');
+ /* 在录像上一句句看过、没有重画、没有空句、没有错颜色，才在引擎文件里打开；别的一个都不量 */
+ const ON=['advhd','artemis','dxlib','horkeye','livemaker','majiro','qlie'];
+ for(const engine of [...require('node:fs').readdirSync(require('node:path').join(__dirname,'../core/profiles/engines')).map(f=>f.replace(/\.cjs$/,'')),'unknown'])
+  assert.equal(L.wanted({profile:Profiles.profileFor({engine,exe:'game.exe'})}),ON.includes(engine),engine);
 });
 
 /* S60 NeXAS，整屏一页，每个人物一种颜色，读过的句子暗一半：a0a0f0 的那句读过后是 505078，f0f0f0 的是 787878（云端画面上量到的）。
    以前整页都用当前这句的颜色 */
-const NEXAS=Profiles.profileFor({engine:'nexas',exe:'game.exe'}),PAGE=[['「でも、換気だけはしてあったのかも？」','a0a0f0'],['適当に指を這わすも、汚れはそれほどつかない。','f0f0f0'],['「さっきも用務員さんとすれ違ったし」','a0a0f0']],MORE_PAGE=[['次の文がここに出てくるはずだ','f0f0f0'],['その次の文もここに出てくるのだ','f0f0f0']];
+const NEXAS=measured(Profiles.profileFor({engine:'nexas',exe:'game.exe'})),PAGE=[['「でも、換気だけはしてあったのかも？」','a0a0f0'],['適当に指を這わすも、汚れはそれほどつかない。','f0f0f0'],['「さっきも用務員さんとすれ違ったし」','a0a0f0']],MORE_PAGE=[['次の文がここに出てくるはずだ','f0f0f0'],['その次の文もここに出てくるのだ','f0f0f0']];
 const tell=(g,n,[text,color])=>B.receive(g.hook,`ToMe_DRAWRUN engine=nexas body=${n} at=0 canvas=1280,720 size=33 color=ff${color} pen=${[...text].map((_,i)=>`${90+i*33},${60+n*60},33`).join(';')} text=${text}`);
 async function readPage(t,profile=NEXAS){
  const g=rig(t,profile),known={fill:'f0f0f0',edge:'0a0a14',line:.04,shadow:0,stem:.09};

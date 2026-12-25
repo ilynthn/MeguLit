@@ -5,7 +5,7 @@
    letter goes (native/megulithook/QlieBody.h, core/engine-body.cjs, docs/engine-qlie-embed.md); the name plate, choices and the history
    stay the game's. The text comes from the same place, as its own stream. */
 module.exports={engine:'qlie',bodyStream:'MeguLitBody',settings:{source:{scriptSemantics:true}},
- uncalibrated:{draw:{sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
+ uncalibrated:{draw:{sourceHide:1,lookFromPicture:true,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
   hide:{awayWithoutLine:true},
   page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
   source:{labelRecheck:true,joinWraps:true}},

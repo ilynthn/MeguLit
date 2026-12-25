@@ -307,8 +307,8 @@ test('engine profiles enable only their declared draw permissions, including Uta
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'renpy'}).draw,expected,'renpy under a seed');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'rgss'}).draw,expected,'rgss under a seed');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,expected,'KiriKiri under a seed');
- /* how the game paints its letters is read off its picture in every engine that does not tell it itself (core/profiles/uncalibrated.cjs) */
- for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,{...(declared[engine]||expected),fontRemember:true,lookFromPicture:!['rpgmaker','tyrano'].includes(engine)},engine);
+ /* the game's picture is measured only in the engines whose own file says so (core/profiles/uncalibrated.cjs) */
+ for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,{...(declared[engine]||expected),fontRemember:true,lookFromPicture:['advhd','artemis','dxlib','horkeye','livemaker','majiro','qlie'].includes(engine)},engine);
  const {seededInput}=require('./helpers/kirikiri-seeded.cjs');
  assert.deepEqual(seededInput({engine:'Unity (Utage)'}).draw,utage,'Utage enables role reporting only');
  for(const engine of ['Unity','Unity (Naninovel)'])assert.deepEqual(seededInput({engine}).draw,expected,engine+' must not inherit Utage role reporting');
