@@ -52,4 +52,13 @@ static void Typing() {
   for (size_t n = 1; n <= ink.size(); n++, now += 20) { BodyPage::Frame f; f.width = 1280; f.height = 720; Place(std::vector<Ink>(ink.begin(), ink.begin() + n), &f.glyphs); page.show(f, now); }
   Check(page.serial == 1 && page.size() == ink.size(), "a line that types stays one page while its cells settle");
 }
-int main() { WhichBox(); Cells(); Typing(); return Result(); }
+// こうげき on a button after the page is gone; a page of many texts; the dialogue is back
+static void Choice() {
+  const std::vector<Ink> hit{At(0x3053, 352, 326, 22, 24, 24), At(0x3046, 376, 326, 20, 24, 24)}; Kept k;
+  const std::vector<Ink> date{At(0x6708, 20, 20, 20, 20, 20)}; k.box(date, "d"); Check(!k.frame(true, 1000) && k.said.empty(), "beside the dialogue nothing is an option"); k.box(date, "d");
+  k.box(hit, "a"); Check(!k.frame(false, 1100), "one that has just come may still move"); k.box(hit, "a"); Check(k.frame(false, 1400) && k.said.size() == 1, "one option alone is a choice");
+  Check(k.said[0].x == 352 && k.said[0].y == 326 && k.said[0].w == 44 && k.said[0].h == 24, "with the place of its letters");
+  k.box(hit, "a"); Check(!k.frame(false, 1500), "said once"); Check(k.frame(false, 1600) && k.said.empty(), "gone with the button");
+  for (int f = 0; f < 5; f++) { for (int i = 0; i < 9; i++) k.box(hit, "a"); k.frame(false, 2000 + f * 200); } Check(k.said.empty(), "a page of settings is no choice");
+}
+int main() { WhichBox(); Cells(); Typing(); Choice(); return Result(); }

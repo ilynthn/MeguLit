@@ -32,7 +32,7 @@ function interruptedRelease(t) {
   put('tools/adapt-component-release-keys.cjs', '');
   put('tools/native-stale.cjs', '');
   put('tools/package-vc-runtime.ps1', 'function New-VcRuntimeReleaseFiles { @{} }');
-  put('tools/package-text-detect.ps1', "function New-TextDetectReleaseFiles($d) { $f = Join-Path $d 'det.onnx'; Set-Content -LiteralPath $f fixture; @{ 'native/text-detect/ch_PP-OCRv4_det_infer.onnx' = $f } }");
+  put('tools/package-text-detect.ps1', "function New-TextDetectReleaseFiles($d) { $f = Join-Path $d 'det.onnx'; Set-Content -LiteralPath $f fixture; @{ 'native/text-detect/ch_PP-OCRv4_det_infer.onnx' = $f; 'native/text-detect/japan_PP-OCRv4_rec_infer.onnx' = $f } }");
   put('tools/package-text-erase.ps1', "function New-TextEraseReleaseFiles($d) { $f = Join-Path $d 'aot.onnx'; Set-Content -LiteralPath $f fixture; @{ 'native/text-erase/aot.onnx' = $f } }");
   put('tools/package-setup-exe.ps1', `param($ZipPath, $OutputPath)
 Copy-Item $ZipPath $OutputPath

@@ -412,7 +412,7 @@ try{
 }finally{$out.Dispose();$old.Dispose();Remove-Item -LiteralPath $seedIndex -Force -ErrorAction SilentlyContinue}
 $check=[IO.Compression.ZipFile]::OpenRead($zipPath)
 try {
- foreach ($required in 'Install MeguLit.cmd','setup/setup-vc-runtime.ps1','setup/setup-runtime.ps1','setup/vc-runtime.json','setup/vc_redist.x64.exe','native/text-detect/ch_PP-OCRv4_det_infer.onnx','native/text-erase/aot.onnx') {
+ foreach ($required in 'Install MeguLit.cmd','setup/setup-vc-runtime.ps1','setup/setup-runtime.ps1','setup/vc-runtime.json','setup/vc_redist.x64.exe','native/text-detect/ch_PP-OCRv4_det_infer.onnx','native/text-detect/japan_PP-OCRv4_rec_infer.onnx','native/text-erase/aot.onnx') {
   if (-not $check.GetEntry("MeguLit/$required")) { throw "Package has no $required (setup prerequisite)" }
  }
 } catch { $check.Dispose(); throw }

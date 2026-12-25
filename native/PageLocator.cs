@@ -720,11 +720,11 @@ public sealed class PageLocator : IDisposable {
   items.Clear(); missed.Clear(); ChoiceItems(new List<Row> { row("ちょっと", 210) }, opts2, items, missed, true);
   return items.Count == 0 && missed.Count == 2;
  } public static string ChoiceFile(string file, string optionList, bool loose = false) {
-  var locator = new PageLocator(m => { }); try { locator.Engine = OcrEngine.TryCreateFromLanguage(new Language("ja")); } catch { } if (locator.Engine == null) return "no Japanese OCR";
+  var locator = new PageLocator(m => { }); try { locator.Engine = OcrEngine.TryCreateFromLanguage(new Language("ja")); } catch { } if (locator.Engine == null && !Reads) return "no Japanese OCR";
   var options = new List<string>(optionList.Split('|'));
   using (var src = new Bitmap(file)) using (var image = new Bitmap(src.Width, src.Height, PixelFormat.Format24bppRgb)) {
    using (var g = Graphics.FromImage(image)) g.DrawImage(src, 0, 0, src.Width, src.Height);
-   var rows = locator.Read(image, image.Width, image.Height); if (Missing(rows, options)) rows = Merge(rows, locator.ReadBands(image, image.Width, image.Height));
+   var rows = locator.OptionRows(image, options); if (locator.Engine != null && Missing(rows, options)) rows = Merge(rows, locator.ReadBands(image, image.Width, image.Height));
    var items = new List<object>(); var missed = new List<string>(); ChoiceItems(rows, options, items, missed, loose);
    return new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new { items = items, missed = missed });
   }
@@ -739,7 +739,7 @@ public sealed class PageLocator : IDisposable {
    Thread.Sleep(350);if(serial!=ChoiceSerial||Disposed)return;
    try{CaptureSchedule.For(target).Run(CaptureSchedule.Use.Choices,delegate{
     if (!EngineTried) { EngineTried = true; try { Engine = OcrEngine.TryCreateFromLanguage(new Language("ja")); } catch { Engine = null; } }
-    if (Engine == null) { Emit(new { type = "hookChoiceBoxes", pictures = true, items = new object[0], status = "no Japanese OCR" }); return false; }
+    if (Engine == null && !Reads) { Emit(new { type = "hookChoiceBoxes", pictures = true, items = new object[0], status = "no Japanese OCR" }); return false; }
     RECT rect; if (!GetClientRect(target, out rect) || rect.Right < 64 || rect.Bottom < 64 || rect.Right > 7680 || rect.Bottom > 4320) return false;
     using (var image = new Bitmap(rect.Right, rect.Bottom, PixelFormat.Format24bppRgb)) {
      if (!GameCapture.ScheduledBlt(target, image)) return false;
@@ -754,10 +754,16 @@ public sealed class PageLocator : IDisposable {
  /* the canvas keeps its shape inside the window. The words are read as black on white: a see-through plate shows the scene behind it, which
     Windows OCR takes for letters */
  List<object> ReadPictures(Bitmap image, List<Rectangle> boxes, int cw, int ch) {
-  var items = new List<object>(); double k = Math.Min(image.Width / (double)cw, image.Height / (double)ch), ox = (image.Width - cw * k) / 2, oy = (image.Height - ch * k) / 2;
+  var items = new List<object>(); var lines = Reads ? TextDetect.Lines(image) : null; double k = Math.Min(image.Width / (double)cw, image.Height / (double)ch), ox = (image.Width - cw * k) / 2, oy = (image.Height - ch * k) / 2;
   for (int i = 0; i < boxes.Count; i++) {
    var b = Rectangle.Intersect(new Rectangle((int)Math.Round(ox + boxes[i].X * k), (int)Math.Round(oy + boxes[i].Y * k), (int)Math.Round(boxes[i].Width * k), (int)Math.Round(boxes[i].Height * k)), new Rectangle(0, 0, image.Width, image.Height));
    if (b.Width < 16 || b.Height < 8) continue;
+   if (lines != null) {
+    var said = new StringBuilder(); Rectangle letters = Rectangle.Empty;
+    foreach (var l in lines) if (b.Contains(l.Left + l.Width / 2, l.Top + l.Height / 2)) { var r = Printed(image, l); if (r == null) continue; said.Append(r.Text); letters = letters.IsEmpty ? l : Rectangle.Union(letters, l); }
+    if (!letters.IsEmpty) items.Add(new { index = i, text = said.ToString(), x0 = letters.Left, y0 = letters.Top, x1 = letters.Right, y1 = letters.Bottom });
+    continue;
+   }
    using (var ink = Ink(image, b)) {
     List<Row> rows; lock (OcrLock) rows = Read(ink, ink.Width, ink.Height);
     var text = new StringBuilder(); Rectangle all = Rectangle.Empty; foreach (var r in rows) { text.Append(r.Text); all = all.IsEmpty ? r.Box : Rectangle.Union(all, r.Box); }
@@ -769,6 +775,86 @@ public sealed class PageLocator : IDisposable {
   return items;
  }
  const int InkEdge = 8;
+
+ // ---- the reader that ships with MeguLit (TextDetect.cs, TextRead.cs) ------------------------------------------------
+ // 2026-12-25: Windows without its Japanese OCR component (most installations outside Japan) placed no option and read no picture.
+ static bool Reads { get { return TextDetect.Available && TextRead.Available; } }
+ // One line the detector found, as black on white; null when it is not Japanese the reader is sure of.
+ static Row Printed(Bitmap image, Rectangle line) {
+  if (line.Width < line.Height || line.Height < 8) return null; int air = Math.Max(1, line.Height / 10);
+  var cut = Rectangle.Intersect(Rectangle.Inflate(line, air, air), new Rectangle(0, 0, image.Width, image.Height)); double sure; string text;
+  using (var ink = Ink(image, cut)) using (var plain = ink.Clone(new Rectangle(InkEdge, InkEdge, cut.Width, cut.Height), ink.PixelFormat)) text = TextRead.Line(plain, out sure);
+  if (text == null || sure < 0.8) return null; text = Tidy(text); return Japanese(text) ? new Row(text, line) : null;
+ }
+ static List<Row> PrintedRows(Bitmap image, List<Rectangle> lines) { var rows = new List<Row>(); foreach (var l in lines) { var r = Printed(image, l); if (r != null) rows.Add(r); } return rows; }
+ // The rows known options are looked for on: Windows OCR where it is, the shipped reader where it is not or missed one.
+ List<Row> OptionRows(Bitmap image, List<string> options) {
+  var rows = new List<Row>(); if (Engine != null) lock (OcrLock) rows = Read(image, image.Width, image.Height);
+  if (!Missing(rows, options) || !Reads) return rows;
+  var lines = TextDetect.Lines(image); if (lines == null) return rows;
+  var own = PrintedRows(image, lines); return Missing(own, options) ? Merge(own, rows) : own;
+ }
+ // 2026-12-25 options nobody named: the game paints them and no stream, script or engine hook has them (core/choice-look.cjs asks). They
+ // stand apart from each other, above the dialogue (bottom: the height it begins at, 0..1), one under another on one middle or one left
+ // edge, or side by side on one row, in letters of one size. A paragraph's rows are closer, a tool bar is smaller or below the dialogue.
+ public static List<Rectangle> OptionGroup(List<Rectangle> lines, int w, int h, double bottom) {
+  var able = new List<Rectangle>(); foreach (var l in lines) if (l.Width >= l.Height * 1.7 && l.Height >= h * 0.024 && l.Height <= h * 0.1 && l.Bottom <= h * bottom) able.Add(l);
+  var best = new List<Rectangle>();
+  foreach (var seed in able) for (int way = 0; way < 3; way++) {
+   var group = new List<Rectangle>();
+   foreach (var l in able) {
+    int size = Math.Min(l.Height, seed.Height); if (Math.Max(l.Height, seed.Height) > size * 1.4) continue;
+    int off = way == 0 ? (l.Left + l.Right - seed.Left - seed.Right) / 2 : way == 1 ? l.Left - seed.Left : (l.Top + l.Bottom - seed.Top - seed.Bottom) / 2;
+    if (Math.Abs(off) <= size / 2) group.Add(l);
+   }
+   if (way == 2) group.Sort((a, b) => a.Left.CompareTo(b.Left)); else group.Sort((a, b) => a.Top.CompareTo(b.Top));
+   bool apart = group.Count >= 2 && group.Count <= 8;
+   for (int i = 1; i < group.Count && apart; i++) { var a = group[i - 1]; var b = group[i]; apart = way == 2 ? b.Left - a.Right >= seed.Height * 1.5 : b.Top - a.Bottom >= Math.Min(a.Height, b.Height) * 0.7 && !able.Exists(l => l != a && l != b && l.Top >= a.Top && l.Bottom <= b.Bottom && l.Left < Math.Max(a.Right, b.Right) && l.Right > Math.Min(a.Left, b.Left)); }
+   if (apart && (group.Count > best.Count || group.Count == best.Count && group[0].Height > best[0].Height)) best = group;
+  }
+  // a settings, save or backlog page has more on it than its aligned rows
+  return able.Count - best.Count > 2 ? new List<Rectangle>() : best;
+ }
+ // The group that stood on the picture of an earlier line is part of the screen, not a choice; so is one shown as a choice that the next
+ // line still has.
+ List<Rectangle> StoodGroup, ShownGroup;
+ static bool SameGroup(List<Rectangle> a, List<Rectangle> b) {
+  if (a == null || a.Count != b.Count) return false;
+  for (int i = 0; i < a.Count; i++) { var o = Rectangle.Intersect(a[i], b[i]); if (o.Width * (long)o.Height * 2 < Math.Max(a[i].Width * (long)a[i].Height, b[i].Width * (long)b[i].Height)) return false; }
+  return true;
+ }
+ // line: a line has just come up (its picture is what the next one is compared with); else the player waits on a page without one
+ List<object> Look(Bitmap image, double bottom, bool line) {
+  var items = new List<object>(); var lines = TextDetect.Lines(image); if (lines == null) return items;
+  var group = OptionGroup(lines, image.Width, image.Height, bottom); 
+  if (line) { bool stands = StoodGroup == null || SameGroup(StoodGroup, group) || SameGroup(ShownGroup, group); ShownGroup = null; if (stands || group.Count == 0) { StoodGroup = group; return items; } }
+  else if (group.Count == 0 || SameGroup(StoodGroup, group)) return items;
+  foreach (var r in PrintedRows(image, group)) if (Plain(r.Text, null).Length >= 2) items.Add(new { text = r.Text, x0 = r.Box.Left, y0 = r.Box.Top, x1 = r.Box.Right, y1 = r.Box.Bottom });
+  if (items.Count < 2) items.Clear(); else ShownGroup = group; return items;
+ }
+ public void RequestLook(IntPtr target, double bottom, bool line) {
+  if (target == IntPtr.Zero) return; int serial = Interlocked.Increment(ref ChoiceSerial);
+  new Thread(delegate(){
+   try{if(!Reads)return;CaptureSchedule.For(target).Run(CaptureSchedule.Use.Choices,delegate{
+    RECT rect; if (!GetClientRect(target, out rect) || rect.Right < 64 || rect.Bottom < 64 || rect.Right > 7680 || rect.Bottom > 4320) return false;
+    using (var image = new Bitmap(rect.Right, rect.Bottom, PixelFormat.Format24bppRgb)) {
+     if (!GameCapture.ScheduledBlt(target, image)) return false;
+     var items = Look(image, bottom, line); if (serial != ChoiceSerial || Disposed) throw new OperationCanceledException();
+     Emit(new { type = "hookChoiceBoxes", look = true, sw = image.Width, sh = image.Height, items = items.ToArray(), status = items.Count > 0 ? "found" : "miss" });
+     return true;
+    }
+   },current:()=>!Disposed&&serial==ChoiceSerial,retryCurrent:true);}
+   catch(Exception e){Emit(new{type="pageLocateStatus",status="choice error "+e.Message});}
+  }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit choices"}.Start();
+ }
+ /* GalWindowBridge --look-choices <bottom> <picture> [picture ...]: each picture as the next line's, the last one as a page without a line */
+ public static string LookFiles(string[] files, double bottom) {
+  if (!Reads) return "no reader"; var locator = new PageLocator(m => { }); object last = null;
+  for (int i = 0; i < files.Length; i++) using (var src = new Bitmap(files[i])) using (var image = new Bitmap(src.Width, src.Height, PixelFormat.Format24bppRgb)) {
+   using (var g = Graphics.FromImage(image)) g.DrawImage(src, 0, 0, src.Width, src.Height); last = locator.Look(image, bottom, i < files.Length - 1);
+  }
+  return new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(last);
+ }
  /* the letters are the smaller part of the picture, on one side of the grey that divides it best (Otsu) */
  static Bitmap Ink(Bitmap image, Rectangle b) {
   var grey = new byte[b.Width * b.Height]; var count = new int[256];
@@ -792,7 +878,7 @@ public sealed class PageLocator : IDisposable {
  }
  /* GalWindowBridge --picture-choices <picture> x,y,w,h;... <canvas w>x<h> */
  public static string PictureFile(string file, string boxList, string canvas) {
-  var locator = new PageLocator(m => { }); try { locator.Engine = OcrEngine.TryCreateFromLanguage(new Language("ja")); } catch { } if (locator.Engine == null) return "no Japanese OCR";
+  var locator = new PageLocator(m => { }); try { locator.Engine = OcrEngine.TryCreateFromLanguage(new Language("ja")); } catch { } if (locator.Engine == null && !Reads) return "no Japanese OCR";
   var boxes = new List<Rectangle>(); foreach (var one in boxList.Split(';')) { var v = Array.ConvertAll(one.Split(','), Int32.Parse); boxes.Add(new Rectangle(v[0], v[1], v[2], v[3])); }
   var size = Array.ConvertAll(canvas.Split('x'), Int32.Parse);
   using (var src = new Bitmap(file)) using (var image = new Bitmap(src.Width, src.Height, PixelFormat.Format24bppRgb)) {
@@ -803,7 +889,7 @@ public sealed class PageLocator : IDisposable {
 
  bool LocateChoices(IntPtr target, List<string> options, int serial, bool loose = false) {
   if (!EngineTried) { EngineTried = true; try { Engine = OcrEngine.TryCreateFromLanguage(new Language("ja")); } catch { Engine = null; } }
-  if (Engine == null) { Emit(new { type = "hookChoiceBoxes", serial = serial, items = new object[0], missed = options.ToArray(), rows = new string[0], status = "no Japanese OCR" }); return false; }
+  if (Engine == null && !Reads) { Emit(new { type = "hookChoiceBoxes", serial = serial, items = new object[0], missed = options.ToArray(), rows = new string[0], status = "no Japanese OCR" }); return false; }
   {
    if (serial != ChoiceSerial || Disposed) return false;
    RECT rect; if (!GetClientRect(target, out rect) || rect.Right < 64 || rect.Bottom < 64 || rect.Right > 7680 || rect.Bottom > 4320) return false;
@@ -811,11 +897,11 @@ public sealed class PageLocator : IDisposable {
    List<Row> rows;
    using (var image = new Bitmap(w, h, PixelFormat.Format24bppRgb)) {
     if (!GameCapture.ScheduledBlt(target, image)) return false;
-    lock (OcrLock) rows = Read(image, w, h);
+    rows = OptionRows(image, options);
     /* 2026-11-13 (ファタモルガーナの館: the whole picture read as no text at all, its ornate frame and portrait spoil the page
        layout; a band across the options reads them): when an option is not on the rows, the picture is read again in
        overlapping horizontal bands and the rows found there are added */
-    if (serial == ChoiceSerial && Missing(rows, options)) rows = Merge(rows, ReadBands(image, w, h, serial));
+    if (Engine != null && serial == ChoiceSerial && Missing(rows, options)) rows = Merge(rows, ReadBands(image, w, h, serial));
    }
    var items = new List<object>(); var missed = new List<string>(); ChoiceItems(rows, options, items, missed, loose);
    {

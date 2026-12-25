@@ -141,12 +141,14 @@ const menuOf=([sw,sh],list)=>list.length?{items:list.map(({text,box:[x,y,w,h]})=
 /* One game process. A piece is one row; the pieces in the window together are the page, and the page is one line of the
    protocol. emit(record) gets its ToMe_CHARS line once every piece the script announced has all its characters, or when the
    window stopped adding characters for `quiet` ms (a piece the record could not carry whole, a character the font left out).
+   typed(): until then each batch of characters is told as `typing=1` with all that stands so far, to be painted and never read
+   (cloud sample S49, 25 ms a character: the hidden window stayed empty for as long as the game typed, up to 1.4 s a sentence).
    say(text) gets the page's sentence once: at once when its quote is closed, else when the window has been still for `quiet` ms
    (the script hands the next row over only after the row before it) */
 class AliceLive{
- constructor({view,emit,choices=()=>{},buttons=()=>{},say=()=>{},captions=()=>[],talk=()=>[],quiet=250,timers={set:setTimeout,clear:clearTimeout}}){
+ constructor({view,emit,typed=()=>false,choices=()=>{},buttons=()=>{},say=()=>{},captions=()=>[],talk=()=>[],quiet=250,timers={set:setTimeout,clear:clearTimeout}}){
   this.viewed=typeof view==='function'?view:()=>view;this.view=null;
-  this.emit=emit;this.say=say;this.quiet=quiet;this.timers=timers;
+  this.emit=emit;this.typed=typed;this.say=say;this.quiet=quiet;this.timers=timers;
   this.parts=new Map();   // part -> {m,index,chars,x,y,w,h,text,hid}
   this.pieces=new Map();  // piece -> how many characters it has to show
   this.page=null;         // what is in the window now: {first,line,sent,said}
@@ -256,28 +258,47 @@ class AliceLive{
   /* given out at once when every piece the script announced for this window has all its characters, or the window is empty */
   const waiting=rows.length>0&&[...this.pieces].some(([m,want])=>m>=rows[0].m&&want>0&&(rows.find(r=>r.m===m)?.drawn||0)<want);
   if(!waiting)return this.send();
+  if(this.typed())this.grow(rows);
   this.timer=this.timers.set(()=>{this.timer=null;this.send();},this.quiet);
   this.timer?.unref?.();
+ }
+ /* the page whose first row is rows[0]; the one that stood there before is told as gone */
+ turn(rows){
+  if(!rows.length||this.page&&this.page.first!==rows[0].m){
+   if(this.page?.sent||this.page?.grown)this.emit(formatChars({engine:'alicesoft',line:this.page.line,sw:this.view[0],sh:this.view[1],hidden:false,rects:[],text:''}));
+   this.page=null;this.timers.clear(this.telling);this.telling=null;
+  }
+  return rows.length?this.page||(this.page={first:rows[0].m,line:++this.line,sent:'',said:'',grown:''}):null;
+ }
+ /* what stands in the window now, as a record of the page's line */
+ record(rows,page){
+  const rects=[],all=rows.flatMap(r=>r.g),[sw,sh]=this.view;
+  /* a part that carries several characters: its box in equal shares */
+  for(const x of all)for(let i=0;i<x.chars;i++)rects.push([Math.round(x.x+x.w*i/x.chars),x.y,Math.round(x.w/x.chars),x.h]);
+  /* the colour most of the page is drawn in */
+  const inks=new Map();for(const x of all)if(x.color)inks.set(x.color,(inks.get(x.color)||0)+x.chars);
+  const color=[...inks].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';
+  return {engine:'alicesoft',line:page.line,sw,sh,hidden:all.every(x=>x.hid),rects,text:rows.map(r=>r.g.map(x=>x.text).join('')).join('\n'),color};
+ }
+ /* the characters typed so far, for painting only: a part the game still shows itself is not told */
+ grow(rows){
+  if(!this.sized())return;
+  const page=this.turn(rows),record=this.record(rows,page);
+  if(!record.hidden)return;
+  const line=formatChars({...record,typing:true});
+  if(line===page.grown)return;
+  page.grown=line;this.emit(line);
  }
  send(){
   this.timers.clear(this.timer);this.timer=null;
   if(!this.sized())return;
-  const rows=this.rows(),[sw,sh]=this.view;
-  const empty=line=>this.emit(formatChars({engine:'alicesoft',line,sw,sh,hidden:false,rects:[],text:''}));
-  if(!rows.length||this.page&&this.page.first!==rows[0].m){if(this.page?.sent)empty(this.page.line);this.page=null;this.timers.clear(this.telling);this.telling=null;}
-  if(!rows.length)return;
-  const page=this.page||(this.page={first:rows[0].m,line:++this.line,sent:'',said:''});
-  const rects=[],all=rows.flatMap(r=>r.g);
-  /* a part that carries several characters: its box in equal shares */
-  for(const x of all)for(let i=0;i<x.chars;i++)rects.push([Math.round(x.x+x.w*i/x.chars),x.y,Math.round(x.w/x.chars),x.h]);
-  const text=rows.map(r=>r.g.map(x=>x.text).join('')).join('\n'),hidden=all.every(x=>x.hid);
-  /* the colour most of the page is drawn in */
-  const inks=new Map();for(const x of all)if(x.color)inks.set(x.color,(inks.get(x.color)||0)+x.chars);
-  const color=[...inks].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';
+  const rows=this.rows(),page=this.turn(rows);
+  if(!page)return;
+  const record=this.record(rows,page),{text,hidden,color,rects}=record;
   const key=text+'|'+hidden+'|'+color+'|'+rects.join(';');
   if(key===page.sent)return;
   page.sent=key;
-  this.emit(formatChars({engine:'alicesoft',line:page.line,sw,sh,hidden,rects,text,color}));
+  this.emit(formatChars(record));
   const whole=text.replace(/\n/g,'');
   this.timers.clear(this.telling);this.telling=null;
   if(whole===page.said)return;
