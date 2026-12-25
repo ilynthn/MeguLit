@@ -147,6 +147,10 @@ public sealed class GameSceneProbe : IDisposable {
   if(covered&&!hidden)return;
   asked=page;
   if(page&&!hidden&&baseline!=null){look=true;Ask=wondering=false;askAt=DateTime.MinValue;inputAt=at;seen=0;return;}
+  /* An input while the one before is still watched, and nothing has come of that: the watch starts over with this one. The backlog closed, the
+     picture was watched on for 1.9 s, and a click on the menu in the last of it was never looked at: the line stood over menu and save page
+     (2026-12-25). */
+  if(!hidden&&baseline!=null&&changed==0&&candidateAt==DateTime.MinValue&&askAt==DateTime.MinValue&&boxAt==DateTime.MinValue&&pageAt==DateTime.MinValue){inputAt=at;seen=0;return;}
   if(hidden||baseline!=null||last==null)return;
   look=page;pageAt=askAt=DateTime.MinValue;
   baseView=lastView;baseClient=lastClient;
@@ -373,6 +377,11 @@ public sealed class GameSceneProbe : IDisposable {
      p.Line();run(sky,170);p.Input(t,right);long click=p.InputMillis;if(run(menu4,1000)==false||!p.Ask||!p.OverLine(click)||!p.Hidden)return false;
      if(run(menu4,3000)==true||run(sky,600)!=true||p.Ask||p.Hidden)return false;}
     p.ClickPages=false;p.Line();run(sky,170);p.Input(t);run(menu4,1000);if(p.Ask)return false;}
+   // the backlog closes, and shortly before the watch after it ends the menu is clicked open: looked at from that click on
+   using(var menu5=pic(Color.FromArgb(95,155,185),Color.FromArgb(55,70,85))){p.ClickPages=true;p.LineStands=true;p.Line();run(day,170);p.Input(t,true);
+    if(run(menu5,2000)!=false||run(day,2100)!=true)return false;
+    p.Input(t);long click=p.InputMillis;if(run(menu5,1100)==false||!p.Ask||!p.OverLine(click)||!p.Hidden)return false;
+    p.LineStands=false;if(run(day,600)!=true)return false;p.Settle();p.ClickPages=false;}
    // the game's question in a small box over a page of text: asked about with its place, hidden on the engine's word, back when the box is
    // gone; the band and the rest of the picture never changed. A person who comes, a face, a box at the side ask nothing.
    {Func<int,int,int,int,Bitmap> put=(x,y,w,h)=>{var b=pic(Color.SkyBlue,Color.FromArgb(30,30,60));using(var g=Graphics.FromImage(b))g.FillRectangle(Brushes.White,x,y,w,h);return b;};
