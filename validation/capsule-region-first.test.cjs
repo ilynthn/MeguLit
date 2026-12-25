@@ -181,7 +181,7 @@ page('a dialogue-only reply cannot release the capsule, even if an older coverin
   const line=window.__latest;
   window.__apply(line);
   if(previous.seq)dispatchEvent(new CustomEvent('megulit-region-shown',{detail:{seq:previous.seq}}));
-  const result={boxes:line.regions.length,word:Number(getComputedStyle(word).opacity),pill:Number(getComputedStyle(pill).opacity)};
+  const result={boxes:line.regions.filter(r=>!r.empty).length,word:Number(getComputedStyle(word).opacity),pill:Number(getComputedStyle(pill).opacity)};
   hit.style.visibility='';
   await frame();
   return result;
