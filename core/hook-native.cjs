@@ -1337,7 +1337,9 @@ class HookNative{
      as art text and drawn translated next to the subtitle): a side-stream text waits until the dialogue line of that moment
      has arrived, then the usual "part of the current line" check drops it */
   if(!choiceOnly){const t=m.text;const at=setTimeout(()=>this.artCandidate(t),AUX_ART_DELAY_MS);at.unref?.();try{this.textEffectsFrame(m.text);}catch{}}/* 2026-11-19 (千恋＊万花 settings page: 「オオ」「テテ」 went to OCR as options) no choice candidates while the dialogue box is gone for a known reason */if(this.dialogGoneAt&&Date.now()-this.dialogGoneAt>=800){this.trace('choice aux skipped: dialogue box gone');return;}const C=this.choice||(this.choice=this.newChoiceCapture());if(/^SiglusEngine[234]$/.test(m.sourceName||''))C.noteSiglusFrame(m.text);const added=C.add(m.text,this.lastSource,this.speaker?.text);
-  this.trace('choice aux '+String(m.sourceName||'').slice(0,40)+' role='+(m.role??'')+' added='+JSON.stringify(added)+' text='+JSON.stringify(String(m.text).slice(0,80)));
+  /* a game that writes everything again in every picture sends the same texts back all the time: one record each */
+  const told=this.auxTold||(this.auxTold=[]),again=told.includes(m.text);if(!again&&told.push(m.text)>12)told.shift();
+  if(added.length||!again)this.trace('choice aux '+String(m.sourceName||'').slice(0,40)+' role='+(m.role??'')+' added='+JSON.stringify(added)+' text='+JSON.stringify(String(m.text).slice(0,80)));
   /* #1143 (euphoria HD, every engine): the stream taken as the dialogue drew the options of a choice screen together, other streams drew
      them apart; the "line" is the options: it is taken back from the reader and the pieces go to the choice detector */
   {const now=this.now();this.auxRecent=(this.auxRecent||[]).filter(x=>now-x.at<800);this.auxRecent.push({text:String(m.text),at:now});
