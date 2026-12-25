@@ -164,6 +164,37 @@ pub unsafe fn install(hwnd: HWND) -> bool {
   true
 }
 
+/* Alt tapped on its own (or F10) asks the window for its menu: Windows sends it WM_SYSCOMMAND SC_KEYMENU and DefWindowProc
+   opens the system menu, unseen on a window without a caption, and waits for the next key or click. With a page in
+   front the key came through the WebView2 browser process, which waits for that answer: every page of MeguLit, the reading
+   layer over the game included, stood still until then. No window of ours has such a menu, so the request ends here.
+   Alt+Space (lParam ' ') is a menu the user asked for and stays. */
+const WM_SYSCOMMAND: u32 = 0x0112;
+const SC_KEYMENU: usize = 0xF100;
+pub fn asks_for_unseen_menu(message: u32, wparam: usize, lparam: isize) -> bool {
+  message == WM_SYSCOMMAND && wparam & 0xFFF0 == SC_KEYMENU && lparam == 0
+}
+#[cfg(windows)]
+type SUBCLASSPROC = unsafe extern "system" fn(HWND, u32, usize, isize, usize, usize) -> isize;
+#[cfg(windows)]
+#[link(name = "comctl32")]
+extern "system" {
+  fn SetWindowSubclass(hwnd: HWND, proc: SUBCLASSPROC, id: usize, data: usize) -> i32;
+  fn RemoveWindowSubclass(hwnd: HWND, proc: SUBCLASSPROC, id: usize) -> i32;
+  fn DefSubclassProc(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> isize;
+}
+#[cfg(windows)]
+unsafe extern "system" fn key_menu_proc(hwnd: HWND, message: u32, wparam: usize, lparam: isize, id: usize, _data: usize) -> isize {
+  if asks_for_unseen_menu(message, wparam, lparam) { return 0; }
+  if message == WM_NCDESTROY { RemoveWindowSubclass(hwnd, key_menu_proc, id); }
+  DefSubclassProc(hwnd, message, wparam, lparam)
+}
+/// Alt alone never puts this window into menu mode. Call it on the thread that owns the window; twice is harmless.
+#[cfg(windows)]
+pub unsafe fn no_key_menu(hwnd: HWND) -> bool {
+  !hwnd.is_null() && IsWindow(hwnd) != 0 && SetWindowSubclass(hwnd, key_menu_proc, 0x4D4C_4B31, 0) != 0
+}
+
 /// What is wrong with a window that should be chromeless, as words for a log; empty when all holds.
 #[cfg(windows)]
 pub unsafe fn violations(hwnd: HWND) -> Vec<String> {
@@ -319,6 +350,32 @@ mod tests {
       DestroyWindow(hwnd);
       assert_eq!(USED_AFTER_FREE.load(Ordering::SeqCst), 0, "a message sent while the window closes used the released controller");
       assert_eq!(CLOSED.load(Ordering::SeqCst), 1, "the window's own procedure still sees the end and frees its data");
+    }
+  }
+
+  static MENUS: AtomicUsize = AtomicUsize::new(0);
+  /* DefWindowProc would wait inside the menu here: the request is counted instead */
+  unsafe extern "system" fn menu_proc(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> isize {
+    if message == WM_SYSCOMMAND { MENUS.fetch_add(1, Ordering::SeqCst); return 0; }
+    DefWindowProcW(hwnd, message, wparam, lparam)
+  }
+
+  #[test]
+  fn alt_on_its_own_never_opens_a_menu() {
+    unsafe {
+      let hwnd = tao_like("MeguLitChromeGuardTestKeyMenu", menu_proc);
+      assert!(!hwnd.is_null());
+      SendMessageW(hwnd, WM_SYSCOMMAND, SC_KEYMENU, 0);
+      assert_eq!(MENUS.load(Ordering::SeqCst), 1, "without the guard the window gets the request");
+      assert!(no_key_menu(hwnd) && no_key_menu(hwnd));
+      assert!(install(hwnd));
+      assert_eq!(violations(hwnd), Vec::<String>::new(), "both guards on one window");
+      for _ in 0..3 { SendMessageW(hwnd, WM_SYSCOMMAND, SC_KEYMENU, 0); }
+      assert_eq!(MENUS.load(Ordering::SeqCst), 1, "Alt alone ends at the guard");
+      SendMessageW(hwnd, WM_SYSCOMMAND, SC_KEYMENU, b' ' as isize);
+      SendMessageW(hwnd, WM_SYSCOMMAND, 0xF020, 0);
+      assert_eq!(MENUS.load(Ordering::SeqCst), 3, "Alt+Space and minimise still arrive");
+      DestroyWindow(hwnd);
     }
   }
 

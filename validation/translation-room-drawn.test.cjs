@@ -38,6 +38,9 @@ function paint(s){
  const [width,height]=s.client,data=Buffer.alloc(width*height*4,40),dot=(x,y)=>{if(x>=0&&y>=0&&x<width&&y<height)data.fill(230,(y*width+x)*4,(y*width+x)*4+3);};
  for(const {box:[x,y,w,h],seen} of s.writes)if(seen)for(let i=0;i<w;i++)if(i%Math.round(h)<h*.8&&i%6<2)for(let j=0;j<h;j++)dot(x+i,y+j);
  if(s.line)for(let x=Math.round(width*.12);x<width*.95;x++){dot(x,s.line);dot(x,s.line+1);}
+ /* icons: filled marks with a hole, wide apart: [x, y, how many, pitch, size] */
+ if(s.icons){const [x,y,n,pitch,size]=s.icons;for(let i=0;i<n;i++)for(let j=0;j<size;j++)for(let k=2;k<size-2;k++)if(j<9||j>17||k<9||k>15)dot(x+i*pitch+k,y+j);}
+ if(s.behind){const [x,y,w]=s.behind;for(let i=0;i<w;i++)dot(x+i,y);}
  if(s.left)for(let y=40;y<height;y++)for(let x=s.left;x<577;x++)data.fill(120,(y*width+x)*4,(y*width+x)*4+3);
  return {width,height,data};
 }
@@ -287,6 +290,30 @@ test('S29: a row under the line keeps a little off the icons where there is room
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
  try{const {m}=await shown(browser,s),at=JSON.stringify({...m,columns:undefined});t.diagnostic(at);
   assert.equal(m.rows,m.all);for(const q of m.seen)assert.ok(q[3]<=678-5&&q[1]>=637-2,'between the line and the icons '+at);
+ }finally{await browser.close();}
+});
+
+/* 2026-12-25 (徒花異譚（徒花异谭） live, a loaded save): the scene seen through the box had an outline 4 px under the second row. It was taken for the top of the
+   icons, and the translation was drawn up against the Japanese, its strokes in the characters' feet */
+test('an outline of the scene right under the line does not pull the translation up onto it',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async t=>{
+ const s={engine:'krkr',client:[1280,720],cell:[34,34],text:[[208,530,26,34],[208,572,12,34]],zh:'并不是我睡不着，而是睡得不好，但这并不重要。',writes:[]},tops=[];
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{for(const behind of [null,[300,611,400]]){const {m}=await shown(browser,{...s,behind});t.diagnostic(JSON.stringify(m.seen));assert.equal(m.rows,m.all);tops.push(Math.min(...m.seen.map(q=>q[1])));}
+  assert.ok(Math.abs(tops[0]-tops[1])<=1,'the same place whatever the scene is '+tops);
+ }finally{await browser.close();}
+});
+
+/* 2026-12-25 (徒花異譚（徒花异谭） live, three rows of Japanese): thirteen icons of 26 px, 60 px apart, are too thin for a row of writing. Nothing was told, one row of the
+   translation lay on them, and a press on "skip" went to the translation */
+test('a row of icons far apart is seen, and the translation of a line right over it goes elsewhere',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async t=>{
+ const s={engine:'krkr',client:[1280,720],cell:[34,34],text:[[208,530,26,34],[208,581,26,34],[208,632,18,34]],zh:'梦见箭矢无尽飞向闪耀目标的中心，梦见受伤的野兽追逐猎物气味，梦见与族群走散的飞鱼独自划破浪尖。',writes:[],icons:[290,678,13,60,26]};
+ const {around}=require('../core/drawn-text.cjs'),got=around(paint(s),boxesOf(s));t.diagnostic(JSON.stringify(got));
+ assert.ok(got.boxes.some(b=>b[0]<=300&&b[0]+b[2]>=1020&&b[1]>=670&&b[1]+b[3]<=712),'the icons '+JSON.stringify(got));
+ /* four windows of a scene are no row of icons */
+ assert.deepEqual(around(paint({...s,icons:[290,678,4,60,26]}),boxesOf(s)).boxes,[]);
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{const {m}=await shown(browser,s),at=JSON.stringify(m.seen);t.diagnostic(at);assert.ok(m.seen.length);
+  for(const q of m.seen)assert.ok(q[3]<=678||q[1]>=704,'off the icons '+at);
  }finally{await browser.close();}
 });
 

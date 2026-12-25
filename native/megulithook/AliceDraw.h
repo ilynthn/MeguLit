@@ -6,7 +6,7 @@
 //   - a piece given to the log library is remembered;
 //   - a part whose text continues that piece is a character of the message. Where the engine put it is asked from the
 //     engine (upper-left corner, width, height) and reported;
-//   - while MeguLit hides the game's text (aliceHide=1), such a part is kept at alpha 0, and the script is answered the
+//   - while MeguLit hides the game's text (aliceHide=1) or is to have its first line (aliceHold=1), such a part is kept at alpha 0, and the script is answered the
 //     alpha it asked for, so its fades and waits run as before. Nothing else is touched: buttons, menus, battle text and
 //     the backlog are parts whose text is not the message's.
 // Records (the watcher thread writes them; the game's thread only fills a queue):
@@ -54,7 +54,7 @@ namespace AliceDraw
   static CRITICAL_SECTION Lock;
 
   // ---- the records ----
-  struct Ev { char kind; bool hid; unsigned m; /* 'c': the drawing routine */ int id, index, chars; long x, y, w, h; int color; /* 'g': 0x1rrggbb, 0 not known */ int len; uint8_t text[MaxPiece]; };
+  struct Ev { char kind; bool hid; unsigned m; /* 'c': the drawing routine */ int id, index, chars; long x, y, w, h; int color; /* 'g', 'c': 0x1rrggbb, 0 not known */ int len; uint8_t text[MaxPiece]; };
   enum { MaxEv = 512 };
   static Ev Evs[MaxEv]; static int NEv = 0; // under Lock
   // A game that skips draws and clears many pages between two rounds of the watcher. A character that went before it was told
@@ -132,13 +132,14 @@ namespace AliceDraw
       else if (e.kind == 'c')
       {
         char cells[360]; int used = 0, t = 0, k = i;
-        for (; k < n && k - i < 8 && Out[k].kind == 'c' && Out[k].hid == e.hid && Out[k].m == e.m && Out[k].index == e.index && Out[k].chars == e.chars; k++)
+        for (; k < n && k - i < 8 && Out[k].kind == 'c' && Out[k].hid == e.hid && Out[k].m == e.m && Out[k].index == e.index && Out[k].chars == e.chars && Out[k].color == e.color; k++)
         {
           const Ev &g = Out[k];
           used += sprintf_s(cells + used, sizeof cells - used, "%s%d:%ld:%ld:%ld:%ld", k > i ? "," : "", g.id, g.x, g.y, g.w, g.h);
           t += Utf8(g.text, g.len, text + t, (int)sizeof text - t);
         }
-        Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=c hid=%d s=%08x sw=%d sh=%d g=%s text=%s", e.hid ? 1 : 0, e.m, e.index, e.chars, cells, text);
+        char color[12] = ""; if (e.color) sprintf_s(color, " c=%06x", e.color & 0xffffff);
+        Msg::Log("ToMe_DRAWRUN engine=alicesoft ev=c hid=%d s=%08x sw=%d sh=%d g=%s%s text=%s", e.hid ? 1 : 0, e.m, e.index, e.chars, cells, color, text);
         i = k;
       }
       else if (e.kind == 'q')
@@ -236,6 +237,10 @@ namespace AliceDraw
   static Part P[MaxParts]; static int NP = 0;
   static Queue Q = {};
   static DWORD Ticked = 0, Looked = 0; static LONG Applied = 0;
+  // the parts are held from the first one on, before MeguLit has a line. HeldLate: it did not take one within a moment after the last
+  // part, they were given back, and nothing is held until it does
+  enum { PartsHeldFor = 1500 };
+  static DWORD PartsHeldAt = 0; static bool HeldLate = false;
   static Part *Find(int id) { for (int i = 0; i < NP; i++) if (P[i].id == id) return &P[i]; return nullptr; }
   static void Drop(Part *p) { *p = P[--NP]; }
   // the library's string argument: an object whose first virtual function returns its bytes
@@ -286,14 +291,17 @@ namespace AliceDraw
     Put(e);
   }
   // where the engine has the part now; a part is reported once two looks a clock tick apart agree (the script sets the text
-  // first and the place after it), and again when it moved
-  static void Look(Part &p)
+  // first and the place after it), and again when it moved. false: the engine has no such part any more. Back to the title the script
+  // starts over and its parts go without a release: the sentence was still told as standing, and MeguLit drew it over the title
+  static bool Look(Part &p)
   {
     const long x = AskInt(R_X, p.id, p.state), y = AskInt(R_Y, p.id, p.state), w = AskInt(R_W, p.id, p.state), h = AskInt(R_H, p.id, p.state);
+    if (p.seen && p.w > 0 && p.h > 0 && w <= 0 && h <= 0) return false;
     const bool same = p.seen && x == p.x && y == p.y && w == p.w && h == p.h;
     p.x = x; p.y = y; p.w = w; p.h = h; p.seen = true;
     if (same && !p.reported && w > 0 && h > 0) { p.reported = true; Report(p); }
     else if (!same && p.reported) p.reported = false;
+    return true;
   }
   // The game writes its parts into a saved game: with the alpha the script asked for, or the line would stay out of sight when that
   // save is loaded without MeguLit
@@ -301,7 +309,7 @@ namespace AliceDraw
   static void GiveBack()
   {
     for (int i = 0; i < NP; i++) if (P[i].hidden) SetAlpha(P[i].id, P[i].want);
-    NP = 0; Q = Queue{}; Applied = 0;
+    NP = 0; Q = Queue{}; Applied = 0; HeldLate = false;
     PutSimple('r');
   }
   // a part is on the screen while it and every part it hangs on are shown and not faded out
@@ -350,16 +358,22 @@ namespace AliceDraw
     const DWORD now = GetTickCount();
     if (now - Ticked < 10) return;
     Ticked = now;
-    const LONG hide = Hide;
+    if (Hide) HeldLate = false;
+    else if (Applied && Hold && NP && now - PartsHeldAt >= PartsHeldFor) HeldLate = true;
+    const LONG hide = Hide || (Hold && !HeldLate);
     if (hide != Applied)
     {
-      Applied = hide;
+      Applied = hide; PartsHeldAt = now;
       for (int i = 0; i < NP; i++) { P[i].hidden = hide != 0; SetAlpha(P[i].id, hide ? 0 : P[i].want); }
       PutSimple('h', hide ? 1 : 0);
     }
     const bool all = now - Looked >= 250;
     if (all) Looked = now;
-    for (int i = 0; i < NP; i++) if (!P[i].covered && (all || !P[i].reported)) Look(P[i]);
+    for (int i = 0; i < NP;)
+    {
+      if (P[i].covered || (!all && P[i].reported) || Look(P[i])) i++;
+      else { PutSimple('x', P[i].id); Drop(&P[i]); }
+    }
     LookOptions();
   }
   // before the library's own routine; true: the call is answered here and the routine is not run
@@ -410,7 +424,7 @@ namespace AliceDraw
     p->chars = 0;
     for (int i = 0; i < len;) { i += CharLen((const uint8_t *)s + i, len - i); p->chars++; }
     p->seen = p->reported = false;
-    if (Applied) { p->hidden = true; SetAlpha(id, 0); }
+    if (Applied) { p->hidden = true; PartsHeldAt = GetTickCount(); SetAlpha(id, 0); }
   }
   static bool (*Restart)(unsigned seq) = nullptr;   // whether a message may not begin again by its characters (Take, standing)
   static void After(int kind, int fn, void **argv, void *ret)
@@ -1355,10 +1369,13 @@ namespace AliceDraw
   //     Only characters of such a window are hidden, anything else stays the game's;
   //   - while MeguLit hides the game's text, the kept background is put under every such character for the length of the
   //     one blit that shows the bitmap, and the game's own pixels are put back right after. The bitmap the game works
-  //     with is never left changed, so the user's switch works at once in both directions.
+  //     with is never left changed, so the user's switch works at once in both directions;
+  //   - before MeguLit has its first line (aliceHold=1) the characters of a known window are out of sight already. No window known
+  //     (the first start of a game): a character waits for a moment, until MeguLit has said whether it is dialogue. A routine whose
+  //     characters came up that way (the title's menu) waits no more.
   namespace Gdi
   {
-    struct Glyph { int id; HBITMAP bm; long x, y, w, h; size_t size; uint8_t *under, *ink; uint32_t site; bool in; int len; uint8_t text[2]; };
+    struct Glyph { int id; HBITMAP bm; long x, y, w, h; size_t size; uint8_t *under, *ink; uint32_t site; bool in, away /* out of the blit that is going on */; int color /* as Ev */; DWORD at; int len; uint8_t text[2]; };
     struct Surf { uint8_t *bits; long w, h, stride; int bytes; bool up, known; };
     // Which way a bitmap's rows run. GetObject answers with a positive height for either kind, so it is learned from the
     // first character drawn into the bitmap: the rows that changed are where it is.
@@ -1382,6 +1399,20 @@ namespace AliceDraw
     // the part of the game's bitmap its window shows (Rance 1: a 640x800 bitmap, a 640x400 window), from the blit that shows it.
     // Places are told in it, and MeguLit's windows come back in it. Not known yet (w 0): the whole bitmap
     static struct { HBITMAP bm; long x, y, w, h; } Part = {};   // under Guard
+    // under Guard. LineAt: when the last character of a dialogue window came; Late: MeguLit took no line within a moment after it, and nothing
+    // is held until it does. FreshAt: when the last character came while no window was known; Free: the routines that wait no more
+    enum { HeldFor = 1500, FreshFor = 400, MaxFree = 32 };
+    static DWORD LineAt = 0, FreshAt = 0; static bool Late = false, Waits = false;
+    static uint32_t Free[MaxFree]; static int NFree = 0;
+    static bool Away() { return Hide || (Hold && !Late); }
+    static bool Fresh(const Glyph &g)
+    {
+      if (Hide || !Hold || NWin) return false;
+      for (int i = 0; i < NFree; i++) if (Free[i] == g.site) return false;
+      const DWORD now = GetTickCount();
+      return now - FreshAt < FreshFor && now - g.at < HeldFor;
+    }
+    static bool Gone(const Glyph &g) { return g.in ? Away() : Fresh(g); }
     // the start of the function a return address lies in (push ebp; mov ebp, esp): a routine calls the text helper from several
     // places, and it is the same routine from each of them
     static uintptr_t Entry(uintptr_t at, uintptr_t low)
@@ -1431,7 +1462,7 @@ namespace AliceDraw
     {
       long ox = 0, oy = 0;
       if (Part.w && Part.bm == g.bm) { ox = Part.x; oy = Part.y; sw = Part.w; sh = Part.h; }
-      Ev e = {}; e.kind = 'c'; e.hid = Hide && Shown && g.in; e.m = g.site; e.id = g.id; e.index = (int)sw; e.chars = (int)sh;
+      Ev e = {}; e.kind = 'c'; e.hid = Away() && Shown && g.in; e.color = g.color; e.m = g.site; e.id = g.id; e.index = (int)sw; e.chars = (int)sh;
       e.x = g.x - ox; e.y = g.y - oy; e.w = g.w; e.h = g.h; e.len = g.len; memcpy(e.text, g.text, (size_t)g.len);
       AliceDraw::Put(e);
     }
@@ -1469,6 +1500,16 @@ namespace AliceDraw
     static void Check(HBITMAP bm, const Surf &s)
     {
       for (int i = NG - 1; i >= 0; i--) if (G[i].bm == bm && !Pixels(s, G[i], G[i].ink, Same)) Drop(i);
+    }
+    // the colour a character came out in: the device's own, or, in a bitmap with a palette, what its first changed pixel stands for there
+    static int Ink(HDC dc, const Surf &s, const Glyph &g)
+    {
+      if (s.bytes > 1) { const COLORREF c = GetTextColor(dc); return c >> 24 ? 0 : 1 << 24 | GetRValue(c) << 16 | GetGValue(c) << 8 | GetBValue(c); }
+      for (size_t i = 0; i < g.size; i++) if (g.ink[i] != g.under[i])
+      {
+        RGBQUAD q; return GetDIBColorTable(dc, g.ink[i], 1, &q) == 1 ? 1 << 24 | q.rgbRed << 16 | q.rgbGreen << 8 | q.rgbBlue : 0;
+      }
+      return 0;
     }
     // the first character into a bitmap: drawn with both readings of its rows kept; false when the pixels do not say which
     static bool FirstChar(HDC dc, int x, int y, LPCSTR s, int n, HBITMAP bm, Surf &f, Glyph &g, BOOL &r)
@@ -1520,8 +1561,10 @@ namespace AliceDraw
       for (int i = 0; i < NG; i++)
         if (G[i].bm == bm && G[i].x < g.x + g.w && g.x < G[i].x + G[i].w && G[i].y < g.y + g.h && g.y < G[i].y + G[i].h) Pixels(f, G[i], G[i].ink, Keep);
       if (NG == MaxGlyphs) Drop(0);
+      g.color = Ink(dc, f, g); g.at = GetTickCount();
       g.id = ++NextId; g.site = site; g.len = len; memcpy(g.text, t, (size_t)len); G[NG++] = g;
       G[NG - 1].in = Inside(NG - 1);
+      if (G[NG - 1].in) LineAt = g.at; else if (!NWin) FreshAt = g.at;
       Report(G[NG - 1], f.w, f.h);
       return r;
     }
@@ -1559,16 +1602,22 @@ namespace AliceDraw
       HBITMAP bm = (HBITMAP)GetCurrentObject(from, OBJ_BITMAP);
       Surf f;
       bool mine = false;
-      bool dialogue = false;
-      for (int i = 0; i < NG; i++) if (G[i].bm == bm) { mine = true; dialogue |= G[i].in; }
+      for (int i = 0; i < NG && !mine; i++) mine = G[i].bm == bm;
       if (!mine || !Surface(bm, f) || !f.known) { LeaveCriticalSection(&Guard); return false; }
       const HWND win = WindowFromDC(to);
       if (win) Window = win;
       GdiFlush();
       Check(bm, f);
       Follow(bm, f, win, x, y, w, h, sx, sy, sw, sh);
-      if (!Hide || !dialogue) { LeaveCriticalSection(&Guard); return false; }
-      for (int i = NG - 1; i >= 0; i--) if (G[i].bm == bm && G[i].in) Pixels(f, G[i], G[i].under, Put);
+      bool any = false;
+      for (int i = NG - 1; i >= 0; i--) if (G[i].bm == bm)
+      {
+        G[i].away = Gone(G[i]);
+        if (!G[i].away) continue;
+        any = true; Waits |= !G[i].in;
+        Pixels(f, G[i], G[i].under, Put);
+      }
+      if (!any) { LeaveCriticalSection(&Guard); return false; }
       return true;   // Guard stays held until Uncover
     }
     static void Uncover(HDC from)
@@ -1576,7 +1625,7 @@ namespace AliceDraw
       HBITMAP bm = (HBITMAP)GetCurrentObject(from, OBJ_BITMAP);
       Surf f;
       GdiFlush();
-      if (Surface(bm, f) && f.known) for (int i = 0; i < NG; i++) if (G[i].bm == bm && G[i].in) Pixels(f, G[i], G[i].ink, Put);
+      if (Surface(bm, f) && f.known) for (int i = 0; i < NG; i++) if (G[i].bm == bm && G[i].away) Pixels(f, G[i], G[i].ink, Put);
       LeaveCriticalSection(&Guard);
     }
     static BOOL WINAPI OnBitBlt(HDC to, int x, int y, int w, int h, HDC from, int sx, int sy, DWORD rop)
@@ -1597,11 +1646,13 @@ namespace AliceDraw
     // and the game shows its bitmap once more
     static void Tick(const Control &c)
     {
-      const LONG hide = Hide;
       if (!Ready) return;
       EnterCriticalSection(&Guard);
       const bool moved = NWin != c.wins || memcmp(Wins, c.win, sizeof(Win) * (size_t)c.wins);
       if (moved) { memcpy(Wins, c.win, sizeof Wins); NWin = c.wins; }
+      const DWORD now = GetTickCount();
+      if (!Hold) { Late = false; LineAt = 0; } else if (LineAt && now - LineAt >= HeldFor) Late = true;
+      const LONG hide = Away();
       if (moved || hide != Told)
       {
         Told = hide;
@@ -1609,8 +1660,23 @@ namespace AliceDraw
         {
           Surf f;
           G[i].in = Inside(i);
+          if (G[i].in) LineAt = now;
           if (Surface(G[i].bm, f)) Report(G[i], f.w, f.h);
           if (i % 100 == 99) Drain();
+        }
+        if (HWND w = Window) InvalidateRect(w, nullptr, FALSE);
+      }
+      // nobody claimed the characters that waited: they are the game's
+      bool still = false;
+      for (int i = 0; Waits && i < NG; i++) still |= !G[i].in && Fresh(G[i]);
+      if (Waits && !still)
+      {
+        Waits = false;
+        for (int i = 0; !NWin && i < NG && NFree < MaxFree; i++)
+        {
+          bool known = false;
+          for (int k = 0; k < NFree; k++) known |= Free[k] == G[i].site;
+          if (!known) Free[NFree++] = G[i].site;
         }
         if (HWND w = Window) InvalidateRect(w, nullptr, FALSE);
       }

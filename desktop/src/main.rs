@@ -12,6 +12,8 @@ mod browser_access;
 #[cfg(not(target_os = "macos"))]
 mod runtime_setup;
 mod single_instance;
+#[cfg(windows)]
+mod game_front;
 mod clipboard;
 mod source_verify;
 #[tauri::command]
@@ -357,6 +359,10 @@ async fn service(request: Value, state: State<'_, DesktopState>, _window: tauri:
     let (request, capture_target) = macos_reader::capture_request(&_window, request).await?;
     let root = state.root.clone();
     let anki_open = request.get("action").and_then(|v| v.as_str()) == Some("anki_open");
+    #[cfg(windows)]
+    let game_start = request.get("action").and_then(|v| v.as_str()) == Some("launch");
+    #[cfg(windows)]
+    if game_start { game_front::allow(); }
     #[cfg(target_os = "macos")]
     let update_keys = matches!(request["action"].as_str(), Some("hotkeys_get" | "hotkeys_save" | "hotkeys_pause"));
     let mut result = tauri::async_runtime::spawn_blocking(move || run_service(root, request)).await.map_err(|e| e.to_string())??;
@@ -372,6 +378,10 @@ async fn service(request: Value, state: State<'_, DesktopState>, _window: tauri:
         let shortcut = result.get("shortcut").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let focused = tauri::async_runtime::spawn_blocking(move || anki_focus(&shortcut)).await.unwrap_or(false);
         if let Some(object) = result.as_object_mut() { object.insert("focused".into(), Value::Bool(focused)); }
+    }
+    #[cfg(windows)]
+    if game_start {
+        if let Some(pid) = result.get("pid").and_then(Value::as_u64) { game_front::hand_over(pid as u32); }
     }
     Ok(result)
 }
@@ -839,7 +849,9 @@ fn main() {
     let startup=Startup{job:Mutex::new(Some(job)),done:std::sync::OnceLock::new()};
     let window_memory=window_memory::WindowMemory::new(&root);
     let state = DesktopState { root, exiting: AtomicBool::new(false), headless, main_ready: AtomicBool::new(false), startup,window_memory,reader_background:AtomicBool::new(true),home_transition:home_transition::HomeTransition::default(), main_ui_zoom_bits: AtomicU64::new(1.0_f64.to_bits()) };
-    let app = tauri::Builder::default().manage(state).plugin(tauri_plugin_dialog::init())
+    let builder=tauri::Builder::default();
+    #[cfg(windows)] let builder=builder.plugin(window_policy::no_key_menu());
+    let app = builder.manage(state).plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_standby, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, source_verify::source_verify, app_exit_for_update, hot_reload])
         .setup(move |app| {
             broker::attach(app.handle().clone());

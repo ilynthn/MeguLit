@@ -131,3 +131,26 @@ test('Light.vn 学到的正文位置存下来，下次启动写进控制文件�
  assert.doesNotMatch(seeded.control(),/#learned/);
  assert.match(fs.readFileSync(path.join(__dirname,'../native/HookBridge.cs'),'utf8'),/engine=\(gdi\|keptglyphs\|lightvn\|bgi\|qlie\) learned /);
 });
+/* Rance 1（System 3.x）：对白窗口每个进程从头学，每次启动的标题说明页都先露两秒原文 */
+test('System 3.x 的对白窗口学会以后，下次启动第一个字之前就在控制文件里；换了 exe 不带',async t=>{
+ const root=folder(t),dir=folder(t);fs.writeFileSync(path.join(dir,'XSA.ALD'),'');
+ const input={engine:'System 3.x (AliceSoft)',exe:path.join(dir,'SYSTEM35.EXE')},control=g=>ED.krkrControlText(ED.settings(g.h.hookDrawProfile()));
+ const one=await start(t,root,{input});assert.match(control(one),/#alice gdi System3/);assert.doesNotMatch(control(one),/#alice window/);
+ await one.says({type:'hookEngineDraw',engine:'alicesoft',line:'ToMe_DRAWRUN engine=alicesoft on: gdi textout=1 blit=1'});
+ one.h.aliceState.reader.page.keep('v=1 windows=16:304:432:70:16:0000aaaa');
+ const two=await start(t,root,{input});assert.equal(two.h.aliceNow,null,'游戏还没说过话');
+ assert.match(control(two),/\r\n#alice window x=16 y=304 w=432 h=70 site=0000aaaa\r\n/);
+ await two.says({type:'hookEngineDraw',engine:'alicesoft',line:'ToMe_DRAWRUN engine=alicesoft on: gdi textout=1 blit=1'});
+ assert.deepEqual(two.h.aliceNow.windows,['#alice window x=16 y=304 w=432 h=70 site=0000aaaa']);
+ assert.doesNotMatch(control(await start(t,root,{key:OTHER,input})),/#alice window/);
+});
+/* Rance 1 第一次启动：标题说明页已经认出来、藏了，又为了先看一眼原文放回去两秒 */
+test('AliceSoft 的观察器接手以后，不再为检查原文把第一页放出来',async t=>{
+ const root=folder(t),dir=folder(t);fs.writeFileSync(path.join(dir,'XSA.ALD'),'');
+ const g=await start(t,root,{input:{engine:'System 3.x (AliceSoft)',exe:path.join(dir,'SYSTEM35.EXE')}});
+ g.h.preflight=true;assert.equal(g.h.preflight,true,'没接手：照旧先看原文');
+ await g.says({type:'hookEngineDraw',engine:'alicesoft',line:'ToMe_DRAWRUN engine=alicesoft on: gdi textout=1 blit=1'});
+ assert.equal(g.h.aliceOwnsText,true);assert.equal(g.h.preflight,false);
+ g.h.enabled=true;assert.equal(g.h.drawsHidden,true,'自动量样式也不放原文出来（core/hook-control.cjs beginStyleSync）');
+ await g.says({type:'hookEngineDraw',engine:'alicesoft',line:'ToMe_DRAWRUN engine=alicesoft off: x'});assert.equal(g.h.preflight,true);
+});

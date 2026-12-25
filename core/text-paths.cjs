@@ -45,8 +45,10 @@ function formatChars(r){
  const rects=(r.rects||[]).slice(0,MAX_RECTS).map(q=>q.map(num).join(',')).join(';');
  const v=r.viewport||[0,0,0,0];
  return 'ToMe_CHARS engine='+r.engine+' line='+(r.line|0)+' hidden='+(r.hidden?1:0)+' sw='+num(r.sw)+' sh='+num(r.sh)+
-  ' vx='+num(v[0])+' vy='+num(v[1])+' vw='+num(v[2])+' vh='+num(v[3])+' n='+(r.rects||[]).length+' rects='+rects+(/^#?[0-9a-f]{6}$/i.test(r.color||'')?' color='+String(r.color).replace('#','').toLowerCase():'')+(typeof r.read==='boolean'?' read='+(r.read?1:0):'')+drawFields(r)+formatRuby(r.ruby,r.text||'',(r.rects||[]).length)+bitmapFields(r)+(Number(r.em)>0?' em='+num(r.em):'')+(LOOK.test(r.look||'')?' look='+r.look:'')+(r.vertical===true?' dir=v':'')+(Number(r.over)>0?' over='+num(r.over):'')+(Number(r.foot)>0?' foot='+num(r.foot):'')+(r.typing===true?' typing=1':'')+(Number.isSafeInteger(r.of)&&r.of>1&&r.of<1000?' of='+r.of:'')+(r.gone===true?' gone=1':'')+(r.engine==='gpu'&&r.page>0?' page='+r.page+(r.old===true?' old=1':''):'')+' text='+String(r.text||'').replace(/\r?\n/g,'\x1f');
+  ' vx='+num(v[0])+' vy='+num(v[1])+' vw='+num(v[2])+' vh='+num(v[3])+' n='+(r.rects||[]).length+' rects='+rects+(/^#?[0-9a-f]{6}$/i.test(r.color||'')?' color='+String(r.color).replace('#','').toLowerCase():'')+(typeof r.read==='boolean'?' read='+(r.read?1:0):'')+drawFields(r)+formatRuby(r.ruby,r.text||'',(r.rects||[]).length)+bitmapFields(r)+(Number(r.em)>0?' em='+num(r.em):'')+(LOOK.test(r.look||'')?' look='+r.look:'')+(r.vertical===true?' dir=v':'')+(Number(r.over)>0?' over='+num(r.over):'')+(Number(r.foot)>0?' foot='+num(r.foot):'')+(r.typing===true?' typing=1':'')+(Number.isSafeInteger(r.of)&&r.of>1&&r.of<1000?' of='+r.of:'')+(r.gone===true?' gone=1':'')+(r.engine==='gpu'&&r.page>0?' page='+r.page+(r.old===true?' old=1':''):'')+inkField(r.inks)+' text='+String(r.text||'').replace(/\r?\n/g,'\x1f');
 }
+/* inks (optional, last before text): the characters of a line that are drawn in another colour than the rest, `first-end:rrggbb`, counted like rects */
+function inkField(inks){return Array.isArray(inks)&&inks.length?' inks='+inks.slice(0,200).map(s=>s.start+'-'+s.end+':'+String(s.color).replace('#','').toLowerCase()).join(','):'';}
 /* optional engine-draw fields, fixed order: role id box sel emb (each left out when it says nothing new) */
 function drawFields(r){let s='';
  if(r.role&&ROLES.has(r.role)&&r.role!=='line')s+=' role='+r.role;
@@ -63,12 +65,12 @@ function bitmapFields(r){
  if(r.engine!=='littlecheese'||!Number.isSafeInteger(r.bitmapPage)||r.bitmapPage<0)return '';
  return ' bitmap='+r.bitmapPage+(Array.isArray(r.nativeCells)?' painted='+r.nativeCells.map(c=>c?'1':'0').join(''):'');
 }
-const RE=/^ToMe_CHARS engine=([a-z][a-z0-9]*) line=(\d+) hidden=([01]) sw=([\d.]+) sh=([\d.]+) vx=(-?[\d.]+) vy=(-?[\d.]+) vw=([\d.]+) vh=([\d.]+) n=(\d+) rects=([-\d.,;]*)(?: color=([0-9a-f]{6}))?(?: read=([01]))?(?: role=([a-z]+))?(?: id=([A-Za-z0-9:._-]{1,32}))?(?: box=(-?[\d.]+,-?[\d.]+,[\d.]+,[\d.]+))?(?: sel=([01]))?(?: emb=([012]))?(?: ruby=([^ ]+))?(?: bitmap=(\d{1,10})(?: painted=([01]+))?)?(?: em=([\d.]+))?(?: look=([^ ]+))?(?: dir=(v))?(?: over=([\d.]+))?(?: foot=([\d.]+))?(?: typing=(1))?(?: of=(\d{1,3}))?(?: gone=(1))?(?: page=(\d{1,10})(?: old=(1))?)? text=(.*)$/;
+const RE=/^ToMe_CHARS engine=([a-z][a-z0-9]*) line=(\d+) hidden=([01]) sw=([\d.]+) sh=([\d.]+) vx=(-?[\d.]+) vy=(-?[\d.]+) vw=([\d.]+) vh=([\d.]+) n=(\d+) rects=([-\d.,;]*)(?: color=([0-9a-f]{6}))?(?: read=([01]))?(?: role=([a-z]+))?(?: id=([A-Za-z0-9:._-]{1,32}))?(?: box=(-?[\d.]+,-?[\d.]+,[\d.]+,[\d.]+))?(?: sel=([01]))?(?: emb=([012]))?(?: ruby=([^ ]+))?(?: bitmap=(\d{1,10})(?: painted=([01]+))?)?(?: em=([\d.]+))?(?: look=([^ ]+))?(?: dir=(v))?(?: over=([\d.]+))?(?: foot=([\d.]+))?(?: typing=(1))?(?: of=(\d{1,3}))?(?: gone=(1))?(?: page=(\d{1,10})(?: old=(1))?)?(?: inks=(\d{1,4}-\d{1,4}:[0-9a-f]{6}(?:,\d{1,4}-\d{1,4}:[0-9a-f]{6}){0,199}))? text=(.*)$/;
 function parseChars(line){
  const m=RE.exec(String(line||''));if(!m||!ENGINES.has(m[1]))return null;
  const rects=m[11]?m[11].split(';').slice(0,MAX_RECTS).map(s=>s.split(',').map(Number)):[];
  if(rects.some(q=>q.length!==4||q.some(n=>!Number.isFinite(n))))return null;
- const text=m[32].replace(/\x1f/g,'\n').slice(0,4000),role=m[14]||'line';
+ const text=m[33].replace(/\x1f/g,'\n').slice(0,4000),role=m[14]||'line';
  if(!ROLES.has(role))return null;
  const box=m[16]?m[16].split(',').map(Number):null;
  /* a UI item may come as its box alone (the engine knows its text but did not lay it out glyph by glyph) */
@@ -79,7 +81,7 @@ function parseChars(line){
    (m[3]!=='0'||m[21].length!==rects.length||!m[21].includes('0')||!m[21].includes('1')))return null;
  return {type:'hookCharRects',engine:m[1],line:Number(m[2]),hidden:m[3]==='1',sw:Number(m[4]),sh:Number(m[5]),viewport:[m[6],m[7],m[8],m[9]].map(Number),rects,text,...(ruby?{ruby}:{}),...(m[12]?{color:'#'+m[12]}:{}),...(m[13]?{read:m[13]==='1'}:{}),
   ...(m[24]?{vertical:true}:{}),...(m[20]!==undefined?{bitmapPage:Number(m[20])}:{}),...(m[21]?{nativeCells:[...m[21]].map(c=>c==='1')}:{}),
-  ...(m[27]?{typing:true}:{}),...(Number(m[28])>1?{of:Number(m[28])}:{}),...(m[29]?{gone:true}:{}),...(m[1]==='gpu'&&Number(m[30])>0?{page:Number(m[30]),...(m[31]?{old:true}:{})}:{}),...(m[14]?{role}:{}),...(m[15]?{id:m[15]}:{}),...(box?{box}:{}),...(m[17]?{sel:m[17]==='1'}:{}),...(m[18]?{emb:Number(m[18])}:{}),...(Number(m[22])>0?{em:Number(m[22])}:{}),...(LOOK.test(m[23]||'')?{look:m[23]}:{}),...(Number(m[25])>0?{over:Number(m[25])}:{}),...(Number(m[26])>0?{foot:Number(m[26])}:{})};
+  ...(m[27]?{typing:true}:{}),...(Number(m[28])>1?{of:Number(m[28])}:{}),...(m[29]?{gone:true}:{}),...(m[32]?{inks:m[32].split(',').map(s=>{const [,start,end,color]=/^(\d+)-(\d+):(.*)$/.exec(s);return {start:+start,end:+end,color:'#'+color};})}:{}),...(m[1]==='gpu'&&Number(m[30])>0?{page:Number(m[30]),...(m[31]?{old:true}:{})}:{}),...(m[14]?{role}:{}),...(m[15]?{id:m[15]}:{}),...(box?{box}:{}),...(m[17]?{sel:m[17]==='1'}:{}),...(m[18]?{emb:Number(m[18])}:{}),...(Number(m[22])>0?{em:Number(m[22])}:{}),...(LOOK.test(m[23]||'')?{look:m[23]}:{}),...(Number(m[25])>0?{over:Number(m[25])}:{}),...(Number(m[26])>0?{foot:Number(m[26])}:{})};
 }
 
 /* ruby-v1: indices are codepoints paired with rects, not UTF16 offsets. A span cannot bridge a row break. */

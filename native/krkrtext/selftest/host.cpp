@@ -133,10 +133,12 @@ extern "C" iTVPFunctionExporter *__stdcall TVPGetFunctionExporter() { return &Th
 static HWND Window;
 // --stdcall-off: a stdcall engine with nobody asking for the other build (draw.krkrStdcall off): the DLL says so and stays idle
 static bool ExpectOff;
+static volatile LONG Joined; // the DLL opened the pipe
 static DWORD WINAPI Listen(void *) {
  wchar_t name[64]; swprintf_s(name, L"\\\\.\\pipe\\MeguLitKrkr-%lu", GetCurrentProcessId());
  HANDLE p = CreateNamedPipeW(name, PIPE_ACCESS_INBOUND, PIPE_TYPE_BYTE | PIPE_WAIT, 1, 0, 65536, 0, NULL);
  if (p == INVALID_HANDLE_VALUE || (!ConnectNamedPipe(p, NULL) && GetLastError() != ERROR_PIPE_CONNECTED)) { printf("FAIL pipe\n"); ExitProcess(2); }
+ InterlockedExchange(&Joined, 1);
  std::string all; char buf[4096]; DWORD got;
  bool status = false, begin = false, end = false, chars = false, junk = false;
  while (ReadFile(p, buf, sizeof buf, &got, NULL) && got) {
@@ -212,6 +214,9 @@ int wmain(int argc, wchar_t **argv) {
  Window = CreateWindowW(L"MeguLitKrkrHost", L"stand-in", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0, 0, 640, 400, NULL, NULL, wc.hInstance, NULL);
  if (!LoadLibraryW(argv[1])) { printf("FAIL load %lu\n", GetLastError()); return 1; }
  Sleep(500); Since = GetTickCount(); // held at its first window (native/fontprobe/StartHold.h) while the DLL comes in
+ // no pipe, no hide: a game that writes its first sentence as soon as it is let go drew the beginning of it itself
+ if (!Joined) { printf("FAIL the pipe is not open when the game is let go\n"); return 6; }
+ printf("PASS the pipe is open before the game is let go\n");
  DWORD until = GetTickCount() + 30000;
  // KiriKiri's own loop peeks messages; the DLL's tick arrives through its WH_GETMESSAGE hook.
  while (GetTickCount() < until) {

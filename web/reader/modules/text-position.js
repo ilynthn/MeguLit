@@ -240,7 +240,7 @@
  /* a sample that is not the current sentence's is either late (dropped at the next source) or early (its source comes next): it waits
     beside the current one and never replaces it. A page can be drawn several sentences at a time before the first of them
     arrives (素晴らしき日々, full-screen pages: only the last kept its colour, the rest stood in the reader's white), so each of them waits */
- const pixelSeen=(sample)=>{if(retired(sample))return;if(matchesSample(sample,colorSource))pixelPaint=sample;else{pixelEarly.push(sample);if(pixelEarly.length>24)pixelEarly.shift();}const own=pixelFor(colorSource);claimPlacement(own);if(own&&!(colorDraw?.claimed&&(colorDraw.color||colorDraw.style)))paintLine(own.color,colorSource,own.style);else if(own?.style?.look&&colorDraw?.style?.own)paintLine(colorDraw.color,colorSource,drawStyle(colorSource));};
+ const pixelSeen=(sample)=>{if(retired(sample))return;if(matchesSample(sample,colorSource))pixelPaint=sample;else{pixelEarly.push(sample);if(pixelEarly.length>24)pixelEarly.shift();}const own=pixelFor(colorSource);claimPlacement(own);if(own&&!typedInk /* the next one is on the screen already, being typed */&&!(colorDraw?.claimed&&(colorDraw.color||colorDraw.style)))paintLine(own.color,colorSource,own.style);else if(!typedInk&&own?.style?.look&&colorDraw?.style?.own)paintLine(colorDraw.color,colorSource,drawStyle(colorSource));};
  /* the engine's draw call names the colours and says nothing of how wide the outline came out or how thick the letters of its font are: that is
     what the game's own picture said of the line (core/glyph-look.cjs) */
  const drawStyle=src=>{const style=colorDraw?.style,look=style?.own&&!style.look&&pixelFor(src)?.style?.look;

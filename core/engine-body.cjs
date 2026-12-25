@@ -151,7 +151,7 @@ function publish(h){
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;
- m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(cells[0]),low:box(cells.at(-1))};if(row)Object.assign(row,at,{text});else{const typed=!m.from&&s.typing?.key===m.key&&!s.typing.gone?s.typing.row:null;page.push(Object.assign(typed||{key:m.key,from:m.from,given:false},{text,over:h.pageOver===true,...at}));}if(page.length>64)page.shift();}
+ m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(cells[0]),low:box(cells.at(-1))};if(row)Object.assign(row,at,{text});else{const typed=!m.from&&s.typing?.key===m.key&&!s.typing.gone?s.typing.row:null;page.push(Object.assign(typed||{key:m.key,from:m.from,given:false,came:h.now?.()||Date.now()},{text,over:h.pageOver===true,...at}));}if(page.length>64)page.shift();}
  s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);returned(h,text);
 }
 /* a message the game draws itself (nothing is hidden now): the reader leaves the Japanese to it, and takes its readings and translation
@@ -193,6 +193,15 @@ function runsOn(a,b){
  const {continues}=require('./sentence-pieces.cjs'),t=a.text.trimEnd();
  return [...t].length>=OPEN_MIN&&!/[。．！？!?…―—─」』）)】\]♪☆★～~]$/.test(t)&&continues(b.text)&&!!a.low&&!!b.top&&b.top[1]>a.low[1]&&b.top[1]-a.low[1]<=a.low[3]*2.2;
 }
+/* 2026-12-25 (a Siglus game nobody calibrated, cloud run: 「“」, the name with its reading, 「”というのが、…」 printed 0.1 s apart): the script prints one
+   sentence in several messages, each right after the last character of the one before, on the same row. Whatever the pieces end with, they are
+   one sentence; read as three they were three translations, and the skip hold kept the last two back for 0.4 s. A piece that comes later has had
+   its click and stays a sentence of its own */
+const BESIDE_MS=900;
+function beside(h,a,b){
+ if(!a.low||!b.top||!(b.came-a.came<=BESIDE_MS)||!String(h.profile?.layers||'').split('+').includes('engine-uncalibrated'))return false;
+ const [x,y,w,size]=a.low;return Math.abs(b.top[1]-y)<=size/4&&Math.abs(b.top[0]-x-w)<=size/2;
+}
 function whole(h,text){
  const page=written(h.engineBody);if(!page?.length||!allowed(h))return text;
  const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);if(!want)return text;
@@ -202,13 +211,16 @@ function whole(h,text){
  while(at-->0&&tail.length<want.length)tail=bare(page[at].text)+tail;
  if(!tail.endsWith(want))return text;
  const own=tail.length===want.length;let from=at+1,n=tail.length;
- while(from>0&&runsOn(page[from-1],page[from])&&(n+=page[from-1].text.length)<=JOIN_MAX)from--;
+ let row=false;
+ while(from>0&&(beside(h,page[from-1],page[from])?row=true:runsOn(page[from-1],page[from]))&&(n+=page[from-1].text.length)<=JOIN_MAX)from--;
  if(own&&from===at+1)return text;
  const rows=page.slice(from);for(const p of rows)p.given=true;
- return rows.map(p=>p.text).join('');
+ const line=rows.map(p=>p.text).join('');h.engineBody.besideLine=row?line:null;return line;
 }
 /* the line that goes to the reader now begins with the very row the last one began with, and says more: that line went on (a Majiro game nobody
    calibrated, cloud run: the script sets the second half a pause later, and the reader took the whole for a new line, emptied it and typed it again) */
+/* the line whole() has just put together from pieces of one row */
+const onRow=(h,line)=>!!line&&h.engineBody?.besideLine===line;
 function grown(h,text){
  const s=h.engineBody,page=written(s);if(!page?.length||!allowed(h))return false;
  const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);let at=page.length,tail='';
@@ -237,6 +249,14 @@ function here(h,text){
  const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text),line=bare(m.cells.map(c=>c.ch).join('')),said=m.key+'|'+want;
  if(!want||s.handed===said||line!==want&&!(open&&Math.min(line.length,want.length)>1&&(want.startsWith(line)||line.startsWith(want))))return false;
  s.handed=said;return true;
+}
+/* 2026-12-25 (NScripter, cloud run: a save loaded, and its line stood there empty): the engine cleared its page and is typing this text where that page
+   began. The text comes with the first characters, long before the message is whole (OverlayPlacement.turnedTo). The two layers that know no engine
+   see a backlog typed too: they have here() */
+function turnedTo(h,text){
+ const s=h.engineBody,t=s?.typing,top=s?.leftAt?.top;if(!top||!t?.cells.length||t.gone||s.message?.key>=t.key||NAMELESS(h)||!allowed(h))return false;
+ const bare=v=>String(v||'').replace(/[\s\u3000]+/g,''),line=bare(t.cells.map(c=>c.ch).join('')),at=t.cells[0].rect;
+ return !!line&&bare(text).startsWith(line)&&at[3]===top[3]&&Math.abs(at[0]-top[0])<=2&&Math.abs(at[1]-top[1])<=2;
 }
 /* the hook folds a text of one character repeated (「…………」) to that character before it is handed over: the message the engine has just put on
    the page says how many there were */
@@ -367,4 +387,4 @@ const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
    return). The bridge looks at the button some 100 ms after the game had it. A backlog writes the line at a place of its own */
 const EARLY=250,backSince=(h,input)=>{const b=h?.engineBody?.back;return input>0&&standing(h)&&b?.same===true&&b.from<input-EARLY&&b.at>=input-EARLY;};
 const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=input;
-module.exports={windowTold,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,here,current,piece,unfolded,turned,unsaid,reset};
+module.exports={onRow,windowTold,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,reset};

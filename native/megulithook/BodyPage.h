@@ -29,10 +29,15 @@ struct Page {
   std::string put; bool away = false;                                 // the whole page when its window went away; the next one may be the same page back
   struct Message { unsigned page; std::string text; };
   enum : size_t { Kept = 64, Long = 18 };                            // messages remembered for replays(); bytes: a short one ("yes") stands in any text
+  Glyph origin = {}; int originWidth = 0, originHeight = 0;           // where the last page began
   std::vector<Message> past; unsigned pages = 0; std::string last; bool log = false;
 
   Page(const char *e, void (*s)(const char *)) : engine(e), speak(s) {}
   size_t size() const { return page.glyphs.size(); }
+  // text that begins where the last page began, in its size: the message box, whichever object of the engine shows it now
+  bool standsWhereItStood(const Frame &f) const {
+    return origin.size && !f.glyphs.empty() && f.width == originWidth && f.height == originHeight && f.glyphs[0].size == origin.size && f.glyphs[0].at.x == origin.at.x && f.glyphs[0].at.y == origin.at.y;
+  }
   // the characters are the same ones: a place worked out from the first few letters alone may be corrected by a little (Light.vn: a comma
   // moved 2 px with each letter after it, and every letter was a new page)
   static bool Same(const Frame &a, const Frame &b, long *dx, long *dy) { // b begins with a; dx, dy: how far it moved
@@ -131,7 +136,7 @@ struct Page {
     if (size() && !Same(page, f, &dx, &dy)) { leave(); dx = dy = 0; }
     if (f.glyphs.size() > size()) {
       for (Glyph &g : f.glyphs) { g.at.x -= dx; g.at.y -= dy; }
-      page = f; grown = now;
+      page = f; grown = now; origin = page.glyphs[0]; originWidth = page.width; originHeight = page.height;
       if (!open) { open = true; serial++; typed = told; }
       typing();
     } else { page.rest = f.rest; if (f.readings.size() > page.readings.size()) page.readings = f.readings; }

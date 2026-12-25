@@ -79,7 +79,7 @@ static bool Again(const char *mode, const std::string &text) {
   WaitForSingleObject(p.hProcess, 60000); GetExitCodeProcess(p.hProcess, &code); CloseHandle(p.hProcess); CloseHandle(p.hThread); return code == 0;
 }
 static int Strangers() {
-  Step("#cfg glyphs=1 ", 0); Lanes.clear(); Pieces(L"一行だけの短い台詞です。", 0); Wait(false, 350); Pieces(L"二番目の短い台詞です。", 0); Wait(false, 350); Pieces(L"三つ目の台詞も一行です。", 0); Wait(true, 400); Check(Placed && Flat, "a strange number: found on pages of one row");
+  Step("#cfg glyphs=1 ", 0); Lanes.clear(); Pieces(L"一行だけの短い台詞です。", 0); Wait(false, 350); Pieces(L"二番目の短い台詞です。", 0); Wait(false, 350); Pieces(L"三つ目の台詞も一行です。", 0); Wait(true, 400); Check(Placed && Flat, "a strange number: found on pages of one row"); Wait(true, 500); Check(Logged("shown=", "pen=50,339,") && Told("三つ目の台詞も一行です。"), "the page it was found on is the game's: the reader is told where it stands as well, not its text alone");
   Pieces(L"最初の一行はここまで。", 0); Wait(true, 700); Learned(); Logs.clear(); Pieces(L"次の頁も上から始まる。", 29); Wait(true, 700);
   Check(InkOf(Paper) == 0 && Logged("body=", "pen=50,339,") && !Logged("body=", "50,368,"), "a new page stands where pages stand, though a strange number grew by a row");
   Heard.clear(); Pieces(L"次の台詞は二行の長さで\nこの行も消えません。", 0); Wait(true, 900); Check(!Flat && InkOf(Paper) == 0 && Told("次の台詞は二行の長さで\nこの行も消えません。"), "a page of two rows goes to the reader whole: its first row is not taken for a page of its own");
