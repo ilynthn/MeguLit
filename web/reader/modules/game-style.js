@@ -183,11 +183,12 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     const edge = own && hex(style.edge) && style.edge.toLowerCase() !== fill ? style.edge.toLowerCase() + (style.edgeAlpha > .02 && style.edgeAlpha < .98 ? aa(style.edgeAlpha) : '') : '';
     /* the engine told its outline and shadows (core/text-paths.cjs look): they are drawn as they are, and nothing where it has none */
     if (own && typeof style.look === 'string' && style.look) {
-      const parts = style.look.split(';').filter(p => p !== 'none').map(p => p.split(':')), line = parts.find(p => p[0] === 's' || p[0] === 'o'), stem = Number(parts.find(p => p[0] === 'w')?.[1]) || 0;
+      const parts = style.look.split(';').filter(p => p !== 'none').map(p => p.split(':')), line = parts.find(p => p[0] === 's' || p[0] === 'o'), stem = Number(parts.find(p => p[0] === 'w')?.[1]) || 0, run = parts.find(p => p[0] === 'g');
       const glow = parts.filter(p => p[0] === 'h').map(p => p[1] + 'em ' + p[2] + 'em ' + p[3] + 'em #' + p[4]).join(',') || 'none';
       return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge: line ? '#' + line[2] : '', sampled, glow, ...(line ? {} : { bare: true }),
         /* read off the game's own picture (core/glyph-look.cjs): how wide its outline is, and how thick its strokes (gal.js lineWeight) */
-        ...(line?.[0] === 'o' ? { stroke: Number(line[1]) || 0 } : {}), ...(stem ? { stem } : {}) };
+        ...(line?.[0] === 'o' ? { stroke: Number(line[1]) || 0 } : {}), ...(stem ? { stem } : {}),
+        ...(run ? { run: '#' + run[1] + ',#' + run[2] } : {}) };
     }
     /* the soft copy KiriKiri lays under each letter (core/hook-native.cjs drawnPaint), in the engine's own numbers instead of the reader's stroke */
     const cast = certain && own && Array.isArray(style.cast) && style.cast.every(Number.isFinite) ? style.cast : null, under = cast && [style.edge, style.shadow].find(hex);

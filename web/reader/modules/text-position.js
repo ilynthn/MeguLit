@@ -192,6 +192,13 @@
   /* the engine told every copy under its glyphs: the line and its readings look like the game's own text, without the reader's stroke */const copies=on&&paint.copies||'';document.body.classList.toggle('megulit-line-copies',!!copies);if(copies)root.setProperty('--megulit-gal-line-copies',copies);else root.removeProperty('--megulit-gal-line-copies');
   /* the width of the game's own outline (half of a stroke lies under the letter), and the weight whose strokes are as thick as the game's */
   const stroke=on&&paint.stroke>0?(paint.stroke*2).toFixed(3)+'em':'';document.body.classList.toggle('megulit-line-stroke',!!stroke);if(stroke)root.setProperty('--megulit-gal-line-stroke',stroke);else root.removeProperty('--megulit-gal-line-stroke');
+  /* letters that run from one colour to another (core/glyph-look.cjs run): the fill is a background seen through the letter, so what goes under
+     the letter is laid on by filters (gal.js gradientOutline): a stroke or a shadow would show through it */
+  const run=on&&paint.run||'',shades=[];if(run){const size=parseFloat(getComputedStyle(document.querySelector('.sentence-window .sentence-text')||document.documentElement).fontSize)||24;
+   if(edge&&!bare)b.gradientOutline?.('line',true,(paint.stroke||.03)*size,lineEdge.slice(0,7));if(edge&&!bare)shades.push('var(--megulit-gradient-line-outline)');
+   for(const part of String(paint.glow||'').split(','))if(/^[-\d.]+em /.test(part))shades.push('drop-shadow('+part+')');
+   root.setProperty('--megulit-gal-line-run','linear-gradient(to bottom,'+run+')');root.setProperty('--megulit-gal-line-filter',shades.join(' ')||'none');}
+  document.body.classList.toggle('megulit-line-run',!!run);
   weigh(on&&p.japaneseFontSource!=='user'&&paint.stem>0?paint.stem:0,paint?.color);
   if(on)root.setProperty('--megulit-gal-line-color',paint.color);else root.removeProperty('--megulit-gal-line-color');
   if(edge)root.setProperty('--megulit-gal-line-edge',lineEdge);else root.removeProperty('--megulit-gal-line-edge');};

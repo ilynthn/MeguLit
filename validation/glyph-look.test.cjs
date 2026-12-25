@@ -55,6 +55,15 @@ test('游戏要的字体这台电脑没有：问 Windows 给了哪一个，阅�
  assert.equal(run(UNSEEDED,'user').font,undefined,'the font the user picked stays');
 });
 
+/* S61、S50：字从上到下是渐变的，以前取中间一个颜色画成平的 */
+const RUN={fill:[0x90,0xda,0xd9],edge:[2,12,7],around:2.016,below:2.016,stemX:3,em:32,top:[0x59,0xd0,0xce],bottom:[0xc7,0xe4,0xe4]};
+test('从上到下渐变的字：两头的颜色量出来，跟着记录送到阅读层；一个颜色的字不受影响',()=>{
+ const learned=L.decide(RUN);assert.deepEqual(learned.run,['36cac7','e5e9ea']);
+ const p=painted(L.paint({'00dfdf':learned},{color:'00dfdf'}));assert.equal(p.run,'#36cac7,#e5e9ea');assert.equal(p.stroke,.063);assert.equal(p.edge,'#020c07ff');
+ assert.equal(painted(L.paint({'00dfdf':learned},{color:'ffffff'})).run,undefined,'another colour runs its own way');
+ assert.equal(L.decide({...RUN,top:[233,234,234],bottom:[230,234,233]}).run,undefined);
+});
+
 /* what the cloud measured wrongly: a scene that moved between the two pictures, letters still coming in */
 test('量错的不算数：没有哪种字是这样的笔画、颜色或描边，留着原来的，下一句再量',()=>{
  const m=(fill,edge,line,shadow,stem)=>({fill,edge,line,shadow,stem}),known={ffffff:m('fdfdfd','2f2f2f',.051,0,.118)};
@@ -216,6 +225,13 @@ test('阅读层：描边宽度、描边色、投影和粗细都画在字上',{ti
  const gothic=await page.evaluate(()=>{const b=window.__megulitChinese,el=document.querySelector('.sentence-window .sentence-text');el.style.setProperty('font-family','"MS Gothic"','important');el.style.setProperty('font-size','20px','important');
   el.style.setProperty('transform','matrix(1,0,.001,1,0,0)','important');const out=[b.lineWeight(.083,'#ffffff'),b.lineWeight(.17,'#ffffff')];for(const p of ['font-family','font-size','transform'])el.style.removeProperty(p);return out;});
  assert.ok(gothic[0]<=450&&gothic[1]>=600,'plain strokes stay plain, bold ones bold: '+gothic);
+ /* letters that run from one colour to another: the upper half of the line is the one, the lower half the other, on the outline of the game */
+ const u=rig(t);u.hook.lookStorage={run:u.hook.layoutRun(),load:()=>({'-':L.decide({...RUN,fill:[144,218,217]})}),save(){}};say(u,2,'国国国国国国国国');u.hook.deliverSource('国国国国国国国国','live');await later(300);
+ const spot=await page.evaluate(async sent=>{for(const m of sent)window.readerEvent(m);await new Promise(r=>setTimeout(r,600));const list=[...document.querySelectorAll('.sentence-window .sentence-text:not(.megulit-old-line) .char-token')].map(n=>n.getBoundingClientRect()).filter(r=>r.width);const a=list[0],z=list.at(-1);return {x:a.x-6,y:a.y-6,width:z.right-a.x+12,height:a.height+12};},[...u.sent.filter(m=>/^textPlace/.test(m.type)),...u.events.filter(m=>m.hookSource)]);
+ const picture=(await page.screenshot({clip:spot})).toString('base64');
+ const reds=await page.evaluate(async shot=>{const i=new Image();i.src='data:image/png;base64,'+shot;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);const px=g.getImageData(0,0,c.width,c.height).data;
+  const mean=(from,to)=>{let n=0,s=0;for(let y=Math.round(from*c.height);y<to*c.height;y++)for(let x=0;x<c.width;x++){const k=(y*c.width+x)*4;if(px[k+1]>195&&px[k+2]>195){n++;s+=px[k];}}return n&&s/n;};return [mean(.15,.4),mean(.6,.85)];},picture);
+ assert.ok(reds[0]>50&&reds[0]<130&&reds[1]>160,'the red of the letters above and below the middle: '+reds);
  /* the page of three sentences, the two already read darker */
  const p=await readPage(t);p.hook.glyphLook.looks={...p.hook.glyphLook.looks,earlier:{dim:.5}};tell(p,4,['次の文がここに出てくるはずだ','f0f0f0']);p.hook.deliverSource('次の文がここに出てくるはずだ','live');await later(300);
  const inks=await page.evaluate(async({profile,sent})=>{const wait=ms=>new Promise(r=>setTimeout(r,ms));window.readerEvent({gameProfile:profile});for(const m of sent)window.readerEvent(m);await wait(500);

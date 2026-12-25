@@ -32,11 +32,18 @@ const NAMED = /^s:[\d.]+:([0-9a-f]{6})[0-9a-f]{2}$/;
 const EARLIER = 'earlier';
 const wanted = h => Profiles.get(h.profile, 'draw.lookFromPicture', false) === true;
 
-/* what native/GlyphLook.cs measured -> {fill, edge, line, shadow, stem} in shares of the font size, null when it says nothing */
+/* letters that run from one colour to another: Top and Bottom are the mean colours round a fifth and five sixths of the character's height,
+   and the same way goes on to its edges */
+const RUNS = 60, HIGH = .2, LOW = .83;
+function run(top, bottom) {
+  if (!Array.isArray(top) || !Array.isArray(bottom) || far(top, bottom) < RUNS) return null;
+  const by = top.map((v, i) => (bottom[i] - v) / (LOW - HIGH)); return [hex(top.map((v, i) => v - by[i] * HIGH)), hex(bottom.map((v, i) => v + by[i] * (1 - LOW)))];
+}
+/* what native/GlyphLook.cs measured -> {fill, edge, line, shadow, stem, run} in shares of the font size, null when it says nothing */
 function decide(look, em = look?.em) {
   if (!look || !Array.isArray(look.fill) || !(em > 0)) return null;
-  const around = look.edge ? look.around / em : 0, below = look.edge ? look.below / em : 0, line = around >= THIN ? around : 0, over = below - line;
-  return {fill: hex(look.fill), edge: look.edge && (line || over >= THIN) ? hex(look.edge) : '', line, shadow: over >= THIN ? over : 0, stem: look.stemX > 0 ? look.stemX / em : 0};
+  const around = look.edge ? look.around / em : 0, below = look.edge ? look.below / em : 0, line = around >= THIN ? around : 0, over = below - line, shades = run(look.top, look.bottom);
+  return {fill: hex(look.fill), edge: look.edge && (line || over >= THIN) ? hex(look.edge) : '', line, shadow: over >= THIN ? over : 0, stem: look.stemX > 0 ? look.stemX / em : 0, ...(shades ? {run: shades} : {})};
 }
 /* what the two pictures can say wrongly: something else of the scene changed between them, or the letters were still on their way in. Strokes
    no letter has, an outline or a shadow as wide as a stroke, a fill that is nowhere near the colour the engine names, or no outline where
@@ -60,6 +67,7 @@ function paint(looks, rec) {
   /* another colour than the one that was looked at, and no outline that shows on it: nothing is known about it */
   if (!parts.length) { if (!own && use.edge) return null; parts.push('none'); }
   if (use.stem) parts.push('w:' + share(use.stem));
+  if (own?.run) parts.push('g:' + own.run.join(':'));
   return {color, look: parts.join(';')};
 }
 function state(h) {

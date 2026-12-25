@@ -292,6 +292,7 @@
     /* A dash is a drawn stroke, not a glyph (text-place.js markDash): it takes the paint its neighbours have. The stroke is 7 % of the size
        thick, so the gradient is laid out over one em around it and the stroke shows the gradient's middle, where the glyph's line would be. */
     body.megulit-game-style .sentence-text .char-token.megulit-dash::after,body.megulit-gal-bound .sentence-text .char-token.megulit-dash::after { background-image:var(--megulit-gal-gradient,none)!important;background-size:100% 1428.6%!important;background-position:50% 50%!important;background-repeat:no-repeat!important; }
+    body.megulit-line-run .sentence-window:not(.megulit-island-page) .sentence-text:not(.megulit-old-line) { --megulit-gal-gradient:var(--megulit-gal-line-run);--megulit-gal-fill:transparent;--megulit-gal-text-shadow:none;--megulit-gal-jp-stroke:0px;--megulit-gal-jp-filter:var(--megulit-gal-line-filter); } /* text-position.js paintLine */
     /* E409 (user: 一开渐变注音直接变全黑): the gradient outline is an SVG dilate filter at the Japanese outline width; on the whole line it also swelled the small ruby (::before of the ruby base) into blobs of the outline colour. It now goes on the characters only; ruby keeps its own fill and stroke. */
     body.megulit-game-style .sentence-text .char-token,body.megulit-gal-bound .sentence-text .char-token { filter:var(--megulit-gal-jp-filter,none)!important; }
     body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { filter:var(--megulit-gal-cn-filter,none)!important;background-size:100% calc((1.65 + var(--megulit-translation-line-offset,0)) * 1em)!important;background-repeat:repeat-y!important; }
@@ -765,6 +766,7 @@
      String(radius));if(f.getAttribute('flood-color')!==color)f.setAttribute('flood-color',color);
     document.documentElement.style.setProperty('--megulit-gradient-'+name+'-outline',radius>0?'url(#'+id+')':'none');
   }
+  bridge.gradientOutline=gradientOutline;
   const readerLayout = () => window.MeguLitProfile?.data?.layout ?? window.__megulitReaderLayout;
   bridge.galLineHeight = ruby => appearance.lineHeightFor(preferences,ruby,readerLayout());
   function applyLineHeight() {
