@@ -22,6 +22,7 @@ struct TextHook
   volatile long useCount = 0;
   int sent = 0;
   void Send(uintptr_t) { sent++; }
+  void Send(void *) {}   // the real one is overloaded too
   bool InsertHookCode();
   void RemoveHookCode();
 };

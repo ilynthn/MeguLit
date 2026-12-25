@@ -573,7 +573,7 @@ bool TextHook::InsertHookCode()
 	VirtualProtect(location, 10, PAGE_EXECUTE_READWRITE, DUMMY);
 	void *original;
 	MH_STATUS error;
-	auto send = &TextHook::Send;
+	void (TextHook::*send)(uintptr_t) = &TextHook::Send;
 	if ((original = ReuseKept(this, location, *(void **)&send)))
 	{
 		memcpy(trampoline, common_hook, sizeof(common_hook));
