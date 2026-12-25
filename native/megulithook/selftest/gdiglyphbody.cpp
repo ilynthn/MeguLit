@@ -130,6 +130,7 @@ int main(int argc, char **argv) {
   Learned(); Logs.clear(); Type(L"では明日/あす/また\n同じ場所で会おうね。", 12); Wait(true, 900);
   Check(InkOf(Paper) == 0, "then they go with the line"); Check(Logged("ruby=", "text=あす"), "and the reader is told which characters they read");
   // the same start of the game: a save is loaded, a new game is begun
+  Check(!Twins.empty() && Twins[0].at.size() > 1, "every word of the stack that leads to the numbers is known"); for (const Twin &t : Twins) Lanes[Mine].bases[t.base] = 1; // the first of them was there by chance
   Load(L"読み込んだ所の台詞も\n最初から隠れています。", 3); Check(InkOf(Paper) == 0 && Logged("typing="), "a loaded page is hidden from its first character"); Wait(true, 900);
   Type(L"最初から始めた一行目も\n同じように隠れます。", 12); Check(InkOf(Paper) == 0, "and so is the first line of a new game"); Wait(true, 900);
   // a name the same routine writes, at the same place of a surface of its own
