@@ -2,48 +2,55 @@
 'use strict';
 /* A game without a title screen draws its first line as its window opens, before the hooks are in: it stayed the game's own text, on
    every start. hide.startHold has the game wait at its first window (native/fontprobe/StartHold.h, core/start-hold.cjs). The waiting
-   itself is checked by native/fontprobe/selftest/run-hold.cmd. */
+   itself, and which windows wait, is checked by native/fontprobe/selftest/run-hold.cmd. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{EventEmitter}=require('node:events');
 const learningLaunch=require('./helpers/learning-launch.cjs'),Profiles=require('../core/profiles/index.cjs');
 const childProcess=require('node:child_process');
-
-function watched(t,f,{profile={hide:{startHold:true}}}={}){
- const order=[],child=Object.assign(new EventEmitter(),{stdout:new EventEmitter(),kill(){order.push('watch ends');}});
- const others=childProcess.spawn;
- t.mock.method(childProcess,'spawn',(file,args,options)=>{
-  if(args?.[0]!=='--hold')return others(file,args,options);
-  order.push('watch');child.call={file,args,options};setImmediate(()=>child.stdout.emit('data','ready'));return child;
- });
- f.mock('services/self-check-live','launchProfile',async()=>profile);
- f.start.mock.mockImplementation(async()=>{order.push('game');return {pid:42};});
- return {order,child};
-}
 const runtime={library:()=>null,prepareGame(){},bindLaunched(){}};
 
-test('a game nobody calibrated is watched before it is started, so its first window waits for the hooks',async t=>{
- const f=learningLaunch(t),{order,child}=watched(t,f);
- await f.run(false,runtime);
- assert.deepEqual(order,['watch','game','watch ends']);
- assert.equal(child.call.file,f.launcher);
- assert.deepEqual(child.call.args,['--hold',f.dll,'90',f.exe]);
- assert.equal(child.call.options.windowsHide,true);
-});
-
-test('学习模式 off, a calibrated game, a web game and a Unity game start as before',async t=>{
- for(const [name,playOnly,profile,files] of [['play only',true],['calibrated',false,{hide:{startHold:false}}],['web',false,undefined,['nw.pak','icudtl.dat','nw.dll','package.json']],['unity',false,undefined,['UnityPlayer.dll']]])
-  await t.test(name,async t=>{
-   const f=learningLaunch(t);for(const file of files||[])fs.writeFileSync(path.join(f.dir,file),'fixture');
-   const {order}=watched(t,f,{profile});await f.run(playOnly,runtime);assert.deepEqual(order,['game']);
+/* one fixture for the file: bridge.cjs keeps the root it was loaded with */
+test('starting a game',async t=>{
+ const f=learningLaunch(t),game=path.join(f.dir,'Real.exe');fs.copyFileSync(f.exe,game);
+ async function start(t,{playOnly=false,profile={hide:{startHold:true}},fails=false,refuse}={}){
+  const order=[],child=Object.assign(new EventEmitter(),{stdout:new EventEmitter(),kill(){order.push('watch ends');}}),others=childProcess.spawn;let watched=[];
+  t.mock.method(childProcess,'spawn',(file,args,options)=>{
+   if(args?.[0]!=='--hold')return others(file,args,options);
+   order.push('watch');watched=args;assert.equal(file,f.launcher);assert.equal(options.windowsHide,true);
+   if(refuse)throw refuse;
+   setImmediate(()=>child.stdout.emit('data','ready\r\n'));return child;
+  });
+  t.mock.method(require('../services/self-check-live.cjs'),'launchProfile',async()=>profile);
+  f.start.mock.mockImplementation(async()=>{order.push('game');if(fails)throw Error('GAME_LAUNCH_FAILED');return {pid:42};});
+  let error=null;try{await f.run(playOnly,runtime);}catch(e){error=e;}
+  return {order,error,programs:watched.slice(3),args:watched};
+ }
+ await t.test('a game nobody calibrated is watched before it is started, so its first window waits for the hooks',async t=>{
+  const {order,args,error}=await start(t);
+  assert.equal(error,null);assert.deepEqual(order,['watch','game']);assert.deepEqual(args,['--hold',f.dll,'90',f.exe]);
+ });
+ await t.test('the watch ends at once when the game does not start',async t=>{
+  const {order,error}=await start(t,{fails:true});assert.ok(error);assert.deepEqual(order,['watch','game','watch ends']);
+ });
+ await t.test('a watcher that cannot start leaves the launch alone',async t=>{
+  const {order,error}=await start(t,{refuse:Object.assign(Error('no'),{code:'EPERM'})});assert.equal(error,null);assert.deepEqual(order,['watch','game']);
+ });
+ await t.test('a launcher in front of the game is not held: nothing joins it, so nothing would let it go on',async t=>{
+  t.mock.method(require('../services/original-engines/krkr-lang.cjs'),'gameProgram',()=>game);
+  assert.deepEqual((await start(t)).programs,[game]);
+ });
+ await t.test('a program that only starts the game: the game it started last time is watched too',async t=>{
+  t.mock.method(require('../core/game-handoff.cjs'),'programsOf',()=>[game]);
+  assert.deepEqual((await start(t)).programs,[f.exe,game]);
+ });
+ for(const [name,options,files] of [['学习模式 off',{playOnly:true}],['a calibrated game',{profile:{hide:{startHold:false}}}],['a web game',{},['nw.pak','icudtl.dat','nw.dll','package.json']],['a Unity game',{},['UnityPlayer.dll']]])
+  await t.test(name+' starts as before',async t=>{
+   for(const file of files||[])fs.writeFileSync(path.join(f.dir,file),'fixture');
+   t.after(()=>{for(const file of files||[])fs.rmSync(path.join(f.dir,file));});
+   assert.deepEqual((await start(t,options)).order,['game']);
   });
 });
 
 test('the wait is on for a game nobody calibrated only',()=>{
  assert.equal(Profiles.DEFAULTS.hide.startHold,false);
  assert.equal(Profiles.profileFor({engine:'nscripter'}).hide.startHold,true);
-});
-
-test('a watcher that cannot start leaves the launch alone',async t=>{
- const f=learningLaunch(t),{order}=watched(t,f);
- t.mock.method(childProcess,'spawn',()=>{throw Object.assign(Error('no'),{code:'EPERM'});});
- await f.run(false,runtime);assert.deepEqual(order,['game']);
 });

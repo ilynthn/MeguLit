@@ -19,11 +19,17 @@ static void (*Said)(DWORD ms, bool released);
 
 inline void Ask() { wchar_t name[48]; wsprintfW(name, L"MeguLitHold-%lu", GetCurrentProcessId()); Go = OpenEventW(SYNCHRONIZE, FALSE, name); }
 inline bool Open() { return Go && !InterlockedCompareExchange(&Taken, 0, 0); }
-// a window the player looks at: a dialog (a start menu, a message) and a small picture are not the game's stage yet
+inline BOOL CALLBACK IsButton(HWND w, LPARAM found) {
+ wchar_t name[64] = {}; if (!GetClassNameW(w, name, 64)) return TRUE; CharUpperW(name); // BUTTON, TButton, WindowsForms10.BUTTON.app...
+ if (!wcsstr(name, L"BUTTON")) return TRUE; *(bool *)found = true; return FALSE;
+}
+// a window the player looks at: a dialog, a small picture and a settings window (one with buttons of Windows, shown before the game's own)
+// are not the game's stage yet
 inline bool Stage(HWND w) {
  if (!w || !IsWindowVisible(w) || IsIconic(w) || GetAncestor(w, GA_ROOT) != w || (GetWindowLongW(w, GWL_EXSTYLE) & WS_EX_TOOLWINDOW)) return false;
  wchar_t name[16] = {}; RECT r; if (GetClassNameW(w, name, 16) && !wcscmp(name, L"#32770")) return false;
- return GetClientRect(w, &r) && r.right >= 320 && r.bottom >= 200;
+ if (!GetClientRect(w, &r) || r.right < 320 || r.bottom < 200) return false;
+ bool settings = false; EnumChildWindows(w, IsButton, (LPARAM)&settings); return !settings;
 }
 inline void Wait() {
  if (InterlockedExchange(&Taken, 1)) return;
