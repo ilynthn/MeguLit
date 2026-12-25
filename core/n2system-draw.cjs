@@ -150,7 +150,7 @@ function item(h,st,id,b){
  if(sig===(b.sig||'[]'))return;
  b.sig=sig;st.ui++;
  const base={engine:'n2system',line:st.ui,role:'choice',hidden:false};
- if(!rows.length)h.charRects(formatChars({...base,id:'b'+id+':',sw:0,sh:0,box:[0,0,0,0],rects:[],text:''}));
+ if(!rows.length)h.charRects(formatChars({...base,id:'b'+id+':',sw:0,sh:0,box:[0,0,0,0],rects:[],text:'',gone:true}));
  for(const [line,l] of rows)h.charRects(formatChars({...base,id:'b'+id+':'+line,sw:l.sw,sh:l.sh,rects:l.rects,text:l.shown,...(b.xf.v?{vertical:true}:{})}));
  options(h,st);
 }
