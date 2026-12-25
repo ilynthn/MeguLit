@@ -171,7 +171,27 @@ static long EdgeOf(const std::vector<Cell> &cells) {
 }
 /* How tall a character stands. The 2015 build's pictures are half as tall again as its font (42 for 28), the character at the top and clear
    pixels below it: the height told is the font's, which is the step of a full-width character, with the outline above and below it */
-static bool Tops = false; // this build is that one
+static bool Tops = false; // this build is that one, or its pictures are such
+/* 2026-12-25 (1.647, pictures 51 tall for a font of 34; the line stood 7 px below the game's): a build whose pictures are half as tall again is one of
+   these when a character about as tall as the font (a kanji, not a dash or a small kana) stands with its feet inside the font's height. One
+   that reaches below says that the pictures are used to the bottom, and that stays */
+static bool Deep = false, Fixed = false; // Fixed: the build itself says so
+static void Feet(const std::vector<Cell> &cells) {
+  if (Own || Fixed || Deep) return;
+  __try {
+    long step = 0; for (size_t i = 0; i < cells.size(); i++) if ((cells[i].code & 0xffff) > 0xff) step = max(step, Wide(cells, i));
+    if (step < 8) return;
+    for (size_t i = 0; i < cells.size() && i < 24; i++) {
+      const DWORD *p = (const DWORD *)(cells[i].node + 0x20);
+      if (!p[0] || p[5] != 4 || !p[2] || p[2] > 400 || p[3] > 400 || p[1] < p[2] * 4 || p[1] > 16000 || (long)p[3] * 5 < step * 7) continue;
+      long top = -1, foot = -1;
+      for (long y = 0; y < (long)p[3]; y++) for (DWORD x = 0; x < p[2]; x++) if (((const unsigned char *)p[0])[y * p[1] + x * 4 + 3] >= 0x80) { if (top < 0) top = y; foot = y; break; }
+      if (foot < 0 || (foot - top + 1) * 4 < step * 3) continue;
+      if (foot >= step + 2) { Deep = true; Tops = false; return; }
+      Tops = true;
+    }
+  } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
 static long Tall(const std::vector<Cell> &cells, long high, bool edged) {
   long step = 0;
   if (Tops) for (size_t i = 0; i < cells.size(); i++) if ((cells[i].code & 0xffff) > 0xff) step = max(step, Wide(cells, i));
@@ -230,7 +250,7 @@ static bool Before(std::uintptr_t window, std::uintptr_t image) {
 }
 static void After(const long *out, long x, long y) {
   if (Waiting.empty()) return;
-  std::vector<Cell> cells; cells.swap(Waiting);
+  std::vector<Cell> cells; cells.swap(Waiting); Learn(cells); Feet(cells);
   Say(cells, out[0] - x, out[1] - y, Width, Height); Tell(cells);
 }
 // what a hidden glyph looks like: the engine's picture {pixels, bytes a row, width, height, format, bytes a pixel}, its pixels copied (the
@@ -483,7 +503,7 @@ static bool Install() {
   if (Installed) return true;
   if (!Found || (Own && !InstallOther())) return false;
   void *draw = (void *)(Text + Sig.draw), *clear = (void *)(Text + Sig.clear[0]);
-  Tops = !Own && BgiBodySig::ColorInEcx((const unsigned char *)clear); ClearRegister = ((const unsigned char *)clear)[1] & 7; ComposeFn = ComposeAt();
+  Tops = Fixed = !Own && BgiBodySig::ColorInEcx((const unsigned char *)clear); Deep = false; ClearRegister = ((const unsigned char *)clear)[1] & 7; ComposeFn = ComposeAt();
   if (MH_CreateHook(draw, Own ? (void *)OwnDrawHook : (void *)DrawHook, &DrawOriginal) != MH_OK || MH_CreateHook(clear, (void *)ClearGate, &ClearOriginal) != MH_OK ||
       MH_EnableHook(clear) != MH_OK || MH_EnableHook(draw) != MH_OK) {
     MH_RemoveHook(draw); MH_RemoveHook(clear); Found = false; Msg::Log("ToMe_DRAWRUN engine=bgi body off: hook failed"); return false;

@@ -123,6 +123,16 @@ int main(){
   Check(say(true,true)=="size=30 color=ffffffff edge=101010"+pens,"the 2015 build: as tall as its font and outline, on the same places");
   Check(say(true,false)=="size=28 color=ffffffff"+pens,"without an outline: as tall as its font");
   Check(say(false,true)=="size=42 color=ffffffff edge=101010"+pens,"another build with such pictures is told as before");BgiBody::Steps.clear();}
+ {// 1.647 (2026-12-25): pictures 51 tall for a font of 34. The characters themselves say where they stand in them
+  auto type=[](int from,int to){Logs.clear();Drew.clear();Chain m;m.Add(0x8df7,0,0,51,51);m.Add(0x82cc,34,0,51,51);
+   for(int i=0;i<m.count;i++){memset(Pixels[i],0,51*51*4);for(int y=from;y<to;y++)for(int x=2;x<30;x++)memset(Pixels[i]+(y*51+x)*4,255,4);}
+   m.Type();m.Free();return Logs.size()==1?Logs[0].substr(Logs[0].find("size="),8):std::string();};
+  BgiBody::Tops=BgiBody::Deep=false;
+  Check(type(14,18)=="size=51 ","a dash alone says nothing: as before");
+  Check(type(3,32)=="size=34 ","a character as tall as the font, at the top of its picture: the line is as tall as its font");
+  Check(type(14,18)=="size=34 ","and so are the lines after it");
+  Check(type(12,46)=="size=51 "&&type(3,32)=="size=51 ","a character that stands lower: the whole picture is the character's place, from then on");
+  BgiBody::Tops=BgiBody::Deep=false;BgiBody::Steps.clear();}
  {// a build without a text hook: the message goes to the host as the layer's own stream, hidden or not
   static std::vector<std::string> Heard;BgiBody::Voice=[](const char *s){Heard.push_back(s);};
   {Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type();m.Free();}InterlockedExchange(&BgiBody::Hide,0);{Chain m;m.Add(0x82a2,0,0);m.Type();m.Free();}InterlockedExchange(&BgiBody::Hide,1);
