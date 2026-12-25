@@ -200,6 +200,26 @@ test('没校准的游戏点开存档页、菜单：引擎自己报台词在不�
  assert.equal(ask('horkeye',{clears:true,goneId:'horkeye:2'}),null,'an engine that says its line left');
 });
 
+/* 2026-12-25 cloud run (Light.vn, at the options): a right click put the text window away, the next one brought it back. The engine said so and the
+   reader showed the line, but the probe went on waiting for the picture and dropped the wheel up that opened the backlog: line, options and
+   translations stood over it. What the probe does with the word is in GameSceneProbe.SelfTest */
+test('停在选项时右键收起又放回台词框，再打开历史：引擎说台词回来了，画面探头也知道，下一次打开照样收起',t=>{
+ const {GalNative}=require('../core/gal-native.cjs'),Body=require('../core/engine-body.cjs'),{live}=require('./helpers/engine-body-live.cjs'),{profileFor}=require('../core/profiles/index.cjs');
+ for(const engine of ['lightvn','nexas','horkeye']){
+  const {hook}=live(t,profileFor({engine,exe:'Z:/no/game.exe'})),sent=[],gal=Object.assign(Object.create(GalNative.prototype),{hooks:hook,send:m=>sent.push(m),artScan(){}});
+  const emit=hook.emit.bind(hook);hook.emit=m=>{emit(m);if(m.type==='dialogScene')gal.visualEvent(m);};
+  const line=n=>Body.receive(hook,`ToMe_DRAWRUN engine=${engine} body=${n} at=0 canvas=1280,720 size=30 color=- pen=${[...'「お誕生っすか」'].map((_,i)=>`${123+i*30},601,30`).join(';')} text=「お誕生っすか」`);
+  const back=()=>sent.filter(m=>m.type==='dialogSceneBack');
+  line(1);gal.sceneTold=5000;gal.visualEvent({type:'dialogScene',visible:false,box:true,page:true,inputAt:5000});
+  Body.clear(hook);line(2);
+  assert.deepEqual(back(),[{type:'dialogSceneBack',scene:5000}],engine);
+  /* the probe's own word is not sent back to it, nor one when nothing was hidden */
+  gal.visualEvent({type:'dialogScene',visible:false,box:true,page:true,inputAt:9000});gal.visualEvent({type:'dialogScene',visible:true,box:true,page:true,inputAt:0});
+  Body.clear(hook);line(3);assert.equal(back().length,1,engine);
+ }
+ assert.match(read('native/GalWindowBridge.cs'),/type=="dialogSceneBack"\)\{lock\(Scene\)Scene\.Back\(/);
+});
+
 /* 2026-12-25 cloud run (KiriKiri): opening the settings page sent the names of its layers through the text hook, and they stood in the text
    box as the line when the page was closed */
 test('开过设置页再退回来，台词还是那一句，不是设置控件的名字',()=>{
