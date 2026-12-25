@@ -86,6 +86,8 @@ class PageText {
     if (unfinished(before)) return null;
     return { text: before + t.replace(/^[\s　]+/, ''), continues: before.length };
   }
+  /* the line shown last was no line of the game's text box (read off a picture that has left the screen): when it comes, it is new */
+  forget(text) { if (this.recent.at(-1)?.key === key(text)) this.recent.pop(); this.display = ''; }
   /* a line was shown: `part` is what the stream added, `shown` the whole text the reader shows */
   shown(part, shown, now = Date.now()) {
     const k = key(part);

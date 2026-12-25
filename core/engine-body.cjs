@@ -263,7 +263,9 @@ function unsaid(h){
  s.owed=setTimeout(()=>{
   if(h.engineBody!==s||s.last!==last||h.skipKey)return;
   const text=last.cells.map(c=>c.ch).join(''),want=letters(text),said=letters(h.state.hookSource);
-  if(last.from||!want||said&&(said.includes(want)||want.includes(said)))return;
+  /* what the skip burst handed over can be several lines run together, the standing one last (穢翼のユースティア（秽翼的尤斯蒂娅）: no translation) */
+  const joined=h.burstSequence!==undefined&&h.burstSequence===h.state.hookSequence&&said.length>want.length&&!letters((s.page||[]).map(p=>p.text).join('')).includes(said);
+  if(last.from||!want||said&&(said.includes(want)&&!joined||want.includes(said)))return;
   h.trace?.('the line on the page never came as text: '+JSON.stringify(text.slice(0,24)));
   h.deliverBody(whole(h,text));
  },UNSAID_MS);s.owed.unref?.();

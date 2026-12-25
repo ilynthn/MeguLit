@@ -226,3 +226,16 @@ test('剧本里有的前半句不带行首空格，接上后半句时也不带�
  feed(g,`body=2 at=0 canvas=1280,720 size=30 color=ff000000 pen=${row([...HALF].length,118,628)} text=${HALF}`);src('\x05'+HALF);await new Promise(r=>setTimeout(r,50));
  assert.deepEqual(g.events.map(m=>m.hookSource).filter(Boolean),[A.trimStart(),A.trimStart()+'\n'+HALF]);
 });
+
+/* 2026-12-25 穢翼のユースティア（秽翼的尤斯蒂娅），按住快进到选项再松开：最后交出去的是快进途中并在一起的几句，站着的那句只是它的末尾，
+   当成已经读过，注音有了，译文一直不来，直到点了选项 */
+test('快进停在一句上：交出去的是并在一起的几句时，站着的那句自己再作为台词交付一次',async t=>{
+ const g=live(t,{...UNSEEDED,hide:{...UNSEEDED.hide}}),h=g.hook,line='しかしまあ、しばらくはこいつの機嫌は取らねばならない。',n=[...line].length;
+ const read=()=>g.events.filter(e=>e.hookSource).map(e=>e.hookSource);
+ h.skipKey=true;h.skipBurst={cap:null,settle:null,held:{text:'「それなら結構」アイリスは黙ったままだ。'+line,origin:'live',sequence:h.state.hookSequence},count:3,last:0};
+ h.flushSkipBurst(h.skipBurst,true);assert.equal(read().length,1);
+ h.skipHeld(false);
+ feed(g,`body=9 at=0 canvas=1280,720 size=24 color=ffffffff pen=${row(16,140,520)} text=${line.slice(0,16)}`,`body=9 at=16 canvas=1280,720 size=24 color=ffffffff pen=${row(n-16,140,560)} text=${line.slice(16)}`);
+ await new Promise(r=>setTimeout(r,1100));
+ assert.equal(read().at(-1),line);assert.equal(read().length,2);
+});

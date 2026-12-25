@@ -1221,7 +1221,7 @@ class HookNative{
   O.emptyTimer=setTimeout(()=>this.ocrEmptyCheck(),due-now);O.emptyTimer.unref?.();}
  ocrClear(why){const O=this.ocr,C=O?.current;if(!C)return;O.current=null;clearTimeout(O.emptyTimer);O.emptyTimer=null;
   if(this.state?.hookSequence!==C.sequence||this.state?.hookSourceOrigin!=='ocr')return;
-  this.trace(why);this.lastSource='';this.lastSourceAt=0;this.sentencePieces?.reset();
+  this.trace(why);this.pageText?.forget(this.lastSource);this.lastSource='';this.lastSourceAt=0;this.sentencePieces?.reset();
   this.notify({hookSource:'',hookSpeaker:'',hookSourceOrigin:'leave',hookSequence:(this.state.hookSequence||0)+1,hookMessage:'画面上的文字已消失，已清空阅读器'});}
  static ocrSentence(flat){const t=String(flat||''),n=[...t].length;return n>=12&&/[぀-ヿ]/.test(t)&&(/[。！？!?]/.test(t)||/(ます|ました|ましょう|ません|です|ください)/.test(t));}
  ocrChoiceRefused(rows=[]){
@@ -2500,7 +2500,7 @@ class HookNative{
   S.held=null;S.count=0;
   if(held&&held.sequence===this.state.hookSequence){
    this.trace('skip burst settled; skipped='+(count-1)+(preview?' (preview)':''));
-   this.emitSource(held.text,held.origin,'',0,held.authority,preview);
+   this.emitSource(held.text,held.origin,'',0,held.authority,preview);this.burstSequence=this.state.hookSequence;/* may be several skipped lines in one (core/engine-body.cjs unsaid) */
   }
   /* the line may have been shown already as the preview */
   if(!preview&&(held||this.state.hookSourcePreview)&&this.emptiedAt>=S.last)this.choiceAfterPage();
