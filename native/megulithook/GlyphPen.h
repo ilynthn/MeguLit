@@ -174,13 +174,15 @@ struct Rows {
       if (still) all.push_back({s, v});
     }
   }
+  // one more character of the same row: what changed is not the row's number
+  void still(const std::vector<unsigned> &words) { double v; all.erase(std::remove_if(all.begin(), all.end(), [&](const One &o) { return !Read(words, o.slot, &v) || v != o.first; }), all.end()); }
   // the pen went back: true for a further row, false for a new page
   bool turned(const std::vector<unsigned> &words, double em) {
     std::vector<One> still, down; std::vector<double> by; double v;
     for (const One &o : all) if (Read(words, o.slot, &v)) { if (v == o.first) still.push_back(o); else if (v - o.first >= em * 0.8 && v - o.first <= em * 3.5) { down.push_back(o); by.push_back(v - o.first); } }
     if (known) { if (still.empty()) return true; all = still; return false; }
     if (down.empty()) { all = still; return false; }
-    double step = 0; long most = 0; for (double b : by) { const long n = (long)std::count(by.begin(), by.end(), b); if (n > most) { most = n; step = b; } }
+    double step = 0; long most = 0; for (double b : by) { const long n = (long)std::count(by.begin(), by.end(), b); if (n > most || (n == most && std::fabs(b - em * 1.5) < std::fabs(step - em * 1.5))) { most = n; step = b; } } // of as many, the one most like a row's
     all.clear(); for (size_t i = 0; i < down.size(); i++) if (by[i] == step) all.push_back(down[i]);
     return known = true;
   }
@@ -197,6 +199,9 @@ inline bool Fits(const Picture &p, const std::vector<Shot> &run, const Pair &q, 
   for (size_t i = 0; i < run.size(); i++) {
     double x, y; if (!Read(run[i].words, q.x, &x) || !Read(run[i].words, q.y, &y) || x < was) return false; was = x;
     if (y > o.y - o.em * 0.2 || y < o.y - o.em * 1.8 || x < o.left - o.em || x > o.right + o.em * 1.5) return false;
+    if (!p.w) { // no picture: letter after letter, each about as far as the one before it is wide
+      if (run.size() < 2) return false; double a; if (!i) continue; if (!Read(run[i - 1].words, q.x, &a)) return false;
+      const double step = x - a, wide = (double)run[i - 1].inc / o.scale; if (step < wide * 0.6 || step > wide * 2.5 + 1) return false; continue; }
     if (!inks[i].w) continue;
     double best = 0; for (int j = -1; j <= 1; j++) for (int k = -(int)(o.em / 3); k <= (int)(o.em / 3); k++) best = (std::max)(best, std::fabs(Agrees(p, inks[i], (int)std::floor(x) + inks[i].x + o.dx + k, (int)std::floor(y) + inks[i].y + o.dy - q.down + j)));
     if (best < 0.55) return false;

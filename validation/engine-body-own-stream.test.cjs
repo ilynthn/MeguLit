@@ -189,7 +189,7 @@ test('取字形的钩子只给没人认得、没校准过的游戏，而且等 e
   const before=line();if(settle!==null)h.exeHashed(settle,run);return [before,line()].map(l=>/ glyphs=1( |$)/.test(l));};
  assert.deepEqual(ask({}),[false,true],'没人认得：哈希查完才放行');
  assert.deepEqual(ask({},''),[false,true],'哈希算不出来：也不会再有种子了');
- for(const engine of ['bgi','kirikiri','livemaker','unity','keptglyphs'])assert.deepEqual(ask({engine}),[false,false],engine);
+ for(const engine of ['bgi','kirikiri','livemaker','unity'])assert.deepEqual(ask({engine}),[false,false],engine);
  assert.deepEqual(ask({officialGame:{source:{scriptReading:true}}}),[false,false],'有差分');
  assert.deepEqual(ask({auto:{calibrate:{hideMethod:'hide'}}}),[false,false],'这台电脑上校准过，已经在藏');
 });

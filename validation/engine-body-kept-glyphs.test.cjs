@@ -18,7 +18,7 @@ test('引擎没人认得的游戏：引擎侧找到贴字的那一步，学到�
  assert.doesNotMatch(ED.krkrControlText(ED.settings(g.hook.profile)),/body=1/);
  found(g);
  assert.match(g.hook.profile.layers,/engine-uncalibrated-ready/);assert.equal(g.hook.profile.placement.calibrateThenHide,false);
- assert.equal(ED.krkrControlText(ED.settings(g.hook.profile)).split('\r\n')[0],'#cfg roles=0 embed=0 zh=1 srcHide=1 body=1');
+ assert.equal(ED.krkrControlText(ED.settings(g.hook.profile)).split('\r\n')[0],'#cfg roles=0 embed=0 zh=1 srcHide=1 body=1 glyphs=1');
  assert.equal(g.hook.bridgeProfile().bodyStream,undefined,'文本还是原来那条流');
 });
 test('藏住的句子一层，画在游戏自己的位置：行首空格、每行字数、行距都是游戏的；清页一起收走',t=>{
@@ -87,6 +87,7 @@ test('有种子的游戏一个钩子都不多下：许可只给指纹已知、�
  const seeded=[...require('../core/profiles/seed.cjs').seeds().versions.keys()];assert.ok(seeded.length>20);
  for(const sha of seeded)assert.equal(asks({exe,exeSha256:sha}),false,sha);
  assert.equal(asks({exe}),false,'指纹还没算出来：也可能是有种子的');
+ assert.equal(asks({exe,exeSha256,engine:'keptglyphs'}),true,'认出来以后许可不撤：学到的要能存，对不上还要重学');
  assert.equal(asks({exe,exeSha256,engine:'kirikiri'}),false,'引擎有自己的办法');
  assert.equal(asks({exe,exeSha256,officialGame:{source:{scriptReading:true}}}),false,'有人给它做过差分');
 });

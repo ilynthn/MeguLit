@@ -289,6 +289,11 @@ function ready(h,engine,own=false){
  const e=h.engineLayout?.pid===pid?h.engineLayout.engine:'';
  if(e&&(!PLACES[e]||PLACES[e](h))){h.layoutFound(e);h.layoutNotNeeded(e);}
 }
+/* the layer was ready with what it knew from an earlier start of the game (core/engine-learned.cjs) and the game does not do that now: it learns
+   again, and the game is measured like one nothing is known of */
+function lost(h,engine){
+ if(h.engineLayout?.engine!==engine)return;h.engineLayout=null;reset(h);h.layoutLost(engine);
+}
 /* -> {ruby|body|shown|cleared|restored: <message>, ...} or {window: 0|1}, null for anything else */
 function parse(line){
  const s=String(line||'');let m;
@@ -323,4 +328,4 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={notYet,lets,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,piece,unfolded,turned,unsaid,reset};
+module.exports={notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,piece,unfolded,turned,unsaid,reset};
