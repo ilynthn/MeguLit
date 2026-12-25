@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-25 what a native layer that knows no engine worked out about this very exe (native/megulithook/EngineLearned.h: GdiGlyphBody.h,
+   KeptGlyphs.h; native/gpuhide/GlyphQuads.h Known), kept from one start of the game to the next: a game may show its first sentences itself
+   the first time learning mode is on, never again after that. Beside the calibration record of the exe's hash
+   (core/auto-profile.cjs learnedStore), on this PC only; clearing the calibration clears it.
+     in   hookEngineDraw  `ToMe_DRAWRUN engine=<gdi|keptglyphs> learned v=1 key=value ...`   (`learned none`: it does not hold any more)
+          hookLearned     {layer:'gpu', text}
+     out  `#learned <engine> v=1 ...` in the game's control file (core/engine-draw.cjs), {type:'learned',layer:'gpu',text} to the bridge
+   What the text says is the layer's own business, and so is checking it against the game before anything is hidden with it. */
+const Profiles=require('./profiles/index.cjs');
+const LAYERS=['gdi','keptglyphs','gpu'];
+const TEXT=/^v=1(?: [a-z][a-z0-9]{0,11}=[-\w.,:;]{1,400}){1,40}$/i;
+const valid=text=>typeof text==='string'&&text.length<=900&&TEXT.test(text);
+const allowed=(h,layer)=>LAYERS.includes(layer)&&Profiles.get(h.profile,layer==='gpu'?'hide.gpuRemember':'draw.glyphWatch',false)===true;
+/* the exe's hash is known and belongs to this very run (services/self-check-live.cjs bindKey), else nothing is read or written */
+const storage=h=>{const s=h.learnedStorage,run=h.constructor.runOf;return s&&(h.target?.pid&&s.run===run(h.target.pid,h.target.started)||s.run===run(h.pid,h.started))?s:null;};
+/* `ToMe_DRAWRUN engine=<e> learned <text>` -> the text, '' for any other line */
+const said=line=>/^ToMe_DRAWRUN engine=[a-z]{2,16} learned (.{4,900})$/.exec(String(line||''))?.[1]||'';
+function keep(h,layer,text){
+ const s=storage(h);if(!s||!allowed(h,layer)||text!=='none'&&!valid(text))return false;
+ h.trace?.('layer learned '+layer+(text==='none'?': dropped':''));
+ try{return s.save(layer,text==='none'?null:text);}catch{return false;}}
+/* what the run started with: a layer reads it once, and saying something new must not rewrite the control file under it */
+function kept(h,layer){
+ const s=storage(h);if(!s||!allowed(h,layer))return '';
+ if(h.learnedAtStart?.storage!==s)h.learnedAtStart={storage:s,texts:{}};
+ const texts=h.learnedAtStart.texts;
+ if(!(layer in texts)){let v='';try{v=s.load(layer)||'';}catch{}texts[layer]=valid(v)?v:'';}
+ return texts[layer];}
+/* the control file's lines */
+const lines=h=>LAYERS.filter(l=>l!=='gpu').map(l=>[l,kept(h,l)]).filter(([,t])=>t).map(([l,t])=>'#learned '+l+' '+t);
+/* the graphics layer has no control file: the bridge gets its text once per bridge process, after the profile */
+function offer(h){
+ if(!h.process?.stdin?.writable||h.learnedOffer?.process===h.process)return;const text=kept(h,'gpu');if(!text)return;
+ h.learnedOffer={process:h.process};h.send({type:'learned',layer:'gpu',text});}
+const LINE=/^#learned (?:gdi|keptglyphs) (v=1 .+)$/;
+const isLine=l=>typeof l==='string'&&valid(LINE.exec(l)?.[1]);
+module.exports={LAYERS,valid,said,keep,kept,offer,lines,isLine};

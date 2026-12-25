@@ -46,6 +46,12 @@ auto 层按顺序取第一个有的：
 
 藏原文之后不定时抽查。只在窗口大小变了、游戏换了没校准过的字体、连续 3 句排不出位置（之后每次翻倍），或用户点「重新校准」时，才放一句原文给游戏画来核对。校准阶段连续 12 句对不上就停止，本次运行原文照常显示，阅读层提示一次可以改用悬浮框；显示方式只由用户改。
 
+「藏得住原文」（`proved`）和「关掉隐藏时看过一次」（`looked`）也随版面存。下次启动第一句直接画，同时照样读图核对；读到游戏的字还在，就让开并去掉 `proved`，之后的句子先核对再画。
+
+## 原生层学到的东西 `<key>.learned.json`（只存本机）
+
+不认得引擎的两层（`GdiGlyphBody.h`、`KeptGlyphs.h`）和显卡层学到的位置，接口见 `native/megulithook/EngineLearned.h` 和 `core/engine-learned.cjs`。内容由各层自己定、自己核对，对不上就说 `learned none` 删掉重学。只给没有种子、没有校准过的游戏用。和版面一样不上传，清整个程序的校准记录时一起删，列入 Cardinal 身份清单。
+
 ## 自检闸门 `core/self-check.cjs`
 
 数据来源就是 MeguLit 本来写的日志：`HookNative.trace`（hook-events.log）和阅读层上报的条目（reader-host.log）。所以拿店主的日志回放，结果和他电脑上跑的一样。

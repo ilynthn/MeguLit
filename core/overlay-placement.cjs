@@ -172,13 +172,15 @@ class OverlayPlacement {
         // printed. An active page owns the reader even between two lines.
         // Let it reveal just the reported cells, without claiming a new source.
         // One that knows only what it has typed so far (draw.engineBody, KiriKiri's #typed, AliceSoft's window) grows its row of the page the same way.
-        if (this.hiding && m.hidden === true && rects.length && this.profile?.page?.engineRows === true &&
+        // AliceSoft's observer says of each character whether it kept it off the screen, on the read route too: no stream is written back there.
+        const hiding = this.hiding || m.engine === 'alicesoft';
+        if (hiding && m.hidden === true && rects.length && this.profile?.page?.engineRows === true &&
             (rects.length < flat.length || rects.length === flat.length && (this.profile.draw?.engineBody === true || m.engine === 'krkr' || m.engine === 'alicesoft'))) {
           const cells = OverlayPlacement.sane(rects, this.client), emBox = require('./text-paths.cjs').emBox(m);
           if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells, canvas: m.reproject && m, ...(emBox ? { emBox } : {}) });
           return;
         }
-        const cells = this.hiding && m.hidden === true && text && flat.length === rects.length && OverlayPlacement.sane(rects, this.client);
+        const cells = hiding && m.hidden === true && text && flat.length === rects.length && OverlayPlacement.sane(rects, this.client);
         if (cells && cells.every(Boolean)) this.send({ type: 'textPlace', typing: true, id, text, rects: cells, client: this.client.slice() });
         return;
       }

@@ -240,6 +240,20 @@ test('a stored layout is used from the first line of the next start; 重新校�
   auto.clear(root, key); assert.equal(auto.layoutLoad(root, key), null);
 });
 
+test('the second start draws its first line at once and never lets the hide go for a look; text of the game still there: the reader steps aside and lines are held again', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'layout-learn-')), key = 'e'.repeat(64); t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const storage = {load: () => auto.layoutLoad(root, key), save: l => auto.layoutStore(root, key, l)};
+  const lines = r => { for (const l of LINES.slice(0, 5)) r.game(l, undefined, GAME, null, null, {type: 'layoutRows', source: l, rows: null, reason: 'no text'}); };
+  lines(rig({storage})); const kept = auto.layoutLoad(root, key); assert.deepEqual([kept.proved, kept.looked, kept.returns], [true, true, null]);
+  const b = rig({storage}); b.hook.state = {...b.hook.state, hookSequence: 1}; b.hook.layoutLine(LINES[3]);
+  assert.equal(b.placed().at(-1)?.text, LINES[3], 'drawn with no picture read yet'); assert.equal(b.aside(), false); assert.equal(b.reads.at(-1), LINES[3], 'and looked at all the same');
+  b.hook.layoutRows({type: 'layoutRows', source: LINES[3], cw: GAME.client[0], ch: GAME.client[1], rows: null, reason: 'no text'}); b.hook.layoutRows({type: 'layoutRows', source: LINES[3], cw: GAME.client[0], ch: GAME.client[1], rows: null, reason: 'no text'});
+  assert.equal(b.switches().filter(m => m.type === 'disable').length, 0, 'the hide is not taken off for a look again');
+  const c = rig({storage}); c.game(LINES[3], undefined, GAME, null, reading(LINES[3])); assert.equal(c.aside(), true, 'the picture still has the game\'s text: the line is the game\'s');
+  assert.equal(auto.layoutLoad(root, key).proved, undefined);
+  const d = rig({storage}); d.hook.layoutLine(LINES[0]); assert.deepEqual([d.placed().length, d.aside()], [0, true], 'the next start looks first again');
+});
+
 test('the layout never leaves this PC: a calibration report carries none of it', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'layout-learn-')), key = 'e'.repeat(64);
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));

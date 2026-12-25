@@ -42,7 +42,7 @@ function add(h,{engine,message,canvas,cells,color,look,ruby=[]}){
  if(!allowed(h)||engine!==h.profile.engine||!Array.isArray(canvas)||!cells.length)return;
  const s=state(h);
  const last=s.message?.key===message?s.message:null;
- if(!last||last.cells.length+cells.length>MAX_CELLS)s.message={key:message,line:++s.line,from:last?last.from+last.cells.length:0,cells:[],ruby:[]};
+ if(!last||last.cells.length+cells.length>MAX_CELLS)s.message={key:message,line:++s.line,from:last?last.from+last.cells.length:0,cells:[],ruby:[],at:h.now?.()||0};
  const m=s.message;
  m.ruby.push(...ruby.map(([at,n,reading])=>[at+m.cells.length,n,reading]));
  m.cells.push(...cells);m.canvas=canvas;m.color=color||m.color;m.look=look||m.look;s.last=m;
@@ -289,6 +289,11 @@ function ready(h,engine,own=false){
  const e=h.engineLayout?.pid===pid?h.engineLayout.engine:'';
  if(e&&(!PLACES[e]||PLACES[e](h))){h.layoutFound(e);h.layoutNotNeeded(e);}
 }
+/* the layer was ready with what it knew from an earlier start of the game (core/engine-learned.cjs) and the game does not do that now: it learns
+   again, and the game is measured like one nothing is known of */
+function lost(h,engine){
+ if(h.engineLayout?.engine!==engine)return;h.engineLayout=null;reset(h);h.layoutLost(engine);
+}
 /* -> {ruby|body|shown|cleared|restored: <message>, ...} or {window: 0|1}, null for anything else */
 function parse(line){
  const s=String(line||'');let m;
@@ -323,4 +328,6 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={notYet,lets,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,piece,unfolded,turned,unsaid,reset};
+/* the line on the page was put there after `input` (ms) */
+const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=input;
+module.exports={standingSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,piece,unfolded,turned,unsaid,reset};
