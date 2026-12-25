@@ -37,7 +37,10 @@ static bool Read(const BYTE *count, bool spaced, std::vector<BodyPage::Glyph> *o
     const WORD c = codes[i]; const char raw[2] = {(char)(c > 0xff ? c >> 8 : c), (char)c}; const int bytes = c > 0xff ? 2 : 1; wchar_t w[2]; char u[8];
     if (!EngineBody::Readable(raw, bytes) || MultiByteToWideChar(932, 0, raw, bytes, w, 2) != 1) return false;
     const int k = WideCharToMultiByte(CP_UTF8, 0, w, 1, u, sizeof u, nullptr, nullptr);
-    const BodyPage::Glyph g{{(long)(quads[i][0] + in + .5f), (long)(quads[i][1] + in + .5f), bytes == 2 ? letter : letter / 2, std::string(u, k)}, letter, (unsigned)EngineBody::NoColor};
+    /* what a letter's picture is multiplied by (the corners are x, y, z, w, colour, u, v): a sentence read before is written paler this way
+       (2026-12-25). White (NoColor) says nothing: the colour is the picture's own */
+    const unsigned tint = *(const unsigned *)&quads[i][4] | 0xff000000;
+    const BodyPage::Glyph g{{(long)(quads[i][0] + in + .5f), (long)(quads[i][1] + in + .5f), bytes == 2 ? letter : letter / 2, std::string(u, k)}, letter, tint == 0xff000000 ? (unsigned)EngineBody::NoColor : tint};
     if (spaced) Add(out, g); else out->push_back(g);
   }
   return true;

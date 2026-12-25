@@ -45,6 +45,8 @@ int main() {
   auto pump = [] { MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE); };
   pump(); frame(); Logs.clear(); Sleep(300); Tick(GetTickCount()); pump(); frame(); Check(!Logged("cleared="), "the game stands still for a moment, its main loop too: the line stays");
   for (int i = 0; i < 16; i++) { pump(); Sleep(20); } Tick(GetTickCount()); Check(Logged("cleared="), "the main loop goes on without the message: the line goes");
+  line.count() = line.shown() = 0; frame(); Sleep(60); frame(); Logs.clear(); line.put(0x8d61, 100, 500); line.put(0x8edf, 126, 500); for (int i = 0; i < 2; i++) *(unsigned *)&line.quad[i][4] = 0xffd8c8ff;
+  frame(); Sleep(100); frame(); Tick(GetTickCount()); Check(Logged("body=", "color=ffd8c8ff"), "a sentence read before is written in another colour: it is said");
   line.put(0xf040, 204, 500); frame(); Check(Drew >= 1, "a character the reader does not have: the line stays the game's");
   return Result();
 }

@@ -25,6 +25,7 @@ using ArtemisTags::Peek;
 static const unsigned W = sizeof(uintptr_t);
 enum Kind { Other, Row, Block, Char, Matrix, Picture };
 volatile int Asked = 0;                       // 1: report, 2: hide as well
+int (*ColourOf)(const char *id) = nullptr;     // the colour the scripts asked for the text of this layer, -1 = none (ArtemisTags.h)
 bool (*Shown)(const char *id) = nullptr;      // no layer on this path was switched off by the scripts (ArtemisLayers.h)
 struct Reading { size_t at, count; std::wstring text; };
 struct Page {
@@ -33,7 +34,7 @@ struct Page {
   std::wstring text;
   std::vector<Reading> readings;
   bool lost = false, broken = false;          // this page is not all there; this layer cannot be read or hidden
-  unsigned order = 0; int sentences = 0; float em = 0;
+  unsigned order = 0; int sentences = 0, colour = -1; float em = 0;
   ULONGLONG since = 0;
   UnityLineCells::Pace pace;
 };
@@ -265,7 +266,9 @@ static void Piece(uintptr_t object, const char *id, const char *name, const char
     Pages.emplace_back(); page = &Pages.back(); page->pace.typist = !Whole(id);
   }
   page->object = object; page->table = table; strcpy_s(page->id, id); strcpy_s(page->name, name);
-  if (n <= 0) { page->text.clear(); page->readings.clear(); page->lost = false; }
+  /* a game writes what was read before in another colour, and only the tag in front of the text says so (2026-12-25: a save loaded, the
+     line was white and the game's own a pale red) */
+  if (n <= 0) { page->text.clear(); page->readings.clear(); page->lost = false; page->colour = ColourOf ? ColourOf(id) : -1; }
   else if ((size_t)n != page->text.size() || page->text.size() > 1500) page->lost = true;
   if (!reading.empty()) page->readings.push_back({page->text.size(), piece.size(), reading});
   page->text += piece; page->order = ++Order; page->since = LastPiece = GetTickCount64();
@@ -349,7 +352,7 @@ static void Look(ULONGLONG now) {
   Lost = false; Line = body->object; strcpy_s(LineId, body->id); LineSeen = true; LineWhole = !body->pace.typist; Remember(body->text); Keep(*body);
   GetClientRect(ArtemisBody::Window, &client);
   if (!Placed) { Placed = true; Msg::Log(L"ToMe_ENGINE_TEXT engine=artemis lines client=%dx%d scaled=%d em=%d first=%ls", (int)client.right, (int)client.bottom, scaled, (int)em, cells[0].c_str()); }
-  if (client.right > 0 && client.bottom > 0) Tell(L"line", ToldLine, body->pace.page, hidden, scaled ? client.right : 1, scaled ? client.bottom : 1, (int)std::lround(em), -1, cells);
+  if (client.right > 0 && client.bottom > 0) Tell(L"line", ToldLine, body->pace.page, hidden, scaled ? client.right : 1, scaled ? client.bottom : 1, (int)std::lround(em), body->colour, cells);
 }
 /* The engine starts over: a reset, or a save loaded. The sentences read before it go as well: the one the save brings back was read in this
    run, and passed for the game's log of it; the original stood there, and the next one too (2026-12-25, cloud run). */
