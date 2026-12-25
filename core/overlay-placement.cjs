@@ -162,7 +162,8 @@ class OverlayPlacement {
       /* 2026-12-25 (an AliceSoft game): under a line that fills the box there is no picture left to tell its edge by; a shorter line in the same box told it */
       if (found && !vertical && !found.frame) { const same = [...known].filter(([k, n]) => n.message?.frame > foot - rects[0][3] * .5 && n.message.frame < foot + rects[0][3] * 1.5 && k.includes(this.client.join(','))).map(([, n]) => n.message.frame); if (same.length) found.frame = Math.max(foot + 1, ...same.slice(0, 1)) * ky; }
       if (known.size >= 12) known.delete(known.keys().next().value);
-      const note = { at: Date.now(), top, message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
+      const note = { at: Date.now(), top, foot, message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
+      if (!vertical) this.sceneryOut(note, known);
       known.set(key, note);
       this.why('around:' + key, vertical ? 'around the line: its box begins at ' + note.message.left : found ? 'around the line: ' + found.boxes.length + ' thing(s) written by the game, plain down to ' + note.message.plain + (note.message.frame ? ', the box ends at ' + note.message.frame : '') : 'around the line: too much in the picture to tell');
       this.tellDrawn(note);
@@ -178,6 +179,16 @@ class OverlayPlacement {
     const k = Math.min(this.client[0] / area.client[0], this.client[1] / area.client[1]), ox = (this.client[0] - area.client[0] * k) / 2, oy = (this.client[1] - area.client[1] * k) / 2;
     const step = own.step > 0 ? own.step : own.size * 1.5, rows = String(text).split('\n').reduce((n, r) => n + Math.max(1, Math.ceil([...r].length * own.size / own.w)), 0);
     this.lookAround(Array.from({ length: rows }, (_, i) => [ox + own.x * k, oy + (own.y + i * step) * k, own.w * k, own.size * k]), false, text);
+  }
+  /* 2026-12-25 (a QLIE game, its box is glass over a picture of fine lines): a piece of the picture behind the box was taken for something the game wrote under
+     the line, and the translation went up over the box. What the game writes in its box (its menu) is there under every line: a thing that one of two pictures of
+     the last minute has under the line and in the box, and the other one, whose line leaves that place free as well, has not, is the scene */
+  sceneryOut(note, known) {
+    const under = (a, b) => {
+      if (!a.message?.frame || !b.message?.frame || Math.abs(a.message.frame - b.message.frame) > 2 || a.message.client.join() !== b.message.client.join()) return;
+      a.message.rects = a.message.rects.filter(r => r[1] < Math.max(a.foot, b.foot) || r[1] >= a.message.frame || b.message.rects.some(o => o[0] < r[0] + r[2] && o[0] + o[2] > r[0] && o[1] < r[1] + r[3] && o[1] + o[3] > r[1]));
+    };
+    for (const n of known.values()) if (note.at - n.at < OverlayPlacement.LookAgain) { under(note, n); under(n, note); }
   }
   tellDrawn(note) { if (this.told === note) return; this.told = note; this.send(note.message || { type: 'textPlaceDrawn', rects: null }); }
   forgetDrawn() { clearTimeout(this.lookTimer); this.looking = ''; this.seen = null; if (this.told) { this.told = null; this.send({ type: 'textPlaceDrawn', rects: null }); } }
@@ -241,6 +252,9 @@ class OverlayPlacement {
         const retiring = pageRow || this.current;
         if (retiring?.id === id && !retiring.fallback && this.goneId !== id) {
           this.goneId = id; this.clears = true;
+          /* 2026-12-25 (a LightVN game, a save list opened over the line): the picture asked for this line came 3 s after it had gone, and what stood in it was
+             taken for things written under the line: the next lines there had their translation up on the name, with a free row under them */
+          if (this.looking) { clearTimeout(this.lookTimer); this.looking = ''; }
           this.left = { id, at: [retiring, ...(this.rowPage || [])].map(row => OverlayPlacement.start(row.rects)).filter(Boolean) /* a page of several sentences: any of their places */, client: this.client.join('x') };
           this.why('gone:' + id, 'gone: line ' + (Number(m.line) || 0) + ' cleared by the game');
           // A closed window can keep the exact same reader sentence until

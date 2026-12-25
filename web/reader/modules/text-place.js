@@ -577,7 +577,7 @@
     schedule();
   }
   b.textPlaceCover = coverChanged;
-  function bindAdvance() { if (b.textPlaceAdvanceBound || typeof b.galStatus !== 'function') return; b.textPlaceAdvanceBound = true; const previous = b.galStatus; b.galStatus = m => { previous(m); if (m?.type === 'readerInput' && m.complete === true) advanceInput(); if (m?.dialogVisible === false || m?.hookSourceOrigin === 'page-retired') turnOver(); if (typeof m?.coverEnabled === 'boolean') coverChanged(m.coverEnabled); }; }
+  function bindAdvance() { if (b.textPlaceAdvanceBound || typeof b.galStatus !== 'function') return; b.textPlaceAdvanceBound = true; const previous = b.galStatus; b.galStatus = m => { previous(m); if (m?.type === 'readerInput' && m.complete === true) advanceInput(); if (m?.type === 'gamePress') pressed(performance.now()) /* the same press, told by the mouse hook ahead of the poll (services/reader.cjs) */; if (m?.dialogVisible === false || m?.hookSourceOrigin === 'page-retired') turnOver(); if (typeof m?.coverEnabled === 'boolean') coverChanged(m.coverEnabled); }; }
   /* the reader's own current line, characters only (the engine-placed path draws it: the orphan path never does) */
   function readerOwns(text) { const t = [...String(text || '')].filter(c => !blank(c)).join(''); if (!t) return false; const s = target()?.querySelector('.sentence-text:not(.megulit-old-line)'); const r = s ? [...s.querySelectorAll('.char-token')].map(x => x.textContent).join('').replace(/[\s　]/g, '') : ''; const src = [...String(b.hookSourceText || '')].filter(c => !blank(c)).join(''); return !!(r && (r === t || r.includes(t) || t.includes(r) && r.length >= t.length * .6)) || !!(src && (src === t || src.includes(t))); }
   function orphanItems() { const taken = new Set(extras.items.map(i => [...String(i.text || '')].filter(c => !blank(c)).join(''))); return orphans.filter(o => !taken.has(o.text) && !readerOwns(o.text) && !readerDrawn.has(o.text)).map(o => ({ id: 'orphan:' + o.text, kind: 'l', text: o.text, rects: o.rects, client: o.client })); }
@@ -1936,11 +1936,24 @@
   /* 2026-12-25: a line whose place is taken back and given again a moment later (the next sentence) left the sentence on the screen jumping
      to the reader's own box and back. It stays where it is until the next place comes, as a page does (hold() below); anything else said meanwhile
      (the game shows the line itself, a line without a place) ends the wait at once */
+  /* 2026-12-25 (the typewriter off): a sentence that is up already goes to its place in one move, all its characters painted. Where that begins left of the last
+     one the window was not open yet, and its first two characters were missing until it was. The move waits for the window, ADVANCE_MS at most */
+  let arriving = null;
+  const arrived = () => { const a = arriving; arriving = null; if (a) { clearTimeout(a.timer); placeLine(a.m); } };
+  function waitsForWindow(m) {
+    if (!on || page || !anchorMode || !anchor || !line || line.fallback || m.fallback) return false;
+    const a = { m, timer: 0 };
+    if (roomOpen(m.rects, m.client, () => { if (arriving === a) arrived(); })) return false;
+    a.timer = setTimeout(() => { if (arriving === a) arrived(); }, ADVANCE_MS); arriving = a; return true;
+  }
   b.textPlace = m => {
+    /* the same line told again, longer or corrected, takes the place of the one that waits; anything else comes after it */
+    if (arriving) { if (m?.text && Array.isArray(m.rects) && m.id === arriving.m.id) { clearTimeout(arriving.timer); arriving = null; } else arrived(); }
     if (clearing) { const c = clearing; clearing = null; unhold(c.timer); if (!(m?.text && Array.isArray(m.rects)) && !m?.clear) placeLine(c.m); }
     if (m?.clear === true && on && anchorMode && anchor && !page && line && !line.fallback && !line.cleared) { turnStarts(line.text); clearing = { m }; clearing.timer = hold(clearedNow); return; }
     if (m?.text && Array.isArray(m.rects)) turnDone(m.text);
     if (m?.visible === true) turnOver();
+    if (m?.text && Array.isArray(m.rects) && m.typing !== true && waitsForWindow(m)) return;
     placeLine(m);
   };
   function placeLine(m) {
@@ -2013,14 +2026,19 @@
      shape, and the first character came where that was not open yet: half of it for 0.1 s. The page that is there stays until the window is open for the next. */
   let roomFor = null;
   function opened(m) {
-    const had = new Set(page?.lines.map(l => l.id)), rects = m.lines.filter(l => !had.has(l?.id) && Array.isArray(l?.rects)).flatMap(l => l.rects).map(mapper(Array.isArray(m.client) ? m.client : [innerWidth, innerHeight])).filter(Boolean);
+    const had = new Set(page?.lines.map(l => l.id)), asked = roomFor === m; roomFor = m;
+    return roomOpen(m.lines.filter(l => !had.has(l?.id) && Array.isArray(l?.rects)).flatMap(l => l.rects), m.client, asked ? null : () => { if (next === m && !unread(m)) turn(); });
+  }
+  /* is the window open where these boxes of the game are; if not it is asked for, and done is called once it is */
+  function roomOpen(boxes, client, done) {
+    const rects = boxes.map(mapper(Array.isArray(client) ? client : [innerWidth, innerHeight])).filter(Boolean);
     if (!rects.length || !window.__megulitRegion?.open) return true;
     const x = Math.min(...rects.map(r => r[0])), y = Math.min(...rects.map(r => r[1])), em = Math.max(...rects.map(r => r[3])) * .2;
-    const asked = roomFor === m; roomFor = m;
-    return window.__megulitRegion.open({ x: x - em, y: y - em, w: Math.max(...rects.map(r => r[0] + r[2])) - x + em * 2, h: Math.max(...rects.map(r => r[1] + r[3])) - y + em * 2 }, asked ? null : () => { if (next === m && !unread(m)) turn(); });
+    return window.__megulitRegion.open({ x: x - em, y: y - em, w: Math.max(...rects.map(r => r[0] + r[2])) - x + em * 2, h: Math.max(...rects.map(r => r[1] + r[3])) - y + em * 2 }, done);
   }
   function readNow(m) { const row = flatRow(m.lines.at(-1)?.text), reader = readerLine(); return !!row && !!reader && (row.includes(reader) || reader.includes(row)); }
   b.textPlacePage = m => {
+    arrived();
     if (page?.lines.length && page.awake && page.armed && m?.awake === true && m.armed === true && m.elsewhere !== true && Array.isArray(m.lines) && (!m.lines.length || !opened(m) || unread(m))) {
       if (!m.lines.length && !next) { turnStarts(page.lines.map(l => l.text).join('')); turning = hold(turn); }
       else if (m.lines.length && !next?.lines.length) { unhold(turning); turning = { timer: setTimeout(turn, TURN_MS) }; }
@@ -2066,7 +2084,7 @@
   b.textPlaceDrawn = m => { written = { rects: Array.isArray(m?.rects) ? m.rects : null, plain: Number(m?.plain) || 0, frame: Number(m?.frame) || 0, left: Number(m?.left) || 0, aside: Number(m?.aside) || 0, client: Array.isArray(m?.client) ? m.client : null }; standing = null /* the readings are fitted under what stands over the line */; schedule(); };
   b.textPlaceExtra = m => { if (m?.items?.some?.(i => i?.kind === 'o')) turnOver(); extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; standing = null; schedule(); };
   let modeGame = null;
-  b.textPlaceMode = m => { on = m?.on === true; window.__megulitRegion?.keepRooms?.(on); if (!on) { unhold(turning); turning = null; next = null; if (clearing) { unhold(clearing.timer); clearing = null; } } if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
+  b.textPlaceMode = m => { on = m?.on === true; window.__megulitRegion?.keepRooms?.(on); if (!on) { unhold(turning); turning = null; next = null; if (arriving) { clearTimeout(arriving.timer); arriving = null; } if (clearing) { unhold(clearing.timer); clearing = null; } } if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
   /* 2026-11-21 (owner's recording 08:28, 千恋＊万花): game-fit.js measured the reader on its own place in the gap between two lines and cut the
      next line's translation; while this module anchors lines on the game's place it owns their layout, gaps included */
   b.textPlaceOwns = () => on && anchorMode && (!!anchor || !!bandWindow);
