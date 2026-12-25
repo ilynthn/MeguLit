@@ -88,7 +88,7 @@ public class GalWindowBridge {
     static readonly ObservationPlan ProbeFrames=new ObservationPlan();
     static bool SceneBackEnabled;
     // page.coveredByPage: the wheel over the game since the last tick (1 up, 2 down) and the log keys, inputs that open or close its pages
-    static bool ScenePages,PageKeyDown;
+    static bool ScenePages,PageKeyDown;static int ShortcutDown;
     static int SceneWheel;
     static void GameWheel(IntPtr under,int delta){if(delta!=0&&under!=IntPtr.Zero&&(under==GetAncestor(Target,2)||under==GetAncestor(Overlay,2)))Interlocked.Exchange(ref SceneWheel,delta>0?1:2);}
     static void BindCapture(IntPtr target){
@@ -1309,7 +1309,8 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         int wheel=Interlocked.Exchange(ref SceneWheel,0);
         if(ScenePages&&foregroundGame&&!MenuOpen&&!LookupOpen){
             bool key=GetAsyncKeyState(0x21)<0||GetAsyncKeyState(0x26)<0,keyed=key&&!PageKeyDown;PageKeyDown=key;
-            if(!sceneInput&&(wheel!=0||keyed))SceneInput(DateTime.UtcNow,wheel==1||keyed);
+            int shortcut=GameSceneProbe.Shortcut(k=>GetAsyncKeyState(k)<0);bool pressed=shortcut!=0&&shortcut!=ShortcutDown;ShortcutDown=shortcut;
+            if(!sceneInput&&(wheel!=0||keyed||pressed))SceneInput(DateTime.UtcNow,wheel==1||keyed);
         }
 
         Rect uiRect;var uiOrigin=new Point();

@@ -35,6 +35,7 @@ public sealed class GameSceneProbe : IDisposable {
  // can be a menu that was open already. The one before the FIRST input of a line had the line's text window on it, so the picture
  // matching that one, text window included, is the return as well.
  int[] linePicture,lineBox;
+ bool lineOwn;
  Size lastClient,baseClient;
  double referenceAspect;
  public double ReferenceAspect {
@@ -195,6 +196,16 @@ public sealed class GameSceneProbe : IDisposable {
  // the comparison is over, the line is still the same
  void Settle(){Ask=wondering=slight=slightHidden=put=putHidden=still=stir=fadeHidden=false;stirPicture=null;stirMask=null;askAt=DateTime.MinValue;baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=look=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Input(){Input(DateTime.UtcNow);}
+ // Games open their pages with keys of their own too (F keys, letters, Home and End): the save and load page and the title came up that way and the
+ // line stayed on them (2026-12-25, 3days（三天）). Which key does what nobody knows, so one is looked at like a click: it may be the next line.
+ // Keys held with Alt are MeguLit's or the window's, Ctrl alone skips, the arrows move a cursor. 0 = none is down.
+ public static int Shortcut(Func<int,bool> down){
+  if(down(0x12))return 0;
+  foreach(int key in new[]{0x08,0x09,0x22,0x23,0x24,0x2D,0x2E})if(down(key))return key;
+  for(int key=0x30;key<=0x5A;key++)if((key<=0x39||key>=0x41)&&down(key))return key;
+  for(int key=0x60;key<=0x87;key++)if(down(key))return key;
+  return 0;
+ }
  // The first observation of a line can still show the previous animation.
  // Reuse a settled probe only until the next input freezes the comparison.
  public void SettledFrame(Bitmap image){
@@ -213,6 +224,7 @@ public sealed class GameSceneProbe : IDisposable {
   look=page;pageAt=askAt=DateTime.MinValue;still=page&&Apart(prior,last,priorBox,lastBox)<=StillCells;
   baseView=lastView;baseClient=lastClient;
   if(linePicture==null){linePicture=last;lineBox=lastBox;}
+  lineOwn=false;
   baseline=last;baseBox=lastBox;inputAt=at;changed=seen=0;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;
  }
  public static double Difference(int[] a,int[] b){return Difference(a,b,108);}
@@ -267,7 +279,10 @@ public sealed class GameSceneProbe : IDisposable {
   if(pixels==null||box==null)return null;
   if(baseline==null){prior=last;priorBox=lastBox;}
   last=pixels;lastBox=box;
-  while(fresh<FreshMs.Length&&(now-lineAt).TotalMilliseconds>=FreshMs[fresh])fresh++;
+  int had=fresh;while(fresh<FreshMs.Length&&(now-lineAt).TotalMilliseconds>=FreshMs[fresh])fresh++;
+  // The line's own picture is taken as it stands, not at the first input: a page can have been opened by something nobody saw (a pad), and the first
+  // input is then a click on that page. Back from the save page the line was hidden as one more page over itself (2026-12-25, 3days（三天）).
+  if(fresh>had&&baseline==null&&!hidden&&(linePicture==null||had>0&&lineOwn)){linePicture=pixels;lineBox=box;lineOwn=true;}
   lastClient=image.Size;lastView=ViewCells(image,pixels);
   if(baseline==null)return null;
   seen++;
@@ -383,6 +398,12 @@ public sealed class GameSceneProbe : IDisposable {
    /* 2026-11-21 Aokana: one picture every 2 s (PrintWindow): a CG that takes the box away hides by the second picture after it */
    Func<Bitmap,int,bool?> slow=(img,n)=>{bool? r=null;for(int i=0;i<n;i++){t=t.AddMilliseconds(2000);var v=p.Step(img,t);if(v.HasValue)r=v;}return r;};
    p.Line();slow(day,1);p.Input(t);if(slow(cg,2)!=false)return false;if(slow(day,2)!=true)return false;
+   // the save page came up by something nobody saw, a click saved, and the line is back: it is no page over itself
+   using(var save=pic(Color.Gray,Color.White)){p.ClickPages=true;p.Full=false;p.Line(t);run(day,2400);run(save,1000);p.Input(t);run(save,1000);bool ask=false;
+    for(int i=0;i<8;i++){t=t.AddMilliseconds(170);if(p.Step(day,t)==false)return false;ask|=p.Ask;p.Ask=false;}
+    if(ask)return false;p.ClickPages=false;p.Full=true;}
+   Func<int[],int> keys=held=>Shortcut(k=>Array.IndexOf(held,k)>=0);
+   if(keys(new[]{0x74})!=0x74||keys(new[]{0x11,0x53})!=0x53||keys(new[]{0x12,0x54})!=0||keys(new[]{0x11})!=0||keys(new[]{0x20})!=0||keys(new[]{0x5B})!=0)return false;
    // slow frames: old, new, new (first frame after input still old, then two changed frames) must still hide
    p.Line();slow(day,1);p.Input(t);if(slow(day,1)!=null||slow(cg,2)!=false)return false;if(slow(day,2)!=true)return false;
    // slow frames: old, old, old gives up on time (baseline cleared; later change without input does not hide)
