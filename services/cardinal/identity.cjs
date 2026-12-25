@@ -22,7 +22,7 @@ function configManifest(data,key){const entries=[];let total=0,visited=0;
     /* the layout read off this exe's own lines decides where its text is hidden and drawn (core/auto-profile.cjs layoutStore) */
     const layout=path.join(file,key+'.layout.json');if(e.name==='auto-profiles'&&fs.existsSync(layout))add(layout);
     /* so does what the native layers learned about it (core/engine-learned.cjs) */
-    const learned=path.join(file,key+'.learned.json');if(e.name==='auto-profiles'&&fs.existsSync(learned))add(learned);
+    for(const kind of ['learned','look']){const learned=path.join(file,key+'.'+kind+'.json');if(e.name==='auto-profiles'&&fs.existsSync(learned))add(learned);}
     if(e.name==='auto-profiles')for(const item of fs.readdirSync(file,{withFileTypes:true})){
      if(++visited>FILES_MAX*2)fail('CARDINAL_IDENTITY_LIMIT');
      if(item.name.startsWith(key+'.')&&/^[a-f0-9]{64}\.json$/.test(item.name.slice(key.length+1)))add(path.join(file,item.name));

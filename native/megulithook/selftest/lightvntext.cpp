@@ -58,6 +58,14 @@ static void Typing() {
   for (size_t n = 1; n <= ink.size(); n++, now += 20) { BodyPage::Frame f; f.width = 1280; f.height = 720; Place(std::vector<Ink>(ink.begin(), ink.begin() + n), &f.glyphs); page.show(f, now); }
   Check(page.serial == 1 && page.size() == ink.size(), "a line that types stays one page while its cells settle");
 }
+// the numbers of a build whose colours run to 255: every line of the game was told without its colour, the orange ones of a speaker too
+static void Colours() {
+  const float orange[4] = {255, 178, 102, 255}, white[4] = {255, 255, 255, 255}, black[4] = {0, 0, 0, 255}, one[4] = {1, .5f, 0, 1}, no[4] = {255, -3, 0, 0};
+  Check(Color(orange) == 0xffb266 && Color(white) == 0xffffff && Color(black) == 0 && Color(one) == 0xff8000 && Color(no) == EngineBody::NoColor, "a letter's colour");
+  Check(Edge(black, 3, 30) == 0 && Edge(black, 0, 30) == EngineBody::NoColor && Edge(black, 1e9f, 30) == EngineBody::NoColor, "its outline, when it has one");
+  std::vector<Ink> ink; for (int i = 0; i < 3; i++) { Ink a = At(0x3042 + i, 100 + 40 * i, 500, 36, 36); a.rgb = 0xffb266; a.edge = 0x102030; ink.push_back(a); }
+  std::vector<BodyPage::Glyph> g; Place(ink, &g); Check(g.size() == 3 && g[2].rgb == 0xffb266 && g[2].edge == 0x102030, "both go with the letter");
+}
 // こうげき on a button after the page is gone; a page of many texts; the dialogue is back
 static void Choice() {
   const std::vector<Ink> hit{At(0x3053, 352, 326, 22, 24, 24), At(0x3046, 376, 326, 20, 24, 24)}; Kept k;
@@ -106,4 +114,4 @@ static void PageOfItsOwn() {
   Card d; d.drawn(&b, name, false); d.drawn(&a, notice, true); d.frame(); Check(d.box == nullptr, "a text beside the dialogue is none");
   Card m; for (const std::vector<Ink> *t : {&asks, &name, &chapter}) { m.drawn(&c, *t, true); m.frame(); Check(m.box == nullptr, "a question, a button, a heading stay the game's"); }
 }
-int main() { WhichBox(); Cells(); Typing(); Choice(); Loaded(); PageOfItsOwn(); return Result(); }
+int main() { WhichBox(); Cells(); Typing(); Colours(); Choice(); Loaded(); PageOfItsOwn(); return Result(); }

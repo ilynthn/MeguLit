@@ -23,7 +23,7 @@ capture.automaticRead hide.pauseShowsLine capture.manualWindowPicture capture.au
 draw.advhdInput draw.cmvsInput draw.softpalMessage draw.cmvsMessage draw.cmvsName draw.cmvsChoice draw.cmvsBacklog draw.cmvsChoiceText
 draw.majiroMessage draw.majiroName draw.majiroChoice draw.majiroBacklog draw.fvpInput draw.minoriInput draw.spikechunsoftInput
 draw.unityUiHide draw.unityBacklog draw.unityComponents draw.unityChoiceHide draw.unityNameHide draw.hideNames draw.krkrLinkHide draw.krkrBacklog
-draw.backlogSignal draw.engineWeight source.drawnPieces hide.giveBack hide.engineAlone hide.awayWithoutLine hide.engineResync source.labelRecheck
+draw.backlogSignal draw.engineWeight draw.lookFromPicture source.drawnPieces hide.giveBack hide.engineAlone hide.awayWithoutLine hide.engineResync source.labelRecheck
 source.joinWraps page.rowContinues page.engineRowsFit page.pageVerdict draw.placedRubyFit draw.krkrAnyPackage draw.krkrStdcall draw.tyranoBacklog
 draw.rpgmBacklog draw.webNameHide draw.webChoiceHide draw.webUiHide draw.yurisMessage draw.yurisName draw.yurisChoice draw.yuzuTextTitles
 draw.yuzuNameTitles draw.yuzuChoiceTitles draw.yuzuGuestMethods draw.yurisBacklog draw.realliveBacklog draw.nscripterText draw.nscripterBody

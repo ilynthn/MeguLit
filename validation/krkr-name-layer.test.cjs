@@ -110,7 +110,7 @@ test('black dialogue is painted black with no dark outline: the fill of the game
 test('sentences in a proportional face keep one font size: the game\'s own, whatever the widths of their characters',()=>{
  const OverlayPlacement=require('../core/overlay-placement.cjs').OverlayPlacement,src=fs.readFileSync(path.join(root,'web/reader/modules/text-place.js'),'utf8').replace(/\r\n/g,'\n');
  const part=(from,to)=>{const a=src.indexOf(from);assert.ok(a>0,from);return src.slice(a,src.indexOf(to,a)+to.length);};
- const ctx={};vm.runInNewContext(part('const median = ',';\n')+part('const fontPx = ','; };\n')+part('function glyphSize','\n  }')+';this.sizeOf=glyphSize;',ctx);
+ const ctx={};vm.runInNewContext(part('const median = ',';\n')+part('const fontPx = ','; };\n')+part('function glyphSize','\n  }')+';var inkTall=null;this.sizeOf=glyphSize;',ctx);
  const sizes=['「街も浮かれて」','「どっちかいったら」'].map((text,k)=>{
   const s=on();s.say(s.msg,text);wait(s);const r=s.records().find(x=>x.text);assert.equal(r.em,24,'the font height the script asked for');
   /* the advances of ＭＳ Ｐゴシック: the kana of the second sentence are narrower */

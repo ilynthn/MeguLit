@@ -122,6 +122,42 @@
     the user picked (分角色 for that speaker, else colorSource 'user' from Alt+T / Settings) paints every line, whatever the game draws later;
     only without one, and with 同步原文样式 on, a line takes the game's own colour. The game's colour is still read for 分角色 and the read
     states either way, so it never decides what is painted while the user's colour applies. */
+ /* The weight whose upright strokes are nearest to the game's (stem: their width in shares of the font size, core/glyph-look.cjs), measured as
+    native/GlyphLook.cs does it, on the same characters every time: the weight does not change from sentence to sentence. Light letters come out
+    of the browser thicker than dark ones of the same weight (white by a fifth), so they are measured as bright as the line is; canvas letters
+    are like the page's own only on a canvas without transparency */
+ const STROKES='の一日中見国は本い大し人た東け',strokes=new Map(),WEIGHTS=[400,700,350,450,300,500,550,600,650,800,900],LIGHT=8;
+ const lightness=color=>{const c=/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(String(color||''))?.slice(1).map(v=>(parseInt(v,16)/255)**2.2);return c?Math.round((.2126*c[0]+.7152*c[1]+.0722*c[2])**(1/2.2)*(LIGHT-1)):LIGHT-1;};
+ function strokeOf(weight,size,family,light,skew){const font=weight+' '+size+'px '+family,key=light+' '+skew+' '+font;if(strokes.has(key))return strokes.get(key);
+  const c=document.createElement('canvas'),w=c.width=Math.ceil(size*1.25)*STROKES.length,h=c.height=Math.ceil(size*1.5),x=c.getContext('2d',{alpha:false});if(!x)return 0;
+  const ink=Math.round(light*255/(LIGHT-1)),paper=ink<128?255:0;x.fillStyle=`rgb(${paper},${paper},${paper})`;x.fillRect(0,0,w,h);x.fillStyle=`rgb(${ink},${ink},${ink})`;
+  if(skew)x.setTransform(1,0,skew,1,0,0);x.font=font;x.textBaseline='middle';[...STROKES].forEach((ch,i)=>x.fillText(ch,Math.ceil(size*1.25)*i,h/2));
+  const px=x.getImageData(0,0,w,h).data,runs=[];for(let y=0;y<h;y++){let sum=0,most=0;for(let i=0;i<=w;i++){const v=i<w?(px[(y*w+i)*4+1]-paper)/(ink-paper):0;if(v>.05){sum+=v;most=Math.max(most,v);}else{if(most>=.6&&sum<=size*.3)runs.push(sum);sum=most=0;}}}
+  runs.sort((a,z)=>a-z);const at=runs.length<8?0:runs[runs.length>>1]/size;if(strokes.size>256)strokes.clear();strokes.set(key,at);return at;}
+ /* The reader's font comes in after the first line may stand: until then the canvas draws another one, whose strokes say nothing about it */
+ const waited=new Set();let weighed=null;
+ function lettersReady(font){const fonts=document.fonts;if(!fonts?.check||fonts.check(font,STROKES))return true;
+  if(!waited.has(font)){waited.add(font);fonts.load(font,STROKES).then(()=>{if(weighed)weigh(...weighed);}).catch(()=>{});return false;}
+  return fonts.status!=='loading';}
+ /* letters set narrower than their font (text-place.js, the cells' width over the font size): so are their upright strokes */
+ let squeezed=1,placed=0,share=1;
+ /* and the size they are placed at: the line's own is the reader's setting, and a bold MS Gothic of 26 px was weighed as one of 17 px, where the browser draws
+    every weight thicker, and came out plain (2026-12-25, S51 after a load and after a restart) */
+ /* cell: how high the game's cells are, which the strokes were measured in shares of; a font set smaller or larger than them to be as high as the
+    game's letters needs strokes as thick, not as large a share of its own size */
+ b.letterSet=(size,by,cell=size)=>{const wide=by>0&&Math.abs(by-squeezed)>=.04,of=size>0&&cell>0?cell/size:1,tall=size>0&&(Math.round(size)!==placed||Math.abs(of-share)>=.04);if(!wide&&!tall)return;if(wide)squeezed=by;if(tall){placed=Math.round(size);share=of;}if(weighed)weigh(...weighed);};
+ /* another font (gal.js): its strokes are others at the same weight */
+ b.letterFont=()=>{if(weighed)weigh(...weighed);};
+ function weigh(stem,color){weighed=stem>0?[stem,color]:null;const weight=weighed&&(set=>b.lineWeight(set?stem*share:stem,color,set))(document.body.classList.contains('megulit-placed')?placed:0)||0,root=document.documentElement.style;
+  document.body.classList.toggle('megulit-line-weight',!!weight);if(weight)root.setProperty('--megulit-gal-line-weight',String(weight));else root.removeProperty('--megulit-gal-line-weight');}
+ /* the plain and the bold face first: a font that has no others draws the weights between as one of the two */
+ b.lineWeight=(stem,color,set=0)=>{const el=document.querySelector('.sentence-window .sentence-text');if(!el)return 0;const s=getComputedStyle(el),size=set||Math.max(12,Math.round(parseFloat(s.fontSize)||0)),light=lightness(color);
+  /* the page draws the outlines of MS Gothic and MS Mincho by a skew one cannot see (gal.js --megulit-gal-jp-outlines); without it the canvas
+     takes their bitmaps, one pixel wide at every weight but the bold one (cloud run 2026-12-25: a plain line came out bold) */
+  const skew=Number(/^matrix\([^,]+,[^,]+,\s*([^,]+),/.exec(s.transform)?.[1])||0;
+  if(!lettersReady(size+'px '+s.fontFamily))return 0;
+  let best=0,off=Infinity;for(const weight of WEIGHTS){const at=strokeOf(weight,size,s.fontFamily,light,skew)*squeezed;if(at&&Math.abs(at-stem)<off-.003){best=weight;off=Math.abs(at-stem);}}return best;};
+ let painted=null;
  const paintLine=(color,text,style)=>{const gs=window.MeguLitGameStyle,p=b.galPreferences?.()||{},root=document.documentElement.style,mineAll=p.colorSource==='user',game=mineAll?{...p,colorSource:''}:p;
   /* 2026-11-29 a sentence the game neither drew nor showed in pixels takes the colour its script writes it in (KAG [font color], Artemis
      {"font", color}; hookScriptColor), under the same rules as a drawn colour (同步原文样式, the user's colour first); it is that line's own,
@@ -159,13 +195,38 @@
   // current read palette through, keeping individual coloured words intact.
   const readSpeaker=readState==='read'&&(readFirst||fromScript)&&useSpeakerColors&&lineInk&&lineInk.start===0&&lineInk.end===String(text||'').length;
   document.body.classList.toggle('megulit-inline-off',mineAll||speakerOverride||readSpeaker||p.autoGameStyle===false);
+  painted=paint&&(speakerOverride||style?.own===true)?{text:compact(text),paint}:null;
   const on=!!paint?.color,bare=on&&paint.bare===true,lineEdge=bare?'transparent':on&&paint.edge||'',edge=!!lineEdge;document.body.classList.toggle('megulit-line-color',on);document.body.classList.toggle('megulit-line-edge',edge);
   const shadow=on&&typeof paint.glow==='string'?paint.glow:bare?'none':on&&typeof paint.shadow==='string'?paint.shadow:'';document.body.classList.toggle('megulit-line-shadow',!!shadow);if(shadow)root.setProperty('--megulit-gal-line-shadow',shadow);else root.removeProperty('--megulit-gal-line-shadow');
   /* the engine told every copy under its glyphs: the line and its readings look like the game's own text, without the reader's stroke */const copies=on&&paint.copies||'';document.body.classList.toggle('megulit-line-copies',!!copies);if(copies)root.setProperty('--megulit-gal-line-copies',copies);else root.removeProperty('--megulit-gal-line-copies');
+  /* the width of the game's own outline (half of a stroke lies under the letter), and the weight whose strokes are as thick as the game's */
+  /* BORDER: the smoothed pixel at the letter's border is half the letter's, whose fill lies over the stroke: the same outline measured a fifth of a
+     pixel thinner on every side than the game's (2026-12-25, five games) */const BORDER=.2,stroke=on&&paint.stroke>0?'calc('+(paint.stroke*2).toFixed(3)+'em + '+BORDER*2+'px)':'';document.body.classList.toggle('megulit-line-stroke',!!stroke);if(stroke)root.setProperty('--megulit-gal-line-stroke',stroke);else root.removeProperty('--megulit-gal-line-stroke');
+  /* letters that run from one colour to another (core/glyph-look.cjs run): the fill is a background seen through the letter, so what goes under
+     the letter is laid on by filters (gal.js gradientOutline): a stroke or a shadow would show through it */
+  const run=on&&paint.run||'',shades=[];if(run){const size=parseFloat(getComputedStyle(document.querySelector('.sentence-window .sentence-text')||document.documentElement).fontSize)||24;
+   if(edge&&!bare)b.gradientOutline?.('line',true,(paint.stroke||.03)*size+BORDER,lineEdge.slice(0,7));if(edge&&!bare)shades.push('var(--megulit-gradient-line-outline)');
+   for(const part of String(paint.glow||'').split(','))if(/^[-\d.]+em /.test(part))shades.push('drop-shadow('+part+')');
+   root.setProperty('--megulit-gal-line-run','linear-gradient(to bottom,'+run+')');root.setProperty('--megulit-gal-line-filter',shades.join(' ')||'none');}
+  document.body.classList.toggle('megulit-line-run',!!run);
+  weigh(on&&p.japaneseFontSource!=='user'&&paint.stem>0?paint.stem:0,paint?.color);
   if(on)root.setProperty('--megulit-gal-line-color',paint.color);else root.removeProperty('--megulit-gal-line-color');
   if(edge)root.setProperty('--megulit-gal-line-edge',lineEdge);else root.removeProperty('--megulit-gal-line-edge');};
  api.lineStyleState=()=>({readState,states:Object.fromEntries(stateStyle),pixel:pixelPaint});
  api.paintLine=paintLine;
+ /* page.lineColors: an earlier line of the page has the colour and the outline of its own record, `dim` as bright (0 = as they are), under the
+    same rules as the newest one: nothing of it when the user chose the colours; mine: what the line was painted with while it was the newest one,
+    when the engine's own draw call or the user's colour for its speaker said it (the page's record knows of neither) */
+ b.linePainted=text=>painted?.text&&painted.text===compact(text)?painted.paint:null;
+ const OLD_LOOK=['--megulit-gal-color','--megulit-gal-gradient','--megulit-gal-fill','--megulit-gal-text-shadow','--megulit-jp-stroke-color','--megulit-ruby-stroke-color'];
+ b.oldLineLook=(node,l,dim,mine)=>{const gs=window.MeguLitGameStyle,p=b.galPreferences?.()||{},key=[l.color,l.look,dim,mine&&JSON.stringify(mine),p.colorSource,p.autoGameStyle].join('|');
+  if(node.__megulitLook===key)return;node.__megulitLook=key;for(const name of OLD_LOOK)node.style.removeProperty(name);
+  if(!mine&&!l.color||p.colorSource==='user'||p.autoGameStyle===false)return;
+  const paint=mine||gs?.linePaint?.(p,l.text||'',l.color,l.look?{fill:l.color,look:l.look}:null);if(!paint)return;
+  const dark=css=>dim>0?String(css).replace(/#([0-9a-f]{6})/gi,(_,c)=>'#'+c.match(/../g).map(v=>Math.round(parseInt(v,16)*dim).toString(16).padStart(2,'0')).join('')):css,set=(name,value)=>node.style.setProperty(name,value);
+  set('--megulit-gal-color',dark(paint.color));set('--megulit-gal-gradient','none');set('--megulit-gal-fill','currentColor');
+  if(typeof paint.glow==='string')set('--megulit-gal-text-shadow',dark(paint.glow));
+  const edge=paint.bare?'transparent':paint.edge?dark(paint.edge):'';if(edge)for(const name of OLD_LOOK.slice(4))set(name,edge);};
  /* The game's own pixels for a sentence, one slot for both ways of seeing them: the engine side reading the glyphs it just drew
     (ToMe_CHARS color, live 死に逝く君、館に芽吹く憎悪: TextRender, read yellow -> new white, chColor white for both) and the helper
     measuring the game window (core/game-style-sync.cjs lineStyle). Used when no engine draw call claimed the sentence.
@@ -181,7 +242,11 @@
  /* a sample that is not the current sentence's is either late (dropped at the next source) or early (its source comes next): it waits
     beside the current one and never replaces it. A page can be drawn several sentences at a time before the first of them
     arrives (素晴らしき日々, full-screen pages: only the last kept its colour, the rest stood in the reader's white), so each of them waits */
- const pixelSeen=(sample)=>{if(retired(sample))return;if(matchesSample(sample,colorSource))pixelPaint=sample;else{pixelEarly.push(sample);if(pixelEarly.length>24)pixelEarly.shift();}const own=pixelFor(colorSource);claimPlacement(own);if(own&&!typedInk /* the next one is on the screen already, being typed */&&!(colorDraw?.claimed&&(colorDraw.color||colorDraw.style)))paintLine(own.color,colorSource,own.style);};
+ const pixelSeen=(sample)=>{if(retired(sample))return;if(matchesSample(sample,colorSource))pixelPaint=sample;else{pixelEarly.push(sample);if(pixelEarly.length>24)pixelEarly.shift();}const own=pixelFor(colorSource);claimPlacement(own);if(own&&!typedInk /* the next one is on the screen already, being typed */&&!(colorDraw?.claimed&&(colorDraw.color||colorDraw.style)))paintLine(own.color,colorSource,own.style);else if(!typedInk&&own?.style?.look&&colorDraw?.style?.own)paintLine(colorDraw.color,colorSource,drawStyle(colorSource));};
+ /* the engine's draw call names the colours and says nothing of how wide the outline came out or how thick the letters of its font are: that is
+    what the game's own picture said of the line (core/glyph-look.cjs) */
+ const drawStyle=src=>{const style=colorDraw?.style,look=style?.own&&!style.look&&pixelFor(src)?.style?.look;
+  return look?{...style,look:style.edge?look.replace(/^(o:[\d.]+:)[0-9a-f]{6}/i,'$1'+style.edge.slice(1)):look}:style;};
  /* look (core/text-paths.cjs): the engine's own outline and shadows of these letters */
  const lookStyle=(color,look)=>typeof look==='string'&&look?{fill:color,look}:null;
  b.lineColorDrawn=(text,color,draw,look)=>{if(!/^#[0-9a-f]{6}$/i.test(String(color)))return;pixelSeen({text:String(text||''),token:draw?sourceToken(text):null,draw,color,style:lookStyle(color,look)});};
@@ -212,7 +277,7 @@
     stayed white on read lines). It sets the read state of the matching sentence: the sentence then takes the last real sample of that
     state, else the saved read / unread colours, and a sample that does arrive is remembered under the right state. */
  let engineRead=null,readEarly=null;
- const repaintCurrent=()=>{if(typedInk){paintTyped();return;}if(!colorSource)return;if(colorDraw?.claimed&&(colorDraw.color||colorDraw.style)){paintLine(colorDraw.color,colorSource,colorDraw.style);return;}const own=pixelFor(colorSource);paintLine(own?.color||'',colorSource,own?.style);};
+ const repaintCurrent=()=>{if(typedInk){paintTyped();return;}if(!colorSource)return;if(colorDraw?.claimed&&(colorDraw.color||colorDraw.style)){paintLine(colorDraw.color,colorSource,drawStyle(colorSource));return;}const own=pixelFor(colorSource);paintLine(own?.color||'',colorSource,own?.style);};
  b.lineColorRepaint=repaintCurrent; /* 分角色: a colour changed for a speaker applies to the line on screen at once */
  const applyRead=()=>{if(!matchesSample(engineRead,colorSource))return false;claimPlacement(engineRead);readState=engineRead.read?'read':'unread';document.body.classList.toggle('megulit-line-read',engineRead.read);return true;};
  b.lineReadDrawn=(text,read,draw)=>{
@@ -232,7 +297,7 @@
   if(!applyRead()&&previousNativeRead)document.body.classList.toggle('megulit-line-read',false);
   if(!pixelFor(next)){let at=pixelEarly.findLastIndex(x=>matchesSample(x,next)&&compact(x.text)===compact(next));if(at<0&&matchesSample(pixelEarly.at(-1),next))at=pixelEarly.length-1; /* a loose match (ruby, a stage note) only for the newest */pixelPaint=at>=0?pixelEarly[at]:null;}
   claimPlacement(pixelPaint); /* pixels seen before their source arrived stay; another sentence's never carry over */
-  if(colorDraw&&!colorDraw.claimed&&colorDraw.sourceToken!=null&&colorDraw.sourceToken===sourceToken(next)){colorDraw.claimed=true;waitingDraw=false;paintLine(colorDraw.color,next,colorDraw.style);return;}
+  if(colorDraw&&!colorDraw.claimed&&colorDraw.sourceToken!=null&&colorDraw.sourceToken===sourceToken(next)){colorDraw.claimed=true;waitingDraw=false;paintLine(colorDraw.color,next,drawStyle(next));return;}
   /* A draw already claimed by the previous sequence is retired: a late end for it must not recolour this one, even with the same text. */
   retiredDraw=colorDraw?.claimed?{engine:colorDraw.engine,line:colorDraw.line}:null;colorDraw=null;waitingDraw=true;{const own=pixelFor(next);paintLine(own?.color||'',next,own?.style);}
  };
@@ -254,7 +319,7 @@
       steady: an animated opacity equal to the last settled one is taken as the same dimming. */
    const a=Number(m.style.alpha),dim=a<.98,settled=m.style.animated!==true;if(settled)endAlpha=Number.isFinite(a)?a:1;colorDraw.style=dim&&!settled&&!(Math.abs(a-endAlpha)<.03)?{...m.style,alpha:1}:{...m.style,animated:false};} if(m.style?.own===true)ownStyle={style:colorDraw.style,state:readState}; /* the engine side sends the end again when the opacity rises after it */
   if(Number.isSafeInteger(m.sourceToken)){colorDraw.sourceToken=m.sourceToken;colorDraw.claimed=matches;}
-  if(colorDraw.claimed){const own=colorDraw.color||colorDraw.style?null:pixelFor(colorSource);paintLine(colorDraw.color||own?.color||'',colorSource,colorDraw.style||own?.style);}
+  if(colorDraw.claimed){const own=colorDraw.color||colorDraw.style?null:pixelFor(colorSource);paintLine(colorDraw.color||own?.color||'',colorSource,drawStyle(colorSource)||own?.style);}
  };
  b.textPosition=(m,refresh=false)=>{/* an engine that reports a screen line with its own colour and source token (CatSystem2 layout, page lines) is draw evidence for that
      sentence in the single-line reader too: into the pixel slot, behind an ADV draw transaction */

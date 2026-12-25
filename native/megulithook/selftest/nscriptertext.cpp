@@ -373,6 +373,29 @@ int main()
     Check(seen.n == 3 && kept && NScripterGive::Gone(dc, seen), "the game painting over it is noticed");
     NScripterGive::Draw(page, page.count, dc, 1280, 960, pen);
     Check(box(200, 400, 252, 452, RGB(255, 0, 0)) > 240, "a client twice the canvas: twice the place and the size");
+    {
+      // The game draws a character three times the size and smooths it down; bold is a third of a pixel there, a whole one in GDI's small letters.
+      // Given back it is the game's own letter: as dark in all as the large one, and not as thick as the small bold one
+      auto weight = [&](HDC on, int x0, int y0, int x1, int y1) { GdiFlush(); double k = 0; for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) k += GetRValue(GetPixel(on, x, y)) / 255.; return k; };
+      static NScripterGive::Page one; one.w = 640; one.h = 480; one.cell = 24;
+      HFONT game = CreateFontA(-72, 0, 0, 0, FW_BOLD, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, ANTIALIASED_QUALITY, FIXED_PITCH, "\x82\x6c\x82\x72 \x83\x53\x83\x56\x83\x62\x83\x4e");
+      HGDIOBJ back = SelectObject(dc, game); one.Font(dc);
+      const char door[] = "\x96\xe5";
+      FillRect(dc, &all, (HBRUSH)GetStockObject(BLACK_BRUSH)); SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(255, 255, 255)); TextOutA(dc, 300, 300, door, 2);
+      const double want = weight(dc, 290, 290, 390, 390) / 9; SelectObject(dc, back); DeleteObject(game);
+      one.Add(door, 2, 100, 100, RGB(255, 255, 255));
+      NScripterGive::Pen rough, fine; fine.smooth = true; double got[2];
+      for (int i = 0; i < 2; i++)
+      {
+        FillRect(dc, &all, (HBRUSH)GetStockObject(BLACK_BRUSH));
+        NScripterGive::Draw(one, 1, dc, 640, 480, i ? fine : rough);
+        got[i] = weight(dc, 95, 95, 135, 135);
+      }
+      printf("ink: the game's %.1f, given back %.1f, GDI's small bold %.1f\n", want, got[1], got[0]);
+      Check(want > 50 && got[1] > want * .97 && got[1] < want * 1.03, "a letter given back is as thick as the game's");
+      NScripterGive::Seen there; NScripterGive::Look(one, 1, dc, 640, 480, &there);
+      Check(there.n == 1 && !NScripterGive::Gone(dc, there), "it is looked after like the others");
+    }
     page.DropMenu(8); const bool other = page.count == 3;
     page.DropMenu(7); const bool noMenu = page.count == 2 && !page.marks[0].id;
     page.Drop();

@@ -6,7 +6,7 @@ const Profiles=require('./profiles/index.cjs');
 const {spansForLine}=require('./source-color-spans.cjs');
 const {dialogueQuotes}=require('./translation-format.cjs');
 const RenpyAdvSource=require('./renpy-adv-source.cjs');
-const EngineLines=require('./engine-lines.cjs');
+const EngineLines=require('./engine-lines.cjs'),GlyphLook=require('./glyph-look.cjs');
 const {parseGlyphPos,fillPlaces}=require('./gpu-glyph-pos.cjs');const {identifierNoise}=require('./text-noise.cjs');const {ChoiceCapture,placeChoices,SYMBOL_OPTION}=require('./choice-capture.cjs');const {DoubleLine}=require('./double-line.cjs');
 /* #148 (WHITE ALBUM2, AQUAPLUS: phone lines came as 「<F16「やぁ…」>」): inline engine tags of one ASCII letter (+ up to 3
    digits) wrapped straight around Japanese text are unwrapped for every engine; <R漢字|かな> keeps its base. HTML-like tags
@@ -563,10 +563,11 @@ class HookNative{
   // The final hookError can still be in stdout when the child emits exit.
   child.on('close',failed);
   const naninovelPanels=new Map(),naninovelMenus=new Set(),streamSelections=new Map();
-  createInterface({input:child.stdout}).on('line',line=>{if(serial!==this.serial||line.length>30000)return;this.keepsUp();let m;try{m=JSON.parse(line);}catch{return;}
+  createInterface({input:child.stdout}).on('line',this.bridgeLine=line=>{if(serial!==this.serial||line.length>30000)return;this.keepsUp();let m;try{m=JSON.parse(line);}catch{return;}
    // Drain diagnostics after exit, never dialogue from a retired process.
    if((child.exitCode!=null||child.signalCode!=null)&&m?.type!=='hookError')return;
    if(this.state.hookRecovering&&m?.origin==='history')return;
+   if(GlyphLook.hold(this,m))return;
    this.lastHeartbeat=this.now();/* Cardinal's tape (core/cardinal/tape.cjs) */cardinalTape.record('hb',m);/* 2026-11-13 replay recording: MEGULIT_HOOK_RECORD=<file.jsonl> keeps every bridge message with its time (validation/hook-replay) */if(process.env.MEGULIT_HOOK_RECORD&&m.type!=='hookHeartbeat')try{fs.appendFileSync(process.env.MEGULIT_HOOK_RECORD,JSON.stringify({t:this.now(),m})+'\n');}catch{}
    // A calibrated dialogue bitmap owns the whole line. ANSI font probes can
    // otherwise publish a second copy or turn the font name into a nameplate.
@@ -830,7 +831,8 @@ class HookNative{
  magesDraw(line){require('./mages-draw.cjs').receive(this,line);}
  clearNativeRuby(){const own=this.nativeRuby;if(own)for(const key of own.keys)if(this.sourceRuby?.get(key)===own.pairs)this.sourceRuby.delete(key);this.nativeRuby=null;}
  nativeLineRuby(rec){
-  if(rec.engine!=='krkr'&&rec.engine!=='renpy'&&!require('./engine-body.cjs').asked(this.profile))return;
+  /* unityLines, artemisLines: the engine's own text layer, read in games nobody calibrated (「聖地」 with the game's 「ウタキ」 was shown as 「せいち」) */
+  if(rec.engine!=='krkr'&&rec.engine!=='renpy'&&!require('./engine-body.cjs').asked(this.profile)&&!['unityLines','artemisLines','rgssLines'].some(k=>Profiles.get(this.profile,'draw.'+k,false)===true))return;
   this.clearNativeRuby();const pid=this.gamePid();if(!(pid>0)||!rec.text||!rec.ruby?.length)return;
   const pairs=require('./text-paths.cjs').rubyPairs(rec);if(!pairs.length)return;
   const keys=[...new Set([rec.text,rec.text.replace(/\s+/g,''),...(rec.engine==='renpy'?[RenpyAdvSource.textOf(rec)]:[])])],map=this.sourceRuby||(this.sourceRuby=new Map());
@@ -895,17 +897,22 @@ class HookNative{
   const on=this.standsOnPage;if(!on||on.pid!==(this.gamePid?.()||0)||Profiles.get(this.profile,'page.reportClear',false)!==true)return false;
   const said=HookNative.flat(this.lastSource);return !!said&&(on.text.includes(said)||said.includes(on.text));
  }
- charRects(raw){const tp=require('./text-paths.cjs'),rec=tp.parseChars(raw);if(!rec)return;
+ charRects(raw){const tp=require('./text-paths.cjs'),said=tp.parseChars(raw);if(!said)return;const rec=GlyphLook.dress(this,said);
   /* the characters drawn so far of a sentence still being typed: painted, never read as a line */
   if(rec.engine==='alicesoft')this.aliceLine(rec);
-  if(rec.typing){if(rec.hidden&&rec.rects.length){this.lineOnPage(rec);this.emit({...rec,at:this.now()});this.aliceTyped(rec);}return;}
+  if(rec.typing){if(rec.hidden&&rec.rects.length){this.lineOnPage(rec);GlyphLook.seen(this,said);this.emit({...rec,at:this.now()});this.aliceTyped(rec);}return;}
   /* before drawnSeen: that hands over a line held until it is drawn */
   if(rec.engine==='gpu'&&rec.old!==true)this.gpuStands=rec.hidden&&rec.text?{pid:this.gamePid?.()||0,text:HookNative.flat(rec.text)}:null;
   this.drawLog(raw);if(require('./engine-draw.cjs').routeOf(rec)!=='ui'){if(rec.text){this.drawnSeen(rec.text,rec.engine==='gpu'?'gpu':'engine',rec);if(rec.hidden!==true)this.gameDrewAgain(rec.engine);}else this.drawnProof?.cleared(rec.engine,rec.line);}/* engine-draw (docs/engine-draw-protocol.md): a UI item (name, choice, button, menu, system) is annotated beside its box, never hidden or replaced; a dialogue line may ask for its in-game replacement */if(require('./engine-draw.cjs').routeOf(rec)==='ui'){/* a web name / choice the engine layer hid with the line (draw.webUiHide): drawn in place by the reader (core/web-ui-text.cjs) *//* page.lineWithoutWait without draw.roles: the options are the game's own text; the page keeps its translations off them, and each whole one gets its translation beside it */if(rec.engine==='krkr'&&rec.role==='choice'&&Profiles.get(this.profile,'page.lineWithoutWait',false)===true&&Profiles.get(this.profile,'draw.roles',false)!==true){const id=String(rec.id||'').replace(/\.$/,'');this.emit({...rec,id,type:'hookOptionRow'});if(id===String(rec.id||''))this.emit({...rec,type:'hookDrawUi',beside:true});return;}if(!require('./web-ui-text.cjs').receive(this,rec))this.emit({...rec,type:'hookDrawUi'});return;}/* a dialogue line with its boxes; a name plate or a choice says nothing about where the text is *//* the GPU layer matches quads by their number: of a character or two (the first of a typewriter, flushed on its own) any button fits, and that says nothing about the lines */if(rec.rects?.length&&(rec.engine!=='gpu'||[...String(rec.text||'').replace(/\s/g,'')].length>=GPU_TELLS))this.layoutNotNeeded(rec.engine==='gpu'?'gpu':'engine');if(rec.engine==='krkr')this.krkrLine(rec);this.nativeLineRuby(rec);this.engineDrawLine(rec);const gate=this.charGates||(this.charGates=new Map());if(!gate.has(rec.engine))gate.set(rec.engine,new tp.HiddenGate());rec.hidden=gate.get(rec.engine).report(rec)&&rec.hidden;rec.at=this.now();if(!this.textPathActive&&(rec.engine==='unity'||rec.engine==='web')){this.textPathActive=true;this.syncGlyphMode?.();}this.emit(rec);
   this.lineOnPage(rec);this.pageStands(rec);
   if(rec.engine==='renpy')RenpyAdvSource.draw(this,rec);
-  EngineLines.receive(this,rec);
+  EngineLines.receive(this,rec);GlyphLook.seen(this,said);
  }
+ /* draw.lookFromPicture (core/glyph-look.cjs): the line that was looked at is painted anew; a report of the engine that had to wait */
+ lookLearned(said){this.emit({...GlyphLook.dress(this,said),at:this.now()});}
+ lookAnswer(m){GlyphLook.answer(this,m);}
+ replay(m){this.bridgeLine?.(JSON.stringify(m));}
+ layoutRun(){return HookNative.runOf(this.pid,this.started);}
  glyphHide(m){if(!m||!['ready','hit','key','cached','watch'].includes(m.state))return;this.layoutGlyph(m);if(m.state==='watch')return;const v={hookGlyphHide:m.state==='key'||m.state==='ready'?(this.state.hookGlyphHide||'learning'):m.state};if(m.state==='ready'&&Number.isFinite(m.version))v.hookGlyphVersion=Number(m.version);if(m.state==='hit'&&typeof m.path==='string')v.hookGlyphPath=m.path.slice(0,16);if(m.state==='key'&&typeof m.face==='string'&&Number.isFinite(m.size))v.hookGlyphFont={face:m.face.slice(0,64),size:Number(m.size)};this.trace('glyph hide '+m.state+(m.path?' '+String(m.path).slice(0,16):'')+(m.size?' '+Number(m.size)+'px':''));this.notify(v);}
  markScriptSource(){try{if(this.state&&!this.state.scriptSource)this.notify({scriptSource:true});}catch{}}
  /* 2026-11-28 per-speaker colours: the speaker the game's script names for this line (services/original-text.cjs withSpeaker), for engines
@@ -1858,7 +1865,7 @@ class HookNative{
   if(!m.nvl||pieces||engineLines){if(this.pageMode?.mode==='nvl')this.trace(engine+' page mode off');this.pageMode={mode:'adv',engine,at:now};this.releasePageHeld();
    /* E550 ADV sentence: where the engine draws it (canvas pixels, with the canvas size) and its colour, so the reader places and
       paints each line like the game without calibration (web text-position.js, <engine>_adv_v1). */
-   if(engine!=='ocr'&&m.sw>0&&m.sh>0){const sourceToken=m.phase==='end'?this.drawSourceToken(m.text):null;this.emit({type:'hookTextPos',engine:engine+'_adv_v1',line:m.line,token:m.line,phase:m.phase,x0:m.x0,y0:m.y0,x1:m.x1,y1:m.y1,size:m.size,sw:m.sw,sh:m.sh,count:m.count,...(sourceToken!==null?{sourceToken}:{}),...(typeof m.color==='string'&&/^#[0-9a-f]{6}$/i.test(m.color)?{color:m.color}:{}),...this.drawnPaint(m.paint),at:now});}
+   if(engine!=='ocr'&&m.sw>0&&m.sh>0){const sourceToken=m.phase==='end'?this.drawSourceToken(m.text):null;this.emit({type:'hookTextPos',engine:engine+'_adv_v1',line:m.line,token:m.line,phase:m.phase,x0:m.x0,y0:m.y0,x1:m.x1,y1:m.y1,size:m.size,sw:m.sw,sh:m.sh,count:m.count,...(sourceToken!==null?{sourceToken}:{}),...(typeof m.color==='string'&&/^#[0-9a-f]{6}$/i.test(m.color)?{color:m.color}:{}),...this.drawnPaint(m.paint,m.size),at:now});}
    /* 2026-11-13 (adapt/krkr-bgi, live 女王蜂の王房 めのう編): the engine line carries the whole sentence it drew, but the text stream
       the hook picked (a name-entry label) said nothing for it, so the reader stayed on 「めのう輝夜」. When no hook source arrived
       while this line was drawn, its drawn text is the line (same-text dedupe in emitSource keeps a late hook copy out). */
@@ -1903,7 +1910,7 @@ class HookNative{
   if(!text){this.trace(engine+' page line '+m.line+' had no readable text');return;}
   const token=IslandSource.token(text),line=m.line*2;
   this.emit({type:'hookPage',engine,line,same:e.same,token,at:now});
-  this.emit({type:'hookTextPos',engine:engine+'_screen_v1',line,token,x0:m.x0,y0:m.y0,x1:m.x1,y1:m.y1,size:m.size,sw:m.sw,sh:m.sh,count:m.count,...(typeof m.color==='string'&&/^#[0-9a-f]{6}$/i.test(m.color)?{color:m.color}:{}),...this.drawnPaint(m.paint),at:now});
+  this.emit({type:'hookTextPos',engine:engine+'_screen_v1',line,token,x0:m.x0,y0:m.y0,x1:m.x1,y1:m.y1,size:m.size,sw:m.sw,sh:m.sh,count:m.count,...(typeof m.color==='string'&&/^#[0-9a-f]{6}$/i.test(m.color)?{color:m.color}:{}),...this.drawnPaint(m.paint,m.size),at:now});
   const sequence=this.state.hookSequence;
   this.fxNext=fx;try{this.emitSource(text,e.origin==='history'?'live':e.origin,engine,line,e.hookText&&!useDrawn?e.authority:undefined);}finally{this.fxNext=false;}
   if(filtered&&sequence!==this.state.hookSequence){e.sourceText=HookNative.flat(this.lastSource);K.latestLine=Math.max(K.latestLine||0,m.line);}
@@ -1911,12 +1918,16 @@ class HookNative{
  /* What the game really drew this line with (any engine path may report it): paint=f:rrggbbaa[,e:rrggbbaa:width][,s:rrggbbaa:dx:dy]
     f = glyph fill and its opacity, e = outline, s = drop shadow, a:1 = the opacity is not settled yet (a fade-in may be running). Missing parts were not drawn; a malformed field is dropped. */
  static paint(v){if(typeof v!=='string'||!v||v.length>120)return null;const out={};
-  for(const part of v.split(',')){if(part==='a:1'){out.animated=true;continue;}const a=part.split(':'),m=/^([0-9a-f]{6})([0-9a-f]{2})$/i.exec(a[1]||'');if(!m)return null;const color='#'+m[1].toLowerCase(),alpha=Math.round(parseInt(m[2],16)/255*1000)/1000,n=i=>{const x=Number(a[i]);return Number.isFinite(x)&&Math.abs(x)<=64?x:0;};
-   if(a[0]==='f'&&a.length===2){out.fill=color;out.alpha=alpha;}else if(a[0]==='e'&&a.length<=3){if(alpha>0){out.edge=color;out.edgeAlpha=alpha;out.edgeWidth=Math.abs(n(2));}}else if(a[0]==='s'&&a.length<=4){if(alpha>0){out.shadow=color;out.shadowAlpha=alpha;out.shadowX=n(2);out.shadowY=n(3);}}else return null;}
+  for(const part of v.split(',')){if(part==='a:1'){out.animated=true;continue;}const a=part.split(':'),m=/^([0-9a-f]{6})([0-9a-f]{2})$/i.exec(a[1]||'');if(!m)return null;const color='#'+m[1].toLowerCase(),alpha=Math.round(parseInt(m[2],16)/255*1000)/1000,n=i=>{const x=Number(a[i]);return Number.isFinite(x)&&Math.abs(x)<=64?x:0;},cast=(x,y,w,l)=>{if(Number(a[l])>0&&alpha>0)out.cast={x,y,width:Math.abs(n(w)),level:Math.min(4096,Number(a[l]))};};
+   if(a[0]==='f'&&a.length===2){out.fill=color;out.alpha=alpha;}else if(a[0]==='e'&&a.length<=4){if(alpha>0){out.edge=color;out.edgeAlpha=alpha;out.edgeWidth=Math.abs(n(2));}cast(0,0,2,3);}else if(a[0]==='s'&&a.length<=6){if(alpha>0){out.shadow=color;out.shadowAlpha=alpha;out.shadowX=n(2);out.shadowY=n(3);}cast(n(2),n(3),4,5);}else return null;}
   return out.fill?out:null;}
  static paintField(v){const style=HookNative.paint(v);return style?{style}:{};}
  /* draw.ownFill: the fill is the colour argument of the engine's own draw call, so the reader paints the line in it, black included */
- drawnPaint(v){const field=HookNative.paintField(v);if(field.style&&Profiles.get(this.profile,'draw.ownFill',false)===true)field.style.own=true;return field;}
+ /* cast: KiriKiri lays one soft copy of the letter under it, `width` px of blur (a cone, normalised) and level/255 times as thick, so a high level
+    makes it a solid outline with a soft rim. It goes to the reader in shares of the font size: [x, y, CSS blur of the same spread, copies] */
+ drawnPaint(v,size){const field=HookNative.paintField(v);if(!field.style)return field;const own=Profiles.get(this.profile,'draw.ownFill',false)===true,{cast,...style}=field.style;
+  if(own){style.own=true;if(cast&&size>0){const em=n=>Math.round(n/size*1000)/1000;style.cast=[em(cast.x),em(cast.y),cast.width?em(.775*(cast.width+1)):0,Math.max(1,Math.min(8,Math.round(cast.level/255*1.3)))];}}
+  return {style};}
  // The drawn text keeps the game's rows; the hook's text is the original when they differ (same length: re-broken there).
  static flat(v){return String(v||'').replace(/[ \u3000\r\n]/g,'');}
  static pageText(drawn,hook){const flat=v=>v.replace(/[ \u3000\r\n]/g,''),own=drawn.replace(/^\n+|\n+$/g,'');
@@ -2618,6 +2629,7 @@ class HookNative{
  /* a line known only from the engine's own layout record */
  deliverBody(line){try{this.originalTextFor(line);}catch{}this.deliverSource(line,'placement','',0,PAGE_BODY);}
  emitSource(text,origin,engine='',nativeLine=0,authority,preview=false){
+  if(this.glyphLook?.busy&&HookNative.flat(text)!==HookNative.flat(this.lastSource))GlyphLook.stop(this);
   if(!engine&&!nativeLine&&!preview&&(origin||'live')==='live')for(const line of require('./engine-body.cjs').before(this,text))this.deliverBody(line);
   if(require('./source-gates.cjs').blocks(this,authority,origin,require))return;
   if(engine!=='nitroplus'&&this.nitroplusOwnsText||engine!=='n2system'&&this.n2systemOwnsText)return;
@@ -3034,7 +3046,7 @@ class HookNative{
  get n2systemPlaced(){return this.ownTextFn?.()===true&&this.preferences?.coverFrame!==true;}
  get n2systemFramed(){return this.n2systemOwnsText&&this.ownTextFn?.()===true&&this.preferences?.coverFrame===true;}
  get n2systemHide(){return Profiles.get(this.profile,'draw.n2systemText',false)===true&&this.n2systemPlaced&&this.n2system?.skipping!==true;}
- syncEngineHide(){if(this.n2system)require('./n2system-draw.cjs').framed(this);this.engineDraw?.setHiding?.(this.hidingWanted,this.nscripterBodyOnly,this.n2systemHide);}
+ syncEngineHide(){if(this.n2system)require('./n2system-draw.cjs').framed(this);this.engineDraw?.setHiding?.(this.hidingWanted&&this.lookThrough!==true,this.nscripterBodyOnly,this.n2systemHide&&this.lookThrough!==true);}
  /* the engine itself says when its dialogue is on the screen (hookDialog), so the picture is not asked (core/gal-native.cjs dialogScene) */
  get windowKnown(){return this.n2systemOwnsText&&typeof this.n2system.said==='boolean';}
  /* CatSystem2's text plane says when its window opens and closes, the player closing it too (native/megulithook/CS2Plane.h). A picture in
@@ -3051,7 +3063,7 @@ class HookNative{
  get engineOwnsText(){return this.nitroplusOwnsText||this.n2systemOwnsText||this.aliceOwnsText;}
  get kemcoOwnsText(){return this.textPath?.kemco?.present===true;}
  get nitroplusOwnsText(){return this.profile?.draw?.engineTable?.engine==='nitroplus'&&(this.sourceHideWanted()&1)!==0;}
- sourceHideWanted(p=this.profile){let mask=Profiles.get(p,'draw.sourceHide',0);if(!(mask>0))return 0;
+ sourceHideWanted(p=this.profile){let mask=Profiles.get(p,'draw.sourceHide',0);if(!(mask>0)||this.lookThrough===true)return 0;
   if(p.draw?.engineTable?.engine==='nitroplus'&&!require('./nitroplus-draw.cjs').ready(this,p))return 0;
   /* the reader is away while the skip key is held (core/immersion.cjs skip): the game shows its own fast-forward (いろとりどりのセカイ live: neither drew) */
   if(this.skipKey===true&&require('./engine-body.cjs').asked(p))return 0;

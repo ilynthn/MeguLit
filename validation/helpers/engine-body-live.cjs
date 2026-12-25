@@ -9,10 +9,10 @@ function restore(){for(const k of ['TEMP','TMP'])if(HOME[k]===undefined)delete p
 function live(t,profile,{hiding=true,client=[1280,720]}={}){
  restore();const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-engine-body-'));
  process.env.TEMP=process.env.TMP=dir;
- const sent=[],events=[],place=new OverlayPlacement({send:m=>sent.push(m)});
+ const sent=[],events=[],place=new OverlayPlacement({send:m=>sent.push(m),dim:()=>require('../../core/glyph-look.cjs').earlier(hook)});
  const {HookNative}=require('../../core/hook-native.cjs'),hook=new HookNative({native:dir,hook:dir,logs:dir},m=>{events.push(m);place.hook(m);},()=>{throw Error('native helper forbidden in replay');});
  t.after(()=>{try{hook.engineDraw?.stop();}catch{}restore();fs.rmSync(dir,{recursive:true,force:true});});
- hook.trace=()=>{};hook.target={pid:424243,started:'1'};hook.profile=profile;hook.profileInput={folder:null};hook.hidingWanted=hiding;
+ hook.earlierRow=()=>place.earlierRow();hook.trace=()=>{};hook.target={pid:424243,started:'1'};hook.profile=profile;hook.profileInput={folder:null};hook.hidingWanted=hiding;
  place.profile=profile;place.on=true;place.hiding=true;place.client=client;
  return {hook,place,sent,events,page:()=>sent.filter(m=>m.type==='textPlacePage').at(-1)};
 }

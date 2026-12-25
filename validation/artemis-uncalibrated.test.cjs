@@ -253,3 +253,9 @@ test('the reader moves to another text layer of the same hook: the original goes
   assert.equal(control.plan,plan);
  }
 });
+
+test('the game\'s own reading over a word (「聖地」 read ウタキ) is the reading the line gets, not the dictionary\'s せいち; a seeded game as before',async t=>{
+ const text='そこは聖地だ。',said=require('../core/text-paths.cjs').formatChars({engine:'artemis',line:3,hidden:true,sw:1280,sh:720,rects:[...text].map((_,i)=>[200+i*30,560,30,30]),text,ruby:[[3,2,'ウタキ']]});
+ const g=await game(t);g.h.gamePid=()=>process.pid;g.h.charRects(said);assert.deepEqual(g.h.sourceRuby.get(text),[['聖地','ウタキ',3]]);
+ const s=await game(t,seededFor('artemis'));s.h.gamePid=()=>process.pid;s.h.charRects(said);assert.equal(s.h.sourceRuby?.get(text),undefined);
+});

@@ -24,9 +24,9 @@ test('review copies and rechecks script-qualified calibration for this executabl
 });
 test('the layout read off the game is part of its identity; another program\'s is not',async()=>{
  const h=fixture(),dir=path.join(h.data,'config','auto-profiles');fs.mkdirSync(dir);
- const name=h.key+'.layout.json';fs.writeFileSync(path.join(dir,name),'{"em":28}');fs.writeFileSync(path.join(dir,'f'.repeat(64)+'.layout.json'),'{}');fs.writeFileSync(path.join(dir,h.key+'.learned.json'),'{}');
+ const name=h.key+'.layout.json';fs.writeFileSync(path.join(dir,name),'{"em":28}');fs.writeFileSync(path.join(dir,'f'.repeat(64)+'.layout.json'),'{}');fs.writeFileSync(path.join(dir,h.key+'.learned.json'),'{}');fs.writeFileSync(path.join(dir,h.key+'.look.json'),'{}');
  const proof=await I.prepare(h.capture(),{data:h.data,game:h.game});
- assert.deepEqual(proof.config.entries.map(e=>e.path).filter(p=>/\.(?:layout|learned)\./.test(p)),['config/auto-profiles/'+name,'config/auto-profiles/'+h.key+'.learned.json']);
+ assert.deepEqual(proof.config.entries.map(e=>e.path).filter(p=>/\.(?:layout|learned|look)\./.test(p)),['config/auto-profiles/'+name,'config/auto-profiles/'+h.key+'.learned.json','config/auto-profiles/'+h.key+'.look.json']);
  fs.writeFileSync(path.join(dir,name),'{"em":30}');
  await assert.rejects(I.verify(proof,{data:h.data,game:h.game}),/CARDINAL_IDENTITY_CHANGED/);
 });
