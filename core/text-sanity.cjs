@@ -112,4 +112,10 @@ const HANGUL=/[ᄀ-ᇿ㄰-㆏ꥠ-꥿가-힯ힰ-퟿ﾠ-ￜ]/u;
 function foreignScript(translation,source=''){
  const tr=String(translation||'');if(!tr.trim())return false;
  return HANGUL.test(tr)&&!HANGUL.test(String(source||''));}
-module.exports={warmUp,repairMojibake,repairShiftJisAsGbk,StreamCodepage,garbledSource,noiseLine,printfTemplate,metaReply,foreignScript};
+/* 2026-12-25 (an RPG Maker VX title screen: 「CourierNewＭＳゴシックUmePlusGothic」 was read and translated): the faces a game sets up its fonts with
+   go through the code page calls like its text. Two of them and next to nothing else is that list, never a line. */
+const FACES=/UmePlus P? ?Gothic|VL P?Gothic|Courier New|Times New Roman|Segoe UI|Yu (?:Gothic|Mincho)|Arial|Verdana|Tahoma|Meiryo|MS ?U?I? ?P?(?:Gothic|Mincho)|ＭＳ ?Ｐ?(?:ゴシック|明朝)|メイリオ|游(?:ゴシック|明朝)|HG[A-Zぁ-ん一-龠ァ-ヶー]{2,14}/gi;
+function fontNames(text){
+ const found=new Set(),rest=String(text||'').normalize('NFC').replace(/([a-z])(?=(?:New|Gothic)\b)/g,'$1 ').replace(FACES,m=>{found.add(m.toLowerCase());return '';}).replace(/[\s,;、\0]/g,'');
+ return found.size>=2&&rest.length<=14;}
+module.exports={warmUp,repairMojibake,repairShiftJisAsGbk,StreamCodepage,garbledSource,noiseLine,printfTemplate,metaReply,foreignScript,fontNames};

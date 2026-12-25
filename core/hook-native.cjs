@@ -1339,7 +1339,8 @@ class HookNative{
   /* #1143 (euphoria HD, every engine): the stream taken as the dialogue drew the options of a choice screen together, other streams drew
      them apart; the "line" is the options: it is taken back from the reader and the pieces go to the choice detector */
   {const now=this.now();this.auxRecent=(this.auxRecent||[]).filter(x=>now-x.at<800);this.auxRecent.push({text:String(m.text),at:now});
-   if(!added.length&&this.lastSource&&now-(this.lastSourceAt||0)<800){const frame=ChoiceCapture.frameOf(this.lastSource,this.auxRecent.map(x=>x.text));
+   if(!added.length&&this.lastSource&&now-(this.lastSourceAt||0)<800){/* 2026-12-25 (RPG Maker VX: a sentence of two rows, each row drawn by other streams too, left the page while the game still showed it): the engine
+      reports the options of this game apart, and this line as the one on its page */const frame=this.lineStands()?null:ChoiceCapture.frameOf(this.lastSource,this.auxRecent.map(x=>x.text));
     if(frame){this.trace('choice frame taken back from the dialogue '+JSON.stringify(frame));C.lines=C.lines.filter(l=>l!==HookNative.flat(this.lastSource).replace(/\s+/g,''));C.dialogue='';this.lastSource='';this.lastSourceAt=0;
      this.notify({hookSource:'',hookSpeaker:'',hookSourceOrigin:'choice-frame',hookSequence:(this.state.hookSequence||0)+1});
      for(const p of frame)added.push(...C.add(p,'',''));}}}
@@ -1668,6 +1669,7 @@ class HookNative{
   /* a wide / UTF-8 hook (LunaHook H W|Q|U|V) hands over the engine's own string: never code-page mojibake (EmbedTextPolicy.EngineText) */
   const engineText=/^H[WQUV]/.test(String(m.sourceCode||''))&&typeof m.text==='string'&&!/\ufffd/.test(m.text);
   const scriptNoise=scripted||authored||engineText||typeof m.text==='string'&&this.codepage?.mode(name||m.sourceCode||m.sourceName||'')==='native'&&/[\u3041-\u309f\u30a1-\u30fa]/.test(m.text)&&!/\ufffd/.test(m.text)&&!require('./text-sanity.cjs').repairShiftJisAsGbk(m.text);
+  if(!scripted&&require('./text-sanity.cjs').fontNames(m.text)){this.trace('font names, no line');return;}
   if(scriptNoise)this.trace('script noise line kept '+JSON.stringify(String(m.text).slice(0,20)));
   if(!scriptNoise&&require('./text-sanity.cjs').garbledSource(m.text,{controls:false})){this.trace('source dropped unreadable '+JSON.stringify(String(m.text).slice(0,20)));if(!this.lineUnreadable){this.lineUnreadable=true;this.notify({hookLineUnreadable:true});}return;}
   // Multilingual containers keep only the Japanese track (E243); streams that deliver every line several times (or every character doubled) are learned and undone per stream (E215).
