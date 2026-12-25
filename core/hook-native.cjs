@@ -3044,6 +3044,8 @@ class HookNative{
    const off=()=>{if(now.off)return;now.off=true;this.trace('alicesoft observer off, text streams take over');this.aliceSync();};
    now.reader=new D.AliceReader({
     captions:()=>D.choicesOf(exe),talk:()=>D.talkOf(exe),
+    /* the page of a game nobody calibrated grows with the game's typing; one with a seed is drawn as it was checked */
+    typed:()=>Profiles.get(this.profile,'page.rowsAsTyped',false)===true,
     view:()=>D.viewOf(exe)||[Math.round(Number(this.windowState?.clientWidth)||0),Math.round(Number(this.windowState?.clientHeight)||0)],
     emit:rec=>{if(!now.ready&&/ n=[1-9]/.test(rec)&&!/ role=/.test(rec)){now.ready=true;this.drawSync();}this.charRects(rec);},
     choices:menu=>{now.choices=menu;this.notify({hookChoices:menu&&{...menu,at:this.now()}});},
