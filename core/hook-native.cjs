@@ -341,7 +341,7 @@ class HookNative{
   const was=this.profile;this.runFact(run,'ready','');if(this.profile!==was)this.reapplyConfig();}
  /* the result of a run's exe hash step (services/self-check-live.cjs hashStep): the hash, or '' when it could not be made. A failed
     step settles the profile as it is (profileSettled), so HookBridge gets the message that starts KrkrText. */
- exeHashed(key,run){this.runFact(String(run),'hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');if(Profiles.get(this.profile,'draw.glyphWatch',false)===true)this.drawSync();}
+ exeHashed(key,run){this.runFact(String(run),'hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');if(Profiles.get(this.profile,'draw.glyphWatch',false)===true||require('./engine-learned.cjs').uncalibrated(this.profile))this.drawSync();}
  static runOf(pid,started){return runOf(pid,started);}
  notify(v){
   // Clears and side streams can bypass emitSource. Metadata belongs to
@@ -1784,7 +1784,7 @@ class HookNative{
    // The first earlier line waits 0.4 s: a LOG sends the next one at once, a script repeating one line does not.
    /* 2026-12-25 (Majiro, cloud run: 「……………………」 said again eight lines later; the page stood empty for the wait): a line the game put into its
       message box in the place of the one it cleared is the story's. It is no proof of progress, so a second one at once still opens the LOG */
-   else if(replay&&!(turned=!L.held&&!this.engineLog?.open&&this.pageTurnedTo?.(key)===true)){const held=L.held={m,name};L.heldKey=key;const read=()=>{clearTimeout(timer);if(L.held!==held)return;L.held=null;L.bypass=key;this.source(m,name);},timer=setTimeout(read,400);timer.unref?.();/* its characters come on the game's page meanwhile (core/engine-body.cjs typing) */L.release=()=>{if(L.held===held&&require('./engine-body.cjs').here(this,text))read();};return;}
+   else if(replay&&!(turned=!L.held&&!this.engineLog?.open&&this.pageTurnedTo?.(key)===true)){const held=L.held={m,name};L.heldKey=key;const read=()=>{clearTimeout(timer);if(L.held!==held)return;L.held=null;L.bypass=key;this.source(m,name);},timer=setTimeout(read,400);held.turned=()=>{if(L.held!==held||this.engineLog?.open||this.pageTurnedTo?.(key)!==true)return;clearTimeout(timer);L.held=null;this.source(m,name);};timer.unref?.();/* its characters come on the game's page meanwhile (core/engine-body.cjs typing) */L.release=()=>{if(L.held===held&&require('./engine-body.cjs').here(this,text))read();};return;}
    if(!replay){end(false);stash.length=0;}L.lastKey=key;L.progressAt=turned?progressWas:now;if(forward&&!repeatCurrent){recent.push(key);if(recent.length>40)recent.shift();}L.seen.delete(key);L.seen.set(key,now);if(L.seen.size>3000)L.seen.delete(L.seen.keys().next().value);}
   // Scene/chapter keys and asset ids ("10_1", "bg_01.png", "Chapter2") from engine string streams are never dialogue.
   if(identifierNoise(text)){this.trace('drop identifier text '+JSON.stringify(text.slice(0,60)));return;}
@@ -2303,7 +2303,7 @@ class HookNative{
   const {LayoutLearn}=require('./layout-learn.cjs');let stored=null;try{stored=store?.load?.()||null;}catch{}
   const learn=this.layoutLearn=new LayoutLearn({stored,counts:old?.counts||null,save:l=>{try{const now=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;now?.save?.(l);}catch{}},read:t=>{try{this.layoutRead?.(t,!!(this.layoutLearn?.held||this.layoutLearn?.giving));}catch{}},trace:t=>this.trace(t),
    /* said once in the reader (hookNotice) and kept in the settings panel (hookMessage); the display mode stays the player's choice */
-   hint:code=>{const text=code==='layoutKept'?'这部游戏的原文藏不住，照常显示；可以在设置里改用悬浮框':'这部游戏认不出文字位置，原文照常显示；可以在设置里改用悬浮框';this.notify({hookMessage:text,hookNotice:text,hookNoticeAt:this.now()});}});
+   hint:code=>{const text=code==='layoutKept'?'这部游戏的原文藏不住，照常显示；可以在设置里改用悬浮框':'这部游戏认不出文字位置，原文照常显示；可以在设置里改用悬浮框';this.notify({hookMessage:text,hookNotice:text,hookNoticeFor:'layout',hookNoticeAt:this.now()});}});
   learn.serial=this.serial;learn.identity=this.identity;learn.store=!!store;if(old?.font)learn.fontIs(...old.font.split('|'));return learn;
  }
  get layoutWaits(){const learn=this.layoutFor();return !!learn&&learn.waits===true;}
@@ -2316,14 +2316,13 @@ class HookNative{
     on screen as well, and nothing would let the reader back in (Light.vn: off and on again, and the line was nowhere) */
  layoutHideOn(){const learn=this.layoutLearn;if(!learn||learn.identity!==this.identity||!this.layoutFor())return;learn.hideOn();if(learn.gameDrew===true)this.layoutHold(true);}
  /* hookGameDraws: the line on screen is the game's own; the reader does not draw it over that (the floating box, which covers it, does) */
- /* hookTranslationApart: nobody knows where that line stands (learning its place, or given up), so its translation is shown alone, at the
-    edge of the picture the game's text is not at (web/reader/modules/apart-translation.js); '' while the first hidden lines are checked */
+ /* 2026-12-25: while nobody knows where that line stands (its place is being learned, or was given up on) its translation is not shown either.
+    It used to stand alone at an edge of the picture: over a title card it was half a sentence in a corner */
  /* hookGameLinePlaced: that line's own characters have known places (a game given up on after its layout was read): the reader lays its copy on
     them unpainted, for lookups, readings and the translation (web/reader/modules/gal.js), and the Japanese on screen is the game's alone */
  layoutHold(on,over=on&&this.state?.hookGameLinePlaced===true){
   const back=this.handedBack?.run===this.identity?this.handedBack:null;if(back){back.hold=on;on=over=false;}
-  const learn=this.layoutLearn,apart=on&&!over&&learn&&!learn.held&&!learn.giving?learn.textSide:'',was=this.state?.hookTranslationApart||'';
-  if((this.state?.hookGameDraws===true)!==on||was!==apart||(this.state?.hookGameLinePlaced===true)!==over)this.notify({hookGameDraws:on,hookTranslationApart:apart,...(over||this.state?.hookGameLinePlaced===true?{hookGameLinePlaced:over}:{})});
+  if((this.state?.hookGameDraws===true)!==on||(this.state?.hookGameLinePlaced===true)!==over)this.notify({hookGameDraws:on,...(over||this.state?.hookGameLinePlaced===true?{hookGameLinePlaced:over}:{})});
  }
  /* 2026-12-25 (an old KiriKiri 2 game without KAG): the hide went off so that the game's lines could be read, the reader stepped aside in the
     same moment, and the hook that leaves the text out went on doing so: four lines were on nobody's screen. A hide that is switched off is no
@@ -2518,6 +2517,13 @@ class HookNative{
   if(D?.forms.has(key)||LineOnce.readingOf(last,key,this.sourceRuby?.get(last)))return true;
   return key.length>=6&&this.now()-(D?.at??this.lastSourceAt??0)<=650&&LineOnce.variant(key,last);
  }
+ /* 2026-12-25 (KiriKiri, cloud run: the line before last said again stayed away): the text can come a moment before its boxes. Once those say that the
+    message box turned to it, a line that waits in case of a LOG, or was taken for its page drawn again, is read */
+ linePlaced(){
+  this.nativeLog?.held?.turned?.();
+  const again=this.redrawn;if(!again||this.now()-again.at>500){this.redrawn=null;return;}
+  if(this.pageTurnedTo?.(again.args[0])!==true)return;this.redrawn=null;this.deliverSource(...again.args);
+ }
  /* the last line was drawn again and not shown again */
  noteRedraw(text){
   const key=LineOnce.key(text),D=this.lastDrawn;if(!key||!D)return;
@@ -2667,6 +2673,7 @@ class HookNative{
     const advance=EngineLines.own(authority)||require('./engine-body.cjs').putBack(this,text)?()=>true:!preview&&this.profile?.page?.recoverScriptAdvance===true?()=>this.confirmedScriptAdvance(text,origin,authority):null;
     const r=P.take(text,this.now(),()=>!!advance?.()||!!require('./engine-body.cjs').current(this,text)||this.pageTurnedTo?.(text)===true);
     /* the engine's line comes back while the reader stands empty (cleared as a left screen while the game's menu lay over it): shown again */
+    this.redrawn=r.drop==='earlier line drawn again'?{at:this.now(),args:[text,origin,engine,nativeLine,authority]}:null;
     if(r.drop&&!(EngineLines.own(authority)&&!this.lastSource)){this.noteRedraw(text);this.trace('page text: '+r.drop+' '+JSON.stringify(String(text).slice(0,40)));return;}
     if(r.page){this.trace('page text: new part after '+r.page+' shown lines');text=r.text;}
    }
@@ -2970,7 +2977,7 @@ class HookNative{
  engineDrawProfile(){let p=this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile;
   /* a seed or a calibration may still come in with the exe's hash: nothing is changed in the game before */
   if(Profiles.get(p,'draw.glyphWatch',false)===true&&!hashSettled(this))p=Profiles.apply(p,{draw:{glyphWatch:false}},'exe-unknown-yet');
-  {const learned=require('./engine-learned.cjs').lines(this);if(learned.length&&Profiles.get(p,'draw.glyphWatch',false)===true)p={...p,draw:{...p.draw,learned}};}
+  {const learned=require('./engine-learned.cjs').lines(this);if(learned.length&&(Profiles.get(p,'draw.glyphWatch',false)===true||hashSettled(this)&&require('./engine-learned.cjs').uncalibrated(p)))p={...p,draw:{...p.draw,learned}};}
   const want=Profiles.get(p,'draw.sourceHide',0);
   if(want>0){const mask=this.sourceHideWanted(p),was=this.sourceHideSent;this.sourceHideSent=mask;
    /* the engine stops leaving the dialogue undrawn: a message it is typing is the game's from here on (core/engine-body.cjs untype) */

@@ -189,5 +189,6 @@ test('开过设置页再退回来，台词还是那一句，不是设置控件�
  hook.source({text:'「街も浮かれてきたわね」',...from},'KiriKiri4');
  hook.source({text:'スライダー背景'+'スライダータブ'.repeat(97),...from},'KiriKiri4');
  assert.deepEqual(events.filter(m=>m.hookSource).map(m=>m.hookSource),['「街も浮かれてきたわね」']);
- for(const s of ['「タブを開いて、背景のボタンを押して」','背景','ドキドキドキドキドキドキ','タスケテタスケテタスケテタスケテ'])assert.equal(controlNames(s),false,s);
+ assert.equal(controlNames('スライダー背景スライダータブスライダータブスライダー背景音量'),true);
+ for(const s of ['「タブを開いて、背景のボタンを押して」','背景のスライダーとタブを直した。','背景','ドキドキドキドキドキドキ','タスケテタスケテタスケテタスケテ'])assert.equal(controlNames(s),false,s);
 });

@@ -3,6 +3,7 @@
 // here, and the real detours (DxText.h, WolfBody.h, DxLibBody.h) on a stand-in library and message window. Exit code = failures.
 #include "stub/BodyObserver.h"
 #include <intrin.h>
+#include <new>
 #include "../WolfBody.h"
 #include "../DxLibBody.h"
 
@@ -50,6 +51,7 @@ static void Signatures() {
 // ---- a stand-in library (the 18 arguments of the older versions) and a game's screen
 static std::string Screen;
 static __declspec(noinline) int __cdecl Library(int draw, int, int, int, int, int, int, int, const char *text, DWORD, int, const RECT *, int, DWORD, int, int len, int, SIZE *size) {
+  if (len < 0) len = (int)strlen(text);
   if (size) { size->cx = len * 12; size->cy = 24; }
   if (draw) Screen.append(text, len);
   return 0;
@@ -65,7 +67,8 @@ static __declspec(noinline) int __fastcall DrawWindow(Window *w, int, int render
 }
 static decltype(&DrawWindow) volatile DrawWindowCall = &DrawWindow;
 static Window Message = {0, "\x82\xa0\x82\xa2\x82\xa4", 2, 40, 360, 0}, Options = {0, "\x82\xa9\x82\xab", 4, 200, 200, 0}; // あいう, かき (CP932)
-static __declspec(noinline) void Scene() { Screen.clear(); DrawWindowCall(&Message, 0, 0); DrawWindowCall(&Message, 0, 1); DrawWindowCall(&Options, 0, 0); DrawWindowCall(&Options, 0, 1); }
+static __declspec(noinline) void Loop() { DrawWindowCall(&Message, 0, 0); DrawWindowCall(&Message, 0, 1); DrawWindowCall(&Options, 0, 0); DrawWindowCall(&Options, 0, 1); }
+static void Scene() { Screen.clear(); Loop(); }
 
 // what a text hook on the stream reads: the text at the moment it is said
 static std::string Spoken; static void __cdecl Keep(const char *s) { Spoken = s; }
@@ -86,6 +89,37 @@ static void Wolf() {
   unsigned cw = 0; __asm { fnstcw word ptr cw }
   Check((cw & 0xffff) == 0x27f || (cw & 0xffff) == 0x37f, "the game's floating point state is its own");
 }
+// a game that leaves its message window empty and types its dialogue as pictures of text, half transparent: the library draws each
+// character at 0,0 of a small picture of its own and pastes that where DrawStringToHandle was told (a build of 2010)
+static RECT Area = {0, 0, 640, 480};
+static __declspec(noinline) int __cdecl DrawStringToHandle(int x, int y, const char *s, DWORD color, int font, int edge, int vertical) {
+  const RECT was = Area; SIZE size; LibraryCall(0, 0, 0, 0, 0, 0, 0, 0, s, 0, 0, nullptr, 0, font, 0, -1, 0, &size);
+  RECT clip = {0, 0, 24, 26}; Area = clip; LibraryCall(1, 0, 0, 0, 0, 0, 0, 0, s, color, 0, &clip, 1, font, edge, -1, vertical, &size); Area = was;
+  return x + y;
+}
+static decltype(&DrawStringToHandle) volatile Blend = &DrawStringToHandle;
+static __declspec(noinline) void Pictures(const std::string &line) {
+  Screen.clear(); for (size_t i = 0; i < line.size(); i += 2) Blend(54 + (int)i * 12, 394, line.substr(i, 2).c_str(), 0xffffffff, 7, 0, 0);
+  Loop(); Sleep(16);
+}
+static void TextPictures() {
+  using namespace WolfBody;
+  Message.text = "\x82\xa0\x82\xa2\x82\xa4"; Message.shown = 0; Page.leave(); Talks = false; Letters.clear(); DxText::Hit.area = (unsigned)(uintptr_t)&Area; Options.shown = 0;
+  DxText::Window = CreateWindowExA(0, "STATIC", "", WS_POPUP, 0, 0, 640, 480, nullptr, nullptr, nullptr, nullptr);
+  Pictures(""); Logs.clear(); Spoken.clear(); bool shown = false; const std::string line = "\x82\xa9\x82\xab\x82\xad\x82\xaf\x82\xb1"; // かきくけこ
+  for (size_t n = 2; n <= line.size(); n += 2) for (int k = 0; k < 2; k++) { Pictures(line.substr(0, n)); shown |= !Screen.empty(); }
+  for (int i = 0; i < 50; i++) { Pictures(line); shown |= !Screen.empty(); }
+  Check(!shown, "dialogue typed as pictures of text is not drawn, from its first character");
+  Check(Logged("engine=wolf body=", "canvas=640,480 size=24 color=ffffffff pen=54,394,24;78,394,24;102,394,24;126,394,24;150,394,24 text=かきくけこ"), "each character's place is where the game wanted it, not where the library's small picture has it");
+  Check(Spoken == "かきくけこ", "its text goes to the stream");
+  Logs.clear(); for (int i = 0; i < 8; i++) Pictures(""); Check(Logged("cleared="), "the picture is gone: so is the reader's line");
+  Hide = 0; Pictures(line); Check(Screen == line, "hide off: the game's pictures again"); Hide = 1;
+  // where the window speaks, pictures of text are never touched, typed or not
+  Lane.~Lane(); new (&Lane) DxTextLane::Lane(Page); Message.shown = 6; Pictures(""); Message.shown = 0; shown = true;
+  for (size_t n = 2; n <= line.size(); n += 2) { Pictures(line.substr(0, n)); shown &= Screen == line.substr(0, n); }
+  Check(shown, "a game that speaks in its message window keeps its pictures of text");
+  DestroyWindow(DxText::Window); DxText::Window = nullptr;
+}
 static void DxLib() {
   DxText::Take = DxLibBody::Take; DxText::Pump = nullptr; Logs.clear(); DxLibBody::Hide = 1;
   Screen.clear(); Print("\x82\xa0", 40, 360); Check(Screen == "\x82\xa0", "drawn for a window of another shape (here: none), the text stays the game's");
@@ -96,4 +130,4 @@ static void DxLib() {
   Print("\x82\xa4", 64, 400); Check(Screen == "\x82\xa2\x82\xa4", "the next one on that row is the game's at once");
   DestroyWindow(DxLibBody::Window);
 }
-int main() { Signatures(); Wolf(); DxLib(); return Result(); }
+int main() { Signatures(); Wolf(); TextPictures(); DxLib(); return Result(); }
