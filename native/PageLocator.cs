@@ -26,7 +26,7 @@ public sealed class PageLocator : IDisposable {
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
  [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
 
- public sealed class Row { public string Text; public int SourceIndex; public Rectangle Box; public string Color, Glow, Alt; public Row(string text, Rectangle box) { Text = text; Box = box; } }
+ public sealed class Row { public string Text; public int SourceIndex; public Rectangle Box; public string Color, Glow, Alt; public double Sure = 1; public Row(string text, Rectangle box) { Text = text; Box = box; } }
  public sealed class Found { public int First, Last; public List<string> Parts = new List<string>(); public double Coverage; }
 
  readonly Action<object> Emit;
@@ -820,7 +820,7 @@ public sealed class PageLocator : IDisposable {
  // Letters on a picture as bright as they are (the option under the pointer on its lit plate) do not come apart in two shades: then the picture itself is read.
  static Row Printed(Bitmap image, Rectangle line) {
   if (line.Width < line.Height || line.Height < 8) return null; int air = Math.Max(1, line.Height / 10); Row was; long key = Key(image, line);
-  lock (ReadBefore) if (ReadBefore.TryGetValue(key, out was)) return was == null ? null : new Row(was.Text, line);
+  lock (ReadBefore) if (ReadBefore.TryGetValue(key, out was)) return was == null ? null : new Row(was.Text, line) { Sure = was.Sure };
   was = PrintedNow(image, line, air); lock (ReadBefore) { if (ReadBefore.Count >= 64) ReadBefore.Clear(); ReadBefore[key] = was; } return was;
  }
  // What was read off the same pixels before: a look after the next click reads only the lines that are new.
@@ -830,11 +830,14 @@ public sealed class PageLocator : IDisposable {
   try { var row = new byte[b.Width * 3]; for (int y = 0; y < b.Height; y++) { System.Runtime.InteropServices.Marshal.Copy(new IntPtr(data.Scan0.ToInt64() + (long)y * data.Stride), row, 0, row.Length); foreach (byte v in row) key = unchecked((key ^ v) * 1099511628211L); } } finally { image.UnlockBits(data); }
   return key;
  }
+ // Two pictures of the line: its ink alone and the line as it is. Letters with a white rim over a drawing lose strokes in the first (素晴らしき
+ // 日々（素晴日）: 考えてた read 考しえてた, 自分 read 白分), others drown in the drawing in the second. The one without a doubtful letter is taken;
+ // Row.Sure is how sure the reader is of the letter it is least sure of.
  static Row PrintedNow(Bitmap image, Rectangle line, int air) {
-  var cut = Rectangle.Intersect(Rectangle.Inflate(line, air, air), new Rectangle(0, 0, image.Width, image.Height)); double sure; string text;
-  using (var ink = Ink(image, cut)) using (var plain = ink.Clone(new Rectangle(InkEdge, InkEdge, cut.Width, cut.Height), ink.PixelFormat)) text = TextRead.Line(plain, out sure);
-  if (text == null || sure < 0.8) using (var own = image.Clone(cut, PixelFormat.Format24bppRgb)) text = TextRead.Line(own, out sure);
-  if (text == null || sure < 0.8) return null; text = Tidy(text); return Japanese(text) ? new Row(text, line) : null;
+  var cut = Rectangle.Intersect(Rectangle.Inflate(line, air, air), new Rectangle(0, 0, image.Width, image.Height)); double sure, weakest; string text;
+  using (var ink = Ink(image, cut)) using (var plain = ink.Clone(new Rectangle(InkEdge, InkEdge, cut.Width, cut.Height), ink.PixelFormat)) text = TextRead.Line(plain, out sure, out weakest);
+  if (text == null || sure < 0.8 || weakest < 0.97) using (var own = image.Clone(cut, PixelFormat.Format24bppRgb)) { double sure2, weakest2; string text2 = TextRead.Line(own, out sure2, out weakest2); if (text2 != null && (text == null || sure2 >= 0.8 && (sure < 0.8 || weakest2 > weakest))) { text = text2; sure = sure2; weakest = weakest2; } }
+  if (text == null || sure < 0.8) return null; text = Tidy(text); return Japanese(text) ? new Row(text, line) { Sure = weakest } : null;
  }
  static List<Row> PrintedRows(Bitmap image, List<Rectangle> lines) { var rows = new List<Row>(); foreach (var l in lines) { var r = Printed(image, l); if (r != null) rows.Add(r); } return rows; }
  // two options alike (「自分の教室へ」, 「高島の教室へ」) both reach the row of the one that was read
@@ -935,7 +938,7 @@ public sealed class PageLocator : IDisposable {
   var able = StoodLines == null ? lines : lines.FindAll(l => !StoodLines.Exists(s => SameBox(s, l)));
   var group = line && first && StoodLines == null ? new List<Rectangle>() : OptionGroup(able, image.Width, image.Height, bottom);
   if (group.Count == 0) { if (line && first) StoodLines = lines; ShownGroup = null; return items; }
-  foreach (var r in PrintedRows(image, group)) if (Plain(r.Text, null).Length >= 2) items.Add(new { text = r.Text, x0 = r.Box.Left, y0 = r.Box.Top, x1 = r.Box.Right, y1 = r.Box.Bottom });
+  foreach (var r in PrintedRows(image, group)) if (Plain(r.Text, null).Length >= 2) items.Add(new { text = r.Text, x0 = r.Box.Left, y0 = r.Box.Top, x1 = r.Box.Right, y1 = r.Box.Bottom, sure = Math.Round(r.Sure, 2) });
   if (items.Count < 2) items.Clear(); else ShownGroup = group; return items;
  }
  // The part of the picture options can stand on, read at LookSide whatever the size of the part
@@ -1030,7 +1033,7 @@ public sealed class PageLocator : IDisposable {
      string text = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(items);
      /* the pointer went over an option and it reads worse now: the options are still the ones shown */
      bool worse = items.Count < most && SameGroup(before, ShownGroup);
-     if (!worse && text != said) { said = text; most = items.Count; Emit(new { type = "hookChoiceBoxes", look = true, id = id, sw = image.Width, sh = image.Height, items = items.ToArray(), plates = spots, texts = Around(lines, items), status = items.Count > 0 ? "found" : "miss", ms = new[] { t, shot, found - t, clock.ElapsedMilliseconds - found } }); }
+     if (!worse && text != said) { said = text; most = items.Count; Emit(new { type = "hookChoiceBoxes", look = true, id = id, sw = image.Width, sh = image.Height, items = items.ToArray(), plates = spots, texts = Around(lines, items), shades = items.Count > 0 ? Convert.ToBase64String(Shades(image, 1)) : null, status = items.Count > 0 ? "found" : "miss", ms = new[] { t, shot, found - t, clock.ElapsedMilliseconds - found } }); }
     }
    }
    Thread.Sleep(Pause(clock.ElapsedMilliseconds - asked, line, moment.Coming));
@@ -1048,7 +1051,7 @@ public sealed class PageLocator : IDisposable {
      long t = clock.ElapsedMilliseconds; List<Rectangle> lines; var rows = OptionRows(image, options, out lines, true); var items = new List<object>(); var missed = new List<string>(); ChoiceItems(rows, options, items, missed, loose, lines); moment.Done(now);
      var spots = PlatesOf(image, items); if (!Current(serial)) return;
      /* a menu that is still coming up shows some of its options: the rest get a moment before the ones there are drawn alone */
-     if (items.Count > best && (missed.Count == 0 || clock.ElapsedMilliseconds > 1000)) { best = items.Count; SayChoices(serial, image.Size, items, spots, missed, rows, lines, new[] { t, shot, clock.ElapsedMilliseconds - t }); }
+     if (items.Count > best && (missed.Count == 0 || clock.ElapsedMilliseconds > 1000)) { best = items.Count; SayChoices(serial, image.Size, Convert.ToBase64String(now), items, spots, missed, rows, lines, new[] { t, shot, clock.ElapsedMilliseconds - t }); }
      if (missed.Count == 0) return;
     }
    }
@@ -1056,9 +1059,9 @@ public sealed class PageLocator : IDisposable {
    Thread.Sleep(Pause(clock.ElapsedMilliseconds));
   }
  }
- void SayChoices(int serial, Size image, List<object> items, int[][] spots, List<string> missed, List<Row> rows, List<Rectangle> lines, long[] ms) {
+ void SayChoices(int serial, Size image, string shades, List<object> items, int[][] spots, List<string> missed, List<Row> rows, List<Rectangle> lines, long[] ms) {
   var seen = new List<string>(); foreach (var r in rows) { if (seen.Count >= 24) break; seen.Add(r.Text.Length > 40 ? r.Text.Substring(0, 40) : r.Text); }
-  Emit(new { type = "hookChoiceBoxes", serial = serial, sw = image.Width, sh = image.Height, items = items.ToArray(), plates = spots, texts = Around(lines, items), missed = missed.ToArray(), rows = seen.ToArray(), status = items.Count >= 2 ? "found" : "miss", ms = ms });
+  Emit(new { type = "hookChoiceBoxes", serial = serial, sw = image.Width, sh = image.Height, items = items.ToArray(), plates = spots, texts = Around(lines, items), shades = shades, missed = missed.ToArray(), rows = seen.ToArray(), status = items.Count >= 2 ? "found" : "miss", ms = ms });
  }
  // the other lines on the picture: the options' translations keep off them
  static int[][] Around(List<Rectangle> lines, List<object> items) {
@@ -1122,7 +1125,7 @@ public sealed class PageLocator : IDisposable {
     ChoiceItems(rows, options, items, missed, loose, lines); plates = PlatesOf(image, items);
    }
    {
-    SayChoices(serial, new Size(w, h), items, plates, missed, rows, lines, null);
+    SayChoices(serial, new Size(w, h), null, items, plates, missed, rows, lines, null);
     return true;
    }
   }

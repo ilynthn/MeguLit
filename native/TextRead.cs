@@ -43,8 +43,10 @@ public static class TextRead{
         output.Dispose();binding.Clear();return all;
     }
     // One line of horizontal text cut from a picture; score: how sure the model is of its letters (0..1). Null when there is no reader.
-    public static string Line(Bitmap line,out double score){
-        score=0;
+    public static string Line(Bitmap line,out double score){double weakest;return Line(line,out score,out weakest);}
+    // weakest: the letter the model is least sure of. A wrong letter among ten right ones hardly shows in the score
+    public static string Line(Bitmap line,out double score,out double weakest){
+        score=0;weakest=0;
         lock(Gate){
             if(!Load())return null;
             var clock=Stopwatch.StartNew();int width=Math.Max(High,Math.Min(High*60,(int)Math.Round((double)High*line.Width/line.Height)));
@@ -62,13 +64,13 @@ public static class TextRead{
             try{all=Run(Session,data,width,out steps,out classes);}catch(Exception error){Note("reader run failed: "+error.Message);return null;}
             Used();
             // CTC: the likeliest class of each step, repeats once, class 0 is nothing; after the listed letters comes the space
-            var text=new StringBuilder();double sum=0;int n=0,last=0;
+            var text=new StringBuilder();double sum=0,low=1;int n=0,last=0;
             for(int s=0;s<steps;s++){
                 int best=0;float top=float.MinValue;for(int c=0;c<classes;c++){float v=all[s*classes+c];if(v>top){top=v;best=c;}}
-                if(best!=0&&best!=last){text.Append(best<=Letters.Length?Letters[best-1]:" ");sum+=top;n++;}
+                if(best!=0&&best!=last){text.Append(best<=Letters.Length?Letters[best-1]:" ");sum+=top;n++;low=Math.Min(low,top);}
                 last=best;
             }
-            score=n==0?0:sum/n;Note("read "+line.Width+"x"+line.Height+" letters="+n+" score="+score.ToString("0.00")+" ms="+clock.Elapsed.TotalMilliseconds.ToString("0.0"));
+            score=n==0?0:sum/n;weakest=n==0?0:low;Note("read "+line.Width+"x"+line.Height+" letters="+n+" score="+score.ToString("0.00")+" weakest="+weakest.ToString("0.00")+" ms="+clock.Elapsed.TotalMilliseconds.ToString("0.0"));
             return text.ToString();
         }
     }

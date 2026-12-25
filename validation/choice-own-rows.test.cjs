@@ -114,6 +114,26 @@ test('two options side by side without a box: no translation lies on the other o
  }finally{await browser.close();}
 });
 
+/* 2026-12-25 (cloud run) pale yellow translations on a cream wall could hardly be read. How bright the picture is under a translation picks its
+   ink; an option read with a doubtful letter shows no reading, its translation stays */
+test('a translation on a light ground is dark with a light rim, on a dark ground as before; a colour the user picked stays; no reading for a doubtful option',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async()=>{
+ const shades=Buffer.alloc(3600);for(let y=0;y<45;y++)for(let x=0;x<80;x++)shades[y*80+x]=y<24?225:40;/* light above, dark below */
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{
+  const page=await browser.newPage({viewport:{width:1280,height:720}});
+  await page.setContent('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>window.__sent=[];window.__prefs={};window.__megulitTranslateRequest=s=>__sent.push(JSON.parse(s));window.__megulitChinese={galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:1280,clientHeight:720}),galPreferences:()=>__prefs,rubyAnnotations:t=>[{start:0,end:1,reading:'+"'よみ'"+'}]};</script></body>');
+  for(const f of ['game-style','choice-overlay'])await page.addScriptTag({content:fs.readFileSync(path.join(__dirname,'..','web','reader','modules',f+'.js'),'utf8')});
+  const show=prefs=>page.evaluate(async([shades,prefs])=>{const b=window.__megulitChinese;window.__prefs=prefs;b.choiceOverlay.accept(null);
+   b.choiceOverlay.accept({sw:1280,sh:720,shades,items:[{text:'鏡の事',x0:400,y0:200,x1:640,y1:240,doubt:true},{text:'司の事',x0:400,y0:500,x1:640,y1:540}]});
+   const ask=__sent.filter(m=>m.type==='choiceTranslations').at(-1);b.deliverChoiceTranslations(ask.request,{rows:[{text:'想着镜'},{text:'想着司'}]});await new Promise(r=>setTimeout(r,100));
+   return [...document.querySelectorAll('.megulit-choice')].map(n=>{const cn=n.querySelector('.megulit-choice-cn'),c=getComputedStyle(cn);return {text:cn.textContent,ink:c.color.match(/[\d.]+/g).map(Number),rim:c.textShadow.match(/[\d.]+/g).map(Number).slice(0,3),readings:n.querySelectorAll('rt').length};});},[shades.toString('base64'),prefs]);
+  const light=v=>v[0]*.2126+v[1]*.7152+v[2]*.0722,[a,b]=await show({}),seen=JSON.stringify([a,b]);
+  assert.ok(light(a.ink)<90&&light(a.rim)>200,'dark ink, light rim '+seen);assert.ok(light(b.ink)>200&&light(b.rim)<40,'pale ink, dark rim '+seen);
+  assert.deepEqual([a.readings,b.readings,a.text],[0,1,'想着镜'],seen);
+  const [own]=await show({choiceCnColor:'#ffffff'});assert.deepEqual(own.ink.slice(0,3),[255,255,255]);
+ }finally{await browser.close();}
+});
+
 /* 2026-12-23 レイジングループ（人狼村之谜）, KEMCO's Unity component: five buttons, their text boxes and glyph cells as measured in a
    1600x900 window. The plugin only told the text's own box, so no translation had room and the readings stood on the characters.
    With the button told, every translation stands right under its option inside the button, and no reading touches the option. */
