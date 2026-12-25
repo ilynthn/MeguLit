@@ -173,6 +173,15 @@ test('题目没有底板、选项的底板是切角的、第一块正亮着：�
  const all=plates('480,134,300,30;480,187,252,30;480,253,252,30'),got=all.split(';').map(p=>p.split(',').map(Number)),want=[[210,173,1070,229],[210,239,1070,295]];
  assert.equal(got.length,2,all);got.forEach((p,i)=>p.forEach((v,k)=>assert.ok(Math.abs(v-want[i][k])<=8,all)));
  assert.equal(plates('480,187,252,30;480,253,252,30;480,400,252,30'),'none');
+ /* 2026-12-26 徒花異譚（徒花异谭）: 另一个选项是「…………」，只读得到题目和一个选项：那一块底板照样要找到 */
+ const one=plates('480,134,300,30;480,253,252,30').split(';');assert.equal(one.length,1,one.join(';'));one[0].split(',').forEach((v,k)=>assert.ok(Math.abs(v-want[1][k])<=8,one[0]));
+});
+
+test('题目和一个有底板的选项（另一个是读不出字的「…………」）：译文照样排在底板里',t=>{
+ const g=rig(t);g.say(1,'お誕生っすか？　お戻りっすか？');
+ const see=(items,plates)=>{g.hook.choiceBoxes({type:'hookChoiceBoxes',look:true,sw:1280,sh:720,items,plates,status:'found'});return g.hook.state.hookChoices;};
+ const plate=[377,187,902,248],asked=box('どうして戻ってきたのか',480,140);
+ assert.deepEqual(see([asked,TWO[0]],[plate])?.items.map(i=>i.row),[[377,140,902,170],plate]);
 });
 
 /* the models are not in the repository: MEGULIT_TEXT_MODELS is a folder with both, as tools/package-text-detect.ps1 fetches them */
@@ -185,6 +194,7 @@ test('没有 Windows 日文识别也读得出：两个画成图的选项一字�
  const json=lines=>JSON.parse(lines.filter(l=>/^[\[{]"?/.test(l)&&!/onnxruntime/.test(l)).at(-1)),at=f=>path.join(b.work,f);
  assert.deepEqual(json(b.run(exe,'--look-choices','0.74',at('line.png'),at('menu.png'))).map(i=>i.text),['このまま話を続ける','いいから話を飛ばす']);
  assert.deepEqual(json(b.run(exe,'--look-choices','1',at('line.png'),at('line.png'))),[]);
+ const quiet=json(b.run(exe,'--look-choices','0.74',at('line.png'),at('quiet.png')));assert.deepEqual(quiet.map(i=>i.text),['シロが戻ってきてよかった','クロが戻ってきてよかった'],'ロ 不认成汉字的口');
  const known=json(b.run(exe,'--choice-file',at('hit.png'),'屋上へ|体育館へ'));
  assert.deepEqual([known.items.map(i=>i.text),known.missed],[['屋上へ'],['体育館へ']]);
  assert.ok(Math.abs(known.items[0].x0-480)<15&&Math.abs(known.items[0].y0-200)<15,JSON.stringify(known.items));

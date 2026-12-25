@@ -63,7 +63,7 @@ class Reader{
   this.lastLine='';
   this.scriptPrefetch?.cancelLocal?.();
   if(this.namedPageVisible){this.namedPageVisible=false;this.syncDialogSurface();}
-  this.artTurns?.clear();this.artTurns=new Map();this.drawUi?.items?.clear();this.drawUi?.groups?.clear();this.drawUi=null;this.gameUiPreview=null;
+  this.engineOptions?.clear();this.artTurns?.clear();this.artTurns=new Map();this.drawUi?.items?.clear();this.drawUi?.groups?.clear();this.drawUi=null;this.gameUiPreview=null;
   this.emit('reader-event',{type:'artText',clear:true});this.emit('reader-event',{hookSource:null,hookChoices:null,receivedText:false});
  }
  uiLanguage(){try{return require('./store.cjs').publicPreferences(this.root)?.language||'zh';}catch{return 'zh';}}
@@ -225,7 +225,7 @@ class Reader{
   /* Issue 127: Alt+H and its hotkey registration reach the log, so a report shows whether the cover was really switched */if(message.type==='ready')this.logVisibility({type:'readerHotkeys',menu:message.hotkey,cover:message.coverHotkey,mode:message.modeHotkey});if(message.type==='cover'&&typeof message.coverEnabled==='boolean')this.logVisibility({type:'cover',enabled:message.coverEnabled});
   if(message.type==='ready'){this.sendDialogConfig(config);this.gal?.setGameAudio(config.ankiGameMedia!==false);}
   if(message.type==='gameClosed'||message.bound===false)this.immersion.bind('');else if(message.gameHwnd)this.immersion.bind(message.gameHwnd+'|'+message.gameProcessId+'|'+message.gameStarted);
-  /* 2026-11-13 (ATRI: the choice overlay was drawn in a reader window hidden as "scene changed"): while choices are on screen the reader stays shown */{const has=k=>Object.prototype.hasOwnProperty.call(message,k);if(has('hookChoices'))this.choicesFound=!!message.hookChoices;/* 2026-12-08 and while an engine has options placed on its canvas (core/hook-native.cjs glyphExtra) */if(has('hookPlacedChoices'))this.choicesPlaced=message.hookPlacedChoices===true;if(has('hookChoices')||has('hookPlacedChoices'))this.immersion.choices(this.choicesFound===true||this.choicesPlaced===true);}
+  /* 2026-11-13 (ATRI: the choice overlay was drawn in a reader window hidden as "scene changed"): while choices are on screen the reader stays shown */{const has=k=>Object.prototype.hasOwnProperty.call(message,k);if(has('hookChoices'))this.choicesFound=!!message.hookChoices;/* 2026-12-08 and while an engine has options placed on its canvas (core/hook-native.cjs glyphExtra) */if(has('hookPlacedChoices'))this.choicesPlaced=message.hookPlacedChoices===true;if(has('hookChoices')||has('hookPlacedChoices'))this.immersion.choices(Reader.prototype.choicesUp.call(this));}
   if(typeof message.hookSource==='string'&&message.hookSource.trim()&&message.hookActive===true&&message.processAttached===true&&!message.hookRecovering&&!message.recovering&&!['history','ocr'].includes(message.hookSourceOrigin)&&!['history','ocr'].includes(message.origin))try{this.componentRead=true;require('./seed-usage.cjs').note(this);}catch{}
   if(typeof message.hookSource==='string'&&message.hookSource&&!message.hookRecovering&&message.hookSourceOrigin!=='history')try{const target=this.cardinalTarget(),cardinalPair=require('../core/cardinal/tape.cjs').liveSource(message.hookSource,{target,sequence:message.hookSequence});if(!this.zeroLatencyEnabled(target))this.embedCached(message.hookSource);message={...message,cardinalPair};
    if(cardinalPair&&this.gameId){
@@ -551,7 +551,17 @@ class Reader{
    this.embedOrigins.set(key,origin);
   }this.embedCache.delete(key);this.embedCache.set(key,value);if(this.embedCache.size>800){const oldest=this.embedCache.keys().next().value;this.embedCache.delete(oldest);this.embedOrigins.delete(oldest);}return value;}
  /* 2026-11-12 art text (PageLocator art mode): the page gets the place and the translation; the game keeps drawing the line */
+ choicesUp(){return this.choicesFound===true||this.choicesPlaced===true||this.engineOptions?.size>0;}
+ /* 2026-12-26 (ファタモルガーナの館（海市蜃楼之馆）: the game puts its text window away for its options, and the reader was hidden with it: no translation
+    on them) options an engine reports as items of its picture are options on the screen like the others */
+ engineOption(message){
+  if(message.source!=='engine'||message.role!=='choice'||message.id==null)return;
+  const up=this.engineOptions||(this.engineOptions=new Set()),was=up.size>0;
+  if(message.visible===true)up.add(message.id);else up.delete(message.id);
+  if(was!==up.size>0)this.immersion?.choices(Reader.prototype.choicesUp.call(this),true);
+ }
  async artText(message){
+  Reader.prototype.engineOption.call(this,message);
   if(typeof message?.menuOpen==='boolean'){this.emit('reader-event',message);return;}
   /* 2026-12-06 (#1872) a video with a subtitle track is playing (core/movie-track.cjs): its lines come from the track; what the art scan reads on that picture is not drawn over it as well (a hide of an earlier item still goes through) */
   if(message?.source==='ocr'&&message.visible===true&&this.gal?.hooks?.movies?.active){this.artTurns?.delete(message.id);return;}

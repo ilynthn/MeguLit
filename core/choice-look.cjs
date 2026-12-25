@@ -82,7 +82,7 @@ function plates(h,m){
  const rows=items.map(i=>P.find(p=>(i.y0+i.y1)/2>p[1]&&(i.y0+i.y1)/2<p[3]&&i.x0>=p[0]&&i.x1<=p[2]));
  /* 2026-12-25 (徒花異譚（徒花异谭）): the question stands over the options without a plate and is read with them. It has the width of theirs; any other option without a plate, and none is told */
  const x0=Math.min(...P.map(p=>p[0])),x1=Math.max(...P.map(p=>p[2])),top=Math.min(...P.map(p=>p[1]));
- for(const [n,i] of items.entries())if(!rows[n]){if(P.length<2||i.y1>top||i.x0<x0||i.x1>x1||rows.filter(Boolean).length<items.length-1)return m;rows[n]=[x0,i.y0,x1,i.y1];}
+ for(const [n,i] of items.entries())if(!rows[n]){if(i.y1>top||i.x0<x0||i.x1>x1||rows.filter(Boolean).length<items.length-1)return m;rows[n]=[x0,i.y0,x1,i.y1];}
  return {...m,items:items.map((i,n)=>({...i,row:rows[n]}))};
 }
 module.exports={look,later,found,bottom,plates};

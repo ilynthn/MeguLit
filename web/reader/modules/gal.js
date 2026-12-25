@@ -484,7 +484,10 @@
          game's own places the rows cannot move, so a reading takes the room the game left between the two rows. The row above
          can belong to an earlier sentence of the page. draw.placedRubyFit: only for a game whose profile asks for it. */
       /* 2026-12-23: a page line stands on the game's rows too (island-page.js settle); there the readings always take that room */
-      if (fitted || !placed && sentence.closest('.megulit-island-rows')) {
+      /* 2026-12-26 (ファタモルガーナの館（海市蜃楼之馆）, 22 px text on 29 px rows, calibrated long before the key): without it the row the page tells
+         above this one is still there. A reading whose letters would stand in that row's gives way as well; any other stays where the player has it */
+      let gives=fitted||!placed&&!!sentence.closest('.megulit-island-rows');
+      if (gives || placed) {
         /* 2026-12-25 (cloud runs: 12.7 px readings on a sentence of one row, 6 px on the next one of two rows; one row without room made every
            reading of its sentence small, and a second half that came on the next row shrank the first half's): a reading has the size the player
            chose on every sentence. Only the words of a row without that much room above them give way, and they stay as wide as they can: they
@@ -504,7 +507,8 @@
         /* never the whole room (22 px text on 35 px rows: readings that filled it read as part of the row above): what is left free is mostly
            under the row above. A narrow gap leaves a pixel over the word */
         const free=above>=edge?Math.max(em*.06,Math.min(room*.2,room-6)):1;
-        if (Number.isFinite(low) && inkTop < low + free*.75) {
+        if(!gives&&row!=null&&row>=edge&&room>0&&inkTop<row)gives=true;
+        if (gives && Number.isFinite(low) && inkTop < low + free*.75) {
           const share=Math.max(0,Math.min(1,(room-free)/tall)),size=share<RUBY_FLAT?Math.max(Math.min(font,8),font*share/RUBY_FLAT):font;
           flat=Math.max(.5,Math.min(1,share*font/size));font=size;
           const left=Math.max(Math.min(em*.06,free),(room-tall*share)*(above>=edge?.25:.5));
@@ -518,13 +522,13 @@
       node.style.setProperty('--megulit-ruby-row-x',rowX+'px');
       node.style.setProperty('--megulit-ruby-lift',lift+'px');
       canvas.font=font+'px '+family;
-      items.push({node,reading,left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
+      items.push({node,gives,reading,left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
         top:glyph.top,height:glyph.height,scaleY,boxTop,lift,font,flat,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
         limitLeft,limitRight,priority:node.childElementCount});
     }
     // One reading size for the whole sentence (user: 一样大最好): the smallest that fits any of its rows. With draw.placedRubyFit it is the
     // player's size already, and a word without room gives way alone.
-    if(!fitted){const common=Math.min(...items.map(i=>i.font));for(const i of items){i.width*=common/i.font;i.font=common;}}
+    if(!fitted){const rest=items.filter(i=>!i.gives),common=Math.min(...rest.map(i=>i.font));for(const i of rest){i.width*=common/i.font;i.font=common;}}
     for(const i of items)if(i.flat<1)i.node.style.setProperty('--megulit-ruby-flat',String(i.flat));else i.node.style.removeProperty('--megulit-ruby-flat');
     /* 2026-12-25 (NScripter, 26 px text on y 16 of the picture: the upper half of its readings was cut off) nothing is shown over the game's
        picture: a reading that would pass its upper edge comes down to it, takes the room left over its own characters, and at 6 px stays

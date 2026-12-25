@@ -160,13 +160,14 @@ async function rubyOn(browser,fit,[cw,ch,em,step]=[20,20,20,28],{prev='いつも
   return {placed:document.body.classList.contains('megulit-placed'),bases:[...s.querySelectorAll('.megulit-ruby-base')].map(n=>({w:n.textContent,size:parseFloat(getComputedStyle(n,'::before').fontSize),high:parseFloat(getComputedStyle(n,'::before').fontSize)*(new DOMMatrix(getComputedStyle(n,'::before').transform)).d,top:n.getBoundingClientRect().top+parseFloat(getComputedStyle(n,'::before').top)}))};},[fit,cw,ch,em,step,prev,cur,name,ownRows]);
  await page.close();return out;
 }
-test('draw.placedRubyFit off keeps the player\'s reading size over the row above (main); on fits the readings between the rows',{skip:!chromium,timeout:60000},async()=>{
+test('readings fit between the rows; without draw.placedRubyFit only one that would stand in the row above gives way',{skip:!chromium,timeout:60000},async()=>{
  const browser=await launch();
  try{
   const off=await rubyOn(browser,false),on=await rubyOn(browser,true);
   assert.ok(off.placed&&on.placed,JSON.stringify({off,on}));assert.equal(off.bases.length,3);assert.equal(on.bases.length,3);
   /* the row above ends at 520, the line's glyphs start at 528 */
-  for(const r of off.bases){assert.equal(r.size,10,'off: rubyScale 0.5 of 20 px '+JSON.stringify(r));assert.ok(r.top<520,'off: printed over the row above '+JSON.stringify(r));}
+  for(const r of off.bases)assert.ok(r.top>=519&&r.size>=8,'off: not printed over the row above '+JSON.stringify(r));
+  const roomy=await rubyOn(browser,false,[20,20,20,60]);assert.equal(roomy.bases.length,3);for(const r of roomy.bases)assert.ok(r.size===10&&r.high===10,'off: with room the player\'s size '+JSON.stringify(r));
   for(const r of on.bases){assert.ok(r.high<10&&r.high>=5&&r.size>=8,'on: less high, not small '+JSON.stringify(r));assert.ok(r.top>=519,'on: between the rows '+JSON.stringify(r));}
   /* a page whose rows the GPU layer tells (hide.gpuPageAdds) does so in any game */
   const told=await rubyOn(browser,false,undefined,{ownRows:true});assert.deepEqual(told.bases,on.bases);
