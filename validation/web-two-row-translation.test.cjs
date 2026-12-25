@@ -50,8 +50,10 @@ async function show(browser,...scene){
    const row=document.querySelector('.megulit-hook-reader .megulit-cn-row'),cn=row.querySelector('.megulit-cn-output'),r=row.getBoundingClientRect(),range=document.createRange();
    const jp=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.width);
    range.selectNodeContents(cn);const tops=[...new Set([...range.getClientRects()].map(q=>Math.round(q.top)))].sort((p,q)=>p-q);
-   const line=parseFloat(getComputedStyle(cn).lineHeight);
-   return {shown:cn.textContent===zh,top:r.top,bottom:r.bottom,rows:Math.round(row.clientHeight/line),all:tops.length,scrolls:row.hasAttribute('data-scroll'),more:row.hasAttribute('data-more'),jpTop:Math.min(...jp.map(q=>q.top)),jpBottom:Math.max(...jp.map(q=>q.bottom))};
+   const line=parseFloat(getComputedStyle(cn).lineHeight),size=parseFloat(getComputedStyle(cn).fontSize);
+   /* the characters of the row that shows, whole ones only */
+   const seen=[...range.getClientRects()].filter(q=>q.width>1).map(q=>({left:q.left,right:q.right,top:(q.top+q.bottom)/2-size/2,bottom:(q.top+q.bottom)/2+size/2})).filter(q=>q.top>=r.top-1&&q.bottom<=r.bottom+1);
+   return {ink:{top:Math.min(...seen.map(q=>q.top)),bottom:Math.max(...seen.map(q=>q.bottom)),left:Math.min(...seen.map(q=>q.left)),rows:new Set(seen.map(q=>Math.round(q.top))).size},jpLeft:Math.min(...jp.map(q=>q.left)),shown:cn.textContent===zh,top:r.top,bottom:r.bottom,rows:Math.round(row.clientHeight/line),all:tops.length,scrolls:row.hasAttribute('data-scroll'),more:row.hasAttribute('data-more'),jpTop:Math.min(...jp.map(q=>q.top)),jpBottom:Math.max(...jp.map(q=>q.bottom))};
   },{text:ROWS.join('\n'),zh:ZH,...said});
   return out;
  }finally{await page.close();}
@@ -64,11 +66,13 @@ test('a two-row translation under a sentence of two rows',{skip:!chromium&&'play
   await scene('the box has room for both rows: both are shown under the Japanese',[550,705],(m,at)=>{
    assert.ok(m.top>=m.jpBottom-12&&m.rows===2&&!m.scrolls,at);});
   /* under the line first, with the whole rows that fit there; the wheel brings the rest (text-place.js clipAt) */
-  await scene('room for one row under it: it starts there, the wheel brings the other',[584,705],(m,at)=>{
-   assert.ok(m.top>=m.jpBottom-12&&m.rows===1&&m.scrolls&&m.more,at);});
+  const oneRow=(m,foot,at)=>{
+   assert.equal(m.ink.rows,1,'one whole row '+at);assert.ok(m.scrolls&&m.more,'the arrow says that there is more, the wheel brings it '+at);
+   assert.ok(m.ink.top>=m.jpBottom-2,'under the line, so off the line and the name over it '+at);assert.ok(m.ink.left<=m.jpLeft+4,'from the left edge of the line, not right of its last row '+at);
+   assert.ok(m.ink.bottom<=foot+1,'off what stands under it '+at);};
+  await scene('room for one row under it: it starts there, the wheel brings the other',[584,705],(m,at)=>oneRow(m,720-8,at));
   await scene('no whole row under it: over the line',[625,715],(m,at)=>{
    assert.ok(m.bottom<=m.jpTop&&m.rows===2&&!m.scrolls,at);});
-  await scene('a button the engine keeps under the message stays free',[550,705,684],(m,at)=>{
-   assert.ok(m.top>=m.jpBottom-12&&m.bottom<=684+12&&m.rows===1&&m.more,at);});
+  await scene('a button the engine keeps under the message stays free',[550,705,684],(m,at)=>oneRow(m,684,at));
  }finally{await browser.close();}
 });

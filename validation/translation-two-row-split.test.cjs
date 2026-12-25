@@ -2,8 +2,8 @@
 'use strict';
 /* 2026-12-25, TyranoScript (no calibration, the engine's rows of the page): two faults of text-place.js, in the real reader page
    (headless Edge, off screen) with the profile of a game nobody calibrated.
-   1. A line on two rows, room for one row of its translation under it: that one row (and the wheel) took the place before the
-      whole translation right of the last row, where there was room for all of it.
+   1. A line on two rows, room for one row of its translation under it: that whole row stands there, the wheel brings the rest; the
+      place right of the last row is not used, also where it would hold all of it.
    2. A line the game sends again as a new row of its page ([l]: the second half comes as a new line that repeats the first): the
       first half, already on the screen, went blank and was typed a second time; also when the game clears the row in between. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
@@ -38,7 +38,7 @@ const SHOWN='()=>{let n=0;for(const t of document.querySelectorAll(".megulit-hoo
 test('the translation of a line on two rows, and a line sent again with its second half',{skip:!chromium&&'playwright-core unavailable',timeout:180000},async t=>{
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
  try{
-  await t.test('room for one row under it, for all of it right of the last row: all of it, not one row and the wheel',async t=>{
+  await t.test('room for one row under it: one whole row there and the wheel, nothing right of the last row',async t=>{
    const page=await open(browser);try{
     const m=await page.evaluate(async({rows,zh,client,rects})=>{
      const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms)),text=rows.join('');
@@ -49,12 +49,16 @@ test('the translation of a line on two rows, and a line sent again with its seco
      const row=document.querySelector('.megulit-hook-reader .megulit-cn-row'),r=row.getBoundingClientRect();
      const jp=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.width);
      const chars=[...row.querySelectorAll('.megulit-translation-char')].map(n=>n.getBoundingClientRect());
-     return {scrolls:row.hasAttribute('data-scroll'),box:[r.left,r.top,r.right,r.bottom],
+     const cn=row.querySelector('.megulit-cn-output'),size=parseFloat(getComputedStyle(cn).fontSize),range=document.createRange();range.selectNodeContents(cn);
+     const seen=[...range.getClientRects()].filter(q=>q.width>1).map(q=>[q.left,(q.top+q.bottom)/2-size/2,q.right,(q.top+q.bottom)/2+size/2]).filter(q=>q[1]>=r.top-1&&q[3]<=r.bottom+1);
+     return {rows:new Set(seen.map(q=>Math.round(q[1]))).size,ink:[Math.min(...seen.map(q=>q[0])),Math.min(...seen.map(q=>q[1])),Math.max(...seen.map(q=>q[2])),Math.max(...seen.map(q=>q[3]))],
+      foot:Math.max(...jp.map(q=>q.bottom)),left:Math.min(...jp.map(q=>q.left)),more:row.hasAttribute('data-more'),scrolls:row.hasAttribute('data-scroll'),box:[r.left,r.top,r.right,r.bottom],
       covers:chars.some(c=>jp.some(q=>Math.min(c.right,q.right)-Math.max(c.left,q.left)>2&&Math.min(c.bottom,q.bottom)-Math.max(c.top,q.top)>2))};
     },{rows:TWO,zh:ZH,client:[SW,SH],rects:[...row(TWO[0],559.99),...row(TWO[1],600.99)]});
     const at=JSON.stringify(m);t.diagnostic(at);
-    assert.equal(m.scrolls,false,'all of it is shown, no wheel needed '+at);
-    assert.ok(m.box[0]>=0&&m.box[1]>=0&&m.box[2]<=SW&&m.box[3]<=SH,'inside the game '+at);
+    assert.equal(m.rows,1,'one whole row '+at);assert.ok(m.scrolls&&m.more,'the arrow says that there is more, the wheel brings it '+at);
+    assert.ok(m.ink[1]>=m.foot-2&&m.ink[0]<=m.left+4,'under the line, from its left edge '+at);
+    assert.ok(m.ink[0]>=0&&m.ink[2]<=SW&&m.ink[3]<=SH-8+1,'inside the game, off its lower edge '+at);
     assert.equal(m.covers,false,'on none of the Japanese '+at);
    }finally{await page.close();}
   });
