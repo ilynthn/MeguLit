@@ -77,7 +77,7 @@ public sealed class GameSceneProbe : IDisposable {
  public bool Hidden { get { return hidden; } }
  public bool BoxHidden { get { return hidden&&boxHidden; } }
 
- public void Reset(){ReferenceAspect=0;last=null;baseline=null;lastBox=null;baseBox=null;linePicture=lineBox=null;changed=returned=0;hidden=boxHidden=look=Page=Covered=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
+ public void Reset(){ReferenceAspect=0;last=null;baseline=null;lastBox=null;baseBox=null;linePicture=lineBox=null;changed=returned=0;hidden=boxHidden=look=Page=covered=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  // the game's next line, or nothing
  // The input that opens a page never brings the next line, so text the hook reads before the player's next click is the page drawing lines
  // again (a backlog's newest entry is the line itself): the comparison goes on.
@@ -89,11 +89,14 @@ public sealed class GameSceneProbe : IDisposable {
  DateTime lineAt;
  int fresh=2;
  public bool WantsPicture(DateTime now){return !hidden&&baseline==null&&fresh<FreshMs.Length&&(now-lineAt).TotalMilliseconds>=FreshMs[fresh];}
- // Whatever else hid the line (the engine names its backlog itself) shows it again: the page looked for has been and gone. The last
- // picture is of that page as well: the click that closed it was compared with the page, and the line back in its place was "another scene"
- // 1.5 s later (3days（三天）). The line gets pictures of its own again.
- public void Uncovered(){Uncovered(DateTime.UtcNow);}
- public void Uncovered(DateTime at){if(hidden)return;Settle();last=lastBox=lastView=null;lineAt=at;fresh=0;}
+ // Whatever else hid the line (the engine names its backlog itself) shows it again: the page looked for has been and gone.
+ public void Uncovered(){if(look&&!hidden)Settle();}
+ // The engine says that its text window is away: every picture until it is back is of what lies over the line, and nothing to compare the
+ // line's return with. (3days（三天）: the click that closed the backlog was compared with the backlog, and hid the line that came back.)
+ // Then the line gets pictures of its own again.
+ bool covered;
+ public void Cover(bool on){Cover(on,DateTime.UtcNow);}
+ public void Cover(bool on,DateTime at){if(covered==on)return;covered=on;if(on||hidden)return;Settle();last=lastBox=lastView=null;lineAt=at;fresh=0;}
  // the comparison is over, the line is still the same
  void Settle(){baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=look=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Input(){Input(DateTime.UtcNow);}
@@ -103,11 +106,8 @@ public sealed class GameSceneProbe : IDisposable {
   if(!hidden&&baseline==null)Step(image,DateTime.UtcNow);
  }
  public void Input(DateTime at){Input(at,false);}
- // Something else than this probe has hidden the line (the engine says that its text window is away): the picture now is the page over it,
- // and nothing to compare the line's return with (3days（三天）: the click that closed the backlog hid the line for good).
- public bool Covered;
  public void Input(DateTime at,bool page){
-  if(Covered&&!hidden)return;
+  if(covered&&!hidden)return;
   asked=page;
   if(page&&!hidden&&baseline!=null){look=true;inputAt=at;seen=0;return;}
   if(hidden||baseline!=null||last==null)return;
@@ -319,11 +319,11 @@ public sealed class GameSceneProbe : IDisposable {
     using(var g=Graphics.FromImage(dark))g.FillRectangle(Brushes.Gray,64,252,140,108);
     p.Line();run(day,170);p.Input(t,true);run(log2,170);p.Line();if(run(log2,500)!=false||!p.Page||run(day,600)!=true)return false;
     p.Line();run(day,170);p.Input(t,true);p.Input(t);p.Line();if(p.Looking)return false;
-    p.Line();run(day,170);p.Input(t,true);run(log2,170);p.Input(t,true);p.Uncovered(t);if(run(log2,700)==false||run(day,700)==false)return false;
+    p.Line();run(day,170);p.Input(t,true);run(log2,170);p.Input(t,true);p.Uncovered();if(run(log2,700)==false||run(day,700)==false)return false;
     // that page went away by a click: before the line was shown again, or just after
-    p.Full=true;p.Line();run(day,170);run(cg,170);p.Input(t);p.Uncovered(t);if(run(day,2600)==false)return false;
-    p.Line();run(day,170);p.Covered=true;run(cg,170);p.Input(t,true);if(run(day,700)==false)return false;p.Covered=false;
-    p.Line();run(cg,170);p.Uncovered(t);p.Input(t);if(run(day,2600)==false||p.last==null)return false;p.Full=false;
+    p.Full=true;p.Line();run(day,170);p.Input(t);p.Cover(true,t);run(cg,170);p.Cover(false,t);if(run(day,2600)==false)return false;
+    p.Line();run(day,170);p.Cover(true,t);run(cg,170);p.Input(t,true);if(run(day,700)==false)return false;p.Cover(false,t);
+    p.Line();p.Cover(true,t);run(cg,170);p.Cover(false,t);p.Input(t);if(run(day,2600)==false||p.last==null)return false;p.Full=false;
     p.Line();run(day,170);p.Input(t,true);if(run(dark,700)!=false||run(dark,2000)==true||run(day,600)!=true)return false;}
    // the picture before the page was the line before this one: another speaker's face and name on the text window. The page gone, the
    // line is back. And each line gets pictures of its own, so that this is rare.

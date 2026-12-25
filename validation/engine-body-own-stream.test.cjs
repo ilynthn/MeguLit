@@ -204,3 +204,16 @@ test('两层都不认引擎：先说出名字的那层接手，另一层说什�
 test('LiveMaker without a seed: a press on what is drawn over an option goes to the game',()=>{
  for(const ready of [false,true])assert.equal(Profiles.get(unseeded('livemaker',ready),'input.choicesToGame',false),true,'layout found: '+ready);
 });
+
+/* 3days（三天） 2026-12-25：回想一打开写了两个字体名，被当成一组选项，截图又开始跑；关回想那一下拿回想页去比，台词刚回来又被收掉 */
+test('引擎说台词窗口不在，场景检查就一直知道；回想页上像选项的字不算台词回来了', () => {
+  const {GalNative} = require('../core/gal-native.cjs'), {HookNative} = require('../core/hook-native.cjs');
+  const sent = [], gal = Object.assign(Object.create(GalNative.prototype), {send: m => sent.push(m), artScan() {}, onEvent() {}});
+  const h = gal.hooks = new HookNative({}, m => gal.visualEvent(m)); h.trace = () => {};
+  const last = () => sent.filter(m => m.type === 'visualActivity').at(-1);
+  const {receive} = require('../core/engine-body.cjs'); h.profile = {...h.profile, engine: 'gdi'};
+  receive(h, 'ToMe_DRAWRUN engine=gdi window=0'); assert.equal(last()?.covered, true);
+  gal.visualEvent({choiceGroup: true}); assert.equal(last().covered, true);
+  receive(h, 'ToMe_DRAWRUN engine=gdi window=1'); assert.equal(last().covered, undefined); assert.equal(last().paused, false);
+  clearTimeout(gal.artScanTimer);
+});
