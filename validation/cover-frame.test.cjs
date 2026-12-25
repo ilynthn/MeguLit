@@ -1184,11 +1184,11 @@ test('悬浮框 keys: the place is kept with the work, and anything that is not 
   assert.deepEqual(profile.pick({coverFramePlace:'115,504,1050,194,1280,720'},'embed'),{coverFramePlace:'115,504,1050,194,1280,720'});}
 });
 
-test('悬浮框 in exclusive full screen: the main window is told only while the frame is on, and says it once when the player is back',async()=>{
+test('悬浮框 in exclusive full screen: the main window is told what the player uses, and says it once when the player is back',async()=>{
  const {Reader}=require('../services/reader.cjs'),sent=[];
- const say=coverFrame=>Reader.prototype.event.call(Object.assign(Object.create(Reader.prototype),{root:path.join(__dirname,'no-such-root'),gal:{preferences:{coverFrame},state:{},hooks:{}},immersion:null,emit:(e,d)=>sent.push([coverFrame,e]),logVisibility(){},runtime:{config:()=>({}),emit(){}}}),{type:'coverExclusive',on:true});
+ const say=coverFrame=>Reader.prototype.event.call(Object.assign(Object.create(Reader.prototype),{root:path.join(__dirname,'no-such-root'),gal:{preferences:{coverFrame},state:{},hooks:{}},immersion:null,emit:(e,d)=>sent.push([coverFrame,e,d?.frame]),logVisibility(){},runtime:{config:()=>({}),emit(){}}}),{type:'coverExclusive',on:true});
  try{say(true);}catch{}try{say(false);}catch{}
- assert.deepEqual(sent.filter(([,e])=>e==='cover-exclusive'),[[true,'cover-exclusive']]);
+ assert.deepEqual(sent.filter(([,e])=>e==='cover-exclusive'),[[true,'cover-exclusive',true],[false,'cover-exclusive',false]]);
  const src=fs.readFileSync(path.join(ROOT,'web/cover-exclusive-notice.js'),'utf8').replace(/export /g,''),heard=[],waits=[],said=[];let focus=false;
  const doc={hasFocus:()=>focus},win={__TAURI_INTERNALS__:{transformCallback:f=>(heard.push(f),1)}};
  new Function('window','document','addEventListener','opts',src+';listenCoverExclusive(opts);')(win,doc,(_,f)=>waits.push(f),{invoke:async()=>{},toast:m=>said.push(m),locale:()=>'en'});

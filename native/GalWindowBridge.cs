@@ -599,15 +599,21 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     static double CoverScaleX=1,CoverScaleY=1;static int LayoutGameW,LayoutGameH;
     internal static System.Drawing.Rectangle CoverBoxOnClient(double x,double y,double width,double height,double sx,double sy){return System.Drawing.Rectangle.FromLTRB((int)Math.Round(x*sx),(int)Math.Round(y*sy),(int)Math.Round((x+width)*sx),(int)Math.Round((y+height)*sy));}
     /* 2026-12-23: a game in Direct3D exclusive full screen draws over every window, MeguLit's included, and nothing said so. Windows
-       knows (SHQueryUserNotificationState: 3); asked once a second while the game is in front and covers its screen, told on two
-       answers alike. Left as it is while the game is behind another program. Only a notice (cover-frame.js, the main window): the
-       way the text is shown and the game's mode stay the user's. */
+       knows; asked while the game is in front and covers its screen, told on two answers alike. Left as it is while the game is behind
+       another program.
+       2026-12-26 (穢翼のユースティア（秽翼的尤斯蒂娅）): the game's own text was hidden and nothing stood on screen. While this holds the reader's
+       window goes down and the game keeps its text (services/reader.cjs gameCovers), so there is never none and never two.
+       SHQueryUserNotificationState says 3 for any Direct3D window that covers its monitor, also when Windows composes it and the
+       reader is seen over it. Exclusive is only the game that owns the output: D3DKMTCheckExclusiveOwnership. */
     [DllImport("shell32.dll",EntryPoint="SHQueryUserNotificationState")]static extern int NotificationState(out int state);
+    [DllImport("gdi32.dll")]static extern byte D3DKMTCheckExclusiveOwnership();
+    static bool OutputOwned(){try{return D3DKMTCheckExclusiveOwnership()!=0;}catch{return false;}}
+    internal static bool ExclusiveNow(bool covers,int state,bool owned){return covers&&state==3&&owned;}
     static DateTime NextExclusive;static bool Exclusive;static int ExclusiveSeen;
     static void ExclusiveReset(){ExclusiveSeen=0;if(!Exclusive)return;Exclusive=false;Emit(new{type="coverExclusive",on=false});}
     static void ExclusiveTick(bool inFront){
-        if(!inFront||DateTime.UtcNow<NextExclusive)return;NextExclusive=DateTime.UtcNow.AddSeconds(1);
-        int state;bool now=FullscreenTarget()&&NotificationState(out state)==0&&state==3;
+        if(!inFront||DateTime.UtcNow<NextExclusive)return;NextExclusive=DateTime.UtcNow.AddMilliseconds(250);
+        int state=0;bool covers=FullscreenTarget(),now=covers&&NotificationState(out state)==0&&ExclusiveNow(covers,state,OutputOwned());
         if(!ExclusiveChange(now,Exclusive,ref ExclusiveSeen))return;
         Exclusive=now;Emit(new{type="coverExclusive",on=now});
     }
@@ -960,7 +966,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
        game (under the program now in front), the glass host hides; minimised or gone also hides the layer and its masks. */
     static void RestoreFullscreenLayer(bool returning){
         // Win32 can hide or minimise the overlay independently of our last placement.
-        if(!ReadingVisible(true,false,false,CoverEnabled,DialogVisible,MenuOpen))return;
+        if(!ReadingVisible(true,false,false,CoverEnabled&&!Exclusive,DialogVisible,MenuOpen))return;
         bool iconic=IsIconic(Overlay);
         if(!returning&&IsShown&&!iconic&&IsWindowVisible(Overlay))return;
         if(!FullscreenTarget())return;
@@ -1363,20 +1369,22 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         uint fgPid=0,gamePid=0;GetWindowThreadProcessId(GetForegroundWindow(),out fgPid);GetWindowThreadProcessId(Target,out gamePid);bool gameOwned=Layer.Front==ReaderLayerPolicy.Game;
         bool contextActive=gameOwned||Layer.Front==ReaderLayerPolicy.OwnLayer;
         if(gameOwned&&Layer.Float)RestoreFullscreenLayer(false);
-        bool visible=ReadingVisible(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled,DialogVisible||(PageLocate!=null&&PageLocate.PictureVisible),MenuOpen);
+        /* also while the reader is down: it is down because of this, and comes back when the game leaves exclusive full screen */
+        ExclusiveTick(contextActive&&fg==gameRoot);
+        bool visible=ReadingVisible(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled&&!Exclusive,DialogVisible||(PageLocate!=null&&PageLocate.PictureVisible),MenuOpen);
         if(!contextActive)MenuFocusPending=false;
         /* 2026-12-25 (cloud run: 35 to 70 ms of empty box with every line of the games that clear their page first): the window was put away
            between two lines and the new line, already on the page, waited for it to be put up again. While the host says the next line is
            being waited for (services/reader.cjs syncDialogSurface), the window stays where it is: the page draws nothing on it, its shape
            is the page's, and its empty rooms let the pointer through as under a line. */
-        if(!visible&&KeptBetweenLines(LoweredBetweenLines(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled,DialogVisible||(PageLocate!=null&&PageLocate.PictureVisible),MenuOpen),DialogWaiting,IsShown&&Captured&&IsWindowVisible(Overlay))){
+        if(!visible&&KeptBetweenLines(LoweredBetweenLines(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled&&!Exclusive,DialogVisible||(PageLocate!=null&&PageLocate.PictureVisible),MenuOpen),DialogWaiting,IsShown&&Captured&&IsWindowVisible(Overlay))){
             if(TextMask!=null)TextMask.Hide();
             Rect kept;if(GetClientRect(Overlay,out kept))ApplyRegion(kept.Right,kept.Bottom);KeepAboveGame(gameRoot,Layer.Float);
             Rect keptClient;Point keptOrigin=new Point();
             if(contextActive&&WaitMarker!=null&&WaitMarker.PresenceWanted&&GetClientRect(Target,out keptClient)&&ClientToScreen(Target,ref keptOrigin)){WaitMarker.ProbeOnly=true;WaitMarker.ScreenX=keptOrigin.X;WaitMarker.ScreenY=keptOrigin.Y;MarkerTick(keptClient.Right,keptClient.Bottom,true,0,0);}
             else if(WaitMarker!=null)WaitMarker.Hide();
             return;}
-        if(!visible){Surface(false,LoweredBetweenLines(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled,DialogVisible||(PageLocate!=null&&PageLocate.PictureVisible),MenuOpen));if(IsShown){EndReaderTyping();HideReason("menu="+MenuOpen+"/"+MenuRegionReady+" cover="+CoverEnabled+" dialog="+DialogVisible+" iconic="+IsIconic(Target)+" fg="+(fg==gameRoot?"game":fg==overlayRoot?"overlay":"other"));ShowWindow(Overlay,0);}IsShown=false;if(TextMask!=null)TextMask.Hide();
+        if(!visible){Surface(false,LoweredBetweenLines(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled&&!Exclusive,DialogVisible||(PageLocate!=null&&PageLocate.PictureVisible),MenuOpen));if(IsShown){EndReaderTyping();HideReason("menu="+MenuOpen+"/"+MenuRegionReady+" cover="+CoverEnabled+" dialog="+DialogVisible+" iconic="+IsIconic(Target)+" fg="+(fg==gameRoot?"game":fg==overlayRoot?"overlay":"other"));ShowWindow(Overlay,0);}IsShown=false;if(TextMask!=null)TextMask.Hide();
             // Hidden only because no dialogue was detected: keep looking for the wait marker, so its return brings the layer back.
             Rect probeClient;Point probeOrigin=new Point();
             if(contextActive&&WaitMarker!=null&&WaitMarker.PresenceWanted&&!DialogVisible&&CoverEnabled&&!IsIconic(Target)&&GetClientRect(Target,out probeClient)&&ClientToScreen(Target,ref probeOrigin)){WaitMarker.ProbeOnly=true;WaitMarker.ScreenX=probeOrigin.X;WaitMarker.ScreenY=probeOrigin.Y;MarkerTick(probeClient.Right,probeClient.Bottom,true,0,0);}
@@ -1389,7 +1397,6 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         Rect area=new Rect(origin.X,origin.Y,origin.X+client.Right,origin.Y+client.Bottom);Rect scaledArea;bool magpie=MagpieArea(GetAncestor(Target,2),area,out scaledArea);if(magpie)area=scaledArea;else{MagpieWindow=IntPtr.Zero;NativeMaskLayer.Scale(false,0,0,0,0,1,1,IntPtr.Zero);}
         Rect reader=Place(area,X,Y,W,H),box=reader;int layoutX=area.Left,layoutY=area.Top,layoutW=area.Right-area.Left,layoutH=area.Bottom-area.Top;
         if(layoutW>0&&layoutH>0){CoverScaleX=client.Right/(double)layoutW;CoverScaleY=client.Bottom/(double)layoutH;}
-        ExclusiveTick(contextActive&&fg==gameRoot);
         
         
         /* The window always covers the whole game client area. Opening the menu or a word card used to resize and move
@@ -1436,6 +1443,8 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             Emit(new{type="background-window-selftest",passed=failure=="",failure=failure});return failure==""?0:12;
         }
         if(args.Length>0&&args[0]=="--layer-policy-self-test"){string failure=ReaderLayerPolicy.SelfTest();
+            /* a borderless game Windows composes says 3 as well (state 3, nobody owns the output): the reader stays */
+            if(!ExclusiveNow(true,3,true)||ExclusiveNow(true,3,false)||ExclusiveNow(false,3,true)||ExclusiveNow(true,2,true))failure="exclusive full screen and a composed borderless game are not told apart";
             using(var current=Process.GetCurrentProcess()){
                 long ticks=current.StartTime.ToUniversalTime().Ticks;
                 TrackedGame=current;TrackedGameStarted=ticks;SurfaceReady=true;
