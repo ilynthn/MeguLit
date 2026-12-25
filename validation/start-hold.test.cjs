@@ -54,3 +54,12 @@ test('the wait is on for a game nobody calibrated only',()=>{
  assert.equal(Profiles.DEFAULTS.hide.startHold,false);
  assert.equal(Profiles.profileFor({engine:'nscripter'}).hide.startHold,true);
 });
+/* cloud runs: 2 of some 40 first starts were not held, and the log had no word of it. native/fontprobe/selftest/holdwatch.cpp has the rule */
+test('what the watch says of a game it could not read at once is in the launch log',async t=>{
+ const os=require('node:os'),root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-hold-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));fs.mkdirSync(path.join(root,'native'));
+ for(const bits of [32,64])for(const f of [`MeguLitLaunch${bits}.exe`,`MeguLitFont${bits}.dll`])fs.writeFileSync(path.join(root,'native',f),'');
+ const exe=path.join(root,'game.exe'),said=[],child=Object.assign(new EventEmitter(),{stdout:new EventEmitter(),kill(){}});fs.writeFileSync(exe,'');
+ await require('../core/start-hold.cjs').arm({root,exes:[exe],trace:(stage,x)=>said.push([stage,x]),spawn:()=>{setImmediate(()=>child.stdout.emit('data','ready\r\n'));return child;}});
+ child.stdout.emit('data','note 44 unread 5 for 31 ms\r\n44\r\n');
+ assert.deepEqual(said,[['start-hold-note',{note:'44 unread 5 for 31 ms'}],['start-hold',{pid:44,held:true}]]);
+});

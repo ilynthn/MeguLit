@@ -31,7 +31,7 @@ async function watch({root,bits,exes,trace,spawn}){
   const timer=setTimeout(resolve,READY_MS),done=()=>{clearTimeout(timer);resolve();};
   child.stdout?.on('data',data=>{
    const lines=(rest+data).split(/\r?\n/);rest=lines.pop();
-   for(const line of lines){const m=/^(\d+)( failed)?$/.exec(line);if(m)trace('start-hold',{pid:Number(m[1]),held:!m[2]});else if(line==='ready')done();}
+   for(const line of lines){const m=/^(\d+)( failed)?$/.exec(line);if(m)trace('start-hold',{pid:Number(m[1]),held:!m[2]});else if(line==='ready')done();else if(line.startsWith('note '))trace('start-hold-note',{note:line.slice(5,120)});}
   });
   child.once('error',error=>{running=false;trace('start-hold-failed',{error:error.code||'spawn'});done();});
   child.once('exit',()=>{running=false;done();});

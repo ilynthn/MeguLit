@@ -12,14 +12,16 @@
 // standing at its message already: see "Japanese Windows only" below for exit codes 4 and 5.
 //   MeguLitLaunch<bit>.exe --hold <dll> <seconds> <game exe>...
 // starts nothing: it waits for a new process of one of these programs, whoever starts it, and loads the DLL into it at once with the
-// event of StartHold.h, so the game waits at its first window for MeguLit. "ready" on stdout: the programs that already run are known.
+// event of StartHold.h, so the game waits at its first window for MeguLit. A copy older than this launcher is left alone. "ready" on
+// stdout: it watches.
 #include <windows.h>
 #include <stdio.h>
 #include <shellapi.h>
 #include <tlhelp32.h>
-#include <set>
+#include <map>
 #include <vector>
 #include <string>
+#include "HoldWatch.h"
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "user32.lib")
 // Same version tag as the DLL it loads (tools/native-stale.cjs checks every fontprobe output for it).
@@ -105,9 +107,9 @@ static bool IdOf(const wchar_t *file, FileId *id) {
  BY_HANDLE_FILE_INFORMATION i; const bool ok = GetFileInformationByHandle(f, &i) != FALSE; CloseHandle(f);
  if (ok) *id = {i.dwVolumeSerialNumber, i.nFileIndexHigh, i.nFileIndexLow}; return ok;
 }
-static std::vector<DWORD> Processes() {
- std::vector<DWORD> all; HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); if (s == INVALID_HANDLE_VALUE) return all;
- PROCESSENTRY32W e; e.dwSize = sizeof e; if (Process32FirstW(s, &e)) do all.push_back(e.th32ProcessID); while (Process32NextW(s, &e)); CloseHandle(s); return all;
+static std::vector<HoldWatch::Process> Processes() {
+ std::vector<HoldWatch::Process> all; HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); if (s == INVALID_HANDLE_VALUE) return all;
+ PROCESSENTRY32W e; e.dwSize = sizeof e; if (Process32FirstW(s, &e)) do all.push_back({e.th32ProcessID, e.th32ParentProcessID, e.szExeFile}); while (Process32NextW(s, &e)); CloseHandle(s); return all;
 }
 // user32 is in the process: its own start brought the program's DLLs in. A process still being made (a locale helper keeps it suspended
 // and prepares it) has no list of DLLs yet, and is left alone until it runs by itself
@@ -123,22 +125,34 @@ static bool LoadInto(HANDLE game, const std::wstring &dll) {
  if (done || !t) VirtualFreeEx(game, remote, 0, MEM_RELEASE); return loaded != 0;
 }
 // argv: dll, seconds, programs. Every new process of them, until the time is over or MeguLit ends this one: a program that only starts the
-// game (or itself again) comes before the game's own process. One line on stdout a process: "<pid>" the DLL is in, "<pid> failed"
+// game (or itself again) comes before the game's own process. One line on stdout a process: "<pid>" the DLL is in, "<pid> failed".
+// "note <pid> ...": its program could not be read at once (the first error, how long it took)
+static ULONGLONG Created(HANDLE process) { FILETIME made{}, x, y, z; return GetProcessTimes(process, &made, &x, &y, &z) ? (ULONGLONG)made.dwHighDateTime << 32 | made.dwLowDateTime : 0; }
 struct Starting { DWORD pid; HANDLE game, go; };
 static int Hold(int argc, wchar_t **argv) {
  wchar_t dll[MAX_PATH]; if (!GetFullPathNameW(argv[0], MAX_PATH, dll, NULL)) return 2;
  std::vector<FileId> programs; for (int i = 2; i < argc; i++) { FileId id; if (IdOf(argv[i], &id)) programs.push_back(id); }
- std::set<DWORD> known; for (DWORD pid : Processes()) known.insert(pid);
+ HoldWatch::Watch watch; const ULONGLONG self = Created(GetCurrentProcess());
+ struct Late { DWORD error; ULONGLONG since; }; std::map<DWORD, Late> late;
+ // 2026-12-25: a copy that already ran is told by its age. The list made here had the game itself in it when this launcher was slow to start
+ auto read = [&](DWORD pid) {
+  HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); DWORD error = p ? 0 : GetLastError(); HoldWatch::Is is = HoldWatch::Is::Unread;
+  if (p) {
+   wchar_t image[1024]; DWORD n = 1024; FileId id;
+   if (!QueryFullProcessImageNameW(p, 0, image, &n) || !IdOf(image, &id)) error = GetLastError();
+   else { bool ours = false; for (const FileId &one : programs) ours |= one == id; is = ours && Created(p) >= self ? HoldWatch::Is::Ours : HoldWatch::Is::Other; }
+   CloseHandle(p);
+  }
+  if (is == HoldWatch::Is::Unread) late.insert({pid, {error, GetTickCount64()}});
+  else { const auto was = late.find(pid); if (was != late.end()) { if (is == HoldWatch::Is::Ours) { printf("note %lu unread %lu for %llu ms\n", pid, was->second.error, GetTickCount64() - was->second.since); fflush(stdout); } late.erase(was); } }
+  return is;
+ };
  printf("ready\n"); fflush(stdout); if (programs.empty()) return 1;
  std::vector<Starting> starting; bool held = false;
  const ULONGLONG from = GetTickCount64(), until = from + 1000ull * wcstoul(argv[1], NULL, 10);
  for (; GetTickCount64() < until; Sleep(starting.empty() ? GetTickCount64() - from < 5000 ? 4 : 15 : 2)) {
-  for (DWORD pid : Processes()) {
-   if (!known.insert(pid).second) continue;
-   HANDLE game = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!game) continue;
-   wchar_t image[1024]; DWORD n = 1024; FileId id; bool ours = QueryFullProcessImageNameW(game, 0, image, &n) && IdOf(image, &id); if (ours) { ours = false; for (const FileId &p : programs) ours |= p == id; }
-   CloseHandle(game); if (!ours) continue;
-   game = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ | SYNCHRONIZE, FALSE, pid);
+  for (DWORD pid : watch.look(Processes(), read)) {
+   HANDLE game = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ | SYNCHRONIZE, FALSE, pid);
    BOOL wowGame = FALSE, wowSelf = FALSE; if (game) { IsWow64Process(game, &wowGame); IsWow64Process(GetCurrentProcess(), &wowSelf); }
    if (!game || wowGame != wowSelf) { if (game) CloseHandle(game); printf("%lu failed\n", pid); fflush(stdout); continue; }
    wchar_t name[48]; swprintf_s(name, L"MeguLitHold-%lu", pid); starting.push_back({pid, game, CreateEventW(NULL, TRUE, FALSE, name)}); // the DLL opens it while it loads
