@@ -400,8 +400,8 @@ function standsUp(tokens, i) {
   return false;
 }
 
-/* Verbs written alike whose reading SudachiDict always gives the same way; the words of the clause tell which one it is, and where they do not
-   the usual reading stays (抱く だく, 弾く ひく, 摘む つむ).
+/* Words written alike whose reading SudachiDict always gives the same way; the words around them tell which one it is, those of the clause for most, of the
+   whole sentence for some, and where they do not the usual reading stays (抱く だく, 弾く ひく, 摘む つむ).
    抱く: だく holds a person or a thing (胸に抱く, 抱いてもらう); いだく a feeling or a thought (疑問を抱く, 抱いてる気持ち, 感情すら抱かない).
    弾く: ひく plays an instrument; はじく flicks or throws off (指で軽く弾く, 後ろに弾かれる, 雨を弾く).
    瞬く: またたく for a star or a light; 目を瞬かせる stays しばたたかせる.
@@ -417,6 +417,8 @@ const EYE = /(?:[目瞳眼瞼眸]|まぶた|睫毛|まつ毛|まつげ)$/;
 const QUOTED = /^[”’〟）)」』]$/;
 const STOP = /^[。！？!?「」『』…―]/;
 const is = (token, ...kinds) => kinds.includes(token?.grammar?.[0]);
+/* what follows i in its sentence */
+const restOf = (tokens, i) => tokens.slice(i + 1, tokens.findIndex((t, k) => k > i && STOP.test(surf(t))) + 1 || undefined).map(surf).join('');
 /* the words of the clause before i, nearest first: 彼女を見て、疑問も抱かない starts at 疑問 */
 function clauseBefore(tokens, i) {
   const words = [];
@@ -551,6 +553,104 @@ const SAID_OUT = { from: 'は', to: 'つ', when: (tokens, i) => {
   return /^(?:た|てる)$/.test(surf(tokens[j - 1])) && !object && /^(?:嘘|ウソ|うそ|溜め?息|ため息)$/.test(surf(tokens[j])) && !/^(?:みたい|よう)$/.test(surf(tokens[j + 1])) && surf(tokens[j + 2]) !== 'よう'; // 俺が吐いた嘘
 } };
 const HOLD = { from: 'いだ', to: 'だ', when: (tokens, i) => !holdsFeeling(tokens, i) };
+/* when it is so, passed over on the way to what it is said of; 前 and 一人分 are what is free themselves (電車、前空いてる) */
+const WHEN = /^(?:今|今日|昨日|最近|さっき|今朝|朝|早朝|昼|昼間|夜|深夜|平日|休日|いつも|本当)$/;
+/* where the noun is that an adjective or an intransitive verb at i is said of: お腹はまだ空いてない, お腹…空いた, このカレー、辛い, 席 in 電車で席が空く.
+   -1 where a verb, the end of a sentence or another particle comes first (料理に辛い) */
+function saidOf(tokens, i) {
+  let particle = '';
+  for (let k = i - 1; k >= 0; k--) {
+    const t = tokens[k], s = surf(t);
+    if (/^[…―]/.test(s)) continue;
+    if (STOP.test(s) || is(t, '動詞', '助動詞', '形容詞', '接続詞') && !/^すっ?ごく$/.test(s)) return -1;
+    if (is(t, '助詞')) { particle = s; continue; }
+    if (WHEN.test(s) || particle === 'まで' && /^(?:そこ|ここ|限界)$/.test(s)) { particle = ''; continue; } // 今日は, 本当に, そこまで, 限界まで
+    if (is(t, '名詞', '接尾辞', '代名詞')) return /^(?:が|は|も|って|なんか|なんて|)$/.test(particle) ? k : -1;
+  }
+  return -1;
+}
+/* what the sentence says before the noun at k, but for the お of お茶 and the 坦々 of 坦々麺 */
+const opening = (tokens, k) => tokens.slice(tokens.slice(0, k).findLastIndex(t => STOP.test(surf(t))) + 1, k).map(surf).join('').replace(/(?:お|坦々)$/, '');
+/* only particles, marks, words of degree and 今日も stand between a and i: カレーは本当に辛い, not カレーは毎日は辛い; of このカレー (more) also 全然 and なかなか, not かえって */
+const DEGREE = /^(?:すっ?ごく|とても|かなり|ちょっと|少し|本当|めちゃくちゃ|めっちゃ|結構|けっこう|やっぱり)$/, MORE = /^(?:全然|あんまり|あまり|割と|わりと|なかなか|相当|超|めちゃ|めちゃめちゃ|まあまあ|もっと|やはり|案外|とにかく)$/;
+const close = (tokens, a, i, more) => tokens.slice(a + 1, i).every((t, k, all) => is(t, '助詞', '補助記号') || DEGREE.test(surf(t)) || more && MORE.test(surf(t)) || surf(t) === '今日' && surf(all[k + 1]) === 'も');
+/* the line says nothing before k; nothing after i but the ending: 辛いよ, 辛いわけだ */
+const opens = (tokens, k) => tokens.slice(0, k).every(t => is(t, '補助記号', '接頭辞', '空白'));
+const closes = (tokens, i) => tokens.slice(i + 1).every(t => is(t, '助詞', '助動詞', '補助記号', '空白') || /^(?:はず|わけ)$/.test(surf(t)));
+/* the noun right after an adjective or a verb in た or ている, and the word after it: 辛いカレー, 空いてる電車. Not one of the next clause:
+   仕事が辛くてカレーも食べられない, 空いたら電車で行く */
+function nounAfter(tokens, i) {
+  let k = i + 1;
+  if (surf(tokens[k]) === 'て' && tokens[k + 1]?.base_form === 'いる') k += 2;
+  else if (tokens[k]?.base_form === 'てる') k++;
+  if (surf(tokens[k]) === 'た') k++;
+  if (surf(tokens[k]) === 'お') k++;
+  let noun = '';
+  while (is(tokens[k], '名詞', '接尾辞')) noun += surf(tokens[k++]);
+  return [noun, surf(tokens[k])];
+}
+/* 空く: すく of a stomach and of what fewer people are in (お腹も空いた, 電車は空いていた); あく of a hole, a seat, a hand, an hour, and of what is cut
+   open. 店が空いている may be either. */
+const STOMACH = /^(?:お?腹|小腹|おなか|ハラ|はら)$/, CROWDED = /^(?:電車|地下鉄|車内|道路)$/, GAPING = /^(?:[ぱぽざ]っ[くか]り|ばっくり)$/;
+const BARE = /服|衣[装裳]|ドレス|ワンピース|シャツ|コスチューム|水着|下着|デザイン|タイプ|格好|露出|へそ|胸元|背中/, WOUND = /血|傷|包帯|刺|撃|斬|裂|貫|穴|内臓/;
+function emptied(tokens, i) {
+  const [noun, then] = nounAfter(tokens, i), at = saidOf(tokens, i), of = surf(tokens[at]), before = clauseBefore(tokens, i);
+  if (before.some(t => GAPING.test(surf(t)))) return false;
+  const said = tokens.slice(0, i).map(surf).join('') + restOf(tokens, i), end = tokens[i + 2];
+  const over = surf(tokens[i + 1]) === 'た' && (!end || STOP.test(surf(end)) || is(end, '助動詞') || /^(?:接続|終)助詞$/.test(end.grammar?.[1]) || surf(end) === 'ん'); // 背中、流してあげる。お腹も空いたでしょ？
+  const stomach = s => STOMACH.test(s) && (over || !BARE.test(said)); // not この衣装……お腹も空いてるし, お腹も空いた大胆なドレス
+  if (at >= 0 && STOMACH.test(of)) return stomach(of);
+  if (!noun) return CROWDED.test(of);
+  // 空いた腹を満たす, 空いてる電車に乗る; not 大きく空いた腹, 席が空いている電車, 空いている電車の席
+  return then !== 'の' && (stomach(noun) && !WOUND.test(said) ? !tokens[i - 1] || is(tokens[i - 1], '補助記号') : CROWDED.test(noun) && !before.some(t => is(t, '名詞', '代名詞', '形容詞')));
+}
+/* 捲る: まくる rolls up a sleeve, めくる turns a page; a skirt or a blanket may be either */
+const ROLLED = /^(?:袖|袖口|腕)$/, TURNED = /^(?:ページ|頁|本|資料|書類|カレンダー|手帳|ノート|アルバム|カード|トランプ|教科書|雑誌|日記)$/;
+/* 潜る: くぐる goes through or under (門を潜る); もぐる goes into (布団に潜る, 海を潜る, 瀬戸を潜る) */
+const GATE = /(?:(?<!鳴)門|暖簾|のれん|鳥居|トンネル|アーチ|ゲート|扉|ドア|(?<![井瀬])戸|玄関|入り?口|戸口|改札|死線|修羅場)$/;
+const THROUGH = { from: 'もぐ', to: 'くぐ', when: (tokens, i) => {
+  const before = clauseBefore(tokens, i), object = objectOf(before);
+  // 門を背に海へ深く潜る goes into the sea; 門を一緒に潜る goes through it
+  if (before.slice(0, before.findIndex(t => surf(t) === 'を')).some((t, k) => is(t, '助詞') && /^[にへ]$/.test(surf(t)) && !/^(?:一緒|一気|同時|先|真っ先|順番|最[初後])$/.test(surf(before[k + 1])))) return false;
+  if (/海|湖|水[中底]|沈没/.test(before.map(surf).join(''))) return false; // 沈没船の扉を潜る
+  return GATE.test(object) || before.map(surf).join(' ').startsWith('を 網 の 法');
+} };
+/* このカレー, うちのカレー: one that is there to be eaten or drunk */
+const THIS = /^(?:[こそあ]の(?:店の)?|うちの|ここの)$/;
+/* 温い: ぬるい is what should be hot or cold and is neither (スープが温い, 温いビール, お茶が温くなった, お湯が温くて風邪を引く); ぬくい is warm (温い布団). 温いお茶 may be
+   either, and so may a soup of which more is said (スープが温くて、冷えた体に染みた) but that it is not good (SPOILT), a bath that warmed up, and スープが温かった, often written
+   for 温かかった. */
+const COLD = /(?:ビール|ジュース|コーラ)$/, DRINK = /(?:コーヒー|珈琲|茶|スープ|味噌汁|みそ汁|牛乳|ミルク|ココア)$/, BATH = /(?:湯|風呂|シャワー)$/;
+const SPOILT = /まず[いくかそ]|不味|れ直|沸かし直|温め直|追い[焚炊だ]|風邪を?[引ひ]|^て、?寒い(?:[よね。]|$)/, WARMS = /ほっと|落ち着|生き返|美味|染み|冷え|かじかん|寒/;
+function lukewarm(tokens, i) {
+  const [noun] = nounAfter(tokens, i), at = saidOf(tokens, i), of = surf(tokens[at]), said = opening(tokens, at);
+  if (COLD.test(noun || of)) return true;
+  if (noun || !DRINK.test(of) && !BATH.test(of) || surf(tokens[i]) === '温かっ' || said && !THIS.test(said)) return false;
+  return DRINK.test(of) && /^な[るい]$/.test(tokens[i + 1]?.base_form) && surf(tokens[i + 2]) !== 'まで' || SPOILT.test(tokens.slice(i + 1).map(surf).join('')) || (said || opens(tokens, at)) && closes(tokens, i) && !WARMS.test(tokens.slice(0, at).map(surf).join('')); // not 寒いね。このお茶、温いよ
+}
+/* 辛い: からい is a taste (カレーが辛い, 辛い料理, 辛いものを食べる), つらい anything hard to bear. 料理が辛い may be either, and so may a curry of which anything
+   more is said, which can be hard to eat: もうカレーは辛い, 寝不足でカレーが辛い, カレーは辛いよ、お腹いっぱいで. */
+const HOT = /(?:カレー|キムチ|(?:麻婆|マーボー)豆腐|トウガラシ|とうがらし|七味|わさび|ワサビ|山葵|からし|辛子|マスタード|タバスコ|チゲ|豆板醤|コチュジャン|ハバネロ|胡椒|コショウ|ラー油|スパイス|香辛料|ペペロンチーノ|明太子|^味|味付け|スープ|^ソース|^タレ|^ルー|味噌汁|みそ汁|漬物|せんべい|煎餅)$/;
+const NOODLES = /(?:ラーメン|うどん|麺|炒飯|チャーハン|パスタ)$/, COOKED = /(?:料理|食べ物|弁当|(?<!真)鍋|おかず|つまみ|菓子|スナック)$/, food = s => HOT.test(s) || NOODLES.test(s) || COOKED.test(s);
+const BURNS = /^.{0,6}(?:水(?!曜|分|だけ|しか)|牛乳|汗(?!だく)|(?:舌|口の中)(?!.{0,4}(?:切|噛|怪我|傷))|ひり|ヒリ)/; // 辛くて汗が出る, 辛かったら牛乳を飲む, 辛い！　水！
+function tastes(tokens, i) {
+  const next = tokens[i + 1], [noun, then] = nounAfter(tokens, i), depth = surf(next) === 'さ', rest = restOf(tokens, i), after = tokens.slice(i + 1).map(surf).join('');
+  if (depth && (/^(?:控え|抑え)/.test(surf(tokens[i + 2])) || surf(tokens[i + 2]) === 'の' && surf(tokens[i + 3]) !== '味' && food(nounAfter(tokens, i + 2)[0]))) return true; // 辛さ控えめ, この辛さの弁当
+  if (food(noun) && then !== 'の' || HOT.test(noun) && !/の修[業行]/.test(rest)) return true; // not 辛い料理の修業
+  const before = clauseBefore(tokens, i);
+  if (/^(?:する|作る)$/.test(next?.base_form) && food(objectOf(before))) return true; // カレーを辛くする
+  if (/^のを?食(?:べ(?!物|もの|ること)|[うっ]|いた)(?!.*(?:忘れ|紛ら|誤魔化|ごまか|癒|過ご|乗り[切越]))/.test(rest) && !before.some(t => is(t, '助詞') && /^[がで]$/.test(surf(t)))) return true; // 辛いの食べたい, not 辛いのを食べて忘れる
+  const at = depth ? surf(tokens[i - 1]) === 'の' ? i - 2 : -1 : saidOf(tokens, i), of = surf(tokens[at]), said = opening(tokens, at);
+  if (depth) return THIS.test(said) ? food(of) : !said && (HOT.test(of) || NOODLES.test(of)); // カレーの辛さ, not 連日のカレーの辛さ
+  if (/^(?:|はず|わけ)$/.test(noun)) { // not カレーは辛い思い出だ
+    if (!close(tokens, at, i, THIS.test(said))) return false;
+    // not このカレーは辛いな、今の胃には and もう満腹だ。このラーメンは辛い
+    if (THIS.test(said)) return food(of) && !/^[^、…。！？!?]*[、…]+(?![、…。！？!?」』]|$|.{0,6}(?:美味|おいし|うま|旨|水))/.test(after) && !/腹|胃|酔い|病み上がり/.test(tokens.map(surf).join('')) && !/食べられな/.test((COOKED.test(of) ? tokens : tokens.slice(0, i)).map(surf).join(''));
+    return (HOT.test(of) || NOODLES.test(of) && surf(tokens[at + 1]) === 'が') && opens(tokens, at) && (closes(tokens, i) || BURNS.test(after));
+  }
+  if (/^(?:方|ほう|店)$/.test(noun)) return HOT.test(of) || NOODLES.test(of);
+  return /^(?:もの|物|モノ)(?:[をがはも]|とか|でも|って|ばかり|ばっかり)?(?:あまり|あんまり|結構|けっこう|割と|わりと|大|そんなに|よく|全然)?(?:食[べうっい]|好き|嫌い|好物|苦手|欲し|平気)/.test(rest);
+}
 const VERBS = {
   '間近い': { from: 'まじか', to: 'まぢか', when: () => true },
   '抱く': HOLD, '抱ける': HOLD,
@@ -562,6 +662,12 @@ const VERBS = {
     if (thrown && (before.some((t, k) => surf(t) === 'に' && is(before[k + 1], '名詞', '接尾辞') && !isPerson(before[k + 1]) && !/^(?:先|次|久しぶり|ため|時|最初|最後|ふう|風)$/.test(surf(before[k + 1]))) || tokens.slice(i + 2, i + 4).some(t => surf(t) === 'よう'))) return true;
     return byFinger(before, /^(?:指先?|デコピン)$/) && (thrown || before.some(t => FLICK.test(surf(t))));
   } },
+  '空く': { from: 'あ', to: 'す', when: emptied },
+  '空い': [{ from: 'むなしい', to: 'すい', when: emptied }, { from: 'むなしい', to: 'あい', when: () => true }], // 空いたって, which SudachiDict takes for 空しい
+  '捲る': [{ from: 'めく', to: 'まく', when: (tokens, i) => { const before = clauseBefore(tokens, i); return ROLLED.test(objectOf(before)) || /を 裾 の (?:ズボン|袴|着物)/.test(before.map(surf).join(' ')); } }, { from: 'まく', to: 'めく', when: (tokens, i) => TURNED.test(objectOf(clauseBefore(tokens, i))) }],
+  '潜る': THROUGH, '潜れる': THROUGH,
+  '温い': { from: 'ぬく', to: 'ぬる', when: lukewarm },
+  '辛い': { from: 'つら', to: 'から', when: tastes },
   '瞬く': { from: 'しばたた', to: 'またた', when: (tokens, i) => !clauseBefore(tokens, i).some((t, k, before) => k && EYE.test(surf(t)) && ['を', 'も'].includes(surf(before[k - 1]))) },
   '止める': { from: 'と', to: 'や', when: givesUp },
   '摘む': { from: 'つ', to: 'つま', when: (tokens, i) => {
@@ -613,12 +719,10 @@ function contextReadings(tokens) {
       out[i] = { ...out[i], base_form: '立ち上がる', normalized: '立ち上がる' };
       continue;
     }
-    const verb = Object.hasOwn(VERBS, token.base_form) && token.surface[0] === token.base_form[0] ? VERBS[token.base_form] : null;
-    if (verb) {
-      const said = kanaOf(token.reading);
-      // つま of 摘ま｜れる is つむ, not yet つまむ
-      if (said.startsWith(verb.from) && !(said.startsWith(verb.to) && said !== verb.to) && verb.when(out, i)) set(i, verb.to + said.slice(verb.from.length));
-    }
+    const verbs = Object.hasOwn(VERBS, token.base_form) && token.surface[0] === token.base_form[0] ? [VERBS[token.base_form]].flat() : [];
+    // つま of 摘ま｜れる is つむ, not yet つまむ
+    const said = kanaOf(token.reading), verb = verbs.find(v => said.startsWith(v.from) && !(said.startsWith(v.to) && said !== v.to) && v.when(out, i));
+    if (verb) set(i, verb.to + said.slice(verb.from.length));
     const rule = RULES.find(r => r.surface === token.surface && kanaOf(token.reading) === r.from);
     if (!rule) continue;
     const prev = out[i - 1], next = out[i + 1], after = out[i + 2];
