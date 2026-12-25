@@ -184,18 +184,21 @@ test('the stream picked again after the line says nothing about it: a reader pag
  assert.equal(g.h.state.receivedText,false);
 });
 
-/* 2026-12-24 (live): the reader's page takes seconds to load after learning is switched on, and the box stood empty until it had */
-test('the original stays until the reader page stands, then it is hidden; a seeded game is not held up',async t=>{
+/* 2026-12-24 (live): the reader's page takes seconds to load after learning is switched on, and the box stood empty until it had.
+   2026-12-26: a seeded game too (its page never came up on a first start, and its text was gone); a page that loads again gives it back */
+test('the original stays until the reader page stands, then it is hidden, in a seeded game as well; a page that loads again gives it back',async t=>{
  const {Runtime}=require('../services/runtime.cjs');
- for(const [profile,held] of [[bare,true],[seededFor('artemis'),false]]){
-  const g=await game(t,profile),h=g.h,runtime={readerReady:false,libraryOnly:()=>false,emit(){},readerStatus:()=>({}),healthLog:()=>'',reader:{gal:{hooks:h}}};
+ for(const [profile,bareGame] of [[bare,true],[seededFor('artemis'),false]]){
+  const g=await game(t,profile),h=g.h,runtime={readerReady:false,libraryOnly:()=>false,emit(){},readerStatus:()=>({}),healthLog:()=>'',watchPage(){},reader:{gal:{hooks:h}}};
   h.readerPageReady=()=>runtime.readerReady===true;
   const state={...h.state,bound:true,coverEnabled:true,gameProcessId:process.pid,gameStarted:'1234567890123',gameHwnd:'1',processName:'game'};
-  h.layoutLearn=null;if(held)h.layoutFound('artemis');
+  h.layoutLearn=null;if(bareGame)h.layoutFound('artemis');
   h.configure({hookAutoStart:true,bindEnabled:true,hookHide:true,hookProfile:'embed'},state);
-  assert.equal(h.enabled,!held);
+  assert.equal(h.enabled,false,'nobody draws the line yet');
   await Runtime.prototype.readerHealth.call(runtime,{phase:'ready'}).catch(()=>{});
   assert.equal(h.enabled,true);
+  await Runtime.prototype.readerHealth.call(runtime,{phase:'loading:gal'}).catch(()=>{});
+  assert.equal(h.enabled,false,'the page loads again: the game draws its own line');
  }
 });
 

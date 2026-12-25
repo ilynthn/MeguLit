@@ -13,7 +13,11 @@ import {NOTICE as coverExclusiveNotice} from '../cover-exclusive-notice.js';
 const internal=window.__TAURI_INTERNALS__,native=internal.invoke.bind(internal),api=(action,params={})=>native('service',{request:{action,...params}});
 window.__megulitPickExecutable=()=>native('pick_executable');
 const status=document.querySelector('#reader-status');let phase='bootstrap',loaded=false,uiState={};const queued=[];
-const health=(stage,error='')=>api('reader_health',{phase:stage,error:String(error)}).catch(()=>{});
+/* What the page says about itself is a note, never a step of loading: nothing waits for its answer. 2026-12-26 (ファタモルガーナの館, first start
+   after an install): one answer never came, the page stood at loading:embed-layout for 11 minutes. The notes are numbered instead: requests
+   overtake each other, and the service drops an older one that comes after a newer (services/runtime.cjs readerHealth) */
+const healthPage=globalThis.performance?.timeOrigin||Date.now();let healthOrder=0;
+const health=(stage,error='')=>{api('reader_health',{phase:stage,error:String(error),page:healthPage,order:++healthOrder}).catch(()=>{});};
 // The original modules retain their own names, classes, storage keys and public interfaces.
 function deliver(result){for(const reply of result?.replies||[]){const fn=window.__megulitChinese?.[reply.method];if(typeof fn==='function')fn(...reply.args);}}
 // Both module startup and the final settings load can race a live update.
@@ -102,7 +106,7 @@ try{
  phase='native-attach';const connected=await native('reader_connect');if(connected?.libraryOnly)throw Error('READER_DISABLED');
  window.__megulitCoverExclusiveNotice=coverExclusiveNotice;
  for(const name of modules){
-  await health('loading:'+name);
+  health('loading:'+name);
   phase='module:'+name;
   const script=document.createElement('script');
   script.src='modules/'+name+'.js';
@@ -126,6 +130,6 @@ try{
  installGameUiScan(window.__megulitChinese);
  await restorePreferences();
  // The faces a bound game shows are loaded now, not inside its first frame (font-warmup.js).
- warmFonts(document);window.__MEGULIT_READER_READY__=true;document.documentElement?.classList?.add?.('megulit-ready');await health('ready');
+ warmFonts(document);window.__MEGULIT_READER_READY__=true;document.documentElement?.classList?.add?.('megulit-ready');health('ready');
  let timer;onStateChange(Storage.prototype,localStorage,()=>{clearTimeout(timer);timer=setTimeout(()=>{uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});},400);});
-}catch(error){status.textContent=String(error);await health(phase,error);}
+}catch(error){status.textContent=String(error);health(phase,error);}

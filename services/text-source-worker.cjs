@@ -6,13 +6,15 @@
    request for many seconds: the game page stayed blank, the dialog did not open, and clicks piled up. That work now runs in
    a worker thread with its own database handle; the service only waits for the answer. */
 const {Worker,isMainThread,workerData,parentPort}=require('node:worker_threads');
-const TASKS=new Set(['status','importPatch','importOriginal','autoPatch','localPairs','findLocalPairs','clear','scanRunning']);
+const TASKS=new Set(['status','importPatch','importOriginal','autoPatch','localPairs','findLocalPairs','clear','scanRunning','pages']);
 const updates=new Map();
 
 // snapshot: a game launch's verified adapt component (services/adapt-components.cjs); its original-text reads with the signed reader.
 function call(root,task,args,cachedOnly,snapshot){
  const ot=snapshot?require('./adapt-components.cjs').moduleScope(snapshot).requireAdapt('services/original-text.cjs'):require('./original-text.cjs');
  if(task==='scanRunning')return Promise.resolve().then(()=>ot.scanRunning(root,...args));
+ /* the page structure of a game's whole script (original-text.cjs preparePages) */
+ if(task==='pages')return Promise.resolve().then(()=>{const p=(snapshot?require('./adapt-components.cjs').moduleScope(snapshot).requireAdapt('services/original-engines/scenes.cjs'):require('./original-engines/scenes.cjs')).ENGINES[args[0]]?.pages?.(args[1]);return p?{starts:[...p.starts],cont:[...p.cont],known:[...p.known]}:null;});
  const db=require('./store.cjs').openStore(root);
  const perform=()=>{
   if(task==='importPatch')return ot.importPatchSource(root,db,...args);
@@ -41,7 +43,7 @@ const codeOf=error=>{const text=String(error?.message||error||'');return /^[A-Z]
 // Runs ot[task](root, db, ...args) off the service thread; resolves with its result, rejects with its error code.
 function run(root,task,args=[],options={}){
  if(!TASKS.has(task))return Promise.reject(Error('INVALID_TEXT_SOURCE_TASK'));
- if(task==='localPairs')return execute(root,task,args,options);
+ if(task==='localPairs'||task==='pages')return execute(root,task,args,options);
  /* These workers update a shared index manifest even when their game IDs differ. */
  const update=(updates.get(root)||Promise.resolve()).catch(()=>{}).then(()=>execute(root,task,args,options));
  updates.set(root,update);

@@ -157,7 +157,7 @@ class Reader{
    // A named window confirms the bridge in both modes. In normal mode bound stays false.
    const fault=this.windowFault;this.windowFault=null;
    if(fault.gal===this.gal&&this.runtime.readerError===fault.error){
-    this.runtime.readerReady=fault.ready;this.runtime.readerError='';
+    this.runtime.readerReady=fault.ready;this.runtime.readerError='';this.gal?.hooks?.reapplyConfig?.();
     this.emit('reader-health',this.runtime.readerStatus?.()||{ready:fault.ready,error:''});
    }
   }
@@ -463,6 +463,7 @@ class Reader{
   if(!force&&hooks.originalText&&hooks.textSourceKey===key)return;
   const previous=hooks.originalText;
   hooks.originalText=ot.provider(this.root,exe,{id:game?.id});
+  hooks.originalText?.preparePages?.((engine,dir)=>require('./text-source-worker.cjs').run(this.root,'pages',[engine,dir],{snapshot:this.componentGame?.snapshot||null}));
   if(hooks.profile?.source?.artemisIetPages&&hooks.process&&(previous?.artemisIndex!==hooks.originalText?.artemisIndex||previous?.artemisOriginalIndex!==hooks.originalText?.artemisOriginalIndex))hooks.send({type:'profile',...hooks.bridgeProfile()});
   hooks.textSourceKey=key;hooks.textSourcePid=pid;
   if(sourceChanged&&exe===this.gameExe){

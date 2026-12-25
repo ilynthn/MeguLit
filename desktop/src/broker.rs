@@ -2,7 +2,7 @@
 use serde_json::{json,Value};
 use std::{collections::HashMap,io::{BufRead,BufReader,Write},path::PathBuf,process::{Child,ChildStdin,Command,Stdio},sync::{Arc,Mutex,OnceLock,atomic::{AtomicU64,Ordering},mpsc},time::{Duration,Instant}};
 #[cfg(windows)] use std::os::windows::process::CommandExt;
-use tauri::Emitter;
+use tauri::{Emitter,Manager};
 type Reply=Result<Value,String>;
 struct Process { child:Child,input:ChildStdin,stopping:Arc<std::sync::atomic::AtomicBool> }
 pub struct Broker { root:PathBuf,process:Mutex<Option<Process>>,pending:Arc<Mutex<HashMap<u64,mpsc::Sender<Reply>>>>,serial:AtomicU64,generation:Arc<AtomicU64> }
@@ -38,6 +38,8 @@ impl Broker {
       if event=="macos-reader-source"{crate::macos_reader::deliver_source(app,&value["data"]);continue;}
       if event=="home-toggle"{let ui=app.clone();let _=app.run_on_main_thread(move||crate::toggle_home(&ui));continue;}
       if event=="reader-wanted"{crate::reader_wanted(app);continue;}
+      // the reader page stood still while loading (services/runtime.cjs watchPage)
+      if event=="reader-reload"{if let Some(window)=app.get_webview_window("reader"){let _=window.eval("location.reload()");}continue;}
       #[cfg(windows)]
       if event=="reader-pointer-input"{crate::reader_pointer::dispatch(app,&value["data"]);continue;}
       if !deliver(&mut UNDELIVERED.lock().unwrap_or_else(|e|e.into_inner()),event,value["data"].clone(),|e,d|app.emit(e,d).is_ok()){crate::yui::mark("event-undelivered");}

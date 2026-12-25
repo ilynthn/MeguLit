@@ -50,7 +50,7 @@ class Runtime {
   if(this.readingStopPending)return this.readingStopPending;
   if(this.macWine)require('./macos/wine-session.cjs').stop(this);
   this.macTextSession?.close();
-  this.bindGeneration=(this.bindGeneration||0)+1;this.pendingGame='';this.pendingExecutable='';this.readerReady=false;this.readerPhase='not-started';const reader=this.reader,paths=[...(this.textPaths||[])];
+  this.bindGeneration=(this.bindGeneration||0)+1;this.pendingGame='';this.pendingExecutable='';this.readerReady=false;this.readerPhase='not-started';clearTimeout(this.pageTimer);const reader=this.reader,paths=[...(this.textPaths||[])];
   let resolve,reject;const result=new Promise((yes,no)=>{resolve=yes;reject=no;});this.readingStopPending=result;result.catch(()=>{});
   const work=(async()=>{const results=await Promise.allSettled([()=>reader?.stop(),...paths.map(p=>()=>!this.stopped&&typeof p.rest==='function'?p.rest():p.stop())].map(async stop=>stop()));
    const failed=results.find(item=>item.status==='rejected');if(failed)throw failed.reason;
@@ -181,8 +181,16 @@ class Runtime {
  async readerHealth(request){
   if(this.libraryOnly())return {saved:false,libraryOnly:true};
   const phase=String(request.phase||'').slice(0,100),error=String(request.error||'').slice(0,3000);
+  /* the page does not wait between its notes, and requests overtake each other: an older one after a newer is history */
+  if(Number.isFinite(request.page)&&Number.isSafeInteger(request.order)){
+   const last=this.healthSeen;
+   if(last&&(request.page<last.page||request.page===last.page&&request.order<last.order)){this.healthLog(phase,error);return {saved:true,late:true};}
+   this.healthSeen={page:request.page,order:request.order};
+  }
   const was=this.readerReady;this.readerReady=phase==='ready'&&!error;this.readerPhase=phase;this.readerError=error;
-  if(this.readerReady&&!was)this.reader?.gal?.hooks?.reapplyConfig?.();
+  /* up: the original may be hidden; loading again or failed: it is given back (core/hook-native.cjs configure) */
+  if(this.readerReady!==!!was)this.reader?.gal?.hooks?.reapplyConfig?.();
+  this.watchPage(phase,error);
   if(error)await this.reader?.stop();
   this.emit('reader-health',this.readerStatus());
   const log=require('../core/log-sink.cjs'),file=this.healthLog(phase,error);
@@ -193,6 +201,20 @@ class Runtime {
    return {saved:log.pending(file).dropped===0};
   }
   return {saved:true};
+ }
+ /* A page that stands at one module (its script or an answer was lost on the way to the webview) never goes on by itself. After 25 s
+    without a step the host loads it again; the bridge, the hooks and the game stay as they are (a page that loads again attaches
+    again). At most twice until a page came up. The second, short look is for a service that was held itself: what the page said
+    meanwhile is read first. */
+ watchPage(phase,error=''){
+  clearTimeout(this.pageTimer);this.pageTimer=null;
+  if(phase==='ready'&&!error)this.pageReloads=0;
+  if(error||!phase.startsWith('loading:')||(this.pageReloads||0)>=2)return;
+  const later=(ms,next)=>{this.pageTimer=setTimeout(next,ms);this.pageTimer.unref?.();};
+  later(20000,()=>later(5000,()=>{
+   if(this.stopped||this.libraryOnly())return;
+   this.pageReloads=(this.pageReloads||0)+1;this.healthLog('reload','the page stood at '+phase);this.emit('reader-reload',{phase});
+  }));
  }
  healthLog(phase,error=''){
   if(!this.readerHealthLog){
