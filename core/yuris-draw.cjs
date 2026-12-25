@@ -75,8 +75,8 @@ function align(list,body){
  return best;
 }
 /* the line the hook delivered last, without its speaker: what the engine draws in the message layer */
-function bodyOf(h){
- const source=String(h.lastSource||'');
+function bodyOf(h,said=h.lastSource){
+ const source=String(said||'');
  if(!source||source.length>2000)return '';
  let text=source;
  try{const sp=Profiles.loadEngine('yuris').splitSpeaker(source,'EmbedYURISMessage');if(sp&&sp.text)text=sp.text;}catch{}
@@ -137,6 +137,7 @@ function place(h){
  const text=[...body].slice(0,got.length).join('');
  const rects=got.map(c=>[c.x,c.y,half(c.ch)?Math.max(1,Math.round(c.sx/2)):c.sx,c.sy]);
  colour(h,page,got);
+ h.yurisAt={serial:page.serial,x:got[0].x,y:got[0].y,canvas:page.canvas.join()};
  const key=text+'|'+rects.map(r=>r.join(',')).join(';');
  const done=got.length===[...body].length;
  if(page.sent===key&&page.done===done)return;
@@ -147,6 +148,13 @@ function place(h){
  if(!done){page.wait=setTimeout(()=>waited(h,page),PAUSE_MS);page.wait.unref?.();if(page.guessed)return;h.emit({type:'hookCharRects',engine:'yuris',line:page.serial,hidden:true,typing:true,sw,sh,viewport:[0,0,0,0],rects,text});return;}
  learnRows(h,got);
  h.charRects(formatChars({engine:'yuris',line:page.serial,hidden:true,sw,sh,rects,text}));
+}
+/* the message being drawn now, whose line has not been taken yet, is this text and begins where the last placed line began */
+function turnedTo(h,text){
+ const page=h.yurisBody,was=h.yurisAt;
+ if(!page||page.broken||!was||page.serial===was.serial||page.canvas.join()!==was.canvas||!allowed(h))return false;
+ const first=align(cells(page.draws),bodyOf(h,text))[0];
+ return !!first&&Math.abs(first.x-was.x)<=2&&Math.abs(first.y-was.y)<=2;
 }
 const OFF='ToMe_DRAWRUN engine=yuris body=off';
 /* the hook read something at a character that cannot be its cell, its layer or its place, and stopped (YurisMessage.h LeaveBody). The
@@ -183,4 +191,4 @@ function receive(h,raw){
 }
 /* the hook delivered a line: draws that came before it (a line shown at once) are placed now */
 function source(h){if(h.yurisBody&&!h.yurisBody.done)place(h);}
-module.exports={profile,drawn,receive,source,cells,align,RUN};
+module.exports={profile,drawn,receive,source,turnedTo,cells,align,RUN};
