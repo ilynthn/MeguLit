@@ -708,30 +708,54 @@ LR"MGLT((function(){
     /* KAG3: inLink is 0 inside every link, numLinks counts the ones before it */
     if(this.cfg.lineNoWait && id===0 && typeof L.numLinks!='undefined') id=+L.numLinks;
     if(rec.lk===void || rec.lk===null) rec.lk=%[];
-    var o=rec.lk[id],first=o===void;if(first) {o=%['rs'=>'','cn'=>0,'t'=>'','x0'=>cx,'y0'=>cy,'x1'=>cx,'y1'=>cy,'ly'=>cy];rec.lk[id]=o;}
+    var o=rec.lk[id],first=o===void;if(first) {o=%['bx'=>[],'cn'=>0,'t'=>'','x0'=>cx,'y0'=>cy,'x1'=>cx,'y1'=>cy,'ly'=>cy];rec.lk[id]=o;}
     rec.lkDirty=1;rec.lkQuiet=0;rec.lkSw=sw;rec.lkSh=sh;
+    /* a centred or right-aligned row moves with every character KAG adds to it (MessageLayer.getLineLayerLeftOffset): the characters before
+       this one stand where the row is now, not where they were drawn (2026-12-26, ファタモルガーナの館: the options' boxes began in their middle) */
+    try {if(typeof L.lineLayer=='Object' && L.lineLayer!==void && L.lineLayer!==null) {var at=+L.lineLayer.left;if(rec.lkRow!==void && rec.lkRow==cy && at!=rec.lkLeft) this.linkMove(rec,cy,at-rec.lkLeft);rec.lkRow=cy;rec.lkLeft=at;}} catch(e) {}
     if(ch=="\n" || ch=="\r" || ch==' ' || ch=='　' || ch=="\t") return;
     var cw=size;try {cw=+this.drawFont(L).getTextWidth(ch);} catch(e) {cw=size;}if(!(cw>0)) cw=size;
     if(o.cn>0 && cy!=o.ly) o.t+="\n";o.ly=cy;o.t+=ch;
-    o.rs+=(o.cn>0?';':'')+int(cx)+','+int(cy)+','+int(cw)+','+int(size);o.cn++;
+    if(o.cn==0) o.x0=cx;o.bx.add([cx,cy,cw,size]);o.cn++;
     if(cx<o.x0) o.x0=cx;if(cy<o.y0) o.y0=cy;if(cx+cw>o.x1) o.x1=cx+cw;if(cy+size>o.y1) o.y1=cy+size;
     /* #linenowait alone: the row's place is asked for at once, and its first character has it (id ends in '.': the text is not whole) */
     if(first && !this.cfg.roles) this.sendLinks(rec,id);
    } incontextof st;
+   st.linkMove=function(rec,y,by){
+    var ks=[];ks.assign(rec.lk);
+    for(var i=0;i+1<ks.count;i+=2) {
+     var o=ks[i+1],b=o.bx;if(b.count==0) continue;
+     for(var j=0;j<b.count;j++) if(b[j][1]==y) b[j][0]+=by;
+     o.x0=b[0][0];o.x1=b[0][0]+b[0][2];
+     for(var k=1;k<b.count;k++) {if(b[k][0]<o.x0) o.x0=b[k][0];if(b[k][0]+b[k][2]>o.x1) o.x1=b[k][0]+b[k][2];}
+    }
+   } incontextof st;
+   st.linkRects=function(b){var s='';for(var i=0;i<b.count;i++) s+=(i>0?';':'')+int(b[i][0])+','+int(b[i][1])+','+int(b[i][2])+','+int(b[i][3]);return s;} incontextof st;
    st.layerIx=function(rec){for(var i=0;i<this.recs.count;i++) if(this.recs[i]===rec) return i;return 0;} incontextof st;
    /* one snapshot = every link of the layer under one line number; the reader replaces its older snapshot with it */
    st.sendLinks=function(rec,begun){
-    rec.lkDirty=0;if(rec.lk===void || rec.lk===null) return;
+    rec.lkDirty=0;rec.lkOff=0;if(rec.lk===void || rec.lk===null) return;
     var ix=this.layerIx(rec),line=++this.uiLine,ks=[],kl=-1;ks.assign(rec.lk);
     try {if(typeof rec.target.keyLink=='Integer') kl=+rec.target.keyLink;} catch(e) {}
     for(var i=0;i+1<ks.count;i+=2) {
      var id=ks[i],o=ks[i+1];if(o.cn==0) continue;
-     this.report('ToMe_CHARS engine=krkr line='+line+' hidden=0 sw='+int(rec.lkSw)+' sh='+int(rec.lkSh)+' vx=0 vy=0 vw=0 vh=0 n='+o.cn+' rects='+o.rs+' role=choice id=L'+ix+':'+id+(begun!==void && ''+begun==''+id?'.':'')+' box='+int(o.x0)+','+int(o.y0)+','+int(o.x1-o.x0)+','+int(o.y1-o.y0)+(kl>=0?' sel='+(kl==+id?1:0):'')+' text='+o.t);
+     this.report('ToMe_CHARS engine=krkr line='+line+' hidden=0 sw='+int(rec.lkSw)+' sh='+int(rec.lkSh)+' vx=0 vy=0 vw=0 vh=0 n='+o.cn+' rects='+this.linkRects(o.bx)+' role=choice id=L'+ix+':'+id+(begun!==void && ''+begun==''+id?'.':'')+' box='+int(o.x0)+','+int(o.y0)+','+int(o.x1-o.x0)+','+int(o.y1-o.y0)+(kl>=0?' sel='+(kl==+id?1:0):'')+' text='+o.t);
     }
    } incontextof st;
    /* the layer was cleared: its links are gone (an empty snapshot) */
    st.linkClear=function(rec){
-    if(rec.lk===void || rec.lk===null) return;rec.lk=void;rec.lkDirty=0;
+    if(rec.lk===void || rec.lk===null) return;rec.lk=void;rec.lkDirty=0;rec.lkRow=void;if(!rec.lkOff) this.linkGone(rec);
+   } incontextof st;
+   /* the layer with the options left the screen without being cleared (a transition to the other page, the player hiding the text window):
+      the options go with it, and are told again when it is back (2026-12-26, ファタモルガーナの館: they stood over the next two lines) */
+   st.linkTick=function(){
+    for(var i=0;i<this.recs.count;i++) {
+     var r=this.recs[i];if(r.lk===void || r.lk===null || r.lkDirty || !isvalid r.target) continue;
+     if(this.shown(r.target)) {if(r.lkOff) this.sendLinks(r);}
+     else if(!r.lkOff) {r.lkOff=1;this.linkGone(r);}
+    }
+   } incontextof st;
+   st.linkGone=function(rec){
     var scr=this.screen();
     this.report('ToMe_CHARS engine=krkr line='+(++this.uiLine)+' hidden=0 sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 n=0 rects= role=choice id=L'+this.layerIx(rec)+': box=0,0,0,0 text=');
    } incontextof st;
@@ -1035,6 +1059,7 @@ LR"MGLT((function(){
     try {if(this.cfg.hideName) this.nameQuiet();} catch(e) {}
     try {if(this.cfg.hideName || this.nmAny) this.nameWatch();} catch(e) {}
     try {for(var i=0;i<this.recs.count;i++) {var r=this.recs[i];if(r.lkDirty && ++r.lkQuiet>=2) this.sendLinks(r);}} catch(e) {}
+    try {this.linkTick();} catch(e) {}
     try {if(this.cfg.roles && this.ctlTick%10==3) this.btnScan();} catch(e) {}
     /* #linenowait: the script has stopped ([s], KAGWindow.inSleep): what the message layer holds is the whole sentence. So it is when the
        game drew its page again by itself and stands at the click wait it was at (KAGWindow.inStable; back from a settings page) */
