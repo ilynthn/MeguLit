@@ -327,8 +327,9 @@ namespace AliceDraw
     else if (!same && p.reported) p.reported = false;
     return true;
   }
-  // The game writes its parts into a saved game: with the alpha the script asked for, or the line would stay out of sight when that
-  // save is loaded without MeguLit
+  // The game writes its parts into a saved game, and into the scenes its back scene screen shows again (ランス03（兰斯03）: one a page):
+  // with the alpha the script asked for. What is loaded from there is not a part known here, so nothing would ever give it its text back
+  static bool Writes(const Lib &l, int fn) { return fn == l.fn[R_SAVE] || fn == l.fn[R_SAVEPART] || fn == l.fn[R_SAVEBACK] || fn == l.fn[R_SAVEONE]; }
   static void Lift(bool on) { for (int i = 0; i < NP; i++) if (P[i].hidden) SetAlpha(P[i].id, on ? P[i].want : 0); }
   static void GiveBack()
   {
@@ -509,7 +510,7 @@ namespace AliceDraw
     }
     if (BeforeSafe(K, fn, argv)) return true;
     const Lib &l = H[K].lib;
-    const bool saves = K == K_PARTS && Applied && (fn == l.fn[R_SAVE] || fn == l.fn[R_SAVEPART]);
+    const bool saves = K == K_PARTS && Applied && Writes(l, fn);
     if (saves) Lift(true);
     const bool r = orig(fn, argv, ret);
     if (saves) Lift(false);

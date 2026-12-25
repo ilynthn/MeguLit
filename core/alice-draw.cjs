@@ -25,6 +25,8 @@ const PARTS=[
 /* where the library says it: whether a part is on the screen (its choices are followed by it), and what writes the parts into a saved game */
 const SEEN=[['show',['IsComponentShow','Parts_GetPartsShow'],f=>f.args.length===1&&whole(f.args[0])],['parent',['Parts_GetParentPartsNumber'],f=>f.args.length===1&&whole(f.args[0])&&whole(f.ret)],
  ['save',['Save'],f=>f.args.length===1],['savepart',['SaveWithoutHideParts'],f=>f.args.length===1],
+ /* the picture of a page its back scene screen shows again, and one part with what hangs on it */
+ ['saveback',['SaveBackScene'],f=>f.args.length===1],['saveone',['SaveParts'],f=>f.args.length===2],
  /* the colour of a part's text: with the whole font, or by itself */
  ['font',['Parts_SetFont'],f=>f.args.length===12&&f.args.slice(0,6).every(whole)],['ink',['Parts_SetPartsFontColor'],f=>f.args.length===5&&f.args.every(whole)],
  /* what puts a part out of sight: the message window's picture goes this way when the window closes */

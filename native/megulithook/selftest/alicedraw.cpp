@@ -74,8 +74,10 @@ static std::map<int, std::string> Shown;
 static std::vector<int> Released;
 static int PlaceX = 100;
 static std::map<int, bool> Hidden;                       // a message window: its picture 9000 and the mark 9001 beside the text
+static std::map<int, int> Kept;                          // the alphas of the last scene the game wrote down
 static bool __cdecl FakeParts(int fn, void **argv, void *ret)
 {
+  if (fn == 557 || fn == 558 || fn == 561) { Kept = Alpha; return true; }
   const int id = (int)(intptr_t)argv[0];
   if (id == 9000 || id == 9001)
     switch (fn)
@@ -314,7 +316,7 @@ int main()
   {
     InitializeCriticalSection(&AliceDraw::Lock);
     Control c;
-    const char *full = "#cfg aliceText=1\r\n#alice parts PartsEngine n=563 text=409 alpha=106 getalpha=107 release=0 x=90f y=91f w=100 h=101 font=276 ink=279\r\n#alice log AnteaterADVEngine n=20 add=1\r\n";
+    const char *full = "#cfg aliceText=1\r\n#alice parts PartsEngine n=563 text=409 alpha=106 getalpha=107 release=0 x=90f y=91f w=100 h=101 font=276 ink=279 save=557 saveback=558 saveone=561\r\n#alice log AnteaterADVEngine n=20 add=1\r\n";
     ParseControl(full, strlen(full), c);
     AliceDraw::H[K_PARTS].lib = c.lib[K_PARTS]; AliceDraw::H[K_PARTS].orig = FakeParts;
     AliceDraw::H[K_LOG].lib = c.lib[K_LOG]; AliceDraw::H[K_LOG].orig = FakeLog;
@@ -376,6 +378,11 @@ int main()
     Check(Alpha[5000] == 0 && got == 200, "the script's fade does not show the character, and reads back what it set");
     Parts(106, 7000, 128);
     Check(Alpha[7000] == 128, "the button's alpha is the script's");
+    for (const int fn : {557, 558, 561})
+    {
+      Kept.clear(); Parts(fn, 0);
+      Check(Kept[5000] == 200 && Kept[5001] == 255 && Alpha[5000] == 0 && Alpha[5001] == 0, "a saved game, the back scene's picture of the page and a saved part hold the text in sight, the screen does not");
+    }
     Say("\x82\xa4"); Draw(5002, "\x82\xa4");
     Check(Alpha[5002] == 0, "a character drawn while hidden never shows");
     Frames(3); AliceDraw::Drain();
