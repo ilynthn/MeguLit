@@ -54,7 +54,7 @@ struct Writer { uintptr_t sp, object; }; static std::vector<Writer> Others_; sta
 static std::vector<unsigned> HeadWords; static size_t Written = 0; static unsigned long WroteAt = 0; // of the writer the dialogue has now
 static bool Joined = false;             // this character begins a page, whatever else changed around it
 static bool Narrow = false;             // the row's number is looked for among all that is there (a place taken over from an earlier start)
-struct Kept_ { bool on = false; uintptr_t back = 0; double cell = 0, rise = 0; Pen pen; std::vector<int> bases; GlyphPen::Place where; bool flat = false; Begins start; Mark sign; std::vector<int> rubyBases; std::vector<GlyphPen::Pair> pairs; int w = 0, h = 0; };
+struct Kept_ { bool on = false; uintptr_t back = 0; double cell = 0, rise = 0; Pen pen; std::vector<int> bases; GlyphPen::Place where; bool flat = false; Begins start; Mark sign, by; std::vector<int> rubyBases; std::vector<GlyphPen::Pair> pairs; int w = 0, h = 0; };
 static Kept_ Kept; static bool Looked = false, Drop = false, Changed = false; static int Elsewhere = 0, Strange = 0; static Point KeptLast{0, 0}; static bool KeptAny = false;
 static unsigned long OtherAt = 0, BurstAt = 0; static int Others = 0;
 template <class F> static int Alone(F f) { AcquireSRWLockExclusive(&Lock); int r = 0; __try { r = f(); } __except (EXCEPTION_EXECUTE_HANDLER) {} ReleaseSRWLockExclusive(&Lock); return r; }
@@ -206,13 +206,21 @@ static Mark Differs() {
   return Mark();
 }
 static void Alien(const Writer &w, std::vector<unsigned> words) { if (Others_.size() < 16) Others_.push_back(w); if (Aliens.size() < 8) Aliens.push_back(std::move(words)); Changed = true; }
+// who called the routine that writes a character: the nearest place of the stack that is a call's of the program on every page. A name or a title
+// drawn by somebody else with the same rasteriser has another one there, or none
+static Mark Caller() {
+  const uintptr_t exe = (uintptr_t)GetModuleHandleW(nullptr);
+  for (size_t i = 1; i < Start.steady.size() && i < (size_t)GlyphPen::StackWords; i++) { const uintptr_t v = Start.steady[i]; if (v != 0x7fffffff && v > exe && v - exe < 0x8000000 && EngineLearned::Returns(EngineLearned::Offset(v))) return {(int)i, (unsigned)v}; }
+  return Mark();
+}
+static bool Calls(const unsigned *stack, Mark by) { return by.word > 0 && (size_t)by.word < Deep(stack) && stack[by.word] == by.value; }
 static uintptr_t ObjectOf(const unsigned *stack) { return ObjectWord >= 0 && (size_t)ObjectWord < Deep(stack) ? stack[ObjectWord] : 0; }
 // Written by the same call in the same size, from another depth of the stack into another object: a page that begins where the dialogue's do
 // is the dialogue's, after a save was loaded or a new game was begun. A name may begin at the same number on a surface of its own: it stands
 // there at once with the line, so of two texts within a quarter of a second one is not the dialogue, and is known from then on
 static bool Joins(const Call &c, Lane &l) {
   Point p; const Writer w{(uintptr_t)c.stack, ObjectOf(c.stack)}; for (const Writer &o : Others_) if (o.sp == w.sp && (!o.object || o.object == w.object)) return false;
-  if (!Head(c.stack, l.bases, l.pens[0], l.cell / l.pens[0].scale, Flat, Start, Sign, &p)) return false;
+  if (!Calls(c.stack, Caller()) || !Head(c.stack, l.bases, l.pens[0], l.cell / l.pens[0].scale, Flat, Start, Sign, &p)) return false;
   if (Any && c.now - WroteAt < Quiet) {
     if (Written >= (size_t)GlyphPen::Enough) { Alien(w, Words(c.stack, l.bases)); return false; }
     Alien({l.sp, Object}, HeadWords); Start = Begins(); Sign = Mark();
@@ -221,8 +229,8 @@ static bool Joins(const Call &c, Lane &l) {
 }
 static std::string KnownText() {
   if (Mine < 0 || !Placed || !Start.n) return "";
-  const Lane &l = Lanes[Mine]; const Pen &p = l.pens[0]; char b[200]; Mark sign = Sign; if (!Aliens.empty() && sign.word < 0) { sign = Differs(); if (sign.word < 0) return "none"; }
-  std::string s = "v=1 at=" + EngineLearned::Offset(l.back);
+  const Lane &l = Lanes[Mine]; const Pen &p = l.pens[0]; char b[200]; const Mark by = Caller(); if (by.word < 0) return "none"; Mark sign = Sign; if (!Aliens.empty() && sign.word < 0) { sign = Differs(); if (sign.word < 0) return "none"; }
+  std::string s = "v=1 at=" + EngineLearned::Offset(l.back) + " by=" + std::to_string(by.word) + "," + EngineLearned::Offset(by.value);
   snprintf(b, sizeof b, " cell=%.3f,%.3f,%d", l.cell, l.rise, p.scale); s += b; s += " x=" + SlotText(p.x, l.bases); if (!Flat) s += " y=" + SlotText(p.y, l.bases);
   snprintf(b, sizeof b, " win=%d,%d to=%d,%d,%06x from=%.2f,%.2f,%.2f,%.2f", Width, Height, Where.dx, Where.dy, Where.rgb & 0xffffff, Start.x0, Start.x1, Start.y0, Start.y1); s += b;
   if (sign.word >= 0) { snprintf(b, sizeof b, ",%u", sign.value); s += " sign=" + SlotText({sign.word, false}, l.bases) + b; }
@@ -233,6 +241,7 @@ static bool Comes(const std::string &t, Kept_ *k) {
   using namespace EngineLearned; int dx, dy; unsigned rgb; char over = 0; k->back = Returns(Word(t, "at"));
   if (!k->back || sscanf_s(Word(t, "cell").c_str(), "%lf,%lf,%d%c", &k->cell, &k->rise, &k->pen.scale, &over, 1) != 3 || k->cell < 4 || k->cell > 2000 || k->pen.scale < 1 || k->pen.scale > 16) return false;
   if (sscanf_s(Word(t, "win").c_str(), "%d,%d%c", &k->w, &k->h, &over, 1) != 2 || sscanf_s(Word(t, "to").c_str(), "%d,%d,%x%c", &dx, &dy, &rgb, &over, 1) != 3) return false;
+  { const std::string by = Word(t, "by"); const size_t i = by.find(','); if (i == std::string::npos) return false; k->by = {std::atoi(by.c_str()), (unsigned)Returns(by.substr(i + 1))}; if (k->by.word < 1 || k->by.word >= GlyphPen::StackWords || !k->by.value) return false; }
   Begins &s = k->start; if (sscanf_s(Word(t, "from").c_str(), "%lf,%lf,%lf,%lf%c", &s.x0, &s.x1, &s.y0, &s.y1, &over, 1) != 4) return false; s.n = 1;
   if (!SlotOf(Word(t, "x"), &k->bases, &k->pen.x)) return false; k->flat = Word(t, "y").empty(); if (!k->flat && !SlotOf(Word(t, "y"), &k->bases, &k->pen.y)) return false;
   k->where.found = true; k->where.dx = dx; k->where.dy = dy; k->where.rgb = rgb & 0xffffff;
@@ -243,7 +252,7 @@ static bool Comes(const std::string &t, Kept_ *k) {
 }
 // before a place was found in this start: is this the page the kept one is of. What the game does otherwise is counted, and the kept is dropped
 static bool Known(const Call &c) {
-  if (!Kept.on || c.stack[0] != Kept.back) return false;
+  if (!Kept.on || c.stack[0] != Kept.back || !Calls(c.stack, Kept.by)) return false;
   Point p; int w = 0, h = 0; const double em = Kept.cell / Kept.pen.scale;
   if (std::fabs(c.cell - Kept.cell) > 0.01 || std::fabs(c.rise - Kept.rise) > 0.01) { if (++Strange >= 80) Drop = true; return false; }
   if (!Head(c.stack, Kept.bases, Kept.pen, em, Kept.flat, Kept.start, Kept.sign, &p)) {
