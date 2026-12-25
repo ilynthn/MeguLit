@@ -11,7 +11,7 @@ test('a dump DLL older than the contract is not put into a game, in either of it
  const work=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-dump-pack-'));t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
  const main=path.join(work,'Ask.cs'),exe=path.join(work,'Ask.exe');
  fs.writeFileSync(main,'using System;static class Ask{static void Main(string[] a){string why,d=RuntimeDumpPack.Dll(a[0],a[1],"32",out why);Console.Write((d??"none")+"\\n"+why);}}');
- compileRoslyn(['/nologo','/codepage:65001','/out:'+exe,path.join(__dirname,'..','native','RuntimeDumpPack.cs'),main]);
+ compileRoslyn(['/nologo','/codepage:65001','/out:'+exe,path.join(__dirname,'..','native','HookTarget.cs'),main]);
  let n=0;const ask=({pack,packDll,beside,besideJson})=>{
   const install=path.join(work,'app'+ ++n),dir=path.join(install,'runtime','runtime-dump'),native=path.join(install,'native');fs.mkdirSync(dir,{recursive:true});fs.mkdirSync(native,{recursive:true});
   const dll=(folder,c)=>fs.writeFileSync(path.join(folder,'MeguLitDump32.dll'),Buffer.concat([Buffer.from([0x4d,0x5a,0,0xff,0x81]),Buffer.from(c?'MeguLitDump contract='+c+'\0':'an older build'),Buffer.from([0,0x9d])]));
@@ -33,13 +33,13 @@ test('a dump DLL older than the contract is not put into a game, in either of it
 test('HookBridge loads only what that says, and every place names the same contract',()=>{
  const cs=N('HookBridge.cs');
  assert.match(cs,/static string RuntimeDumpDll\(string bit\)\{[^\n]*RuntimeDumpPack\.Dll\(/);
- assert.equal((cs.match(/"MeguLitDump"/g)||[]).length,0,'the DLL is found in RuntimeDumpPack.cs only');
+ assert.equal((cs.match(/"MeguLitDump"/g)||[]).length,0,'the DLL is found by RuntimeDumpPack only');
  assert.match(cs,/static void RuntimeDumpNow\([^\n]*string dll=RuntimeDumpDll\(bit\),exe="";if\(dll==null\)return;/);
- assert.ok(N('Build-HookBridge.ps1').includes("'RuntimeDumpPack.cs'"));
- assert.match(N('RuntimeDumpPack.cs'),new RegExp(`internal const int Min=${CONTRACT};`));
+ assert.match(N('HookTarget.cs'),new RegExp(`internal const int Min=${CONTRACT};`));
  assert.match(N('runtimedump/RuntimeDump.cpp'),new RegExp(`int MeguLitDumpVersion\\(\\) \\{ return ${CONTRACT}; \\}`));
  assert.match(N('runtimedump/RuntimeDump.cpp'),new RegExp(`dllexport\\) const char MeguLitDumpContract\\[\\] = "MeguLitDump contract=${CONTRACT}";`));
  assert.match(N('runtimedump/pack.ps1'),new RegExp(`contract=${CONTRACT};`));
+ assert.match(N('runtimedump/pack.ps1'),/Contains\('PrintWindow'\)/,'a DLL that prints the game window is never packed');
  assert.match(N('runtimedump/pack-manifest.cjs'),new RegExp(`contract:${CONTRACT},`));});
 /* asking for contract 5 while the address still gives the old zip would fetch it again at every start of a game */
 test('the manifest asks for no more than the pack it points to has',()=>{

@@ -16,7 +16,7 @@ namespace {
 IWICImagingFactory *Wic;
 const int W = 800, H = 600;
 std::vector<unsigned char> Shown; int ShownW, ShownH; HWND Win;
-int Asked; // times somebody had the window paint itself into another picture (a print message, PrintWindow)
+int Asked; // times somebody had the window paint itself into another picture by message; run.ps1 looks for PrintWindow
 
 typedef unsigned (*Pattern)(int x, int y);
 unsigned PA(int x, int y) { return ((y / 40) & 1) ? 0xFFE04080 : 0xFF2040A0; }

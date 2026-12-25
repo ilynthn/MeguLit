@@ -462,7 +462,7 @@ static volatile bool ProfileEmulatorGuestWrite;
  static string RuntimeDumpKey(string dir){uint h=2166136261;foreach(char ch in dir){uint c=ch;if(c>=65&&c<=90)c+=32;h=unchecked((h^c)*16777619);}return h.ToString("x8");}
  // The DLL comes from the cold runtime pack runtime\\runtime-dump (docs/runtime-dump-pack.md), else next to HookBridge (dev builds).
  // On a first run the pack may still be downloading: a background thread waits for it (up to 15 min, while the game runs).
- // An older build is as good as none, wherever it lies: the dump stays off until a fixed one is in place (RuntimeDumpPack.cs).
+ // An older build is as good as none, wherever it lies: the dump stays off until a fixed one is in place (RuntimeDumpPack in HookTarget.cs).
  static bool DumpStaleNoted;
  static string RuntimeDumpDll(string bit){string beside=AppDomain.CurrentDomain.BaseDirectory,why,dll=RuntimeDumpPack.Dll(Path.GetDirectoryName(beside.TrimEnd('\\')),beside,bit,out why);
   if(why!=null&&dll==null&&!DumpStaleNoted){DumpStaleNoted=true;Diagnostic(why);}return dll;}
