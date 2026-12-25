@@ -164,3 +164,14 @@ for(const typewriter of [true,false])test(`页面空了一阵才来新句，文�
  if(typewriter)assert.ok(first.chars.length<=3,'一个一个出，不是整句跳出来 '+say);
  assert.equal(most,[...FOUR].length,say);assert.equal(after.at(-1).ruby.length,3,'注音都在 '+say);
 });
+
+/* 2026-12-25, page turns in the cloud runs (cmvs, Artemis: 70 to 90 ms): the game clears its page and has written the next sentence at once, its text comes 40 ms
+   later. The old sentence waits for it, but the new one took the page over with all its characters still invisible, for a step of the typewriter and a frame */
+for(const typewriter of [true,false])test(`换到下一句的那一帧就有新句的字（打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
+ const own=(...lines)=>({...page(...lines),ownRows:false});
+ const r=await record(t,{profile:Profiles.profileFor({engine:'majiro',exe:'game.exe'}),typewriter,before:ALONE,steps:[PRESS,[50,gone('g:2',TWO)],[51,own()],[54,line('g:7',FOUR,200)],[55,own(row('g:7',FOUR,200))],[99,source(FOUR,9)]],run:900});if(!r)return;
+ const say=summary(r.frames),after=r.frames.filter(f=>f.t>=0);
+ assert.deepEqual(after.filter(f=>!f.chars.length).map(f=>f.t),[],'有一帧是空的 '+say);
+ assert.equal(after.at(-1).chars.length,[...FOUR].length,say);
+ if(typewriter)assert.ok(after.some(f=>f.chars.length===1),'还是一个一个出 '+say);
+});

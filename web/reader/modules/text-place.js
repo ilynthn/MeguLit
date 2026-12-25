@@ -793,7 +793,9 @@
     const names = extras.items.filter(i => i.kind === 'n').flatMap(i => i.rects.map(mapper(i.client || extras.client)))
       .concat(page ? page.lines.filter(isName).flatMap(l => l.rects).map(pageMap()) : []).filter(Boolean).sort((a, z) => z[1] - a[1]);
     const said = page?.lines.findLast(l => l.over > 0), low = said && pageMap()([0, said.over - 1, 1, 1]), foot = low ? low[1] + low[3] : upper;
-    if (!names.length && (low || /^\s*[「『（(“"]/.test(readerLine()))) names.push([rb.left, foot - tall * 1.4, 1, tall * 1.4]);
+    /* 2026-12-25 (a Ren'Py game opened again): nor is it known of a line without quotes before the picture round it was read */
+    const looked = !!drawnRound(), plate = tall * (looked ? 1.4 : 1.8);
+    if (!names.length && (low || !looked || /^\s*[「『（(“"]/.test(readerLine()))) names.push([rb.left, foot - plate, 1, plate]);
     /* a name read off the picture is its characters; the plate under them goes on to the right (2026-12-25, a NeXAS game: the third row lay on it) */
     names.push(...(drawnRound()?.boxes || []).map(n => n[1] + n[3] <= upper ? [n[0], n[1], n[2] + tall * 4, n[3]] : n)); names.sort((a, z) => z[1] - a[1]);
     for (const n of names) if (n[0] < rb.right && n[0] + n[2] > rb.left && n[1] < edge && n[1] + n[3] > edge - rb.height) edge = Math.min(edge, n[1] - gap);
@@ -1527,6 +1529,7 @@
        had no place (Alt+H off) are measured again (2026-12-25, CHAOS;HEAD（混沌之脑）: 8 px for one frame, then 6) */
     if (cur && page.engineRows) { if (b.knownReadings?.(sentence)) window.__megulitHitRegionsRefresh?.(true); else if (standing !== sentence) b.measurePlacedRuby?.(sentence); }
     standing = cur ? sentence : null;
+    if (cur) window.MeguLitTypewriter?.placed?.(sentence);
     if (key !== lastGeom) { lastGeom = key; dispatchEvent(new CustomEvent('megulit-reveal-progress', { detail: { typing: false } })); window.__megulitHitRegionsRefresh?.(true); }
   }
   /* the line's top-left: the leftmost box of its top row (the first matched character may sit further right), taken once per

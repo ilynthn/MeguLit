@@ -100,6 +100,14 @@ test('S24: the name over a spoken line is told, whatever stood over the narratio
  named=false;assert.deepEqual(await say(3,'部屋は静かになった。'),[]);p.stop();
 });
 
+test('S31: the scene seen through the box takes no room under the line',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async t=>{
+ const s={engine:'fvp',client:[1024,640],cell:[26,30],text:[[200,510,25,26],[200,547,25,26]],zh:TWO,line:616,writes:[{box:[0,578,238,48],seen:true}]};
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{const {m}=await shown(browser,s),at=JSON.stringify({...m,columns:undefined});t.diagnostic(at);
+  assert.ok(m.rows>=1&&m.seen.every(q=>q[1]>=577-2&&q[3]<=616+1),'a whole row under the line, in the box '+at);
+ }finally{await browser.close();}
+});
+
 /* the reader's page with the line and its translation on it, and where the translation's rows stand */
 async function shown(browser,s,shrink=true){
   const {text,sent,profile}=await kernel(s),[SW,SH]=s.client;
@@ -221,7 +229,9 @@ test('the look round the line asks for a picture of its own',()=>{
  raw.call(self,undefined,true);raw.call(self);
  assert.equal(sent[0].around,true);assert.ok(!('around' in sent[1]),'the locator keeps its own');
  const bridge=fs.readFileSync(path.join(root,'native/GalWindowBridge.cs'),'utf8');
- assert.match(bridge,/around\?CaptureSchedule\.Use\.Around:CaptureSchedule\.Use\.Glyph,\(\)=>around\?GameCapture\.ScheduledPicture/);
+ assert.match(bridge,/around\?CaptureSchedule\.Use\.Around:CaptureSchedule\.Use\.Glyph,\(\)=>around\?GameCapture\.ScheduledPicture/); /* and the picture printed for it is the client area: with the caption in it the edge of the note stood 31 px too low (a Unity game) */
+ const capture=fs.readFileSync(path.join(root,'native/GameCapture.cs'),'utf8');
+ assert.match(capture,/bool ScheduledPicture\(IntPtr hwnd,Bitmap image\)\{\s*(?:\/\*[\s\S]*?\*\/\s*)?if\(Into\(hwnd,image,3,false\)/);
 });
 
 /* 2026-12-25 (S28 live, AdvHD): 48 characters came in three pieces, the first of one row; the picture asked for that row was taken with the second one in it */

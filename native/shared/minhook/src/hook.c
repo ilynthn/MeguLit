@@ -31,7 +31,6 @@
 #include <limits.h>
 
 #include "../include/MinHook.h"
-#include "../include/MeguLitFreezeTurn.h"
 #include "buffer.h"
 #include "trampoline.h"
 
@@ -405,7 +404,7 @@ static BOOL EnumerateThreadsSnapshot(PFROZEN_THREADS pThreads)
 }
 
 //-------------------------------------------------------------------------
-static MH_STATUS FreezeThreads(PFROZEN_THREADS pThreads, UINT pos, UINT action)
+static MH_STATUS Freeze(PFROZEN_THREADS pThreads, UINT pos, UINT action)
 {
     UINT i;
 
@@ -441,19 +440,6 @@ static MH_STATUS FreezeThreads(PFROZEN_THREADS pThreads, UINT pos, UINT action)
 }
 
 //-------------------------------------------------------------------------
-// MeguLit local patch (2026-12-25): one freeze at a time in the process, whichever DLL's MinHook it is (MeguLitFreezeTurn.h).
-// The turn is kept until Unfreeze; a freeze that failed has nothing to resume and gives it up here.
-static MH_STATUS Freeze(PFROZEN_THREADS pThreads, UINT pos, UINT action)
-{
-    MH_STATUS status;
-    MeguLitFreezeEnter();
-    status = FreezeThreads(pThreads, pos, action);
-    if (status != MH_OK)
-        MeguLitFreezeLeave();
-    return status;
-}
-
-//-------------------------------------------------------------------------
 static VOID Unfreeze(PFROZEN_THREADS pThreads)
 {
     if (pThreads->pHandles != NULL)
@@ -471,7 +457,6 @@ static VOID Unfreeze(PFROZEN_THREADS pThreads)
         HeapFree(g_hHeap, 0, pThreads->pHandles);
         HeapFree(g_hHeap, 0, pThreads->pItems);
     }
-    MeguLitFreezeLeave();
 }
 
 //-------------------------------------------------------------------------

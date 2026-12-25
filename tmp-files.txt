@@ -1,0 +1,4 @@
+validation/rgss-uncalibrated.test.cjs
+validation/rgss-story-windows.test.cjs
+validation/repeated-line-page-turn.test.cjs
+validation/translation-room-drawn.test.cjs

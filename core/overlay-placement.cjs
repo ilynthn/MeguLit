@@ -21,7 +21,8 @@ function edges(m, client) {
 }
 const UNPLACED_MS = 600;
 class OverlayPlacement {
-  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, picture = null } = {}) {
+  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, picture = null, placed = () => {} } = {}) {
+    this.placed = placed; /* a line's own boxes were told */
     this.picture = picture; /* one picture of the game's own window: {width, height, data: BGRA} or null */
     this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
     /* the running game's layered profile (core/profiles), set by gal-native setGameProfile; branches read this.profile.placement.* */
@@ -232,7 +233,7 @@ class OverlayPlacement {
         const retiring = pageRow || this.current;
         if (retiring?.id === id && !retiring.fallback && this.goneId !== id) {
           this.goneId = id; this.clears = true;
-          this.left = { id, at: OverlayPlacement.start(retiring.rects), client: this.client.join('x') };
+          this.left = { id, at: [retiring, ...(this.rowPage || [])].map(row => OverlayPlacement.start(row.rects)).filter(Boolean) /* a page of several sentences: any of their places */, client: this.client.join('x') };
           this.why('gone:' + id, 'gone: line ' + (Number(m.line) || 0) + ' cleared by the game');
           // A closed window can keep the exact same reader sentence until
           // it is opened again. Retire its hit targets as well as the boxes.
@@ -445,9 +446,9 @@ class OverlayPlacement {
   /* the game cleared its sentence and put this one where that one began: its message box turned to it. The rows of a backlog stand elsewhere */
   turnedTo(text) {
     const was = this.left, now = this.current;
-    if (!was?.at || !now || now.fallback || now.id === was.id || now.id === this.goneId || was.client !== this.client.join('x')) return false;
+    if (!was?.at.length || !now || now.fallback || now.id === was.id || now.id === this.goneId || was.client !== this.client.join('x')) return false;
     const at = OverlayPlacement.start(now.rects), flat = s => String(s || '').replace(/\s+/g, '');
-    return !!at && Math.abs(at[0] - was.at[0]) <= 2 && Math.abs(at[1] - was.at[1]) <= 2 && flat(now.text) === flat(text);
+    return !!at && was.at.some(p => Math.abs(at[0] - p[0]) <= 2 && Math.abs(at[1] - p[1]) <= 2) && flat(now.text) === flat(text);
   }
   /* a box, in parts of the window, lies on the text of the page or on the two rows under it, where the translation is */
   textUnder(box) {
@@ -791,6 +792,7 @@ class OverlayPlacement {
     const key = JSON.stringify(line);
     if (this.current && key === this.lastKey) return; this.lastKey = key; this.current = line; this.visibleKey = '';
     this.send({ type: 'textPlace', ...line });
+    if (!line.fallback) this.placed();
   }
   stop() {
     this.endScriptRow();
