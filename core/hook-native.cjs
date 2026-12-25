@@ -212,7 +212,7 @@ class HookNative{
   if(this.profile?.hide?.glyphTrial===false)profile.glyphTrial=false;
   if(this.profile?.hide?.engineAlone===true)profile.engineAlone=true;
   /* the engine reports each line it left undrawn at once: the selected stream's text need not wait 180 ms (native/HookBridge.cs ReaderFlushDelay) */
-  if(this.profile?.draw?.engineBody===true)profile.engineBody=true;
+  if(this.profile?.draw?.engineBody===true){profile.engineBody=true;/* the shorter wait for a stream that gives the engine's line whole (HookBridge WholeLines): not in a game that is adapted */if(String(this.profile.layers||'').split('+').includes('engine-uncalibrated'))profile.wholeLines=true;}
   if(this.profile?.hide?.engineOnly===true)profile.engineOnly=true;
   /* 2026-12-22 the bridge's own switches for a game nobody calibrated (core/profiles/defaults.cjs): off unless the profile turns them on */
   if(this.profile?.hide?.engineResync===true)profile.engineResync=true;

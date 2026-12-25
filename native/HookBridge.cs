@@ -135,7 +135,7 @@ public static partial class HookBridge {
  [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dest,int x,int y,int w,int h,IntPtr src,int sx,int sy,int rop);
  static readonly object Gate=new object(),OutputGate=new object();static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
  static DateTime SelectedTextAt=DateTime.MinValue;static readonly Dictionary<string,int> SameHookHits=new Dictionary<string,int>();static readonly Dictionary<string,DateTime> SameHookSeen=new Dictionary<string,DateTime>();
- class Candidate {public GuestSite guestSite;public ThreadParam tp;public string name,code,sample="",prevSample="";public bool embed,guestWriter,created,hideOnly,sourceHide,gdiProbe,glyphHide,announced;public int role;public readonly TypewriterCadence cadence=new TypewriterCadence();/* FirstGlyphEcho: the line each character first came in, the stream's last line, its number and time; firstGlyphs marks a context that only sends newly drawn glyphs */public readonly Dictionary<char,int> firstLine=new Dictionary<char,int>();public int lines;public string last="";public DateTime lastAt=DateTime.MinValue;public bool firstGlyphs;/* sameLines: a sibling that sent the selected line unchanged although a first-glyph context would have left characters out of it */public bool sameLines;/* the selected stream's line waiting for the sibling (HoldForSibling) */public HeldLine pending;/* the last line it sent, as handed to OutputFrame (a sibling's whole line taken over after it came) */public HeldLine frame;}
+ class Candidate {public GuestSite guestSite;public ThreadParam tp;public string name,code,sample="",prevSample="";public bool embed,guestWriter,created,hideOnly,sourceHide,gdiProbe,glyphHide,announced;public int role;public readonly TypewriterCadence cadence=new TypewriterCadence();public readonly WholeLines whole=new WholeLines();/* FirstGlyphEcho: the line each character first came in, the stream's last line, its number and time; firstGlyphs marks a context that only sends newly drawn glyphs */public readonly Dictionary<char,int> firstLine=new Dictionary<char,int>();public int lines;public string last="";public DateTime lastAt=DateTime.MinValue;public bool firstGlyphs;/* sameLines: a sibling that sent the selected line unchanged although a first-glyph context would have left characters out of it */public bool sameLines;/* the selected stream's line waiting for the sibling (HoldForSibling) */public HeldLine pending;/* the last line it sent, as handed to OutputFrame (a sibling's whole line taken over after it came) */public HeldLine frame;}
  static readonly Dictionary<string,Candidate> Candidates=new Dictionary<string,Candidate>();static readonly List<Delegate> Keep=new List<Delegate>();
  static bool ReceivedText,ReplacementCallback,OfficialRuntime,KnownNaninovel;static string NaninovelHide="size0";
  // Naninovel keeps its own copy of each line for the backlog and auto-advance; the printer only gets the line drawn
@@ -2559,6 +2559,31 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    return ++count>=4;
   }
  }
+ /* 2026-12-25 (Majiro, cloud run beside the game alone: every line on the screen 107 to 180 ms late, 31 of them this wait). The engine's own
+    layout has told the line the moment it was drawn (`ToMe_DRAWRUN engine=<e> body=`), so what the stream should hold is known. A stream
+    that gave exactly that line, right after it, three times running hands a line over in one go: 10 ms of quiet are enough for it. One
+    piece of a line instead of the line, and it keeps the longer wait for good. */
+ sealed class WholeLines{
+  int run;bool never;
+  public bool Fast{get{return !never&&run>=3;}}
+  public static string Flat(string t){return Regex.Replace(t??"",@"\s+","");}
+  /* body: the engine's last line; after: ms since its last piece. True when the wait changes */
+  public bool Observe(string text,string body,double after){
+   bool was=Fast;string t=Flat(text),line=Flat(body);
+   if(never||t.Length==0||line.Length<4||after<0||after>400)return false;
+   if(t==line){if(after<=70)run++;else run=0;}
+   else if(t.Length<line.Length&&line.Contains(t)){run=0;never=was;}
+   return was!=Fast;
+  }
+ }
+ /* the line the engine's own layout told last, put together from its pieces (16 characters each) */
+ static readonly System.Text.StringBuilder BodyLine=new System.Text.StringBuilder();static string BodyId="";static DateTime BodyAt;
+ static bool BodyPiece(string s,DateTime now){
+  var m=Regex.Match(s??"",@"^ToMe_DRAWRUN (engine=\S+ body=\d+) at=(\d+) .*? text=(.*)$",RegexOptions.Singleline);
+  if(!m.Success)return false;
+  lock(BodyLine){if(m.Groups[2].Value=="0"||m.Groups[1].Value!=BodyId){BodyLine.Length=0;BodyId=m.Groups[1].Value;}if(BodyLine.Length<4096)BodyLine.Append(m.Groups[3].Value);BodyAt=now;}
+  return true;
+ }
  static readonly HashSet<string> ReaderTypewriters=new HashSet<string>(StringComparer.Ordinal);
  static string ReaderTypewriterFile="";
  static string ReaderStreamKey(Candidate c){
@@ -2577,21 +2602,23 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     before the glyph hide, the reader and translation see it; a pattern's first capture group is kept (ruby base) */
  static System.Text.RegularExpressions.Regex[] ProfileStripCodes=new System.Text.RegularExpressions.Regex[0];
  static string StripCodes(string t){if(String.IsNullOrEmpty(t))return t;foreach(var r in ProfileStripCodes){try{t=r.Replace(t,m=>m.Groups.Count>1?m.Groups[1].Value:"");}catch{}}return t;}
- static volatile bool EngineLayoutReady,ProfileEngineBody,ProfileTypedStream;
+ static volatile bool EngineLayoutReady,ProfileEngineBody,ProfileTypedStream,ProfileWholeLines;
  static int ReaderFlushDelay(Candidate selected,bool glyphAll,bool gpuPage){
   /* source.typedStream: each character comes as the game types it, a shorter wait would cut the line up */
   if(ProfileTypedStream)return 180;
   /* the engine's own text layout reports the line it left undrawn at once (`ToMe_DRAWRUN engine=<e> ready`): the reader has its place and
      waits for its text; the engine's write-back hook hands the message over in one go */
-  if(selected!=null&&EngineLayoutReady&&ProfileEngineBody&&selected.embed&&!ReaderTypewriters.Contains(ReaderStreamKey(selected)))return 30;
+  if(selected!=null&&EngineLayoutReady&&ProfileEngineBody&&selected.embed&&!ReaderTypewriters.Contains(ReaderStreamKey(selected)))return ProfileWholeLines&&selected.whole.Fast?10:30;
   return selected!=null&&(glyphAll||gpuPage)&&(!selected.embed||gpuPage)&&
-    !LittlecheeseDialogue(selected)&&!ReaderTypewriters.Contains(ReaderStreamKey(selected))?30:180;
+    !LittlecheeseDialogue(selected)&&!ReaderTypewriters.Contains(ReaderStreamKey(selected))?EngineLayoutReady&&ProfileEngineBody&&ProfileWholeLines&&selected.whole.Fast?10:30:180;
  }
  static void ObserveReaderCadence(ThreadParam tp,string text){
   lock(Gate){
    Candidate c;
    if(!Enabled||tp.Key()!=Selected||!Candidates.TryGetValue(Selected,out c))return;
-   if(SkipHeld||FlushMs!=30||ReaderFlushDelay(c,GlyphAll,GpuPageOn)!=30){c.cadence.Reset();return;}
+   if(SkipHeld||FlushMs>30||ReaderFlushDelay(c,GlyphAll,GpuPageOn)>30){c.cadence.Reset();return;}
+   string body;DateTime bodyAt;lock(BodyLine){body=BodyLine.ToString();bodyAt=BodyAt;}
+   if(c.whole.Observe(text,body,(DateTime.UtcNow-bodyAt).TotalMilliseconds))FlushFit();
    string key=ReaderStreamKey(c);
    if(key.Length==0||!c.cadence.Observe(text,(long)GetTickCount64()))return;
    ReaderTypewriters.Add(key);
@@ -2620,6 +2647,18 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   {var typed=new Candidate{name="MultiByteToWideChar"}.cadence;long at=100;int learned=0;
    foreach(string piece in new[]{"深深","いい","ままどど","ろろみみをを"}){at+=60;if(typed.Observe(piece,at))learned++;}
    if(learned!=1||!typed.Observe("打打",at+60)||typed.Observe("今日はいい天気。",at+120)||typed.Observe("はは",at+180)||typed.Observe("……",at+1200)||typed.Observe("「「",at+2400)||typed.Observe("。。",at+3600))return false;}
+  {string line="生きていて良かったと思った。死んでしまったら、泣",head="ToMe_DRAWRUN engine=majiro body=64 at=";var at=DateTime.UtcNow;
+   if(!BodyPiece(head+"0 canvas=1280,720 size=26 text="+line.Substring(0,16),at)||!BodyPiece(head+"16 canvas=1280,720 size=26 text="+line.Substring(16),at)||BodyPiece("ToMe_DRAWRUN engine=majiro cleared=62",at)||BodyLine.ToString()!=line)return false;
+   var given=new WholeLines();
+   if(given.Observe(line,line,31)||given.Observe(line,line,45)||given.Fast||!given.Observe(line,line,32)||!given.Fast)return false;
+   if(given.Observe("別の行の文字",line,20)||given.Observe(line,line,900)||!given.Fast)return false;
+   if(!given.Observe(line.Substring(0,8),line,20)||given.Fast)return false;
+   for(int i=0;i<4;i++)given.Observe(line,line,31);if(given.Fast)return false;
+   var slow=new WholeLines();for(int i=0;i<5;i++)slow.Observe(line,line,120);if(slow.Fast)return false;
+   bool body=ProfileEngineBody,layout=EngineLayoutReady,whole=ProfileWholeLines,ok;var c=new Candidate{name="majiro4",code="HS@1:test.exe"};for(int i=0;i<3;i++)c.whole.Observe(line,line,31);
+   try{ProfileEngineBody=EngineLayoutReady=true;ProfileWholeLines=false;/* an adapted game */ok=ReaderFlushDelay(c,true,false)==30;ProfileWholeLines=true;ok=ok&&ReaderFlushDelay(c,true,false)==10&&ReaderFlushDelay(c,false,false)==180;ProfileEngineBody=false;ok=ok&&ReaderFlushDelay(c,true,false)==30;}
+   finally{ProfileEngineBody=body;EngineLayoutReady=layout;ProfileWholeLines=whole;}
+   BodyLine.Length=0;BodyId="";if(!ok)return false;}
   var cadence=unknown.cadence;
   if(cadence.Observe("社",100)||cadence.Observe("会",130)||cadence.Observe("待",330)||
      cadence.Observe("長い行",422)||cadence.Observe("社",516)||cadence.Observe("会",610)||
@@ -2647,7 +2686,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    try{
     Luna_Settings(want,932,4000,4000,false);
     FlushMs=want;
-    Diagnostic("hook flush delay "+want+" ms"+(want==30?" (read-only stream under glyph placement)":""));
+    Diagnostic("hook flush delay "+want+" ms"+(want==30?" (read-only stream under glyph placement)":want==10?" (the stream gives the engine's line whole)":""));
    }catch{}
   }
  }
@@ -3019,7 +3058,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   ProfileCs2Plane=d!=null&&d.TryGetValue("cs2Plane",out av)&&true.Equals(av);
   ApplyGuestProfile(d);
   ProfileBgiQuoteSpans=d!=null&&d.TryGetValue("bgiQuoteSpans",out av)&&true.Equals(av);
-  {bool body=d!=null&&d.TryGetValue("engineBody",out av)&&true.Equals(av);bool typed=d!=null&&d.TryGetValue("typedStream",out av)&&true.Equals(av);if(body!=ProfileEngineBody||typed!=ProfileTypedStream){ProfileEngineBody=body;ProfileTypedStream=typed;FlushFit();}}
+  {bool body=d!=null&&d.TryGetValue("engineBody",out av)&&true.Equals(av);bool typed=d!=null&&d.TryGetValue("typedStream",out av)&&true.Equals(av);bool whole=d!=null&&d.TryGetValue("wholeLines",out av)&&true.Equals(av);if(body!=ProfileEngineBody||typed!=ProfileTypedStream||whole!=ProfileWholeLines){ProfileEngineBody=body;ProfileTypedStream=typed;ProfileWholeLines=whole;FlushFit();}}
   {var hides=new List<string>();var list=d!=null&&d.TryGetValue("unityPluginHides",out av)?av as System.Collections.IList:null;if(list!=null)foreach(object f in list){string n=Convert.ToString(f);if(n=="ngui"&&!hides.Contains(n))hides.Add(n);}ProfileUnityPluginHides=hides.ToArray();}
   ProfileArtemisIet=d!=null&&d.TryGetValue("artemisIetPages",out av)&&true.Equals(av);
   string ietPath=ProfileArtemisIet&&d.TryGetValue("artemisIndex",out av)?Convert.ToString(av):"";
@@ -3657,7 +3696,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
    IntPtr process=OpenProcess(0x1000,false,Pid);if(process==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error(),"无法读取绑定游戏的位数");bool wow;try{if(!IsWow64Process(process,out wow))throw new Win32Exception(Marshal.GetLastWin32Error(),"无法识别游戏位数");}finally{CloseHandle(process);}string bit=Environment.Is64BitOperatingSystem&&!wow?"64":"32";
    string adaptHook=AdaptHook(root,bit),hook=adaptHook??(File.Exists(Path.Combine(root,"MeguLitHook"+bit+".dll"))?Path.Combine(root,"MeguLitHook"+bit+".dll"):Path.Combine(root,"LunaHook"+bit+".dll")),loader=Path.Combine(folder,"HookInjector"+bit+".exe");if(!File.Exists(hook)||!File.Exists(loader))throw new Exception("缺少当前游戏所需的 LunaHook"+bit+".dll 或注入组件");
    FlushDiagnostics();try{string diagnostic=Under("logs","hook-diagnostics.log");if(File.Exists(diagnostic)){string archived=Under("logs","hook-diagnostics-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+".log");File.Move(diagnostic,archived);}}catch{}Diagnostic("runtime "+root);StartHoldFind();
-   ProcessEvent connected=OnConnect,disconnected=OnDisconnect;CreateEvent create=OnCreate;DestroyEvent destroy=OnDestroy;OutputEvent output=OnOutput;InfoEvent info=(t,s)=>{StartHoldTouch();UnityLinesInfo(s);if(GuestInfo(s)||UtageReadInfo(s)||HigurashiSceneInfo(s)||NaninovelDrops.AcceptNative(s))return;Diagnostic("info "+t+" "+s);var match=System.Text.RegularExpressions.Regex.Match(s??"",@"(?:Euphoria474_DRAW skip|ToMeSG_EMBED cleared) #(\d+)");if(match.Success)Emit(new{type="hookRender",count=Int64.Parse(match.Groups[1].Value),at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()});
+   ProcessEvent connected=OnConnect,disconnected=OnDisconnect;CreateEvent create=OnCreate;DestroyEvent destroy=OnDestroy;OutputEvent output=OnOutput;InfoEvent info=(t,s)=>{StartHoldTouch();UnityLinesInfo(s);if(GuestInfo(s)||UtageReadInfo(s)||HigurashiSceneInfo(s)||NaninovelDrops.AcceptNative(s))return;Diagnostic("info "+t+" "+s);BodyPiece(s,DateTime.UtcNow);var match=System.Text.RegularExpressions.Regex.Match(s??"",@"(?:Euphoria474_DRAW skip|ToMeSG_EMBED cleared) #(\d+)");if(match.Success)Emit(new{type="hookRender",count=Int64.Parse(match.Groups[1].Value),at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()});
     // Where the game draws the current line, in the engine's own units (ToMeTextPos.h); MeguLit maps it to the screen.
     var engineInfo=EngineInfo(s);if(engineInfo!=null)Emit(engineInfo);if((s??"").StartsWith("ToMe_DRAWRUN engine=",StringComparison.Ordinal)&&(s.EndsWith(" ready",StringComparison.Ordinal)||s.EndsWith(" ready stream=own",StringComparison.Ordinal))&&!EngineLayoutReady){EngineLayoutReady=true;lock(Gate)FlushFit();}if((s??"").StartsWith("MeguLit_GDIHIDE hit",StringComparison.Ordinal))GdiHideHit(s.Substring(20));if((s??"").StartsWith("MeguLit_SRCHIDE hit",StringComparison.Ordinal))SourceHideHit(s);if((s??"").StartsWith("MeguLit_MARKS hit",StringComparison.Ordinal))MarksHit(s.Substring(18));if((s??"").StartsWith("MeguLit_DRAWSKIP ready",StringComparison.Ordinal))DrawSkipReady(s);if((s??"").StartsWith("MeguLit_DRAWSKIP drawn",StringComparison.Ordinal))DrawSkipDrawn(s);else if((s??"").StartsWith("MeguLit_DRAWSKIP hit",StringComparison.Ordinal))DrawSkipHit(s);};InsertEvent insert=OnInsert;EmbedEvent embed=OnEmbed;QueryEvent query=s=>IntPtr.Zero;GameEvent game=GuestGame;Keep.AddRange(new Delegate[]{connected,disconnected,create,destroy,output,info,insert,embed,query,game});
    if(GenericHookStart())WaitStartupSettled(Pid);

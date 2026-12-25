@@ -18,6 +18,9 @@ test('没有种子的 Majiro 游戏：控制文件只要求藏正文并上报位
  assert.equal(ED.krkrControlText(ED.settings(UNSEEDED)).split('\r\n')[0],'#cfg roles=0 embed=0 zh=1 srcHide=1 body=1');
  const {HookNative}=require('../core/hook-native.cjs'),h=Object.create(HookNative.prototype);h.profile=UNSEEDED;h.profileInput={};h.state={};
  assert.equal(h.bridgeProfile().bodyStream,'Majiro');
+ /* 台词流一次给全就少等一会儿：只给没校准过的游戏，已适配的照旧 */
+ assert.equal(h.bridgeProfile().wholeLines,true);
+ h.profile={...h.profile,layers:'core+engine+game'};assert.deepEqual([h.bridgeProfile().engineBody,h.bridgeProfile().wholeLines],[true,undefined]);
 });
 
 test('有种子的 STARLESS（STARLESS）与原来一字不差',()=>{
