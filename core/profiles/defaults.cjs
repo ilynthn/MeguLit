@@ -416,6 +416,9 @@ module.exports={
   /* 2026-12-25: the reader's line goes while the game's text box is away: its glyphs, drawn every frame so far, are not drawn any more,
      or the game blurs its own picture with the text in it under a menu (native/gpuhide/GlyphQuads.h, followText). false = the kernel */
   gpuFollowText:false,
+  /* 2026-12-25: where the GPU layer found the line's glyphs is kept for this exe on this PC (core/engine-learned.cjs), and the next start of
+     the game hides its first sentence with it. false = the kernel: it learns on the first sentence of every start */
+  gpuRemember:false,
   /* 2026-12-25 (an OpenGL novel that draws its whole page again on every frame, all sentences in one draw call, each new one at the page's
      end): the GPU layer finds every sentence on the characters that came up for it, counts 、っ。 and dashes as its letters however small
      their quads are, tells the reader the sentences of the page, and leaves on the screen what no sentence fits

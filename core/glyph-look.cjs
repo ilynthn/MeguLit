@@ -14,7 +14,7 @@
    on an earlier line of the page, once a game (page.lineColors), and goes to the reader as one share for all of them. What the engine reports while the text is let through waits and is taken in order afterwards. */
 const Profiles = require('./profiles/index.cjs');
 const {toClient} = require('./text-paths.cjs');
-const STANDS_MS = 900, REHIDE_MS = 260, ANSWER_MS = 3000, TRIES = 3, MOST = 6, LETTERS = 5;
+const STANDS_MS = 900, REHIDE_MS = 260, OVER_MS = 60, ANSWER_MS = 3000, TRIES = 3, MOST = 6, LETTERS = 5;
 /* a colour the line's record names and the one on the picture are the same one up to here (rgb, summed): letters are smoothed. A game that
    lays a run of colours or a shade over the named one is farther off, and its lines take what the picture shows */
 const SAME = 30, APART = 120;
@@ -122,10 +122,12 @@ function finish(h, s, found = false) {
   const {busy} = s; if (!busy || busy.phase === 'end') return;
   clearTimeout(busy.timer); if (!found) s.tries++;
   busy.phase = 'end'; h.lookRead?.({id: busy.id, phase: 'end', cells: '', told: -1});
-  const was = h.lookThrough === true; through(h, s, false);
-  const done = () => { if (s.busy === busy) release(h, s, found ? busy.rec : null); };
-  if (!was) { done(); return; }
-  busy.timer = setTimeout(done, h.lookRehideMs ?? REHIDE_MS); busy.timer.unref?.();
+  /* the reader's letters become the game's while the game's still stand under them, and only then the game's go: the player sees one change */
+  const was = h.lookThrough === true, over = found && was && s.last === busy.rec; if (over) h.lookLearned?.(busy.rec);
+  const done = () => { if (s.busy === busy) release(h, s, found && !over ? busy.rec : null); };
+  const hide = () => { if (s.busy !== busy) return; through(h, s, false); busy.timer = setTimeout(done, h.lookRehideMs ?? REHIDE_MS); busy.timer.unref?.(); };
+  if (!was) { done(); return; } if (!over) { hide(); return; }
+  busy.timer = setTimeout(hide, h.lookOverMs ?? OVER_MS); busy.timer.unref?.();
 }
 /* what the engine said meanwhile, in its order */
 function release(h, s, rec) {

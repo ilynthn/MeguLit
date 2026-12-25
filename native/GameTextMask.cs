@@ -799,8 +799,9 @@ public sealed class GameTextMask : IDisposable {
                 if(phase=="without"){for(int tries=0;tries<4&&!ok&&epoch==LookEpoch;tries++){try{using(var picture=Capture(target,width,height,whole,false,CaptureSchedule.Use.Layout,frames)){LookWithout=Bytes(picture);LookSize=picture.Size;ok=true;}}catch(OperationCanceledException){System.Threading.Thread.Sleep(60);}}}
                 else if(LookWithout!=null&&LookSize==new Size(width,height)){
                     int before=0;reason="no text";
-                    for(int tries=0;tries<14&&epoch==LookEpoch;tries++){
-                        System.Threading.Thread.Sleep(60);byte[] px;try{using(var picture=Capture(target,width,height,whole,false,CaptureSchedule.Use.Layout,frames))px=Bytes(picture);}catch(OperationCanceledException){continue;}
+                    var clock=System.Diagnostics.Stopwatch.StartNew();
+                    while(clock.ElapsedMilliseconds<900&&epoch==LookEpoch){
+                        System.Threading.Thread.Sleep(16);byte[] px;try{using(var picture=Capture(target,width,height,whole,false,CaptureSchedule.Use.Layout,frames))px=Bytes(picture);}catch(OperationCanceledException){continue;}
                         var look=GlyphLook.Read(LookWithout,px,width,height,cells,told);int now=look==null?0:look.Changed;
                         if(now>0&&Math.Abs(now-before)*50<=now){ok=true;found=new{fill=look.Fill,top=look.Top,bottom=look.Bottom,edge=look.Edge,around=look.Around,below=look.Below,stemX=look.StemX,stemY=look.StemY,em=look.Em,changed=look.Changed,filled=look.Filled};break;}
                         before=now;}

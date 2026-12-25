@@ -133,6 +133,58 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
  bool Single(const std::vector<Rect> &live, unsigned now, unsigned newest, std::vector<Rect> &out) const {
   out.clear(); if (now - lineAt < StillMs || now - newest < StillMs) return false; std::vector<Rect> in; for (auto &r : live) if (!learned || BodyInBand(r)) in.push_back(r);
   in = Chars(in); if (in.empty() || (!learned && in.size() > 1)) return false; out.push_back(in[0]); return true; }
+ /* OPT remember (2026-12-25): what was learned is said ("ToMe_GPUHIDE known v=1 ...", kept for this exe by core/engine-learned.cjs) and told again
+    at the next start (KNOWN): the first sentence is left out from its first glyph instead of being learned on. A texture has another address
+    then, and after a save was loaded it may as well: a sheet is known by its size and by what it draws, a glyph of the text's height, new with
+    this line, where the text begins (or on a row of the text that is being drawn). Everything of it has to hold: the render target, the
+    back buffer, the sheet, the height, the place. A line that then stands still and does not have as many glyphs there as characters
+    shows that it does not hold: nothing is left out any more (the game draws every frame, so its text is back at once), it is forgotten and
+    learned again. */
+ struct Memory { unsigned rtW = 0, rtH = 0, bbW = 0, bbH = 0; bool direct = false, topped = false; float x = 0, y = 0, x1 = 0, y1 = 0, gh = 0, left = 0, right = 0, high = 0, low = 0, top = 0; std::set<std::pair<unsigned, unsigned>> sheets; };
+ bool remember = false, kept = false, adopted = false; Memory mem; std::string memSaid; unsigned grewAt = 0, rowsFrame = 0; std::vector<Rect> rowsNow, rowsBefore;
+ void Known(const std::string &t) {
+  if (learned) return; Memory m; char sheets[256] = {}, over = 0; unsigned direct = 0; float w = 0, h = 0;
+  const int got = sscanf(t.c_str(), "v=1 rt=%u,%u,%u bb=%u,%u area=%f,%f,%f,%f gh=%f from=%f,%f,%f,%f tex=%255[0-9x;] top=%f%c", &m.rtW, &m.rtH, &direct, &m.bbW, &m.bbH, &m.x, &m.y, &w, &h, &m.gh, &m.left, &m.right, &m.high, &m.low, sheets, &m.top, &over);
+  if (got != 15 && got != 16) return; m.direct = direct == 1; m.topped = got == 16; m.x1 = m.x + w; m.y1 = m.y + h;
+  for (const char *p = sheets; *p;) { unsigned a = 0, b = 0; int n = 0; if (sscanf(p, "%ux%u%n", &a, &b, &n) != 2) return; m.sheets.insert({ a, b }); p += n; if (*p == ';') p++; }
+  if (!m.rtW || !m.rtH || m.gh < 4 || m.gh > 160 || w <= 0 || h <= 0 || m.sheets.empty()) return;
+  mem = m; kept = true; memSaid = t;
+ }
+ void Remember(const Rect &first) {
+  if (!remember || bodyRecheck || !learned) return; Memory &m = mem;
+  if (m.rtW != areaW || m.rtH != areaH || std::fabs(m.gh - glyphH) > glyphH * 0.05f) { m = Memory(); m.left = m.right = first.x0; m.high = m.low = first.y0; m.gh = glyphH; }
+  m.rtW = areaW; m.rtH = areaH; m.bbW = bbW; m.bbH = bbH; m.direct = !areaRt; m.x = area.x0; m.y = area.y0; m.x1 = area.x1; m.y1 = area.y1; m.topped = batched; m.top = batchTop;
+  m.left = (std::min)(m.left, first.x0); m.right = (std::max)(m.right, first.x0); m.high = (std::min)(m.high, first.y0); m.low = (std::max)(m.low, first.y0);
+  for (auto &g : groups) if (g.second.prevFrame + 2 >= frameNo && LearnedAtlas(g.second.tex) && g.second.rtW == areaW && g.second.rtH == areaH && m.sheets.size() < 12) m.sheets.insert({ g.second.tw, g.second.th });
+  if (m.sheets.empty()) return; char b[400]; std::string s;
+  snprintf(b, sizeof b, "v=1 rt=%u,%u,%u bb=%u,%u area=%.0f,%.0f,%.0f,%.0f gh=%.1f from=%.0f,%.0f,%.0f,%.0f tex=", m.rtW, m.rtH, m.direct ? 1u : 0u, m.bbW, m.bbH, m.x, m.y, m.x1 - m.x, m.y1 - m.y, m.gh, m.left, m.right, m.high, m.low); s = b;
+  bool one = true; for (auto &t : m.sheets) { s += (one ? "" : ";") + std::to_string(t.first) + "x" + std::to_string(t.second); one = false; }
+  if (m.topped) { snprintf(b, sizeof b, " top=%.0f", m.top); s += b; }
+  if (s != memSaid) { memSaid = s; if (emit) emit("ToMe_GPUHIDE known " + s); }
+ }
+ static long long CellKey(const Quad &x) { return ((long long)(int)(x.x0 * 0.5f) << 44) ^ ((long long)(int)(x.y0 * 0.5f) << 30) ^ ((long long)(int)(x.u0 * 4096) << 15) ^ (long long)(int)(x.v0 * 4096); }
+ // is this draw the text's, from a sheet not known yet
+ void Adopt(void *tex, unsigned tw, unsigned th, void *rt, unsigned rtW, unsigned rtH, const std::vector<Quad> &q, unsigned now) {
+  if (!remember || bodyRecheck || readOnly || texRt || !(learned || kept) || !Armed(now) || LearnedAtlas(tex) || labelTex.count(tex)) return;
+  if (rtW != mem.rtW || rtH != mem.rtH || bbW != mem.bbW || bbH != mem.bbH || mem.direct != !rt || !mem.sheets.count({ tw, th })) return;
+  auto g = groups.find(GroupKey(rt, tex)); bool ours = false, begins = false;
+  for (auto &x : q) {
+   if (!GlyphLike(x, tw, th) || std::fabs((x.y1 - x.y0) - mem.gh) > (std::max)(1.5f, mem.gh * 0.08f)) continue;
+   if (g != groups.end()) { auto it = g->second.keys.find(CellKey(x)); if (it != g->second.keys.end() && (int)(it->second.firstAt - (lineAt - 3000)) < 0) continue; }
+   if (x.x0 >= mem.left - mem.gh * 0.6f && x.x0 <= mem.right + mem.gh * 0.6f && x.y0 >= mem.high - 2 && x.y0 <= mem.low + 2) { ours = begins = true; break; }
+   if (learned && rt == areaRt) for (const std::vector<Rect> *v : { &rowsNow, &rowsBefore }) for (auto &r : *v) if (std::fabs(r.y0 - x.y0) <= 1 && std::fabs(r.y1 - x.y1) <= 1 && x.x0 > r.x0 - mem.gh * 2 && x.x0 < r.x1 + mem.gh * 2) ours = true;
+  }
+  if (!ours) return;
+  if (!learned) { learned = adopted = true; kept = false; areaTraced = false; areaW = rtW; areaH = rtH; glyphH = mem.gh; learnedSeq = seq; learnedGlyphs = 0; area = Rect{ mem.x, mem.y, mem.x1, mem.y1 }; if (drawBatches && mem.topped) { batched = true; batchTop = mem.top; } grewAt = now; if (log) log("KNOWN taken over"); }
+  if (begins) areaRt = rt;
+  atlases.insert(GroupKey(nullptr, tex));
+ }
+ // the line stands still and was never matched where an earlier start had it
+ bool Refuted(unsigned now) {
+  if (!adopted) return false; if (reported) { adopted = false; return false; }
+  if (now - lineAt < 1500 || now - grewAt < 1000) return false;
+  adopted = learned = batched = false; atlases.clear(); hitSent = hiddenSent = false; areaRt = nullptr; areaW = areaH = 0; mem = Memory(); memSaid.clear(); if (emit) emit("ToMe_GPUHIDE known none"); return true;
+ }
  /* OPT pageAdds (GlyphPageAdds.h): a page drawn whole on every frame whose sentences stay while the next one is added at its end. Every
     sentence is found on its own characters; once a page was seen to grow, only what a sentence was found for is left out. */
  using Adds = PageAdds<Rect>; Adds adds; typename Adds::Call pageCall; unsigned pageCallFrame = 0; long long pageCallKey = 0;
@@ -440,6 +492,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   std::vector<int> drop; bbW = backW; bbH = backH;
   long long gk = GroupKey(rt, tex); Group *g = nullptr; bool armed = Armed(now);
   bool startupDrop = false; batchNo++;
+  Adopt(tex, tw, th, rt, rtW, rtH, q, now);
   if (!adds.grows && LearnedAtlas(tex) && rtW == areaW && rtH == areaH && AboveText(q, tw, th)) {
    if (upFrame != frameNo) { upFrame = frameNo; up.clear(); }
    for (auto &x : q) if (GlyphLike(x, tw, th)) up.push_back(Rect{ x.x0, x.y0, x.x1, x.y1, x.glyph != 0, batchNo });
@@ -458,14 +511,14 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    Rect r{ x.x0, x.y0, x.x1, x.y1, x.glyph != 0, batchNo };
    if (g->prevFrame != frameNo) { g->prev.swap(g->frame); g->frame.clear(); g->prevFrame = frameNo; }
    if (g->frame.size() < 4096) g->frame.push_back(r);
-   long long k = ((long long)(int)(x.x0 * 0.5f) << 44) ^ ((long long)(int)(x.y0 * 0.5f) << 30) ^ ((long long)(int)(x.u0 * 4096) << 15) ^ (long long)(int)(x.v0 * 4096);
+   long long k = CellKey(x);
    const bool cmvsAtlas = BodyStrategy::UsesBodyAtlas(bodyRecheck, *g);
    const bool startup = cmvsAtlas && armed && !texRt && BodyStrategy::StartupAtlas(*g, seq, frameNo, backW, backH);
    const bool fixedCell = cmvsAtlas && !texRt && (!learned || startup) && BodyStrategy::FixedCell(x, k);
    auto it = g->keys.find(k);
    if (it == g->keys.end()) {
     if (g->keys.size() > 20000) g->keys.clear();
-    g->keys[k] = Seen{ r, now, frameNo, x.glyph, now, fixedCell };
+    g->keys[k] = Seen{ r, now, frameNo, x.glyph, now, fixedCell }; if (adopted && LearnedAtlas(tex)) grewAt = now;
    } else {
     Seen &seen = it->second;
     seen.lastFrame = frameNo;
@@ -492,6 +545,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
     drop.push_back((int)i);
     startupDrop = startupDrop || startup;
     if (sameAtlas && rt == areaRt && r.traced) areaTraced = true;
+    if (remember && glyphSize && sameAtlas && rt == areaRt) { if (rowsFrame != frameNo) { rowsBefore.swap(rowsNow); rowsNow.clear(); rowsFrame = frameNo; } if (rowsNow.size() < 256) rowsNow.push_back(r); }
     hiddenQuads++;
     if (log && hiddenQuads < 60) log("drop %s tex=%p %ux%u [%.0f,%.0f %.0fx%.0f uv %.3f,%.3f %.3fx%.3f]",
      startup ? "cmvs" : sameAtlas ? "atlas" : sheet ? "sheet" : "redraw",
@@ -597,7 +651,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
  void Frame(unsigned now, unsigned backW, unsigned backH) {
   bbW = backW; bbH = backH; frameNow = now; PageFrame(now); frameNo++; if (pageOn) return; FollowText(now);
   if (adds.on && !bodyRecheck && learned && pageCallFrame == frameNo - 1 && !pageCall.chars.empty()) { const size_t had = adds.page.size(); const unsigned no = adds.pageNo; adds.Sync(pageCall, pageCallKey, now); if (log && (had != adds.page.size() || no != adds.pageNo)) LogPage(no != adds.pageNo ? 0 : had); }
-  if (!Armed(now)) return;
+  if (!Armed(now)) return; Refuted(now);
   if (adds.on && learned) { const size_t open = adds.Open(); adds.Claim(now); if (log && open != adds.Open()) log("page %u: %u characters placed, %u left, sentences %u, waiting %u", adds.pageNo, (unsigned)(adds.Open() - open), (unsigned)(adds.page.size() - adds.Open()), (unsigned)adds.said.size(), (unsigned)adds.want.size()); if (adds.grows) { PageTell(); return; } }
   FrameLine(now); if (adds.on && !adds.grows) PageFirst(now);
  }
@@ -775,6 +829,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   reported = true; hiddenSent = hidden; lastRects = cs; lastKeys.clear();
   if (bodyRecheck && hidden) cmvs.bodyReportAt = frameNow;
   for (auto &kv : groups) { if (kv.second.rt != g.rt) continue; for (auto &s : kv.second.keys) { if (frameNo - s.second.lastFrame > 2) continue; for (auto &c : cs) { float w = (std::min)(c.x1 - c.x0, s.second.r.x1 - s.second.r.x0), h = c.y1 - c.y0; if (std::fabs(c.x0 - s.second.r.x0) < 0.4f * w && std::fabs(c.y0 - s.second.r.y0) < 0.4f * h) { lastKeys.insert({ kv.first, s.first }); break; } } } }
+  if (!startup) Remember(cs[0]);
  }
  // One sentence and the places of its characters. older: a sentence that stands on the page above the newest one.
  bool Say(const Group &g, unsigned line, const std::wstring &t, bool hidden, const std::vector<Rect> &placement, float em, bool older) {

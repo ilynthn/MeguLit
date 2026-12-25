@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 第一次开学习模式允许先看几句；学会以后重开游戏，第一句就要藏、就要画。引擎没人认得的两层（GdiGlyphBody.h、KeptGlyphs.h）和显卡层以前
+   学到的东西只在进程里，每次启动重学。这里走核心这一段：原生层说一声 -> 按 exe 哈希存在本机 -> 下次启动写回控制文件 / 发给桥。
+   原生那一段在 native/megulithook/selftest/gdiglyphbody.cpp 和 native/gpuhide/selftest/remember.cpp */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{EventEmitter}=require('node:events'),{PassThrough}=require('node:stream');
+const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),auto=require('../core/auto-profile.cjs');
+const {live}=require('./helpers/engine-body-live.cjs');
+const KEY='a'.repeat(64),OTHER='b'.repeat(64),GDI='v=1 at=1a2b,60,60,2 x=0,0 y=1,0 win=800,600 to=-3,12,f0f0f0',GPU='v=1 rt=1280,720,0 bb=1280,720 area=0,540,1280,170 gh=24.5 tex=1024,1024';
+const folder=t=>{const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-learned-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return root;};
+/* one start of the game: the exe's hash is known, its storage is bound (services/self-check-live.cjs bindKey) */
+async function start(t,root,{key=KEY,input={}}={}){
+ const said=[],started='1797256526000',full={exe:'D:/g/old.exe',exeSha256:key,...input},{hook:h}=live(t,Profiles.profileFor(full)),run=h.constructor.runOf(424243,started);h.target={pid:424243,started};
+ const child=new EventEmitter();child.stdout=new PassThrough();child.stdin=new PassThrough();child.stdin.on('data',d=>said.push(...String(d).trim().split('\n').map(l=>JSON.parse(l))));
+ for(const f of ['HookBridge.exe','LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(h.folder,f),'test');
+ t.mock.method(h.constructor,'syncShippedHook',()=>{});t.mock.method(h.constructor,'fetchRuntimeDump',()=>{});
+ h.exeHashed(key,run);
+ h.learnedStorage={run,load:layer=>auto.learnedLoad(root,key,layer),save:(layer,text)=>auto.learnedStore(root,key,layer,text)};
+ h.setProfile(Profiles.profileFor(full),full,run);h.spawn=()=>child;h.wanted=true;h.windowState={bound:true};h.start({pid:424243,hwnd:'1',name:'old.exe',started});
+ t.after(async()=>{child.stdout.end();h.process=null;await h.stop();});
+ const wait=()=>new Promise(r=>setTimeout(r,20));await wait();
+ return {h,said:()=>said.filter(m=>m.type==='learned'),control:()=>ED.krkrControlText(ED.settings(h.engineDrawProfile())),says:async m=>{child.stdout.write(JSON.stringify(m)+'\n');await wait();}};
+}
+const from=(engine,text)=>({type:'hookEngineDraw',engine,line:`ToMe_DRAWRUN engine=${engine} learned ${text}`});
+test('这次启动学会的，下次启动一开始就交回去：控制文件最后一行给原生层，显卡层的经桥给',async t=>{
+ const root=folder(t),one=await start(t,root);assert.match(one.control(),/ glyphs=1/);assert.doesNotMatch(one.control(),/#learned/);assert.deepEqual(one.said(),[]);
+ await one.says(from('gdi',GDI));await one.says({type:'hookLearned',layer:'gpu',text:GPU});
+ assert.doesNotMatch(one.control(),/#learned/,'说了新的，不在这一局里把控制文件换掉');
+ const two=await start(t,root);
+ assert.equal(two.control().trimEnd().split('\r\n').at(-1),'#learned gdi '+GDI);assert.match(two.control().split('\r\n')[0],/^#cfg .* glyphs=1$/);
+ assert.deepEqual(two.said(),[{type:'learned',layer:'gpu',text:GPU}]);
+ two.h.setProfile(two.h.profile);assert.equal(two.said().length,1,'一个桥只说一次');
+});
+test('原生层说对不上了：删掉，再下次重新学；别的层的留着',async t=>{
+ const root=folder(t),one=await start(t,root);await one.says(from('gdi',GDI));await one.says(from('keptglyphs','v=1 paste=1f00'));await one.says(from('gdi','none'));
+ const text=(await start(t,root)).control();assert.doesNotMatch(text,/#learned gdi/);assert.match(text,/#learned keptglyphs v=1 paste=1f00\r\n$/);
+});
+test('换了 exe（换版本）、清除校准：都不带；清一份剧本的记录不动它；它不算一份校准',async t=>{
+ const root=folder(t);await (await start(t,root)).says(from('gdi',GDI));
+ assert.doesNotMatch((await start(t,root,{key:OTHER})).control(),/#learned/);
+ auto.clear(root,KEY,'c'.repeat(64));assert.match((await start(t,root)).control(),/#learned gdi/);assert.deepEqual(auto.list(root),[]);
+ auto.clear(root,KEY);assert.doesNotMatch((await start(t,root)).control(),/#learned/);assert.equal(fs.existsSync(path.join(auto.dir(root),KEY+'.learned.json')),false);
+});
+test('有种子、引擎有自己那份配置的游戏：不存也不带，控制文件和以前一样',async t=>{
+ const root=folder(t);auto.learnedStore(root,KEY,'gdi',GDI);auto.learnedStore(root,KEY,'gpu',GPU);
+ const known=await start(t,root,{input:{officialGame:{source:{scriptReading:true}}}});
+ assert.doesNotMatch(known.control(),/#learned|glyphs=1/);assert.deepEqual(known.said(),[]);
+ await known.says({type:'hookLearned',layer:'gpu',text:'none'});assert.equal(auto.learnedLoad(root,KEY,'gpu'),GPU);
+});
+test('文件被改坏、内容不是这种格式：当没有',async t=>{
+ const root=folder(t),file=path.join(auto.dir(root),KEY+'.learned.json');
+ for(const text of ['v=2 at=1','v=1','v=1 at="x"','v=1 at=1\r\n#cfg','v=1 a='+'1'.repeat(950)])assert.equal(auto.learnedStore(root,KEY,'gdi',text),false,text.slice(0,20));
+ assert.equal(auto.learnedStore(root,'../x','gdi',GDI),false);assert.equal(auto.learnedStore(root,KEY,'bgi',GDI),false);
+ assert.equal(auto.learnedStore(root,KEY,'gdi',GDI),true);
+ fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace('at=1a2b','at=1a 2b'));assert.equal(auto.learnedLoad(root,KEY,'gdi'),null);
+ fs.writeFileSync(file,'{');assert.equal(auto.learnedLoad(root,KEY,'gdi'),null);
+});
+test('两个钩子都编进这份接口',()=>{for(const f of ['build-x86.cmd','build-x64.cmd'])assert.match(fs.readFileSync(path.join(__dirname,'../native/megulithook',f),'utf8'),/ EngineLearned\.h /);});
+test('原生层凭上次学的先说好了，结果这次对不上：撤回，游戏的原文照常显示并重新学；学好了再说一次又接管',async t=>{
+ const root=folder(t),g=await start(t,root),line=x=>({type:'hookEngineDraw',engine:'gdi',line:'ToMe_DRAWRUN engine=gdi '+x}),over=()=>/engine-uncalibrated-ready/.test(g.h.profile.layers);
+ await g.says({type:'hookEnginePackage',engine:'gdi'});await g.says(line('ready'));
+ assert.equal(over(),true);assert.equal(g.h.profile.placement.calibrateThenHide,false);
+ await g.says(line('lost'));assert.equal(over(),false);assert.equal(g.h.profile.placement.calibrateThenHide,true,'和第一次一样看着画面学');assert.equal(g.h.layoutOther||null,null);
+ await g.says(line('ready'));assert.equal(over(),true);assert.equal(g.h.profile.placement.calibrateThenHide,false);
+});
+/* 存字图的老游戏（KeptGlyphs.h）：认出来以后换成它自己那份配置，许可还在。撤了的话学到的存不下，每次启动都要再学四句 */
+test('存字图的游戏认出来以后学到的照样存，下次启动第一行许可、最后一行交回；对不上就删',async t=>{
+ const K='v=1 at=1a2b0 sig=0a1b2c3d char=1,0 dib=2,16 pen=3,4,24,0 canvas=800,600,3 text=m1f00,n0,m2a10',root=folder(t),one=await start(t,root),line=x=>({type:'hookEngineDraw',engine:'keptglyphs',line:'ToMe_DRAWRUN engine=keptglyphs '+x});
+ await one.says({type:'hookEnginePackage',engine:'keptglyphs'});await one.says(line('ready'));
+ assert.equal(one.h.profile.engine,'keptglyphs');assert.match(one.control().split('\r\n')[0],/ glyphs=1$/);
+ await one.says(from('keptglyphs',K));
+ const two=await start(t,root);assert.equal(two.control().trimEnd().split('\r\n').at(-1),'#learned keptglyphs '+K);
+ await two.says({type:'hookEnginePackage',engine:'keptglyphs'});await two.says(line('ready'));await two.says(from('keptglyphs','none'));
+ assert.doesNotMatch((await start(t,root)).control(),/#learned/);
+});

@@ -271,7 +271,9 @@ rectangles, never hide), `MODE hide` (default), `QUIT`.
 Options (`OPT <name> 1|0`, off by default, each from a profile key that only an uncalibrated game has on): `indexRead` (a Direct3D 11
 index buffer filled before the DLL came is read back once), `drawBatches` (a name plate drawn in its own call is not the
 line; key help and ruby on the same sheet are not either), `followText` (`ToMe_GPUHIDE box 0|1`: the text box was put away, is
-blurred under a menu, or shows other text than the line, and is back; HookBridge sends `hookGpuBox`, the reader hides its line).
+blurred under a menu, or shows other text than the line, and is back; HookBridge sends `hookGpuBox`, the reader hides its line), `remember` (`ToMe_GPUHIDE known v=1 ...`: target, sheets,
+text area, glyph height and where lines begin; kept per exe on this PC by `core/engine-learned.cjs` and sent back as `KNOWN v=1 ...`, so the next
+start hides its first line. A line whose glyphs do not add up there: `known none`, and it learns again).
 
 HookBridge events (stdout JSON): `{"type":"hookGpuHide","state":"ready|learn|hit",...}` and `ToMe_CHARS` passed on as
 `{"type":"hookChars","line":"ToMe_CHARS ..."}` (the ③ transport). A hit on the selected stream marks it hide-only through

@@ -21,6 +21,7 @@
 #include "BodyPage.h"
 #include "MeguLitGdiHide.h"
 #include "EngineBodyControl.h"
+#include "EngineLearned.h"
 #include "EngineBodyThread.h"
 #include "DirectMouse.h"
 namespace KeptGlyphs {
@@ -66,8 +67,10 @@ static DWORD Called(DWORD back) { // the function a direct call returned from; 0
 }
 static volatile LONG Outs = 0; // characters rasterised so far
 static bool Learns = false, Closed = false; // watching for the paste; given up
+// The paste as an earlier start of the game had it (Comes): Trusted until a line of this one was seen to go by it; Wrong: it did not
+static bool Trusted = false, Stored = false; static volatile LONG Wrong = 0; static int Unseen = 0;
 static void Rasterised(wchar_t c, const DWORD *stack) {
-  InterlockedIncrement(&Outs); Held lock; if (Learns || Closed) return;
+  InterlockedIncrement(&Outs); Held lock; if ((Learns && !Trusted) || Closed) return;
   Code(); const DWORD *end = (const DWORD *)((NT_TIB *)NtCurrentTeb())->StackBase; if (end > stack + 0x1000) end = stack + 0x1000;
   std::vector<DWORD> met;
   for (const DWORD *p = stack; p + 1 + Args < end; p++) {
@@ -102,7 +105,7 @@ static std::vector<Where> Dibs(const DWORD *a) {
 
 // ---- 2. the callers watched until one is the paste
 struct Sample { DWORD a[Args]; RECT ink; wchar_t c[Args][Kinds]; }; // c: what each argument is as a character of the text; 0: none
-struct Gate { DWORD at; int arg, kind; std::vector<Where> dibs; size_t dib; std::vector<Sample> samples; int calls; };
+struct Gate { DWORD at; int arg, kind; std::vector<Where> dibs; size_t dib; std::vector<Sample> samples; int calls; DWORD sig; };
 static Gate Gated[Gates]; static int Count = 0; static Gate *volatile Paste = nullptr;
 static struct { int x, y, size; bool flip; } Place;
 static bool Solve(Gate *g, int height) {
@@ -186,10 +189,35 @@ static bool Again(DWORD now) {
   return false;
 }
 
+// ---- kept from one start of the game to the next (EngineLearned.h): the first sentence of the next one is hidden from its first character
+static int CanvasW = 0, CanvasH = 0, CanvasUnit = 0;
+static bool Within(uint64_t v) { const BYTE *b = (const BYTE *)GetModuleHandleW(nullptr); return v >= (DWORD)b && v < (DWORD)b + ((const IMAGE_NT_HEADERS *)(b + ((const IMAGE_DOS_HEADER *)b)->e_lfanew))->OptionalHeader.SizeOfImage; }
+// the first bytes of a function, before a hook is on it; an address in them by its distance, as the program may be loaded elsewhere
+static DWORD Sig(DWORD at) {
+  DWORD h = 2166136261u; __try { for (int i = 0; i < 16;) { DWORD v; memcpy(&v, (const BYTE *)at + i, 4); if (Within(v)) { v -= (DWORD)GetModuleHandleW(nullptr); i += 4; } else { v &= 255; i++; } h = (h ^ v) * 16777619u; } } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } return h;
+}
+static std::string Told_At(uint64_t v) { char b[32]; if (Within(v)) return "m" + EngineLearned::Offset((uintptr_t)v); snprintf(b, sizeof b, "n%llx", (unsigned long long)v); return b; } // a place in the program moves with it
+static bool At_Told(const std::string &w, uint64_t *v) { char *end = nullptr; if (w.size() < 2 || (w[0] != 'm' && w[0] != 'n')) return false; *v = std::strtoull(w.c_str() + 1, &end, 16) + (w[0] == 'm' ? (DWORD)GetModuleHandleW(nullptr) : 0); return !*end; }
+static std::string Known() {
+  const Gate &g = *Paste; const Where &d = g.dibs[g.dib % g.dibs.size()]; char b[256];
+  snprintf(b, sizeof b, " sig=%08lx char=%d,%d dib=%d,%d pen=%d,%d,%d,%d canvas=%d,%d,%d", g.sig, g.arg, g.kind, d.arg, d.off, Place.x, Place.y, Place.size, Place.flip ? 1 : 0, CanvasW, CanvasH, CanvasUnit);
+  return "v=1 at=" + EngineLearned::Offset(g.at) + b + " text=" + Told_At(Tp.addr) + "," + Told_At(Tp.ctx) + "," + Told_At(Tp.ctx2);
+}
+// 1: it is this program's; 0: the code is not there (yet: a packed program unfolds itself first); -1: it is no such record
+static int Comes(const std::string &t, Gate *g) {
+  using EngineLearned::Word; char over = 0; int flip = 0; Where d = {}; ThreadParam tp{}; const std::string text = Word(t, "text"); const size_t i = text.find(','), j = text.find(',', i + 1); uint64_t a, b, c;
+  if (sscanf_s(Word(t, "sig").c_str(), "%lx%c", &g->sig, &over, 1) != 1 || !g->sig || sscanf_s(Word(t, "char").c_str(), "%d,%d%c", &g->arg, &g->kind, &over, 1) != 2 || sscanf_s(Word(t, "dib").c_str(), "%d,%d%c", &d.arg, &d.off, &over, 1) != 2 ||
+      sscanf_s(Word(t, "pen").c_str(), "%d,%d,%d,%d%c", &Place.x, &Place.y, &Place.size, &flip, &over, 1) != 4 || sscanf_s(Word(t, "canvas").c_str(), "%d,%d,%d%c", &CanvasW, &CanvasH, &CanvasUnit, &over, 1) != 3) return -1;
+  if (g->arg < 0 || g->arg >= Args || g->kind < 0 || g->kind >= Kinds || d.arg < 0 || d.arg > Args || d.off < -1 || d.off >= 0x600 || Place.x < 0 || Place.x >= Args || Place.y < 0 || Place.y >= Args || Place.size < 8 || Place.size > 128) return -1;
+  if (i == std::string::npos || j == std::string::npos || !At_Told(text.substr(0, i), &a) || !At_Told(text.substr(i + 1, j - i - 1), &b) || !At_Told(text.substr(j + 1), &c)) return -1;
+  g->at = (DWORD)EngineLearned::Code(Word(t, "at")); if (!g->at) return -1; if (Sig(g->at) != g->sig) return 0;
+  Place.flip = flip != 0; g->dibs = {d}; g->dib = 0; tp.processId = GetCurrentProcessId(); tp.addr = a; tp.ctx = b; tp.ctx2 = c; Tp = tp; return 1;
+}
+
 // the stream the reader follows, a character or a sentence at a time, before the game draws it
 static bool Follows(const ThreadParam &tp) { return Paste && Tp == tp; }
 static void Line(const ThreadParam &tp, const std::wstring &text) {
-  Held lock; const DWORD now = GetTickCount(); if (!(Tp == tp) || now - FedAt > 400 || Next >= Want.size()) { if (now - FedAt > 400) { Remember(); Late = Loose = false; Burst = Cells.size(); } Want.clear(); Next = 0; }
+  Held lock; const DWORD now = GetTickCount(); if (!(Tp == tp) || now - FedAt > 400 || Next >= Want.size()) { if (now - FedAt > 400) { if (Trusted && std::count_if(Want.begin(), Want.end(), [](wchar_t c) { return !Blank(c); }) >= 3 && ++Unseen >= 2) InterlockedExchange(&Wrong, 1); Remember(); Late = Loose = false; Burst = Cells.size(); } Want.clear(); Next = 0; }
   Tp = tp; FedAt = now; Whole = text.size() > 1; Want += text; if (Want.size() > 2048) { Want.erase(0, Want.size() - 2048); Next = 0; }
 }
 // the paste draws the next character of the text; a few the game shows otherwise (a reading, a mark) are passed over
@@ -251,6 +279,8 @@ static bool Enter(int index, DWORD *slot, DWORD self) {
       char u[8]; const int n = WideCharToMultiByte(CP_UTF8, 0, &as, 1, u, sizeof u, nullptr, nullptr); if (n <= 0) return false;
       Cells.push_back({{x, y, as < 0x100 ? size / 2 : size, std::string(u, n)}, size, 0xffffff}); k.cell = (int)Cells.size() - 1; Said += Fold(as);
     } else return false;
+    if (Trusted && (k.on.w != CanvasW || k.on.h != CanvasH || k.on.unit != CanvasUnit || (Cells.size() > 6 && Paper.tips.empty()))) { InterlockedExchange(&Wrong, 1); return false; }
+    Unseen = 0;
     Paper.on = k.on; PastedAt = now; Paper.show();
     if (k.cell == (int)Cells.size() - 1 && Again(now)) { Clear(); Loose = true; if (!Over) Msg::Log("ToMe_DRAWRUN engine=%s window=0", Name); Over = true; return false; }
     const long m = (std::max)(8l, size / 2), top = Place.flip ? k.on.h - y - size : y;
@@ -268,7 +298,7 @@ static void Learn(const Call &k) {
   if (k.outs != Outs || s.ink.right - s.ink.left > 128 || s.ink.bottom - s.ink.top > 128) return; // rasterised in this call
   g.samples.push_back(s); if (!Solve(&g, k.on.h)) return;
   if (!EngineBody::Take(Name)) { Failed("another layer has the dialogue"); return; }
-  Paste = &g; Late = true; Msg::Log("ToMe_DRAWRUN engine=%s body on: paste %x canvas %dx%dx%d x=%d y=%d size=%d", Name, g.at, k.on.w, k.on.h, k.on.unit * 8, Place.x, Place.y, Place.size);
+  CanvasW = k.on.w; CanvasH = k.on.h; CanvasUnit = k.on.unit; Paste = &g; Late = true; Msg::Log("ToMe_DRAWRUN engine=%s body on: paste %x canvas %dx%dx%d x=%d y=%d size=%d", Name, g.at, k.on.w, k.on.h, k.on.unit * 8, Place.x, Place.y, Place.size);
 }
 // a thin letter has no pixel of the full colour: it is the colour of the one before it
 static bool Alike(DWORD a, DWORD b) { for (int i = 0; i < 24; i += 8) if (std::abs((long)(a >> i & 255) - (long)(b >> i & 255)) > 16) return false; return true; }
@@ -349,7 +379,7 @@ KEPT_DOOR(0) KEPT_DOOR(1) KEPT_DOOR(2) KEPT_DOOR(3) KEPT_DOOR(4) KEPT_DOOR(5) KE
 static void (*const Doors[Gates])() = {Door0, Door1, Door2, Door3, Door4, Door5, Door6, Door7, Door8, Door9};
 
 // characters are shown again without being rasterised: from here on their callers are watched
-static volatile LONG Repeated = 0;
+static volatile LONG Repeated = 0, Named = 0;
 static void Kept() { InterlockedExchange(&Repeated, 1); }
 static void Install() {
   std::vector<DWORD> to; // the ones seen with the character in hand first, then the others: an argument's place may have been used for something else by then
@@ -359,11 +389,29 @@ static void Install() {
       if (s.tries >= 4 && to.size() < Gates && (most * 10 >= s.tries * 8) == !turn) to.push_back(s.at);
     } }
   for (DWORD at : to) {
-    Gated[Count] = {at}; void *p = (void *)(uintptr_t)at;
+    void *p = (void *)(uintptr_t)at; Gate *was = nullptr; for (int i = 0; i < Count; i++) if (Gated[i].at == at) was = &Gated[i];
+    if (was) { const DWORD sig = was->sig; { Held lock; *was = {at}; was->sig = sig; } MH_EnableHook(p); continue; } // it had been taken for the paste, wrongly
+    if (Count >= Gates) break; Gated[Count] = {at}; Gated[Count].sig = Sig(at);
     if (MH_CreateHook(p, (void *)Doors[Count], &Real[Count]) == MH_OK) { if (MH_EnableHook(p) == MH_OK) Count++; else MH_RemoveHook(p); }
   }
   Msg::Log("ToMe_DRAWRUN engine=%s watch: %d of %d callers", Name, Count, (int)Sites.size());
   if (!Count) { Held lock; Learns = false; Sites.clear(); } // nobody was handed the character often enough yet
+}
+// the paste an earlier start found: watched before the first sentence, which goes with the rest
+static void Recall(const std::string &t) {
+  static int looks = 0; static bool done = false; if (done) return;
+  Gate g = {}; const int is = Comes(t, &g); if (!is && ++looks < 100) return;
+  done = true; void *p = (void *)(uintptr_t)g.at;
+  if (is <= 0 || !EngineBody::Take(Name) || MH_CreateHook(p, (void *)Doors[0], &Real[0]) != MH_OK) { EngineLearned::Forget(Name); Msg::Log("ToMe_DRAWRUN engine=%s what was kept does not fit", Name); return; }
+  { Held lock; Gated[0] = g; Count = 1; Learns = Trusted = true; Late = false; Paste = &Gated[0]; }
+  MH_EnableHook(p); Msg::Log("ToMe_DRAWRUN engine=%s body on: paste %x as an earlier start found it", Name, g.at);
+}
+// the game does otherwise now: the paste is looked for as at the first start, and the game's own text is on the screen until then
+static void Flip();
+static void Relearn() {
+  { Held lock; InterlockedExchange(&Hide, 0); if (!Cells.empty()) Flip(); Clear(); Paste = nullptr; Learns = Trusted = false; Late = Loose = false; Unseen = 0; InterlockedExchange(&Wrong, 0); }
+  for (int i = 0; i < Count; i++) MH_DisableHook((void *)(uintptr_t)Gated[i].at);
+  MeguLitGdiHide::EngineHides = false; EngineBody::Lost(Name); EngineLearned::Forget(Name); InterlockedExchange(&Named, 0);
 }
 // The one way to a hook in the game: MeguLit asks for it (EngineBody::GlyphWatch, as for GdiGlyphBody.h), and the game shows characters again without
 // rasterising them. Not asked, or no more before the paste was found (a diff came in): the functions are the game's alone. line: the control file's first
@@ -375,7 +423,8 @@ static void Look(const std::string &line) {
   bool again = Repeated != 0; if (!again) { AcquireSRWLockShared(&MeguLitGdiHide::Lock); again = MeguLitGdiHide::CameAgain(GetTickCount()); ReleaseSRWLockShared(&MeguLitGdiHide::Lock); }
   if (again) { open = true; Install(); }
 }
-static void Asked() { unsigned char raw[512]; const size_t n = host_connected ? EngineBody::File(raw, sizeof raw) : 0; Look(EngineBody::FirstLine(raw, n)); }
+static std::string (*Remembered)() = [] { return EngineLearned::Find(Name); }; // the self-test brings its own
+static void Asked() { unsigned char raw[512]; const size_t n = host_connected ? EngineBody::File(raw, sizeof raw) : 0; const std::string line = EngineBody::FirstLine(raw, n); if (!Learns && !Closed && EngineBody::GlyphWatch(line) && !EngineBody::ReadySaid) { const std::string t = Remembered(); if (!t.empty()) Recall(t); } Look(line); }
 static void Rest() { for (int i = 0; i < Count; i++) if (&Gated[i] != Paste) MH_DisableHook((void *)(uintptr_t)Gated[i].at); } // the others are the game's alone again
 // ---- 4. the hide goes on or off while a page stands: between two messages of the game
 static void Flip() { __try { if (Paper.off && !Hide) Paper.show(); else if (!Paper.off && Hide) Paper.hide(); } __except (EXCEPTION_EXECUTE_HANDLER) { Failed("canvas gone"); } }
@@ -384,6 +433,8 @@ static void Turn() {
   { Held lock; if (!Calls.empty() || Cells.empty()) return; GdiFlush(); Flip(); Told(GetTickCount()); }
   HWND w = nullptr; EnumThreadWindows(GetCurrentThreadId(), Largest, (LPARAM)&w); if (w) RedrawWindow(w, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
 }
+static volatile LONG Tells = 0; // a line went by the paste: it is told, to be kept (outside the lock)
+static void Tell() { if (InterlockedExchange(&Tells, 0) && Paste) EngineLearned::Say(Name, Known()); }
 static bool Tick(DWORD now) { // true: the page is to be turned
   Held lock; if (!Calls.empty()) return false;
   if (Cells.empty()) { Page.setHide(Hide != 0); return false; }
@@ -392,11 +443,11 @@ static bool Tick(DWORD now) { // true: the page is to be turned
   if (New && !Past.empty() && now - PastedAt < 150 && now - BurstAt < Go && Burst < Cells.size() && std::none_of(Past.begin(), Past.end(), [&](const Read_ &p) { return Close(p.at, {Cells[Burst].at.x, Cells[Burst].at.y}); })) return false;
   if (Over) { Over = false; Msg::Log("ToMe_DRAWRUN engine=%s window=1", Name); }
   if (New || Away >= 3) Told(now);
+  if ((Trusted || !Stored) && !New && Paper.tips.size() >= 4 && Paper.tips.size() * 2 >= Cells.size()) { Trusted = false; Stored = true; InterlockedExchange(&Tells, 1); }
   Away = 0; Page.tick(now); return Paper.off != (Hide != 0);
 }
-static volatile LONG Named = 0;
 static DWORD WINAPI Watch(void *) {
-  DWORD looked = 0; bool asked = false;
+  DWORD looked = 0; bool asked = false, rested = false;
   for (;; Sleep(Paste ? 15 : 100)) {
     if (!Paste && !Closed && EngineBody::Others(Name)) Failed("another layer has the dialogue");
     if (Closed) { if (!Paste) Rest(); if (Paper.off && !Cells.empty()) { __try { Turn(); } __except (EXCEPTION_EXECUTE_HANDLER) {} } return 0; }
@@ -405,12 +456,14 @@ static DWORD WINAPI Watch(void *) {
     if (Hide) DirectMouse::Arm(); // games of these years read the mouse through DirectInput: a click on a word turned the page as well
 #endif
     if (!Paste) continue;
-    static bool rested = false; if (!rested) { rested = true; Rest(); }
+    if (Wrong) { Relearn(); rested = false; continue; }
+    if (!rested) { rested = true; Rest(); }
     if (host_connected && !InterlockedExchange(&Named, 1)) Msg::Log("ToMe_DRAWRUN engine=%s found", Name);
     EngineBody::Ready(Name, true);
     const DWORD now = GetTickCount(); if (now - looked >= 100) { looked = now; asked = EngineBody::Control(); }
     if (InterlockedExchange(&Hide, asked) != (LONG)asked && asked) { MeguLitGdiHide::EngineHides = true; Msg::Log("MeguLit_SRCHIDE hit engine=%s stream=%llx:%llx:%llx n=1", Name, (unsigned long long)Tp.addr, (unsigned long long)Tp.ctx, (unsigned long long)Tp.ctx2); }
     if (Tick(now)) EngineBody::OnGameThread(Thread, Turn);
+    Tell();
   }
 }
 static void Arm() {

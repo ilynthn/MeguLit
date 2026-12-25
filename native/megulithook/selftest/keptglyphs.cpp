@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <map>
+#include <process.h>
 #include <string>
 #include <vector>
 struct ThreadParam { bool operator==(ThreadParam o) const { return processId == o.processId && addr == o.addr && ctx == o.ctx && ctx2 == o.ctx2; } DWORD processId; uint64_t addr, ctx, ctx2; };
@@ -19,8 +20,8 @@ struct TextBuffer { BYTE data[4096]; size_t size; };
 struct CommonSharedMem { UINT codepage; } Shared{932}, *commonsharedmem = &Shared;
 bool check_embed_able(const ThreadParam &) { return true; }
 static bool host_connected = true;
-static std::vector<std::string> Logs;
-namespace Msg { static void Log(const char *f, ...) { char b[1200]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Logs.push_back(b); } }
+static std::vector<std::string> Logs, AllLogs;
+namespace Msg { static void Log(const char *f, ...) { char b[1200]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Logs.push_back(b); AllLogs.push_back(b); } }
 void attachFunction(uintptr_t) {}
 #include "../KeptGlyphs.h"
 static int Failures = 0;
@@ -50,13 +51,13 @@ static KEEP void DrawText_(Window *w, const char *s) { for (int left = w->x; *s;
 static void Ground(int y0 = 0, int y1 = 600) { for (int i = y0 * 800; i < y1 * 800; i++) Screen.bits[i] = 0x203040 + (i * 7 % 13) * 0x010203; } // the game paints its window anew
 
 static std::string Sjis(const wchar_t *w) { char b[512]; const int n = WideCharToMultiByte(932, 0, w, -1, b, sizeof b, nullptr, nullptr); return n > 0 ? b : ""; }
-static const ThreadParam Stream{1, 0x436c70, 0, 0};
+static const ThreadParam Stream{GetCurrentProcessId(), 0x436c70, 0, 0};
 static void Feed(const wchar_t *text) { const std::string s = Sjis(text); HookParam hp{0, 0}; static TextBuffer b; b.size = s.size(); memcpy(b.data, s.data(), s.size()); MeguLitGdiHide::Feed(Stream, hp, b); }
 static void Settle() { MeguLitGdiHide::LastFeed -= 1000; MeguLitGdiHide::LineAt -= 1000; for (auto &d : MeguLitGdiHide::DrawnAt) d.second -= 1000; KeptGlyphs::FedAt -= 1000; }
 static bool Even(int y0, int y1) { std::vector<DWORD> now(Screen.bits + y0 * 800, Screen.bits + y1 * 800); Ground(y0, y1); int off = 0; for (size_t i = 0; i < now.size(); i++) off += ((now[i] ^ Screen.bits[y0 * 800 + i]) & ~1u) != 0; memcpy(Screen.bits + y0 * 800, now.data(), now.size() * 4); return !off; }
 static std::vector<DWORD> Part(int y0, int y1) { return std::vector<DWORD>(Screen.bits + y0 * 800, Screen.bits + y1 * 800); }
 static void Say(const wchar_t *text, int x = 40, int y = 480) { Settle(); Ground(470, 560); Feed(text); Window w{x, y}; DrawText_(&w, Sjis(text).c_str()); Sleep(40); KeptGlyphs::Tick(GetTickCount()); }
-static void Quiet() { Sleep(120); KeptGlyphs::Tick(GetTickCount()); }
+static void Quiet() { Sleep(120); KeptGlyphs::Tick(GetTickCount()); KeptGlyphs::Tell(); }
 
 static HDC Picture(int w, int h, DWORD **bits) {
   BITMAPINFO i = {}; i.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB}; HDC dc = CreateCompatibleDC(nullptr); SelectObject(dc, CreateDIBSection(dc, &i, DIB_RGB_COLORS, (void **)bits, nullptr, 0)); return dc;
@@ -66,11 +67,12 @@ static void Mode(DWORD mode) {
   v->mode = mode;
 }
 static const char *const Watched = "#cfg v=1 glyphs=1 "; static std::string Asked_ = Watched; // the control file's first line
+static std::string Text;
 static void Rests() { MeguLitGdiHide::LastFeed -= 1000; MeguLitGdiHide::LineAt -= 1000; for (auto &d : MeguLitGdiHide::DrawnAt) d.second -= 1000; KeptGlyphs::Look(Asked_); } // the line stood a while
 static const wchar_t *Lines[] = {L"「私も、最後に君に伝えておこう」", L"その男は、革張りの椅子に腰掛けながら、青年へと向けて\r\nそう口を開いた。", L"青年は、その言葉の意味を考えながら、男の顔を見た。", L"「君にだって、私達と同じになる可能性はある」", L"男の言葉は、青年の胸に重く響いた。"};
 
 int main(int argc, char **argv) {
-  using namespace KeptGlyphs; const std::string way = argc > 1 ? argv[1] : ""; Keeps = way != "redraw"; MH_Initialize();
+  setvbuf(stdout, nullptr, _IONBF, 0); using namespace KeptGlyphs; const std::string way = argc > 1 ? argv[1] : ""; Keeps = way != "redraw"; MH_Initialize();
   Screen.dc = Picture(800, 600, &Screen.bits); Letters = Picture(64, 64, &LetterBits); Ground(); Mode(MeguLitGdiHide::Watch);
   SelectObject(Letters, CreateFontW(22, 0, 0, 0, 400, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, ANTIALIASED_QUALITY, FIXED_PITCH, L"MS Gothic")); SetTextColor(Letters, 0xffffff); SetBkMode(Letters, TRANSPARENT);
   MeguLitGdiHide::Rasterised = Rasterised; MeguLitGdiHide::Repeated = Kept; MeguLitGdiHide::LineOf = Line; MeguLitGdiHide::Followed = Follows;
@@ -80,6 +82,23 @@ int main(int argc, char **argv) {
     Check(MeguLitGdiHide::Kept > 0 && !Count && !Learns, "MeguLit did not ask for it: nothing is hooked, whatever the game does");
     Asked_ = Watched; Say(Lines[0]); Rests(); Check(Count > 0, "asked: its callers are watched");
     Asked_ = "#cfg v=1 "; Rests(); const int before = Gated[0].calls; Say(Lines[1]); Check(!Paste && Gated[0].calls == before, "a diff came in before the paste was found: the functions are the game's alone again");
+    return printf("%d failure(s)\n", Failures), Failures;
+  }
+  if (way == "again" || way == "wrong") { // the next start of the same program
+    char t[1200] = {}; GetEnvironmentVariableA("KEPT_LEARNED", t, sizeof t); Text = std::string(t) + ' '; const std::string kept = Text;
+    if (way == "wrong") { const size_t at = Text.find("canvas=800"); if (at != std::string::npos) Text.replace(at, 10, "canvas=640"); }
+    Recall(Text); Check(Paste && Count == 1 && !Logged("does not fit"), "the paste is watched before the game says a word"); Hide = 1; Logs.clear();
+    Settle(); Ground(470, 560); { const std::string s = Sjis(Lines[0]); HookParam hp{0, 0}; static TextBuffer b; b.size = s.size(); memcpy(b.data, s.data(), s.size()); MeguLitGdiHide::Overheard(Stream, hp, b); Window w{40, 480}; DrawText_(&w, s.c_str()); Sleep(40); KeptGlyphs::Tick(GetTickCount()); } // no stream is chosen yet
+    if (way == "again") {
+      Check(Even(470, 560) && Logged("typing=", "pen=40,480,"), "the first sentence is hidden from its first character on, and its places are told"); Quiet();
+      Check(!Trusted && Logged("learned v=1 at=") && !Logged("learned none"), "it went by what was kept, which stays"); Say(Lines[1]); Check(Even(470, 560), "and the next one");
+      if (Failures) for (const std::string &l : AllLogs) printf("  log %s\n", l.c_str());
+      return printf("%d failure(s)\n", Failures), Failures;
+    }
+    Check(!Even(470, 560) && Wrong && !Logged("typing="), "another canvas than was kept: the game's text stays"); Relearn();
+    Check(!Paste && !Learns && Logged("engine=keptglyphs learned none") && !EngineBody::Others("gdi"), "what was kept is dropped, and nobody has the dialogue");
+    for (int turn = 0; turn < 2 && !Paste; turn++) for (int i = 1; i < 5 && !Paste; i++) { Say(Lines[i]); Rests(); }
+    Check(Paste && Paste->at == (DWORD)(uintptr_t)&PasteAt, "and the paste is found again"); Hide = 1; Say(Lines[1]); Quiet(); Check(Even(470, 560) && Logged("learned v=1 at="), "hidden again, and kept anew");
     return printf("%d failure(s)\n", Failures), Failures;
   }
   if (way == "second") EngineBody::Take("gdi"); // a layer that was first (GdiGlyphBody.h) keeps the game
@@ -127,6 +146,8 @@ int main(int argc, char **argv) {
   Check(Even(470, 560) && log(std::wstring(Lines[0]) + L"\r\n\r\n" + Lines[3]), "the game's backlog is the game's: every character of it is on the picture"); Check(Logged("window=0"), "the reader is told that the dialogue is away");
   Check(log(L"「言葉の意味を考えながら」"), "so is the next page of it, whatever it says");
   Logs.clear(); Ground(); Say(Lines[3]); Quiet(); Check(Even(470, 560) && talk == Part(470, 560) && Logged("window=1") && Logged("body=", "pen=40,480,"), "back from it, the line is hidden and said again");
+  std::string learned; for (const std::string &l : AllLogs) if (l.find(" learned v=1 ") != std::string::npos) learned = l.substr(l.find("v=1 ")); Check(!learned.empty(), "what was found is told, to be kept"); printf("  %s\n", learned.c_str());
+  if (!learned.empty()) { SetEnvironmentVariableA("KEPT_LEARNED", learned.c_str()); fflush(stdout); for (const char *next : {"again", "wrong"}) Check(_spawnl(_P_WAIT, argv[0], argv[0], next, nullptr) == 0, next); }
   if (Failures) for (const std::string &l : Logs) printf("  log %s\n", l.c_str());
   printf("%d failure(s)\n", Failures); return Failures;
 }

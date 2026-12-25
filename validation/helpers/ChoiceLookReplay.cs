@@ -3,6 +3,7 @@ using System;using System.Collections.Generic;using System.Drawing;using System.
 // Compiled with the reader bridge (validation/choice-look.test.cjs).
 //  --groups          one JSON line per screen: which of its text lines are the options (PageLocator.OptionGroup)
 //  --known           where the options of a script are put: the lines on the picture and what was read off some of them
+//  --idle <models> <menu.png>   the models are let go when nothing was looked at for a while
 //  --draw <folder>   game pictures: line.png (a line with a tool bar), menu.png (the same with two painted options), hit.png (one button)
 static class ChoiceLookReplay{
     static void Say(string name,int w,int h,double bottom,params int[] v){
@@ -27,8 +28,21 @@ static class ChoiceLookReplay{
         Array.Resize(ref given,place.GetParameters().Length);place.Invoke(null,given);
         var put=items.ConvertAll(o=>o.GetType().GetProperty("text").GetValue(o,null)+"@"+o.GetType().GetProperty("y0").GetValue(o,null));put.Sort(StringComparer.Ordinal);Console.WriteLine(name+" "+String.Join(",",put.ToArray()));
     }
+    // what the process holds after a look, after a while without one, and whether the next look still reads; then the same with cover mode on
+    static long Held(){var p=System.Diagnostics.Process.GetCurrentProcess();return p.PrivateMemorySize64>>20;}
+    static string Read(Bitmap image){double sure;using(var line=image.Clone(new Rectangle(476,196,322,46),image.PixelFormat)){var text=TextRead.Line(line,out sure);return TextDetect.Lines(image).Count>0?text:"";}}
+    static int Idle(string models,string picture){
+        TextDetect.ModelPath=Path.Combine(models,TextDetect.ModelName);TextRead.Open(Path.Combine(models,TextRead.ModelName));TextDetect.IdleMs=1000;
+        using(var image=new Bitmap(picture)){
+            Read(image);long used=Held();string device=TextDetect.Device;System.Threading.Thread.Sleep(2500);long idle=Held();string gone=TextDetect.Device;string again=Read(image);
+            TextDetect.Warm(1280,720,delegate{return true;});System.Threading.Thread.Sleep(2500);string cover=TextDetect.Device;
+            Console.WriteLine("IDLE "+used+" "+idle+" "+device+" "+(gone==""?"released":gone)+" "+(cover==""?"released":"kept")+" "+again);
+        }
+        return 0;
+    }
     static int Main(string[] a){
         if(a[0]=="--draw"){Screen(Path.Combine(a[1],"line.png"));Screen(Path.Combine(a[1],"menu.png"),"このまま話を続ける","いいから話を飛ばす");Screen(Path.Combine(a[1],"hit.png"),"屋上へ");return 0;}
+        if(a[0]=="--idle"){Console.OutputEncoding=System.Text.Encoding.UTF8;return Idle(a[1],a[2]);}
         if(a[0]=="--known"){Console.OutputEncoding=System.Text.Encoding.UTF8;
             // four options in a wide-set serif, the tool bar's label under them; then a picture on which only three lines were found
             string rooms="自分の教室へ|体育館へ|高島の教室へ|屋上へ";

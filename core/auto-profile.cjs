@@ -49,7 +49,7 @@ async function exeKey(root,executable){const known=exeKeySync(root,executable);i
 function recordName(key,script){return key+(/^[a-f0-9]{64}$/.test(script)?'.'+script:'')+'.json';}
 function load(root,key,script){if(!key)return null;try{const v=JSON.parse(fs.readFileSync(path.join(dir(root),recordName(key,script)),'utf8').replace(/^﻿/,''));return v&&v.schema===SCHEMA?v:null;}catch{return null;}}
 function store(root,key,value,script){if(!key)return;const d=dir(root);fs.mkdirSync(d,{recursive:true});const f=path.join(d,recordName(key,script));fs.writeFileSync(f+'.tmp',JSON.stringify(value,null,2));fs.renameSync(f+'.tmp',f);}
-function clear(root,key,script){if(!key)return false;/* one script's record: the layout is the whole exe's, its other scripts still use it */if(!/^[a-f0-9]{64}$/.test(script)){layoutStore(root,key,null);lookStore(root,key,null);}try{fs.unlinkSync(path.join(dir(root),recordName(key,script)));return true;}catch{return false;}}
+function clear(root,key,script){if(!key)return false;/* one script's record: the layout is the whole exe's, its other scripts still use it */if(!/^[a-f0-9]{64}$/.test(script)){layoutStore(root,key,null);learnedStore(root,key,null,null);lookStore(root,key,null);}try{fs.unlinkSync(path.join(dir(root),recordName(key,script)));return true;}catch{return false;}}
 /* 2026-12-23 calibrate, then hide (placement.calibrateThenHide, core/layout-learn.cjs): where this exe draws its text, read off the
    lines it drew on this PC. Kept beside the calibration record, in a file of its own (<key>.layout.json): the record is replaced
    whole by every calibration and is what a report uploads; the layout is neither. It never leaves this PC (sharing it is the
@@ -68,14 +68,15 @@ function layoutLoad(root,key){if(!KEY.test(String(key||'')))return null;try{cons
 /* how this exe paints its letters (core/glyph-look.cjs), one look for every colour its lines come in: '-' = the engine names none */
 const LOOK='megulit.look/1',lookFile=(root,key)=>path.join(dir(root),key+'.look.json');
 const lookValid=l=>!!l&&/^[0-9a-f]{6}$/.test(l.fill||'')&&/^(?:[0-9a-f]{6})?$/.test(l.edge??'x')&&['line','shadow','stem'].every(k=>num(l[k])&&l[k]>=0&&l[k]<=1);
-const looksOf=v=>Object.fromEntries(Object.entries(v&&typeof v==='object'?v:{}).filter(([k,l])=>/^(?:-|[0-9a-f]{6})$/.test(k)&&lookValid(l)).slice(0,16).map(([k,l])=>[k,{fill:l.fill,edge:l.edge,line:l.line,shadow:l.shadow,stem:l.stem}]));
+/* earlier: how bright a line already read is beside the newest one */
+const looksOf=v=>({...Object.fromEntries(Object.entries(v&&typeof v==='object'?v:{}).filter(([k,l])=>/^(?:-|[0-9a-f]{6})$/.test(k)&&lookValid(l)).slice(0,16).map(([k,l])=>[k,{fill:l.fill,edge:l.edge,line:l.line,shadow:l.shadow,stem:l.stem}])),...(v?.earlier?.dim>0&&v.earlier.dim<=1?{earlier:{dim:v.earlier.dim}}:{})});
 function lookLoad(root,key){if(!KEY.test(String(key||'')))return null;try{const v=JSON.parse(fs.readFileSync(lookFile(root,key),'utf8')),looks=v?.schema===LOOK?looksOf(v.looks):{};return Object.keys(looks).length?looks:null;}catch{return null;}}
 function lookStore(root,key,looks){if(!KEY.test(String(key||'')))return false;const f=lookFile(root,key),kept=looksOf(looks);
  try{if(!looks){fs.unlinkSync(f);return true;}if(!Object.keys(kept).length)return false;
   fs.mkdirSync(dir(root),{recursive:true});fs.writeFileSync(f+'.tmp',JSON.stringify({schema:LOOK,key,looks:kept},null,2));fs.renameSync(f+'.tmp',f);return true;}catch{return false;}}
 function layoutStore(root,key,layout){if(!KEY.test(String(key||'')))return false;const f=layoutFile(root,key);
  try{if(!layout){fs.unlinkSync(f);return true;}if(!layoutValid(layout))return false;
-  const l={client:layout.client.slice(0,2),vertical:layout.vertical===true,origin:layout.origin.slice(0,2),em:layout.em,spacing:layout.spacing,linePitch:layout.linePitch??null,width:[layout.width[0],layout.width[1]??null],startRule:layout.startRule??null,seen:layout.seen,wrapped:layout.wrapped,...(layout.fonts?.length?{fonts:layout.fonts.slice()}:{}),...(/^#[0-9a-f]{6}$/.test(layout.ink||'')?{ink:layout.ink}:{}),...(layout.flush===true?{flush:true}:{}),...(layout.redraws===true?{redraws:true}:{}),...(layout.reaches===false?{reaches:false}:{}),returns:typeof layout.returns==='boolean'?layout.returns:null,...(layout.trusted===true?{trusted:true}:{})};
+  const l={client:layout.client.slice(0,2),vertical:layout.vertical===true,origin:layout.origin.slice(0,2),em:layout.em,spacing:layout.spacing,linePitch:layout.linePitch??null,width:[layout.width[0],layout.width[1]??null],startRule:layout.startRule??null,seen:layout.seen,wrapped:layout.wrapped,...(layout.fonts?.length?{fonts:layout.fonts.slice()}:{}),...(/^#[0-9a-f]{6}$/.test(layout.ink||'')?{ink:layout.ink}:{}),...(layout.flush===true?{flush:true}:{}),...(layout.redraws===true?{redraws:true}:{}),...(layout.reaches===false?{reaches:false}:{}),returns:typeof layout.returns==='boolean'?layout.returns:null,...(layout.proved===true?{proved:true}:{}),...(layout.looked===true?{looked:true}:{}),...(layout.trusted===true?{trusted:true}:{})};
   fs.mkdirSync(dir(root),{recursive:true});fs.writeFileSync(f+'.tmp',JSON.stringify({schema:LAYOUT,key,at:new Date().toISOString(),layout:l},null,2));fs.renameSync(f+'.tmp',f);return true;}catch{return false;}}
 
 
@@ -155,7 +156,20 @@ function stepDown(prev,{key,engine,exe,version,trip,window}){const base=prev||{s
  at:new Date().toISOString(),source:'gate',mode:'read',reason:trip.reason,settings:cleanSettings({...base.settings,calibrate:{...(base.settings?.calibrate||{}),hideMethod:'read'},hide:{...(base.settings?.hide||{}),textEffectsRead:true}}),
  score:{metrics:window?.metrics||trip.metrics,over:trip.over,lines:window?.lines||0},candidates:base.candidates||[],gate:{window:trip.window,over:trip.over,metrics:trip.metrics},previous:prev?{mode:prev.mode,source:prev.source,at:prev.at}:null};}
 /* the block the one-click diagnostic adds (info.json autoProfile): only what the server aggregates, no paths */
+/* 2026-12-25 what the native layers that know no engine worked out about this exe (core/engine-learned.cjs), <key>.learned.json beside the
+   layout: {layer: text}. On this PC only, never uploaded; one layer's text null: that one is gone, layer null: all of it is. */
+const LEARNED='megulit.learned/1';
+const learnedFile=(root,key)=>path.join(dir(root),key+'.learned.json');
+function learnedRead(root,key){try{const v=JSON.parse(fs.readFileSync(learnedFile(root,key),'utf8')),{LAYERS,valid}=require('./engine-learned.cjs');
+  return v?.schema===LEARNED&&v.key===key&&v.layers&&typeof v.layers==='object'?Object.fromEntries(LAYERS.filter(l=>Object.hasOwn(v.layers,l)&&valid(v.layers[l])).map(l=>[l,v.layers[l]])):{};}catch{return {};}}
+function learnedLoad(root,key,layer){return KEY.test(String(key||''))&&learnedRead(root,key)[layer]||null;}
+function learnedStore(root,key,layer,text){if(!KEY.test(String(key||'')))return false;const f=learnedFile(root,key);
+ try{const {LAYERS,valid}=require('./engine-learned.cjs'),all=layer===null?{}:learnedRead(root,key);
+  if(layer!==null){if(!LAYERS.includes(layer)||text!==null&&!valid(text))return false;if(text===null)delete all[layer];else all[layer]=text;}
+  if(!Object.keys(all).length){fs.rmSync(f,{force:true});return true;}
+  fs.mkdirSync(dir(root),{recursive:true});fs.writeFileSync(f+'.tmp',JSON.stringify({schema:LEARNED,key,at:new Date().toISOString(),layers:all},null,2));fs.renameSync(f+'.tmp',f);return true;}catch{return false;}}
+
 function diagnostic(rec,windows=[],pendingLines=null){if(!rec&&!windows.length&&pendingLines===null)return null;return {schema:SCHEMA,windowState:windows.length?'scored':pendingLines===null?'noWindowEvidence':'noClosedWindow',pendingLines,gameplayAcceptance:'unverified',profile:rec?{key:rec.key,engine:rec.engine,exe:rec.exe,version:rec.version,at:rec.at,source:rec.source,mode:rec.mode,reason:rec.reason,settings:rec.settings,score:rec.score,gate:rec.gate||null,candidates:(rec.candidates||[]).slice(0,4),...(rec.cold?{cold:rec.cold}:{})}:null,
  windows:windows.slice(-10).map(w=>({window:w.window,lines:w.lines,metrics:w.metrics,over:w.over,pass:w.pass,evidence:windowEvidence(w)}))};}
-function list(root){try{return fs.readdirSync(dir(root)).filter(f=>f.endsWith('.json')&&!/\.(?:layout|look)\.json$/.test(f)).map(f=>load(root,f.slice(0,-5))).filter(Boolean);}catch{return [];}}
-module.exports={SCHEMA,KEY,dir,keyFor,exeKey,exeKeySync,load,store,clear,list,layoutLoad,layoutStore,lookLoad,lookStore,candidates,predict,calibrate,calibrationAdmission,record,baseOf,stepDown,diagnostic};
+function list(root){try{return fs.readdirSync(dir(root)).filter(f=>f.endsWith('.json')&&!/\.(?:layout|look|learned)\.json$/.test(f)).map(f=>load(root,f.slice(0,-5))).filter(Boolean);}catch{return [];}}
+module.exports={SCHEMA,KEY,dir,keyFor,exeKey,exeKeySync,load,store,clear,list,layoutLoad,layoutStore,lookLoad,lookStore,learnedLoad,learnedStore,candidates,predict,calibrate,calibrationAdmission,record,baseOf,stepDown,diagnostic};

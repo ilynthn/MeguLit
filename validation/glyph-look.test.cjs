@@ -76,7 +76,7 @@ const MEASURED={fill:[244,248,251],edge:[13,23,47],around:1,below:1.4,stemX:2.7,
 const later=ms=>new Promise(r=>setTimeout(r,ms));
 function rig(t,profile=UNSEEDED){
  const g=live(t,profile),h=g.hook,asked=[],text=[];h.enabled=true;h.ownTextFn=()=>true;h.preferences={...h.preferences,hookHide:true};h.windowState={bound:true,clientWidth:1280,clientHeight:720};
- h.lookStandsMs=20;h.lookRehideMs=10;h.lookRead=m=>asked.push(m);h.syncSourceHide=()=>{};h.syncEngineHide=()=>text.push(h.lookThrough===true?'game':'hidden');
+ h.lookStandsMs=20;h.lookRehideMs=10;h.lookOverMs=10;h.lookRead=m=>asked.push(m);h.syncSourceHide=()=>{};h.syncEngineHide=()=>text.push(h.lookThrough===true?'game':'hidden');
  return {...g,asked,text,/* the line the reader was told to draw, with its look */line:()=>g.sent.filter(m=>m.type==='textPlace'&&m.text).at(-1)};
 }
 test('一句停稳后：先拍没有游戏字的一张，放出来拍第二张，马上再藏好，这一句就换成游戏的画法',async t=>{
@@ -84,8 +84,9 @@ test('一句停稳后：先拍没有游戏字的一张，放出来拍第二张�
  await later(60);assert.deepEqual(g.asked.map(m=>m.phase),['without']);assert.deepEqual(g.text,[],'the game stays hidden until the first picture is there');
  assert.equal(g.asked[0].cells.split(';').length,[...LINE].length);
  g.hook.lookAnswer({id:g.asked[0].id,phase:'without',ok:true});assert.deepEqual(g.text,['game']);assert.equal(g.asked.at(-1).phase,'with');
- g.hook.lookAnswer({id:g.asked[0].id,phase:'with',ok:true,look:MEASURED});assert.deepEqual(g.text,['game','hidden']);assert.equal(g.asked.at(-1).phase,'end');
- await later(40);
+ g.hook.lookAnswer({id:g.asked[0].id,phase:'with',ok:true,look:MEASURED});
+ assert.deepEqual(g.text,['game']);assert.match(g.line().look,/^o:0\.038/,'the reader paints like the game while the game still stands under it: no line that changes twice');
+ await later(40);assert.deepEqual(g.text,['game','hidden']);assert.equal(g.asked.at(-1).phase,'end');
  assert.equal(g.line().text,LINE);assert.equal(String(g.line().color).replace('#',''),'f4f8fb');assert.match(g.line().look,/^o:0\.038:0d172fff;h:0\.015:0\.015:0:0d172fff;w:0\.104$/);
  const next='窓の外はまだ暗かった';say(g,2,next);assert.equal(g.line().text,next);assert.match(g.line().look,/^o:0\.038/,'the next sentence has it from its first frame');
  await later(60);assert.equal(g.asked.length,3,'one look a colour: the game is not shown again');
@@ -110,6 +111,16 @@ test('游戏放开后不重画自己的字：试三次就不再试，画面留�
 test('这台电脑上量过的游戏，下次开第一句就是它的画法，不再放出来看',async t=>{
  const g=rig(t);g.hook.lookStorage={run:g.hook.layoutRun(),load:()=>({'-':L.decide(MEASURED)}),save(){}};say(g,1,LINE);
  assert.match(g.line().look,/^o:0\.038/);await later(60);assert.deepEqual(g.asked,[]);
+});
+test('关掉再开：存下来的画法和读过的暗度原样读回来，第一句就用，一眼都不用再看',async t=>{
+ const Auto=require('../core/auto-profile.cjs'),root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-look-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const key='c'.repeat(64),disk=g=>{g.hook.lookStorage={run:g.hook.layoutRun(),load:()=>Auto.lookLoad(root,key),save:l=>Auto.lookStore(root,key,l)};};
+ const known={fill:'f0f0f0',edge:'0a0a14',line:.04,shadow:0,stem:.09};Auto.lookStore(root,key,{f0f0f0:known,a0a0f0:{...known,fill:'a0a0f0'}});
+ const first=rig(t,NEXAS);disk(first);for(const [i,l] of PAGE.entries())tell(first,i+1,l);await later(60);const m=first.asked[0];
+ first.hook.lookAnswer({id:m.id,phase:'without',ok:true});first.hook.lookAnswer({id:m.id,phase:'with',ok:true,look:{fill:[120,120,120],edge:null,em:33}});await later(40);
+ const again=rig(t,NEXAS);disk(again);for(const [i,l] of PAGE.entries())tell(again,i+1,l);
+ assert.equal(again.page().dim,.5);assert.match(again.line().look,/^o:0\.04:0a0a14ff/);await later(60);assert.deepEqual(again.asked,[]);
+ assert.equal(Auto.list(root).length,0,'not taken for a calibration record');Auto.clear(root,key);assert.equal(Auto.lookLoad(root,key),null);
 });
 test('悬浮框、按住快进、有种子的游戏都不看',async t=>{
  const cover=rig(t);cover.hook.preferences={...cover.hook.preferences,coverFrame:true};say(cover,1,LINE);
