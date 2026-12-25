@@ -42,6 +42,9 @@ test('only an active combined message path retains the old name plate',()=>{
   h.enabled=false;assert.equal(h.speakerPlate('葵'),false);
   h.enabled=true;
   if(engine==='yuris'){
+   h.profile.draw.yurisBody=true;
+   assert.equal(h.speakerPlate('葵'),false,'where the positions are taken the game draws the name itself (YurisMessageHide.h NameRuns)');
+   delete h.profile.draw.yurisBody;
    h.dialogueHook='YU-RIS6';
    assert.equal(h.speakerPlate('葵'),false,'a register stream does not blank the combined message');
    h.dialogueHook=stream;

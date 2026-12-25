@@ -62,7 +62,7 @@ inline std::uint32_t FontOf(const unsigned char *code, size_t before) {
 
 struct Call {
   unsigned char text[5], blank[5]; std::uint32_t ecx, edx, font, node, layer, stack[16]; // stack = the caller's, from its ESP at the call
-  long x, y, sx, sy; // the character's cell on the canvas
+  long x, y, sx, sy, ink; // the character's cell on the canvas, and its colour (YurisBody.h InkOf)
   unsigned message; bool held; // which message drew it; held = an earlier message's, its page not known to go on yet
 };
 struct Kept { std::uint32_t layer, pixels; int width, height; std::vector<unsigned char> copy; };
@@ -160,11 +160,11 @@ inline void Page(const Call &c) {
   } else for (auto &k : Calls) if (k.held && k.layer == c.layer) k.held = false;
 }
 // one character of the message at the blitter's call. regs = pushad's block (edi esi ebp esp ebx edx ecx eax), stack = the caller's ESP
-inline void Add(const std::uint32_t *regs, const std::uint32_t *stack, const unsigned char *text, size_t bytes, const unsigned char *blank, std::uint32_t node, long x, long y, long sx, long sy) {
+inline void Add(const std::uint32_t *regs, const std::uint32_t *stack, const unsigned char *text, size_t bytes, const unsigned char *blank, std::uint32_t node, long x, long y, long sx, long sy, long ink = -1) {
   if (!Ready() || !regs || bytes > 4 || Calls.size() >= 6000) return;
   Call c = {}; memcpy(c.text, text, bytes);
   if (blank) memcpy(c.blank, blank, bytes); else memcpy(c.blank, text, bytes);
-  c.edx = regs[5]; c.ecx = regs[6]; c.node = node; c.x = x; c.y = y; c.sx = sx; c.sy = sy;
+  c.edx = regs[5]; c.ecx = regs[6]; c.node = node; c.x = x; c.y = y; c.sx = sx; c.sy = sy; c.ink = ink;
   if (!Copy(c.stack, stack, sizeof c.stack) || !Copy(&c.font, (const void *)(std::uintptr_t)Font, 4) || !Copy(&c.layer, (const void *)(std::uintptr_t)(node + 0x34), 4)) return;
   c.message = Message; Page(c);
   InterlockedExchange(&Thread, (LONG)GetCurrentThreadId());

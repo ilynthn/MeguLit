@@ -60,6 +60,8 @@ int main() {
   page.Drop(); for (int i = 0; i < 16; i++) page.Add(0x1a2b3c, 20, 21, 1125 + 21 * i, 1484, "\xe3\x80\x82", i % 4);
   Check(page.Line(table).size() < 490, "a full record with four colours stays under the message size");
   Check(YurisBody::InkOf(0xffffff) == 0xffffff && YurisBody::InkOf(0) == 0 && YurisBody::InkOf(0xff000000) == -1, "a register that holds no colour is none");
+  Check(YurisBody::InkOf(0xcab8d9, 0xffffff) == 0xe4dbec && YurisBody::InkOf(0xffffff, 0xffffff) == 0xffffff, "a gradation from cab8d9 to white is told by its middle");
+  Check(YurisBody::InkOf(0xcab8d9, 0xffffffff) == 0xcab8d9 && YurisBody::InkOf(0xcab8d9, 0xffffff, true) == 0xcab8d9, "no second colour, or GRADATION 0: the colour itself");
   page.Begin();
   Check(page.serial == 2 && page.count == 0 && page.Line(table).empty(), "a new message starts its own serial at character 0");
 
@@ -79,6 +81,10 @@ int main() {
     YurisBody::PenAt p = pen();
     Check(p.ok && p.x == 28 && p.y == 15 && p.sx == 20 && p.sy == 21 && p.node == (uintptr_t)node, "the pen, its font cell and its layer's node");
     Check(origin() && lx == -34 && ly == 469, "the layer's origin, a negative X too");
+    // the builds with FONT GRADATION: the byte seven arguments before the pen; the older ones have the font cell first, at [esp + 0Ch]
+    frame[xSlot - 0x1c] = 1; Check(YurisBody::PenOf(frame, xSlot, ySlot, 0xcab8d9, 0xffffff).ink == 0xe4dbec, "the pen's colour, drawn with a gradation");
+    frame[xSlot - 0x1c] = 0; Check(YurisBody::PenOf(frame, xSlot, ySlot, 0xcab8d9, 0xffffff).ink == 0xcab8d9, "the pen's colour, GRADATION 0");
+    Check(!YurisBody::Flat(frame, 0x20) && YurisBody::Flat(frame, 0x28), "a build without GRADATION draws every second colour");
     Check(!YurisBody::PenOf(frame, xSlot, xSlot + 8).ok, "a pen whose Y is not beside X is refused");
     const struct { int at; std::int64_t value; const char *what; } cells[] = {{-0x14, 0, "no width"}, {-0x14, 4000, "a width no font has"}, {-0x10, -21, "a negative height"}, {-0x10, 300, "a cell fifteen times as high as wide"}, {12, 0, "no node"}, {12, 0x1234, "a number instead of a node"}, {12, 0x1a2b3d, "an odd node"}};
     for (const auto &c : cells) { reset(); put(frame + xSlot + c.at, c.value, 4); Check(!pen().ok, std::string("the pen is refused: ") + c.what); }

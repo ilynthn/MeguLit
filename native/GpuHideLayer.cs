@@ -12,7 +12,12 @@ using System.IO;
 using System.Threading;
 public static partial class HookBridge {
  static readonly object GpuGate=new object();static StreamWriter GpuCtlPipe;static bool GpuSent,GpuLoaded;static string GpuApis="";static string GpuStream="";
- static bool GpuBodyRecheck,GpuIndexRead,GpuDrawBatches,GpuFollowText;
+ static bool GpuBodyRecheck,GpuIndexRead,GpuDrawBatches,GpuFollowText,GpuRemember;
+ /* hide.gpuRemember: where the DLL found the line's glyphs in an earlier start of this exe (core/engine-learned.cjs keeps it), told to it once a connection,
+    so the first line of this one is left out too. The DLL checks it against what the game draws and says `known none` where it does not hold. */
+ static string GpuKnown="";
+ static bool GpuKnownText(string v){return v!=null&&v.Length<=900&&System.Text.RegularExpressions.Regex.IsMatch(v,@"^v=1(?: [a-z][a-z0-9]{0,11}=[-\w.,:;]{1,400}){1,40}$");}
+ static void SetGpuKnown(string v){lock(GpuGate){if(!GpuKnownText(v)||GpuKnown==v)return;GpuKnown=v;GpuSend("KNOWN "+v);}}
  /* Interface for the hide orchestrator (feat/hide-orchestrator). */
  /// <summary>APIs the layer hooked in this game ("d3d9", "gdi"); empty until the DLL reported in.</summary>
  public static string[] GpuCapabilities(){lock(GpuGate){return GpuLoaded&&GpuApis.Length>0?GpuApis.Split(','):new string[0];}}
@@ -53,6 +58,8 @@ public static partial class HookBridge {
    if(GpuIndexRead)GpuSend("OPT indexRead 1");
    if(GpuDrawBatches)GpuSend("OPT drawBatches 1");
    if(GpuFollowText)GpuSend("OPT followText 1");
+   if(GpuRemember)GpuSend("OPT remember 1");
+   if(GpuKnown!="")GpuSend("KNOWN "+GpuKnown);
   }
  }
  static bool GpuBodyRecheckSelfTest(){
@@ -74,10 +81,13 @@ public static partial class HookBridge {
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuIndexRead\":true,\"gpuDrawBatches\":true,\"gpuFollowText\":true}"));
     GpuControlConnected(writer);
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuIndexRead\":\"true\"}"));
+    ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuRemember\":true}"));
+    SetGpuKnown("v=1 a=\"");SetGpuKnown("v=1 rt=800,600");SetGpuKnown("v=1 rt=800,600");
+    GpuControlConnected(writer);GpuReport("ToMe_GPUHIDE known none");GpuControlConnected(writer);
     return System.Text.Encoding.UTF8.GetString(commands.ToArray())==
-     "OPT bodyRecheck 1\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT indexRead 0\nOPT drawBatches 0\nOPT followText 0\n";
+     "OPT bodyRecheck 1\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT indexRead 0\nOPT drawBatches 0\nOPT followText 0\nOPT remember 1\nKNOWN v=1 rt=800,600\nOPT remember 1\nKNOWN v=1 rt=800,600\nOPT remember 1\n";
    }finally{
-    lock(GpuGate){GpuCtlPipe=null;}
+    lock(GpuGate){GpuCtlPipe=null;GpuKnown="";}
     ApplyProfile(null);
     Environment.SetEnvironmentVariable(key,saved);
    }
@@ -406,6 +416,7 @@ public static partial class HookBridge {
    return;
   }
   Diagnostic("gpu hide "+s);
+  if(s.StartsWith("known ",StringComparison.Ordinal)){string known=s.Substring(6);if(known=="none"||GpuKnownText(known)){lock(GpuGate){GpuKnown=known=="none"?"":known;}Emit(new{type="hookLearned",layer="gpu",text=known});}return;}
   if(s=="box 0"||s=="box 1"){Emit(new{type="hookGpuBox",visible=s=="box 1"});return;} /* OPT followText: the text box the line stands on was put away / is back */
   /* page model: this engine draws a glyph for every blank; kept with the calibration so the next run knows from its first line */
   if(s=="status littlecheese dialogue"){lock(Gate){GpuLittlecheeseReady=true;}SyncGpuLittlecheese();return;}

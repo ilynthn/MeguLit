@@ -3,7 +3,7 @@ import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps}
 import {openPlayReader,standbyPlayReader} from './library-mode.js';
 import {chooseLaunch,mountLearningMode,showLearningMode} from './launch-options.js';
 import {mountTitlebarQQ} from './qq-group.js';
-import {MARK,sendable,withOldNames} from './reader/storage-names.js';
+import {MARK,sendable,withOldNames,restoreState} from './reader/storage-names.js';
 import './idle-gate.js';
 import {mountOriginalScan,originalScanPresentation,originalScanWords,restoreEstimate} from './original-scan.js';
 import {mountOriginalExecutable,originalLabel} from './game-language.js';
@@ -134,7 +134,7 @@ async function editHomeBackground(path=null){
     const saved=path?await api('asset_set',{slot:'home',path}):null,committedSrc=saved?.src||src;
     await api('settings_save',{scope:'background',values:{'crop.x':crop.x,'crop.y':crop.y,'crop.zoom':crop.zoom}});
     await api('save_preferences',{values:{homeBackground:true}});
-    const ui=await api('ui_state');for(const[key,value]of Object.entries(ui))localStorage.setItem(key,value);
+    const ui=await api('ui_state');restoreState(ui,localStorage);
     model=await api('home');backgroundPreview=null;setAppearance();
     // The image was already decoded in the crop preview and persisted above.
     // A superseded paint is not a failed save and must not strand the crop dialog.
@@ -171,8 +171,9 @@ const quickActions=new Set(['settings_get','vocabulary','unknown_words','home','
 /* E459: the learning pages' heavier reads get a longer limit, so a page never waits on them for good */
 const slowReads=new Set(['reading_insights','grammar_report','grammar_form_lines','grammar_bluebook','learning_rewards','xp_state','xp_growth','xp_works','xp_sessions','learning_level','learning_goal','learning_activity','sentences_page']);
 let appliedUiZoom=1;
+/* the limit is for what the page says, not for the request: that one goes on, and error.late is its answer (game-detail.js) */
 const api=(action,params={})=>{const request=invoke('service',{request:{action,...params}});if(!quickActions.has(action)&&!slowReads.has(action))return request;
- let timer;return Promise.race([request,new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('SERVICE_TIMEOUT')),slowReads.has(action)?40000:12000);
+ let timer;return Promise.race([request,new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Object.assign(Error('SERVICE_TIMEOUT'),{late:request})),slowReads.has(action)?40000:12000);
  })]).finally(()=>clearTimeout(timer));};
 /* furigana on every example line from the user's own reading (example-ruby.js) */
 try{installExampleRuby({api});}catch{}
@@ -870,7 +871,7 @@ registerLibraryDetail({
         onReading:(id,open)=>{if(!isCurrent())return;const state=itemState({type:'book',id,reading:open});if(open)pageNav.push(state);else pageNav.replace(state);},
         onSelectBook:id=>{if(isCurrent()&&id!==item.id)openBookPage(id);},seriesOf:id=>comicSeries(libraryBooks,libraryStacks,readShelfLayout().standalone).series.find(group=>group.books.some(book=>book.bookId===id))||null,
       openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})
-   : renderGameDetail(box,item.id,item.tab||'',isCurrent,back,refresh);
+   : renderGameDetail(box,item.id,item.tab||'',isCurrent,back,refresh,error=>{box.textContent=errorMessage(error);});
   pending.then(cleanup=>{if(isCurrent())stop=cleanup;else cleanup?.();}).catch(error=>{
    if(isCurrent()){box.textContent=errorMessage(error);console.warn('library detail',error);}
   });
@@ -1863,8 +1864,8 @@ let stageWatch=null;function watchStage(){const main=document.querySelector('#ma
 let stopDetailPage=()=>{},torchMonument=null,parkedNovel=null;
 /* 2026-11-26 (#1090) renderRoute is called without await from clicks, events and timers (24 places); work before its own try (stage, veil,
    the leaving page's stop, the fade) that threw became an unhandled rejection. Every failure is now a route failure, logged as one */
-function renderGameDetail(main,id,tab,isCurrent,onBack,refresh=renderRoute){
- return renderGamePage({main,id,tab,api,invoke,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent,
+function renderGameDetail(main,id,tab,isCurrent,onBack,refresh=renderRoute,onSlow){
+ return renderGamePage({main,id,tab,onSlow,api,invoke,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent,
      onRedownload:openRemoteStorage,
      onBack,onLaunch:startGame,modal,versions:versionChoices(model,id,locale),onVersion:next=>{if(!isCurrent())return;if(route==='library')gameDetail(next);else{selectedGameId=next;gameTab='';navigate('game');}},onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
      tag:'',mine:false});setLeaderboardView({tab:'forum'});navigate('leaderboard');},onLookup:word=>{pendingLookup=word;navigate('learning','dictionary');},onOriginalChanged:async()=>{model=await api('home');if(isCurrent())refresh();
@@ -1929,7 +1930,7 @@ async function renderRouteNow(){
       else novelCleanup?.();
      }
     }else if(route==='series')seriesUI.renderDetail(main,selectedSeriesId);else if(route==='game'){main.innerHTML=loading();
-     const detailCleanup=await renderGameDetail(main,selectedGameId,(t=>(gameTab='',t))(gameTab),()=>token===pageToken,()=>navigate(gameOrigin));if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token);
+     const detailCleanup=await renderGameDetail(main,selectedGameId,(t=>(gameTab='',t))(gameTab),()=>token===pageToken,()=>navigate(gameOrigin),renderRoute,showFailure);if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token);
      else if(route==='leaderboard')await mountLeaderboard(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,openProfile,openGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},lookup:word=>{pendingLookup=word;navigate('learning',
      'dictionary');},openSettings:section=>{settingsSection=section;settingsProfile='';try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');
      }});else if(route==='daily')await mountDaily(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,lookup:word=>{pendingLookup=word;navigate('learning',

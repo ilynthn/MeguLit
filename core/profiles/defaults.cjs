@@ -234,7 +234,8 @@ module.exports={
      The layout is kept on this PC beside the calibration (data/config/auto-profiles/<exe key>.layout.json), never uploaded.
      false = the kernel: the hide is on from the first line and the reader places the line as before */
   calibrateThenHide:false,
-  /* a line the engine gave no places for is drawn at the size of the lines that had them (web/reader/modules/text-place.js); false = the reader's own size */
+  /* a line the engine gave no places for is drawn at the size of the lines that had them (web/reader/modules/text-place.js), and drawn at all
+     when its original is hidden (core/overlay-placement.cjs lineCame); false = the reader's own size */
   unplacedKeepsSize:false,
  },
  page:{
@@ -411,6 +412,9 @@ module.exports={
   /* 2026-12-25: the reader's line goes while the game's text box is away: its glyphs, drawn every frame so far, are not drawn any more,
      or the game blurs its own picture with the text in it under a menu (native/gpuhide/GlyphQuads.h, followText). false = the kernel */
   gpuFollowText:false,
+  /* 2026-12-25: where the GPU layer found the line's glyphs is kept for this exe on this PC (core/engine-learned.cjs), and the next start of
+     the game hides its first sentence with it. false = the kernel: it learns on the first sentence of every start */
+  gpuRemember:false,
   /* 2026-12-25: a short line written with ‥ (水‥‥) is hidden as one written with … is. false = the kernel: it counts as a label */
   twoDotLine:false,
   // A dedicated script reader can leave dialogue rendering to the existing Unity TMP setter.

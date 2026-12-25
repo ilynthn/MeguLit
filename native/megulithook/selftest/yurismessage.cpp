@@ -245,6 +245,26 @@ static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &fou
     const std::string blankLine = "\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40";
     next();
     Check(drawn(line) == blankLine && Logs.size() == 1 && Logs[0].find(" pen=62,484;") != std::string::npos, n + ": positions: the line is blank before any answer, its place is layer + pen");
+    // the name box: the script draws the name into a layer of its own, before the body (a shadow and the name), and the reader draws the body only
+    {
+      static unsigned char plate[0x40]; memcpy(plate, node, sizeof plate);
+      const std::string mother = "\x95\xea", says = "\x81\x75\x95\xea\x82\xb3\x82\xf1\x81\x76"; // 母 「母さん」
+      auto say = [&](const std::string &who, const std::string &what) { *length = *count = 0; text[0] = sizes[0] = 0; EngineWord((who + what).c_str()); next(); };
+      auto on = [&](unsigned char *layerNode) { YurisBody::Pen.node = (uintptr_t)layerNode; };
+      auto each = [&](const std::string &run) { std::string out; for (size_t i = 0; i < run.size(); i += 2) out += drawn(run.substr(i, 2)); return out; };
+      say(name, says); on(plate);
+      Check(drawn(name) == name && drawn(name) == name && Logs.empty(), n + ": name: the game draws it in its box, no place is told for it");
+      on(node); Check(drawn(says) == "\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40" && Logs.size() == 1, n + ": name: the body behind it is blank and placed");
+      say(mother, says); on(plate); const std::string box = drawn(mother); on(node);
+      Check(box == mother && each(says) == "\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40", n + ": name: a body drawn a character at a time is blank, the character it shares with the name too");
+      const std::string tells = "\x82\xcd" + says + "\x82\xc6"; // 母は「母さん」と
+      say(mother, tells);
+      Check(each(mother + tells) == [&] { std::string all; for (size_t i = 0; i < 8; i++) all += "\x81\x40"; return all; }(), n + ": name: a quotation inside a narration line has no speaker, all of it is blank");
+      YurisMessage::Roles = YurisMessage::Body; say(name, says); YurisMessage::Embed(nullptr, hide, nullptr); on(plate);
+      Check(drawn(name) == "\x81\x40\x81\x40\x81\x40", n + ": name: a game with its own seed (no positions) blanks it as before");
+      YurisMessage::Roles = YurisMessage::Body | YurisMessage::Place;
+      *length = *count = 0; text[0] = sizes[0] = 0; EngineWord(name.c_str()); EngineWord((line + ruby).c_str());
+    }
     next(); YurisMessage::Embed(nullptr, TextBuffer{(unsigned char *)message.data(), message.size()}, nullptr);
     Check(YurisMessage::Hiding == 0 && drawn(line) == line && drawn(name) == name && Logs.empty(), n + ": positions: the host answers the original, the game draws it");
     next(); YurisMessage::Refused(&self, false);
@@ -461,6 +481,12 @@ int main() {
     Check(!Belongs("\x73\x90", shown, readings, false), "belongs: only on character boundaries");
     Check(Belongs("\x82\xa9", shown, readings, false) && Belongs("\x82\xf1\x82\xb6", shown, readings, false), "belongs: a piece of a reading (a build that draws it a character at a time)");
     Check(!Belongs("\xa9\x82", shown, readings, false) && !Belongs("\x82\xa2", shown, readings, false), "belongs: a reading's piece only on character boundaries, not another character");
+    // the speaker, cut off as core/profiles/engines/yuris.cjs splitSpeaker does (validation/yuris-uncalibrated.test.cjs has the same lines)
+    Check(Speaker(u8"母「おかえり」", true) == u8"母" && Speaker(u8"母「『昼』と『夜』よ」", true) == u8"母" && Speaker(u8"母「おかえり」（小さな声で）", true) == u8"母" && Speaker(shown, false) == "\x8d\x73\x90\x6c", "speaker: the name in front of the brackets");
+    Check(Speaker(u8"母は「はい」と答えた。", true).empty() && Speaker(u8"森の奥にある『昼の国』と『夜の国』", true).empty() && Speaker(u8"「おかえり」", true).empty() && Speaker(u8"母", true).empty() && Speaker(u8"【母】「おかえり」", true).empty() && Speaker(u8"一二三四五六七八九十一二三四五六七「あ」", true).empty(), "speaker: none in a narration line, before no name, or in front of 17 characters");
+    // a reading in a third layer that is a piece of the name is not the name
+    NameRuns runs; runs.Begin(u8"はるか");
+    Check(runs.Keeps(u8"はるか", 1, true) && !runs.Keeps(u8"「春", 2, true) && !runs.Keeps(u8"は", 3, true) && !runs.Keeps(u8"は", 2, true) && runs.Keeps(u8"はるか", 1, true), "name: its own layer only, once the body has begun");
     bool marks = true;
     Check(OnlyBlank(" \x81\x40", 3, false, &marks, {}) && !marks && OnlyBlank("\x81\x45\xa5 ", 4, false, &marks, {}) && marks && !OnlyBlank("\x82\xa0", 2, false, nullptr, {}) && !OnlyBlank("", 0, false, nullptr, {}), "the hide answer: blanks, or blanks and marks");
     const std::string utf8Layout = u8"\r\n\t　\u00A0\u2028\uE001", utf8Source = u8"日\r\n\t　\u00A0\u2028\uE001本";

@@ -162,7 +162,7 @@ test('a new live line or a disconnect during a preferences read wins over the de
  const noop=()=>{},window={__TAURI_INTERNALS__:internal,__megulitChinese:{galStatus(m){if('hookSource' in m)values.push(m.hookSource);}}};
  const context={window,Storage,localStorage:new Storage(),modules:[],document:{querySelector:()=>status,documentElement:{style:{setProperty(){}}},body:{}},
   MutationObserver:class{observe(){}},addEventListener:noop,dispatchEvent:noop,installHostRegions:noop,installGameUiScan:noop,warmFonts:noop,coverExclusiveNotice,
-  installLookupDismiss:noop,installLearningNotice:noop,installPermissionCard:noop,installHostTransport:noop,withOldNames:v=>v,hostRegionMessage:v=>v};
+  installLookupDismiss:noop,installLearningNotice:noop,installPermissionCard:noop,installHostTransport:noop,withOldNames:v=>v,restoreState:noop,onStateChange:noop,hostRegionMessage:v=>v};
  const boot=vm.runInNewContext('(async()=>{"use strict";'+source+'})()',context);
  await loading.promise;
  receive({type:'hook',hookSource:null,hookActive:false});
