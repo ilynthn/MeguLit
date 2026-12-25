@@ -117,7 +117,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    if (!lineCells.empty()) { size_t same = 0; for (long long c : drawnCells) same += lineCells.count(c); if (same == lineCells.size()) lineCells = drawnCells; /* typed on after a pause */ else strange = same * 2 < (std::max)(drawnCells.size(), lineCells.size()); }
    otherText = strange && (still || otherText);
   }
-  if (!boxFrames) { if (!drawn) return; postAtFirst = post; boxSince = now; }
+  if (!boxFrames) { if (!drawn) { if (adds.on && adds.grows && !boxAway && now - lineAt >= Adds::HoldMs * 2) SayBox(true); /* handed over while the game was fast-forwarded: its page is over */ return; } postAtFirst = post; boxSince = now; }
   if (drawn && boxFrames < 1000) boxFrames++;
   const bool away = (!drawn && boxFrames >= 20 && now - boxSince >= 500) || (post && !postAtFirst) || otherText || (boxAway && strange) || (adds.on && drawn && adds.Covered(now));
   if (away != boxNext) { boxNext = away; boxAt = now; }

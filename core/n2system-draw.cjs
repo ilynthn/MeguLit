@@ -140,11 +140,12 @@ function layout(b,p){
  if(!shown||[...shown].length!==to-from)return null;
  const ruby=p.ruby.map(([at,n,raw])=>{const a=first[at]-from,e=first[Math.min(at+n,p.n)]-from;return [a,e-a,raw.flatMap(glyphs).join('').trim()];})
   .filter(r=>r[0]>=0&&r[1]>0&&r[0]+r[1]<=to-from&&r[2]);
- return {shown,rects:rects.slice(from,to),ruby,sw:g.sw,sh:g.sh};
+ return {shown,rects:rects.slice(from,to),ruby,sw:g.sw,sh:g.sh,box:g.box([0,0,b.xf.iw,b.xf.ih])};
 }
 /* a block of text that is no dialogue: one UI group a block, a new snapshot whenever something of it changed */
 function item(h,st,id,b){
- const rows=b.xf?.a?[...b.pars.values()].map(p=>[p.line,layout(b,p)]).filter(r=>r[1]):[];
+ /* run=0: a menu or the backlog came in front of it, as in front of the dialogue */
+ const rows=b.xf?.a&&b.xf.run?[...b.pars.values()].map(p=>[p.line,layout(b,p)]).filter(r=>r[1]):[];
  const sig=JSON.stringify(rows);
  if(sig===(b.sig||'[]'))return;
  b.sig=sig;st.ui++;
@@ -163,7 +164,7 @@ function show(h,st,b,p){
  if(b.xf&&!(b.xf.a&&b.xf.run)){retire(h,st,p);return;}
  const l=layout(b,p);
  if(!l)return;
- const {shown,rects,ruby,sw,sh}=l;
+ const {shown,rects,ruby,sw,sh,box}=l;
  st.canvas=[sw,sh];st.framed=h.n2systemFramed===true;
  /* 隐藏游戏原文 went off with the paragraph on the screen: the game draws it again, so MeguLit's page of it goes. The placement takes a line
     it already placed for hidden still (an engine that repaints from its cache says so by mistake), and the text stood there twice */
@@ -171,7 +172,7 @@ function show(h,st,b,p){
  if(p.up&&p.mine&&!hidden)for(const q of b.pars.values())if(q.up&&q.mine){retire(h,st,q);q.mine=false;}
  p.mine=hidden;
  if(!p.up){p.up=true;st.shown++;}
- h.charRects(formatChars({engine:'n2system',line:number(p),sw,sh,hidden,rects,text:shown,
+ h.charRects(formatChars({engine:'n2system',line:number(p),sw,sh,hidden,rects,text:shown,box,
   ...(b.xf.v?{vertical:true}:{}),...(ruby.length?{ruby}:{})}));
  if(p.sent)return;
  p.sent=true;

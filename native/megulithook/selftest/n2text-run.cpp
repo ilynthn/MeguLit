@@ -154,6 +154,9 @@ int main() {
   // the script has stopped the block at its click wait: the backlog or a menu is open
   Sleep(StoppedMs + 60); Refresh(false); Check(Last("xf ").find(" run=0 ") != std::string::npos, "no turn for a while at a click wait: the block is stopped");
   OnStep(Fake::P(f.object)); Check(Last("xf ").find(" run=1 ") != std::string::npos, "its turn comes again: it runs");
+  // the game stands still for a moment (it loads): nothing of it goes on, and the sentence stays
+  { const size_t n = Count("xf "); GameThread = GetCurrentThreadId(); Goes(); OnStep(Fake::P(f.object)); Sleep(StoppedMs + 60); Refresh(false); Goes(); Refresh(false); Check(Count("xf ") == n, "the game stands still for a moment: its sentence stays");
+    for (int i = 0; i < StoppedMs / 20 + 6; i++) { Sleep(20); Goes(); } Refresh(false); Check(Last("xf ").find(" run=0 ") != std::string::npos, "the game goes on and gives the block no turn: stopped"); OnStep(Fake::P(f.object)); }
   // a line break by hand in the middle of a sentence, then one before an indented paragraph
   { Fake g; Fake::W<long>(Fake::P(g.layout) + S.log, 1);
     g.Char(0, 0x8140, 0, 10); g.Char(1, 0x9286, 20, 10); g.Char(2, 0, 0, 0); g.Char(3, 0x82c5, 0, 39); g.Char(4, 0x8142, 20, 39); g.Char(5, 0, 0, 0); g.Char(6, 0x82a0, 0, 68); g.Char(7, 0, 0, 0); g.Char(8, 0x8140, 0, 97); g.Char(9, 0x82a2, 20, 97); g.Wait(10, 1);
@@ -167,6 +170,9 @@ int main() {
   // 2026-12-23 (its script says @text NoLog for some sixty paragraphs): body text the backlog does not keep still waits for the click
   { Fake c; c.Char(0, 0x82a0, 0, 0); c.Wait(1, 1); Fake::W(Fake::P(c.object) + S.objBlit, own); OnReveal(Fake::P(c.object)); Draw(c);
     Check(Last("xf ").find(" log=0 talk=1 ") != std::string::npos && Last("par ").find("hid=1") != std::string::npos && SlotSeen == (uintptr_t)NoBlit, "a paragraph the engine does not log is dialogue all the same"); c.Free(); }
+  // 2026-12-25: a row of a chat log on the screen, a click wait after it, no backlog, no text window: it was hidden and took the line's place
+  { Fake c; c.Char(0, 0x82a0, 0, 0); c.Wait(1, 1); Fake::W<long>(Fake::P(c.object) + S.objWindow, 0); Fake::W(Fake::P(c.object) + S.objBlit, own); OnReveal(Fake::P(c.object)); Draw(c);
+    Check(Last("xf ").find(" log=0 talk=0 ") != std::string::npos && Last("par ").find("hid=0") != std::string::npos && SlotSeen == own, "a chat row with a click wait stays the game's own"); c.Free(); }
   // 2026-12-23: a voiced prologue that goes on by itself was left to the game
   { Fake c; c.Char(0, 0x82a0, 0, 0); Fake::W<long>(Fake::P(c.layout) + S.log, 1); Fake::W(Fake::P(c.object) + S.objBlit, own); OnReveal(Fake::P(c.object)); Draw(c);
     Check(Last("xf ").find(" log=1 talk=1 ") != std::string::npos && Last("par ").find("hid=1") != std::string::npos && SlotSeen == (uintptr_t)NoBlit, "logged text of the text window is dialogue without a click wait"); c.Free(); }
@@ -178,7 +184,7 @@ int main() {
     f.Erase(false); OnStep(Fake::P(f.object)); Check(Last("xf ").find(" a=1 ") != std::string::npos, "and it is back"); }
   // the game in the background may pause its loop
   { Away = true; Refresh(false); Sleep(StoppedMs + 60); const size_t n = Count("xf "); Refresh(false); Away = false; Refresh(false); Check(Count("xf ") == n, "a game in the background keeps its page");
-    Sleep(StoppedMs + 60); Refresh(false); Check(Last("xf ").find(" run=0 ") != std::string::npos, "in front again and still no turn: stopped"); OnStep(Fake::P(f.object)); }
+    for (int i = 0; i < StoppedMs / 20 + 6; i++) { Sleep(20); Goes(); } Refresh(false); Check(Last("xf ").find(" run=0 ") != std::string::npos, "in front again and still no turn: stopped"); OnStep(Fake::P(f.object)); }
   // a screen of captions, more than the save screen has
   { std::vector<Fake *> many; const std::string id = Last("xf ").substr(0, Last("xf ").find(" v=")), gone = "gone" + id.substr(2); bool lost = false;
     for (int i = 0; i < 280; i++) { many.push_back(new Fake); many.back()->Char(0, 0x82a0, 0, 0); OnReveal(Fake::P(many.back()->object)); }
@@ -189,7 +195,9 @@ int main() {
   { wchar_t dir[MAX_PATH], sub[MAX_PATH], file[MAX_PATH]; GetTempPathW(MAX_PATH, dir); swprintf_s(sub, L"%sn2text-run-%lu", dir, GetCurrentProcessId()); CreateDirectoryW(sub, nullptr); SetEnvironmentVariableW(L"TMP", sub);
     swprintf_s(file, L"%s\\MeguLit", sub); CreateDirectoryW(file, nullptr); swprintf_s(file, L"%s\\MeguLit\\draw", sub); CreateDirectoryW(file, nullptr); swprintf_s(file, L"%s\\MeguLit\\draw\\%lu.txt", sub, GetCurrentProcessId());
     { FILE *o = nullptr; _wfopen_s(&o, file, L"wb"); if (o) { fputs("#cfg roles=0 n2systemText=1 n2systemHide=1\n", o); fclose(o); } }
-    Hide = 0; Refresh(true); Draw(f); Check(Hide && SlotSeen == (uintptr_t)NoBlit, "the control file asks for the hide");
+    Hide = 0; Draw(f); Lines.clear(); Refresh(true); Draw(f); Check(Hide && SlotSeen == own && Last("par ").find("hid=1") != std::string::npos, "the control file asks for the hide: the reader is told first, the game's sentence still stands");
+    { const size_t n = Count("par "); OnStep(Fake::P(f.object)); Draw(f); Check(SlotSeen == own && Count("par ") == n, "and it stands until the reader has had the time to draw it"); }
+    Sleep(Lead + 30); Dirtied = 0; OnStep(Fake::P(f.object)); Check(Dirtied == 1, "then the engine is asked for the frame"); { const size_t n = Count("par "); Draw(f); Check(SlotSeen == (uintptr_t)NoBlit && Count("par ") == n, "without its sentence, and nothing is said twice"); }
     host_connected = false; Refresh(true); Dirtied = 0; OnStep(Fake::P(f.object)); Check(!Hide && On && Dirtied == 1, "MeguLit gone: the engine is asked for the frame with its text");
     Draw(f); Check(SlotSeen == own, "and draws it"); Refresh(true); Check(!On && Last("gone ") != "", "then the observer lets go");
     host_connected = true; Refresh(true); f.At(0); OnReveal(Fake::P(f.object)); Draw(f); Check(On && Hide && SlotSeen == (uintptr_t)NoBlit, "MeguLit back: hidden again");

@@ -248,7 +248,8 @@ test('18:34 native clear and wrapped line keep the translation off the fallback 
     await page.clock.runFor(550);
     assert.equal((await sample()).x, 120);
     await show(clear);
-    await page.clock.runFor(16);
+    /* the page stays up to 150 ms for the next one (advance-no-blink.test.cjs) and then goes */
+    await page.clock.runFor(180);
     const cleared = await sample();
     await page.locator('.megulit-cn-row').evaluate(row => { row.textContent += '?'; });
     await page.clock.runFor(32);

@@ -23,6 +23,7 @@
 #include "MeguLitGdiHideFlags.h"
 #include <map>
 #include <set>
+#include <intrin.h>
 void attachFunction(uintptr_t _hook_font_flag);
 namespace MeguLitGdiHide
 {
@@ -140,6 +141,13 @@ namespace MeguLitGdiHide
   }
   inline bool DrawsAnew() { return !Keeps && Repeats >= EnoughRepeats && Kept * 10 <= Repeats; }
 
+  // KeptGlyphs.h (32-bit): a game that keeps its characters' pictures has its line taken off where it pastes them. It is told of each
+  // character rasterised (with the stack above the call), of the stream's text, and when characters came up again without a TextOut
+  inline void (*volatile Rasterised)(wchar_t c, const DWORD *stack) = nullptr;
+  inline void (*volatile Repeated)() = nullptr;
+  inline void (*volatile LineOf)(const ThreadParam &tp, const std::wstring &text) = nullptr;
+  inline bool (*volatile Followed)(const ThreadParam &tp) = nullptr;
+
   inline std::wstring Decode(const HookParam &hp, const TextBuffer &buff)
   {
     if (hp.type & CODEC_UTF16)
@@ -167,6 +175,13 @@ namespace MeguLitGdiHide
     if (n > 0)
       MultiByteToWideChar(cp, 0, (LPCSTR)buff.data, (int)buff.size, &out[0], n);
     return out;
+  }
+
+  // Called by TextHook::Send for a hook that is not EMBED_ABLE and not switched on just now.
+  __declspec(noinline) inline void Overheard(const ThreadParam &tp, const HookParam &hp, const TextBuffer &buff)
+  {
+    if (Followed && Followed(tp))
+      LineOf(tp, Decode(hp, buff));
   }
 
   // Called by TextHook::Send for a hook that is not EMBED_ABLE, only when the host switched its thread on.
@@ -202,7 +217,12 @@ namespace MeguLitGdiHide
     Current += text;
     if (Current.size() > MaxLine)
       Current.erase(0, Current.size() - MaxLine);
+    const bool again = counts && Kept >= 2 && Kept * 2 >= Repeats;
     ReleaseSRWLockExclusive(&Lock);
+    if (again && Repeated)
+      Repeated();
+    if (LineOf)
+      LineOf(tp, text);
     if (keeps)
       Msg::Log("MeguLit_GDIHIDE keeps glyphs kept=%ld of=%ld", Kept, Repeats);
     if (!Attached.exchange(true))
@@ -393,7 +413,7 @@ namespace MeguLitGdiHide
   // True when the string drawn now belongs to the selected dialogue line and must not be drawn.
   inline bool Skip(HDC hdc, const wchar_t *s, int n, const char *fn)
   {
-    if (!Attached || EngineHides || !s || n <= 0)
+    if (!Attached || !s || n <= 0 || (EngineHides && !Rasterised))
       return false;
     int b = 0, e = n;
     while (b < e && Blank(s[b]))
@@ -405,6 +425,10 @@ namespace MeguLitGdiHide
     std::wstring drawn(s + b, e - b);
     DWORD now = GetTickCount();
     const DWORD mode = Mode();
+    if (drawn.size() == 1 && mode != Free && Rasterised)
+      Rasterised(drawn[0], (const DWORD *)_AddressOfReturnAddress());
+    if (EngineHides)
+      return false;
     bool leave = mode == Watch;
     if (mode != Free)
     {

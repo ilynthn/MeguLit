@@ -48,7 +48,7 @@ module.exports={
     the game's) and the engine says where each one goes (native/megulithook/BgiBody.h); a build it does not know is left alone */
  uncalibrated:{draw:{sourceHide:1,engineBody:true,placedRubyFit:true,inkIsText:true},
   hide:{awayWithoutLine:true},
-  page:{engineRows:true,reportClear:true,rowContinues:true,newestWaits:true,engineRowsFit:true,pageVerdict:true},
+  page:{engineRows:true,reportClear:true,rowContinues:true,halfAddedBelow:true,newestWaits:true,engineRowsFit:true,pageVerdict:true},
   source:{labelRecheck:true,joinWraps:true}},
  /* only once the engine side found this build's text layout (core/profiles/index.cjs). engineAlone: the engine keeps every glyph it drew. The
     font layer blanked the line's characters as the backlog asked for them in its own size, and the backlog went without them (2026-12-24) */

@@ -18,10 +18,11 @@ $p | Add-Member -NotePropertyName ownTextOutput -NotePropertyValue ($env:MVM_OWN
 # The first-run tour lies over the game and takes the clicks: this copy has seen it.
 $ui = Join-Path $data 'ui-state.json'
 if (-not (Test-Path $ui)) { [IO.File]::WriteAllText($ui, '{"megulit-onboarding":"{\"stopped\":true,\"seen\":true}"}', (New-Object Text.UTF8Encoding($false))) }
-# Test copies must not reach translation services: block every program in the copy outbound.
+# The service process (runtime\node.exe) may go out, for machine translation: how a translation is laid out is part of the test. The relay stays off
+# (mrig.cjs: MEGULIT_RELAY_BASE=off, MEGULIT_OFFLINE=1), so nothing is uploaded. Every other program in the copy is blocked.
 Get-NetFirewallRule -DisplayName 'mvm-block-megulit-*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 $i = 0
-Get-ChildItem $App -Recurse -Filter *.exe | ForEach-Object {
+Get-ChildItem $App -Recurse -Filter *.exe | Where-Object { $_.FullName -ne (Join-Path $App 'runtime\node.exe') } | ForEach-Object {
     $i++
     New-NetFirewallRule -DisplayName "mvm-block-megulit-$i" -Direction Outbound -Program $_.FullName -Action Block | Out-Null
 }

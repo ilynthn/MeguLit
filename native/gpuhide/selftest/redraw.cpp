@@ -136,6 +136,7 @@ int main() {
     flash = 0; frames(3, page({ c }, 358, 210)); line(c); frames(40, page({ c }, 358, 210)); ok(!flash && at(L"躱そうとする試みは、無意味だろう。").rects.find("419,206,51,51") == 0 && at(L"躱そうとする試みは、無意味だろう。").tail != at(L"――――……。").tail, "page adds: a new page starts from its first character");
     G.Off(); frames(3, page({ c }, 358, 210)); ok(shown == chars, "page adds: OFF gives the page back"); order.clear(); line(c); frames(3, page({ c }, 358, 210)); ok(!shown && order.size() == 1, "page adds: the same sentence armed again is hidden and told again");
     G.Off(); frames(60, page({ c, a }, 358, 210)); frames(60, page({ c, a, b }, 358, 210)); ok(shown == chars, "page adds: OFF, the sentences that come are the game's own"); order.clear(); line(a); line(b); frames(3, page({ c, a, b }, 358, 210)); ok(!shown && order.size() == 3, "page adds: sentences that came while it was off are found once they are handed over");
+    line(d); frames(50, {}); ok(box.back() == "1", "page adds: a sentence may take a moment to be drawn"); frames(50, {}); ok(box.back() == "0", "page adds: a sentence whose page is already over does not stay in the reader"); frames(4, page({ d }, 358, 210)); ok(box.back() == "1", "page adds: drawn after all, it is back");
   }
   /* the way into the window: upside down pictures, a picture nobody drew lately, one that comes back to itself */
   { GlyphLearner G; void *a = (void *)1, *b = (void *)2; auto to = [&](GlyphLearner::Rect r, bool &found) { found = G.ToScreen(a, 1000, 500, r); return r; }; bool found = false; G.bbW = 1280; G.bbH = 720;

@@ -44,7 +44,7 @@ async function run(page, typewriter) {
       try {
         const m = JSON.parse(payload);
         if (m.type === 'galHitRegions') setTimeout(() => {
-          native.regions = m.regions.filter(r => !r.pass);
+          native.regions = m.regions.filter(r => !r.pass || r.empty); // an empty room is part of the window's shape too (GalWindowBridge.cs)
           if (m.seq) send({type:'regionShown', seq:m.seq});
         }, LATE);
       } catch {}

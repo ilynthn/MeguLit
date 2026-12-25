@@ -20,6 +20,7 @@ $desk = Join-Path $PSScriptRoot 'guest\desk.exe'
 Step 'runtimes from Microsoft'
 $ms = 'https://download.microsoft.com/download'
 $redist = @(
+  @("$ms/8/B/4/8B42259F-5D70-43F4-AC2E-4B208FD8D66A/vcredist_x86.EXE", '8648c5fc29c44b9112fe52f9a33f80e7fc42d10f3b5b42b2121542a13e44adfd', '2005x86.exe', '/q'),
   @("$ms/5/D/8/5D8C65CB-C849-4025-8E95-C3966CAFD8AE/vcredist_x86.exe", '8742bcbf24ef328a72d2a27b693cc7071e38d3bb4b9b44dec42aa3d2c8d61d92', '2008x86.exe', '/q'),
   @("$ms/1/6/5/165255E7-1014-4D0A-B094-B6A430A6BFFC/vcredist_x86.exe", '99dce3c841cc6028560830f7866c9ce2928c98cf3256892ef8e6cf755147b0d8', '2010x86.exe', '/q /norestart'),
   @("$ms/1/6/5/165255E7-1014-4D0A-B094-B6A430A6BFFC/vcredist_x64.exe", 'f3b7a76d84d23f91957aa18456a14b4e90609e4ce8194c5653384ed38dada6f3', '2010x64.exe', '/q /norestart'),

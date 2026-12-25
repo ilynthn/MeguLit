@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-25, the maintainer's phone video of a game whose page keeps its earlier sentences: every advance blinked. The rows MeguLit had
+   drawn, their readings and the translation all left the screen for about 70 ms and came back with the next sentence; "very many games
+   do this". The reader window is painted only inside its shape (a Windows region) and a new shape arrives a frame or two after the page
+   asked for it, so what counts is not what the page contains but what lies inside the shape the window has at that moment.
+   The shipped reader page runs in headless Edge with a window whose shape follows LATE ms behind. Every frame notes each character
+   that is painted and inside the shape. */
+const test=require('node:test'),assert=require('node:assert/strict');
+const {openReader}=require('./helpers/study-reader.cjs'),Profiles=require('../core/profiles/index.cjs');
+const LATE=33;
+const ONE='時間は止まっていた。',TWO='おそらくは一秒すらなかった光景。',THREE='されど。',FOUR='その姿ならば、たとえ地獄に落ちようと。';
+const at=(text,y,size=26)=>[...text].map((_,i)=>[200+i*size,y,size,size]);
+const row=(id,text,y)=>({id,text,rects:at(text,y),emBox:1});
+const page=(...lines)=>({type:'textPlacePage',awake:true,armed:true,engineRows:true,ownRows:true,client:[1088,640],lines});
+const line=(id,text,y)=>({type:'textPlace',id,engine:'gpu',text,rects:at(text,y),emBox:1,client:[1088,640]});
+const source=(text,n)=>({hookActive:true,hookSource:text,hookSequence:n,hookSourceOrigin:'live'});
+
+/* steps: [[ms, message], ...] after the first page has settled -> frames of {t, chars: {'x,y,char'}, tr, ruby} */
+async function record(t,{profile,typewriter,before,steps,run=900}){
+ const reader=await openReader(t,m=>Number.isSafeInteger(m.id)&&typeof m.text==='string'?new Promise(r=>setTimeout(()=>r({replies:[{method:'deliver',args:[m.id,'译文'+m.text.length,false,'',{target:'zh',source:'mt'}]}]}),120)):{replies:[]});
+ if(!reader)return null;
+ const {page:tab,errors}=reader;
+ const out=await tab.evaluate(async({profile,typewriter,before,steps,run,LATE})=>{
+  const b=window.__megulitChinese,send=window.playLine,wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const read={時間:'じかん',止:'と',一秒:'いちびょう',光景:'こうけい',姿:'すがた',地獄:'じごく',落:'お'};
+  b.localTokenize=async text=>{await wait(20);const o=[];for(let i=0;i<text.length;){const w=Object.keys(read).find(k=>text.startsWith(k,i))||text[i];o.push({surface:w,reading:read[w]||w,pos:'名詞',source:'SudachiDict Full'});i+=w.length;}return o;};
+  /* the shape itself, whatever boxes it is made of: Windows is asked again only when it differs (GalWindowBridge.ApplyRegion) */
+  const grid=document.createElement('canvas');grid.width=innerWidth;grid.height=innerHeight;const ink=grid.getContext('2d',{willReadFrequently:true});
+  const outline=boxes=>{ink.clearRect(0,0,grid.width,grid.height);ink.fillStyle='#000';for(const r of boxes)ink.fillRect(r.x,r.y,r.width,r.height);const d=new Uint32Array(ink.getImageData(0,0,grid.width,grid.height).data.buffer);let h=0;for(let i=0;i<d.length;i++)if(d[i])h=(h*31+i)|0;return h;};
+  let shape=[];const forward=window.__megulitTranslateRequest;window.__shapes=[];
+  window.__megulitTranslateRequest=payload=>{try{const m=JSON.parse(payload);if(m.type==='galHitRegions')setTimeout(()=>{shape=m.regions;const u=outline(shape);if(u!==window.__outline){window.__outline=u;window.__shapes.push(Math.round(performance.now()-window.__t0));}if(m.seq)send({type:'regionShown',seq:m.seq});},LATE);}catch{}return forward(payload);};
+  send({gameProfile:profile});send({bound:true,regionAck:true,hookActive:true,interfaceMode:'translation'});b.textPlaceMode({on:true,game:'1'});
+  b.applyGalPreferences({furigana:true,rubyScale:.5,typewriter,autoScale:false},{persist:false});window.__t0=performance.now();
+  for(const [ms,m] of before){await wait(ms);send(m);}await wait(1500);
+  const scale=devicePixelRatio||1,inside=r=>{for(const [x,y] of [[.5,.5],[.15,.5],[.85,.5],[.5,.2],[.5,.8]])if(!shape.some(s=>{const px=(r.left+r.width*x)*scale,py=(r.top+r.height*y)*scale;return px>=s.x&&px<s.x+s.width&&py>=s.y&&py<s.y+s.height;}))return false;return true;};
+  const painted=n=>n.checkVisibility({opacityProperty:true,visibilityProperty:true})&&(()=>{const r=n.getBoundingClientRect();return r.width>0&&r.height>0&&inside(r);})();
+  const look=()=>{const chars=[],ruby=[];
+   for(const c of document.querySelectorAll('.sentence-window .sentence-text .char-token'))if(c.textContent.trim()&&painted(c)){const r=c.getBoundingClientRect();chars.push([Math.round(r.left),Math.round(r.top),c.textContent].join());}
+   for(const c of document.querySelectorAll('.sentence-window .megulit-ruby-base[data-megulit-reading]'))if([...c.querySelectorAll('.char-token')].every(painted)){const r=c.getBoundingClientRect();ruby.push([Math.round(r.left),Math.round(r.top),c.dataset.megulitReading].join());}
+   const tr=[...document.querySelectorAll('.sentence-window .megulit-cn-output')].filter(painted).map(n=>n.textContent.trim()).join('');return {chars:[...new Set(chars)],ruby:[...new Set(ruby)],tr};};
+  const frames=[{t:-1,...look()}],t0=window.__t0=performance.now();window.__shapes=[];let on=true;
+  (function frame(){requestAnimationFrame(()=>{frames.push({t:Math.round(performance.now()-t0),...look()});if(on)frame();});})();
+  for(const [ms,m] of steps)setTimeout(()=>send(m),ms);
+  await wait(run);on=false;return {frames,shapes:window.__shapes};
+ },{profile,typewriter,before,steps,run,LATE});
+ assert.deepEqual(errors,[]);return out;
+}
+/* what changed from one frame to the next: ms:characters/readings/translation */
+const summary=f=>f.map(x=>`${x.t}:${x.chars.length}/${x.ruby.length}/${x.tr}`).filter((s,i,a)=>!i||s.replace(/^-?\d+/,'')!==a[i-1].replace(/^-?\d+/,'')).join('  ');
+const profiles={kirikiri:()=>Profiles.profileFor({engine:'kirikiri',exe:'game.exe'}),bgi:()=>Profiles.profileFor({engine:'bgi',exe:'BGI.exe'}),gpu:()=>Profiles.profileFor({engine:'未知引擎',exe:'game.exe',layoutReady:true})};
+const START=[[0,line('g:1',ONE,200)],[0,page(row('g:1',ONE,200))],[5,source(ONE,1)],[900,line('g:2',TWO,250)],[0,page(row('g:1',ONE,200),row('g:2',TWO,250))],[5,source(TWO,2)]];
+const cases={
+ /* the page goes on: the glyph layer's report without a place, then the page with the new row (as recorded) */
+ '同一页接下一句':[[30,{type:'textPlace',id:'glyph:3',engine:'glyph',fallback:true,text:THREE,client:[1088,640]}],[32,source(THREE,3)],[70,line('g:3',THREE,300)],[71,page(row('g:1',ONE,200),row('g:2',TWO,250),row('g:3',THREE,300))]],
+ /* the game empties its page and draws every row again */
+ '清空后整页重报':[[20,page()],[75,page(row('g:4',ONE,200),row('g:5',TWO,250),row('g:6',THREE,300))],[80,source(THREE,3)]],
+ '换页':[[20,page()],[60,source(FOUR,3)],[75,line('g:7',FOUR,200)],[76,page(row('g:7',FOUR,200))]],
+ '换页，位置先到':[[20,page()],[60,page(row('g:7',FOUR,200))],[90,source(FOUR,3)]],
+};
+const LINE=[[0,line('g:1',ONE,200)],[5,source(ONE,1)],[900,{type:'textPlace',clear:true}],[5,source(TWO,2)],[5,line('g:2',TWO,200)]];
+const lineCases={
+ '一句换一句，先清空':[[20,{type:'textPlace',clear:true}],[60,source(FOUR,3)],[75,line('g:3',FOUR,200)]],
+ '一句换一句，报没了':[[20,{type:'textPlace',gone:true,text:TWO}],[60,source(FOUR,3)],[75,line('g:3',FOUR,200)]],
+ '一句换一句，位置先到':[[20,{type:'textPlace',clear:true}],[60,line('g:3',FOUR,200)],[90,source(FOUR,3)]],
+ '一句换一句，直接换':[[60,source(FOUR,3)],[75,line('g:3',FOUR,200)]],
+};
+
+/* the sentences that stay lose nothing in any frame; a sentence that leaves is followed by the next one within a frame or two, and what has
+   come does not go again; the window is not given a new shape more than once (a page that grows past every place it had) */
+function steady(r,stays){
+ const say=summary(r.frames)+'\n shapes '+r.shapes.join(' '),[first,...rest]=r.frames,has=new Set(first.chars),read=new Set(first.ruby);
+ assert.ok(has.size>=16,'前一句在屏幕上 '+say);assert.ok(r.shapes.length<=1,'窗口形状换了 '+r.shapes.length+' 次 '+say);
+ if(stays){for(const f of rest){assert.deepEqual([...has].filter(c=>!f.chars.includes(c)),[],f.t+' 毫秒少了字 '+say);assert.deepEqual([...read].filter(c=>!f.ruby.includes(c)),[],f.t+' 毫秒少了注音 '+say);}
+  assert.equal(rest.at(-1).chars.length,has.size+[...THREE].length,say);return;}
+ let empty=null,most=0,left=false;
+ for(const f of rest){
+  const old=f.chars.filter(c=>has.has(c)).length;
+  if(!left&&old===has.size)continue;/* it stands there whole, on its place */
+  left=true;
+  if(!f.chars.length)empty??=f.t;else if(empty!==null){assert.ok(f.t-empty<=75,'空了 '+(f.t-empty)+' 毫秒 '+say);empty=null;}
+  assert.ok(f.chars.length>=most,f.t+' 毫秒又少了 '+say);most=f.chars.length;
+ }
+ assert.equal(most,[...FOUR].length,say);
+}
+const runs=[['gpu',true,Object.keys(cases)],['bgi',true,['清空后整页重报','换页，位置先到']],['kirikiri',true,['清空后整页重报','换页，位置先到']],['kirikiri',false,['换页']]];
+for(const [engine,typewriter,names] of runs)for(const name of names)test(`推进一句不闪：${name}（${engine}，打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
+ const r=await record(t,{profile:profiles[engine](),typewriter,before:START,steps:cases[name]});if(r)steady(r,!name.startsWith('换页'));
+});
+for(const typewriter of [true,false])for(const [name,steps] of Object.entries(lineCases))if(typewriter||name!=='一句换一句，报没了')test(`推进一句不闪：${name}（打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
+ const r=await record(t,{profile:Profiles.profileFor({}),typewriter,before:LINE,steps});if(r)steady(r,false);
+});
