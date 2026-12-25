@@ -752,6 +752,28 @@ namespace NScripterText
     for (auto run : {Watch, Paint})
       if (HANDLE t = CreateThread(nullptr, 0, run, nullptr, 0, nullptr)) CloseHandle(t);
   }
+  inline bool Look(const NScripterTextSig::Window *windows, int count, NScripterTextSig::Window *data, int parts, uint32_t *slots, int nslots,
+                   const uint8_t *reloc, size_t relocSize, uint32_t size, const char **why)
+  {
+    const NScripterTextSig::Unmoved u(windows, count, Base, reloc, relocSize);
+    for (int i = 0; i < nslots; i++) slots[i] -= u.delta;
+    for (int i = 0; i < parts; i++) data[i].va -= u.delta;
+    if (!NScripterTextSig::Find(u.code, u.n, slots, nslots, &F, why)) return false;
+    LogSites = NScripterLog::Find(u.code, u.n, Base - u.delta, size, F);
+    W = NScripterWindow::Find(u.code, u.n, data, parts);
+    const char *choice = nullptr;
+    HasChoice = NScripterTextSig::FindChoice(u.code, u.n, &C, &choice);
+    ChoiceWhy = HasChoice ? "" : choice ? choice : "";
+    u.Back(F.show, F.end, F.glyph, F.ruby, F.rubyGlyph, F.raise, F.grow);
+    for (int i = 0; i < F.draws; i++) u.Back(F.draw[i].at);
+    auto &p = F.pen;
+    u.Back(p.tate, p.col, p.row, p.pitchX, p.originX, p.pitchY, p.originY, p.canvasW, p.canvasH, p.fontH);
+    u.Back(C.cell, C.select, C.selectEnd, C.pitchX, C.originX, C.pitchY, C.originY, C.canvasW, C.screenH);
+    auto &l = LogSites;
+    u.Back(l.draw, l.caller, l.clear, l.visibility, l.x, l.y, l.cols, l.lines, l.fontW, l.noStart, l.noEnd, l.noWrapRules);
+    u.Back(W.shown, W.hidden, W.lookback);
+    return true;
+  }
   inline bool Scan(const char **why)
   {
     __try
@@ -780,17 +802,13 @@ namespace NScripterText
               slots[nslots++] = Base + imp->FirstThunk + i * 4;
         }
       if (!nslots) { *why = "no TextOutA import"; return false; }
-      if (!NScripterTextSig::Find(windows, count, slots, nslots, &F, why)) return false;
-      LogSites = NScripterLog::Find(windows, count, Base, nt->OptionalHeader.SizeOfImage, F);
       NScripterTextSig::Window data[16]; int parts = 0;
       for (int i = 0; i < nt->FileHeader.NumberOfSections && parts < 16; i++)
         if (!(sec[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) && (sec[i].Characteristics & IMAGE_SCN_MEM_READ) && sec[i].SizeOfRawData && sec[i].Misc.VirtualSize)
           data[parts++] = {Base + sec[i].VirtualAddress, (const uint8_t *)(Base + sec[i].VirtualAddress), sec[i].Misc.VirtualSize < sec[i].SizeOfRawData ? sec[i].Misc.VirtualSize : sec[i].SizeOfRawData};
-      W = NScripterWindow::Find(windows, count, data, parts);
-      const char *choice = nullptr;
-      HasChoice = NScripterTextSig::FindChoice(windows, count, &C, &choice);
-      ChoiceWhy = HasChoice ? "" : choice ? choice : "";
-      return true;
+      const auto &moves = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC];
+      return Look(windows, count, data, parts, slots, nslots, moves.VirtualAddress ? (const uint8_t *)(Base + moves.VirtualAddress) : nullptr, moves.Size,
+                  nt->OptionalHeader.SizeOfImage, why);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
