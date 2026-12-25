@@ -53,6 +53,7 @@ const DOMAINS={
  'placement.webPageBottom':{bool:true,layer:'game'},
  'page.rowContinues':{bool:true,layer:'game'},
  'page.newestWaits':{bool:true,layer:'game'},
+ 'page.placesOverFlow':{bool:true},
  'page.lineWithoutWait':{bool:true,layer:'game'},
  'page.engineRowsFit':{bool:true,layer:'game'},'page.rowsAsTyped':{bool:true,layer:'game'},'page.halfAddedBelow':{bool:true,layer:'game'},
  'page.oldLineRuby':{bool:true,layer:'game'},
