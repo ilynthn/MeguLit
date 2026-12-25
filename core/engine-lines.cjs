@@ -10,7 +10,8 @@
    2026-12-25 source.engineLinesFirst: an engine whose reader said it is in place is waited for from the start. Ren'Py formats the script's
    coming sentences while the title or a loading picture is up; the stream handed them over in one piece (816 to 4000 characters), and the
    page of a game started again showed that and its translation before the first line. lost ends the wait at once; so does the EARLY'th
-   piece the engine did not report, unless it is far longer than any sentence.
+   piece the engine did not report, unless it is far longer than any sentence. Such a piece is no line later either: back on the title and
+   begun again, the first sentence stood right and 1.2 s later the page (1387 characters) took its place.
    RPG Maker XP, VX and VX Ace (RGSS) are the exception to that last rule: the script in the game reports every message, and what else
    the streams carry there is one letter drawn five times over (a shadow, the 国 the engine measures a row with) and the names of
    fonts. 2026-12-24 such a string took the place of the sentence on the screen in two games.
@@ -140,6 +141,13 @@ function drop(state) {
   clearTimeout(state.held?.timer); state.held = null;
 }
 
+/* the script's coming sentences in one piece, from an engine that formats them ahead */
+function ahead(hooks, text) {
+  if (text.length <= LONGEST || Profiles.get(hooks.profile, 'source.engineLinesFirst', false) !== true) return false;
+  hooks.trace?.('stream piece of ' + text.length + ' characters, not a sentence');
+  return true;
+}
+
 /* before the engine's first sentence in this run */
 function waits(hooks, message, origin) {
   if (origin || message?.[WAITED] || typeof message?.text !== 'string' || Profiles.get(hooks.profile, 'source.engineLinesFirst', false) !== true) return false;
@@ -148,7 +156,7 @@ function waits(hooks, message, origin) {
   if (hooks.engineLineRun?.pid !== pid) hooks.engineLineRun = { pid, said: new Map() };
   const state = hooks.engineLineRun, text = flat(message.text);
   if (state.lost || !text) return false;
-  if (text.length > LONGEST) { hooks.trace?.('stream before the first line: ' + text.length + ' characters, not a sentence'); return true; }
+  if (ahead(hooks, text)) return true;
   const pieces = state.pieces ||= new Set();
   pieces.add(text); state.early = { message };
   return pieces.size < EARLY;
@@ -163,7 +171,9 @@ function shouldBlock(hooks, message, origin) {
   if (typeof message?.text !== 'string') return false;
   if ([...state.said.values()].slice(-RECENT).some(sentence => repeats(message.text, sentence))) return true;
   if ((state.sole || state.watched && WATCHED.test(message.sourceName || message.name || '')) && !state.lost) return true;
-  if (origin || message[WAITED] || state.lost || state.quiet) return false;
+  if (origin || message[WAITED] || state.lost) return false;
+  if (ahead(hooks, flat(message.text))) return true;
+  if (state.quiet) return false;
   drop(state);
   const held = state.held = { message, timer: null };
   held.timer = setTimeout(() => {

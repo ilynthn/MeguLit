@@ -219,6 +219,15 @@ test('the script formatted ahead of the first line is never read as a line', { s
   assert.deepEqual([r.said(), r.page()], [[FIRST], [FIRST]], 'the first line the reader gets is the one the game shows');
 });
 
+test('back on the title and begun again: the script formatted ahead does not take the first line\'s place', { skip }, t => {
+  const r = reader(t, ready());
+  r.step('line');
+  r.stream('石段の先には、提灯に照らされた光景が広がっていた。'.repeat(55)); r.wait(1500);
+  assert.deepEqual([r.said(), r.page()], [[FIRST], [FIRST]]);
+  r.stream('別の画面の文章です。'); r.wait(1500);
+  assert.deepEqual(r.said(), [FIRST, '別の画面の文章です。'], 'a sentence of another screen still comes');
+});
+
 test('a first sentence the script cannot place is read at once from the stream that waited', { skip }, t => {
   const r = reader(t, ready());
   r.stream('読めない行'); r.wait(1500);
