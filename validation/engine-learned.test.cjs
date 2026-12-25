@@ -63,3 +63,13 @@ test('原生层凭上次学的先说好了，结果这次对不上：撤回，�
  await g.says(line('lost'));assert.equal(over(),false);assert.equal(g.h.profile.placement.calibrateThenHide,true,'和第一次一样看着画面学');assert.equal(g.h.layoutOther||null,null);
  await g.says(line('ready'));assert.equal(over(),true);assert.equal(g.h.profile.placement.calibrateThenHide,false);
 });
+/* 存字图的老游戏（KeptGlyphs.h）：认出来以后换成它自己那份配置，许可还在。撤了的话学到的存不下，每次启动都要再学四句 */
+test('存字图的游戏认出来以后学到的照样存，下次启动第一行许可、最后一行交回；对不上就删',async t=>{
+ const K='v=1 at=1a2b0 sig=0a1b2c3d char=1,0 dib=2,16 pen=3,4,24,0 canvas=800,600,3 text=m1f00,n0,m2a10',root=folder(t),one=await start(t,root),line=x=>({type:'hookEngineDraw',engine:'keptglyphs',line:'ToMe_DRAWRUN engine=keptglyphs '+x});
+ await one.says({type:'hookEnginePackage',engine:'keptglyphs'});await one.says(line('ready'));
+ assert.equal(one.h.profile.engine,'keptglyphs');assert.match(one.control().split('\r\n')[0],/ glyphs=1$/);
+ await one.says(from('keptglyphs',K));
+ const two=await start(t,root);assert.equal(two.control().trimEnd().split('\r\n').at(-1),'#learned keptglyphs '+K);
+ await two.says({type:'hookEnginePackage',engine:'keptglyphs'});await two.says(line('ready'));await two.says(from('keptglyphs','none'));
+ assert.doesNotMatch((await start(t,root)).control(),/#learned/);
+});
