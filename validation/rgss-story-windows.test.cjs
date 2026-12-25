@@ -90,7 +90,7 @@ ex(b,'アルシェスは剣を手に取った。重い。');step('xp',80)
 
 test('menus, item lists, gold and shop text stay out, also while a message is up', { skip }, () => {
   const step = play(ACE, script, WINDOW, OPEN, String.raw`
-$game_message.texts=['ポーションを渡しますか？　店の主人が待っている。']
+$game_message.texts=['ポーションを渡しますか？\\!　店の主人が待っている。']
 'ポーションを渡しますか？'.each_char.with_index{|c,i| m.contents.draw_text(i*20,0,40,24,c)}
 i=Window_ItemList.new(0,0,300,200);i.index=0;ex(i,'ポーションを渡しますか？')
 g=Window_Base.new(400,0,144,48);ex(g,'1200G')
