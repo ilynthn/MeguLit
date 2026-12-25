@@ -158,6 +158,15 @@ $game_message.texts=['次。'];m.pause=false;m.contents.clear;step('cleared')
   assert.deepEqual([texts(step.waits), step.waits.shown], [[], ['']], 'nothing told twice');
   assert.deepEqual(texts(step.cleared), ['']);
 });
+/* 2026-12-25 RPG Maker VX Ace: the second line ended the game with "Script 'Window_Base' line 218: RGSSError occurred. disposed bitmap". */
+test('the font the game goes on using is never tied to a bitmap of ours', { skip }, () => {
+  const { step } = play(TYPED, script, WINDOW, OPEN, String.raw`
+$game_message.texts=['空は青い。'];type(m,'空は青い。');m.pause=true;step('one')
+$game_message.texts=['次の文。'];m.pause=false;m.contents.clear;m.contents.font.size=20;type(m,'次の文。');step('two')
+$bridge=nil;step('closed',16);m.contents.font.size=20;step('after')
+`);
+  assert.deepEqual([texts(step.one).length, step.two.shown, step.after.shown], [0, [''], ['次の文。']]);
+});
 test('a window that puts the characters elsewhere than foreseen has its page back until the page stands', { skip }, () => {
   const { step } = play(TYPED, script, WINDOW, OPEN, String.raw`
 $game_message.texts=['空は青い。']

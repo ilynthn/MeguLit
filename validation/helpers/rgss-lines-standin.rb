@@ -33,14 +33,18 @@ class Rect
  attr_accessor :x,:y,:width,:height
  def initialize(x,y,w,h);@x,@y,@width,@height=x,y,w,h;end
 end
+# A Font belongs to the bitmap it was last given to: with that bitmap disposed, setting its size raises (RGSS301.dll)
 class Font
- attr_accessor :size,:color
+ attr_accessor :color,:owner
+ attr_reader :size
  def initialize;@size=20;@color=Color.new(255,255,255);end
+ def size=(n);raise 'disposed bitmap' if @owner && @owner.disposed?;@size=n;end
 end
 class Bitmap
- attr_accessor :font,:ink
- attr_reader :width,:height
+ attr_accessor :ink
+ attr_reader :font,:width,:height
  def initialize(w,h);@width,@height,@font,@ink=w,h,Font.new,[];$bitmaps=($bitmaps||0)+1;end
+ def font=(f);f.owner=self;@font=f;end
  def rect;Rect.new(0,0,@width,@height);end
  def disposed?;@gone;end
  def dispose;$bitmaps-=1 unless @gone;@gone=true;end
