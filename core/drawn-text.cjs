@@ -95,6 +95,23 @@ function frameUnder(image, y, left, right, em) {
   return 0;
 }
 
+/* 2026-12-25 (an AliceSoft game: a box of glass whose border glows): the edge comes on over ten rows, and the scene seen through the box is no calm
+   picture. A border runs straight: every column gets lighter, or every one darker, within the same few rows, from a height where they do not, and it is
+   not the box's own colour again under it, as under a line ruled on it. */
+function softFrame(image, y, left, right, em) {
+  const { width: w, height: h, data } = image, x0 = Math.max(0, Math.floor(left)), x1 = Math.min(w, Math.ceil(right)), reach = Math.max(2, Math.round(em * .3)), seen = [];
+  const turned = (r, from) => {
+    let up = 0, down = 0;
+    for (let x = x0, p = (r * w + x) * 4 + 1, over = (from * w + x) * 4 + 1; x < x1; x++, p += 4, over += 4) { const d = data[p] - data[over]; if (d >= STEP) up++; else if (d <= -STEP) down++; }
+    return Math.max(up, down) / (x1 - x0);
+  };
+  for (let r = Math.ceil(y) + reach; r < h; r++) {
+    seen.push(turned(r, r - reach));
+    if (seen[seen.length - 1] >= .95 && seen.length > 2 * reach && seen[seen.length - 1 - 2 * reach] <= .2 && turned(Math.min(h - 1, r + reach), Math.max(0, r - 2 * reach)) >= .6) return r;
+  }
+  return 0;
+}
+
 /* What stands right of a row in the same box (a clock, a face): where edges fill three characters in a row. 0: nothing does up to the
    picture's edge, or the scene is all edges from the line on. The page mark after the line is narrower. */
 function asideOf(image, y, height, from, em) {
@@ -115,7 +132,7 @@ function around(image, rows) {
   const heights = rows.map(r => r[3]).sort((a, z) => a - z), em = heights[heights.length >> 1];
   const top = Math.min(...rows.map(r => r[1])), foot = Math.max(...rows.map(r => r[1] + r[3]));
   const left = Math.min(...rows.map(r => r[0])), right = Math.max(left + em * 6, ...rows.map(r => r[0] + r[2])), y = foot + em * .1;
-  const over = runs(image, top - em * 2.6, top - em * .1, em), frame = frameUnder(image, y, left, right, em);
+  const over = runs(image, top - em * 2.6, top - em * .1, em), frame = frameUnder(image, y, left, right, em) || softFrame(image, y, left, right, em);
   /* a scene under the box may be all edges; the box itself is not */
   const under = runs(image, y, image.height, em) || frame && runs(image, y, frame, em);
   if (!under) return null;
