@@ -86,3 +86,10 @@ test('没有 Windows 日文识别也读得出：两个画成图的选项一字�
  assert.deepEqual([known.items.map(i=>i.text),known.missed],[['屋上へ'],['体育館へ']]);
  assert.ok(Math.abs(known.items[0].x0-480)<15&&Math.abs(known.items[0].y0-200)<15,JSON.stringify(known.items));
 });
+
+test('一段时间没看选项：两个识别模型放掉，内存还回去，下次照样读得出；盖住原文的模式开着时检测模型留着',
+ {...win,skip:win.skip||!fs.existsSync(path.join(models,'japan_PP-OCRv4_rec_infer.onnx'))},t=>{
+ const b=build(t),exe=b.make('ChoiceLookReplay','idle.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]);b.run(exe,'--draw',b.work);
+ const row=b.run(exe,'--idle',models,path.join(b.work,'menu.png')).find(l=>l.startsWith('IDLE '));t.diagnostic(row);const [,used,idle,device,gone,cover,again]=row.split(' ');
+ assert.deepEqual([device,gone,cover],['cpu','released','kept']);assert.match(again,/^このまま話を続ける/);assert.ok(+idle<+used*.6,`${used} MB -> ${idle} MB`);
+});
