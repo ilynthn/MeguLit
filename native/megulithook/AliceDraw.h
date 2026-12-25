@@ -1483,6 +1483,14 @@ namespace AliceDraw
         const Glyph &p = G[i - 1];
         const long down = g.y - p.y, gap = g.x - (p.x + p.w);
         if ((labs(down) <= g.h / 2 && gap >= -g.w && gap <= 2 * g.w) || (down > g.h / 2 && down <= 2 * g.h && labs(g.x - wx) <= 2 * g.w)) return true;
+        // blanks are not drawn: further on in a row, under a row of the same dialogue that reaches across them, it is still the
+        // dialogue (the frame around ランス4（兰斯4）'s chapter title; core/alice-draw.cjs layout, 'beside')
+        if (labs(down) > g.h / 2 || gap <= 0) continue;
+        for (int j = i - 1; j >= 0; j--)
+        {
+          const Glyph &o = G[j];
+          if (o.in && o.site == g.site && o.bm == g.bm && g.y - o.y > g.h / 2 && g.y - o.y <= 2 * g.h && o.x < g.x + g.w && g.x < o.x + o.w) return true;
+        }
       }
       return false;
     }

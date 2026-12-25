@@ -35,9 +35,9 @@ inline std::string FirstLine(const unsigned char *raw, size_t bytes) {
 inline bool GlyphWatch(const std::string &line) { return line.find(" glyphs=1 ") != std::string::npos; }
 // first: the line itself, for an engine that reads more of it (MagesDraw.h)
 inline int AskedMask(const unsigned char *raw, size_t bytes, std::string *first = nullptr) {
-  InterlockedExchange(&Waits, 0);
-  const std::string line = FirstLine(raw, bytes); if (line.empty()) return 0;
-  if (line.find(" body=0 ") != std::string::npos) InterlockedExchange(&Waits, 1);
+  const std::string line = FirstLine(raw, bytes);
+  InterlockedExchange(&Waits, line.find(" body=0 ") != std::string::npos ? 1 : 0); // in one step: the game's thread reads it as it draws
+  if (line.empty()) return 0;
   size_t at = line.find(" srcHide=");
   if (at == std::string::npos || line.find(" body=1 ") == std::string::npos) return 0;
   int mask = 0, digits = 0;

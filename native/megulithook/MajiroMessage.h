@@ -185,7 +185,7 @@ namespace MajiroMessage
     for (;;)
     {
       ReadControl();
-      ControlWait::Pause(ProcHooked && MajiroBody::Root ? 250 : 1000);
+      ControlWait::Pause(!ProcHooked || !MajiroBody::Root ? 1000 : MajiroBody::Soon() ? 30 : 100);
     }
   }
   static std::uintptr_t Widths(std::uint32_t lo, std::uint32_t hi, std::uint32_t size) {

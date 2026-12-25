@@ -105,6 +105,33 @@ namespace PalPos
     {
     }
   }
+  // whether the game has this sprite on the screen; -1: this Pal does not say
+  static int Visible(uintptr_t sprite)
+  {
+    auto pal = GetModuleHandleW(L"Pal.dll");
+    FARPROC fn = pal ? GetProcAddress(pal, "PalSpriteViewIs") : nullptr;
+    __try
+    {
+      return fn ? ((int(__cdecl *)(uintptr_t))fn)(sprite) != 0 : -1;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+      return -1;
+    }
+  }
+  // PalBody.h: the text window leaves and comes back by its sprites
+  static void Viewing(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
+  {
+    AcquireSRWLockExclusive(&Lock);
+    Body.view(s->stack[1], s->stack[2] != 0);
+    ReleaseSRWLockExclusive(&Lock);
+  }
+  static void Releasing(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
+  {
+    AcquireSRWLockExclusive(&Lock);
+    Body.released(s->stack[1]);
+    ReleaseSRWLockExclusive(&Lock);
+  }
   static void Repaint()
   {
     auto pal = GetModuleHandleW(L"Pal.dll");
@@ -164,6 +191,7 @@ namespace PalPos
       return;
     std::vector<Glyph> glyphs;
     long px = 0, py = 0;
+    const int visible = Visible(s->stack[1]); // the game's own export: nothing of ours locked
     AcquireSRWLockExclusive(&Lock);
     if (s->stack[1] == Sprite)
     {
@@ -175,7 +203,7 @@ namespace PalPos
       Sprite = 0;
       long w = 0, h = 0;
       if (PalMessage::Canvas(&w, &h))
-        Body.unlocked(s->stack[1], known, px, py, w, h);
+        Body.unlocked(s->stack[1], known, px, py, w, h, visible);
     }
     ReleaseSRWLockExclusive(&Lock);
     if (glyphs.empty())
@@ -576,6 +604,8 @@ bool InsertPalHook() // use Old Pal first, which does not have ruby
   PalPos::Observe("PalSpriteLock", PalPos::Locked);
   PalPos::Observe("PalSpriteSetPos", PalPos::Placing);
   PalPos::Observe("PalSpriteUnlock", PalPos::Unlocked);
+  PalPos::Observe("PalSpriteViewCtrl", PalPos::Viewing);
+  PalPos::Observe("PalSpriteRelease", PalPos::Releasing);
   {
     HookParam hp;
     hp.type = USING_STRING | MODULE_OFFSET | FUNCTION_OFFSET;

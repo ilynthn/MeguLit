@@ -16,7 +16,7 @@ async function reader(t, browser) {
   await page.clock.pauseAt(new Date('2026-12-25T00:01:00Z'));
   await page.evaluate(() => {
     window.sent = [];
-    window.__megulitTranslateRequest = value => { const m = JSON.parse(value); if (m.text && (m.id || m.type === 'translateGuard')) window.sent.push(m.text); };
+    window.__megulitTranslateRequest = value => { const m = JSON.parse(value); if (m.text && (m.id || m.type === 'translateGuard')) window.sent.push(m.text); if (m.id) window.standing = m.standing; };
   });
   for (const f of ['inject.js', 'text-place.js']) await page.addScriptTag({ path: path.join(__dirname, '../web/reader/modules', f) });
   await page.evaluate(() => {
@@ -31,6 +31,7 @@ async function reader(t, browser) {
     page: rows => page.evaluate(rows => window.__megulitChinese.textPlacePage({ armed: true, awake: true, client: [1280, 720], lines: rows.map((text, i) => ({ id: 'e:' + i, text, rects: window.rects(text, 500 + i * 50) })) }), rows),
     wait: ms => page.clock.runFor(ms),
     asked: () => page.evaluate(() => window.sent.slice()),
+    standing: () => page.evaluate(() => window.standing),
   };
 }
 
@@ -52,6 +53,9 @@ test('a line is asked for as soon as it is whole', { skip: !chromium && 'no play
     await r.wait(90);
     await r.place('e:1', B); await r.page([A, B]); await r.say(B);
     assert.deepEqual(await r.asked(), [A, B]);
+    assert.deepEqual(await r.standing(), [A], 'the upper one is still wanted');
+    await r.wait(500); await r.place('e:2', C); await r.page([C]); await r.say(C);
+    assert.deepEqual(await r.standing(), [], 'a new page: neither is');
   });
   await t.test('an upper row that was never whole is asked for with the lower one', async t => {
     const r = await reader(t, browser);

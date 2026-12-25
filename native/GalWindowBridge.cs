@@ -93,7 +93,7 @@ public class GalWindowBridge {
     static void GameWheel(IntPtr under,int delta){if(delta!=0&&under!=IntPtr.Zero&&(under==GetAncestor(Target,2)||under==GetAncestor(Overlay,2)))Interlocked.Exchange(ref SceneWheel,delta>0?1:2);}
     static void BindCapture(IntPtr target){
         SceneBackEnabled=false;
-        CaptureSchedule.Diagnostic=GameCapture.Told=s=>Emit(new{type="pageLocateStatus",status=s});
+        CaptureSchedule.Diagnostic=s=>Emit(new{type="pageLocateStatus",status=s});
         Schedule=CaptureSchedule.For(target);Schedule.Bind();Glass.Scheduler=Schedule;ProbeFrames.Reset();Recovering=false;
     }
     static GameHookVerifier HookVerifier;

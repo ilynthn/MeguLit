@@ -72,7 +72,6 @@ public static class GameCapture{
  // window counts as blind only when the screen itself shows a different, non-blank picture three times in a row while
  // it is in front, and even then it is printed at most once every PrintGapMs (far under 3 flashes a second).
  const int PrintGapMs=2000;
- internal static Action<string> Told;
  // True when the last Into() on this thread did not read the window only for the moment (dragged, minimised, one
  // blank frame): callers keep what they have and try again, without reporting an error.
  [ThreadStatic]public static bool Skipped;
@@ -140,8 +139,6 @@ public static class GameCapture{
   if(!frozen&&!c.Proven&&!c.Blind&&!c.Frozen&&!c.HasSig){int vote=BlindVote(hwnd,image);lock(Gate){if(!c.Dropped&&!c.Proven&&!c.Blind&&!c.Frozen&&!c.HasSig&&ticket>c.Accepted){if(vote>0){if(++c.Votes>=3)c.Blind=true;}else if(vote<0)c.Votes=0;}}}
   long printTicket;bool print=PrintTurn(hwnd,c,ticket,DateTime.UtcNow,out frozen,out printTicket);
   if(!print){if(screenFallback&&!c.Proven&&ScreenInto(hwnd,image)){FromScreen=true;return true;}Skipped=true;return false;}
-  // The player can see one: a DirectX game may show an empty frame for it. The log says when the game was made to paint and why.
-  var told=Told;if(told!=null)told("capture printed hwnd="+hwnd.ToInt64()+(frozen?" frozen":" blind")+(Asking?" around":""));
   /* a frozen window is printed client area only (PW_CLIENTONLY), as BitBlt read it: every reader gets the same framing and
      can share the kept print. Blind windows keep the caller's flags. */
   bool printed;using(var g=Graphics.FromImage(image)){IntPtr dc=g.GetHdc();try{printed=PrintWindow(hwnd,dc,frozen?printFlags|1:printFlags);}finally{g.ReleaseHdc(dc);}}

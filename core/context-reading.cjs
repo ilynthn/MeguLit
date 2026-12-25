@@ -42,6 +42,11 @@ const SAID = [
   ['明後日', 'みょうごにち', 'あさって', [2]], ['昼飯', 'ちゅうはん', 'ひるめし', [0]], ['正気', 'せいき', 'しょうき', [0, 1]],
   ['一物', 'いちぶつ', 'いちもつ'], ['跫音', 'きょうおん', 'あしおと', [0, 3, 4]], ['転生', 'てんしょう', 'てんせい', [0]], ['近々', 'ちかじか', 'ちかぢか'],
 ].map(([surface, from, to, pitch]) => ({ surface, from, to, pitch, alone: true, when: () => true }));
+/* 城内, inside the castle: SudachiDict takes it for the surname きうち before は, の, で, a mark or nothing (城内の兵士, 城内は騒然), and has じょうない only before に, へ, を.
+   It is the surname where a person is plainly meant: 城内さん, 城内君, 城内先生, 城内 + a given name. A character of that name comes with the game's own reading. */
+const CALLED = /^(?:さん|ちゃん|くん|君|様|さま|氏|殿|先生|先輩|後輩|教授|博士|課長|部長|社長|家)$/;
+const CASTLE = { surface: '城内', from: 'きうち', to: 'じょうない', pitch: [1], alone: true, when: (prev, next) => !CALLED.test(surf(next)) && next?.grammar?.[2] !== '人名',
+  as: { pos: '名詞', grammar: ['名詞', '普通名詞', '一般', '*', '*', '*'] } };
 
 /* 何 stays なん:
    - before a counter or a noun (何匹, 何種類; 何色 is a word of its own), also where SudachiDict takes the counter for a verb (何｜回し｜た,
@@ -430,6 +435,7 @@ const RULES = [
   { surface: '家中', from: 'うちじゅう', to: 'かちゅう', alone: true, when: (...at) => retainers(...at) },
   { surface: '言う', from: 'ゆう', to: 'いう', alone: true, when: () => true },
   ...SAID,
+  CASTLE,
 ];
 
 const DAYS = new Set(['何日', '明日', '今日', '昨日', '明後日', '今夜', '今晩']);
