@@ -107,6 +107,13 @@ test('重开游戏，还没画满 30 个字就用上次认出的字体；这一�
  two.reader.engineFont({...PROBE,face:'メイリオ',weight:400,bold:false});assert.deepEqual(two.font(),['engine:メイリオ',false],'玩家在游戏里换了字体');
  assert.deepEqual((await play(t,root)).font(),['engine:メイリオ',false]);
 });
+test('没人报字体，但画面上量出来是明朝体：用明朝体；黑体、玩家自己挑的都不动',async t=>{
+ const root=folder(t),look=level=>({ffffff:{fill:'ffffff',edge:'',line:0,shadow:0,stem:.11,level}}),GOTHIC={...LAST,japaneseFont:'engine:ＭＳ ゴシック'};
+ const at=async(level,preferences)=>{const one=await play(t,root,preferences),h=one.reader.gal.hooks;h.glyphLook={run:h.identity,looks:look(level),stored:true,queue:[]};one.reader.fontGiven();return one.font()[0];};
+ assert.equal(await at(.075,GOTHIC),'notoSerifJP');assert.equal(await at(.1,GOTHIC),'engine:ＭＳ ゴシック');assert.equal(await at(.075,LAST),'engine:ＭＳ 明朝');
+ assert.equal(await at(.075,{japaneseFont:'user:x',japaneseFontSource:'user'}),'user:x');
+ const named=await play(t,root,GOTHIC),h=named.reader.gal.hooks;named.reader.engineFont(PROBE);h.glyphLook={run:h.identity,looks:look(.075),stored:true,queue:[]};named.reader.fontGiven();assert.equal(named.font()[0],'engine:ＭＳ ゴシック','a font that was named and is on this PC stays');
+});
 test('自己挑的字体不动；有种子、没归到这一层的游戏不存也不带',async t=>{
  const root=folder(t);(await play(t,root)).reader.engineFont(PROBE);
  assert.equal((await play(t,root,{japaneseFont:'user:x',japaneseFontSource:'user'})).font()[0],'user:x');

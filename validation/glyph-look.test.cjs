@@ -169,6 +169,12 @@ test('第一句太早量不出来：不算一次失败，平常那一次照样�
  const g=rig(t),h=g.hook;h.lookFirstMs=5;h.lookStandsMs=60;say(g,1,LINE);await later(30);h.lookAnswer({id:g.asked[0].id,phase:'without',ok:true});h.lookAnswer({id:g.asked[0].id,phase:'with',ok:false,reason:'no text'});
  assert.equal(h.glyphLook.tries,0);await later(150);const {id,phase}=g.asked.at(-1);assert.equal(phase,'without');h.lookAnswer({id,phase:'without',ok:true});h.lookAnswer({id,phase:'with',ok:true,look:MEASURED});assert.match(g.line().look,/^o:0\.038/);
 });
+test('窗口一时截不到图：游戏的字没放出来过，不算失败，后面的句子照样量；为什么没量写进日志',async t=>{
+ const g=rig(t),h=g.hook,log=[];h.trace=m=>log.push(m);
+ for(let n=1;n<=4;n++){say(g,n,LINE+'国国国国'.slice(0,n));await later(60);h.lookAnswer({id:g.asked.at(-1).id,phase:'without',ok:false,reason:'no window'});await later(20);}
+ assert.equal(h.glyphLook.tries,0);assert.deepEqual(g.text,[]);assert.ok(log.some(m=>/not begun \(no window\)/.test(m)));
+ say(g,5,'窓の外はまだ暗かった');await later(60);const {id}=g.asked.at(-1);h.lookAnswer({id,phase:'without',ok:true});h.lookAnswer({id,phase:'with',ok:true,look:MEASURED});assert.match(g.line().look,/^o:0\.038/);
+});
 /* 2026-12-25 うたわれるもの（受赞颂者）, an engine of its own on Direct3D 11: the GPU layer leaves its glyphs out and names no colour. The game
    writes nearly black on a light box; MeguLit wrote white, and the first four sentences have two to four letters each */
 test('显卡层藏字的游戏：前几句字再少也先量出颜色，长一点的句子再量准；层只放出来、不撤下',async t=>{

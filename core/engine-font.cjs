@@ -18,7 +18,7 @@ function familyClass(name){const n=flat(name);if(!n)return '';
    itself alone, writes in that one whatever Windows puts in its place elsewhere. The reader's own serif face has every weight, the system's may be
    missing too (2026-12-25, S60: a bold serif stood beside a thin one) */
 function pick({face,prerendered,fonts,family,given,drawn}={}){
- face=String(face||'').trim().slice(0,64);if(!face&&(family==='mincho'||family==='gothic'))return {key:family==='mincho'?'originalMincho':'originalGothic',face:family,reason:'atlas '+family};if(!face||/["\<>;{}]/.test(face))return null;
+ face=String(face||'').trim().slice(0,64);if(!face&&drawn==='mincho')return {key:'notoSerifJP',face:'mincho',reason:'the game writes thin level strokes'};if(!face&&(family==='mincho'||family==='gothic'))return {key:family==='mincho'?'originalMincho':'originalGothic',face:family,reason:'atlas '+family};if(!face||/["\<>;{}]/.test(face))return null;
  const want=familyClass(String(prerendered||'').replace(/\.[a-z0-9]+$/i,'')),have=familyClass(face);
  if(want&&have&&want!==have)return {key:want==='mincho'?'originalMincho':'originalGothic',face,reason:'prerendered '+prerendered};
  const hit=(fonts||[]).find(f=>f&&f.lang!=='zh'&&[f.family,...(Array.isArray(f.names)?f.names:[])].some(n=>flat(n)===flat(face)));

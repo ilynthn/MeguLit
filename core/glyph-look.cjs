@@ -140,12 +140,16 @@ function seen(h, rec) {
   s.timer = setTimeout(() => { begin(h, s, rec, !!known, first); if (first && !s.busy && s.last === rec) { s.early = true; seen(h, rec); } }, first ? h.lookFirstMs ?? FIRST_MS : h.lookStandsMs ?? STANDS_MS); s.timer.unref?.();
 }
 const free = h => h.enabled === true && !h.preflight && !h.calibrating && !h.skipKey && !h.streamProbe && h.preferences?.hookHide !== false && h.preferences?.coverFrame !== true && h.ownTextFn?.() === true;
+/* what keeps a line from being looked at, for the log; told once */
+const held = h => ['enabled', 'preflight', 'calibrating', 'skipKey', 'streamProbe'].filter(k => (k === 'enabled') !== !!h[k]).join(' ') || 'the player\'s own settings';
+function waits(h, s, why) { if (s.why !== why) { s.why = why; h.trace?.('look: waits (' + why + ')'); } }
 function ask(h, s, phase) {
-  const {busy} = s; clearTimeout(busy.timer); busy.phase = phase; busy.timer = setTimeout(() => finish(h, s), ANSWER_MS); busy.timer.unref?.();
+  const {busy} = s; clearTimeout(busy.timer); busy.phase = phase; busy.timer = setTimeout(() => { h.trace?.('look: no answer (' + phase + ')'); finish(h, s); }, ANSWER_MS); busy.timer.unref?.();
   h.lookRead({id: busy.id, phase, cells: busy.cells, told: busy.told});
 }
 function begin(h, s, rec, past = false, first = false) {
-  const client = h.layoutClient?.(); if (h.glyphLook !== s || s.last !== rec || s.busy || !client || !free(h)) return;
+  const client = h.layoutClient?.(); if (h.glyphLook !== s || s.last !== rec || s.busy) return;
+  if (!client || !free(h)) { waits(h, s, client ? held(h) : 'no window size'); return; }
   if (past) {
     const row = h.earlierRow(); if (!row || !readable(row.text) || !rgb(row.color)) return;
     s.busy = {id: String(s.serial = (s.serial || 0) + 1), rec, past: row.color, cells: row.rects.map(r => r.map(Math.round).join(',')).join(';'), told: -1, scale: 1};
@@ -161,7 +165,9 @@ function answer(h, m) {
   const s = h.glyphLook, busy = s?.busy; if (!busy || m.id !== busy.id) return;
   if (m.phase === 'shown') { if (busy.phase === 'with') aside(h, true); return; }
   if (m.phase !== busy.phase) return;
-  if (m.phase === 'without') { if (!m.ok || !free(h)) { finish(h, s); return; }
+  /* no picture of the window: the game was not asked for anything, so that is not one of its TRIES (2026-12-25, S51: three such ones and a whole
+     session was never looked at) */
+  if (m.phase === 'without') { if (!m.ok || !free(h)) { h.trace?.('look: not begun (' + (m.ok ? held(h) : m.reason || 'no picture') + ')'); finish(h, s, false, true); return; }
     /* still as dark as where nothing could be seen: the game's text is not let through for that */
     if (!busy.past && s.looks[keyOf(busy.rec.color)]?.dark && !(total(m.look?.ground) >= BLACK)) { finish(h, s, false, true); return; }
     through(h, s, true); ask(h, s, 'with'); return; }
