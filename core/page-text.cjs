@@ -60,7 +60,7 @@ class PageText {
       /* one earlier line alone again: the current line is another one, and it was shown only a moment ago */
       /* (only the line just before: a game started again from the title shows its first lines again, and they are read) */
       if (lastPart === this.recent.length - 2 && k.length >= 6 && now - this.recent[lastPart].at < REDRAW_MS &&
-          !confirmedAdvance?.()) return { drop: 'earlier line drawn again' };
+          !confirmedAdvance?.()) return { drop: 'earlier line drawn again', earlier: true };
       return { text: raw };
     }
     /* the page so far, then the new part: a page of at least one whole earlier line of some length */
