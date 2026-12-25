@@ -211,7 +211,7 @@ class OverlayPlacement {
         const pageRow = m.retire === true && this.ownsEngineRows() && this.rowPage?.at(-1);
         const retiring = pageRow || this.current;
         if (retiring?.id === id && !retiring.fallback && this.goneId !== id) {
-          this.goneId = id;
+          this.goneId = id; this.clears = true;
           this.why('gone:' + id, 'gone: line ' + (Number(m.line) || 0) + ' cleared by the game');
           // A closed window can keep the exact same reader sentence until
           // it is opened again. Retire its hit targets as well as the boxes.
@@ -410,6 +410,10 @@ class OverlayPlacement {
     if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() && !require('./engine-body.cjs').asked(this.profile) ||
       require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true) return null;
     return this.current.id !== this.goneId;
+  }
+  /* the line is on the game's page now: the engine says so, or it has cleared lines in this game and not this one */
+  lineOnPage() {
+    return this.enginePage() === true || this.clears === true && !!this.current && !this.current.fallback && this.engineSeen === true && this.current.id !== this.goneId;
   }
   ownsEngineRows() {
     return this.rowsPaged === true && require('./profiles/index.cjs').get(this.profile, 'page.engineRows', false) === true;
@@ -733,7 +737,7 @@ class OverlayPlacement {
       const rects = OverlayPlacement.sane(line.rects, line.client);
       /* 2026-11-21 (owner: 「原地补画不就能二次认领了吗」): a line the game drew hidden goes to the source side with its boxes; a line no source
          carried becomes a source line (furigana, translation, lookups) or, with others at once, the options of a choice */
-      if (rects) try { this.hidden({ text: line.text, rects, client: line.client }); } catch {}
+      if (rects) try { this.hidden({ text: line.text, rects, client: line.client, gone: () => this.goneId === line.id }); } catch {}
       if (!rects) this.why('insane:' + line.id + ':' + line.text, 'not placed: ' + line.id + ' has no box on the game client (off the client, or all on its top edge: a buffer drawn at its own origin); the reader keeps its own box and the anchor is not taught');
       if (rects) line = { ...line, rects };
       else {
@@ -769,7 +773,7 @@ class OverlayPlacement {
     this.lastKey = '';
     this.visibleKey = '';
     this.nativeEmbed = null;
-    this.goneId = '';
+    this.goneId = ''; this.clears = false;
     this.whyKey = '';
     this.anchorBox = null;
     this.gpuHiding = 0;

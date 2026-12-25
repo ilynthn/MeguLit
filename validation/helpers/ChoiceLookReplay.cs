@@ -4,6 +4,7 @@ using System;using System.Collections.Generic;using System.Drawing;using System.
 //  --groups          one JSON line per screen: which of its text lines are the options (PageLocator.OptionGroup)
 //  --known           where the options of a script are put: the lines on the picture and what was read off some of them
 //  --idle <models> <menu.png>   the models are let go when nothing was looked at for a while
+//  --plates <picture> x,y,w,h;...   the plates the options stand on (PageLocator.Plates)
 //  --draw <folder>   game pictures: line.png (a line with a tool bar), menu.png (the same with two painted options), hit.png (one button)
 static class ChoiceLookReplay{
     static void Say(string name,int w,int h,double bottom,params int[] v){
@@ -42,6 +43,9 @@ static class ChoiceLookReplay{
     }
     static int Main(string[] a){
         if(a[0]=="--draw"){Screen(Path.Combine(a[1],"line.png"));Screen(Path.Combine(a[1],"menu.png"),"このまま話を続ける","いいから話を飛ばす");Screen(Path.Combine(a[1],"hit.png"),"屋上へ");return 0;}
+        if(a[0]=="--plates"){using(var image=new Bitmap(a[1])){
+            var boxes=new List<Rectangle>();foreach(var one in a[2].Split(';')){var v=Array.ConvertAll(one.Split(','),Int32.Parse);boxes.Add(new Rectangle(v[0],v[1],v[2],v[3]));}
+            var plates=PageLocator.Plates(image,boxes);Console.WriteLine("PLATES "+(plates==null?"none":String.Join(";",plates.ConvertAll(p=>p.Left+","+p.Top+","+p.Right+","+p.Bottom).ToArray())));return 0;}}
         if(a[0]=="--idle"){Console.OutputEncoding=System.Text.Encoding.UTF8;return Idle(a[1],a[2]);}
         if(a[0]=="--known"){Console.OutputEncoding=System.Text.Encoding.UTF8;
             // four options in a wide-set serif, the tool bar's label under them; then a picture on which only three lines were found

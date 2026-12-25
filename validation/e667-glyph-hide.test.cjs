@@ -28,7 +28,7 @@ test('DLL: every covered path asks the matcher only while a line is pushed, and 
  assert.match(c,/#include "GlyphMatch\.h"/);
  assert.match(c,/L"\\\\\\\\\.\\\\pipe\\\\MeguLitFontCtl-%lu"/,'control pipe per game process');
  assert.match(c,/CloseHandle\(p\); InterlockedExchange\(&CtlConnected, 0\); Command\("OFF"\);/,'HookBridge gone: nothing stays hidden');
- for(const fn of ['HExtTextOutW','HExtTextOutA','HTextOutW','HTextOutA'])assert.match(c,new RegExp('BOOL WINAPI '+fn+'\\([^)]*\\) \\{[^\\n]*\\n[^\\n]*\\n if \\(HideOn && s'),fn);
+ for(const fn of ['HExtTextOutW','HExtTextOutA','HTextOutW','HTextOutA'])assert.match(c,new RegExp('BOOL WINAPI '+fn+'\\([^)]*\\) \\{[^\\n]*\\n StartHold::Text\\(\\);[^\\n]*\\n[^\\n]*\\n if \\(HideOn && s'),fn);
  assert.match(c,/bool hide = HideOn && c && c < 0x10000 && HideGlyph\(/,'GetGlyphOutlineW');
  assert.match(c,/DWORD r = OGetGlyphOutlineW\(dc, c, f, gm, n, b, m\);\s*if \(hide && r != GDI_ERROR\) r = ServeGlyph\(dc, f, gm, b, n, r, sv, seq, ch\);\s*return r;/,'original call first: metrics and size unchanged, only pixels changed');
  assert.ok(c.includes('if (!DotMode || !gm || !PaintDots) { if (b && n) BlankGlyph(f, b, r < n ? r : n);'),'MODE blank (default): pixels blanked as in version 2, then reported');

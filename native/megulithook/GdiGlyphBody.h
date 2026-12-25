@@ -32,7 +32,7 @@ enum : unsigned long { Quiet = 250, Rest = 600, Opens = 1500 }; // Opens: how lo
 enum : size_t { Tries = 400 };        // characters after which a text without a pen is left alone
 struct Lane {                          // the characters of one call, one depth, one size
   uintptr_t back, sp; double cell, rise, tall; unsigned long last = 0; size_t total = 0, tried = 0; bool dead = false; int missed = 0;
-  std::vector<int> bases; std::vector<Shot> shots; std::vector<Pen> pens;
+  std::vector<int> bases; std::vector<Shot> shots; std::vector<Pen> pens; std::vector<std::vector<int>> twins; // twins: of each base, the words of the stack that pointed to the same all the time
 };
 struct Letter { long x, y, w, size; std::string text; unsigned run; size_t end = 0, kanji = 0; }; // end, kanji: of a reading whose place is not known, the characters it may belong to
 struct Run { std::vector<Shot> shots; GlyphPen::Over over; std::vector<int> bases; unsigned page; unsigned long last; bool hidden = false; int tries = 0; unsigned long next = 0; };
@@ -53,7 +53,10 @@ struct Mark { int word = -1; unsigned value = 0; }; static Mark Sign; // tells t
 struct Writer { uintptr_t sp, object; }; static std::vector<Writer> Others_; static std::vector<std::vector<unsigned>> Aliens; // the ones that wrote such a text
 static std::vector<unsigned> HeadWords; static size_t Written = 0; static unsigned long WroteAt = 0; // of the writer the dialogue has now
 static bool Joined = false;             // this character begins a page, whatever else changed around it
-struct Kept_ { bool on = false; uintptr_t back = 0; double cell = 0, rise = 0; Pen pen; std::vector<int> bases; GlyphPen::Place where; Begins start; Mark sign, by; std::vector<int> rubyBases; std::vector<GlyphPen::Pair> pairs; int w = 0, h = 0; };
+// An object is known by the first word of the stack that points to it, and that one may only have been left there by an older call: from another
+// place of the program it holds something else. The other words that pointed to it all the time are kept with it (Mend)
+struct Twin { int base; std::vector<int> at; }; static std::vector<Twin> Twins; // base: of the lane's bases
+struct Kept_ { std::vector<Twin> twins; bool on = false; uintptr_t back = 0; double cell = 0, rise = 0; Pen pen; std::vector<int> bases; GlyphPen::Place where; Begins start; Mark sign, by; std::vector<int> rubyBases; std::vector<GlyphPen::Pair> pairs; int w = 0, h = 0; };
 static Kept_ Kept; static bool Looked = false, Drop = false, Changed = false; static int Elsewhere = 0, Strange = 0; static Point KeptLast{0, 0}; static bool KeptAny = false;
 static size_t Astray = 0, AstraySteps = 0; static unsigned long AstrayAt = 0; // characters typed like the dialogue by somebody who is not known to be it
 static unsigned long OtherAt = 0, BurstAt = 0; static int Others = 0;
@@ -82,10 +85,11 @@ static bool Grab(GlyphPen::Picture *p, int x = 0, int y = 0, int w = 0, int h = 
   if (b) DeleteObject(b); if (to) DeleteDC(to); ReleaseDC(Window, from); return ok;
 }
 
-static bool Readable(uintptr_t at, size_t n) {
-  if (at < 0x10000 || (at & 3)) return false;
-  MEMORY_BASIC_INFORMATION m; if (!VirtualQuery((void *)at, &m, sizeof m) || m.State != MEM_COMMIT || (m.Protect & (PAGE_GUARD | PAGE_NOACCESS))) return false;
-  return (m.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) && at + n <= (uintptr_t)m.BaseAddress + m.RegionSize;
+// how many bytes of an object can be read, up to n: a small one may lie at the very end of its heap's memory
+static size_t Readable(uintptr_t at, size_t n = GlyphPen::BaseWords * 4) {
+  if (at < 0x10000 || (at & 3)) return 0;
+  MEMORY_BASIC_INFORMATION m; if (!VirtualQuery((void *)at, &m, sizeof m) || m.State != MEM_COMMIT || (m.Protect & (PAGE_GUARD | PAGE_NOACCESS))) return 0;
+  return (m.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) ? (std::min)(n, (size_t)((uintptr_t)m.BaseAddress + m.RegionSize - at)) : 0;
 }
 static size_t Deep(const unsigned *stack) { const size_t n = ((uintptr_t)((NT_TIB *)NtCurrentTeb())->StackBase - (uintptr_t)stack) / 4; return n < GlyphPen::StackWords ? n : GlyphPen::StackWords; }
 // the objects the frames point to, chosen on a text's first character: the same places of the stack are looked at from then on
@@ -93,7 +97,7 @@ static std::vector<int> Bases(const unsigned *stack) {
   std::vector<int> out; std::vector<unsigned> had; const size_t n = Deep(stack);
   for (size_t i = 1; i < n && out.size() < GlyphPen::Bases; i++) {
     const unsigned p = stack[i]; if (p >= (uintptr_t)stack && p < (uintptr_t)(stack + n)) continue;
-    if (std::find(had.begin(), had.end(), p) != had.end() || !Readable(p, GlyphPen::BaseWords * 4)) continue;
+    if (std::find(had.begin(), had.end(), p) != had.end() || Readable(p) < 16) continue;
     had.push_back(p); out.push_back((int)i);
   }
   return out;
@@ -101,7 +105,7 @@ static std::vector<int> Bases(const unsigned *stack) {
 static std::vector<unsigned> Words(const unsigned *stack, const std::vector<int> &bases) {
   std::vector<unsigned> w(GlyphPen::StackWords + bases.size() * GlyphPen::BaseWords, 0x7fffffff); const size_t n = Deep(stack);
   std::memcpy(w.data(), stack, n * 4);
-  for (size_t b = 0; b < bases.size(); b++) if ((size_t)bases[b] < n && Readable(stack[bases[b]], GlyphPen::BaseWords * 4)) std::memcpy(&w[GlyphPen::StackWords + b * GlyphPen::BaseWords], (void *)(uintptr_t)stack[bases[b]], GlyphPen::BaseWords * 4);
+  for (size_t b = 0; b < bases.size(); b++) if ((size_t)bases[b] < n) if (const size_t has = Readable(stack[bases[b]])) std::memcpy(&w[GlyphPen::StackWords + b * GlyphPen::BaseWords], (void *)(uintptr_t)stack[bases[b]], has);
   return w;
 }
 static bool Raw(const unsigned *stack, const std::vector<int> &bases, int word, unsigned *v) {
@@ -109,7 +113,7 @@ static bool Raw(const unsigned *stack, const std::vector<int> &bases, int word, 
   if (word < GlyphPen::StackWords) { if ((size_t)word >= Deep(stack)) return false; *v = stack[word]; return true; }
   const size_t b = (word - GlyphPen::StackWords) / GlyphPen::BaseWords, m = (word - GlyphPen::StackWords) % GlyphPen::BaseWords;
   if (b >= bases.size() || (size_t)bases[b] >= Deep(stack)) return false;
-  const unsigned p = stack[bases[b]]; if (!Readable(p, GlyphPen::BaseWords * 4)) return false; *v = ((unsigned *)(uintptr_t)p)[m]; return true;
+  const unsigned p = stack[bases[b]]; if (Readable(p) < (m + 1) * 4) return false; *v = ((unsigned *)(uintptr_t)p)[m]; return true;
 }
 static bool Value(const unsigned *stack, const std::vector<int> &bases, GlyphPen::Slot s, double *v) {
   std::vector<unsigned> one(1);
@@ -124,12 +128,25 @@ static Shot Picture(const Call &c, const std::vector<int> &bases) {
   const size_t n = (size_t)s.stride * s.bh; if (n && n <= c.size && n <= 65536) s.bits.assign(c.buf, c.buf + n);
   s.words = Words(c.stack, bases); return s;
 }
+// The words that pointed to one object on the lane's first character do not all do so for ever: some were only left there by an older call. Where
+// they part, each goes on as a base of its own, whose past is the one they had in common
+static void Part(const unsigned *stack, Lane &l) {
+  const size_t n = Deep(stack); const auto at = [&](int i) { return (size_t)i < n ? stack[i] : 0; };
+  if (l.twins.empty()) { for (int b : l.bases) { std::vector<int> t; for (size_t i = 1; i < n; i++) if (stack[i] == at(b)) t.push_back((int)i); l.twins.push_back(t); } return; }
+  for (size_t b = 0; b < l.twins.size(); b++) {
+    std::vector<int> left, away; for (int i : l.twins[b]) (at(i) == at(l.bases[b]) ? left : away).push_back(i);
+    if (away.empty()) continue; l.twins[b] = left; if (l.bases.size() >= GlyphPen::Bases * 2) continue;
+    l.bases.push_back(away[0]); l.twins.push_back(away); // parted further, if need be, when its turn comes
+    for (Shot &s : l.shots) { const size_t from = GlyphPen::StackWords + b * GlyphPen::BaseWords; const std::vector<unsigned> had(s.words.begin() + from, s.words.begin() + from + GlyphPen::BaseWords); s.words.insert(s.words.end(), had.begin(), had.end()); }
+  }
+}
 static void Learn(const Call &c) {
   Lane *l = nullptr; for (Lane &x : Lanes) if (x.back == c.stack[0] && x.sp == (uintptr_t)c.stack && x.cell == c.cell) l = &x;
   if (!l) { if (Lanes.size() >= 24) return; Lanes.push_back(Lane{c.stack[0], (uintptr_t)c.stack, c.cell, c.rise, c.tall}); l = &Lanes.back(); l->bases = Bases(c.stack); }
   l->total++; l->last = c.now; if (l->dead) return;
   if (l->pens.empty() && l->total > Tries) { l->dead = true; l->shots.clear(); return; }
   if (l->shots.size() >= GlyphPen::Most) l->shots.erase(l->shots.begin());
+  Part(c.stack, *l);
   l->shots.push_back(Picture(c, l->bases));
 }
 // only the dialogue is typed
@@ -138,6 +155,7 @@ static bool Typed(const Lane &l) {
   const size_t from = l.shots.size() - GlyphPen::Enough; int steps = 0; for (size_t i = from + 1; i < l.shots.size(); i++) steps += l.shots[i].at != l.shots[i - 1].at;
   return steps >= 5 && l.shots.back().at - l.shots[from].at >= 150;
 }
+static bool AtOnce(const Lane &l) { size_t steps = 0; for (size_t i = 1; i < l.shots.size(); i++) steps += l.shots[i].at != l.shots[i - 1].at; return steps * 2 < l.shots.size(); }
 static std::string Utf8(wchar_t c) { char b[8]; const int n = WideCharToMultiByte(CP_UTF8, 0, &c, 1, b, 8, nullptr, nullptr); return std::string(b, n > 0 ? n : 0); }
 
 static void Readings() {
@@ -157,7 +175,7 @@ static void Back() { if (Away) { Away = false; Msg::Log("ToMe_DRAWRUN engine=gdi
 // the dialogue is not where it was any more, or is somebody else's: the line goes, the game's text stays on the screen until its places are found again
 static void Lose(const char *why) {
   Back(); if (Placed) { Page.leave(); Page.setHide(false); } Msg::Log("ToMe_DRAWRUN engine=gdi body off: %s", why);
-  Mine = -1; Placed = Active = Fresh = Any = Joined = false; First = Seen_(); Lanes.clear(); Said.clear(); Astray = AstraySteps = 0; Drop = true;
+  Mine = -1; Placed = Active = Fresh = Any = Joined = false; First = Seen_(); Lanes.clear(); Said.clear(); Astray = AstraySteps = 0; Drop = true; Twins.clear();
 }
 static void Turn(unsigned long) {
   Back(); GroundOf = 0; BurstAt = 0;
@@ -188,8 +206,33 @@ static bool Head(const unsigned *stack, const std::vector<int> &bases, const Pen
   if (sign.word >= 0 && (!Raw(stack, bases, sign.word, &v) || v != sign.value)) return false;
   return p->x >= s.x0 - em * 0.6 && p->x <= s.x1 + em * 0.6 && (flat || (p->y >= s.y0 - 0.5 && p->y <= s.y1 + 0.5));
 }
+static std::vector<Twin> TwinsOf(const std::vector<unsigned> &w, const std::vector<int> &bases, const Pen &pen, bool flat) {
+  std::vector<Twin> out; for (int s : {pen.x.word, flat ? -1 : pen.y.word}) {
+    const int b = s < GlyphPen::StackWords ? -1 : (s - GlyphPen::StackWords) / GlyphPen::BaseWords; if (b < 0 || (size_t)b >= bases.size() || (!out.empty() && out[0].base == b)) continue;
+    Twin t{b, {}}; for (int i = 1; i < GlyphPen::StackWords && t.at.size() < 12; i++) if (w[i] == w[bases[b]]) t.at.push_back(i);
+    out.push_back(t);
+  }
+  return out;
+}
+static void Narrow(const std::vector<unsigned> &w, const std::vector<int> &bases) {
+  for (Twin &t : Twins) { const size_t had = t.at.size(); t.at.erase(std::remove_if(t.at.begin(), t.at.end(), [&](int i) { return w[i] != w[bases[t.base]]; }), t.at.end()); if (t.at.size() != had) Changed = true; }
+}
+// no page begins where the numbers say: is it one through the other words that pointed to the same objects
+static bool Mend(const unsigned *stack, std::vector<int> *bases, const std::vector<Twin> &twins, const Pen &pen, double em, bool flat, const Begins &s, Mark sign, Point *p) {
+  if (twins.empty()) return false; const std::vector<int> was = *bases; const std::vector<int> none{-1};
+  for (int a : twins[0].at) for (int b : twins.size() > 1 ? twins[1].at : none) {
+    (*bases)[twins[0].base] = a; if (b >= 0) (*bases)[twins[1].base] = b;
+    if (Head(stack, *bases, pen, em, flat, s, sign, p)) return true;
+  }
+  *bases = was; return false;
+}
+static bool Mended(const unsigned *stack, Lane &l, Point *p) {
+  const std::vector<int> was = l.bases; if (!Mend(stack, &l.bases, Twins, l.pens[0], l.cell / l.pens[0].scale, Flat, Start, Sign, p)) return false;
+  for (const Twin &t : Twins) if (was[t.base] == ObjectWord) { ObjectWord = l.bases[t.base]; Object = stack[ObjectWord]; break; }
+  Changed = true; return true;
+}
 static void Begun(const Call &c, const Lane &l, Point p) {
-  std::vector<unsigned> w = Words(c.stack, l.bases); Begins &s = Start;
+  std::vector<unsigned> w = Words(c.stack, l.bases); Begins &s = Start; Narrow(w, l.bases);
   if (!s.n && s.kept) { s.n = 1; s.steady = w; }
   else if (!s.n++) { s.x0 = s.x1 = p.x; s.y0 = s.y1 = p.y; s.steady = w; Changed = true; }
   else {
@@ -214,13 +257,20 @@ static void Alien(const Writer &w, std::vector<unsigned> words) { if (Others_.si
 // who called the routine that has the character rasterised: of the places of the stack that are a call's of the program every time, the one whose
 // call goes to where that routine begins, the nearest beginning before the place it is in now (what older calls left there went elsewhere).
 // A name or a title drawn by somebody else with the same rasteriser has another one there
-static Mark Caller(bool sure = false) { // sure: nothing where no such call is found
-  const uintptr_t exe = (uintptr_t)GetModuleHandleW(nullptr); Mark near_, best; uintptr_t begins = 0; if (Mine < 0) return best; const uintptr_t in = Lanes[Mine].back;
-  for (size_t i = 1; i < Start.steady.size() && i < (size_t)GlyphPen::StackWords; i++) { { const uintptr_t v = Start.steady[i]; if (v != 0x7fffffff && v > exe && v - exe < 0x8000000 && EngineLearned::Returns(EngineLearned::Offset(v))) {
+static Mark CallerIn(const std::vector<unsigned> &words, uintptr_t in, bool sure) { // sure: nothing where no such call is found
+  const uintptr_t exe = (uintptr_t)GetModuleHandleW(nullptr); Mark near_, best; uintptr_t begins = 0;
+  for (size_t i = 1; i < words.size() && i < (size_t)GlyphPen::StackWords; i++) { { const uintptr_t v = words[i]; if (v != 0x7fffffff && v > exe && v - exe < 0x8000000 && EngineLearned::Returns(EngineLearned::Offset(v))) {
     if (near_.word < 0) near_ = {(int)i, (unsigned)v}; const BYTE *p = (const BYTE *)v; if (p[-5] != 0xe8) continue;
     const uintptr_t to = v + *(const int *)(p - 4); if (to < in && in - to < 0x4000 && to > begins) { begins = to; best = {(int)i, (unsigned)v}; }
   } } }
   return best.word < 0 && !sure ? near_ : best;
+}
+static Mark Caller(bool sure = false) { return Mine < 0 ? Mark() : CallerIn(Start.steady, Lanes[Mine].back, sure); }
+// one depth of the stack, two places of the program that call the routine from it: only what the last character's caller had drawn
+static bool Sieve(Lane *l) {
+  const Mark by = CallerIn(l->shots.back().words, l->back, true); if (by.word < 0) return false; const size_t had = l->shots.size();
+  l->shots.erase(std::remove_if(l->shots.begin(), l->shots.end(), [&](const Shot &s) { return s.words[by.word] != by.value; }), l->shots.end());
+  l->total -= had - l->shots.size(); return l->shots.size() != had;
 }
 static bool Calls(const unsigned *stack, Mark by) { return by.word > 0 && (size_t)by.word < Deep(stack) && stack[by.word] == by.value; }
 static uintptr_t ObjectOf(const unsigned *stack) { return ObjectWord >= 0 && (size_t)ObjectWord < Deep(stack) ? stack[ObjectWord] : 0; }
@@ -229,7 +279,7 @@ static uintptr_t ObjectOf(const unsigned *stack) { return ObjectWord >= 0 && (si
 // there at once with the line, so of two texts within a quarter of a second one is not the dialogue, and is known from then on
 static bool Joins(const Call &c, Lane &l) {
   Point p; const Writer w{(uintptr_t)c.stack, ObjectOf(c.stack)}; for (const Writer &o : Others_) if (o.sp == w.sp && (!o.object || o.object == w.object)) return false;
-  if (!Calls(c.stack, Caller()) || !Head(c.stack, l.bases, l.pens[0], l.cell / l.pens[0].scale, Flat, Start, Sign, &p)) return false;
+  if (!Calls(c.stack, Caller()) || (!Head(c.stack, l.bases, l.pens[0], l.cell / l.pens[0].scale, Flat, Start, Sign, &p) && !Mended(c.stack, l, &p))) return false;
   if (Any && c.now - WroteAt < Quiet) {
     if (Written >= (size_t)GlyphPen::Enough) { Alien(w, Words(c.stack, l.bases)); return false; }
     Alien({l.sp, Object}, HeadWords); Start = Begins(); Sign = Mark();
@@ -242,6 +292,7 @@ static std::string KnownText() {
   std::string s = "v=1 at=" + EngineLearned::Offset(l.back) + " by=" + std::to_string(by.word) + "," + EngineLearned::Offset(by.value);
   snprintf(b, sizeof b, " cell=%.3f,%.3f,%d", l.cell, l.rise, p.scale); s += b; s += " x=" + SlotText(p.x, l.bases); s += " y=" + SlotText(p.y, l.bases);
   snprintf(b, sizeof b, " win=%d,%d to=%d,%d,%06x from=%.2f,%.2f,%.2f,%.2f", Width, Height, Where.dx, Where.dy, Where.rgb & 0xffffff, Start.x0, Start.x1, Start.y0, Start.y1); s += b;
+  for (const Twin &t : Twins) { std::string at; for (int i : t.at) if (i != l.bases[t.base]) at += (at.empty() ? "" : ".") + std::to_string(i); if (!at.empty()) s += (&t == &Twins[0] ? " twin=" : " twin2=") + std::to_string(l.bases[t.base]) + "," + at; }
   if (sign.word >= 0) { snprintf(b, sizeof b, ",%u", sign.value); s += " sign=" + SlotText({sign.word, false}, l.bases) + b; }
   if (Confirmed >= 2 && !Pairs.empty()) s += " ruby=" + SlotText(Pairs[0].x, SmallBases) + "," + SlotText(Pairs[0].y, SmallBases) + "," + std::to_string(Pairs[0].down);
   return s;
@@ -254,6 +305,10 @@ static bool Comes(const std::string &t, Kept_ *k) {
   Begins &s = k->start; if (sscanf_s(Word(t, "from").c_str(), "%lf,%lf,%lf,%lf%c", &s.x0, &s.x1, &s.y0, &s.y1, &over, 1) != 4) return false; s.n = 1;
   if (!SlotOf(Word(t, "x"), &k->bases, &k->pen.x)) return false; if (!SlotOf(Word(t, "y"), &k->bases, &k->pen.y)) return false;
   k->where.found = true; k->where.dx = dx; k->where.dy = dy; k->where.rgb = rgb & 0xffffff;
+  for (const char *name : {"twin", "twin2"}) {
+    const std::string w = Word(t, name); const size_t i = w.find(','); if (i == std::string::npos) continue; const auto b = std::find(k->bases.begin(), k->bases.end(), std::atoi(w.c_str())); if (b == k->bases.end()) continue;
+    Twin n{(int)(b - k->bases.begin()), {*b}}; for (size_t j = i; j != std::string::npos && n.at.size() < 12; j = w.find('.', j + 1)) { const int v = std::atoi(w.c_str() + j + 1); if (v > 0 && v < GlyphPen::StackWords) n.at.push_back(v); } k->twins.push_back(n);
+  }
   const std::string sign = Word(t, "sign"), ruby = Word(t, "ruby"); GlyphPen::Slot a;
   if (!sign.empty()) { const size_t at = sign.find(','); if (at == std::string::npos || !SlotOf(sign.substr(0, at), &k->bases, &a)) return false; k->sign = {a.word, (unsigned)std::strtoul(sign.c_str() + at + 1, nullptr, 10)}; }
   if (!ruby.empty()) { const size_t i = ruby.find(','), j = ruby.find(',', i + 1); GlyphPen::Pair q; if (i != std::string::npos && j != std::string::npos && SlotOf(ruby.substr(0, i), &k->rubyBases, &q.x) && SlotOf(ruby.substr(i + 1, j - i - 1), &k->rubyBases, &q.y)) { q.down = std::atoi(ruby.c_str() + j + 1); k->pairs.push_back(q); } }
@@ -264,7 +319,7 @@ static bool Known(const Call &c) {
   if (!Kept.on || c.stack[0] != Kept.back || !Calls(c.stack, Kept.by)) return false;
   Point p; int w = 0, h = 0; const double em = Kept.cell / Kept.pen.scale;
   if (std::fabs(c.cell - Kept.cell) > 0.01 || std::fabs(c.rise - Kept.rise) > 0.01) { if (++Strange >= 80) Drop = true; return false; }
-  if (!Head(c.stack, Kept.bases, Kept.pen, em, false, Kept.start, Kept.sign, &p)) {
+  if (!Head(c.stack, Kept.bases, Kept.pen, em, false, Kept.start, Kept.sign, &p) && !Mend(c.stack, &Kept.bases, Kept.twins, Kept.pen, em, false, Kept.start, Kept.sign, &p)) {
     double x, y = 0; const bool read = Value(c.stack, Kept.bases, Kept.pen.x, &x) && Value(c.stack, Kept.bases, Kept.pen.y, &y); const Point q{x, y};
     if (!read) { if (++Strange >= 80) Drop = true; return false; }
     if ((!KeptAny || GlyphPen::Turns(KeptLast, q, em)) && ++Elsewhere >= 3) Drop = true;
@@ -273,7 +328,7 @@ static bool Known(const Call &c) {
   if (!Size(&w, &h) || w != Kept.w || h != Kept.h) { Drop = true; return false; } // the places are of a window of another size
   if (!EngineBody::Take("gdi")) return false;
   Lanes.clear(); Lanes.push_back(Lane{c.stack[0], (uintptr_t)c.stack, c.cell, c.rise, c.tall}); Lane &l = Lanes.back(); l.bases = Kept.bases; l.pens = {Kept.pen}; l.last = c.now;
-  Row = GlyphPen::Rows(); Flat = false;
+  Row = GlyphPen::Rows(); Flat = false; Twins = Kept.twins;
   First = Seen_(); Where = Kept.where; Width = w; Height = h; Start = Kept.start; Start.n = 0; Start.kept = true; Sign = Kept.sign; SmallBases = Kept.rubyBases; Pairs = Kept.pairs; Confirmed = Pairs.empty() ? 0 : 2;
   if (Kept.pen.x.word >= GlyphPen::StackWords) { ObjectWord = Kept.bases[(Kept.pen.x.word - GlyphPen::StackWords) / GlyphPen::BaseWords]; Object = c.stack[ObjectWord]; }
   Mine = 0; Placed = true; Any = Kept.on = false; Said.clear(); InterlockedExchange(&FoundOne, 1);
@@ -289,7 +344,7 @@ static bool Take(const Call &c, Lane &l) {
   } else if (Row.all.size() && Any && p.x < Last.x - em / 3) {
     turn = !Row.turned(Words(c.stack, l.bases), em); if (Row.all.empty()) { Lose("no number is the row's"); return false; }
     if (Row.known) {
-      const double was = Flat ? 0 : First.y, is = Row.all[0].first; pen.y = Row.all[0].slot; if (!Value(c.stack, l.bases, pen.y, &p.y)) return false;
+      const double was = Flat ? 0 : First.y, is = Row.all[0].first; pen.y = Row.all[0].slot; Twins = TwinsOf(Words(c.stack, l.bases), l.bases, pen, false); if (!Value(c.stack, l.bases, pen.y, &p.y)) return false;
       Where.dy -= (int)std::floor(is) - (int)std::floor(was); Last.y += is - was; First.y = is; if (Flat) { Start.y0 = Start.y1 = is; Changed = true; } Flat = false;
     }
   }
@@ -348,19 +403,23 @@ static bool TakeSmall(const Call &c, Lane &l) {
 static bool Belongs(const Call &c, const Lane &l) {
   return c.stack[0] == l.back && c.cell == l.cell && ((uintptr_t)c.stack == l.sp || (Object && (size_t)ObjectWord < Deep(c.stack) && c.stack[ObjectWord] == Object));
 }
+static bool Goes(const unsigned *stack, const Lane &l, double em) { // on from the last character
+  Point p{0, 0}; if (!Any || !Value(stack, l.bases, l.pens[0].x, &p.x) || (!Flat && !Value(stack, l.bases, l.pens[0].y, &p.y))) return false;
+  return Flat || std::fabs(p.y - Last.y) < em / 2 ? p.x >= Last.x && p.x - Last.x <= em * 1.6 : !GlyphPen::Turns(Last, p, em);
+}
 // Two places of the program can call the routine from one depth of the stack: a name's is not the dialogue's unless it goes on where the
 // dialogue stands, or begins where its pages do (a page may be typed by one call and finished by another)
 static bool Elses(const Call &c, const Lane &l) {
   if (!Placed || (uintptr_t)c.stack != l.sp) return false; const Mark by = Caller(true); if (by.word < 0 || Calls(c.stack, by)) return false;
   Point p{0, 0}; const Pen &pen = l.pens[0]; const double em = l.cell / pen.scale; if (Head(c.stack, l.bases, pen, em, Flat, Start, Sign, &p)) return false;
-  if (!Any || !Value(c.stack, l.bases, pen.x, &p.x) || (!Flat && !Value(c.stack, l.bases, pen.y, &p.y))) return true;
-  return !(Flat || std::fabs(p.y - Last.y) < em / 2 ? p.x >= Last.x && p.x - Last.x <= em * 1.6 : !GlyphPen::Turns(Last, p, em));
+  return !Goes(c.stack, l, em);
 }
 static bool Seen(const Call &c) {
   Drawer = GetCurrentThreadId(); if (!host_connected) return false;
   if (Mine < 0 && !Known(c)) { Learn(c); return false; }
   Lane &l = Lanes[Mine]; const bool own = (Belongs(c, l) && !Elses(c, l)) || (Placed && c.stack[0] == l.back && c.cell == l.cell && Joins(c, l));
-  if (own) Astray = AstraySteps = 0; if (own) { const bool taken = Take(c, l); if (Mine >= 0 && !Placed) Learn(c); return taken; }
+  if (own) Astray = AstraySteps = 0; if (own) { Point p; const double em = l.cell / l.pens[0].scale; if (Placed && !Joined && !Twins.empty() && !Goes(c.stack, l, em) && !Head(c.stack, l.bases, l.pens[0], em, Flat, Start, Sign, &p)) Mended(c.stack, l, &p);
+    const bool taken = Take(c, l); if (Mine >= 0 && !Placed) Learn(c); return taken; }
   if (Placed && Any && c.cell <= l.cell * 0.7 && c.now - Page.grown < 2000) return TakeSmall(c, l);
   // typed in the dialogue's size, character after character, and none of it is known to be the dialogue: it goes on somewhere else (another
   // box, another part of the program). Names, options and the history are there at once
@@ -416,7 +475,7 @@ static void Search(unsigned long now) {
       for (size_t i = 0; i < Pending.size(); i++) if (Pending[i].page == r.page && !Pending[i].hidden && Pending[i].last == r.last) Pending.erase(Pending.begin() + i--); return 0; });
   }
   if (at < 0) return;
-  std::vector<Pen> flat, pens = GlyphPen::Solve(l.shots, &flat); if (pens.empty() && flat.empty()) return;
+  std::vector<Pen> flat, pens = GlyphPen::Solve(l.shots, &flat); bool sieved = false; if (pens.empty() && flat.empty() && (sieved = Sieve(&l))) pens = GlyphPen::Solve(l.shots, &flat); if (pens.empty() && flat.empty()) return;
   GlyphPen::Place best; Pen pen = pens.empty() ? flat[0] : pens[0]; const bool seen = Look ? Look(&p) : Grab(&p); bool tried = false;
   if (seen) for (const Pen &q : pens) {
     const double em = l.cell / q.scale; size_t from = 0; bool rows = false; for (size_t i = 1; i < q.at.size(); i++) if (GlyphPen::Turns(q.at[i - 1], q.at[i], em)) from = i;
@@ -440,6 +499,7 @@ static void Search(unsigned long now) {
   if (first.where.found && first.lane < 0) first.lane = at;
   Alone([&] {
     Lane &x = Lanes[at]; if (x.total != x.tried) return 0; // it went on meanwhile: the picture may be of the next page
+    if (sieved) { x.shots = l.shots; x.total = x.tried = l.total; }
     if (first.lane == at || First.lane == at) First = first;
     if (!best.found && (first.lane >= 0 || pens.empty())) return 0;
     if (!EngineBody::Take("gdi")) { Lanes.clear(); return 0; } // another layer has the dialogue: Watch gives the program its import back
@@ -458,11 +518,12 @@ static void Search(unsigned long now) {
     }
     // of the last page only: a name written from the same depth of the stack may be among the ones before it
     for (size_t k = page0; k < x.shots.size(); k++) for (size_t i = 0; i < Start.steady.size() && i < x.shots[k].words.size(); i++) if (x.shots[k].words[i] != Start.steady[i]) Start.steady[i] = 0x7fffffff;
-    // a text of the same call and size, there within a quarter of a second of this one: a name, not the dialogue from another place of the program. One of another caller is told apart by that already
-    const Mark by = Caller(); for (const Lane &o : Lanes) if (&o != &x && o.back == x.back && o.cell == x.cell && !o.shots.empty() && (by.word < 0 || o.shots[0].words[by.word] == by.value)) {
+    // a text of the same call and size, there at once within a quarter of a second of this one: a name, not the dialogue from another place of the program (that one is typed). One of another caller is told apart by that already
+    const Mark by = Caller(); for (const Lane &o : Lanes) if (&o != &x && o.back == x.back && o.cell == x.cell && !o.shots.empty() && AtOnce(o) && (by.word < 0 || o.shots[0].words[by.word] == by.value)) {
       bool near_ = false; for (const Shot &a : o.shots) for (const Shot &b : x.shots) near_ |= a.at - b.at < Quiet || b.at - a.at < Quiet;
       if (near_) { std::vector<unsigned> words(o.shots[0].words.begin(), o.shots[0].words.begin() + GlyphPen::StackWords); Alien({o.sp, 0}, words); }
     }
+    if (!x.shots.empty()) Twins = TwinsOf(x.shots.back().words, x.bases, pen, one); for (size_t k = page0; k < x.shots.size(); k++) Narrow(x.shots[k].words, x.bases);
     Written = x.shots.size(); WroteAt = x.shots.back().at; Joined = false;
     Msg::Log("ToMe_DRAWRUN engine=gdi body on: moved %d,%d agrees %d%%", best.dx, best.dy, (int)(best.score * 100));
     for (Lane &o : Lanes) { o.shots.clear(); o.shots.shrink_to_fit(); }
