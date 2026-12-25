@@ -261,7 +261,7 @@
     let node=nodes[i];if(!node){node=d.createElement('div');node.className='megulit-choice';node.innerHTML='<div class="megulit-choice-jp"></div><div class="megulit-choice-cn"></div>';layer.append(node);}
     const box=mapBox(item,current.sw,current.sh,info,dpr),size=Math.max(10,low*.86);
     node.style.cssText='left:'+box.x+'px;top:'+box.y+'px;width:'+box.width+'px;height:'+box.height+'px;font-size:'+size+'px;font-family:'+(p.japaneseFont?'"'+String(p.japaneseFont).replace(/"/g,'')+'",':'')+'sans-serif';
-    const next=current.items.slice(i+1).find(o=>o.y0>item.y0),gap=next?mapBox(next,current.sw,current.sh,info,dpr).y-(box.y+box.height):Infinity;/* an option OCR could not box may sit right under: then the translation stays on the row */node.classList.toggle('megulit-choice-side',crowded||gap<size*.8*1.25*.5||current.unboxed>0&&!next);const prev=current.items.slice(0,i).reverse().find(o=>o.y0<item.y0),before=prev?box.y-(mapBox(prev,current.sw,current.sh,info,dpr).y+mapBox(prev,current.sw,current.sh,info,dpr).height):Infinity;node.classList.toggle('megulit-choice-tight',Math.min(gap,before)<size*.3);
+    /* an option beside this one, read a pixel or two lower, is not the one under it */const half=(item.y1-item.y0)/2,next=current.items.slice(i+1).find(o=>o.y0>item.y0+half),gap=next?mapBox(next,current.sw,current.sh,info,dpr).y-(box.y+box.height):Infinity;/* an option OCR could not box may sit right under: then the translation stays on the row */node.classList.toggle('megulit-choice-side',crowded||gap<size*.8*1.25*.5||current.unboxed>0&&!next);const prev=current.items.slice(0,i).reverse().find(o=>o.y0<item.y0-half),before=prev?box.y-(mapBox(prev,current.sw,current.sh,info,dpr).y+mapBox(prev,current.sw,current.sh,info,dpr).height):Infinity;node.classList.toggle('megulit-choice-tight',Math.min(gap,before)<size*.3);
     const original=!current.studyMenu&&!!item.displayText&&item.displayText!==item.text;node.classList.toggle('megulit-choice-original',original);
     const jp=node.querySelector('.megulit-choice-jp');
     if(current.studyMenu){delete jp.dataset.text;jp.innerHTML=rubyHtml(item.displayText||item.text,rubyOn()?translations[i]?.displayRuby:[]);}
@@ -320,20 +320,42 @@
   }
   function ownRows(info,dpr,p){
    const nodes=[...layer.children].slice(0,current.items.length);
-   if(!nodes.length||!current.items.every(i=>Array.isArray(i.row)))return;
-   const rows=current.items.map(i=>mapBox({x0:i.row[0],y0:i.row[1],x1:i.row[2],y1:i.row[3]},current.sw,current.sh,info,dpr));
+   if(!nodes.length)return;
+   const own=current.items.every(i=>Array.isArray(i.row)),rows=current.items.map(i=>mapBox(own?{x0:i.row[0],y0:i.row[1],x1:i.row[2],y1:i.row[3]}:i,current.sw,current.sh,info,dpr));
+   const beside=rows.some((a,i)=>rows.some((c,j)=>j<i&&a.y<c.y+c.height/2&&c.y<a.y+a.height/2));
+   if(!own&&!beside)return;
    const game=mapBox({x0:0,y0:0,x1:current.sw,y1:current.sh},current.sw,current.sh,info,dpr);
    const shown=nodes.map(n=>n.querySelector('.megulit-choice-cn')).map(cn=>cn&&!cn.hidden?cn:null);
+   /* options side by side on buttons whose shape gave no box (hexagons): only a translation that lies on the other option or on its translation is moved */
+   if(!own){const at=shown.map(cn=>cn&&cn.getBoundingClientRect()),hits=(a,c)=>a.x<c.x+c.width&&c.x<a.x+a.width&&a.y<c.y+c.height&&c.y<a.y+a.height;
+    if(at.some((a,i)=>a&&(rows.some((r,j)=>j!==i&&hits(a,r))||at.some((c,j)=>c&&j<i&&hits(a,c)))))besideRows(nodes,rows,shown,p,game,info,dpr,()=>false);return;}
    for(const [i,n] of nodes.entries()){n.classList.remove('megulit-choice-side','megulit-choice-beside');if(shown[i])Object.assign(shown[i].style,{left:'',top:'',transform:'',width:'',maxWidth:'',whiteSpace:'',lineHeight:''});}
    const fits=side=>nodes.every((n,i)=>{const cn=shown[i];if(!cn)return true;n.classList.toggle('megulit-choice-side',side);const r=cn.getBoundingClientRect(),row=rows[i];
     return r.left>=row.x-1&&r.right<=row.x+row.width+1&&r.top>=row.y-1&&r.bottom<=row.y+row.height+1;});
    if(fits(false)||underRows(nodes,rows,shown,p)||fits(true))return;
+   if(beside){besideRows(nodes,rows,shown,p,game,info,dpr,fits);return;}
    for(const n of nodes)n.classList.remove('megulit-choice-side');
    const x0=Math.min(...rows.map(r=>r.x)),x1=Math.max(...rows.map(r=>r.x+r.width)),before=x0-game.x,after=game.x+game.width-x1,left=before>after,room=Math.max(1,(left?before:after)-12);
    nodes.forEach((n,i)=>{const cn=shown[i];if(!cn)return;n.classList.add('megulit-choice-beside');const box=n.getBoundingClientRect(),row=rows[i];
     Object.assign(cn.style,{width:'max-content',maxWidth:room+'px',whiteSpace:'normal',transform:'none'});const r=cn.getBoundingClientRect();
     const x=left?x0-8-r.width:x1+8,y=Math.max(game.y,Math.min(game.y+game.height-r.height,row.y+(row.height-r.height)/2));
     Object.assign(cn.style,{left:(x-box.left)+'px',top:(y-box.top)+'px'});});
+  }
+  /* 2026-12-25 (a confirmation with two buttons side by side: はい, いいえ; the first translation stood between the buttons, the second on the
+     line under them) buttons on one row have no free column beside them: the translations go after their option inside the button, else
+     under all the buttons, else over them, at one size, off every other line on the game's picture (texts). */
+  function besideRows(nodes,rows,shown,p,game,info,dpr,fits){
+   const others=current.texts.map(([x0,y0,x1,y1])=>mapBox({x0,y0,x1,y1},current.sw,current.sh,info,dpr)).concat(rows);
+   const own=Math.min(...shown.filter(Boolean).map(cn=>parseFloat(getComputedStyle(cn).fontSize)||12)),least=p.translationAutoShrink===false?own:Math.min(own,12);
+   const put=(size,over)=>{const at=[];
+    nodes.forEach((n,i)=>{const cn=shown[i];n.classList.remove('megulit-choice-side');if(!cn)return;const row=rows[i],box=n.getBoundingClientRect();
+     Object.assign(cn.style,{fontSize:size+'px',lineHeight:'1.1',width:'max-content',maxWidth:'none',whiteSpace:'nowrap',transform:'none'});const r=cn.getBoundingClientRect();
+     const x=row.x+(row.width-r.width)/2,y=over?row.y-r.height-1:row.y+row.height+1;Object.assign(cn.style,{left:(x-box.left)+'px',top:(y-box.top)+'px'});at.push({x,y,width:r.width,height:r.height});});
+    const hits=(a,c)=>a.x<c.x+c.width&&c.x<a.x+a.width&&a.y<c.y+c.height&&c.y<a.y+a.height;
+    return at.every((a,i)=>a.x>=game.x&&a.x+a.width<=game.x+game.width&&a.y>=game.y&&a.y+a.height<=game.y+game.height&&!others.some(o=>hits(a,o))&&!at.some((c,j)=>j<i&&hits(a,c)));};
+   const plain=size=>{for(const cn of shown)if(cn)Object.assign(cn.style,{fontSize:size+'px',left:'',top:'',transform:'',width:'',maxWidth:'',whiteSpace:'',lineHeight:''});};
+   for(let size=own;size>=least;size-=1){if(put(size,false)||put(size,true))return;plain(size);if(fits(true))return;}
+   put(least,false);
   }
   /* 2026-12-23 (レイジングループ（人狼村之谜）: 122 px buttons round 48 px text) a button with room under its text, though not for the
      translation at the player's size: 译文自动缩小 makes all of them one smaller size that stays in the button, off its frame. A glyph box
@@ -356,7 +378,7 @@
    const items=value.items.filter(i=>typeof i?.text==='string'&&i.text&&(buttonGeometry||geometryPending||i.x1>i.x0&&i.y1>i.y0)).slice(0,12);if(!items.length){clear();return;}
    const {studyMenu,languages}=value,drawn=value.drawn===true;
    const nextKey=JSON.stringify([translationOn(),studyMenu?languages:b.translationTarget?.(),studyMenu,rubyOn(),...items.map(i=>[i.text,i.displayText,i.choiceGroup,i.target])]);
-   const next={items,studyMenu,languages,geometryPending,buttonGeometry,drawn,sw:value.sw,sh:value.sh,unboxed:Number(value.unboxed)||0};
+   const next={items,studyMenu,languages,geometryPending,buttonGeometry,drawn,texts:Array.isArray(value.texts)?value.texts:[],sw:value.sw,sh:value.sh,unboxed:Number(value.unboxed)||0};
    const geometry=JSON.stringify(next);
    if(!refresh&&nextKey===key&&geometry===layoutKey)return;
    layoutKey=geometry;current=next;
