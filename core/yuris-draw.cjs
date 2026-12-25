@@ -193,6 +193,7 @@ function receive(h,raw){
   if(!pen){page.broken=true;return;}
   page.draws.push({ch:chars[i],x:Number(pen[1]),y:Number(pen[2]),sx,sy,layer:m[3],ink:inks?.[Number(m[9][i])]||''});
  }
+ h.boxDrawn?.();
  place(h);
 }
 /* the hook delivered a line: draws that came before it (a line shown at once) are placed now */
