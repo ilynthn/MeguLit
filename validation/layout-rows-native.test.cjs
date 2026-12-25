@@ -80,6 +80,12 @@ test('a calibration of such a game takes its pictures through one capture sessio
   assert.deepEqual(c.after, ['start', 'end']);
 });
 
+test('the game\'s own question over the line of such a game is seen after Escape, and its end too', { skip: !windows, timeout: 400000 }, t => {
+  const { hidden, back, why } = replay(t).ASKED;
+  assert.ok(hidden > 0 && hidden < 5000, 'the line stood over the question: ' + hidden + ' ' + why);
+  assert.ok(back > 0 && back < 5000, 'the line stayed away when the question was answered: ' + back);
+});
+
 test('on a page the line before stays on screen: only the new line\'s rows are sent', { skip: !windows, timeout: 400000 }, t => {
   const c = replay(t).PAGE;
   assert.equal(c.sent.rows.length, 1, JSON.stringify(c.sent));

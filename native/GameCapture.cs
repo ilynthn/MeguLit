@@ -337,6 +337,35 @@ public static class GameCapture{
   }
  }
  public static void EndLayout(){lock(LayoutGate){if(LayoutSession!=null)LayoutSession.Dispose();LayoutSession=null;}}
+ /* 2026-12-25 (a Unity game, cloud run: the question whether to end the game came up under MeguLit's line): the scene probe had not one
+    picture of a flip-model window, each miss counted towards the cooldown, and the player's Escape fell into 30 s without a try. Such a window is
+    read from its own surface, by one session from the first line to the game's end; the pictures come without a repaint and the wait is short, so
+    a page is seen as soon as in a window BitBlt reads. Windows 10 draws its yellow border round a captured window for as long as that lasts: there
+    it is printed, once every PrintGapMs as ever. No picture this moment is a cancelled turn. */
+ static readonly object PageGate=new object();static WgcFrames PageSession;
+ public static bool PageFrame(IntPtr hwnd,Bitmap image){
+  if(BltOnly(hwnd,image))return true;
+  if(Skipped)throw new OperationCanceledException();
+  bool unseen;lock(Gate){Choice c;unseen=Choices.TryGetValue(hwnd,out c)&&(c.Blind||c.Frozen);}
+  if(unseen&&Borderless&&PagePicture(hwnd,image)&&!Blank(image))return true;
+  if(Into(hwnd,image,3,false)&&!FromScreen)return true;
+  if(Skipped)throw new OperationCanceledException();
+  return false;
+ }
+ static bool PagePicture(IntPtr hwnd,Bitmap image){
+  uint pid;if(GetWindowThreadProcessId(hwnd,out pid)==0)return false;
+  lock(PageGate){
+   if(PageSession==null)PageSession=new WgcFrames(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitWgcShot.exe"));
+   try{return PageSession.Read(hwnd,(int)pid,"",0,1,image);}
+   catch(System.ComponentModel.Win32Exception){return false;}
+  }
+ }
+ public static void EndPages(){lock(PageGate){if(PageSession!=null)PageSession.Dispose();PageSession=null;}}
+ // Windows.Graphics.Capture without the border: GraphicsCaptureSession.IsBorderRequired (Windows 11, Server 2022).
+ [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]struct OsVersion{public int Size,Major,Minor,Build,Platform;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=128)]public string Pack;}
+ [DllImport("ntdll.dll")]static extern int RtlGetVersion(ref OsVersion version);
+ static readonly bool Borderless=OsBuild()>=20348;
+ static int OsBuild(){var v=new OsVersion();v.Size=Marshal.SizeOf(typeof(OsVersion));return RtlGetVersion(ref v)==0?v.Build:0;}
  // Calibration only: after the renderer acknowledges its reader/menu are hidden, prefer what the user actually sees.
  public static bool ScreenInto(IntPtr hwnd,Bitmap image){
   Skipped=false;Choice c;long ticket=TakeTicket(hwnd,out c);

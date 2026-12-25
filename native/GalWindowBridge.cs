@@ -440,7 +440,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             TrackedGame=next;TrackedGameStarted=started;next=null;
         }finally{if(next!=null)next.Dispose();}
     }
-    static void ForgetGame(){EndReaderTyping();Surface(false);Interlocked.Exchange(ref FirstSceneStarted,0);ResetPageLocator();Audio.Stop();if(TrackedGame!=null){TrackedGame.Dispose();TrackedGame=null;}TrackedGameStarted=0;WindowGoneAt=DateTime.MinValue;}
+    static void ForgetGame(){EndReaderTyping();ThreadPool.QueueUserWorkItem(delegate{GameCapture.EndPages();});Surface(false);Interlocked.Exchange(ref FirstSceneStarted,0);ResetPageLocator();Audio.Stop();if(TrackedGame!=null){TrackedGame.Dispose();TrackedGame=null;}TrackedGameStarted=0;WindowGoneAt=DateTime.MinValue;}
     static DateTime WindowGoneAt=DateTime.MinValue;
     static bool HasGameWindow(uint pid){bool found=false;EnumWindows(delegate(IntPtr hwnd,IntPtr unused){uint owner;GetWindowThreadProcessId(hwnd,out owner);if(owner==pid&&GetWindowTextLength(hwnd)>0){found=true;return false;}return true;},IntPtr.Zero);return found;}
     static bool HasVisibleWindow(uint pid){bool found=false;EnumWindows(delegate(IntPtr hwnd,IntPtr unused){uint owner;GetWindowThreadProcessId(hwnd,out owner);if(owner==pid&&IsWindowVisible(hwnd)){found=true;return false;}return true;},IntPtr.Zero);return found;}
@@ -1176,7 +1176,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         new Thread(delegate(){
             try{schedule.Run(use,delegate{
                 using(var frame=new System.Drawing.Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
-                    if(!GameCapture.ScheduledBlt(window,frame))return false;
+                    if(!(ScenePages?GameCapture.PageFrame(window,frame):GameCapture.ScheduledBlt(window,frame)))return false;
                     if(Schedule!=schedule||schedule.Epoch!=epoch)return true;
                     if(game!=null&&game==TrackedGame&&started!=0&&Interlocked.Exchange(ref FirstSceneStarted,started)!=started)
                         Emit(new{type="firstGameFrame",pid=framePid,started=started.ToString(),width=width,height=height,at=DateTime.UtcNow.ToString("o")});
@@ -1219,7 +1219,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         new Thread(delegate(){
             try{schedule.Run(CaptureSchedule.Use.BoxReturn,delegate{
                 using(var frame=new System.Drawing.Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
-                    if(!GameCapture.ScheduledBlt(window,frame))return false;
+                    if(!(ScenePages?GameCapture.PageFrame(window,frame):GameCapture.ScheduledBlt(window,frame)))return false;
                     if(Schedule!=schedule||schedule.Epoch!=epoch)return true;
                     using(new LoopLock(Scene)){
                         Scene.LineStands=schedule.LineStands;
