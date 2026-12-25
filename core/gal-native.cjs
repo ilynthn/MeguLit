@@ -104,6 +104,9 @@ class GalNative {
       /* Cardinal's tape: the session's bridge records, in memory, for the replay after the session (core/cardinal/tape.cjs) */
       cardinalTape.record('gwb',message);
       if(this.staleScene(message)){if(this.openedScene(message))this.send({type:'dialogSceneLine'});/* the probe looks at the picture afresh, so a menu over it is still seen */return;}
+      /* the picture changed after a click, text window and all (native/GameSceneProbe.cs): the next line, or the game's menu over this one.
+         The engine knows; a line it has not taken off its page is covered */
+      if(message.type==='scenePage'){if(this.lineOnPage())this.send({type:'scenePage',inputAt:message.inputAt});return;}
       this.visualEvent(message);
       if(message.type==='sceneBack')return;
       if(message.type==='hookVisual'){this.controller.visual(message);return;}
@@ -214,6 +217,7 @@ class GalNative {
      window, not a page the player opened over it: message.page), or an engine's own
      observer has a newer word (core/profiles/engines/nitroplus.cjs) */
   openedScene(message){return message.type==='dialogScene'&&message.visible===false&&this.hooks?.textBoxOpenedSince?.(message.inputAt)===true;}
+  lineOnPage(){return require('./engine-body.cjs').standing(this.hooks)||this.placement?.lineOnPage?.()===true;}
   staleScene(message){return message.type==='dialogScene'&&(this.hooks?.windowKnown===true&&message.page!==true||message.visible===false&&message.box===true&&this.hooks?.textBoxKnown===true||this.openedScene(message)||this.backlogObserver?.staleScene?.(message)===true);}
   preview(value) { if(this.stopped)return; /* 2026-11-16 Alt+T (user video, 死に逝く君、館に芽吹く憎悪): the route (hookProfile) belongs to HookControl; a page snapshot taken before the embed was restored sent 'read' back and switched embedding off */this.previewPreferences=cleanGal({...value,...this.hookPrefs(),hookProfile:this.preferences.hookProfile,hookHideNames:this.preferences.hookHideNames===true});this.send({type:'configure',...this.previewPreferences});this.hooks.configure(this.previewPreferences,this.state);this.compositor?.configure(this.previewPreferences,this.state);this.placement?.configure(this.previewPreferences,this.state);this.styleSync.configure(this.previewPreferences,this.state); }
   /* the Alt+T menu closed: its unsaved values are dropped, the saved preferences (the host's own state) apply again */
@@ -518,7 +522,7 @@ class GalNative {
     const flags=this.visualFlags||(this.visualFlags={});
     if(m.type==='readerInput'){
       if(typeof m.skipHeld==='boolean'){if(m.skipHeld&&!flags.skip)this.placement?.skipped?.();flags.skip=m.skipHeld;}
-      if(m.complete===true){this.hooks.pageOver=false;require('./choice-look.cjs').later(this.hooks,false);}
+      if(m.complete===true){/* a click on a button of the page (a slot to save in) leaves it open */if(!this.hooks.pageCovers?.())this.hooks.pageOver=false;require('./choice-look.cjs').later(this.hooks,false);}
       // A click may only finish the typewriter. An engine page/scene event is
       // authoritative; use advance input only on a picture-only page.
       boundary=m.complete===true&&!this.hooks.lastSource;
@@ -528,7 +532,12 @@ class GalNative {
         boundary=m.visible&&(flags[m.type]===true||m.type==='dialogScene'&&flags.dialogBox);
         flags[m.type]=!m.visible;
         /* a page the player opened stands over the line (page.coveredByPage): the lines it draws again are not read (core/hook-native.cjs) */
-        if(m.type==='dialogScene')this.hooks.pageOver=m.page===true&&!m.visible;
+        if(m.type==='dialogScene'){
+          this.hooks.pageOver=m.page===true&&!m.visible;
+          /* the engine still has the very line on its page that was there when the page opened over it */
+          const under=this.hooks.pageOver&&this.lineOnPage?.()?this.placement?.current?.id:undefined;
+          this.hooks.pageCovers=under===undefined?null:()=>this.placement?.current?.id===under&&this.lineOnPage();
+        }
         if(m.type==='dialogScene'){flags.dialogBox=!m.visible&&m.box===true;flags.dialogScene=!m.visible&&!flags.dialogBox;}
       }
     }

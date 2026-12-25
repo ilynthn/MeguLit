@@ -209,7 +209,7 @@ class OverlayPlacement {
         const pageRow = m.retire === true && this.ownsEngineRows() && this.rowPage?.at(-1);
         const retiring = pageRow || this.current;
         if (retiring?.id === id && !retiring.fallback && this.goneId !== id) {
-          this.goneId = id;
+          this.goneId = id; this.clears = true;
           this.why('gone:' + id, 'gone: line ' + (Number(m.line) || 0) + ' cleared by the game');
           // A closed window can keep the exact same reader sentence until
           // it is opened again. Retire its hit targets as well as the boxes.
@@ -408,6 +408,10 @@ class OverlayPlacement {
     if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() && !require('./engine-body.cjs').asked(this.profile) ||
       require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true) return null;
     return this.current.id !== this.goneId;
+  }
+  /* the line is on the game's page now: the engine says so, or it has cleared lines in this game and not this one */
+  lineOnPage() {
+    return this.enginePage() === true || this.clears === true && !!this.current && !this.current.fallback && this.engineSeen === true && this.current.id !== this.goneId;
   }
   ownsEngineRows() {
     return this.rowsPaged === true && require('./profiles/index.cjs').get(this.profile, 'page.engineRows', false) === true;
@@ -767,7 +771,7 @@ class OverlayPlacement {
     this.lastKey = '';
     this.visibleKey = '';
     this.nativeEmbed = null;
-    this.goneId = '';
+    this.goneId = ''; this.clears = false;
     this.whyKey = '';
     this.anchorBox = null;
     this.gpuHiding = 0;

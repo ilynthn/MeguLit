@@ -101,3 +101,28 @@ test('page.coveredByPage: asked for in a game nobody calibrated only, and an eng
  assert.match(bridge,/ReaderPointerGate\.WheelSeen=ScenePages\?GameWheel:/);
  assert.match(bridge,/SceneInput\(DateTime\.UtcNow,wheel==1\|\|keyed\)/);
 });
+
+/* 2026-12-25 cloud run of an uncalibrated Siglus game: a click on the button of the text window opened the game's menu and from it the save
+   page, and MeguLit's line stood over both for minutes. Only a wheel up, a right click or Escape was looked at as the opening of a page. The
+   picture cannot tell such a click from the next line, the engine can: the line is still on its page. On the save page the clicks went on,
+   and the beginning of the line written on a slot was read as the next line. */
+test('点台词框上的按钮打开菜单、存档页：引擎说这句还在页上，就收起台词；存档栏上的字不当新句子',()=>{
+ const {GalNative}=require('../core/gal-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs'),{HookNative}=require('../core/hook-native.cjs'),{profileFor}=require('../core/profiles/index.cjs');
+ const LINE='「まあまあ、そう緊張しないで。まずは目覚めのピーナッツ油でも飲みなよ」',SLOT='見知らぬ空ナギ「まあまあ、そう緊張しないで。まずは目覚めのピー…',NEXT='「とびきり、濃厚なやつにしておいたからね」';
+ for(const engine of ['siglus','kirikiri','bgi','reallive','livemaker','artemis','tyranoscript','system4','nitroplus','rpgmaker','unity']){
+  const profile=profileFor({engine,exe:'Z:/no/game.exe'}),events=[],sent=[];let now=100000;
+  const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>events.push(m),()=>{},()=>now);hook.trace=()=>{};hook.send=()=>{};hook.profile=profile;
+  const placement=Object.assign(Object.create(OverlayPlacement.prototype),{profile,current:{id:engine+':59',engine},engineSeen:true,clears:true/* it has cleared the lines before this one */,goneId:null});
+  const gal=Object.assign(Object.create(GalNative.prototype),{hooks:hook,placement,state:{},send:m=>sent.push(m),artScan(){}});
+  const said=()=>events.filter(m=>m.hookSource).map(m=>m.hookSource),speak=text=>{now+=5000;hook.source({text,origin:'live'},engine);};
+  assert.equal(gal.lineOnPage(),true,engine);
+  placement.goneId=engine+':59';assert.equal(gal.lineOnPage(),false,engine+': cleared by the game, so it is the next line or a scene without one');placement.goneId=null;
+  speak(LINE);assert.deepEqual(said(),[LINE],engine);
+  gal.visualEvent({type:'dialogScene',visible:false,page:true,box:true});assert.equal(hook.pageOver,true);
+  gal.visualEvent({type:'readerInput',complete:true});speak(SLOT);
+  assert.deepEqual(said(),[LINE],engine+': the save page is still up, its slot is no line');
+  placement.current={id:engine+':60',engine};speak(NEXT);
+  assert.deepEqual(said(),[LINE,NEXT],engine+': the story went on, whether or not the page was seen to close');
+ }
+ const bridge=read('native/GalWindowBridge.cs');assert.match(bridge,/type="scenePage",inputAt=Scene\.InputMillis/);assert.match(bridge,/if\(Scene\.OverLine\(input\)\)Emit/);
+});
