@@ -280,8 +280,8 @@ const WORDING={
   'n4-tara':(l,r)=>!/^し(?:[いく]|かっ)/.test(r)&&!insists(l,r), // 危うかったらしい; やだったら、やだ！
   'n4-ba':(l,r)=>!/[っん]て$/.test(l)&&!/^れ/.test(r), // 言ってるってば, 藤林さんてば, いずればれる
   'n4-tewaikenai':l=>!/なく$/.test(l),
-  /* a home, not while: 早くうちに帰ろう, 友達のうちに泊まる, 広いうちに一人で住んでる, 新しいうちに引っ越した */
-  'n3-uchini':(l,r)=>!/(?:早|はや)く$|[広狭]い$|(?:立派|豪華)な$|(?:さん|(?<!赤)ちゃん|くん|君|様|先輩|先生|友達|友だち|親戚|彼氏|彼女|幼馴染|幼なじみ|(?<![新大一二老])人|隣|よそ)の$/.test(l)&&!(/(?:(?<!な)い|な)$/.test(l)&&/^(?:住|暮ら|生まれ|引っ越)/.test(r)),
+  /* a home, not while: 早くうちに帰ろう, 友達のうちに泊まる, 広いうちに一人で住んでる, 新しいうちに引っ越した; but 早いうちに引っ越そう and 子供が小さいうちに引っ越そう are while, and 大人のうちに数える is among */
+  'n3-uchini':(l,r)=>!/(?:早|はや)く$|[広狭]い$|(?:立派|豪華)な$|(?:さん|(?<!赤)ちゃん|くん|君|様|先輩|先生|友達|友だち|親戚|彼氏|彼女|幼馴染|幼なじみ|(?<![新一二])人|隣|よそ|近所|向かい|田舎|自分|みんな|誰か|[親父母兄姉弟妹]|[兄姉]貴|いとこ|親友|後輩|同級生|クラスメイト)の$/.test(l)&&!(/(?:(?<!が)(?:大き|小さ|い)|おっき|でっ?か|新し|古|ぼろ|ボロ|貧し|厳し|汚|すご)い$|(?:大き|小さ|綺麗|きれい|静か|裕福|貧乏|金持ち|素敵|豊か)な$/.test(l)&&/^(?:住|暮ら|生まれ|引っ越)/.test(r)),
   /* ないと, なきゃ, なくちゃ: the clause ends there or goes on with いけない, not ないと思う, ないという or みさきがいないと、つまらない (if … not) */
   'n4-nakereba':(l,r,h)=>!['ないと','なきゃ','なくちゃ'].includes(h)||!/じゃ$/.test(l)&&(h!=='ないと'&&/^(?:[─—]+(?:[。！!？?…」』]|$)|♪|って|と(?!も)|だ(?:っ|から|けど)|なり(?!た)|なん(?:ない|ね|です|だ(?!って|と))|なの|なって)/.test(r)||/^(?:[。！!？?…―ー〜～」』）)♡]|$)/.test(r)||/^、?(?:いけ|いか|だめ|ダメ|駄目|なら|まず|マズ|困|やば|ヤバ|間に合)/.test(r)||/^(?:です|だ[なねよし]|な[ぁあ]|ね[ぇえっ]|[なねさ](?:[。、！!？?…―ー〜～」』]|$))/.test(r)),
   'n4-teoku':(l,r,h)=>h!=='とく'||!/ご$/.test(l)&&!/^っつ/.test(r), // ごとく, ぴったりとくっついて
@@ -387,7 +387,8 @@ async function levelExamplesAsync(list,mod,{max=5,tokenize=null,db=null,deadline
   for(const level of mod.LEVEL_LIST)for(const p of mod.levelPoints(level)){const found=[];let total=0;await breathe();
     for(const c of list){if(!all&&found.length>=40)break;if(p.hits?.length&&!p.hits.some(f=>c.text.includes(f)))continue;const h=mod.findHit(p,c.text);if(!h)continue;
       let row=cache?.get.get(p.id,c.text,MATCH_V);
-      if(!row){let tokens=null;if(tokenize){if(Date.now()>deadline){pending=true;continue;}try{tokens=await tokenize(c.text);}catch{tokens=null;}}
+      if(!row){let tokens=null;if(!tokenize)pending=true; // told from the letters alone: the page asks again, with the tokenizer
+        else{if(Date.now()>deadline){pending=true;continue;}try{tokens=await tokenize(c.text);}catch{tokens=null;}}
         row={conf:confirmHit(p,c.text,h,tokens),start:h.start,end:h.end};if(tokens&&cache)cache.put.run(p.id,c.text,MATCH_V,row.conf,row.start,row.end);}
       if(row.conf>=MIN_CONF){total++;found.push(entry(c,{start:row.start,end:row.end},row.conf));}}
     const pick=pickExamples(found,max);if(all)pick.total=total;out[p.id]=pick;}
