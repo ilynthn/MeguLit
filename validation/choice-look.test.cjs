@@ -92,6 +92,13 @@ test('读错一两个字的选项换成剧本原文；太短的不猜；没有�
  }
 });
 
+test('同一个选项先读准、后来一次读得没把握：注音留着；换了字或换了地方的照旧不给',t=>{
+ const g=rig(t);g.say(1,'お誕生っすか？　お戻りっすか？');
+ const read=(sure,text='お戻りっす',y=250)=>{Look.later(g.hook,false);g.tick(1300);g.see([{...box('お誕生っす',332,247,250),sure:.99},{...box(text,698,y,240),sure}]);return g.hook.state.hookChoices.items[1].doubt;};
+ assert.equal(read(.7),true);assert.equal(read(.97),undefined);assert.equal(read(.7),undefined);assert.equal(read(.7),undefined);
+ assert.equal(read(.7,'お房りっす'),true);read(.97);assert.equal(read(.7,'お戻りっす',400),true);
+});
+
 test('上一页还没认完，下一句已经来了：迟到的结果不画',t=>{
  const g=rig(t);g.say(1,'お誕生っすか？　お戻りっすか？');Look.later(g.hook,false);g.tick(200);const id=g.hook.choiceLookId;Look.later(g.hook,true);
  g.hook.choiceBoxes({type:'hookChoiceBoxes',look:true,id,sw:1280,sh:720,items:TWO,status:'found'});assert.equal(shown(g),null);
