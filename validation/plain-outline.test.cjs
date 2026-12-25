@@ -52,6 +52,6 @@ test('日文、注音、译文的描边一样黑，粗细按各自字号',{timeo
   document.body.classList.add('megulit-gal-bound','megulit-plain-outline');document.documentElement.style.setProperty('--megulit-plain-edge','#101014');
   const of=(sel,part)=>{const s=getComputedStyle(w.querySelector(sel),part);return {size:parseFloat(s.fontSize),width:parseFloat(s.webkitTextStrokeWidth),color:s.webkitTextStrokeColor};};
   const out={jp:of('.char-token'),ruby:of('.megulit-ruby-base','::before'),cn:of('.megulit-cn-output')};w.remove();document.body.classList.remove('megulit-gal-bound','megulit-plain-outline');return out;});
- for(const [name,x] of Object.entries(got)){assert.equal(x.color,'rgb(16, 16, 20)',name);assert.ok(Math.abs(x.width-Math.max(1.4,x.size*.1))<.05,name+' '+JSON.stringify(x));}
+ for(const [name,x] of Object.entries(got)){assert.equal(x.color,'rgb(16, 16, 20)',name);assert.ok(Math.abs(x.width-Math.max(name==='ruby'?2:1.4,x.size*.1))<.05,name+' '+JSON.stringify(x));}
  assert.ok(got.ruby.width<got.jp.width,'the reading\'s own size: '+JSON.stringify(got));
 });
