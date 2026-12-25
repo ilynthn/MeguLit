@@ -1460,14 +1460,14 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   KrkrWaitKagAt=0;KrkrKagSeen=false;if(!AutoSkipped(KrkrDrawText))return false;KrkrKagStatus("wait kag");if(!AutoSkipped(KrkrDrawText))return false;/* not yet 20 s */
   KrkrWaitKagAt=DateTime.UtcNow.AddSeconds(-30).Ticks;if(AutoSkipped(KrkrDrawText)||!AutoSkipped("GDI TextOutW")||!AutoSkipped("KiriKiri name"))return false;
   if(KrkrDrawnLabels("KiriKiri1","コンフィグを開くコンフィグを開くメッセージウィンドウを隠すセーブロード"))return false;/* no KAG for sure: any text may be the line */
-  KrkrKagStatus("ok layers=2");if(!AutoSkipped(KrkrDrawText))return false;foreach(string label in new[]{"コンフィグを開くコンフィグを開くメッセージウィンドウを隠すセーブロード","宇佐美 ハル浅井 花音美輪 椿姫"})if(!KrkrDrawnLabels("KiriKiri1",label)||!KrkrDrawnLabels("KiriKiri2",label)||KrkrDrawnLabels("KiriKiri4",label))return false;if(KrkrDrawnLabels("KiriKiri1","　十月もなかばを過ぎたばかりだというのに、"))return false;KrkrKagStatus("wait kag");return AutoSkipped(KrkrDrawText);/* a KAG game stays a KAG game */
+  KrkrKagStatus("ok layers=2");if(!AutoSkipped(KrkrDrawText))return false;foreach(string label in new[]{"コンフィグを開くコンフィグを開くメッセージウィンドウを隠すセーブロード","宇佐美 ハル浅井 花音美輪 椿姫","タイトル画面に戻ります。本当に宜しいですか？","クイックセーブします。宜しいですか？","ゲームを終了しますか？"})if(!KrkrDrawnLabels("KiriKiri1",label)||!KrkrDrawnLabels("KiriKiri2",label)||KrkrDrawnLabels("KiriKiri4",label))return false;if(KrkrDrawnLabels("KiriKiri1","　十月もなかばを過ぎたばかりだというのに、")||KrkrDrawnLabels("KiriKiri1","「データを上書きしてもいいですか？」")||KrkrDrawnLabels("KiriKiri1","いいですか？"))return false;KrkrKagStatus("wait kag");return AutoSkipped(KrkrDrawText);/* a KAG game stays a KAG game */
  }finally{KrkrWaitKagAt=keep;KrkrKagSeen=seen;}}
  /* 2026-12-25 (KiriKiri 2.2x, the game started a second time: the hooks were in before the title, and the button hints it lays out there,
     「コンフィグを開くコンフィグを開くメッセージウィンドウを隠す…」, then its list of names, came through a stream that sees every text the engine
     rasterises. The hints were chosen as the first dialogue line, stood over the menu, and the story's own stream was no longer chosen:
     its first line came 2 s late). Such a stream is chosen by a text with a sentence's marks only; a game without KAG, whose lines have no
     other way in, after KrkrNoKag as before */
- static bool KrkrDrawnLabels(string name,string text){return KrkrRank(name)>0&&!KrkrNoKag()&&EmbedTextPolicy.Unmarked(text);}
+ static bool KrkrDrawnLabels(string name,string text){return KrkrRank(name)>0&&!KrkrNoKag()&&(EmbedTextPolicy.Unmarked(text)||EmbedTextPolicy.ConfirmBox(text));}
  static bool AutoSkipped(string name){if(String.Equals(name,KrkrDrawText,StringComparison.Ordinal)&&KrkrNoKag())return false;return System.Text.RegularExpressions.Regex.IsMatch(name??"",AutoSkip,System.Text.RegularExpressions.RegexOptions.IgnoreCase);}
  /* 2026-11-26 source no-draw (MeguLitHook MeguLitDrawSkip.h; オルフレール: the original stayed on screen because the stream read
     cannot write back, the GPU hide layer missed the per-character glyphs and the GDI hide never applies to KiriKiri's own glyphs).
