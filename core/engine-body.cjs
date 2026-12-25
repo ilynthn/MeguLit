@@ -60,8 +60,13 @@ function typing(h,m){
  t.cells.push(...m.cells);
  const em=fontOf(h,t.cells)||knownEm(s,t.cells);/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
  const row={type:'hookCharRects',engine:m.engine,...(em?{em}:{}),line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')};
- t.line=row.line;h.lineOnPage?.(row);h.emit(row);returned(h,row.text,true);
+ t.line=row.line;h.lineOnPage?.(row);h.emit(row);if(first(h,s)&&!t.lets){t.lets=setTimeout(()=>{if(h.engineBody===s&&s.typing===t&&!t.gone&&first(h,s))h.layoutHold(false);},PAINTED_MS);t.lets.unref?.();}returned(h,row.text,true);
 }
+/* the first message these two layers leave out: it is on nobody's screen while the reader still stands aside for the line before, which the game drew
+   (3days（三天）: two seconds without a sentence, until its text had come whole). Its characters are on the reader's page by now, and the page is all
+   the reader shows until the text is there */
+const PAINTED_MS=50;/* the page is painted with the next frame, and the line before would flash up until then */
+const first=(h,s)=>['keptglyphs','gdi'].includes(h.profile?.engine)&&!s.message&&h.state?.hookGameDraws===true&&!h.layoutFor?.();
 /* 2026-12-25 (Dark Blue: found while a line was on the screen, and that line's text came a moment later: the reader drew it in its default box over the
    game's own): the two layers that know no engine take over from the next line on, and report each character they leave out. Until the first report
    of this process nothing is left out, so the line is the game's and the reader does not draw it (HookNative.lineOnPage lets it back in) */
