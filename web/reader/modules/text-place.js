@@ -1675,7 +1675,7 @@
   function apply() {
     frame = 0;
     appliedOffset = null;
-    if (next?.lines.length && readNow(next)) turn();
+    if (next?.lines.length && readNow(next) && opened(next)) turn();
     if (waits.size) flushWaits();
     drawExtras();
     if (document.body.classList.contains('megulit-typing')) return;
@@ -2009,9 +2009,19 @@
   const turn = () => { const m = next; unhold(turning); turning = null; next = null; if (m) pagePlaced(m); };
   /* page.newestWaits: a page of one new row shows nothing before its sentence is here */
   const unread = m => profileOn('page.newestWaits') && m.lines.length === 1 && !page.lines.some(l => l.id === m.lines[0].id) && !readNow(m);
+  /* 2026-12-25 (RealLive, cloud run: the last sentence stood after its speaker's name, the next one began left of it): the window is painted only inside its
+     shape, and the first character came where that was not open yet: half of it for 0.1 s. The page that is there stays until the window is open for the next. */
+  let roomFor = null;
+  function opened(m) {
+    const had = new Set(page?.lines.map(l => l.id)), rects = m.lines.filter(l => !had.has(l?.id) && Array.isArray(l?.rects)).flatMap(l => l.rects).map(mapper(Array.isArray(m.client) ? m.client : [innerWidth, innerHeight])).filter(Boolean);
+    if (!rects.length || !window.__megulitRegion?.open) return true;
+    const x = Math.min(...rects.map(r => r[0])), y = Math.min(...rects.map(r => r[1])), em = Math.max(...rects.map(r => r[3])) * .2;
+    const asked = roomFor === m; roomFor = m;
+    return window.__megulitRegion.open({ x: x - em, y: y - em, w: Math.max(...rects.map(r => r[0] + r[2])) - x + em * 2, h: Math.max(...rects.map(r => r[1] + r[3])) - y + em * 2 }, asked ? null : () => { if (next === m && !unread(m)) turn(); });
+  }
   function readNow(m) { const row = flatRow(m.lines.at(-1)?.text), reader = readerLine(); return !!row && !!reader && (row.includes(reader) || reader.includes(row)); }
   b.textPlacePage = m => {
-    if (page?.lines.length && page.awake && page.armed && m?.awake === true && m.armed === true && m.elsewhere !== true && Array.isArray(m.lines) && (!m.lines.length || unread(m))) {
+    if (page?.lines.length && page.awake && page.armed && m?.awake === true && m.armed === true && m.elsewhere !== true && Array.isArray(m.lines) && (!m.lines.length || !opened(m) || unread(m))) {
       if (!m.lines.length && !next) { turnStarts(page.lines.map(l => l.text).join('')); turning = hold(turn); }
       else if (m.lines.length && !next?.lines.length) { unhold(turning); turning = { timer: setTimeout(turn, TURN_MS) }; }
       next = m; return;
