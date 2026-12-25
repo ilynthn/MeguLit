@@ -201,7 +201,7 @@ function krkrControlText(cfg){
  for(const m of cfg.yuzuMethods||[])lines.push('#yuzumethod '+m);
  /* AliceSoft System4 alone reads these (AliceDraw.h) */
  if(cfg.aliceText===true)for(const l of cfg.aliceCalls||[])lines.push(l);
- /* only the layer a line names reads it (EngineLearned.h) */
+ /* the layers that keep what they worked out read these (EngineLearned.h) */
  for(const l of cfg.learned||[])lines.push(l);
  return lines.join('\r\n')+'\r\n';
 }

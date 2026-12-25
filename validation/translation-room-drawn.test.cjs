@@ -100,6 +100,39 @@ test('S24: the name over a spoken line is told, whatever stood over the narratio
  named=false;assert.deepEqual(await say(3,'部屋は静かになった。'),[]);p.stop();
 });
 
+/* 2026-12-25, an AliceSoft game: the box is glass over a scene, its border glows over ten rows and what is under the box is as light as the border */
+const GLASS=([width,height],edge,rule=0)=>{
+ const data=Buffer.alloc(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  let v=y>=edge?250:y>edge-10?150+(y-edge+10)*10:150;
+  if(y<edge-12&&(x>>4)+(y>>4)&1&&(x%16<3||y%16<3))v=100;/* a pavement seen through it */
+  if(rule&&(y===rule||y===rule+1))v=230;
+  data.fill(v,(y*width+x)*4,(y*width+x)*4+4);}
+ return {width,height,data};
+};
+test('S49: the glowing border of a glass box is where the box ends; a line ruled on the box is not',()=>{
+ const rows=[[215,492,500,24],[215,520,400,24]];
+ const {around}=require('../core/drawn-text.cjs');
+ const glow=around(GLASS([800,600],578),rows).frame;assert.ok(glow>=568&&glow<=578,'the border '+glow);
+ const ruled=around(GLASS([800,640],612,560),rows).frame;assert.ok(ruled>=600&&ruled<=612,'the border under the ruled line '+ruled);
+});
+test('S49: a line that fills the box has the edge a shorter one told',async()=>{
+ const sent=[],p=new OverlayPlacement({send:m=>sent.push(m),picture:async()=>GLASS([800,600],578)});p.profile=structuredClone(Profiles.profileFor({engine:'system4'}));
+ p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:800,clientHeight:600}});
+ const say=(line,n)=>p.hook({type:'hookCharRects',engine:'system4',line,hidden:true,sw:800,sh:600,text:JP.repeat(4).slice(0,n*20),rects:Array.from({length:n*20},(_,i)=>[215+i%20*24,492+Math.floor(i/20)*28,24,24])});
+ say(1,2);await wait(400);say(2,3);await wait(400);p.on=false;clearTimeout(p.doneTimer);
+ const told=sent.filter(m=>m.type==='textPlaceDrawn'&&m.rects).map(m=>m.frame);
+ assert.equal(told.length,2,JSON.stringify(told));assert.ok(told[0]>=568&&told[0]<=578);assert.ok(told[1]>572&&told[1]<=578,'the same edge, under the last row '+told[1]);
+});
+
+test('S31: the scene seen through the box takes no room under the line',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async t=>{
+ const s={engine:'fvp',client:[1024,640],cell:[26,30],text:[[200,510,25,26],[200,547,25,26]],zh:TWO,line:616,writes:[{box:[0,578,238,48],seen:true}]};
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{const {m}=await shown(browser,s),at=JSON.stringify({...m,columns:undefined});t.diagnostic(at);
+  assert.ok(m.rows>=1&&m.seen.every(q=>q[1]>=577-2&&q[3]<=616+1),'a whole row under the line, in the box '+at);
+ }finally{await browser.close();}
+});
+
 /* the reader's page with the line and its translation on it, and where the translation's rows stand */
 async function shown(browser,s,shrink=true){
   const {text,sent,profile}=await kernel(s),[SW,SH]=s.client;
@@ -221,7 +254,9 @@ test('the look round the line asks for a picture of its own',()=>{
  raw.call(self,undefined,true);raw.call(self);
  assert.equal(sent[0].around,true);assert.ok(!('around' in sent[1]),'the locator keeps its own');
  const bridge=fs.readFileSync(path.join(root,'native/GalWindowBridge.cs'),'utf8');
- assert.match(bridge,/around\?CaptureSchedule\.Use\.Around:CaptureSchedule\.Use\.Glyph,\(\)=>around\?GameCapture\.ScheduledPicture/);
+ assert.match(bridge,/around\?CaptureSchedule\.Use\.Around:CaptureSchedule\.Use\.Glyph,\(\)=>around\?GameCapture\.ScheduledPicture/); /* and the picture printed for it is the client area: with the caption in it the edge of the note stood 31 px too low (a Unity game) */
+ const capture=fs.readFileSync(path.join(root,'native/GameCapture.cs'),'utf8');
+ assert.match(capture,/bool ScheduledPicture\(IntPtr hwnd,Bitmap image\)\{\s*(?:\/\*[\s\S]*?\*\/\s*)?if\(Into\(hwnd,image,3,false\)/);
 });
 
 /* 2026-12-25 (S28 live, AdvHD): 48 characters came in three pieces, the first of one row; the picture asked for that row was taken with the second one in it */

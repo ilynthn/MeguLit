@@ -5,6 +5,7 @@ const { continues } = require('./sentence-pieces.cjs');
    shows only its first sentence until the next click). The engine reports what its message layer drew up to each click wait, so that is
    the line on screen. A stream row is shown at once, as before, until the game is seen to stop inside one; from then on the rows wait
    for the engine and only the drawn piece is delivered. A row the engine never begins to draw is delivered by itself after a moment. */
+const Learned = require('./engine-learned.cjs');
 const QUIET_MS = 1500;
 const flat = v => String(v || '').replace(/[\s　]/gu, '');
 /* a game that draws its shadow first hands every character over twice */
@@ -27,6 +28,8 @@ class DrawnPieces {
     const h = this.h, pid = h.gamePid?.();
     if (pid !== this.pid) { this.reset(); this.pid = pid; }
     this.row = flat(text);
+    /* seen in an earlier start of this exe: the first row waits too, or the whole row stands there until the next click */
+    if (!this.split && Learned.kept(h, 'pieces')) this.split = true;
     /* inside an open quotation the row may be its next piece: the engine says so when it has drawn it, and the reader is not sent the piece alone first */
     if (!this.split && !(this.page && open(this.page) && continues(text))) return false;
     clearTimeout(this.timer);
@@ -51,8 +54,15 @@ class DrawnPieces {
        finished that sentence while the row waited, and 1.5 s later the rest of the row took its place. The row holds what the engine
        has said since: answered, the engine says the rest as it draws it */
     if (this.endedAt >= held.at && this.said && within(this.said, flat(held.text))) return;
+    /* the same with the two messages the other way round: a short sentence was drawn before the row reached here */
+    if (held.at - this.endedAt < QUIET_MS && this.said && flat(held.text).startsWith(this.said)) return;
     this.h.trace?.('drawn pieces: nothing drawn for the stream row, delivered as it is');
     this.h.emitSource(held.text, held.origin, '', 0, held.authority);
+  }
+  found(what) {
+    if (this.split) return;
+    this.split = true; this.h.trace?.('drawn pieces: ' + what);
+    if (!Learned.kept(this.h, 'pieces')) Learned.keep(this.h, 'pieces', 'v=1 split=1');
   }
   begin() { this.beganAt = this.h.now(); }
   /* the engine finished a sentence. same: its layer was not cleared since the one before. true = this module answered for it.
@@ -72,16 +82,16 @@ class DrawnPieces {
     if (!key) return false;
     const last = flat(h.lastSource), heard = h.lastSourceAt >= this.beganAt - 300;
     if (this.row.length > key.length && this.row.startsWith(key)) {
-      if (!this.split) { this.split = true; h.trace?.('drawn pieces: the game stops inside a stream row'); }
+      this.found('the game stops inside a stream row');
       this.row = this.row.slice(key.length);
     } else if (this.row === key) this.row = '';
     else if (this.row && key.length > this.row.length && key.includes(this.row)) {
       /* the stream hands over the sentence as it is typed, a few characters at a time */
-      if (!this.split) { this.split = true; h.trace?.('drawn pieces: the stream breaks the sentence up'); }
+      this.found('the stream breaks the sentence up');
       this.row = '';
     } else if (key.length > 1 && this.row.length > key.length && this.row.includes(key)) {
       /* the row carries what is no part of the sentence: a ruby reading, the speaker's name */
-      if (!this.split) { this.split = true; h.trace?.('drawn pieces: the stream row holds more than the sentence'); }
+      this.found('the stream row holds more than the sentence');
       this.row = '';
     }
     else if (!this.split) return false;

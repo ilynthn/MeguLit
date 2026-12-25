@@ -29,7 +29,10 @@ internal sealed class CaptureSchedule : IDisposable {
   Layout,
   /* 2026-12-25 what the game has written round its line (core/overlay-placement.cjs lookAround): its own pictures. It shared Glyph's, one a page and
      none for 30 s after three failures, and a game with a place for every character had no name and no menu told for its two-row lines */
-  Around }
+  Around,
+  /* 2026-12-25 the scene probe's pictures while options are up, only in a game whose own pages it looks for (page.coveredByPage): the backlog
+     opened at a choice was not looked at, and options and line stood on it */
+  Over }
  internal sealed class FrameGroup {
   internal readonly int Epoch;
   internal int Remaining;
@@ -63,12 +66,12 @@ internal sealed class CaptureSchedule : IDisposable {
   returnFrames=null;
   // The owner resets cooldowns for a new binding. Epoch zero means unbound.
   for(int i=0;i<32;i++){state.Write(Header+i*Slot,0);state.Write(Header+i*Slot+4,0);state.Write(Header+i*Slot+8,0L);}
-  state.Write(4,0);state.Write(8,false);state.Write(12,false);state.Write(16,0L);state.Write(24,false);state.Write(0,Math.Abs(Epoch)+1);
+  state.Write(4,0);state.Write(8,false);state.Write(12,false);state.Write(16,0L);state.Write(24,false);state.Write(25,false);state.Write(0,Math.Abs(Epoch)+1);
  }
  public void Next(){int epoch=Epoch;if(epoch>0)state.Write(0,epoch+1);}
  /* mode 5 (2026-12-07, 素晴らしき日々 ～不連続存在～ opening quotes): a picture scene of a game whose pictures carry text while the dialogue
     box is away (profile source.ocrScenePages); mode 4 is the same scene for a game with named picture templates (draw.artPages) */
- public void Activity(bool paused,bool skip=false,bool hiddenBox=false,bool pictureScene=false,bool readScene=false,bool lineStands=false){state.Write(4,skip?(lineStands?6:2):readScene?5:pictureScene?4:paused?(hiddenBox?3:1):0);Next();}
+ public void Activity(bool paused,bool skip=false,bool hiddenBox=false,bool pictureScene=false,bool readScene=false,bool lineStands=false,bool looks=false){state.Write(25,looks);state.Write(4,skip?(lineStands?6:2):readScene?5:pictureScene?4:paused?(hiddenBox?3:1):0);Next();}
  public bool ChoicesVisible{get{return state.ReadBoolean(24);}}
  public void ChoicePanel(bool visible){state.Write(24,visible);}
  public void Recovery(bool allowed){state.Write(8,allowed);}
@@ -83,6 +86,9 @@ internal sealed class CaptureSchedule : IDisposable {
   // still takes one frame for the group and user-initiated reads stay available.
   if(ChoicesVisible&&(use==Use.Verify||use==Use.Scene||use==Use.Art||use==Use.Dialog||use==Use.Marker))return true;
   int mode=state.ReadInt32(4);
+  // The scene is away and options may be what came (core/gal-native.cjs looks).
+  if(use==Use.Choices&&state.ReadBoolean(25))return false;
+  if(use==Use.Over)return mode!=0;
   if(mode==2||mode==6&&use!=Use.BoxReturn)return true;
   /* 2026-12-18 live test (euphoria, cover mode off: the player hid the box with a right click and showed it again): the
      probe's hide paused every capture, its own with them, so the line came back only with the next line. Never while skipping. */
@@ -115,22 +121,26 @@ internal sealed class CaptureSchedule : IDisposable {
   }
   return Run(Use.Sentence,capture,group:group,current:()=>state.ReadInt32(4)==3&&!ChoicesVisible);
  }
- public bool Run(Use use,Func<bool> capture,bool recovery=false,Func<bool> current=null,FrameGroup group=null,bool retryCurrent=false) {
+ // brief: the capture only takes a picture and reads nothing. A worker below normal priority then runs at the window loop's while it holds the
+ // lock: with every core busy one picture that takes 25 ms kept it for 7 s (2026-12-25), and everybody else's pictures waited.
+ public bool Run(Use use,Func<bool> capture,bool recovery=false,Func<bool> current=null,FrameGroup group=null,bool retryCurrent=false,bool brief=false) {
   int epoch=Epoch,delay;
   do {
-   if(TryFrame(epoch,use,capture,recovery,current,group,out delay))return true;
+   if(TryFrame(epoch,use,capture,recovery,current,group,brief,out delay))return true;
    if(!retryCurrent||delay<=0)return false;
    // A newer page can use the worker immediately, even during the 30-second cooldown.
    while(delay>0&&epoch==Epoch&&current()){int slice=Math.Min(delay,100);Thread.Sleep(slice);delay-=slice;}
   }while(epoch==Epoch&&current());
   return false;
  }
- bool TryFrame(int epoch,Use use,Func<bool> capture,bool recovery,Func<bool> current,FrameGroup group,out int retryAfter){
+ bool TryFrame(int epoch,Use use,Func<bool> capture,bool recovery,Func<bool> current,FrameGroup group,bool brief,out int retryAfter){
   retryAfter=0;
   if(epoch<=0||Blocked(use,recovery))return false;
   var key=Tuple.Create(use,epoch);
   lock(pending)if(!pending.Add(key))return false;
+  var thread=Thread.CurrentThread;var own=thread.Priority;
   try {
+   if(brief&&own<ThreadPriority.Normal)thread.Priority=ThreadPriority.Normal;
    try{turn.WaitOne();}catch(AbandonedMutexException){} // Ownership transfers when the old helper exits.
    try{
     long at=now();int slot=Header+(int)use*Slot;
@@ -160,7 +170,7 @@ internal sealed class CaptureSchedule : IDisposable {
      }
     }
    }finally{turn.ReleaseMutex();}
-  }finally{lock(pending)pending.Remove(key);}
+  }finally{if(thread.Priority!=own)thread.Priority=own;lock(pending)pending.Remove(key);}
  }
  public void Dispose(){state.Dispose();map.Dispose();turn.Dispose();}
 }

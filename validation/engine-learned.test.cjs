@@ -113,3 +113,14 @@ test('自己挑的字体不动；有种子、没归到这一层的游戏不存�
  const Learned=require('../core/engine-learned.cjs'),{h}=await start(t,root,{input:{officialGame:{source:{scriptReading:true}}}});
  assert.equal(Learned.keepFont(h,PROBE),false);auto.learnedStore(root,KEY,'font','v=1 src=gdi size=20 weight=400 face=6162');assert.equal(Learned.font(h),null);
 });
+/* Light.vn：正文是哪个文字框要看它逐字打字才知道，第一句一次整句画出来时认不出。上次记住正文从哪里开始，这次第一句的第一个字就认得 */
+test('Light.vn 学到的正文位置存下来，下次启动写进控制文件；有差分的作品不存',async t=>{
+ const root=folder(t),L='v=1 at=139.0,600.0,167.0,628.0 em=30.0 canvas=1280,720',pack={type:'hookEnginePackage',engine:'lightvn'};
+ const one=await start(t,root);await one.says(pack);assert.equal(one.h.profile.engine,'lightvn');assert.doesNotMatch(one.control(),/#learned|glyphs=1/);await one.says(from('lightvn',L));
+ assert.equal(auto.learnedLoad(root,KEY,'lightvn'),L);
+ const two=await start(t,root);assert.doesNotMatch(two.control(),/#learned lightvn/,'引擎还没认出来');
+ await two.says(pack);assert.match(two.control().split('\r\n')[0],/ body=1( |$)/);assert.equal(two.control().trimEnd().split('\r\n').at(-1),'#learned lightvn '+L);
+ const seeded=await start(t,root,{input:{officialGame:{source:{scriptReading:true}}}});await seeded.says(pack);
+ assert.doesNotMatch(seeded.control(),/#learned/);
+ assert.match(fs.readFileSync(path.join(__dirname,'../native/HookBridge.cs'),'utf8'),/engine=\(gdi\|keptglyphs\|lightvn\|bgi\|qlie\) learned /);
+});

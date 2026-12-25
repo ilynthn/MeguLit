@@ -185,7 +185,7 @@ class Reader{
   /* E322: every whole-layer hide or show is logged with its cause (user: the layer faded out by itself in several games). */if(message.type==='dialogScene'||message.type==='dialogSceneKept')this.logVisibility({type:message.type,visible:message.visible,reason:message.reason});
   if(message.type==='dialogScene'){
    /* E578: the game hid or showed its text window (box band only): followed with immersion off too */
-   if(message.box===true)this.immersion.window(message.visible,'window '+(message.reason||''));
+   if(message.box===true)this.immersion.window(message.visible,'window '+(message.reason||''),message.page===true);
    else this.immersion.scene(message.visible,'scene '+(message.reason||''),this.gal?.recoverHiddenScene===true);
   }
   if(message.type==='dialogAuto')this.immersion.autoBox(message.visible);

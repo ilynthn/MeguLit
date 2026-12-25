@@ -31,8 +31,9 @@ function later(h,line){
  if(line)h.choiceLookId=(h.choiceLookId||0)+1;/* what is still being read is about the page before */
  h.choiceLookTimer=setTimeout(()=>look(h,line),line?LINE:INPUT);h.choiceLookTimer.unref?.();
 }
-/* no line yet in this game: a title screen or a save list is as likely as options */
-const unread=h=>!h.engineBody?.begins;
+/* no line yet in this game: a title screen or a save list is as likely as options,
+   nor once the scene the line stood in is gone: it may be the title screen the player went back to */
+const unread=h=>!h.engineBody?.begins||h.lineAway===true;
 const MENU=/^(はじめから|始めから|最初から|つづきから|続きから|ゲーム(開始|終了|を(始|終).*)|スタート|ロード|セーブ|コンフィグ|設定|環境設定|システム設定|オプション|ギャラリー|CG鑑賞|音楽鑑賞|回想(モード|シーン)?|シーン(回想|鑑賞)|(おまけ|エクストラ|アルバム|ミュージック)|終了(する)?|タイトル(へ|に戻る)?|クイック(セーブ|ロード)|戻る)$/;
 /* how many letters differ (put in, left out, another one) */
 function apart(a,b){
