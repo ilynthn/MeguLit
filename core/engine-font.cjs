@@ -15,13 +15,14 @@ function familyClass(name){const n=flat(name);if(!n)return '';
    reader stood beside it in a thin serif (2026-12-25, three games of a cloud run). A face that says neither has its Japanese from a gothic. */
 /* E503 family: an engine that ships only a glyph atlas (MAGES FONT.PNG) names no face, only mincho / gothic from its strokes */
 /* drawn: the family of the letters on the game's picture (core/glyph-look.cjs). A game that brings a font this PC does not have, and loads it for
-   itself alone, writes in that one whatever Windows puts in its place elsewhere */
+   itself alone, writes in that one whatever Windows puts in its place elsewhere. The reader's own serif face has every weight, the system's may be
+   missing too (2026-12-25, S60: a bold serif stood beside a thin one) */
 function pick({face,prerendered,fonts,family,given,drawn}={}){
  face=String(face||'').trim().slice(0,64);if(!face&&(family==='mincho'||family==='gothic'))return {key:family==='mincho'?'originalMincho':'originalGothic',face:family,reason:'atlas '+family};if(!face||/["\<>;{}]/.test(face))return null;
  const want=familyClass(String(prerendered||'').replace(/\.[a-z0-9]+$/i,'')),have=familyClass(face);
  if(want&&have&&want!==have)return {key:want==='mincho'?'originalMincho':'originalGothic',face,reason:'prerendered '+prerendered};
  const hit=(fonts||[]).find(f=>f&&f.lang!=='zh'&&[f.family,...(Array.isArray(f.names)?f.names:[])].some(n=>flat(n)===flat(face)));
- if(!hit&&given&&drawn==='mincho'&&familyClass(given)!=='mincho')return {key:'originalMincho',face,reason:'the game writes thin level strokes, this PC gives '+given};
+ if(!hit&&given&&drawn==='mincho'&&familyClass(given)!=='mincho')return {key:'notoSerifJP',face,reason:'the game writes thin level strokes, this PC gives '+given};
  if(!hit&&given&&!/["\\<>;{}]/.test(given))return {key:'engine:'+(familyClass(given)?given:'ＭＳ ゴシック'),face,reason:'this PC gives '+given};
  return {key:hit?'game:'+hit.id:'engine:'+face,face,reason:hit?'bundled':'face'};}
 /* Which report wins for a game: an engine's own report (KiriKiri lineLayer) over the font probe (GDI/GDI+/DirectWrite draw

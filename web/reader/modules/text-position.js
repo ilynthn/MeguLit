@@ -141,6 +141,8 @@
   return fonts.status!=='loading';}
  /* letters set narrower than their font (text-place.js, the cells' width over the font size): so are their upright strokes */
  let squeezed=1;b.letterSqueeze=by=>{if(!(by>0)||Math.abs(by-squeezed)<.04)return;squeezed=by;if(weighed)weigh(...weighed);};
+ /* another font (gal.js): its strokes are others at the same weight */
+ b.letterFont=()=>{if(weighed)weigh(...weighed);};
  function weigh(stem,color){weighed=stem>0?[stem,color]:null;const weight=weighed&&b.lineWeight(stem,color)||0,root=document.documentElement.style;
   document.body.classList.toggle('megulit-line-weight',!!weight);if(weight)root.setProperty('--megulit-gal-line-weight',String(weight));else root.removeProperty('--megulit-gal-line-weight');}
  /* the plain and the bold face first: a font that has no others draws the weights between as one of the two */

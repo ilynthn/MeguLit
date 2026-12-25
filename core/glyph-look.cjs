@@ -14,6 +14,10 @@
    on an earlier line of the page, once a game (page.lineColors), and goes to the reader as one share for all of them. What the engine reports while the text is let through waits and is taken in order afterwards. */
 const Profiles = require('./profiles/index.cjs');
 const {toClient} = require('./text-paths.cjs');
+/* The first sentence of a game nobody has looked at is looked at as soon as it stands, before the reader's letters are up: they come in the
+   right font and as thick as the game's, not thin and then thicker (2026-12-25, S51 and S60). It can still have been fading in, so the usual
+   look follows, and the first one is kept for this start alone. A same answer changes nothing */
+const FIRST_MS = 200, ALIKE = .012;
 const STANDS_MS = 900, REHIDE_MS = 260, OVER_MS = 60, ANSWER_MS = 3000, TRIES = 3, MOST = 6, LETTERS = 5, FEW = 2;
 /* a colour the line's record names and the one on the picture are the same one up to here (rgb, summed): letters are smoothed. A game that
    lays a run of colours or a shade over the named one is farther off, and its lines take what the picture shows */
@@ -66,11 +70,13 @@ function height(text, inks, cells) {
   const mean = k => use.reduce((n, o) => n + o[k], 0) / use.length / tall;
   return use.length < HEIGHTS ? null : {by: mean('h'), of: use.map(o => o.ch).join(''), ...(mean('w') > 0 ? {wide: mean('w')} : {})};
 }
-/* the family of the game's letters: level strokes much thinner than the upright ones are a serif face's. '' = not known */
-const SERIF = .7;
+/* the family of the game's letters: level strokes much thinner than the upright ones are a serif face's. '' = not known. A game has one: the line
+   that shows it best settles it, so it does not change with the colours of the next lines (2026-12-25, a bold serif face measured .62 to .79 in
+   six colours went to a gothic and back; gothic ones measure .84 and more) */
+const SERIF = .78;
 function face(h) {
-  if (!wanted(h)) return ''; const looks = Object.entries(state(h).looks).filter(([k, l]) => k !== EARLIER && !l.few && l.stem > 0 && l.level > 0).map(([, l]) => l.level / l.stem).sort((a, b) => a - b);
-  return !looks.length ? '' : looks[looks.length >> 1] < SERIF ? 'mincho' : 'gothic';
+  if (!wanted(h)) return ''; const looks = Object.entries(state(h).looks).filter(([k, l]) => k !== EARLIER && !l.few && l.stem > 0 && l.level > 0).map(([, l]) => l.level / l.stem);
+  return !looks.length ? '' : Math.min(...looks) < SERIF ? 'mincho' : 'gothic';
 }
 /* what the two pictures can say wrongly: something else of the scene changed between them, or the letters were still on their way in. Strokes
    no letter has, an outline or a shadow as wide as a stroke, a fill that is nowhere near the colour the engine names, or no outline where
@@ -128,24 +134,26 @@ function seen(h, rec) {
   const s = state(h); if (s.busy) return;
   clearTimeout(s.timer); s.last = rec.hidden === true && !rec.typing && (!rec.look || NAMED.test(rec.look)) ? rec : null;
   if (!s.last || s.tries >= TRIES) return;
-  const look = s.looks[keyOf(rec.color)], known = look && !look.few && !look.dark || Object.keys(s.looks).length >= MOST;
+  const look = s.looks[keyOf(rec.color)], known = look && !look.few && !look.dark && !look.early || Object.keys(s.looks).length >= MOST;
   if (known ? s.looks[EARLIER] || !h.earlierRow : !readable(rec.text) && !rough(s, rec)) return;
-  s.timer = setTimeout(() => begin(h, s, rec, !!known), h.lookStandsMs ?? STANDS_MS); s.timer.unref?.();
+  const first = !known && !s.early && h.lookFirstMs !== 0 && readable(rec.text) && !Object.keys(s.looks).some(k => k !== EARLIER);
+  s.timer = setTimeout(() => { begin(h, s, rec, !!known, first); if (first && !s.busy && s.last === rec) { s.early = true; seen(h, rec); } }, first ? h.lookFirstMs ?? FIRST_MS : h.lookStandsMs ?? STANDS_MS); s.timer.unref?.();
 }
 const free = h => h.enabled === true && !h.preflight && !h.calibrating && !h.skipKey && !h.streamProbe && h.preferences?.hookHide !== false && h.preferences?.coverFrame !== true && h.ownTextFn?.() === true;
 function ask(h, s, phase) {
   const {busy} = s; clearTimeout(busy.timer); busy.phase = phase; busy.timer = setTimeout(() => finish(h, s), ANSWER_MS); busy.timer.unref?.();
   h.lookRead({id: busy.id, phase, cells: busy.cells, told: busy.told});
 }
-function begin(h, s, rec, past = false) {
+function begin(h, s, rec, past = false, first = false) {
   const client = h.layoutClient?.(); if (h.glyphLook !== s || s.last !== rec || s.busy || !client || !free(h)) return;
   if (past) {
     const row = h.earlierRow(); if (!row || !readable(row.text) || !rgb(row.color)) return;
     s.busy = {id: String(s.serial = (s.serial || 0) + 1), rec, past: row.color, cells: row.rects.map(r => r.map(Math.round).join(',')).join(';'), told: -1, scale: 1};
     ask(h, s, 'without'); return;
   }
+  if (first) s.early = true;
   const cells = toClient(rec, client[0], client[1]).map(r => r.map(Math.round)), told = rgb(rec.color);
-  s.busy = {id: String(s.serial = (s.serial || 0) + 1), rec, cells: cells.map(r => r.join(',')).join(';'), told: told ? parseInt(hex(told), 16) : -1, scale: cells[0][3] / (rec.rects[0][3] || 1)};
+  s.busy = {id: String(s.serial = (s.serial || 0) + 1), rec, first, cells: cells.map(r => r.join(',')).join(';'), told: told ? parseInt(hex(told), 16) : -1, scale: cells[0][3] / (rec.rects[0][3] || 1)};
   ask(h, s, 'without');
 }
 /* the bridge's answer (gal-native.cjs) */
@@ -165,10 +173,12 @@ function answer(h, m) {
   const read = m.ok ? decide(m.look, busy.rec.em > 0 ? busy.rec.em * busy.scale : m.look?.em) : null, look = read && sound(read, busy.rec.color, s.looks) ? read : null;
   h.trace?.('look: ' + (read ? (look ? '' : 'not the letters: ') + JSON.stringify(read) + ' for ' + keyOf(busy.rec.color) : 'nothing (' + (m.reason || 'unread') + ')'));
   const tall = look && height(busy.rec.text, m.look.inks, busy.cells.split(';').map(c => c.split(',').map(Number))); if (tall) look.tall = tall;
-  if (look) keep(h, s, keyOf(busy.rec.color), readable(busy.rec.text) ? look : {...look, few: true});
+  const before = s.looks[keyOf(busy.rec.color)];
+  if (look) keep(h, s, keyOf(busy.rec.color), before?.early && alike(before, look) ? {...before, early: undefined} : busy.first ? {...look, early: true} : readable(busy.rec.text) ? look : {...look, few: true});
   finish(h, s, !!look);
 }
-function keep(h, s, key, look) { s.looks = {...s.looks, [key]: look}; if (look.few) return; try { h.lookStorage?.save?.(s.looks); } catch {} h.lookKept?.(); }
+const alike = (a, b) => far(rgb(a.fill), rgb(b.fill)) <= SAME && !a.edge === !b.edge && Math.abs(a.stem - b.stem) < ALIKE && Math.abs(a.line - b.line) < ALIKE && !a.run === !b.run;
+function keep(h, s, key, look) { if (look.early === undefined) delete look.early; s.looks = {...s.looks, [key]: look}; if (look.few) return; if (!look.early) try { h.lookStorage?.save?.(s.looks); } catch {} h.lookKept?.(); }
 /* the reader's letters stand aside while the game's own stand there: both at once, one a little bolder than the other or a pixel beside it, is
    a line that swells for a moment (the frames of a cloud run, 2026-12-25). Readings and translation stay */
 function aside(h, on) { if ((h.lookIsAside === true) === on) return; h.lookIsAside = on; h.lookAside?.(on); }
@@ -179,7 +189,7 @@ function through(h, s, on) {
 }
 function finish(h, s, found = false, quiet = false) {
   const {busy} = s; if (!busy || busy.phase === 'end') return;
-  clearTimeout(busy.timer); if (!found && !quiet) s.tries++;
+  clearTimeout(busy.timer); if (!found && !quiet && !busy.first) s.tries++;
   busy.phase = 'end'; h.lookRead?.({id: busy.id, phase: 'end', cells: '', told: -1});
   /* the reader's letters become the game's while they are still aside; then they come back as the game's go: the player sees one change, and
      the two do not stand on each other meanwhile */
@@ -191,9 +201,10 @@ function finish(h, s, found = false, quiet = false) {
 }
 /* what the engine said meanwhile, in its order */
 function release(h, s, rec) {
-  clearTimeout(s.busy?.timer); s.busy = null; const queue = s.queue; s.queue = [];
+  const first = s.busy?.first && s.busy.rec; clearTimeout(s.busy?.timer); s.busy = null; const queue = s.queue; s.queue = [];
   for (const message of queue) try { h.replay?.(message); } catch {}
   if (rec && s.last === rec) h.lookLearned?.(rec);
+  if (first && s.last === first && !s.busy) seen(h, first);
 }
 /* a report of the engine while its text is let through: kept (true) */
 function hold(h, m) {

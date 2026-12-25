@@ -80,8 +80,11 @@ test('字的高矮：量的是游戏画出来的字，不是引擎报的字号�
  assert.deepEqual(L.height('先輩起今日雨',inks(6),cells(6)),{by:.9,of:'先輩起今日雨',wide:20/30});assert.equal(L.height('ーー一つ',inks(4),cells(4)),null,'flat letters say nothing');assert.equal(L.height('先輩起今日雨',inks(5),cells(6)),null);
  const h=level=>({profile:UNSEEDED,glyphLook:{run:undefined,looks:{ffffff:{stem:.104,level}}}});
  assert.equal(L.face(h(.061)),'mincho');assert.equal(L.face(h(.098)),'gothic');assert.equal(L.face({profile:UNSEEDED}),'');
+ /* S60: one bold serif font in six colours; its family changed with every new colour */
+ const six=[.617,.722,.683,.746,.724],seen={};for(const [i,by] of six.entries()){seen['a0a0f'+i]={stem:.111,level:.111*by};assert.equal(L.face({profile:UNSEEDED,glyphLook:{run:undefined,looks:seen}}),'mincho','colour '+(i+1));}
+ assert.equal(L.face(h(.104*.84)),'gothic');
  const {pick}=require('../core/engine-font.cjs'),asked={face:'ＤＦ平成明朝体W7',given:'MS PGothic'};
- assert.equal(pick({...asked,drawn:'mincho'}).key,'originalMincho','the game loaded that font for itself');assert.equal(pick({...asked,drawn:'gothic'}).key,'engine:MS PGothic');assert.equal(pick(asked).key,'engine:MS PGothic');
+ assert.equal(pick({...asked,drawn:'mincho'}).key,'notoSerifJP','the game loaded that font for itself');assert.equal(pick({...asked,drawn:'gothic'}).key,'engine:MS PGothic');assert.equal(pick(asked).key,'engine:MS PGothic');
  const Auto=require('../core/auto-profile.cjs'),root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-look-')),key='d'.repeat(64),look={fill:'90dad9',edge:'020c07',line:.063,shadow:0,stem:.09,level:.08,run:['36cac7','e5e9ea'],tall:{by:.9,of:'先輩起今日雨',wide:1.1}};
  try{Auto.lookStore(root,key,{ffffff:look,a0a0f0:{...look,dark:true}});assert.deepEqual(Auto.lookLoad(root,key),{ffffff:look,a0a0f0:{...look,dark:true}},'the next start has all of it');}finally{fs.rmSync(root,{recursive:true,force:true});}
 });
@@ -136,7 +139,7 @@ const MEASURED={fill:[244,248,251],edge:[13,23,47],around:1,below:1.4,stemX:2.7,
 const later=ms=>new Promise(r=>setTimeout(r,ms));
 function rig(t,profile=UNSEEDED){
  const g=live(t,profile),h=g.hook,asked=[],text=[];h.enabled=true;h.ownTextFn=()=>true;h.preferences={...h.preferences,hookHide:true};h.windowState={bound:true,clientWidth:1280,clientHeight:720};
- h.lookAside=on=>text.push(on?'ours aside':'ours');h.lookStandsMs=20;h.lookRehideMs=10;h.lookOverMs=10;h.lookRead=m=>asked.push(m);h.syncSourceHide=()=>{};h.syncEngineHide=()=>text.push(h.lookThrough===true?'game':'hidden');
+ h.lookAside=on=>text.push(on?'ours aside':'ours');h.lookFirstMs=0;h.lookStandsMs=20;h.lookRehideMs=10;h.lookOverMs=10;h.lookRead=m=>asked.push(m);h.syncSourceHide=()=>{};h.syncEngineHide=()=>text.push(h.lookThrough===true?'game':'hidden');
  return {...g,asked,text,/* the line the reader was told to draw, with its look */line:()=>g.sent.filter(m=>m.type==='textPlace'&&m.text).at(-1)};
 }
 test('一句停稳后：先拍没有游戏字的一张，放出来拍第二张，马上再藏好，这一句就换成游戏的画法',async t=>{
@@ -152,6 +155,19 @@ test('一句停稳后：先拍没有游戏字的一张，放出来拍第二张�
  assert.equal(g.line().text,LINE);assert.equal(String(g.line().color).replace('#',''),'f4f8fb');assert.match(g.line().look,/^o:0\.038:0d172fff;h:0\.015:0\.015:0:0d172fff;w:0\.104$/);
  const next='窓の外はまだ暗かった';say(g,2,next);assert.equal(g.line().text,next);assert.match(g.line().look,/^o:0\.038/,'the next sentence has it from its first frame');
  await later(60);assert.equal(g.asked.length,3,'one look a colour: the game is not shown again');
+});
+/* S51 and S60: the first sentence of a game came up in a thin (or another) font and changed a second later, before the player's eyes */
+test('第一次见的游戏：第一句刚停稳就量，不等阅读层的字先细后粗；平常那一次再核对，差不多就不再变，也才存下来',async t=>{
+ const g=rig(t),h=g.hook,saved=[];h.lookFirstMs=5;h.lookStandsMs=80;h.lookStorage={run:h.layoutRun(),load:()=>null,save:v=>saved.push(JSON.parse(JSON.stringify(v)))};
+ const answer=look=>{const {id}=g.asked.at(-1);h.lookAnswer({id,phase:'without',ok:true});h.lookAnswer({id,phase:'with',ok:true,look});return id;};
+ say(g,1,LINE);await later(30);assert.equal(g.asked.length,1,'long before the usual moment');const one=answer(MEASURED),look=g.line().look;assert.match(look,/^o:0\.038/);assert.deepEqual(saved,[],'it can have been coming in still');
+ await later(160);assert.notEqual(g.asked.at(-1).id,one);assert.equal(g.asked.at(-1).phase,'without','looked at again as usual');
+ answer({...MEASURED,stemX:2.75});await later(60);assert.equal(g.line().look,look,'as good as the same: nothing moves');assert.equal(saved.length,1);assert.ok(!JSON.stringify(saved).includes('early'));
+ const asked=g.asked.length;say(g,2,'窓の外はまだ暗かった');await later(160);assert.equal(g.asked.length,asked,'and that is it');
+});
+test('第一句太早量不出来：不算一次失败，平常那一次照样量',async t=>{
+ const g=rig(t),h=g.hook;h.lookFirstMs=5;h.lookStandsMs=60;say(g,1,LINE);await later(30);h.lookAnswer({id:g.asked[0].id,phase:'without',ok:true});h.lookAnswer({id:g.asked[0].id,phase:'with',ok:false,reason:'no text'});
+ assert.equal(h.glyphLook.tries,0);await later(150);const {id,phase}=g.asked.at(-1);assert.equal(phase,'without');h.lookAnswer({id,phase:'without',ok:true});h.lookAnswer({id,phase:'with',ok:true,look:MEASURED});assert.match(g.line().look,/^o:0\.038/);
 });
 /* 2026-12-25 うたわれるもの（受赞颂者）, an engine of its own on Direct3D 11: the GPU layer leaves its glyphs out and names no colour. The game
    writes nearly black on a light box; MeguLit wrote white, and the first four sentences have two to four letters each */
@@ -281,6 +297,10 @@ test('阅读层：描边宽度、描边色、投影和粗细都画在字上',{ti
  const gothic=await page.evaluate(()=>{const b=window.__megulitChinese,el=document.querySelector('.sentence-window .sentence-text');el.style.setProperty('font-family','"MS Gothic"','important');el.style.setProperty('font-size','20px','important');
   el.style.setProperty('transform','matrix(1,0,.001,1,0,0)','important');const out=[b.lineWeight(.083,'#ffffff'),b.lineWeight(.17,'#ffffff')];for(const p of ['font-family','font-size','transform'])el.style.removeProperty(p);return out;});
  assert.ok(gothic[0]<=450&&gothic[1]>=600,'plain strokes stay plain, bold ones bold: '+gothic);
+ /* the game's font becomes known after the line came: its weight is that font's own */
+ const other=await page.evaluate(()=>{const b=window.__megulitChinese,root=document.documentElement,at=()=>root.style.getPropertyValue('--megulit-gal-line-weight'),was=at();b.applyGalPreferences({japaneseFont:'notoSerifJP',japaneseFontSource:'game'});
+  return new Promise(done=>setTimeout(()=>{const now=at(),el=document.querySelector('.sentence-window .sentence-text'),want=String(b.lineWeight(2.7/26,'#f4f8fb'));done({was,now,want,family:getComputedStyle(el).fontFamily});},700));});
+ assert.match(other.family,/Noto Serif JP/);assert.equal(other.now,other.want,JSON.stringify(other));
  /* letters that run from one colour to another: the upper half of the line is the one, the lower half the other, on the outline of the game */
  const u=rig(t);u.hook.lookStorage={run:u.hook.layoutRun(),load:()=>({'-':L.decide({...RUN,fill:[144,218,217]})}),save(){}};say(u,2,'国国国国国国国国');u.hook.deliverSource('国国国国国国国国','live');await later(300);
  const spot=await page.evaluate(async sent=>{for(const m of sent)window.readerEvent(m);await new Promise(r=>setTimeout(r,600));const list=[...document.querySelectorAll('.sentence-window .sentence-text:not(.megulit-old-line) .char-token')].map(n=>n.getBoundingClientRect()).filter(r=>r.width);const a=list[0],z=list.at(-1);return {x:a.x-6,y:a.y-6,width:z.right-a.x+12,height:a.height+12};},[...u.sent.filter(m=>/^textPlace/.test(m.type)),...u.events.filter(m=>m.hookSource)]);
