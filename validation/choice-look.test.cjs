@@ -11,7 +11,7 @@ const box=(text,x,y,w=313,h=30)=>({text,x0:x,y0:y,x1:x+w,y1:y+h}),TWO=[box('こ�
 const shown=g=>g.hook.state.hookChoices?.items.map(i=>[i.text,i.x0,i.y0])||null;
 
 function rig(t,engine='bgi'){
- t.mock.timers.enable({apis:['setTimeout']});
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.now()});
  const g=live(t,Profiles.profileFor({engine,exe:'game.exe'})),asked=[];g.hook.enabled=true;g.hook.locateChoices=()=>{};
  g.hook.lookChoices=(bottom,line,emptied)=>asked.push({bottom,line,emptied});
  const say=(n,text)=>B.receive(g.hook,`ToMe_DRAWRUN engine=${engine} body=${n} at=0 canvas=1280,720 size=24 color=ffffffff pen=${[...text].map((_,i)=>`${300+i*24},590,24`).join(';')} text=${text}`);
@@ -67,6 +67,11 @@ test('画面上哪几行是选项：竖排的两个、并排的两个；段落�
  assert.deepEqual(out,{column:'0,1',row:'0,1',paragraph:'',settings:'',card:''});
 });
 
+test('剧本里的四个选项有两个没读对：按顺序落在剩下的那两行上；画面上行数不够时只画读出来的，两个选项不会叠在同一行',win,t=>{
+ const b=build(t),out=Object.fromEntries(b.run(b.make('ChoiceLookReplay','known.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]),'--known').filter(Boolean).map(l=>[l.split(' ')[0],l.split(' ')[1].split(',')]));
+ assert.deepEqual(out,{four:['体育館へ@295','屋上へ@490','自分の教室へ@201','高島の教室へ@393'],three:['自分の教室へ@157']});
+});
+
 /* the models are not in the repository: MEGULIT_TEXT_MODELS is a folder with both, as tools/package-text-detect.ps1 fetches them */
 const models=process.env.MEGULIT_TEXT_MODELS||path.join(ROOT,'native','text-detect');
 test('没有 Windows 日文识别也读得出：两个画成图的选项一字不差，上一句就在的工具栏不算；已知的短选项「屋上へ」找得到位置',
@@ -80,4 +85,11 @@ test('没有 Windows 日文识别也读得出：两个画成图的选项一字�
  const known=json(b.run(exe,'--choice-file',at('hit.png'),'屋上へ|体育館へ'));
  assert.deepEqual([known.items.map(i=>i.text),known.missed],[['屋上へ'],['体育館へ']]);
  assert.ok(Math.abs(known.items[0].x0-480)<15&&Math.abs(known.items[0].y0-200)<15,JSON.stringify(known.items));
+});
+
+test('一段时间没看选项：两个识别模型放掉，内存还回去，下次照样读得出；盖住原文的模式开着时检测模型留着',
+ {...win,skip:win.skip||!fs.existsSync(path.join(models,'japan_PP-OCRv4_rec_infer.onnx'))},t=>{
+ const b=build(t),exe=b.make('ChoiceLookReplay','idle.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]);b.run(exe,'--draw',b.work);
+ const row=b.run(exe,'--idle',models,path.join(b.work,'menu.png')).find(l=>l.startsWith('IDLE '));t.diagnostic(row);const [,used,idle,device,gone,cover,again]=row.split(' ');
+ assert.deepEqual([device,gone,cover],['cpu','released','kept']);assert.match(again,/^このまま話を続ける/);assert.ok(+idle<+used*.6,`${used} MB -> ${idle} MB`);
 });

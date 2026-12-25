@@ -137,7 +137,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    trace('patch-program-restored');return launch(db,id,runtime,windowsLaunch,{retried,redirected,launchToken,playOnly});
   }
   let componentGame, unityChild, preparedGeneration;
-  let stage='launch-preflight',featureWatch=null,drmPlan=null;const launchBegan=Date.now();if(!retried)markLaunch(id,'prepare');
+  let stage='launch-preflight',featureWatch=null,endStartHold=null,drmPlan=null;const launchBegan=Date.now();if(!retried)markLaunch(id,'prepare');
   let launcherRun=null,launchLease=null,textPath=null,ownerSteam=null,ownerPending=null,ownerAbort=null,ownerPreparation=null,ownerPublisher=null,ownerPublisherGrant=null;/* the DRM launcher this start runs (services/launcher-cleanup.cjs) */try{
   if(!game.executable||!fs.existsSync(game.executable))throw Error('EXECUTABLE_MISSING');
   /* 2026-12-19 a file the program loads at start is gone (core/launcher-imports.cjs): say which one instead of starting a
@@ -297,6 +297,11 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   }
   if(emulatorPlan?.missing)throw Error('EMULATOR_GAME_FILE_UNKNOWN');if(emulatorPlan){require('./emulator-games.cjs').setCurrent(game.executable,emulatorPlan.identity);trace('emulator-game-file',{ext:path.extname(emulatorPlan.file).toLowerCase()});}
   if(prepareScripts&&!scriptStarted&&!retried&&!emulatorPlan)await prepareScripts(gameDir);
+  /* a game that opens on its first line waits at its window for the hooks (core/start-hold.cjs) */
+  if(focused==='absent'&&runtime&&!privateLaunchPolicy&&!scriptStarted&&!rgssPath&&!profile.emulator?.key&&!disabled())try{
+   const StartHold=require('../core/start-hold.cjs'),held=await require('./self-check-live.cjs').launchProfile(root,gameProcessExe,{original,title:game.title,gameId:id});
+   if(StartHold.wanted(held,gameProcessExe))endStartHold=await StartHold.arm({root,exes:[gameProcessExe,...require('../core/game-handoff.cjs').programsOf(root,game.executable)],trace});
+  }catch(error){trace('start-hold-failed',{error:String(error?.message||error).slice(0,120)});}
   trace('launch-request',{windowsLaunch});markLaunch(id,'request');
   /* a Windows feature install window the game still opens is closed at once (the game goes on as if it was cancelled);
      DirectPlay is prepared while the game runs, anything else is remembered for this folder */
@@ -492,6 +497,8 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   await require('./background-games.cjs').unmute(root,state?.pid);trace('new-window-ready',state);markLaunch(id,'ready');if(!disabled())try{require('../core/japanese-auto.cjs').launchResult(root,id,true);}catch{}
   if(ownerSteam?.session.stopped||ownerAbort?.signal.aborted)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');
   if(ownerPublisher&&!Owner.publisherLaunch(ownerPublisherGrant,{exe:game.executable,engine:ownerEngine}))throw Error('OWNER_PUBLISHER_IDENTITY_UNVERIFIED');
+  /* a settings window may start the game after this */
+  if(endStartHold)setTimeout(endStartHold,30000).unref?.();
   if(featureWatch){const watch=featureWatch;featureWatch=null;setTimeout(()=>watch.stop(),30000).unref?.();}
   db.prepare('UPDATE games SET last_launched_at=? WHERE id=?').run(Math.floor(Date.now()/1000),id);
   bindReady(state);return {action:'launched',connected:false};
@@ -504,6 +511,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    }
    /* a game that quit after asking Windows for a feature: DirectPlay is placed now, so try once more; anything else is
       offered as an install (no restart) */
+   endStartHold?.();
    if(featureWatch){featureWatch.stop();const asked=featureWatch.found;featureWatch=null;
     if(asked.length&&['GAME_PROCESS_EXITED','GAME_WINDOW_NOT_READY','GAME_LAUNCH_FAILED'].includes(error.message)){
      const feature=asked[0];trace('windows-feature-needed',{feature,retried});

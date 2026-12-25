@@ -651,11 +651,17 @@ public sealed class PageLocator : IDisposable {
   return list;
  }
  /* the boxes of the options on the OCR rows (shared by the live locator and --choice-file) */
- static void ChoiceItems(List<Row> rows, List<string> options, List<object> items, List<string> missed, bool loose = false) {
-  var rowOf = new int[options.Count]; var used = new HashSet<int>();
+ static void ChoiceItems(List<Row> rows, List<string> options, List<object> items, List<string> missed, bool loose = false, List<Rectangle> lines = null) {
+  var rowOf = new int[options.Count]; var used = new HashSet<int>(); var finds = new Found[options.Count]; for (int k = 0; k < options.Count; k++) finds[k] = Find(rows, options[k]);
+  /* one row is one option: 「高島の教室へ」 also reaches 60 % of the row of 「自分の教室へ」 when its own row was not read */
+  for (int k = 0; k < options.Count; k++) for (int o = 0; o < options.Count && finds[k] != null; o++) {
+   if (o == k || finds[o] == null || finds[k].First != finds[k].Last || finds[o].First != finds[k].First || finds[o].Last != finds[k].First) continue;
+   string row = Plain(rows[finds[k].First].Text, null); int mine = Lcs(row, Plain(options[k], null)), its = Lcs(row, Plain(options[o], null));
+   if (mine < its || mine == its && o < k) finds[k] = null;
+  }
   for (int k = 0; k < options.Count; k++) {
    string option = options[k]; rowOf[k] = -1;
-   var f = Find(rows, option);
+   var f = finds[k];
    /* 2026-11-13 (ATRI 「アトリを行かせるアトリは俺が預かる」, CLANNAD, Summer Pockets: the engine hands every option over as one
       glued string): a match over rows standing apart (a gap of at least 0.8 row height, so not one line wrapped) is one
       option per row, cut where each row ends (Find's Parts). */
@@ -686,6 +692,34 @@ public sealed class PageLocator : IDisposable {
    }
   }
   if (loose) LooseChoices(rows, options, items, missed, rowOf, used);
+  if (lines == null || missed.Count == 0 || missed.Count == options.Count) return;
+  var boxes = new Rectangle[options.Count]; for (int k = 0; k < options.Count; k++) if (rowOf[k] >= 0) boxes[k] = rows[rowOf[k]].Box; else if (!missed.Contains(options[k])) return;
+  if (!MenuBoxes(lines, boxes)) return;
+  for (int k = 0; k < options.Count; k++) if (rowOf[k] < 0 && missed.Remove(options[k])) items.Add(new { text = options[k], x0 = boxes[k].Left, y0 = boxes[k].Top, x1 = boxes[k].Right, y1 = boxes[k].Bottom });
+ }
+ /* 2026-12-25 (options in a wide-set serif on see-through plates: 「体育館へ」 read as 「休市館へ」, 「屋上へ」 as nothing) the options stand in their
+    order, one under another on one edge or one middle, or side by side: when the picture has as many such lines as there are options, and
+    every option that was read is on its own one, the lines left are the options that were not. With more lines than options (a tool bar
+    on the same edge) the options are the ones in even steps. boxes: empty where not read. */
+ public static bool MenuBoxes(List<Rectangle> lines, Rectangle[] boxes) {
+  int n = boxes.Length, first = Array.FindIndex(boxes, b => !b.IsEmpty); if (first < 0) return false; var seed = boxes[first];
+  for (int way = 0; way < 3; way++) {
+   var menu = lines.FindAll(l => Math.Max(l.Height, seed.Height) <= Math.Min(l.Height, seed.Height) * 1.4 && Aligned(l, seed, way));
+   if (way == 2) menu.Sort((a, b) => a.Left.CompareTo(b.Left)); else menu.Sort((a, b) => a.Top.CompareTo(b.Top));
+   int from = menu.FindIndex(l => On(l, seed)) - first; if (from < 0 || from + n > menu.Count) continue; bool even = true;
+   if (menu.Count > n) { var steps = new List<int>(); for (int k = 1; k < n; k++) steps.Add(way == 2 ? menu[from + k].Left - menu[from + k - 1].Left : menu[from + k].Top - menu[from + k - 1].Top); steps.Sort(); even = n > 2 && steps[n - 2] <= steps[0] * 1.2; }
+   menu = menu.GetRange(from, n); for (int k = 0; k < n && even; k++) even = boxes[k].IsEmpty || On(menu[k], boxes[k]);
+   if (!even) continue;
+   for (int k = 0; k < n; k++) if (boxes[k].IsEmpty) boxes[k] = menu[k];
+   return true;
+  }
+  return false;
+ }
+ static bool On(Rectangle line, Rectangle box) { return line.Contains(box.Left + box.Width / 2, box.Top + box.Height / 2); }
+ // way 0: on one middle, 1: on one left edge, 2: on one row
+ static bool Aligned(Rectangle l, Rectangle seed, int way) {
+  int off = way == 0 ? (l.Left + l.Right - seed.Left - seed.Right) / 2 : way == 1 ? l.Left - seed.Left : (l.Top + l.Bottom - seed.Top - seed.Bottom) / 2;
+  return Math.Abs(off) <= Math.Min(l.Height, seed.Height) / 2;
  }
  /* 2026-11-27 (アイキス3 sexy, NeXAS: yellow options with a dark outline on a white box; Windows OCR read 「１・ちょっと教えて欲しい」 as
     「1。ちょっとい」 and 「２・当然みんなの事はちゃんと知ってる」 as 「2・当んな鵺ゃんと加てる」, half the characters and few wrong ones, so
@@ -724,8 +758,8 @@ public sealed class PageLocator : IDisposable {
   var options = new List<string>(optionList.Split('|'));
   using (var src = new Bitmap(file)) using (var image = new Bitmap(src.Width, src.Height, PixelFormat.Format24bppRgb)) {
    using (var g = Graphics.FromImage(image)) g.DrawImage(src, 0, 0, src.Width, src.Height);
-   var rows = locator.OptionRows(image, options); if (locator.Engine != null && Missing(rows, options)) rows = Merge(rows, locator.ReadBands(image, image.Width, image.Height));
-   var items = new List<object>(); var missed = new List<string>(); ChoiceItems(rows, options, items, missed, loose);
+   List<Rectangle> lines; var rows = locator.OptionRows(image, options, out lines); if (locator.Engine != null && Missing(rows, options)) rows = Merge(rows, locator.ReadBands(image, image.Width, image.Height));
+   var items = new List<object>(); var missed = new List<string>(); ChoiceItems(rows, options, items, missed, loose, lines);
    return new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new { items = items, missed = missed });
   }
  }
@@ -788,10 +822,11 @@ public sealed class PageLocator : IDisposable {
  }
  static List<Row> PrintedRows(Bitmap image, List<Rectangle> lines) { var rows = new List<Row>(); foreach (var l in lines) { var r = Printed(image, l); if (r != null) rows.Add(r); } return rows; }
  // The rows known options are looked for on: Windows OCR where it is, the shipped reader where it is not or missed one.
- List<Row> OptionRows(Bitmap image, List<string> options) {
+ List<Row> OptionRows(Bitmap image, List<string> options, out List<Rectangle> lines) {
+  lines = null;
   var rows = new List<Row>(); if (Engine != null) lock (OcrLock) rows = Read(image, image.Width, image.Height);
   if (!Missing(rows, options) || !Reads) return rows;
-  var lines = TextDetect.Lines(image); if (lines == null) return rows;
+  lines = TextDetect.Lines(image); if (lines == null) return rows;
   var own = PrintedRows(image, lines); return Missing(own, options) ? Merge(own, rows) : own;
  }
  // 2026-12-25 options nobody named: the game paints them and no stream, script or engine hook has them (core/choice-look.cjs asks). They
@@ -804,8 +839,7 @@ public sealed class PageLocator : IDisposable {
    var group = new List<Rectangle>();
    foreach (var l in able) {
     int size = Math.Min(l.Height, seed.Height); if (Math.Max(l.Height, seed.Height) > size * 1.4) continue;
-    int off = way == 0 ? (l.Left + l.Right - seed.Left - seed.Right) / 2 : way == 1 ? l.Left - seed.Left : (l.Top + l.Bottom - seed.Top - seed.Bottom) / 2;
-    if (Math.Abs(off) <= size / 2) group.Add(l);
+    if (Aligned(l, seed, way)) group.Add(l);
    }
    if (way == 2) group.Sort((a, b) => a.Left.CompareTo(b.Left)); else group.Sort((a, b) => a.Top.CompareTo(b.Top));
    bool apart = group.Count >= 2 && group.Count <= 8;
@@ -894,16 +928,16 @@ public sealed class PageLocator : IDisposable {
    if (serial != ChoiceSerial || Disposed) return false;
    RECT rect; if (!GetClientRect(target, out rect) || rect.Right < 64 || rect.Bottom < 64 || rect.Right > 7680 || rect.Bottom > 4320) return false;
    int w = rect.Right, h = rect.Bottom;
-   List<Row> rows;
+   List<Row> rows; List<Rectangle> lines;
    using (var image = new Bitmap(w, h, PixelFormat.Format24bppRgb)) {
     if (!GameCapture.ScheduledBlt(target, image)) return false;
-    rows = OptionRows(image, options);
+    rows = OptionRows(image, options, out lines);
     /* 2026-11-13 (ファタモルガーナの館: the whole picture read as no text at all, its ornate frame and portrait spoil the page
        layout; a band across the options reads them): when an option is not on the rows, the picture is read again in
        overlapping horizontal bands and the rows found there are added */
     if (Engine != null && serial == ChoiceSerial && Missing(rows, options)) rows = Merge(rows, ReadBands(image, w, h, serial));
    }
-   var items = new List<object>(); var missed = new List<string>(); ChoiceItems(rows, options, items, missed, loose);
+   var items = new List<object>(); var missed = new List<string>(); ChoiceItems(rows, options, items, missed, loose, lines);
    {
     var seen = new List<string>(); foreach (var r in rows) { if (seen.Count >= 24) break; seen.Add(r.Text.Length > 40 ? r.Text.Substring(0, 40) : r.Text); }
     Emit(new { type = "hookChoiceBoxes", serial = serial, sw = w, sh = h, items = items.ToArray(), missed = missed.ToArray(), rows = seen.ToArray(), status = items.Count >= 2 ? "found" : "miss" });

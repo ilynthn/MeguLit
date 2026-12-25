@@ -137,3 +137,17 @@ test('同样的话又说一遍：这次画在页上，照样有译文',{timeout:
  const r=await record(t,{profile:profiles.kirikiri(),typewriter:false,before:ALONE,steps:[PRESS,[20,gone('g:2',TWO)],[21,page()],[60,source(TWO,3)],[120,line('g:3',TWO,200)],[121,page(row('g:3',TWO,200))]],run:1500});if(!r)return;
  const say=summary(r.frames);assert.ok(r.frames.at(-1).tr&&r.frames.at(-1).chars.length>=14,say);
 });
+
+/* 2026-12-25 徒花異譚（徒花异谭）, "skip to the next choice" runs into the opening: 36 sentences came and went in two seconds, the game took its text window
+   away, and only then came their texts, one after the other, and with them the word that the window is up again. The film played to its end with a
+   translation of one of them on it, its Japanese long gone. */
+for(const [last,order] of Object.entries({'最后一句':a=>a,'很早的一句':a=>a.reverse()}))test(`跳到下一个选项进了片头：掠过的句子晚到，译文不留在动画上（${last}最后到）`,{timeout:60000},async t=>{
+ const said=Array.from({length:36},(_,i)=>[...'一二三四五六七八九十'][i%10]+[...'春夏秋冬'][i%4]+'の夜は長く、旅路はもっと長い。'),steps=[PRESS,[20,gone('g:2',TWO)],[21,page()]];
+ said.forEach((text,i)=>{const at=40+i*30;steps.push([at,line('s:'+i,text,200)],[at,page(row('s:'+i,text,200))],[at+12,gone('s:'+i,text)],[at+13,page()]);});
+ const away=40+36*30;steps.push([away,{dialogVisible:false,reason:'engine'}],[away+15,source(said.at(-1),9)]);
+ order(said.slice(0,-1)).forEach((text,i)=>steps.push([away+500+i*15,source(text,10+i)]));
+ steps.push([away+1800,{dialogVisible:true}]);
+ const r=await record(t,{profile:profiles.gpu(),typewriter:false,before:ALONE,steps,run:away+3600});if(!r)return;
+ const say=summary(r.frames);assert.ok(r.frames[0].tr,'前一句的译文在 '+say);
+ assert.deepEqual(r.frames.filter(f=>f.t>away+100&&(f.tr||f.chars.length)).map(f=>f.t+':'+f.chars.length+'/'+f.tr),[],'动画上还有字 '+say);
+});

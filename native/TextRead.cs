@@ -9,18 +9,22 @@ using Windows.AI.MachineLearning;
 public static class TextRead{
     public const string ModelName="japan_PP-OCRv4_rec_infer.onnx";
     static readonly object Gate=new object();
-    static LearningModelSession Session;static string InputName,OutputName;static string[] Letters;static bool Tried;
+    static LearningModel Model;static LearningModelSession Session;static string InputName,OutputName;static string[] Letters;static bool Tried;
     public static string ModelPath=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"text-detect",ModelName);
     // Tests: open another model file. Takes effect on the next run.
-    public static void Open(string path){lock(Gate){if(Session!=null)Session.Dispose();Session=null;Tried=false;ModelPath=path;}}
-    public static bool Available{get{lock(Gate)return Load();}}
+    public static void Open(string path){lock(Gate){Close();ModelPath=path;}}
+    static void Close(){if(Session!=null)Session.Dispose();if(Model!=null)Model.Dispose();Session=null;Model=null;Letters=null;Tried=false;}
+    public static bool Available{get{lock(Gate){bool there=Load();Used();return there;}}}
+    // as TextDetect: let go when no line was read for a while
+    static readonly System.Threading.Timer Idle=new System.Threading.Timer(delegate{lock(Gate)if(Session!=null&&Environment.TickCount-LastUse>=TextDetect.IdleMs-50){Close();Note("reader released, not used");}});
+    static int LastUse;static void Used(){if(Session==null)return;LastUse=Environment.TickCount;Idle.Change(TextDetect.IdleMs,System.Threading.Timeout.Infinite);}
     static bool Load(){
         if(Tried)return Session!=null;Tried=true;if(!File.Exists(ModelPath))return false;
         try{
-            var model=LearningModel.LoadFromFilePath(ModelPath);string listed;
+            Model=LearningModel.LoadFromFilePath(ModelPath);var model=Model;string listed;
             if(!model.Metadata.TryGetValue("character",out listed))return false;
             Letters=listed.Replace("\r","").Split('\n');InputName=model.InputFeatures[0].Name;OutputName=model.OutputFeatures[0].Name;
-            var session=new LearningModelSession(model,new LearningModelDevice(LearningModelDeviceKind.Cpu));
+            var session=TextDetect.Start(model,LearningModelDeviceKind.Cpu);
             int steps,classes;Run(session,new float[3*High*High],High,out steps,out classes);/* a model Windows ML loads but cannot run fails here */
             Session=session;return true;
         }catch(Exception error){Note("reader failed: "+error.Message);return false;}
@@ -56,6 +60,7 @@ public static class TextRead{
             }
             int steps,classes;float[] all;
             try{all=Run(Session,data,width,out steps,out classes);}catch(Exception error){Note("reader run failed: "+error.Message);return null;}
+            Used();
             // CTC: the likeliest class of each step, repeats once, class 0 is nothing; after the listed letters comes the space
             var text=new StringBuilder();double sum=0;int n=0,last=0;
             for(int s=0;s<steps;s++){

@@ -229,6 +229,16 @@ shows: the launcher presses its OK (`MEGULIT_LAUNCH_REPLACE=<pid>`), starts the 
 data/japanese-windows.json. When the program asks for administrator rights the launcher asks Windows for them itself.
 Self-test: `run-japan.cmd`.
 
+A game that opens on its first line (no title screen, 2026-12-25): the hooks come in about 1.4 to 1.7 s after the game's window opens,
+and that line is on the screen by then. With `hide.startHold` (on for games nobody calibrated) `MeguLitLaunch<bit>.exe --hold <dll>
+<seconds> <exe>...` runs beside the start, whatever starts the game, and loads the DLL into the new process as soon as user32 is there.
+It goes on for every new process of the game's own program, and of the one that program started last time (core/game-handoff.cjs), but
+not for a launcher in front of it. The thread that shows the game's first window (320 x 200 or larger, no dialog, no settings window with
+buttons of Windows) then waits on the event `MeguLitHold-<pid>`, answering
+other programs' messages (native/fontprobe/StartHold.h). HookBridge sets the event once the hooks are in, the profile has settled and
+nothing new came for 300 ms; after 4 s the game goes on by itself. Not used for web, Unity, RGSS and emulator games, for 只玩, or for a
+program that runs with more rights than MeguLit. Self-test: `run-hold.cmd`.
+
 ### Placement (`MODE blank`, spec 3)
 
 For the reader overlay (feat/overlay-placement), which draws MeguLit's text over the game window where the game's own

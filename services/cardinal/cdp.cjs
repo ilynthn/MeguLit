@@ -96,14 +96,13 @@ async function launch({executable=findBrowser(),viewport={width:1920,height:1080
     took longer (CARDINAL_BROWSER_TARGET); the list is watched until the page is there, within the same budget as the start */
  limits={startup:30000,target:30000,connect:10000,command:15000,init:30000,close:2000,exit:2000,cleanupAttempts:20,...timeouts};
  const owned=!userDataDir,dir=userDataDir||io.fs.mkdtempSync(path.join(os.tmpdir(),'megulit-cardinal-edge-'));const ownedPath=owned?path.resolve(dir):null;
- const args=['--headless=new','--remote-debugging-port=0','--user-data-dir='+dir,'--no-first-run','--no-default-browser-check','--disable-extensions','--disable-gpu','--mute-audio','--disable-sync','--disable-background-networking','--disable-component-update','--disable-default-apps','--disable-features=Translate,msEdgeSidebarV2,msImplicitSignin,EdgeCollections','--hide-scrollbars','--window-size='+viewport.width+','+viewport.height,'about:blank'];
+ /* --window-position: headless Edge still creates a window, and the desktop draws its frame, a dark empty panel at its top left,
+    over whatever is on the screen, the player's game included. It is placed far off the desktop. */
+ const args=['--headless=new','--remote-debugging-port=0','--user-data-dir='+dir,'--no-first-run','--no-default-browser-check','--disable-extensions','--disable-gpu','--mute-audio','--disable-sync','--disable-background-networking','--disable-component-update','--disable-default-apps','--disable-features=Translate,msEdgeSidebarV2,msImplicitSignin,EdgeCollections','--hide-scrollbars','--window-position=-32000,-32000','--window-size='+viewport.width+','+viewport.height,'about:blank'];
  /* Under node --test the host's Windows "animation effects" must not decide what a page shows: the GitHub Windows runner has them
     off, so Edge reported prefers-reduced-motion: reduce there and animations that play on every desk never started (12-03..12-07,
     13 CI failures). A test that wants reduce still sets it with Emulation.setEmulatedMedia. Cardinal on a player's PC follows the OS. */
- /* Also under node --test only: the window is placed far off the desktop. On a developer's PC the new headless mode was seen to
-    paint its windows on the real screen, a run of browser tests one after another over whatever the person was doing. A player's
-    replay keeps Edge's own position, so what a page reads from window.screenX is unchanged there. */
- if(process.env.NODE_TEST_CONTEXT)args.splice(-1,0,'--force-prefers-no-reduced-motion','--window-position=-32000,-32000');
+ if(process.env.NODE_TEST_CONTEXT)args.splice(-1,0,'--force-prefers-no-reduced-motion');
  let child=null,conn=null,port=0,browserPath='',ended=false,spawnError=null,disposal=null;let finishExit;const exited=new Promise(resolve=>finishExit=resolve);
  const connect=url=>new Conn(url,{WebSocketCtor:io.WebSocket||globalThis.WebSocket,connectMs:limits.connect,commandMs:limits.command});
  const noteExit=()=>{ended=true;finishExit();};
