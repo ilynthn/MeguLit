@@ -2,7 +2,8 @@
 // The control file (core/engine-draw.cjs) is read a few times a second. When a line leaves that the game drew itself (core/glyph-look.cjs), the next
 // one has to be out of its picture from the first letter (2026-12-25, S24 and S34: half a line typed by the game, gone, typed again by the reader).
 // The wait between two readings ends as soon as the file was written; what is asked then is only its time.
-#pragma once
+#ifndef MEGULIT_CONTROL_WAIT // the build copies it to several folders
+#define MEGULIT_CONTROL_WAIT
 #include <windows.h>
 #include <cwchar>
 namespace ControlWait {
@@ -33,3 +34,4 @@ struct Poll {
   }
 };
 }
+#endif
