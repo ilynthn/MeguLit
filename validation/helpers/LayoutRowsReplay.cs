@@ -145,6 +145,8 @@ static class LayoutRowsReplay {
    until(4,null);
    using(var asked=new Bitmap(picture)){using(var g=Graphics.FromImage(asked))using(var blue=new SolidBrush(Color.FromArgb(0,80,240)))using(var dim=new SolidBrush(Color.FromArgb(150,0,0,0))){g.FillRectangle(dim,0,0,W,H);g.FillRectangle(blue,W/4,H/5,W/2,H*7/10);}asked.Save(Beside("flip.png"),ImageFormat.Png);}
    input.Invoke(null,new object[]{DateTime.UtcNow,true});double hidden=until(6,"\"visible\":false");
+   /* the page's own text, told of as a line before the host had heard of the page */
+   typeof(GalWindowBridge).GetMethod("Command",BindingFlags.NonPublic|BindingFlags.Static).Invoke(null,new object[]{new Dictionary<string,object>{{"type","dialogSceneLine"}}});
    schedule.Activity(true,false,true);picture.Save(Beside("flip.png"),ImageFormat.Png);
    input.Invoke(null,new object[]{DateTime.UtcNow,true});double back=until(6,"\"visible\":true");
    Console.WriteLine("ASKED "+Json.Serialize(new{hidden=hidden,back=back,why=scene.Reason}));
