@@ -100,3 +100,19 @@ test('a line that comes back from under the game\'s menu is the line the reader 
   say('gone');say('full','次の台詞でございます。',8);assert.equal(h.state.hookSource,'次の台詞でございます。');assert.ok(h.state.hookSequence>at);
  }finally{await p.stop();await h.stop();}
 });
+/* 2026-12-26 (レイジングループ, first launch): the bridge took no stream, but the reader's own ranking did, on the save list */
+test('hiding starts without a generic stream: the save list\'s text setter is not picked as the dialogue; a stream the user picked stays',()=>{
+ const {HookControl}=require('../core/hook-control.cjs'),setter={id:'t',name:'TextMesh:TextMesh:UIText:t:g:String',code:'EXHMF2@TextMesh:set_text:JIT:UNITY',sample:'「（ぺこり）」……',selected:false,embeddable:true};
+ const run=(hooks,threads)=>{const picked=[],h={preferences:{hookHide:true,hookFast:true},state:{gameProcessId:7,gameStarted:'t',bound:true},save(v){this.preferences=v;},send(){},hooks:{state:{hookThreads:threads},select:id=>picked.push(id),probeHide(){},...hooks}};
+  const c=new HookControl(h,()=>0);c.plan='read';c.running=true;c.status=()=>{};c.apply();const plan=c.plan;c.apply();return {plan,prefers:h.hooks.preferredThread,picked};};
+ for(const threads of [[],[setter],[{...setter,selected:true}]])assert.deepEqual(run({kemcoOwnsText:true},threads),{plan:'embed',prefers:undefined,picked:[]});
+ assert.equal(run({},[setter]).prefers,'t','another Unity game takes it as before');
+ assert.equal(run({kemcoOwnsText:true,manualThread:'t'},[setter]).prefers,'t');
+});
+test('the backlog\'s 「戻る」 button, read off the picture, is not a line of a game whose component tells every line',()=>{
+ /* レイジングループ: with the backlog open the component shows no page, and the button's caption stood there translated */
+ const read=profile=>{const h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},()=>{},()=>{}),got=[];h.trace=()=>{};h.source=m=>got.push(m.text);h.profile=profile;
+  h.ocrLine({source:'ocr',id:1,visible:true,text:'戻る',rows:[{text:'戻る',x:150,y:640,w:80,h:40}],sw:1600,sh:900});if(h.ocr){clearTimeout(h.ocr.timer);for(const it of h.ocr.shown.values())it.changedAt=-1e9;h.ocrFlush();}h.stop();return got;};
+ assert.deepEqual(read({source:{}}),['戻る'],'a game without the component is read as before');
+ assert.deepEqual(read(require('../core/profiles/engines/kemco.cjs').uncalibrated),[]);
+});
