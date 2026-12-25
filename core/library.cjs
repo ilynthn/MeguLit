@@ -259,10 +259,11 @@ class Library{
  }catch{return false;}}
  load(){return {...this.state,games:this.state.games.map(playableGame)};}
  async scanGames(items,signal){
-  const games=[];
+  const games=[];let turn=Date.now();
   for(const game of items){
    games.push(playableGame(game));
-   if(games.length%8===0){await nextTurn();signal?.throwIfAborted();}
+   /* a turn every 8 games, or sooner once a game took a while (reading an unknown program's own file for the locale, row 29) */
+   if(games.length%8===0||Date.now()-turn>50){await nextTurn();signal?.throwIfAborted();turn=Date.now();}
   }
   return games;
  }
