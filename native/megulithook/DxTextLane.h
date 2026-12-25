@@ -62,9 +62,16 @@ struct Lane {
     }
     return p.cells.size() <= 2 && Kana(p.cells[0].text);
   }
+  // Back at its title or with a save loaded, a game makes its fonts again, and the same font has another handle (Wolf RPG: the message was the
+  // game's own from there on). Nothing stands in the window, and a letter as large begins where its first row begins: the font it has now
+  void madeAgain(const Piece &p) {
+    if (!known || p.font == font || p.size != size || page.size() || !lines.empty() || p.cells.empty() || !Kana(p.cells[0].text)) return;
+    if (std::labs(p.cells[0].x - x) <= Near(size) && std::labs(p.cells[0].y - y) <= Near(size)) font = p.font;
+  }
   // one draw of the game. true: it draws nothing
   bool draw(const Piece &p, bool hide, unsigned long t) {
     if (now.size() < 4000) now.push_back(p);
+    madeAgain(p);
     if (!hide || odd || once) return false;
     if (!p.cells.empty() && inWindow(p.font, p.cells[0].x, p.cells[0].y, p.size) && stands(p.cells[0].y, Text(p))) return false;
     if ((!p.cells.empty() && inWindow(p.font, p.cells[0].x, p.cells[0].y, p.size)) || (!p.cells.empty() && over(p.cells[0].x, p.cells[0].y, p.size))) return !instant;
