@@ -19,7 +19,7 @@
 //     color=<aarrggbb> pen=<x,y,w;...> text=<UTF-8, one character a pen>
 //   ToMe_DRAWRUN engine=majiro shown=<message> at= ... the same for a message the game draws itself while the reader waits (the skip key)
 //   ToMe_DRAWRUN engine=majiro restored=<message>    the hide was withdrawn: the page up to that message is the game's own again
-//   ToMe_DRAWRUN engine=majiro cleared=<message>     the script cleared or closed its text window
+//   ToMe_DRAWRUN engine=majiro cleared=<message>     the script cleared its text window
 //   ToMe_DRAWRUN engine=majiro window=0|1            its text window left the screen with the page on it, or is back
 #pragma once
 #include <windows.h>
