@@ -439,7 +439,8 @@
        reading size is that of the whole sentence from its first character on */
     const standing=placed&&chars.find(c=>!c.classList.contains('megulit-unplaced'));
     /* a word the game has given no place yet stands in the text flow, where its room says nothing: it is measured when it has one */
-    const fitted=placed&&window.MeguLitProfile?.get?.('draw.placedRubyFit',false)===true;
+    /* the GPU layer tells every row of the page (hide.gpuPageAdds): the readings take the room between them */
+    const fitted=placed&&(window.MeguLitProfile?.get?.('draw.placedRubyFit',false)===true||bridge.placedOwnRows?.()===true);
     /* how far a character's ink reaches above and below the middle of its line, as a part of the font size: the same characters every time */
     const inkOf=(weight,name,text)=>{canvas.font=weight+' 100px '+name;const m=canvas.measureText(text),base=(m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2;return {up:(m.actualBoundingBoxAscent-base)/100,down:(m.actualBoundingBoxDescent+base)/100};};
     let kanji=null,kana=null;
@@ -494,6 +495,8 @@
           flat=Math.max(.5,Math.min(1,share*font/size));font=size;
           const left=Math.max(Math.min(em*.06,free),(room-tall*share)*(above>=edge?.25:.5));
           lift=(boxTop-high+left)/scaleY-(.5-kana.down)*font*flat;
+          /* nothing is shown over the game's picture: under its upper edge a reading comes down to it, 6 px high at least, even where the room is less */
+          if(above<edge){flat=Math.max(flat,Math.min(1,6/font));lift=Math.min(lift,(boxTop-edge)/scaleY-(.5+kana.up*flat)*font);}
         }
       }
       /* E396 (群友: 按行微调 X) this row's own horizontal offset, added to the global X */

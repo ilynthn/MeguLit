@@ -75,6 +75,12 @@ class LayoutLearn {
   glyphs(m) { if (Number.isInteger(m?.repeat) && Number.isInteger(m?.kept)) { this.counts.repeat += m.repeat; this.counts.kept += m.kept; } }
   /* the engine rasterises a character again every time; null: not seen often enough to tell */
   get redraws() { const c = this.counts; return c.kept * 10 > Math.max(c.repeat, REPEATS) ? false : c.repeat < REPEATS ? null : c.kept * 10 <= c.repeat; }
+  /* No line was seen without the game's text yet, and either every character that came again was one the engine did not rasterise again (doubtful:
+     the glyph layer hides nothing here), or the last picture of this game showed its text with the hide on (unreached; reaches is kept with the
+     layout): the line held for the picture is the game's, still on the screen. It says how long to wait for the picture, nothing else. */
+  get doubtful() { const c = this.counts; return this.state === 'ready' && this.proof === 0 && c.kept > 0 && c.kept === c.repeat; }
+  get unreached() { return this.state === 'ready' && this.proof === 0 && this.layout?.reaches === false; }
+  reach(yes) { const l = this.layout; if (!l || (l.reaches === false) === !yes) return; if (yes) delete l.reaches; else l.reaches = false; this.save(l); }
   /* the hide came on (again): whether it reaches the game's text is seen on the next lines */
   hideOn() { if (this.resume) this.resume = false; else if (!this.trusted) this.proof = 0; }
   /* the picture is still needed: the next hidden line is checked */
@@ -126,17 +132,18 @@ class LayoutLearn {
     this.held = null;
     if (none ? m.reason === 'no text' : !L.stillShown(h.layout, h.text, h.cells, m.rows, m.vertical === true)) {
       if (++this.proof === PROOF) this.trace('layout: the hide reaches the game\'s text (' + PROOF + ' lines seen without it)');
-      this.hideFails = 0;
+      this.hideFails = 0; this.reach(true);
       if (typeof this.layout?.returns !== 'boolean' && !this.trusted && !this.asked && !this.doubt) { this.asked = true; this.giving = {...h, reads: 0, failed: 0}; return {hold: true, giveBack: h.text}; }
       return this.placeOf(h);
     }
-    this.proof = 0; const off = ++this.hideFails >= HIDE_FAILS;
+    this.proof = 0; this.reach(false); const off = ++this.hideFails >= HIDE_FAILS;
     this.trace('layout: the game\'s text is still there with the hide on (' + (m.reason || 'rows ' + m.rows.length) + ') chars=' + h.text.length + (off ? '; this game keeps its own text for this run' : '; the next line is left to the game'));
     if (off) { this.state = 'off'; this.hint('layoutKept'); } else this.through = true;
     return {kept: true};
   }
-  /* the picture has not answered yet, and nobody's text is on the screen: the line is drawn after all, and the answer still counts when it comes */
-  overdue() { const h = this.held || this.giving; return h ? this.placeOf(h) : null; }
+  /* the picture has not answered yet, and nobody's text is on the screen: the line is drawn after all, and the answer still counts when it comes.
+     Not while the hide is off for a look (giving): the game may be drawing the line itself then, and the look ends within its few readings */
+  overdue() { const h = this.held; return h ? this.placeOf(h) : null; }
   placeOf(h) { return {place: h.cells ? {cells: h.cells, text: h.text, em: h.layout.em} : h.rough ? {cells: h.rough, text: h.text, em: h.layout.em, approx: true} : null}; }
   /* the reading of a hidden line after the hide went off: is it the game's again? */
   returned(m) {

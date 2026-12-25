@@ -117,6 +117,23 @@ namespace
     }
     Places.Piece(role, said, hidden, SayLine);
   }
+  // the method of the layer behind the layout call: ArtemisLines::Word
+  void WordText(uintptr_t layer, const char *text, const char *reading)
+  {
+    if (!PlacesOn || !text || !reading || !*reading)
+      return;
+    Resolve();
+    if (Whole && Mute)
+      return;
+    AcquireSRWLockShared(&LayerRolesLock);
+    char role = Places.Role(LayerRoles);
+    ReleaseSRWLockShared(&LayerRolesLock);
+    if (role && role != 'p')
+      return;
+    ArtemisBody::Name(Body, Places.message, layer);
+    BodyObject = layer;
+    ArtemisLines::Word(layer, Places.message, Body, text, reading);
+  }
 }
 
 namespace

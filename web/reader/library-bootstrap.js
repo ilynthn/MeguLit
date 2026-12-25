@@ -4,7 +4,7 @@
    这里只换宿主：消息走文库作用域（services/library-reader.cjs），不连游戏、不碰阅读层窗口；文字在主窗口的页面里，
    由 lookup-host.js 把「点了哪句的第几个字、字在屏幕上哪里」交进来。 */
 import {modules} from './module-list.js';
-import {stateKey,sendable,withOldNames} from './storage-names.js';
+import {sendable,withOldNames,restoreState,onStateChange} from './storage-names.js';
 import {installLearningNotice} from './learning-notice.js';
 import {installHostTransport} from './host-transport.js';
 const internal=window.__TAURI_INTERNALS__,native=internal.invoke.bind(internal),api=(action,params={})=>native('service',{request:{action,...params}});
@@ -72,7 +72,7 @@ const solid=(x,y)=>{const hit=document.elementFromPoint(x,y);return !!hit&&hit!=
 try{
  const home=await api('home',{preferencesOnly:true}),saved=await api('ui_state'),bootstrap=await api('reader_bootstrap');
  uiState=saved;window.__megulitEngines=bootstrap.engines;window.__megulitModelLists=bootstrap.models||{};window.__megulitNativePreferences=bootstrap.native;window.__megulitReaderLayout=bootstrap.readerLayout;
- for(const[key,value]of Object.entries(saved))localStorage.setItem(key,value);
+ restoreState(saved,localStorage);
  window.__megulitUiState=snapshot();localStorage.setItem('megulit-ui-language',home.preferences.language);appearance(home.preferences);
  await native('plugin:event|listen',{event:'reader-event',target:{kind:'Any'},handler:internal.transformCallback(response=>event(response.payload))});
  for(const name of modules){
@@ -87,7 +87,7 @@ try{
  await import('./word-status.js');installLearningNotice(b);
  b.lookupClosed=()=>{for(const fn of listeners.closed)try{fn();}catch{}};
  deliver(await api('reader_message',{scope:'library',message:{type:'loadGalPreferences'}}));
- const set=Storage.prototype.setItem;let timer;Storage.prototype.setItem=function(key,value){set.call(this,key,value);if(this===localStorage&&stateKey(key)){clearTimeout(timer);timer=setTimeout(preserve,400);}};
+ let timer;onStateChange(Storage.prototype,localStorage,()=>{clearTimeout(timer);timer=setTimeout(preserve,400);});
  /* 阅读页自己的动作（漫画的「校订原文」）放在卡片顶上那排按钮下面，样子跟卡片里的按钮一样 */
  /* 阅读页加进卡片的动作（漫画的「校订原文」）：和上下文解释、Weblio 排在卡片顶上同一行工具里，不再单占一行（店主 2026-12-06）。
     有图标的只画图标，名字放进提示；卡片顶栏还没搭好时先放进 footer，v4.js 搭顶栏时会把 footer 里的按钮按顺序搬进去 */

@@ -19,8 +19,10 @@ function edges(m, client) {
   const to = (x, y) => rectsToClient({ ...m, rects: [[x, y, 0, 0]] }, client[0], client[1])[0];
   return { ...Object.fromEntries(['over', 'foot'].filter(k => m[k] > 0).map(k => [k, to(0, m[k])[1]])), ...(m.box?.[2] > 0 && { side: to(m.box[0] + m.box[2], 0)[0] }) };
 }
+const UNPLACED_MS = 600;
 class OverlayPlacement {
-  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false } = {}) {
+  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, picture = null } = {}) {
+    this.picture = picture; /* one picture of the game's own window: {width, height, data: BGRA} or null */
     this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
     /* the running game's layered profile (core/profiles), set by gal-native setGameProfile; branches read this.profile.placement.* */
     this.profile = require('./profiles/index.cjs').profileFor({});
@@ -123,6 +125,33 @@ class OverlayPlacement {
     this.buttons = m;
     if (this.on) this.send({ type: 'textPlaceButtons', rects: rectsToClient(m, this.client[0], this.client[1]), client: this.client.slice() });
   }
+  /* What the game has written round this line (drawn-text.cjs: the name over it, the menu under it), for a game nobody calibrated: the
+     reader keeps its translation off it and takes the room that is really free. One picture for each place its lines stand at, taken
+     once the line is up; it is looked at again after a minute, for a menu that came later. */
+  lookAround(rects, vertical = false) {
+    if (!this.picture || require('./profiles/index.cjs').get(this.profile, 'placement.translationAboveFirst', false) !== true) return;
+    const top = Math.min(...rects.map(r => r[1])), foot = Math.max(...rects.map(r => r[1] + r[3])), key = [Math.round(top), Math.round(foot), ...this.client, ...(vertical ? [Math.round(Math.min(...rects.map(r => r[0])))] : [])].join();
+    const known = this.seen || (this.seen = new Map()), had = known.get(key);
+    if (had) this.tellDrawn(had);
+    if (had && Date.now() - had.at < OverlayPlacement.LookAgain || this.looking === key) return;
+    clearTimeout(this.lookTimer); this.looking = key;
+    this.lookTimer = setTimeout(async () => {
+      let image = null; try { image = await this.picture(); } catch {}
+      if (this.looking !== key) return; this.looking = '';
+      if (!this.on || !(image?.width > 0) || !this.client[0]) return;
+      const kx = image.width / this.client[0], ky = image.height / this.client[1];
+      const drawn = require('./drawn-text.cjs'), own = rects.map(r => [r[0] * kx, r[1] * ky, r[2] * kx, r[3] * ky]);
+      const found = vertical ? { boxes: [], plain: 0, frame: 0, left: drawn.boxLeft(image, own) } : drawn.around(image, own);
+      if (known.size >= 12) known.delete(known.keys().next().value);
+      const note = { at: Date.now(), message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
+      known.set(key, note);
+      this.why('around:' + key, vertical ? 'around the line: its box begins at ' + note.message.left : found ? 'around the line: ' + found.boxes.length + ' thing(s) written by the game, plain down to ' + note.message.plain + (note.message.frame ? ', the box ends at ' + note.message.frame : '') : 'around the line: too much in the picture to tell');
+      this.tellDrawn(note);
+    }, OverlayPlacement.LookAfter);
+    this.lookTimer.unref?.();
+  }
+  tellDrawn(note) { if (this.told === note) return; this.told = note; this.send(note.message || { type: 'textPlaceDrawn', rects: null }); }
+  forgetDrawn() { clearTimeout(this.lookTimer); this.looking = ''; this.seen = null; if (this.told) { this.told = null; this.send({ type: 'textPlaceDrawn', rects: null }); } }
   hook(m) {
     if (m?.type === 'hookButtons') return this.gameButtons(m);
     if (m && m.type === 'hookCharRects' && !this.on) this.why('off:' + m.line, 'off: line ' + (Number(m.line) || 0) + ' not placed (文字显示 is not 画进游戏画面, or no window bound)');
@@ -247,6 +276,9 @@ class OverlayPlacement {
         this.rows({ id, text, rects: cells, nativeCells, bitmapPage: m.bitmapPage }, true);
         return;
       }
+      /* a sentence above the newest one on a page the GPU layer follows (native/gpuhide/GlyphPageAdds.h): it stands on the page and is never the line */
+      if (m.page && m.old === true) { const cells = m.hidden === true && OverlayPlacement.sane(rects, this.client); if (cells) this.rows({ id, text, rects: cells, page: m.page, ...(style.emBox ? { emBox: style.emBox } : {}) }); return; }
+      if (m.engine === 'gpu' && this.gpuPaged && (!m.page || m.hidden !== true)) { this.gpuPaged = false; this.rowPage = []; this.rowsUnpage(); }
       if (m.hidden !== true) { this.why('shown:' + id, 'not placed: line ' + (Number(m.line) || 0) + ' is drawn by the game itself (hidden=0)'); if (this.current?.id === id) this.clear(); const vis = flat.join(''); this.gameLine = vis ? { id, text: vis } : null; const vkey = vis + (m.emb ? '|emb' + m.emb : ''); if (vis && vkey !== this.visibleKey) { this.visibleKey = vkey; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}), ...(m.emb === 1 || m.emb === 2 ? { embedded: m.emb } : {}) }); }
         /* 2026-12-24 (装甲悪鬼村正, 隐藏游戏原文 off): a page of columns the game draws itself. The reader's own box lay across the columns with its
            translation; told where they stand, it sets the translation in a column beside them, as beside a bitmap the game keeps (littlecheese) */
@@ -266,6 +298,7 @@ class OverlayPlacement {
       this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...(m.approx === true && { approx: true }), ...style });
       if (m.nameRow && Array.isArray(m.nameRow.rects))
         this.rows({ id: id + '.name', text: m.nameRow.text, rects: rectsToClient({ ...m, rects: m.nameRow.rects }, this.client[0], this.client[1]) });
+      if (m.page && this.current && !this.current.fallback && this.current.id === id) this.rows({ id, text, rects: this.current.rects, page: m.page, ...(style.emBox ? { emBox: style.emBox } : {}) });
       if (m.engine !== 'gpu') this.rows({ id, text, rects: this.current && !this.current.fallback && this.current.id === id ? this.current.rects : null, /* N2System reports a paragraph once, however long it stays: its page follows the window to full screen */canvas: (m.reproject || m.engine === 'n2system') && m, vertical: m.vertical === true, ...(style.emBox ? { emBox: style.emBox } : {}),
         ...edges(m, this.client) });
     }
@@ -275,14 +308,15 @@ class OverlayPlacement {
      engine's clear report, page.reportClear) and its top is below every row already on it; otherwise it starts a new page. The page
      goes to the reader as textPlacePage: every line on its own boxes, the earlier ones as old lines (ruby, lookups, the line colour) */
   rows(l, retainedBitmap = false) {
-    const mode = retainedBitmap || require('./profiles/index.cjs').get(this.profile, 'page.engineRows', false);
+    /* the layer that reports the line also says which page it stands on: its sentences are one page whatever the profile says about rows */
+    const told = l && l.page > 0, mode = told || retainedBitmap || require('./profiles/index.cjs').get(this.profile, 'page.engineRows', false); if (told) this.gpuPaged = true;
     if (mode === false || !l || !Array.isArray(l.rects) || !l.rects.length) return;
     const ok = r => Array.isArray(r) && r.length >= 4, rs = l.rects.filter(ok); if (!rs.length) return;
     const top = Math.min(...rs.map(r => r[1])), P = this.rowPage || (this.rowPage = []);
     if (l.vertical !== true && this.client[0] > 0) { const right = Math.max(...rs.map(r => r[0] + r[2])) / this.client[0], E = this.rowEnds || (this.rowEnds = new Map());
       E.delete(l.id); E.set(l.id, right); if (E.size > 60) E.delete(E.keys().next().value); }
-    const bitmap = retainedBitmap && Number.isSafeInteger(l.bitmapPage);
-    if (bitmap && this.bitmapPage !== l.bitmapPage) { P.length = 0; this.bitmapPage = l.bitmapPage; }
+    const bitmap = told || retainedBitmap && Number.isSafeInteger(l.bitmapPage), pageOf = told ? 'gpu:' + l.page : l.bitmapPage;
+    if (bitmap && this.bitmapPage !== pageOf) { P.length = 0; this.bitmapPage = pageOf; }
     const entry = { id: l.id, text: l.text, rects: l.rects, ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.canvas && { canvas: l.canvas }), ...(l.vertical === true && { vertical: true }), ...(l.emBox > 0 && { emBox: l.emBox }), ...(l.over > 0 && { over: l.over }), ...(l.foot > 0 && { foot: l.foot }), ...(l.side > 0 && { side: l.side }) };
     const at = P.findIndex(x => x.id === l.id);
     if (at >= 0) P[at] = entry;
@@ -298,11 +332,11 @@ class OverlayPlacement {
       const leftOf = columns && Math.max(...rs.map(r => r[0] + r[2])) <= Math.min(...P.flatMap(x => x.rects.filter(ok).map(r => r[0]))) + 2;
       if (P.length && (bitmap || (columns ? leftOf : follows || below))) this.why('rows:' + l.id, 'page: ' + l.id + ' goes on the page under ' + P[P.length - 1].id + ' (no clear since, ' + (columns ? 'starts left of its columns)' : follows ? 'goes on in its last row)' : 'starts below its rows)'));
       else { if (P.length) this.why('rows:' + l.id, 'page: ' + l.id + ' starts a new page (' + (columns ? 'not left of the page' : below ? 'cleared' : 'not below the page') + ')'); P.length = 0; }
-      P.push(entry); if (P.length > (goesOn ? 48 : 12)) P.shift(); }
+      P.push(entry); if (P.length > (goesOn || told ? 48 : 12)) P.shift(); }
     if (mode === true || P.length >= 2) {
       this.rowsPaged = true;
       const armed = !retainedBitmap || P.some(row => !row.nativeCells || row.nativeCells.some(cell => !cell));
-      this.page({ awake: true, armed, sw: this.client[0], sh: this.client[1], lines: P }, { engineRows: mode === true, retainedBitmap });
+      this.page({ awake: true, armed, sw: this.client[0], sh: this.client[1], lines: P }, { engineRows: mode === true, retainedBitmap, ownRows: told });
     } else this.rowsUnpage();
   }
   /* 2026-12-25 (KiriKiri live: 「…上げられた。人々／は砂や…」 went to the translator as two). Which rows of a line the window's width ended: how
@@ -348,11 +382,29 @@ class OverlayPlacement {
   }
   /* auto (null): back to the line model once the page holds one line again */
   rowsUnpage() { if (!this.rowsPaged) return; this.rowsPaged = false; this.pageKey = ''; this.send({ type: 'textPlacePage', lines: null }); }
+  /* 2026-12-25 (an Artemis sentence the engine side could not read whole): the engine cleared its page and reported no place for the next
+     sentence, whose original was blanked all the same. An empty page tells the reader that the game draws the sentence itself: the
+     translation stood there alone. A line that is not on the screen and has no place UNPLACED_MS after it came goes by the line model, which
+     draws it where the last one stood; a place that comes later still takes it. */
+  lineCame(text) {
+    clearTimeout(this.unplacedTimer);
+    const waits = () => this.on && this.ownsEngineRows() && !this.rowPage?.length;
+    if (!text || !waits() || require('./profiles/index.cjs').get(this.profile, 'placement.unplacedKeepsSize', false) !== true) return;
+    this.unplacedTimer = setTimeout(() => {
+      if (!waits() || !this.replaced(text)) return;
+      this.why('unplaced:' + text, 'fallback: the original of this line is hidden and the engine gave it no place (the reader draws it where the last line stood)');
+      this.rowsUnpage();
+    }, UNPLACED_MS);
+    this.unplacedTimer.unref?.();
+  }
   engineAlone() { return require('./profiles/index.cjs').get(this.profile, 'hide.engineAlone', false) === true; }
   /* what the engine itself says about the line's place (core/immersion.cjs): true = it stands on the page, false = the engine cleared it,
      null = this engine does not say. draw.engineBody: the observer that leaves the line undrawn says when its page is cleared (クダンノフォークロア, cloud run
      2026-12-24: the wait mark is a turning diamond, lost whenever it is seen from its side; the reader went away and nobody drew the line) */
   enginePage() {
+    /* the GPU layer hides the sentences of a page and says when their text is gone (its box); until then they stand. The last sentence of a
+       page waits with another mark than the ones before it, and the reader left a page the game still showed (2026-12-25) */
+    if (this.current?.engine === 'gpu' && this.gpuPaged && this.rowPage?.length) return true;
     if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() && !require('./engine-body.cjs').asked(this.profile) ||
       require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true) return null;
     return this.current.id !== this.goneId;
@@ -360,6 +412,9 @@ class OverlayPlacement {
   ownsEngineRows() {
     return this.rowsPaged === true && require('./profiles/index.cjs').get(this.profile, 'page.engineRows', false) === true;
   }
+  /* the skip key goes down: the GPU layer lets go at once and the game draws its text itself again, page after page. The page it told before
+     is over; it came back over the game's own text when the key was let go (2026-12-25) */
+  skipped() { if (!this.gpuPaged || !this.rowPage?.length) return; this.rowPage = []; this.page({ awake: true, armed: true, sw: this.client[0], sh: this.client[1], lines: [] }, { engineRows: true }); }
   rowsCleared(id) { if (!this.rowPage || !this.rowPage.length) return; this.why('rowsgone:' + id, 'page: cleared by the game with ' + id + ', its ' + this.rowPage.length + ' row(s) go'); this.rowPage = [];
     if (require('./profiles/index.cjs').get(this.profile, 'page.engineRows', null) === true) this.page({ awake: true, armed: true, sw: this.client[0], sh: this.client[1], lines: [] }, { engineRows: true }); else this.rowsUnpage(); }
   scriptRow(text, layout, sequence, frame) {
@@ -430,6 +485,8 @@ class OverlayPlacement {
     const id = 'glyph:' + (Number(table.seq) || 0);
     // A glyph fragment from the same draw can otherwise replace the native page's source.
     if (this.ownsEngineRows() || this.nativeEmbed?.text === table.text) return;
+    // the GPU layer tells every sentence of the page with its places; a glyph line without any came first and took the page off the reader's rows for a moment
+    if (this.gpuPaged && this.rowPage.length) return;
     // A glyph table can arrive after the GPU has placed the same line, with fragments from the previous box.
     if (this.current?.engine === 'gpu' && this.current.rects && this.current.text === table.text) return;
     /* laid out from the calibrated layout (core/layout-learn.cjs): the glyph layer of such a game has no screen position, its estimate
@@ -491,7 +548,7 @@ class OverlayPlacement {
      came for DoneAfter ms (the timer lays the line out again then) or the line has no record at all */
   typed(table, n, recorded) {
     const key = (Number(table.seq) || 0) + '|' + table.text, count = recorded.size, last = count ? Math.max(...recorded) + 1 : 0;
-    clearTimeout(this.doneTimer);
+    clearTimeout(this.doneTimer); clearTimeout(this.unplacedTimer);
     if (this.typing?.key !== key || this.typing.count !== count) this.typing = { key, count, done: false };
     if (!count || this.typing.done || last >= n) return n;
     this.doneTimer = setTimeout(() => { if (this.typing?.key !== key) return; this.typing.done = true; this.glyph(table); }, OverlayPlacement.DoneAfter);
@@ -663,7 +720,7 @@ class OverlayPlacement {
     const elsewhere = !m.armed && !!m.awake && o.replaced === true;
     const lines = m.awake && (m.armed || o.retainedBitmap) ? m.lines.map(l => ({ id: l.id, text: l.text, rects: l.rects.slice(0, [...l.text].length).map(r => r ? [Math.round(r[0] * kx), Math.round(r[1] * ky), Math.round(r[2] * kx), Math.round(r[3] * ky)] : null), ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.vertical === true ? { vertical: true } : {}), ...(l.emBox > 0 ? { emBox: l.emBox } : {}), ...(l.over > 0 ? { over: Math.round(l.over * ky) } : {}), ...(l.foot > 0 ? { foot: Math.round(l.foot * ky) } : {}), ...(l.side > 0 ? { side: Math.round(l.side * kx) } : {}) })) : [];
     const out = elsewhere ? { type: 'textPlacePage', awake: true, armed: false, elsewhere: true, lines: [], client: this.client.slice() }
-      : { type: 'textPlacePage', awake: m.awake, armed: m.armed, ...(o.engineRows ? { engineRows: true } : {}), ...(o.retainedBitmap ? { retainedBitmap: true } : {}), own: m.own, ownRects: m.ownRects, lines, client: this.client.slice() };
+      : { type: 'textPlacePage', awake: m.awake, armed: m.armed, ...(o.engineRows ? { engineRows: true } : {}), ...(o.ownRows ? { ownRows: true } : {}), ...(o.retainedBitmap ? { retainedBitmap: true } : {}), own: m.own, ownRects: m.ownRects, lines, client: this.client.slice() };
     const key = JSON.stringify(out);
     if (key === this.pageKey) return; this.pageKey = key; this.paged = true;
     for (const l of lines) if (!l.vertical) this.learn(l.rects);
@@ -681,6 +738,7 @@ class OverlayPlacement {
         const { id, engine, text, client, sourceToken, color, read } = line;
         line = { id, engine, text, client, fallback: true, ...(sourceToken != null ? { sourceToken } : {}), ...(color ? { color } : {}), ...(typeof read === 'boolean' ? { read } : {}) };
       }
+      if (rects) this.lookAround(rects.filter(Boolean), line.vertical === true);
       if (rects && !line.approx && !line.vertical) this.learn(rects); /* the learned dialogue area is one of rows */
     }
     const key = JSON.stringify(line);
@@ -689,8 +747,9 @@ class OverlayPlacement {
   }
   stop() {
     this.endScriptRow();
+    this.forgetDrawn();
     this.on = false;
-    clearTimeout(this.doneTimer);
+    clearTimeout(this.doneTimer); clearTimeout(this.unplacedTimer);
     this.typing = null;
     this.clear();
     if (this.paged) this.send({ type: 'textPlacePage', lines: null });
@@ -720,6 +779,7 @@ class OverlayPlacement {
 
 /* a typing engine sends a record every few tens of ms; this long without one, the line is complete */
 OverlayPlacement.DoneAfter = 450;
+OverlayPlacement.LookAfter = 120; OverlayPlacement.LookAgain = 60000;
 
 /* "ToMe_PAGE sw=1280 sh=960 awake=1 armed=1 gh=41 own=0" then, per line, TAB id TAB n TAB x,y,w,h;... TAB text */
 function parsePage(raw) {

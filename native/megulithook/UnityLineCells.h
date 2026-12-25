@@ -261,14 +261,17 @@ namespace UnityLineCells
         const bool grows = !text.empty() && shown.size() > text.size() && !shown.compare(0, text.size(), text);
         const bool blinks = !shown.empty() && shown.size() < text.size() && text.size() - shown.size() <= 2 && !text.compare(0, shown.size(), shown); // a wait mark after the text
         if (blinks) { if (read == text) read = shown; }
-        else if (!grows) { page = ++pages; typed = shown.size() <= 2; }
+        /* one or two characters are the start of a typed page only where pages are typed: 「私…」 in a window that sets its pages
+           whole was left to the game for 350 ms, and the player saw the game's own line before ours. It is undrawn at once, and told
+           when a typewriter would have set its next letter */
+        else if (!grows) { page = ++pages; typed = typist && shown.size() <= 2; }
         else if (shown.size() - text.size() <= 3) typed = true;
         if (grows && typed) typist = true;
         text = shown; grew = now;
       }
       const bool moved = signature != last;
       if (moved) { last = signature; still = now; }
-      const unsigned long long quiet = now - grew, wait = !typed ? 0ull : Closed(text) ? 150ull : 350ull;
+      const unsigned long long quiet = now - grew, wait = !typed ? (typist || text.size() > 2 ? 0ull : 60ull) : Closed(text) ? 150ull : 350ull;
       if (quiet < wait) return false;
       if (!moved && now > still) { if (!typed) typist = false; read = text; return true; }
       /* a text that never stands still (its window sways or shakes) is told now and then: covered and never told, nobody would draw it */

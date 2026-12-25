@@ -54,11 +54,14 @@ function workTagsHTML(work,labels,locale,esc){
  return `<ul class="detail-work-tags" aria-label="${({zh:'类型和题材',ja:'ジャンルと題材',en:'Genres and themes'})[locale]||'类型和题材'}">${tags.map(tag=>`<li data-work-tag="${tag.group}">${esc(tag.name)}</li>`).join('')}${length?`<li data-work-tag="length">${esc(length)}</li>`:''}</ul>`;
 }
 export async function renderGamePage({main,id,tab:startTab='',api,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent,onLaunch,onEdit,
- onRemove,onOriginalChanged,onForum,onLookup,toast,invoke,onJapaneseRestore,onRedownload,modal,versions=[],onVersion}){
+ onRemove,onOriginalChanged,onForum,onLookup,toast,invoke,onJapaneseRestore,onRedownload,modal,versions=[],onVersion,onSlow}){
  ensureStoryStyles();
  /* 2026-11-13 关联单词 / 收录句子 keep their selection, filter and paging across re-renders; GSAP is warmed now so the tab intros start with the markup */
  const collect={words:{},sentences:{},story:{}};let unmount=()=>{};loadGsap().catch(()=>{});
- let activeTab='overview',loadingMetadata=true,synopsisExpanded=false;const w={...labels[locale],...({zh:{memories:'回想',flowchart:'分支图',archive:'游戏档案',activity:'动态',readFor:d=>`你已读了 ${d}`},ja:{memories:'回想',flowchart:'分岐図',archive:'ゲームのプロフィール',activity:'アクティビティ',readFor:d=>`これまで ${d} 読みました`},en:{memories:'Memories',flowchart:'Flowchart',archive:'Game profile',activity:'Activity',readFor:d=>`Read for ${d}`}}[locale]||{})},rw=receptionMessages[locale],data=await api('game_detail',{id,locale});
+ let activeTab='overview',loadingMetadata=true,synopsisExpanded=false;const w={...labels[locale],...({zh:{memories:'回想',flowchart:'分支图',archive:'游戏档案',activity:'动态',readFor:d=>`你已读了 ${d}`},ja:{memories:'回想',flowchart:'分岐図',archive:'ゲームのプロフィール',activity:'アクティビティ',readFor:d=>`これまで ${d} 読みました`},en:{memories:'Memories',flowchart:'Flowchart',archive:'Game profile',activity:'Activity',readFor:d=>`Read for ${d}`}}[locale]||{})},rw=receptionMessages[locale],data=await api('game_detail',{id,locale}).catch(error=>{
+  /* 2026-12-25 a service or a window that stood still for 12 s (a cold PC, one waking up, a busy test runner): the answer still came, but the page had
+     thrown it away and kept the error until another work was opened. The page says so at 12 s as before, and draws when that same answer is there */
+  if(!error?.late)throw error;if(isCurrent())onSlow?.(error);return error.late;});
   if(!isCurrent())return;const game=data.game,info=data.info,embed=embedStatus(game,locale),hook=embed.label;
  /* 2026-12-14 the shared head (detail-head.js): banner, flip cover, title, one action bar, the compact bar */
  const hw=headWords[locale]||headWords.zh,cnName=chineseNameOf([...(info.names||[]),...(game.aliases||[])],game.title),zeroLabel=w.zeroAction||zeroLatencyLabel(locale);

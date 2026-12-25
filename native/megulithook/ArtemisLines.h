@@ -227,6 +227,13 @@ static void Piece(uintptr_t object, const char *id, const char *name, const char
   /* a layer known to set its page whole is not seen for a frame before it is hidden */
   if (Asked == 2 && page->sentences && !page->lost && !page->broken && !page->pace.typist) Cover(*page);
 }
+/* The layer's own method for the characters of one place: (text, reading). The layout call uses it for each character, with an empty reading;
+   a 64-bit build hands it the word between [ruby] and [/ruby] by itself, and the layout call never sees that word (2026-12-25: every
+   sentence with a reading of the game's was one word short, and given up). */
+static void Word(uintptr_t object, const char *id, const char *name, const char *text, const char *reading) {
+  if (!text || !*text || !reading || !*reading) return;
+  Ruby(reading); Piece(object, id, name, text);
+}
 // The write-back has blanks for a piece of this layer: true when the layer is read and hidden here, and the engine keeps its words
 static bool Keeps(uintptr_t object) { Page *p = Asked ? PageOf(object) : nullptr; return p && !p->lost && !p->broken && p->name[0]; }
 // the watch thread: is there something to look at now (`often`), or only now and then

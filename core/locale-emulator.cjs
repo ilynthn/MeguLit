@@ -64,7 +64,11 @@ function steamApi(exe){try{
  const is32=machine===0x14c,plugin=peInfo(path.join(data,'Plugins',is32?'x86':'x86_64',is32?'steam_api.dll':'steam_api64.dll'));
  return plugin.machine===machine&&plugin.dll===true;
 }catch{return false;}}
-function recommended(game,exe){return game.source!=='steam'&&!steamApi(exe)&&!require('./locale-policy.cjs').chineseSystem4Patch(exe)&&/YU-RIS|BGI|KiriKiri|RealLive|CatSystem|AdvHD|WillPlus|Majiro|QLIE|SoftPal|NeXAS|System4|ShiinaRio|Entis|Cotopha|NScripter|LiveMaker/i.test(game.engine||'')&&x86(exe);}
+const LISTED=/YU-RIS|BGI|KiriKiri|RealLive|CatSystem|AdvHD|WillPlus|Majiro|QLIE|SoftPal|NeXAS|System4|ShiinaRio|Entis|Cotopha|NScripter|LiveMaker/i;
+/* 2026-12-25 (task 1225, row 29) outside the list (Siglus aside, which keeps its no) the program's own file decides: 32-bit ANSI with
+   Japanese evidence and no Chinese text (core/locale-evidence.cjs); anything unclear is not recommended. */
+function recommended(game,exe){return game.source!=='steam'&&!steamApi(exe)&&!require('./locale-policy.cjs').chineseSystem4Patch(exe)&&
+ (LISTED.test(game.engine||'')?x86(exe):!/Siglus/i.test(game.engine||'')&&x86(exe)&&require('./locale-evidence.cjs').wantsJapanese(exe));}
 class LocaleEmulator{
  constructor(root,fetcher=(...a)=>fetch(...a)){this.fetch=fetcher;this.root=root;this.dir=path.join(root,'runtime','locale-emulator');this.job=null;this.cached=null;}
  async status(refresh=false){

@@ -39,7 +39,7 @@ const DOMAINS={
  'hide.gpuIndexRead':{bool:true,layer:'game'},
  'hide.gpuDrawBatches':{bool:true,layer:'game'},
  'hide.gpuHoldLine':{bool:true,layer:'game'},
- 'hide.gpuFollowText':{bool:true,layer:'game'},
+ 'hide.gpuFollowText':{bool:true,layer:'game'},'hide.gpuPageAdds':{bool:true,layer:'game'},'hide.gpuTargetMap':{bool:true,layer:'game'},
  'hide.twoDotLine':{bool:true,layer:'game'},
  'source.labelRecheck':{bool:true,layer:'game'},
  'source.joinWraps':{bool:true,layer:'game'},

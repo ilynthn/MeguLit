@@ -331,7 +331,7 @@ static void Remove() { __try { const HMODULE exe = GetModuleHandleW(nullptr); Im
 static bool In = false;
 // line: the control file's first line. A program without the import has nothing changed and is asked no more
 static bool Step(const std::string &line, unsigned long now) {
-  const bool want = line.find(" glyphs=1 ") != std::string::npos && !EngineBody::Others("gdi");
+  const bool want = EngineBody::GlyphWatch(line) && !EngineBody::Others("gdi");
   if (want && !In) { Alone([] { Any = false; return 0; }); if (!(In = Install())) return false; }
   if (In) Round(want && EngineBody::Control(), now);
   if (!want && In) { Remove(); In = false; }
