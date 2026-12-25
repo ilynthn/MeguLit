@@ -351,6 +351,10 @@ class VisualCheckReplay {
   };
   bool ok=phase("immersion-on",true,false);
   ok&=phase("immersion-off",false,false);
+  // a game nobody calibrated (page.coveredByPage)
+  Send("captureProfile","coveredByPage",true);
+  ok&=phase("uncalibrated",true,false);
+  Send("captureProfile","coveredByPage",false);
   ok&=phase("skipping",true,true);
   return ok?0:1;
  }
