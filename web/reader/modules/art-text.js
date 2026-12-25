@@ -586,5 +586,5 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   }else if(option)fitReadings();
  }
  /* settings already in force when the reader starts */b.refreshArtLook();
- b.artText=m=>{try{if(typeof m?.menuOpen==='boolean'){document.body.classList.toggle('megulit-fullscreen-menu',m.menuOpen);return;}if(m?.clear===true){document.body.classList.remove('megulit-fullscreen-menu');items.clear();pageStates.clear();layer.replaceChildren();return;}if(!m||m.id==null)return;if(m.visible===true)show(m);else remove(m.id,m.source==='image');}catch{}};
+ b.artText=m=>{try{if(m?.menuOpen===true||m?.role==='choice'&&m.visible===true)b.textPlaceTurnOver?.();if(typeof m?.menuOpen==='boolean'){document.body.classList.toggle('megulit-fullscreen-menu',m.menuOpen);return;}if(m?.clear===true){document.body.classList.remove('megulit-fullscreen-menu');items.clear();pageStates.clear();layer.replaceChildren();return;}if(!m||m.id==null)return;if(m.visible===true)show(m);else remove(m.id,m.source==='image');}catch{}};
 })();

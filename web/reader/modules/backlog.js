@@ -294,7 +294,7 @@
   panel.addEventListener('contextmenu',e=>{if(e.target.closest('input'))return;e.preventDefault();close();});
   const list=panel.querySelector('.megulit-log-list');
   // The log stays open at either edge; wheel momentum must never fall through to the game.
-  const opening=panel;opening.style.opacity='0';document.body.append(opening);opening.setAttribute('data-open','');opening.style.animation='none';send({type:'galMenu',open:true});render();asked.clear();askMissing();window.__megulitWaitForSurface(opening,()=>{if(panel!==opening)return;opening.style.removeProperty('opacity');opening.style.removeProperty('animation');opening.focus({preventScroll:true});settle(opening);},220);
+  b.textPlaceTurnOver?.();const opening=panel;opening.style.opacity='0';document.body.append(opening);opening.setAttribute('data-open','');opening.style.animation='none';send({type:'galMenu',open:true});render();asked.clear();askMissing();window.__megulitWaitForSurface(opening,()=>{if(panel!==opening)return;opening.style.removeProperty('opacity');opening.style.removeProperty('animation');opening.focus({preventScroll:true});settle(opening);},220);
  }
  // The open animation always ends in the final state (user, 2026-11-14: on beta38 the log stayed a 70 px translucent strip
  // with squashed rows: the 推镜 GSAP push on the same element read the running keyframe scale, baked it into an inline
