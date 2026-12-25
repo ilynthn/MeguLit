@@ -56,7 +56,9 @@ struct Slot {
     }
     if (ours) P.end(at());
   }
-  void print(const std::string &s) { words = {1}; for (WORD c : FvpBody::Split(s.c_str())) words.push_back(c); words.push_back(0x7e); sync(); layout(); }
+  void print(const std::string &s) { P.kind(s.c_str()); load(s); }
+  // a save fills the slot, the script prints nothing
+  void load(const std::string &s) { words = {1}; for (WORD c : FvpBody::Split(s.c_str())) words.push_back(c); words.push_back(0x7e); sync(); layout(); }
   void clear() { P.clear(at()); words.clear(); sync(); }
   // the script prints and waits: rows to be typed, which a click (skip) has shown in the typewriter's next turn, and only that lets it go on
   void type() { put(o.queueEnd, 12); mem[o.waiting] = 1; mem[o.skip] = 0; }
@@ -126,6 +128,10 @@ int main() {
   P.configure(1); box.short_ = true; P.put(morning.c_str()); box.clear(); box.print(morning); box.type(); for (int i = 0; i < 4; i++) box.frame(); box.short_ = false;
   Check(box.drawn && !box.stuck, "a line that did not fit its slot while it is typed: the script goes on too");
   Logs.clear(); P.configure(1); box.clear(); box.print(Sjis(L"はじめから")); Check(box.drawn && Logs.empty(), "the same slot with a text that is no dialogue: the game's");
+  // a save is loaded: the line of it was printed before, by a script that does not run now
+  P.put(morning.c_str()); box.clear(); box.print(morning); P.put(night.c_str()); box.clear(); box.print(night); for (int i = 0; i < 4; i++) box.frame(); Logs.clear();
+  const unsigned was = P.message; box.clear(); name.load(Sjis(L"真紅")); box.load(morning); for (int i = 0; i < 4; i++) box.frame();
+  Check(!box.drawn && name.drawn && P.message == was + 1 && P.told && P.line == FvpBody::Split(morning.c_str()), "the line of a loaded save is the reader's, its name the game's"); P.message = 7;
   // the original is shown and hidden again while a menu stands over the line
   P.put(morning.c_str()); box.clear(); box.print(morning); for (int i = 0; i < 4; i++) box.frame(); Check(!box.drawn && Said("ToMe_DRAWRUN engine=fvp body=8 at=0 " ROW "180,496,28;208,496,28 text=朝。"), "a line before the menu"); Logs.clear();
   box.node[7] = 0; for (int i = 0; i < 12; i++) box.frame(); Check(Logs.size() == 1 && Said("ToMe_DIALOG engine=fvp visible=0"), "the menu is open: the line is not shown"); Logs.clear();

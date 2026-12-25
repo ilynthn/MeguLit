@@ -102,6 +102,18 @@ test('back from the backlog on the same line: the reader is there again once the
  assert.deepEqual(r.shown,[a]);assert.deepEqual(r.aside,[true,false]);
 });
 
+/* 2026-12-25 (a Majiro game nobody calibrated, cloud run): the settings type three sentences about themselves over and over, and the engine layer, which had
+   seen every line of the game, sees none of them. The third stood on the title page as the first line of a new game */
+test('the sample sentences of a settings page are no lines once the engine layer knows the dialogue; a layer that went blind still lets lines through',()=>{
+ const drew=(n,text)=>({type:'hookChars',line:formatChars({engine:'majiro',line:n,hidden:true,sw:1920,sh:1080,text,rects:[...text].map((_,i)=>[312+i*36,908,33,33])})});
+ const profile=Profiles.profileFor({engine:'majiro',exe:'D:/g/Unknown.exe'}),said=[...'一二三四五六七八九'].map(n=>'これは'+n+'番目の台詞です。'),next='「次のゲームを始めましょう」';
+ const sample=['テキスト速度、','およびウィンドウ透過率の設定が','ここに反映されています。','設定変更の参考、確認に利用してください。'];
+ const game=[readOnly,...said.flatMap((text,i)=>[drew(i+1,text),line(text)])];
+ assert.deepEqual(play([...game,...[...sample,...sample].map(text=>line(text)),drew(20,next),line(next)],profile,900).shown,[...said,next]);
+ const unseen=[...'甲乙丙丁戊己庚'].map(n=>'誰も見ていない'+n+'の台詞です。');
+ assert.deepEqual(play([...game,...unseen.map(text=>line(text))],profile,900).shown,[...said,unseen[6]]);
+});
+
 /* 2026-12-23 review of #2686: BGI, Siglus, CatSystem2 or an unknown engine with a read-only stream, in read mode, with the floating
    frame, with no window bound or with hiding off: no layer runs that could report a draw, and the reader showed no line all game */
 const THREE=['朝の光が窓から差し込んでいる。','「……もう起きる時間よ」','私はゆっくりと体を起こした。'];

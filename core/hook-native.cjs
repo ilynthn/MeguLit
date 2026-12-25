@@ -2269,7 +2269,7 @@ class HookNative{
   /* 2026-12-24 (a Majiro game nobody calibrated, cloud run): the lines of its backlog were held and the reader stepped aside for them (undrawn). Back on the line, the
      engine drew that line again and its text did not come a second time: neither the game nor the reader showed it */
   if(layer==='engine'&&(this.lineUnreadable||this.asideTimer)&&this.state?.hookSource&&require('./drawn-proof.cjs').covers(HookNative.flat(text),HookNative.flat(this.state.hookSource))){this.keepLine();if(this.lineUnreadable){this.lineUnreadable=false;this.trace('the engine draws the line read last again: the reader is back');this.notify({hookLineUnreadable:false});}}
-  const h=P.take(text);if(!h||h.serial!==this.serial)return;
+  const h=P.take(text,layer);if(!h||h.serial!==this.serial)return;
   this.trace('source drawn ('+layer+'): the held line is shown chars='+h.text.length);
   this.deliverSource(h.text,h.origin,'',0,{...h.authority,drawnBy:layer});
  }

@@ -10,6 +10,8 @@
 //     anything of it is on the screen;
 //   - a loaded save brings new boxes at once, no moment without the old ones: another text may stand at the dialogue's address now, a
 //     chapter's title or nothing. Text shown at once at that address and another place is not the dialogue, if a box begins where that did;
+//   - the settings type a sample of a sentence again and again, in letters of their own size (2026-12-25, opened from the title: the sample was
+//     read as the first line). Once the dialogue has said two things, letters of another size are the dialogue only when they say two things too;
 //   - a page of its own (the notice before the title, a chapter's opening words) is no dialogue: it is shown at once, anywhere, in letters
 //     of any size. A sentence that is the only text on the screen is one (Card);
 //   - a box of small letters over the rows of the dialogue is a reading of it; every other box stays the game's.
@@ -30,11 +32,20 @@ enum : unsigned long { Alone = 2000 };    // ms after which the only box that ty
 inline bool Whole(wchar_t c) { return (c >= 0x3041 && c < 0x3100 && c != 0x30fb) || (c >= 0x3400 && c < 0xa000) || c == 0x3005; } // fills its cell
 inline double Middle(double a, double b) { return (a + b) / 2; }
 inline double Median(std::vector<double> v) { if (v.empty()) return 0; std::sort(v.begin(), v.end()); return v[v.size() / 2]; }
+inline size_t Head(const std::vector<Ink> &ink) { size_t h = 0; if (ink.size() >= Long) for (size_t i = 0; i < Long; i++) h = h * 31 + ink[i].ch; return h; }
 struct Boxes {
   struct Box { size_t most = 0; unsigned long typed = 0, drawn = 0; bool back = false; };
   std::map<const void *, Box> all; const void *dialogue = nullptr;
   Ink rows{}; // the first letter of the dialogue, where it was last
   Ink left{}; // where it was before its box showed a text at once at another place
+  size_t said = 0; bool sure = false; // how the dialogue's last text begins; it has shown two of them
+  Ink odd{}; size_t oddSaid = 0; bool turned = false; // the same of a sentence in letters of another size, where it begins
+  bool foreign(const Ink *i) const { return sure && i && rows.em > 0 && std::abs(i->em - rows.em) * 8 > rows.em; }
+  void says(const void *box, const Ink &first, size_t head) {
+    if (box == dialogue) { if (said && said != head) sure = true; said = head; return; }
+    if (!foreign(&first)) return;
+    if (!begins(first, odd)) { odd = first; oddSaid = head; turned = false; } else if (oddSaid != head) turned = true;
+  }
   const void *rival = nullptr; // a box that begins at `rows`, since the dialogue was drawn last
   bool begins(const Ink &i) const { return begins(i, rows); }
   static bool begins(const Ink &i, const Ink &rows) { // there too: a bracket's ink stands half a cell to the right of a letter's, a plate over a row away
@@ -51,7 +62,9 @@ struct Boxes {
   // a save was loaded: its line shows whole in a new box, and it is the dialogue however short it is (Kept::line)
   void stand(const void *box, unsigned long now) { dialogue = box; Box &b = all[box]; b = Box(); b.typed = b.drawn = now; }
   // a box was drawn: n characters, still being typed or whole; the first of them
-  void drawn(const void *box, size_t n, bool typing, unsigned long now, const Ink *first = nullptr) {
+  // head: how the text begins (Head), 0 while it is shorter than a sentence
+  void drawn(const void *box, size_t n, bool typing, unsigned long now, const Ink *first = nullptr, size_t head = 0) {
+    if (first && head && (box == dialogue || typing)) says(box, *first, head);
     const bool held = box == dialogue; const void *other = held ? rival : nullptr; if (held) rival = nullptr;
     follow(box, n, typing, now, first);
     if (!first || box != dialogue) return;
@@ -66,6 +79,7 @@ struct Boxes {
     Box &b = known->second; if (b.drawn && now - b.drawn >= Away) { b.most = 0; b.back = true; }
     b.drawn = now; b.most = (std::max)(b.most, n);
     if (box == dialogue) return;
+    if (foreign(first) && !(turned && begins(*first, odd))) return;
     if (!dialogue) { size_t others = 0; for (const auto &o : all) if (o.first != box) others++; if (b.most >= Long || (!others && now - b.typed >= Alone)) dialogue = box; return; }
     if (!typing) return;
     auto held = all.find(dialogue); if (held == all.end()) { dialogue = box; return; }

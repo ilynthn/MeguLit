@@ -4,7 +4,8 @@
 //
 // Which slot is the dialogue is the script's own word: it puts each line into the game's backlog and then prints that same line. A slot
 // that prints anything else (the name, options, menus) is drawn by the game; one that prints a line read back from the backlog is the
-// backlog's page. The typewriter and the game's own waiting go on as they were: they work on the picture's rows, empty or not.
+// backlog's page. A loaded save fills the slots without the script printing: what stands in the dialogue's slot then is the line.
+// The typewriter and the game's own waiting go on as they were: they work on the picture's rows, empty or not.
 #pragma once
 #ifndef _WIN64
 #include <windows.h>
@@ -40,6 +41,7 @@ struct Page {
   struct Spot { long x = 0, y = 0; int width = 0, height = 0, still = 0; bool ok = false; };
   std::map<uintptr_t, Spot> spots;
   Text armed, line;                         // the text just put into the backlog; the dialogue on screen
+  mutable Text asked; mutable bool heard = false; // what the script printed last (the text stream tells of every print)
   std::set<Text> taken; std::set<uintptr_t> logs; bool logOpen = false; BodyAway::Absence logGone;
   uintptr_t body = 0, laying = 0; BodyAway::Absence gone;
   bool hidden = false, refused = false, owed = false, up = false, shut = false, look = false; // look: the hide just went on, is the slot on the screen? owed: laid out without points and not handed over
@@ -58,7 +60,7 @@ struct Page {
 
   void put(const char *s) { armed = Split(s); }
   void read(const char *s) { if (!s || !*s) return; if (taken.size() > 200) taken.clear(); taken.insert(Split(s)); }
-  int kind(const char *s) const { const Text t = Split(s); return !t.empty() && (t == armed || t == line) ? 1 : 3; }
+  int kind(const char *s) const { const Text t = Split(s); asked = t; heard = true; return !t.empty() && (t == armed || t == line) ? 1 : 3; }
   void cleared(bool restored = false) { if (told) (restored ? EngineBody::Restored : EngineBody::Cleared)("fvp", message); told = false; }
   void dialog(bool visible) { if (shut == !visible) return; shut = !visible; Msg::Log("ToMe_DIALOG engine=fvp visible=%d", visible ? 1 : 0); }
   void log(bool open) { if (logOpen == open) return; logOpen = open; Msg::Log("ToMe_ENGINE_LOG engine=fvp ev=%s", open ? "open" : "close"); }
@@ -94,7 +96,8 @@ struct Page {
   // a slot is laid out from its first word -> its characters are to be left undrawn
   bool begin(uintptr_t slot) {
     laying = 0; if (slot == body) owed = false; const Text t = printed(words(slot));
-    if (!t.empty() && t == armed) { armed.clear(); leave(); body = slot; line = t; logs.erase(slot); }
+    const bool loaded = heard && slot == body && !t.empty() && t != line && t != asked;
+    if (!t.empty() && (t == armed || loaded)) { armed.clear(); leave(); body = slot; line = t; logs.erase(slot); }
     else if (slot != body || t.empty() || t != line) { if (slot == body) leave(); if (!t.empty() && slot != body && taken.count(t)) logs.insert(slot); else logs.erase(slot); return false; }
     cleared(); hidden = false; const auto spot = spots.find(slot);
     if (!(mask & 1) || refused || spot == spots.end() || !spot->second.ok) return false;

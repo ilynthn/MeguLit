@@ -114,7 +114,7 @@ static void Opens(const u8 *letter, const float *matrix, float alpha) {
   First = false; const size_t n = Ink.size(); Letter(letter, matrix, alpha); if (Ink.size() == n) { First = true; return; } // a blank: the next one
   int view[4] = {}; Get(0x0ba2, view);
   if (!Boxes.dialogue && Known.em > 0 && std::abs((double)view[2] / Of[0] - (double)view[3] / Of[1]) < .02) {
-    const double k = (double)view[3] / Of[1]; Boxes.rows = {Known.ch, Known.left * k, Known.top * k, Known.right * k, Known.bottom * k, Known.em * k, 0};
+    const double k = (double)view[3] / Of[1]; Boxes.rows = {Known.ch, Known.left * k, Known.top * k, Known.right * k, Known.bottom * k, Known.em * k, 0}; Boxes.sure = true;
   }
   if (Boxes.takes(Now, Ink.back(), Count, Typing, GetTickCount())) { OddPage = false; Leave = true; }
   Ink.resize(n);
@@ -126,7 +126,7 @@ static void Begin(void *box, size_t count, bool typing) {
 }
 static void End() {
   const DWORD now = GetTickCount(); void *box = Now; Now = nullptr; int view[4] = {}; Get(0x0ba2, view);
-  Boxes.drawn(box, Ink.size(), Typing, now, Ink.empty() ? nullptr : &Ink.front());
+  Boxes.drawn(box, Ink.size(), Typing, now, Ink.empty() ? nullptr : &Ink.front(), LightVnText::Head(Ink));
   Card.drawn(box, Ink, !Typing && !Odd && box != Boxes.dialogue && !Boxes.all.count(box));
   if (!Body(box)) {
     if ((Boxes.dialogue || Boxes.rows.em > 0) && !Typing && !Odd && Alpha > .5f) { std::string text; for (const LightVnText::Ink &i : Ink) text += LightVnText::Utf8(i.ch); Options.box(Ink, text, box, Boxes.all.count(box) > 0); View[0] = view[2]; View[1] = view[3]; }
@@ -135,7 +135,7 @@ static void End() {
     for (const BodyPage::Reading &o : Readings) if (o.at == r.at) return;
     Readings.push_back(r); return;
   }
-  if (Places.empty() && box == Boxes.dialogue && Typing && Ink.size() >= LightVnText::Long && LightVnText::Whole(Ink[0].ch) && !Odd) { // a bracket stands to the right of where letters begin
+  if (Places.empty() && Boxes.sure && box == Boxes.dialogue && Typing && Ink.size() >= LightVnText::Long && LightVnText::Whole(Ink[0].ch) && !Odd) { // a bracket stands to the right of where letters begin
     const double k = Of[1] ? (double)view[3] / Of[1] : 0; const LightVnText::Boxes was{{}, nullptr, {0, Known.left * k, Known.top * k, Known.right * k, Known.bottom * k, Known.em * k, 0}};
     Places = was.begins(Ink[0]) ? "known" : Placed_(Ink[0], view[2], view[3]);
   }
