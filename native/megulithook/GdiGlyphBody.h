@@ -214,13 +214,13 @@ static void Alien(const Writer &w, std::vector<unsigned> words) { if (Others_.si
 // who called the routine that has the character rasterised: of the places of the stack that are a call's of the program every time, the one whose
 // call goes to where that routine begins, the nearest beginning before the place it is in now (what older calls left there went elsewhere).
 // A name or a title drawn by somebody else with the same rasteriser has another one there
-static Mark Caller() {
+static Mark Caller(bool sure = false) { // sure: nothing where no such call is found
   const uintptr_t exe = (uintptr_t)GetModuleHandleW(nullptr); Mark near_, best; uintptr_t begins = 0; if (Mine < 0) return best; const uintptr_t in = Lanes[Mine].back;
   for (size_t i = 1; i < Start.steady.size() && i < (size_t)GlyphPen::StackWords; i++) { { const uintptr_t v = Start.steady[i]; if (v != 0x7fffffff && v > exe && v - exe < 0x8000000 && EngineLearned::Returns(EngineLearned::Offset(v))) {
     if (near_.word < 0) near_ = {(int)i, (unsigned)v}; const BYTE *p = (const BYTE *)v; if (p[-5] != 0xe8) continue;
     const uintptr_t to = v + *(const int *)(p - 4); if (to < in && in - to < 0x4000 && to > begins) { begins = to; best = {(int)i, (unsigned)v}; }
   } } }
-  return best.word < 0 ? near_ : best;
+  return best.word < 0 && !sure ? near_ : best;
 }
 static bool Calls(const unsigned *stack, Mark by) { return by.word > 0 && (size_t)by.word < Deep(stack) && stack[by.word] == by.value; }
 static uintptr_t ObjectOf(const unsigned *stack) { return ObjectWord >= 0 && (size_t)ObjectWord < Deep(stack) ? stack[ObjectWord] : 0; }
@@ -348,10 +348,18 @@ static bool TakeSmall(const Call &c, Lane &l) {
 static bool Belongs(const Call &c, const Lane &l) {
   return c.stack[0] == l.back && c.cell == l.cell && ((uintptr_t)c.stack == l.sp || (Object && (size_t)ObjectWord < Deep(c.stack) && c.stack[ObjectWord] == Object));
 }
+// Two places of the program can call the routine from one depth of the stack: a name's is not the dialogue's unless it goes on where the
+// dialogue stands, or begins where its pages do (a page may be typed by one call and finished by another)
+static bool Elses(const Call &c, const Lane &l) {
+  if (!Placed || (uintptr_t)c.stack != l.sp) return false; const Mark by = Caller(true); if (by.word < 0 || Calls(c.stack, by)) return false;
+  Point p{0, 0}; const Pen &pen = l.pens[0]; const double em = l.cell / pen.scale; if (Head(c.stack, l.bases, pen, em, Flat, Start, Sign, &p)) return false;
+  if (!Any || !Value(c.stack, l.bases, pen.x, &p.x) || (!Flat && !Value(c.stack, l.bases, pen.y, &p.y))) return true;
+  return !(Flat || std::fabs(p.y - Last.y) < em / 2 ? p.x >= Last.x && p.x - Last.x <= em * 1.6 : !GlyphPen::Turns(Last, p, em));
+}
 static bool Seen(const Call &c) {
   Drawer = GetCurrentThreadId(); if (!host_connected) return false;
   if (Mine < 0 && !Known(c)) { Learn(c); return false; }
-  Lane &l = Lanes[Mine]; const bool own = Belongs(c, l) || (Placed && c.stack[0] == l.back && c.cell == l.cell && Joins(c, l));
+  Lane &l = Lanes[Mine]; const bool own = (Belongs(c, l) && !Elses(c, l)) || (Placed && c.stack[0] == l.back && c.cell == l.cell && Joins(c, l));
   if (own) Astray = AstraySteps = 0; if (own) { const bool taken = Take(c, l); if (Mine >= 0 && !Placed) Learn(c); return taken; }
   if (Placed && Any && c.cell <= l.cell * 0.7 && c.now - Page.grown < 2000) return TakeSmall(c, l);
   // typed in the dialogue's size, character after character, and none of it is known to be the dialogue: it goes on somewhere else (another
@@ -443,12 +451,13 @@ static void Search(unsigned long now) {
     x.pens = {pen}; Flat = one; Row = rows; First = first; Where = best; Width = p.w; Height = p.h; Placed = true; Fresh = false; Said.clear();
     Last = pen.at.back(); LastCh = x.shots.back().ch; Any = true;
     if (pen.x.word >= GlyphPen::StackWords) { ObjectWord = x.bases[(pen.x.word - GlyphPen::StackWords) / GlyphPen::BaseWords]; Object = x.shots.back().words[ObjectWord]; }
-    // where the pages it was found on begin
+    size_t page0 = 0; // where the pages it was found on begin
     for (size_t i = 0; i < pen.at.size(); i++) if (i ? (one ? pen.at[i].x < pen.at[i - 1].x : GlyphPen::Turns(pen.at[i - 1], pen.at[i], x.cell / pen.scale)) : x.total == x.shots.size()) {
       const Point &b = pen.at[i]; Begins &s = Start; if (!s.n++) { s.x0 = s.x1 = b.x; s.y0 = s.y1 = b.y; } else { s.x0 = (std::min)(s.x0, b.x); s.x1 = (std::max)(s.x1, b.x); s.y0 = (std::min)(s.y0, b.y); s.y1 = (std::max)(s.y1, b.y); }
-      s.steady = HeadWords = x.shots[i].words; s.n = 1; Changed = true;
+      s.steady = HeadWords = x.shots[i].words; page0 = i; s.n = 1; Changed = true;
     }
-    for (const Shot &o : x.shots) for (size_t i = 0; i < Start.steady.size() && i < o.words.size(); i++) if (o.words[i] != Start.steady[i]) Start.steady[i] = 0x7fffffff;
+    // of the last page only: a name written from the same depth of the stack may be among the ones before it
+    for (size_t k = page0; k < x.shots.size(); k++) for (size_t i = 0; i < Start.steady.size() && i < x.shots[k].words.size(); i++) if (x.shots[k].words[i] != Start.steady[i]) Start.steady[i] = 0x7fffffff;
     // a text of the same call and size, there within a quarter of a second of this one: a name, not the dialogue from another place of the program. One of another caller is told apart by that already
     const Mark by = Caller(); for (const Lane &o : Lanes) if (&o != &x && o.back == x.back && o.cell == x.cell && !o.shots.empty() && (by.word < 0 || o.shots[0].words[by.word] == by.value)) {
       bool near_ = false; for (const Shot &a : o.shots) for (const Shot &b : x.shots) near_ |= a.at - b.at < Quiet || b.at - a.at < Quiet;
