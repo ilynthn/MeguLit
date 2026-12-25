@@ -750,7 +750,7 @@ function replay(Reader,records,{engine='system4',size=[800,600],typed=()=>true,.
  const {OverlayPlacement}=require('../core/overlay-placement.cjs'),profile=Profiles.profileFor({engine});
  let now=0,timers=[],count=0;const steps=[],whole=[],told=[],step=()=>steps.at(-1)?.at===now?steps.at(-1):(steps.push({at:now,send:[],typed:count,said:''}),steps.at(-1));
  const placement=new OverlayPlacement({send:m=>{if(/^textPlace/.test(m.type))step().send.push(JSON.parse(JSON.stringify(m)));}});
- placement.profile=profile;placement.configure({hookProfile:'embed',hookHide:true},{bound:true,clientWidth:size[0],clientHeight:size[1]});steps.length=0;
+ placement.profile=profile;placement.configure({hookProfile:'read',hookHide:true}/* as the cloud machine had it: the observer is the text's source, no stream is written back */,{bound:true,clientWidth:size[0],clientHeight:size[1]});steps.length=0;
  const reader=new Reader({view:size,typed,emit:r=>{const rec=parseChars(r);assert.ok(rec,r);told.push(rec);if(!rec.typing&&rec.text)whole.push(rec.text);placement.hook(rec);},say:text=>step().said=text,
   timers:{set(f,ms){const x={f,at:now+ms};timers.push(x);return x;},clear(x){timers=timers.filter(y=>y!==x);}},...more});
  const until=at=>{for(let due;(due=timers.filter(x=>x.at<at).sort((a,b)=>a.at-b.at)[0]);){timers=timers.filter(x=>x!==due);now=due.at;due.f();}now=at;};
@@ -842,6 +842,20 @@ test('a sentence drawn while it was typed ends where, and as, it stood before: c
   assert.ok(a.length===was.said.length&&a.every(s=>s.cn?.[0])&&a.at(-1).letters.length,name+' '+JSON.stringify(a.map(s=>s.cn)));
   assert.deepEqual(b,a,name);
  }
+});
+/* cloud sample S49 on the build that told the typing: nothing was drawn before the sentence was whole. No stream is written back there, so the
+   route is `read`, and the placement dropped what is being typed. The bridge's records through the real hook, its profile and preferences */
+test('what the game types reaches the reader on the route such a game runs with',async t=>{
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs');
+ const {h,events,send,settle,prefs,state}=hooked(t,'system4',{'Game.ain':AIN(),'AliceStart.ini':'CodeName = "Game.ain"\r\n'},'Game.exe');
+ assert.equal(prefs.hookProfile,'read');
+ const sent=[],placement=new OverlayPlacement({send:m=>sent.push(JSON.parse(JSON.stringify(m)))});placement.profile=h.profile;placement.configure(prefs,state);
+ await settle();draw(h,send,ON);draw(h,send,R+'msg m=1 win=0 text=あい');draw(h,send,R+'g m=1 hid=1 g=10:0:1:100:300:24:24 text=あ');await settle();
+ for(const m of events)if(m.type==='hookCharRects')placement.hook(m);
+ assert.deepEqual(sent.filter(m=>m.type==='textPlacePage').map(m=>m.lines.map(l=>[l.text,l.rects])),[[['あ',[[100,300,24,24]]]]]);
+ /* a character the game shows itself is not drawn over */
+ sent.length=0;placement.hook({type:'hookCharRects',engine:'alicesoft',line:9,hidden:false,typing:true,sw:640,sh:480,viewport:[0,0,0,0],rects:[[100,300,24,24]],text:'う'});
+ assert.deepEqual(sent,[]);
 });
 /* the page of a game that does not grow its rows is told as it was */
 test('only the page of a game nobody calibrated grows with the typing',async t=>{
