@@ -28,6 +28,9 @@ test('whoever suspends threads of its own process takes the one turn of that pro
  for(const f of files){const src=read(f);for(const m of src.matchAll(/\bSuspendThread\(/g))if(f!=='native/shared/minhook/src/hook.c')assert.ok(src.lastIndexOf('MeguLitFreezeEnter();',m.index)>src.lastIndexOf('MeguLitFreezeLeave();',m.index),f+': SuspendThread outside the turn');}
  assert.match(read('native/shared/selftest/run.cmd'),/"%WORK%\\turn%%B\.exe" \|\| exit \/b 1/);
 });
+test('a layer that is built with the shared MinHook is built again when that changes',()=>{
+ for(const b of JSON.parse(read('native/native-builds.json')))if(/shared\\minhook/.test(read(b.build)))assert.ok(b.sources.includes('native/shared/minhook'),b.name);
+});
 test('batches are queued and switched on with one freeze',()=>{
  const probe=read('native/fontprobe/FontProbe.cpp'),gpu=read('native/gpuhide/GpuHide.cpp');
  assert.doesNotMatch(probe,/MH_EnableHook\(/);assert.match(probe,/MH_QueueEnableHook\(fn\)/);assert.match(probe,/if \(!Apply\(\)\) \{ n = 0; japanese = false; \}\n Send\("ToMe_FONT status gdi hooks "/);
