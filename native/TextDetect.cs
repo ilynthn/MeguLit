@@ -48,7 +48,7 @@ public static class TextDetect{
         catch(Exception error){Model=null;Device="failed: "+error.Message;Log(Device);return false;}
         var kinds=CpuOnly?new[]{LearningModelDeviceKind.Cpu}:new[]{LearningModelDeviceKind.DirectXHighPerformance,LearningModelDeviceKind.Cpu};
         foreach(var kind in kinds){
-            try{var session=new LearningModelSession(Model,new LearningModelDevice(kind));
+            try{var session=Start(Model,kind);
                 /* a first run on a small picture: a device that loads the model but cannot run it fails here, not on a game's line */
                 Run(session,new float[3*32*32],32,32);Session=session;Device=kind==LearningModelDeviceKind.Cpu?"cpu":"gpu";Log("ready "+Device);return true;}
             catch(Exception error){Log((kind==LearningModelDeviceKind.Cpu?"cpu":"gpu")+" failed: "+error.Message);}
@@ -57,6 +57,24 @@ public static class TextDetect{
     }
     [ComImport,Guid("5b0d3235-4dba-4d44-865e-8f1d0e4fd04d"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IMemoryBufferByteAccess{void GetBuffer(out IntPtr buffer,out uint capacity);}
+    // On the CPU Windows ML takes every core and keeps them spinning between two steps: one look at the options cost 5 to 15 seconds of CPU
+    // time in half a second, while the game draws. A few threads that sleep when they wait do the same work (ILearningModelSessionOptionsNative,
+    // Windows 10 2004 and later; an older one runs as before).
+    public static uint Threads=(uint)Math.Max(1,Math.Min(4,Environment.ProcessorCount/4));
+    [ComImport,Guid("c71e953f-37b4-4564-8658-d8396866db0d"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ISessionThreads{void SetIntraOpNumThreadsOverride(uint count);}
+    [ComImport,Guid("5da37a26-0526-414b-91e4-2a0fa3ddba40"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ISessionSpinning{void SetIntraOpThreadSpinning([MarshalAs(UnmanagedType.U1)]bool allow);}
+    public static LearningModelSession Start(LearningModel model,LearningModelDeviceKind kind){
+        if(kind==LearningModelDeviceKind.Cpu)try{return StartQuiet(model,kind);}catch(Exception error){Log("threads not limited: "+error.Message);}
+        return new LearningModelSession(model,new LearningModelDevice(kind));
+    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static LearningModelSession StartQuiet(LearningModel model,LearningModelDeviceKind kind){
+        var options=new LearningModelSessionOptions();((ISessionThreads)(object)options).SetIntraOpNumThreadsOverride(Threads);
+        var spinning=(object)options as ISessionSpinning;if(spinning!=null)spinning.SetIntraOpThreadSpinning(false);
+        return new LearningModelSession(model,new LearningModelDevice(kind),options);
+    }
     static float[] Run(LearningModelSession session,float[] input,int width,int height){
         var binding=new LearningModelBinding(session);
         binding.Bind(InputName,TensorFloat.CreateFromArray(new long[]{1,3,height,width},input));

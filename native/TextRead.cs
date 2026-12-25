@@ -20,7 +20,7 @@ public static class TextRead{
             var model=LearningModel.LoadFromFilePath(ModelPath);string listed;
             if(!model.Metadata.TryGetValue("character",out listed))return false;
             Letters=listed.Replace("\r","").Split('\n');InputName=model.InputFeatures[0].Name;OutputName=model.OutputFeatures[0].Name;
-            var session=new LearningModelSession(model,new LearningModelDevice(LearningModelDeviceKind.Cpu));
+            var session=TextDetect.Start(model,LearningModelDeviceKind.Cpu);
             int steps,classes;Run(session,new float[3*High*High],High,out steps,out classes);/* a model Windows ML loads but cannot run fails here */
             Session=session;return true;
         }catch(Exception error){Note("reader failed: "+error.Message);return false;}
