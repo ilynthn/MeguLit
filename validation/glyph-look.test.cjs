@@ -146,7 +146,8 @@ test('阅读层：描边宽度、描边色、投影和粗细都画在字上',{ti
  let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{t.skip('playwright-core unavailable');return;}
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:1280,height:720}});
- await page.route('http://reader.test/**',route=>{const asset=path.join(ROOT,'web',new URL(route.request().url()).pathname);return fs.existsSync(asset)?route.fulfill({path:asset}):route.fulfill({status:404});});
+ /* the reader's own font comes in after the line stands, as on a computer that just started the app */
+ await page.route('http://reader.test/**',async route=>{const asset=path.join(ROOT,'web',new URL(route.request().url()).pathname);if(/NotoSansJP/.test(asset))await later(1500);return fs.existsSync(asset)?route.fulfill({path:asset}):route.fulfill({status:404});});
  await page.addInitScript(()=>{let handler;window.__TAURI_INTERNALS__={transformCallback(fn){handler=fn;return 1;},async invoke(cmd,args){if(args?.event==='reader-event'){const l=handler;window.readerEvent=m=>l({payload:m});}
   switch(args?.request?.action){case 'home':return {preferences:{language:'zh',themeMode:'dark'},games:[]};case 'reader_bootstrap':return {engines:[],native:{}};case 'reader_message':return {replies:[]};default:return {};}}};});
  await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
@@ -155,12 +156,17 @@ test('阅读层：描边宽度、描边色、投影和粗细都画在字上',{ti
  const look=await page.evaluate(async({profile,sent})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
   window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});b.galLayout({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,readerX:120,readerY:500,readerWidth:1040,readerHeight:180});
   b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});b.textPlaceMode({on:true,game:'1'});for(const m of sent)send(m);
-  let el;for(let n=0;n<200&&!(el=document.querySelector('.sentence-window .sentence-text .char-token'));n++)await wait(20);await wait(400);el=document.querySelector('.sentence-window .sentence-text .char-token');
-  const s=getComputedStyle(el),size=parseFloat(s.fontSize);return {size,color:s.webkitTextFillColor||s.color,stroke:parseFloat(s.webkitTextStrokeWidth),edge:s.webkitTextStrokeColor,shadow:s.textShadow,weight:s.fontWeight,order:s.paintOrder,thin:b.lineWeight(.06),thick:b.lineWeight(.14)};
+  let el;for(let n=0;n<200&&!(el=document.querySelector('.sentence-window .sentence-text .char-token'));n++)await wait(20);await document.fonts.load('26px "Noto Sans JP"','日本');await wait(400);el=document.querySelector('.sentence-window .sentence-text .char-token');
+  const s=getComputedStyle(el),size=parseFloat(s.fontSize),box=document.querySelector('.sentence-window .sentence-text').getBoundingClientRect();return {box:[box.x,box.y,box.width,box.height],size,color:s.webkitTextFillColor||s.color,stroke:parseFloat(s.webkitTextStrokeWidth),edge:s.webkitTextStrokeColor,shadow:s.textShadow,weight:s.fontWeight,order:s.paintOrder,thin:b.lineWeight(.06),thick:b.lineWeight(.14)};
  },{profile:g.hook.profile,sent});
  assert.equal(look.color,'rgb(244, 248, 251)');assert.match(look.edge,/^(rgb\(13, 23, 47\)|color\(srgb 0\.0509\d* 0\.0901\d* 0\.1843\d*\))$/);near(look.stroke/look.size,.076,.01,'outline, both sides of the letter\'s border');
  assert.match(look.order,/stroke/,'the outline lies under the letter, so the letter keeps its thickness');assert.match(look.shadow,/^(rgb\(13, 23, 47\)|color\(srgb 0\.0509)/);
   assert.ok(look.thin<=400&&look.thick>=600&&Number(look.weight)>=look.thin&&Number(look.weight)<=look.thick,JSON.stringify(look));
+ /* how thick the letters come out on the screen: as thick as the game's (its strokes: .104 of the font size), light letters too */
+ const [x,y,width,height]=look.box,shot=(await page.screenshot({clip:{x,y,width,height}})).toString('base64');
+ const drawn=await page.evaluate(async({shot,size})=>{const i=new Image();i.src='data:image/png;base64,'+shot;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);const px=g.getImageData(0,0,c.width,c.height).data,runs=[];
+  for(let y=0;y<c.height;y++){let sum=0,most=0;for(let x=0;x<=c.width;x++){const v=x<c.width?Math.max(0,(px[(y*c.width+x)*4]-60)/184):0;if(v>.05){sum+=v;most=Math.max(most,v);}else{if(most>=.6&&sum<=size*.3)runs.push(sum);sum=most=0;}}}runs.sort((a,b)=>a-b);return runs[runs.length>>1]/size;},{shot,size:look.size});
+ near(drawn,MEASURED.stemX/MEASURED.em,.012,'strokes on the screen, weight '+look.weight);
  /* the page of three sentences, the two already read darker */
  const p=await readPage(t);p.hook.glyphLook.looks={...p.hook.glyphLook.looks,earlier:{dim:.5}};tell(p,4,['次の文がここに出てくるはずだ','f0f0f0']);p.hook.deliverSource('次の文がここに出てくるはずだ','live');await later(300);
  const inks=await page.evaluate(async({profile,sent})=>{const wait=ms=>new Promise(r=>setTimeout(r,ms));window.readerEvent({gameProfile:profile});for(const m of sent)window.readerEvent(m);await wait(500);

@@ -123,16 +123,28 @@
     only without one, and with 同步原文样式 on, a line takes the game's own colour. The game's colour is still read for 分角色 and the read
     states either way, so it never decides what is painted while the user's colour applies. */
  /* The weight whose upright strokes are nearest to the game's (stem: their width in shares of the font size, core/glyph-look.cjs), measured as
-    native/GlyphLook.cs does it, on the same characters every time: the weight does not change from sentence to sentence */
- const STROKES='の一日中見国は本い大し人た東け',strokes=new Map();
- function strokeOf(weight,size,family){const key=weight+' '+size+'px '+family;if(strokes.has(key))return strokes.get(key);
-  const c=document.createElement('canvas'),w=c.width=Math.ceil(size*1.25)*STROKES.length,h=c.height=Math.ceil(size*1.5),x=c.getContext('2d',{willReadFrequently:true});if(!x)return 0;
-  x.font=key;x.textBaseline='middle';[...STROKES].forEach((ch,i)=>x.fillText(ch,Math.ceil(size*1.25)*i,h/2));
-  const px=x.getImageData(0,0,w,h).data,runs=[];for(let y=0;y<h;y++){let sum=0,most=0;for(let i=0;i<=w;i++){const v=i<w?px[(y*w+i)*4+3]/255:0;if(v>.05){sum+=v;most=Math.max(most,v);}else{if(most>=.6&&sum<=size*.3)runs.push(sum);sum=most=0;}}}
-  runs.sort((a,z)=>a-z);const at=runs.length<8?0:runs[runs.length>>1]/size;if(strokes.size>64)strokes.clear();strokes.set(key,at);return at;}
+    native/GlyphLook.cs does it, on the same characters every time: the weight does not change from sentence to sentence. Light letters come out
+    of the browser thicker than dark ones of the same weight (white by a fifth), so they are measured as bright as the line is; canvas letters
+    are like the page's own only on a canvas without transparency */
+ const STROKES='の一日中見国は本い大し人た東け',strokes=new Map(),WEIGHTS=[400,700,350,450,300,500,550,600,650,800,900],LIGHT=8;
+ const lightness=color=>{const c=/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(String(color||''))?.slice(1).map(v=>(parseInt(v,16)/255)**2.2);return c?Math.round((.2126*c[0]+.7152*c[1]+.0722*c[2])**(1/2.2)*(LIGHT-1)):LIGHT-1;};
+ function strokeOf(weight,size,family,light){const font=weight+' '+size+'px '+family,key=light+' '+font;if(strokes.has(key))return strokes.get(key);
+  const c=document.createElement('canvas'),w=c.width=Math.ceil(size*1.25)*STROKES.length,h=c.height=Math.ceil(size*1.5),x=c.getContext('2d',{alpha:false});if(!x)return 0;
+  const ink=Math.round(light*255/(LIGHT-1)),paper=ink<128?255:0;x.fillStyle=`rgb(${paper},${paper},${paper})`;x.fillRect(0,0,w,h);x.fillStyle=`rgb(${ink},${ink},${ink})`;
+  x.font=font;x.textBaseline='middle';[...STROKES].forEach((ch,i)=>x.fillText(ch,Math.ceil(size*1.25)*i,h/2));
+  const px=x.getImageData(0,0,w,h).data,runs=[];for(let y=0;y<h;y++){let sum=0,most=0;for(let i=0;i<=w;i++){const v=i<w?(px[(y*w+i)*4+1]-paper)/(ink-paper):0;if(v>.05){sum+=v;most=Math.max(most,v);}else{if(most>=.6&&sum<=size*.3)runs.push(sum);sum=most=0;}}}
+  runs.sort((a,z)=>a-z);const at=runs.length<8?0:runs[runs.length>>1]/size;if(strokes.size>256)strokes.clear();strokes.set(key,at);return at;}
+ /* The reader's font comes in after the first line may stand: until then the canvas draws another one, whose strokes say nothing about it */
+ const waited=new Set();let weighed=null;
+ function lettersReady(font){const fonts=document.fonts;if(!fonts?.check||fonts.check(font,STROKES))return true;
+  if(!waited.has(font)){waited.add(font);fonts.load(font,STROKES).then(()=>{if(weighed)weigh(...weighed);}).catch(()=>{});return false;}
+  return fonts.status!=='loading';}
+ function weigh(stem,color){weighed=stem>0?[stem,color]:null;const weight=weighed&&b.lineWeight(stem,color)||0,root=document.documentElement.style;
+  document.body.classList.toggle('megulit-line-weight',!!weight);if(weight)root.setProperty('--megulit-gal-line-weight',String(weight));else root.removeProperty('--megulit-gal-line-weight');}
  /* the plain and the bold face first: a font that has no others draws the weights between as one of the two */
- b.lineWeight=stem=>{const el=document.querySelector('.sentence-window .sentence-text');if(!el)return 0;const s=getComputedStyle(el),size=Math.max(12,Math.round(parseFloat(s.fontSize)||0));
-  let best=0,off=Infinity;for(const weight of [400,700,300,500,600,800,900]){const at=strokeOf(weight,size,s.fontFamily);if(at&&Math.abs(at-stem)<off-.003){best=weight;off=Math.abs(at-stem);}}return best;};
+ b.lineWeight=(stem,color)=>{const el=document.querySelector('.sentence-window .sentence-text');if(!el)return 0;const s=getComputedStyle(el),size=Math.max(12,Math.round(parseFloat(s.fontSize)||0)),light=lightness(color);
+  if(!lettersReady(size+'px '+s.fontFamily))return 0;
+  let best=0,off=Infinity;for(const weight of WEIGHTS){const at=strokeOf(weight,size,s.fontFamily,light);if(at&&Math.abs(at-stem)<off-.003){best=weight;off=Math.abs(at-stem);}}return best;};
  let painted=null;
  const paintLine=(color,text,style)=>{const gs=window.MeguLitGameStyle,p=b.galPreferences?.()||{},root=document.documentElement.style,mineAll=p.colorSource==='user',game=mineAll?{...p,colorSource:''}:p;
   /* 2026-11-29 a sentence the game neither drew nor showed in pixels takes the colour its script writes it in (KAG [font color], Artemis
@@ -177,7 +189,7 @@
   /* the engine told every copy under its glyphs: the line and its readings look like the game's own text, without the reader's stroke */const copies=on&&paint.copies||'';document.body.classList.toggle('megulit-line-copies',!!copies);if(copies)root.setProperty('--megulit-gal-line-copies',copies);else root.removeProperty('--megulit-gal-line-copies');
   /* the width of the game's own outline (half of a stroke lies under the letter), and the weight whose strokes are as thick as the game's */
   const stroke=on&&paint.stroke>0?(paint.stroke*2).toFixed(3)+'em':'';document.body.classList.toggle('megulit-line-stroke',!!stroke);if(stroke)root.setProperty('--megulit-gal-line-stroke',stroke);else root.removeProperty('--megulit-gal-line-stroke');
-  const weight=on&&paint.stem>0&&p.japaneseFontSource!=='user'&&b.lineWeight?.(paint.stem)||0;document.body.classList.toggle('megulit-line-weight',!!weight);if(weight)root.setProperty('--megulit-gal-line-weight',String(weight));else root.removeProperty('--megulit-gal-line-weight');
+  weigh(on&&p.japaneseFontSource!=='user'&&paint.stem>0?paint.stem:0,paint?.color);
   if(on)root.setProperty('--megulit-gal-line-color',paint.color);else root.removeProperty('--megulit-gal-line-color');
   if(edge)root.setProperty('--megulit-gal-line-edge',lineEdge);else root.removeProperty('--megulit-gal-line-edge');};
  api.lineStyleState=()=>({readState,states:Object.fromEntries(stateStyle),pixel:pixelPaint});
