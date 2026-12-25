@@ -37,6 +37,7 @@ test('两张画面里量出填充色、描边、投影和笔画粗细',{skip:!wi
  }
  for(const name of ['thin','bold'])assert.equal(c[name].edge,null,name+': a letter without an outline gets none');
  assert.ok(c.bold.stemX>c.thin.stemX*1.5,'thick strokes are told from thin ones');near(c['bold-outline'].stemX,c.bold.stemX,.2,'an outline does not count as stroke');
+ near(c['larger-word'].stemX,c.thin.stemX,.12,'a word a quarter larger does not make the others thick');
  assert.equal(c['not-drawn'],null,'the game did not draw its text again: nothing is said');
 });
 
@@ -78,6 +79,8 @@ test('黑底上看不出有没有描边：先照没有描边画，换到亮一�
 test('字的高矮：量的是游戏画出来的字，不是引擎报的字号；笔画横细竖粗的是明朝体',()=>{
  const cells=n=>Array.from({length:n},(_,i)=>[i*22,0,22,30]),inks=n=>Array.from({length:n},()=>[20,27]);
  assert.deepEqual(L.height('先輩起今日雨',inks(6),cells(6)),{by:.9,of:'先輩起今日雨',wide:20/30});assert.equal(L.height('ーー一つ',inks(4),cells(4)),null,'flat letters say nothing');assert.equal(L.height('先輩起今日雨',inks(5),cells(6)),null);
+ /* S39: four kanji of 28 px among letters of 23: ours were set as high as the mean of both */
+ const mixed=[...cells(6),...Array.from({length:4},(_,i)=>[132+i*37,-7,37,37])];assert.deepEqual(L.height('先輩起今日雨妹買来物',[...inks(6),...Array.from({length:4},()=>[25,33])],mixed),{by:.9,of:'先輩起今日雨',wide:20/30});
  const h=level=>({profile:UNSEEDED,glyphLook:{run:undefined,looks:{ffffff:{stem:.104,level}}}});
  assert.equal(L.face(h(.061)),'mincho');assert.equal(L.face(h(.098)),'gothic');assert.equal(L.face({profile:UNSEEDED,glyphLook:{run:undefined,looks:{'-':{stem:.1377,level:.107}}}}),'gothic','S51 第一句：粗黑体');assert.equal(L.face({profile:UNSEEDED}),'');
  /* S60: one bold serif font in six colours; its family changed with every new colour */
@@ -292,7 +295,7 @@ test('阅读层：描边宽度、描边色、投影和粗细都画在字上',{ti
   const c=document.createElement('canvas').getContext('2d');c.font='100px '+getComputedStyle(token()).fontFamily;const own=[...'今日雨音'].reduce((n,ch)=>{const m=c.measureText(ch);return n+m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;},0)/400,out=[];
   for(const [k,narrow] of [[.85,1],[1.02,1],[1,.75]]){const rects=rec.rects.map((r,i)=>[rec.rects[0][0]+i*r[2]*narrow,r[1],r[2]*narrow,r[3]]);window.readerEvent({...rec,rects,look:rec.look.replace(/;k:.*$/,'')+';k:'+(own*k).toFixed(4)+':今日雨音'});
    const page=sent.filter(m=>m.type==='textPlacePage'&&m.lines?.length).at(-1);if(page)window.readerEvent({...page,lines:page.lines.map(l=>({...l,rects:l.rects.map((r,i)=>[l.rects[0][0]+i*r[2]*narrow,r[1],r[2]*narrow,r[3]])}))});
-   await new Promise(r=>setTimeout(r,250));const s=getComputedStyle(token());out.push([parseFloat(s.fontSize)/rec.rects[0][3],parseFloat(s.scale)||1]);}
+   await new Promise(r=>setTimeout(r,250));const s=getComputedStyle(token());out.push([parseFloat(s.fontSize)/rec.rects[0][3],parseFloat(s.scale)||1,Number(document.documentElement.style.getPropertyValue('--megulit-gal-line-weight'))]);}
   return out;},sent);
  /* S42: the game stretches its font, so are ours, their strokes with them; letters only set wide apart are not */
  const wide=await page.evaluate(async sent=>{const rec=sent.filter(m=>m.type==='textPlace'&&m.text).at(-1),token=()=>document.querySelector('.sentence-window .sentence-text .char-token'),el=token().closest('.sentence-text');
@@ -305,7 +308,7 @@ test('阅读层：描边宽度、描边色、投影和粗细都画在字上',{ti
   if(by<.9){el.style.setProperty('font-family','"MS PGothic"','important');await at(1,by);out.push(parseFloat(getComputedStyle(kana).scale)||1);el.style.removeProperty('font-family');}else out.push(null);
   await at(1,1);return out;},sent);
  near(wide[0],1.2,.02,'as wide as the game\'s');near(wide[1],1,.001,'wide cells alone widen nothing');if(wide[2]!==null)near(wide[2],1,.02,'a narrow kana keeps its shape');
- near(set[0][0],.85,.01,'letters lower than their cells');near(set[1][0],1,.001,'a difference one cannot see changes nothing');near(set[2][0],1,.01,'as high as they were');near(set[2][1],.75,.01,'and as narrow as their cells');
+ assert.ok(set[0][2]>set[1][2],'a font set smaller than the cells: strokes as thick as the game\'s, not as large a share of the smaller size: '+set[0][2]+' / '+set[1][2]);near(set[0][0],.85,.01,'letters lower than their cells');near(set[1][0],1,.001,'a difference one cannot see changes nothing');near(set[2][0],1,.01,'as high as they were');near(set[2][1],.75,.01,'and as narrow as their cells');
  /* while the game's own letters stand there ours are gone, the readings and what one can click are not; then they are back */
  const steps=await page.evaluate(async()=>{const at=()=>{const t=document.querySelector('.sentence-window .sentence-text .char-token'),base=document.querySelector('.sentence-window .megulit-ruby-base[data-megulit-reading]');return [getComputedStyle(t).opacity,base&&getComputedStyle(base).opacity,t.getBoundingClientRect().width>0];};
   const out=[];for(const aside of [true,false]){window.readerEvent({type:'textPlace',aside});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));out.push(at());}return out;});

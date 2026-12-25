@@ -111,7 +111,10 @@ public static class GlyphLook {
         if (run) for (int k = 0; k < 3; k++) look.Fill[k] = (look.Top[k] + look.Bottom[k]) / 2; // the smoothed pixels of a small letter would grey the mean
         if (line >= 0) { look.Edge = Rgb(line); Widths(look, body, now, was, ink, line, w, h); if (look.Around < .5 && look.Below < .5) look.Edge = null; }
         var lost = new bool[w * h]; for (int i = 0; i < lost.Length; i++) lost[i] = same[i] && Far(was[i], ink) < 150;
-        look.Ground = Ground(without, W, H, cells); look.Inks = Inks(body, area, w, h, cells, pad);
+        look.Inks = Inks(body, area, w, h, cells, pad);
+        // a word set larger or smaller than the rest of its line (2026-12-25, S39): its strokes are as much thicker or thinner, and no share of `em`
+        foreach (var c in cells) if (Math.Abs(Math.Max(c.Width, c.Height) - em) > em * .12) { var r = Rectangle.Intersect(c, area); for (int y = r.Top; y < r.Bottom; y++) for (int x = r.Left; x < r.Right; x++) { int i = (y - area.Top) * w + x - area.Left; part[i] = 0; lost[i] = true; } }
+        look.Ground = Ground(without, W, H, cells);
         look.StemX = Stem(part, lost, w, h, em, true); look.StemY = Stem(part, lost, w, h, em, false);
         return look;
     }
