@@ -261,7 +261,7 @@
     let node=nodes[i];if(!node){node=d.createElement('div');node.className='megulit-choice';node.innerHTML='<div class="megulit-choice-jp"></div><div class="megulit-choice-cn"></div>';layer.append(node);}
     const box=mapBox(item,current.sw,current.sh,info,dpr),size=Math.max(10,low*.86);
     node.style.cssText='left:'+box.x+'px;top:'+box.y+'px;width:'+box.width+'px;height:'+box.height+'px;font-size:'+size+'px;font-family:'+(p.japaneseFont?'"'+String(p.japaneseFont).replace(/"/g,'')+'",':'')+'sans-serif';
-    const next=current.items.slice(i+1).find(o=>o.y0>item.y0),gap=next?mapBox(next,current.sw,current.sh,info,dpr).y-(box.y+box.height):Infinity;/* an option OCR could not box may sit right under: then the translation stays on the row */node.classList.toggle('megulit-choice-side',crowded||gap<size*.8*1.25*.5||current.unboxed>0&&!next);const prev=current.items.slice(0,i).reverse().find(o=>o.y0<item.y0),before=prev?box.y-(mapBox(prev,current.sw,current.sh,info,dpr).y+mapBox(prev,current.sw,current.sh,info,dpr).height):Infinity;node.classList.toggle('megulit-choice-tight',Math.min(gap,before)<size*.3);
+    /* an option beside this one, read a pixel or two lower, is not the one under it */const half=(item.y1-item.y0)/2,next=current.items.slice(i+1).find(o=>o.y0>item.y0+half),gap=next?mapBox(next,current.sw,current.sh,info,dpr).y-(box.y+box.height):Infinity;/* an option OCR could not box may sit right under: then the translation stays on the row */node.classList.toggle('megulit-choice-side',crowded||gap<size*.8*1.25*.5||current.unboxed>0&&!next);const prev=current.items.slice(0,i).reverse().find(o=>o.y0<item.y0-half),before=prev?box.y-(mapBox(prev,current.sw,current.sh,info,dpr).y+mapBox(prev,current.sw,current.sh,info,dpr).height):Infinity;node.classList.toggle('megulit-choice-tight',Math.min(gap,before)<size*.3);
     const original=!current.studyMenu&&!!item.displayText&&item.displayText!==item.text;node.classList.toggle('megulit-choice-original',original);
     const jp=node.querySelector('.megulit-choice-jp');
     if(current.studyMenu){delete jp.dataset.text;jp.innerHTML=rubyHtml(item.displayText||item.text,rubyOn()?translations[i]?.displayRuby:[]);}
@@ -320,15 +320,20 @@
   }
   function ownRows(info,dpr,p){
    const nodes=[...layer.children].slice(0,current.items.length);
-   if(!nodes.length||!current.items.every(i=>Array.isArray(i.row)))return;
-   const rows=current.items.map(i=>mapBox({x0:i.row[0],y0:i.row[1],x1:i.row[2],y1:i.row[3]},current.sw,current.sh,info,dpr));
+   if(!nodes.length)return;
+   const own=current.items.every(i=>Array.isArray(i.row)),rows=current.items.map(i=>mapBox(own?{x0:i.row[0],y0:i.row[1],x1:i.row[2],y1:i.row[3]}:i,current.sw,current.sh,info,dpr));
+   const beside=rows.some((a,i)=>rows.some((c,j)=>j<i&&a.y<c.y+c.height/2&&c.y<a.y+a.height/2));
+   if(!own&&!beside)return;
    const game=mapBox({x0:0,y0:0,x1:current.sw,y1:current.sh},current.sw,current.sh,info,dpr);
    const shown=nodes.map(n=>n.querySelector('.megulit-choice-cn')).map(cn=>cn&&!cn.hidden?cn:null);
+   /* options side by side on buttons whose shape gave no box (hexagons): only a translation that lies on the other option or on its translation is moved */
+   if(!own){const at=shown.map(cn=>cn&&cn.getBoundingClientRect()),hits=(a,c)=>a.x<c.x+c.width&&c.x<a.x+a.width&&a.y<c.y+c.height&&c.y<a.y+a.height;
+    if(at.some((a,i)=>a&&(rows.some((r,j)=>j!==i&&hits(a,r))||at.some((c,j)=>c&&j<i&&hits(a,c)))))besideRows(nodes,rows,shown,p,game,info,dpr,()=>false);return;}
    for(const [i,n] of nodes.entries()){n.classList.remove('megulit-choice-side','megulit-choice-beside');if(shown[i])Object.assign(shown[i].style,{left:'',top:'',transform:'',width:'',maxWidth:'',whiteSpace:'',lineHeight:''});}
    const fits=side=>nodes.every((n,i)=>{const cn=shown[i];if(!cn)return true;n.classList.toggle('megulit-choice-side',side);const r=cn.getBoundingClientRect(),row=rows[i];
     return r.left>=row.x-1&&r.right<=row.x+row.width+1&&r.top>=row.y-1&&r.bottom<=row.y+row.height+1;});
    if(fits(false)||underRows(nodes,rows,shown,p)||fits(true))return;
-   if(rows.some((a,i)=>rows.some((c,j)=>j<i&&a.y<c.y+c.height/2&&c.y<a.y+a.height/2))){besideRows(nodes,rows,shown,p,game,info,dpr,fits);return;}
+   if(beside){besideRows(nodes,rows,shown,p,game,info,dpr,fits);return;}
    for(const n of nodes)n.classList.remove('megulit-choice-side');
    const x0=Math.min(...rows.map(r=>r.x)),x1=Math.max(...rows.map(r=>r.x+r.width)),before=x0-game.x,after=game.x+game.width-x1,left=before>after,room=Math.max(1,(left?before:after)-12);
    nodes.forEach((n,i)=>{const cn=shown[i];if(!cn)return;n.classList.add('megulit-choice-beside');const box=n.getBoundingClientRect(),row=rows[i];

@@ -95,6 +95,25 @@ test('two buttons side by side: every translation belongs to its button and lies
  }finally{await browser.close();}
 });
 
+/* 2026-12-25 (cloud run) two hexagons side by side, no box found for either: the second option was read two pixels lower, counted as the one
+   under the first, and the first translation went after its option, across the second one */
+test('two options side by side without a box: no translation lies on the other option, long ones neither',{skip:!chromium&&'playwright-core unavailable',timeout:60000},async()=>{
+ const at=[[333,253,580,303],[692,255,938,303]],browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ try{for(const rows of [['这是你的生日','欢迎回来'],['今天是你的生日对不对呀真的吗','欢迎回来我们一直都在等你回家']]){
+  const page=await browser.newPage({viewport:{width:1280,height:720}});
+  await page.setContent('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>window.__sent=[];window.__megulitTranslateRequest=s=>__sent.push(JSON.parse(s));window.__megulitChinese={galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:1280,clientHeight:720}),galPreferences:()=>({})};</script></body>');
+  await page.addScriptTag({content:fs.readFileSync(path.join(__dirname,'..','web','reader','modules','choice-overlay.js'),'utf8')});
+  const out=await page.evaluate(async([at,rows])=>{const b=window.__megulitChinese;b.choiceOverlay.accept({sw:1280,sh:720,items:['お誕生っす','お戻りっす'].map((text,i)=>({text,x0:at[i][0],y0:at[i][1],x1:at[i][2],y1:at[i][3]}))});
+   const ask=__sent.filter(m=>m.type==='choiceTranslations').at(-1);b.deliverChoiceTranslations(ask.request,{rows:rows.map(text=>({text}))});
+   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+   return [...document.querySelectorAll('.megulit-choice-cn')].map(cn=>{const r=cn.getBoundingClientRect();return {size:parseFloat(getComputedStyle(cn).fontSize),box:[r.left,r.top,r.right,r.bottom].map(Math.round)};});},[at,rows]);
+  const seen=JSON.stringify(out),clear=(a,c)=>a[2]<=c[0]||a[0]>=c[2]||a[3]<=c[1]||a[1]>=c[3];assert.equal(out.length,2,seen);
+  assert.ok(clear(out[0].box,out[1].box),'not over each other '+seen);
+  out.forEach((t,i)=>{const x=(t.box[0]+t.box[2])/2;assert.ok(x>at[i][0]&&x<at[i][2],'at its own option '+seen);assert.ok(t.size>=12,seen);
+   assert.ok(clear(t.box,at[1-i]),'not over the other option '+seen);});await page.close();}
+ }finally{await browser.close();}
+});
+
 /* 2026-12-23 レイジングループ（人狼村之谜）, KEMCO's Unity component: five buttons, their text boxes and glyph cells as measured in a
    1600x900 window. The plugin only told the text's own box, so no translation had room and the readings stood on the characters.
    With the button told, every translation stands right under its option inside the button, and no reading touches the option. */
