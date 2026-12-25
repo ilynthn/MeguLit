@@ -50,3 +50,20 @@ test('对话框收起后出选项：阅读层出来画选项，不画旧台词�
  option('a',false);assert.equal(immersion.visible,true);option('b',false);assert.equal(immersion.visible,false,'旧台词不跟着回来');
  now+=1000;immersion.window(true);immersion.source('ふふ……、どうしたのですか、そんなにぼんやりされて。','krkr','live');assert.deepEqual([immersion.visible,immersion.choiceOnly===true],[true,false]);
 });
+
+test('玩家藏起对话框（右键）：插件说出来、过得了插件自己的筛子，阅读层跟着消失，回来再出现；从没算作「在画面上」的层不报',async t=>{
+ const {PassThrough}=require('node:stream'),{EventEmitter}=require('node:events'),dir=fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||require('node:os').tmpdir(),'krkr-away-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ for(const n of ['HookBridge.exe','LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(dir,n),'');
+ const {HookNative}=require('../core/hook-native.cjs'),{Immersion}=require('../core/immersion.cjs'),root=path.join(__dirname,'..');
+ const s=stage(Profiles.profileFor(FATA)),front=s.kag.fore.messages;for(const ch of '起きて……')s.L.processCh(ch);s.tick(20);
+ const cpp=fs.readFileSync(path.join(root,'native/krkrtext/KrkrText.cpp'),'utf8'),at=cpp.indexOf('class ReportFunction'),sieve=cpp.slice(at,cpp.indexOf('Push(line)',at));
+ const heads=[...sieve.matchAll(/wcsncmp\(text, L"(ToMe_[A-Z_]+ )", \d+\) == 0 && len < (\d+)/g)].map(m=>[m[1],Number(m[2])]);
+ const told=()=>s.reports.filter(r=>/^ToMe_DIALOG /.test(r)&&heads.some(([h,n])=>r.startsWith(h)&&r.length<n)).map(r=>r.slice(-1));
+ assert.deepEqual(told(),['1']);s.kag.fore.messages=[];s.tick(3);assert.deepEqual(told(),['1','0']);s.kag.fore.messages=front;s.tick(3);assert.deepEqual(told(),['1','0','1']);
+ for(const immersive of [true,false]){let now=1e6;const events=[],immersion=new Immersion(()=>{},()=>now);immersion.configure({immersion:immersive,dialogDetection:'hook'});immersion.source('起きて……','krkr','live');now+=3000;
+  const out=new PassThrough(),child=Object.assign(new EventEmitter(),{stdout:out,stdin:{write:()=>true,on(){}},kill(){}});
+  const h=new HookNative({native:dir,hook:dir,logs:dir},m=>{events.push(m);if(m.type==='hookDialog')immersion.engine(m.visible,m.engine,m.settled===true);},()=>child,()=>now);clearInterval(h.timer);h.trace=()=>{};h.start({pid:process.pid,hwnd:'1',name:'fata_jp.exe',started:'1234567890123'});h.process=child;h.send=()=>{};
+  const say=async visible=>{out.write(JSON.stringify({type:'hookDialog',engine:'krkr',visible})+'\n');for(let i=0;i<3;i++)await new Promise(r=>setImmediate(r));for(let i=0;i<20;i++){now+=100;immersion.tick();}};
+  await say(false);assert.equal(immersion.visible,false);assert.notEqual(h.engineDialog,false,'藏着时来的句子仍是台词，不当成图上的字');await say(true);assert.equal(immersion.visible,true);clearInterval(h.timer);h.process=null;}
+ const other=stage(Profiles.profileFor(FATA));other.kag.fore.messages=[];for(const ch of '起きて……')other.L.processCh(ch);other.tick(5);assert.ok(!other.reports.some(r=>/^ToMe_DIALOG .*=0$/.test(r)));
+});

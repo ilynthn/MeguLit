@@ -1072,7 +1072,8 @@ LR"MGLT((function(){
     try {this.trSample();} catch(e) {this.trTry=99;}
     try {
      var r=this.active;if(r===void || r===null || !isvalid r.target) return;
-     var v=this.shown(r.target);
+     /* a layer that never counted as shown while it held a sentence is one this game builds another way: it says nothing by being away */
+     var v=this.shown(r.target);if(v) r.seen=1;else if(!r.seen) v=1;
      if(v!=this.lastVis) {this.lastVis=v;this.report('ToMe_DIALOG engine=krkr visible='+v);}
     } catch(e) {}
    } incontextof st;

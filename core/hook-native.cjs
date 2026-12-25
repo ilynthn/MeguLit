@@ -658,7 +658,9 @@ class HookNative{
    if(m.type==='hookArtScene'){this.emit(m);return;}
    /* hide.gpuFollowText: only the reader's layer follows this (as core/artemis-dialog-layer.cjs): engineDialog is left alone, so no line is ever taken for art */
    if(m.type==='hookGpuBox'){if(typeof m.visible==='boolean')this.emit({type:'hookDialog',engine:'gpu',visible:m.visible,settled:true,reason:'window'});return;}
-   if(m.type==='hookDialog'&&typeof m.visible==='boolean')this.dialogState(m.visible);
+   /* KiriKiri (2026-12-26): the layer of the latest sentence, which the player hides with a click and a game types into before it shows
+      it. Only the reader's layer follows it (as core/artemis-dialog-layer.cjs), so no line is ever taken for art over it */
+   if(m.type==='hookDialog'&&typeof m.visible==='boolean'&&m.engine!=='krkr')this.dialogState(m.visible);
   if(m.type==='hookScript'&&typeof m.stopped==='boolean'){this.scriptState(m.stopped,m.ran===true);return;}
    if(m.type==='hookTextPos'||m.type==='hookPage'||m.type==='hookDialog'||m.type==='hookGameUi'||m.type==='hookFont'||m.type==='hookTextMarks'){this.emit(m);if(m.type==='hookPage')this.islandPage(m);return;}
    /* Translation written back into the game: the bridge holds a dialogue line and asks for its translation. */
