@@ -36,8 +36,8 @@
 namespace AliceDrawSig
 {
   struct Seg { uint32_t va; const uint8_t *b; uint32_t n; };
-  enum Role { R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, R_ADD, R_SHOW, R_PARENT, R_SAVE, R_SAVEPART, R_FONT, R_INK, R_SETSHOW, R_COUNT };
-  inline const char *const RoleName[R_COUNT] = {"text", "alpha", "getalpha", "release", "x", "y", "w", "h", "add", "show", "parent", "save", "savepart", "font", "ink", "setshow"};
+  enum Role { R_TEXT, R_ALPHA, R_GETALPHA, R_RELEASE, R_X, R_Y, R_W, R_H, R_ADD, R_SHOW, R_PARENT, R_SAVE, R_SAVEPART, R_FONT, R_INK, R_SETSHOW, R_SAVEBACK, R_SAVEONE, R_BACK, R_BACKEND, R_COUNT };
+  inline const char *const RoleName[R_COUNT] = {"text", "alpha", "getalpha", "release", "x", "y", "w", "h", "add", "show", "parent", "save", "savepart", "font", "ink", "setshow", "saveback", "saveone", "back", "backend"};
   enum Kind { K_PARTS, K_LOG, K_SACT, K_SACTLOG, K_GDI, K_VIEW, K_SPRITE, K_CHARS, K_COUNT };
   struct Lib { bool set; char name[40]; int count; int fn[R_COUNT]; bool real[R_COUNT]; };
   struct Win { int x, y, w, h; uint32_t site; };

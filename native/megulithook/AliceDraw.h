@@ -328,8 +328,9 @@ namespace AliceDraw
     else if (!same && p.reported) p.reported = false;
     return true;
   }
-  // The game writes its parts into a saved game: with the alpha the script asked for, or the line would stay out of sight when that
-  // save is loaded without MeguLit
+  // The game writes its parts into a saved game, and into the scenes its back scene screen shows again (ランス03（兰斯03）: one a page):
+  // with the alpha the script asked for. What is loaded from there is not a part known here, so nothing would ever give it its text back
+  static bool Writes(const Lib &l, int fn) { return fn == l.fn[R_SAVE] || fn == l.fn[R_SAVEPART] || fn == l.fn[R_SAVEBACK] || fn == l.fn[R_SAVEONE]; }
   static void Lift(bool on) { for (int i = 0; i < NP; i++) if (P[i].hidden) SetAlpha(P[i].id, on ? P[i].want : 0); }
   static void GiveBack()
   {
@@ -402,6 +403,17 @@ namespace AliceDraw
     Closed();
     LookOptions();
   }
+  // The back scene screen shows an older page in the message's own place; the sentence that waits behind it is off the screen until it closes
+  static void Behind(bool on)
+  {
+    for (int i = 0; i < NP; i++)
+    {
+      Part &p = P[i];
+      if (p.covered == on) continue;
+      if (p.reported) PutSimple('x', p.id);
+      p.covered = on; p.seen = p.reported = false;
+    }
+  }
   // before the library's own routine; true: the call is answered here and the routine is not run
   static bool Before(int kind, int fn, void **argv)
   {
@@ -430,6 +442,7 @@ namespace AliceDraw
       Part *p = Find((int)(intptr_t)argv[0]);
       if (p) { PutSimple('x', p->id); Drop(p); Closed(); }
     }
+    if (fn == l.fn[R_BACK] || fn == l.fn[R_BACKEND]) Behind(fn == l.fn[R_BACK]);
     if (fn == l.fn[R_SETSHOW]) NoteShow((int)(intptr_t)argv[0], *(const uint8_t *)&argv[1] != 0);
     return false;
   }
@@ -451,7 +464,7 @@ namespace AliceDraw
     p->state = state; p->m = m; p->index = index; p->len = len; memcpy(p->text, s, (size_t)len);
     p->chars = 0;
     for (int i = 0; i < len;) { i += CharLen((const uint8_t *)s + i, len - i); p->chars++; }
-    p->seen = p->reported = false;
+    p->seen = p->reported = p->covered = false;
     if (Applied) { p->hidden = true; PartsHeldAt = GetTickCount(); SetAlpha(id, 0); }
   }
   static bool (*Restart)(unsigned seq) = nullptr;   // whether a message may not begin again by its characters (Take, standing)
@@ -510,7 +523,7 @@ namespace AliceDraw
     }
     if (BeforeSafe(K, fn, argv)) return true;
     const Lib &l = H[K].lib;
-    const bool saves = K == K_PARTS && Applied && (fn == l.fn[R_SAVE] || fn == l.fn[R_SAVEPART]);
+    const bool saves = K == K_PARTS && Applied && Writes(l, fn);
     if (saves) Lift(true);
     const bool r = orig(fn, argv, ret);
     if (saves) Lift(false);

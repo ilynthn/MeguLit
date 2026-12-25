@@ -84,6 +84,16 @@ test('the games of 2010 to 2012: a sprite a character through the CharSprite fun
  assert.deepEqual(A.controlLines(game(t,'Part',packed(sections(6,[['ChipmunkSpriteEngine',lib[1].slice(1)],log])))),[],'a library without every function is not taken');
 });
 
+test('the page kept for the back scene is written with its text in sight, as a saved game is',t=>{
+ /* ランス03（兰斯03）: learning mode left an empty message window on the back scene screen, and Alt+H did not bring the text back */
+ const lib=['PartsEngine',[...PARTS03[1],['Save',47,[22]],['SaveBackScene',47,[22]],['ClearBackScene',0,[]],['LoadBackScene',47,[22]],['SaveParts',47,[10,22]],
+  ['Parts_SetFont',47,[10,10,10,10,10,10,11,10,10,10,11,10]],['Parts_SetPartsFontColor',47,[10,10,10,10,10]],['Parts_GetPartsShow',47,[10]],['Parts_GetParentPartsNumber',10,[10]],['SetComponentShow',0,[10,47]]]];
+ const calls=A.controlLines(game(t,'Rance03',packed(sections(6,[lib,LOG]))));
+ assert.match(calls[0],/ save=10 saveback=11 saveone=14 back=13 backend=12 /);
+ /* the game's library has every one of them, and the line still goes to the game whole */
+ assert.ok(ED.krkrControlText(ED.settings({...Profiles.profileFor({engine:'system4'}),aliceCalls:calls})).includes(calls[0]+'\r\n'));
+});
+
 test('the colour of a balloon\'s text is asked for where the library has it: brown on cream, not white',t=>{
  const lib=['PartsEngine',[...PARTS03[1],['Parts_SetFont',47,[10,10,10,10,10,10,11,10,10,10,11,10]],['Parts_SetPartsFontColor',47,[10,10,10,10,10]],
   ['Parts_GetPartsShow',47,[10]],['Parts_GetParentPartsNumber',10,[10]],['Save',47,[21]],['SaveWithoutHideParts',47,[21]]]];
