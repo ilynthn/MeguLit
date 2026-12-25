@@ -3528,15 +3528,15 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=spikechunsoft ",StringComparison.Ordinal))
       return new{type="hookEngineDraw",engine="spikechunsoft",line=s};
     // the dialogue component's characters and places (native/megulithook/UnityLines.h -> core/unity-lines.cjs); on / off stay the bridge's (UnityLinesInfo)
-    if(s!=null&&s.Length<=490&&(s.StartsWith("ToMe_UNITYLINE cells\t",StringComparison.Ordinal)||s.StartsWith("ToMe_UNITYLINE gone\t",StringComparison.Ordinal)||s.StartsWith("ToMe_UNITYLINE who\t",StringComparison.Ordinal)||s=="ToMe_UNITYLINE lost"))
+    if(s!=null&&s.Length<=490&&(s.StartsWith("ToMe_UNITYLINE cells\t",StringComparison.Ordinal)||s.StartsWith("ToMe_UNITYLINE gone\t",StringComparison.Ordinal)||s.StartsWith("ToMe_UNITYLINE who\t",StringComparison.Ordinal)||s=="ToMe_UNITYLINE lost"||s=="ToMe_UNITYLINE known"))
       return new{type="hookEngineDraw",engine="unity",line=s};
     // draw.engineBody (core/engine-body.cjs): the hidden dialogue's characters, readings and page end; the observation rows (run=) stay diagnostics
     // a game the library names no engine for: its exe is on DxLib alone (native/megulithook/DxLibBody.h), known once it runs
     if(s=="ToMe_DRAWRUN engine=dxlib found")return new{type="hookEnginePackage",engine="dxlib"};
     if(s=="ToMe_DRAWRUN engine=lightvn found")return new{type="hookEnginePackage",engine="lightvn"};if(s=="ToMe_DRAWRUN engine=horkeye found")return new{type="hookEnginePackage",engine="horkeye"};if(s=="ToMe_DRAWRUN engine=med found")return new{type="hookEnginePackage",engine="med"};if(s=="ToMe_DRAWRUN engine=qlie found")return new{type="hookEnginePackage",engine="qlie"};if(s=="ToMe_DRAWRUN engine=luca found")return new{type="hookEnginePackage",engine="luca"};if(s=="ToMe_DRAWRUN engine=silky found")return new{type="hookEnginePackage",engine="silky"};if(s=="ToMe_DRAWRUN engine=gdi found")return new{type="hookEnginePackage",engine="gdi"};if(s=="ToMe_DRAWRUN engine=keptglyphs found")return new{type="hookEnginePackage",engine="keptglyphs"};
     {var ready=Regex.Match(s??"",@"^ToMe_DRAWRUN engine=([a-z]{2,16}) (?:ready(?: stream=own)?|lost)$");if(ready.Success)return new{type="hookEngineDraw",engine=ready.Groups[1].Value,line=s};}
-    // what a layer that knows no engine worked out about this exe, and where a BGI, QLIE or Light.vn game begins its messages (native/megulithook/EngineLearned.h): core/engine-learned.cjs keeps it for the next start
-    {var learned=Regex.Match(s??"",@"^ToMe_DRAWRUN engine=(gdi|keptglyphs|lightvn|bgi|qlie) learned (?:none|v=1 [-\w.,:;= ]{1,890})$");if(learned.Success)return new{type="hookEngineDraw",engine=learned.Groups[1].Value,line=s};}
+    // what a layer that knows no engine worked out about this exe, and where a BGI, QLIE, Light.vn or Artemis game has its messages (native/megulithook/EngineLearned.h): core/engine-learned.cjs keeps it for the next start
+    {var learned=Regex.Match(s??"",@"^ToMe_DRAWRUN engine=(gdi|keptglyphs|lightvn|bgi|qlie|artemis) learned (?:none|v=1 [-\w.,:;= ]{1,890})$");if(learned.Success)return new{type="hookEngineDraw",engine=learned.Groups[1].Value,line=s};}
     {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas|reallive|softpal|advhd|fvp|nscripter|wolf|livemaker|dxlib|cmvs|ddsystem|lightvn|horkeye|med|qlie|luca|silky|rugp|gdi|keptglyphs) (?:body|shown|typing|ruby|cleared|restored|window)=[0-9]");
      if(body.Success)return s.Length<=1000?new{type="hookEngineDraw",engine=body.Groups[1].Value,line=s}:null;}
     // engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): runs, clears, screen origins and choice items go to the kernel as they are
@@ -3577,7 +3577,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   const string logRow="ToMe_CHARS engine=unity line=3 hidden=1 sw=800 sh=600 vx=0 vy=0 vw=800 vh=600 n=1 rects=40,60,20,24 role=log id=Nlog:19_0 text=声";
   const string unityLine="ToMe_UNITYLINE cells\tline\t1\t1\t1280\t720\t24\tffffff\t0\t1\t100,500,24,24,54b2;";
   if(!Json.Serialize(EngineInfo("ToMe_RGSSLINE off: not in this game")).Contains("\"what\":\"run\"")||EngineInfo("ToMe_RGSSLINE on")!=null)return false;
-  if(EngineInfo(unityLine)==null||EngineInfo("ToMe_UNITYLINE gone\tline\t1")==null||EngineInfo("ToMe_UNITYLINE who\t82b9;")==null||EngineInfo("ToMe_UNITYLINE on")!=null||EngineInfo(unityLine+new string('0',450))!=null)return false;
+  if(EngineInfo(unityLine)==null||EngineInfo("ToMe_UNITYLINE gone\tline\t1")==null||EngineInfo("ToMe_UNITYLINE who\t82b9;")==null||EngineInfo("ToMe_UNITYLINE on")!=null||EngineInfo("ToMe_UNITYLINE known")==null||EngineInfo("ToMe_DRAWRUN engine=artemis learned v=1 line=1.80.mw.adv_text whole=1")==null||EngineInfo(unityLine+new string('0',450))!=null)return false;
   if(EngineInfo(logRow)==null||EngineInfo(logRow.Replace("Nlog:","Other:"))!=null)return false;
   const string ui="UnityEngine.UI:UnityEngine.UI:Text:set_text:1:JIT:UNITY",line="駅に着いた。";
   const uint token=994590436u;

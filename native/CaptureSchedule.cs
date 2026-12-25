@@ -217,10 +217,17 @@ internal sealed class ObservationPlan {
     box hide is up, each input of the player (what brings a hidden box back) gets frames every ReturnMs for ReturnWindowMs; the
     probe shows the line on the second picture with the box back. No input, no frame. */
  public const int ReturnMs=170, ReturnWindowMs=2500;
+ /* 2026-12-25 live (BGI: 「クイックセーブしました」 over the darkened game): the game's own notice hid the line a second after the click and closed by
+    itself 2.5 s after it. No input came, so nobody looked again, and the line's box stood empty until the next click. The probe also looks
+    for this long from the moment a page of the game took the line's place. */
+ public const int PageWindowMs=6000;
+ long page;
+ // the scene probe's page hide is up, opened by the input at `input`
+ public void Page(long input,DateTime now){if(input==page)return;page=input;var until=now.AddMilliseconds(PageWindowMs);if(until>returnUntil){returnUntil=until;if(returnAt<now)returnAt=now;}}
  int observed;
  CaptureSchedule.FrameGroup scene,watch,boxReturn;
  DateTime confirmAt,watchAt,returnAt,returnUntil;
- public void Reset(){observed=0;scene=watch=boxReturn=null;confirmAt=watchAt=returnAt=returnUntil=DateTime.MinValue;}
+ public void Reset(){observed=0;scene=watch=boxReturn=null;confirmAt=watchAt=returnAt=returnUntil=DateTime.MinValue;page=0;}
  public void Input(DateTime now){returnUntil=now.AddMilliseconds(ReturnWindowMs);returnAt=now;}
  // Whether to take a box-return frame now (the captures paused, boxHidden: the scene probe's own text-window hide is up).
  public bool TakeBoxReturn(int epoch,bool boxHidden,DateTime now,out CaptureSchedule.FrameGroup group){
