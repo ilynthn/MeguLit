@@ -163,7 +163,7 @@ class Reader{
    // A named window confirms the bridge in both modes. In normal mode bound stays false.
    const fault=this.windowFault;this.windowFault=null;
    if(fault.gal===this.gal&&this.runtime.readerError===fault.error){
-    this.runtime.readerReady=fault.ready;this.runtime.readerError='';this.gal?.hooks?.reapplyConfig?.();
+    this.runtime.readerReady=fault.ready&&!this.runtime.pageStuck;this.runtime.readerError='';this.gal?.hooks?.reapplyConfig?.();
     this.emit('reader-health',this.runtime.readerStatus?.()||{ready:fault.ready,error:''});
    }
   }

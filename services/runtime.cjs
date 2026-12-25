@@ -50,7 +50,7 @@ class Runtime {
   if(this.readingStopPending)return this.readingStopPending;
   if(this.macWine)require('./macos/wine-session.cjs').stop(this);
   this.macTextSession?.close();
-  this.bindGeneration=(this.bindGeneration||0)+1;this.pendingGame='';this.pendingExecutable='';this.readerReady=false;this.readerPhase='not-started';clearTimeout(this.pageTimer);const reader=this.reader,paths=[...(this.textPaths||[])];
+  this.bindGeneration=(this.bindGeneration||0)+1;this.pendingGame='';this.pendingExecutable='';this.readerReady=false;this.readerPhase='not-started';clearTimeout(this.pageTimer);this.readerWatch?.stop();this.pageStuck=false;const reader=this.reader,paths=[...(this.textPaths||[])];
   let resolve,reject;const result=new Promise((yes,no)=>{resolve=yes;reject=no;});this.readingStopPending=result;result.catch(()=>{});
   const work=(async()=>{const results=await Promise.allSettled([()=>reader?.stop(),...paths.map(p=>()=>!this.stopped&&typeof p.rest==='function'?p.rest():p.stop())].map(async stop=>stop()));
    const failed=results.find(item=>item.status==='rejected');if(failed)throw failed.reason;
@@ -187,10 +187,12 @@ class Runtime {
    if(last&&(request.page<last.page||request.page===last.page&&request.order<last.order)){this.healthLog(phase,error);return {saved:true,late:true};}
    this.healthSeen={page:request.page,order:request.order};
   }
+  if(this.pageStuck){this.pageStuck=false;this.readerWatch?.stop();}/* a new page */
   const was=this.readerReady;this.readerReady=phase==='ready'&&!error;this.readerPhase=phase;this.readerError=error;
   /* up: the original may be hidden; loading again or failed: it is given back (core/hook-native.cjs configure) */
   if(this.readerReady!==!!was)this.reader?.gal?.hooks?.reapplyConfig?.();
   this.watchPage(phase,error);
+  if(this.readerReady)this.pageWatch().start();else this.readerWatch?.stop();
   if(error)await this.reader?.stop();
   this.emit('reader-health',this.readerStatus());
   const log=require('../core/log-sink.cjs'),file=this.healthLog(phase,error);
@@ -208,7 +210,7 @@ class Runtime {
     meanwhile is read first. */
  watchPage(phase,error=''){
   clearTimeout(this.pageTimer);this.pageTimer=null;
-  if(phase==='ready'&&!error)this.pageReloads=0;
+  if(phase==='ready'&&!error&&!this.pageReplaced)this.pageReloads=0;
   if(error||!phase.startsWith('loading:')||(this.pageReloads||0)>=2)return;
   const later=(ms,next)=>{this.pageTimer=setTimeout(next,ms);this.pageTimer.unref?.();};
   later(20000,()=>later(5000,()=>{
@@ -216,6 +218,17 @@ class Runtime {
    this.pageReloads=(this.pageReloads||0)+1;this.healthLog('reload','the page stood at '+phase);this.emit('reader-reload',{phase});
   }));
  }
+ /* A page that was up can stand still as a whole (services/page-watch.cjs). The game gets its text back first; then the host ends the page's
+    own process and loads it again, which a plain reload cannot do. Within the same two tries as above, given anew once a page has
+    answered for a minute; after them the game keeps its text. */
+ pageWatch(){return this.readerWatch??=new(require('./page-watch.cjs').PageWatch)({
+  ask:n=>{if(!this.reader?.gamePid)return false;this.emit('reader-ask',{n});return true;},
+  covered:on=>{this.pageStuck=on;this.healthLog(on?'stuck':'answers again',on?'the page has not answered for 5 s: the game shows its own text':'');
+   if(on||!this.reader?.windowFault){this.readerReady=!on;this.readerPhase=on?'stuck':'ready';this.reader?.gal?.hooks?.reapplyConfig?.();this.emit('reader-health',this.readerStatus());}},
+  replace:()=>{if(this.stopped||this.libraryOnly())return;
+   if((this.pageReloads||0)>=2){this.healthLog('stuck','the page was replaced twice already: the game keeps its own text');return;}
+   this.pageReloads=(this.pageReloads||0)+1;this.pageReplaced=true;this.healthLog('replace','the page\'s process is ended and the page loaded again');this.emit('reader-replace',{});},
+  well:()=>{this.pageReplaced=false;this.pageReloads=0;}});}
  healthLog(phase,error=''){
   if(!this.readerHealthLog){
    const dir=path.join(this.root,'logs');require('node:fs').mkdirSync(dir,{recursive:true});
@@ -235,6 +248,8 @@ class Runtime {
   switch(request.action){
    case 'reader_status':return this.readerStatus();
    case 'reader_health':return this.readerHealth(request);
+   /* the host about its question to the page (desktop/src/reader_page.rs) */
+   case 'reader_alive':if(request.stage==='failed')this.healthLog('host',String(request.error||'').slice(0,300));else this.readerWatch?.reply(request);return {saved:true};
    case 'reader_bootstrap':return {readerLayout:{...require('../core/profiles/defaults.cjs').layout,textLayers:require('../core/profiles/defaults.cjs').localTextLayers,capsule:require('../core/profiles/defaults.cjs').localCapsule},native:{...require('./settings.cjs').nativeDefaults,...readJSON(path.join(this.folder,'native-preferences.json'))},engines:Object.fromEntries(Object.entries(require('../core/engines.cjs').ENGINES).map(([name,engine])=>[name,{label:engine.label,hidden:!!engine.hidden,group:engine.group,kind:engine.kind,keyless:!!engine.keyless,editable:!!engine.editable,pair:!!engine.pair,baseUrl:engine.baseUrl,model:engine.model||'',models:require('../core/engines.cjs').modelsFor(name),hint:engine.hint||''}])),models:{gpt:require('../core/engines.cjs').modelsFor('gpt'),deepseek:require('../core/engines.cjs').modelsFor('deepseek')}};
    case 'reader_message':return (this.reader??=new(require('./reader.cjs').Reader)(this)).message(request.message);
    case 'reader_invoke':return (this.reader??=new(require('./reader.cjs').Reader)(this)).invoke(request.command,request.args);

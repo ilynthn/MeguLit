@@ -40,6 +40,11 @@ impl Broker {
       if event=="reader-wanted"{crate::reader_wanted(app);continue;}
       // the reader page stood still while loading (services/runtime.cjs watchPage)
       if event=="reader-reload"{if let Some(window)=app.get_webview_window("reader"){let _=window.eval("location.reload()");}continue;}
+      // a page that was up is asked whether its main thread still answers, and replaced when it does not (services/page-watch.cjs)
+      #[cfg(windows)]
+      if event=="reader-ask"{crate::reader_page::ask(app,value["data"]["n"].as_u64().unwrap_or(0));continue;}
+      #[cfg(windows)]
+      if event=="reader-replace"{crate::reader_page::replace(app);continue;}
       #[cfg(windows)]
       if event=="reader-pointer-input"{crate::reader_pointer::dispatch(app,&value["data"]);continue;}
       if !deliver(&mut UNDELIVERED.lock().unwrap_or_else(|e|e.into_inner()),event,value["data"].clone(),|e,d|app.emit(e,d).is_ok()){crate::yui::mark("event-undelivered");}

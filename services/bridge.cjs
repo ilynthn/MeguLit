@@ -663,7 +663,7 @@ async function dispatch(request,runtime=null) {
   // The runtime owns reader state. Opening a store here held one extra SQLite
   // connection per in-flight message, even for region updates and status polls.
   switch(request.action) {
-    case 'reader_status':case 'reader_message':case 'reader_invoke':case 'reader_health':case 'reader_bootstrap':
+    case 'reader_status':case 'reader_message':case 'reader_invoke':case 'reader_health':case 'reader_alive':case 'reader_bootstrap':
       if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');
       return runtime.call(request);
   }

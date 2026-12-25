@@ -26,6 +26,8 @@ mod tray_menu;
 mod hot_assets;
 #[cfg(windows)]
 mod reader_pointer;
+#[cfg(windows)]
+mod reader_page;
 #[cfg(target_os = "macos")]
 mod macos_reader;
 #[cfg(all(target_os = "macos", feature = "macos-reader-test"))]
