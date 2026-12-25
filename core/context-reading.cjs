@@ -596,7 +596,9 @@ const BARE = /服|衣[装裳]|ドレス|ワンピース|シャツ|コスチュ�
 function emptied(tokens, i) {
   const [noun, then] = nounAfter(tokens, i), at = saidOf(tokens, i), of = surf(tokens[at]), before = clauseBefore(tokens, i);
   if (before.some(t => GAPING.test(surf(t)))) return false;
-  const said = tokens.slice(0, i).map(surf).join('') + restOf(tokens, i), stomach = s => STOMACH.test(s) && !(BARE.test(said) && (noun || surf(tokens[i + 1]) !== 'た')); // not この衣装……お腹も空いてるし
+  const said = tokens.slice(0, i).map(surf).join('') + restOf(tokens, i), end = tokens[i + 2];
+  const over = surf(tokens[i + 1]) === 'た' && (!end || STOP.test(surf(end)) || is(end, '助動詞') || /^(?:接続|終)助詞$/.test(end.grammar?.[1]) || surf(end) === 'ん'); // 背中、流してあげる。お腹も空いたでしょ？
+  const stomach = s => STOMACH.test(s) && (over || !BARE.test(said)); // not この衣装……お腹も空いてるし, お腹も空いた大胆なドレス
   if (at >= 0 && STOMACH.test(of)) return stomach(of);
   if (!noun) return CROWDED.test(of);
   // 空いた腹を満たす, 空いてる電車に乗る; not 大きく空いた腹, 席が空いている電車, 空いている電車の席
@@ -643,7 +645,7 @@ function tastes(tokens, i) {
   if (/^(?:|はず|わけ)$/.test(noun)) { // not カレーは辛い思い出だ
     if (!close(tokens, at, i, THIS.test(said))) return false;
     // not このカレーは辛いな、今の胃には and もう満腹だ。このラーメンは辛い
-    if (THIS.test(said)) return food(of) && !/^[^、…。！？!?]*[、…]+(?![、…。！？!?」』]|$|.{0,6}(?:美味|おいし|うま|旨|水))/.test(after) && !/腹|胃|酔い|病み上がり/.test(tokens.map(surf).join('')) && !/食べられな/.test(tokens.slice(0, i).map(surf).join(''));
+    if (THIS.test(said)) return food(of) && !/^[^、…。！？!?]*[、…]+(?![、…。！？!?」』]|$|.{0,6}(?:美味|おいし|うま|旨|水))/.test(after) && !/腹|胃|酔い|病み上がり/.test(tokens.map(surf).join('')) && !/食べられな/.test((COOKED.test(of) ? tokens : tokens.slice(0, i)).map(surf).join(''));
     return (HOT.test(of) || NOODLES.test(of) && surf(tokens[at + 1]) === 'が') && opens(tokens, at) && (closes(tokens, i) || BURNS.test(after));
   }
   if (/^(?:方|ほう|店)$/.test(noun)) return HOT.test(of) || NOODLES.test(of);
