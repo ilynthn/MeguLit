@@ -93,7 +93,9 @@ class Immersion{
  /* E422 (user, WoH: the layer still hid by itself; reader log: "scene changed 98%"). A scene hide that came before the first
     page line stayed: once the game was known as a page game every "scene back" was ignored. The page game is known from
     the hook (flowGame) before any line, and a hide already in place is lifted. */
- isFlow(){return this.flow===true||this.flowGame?.()===true;}
+ /* 2026-12-25 (3days（三天）, live): how a game lays out its text is a guess from its script. Taken for a page game, its title screen and save page never
+    took the line away, though the scene probe had seen both. In a game nobody calibrated, an engine that says when its line leaves the page knows better. */
+ isFlow(){return this.flow===true||this.flowGame?.()===true&&!(this.awayWithoutLine?.()===true&&typeof this.enginePage?.()==='boolean');}
  /* E578 (live beta39, ダストマニア, immersion off): the player hid the game's text window and MeguLit's line stayed on the bare
     picture. The text window is followed whatever the immersion switch says; a flow page has no text window. */
  /* page: one of the game's own pages, opened by the player, lies over everything (page.coveredByPage). 2026-12-25 (cloud run, the backlog opened at a

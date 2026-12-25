@@ -767,7 +767,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             if(paused){if(HookVerifier!=null)HookVerifier.Cancel();if(PageLocate!=null)PageLocate.Scan(Target,false,null,null,false);}
         }
         else if(type=="visualPage"){if(Schedule!=null){if(Bool(d,"settled")){Recovering=false;Schedule.Search(false);if(PageLocate!=null)PageLocate.ClearScannedText();}Schedule.Next();}}
-        else if(type=="choicePanel"){if(Schedule!=null)Schedule.ChoicePanel(Bool(d,"visible"));if(ScenePages&&Bool(d,"visible"))lock(Scene)Scene.Options(DateTime.UtcNow);}
+        else if(type=="choicePanel"){if(Schedule!=null)Schedule.ChoicePanel(Bool(d,"visible"));if(ScenePages&&Bool(d,"visible"))lock(Scene)Scene.Options(DateTime.UtcNow,Bool(d,"again"));}
         else if(type=="captureProfile"){
             SceneBackEnabled=Bool(d,"sceneBack");ScenePages=Bool(d,"coveredByPage");lock(Scene)Scene.ClickPages=ScenePages;ReaderPointerGate.WheelSeen=ScenePages?GameWheel:(Action<IntPtr,int>)null;
             lock(Scene)Scene.ReferenceAspect=Num(d,"sceneAspect",0);
@@ -1166,7 +1166,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
            the cover text check, to see the line's text come back */
         if(schedule.Paused&&!recovery){if(!ObserveBoxReturn(window,width,height,schedule,epoch)&&!options&&schedule.Allows(CaptureSchedule.Use.Presence)&&CoverDue()&&Interlocked.CompareExchange(ref ObservationBusy,1,0)==0)ObserveCover(window,width,height,schedule,epoch);return;}
         if(recovery&&!schedule.RecoveryDue)return;
-        CaptureSchedule.Use use;CaptureSchedule.FrameGroup group;bool first,looking;lock(Scene)looking=Scene.Looking||ScenePages&&Scene.WantsPicture(DateTime.UtcNow);
+        CaptureSchedule.Use use;CaptureSchedule.FrameGroup group;bool first,looking;lock(Scene)looking=Scene.Watches(DateTime.UtcNow,options);
         if(options&&!looking)return;
         if(Interlocked.CompareExchange(ref ObservationBusy,1,0)!=0)return;
         if(!ProbeFrames.Take(epoch,recovery,!options&&WaitMarker!=null&&WaitMarker.WantsPicture||looking,DateTime.UtcNow,out use,out group,out first)){

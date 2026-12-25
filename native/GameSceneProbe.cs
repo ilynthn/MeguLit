@@ -170,11 +170,17 @@ public sealed class GameSceneProbe : IDisposable {
  static readonly int[] FreshMs={700,2000};
  DateTime lineAt;
  int fresh=2;
+ // Whether the next picture is looked at whatever else is going on. Options on the screen stop the regular pictures: a page that hid the line and them is
+ // watched on until it is gone, or the probe stays at hidden and sees no page after it (2026-12-25, S64: the backlog opened under the options' translations).
+ public bool Watches(DateTime now,bool options){return Looking||ClickPages&&(WantsPicture(now)||options&&hidden);}
  public bool WantsPicture(DateTime now){return !hidden&&baseline==null&&fresh<FreshMs.Length&&(now-lineAt).TotalMilliseconds>=FreshMs[fresh];}
  // Options came up beside the line: the picture a page over them is compared with has them on it.
  // They are the outcome of whatever was looked at till then: the scene that went (a save loaded right at its options), or the click that
  // brought them, whose picture has none. Only a page the player opened, or may just be opening, is not over with them.
- public void Options(DateTime at){if(hidden&&Page||look)return;Settle();linePicture=lineBox=null;lineAt=at;fresh=0;}
+ // The same options once more (again) are no outcome of the click: the game's own question was fading out on the way to the title when it was read again,
+ // the look at that click ended there, and the last line stood on the title screen (2026-12-25, S22).
+ public void Options(DateTime at){Options(at,false);}
+ public void Options(DateTime at,bool again){if(hidden&&Page||look||again&&baseline!=null)return;Settle();linePicture=lineBox=null;lineAt=at;fresh=0;}
  // Whatever else hid the line (the engine names its backlog itself) shows it again: the page looked for has been and gone.
  public void Uncovered(){if(look&&!hidden)Settle();}
  // What the reader says of its own state. The captures start again as the engine's window comes back: the look Cover just began is not the old one that
@@ -342,7 +348,8 @@ public sealed class GameSceneProbe : IDisposable {
    if(candidateAt==DateTime.MinValue){
     /* 2026-11-21 (user, Aokana): a window read by PrintWindow gives a picture every 2 s (GameCapture, frozen BitBlt); the change
        after an input is looked for over at least three pictures, not only 1.9 s */
-    if((now-inputAt).TotalMilliseconds>1900&&seen>=3){Settle();return null;}
+    // what came late in that time still gets the ClickMs it is held for, and the kernel its time to answer: a title that faded in 1.4 s after the click was let go 0.1 s too early
+    if((now-inputAt).TotalMilliseconds>1900&&seen>=3&&(askAt==DateTime.MinValue||(now-askAt).TotalMilliseconds>=ClickMs+500)){Settle();return null;}
     return null;
    }
   }
@@ -548,7 +555,11 @@ public sealed class GameSceneProbe : IDisposable {
     p.Line();run(day,170);p.Input(t);p.Options(t);t=t.AddMilliseconds(2000);p.Step(options,t);
     p.Input(t,true);if(run(log4,700)!=false||run(options,600)!=true)return false;
     // options read while the page is up do not end it
-    p.Input(t,true);if(run(log4,700)!=false)return false;p.Options(t);if(!p.Hidden||run(options,600)!=true)return false;}
+    p.Input(t,true);if(run(log4,700)!=false)return false;p.Options(t);if(!p.Hidden||run(options,600)!=true)return false;
+    // the player answers the game's question, it is read once more as it fades, and the title comes late: asked about; watched on until it is gone, options or not
+    foreach(int late in new[]{400,1500}){bool ask=false;p.ClickPages=true;p.Line(t);run(options,2400);p.Input(t);run(options,400);p.Options(t,true);run(options,late-400);
+     for(int i=0;i<5;i++){t=t.AddMilliseconds(170);if(p.Step(cg,t)==false)return false;ask|=p.Ask;p.Ask=false;}
+     if(!ask||p.Watches(t,true)||!p.OverLine(p.InputMillis)||!p.Watches(t,true)||p.Watches(t,false)||run(options,600)!=true||p.Watches(t,true))return false;p.ClickPages=false;}}
    // E578: with immersion off (Full=false) a scene change is left alone, the text window is still followed.
    using(var bare2=pic(Color.SkyBlue,Color.SkyBlue)){p.Full=false;p.Line();run(day,170);p.Input();if(run(cg,2000)==false)return false;p.Line();run(day,170);p.Input();if(run(bare2,1000)!=false||!p.Box)return false;if(run(day,600)!=true)return false;p.Full=true;}
   }

@@ -51,7 +51,7 @@ test('a BitBlt picture that stays the same while the screen moves is frozen and 
  assert.match(probe,/const int RecentMs=1000;/);
  assert.match(probe,/var now=DateTime\.UtcNow;Resumed\(now\);/,'a pause between ticks starts the counting again (self-tested in GameSceneProbe.SelfTest)');
  assert.match(cap,/c\.LastAt<=after\|\|\(now-c\.LastAt\)\.TotalMilliseconds>maxAgeMs\|\|/,'Recent: a print older than the caller allows is not given (self-tested in FreezeSelfTest)');
- assert.match(probe,/>1900&&seen>=3\)\{Settle\(\);return null;\}/,'sparse pictures: at least three after an input');
+ assert.match(probe,/>1900&&seen>=3&&\(askAt==DateTime\.MinValue\|\|\(now-askAt\)\.TotalMilliseconds>=ClickMs\+500\)\)\{Settle\(\);return null;\}/,'sparse pictures: at least three after an input');
  assert.match(bridge,/if\(!GameCapture\.FreezeSelfTest\(\)\)return 10;/);
 });
 
@@ -242,6 +242,28 @@ test('选项还在时，只有要找历史记录这类页面的游戏才继续�
  const bridge=read('native/GalWindowBridge.cs');
  assert.match(bridge,/bool options=schedule\.ChoicesVisible;if\(options&&!ScenePages\)return;/);
  assert.match(bridge,/if\(options&&!looking\)return;/);
+});
+
+/* 2026-12-25 (3days（三天）, live): the scene probe saw the title screen and the save page over the line, and nothing was done about it */
+test('从剧本猜成整屏文字的游戏，引擎自己报台词在不在页上：回标题、开存档页照样收起台词；有种子的不变',()=>{
+ const game=(away,page)=>{let now=1000;const out=[],im=new Immersion(m=>out.push(m.dialogVisible),()=>now);im.flowGame=()=>true;im.awayWithoutLine=()=>away;im.enginePage=()=>page;im.engineDrew=()=>page===true;
+  im.configure({immersion:true,dialogDetection:'hook'});im.bind('game');im.source('ピ。','gdi','');return im;};
+ for(const hide of [im=>im.window(false,'window a page of the game over the line: box 100%',true),im=>im.scene(false,'scene changed 83%, box 43%')]){
+  const own=game(true,true);hide(own);assert.equal(own.visible,false,'画面整个换掉了');
+  own.source('これでよしっ！','gdi','');assert.equal(own.visible,true,'下一句照常出来');
+  for(const kept of [game(false,true),game(true,null)]){hide(kept);assert.equal(kept.visible,true,'有种子的、引擎什么都没报的不变');}
+ }
+});
+/* 2026-12-25 (S22, a cloud run): 「タイトルに戻りますか？」 was read again as it faded, and the look at the click that answered it ended */
+test('点掉确认框以后同一组选项又被认出一次：告诉原生侧这不是点击带来的新选项；换了句子再出现就算新的',()=>{
+ const {GalNative}=require('../core/gal-native.cjs'),{profileFor}=require('../core/profiles/index.cjs');
+ const sent=[],state={hookSequence:7},gal=Object.assign(Object.create(GalNative.prototype),{hooks:{profile:profileFor({engine:'softpal',exe:'Z:/no/game.exe'}),trace(){},state},state:{},send:m=>sent.push(m),artScan(){}});
+ const say=texts=>{gal.visualEvent({hookChoices:texts?{items:texts.map(text=>({text}))}:null});return sent.filter(m=>m.type==='choicePanel').at(-1);};
+ assert.deepEqual(say(['はい','いいえ']),{type:'choicePanel',visible:true});say(null);
+ assert.deepEqual(say(['はい','いいえ']),{type:'choicePanel',visible:true,again:true});say(null);
+ assert.deepEqual(say(['行く','行かない']),{type:'choicePanel',visible:true});say(null);
+ state.hookSequence=8;assert.deepEqual(say(['行く','行かない']),{type:'choicePanel',visible:true});
+ assert.match(read('native/GalWindowBridge.cs'),/looking=Scene\.Watches\(DateTime\.UtcNow,options\)/);
 });
 
 /* 2026-12-25 (素晴らしき日々 live, a save loaded from the title screen right at its options): the way from the title to the load page was a new

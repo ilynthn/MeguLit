@@ -526,12 +526,15 @@ class GalNative {
       if(this.controller)this.controller.lastVisualLine=null;
       this.lastCaptureLine=null;boundary=m.bound===true;
     }
-    if(m.bound===false||m.type==='bound')this.choicePanelVisible=false;
+    if(m.bound===false||m.type==='bound'){this.choicePanelVisible=false;this.choicePanelTexts=undefined;}
     if(Object.hasOwn(m,'hookChoices')){
       const visible=!!m.hookChoices?.items?.length;
       if(visible!==!!this.choicePanelVisible){
         this.choicePanelVisible=visible;
-        this.send({type:'choicePanel',visible});
+        /* the same options with no line since: they are what was there before the player's click, not what it brought (GameSceneProbe.Options) */
+        const texts=visible?JSON.stringify([this.hooks?.state?.hookSequence,m.hookChoices.items.map(x=>x?.text??x)]):'',again=visible&&texts===this.choicePanelTexts;
+        if(visible)this.choicePanelTexts=texts;
+        this.send({type:'choicePanel',visible,...(again&&{again:true})});
         /* options found on the picture end the scene the line was away for, as options the engine names do (choiceGroup below) */
         if(visible&&this.visualLooks){this.visualFlags.dialogScene=false;this.visualFlags.dialogBox=false;}
         if(!visible)this.captureChoices=null;
