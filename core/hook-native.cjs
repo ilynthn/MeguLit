@@ -2591,8 +2591,10 @@ class HookNative{
   this.pageText?.reset();
   this.lastSource='';this.lastSourceAt=0;this.sentencePieces?.reset();L.labels.clear();this.clearChoices('left dialogue screen');
   this.notify({hookSource:'',hookSpeaker:'',hookSourceOrigin:'leave',hookSequence:(this.state.hookSequence||0)+1,hookMessage:'游戏离开对话界面，已清空阅读器'});return true;}catch{return false;}}
- /* a menu/title label: letters, at most 24 chars or 4 words, no sentence end */
- static leaveLabel(x){return !!x&&x.length<=24&&x.split(/\s+/).length<=4&&/[\p{L}]{2,}/u.test(x)&&!/[。．.!?！？…」』"”]\s*$/.test(x);}
+ /* a menu/title label: letters, at most 24 chars or 4 words, no sentence end. 2026-12-26 (うみねこのなく頃に（海猫鸣泣之时）: 13 s on one line, or the
+    game's menu opened and closed over it, and the line was gone; labels=["ＭＳ ゴシック","ＭＳ ゴシックＭＳ ゴシック","arc.nsa"]): the font a program
+    sets up and the files it reads go through the code page calls beside its text. Nobody sees them on a menu */
+ static leaveLabel(x){const S=require('./text-sanity.cjs');return !!x&&!S.fontNames(x)&&!S.fileNames(x)&&!/^\S+\.[A-Za-z][A-Za-z0-9]{1,3}$/.test(x)&&x.length<=24&&x.split(/\s+/).length<=4&&/[\p{L}]{2,}/u.test(x)&&!/[。．.!?！？…」』"”]\s*$/.test(x);}
  /* 2026-11-19 (rig2 千恋＊万花 bound after the game was already on its title: its TextRender renderers existed before MeguLit's
     script wrapped the class, so no line reported its character boxes and the reader stayed in its own box at the left edge;
     the same since v1.4.16). A game on the TextRender plugin that MeguLit did not start itself and whose dialogue stream gives
