@@ -239,7 +239,7 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
   const hidesHere=c=>plain(c?.calibrate)&&c.calibrate.hideMethod==='hide';
   const hiddenHere=hidesHere(input.auto)||overAdvice('verifiedLocal')&&hidesHere(input.verifiedLocal);
   /* the typed text of a game nobody knows is looked for in the program itself (draw.glyphWatch): not in one this PC hides already */
-  if(advice.length&&input.exe&&!hiddenHere&&(!eng||engine==='gdi'))s=merge(s,{draw:{glyphWatch:true}});
+  if(advice.length&&input.exe&&!hiddenHere&&(!eng||engine==='gdi'||engine==='keptglyphs'))s=merge(s,{draw:{glyphWatch:true}});
   if(advice.length&&input.localThenHide!==true&&hiddenHere)s=merge(s,{placement:{calibrateThenHide:false}});
  if(uncalibrated&&input.advice!==false&&(!engine||engine==='unity')&&input.exe){const id=unityComponent(input.exe);if(id){s=merge(s,clone(loadEngine(id).uncalibrated));layers.push('engine-'+id+'-uncalibrated');}}
  const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
