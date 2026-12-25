@@ -24,7 +24,7 @@ class OverlayPlacement {
   constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, picture = null, placed = () => {} } = {}) {
     this.placed = placed; /* a line's own boxes were told */
     this.picture = picture; /* one picture of the game's own window: {width, height, data: BGRA} or null */
-    this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
+    this.goneIds = new Map(); this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
     /* the running game's layered profile (core/profiles), set by gal-native setGameProfile; branches read this.profile.placement.* */
     this.profile = require('./profiles/index.cjs').profileFor({});
   }
@@ -252,6 +252,7 @@ class OverlayPlacement {
         const retiring = pageRow || this.current;
         if (retiring?.id === id && !retiring.fallback && this.goneId !== id) {
           this.goneId = id; this.clears = true;
+          this.goneIds.set(id, { text: String(retiring.text || '').replace(/\s/g, ''), at: Date.now() }); if (this.goneIds.size > 256) this.goneIds.delete(this.goneIds.keys().next().value);
           /* 2026-12-25 (a LightVN game, a save list opened over the line): the picture asked for this line came 3 s after it had gone, and what stood in it was
              taken for things written under the line: the next lines there had their translation up on the name, with a free row under them */
           if (this.looking) { clearTimeout(this.lookTimer); this.looking = ''; }
@@ -340,6 +341,7 @@ class OverlayPlacement {
          game cleared and reports hidden again with its boxes is on its page again. Kept as gone, it was not placed again after the first page,
          and the next clear (a save page opening) was taken for one already done: MeguLit's line stayed over that page */
       if (id === this.goneId) { this.goneId = ''; this.lastKey = ''; }
+      this.goneIds.delete(id);
       this.visibleKey = ''; this.why('placed:' + id + ':' + rects.length, 'placed: line ' + (Number(m.line) || 0) + ', ' + rects.length + ' characters, first box ' + (rects[0] ? [].concat(rects[0]).map(v => Math.round(Number(v) || 0)).join(',') : '-') + ' in client ' + this.client.join('x'));
       this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...(m.approx === true && { approx: true }), ...style });
       if (m.nameRow && Array.isArray(m.nameRow.rects))
@@ -440,6 +442,9 @@ class OverlayPlacement {
     if (!text || !waits() || require('./profiles/index.cjs').get(this.profile, 'placement.unplacedKeepsSize', false) !== true) return;
     this.unplacedTimer = setTimeout(() => {
       if (!waits() || !this.replaced(text)) return;
+      /* a skip gives the line after the engine has shown it and cleared it again: it had its place, and it is gone (徒花異譚（徒花异谭）: over the movie) */
+      const flat = String(text).replace(/\s/g, '');
+      if ([...this.goneIds.values()].some(g => g.text && flat.endsWith(g.text) && Date.now() - g.at < UNPLACED_MS + 2000)) return;
       this.why('unplaced:' + text, 'fallback: the original of this line is hidden and the engine gave it no place (the reader draws it where the last line stood)');
       this.rowsUnpage();
     }, UNPLACED_MS);
@@ -810,7 +815,7 @@ class OverlayPlacement {
       const rects = OverlayPlacement.sane(line.rects, line.client);
       /* 2026-11-21 (owner: 「原地补画不就能二次认领了吗」): a line the game drew hidden goes to the source side with its boxes; a line no source
          carried becomes a source line (furigana, translation, lookups) or, with others at once, the options of a choice */
-      if (rects) try { this.hidden({ text: line.text, rects, client: line.client, gone: () => this.goneId === line.id }); } catch {}
+      if (rects) try { this.hidden({ text: line.text, rects, client: line.client, gone: () => this.goneIds.has(line.id) /* every one of them: a skip clears thirty before the first is asked for */ }); } catch {}
       if (!rects) this.why('insane:' + line.id + ':' + line.text, 'not placed: ' + line.id + ' has no box on the game client (off the client, or all on its top edge: a buffer drawn at its own origin); the reader keeps its own box and the anchor is not taught');
       if (rects) line = { ...line, rects };
       else {
@@ -848,7 +853,7 @@ class OverlayPlacement {
     this.lastKey = '';
     this.visibleKey = '';
     this.nativeEmbed = null;
-    this.goneId = ''; this.clears = false; this.left = null;
+    this.goneId = ''; this.goneIds = new Map(); this.clears = false; this.left = null;
     this.whyKey = '';
     this.anchorBox = null;
     this.gpuHiding = 0;
