@@ -73,3 +73,27 @@ test('存字图的游戏认出来以后学到的照样存，下次启动第一�
  await two.says({type:'hookEnginePackage',engine:'keptglyphs'});await two.says(line('ready'));await two.says(from('keptglyphs','none'));
  assert.doesNotMatch((await start(t,root)).control(),/#learned/);
 });
+/* 字体探针要画满 30 个字才报字体：每次重开游戏，头几句都是上一个游戏留在设置里的字体（实机：重开后三句细明朝，第四句才变回粗黑体） */
+process.env.MEGULIT_RELAY_BASE??='off';/* tests never reach the real relay */
+const {Reader}=require('../services/reader.cjs'),selfCheck=require('../services/self-check-live.cjs');
+const PROBE={type:'hookFont',engine:'gdi',probe:true,face:'ＭＳ ゴシック',size:136,weight:700,bold:true,chars:34,prerendered:''},LAST={japaneseFont:'engine:ＭＳ 明朝',japaneseBold:false,japaneseFontSource:'game'};
+async function play(t,root,preferences=LAST){
+ const exe=path.join(root,'old.exe');fs.writeFileSync(exe,'one game');
+ const {h}=await start(t,root),gal={hooks:h,preferences,save(v){this.preferences=v;},setGameProfile:(p,i,run)=>h.setProfile(p,i,run)};h.learnedStorage=null;
+ const reader=Object.assign(Object.create(Reader.prototype),{root,gal,gameExe:exe,gamePid:424243,gameBirth:'1797256526000',fonts:null,emit(){}});
+ reader.applyGameProfile(exe,null);t.after(()=>selfCheck.stop());for(let i=0;i<100&&!h.learnedStorage;i++)await new Promise(r=>setTimeout(r,20));
+ return {reader,font:()=>[gal.preferences.japaneseFont,gal.preferences.japaneseBold]};
+}
+test('重开游戏，还没画满 30 个字就用上次认出的字体；这一局报了别的，听这一局的',async t=>{
+ const root=folder(t),one=await play(t,root);assert.deepEqual(one.font(),['engine:ＭＳ 明朝',false],'第一次：没人知道');
+ one.reader.engineFont(PROBE);assert.deepEqual(one.font(),['engine:ＭＳ ゴシック',true]);
+ const two=await play(t,root);assert.deepEqual(two.font(),['engine:ＭＳ ゴシック',true],'第一句之前就是这部游戏的字体');
+ two.reader.engineFont({...PROBE,face:'メイリオ',weight:400,bold:false});assert.deepEqual(two.font(),['engine:メイリオ',false],'玩家在游戏里换了字体');
+ assert.deepEqual((await play(t,root)).font(),['engine:メイリオ',false]);
+});
+test('自己挑的字体不动；有种子、没归到这一层的游戏不存也不带',async t=>{
+ const root=folder(t);(await play(t,root)).reader.engineFont(PROBE);
+ assert.equal((await play(t,root,{japaneseFont:'user:x',japaneseFontSource:'user'})).font()[0],'user:x');
+ const Learned=require('../core/engine-learned.cjs'),{h}=await start(t,root,{input:{officialGame:{source:{scriptReading:true}}}});
+ assert.equal(Learned.keepFont(h,PROBE),false);auto.learnedStore(root,KEY,'font','v=1 src=gdi size=20 weight=400 face=6162');assert.equal(Learned.font(h),null);
+});
