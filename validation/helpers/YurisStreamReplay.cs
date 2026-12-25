@@ -8,7 +8,7 @@ using System.IO;
    more of a line before it hands the line over (ms). "ask:<name>" is the game asking what to write in place of a message, "host:<name>" the text
    host handing a text over; both print the lines the reader was sent for it, joined by "|", "-" for none. */
 static class YurisStreamReplay {
- public static int Main(string[] args) { try { HookBridge.ReplayYurisStreams(args); return 0; } catch (Exception e) { Console.Error.WriteLine(e); return 1; } }
+ public static int Main(string[] args) { Console.OutputEncoding = new System.Text.UTF8Encoding(false); try { HookBridge.ReplayYurisStreams(args); return 0; } catch (Exception e) { Console.Error.WriteLine(e); return 1; } }
 }
 
 public static partial class HookBridge {
