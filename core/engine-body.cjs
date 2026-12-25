@@ -58,7 +58,7 @@ function typing(h,m){
  t.cells.push(...m.cells);
  const em=fontOf(h,t.cells)||knownEm(s,t.cells);/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
  const row={type:'hookCharRects',engine:m.engine,...(em?{em}:{}),line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')};
- h.lineOnPage?.(row);h.emit(row);returned(h,row.text,true);
+ t.line=row.line;h.lineOnPage?.(row);h.emit(row);returned(h,row.text,true);
 }
 /* The page the engine cleared last is being put on the screen again: its backlog or a menu was over it and is closed. The scene probe, which hid
    the layer for that picture, stopped looking when the page was cleared, so it is told (Dark Blue, a game that empties its window for the
@@ -68,6 +68,13 @@ function returned(h,text,typed=false){
  if(!left.startsWith(t)){if(!typed)s.left='';return;}/* the backlog may have been taken for a page being typed for a moment */
  if(t.length<4&&t!==left)return;
  s.left='';h.emit({type:'dialogScene',visible:true,box:false,reason:'page put back'});
+}
+/* the characters typed so far of a message the reader was painting while the hide was on: the hide is off now, so the game draws that message
+   itself (native/megulithook/BodyPage.h setHide says nothing of a message still typed). The reader's part of it would stand over the game's
+   own until the page turns: it goes. A message that came whole keeps its line */
+function untype(h){
+ const s=h.engineBody,t=s?.typing;if(!t?.line||s.message?.key===t.key)return;
+ const line=t.line;t.line=0;h.emit({type:'hookCharRects',engine:h.profile.engine,line,hidden:false,rects:[],text:'',retire:true});
 }
 /* the same font size, and the letters of a proportional font moved the middle width (a Majiro game nobody calibrated, cloud run: 31, two characters
    more and 32, and the whole line changed its size): the size first seen for boxes as high stays */
@@ -117,7 +124,7 @@ function publish(h){
 /* a message the game draws itself (nothing is hidden now): the reader leaves the Japanese to it, and takes its readings and translation
    away with it when the page is cleared (clear) */
 function shown(h,m){
- const s=state(h),was=s.game?.key===m.shown?s.game:null;
+ untype(h);const s=state(h),was=s.game?.key===m.shown?s.game:null;
  if(m.at!==(was?was.cells.length:0)||m.at+m.cells.length>MAX_CELLS)return;
  const g=s.game=was||{key:m.shown,line:++s.line,cells:[]};
  g.cells.push(...m.cells);s.last=g;h.emptiedAt=0;unsaid(h);
@@ -300,4 +307,4 @@ function receive(h,line){
 }
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
-module.exports={whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,piece,unfolded,turned,unsaid,reset};
+module.exports={untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,piece,unfolded,turned,unsaid,reset};

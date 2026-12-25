@@ -2934,7 +2934,10 @@ class HookNative{
   /* a seed or a calibration may still come in with the exe's hash: nothing is changed in the game before */
   if(Profiles.get(p,'draw.glyphWatch',false)===true&&!hashSettled(this))p=Profiles.apply(p,{draw:{glyphWatch:false}},'exe-unknown-yet');
   const want=Profiles.get(p,'draw.sourceHide',0);
-  if(want>0){const mask=this.sourceHideWanted(p);this.sourceHideSent=mask;if(mask!==want)p=Profiles.apply(p,{draw:{sourceHide:mask}},'source-hide-limited');
+  if(want>0){const mask=this.sourceHideWanted(p),was=this.sourceHideSent;this.sourceHideSent=mask;
+   /* the engine stops leaving the dialogue undrawn: a message it is typing is the game's from here on (core/engine-body.cjs untype) */
+   if(was&1&&!(mask&1))require('./engine-body.cjs').untype(this);
+   if(mask!==want)p=Profiles.apply(p,{draw:{sourceHide:mask}},'source-hide-limited');
    /* the first line after the skip key can reach the engine before the engine has read that the hide is on again: it is then the game's to draw,
       never written back blank (素晴らしき日々: an empty box until the next click) */
    if(this.skipKey===true&&!mask&&require('./engine-body.cjs').asked(this.profile))p={...p,draw:{...p.draw,engineBody:'waits'}};
