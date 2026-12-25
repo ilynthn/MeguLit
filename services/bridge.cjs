@@ -501,7 +501,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(endStartHold)setTimeout(endStartHold,30000).unref?.();
   if(featureWatch){const watch=featureWatch;featureWatch=null;setTimeout(()=>watch.stop(),30000).unref?.();}
   db.prepare('UPDATE games SET last_launched_at=? WHERE id=?').run(Math.floor(Date.now()/1000),id);
-  bindReady(state);return {action:'launched',connected:false};
+  bindReady(state);return {action:'launched',connected:false,...(Number.isSafeInteger(state?.pid)&&state.pid>0?{pid:state.pid}:{})/* its window goes in front (desktop/src/game_front.rs) */};
   }catch(error){if(unityChild?.exit&&unityChild.exit.code!==0&&!textPath.session.pluginResponded&&error.message==='GAME_PROCESS_EXITED')textPath.session.onStartupFailure?.();if(componentGame)require('./adapt-components.cjs').end(componentGame);if(ownerPending){await ownerPending.stop();runtime?.forgetTextPath?.(ownerPending);}if(ownerSteam){await ownerSteam.session.stop();runtime?.forgetTextPath?.(ownerSteam.session);}if(textPath?.path==='rgss')textPath.session.stop();if(launcherRun)try{await require('./launcher-cleanup.cjs').endHidden({...launcherRun,gameExe:game.executable,list:exe=>require('./game-process.cjs').gameProcesses(root,exe),trace});}catch{}
    // A slow window can bind later through the existing exact-image watcher.
    // Only cancel our own request, and only if that game is no longer pending.

@@ -901,10 +901,11 @@
     };
     const plate = () => { const height = Math.min(rb.height, b.translationRow(row)); return { y: b.translationRowOver(ceiling(), first, last, height), height, whole: height === rb.height, plate: true }; };
     const band = (aboveFirst ? fitted(under) || round && !boxed && line && fitted(oneUnder) || fitted(over) || boxed && line && fitted(oneUnder) : fitted(under)) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
-    /* 2026-12-25 (an AdvHD game): the row ended where the game's icons begin and touched them, with free room over it: it keeps 6 px off them */
+    /* 2026-12-25 (an AdvHD game): the row ended where the game's icons begin and touched them, with free room over it: it keeps 6 px off them.
+       What begins where not even the characters of one row fit under the line is no icon to keep off but the scene behind the box (徒花異譚（徒花异谭）) */
     if (round && line && !band.plate && band.x === undefined && round.plain < round.bottom) {
       const lead = leading(), near = line.y + line.h + spill - lead;
-      if (band.y > near) band.y = Math.max(near, Math.min(band.y, round.plain - 6 + lead - band.height));
+      if (band.y > near && round.plain - near - lead >= b.translationRow(row) - lead * 2) band.y = Math.max(near, Math.min(band.y, round.plain - 6 + lead - band.height));
     }
     if (band.plate) row.classList.add('megulit-cn-plate');
     const dx = band.x !== undefined ? band.x - rb.left : Math.min(edge - rb.right, Math.max(0, Math.max(0, left) - rb.left));
@@ -1285,6 +1286,18 @@
      line, often of the same answer, take every reading of the window away, and the next pass makes the copy again from what is kept */
   /* a copy of a line. A reading is kept on its base until the layout shows it (gal.js paint), and cloning leaves that behind: a line
      copied in between lost its readings the next time it was put back (Alt+H off and on) */
+  /* the characters the game draws in another colour than the rest of a row the reader has no sentence for yet (hook-reader.js paints a
+     sentence's own the same way): `at` says which character of the row each of the line's is. The page is in the colour of its last row: a row in
+     another one says so on every character */
+  function tint(line, l, at) {
+    const spans = l.inks || [], own = l.color && l.color !== page.lines.at(-1).color ? l.color : ''; if (!spans.length && !own && !line.__megulitTinted) return; line.__megulitTinted = true;
+    line.querySelectorAll('.char-token').forEach((token, i) => {
+      const color = spans.find(s => at(i) >= s.start && at(i) < s.end)?.color || own;
+      if ((token.dataset.inlineColor || '') === color) return;
+      if (color) { token.dataset.inlineColor = color; token.style.setProperty('--megulit-inline-color', color); }
+      else { delete token.dataset.inlineColor; token.style.removeProperty('--megulit-inline-color'); }
+    });
+  }
   function copyLine(line) {
     const copy = line.cloneNode(true), to = copy.querySelectorAll('.megulit-ruby-base');
     copy.classList.remove(OWN_BY_GAME);
@@ -1491,6 +1504,7 @@
       let node = [...win.querySelectorAll(':scope>.megulit-line-rest')].find(x => x.__megulitLine === l.id);
       if (!idx.length) { node?.remove(); return; }
       if (!node || node.__megulitKey !== key) { node?.remove(); node = plain(idx.map(i => all[i]).join('')); node.classList.add('megulit-old-line', 'megulit-line-rest'); node.__megulitKey = key; node.__megulitLine = l.id; win.append(node); }
+      if (clones.get(l.id)?.__megulitAhead) tint(node, l, i => idx[i]);
       keep.add(node); layout(node, idx.map(i => map(l.rects[i])), geom, undefined, idx.map(i => l.nativeCells?.[i]), l.vertical === true, l.emBox);
     };
     if (cur) rest(cur, typedOf ? 0 : [...cur.text.slice(0, cur.text.indexOf(readerText))].length, [...readerText].length);
@@ -1505,6 +1519,10 @@
       if (begun === true) continue;
       let src = clones.get(l.id);
       if (src && asTyped && !l.text.slice([...l.text].slice(0, src.__megulitAt).join('').length).startsWith(src.__megulitText)) src = null; /* the row went on as another sentence */
+      /* page.rowsAsTyped, 2026-12-25 (ランス03（兰斯03）: 降 got its own reading こう while the game typed 降って): a row still being typed has no
+         readings, its first characters are no word yet. One no sentence came for is read as it stands in the end */
+      const typed = asTyped && l === page.lines[page.lines.length - 1] && performance.now() - tailRow.at < TAIL_MS;
+      if (asTyped && !typed && src?.__megulitAhead && src.__megulitText !== l.text && !src.querySelector('.megulit-ruby-base')) src = null;
       if (!src) { src = plain(l.text); src.__megulitText = l.text; src.__megulitAt = 0; src.__megulitAhead = true; clones.set(l.id, src); }
       src.__megulitBegun = begun || 0;
       /* the kept copy stays out of the document; what is shown is a copy of it, made again when the reader's own passes
@@ -1518,8 +1536,9 @@
       }
       keep.add(node);
       const start = node.__megulitAt, end = start + [...node.__megulitText].length;
+      if (src.__megulitAhead) tint(node, l, i => start + i);
       layout(node, l.rects.slice(start, end).map(map), geom, begun || undefined, l.nativeCells?.slice(start, end), l.vertical === true, l.emBox);
-      if (!bases && !begun) readOldLine(l.id, src, node);
+      if (!bases && !begun && !typed) readOldLine(l.id, src, node);
       if (asTyped) onScreen.set(l.id, Math.min(l.rects.length, begun || Infinity));
       rest(l, node.__megulitAt, [...node.__megulitText].length);
     }
@@ -1675,7 +1694,7 @@
   function apply() {
     frame = 0;
     appliedOffset = null;
-    if (next?.lines.length && readNow(next) && opened(next)) turn();
+    if (next?.lines.length && readNow(next) && !partial(next) && opened(next)) turn();
     if (waits.size) flushWaits();
     drawExtras();
     if (document.body.classList.contains('megulit-typing')) return;
@@ -2001,17 +2020,24 @@
      the last one waits ADVANCE_MS for it; turnOver() is every sign that it does not come: the box put away, the backlog or a menu,
      options, the game's own text back. A page taken away without either is the box being closed: it goes with the next frame (one frame, as the
      press is polled every 16 ms and can be told just after the page it cleared), and the same page coming back is no going on. */
-  const TURN_MS = 150, ADVANCE_MS = 300, PRESS_MS = 500, SLOW_MS = 1200; let turning = null, next = null, clearing = null, pressAt = -Infinity, turnAt = 0, turned = '', placedAt = 0, turnOpen = false, bySelf = false;
+  const TURN_MS = 150, ADVANCE_MS = 300, PRESS_MS = 500, SLOW_MS = 1200, BLINK_MS = 60, REDRAW_MS = 200; let turning = null, next = null, clearing = null, pressAt = -Infinity, turnAt = 0, turned = '', placedAt = 0, turnOpen = false, bySelf = false, redraws = false;
   const solidText = t => [...String(t || '')].filter(c => !blank(c)).join('');
+  const redrawn = () => window.MeguLitProfile?.get?.('page.rowsAsTyped', false) === true;/* on in the games nobody has calibrated, and only there */
   function hold(done) {
     /* 2026-12-25 (cloud runs: Siglus, FVP and NeXAS games empty their page 510 to 1140 ms after the press): as long as no sentence has come since the press,
        the page that goes is the one it turned */
-    if (!bySelf && turnAt - pressAt >= (placedAt < pressAt ? SLOW_MS : PRESS_MS)) return { frame: requestAnimationFrame(done) };
+    if (!bySelf && turnAt - pressAt >= (placedAt < pressAt ? SLOW_MS : PRESS_MS)) {
+      /* the same day (a NeXAS game: the sentence went for 0.1 s in the middle of being read): a game takes its page down and draws the same sentence again
+         by itself, 4 to 130 ms later. A moment's wait covers the short ones; a game that has done it once gets the longer one. Not in an adapted game: there the page goes with the frame, as before */
+      if (!redrawn()) return { frame: requestAnimationFrame(done) };
+      return { timer: setTimeout(done, Math.max(0, turnAt + (redraws ? TURN_MS : BLINK_MS) - performance.now())) };
+    }
     return { timer: setTimeout(done, Math.max(0, turnAt + ADVANCE_MS - performance.now())) };
   }
   function unhold(h) { if (h?.frame) cancelAnimationFrame(h.frame); if (h?.timer) clearTimeout(h.timer); }
   function turnStarts(text) { turnAt = performance.now(); turnOpen = true; turned = solidText(text); }
-  function turnDone(text) { if (turnOpen) { turnOpen = false; bySelf = pressAt < placedAt && !turned.endsWith(solidText(text)); } placedAt = performance.now(); }
+  function turnDone(text) { if (turnOpen) { turnOpen = false; const now = solidText(text), same = turned.endsWith(now) || redrawn() && now.length >= 4 && turned.startsWith(now);
+    bySelf = pressAt < placedAt && !same; if (now && same && pressAt < placedAt && performance.now() - turnAt <= REDRAW_MS) redraws = true; } placedAt = performance.now(); }
   /* polled: the press can be told a moment after the page it cleared */
   function pressed(now) {
     pressAt = now; bySelf = false;
@@ -2022,6 +2048,8 @@
   function turnOver() { if (turning && next && !next.lines.length) turn(); clearedNow(); }
   b.textPlaceTurnOver = turnOver;
   const turn = () => { const m = next; unhold(turning); turning = null; next = null; if (m) pagePlaced(m); };
+  /* the first characters of the very page that is up, taken down and drawn again: the rest comes a few ms later (records of 16 characters) */
+  const partial = m => { if (!turning || pressAt >= placedAt || !redrawn()) return false; const now = solidText(m.lines.map(l => l?.text).join('')); return now.length >= 4 && now.length < turned.length && turned.startsWith(now); };
   /* page.newestWaits: a page of one new row shows nothing before its sentence is here */
   const unread = m => profileOn('page.newestWaits') && m.lines.length === 1 && !page.lines.some(l => l.id === m.lines[0].id) && !readNow(m);
   /* 2026-12-25 (RealLive, cloud run: the last sentence stood after its speaker's name, the next one began left of it): the window is painted only inside its
@@ -2041,7 +2069,7 @@
   function readNow(m) { const row = flatRow(m.lines.at(-1)?.text), reader = readerLine(); return !!row && !!reader && (row.includes(reader) || reader.includes(row)); }
   b.textPlacePage = m => {
     arrived();
-    if (page?.lines.length && page.awake && page.armed && m?.awake === true && m.armed === true && m.elsewhere !== true && Array.isArray(m.lines) && (!m.lines.length || !opened(m) || unread(m))) {
+    if (page?.lines.length && page.awake && page.armed && m?.awake === true && m.armed === true && m.elsewhere !== true && Array.isArray(m.lines) && (!m.lines.length || partial(m) || !opened(m) || unread(m))) {
       if (!m.lines.length && !next) { turnStarts(page.lines.map(l => l.text).join('')); turning = hold(turn); }
       else if (m.lines.length && !next?.lines.length) { unhold(turning); turning = { timer: setTimeout(turn, TURN_MS) }; }
       next = m; return;
@@ -2075,7 +2103,7 @@
       }
       /* a space draws nothing and the reader's sentence is matched without it: it goes with its box */
       if (profileOn('page.rowsAsTyped')) page.lines = page.lines.map(l => { const t = [...l.text]; if (t.length !== l.rects.length || !t.some(blank)) return l;
-        const ink = (v, i) => !blank(t[i]); return { ...l, text: t.filter(ink).join(''), rects: l.rects.filter(ink), ...(Array.isArray(l.nativeCells) ? { nativeCells: l.nativeCells.filter(ink) } : {}) }; });
+        const ink = (v, i) => !blank(t[i]); return { ...l, text: t.filter(ink).join(''), rects: l.rects.filter(ink), ...(l.inks ? { inks: l.inks.map(s => ({ ...s, start: t.slice(0, s.start).filter(ink).length, end: t.slice(0, s.end).filter(ink).length })) } : {}), ...(Array.isArray(l.nativeCells) ? { nativeCells: l.nativeCells.filter(ink) } : {}) }; });
       line = null; drawnByGame = '';
       { const typed = page.lines.at(-1); if (typed?.color) b.lineColorTyped?.(typed.text, typed.color, typed.look); }
       sizeReported();

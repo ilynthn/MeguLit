@@ -157,6 +157,14 @@ module ::MeguLitRgssLines
    to.__megulit_fill_rect(r,::Color.new(0,0,0,0)); to.__megulit_blt(0,y,from,r)
   end
 
+  # The game's font as it is now, on a bitmap of ours. Never the Font itself: Bitmap#font= ties it to that bitmap, and once ours is
+  # disposed the game's next "contents.font.size=" raises "disposed bitmap".
+  def dress(b,font)
+   f=b.font
+   %w(name size bold italic shadow outline).each{|n| f.send(n+'=',font.send(n)) if font.respond_to?(n+'=')}
+   %w(color out_color).each{|n| c=font.send(n) if font.respond_to?(n+'='); f.send(n+'=',::Color.new(c.red,c.green,c.blue,c.alpha)) if c}
+  end
+
   # ---- what goes into them
   def cleared(bmp)
    o=@owners[bmp.object_id]
@@ -192,7 +200,7 @@ module ::MeguLitRgssLines
     box=args[0,4]; text=args[4]; align=args[5]
    end
    choice=p[:kind]==:choice || p[:kind]==:line && choice_row?(box[1]+box[3]/2)
-   [choice ? p[:clean] : nil,p[:full]].compact.each{|b| b.font=bmp.font; b.__megulit_draw_text(*args)}
+   [choice ? p[:clean] : nil,p[:full]].compact.each{|b| dress(b,bmp.font); b.__megulit_draw_text(*args)}
    list=measure(bmp,box,text.to_s,align || 0)
    if choice
     p[:rows]+=list; p[:rows_told]=nil

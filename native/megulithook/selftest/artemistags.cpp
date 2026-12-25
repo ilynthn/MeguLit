@@ -333,6 +333,24 @@ int main()
     current.Return();
     engine->message = "3817203911";
     Check(current.Read(id, sizeof(id)) && !strcmp(id, "3817203911") && current.count == 1, "and again after another layer: the copy is out for good");
+    {
+      /* a save loaded: no tag says which layer the engine's own words go to, and the last of them is the name's */
+      ArtemisTags::Places after;
+      Tag t;
+      after.Boot(Say);
+      engine->message = "name";
+      after.Ask(current);
+      Check(!strcmp(after.message, "name"), "after a load the engine's word is the layer");
+      t.attrs = {{"id", "name"}};
+      current.Change((uintptr_t)engine.get(), "name");
+      after.Change((uintptr_t)&t);
+      engine->parsed = "name";
+      current.Return();
+      after.Return();
+      engine->message = "3817203911";
+      after.Ask(current);
+      Check(!strcmp(after.message, "3817203911"), "the next [/chgmsg] goes back to the dialogue, not to the name");
+    }
     current.Change((uintptr_t)engine.get(), "window");
     engine->parsed = "window";
     Check(!current.Read(id, sizeof(id)), "a string that no longer follows the tags says nothing");

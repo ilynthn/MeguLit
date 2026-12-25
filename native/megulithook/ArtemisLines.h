@@ -242,10 +242,14 @@ static bool Due(bool often) { return Asked || On ? often || GetTickCount64() - L
 /* A layer inside the window the standing line has its own layer in ("1.80.mw.bt.dc.help" beside "1.80.mw.adv_adv"), and one that never
    had a line: what a button under the pointer does, or a name. It does not take the line's place while the line stands. */
 static uintptr_t Line = 0; // the layer of the line last told
+static char LineId[24] = ""; // and its name: a save loaded makes the layer anew under it
 static bool Beside(const Page &line, const char *other, int sentences) {
   const char *dot = strrchr(line.id, '.');
   return dot && !sentences && strcmp(line.id, other) && !strncmp(line.id, other, dot - line.id + 1);
 }
+/* the layer the lines stand in: what it says is the line, whatever it says. Known by its name before its first sentence too (2026-12-25, cloud
+   run: a quick load without a reset; the sentence of the save was read in this run, and passed for the game's log of it) */
+static bool Known(const Page &p) { return p.sentences || LineId[0] && !strcmp(p.id, LineId); }
 static Page *Standing() {
   Page *line = PageOf(Line);
   return line && !line->text.empty() && !line->lost && !line->broken && (!Shown || Shown(line->id)) ? line : nullptr;
@@ -270,7 +274,7 @@ static void Look(ULONGLONG now) {
   }
   Page *body = nullptr, *line = Standing();
   for (auto &p : Pages)
-    if (!p.text.empty() && !(line && Beside(*line, p.id, p.sentences)) && (!body || p.order > body->order) && (!Shown || Shown(p.id)) && (Dialogue(p.text) || p.sentences && Voiced(p.text)) && (p.sentences || !SystemText(p.text))) body = &p;
+    if (!p.text.empty() && !(line && Beside(*line, p.id, p.sentences)) && (!body || p.order > body->order) && (!Shown || Shown(p.id)) && (Dialogue(p.text) || Known(p) && Voiced(p.text)) && (Known(p) || !SystemText(p.text))) body = &p;
   /* the game's log over the dialogue: a newer text that has a sentence just read somewhere inside */
   if (body) {
     const std::wstring own = Flat(body->text);
@@ -302,12 +306,14 @@ static void Look(ULONGLONG now) {
     if (!body->pace.Hides()) Gone(L"line", ToldLine);
   }
   if (!ready) return;
-  Lost = false; Line = body->object; Remember(body->text);
+  Lost = false; Line = body->object; strcpy_s(LineId, body->id); Remember(body->text);
   GetClientRect(ArtemisBody::Window, &client);
   if (!Placed) { Placed = true; Msg::Log(L"ToMe_ENGINE_TEXT engine=artemis lines client=%dx%d scaled=%d em=%d first=%ls", (int)client.right, (int)client.bottom, scaled, (int)em, cells[0].c_str()); }
   if (client.right > 0 && client.bottom > 0) Tell(L"line", ToldLine, body->pace.page, hidden, scaled ? client.right : 1, scaled ? client.bottom : 1, (int)std::lround(em), -1, cells);
 }
-static void Forget() { Uncover(); LineReport::Gone(L"line", ToldLine); Pages.clear(); NextReading.clear(); Line = 0; }
+/* The engine starts over: a reset, or a save loaded. The sentences read before it go as well: the one the save brings back was read in this
+   run, and passed for the game's log of it; the original stood there, and the next one too (2026-12-25, cloud run). */
+static void Forget() { Uncover(); LineReport::Gone(L"line", ToldLine); LineReport::Read16.clear(); Pages.clear(); NextReading.clear(); Line = 0; }
 // ArtemisBody::Tick, on the thread of the scripts
 static void Frame() {
   if (!Asked || ArtemisBody::Stopping) {

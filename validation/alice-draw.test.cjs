@@ -472,6 +472,34 @@ test('an auto-calibrated game after the update: no blank page on the way, and th
  assert.deepEqual(recs.map(m=>[m.text,m.hidden]),[['「あ」',false],['「あ」',true]]);
  assert.equal(events.filter(m=>m.hookSource).length,1,'the sentence is told once');
 });
+/* S49, started again: the observer says it is at work with the first sentence. That one was typed by the game under the reader's, and then
+   shown once more for the look at the original that comes before the hide in other games */
+test('a game started again: its text is held before the first sentence, which is not shown for a look at it either',async t=>{
+ const {HookControl}=require('../core/hook-control.cjs');
+ const {h,send,settle,prefs,state}=hooked(t,'system4',{'Game.ain':AIN()},'Game.exe');
+ const styleSync={latest:null,status(){},request(){},begin(){},cancel(){},endWindowCapture(){},configure(){}};
+ const host={hooks:h,styleSync,state:{...state,coverEnabled:true},preferences:{...prefs,autoGameStyle:true},onEvent(){},notify(){},send(){},placement:{current:null,on:true}};
+ host.save=p=>{host.preferences=p;h.configure(p,host.state);};
+ h.ownTextFn=()=>true;
+ const control=new HookControl(host);t.after(()=>{control.finishStyleSync(false,true);clearTimeout(h.giveWayTimer);});
+ await settle();
+ const text=()=>{const c=h.engineDraw.cfg;return c.aliceHide===true?'hidden':c.aliceHold===true?'held':'shown';},seen=[];
+ const write=h.engineDraw.transport.write.bind(h.engineDraw.transport);h.engineDraw.transport.write=c=>{write(c);seen.push(text());};
+ assert.equal(h.hidingWanted,false,'no stream, no observer yet');
+ assert.equal(text(),'held','asked for before the game says anything');
+ h.preflight=true;h.configure(host.preferences,host.state);control.start('read',true);
+ draw(h,send,ON);draw(h,send,R+'msg m=1 win=1 text=「あ」');draw(h,send,R+'g m=1 hid=0 g=1:0:1:16:400:16:16,2:1:1:32:400:16:16,3:2:1:48:400:16:16 text=「あ」');
+ await settle();control.beginStyleSync();control.source('「あ」');await settle();
+ assert.equal(text(),'hidden');assert.equal(seen.includes('shown'),false,seen.join(' '));
+ /* the user's switch and the reader window give the game its text back */
+ for(const other of [{hookHide:false},{textRenderer:'overlay'},{coverFrame:true}]){h.configure({...prefs,...other},host.state);assert.equal(text(),'shown',JSON.stringify(other));}
+});
+test('an observer that cannot work holds nothing back',async t=>{
+ const {h,send,settle}=hooked(t,'system4',{'Game.ain':AIN()},'Game.exe');await settle();
+ assert.equal(h.engineDraw.cfg.aliceHold,true);
+ draw(h,send,'ToMe_DRAWRUN engine=alicesoft off: no text call found');await settle();
+ assert.equal(h.engineDraw.cfg.aliceHold,undefined);
+});
 /* only a game nobody calibrated has the reader, and each of them is drawn as the game types */
 test('no profile has the AliceSoft reader without the growing page',()=>{
  const all=require('./helpers/profile-cases.cjs').cases(Profiles).map(([label,input])=>[label,Profiles.profileFor(input)]).filter(([,p])=>Profiles.get(p,'draw.aliceText',false)===true);
@@ -561,9 +589,9 @@ const PAGE=[sjis('あいうえ、おはなす。'),Buffer.from([0x41]),sjis('ね
 function drawn(next,site,x,y,text,hid=0){const ids=[],cells=[...text].map((ch,i)=>{const id=next.id++;ids.push(id);return id+':'+(x+16*i)+':'+y+':16:16';});return {ids,line:R+'c hid='+hid+' s='+site+' sw=640 sh=480 g='+cells.join(',')+' text='+text};}
 function screen(t){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-alice3-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));scenario(dir,PAGE);
- const menus=[],out=[],said=[],told=[];let fire=null;
- const p=new A.AlicePage({emit:r=>out.push(parseChars(r)),choices:m=>menus.push(m),say:x=>said.push(x),windows:l=>told.push(l),script:()=>A.scriptOf(dir),timers:{set:f=>(fire=f,1),clear(){fire=null;}}});
- return {p,out,menus,said,told,fire(){const f=fire;fire=null;f?.();},get waiting(){return !!fire;}};
+ const menus=[],out=[],said=[],told=[],kept=[],spans=[];let fire=null,tick=null;
+ const p=new A.AlicePage({emit:r=>out.push(parseChars(r)),choices:m=>menus.push(m),say:(x,c)=>{said.push(x);spans.push(c);},windows:l=>told.push(l),keep:v=>kept.push(v),script:()=>A.scriptOf(dir),timers:{set:(f,ms)=>ms?(fire=f,1):(tick=f,2),clear(id){if(id===1)fire=null;if(id===2)tick=null;}}});
+ return {p,out,menus,said,told,kept,spans,tick(){const f=tick;tick=null;f?.();},fire(){const f=fire;fire=null;f?.();},get waiting(){return !!fire;}};
 }
 /* review of #2691: a menu, the choices and the status line were hidden and told as sentences like the dialogue; the last block on
    screen (HP) became the current sentence */
@@ -602,12 +630,85 @@ test('System 3.x: a sentence the script composes is dialogue in the known window
  for(const bad of [R+'c hid=1 s=0000aaaa sw=640 sh=480 g=9:1:1:16:16 text=あい',R+'c hid=1 s=0000aaaa sw=640 sh=480 g=9:1:1:0:16 text=あ',R+'c hid=1 sw=640 sh=480 g=9:1:1:16:16 text=あ'])S.p.feed(bad);
  assert.equal(S.waiting,false);
 });
+/* Rance 1: the status (rows 20 apart) ends 15 pixels above the message window, and a full row of the message reaches under it */
+test('System 3.x: the status right above a long message row stays the game\'s own, and the message stays a sentence',t=>{
+ const S=screen(t),n={id:1},MSG='0000aaaa',one=drawn(n,MSG,16,304,'あいうえ、おはなす。');
+ S.p.feed(one.line);S.fire();S.p.feed(R+'gone ids='+one.ids.join(','));
+ ['体力：２０','魔力：５','経験値：０','ＧＯＬＤ：'].forEach((text,i)=>S.p.feed(drawn(n,MSG,446,213+20*i,text).line));
+ ['・・・・しまった','、サイフも武器も','みんな忘れてしま','った。'].forEach((text,i)=>S.p.feed(drawn(n,MSG,16+128*i,304,text).line));
+ S.p.feed(drawn(n,MSG,16,322,'ここは、酒場の前です。').line);S.fire();
+ assert.deepEqual(S.said.slice(1),['・・・・しまった、サイフも武器もみんな忘れてしまった。\nここは、酒場の前です。']);
+ assert.ok(!S.out.some(r=>/体力|ＧＯＬＤ/.test(r.text)),'the status is not part of the line');
+ assert.deepEqual(S.told.at(-1),['#alice window x=16 y=304 w=432 h=34 site='+MSG],'only the message window is hidden');
+});
+/* Rance 1's first page: two columns in the message window came as two lines, the reader showed the last one and the rest was hidden */
+test('System 3.x: two columns under a full row of the message window are one page, side by side windows stay two',t=>{
+ const S=screen(t),n={id:1},MSG='0000aaaa';
+ S.p.feed(drawn(n,MSG,16,304,'あいうえ、').line);S.p.feed(drawn(n,MSG,96,304,'おはなす。').line);
+ S.p.feed(drawn(n,MSG,16,322,'ねこ').line);S.p.feed(drawn(n,MSG,128,322,'ねこ').line);S.fire();
+ assert.deepEqual(S.said,['あいうえ、おはなす。\nねこねこ']);
+ assert.deepEqual(S.out.map(r=>r.rects.length),[14],'every character of the page is in the one line');
+ const T=screen(t),m={id:1};
+ T.p.feed(drawn(m,MSG,16,304,'あいうえ、').line);T.p.feed(drawn(m,MSG,16,322,'おはなす。').line);
+ T.p.feed(drawn(m,MSG,300,304,'ＨＰ').line);T.p.feed(drawn(m,MSG,300,322,'ＭＰ').line);T.fire();
+ assert.deepEqual(T.said,['あいうえ、\nおはなす。']);
+});
 test('System 3.x: a menu the message routine draws in the message window ends hiding there',t=>{
  const S=screen(t),n={id:1},MSG='0000aaaa',one=drawn(n,MSG,16,400,'あいうえ、おはなす。');
  S.p.feed(one.line);S.fire();assert.equal(S.told.at(-1).length,1);
  S.p.feed(R+'gone ids='+one.ids.join(','));S.p.feed(drawn(n,MSG,16,400,'はなす').line);S.p.feed(drawn(n,MSG,16,418,'にげる').line);S.fire();
  assert.deepEqual(S.told.at(-1),[],'the options are on screen again');
  assert.deepEqual(S.said,['あいうえ、おはなす。']);
+});
+/* Rance 1's first page: the game typed it for two seconds, in its own characters, before anybody knew it for dialogue */
+test('System 3.x: a message is known by its first characters; a status that only begins like one is the game\'s again',t=>{
+ const S=screen(t),n={id:1},MSG='0000aaaa';
+ S.p.feed(drawn(n,MSG,16,400,'あいうえ').line);S.tick();
+ assert.deepEqual(S.told.at(-1),['#alice window x=16 y=400 w=64 h=16 site='+MSG],'the window goes to the observer while the game is typing');
+ assert.deepEqual(S.kept,[],'not sure yet');
+ S.p.feed(drawn(n,MSG,80,400,'、おはなす。').line);S.fire();
+ assert.deepEqual(S.said,['あいうえ、おはなす。']);assert.deepEqual(S.kept,['v=1 windows=16:400:160:16:16:'+MSG]);
+ const T=screen(t),m={id:1};
+ T.p.feed(drawn(m,MSG,16,400,'あいうえ').line);T.tick();assert.equal(T.told.at(-1).length,1);T.fire();
+ assert.deepEqual([T.told.at(-1),T.said,T.kept],[[],[],[]]);
+ T.p.feed(drawn(m,'0000bbbb',300,20,'ＨＰ').line);T.tick();assert.equal(T.told.length,2,'not asked about twice');
+ T.p.feed(drawn(m,MSG,16,200,'あいうえ、おはなす。').line);T.fire();assert.deepEqual(T.said,['あいうえ、おはなす。'],'the routine still draws messages');
+});
+test('System 3.x: a window learned in the last start hides the first sentence of this one',t=>{
+ const S=screen(t),MSG='0000aaaa',from='v=1 windows=16:400:160:34:16:'+MSG+' mixed=0000bbbb';
+ S.p.recall(from);assert.deepEqual(S.told,[['#alice window x=16 y=400 w=160 h=34 site='+MSG]]);
+ assert.deepEqual(A.recalledLines(from),S.told[0]);assert.deepEqual(A.recalledLines('v=1 windows=1:2'),[]);
+ S.p.feed(drawn({id:1},MSG,16,400,'ねこ',1).line);S.fire();
+ assert.deepEqual(S.said,['ねこ'],'a sentence the script composes, the first of this start');
+ assert.deepEqual(S.kept,[],'nothing new to keep');
+});
+/* Rance 1's title page: the version stands further in than the title. It was kept off the screen with the rest of the window and shown by nobody */
+test('System 3.x: a block set further in, hidden with the window, is shown by the reader',t=>{
+ const S=screen(t),n={id:1},MSG='0000aaaa';S.p.recall('v=1 windows=16:400:160:52:16:'+MSG);
+ S.p.feed(drawn(n,MSG,16,400,'ねこ',1).line);S.p.feed(drawn(n,MSG,80,436,'いぬ',1).line);S.fire();
+ assert.deepEqual(S.said,['ねこ','いぬ']);
+ const T=screen(t);T.p.recall('v=1 windows=16:400:160:52:16:'+MSG);T.p.feed(drawn({id:1},MSG,80,436,'いぬ').line);T.fire();
+ assert.deepEqual(T.said,[],'what the game shows itself stays its own');
+});
+/* Rance 1 writes names in yellow, green and magenta: the reader had them all white */
+test('System 3.x: the colours the game draws its characters in reach the reader',t=>{
+ const S=screen(t),n={id:1},MSG='0000aaaa',ink=(d,c)=>d.line.replace(' text=',' c='+c+' text=');
+ S.p.feed(ink(drawn(n,MSG,16,400,'あいうえ、'),'ffffff'));S.p.feed(ink(drawn(n,MSG,16,418,'おは'),'ffff00'));S.p.feed(ink(drawn(n,MSG,48,418,'なす。'),'ffffff'));S.fire();
+ assert.equal(S.out.at(-1).color,'#ffffff');
+ assert.deepEqual(S.spans.at(-1),[{start:6,end:8,color:'#ffff00'}]);
+ assert.deepEqual(S.out.at(-1).inks,[{start:5,end:7,color:'#ffff00'}],'counted like the boxes, for the row that is painted before its sentence is read');
+ S.p.feed(ink(drawn(n,MSG,16,300,'あいうえ、おはなす。'),'00ff00'));S.fire();
+ assert.equal(S.out.at(-1).color,'#00ff00');assert.deepEqual(S.spans.at(-1),[]);
+});
+/* Rance 1's start: the speed test is typed and cleared at once. The reader kept it over the maker's logo for ten seconds */
+test('a page the game cleared while it was being typed leaves the reader at once',()=>{
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs'),{formatChars}=require('../core/text-paths.cjs'),sent=[],p=new OverlayPlacement({send:m=>sent.push(m)}),profile=Profiles.profileFor({engine:'System 3.x (AliceSoft)',exe:'D:/g/SYSTEM35.EXE',title:'zz-no-seed'});
+ p.setProfile?.(profile);p.profile=profile;p.on=true;p.client=[640,400];
+ const rec=x=>p.hook({...parseChars(formatChars({engine:'alicesoft',line:1,sw:640,sh:400,hidden:true,rects:[[0,20,17,16],[16,20,17,16]],text:'ねこ',...x})),at:1});
+ rec({typing:true});assert.ok(sent.some(m=>JSON.stringify(m).includes('ねこ')),'painted as it is typed');
+ sent.length=0;rec({hidden:false,rects:[],text:''});
+ assert.ok(sent.some(m=>m.gone===true),'and gone with the game\'s own');
+ assert.equal(p.rowPage?.length||0,0);
 });
 test('System 3.x without a scenario that can be read gives up, and the text streams take over',()=>{
  let none=0;const p=new A.AlicePage({emit(){throw Error('nothing');},script:()=>null,none:()=>none++});
@@ -866,4 +967,51 @@ test('only the page of a game nobody calibrated grows with the typing',async t=>
  assert.equal(events.some(e=>e.hookSource==='あ'),false,'painted, not read');
  events.length=0;h.setProfile({...h.profile,page:{...h.profile.page,rowsAsTyped:false}});
  assert.deepEqual(await types(2),[]);
+});
+/* 2026-12-25 ランス03（兰斯03）, frame by frame: at a click the sentence just read came up again as its first six characters. The observer had told
+   its 29 characters as gone in two records, and what stood between the two was taken for a sentence being typed */
+test('a long sentence that leaves in two records does not come back as a short one',()=>{
+ const text='誰も気づかなかった、ヘルマン兵達による侵略を受けていた。',n=[...text].length,ids=[...Array(n)].map((_,i)=>i+1);
+ const now=replay(A.AliceLive,[[0,'msg m=1 win=1 text='+text],...[...text].map((c,i)=>[30*(i+1),'g m=1 hid=1 g='+(i+1)+':'+i+':1:'+(27+i*25)+':630:26:36 text='+c]),
+  [2000,'gone ids='+ids.slice(6).reverse().join(',')],[2001,'gone ids='+ids.slice(0,6).reverse().join(',')]]);
+ const whole=now.told.findIndex(r=>!r.typing&&r.text===text);assert.ok(whole>0);
+ assert.deepEqual(now.told.slice(whole+1).map(r=>r.text),[''],'after the sentence only its end is told');
+});
+/* the same run: the first sentence after a change of scene had been typed for a second and a half, and its box stayed empty */
+test('the reader the scene probe put away is back with the first character the game types, once a sentence',async t=>{
+ const {h,events,send,settle}=hooked(t,'system4',{'Game.ain':AIN(),'AliceStart.ini':'CodeName = "Game.ain"\r\n'},'Game.exe');
+ const back=()=>events.filter(e=>e.type==='dialogScene').map(e=>e.visible);
+ await settle();draw(h,send,ON);
+ const types=(m,i,c)=>draw(h,send,R+'g m='+m+' hid=1 g='+(m*10+i)+':'+i+':1:'+(100+24*i)+':300:24:24 text='+c);
+ draw(h,send,R+'msg m=1 win=0 text=あいう');types(1,0,'あ');await settle();
+ assert.deepEqual(back(),[],'it is there already');
+ h.sceneAway=true;types(1,1,'い');types(1,2,'う');await settle();
+ assert.deepEqual(back(),[true]);
+});
+/* the start pressed a second time in one run: the first sentence was compared with the title it had replaced, and went for a second */
+test('a sentence that began after the click is no page over the line, one that stood before it has the page over it',async t=>{
+ const {GalNative}=require('../core/gal-native.cjs');
+ const {h,send,settle}=hooked(t,'system4',{'Game.ain':AIN(),'AliceStart.ini':'CodeName = "Game.ain"\r\n'},'Game.exe');
+ await settle();draw(h,send,ON);
+ const before=Date.now()-1;draw(h,send,R+'msg m=1 win=0 text=あい');draw(h,send,R+'g m=1 hid=1 g=10:0:1:100:300:24:24 text=あ');await settle();
+ const gal=Object.assign(Object.create(GalNative.prototype),{hooks:h,placement:{lineOnPage:()=>true}}),ask=inputAt=>gal.scenePage({inputAt});
+ /* the probe that puts the reader away without asking: the scene fades in under the sentence (one pale frame in the middle of the typing) */
+ const away=inputAt=>gal.staleScene({type:'dialogScene',visible:false,page:false,box:false,inputAt});
+ assert.equal(away(before),true);assert.equal(away(Date.now()+1),false);
+ assert.deepEqual(ask(before),{type:'dialogSceneLine'});
+ const after=Date.now();draw(h,send,R+'g m=1 hid=1 g=11:1:1:124:300:24:24 text=い');await settle();
+ assert.deepEqual(ask(after),{type:'scenePage',inputAt:after},'the same sentence, still being typed: it began before');
+});
+/* ランス03（兰斯03）, Ctrl held through the prologue: the sentence that had stood there came back over the dungeon map when the key was let go */
+test('the key let go, a sentence the game has cleared does not come back, one that still stands does',()=>{
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs'),{Immersion}=require('../core/immersion.cjs'),{formatChars}=require('../core/text-paths.cjs');
+ for(const cleared of [true,false]){
+  let now=0;const im=new Immersion(()=>{},()=>now),placement=new OverlayPlacement({send(){}});im.configure({immersion:true,dialogDetection:'marker'});
+  placement.profile=Profiles.profileFor({engine:'system4'});placement.configure({hookProfile:'read',hookHide:true},{bound:true,clientWidth:640,clientHeight:480});im.enginePage=()=>placement.enginePage();
+  const tell=(line,text)=>placement.hook(parseChars(formatChars({engine:'alicesoft',line,sw:640,sh:480,hidden:!!text,rects:[...text].map((_,i)=>[100+24*i,300,24,24]),text})));
+  const until=ms=>{while(now<ms){now+=100;im.tick();}};
+  tell(1,'あ');tell(1,'');tell(2,'いう');im.source('いう','alicesoft','live');until(1000);
+  im.skip(true);if(cleared)tell(2,'');until(3000);assert.equal(im.visible,false);
+  im.skip(false);until(6000);assert.equal(im.visible,!cleared);
+ }
 });

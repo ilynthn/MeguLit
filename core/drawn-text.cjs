@@ -10,7 +10,7 @@ const STEP = 24; /* the brightness from one pixel to the next that makes an edge
 
 /* image: {width, height, data: BGRA}; from, to: the rows looked at; em: the height of the line's characters in the picture.
    Returns [x, y, w, h] boxes in picture pixels, or null when the band is too busy to tell. */
-function runs(image, from, to, em) {
+function runs(image, from, to, em, icons = false) {
   const { width: w, height: h, data } = image, y0 = Math.max(0, Math.floor(from)), y1 = Math.min(h, Math.ceil(to));
   if (!(em >= 6) || y1 - y0 < em * .4) return [];
   /* cells a quarter of a character wide and an eighth high */
@@ -43,7 +43,7 @@ function runs(image, from, to, em) {
   }
   /* words and icons side by side are one row of them; a mark that stands alone (the page mark, a leaf) is none */
   out.sort((a, z) => a[0] - z[0]);
-  const joined = [];
+  const rowOfIcons = icons ? iconRow(out, em) : [], joined = [];
   for (const box of out) {
     const near = joined.find(o => box[0] - o[0] - o[2] <= em * 2 && Math.min(o[1] + o[3], box[1] + box[3]) - Math.max(o[1], box[1]) >= Math.min(o[3], box[3]) * .6 && Math.min(o[3], box[3]) >= Math.max(o[3], box[3]) * .5 && Math.max(o[1] + o[3], box[1] + box[3]) - Math.min(o[1], box[1]) <= Math.max(o[3], box[3]) * 1.4);
     if (!near) { joined.push(box.slice()); continue; }
@@ -59,7 +59,25 @@ function runs(image, from, to, em) {
       if (Math.abs(step) >= STEP && Math.sign(step) !== way) { way = Math.sign(step); turns++; }
     }
     return turns * em >= o[2] * o[3] * 1.7;
-  });
+  }).concat(rowOfIcons);
+}
+
+/* Icons stand further apart than words, so a row of them has too few edges for one: five or more marks of about a character, on one height,
+   at even steps. -> [their box] or [] */
+function iconRow(marks, em) {
+  const mid = o => o[1] + o[3] / 2, at = o => o[0] + o[2] / 2, small = marks.filter(o => o[2] >= em * .4 && o[2] <= em * 2 && o[3] <= em * 1.6), found = [];
+  for (const first of small) {
+    const row = small.filter(o => Math.abs(mid(o) - mid(first)) <= em * .2).sort((a, z) => at(a) - at(z));
+    for (let i = 0, from = 0; i < row.length; i++) {
+      const step = i > from ? at(row[from + 1]) - at(row[from]) : 0, last = i > from ? at(row[i]) - at(row[i - 1]) : 0;
+      if (i > from && (last < step * .7 || last > step * 1.4 || step > em * 4)) from = i - 1;
+      if (i - from >= 4) found.push(row.slice(from, i + 1));
+    }
+  }
+  const best = found.sort((a, z) => z.length - a.length)[0];
+  if (!best) return [];
+  const x = Math.min(...best.map(o => o[0])), y = Math.min(...best.map(o => o[1]));
+  return [[x, y, Math.max(...best.map(o => o[0] + o[2])) - x, Math.max(...best.map(o => o[1] + o[3])) - y]];
 }
 
 /* How far down the picture stays plain under a line: the first row of pixels from y on, between left and right, that a frame, a button
@@ -134,7 +152,7 @@ function around(image, rows) {
   const left = Math.min(...rows.map(r => r[0])), right = Math.max(left + em * 6, ...rows.map(r => r[0] + r[2])), y = foot + em * .1;
   const over = runs(image, top - em * 2.6, top - em * .1, em), frame = frameUnder(image, y, left, right, em) || softFrame(image, y, left, right, em);
   /* a scene under the box may be all edges; the box itself is not */
-  const under = runs(image, y, image.height, em) || frame && runs(image, y, frame, em);
+  const under = runs(image, y, image.height, em, true) || frame && runs(image, y, frame, em, true);
   if (!under) return null;
   const last = rows.filter(r => r[1] + r[3] > foot - em * .5);
   /* 2026-12-25 (an FVP game, its box is glass): what comes in from the edge of the picture and goes on across the lower edge of the box is the
