@@ -44,3 +44,17 @@ test('a reading in brackets belongs to its word, the pieces of a wave dash are r
  assert.equal(on.stripHookAnnotations('[躰*カラダ]ガ♪└─┐└┐'),'躰ガ♪～～～～～');
  for(const text of ['[躰*カラダ]ガ♪└─┐└┐','└ 一つだけ'])assert.equal(off.stripHookAnnotations(text),text);
 });
+
+/* 2026-12-25 实机（OpenGL 小说，回标题后接着玩）：文字框不在的时候场景检查还拿标题画面当底子，接着玩的那一页一出来就被当成盖在台词上的页面，
+   下一句没读，屏上又冒出旧句 */
+test('显卡层说文字框不在，场景检查就知道；框回来以后不再拿中间的画面去比',()=>{
+ const {GalNative}=require('../core/gal-native.cjs');
+ const sent=[],gal=Object.assign(Object.create(GalNative.prototype),{send:m=>sent.push(m),artScan(){},onEvent(){}});
+ const h=gal.hooks=new HookNative({},m=>gal.visualEvent(m));h.trace=()=>{};
+ const last=()=>sent.filter(m=>m.type==='visualActivity').at(-1),box=visible=>gal.visualEvent({type:'hookDialog',engine:'gpu',visible,settled:true,reason:'window'});
+ box(false);assert.equal(last()?.covered,true);gal.visualEvent({choiceGroup:true});assert.equal(last().covered,true,'标题上的按钮不算文字框回来');
+ box(true);assert.equal(last().covered,undefined);assert.equal(last().paused,false);
+ box(false);gal.visualEvent({type:'bound',bound:true});box(true);assert.equal(last().covered,undefined,'换一个游戏从头来');
+ gal.visualEvent({type:'hookDialog',engine:'kirikiri',visible:false});assert.equal(last().covered,undefined,'别的引擎照旧');
+ clearTimeout(gal.artScanTimer);
+});

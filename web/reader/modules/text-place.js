@@ -162,6 +162,9 @@
      in every respect, in a game whose profile says nothing about rows */
   const OWN_ROWS = new Set(['page.engineRows', 'page.engineRowsFit', 'page.rowContinues', 'page.pageVerdict']);
   const profileOn = key => window.MeguLitProfile?.get?.(key, false) === true || page?.ownRows === true && OWN_ROWS.has(key);
+  /* page.placesOverFlow: lines of this game come with their places (island-page.js) */
+  let placesCome = false;
+  b.textPlaceComes = () => on && placesCome && profileOn('page.placesOverFlow');
   b.textPlaceEngineRowsActive = () => on && profileOn('page.engineRows');
   b.textPlaceAnchor = v => { anchorMode = v !== false; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); anchor = null; anchorLine = ''; schedule?.(); };
   /* the user's own translation wrap width (% of the game box, 0 = nothing set) and line spacing (em offset) for rows a game's glyphs lock;
@@ -2071,6 +2074,7 @@
       const text = String(m.text);
       if (!m.fallback && line && !line.currentOnly && !line.nativeCells && line.text !== text) noteReplaced(line);
       line = { text, engine: m.engine, currentOnly: m.currentOnly === true && !m.fallback && Array.isArray(m.rects), frameLayout: m.frameLayout, previousCells: Array.isArray(m.previousCells) ? m.previousCells : null, nativeCells: Array.isArray(m.nativeCells) && m.nativeCells.length === [...text].length ? m.nativeCells : null, fallback: m.fallback === true, approx: m.approx === true, emBox: m.emBox > 0 ? m.emBox : 0, rects: m.rects, client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight] };
+      if (!m.fallback && !placesCome) { placesCome = true; if (profileOn('page.placesOverFlow')) b.islandPage?.placed?.(); }
     } schedule(); }
   const pageGone = () => { for (const n of document.querySelectorAll('.megulit-old-line')) n.remove(); clones.clear(); document.body.classList.remove('megulit-place-asleep'); };
   /* 2026-11-15 `elsewhere` (core/overlay-placement.cjs page()): the layer is not armed and another path hides the game's
@@ -2184,7 +2188,7 @@
   b.textPlaceDrawn = m => { written = { rects: Array.isArray(m?.rects) ? m.rects : null, over: Array.isArray(m?.over) ? m.over : [], plain: Number(m?.plain) || 0, frame: Number(m?.frame) || 0, left: Number(m?.left) || 0, aside: Number(m?.aside) || 0, client: Array.isArray(m?.client) ? m.client : null }; standing = null /* the readings are fitted under what stands over the line */; schedule(); };
   b.textPlaceExtra = m => { if (m?.items?.some?.(i => i?.kind === 'o')) turnOver(); extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; standing = null; schedule(); };
   let modeGame = null;
-  b.textPlaceMode = m => { on = m?.on === true; if (!on) document.body.classList.remove('megulit-look-aside'); window.__megulitRegion?.keepRooms?.(on); if (!on) { unhold(turning); turning = null; next = null; if (arriving) { clearTimeout(arriving.timer); arriving = null; } if (clearing) { unhold(clearing.timer); clearing = null; } } if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (g !== modeGame) inkTall = null; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
+  b.textPlaceMode = m => { on = m?.on === true; if (!on) document.body.classList.remove('megulit-look-aside'); window.__megulitRegion?.keepRooms?.(on); if (!on) { unhold(turning); turning = null; next = null; if (arriving) { clearTimeout(arriving.timer); arriving = null; } if (clearing) { unhold(clearing.timer); clearing = null; } } if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) placesCome = false; if (g !== modeGame) inkTall = null; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
   /* 2026-11-21 (owner's recording 08:28, 千恋＊万花): game-fit.js measured the reader on its own place in the gap between two lines and cut the
      next line's translation; while this module anchors lines on the game's place it owns their layout, gaps included */
   b.textPlaceOwns = () => on && anchorMode && (!!anchor || !!bandWindow);

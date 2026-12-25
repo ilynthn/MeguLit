@@ -17,6 +17,16 @@ test('Unity: a Font object (length-prefixed m_FontData) inside sharedassets is f
  assert.deepEqual(fs.readFileSync(r.files[0]),font,'exported byte for byte');assert.match(path.basename(r.files[0]),/\.jp\.(ttf|otf)$/);
 });
 
+test('Unity: a font that calls itself Chinese is not the Japanese dialogue font, and an earlier reading that took it is read again',{skip:!JP},()=>{
+ assert.equal(scanner.score(['Raging Loop Chinese'],{kana:89,kanji:3596}),null);
+ assert.ok(scanner.score(['Mgen+ 1p regular'],{kana:163,kanji:2460})>0,'the Japanese font beside it has fewer kanji');
+ const game=tmp('unity-zh'),data=path.join(game,'Demo_Data'),cache=path.join(game,'cache');fs.mkdirSync(data);fs.mkdirSync(cache);fs.writeFileSync(path.join(data,'globalgamemanagers'),'x');
+ const font=jpFace(),len=Buffer.alloc(4);len.writeUInt32LE(font.length);fs.writeFileSync(path.join(data,'resources.assets'),Buffer.concat([len,font]));
+ const kept=(face)=>{fs.writeFileSync(path.join(cache,'engine-font-scan.json'),JSON.stringify({[game.toLowerCase()]:{version:3,engine:'unity',face,files:[],reason:'embedded resources.assets'}}));return scanner.cached(game,cache);};
+ assert.equal(kept('Kept Gothic').face,'Kept Gothic');
+ const again=kept('Raging Loop Chinese');assert.notEqual(again.face,'Raging Loop Chinese');assert.equal(again.files.length,1);
+});
+
 /* a bundle with uncompressed blocks: what a player built with compression keeps its serialized files in */
 function unityFs(files){
  const u32=n=>{const b=Buffer.alloc(4);b.writeUInt32BE(n);return b;},u64=n=>{const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(n));return b;},z=s=>Buffer.from(s+'\0');

@@ -2997,7 +2997,7 @@ class HookNative{
  suspendReplacement(on){if(!this.process||!this.enabled)return;if(on&&!this.suspended){this.suspended=true;this.trace('replacement paused for style sampling');this.send({type:'disable',reason:'style-sampling'});}else if(!on&&this.suspended){this.suspended=false;this.trace('replacement resumed after style sampling');this.send({type:'enable'});}}
  /* Text architecture ③ (core/text-paths-launch.cjs): a web / Unity engine path follows the same replacement switch and gets each source line to find the dialogue */
  attachTextPath(p){
-  if(p?.kemco)p.onComponent=()=>{if(this.textPath===p&&this.process)this.send({type:'profile',...this.bridgeProfile()});};
+  if(p?.kemco)p.onComponent=on=>{this.trace('unity component '+(on?'found: it gives the line, no generic stream is taken':'gone'));if(this.textPath===p&&this.process)this.send({type:'profile',...this.bridgeProfile()});};
   if(this.textPath!==p)this.textPath?.setSurface?.(null);
   require('./web-ui-text.cjs').reset(this);this.textPath=p;try{p.hide(this.enabled===true)?.catch?.(()=>{});p.wheelHold?.(this.readerWheelMode||0);}catch{}this.drawSync();}
  /* engine-draw: the profile's draw.* switches go to the engine paths that read them (web / RPG Maker now, KiriKiri with its next line) */

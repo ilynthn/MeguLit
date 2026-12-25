@@ -174,7 +174,8 @@ function answer(h, m) {
      session was never looked at) */
   if (m.phase === 'without') { if (!m.ok || !free(h)) { h.trace?.('look: not begun (' + (m.ok ? held(h) : m.reason || 'no picture') + ')'); finish(h, s, false, true); return; }
     /* still as dark as where nothing could be seen: the game's text is not let through for that */
-    if (!busy.past && s.looks[keyOf(busy.rec.color)]?.dark && !(total(m.look?.ground) >= BLACK)) { finish(h, s, false, true); return; }
+    const before = s.looks[keyOf(busy.rec.color)]; /* the first sentence's one is still to be looked at once more, or it is never kept: a game that opens on black was measured again at every start (2026-12-26) */
+    if (!busy.past && before?.dark && !before.early && !(total(m.look?.ground) >= BLACK)) { finish(h, s, false, true); return; }
     through(h, s, true); ask(h, s, 'with'); return; }
   if (busy.past) {
     const by = m.ok ? dim(m.look?.fill, busy.past) : 0; h.trace?.('look: the lines already read are ' + (by || '?') + ' as bright');
@@ -183,7 +184,9 @@ function answer(h, m) {
   }
   const read = m.ok ? decide(m.look, busy.rec.em > 0 ? busy.rec.em * busy.scale : m.look?.em) : null, look = read && sound(read, busy.rec.color, s.looks) ? read : null;
   h.trace?.('look: ' + (read ? (look ? '' : 'not the letters: ') + JSON.stringify(read) + ' for ' + keyOf(busy.rec.color) : 'nothing (' + (m.reason || 'unread') + ')'));
-  const tall = look && height(busy.rec.text, m.look.inks, busy.cells.split(';').map(c => c.split(',').map(Number)));
+  /* a letter is measured past the top and bottom of its cell; in a column its neighbours stand there (2026-12-26: 20 px letters came out 25 high, and
+     ours stood a fifth too large) */
+  const tall = look && busy.rec.vertical !== true && height(busy.rec.text, m.look.inks, busy.cells.split(';').map(c => c.split(',').map(Number)));
   /* one height for the whole game, the first one: measured anew with each colour it came out a few per cent apart, and the letters changed size with
      the speaker (2026-12-25, S60: 31 px and 33 px in one scene) */
   const settled = tallIn(s.looks) || tall; if (look && settled) look.tall = settled;
