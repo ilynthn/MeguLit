@@ -35,7 +35,7 @@ static std::string HideShown; static std::vector<std::string> HideReadings; stat
 // a name plate that is a picture (YurisNamePlate.h): this build's data, the hook at its CG instruction, and the current line's state
 static YurisNamePlate::Config Plate; static uintptr_t HandlerTable = 0, CodeVa = 0, CodeEnd = 0, CgAt = 0; static volatile LONG CgHooked = 0;
 static volatile LONG Covered = 0, Placed = 0; static std::string CoverName, PlateRow; // the line is hidden or written back; the name it starts with
-static YurisMessageHide::Runs HideRuns;
+static YurisMessageHide::Runs HideRuns; static YurisMessageHide::NameRuns HideName;
 // the game's backlog page (YurisBacklog.h): this build's two labels, and whether the page is up
 static YurisBacklog::Config Log; static volatile LONG LogOpen = 0;
 static YurisLogRows::Page Page;
@@ -66,6 +66,7 @@ static void HideMessage(const Context &c, bool marks) {
   std::vector<std::string> readings; std::string shown = YurisMessageHide::Shown(std::string(c.text, *c.length), Codepage == CP_UTF8, &readings);
   AcquireSRWLockExclusive(&HideLock);
   HideShown.swap(shown); HideReadings.swap(readings); HideMarks = marks; HideRuns.Reset();
+  HideName.Begin((Roles & Place) && BodyReady ? YurisMessageHide::Speaker(HideShown, Codepage == CP_UTF8) : std::string()); // the reader places the body only: the name is left to the game
   ReleaseSRWLockExclusive(&HideLock);
   InterlockedExchange(&Hiding, 1);
   CoverName = YurisNamePlate::NameOf(std::string(c.text, *c.length), Codepage == CP_UTF8); InterlockedExchange(&Covered, 1);
@@ -143,14 +144,14 @@ static bool PlaceGlyph(const unsigned char *ch, bool utf8, const unsigned char *
      the canvas is read wrong (Text) */
   if (YurisBody::OnCanvas(BodyTable, x + pen.x, y + pen.y, pen.sx, pen.sy)) BodySeen = true; else BodyAway = true;
   size_t step = YurisMessageHide::Step(ch[0], utf8);
-  if (DrawFrame && *DrawFrame) YurisRedraw::Add((const std::uint32_t *)(*DrawFrame - 36), (const std::uint32_t *)*DrawFrame, ch, step, blank, (std::uint32_t)pen.node, x + pen.x, y + pen.y, pen.sx, pen.sy);
+  if (DrawFrame && *DrawFrame) YurisRedraw::Add((const std::uint32_t *)(*DrawFrame - 36), (const std::uint32_t *)*DrawFrame, ch, step, blank, (std::uint32_t)pen.node, x + pen.x, y + pen.y, pen.sx, pen.sy, pen.ink);
   if (hidden) Report(pen.node, ch, utf8, x + pen.x, y + pen.y, pen.sx, pen.sy, pen.ink, !ch[step]);
   return true;
 }
 // The message went blank again while it stood there (YurisRedraw.h): its places are told from its first character
 static void Again(const std::vector<YurisRedraw::Call> &calls) {
   AcquireSRWLockExclusive(&BodyLock); BodyPage.Drop(); BodyPage.count = 0; ReleaseSRWLockExclusive(&BodyLock);
-  for (size_t i = 0; i < calls.size(); i++) { const auto &c = calls[i]; Report(c.node, c.text, Codepage == CP_UTF8, c.x, c.y, c.sx, c.sy, YurisBody::InkOf(c.edx), i + 1 == calls.size()); }
+  for (size_t i = 0; i < calls.size(); i++) { const auto &c = calls[i]; Report(c.node, c.text, Codepage == CP_UTF8, c.x, c.y, c.sx, c.sy, c.ink, i + 1 == calls.size()); }
 }
 // what the message on screen is to look like now: the game's own characters while the hide is off, or MeguLit is on its way out
 static void Follow() {
@@ -172,7 +173,7 @@ static const unsigned char *__cdecl Glyph(const unsigned char *ch) {
   if ((!Hiding && !Followed) || !(Roles & Body)) { HideRuns.Reset(); return nullptr; }
   bool utf8 = Codepage == CP_UTF8;
   AcquireSRWLockShared(&HideLock);
-  bool hidden = HideRuns.Hidden(ch, utf8, HideShown, HideReadings, RunAt), marks = HideMarks;
+  bool hidden = HideRuns.Hidden(ch, utf8, HideShown, HideReadings, RunAt, [&](const std::string &run) { return HideName.Keeps(run, YurisBody::Pen.node, utf8); }), marks = HideMarks;
   ReleaseSRWLockShared(&HideLock);
   if (!hidden) return nullptr;
   const unsigned char *blank = YurisMessageHide::Instead(ch, utf8, marks);

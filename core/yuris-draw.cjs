@@ -4,8 +4,8 @@
    The glyph loop reports every character of the message it draws blank, with its pen on the game's canvas (layer origin +
    pen) and the font's cell: the body's characters become one ToMe_CHARS record at the game's own positions, so the reader
    draws the line where the game would have, from the first line, with no calibration.
-   A script draws a character more than once (a shadow or an outline first, the glyph last) and draws the name and the ruby
-   readings with the same call: the last draw at a place is the glyph, and the body is the characters of the hook's line in
+   A script draws a character more than once (a shadow or an outline first, the glyph last) and draws the ruby readings
+   with the same call (the name too, which stays the game's own: YurisMessageHide.h NameRuns): the last draw at a place is the glyph, and the body is the characters of the hook's line in
    order, in one layer and one font size. While the game is still typing the line, the part drawn so far goes out as a
    typing prefix (painting only, as RealLive: core/reallive-draw.cjs). */
 const path=require('path');

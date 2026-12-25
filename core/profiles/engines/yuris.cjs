@@ -25,8 +25,9 @@ module.exports={
  engine:'yuris',message,
  combinedMessage(draw,stream){
   // Only the rasterizer path blanks the full WORD message. A separate
-  // CG name window is outside that draw and still belongs to the game.
-  return stream==='EmbedYURISMessage'&&draw?.yurisMessage===true&&!this.nameLayout(draw);
+  // CG name window is outside that draw and still belongs to the game,
+  // and so does a name in text where the positions are taken (draw.yurisBody, YurisMessageHide.h NameRuns).
+  return stream==='EmbedYURISMessage'&&draw?.yurisMessage===true&&draw.yurisBody!==true&&!this.nameLayout(draw);
  },
  splitSpeaker(text,stream){
   if(stream==='EmbedYURISMessage'){

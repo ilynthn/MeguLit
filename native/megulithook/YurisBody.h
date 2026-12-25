@@ -9,7 +9,7 @@
 // One record a run of characters (MESSAGE_SIZE caps a line at 500 bytes):
 //   ToMe_DRAWRUN engine=yuris body=<message serial> at=<characters of this message before the record> layer=<node>
 //     size=<FONT SX>,<FONT SY> canvas=<w>,<h> pen=<x,y;x,y;...> text=<UTF-8, one character a pen>
-// Only characters the hide blanked are reported (YurisMessage.h Glyph): the message's own name, lines and ruby readings.
+// Only characters the hide blanked are reported (YurisMessage.h Glyph): the message's lines and ruby readings, not the speaker's name.
 #pragma once
 #include <windows.h>
 #include <cstdint>
@@ -91,17 +91,26 @@ inline bool Fields(const unsigned char *code, size_t size, std::uint32_t types, 
 }
 // the pen of the character the glyph loop is about to draw (written by YurisDraw.h at its hook, read by YurisMessage.h): inside
 // its layer, with the font's cell (FONT SX / SY) and the layer's node
-// ink = the colour the blitter is called with (EDX, 0xRRGGBB); -1 = the register holds no colour
+// ink = the colour the blitter is called with (EDX, 0xRRGGBB; of a gradation the middle, InkOf); -1 = the register holds no colour
 struct PenAt { long x, y, sx, sy; std::uintptr_t node; bool ok; long ink; };
 static PenAt Pen = {};
 // frame = the stack at the glyph loop's call; the pen's two slots are the signature's
-// edx: the register at that call
-inline long InkOf(std::uint32_t edx) { return edx <= 0xffffff ? (long)edx : -1; }
-inline PenAt PenOf(const unsigned char *frame, int xSlot, int ySlot, std::uint32_t edx = 0xffffffff) {
-  PenAt p = {}; p.ink = InkOf(edx);
+// edx, ecx: the registers at that call, FONT's COLOR and COLOR2. A glyph of two colours runs from the one to the other over its cell
+// (FONT GRADATION): the reader draws a line in one colour, so it gets the middle of the two, not the end the engine starts from.
+// flat = GRADATION is 0, the second colour is set but not drawn
+inline long InkOf(std::uint32_t edx, std::uint32_t ecx = 0xffffffff, bool flat = false) {
+  if (edx > 0xffffff) return -1;
+  if (flat || ecx > 0xffffff) return (long)edx;
+  return (long)((edx & ecx) + (((edx ^ ecx) & 0xfefefe) >> 1)); // the mean of each channel
+}
+// GRADATION is the blitter's first argument, seven before the pen, in the builds that have it; the older ones (0.450, 0.500) start with
+// the font's cell at [esp + 0Ch] and draw every second colour as a gradation
+inline bool Flat(const unsigned char *frame, int xSlot) { return xSlot - 0x1c >= 0xc && !frame[xSlot - 0x1c]; }
+inline PenAt PenOf(const unsigned char *frame, int xSlot, int ySlot, std::uint32_t edx = 0xffffffff, std::uint32_t ecx = 0xffffffff) {
+  PenAt p = {}; p.ink = -1;
   if (ySlot != xSlot + 4 || xSlot < 0x14) return p;
   __try {
-    std::uint32_t node;
+    std::uint32_t node; p.ink = InkOf(edx, ecx, Flat(frame, xSlot));
     memcpy(&p.x, frame + xSlot, 4); memcpy(&p.y, frame + ySlot, 4);
     memcpy(&p.sx, frame + xSlot - 0x14, 4); memcpy(&p.sy, frame + xSlot - 0x10, 4);
     memcpy(&node, frame + xSlot + 12, 4); p.node = node;
