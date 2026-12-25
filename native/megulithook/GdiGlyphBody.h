@@ -52,6 +52,7 @@ struct Begins { size_t n = 0; bool kept = false; /* the range is of an earlier s
 struct Mark { int word = -1; unsigned value = 0; }; static Mark Sign; // tells the dialogue from a text that begins at the same place
 struct Writer { uintptr_t sp, object; }; static std::vector<Writer> Others_; static std::vector<std::vector<unsigned>> Aliens; // the ones that wrote such a text
 static std::vector<unsigned> HeadWords; static size_t Written = 0; static unsigned long WroteAt = 0; // of the writer the dialogue has now
+static bool Joined = false;             // this character begins a page, whatever else changed around it
 static bool Narrow = false;             // the row's number is looked for among all that is there (a place taken over from an earlier start)
 struct Kept_ { bool on = false; uintptr_t back = 0; double cell = 0, rise = 0; Pen pen; std::vector<int> bases; GlyphPen::Place where; bool flat = false; Begins start; Mark sign; std::vector<int> rubyBases; std::vector<GlyphPen::Pair> pairs; int w = 0, h = 0; };
 static Kept_ Kept; static bool Looked = false, Drop = false, Changed = false; static int Elsewhere = 0, Strange = 0; static Point KeptLast{0, 0}; static bool KeptAny = false;
@@ -216,7 +217,7 @@ static bool Joins(const Call &c, Lane &l) {
     if (Written >= (size_t)GlyphPen::Enough) { Alien(w, Words(c.stack, l.bases)); return false; }
     Alien({l.sp, Object}, HeadWords); Start = Begins(); Sign = Mark();
   }
-  l.sp = w.sp; if (Object || ObjectWord >= 0) Object = w.object; Written = 0; return true;
+  l.sp = w.sp; if (Object || ObjectWord >= 0) Object = w.object; Written = 0; Joined = true; return true;
 }
 static std::string KnownText() {
   if (Mine < 0 || !Placed || !Start.n) return "";
@@ -266,7 +267,10 @@ static bool Take(const Call &c, Lane &l) {
   Pen &pen = l.pens[0]; Point p{0, 0}; if (!Value(c.stack, l.bases, pen.x, &p.x) || (!Flat && !Value(c.stack, l.bases, pen.y, &p.y))) return false;
   const double em = l.cell / pen.scale; bool turn = false; Taken++; Written++; WroteAt = c.now;
   if (Narrow && !Row.known && Any && p.x > Last.x) { Row.still(Words(c.stack, l.bases)); if (Row.all.empty()) { Page.leave(); Page.setHide(false); Mine = -1; Placed = Active = Narrow = false; Drop = true; return false; } }
-  if (Row.all.size() && Any && p.x < Last.x - em / 3) {
+  const bool joined = Joined; Joined = false;
+  if (joined) { // the stack around it is another one now: what stands still there may still be the row's number, what differs says nothing about a row
+    turn = true; if (!Row.known && Row.all.size()) { Row.still(Words(c.stack, l.bases)); if (Row.all.empty()) { Page.leave(); Page.setHide(false); Mine = -1; Placed = Active = Narrow = false; Drop = true; return false; } }
+  } else if (Row.all.size() && Any && p.x < Last.x - em / 3) {
     turn = !Row.turned(Words(c.stack, l.bases), em); if (Row.all.empty()) { if (Placed) { Page.leave(); Page.setHide(false); } Mine = -1; Placed = Active = false; Drop = true; return false; }
     if (Row.known) {
       const double was = Flat ? 0 : First.y, is = Row.all[0].first; pen.y = Row.all[0].slot; if (!Value(c.stack, l.bases, pen.y, &p.y)) return false;
@@ -322,7 +326,7 @@ static bool Belongs(const Call &c, const Lane &l) {
 static bool Seen(const Call &c) {
   Drawer = GetCurrentThreadId(); if (!host_connected) return false;
   if (Mine < 0 && !Known(c)) { Learn(c); return false; }
-  Lane &l = Lanes[Mine]; const bool own = Belongs(c, l) || (Placed && Fresh && c.stack[0] == l.back && c.cell == l.cell && Joins(c, l));
+  Lane &l = Lanes[Mine]; const bool own = Belongs(c, l) || (Placed && c.stack[0] == l.back && c.cell == l.cell && Joins(c, l));
   if (own) { const bool taken = Take(c, l); if (Mine >= 0 && !Placed) Learn(c); return taken; }
   if (Placed && Any && c.cell <= l.cell * 0.7 && c.now - Page.grown < 2000) return TakeSmall(c, l);
   if (c.now - OtherAt > 300) Others = 0; OtherAt = c.now; if (++Others >= 8) BurstAt = c.now; return false;
@@ -405,6 +409,12 @@ static void Search(unsigned long now) {
     x.pens = {pen}; Flat = one; Row = rows; First = first; Where = best; Width = p.w; Height = p.h; Placed = true; Fresh = false; Said.clear();
     Last = pen.at.back(); LastCh = x.shots.back().ch; Any = true;
     if (pen.x.word >= GlyphPen::StackWords) { ObjectWord = x.bases[(pen.x.word - GlyphPen::StackWords) / GlyphPen::BaseWords]; Object = x.shots.back().words[ObjectWord]; }
+    // where the pages it was found on begin
+    for (size_t i = 0; i < pen.at.size(); i++) if (i ? (one ? pen.at[i].x < pen.at[i - 1].x : GlyphPen::Turns(pen.at[i - 1], pen.at[i], x.cell / pen.scale)) : x.total == x.shots.size()) {
+      const Point &b = pen.at[i]; Begins &s = Start; if (!s.n++) { s.x0 = s.x1 = b.x; s.y0 = s.y1 = b.y; } else { s.x0 = (std::min)(s.x0, b.x); s.x1 = (std::max)(s.x1, b.x); s.y0 = (std::min)(s.y0, b.y); s.y1 = (std::max)(s.y1, b.y); }
+      s.steady = HeadWords = x.shots[i].words; s.n = 1; Changed = true;
+    }
+    Written = x.shots.size(); WroteAt = x.shots.back().at; Joined = false;
     Msg::Log("ToMe_DRAWRUN engine=gdi body on: moved %d,%d agrees %d%%", best.dx, best.dy, (int)(best.score * 100));
     for (Lane &o : Lanes) { o.shots.clear(); o.shots.shrink_to_fit(); }
     return 0;
