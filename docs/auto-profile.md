@@ -50,7 +50,7 @@ auto 层按顺序取第一个有的：
 
 ## 原生层学到的东西 `<key>.learned.json`（只存本机）
 
-不认得引擎的两层（`GdiGlyphBody.h`、`KeptGlyphs.h`）和显卡层学到的位置，接口见 `native/megulithook/EngineLearned.h` 和 `core/engine-learned.cjs`。内容由各层自己定、自己核对，对不上就说 `learned none` 删掉重学。只给没有种子、没有校准过的游戏用。和版面一样不上传，清整个程序的校准记录时一起删，列入 Cardinal 身份清单。
+不认得引擎的两层（`GdiGlyphBody.h`、`KeptGlyphs.h`）和显卡层学到的位置，BGI 正文起笔的地方（`BgiBody.h`），字体探针认出的游戏字体（`draw.fontRemember`），接口见 `native/megulithook/EngineLearned.h` 和 `core/engine-learned.cjs`。内容由各层自己定、自己核对，对不上就说 `learned none` 删掉重学。只给没有种子、没有校准过的游戏用。和版面一样不上传，清整个程序的校准记录时一起删，列入 Cardinal 身份清单。
 
 ## 自检闸门 `core/self-check.cjs`
 

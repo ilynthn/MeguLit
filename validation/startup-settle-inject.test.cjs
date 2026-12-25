@@ -7,7 +7,7 @@ test('bridge waits only on the generic-hook path, and logs why',()=>{
  assert.match(cs,/if\(GenericHookStart\(\)\)WaitStartupSettled\(Pid\);\r?\n\s*QuickVanishCheck\(\);Luna_Settings\(180,Codepage,4000,4000,false\);Luna_Start\(|if\(GenericHookStart\(\)\)WaitStartupSettled\(Pid\);\r?\n\s*Luna_Settings\(180,Codepage,4000,4000,false\);Luna_Start\(/);
  assert.match(cs,/const int StartupSettleMs=10000;/);assert.match(cs,/if\(age>=StartupSettleMs\)return;/,'a running game is not delayed');
  assert.match(cs,/static bool GenericHookStart\(\)\{string why=Resume!=null\?"remembered stream"/);
- assert.match(cs,/EngineFileNear\(HookTarget\.ExePath\)/,'first play of a known engine keeps early injection');
+ assert.match(cs,/if\(why==""\)why=KnownByFiles\(HookTarget\.ExePath\);/,'first play of a known engine keeps early injection');
  assert.match(cs,/StartedSuspended\(Pid\)\)why="started suspended"/);
  assert.match(cs,/!IsHungAppWindow\(w\)|IsHungAppWindow\(w\)\?"window hung"/);assert.match(cs,/SendMessageTimeoutW\(w,0,IntPtr\.Zero,IntPtr\.Zero,2/);
  assert.match(cs,/still "\+missing\+"; injecting as before/,'the log says what was missing');

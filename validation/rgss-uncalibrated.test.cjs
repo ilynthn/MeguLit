@@ -139,6 +139,48 @@ m.contents.clear;put(m,'行くよ');put(m,'もう朝だ。',0,24);step('rows')
   assert.deepEqual([step.rows.records[1].text, step.rows.shown], ['行くよ\nもう朝だ。', ['']], 'a short first row before no quote is dialogue');
 });
 
+/* 2026-12-25 (RPG Maker VX Ace, cloud run): the game typed the sentence for half a second in its own picture, and only then the reader had it. */
+const TYPED = String.raw`
+$game_message=Struct.new(:texts).new([])
+$game_actors={1=>Struct.new(:name).new('健人')};$game_variables={3=>12}
+def type(w,text,x=0,y=0);text.each_char{|c| w.contents.draw_text(x,y,40,24,c);x+=w.contents.text_size(c).width;Graphics.update};end
+`;
+test('a message the game types is told and hidden with its first character, and stays hidden while the rest is typed', { skip }, () => {
+  const { step } = play(TYPED, script, WINDOW, OPEN, String.raw`
+$game_message.texts=["\\C[2]こいつは\\N[1]。\\C[0]","\\V[3]歳だ。\\."]
+type(m,'');m.contents.draw_text(0,0,40,24,'こ');step('first')
+type(m,'いつは健人。',20);type(m,'12歳だ。',0,24);step('typed');m.pause=true;step('waits')
+$game_message.texts=['次。'];m.pause=false;m.contents.clear;step('cleared')
+`);
+  assert.deepEqual(step.first.records.map(r => [r.text, r.hidden]), [['こいつは健人。\n12歳だ。', true]]);
+  assert.ok(step.first.shown.length > 10 && step.first.shown.every(s => s === ''), 'the game shows none of it, frame after frame');
+  assert.deepEqual([texts(step.typed), step.typed.shown], [[], ['']]);
+  assert.deepEqual([texts(step.waits), step.waits.shown], [[], ['']], 'nothing told twice');
+  assert.deepEqual(texts(step.cleared), ['']);
+});
+test('a window that puts the characters elsewhere than foreseen has its page back until the page stands', { skip }, () => {
+  const { step } = play(TYPED, script, WINDOW, OPEN, String.raw`
+$game_message.texts=['空は青い。']
+type(m,'空は');step('two');type(m,'青い。',0,24);step('wrapped');m.pause=true;step('waits')
+$game_message.texts=['終わる。まだ'];m.pause=false;m.contents.clear;type(m,'終わる。');m.pause=true;step('short')
+$game_message.texts=['\\X[1]謎。'];m.pause=false;m.contents.clear;type(m,'謎');step('unknown')
+`);
+  assert.deepEqual(step.two.shown, ['', '空は青', '空は青い', '空は青い。'], 'the frame it is drawn elsewhere');
+  assert.deepEqual([step.wrapped.shown, texts(step.wrapped)], [['空は青い。'], []]);
+  assert.deepEqual([texts(step.waits), step.waits.shown[0]], [['空は\n青い。'], '']);
+  assert.deepEqual([texts(step.short).at(-1), step.short.shown[0]], ['終わる。', '']);
+  assert.deepEqual([texts(step.unknown), step.unknown.shown], [[], ['謎']]);
+});
+test('the name row of a typed message is there before the page is told, and stays', { skip }, () => {
+  const { step } = play(TYPED, script, WINDOW, OPEN, String.raw`
+$game_message.texts=['【アリス】','「おはよう」']
+m.contents.draw_text(0,0,40,24,'【');step('begun');type(m,'アリス】',20);step('name');type(m,'「お',0,24);step('body')
+`);
+  assert.deepEqual([texts(step.begun), step.begun.shown.slice(0, 4)], [[], ['【', '【ア', '【アリ', '【アリス']]);
+  assert.deepEqual(step.body.shown, ['【アリス】']);
+  assert.deepEqual([texts(step.name), texts(step.body)], [[], []], 'told once, with the last character of the name');
+});
+
 test('choices inside the message window and in a window of their own are never hidden and never dialogue', { skip }, () => {
   const xp = play(XP, script, WINDOW, OPEN, String.raw`
 $game_temp.choice_start=1;$game_temp.choice_max=2
@@ -244,4 +286,54 @@ test('nothing is taken over before the engine says ready; then this run\'s profi
     assert.deepEqual(checks(hook.profile), [false, true, false], engine);
   }
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/* 2026-12-25 (a VX game live): two streams drew each row of 「そこは…／鍵が…」 as well, so it passed for two options drawn together and was taken off
+   the reader while the game, its own text hidden, still showed the page: an empty box */
+test('a line of two rows that the engine still has on its page stays, whoever else draws its rows; a list of font names is no line', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rgss-rows-')), rows = ['そこは“開かずのロッカー”よ', '鍵が見つからないからお掃除が出来ないの'];
+  for (const reported of [true, false]) {
+    const said = [], hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, m => { if (typeof m.hookSource === 'string') said.push(m.hookSource); }, () => {}, () => 100000);
+    t.after(() => hook.stop());
+    hook.locateChoices = () => {}; hook.setProfile(bare); hook.windowState = { bound: true, gameProcessId: 42 }; hook.gamePid = () => 42;
+    if (reported) hook.charRects('ToMe_CHARS engine=rgss line=14 hidden=1 sw=544 sh=416 vx=0 vy=0 vw=0 vh=0 n=33 rects=' + [...rows.join('')].map((_, i) => [128 + i % 13 * 18, 43 + Math.floor(i / 13) * 24, 18, 18].join()).join(';') + ' color=ffffff text=' + rows.join(''));
+    hook.sourcePage({ type: 'hookSource', id: '1', text: rows.join('\n'), sourceName: 'MeguLitBody', sourceCode: 'HW0' });
+    for (const text of rows) hook.auxText({ type: 'hookAuxText', text, sourceName: 'GetGlyphOutlineW', role: 0 });
+    assert.ok(said.some(s => s.includes(rows[0])), 'the line was read');
+    if (reported) assert.notEqual(said.at(-1), '', 'and it stays');
+    else assert.equal(said.at(-1), '', 'with no word from the engine its rows are taken for options, as before');
+    clearTimeout(hook.choiceTimer);
+  }
+  const { fontNames } = require('../core/text-sanity.cjs');
+  for (const s of ['CourierNewＭＳゴシックUmePlusGothic', 'Courier NewＭＳ ゴシックUmePlus Gothic', 'UmePlus Gothic・ｭ・ｳ 繧ｴ繧ｷ繝・けCourier New']) assert.equal(fontNames(s), true, s);
+  for (const s of ['「Arialって何？」と彼はVerdanaを見ながら静かに言ったのだった。', 'メイリオ', rows[0]]) assert.equal(fontNames(s), false, s);
+  const said = [], hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, m => { if (m.hookSource) said.push(m.hookSource); }, () => {}, () => 100000);
+  hook.setProfile(bare); hook.sourcePage({ type: 'hookSource', id: '1', text: 'Courier NewＭＳ ゴシックUmePlus Gothic', sourceName: 'GetGlyphOutlineW', sourceCode: 'HW-4' });
+  assert.deepEqual(said, []); await hook.stop();
+});
+
+test('S01: the names of the title screen\'s buttons are no line', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-buttons-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { buttonNames } = require('../core/text-sanity.cjs');
+  for (const s of ['スタートボタンロードボタン終了ボタン', 'スタートボタン\nロードボタン']) assert.equal(buttonNames(s), true, s);
+  for (const s of ['スタートボタン', '赤いボタンと青いボタン', '「ボタン」', 'このボタンを押すと、終了ボタンが出る。']) assert.equal(buttonNames(s), false, s);
+  const said = [], hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, m => { if (m.hookSource) said.push(m.hookSource); }, () => {}, () => 100000);
+  hook.setProfile(Profiles.profileFor({ engine: 'kirikiri', exe: 'game.exe' })); hook.sourcePage({ type: 'hookSource', id: '1', text: 'スタートボタンロードボタン終了ボタン', sourceName: 'Krkr2wcs', sourceCode: 'EXHQXN8' });
+  assert.deepEqual(said, []);
+  hook.sourcePage({ type: 'hookSource', id: '1', text: '「もうすぐ雪が降るね」', sourceName: 'Krkr2wcs', sourceCode: 'EXHQXN8' });
+  assert.deepEqual(said, ['「もうすぐ雪が降るね」']); await hook.stop();
+});
+
+test('S48: the files a game opens are no line, and their paths go nowhere', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-files-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { fileNames } = require('../core/text-sanity.cjs');
+  const files = ['D:\\games\\作品\\SaveData\\ume.sav', 'C:/games/save.dat', '\\\\server\\games\\a.dat', '三匹が.ain三匹が.ain三匹がGA.ALD三匹がWA.ALD', 'bgm.ald\nse.ald'];
+  for (const s of files) assert.equal(fileNames(s), true, s);
+  for (const s of ['「C:\\の中を見て」と彼は言った。', 'ファイル名はsave.datだ。', 'save.dat', 'Mr.Smithが来た。', '円周率は3.14だ', '「もうすぐ雪が降るね」', '……。', 'No.12とNo.13']) assert.equal(fileNames(s), false, s);
+  const said = [], hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, m => { if (m.hookSource) said.push(m.hookSource); }, () => {}, () => 100000);
+  hook.setProfile(Profiles.profileFor({ engine: 'kirikiri', exe: 'game.exe' }));
+  for (const text of files) hook.sourcePage({ type: 'hookSource', id: '1', text, sourceName: 'MultiByteToWideChar', sourceCode: 'HS932' });
+  assert.deepEqual(said, []);
+  hook.sourcePage({ type: 'hookSource', id: '1', text: '「もうすぐ雪が降るね」', sourceName: 'MultiByteToWideChar', sourceCode: 'HS932' });
+  assert.deepEqual(said, ['「もうすぐ雪が降るね」']); await hook.stop();
 });

@@ -86,6 +86,29 @@ test('a row that waited while its first sentence was drawn does not take the pla
  pieces.begin();tick(500);pieces.end('街は日没を待って色彩を失う。');tick(3000);
  assert.deepEqual(shown,['　十月もなかばを過ぎたばかりだ。','街は日没を待って色彩を失う。'],'the next sentence comes when the game draws it');
 });
+/* 2026-12-25 cloud run of a KiriKiri game: 「ああそうだよ悪いか！！ waits for a click, then 悪いかよ！！！」 goes on in the same row. The reader took it for two
+   lines: the translation was that of the second half alone. */
+function quotation(t,ends,stream){
+ t.mock.timers.enable({apis:['setTimeout']});let now=100000;const events=[];
+ const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>events.push(m),()=>{},()=>now);
+ clearInterval(hook.timer);hook.trace=()=>{};hook.send=()=>{};t.after(()=>hook.stop());
+ hook.setProfile(Profiles.profileFor({engine:'kirikiri'}));
+ const tick=ms=>{now+=ms;t.mock.timers.tick(ms);},box={x0:185,y0:476,x1:445,y1:476,size:23,sw:800,sh:600};
+ ends.forEach(([text,same],i)=>{const line=i+1;
+  hook.pageLine({type:'hookEngineLine',engine:'krkr',phase:'begin',line,same,nvl:false,...box,count:0,text:''});tick(100);
+  if(stream)require('../core/drawn-pieces.cjs').of(hook)?.stream(text,'live');tick(500);
+  hook.pageLine({type:'hookEngineLine',engine:'krkr',phase:'end',line,same,nvl:false,...box,count:[...text].length,text});tick(3000);});
+ return events.filter(m=>typeof m.hookSource==='string'&&m.hookSource).map(m=>m.hookSource);
+}
+for(const stream of [false,true])test('a quotation the game draws in two goes grows into one line'+(stream?', with a stream that says its pieces':''),t=>{
+ assert.deepEqual(quotation(t,[['「ああそうだよ悪いか！！',false],['悪いかよ！！！」',true],['「別に良いだろ」',false]],stream),
+  ['「ああそうだよ悪いか！！','「ああそうだよ悪いか！！悪いかよ！！！」','「別に良いだろ」']);
+});
+test('a closed quotation, a new one, narration or a cleared page is a line of its own',t=>{
+ for(const [first,next,same] of [['「一つ目だ。」','二つ目だ。',true],['「一つ目だ','「二つ目だ」',true],['一つ目だ。','二つ目だ。',true],['「一つ目だ','二つ目だ。',false]]){
+  assert.deepEqual(quotation(t,[[first,false],[next,same]]),[first,next]);t.mock.timers.reset();
+ }
+});
 /* 2026-12-25 (the same game on a slow machine, 05:54:47-05:54:50, sentence 05:54:49.196, the whole row 05:54:50.264) */
 test('a row that reaches the reader after its first sentence was drawn does not take its place either',t=>{
  const {pieces,shown,tick}=drawn(t);

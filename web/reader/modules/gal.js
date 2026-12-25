@@ -485,7 +485,7 @@
            (the characters on the screen are asked only without them) */
         kanji??=inkOf(style.fontWeight,style.fontFamily,'国花見鬱');kana??=inkOf(400,family,'がじりょぱ');
         const em=baseFont*scaleY,middle=(glyph.top+glyph.bottom)/2,high=middle-kanji.up*em,edge=placed?Math.max(0,bridge.gameArea?.()?.top||0):-Infinity;
-        const row=placed?bridge.placedRowAbove?.(glyph.top,glyph.height,2*kanji.down*em/glyph.height):null,above=row??(previous?previous.center+kanji.down*previous.em:-Infinity),low=Math.max(above,edge);
+        const row=placed?bridge.placedRowAbove?.(glyph.top,glyph.height,2*kanji.down*em/glyph.height,rect.left,rect.right):null,above=row??(previous?previous.center+kanji.down*previous.em:-Infinity),low=Math.max(above,edge);
         const tall=(kana.up+kana.down)*font*scaleY,room=high-low,inkTop=boxTop-(lift+(.5+kana.up)*font)*scaleY;
         /* never the whole room (22 px text on 35 px rows: readings that filled it read as part of the row above): what is left free is mostly
            under the row above. A narrow gap leaves a pixel over the word */
@@ -1058,6 +1058,13 @@
    tip.style.cssText='position:fixed;left:var(--megulit-screen-cx,50%);top:calc(var(--megulit-screen-top,0px) + var(--megulit-screen-height,100vh) * .09);transform:translateX(-50%);z-index:2147483000;max-width:min(560px,calc(var(--megulit-screen-width,100vw) * .86));padding:10px 18px;border-radius:12px;background:rgba(18,12,14,.92);color:#f3e6da;font:500 14px/1.6 "Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none;transition:opacity .3s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
    document.body.append(tip); setTimeout(()=>{tip.style.opacity='0';setTimeout(()=>tip.remove(),350);},message.ok===true?2600:4500); };
 
+  /* The learning gave up on this game (core/layout-learn.cjs hint): the lines after it are the game's own and the reader's window is hidden with
+     them (host-surface.css megulit-game-draws), a notice in it was on nobody's screen. So it stands on its own over the game's picture, away from
+     the dialogue, stays while lines come, passes clicks on, and goes by itself. */
+  const layoutNotice = text => { document.querySelector('.megulit-hook-notice[data-for=layout]')?.remove();
+   const n=document.createElement('div'); n.className='megulit-hook-notice'; n.dataset.for='layout'; n.setAttribute('role','status'); n.textContent=text;
+   n.style.cssText='position:fixed;left:var(--megulit-screen-cx,50%);top:calc(var(--megulit-screen-top,0px) + var(--megulit-screen-height,100vh) * .09);transform:translateX(-50%);z-index:2147483000;box-sizing:border-box;width:max-content;max-width:min(560px,calc(var(--megulit-screen-width,100vw) * .86));padding:10px 18px;border-radius:12px;background:rgba(18,12,14,.92);color:#f3e6da;font:500 14px/1.6 "Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none;transition:opacity .3s';
+   document.body.append(n); setTimeout(()=>{n.style.opacity='0';setTimeout(()=>n.remove(),350);},12000); };
   bridge.galStatus = message => {
     if ('hookSource' in message || message.type==='gameClosed' || message.hookActive===false) {
       const before = bridge.studyLine?.languages.join();
@@ -1100,10 +1107,12 @@
     else if(message.hookSpeakerLate&&typeof message.hookSpeaker==='string'&&message.hookSpeaker){bridge.hookSpeaker=message.hookSpeaker;bridge.onLateSpeaker?.(message.hookSpeaker);}
     if(message.hookRubyDict&&typeof message.hookRubyDict==='object')bridge.gameRuby=message.hookRubyDict;
     /* Borrowed-code (Chinese patch) text was dropped: say why in the sentence window; the next real line clears it. */
-    if(message.hookNotice){let n=document.querySelector('.megulit-hook-notice');const host=document.querySelector('.sentence-window');if(host&&!n){n=document.createElement('div');
+    if(message.hookNotice&&message.hookNoticeFor==='layout')layoutNotice(message.hookNotice);
+    else if(message.hookNotice){let n=document.querySelector('.megulit-hook-notice');const host=document.querySelector('.sentence-window');if(host&&!n){n=document.createElement('div');
      n.className='megulit-hook-notice';n.setAttribute('role','status');n.style.cssText='font:13px/1.6 Meiryo,"Microsoft YaHei",sans-serif;color:#ffd9a8;background:rgba(40,20,10,.72);border:1px solid rgba(255,190,120,.35);border-radius:8px;padding:6px 10px;margin-top:8px;pointer-events:none;text-shadow:none;-webkit-text-stroke:0;';
      host.appendChild(n);}if(n)n.textContent=message.hookNotice;}
-    if(typeof message.hookSource==='string'&&message.hookSource)document.querySelector('.megulit-hook-notice')?.remove();
+    if(typeof message.hookSource==='string'&&message.hookSource)document.querySelector('.megulit-hook-notice:not([data-for=layout])')?.remove();
+    if(message.type==='gameClosed')document.querySelector('.megulit-hook-notice[data-for=layout]')?.remove();
     /* E285: the translation tab says when the imported script supplies the translations (the engine still covers the rest). */
     if(typeof message.scriptSource==='boolean'){document.body.classList.toggle('megulit-script-source',message.scriptSource);if(!document.getElementById('megulit-script-source-style')){
      const st=document.createElement('style');st.id='megulit-script-source-style';st.textContent='.megulit-script-toggle{display:none!important}body.megulit-script-source .megulit-script-toggle{display:flex!important}.megulit-script-hint{display:none;margin:0 0 8px;padding:8px 10px;border-radius:8px;background:rgba(92,184,120,.1);color:#bfe8c8;font-size:12px;line-height:1.5}body.megulit-script-source .megulit-script-hint{display:block}';

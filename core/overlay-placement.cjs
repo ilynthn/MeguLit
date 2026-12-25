@@ -21,7 +21,8 @@ function edges(m, client) {
 }
 const UNPLACED_MS = 600;
 class OverlayPlacement {
-  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, picture = null } = {}) {
+  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, picture = null, placed = () => {} } = {}) {
+    this.placed = placed; /* a line's own boxes were told */
     this.picture = picture; /* one picture of the game's own window: {width, height, data: BGRA} or null */
     this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
     /* the running game's layered profile (core/profiles), set by gal-native setGameProfile; branches read this.profile.placement.* */
@@ -128,27 +129,55 @@ class OverlayPlacement {
   /* What the game has written round this line (drawn-text.cjs: the name over it, the menu under it), for a game nobody calibrated: the
      reader keeps its translation off it and takes the room that is really free. One picture for each place its lines stand at, taken
      once the line is up; it is looked at again after a minute, for a menu that came later. */
-  lookAround(rects, vertical = false) {
+  /* text: a spoken line has its speaker's name over it, one that is told has none. 2026-12-25 (Artemis): the picture taken under the narration
+     stood for both, and the readings of the spoken lines were printed on the name */
+  lookAround(rects, vertical = false, text = '') {
     if (!this.picture || require('./profiles/index.cjs').get(this.profile, 'placement.translationAboveFirst', false) !== true) return;
-    const top = Math.min(...rects.map(r => r[1])), foot = Math.max(...rects.map(r => r[1] + r[3])), key = [Math.round(top), Math.round(foot), ...this.client, ...(vertical ? [Math.round(Math.min(...rects.map(r => r[0])))] : [])].join();
+    const top = Math.min(...rects.map(r => r[1])), foot = Math.max(...rects.map(r => r[1] + r[3])), key = [Math.round(top), Math.round(foot), ...this.client, ...(vertical ? [Math.round(Math.min(...rects.map(r => r[0])))] : []), ...(/^\s*[「『（(“"]/.test(text) ? ['said'] : [])].join();
     const known = this.seen || (this.seen = new Map()), had = known.get(key);
     if (had) this.tellDrawn(had);
+    else if (!vertical) {
+      /* 2026-12-25 (a Unity game, its lines on a torn note): the first line of two rows stood 3 s before its own picture came, its translation half under the
+         note. A line that began in the same place told where the box ends, and what is over it. */
+      const same = [...known.values()].reverse().find(n => n.message?.frame > foot + 1 && Math.abs(n.top - top) <= 2 && n.message.client.join() === this.client.join());
+      if (same) this.tellDrawn({ at: 0, top, message: { ...same.message, rects: same.message.rects.filter(r => r[1] + r[3] <= top + 2), plain: same.message.frame, aside: 0 } });
+    }
+    /* 2026-12-25 (AdvHD): the line went on into a second row, a place known already, and the picture asked for its first row was taken all the
+       same: the second row stood in it as something the game wrote there, and every one-row line had its translation far below for a minute */
+    if (this.looking && this.looking !== key) { clearTimeout(this.lookTimer); this.looking = ''; }
     if (had && Date.now() - had.at < OverlayPlacement.LookAgain || this.looking === key) return;
     clearTimeout(this.lookTimer); this.looking = key;
-    this.lookTimer = setTimeout(async () => {
+    let asks = 0;
+    const look = async () => {
       let image = null; try { image = await this.picture(); } catch {}
-      if (this.looking !== key) return; this.looking = '';
+      if (this.looking !== key) return;
+      /* 2026-12-25 (a QLIE game's first lines): the picture is refused while the capture is busy; not asked for again, the translation of that line
+         went up onto the name for as long as it stood */
+      if (this.on && this.client[0] && !(image?.width > 0) && ++asks < 12) { this.lookTimer = setTimeout(look, OverlayPlacement.LookAfter * 3); this.lookTimer.unref?.(); return; }
+      this.looking = '';
       if (!this.on || !(image?.width > 0) || !this.client[0]) return;
       const kx = image.width / this.client[0], ky = image.height / this.client[1];
       const drawn = require('./drawn-text.cjs'), own = rects.map(r => [r[0] * kx, r[1] * ky, r[2] * kx, r[3] * ky]);
       const found = vertical ? { boxes: [], plain: 0, frame: 0, left: drawn.boxLeft(image, own) } : drawn.around(image, own);
+      /* 2026-12-25 (an AliceSoft game): under a line that fills the box there is no picture left to tell its edge by; a shorter line in the same box told it */
+      if (found && !vertical && !found.frame) { const same = [...known].filter(([k, n]) => n.message?.frame > foot - rects[0][3] * .5 && n.message.frame < foot + rects[0][3] * 1.5 && k.includes(this.client.join(','))).map(([, n]) => n.message.frame); if (same.length) found.frame = Math.max(foot + 1, ...same.slice(0, 1)) * ky; }
       if (known.size >= 12) known.delete(known.keys().next().value);
-      const note = { at: Date.now(), message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
+      const note = { at: Date.now(), top, message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
       known.set(key, note);
       this.why('around:' + key, vertical ? 'around the line: its box begins at ' + note.message.left : found ? 'around the line: ' + found.boxes.length + ' thing(s) written by the game, plain down to ' + note.message.plain + (note.message.frame ? ', the box ends at ' + note.message.frame : '') : 'around the line: too much in the picture to tell');
       this.tellDrawn(note);
-    }, OverlayPlacement.LookAfter);
+    };
+    this.lookTimer = setTimeout(look, OverlayPlacement.LookAfter);
     this.lookTimer.unref?.();
+  }
+  /* A line whose place comes from the window's own data (CatSystem2, AdvHD: placement.dialogueArea.text), not from an engine that reports its
+     characters: the rows it takes there. The data ends the text where its box ends, and the menu's icons lie inside that. */
+  lookAtWindow(text) {
+    const area = this.profile?.placement?.dialogueArea, own = area?.text;
+    if (!this.on || !own || !(own.size > 0) || !(own.w > 0) || !area.client || !this.client[0]) return;
+    const k = Math.min(this.client[0] / area.client[0], this.client[1] / area.client[1]), ox = (this.client[0] - area.client[0] * k) / 2, oy = (this.client[1] - area.client[1] * k) / 2;
+    const step = own.step > 0 ? own.step : own.size * 1.5, rows = String(text).split('\n').reduce((n, r) => n + Math.max(1, Math.ceil([...r].length * own.size / own.w)), 0);
+    this.lookAround(Array.from({ length: rows }, (_, i) => [ox + own.x * k, oy + (own.y + i * step) * k, own.w * k, own.size * k]), false, text);
   }
   tellDrawn(note) { if (this.told === note) return; this.told = note; this.send(note.message || { type: 'textPlaceDrawn', rects: null }); }
   forgetDrawn() { clearTimeout(this.lookTimer); this.looking = ''; this.seen = null; if (this.told) { this.told = null; this.send({ type: 'textPlaceDrawn', rects: null }); } }
@@ -177,11 +206,11 @@ class OverlayPlacement {
         if (hiding && m.hidden === true && rects.length && this.profile?.page?.engineRows === true &&
             (rects.length < flat.length || rects.length === flat.length && (this.profile.draw?.engineBody === true || m.engine === 'krkr' || m.engine === 'alicesoft'))) {
           const cells = OverlayPlacement.sane(rects, this.client), emBox = require('./text-paths.cjs').emBox(m);
-          if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells, canvas: m.reproject && m, ...(emBox ? { emBox } : {}) });
+          if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells, canvas: m.reproject && m, ...(emBox ? { emBox } : {}), ...(m.color && { color: m.color, ...(m.look && { look: m.look }) }) });
           return;
         }
         const cells = hiding && m.hidden === true && text && flat.length === rects.length && OverlayPlacement.sane(rects, this.client);
-        if (cells && cells.every(Boolean)) this.send({ type: 'textPlace', typing: true, id, text, rects: cells, client: this.client.slice() });
+        if (cells && cells.every(Boolean)) this.send({ type: 'textPlace', typing: true, id, text, rects: cells, client: this.client.slice(), ...(m.color && { color: m.color, ...(m.look && { look: m.look }) }) });
         return;
       }
       const blankStream = this.profile.placement?.drawWhileBlanking === true;
@@ -212,6 +241,7 @@ class OverlayPlacement {
         const retiring = pageRow || this.current;
         if (retiring?.id === id && !retiring.fallback && this.goneId !== id) {
           this.goneId = id; this.clears = true;
+          this.left = { id, at: [retiring, ...(this.rowPage || [])].map(row => OverlayPlacement.start(row.rects)).filter(Boolean) /* a page of several sentences: any of their places */, client: this.client.join('x') };
           this.why('gone:' + id, 'gone: line ' + (Number(m.line) || 0) + ' cleared by the game');
           // A closed window can keep the exact same reader sentence until
           // it is opened again. Retire its hit targets as well as the boxes.
@@ -320,7 +350,8 @@ class OverlayPlacement {
     const bitmap = told || retainedBitmap && Number.isSafeInteger(l.bitmapPage), pageOf = told ? 'gpu:' + l.page : l.bitmapPage;
     if (bitmap && this.bitmapPage !== pageOf) { P.length = 0; this.bitmapPage = pageOf; }
     const entry = { id: l.id, text: l.text, rects: l.rects, ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.canvas && { canvas: l.canvas }), ...(l.vertical === true && { vertical: true }), ...(l.emBox > 0 && { emBox: l.emBox }), ...(l.over > 0 && { over: l.over }), ...(l.foot > 0 && { foot: l.foot }), ...(l.side > 0 && { side: l.side }) };
-    const at = P.findIndex(x => x.id === l.id);
+    const at = P.findIndex(x => x.id === l.id), ink = l.color ? l : P[at];
+    if (ink?.color) { entry.color = ink.color; if (ink.look) entry.look = ink.look; } /* said while the row is typed; the whole row is still in it */
     if (at >= 0) P[at] = entry;
     else { const bottom = P.length ? Math.max(...P.flatMap(x => x.rects.filter(ok).map(r => r[1] + r[3]))) : -Infinity;
       /* page.rowContinues: a click wait inside a row (KAG [l]) ends one line and the next one goes on in the same row, right of it: its
@@ -389,6 +420,7 @@ class OverlayPlacement {
      translation stood there alone. A line that is not on the screen and has no place UNPLACED_MS after it came goes by the line model, which
      draws it where the last one stood; a place that comes later still takes it. */
   lineCame(text) {
+    if (text && !this.engineSeen) this.lookAtWindow(text);
     clearTimeout(this.unplacedTimer);
     const waits = () => this.on && this.ownsEngineRows() && !this.rowPage?.length;
     if (!text || !waits() || require('./profiles/index.cjs').get(this.profile, 'placement.unplacedKeepsSize', false) !== true) return;
@@ -407,13 +439,37 @@ class OverlayPlacement {
     /* the GPU layer hides the sentences of a page and says when their text is gone (its box); until then they stand. The last sentence of a
        page waits with another mark than the ones before it, and the reader left a page the game still showed (2026-12-25) */
     if (this.current?.engine === 'gpu' && this.gpuPaged && this.rowPage?.length) return true;
+    /* a web page that owns its line (source.textPath) says when it clears it. A sentence that waits for a click in its middle keeps no mark
+       while the game goes on after that click, and the reader left it for a second (2026-12-25, TyranoScript) */
+    if (this.clears === true && ['web', 'rpgm'].includes(this.current?.engine) && this.current.id !== this.goneId && require('./profiles/index.cjs').get(this.profile, 'source.textPath', false) === true) return true;
     if (!this.current || this.current.engine === 'gpu' || !this.engineSeen || !this.engineAlone() && !require('./engine-body.cjs').asked(this.profile) ||
       require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true) return null;
     return this.current.id !== this.goneId;
   }
+  /* when the line of an engine that never says that one left was put on its page (ms), 0 for none and for an engine that does say */
+  placedAlone() {
+    const line = this.current;
+    return line && !line.fallback && this.engineSeen === true && this.clears !== true && line.id !== this.goneId && line.id === this.placedId &&
+      require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true ? this.placedAt : 0;
+  }
   /* the line is on the game's page now: the engine says so, or it has cleared lines in this game and not this one */
   lineOnPage() {
     return this.enginePage() === true || this.clears === true && !!this.current && !this.current.fallback && this.engineSeen === true && this.current.id !== this.goneId;
+  }
+  static start(rects) { const r = (rects || []).find(r => r?.[2] > 0 && r[3] > 0); return r ? [r[0], r[1]] : null; }
+  /* the game cleared its sentence and put this one where that one began: its message box turned to it. The rows of a backlog stand elsewhere */
+  turnedTo(text) {
+    const was = this.left, now = this.current;
+    if (!was?.at.length || !now || now.fallback || now.id === was.id || now.id === this.goneId || was.client !== this.client.join('x')) return false;
+    const at = OverlayPlacement.start(now.rects), flat = s => String(s || '').replace(/\s+/g, '');
+    return !!at && was.at.some(p => Math.abs(at[0] - p[0]) <= 2 && Math.abs(at[1] - p[1]) <= 2) && flat(now.text) === flat(text);
+  }
+  /* a box, in parts of the window, lies on the text of the page or on the two rows under it, where the translation is */
+  textUnder(box) {
+    const [w, h] = this.client, rects = [...(this.rowPage || []).flatMap(row => row.rects || []), ...(this.current?.rects || [])].filter(r => r?.[2] > 0 && r[3] > 0);
+    if (!rects.length || !(w > 0 && h > 0)) return false;
+    const [x, y, bw, bh] = [box[0] * w, box[1] * h, box[2] * w, box[3] * h];
+    return rects.some(r => r[0] < x + bw && r[0] + r[2] > x && r[1] < y + bh && r[1] + 3 * r[3] > y);
   }
   ownsEngineRows() {
     return this.rowsPaged === true && require('./profiles/index.cjs').get(this.profile, 'page.engineRows', false) === true;
@@ -724,7 +780,7 @@ class OverlayPlacement {
     if (m.type === 'hookGpuPage' && !m.awake && this.engineSeen && this.engineAlone()) return;
     const [cw, ch] = this.client, kx = m.sw > 0 && cw ? cw / m.sw : 1, ky = m.sh > 0 && ch ? ch / m.sh : kx;
     const elsewhere = !m.armed && !!m.awake && o.replaced === true;
-    const lines = m.awake && (m.armed || o.retainedBitmap) ? m.lines.map(l => ({ id: l.id, text: l.text, rects: l.rects.slice(0, [...l.text].length).map(r => r ? [Math.round(r[0] * kx), Math.round(r[1] * ky), Math.round(r[2] * kx), Math.round(r[3] * ky)] : null), ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.vertical === true ? { vertical: true } : {}), ...(l.emBox > 0 ? { emBox: l.emBox } : {}), ...(l.over > 0 ? { over: Math.round(l.over * ky) } : {}), ...(l.foot > 0 ? { foot: Math.round(l.foot * ky) } : {}), ...(l.side > 0 ? { side: Math.round(l.side * kx) } : {}) })) : [];
+    const lines = m.awake && (m.armed || o.retainedBitmap) ? m.lines.map(l => ({ id: l.id, text: l.text, rects: l.rects.slice(0, [...l.text].length).map(r => r ? [Math.round(r[0] * kx), Math.round(r[1] * ky), Math.round(r[2] * kx), Math.round(r[3] * ky)] : null), ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.vertical === true ? { vertical: true } : {}), ...(l.color ? { color: l.color, ...(l.look ? { look: l.look } : {}) } : {}), ...(l.emBox > 0 ? { emBox: l.emBox } : {}), ...(l.over > 0 ? { over: Math.round(l.over * ky) } : {}), ...(l.foot > 0 ? { foot: Math.round(l.foot * ky) } : {}), ...(l.side > 0 ? { side: Math.round(l.side * kx) } : {}) })) : [];
     const out = elsewhere ? { type: 'textPlacePage', awake: true, armed: false, elsewhere: true, lines: [], client: this.client.slice() }
       : { type: 'textPlacePage', awake: m.awake, armed: m.armed, ...(o.engineRows ? { engineRows: true } : {}), ...(o.ownRows ? { ownRows: true } : {}), ...(o.retainedBitmap ? { retainedBitmap: true } : {}), own: m.own, ownRects: m.ownRects, lines, client: this.client.slice() };
     const key = JSON.stringify(out);
@@ -744,12 +800,14 @@ class OverlayPlacement {
         const { id, engine, text, client, sourceToken, color, read } = line;
         line = { id, engine, text, client, fallback: true, ...(sourceToken != null ? { sourceToken } : {}), ...(color ? { color } : {}), ...(typeof read === 'boolean' ? { read } : {}) };
       }
-      if (rects) this.lookAround(rects.filter(Boolean), line.vertical === true);
+      if (rects) this.lookAround(rects.filter(Boolean), line.vertical === true, line.text);
       if (rects && !line.approx && !line.vertical) this.learn(rects); /* the learned dialogue area is one of rows */
     }
     const key = JSON.stringify(line);
     if (this.current && key === this.lastKey) return; this.lastKey = key; this.current = line; this.visibleKey = '';
+    if (!line.fallback && line.id !== this.placedId) { this.placedId = line.id; this.placedAt = Date.now(); }
     this.send({ type: 'textPlace', ...line });
+    if (!line.fallback) this.placed();
   }
   stop() {
     this.endScriptRow();
@@ -773,7 +831,7 @@ class OverlayPlacement {
     this.lastKey = '';
     this.visibleKey = '';
     this.nativeEmbed = null;
-    this.goneId = ''; this.clears = false;
+    this.goneId = ''; this.clears = false; this.left = null;
     this.whyKey = '';
     this.anchorBox = null;
     this.gpuHiding = 0;

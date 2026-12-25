@@ -295,8 +295,9 @@ class WebTextPath{
    if(!this.stopped)await new Promise(r=>setTimeout(r,Math.max(0,Math.min(500,until-this.now()))));}
   if(this.stopped)details.phase='stopped';return false;}
  attachPage(t,timeout=60000){this.attaching??=new Set();const p=this.attachPageInner(t,timeout);this.attaching.add(p);p.then(()=>this.attaching.delete(p),()=>this.attaching.delete(p));return p;}
- async attachPageInner(t,timeout){if(this.stopped)return;const c=t.connection?t.connection.start(timeout):new Cdp(t.webSocketDebuggerUrl,timeout);this.connections??=new Set();this.connections.add(c);c.closed.then(()=>{if(this.pages.get(t.id)===c)this.pages.delete(t.id);this.connections.delete(c);});const current=()=>{if(this.stopped)throw Error('READER_DISABLED');};try{await c.ready;current();
+ async attachPageInner(t,timeout){if(this.stopped)return;const c=t.connection?t.connection.start(timeout):new Cdp(t.webSocketDebuggerUrl,timeout);this.connections??=new Set();this.connections.add(c);c.closed.then(()=>{if(this.pages.get(t.id)===c)this.pages.delete(t.id);this.connections.delete(c);if(t.connection)this.left(c);});const current=()=>{if(this.stopped)throw Error('READER_DISABLED');};try{await c.ready;current();
   c.handlers.add(m=>{if(m.method==='Runtime.bindingCalled'&&m.params?.name==='__megulitReport')this.report(m.params.payload,c);});
+  c.handlers.add(m=>{if(m.method==='Runtime.executionContextsCleared')this.left(c);});
   await c.send('Runtime.enable');current();const bridge=require('./cdp-report.cjs'),channel=await bridge.reporter(c,{report:s=>this.report(s,c),active:()=>!this.stopped&&!c.isClosed,status:s=>this.onStatus(s)});current();
   await c.send('Page.enable').catch(error=>{if(!bridge.missingMethod(error))throw error;});current();c.scriptIds=[];let refresh=channel.legacy;for(const source of [PAGE_SCRIPT,RPGM_SCRIPT]){let result;try{result=await c.send('Page.addScriptToEvaluateOnNewDocument',{source});}catch(error){if(!bridge.missingMethod(error))throw error;refresh=true;}if(result?.identifier)c.scriptIds.push(result.identifier);current();}
   const resetSource=()=>{const {RpgmSource}=require('./rpgm-source.cjs');for(const [key,engine] of [['rpgmSource','rpgm'],['webSource','web']]){const old=c[key];if(old&&!old.cleared)this.onSource({engine,clear:true,line:old.line,owner:old.owner});c[key]=new RpgmSource(engine);}};const install=async()=>{current();resetSource();await channel.bootstrap();current();await bridge.evaluate(c,PAGE_SCRIPT);current();await bridge.evaluate(c,RPGM_SCRIPT);current();const ready=await bridge.evaluate(c,'!!(window.__megulitText&&window.__megulitRpgm)');if(ready?.result?.value!==true)throw Error('CDP_SCRIPT_REJECTED');current();await this.sync(c);current();await channel.drain();};
@@ -384,12 +385,16 @@ class WebTextPath{
   if(typeof o.engineName==='string'){this.engineKnown=true;this.engineName=o.engineName;this.onEngine?.(o.engineName);return;}
   if(this.resting||!Array.isArray(o.rects))return;
   if(o.hidden&&this.canary){if(!this.armed){this.canary.arm('web');this.armed=true;}else this.canary.alive('web');}
-  const key=o.role||o.ui?String(o.id||o.role):'line';if(o.text)this.rows.set(key,o);else for(const k of [...this.rows.keys()])if(k===key||key!=='line'&&k.startsWith(key))this.rows.delete(k);
+  const key=o.role||o.ui?String(o.id||o.role):'line';if(o.text){o.page=connection;this.rows.set(key,o);}else for(const k of [...this.rows.keys()])if(k===key||key!=='line'&&k.startsWith(key))this.rows.delete(k);
   const wire=this.wire(o);this.onChars(wire);
   /* a page that knows its sentence (RPG Maker's message window, TyranoScript's typing state) reads the line itself */
   const body=!o.role&&!o.ui;if(body&&(o.engine==='rpgm'&&o.text||typeof o.done==='boolean'))this.ownsLine=true;
+  if(body&&o.done===false&&o.hidden&&o.text.trim())this.onTyped?.();
   const feed=connection&&body&&(o.engine==='rpgm'?connection.rpgmSource:connection.webSource);
   if(feed){const rec=require('./text-paths.cjs').parseChars(wire);if(rec)rec.done=o.engine==='rpgm'?o.done!==false:o.done===true;const source=rec&&feed.feed(rec);if(source)this.onSource(source);}}
+ /* 2026-12-25 (RPG Maker MV, F5: the last sentence stood on the title screen for as long as it was up): a page that is loaded again takes what
+    it showed with it and says nothing about that; the new one knows of no line to clear */
+ left(connection){for(const o of [...this.rows.values()])if(o.page===connection)this.report(JSON.stringify({...o,page:undefined,hidden:false,rects:[],text:''}),connection);}
  exited(code){if(this.canary&&this.armed)this.canary.exited('web',code);}
  stop(){
   if(this.stopping)return this.stopping;

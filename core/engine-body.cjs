@@ -60,8 +60,19 @@ function typing(h,m){
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
  t.cells.push(...m.cells);
  const em=fontOf(h,t.cells)||knownEm(s,t.cells);/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
- const row={type:'hookCharRects',engine:m.engine,...(em?{em}:{}),line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')};
- t.line=row.line;h.lineOnPage?.(row);h.emit(row);if(first(h,s)&&!t.lets){t.lets=setTimeout(()=>{if(h.engineBody===s&&s.typing===t&&!t.gone&&first(h,s))h.layoutHold(false);},PAINTED_MS);t.lets.unref?.();}returned(h,row.text,true);
+ const row={type:'hookCharRects',engine:m.engine,...(em?{em}:{}),line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),...(m.color?{color:'#'+m.color}:{}),look:m.look,text:t.cells.map(c=>c.ch).join('')};
+ t.line=row.line;h.lineOnPage?.(row);h.emit(row);if(first(h,s)&&!t.lets){t.lets=setTimeout(()=>{if(h.engineBody===s&&s.typing===t&&!t.gone&&first(h,s))h.layoutHold(false);},PAINTED_MS);t.lets.unref?.();}returned(h,row.text,true);comes(h,t,m.canvas);h.nativeLog?.release?.();
+}
+/* 2026-12-25 (Dark Blue, the first sentence after the title screen: 0.6 to 1.3 seconds of an empty box). The title or a load screen had put the
+   reader away for its picture, and only the text of a sentence brought it back, which comes once the sentence is typed out. The two layers that know
+   no engine leave out the dialogue page alone (KeptGlyphs.h, BodyPage.h replays), so characters typed on it are the page on the screen. A backlog can
+   look like a page being typed for a moment: once a page of this process is known, only one that begins at the same height counts */
+const NAMELESS=h=>['keptglyphs','gdi'].includes(h.profile?.engine);
+function comes(h,t,canvas){
+ if(t.came||!h.sceneAway||!NAMELESS(h)||!allowed(h)||!t.cells.some(c=>c.ch.trim()))return;
+ const [,top,,size]=t.cells[0].rect,b=h.engineBody.begins;
+ if(b&&b.height===canvas[1]&&Math.abs(b.top-top)>size)return;
+ t.came=true;h.emit({type:'dialogScene',visible:true,box:false,reason:'page typed'});
 }
 /* the first message these two layers leave out: it is on nobody's screen while the reader still stands aside for the line before, which the game drew
    (3days（三天）: two seconds without a sentence, until its text had come whole). Its characters are on the reader's page by now, and the page is all
@@ -89,7 +100,7 @@ function returned(h,text,typed=false){
  const s=state(h),left=s.left,t=text.trim();if(!left||!t)return;
  if(!left.startsWith(t)){if(!typed)s.left='';return;}/* the backlog may have been taken for a page being typed for a moment */
  if(t.length<4&&t!==left)return;
- s.left='';h.emit({type:'dialogScene',visible:true,box:false,reason:'page put back'});
+ s.left='';s.back={from:s.leftAt?.at,at:h.now?.()||0,same:s.leftAt?.top?.every((v,i)=>v===s.page?.[0]?.top?.[i])===true};h.emit({type:'dialogScene',visible:true,box:false,reason:'page put back'});
 }
 /* the characters typed so far of a message the reader was painting while the hide was on: the hide is off now, so the game draws that message
    itself (native/megulithook/BodyPage.h setHide says nothing of a message still typed). The reader's part of it would stand over the game's
@@ -218,6 +229,15 @@ function current(h,text){
  const m=s.message&&!(s.typing?.key>s.message.key)?s.message:s.typing,bare=t=>String(t||'').replace(/[\s\u3000]+/g,'');
  return m&&bare(m.cells.map(c=>c.ch).join(''))===bare(text)?m:null;
 }
+/* the text that has just come is the message those two layers have on the page, typed out or still being typed, and it comes for the first time: it
+   stands on the screen, however often it was read before (core/hook-native.cjs source: an earlier line waits 0.4 s in case it is the game's LOG) */
+function here(h,text){
+ const s=h.engineBody;if(!s||!NAMELESS(h)||!allowed(h))return false;
+ const open=s.typing&&!s.typing.gone&&!(s.message?.key>=s.typing.key),m=open?s.typing:s.message;if(!m)return false;
+ const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text),line=bare(m.cells.map(c=>c.ch).join('')),said=m.key+'|'+want;
+ if(!want||s.handed===said||line!==want&&!(open&&Math.min(line.length,want.length)>1&&(want.startsWith(line)||line.startsWith(want))))return false;
+ s.handed=said;return true;
+}
 /* the hook folds a text of one character repeated (「…………」) to that character before it is handed over: the message the engine has just put on
    the page says how many there were */
 function unfolded(h,text){
@@ -243,7 +263,9 @@ function unsaid(h){
  s.owed=setTimeout(()=>{
   if(h.engineBody!==s||s.last!==last||h.skipKey)return;
   const text=last.cells.map(c=>c.ch).join(''),want=letters(text),said=letters(h.state.hookSource);
-  if(last.from||!want||said&&(said.includes(want)||want.includes(said)))return;
+  /* what the skip burst handed over can be several lines run together, the standing one last (穢翼のユースティア（秽翼的尤斯蒂娅）: no translation) */
+  const joined=h.burstSequence!==undefined&&h.burstSequence===h.state.hookSequence&&said.length>want.length&&!letters((s.page||[]).map(p=>p.text).join('')).includes(said);
+  if(last.from||!want||said&&(said.includes(want)&&!joined||want.includes(said)))return;
   h.trace?.('the line on the page never came as text: '+JSON.stringify(text.slice(0,24)));
   h.deliverBody(whole(h,text));
  },UNSAID_MS);s.owed.unref?.();
@@ -267,7 +289,7 @@ function putBack(h,text){
 function clear(h){
  const s=h.engineBody;if(!s)return;
  if(s.game){const line=s.game.line;s.game=null;h.emit({type:'hookCharRects',engine:h.profile.engine,line,hidden:false,rects:[],text:'',gameDrawn:true});}
- const shown=s.shown;if(s.page?.length)s.left=s.page.map(p=>p.text).join('').trim();s.message=null;s.shown=null;s.page=null;if(s.begins)s.begins.over=true;if(s.typing)s.typing.gone=true;s.read=null;s.last=null;clearTimeout(s.owed);
+ const shown=s.shown;if(s.page?.length){s.left=s.page.map(p=>p.text).join('').trim();s.leftAt={at:h.now?.()||0,top:s.page[0].top};}s.message=null;s.shown=null;s.page=null;if(s.begins)s.begins.over=true;if(s.typing)s.typing.gone=true;s.read=null;s.last=null;clearTimeout(s.owed);
  if(shown)h.charRects(formatChars(shown));
 }
 /* the engine painted the page it had left out: the reader keeps to its translation, as for any line the game shows itself */
@@ -338,5 +360,9 @@ const windowTold=h=>h?.engineBodyWindow!==undefined&&h.engineBodyWindow===(h.gam
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
 /* the line on the page was put there after `input` (ms) */
+/* the page the engine cleared before this input stands again, where it stood, since the input: that is what changed the picture, no page over it.
+   2026-12-25 (cloud run: a right click hid text window and options, the next one showed them; the reader was put away for the line's own
+   return). The bridge looks at the button some 100 ms after the game had it. A backlog writes the line at a place of its own */
+const EARLY=250,backSince=(h,input)=>{const b=h?.engineBody?.back;return input>0&&standing(h)&&b?.same===true&&b.from<input-EARLY&&b.at>=input-EARLY;};
 const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=input;
-module.exports={windowTold,standingSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,piece,unfolded,turned,unsaid,reset};
+module.exports={windowTold,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,here,current,piece,unfolded,turned,unsaid,reset};

@@ -61,6 +61,12 @@ namespace LineReport
     }
     return kana && (sentence || letters >= 10 || Drawn(s));
   }
+  /* a silence, a cry, one quoted word (「……」, 「！？」, 「愛」): not enough to know the text of the lines by, a line where they are known to stand */
+  static bool Voiced(const std::wstring &s)
+  {
+    for (wchar_t c : s) if (wcschr(L"。！？!?…‥「『（", c) || Dash(c)) return true;
+    return false;
+  }
   static std::wstring Flat(std::wstring s)
   {
     s.erase(std::remove_if(s.begin(), s.end(), [](wchar_t c) { return c == L'\n' || c == L'\r' || c == L' ' || c == L'　'; }), s.end());

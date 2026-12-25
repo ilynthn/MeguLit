@@ -44,7 +44,8 @@ test('译文不超过游戏自己换行的宽度', { skip: !chromium && 'no play
 });
 
 /* 3days（三天） 2026-12-25：两行的句子下面没有地方，译文接在第二行右边，一直排到窗口右边，压在对话框外的时钟上 */
-test('接在最后一行右边的译文也不超过游戏自己换行的宽度', { skip: !chromium && 'no playwright-core', timeout: 60000 }, async () => {
+/* 2026-12-25 规则：行尾右边不再放译文。下面一整行都没有时放到台词上方，宽度照样不出对话框 */
+test('下面放不下一行时译文在台词上方，不接在行尾，也不超过游戏自己换行的宽度', { skip: !chromium && 'no playwright-core', timeout: 60000 }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -59,9 +60,9 @@ test('接在最后一行右边的译文也不超过游戏自己换行的宽度',
       document.querySelector('.sentence-text').innerHTML = [...text].map(c => `<span class="char-token">${c}</span>`).join('');
       document.querySelector('.megulit-cn-output').textContent = first.endsWith('、') ? '我没有告诉身边的任何人这件事情不过' : '我没有告诉身边的任何人这件事情不过众所周知我们从小一起长大'.repeat(2);
       b.textPlacePage({ awake: true, armed: true, engineRows: true, client: [1280, 720], lines: [{ id: 'g:1', text, rects: [...text].map((c, i) => [x + (i % cells) * size, 655 + Math.floor(i / cells) * 30, size, size]) }] });
-      return new Promise(done => setTimeout(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.megulit-cn-output')); const rects = [...r.getClientRects()], row = document.querySelector('.megulit-cn-row'); done({ tail: row.classList.contains('megulit-cn-tail'), right: Math.max(...rects.map(b => b.right)) }); }, 700));
+      return new Promise(done => setTimeout(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.megulit-cn-output')); const rects = [...r.getClientRects()], row = document.querySelector('.megulit-cn-row'); done({ tail: row.classList.contains('megulit-cn-tail'), bottom: row.getBoundingClientRect().bottom, right: Math.max(...rects.map(b => b.right)) }); }, 700));
     }, [SIZE, first.endsWith('、') ? X + 60 : X, first]);
-    assert.equal(got.tail, true, '在最后一行右边'); assert.ok(got.right <= edge + (first.endsWith('、') ? 60 : 0), '不出对话框 ' + got.right);
+    assert.equal(got.tail, false, '不接在行尾'); assert.ok(got.bottom <= 655, '在台词上方 ' + got.bottom); assert.ok(got.right <= edge + (first.endsWith('、') ? 60 : 0), '不出对话框 ' + got.right);
     }
   } finally { await browser.close(); }
 });
@@ -78,13 +79,15 @@ test('一句话中间停过一次、又接着打下一行：译文排在已经�
       document.querySelector('.sentence-text').innerHTML = [...'ん……？'].map(c => `<span class="char-token">${c}</span>`).join('');
       document.querySelector('.megulit-cn-output').textContent = '嗯……？';
     });
-    const top = async typed => {
+    /* 忙的机器上 400 毫秒内还没排完，量到的是排版前的位置：等它排到 `place` 说的地方（一直没到就是错），再看它停在那里 */
+    const top = async (typed, place) => {
       await page.evaluate(typed => window.__megulitChinese.textPlacePage({ awake: true, armed: true, engineRows: true, client: [1280, 720],
         lines: [{ id: 'r:1', text: 'ん……？' + typed, rects: [...'ん……？'].map((c, i) => [200 + i * 26, 500, 26, 26]).concat([...typed].map((c, i) => [200 + i * 26, 536, 26, 26])) }] }), typed);
+      await page.waitForFunction(([over, under]) => { const y = document.querySelector('.megulit-cn-output').getBoundingClientRect().top; return y >= over && y < under; }, place, { timeout: 15000 }).catch(() => {});
       await page.waitForTimeout(400);
       return page.evaluate(() => document.querySelector('.megulit-cn-output').getBoundingClientRect().top);
     };
-    assert.ok(await top('') < 540, '停着的时候在第一行下面');
-    const later = await top('ミミちゃん、ど'); assert.ok(later >= 562, '第二行打出来以后：' + later);
+    assert.ok(await top('', [0, 540]) < 540, '停着的时候在第一行下面');
+    const later = await top('ミミちゃん、ど', [562, 720]); assert.ok(later >= 562, '第二行打出来以后：' + later);
   } finally { await browser.close(); }
 });

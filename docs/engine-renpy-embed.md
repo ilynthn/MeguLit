@@ -72,6 +72,7 @@ MeguLit 不改游戏文件：`MeguLitRenpy32/64.dll`（`native/renpytext`）注�
 | 键 | 作用 |
 |---|---|
 | `source.engineLines` | 脚本报出的句子（文字、逐字框）就是台词，每句只交一次。报过一句以后，这个进程里 LunaHook 的 `PyUnicode_Format` 文本流不再当台词，存档名、变量拼接、界面文字不会混进来 |
+| `source.engineLinesFirst` | 脚本说自己已就位（`uncalibratedReady`）后，报出第一句之前文本流也不当台词：Ren'Py 在标题和读条时会先格式化后面的几十句，文本流把它们拼成一大段交出来。脚本说跟不上时立刻放行；连续三段短文本都没被报出来也放行，超过 300 字的不是一句台词，不放行 |
 | `hide.engineOnly` | 桥从不往文本流写回空白。`PyUnicode_Format` 的返回值就是剧本字符串，写成空白会把 `what` 弄坏（见下面 7.3.5 第一轮） |
 | `hide.preflight:false`、`drawsHidden`、`glyphTrial:false`、`engineAlone`、`awayWithoutLine`、`engineResync` | 直接用脚本的隐藏，不等试隐藏，也不挂字形钩子 |
 | `page.reportClear` | 控制文件多一行 `#clearline`，脚本改为每帧跟踪（下一段） |

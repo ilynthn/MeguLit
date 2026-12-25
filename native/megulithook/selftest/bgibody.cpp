@@ -153,6 +153,33 @@ int main(){
    host_connected=true;InterlockedExchange(&BgiBody::Hide,1);}
   {Chain a;a.Add(0x82a0,0,0);a.Type();a.Free();}ClearWindow(Window);Drew.clear();Switch(false);Check(Drew.empty(),"a page the engine emptied does not come back");InterlockedExchange(&BgiBody::Hide,1);
   {Chain a;a.Add(0x82a0,0,0);a.Type();a.Free();}WindowObject[0x194/4]=0x6000;Drew.clear();Switch(false);Check(Drew.empty(),"nor one whose window has another layer now");WindowObject[0x194/4]=0x5000;InterlockedExchange(&BgiBody::Hide,1);}
+ {// 穢翼のユースティア (2026-12-25): a save loaded at a choice, a skip that ends at one. The message is laid out, drawn and freed in one go, like a name
+  const DWORD bare=0x11223344;DWORD *layer=&WindowObject[0x194/4];const DWORD was[6]={layer[0],layer[1],layer[2],layer[3],layer[4],layer[5]};LayerBits.assign(400*120,bare);layer[0]=(DWORD)LayerBits.data();layer[1]=1600;layer[2]=400;layer[3]=120;layer[4]=0;layer[5]=4;
+  auto empty=[&]{ClearWindow(Window);std::fill(LayerBits.begin(),LayerBits.end(),bare);Seen=LayerBits;Logs.clear();};
+  auto paint=[](Chain &m){for(int i=0;i<m.count;i++){memset(Pixels[i],0,24*24*4);for(int y=4;y<20;y++)for(int x=4;x<20;x++)memset(Pixels[i]+(y*24+x)*4,255,4);}};
+  auto once=[&](long x,long y,int n,bool here=true){Chain m;for(int i=0;i<n;i++)m.Add(0x82a0+i*2,x+i*24,y);At(m.Add(0,0,0,0,0,false),0x40)=0x80000000;paint(m); // the click-wait mark's node
+   if(here)for(int i=0;i<n;i++)for(int j=4;j<20;j++)for(int k=4;k<20;k++)LayerBits[(y+j)*400+x+i*24+k]=0xffffffff;Seen=LayerBits;m.Free();};
+  auto inks=[&](const std::vector<DWORD> &v,long x,long y){return v[(y+8)*400+x+8]!=bare;};auto on=[]{InterlockedExchange(&BgiBody::Hide,1);Wait();};
+  empty();once(0,0,2);Check(Logs.empty()&&inks(Seen,0,0),"before any message was typed nobody knows where one begins: the line stays the game's");
+  for(int i=0;i<3;i++){empty();Chain m;m.Add(0x82a0,0,0);m.Type();m.Free();Check(Count("learned v=1 at=0,0,140,520,400,120,")==(i==1),i==1?"the second page that begins there: the place is told, to be kept":"and only then");}
+  empty();once(200,0,2);Check(Logs.empty()&&inks(Seen,200,0),"a name on the same layer, drawn in one go: it is no message");
+  once(0,0,2);Check(Count("body=")==1&&Count("pen=140,520,24;164,520,24 text=\xe3\x81\x82\xe3\x81\x84")==1&&!inks(Seen,0,0)&&!inks(Seen,24,0)&&inks(Seen,200,0),"the message is said with its places and is not on the screen, the name still is");
+  once(0,32,1);Check(Count("body=")==3&&Count("pen=140,552,24 ")==1&&!inks(Seen,0,32),"so is the next one of the same page");
+  Switch(false);Check(inks(Seen,0,0)&&inks(Seen,24,0)&&inks(Seen,0,32)&&Count("restored=")==1,"the hide off: the game's own page again");Logs.clear();on();Check(!inks(Seen,0,0)&&!inks(Seen,0,32)&&inks(Seen,200,0)&&Count("body=")==2,"and on: left out and said again");
+  Logs.clear();ClearWindow(Window);Check(Count("cleared=")==1,"the end of that page is said");
+  empty();once(0,0,1,false);Check(Logs.empty(),"a chain that begins at the same place and was drawn somewhere else is no message");
+  {Chain m;m.Add(0x82a0,0,0);m.Type();m.Free();}Logs.clear();once(0,0,1);Check(!Count("body="),"nor is one on a page that has its text already");
+  empty();once(0,0,1);LayerBits.assign(400*120,bare);
+  {InterlockedExchange(&BgiBody::Hide,0);empty();InterlockedExchange(&EngineBody::Waits,1);once(0,0,2);Check(Count("shown=")==1&&!Count("body=")&&inks(Seen,0,0),"with the skip key held the game draws it, and it is said as the game's");InterlockedExchange(&EngineBody::Waits,0);
+   Logs.clear();on();Check(Count("body=")==1&&Count("pen=140,520,24;164,520,24 ")==1&&!inks(Seen,0,0),"the key let go: the line that stands there (at a choice the skip ends) is left out and said, not only the next one");}
+  // the game is started again and that save is the first thing loaded: nothing was typed in this run
+  std::string kept;{for(int i=0;i<2;i++){BgiBody::Starts.clear();BgiBody::Knows=0;EngineLearned::Told().clear();for(int k=0;k<2;k++){empty();Chain m;m.Add(0x82a0,0,0);m.Type();m.Free();}for(auto &l:Logs)if(l.find("learned ")!=std::string::npos)kept=" "+l.substr(l.find("v=1"))+" ";}}
+  auto fresh=[&]{ClearWindow(Window);BgiBody::Starts.clear();BgiBody::Emptied.clear();BgiBody::Window=BgiBody::Vtable=BgiBody::Layer=0;BgiBody::OffX=BgiBody::OffY=0;BgiBody::Knows=0;empty();};
+  static std::string Text;Text=kept;BgiBody::Remembered=[]{return Text;};fresh();BgiBody::Ask();once(0,0,2);
+  Check(!kept.empty()&&Count("body=")==1&&Count("pen=140,520,24;164,520,24 ")==1&&!inks(Seen,0,0),"what was kept says where a message begins: the first line of the next start is left out and said");
+  Text=" v=1 at=0,0,140,520,400,120,1234 ";fresh();BgiBody::Ask();once(0,0,2);Check(!Count("body=")&&inks(Seen,0,0),"kept from another kind of window: the line stays the game's");
+  Text=" v=1 at=nonsense;;7 ";fresh();BgiBody::Ask();once(0,0,2);Check(!Count("body=")&&inks(Seen,0,0),"so it does with a record nobody can read");
+  BgiBody::Starts.clear();for(int i=0;i<2;i++){empty();Chain m;m.Add(0x82a0,0,0);m.Type();m.Free();}ClearWindow(Window);memcpy(layer,was,sizeof was);LayerBits.clear();Seen.clear();}
  {// the hide goes on again while the page stands there: the learning mode off and on, MeguLit started again
   LayerBits.assign(400*120,0x11223344);DWORD *layer=&WindowObject[0x194/4];const DWORD was[6]={layer[0],layer[1],layer[2],layer[3],layer[4],layer[5]};layer[0]=(DWORD)LayerBits.data();layer[1]=1600;layer[2]=400;layer[3]=120;layer[4]=0;layer[5]=4;
   auto clean=[]{for(DWORD p:Seen)if(p!=0x11223344)return false;return true;};auto on=[]{InterlockedExchange(&BgiBody::Hide,1);Wait();};
@@ -202,6 +229,10 @@ int main(){
   w[0xb8/4]=0;Logs.clear();tick();type();Check(!Count("window="),"once");
   Logs.clear();w[0xb8/4]=0x80;tick();Check(Logs.empty(),"half faded it is still there");w[0xb8/4]=0x100;tick();tick();Check(Logs.size()==1&&Logs[0]=="ToMe_DRAWRUN engine=bgi window=0","the Hide button: away is said once, the page is not over");
   Logs.clear();w[0xb8/4]=0;tick();Check(Logs.size()==1&&Logs[0]=="ToMe_DRAWRUN engine=bgi window=1","and back at once, without a new line");
+  // Alt+H is also a key of the engine's own (穢翼のユースティア opens its settings page with it): the line is said again while its window is away
+  tick();w[0xb8/4]=0x100;Switch(false);InterlockedExchange(&BgiBody::Hide,1);tick();Logs.clear();Switch(false);InterlockedExchange(&BgiBody::Hide,1);w[0xb8/4]=0;tick();w[0xb8/4]=0x100;tick();
+  Logs.clear();InterlockedExchange(&BgiBody::Hide,1);InterlockedExchange(&BgiBody::Repeat,1);InterlockedExchange(&BgiBody::Owed,1);Wait();Check(Logs.size()>=2&&Count("body=")>0&&Logs.back()=="ToMe_DRAWRUN engine=bgi window=0","a line said again while its window is away: that it is away is said after it");
+  w[0xb8/4]=0;tick();
   Logs.clear();InterlockedExchange(&BgiBody::BoxSaid,0);tick();Check(Count("window=1")==1,"a new bridge is told again");
   Logs.clear();w[1]=0;tick();Check(Count("window=0")==1,"switched off another way it is away too");w[0]=0;w[1]=1;tick();Check(Logs.size()==1,"an object that is no longer that window says nothing");
   w[0]=(DWORD)Kind;host_connected=false;tick();host_connected=true;Check(Count("window=")==1,"nobody listens: nothing is said");

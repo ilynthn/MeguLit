@@ -175,6 +175,7 @@ function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepa
   };
  }
  if(prepared.path==='unity')s.onPosition=m=>{if(hook.textPath===s)hook.emit(m);};
+ if(prepared.path==='web')s.onTyped=()=>require('./rpgm-source.cjs').typing(hook,s);
  s.onChars=line=>{if((prepared.path!=='rgss'&&prepared.path!=='web')||hook.textPath===s)hook.charRects(line);};s.onStatus=st=>hook.trace?.('text path '+prepared.path+': '+st);hook.attachTextPath?.(s);
  if(s.formActive){s.onFormState(true);for(const item of s.formItems.values())s.onForm(item);}
 }

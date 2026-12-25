@@ -52,6 +52,33 @@ test('看完回想回来：画面判断把阅读层收走以后，同一页又�
  B.receive(g.hook,record('body',2,text,40,490));assert.equal(back(),1);
  B.receive(g.hook,'ToMe_DRAWRUN engine=keptglyphs cleared=2');B.receive(g.hook,record('typing',3,'そう言って、男は煙草を口に運んだ。',61,490));assert.equal(back(),1);
 });
+/* Dark Blue 实机 2026-12-25：标题画面把阅读层收走，要等第一句的文字到了才放回来；字是边打边藏的，那 0.6–1.3 秒对话框是空的 */
+test('重开、重启后的第一句：第一个字一打出来阅读层就回来；像回想那样从别处写起的不算，有种子的引擎照旧',t=>{
+ const start=(engine='keptglyphs')=>{const g=running(t),h=g.hook;found(g);h.hidingWanted=true;if(engine!=='keptglyphs')h.profile={...h.profile,engine};
+  const {Immersion}=require('../core/immersion.cjs'),im=new Immersion(()=>{});im.configure({immersion:true});
+  const gal=Object.create(require('../core/gal-native.cjs').GalNative.prototype);Object.assign(gal,{hooks:h,state:{},send(){}});
+  const scene=m=>{gal.visualEvent(m);im.scene(m.visible,'scene '+m.reason);};
+  const emit=h.emit.bind(h);h.emit=m=>{if(m.type==='dialogScene')scene(m);emit(m);};
+  return {h,im,title:()=>scene({type:'dialogScene',visible:false,reason:'scene changed 91%'})};};
+ const say=(h,kind,m,text,y,engine='keptglyphs')=>B.receive(h,record(kind,m,text,40,y).replace('keptglyphs',engine));
+ const a=start();a.title();assert.equal(a.im.visible,false);say(a.h,'typing',1,'「私',490);assert.equal(a.im.visible,true,'重启后第一句');
+ say(a.h,'body',1,'「私も、最後に君に伝えておこう」',490);B.receive(a.h,'ToMe_DRAWRUN engine=keptglyphs cleared=1');
+ a.title();say(a.h,'typing',2,'【？？？】',13);assert.equal(a.im.visible,false,'回想的第一行不在对话框的位置');B.receive(a.h,'ToMe_DRAWRUN engine=keptglyphs cleared=2');
+ say(a.h,'typing',3,'「な',490);assert.equal(a.im.visible,true,'重开后第一句');
+ const s=start('nscripter');s.title();say(s.h,'typing',1,'「私',490,'nscripter');assert.equal(s.im.visible,false);
+});
+/* 读过的句子先等 0.4 秒，防的是游戏自己的回想；这一句的字正打在对话页上，就不是回想 */
+test('读过的句子又打出来：字已经在页上就马上交出去，没有画字证据的照旧等 0.4 秒',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});let now=1e6;
+ const start=()=>{const g=running(t),h=g.hook,read=[];found(g);h.hidingWanted=true;h.now=()=>now;const emit=h.emit.bind(h);h.emit=m=>{if(m.hookSource)read.push(m.hookSource);emit(m);};
+  const line=text=>h.source({text,sourceName:'EmbedTest',origin:'live'},''),tick=ms=>{now+=ms;t.mock.timers.tick(ms);};
+  for(const x of ['「私も、最後に君に伝えておこう」','その男は、そう口を開いた。','「なんですか？」']){line(x);tick(3000);}return {h,read,line,tick};};
+ const again='「私も、最後に君に伝えておこう」',type=(h,n)=>B.receive(h,record('typing',9,again.slice(0,n),40,490));
+ const none=start(),n=none.read.length;none.line(again);assert.equal(none.read.length,n,'没有证据：先等');none.tick(400);assert.equal(none.read.at(-1),again);
+ const on=start();type(on.h,5);on.line(again);assert.equal(on.read.at(-1),again,'字已经在页上');
+ const late=start();late.line(again);assert.equal(late.read.length,n);type(late.h,5);assert.equal(late.read.at(-1),again,'字随后打出来');late.tick(400);assert.equal(late.read.length,n+1,'只读一次');
+ on.tick(3000);const k=on.read.length;for(const x of ['「なんですか？」','その男は、そう口を開いた。',again])on.line(x);assert.equal(on.read.length,k,'回想连着重放几句，照旧不读');
+});
 test('字第一次用到时游戏停下来画字图，文本流在那里断成两截：两截都认成正在贴的那一整句，注音和译文不丢前半句',t=>{
  const g=running(t);found(g);g.hook.hidingWanted=true;const text='木々の隙間から見える空は青く澄んでいて、見上げていると眠気が忍び寄ってきた。',h=g.hook;
  B.receive(h,record('typing',5,text.slice(0,16),61,490));

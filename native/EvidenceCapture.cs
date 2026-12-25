@@ -45,9 +45,23 @@ internal static class EvidenceCapture {
   }
   log(status);
  }
+ // 2026-12-25 (two QLIE games stood still for good on the first start of a machine; every dump the same): PrintWindow makes the game's own
+ // thread paint at once, wherever it is. It was waiting for its drawing threads to end, looked at its messages meanwhile, painted, and the
+ // painting waited for those same threads. WGC takes the picture from DWM and asks the game for nothing, so it is read first; the game is
+ // made to paint only where WGC can never read (an old Windows, a hidden desktop, no helper), not because it had no picture this time.
+ // Windows 10 draws a yellow border round the window for every WGC session and has no way to leave it out: WGC is not used there either.
+ // And the game is made to paint only once it has given a line: until then it opens and closes its windows, threads and devices, its black
+ // screen is nothing to read, and this is where both games stopped.
+ static uint lineGame;
+ internal static void Line(IntPtr window){lineGame=CaptureSchedule.Owner(window);}
+ static bool GaveLine(IntPtr window){uint game=CaptureSchedule.Owner(window);return game!=0&&game==lineGame;}
+ [ThreadStatic]static bool OnlyPrint;
+ static bool WgcNever(string error){
+  return error=="helper missing"||error.StartsWith("win32=")||error.Contains("wgc-unsupported")||error.Contains("wgc-border")||error.Contains("hidden-desktop");
+ }
  static bool ReadAlternate(Backend backend,IntPtr window,Bitmap frame){
   var timer=Stopwatch.StartNew();
-  bool returned;string detail;
+  bool returned;string detail;OnlyPrint=false;
   if(backend==Backend.PrintWindow){
    int win32;bool? printed=GameCapture.PrintEvidence(window,frame,out win32);
    if(!printed.HasValue){
@@ -56,7 +70,7 @@ internal static class EvidenceCapture {
    }
    returned=printed.Value;detail="returned="+returned+" win32="+win32;
   }else{
-   string error=ReadWgc(window,frame);returned=error==null;detail=error??"returned=True";
+   string error=ReadWgc(window,frame);returned=error==null;OnlyPrint=!returned&&WgcNever(error);detail=error??"returned=True";
   }
   bool black=returned&&Black(frame),ok=returned&&!black;
   Report(backend,timer,ok,detail+" black="+black,window,frame);
@@ -80,13 +94,15 @@ internal static class EvidenceCapture {
   bool ok=(accepted||GameCapture.PlainBlt)&&!black;
   Report(Backend.BitBlt,timer,ok,"returned="+GameCapture.BltReturned+" win32="+GameCapture.BltError+" black="+black,window,frame);
   if(!black)return ok;
-  Backend selected=Backend.PrintWindow;
+  Backend selected=Backend.WGC;
   if(!ReadAlternate(selected,window,frame)){
-   selected=Backend.WGC;
+   if(!OnlyPrint)return false;
+   selected=Backend.PrintWindow;
+   if(!GaveLine(window)){Report(selected,Stopwatch.StartNew(),false,"skipped=no line yet",window,frame);return false;}
    if(!ReadAlternate(selected,window,frame))return false;
   }
   GameCapture.RememberEvidence(window,selected);
   return true;
  }
- static string ReadWgc(IntPtr window,Bitmap frame){return GameCapture.WgcInto(window,frame);}
+ static string ReadWgc(IntPtr window,Bitmap frame){return GameCapture.WgcInto(window,frame,true);}
 }

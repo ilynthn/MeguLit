@@ -11,7 +11,7 @@ enum : int { Most = 2000 };
 struct Hit {
   unsigned draw = 0, add = 0, sized = 0;                        // the frame's draw; one character added at the message's size, at another size
   unsigned count = 0, start = 0, x = 0, y = 0, rows = 0, color = 0, size = 0, kind = 0, fade = 0; // the table, a column each
-  unsigned ox[3] = {}, oy[3] = {}, close = 0, pitch = 0, letter = 0, lower = 0, area = 0;
+  unsigned ox[3] = {}, oy[3] = {}, close = 0, pitch = 0, letter = 0, lower = 0, area = 0, message = 0;
 };
 inline Hit Find(const CodePattern::Image &m) {
   using CodePattern::Find; Hit h, none; CodePattern::Fields f;
@@ -24,6 +24,8 @@ inline Hit Find(const CodePattern::Image &m) {
       "8B 15 {oy0} 03 15 {oy1} 03 15 {oy2} 8B 4D E0 03 14 8D {y}",
       "83 C1 0C 89 0D {wide} A1 {letter} 83 C0 16 A3 {high}", "83 C1 06 2B 0D {lower} 89 4D B4",
       "56 57 8D 7D F0 BE {area} B9 04 00 00 00 F3 A5 5F 5E 56 57 8D 7D E0 BE ?? ?? ?? ?? B9 04 00 00 00 F3 A5"}) if (!Find(m, s, &f, nullptr)) return none;
+  // the text the engine keeps of the page, to put it back after a load (MedBody.h Kept); a build without it only leaves such a page to the game
+  if (Find(m, "A1 {message} 8B 10 FF 52 14 85 C0 75 ?? 33 C9 89 0D", &f, nullptr)) h.message = f.get("message");
   struct { const char *name; unsigned *to; } all[] = {{"count", &h.count}, {"start", &h.start}, {"x", &h.x}, {"y", &h.y}, {"rows", &h.rows}, {"color", &h.color}, {"size", &h.size}, {"kind", &h.kind}, {"fade", &h.fade},
     {"ox0", h.ox}, {"ox1", h.ox + 1}, {"ox2", h.ox + 2}, {"oy0", h.oy}, {"oy1", h.oy + 1}, {"oy2", h.oy + 2}, {"close", &h.close}, {"pitch", &h.pitch}, {"letter", &h.letter}, {"lower", &h.lower}, {"area", &h.area}};
   for (auto &a : all) { *a.to = f.get(a.name); if (!m.has(*a.to, 4)) { /* data without contents ends the image early */ if (*a.to < m.va) return none; } }

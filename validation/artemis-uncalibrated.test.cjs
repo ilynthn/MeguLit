@@ -140,6 +140,8 @@ test('a line the engine laid out is the line, in the rows and places it has on t
  g.h.sourcePage({sourceName:'Artemis2',sourceCode:'HS8@0:game.exe',origin:'live',text:'散歩に行こう。'},'game');
  receive(g.h,laid(2,['え？']));await new Promise(r=>setTimeout(r,800));
  assert.deepEqual(lines().map(s=>s.replace(/\n/g,'')),['「今日は晴れだから、散歩に行こう。」','え？']);
+ receive(g.h,laid(3,['「……」']));await new Promise(r=>setTimeout(r,800));
+ assert.equal(lines().at(-1),'「……」');assert.equal(rects().rects.length,4,'a silence has its place too');
 });
 
 /* 2026-12-24 (live): the reader drew the line in the window the game's scripts describe, at its own size and out of the game's box, and
