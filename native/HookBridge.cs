@@ -520,8 +520,10 @@ static volatile bool ProfileEmulatorGuestWrite;
   try{return Convert.ToString(m["code"])==c.code&&Convert.ToString(m["name"])==c.name&&Convert.ToString(m["ctx"])==(c.tp.ctx&0xffff).ToString("x")&&Convert.ToString(m["ctx2"])==(c.tp.ctx2&0xffff).ToString("x");}catch{return false;}}
  static void LoadReadMemory(){try{string f=ReadMemoryPath();if(f==""||!File.Exists(f))return;ReadMemory=Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(f));Diagnostic("read stream memory loaded "+Convert.ToString(ReadMemory["name"])+" "+Convert.ToString(ReadMemory["code"]));}catch{ReadMemory=null;}}
  static Dictionary<string,object> ReadRecord(Candidate c){return new Dictionary<string,object>{{"code",c.code},{"name",c.name},{"ctx",(c.tp.ctx&0xffff).ToString("x")},{"ctx2",(c.tp.ctx2&0xffff).ToString("x")}};}
+ /* a stream whose glyphs a hide layer blanks is marked embed once that is confirmed, and still writes nothing back */
+ static bool ReadsOnly(Candidate c){return !c.embed||c.hideOnly||c.gdiProbe;}
  /* Called under Gate. */
- static void RememberRead(){Candidate c;if(SelectedReadableRun<3||ReadSaved==Selected||Selected==""||!Candidates.TryGetValue(Selected,out c)||c.embed||c.code==null)return;ReadSaved=Selected;var record=ReadRecord(c);
+ static void RememberRead(){Candidate c;if(SelectedReadableRun<3||ReadSaved==Selected||Selected==""||!Candidates.TryGetValue(Selected,out c)||!ReadsOnly(c)||c.code==null)return;ReadSaved=Selected;var record=ReadRecord(c);
   ThreadPool.QueueUserWorkItem(_=>{try{string f=ReadMemoryPath();if(f=="")return;File.WriteAllText(f,Json.Serialize(record));Diagnostic("read stream remembered "+Convert.ToString(record["name"])+" "+Convert.ToString(record["code"]));}catch{}});}
  /* The same line on a first start: a groan or a gasp has kana and pauses (two marks or more together) and is too short for the
     count of four. No other sign may be in it. */
@@ -533,6 +535,7 @@ static volatile bool ProfileEmulatorGuestWrite;
   ProfileFirstSentence=false;if(FirstDialoguePiece(reads,"　ゥ‥‥ア‥‥‥"))return false;
   ReadMemory=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(ReadRecord(reads)));reads.tp.ctx=0x7ff51234;reads.tp.addr=0x5e0fb4;
   if(!FirstDialoguePiece(reads,"‥‥‥‥")||!FirstDialoguePiece(reads,"「あ」")||FirstDialoguePiece(reads,"ロード")||FirstDialoguePiece(other,"‥‥‥‥"))return false;
+  if(!ReadsOnly(reads)||!ReadsOnly(new Candidate{embed=true,hideOnly=true})||ReadsOnly(new Candidate{embed=true}))return false;
   Selected="x";return !FirstDialoguePiece(reads,"‥‥‥‥");}finally{ProfileFirstSentence=was;Selected=selected;ReadMemory=memory;}}
  static DateTime LastSourceAt=DateTime.MinValue;
  /* 2026-12-06 (#1872 WHITE ALBUM2, first run on a PC, hook-diagnostics 21:06:21.19 "auto-select Leaf" + "source id=45151f chars=11", .21
