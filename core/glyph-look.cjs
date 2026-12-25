@@ -23,7 +23,7 @@ const Profiles = require('./profiles/index.cjs');
 const {toClient} = require('./text-paths.cjs');
 /* START_MS: how long a line may wait for the comparison before it is left to the game; BACK_MS: a line that left and no other came: the reader's
    letters are not kept away for longer; OLD_MS: a picture from before the first line, taken in case one stood there */
-const OLD_MS = 15000, START_MS = 350, BACK_MS = 700, STANDS_MS = 900, REHIDE_MS = 260, ANSWER_MS = 6000, LINES = 6, MORE = 3, LETTERS = 5, ROW = 12;
+const OLD_MS = 15000, START_MS = 700, BACK_MS = 700, STANDS_MS = 900, REHIDE_MS = 260, ANSWER_MS = 6000, LINES = 6, MORE = 3, LETTERS = 5, ROW = 12;
 /* a colour the line's record names and the one on the picture are the same one up to here (rgb, summed): letters are smoothed. A game that
    lays a run of colours or a shade over the named one is farther off, and its lines take what the picture shows */
 const SAME = 30, APART = 120;
@@ -145,16 +145,23 @@ const sameLine = (a, b) => { a = flat(a); b = flat(b); return !!a && !!b && (a.i
 const lets = (h, s) => !s.never && Profiles.loadEngine(h.profile?.engine)?.letsThrough !== false;
 /* a line begins, before the reader has any of it. Whose it is, is settled here and stays so until it leaves */
 function comes(h, rec) {
-  if (!wanted(h) || !h.lookRead || rec.hidden !== true || !rec.text || !rec.rects?.length || rec.old === true || rec.look && !NAMED.test(rec.look)) return;
-  const s = state(h), id = rec.engine + '|' + rec.line, same = s.on === id || !!s.last && s.on !== '' && (h.lookThrough === true || s.busy?.phase === 'start' ? sameLine(s.last.text, rec.text) : s.ours === true && flat(s.last.text) === flat(rec.text));
+  if (!wanted(h) || !h.lookRead) return;
+  /* the player went on while the two pictures were compared: the line they were taken for is no longer there to be painted */
+  if (!rec.text) { const s = h.glyphLook; if (s?.busy?.phase === 'start' && s.on === rec.engine + '|' + rec.line) s.busy.gone = true; return; }
+  if (rec.hidden !== true || !rec.rects?.length || rec.old === true || rec.look && !NAMED.test(rec.look)) return;
+  const s = state(h), id = rec.engine + '|' + rec.line;
+  /* what the engine said about the line that just left, told again now that the game's text is left out, or taken from the queue: no line begins with
+     it (2026-12-25, recordings of S51, S53 and S54: the old line was painted over the one the game had written meanwhile, and stayed there) */
+  if (s.left?.id === id && !s.busy && h.now() - s.left.at < (h.lookBackMs ?? BACK_MS) && sameLine(s.left.text, rec.text)) return;
+  const same = s.on === id || !!s.last && s.on !== '' && (h.lookThrough === true || s.busy?.phase === 'start' ? sameLine(s.last.text, rec.text) : s.ours === true && flat(s.last.text) === flat(rec.text));
   clearTimeout(s.shown);
   if (same) { s.on = id; s.last = rec; if (s.busy?.rec) s.busy.rec = rec; return; }
   /* the game has drawn the next line already: the engine says it once more when it is left out */
   if (h.lookThrough === true && s.busy && s.busy.phase !== 'end') { leave(h, s); return; }
   clearTimeout(s.timer); clearTimeout(s.back); s.on = id; s.last = rec; s.ours = false;
-  if (s.busy) drop(h, s);
+  if (s.busy) { const {phase, kept} = s.busy; drop(h, s); if (phase === 'start' && kept.rec) s.kept = kept; /* skipped: the same picture will do for this one */ }
   if (s.kept && !s.kept.rec && !s.kept.text && h.now() - s.kept.at > OLD_MS) s.kept = null;
-  const wants = (s.again || unknown(s)) && (s.lines < LINES || !!s.kept) && (!!s.kept || lets(h, s));
+  const wants = (s.again || unknown(s) || !!s.kept?.rec) && (s.lines < LINES || !!s.kept) && (!!s.kept || lets(h, s));
   if (!wants) { s.ours = true; aside(h, false); return; }
   if (!h.layoutClient?.() || !free(h)) { waits(h, s, h.layoutClient?.() ? held(h) : 'no window size'); s.ours = true; aside(h, false); return; }
   aside(h, true); if (s.kept) compare(h, s); else open(h, s);
@@ -223,9 +230,10 @@ function open(h, s) {
 }
 /* what the comparison left open decides whose this line is */
 function settle(h, s) {
+  if (s.busy?.gone) { clearTimeout(s.busy.timer); const {kept} = s.busy; s.busy = null; s.on = ''; s.ours = false; aside(h, false); if (!unknown(s)) over(h, s); else if (kept.rec) s.kept = kept; return; }
   const due = unknown(s) || !s.looks[EARLIER] && !!earlierOf(h);
   if (due && s.lines < LINES && lets(h, s) && free(h)) { open(h, s); return; }
-  clearTimeout(s.busy?.timer); s.busy = null; s.ours = true; if (colours(s).length) h.lookLearned?.(s.last); aside(h, false); over(h, s);
+  clearTimeout(s.busy?.timer); s.busy = null; s.ours = true; if (colours(s).length) h.lookLearned?.(s.last); aside(h, false); over(h, s); seen(h, s.last);
 }
 /* nothing more is looked at: the bridge lets its pictures go */
 function over(h, s) { s.kept = null; h.lookRead?.({id: String(s.serial || 0), phase: 'end', cells: '', told: -1}); }
@@ -236,7 +244,7 @@ function answer(h, m) {
   const {busy} = s; if (!busy || m.id !== busy.id) return;
   if (m.phase === 'left') { if (busy.phase === 'with' || busy.phase === 'stands') leave(h, s); return; }
   if (m.phase !== busy.phase) return;
-  if (m.phase === 'ground') { if (m.ok && total(m.look?.ground) >= BLACK) more(s); drop(h, s); return; }
+  if (m.phase === 'ground') { if (m.ok && total(m.look?.ground) >= BLACK) more(s); drop(h, s); over(h, s); return; }
   if (m.phase === 'with') {
     if (!m.ok) { h.trace?.('look: nothing (' + (m.reason || 'no picture') + ')'); if (m.reason === 'no text' || m.reason === 'no picture') s.never = true; back(h, s); return; }
     clearTimeout(busy.timer); busy.phase = 'stands'; return;
@@ -273,6 +281,7 @@ function back(h, s) {
 /* the line the game had leaves the screen: the next one is hidden from its beginning, and nobody has painted it yet */
 function leave(h, s) {
   const {busy} = s; clearTimeout(busy.timer); h.trace?.('look: the game\'s line left' + (busy.phase === 'stands' ? '' : ' too soon')); if (busy.phase === 'stands') s.kept = {rec: s.last, text: h.lastSource, past: busy.past}; h.lookRead?.({id: busy.id, phase: 'hold', cells: '', told: -1});
+  if (s.on && s.last) s.left = {id: s.on, text: s.last.text, at: h.now()};
   s.on = ''; through(h, s, false); release(h, s);
   clearTimeout(s.back); s.back = setTimeout(() => { if (h.glyphLook === s && !s.busy && !s.on) aside(h, false); }, h.lookBackMs ?? BACK_MS); s.back.unref?.();
 }

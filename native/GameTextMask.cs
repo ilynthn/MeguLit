@@ -816,7 +816,7 @@ public sealed class GameTextMask : IDisposable {
                     // off the screen: the reader's readings stand round the rows and its translation can lie on the second one
                     int all=cells.Count;if(LookScreen)cells=GlyphLook.FirstRow(cells);
                     var line=LookLine;if(line==null||LookSize!=size)reason="no line kept";
-                    else while(!ok&&epoch==LookEpoch&&clock.ElapsedMilliseconds<300){
+                    else while(!ok&&epoch==LookEpoch&&clock.ElapsedMilliseconds<(reason=="no picture"?500:300)){ // the first picture of a window can take its time
                         var px=take(true);if(px==null){System.Threading.Thread.Sleep(20);continue;}
                         if(read==null&&earlier.Count>0&&GlyphLook.Same(px,line,width,height,earlier,LookScreen)){var old=GlyphLook.Read(px,line,width,height,earlier,-1,LookScreen);if(old!=null)read=old.Fill;}
                         if(!GlyphLook.Same(px,line,width,height,cells,LookScreen)){reason="another scene";if(LookFound)break;System.Threading.Thread.Sleep(30);continue;} // a picture from before the first line: nobody said a line was on it

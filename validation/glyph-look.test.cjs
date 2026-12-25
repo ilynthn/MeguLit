@@ -220,6 +220,20 @@ test('翻得很快，画面还没站稳就到下一句：立刻藏回去；后�
  const g=rig(t);say(g,1,LINE);g.hook.emitSource(NEXT,'live');assert.deepEqual(g.text,['ours aside','game','hidden']);assert.equal(g.hook.lookThrough,false);
  await later(90);assert.equal(g.text.at(-1),'ours');
 });
+/* 云端录屏 S51 S53 S54：玩家往下点，游戏先清掉第一句、写好第二句，桥才说「走了」；收着的回报再交出来时，走掉的那一句被当成新的一句，
+   量完画在游戏自己的第二句上，一直叠着 */
+const row=(g,line,text,hidden=true)=>g.hook.charRects(formatChars({engine:'softpal',line,hidden,sw:1280,sh:720,viewport:[0,0,0,0],rects:[...text].map((_,i)=>[200+i*26,534,26,26]),text}));
+test('走掉的那一句晚到的回报不算新的一句：不拿来比，也不画回屏幕上；下一句藏好的才是我们的',async t=>{
+ const g=rig(t),told=()=>g.sent.filter(m=>m.type==='textPlace'&&m.text===LINE&&m.look).length;row(g,1,LINE);stands(g);
+ row(g,1,LINE);assert.equal(g.asked.at(-1).phase,'hold','the line that left is not the next one');row(g,1,'',false);row(g,2,NEXT,false);await later(80);
+ assert.equal(g.asked.at(-1).phase,'hold');assert.equal(told(),0);
+ row(g,3,'もう一度だけ眠ろうとした');compared(g,MEASURED);assert.equal(g.first.at(-1).text,'もう一度だけ眠ろうとした');assert.match(g.first.at(-1).look,/^o:0\.038/);assert.equal(told(),0,'and is not painted again');
+});
+test('比画面的时候玩家已经翻过去：不把走掉的一句画回来，同一张留着给下一句用，不再放原文',async t=>{
+ const g=rig(t),of=text=>g.sent.filter(m=>m.type==='textPlace'&&m.text===text).length;row(g,1,LINE);stands(g);row(g,2,NEXT);assert.equal(g.asked.at(-1).phase,'start');row(g,2,'',false);const n=of(NEXT);
+ compared(g,MEASURED);assert.equal(of(NEXT),n,'a line that is gone is not painted');row(g,3,'もう一度だけ眠ろうとした');assert.match(g.line().look,/^o:0\.038/);assert.equal(g.asked.filter(m=>m.phase==='with').length,1);
+ const fast=rig(t);row(fast,1,LINE);stands(fast);row(fast,2,NEXT);row(fast,3,'もう一度だけ眠ろうとした');assert.equal(fast.asked.at(-1).phase,'start');compared(fast,MEASURED);assert.equal(fast.asked.filter(m=>m.phase==='with').length,1);assert.match(fast.first.at(-1).look,/^o:0\.038/);
+});
 test('游戏放开后不重画自己的字：换回我们的，这一次运行不再放；引擎文件写明放不出来的一次都不放',async t=>{
  const g=rig(t);say(g,1,LINE);g.hook.lookAnswer({id:g.asked[0].id,phase:'with',ok:false,reason:'no text'});assert.deepEqual(g.text,['ours aside','game','hidden','ours']);await later(30);
  for(let n=2;n<=5;n++){say(g,n,LINE+'あいうえお'.slice(0,n));await later(30);}assert.equal(g.asked.filter(m=>m.phase==='with').length,1);assert.equal(g.text.length,4);assert.equal(g.line().look,undefined);
