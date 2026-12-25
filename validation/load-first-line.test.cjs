@@ -56,3 +56,27 @@ test('Malie：台词还在页上时，回想把几句旧话并成一段送来，
  g.hook.source({text:PAGE.join(''),origin:'live'},'MeguLitBody');await wait(100);
  assert.deepEqual(said(g).slice(n),[]);assert.ok(g.events.some(m=>m.hookNativeLog===true));
 });
+
+/* the characters come one by one, and the text with the second of them: long before the engine says the whole message */
+const NSCR=Profiles.profileFor({engine:'nscripter',exe:'nscr.exe'});
+const SNOW='窓の外では、白い雪が静かに降り始めている。',WHERE='どちらへ行こうか。';
+async function typed(g,id,text,{x=21,y=16,clear=true}={}){
+ if(clear)B.receive(g.hook,`ToMe_DRAWRUN engine=nscripter cleared=${id-1}`);
+ const one=(kind,at,s)=>B.receive(g.hook,`ToMe_DRAWRUN engine=nscripter ${kind}=${id} at=${at} canvas=640,461 size=26 color=ffffffff pen=${[...s].map((_,i)=>`${x+(at+i)*26},${y},26`).join(';')} text=${s}`),chars=[...text];
+ chars.slice(0,2).forEach((c,i)=>one('typing',i,c));
+ g.hook.source({text,origin:'live'},'NScripter');
+ chars.slice(2).forEach((c,i)=>one('typing',i+2,c));
+ for(let i=0;i<chars.length;i+=10)one('body',i,chars.slice(i,i+10).join(''));
+ await wait(700);
+}
+for(const [name,rest] of [['过一会儿再读档',2500],['马上读档',0]])test('NScripter：'+name+'，读档画面还盖着时逐字打出来的那句，当场给阅读层',async t=>{
+ const g=game(t,NSCR,[640,461]);await typed(g,49,SNOW);await typed(g,50,WHERE);await wait(rest);
+ g.hook.pageOver=true;const n=said(g).length;await typed(g,51,SNOW);
+ assert.deepEqual(said(g).slice(n),[SNOW]);assert.equal(g.page().lines.at(-1).text,SNOW);
+});
+test('NScripter：台词还在页上、或者旧句写在别处，盖着的那一页写的照样不读',async t=>{
+ const g=game(t,NSCR,[640,461]);await typed(g,49,SNOW);await typed(g,50,WHERE);await wait(2000);
+ g.hook.pageOver=true;const n=said(g).length;
+ g.hook.source({text:SNOW,origin:'live'},'NScripter');await wait(600);
+ await typed(g,51,SNOW,{y:200});assert.deepEqual(said(g).slice(n),[]);
+});

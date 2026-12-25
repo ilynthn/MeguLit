@@ -169,7 +169,7 @@ class HookNative{
  get pauseShowsLine(){return this.profile?.hide?.pauseShowsLine===true;}
  /* the engine's own drawing puts this text into the message box in the place of the line before it: the placement host knows, and YU-RIS before its
     characters are placed. Only asked in a game nobody calibrated (page.coveredByPage) */
- turnedBox(text){return this.profile?.page?.coveredByPage===true&&(this.pageTurnedTo?.(text)===true||!!this.yurisBody&&require('./yuris-draw.cjs').turnedTo(this,text));}
+ turnedBox(text){return this.profile?.page?.coveredByPage===true&&(this.pageTurnedTo?.(text)===true||require('./engine-body.cjs').turnedTo(this,text)||!!this.yurisBody&&require('./yuris-draw.cjs').turnedTo(this,text));}
  sact2Hidden(text){const p=this.sact2Paint;return this.enabled===true&&!this.skipKey&&p?.serial===this.serial&&p.line===HookNative.flat(text);}
  set preflight(v){this._preflight=v===true;}
  /* E410: where a flow line sits on the page, from the game's own scripts (null when unknown). */

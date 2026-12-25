@@ -250,6 +250,14 @@ function here(h,text){
  if(!want||s.handed===said||line!==want&&!(open&&Math.min(line.length,want.length)>1&&(want.startsWith(line)||line.startsWith(want))))return false;
  s.handed=said;return true;
 }
+/* 2026-12-25 (NScripter, cloud run: a save loaded, and its line stood there empty): the engine cleared its page and is typing this text where that page
+   began. The text comes with the first characters, long before the message is whole (OverlayPlacement.turnedTo). The two layers that know no engine
+   see a backlog typed too: they have here() */
+function turnedTo(h,text){
+ const s=h.engineBody,t=s?.typing,top=s?.leftAt?.top;if(!top||!t?.cells.length||t.gone||s.message?.key>=t.key||NAMELESS(h)||!allowed(h))return false;
+ const bare=v=>String(v||'').replace(/[\s\u3000]+/g,''),line=bare(t.cells.map(c=>c.ch).join('')),at=t.cells[0].rect;
+ return !!line&&bare(text).startsWith(line)&&at[3]===top[3]&&Math.abs(at[0]-top[0])<=2&&Math.abs(at[1]-top[1])<=2;
+}
 /* the hook folds a text of one character repeated (「…………」) to that character before it is handed over: the message the engine has just put on
    the page says how many there were */
 function unfolded(h,text){
@@ -379,4 +387,4 @@ const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
    return). The bridge looks at the button some 100 ms after the game had it. A backlog writes the line at a place of its own */
 const EARLY=250,backSince=(h,input)=>{const b=h?.engineBody?.back;return input>0&&standing(h)&&b?.same===true&&b.from<input-EARLY&&b.at>=input-EARLY;};
 const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=input;
-module.exports={onRow,windowTold,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,here,current,piece,unfolded,turned,unsaid,reset};
+module.exports={onRow,windowTold,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,reset};
