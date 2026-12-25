@@ -38,7 +38,7 @@ int main() {
   { Game g(two, true, known); g.x = 200; g.y = 300; g.play(L"別の場所の台詞です。", 10, 80); ok(g.seen > 0, "the text begins elsewhere: nothing is left out on the word of the last start"); g.play(L"学び直した後。", 7, 120); ok(g.seen == 0 && g.placed("rects=200,300"), "it is learned again, at the right place"); }
   { Game g(two, true, known); g.w = 1920; g.high = 1080; g.play(L"窓の大きさが違う。", 9, 80); ok(g.seen > 0, "a window of another size: not taken over"); g.play(L"学び直した後。", 7, 120); ok(g.seen == 0, "learned again"); }
   { Game g(two, true, known); g.h = 24; g.play(L"字の大きさが違う。", 9, 80); ok(g.seen > 0, "another font size: not taken over"); g.play(L"学び直した後。", 7, 120); ok(g.seen == 0, "learned again"); }
-  { Game g(two, true, known); g.play(L"数が合わない。", 12, 80, 200); ok(g.last == 12 && g.known() == "none", "as many glyphs as the line has characters are not there: it is dropped, the game's text is back in the frame"); g.play(L"学び直した後。", 7, 120); g.play(L"もう隠れる。", 6, 160); ok(g.seen == 0 && g.known().find("v=1 ") == 0, "learned again, and kept again"); }
+  { Game g(two, true, known); g.play(L"数が合わない。", 5, 80, 200); ok(g.last == 5 && g.known() == "none", "as many glyphs as the line has characters are not there: it is dropped, the game's text is back in the frame"); g.play(L"学び直した後。", 7, 120); g.play(L"もう隠れる。", 6, 160); ok(g.seen == 0 && g.known().find("v=1 ") == 0, "learned again, and kept again"); }
   { for (const char *t : { "v=1", "v=1 rt=1280,720,1", "v=1 rt=0,0,1 bb=1280,720 area=0,1,2,3 gh=32.0 from=1,1,1,1 tex=1x1", "v=1 rt=1280,720,1 bb=1280,720 area=0,518,1280,128 gh=32.0 from=340,340,550,550 tex=x" }) { Game g(two, true, t); ok(!g.G.kept, "a text that says too little is nothing"); } }
   std::printf("%d failure(s)\n", fail); return fail;
 }

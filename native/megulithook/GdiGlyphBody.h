@@ -53,7 +53,7 @@ struct Mark { int word = -1; unsigned value = 0; }; static Mark Sign; // tells t
 struct Writer { uintptr_t sp, object; }; static std::vector<Writer> Others_; static std::vector<std::vector<unsigned>> Aliens; // the ones that wrote such a text
 static std::vector<unsigned> HeadWords; static size_t Written = 0; static unsigned long WroteAt = 0; // of the writer the dialogue has now
 static bool Narrow = false;             // the row's number is looked for among all that is there (a place taken over from an earlier start)
-struct Kept_ { bool on = false; uintptr_t back = 0; double cell = 0, rise = 0; Pen pen; std::vector<int> bases; GlyphPen::Place where; bool flat = false; Begins start; Mark sign; std::vector<int> small; std::vector<GlyphPen::Pair> pairs; int w = 0, h = 0; };
+struct Kept_ { bool on = false; uintptr_t back = 0; double cell = 0, rise = 0; Pen pen; std::vector<int> bases; GlyphPen::Place where; bool flat = false; Begins start; Mark sign; std::vector<int> rubyBases; std::vector<GlyphPen::Pair> pairs; int w = 0, h = 0; };
 static Kept_ Kept; static bool Looked = false, Drop = false, Changed = false; static int Elsewhere = 0, Strange = 0; static Point KeptLast{0, 0}; static bool KeptAny = false;
 static unsigned long OtherAt = 0, BurstAt = 0; static int Others = 0;
 template <class F> static int Alone(F f) { AcquireSRWLockExclusive(&Lock); int r = 0; __try { r = f(); } __except (EXCEPTION_EXECUTE_HANDLER) {} ReleaseSRWLockExclusive(&Lock); return r; }
@@ -237,7 +237,7 @@ static bool Comes(const std::string &t, Kept_ *k) {
   k->where.found = true; k->where.dx = dx; k->where.dy = dy; k->where.rgb = rgb & 0xffffff;
   const std::string sign = Word(t, "sign"), ruby = Word(t, "ruby"); GlyphPen::Slot a;
   if (!sign.empty()) { const size_t at = sign.find(','); if (at == std::string::npos || !SlotOf(sign.substr(0, at), &k->bases, &a)) return false; k->sign = {a.word, (unsigned)std::strtoul(sign.c_str() + at + 1, nullptr, 10)}; }
-  if (!ruby.empty()) { const size_t i = ruby.find(','), j = ruby.find(',', i + 1); GlyphPen::Pair q; if (i != std::string::npos && j != std::string::npos && SlotOf(ruby.substr(0, i), &k->small, &q.x) && SlotOf(ruby.substr(i + 1, j - i - 1), &k->small, &q.y)) { q.down = std::atoi(ruby.c_str() + j + 1); k->pairs.push_back(q); } }
+  if (!ruby.empty()) { const size_t i = ruby.find(','), j = ruby.find(',', i + 1); GlyphPen::Pair q; if (i != std::string::npos && j != std::string::npos && SlotOf(ruby.substr(0, i), &k->rubyBases, &q.x) && SlotOf(ruby.substr(i + 1, j - i - 1), &k->rubyBases, &q.y)) { q.down = std::atoi(ruby.c_str() + j + 1); k->pairs.push_back(q); } }
   return k->on = true;
 }
 // before a place was found in this start: is this the page the kept one is of. What the game does otherwise is counted, and the kept is dropped
@@ -256,7 +256,7 @@ static bool Known(const Call &c) {
   Lanes.clear(); Lanes.push_back(Lane{c.stack[0], (uintptr_t)c.stack, c.cell, c.rise, c.tall}); Lane &l = Lanes.back(); l.bases = Kept.bases; l.pens = {Kept.pen}; l.last = c.now;
   Row = GlyphPen::Rows(); Flat = Narrow = Kept.flat;
   if (Flat) { for (int b : Bases(c.stack)) if (l.bases.size() < GlyphPen::Bases && std::find(l.bases.begin(), l.bases.end(), b) == l.bases.end()) l.bases.push_back(b); Row.learn({Picture(c, l.bases)}); }
-  First = Seen_(); Where = Kept.where; Width = w; Height = h; Start = Kept.start; Start.n = 0; Start.kept = true; Sign = Kept.sign; SmallBases = Kept.small; Pairs = Kept.pairs; Confirmed = Pairs.empty() ? 0 : 2;
+  First = Seen_(); Where = Kept.where; Width = w; Height = h; Start = Kept.start; Start.n = 0; Start.kept = true; Sign = Kept.sign; SmallBases = Kept.rubyBases; Pairs = Kept.pairs; Confirmed = Pairs.empty() ? 0 : 2;
   if (Kept.pen.x.word >= GlyphPen::StackWords) { ObjectWord = Kept.bases[(Kept.pen.x.word - GlyphPen::StackWords) / GlyphPen::BaseWords]; Object = c.stack[ObjectWord]; }
   Mine = 0; Placed = true; Any = Kept.on = false; Said.clear(); InterlockedExchange(&FoundOne, 1);
   Msg::Log("ToMe_DRAWRUN engine=gdi body on: as in the start before, moved %d,%d", Where.dx, Where.dy); return true;
