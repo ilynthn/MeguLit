@@ -328,8 +328,11 @@ public sealed class EmbedSourceBatch{
  // One copy of a line however it was drawn: ruby markup to its word, colour codes and line breaks dropped.
  static string Plain(string s){s=RubyMarkup.Replace(s??"","$1");s=ColorMarkup.Replace(s,"");var b=new System.Text.StringBuilder(s.Length);foreach(char ch in s)if(!Char.IsWhiteSpace(ch))b.Append(ch);return b.ToString();}
  static string Japanese(List<string> oldestFirst,string fallback){for(int i=oldestFirst.Count-1;i>=0;i--)if(Kana(oldestFirst[i]))return oldestFirst[i];return fallback;}
+ /* 2026-12-25 (うたわれるもの: the line 「‥‥‥‥‥‥‥‥」 was read as eight copies of 「‥」 and shown as one mark): a run of pauses, dashes
+    or exclamation marks is how the line is written; marks alone are never copies of a line. */
+ internal static bool OnlyMarks(string s){bool any=false;foreach(char ch in s??""){if(Char.IsWhiteSpace(ch))continue;if("…‥・.．。、，―—─－-ーｰ～〜！？!?♪♡♥☆★".IndexOf(ch)<0)return false;any=true;}return any;}
  public static string Unrepeat(string text){
-  if(text==null)return text;string v=text.Trim();int n=v.Length;
+  if(text==null||OnlyMarks(text))return text;string v=text.Trim();int n=v.Length;
   for(int u=1;u<=n/2;u++){if(n%u!=0)continue;int k=n/u;string unit=v.Substring(0,u);bool all=true;
    for(int i=1;i<k&&all;i++)all=String.CompareOrdinal(v,i*u,unit,0,u)==0;
    if(!all)continue;string t=unit.Trim();
@@ -384,6 +387,7 @@ public sealed class EmbedSourceBatch{
    &&batch.LastLine("A real line. Two.",now)=="A real line. Two."
    &&batch.LastLine("One.Two.",now.AddSeconds(2))=="One.Two."
    &&batch.LastLine("Old line.One.Two.Three.",now)=="Three."
-   &&ContinueTest()&&RepeatTest()&&LangTest()&&DrawnTest()&&Unrepeat("「あんたこそ誰よ」「あんたこそ誰よ」「あんたこそ誰よ」「あんたこそ誰よ」")=="「あんたこそ誰よ」"&&Unrepeat("はい。はい。")=="はい。はい。";
+   &&ContinueTest()&&RepeatTest()&&LangTest()&&DrawnTest()&&Unrepeat("「あんたこそ誰よ」「あんたこそ誰よ」「あんたこそ誰よ」「あんたこそ誰よ」")=="「あんたこそ誰よ」"&&Unrepeat("はい。はい。")=="はい。はい。"
+   &&Unrepeat("　‥‥‥‥‥‥‥‥")=="　‥‥‥‥‥‥‥‥"&&Unrepeat("――――――")=="――――――"&&Unrepeat("！？！？！？")=="！？！？！？"&&Unrepeat("‥‥\n‥‥\n‥‥")=="‥‥\n‥‥\n‥‥"&&Unrepeat("「‥‥」「‥‥」")=="「‥‥」";
  }
 }
