@@ -26,3 +26,25 @@ test('a class changed on body does not style the whole page again, and the backg
  const styled=from.map((ts,i)=>events.filter(e=>e.name==='UpdateLayoutTree'&&e.ts>=ts&&e.ts<=to[i]).reduce((n,e)=>n+(e.args.elementCount||0),0));
  t.diagnostic('styled again: '+styled);assert.ok(styled.every(n=>n<=20),'elements styled again for one class: '+styled);
 });
+/* 2026-12-26 (S12, S13, S15, S33 in the cloud): the new sentence came 60 to 100 ms after its text did, most of it spent styling the page: seven times
+   for one sentence, every character each time. One rule with a :has() on body (a card over the open log) marks body, and from then on a node put in
+   or taken out anywhere is taken as one that could change any element under it. */
+test('一个元素放进来或拿走，不会让整页的字重算一遍样式', {timeout:90000}, async t => {
+ const reader=await openReader(t,()=>({replies:[]}));if(!reader)return;
+ const tab=reader.page,browser=tab.context().browser();
+ const rooted=await tab.evaluate(()=>{const out=[],walk=rules=>{for(const r of rules){if(r.selectorText&&/(?:^|[\s,(>~+])(?:html|body|:root)(?:\.[\w-]+|\[[^\]]*\]|:not\([^()]*\))*:has\(/.test(r.selectorText))out.push(r.selectorText.slice(0,160));if(r.cssRules)walk(r.cssRules);}};
+  for(const sheet of document.styleSheets)walk(sheet.cssRules);return out;});
+ assert.deepEqual(rooted,[],'no :has() on html or body');
+ await tab.evaluate(async()=>{
+  const page=document.createElement('div');page.className='sentence-text';for(let i=0;i<300;i++){const c=document.createElement('span');c.className='char-token';c.textContent='字';page.append(c);}document.body.append(page);
+  /* the card a looked-up word opens, once */
+  const card=document.createElement('div');card.className='megulit-selection-card';document.body.append(card);card.offsetHeight;await new Promise(r=>setTimeout(r,800));card.remove();document.body.offsetHeight;
+ });
+ await browser.startTracing(tab,{categories:['devtools.timeline','blink.user_timing']});
+ await tab.evaluate(()=>{const mark=document.createElement('i');mark.style.cssText='position:fixed;left:0;top:0';
+  for(const step of [()=>document.body.append(mark),()=>mark.remove()]){document.body.offsetHeight;performance.mark('node-start');step();document.body.offsetHeight;performance.mark('node-end');}});
+ const {traceEvents:events}=JSON.parse((await browser.stopTracing()).toString()),mark=n=>events.filter(e=>e.name===n).map(e=>e.ts).sort((a,b)=>a-b);
+ const from=mark('node-start'),to=mark('node-end');assert.equal(from.length,2);assert.equal(to.length,2);
+ const styled=from.map((ts,i)=>events.filter(e=>e.name==='UpdateLayoutTree'&&e.ts>=ts&&e.ts<=to[i]).reduce((n,e)=>n+(e.args.elementCount||0),0));
+ t.diagnostic('styled again: '+styled);assert.ok(styled.every(n=>n<=20),'elements styled again for one node: '+styled);
+});
