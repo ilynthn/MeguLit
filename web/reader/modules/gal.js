@@ -494,6 +494,8 @@
           flat=Math.max(.5,Math.min(1,share*font/size));font=size;
           const left=Math.max(Math.min(em*.06,free),(room-tall*share)*(above>=edge?.25:.5));
           lift=(boxTop-high+left)/scaleY-(.5-kana.down)*font*flat;
+          /* nothing is shown over the game's picture: under its upper edge a reading comes down to it, 6 px high at least, even where the room is less */
+          if(above<edge){flat=Math.max(flat,Math.min(1,6/font));lift=Math.min(lift,(boxTop-edge)/scaleY-(.5+kana.up*flat)*font);}
         }
       }
       /* E396 (群友: 按行微调 X) this row's own horizontal offset, added to the global X */
