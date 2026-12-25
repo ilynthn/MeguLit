@@ -202,3 +202,16 @@ test('the look round the line asks for a picture of its own',()=>{
  const bridge=fs.readFileSync(path.join(root,'native/GalWindowBridge.cs'),'utf8');
  assert.match(bridge,/around\?CaptureSchedule\.Use\.Around:CaptureSchedule\.Use\.Glyph,\(\)=>around\?GameCapture\.ScheduledPicture/);
 });
+
+/* 2026-12-25 (S28 live, AdvHD): 48 characters came in three pieces, the first of one row; the picture asked for that row was taken with the second one in it */
+test('S28: a line that goes on into a second row leaves no picture of itself for the one-row lines',async()=>{
+ const sent=[],s={engine:'advhd',client:[1280,720],writes:[]};let rows=[];
+ const p=new OverlayPlacement({send:m=>sent.push(m),picture:async()=>paint({...s,writes:rows})});p.profile=structuredClone(Profiles.profileFor({engine:'advhd'}));
+ p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:1280,clientHeight:720}});
+ const boxes=n=>Array.from({length:n},(_,i)=>[230+i%30*26,615+(i>=30?30:0),26,21]),say=(line,n)=>p.hook({type:'hookCharRects',engine:'advhd',line,hidden:true,sw:1280,sh:720,text:[...JP].slice(0,n).join(''),rects:boxes(n)});
+ const drawn=()=>sent.filter(m=>m.type==='textPlaceDrawn').at(-1);
+ say(1,40);await wait(400);assert.deepEqual(drawn().rects,[]);
+ rows=[{box:[230,645,470,21],seen:true}];say(2,16);say(2,32);say(2,48);await wait(600);
+ rows=[];say(3,13);await wait(400);const last=drawn();p.stop();
+ assert.deepEqual(last.rects,[],'nothing stands under a one-row line');assert.ok(last.plain>=700,'free down to the foot of the window: '+last.plain);
+});

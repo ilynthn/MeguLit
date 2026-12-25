@@ -133,6 +133,9 @@ class OverlayPlacement {
     const top = Math.min(...rects.map(r => r[1])), foot = Math.max(...rects.map(r => r[1] + r[3])), key = [Math.round(top), Math.round(foot), ...this.client, ...(vertical ? [Math.round(Math.min(...rects.map(r => r[0])))] : [])].join();
     const known = this.seen || (this.seen = new Map()), had = known.get(key);
     if (had) this.tellDrawn(had);
+    /* 2026-12-25 (AdvHD): the line went on into a second row, a place known already, and the picture asked for its first row was taken all the
+       same: the second row stood in it as something the game wrote there, and every one-row line had its translation far below for a minute */
+    if (this.looking && this.looking !== key) { clearTimeout(this.lookTimer); this.looking = ''; }
     if (had && Date.now() - had.at < OverlayPlacement.LookAgain || this.looking === key) return;
     clearTimeout(this.lookTimer); this.looking = key;
     let asks = 0;
