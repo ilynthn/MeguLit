@@ -292,7 +292,7 @@ test('悬浮框、按住快进、有种子的游戏都不看',async t=>{
  for(const engine of ['softpal','livemaker','nexas','unity','kirikiri'])assert.equal(L.wanted({profile:require('./helpers/kirikiri-seeded.cjs').seededInput({engine})}),false,engine);
  for(const engine of ['tyrano','rpgmaker'])assert.equal(L.wanted({profile:Profiles.profileFor({engine})}),false,engine+' tells the look itself');
  /* 在录像上一句句看过、没有重画、没有空句、没有错颜色，才在引擎文件里打开；别的一个都不量 */
- const ON=['advhd','artemis','dxlib','horkeye','livemaker','majiro','qlie'];
+ const ON=['advhd','artemis','horkeye','majiro'];
  for(const engine of [...require('node:fs').readdirSync(require('node:path').join(__dirname,'../core/profiles/engines')).map(f=>f.replace(/\.cjs$/,'')),'unknown'])
   assert.equal(L.wanted({profile:Profiles.profileFor({engine,exe:'game.exe'})}),ON.includes(engine),engine);
 });
