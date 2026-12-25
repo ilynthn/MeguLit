@@ -186,6 +186,7 @@ function saysSo(key,surface,before,after,rest,prev,said){
  return SAID_THEN.test(surface)||SAID_LAST.test(rest)||after?.pos==='助詞'&&/^[がしねよわなぞ]/.test(rest)||key==='と言った'&&rest[0]==='か';
 }
 function literally(key,surface,before,after,rest,prev,said){
+ if(/^いい(?:か[もら]?|よう?|ぞ|ね|って[言い]う)$/.test(key)&&before?.surface==='が'&&prev.at(-2)?.surface==='方')return true; // 行った方がいい｜かも is not いい鴨, お前の方がいい加減に is as listed
  if(APART.has(key)||saysSo(key,surface,before,after,rest,prev,said))return true;
  if(!PLAIN.has(key)||!describes(before)&&!(before?.pos==='助詞'&&(/^(?:の|って)$/.test(before.surface)||before.surface==='なんて'&&!/^(?:時|とき)/.test(key))))return false;
  if(key==='ところで'||key==='所で')return !/[ただ]$/.test(before.surface); // 言ったところで: even if
@@ -193,6 +194,40 @@ function literally(key,surface,before,after,rest,prev,said){
  if(key!=='ものを'||after&&!/^[、。」』！？…]/.test(after.surface))return true;
  /* 言えばいいものを、 早く来たものを。 although; 大切なものを、 お好きなものを」 things */
  return !/ば(?!か)|なら|たら/.test(said.split(/[、。」』！？…]/).at(-1))&&(after?.surface==='、'||/^[なの]$/.test(before.surface));
+}
+/* A suffix belongs to the word before it: みさきちゃん｜と, 食べやすさ｜も, 楽しげ｜に, 強がっ｜たり, 言いよう｜が｜ある, 見かね｜て are not ちゃんと, 然も, 実に, がったり, 用がある
+   and 予て. SudachiDict finds one in 大丈夫｜さがしに行く, 椅子｜がったり and 世の中｜げに恐ろしき too, so the word before has to be one that takes it, and what follows ちゃん, さ and がっ has to fit. */
+function endsWordBefore(key,run,said,rest,listed){
+ const [first,then]=run,s=first.surface,next=then?.surface,before=said.at(-1);
+ if(first.grammar?.[0]!=='接尾辞'||before?.end!==first.start)return false; // a line break may stand between them
+ const stem=before.parts.at(-1),is=stem.grammar,quality=/^語幹/.test(is[5])||is[0]==='形状詞'||/形状詞可能$/.test(is[2]);
+ if(s==='ちゃん')return key==='ちゃんと'&&isCalled(said,rest);
+ if(s==='さ')return !/^さもあり/.test(key)&&(/^さもな/.test(key)?/^語幹/.test(is[5]):quality)&&/^(?:も|だ(?:っ.*|ろ.*)?|で|じゃ|なら?|ばかり|こそ|げ)$/.test(next); // 優しさ｜も, 無垢さ｜だ, not 大丈夫｜さがしに, きも｜さわるな, 無理｜さもないと
+ if(s==='がっ')return /^(?:て|たり)/.test(next)&&(/^語幹/.test(is[5])||listed(before.surface+'がる').length>0); // 強がっ｜たり, not 椅子｜がったり倒れた, 嫌｜がっしゅくの準備
+ if(key==='げに')return quality||/^さ$|深$/.test(stem.surface); // 悲しげ, 頼りなさげ, 興味深げ, not 世の中｜げに恐ろしき
+ if(/^(?:かねて|ようがある)$/.test(key))return /^連用形/.test(is[5]); // 決めかねて, 言いよう｜が｜ある, not 先生｜かねてからの, 街に出る｜ようがある
+ return /^様に/.test(key)&&(!/^様にな/.test(key)||listed(before.surface+s).length>0&&!/^(?:俺|お前|人|皆|みな)$/.test(before.surface)); // 花子様｜に言う (様 is taken at SudachiDict's word), 王様｜になる, not 俺様になってる, スーツ様になってる
+}
+/* Somebody called ～ちゃん and what is done with her: みさきちゃん｜と試合, 由美ちゃん｜と話した. The noun may have lost its particle (宿題ちゃんとやった？) and the name its comma (由美ちゃんと食べてる？,
+   由美ちゃんと友達できた？, 由美ちゃんと早苗さんに連絡して): ちゃんと stays unless the words after say that she is the one it is done with. */
+const WITH=/^、?(?:一緒|遊(?:ん|ぶ|び(?:た|ま|に[行い]))|仲[良直]|付き合|会(?:った|いた|って[なたる])|(?:喧嘩|試合|デート|結婚|エッチ|セックス)(?:を?[しす]|でき)|(?:二人|ふたり)(?:で|きり|、)|出[か掛]ける(?:約束|予定)|友達にな|違って、|逆だ|同じ(?:クラス|学校|高校|大学|部屋|歳))/;
+const isPerson=t=>t?.grammar?.[1]==='固有名詞'||t?.readingSource==='name';
+function isCalled(said,rest){
+ const name=said.at(-1),part=name.grammar[3],[{surface:next}={},title,more,last]=rest,[after,then]=[0,2].map(n=>rest.slice(n).map(t=>t.surface).join(''));
+ if(/^(?:ね[ぇー]|に[ぃー])$/.test(name.surface))return said.at(-2)?.surface==='お'&&WITH.test(after); // おねぇちゃんと一緒, not ねぇちゃんと一緒にいて
+ if(/^の(?:こと|[\p{Script=Han}\p{Script=Katakana}―])/u.test(after))return true; // 桜ちゃんとの会話, not 薬ちゃんとのませて
+ if(part!=='名'&&(name.readingSource!=='name'||part==='姓'))return false; // a given name, or one of the game's cast: not 宿題ちゃんとやった, 箱根ちゃんと二人で行こう, 田中ちゃんと試合できるのか
+ if(name.readingSource!=='name'&&/^(?:よな|かよ|てるよ)$/.test(name.surface)&&said.length>1&&said.at(-2).pos!=='補助記号')return false; // 約束した｜よなちゃんと一緒に帰るって: よな is tagged as a name
+ if(next==='か')return isPerson(title)||/^か(?:$|ね?\p{P}|が\p{Script=Han})/u.test(after); // みさきちゃんとか、, not みさきちゃんとかえしてね
+ if((/^(?:ちゃん|くん)$/.test(title?.surface)||/^(?:さん|君)$/.test(title?.surface)&&isPerson(rest[0]))&&(!more||/^(?:[はがでねな]|だ.*|\p{P}+)$/u.test(more.surface)||more.surface==='と'&&(!last||/^(?:補助記号|代名詞)$/.test(last.pos)||isPerson(last))||/^の(?:組|二人|仲|関係)/.test(then)))return true; // 杏ちゃんと椋ちゃんは, not 由美ちゃんと早苗さんに
+ if(/^[はも]$/.test(next))return /^は、/.test(after)||WITH.test(after.slice(1)); // みさきちゃんとは仲直りした, not 由美ちゃんとは言ってない
+ return WITH.test(after)||/^いう(?:子|人|名前|わけだ)/.test(after)||isTold(rest);
+}
+/* 昨日話した。, a plain statement: 話した？, 話して, 話すんだ and 話してる may be how she does it, 気持ちを話す and 先生に話す are what she tells */
+function isTold(rest){
+ const at=rest.findIndex(t=>t.pos==='動詞'),verb=rest[at],after=rest.slice(at+1).map(t=>t.surface).join('');
+ return /^(?:話す|喋る)$/.test(verb?.normalized)&&rest.slice(0,at).every(t=>t.surface==='、'||t.pos==='副詞'||t.grammar[2]==='副詞可能')&&/^(?:終止形|連体形)/.test(verb.parts.at(-1).grammar[5])
+  &&!/てい?る$/.test(verb.surface)&&(/^(?!\P{L}*[？?！!])(?:$|\P{L}|約束|予定)/u.test(after)||/た$/.test(verb.surface)&&/^こと/.test(after));
 }
 /* 外に (そとに), 誰が (だれが) and 神様に are not 外に ほかに, 誰が たが and 様に ように, written alike */
 const MISREAD=new Set(['素で','如何に','有体に','直に','愛しの','徒に','何時まで','今日は']); // the tokenizer reads 直に ちょくに and 愛しの あいしの; dayAndWa() tells 今日は apart
@@ -730,6 +765,7 @@ class LocalLearning{
     /* the game's own line break may stand after 俺の, 好きな or そんな, which end no sentence as なんなの and あの do */
     const last=groups[a-1],before=last&&(last.end===groups[a].start||last.surface==='の'&&last.grammar?.[1]==='格助詞'||last.surface==='な'||last.pos==='連体詞'&&last.surface!=='あの')?last:null,after=groups[z+1]?.start===t.end?groups[z+1]:null;
     if(run.length>1&&literally(key,surface,before,after,[...text].slice(t.end).join(''),groups.slice(0,a),[...text].slice(0,groups[a].start).join('')))continue;
+    if(endsWordBefore(key,run,groups.slice(0,a),groups.slice(z+1),k=>(this.index.get(k)||[]).map(id=>this.byId.get(id))))continue;
     if(/^(?:わけない|訳ない|訳無い)$/.test(key)&&describes(before))key=key[0]==='訳'?'訳がない':'わけがない'; // そんなわけない: impossible, not easy
     const words=run.slice();if(!this.index.get(key).some(id=>meansWords(this.byId.get(id),key,words)&&!saidOtherwise(this.byId.get(id),key,words,before,key!==surface)))continue;
     const readings=[...new Set(this.index.get(key).flatMap(id=>this.byId.get(id).readings))];best={...groups[a],listed:undefined,plain:undefined,derived_from:undefined,derivation:undefined,start:groups[a].start,end:t.end,surface,base_form:key,normalized:key,reading:readings.length===1?readings[0]:parts.map(p=>p.reading||'').join(''),parts:parts.slice(),aux:[],run:words};}}group=best;}
