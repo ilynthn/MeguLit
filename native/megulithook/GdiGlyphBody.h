@@ -138,6 +138,7 @@ static bool Typed(const Lane &l) {
   const size_t from = l.shots.size() - GlyphPen::Enough; int steps = 0; for (size_t i = from + 1; i < l.shots.size(); i++) steps += l.shots[i].at != l.shots[i - 1].at;
   return steps >= 5 && l.shots.back().at - l.shots[from].at >= 150;
 }
+static bool AtOnce(const Lane &l) { size_t steps = 0; for (size_t i = 1; i < l.shots.size(); i++) steps += l.shots[i].at != l.shots[i - 1].at; return steps * 2 < l.shots.size(); }
 static std::string Utf8(wchar_t c) { char b[8]; const int n = WideCharToMultiByte(CP_UTF8, 0, &c, 1, b, 8, nullptr, nullptr); return std::string(b, n > 0 ? n : 0); }
 
 static void Readings() {
@@ -458,8 +459,8 @@ static void Search(unsigned long now) {
     }
     // of the last page only: a name written from the same depth of the stack may be among the ones before it
     for (size_t k = page0; k < x.shots.size(); k++) for (size_t i = 0; i < Start.steady.size() && i < x.shots[k].words.size(); i++) if (x.shots[k].words[i] != Start.steady[i]) Start.steady[i] = 0x7fffffff;
-    // a text of the same call and size, there within a quarter of a second of this one: a name, not the dialogue from another place of the program. One of another caller is told apart by that already
-    const Mark by = Caller(); for (const Lane &o : Lanes) if (&o != &x && o.back == x.back && o.cell == x.cell && !o.shots.empty() && (by.word < 0 || o.shots[0].words[by.word] == by.value)) {
+    // a text of the same call and size, there at once within a quarter of a second of this one: a name, not the dialogue from another place of the program (that one is typed). One of another caller is told apart by that already
+    const Mark by = Caller(); for (const Lane &o : Lanes) if (&o != &x && o.back == x.back && o.cell == x.cell && !o.shots.empty() && AtOnce(o) && (by.word < 0 || o.shots[0].words[by.word] == by.value)) {
       bool near_ = false; for (const Shot &a : o.shots) for (const Shot &b : x.shots) near_ |= a.at - b.at < Quiet || b.at - a.at < Quiet;
       if (near_) { std::vector<unsigned> words(o.shots[0].words.begin(), o.shots[0].words.begin() + GlyphPen::StackWords); Alien({o.sp, 0}, words); }
     }
