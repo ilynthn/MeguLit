@@ -204,10 +204,10 @@ static long Tall(const std::vector<Cell> &cells, long high, bool edged) {
   const long tall = step + (edged ? 2 : 0); return step > 0 && tall < high ? tall : high;
 }
 static EngineBody::Records Told{"bgi"};
-static volatile LONG Follow = 0, Shows = 0, Repeat = 0; static bool Known = false, Skipped = false; // Known: the message being typed was measured; Shows: the game draws a page we know; Skipped: with the skip key held, the reader has it as the game's
+static volatile LONG Follow = 0, Shows = 0, Repeat = 0; static bool Known = false; // Known: the message being typed was measured; Shows: the game draws a page we know
 static bool Follows() { if (Hide) InterlockedExchange(&Follow, 1); return (Hide || EngineBody::Waits) && host_connected || Follow; }
 static void Say(const std::vector<Cell> &cells, long dx, long dy, int w, int h) {
-  const char *kind = Hidden ? "body" : EngineBody::Waits && host_connected ? "shown" : nullptr; if (!Hidden) Skipped |= kind != nullptr;
+  const char *kind = Hidden ? "body" : EngineBody::Waits && host_connected ? "shown" : nullptr;
   long size = 0; Learn(cells); if (Own && Build.late) OpenColor = InkOf(cells);
   char edge[16] = ""; { const long c = EdgeOf(cells); if (c >= 0) sprintf_s(edge, " edge=%06lx", c); }
   for (size_t i = 0; i < cells.size(); i++) {
@@ -274,7 +274,7 @@ static std::vector<Kept> Page; static volatile LONG Owed = 0; static volatile DW
 static std::uintptr_t Vtable = 0, Layer = 0; // of the window the page was typed into: another object at its address is not it
 static const size_t MaxPage = 2000;
 static std::vector<EngineBody::Patch> Drew; static bool Missed = false; // Missed: the game drew a glyph whose place on the layer could not be kept
-static void Forget() { Page.clear(); Drew.clear(); Told.rows.clear(); Missed = Skipped = false; InterlockedExchange(&Owed, 0); InterlockedExchange(&Shows, 0); InterlockedExchange(&Repeat, 0); }
+static void Forget() { Page.clear(); Drew.clear(); Told.rows.clear(); Missed = false; InterlockedExchange(&Owed, 0); InterlockedExchange(&Shows, 0); InterlockedExchange(&Repeat, 0); }
 // the text layer is a picture like a glyph's, inside the window object
 static bool Look(std::uintptr_t window, EngineBody::Surface *to) {
   __try {
@@ -434,7 +434,7 @@ static void AwayStill() { if (BoxSaid == 2) { InterlockedExchange(&BoxSaid, 0); 
 static void __cdecl TakeBack() {
   if (!Shows || !(Hide && host_connected)) return;
   InterlockedExchange(&Shows, 0);
-  const char *why = !ComposeFn ? "no compose" : Missed ? "a glyph is not known" : Skipped ? "" : Drew.empty() ? "" : !Waiting.empty() || !SameWindow(Window) ? "another window" : EngineBody::TakeOff(Drew, Look) ? nullptr : "another picture";
+  const char *why = !ComposeFn ? "no compose" : Missed ? "a glyph is not known" : Drew.empty() ? "" : !Waiting.empty() || !SameWindow(Window) ? "another window" : EngineBody::TakeOff(Drew, Look) ? nullptr : "another picture";
   if (why) { if (*why) Msg::Log("ToMe_DRAWRUN engine=bgi body kept: %s", why); return; } // the line stays the game's, the next one is left out
   long all[4] = {LONG_MAX, LONG_MAX, LONG_MIN, LONG_MIN}; for (const EngineBody::Patch &p : Drew) Widen(all, p);
   Hidden = Known; InterlockedExchange(&Owed, 1); InterlockedExchange(&Repeat, 0); Refresh(all, true); Told.again(); AwayStill();

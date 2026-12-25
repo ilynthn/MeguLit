@@ -170,7 +170,8 @@ int main(){
   empty();once(0,0,1,false);Check(Logs.empty(),"a chain that begins at the same place and was drawn somewhere else is no message");
   {Chain m;m.Add(0x82a0,0,0);m.Type();m.Free();}Logs.clear();once(0,0,1);Check(!Count("body="),"nor is one on a page that has its text already");
   empty();once(0,0,1);LayerBits.assign(400*120,bare);
-  {InterlockedExchange(&BgiBody::Hide,0);empty();InterlockedExchange(&EngineBody::Waits,1);once(0,0,2);Check(Count("shown=")==1&&!Count("body=")&&inks(Seen,0,0),"with the skip key held the game draws it, and it is said as the game's");InterlockedExchange(&EngineBody::Waits,0);InterlockedExchange(&BgiBody::Hide,1);}
+  {InterlockedExchange(&BgiBody::Hide,0);empty();InterlockedExchange(&EngineBody::Waits,1);once(0,0,2);Check(Count("shown=")==1&&!Count("body=")&&inks(Seen,0,0),"with the skip key held the game draws it, and it is said as the game's");InterlockedExchange(&EngineBody::Waits,0);
+   Logs.clear();on();Check(Count("body=")==1&&Count("pen=140,520,24;164,520,24 ")==1&&!inks(Seen,0,0),"the key let go: the line that stands there (at a choice the skip ends) is left out and said, not only the next one");}
   // the game is started again and that save is the first thing loaded: nothing was typed in this run
   std::string kept;{for(int i=0;i<2;i++){BgiBody::Starts.clear();BgiBody::Knows=0;EngineLearned::Told().clear();for(int k=0;k<2;k++){empty();Chain m;m.Add(0x82a0,0,0);m.Type();m.Free();}for(auto &l:Logs)if(l.find("learned ")!=std::string::npos)kept=" "+l.substr(l.find("v=1"))+" ";}}
   auto fresh=[&]{ClearWindow(Window);BgiBody::Starts.clear();BgiBody::Emptied.clear();BgiBody::Window=BgiBody::Vtable=BgiBody::Layer=0;BgiBody::OffX=BgiBody::OffY=0;BgiBody::Knows=0;empty();};

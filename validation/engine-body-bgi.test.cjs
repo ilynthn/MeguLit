@@ -184,6 +184,14 @@ test('快进停下的那一句由游戏自己画：阅读层知道它在哪，�
  feed(g,'cleared=1');assert.deepEqual(g.page().lines,[]);
 });
 
+test('快进停在选项前，松开键引擎把站着的那句收回来重报：在原位画日文，已经给出过的不再给一遍',async t=>{
+ const g=live(t,UNSEEDED);g.hook.enabled=true;const said=()=>g.events.map(m=>m.hookSource).filter(Boolean),text='しかしまあ、しばらくは取らねばならない。';
+ const drawn=kind=>`${kind}=7 at=0 canvas=1280,720 size=24 color=ffffffff pen=${row([...text].length,100,80)} text=${text}`;
+ g.hook.skipHeld(true);feed(g,drawn('shown'));g.hook.deliverSource(text,'live');
+ g.hook.skipHeld(false);feed(g,drawn('body'));await new Promise(r=>setTimeout(r,800));
+ const l=g.page()?.lines.filter(l=>l.text===text);assert.equal(l?.length,1);assert.ok(!l[0].nativeCells?.some(Boolean),'日文由阅读层画');assert.deepEqual(l[0].rects[0].slice(0,2),[100,80]);assert.deepEqual(said(),[text]);
+});
+
 test('快进松开时最后一句已经先给出来过：停下后照样查它后面的选项',t=>{
  const g=live(t,UNSEEDED);let asked=0;g.hook.choiceAfterPage=()=>asked++;
  const S={held:null,count:0,last:1};g.hook.emptiedAt=2;g.hook.state.hookSourcePreview=true;
