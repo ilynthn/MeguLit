@@ -56,3 +56,10 @@ test('文件被改坏、内容不是这种格式：当没有',async t=>{
  fs.writeFileSync(file,'{');assert.equal(auto.learnedLoad(root,KEY,'gdi'),null);
 });
 test('两个钩子都编进这份接口',()=>{for(const f of ['build-x86.cmd','build-x64.cmd'])assert.match(fs.readFileSync(path.join(__dirname,'../native/megulithook',f),'utf8'),/ EngineLearned\.h /);});
+test('原生层凭上次学的先说好了，结果这次对不上：撤回，游戏的原文照常显示并重新学；学好了再说一次又接管',async t=>{
+ const root=folder(t),g=await start(t,root),line=x=>({type:'hookEngineDraw',engine:'gdi',line:'ToMe_DRAWRUN engine=gdi '+x}),over=()=>/engine-uncalibrated-ready/.test(g.h.profile.layers);
+ await g.says({type:'hookEnginePackage',engine:'gdi'});await g.says(line('ready'));
+ assert.equal(over(),true);assert.equal(g.h.profile.placement.calibrateThenHide,false);
+ await g.says(line('lost'));assert.equal(over(),false);assert.equal(g.h.profile.placement.calibrateThenHide,true,'和第一次一样看着画面学');assert.equal(g.h.layoutOther||null,null);
+ await g.says(line('ready'));assert.equal(over(),true);assert.equal(g.h.profile.placement.calibrateThenHide,false);
+});
