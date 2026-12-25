@@ -173,6 +173,18 @@ test('正在打的一句被别的流切成碎片，不会当成选项去找；�
  for(const [text,sourceName] of [['幸福が永遠に続けと、','MultiByteToWideChar'],['永永遠遠にに','GetGlyphOutlineA'],['家に帰る','MultiByteToWideChar']])h.auxText({text,sourceName});
  assert.deepEqual(tried,['家に帰る']);
 });
+/* 2026-12-25 Wolf RPG 的一部实测：正文逐字画、每个字先描边，下一帧全部重画，别的流交上来「朝朝朝朝だだだだ」，被当成三个选项，识图找了六秒 */
+test('一句连描边带重画叠出来的字串，打字时和停下以后都不当选项；真的选项照收，记录里一样的只写一次',t=>{
+ const g=live(t,Profiles.profileFor({engine:'wolf',exe:'game.exe',layoutReady:'wolf'}),{client:[640,480]}),h=g.hook,tried=[],notes=[],trace=h.trace;
+ h.trace=function(s){notes.push(String(s));return trace?.call(this,s);};h.newChoiceCapture=()=>({add:text=>{tried.push(text);return [];}});
+ const redrawn=['朝だ朝だ。','朝朝朝朝朝朝朝朝だだだだ朝朝朝朝だだだだ','朝朝だ朝だ','朝だ。朝朝朝朝だ朝だ朝だ。朝だ。'],aux=text=>h.auxText({text,sourceName:'WolfRPG'});
+ [...'朝だ。'].forEach((c,i)=>B.receive(h,`ToMe_DRAWRUN engine=wolf typing=5 at=${i} canvas=640,480 size=24 color=ffffffff pen=${40+i*24},344,24 text=${c}`));
+ redrawn.forEach(aux);assert.deepEqual(tried,[]);
+ B.receive(h,body('wolf',5,0,3,40,344,'朝だ。'));redrawn.forEach(aux);assert.deepEqual(tried,[]);
+ for(let i=0;i<30;i++){aux('起きる');aux('朝だよ');}
+ assert.deepEqual([...new Set(tried)],['起きる','朝だよ']);
+ assert.equal(notes.filter(n=>n.startsWith('choice aux WolfRPG')).length,2);
+});
 test('停在一句上慢慢读：别的流冒出来的字体名、文件名不算离开对话，这一句不会消失',t=>{
  const g=live(t,Profiles.profileFor({engine:'gdi',exe:'game.exe',layoutReady:'gdi'}),{client:[800,600]}),h=g.hook;let at=1e6;h.now=()=>at;
  B.receive(h,body('gdi',1,0,6,80,470,'おっきした？'));h.source({text:'おっきした？',sourceName:'MeguLitBody',origin:'live'},'MeguLitBody');

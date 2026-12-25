@@ -264,10 +264,22 @@ function unfolded(h,text){
  const m=allowed(h)&&h.engineBody?.message,line=m?m.cells.map(c=>c.ch).join('').replace(/[\s\u3000]+/g,''):'',chars=[...new Set(String(text||'').replace(/[\s\u3000]+/g,''))];
  return chars.length===1&&line.length>[...text].length&&[...line].every(c=>c===chars[0])?line:text;
 }
+/* Wolf RPG writes a line character by character, each with its outline, and again in every picture: 「朝だ。」 comes back from the text
+   conversion as 「朝朝朝朝だだだだ」 and 「朝朝だ朝だ」. Every character is one of the line's, and there more often than the line has it: no option.
+   Nor is the line begun again and again, a character further each time (「おき「おきな) */
+function overdrawn(line,text){
+ const all=[...String(line||'').replace(/\s+/g,'')],want=[...String(text||'').replace(/\s+/g,'')];
+ let at=-1,begun=0;
+ for(const c of want){if(c===all[at+1])at++;else if(at>=0&&c===all[at]);else if(c===all[0])at=0;else{begun=0;break;}if(!at)begun++;}
+ if(begun>1&&all.length>1&&want.length>3)return true;
+ const count=t=>{const n=new Map();for(const c of String(t||''))if(c.trim())n.set(c,(n.get(c)||0)+1);return n;},has=count(line),got=count(text);
+ return got.size>1&&[...got].every(([c,n])=>has.has(c)&&n>has.get(c));
+}
 /* a piece of the line the game is still typing, from a stream that has no whole lines (the system's text conversion: 「幸福が永遠に続けと、」, each
    character twice from the glyph calls): the sentence is not said yet, so nothing else knows that it is one, and it was looked for as an option */
 function piece(h,text){
- const s=h.engineBody,t=s?.typing;if(!t||!allowed(h)||s.message?.key>=t.key)return false;
+ const s=h.engineBody,t=s?.typing;if(allowed(h)&&[t,s?.message].some(m=>m?.cells&&overdrawn(m.cells.map(c=>c.ch).join(''),text)))return true;
+ if(!t||!allowed(h)||s.message?.key>=t.key)return false;
  const line=t.cells.map(c=>c.ch).filter(c=>c.trim()).join(''),want=[...String(text||'').replace(/\s+/g,'')];
  const once=want.length%2===0&&want.every((c,i)=>i%2?c===want[i-1]:true)?want.filter((c,i)=>i%2===0).join(''):'';
  return !!want.length&&(line.includes(want.join(''))||!!once&&line.includes(once));

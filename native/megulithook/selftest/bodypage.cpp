@@ -132,6 +132,28 @@ static void Lanes() {
   Check(held && back == std::string("こんにちは").substr(0, held * 3), "a character that is drawn only once is handed back, in order");
   Check(single.once && !later && !single.known, "and the game is left alone from then on");
 }
+// a game that writes character by character, each one twice: its shadow a step to the side, then the letter. A letter stands lower in the
+// cell of its font than the place the draw names
+static bool ByLetter(DxTextLane::Lane &lane, const char *s, long x, long y, unsigned long t, bool all) {
+  bool any = false, every = true;
+  for (const std::string &c : Letters(s)) {
+    for (long step : {2L, 0L}) { DxTextLane::Piece p = Piece(c.c_str(), x + step, y + step); p.y -= 3; const bool held = lane.draw(p, true, t); any |= held; every &= held; }
+    x += 24;
+  }
+  return all ? every : any;
+}
+static void ByLetters() {
+  BodyPage::Page page("test", Speak); DxTextLane::Lane lane(page); unsigned long t = 1000; int held = 0;
+  for (int i = 0; i < 30; i++, t += 33) {
+    for (int k = 0; k < 3; k++) held += ByLetter(lane, k == 0 ? "はじめから" : k == 1 ? "つづきから" : "おしまい", 200, 200 + k * 32, t, false);
+    lane.settle(true, t);
+  }
+  Check(held <= 3 && !lane.known && lane.lost.empty(), "a menu written character by character is the game's from its second picture on, every character of it");
+  bool all = true; std::string cur;
+  for (const std::string &c : Letters("こんにちは")) { cur += c; for (int k = 0; k < 2; k++, t += 33) { all &= ByLetter(lane, cur.c_str(), 40, 360, t, true); lane.settle(true, t); } }
+  for (int i = 0; i < 30; i++, t += 33) { all &= ByLetter(lane, "こんにちは", 40, 360, t, true); lane.settle(true, t); }
+  Check(all && Said.size() == 1 && Said[0] == "こんにちは", "a message written that way is not drawn, neither the letters nor their shadow");
+}
 // options in the message window under their question, in the dialogue's font: they stand there at once, so they are the game's, with
 // the colour that shows which one is chosen; the question is still the reader's
 static void Typed(DxTextLane::Lane &lane, unsigned long &t, const char *s, long y) {
@@ -171,4 +193,4 @@ static void Options() {
   for (int i = 0; i < 30; i++, t += 33) { all &= lane.draw(Piece("たちつてとなにぬねのはひふへほまみむめ", 40, 360), true, t); all &= lane.draw(Piece("もやゆよ", 40, 392), true, t); lane.settle(true, t); }
   Check(all && Said.size() == 1 && Said[0] == "たちつてとなにぬねのはひふへほまみむめ\nもやゆよ", "a line clicked through is still the reader's");
 }
-int main() { Pages(); Reset(); Log(); Reset(); Painted(); Reset(); Lanes(); Reset(); Options(); return Result(); }
+int main() { Pages(); Reset(); Log(); Reset(); Painted(); Reset(); Lanes(); Reset(); ByLetters(); Reset(); Options(); return Result(); }
