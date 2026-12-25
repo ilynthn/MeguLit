@@ -218,6 +218,8 @@ class HookNative{
   if(this.nitroplusOwnsText||this.n2systemOwnsText)profile.textTarget='nitroplus';
   /* the observer of the game's own text calls says what the sentence is: the bridge selects no text stream of this game and writes nothing back */
   if(this.aliceOwnsText)profile.textTarget='alicesoft';
+  /* asked for and not answered yet: the game is still loading, and a blank written into its strings then names no object (native/HookBridge.cs ScriptStringsHeld) */
+  else if(!this.aliceNow?.off&&Profiles.get(this.profile,'draw.aliceText',false)===true&&require('./engine-draw.cjs').settings(this.hookDrawProfile()).aliceText===true)profile.scriptStringsWait=true;
   if(this.profile?.engine==='cmvs'&&this.profile.hide?.gpuBodyRecheck===true)profile.gpuBodyRecheck=true;
   /* 2026-12-06 (WHITE ALBUM2) this game's text never goes through Windows glyph calls: no pass-through trial line (native/HookBridge.cs GlyphAllOk) */
   if(this.profile?.hide?.glyphTrial===false)profile.glyphTrial=false;
