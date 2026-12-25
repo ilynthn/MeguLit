@@ -2,7 +2,7 @@
 'use strict';
 /* 2026-12-25 (cloud runs, every engine): a line the engine had placed whole was asked for 220 ms after it was shown, and of two rows that came
    92 ms apart the upper one was asked for only by the log, three seconds later. */
-const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 let chromium;
 try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 
@@ -88,4 +88,36 @@ test('a line is asked for as soon as it is whole', { skip: !chromium && 'no play
     await r.wait(220);
     assert.deepEqual(await r.asked(), [A, C]);
   });
+});
+
+/* the whole reader page, as the app sends it: every new line also refreshes the translation (hook-reader.js paint) */
+test('the reader page asks for a placed line, and for two rows of a page, without the wait', { skip: !chromium && 'no playwright-core' }, async t => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1024, height: 576 } });
+  await page.route('http://reader.test/**', route => { const asset = path.join(__dirname, '../web', new URL(route.request().url()).pathname); return fs.existsSync(asset) ? route.fulfill({ path: asset }) : route.fulfill({ status: 404 }); });
+  await page.addInitScript(() => { let handler; window.asked = {};
+    window.__TAURI_INTERNALS__ = { transformCallback(fn) { handler = fn; return 1; }, async invoke(cmd, args) {
+      if (args?.event === 'reader-event') { const l = handler; window.readerEvent = m => l({ payload: m }); }
+      const r = args?.request, m = r?.message;
+      if (r?.action === 'home') return { preferences: { language: 'zh', themeMode: 'dark' }, games: [] };
+      if (r?.action === 'reader_bootstrap') return { engines: [], native: {} };
+      if (r?.action === 'reader_message') { if (m?.text && (!m.type || m.type === 'translateGuard')) window.asked[m.text] ??= performance.now(); return { replies: [] }; }
+      return {}; } }; });
+  await require('./helpers/edge-page-ready.cjs').openAppPage(page, 'reader', 'http://reader.test/reader/index.html');
+  const waits = await page.evaluate(async () => {
+    const b = window.__megulitChinese, send = window.readerEvent, wait = ms => new Promise(r => setTimeout(r, ms)), client = [1024, 576], said = {};
+    window.__megulitMode.set('translation'); send({ bound: true });
+    b.galLayout({ clientX: 0, clientY: 0, clientWidth: 1024, clientHeight: 576, readerX: 40, readerY: 400, readerWidth: 900, readerHeight: 150 });
+    b.galStatus({ bound: true, interfaceMode: 'translation', dialogVisible: true, hookActive: true }); b.textPlaceMode({ on: true, game: '1' }); await wait(300);
+    const row = ([id, text, x]) => ({ id: 'n2system:' + id, text, vertical: true, rects: [...text].map((c, i) => [x, 75 + i * 20, 20, 20]) });
+    const say = rows => { const now = rows.at(-1); send({ type: 'textPlace', engine: 'n2system', client, ...row(now) });
+      send({ type: 'textPlacePage', awake: true, armed: true, engineRows: true, own: 0, client, lines: rows.map(row) });
+      said[now[1]] = performance.now(); send({ hookActive: true, hookSource: now[1], hookSequence: now[0], hookSourceOrigin: 'live', hookSourceEngine: 'nitroplus' }); };
+    const A = [1, '今日は晴れです。', 545], B = [2, '駅まで走ろう。', 545], C = [3, '海が見える。', 516];
+    say([A]); await wait(700); say([B]); await wait(90); say([B, C]); await wait(700);
+    return Object.entries(said).map(([text, at]) => Math.round(window.asked[text] - at));
+  });
+  assert.equal(waits.length, 3);
+  assert.ok(waits.every(ms => ms < 90), 'asked after ' + waits + ' ms');
 });

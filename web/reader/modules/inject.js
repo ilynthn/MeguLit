@@ -8,7 +8,7 @@
   const bridge = window.__megulitChinese = { current: '', serial: 0, timer: null };
   let guardTimers = [], guardText = '', guardAsked = false, guardHeld = null, sourcePreview = false;
   function resetGuard() { guardText = ''; guardAsked = false; guardHeld = null; for (const t of guardTimers) clearTimeout(t); guardTimers = []; }
-  bridge.refresh = () => { bridge.cardinalPair?.refresh();bridge.choiceOverlay?.refresh();resetGuard();if(bridge.refreshPageTranslations?.())return;whole = '';bridge.current = ''; bridge.serial++; clearTimeout(bridge.timer); schedule(); };
+  bridge.refresh = () => { bridge.cardinalPair?.refresh();bridge.choiceOverlay?.refresh();resetGuard();if(bridge.refreshPageTranslations?.())return;bridge.current = ''; bridge.serial++; clearTimeout(bridge.timer); schedule(); };
   bridge.sourceText = '';
   /* 2026-12-25 (cloud runs, every engine: each request left about 260 ms after its line, the answer took 40): the 220 ms of schedule() are for
      a line that grows character by character. One the engine has placed whole (text-place.js linePlaced) has nothing to wait for.
@@ -17,7 +17,7 @@
   const DEBOUNCE_MS = 220, TYPED_MS = 600;
   let whole = '', grows = false, shown = '', shownAt = -Infinity, before = '', rushed = false, asked = '', placed = { id: '', at: 0 };
   const stands = text => !!text && (bridge.linesStanding?.() || []).concat(bridge.hookPageLines?.() || []).some(line => flat(line) === flat(text));
-  const arrived = text => !grows && !!text && whole === flat(text) && (!rushed || stands(before));
+  const arrived = text => !grows && !!text && asked !== text /* asked again (a setting changed) */ && whole === flat(text) && (!rushed || stands(before));
   function lineShown(text) {
     if (!text || text === shown) return;
     const now = Date.now(), more = grown(shown, text);
