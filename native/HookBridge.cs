@@ -1383,7 +1383,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    // LeaveSelected ended startup when the requested stream disappeared.
    SyncGpuRenderers();
    throw new Exception("请选择支持内嵌的对话文本流");
-  }SelectGen++;if(Selected==id&&Enabled){SyncGpuRenderers();MarkAllEmbedDirty();List();Diagnostic("select retained id="+id+" replacement="+ReplacementEnabled);Status("文本流已选择；"+(ReplacementEnabled&&c.embed?"等待内嵌替换回调":"仅读取，不清空游戏原文"));return;}if(Selected!="")MarkEmbedDirty(Selected);EmbedBatch.Clear();Selected=id;Enabled=true;c.cadence.Reset();ReceivedText=false;ReplacementCallback=false;/* E417 old BGI: the per-character hook of the stream chosen as dialogue can blank its own glyphs (MeguLitHook BGI1Text); it can hide but not write a translation, and only the selected dialogue stream is ever switched on */if(!c.embed&&OldBgiCharHook(c)){c.embed=true;c.hideOnly=true;Diagnostic("old BGI character hook "+c.code+": hide-only (glyphs blanked, no write-back)");}if(GdiProbeable(c)){c.gdiProbe=true;Diagnostic("gdi hide probe on "+c.name+" "+c.code);}if(ReaderFlushDelay(c,GlyphAll,GpuPageOn)==180)FlushFit();SyncGpuRenderers();MarkEmbedDirty(id);SaveSelection(c);List();Diagnostic("select id="+id+" name="+c.name+" embed="+c.embed+" replacement="+ReplacementEnabled);}Status("文本流已选择；"+(ReplacementEnabled&&Candidates[id].embed?"等待内嵌替换回调":"仅读取，不清空游戏原文"));if(readHistory)Rescan();}finally{FlushEmbedSync();}}
+  }SelectGen++;if(Selected==id&&Enabled){SyncGpuRenderers();MarkAllEmbedDirty();List();Diagnostic("select retained id="+id+" replacement="+ReplacementEnabled);Status("文本流已选择；"+(ReplacementEnabled&&c.embed?"等待内嵌替换回调":"仅读取，不清空游戏原文"));return;}if(Selected!="")MarkEmbedDirty(Selected);EmbedBatch.Clear();Selected=id;Enabled=true;c.cadence.Reset();ReceivedText=false;ReplacementCallback=false;/* E417 old BGI: the per-character hook of the stream chosen as dialogue can blank its own glyphs (MeguLitHook BGI1Text); it can hide but not write a translation, and only the selected dialogue stream is ever switched on */if(!c.embed&&OldBgiCharHook(c)){c.embed=true;c.hideOnly=true;Diagnostic("old BGI character hook "+c.code+": hide-only (glyphs blanked, no write-back)");}if(GdiProbeable(c)){c.gdiProbe=true;Diagnostic("gdi hide probe on "+c.name+" "+c.code);}if(WholeMessage(c)||ReaderFlushDelay(c,GlyphAll,GpuPageOn)==180)FlushFit();SyncGpuRenderers();MarkEmbedDirty(id);SaveSelection(c);List();Diagnostic("select id="+id+" name="+c.name+" embed="+c.embed+" replacement="+ReplacementEnabled);}Status("文本流已选择；"+(ReplacementEnabled&&Candidates[id].embed?"等待内嵌替换回调":"仅读取，不清空游戏原文"));if(readHistory)Rescan();}finally{FlushEmbedSync();}}
  static void OnConnect(uint pid){if(pid!=Pid)return;Connected=true;ReattachHooks();ApplySettings();StartGuard();
   lock(Gate){
    if(!Quit&&GpuRendererDisconnected){GpuRendererDisconnected=false;SyncGpuRenderers();}
@@ -2612,9 +2612,14 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  static System.Text.RegularExpressions.Regex[] ProfileStripCodes=new System.Text.RegularExpressions.Regex[0];
  static string StripCodes(string t){if(String.IsNullOrEmpty(t))return t;foreach(var r in ProfileStripCodes){try{t=r.Replace(t,m=>m.Groups.Count>1?m.Groups[1].Value:"");}catch{}}return t;}
  static volatile bool EngineLayoutReady,ProfileEngineBody,ProfileTypedStream;
+ static bool WholeMessage(Candidate c){return c!=null&&c.embed&&!c.hideOnly&&BodyMessageStream(c.name);}
  static int ReaderFlushDelay(Candidate selected,bool glyphAll,bool gpuPage){
   /* source.typedStream: each character comes as the game types it, a shorter wait would cut the line up */
   if(ProfileTypedStream)return 180;
+  /* 2026-12-26 (cloud runs of two YU-RIS games and a CatSystem2 one: every line stood empty 0.2 s longer than the game's own): the stream is
+     the engine's message itself (BodyMessageStream). Its hook is called once, with the finished message; no typing can cut it up, and every
+     millisecond of quiet waited for is one the player looks at a box the original has already left */
+  if(WholeMessage(selected))return 30;
   /* the engine's own text layout reports the line it left undrawn at once (`ToMe_DRAWRUN engine=<e> ready`): the reader has its place and
      waits for its text; the engine's write-back hook hands the message over in one go */
   if(selected!=null&&EngineLayoutReady&&ProfileEngineBody&&selected.embed&&!ReaderTypewriters.Contains(ReaderStreamKey(selected)))return 30;
@@ -2681,7 +2686,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    try{
     Luna_Settings(want,932,4000,4000,false);
     FlushMs=want;
-    Diagnostic("hook flush delay "+want+" ms"+(want==30?" (read-only stream under glyph placement)":""));
+    Diagnostic("hook flush delay "+want+" ms"+(want!=30?"":WholeMessage(c)?" (the stream hands over whole messages)":" (read-only stream under glyph placement)"));
    }catch{}
   }
  }
@@ -3070,8 +3075,10 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   ProfileNscripterBody=d!=null&&d.TryGetValue("nscripterBody",out av)&&true.Equals(av);
   BodyStreamSpoke="";ProfileBodyStream=d!=null&&d.TryGetValue("bodyStream",out av)&&av is string&&((string)av).Length<=40?(string)av:"";
   if(RealLiveDialogue==0&&BodyStream("RealLive",0))RealLiveDialogue=RealLiveLearned;
-  ProfileYurisBody=d!=null&&d.TryGetValue("yurisBody",out av)&&true.Equals(av);
-  ProfileCs2Plane=d!=null&&d.TryGetValue("cs2Plane",out av)&&true.Equals(av);
+  {bool body=ProfileYurisBody,plane=ProfileCs2Plane;
+   ProfileYurisBody=d!=null&&d.TryGetValue("yurisBody",out av)&&true.Equals(av);
+   ProfileCs2Plane=d!=null&&d.TryGetValue("cs2Plane",out av)&&true.Equals(av);
+   if(body!=ProfileYurisBody||plane!=ProfileCs2Plane)FlushFit();}
   ApplyGuestProfile(d);
   ProfileBgiQuoteSpans=d!=null&&d.TryGetValue("bgiQuoteSpans",out av)&&true.Equals(av);
   {bool body=d!=null&&d.TryGetValue("engineBody",out av)&&true.Equals(av);bool typed=d!=null&&d.TryGetValue("typedStream",out av)&&true.Equals(av);if(body!=ProfileEngineBody||typed!=ProfileTypedStream){ProfileEngineBody=body;ProfileTypedStream=typed;FlushFit();}}

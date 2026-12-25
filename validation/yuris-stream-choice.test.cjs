@@ -69,3 +69,19 @@ test('a CatSystem2 game nobody calibrated is read at its text plane, also after 
   ['CatSystem2','EmbedCS2Plane','EmbedCS2Plane','EmbedCS2Plane','EmbedCS2Plane']);
  assert.deepEqual(chosen(profile,[['EmbedCS2',LINE],['EmbedCS2',NEXT]]),['EmbedCS2','EmbedCS2'],'a build without such a plane: the script stream');
 });
+
+/* 2026-12-26 (cloud runs: two YU-RIS games and a CatSystem2 one showed every line 0.2 s after the original had left its box). The text
+   host holds a line until its stream has been quiet for 180 ms, in case more characters are typed; a message these hooks hand over is
+   finished. */
+test('a stream that hands over the whole message is not waited on for more of it; every other stream still is',t=>{
+ const h=reader();t.after(()=>h.stop());
+ const profile=h.bridgeProfile(),plane={cs2Plane:true,keepStream:['^EmbedCS2Plane$']};
+ assert.deepEqual(chosen(profile,[['EmbedYURISMessage',LINE],['quiet',''],['EmbedYURISMessage',NEXT],['quiet','']]),['EmbedYURISMessage','30','EmbedYURISMessage','30']);
+ assert.deepEqual(chosen(plane,[['EmbedCS2Plane',LINE],['quiet','']]),['EmbedCS2Plane','30']);
+ // the font stream a title screen chose types; the message stream takes over with its first line
+ assert.deepEqual(chosen(profile,[['YU-RIS2',LINE],['quiet',''],['EmbedYURISMessage',NEXT],['quiet','']]),['YU-RIS2','180','EmbedYURISMessage','30']);
+ assert.deepEqual(chosen(plane,[['EmbedCS2',LINE],['quiet','']]),['EmbedCS2','180']);
+ // the same stream without the layer that makes it the message itself, and a layer withdrawn while it is read
+ assert.deepEqual(chosen({},[['EmbedYURISMessage',LINE],['quiet','']]),['EmbedYURISMessage','180']);
+ assert.deepEqual(chosen(plane,[['EmbedCS2Plane',LINE],['quiet',''],['profile','{}'],['quiet','']]),['EmbedCS2Plane','30','EmbedCS2Plane','180']);
+});
