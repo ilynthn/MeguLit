@@ -1679,7 +1679,7 @@
   function apply() {
     frame = 0;
     appliedOffset = null;
-    if (next?.lines.length && readNow(next) && opened(next)) turn();
+    if (next?.lines.length && readNow(next) && !partial(next) && opened(next)) turn();
     if (waits.size) flushWaits();
     drawExtras();
     if (document.body.classList.contains('megulit-typing')) return;
@@ -2005,17 +2005,24 @@
      the last one waits ADVANCE_MS for it; turnOver() is every sign that it does not come: the box put away, the backlog or a menu,
      options, the game's own text back. A page taken away without either is the box being closed: it goes with the next frame (one frame, as the
      press is polled every 16 ms and can be told just after the page it cleared), and the same page coming back is no going on. */
-  const TURN_MS = 150, ADVANCE_MS = 300, PRESS_MS = 500, SLOW_MS = 1200; let turning = null, next = null, clearing = null, pressAt = -Infinity, turnAt = 0, turned = '', placedAt = 0, turnOpen = false, bySelf = false;
+  const TURN_MS = 150, ADVANCE_MS = 300, PRESS_MS = 500, SLOW_MS = 1200, BLINK_MS = 60, REDRAW_MS = 200; let turning = null, next = null, clearing = null, pressAt = -Infinity, turnAt = 0, turned = '', placedAt = 0, turnOpen = false, bySelf = false, redraws = false;
   const solidText = t => [...String(t || '')].filter(c => !blank(c)).join('');
+  const redrawn = () => window.MeguLitProfile?.get?.('page.rowsAsTyped', false) === true;/* on in the games nobody has calibrated, and only there */
   function hold(done) {
     /* 2026-12-25 (cloud runs: Siglus, FVP and NeXAS games empty their page 510 to 1140 ms after the press): as long as no sentence has come since the press,
        the page that goes is the one it turned */
-    if (!bySelf && turnAt - pressAt >= (placedAt < pressAt ? SLOW_MS : PRESS_MS)) return { frame: requestAnimationFrame(done) };
+    if (!bySelf && turnAt - pressAt >= (placedAt < pressAt ? SLOW_MS : PRESS_MS)) {
+      /* the same day (a NeXAS game: the sentence went for 0.1 s in the middle of being read): a game takes its page down and draws the same sentence again
+         by itself, 4 to 130 ms later. A moment's wait covers the short ones; a game that has done it once gets the longer one. Not in an adapted game: there the page goes with the frame, as before */
+      if (!redrawn()) return { frame: requestAnimationFrame(done) };
+      return { timer: setTimeout(done, Math.max(0, turnAt + (redraws ? TURN_MS : BLINK_MS) - performance.now())) };
+    }
     return { timer: setTimeout(done, Math.max(0, turnAt + ADVANCE_MS - performance.now())) };
   }
   function unhold(h) { if (h?.frame) cancelAnimationFrame(h.frame); if (h?.timer) clearTimeout(h.timer); }
   function turnStarts(text) { turnAt = performance.now(); turnOpen = true; turned = solidText(text); }
-  function turnDone(text) { if (turnOpen) { turnOpen = false; bySelf = pressAt < placedAt && !turned.endsWith(solidText(text)); } placedAt = performance.now(); }
+  function turnDone(text) { if (turnOpen) { turnOpen = false; const now = solidText(text), same = turned.endsWith(now) || redrawn() && now.length >= 4 && turned.startsWith(now);
+    bySelf = pressAt < placedAt && !same; if (now && same && pressAt < placedAt && performance.now() - turnAt <= REDRAW_MS) redraws = true; } placedAt = performance.now(); }
   /* polled: the press can be told a moment after the page it cleared */
   function pressed(now) {
     pressAt = now; bySelf = false;
@@ -2026,6 +2033,8 @@
   function turnOver() { if (turning && next && !next.lines.length) turn(); clearedNow(); }
   b.textPlaceTurnOver = turnOver;
   const turn = () => { const m = next; unhold(turning); turning = null; next = null; if (m) pagePlaced(m); };
+  /* the first characters of the very page that is up, taken down and drawn again: the rest comes a few ms later (records of 16 characters) */
+  const partial = m => { if (!turning || pressAt >= placedAt || !redrawn()) return false; const now = solidText(m.lines.map(l => l?.text).join('')); return now.length >= 4 && now.length < turned.length && turned.startsWith(now); };
   /* page.newestWaits: a page of one new row shows nothing before its sentence is here */
   const unread = m => profileOn('page.newestWaits') && m.lines.length === 1 && !page.lines.some(l => l.id === m.lines[0].id) && !readNow(m);
   /* 2026-12-25 (RealLive, cloud run: the last sentence stood after its speaker's name, the next one began left of it): the window is painted only inside its
@@ -2045,7 +2054,7 @@
   function readNow(m) { const row = flatRow(m.lines.at(-1)?.text), reader = readerLine(); return !!row && !!reader && (row.includes(reader) || reader.includes(row)); }
   b.textPlacePage = m => {
     arrived();
-    if (page?.lines.length && page.awake && page.armed && m?.awake === true && m.armed === true && m.elsewhere !== true && Array.isArray(m.lines) && (!m.lines.length || !opened(m) || unread(m))) {
+    if (page?.lines.length && page.awake && page.armed && m?.awake === true && m.armed === true && m.elsewhere !== true && Array.isArray(m.lines) && (!m.lines.length || partial(m) || !opened(m) || unread(m))) {
       if (!m.lines.length && !next) { turnStarts(page.lines.map(l => l.text).join('')); turning = hold(turn); }
       else if (m.lines.length && !next?.lines.length) { unhold(turning); turning = { timer: setTimeout(turn, TURN_MS) }; }
       next = m; return;
