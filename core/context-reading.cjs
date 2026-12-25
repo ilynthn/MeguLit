@@ -571,9 +571,9 @@ function saidOf(tokens, i) {
 }
 /* what the sentence says before the noun at k, but for the お of お茶 and the 坦々 of 坦々麺 */
 const opening = (tokens, k) => tokens.slice(tokens.slice(0, k).findLastIndex(t => STOP.test(surf(t))) + 1, k).map(surf).join('').replace(/(?:お|坦々)$/, '');
-/* only particles, marks, words of degree and 今日も stand between a and i: カレーは本当に辛い, not カレーは毎日は辛い; of このカレー (adverbs) also けっこう and 全然, not もう */
-const DEGREE = /^(?:すっ?ごく|とても|かなり|ちょっと|少し|本当|めちゃくちゃ|めっちゃ|結構|けっこう|やっぱり)$/;
-const close = (tokens, a, i, adverbs) => tokens.slice(a + 1, i).every((t, k, all) => is(t, '助詞', '補助記号') || DEGREE.test(surf(t)) || adverbs && is(t, '副詞') && !/^(?:もう|まだ|さすが|流石|正直)/.test(surf(t)) || surf(t) === '今日' && surf(all[k + 1]) === 'も');
+/* only particles, marks, words of degree and 今日も stand between a and i: カレーは本当に辛い, not カレーは毎日は辛い; of このカレー (more) also 全然 and なかなか, not かえって */
+const DEGREE = /^(?:すっ?ごく|とても|かなり|ちょっと|少し|本当|めちゃくちゃ|めっちゃ|結構|けっこう|やっぱり)$/, MORE = /^(?:全然|あんまり|あまり|割と|わりと|なかなか|相当|超|めちゃ|めちゃめちゃ|まあまあ|もっと|やはり|案外|とにかく)$/;
+const close = (tokens, a, i, more) => tokens.slice(a + 1, i).every((t, k, all) => is(t, '助詞', '補助記号') || DEGREE.test(surf(t)) || more && MORE.test(surf(t)) || surf(t) === '今日' && surf(all[k + 1]) === 'も');
 /* the line says nothing before k; nothing after i but the ending: 辛いよ, 辛いわけだ */
 const opens = (tokens, k) => tokens.slice(0, k).every(t => is(t, '補助記号', '接頭辞', '空白'));
 const closes = (tokens, i) => tokens.slice(i + 1).every(t => is(t, '助詞', '助動詞', '補助記号', '空白') || /^(?:はず|わけ)$/.test(surf(t)));
@@ -596,7 +596,7 @@ const BARE = /服|衣[装裳]|ドレス|ワンピース|シャツ|コスチュ�
 function emptied(tokens, i) {
   const [noun, then] = nounAfter(tokens, i), at = saidOf(tokens, i), of = surf(tokens[at]), before = clauseBefore(tokens, i);
   if (before.some(t => GAPING.test(surf(t)))) return false;
-  const said = tokens.slice(0, i).map(surf).join('') + restOf(tokens, i), stomach = s => STOMACH.test(s) && !BARE.test(said); // not この衣装……お腹も空いてるし
+  const said = tokens.slice(0, i).map(surf).join('') + restOf(tokens, i), stomach = s => STOMACH.test(s) && !(BARE.test(said) && (noun || surf(tokens[i + 1]) !== 'た')); // not この衣装……お腹も空いてるし
   if (at >= 0 && STOMACH.test(of)) return stomach(of);
   if (!noun) return CROWDED.test(of);
   // 空いた腹を満たす, 空いてる電車に乗る; not 大きく空いた腹, 席が空いている電車, 空いている電車の席
@@ -609,7 +609,8 @@ const GATE = /(?:(?<!鳴)門|暖簾|のれん|鳥居|トンネル|アーチ|ゲ�
 const THROUGH = { from: 'もぐ', to: 'くぐ', when: (tokens, i) => {
   const before = clauseBefore(tokens, i), object = objectOf(before);
   // 門を背に海へ深く潜る goes into the sea; 門を一緒に潜る goes through it
-  if (before.slice(0, before.findIndex(t => surf(t) === 'を')).some((t, k) => is(t, '助詞') && /^[にへ]$/.test(surf(t)) && !/^(?:一緒|一気|同時|先|真っ先|次|共|順番|最[初後])$/.test(surf(before[k + 1])))) return false;
+  if (before.slice(0, before.findIndex(t => surf(t) === 'を')).some((t, k) => is(t, '助詞') && /^[にへ]$/.test(surf(t)) && !/^(?:一緒|一気|同時|先|真っ先|順番|最[初後])$/.test(surf(before[k + 1])))) return false;
+  if (/海|湖|水[中底]|沈没/.test(before.map(surf).join(''))) return false; // 沈没船の扉を潜る
   return GATE.test(object) || before.map(surf).join(' ').startsWith('を 網 の 法');
 } };
 /* このカレー, うちのカレー: one that is there to be eaten or drunk */
@@ -642,7 +643,7 @@ function tastes(tokens, i) {
   if (/^(?:|はず|わけ)$/.test(noun)) { // not カレーは辛い思い出だ
     if (!close(tokens, at, i, THIS.test(said))) return false;
     // not このカレーは辛いな、今の胃には and もう満腹だ。このラーメンは辛い
-    if (THIS.test(said)) return food(of) && !/^[^、…。！？!?]*[、…]+(?![、…。！？!?」』]|$|.{0,6}(?:美味|おいし|うま|旨|水))/.test(after) && !/腹|胃|酔い|病み上がり|食べられな/.test(tokens.map(surf).join(''));
+    if (THIS.test(said)) return food(of) && !/^[^、…。！？!?]*[、…]+(?![、…。！？!?」』]|$|.{0,6}(?:美味|おいし|うま|旨|水))/.test(after) && !/腹|胃|酔い|病み上がり/.test(tokens.map(surf).join('')) && !/食べられな/.test(tokens.slice(0, i).map(surf).join(''));
     return (HOT.test(of) || NOODLES.test(of) && surf(tokens[at + 1]) === 'が') && opens(tokens, at) && (closes(tokens, i) || BURNS.test(after));
   }
   if (/^(?:方|ほう|店)$/.test(noun)) return HOT.test(of) || NOODLES.test(of);
