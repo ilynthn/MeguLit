@@ -45,8 +45,8 @@ namespace
   {
     if (!Whole)
       Whole = ArtemisBody::Asked;
-    if (Whole && !Places.message[0])
-      Current.Read(Places.message, sizeof(Places.message));
+    if (Whole)
+      Places.Ask(Current);
   }
   uintptr_t LayerKey(const char *id) // FNV-1a
   {

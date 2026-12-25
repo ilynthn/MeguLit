@@ -164,9 +164,12 @@ class HookNative{
     E472: except while the game style is being calibrated: the probe samples the game's own glyphs, so the game must draw them. */
  get preflight(){const o=this.profile?.hide?.preflight;return this._preflight===true&&this.flowPage!==true&&((typeof o==='boolean'?o:this.pageMode?.engine!=='krkr')||this.calibrating===true&&(!this.configuredTextTarget||o!==false||this.manualStyleWindow>0));}
  /* E472: the game itself draws the current line invisible (KiriKiri page DLL): calibration has to wait for the next line. */
- get drawsHidden(){const o=this.profile?.hide?.drawsHidden;return this.enabled===true&&(typeof o==='boolean'?o:this.pageMode?.engine==='krkr');}
+ get drawsHidden(){const p=this.profile?.hide,o=p?.drawsHidden;return this.enabled===true&&(typeof o==='boolean'?o:this.pageMode?.engine==='krkr'||/* hidden by the engine side alone, without a look first: so from the first line, before its page DLL is known */p?.preflight===false&&p.engineAlone===true);}
  /* 2026-12-03: this game's hide is a switch that gives the line on screen back as soon as it is paused (hide.pauseShowsLine) */
  get pauseShowsLine(){return this.profile?.hide?.pauseShowsLine===true;}
+ /* the engine's own drawing puts this text into the message box in the place of the line before it: the placement host knows, and YU-RIS before its
+    characters are placed. Only asked in a game nobody calibrated (page.coveredByPage) */
+ turnedBox(text){return this.profile?.page?.coveredByPage===true&&(this.pageTurnedTo?.(text)===true||!!this.yurisBody&&require('./yuris-draw.cjs').turnedTo(this,text));}
  sact2Hidden(text){const p=this.sact2Paint;return this.enabled===true&&!this.skipKey&&p?.serial===this.serial&&p.line===HookNative.flat(text);}
  set preflight(v){this._preflight=v===true;}
  /* E410: where a flow line sits on the page, from the game's own scripts (null when unknown). */
@@ -1742,6 +1745,9 @@ class HookNative{
    const anchor=L.lastKey!==undefined?L.lastKey:recent[c],before=recent.lastIndexOf(anchor,anchor===key?-1:recent.length-1),repeatCurrent=c>=0&&at===c,forward=!seen||at<0||repeatCurrent&&!L.active&&!L.held||before>=0&&recent[before+1]===key;
    if(forward&&!repeatCurrent)L.progressAt=now;
    const current=key===String(this.lastSource||'').replace(/\s+/g,''),settled=now-(L.progressAt||0)>=2000;
+   /* 2026-12-25 (YU-RIS, Malie, cloud runs: a save loaded, and the box stood empty until the next line) what the message box itself writes where its
+    last line stood is the story's: the sentence of a save, said before in this run or a whole page of earlier ones. No page of the game writes there */
+   const loaded=this.turnedBox(text);
    const back=this.pageOver===true&&require('./engine-body.cjs').putBack(this,key),here=require('./engine-body.cjs').here(this,text),replay=seen&&!forward&&!back&&!here&&(L.active||settled)&&(!current||L.active||!!L.held);L.hits=L.hits.filter(h=>now-h.at<1000);if(replay&&!L.hits.some(h=>h.key===key))L.hits.push({at:now,key});
    /* a suspected LOG loses nothing: its lines wait in a stash. When the story goes on from the last of them (the line after it in
       history: a new game started again, not a LOG) they are read first, in order; when the LOG closes by itself they go. */
@@ -1762,7 +1768,7 @@ class HookNative{
       together, is that page's text: not read, and the sentence window stays away. A line never read means the story went on (a close the
       engine never said, the game back by another way): the backlog is taken as closed and the line is read */
    /* 2026-12-24 (an AliceSoft backlog, cloud run): the picture says so too (page.coveredByPage, core/gal-native.cjs) where no engine does */
-   if(this.pageOver===true&&(m?.origin||'live')==='live'&&key&&!back&&(L.seen.has(key)||HookNative.gluedLines(key,recent)||/* the save page writes the line's beginning on a slot */this.pageCovers?.()===true)){this.trace('earlier line while a page of the game is over the line: not read '+JSON.stringify(text.slice(0,24)));return;}
+   if(this.pageOver===true&&(m?.origin||'live')==='live'&&key&&!back&&!loaded&&(L.seen.has(key)||HookNative.gluedLines(key,recent)||/* the save page writes the line's beginning on a slot */this.pageCovers?.()===true)){this.trace('earlier line while a page of the game is over the line: not read '+JSON.stringify(text.slice(0,24)));return;}
    /* 2026-12-25 (Majiro, cloud run: the sample sentence of the settings page became the line): the engine put its text window away with the line on it */
    if((m?.origin||'live')==='live'&&key&&!here&&require('./engine-body.cjs').keeps(this)){this.trace('text while the text window is away with its line: not read '+JSON.stringify(text.slice(0,24)));return;}
    if(this.engineLog?.open&&!this.engineLog.timer&&(m?.origin||'live')==='live'&&key){
@@ -1779,7 +1785,7 @@ class HookNative{
    const nextBody=this.profile?.source?.scriptReading===true&&this.state.hookSourceOrigin==='live'&&
      selectedHook(m)&&m.origin!=='history'&&m.hookActive===true&&m.sourceCode&&m.sourceCode===this.lastSourceStream&&
      !L.active&&!L.held&&!this.engineLog?.open&&this.scriptSync?.nextLiteralBody(this.lastSource,text);
-   if(!nextBody&&!L.seen.has(key)&&key.length>=12&&quiet&&HookNative.gluedLines(key,recent)){
+   if(!nextBody&&!loaded&&!L.seen.has(key)&&key.length>=12&&quiet&&HookNative.gluedLines(key,recent)){
     L.progressAt=progressWas; /* a replay is no progress of the story */
     if(!L.active){L.active=true;L.held=null;this.trace('native log detected (earlier lines glued in one text); reading paused');this.notify({hookNativeLog:true});}
     clearTimeout(L.timer);L.timer=setTimeout(()=>end(true),1500);L.timer.unref?.();return;}
@@ -1792,7 +1798,7 @@ class HookNative{
    // The first earlier line waits 0.4 s: a LOG sends the next one at once, a script repeating one line does not.
    /* 2026-12-25 (Majiro, cloud run: 「……………………」 said again eight lines later; the page stood empty for the wait): a line the game put into its
       message box in the place of the one it cleared is the story's. It is no proof of progress, so a second one at once still opens the LOG */
-   else if(replay&&!(turned=!L.held&&!this.engineLog?.open&&this.pageTurnedTo?.(key)===true)){const held=L.held={m,name};L.heldKey=key;const read=()=>{clearTimeout(timer);if(L.held!==held)return;L.held=null;L.bypass=key;this.source(m,name);},timer=setTimeout(read,400);held.turned=()=>{if(L.held!==held||this.engineLog?.open||this.pageTurnedTo?.(key)!==true)return;clearTimeout(timer);L.held=null;this.source(m,name);};timer.unref?.();/* its characters come on the game's page meanwhile (core/engine-body.cjs typing) */L.release=()=>{if(L.held===held&&require('./engine-body.cjs').here(this,text))read();};return;}
+   else if(replay&&!(turned=!L.held&&!this.engineLog?.open&&(loaded||this.pageTurnedTo?.(key)===true))){const held=L.held={m,name};L.heldKey=key;const read=()=>{clearTimeout(timer);if(L.held!==held)return;L.held=null;L.bypass=key;this.source(m,name);},timer=setTimeout(read,400);held.turned=()=>{if(L.held!==held||this.engineLog?.open||this.pageTurnedTo?.(key)!==true)return;clearTimeout(timer);L.held=null;this.source(m,name);};timer.unref?.();/* its characters come on the game's page meanwhile (core/engine-body.cjs typing) */L.release=()=>{if(L.held===held&&require('./engine-body.cjs').here(this,text))read();};return;}
    if(!replay){end(false);stash.length=0;}L.lastKey=key;L.progressAt=turned?progressWas:now;if(forward&&!repeatCurrent){recent.push(key);if(recent.length>40)recent.shift();}L.seen.delete(key);L.seen.set(key,now);if(L.seen.size>3000)L.seen.delete(L.seen.keys().next().value);}
   // Scene/chapter keys and asset ids ("10_1", "bg_01.png", "Chapter2") from engine string streams are never dialogue.
   if(identifierNoise(text)){this.trace('drop identifier text '+JSON.stringify(text.slice(0,60)));return;}
@@ -2681,7 +2687,7 @@ class HookNative{
    P.declared=Profiles.get(this.profile,'page.textPages',null)===true;
    if(!authored){
     const advance=EngineLines.own(authority)||require('./engine-body.cjs').putBack(this,text)?()=>true:!preview&&this.profile?.page?.recoverScriptAdvance===true?()=>this.confirmedScriptAdvance(text,origin,authority):null;
-    const r=P.take(text,this.now(),()=>!!advance?.()||!!require('./engine-body.cjs').current(this,text)||this.pageTurnedTo?.(text)===true);
+    const r=P.take(text,this.now(),()=>!!advance?.()||!!require('./engine-body.cjs').current(this,text)||this.pageTurnedTo?.(text)===true,()=>this.turnedBox(text));
     /* the engine's line comes back while the reader stands empty (cleared as a left screen while the game's menu lay over it): shown again */
     this.redrawn=r.earlier?[text,origin,engine,nativeLine,authority,preview]:null;/* until another line comes */
     if(r.drop&&!(EngineLines.own(authority)&&!this.lastSource)){this.noteRedraw(text);this.trace('page text: '+r.drop+' '+JSON.stringify(String(text).slice(0,40)));return;}

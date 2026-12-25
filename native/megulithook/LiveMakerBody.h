@@ -178,11 +178,19 @@ static bool PageOf(const BYTE *box, Text *t) {
   CanvasW = t->frame.width; CanvasH = t->frame.height;
   return t->frame.width >= 320 && t->frame.width <= 8192 && t->frame.height >= 240 && t->frame.height <= 8192;
 }
+// is the box on the screen: it and everything it stands in is visible. A loaded save frees the box: nothing may be left at its address
+static bool OnScreen(const BYTE *box) {
+  __try {
+    if (!box || U32(box) != Hit.page) return false;
+    for (int i = 0; box && i < 16; i++, box = (const BYTE *)(uintptr_t)U32(box + Hit.parent)) if (!box[Hit.shown]) return false;
+    return true;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 // the component is painting and has told its page where it stands: once a painting, before its first character
 static void ReadPage() {
   Read = true; Text t; Skip = false;
   if (!PageOf(Painting, &t)) { if (Painting == Box) Page.setHide(false); return; }
-  if (Painting != Box && !t.typing) return;
+  if (Painting != Box && !t.typing && (OnScreen(Box) || !Page.standsWhereItStood(t.frame))) return; // a loaded save: its line is there at once, in a component built anew
   if (Page.replays(t.frame)) { Journal = Painting; return; } // it holds characters that are not shown yet, as a line being typed does
   Box = Painting; if (t.typing) Beside(Box);
   Skip = Hide && host_connected && !t.odd;
@@ -228,12 +236,6 @@ static __declspec(naked) void DrawGate() {
     leave_out:
     ret
   }
-}
-// is the box on the screen: it and everything it stands in is visible
-static bool OnScreen(const BYTE *box) {
-  if (U32(box) != Hit.page) return false;
-  for (int i = 0; box && i < 16; i++, box = (const BYTE *)(uintptr_t)U32(box + Hit.parent)) if (!box[Hit.shown]) return false;
-  return true;
 }
 static __declspec(naked) void __cdecl Repaint(DWORD, const BYTE *) { __asm { mov eax, [esp + 8]
   jmp dword ptr [esp + 4] } }

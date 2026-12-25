@@ -181,6 +181,7 @@ struct Places {
  struct Text{char id[24];char role;char text[200];unsigned size;int x,y,height;bool hidden,shown,fresh,said;}; // said: its place was known and the text went out
  Layer layers[192];unsigned count=0,clock=0;
  char stack[16][24];unsigned depth=0;char message[24]="";
+ bool said=false; // the layer is the engine's own word (Current), not a tag's: true until the next [chgmsg] or [/chgmsg]
  Text texts[16];unsigned textCount=0;
  static bool Number(const char* text,int& out){
   if(!text||!*text)return false;
@@ -277,9 +278,13 @@ struct Places {
   if(Under(message,id))message[0]=0;
   for(unsigned i=0;i<depth;i++)if(Under(stack[i],id))stack[i][0]=0;
  }
+ // No tag named the layer: ask the engine. A save loaded leaves the engine at whatever layer it laid out last, and that word is not to be
+ // put on the stack: the next [/chgmsg] would bring it back for the dialogue (2026-12-25)
+ void Ask(Current& current){if(!message[0])said=current.Read(message,sizeof(message));}
+ void Unsay(){if(said)message[0]=0;said=false;}
  // [chgmsg]: stack=0 replaces the current layer, anything else is undone by [/chgmsg]. The text laid out next starts the layer over.
  void Change(uintptr_t tag){
-  char id[24],value[8];if(!Attr(tag,"id",id,sizeof(id))||!Id(id))id[0]=0;
+  Unsay();char id[24],value[8];if(!Attr(tag,"id",id,sizeof(id))||!Id(id))id[0]=0;
   bool push=!(Attr(tag,"stack",value,sizeof(value))&&!strcmp(value,"0"));
   if(push){if(depth==16){memmove(stack[0],stack[1],sizeof(stack[0])*15);depth=15;}strcpy_s(stack[depth++],message);}
   strcpy_s(message,id);
@@ -287,7 +292,7 @@ struct Places {
  }
  // [rp] clears the page of the current layer: a probed text starts over (a name or an option is started over by its [chgmsg])
  void Page(){if(Text* text=message[0]?TextOf(message):nullptr)if(text->role=='p')text->fresh=true;}
- void Return(){if(depth)strcpy_s(message,stack[--depth]);}
+ void Return(){Unsay();if(depth)strcpy_s(message,stack[--depth]);}
  void Font(uintptr_t tag){
   if(!message[0])return;
   char value[24];int v;Layer* layer=Take(message);
@@ -296,7 +301,7 @@ struct Places {
   if(Attr(tag,"size",value,sizeof(value))&&Number(value,v)&&v>0&&v<1000)layer->fontSize=v;
  }
  void FontInit(){if(Layer* layer=message[0]?Find(message):nullptr)layer->fontLeft=layer->fontTop=layer->fontSize=0;}
- void Boot(Say say){while(textCount)Gone(&texts[textCount-1],say);count=clock=depth=0;message[0]=0;}
+ void Boot(Say say){while(textCount)Gone(&texts[textCount-1],say);count=clock=depth=0;message[0]=0;said=false;}
  // The role of the layer the next text is laid out in: 'n' name, 'o' choice, 'p' probed, 0 none of ours. A layer whose place
  // cannot be known has none; one that is only not placed yet has its role (its text is said when the place comes).
  char Role(const Roles& roles){

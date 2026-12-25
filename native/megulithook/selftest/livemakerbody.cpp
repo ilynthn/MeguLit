@@ -90,6 +90,15 @@ int main() {
   Check(Drawn(box) == both.size() && !Logged("typing=") && !Logged("body=") && Spoken.empty(), "the log in the box of the dialogue stays the game's, from its first painting");
   Fill(box, now, now.size()); Check(Drawn(box) == 0, "back on the line it is hidden again"); LiveMakerBody::Page.tick(GetTickCount() + 150);
   Check(Logged("body=", "text=すせそ") && Spoken.empty(), "and drawn by the reader, not read a second time");
+  // a save is loaded: the engine builds its components anew, and the line of the save stands in the new box from the first painting
+  static Box loaded, plate, *const old = LiveMakerBody::Box ? &box : nullptr; const std::vector<int> saved = {0x82a9, 0x82ab, 0x82ad, 0x82af, 0x82b1, 0x82b3};
+  Fill(plate, {0x82a0, 0x82a2}, 2); for (int i = 0; i < 2; i++) plate.glyph[i].at[0x74 / 4] = 300;
+  Logs.clear(); Spoken.clear(); Check(old && Drawn(plate) == 2 && !Logged("body="), "a name plate over the box, painted whole, stays the game's");
+  Fill(loaded, saved, saved.size()); Check(Drawn(loaded) == saved.size(), "while the box stands, text laid over it is not the box");
+  box.at[0] = 0; Check(Drawn(loaded) == 0, "the line of a loaded save is hidden from its first painting"); LiveMakerBody::Page.tick(GetTickCount() + 150);
+  Check(Logged("body=", "text=かきくけこさ") && Spoken == "かきくけこさ", "its place is told and it is read");
+  Fill(loaded, one, 1); Check(Drawn(loaded) == 0 && Logged("typing="), "and so is the line after it");
+  Fill(box, now, 1); Drawn(box); Fill(box, now, now.size()); Drawn(box); LiveMakerBody::Page.tick(GetTickCount() + 150); // the first box again, for what follows
   // the log in a component of its own, with characters that are not shown yet
   static Box journal; both.push_back(0x82bd); Fill(journal, both, both.size() - 1); Logs.clear();
   Check(Drawn(journal) == both.size() - 1 && !Logged("typing="), "a log of its own component stays the game's too");

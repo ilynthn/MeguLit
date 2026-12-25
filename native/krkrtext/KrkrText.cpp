@@ -394,8 +394,10 @@ BOOL CALLBACK OwnWindow(HWND h, LPARAM out) {
 DWORD WINAPI Writer(void *) {
  wchar_t name[64]; swprintf_s(name, L"\\\\.\\pipe\\MeguLitKrkr-%lu", GetCurrentProcessId());
  HANDLE pipe = INVALID_HANDLE_VALUE;
- for (;;) {
-  WaitForSingleObject(Wake, 1000);
+ // 2026-12-25 (KAG3, cloud run): the text is only hidden while the pipe is open. It was first tried a second after this DLL came in, and a
+ // game started again wrote half of its first sentence before that. HookBridge has the pipe before it loads this DLL: tried at once.
+ for (bool first = true;; first = false) {
+  if (!first) WaitForSingleObject(Wake, 1000);
   if (Leaving) { if (pipe != INVALID_HANDLE_VALUE) CloseHandle(pipe); InterlockedExchange(&Connected, 0); return 0; }
   if (pipe == INVALID_HANDLE_VALUE) {
    pipe = CreateFileW(name, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);

@@ -307,7 +307,9 @@ static void Look(ULONGLONG now) {
   if (!Placed) { Placed = true; Msg::Log(L"ToMe_ENGINE_TEXT engine=artemis lines client=%dx%d scaled=%d em=%d first=%ls", (int)client.right, (int)client.bottom, scaled, (int)em, cells[0].c_str()); }
   if (client.right > 0 && client.bottom > 0) Tell(L"line", ToldLine, body->pace.page, hidden, scaled ? client.right : 1, scaled ? client.bottom : 1, (int)std::lround(em), -1, cells);
 }
-static void Forget() { Uncover(); LineReport::Gone(L"line", ToldLine); Pages.clear(); NextReading.clear(); Line = 0; }
+/* The engine starts over: a reset, or a save loaded. The sentences read before it go as well: the one the save brings back was read in this
+   run, and passed for the game's log of it; the original stood there, and the next one too (2026-12-25, cloud run). */
+static void Forget() { Uncover(); LineReport::Gone(L"line", ToldLine); LineReport::Read16.clear(); Pages.clear(); NextReading.clear(); Line = 0; }
 // ArtemisBody::Tick, on the thread of the scripts
 static void Frame() {
   if (!Asked || ArtemisBody::Stopping) {

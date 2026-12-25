@@ -30,7 +30,9 @@ class PageText {
      declares its text page (page.textPages true, `declared`) is one from its first line, whatever it has sent */
   get pages() { return this.declared === true || this.paging === true; }
   /* what part of `text` is new: { drop: reason } or { text } (the new part, original spacing kept) */
-  take(text, now = Date.now(), confirmedAdvance) {
+  /* boxTurned: the engine cleared its page and wrote this whole text as its message (a save loaded): the text is the line, whatever part of it was
+     shown before */
+  take(text, now = Date.now(), confirmedAdvance, boxTurned) {
     const raw = String(text || ''), k = key(raw);
     this.recent = this.recent.filter(r => now - r.at < RECENT_MS);
     if (!k || !this.recent.length) return { text: raw };
@@ -44,6 +46,7 @@ class PageText {
         if (acc.length > best || (acc.length === best && e - s + 1 > parts)) { best = acc.length; parts = e - s + 1; lastPart = e; }
       }
     }
+    if (!(best === k.length && parts < 2) && boxTurned?.()) return this.ended = true, { text: raw };
     if (!best) {
       /* the page sent whole with lines never shown (skipping): its newest line is the one from the last speaker tag on */
       const tagAt = raw.lastIndexOf('【'); if (tagAt > 0 && raw.indexOf('】', tagAt) > tagAt && key(raw.slice(0, tagAt)).length >= 4) { const nxt = raw.slice(tagAt); if (key(nxt)) return { text: nxt, page: 0 }; }
