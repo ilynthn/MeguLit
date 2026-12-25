@@ -158,3 +158,36 @@ test('整页台词上弹出游戏的确认框：压在字上就收起台词，�
  assert.deepEqual(ask(foot,false),{type:'scenePage',inputAt:5},'a page of the game over everything, as before');
  assert.match(read('native/GalWindowBridge.cs'),/type="scenePage",inputAt=Scene\.InputMillis,over=Scene\.Over/);
 });
+
+/* 2026-12-25 cloud runs of games nobody calibrated: MeguLit's line stood over the game's save page and menus.
+   Artemis: the question was asked and answered (the line is still on its page), and then the answer to it was thrown away, because an engine
+   that says when its line leaves is not to be asked about its text window. It says nothing about a page over it.
+   YU-RIS: it never says that a line left, so the question had no answer. */
+test('没校准的游戏点开存档页、菜单：引擎自己报台词在不在的（Artemis）、从不报离开的（YU-RIS）都收起台词，关掉后第一眼就有',()=>{
+ const {GalNative}=require('../core/gal-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs'),{profileFor}=require('../core/profiles/index.cjs');
+ const over=Object.create(GalNative.prototype);
+ const shown=[];Object.assign(over,{hooks:{textBoxKnown:true},placement:{lineOnPage:()=>true},visualEvent:m=>shown.push(m.visible),send(){}});
+ const say=m=>{if(!over.staleScene(m))over.visualEvent(m);};
+ say({type:'dialogScene',visible:false,box:true,inputAt:5});assert.deepEqual(shown,[],'the text window alone: the engine knows');
+ say({type:'dialogScene',visible:false,box:true,page:true,inputAt:5});say({type:'dialogScene',visible:true,box:true,page:true,inputAt:5});
+ assert.deepEqual(shown,[false,true]);
+ const ask=(engine,more,inputAt=5000)=>{
+  const placement=Object.assign(Object.create(OverlayPlacement.prototype),{profile:profileFor({engine,exe:'Z:/no/game.exe'}),client:[800,600],send(){},hidden(){},lookAround(){},learn(){},why(){},engineSeen:true,clears:false,goneId:null,...more});
+  const clock=Date.now;Date.now=()=>3000;try{placement.emitLine({id:engine+':2',engine,text:'そう',rects:[[231,451,23,25],[256,451,23,25]],client:[800,600]});}finally{Date.now=clock;}
+  return Object.assign(Object.create(GalNative.prototype),{hooks:{},placement}).scenePage({inputAt});};
+ assert.deepEqual(ask('yuris'),{type:'scenePage',inputAt:5000});
+ assert.deepEqual(ask('yuris',{},2000),{type:'dialogSceneLine'},'the line came after that click: its own scene');
+ assert.equal(ask('horkeye',{clears:true,goneId:'horkeye:2'}),null,'an engine that says its line left');
+});
+
+/* 2026-12-25 cloud run (KiriKiri): opening the settings page sent the names of its layers through the text hook, and they stood in the text
+   box as the line when the page was closed */
+test('开过设置页再退回来，台词还是那一句，不是设置控件的名字',()=>{
+ const {HookNative}=require('../core/hook-native.cjs'),{profileFor}=require('../core/profiles/index.cjs'),{controlNames}=require('../core/text-sanity.cjs');
+ let now=100000;const events=[],hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>events.push(m),()=>{},()=>now+=5000),from={origin:'live',sourceName:'KiriKiri4',sourceCode:'HW-4*14:-4*0@141254'};
+ hook.trace=()=>{};hook.send=()=>{};hook.profile=profileFor({engine:'kirikiri',exe:'Z:/no/game.exe'});
+ hook.source({text:'「街も浮かれてきたわね」',...from},'KiriKiri4');
+ hook.source({text:'スライダー背景'+'スライダータブ'.repeat(97),...from},'KiriKiri4');
+ assert.deepEqual(events.filter(m=>m.hookSource).map(m=>m.hookSource),['「街も浮かれてきたわね」']);
+ for(const s of ['「タブを開いて、背景のボタンを押して」','背景','ドキドキドキドキドキドキ','タスケテタスケテタスケテタスケテ'])assert.equal(controlNames(s),false,s);
+});
