@@ -416,8 +416,20 @@ module.exports={
   /* 2026-12-25: the reader's line goes while the game's text box is away: its glyphs, drawn every frame so far, are not drawn any more,
      or the game blurs its own picture with the text in it under a menu (native/gpuhide/GlyphQuads.h, followText). false = the kernel */
   gpuFollowText:false,
+  /* 2026-12-25 (an OpenGL novel that draws its whole page again on every frame, all sentences in one draw call, each new one at the page's
+     end): the GPU layer finds every sentence on the characters that came up for it, counts 、っ。 and dashes as its letters however small
+     their quads are, tells the reader the sentences of the page, and leaves on the screen what no sentence fits
+     (native/gpuhide/GlyphPageAdds.h). false = the kernel: a frame's glyphs are counted against one line */
+  gpuPageAdds:false,
+  /* 2026-12-25 (the same game draws its text into one picture, that one into a second, and only the last into the window): the GPU layer
+     follows OpenGL's pictures into the window, so the characters have a place in it. false = the kernel: only a picture as large as the
+     window has one */
+  gpuTargetMap:false,
   /* 2026-12-25: a short line written with ‥ (水‥‥) is hidden as one written with … is. false = the kernel: it counts as a label */
   twoDotLine:false,
+  /* 2026-12-25: a game MeguLit starts waits at its first window, at most 4 seconds, until the hooks are in, so a game that opens on its
+     first line shows it hidden and annotated (core/start-hold.cjs). false = the kernel: the hooks join while the game runs */
+  startHold:false,
   // A dedicated script reader can leave dialogue rendering to the existing Unity TMP setter.
   textTarget:null,
   legacyUnityDialogue:false,

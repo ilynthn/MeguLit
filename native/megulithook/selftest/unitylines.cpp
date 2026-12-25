@@ -563,6 +563,17 @@ int main()
   LinesOn = 0; Frames(1);
   Check(line->alpha == .5f && line->renderer->alpha == 1 && wire.back() == L"ToMe_UNITYLINE off", "switched off: everything given back as the game last had it");
   {
+    /* 2026-12-25, a Utage game nobody calibrated (cloud run, ms of the log): 23 characters whole at 41444, 「私…」 in their place at 44129, told
+       at 44486. The game drew it for 357 ms before ours came */
+    UnityLineCells::Pace pace; unsigned pages = 0; const std::wstring before = L"なぜ…その事…なんだろう。", next = L"私…";
+    for (unsigned long long t = 41444; t < 44129; t += 15) pace.Look(before, before, t, pages);
+    pace.Look(next, next, 44129, pages);
+    Check(pages == 2 && pace.Hides(), "a short page where pages come whole: the game never draws it");
+    unsigned long long told = 0;
+    for (unsigned long long t = 44144; t < 44486 && !told; t += 15) if (pace.Look(next, next, t, pages)) told = t;
+    Check(told && told - 44129 <= 75, "and it is ours within a few frames");
+  }
+  {
     /* a typewriter whose last word moves down a row when the next character comes: still the same page */
     UnityLineCells::Pace pace; unsigned pages = 0; const wchar_t *steps[] = {L"あ", L"あい", L"あいう", L"あい\nうえ", L"あい\nうえお。"};
     unsigned long long now = 1000; bool early = false;

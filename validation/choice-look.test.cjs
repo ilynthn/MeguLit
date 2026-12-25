@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-25 云端实测四部没校准过的游戏：选项由游戏自己画，文字流里没有，或者要靠 Windows 的日文识别去找位置，而多数中文 Windows
+   没装它。玩家看到的选项既没有注音也没有译文。现在在游戏画面上找选项，用随包带的识别模型读字，注音和译文画在旁边，选项仍是游戏的。 */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {spawnSync}=require('node:child_process');
+const Profiles=require('../core/profiles/index.cjs'),B=require('../core/engine-body.cjs'),Look=require('../core/choice-look.cjs'),Rows=require('../core/engine-text-rows.cjs');
+const {live}=require('./helpers/engine-body-live.cjs');
+const ROOT=path.join(__dirname,'..'),win={skip:process.platform!=='win32',timeout:300000};
+const box=(text,x,y,w=313,h=30)=>({text,x0:x,y0:y,x1:x+w,y1:y+h}),TWO=[box('このまま話を続ける',480,204),box('いいから話を飛ばす',478,286)];
+const shown=g=>g.hook.state.hookChoices?.items.map(i=>[i.text,i.x0,i.y0])||null;
+
+function rig(t,engine='bgi'){
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.now()});
+ const g=live(t,Profiles.profileFor({engine,exe:'game.exe'})),asked=[];g.hook.enabled=true;g.hook.locateChoices=()=>{};
+ g.hook.lookChoices=(bottom,line,emptied)=>asked.push({bottom,line,emptied});
+ const say=(n,text)=>B.receive(g.hook,`ToMe_DRAWRUN engine=${engine} body=${n} at=0 canvas=1280,720 size=24 color=ffffffff pen=${[...text].map((_,i)=>`${300+i*24},590,24`).join(';')} text=${text}`);
+ const clear=n=>B.receive(g.hook,`ToMe_DRAWRUN engine=${engine} cleared=${n}`);
+ const see=items=>g.hook.choiceBoxes({type:'hookChoiceBoxes',look:true,sw:1280,sh:720,items,status:items.length?'found':'miss'});
+ return {...g,asked,say,clear,see,tick:ms=>t.mock.timers.tick(ms)};
+}
+
+test('这一页清空后没有下一句，剧本也没有选项：在画面上找到的两个选项带上注音和译文，字仍是游戏的；下一句来了就收走',t=>{
+ const g=rig(t);g.say(1,'それは、とある夜のことだった。');g.hook.deliverSource('それは、とある夜のことだった。','live');
+ g.clear(1);g.tick(1000);
+ assert.equal(g.asked.length,1);assert.equal(g.asked[0].emptied,true);assert.ok(g.asked[0].bottom>.7&&g.asked[0].bottom<.8,'只看对话框和名牌上方');
+ g.see([]);assert.equal(shown(g),null);g.tick(2100);assert.equal(g.asked.length,2,'还在淡入：再看一次');
+ g.see(TWO);assert.deepEqual(shown(g),TWO.map(i=>[i.text,i.x0,i.y0]));assert.equal(g.hook.state.hookChoices.drawn,true,'注音画在字的上方');
+ g.say(2,'次の夜。');g.hook.source({type:'hookSource',text:'次の夜。',sourceName:'MeguLitBody',origin:'live'},'MeguLitBody');assert.equal(shown(g),null);
+});
+
+test('选项出来时那一句还留在框里：停在这一句上就看一次；点了没有下一句再看，选项不在了就收走',t=>{
+ const g=rig(t);g.say(1,'お誕生っすか？　お戻りっすか？');Look.later(g.hook,true);g.tick(1600);
+ assert.deepEqual(g.asked.map(a=>a.line),[true]);g.see(TWO);assert.equal(shown(g).length,2);
+ Look.later(g.hook,false);g.tick(1300);assert.deepEqual(g.asked.map(a=>a.line),[true,false]);g.see([]);assert.equal(shown(g),null);
+});
+
+test('快进中不看；引擎自己会报选项的游戏不看；没开这一层的游戏不看',t=>{
+ const g=rig(t);g.say(1,'それは、とある夜のことだった。');
+ g.hook.skipKey=true;Look.later(g.hook,true);g.tick(1600);assert.equal(g.asked.length,0);g.hook.skipKey=false;
+ Rows.receive(g.hook,'ToMe_ENGINE_TEXT engine=bgi ev=text role=choice id=1 x=1 y=1 size=20 canvas=1280x720 hidden=1 text=行く');Rows.receive(g.hook,'ToMe_ENGINE_TEXT engine=bgi ev=gone id=1');
+ Look.later(g.hook,true);g.tick(1600);assert.equal(g.asked.length,0);
+ g.hook.engineTextRows=null;g.hook.profile={engine:'bgi'};Look.later(g.hook,true);g.tick(1600);assert.equal(g.asked.length,0);
+});
+
+test('Light.vn 的单个按钮「こうげき」：引擎说出字和位置，带上注音和译文，不重画日文；按钮没了就收走',async t=>{
+ const g=live(t,Profiles.profileFor({engine:'lightvn',exe:'game.exe'})),P='ToMe_ENGINE_TEXT engine=lightvn ',wait=()=>new Promise(r=>setImmediate(r));g.hook.enabled=true;
+ Rows.receive(g.hook,P+'ev=kept id=k0 box=350,324,96,29 canvas=1280x720 text=こうげき');await wait();
+ assert.deepEqual(shown(g),[['こうげき',350,324]]);assert.equal(g.hook.state.hookChoices.drawn,true);
+ assert.equal(g.hook.state.hookGlyphExtras,undefined);
+ Rows.receive(g.hook,P+'ev=gone id=k0');await wait();assert.equal(shown(g),null);
+});
+
+function build(t){
+ const work=fs.mkdtempSync(path.join(os.tmpdir(),'choice-look-'));t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+ const fw=path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319'),meta=path.join(process.env.SystemRoot,'System32','WinMetadata');
+ const files=JSON.parse(fs.readFileSync(path.join(ROOT,'native','native-builds.json'),'utf8')).find(x=>x.name==='galwindowbridge').sources.filter(f=>f.endsWith('.cs'));
+ const refs=['System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll',
+  ...['System.Runtime.dll','System.Runtime.WindowsRuntime.dll','System.Runtime.InteropServices.WindowsRuntime.dll'].map(f=>path.join(fw,f)).filter(fs.existsSync),
+  ...fs.readdirSync(meta).filter(f=>f.endsWith('.winmd')).map(f=>path.join(meta,f))];
+ const make=(main,out,extra=[])=>{const r=spawnSync(path.join(fw,'csc.exe'),['/nologo','/optimize+','/langversion:5','/codepage:65001','/platform:x64','/main:'+main,'/out:'+path.join(work,out),
+  ...refs.map(f=>'/reference:'+f),...files.map(f=>path.join(ROOT,f)),...extra],{encoding:'utf8',windowsHide:true,timeout:240000,maxBuffer:4*1024*1024});assert.equal(r.status,0,r.stdout+r.stderr);return path.join(work,out);};
+ return {work,make,run:(exe,...a)=>spawnSync(exe,a,{encoding:'utf8',windowsHide:true,timeout:120000}).stdout.split(/\r?\n/)};
+}
+test('画面上哪几行是选项：竖排的两个、并排的两个；段落、设置页、单张字卡不是',win,t=>{
+ const b=build(t),out=Object.fromEntries(b.run(b.make('ChoiceLookReplay','groups.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]),'--groups').filter(Boolean).map(l=>l.split(' ')));
+ assert.deepEqual(out,{column:'0,1',row:'0,1',paragraph:'',settings:'',card:''});
+});
+
+test('剧本里的四个选项有两个没读对：按顺序落在剩下的那两行上；画面上行数不够时只画读出来的，两个选项不会叠在同一行',win,t=>{
+ const b=build(t),out=Object.fromEntries(b.run(b.make('ChoiceLookReplay','known.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]),'--known').filter(Boolean).map(l=>[l.split(' ')[0],l.split(' ')[1].split(',')]));
+ assert.deepEqual(out,{four:['体育館へ@295','屋上へ@490','自分の教室へ@201','高島の教室へ@393'],three:['自分の教室へ@157']});
+});
+
+/* the models are not in the repository: MEGULIT_TEXT_MODELS is a folder with both, as tools/package-text-detect.ps1 fetches them */
+const models=process.env.MEGULIT_TEXT_MODELS||path.join(ROOT,'native','text-detect');
+test('没有 Windows 日文识别也读得出：两个画成图的选项一字不差，上一句就在的工具栏不算；已知的短选项「屋上へ」找得到位置',
+ {...win,skip:win.skip||!fs.existsSync(path.join(models,'japan_PP-OCRv4_rec_infer.onnx'))},t=>{
+ const b=build(t);b.run(b.make('ChoiceLookReplay','draw.exe',[path.join(__dirname,'helpers','ChoiceLookReplay.cs')]),'--draw',b.work);
+ const exe=b.make('GalWindowBridge','bridge.exe');fs.mkdirSync(path.join(b.work,'text-detect'));
+ for(const f of ['ch_PP-OCRv4_det_infer.onnx','japan_PP-OCRv4_rec_infer.onnx'])fs.copyFileSync(path.join(models,f),path.join(b.work,'text-detect',f));
+ const json=lines=>JSON.parse(lines.filter(l=>/^[\[{]"?/.test(l)&&!/onnxruntime/.test(l)).at(-1)),at=f=>path.join(b.work,f);
+ assert.deepEqual(json(b.run(exe,'--look-choices','0.74',at('line.png'),at('menu.png'))).map(i=>i.text),['このまま話を続ける','いいから話を飛ばす']);
+ assert.deepEqual(json(b.run(exe,'--look-choices','1',at('line.png'),at('line.png'))),[]);
+ const known=json(b.run(exe,'--choice-file',at('hit.png'),'屋上へ|体育館へ'));
+ assert.deepEqual([known.items.map(i=>i.text),known.missed],[['屋上へ'],['体育館へ']]);
+ assert.ok(Math.abs(known.items[0].x0-480)<15&&Math.abs(known.items[0].y0-200)<15,JSON.stringify(known.items));
+});

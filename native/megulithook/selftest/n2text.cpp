@@ -28,6 +28,12 @@ static Image Load(const N2TextBuild &build, bool withCaller = true) {
   for (size_t i = 0; i < m.data.size(); i++) m.segs.push_back({i < 11 ? build.windows[i].va : lo, m.data[i].data(), m.data[i].size()});
   return m;
 }
+// the wipe of the picture a frame is composed in: 1.0, its trial, the trial of 2008
+static void Surface(const N2TextBuild &build, const char *hex, unsigned surface) {
+  Image x = Load(build); Result q = Find(x.segs.data(), (int)x.segs.size()); Check(q.ok && !q.surface, "without the wipe the build works, and pictures over a text are not asked about");
+  x.data.push_back(Bytes(hex)); x.segs.push_back({0x700000, x.data.back().data(), x.data.back().size()});
+  q = Find(x.segs.data(), (int)x.segs.size()); Check(q.ok && q.surface == surface && q.surfaceW == 4 && q.surfaceH == 8 && q.surfaceBits == 0x20, "the picture a frame is composed in");
+}
 static int Index(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 11; i++) if (build.windows[i].va == build.base + rva) return i; return -1; }
 static int Holding(const N2TextBuild &build, unsigned rva) { for (int i = 0; i < 11; i++) if (build.windows[i].hex && build.windows[i].va <= build.base + rva && build.base + rva < build.windows[i].va + strlen(build.windows[i].hex) / 2) return i; return -1; }
 int main() {
@@ -117,6 +123,9 @@ int main() {
     refused(build.destroy, 37, 0x78, "layout destructor frees other records", "2008: a destructor of other records is refused");
     { Image x = Load(build, false); Result q = Find(x.segs.data(), (int)x.segs.size()); Check(!q.ok && !strcmp(q.why, "no page clear"), "2008: no page clear in the step"); }
   }
+  Surface(N2TextBuilds[0], "558bec83ec08a100cc5d008b48208b500c53894dfc8955f88b45f88b5dfcc1e8080fefc00fefc9", 0x5dcc00);
+  Surface(N2TextBuilds[1], "558bec83ec08a1f8da5c008b48208b500c53894dfc8955f88b45f88b5dfcc1e8080fefc00fefc9", 0x5cdaf8);
+  Surface(N2TextFlatBuilds[0], "558bec83ec08a114f556008b48208b500c53894dfc8955f88b45f88b5dfcc1e8080fefc00fefc9", 0x56f514);
   // the 2008 build as a program in memory: a sound section table, then as a disc protection leaves it
   for (const auto &build : N2TextFlatBuilds) {
     const size_t size = 0x200000; auto base = (unsigned char *)VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);

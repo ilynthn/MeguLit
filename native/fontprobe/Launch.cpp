@@ -10,9 +10,15 @@
 // The bitness of the launcher must match the game's (the launcher refuses a mismatch with exit code 3).
 // A program made for Japanese Windows only (MEGULIT_JAPANESE_WINDOWS, JapaneseWindows.h) may ask for administrator rights and may be
 // standing at its message already: see "Japanese Windows only" below for exit codes 4 and 5.
+//   MeguLitLaunch<bit>.exe --hold <dll> <seconds> <game exe>...
+// starts nothing: it waits for a new process of one of these programs, whoever starts it, and loads the DLL into it at once with the
+// event of StartHold.h, so the game waits at its first window for MeguLit. "ready" on stdout: the programs that already run are known.
 #include <windows.h>
 #include <stdio.h>
 #include <shellapi.h>
+#include <tlhelp32.h>
+#include <set>
+#include <vector>
 #include <string>
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "user32.lib")
@@ -92,8 +98,54 @@ static int RunElevated(int argc, wchar_t **argv) { // exit code 4: the player sa
  DWORD code = 1; WaitForSingleObject(x.hProcess, INFINITE); GetExitCodeProcess(x.hProcess, &code); CloseHandle(x.hProcess); return (int)code;
 }
 
+// --hold. The same file by its number on the volume: MeguLit starts some games through a link with a plain name.
+struct FileId { DWORD volume, high, low; bool operator==(const FileId &o) const { return volume == o.volume && high == o.high && low == o.low; } };
+static bool IdOf(const wchar_t *file, FileId *id) {
+ HANDLE f = CreateFileW(file, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL); if (f == INVALID_HANDLE_VALUE) return false;
+ BY_HANDLE_FILE_INFORMATION i; const bool ok = GetFileInformationByHandle(f, &i) != FALSE; CloseHandle(f);
+ if (ok) *id = {i.dwVolumeSerialNumber, i.nFileIndexHigh, i.nFileIndexLow}; return ok;
+}
+static std::vector<DWORD> Processes() {
+ std::vector<DWORD> all; HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); if (s == INVALID_HANDLE_VALUE) return all;
+ PROCESSENTRY32W e; e.dwSize = sizeof e; if (Process32FirstW(s, &e)) do all.push_back(e.th32ProcessID); while (Process32NextW(s, &e)); CloseHandle(s); return all;
+}
+// user32 is in the process: its own start brought the program's DLLs in. A process still being made (a locale helper keeps it suspended
+// and prepares it) has no list of DLLs yet, and is left alone until it runs by itself
+static bool HasUser32(DWORD pid) {
+ HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, pid); if (s == INVALID_HANDLE_VALUE) return false;
+ MODULEENTRY32W e; e.dwSize = sizeof e; bool found = false; if (Module32FirstW(s, &e)) do found = !_wcsicmp(e.szModule, L"user32.dll"); while (!found && Module32NextW(s, &e)); CloseHandle(s); return found;
+}
+static bool LoadInto(HANDLE game, const std::wstring &dll) {
+ const size_t bytes = (dll.size() + 1) * sizeof(wchar_t); void *remote = VirtualAllocEx(game, NULL, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE); if (!remote) return false;
+ HANDLE t = WriteProcessMemory(game, remote, dll.c_str(), bytes, NULL) ? CreateRemoteThread(game, NULL, 0, (LPTHREAD_START_ROUTINE)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "LoadLibraryW"), remote, 0, NULL) : NULL;
+ // not finished in time: the thread may still read the path
+ DWORD loaded = 0; const bool done = t && WaitForSingleObject(t, 15000) == WAIT_OBJECT_0; if (done) GetExitCodeThread(t, &loaded); if (t) CloseHandle(t);
+ if (done || !t) VirtualFreeEx(game, remote, 0, MEM_RELEASE); return loaded != 0;
+}
+static int Hold(int argc, wchar_t **argv) { // argv: dll, seconds, programs. Exit code 0: the DLL is in; 1: no such process came; 2: it could not be loaded; 3: other bitness
+ wchar_t dll[MAX_PATH]; if (!GetFullPathNameW(argv[0], MAX_PATH, dll, NULL)) return 2;
+ std::vector<FileId> programs; for (int i = 2; i < argc; i++) { FileId id; if (IdOf(argv[i], &id)) programs.push_back(id); }
+ std::set<DWORD> known; for (DWORD pid : Processes()) known.insert(pid);
+ printf("ready\n"); fflush(stdout); if (programs.empty()) return 1;
+ const ULONGLONG from = GetTickCount64(), until = from + 1000ull * wcstoul(argv[1], NULL, 10);
+ for (; GetTickCount64() < until; Sleep(GetTickCount64() - from < 5000 ? 4 : 15)) for (DWORD pid : Processes()) {
+  if (!known.insert(pid).second) continue;
+  HANDLE game = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!game) continue;
+  wchar_t image[1024]; DWORD n = 1024; FileId id; bool ours = QueryFullProcessImageNameW(game, 0, image, &n) && IdOf(image, &id); if (ours) { ours = false; for (const FileId &p : programs) ours |= p == id; }
+  CloseHandle(game); if (!ours) continue;
+  game = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ | SYNCHRONIZE, FALSE, pid); if (!game) return 2;
+  BOOL wowGame = FALSE, wowSelf = FALSE; IsWow64Process(game, &wowGame); IsWow64Process(GetCurrentProcess(), &wowSelf); if (wowGame != wowSelf) return 3;
+  wchar_t name[48]; swprintf_s(name, L"MeguLitHold-%lu", pid); HANDLE go = CreateEventW(NULL, TRUE, FALSE, name); // the DLL opens it while it loads
+  while (GetTickCount64() < until && !HasUser32(pid)) if (WaitForSingleObject(game, 2) == WAIT_OBJECT_0) break;
+  if (WaitForSingleObject(game, 0) == WAIT_OBJECT_0) { CloseHandle(go); CloseHandle(game); continue; } // it only started another copy of itself
+  const bool in = LoadInto(game, dll); CloseHandle(go); CloseHandle(game); if (!in) return 2; printf("%lu\n", pid); return 0;
+ }
+ return 1;
+}
+
 int wmain(int argc, wchar_t **argv) {
  (void)MeguLitLaunchVersionTag;
+ if (argc > 4 && !wcscmp(argv[1], L"--hold")) return Hold(argc - 2, argv + 2);
  const int settings = sizeof Settings / sizeof *Settings; bool elevated = argc > settings + 2 && !wcscmp(argv[1], L"--elevated");
  if (elevated) { for (int i = 0; i < settings; i++) SetEnvironmentVariableW(Settings[i], argv[2 + i][0] ? argv[2 + i] : NULL); argc -= settings + 1; argv += settings + 1; }
  if (argc < 3) { fwprintf(stderr, L"usage: MeguLitLaunch <dll> <exe> [args...]\n"); return 1; }

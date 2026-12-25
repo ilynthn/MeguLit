@@ -29,6 +29,6 @@
 
 - **点词**：这类游戏常用 DirectInput（老的 `dinput.dll`）直接读鼠标，按在阅读层上的那一下也看得到，点词就翻了页。`DirectMouse.h` 让它读不到这一下；按在空白处照常给游戏
 - **断成两截的句子**：句中有新字时，游戏停下来画字图，文本流会在那里断开。`core/engine-body.cjs` 按正在贴的整句把两截接回来，注音和译文不丢前半句
-- **选项**：留给游戏自己画。Dark Blue 的选项不在文字流里（到选项时唯一的一条流停在前一句），所以没有注音和译文
+- **选项**：留给游戏自己画。Dark Blue 的选项不在文字流里（到选项时唯一的一条流停在前一句），注音和译文由 `core/choice-look.cjs` 在画面上找到选项后加在旁边（这一部还没实机验证）
 
 自测：`native/megulithook/selftest/run-ownstream.cmd`（`keptglyphs.cpp`）

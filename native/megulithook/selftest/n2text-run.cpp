@@ -65,11 +65,12 @@ static void Frame(long l, long t, long r, long b) { Box[0] = l; Box[1] = t; Box[
 static HWND Mine; static bool Away;
 static HWND WINAPI InFront() { return Away ? GetDesktopWindow() : Mine; }
 static Fake *Now;
-static uintptr_t SlotSeen; static bool Throw, Move;
+static void (*Paint)(); static uintptr_t SlotSeen; static bool Throw, Move;
 static int __cdecl EngineBlit(void *, void *, void *, void *) { return 1; }
 static int __cdecl Compose(uintptr_t object) {
   SlotSeen = Rd<uintptr_t>(object + S.objBlit);
   if (Move) { Now->Corners(577, 57); Transform(Blocks[0]); Now->Corners(575, 55); } // the outline copies, and a look at the place meanwhile
+  if (Paint) Paint();
   if (Throw) RaiseException(0xE0001234, 0, 0, nullptr);
   return 7;
 }
@@ -82,6 +83,32 @@ static __declspec(naked) void EngineDirty() { __asm { jmp NoteDirty } }
 // the engine of 2008: reveal takes the object in eax, every object goes through one cdecl draw, a page clear is only the layout's marks
 static int __cdecl EngineObject(uintptr_t object) { return Compose(object); }
 static int DrawObject(uintptr_t object) { return ((int(__cdecl *)(uintptr_t))(void *)ObjectGate)(object); }
+static uintptr_t Reveal(uintptr_t object);
+// the picture the scene is composed in: a ground, the row's letters where its draw puts them, and what lies over it
+static std::vector<DWORD> Screen; static int Wide, High; static uintptr_t Struct[16], StructAt;
+static void Fill(int l, int t, int r, int b, DWORD c, int veil = 255) { for (int y = t; y < b; y++) for (int x = l; x < r; x++) { DWORD &p = Screen[y * Wide + x]; DWORD o = 0; for (int s = 0; s < 24; s += 8) o |= ((p >> s & 0xff) * (255 - veil) + (c >> s & 0xff) * veil) / 255 << s; p = o; } }
+static void Page() { for (int y = 0; y < High; y++) for (int x = 0; x < Wide; x++) Screen[y * Wide + x] = (x * 7 ^ y * 13) & 31 ? 0xe8ecf0 : 0x405060; } // a page with print of its own
+static void Letters() { for (int y = 70; y < 170; y += 20) for (int x = 460; x < 570; x += 6) Fill(x, y, x + 2, y + 12, 0xffffff); }
+// 2026-12-25 (CHAOS;HEAD, the maintainer's picture): the chat log's translations stood on the web page that had come over it
+static void Over(int (*draw)(Fake &), const char *engine) {
+  Wide = S.screenW; High = S.screenH; Screen.assign((size_t)Wide * High, 0); Struct[1] = Wide; Struct[2] = High; Struct[8] = (uintptr_t)Screen.data(); StructAt = (uintptr_t)Struct; S.surface = (std::uint32_t)(uintptr_t)&StructAt;
+  Fake c, *was = Now; c.Char(0, 0x82a0, 0, 0); Fake::W<long>(Fake::P(c.object) + S.objWindow, 0); Fake::W(Fake::P(c.object) + S.objBlit, (uintptr_t)EngineBlit); Now = &c;
+  if (S.flat) Reveal(Fake::P(c.object)); else OnReveal(Fake::P(c.object));
+  const std::string xf = "xf id=" + std::to_string(NextId) + " "; const auto shown = [&] { return Last(xf.c_str()).find(" a=1 ") != std::string::npos; }; const auto check = [&](bool ok, const char *what) { Check(ok, (std::string(engine) + what).c_str()); };
+  // drawn: the engine draws the row; it leaves out what lies under a picture that covers the whole dirty box
+  const auto frame = [&](bool drawn, void (*over)(), long l = 0, long t = 0, long r = 0, long b = 0) { Box[0] = l; Box[1] = t; Box[2] = r ? r : Wide; Box[3] = b ? b : High; Fill(Box[0], Box[1], Box[2], Box[3], 0x203040); if (drawn) { Paint = Letters; draw(c); Paint = nullptr; } if (over) over(); Frame(Box[0], Box[1], Box[2], Box[3]); };
+  frame(true, nullptr); check(shown(), "a row of the chat log stands on the screen");
+  const size_t n = Count(xf.c_str()); frame(true, nullptr); frame(true, [] { Fill(440, 60, 500, 100, 0x808080); }); check(Count(xf.c_str()) == n, "drawn again, a small picture on a corner of it: nothing changes");
+  frame(true, Page); check(!shown(), "a page comes over it: gone with that frame"); { const size_t k = Count(xf.c_str()); frame(false, Page); check(Count(xf.c_str()) == k, "and stays gone while the engine leaves it out"); }
+  frame(true, nullptr); check(shown(), "the page is taken away: back with that frame");
+  frame(false, Page); check(!shown(), "a page the engine draws alone: gone with that frame"); frame(true, nullptr); check(shown(), "and back");
+  frame(true, [] { Fill(0, 0, Wide, High, 0, 120); }); check(shown(), "a scene half dark still shows it"); frame(true, [] { Fill(0, 0, Wide, High, 0, 230); }); check(!shown(), "a scene gone dark does not"); frame(true, nullptr);
+  // the row of the log that had moved under the black bar: the engine cuts the dirty box to what the bar leaves, for what is below it
+  { const auto bar = [&](long left) { Box[0] = Box[1] = 0; Box[2] = Wide; Box[3] = left; Fill(0, 0, Wide, High, 0x203040); Paint = left > 60 ? Letters : nullptr; draw(c); Paint = nullptr; Fill(0, left, Wide, High, 0); Frame(0, 0, Wide, left); };
+    c.Corners(577, 57); bar(40); check(!shown(), "it moves under a bar the engine has cut the frame to: gone"); bar(120); check(shown(), "half of it out of the bar: back"); c.Corners(575, 55); frame(true, nullptr); check(shown(), "in its place again"); }
+  frame(true, nullptr, 0, 300, 40, 340); check(shown(), "a frame somewhere else leaves it on the screen");
+  S.surface = 0; frame(true, Page); check(shown(), "a build whose picture is not known works as before"); c.Free(); Now = was; Lines.clear();
+}
 static int Typed; static void __cdecl NoteTyped() { Typed++; }
 static __declspec(naked) void EngineReveal() { __asm { push eax } __asm { call NoteTyped } __asm { pop eax } __asm { ret } }
 static uintptr_t Reveal(uintptr_t object) { uintptr_t r; __asm { mov eax,object } __asm { call FlatRevealGate } __asm { mov r,eax } return r; }
@@ -111,6 +138,7 @@ static void Flat() {
   // the script asks for the clear itself
   Fake::W<long>(L + S.pageBreak + 4 * 3, 0); f.At(0); Reveal(o); Fake::W<long>(L + S.asked, 4); OnStep(o); const size_t n = Count("clear "); Fake::W<long>(L + S.asked, -1); OnStep(o); Check(Count("clear ") == n + 1, "2008: a clear the layout asked for");
   f.Free(); Check(Last("gone ") != "", "2008: the block is freed");
+  Over([](Fake &c) { return DrawObject(Fake::P(c.object)); }, "2008: ");
   // a voiced prologue: no click wait, the engine's turn ends with the text; then the player opens the backlog or the quit dialog
   { Fake g; const uintptr_t po = Fake::P(g.object); Fake::W(po + S.objBlit, own); Fake::W<long>(Fake::P(g.layout) + S.log, 1); g.Char(0, 0x82a0, 0, 10);
     Reveal(po); const std::string xf = "xf id=" + std::to_string(NextId) + " "; auto stopped = [&] { return Last(xf.c_str()).find(" run=0 ") != std::string::npos; };
@@ -173,6 +201,7 @@ int main() {
   // 2026-12-25: a row of a chat log on the screen, a click wait after it, no backlog, no text window: it was hidden and took the line's place
   { Fake c; c.Char(0, 0x82a0, 0, 0); c.Wait(1, 1); Fake::W<long>(Fake::P(c.object) + S.objWindow, 0); Fake::W(Fake::P(c.object) + S.objBlit, own); OnReveal(Fake::P(c.object)); Draw(c);
     Check(Last("xf ").find(" log=0 talk=0 ") != std::string::npos && Last("par ").find("hid=0") != std::string::npos && SlotSeen == own, "a chat row with a click wait stays the game's own"); c.Free(); }
+  { const auto lines = Lines; Over(Draw, ""); Lines = lines; }
   // 2026-12-23: a voiced prologue that goes on by itself was left to the game
   { Fake c; c.Char(0, 0x82a0, 0, 0); Fake::W<long>(Fake::P(c.layout) + S.log, 1); Fake::W(Fake::P(c.object) + S.objBlit, own); OnReveal(Fake::P(c.object)); Draw(c);
     Check(Last("xf ").find(" log=1 talk=1 ") != std::string::npos && Last("par ").find("hid=1") != std::string::npos && SlotSeen == (uintptr_t)NoBlit, "logged text of the text window is dialogue without a click wait"); c.Free(); }

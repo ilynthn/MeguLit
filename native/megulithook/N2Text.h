@@ -11,7 +11,7 @@
 //   ToMe_DRAWRUN engine=n2system off: <why>
 //   ToMe_DRAWRUN engine=n2system xf id=<block> v=<0|1> a=<0|1> log=<0|1> talk=<0|1> run=<0|1> img=<w>x<h> pos=<x>,<y> scr=<w>x<h> q=<x0>,<y0>,<x1>,<y1>,<x2>,<y2>,<x3>,<y3>
 //       v: the block's font is a vertical one; a: the engine draws the object (its alpha is not 0, the script shows it, the player
-//       has not erased the text window); log: the engine writes this text to its backlog; talk: dialogue: the layout has a click wait,
+//       has not erased the text window; a text that is not dialogue: and no other picture lies over it, see Look); log: the engine writes this text to its backlog; talk: dialogue: the layout has a click wait,
 //       logged or not, or the text is logged and belongs to the text window (it moves on by itself, with the voice); run: 0 while the script has stopped the block
 //       at a click wait (the backlog, a menu or a dialog stands in front of it), or the engine is in its menu mode (a voiced prologue has no click wait); pos: the sprite's place; scr: the screen the engine composes for; q: the block's quad on it
 //   ToMe_DRAWRUN engine=n2system par id=<block> line=<n> at=<k> n=<count> hid=<0|1> cells=<x>,<y>,<w>,<h>;... raw=<6 hex digits a character>
@@ -38,6 +38,13 @@
 // The hide switched on over a sentence that stands there (Alt+H, learning mode's switch): the paragraph is said to be hidden at once, and
 // left out of the picture Lead ms later, when the reader has drawn it. Said only with the picture, the place was empty for one to three
 // frames (CHAOS;HEAD, 60 frames a second).
+// Text that is not dialogue lies among the pictures of the scene, and the script puts other pictures over it (CHAOS;HEAD: a web page over
+// the chat log; the maintainer, 2026-12-25: the log's translations stood on the page). The engine keeps no word for that, so the picture
+// that goes to the window is asked: when the block is drawn, some of its ink is kept with the ground beside it, and at the end of the frame
+// that contrast is looked for in the same places. A quarter of it or less: the block is not to be seen (a=0), until a frame shows it again.
+// The engine cuts a frame's dirty box to what opaque pictures leave of it (0x447050) and leaves out what is wholly under one. So a block that
+// was moved, or that the frame goes over as a whole, and of which nothing was painted, is not to be seen either (the row of the log that
+// had moved under the black bar: its box never came there again).
 // Everything of the engine is read, and its dirty box widened, on the engine's own threads, inside the hooked routines. The
 // observer's thread reads the control file and sets the switches; it never touches the game's memory.
 // Opt-in: a program with .npa archives gets one thread that reads this process's control file
@@ -68,6 +75,7 @@ struct Par { int from, to; unsigned line; }; // to: past its last record, the em
 struct Block {
   uintptr_t layout, object, sprite; unsigned id; int nPars; Par pars[MaxPars];
   bool sent, hid, waiting, talk, again, asked, menu, behind; /* menu: the engine typed it while a menu had the screen; behind: a menu came in front of it */ int mark; // asked, mark: a page clear the engine still has to do (S.flat); mark: the record whose page break asks for it, or -1
+  bool under; // another picture lies over it on the screen
   BodyAway::Absence turn; int vertical, alpha, log, run, iw, ih; long px, py; short q[8];
 };
 static Block Blocks[MaxBlocks]; // under Lock
@@ -82,6 +90,15 @@ static bool Waiting(int i) { const LONG p = Pending[i]; return p && (p == Ask ||
 // odd while the engine is inside the block's draw: it moves the sprite and swaps its transform for the outline copies there
 static volatile LONG Drawing[MaxBlocks];
 static unsigned NextId = 0, NextLine = 0;
+// what a text that is not dialogue put into the picture when it was drawn last: a point of ink, the ground beside it, the channel that tells
+// them apart best and by how much. n = 0: nothing known; painted: how many of the points looked at it changed. Only on the engine's thread,
+// under Lock. Fresh: drawn since the last frame went to the screen; Inks: what is known to be on the screen, and where the block stood then
+enum { MaxInk = 256, Points = 0x20000, Contrast = 32 };
+struct Point { int ink, ground, shift, differ; };
+struct Ink { int n, painted; bool drawn; short q[8]; Point p[MaxInk]; };
+static Ink Inks[MaxBlocks], Fresh[MaxBlocks];
+struct Picture { const DWORD *bits; int w, h; };
+struct Part { int l, t, r, b, step; };
 template <class T> static T Rd(uintptr_t at) { return *(const T *)at; }
 static Block *Of(uintptr_t layout) { for (Block &b : Blocks) if (b.layout == layout) return &b; return nullptr; }
 // what the engine keeps is followed as long as the hooks stand, so that a MeguLit that comes later (learning mode switched on again,
@@ -90,7 +107,7 @@ template <class... A> static void Say(const char *format, A... args) { if (On) M
 static void Drop(Block &b, const char *why) {
   if (!b.layout) return;
   Say("ToMe_DRAWRUN engine=n2system %s id=%u", why, b.id);
-  InterlockedExchangePointer((void **)&Objects[&b - Blocks], nullptr); InterlockedExchange(&Pending[&b - Blocks], 0);
+  InterlockedExchangePointer((void **)&Objects[&b - Blocks], nullptr); InterlockedExchange(&Pending[&b - Blocks], 0); Inks[&b - Blocks].n = 0; Fresh[&b - Blocks].drawn = false;
   b = {};
 }
 static void Place(const Block &b) {
@@ -108,6 +125,66 @@ static bool Covered(const Block &b) {
   long l = b.q[0], t = b.q[1], r = l, d = t; for (int i = 1; i < 4; i++) { l = min(l, (long)b.q[2 * i]); r = max(r, (long)b.q[2 * i]); t = min(t, (long)b.q[2 * i + 1]); d = max(d, (long)b.q[2 * i + 1]); }
   return box[0] < r && box[2] > l && box[1] < d && box[3] > t;
 }
+static bool Picked(Picture &p) {
+  const uintptr_t at = S.surface ? Rd<uintptr_t>(S.surface) : 0; if (!at) return false;
+  p = {(const DWORD *)Rd<uintptr_t>(at + S.surfaceBits), Rd<int>(at + S.surfaceW), Rd<int>(at + S.surfaceH)};
+  return p.bits && p.w == (int)S.screenW && p.h == (int)S.screenH;
+}
+static int Channel(DWORD c, int shift) { return (int)(c >> shift & 0xff); }
+static DWORD Before[Points];
+// the block is about to be drawn: the picture under it, as far as the engine is going to paint it
+static bool Under(int i, uintptr_t object, Part &part) {
+  const Block &b = Blocks[i]; Ink &ink = Fresh[i]; Picture p; if (!Installed || !b.layout || b.talk || b.object != object || !Picked(p)) return false;
+  const uintptr_t xf = Rd<uintptr_t>(b.sprite + S.xform); if (!xf) return false;
+  short q[8]; int l = p.w, t = p.h, r = 0, d = 0;
+  for (int k = 0; k < 4; k++) { const short x = q[2 * k] = Rd<short>(xf + S.cornerX + 2 * k), y = q[2 * k + 1] = Rd<short>(xf + S.cornerY + 2 * k); l = min(l, (int)x); r = max(r, (int)x); t = min(t, (int)y); d = max(d, (int)y); }
+  const long *box = (const long *)(uintptr_t)S.box; memcpy(ink.q, q, sizeof q); ink.n = ink.painted = 0; ink.drawn = true;
+  l = max(l, max(0, (int)box[0])); t = max(t, max(0, (int)box[1])); r = min(r, min(p.w, (int)box[2] + 1)); d = min(d, min(p.h, (int)box[3] + 1)); if (l >= r || t >= d) return false;
+  part = {l, t, r, d, 1 + (r - l) * (d - t) / Points};
+  int n = 0; for (int y = t; y < d; y += part.step) { if (n + r - l > Points) { part.b = y; break; } memcpy(Before + n, p.bits + y * p.w + l, (r - l) * sizeof(DWORD)); n += r - l; }
+  return true;
+}
+// it has been drawn: what differs now is its ink
+static void Look(int i, const Part &a) {
+  Ink &ink = Fresh[i]; Picture p; if (!Picked(p)) return;
+  int row = 0, seen = 0, every = 1;
+  for (int y = a.t; y < a.b; y += a.step, row += a.r - a.l) {
+    int ground = -1;
+    for (int x = a.l; x < a.r; x++) {
+      const int at = y * p.w + x; const DWORD c = p.bits[at]; if (!((c ^ Before[row + x - a.l]) & 0xffffff)) { ground = at; continue; }
+      ink.painted++;
+      if (ground < 0) continue;
+      Point o = {at, ground, 0, 0}; for (int s = 0; s < 24; s += 8) { const int v = Channel(c, s) - Channel(p.bits[ground], s); if (abs(v) > abs(o.differ)) { o.differ = v; o.shift = s; } }
+      if (abs(o.differ) < Contrast || seen++ % every) continue;
+      if (ink.n == MaxInk) { for (int k = 0; k < MaxInk / 2; k++) ink.p[k] = ink.p[2 * k]; ink.n /= 2; every *= 2; }
+      ink.p[ink.n++] = o;
+    }
+  }
+  if (ink.n < 8) ink.n = 0;
+}
+// the finished picture: how much of the ink's contrast is left in it. A veil over the whole scene (a fade) takes it away bit by bit
+static bool Lost(int i) {
+  const Ink &ink = Inks[i]; Picture p; if (!ink.n || !Picked(p)) return false;
+  double left = 0, all = 0;
+  for (int k = 0; k < ink.n; k++) { const Point &o = ink.p[k]; left += (double)o.differ * (Channel(p.bits[o.ink], o.shift) - Channel(p.bits[o.ground], o.shift)); all += (double)o.differ * o.differ; }
+  return left * 4 <= all;
+}
+// it stands elsewhere than in the last frame that told something about it
+static bool Moved(int i, bool drawn) { return memcmp(Inks[i].q, drawn ? Fresh[i].q : Blocks[i].q, sizeof Inks[i].q) != 0; }
+// a frame goes to the screen: is the block to be seen in it
+static bool Seen(int i) {
+  Block &b = Blocks[i]; Ink &ink = Inks[i], &fresh = Fresh[i]; Picture p; const bool drawn = fresh.drawn; fresh.drawn = false; if (!Picked(p)) return true;
+  int l = p.w, t = p.h, r = 0, d = 0; for (int k = 0; k < 4; k++) { l = min(l, (int)b.q[2 * k]); r = max(r, (int)b.q[2 * k]); t = min(t, (int)b.q[2 * k + 1]); d = max(d, (int)b.q[2 * k + 1]); }
+  const long *box = (const long *)(uintptr_t)S.box; const bool whole = box[0] <= max(l, 0) && box[1] <= max(t, 0) && box[2] + 1 >= min(r, p.w) && box[3] + 1 >= min(d, p.h);
+  if (whole || Moved(i, drawn)) {
+    if (!drawn) { memcpy(ink.q, b.q, sizeof ink.q); ink.n = 0; return false; }
+    ink = fresh; if (ink.painted < 8) { ink.n = 0; return false; }
+    return !Lost(i);
+  }
+  if (ink.n) return !Lost(i);
+  if (drawn && fresh.painted >= 8) { ink = fresh; return true; } // a part of it comes out
+  return !b.under;
+}
 // the sprite's place and quad, reported when it is new or has changed. composed: a frame that goes to the screen now has gone over the block
 static void Transform(Block &b, bool composed = false) {
   const LONG drawing = Drawing[&b - Blocks]; if (drawing & 1) return;
@@ -115,7 +192,7 @@ static void Transform(Block &b, bool composed = false) {
   if (!xf || !img) return;
   short q[8]; for (int i = 0; i < 4; i++) { q[2 * i] = Rd<short>(xf + S.cornerX + 2 * i); q[2 * i + 1] = Rd<short>(xf + S.cornerY + 2 * i); }
   const long px = Rd<long>(sp + S.spriteX), py = Rd<long>(sp + S.spriteY);
-  int alpha = Shown(b.object, sp) ? 1 : 0; const int vertical = !S.flat && Rd<long>(b.layout + S.vertical) ? 1 : 0, log = Rd<long>(b.layout + S.log) ? 1 : 0, iw = Rd<long>(img + S.imageW), ih = Rd<long>(img + S.imageH);
+  int alpha = Shown(b.object, sp) && !b.under ? 1 : 0; const int vertical = !S.flat && Rd<long>(b.layout + S.vertical) ? 1 : 0, log = Rd<long>(b.layout + S.log) ? 1 : 0, iw = Rd<long>(img + S.imageW), ih = Rd<long>(img + S.imageH);
   if (Drawing[&b - Blocks] != drawing) return; // read across a draw: the next look reads it whole
   // off by the engine's own flags is not off the screen: CHAOS;HEAD switches its objects off at the end of every sentence, takes a picture of
   // the scene for the save slot and switches them on again. The text has left when a frame without it goes to the screen
@@ -217,7 +294,9 @@ static void RevealUnsafe(uintptr_t object) {
 }
 static void DestroyUnsafe(uintptr_t slot) { if (!slot) return; const uintptr_t L = Rd<uintptr_t>(slot); if (!L) return; if (Block *b = Of(L)) Drop(*b, "gone"); }
 static void __cdecl OnReveal(uintptr_t object) { EnterCriticalSection(&Lock); __try { RevealUnsafe(object); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock); }
-static void FrameUnsafe() { if (Installed && Rd<long>(S.blitted)) for (Block &b : Blocks) if (b.layout && b.alpha && Rd<uintptr_t>(b.object + S.objLayout) == b.layout && Rd<uintptr_t>(b.object + S.objSprite) == b.sprite && Covered(b)) Transform(b, true); }
+static void FrameUnsafe() { if (Installed && Rd<long>(S.blitted)) for (Block &b : Blocks) if (b.layout && (b.alpha || b.under) && Rd<uintptr_t>(b.object + S.objLayout) == b.layout && Rd<uintptr_t>(b.object + S.objSprite) == b.sprite) {
+  const int i = (int)(&b - Blocks); const bool over = Covered(b), was = b.under; if (!b.talk && S.surface && (over || Moved(i, Fresh[i].drawn))) b.under = !Seen(i);
+  if (over || b.under != was) Transform(b, true); } }
 static void __cdecl OnFrame() { EnterCriticalSection(&Lock); __try { FrameUnsafe(); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock); }
 static void __cdecl OnClear(uintptr_t layout) { EnterCriticalSection(&Lock); __try { ClearUnsafe(layout); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock); }
 static void __cdecl OnDestroy(uintptr_t slot) { EnterCriticalSection(&Lock); __try { DestroyUnsafe(slot); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock); }
@@ -263,6 +342,8 @@ static void OnBlockDone(int token) {
   const int i = (token & (Out - 1)) - 1; InterlockedIncrement(&Drawing[i]);
   EnterCriticalSection(&Lock); __try { BlockDoneUnsafe(i, (token & Out) != 0); } __except (EXCEPTION_EXECUTE_HANDLER) {} LeaveCriticalSection(&Lock);
 }
+static bool Beneath(int i, uintptr_t object, Part &part) { bool look = false; EnterCriticalSection(&Lock); __try { look = Under(i, object, part); } __except (EXCEPTION_EXECUTE_HANDLER) { look = false; } LeaveCriticalSection(&Lock); return look; }
+static void Drawn(int i, const Part &part) { EnterCriticalSection(&Lock); __try { Look(i, part); } __except (EXCEPTION_EXECUTE_HANDLER) { Fresh[i].n = 0; } LeaveCriticalSection(&Lock); }
 static int __cdecl NoBlit(void *, void *, void *, void *) { return 0; }
 static void *const NoBlitAt = (void *)NoBlit;
 static uintptr_t BlitSlot = 0; // S.objBlit
@@ -272,10 +353,11 @@ static int CallBlock(uintptr_t object) {
 }
 // a reported block's draw. Hidden: the object's blit routine is NoBlit for this one call; it gets its own back however the draw ends
 static int __cdecl DrawBlock(uintptr_t object, int token) {
-  void **slot = (void **)(object + BlitSlot), *own = *slot; int drawn = 0;
+  void **slot = (void **)(object + BlitSlot), *own = *slot; int drawn = 0; const int i = (token & (Out - 1)) - 1; Part part; const bool look = !(token & Out) && !Talk[i] && Beneath(i, object, part);
   if (token & Out) *slot = NoBlitAt;
   __try { drawn = CallBlock(object); }
-  __finally { if (token & Out) *slot = own; if (AbnormalTermination()) InterlockedIncrement(&Drawing[(token & (Out - 1)) - 1]); }
+  __finally { if (token & Out) *slot = own; if (AbnormalTermination()) InterlockedIncrement(&Drawing[i]); }
+  if (look) Drawn(i, part);
   OnBlockDone(token);
   return drawn;
 }

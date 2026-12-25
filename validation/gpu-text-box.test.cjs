@@ -7,7 +7,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {EventEmitter}=require('node:events'),{PassThrough}=require('node:stream');
 const Profiles=require('../core/profiles/index.cjs'),{HookNative}=require('../core/hook-native.cjs');
 const {seededFor}=require('./helpers/kirikiri-seeded.cjs');
-const KEYS={hide:['gpuIndexRead','gpuDrawBatches','gpuHoldLine','gpuFollowText','twoDotLine'],source:['bracketRuby','boxLineWave']};
+const KEYS={hide:['gpuIndexRead','gpuDrawBatches','gpuHoldLine','gpuFollowText','gpuPageAdds','gpuTargetMap','twoDotLine'],source:['bracketRuby','boxLineWave']};
 function game(profile){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'gpu-text-box-')),events=[];
  const hook=new HookNative({native:dir,hook:dir,logs:dir},e=>events.push(e),()=>{},()=>1000);clearInterval(hook.timer);hook.trace=()=>{};hook.send=()=>{};

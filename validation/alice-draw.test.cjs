@@ -722,3 +722,75 @@ test('lines the game skips over do not bring back the one before them',{timeout:
  assert.equal(seen[4],'','a line that came and went without its text');
  assert.equal(seen[6],'','and another');
 });
+/* cloud sample S49, two sentences as its log has them (ms from the first record; a batch is what the game had added since the one before):
+   the hidden window stayed empty until the game had typed the whole sentence, up to 1.4 s after a click. Every batch now stands in the
+   reader when it comes, and the sentence is still told once, whole. */
+const S49=[{at:0,m:157,rows:['「|郷に|入|れ|ば郷|に|従|えっ|て|、俺|の|故郷|の|こと|わ|ざ|にも','あ|るし|な|…|…い|や|、ホ|ン|ト|あり|が|と|う」'],
+  ms:[31,61,92,124,154,185,216,246,276,307,368,399,429,461,491,522,553,615,646,676,707,738,768,798,830,860,893,924,956,987],gone:2122},
+ {at:2244,m:160,rows:['「い|えい|え|♪','そ|れ|よ|り、|あ|な|たの|故|郷っ|て|？|」'],ms:[2305,2337,2367,2398,2428,2459,2490,2520,2551,2581,2612,2644,2675,2706,2737,2767],gone:8301}];
+function typedRecords(){
+ const out=[];
+ for(const {at,m,rows,ms,gone} of S49){
+  rows.forEach((r,y)=>out.push([at,'msg m='+(m+y)+' win=0 text='+(y?'　':'')+r.replaceAll('|','')]));
+  let id=2000,k=0;
+  rows.forEach((r,y)=>{let i=0;for(const batch of r.split('|')){out.push([ms[k++],'g m='+(m+y)+' hid=1 g='+[...batch].map(()=>[id++,i,1,215+22*(y+i++),492+28*y,24,24].join(':')).join(',')+' text='+batch]);}});
+  out.push([gone,'gone ids='+Array.from({length:id-2000},(_,i)=>2000+i).join(',')]);
+ }
+ return out;
+}
+test('S49: every character the game types stands in the reader when the game has typed it, the sentence is read once, whole',{timeout:90000},async t=>{
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs');
+ const profile=Profiles.profileFor({engine:'system4'});
+ /* the log's clock: what the reader is told, and when */
+ let now=0,timers=[];const steps=[],step=()=>steps.at(-1)?.at===now?steps.at(-1):(steps.push({at:now,send:[],typed:0,said:''}),steps.at(-1));
+ const placement=new OverlayPlacement({send:m=>{if(/^textPlace/.test(m.type))step().send.push(JSON.parse(JSON.stringify(m)));}});
+ placement.profile=profile;placement.configure({hookProfile:'embed',hookHide:true},{bound:true,clientWidth:800,clientHeight:600});steps.length=0;
+ const whole=[],live=new A.AliceLive({view:[800,600],typed:()=>true,emit:r=>{const rec=parseChars(r);assert.ok(rec,r);if(!rec.typing&&rec.text)whole.push(rec.text);placement.hook(rec);},say:text=>step().said=text,
+  timers:{set(f,ms){const x={f,at:now+ms};timers.push(x);return x;},clear(x){timers=timers.filter(y=>y!==x);}}});
+ let typed=0;
+ for(const [at,line] of typedRecords()){
+  for(let due;(due=timers.filter(x=>x.at<=at).sort((a,b)=>a.at-b.at)[0]);){timers=timers.filter(x=>x!==due);now=due.at;due.f();}
+  now=at;live.feed(R+line);
+  if(line.startsWith('g '))typed+=[...line.split(' text=')[1]].length;else if(line.startsWith('gone'))typed=0;
+  step().typed=typed;
+ }
+ const texts=S49.map(s=>s.rows.map(r=>r.replaceAll('|','')));
+ assert.deepEqual(whole,texts.map(r=>r.join('\n')),'half a sentence is never a line');
+ assert.deepEqual(steps.map(s=>s.said).filter(Boolean),texts.map(r=>r.join('')),'nor read');
+ let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ t.after(()=>browser.close());
+ const page=await readerPage(browser);
+ const seen=await page.evaluate(async({profile,steps})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
+  b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:'',pos:'名詞',source:'SudachiDict Full'}));
+  window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
+  b.galLayout({clientX:0,clientY:0,clientWidth:800,clientHeight:600,readerX:20,readerY:470,readerWidth:760,readerHeight:120});
+  b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});b.textPlaceMode({on:true,game:'1'});
+  b.applyGalPreferences({furigana:true,japaneseSize:24,typewriter:true,typewriterSpeed:35},{persist:false});
+  /* the characters on the screen, each at the game's place */
+  const boxes=()=>[...document.querySelectorAll('.sentence-window .char-token,#megulit-place-extras .megulit-place-line span')].filter(n=>n.textContent.trim()&&!n.classList.contains('megulit-typewriter-pending')&&n.getBoundingClientRect().width>0&&n.checkVisibility({visibilityProperty:true})).map(n=>{const r=n.getBoundingClientRect();return [n.textContent,Math.round(r.x),Math.round(r.y)];});
+  const count=()=>boxes().length,out=[];let sequence=0;
+  for(const s of steps){
+   for(const m of s.send)send(m);
+   if(s.said)send({hookActive:true,hookSource:s.said,hookSequence:++sequence,hookSourceOrigin:'live',hookSourceEngine:'alicesoft',hookSourceLine:sequence});
+   let least=Infinity;
+   /* a busy PC paints rarely: wait for what is drawn, not for a time; after the sentence itself no frame may lose a character */
+   if(s.said)for(let i=0;i<40;i++){await wait(20);least=Math.min(least,count());}
+   else for(let i=0;i<60&&count()!==s.typed;i++)await wait(10);
+   out.push([s.at,s.typed,count(),...(s.said?[least,boxes()]:[])]);
+  }
+  return out;
+ },{profile,steps});
+ await page.close();
+ for(const [at,want,got,least] of seen){assert.equal(got,want,'at '+at+' ms the game has typed '+want+' characters: '+JSON.stringify(seen.map(s=>s.slice(0,4))));if(least!==undefined)assert.equal(least,want,'the sentence comes without a gap');}
+});
+/* ランス with a seed is drawn as it was checked: nothing before its row is whole */
+test('only the page of a game nobody calibrated grows with the typing',async t=>{
+ const {h,events,send,settle}=hooked(t,'system4',{'Game.ain':AIN(),'AliceStart.ini':'CodeName = "Game.ain"\r\n'},'Game.exe');
+ await settle();draw(h,send,ON);
+ const types=async m=>{draw(h,send,R+'msg m='+m+' win=0 text=あい');draw(h,send,R+'g m='+m+' hid=1 g='+m+'0:0:1:100:300:24:24 text=あ');await settle();return events.filter(e=>e.type==='hookCharRects'&&e.typing).map(e=>e.text);};
+ assert.deepEqual(await types(1),['あ']);
+ assert.equal(events.some(e=>e.hookSource==='あ'),false,'painted, not read');
+ events.length=0;h.setProfile({...h.profile,page:{...h.profile.page,rowsAsTyped:false}});
+ assert.deepEqual(await types(2),[]);
+});

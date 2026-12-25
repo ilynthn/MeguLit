@@ -9,6 +9,7 @@
      ToMe_ENGINE_TEXT engine=<id> ev=focus id=<row> color=rrggbb|off   the game changed the highlighted option
      ToMe_ENGINE_TEXT engine=<id> ev=gone id=<row>               the row was removed
      ToMe_ENGINE_TEXT engine=<id> ev=picture id=<row> box=<x>,<y>,<w>,<h> canvas=<w>x<h>   an option that is a picture, its words painted in (below)
+     ToMe_ENGINE_TEXT engine=<id> ev=kept id=<row> box=<x>,<y>,<w>,<h> canvas=<w>x<h> text=<the option>   an option the game goes on drawing itself: only its readings and translation are added
    x / y / size are pixels of the game's own canvas. A row the engine was handed blanks for (hidden=1) and that is switched on
    is drawn by the reader at that place, through the channel the font layer's names and options already use
    (HookNative.glyphExtra 'placed' -> OverlayPlacement.extras -> the reader's textPlaceExtra and the choice overlay). A row the
@@ -32,12 +33,15 @@ const LINE=new RegExp(HEADER+'text role=(name|choice|log|probe) id=('+ID+') x=(-
  ' hidden=([01]) text=([^\\u0000-\\u001f]{1,200})$','u');
 const CHANGE=new RegExp(HEADER+'(?:(show) id=('+ID+') value=([01])|(gone) id=('+ID+')|(focus) id=('+ID+') color=([0-9a-f]{6}|off))$');
 const PICTURE=new RegExp(HEADER+'picture id=('+ID+') box=(-?\\d{1,6}),(-?\\d{1,6}),(\\d{1,5}),(\\d{1,5}) canvas=(\\d{3,5})x(\\d{3,5})$');
+const KEPT=new RegExp(PICTURE.source.slice(0,-1).replace('ev=picture','ev=kept')+' text=([^\\u0000-\\u001f]{1,200})$','u');
 const screen=(w,h)=>w>=320&&w<=8192&&h>=240&&h<=8192;
 function parse(line){
  const s=String(line||''),m=LINE.exec(s);
  if(!m){
   const p=PICTURE.exec(s);
   if(p)return screen(+p[7],+p[8])&&+p[5]>0&&+p[6]>0?{engine:p[1],ev:'picture',id:p[2],box:p.slice(3,7).map(Number),canvas:[+p[7],+p[8]]}:null;
+  const k=KEPT.exec(s);
+  if(k)return screen(+k[7],+k[8])&&+k[5]>0&&+k[6]>0?{engine:k[1],ev:'kept',id:k[2],box:k.slice(3,7).map(Number),canvas:[+k[7],+k[8]],text:k[9]}:null;
   const c=CHANGE.exec(s);if(!c)return null;
   if(c[2])return {engine:c[1],ev:'show',id:c[3],shown:c[4]==='1'};
   if(c[5])return {engine:c[1],ev:'gone',id:c[6]};
@@ -56,7 +60,7 @@ function canvasReader(engine,read){if(typeof read==='function')readers.set(Strin
 /* one box per character on the canvas: a character of the row's size, half as wide when it is half-width */
 const half=c=>{const p=c.codePointAt(0);return p<0x80||p>=0xff61&&p<=0xff9f;};
 function boxes(t){let x=t.x;return [...t.text].map(c=>{const w=half(c)?t.advance??t.size/2:t.size,r=[x,t.y,w,t.size];x+=w;return r;});}
-function state(h){return h.engineTextRows??={rows:new Map(),ids:new Map(),next:1,placed:new Set(),pictures:new Map(),canvas:new Map(),folder:null};}
+function state(h){return h.engineTextRows??={rows:new Map(),ids:new Map(),next:1,placed:new Set(),pictures:new Map(),kept:new Map(),canvas:new Map(),folder:null};}
 function readCanvas(h,S,engine){
  const folder=h.profileInput?.folder||null;
  if(S.folder!==folder){S.folder=folder;S.canvas.clear();}
@@ -72,6 +76,7 @@ function idOf(S,key){let id=S.ids.get(key);if(!id){id=910000000+S.next++;S.ids.s
    two. The list is set before the boxes go out, which come back through OverlayPlacement's placeChoiceBoxes (HookNative.choiceBoxes) and open
    the reader's choice overlay (readings and translation under each option); it goes with the rows. */
 function offer(h,S,engine){
+ S.options=true;/* this engine reports its options: the picture is not searched for them (core/choice-look.cjs) */
  if(h.profile?.engine!==engine||!require('./engine-body.cjs').asked(h.profile))return;
  const texts=[...S.rows.values()].filter(t=>t.engine===engine&&t.role==='choice'&&t.hidden&&t.shown&&t.text.trim()).map(t=>t.text);
  if(texts.length){h.engineOptions=h.choiceOptions=h.choiceDisplayOptions=texts;h.choiceScriptItems=null;h.choice??=h.newChoiceCapture?.();}
@@ -95,6 +100,16 @@ function picturesRead(h,m){
  clearTimeout(S.pictureTimer);
  h.engineOptions=h.choiceOptions=h.choiceDisplayOptions=items.map(i=>String(i.text));h.choiceScriptItems=null;h.choice??=h.newChoiceCapture?.();
  h.choiceBoxes({...m,drawn:true});/* the boxes are the letters the player sees: a reading stays off them (choice-overlay.js rubyRows) */
+}
+/* options the game goes on drawing: all of a menu are said in one go, so they are shown together */
+function keptChanged(h,S){
+ clearImmediate(S.keptTimer);
+ S.keptTimer=setImmediate(()=>{
+  const all=[...S.kept.values()].filter(k=>/[\u3041-\u30ff\u3400-\u9fff]/.test(k.text));
+  if(!all.length||!require('./engine-body.cjs').asked(h.profile)){if(S.keptShown){S.keptShown=false;h.clearChoices?.('the engine took its options away');}return;}
+  S.keptShown=true;h.engineOptions=h.choiceOptions=h.choiceDisplayOptions=all.map(k=>k.text);h.choiceScriptItems=null;h.choice??=h.newChoiceCapture?.();
+  h.choiceBoxes({status:'found',missed:[],drawn:true,sw:all[0].canvas[0],sh:all[0].canvas[1],items:all.map(({text,box:[x,y,w,g]})=>({text,x0:x,y0:y,x1:x+w,y1:y+g}))});
+ });
 }
 /* the row is removed: its text leaves the screen and its id is free */
 function drop(h,S,key){
@@ -122,15 +137,16 @@ function receive(h,line){
   while(S.rows.size>MAX)drop(h,S,S.rows.keys().next().value);
  }else if(m.ev==='focus'){const t=S.rows.get(key);if(t?.role!=='choice'||t.accent===m.accent)return;t.accent=m.accent;}
  else if(m.ev==='show'){const t=S.rows.get(key);if(!t)return;t.shown=m.shown;}
- else if(m.ev==='picture'){if(S.pictures.size<12||S.pictures.has(key))S.pictures.set(key,m);readPictures(h,S);return;}
- else{if(S.pictures.delete(key)){readPictures(h,S);if(!S.pictures.size&&h.engineOptions)h.clearChoices?.('the engine took its options away');}drop(h,S,key);return;}
+ else if(m.ev==='picture'){S.options=true;if(S.pictures.size<12||S.pictures.has(key))S.pictures.set(key,m);readPictures(h,S);return;}
+ else if(m.ev==='kept'){if(S.kept.size<12||S.kept.has(key))S.kept.set(key,m);keptChanged(h,S);return;}
+ else{if(S.kept.delete(key)){keptChanged(h,S);return;}if(S.pictures.delete(key)){readPictures(h,S);if(!S.pictures.size&&h.engineOptions)h.clearChoices?.('the engine took its options away');}drop(h,S,key);return;}
  publish(h,S,key);
 }
 /* another process is bound, or the engine started over: no row is left */
 function reset(h){
  require('./engine-body-row.cjs').reset(h);
  const S=h.engineTextRows;if(!S)return;
- clearTimeout(S.pictureTimer);
+ clearTimeout(S.pictureTimer);clearImmediate(S.keptTimer);
  for(const id of S.placed)h.glyphExtra({type:'hookGlyphExtra',state:'gone',id});
  h.engineTextRows=null;if(h.engineOptions)h.clearChoices?.('another process');
 }

@@ -44,6 +44,10 @@
 // A frame ends the same way in both, 0x48ab40 and 0x472400 (jumped to): shown when something was blitted, then the dirty box is empty again:
 //       cmp [BLT],0; je +6; call [present]; or eax,-1; mov [BOTTOM],eax; mov [RIGHT],eax; mov [TOP],eax; mov [LEFT],eax; mov [BLT],0; jmp
 //   A picture the script takes of the screen (a save thumbnail) is composed too, but nobody shows it and it does not end here.
+//
+// The picture the frame is composed in, before the present copies it to the window, both engines, 0x48ca00 and 0x4740b0: its wipe
+//       push ebp; mov ebp,esp; sub esp,8; mov eax,[SURFACE]; mov ecx,[eax+20h] (pixels, 32 bits, top row first); mov edx,[eax+0ch] (bytes); ..
+//   the surface keeps its width at +4 and its height at +8.
 // Nothing is an absolute address. A build whose routines have another shape matches nothing and the observer stays off.
 #pragma once
 #include <cstdint>
@@ -73,6 +77,9 @@ struct Result {
   // what the script's font draws around its glyphs, in the layout's own font: the sides (bits), behind it the glyphs' colour and
   // the sides' colour. 0 = the build was not understood there; the observer then leaves the look out and works as before
   std::uint32_t sides = 0;
+  // the address of the engine's pointer to the picture it composes in; its fields: width, height, pixels. 0 = not understood there; a
+  // text under another picture then stays reported as shown
+  std::uint32_t surface = 0, surfaceW = 4, surfaceH = 8, surfaceBits = 0x20;
 };
 static const char REVEAL[] = "55 8b 6c 24 08 56 8b b5 ?? ?? ?? ?? 8b 46 ?? 8b c8 6b c9 ?? 83 bc 86 ?? ?? ?? ?? 00 57 8d bc 31 ?? ?? ?? ?? 7d 06 83 7e ?? 00 7c 10 "
                              "8b 96 ?? ?? ?? ?? 52 55 e8 ?? ?? ?? ?? 83 c4 08 8b 4e ?? 8b 94 8e ?? ?? ?? ?? 8b 47 ?? 8b 48 ?? 53 52 8b 50 ?? 51 8b 8e ?? ?? ?? ?? 52 "
@@ -105,6 +112,7 @@ static const char FLATCLEAR[] = "8b 4b ?? 39 b4 8b ?? ?? ?? ?? 75 05 39 73 ?? 7c
                                 "8b 4c 24 ?? 8b 89 ?? ?? ?? ?? 83 c4 08 e8";
 static const char FLATWAIT[] = "8b 4b ?? 8b 44 8b ?? 3b c6 8b 3d ?? ?? ?? ?? bd 90 01 00 00 0f 84";
 static const char FLATLOGGED[] = "39 73 ?? 75 ?? 39 73 ?? 74 ?? 39 2d ?? ?? ?? ?? 74 ?? 33 d2 e8";
+static const char WIPE[] = "55 8b ec 83 ec 08 a1 ?? ?? ?? ?? 8b 48 20 8b 50 0c 53 89 4d ?? 89 55 ?? 8b 45 ?? 8b 5d ?? c1 e8 08 0f ef";
 inline int Hex(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
 inline bool Match(const unsigned char *b, size_t avail, const char *p) {
   size_t i = 0;
@@ -154,7 +162,9 @@ inline bool FrameEnd(const Seg *s, int ns, Result &r) {
   if (!h) { r.why = n ? "several ends of a frame" : "no end of a frame"; return false; }
   r.blitted = U32(h + 2); r.box = U32(h + 34);
   if (U32(h + 40) != r.blitted || U32(h + 29) != r.box + 4 || U32(h + 24) != r.box + 8 || U32(h + 19) != r.box + 12) { r.why = "end of a frame has another shape"; return false; }
-  r.frame = va; return true;
+  r.frame = va;
+  h = One(s, ns, WIPE, va, n); if (h) r.surface = U32(h + 7);
+  return true;
 }
 // the engine of 2008; h: its reveal routine
 inline Result FindFlat(const Seg *s, int ns, const unsigned char *h, std::uint32_t reveal) {
