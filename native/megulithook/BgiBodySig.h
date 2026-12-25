@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <cstring>
 namespace BgiBodySig {
-struct Hit { std::ptrdiff_t draw = -1; int layer = -1; std::uint32_t display = 0; std::ptrdiff_t update = -1; int plane = 0; std::ptrdiff_t clear[4] = {-1, -1, -1, -1}; int clears = 0; std::ptrdiff_t call[32] = {}; int calls = 0; }; // call: the typewriters' calls of Draw
+struct Hit { std::ptrdiff_t draw = -1; int layer = -1; std::uint32_t display = 0; std::ptrdiff_t update = -1; int plane = 0; std::ptrdiff_t clear[4] = {-1, -1, -1, -1}; int clears = 0; std::ptrdiff_t call[32] = {}; int calls = 0; std::ptrdiff_t shown = -1; int seen[5] = {}; int screen = 0x54; }; // call: the typewriters' calls of Draw; shown, seen: ShownAt; screen: ScreenAt
 struct Glyph { std::ptrdiff_t draw; std::uint32_t display; std::ptrdiff_t call[2]; std::ptrdiff_t update; int plane; };
 inline std::uint32_t U32(const unsigned char *p) { std::uint32_t v; std::memcpy(&v, p, 4); return v; }
 // the function a call at `at` goes to, or -1: a displacement byte can be E8 too, so the target has to begin with a frame
@@ -99,6 +99,35 @@ inline int OtherLayer(const unsigned char *b, std::ptrdiff_t at) {
   }
   return -1;
 }
+/* the engine's own question whether a window is on the screen: linked, switched on, not held back, not fully transparent (100h), not scaled to
+   nothing. The five fields it reads, in that order; the early generation asks for the first two and the transparency only (-1: not asked). A
+   build that asks in another way leaves the window to the picture */
+static const char SHOWN[] = "83 79 ?? 00 74 ?? 83 79 ?? 00 74 ?? 83 79 ?? 00 75 ?? 81 b9 ?? ?? 00 00 00 01 00 00 73 ?? 83 b9 ?? ?? 00 00 00 76 ?? b8 01 00 00 00 c3 33 c0 c3";
+static const char EARLY_SHOWN[] = "8b 41 ?? 85 c0 74 ?? 8b 41 ?? 85 c0 74 ?? 81 b9 ?? ?? 00 00 00 01 00 00 73 ?? b8 01 00 00 00 c3 33 c0 c3";
+inline void ShownAt(const unsigned char *b, size_t n, Hit *h) {
+  if ((h->shown = Only(b, n, SHOWN)) >= 0) {
+    const unsigned char *p = b + h->shown; const int seen[5] = {p[2], p[8], p[14], (int)U32(p + 20), (int)U32(p + 32)};
+    std::memcpy(h->seen, seen, sizeof seen);
+  } else if ((h->shown = Only(b, n, EARLY_SHOWN)) >= 0) {
+    const unsigned char *p = b + h->shown; const int seen[5] = {p[2], p[9], -1, (int)U32(p + 16), -1};
+    std::memcpy(h->seen, seen, sizeof seen);
+  }
+}
+/* where the list of changed rectangles keeps the screen's picture: Update hands its rectangle to the list ([display+14h]), which cuts it at the
+   screen's own, [[list+SCREEN]+18h]:  mov ecx,[list+SCREEN] ; ... ; add ecx,18h. 54h where it is not read this way */
+inline int ScreenAt(const unsigned char *b, size_t n, std::ptrdiff_t update) {
+  for (std::ptrdiff_t i = update; i < update + 0x18 && (size_t)i + 5 < n; i++) {
+    if (b[i] != 0xe8 && b[i] != 0xe9) continue;
+    const std::ptrdiff_t t = i + 5 + (std::int32_t)U32(b + i + 1); if (t < 0 || (size_t)t + 0x60 > n) continue;
+    for (std::ptrdiff_t k = t; k < t + 0x50; k++) {
+      if (b[k] != 0x83 || b[k + 1] != 0xc1 || b[k + 2] != 0x18) continue;
+      for (std::ptrdiff_t j = k - 3; j >= k - 10 && j >= t; j--) if (b[j] == 0x8b && (b[j + 1] & 0xf8) == 0x48 && (b[j + 1] & 7) != 4 && !(b[j + 2] & 3)) return b[j + 2];
+      break;
+    }
+    break;
+  }
+  return 0x54;
+}
 inline bool FindOther(const unsigned char *b, size_t n, Hit *out, Other *other) {
   Hit h; Other o;
   const std::ptrdiff_t late = Only(b, n, LATE_LINK), early = Only(b, n, EARLY_LINK);
@@ -148,7 +177,7 @@ inline bool FindOther(const unsigned char *b, size_t n, Hit *out, Other *other) 
     h.clears++;
   }
   if (h.clears != 1) return false;
-  *out = h; *other = o; return true;
+  ShownAt(b, n, &h); h.screen = ScreenAt(b, n, h.update); *out = h; *other = o; return true;
 }
 // offsets in b; false unless one Draw serves every typewriter
 inline bool Find(const unsigned char *b, size_t n, Hit *out) {
@@ -166,6 +195,6 @@ inline bool Find(const unsigned char *b, size_t n, Hit *out) {
     if (h.clears < 4) h.clear[h.clears] = (std::ptrdiff_t)i;
     h.clears++;
   }
-  *out = h; return true;
+  ShownAt(b, n, &h); h.screen = ScreenAt(b, n, h.update); *out = h; return true;
 }
 }

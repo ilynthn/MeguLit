@@ -17,7 +17,8 @@
      ToMe_DRAWRUN engine=<e> cleared=<message>
      ToMe_DRAWRUN engine=<e> restored=<message>         the hide was withdrawn: the page up to that message is the game's own again
      ToMe_DRAWRUN engine=<e> window=0|1                 the game took its text window away with the page still on it (a menu, its backlog,
-                                                        save and load) or put it back: the reader's page goes and comes with it
+                                                        save and load) or put it back: the reader's page goes and comes with it. BGI also says 1
+                                                        for the window its first line is typed into (windowTold)
      ToMe_DRAWRUN engine=<e> ready [stream=own]         the text layout of this build was found, said once a connection; own: its line comes
                                                         from the observer's stream too */
 const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs');
@@ -60,8 +61,13 @@ function typing(h,m){
  t.cells.push(...m.cells);
  const em=fontOf(h,t.cells)||knownEm(s,t.cells);/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
  const row={type:'hookCharRects',engine:m.engine,...(em?{em}:{}),line:s.message?.key===m.typing?s.message.line:s.line+1,hidden:true,typing:true,sw:m.canvas[0],sh:m.canvas[1],viewport:[0,0,0,0],rects:t.cells.map(c=>c.rect),color:m.color,look:m.look,text:t.cells.map(c=>c.ch).join('')};
- t.line=row.line;h.lineOnPage?.(row);h.emit(row);returned(h,row.text,true);
+ t.line=row.line;h.lineOnPage?.(row);h.emit(row);if(first(h,s)&&!t.lets){t.lets=setTimeout(()=>{if(h.engineBody===s&&s.typing===t&&!t.gone&&first(h,s))h.layoutHold(false);},PAINTED_MS);t.lets.unref?.();}returned(h,row.text,true);
 }
+/* the first message these two layers leave out: it is on nobody's screen while the reader still stands aside for the line before, which the game drew
+   (3days（三天）: two seconds without a sentence, until its text had come whole). Its characters are on the reader's page by now, and the page is all
+   the reader shows until the text is there */
+const PAINTED_MS=50;/* the page is painted with the next frame, and the line before would flash up until then */
+const first=(h,s)=>['keptglyphs','gdi'].includes(h.profile?.engine)&&!s.message&&h.state?.hookGameDraws===true&&!h.layoutFor?.();
 /* 2026-12-25 (Dark Blue: found while a line was on the screen, and that line's text came a moment later: the reader drew it in its default box over the
    game's own): the two layers that know no engine take over from the next line on, and report each character they leave out. Until the first report
    of this process nothing is left out, so the line is the game's and the reader does not draw it (HookNative.lineOnPage lets it back in) */
@@ -273,12 +279,13 @@ function restored(h){
 }
 /* the game's text window: the reader follows it whatever the immersion setting (core/immersion.cjs engine); the page itself stands */
 function textWindow(h,engine,shown){
+ if(shown&&Profiles.loadEngine(engine).windowTold===true)h.engineBodyWindow=h.gamePid?.()||0;
  if((h.engineBodyAway===undefined)===shown)return;
  h.engineBodyAway=shown?undefined:engine;
  h.trace?.('text window '+(shown?'back':'away')+' ('+engine+')');
  h.emit({type:'hookDialog',engine,visible:shown,settled:true,reason:'window'});
 }
-function reset(h){if(h.engineBodyAway!==undefined)textWindow(h,h.engineBodyAway,true);h.engineBody=null;}
+function reset(h){h.engineBodyWindow=undefined;if(h.engineBodyAway!==undefined)textWindow(h,h.engineBodyAway,true);h.engineBody=null;}
 /* the engine side found the text layout of this build. Siglus also needs the game's canvas, MAGES the character list its codes are read
    with: those say it again (no engine) when they have it */
 const PLACES={siglus:h=>require('./siglus-draw.cjs').canPlace(h),mages:h=>require('./mages-draw.cjs').confirmed(h)};
@@ -326,8 +333,10 @@ function receive(h,line){
  const list=s.readings?.message===m.body?s.readings.list:[];
  add(h,{engine:m.engine,message:m.body,canvas:m.canvas,cells:m.cells,color:m.color,look:m.look,ruby:list.filter(r=>r[0]>=m.at&&r[0]<m.at+m.cells.length).map(r=>[r[0]-m.at,r[1],r[2]])});
 }
+/* this engine says every time its text window leaves or comes back: the picture is not asked about the box (core/hook-native.cjs textBoxKnown) */
+const windowTold=h=>h?.engineBodyWindow!==undefined&&h.engineBodyWindow===(h.gamePid?.()||0)&&allowed(h);
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
 /* the line on the page was put there after `input` (ms) */
 const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=input;
-module.exports={standingSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,piece,unfolded,turned,unsaid,reset};
+module.exports={windowTold,standingSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,current,piece,unfolded,turned,unsaid,reset};

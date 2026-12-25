@@ -109,10 +109,10 @@ int main(int argc, char **argv) {
   Check(first > 100 && Logged("engine=gdi found"), "two pages of one row at the same place: the typed text is found while the game still shows it");
   Check(Logged("body on: moved 40,360 ") && Placed && Flat, "its place is read off the window's picture, the row's number is not guessed");
   Check(Logged("engine=gdi ready") && EngineBody::Owner == std::string("gdi") && !EngineBody::Take("keptglyphs"), "the reader is told that the places are known, and no other layer takes this game");
-  Heard.clear(); Learned(); Logs.clear(); Wait(true, 60);
+  Learned(); Logs.clear(); Wait(true, 60);
   std::fill(Plate.begin(), Plate.end(), 0); Label(Plate, L"束さん", 200, 10); const size_t plate = InkOf(Plate);
   Type(L"……う、うはは、束さんは\n今日もとても元気ですね。", 12);
-  Check(InkOf(Paper) == 0, "from the next line on the game draws none of it"); Check(plate > 100 && InkOf(Plate) == plate, "a name written from somewhere else stays the game's");
+  Check(InkOf(Paper) == 0, "from the next line on the game draws none of it"); Check(Told("えっと。"), "the line it was found on is the game's, and the reader is told its text before the next one is left out"); Check(plate > 100 && InkOf(Plate) == plate, "a name written from somewhere else stays the game's");
   Check(Logged("typing=", "pen=50,33") && Logged("size=24"), "each character is told where the game would have drawn it, while it is typed");
   Wait(true, 900); Check(Logged("body=", "text=……う、うはは、束さん"), "the whole line goes to the reader");
   Check(Told("……う、うはは、束さんは\n今日もとても元気ですね。"), "the text stream has the line once, whole: nothing doubled, a real double letter kept");
@@ -130,6 +130,7 @@ int main(int argc, char **argv) {
   Learned(); Logs.clear(); Type(L"では明日/あす/また\n同じ場所で会おうね。", 12); Wait(true, 900);
   Check(InkOf(Paper) == 0, "then they go with the line"); Check(Logged("ruby=", "text=あす"), "and the reader is told which characters they read");
   // the same start of the game: a save is loaded, a new game is begun
+  Check(!Twins.empty() && Twins[0].at.size() > 1, "every word of the stack that leads to the numbers is known"); for (const Twin &t : Twins) Lanes[Mine].bases[t.base] = 1; // the first of them was there by chance
   Load(L"読み込んだ所の台詞も\n最初から隠れています。", 3); Check(InkOf(Paper) == 0 && Logged("typing="), "a loaded page is hidden from its first character"); Wait(true, 900);
   Type(L"最初から始めた一行目も\n同じように隠れます。", 12); Check(InkOf(Paper) == 0, "and so is the first line of a new game"); Wait(true, 900);
   // a name the same routine writes, at the same place of a surface of its own

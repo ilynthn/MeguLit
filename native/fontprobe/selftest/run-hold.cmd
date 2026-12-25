@@ -13,6 +13,7 @@ for %%A in (x64 x86) do (
  setlocal
  call "%MEGULIT_VS%" -arch=%%A -host_arch=x64 -no_logo >nul 2>nul
  cl /nologo /O2 /MT /EHsc /utf-8 /DUNICODE /D_UNICODE holdhost.cpp /Fe:"%OUT%\%%A\holdhost.exe" /Fo"%OUT%\%%A\\" >nul || exit /b 1
+ cl /nologo /O2 /MT /EHsc /utf-8 /LD /DHOLD_DLL /DUNICODE /D_UNICODE holdhost.cpp /Fe:"%OUT%\%%A\holddll.dll" /Fo"%OUT%\%%A\dll-" >nul || exit /b 1
  endlocal
 )
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0run-hold.ps1" -Dlls "%DLLDIR%" -Hosts "%OUT%" || exit /b 1

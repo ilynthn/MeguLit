@@ -220,7 +220,7 @@ static void RefreshControl(){
  const bool found=BgiBody::Found&&FreeAt;EngineBody::Ready("bgi",found);
  const bool body=found&&EngineBody::Control();
  const LONG was=BgiBody::Hide;
- InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);if(BgiBody::Own&&!was&&BgiBody::Hide)BodyStream::Undrawn("bgi");BgiBody::Return();
+ InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);if(BgiBody::Own&&!was&&BgiBody::Hide)BodyStream::Undrawn("bgi");BgiBody::Return();BgiBody::LookAtBox();
  if(BgiBody::Installed&&BgiBody::Own&&!InterlockedExchange(&Spoken,1)){BgiBody::Voice=BodyStream::Speak;BodyStream::Open();}
  if(BgiBody::Own&&BgiBody::Hide)MeguLitGdiHide::EngineHides=true; // for good: the backlog is made of the same glyphs, one left blank in the moment the hide goes off or on would be missing from then on
  if(BgiBody::Own)EngineBody::KeepText=BgiBody::Hide?"BGI":nullptr; // the later builds' stream can write back: blanks there would be laid out in the text's place
@@ -229,7 +229,7 @@ static void RefreshControl(){
 static DWORD WINAPI Watch(void *stop){for(;;){RefreshControl();const DWORD wait=BgiBody::Installed?100:2000;if(stop){if(WaitForSingleObject((HANDLE)stop,wait)==WAIT_OBJECT_0)return 0;}else Sleep(wait);}}
 // called from BGI::attach_function; never fails the engine
 static void Arm(uintptr_t imageBase) {
-  EngineBody::Renew(); InterlockedExchange(&Spoken, 0); InterlockedExchange(&BgiBody::Repeat, 1); // the page that is left out is told to a new bridge
+  EngineBody::Renew(); InterlockedExchange(&Spoken, 0); InterlockedExchange(&BgiBody::Repeat, 1); InterlockedExchange(&BgiBody::BoxSaid, 0); // the page that is left out is told to a new bridge
   if (InterlockedExchange(&Armed, 1)) return;
   InitializeCriticalSection(&Lock);
   __try { if (!FindInImage(imageBase)) return; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
