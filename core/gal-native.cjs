@@ -219,7 +219,7 @@ class GalNative {
      observer has a newer word (core/profiles/engines/nitroplus.cjs).
      2026-12-25 (a game's first line, cloud run): the scene faded in under a line that came after the click the picture is compared with. What
      changed since the click is that line's own scene, not a menu over it, so the picture is looked at afresh from here */
-  openedScene(message){return message.type==='dialogScene'&&message.visible===false&&(this.hooks?.textBoxOpenedSince?.(message.inputAt)===true||message.page!==true&&require('./engine-body.cjs').standingSince(this.hooks,message.inputAt)===true);}
+  openedScene(message){return message.type==='dialogScene'&&message.visible===false&&(this.hooks?.textBoxOpenedSince?.(message.inputAt)===true||message.page!==true&&require('./engine-body.cjs').standingSince(this.hooks,message.inputAt)===true||require('./engine-body.cjs').refilledSince(this.hooks,message.inputAt)===true);}
   lineOnPage(){return require('./engine-body.cjs').standing(this.hooks)||this.placement?.lineOnPage?.()===true;}
   /* the answer to the probe's question about a click: a line put on its page after it is what changed the picture (openedScene) */
   scenePage(message){if(require('./engine-body.cjs').standingSince(this.hooks,message.inputAt))return {type:'dialogSceneLine'};/* a small box the game put into its picture: only where the text is */if(message.over&&this.placement?.textUnder?.(message.over)!==true)return null;

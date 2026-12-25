@@ -151,7 +151,7 @@ function publish(h){
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;
- m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(cells[0]),low:box(cells.at(-1))};if(row)Object.assign(row,at,{text});else{const typed=!m.from&&s.typing?.key===m.key&&!s.typing.gone?s.typing.row:null;page.push(Object.assign(typed||{key:m.key,from:m.from,given:false},{text,over:h.pageOver===true,...at}));}if(page.length>64)page.shift();}
+ m.sent=record;{h.emptiedAt=0;if(!s.page?.length)s.filledAt=h.now?.()||0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(cells[0]),low:box(cells.at(-1))};if(row)Object.assign(row,at,{text});else{const typed=!m.from&&s.typing?.key===m.key&&!s.typing.gone?s.typing.row:null;page.push(Object.assign(typed||{key:m.key,from:m.from,given:false},{text,over:h.pageOver===true,...at}));}if(page.length>64)page.shift();}
  s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);returned(h,text);
 }
 /* a message the game draws itself (nothing is hidden now): the reader leaves the Japanese to it, and takes its readings and translation
@@ -363,4 +363,8 @@ const windowTold=h=>h?.engineBodyWindow!==undefined&&h.engineBodyWindow===(h.gam
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
 /* the line on the page was put there after `input` (ms) */
 const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=input;
-module.exports={windowTold,keeps,standingSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,here,current,piece,unfolded,turned,unsaid,reset};
+/* the page had been empty for a while when the player did this, and the line was put there after it: what the player did closed a page of the
+   game, though the picture sees one change of everything, as when one opens (2026-12-25, NeXAS cloud run: right click on the save page, and the
+   whole page of text went away a second after it had come back) */
+const refilledSince=(h,input)=>input>0&&standing(h)&&h.pageClearedAt>0&&h.pageClearedAt<input&&h.engineBody.filledAt>=input;
+module.exports={windowTold,refilledSince,keeps,standingSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,before,fresh,here,current,piece,unfolded,turned,unsaid,reset};

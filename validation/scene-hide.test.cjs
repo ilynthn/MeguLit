@@ -144,6 +144,19 @@ test('台词在那次点击之后才出现：画面变了是它自己的场景�
  assert.deepEqual(gal.scenePage({inputAt:3000}),{type:'scenePage',inputAt:3000},'台词出来以后点开的菜单：收起');
  Body.clear(hook);assert.equal(changed(1000),false,'引擎清掉这句以后');
 });
+/* 2026-12-25 cloud run (NeXAS): opening the save page cleared the page of text; right click there closed it, the engine put the page back 60 ms later, and
+   a second after that the probe took the change for a page the player had opened: nothing on the screen until the next line */
+test('存档页右键退回：引擎把台词放回来了，画面整个变了不再当成又开了一页；台词还在时右键开的页照样收起',t=>{
+ const {GalNative}=require('../core/gal-native.cjs'),Body=require('../core/engine-body.cjs'),{live}=require('./helpers/engine-body-live.cjs');
+ const {hook}=live(t,require('../core/profiles/index.cjs').profileFor({engine:'nexas',exe:'Z:/no/game.exe'})),gal=Object.assign(Object.create(GalNative.prototype),{hooks:hook});
+ let now=1000;hook.now=()=>now;const line=n=>Body.receive(hook,'ToMe_DRAWRUN engine=nexas body='+n+' at=0 canvas=1920,1080 size=49 color=fff0f0f0 pen=167,81,46;214,81,46 text=朝だ');
+ const page=inputAt=>gal.staleScene({type:'dialogScene',visible:false,box:true,page:true,inputAt});
+ line(1);assert.equal(page(3000),false,'台词在页上时右键开了存档页');
+ now=3050;Body.receive(hook,'ToMe_DRAWRUN engine=nexas cleared=1');now=9060;line(1);
+ assert.equal(page(9000),true,'右键退回，台词放回来了');
+ assert.equal(page(12000),false,'之后又开的一页');
+ now=15040;Body.receive(hook,'ToMe_DRAWRUN engine=nexas cleared=1');line(2);assert.equal(page(15000),false,'开页时引擎把台词重画了一遍');
+});
 
 /* 2026-12-25 cloud run (NeXAS, a page of text over the whole window): the game asked 「タイトルに戻りますか？」 in a small box, and the page and its
    translation stayed over YES and NO. The probe says where such a box lies (its self-test above); it covers the line only where the text is */
