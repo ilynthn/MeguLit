@@ -346,7 +346,7 @@ test('cover mode looks: each does what its name says, the game sets only the def
  assert.match(cut.clip,/^path\(/,'the frame is cut to lines '+cut.clip);
  assert.ok(cut.rects.some(r=>r.x<=cut.line.left-cut.frame.left+1&&r.y<=cut.line.top-cut.frame.top+1&&r.x+r.w>=cut.line.right-cut.frame.left-1),'the reader\'s line is covered whole '+JSON.stringify(cut));
  assert.ok(!cut.rects.some(r=>r.y<100),'the picture above the text stays');
- const page2=await seen(page),painted=page2.regions.filter(r=>r.pass);
+ const page2=await seen(page),painted=page2.regions.filter(r=>r.pass&&!r.empty);/* empty: the room kept for the next line, nothing is painted there */
  assert.ok(painted.length&&painted.every(r=>r.height<200&&r.y>=100),'on a page the frame is painted line by line, not as the page '+JSON.stringify(painted));
  assert.ok(painted.some(r=>at(r,cut.line.left+5,cut.line.top+5)),'its line is painted');
  assert.ok(!page2.regions.some(r=>!r.pass&&at(r,200,60)),'a click away from the lines reaches the game '+JSON.stringify(page2.regions.filter(r=>!r.pass)));

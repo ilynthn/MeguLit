@@ -323,3 +323,17 @@ test('S01: the names of the title screen\'s buttons are no line', async t => {
   hook.sourcePage({ type: 'hookSource', id: '1', text: '「もうすぐ雪が降るね」', sourceName: 'Krkr2wcs', sourceCode: 'EXHQXN8' });
   assert.deepEqual(said, ['「もうすぐ雪が降るね」']); await hook.stop();
 });
+
+test('S48: the files a game opens are no line, and their paths go nowhere', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-files-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { fileNames } = require('../core/text-sanity.cjs');
+  const files = ['D:\\games\\作品\\SaveData\\ume.sav', 'C:/games/save.dat', '\\\\server\\games\\a.dat', '三匹が.ain三匹が.ain三匹がGA.ALD三匹がWA.ALD', 'bgm.ald\nse.ald'];
+  for (const s of files) assert.equal(fileNames(s), true, s);
+  for (const s of ['「C:\\の中を見て」と彼は言った。', 'ファイル名はsave.datだ。', 'save.dat', 'Mr.Smithが来た。', '円周率は3.14だ', '「もうすぐ雪が降るね」', '……。', 'No.12とNo.13']) assert.equal(fileNames(s), false, s);
+  const said = [], hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, m => { if (m.hookSource) said.push(m.hookSource); }, () => {}, () => 100000);
+  hook.setProfile(Profiles.profileFor({ engine: 'kirikiri', exe: 'game.exe' }));
+  for (const text of files) hook.sourcePage({ type: 'hookSource', id: '1', text, sourceName: 'MultiByteToWideChar', sourceCode: 'HS932' });
+  assert.deepEqual(said, []);
+  hook.sourcePage({ type: 'hookSource', id: '1', text: '「もうすぐ雪が降るね」', sourceName: 'MultiByteToWideChar', sourceCode: 'HS932' });
+  assert.deepEqual(said, ['「もうすぐ雪が降るね」']); await hook.stop();
+});

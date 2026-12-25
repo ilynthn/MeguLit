@@ -280,13 +280,14 @@ public static class GameCapture{
     read can say how far it got even when no answer comes. */
  public static string WgcStagesFile;
  static void WgcStage(string line){if(String.IsNullOrEmpty(WgcStagesFile))return;try{System.IO.File.AppendAllText(WgcStagesFile,line+"\n");}catch{}}
- public static string WgcInto(IntPtr window,Bitmap frame){
+ // borderless: "wgc-border" and no capture where Windows would draw its yellow border round the game for it.
+ public static string WgcInto(IntPtr window,Bitmap frame,bool borderless=false){
   string exe=System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitWgcShot.exe");
   if(!System.IO.File.Exists(exe))return "helper missing";
   string file=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"megulit-wgc-"+Guid.NewGuid().ToString("N")+".png");
   try{
    var waited=System.Diagnostics.Stopwatch.StartNew();
-   var start=new System.Diagnostics.ProcessStartInfo(exe,"--hwnd "+window.ToInt64()+" --method wgc --timeout-ms 2000 --out \""+file+"\""+(String.IsNullOrEmpty(WgcStagesFile)?"":" --stages \""+WgcStagesFile+"\"")){
+   var start=new System.Diagnostics.ProcessStartInfo(exe,"--hwnd "+window.ToInt64()+" --method wgc --timeout-ms 2000 --out \""+file+"\""+(borderless?" --borderless":"")+(String.IsNullOrEmpty(WgcStagesFile)?"":" --stages \""+WgcStagesFile+"\"")){
     UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};
    using(var process=System.Diagnostics.Process.Start(start)){
     if(!process.WaitForExit(6000)){process.Kill();process.WaitForExit();WgcStage("caller-gave-up "+waited.ElapsedMilliseconds);return "helper timeout";}
