@@ -446,6 +446,12 @@ class OverlayPlacement {
       require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true) return null;
     return this.current.id !== this.goneId;
   }
+  /* when the line of an engine that never says that one left was put on its page (ms), 0 for none and for an engine that does say */
+  placedAlone() {
+    const line = this.current;
+    return line && !line.fallback && this.engineSeen === true && this.clears !== true && line.id !== this.goneId && line.id === this.placedId &&
+      require('./profiles/index.cjs').get(this.profile, 'page.reportClear', false) !== true ? this.placedAt : 0;
+  }
   /* the line is on the game's page now: the engine says so, or it has cleared lines in this game and not this one */
   lineOnPage() {
     return this.enginePage() === true || this.clears === true && !!this.current && !this.current.fallback && this.engineSeen === true && this.current.id !== this.goneId;
@@ -799,6 +805,7 @@ class OverlayPlacement {
     }
     const key = JSON.stringify(line);
     if (this.current && key === this.lastKey) return; this.lastKey = key; this.current = line; this.visibleKey = '';
+    if (!line.fallback && line.id !== this.placedId) { this.placedId = line.id; this.placedAt = Date.now(); }
     this.send({ type: 'textPlace', ...line });
     if (!line.fallback) this.placed();
   }
