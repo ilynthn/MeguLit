@@ -63,7 +63,8 @@ function rig({profile = {placement: {calibrateThenHide: true}}, threads = [{id: 
 
 test('隐藏关一下看这句回不回来时，阅读层已经画上的这句先让开，游戏画回来的字上没有第二份', t => {
   t.mock.timers.enable({apis: ['setTimeout']});
-  const r = rig(); r.game(LINES[0]); r.game(LINES[1]);
+  /* drawSkipped: the engine left the line undrawn, so an overdue line may be painted (core/hook-native.cjs leftOut) */
+  const r = rig({threads: [{id: 'a', name: 'stream', selected: true, embeddable: true, drawSkipped: 1}]}); r.game(LINES[0]); r.game(LINES[1]);
   r.hook.state = {...r.hook.state, hookSequence: 9}; r.hook.layoutLine(LINES[2]);
   t.mock.timers.tick(1300);
   assert.equal(r.placed().at(-1)?.text, LINES[2], '画面迟迟不答，阅读层先画上');
