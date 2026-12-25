@@ -207,6 +207,20 @@
     const own = document.querySelector('.sentence-window.megulit-hook-reader');
     return own && own.isConnected ? own : document.querySelector('.sentence-window');
   }
+  /* 2026-12-25 (うたわれるもの, 34 px letters on the game's 32 px cells: drawn 11 px low): a character's rectangle is the font's whole
+     line, 49 px for a 34 px font, its letter in the lower part. Putting that rectangle's top on the top of the game's cell lowers the
+     letters by the font's space above them. Where the drawing layer gives the game's own quads, the middle of the letter goes on the
+     middle of the game's row. The distance from the rectangle's top to that middle: the letter's square is .88 above the baseline
+     and .12 below it. */
+  let ruler = null;
+  function letterMiddle(tok, box) {
+    const cs = getComputedStyle(tok), size = parseFloat(cs.fontSize) || 0;
+    ruler ||= document.createElement('canvas').getContext('2d'); if (!ruler || !size) return box.height / 2;
+    ruler.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + size + 'px ' + cs.fontFamily;
+    const m = ruler.measureText(tok.textContent || 'あ'), tall = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
+    const scale = tok.offsetHeight ? box.height / tok.offsetHeight : 1;
+    return box.height / 2 + ((m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 - size * .38) * (tall > 0 ? scale : 0);
+  }
   /* the reader's own layout, its first character on the anchor */
   function pin(win, sentence, fitRow = null) {
     if (!anchor || !win || !sentence) return;
@@ -235,6 +249,7 @@
     if (anchor.center && win.classList.contains('megulit-game-rows')) { const bounds = tokenBounds(), cs = getComputedStyle(win), room = win.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       if (bounds && bounds[1] - bounds[0] > room + .5) set(win, 'min-width', Math.ceil(parseFloat(cs.width) + bounds[1] - bounds[0] - room) + 'px'); }
     const tok = sentence.querySelector('.char-token:not([data-megulit-leading-space])'), wr = win.getBoundingClientRect(), tr = tok?.getBoundingClientRect();
+    const atop = tr?.height && Number.isFinite(anchor.mid) ? anchor.mid - letterMiddle(tok, tr) : anchor[1];
     let left = anchor[0] - wr.width / 2;
     if (tr?.width && fitRow && !inlineTranslation) {
       const bounds = tokenBounds();
@@ -247,8 +262,8 @@
         left = wr.left + (fitRow.l + fitRow.r - jpLeft - jpRight) / 2;
       }
     }
-    if (tr && tr.width && anchor.center) { set(win, 'left', (left + offX) + 'px'); set(win, 'top', (wr.top + anchor[1] + offY - tr.top) + 'px'); set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0'); }
-    else if (tr && tr.width) { set(win, 'left', (wr.left + anchor[0] + offX - tr.left) + 'px'); set(win, 'top', (wr.top + anchor[1] + offY - tr.top) + 'px'); set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0'); }
+    if (tr && tr.width && anchor.center) { set(win, 'left', (left + offX) + 'px'); set(win, 'top', (wr.top + atop + offY - tr.top) + 'px'); set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0'); }
+    else if (tr && tr.width) { set(win, 'left', (wr.left + anchor[0] + offX - tr.left) + 'px'); set(win, 'top', (wr.top + atop + offY - tr.top) + 'px'); set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0'); }
     const glyph = anchor.size > 0 ? anchor.size : tr?.height || 0;
     const limit = b.translationLimit(cy0 + chc, glyph);
     const parts = row ? [...row.querySelectorAll('*')] : [];
@@ -1618,6 +1633,8 @@
   function anchorFrom(got, size, map, lineKey, center = null, projected = false) {
     const top = Math.min(...got.map(b => b[1]));
     let a = [Number.isFinite(center) ? center : Math.min(...got.filter(b => b[1] < top + size * .5).map(b => b[0])), top];
+    /* the middle of the game's first row, for the quads of the drawing layer; it stays or moves with the anchor's top */
+    const mid = line?.engine === 'gpu' && !line.fallback ? (top + Math.max(...got.filter(b => b[1] < top + size * .5).map(b => b[1] + b[3]))) / 2 : NaN, held = anchor;
     /* a centred page and a left-aligned box are different places: switching between them moves the line at once */
     if (anchor && !!anchor.center !== Number.isFinite(center)) anchor = null;
     /* 2026-11-20 (CHAOS;CHILD acceptance: 「発生は、突然だった。」 sat right of the game's centre): a centred line's middle is measured
@@ -1632,6 +1649,7 @@
        margin gave two anchors one character apart, and the line jumped sideways at every change between them. On the same row a
        start up to about one and a half characters off is the same text box: the anchor keeps the leftmost (one move at most) */
     else if (anchor && Math.abs(a[1] - anchor[1]) <= Math.max(6, size * .6) && Math.abs(a[0] - anchor[0]) <= size * 1.6) a = [Math.min(a[0], anchor[0]), anchor[1]];
+    a.mid = held && held[1] === a[1] && Number.isFinite(held.mid) && Number.isFinite(mid) ? held.mid : mid;
     anchor = a; anchor.estimated = false; anchor.center = Number.isFinite(center); anchor.size = size; anchor.gpu = line?.engine === 'gpu' && !line.fallback; anchorLine = lineKey;
     anchorLimit = map.bounds[3] - (median(got.map(b => b[3])) || size) * 1.3;
   }
@@ -1898,7 +1916,7 @@
       const y = value => area.top + (value - prev.top) * sy;
       if (anchor) {
         anchor[0] = x(anchor[0]); anchor[1] = y(anchor[1]);
-        anchor.size *= sy; anchorLimit = y(anchorLimit);
+        anchor.size *= sy; anchor.mid = y(anchor.mid); anchorLimit = y(anchorLimit);
       }
       if (leftEdge !== null) leftEdge = x(leftEdge);
       if (rowsPrev !== null) rowsPrev = y(rowsPrev);
