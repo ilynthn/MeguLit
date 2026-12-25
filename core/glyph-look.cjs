@@ -270,7 +270,7 @@ function aside(h, on) { if ((h.lookIsAside === true) === on) return; h.lookIsAsi
 /* the game's text is let through, or left out again; the reader's own state does not change */
 function through(h, s, on) {
   if ((h.lookThrough === true) === on) return;
-  h.lookThrough = on; h.syncSourceHide(); h.syncEngineHide(); /* the GPU layer goes on following the line and only leaves it in the picture */if (s.busy?.rec?.engine === 'gpu') h.send?.({type: 'gpuRead', on}); try { h.textPath?.hide?.(!on && h.enabled === true)?.catch?.(() => {}); } catch {}
+  h.lookThrough = on; h.send?.({type: 'lineStays', on}); /* what the engine reads meanwhile is not written back blank */ h.syncSourceHide(); h.syncEngineHide(); /* the GPU layer goes on following the line and only leaves it in the picture */if (s.busy?.rec?.engine === 'gpu') h.send?.({type: 'gpuRead', on}); try { h.textPath?.hide?.(!on && h.enabled === true)?.catch?.(() => {}); } catch {}
 }
 /* the game does not draw its line again: it is the reader's after all */
 function back(h, s) {

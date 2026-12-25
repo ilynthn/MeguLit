@@ -229,6 +229,11 @@ test('走掉的那一句晚到的回报不算新的一句：不拿来比，也�
  assert.equal(g.asked.at(-1).phase,'hold');assert.equal(told(),0);
  row(g,3,'もう一度だけ眠ろうとした');compared(g,MEASURED);assert.equal(g.first.at(-1).text,'もう一度だけ眠ろうとした');assert.match(g.first.at(-1).look,/^o:0\.038/);assert.equal(told(),0,'and is not painted again');
 });
+/* 云端录屏 S28：原文放着的时候引擎从文本流里读走了下一句，读到的是写回去的空白，那一句谁也没画，阅读层画在上一句的旧位置上 */
+test('原文放着的时候，引擎读走的下一句是原样的，不写回空白；藏回去之前就恢复',async t=>{
+ const g=rig(t),told=[];g.hook.send=m=>{if(m.type==='lineStays')told.push(m.on);};g.hook.syncEngineHide=()=>told.push(g.hook.lookThrough===true?'game':'hidden');row(g,1,LINE);assert.deepEqual(told,[true,'game']);
+ stands(g);assert.deepEqual(told,[true,'game',false,'hidden']);
+});
 test('比画面的时候玩家已经翻过去：不把走掉的一句画回来，同一张留着给下一句用，不再放原文',async t=>{
  const g=rig(t),of=text=>g.sent.filter(m=>m.type==='textPlace'&&m.text===text).length;row(g,1,LINE);stands(g);row(g,2,NEXT);assert.equal(g.asked.at(-1).phase,'start');row(g,2,'',false);const n=of(NEXT);
  compared(g,MEASURED);assert.equal(of(NEXT),n,'a line that is gone is not painted');row(g,3,'もう一度だけ眠ろうとした');assert.match(g.line().look,/^o:0\.038/);assert.equal(g.asked.filter(m=>m.phase==='with').length,1);
