@@ -1130,6 +1130,7 @@
   }
   /* the distance the game keeps between two rows of glyphs as high as this one (0: no two rows seen yet), as a share of their height */
   let rowPitch = 0;
+  b.placedOwnRows = () => page?.ownRows === true && page.lines.length > 0;
   b.placedRowPitch = height => {
     const tops = [...new Set((page?.lines || []).filter(l => !l.vertical).flatMap(l => l.rects).filter(Boolean).map(r => r[1]))].sort((x, y) => x - y);
     const high = median((page?.lines || []).flatMap(l => l.rects).filter(Boolean).map(r => r[3])), gaps = tops.slice(1).map((t, i) => t - tops[i]).filter(g => g >= high);

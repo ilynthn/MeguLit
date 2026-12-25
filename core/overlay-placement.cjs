@@ -430,6 +430,8 @@ class OverlayPlacement {
     const id = 'glyph:' + (Number(table.seq) || 0);
     // A glyph fragment from the same draw can otherwise replace the native page's source.
     if (this.ownsEngineRows() || this.nativeEmbed?.text === table.text) return;
+    // the GPU layer tells every sentence of the page with its places; a glyph line without any came first and took the page off the reader's rows for a moment
+    if (this.gpuPaged && this.rowPage.length) return;
     // A glyph table can arrive after the GPU has placed the same line, with fragments from the previous box.
     if (this.current?.engine === 'gpu' && this.current.rects && this.current.text === table.text) return;
     /* laid out from the calibrated layout (core/layout-learn.cjs): the glyph layer of such a game has no screen position, its estimate

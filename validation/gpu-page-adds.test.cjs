@@ -38,6 +38,16 @@ test('every sentence of the page keeps its place, only the newest is the line, a
   say(5, 300, '台詞だけ'); assert.equal(page().lines === null || page().lines.length === 0, true, 'a line without a page ends it');
 });
 
+test('while the GPU layer tells the page, the next sentence is not announced without places first', () => {
+  const { sent, placement, say, page } = reader(), dots = (seq, text) => placement.glyph({ seq, text, dots: {} });
+  placement.gpuHiding = Date.now(); placement.gpuPaged = false;
+  say(1, 100, 'それは。', ' page=1 old=1'); say(2, 140, '心臓を。', ' page=1'); sent.length = 0;
+  dots(3, '躱す。'); assert.deepEqual(sent, [], 'the sentences above stay as they are'); say(3, 180, '躱す。', ' page=1');
+  assert.deepEqual(page().lines.map(l => l.id), ['gpu:1', 'gpu:2', 'gpu:3']);
+  say(4, 300, '台詞だけ'); sent.length = 0; placement.current = null; dots(5, '次の台詞');
+  assert.equal(sent.some(m => m.type === 'textPlace' && m.fallback), true, 'no page: as before');
+});
+
 let chromium; try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 test('the reader draws the sentences above on their places and keeps the translation off them', { skip: !chromium }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });

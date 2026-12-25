@@ -430,7 +430,8 @@
     /* 2026-12-25 (NScripter, a row typed character by character: 9.4 px, then 10.1 when the second word came): a word the game has given no
        place yet stands in the text flow, where its room says nothing. Until all of them are placed the line counts on the distance this
        game keeps between two rows, and it stays at the size it began with */
-    const fitted=placed&&window.MeguLitProfile?.get?.('draw.placedRubyFit',false)===true;let waiting=false;
+    /* the GPU layer tells every row of the page (hide.gpuPageAdds): the readings take the room between them */
+    const fitted=placed&&(window.MeguLitProfile?.get?.('draw.placedRubyFit',false)===true||bridge.placedOwnRows?.()===true);let waiting=false;
     for(const node of bases){
       if(fitted&&standing&&!node.__megulitOrigin){waiting=true;continue;}
       const first=node.firstElementChild,waits=standing&&node.offsetWidth>0&&first.classList.contains('megulit-unplaced'),style=getComputedStyle(waits?standing:first),rect=node.getBoundingClientRect(),glyph=waits?rect:first.getBoundingClientRect();

@@ -95,9 +95,9 @@ int main() {
   /* a page drawn whole on every frame, one draw call for all its sentences and thirty-four of them for the outline, the quads as tall as
      the ink, into a picture that reaches the window by two more pictures (OPT pageAdds + the way of OPT targetMap) */
   for (bool on : { false, true }) {
-    struct Told { std::string head, rects, tail; int n; }; std::map<std::string, Told> told; std::vector<std::string> order, box; GlyphLearner G; G.drawBatches = G.followText = true; G.SetPageAdds(on);
+    struct Told { std::string head, rects, tail; int n; }; std::map<std::string, Told> told; std::vector<std::string> order, box; std::string firstRects; GlyphLearner G; G.drawBatches = G.followText = true; G.SetPageAdds(on);
     auto utf = [](const std::wstring &w) { return GlyphLearner::Utf8(w); };
-    G.emit = [&](const std::string &s) { if (s.find("ToMe_GPUHIDE box ") == 0) box.push_back(s.substr(17)); if (s.find("ToMe_CHARS")) return; const size_t r = s.find(" rects="), e = s.find(' ', r + 1), x = s.find(" text="); Told t{ s.substr(0, r), s.substr(r + 7, e - r - 7), s.substr(e, x - e), 0 }; t.n = 1 + (int)std::count(t.rects.begin(), t.rects.end(), ';'); told[s.substr(x + 6)] = t; order.push_back(s.substr(x + 6)); };
+    G.emit = [&](const std::string &s) { if (s.find("ToMe_GPUHIDE box ") == 0) box.push_back(s.substr(17)); if (s.find("ToMe_CHARS")) return; const size_t r = s.find(" rects="), e = s.find(' ', r + 1), x = s.find(" text="); Told t{ s.substr(0, r), s.substr(r + 7, e - r - 7), s.substr(e, x - e), 0 }; t.n = 1 + (int)std::count(t.rects.begin(), t.rects.end(), ';'); if (firstRects.empty()) firstRects = t.rects; told[s.substr(x + 6)] = t; order.push_back(s.substr(x + 6)); };
     unsigned now = 5000; void *sheet = (void *)9, *text = (void *)3, *scene = (void *)1, *last = (void *)5; std::map<wchar_t, int> cells;
     int shown = 0, chars = 0, flash = 0; // of the page's newest frame: ink left on the screen, ink there was; the most ever left in a frame
     // rows of 20 letters 52 px apart, 63 px from row to row; ^ = the letter before it carries two small readings
@@ -116,6 +116,7 @@ int main() {
     auto line = [&](std::wstring t) { t.erase(std::remove(t.begin(), t.end(), L'^'), t.end()); G.Line(t, now); };
     frames(20, {}); line(a); frames(40, page({ a }, 358, 210));
     if (on) ok(at(L"それは、稲妻のような切っ先だった。").n == 17 && !shown, "page adds: the first sentence is placed, its commas and small letters are left out too"); else ok(shown == 4, "without page adds the small letters stay on the screen (the kernel)");
+    if (on) ok(firstRects == at(L"それは、稲妻のような切っ先だった。").rects, "page adds: the first report of the first sentence already has the letters' size");
     flash = 0; frames(3, page({ a, b }, 358, 210)); line(b); frames(40, page({ a, b }, 358, 210));
     if (!on) { ok(!told.count(utf(L"心臓を串刺しにせんと繰り出される槍の穂先。")), "without page adds the second sentence of the page has no place (the kernel)"); continue; }
     ok(at(L"心臓を串刺しにせんと繰り出される槍の穂先。").n == 21 && !shown, "page adds: the sentence at the page's end is placed on its own characters");

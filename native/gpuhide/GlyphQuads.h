@@ -768,6 +768,8 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   // The wire protocol counts Unicode code points, while LINE uses UTF-16.
   const size_t count = startup ? std::count_if(text.begin(), text.end(), [](wchar_t c) { return c < 0xdc00 || c > 0xdfff; }) : cs.size();
   const auto projected = cs.size() > count ? BodyStrategy::StartupPlacement(box, count) : std::vector<Rect>{};
+  // the first sentence of a session, found by the rules above: read as a page, too, so its first report already has the letters' size
+  if (adds.on && adds.said.empty()) for (auto &k : firstCalls) { auto at = groups.find(k.first); if (at == groups.end() || &at->second != &g || k.second.frame + 1 < frameNo || k.second.call.chars.size() != cs.size()) continue; adds.Sync(k.second.call, k.first, frameNow); adds.Claim(frameNow); break; }
   float em = 0; std::vector<Rect> cells; if (adds.uneven && !adds.said.empty() && adds.said.back().seq == seq && adds.said.back().count == cs.size()) cells = adds.Cells(adds.said.back(), em);
   if (!Say(g, seq, text, hidden, !cells.empty() ? cells : projected.empty() ? cs : projected, em, false)) return; // try again next frame
   reported = true; hiddenSent = hidden; lastRects = cs; lastKeys.clear();
