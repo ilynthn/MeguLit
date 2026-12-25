@@ -381,7 +381,7 @@
   const previous=b.galStatus;
   b.galStatus=m=>{previous?.(m);if(!m||typeof m!=='object')return;
    if(m.type==='gameClosed'||m.bound===false||m.hookSource===null&&!m.hookChoices){clear();return;}
-   if(Object.prototype.hasOwnProperty.call(m,'hookChoices'))accept(m.hookChoices);};
+   if(Object.prototype.hasOwnProperty.call(m,'hookChoices')){if(m.hookChoices?.items?.length)b.textPlaceTurnOver?.();accept(m.hookChoices);}};
   /* E407 diagnostics for lines drawn off the game's text (女装山脈: the replacement sat half a line above the original,
      which was not hidden): once per line, after it settles, log where the Japanese was drawn, the ruby room above it,
      the game's own ruby in the line and the hide check state, to reader-host.log. */

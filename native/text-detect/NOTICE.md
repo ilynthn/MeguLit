@@ -10,3 +10,11 @@ in the ONNX export published by [RapidOCR](https://github.com/RapidAI/RapidOCR) 
 
 The file is unmodified. It is not in the repository; `tools/package-text-detect.ps1` fetches and checks it when a release is packaged.
 MeguLit's cover mode runs it with Windows ML to find a game's dialogue box (`native/TextDetect.cs`).
+
+`japan_PP-OCRv4_rec_infer.onnx` is the PP-OCRv4 mobile Japanese text recognition model of the same project (Apache-2.0), in the ONNX export
+RapidOCR publishes:
+
+- ModelScope `RapidAI/RapidOCR` tag `v3.10.1`, `onnx/PP-OCRv4/rec/japan_PP-OCRv4_rec_mobile.onnx`
+- 9753335 bytes, SHA-256 `e1075a67dba758ecfc7ebc78a10ae61c95ac8fb66a9c86fab5541e33f085cb7a`
+
+It is unmodified and fetched the same way. MeguLit reads options a game paints as pictures with it (`native/TextRead.cs`).

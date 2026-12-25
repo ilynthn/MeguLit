@@ -46,6 +46,8 @@ function add(h,{engine,message,canvas,cells,color,look,ruby=[]}){
  const m=s.message;
  m.ruby.push(...ruby.map(([at,n,reading])=>[at+m.cells.length,n,reading]));
  m.cells.push(...cells);m.canvas=canvas;m.color=color||m.color;m.look=look||m.look;s.last=m;
+ /* where the text of this page begins (core/choice-look.cjs): kept once the page is emptied */
+ const top=Math.min(...cells.map(c=>c.rect[1]));if(!s.begins||s.begins.over)s.begins={top,size:cells[0].rect[3],height:canvas[1]};else s.begins.top=Math.min(s.begins.top,top);
  publish(h);unsaid(h);
 }
 /* characters of a message the game is still typing: a prefix for painting only, under the number the whole line will have. It must never
@@ -259,7 +261,7 @@ function putBack(h,text){
 function clear(h){
  const s=h.engineBody;if(!s)return;
  if(s.game){const line=s.game.line;s.game=null;h.emit({type:'hookCharRects',engine:h.profile.engine,line,hidden:false,rects:[],text:'',gameDrawn:true});}
- const shown=s.shown;if(s.page?.length)s.left=s.page.map(p=>p.text).join('').trim();s.message=null;s.shown=null;s.page=null;if(s.typing)s.typing.gone=true;s.read=null;s.last=null;clearTimeout(s.owed);
+ const shown=s.shown;if(s.page?.length)s.left=s.page.map(p=>p.text).join('').trim();s.message=null;s.shown=null;s.page=null;if(s.begins)s.begins.over=true;if(s.typing)s.typing.gone=true;s.read=null;s.last=null;clearTimeout(s.owed);
  if(shown)h.charRects(formatChars(shown));
 }
 /* the engine painted the page it had left out: the reader keeps to its translation, as for any line the game shows itself */

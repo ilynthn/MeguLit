@@ -89,7 +89,7 @@ Utage 的 Mono 插件可通过 `draw.unityBacklog` 接管回想行。它读取�
 1. 找组件。先认框架登记的正文组件（`UnityRoles.h`），没有框架时取 MeguLit 已选文本流最近写过日文句子的组件。问句形式的系统提示（「セーブしますか？」）、含有刚读过的句子的回想文字、同一模板的多个组件（列表行、并排选项）都不算正文，留给游戏画。
 2. 读字框。TextMeshPro 读 `textInfo.characterInfo`，uGUI 读 `TextGenerator` 的顶点，Utage 读自己的行数据和注音。经画布或相机换算成屏幕像素。读不出、不在屏幕上或超过 1500 字时不藏，游戏照常显示。
 3. 藏。CanvasRenderer 透明度和 TMP 透明度设为 0，每帧核对。同位置同文字的影子组件一起藏。关闭隐藏或钩子退出时还原游戏最后设的值。
-4. 报。`ToMe_UNITYLINE cells / gone`，格式见 `core/unity-lines.cjs` 文件头。逐字显示等停下来再报。同一组件里换行接着写的新句子算下一句，NVL 整页因此逐句对应；滚走的句子离开页面，留下的不重读。
+4. 报。`ToMe_UNITYLINE cells / gone`，格式见 `core/unity-lines.cjs` 文件头。逐字显示等停下来再报，停下以前由游戏画。整句一次写出的组件换到只有一两个字的一句（「私…」）时当场就藏，60 毫秒没有再长就报。同一组件里换行接着写的新句子算下一句，NVL 整页因此逐句对应；滚走的句子离开页面，留下的不重读。
 
 桥收到 `ToMe_UNITYLINE on` 后，uGUI、TextMeshPro 和 Naninovel 打印机的写回请求一律原样放行。名字框只在用户打开「名字牌也换成 MeguLit 的字」时才藏。
 

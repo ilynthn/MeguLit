@@ -211,9 +211,31 @@ test('N2System：画面上的聊天记录，译文不盖住别的行，放不下
  for(const [i,c] of seen.entries()){assert.deepEqual(rows.filter(r=>hits(c,r)),[],'no text of the game is covered '+JSON.stringify(c)+say);
   assert.ok(c.size<=16,'not larger than the words '+say);assert.ok(c.left>=0&&c.right<=800,say);for(const d of seen.slice(i+1))assert.ok(!hits(c,d),'nor another translation '+say);}
  assert.deepEqual(seen.map(c=>c.scroll),[false,false,true,false],say);assert.ok(Math.abs(seen[2].rows-Math.round(seen[2].rows))<.05,'whole rows '+say);
- out.length=0;for(let i=0;i<4;i++)send(xf(i,0));await new Promise(r=>setTimeout(r,120));
+ out.length=0;for(let i=0;i<4;i++)send(xf(i,0));
  assert.deepEqual(out.filter(m=>m.visible===false).length,4,'the menu came in front of them '+JSON.stringify(out));assert.ok(!out.some(m=>m.visible));
  out.length=0;for(let i=0;i<4;i++)send(xf(i,1));assert.equal(out.filter(m=>m.visible).length,4,'and they are back after it');
+});
+
+/* 2026-12-25 CHAOS;HEAD（混沌之脑）, the maintainer's picture: a web page had come over the chat log and the log's translations stood on it, one
+   of them on the readings of the next sentence. The observer says a=0 with the frame that covers the log; its translations are gone in the
+   reader's next frame, not after a wait and a fade, and back when the page is taken away. */
+test('N2System：网页图盖住聊天记录，译文下一帧就没了，盖着的图拿掉再回来',{skip:!chromium&&'playwright-core unavailable',timeout:90000},async t=>{
+ const {UiTracker}=require('../core/engine-draw.cjs'),profile=profileIn(t),tracker=new UiTracker(),out=[];
+ const h={profile,gamePid:()=>7,charRects:l=>{const rec=TP.parseChars(l);if(rec.role==='choice')out.push(...tracker.feed(rec,gone=>out.push(...gone)));},emitSource(){},drawSync(){},reapplyConfig(){},trace(){},emit(){},notify(){}};
+ const chat=['身体の震えが止まらない。','誰もいない。'],send=l=>D.receive(h,'ToMe_DRAWRUN engine=n2system '+l),take=()=>out.splice(0).map(m=>({...m,...(m.visible?{translation:'身体抖个不停。'}:{})}));
+ const xf=(i,a)=>`xf id=${i+1} v=0 a=${a} log=0 talk=0 run=1 img=376x23 pos=335,${152+23*i} scr=800x600 q=335,${152+23*i},711,${152+23*i},711,${175+23*i},335,${175+23*i}`;
+ chat.forEach((row,i)=>{send(xf(i,1));send(`par id=${i+1} line=1 at=0 n=${row.length} hid=0 cells=${[...row].map((c,x)=>[x*16,2,16,16].join(',')).join(';')} raw=${[...row].map(c=>codes.get(c)).join('')}`);send(`end id=${i+1} line=1`);});
+ const on=take();chat.forEach((_,i)=>send(xf(i,0)));const off=take();chat.forEach((_,i)=>send(xf(i,1)));const back=take();
+ assert.deepEqual([on,off,back].map(l=>l.map(m=>m.visible)),[[true,true],[false,false],[true,true]],'said at once, with the record');
+ const seen=await readerPage(profile,async({profile,on,off,back})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms)),frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:'',pos:'助詞',source:'SudachiDict Full'}));
+  window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});b.galLayout({clientX:0,clientY:0,clientWidth:800,clientHeight:600,readerX:60,readerY:440,readerWidth:680,readerHeight:160});
+  const count=()=>[...document.querySelectorAll('.megulit-art-cn')].filter(n=>n.getBoundingClientRect().width&&n.checkVisibility({opacityProperty:true,visibilityProperty:true})).length,r=[];
+  for(const m of on)send(m);await wait(700);r.push(count());
+  for(const m of off)send(m);await frame();r.push(count());
+  for(const m of back)send(m);await wait(700);r.push(count());return r;
+ },{on,off,back});
+ assert.deepEqual(seen,[2,0,2]);
 });
 
 /* 2026-12-25 CHAOS;HEAD（混沌之脑）, its text window cleared and the next sentence there 20 ms later: the sentence was on the screen for a frame, gone
