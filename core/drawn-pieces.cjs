@@ -41,6 +41,10 @@ class DrawnPieces {
     /* the engine says its backlog page is up: the row is that page being laid out */
     if (this.h.engineLog?.open) { this.h.trace?.('drawn pieces: a row of the backlog page is not the line'); return; }
     if (held.at - this.endedAt < QUIET_MS && within(single(flat(held.text)), this.said)) return;
+    /* 2026-12-25 (KiriKiri, back to the title and Start again): the row came 0.7 s after its first sentence began to be drawn, the engine
+       finished that sentence while the row waited, and 1.5 s later the rest of the row took its place. The row holds what the engine
+       has said since: answered, the engine says the rest as it draws it */
+    if (this.endedAt >= held.at && this.said && within(this.said, flat(held.text))) return;
     this.h.trace?.('drawn pieces: nothing drawn for the stream row, delivered as it is');
     this.h.emitSource(held.text, held.origin, '', 0, held.authority);
   }

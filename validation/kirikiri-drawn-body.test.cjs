@@ -73,3 +73,16 @@ test('a stream row holding a reading or a name besides the drawn sentence: the s
   assert.equal(pieces.end(said),true);assert.deepEqual(shown,[said]);t.mock.timers.reset();
  }
 });
+
+/* 2026-12-25 (VM run, back to the title and Start again; hook-events 03:40:03.67 the row, 03:40:04.99 its first sentence drawn,
+   03:40:05.18 "nothing drawn for the stream row, delivered as it is"): the reader changed to the sentences the game had not drawn yet. */
+test('a row that waited while its first sentence was drawn does not take the place of that sentence',t=>{
+ const {pieces,shown,tick}=drawn(t);
+ const row='　十月もなかばを過ぎたばかりだ。街は日没を待って色彩を失う。人々は急いでいる。';
+ pieces.stream('静かだ。次だ。','live');pieces.begin();tick(100);pieces.end('静かだ。');tick(5000);shown.length=0;
+ pieces.begin();tick(700);assert.equal(pieces.stream(row,'live'),true);tick(1300);
+ pieces.end('　十月もなかばを過ぎたばかりだ。');tick(3000);
+ assert.deepEqual(shown,['　十月もなかばを過ぎたばかりだ。']);
+ pieces.begin();tick(500);pieces.end('街は日没を待って色彩を失う。');tick(3000);
+ assert.deepEqual(shown,['　十月もなかばを過ぎたばかりだ。','街は日没を待って色彩を失う。'],'the next sentence comes when the game draws it');
+});
