@@ -52,7 +52,8 @@ test('游戏要的字体这台电脑没有：问 Windows 给了哪一个，阅�
   Object.assign(r,{gamePid:7,root:'',emit:(n,m)=>events.push(m),fonts:{current:{fonts:[]},note(){}},gal:{preferences:{japaneseFontSource:source},hooks:{profile,...(glyphLook?{glyphLook}:{})},send:m=>sent.push(m),save(v){this.preferences=v;}}});
   r.engineFont({type:'hookFont',engine:'softpal',face:'ＭＳ 明朝',size:26});r.fontGiven({type:'fontGiven',face:'ＭＳ 明朝',real:'MS Gothic'});r.engineFont({type:'hookFont',engine:'softpal',face:'ＭＳ 明朝',size:28});return {sent,font:r.gal.preferences.japaneseFont,events};};
  const g=run(UNSEEDED,'game');assert.deepEqual(g.sent,[{type:'fontGiven',face:'ＭＳ 明朝'}]);assert.equal(g.font,'engine:MS Gothic');assert.equal(g.events.at(-1).values.japaneseFont,'engine:MS Gothic');
- assert.equal(run({...UNSEEDED,draw:{...UNSEEDED.draw,lookFromPicture:false}},'game').font,'engine:ＭＳ 明朝','a game that has a seed keeps what it had');
+ assert.equal(run({...UNSEEDED,draw:{...UNSEEDED.draw,lookFromPicture:false}},'game').font,'engine:MS Gothic','also where nothing is measured');
+ assert.equal(run({...UNSEEDED,draw:{...UNSEEDED.draw,fontRemember:false}},'game').font,'engine:ＭＳ 明朝','a game that has a seed keeps what it had');
  assert.equal(run(UNSEEDED,'user').font,undefined,'the font the user picked stays');
  /* S60: the game brings a bold serif for itself; its first line measured .732, and the reader wrote in the gothic Windows has instead */
  assert.equal(run(UNSEEDED,'game',{run:undefined,looks:{f0f0f0:{stem:.10892,level:.07973}}}).font,'notoSerifJP');assert.equal(run(UNSEEDED,'game',{run:undefined,looks:{f0f0f0:{stem:.1032,level:.0981}}}).font,'engine:MS Gothic');
@@ -142,7 +143,7 @@ test('没量到时记录原样；引擎自己报全了画法的不动；引擎�
  assert.match(L.paint(looks,{color:'ffffff',look:'s:0.05:8a1414ff'}).look,/^o:0\.069:8a1414ff;/);
 });
 
-const P='ToMe_DRAWRUN engine=softpal ',LINE='今日は雨の音で目が覚めた',UNSEEDED=Profiles.profileFor({engine:'softpal',exe:'game.exe'});
+const P='ToMe_DRAWRUN engine=softpal ',LINE='今日は雨の音で目が覚めた',measured=p=>({...p,draw:{...p.draw,lookFromPicture:true}}),UNSEEDED=measured(Profiles.profileFor({engine:'softpal',exe:'game.exe'}));
 const say=(g,n,text)=>B.receive(g.hook,P+`body=${n} at=0 canvas=1280,720 size=26 color=- pen=${[...text].map((_,i)=>`${200+i*26},534,26`).join(';')} text=${text}`);
 const MEASURED={fill:[244,248,251],edge:[13,23,47],around:1,below:1.4,stemX:2.7,em:26};
 const later=ms=>new Promise(r=>setTimeout(r,ms));
@@ -165,7 +166,7 @@ test('换一个颜色的人说话，字号不跟着变：一部游戏的字高�
 /* 2026-12-26: a vertical page of 20 px letters. What is measured above and below a letter there is the letters before and after it */
 test('竖排的字：上下紧挨着别的字，量出来的字高不算数，字号还用游戏的',async t=>{
  for(const vertical of [false,true]){
-  const g=rig(t,Profiles.profileFor({engine:'unknown',exe:'game.exe'})),h=g.hook,text='陣頭見厳武士達立';
+  const g=rig(t,measured(Profiles.profileFor({engine:'unknown',exe:'game.exe'}))),h=g.hook,text='陣頭見厳武士達立';
   h.charRects(formatChars({engine:'n2system',line:1,hidden:true,sw:1024,sh:576,rects:[...text].map((_,i)=>vertical?[545,75+i*20,20,20]:[100+i*20,75,20,20]),text,...(vertical?{vertical}:{})}));await later(60);
   const m=g.asked.at(-1);h.lookAnswer({id:m.id,phase:'without',ok:true});h.lookAnswer({id:m.id,phase:'with',ok:true,look:{...MEASURED,stemX:2.2,em:20,inks:[...text].map(()=>[17,25])}});await later(120);
   assert.equal(/;k:/.test(g.line().look),!vertical,vertical?'a column':'a row');
@@ -207,7 +208,7 @@ test('窗口一时截不到图：游戏的字没放出来过，不算失败，�
 /* 2026-12-25 うたわれるもの（受赞颂者）, an engine of its own on Direct3D 11: the GPU layer leaves its glyphs out and names no colour. The game
    writes nearly black on a light box; MeguLit wrote white, and the first four sentences have two to four letters each */
 test('显卡层藏字的游戏：前几句字再少也先量出颜色，长一点的句子再量准；层只放出来、不撤下',async t=>{
- const g=rig(t,Profiles.profileFor({engine:'unknown',exe:'game.exe'})),h=g.hook,layer=[];h.send=m=>{if(m.type==='gpuRead')layer.push(m.on);};
+ const g=rig(t,measured(Profiles.profileFor({engine:'unknown',exe:'game.exe'}))),h=g.hook,layer=[];h.send=m=>{if(m.type==='gpuRead')layer.push(m.on);};
  const dark={fill:[38,20,18],around:0,below:0,stemX:3.4,em:32},gpu=(line,text,hidden=true)=>formatChars({engine:'gpu',line,hidden,sw:1280,sh:720,viewport:[0,0,1280,720],rects:[...text].map((_,i)=>[340+i*30,550,32,32]),text});
  const look=async(line,text)=>{h.charRects(gpu(line,text));await later(60);const id=g.asked.at(-1)?.id;h.lookAnswer({id,phase:'without',ok:true});assert.equal(layer.at(-1),true);
   assert.equal(L.hold(h,{type:'hookChars',line:gpu(line,text,false)}),true);h.lookAnswer({id,phase:'with',ok:true,look:dark});await later(120);assert.equal(layer.at(-1),false);return id;};
@@ -265,11 +266,15 @@ test('悬浮框、按住快进、有种子的游戏都不看',async t=>{
  await later(60);assert.deepEqual(cover.asked,[]);assert.deepEqual(skip.asked,[]);
  for(const engine of ['softpal','livemaker','nexas','unity','kirikiri'])assert.equal(L.wanted({profile:require('./helpers/kirikiri-seeded.cjs').seededInput({engine})}),false,engine);
  for(const engine of ['tyrano','rpgmaker'])assert.equal(L.wanted({profile:Profiles.profileFor({engine})}),false,engine+' tells the look itself');
+ /* 在录像上一句句看过、没有重画、没有空句、没有错颜色，才在引擎文件里打开；现在一个都没有 */
+ const ON=[];
+ for(const engine of [...require('node:fs').readdirSync(require('node:path').join(__dirname,'../core/profiles/engines')).map(f=>f.replace(/\.cjs$/,'')),'unknown'])
+  assert.equal(L.wanted({profile:Profiles.profileFor({engine,exe:'game.exe'})}),ON.includes(engine),engine);
 });
 
 /* S60 NeXAS，整屏一页，每个人物一种颜色，读过的句子暗一半：a0a0f0 的那句读过后是 505078，f0f0f0 的是 787878（云端画面上量到的）。
    以前整页都用当前这句的颜色 */
-const NEXAS=Profiles.profileFor({engine:'nexas',exe:'game.exe'}),PAGE=[['「でも、換気だけはしてあったのかも？」','a0a0f0'],['適当に指を這わすも、汚れはそれほどつかない。','f0f0f0'],['「さっきも用務員さんとすれ違ったし」','a0a0f0']];
+const NEXAS=measured(Profiles.profileFor({engine:'nexas',exe:'game.exe'})),PAGE=[['「でも、換気だけはしてあったのかも？」','a0a0f0'],['適当に指を這わすも、汚れはそれほどつかない。','f0f0f0'],['「さっきも用務員さんとすれ違ったし」','a0a0f0']];
 const tell=(g,n,[text,color])=>B.receive(g.hook,`ToMe_DRAWRUN engine=nexas body=${n} at=0 canvas=1280,720 size=33 color=ff${color} pen=${[...text].map((_,i)=>`${90+i*33},${60+n*60},33`).join(';')} text=${text}`);
 async function readPage(t,profile=NEXAS){
  const g=rig(t,profile),known={fill:'f0f0f0',edge:'0a0a14',line:.04,shadow:0,stem:.09};

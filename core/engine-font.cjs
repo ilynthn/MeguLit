@@ -38,4 +38,6 @@ function rank(message){return message&&(message.probe||message.listed)?1:message
    engine's own Font defaults (ＭＳ Ｐゴシック, height 12). That says nothing about the dialogue font, yet as an engine report it
    outranked every other source and the reader drew MS Gothic. Such a report is ignored; any other face or size still counts. */
 function engineDefault(m){return !!m&&!m.probe&&!m.scanned&&String(m.engine||'').toLowerCase()==='krkr'&&!m.prerendered&&Number(m.size)===12&&flat(m.face)===flat('ＭＳ Ｐゴシック');}
-module.exports={pick,familyClass,rank,uiFace,engineDefault};
+/* the face Windows gives in place of a missing one is taken over for a game nobody calibrated; a web page picks its own */
+function substitute(profile){const {get}=require('./profiles/index.cjs');return get(profile,'draw.fontRemember',false)===true&&get(profile,'draw.webChoiceHide',false)!==true;}
+module.exports={pick,substitute,familyClass,rank,uiFace,engineDefault};
