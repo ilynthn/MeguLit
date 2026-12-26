@@ -15,6 +15,7 @@ const windowFailed=state=>['READER_NATIVE_EXITED','OTHER'].includes(state?.error
 const withholdsLines=g=>!!(g.rebinding||g.unbinding||g.retiredWindow)&&!g.state.bound||windowFailed(g.state);
 const retiredOwner=(owner,pid,started)=>owner&&Number(pid)===owner.pid&&(!started||String(started)===owner.started);
 const MAX_WINDOW_POLLS=13,WINDOW_POLL_MS=1500,FIRST_WINDOW_POLL_MS=800;
+const LINE_LOOKS=30;/* sceneLineRead: 3 s */
 class GalNative {
   /* #1267 the art scan's count from its status line (PageLocator 「art scan 3/0 本作品は…」): [groups, foreign], null when the scan
      went on or off (count unknown), undefined for any other status */
@@ -228,6 +229,23 @@ class GalNative {
   openedScene(message){return message.type==='dialogScene'&&message.visible===false&&(this.hooks?.textBoxOpenedSince?.(message.inputAt)===true||(message.page===true?require('./engine-body.cjs').backSince(this.hooks,message.inputAt)===true||require('./engine-body.cjs').openedWith(this.hooks,message.inputAt)||require('./engine-log.cjs').closedBy(this.hooks,message.inputAt):this.lineSince(message.inputAt)));}
   /* the engine began the line after that click */
   lineSince(inputAt){return require('./engine-body.cjs').standingSince(this.hooks,inputAt)===true||this.hooks?.aliceSince?.(inputAt)===true;}
+  /* a line was read (before: the one before it): the scene probe takes the picture as this line's own from here on.
+     2026-12-26 (千恋＊万花（千恋万花）, live, one time in three): the settings page's sample text came before the probe had seen the page, so the page became the
+     picture of the line and the way back was the change that took the line away. A text the engine has not put in its window, after one that it has, waits
+     for the engine's word (it can come 1.6 s after the text). Without one it is a line drawn another way, unless the scene has gone by then */
+  sceneLineRead(text,before){
+    clearTimeout(this.lineWait);const placed=t=>this.placement?.placedText?.(t)===true;
+    if(!placed(before)||placed(text)){this.send({type:'dialogSceneLine'});return;}
+    let looks=0;const look=()=>{
+      if(this.stopped)return;
+      const away=this.visualFlags?.dialogScene===true;
+      if(placed(text)){this.send({type:'dialogSceneLine'});if(away)this.hooks?.emit?.({type:'dialogScene',visible:true,box:false,reason:'page typed'});return;}
+      if(++looks<LINE_LOOKS){this.lineWait=setTimeout(look,100);this.lineWait.unref?.();}else if(!away)this.send({type:'dialogSceneLine'});
+    };
+    this.lineWait=setTimeout(look,100);this.lineWait.unref?.();
+  }
+  /* the engine's last line is still the one the changed scene came over, and the reader has it or gets it back with the scene (core/page-line.cjs) */
+  sceneLineStands(){const line=this.sceneLine!=null&&this.placement?.standingLine?.();return !!line&&line.id===this.sceneLine&&(!!this.hooks?.pageTook||this.placement.placedText(this.hooks?.state?.hookSource));}
   lineOnPage(){return require('./engine-body.cjs').standing(this.hooks)||this.placement?.lineOnPage?.()===true;}
   /* the answer to the probe's question about a click: a line put on its page after it is what changed the picture (openedScene) */
   scenePage(message){if(this.lineSince(message.inputAt))return {type:'dialogSceneLine'};/* a small box the game put into its picture: only where the text is */if(message.over&&this.placement?.textUnder?.(message.over)!==true)return null;
@@ -567,8 +585,14 @@ class GalNative {
           /* the engine still has the very line on its page that was there when the page opened over it */
           const under=this.hooks.pageOver&&this.lineOnPage?.()?this.placement?.current?.id:undefined;
           this.hooks.pageCovers=under===undefined?null:()=>this.placement?.current?.id===under&&this.lineOnPage();
+          /* 2026-12-26 (千恋＊万花（千恋万花）, live: back from the settings page the text box stood empty until the next click). In a calibrated game the page is only a
+             changed scene, and its engine never says that a line left. The line it put in its window last is what the player comes back to: the probe looks
+             for that picture (lineStands below), and a line the page's sample text took the place of is read again */
+          const placed=m.page!==true&&m.box!==true?this.placement?.standingLine?.():null,came=!!placed&&this.sceneLine===placed.id;
+          this.sceneLine=!m.visible&&placed?placed.id:null;
           if(under!==undefined)require('./page-line.cjs').opened(this.hooks,this.placement.current.text,m.inputAt);
-          else if(m.visible)require('./page-line.cjs').closed(this.hooks,stands);
+          else if(m.visible)require('./page-line.cjs').closed(this.hooks,stands||came);
+          else if(placed)require('./page-line.cjs').opened(this.hooks,placed.text,m.inputAt);
         }
         if(m.type==='dialogScene'){flags.dialogBox=!m.visible&&m.box===true;flags.dialogScene=!m.visible&&!flags.dialogBox;this.hooks.sceneAway=flags.dialogScene;/* core/engine-body.cjs comes */}
       }
@@ -607,7 +631,7 @@ class GalNative {
        While the engine says the line still stands on its page (core/engine-body.cjs) a changed picture is something over it, so what the
        player does next may bring it back: the scene probe looks after each input. Everything else stays paused as for any scene.
        2026-12-25 (KiriKiri live, the settings page): so for every engine that says when it cleared its line (core/overlay-placement.cjs enginePage) */
-    const lineStands=skip&&!flags.skip&&!flags.burst&&(require('./engine-body.cjs').standing(this.hooks)||require('./engine-body.cjs').characters(this.hooks)||this.placement?.enginePage?.()===true);
+    const lineStands=skip&&!flags.skip&&!flags.burst&&(require('./engine-body.cjs').standing(this.hooks)||require('./engine-body.cjs').characters(this.hooks)||this.placement?.enginePage?.()===true||this.sceneLineStands?.()===true);
     const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox||flags.fullscreenMenu);
     /* the engine says that its text window is away (core/engine-body.cjs textWindow), whatever else is on the screen: a backlog that writes two
        names in a row passed for a group of options, and the return of the line for a new scene.

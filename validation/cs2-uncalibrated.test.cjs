@@ -131,7 +131,7 @@ test('the wait marker blinking out does not take the line away while the engine 
   let now=1000;const im=new Immersion(()=>{},()=>now),h=reader(t);if(known)h.dialogState(true);
   im.boxKnown=()=>h.textBoxKnown;im.configure({immersion:true,dialogDetection:'marker'});im.context(true);now+=600;im.tick();
   im.input();im.source('春の風に揺れる木々を眺めながら歩いた。','cs2');
-  now+=300;im.marker(true);now+=600;im.tick();im.input();im.marker(false);
+  now+=300;im.marker(true);now+=600;im.tick();im.marker(false);
   for(let i=0;i<120;i++){now+=100;im.tick();}
   return im.visible;
  };

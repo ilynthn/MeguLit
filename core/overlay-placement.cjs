@@ -523,6 +523,16 @@ class OverlayPlacement {
   lineOnPage() {
     return this.enginePage() === true || this.clears === true && !!this.current && !this.current.fallback && this.engineSeen === true && this.current.id !== this.goneId;
   }
+  /* the engine itself has put this sentence in its text window and has not cleared it (core/immersion.cjs) */
+  placedText(text) {
+    const line = this.standingLine(), flat = s => String(s || '').replace(/\s+/g, '');
+    return !!line && !!flat(text) && flat(line.text) === flat(text);
+  }
+  /* the line the engine itself put in its text window last, unless it has said that it cleared it; null: none */
+  standingLine() {
+    const line = this.current;
+    return this.engineSeen === true && line && !line.fallback && line.engine !== 'gpu' && line.id !== this.goneId ? line : null;
+  }
   static start(rects) { const r = (rects || []).find(r => r?.[2] > 0 && r[3] > 0); return r ? [r[0], r[1]] : null; }
   /* the game cleared its sentence and put this one where that one began: its message box turned to it. The rows of a backlog stand elsewhere */
   turnedTo(text) {
