@@ -14,7 +14,27 @@ test('KiriKiri: the scene probe goes on looking for the page while the engine st
   GalNative.prototype.visualEvent.call(gal,{type:'dialogScene',visible:false});return sent.filter(m=>m.type==='visualActivity').at(-1);};
  assert.equal(run('krkr:17',null).lineStands,true);
  assert.equal(run('krkr:17','krkr:17').lineStands,undefined,'cleared by the game: nothing to come back to');
- assert.equal(run('krkr:17',null,require('./helpers/kirikiri-seeded.cjs').seeded()).lineStands,undefined,'a calibrated game stays as it was');
+ assert.equal(run('krkr:17',null,require('./helpers/kirikiri-seeded.cjs').seeded()).lineStands,undefined,'a calibrated game: not for a line without its text');
+});
+
+/* 2026-12-26 live (千恋＊万花（千恋万花）, calibrated): back from the settings page the text box stood empty until the next click. */
+test('a calibrated KiriKiri game: back from the settings page the line is there again',()=>{
+ const line='電車も走っておらず、公共機関といえば路線バスだけ。',sample='サンプルテキストです。ゲーム中のマスターボリュームを調整します。';
+ const PageLine=require('../core/page-line.cjs');
+ const rig=(texts,placed=line)=>{const sent=[],said=[];const hooks={profile:{engine:'kirikiri'},state:{},lastSource:'',now:()=>hooks.t,t:0,emitSource:(...a)=>{said.push(a[0]);hooks.lastSource=hooks.state.hookSource=a[0];}};
+  const place=Object.assign(Object.create(OverlayPlacement.prototype),{profile:hooks.profile,current:{id:'krkr:33',engine:'krkr',text:placed},engineSeen:true,goneId:''});
+  const gal=Object.assign(Object.create(GalNative.prototype),{hooks,placement:place,send:m=>sent.push(m),artScan(){}});
+  for(const [at,text] of texts){hooks.t=at;PageLine.read(hooks,[text,'live','krkr']);hooks.lastSource=hooks.state.hookSource=text;}
+  gal.visualEvent({type:'dialogScene',visible:false,page:false,box:false,inputAt:5000,reason:'scene changed 87%, box 83%'});
+  return {gal,place,said,hooks,looks:()=>sent.filter(m=>m.type==='visualActivity').at(-1).lineStands===true,back:()=>gal.visualEvent({type:'dialogScene',visible:true,page:false,box:false,inputAt:9000,reason:'scene back'})};};
+ const first=rig([[1000,line],[5500,sample]]);
+ assert.equal(first.looks(),true,'the probe looks for the page');first.back();
+ assert.deepEqual(first.said,[line],'the sample text had taken the place of the line: it is read again');
+ const again=rig([[1000,line]]);
+ assert.equal(again.looks(),true);again.back();assert.deepEqual(again.said,[],'the reader still has the line');
+ const next=rig([[1000,line]]);next.place.current={id:'krkr:34',engine:'krkr',text:'次の行。'};next.back();assert.deepEqual(next.said,[]);
+ const own=rig([[1000,line],[2000,'エンジンが置かなかった行。']]);
+ assert.equal(own.looks(),false,'a line of the story the engine placed nowhere, read before the click: nothing is looked for');own.back();assert.deepEqual(own.said,[]);
 });
 
 test('a page that is not found again after the player came back gives the game its text back',()=>{

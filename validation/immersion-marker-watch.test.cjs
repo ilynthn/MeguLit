@@ -118,8 +118,8 @@ test('returning to the current line after hover, reading or a sustained marker s
 function reading(steps,end){
  let t=0;const shown=[];const im=new Immersion(m=>{if(typeof m.dialogVisible==='boolean'&&!m.choiceOnly)shown.push([t,m.dialogVisible]);},()=>t);
  /* the engine's own report of the line in its text window, the way the reader service asks for it */
- const {OverlayPlacement}=require('../core/overlay-placement.cjs'),place={engineSeen:true,goneId:'',current:null};
- im.enginePlaced=text=>OverlayPlacement.prototype.placedText.call(place,text);
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs'),place=Object.assign(Object.create(OverlayPlacement.prototype),{engineSeen:true,goneId:'',current:null});
+ im.enginePlaced=text=>place.placedText(text);
  im.places=text=>{place.current={id:'krkr:'+t,engine:'krkr',text};};
  im.configure({immersion:true,dialogDetection:'marker'});im.bind('senren|1|1');
  for(;t<=end;t+=10){for(const [at,what,value] of steps)if(at===t)im[what](...(what==='source'?[value,'krkr']:[value]));im.tick();}

@@ -208,7 +208,7 @@ class Reader{
   if(message.type==='dialogScene'){
    /* E578: the game hid or showed its text window (box band only): followed with immersion off too */
    if(message.box===true)this.immersion.window(message.visible,'window '+(message.reason||''),message.page===true);
-   else this.immersion.scene(message.visible,'scene '+(message.reason||''),this.gal?.recoverHiddenScene===true);
+   else this.immersion.scene(message.visible,'scene '+(message.reason||''),this.gal?.recoverHiddenScene===true||this.immersion.enginePlaced?.(this.immersion.currentText)===true);
   }
   if(message.type==='dialogAuto')this.immersion.autoBox(message.visible);
   /* 2026-12-18 cover mode: the line's text under the frame gone from the game's picture or back (native CoverTextWatch), logged like
