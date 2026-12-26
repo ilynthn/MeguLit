@@ -920,11 +920,15 @@
     };
     const plate = () => { const height = Math.min(rb.height, b.translationRow(row)); return { y: b.translationRowOver(ceiling(), first, last, height), height, whole: height === rb.height, plate: true }; };
     const oneRow = find => () => { const got = find(); return got && !got.whole ? { ...got, height: Math.min(got.height, b.translationRow(row)) } : got; };
-    const justUnder = () => {
+    /* close under the line, its characters between the line's and the buttons'; where even they do not fit, over the buttons on a plate (the
+       press stays theirs): 千恋＊万花（千恋万花） has 45 px between the second row and SAVE / LOAD */
+    const justUnder = over => () => {
       const lead = line ? leading() : 0, from = line ? line.y + line.h + spill - lead : rb.top;
-      return freeBand(row, Math.max(first, from), Math.min(innerHeight, Math.max(floor, low)) + lead, clear(), gap);
+      const off = over ? [] : clear().map(k => [k[0], k[1] + lead, k[2], Math.max(0, k[3] - lead), 0]);
+      const got = freeBand(row, Math.max(first, from), Math.min(innerHeight, Math.max(floor, low)) + lead, off, 0);
+      return got && over ? { ...got, y: Math.max(got.y, Math.min(rb.top, got.hi - got.height)), over } : got;
     };
-    const band = !autoPlace() && (fitted(oneRow(under)) || round && line && fitted(oneUnder) || fitted(oneRow(justUnder))) || (aboveFirst ? fitted(under) || round && !boxed && line && fitted(oneUnder) || fitted(over) || boxed && line && fitted(oneUnder) : fitted(under)) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
+    const band = !autoPlace() && (fitted(oneRow(under)) || round && line && fitted(oneUnder) || fitted(oneRow(justUnder(false))) || fitted(oneRow(justUnder(true)))) || (aboveFirst ? fitted(under) || round && !boxed && line && fitted(oneUnder) || fitted(over) || boxed && line && fitted(oneUnder) : fitted(under)) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
     /* 2026-12-25 (an AdvHD game): the row ended where the game's icons begin and touched them, with free room over it: it keeps 6 px off them.
        What begins where not even the characters of one row fit under the line is no icon to keep off but the scene behind the box (徒花異譚（徒花异谭）).
        In a box whose edge is known only off what is written in it: seen through glass the scene is not plain either, and the row stood 8 px higher or
@@ -934,7 +938,7 @@
       const lead = leading(), near = line.y + line.h + spill - lead;
       if (band.y > near && icon - near - lead >= b.translationRow(row) - lead * 2) band.y = Math.max(near, Math.min(band.y, icon - 6 + lead - band.height));
     }
-    if (band.plate) row.classList.add('megulit-cn-plate');
+    if (band.plate || band.over && pressed.length) row.classList.add('megulit-cn-plate');
     const dx = band.x !== undefined ? band.x - rb.left : Math.min(edge - rb.right, Math.max(0, Math.max(0, left) - rb.left));
     if (!band.whole) {
       set(row, 'max-height', band.height + 'px');
