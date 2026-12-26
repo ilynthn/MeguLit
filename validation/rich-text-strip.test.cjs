@@ -109,3 +109,10 @@ test('a tagged name on a side stream is the bare name', () => {
     for (const s of speakers) assert.equal(s, '芹香');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+/* WHITE ALBUM2（白色相簿2）, the line over the opening: 『<W7>Ｗ<W7>Ｈ<W7>… stood on the screen with its wait tags */
+test("Leaf's wait and size tags are no part of the line",()=>{
+ const {cleanSource}=require('../core/hook-native.cjs');
+ assert.equal(cleanSource('『<W7>Ｗ<W7>Ｈ<W7>　やっ<W7>て<W7>き<W7>た。','EmbedLeaf'),'『ＷＨ　やってきた。');
+ assert.equal(cleanSource('<F16小さな声>だった','EmbedLeaf'),'小さな声だった');
+});

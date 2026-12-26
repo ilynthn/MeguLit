@@ -6,7 +6,7 @@
  "source": "official",
  "settings": {
   "placement": {
-   "dialogueArea": { "x": 240, "y": 540, "w": 960, "h": 138, "client": [1280, 720], "text": { "x": 280, "y": 555, "w": 910, "size": 28, "step": 41 } },
+   "dialogueArea": { "x": 240, "y": 540, "w": 960, "h": 138, "client": [1280, 720], "text": { "x": 280, "y": 555, "w": 910, "size": 28, "step": 42 } },
    "speakerArea": { "x": 270, "y": 506, "w": 400, "h": 38, "client": [1280, 720] },
    "buttonArea": { "x": 808, "y": 683, "w": 400, "h": 37, "client": [1280, 720] }
   },

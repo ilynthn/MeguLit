@@ -658,6 +658,17 @@ public sealed class PageLocator : IDisposable {
   list.Sort((a, c) => Math.Abs(a.Box.Top - c.Box.Top) > Math.Min(a.Box.Height, c.Box.Height) / 2 ? a.Box.Top.CompareTo(c.Box.Top) : a.Box.Left.CompareTo(c.Box.Left));
   return list;
  }
+ /* 2026-12-26 (WHITE ALBUM2 「１．電話をかける」, the option handed over is 「電話をかける」): the game numbers its rows and the
+    option has no number, so the option starts after it; the row's box began at the number and the readings sat two
+    characters too far left. A row whose option carries the number itself keeps its box. */
+ static readonly System.Text.RegularExpressions.Regex RowNumber = new System.Text.RegularExpressions.Regex("^\\s*[0-9０-９]{1,2}\\s*[．.：:・、。]\\s*");
+ static Rectangle AfterNumber(Row row, string option) {
+  if (row.Text == null || RowNumber.IsMatch(option)) return row.Box;
+  var m = RowNumber.Match(row.Text); if (!m.Success) return row.Box;
+  int all = Glyphs(row.Text), number = Glyphs(m.Value); if (all <= number) return row.Box;
+  int cut = row.Box.Width * number / all; return new Rectangle(row.Box.Left + cut, row.Box.Top, row.Box.Width - cut, row.Box.Height);
+ }
+ static int Glyphs(string s) { int n = 0; foreach (char c in s) if (!char.IsWhiteSpace(c)) n++; return n; }
  /* the boxes of the options on the OCR rows (shared by the live locator and --choice-file) */
  static void ChoiceItems(List<Row> rows, List<string> options, List<object> items, List<string> missed, bool loose = false, List<Rectangle> lines = null) {
   var rowOf = new int[options.Count]; var used = new HashSet<int>(); var finds = new Found[options.Count]; for (int k = 0; k < options.Count; k++) finds[k] = Find(rows, options[k]);
@@ -680,7 +691,7 @@ public sealed class PageLocator : IDisposable {
    }
    if (f == null || f.Last - f.First > 1) { missed.Add(option); continue; }
    int x0 = int.MaxValue, y0 = int.MaxValue, x1 = 0, y1 = 0;
-   for (int i = f.First; i <= f.Last; i++) { used.Add(i); var q = rows[i].Box; x0 = Math.Min(x0, q.Left); y0 = Math.Min(y0, q.Top); x1 = Math.Max(x1, q.Right); y1 = Math.Max(y1, q.Bottom); }
+   for (int i = f.First; i <= f.Last; i++) { used.Add(i); var q = f.First == f.Last ? AfterNumber(rows[i], option) : rows[i].Box; x0 = Math.Min(x0, q.Left); y0 = Math.Min(y0, q.Top); x1 = Math.Max(x1, q.Right); y1 = Math.Max(y1, q.Bottom); }
    if (f.First == f.Last) rowOf[k] = f.First;
    items.Add(new { text = option, x0 = x0, y0 = y0, x1 = x1, y1 = y1 });
   }
@@ -760,7 +771,11 @@ public sealed class PageLocator : IDisposable {
   /* a row that is not plainly one option (shares as much with the other) stays unplaced */
   var opts2 = new List<string> { "ちょっと待って", "ちょっと考える" };
   items.Clear(); missed.Clear(); ChoiceItems(new List<Row> { row("ちょっと", 210) }, opts2, items, missed, true);
-  return items.Count == 0 && missed.Count == 2;
+  if (items.Count != 0 || missed.Count != 2) return false;
+  /* the game's own number in front of an option is not part of it (WHITE ALBUM2): the box starts at the option */
+  items.Clear(); missed.Clear(); ChoiceItems(new List<Row> { row("１ ． 電 話 を か け る", 210), row("２ ・ メ ー ル を 送 る", 260) }, new List<string> { "電話をかける", "メールを送る" }, items, missed);
+  string numbered = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(items);
+  return items.Count == 2 && missed.Count == 0 && numbered.Split(new[] { "\"x0\":520" }, StringSplitOptions.None).Length == 3 && numbered.Split(new[] { "\"x1\":850" }, StringSplitOptions.None).Length == 3;
  } public static string ChoiceFile(string file, string optionList, bool loose = false) {
   var locator = new PageLocator(m => { }); try { locator.Engine = OcrEngine.TryCreateFromLanguage(new Language("ja")); } catch { } if (locator.Engine == null && !Reads) return "no Japanese OCR";
   var options = new List<string>(optionList.Split('|'));

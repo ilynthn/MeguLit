@@ -25,6 +25,8 @@ function cleanSource(text,name='',code='',capture=null,collapseTypewriter=true,u
   if(unity||/<size=/i.test(text))text=require('./unity-source.cjs').rubySize(text);
   const rich=require('./rich-text.cjs');
   text=text.replace(/<ruby[^>]*>(.*?)<\/ruby>/gis,'$1');
+  /* Leaf's own wait and size tags, on their own or around the words: 『<W7>Ｗ<W7>Ｈ, <F16…> (services/original-engines/aquaplus.cjs) */
+  text=text.replace(/<[WF]\d{1,3}([^<>\n]*)>/g,'$1');
   if(capture){
    capture.colorSource=rich.richTextColors(text);
    text=capture.colorSource.text;
@@ -232,6 +234,7 @@ class HookNative{
   if(this.profile?.hide?.gpuByConvertedText===true)profile.gpuByConvertedText=true;
   for(const key of ['gpuIndexRead','gpuDrawBatches','gpuHoldLine','gpuFollowText','gpuRemember','gpuPageAdds','gpuTargetMap','twoDotLine'])if(this.profile?.hide?.[key]===true)profile[key]=true;
   if(this.profile?.source?.labelRecheck===true)profile.labelRecheck=true;
+  if(this.profile?.choice?.numbered===true)profile.numberedOptions=true;
   if(this.profile?.source?.typedStream===true)profile.typedStream=true;
   for(const key of ['bracketRuby','boxLineWave'])if(this.profile?.source?.[key]===true)profile[key]=true;
   if(this.profile?.draw?.krkrAnyPackage===true)profile.krkrAnyPackage=true;

@@ -126,6 +126,7 @@ const DOMAINS={
  'page.ocrNotice':{ocrNotice:true,nullable:true,layer:'version'},
  'page.skipMergedTail':{number:[20,400],nullable:true,int:true},
  'choice.contentInterleave':{bool:true},
+ 'choice.numbered':{bool:true,layer:'game'},
  'choice.dropEffectFrames':{bool:true},
  'choice.selectRecords':{bool:true},
  'choice.scriptOptionsAfterLine':{bool:true},

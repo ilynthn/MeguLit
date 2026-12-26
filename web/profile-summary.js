@@ -82,6 +82,7 @@ const settingNames = {
  'page.ocrNotice.anchors':'开场注意事项的识别锚点',
  'page.ocrNotice.text':'开场注意事项的校订正文',
  'choice.contentInterleave':'仅按正文字符识别交错特效帧',
+ 'choice.numbered':'带编号的几行是选项，不当台词',
  'choice.dropEffectFrames':'从选项候选中排除特效帧和残句',
  'choice.ocrLoose':'选项定位也认 OCR 只读出一半的选项',
  'choice.filters':'选项过滤规则',
@@ -282,6 +283,7 @@ const settingNames = {
 /* the same names for the English and Japanese receipts (first-player.js): key -> [English, Japanese]. A key added to settingNames is added
    here too; validation/profile-setting-names.test.cjs holds the list of old keys that still have none */
 export const foreignNames = {
+ 'choice.numbered':['Numbered rows are the options, not lines','番号付きの行はセリフではなく選択肢として扱う'],
  'placement.buttonArea':["Where the game's own small buttons sit",'ゲームの小さなボタンの位置'],
  'source.boxLineWave':['Read a wave dash drawn from box-drawing pieces as a wave dash','└─┐ で描かれた波線を ～ として読む'],
  'source.bracketRuby':['Read a word with its reading in brackets as ruby','[漢字*よみ] をルビ付きの語として読む'],

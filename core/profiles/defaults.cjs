@@ -351,6 +351,9 @@ module.exports={
   skipMergedTail:null,
  },
  choice:{
+  /* the engine writes the options on the dialogue stream, numbered: 「１．苦手だ、こいつ」「２．なんとなく心地良い」. Two or more in order are the
+     question's options and no line: the game draws them itself (native/HookBridge.cs NumberedList). false = the kernel: lines */
+  numbered:false,
   /* engine-draw: frame pictures (RegExp sources on the KAG message layer's frameGraphic) of the game's choice page: its text is drawn by
      the game (not hidden) and reported as choices; [] = the kernel: no such page */
   pageFrames:[],

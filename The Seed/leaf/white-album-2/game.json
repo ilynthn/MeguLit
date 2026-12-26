@@ -21,6 +21,7 @@
    "keepHeld": false
   },
   "choice": {
+   "numbered": true,
    "filters": [],
    "contentInterleave": false,
    "dropEffectFrames": false
