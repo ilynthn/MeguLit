@@ -10,13 +10,14 @@
    查不到年龄的不要；Bangumi 只要 nsfw 为 false 的。
    推荐位要横版图：只用 VNDB 截图里色情和暴力评分都是 0 的，封面也一样；没有合格图的作品不进推荐位。
    哪部在 The Seed 里（MeguLit 已适配）、哪部已经在库里，在这里标上。
-   结果存在 data/cache/home-feed.json，12 小时内直接用，旧的先给、后台再问；问失败了 10 分钟内不再问。
+   结果存在 data/cache/home-feed.json，12 小时内直接用，旧的先给、后台再问；问失败了 10 分钟内不再问，
+   一次都没问到过的（刚装好）只歇几秒，页面自己再来问。
    联网功能关着（没有中转地址，MEGULIT_RELAY_BASE=off 或 MEGULIT_OFFLINE=1，测试就是这样）时不联网，只用存下来的。
    图片走 image()：只取 VNDB 和 Bangumi 的图床，存进 data/cache/home-feed-img，给页面 data: 地址（应用的 CSP 只许本地和 data:）。 */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {classify,GENRES,THEMES}=require('./game-classification.cjs');
 const {relayBase}=require('./relay-config.cjs');
-const HOUR=36e5,DAY=24*HOUR,FRESH=12*HOUR,RETRY=10*6e4,TIMEOUT=10000,MAX_IMAGE=4*1024*1024;
+const HOUR=36e5,DAY=24*HOUR,FRESH=12*HOUR,RETRY=10*6e4,RETRY_EMPTY=2000,TIMEOUT=10000,MAX_IMAGE=4*1024*1024;
 const BGM='https://api.bgm.tv/v0/subjects',BGM_AGENT='MeguLit/1.0 (+https://github.com/ilynthn/MeguLit)';
 const IMAGE_HOSTS=new Set(['t.vndb.org','lain.bgm.tv']);
 const FIELDS='title,alttitle,titles.lang,titles.title,released,rating,votecount,languages,developers.name,developers.original,'+
@@ -95,7 +96,7 @@ let pending=new Map();
 function refreshing(key,job){if(pending.has(key))return pending.get(key);const p=job().finally(()=>pending.delete(key));pending.set(key,p);return p;}
 async function cached(root,key,now,job,{wait=false}={}){
  const cache=readCache(root),entry=plain(cache[key])?cache[key]:null;
- const resting=entry?.failedAt>0&&now-entry.failedAt<RETRY;
+ const resting=entry?.failedAt>0&&now-entry.failedAt<(entry.data?RETRY:RETRY_EMPTY);
  const run=()=>refreshing(key,async()=>{try{const data=await job();const c=readCache(root);c[key]={at:now,data};writeCache(root,c);return data;}
   catch{const c=readCache(root);c[key]={...(plain(c[key])?c[key]:{}),failedAt:now};try{writeCache(root,c);}catch{}return null;}});
  if(entry?.data&&(now-entry.at<FRESH||!online(root)))return {data:entry.data,offline:false};

@@ -7,6 +7,9 @@ const crypto=require('node:crypto');
 const store=require('./store.cjs');
 /* loaded when a remembered-settings request needs it, like the other services this file calls */
 const uiKeysModule=()=>require('./ui-state-keys.cjs');
+/* Node gives each address of a host 250 ms to connect. VNDB and Bangumi are farther away than that from China, so every
+   direct request ended in ETIMEDOUT and a fresh install opened on an empty home page. */
+require('node:net').setDefaultAutoSelectFamilyAttemptTimeout(2500);
 /* 2026-11-13 every relay call goes through one gate: short GET cache, Retry-After on 429, backoff (services/relay-gate.cjs) */
 require('./relay-gate.cjs').install();
 const root=(process.env.MEGULIT_ROOT||process.env.TOME_FINAL_ROOT)?path.resolve(process.env.MEGULIT_ROOT||process.env.TOME_FINAL_ROOT):path.resolve(__dirname,'..');

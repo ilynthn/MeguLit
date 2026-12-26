@@ -46,6 +46,24 @@ test('首页内容：中转问不到时直连，去掉成人作品和不合格�
  for(const q of queries)assert.deepEqual(q.body.filters.at(-1),['release','=',['minage','<',18]],'只查出过全年龄版的作品');
 });
 
+test('首页内容：刚装好第一次没取到，几秒后再问就有；取到过的失败了才歇 10 分钟',async t=>{
+ const root=tempRoot(),relay=process.env.MEGULIT_RELAY_BASE;process.env.MEGULIT_RELAY_BASE='https://relay.invalid';
+ t.after(()=>{if(relay===undefined)delete process.env.MEGULIT_RELAY_BASE;else process.env.MEGULIT_RELAY_BASE=relay;fs.rmSync(root,{recursive:true,force:true});});
+ const at=Date.parse('2026-12-26T00:00:00Z'),log=[],down=async url=>{log.push(url);throw Error('ETIMEDOUT');};
+ assert.equal((await feed(root,{fetch:down,now:at,wait:true})).offline,true);
+ const r=await feed(root,{fetch:fakeFetch([vn('v1')],[]),now:at+3000,wait:true});
+ assert.deepEqual([r.offline,r.hot.map(w=>w.vndb)],[false,['v1']],'第一次没取到，3 秒后再问要取得到');
+ const day=at+24*36e5;await feed(root,{fetch:down,now:day,wait:true});const asked=log.length;
+ assert.deepEqual((await feed(root,{fetch:down,now:day+60e3,wait:true})).hot.map(w=>w.vndb),['v1'],'有旧的就给旧的');
+ assert.equal(log.length,asked,'有旧的时失败后 10 分钟内不再问');
+});
+
+test('联网：服务进程给每个地址的连接时间够连到海外（Node 默认 250 毫秒，国内连 VNDB 全部超时）',()=>{
+ const root=tempRoot();
+ try{const r=require('node:child_process').spawnSync(process.execPath,['-e',`require(${JSON.stringify(path.join(__dirname,'..','services','bridge.cjs'))});process.stdout.write('ms='+require('node:net').getDefaultAutoSelectFamilyAttemptTimeout());process.exit(0)`],{env:{...process.env,MEGULIT_ROOT:root,MEGULIT_OFFLINE:'1'},encoding:'utf8',windowsHide:true,timeout:30000});
+  assert.ok(Number(/ms=(\d+)/.exec(r.stdout)?.[1])>=2000,r.stdout+r.stderr);}finally{fs.rmSync(root,{recursive:true,force:true});}
+});
+
 test('首页内容：联网功能关着时不联网；图片只取 VNDB 和 Bangumi 的图床',async t=>{
  const root=tempRoot(),relay=process.env.MEGULIT_RELAY_BASE;
  t.after(()=>{if(relay===undefined)delete process.env.MEGULIT_RELAY_BASE;else process.env.MEGULIT_RELAY_BASE=relay;fs.rmSync(root,{recursive:true,force:true});});

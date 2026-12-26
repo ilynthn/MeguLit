@@ -50,7 +50,7 @@ const W={
 };
 export const homeWords=locale=>W[locale]||W.zh;
 /* 小说、漫画分区发牌前最多等前七部的作者、简介多久（毫秒）；测试把它调短，不用真等两秒半 */
-export const homeTiming={dealWait:2500};
+export const homeTiming={dealWait:2500,feedRetry:[3000,8000,20000,40000,60000,60000]};
 
 /* 文字比对：去掉空白和常见标点，全角半角统一 */
 const fold=text=>String(text||'').normalize('NFKC').toLowerCase().replace(/[\s　・·～〜~\-_:：!！?？「」『』()（）[\]【】]/g,'');
@@ -228,13 +228,19 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
  }
 
  /* 游戏分区：推荐位和热门（首屏的牌），下面的榜、因为你玩过、按类型浏览；第一次进这个分区时才取 */
- let feedOnce=null;const feed=()=>feedOnce??=api('home_feed');
+ /* 没取到（刚装好、网络还没通）就先说连不上，隔几秒自己再问，取到了接着往下排 */
+ let feedOnce=null;const feedMissed=()=>{gameSettled=true;$('.hd-pending').hidden=true;$('.hd-offline').hidden=false;};
+ const feed=()=>feedOnce??=(async()=>{for(let i=0;;i++){
+  const r=await api('home_feed').catch(()=>null);
+  if(r&&!r.offline){if(alive())$('.hd-offline').hidden=true;return r;}
+  if(!alive()||i>=homeTiming.feedRetry.length)return r;
+  feedMissed();await new Promise(done=>setTimeout(done,homeTiming.feedRetry[i]));if(!alive())return r;}})();
  let gameRequest=null,gameSettled=false;
  const gameDeal=()=>gameRequest??=(because(),feed()).then(r=>{
   if(!alive())return [];
   for(const k of ['hot','fresh','top'])pools[k]=known(r?.[k]);
   const feat=known(r?.spotlight).filter(w=>w.shots.length);
-  if(!feat.length&&!pools.hot.length){$('.hd-offline').hidden=!r?.offline;return [];}
+  if(!feat.length&&!pools.hot.length){$('.hd-offline').hidden=!!r&&!r.offline;return [];}
   if(pools.hot.length){G('.hd-lists').hidden=false;paintList();}
   paintGenres();watchDownloads();
   /* 首屏卡牌（精选推荐）：推荐位、热门、好评、新作里有封面和截图的，按本地游玩记录排（home-recommend.js）。
