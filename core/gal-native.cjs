@@ -607,7 +607,7 @@ class GalNative {
        While the engine says the line still stands on its page (core/engine-body.cjs) a changed picture is something over it, so what the
        player does next may bring it back: the scene probe looks after each input. Everything else stays paused as for any scene.
        2026-12-25 (KiriKiri live, the settings page): so for every engine that says when it cleared its line (core/overlay-placement.cjs enginePage) */
-    const lineStands=skip&&!flags.skip&&!flags.burst&&(require('./engine-body.cjs').standing(this.hooks)||this.placement?.enginePage?.()===true);
+    const lineStands=skip&&!flags.skip&&!flags.burst&&(require('./engine-body.cjs').standing(this.hooks)||require('./engine-body.cjs').characters(this.hooks)||this.placement?.enginePage?.()===true);
     const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox||flags.fullscreenMenu);
     /* the engine says that its text window is away (core/engine-body.cjs textWindow), whatever else is on the screen: a backlog that writes two
        names in a row passed for a group of options, and the return of the line for a new scene.

@@ -19,6 +19,8 @@
      ToMe_DRAWRUN engine=<e> window=0|1                 the game took its text window away with the page still on it (a menu, its backlog,
                                                         save and load) or put it back: the reader's page goes and comes with it. BGI also says 1
                                                         for the window its first line is typed into (windowTold)
+     ToMe_DRAWRUN engine=<e> loaded=<message>           the text stream's next line is the message of a save that was just loaded, not one drawn
+                                                        again: it is read even if it was said before (Leaf, which says nothing else but window)
      ToMe_DRAWRUN engine=<e> ready [stream=own]         the text layout of this build was found, said once a connection; own: its line comes
                                                         from the observer's stream too */
 const {formatChars}=require('./text-paths.cjs'),Profiles=require('./profiles/index.cjs'),GlyphLook=require('./glyph-look.cjs');
@@ -351,16 +353,21 @@ function hidesAgain(h){
  const g=h.engineBody?.game;if(!g?.told||g.beside||!allowed(h))return;
  g.beside=true;h.emit({...g.told,beside:true});
 }
+/* their hook knows the text window by the characters of the message itself, drawn or left out: while it is up, the line stands */
+const CHARACTERS=new Set(['leaf']);
 /* the game's text window: the reader follows it whatever the immersion setting (core/immersion.cjs engine); the page itself stands */
 function textWindow(h,engine,shown){
- if(shown&&Profiles.loadEngine(engine).windowTold===true)h.engineBodyWindow=h.gamePid?.()||0;
+ if(shown&&Profiles.loadEngine(engine)?.windowTold===true)h.engineBodyWindow=h.gamePid?.()||0;
+ if(CHARACTERS.has(engine))h.engineCharacters=shown?h.gamePid?.()||-1:0;
  if((h.engineBodyAway===undefined)===shown)return;
  h.engineBodyAway=shown?undefined:engine;h.engineBodyAwayAt=h.now?.()||0;
  h.trace?.('text window '+(shown?'back':'away')+' ('+engine+')');
  h.emit({type:'hookDialog',engine,visible:shown,settled:true,reason:'window'});
 }
+/* the engine set the message of a save a moment ago; its line comes on the text stream right after it */
+const LOADED_MS=1500,loaded=h=>h.engineLoadedAt!==undefined&&(h.now?.()||0)-h.engineLoadedAt<LOADED_MS;
 /* its text window is away, and the page on it comes back with it */
-function keeps(h){return h.engineBodyAway!==undefined&&h.engineBody?.page?.length>0&&allowed(h)&&Profiles.loadEngine(h.engineBodyAway).windowKeepsPage===true;}
+function keeps(h){return h.engineBodyAway!==undefined&&h.engineBody?.page?.length>0&&allowed(h)&&Profiles.loadEngine(h.engineBodyAway)?.windowKeepsPage===true;}
 /* the game's own save or load page: the engine put its text window away and the game wrote a date at that time (each slot carries the day it was
    saved). The names of chapters on the slots are no options (3days（三天）: the reader came back for one of them, over the page) */
 const DATE=/(?:19|20)\d\d\s?[/.-]\s?\d{1,2}\s?[/.-]\s?\d{1,2}/;
@@ -378,7 +385,7 @@ function backlog(h,items){
  if(read.size<2&&!(now&&read.has(now)))return false;
  if(away)h.backlogAwayAt=h.engineBodyAwayAt;return true;
 }
-function reset(h){h.backlogAwayAt=undefined;h.engineBodyWindow=h.datedAt=undefined;if(h.engineBodyAway!==undefined)textWindow(h,h.engineBodyAway,true);h.engineBody=null;}
+function reset(h){h.engineLoadedAt=h.engineCharacters=undefined;h.backlogAwayAt=undefined;h.engineBodyWindow=h.datedAt=undefined;if(h.engineBodyAway!==undefined)textWindow(h,h.engineBodyAway,true);h.engineBody=null;}
 /* the engine side found the text layout of this build. Siglus also needs the game's canvas, MAGES the character list its codes are read
    with: those say it again (no engine) when they have it */
 const PLACES={siglus:h=>require('./siglus-draw.cjs').canPlace(h),mages:h=>require('./mages-draw.cjs').confirmed(h)};
@@ -394,11 +401,11 @@ function ready(h,engine,own=false){
 function lost(h,engine){
  if(h.engineLayout?.engine!==engine)return;h.engineLayout=null;reset(h);h.layoutLost(engine);
 }
-/* -> {ruby|body|shown|cleared|restored: <message>, ...} or {window: 0|1}, null for anything else */
+/* -> {ruby|body|shown|cleared|restored|loaded: <message>, ...} or {window: 0|1}, null for anything else */
 function parse(line){
  const s=String(line||'');let m;
  if(s.length>1000)return null;
- if((m=/^ToMe_DRAWRUN engine=([a-z]+) (cleared|restored)=(\d{1,10})$/.exec(s)))return {engine:m[1],[m[2]]:Number(m[3])};
+ if((m=/^ToMe_DRAWRUN engine=([a-z]+) (cleared|restored|loaded)=(\d{1,10})$/.exec(s)))return {engine:m[1],[m[2]]:Number(m[3])};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) window=([01])$/.exec(s)))return {engine:m[1],window:Number(m[2])};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ruby=(\d{1,10}) at=(\d{1,4}) n=(\d{1,2}) text=(.+)$/u.exec(s)))return {engine:m[1],ruby:Number(m[2]),at:Number(m[3]),n:Number(m[4]),text:m[5]};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ready(?: stream=own)?$/.exec(s)))return {engine:m[1],ready:true};
@@ -434,6 +441,7 @@ function receive(h,line){
  if(m.cleared!==undefined){clear(h);h.pageClearedAt=h.now?.()||0;h.pageEmptied();return;}
  if(m.restored!==undefined){restored(h);return;}
  if(m.shown!==undefined){shown(h,m);return;}
+ if(m.loaded!==undefined){h.engineLoadedAt=h.now?.()||0;return;}
  if(m.window!==undefined){textWindow(h,m.engine,m.window===1);return;}
  if(!allowed(h))return;
  if(m.typing!==undefined){typing(h,m);return;}
@@ -449,6 +457,8 @@ function receive(h,line){
 const windowTold=h=>h?.engineBodyWindow!==undefined&&h.engineBodyWindow===(h.gamePid?.()||0)&&allowed(h);
 /* a line this module placed is on the game's page now */
 const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
+/* the game still puts the characters of its message on the screen, whatever lies over them (its save page) */
+const characters=h=>!!h?.engineCharacters&&h.engineCharacters===(h.gamePid?.()||-1),undrawn=h=>h?.engineCharacters===0;
 /* the line on the page was put there after `input` (ms) */
 /* the page the engine cleared before this input stands again, where it stood, since the input: that is what changed the picture, no page over it.
    2026-12-25 (cloud run: a right click hid text window and options, the next one showed them; the reader was put away for the line's own
@@ -458,4 +468,4 @@ const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=i
 /* the text window came up around that click and the engine began a new line in it after: the picture shows the window still coming up, no page over it.
    2026-12-26 (Majiro, cloud run: back at the title and a new game; the click fell 0.1 s after the window, and the first line stayed away until the next) */
 const RISE=600,openedWith=(h,input)=>standingSince(h,input)&&h.engineBodyAway===undefined&&h.engineBodyAwayAt>=input-RISE;
-module.exports={openedWith,judges,mute,offPage,onRow,windowTold,dated,slots,backlog,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,stands,reset};
+module.exports={loaded,characters,undrawn,openedWith,judges,mute,offPage,onRow,windowTold,dated,slots,backlog,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,stands,reset};

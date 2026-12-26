@@ -3653,7 +3653,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     {var ready=Regex.Match(s??"",@"^ToMe_DRAWRUN engine=([a-z]{2,16}) (?:ready(?: stream=own)?|lost)$");if(ready.Success)return new{type="hookEngineDraw",engine=ready.Groups[1].Value,line=s};}
     // what a layer that knows no engine worked out about this exe, and where a BGI, QLIE, Light.vn or Artemis game has its messages (native/megulithook/EngineLearned.h): core/engine-learned.cjs keeps it for the next start
     {var learned=Regex.Match(s??"",@"^ToMe_DRAWRUN engine=(gdi|keptglyphs|lightvn|bgi|qlie|artemis) learned (?:none|v=1 [-\w.,:;= ]{1,890})$");if(learned.Success)return new{type="hookEngineDraw",engine=learned.Groups[1].Value,line=s};}
-    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas|reallive|softpal|advhd|fvp|nscripter|wolf|livemaker|dxlib|cmvs|ddsystem|lightvn|horkeye|med|qlie|luca|silky|rugp|gdi|keptglyphs) (?:body|shown|typing|ruby|cleared|restored|window)=[0-9]");
+    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas|reallive|softpal|advhd|fvp|nscripter|wolf|livemaker|dxlib|cmvs|ddsystem|lightvn|horkeye|med|qlie|luca|silky|rugp|gdi|leaf|keptglyphs) (?:body|shown|typing|ruby|cleared|restored|window|loaded)=[0-9]");
      if(body.Success)return s.Length<=1000?new{type="hookEngineDraw",engine=body.Groups[1].Value,line=s}:null;}
     // engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): runs, clears, screen origins and choice items go to the kernel as they are
     // (core/siglus-draw.cjs); the hook's own on / off notes stay diagnostics
