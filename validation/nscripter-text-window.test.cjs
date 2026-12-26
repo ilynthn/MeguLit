@@ -49,7 +49,9 @@ test('换了一个游戏进程时，收走的当前句不会一直收着',t=>{
 });
 test('只认 0 和 1；桥把这条记录转过来',()=>{
  assert.deepEqual(B.parse(P+'window=0'),{engine:'nscripter',window:0});assert.equal(B.parse(P+'window=2'),null);assert.equal(B.parse(P+'window=1 x'),null);
- assert.match(fs.readFileSync(path.join(__dirname,'../native/HookBridge.cs'),'utf8'),/engine=\([a-z|]*\bnscripter\b[a-z|]*\) \(\?:[a-z|]*\|window\)=\[0-9\]/);
+ // The bridge's own pattern for the short records, run on the record itself: which other words it lists is not this test's business.
+ const cs=fs.readFileSync(path.join(__dirname,'../native/HookBridge.cs'),'utf8'),short=[...cs.matchAll(/@?"(\^?ToMe_DRAWRUN engine=\([a-z0-9|]*\) \(\?:[a-z|]*\)=\[0-9\])"/g)].map(m=>new RegExp(m[1]));
+ assert.ok(short.some(r=>r.test(P+'window=0')&&r.test(P+'window=1')&&!r.test(P+'windows=1')));
 });
 test('2001 到 3.07 的九个构建都找得到文字窗口的全局量；对不上就当没有，不猜',()=>{
  const files=JSON.parse(fs.readFileSync(F.JSON_FILE,'utf8')).files,parts=l=>l.map(w=>({va:w.va,bytes:Buffer.from(w.hex,'hex')}));
