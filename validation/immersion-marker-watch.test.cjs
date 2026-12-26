@@ -113,3 +113,25 @@ test('returning to the current line after hover, reading or a sustained marker s
   assert.deepEqual(shown,[false,true],why);
  }
 });
+
+/* 2026-12-26 (千恋＊万花（千恋万花）, a new install on a slow PC): the box stood empty for 5 s and more. The times are from that log */
+function reading(steps,end){
+ let t=0;const shown=[];const im=new Immersion(m=>{if(typeof m.dialogVisible==='boolean'&&!m.choiceOnly)shown.push([t,m.dialogVisible]);},()=>t);
+ im.configure({immersion:true,dialogDetection:'marker'});im.bind('senren|1|1');
+ for(;t<=end;t+=10){for(const [at,what,value] of steps)if(at===t)im[what](...(what==='source'?[value,'krkr']:[value]));im.tick();}
+ return shown;
+}
+test('the last line\'s wait marker leaving late does not take the new line away; the next click that leaves it still does',()=>{
+ const steps=[[1000,'input'],[1300,'source','あの、すみません。'],[2300,'marker',true],
+  [10000,'input'],[10500,'source','ありがとうございます。'],[11120,'marker',false],[20000,'marker',true],[45000,'input'],[45200,'marker',false]];
+ const shown=reading(steps,48000);
+ assert.deepEqual(shown.filter(([at])=>at<45000),[],'the line stays for as long as it is read: '+JSON.stringify(shown));
+ assert.deepEqual(shown.map(([,v])=>v),[false],'the click that ends it hides it');
+ assert.ok(shown[0][0]<=46500,'within 1.5 s: '+shown[0][0]);
+});
+test('one click that was not seen is not the game\'s auto mode: the line stays; two lines without a click are',()=>{
+ const steps=[[1000,'input'],[1300,'source','一つ目。'],[2300,'marker',true],[10500,'source','電車を降りて、駅前で'],[16300,'marker',false]];
+ assert.deepEqual(reading(steps,60000),[]);
+ const auto=reading([...steps,[17000,'source','三つ目。'],[18000,'marker',true],[22000,'marker',false]],60000);
+ assert.deepEqual(auto,[[30000,false]]);
+});
