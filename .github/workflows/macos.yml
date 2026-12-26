@@ -368,6 +368,10 @@ jobs:
           mv "$app" "$relocated"
           chmod a-w "$relocated"
           open -n -W -a "$relocated" --env "MEGULIT_ROOT=$MEGULIT_ROOT" --env "MEGULIT_WORK=$MEGULIT_WORK" --args --headless-check
+          if [[ ! -f "$MEGULIT_ROOT/validation/frontend-smoke.json" ]]; then
+            echo 'the page never said it was ready; what the app wrote:'
+            cat "$MEGULIT_ROOT/validation/desktop-smoke.json" "$MEGULIT_ROOT"/logs/yui/*.log "$MEGULIT_ROOT"/logs/*startup* || true
+          fi
           jq -e '.frontend and (.visible == false)' "$MEGULIT_ROOT/validation/frontend-smoke.json"
           grep -q 'first-window-ready' "$MEGULIT_ROOT"/logs/yui/*.log
           if grep -E 'startup-failed|route-failed' "$MEGULIT_ROOT"/logs/yui/*.log; then exit 1; fi

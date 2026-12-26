@@ -908,7 +908,8 @@ fn main() {
                     let _=std::fs::create_dir_all(state.root.join("validation"));
                     let _=std::fs::write(state.root.join("validation/desktop-smoke.json"),serde_json::to_vec_pretty(&status).unwrap());
                     let mut frontend=false;
-                    for _ in 0..150 {if state.root.join("validation/frontend-smoke.json").is_file(){frontend=true;break;}std::thread::sleep(std::time::Duration::from_millis(100));}
+                    // The first page of a freshly unpacked app on the Intel Mac runners took 6 to 18 s and more; it ends as soon as the page is ready.
+                    for _ in 0..600 {if state.root.join("validation/frontend-smoke.json").is_file(){frontend=true;break;}std::thread::sleep(std::time::Duration::from_millis(100));}
                     state.exiting.store(true,Ordering::SeqCst);handle.exit(if status["service"]==true && frontend {0} else {1});
                 });
             }
