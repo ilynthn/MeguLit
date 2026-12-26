@@ -51,4 +51,6 @@ function reset(h){
  clearTimeout(S.timer);
  if(S.said===false)h.emit({type:'hookDialog',engine:'artemis',visible:true,settled:true});
 }
-module.exports={receive,reset,SETTLE_MS};
+/* the scripts have said whether the text window is on the screen: the picture (a wait marker that blinks) is not asked (core/hook-native.cjs textBoxKnown) */
+const known=h=>typeof h.artemisLayer?.said==='boolean'&&root(h)!==null;
+module.exports={receive,reset,known,SETTLE_MS};
