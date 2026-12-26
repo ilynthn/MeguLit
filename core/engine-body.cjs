@@ -314,6 +314,8 @@ function unsaid(h){
   h.deliverBody(whole(h,text));
  },UNSAID_MS);s.owed.unref?.();
 }
+/* `text` is the whole message the engine last put in the message window */
+function stands(h,text){const last=h.engineBody?.last;return !!last&&!last.from&&allowed(h)&&!!letters(text)&&letters(last.cells.map(c=>c.ch).join(''))===letters(text);}
 /* the engine turned the page since this line was shown: it says when a page is cleared and what stands on it, and the line is not there.
    (a BGI game nobody calibrated, cloud run: 「…だが、」, a click, 「目も眩むような…」 on a page of its own. The comma made one sentence of the two, longer
    than the page, and the line stood there without its readings and translation) */
@@ -456,4 +458,4 @@ const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=i
 /* the text window came up around that click and the engine began a new line in it after: the picture shows the window still coming up, no page over it.
    2026-12-26 (Majiro, cloud run: back at the title and a new game; the click fell 0.1 s after the window, and the first line stayed away until the next) */
 const RISE=600,openedWith=(h,input)=>standingSince(h,input)&&h.engineBodyAway===undefined&&h.engineBodyAwayAt>=input-RISE;
-module.exports={openedWith,judges,mute,offPage,onRow,windowTold,dated,slots,backlog,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,reset};
+module.exports={openedWith,judges,mute,offPage,onRow,windowTold,dated,slots,backlog,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,stands,reset};

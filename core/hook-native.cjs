@@ -2781,9 +2781,13 @@ class HookNative{
   }
   if(!row){
    /* a name the game has just drawn on its own, in front of its quoted line: 男子学生１「お、いいところに！」 */
+   /* 2026-12-26 (a BGI game nobody calibrated, cloud run: 「これが──」 on a page of its own, seen only by the game's drawing call): the line the
+      engine has on the page was taken for the name in front of the next one, twice, and the reader kept the line before */
+   const own=origin==='placement'&&require('./engine-body.cjs').stands(this,text);
+   if(own)this.auxNames=(this.auxNames||[]).filter(x=>x.text!==text.trim());
    const drawn=this.auxNameBefore(this.now())?.text;
    const sp=layer?.splitSpeaker?.(text,stream)||splitSpeaker(text,{has:n=>n===drawn||!!this.knownSpeakers?.has(n)});
-   if(sp.name){
+   if(sp.name&&!(own&&!sp.text.trim())){
     this.speaker={text:sp.name,at:this.now()};this.noteSpeaker(sp.name);
     if(!sp.text.trim()){this.trace('speaker name split from the text flow');return;}
     packetRuby=this.sourceRuby?.get(text);

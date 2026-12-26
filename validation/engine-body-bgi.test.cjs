@@ -239,3 +239,18 @@ test('快进停在一句上：交出去的是并在一起的几句时，站着�
  await new Promise(r=>setTimeout(r,1100));
  assert.equal(read().at(-1),line);assert.equal(read().length,2);
 });
+
+/* 2026-12-26 云端一部没校准的 BGI：「これが──」单独占一页，文字流没给，只有游戏的画字调用见过它。它被当成下一句前面的名字，
+   两次补交都丢了，阅读层一直画着上一句 */
+test('单独一页的短句「これが──」只从画字调用见过：照样作为台词给出来，不当成说话人；名字牌还是名字',async t=>{
+ const g=live(t,UNSEEDED),h=g.hook,A='内に凝縮された力を体中から噴き上げた。',B='これが──';h.enabled=true;
+ const src=text=>h.source({type:'hookSource',text,sourceCode:'HS-1C@43B350:BGI.exe',sourceName:'EmbedBGI'},'EmbedBGI');
+ feed(g,`body=1 at=0 canvas=800,600 size=24 color=ffffffff pen=${row([...A].length,100,480)} text=${A}`);src(A);
+ feed(g,'cleared=1',`body=2 at=0 canvas=800,600 size=24 color=ffffffff pen=${row([...B].length,100,480)} text=${B}`);
+ h.auxNames=[{text:B,at:h.now(),late:false}];
+ await new Promise(r=>setTimeout(r,1500));
+ assert.equal(h.state.hookSource,B);assert.notEqual(h.state.hookSpeaker,B);assert.ok(!h.knownSpeakers?.has(B));
+ /* 画在名字牌上的名字，正文里没有它：还是名字 */
+ h.auxNames=[{text:'少女',at:h.now(),late:false}];h.deliverSource('少女','live');
+ assert.equal(h.state.hookSource,B);assert.ok(h.knownSpeakers.has('少女'));
+});
