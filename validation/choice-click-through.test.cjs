@@ -195,8 +195,11 @@ test('译文字外面那一圈描边留的边：按下去是游戏的；按在�
    const n=document.createElement('div');n.className='megulit-cn-output';n.id='probe-cn';n.style.cssText='position:fixed!important;left:300px;top:200px;font:24px/30px sans-serif;white-space:nowrap;opacity:1;visibility:visible;display:block';
    n.innerHTML=[...'它原本是一个礼堂'].map(c=>'<span class="megulit-translation-char">'+c+'</span>').join('');document.querySelector('.sentence-window').append(n);
    window.__sent.length=0;window.__megulitHitRegionsRefresh(true);})()`);
-  let list=null;for(let i=0;i<30&&!list;i++){await sleep(100);list=await cdp.evaluate(`window.__sent.filter(m=>m.type==='galHitRegions').at(-1)?.regions||null`);}
-  const w=await cdp.evaluate(`(()=>{const c=[...document.querySelectorAll('#probe-cn span')].map(e=>e.getBoundingClientRect());return {left:c[0].left,right:c.at(-1).right,top:c[0].top,bottom:c[0].bottom};})()`);
+  /* the window still moves while the page settles: the words and the regions are read together, once two reads in a row found the words in one place */
+  const look=async()=>{await cdp.evaluate(`window.__sent.length=0;window.__megulitHitRegionsRefresh(true)`);await sleep(150);
+   return cdp.evaluate(`(()=>{const c=[...document.querySelectorAll('#probe-cn span')].map(e=>e.getBoundingClientRect());return {w:{left:c[0].left,right:c.at(-1).right,top:c[0].top,bottom:c[0].bottom},list:window.__sent.filter(m=>m.type==='galHitRegions').at(-1)?.regions||null};})()`);};
+  let seenAt='',w=null,list=null;for(let i=0;i<40;i++){const got=await look(),place=JSON.stringify(got.w);if(got.list&&place===seenAt){({w,list}=got);break;}seenAt=place;}
+  assert.ok(list,'the words come to rest and their regions are sent');
   const at=(x,y)=>list.filter(r=>x>=r.x&&x<r.x+r.width&&y>=r.y&&y<r.y+r.height),mid=(w.left+w.right)/2,seen=JSON.stringify([w,list]);
   assert.ok(at(mid,(w.top+w.bottom)/2).some(r=>!r.pass),'the words are MeguLit\'s '+seen);
   for(const [x,y] of [[mid,Math.ceil(w.bottom)+3],[mid,Math.floor(w.top)-3],[Math.ceil(w.right)+3,(w.top+w.bottom)/2]]){
