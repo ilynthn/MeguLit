@@ -271,11 +271,11 @@ class WebTextPath{
   if(this.link){const details=this.discovery={phase:'no-page'};
    while(!this.stopped&&!this.pages.size&&this.now()<until)await new Promise(r=>setTimeout(r,100));
    details.phase=this.stopped?'stopped':this.pages.size?'ready':'no-page';return details.phase==='ready';}
-  const details=this.discovery={phase:'no-endpoint',attempts:0};
+  const details=this.discovery={phase:'no-endpoint',attempts:0};let patience=2000;
   while(!this.stopped&&this.now()<until){
    let list;details.attempts++;
-   try{list=await getJson(this.port,'/json/list',Math.min(2000,until-this.now()));if(!Array.isArray(list))throw Error('CDP_INVALID_LIST');}
-   catch(e){if(details.phase==='no-endpoint'||details.phase==='invalid-endpoint'){
+   try{list=await getJson(this.port,'/json/list',Math.min(patience,until-this.now()));if(!Array.isArray(list))throw Error('CDP_INVALID_LIST');}
+   catch(e){if(e.message==='CDP_HTTP_TIMEOUT')patience=Math.min(10000,patience*2);if(details.phase==='no-endpoint'||details.phase==='invalid-endpoint'){
      const invalid=/^CDP_(?:HTTP_\d+|INVALID_|LIST_TOO_LARGE)/.test(e.message);
      if(invalid||details.phase==='no-endpoint'){details.phase=invalid?'invalid-endpoint':'no-endpoint';details.reason=e.code||e.message;}
     }list=null;}
@@ -294,6 +294,14 @@ class WebTextPath{
    if(this.pages.size){details.phase='ready';delete details.reason;return true;}
    if(!this.stopped)await new Promise(r=>setTimeout(r,Math.max(0,Math.min(500,until-this.now()))));}
   if(this.stopped)details.phase='stopped';return false;}
+ /* 2026-12-26 (an RPG Maker MV game on a slow machine: the page's port took the call and answered none of 24 within 2 s; MeguLit gave up
+    after a minute and the whole session had no text) a page that is late is asked again for as long as the game runs: whoever started
+    the game stops this path when the game ends (services/bridge.cjs joinEnginePath). onRound: each round's outcome, for the log */
+ async attachWhileRunning({timeout=60000,pause=2000,onRound=()=>{}}={}){
+  for(let round=1;;round++){
+   const ok=await this.attach({timeout});onRound(ok,round);
+   if(ok||this.stopped||this.discovery?.restore==='unconfirmed')return ok;
+   await new Promise(r=>setTimeout(r,pause));if(this.stopped)return false;}}
  attachPage(t,timeout=60000){this.attaching??=new Set();const p=this.attachPageInner(t,timeout);this.attaching.add(p);p.then(()=>this.attaching.delete(p),()=>this.attaching.delete(p));return p;}
  async attachPageInner(t,timeout){if(this.stopped)return;const c=t.connection?t.connection.start(timeout):new Cdp(t.webSocketDebuggerUrl,timeout);this.connections??=new Set();this.connections.add(c);c.closed.then(()=>{if(this.pages.get(t.id)===c)this.pages.delete(t.id);this.connections.delete(c);if(t.connection)this.left(c);});const current=()=>{if(this.stopped)throw Error('READER_DISABLED');};try{await c.ready;current();
   c.handlers.add(m=>{if(m.method==='Runtime.bindingCalled'&&m.params?.name==='__megulitReport')this.report(m.params.payload,c);});
