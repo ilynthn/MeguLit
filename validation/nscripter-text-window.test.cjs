@@ -73,6 +73,18 @@ test('自带回想开着没有：2002 到 3.07 都找得到它自己的全局量
   b.writeUInt32LE(1,at+4);assert.equal(W.find(code,data).lookback,0,f.name);
  }
 });
+/* 2026-12-26 右键菜单和它打开的存档页、读档页开着时，上一句一直盖在上面（实测样本 S51）。菜单自己收了文字窗口，画菜单项的例程（选项也用它）
+   又把窗口放上去，只看窗口就以为台词还在。菜单在不在是另一个全局量，这个例程一开头就反复看它。 */
+test('右键菜单开着没有：九个构建都找得到它自己的全局量，不是文字窗口那个；没有种子的游戏才看它',()=>{
+ const X=require('../tools/engine-sigs/nscripter-text-fixture.cjs'),shown=new Map(JSON.parse(fs.readFileSync(F.JSON_FILE,'utf8')).files.map(f=>[f.name,f]));
+ const want={'umineko-ep1':0x1dcee8,'hotaruyuki-snowsky':0x19ad1c,'build-2001':0x24b9cc,'build-2002':0x2b9698,'build-2006':0x20c884,'build-2015':0x18fb10,'build-2018':0x19cb18,'build-3.05':0x108ae4,'build-3.07':0x108ae4};
+ const files=JSON.parse(fs.readFileSync(X.JSON_FILE,'utf8')).files;assert.equal(files.length,9);
+ for(const f of files){const g=W.menuIn(Buffer.from(f.windows.find(w=>w.kind==='select').hex,'hex'))-f.base;assert.equal(g,want[f.name],f.name);assert.ok(![shown.get(f.name).shown,shown.get(f.name).lookback].includes(g),f.name);}
+ assert.equal(W.menuIn(Buffer.alloc(0x200)),0);assert.equal(W.menuIn(Buffer.alloc(8)),0);
+ const h=fs.readFileSync(path.join(__dirname,'../native/megulithook/NScripterText.h'),'utf8');
+ assert.match(h,/bool Menus\(\)\s*\{\s*__try \{ return W\.menu && InterlockedCompareExchange\(&PlacedOnly, 0, 0\) && Int\(W\.menu\); \}/);
+ assert.match(h,/bool Away\(\)\s*\{\s*__try \{ return Own\(\) \|\|/);
+});
 test('NScripterText.h 用到的每个头文件都会被复制进钩子的构建目录',()=>{
  const dir=path.join(__dirname,'../native/megulithook'),build=fs.readFileSync(path.join(dir,'build-x86.cmd'),'utf8');
  for(const [,h] of fs.readFileSync(path.join(dir,'NScripterText.h'),'utf8').matchAll(/#include "([^"]+)"/g))if(fs.existsSync(path.join(dir,h)))assert.ok(new RegExp('[( ]'+h.replace('.','\\.')+'[ )]').test(build),h);

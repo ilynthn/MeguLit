@@ -293,6 +293,15 @@ int main()
   Check(!GiveBack(true), "and is not painted over the backlog when the hide goes off meanwhile");
   Turned(); lookback = 0; window = 0; Turned(); window = 1; Turned(); Turned();
   Check(Spoke("window=") == "window=0\nwindow=1\n", "back with the window once the backlog is left, without a blink between the two");
+  // the right-click menu: the option routine puts the window up again for the menu's rows, so the window alone says the line stands
+  int menu = 0; W.menu = at(menu); W.lookback = 0;
+  Turned(); Records.clear(); menu = 1; window = 0; Turned(); window = 1; for (int i = 0; i < 9; i++) Turned();
+  Check(Spoke("window=") == "window=0\n" && Spoke("cleared=").empty(), "the menu, its save and load pages: the line leaves at once and stays away, its page stands");
+  Check(!GiveBack(true), "and is not painted over the menu when the hide goes off meanwhile");
+  menu = 0; Turned(); Turned();
+  Check(Spoke("window=") == "window=0\nwindow=1\n", "back once the menu is closed, without a blink between the two");
+  PlacedOnly = 0; Records.clear(); menu = 1; Turned(); Turned(); menu = 0; Turned();
+  Check(Spoke("window=").empty(), "a game with a seed hears nothing new"); PlacedOnly = 1;
   Turned(); W = {};
 
   // whatever the reader cannot place or draw stays on screen, drawn by the game

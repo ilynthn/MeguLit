@@ -95,7 +95,7 @@ NScripter（高橋直樹的 nscr.exe，各作品把它改名后随游戏发行�
 
 引擎对每个字只画一次，画进自己的文字层，漏掉的字要到换页才会再有。所以没画的字连同位置、颜色和游戏自己的字体按页记下（`NScripterGive.h`），有没有种子都一样，条件是找到了笔位。玩家关掉隐藏、按 Alt+H 或者 MeguLit 退出后，0.25 秒内把这一页用游戏自己的字画回游戏窗口，期间每帧看一次，游戏重绘盖掉了马上再画（有动态光标的游戏一秒重绘好几次，隔 0.25 秒才补会一闪一闪）；引擎清页后不再画。注音读音不画回。画回用自己的线程，读控制文件的是另一个：系统第一次用某个字体画字可能卡几秒，这期间重新打开隐藏也要马上生效，否则下一句会留给游戏画。第一次用字体也不留到画回的时候：字还藏着，画回线程就先用同一个字体在屏幕外画一遍（`MakeReady`），字体一直留着，这样按下 Alt+H 原文马上回来；这一遍不占页锁，游戏不会跟着停。MeguLit 重新连上时钩子会重新装上，上一次连接时藏掉的字新的阅读层没见过，继续由画回显示到换页。
 
-没有种子的游戏里，阅读层的整页跟着游戏自己的文字窗口走。解释器有两个全局量：文字窗口在不在（`textoff`、右键菜单、内置回想、存读档、`erasetextwindow 1` 时的画面切换，收窗口都走同一个例程，它先比较这个量是不是 1，再写 0），和 `texthide` / `textshow` 之间「只收文字」的那个（2001、2002 年的构建没有这条命令）。`NScripterWindow.h` 按这两种写法找到它们，每 50 毫秒看一次，收走报 `window=0`，回来报 `window=1`，新的一段开始显示时也算回来；`core/engine-body.cjs` 转成 `hookDialog`。所以剧本自己画的回想、菜单和内置的一样处理，不看画面。窗口收走期间也不画回原文。`erasetextwindow 0` 的游戏在窗口还立着时把精灵盖在上面，这时窗口没收，阅读层也不收。
+没有种子的游戏里，阅读层的整页跟着游戏自己的文字窗口走。解释器有两个全局量：文字窗口在不在（`textoff`、右键菜单、内置回想、存读档、`erasetextwindow 1` 时的画面切换，收窗口都走同一个例程，它先比较这个量是不是 1，再写 0），和 `texthide` / `textshow` 之间「只收文字」的那个（2001、2002 年的构建没有这条命令）。`NScripterWindow.h` 按这两种写法找到它们，每 50 毫秒看一次，收走报 `window=0`，回来报 `window=1`，新的一段开始显示时也算回来；`core/engine-body.cjs` 转成 `hookDialog`。所以剧本自己画的回想、菜单和内置的一样处理，不看画面。右键菜单（连同它打开的存档页、读档页和确认）另有自己的全局量，开着是 1：画菜单项的选项例程会把文字窗口又放上去，只看窗口会以为台词还在。选项例程一开头反复看这个量，`Menu` 按这个认出它，只给没有种子的游戏用。窗口收走期间也不画回原文。`erasetextwindow 0` 的游戏在窗口还立着时把精灵盖在上面，这时窗口没收，阅读层也不收。
 
 钩子要么全部装上，要么一个不留：中途有一处挂不上，前面挂好的都撤掉。
 
@@ -112,7 +112,7 @@ ToMe_NSCRIPTER off: <原因>                                                    
 ToMe_NSCRIPTER pen: col=1c34b8 row=1dbc80 …                                      笔位全局量也找到了（否则 pen: not found，没有种子的游戏就不藏）
 ToMe_NSCRIPTER_POS line=3 x0=26 y0=50 x1=390 y1=76 size=24 n=14 canvas=640x480  下一段从哪里开始画
 ToMe_DRAWRUN engine=nscripter body=3 at=0 canvas=640,480 size=26 color=ffffffff pen=24,54,26;… text=…   这一段每个字画在哪
-ToMe_NSCRIPTER window: shown=1b9dc0 hidden=3a9768 lookback=3a755c                                文字窗口在不在的全局量（not found：菜单和回想打开时整页不收）
+ToMe_NSCRIPTER window: shown=1b9dc0 hidden=3a9768 lookback=3a755c menu=1dcee8                    文字窗口在不在的全局量（not found：菜单和回想打开时整页不收）
 ToMe_DRAWRUN engine=nscripter window=0                                           游戏收走了文字窗口（window=1 回来了）
 ToMe_NSCRIPTER hidden pieces: about N characters not drawn                       隐藏在生效
 ToMe_NSCRIPTER choices found: cell=22610 select=28740-29295                      选项例程也找到了（否则 choices off: <原因>，只做正文）
