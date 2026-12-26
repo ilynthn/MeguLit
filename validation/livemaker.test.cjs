@@ -114,6 +114,21 @@ test('LiveMaker refuses partial dialogue on a broken sibling, split volume or en
  }
 });
 
+test('LiveMaker reads the game beside its own save.dat, a VF archive whose entries hold no script',t=>{
+ const root=game(t),scenes=require('../services/original-engines/scenes.cjs'),reader=require('../services/original-engines/livemaker-reader.cjs');
+ const data=fixture('00000001.lsb');
+ fs.writeFileSync(path.join(root,'game.exe'),Buffer.concat([Buffer.from('MZ'),makeArchive({data,mode:0,names:['00000001.lsb']}),u32(2),Buffer.from('lv')]));
+ // what LiveMaker 3 writes once the player saves: screenshots and state, named save:<file>
+ fs.writeFileSync(path.join(root,'save.dat'),makeArchive({names:['save:__savescr0.gal','GAMESAVEDATA0','STATUSSAVEDATA']}));
+ assert.equal(scenes.detect(root),'livemaker');
+ assert.equal(reader.unsupported(root),'');
+ assert.deepEqual(scenes.read('livemaker',root).map(s=>s.name),['00000001.lsb']);
+ assert.deepEqual(scenes.read('livemaker',root)[0].lines,L.parse(data).lines);
+ // a script archive with the same bad name is still refused as a whole
+ fs.writeFileSync(path.join(root,'extra.dat'),makeArchive({names:['save:a.lsb']}));
+ assert.equal(reader.unsupported(root),'LIVEMAKER_ENTRY_PATH');
+});
+
 function olderScript(){
  const header=Buffer.concat([u32(117),Buffer.of(4),u32(64),u32(22),Buffer.alloc(64*22)]);
  header[13+8*22]=5; // two component expressions

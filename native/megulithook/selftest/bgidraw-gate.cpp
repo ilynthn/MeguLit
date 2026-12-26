@@ -12,6 +12,8 @@ namespace Msg{static void Log(const char *f,...){if(ThrowLog)throw std::runtime_
  fninit
  stc
 }}}
+static bool host_connected=true;
+#include "stub/TextHook.h"
 #include "../BgiDraw.h"
 static int Failures=0,Checks=0,AdvanceCalls=0,FreeCalls=0;
 static DWORD FrameData[32]={},Node[24]={},GlyphCode=0x82a0,Head=1,AdvanceArg=0xabcdef11,GotArg,GotEax,GotFlags,GotEcx,GotEdx,GotEbx,GotEbp,GotEsi,GotEdi;

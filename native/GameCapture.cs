@@ -5,7 +5,7 @@
 // composed (without MeguLit's own overlay windows), so it is used; PrintWindow is only for a window BitBlt is proven
 // blind to, and rate limited (see Choice). Nothing is read while the window is dragged or minimised (see Into).
 // C# 5 only (the .NET Framework csc that ships with Windows).
-using System;using System.Collections.Generic;using System.Drawing;using System.Drawing.Imaging;using System.Runtime.InteropServices;
+using System;using System.Collections.Generic;using System.Diagnostics;using System.IO;using System.Threading;using System.Drawing;using System.Drawing.Imaging;using System.Runtime.InteropServices;
 public static class GameCapture{
  [DllImport("user32.dll",SetLastError=true)]static extern bool PrintWindow(IntPtr hwnd,IntPtr dc,uint flags);
  [DllImport("user32.dll",SetLastError=true)]static extern IntPtr GetDC(IntPtr hwnd);
@@ -35,7 +35,7 @@ public static class GameCapture{
  // picture) do not void each other, and ProvenAt never moves back. Round and VoteId only say which freeze vote is current: a
  // vote counts for its round when no newer vote started. Dropped: Drop() removed this window; reads under way change nothing.
  internal enum EvidenceBackend { BitBlt, PrintWindow, WGC }
- sealed class Choice{public EvidenceBackend Evidence;public bool Proven,Blind,Dropped;public int Votes;public DateTime Printed,ProvenAt;public bool HasSig,Frozen;public int Sig,Round,VoteId,FrozenVotes;public long NextTicket,Accepted;public DateTime SigAt,VoteAfter;public int[] Screen;public Bitmap Last;public DateTime LastAt;}
+ sealed class Choice{public EvidenceBackend Evidence;public bool Proven,Blind,Dropped;public int Votes;public DateTime Printed,ProvenAt,Wanted;public bool HasSig,Frozen;public int Freezes,Sig,Round,VoteId,FrozenVotes;public long NextTicket,Accepted;public DateTime SigAt,VoteAfter;public int[] Screen;public Bitmap Last;public DateTime LastAt;}
  // 2026-11-21 (user, Aokana: 「画面都切换了译文还存在上一句」): a Unity window gave BitBlt one old picture for the whole session
  // (not blank, so it counted as proven) while the screen showed the game moving on; every scene and box check compared that
  // picture with itself. A BitBlt picture that has not changed for FreezeMs is checked against the screen while the game is in
@@ -55,6 +55,8 @@ public static class GameCapture{
  internal static void RememberEvidence(IntPtr window,EvidenceBackend backend){
   lock(Gate){Choice c;if(Choices.TryGetValue(window,out c))c.Evidence=backend;}
  }
+ // How often BitBlt was found to give an old picture of this window: whatever was read before the last time may never have been on the screen.
+ public static int Freezes(IntPtr hwnd){lock(Gate){Choice c;return Choices.TryGetValue(hwnd,out c)?c.Freezes:0;}}
  static long TakeTicket(IntPtr hwnd,out Choice c){
   lock(Gate){if(!Choices.TryGetValue(hwnd,out c)){if(Choices.Count>16)Drop();c=new Choice();Choices[hwnd]=c;}return ++c.NextTicket;}
  }
@@ -116,6 +118,16 @@ public static class GameCapture{
  static bool KeepBlank(IntPtr hwnd,Choice c,long ticket){
   lock(Gate){Choice cur;return !c.Dropped&&Choices.TryGetValue(hwnd,out cur)&&cur==c&&c.Proven&&!c.Frozen&&ticket>c.Accepted;}
  }
+ // One picture that is needed (what the game wrote round its line): a window BitBlt reads nothing from is printed, never read off the screen.
+ [ThreadStatic] static bool Asking;const int WantedMs=700;
+ public static bool ScheduledPicture(IntPtr hwnd,Bitmap image){
+  /* 3: the client area alone. With 2 the window's caption came in too, and all that was read stood its height too low (2026-12-25, a Unity game: the
+     translation's second row lay under the note its line is written on) */
+  /* one that is refused has the next print: the readers that ask all the time took every turn, and a line waited 3.5 s for it (the same game) */
+  Asking=true;try{if(Into(hwnd,image,3,false)&&!FromScreen)return true;}finally{Asking=false;}
+  if(Skipped)throw new OperationCanceledException();
+  return false;
+ }
  // screenFallback: some DirectX/Unity windows give a blank picture to both BitBlt and PrintWindow (style sync then saw
  // "ocrLines=0"). Only callers that hide MeguLit's own text first (style measurement) may read the screen instead: it
  // includes overlays, so marker and mask detection never use it.
@@ -138,6 +150,7 @@ public static class GameCapture{
  // to its ticket). frozen: printed as a frozen window (client area, kept for Recent); else as a blind one.
  static bool PrintTurn(IntPtr hwnd,Choice c,long ticket,DateTime now,out bool frozen,out long printTicket){
   frozen=false;printTicket=0;
+  lock(Gate){if(Asking)c.Wanted=now;else if(now>=c.Wanted&&(now-c.Wanted).TotalMilliseconds<WantedMs)return false;}
   lock(Gate){Choice cur;if(c.Dropped||!Choices.TryGetValue(hwnd,out cur)||cur!=c||!(c.Frozen||c.Blind)||ticket<c.Accepted||(now-c.Printed).TotalMilliseconds<PrintGapMs)return false;
    frozen=c.Frozen;c.Printed=now;printTicket=++c.NextTicket;return true;}
  }
@@ -269,13 +282,14 @@ public static class GameCapture{
     read can say how far it got even when no answer comes. */
  public static string WgcStagesFile;
  static void WgcStage(string line){if(String.IsNullOrEmpty(WgcStagesFile))return;try{System.IO.File.AppendAllText(WgcStagesFile,line+"\n");}catch{}}
- public static string WgcInto(IntPtr window,Bitmap frame){
+ // borderless: "wgc-border" and no capture where Windows would draw its yellow border round the game for it.
+ public static string WgcInto(IntPtr window,Bitmap frame,bool borderless=false){
   string exe=System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitWgcShot.exe");
   if(!System.IO.File.Exists(exe))return "helper missing";
   string file=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"megulit-wgc-"+Guid.NewGuid().ToString("N")+".png");
   try{
    var waited=System.Diagnostics.Stopwatch.StartNew();
-   var start=new System.Diagnostics.ProcessStartInfo(exe,"--hwnd "+window.ToInt64()+" --method wgc --timeout-ms 2000 --out \""+file+"\""+(String.IsNullOrEmpty(WgcStagesFile)?"":" --stages \""+WgcStagesFile+"\"")){
+   var start=new System.Diagnostics.ProcessStartInfo(exe,"--hwnd "+window.ToInt64()+" --method wgc --timeout-ms 2000 --out \""+file+"\""+(borderless?" --borderless":"")+(String.IsNullOrEmpty(WgcStagesFile)?"":" --stages \""+WgcStagesFile+"\"")){
     UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};
    using(var process=System.Diagnostics.Process.Start(start)){
     if(!process.WaitForExit(6000)){process.Kill();process.WaitForExit();WgcStage("caller-gave-up "+waited.ElapsedMilliseconds);return "helper timeout";}
@@ -294,12 +308,77 @@ public static class GameCapture{
  /* The window's own picture for one read. userRead (a calibration the user starts, for a game whose profile sets capture.manualWindowPicture 'wgc'): Windows.Graphics.Capture first; without the
     helper, or when it gives no picture (no WGC on this Windows, the window minimised or on a hidden desktop, a blank frame), and for
     every other read, the window DC as before (Into, no screen fallback). Returns which read gave the picture, null when none did. */
- public static string WindowPicture(IntPtr hwnd,Bitmap image,bool userRead){
+ /* manual: any calibration the user starts; a window the DC read has no picture of (a flip-model game, 2026-12-24) is read with WGC then. */
+ public static string WindowPicture(IntPtr hwnd,Bitmap image,bool userRead,bool manual=false){
   string wgc=userRead?WgcInto(hwnd,image):null;
   if(userRead&&wgc==null&&!Blank(image))return "wgc";
-  if(!Into(hwnd,image,3,false))return null;
+  if(!Into(hwnd,image,3,false))return manual&&!userRead&&WgcInto(hwnd,image)==null&&!Blank(image)?"wgc (window-dc: no picture)":null;
   return userRead?"window-dc (wgc: "+(wgc??"blank")+")":"window-dc";
  }
+ /* 2026-12-24 (LOOPERS, D3D11 flip model: BitBlt gives black for the whole run, and PrintWindow is one picture every PrintGapMs for
+    all readers together): not one of 21 lines was read, "no picture of a line", and three misses made the next wait 30 s. A calibration
+    read needs several pictures of one line. Windows.Graphics.Capture gives them from the window's own surface, without a repaint of
+    the game and without MeguLit's layer. No picture this moment is a cancelled turn, not a failure that starts a cooldown. */
+ // flat (2026-12-25, S51: the first six sentences drawn too thin): a visual novel's opening may be one colour with nothing on it but the text, and with
+ // the text left out nothing varies. That is the window's picture for who asks for it so, and checks it against the other one (GameTextMask.Look).
+ static bool FlatFrame(IntPtr hwnd,Bitmap image){return !Busy(hwnd)&&Blt(hwnd,image)&&Blank(image);}
+ // For GameTextMask.Look, which the player must not notice: the window is never printed (an extra black frame in a DirectX game) and no yellow border
+ // comes round it. No picture this moment is a cancelled turn.
+ // Windows 10 gives no other picture of a flip-model window than the screen (2026-12-25, S25: never measured): taken while the game is in front, with
+ // the reader's own readings and translation on it, which screen says. A window BitBlt has read is dark when it reads nothing, not blind.
+ public static bool LookFrame(IntPtr hwnd,Bitmap image,bool flat,out bool screen){
+  screen=false;
+  if(BltOnly(hwnd,image)||!Busy(hwnd)&&LayoutPicture(hwnd,image,true)&&(flat||!Blank(image)))return true;
+  if(!Seen(hwnd)&&GetForegroundWindow()==hwnd&&ScreenInto(hwnd,image))return screen=true;
+  if(flat&&FlatFrame(hwnd,image))return true;
+  throw new OperationCanceledException();
+ }
+ static bool Seen(IntPtr hwnd){lock(Gate){Choice c;return Choices.TryGetValue(hwnd,out c)&&c.Proven&&!c.Frozen;}}
+ public static bool LayoutFrame(IntPtr hwnd,Bitmap image){
+  if(BltOnly(hwnd,image))return true;
+  if(!Busy(hwnd)&&LayoutPicture(hwnd,image)&&!Blank(image)){Skipped=false;return true;}
+  if(Into(hwnd,image,3,false)){Skipped=false;return true;}
+  if(Skipped)throw new OperationCanceledException();
+  return false;
+ }
+ /* 2026-12-25: one helper with one session from a calibration's first picture to its end. A helper started for every picture (up to 59 of one
+    line, 80 ms apart) took 29 s of processor time and 683 ms a picture where the session takes 1.7 s and 20 ms (1920x1080, measured), and
+    each new session may flash Windows 10's yellow border. */
+ static readonly object LayoutGate=new object();static WgcFrames LayoutSession;
+ static bool LayoutPicture(IntPtr hwnd,Bitmap image,bool borderless=false){
+  uint pid;if(GetWindowThreadProcessId(hwnd,out pid)==0)return false;
+  lock(LayoutGate){
+   if(LayoutSession==null)LayoutSession=new WgcFrames(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitWgcShot.exe"),borderless);
+   /* any time will do: the session keeps the window's newest picture */
+   try{return LayoutSession.Read(hwnd,(int)pid,"",0,1,image);}
+   catch(System.ComponentModel.Win32Exception){return false;}
+  }
+ }
+ public static void EndLayout(){lock(LayoutGate){if(LayoutSession!=null)LayoutSession.Dispose();LayoutSession=null;}}
+ /* 2026-12-25 (a Unity game, cloud run: the question whether to end the game came up under MeguLit's line): the scene probe had not one
+    picture of a flip-model window, each miss counted towards the cooldown, and the player's Escape fell into 30 s without a try. Such a window is
+    read from its own surface, by one session from the first line to the game's end; the pictures come without a repaint and the wait is short, so
+    a page is seen as soon as in a window BitBlt reads. Where Windows would draw its yellow border round the game for it (Windows 10) the helper takes
+    none and says so: there the window is printed, once every PrintGapMs as ever. No picture this moment is a cancelled turn. */
+ static readonly object PageGate=new object();static WgcFrames PageSession;
+ public static bool PageFrame(IntPtr hwnd,Bitmap image){
+  if(BltOnly(hwnd,image))return true;
+  if(Skipped)throw new OperationCanceledException();
+  bool unseen;lock(Gate){Choice c;unseen=Choices.TryGetValue(hwnd,out c)&&(c.Blind||c.Frozen);}
+  if(unseen&&PagePicture(hwnd,image)&&!Blank(image))return true;
+  if(Into(hwnd,image,3,false)&&!FromScreen)return true;
+  if(Skipped)throw new OperationCanceledException();
+  return false;
+ }
+ static bool PagePicture(IntPtr hwnd,Bitmap image){
+  uint pid;if(GetWindowThreadProcessId(hwnd,out pid)==0)return false;
+  lock(PageGate){
+   if(PageSession==null)PageSession=new WgcFrames(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitWgcShot.exe"),true);
+   try{return PageSession.Read(hwnd,(int)pid,"",0,1,image);}
+   catch(System.ComponentModel.Win32Exception){return false;}
+  }
+ }
+ public static void EndPages(){lock(PageGate){if(PageSession!=null)PageSession.Dispose();PageSession=null;}}
  // Calibration only: after the renderer acknowledges its reader/menu are hidden, prefer what the user actually sees.
  public static bool ScreenInto(IntPtr hwnd,Bitmap image){
   Skipped=false;Choice c;long ticket=TakeTicket(hwnd,out c);
@@ -377,7 +456,7 @@ public static class GameCapture{
    if(c.Dropped||c.Round!=round||c.VoteId!=voteId)return 2;
    if(c.Frozen)return 1;
    /* nothing moved Accepted since this read's ticket: a new round or a freeze changes Round or VoteId, a kept print needs Frozen */
-   if(v>0){if(++c.FrozenVotes>=3){c.Frozen=true;c.Proven=false;c.Accepted=ticket;return 1;}}else if(v<0){c.FrozenVotes=0;c.VoteAfter=now.AddMilliseconds(FreezeIdleMs);}
+   if(v>0){if(++c.FrozenVotes>=3){c.Frozen=true;c.Freezes++;c.Proven=false;c.Accepted=ticket;return 1;}}else if(v<0){c.FrozenVotes=0;c.VoteAfter=now.AddMilliseconds(FreezeIdleMs);}
    else c.VoteAfter=now.AddMilliseconds(FreezeUnsureMs);
    Prove(c,now);
   }
@@ -591,7 +670,12 @@ public static class GameCapture{
    Skipped=false;if(!DeliverPrint(fk,fc,pt,p,true,true,pf,false)||Skipped||fc.Last==null)return false;
    if(PrintTurn(fk,fc,tick(fc),now0.AddMilliseconds(PrintGapMs-1),out pf,out pt))return false;
    if(!PrintTurn(fk,fc,tick(fc),now0.AddMilliseconds(PrintGapMs),out pf,out pt)||!pf)return false;
-   var bl=new Choice{Blind=true};lock(Gate)Choices[fk]=bl;if(!PrintTurn(fk,bl,tick(bl),now0,out pf,out pt)||pf)return false;}}
+   var bl=new Choice{Blind=true};lock(Gate)Choices[fk]=bl;if(!PrintTurn(fk,bl,tick(bl),now0,out pf,out pt)||pf)return false;
+   // a picture that is needed and was refused comes before the readers that ask all the time, for as long as it asks
+   Asking=true;try{if(PrintTurn(fk,bl,tick(bl),now0.AddMilliseconds(PrintGapMs-100),out pf,out pt))return false;}finally{Asking=false;}
+   if(PrintTurn(fk,bl,tick(bl),now0.AddMilliseconds(PrintGapMs+50),out pf,out pt))return false;
+   Asking=true;try{if(!PrintTurn(fk,bl,tick(bl),now0.AddMilliseconds(PrintGapMs+200),out pf,out pt))return false;}finally{Asking=false;}
+   if(!PrintTurn(fk,bl,tick(bl),now0.AddMilliseconds(2*PrintGapMs+1000),out pf,out pt))return false;}}
   finally{lock(Gate){Choices.Remove(fk);Release(fc);}}
   return true;
  }
@@ -602,5 +686,76 @@ public static class GameCapture{
   try{var row=new byte[w*4];for(int y=h/16;y<h;y+=Math.Max(1,h/16)){Marshal.Copy(IntPtr.Add(d.Scan0,y*d.Stride),row,0,w*4);for(int x=w/16;x<w;x+=Math.Max(1,w/16)){int i=x*4,l=(row[i]+row[i+1]+row[i+2])/3;if(l<lo)lo=l;if(l>hi)hi=l;}}}
   finally{image.UnlockBits(d);}
   return hi-lo<6;
+ }
+}
+/* One Windows.Graphics.Capture session of the helper (--session, native/wgcshot) for many pictures of one window: the style probe's requests of
+   one game, and a layout calibration. Dispose ends the helper; it also ends with this process (its input closes). */
+internal sealed class WgcFrames : IDisposable {
+ readonly string helper;
+ Process process;
+ BinaryReader input;
+ BinaryWriter output;
+ IntPtr window;
+ int pid;
+ string started;
+ long line=-1,cutoff;
+ byte[] pixels;
+ /* borderless: no picture is taken where Windows would draw its yellow border for it. The helper says so once (bordered), and is not asked again */
+ readonly bool borderless;bool bordered;
+ public WgcFrames(string helper,bool borderless=false){this.helper=helper;this.borderless=borderless;}
+ public static long ObservedAt(double ageMs){
+  long now=(long)((decimal)Stopwatch.GetTimestamp()*TimeSpan.TicksPerSecond/Stopwatch.Frequency);
+  return (long)Math.Max(1,now-ageMs*TimeSpan.TicksPerMillisecond);
+ }
+ public bool Read(IntPtr target,int targetPid,string targetStarted,long generation,long observedAt,Bitmap frame){
+  if(bordered)return false;
+  if(process!=null&&(process.HasExited||window!=target||pid!=targetPid||started!=targetStarted))Dispose();
+  if(process==null){
+   if(!File.Exists(helper))return false;
+   var start=new ProcessStartInfo(helper,"--session --hwnd "+target.ToInt64()+" --pid "+targetPid+" --timeout-ms 1800"+(borderless?" --borderless":"")){
+    UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true};
+   process=Process.Start(start);
+   input=new BinaryReader(process.StandardOutput.BaseStream);output=new BinaryWriter(process.StandardInput.BaseStream);
+   window=target;pid=targetPid;started=targetStarted;
+  }
+  if(generation!=line){
+   // Only an elapsed duration crosses the JS/native boundary. Both the cutoff and WGC frame stamps use system QPC.
+   cutoff=observedAt;
+   line=generation;
+  }
+  var child=process;int waiting=1;
+  using(var watchdog=new Timer(delegate{
+   if(Interlocked.Exchange(ref waiting,0)!=0)try{child.Kill();}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+  },null,4500,Timeout.Infinite)){
+   try{
+    output.Write(cutoff);output.Write(frame.Width);output.Write(frame.Height);output.Flush();
+    long stamp=input.ReadInt64();int width=input.ReadInt32(),height=input.ReadInt32();
+    if(stamp==0&&width==0&&height==0)return false;
+    if(stamp==-1){bordered=true;Dispose();return false;}
+    if(stamp<cutoff||width!=frame.Width||height!=frame.Height)throw new IOException("unexpected WGC frame");
+    int length=checked(width*height*4);
+    if(pixels==null||pixels.Length!=length)pixels=new byte[length];
+    for(int offset=0;offset<length;){
+     int count=input.Read(pixels,offset,length-offset);
+     if(count==0)throw new EndOfStreamException();
+     offset+=count;
+    }
+    var data=frame.LockBits(new Rectangle(0,0,width,height),ImageLockMode.WriteOnly,PixelFormat.Format32bppRgb);
+    try{
+     if(data.Stride==width*4)Marshal.Copy(pixels,0,data.Scan0,length);
+     else for(int y=0;y<height;y++)Marshal.Copy(pixels,y*width*4,IntPtr.Add(data.Scan0,y*data.Stride),width*4);
+    }finally{frame.UnlockBits(data);}
+    return true;
+   }catch(IOException){Dispose();return false;}
+   finally{Interlocked.Exchange(ref waiting,0);}
+  }
+ }
+ public void Dispose(){
+  var child=process;process=null;line=-1;pixels=null;
+  if(child==null)return;
+  try{
+   try{if(output!=null)output.Close();}catch(IOException){}
+   if(!child.WaitForExit(500)){try{child.Kill();child.WaitForExit(500);}catch(InvalidOperationException){}}
+  }finally{if(input!=null)input.Close();child.Dispose();input=null;output=null;}
  }
 }

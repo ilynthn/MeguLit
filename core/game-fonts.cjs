@@ -2,7 +2,7 @@
 'use strict';
 // Finds the fonts that ship with the game being played (original Japanese fonts and Chinese patch fonts),
 // imports them into ToMe's cache and remembers them per game folder.
-const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{execFile}=require('node:child_process');
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{execFile}=require('node:child_process'),{Worker,isMainThread,parentPort,workerData}=require('node:worker_threads');
 const {repairLegacyFont,tables,cmap}=require('./font-map.cjs');
 
 const SIMPLIFIED=[...'这们说么发书个门来时对过还让给为东车长会马鸟页风飞'].map(c=>c.codePointAt(0));
@@ -94,29 +94,42 @@ function gameLabel(root){
  return name.replace(/[_\- ]?(hd|hd版|高清版)$/i,'')||name;
 }
 
+/* the font files of a game's folder, imported into dir (GameFonts.detect) */
+function importFolder(root,dir){
+ const seen=new Set(),found=scan(root),fonts=[];fs.mkdirSync(dir,{recursive:true});
+ for(const f of found){let file;try{file=fs.readFileSync(f.file);}catch{continue;}const faces=collectionFaces(file);for(let face=0;face<faces.length;face++){const buffer=faces[face];const digest=sha(buffer);if(seen.has(digest))continue;seen.add(digest);const kind=classify(buffer,path.basename(f.file)+' '+familyName(buffer));if(!kind)continue;
+  const ext=/\.(ttc|otc)$/i.test(f.file)?(buffer.readUInt32BE(0)===0x4f54544f?'.otf':'.ttf'):(path.extname(f.file).toLowerCase()||'.ttf'),id=sha(f.file.toLowerCase()+'|'+f.size+'|'+f.mtime+'|'+face).slice(0,10),target=path.join(dir,id+ext);
+  try{fs.writeFileSync(target,kind.data);}catch{continue;}
+  fonts.push({id,lang:kind.lang,legacy:kind.legacy,family:familyName(buffer)||path.basename(f.file,path.extname(f.file)),source:path.relative(root,f.file)+(faces.length>1?'#'+face:''),file:target});}}
+ return fonts;
+}
+/* 2026-12-26 ファタモルガーナの館（海市蜃楼之馆）, first start: reading and repairing its fonts held the service thread for seconds and a line
+   shown meanwhile waited. It runs in a worker thread; without one it is done here, as before */
+function importInWorker(root,dir){return new Promise((resolve,reject)=>{const here=()=>{try{resolve(importFolder(root,dir));}catch(error){reject(error);}};
+ try{const w=new Worker(__filename,{workerData:{gameFontFolder:{root,dir}}});let done=false;const end=f=>{if(!done){done=true;f();}};
+  w.once('message',fonts=>end(()=>resolve(fonts)));w.once('error',()=>end(here));w.once('exit',()=>end(here));}catch{here();}});}
+
 class GameFonts{
- constructor(layout,onChange=()=>{},findExe=exePath){this.findExe=findExe;this.layout=layout;this.manifestFile=path.join(layout.config,'game-fonts.json');this.cacheDir=path.join(layout.cache,'game-fonts');this.onChange=onChange;this.current=null;this.running=null;try{this.manifest=JSON.parse(fs.readFileSync(this.manifestFile,'utf8'))||{};}catch{this.manifest={};}for(const k of Object.keys(this.manifest))if(!this.manifest[k]?.root||!fs.existsSync(this.manifest[k].root))delete this.manifest[k];}
+ constructor(layout,onChange=()=>{},findExe=exePath){this.findExe=findExe;this.layout=layout;this.manifestFile=path.join(layout.config,'game-fonts.json');this.cacheDir=path.join(layout.cache,'game-fonts');this.onChange=onChange;this.current=null;this.running=null;this.notes=[];try{this.manifest=JSON.parse(fs.readFileSync(this.manifestFile,'utf8'))||{};}catch{this.manifest={};}for(const k of Object.keys(this.manifest))if(!this.manifest[k]?.root||!fs.existsSync(this.manifest[k].root))delete this.manifest[k];}
  // Cached copies are found relative to the current cache folder, so renaming or moving ToMe (ToMe.V3 -> ToMe) keeps them.
  fontFile(f){if(f?.file&&fs.existsSync(f.file))return f.file;const moved=f?.file?path.join(this.cacheDir,path.basename(path.dirname(f.file)),path.basename(f.file)):'';return moved&&fs.existsSync(moved)?moved:'';}
  save(){try{fs.writeFileSync(this.manifestFile+'.tmp',JSON.stringify(this.manifest,null,2));fs.renameSync(this.manifestFile+'.tmp',this.manifestFile);}catch{}}
  async detect(pid,force=false){
-  if(this.running)return this.running;
+  /* another game was started while the fonts of the one before are still read: its own come after */
+  if(this.running){if(this.runningPid===pid)return this.running;try{await this.running;}catch{}return this.detect(pid,force);}
+  this.runningPid=pid;
   this.running=(async()=>{
    const exe=await this.findExe(pid);if(!exe){this.current={status:'error',message:'没能读取游戏程序位置（游戏是否以管理员身份运行？）'};this.onChange(this.current);return this.current;}
    const root=path.dirname(exe),key=root.toLowerCase();let info=this.manifest[key];
    if(info&&Array.isArray(info.fonts))for(const f of info.fonts){const file=this.fontFile(f);if(file&&file!==f.file){f.file=file;this.save();}}
    if(!info||force||!Array.isArray(info.fonts)||info.fonts.some(f=>!this.fontFile(f))){
-    const seen=new Set(),found=scan(root),dir=path.join(this.cacheDir,sha(key).slice(0,12)),fonts=[];fs.mkdirSync(dir,{recursive:true});
-    for(const f of found){let file;try{file=fs.readFileSync(f.file);}catch{continue;}const faces=collectionFaces(file);for(let face=0;face<faces.length;face++){const buffer=faces[face];const digest=sha(buffer);if(seen.has(digest))continue;seen.add(digest);const kind=classify(buffer,path.basename(f.file)+' '+familyName(buffer));if(!kind)continue;
-     const ext=/\.(ttc|otc)$/i.test(f.file)?(buffer.readUInt32BE(0)===0x4f54544f?'.otf':'.ttf'):(path.extname(f.file).toLowerCase()||'.ttf'),id=sha(f.file.toLowerCase()+'|'+f.size+'|'+f.mtime+'|'+face).slice(0,10),target=path.join(dir,id+ext);
-     try{fs.writeFileSync(target,kind.data);}catch{continue;}
-     fonts.push({id,lang:kind.lang,legacy:kind.legacy,family:familyName(buffer)||path.basename(f.file,path.extname(f.file)),source:path.relative(root,f.file)+(faces.length>1?'#'+face:''),file:target});}}
+    const fonts=await importInWorker(root,path.join(this.cacheDir,sha(key).slice(0,12)));
     info={root,label:info?.label||gameLabel(root),engine:engineOf(root),exe:path.basename(exe),fonts,scannedAt:Date.now(),autoApplied:force?false:!!info?.autoApplied};
     this.manifest[key]=info;this.save();
    }
    this.current={status:'ready',...info,sources:{...(this.current?.root===info.root?this.current.sources:{}),folder:{found:info.fonts.filter(f=>!f.loaded).length}}};this.onChange(this.current);return this.current;
   })();
-  try{return await this.running;}finally{this.running=null;}
+  try{return await this.running;}finally{this.running=null;for(const [kind,value] of this.notes.splice(0))this.note(kind,value);}
  }
  /* A font the game loaded itself (font probe: AddFontMemResourceEx data saved by the hook, or a private font file outside the
     Windows font folder). Added to the current game's fonts so the reader can use it with FontFace like a bundled font. */
@@ -130,10 +143,14 @@ class GameFonts{
   if(added.length){if(this.manifest[key]){this.manifest[key].fonts=c.fonts;this.save();}this.onChange(this.current);}return added;}
  /* 2026-11-19 (user: "扫描游戏字体现在基本上无法使用"): what each source gave for this game, so the font panel can say what was
     tried instead of only "nothing found". kind: folder | archive | registered | engine | probe */
- note(kind,value){const c=this.current;if(!c||c.status!=='ready')return;c.sources={...(c.sources||{}),[kind]:value};this.onChange(c,true);}/* light: no font data again */
+ note(kind,value){if(this.running){this.notes.push([kind,value]);return;}/* its game is still being read */const c=this.current;if(!c||c.status!=='ready')return;c.sources={...(c.sources||{}),[kind]:value};this.onChange(c);}
  markApplied(){if(!this.current?.root)return;const key=this.current.root.toLowerCase();if(this.manifest[key]){this.manifest[key].autoApplied=true;this.current.autoApplied=true;this.save();}}
- // What the UI needs: metadata plus font data to register with FontFace.
- payload(withData=true){const c=this.current;if(!c||c.status!=='ready')return c||null;
-  return {...c,fonts:c.fonts.map(f=>{let data='';if(withData)try{data=fs.readFileSync(this.fontFile(f)).toString('base64');}catch{}return {id:f.id,lang:f.lang,legacy:f.legacy,family:f.family,names:f.names||[],source:f.source,loaded:f.loaded||'',format:String(this.fontFile(f)||f.file).toLowerCase().endsWith('.otf')?'opentype':'truetype',data};})};}
+ /* What the UI needs: the list. The font data is asked for one font at a time (data): 2026-12-26 a first start of
+    真愛の百合は赤く染まる told eleven fonts one by one, each time with the data of all before it, 540 MB in all, and the program that carries the events
+    answered nobody any more */
+ async data(id){const f=this.current?.status==='ready'&&this.current.fonts.find(f=>f.id===id),file=f&&this.fontFile(f);if(!file)return '';try{return (await fs.promises.readFile(file)).toString('base64');}catch{return '';}}
+ payload(){const c=this.current;if(!c||c.status!=='ready')return c||null;
+  return {...c,fonts:c.fonts.map(f=>{return {id:f.id,lang:f.lang,legacy:f.legacy,family:f.family,names:f.names||[],source:f.source,loaded:f.loaded||'',format:String(this.fontFile(f)||f.file).toLowerCase().endsWith('.otf')?'opentype':'truetype'};})};}
 }
+if(!isMainThread&&workerData?.gameFontFolder)parentPort.postMessage(importFolder(workerData.gameFontFolder.root,workerData.gameFontFolder.dir));
 module.exports={GameFonts,classify,familyName,allNames,gameLabel,engineOf,scan,exePath,collectionFaces};

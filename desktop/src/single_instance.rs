@@ -331,6 +331,13 @@ fn new_instance(own:&Path,before:&[u32],within:Duration)->Option<Handle>{
 fn wait_exit(handle:Handle)->i32{unsafe{
  WaitForSingleObject(handle,0xFFFFFFFF);let mut code=1u32;GetExitCodeProcess(handle,&mut code);CloseHandle(handle);code as i32
 }}
+/* 12-25：以前登记的计划任务按系统默认的「低于正常」优先级启动 MeguLit，之后启动的服务和游戏全都跟着低。游戏占满处理器时
+   MeguLit 轮不到运行，台词晚好几分钟才到。新登记的任务已带正常优先级（services/elevation.cjs），旧任务启动的这一次在这里抬回来 */
+#[cfg(windows)]
+pub fn normal_priority(){
+ use windows_sys::Win32::System::Threading::{GetCurrentProcess,GetPriorityClass,SetPriorityClass,BELOW_NORMAL_PRIORITY_CLASS,NORMAL_PRIORITY_CLASS};
+ unsafe{let own=GetCurrentProcess();if GetPriorityClass(own)==BELOW_NORMAL_PRIORITY_CLASS{SetPriorityClass(own,NORMAL_PRIORITY_CLASS);}}
+}
 /* 维护者 11-30「以管理员身份重新打开」：runas 起来的新实例（--take-over）先请当前实例退出，等它放开互斥量再接手 */
 pub fn take_over(root:&Path){
  if !mutex_held(root){return;}

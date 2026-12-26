@@ -220,6 +220,31 @@ fallback for every other launch path (Steam, Locale Emulator, shell open). The f
 font yet unless the line stream taught one; HookBridge stores the probe's dialogue font (`BlindSeed`) for the next one.
 Self-test: `run-dots.cmd` starts `earlyhost.exe` through the launcher (x86 and x64); its first glyph must be a dot.
 
+Programs made for Japanese Windows only (RealLive discs, 「This Game is Japan Only」, 2026-12-24) use the same start with
+`MEGULIT_JAPANESE_WINDOWS`: `1` with the DLL's other hooks, `only` (只玩) nothing but these answers. Such a program asks for the
+system locale (LE answers), the language in kernel32.dll's version resource and the name of the time zone. The DLL answers
+the last two as Japanese Windows does, for files of the system folder and for that name; the rest is Windows' own
+(native/fontprobe/JapaneseWindows.h). It is used when the exe carries the message; a packed exe is known by the message box it
+shows: the launcher presses its OK (`MEGULIT_LAUNCH_REPLACE=<pid>`), starts the program again and MeguLit remembers it in
+data/japanese-windows.json. When the program asks for administrator rights the launcher asks Windows for them itself.
+Self-test: `run-japan.cmd`.
+
+A game that opens on its first line (no title screen, 2026-12-25): the hooks come in about 1.4 to 1.7 s after the game's window opens,
+and that line is on the screen by then. With `hide.startHold` (on for games nobody calibrated) `MeguLitLaunch<bit>.exe --hold <dll>
+<seconds> <exe>...` runs beside the start, whatever starts the game, and loads the DLL into the new process as soon as user32 is there.
+It goes on for every new process of the game's own program, and of the one that program started last time (core/game-handoff.cjs), but
+not for a launcher in front of it. The thread that shows the game's first window (320 x 200 or larger, no dialog, no settings window with
+buttons of Windows) then waits on the event `MeguLitHold-<pid>`, answering
+other programs' messages (native/fontprobe/StartHold.h). HookBridge sets the event once the hooks are in, the profile has settled and
+nothing new came for 300 ms; after 4 s the game goes on by itself. Not used for web, Unity, RGSS and emulator games, for 只玩, or for a
+program that runs with more rights than MeguLit. Self-test: `run-hold.cmd`.
+
+A thread that is inside the loader (a DLL of the game writes in the window while it is being loaded) does not wait: nothing could be
+loaded into the game then, MeguLit included. It waits at the next window or text. And a game whose engine sits in DLLs of its own
+(AliceSoft System4) loads them after its first window, so for a held game the DLLs of its folder are watched while it starts: with no
+engine found yet, engine detection looks again 150 ms after the last of them came, and the generic hooks go once the engine is known
+(native/megulithook/LateModules.h, self-test `run-latemodules.cmd`).
+
 ### Placement (`MODE blank`, spec 3)
 
 For the reader overlay (feat/overlay-placement), which draws MeguLit's text over the game window where the game's own

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "ControlWait.h"
 // MeguLit 2026-12-01 (星空鉄道とシロの旅, Unity IL2CPP 32-bit, Utage): hiding a uGUI dialogue without touching its text.
 // When this game's diff turns draw.unityUiHide on (control file %TEMP%\MeguLit\draw\<pid>.txt, "#cfg ... unityUiHide=1",
 // core/engine-draw.cjs), the UnityEngine.UI.Text.set_text stream the bridge switched on for replacement is not written
@@ -18,6 +19,7 @@
 // object-name rule below. A TextMeshPro plate is hidden through its own alpha (TMP_Text.alpha), which reaches the sub-meshes a
 // fallback font adds; a uGUI plate through its CanvasRenderer as before. Mono games get the same calls from the mono_* exports.
 #include <windows.h>
+#include <algorithm>
 #include <cstring>
 #include <cwchar>
 #include <string>
@@ -43,7 +45,11 @@ namespace Il2cppUiHide
   static Api A{};
   static bool GcNarrow = false; // Mono: 32-bit handles, the upper half of the returned register is not part of it
   static uintptr_t Keep(void *obj) { uintptr_t h = A.gc_new(obj, false); return GcNarrow ? (uint32_t)h : h; }
-  static volatile LONG Armed = 0, On = 0, NameOn = 0, ChoiceBoxes = 0, ChoiceHide = 0, BacklogHide = 0, Detaching = 0;
+  static volatile LONG Armed = 0, On = 0, NameOn = 0, ChoiceBoxes = 0, ChoiceHide = 0, BacklogHide = 0, Detaching = 0, HooksGone = 0;
+  /* draw.unityLines: the dialogue component itself is followed, hidden and told with its characters' places (UnityLines.h).
+     LinesHide: the reader hides the game's text now */
+  static volatile LONG LinesOn = 0, LinesHide = 0;
+  static bool Lines() { return A.invoke && LinesOn; }
   static volatile LONG FairyRead = 0; // draw.unityComponents 'fairygui': UnityEngine.cpp fairygui_text reads FairyGUI.TextField.set_text
   static HANDLE Restored = nullptr;
   static bool (*InstallFrame)() = nullptr; // UnityEngine.cpp: the per-frame hook, made the first time this game asks for the hide
@@ -52,8 +58,9 @@ namespace Il2cppUiHide
   /* tp, known: the stream this component's last text went out on (Sent). late: that text was set while the stream was not switched on,
      so the bridge was never asked about it. hidden: the bridge had it hidden (Hide). order: newest text has the highest.
      epoch: the hook session the text was set in (Epoch); a detach ends the session, and what was set before it is never hidden late.
-     owner: the framework component that holds this text in a field (UnityRoles.h), nullptr when no framework row knows it. */
-  struct Plate { void *component; bool name; ThreadParam tp; bool known; bool late; bool hidden; unsigned order; LONG epoch; void *owner; };
+     owner: the framework component that holds this text in a field (UnityRoles.h), nullptr when no framework row knows it.
+     weak: a handle without a target once the runtime took the component's memory back (0: a runtime without such handles). */
+  struct Plate { void *component; bool name; ThreadParam tp; bool known; bool late; bool hidden; unsigned order; LONG epoch; void *owner; uintptr_t weak; };
   /* line: the dialogue component a name plate was hidden with. way: 0 the CanvasRenderer (alpha or cull), 1 the TextMeshPro alpha,
      2 the alpha of the TextMeshPro colour (a build that stripped TMP_Text.alpha). */
   struct Hidden { void *component; void *renderer; uintptr_t handle; float saved; bool name; void *line; int way; };
@@ -331,7 +338,7 @@ namespace Il2cppUiHide
     return list.find(std::string(",") + item + ",") != std::string::npos;
   }
   // What the control file's first line asks for: bit 0 unityUiHide=1, bit 1 unityNameHide=1, bit 2 unityChoiceBoxes=1,
-  // bit 3 unityChoiceHide=1 (which reports the boxes too), bit 5 unityComponents=… naming fairygui
+  // bit 3 unityChoiceHide=1 (which reports the boxes too), bit 5 unityComponents=… naming fairygui, bit 6 unityLines=1 or 2, bit 7 unityLines=2
   static int Asked()
   {
     wchar_t tmp[MAX_PATH], file[MAX_PATH + 64];
@@ -355,7 +362,8 @@ namespace Il2cppUiHide
     line = " " + line + " ";
     return (line.find(" unityUiHide=1 ") != std::string::npos ? 1 : 0) | (line.find(" unityNameHide=1 ") != std::string::npos ? 2 : 0) |
            (line.find(" unityChoiceBoxes=1 ") != std::string::npos ? 4 : 0) | (line.find(" unityChoiceHide=1 ") != std::string::npos ? 12 : 0) | (line.find(" unityBacklog=1 ") != std::string::npos ? 16 : 0) |
-           (Listed(line, "unityComponents", "fairygui") ? 32 : 0);
+           (Listed(line, "unityComponents", "fairygui") ? 32 : 0) |
+           (line.find(" unityLines=1 ") != std::string::npos ? 64 : line.find(" unityLines=2 ") != std::string::npos ? 192 : 0);
   }
   static DWORD WINAPI Watch(void *)
   {
@@ -363,8 +371,9 @@ namespace Il2cppUiHide
     for (;;)
     {
       int asked = Asked();
+      if (InterlockedExchange(&HooksGone, 0)) frame = owners = tried = false; // a second MeguLit in the same game: this file's hooks went with the first
       InterlockedExchange(&FairyRead, (asked & 32) ? 1 : 0);
-      if ((asked & 31) && !frame && !tried)
+      if ((asked & (31 | 64)) && !frame && !tried)
       {
         tried = true;
         frame = InstallFrame && InstallFrame();
@@ -372,7 +381,7 @@ namespace Il2cppUiHide
         /* a FairyGUI game needs no canvas: only its read switch is kept watching */
         if (!frame && !(asked & 32)) return 0;
       }
-      if ((asked & 14) && frame && !owners)
+      if ((asked & (14 | 64)) && frame && !owners)
       {
         owners = true;
         if (InstallOwners) InstallOwners();
@@ -382,7 +391,9 @@ namespace Il2cppUiHide
       InterlockedExchange(&ChoiceBoxes, (asked & 4) && frame ? 1 : 0);
       InterlockedExchange(&ChoiceHide, (asked & 8) && frame ? 1 : 0);
       InterlockedExchange(&BacklogHide, (asked & 16) && frame ? 1 : 0);
-      Sleep(1000);
+      InterlockedExchange(&LinesHide, (asked & 128) && frame && host_connected ? 1 : 0); // MeguLit gone without its file: the game draws
+      InterlockedExchange(&LinesOn, (asked & 64) && frame ? 1 : 0);
+      ControlWait::Pause(LinesOn ? 200 : 1000); // the hide of the lines follows the player's switch through this file
     }
   }
 
@@ -399,6 +410,7 @@ namespace Il2cppUiHide
       M = UnityRoles::Meta{};
     M.narrow = p == "mono_";
   }
+  static void ArmLines(HMODULE runtime, const char *prefix);
   static void Start(bool (*installFrame)(), void (*installOwners)())
   {
     InstallFrame = installFrame;
@@ -410,20 +422,21 @@ namespace Il2cppUiHide
   // UnityEngine.cpp, when GameAssembly.dll is there; never fails the engine
   static void Arm(HMODULE gameAssembly, bool (*installFrame)(), void (*installOwners)() = nullptr)
   {
-    if (InterlockedExchange(&Armed, 1)) return;
+    if (InterlockedExchange(&Armed, 1)) { InterlockedExchange(&HooksGone, 1); return; }
     if (!Get(gameAssembly, "il2cpp_object_get_class", A.class_of) || !Get(gameAssembly, "il2cpp_class_get_method_from_name", A.method) || !Get(gameAssembly, "il2cpp_class_get_parent", A.parent) ||
         !Get(gameAssembly, "il2cpp_runtime_invoke", A.invoke) || !Get(gameAssembly, "il2cpp_object_unbox", A.unbox) ||
         !Get(gameAssembly, "il2cpp_gchandle_new", A.gc_new) || !Get(gameAssembly, "il2cpp_gchandle_free", A.gc_free) ||
         !Get(gameAssembly, "il2cpp_resolve_icall", A.icall))
       return;
     ArmRoles(gameAssembly, "il2cpp_");
+    ArmLines(gameAssembly, "il2cpp_");
     Start(installFrame, installOwners);
   }
   // UnityEngine.cpp, for a Mono game (mono.dll / mono-2.0-bdwgc.dll): the same calls through the mono_* exports. Mono has no
   // internal-call lookup by name and strips no managed method, so the methods are always there.
   static void ArmMono(HMODULE mono, bool (*installFrame)(), void (*installOwners)() = nullptr)
   {
-    if (InterlockedExchange(&Armed, 1)) return;
+    if (InterlockedExchange(&Armed, 1)) { InterlockedExchange(&HooksGone, 1); return; }
     A.icall = nullptr;
     GcNarrow = true;
     if (!Get(mono, "mono_object_get_class", A.class_of) || !Get(mono, "mono_class_get_method_from_name", A.method) || !Get(mono, "mono_class_get_parent", A.parent) ||
@@ -434,11 +447,12 @@ namespace Il2cppUiHide
       return;
     }
     ArmRoles(mono, "mono_");
+    ArmLines(mono, "mono_");
     Start(installFrame, installOwners);
   }
   static bool Enabled() { return A.invoke && On; }
   // Track both components even for body-only hiding. A shared setter can report the name on the dialogue stream.
-  static bool Names() { return A.invoke && (On || NameOn); }
+  static bool Names() { return A.invoke && (On || NameOn || LinesOn); }
   // which runtime call of UnityRoles::Met raised, logged once (2026-12-08 live: 制服カノジョ3, Mono, raised on every owner)
   static void MetWhy(void *owner, int row)
   {
@@ -713,6 +727,12 @@ namespace Il2cppUiHide
     __except (EXCEPTION_EXECUTE_HANDLER) {}
   }
 
+  static uintptr_t WatchOf(void *component)
+  {
+    const uintptr_t h = UnityRoles::Ready() ? UnityRoles::M.weak(component, 0) : 0;
+    return UnityRoles::M.narrow ? (uint32_t)h : h;
+  }
+  static void Unwatch(Plate &p) { if (p.weak) UnityRoles::M.release(p.weak); p.weak = 0; }
   // set_text of a uGUI Text or a TextMeshPro text (main thread): remember the component, and let a new name plate of the hidden
   // window join it. shows: the text set has something to see. A write-back game sets the bridge's own replacement again from
   // inside its setter (a blank or veiled text): that is no new line of the game, and the line stays counted as hidden.
@@ -726,15 +746,16 @@ namespace Il2cppUiHide
       for (auto &p : Seen) if (p.component == component)
       {
         p.order = ++Order; p.late = false; p.epoch = Epoch;
+        if (p.weak && UnityRoles::M.target(p.weak) != component) { Unwatch(p); p.weak = WatchOf(component); } // a new one in the memory of an old one
         if (On || shows) p.hidden = false;
         auto found = UnityRoles::RoleOf(component); // the owner may have been met after this component's first text
         if (found.role != UnityRoles::None) { p.name = found.role == UnityRoles::Name; p.owner = found.owner; }
         goto known;
       }
-      if (Seen.size() >= 256) Seen.erase(Seen.begin());
+      if (Seen.size() >= 256) { Unwatch(Seen.front()); Seen.erase(Seen.begin()); }
       {
         bool name = IsName(component, owner);
-        Seen.push_back({component, name, ThreadParam{}, false, false, false, ++Order, Epoch, owner});
+        Seen.push_back({component, name, ThreadParam{}, false, false, false, ++Order, Epoch, owner, WatchOf(component)});
       }
     known:
       if (!NameOn) return;
@@ -757,7 +778,7 @@ namespace Il2cppUiHide
      here which stream it went out on (UnityEngine.cpp, after Saw); Frame hides that component once its stream is on (Late). */
   static void Sent(void *component, const ThreadParam &tp)
   {
-    if (!Enabled() || !component || component != LastSeen) return;
+    if (!(Enabled() || Lines()) || !component || component != LastSeen) return;
     LastSeen = nullptr;
     for (auto &p : Seen) if (p.component == component)
     {
@@ -765,7 +786,7 @@ namespace Il2cppUiHide
       /* 2026-12-03 (test pack combined-1203c: a first line stayed and the log had no 「late」 line, with nothing to tell why): a text
          set before its stream is on is rare (the first line of a stream), so it is logged; a 「waiting」 line without a 「late」
          line after it means the stream never counted as on in the game until the next text */
-      if (p.late) Msg::Log("ToMe_UIHIDE waiting: %s set before its stream is on (ctx %llx)", p.name ? "name" : "line", (unsigned long long)tp.ctx);
+      if (p.late && On) Msg::Log("ToMe_UIHIDE waiting: %s set before its stream is on (ctx %llx)", p.name ? "name" : "line", (unsigned long long)tp.ctx);
       return;
     }
   }
@@ -796,8 +817,8 @@ namespace Il2cppUiHide
       // a framework's own setter (Naninovel RevealableText.SetTextValue) is no TextMeshPro / uGUI setter: its component was not seen
       void *owner = nullptr;
       bool name = IsName(component, owner);
-      if (Seen.size() >= 256) Seen.erase(Seen.begin());
-      Seen.push_back({component, name, tp, true, false, false, ++Order, Epoch, owner});
+      if (Seen.size() >= 256) { Unwatch(Seen.front()); Seen.erase(Seen.begin()); }
+      Seen.push_back({component, name, tp, true, false, false, ++Order, Epoch, owner, WatchOf(component)});
       line = &Seen.back();
     }
     if (line->name)
@@ -817,7 +838,7 @@ namespace Il2cppUiHide
   }
   static void Written(void *component, const ThreadParam &tp)
   {
-    if (On || !NameOn || !A.invoke || !component || Detaching) return;
+    if (On || !NameOn || Lines() || !A.invoke || !component || Detaching) return;
     __try { WrittenLine(component, tp); }
     __except (EXCEPTION_EXECUTE_HANDLER) { Msg::Log("ToMe_UIHIDE written: exception"); }
   }
@@ -845,16 +866,21 @@ namespace Il2cppUiHide
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
   }
+}
+#include "UnityLines.h"
+namespace Il2cppUiHide
+{
   // Once per frame (main thread): keep the alpha at 0 while the stream stays on, give it back once it is not
   static void Frame()
   {
     ChoiceTick();
+    LinesTick();
     if (!BacklogOn() && !BacklogCovered.empty()) ReleaseBacklog();
     if (!HaveStream && !Detaching && Enabled()) Late();
-    if (Shown.empty() && !HaveStream) { if (Restored && Covered.empty() && BacklogCovered.empty()) SetEvent(Restored); return; }
+    if (Shown.empty() && !HaveStream) { if (Restored && Covered.empty() && BacklogCovered.empty() && !LinesCover()) SetEvent(Restored); return; }
     __try
     {
-      if (Detaching || !Names() || !HaveStream || !check_embed_able(Stream)) { RestoreAll(); if (Covered.empty() && BacklogCovered.empty()) SetEvent(Restored); return; }
+      if (Detaching || !Names() || !HaveStream || !check_embed_able(Stream)) { RestoreAll(); if (Covered.empty() && BacklogCovered.empty() && !LinesCover()) SetEvent(Restored); return; }
       for (size_t i = 0; i < Shown.size();)
       {
         float now = 0.f;
@@ -868,13 +894,15 @@ namespace Il2cppUiHide
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
   }
-  // main.cc, before the hooks are removed when the host goes away: the next frame gives every alpha back
+  /* main.cc, before the hooks are removed when the host goes away: the next frame gives every alpha back. Nothing is hidden from then
+     on until a host is there again (Attached): frames keep coming while the hooks are taken out one by one, and the control file of a
+     MeguLit that has just closed still asks for the hide. */
   static void BeforeDetach()
   {
     InterlockedIncrement(&Epoch);
     if (!Restored) return;
     InterlockedExchange(&Detaching, 1);
-    WaitForSingleObject(Restored, 1000); // one frame normally; a game that stopped drawing frames keeps its renderers as they are
-    InterlockedExchange(&Detaching, 0);
+    WaitForSingleObject(Restored, 1000); // one frame normally; a game that stopped drawing frames gets them back with its next one
   }
+  static void Attached() { InterlockedExchange(&Detaching, 0); }
 }

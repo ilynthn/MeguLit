@@ -10,6 +10,37 @@
   function resetGuard() { guardText = ''; guardAsked = false; guardHeld = null; for (const t of guardTimers) clearTimeout(t); guardTimers = []; }
   bridge.refresh = () => { bridge.cardinalPair?.refresh();bridge.choiceOverlay?.refresh();resetGuard();if(bridge.refreshPageTranslations?.())return;bridge.current = ''; bridge.serial++; clearTimeout(bridge.timer); schedule(); };
   bridge.sourceText = '';
+  /* 2026-12-25 (cloud runs, every engine: each request left about 260 ms after its line, the answer took 40): the 220 ms of schedule() are for
+     a line that grows character by character. One the engine has placed whole (text-place.js linePlaced) has nothing to wait for.
+     The wait stays for a line that took the place of one shown for less than that (the player is skipping), unless both stand on the page,
+     and for the rest of the run in a game whose placed line was seen to grow (TYPED_MS: a longer pause is the player going on). */
+  const DEBOUNCE_MS = 220, TYPED_MS = 600;
+  let whole = '', grows = false, shown = '', shownAt = -Infinity, before = '', rushed = false, asked = '', placed = { id: '', at: 0 };
+  const stands = text => !!text && (bridge.linesStanding?.() || []).concat(bridge.hookPageLines?.() || []).some(line => flat(line) === flat(text));
+  const arrived = text => !grows && !!text && asked !== text /* asked again (a setting changed) */ && whole === flat(text) && (!rushed || stands(before));
+  function lineShown(text) {
+    if (!text || text === shown) return;
+    const now = Date.now(), more = grown(shown, text);
+    rushed = now - shownAt < DEBOUNCE_MS;
+    if (more && rushed && asked === shown) grows = true;
+    before = shown; shown = text; shownAt = now;
+    /* two rows a moment apart: the upper one lost its turn to be asked and stands there without a translation */
+    if (before && !more && rushed && asked !== before && enabled && translationVisible && !sourcePreview && stands(before)) {
+      asked = before;
+      try { window.__megulitTranslateRequest(JSON.stringify({ type: 'translateGuard', text: before, speaker: bridge.hookLineSpeaker?.(before), detached: true })); } catch {}
+    }
+  }
+  bridge.linePlaced = (id, text) => {
+    const now = Date.now();
+    if (id === placed.id && grown(whole, text) && now - placed.at < TYPED_MS) grows = true;
+    whole = flat(text); placed = { id, at: now };
+    if (shown && shown === bridge.sourceText && shown !== bridge.current && !bridge.studyLine && arrived(shown)) { clearTimeout(bridge.timer); read(); }
+  };
+  /* 2026-12-26 (cloud run, a game that puts its page on the screen line by line): three lines came within 0.4 s, the request for the first was
+     still waiting its turn when the second asked, and the service gave it up as passed; it was asked for again after 3 s. A request
+     names the lines asked for before it that are still on the screen: those keep their turn. */
+  let requested = [];
+  const stillStanding = text => { const lines = requested.filter(t => t !== text && stands(t)); requested = [...lines, text].slice(-12); return lines.slice(-11); };
   let row, output, parent, translatedLine = '';
   let translationVisible = true;
   bridge.isTranslationVisible = () => translationVisible;
@@ -179,7 +210,7 @@
     if (bridge.studyLine) { showAssist(sentence,text); return; }
     if (!enabled || !translationVisible || !text || text === bridge.current) { lineAsked(text); skip(!enabled ? 'translation off' : !translationVisible ? 'translation hidden' : !text ? 'empty line' : 'already asked', text); return; }
     const growing = keepsTranslation(text);
-    bridge.current = text;
+    bridge.current = asked = text;
     const id = ++bridge.serial;
     bridge.lastTranslationError = '';
     /* 2026-11-19 (素晴らしき日々: the grown line's request failed and 「翻译暂不可用」 replaced the translation already shown) a grown
@@ -187,7 +218,7 @@
     bridge.growingId = growing ? id : 0; if (!growing) bridge.growRetries = 0;
     if (!growing) { reserve(text); setText(bridge.quietTranslation ? '' : '翻译中…'); output.dataset.state = 'pending'; }
     try {
-      window.__megulitTranslateRequest(JSON.stringify({ id, text, speaker: bridge.hookLineSpeaker?.(text), options: bridge.options?.() || {} }));
+      window.__megulitTranslateRequest(JSON.stringify({ id, text, speaker: bridge.hookLineSpeaker?.(text), standing: stillStanding(text), options: bridge.options?.() || {} }));
     } catch {
       setText('翻译组件未连接，请通过中文启动器重新打开 MeguLit', true);
     }
@@ -208,6 +239,7 @@
       if (sentence && text) showAssist(sentence,text);
       return;
     }
+    lineShown(text);
     guard(text); try { pageGuard(); } catch {}
     // Invalidate the old request on the visible change, before the 220 ms
     // debounce. The displayed prefix can outlive several cancelled requests.
@@ -227,7 +259,7 @@
       output.dataset.state = 'pending';
     }
     clearTimeout(bridge.timer);
-    bridge.timer = setTimeout(read, 220);
+    if (text !== bridge.current && arrived(text)) read(); else bridge.timer = setTimeout(read, DEBOUNCE_MS);
   }
   /* E415: the local model is missing, so lines go to Microsoft machine translation (E406). Say it once, in one small
      line under the translation, then let it fade; the reader session never repeats it. */

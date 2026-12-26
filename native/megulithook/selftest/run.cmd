@@ -30,13 +30,20 @@ echo [32-bit]
 "%TEMP%\megulit-gdihide32\host.exe" || exit /b 1
 echo [64-bit]
 "%TEMP%\megulit-gdihide64\host.exe" || exit /b 1
+rem the kept-picture verdict (LineOver): strings and undrawn lines are no kept picture, a real keeper still is
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 gdihide-verdict.cpp /Fe:"%TEMP%\megulit-gdihide32\verdict.exe" /Fo"%TEMP%\megulit-gdihide32\\" /link gdi32.lib user32.lib >nul" || exit /b 1
+"%TEMP%\megulit-gdihide32\verdict.exe" || exit /b 1
 for %%D in (MeguLitHook32.dll MeguLitHook64.dll) do (
  findstr /m /c:"MeguLit_GDIHIDE armed version=2" "%~dp0..\%%D" >nul && (echo PASS %%D carries MeguLit_GDIHIDE armed version=2) || (echo FAIL %%D lacks the GDI hide version marker & exit /b 1)
 )
+rem hooks inserted by two threads at once: a slot and a stub of their own (main.cc, texthook.cc), 32- and 64-bit
+call "%~dp0run-hookslots.cmd" || exit /b 1
 rem source no-draw (MeguLitDrawSkip.h): the KiriKiri layer DrawText shape, locked message layer, other layers untouched, 32- and 64-bit
 call "%~dp0run-drawskip.cmd" || exit /b 1
 rem uGUI hide (Il2cppUiHide.h): a line set before its stream is switched on is hidden once the stream is on, 32- and 64-bit
 call "%~dp0run-uihide.cmd" || exit /b 1
+rem Leaf hide at the draw (LeafBody.h): what a hidden game saves is the script's own text, 32-bit
+call "%~dp0run-leaf.cmd" || exit /b 1
 rem exact adapter match (MeguLitMatch.h): no other MAGES or CatSystem2 program reaches an adapter
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 match.cpp /Fe:"%TEMP%\megulit-gdihide32\match.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\match.exe"
@@ -49,8 +56,16 @@ rem engine-draw YU-RIS signature (YurisDrawSig.h) on bytes of the four known bui
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurisdraw.cpp /Fe:"%TEMP%\megulit-gdihide32\yurisdraw.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\yurisdraw.exe"
  if errorlevel 1 exit /b 1
+rem YU-RIS message positions (YurisBody.h): the layer's X / Y fields on bytes of four builds, the table line, the records
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurisbody.cpp /Fe:"%TEMP%\megulit-gdihide32\yurisbody.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+"%TEMP%\megulit-gdihide32\yurisbody.exe"
+ if errorlevel 1 exit /b 1
+rem YU-RIS, the hidden message drawn again (YurisRedraw.h): two builds' bytes, and a stand-in for the engine's blitter
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurisredraw.cpp user32.lib /Fe:"%TEMP%\megulit-gdihide32\yurisredraw.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+"%TEMP%\megulit-gdihide32\yurisredraw.exe"
+ if errorlevel 1 exit /b 1
 rem YU-RIS message write-back (YurisMessageSig.h, YurisMessage.h): the signature on bytes of five builds, and the write-back run on each build's real WORD handler
-cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurismessage.cpp /Fe:"%TEMP%\megulit-gdihide32\yurismessage.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurismessage.cpp user32.lib /Fe:"%TEMP%\megulit-gdihide32\yurismessage.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\yurismessage.exe"
  if errorlevel 1 exit /b 1
 rem engine-draw GDI draw sites (DrawSitesSig.h) on bytes around every known site of the owner's exes
@@ -83,6 +98,10 @@ cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo
 rem engine-draw CatSystem2 signature (CS2DrawSig.h) on bytes of the known build (ISLAND)
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 cs2draw.cpp /Fe:"%TEMP%\megulit-gdihide32\cs2draw.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\cs2draw.exe"
+rem CatSystem2 text plane (CS2PlaneSig.h, CS2Plane.h): the signature on bytes of four programs, and hiding, reading and giving back a line
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 cs2plane.cpp user32.lib /Fe:"%TEMP%\megulit-gdihide32\cs2plane.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+"%TEMP%\megulit-gdihide32\cs2plane.exe"
+ if errorlevel 1 exit /b 1
 rem engine-draw BGI signature (BgiDrawSig.h) on bytes of the known builds
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 bgidraw.cpp /Fe:"%TEMP%\megulit-gdihide32\bgidraw.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\bgidraw.exe"
@@ -105,6 +124,7 @@ rem Majiro complete-string observer: signatures and real MinHook gate, x86 and x
 call "%~dp0run-majiro.cmd" || exit /b 1
 rem NScripter text routine: signature on two builds' fixture windows, text piece grammar, control file
 call "%~dp0run-nscripter.cmd" || exit /b 1
+call "%~dp0run-n2text.cmd" || exit /b 1
 rem AdvHD version-pinned diagnostic input, custom EAX + eleven-word ABI and x64 no-op.
 call "%~dp0run-advhd.cmd" || exit /b 1
 rem CMVS paired full-input diagnostics, real ECX/two-word callee-cleaned ABI.
@@ -113,6 +133,8 @@ rem FVP raw append diagnostics, real ECX/one-word ret4 ABI.
 call "%~dp0run-fvp.cmd" || exit /b 1
 rem BGI trusted UTF16 control and reversible observation, real link-call/free detours.
 call "%~dp0run-bgi-permission.cmd" || exit /b 1
+rem draw.engineBody on Malie and NeXAS: matchers on real bytes, hide / places / page end on stand-in texts.
+call "%~dp0run-enginebody.cmd" || exit /b 1
 rem YU-RIS trusted UTF16 control and reversible observation, real glyph-call detour.
 call "%~dp0run-yuris-permission.cmd" || exit /b 1
 
@@ -124,3 +146,8 @@ call "%~dp0run-siglus-permission.cmd" || exit /b 1
 rem MAGES strict control, persistent permission epochs, TLS return ownership and actual cdecl gates.
 call "%~dp0run-mages-permission.cmd" || exit /b 1
 call "%~dp0run-danganronpa-draw.cmd" || exit /b 1
+rem Wolf RPG Editor, DxLib and LiveMaker observers with a text stream of their own (draw.engineBody)
+call "%~dp0run-ownstream.cmd" || exit /b 1
+call "%~dp0run-lucabody.cmd" || exit /b 1
+rem A game held at its first window: the DLLs of its engine come after it
+call "%~dp0run-latemodules.cmd" || exit /b 1

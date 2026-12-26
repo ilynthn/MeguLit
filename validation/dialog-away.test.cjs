@@ -81,6 +81,26 @@ test('an engine that reports its cleared line: a lost marker hides nothing while
   stands = null; run(100); assert.equal(im.visible, false, 'an engine that does not say: the marker decides as before'); assert.equal(im.awayByDialog(), false);
   stands = false; assert.equal(im.awayByDialog(), true, 'cleared by the engine: the hide stays for the next line');
 });
+test('an engine observer leaves the line undrawn: a wait mark that turns out of sight hides nothing while the page stands (クダンノフォークロア)', () => {
+  const { OverlayPlacement } = require('../core/overlay-placement.cjs'), { profileFor } = require('../core/profiles/index.cjs');
+  const ask = (profile, goneId) => OverlayPlacement.prototype.enginePage.call({ profile, current: { id: 'e:1', engine: profile.engine }, engineSeen: true, goneId, engineAlone: OverlayPlacement.prototype.engineAlone });
+  for (const engine of ['bgi', 'majiro', 'siglus']) {
+    const profile = profileFor({ engine, exe: 'game.exe' });
+    assert.equal(ask(profile, ''), true, engine + ': the line stands'); assert.equal(ask(profile, 'e:1'), false, engine + ': cleared');
+  }
+  assert.equal(ask(profileFor({ engine: 'majiro', exe: 'starless.exe', title: 'STARLESS' }), ''), null, 'a game with a seed: the marker decides as before');
+});
+test('a web game whose sentence waits for a click in its middle: the wait mark goes, the sentence stays (TyranoScript, 2026-12-25)', () => {
+  const { OverlayPlacement } = require('../core/overlay-placement.cjs'), { profileFor } = require('../core/profiles/index.cjs');
+  for (const [engine, id] of [['tyrano', 'web'], ['rpgmaker', 'rpgm']]) for (const stands of [true, false]) {
+    let now = 1000; const im = new Immersion(() => {}, () => now);
+    const place = Object.assign(Object.create(OverlayPlacement.prototype), { profile: profileFor({ engine, exe: 'game.exe' }), current: { id: id + ':12', engine: id }, engineSeen: true, clears: true, goneId: id + (stands ? ':11' : ':12') });
+    im.enginePage = () => place.enginePage(); im.configure({ immersion: true, dialogDetection: 'marker' });
+    const run = ms => { for (let t = 0; t < ms; t += 100) { now += 100; im.tick(); } };
+    im.input(); im.source('あれは、もしかして・・・', id, 'hook'); run(800); im.marker(true); run(300); im.input(); im.marker(false); run(1500);
+    assert.equal(im.visible, stands, engine + (stands ? ': on the page' : ': cleared'));
+  }
+});
 test('the front end tells the bridge, and the bridge keeps the hide for those samples only', () => {
   const svc = read('services/reader.cjs'), hb = read('native/HookBridge.cs');
   assert.ok(svc.includes("this.immersion.awayWithoutLine=()=>require('../core/profiles/index.cjs').get(this.gal?.hooks?.profile,'hide.awayWithoutLine',false)===true;"), 'the game profile switch reaches the immersion');

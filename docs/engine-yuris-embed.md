@@ -110,6 +110,71 @@ ERIS 的文字例程通过「系统字符串变量读取函数」拿消息文字
 
 
 
+## 逐字位置（`draw.yurisBody`）
+
+键 `draw.yurisBody`（版本层，默认 `false`；要和 `draw.yurisMessage` 一起开）。引擎文件的 `uncalibrated` 层把两个键都打开，所以没有种子、没人校准过的 YU-RIS 游戏第一次启动就走这条路；有种子的游戏不受影响，要用就在自己的版本差分里开。
+
+做两件事：
+
+1. **第一句就藏**。消息到 `RETURNCODE` 时，只要控制文件说 MeguLit 正在隐藏（没有 `yurisKeep=1`），当场记下这一句并开始在画字循环里换成空白，不等宿主回答。原来的流程里宿主要先把这条流选成正文才会回答，而选流发生在第一句交出去之后，所以第一句总是由游戏画出来。HookBridge 带这个键时第一句就把 `EmbedYURISMessage` 认作正文流；宿主附着后、选流前就算在隐藏（`core/profiles/engines/yuris.cjs pendingBody`），所以那时的控制文件不带 `yurisKeep=1`
+   - 藏早了要还得回来：宿主被问到这一句却没有给出空白（过滤掉的句子、标签、超时、原样返回），`GiveBack` 在引擎画字之前撤掉隐藏，这一句由游戏画。玩家手动选了别的流时控制文件不带 `yurisBody=1`，回到「等宿主回答才藏」
+2. **报告每个被藏的字画在哪**。画字循环每画一个字，位块函数调用处的栈上有这个字在图层里的笔位和字号；图层对象里有脚本用 `CG` 给它的 X / Y。画布坐标 ＝ 图层 X / Y ＋ 笔位。记录是 `ToMe_DRAWRUN engine=yuris body=<第几句> at=<这一句的第几次画字> layer=<图层> size=<宽>,<高> canvas=<宽>,<高> pen=x,y;… text=<字>`，一条最多 16 个字，一段画完立即发出
+
+宿主 `core/yuris-draw.cjs` 把记录对到钩子给的这一句上，出一条 `ToMe_CHARS engine=yuris`（每字一个框，画布坐标），阅读层照它画：
+
+- 脚本画阴影或描边时同一个字会在差一两像素的位置画两遍，后一遍覆盖前一遍，不算两个字
+- 名字框的名字和正文走同一个画字循环，但宿主只画正文，所以这一层不藏名字、也不报位置，由游戏自己画（`YurisMessageHide.h NameRuns`）。说话人的切法和 `splitSpeaker` 一样；正文开始前画的、属于名字的段就是名字，正文开始后只认画过名字的那个图层。有种子的游戏没有 `yurisBody`，名字照旧一起藏
+- 字色是贴图函数的 EDX（`FONT COLOR`）。ECX 是第二个颜色（`COLOR2`，没有时是 -1），`FONT GRADATION` 不为 0 时引擎从第一个颜色渐变到第二个；阅读层一行只用一个颜色，所以报两者的中间色（`YurisBody.h InkOf`）
+- 名字、注音用的是别的图层或别的字号：正文的第一个字定下图层和字号，之后只收同图层同字号的字，按句子的顺序对
+- 游戏还在逐字打出这一句时，先按已经画出的部分画（只用于绘制，不进识别和历史），整句画完才成为一行
+- 画字先于这一句到达宿主时等这一句到了再对；中间少了一条记录，或有字框的中心落在画布外，这一句就不落位
+- 阅读层开 `page.engineRows` 和 `page.engineRowsFit`：行和字距都用引擎的，不用自己字体的
+
+三处「每个构建不一样」的数据从游戏里读：
+
+| 数据 | 从哪来 |
+|---|---|
+| `CG` 的指令号、X / Y 是第几个参数 | 游戏自带的指令表 `ysbin\ysc.ybn`（`YSCM`），`services/original-engines/yuris.cjs drawTable` |
+| 画布 | `ysbin\yscfg.ybn`（`YSCF`） |
+| 图层对象里放 X / Y 的两个字段 | `CG` 处理函数里按结构找（`YurisBody.h Fields`，参考实现 `tools/engine-sigs/yuris-layer.cjs`）：`movzx eax, byte [类型表+参数号]; test eax, eax; jz; mov ecx, [ebp+图层]` 之后第一条往图层对象里写的指令，X 和 Y 各恰好一处，且 Y ＝ X ＋ 8 |
+
+前两项经控制文件的 `#table yuris cg= cgX= cgY= canvas=` 行交给原生。
+
+还有几处是固定距离，和笔位签名一起在见过的构建上量的：笔位槽往前 0x14 / 0x10 是字号，往后 12 是图层节点，节点 + 0x34 是图层对象。没见过的构建可能不同，所以每个字都检查读到的值（`YurisBody.h PenOf`、`LayerOf`、`OnCanvas`）：字号在 4 到 400 之间且宽高相差不超过 4 倍，节点和图层对象是对齐、可读的地址，X / Y 是 64 位整数（高 32 位必须是低 32 位的符号）。字框的中心在画布外的字照样报告，只影响它自己那一句（滑入的消息框会这样）；从来没有一个字落在画布上、又整句都在画布外，才算这个构建读错了。
+
+前两项宿主读不出来，这次运行关掉这个键（`yuris body off`），其余照 `draw.yurisMessage` 走。原生读不出字段，或有一个字没通过检查（或整句都在画布外），就停下：不报位置，也不藏字，这一句由游戏画，并报一次 `ToMe_DRAWRUN engine=yuris body=off`（日志 `YURIS_MESSAGE body off: …`）。宿主收到后这次运行不再用 `uncalibrated` 层（运行事实 `advice`，见 `core/hook-native.cjs runInput`），撤下消息流，回到没有这一层时的读取和隐藏方式。
+
+HookBridge 重启后再连上同一个游戏进程时，原来的钩子都已撤掉，引擎检测会重跑一遍：`YurisMessage::Arm` 第二次被调用时撤下上一句的隐藏，巡检线程把消息钩子重新装上。
+
+### 开关和退出时原文立刻回来（`YurisRedraw.h`）
+
+游戏停在一句上时不会自己重画，所以关掉「隐藏游戏原文」、按 Alt+H、退出 MeguLit 都由钩子让引擎把这一句画回来，再打开时立刻擦掉：
+
+- 画字循环每次调贴图函数，记下寄存器、16 个栈参数和这个字；第一次画之前留一份图层像素。图层里像素、宽高、「已改动」标志这几个字段在贴图函数里按结构找，找不到就没有这一项，等下一句才变
+- 重画在游戏线程上做（`WH_GETMESSAGE` 或下一条脚本指令）：恢复那份像素，再用同样的参数调引擎自己的贴图函数，字换成原文或空白。引擎按「已改动」标志自己刷新画面
+- 重画前核对图层还是那个图层、像素里只有这一句画过的东西；不一致就放弃，不往别的画面上写
+- 退出时（`MeguLitYurisBeforeDetach`）最多等 400 ms，画完再撤钩子
+- 一句逐字打到一半时切换，后面的字跟着前面的走，直到整句重画过
+
+### 句子中途等点击、写在台词前面的名字
+
+- 消息流一开始就给出整句，字却可能画到一半停下来等点击。停了 450 ms（`core/yuris-draw.cjs PAUSE_MS`）就把没画的字按这一句的字距行距补在后面，整句留在原位。引擎接着画时换成真位置。
+- 剧本行里没有单独的说话人、名字写在台词前面时（「名字「…」」），`deliverSource` 用引擎层的 `splitSpeaker` 拆开。「…」在句子中间就闭合的是叙述，不拆。
+
+### 回想页和选项
+
+- 回想页里最新一条就是当前句。ERIS 剧本库的游戏，标签表 `ysbin\ysl.ybn` 里有 `ES.LOG.INIT` 和 `ES.LOG.END`，`drawTable` 看到两个都在就把 `logOpen` / `logClose` 一起交给原生，那一页开着时不留空。没走 `ES.LOG.END` 就离开的（从回想跳转、读档），下一句结束时算页面已收起
+- 不用 ERIS 的游戏没有这两个标签，回想页里和当前句相同的那一行还是空的
+- 选项的字由游戏显示，MeguLit 读得到。YU-RIS2 每画一个字拿到的是「从这个字到末尾」，拼起来是「園へ行くへ行く行くく」这样的后缀串，`core/language-tracks.cjs typedOut` 认出后不当成选项
+
+已见构建的字段偏移：euphoria 0x248 / 0x250，女装山脈 0x58 / 0x60，euphoria HD 1.474 0x68 / 0x70，OZMAFIA!! 0x60 / 0x68。
+
+2026-12-23 又见到两种写法。一种 `CG` 处理函数在 `test eax, eax` 之后是 `jnz` 跳到那条取数指令，取进哪个寄存器也不固定（字段 0x68 / 0x70）；`FieldOf` 顺着跳转去看，两种都认。另一种在取当前字体之后先读几张字节表，才读到按字体编号取的指针表；`YurisRedraw.h FontOf` 只要求那张指针表紧跟在字体变量后面。以前这两种构建分别没有逐字位置、不能当场把原文画回来。
+
+测试：`validation/yuris-uncalibrated.test.cjs`（未校准层、控制文件、落位、游戏数据里的表）、`validation/yuris-stream-choice.test.cjs`（用真的 HookBridge 看选了哪条流）、`validation/engine-sig-yuris-layer.test.cjs` 和 `native/megulithook/selftest/yurisbody.cpp`、`yurismessage.cpp`（提前藏和还回、每种读错的情形）、`yurisredraw.cpp`（重画、擦回、放弃的条件；四个构建的 `CG` 处理函数片段，夹具 `validation/fixtures/engine-sigs/yuris-layer.json`）。
+
+没做的：名字牌和选项在未校准的游戏上还没有位置（`draw.yurisName` / `draw.yurisChoice` 要版本层的布局表）；0.555 起的宏剧本正文不经过 `RETURNCODE`，这条路管不到。所以 YU-RIS2 / YU-RIS 只在消息流真的出过字之后才不参加自动选流（`native/HookBridge.cs BodyMessageSpoke`）：宏剧本的版本照旧走 YU-RIS2，别的版本就算标题画面先选中了 YU-RIS2，第一句对白也会换到消息流。
+
 ## 选项（`GOSUB #="ES.SEL.SET"`）
 
 剧本用 `GOSUB #="ES.SEL.SET" PSTR1="否定する" PSTR2="………………"` 把选项文字交给 ERIS，跳转目标在随后的 `ES.SEL.GO`。`GOSUB` 处理函数先求值参数（`mov eax, 指令号; call 求值; movsx eax, al; test eax, eax; jne`），求值结果放在几张全局表里：

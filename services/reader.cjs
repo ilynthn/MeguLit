@@ -11,7 +11,9 @@ const {Settings}=require('./settings.cjs');
 /* A line with no kana that uses Chinese-only words or simplified forms is another language slot, not the Japanese. */
 const notJapanese=t=>!/[぀-ヿ]/.test(t)&&/[吗吧呢嘛们这哪说还给让从对时过为个么吃]/.test(t);
 const {dialogueQuotes,joinWraps,normalizeTranslation,untranslatedJapanese}=require('../core/translation-format.cjs');
+const {withholdsLines}=require('../core/gal-native.cjs');
 const {artJunk,artNoTranslation,artList}=require('../core/art-filter.cjs');
+const LINE_WAIT=4000;
 const atomic=(file,value)=>{const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2));fs.renameSync(tmp,file);};
 /* what a key press asks of the reader page (native/GalWindowBridge.cs HotkeyAction): it waits for the page in standby */
 const WAKE=new Set(['hotkey','bindHotkey','backlogHotkey','followHotkey']);
@@ -30,7 +32,8 @@ function invalidateReplies(reader){
 function currentSnapshot(g){
  const s={...g?.state,type:'restore'},h=g?.hooks;
  if(!h||!s.hookSource)return s;
- if(s.bound&&s.hookActive&&s.receivedText&&!s.hookRecovering&&!s.hookSourcePreview&&
+ // The same rule as a live line: a page that loads late gets what it would have been sent.
+ if(!withholdsLines(g)&&s.hookActive&&s.receivedText&&!s.hookRecovering&&!s.hookSourcePreview&&
     !h.skipKey&&!h.skipBurst?.held&&s.hookSourceOrigin!=='history'&&
     h.target&&h.target.pid===s.gameProcessId&&h.target.started===String(s.gameStarted)&&
     h.state.hookSequence===s.hookSequence&&h.state.hookSource===s.hookSource&&
@@ -44,7 +47,13 @@ class Reader{
  /* 2026-12-08 (Siglus live, #2085: the backlog page came up empty) while an engine says its backlog page is up (core/engine-log.cjs) the reading
     layer stays on screen: only the sentence window goes (body class megulit-dialog-text-hidden), the rows MeguLit draws in place on the page
     (kind b) and the names and options stay. No backlog signal: as before */
- syncDialogSurface(){this.gal?.send({type:'dialogVisibility',visible:this.namedPageVisible===true||this.immersion?.visible!==false||this.gal?.hooks?.state?.hookGaveUp===true||this.gal?.hooks?.engineLog?.open===true});}
+ /* 2026-12-25: a page the game cleared for its next line (S10 on the cloud, 1.7 s) keeps the window up, so the line is seen the moment it is
+    drawn. LINE_WAIT is how long the page keeps the room of its sentences too (interaction.js STOOD_MS); no line by then: put away as before. */
+ syncDialogSurface(){
+  const visible=this.namedPageVisible===true||this.immersion?.visible!==false||this.gal?.hooks?.state?.hookGaveUp===true||this.gal?.hooks?.engineLog?.open===true;
+  const left=visible?0:this.immersion?.waitsForLine?.(LINE_WAIT)||0;clearTimeout(this.lineWaitTimer);
+  if(left>0){this.lineWaitTimer=setTimeout(()=>{if(!this.closed)Reader.prototype.syncDialogSurface.call(this);},left);this.lineWaitTimer.unref?.();}
+  this.gal?.send({type:'dialogVisibility',visible,...(left>0&&{waiting:true})});}
  emit(event,data){if(this.active())this.runtime.emit(event,data);}
  prefs(){return cleanPreferences(readJSON(path.join(this.folder,'preferences.json')));}
  clearGameVisuals(){
@@ -54,10 +63,12 @@ class Reader{
   this.lastLine='';
   this.scriptPrefetch?.cancelLocal?.();
   if(this.namedPageVisible){this.namedPageVisible=false;this.syncDialogSurface();}
-  this.artTurns?.clear();this.artTurns=new Map();this.drawUi?.items?.clear();this.drawUi?.groups?.clear();this.drawUi=null;this.gameUiPreview=null;
+  this.engineOptions?.clear();this.artTurns?.clear();this.artTurns=new Map();this.drawUi?.items?.clear();this.drawUi?.groups?.clear();this.drawUi=null;this.gameUiPreview=null;
   this.emit('reader-event',{type:'artText',clear:true});this.emit('reader-event',{hookSource:null,hookChoices:null,receivedText:false});
  }
  uiLanguage(){try{return require('./store.cjs').publicPreferences(this.root)?.language||'zh';}catch{return 'zh';}}
+ /* visibilityAfterLine: a line is on its way to the page (event) */
+ tellVisibility(message){const told={type:'dialogVisibility',visible:message.dialogVisible,choiceOnly:message.choiceOnly===true};if(this.visibilityAfterLine)this.visibilityAfterLine.push(told);else this.emit('reader-event',told);}
  event(message){if(!this.active())return;
   if(this.overlayLater){if(message.type==='overlayWanted'){this.wake();return;}if(WAKE.has(message.type)){this.wake(message);return;}
    if(typeof message.hotkey==='boolean'&&!this.standbyReady){this.standbyReady=true;this.runtime.readerStandbyReady?.();}}
@@ -104,6 +115,7 @@ class Reader{
    const changedOwner=message.type==='bound'&&message.gameProcessId&&
     (hooks.readerSurface?.pid!==message.gameProcessId||hooks.readerSurface?.started!==visualBirth);
    if(message.bound===false||message.type==='gameClosed'||changedOwner){
+    this.gameCovers=false;/* said again for the next game */
     hooks.readerSurface=null;
     hooks.textPath?.setSurface?.(null);
    }else if(message.type==='layerRaise'&&typeof message.ready==='boolean'&&target&&
@@ -115,7 +127,12 @@ class Reader{
   }
   if(message.type==='firstGameFrame'||message.type==='layerState'||message.type==='layerRaise'){this.logVisibility(message);return;}
   /* 2026-12-23: a game in exclusive full screen draws over the frame, so what is said there may not be seen: the main window says it too */
-  if(message.type==='coverExclusive'){this.logVisibility(message);if(message.on===true&&this.gal?.preferences?.coverFrame===true)this.emit('cover-exclusive',{});}
+  /* 2026-12-26 (穢翼のユースティア（秽翼的尤斯蒂娅）, Alt+Enter: not one character on screen): the reader cannot be seen over such a game, so the
+     game keeps its own text as while the page is not up, for every engine; out of full screen it is hidden again */
+  if(message.type==='coverExclusive'){this.logVisibility(message);const covers=message.on===true,frame=this.gal?.preferences?.coverFrame===true;
+   if(this.gameCovers!==covers){this.gameCovers=covers;hooks?.reapplyConfig?.();}
+   const run=this.gamePid+'|'+(this.gameBirth||'');
+   if(covers&&(frame||this.gal?.state?.coverEnabled!==false)&&this.exclusiveTold!==run){this.exclusiveTold=run;this.emit('cover-exclusive',{frame,run});}}
   if(message.type==='sentenceHideObservation'){const row=this.sentenceMarks?.rows.get(message.episode);if(row)row.original=message.original;return;}
   if(message.type==='readerContext'){this.immersion?.context(message.active);this.logVisibility({type:'readerContext',active:message.active});return;}
   if(message.type==='readerPointer'){const relay=require('./reader-pointer-relay.cjs');this.emit('reader-pointer-input',relay.relayPoint(message,this.pageRatio));relay.relayLog(this.root,message,this.pageRatio);return;}
@@ -125,8 +142,13 @@ class Reader{
   /* A Chinese-patched game read in Japanese: the patch's line is the translation, cached before the page asks. */
   if(message.type==='hookPatchTranslation'){if(this.zeroLatencyEnabled?.(this.targetLanguage?.())&&(message.machine||message.filled||message.japanese===message.chinese))return;if(typeof message.japanese==='string'&&typeof message.chinese==='string'&&message.chinese.length<=4000){
    if(!message.machine&&!message.filled&&message.chinese.trim())this.logVisibility({type:'patchLine'});this.embedCached(message.japanese,message.chinese.trim(),{language:'',source:message.filled?'filled':message.machine?'machine':this.gal?.hooks?.originalText?.kind==='original'?'official':'patch'});/* 2026-11-21 (owner, 千恋＊万花 中文版, r26 21:40:06 / 21:40:10: the patch translation stored, the reader never asked for it): a stored patch line is offered to the line on screen at once; the reader fills it when that line shows no translation of its own */try{if(message.chinese.trim())this.emit('reader-event',{type:'call',method:'deliverBackfill',args:[message.japanese,message.chinese.trim(),message.filled?'filled':message.machine===true?'machine':this.gal?.hooks?.originalText?.kind==='original'?'official':'patch',{target:'zh'}]});}catch{}/* learning: remember which lines carry a human translation (group patch / official Chinese) */if(!message.machine&&!message.filled){const source=this.gal?.hooks?.originalText?.kind==='original'?'official':'group';this.humanLine(message.japanese,{text:message.chinese.trim(),source});if(this.gameId)this.stats.translation(this.gameId,message.japanese,message.chinese.trim(),source);}}return;}
+  /* Space, Enter, Ctrl and the wheel, told ahead of the poll like the mouse button below (native/ReaderPointerGate.cs WatchKeys) */
+  if(message.type==='gamePress'){this.emit('reader-event',{type:'gamePress'});return;}
   if(message.type==='hostFrame'){
    if(message.dismissLookup===true)this.emit('reader-event',{type:'call',method:'closeLocalSelection',args:[]});
+   /* 2026-12-25 (page turns in the cloud runs): readerInput is polled by the bridge's loop, and where that is busy it told a press 40 to 370 ms late, after
+      the page the press cleared: the reader took that page for a closed box and stood empty until the next text came. The mouse hook knows the press at once */
+   else if(message.pointer==='down'&&message.button===0&&message.isolated===false)this.emit('reader-event',{type:'gamePress'});
    try{logSink.append(path.join(this.root,'logs','reader-host.log'),JSON.stringify({at:new Date().toISOString(),...message})+'\n');}catch{}
    return;
   }
@@ -143,7 +165,7 @@ class Reader{
    // A named window confirms the bridge in both modes. In normal mode bound stays false.
    const fault=this.windowFault;this.windowFault=null;
    if(fault.gal===this.gal&&this.runtime.readerError===fault.error){
-    this.runtime.readerReady=fault.ready;this.runtime.readerError='';
+    this.runtime.readerReady=fault.ready&&!this.runtime.pageStuck;this.runtime.readerError='';this.gal?.hooks?.reapplyConfig?.();
     this.emit('reader-health',this.runtime.readerStatus?.()||{ready:fault.ready,error:''});
    }
   }
@@ -185,7 +207,7 @@ class Reader{
   /* E322: every whole-layer hide or show is logged with its cause (user: the layer faded out by itself in several games). */if(message.type==='dialogScene'||message.type==='dialogSceneKept')this.logVisibility({type:message.type,visible:message.visible,reason:message.reason});
   if(message.type==='dialogScene'){
    /* E578: the game hid or showed its text window (box band only): followed with immersion off too */
-   if(message.box===true)this.immersion.window(message.visible,'window '+(message.reason||''));
+   if(message.box===true)this.immersion.window(message.visible,'window '+(message.reason||''),message.page===true);
    else this.immersion.scene(message.visible,'scene '+(message.reason||''),this.gal?.recoverHiddenScene===true);
   }
   if(message.type==='dialogAuto')this.immersion.autoBox(message.visible);
@@ -202,6 +224,8 @@ class Reader{
   if(message.type==='imageShown'&&typeof message.name==='string'&&this.gameExe)try{require('./card-wall.cjs').noteSeen(this.root,this.gameExe,message.name);}catch{}
   if(message.type==='hookFont')this.engineFont(message);
   if(message.type==='hookFontFile')this.engineFontFile(message);
+  if(message.type==='fontGiven')this.fontGiven(message);
+  if(message.gameProfile||message.type==='lookKept')this.fontGiven();
   if(message.type==='markerPresence')this.immersion.marker(message.present===true);
   if(message.hookSequence!==undefined)require('./self-check-live.cjs').seedBoundary(this,message);
   if(message.type==='waitMarkerDrawn'){this.immersion.markerDrawn();this.gal?.send({type:'markerHookDrawn'});}
@@ -209,7 +233,7 @@ class Reader{
   /* Issue 127: Alt+H and its hotkey registration reach the log, so a report shows whether the cover was really switched */if(message.type==='ready')this.logVisibility({type:'readerHotkeys',menu:message.hotkey,cover:message.coverHotkey,mode:message.modeHotkey});if(message.type==='cover'&&typeof message.coverEnabled==='boolean')this.logVisibility({type:'cover',enabled:message.coverEnabled});
   if(message.type==='ready'){this.sendDialogConfig(config);this.gal?.setGameAudio(config.ankiGameMedia!==false);}
   if(message.type==='gameClosed'||message.bound===false)this.immersion.bind('');else if(message.gameHwnd)this.immersion.bind(message.gameHwnd+'|'+message.gameProcessId+'|'+message.gameStarted);
-  /* 2026-11-13 (ATRI: the choice overlay was drawn in a reader window hidden as "scene changed"): while choices are on screen the reader stays shown */{const has=k=>Object.prototype.hasOwnProperty.call(message,k);if(has('hookChoices'))this.choicesFound=!!message.hookChoices;/* 2026-12-08 and while an engine has options placed on its canvas (core/hook-native.cjs glyphExtra) */if(has('hookPlacedChoices'))this.choicesPlaced=message.hookPlacedChoices===true;if(has('hookChoices')||has('hookPlacedChoices'))this.immersion.choices(this.choicesFound===true||this.choicesPlaced===true);}
+  /* 2026-11-13 (ATRI: the choice overlay was drawn in a reader window hidden as "scene changed"): while choices are on screen the reader stays shown */{const has=k=>Object.prototype.hasOwnProperty.call(message,k);if(has('hookChoices'))this.choicesFound=!!message.hookChoices;/* 2026-12-08 and while an engine has options placed on its canvas (core/hook-native.cjs glyphExtra) */if(has('hookPlacedChoices'))this.choicesPlaced=message.hookPlacedChoices===true;if(has('hookChoices')||has('hookPlacedChoices'))this.immersion.choices(Reader.prototype.choicesUp.call(this));}
   if(typeof message.hookSource==='string'&&message.hookSource.trim()&&message.hookActive===true&&message.processAttached===true&&!message.hookRecovering&&!message.recovering&&!['history','ocr'].includes(message.hookSourceOrigin)&&!['history','ocr'].includes(message.origin))try{this.componentRead=true;require('./seed-usage.cjs').note(this);}catch{}
   if(typeof message.hookSource==='string'&&message.hookSource&&!message.hookRecovering&&message.hookSourceOrigin!=='history')try{const target=this.cardinalTarget(),cardinalPair=require('../core/cardinal/tape.cjs').liveSource(message.hookSource,{target,sequence:message.hookSequence});if(!this.zeroLatencyEnabled(target))this.embedCached(message.hookSource);message={...message,cardinalPair};
    if(cardinalPair&&this.gameId){
@@ -220,6 +244,9 @@ class Reader{
     if(this.gal)this.gal.sentenceDiagnosticEpisode=markEpisode;
    }}catch{}
   if(message.cardinalPair&&!message.hookSourcePreview)require('./torch-local-trial.cjs').source(this,message,message.cardinalPair);
+  /* 2026-12-26 (CatSystem2, cloud run): a new line brings the closed text window back. The page is told so after it has the line: told before, it showed the
+     line of before the window closed for a frame or two */
+  const shown=this.visibilityAfterLine=[];try{
   if(typeof message.hookSource==='string'){/* #468 a reader line read by OCR marks the game for the probe upload (adapter-probe.cjs markRuntime), once per game and session */if(message.hookSourceOrigin==='ocr'&&this.gameId&&message.hookSource.trim()){const seen=this.ocrMarked||(this.ocrMarked=new Set());if(!seen.has(this.gameId)){seen.add(this.gameId);try{require('./adapter-probe.cjs').markRuntime(this.root,this.gameId,'ocr-fallback','reader lines came from OCR');}catch{}}}this.gal?.send({type:'markerSource',text:message.hookSource});if(!message.hookRecovering&&message.hookSourceOrigin!=='history'){
    if(message.hookSource&&message.hookSource!==this.immersion.currentText)this.gal?.send({type:'dialogSceneLine'});
    this.immersion.source(message.hookSource,message.hookSourceEngine,message.hookSourceOrigin);
@@ -230,7 +257,9 @@ class Reader{
    /* E598 text from the game after an automatic switch: it works */
    if(this.yuiBound)this.yuiBound.text=true;
    if(this.gameId&&this.jpAutoSeen!==this.gameId){this.jpAutoSeen=this.gameId;try{require('../core/japanese-auto.cjs').textSeen(this.root,this.gameId);}catch{}}}const line={gameId:this.gameId,text:message.hookSource,sequence:message.hookSequence,active:message.hookActive,recovering:message.hookRecovering,origin:message.hookSourceOrigin};if(this.pendingLines){if(this.pendingLines.length<40)this.pendingLines.push(line);}else{this.stats.line(line);this.xpCheck();}}
-  study.present(this,message,study.choice(this));if(typeof message.hotkey==='boolean')this.emit('reader-health',this.runtime.readerStatus?.()||{});
+  study.present(this,message,study.choice(this));
+  }finally{this.visibilityAfterLine=null;for(const told of shown)this.emit('reader-event',told);}
+  if(typeof message.hotkey==='boolean')this.emit('reader-health',this.runtime.readerStatus?.()||{});
  }
  /* E475 + font probe (user 2026-11-13: 自动读内存来导入游戏字体): the font the game draws with is the reader's Japanese font
     unless the user picked another one after the font-follow migration (japaneseFontSource 'user'); 恢复为游戏原字体 sets it
@@ -238,7 +267,10 @@ class Reader{
  engineFont(message){try{const g=this.gal;if(!g||!message)return;const ef=require('../core/engine-font.cjs');if(message.probe&&ef.uiFace(message.face))return;if(ef.engineDefault?.(message)){this.gal?.hooks?.trace?.('engine font ignored: '+message.face+' '+message.size+'px is the engine default (no font set on that layer)');return;}const rank=ef.rank(message);
   if(this.engineFontSeen&&this.engineFontSeen.pid===this.gamePid&&this.engineFontSeen.rank>rank)return;
   this.engineFontSeen={pid:this.gamePid,rank,message};if(!message.scanned)this.fonts?.note?.(message.probe?'probe':'engine',{face:String(message.face||''),engine:String(message.engine||''),size:message.size||0});
+  if(message.probe&&!message.remembered&&g.hooks)require('../core/engine-learned.cjs').keepFont(g.hooks,message);
   if(g.preferences?.japaneseFontSource==='user')return;this.applyEngineFont(message);}catch{}}
+ /* the face the probe named in an earlier start of this exe, until something says one in this start (here and services/self-check-live.cjs applyLayer) */
+ recallFont(){try{const h=this.gal?.hooks;if(!h||!this.gamePid||this.engineFontSeen?.pid===this.gamePid)return;const m=require('../core/engine-learned.cjs').font(h);if(m)this.engineFont(m);}catch{}}
  /* E503 Unity / MAGES / Ren'Py draw without Windows, so the probe never names their dialogue font: the game's files are read
     once (core/engine-font-scan.cjs, worker thread, cached per folder), the font it ships is imported like a probe font file
     and reported as a scanned hookFont (outranks the probe, not a live engine report). */
@@ -247,13 +279,20 @@ class Reader{
   this.fonts.note('archive',{engine:r.engine,found:(r.files||[]).length,face:r.face||r.family||'',reason:r.reason||'',source:r.prerendered?.source||'',prerendered:r.prerendered?{family:r.prerendered.family,source:r.prerendered.source}:null,match:r.match?{family:r.match.family,score:r.match.score,recognized:!!r.match.recognized,game:!!r.match.source}:null,notes:r.notes||[]});
   for(const file of r.files||[])try{const label=r.labels?.[file];this.fonts.addFile(file,label?'archive':'file',label||'');}catch{}
   this.gal?.hooks?.trace?.('engine font scan '+r.engine+': '+JSON.stringify(r.face||r.family||'')+' ('+r.reason+')');try{fs.appendFileSync(path.join(this.root,'logs','engine-font-scan.log'),JSON.stringify({at:new Date().toISOString(),root,engine:r.engine,face:r.face,family:r.family,reason:r.reason,files:r.files})+'\n');}catch{}
-  if(r.face||r.family)this.engineFont({type:'hookFont',engine:r.engine,face:r.face||'',family:r.family,scanned:true,bold:typeof r.bold==='boolean'?r.bold:undefined,size:r.size});}catch{}}
- applyEngineFont(message){const g=this.gal;const choice=require('../core/engine-font.cjs').pick({face:message.face,prerendered:message.prerendered,family:message.family,fonts:this.fonts?.current?.fonts});if(!choice)return null;
+  if(r.face||r.family)this.engineFont({type:'hookFont',engine:r.engine,face:r.face||'',family:r.family,scanned:true,listed:r.listed===true,bold:typeof r.bold==='boolean'?r.bold:undefined,size:r.size});}catch{}}
+ /* a face this PC does not have: the bridge says which one Windows gives the game for it. Only for games nobody calibrated */
+ fontGiven(message){const g=this.gal,seen=this.engineFontSeen,all=this.fontsGiven??=new Map();if(message)all.set(String(message.face||''),String(message.real||''));
+  const face=String(seen?.message?.face||'');if(face&&seen.pid===this.gamePid&&all.get(face)&&g?.preferences?.japaneseFontSource!=='user')try{this.applyEngineFont(seen.message);}catch{}
+  /* nobody named a font in this start (the probe missed it, or the engine draws without Windows), but the game's letters on its picture are a
+     serif face's (2026-12-25, S60: a whole session in a gothic one). Only that way round: a gothic one is what the reader has anyway */
+  if(!(seen&&seen.pid===this.gamePid)&&g?.preferences&&g.preferences.japaneseFontSource!=='user')try{const {familyClass}=require('../core/engine-font.cjs'),font=g.preferences.japaneseFont||'';if(!/^(notoSerifJP|originalMincho|yuMincho|game:.*)$/.test(font)&&familyClass(font)!=='mincho'&&require('../core/glyph-look.cjs').face(g.hooks||{})==='mincho')this.applyEngineFont({family:'mincho',drawn:true});}catch{}}
+ applyEngineFont(message){const g=this.gal,face=String(message.face||''),given=(this.fontsGiven??=new Map()).get(face);if(face&&given===undefined){this.fontsGiven.set(face,'');g.send?.({type:'fontGiven',face});}
+  const choice=require('../core/engine-font.cjs').pick({face:message.face,prerendered:message.prerendered,family:message.family,fonts:this.fonts?.current?.fonts,given:require('../core/engine-font.cjs').substitute(g.hooks?.profile)?given:'',drawn:given||message.drawn?require('../core/glyph-look.cjs').face(g.hooks,require('../core/engine-font.cjs').familyClass(message.face)):''});if(!choice)return null;
   const values={japaneseFont:choice.key,japaneseFontSource:'game'};if(typeof message.bold==='boolean'&&(message.probe||message.scanned||!message.prerendered&&require('../core/profiles/index.cjs').get(g.hooks?.profile,'draw.engineWeight',false)===true))values.japaneseBold=message.bold;
   if(Object.keys(values).some(k=>g.preferences?.[k]!==values[k]))g.save({...g.preferences,...values});this.emit('reader-event',{type:'enginePreferences',values});
   this.gal.hooks?.trace?.('engine font '+JSON.stringify(choice.face)+(message.size?' '+message.size+'px':'')+(message.engine?' via '+message.engine:'')+(message.prerendered?' pfont='+message.prerendered:'')+' -> '+choice.key+' ('+choice.reason+')');return values;}
  engineFontFile(message){try{if(!this.fonts||!message?.path)return;const go=()=>{const added=this.fonts.addFile(String(message.path),message.kind==='mem'?'mem':'file');if(added?.length){this.fonts.note('registered',{found:(this.fonts.current?.fonts||[]).filter(f=>f.loaded==='mem'||f.loaded==='file').length});this.gal?.hooks?.trace?.('game font loaded from '+(message.kind==='mem'?'memory':'file')+': '+added.map(f=>f.family).join(', '));const seen=this.engineFontSeen;if(seen&&seen.pid===this.gamePid&&this.gal?.preferences?.japaneseFontSource!=='user')this.applyEngineFont(seen.message);}};
-  if(this.fonts.current?.status==='ready')go();else if(this.gamePid)this.fonts.detect(this.gamePid).then(go,()=>{});}catch{}}
+  if(this.fonts.current?.status==='ready'&&!this.fonts.running)go();else if(this.gamePid)this.fonts.detect(this.gamePid).then(go,()=>{});}catch{}}
  /* 2026-11-19 (user: "给我自动装上 校准的时候也要自动去换 手动点查找的时候也要自动去找"): one pass over every source of the
     game's font, run when a game is bound, after a calibration and on 重新查找游戏字体: (a) font files in the game folder,
     (b) fonts in its archives, and a pre-rendered dialogue font turned into an outline font (core/engine-font-scan.cjs),
@@ -275,9 +314,16 @@ class Reader{
   let learning;try{learning=this.runtime.learning?.();}catch{}if(typeof learning?.useNames!=='function')return;
   // A game without a VNDB id is found on VNDB by its titles (name-reading.cjs vnForTitles).
   const {vndbId,titles}=require('../core/name-reading.cjs').gameVndb(game);
-  const gameId=game?.id||null;learning.useNames(null);this.bindReadings(learning,game);if(!vndbId&&!titles.some(Boolean))return;
+  const gameId=game?.id||null;learning.useNames(null);this.bindReadings(learning,game);this.warmReading(learning);if(!vndbId&&!titles.some(Boolean))return;
   require('../core/name-reading.cjs').gameNames(vndbId,{titles,folder:path.join(this.root,'cache','vndb-names'),lookup:s=>learning.readings.lookup(s)})
    .then(names=>{if(this.gameId===gameId)learning.useNames(names);}).catch(()=>{});
+ }
+ /* The first line of a game waited for the word splitter to start (its own process and dictionary) and for the stored script's
+    readings, while the game's text was already hidden. Both start when the game is bound; nothing is installed for it. */
+ warmReading(learning){
+  if(typeof learning?.tokenize!=='function'||learningTools.forReader(this)!==null)return;
+  try{if(!learning.installed?.())return;}catch{return;}
+  Promise.resolve().then(()=>learning.tokenize('一',{names:true})).catch(()=>{});
  }
  /* #1134 the game's own readings come before VNDB names and the dictionary for furigana, the speech button and lookup
     (core/game-reading.cjs): this line's ruby, the ruby of lines seen before (GameRuby), the ruby the whole stored script always
@@ -329,9 +375,9 @@ class Reader{
  start(pid,hwnd){
   this.overlayPid=pid;this.overlayLater=hwnd==='0';this.wakeQueue=[];this.wakeAsked=false;
   const layout={...require('../core/layout.cjs'),overlayHwnd:hwnd};
-  this.immersion=new(require('../core/immersion.cjs').Immersion)(message=>{if(message.dialogVisible===false){require('./scene-shots.cjs').maybe(this,{hidden:true});require('./sentence-scenes.cjs').remember(this,{hidden:true});}else if(message.dialogVisible===true){this.sceneDialogHidden=false;require('./sentence-scenes.cjs').remember(this);}/* 2026-11-19 choices are not looked for while the dialogue box is gone for a known reason (settings page typing its preview) */if(this.gal?.hooks&&typeof message.dialogVisible==='boolean')this.gal.hooks.dialogGoneAt=message.dialogVisible?0:/^(?:window|scene|engine)$/.test(String(message.reason||''))?(this.gal.hooks.dialogGoneAt||Date.now()):0;this.logVisibility({type:'dialogVisibility',visible:message.dialogVisible,reason:message.reason});this.emit('reader-event',{type:'dialogVisibility',visible:message.dialogVisible,choiceOnly:message.choiceOnly===true});clearTimeout(this.hideTimer);if(message.dialogVisible===false)this.hideTimer=setTimeout(()=>this.syncDialogSurface(),140);else this.syncDialogSurface();this.emit('reader-event',message);});this.immersion.onDecision=d=>this.logVisibility({type:'visibilityDecision',...d});/* the hook bridge keeps the game's text hidden while the layer is away only because the game's text window is (core/immersion.cjs awayByDialog) */this.syncDialogAway=()=>{const away=this.immersion.awayByDialog(),changed=away!==this.dialogAway;/* said again every two seconds while it lasts: a bridge that was started in between knows it too */if(!changed&&!(away&&Date.now()-(this.dialogAwayAt||0)>=2000))return;this.dialogAway=away;this.dialogAwayAt=Date.now();if(changed)this.logVisibility({type:'dialogAway',away});this.gal?.hooks?.send?.({type:'dialogAway',away});};this.immersion.configure(this.runtime.config());/* E422: a page game is known before its first line */this.immersion.flowGame=()=>this.gal?.hooks?.flowPage===true;this.immersion.enginePage=()=>this.gal?.placement?.enginePage?.()??null;this.immersion.awayWithoutLine=()=>require('../core/profiles/index.cjs').get(this.gal?.hooks?.profile,'hide.awayWithoutLine',false)===true;this.tick=setInterval(()=>{this.immersion.tick();this.syncDialogAway();},100);this.tick.unref();
-  this.fonts=new(require('../core/game-fonts.cjs').GameFonts)(layout,(_,light)=>{this.emit('reader-event',{type:'fonts',fonts:this.fonts.payload(!light)});});
-  this.gal=new(require('../core/gal-native.cjs').GalNative)(layout,pid,message=>this.event(message),this.runtime.spawnReaderNative);this.gal.onLineVoice=(text,wav)=>{/* E455 a kept clip loses its music first when separation is on and ready */const gv=require('./game-voice.cjs'),game=gv.readerScope(this.root,this);const keep=v=>{try{if(game)gv.remember(this.root,text,v,{game});}catch{}};if(this.runtime.config().ankiVoiceIsolate===false)return keep(wav);require('./vocal-sep.cjs').isolate(this.root,wav).then(clean=>keep(clean||wav),()=>keep(wav));};
+  this.immersion=new(require('../core/immersion.cjs').Immersion)(message=>{if(message.dialogVisible===false){require('./scene-shots.cjs').maybe(this,{hidden:true});require('./sentence-scenes.cjs').remember(this,{hidden:true});}else if(message.dialogVisible===true){this.sceneDialogHidden=false;require('./sentence-scenes.cjs').remember(this);}/* 2026-11-19 choices are not looked for while the dialogue box is gone for a known reason (settings page typing its preview) */if(this.gal?.hooks&&typeof message.dialogVisible==='boolean')this.gal.hooks.dialogGoneAt=message.dialogVisible?0:/^(?:window|scene|engine)$/.test(String(message.reason||''))?(this.gal.hooks.dialogGoneAt||Date.now()):0;this.logVisibility({type:'dialogVisibility',visible:message.dialogVisible,reason:message.reason});this.tellVisibility(message);clearTimeout(this.hideTimer);if(message.dialogVisible===false)this.hideTimer=setTimeout(()=>this.syncDialogSurface(),140);else this.syncDialogSurface();this.emit('reader-event',message);});this.immersion.onDecision=d=>this.logVisibility({type:'visibilityDecision',...d});/* the hook bridge keeps the game's text hidden while the layer is away only because the game's text window is (core/immersion.cjs awayByDialog) */this.syncDialogAway=()=>{const away=this.immersion.awayByDialog(),changed=away!==this.dialogAway;/* said again every two seconds while it lasts: a bridge that was started in between knows it too */if(!changed&&!(away&&Date.now()-(this.dialogAwayAt||0)>=2000))return;this.dialogAway=away;this.dialogAwayAt=Date.now();if(changed)this.logVisibility({type:'dialogAway',away});this.gal?.hooks?.send?.({type:'dialogAway',away});};this.immersion.configure(this.runtime.config());/* E422: a page game is known before its first line */this.immersion.flowGame=()=>this.gal?.hooks?.flowPage===true;this.immersion.boxKnown=()=>this.gal?.hooks?.textBoxKnown===true;this.immersion.undrawn=()=>require('../core/engine-body.cjs').undrawn(this.gal?.hooks);this.immersion.enginePage=()=>this.gal?.placement?.enginePage?.()??null;this.immersion.engineDrew=()=>!!this.gal?.hooks&&(require('../core/engine-body.cjs').standing(this.gal.hooks)||require('../core/engine-lines.cjs').placed(this.gal.hooks));this.immersion.awayWithoutLine=()=>require('../core/profiles/index.cjs').get(this.gal?.hooks?.profile,'hide.awayWithoutLine',false)===true;this.tick=setInterval(()=>{this.immersion.tick();this.syncDialogAway();},100);this.tick.unref();
+  this.fonts=new(require('../core/game-fonts.cjs').GameFonts)(layout,()=>{this.emit('reader-event',{type:'fonts',fonts:this.fonts.payload()});});
+  this.gal=new(require('../core/gal-native.cjs').GalNative)(layout,pid,message=>this.event(message),this.runtime.spawnReaderNative);if(this.gal.hooks)this.gal.hooks.readerPageReady=()=>this.runtime.readerReady===true&&!this.gameCovers;this.gameCovers=false;this.gal.onLineVoice=(text,wav)=>{/* E455 a kept clip loses its music first when separation is on and ready */const gv=require('./game-voice.cjs'),game=gv.readerScope(this.root,this);const keep=v=>{try{if(game)gv.remember(this.root,text,v,{game});}catch{}};if(this.runtime.config().ankiVoiceIsolate===false)return keep(wav);require('./vocal-sep.cjs').isolate(this.root,wav).then(clean=>keep(clean||wav),()=>keep(wav));};
   try{this.gal.onLine=require('./voice-harvest.cjs').recorder(this.root,()=>this.textExe||this.gameExe);}catch{}/* the game's own CV, recorded as it plays (MeguLitDump voice harvest) */
   if(!this.gal.process){this.stop();throw Error('READER_NATIVE_MISSING');}
   const launched=this.gal.process;
@@ -430,6 +476,7 @@ class Reader{
   if(!force&&hooks.originalText&&hooks.textSourceKey===key)return;
   const previous=hooks.originalText;
   hooks.originalText=ot.provider(this.root,exe,{id:game?.id});
+  hooks.originalText?.preparePages?.((engine,dir)=>require('./text-source-worker.cjs').run(this.root,'pages',[engine,dir],{snapshot:this.componentGame?.snapshot||null}));
   if(hooks.profile?.source?.artemisIetPages&&hooks.process&&(previous?.artemisIndex!==hooks.originalText?.artemisIndex||previous?.artemisOriginalIndex!==hooks.originalText?.artemisOriginalIndex))hooks.send({type:'profile',...hooks.bridgeProfile()});
   hooks.textSourceKey=key;hooks.textSourcePid=pid;
   if(sourceChanged&&exe===this.gameExe){
@@ -443,7 +490,7 @@ class Reader{
  /* 2026-11-21 layered game profile (core/profiles): which game diff and engine diff this run uses, from the program path, the
     library row (title, detected engine) and the folder (Steam app id, fingerprint files); handed to gal-native setGameProfile */
  applyGameProfile(exe,game){try{const P=components;let o={};try{o=JSON.parse(game?.original||'{}')||{};}catch{}
-  /* the input the launch takes too (services/self-check-live.cjs gameInput) */const input=require('./self-check-live.cjs').gameInput(exe,o,game?.title||this.gal?.state?.gameTitle||'');let profile=P.profileFor(input);/* 2026-11-21 self-check gate + first-play calibration (services/self-check-live.cjs): this PC's stored auto layer goes on top */try{const live=require('./self-check-live.cjs');require('../core/hook-native.cjs').HookNative.traceTap=live.feedTrace;const s=live.start(this,exe,profile,input);if(s)profile=P.profileFor(live.inputOf(s));}catch{}/* for this game run (core/hook-native.cjs runOf) */this.gal?.setGameProfile?.(profile,input,require('../core/hook-native.cjs').HookNative.runOf(this.gamePid,this.gameBirth));const pid=this.gamePid,birth=String(this.gal?.state?.gameStarted||'');require('../core/owner-tests.cjs').resolve(this.root,{exe,engine:profile.engine}).then(token=>{const h=this.gal?.hooks;if(!token||!h||!require('../core/owner-tests.cjs').identity(token,exe))return;if(this.gamePid!==pid||String(this.gal?.state?.gameStarted||'')!==birth||this.gameExe!==exe){require('../core/owner-tests.cjs').revoke(token);return;}h.setOwnerTestGrant?.(token);const live=require('./self-check-live.cjs').current(),p=live?.reader===this?P.profileFor(require('./self-check-live.cjs').inputOf(live)):profile;this.gal?.setGameProfile?.(p,input);}).catch(()=>{});}catch(error){this.gal?.hooks?.trace?.('profile error '+(error?.message||error));}}
+  /* the input the launch takes too (services/self-check-live.cjs gameInput) */const input=require('./self-check-live.cjs').gameInput(exe,o,game?.title||this.gal?.state?.gameTitle||'');let profile=P.profileFor(input);/* 2026-11-21 self-check gate + first-play calibration (services/self-check-live.cjs): this PC's stored auto layer goes on top */try{const live=require('./self-check-live.cjs');require('../core/hook-native.cjs').HookNative.traceTap=live.feedTrace;const s=live.start(this,exe,profile,input);if(s)profile=P.profileFor(live.inputOf(s));}catch{}/* for this game run (core/hook-native.cjs runOf) */this.gal?.setGameProfile?.(profile,input,require('../core/hook-native.cjs').HookNative.runOf(this.gamePid,this.gameBirth));this.recallFont?.();const pid=this.gamePid,birth=String(this.gal?.state?.gameStarted||'');require('../core/owner-tests.cjs').resolve(this.root,{exe,engine:profile.engine}).then(token=>{const h=this.gal?.hooks;if(!token||!h||!require('../core/owner-tests.cjs').identity(token,exe))return;if(this.gamePid!==pid||String(this.gal?.state?.gameStarted||'')!==birth||this.gameExe!==exe){require('../core/owner-tests.cjs').revoke(token);return;}h.setOwnerTestGrant?.(token);const live=require('./self-check-live.cjs').current(),p=live?.reader===this?P.profileFor(require('./self-check-live.cjs').inputOf(live)):profile;this.gal?.setGameProfile?.(p,input);}).catch(()=>{});}catch(error){this.gal?.hooks?.trace?.('profile error '+(error?.message||error));}}
  /* 2026-11-21 (owner, 1.4.22 test v2, ファタモルガーナの館: 「为啥不替换文本了啊」, 02:45:51Z the reader's text-effect count sent it to
     read mode) a game whose built-in seed is verified / owner-ok in hide mode is never switched to read mode by a text-effect
     judgement (the reader's pairing count, core's effect judge, an older remembered verdict): it is only logged */
@@ -517,7 +564,17 @@ class Reader{
    this.embedOrigins.set(key,origin);
   }this.embedCache.delete(key);this.embedCache.set(key,value);if(this.embedCache.size>800){const oldest=this.embedCache.keys().next().value;this.embedCache.delete(oldest);this.embedOrigins.delete(oldest);}return value;}
  /* 2026-11-12 art text (PageLocator art mode): the page gets the place and the translation; the game keeps drawing the line */
+ choicesUp(){return this.choicesFound===true||this.choicesPlaced===true||this.engineOptions?.size>0;}
+ /* 2026-12-26 (ファタモルガーナの館（海市蜃楼之馆）: the game puts its text window away for its options, and the reader was hidden with it: no translation
+    on them) options an engine reports as items of its picture are options on the screen like the others */
+ engineOption(message){
+  if(message.source!=='engine'||message.role!=='choice'||message.id==null)return;
+  const up=this.engineOptions||(this.engineOptions=new Set()),was=up.size>0;
+  if(message.visible===true)up.add(message.id);else up.delete(message.id);
+  if(was!==up.size>0)this.immersion?.choices(Reader.prototype.choicesUp.call(this),true);
+ }
  async artText(message){
+  Reader.prototype.engineOption.call(this,message);
   if(typeof message?.menuOpen==='boolean'){this.emit('reader-event',message);return;}
   /* 2026-12-06 (#1872) a video with a subtitle track is playing (core/movie-track.cjs): its lines come from the track; what the art scan reads on that picture is not drawn over it as well (a hide of an earlier item still goes through) */
   if(message?.source==='ocr'&&message.visible===true&&this.gal?.hooks?.movies?.active){this.artTurns?.delete(message.id);return;}
@@ -640,8 +697,9 @@ class Reader{
   if(selected)return study.choices(this,selected,texts,request);
   if(request.studyMenu!=null)return {target:'',rows:[]};
   const options=this.requestOptions(request),target=this.targetLanguage(options),hooks=this.gal?.hooks;
-  const token=this.choiceRequest={},generation=this.visualGeneration,index=hooks?.originalText?.translationIndex;
-  const current=()=>this.choiceRequest===token&&this.gal?.hooks===hooks&&this.visualGeneration===generation&&this.active()&&target===this.targetLanguage();
+  const token=this.choiceRequest={texts:new Set(texts)},generation=this.visualGeneration,index=hooks?.originalText?.translationIndex;
+  /* the options of one question can come one by one (a page that draws them slowly): an option the next list still has is worth its answer */
+  const current=(asked=texts)=>(this.choiceRequest===token||asked.some(text=>this.choiceRequest?.texts?.has(text)))&&this.gal?.hooks===hooks&&this.visualGeneration===generation&&this.active()&&target===this.targetLanguage();
   if(target==='zh'&&hooks?.semanticPending&&hooks.semanticBinding?.work){
    await hooks.semanticBinding.work;
    if(!current())return {target,rows:[]};
@@ -652,21 +710,21 @@ class Reader{
   }
   await Promise.all(texts.map(async (text,index)=>{
    if(rows[index])return;
-   try{const r=await this.chainTranslate(text,options,{current});rows[index]={text:r.text,source:r.source,provider:r.provider};}
+   try{const r=await this.chainTranslate(text,options,{current:()=>current([text])});rows[index]={text:r.text,source:r.source,provider:r.provider};}
    catch{rows[index]={text:'',source:'unavailable'};}
   }));
   if(!current()||hooks?.originalText?.translationIndex!==index)return {target,rows:[]};
   for(const row of rows)this.recordTranslation('choice',{...row,target},index);
   return {target,rows};
  }
- async translate(request,returned={}){const options=this.requestOptions(request),cacheLanguage=this.targetLanguage(options);const text=String(request.text||'');if(!text.trim()||text.length>4000)throw Error('INVALID_READER_TEXT');const pageKey=request.pageKey;if(!pageKey)this.latest=request.id;const generation=this.visualGeneration,stillBound=()=>this.active()&&this.visualGeneration===generation;const current=()=>stillBound()&&(pageKey?this.pageScope===pageKey:this.latest===request.id);const gameId=this.gameId;
+ async translate(request,returned={}){const options=this.requestOptions(request),cacheLanguage=this.targetLanguage(options);const text=String(request.text||'');if(!text.trim()||text.length>4000)throw Error('INVALID_READER_TEXT');const pageKey=request.pageKey;if(!pageKey){this.latest=request.id;/* 2026-12-26 lines asked for before this one and still on the screen (inject.js stillStanding): not passed yet */this.standing=new Set(Array.isArray(request.standing)?request.standing.slice(0,12):[]);}const generation=this.visualGeneration,stillBound=()=>this.active()&&this.visualGeneration===generation;const current=()=>stillBound()&&(pageKey?this.pageScope===pageKey:this.latest===request.id),needed=()=>current()||!pageKey&&stillBound()&&this.standing?.has(text)===true;const gameId=this.gameId;
   // A cache hit never reaches the provider, but the previous generation still has to stop.
   cancelStaleLocal(this);
   const local=this.localTranslation(text,cacheLanguage,returned);if(local)return local;
-  try{const r=await this.chainTranslate(text,options,{id:request.id,current,foreground:()=>request.id===(pageKey?this.pagePriorities?.get(pageKey)?.id:this.latest)});if(!stillBound())return '';Object.assign(returned,{source:r.source,provider:r.provider,...(r.cached&&{cached:true})});if(gameId)this.stats.translation(gameId,text,r.text);this.embedCached(text,r.text,{language:cacheLanguage,source:r.source,provider:r.provider});/* 2026-11-21 (owner, 千恋＊万花 r34: lines the patch did not pair got their fallback translation 1 to 8 s later, after the reader had moved on, and it was dropped): a late answer still fills the line wherever it is shown (on screen, the page's earlier lines, the log) */if(!current()&&r?.text)try{this.compositorText(text,r.text,cacheLanguage);this.emit('reader-event',{type:'call',method:'deliverBackfill',args:[text,r.text,'late',{target:cacheLanguage,source:r.source,provider:r.provider}]});}catch{}return r.text;}
+  try{const r=await this.chainTranslate(text,options,{id:request.id,current:needed,foreground:()=>request.id===(pageKey?this.pagePriorities?.get(pageKey)?.id:this.latest)});if(!stillBound())return '';Object.assign(returned,{source:r.source,provider:r.provider,...(r.cached&&{cached:true})});if(gameId)this.stats.translation(gameId,text,r.text);this.embedCached(text,r.text,{language:cacheLanguage,source:r.source,provider:r.provider});/* 2026-11-21 (owner, 千恋＊万花 r34: lines the patch did not pair got their fallback translation 1 to 8 s later, after the reader had moved on, and it was dropped): a late answer still fills the line wherever it is shown (on screen, the page's earlier lines, the log) */if(!current()&&r?.text)try{this.compositorText(text,r.text,cacheLanguage);this.emit('reader-event',{type:'call',method:'deliverBackfill',args:[text,r.text,'late',{target:cacheLanguage,source:r.source,provider:r.provider}]});}catch{}return r.text;}
   catch(error){
    const local=require('../core/providers.cjs').localEngine(options.provider,options.baseUrl);
-   if(local?current():stillBound())this.translationRetries().add(text,{gameId,options,...(local&&{current})});
+   if(local?needed():stillBound())this.translationRetries().add(text,{gameId,options,...(local&&{current:needed})});
    throw error;
   }}
  /* One translation per line: a later, better answer replaces the compositor's copy too, so the overlay row and the compositor never show two different translations of one sentence (#1128) */
@@ -708,7 +766,7 @@ class Reader{
     if(!current())return '';
    }
    if(chain.isLocal(opts.provider))await this.localReady(opts,id,current);
-   /* source.joinWraps: the box's own wraps are joined for the translator in a game whose profile asks for it */const value=normalizeTranslation(await this.translator().translate(require('../core/profiles/index.cjs').get(this.gal?.hooks?.profile,'source.joinWraps',false)===true?joinWraps(text):text,opts,current,foreground));
+   /* source.joinWraps: the box's own wraps are joined for the translator in a game whose profile asks for it */const value=normalizeTranslation(await this.translator().translate(require('../core/profiles/index.cjs').get(this.gal?.hooks?.profile,'source.joinWraps',false)===true?joinWraps(text,this.gal?.placement?.wraps?.(text)):text,opts,current,foreground));
    if(key&&value&&generation===this.visualGeneration&&game===this.gameId){
     this.strictMtCache??=new Map();this.strictMtCache.set(key,value);
     if(this.strictMtCache.size>800)this.strictMtCache.delete(this.strictMtCache.keys().next().value);
@@ -799,6 +857,8 @@ class Reader{
    case 'galHitRegions':{
     const validRect=x=>x&&[x.x,x.y,x.width,x.height].every(Number.isFinite);
     if(!Array.isArray(r.regions)||r.regions.length>256||!r.regions.every(validRect))break;
+    /* a report of the same page that a later one overtook on the way (web/reader/bootstrap.js numbers them) */
+    if(typeof r.page==='string'&&Number.isSafeInteger(r.order)){const last=this.regionReport;if(last?.page===r.page&&r.order<last.order)break;this.regionReport={page:r.page,order:r.order};}
     /* the page's own CSS-to-physical ratio, which a relayed press is turned back with (reader-pointer-relay.cjs) */
     const ratio=require('./reader-pointer-relay.cjs').validRatio(Number(r.dpr));if(ratio)this.pageRatio=ratio;
     const grip=r.lookupGrip,lookupGrip=validRect(grip?.area)&&Array.isArray(grip.controls)&&grip.controls.length<=64&&grip.controls.every(validRect)?grip:null;
@@ -876,7 +936,8 @@ class Reader{
     break;
    }
    case 'gameFontFollow':{const values=this.followGameFont();if(values)this.emit('reader-event',{type:'enginePreferences',values});reply('restoreGalSettings',{...g?.preferences});break;}
-   case 'gameFontsLoad':reply('gameFonts',this.fonts?.payload(true));break;
+   case 'gameFontsLoad':reply('gameFonts',this.fonts?.payload());break;
+   case 'gameFontData':{const id=String(r.id||'');reply('gameFontData',id,await this.fonts?.data(id)||'');break;}
    case 'gameFontsRescan':if(this.gamePid)await this.confirmGameFont('rescan',{force:true});break;
    case 'gameFontsApply':if(this.fonts?.current?.status==='ready'){const fonts=this.fonts.current.fonts,prefs={...g.preferences};for(const[lang,key]of [['ja','japaneseFont'],['zh','chineseFont']]){const f=fonts.find(f=>f.lang===lang);if(f)prefs[key]='game:'+f.id;}g.save(prefs);this.fonts.markApplied();reply('restoreGalSettings',prefs);}break;
    case 'configure':{
@@ -934,7 +995,7 @@ class Reader{
    case 'dictRepair':this.runtime.learning().install(true,true,Array.isArray(r.only)?r.only.filter(x=>['sudachi','unidic'].includes(x)):null).catch(()=>{});break;
    case 'learningInstall':this.runtime.learning().install(true).catch(()=>{});break;
    case 'galMaskLoaded':case 'galMaskError':if(Number.isSafeInteger(r.id)&&r.id===g?.lastFrameId){const count=Number.isSafeInteger(r.count)&&r.count>=0&&r.count<=4000?r.count:0;g.notify({maskMessage:r.type==='galMaskLoaded'?(r.provisional?'遮罩预览已加载：':'遮罩图片已加载：')+count+' 块原文小区域':'阅读层无法解码遮罩图片，请查看状态诊断'});}break;
-   default:if(Number.isSafeInteger(r.id)){if(study.choice(this)||study.awaitingGame(this))break;this.latest=r.id;if(r.disabled!==undefined){cancelStaleLocal(this);break;}const generation=this.visualGeneration,stillBound=()=>this.active()&&this.visualGeneration===generation;/* ② the compositor draws the Japanese itself: furigana from the shared rule (game ruby in the line, then dictionary-settled readings) */if(g?.compositor&&g.preferences?.furigana!==false&&r.text)require('./example-ruby.cjs').exampleRuby(null,this.runtime.learning(),[{text:String(r.text)}]).then(x=>{const it=x?.items?.[0];if(stillBound()&&it?.spans?.length)g.compositor?.ruby?.(it.text,it.spans.map(sp=>[sp.start,sp.end,String(sp.reading||'')]));}).catch(()=>{});try{const target=this.targetLanguage(this.requestOptions(r)),returned={},p=g?.hooks?.originalText,translated=await this.translate(r,returned);
+   default:if(Number.isSafeInteger(r.id)){if(study.choice(this)||study.awaitingGame(this))break;this.latest=r.id;if(r.disabled!==undefined){this.standing=null;cancelStaleLocal(this);break;}const generation=this.visualGeneration,stillBound=()=>this.active()&&this.visualGeneration===generation;/* ② the compositor draws the Japanese itself: furigana from the shared rule (game ruby in the line, then dictionary-settled readings) */if(g?.compositor&&g.preferences?.furigana!==false&&r.text)require('./example-ruby.cjs').exampleRuby(null,this.runtime.learning(),[{text:String(r.text)}]).then(x=>{const it=x?.items?.[0];if(stillBound()&&it?.spans?.length)g.compositor?.ruby?.(it.text,it.spans.map(sp=>[sp.start,sp.end,String(sp.reading||'')]));}).catch(()=>{});try{const target=this.targetLanguage(this.requestOptions(r)),returned={},p=g?.hooks?.originalText,translated=await this.translate(r,returned);
     if(!stillBound())break;
     if(this.gal===g&&p===g?.hooks?.originalText&&p?.matchedBody?.(r.text))this.recordTranslation('body',{...returned,target},p.translationIndex);/* ② the compositor draws this translation beside / instead of the line */if(this.active()&&target===this.targetLanguage())g?.compositor?.text(String(r.text||''),translated);reply('deliver',r.id,translated,false,'',{target,...returned});}catch(e){if(stillBound())reply('deliver',r.id,'',true,e.message);}}else throw Error('UNKNOWN_READER_ACTION');
   }
@@ -1188,7 +1249,7 @@ class Reader{
   try{require('../core/owner-tests.cjs').revokeFor(this.root);}catch{}
   if(this.stopping)return this.stopping;
   Reader.prototype.clearGameVisuals.call(this);this.visualIdentity='';
-  this.closed=true;++this.latest;++this.lookup;this.pageScope='';this.gamePid=null;this.hotkeyBind=null;clearInterval(this.tick);clearTimeout(this.hideTimer);
+  this.closed=true;++this.latest;++this.lookup;this.pageScope='';this.gamePid=null;this.hotkeyBind=null;clearInterval(this.tick);clearTimeout(this.hideTimer);clearTimeout(this.lineWaitTimer);
   // Keep failed teardown resources out of the live reader, but reachable for another stop.
   const gal=this.gal||this.stoppingGal,child=gal?.process;this.stoppingGal=gal;this.gal=null;this.windowFault=null;
   const stops=[()=>this.translation?.clearContext?.(),()=>this.retryQueue?.clear(),()=>this.stats.reset(),()=>gal?.send?.({type:'unbind'}),()=>gal?.stop(),()=>require('../core/owned-exit.cjs').trackStop(this,child)];

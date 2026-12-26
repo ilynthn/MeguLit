@@ -67,7 +67,7 @@ public sealed class GlassLayer:IDisposable{
  // Panel rectangles; thread-safe (the bridge calls it straight from its input thread).
  public void Set(List<Box> rects,int radius){lock(Gate){Rects=rects??new List<Box>();State.Rects=Rects;State.At=Clock.ElapsedTicks;}Start();Wake.Set();}
  // The magnifier takes about a second to start: begin when the page first reports (it does on load), not on first open.
- void Start(){lock(Gate){if(Worker!=null)return;Worker=new Thread(Run);Worker.IsBackground=true;Worker.Name="MeguLit glass";Worker.Priority=ThreadPriority.BelowNormal;Worker.Start();}}
+ void Start(){lock(Gate){if(Worker!=null)return;Worker=LoopWorker.Start(Run,"MeguLit glass");}}
  // Called every bridge tick: where the overlay is and whether glass may be read at all.
  public void Follow(IntPtr overlay,bool visible){POINT o=new POINT();bool ok;lock(Gate)ok=overlay!=IntPtr.Zero&&visible&&Rects.Count>0;ok=ok&&ClientToScreen(overlay,ref o);bool changed;
   lock(Gate){changed=State.Overlay!=overlay||State.Visible!=ok||State.X!=o.X||State.Y!=o.Y;State.Overlay=overlay;State.Visible=ok;State.X=o.X;State.Y=o.Y;}

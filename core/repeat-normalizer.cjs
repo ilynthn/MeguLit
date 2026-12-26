@@ -11,6 +11,8 @@
 //  - when a block holds Japanese units, units without kana that follow them (other language tracks) are dropped.
 // A stream that does not repeat consistently is passed through unchanged; nothing is removed on string equality alone.
 const KANA=/[ぁ-ゟァ-ヺー]/u,HAN=/[㐀-鿿]/u;const LETTER=/[ぁ-ゟァ-ヺ㐀-鿿A-Za-z0-9Ａ-Ｚａ-ｚ０-９]/u;
+/* 2026-12-25 (うたわれるもの: a line of pauses only): a run of marks is how the line is written, never evidence that the stream repeats */
+const MARKS=/^[\s…‥・.．。、，―—─－\-ーｰ～〜！？!?♪♡♥☆★]+$/u;
 function norm(s){return s.replace(/[\r\n]+/g,'');}
 // Runs of consecutive equal units. Returns [{raw, count}] covering the whole text; non-repeating text is one run.
 function runs(text){
@@ -43,11 +45,11 @@ class RepeatNormalizer{
      copies of a whole line leave nothing but spacing. */
   const copiesOnly=list.every(r=>r.count>1||!norm(r.raw).trim());
   const repeated=list.filter(r=>r.count>1&&(!japanese||KANA.test(r.raw)));const runFactor=copiesOnly&&repeated.length?Math.min(...repeated.map(r=>r.count)):1;
-  const cf=charFactor(text);st.push({run:runFactor,char:cf});if(st.length>this.window)st.shift();
+  const marks=MARKS.test(text),cf=charFactor(text);if(!marks){st.push({run:runFactor,char:cf});if(st.length>this.window)st.shift();}
   // One block is evidence enough when a long unit (10+ characters) repeats 3+ times in a row, or a whole 12+ character
   // line has every character doubled: scripts do not do that, so the stream's first lines are not shown repeated.
-  const strong=copiesOnly?repeated.filter(r=>norm(r.raw).length>=10&&r.count>=3).map(r=>r.count):[];
-  const f=Math.max(this.factor(st,'run'),strong.length?Math.min(...strong):1),c=Math.max(this.factor(st,'char'),cf>1&&norm(text).length>=12?cf:1);
+  const strong=copiesOnly&&!marks?repeated.filter(r=>norm(r.raw).length>=10&&r.count>=3).map(r=>r.count):[];
+  const f=Math.max(this.factor(st,'run'),strong.length?Math.min(...strong):1),c=Math.max(this.factor(st,'char'),cf>1&&!marks&&norm(text).length>=12?cf:1);
   if(c>1&&cf===c){let out='';const s=[...text];for(let i=0;i<s.length;){out+=s[i];let j=i+1;while(j<s.length&&j-i<c&&s[j]===s[i])j++;i=j;}return out;}
   if(f<=1)return text;
   let seenJapanese=false;const parts=[];
@@ -65,4 +67,4 @@ class RepeatNormalizer{
   return parts.join('');
  }
 }
-module.exports={RepeatNormalizer,runs,charFactor};
+module.exports={MARKS,RepeatNormalizer,runs,charFactor};

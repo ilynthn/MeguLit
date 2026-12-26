@@ -102,6 +102,24 @@ test('an HTTP error and a connection without a response leave distinct discovery
  assert.equal(await stalled.attach({timeout:250}),false);
  assert.equal(stalled.discovery.phase,'no-endpoint');assert.equal(stalled.discovery.reason,'CDP_HTTP_TIMEOUT');
 });
+/* 2026-12-26 (an RPG Maker MV game on a slow machine): the page answered nothing in its first minute, MeguLit gave up, and the whole
+   session had no text. The launch's own connect() is what services/bridge.cjs starts beside the game */
+test('a page that answers only after the first minute is still read; the game ending stops the asking',async t=>{
+ const f=socketFixture(t),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'late-page-')),dir=path.join(root,'game');t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ fs.mkdirSync(path.join(dir,'www'),{recursive:true});fs.writeFileSync(path.join(dir,'Game.exe'),'MZ');fs.writeFileSync(path.join(dir,'nw.dll'),'DevTools listening on ');fs.writeFileSync(path.join(dir,'icudtl.dat'),'');fs.writeFileSync(path.join(dir,'package.json'),'{"name":"","main":"www/index.html"}');
+ const trace=[],start=async respond=>{
+  const p=await require('../core/text-paths-launch.cjs').prepare({root,exe:path.join(dir,'Game.exe'),profile:{engine:'rpgm'},enabled:true,trace:(stage,v)=>trace.push([stage,v])});
+  assert.equal(p.path,'web');let clock=0,asked=0;p.session.now=()=>clock;
+  p.session.port=await discoveryServer(t,(req,res)=>{asked++;clock+=61000;respond(asked,res);});return {p,asked:()=>asked};};
+ const late=await start((n,res)=>n===1?res.destroy():res.end(JSON.stringify([{id:'game',type:'page',url:'file:///www/index.html',webSocketDebuggerUrl:'ws://fixture'}])));t.after(()=>late.p.session.stop().catch(()=>{}));
+ /* the late answer comes within the round's own time */
+ const list=late.p.session.now;late.p.session.now=()=>late.asked()>1?61000:list();
+ await late.p.connect();assert.equal(late.p.session.pages.size,1,'the page is read once it answers');assert.equal(f.sockets.length,1);
+ assert.deepEqual(trace.filter(x=>x[0]==='text-paths-web').map(x=>x[1].attached),[false,true]);
+ const ended=await start((n,res)=>res.destroy()),going=ended.p.connect();while(!ended.asked())await new Promise(r=>setTimeout(r,10));
+ await ended.p.session.stop();await going;const asked=ended.asked();await new Promise(r=>setTimeout(r,2300));assert.equal(ended.asked(),asked,'nothing asks after the game has ended');
+});
 test('a listed page whose first protocol command stalls closes at the initialization deadline',async t=>{
  const old=global.WebSocket,calls=[];let closed=false;
  class StalledSocket{constructor(){queueMicrotask(()=>this.onopen());}send(raw){calls.push(JSON.parse(raw).method);}close(){closed=true;this.onclose();}}
@@ -117,4 +135,14 @@ test('a missing initialization reply after scripts were installed restores the p
  assert.ok(f.calls.some(m=>m.params?.expression?.includes('__megulitText.stop')));
  assert.equal(f.calls.filter(m=>m.method==='Page.removeScriptToEvaluateOnNewDocument').length,2);
  assert.equal(p.pages.size,0);
+});
+/* 2026-12-25 (TyranoScript on NW.js 0.12): the page was asked every 200 ms, so every cleared and every new line was known up to 200 ms late */
+test('Chrome 41: what the page tells is known within a few frames, also when it is told right after the last answer',async t=>{
+ const f=socketFixture(t,{legacy:true}),p=new WebTextPath({port:1});t.after(()=>p.stop());
+ await p.attachPage({id:'page',webSocketDebuggerUrl:'ws://fixture'});
+ const awake=setInterval(()=>{},50);t.after(()=>clearInterval(awake)); /* the reader's own timer keeps no process alive */
+ let seen;p.report=()=>seen(performance.now());const late=[];
+ for(let i=0;i<6;i++){const told=new Promise(done=>{seen=done;}),at=performance.now();f.sockets[0].ctx.__megulitReport('{}');late.push(await told-at);}
+ /* the first falls anywhere between two questions; the best of the rest is what a machine without other work needs */
+ assert.ok(Math.min(...late.slice(1))<100,'told after '+late.map(Math.round).join(', ')+' ms');
 });

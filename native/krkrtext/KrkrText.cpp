@@ -35,6 +35,8 @@ HHOOK MessageHook;
 UINT TickMessage;
 iTJSDispatch2 *ReportFn;
 bool Installed;                  // __megulitKrkrState exists: later ticks only refresh
+bool NotMade;                    // the last tick found no message window of the game yet
+volatile LONG Asked;             // a tick is on its way to the game's thread
 DWORD LastTick;
 
 std::string Utf8(const wchar_t *s) {
@@ -111,7 +113,9 @@ public:
    // ToMe_CHARS: text architecture ③, one record per sentence with every character's box (up to 28000 characters)
    size_t len = text ? wcslen(text) : 0;
    // ToMe_ENGINE_LOG: the backlog channel (docs/hide-layers.md), one short line; HookBridge hands it to its EngineInfo parser
-   if (text && ((wcsncmp(text, L"ToMe_KRKR ", 10) == 0 && len < 8192) || (wcsncmp(text, L"ToMe_CHARS ", 11) == 0 && len < 28000) || (wcsncmp(text, L"ToMe_ENGINE_LOG ", 16) == 0 && len < 64))) {
+   // ToMe_SCRIPT: #window, the script stands or goes on again (script.inc st.stopSay)
+   // ToMe_DIALOG: the message layer left the screen or came back (st.vis)
+   if (text && ((wcsncmp(text, L"ToMe_KRKR ", 10) == 0 && len < 8192) || (wcsncmp(text, L"ToMe_CHARS ", 11) == 0 && len < 28000) || (wcsncmp(text, L"ToMe_ENGINE_LOG ", 16) == 0 && len < 64) || (wcsncmp(text, L"ToMe_SCRIPT ", 12) == 0 && len < 64) || (wcsncmp(text, L"ToMe_DIALOG ", 12) == 0 && len < 64))) {
     std::string line = Utf8(text);
     for (char &c : line) if (c == '\n') c = '\x1f'; else if (c == '\r') c = ' '; // one protocol line; HookBridge restores the breaks
     Push(line);
@@ -196,10 +200,7 @@ const char *const Needed[] = {
  "tTJSVariant::~ tTJSVariant()",
  "void tTJSVariant::Clear()",
  "tTJSVariantType tTJSVariant::Type()",
-#ifndef MEGULIT_KRKR_STDCALL
- // The const overload came with a later engine; nothing here calls it on a const value.
- "tTJSVariantType tTJSVariant::Type() const",
-#endif
+ // Not "Type() const": that overload came later than the cdecl interface itself (2.28.2 has none), and nothing here calls it.
  "iTJSDispatch2 * tTJSVariant::AsObjectNoAddRef() const",
  "tTJSString::tTJSString(const tTJSVariant &)",
  "const tjs_char * tTJSString::c_str() const",
@@ -266,7 +267,7 @@ void *FindExporter(std::string &why) {
   for (const char *name : Needed) {
    int r = Probe(e, name);
    if (r < 0) { why = OtherInterface; return NULL; }
-   if (r == 0) { all = false; missing = name; break; }
+   if (r == 0) { if (all) missing.clear(); else missing += "; "; all = false; missing += name; } // every one, so one log names them all
   }
   if (all) {
    HasTryBlock = Probe(e, TryBlock) == 1;
@@ -354,6 +355,7 @@ void Tick() {
  Evaluate(&call);
  std::string status = Utf8((error.empty() ? result : error).c_str());
  if (error.empty() && result.compare(0, 3, L"ok ") == 0) Installed = true;
+ NotMade = error.empty() && result.compare(0, 5, L"wait ") == 0;
  if (result == L"lost") Installed = false;
  SetStatus(status);
 #ifdef MEGULIT_KRKR_DEBUG
@@ -377,7 +379,7 @@ bool TickSafe() { __try { Tick(); return true; } __except (EXCEPTION_EXECUTE_HAN
 void TickGuarded() { if (!TickSafe()) { TickMessage = 0; SetStatus("crashed; stopped"); } }
 LRESULT CALLBACK OnMessage(int code, WPARAM w, LPARAM l) {
  MSG *m = (MSG *)l;
- if (code >= 0 && w == PM_REMOVE && TickMessage && m->message == TickMessage) { m->message = WM_NULL; TickGuarded(); }
+ if (code >= 0 && w == PM_REMOVE && TickMessage && m->message == TickMessage) { m->message = WM_NULL; InterlockedExchange(&Asked, 0); TickGuarded(); }
  return CallNextHookEx(MessageHook, code, w, l);
 }
 BOOL CALLBACK OwnWindow(HWND h, LPARAM out) {
@@ -393,8 +395,10 @@ BOOL CALLBACK OwnWindow(HWND h, LPARAM out) {
 DWORD WINAPI Writer(void *) {
  wchar_t name[64]; swprintf_s(name, L"\\\\.\\pipe\\MeguLitKrkr-%lu", GetCurrentProcessId());
  HANDLE pipe = INVALID_HANDLE_VALUE;
- for (;;) {
-  WaitForSingleObject(Wake, 1000);
+ // 2026-12-25 (KAG3, cloud run): the text is only hidden while the pipe is open. It was first tried a second after this DLL came in, and a
+ // game started again wrote half of its first sentence before that. HookBridge has the pipe before it loads this DLL: tried at once.
+ for (bool first = true;; first = false) {
+  if (!first) WaitForSingleObject(Wake, 1000);
   if (Leaving) { if (pipe != INVALID_HANDLE_VALUE) CloseHandle(pipe); InterlockedExchange(&Connected, 0); return 0; }
   if (pipe == INVALID_HANDLE_VALUE) {
    pipe = CreateFileW(name, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
@@ -404,6 +408,9 @@ DWORD WINAPI Writer(void *) {
   }
   std::deque<std::string> batch;
   EnterCriticalSection(&Gate); batch.swap(Out); LeaveCriticalSection(&Gate);
+  // 2026-12-24 (KiriKiri2 live: MeguLit ended by force, the text window stayed empty). A sentence that waits for its click writes nothing, so
+  // a pipe nobody reads any more was never noticed and the hide stayed on. An empty line a second asks; HookBridge passes over it.
+  if (batch.empty()) batch.push_back("");
   for (auto &line : batch) {
    std::string data = line + "\n";
    DWORD done = 0;
@@ -465,8 +472,16 @@ DWORD WINAPI Run(void *) {
  HideFn = new HideFunction();
  MakeCtlPath();
  TickMessage = RegisterWindowMessageW(L"MeguLitKrkrTick-v1");
+ // 2026-12-25 (KAG3, cloud run): a game without a title screen writes its first sentence about a second after its window opened, before the
+ // first tick, which came a second after this DLL: that sentence stayed the game's own on every start. The first tick goes out at once, for
+ // a thread that is held (native/fontprobe/StartHold.h) to find first, and while the game is still making its message window the next ones
+ // follow closely.
+ const DWORD from = GetTickCount(); DWORD posted = from; bool first = true;
  for (;;) {
-  Sleep(Installed ? 3000 : 1000);
+  const bool starting = !Installed && GetTickCount() - from < 15000 && (!MessageHook || Asked || NotMade);
+  if (!first) Sleep(Installed ? 3000 : starting ? 50 : 1000);
+  first = false;
+  if (starting && Installed || Asked && GetTickCount() - posted < 1000) continue;
   if (!wheelChecked) wheelChecked = InstallKrkrWheel();
   if (!TickMessage) return 0;
   HWND window[1] = {NULL};
@@ -479,7 +494,8 @@ DWORD WINAPI Run(void *) {
    GameThread = tid; GameWindow = window[0];
    if (!MessageHook) { SetStatus("off: no message hook"); continue; }
   }
-  PostMessageW(window[0], TickMessage, 0, 0);
+  posted = GetTickCount(); InterlockedExchange(&Asked, 1);
+  if (!PostMessageW(window[0], TickMessage, 0, 0)) InterlockedExchange(&Asked, 0);
  }
 }
 } // namespace

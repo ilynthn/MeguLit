@@ -18,7 +18,7 @@ test('hook DLL: the selected stream that cannot write back feeds the GDI hide, n
  assert.match(t,/TextOutput\(tp, hp, buffer, buff\.size\);[\s\S]{0,600}if \(!\(hp\.type & EMBED_ABLE\) && check_embed_able\(tp\)\)\s*\{?\s*MeguLitGdiHide::Feed\(tp, hp, buff\);/);
  const h=read('native/megulithook/MeguLitGdiHide.h');
  assert.match(h,/attachFunction\(F_TextOutA \| F_TextOutW \| F_ExtTextOutA \| F_ExtTextOutW \| F_DrawTextA \| F_DrawTextW \| F_DrawTextExA \| F_DrawTextExW\)/);
- assert.match(h,/if \(!armed \|\| !\(hit \|\| ruby\) \|\| !check_embed_able\(tp\)\)\s*return false;/,'never hides once the host switches the stream off');
+ assert.match(h,/if \(leave \|\| !armed \|\| !\(hit \|\| ruby\) \|\| !check_embed_able\(tp\)\)\s*return false;/,'never hides once the host switches the stream off');
  assert.match(h,/Msg::Log\("MeguLit_GDIHIDE hit fn=%s size=%ld n=%d"/);
  assert.doesNotMatch(h,/bruns|libscr|gameplay/i,'no engine or game names');});
 test('hook DLL: GDI functions skip only matched dialogue and otherwise pass through untouched',()=>{
@@ -29,7 +29,7 @@ test('hook DLL: GDI functions skip only matched dialogue and otherwise pass thro
  assert.match(c,/DT_CALCRECT\) && MeguLitGdiHide::Skip\(/,'measuring calls are never skipped');
  const e=read('native/megulithook/embed_util.cc');
  assert.match(e,/if \(hp\.embed_hook_font\)\s*\{\s*MeguLitGdiHide::FontWanted = true;\s*attachFunction\(hp\.embed_hook_font\);/,'font switching only when an embed hook asked for it, as before');
- for(const f of ['build-x86.cmd','build-x64.cmd'])assert.match(read('native/megulithook/'+f),/for %%F in \(MeguLitGdiHide\.h (MeguLitDrawSkip\.h )?(MeguLitMarks\.h )?(MeguLitEmbedWait\.h )?texthook\.cc hijackfuns\.cc embed_util\.cc( main\.cc)?( veh_hook\.cpp)?( hookfinder\.cc)?( enginecontrol\.cpp)?\) do copy \/y/,f);});
+ for(const f of ['build-x86.cmd','build-x64.cmd'])assert.match(read('native/megulithook/'+f),/for %%F in \(MeguLitGdiHide\.h (LateModules\.h )?(MeguLitDrawSkip\.h )?(MeguLitMarks\.h )?(MeguLitEmbedWait\.h )?texthook\.cc hijackfuns\.cc embed_util\.cc( main\.cc)?( veh_hook\.cpp)?( hookfinder\.cc)?( enginecontrol\.cpp)?\) do copy \/y/,f);});
 test('name plates, per engine: only an engine whose profile declares name brackets has its leading bracketed name left out of the hide; the self-test runs in CI',()=>{
  const h=read('native/megulithook/MeguLitGdiHide.h');
  assert.ok(h.includes('bool named = Brackets(open, close)')&&h.includes('if (named)'),'the name rule runs only when the engine declared it');
@@ -96,12 +96,12 @@ test('hook-native sends the probe once per state and forgets it with the process
  n.process={};n.probeHide(true);assert.deepEqual(sent.at(-1),{type:'probe',on:true},'the new process receives its own probe');});
 test('host: the probe switches the probed stream on without replacement, keeps it through a read-mode disable, and feeds the glyph hide',()=>{
  const b=read('native/HookBridge.cs');
- assert.ok(b.includes('else if(type=="probe"){object pv;ProbeWanted=!ProfileKeepGameDialogue&&d.TryGetValue("on",out pv)&&Convert.ToBoolean(pv);Probe();}'));
+ assert.ok(b.includes('else if(type=="probe"){object pv;ProbeWanted=!ProfileKeepGameDialogue&&d.TryGetValue("on",out pv)&&Convert.ToBoolean(pv);Probe();ConvertedOff();}'));
  assert.ok(b.includes('!c.gdiProbe)return;on=(ReplacementEnabled||ProbeWanted)&&(!DotsOwn(c)||YurisGdiOwn(Selected));name=c.name;MarkEmbedDirty(Selected);}FlushEmbedSync();'),'only the stream the GDI hide probes');
  assert.ok(b.includes('if(key==Selected)return Armed(c)&&(ReplacementEnabled||ProbeWanted&&c.gdiProbe)&&(!DotsOwn(c)||YurisGdiOwn(key));'));
  const onConnect=b.slice(b.indexOf('static void OnConnect('),b.indexOf('static void OnDisconnect('));
  assert.match(onConnect,/if\(pid!=Pid\)return;Connected=true;ReattachHooks\(\);ApplySettings\(\);StartGuard\(\);\s*lock\(Gate\)\{[\s\S]*?if\(Selected!=""\)MarkEmbedDirty\(Selected\);\s*\}\s*FlushEmbedSync\(\);/,'on connect too');
- assert.match(b,/static bool GlyphWanted\(\)\{lock\(Gate\)\{Candidate c;return !EngineAlone\(\)&&!GpuSact2Ready&&!HookTarget\.ChineseText&&!GlyphCached&&Enabled&&\(ReplacementEnabled\|\|ProbeWanted\)&&Selected!=""/,'glyph hide lines are pushed while probing unless the engine has its own painter or displays Chinese');});
+ assert.match(b,/static bool GlyphWanted\(\)\{lock\(Gate\)\{Candidate c;return !GlyphRests&&!GpuSact2Ready&&!HookTarget\.ChineseText&&!GlyphCached&&Enabled&&\(ReplacementEnabled\|\|ProbeWanted\)&&Selected!=""&&Candidates\.TryGetValue\(Selected,out c\)&&!EngineAlone\(c\)&&/,'glyph hide lines are pushed while probing unless the engine has its own painter or displays Chinese');});
 test('reader: where the hook cannot hide the game text, MeguLit does not paint a second copy of the Japanese line over it',()=>{
  const g=read('web/reader/modules/gal.js');
  assert.match(g,/body\.megulit-gal-bound\.megulit-readonly-hook \.sentence-window:not\(\.megulit-island-page\) \.sentence-text \.char-token \{ -webkit-text-fill-color:transparent!important;/);

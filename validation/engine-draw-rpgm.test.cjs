@@ -4,7 +4,7 @@
    rpg_core.js / rpg_windows.js it touches (Bitmap, Window_Base, Window_Message's text loop, command windows, a scene). No
    game, no browser. */
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
-const defaultDraw={roles:false,advhdInput:false,cmvsInput:false,majiroMessage:false,majiroName:false,majiroChoice:false,majiroBacklog:false,cmvsMessage:false,cmvsName:false,cmvsChoice:false,cmvsBacklog:false,cmvsChoiceText:null,softpalMessage:false,fvpInput:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,unityNameHide:false,unityChoiceHide:false,unityBacklog:false,unityComponents:[],nscripterText:false,nscripterBody:false,nscripterChoice:false,nscripterBacklog:false,hideNames:false,krkrLinkHide:false,krkrBacklog:false,backlogSignal:false,engineWeight:false,placedRubyFit:false,krkrAnyPackage:false,krkrStdcall:false,webUiHide:false,webNameHide:false,webChoiceHide:false,rpgmBacklog:false,rpgmMessageOnly:false,rpgmUiSize:false,tyranoBacklog:false,embedAll:false,renpyNameHide:false,renpyChoiceHide:false,renpyBacklog:false,yurisMessage:false,yurisName:false,yurisChoice:false,yurisBacklog:false,realliveBacklog:false,yuzuTextTitles:[],yuzuNameTitles:[],yuzuChoiceTitles:[],yuzuGuestMethods:[],sourceHide:0,sourceHideProbe:false,engineTable:null,viaRoles:[],layerRoles:[],artemisBacklog:false,artRows:[],artPages:[],catalogFacingPages:false};
+const defaultDraw={lookFromPicture:false,inkIsText:false,plainOutline:false,bodySizeIsFont:false,glyphWatch:false,fontRemember:true,webLook:false,roles:false,engineBody:false,unityLines:false,rgssLines:false,advhdInput:false,cmvsInput:false,majiroMessage:false,majiroName:false,majiroChoice:false,majiroBacklog:false,cmvsMessage:false,cmvsName:false,cmvsChoice:false,cmvsBacklog:false,cmvsChoiceText:null,softpalMessage:false,fvpInput:false,aliceText:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,unityNameHide:false,unityChoiceHide:false,unityBacklog:false,unityComponents:[],nscripterText:false,nscripterBody:false,nscripterChoice:false,nscripterBacklog:false,n2systemText:false,hideNames:false,krkrLinkHide:false,krkrBacklog:false,backlogSignal:false,engineWeight:false,placedRubyFit:false,krkrAnyPackage:false,krkrStdcall:false,krkrStrings:false,krkrNameLayers:false,ownFill:false,webUiHide:false,webNameHide:false,webChoiceHide:false,rpgmBacklog:false,rpgmMessageOnly:false,rpgmUiSize:false,tyranoBacklog:false,embedAll:false,renpyNameHide:false,renpyChoiceHide:false,renpyBacklog:false,yurisMessage:false,yurisBody:false,cs2Plane:false,yurisName:false,yurisChoice:false,yurisBacklog:false,realliveBacklog:false,yuzuTextTitles:[],yuzuNameTitles:[],yuzuChoiceTitles:[],yuzuGuestMethods:[],sourceHide:0,sourceHideProbe:false,engineTable:null,viaRoles:[],layerRoles:[],artemisBacklog:false,artemisLayerHide:false,artemisLines:false,artRows:[],artPages:[],catalogFacingPages:false};
 const {RPGM_SCRIPT}=require('../core/text-paths-rpgm.cjs'),W=require('../core/text-paths-web.cjs'),TP=require('../core/text-paths.cjs');
 
 const STANDIN=String.raw`
@@ -160,7 +160,7 @@ test('web path wiring: the RPG Maker reader rides along; an old draw.embed never
  assert.deepEqual(received,[{roles:true}],'only roles reach the game page (embed / zh are never sent), once across reader layout changes');
  assert.equal(p.drawEmbed,undefined);
  const prof=require('../core/profiles/index.cjs');assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'RPG Maker MV/MZ'}).draw,defaultDraw,'RPG Maker canvas detection does not grant wrapper or embed permission');
- assert.deepEqual(prof.profileFor({engine:'RPG Maker MV/MZ'}).draw,{...defaultDraw,roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true,rpgmUiSize:true,placedRubyFit:true},'a game nobody calibrated: the engine file grants the message reader and in-place choices, no other window; readings fit between the window\'s rows');
+ assert.deepEqual(prof.profileFor({engine:'RPG Maker MV/MZ'}).draw,{...defaultDraw,roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true,rpgmUiSize:true,placedRubyFit:true,fontRemember:true,plainOutline:true},'a game nobody calibrated: the engine file grants the message reader and in-place choices, no other window; readings fit between the window\'s rows');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,defaultDraw);
 });
 
@@ -274,14 +274,44 @@ test('engine profiles enable only their declared draw permissions, including Uta
  assert.ok(engines.includes('rpgmaker'));
  const utage={...expected,roles:true};
  /* KiriKiri: what the engine file advises for a game no seed knows (layer engine-uncalibrated); a game with a seed gets none of it */
- const declared={utage,kirikiri:{...expected,backlogSignal:true,engineWeight:true,placedRubyFit:true,krkrAnyPackage:true,krkrStdcall:true},nscripter:{...expected,nscripterBody:true,nscripterChoice:true,placedRubyFit:true},
+ /* Unity nobody calibrated: the hook follows the dialogue component; options and the log in place */
+ const UNITY={unityLines:true,unityNameHide:true,unityChoiceHide:true,placedRubyFit:true,inkIsText:true};
+ const declared={/* AliceSoft: the engine's own reader of its text calls (core/alice-draw.cjs) */system3:{...expected,aliceText:true,placedRubyFit:true,inkIsText:true},system4:{...expected,aliceText:true,placedRubyFit:true,inkIsText:true},kirikiri:{...expected,backlogSignal:true,engineWeight:true,placedRubyFit:true,krkrAnyPackage:true,krkrStdcall:true,krkrStrings:true,krkrNameLayers:true,ownFill:true},nscripter:{...expected,nscripterBody:true,nscripterChoice:true,engineBody:true,placedRubyFit:true},
+  /* the engine's own text layout leaves the dialogue undrawn and says where each character goes (core/engine-body.cjs) */
+  siglus:{...expected,sourceHide:7,engineBody:true,placedRubyFit:true,inkIsText:true},bgi:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true,inkIsText:true},
+  majiro:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true,inkIsText:true},mages:{...expected,roles:true,sourceHide:1,engineBody:true,placedRubyFit:true,inkIsText:true},
+  malie:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},nexas:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
+  /* YU-RIS: the same, for the message instruction and the engine's own pens (validation/yuris-uncalibrated.test.cjs) */
+  yuris:{...expected,yurisMessage:true,yurisBody:true,placedRubyFit:true,inkIsText:true},
+  /* CatSystem2: the message window's text plane (validation/cs2-uncalibrated.test.cjs) */
+  catsystem2:{...expected,cs2Plane:true},
+  /* the same, and asked for from the first line: the observer brings the text along (native/megulithook/BodyStream.h) */
+  wolf:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},livemaker:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},dxlib:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},ddsystem:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},lightvn:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true,inkIsText:true},horkeye:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},med:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},qlie:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},rugp:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},luca:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true,inkIsText:true},silky:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true,inkIsText:true},gdi:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true,inkIsText:true,bodySizeIsFont:true},keptglyphs:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
   /* web engines nobody calibrated: the page reads the line (source.textPath), choices and names drawn in place */
-  rpgmaker:{...expected,roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true,rpgmUiSize:true,placedRubyFit:true},tyrano:{...expected,webChoiceHide:true,webNameHide:true,placedRubyFit:true}};
- for(const engine of ['rpgmaker','tyrano'])assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine}).draw,expected,engine+' under a seed');
+  rpgmaker:{...expected,roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true,rpgmUiSize:true,placedRubyFit:true,fontRemember:true,plainOutline:true},tyrano:{...expected,webChoiceHide:true,webNameHide:true,placedRubyFit:true,webLook:true},
+  /* the engine's own text layout leaves the line undrawn and says where it stood (core/engine-body.cjs) */
+  reallive:{...expected,sourceHide:3,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
+  softpal:{...expected,sourceHide:1,engineBody:true,softpalMessage:true,placedRubyFit:true},
+  advhd:{...expected,sourceHide:3,engineBody:true,placedRubyFit:true,inkIsText:true,bodySizeIsFont:true},
+  fvp:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},
+  /* Ren'Py nobody calibrated: the game's Python hides the sentence, the names and the options itself */
+  unity:{...expected,...UNITY},utage:{...utage,...UNITY},naninovel:{...expected,...UNITY},
+  /* KEMCO's component is found by the program, not by a name (validation/unity-kemco-profile.test.cjs): the name alone is Unity */
+  kemco:{...expected,...UNITY},
+  /* Artemis nobody calibrated: the name and choice layers the game's own scripts name */
+  artemis:{...expected,layerRoles:['auto-name','auto-choice'],artemisLayerHide:true,artemisLines:true,placedRubyFit:true,inkIsText:true},
+  /* RPG Maker XP, VX, VX Ace nobody calibrated: a script in the game's own Ruby follows the message window */
+  rgss:{...expected,rgssLines:true,placedRubyFit:true,inkIsText:true},
+  renpy:{...expected,renpyNameHide:true,renpyChoiceHide:true,placedRubyFit:true,inkIsText:true}};
+ for(const engine of ['rpgmaker','tyrano','siglus','bgi','majiro','mages','malie','nexas','reallive','softpal','advhd','fvp'])assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine}).draw,expected,engine+' under a seed');
+ assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'renpy'}).draw,expected,'renpy under a seed');
+ assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'rgss'}).draw,expected,'rgss under a seed');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,expected,'KiriKiri under a seed');
- for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,declared[engine]||expected,engine);
- assert.deepEqual(P.profileFor({engine:'Unity (Utage)'}).draw,utage,'Utage enables role reporting only');
- for(const engine of ['Unity','Unity (Naninovel)'])assert.deepEqual(P.profileFor({engine}).draw,expected,engine+' must not inherit Utage role reporting');
+ /* the game's picture is measured only in the engines whose own file says so (core/profiles/uncalibrated.cjs) */
+ for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,{...(declared[engine]||expected),fontRemember:true,plainOutline:true,lookFromPicture:false},engine);
+ const {seededInput}=require('./helpers/kirikiri-seeded.cjs');
+ assert.deepEqual(seededInput({engine:'Unity (Utage)'}).draw,utage,'Utage enables role reporting only');
+ for(const engine of ['Unity','Unity (Naninovel)'])assert.deepEqual(seededInput({engine}).draw,expected,engine+' must not inherit Utage role reporting');
  const on=P.profileFor({engine:'rpgmaker',official:{draw:{roles:true,embed:true}}});assert.equal(on.draw.roles,true);assert.equal(on.draw.embed,undefined,'an old draw.embed is dropped');assert.equal(on.draw.kemcoSprites,false);
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'rpgmaker'}).draw,expected,'an opted-in profile does not change the engine default');
  const bad=require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'rpgmaker',official:{draw:{roles:'true',embed:1}}});assert.deepEqual(bad.draw,expected,'invalid permission values cannot enable observation or embedding');

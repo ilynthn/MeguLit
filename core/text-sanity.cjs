@@ -83,8 +83,9 @@ function noiseLine(text){
  return glued>=2&&touch>=2;}
 /* たいせつなきみのために、ぼくにできるいちばんのこと: the game logs through user32 wvsprintfA, whose hook hands over the format templates
    themselves ("%s%s%s%s%s%snone%s%s"). Two printf conversions in one string are a template, never a line the game shows; the same rule
-   keeps such a stream from being auto-selected (native/EmbedTextPolicy.cs PrintfTemplate). One "%s" or "50%OFF" is ordinary text. */
-function printfTemplate(text){return (String(text||'').match(/%(?:[-0]?\d{1,2})?(?:ll|l|h)?[sdxXuc](?![A-Za-z])|%S(?![A-Za-z])/g)||[]).length>=2;}
+   keeps such a stream from being auto-selected (native/EmbedTextPolicy.cs PrintfTemplate). One "%s" or "50%OFF" is ordinary text.
+   The names of our own events in the game ("MeguLitHold-%lu") go through the same call. */
+function printfTemplate(text){return /^MeguLit[A-Za-z]+-(?:%lu|\d+)$/.test(String(text||'').trim())||(String(text||'').match(/%(?:[-0]?\d{1,2})?(?:ll|l|h)?[sdxXuc](?![A-Za-z])|%S(?![A-Za-z])/g)||[]).length>=2;}
 /* a reply about the text instead of a translation of it, in Chinese, Japanese or English */
 const META=[
  /乱码|亂碼|文字化け|mojibake|garbled|gibberish|encoding (error|issue)|编码(错误|问题)/i,
@@ -112,4 +113,32 @@ const HANGUL=/[ᄀ-ᇿ㄰-㆏ꥠ-꥿가-힯ힰ-퟿ﾠ-ￜ]/u;
 function foreignScript(translation,source=''){
  const tr=String(translation||'');if(!tr.trim())return false;
  return HANGUL.test(tr)&&!HANGUL.test(String(source||''));}
-module.exports={warmUp,repairMojibake,repairShiftJisAsGbk,StreamCodepage,garbledSource,noiseLine,printfTemplate,metaReply,foreignScript};
+/* 2026-12-25 (an RPG Maker VX title screen: 「CourierNewＭＳゴシックUmePlusGothic」 was read and translated): the faces a game sets up its fonts with
+   go through the code page calls like its text. Two of them and next to nothing else is that list, never a line. The list comes several
+   times over in one piece, a Japanese name in it as the wrong code page's characters (「・ｭ・ｳ 繧ｴ繧ｷ繝・け」): what is left is counted once.
+   One alone (「ＭＳ Ｐ明朝」, found as an option) is a name too when nobody could be called that. */
+const ONE_FACE=/^@?(?:(?:UmePlus|VL|MS)\b.*(?:Gothic|Mincho)|Courier New|Times New Roman|Segoe UI|Yu (?:Gothic|Mincho)|ＭＳ.*)$/i;
+const FACES=/UmePlus P? ?Gothic|VL P?Gothic|Courier New|Times New Roman|Segoe UI|Yu (?:Gothic|Mincho)|Arial|Verdana|Tahoma|Meiryo|MS ?U?I? ?P?(?:Gothic|Mincho)|ＭＳ[ 　]?[PＰ]?[ 　]?(?:ゴシック|明朝)|メイリオ|游(?:ゴシック|明朝)|HG[A-Zぁ-ん一-龠ァ-ヶー]{2,14}/gi;
+function fontNames(text){
+ const found=new Set(),rest=String(text||'').normalize('NFC').replace(/([a-z])(?=(?:New|Gothic)\b)/g,'$1 ').replace(FACES,m=>{found.add(m.toLowerCase());return '\0';}).split('\0').map(s=>s.replace(/[\s,;、]/g,'')).filter(Boolean);
+ const left=[...new Set(rest)].filter((s,i,all)=>!all.some((o,k)=>k!==i&&o.includes(s)));
+ return found.size>=2&&left.join('').length<=14||found.size===1&&!left.join('').replace('@','')&&ONE_FACE.test([...found][0]);}
+/* 2026-12-25 (a KiriKiri title screen: 「スタートボタンロードボタン終了ボタン」 was read and translated over it): what a script calls its buttons,
+   one after another and nothing between them. */
+function buttonNames(text){return /^(?:[ァ-ヶー一-龠々A-Za-zＡ-Ｚａ-ｚ0-9]{1,10}?ボタン[\s、,・/]*){2,}$/.test(String(text||'').normalize('NFC').trim());}
+/* 2026-12-25 (an AliceSoft game being opened again: the full path of its save, then the names of its archives one after another, were read and sent
+   to be translated): what a game opens goes through the same calls as its text. A path from its drive on, or two file names and nothing else. */
+function fileNames(text){
+ const s=String(text||'').normalize('NFC').trim();
+ if(/^(?:[A-Za-z]:[\\/¥]|\\\\[^\\\s])[^\r\n「」『』]*$/.test(s))return true;
+ return /^(?:[^\s\\/:*?"<>|.。、，！？!「」『』（）…]{1,60}\.(?=[0-9]{0,3}[A-Za-z])[A-Za-z0-9]{2,4}[\s,;]*){2,}$/.test(s);}
+/* 2026-12-26 (CLANNAD: 「seen6900」「_system_cancel」 were taken for the labels of a menu, and the line was gone for good): what a script calls its scenes,
+   pictures and sounds. One ASCII word with an underscore, or letters and a number of three digits or more; a menu's own words (Load, SAVE01, BGM) are neither. */
+function resourceName(text){return /^(?=.*[A-Za-z])(?:[A-Za-z0-9.]*_[A-Za-z0-9_.]*|[A-Za-z]+[0-9]{3,}[A-Za-z0-9]*)$/.test(String(text||'').trim());}
+/* 2026-12-25 (a KiriKiri settings page: 「スライダー背景スライダータブスライダータブ…」, 686 characters of it, stood in the text box after the page was
+   closed): the names of the page's layers, one after another. Four of them, of two kinds, and at most a short word before each. */
+const CONTROLS=/スライダー?|ボタン|タブ|つまみ|ツマミ|チェックボックス|ラジオ|カーソル|背景/g;
+function controlNames(text){
+ const s=String(text||'').normalize('NFC').replace(/[\s、,・/]+/g,''),names=s.match(CONTROLS)||[];
+ return names.length>=4&&new Set(names).size>=2&&s.split(CONTROLS).every((p,i,all)=>i===all.length-1&&names.length<8?!p:/^[ァ-ヶー一-龠々A-Za-zＡ-Ｚａ-ｚ0-9]{0,10}$/.test(p));}
+module.exports={controlNames,warmUp,repairMojibake,repairShiftJisAsGbk,StreamCodepage,garbledSource,noiseLine,printfTemplate,metaReply,foreignScript,fontNames,buttonNames,fileNames,resourceName};

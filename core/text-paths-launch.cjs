@@ -28,13 +28,19 @@ async function prepare({root,exe,profile={},original=null,gameId=null,title='',e
   const a=await require('./artemis-session.cjs').prepare({root,exe,ownerTestGrant,shadowRoot,steamAppId:require('./steam-owned.cjs').launchAppid(exe,profile)||null,canary,trace});if(a)return a;
  }}
  const O=require('./owner-tests.cjs'),Profiles=require('./profiles/index.cjs'),unity=U.unityGame(exe),pack=unityPack(root);
- const legacyDialogue=!!pack&&unity==='mono'&&U.legacyDialogue(exe)&&Profiles.get(Profiles.profileFor({engine:'unity',exe,title,folder:path.dirname(exe)}),'hide.legacyUnityDialogue',false)===true;
+ const unityProfile=!!pack&&unity==='mono'?Profiles.profileFor({engine:'unity',exe,title,folder:path.dirname(exe)}):null;
+ const legacyDialogue=!!unityProfile&&U.legacyDialogue(exe)&&Profiles.get(unityProfile,'hide.legacyUnityDialogue',false)===true;
+ /* KEMCO's message component (core/profiles/engines/kemco.cjs): its uncalibrated layer turns draw.kemcoSprites on, and that alone
+    opens the Unity path, so a game added to the library hides and draws from its first line without the owner switch. Asked of the
+    profile the game will run with (launchProfile below), so a player's or a calibration's own setting for this key decides here too */
+ const running=()=>require('../services/self-check-live.cjs').launchProfile(root,exe,{original:original||{library:profile},title,gameId});
+ const kemcoComponent=!!unityProfile&&!!Profiles.unityComponent(exe)&&Profiles.get(await running(),'draw.kemcoSprites',false)===true;
  const privateSource=unity==='il2cpp'&&O.allowed(ownerTestGrant,{exe,engine:'unity',capability:'diagnostic-input'}),privateRgss=Profiles.engineId(profile.engine)==='rgss'&&O.allowed(ownerTestGrant,{exe,engine:'rgss',capability:'roles'});
  /* source.textPath (core/profiles/defaults.cjs): a web engine whose page is the line takes the web path without the owner switch.
     The profile is the one the game will run with (services/self-check-live.cjs launchProfile: the reader's input, the exe's hash and
     the diffs this PC holds for it), so a game calibrated by its exe starts as it did before this layer */
- const pageLine=!enabled&&!!W.chromiumShell(exe)&&Profiles.get(await require('../services/self-check-live.cjs').launchProfile(root,exe,{original:original||{library:profile},title,gameId}),'source.textPath',false)===true;
- if(!enabled&&!privateSource&&!privateRgss&&!legacyDialogue&&!pageLine)return null;
+ const pageLine=!enabled&&!!W.chromiumShell(exe)&&Profiles.get(await running(),'source.textPath',false)===true;
+ if(!enabled&&!privateSource&&!privateRgss&&!legacyDialogue&&!kemcoComponent&&!pageLine)return null;
  const canary=new Canary(root,exe);const off=canary.settle();if(Object.keys(off||{}).length)trace('text-paths-canary',{off:Object.keys(off)});
  const steam=require('./steam-owned.cjs').launchAppid(exe,profile)||null; /* E-SteamOwned */
  const steamEnv=steam?{SteamAppId:steam,SteamGameId:steam,SteamOverlayGameId:steam}:{};
@@ -49,10 +55,16 @@ async function prepare({root,exe,profile={},original=null,gameId=null,title='',e
   }catch(error){session?.stop();trace('text-paths-rgss-skipped',{error:error.message});return null;}
  }
  if(W.chromiumShell(exe)&&canary.allowed('web')){
+  const L=require('./nw-link.cjs'),pkg=L.linkable(exe);
+  if(pkg){const session=new W.WebTextPath({link:true,canary});
+   try{const {port,token}=await session.listen();if(require('./library-mode.cjs').libraryOnly(root)){await session.stop();return null;}
+    const sh=L.makeShadow({exe,pkg,port,token,shadowRoot});trace('text-paths-web-linked',{shadow:sh.shadow,links:sh.links,junctions:sh.junctions});
+    return {path:'web',exe:sh.exe,args:[],env:steamEnv,cwd:sh.shadow,session,connect:()=>session.attachWhileRunning({onRound:(ok,round)=>{if(ok||round===1)trace('text-paths-web',{attached:ok,linked:true,...(round>1?{round}:{}),...session.discovery});}})};
+   }catch(error){await session.stop().catch(()=>{});trace('text-paths-web-link-skipped',{error:String(error?.code||error?.message||error).slice(0,80)});return null;}}
   const port=await W.freePort();if(require('./library-mode.cjs').libraryOnly(root))return null;const session=new W.WebTextPath({port,canary});
   const args=W.launchArgs(port);trace('text-paths-web-prepared',{exe:path.basename(exe),args});
   return {path:'web',exe,args,env:steamEnv,cwd:path.dirname(exe),session,
-   connect:()=>session.attach().then(ok=>{trace('text-paths-web',{attached:ok,port,...session.discovery});return ok;})};
+   connect:()=>session.attachWhileRunning({onRound:(ok,round)=>{if(ok||round===1)trace('text-paths-web',{attached:ok,port,...(round>1?{round}:{}),...session.discovery});}})};
  }
  const kind=pack&&unity,il2cppReady=kind==='il2cpp'&&require('node:fs').existsSync(path.join(pack,'MeguLitUnityText.IL2CPP.dll'));
  /* BepInEx crashes Unity 5.2; there the hook DLL starts the plugin from the 07th TextController (legacy dialogue only) */
@@ -82,13 +94,13 @@ async function prepare({root,exe,profile={},original=null,gameId=null,title='',e
 /* Connect a prepared session to the hook reader (core/hook-native.cjs): records in, replacement switch and lines out. */
 function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepared.session;
  /* the engine the page names (TyranoScript, RPG Maker MV/MZ) is learned like the engine a hook names: the run's one entry for it */
- if(prepared.path==='web'){s.onEngine=name=>hook.learnEngine?.(name);
+ if(prepared.path==='web'){s.onEngine=name=>hook.learnEngine?.(name);if(s.engineName)hook.learnEngine?.(s.engineName);
   s.pageAtBottom=()=>require('./profiles/index.cjs').get(hook.profile,'placement.webPageBottom',false)===true;
   const size=hook.windowState?.layout?.clientWidth?hook.windowState.layout:hook.windowState;s.setClient?.(size?.clientWidth,size?.clientHeight);}
  if(prepared.path==='web'&&prepared.owner){
   s.owner=prepared.owner;
   /* source.textPath: the page keeps the game's text hidden while the reader only lowers its window between lines (WebTextPath.setSurface) */
-  s.holdLowered=()=>require('./rpgm-source.cjs').owns(hook,s);
+  s.holdLowered=()=>require('./rpgm-source.cjs').holds(hook,s);
   s.setSurface?.(hook.readerSurface);
  }
  let rgssShown=null;
@@ -131,6 +143,7 @@ function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepa
    hook.notify?.({hookSource:'',hookSpeaker:'',hookSourceRuby:[],hookSourceOrigin:'leave',hookSequence:(hook.state.hookSequence||0)+1,receivedText:false,hookMessage:'Unity 原文已清空'});
   };
  }else{
+ let kemcoShown=null;/* the line this session gave and the reader took: its page, text and place in the reader's sequence */
  s.onSource=m=>{if(prepared.path==='web'&&(m?.engine==='rpgm'||m?.engine==='web'))return require('./rpgm-source.cjs').deliver(hook,s,m);const {sameOwner}=require('./unity-kemco-source.cjs');
   if(prepared.path==='rgss'){
    const grantCurrent=()=>!prepared.ownerTestGrant||hook.wanted===true&&hook.ownerTestGrant===prepared.ownerTestGrant&&require('./owner-tests.cjs').allowed(prepared.ownerTestGrant,{exe:prepared.exe,engine:'rgss',capability:'roles'})&&require('./owner-tests.cjs').matches(prepared.ownerTestGrant,{pid:m.pid,birth:s.birth});
@@ -142,8 +155,13 @@ function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepa
    if(accepted&&prepared.ownerTestGrant)rgssShown={line:m.line,text:m.text,pid:m.pid,birth:s.birth,sequence:hook.state.hookSequence};return accepted;
   }
   const current=()=>prepared.path==='unity'&&hook.textPath===s&&!hook.disposed&&!hook.stopPending&&!hook.stopError&&sameOwner(hook.target,m?.unityOwner);
-  if(!current())return false;const before=hook.state?.hookSequence||0;hook.source(m,'KEMCO Message');
-  return current()&&Number.isSafeInteger(hook.state?.hookSequence)&&hook.state.hookSequence>before&&hook.state.hookSourceOrigin==='unity-kemco'&&hook.state.hookSource===m.text;
+  if(!current())return false;const before=hook.state?.hookSequence||0;
+  /* the page comes back from under the game's menu or log with the line the reader still has: that is the same line, not a new one
+     (sent again it was dropped as a repeat every 100 ms and never accepted) */
+  if(kemcoShown&&kemcoShown.page===m.kemcoPage&&kemcoShown.text===m.text&&kemcoShown.sequence===before&&hook.state?.hookSourceOrigin==='unity-kemco'&&hook.state.hookSource===m.text)return true;
+  hook.source(m,'KEMCO Message');
+  const accepted=current()&&Number.isSafeInteger(hook.state?.hookSequence)&&hook.state.hookSequence>before&&hook.state.hookSourceOrigin==='unity-kemco'&&hook.state.hookSource===m.text;
+  if(accepted)kemcoShown={page:m.kemcoPage,text:m.text,sequence:hook.state.hookSequence};return accepted;
  };
  }
  if(s.form){
@@ -157,6 +175,7 @@ function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepa
   };
  }
  if(prepared.path==='unity')s.onPosition=m=>{if(hook.textPath===s)hook.emit(m);};
+ if(prepared.path==='web')s.onTyped=()=>require('./rpgm-source.cjs').typing(hook,s);
  s.onChars=line=>{if((prepared.path!=='rgss'&&prepared.path!=='web')||hook.textPath===s)hook.charRects(line);};s.onStatus=st=>hook.trace?.('text path '+prepared.path+': '+st);hook.attachTextPath?.(s);
  if(s.formActive){s.onFormState(true);for(const item of s.formItems.values())s.onForm(item);}
 }
@@ -213,4 +232,14 @@ function steamDirect({exe,appid,base=null,shadowRoot=null,trace=()=>{}}){
  return {exe:path.join(shadow,rel),cwd:shadow,env,shadow};
 }
 
-module.exports={prepare,attach,unityPack,fontDot,steamDirect};
+/* The reader that opened after learning mode was switched off takes a resting session over once it is bound to that game and knows the
+   game's profile: the profile says whether the page is the line, and a line told before it would be refused. False: not yet. */
+function resume(prepared,hook){
+ const s=prepared?.session,owner=prepared?.owner,run=hook?.target;if(!s?.resting||s.stopped||!run||hook.disposed||hook.wanted!==true)return false;
+ if(owner?.pid&&(Number(owner.pid)!==Number(run.pid)||owner.started&&run.started&&String(owner.started)!==String(run.started)))return false;
+ if(s.engineName)hook.learnEngine?.(s.engineName);
+ if(!hook.profileReady?.(!!s.engineName))return false;
+ attach(prepared,hook);s.wake().catch(()=>{});return true;
+}
+
+module.exports={prepare,attach,resume,unityPack,fontDot,steamDirect};

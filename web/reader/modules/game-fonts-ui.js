@@ -4,7 +4,7 @@
  'use strict';
  if(!window.__megulitChinese||!window.MeguLitGameStyle){document.addEventListener('DOMContentLoaded',installGameFonts,{once:true});return;}
  const b=window.__megulitChinese,gs=window.MeguLitGameStyle;if(b.gameFontsInstalled)return;b.gameFontsInstalled=true;
- let info=null,busy=false;const loaded=new Set();
+ let info=null,busy=false;const loaded=new Set(),failed=new Set();/* the font whose data was asked for */let asked='',askedAt=0;
  const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
  const prefs=()=>{try{return b.galPreferences?.()||JSON.parse(localStorage.getItem('megulit-gal-settings')||'{}')||{};}catch{return {};}};
  const style=document.createElement('style');style.textContent=`
@@ -46,8 +46,18 @@
  function register(f){const fam='ToMeGF-'+f.id,stack='"'+fam+'",'+(f.lang==='zh'?'"Microsoft YaHei",SimHei,sans-serif':'"MS Gothic","ＭＳ ゴシック",sans-serif');(f.lang==='zh'?gs.chineseFonts:gs.japaneseFonts)['game:'+f.id]=stack;return fam;}
  b.gameFonts=async payload=>{
   info=payload&&typeof payload==='object'?payload:null;busy=false;
-  for(const f of info?.fonts||[]){const fam=register(f);if(f.data&&!loaded.has(f.id)){try{const face=new FontFace(fam,`url(data:font/${f.format==='opentype'?'otf':'ttf'};base64,${f.data})`,{weight:'400',style:'normal'});await face.load();document.fonts.add(face);loaded.add(f.id);}catch{}}}
-  b.restoreGalSettings?.({});paint();
+  for(const f of info?.fonts||[])register(f);
+  next();b.restoreGalSettings?.({});paint();
+ };
+ /* one font at a time, the ones in use first; each comes once (core/game-fonts.cjs data). An answer that never came is asked for again with the next list */
+ function next(){
+  if(asked&&Date.now()-askedAt<15000)return;const p=prefs(),used=f=>[p.japaneseFont,p.chineseFont,p.rubyFont].includes('game:'+f.id),left=(info?.fonts||[]).filter(f=>!loaded.has(f.id)&&!failed.has(f.id)),f=left.find(used)||left[0];
+  asked=f?.id||'';if(asked){askedAt=Date.now();send({type:'gameFontData',id:asked});}
+ }
+ b.gameFontData=async(id,data)=>{
+  const f=info?.fonts?.find(f=>f.id===id);
+  if(f&&!loaded.has(id)){try{if(!data)throw Error('no data');const face=new FontFace(register(f),`url(data:font/${f.format==='opentype'?'otf':'ttf'};base64,${data})`,{weight:'400',style:'normal'});await face.load();document.fonts.add(face);loaded.add(id);b.restoreGalSettings?.({});paint();}catch{failed.add(id);paint();}}
+  if(asked===id)asked='';next();
  };
  function state(){
   const p={...prefs()},zh=fontsOf('zh'),ja=fontsOf('ja');for(const [name,key]of [['galJapaneseFont','japaneseFont'],['galChineseFont','chineseFont']]){const select=document.querySelector('select[name='+name+']');if(select)p[key]=select.value;}
@@ -71,7 +81,7 @@
   if(!box){box=document.createElement('div');box.className='megulit-gamefont';box.dataset.noI18n='';box.innerHTML='<div class="megulit-gamefont-head"><i></i><span data-gf-title></span></div><small data-gf-detail></small><div class="megulit-gamefont-actions"><button type="button" data-gf-apply>使用游戏字体</button><button type="button" data-gf-follow>恢复为游戏原字体</button><button type="button" data-gf-rescan>重新查找游戏字体</button></div>';
    box.querySelector('[data-gf-apply]').onclick=()=>send({type:'gameFontsApply'});
    box.querySelector('[data-gf-follow]').onclick=()=>{for(const s of document.querySelectorAll('select[name=galJapaneseFont]'))if(s.querySelector('option[value="@game"]'))s.value='@game';send({type:'gameFontFollow'});};
-   box.querySelector('[data-gf-rescan]').onclick=()=>{busy=true;paint();send({type:'gameFontsRescan'});};
+   box.querySelector('[data-gf-rescan]').onclick=()=>{busy=true;failed.clear();paint();send({type:'gameFontsRescan'});};
   }
   if(host&&(anchor?anchor.nextElementSibling!==box:host.lastElementChild!==box))anchor?anchor.after(box):host.append(box);
   return box;

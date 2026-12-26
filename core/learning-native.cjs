@@ -375,11 +375,11 @@ class LocalLearning{
   if(this.closed)throw Error('本地辞书已关闭');
   /* 2026-12-08 (perf): a running worker has the dictionary open (mapped: Windows cannot delete it), so the files are asked about
      only when there is none to start; a novel chapter called this check once per paragraph */
-  if(this.worker)return this.starting;
+  if(this.worker){await this.starting;return this.preparing;}
   if(!this.installed()){await this.install();return this.ready();}
-  if(this.worker)return this.starting;
+  if(this.worker){await this.starting;return this.preparing;}
   /* 2026-12-08 (perf): the dictionary indexes are built while the worker's Python starts (about a second), not after it */
-  try{const starting=this.spawnWorker();this.preload();await starting;}
+  try{const starting=this.spawnWorker();this.preparing=this.preload();await starting;await this.preparing;}
   catch(error){
    // User report (2026-11-09): the worker died on start (a half-finished install) and every lookup said
    // "reinstall in settings" without saying where. Repair the reading components once on our own, then retry.
@@ -394,7 +394,20 @@ class LocalLearning{
   }
  }
  /* builds the lookup and reading indexes now; a missing dictionary is reported by the call that needs it, as before */
- preload(){try{this.load();}catch{}try{this.readings?.lookup?.('');}catch{}}
+ async preload(){
+  try{
+   if(!this.index&&require('./jmdict-index.cjs').open())this.load();
+   if(!this.index){
+    const {entriesInPieces,breather}=require('./jmdict-file.cjs'),breath=breather(),index=new Map(),byId=new Map(),{lookupKeys}=require('./jmdict-index.cjs');
+    for(const entry of await entriesInPieces(path.join(require('./paths.cjs').resources,'jmdict.json'),breath)){
+     if(this.index)break;byId.set(entry.id,entry);for(const key of lookupKeys(entry)){const ids=index.get(key)||[];ids.push(entry.id);index.set(key,ids);}
+     const wait=breath();if(wait)await wait;
+    }
+    if(!this.index)Object.assign(this,{index,byId});
+   }
+  }catch{}
+  try{if(this.readings?.prepare)await this.readings.prepare();else this.readings?.lookup?.('');}catch{}
+ }
  workerError(error){const why=String(error?.message||'').slice(0,200);return Error('分词组件无法运行，自动修复后仍失败：请按 Alt+T → 设置 → 词典 → 「修复 / 重新下载」'+(why?'（'+why+'）':''));}
  // Starts reading-worker.py and resolves once it reports ready; a crash before that rejects with its last stderr
  // line, which is also kept in logs/reading-worker.log so a failed start can be diagnosed.

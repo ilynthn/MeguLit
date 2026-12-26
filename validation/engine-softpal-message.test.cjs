@@ -38,6 +38,16 @@ test('the roles follow the order of the handler\'s calls; a build that does not 
  assert.deepEqual(M.build(Buffer.alloc(0x2000),0x400000,0x1000,0x2000,0x1100),{ok:false,why:'directory'},'no Softpal code at all');
 });
 
+/* 2026-12-23 (ディメンション凸ラバース!! and 転性魔王さまは勇者に勝てない！, trial editions): this generation hands the text over in edx, ends its command
+   lookup in a jump, and one instruction's operand ends in 0xcc right before a 16-byte boundary. Not recognised, the game kept its first line on the
+   screen under MeguLit's, and got no text back after the hide went off. */
+test('転性魔王さまは勇者に勝てない！（转性魔王大人赢不了勇者！）体验版：后一代程序也认得出名字和正文两处调用',()=>{
+ const later=require('./fixtures/engine-sigs/softpal-message-later.json'),b=Buffer.alloc(later.imageSize);for(const k of later.blocks)Buffer.from(k.hex,'hex').copy(b,k.rva);
+ const [lo,hi]=later.code;
+ assert.deepEqual(M.build(b,later.imageBase,lo,hi,later.text),{ok:true,why:'',dir:later.dir,table:later.table,handler:later.handler,nameFn:later.nameFn,lineFn:later.lineFn,name:later.name,line:later.line});
+ assert.equal(M.textRoutine(b,lo,hi),later.text);
+});
+
 const sample=process.env.MEGULIT_SOFTPAL_MESSAGE_SAMPLE||'H:/MeguLit-Work/samples/softpal-leyline/LeyLine.exe';
 test('the original LeyLine.exe: the fixture is its bytes, and the whole file gives the same calls',{skip:!fs.existsSync(sample)&&'sample absent on this machine'},()=>{
  const raw=fs.readFileSync(sample);assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),fx.sha256);assert.equal(raw.length,fx.fileBytes);
@@ -56,13 +66,13 @@ test('other engines\' programs have no Softpal name and line calls',()=>{
  console.log('# unrelated engine binaries inspected: '+inspected);
 });
 
-test('the diff key: off in the kernel and the Softpal engine layer; switched on, one more token on the control file\'s first line',()=>{
+test('the diff key: off in the kernel and, for a game with a diff of its own, the Softpal engine layer; switched on, one more token on the control file\'s first line',()=>{
  const base=Profiles.profileFor({});
  assert.equal(base.draw.softpalMessage,false);
  assert.deepEqual(D.clean({draw:{softpalMessage:true}}),{value:{draw:{softpalMessage:true}},rejected:[]});assert.deepEqual(D.clean({draw:{softpalMessage:'yes'}}).rejected,['draw.softpalMessage']);
  assert.equal('softpalMessage' in ED.settings(base),false,'off: the settings as before');
  assert.doesNotMatch(ED.krkrControlText(ED.settings(base),new Map()),/softpal/);
- const softpal=Profiles.profileFor({engine:'softpal',exe:'X:/games/somewhere/game.exe',title:'ある作品',folder:'X:/games/somewhere'});
+ const softpal=require('./helpers/kirikiri-seeded.cjs').seededFor('softpal',{exe:'X:/games/somewhere/game.exe',title:'ある作品',folder:'X:/games/somewhere'});
  /* not yet seen working in a full MeguLit: off everywhere until a game's diff (or the owner, testing) switches it on */
  assert.equal(softpal.draw.softpalMessage,false,'the engine layer leaves it off');
  assert.equal('softpalMessage' in ED.settings(softpal),false);
@@ -121,13 +131,13 @@ test('the hook side: off unless the control file asks, only the recognised calls
  const hook=fs.readFileSync(path.join(root,'native/megulithook/PalMessage.h'),'utf8'),engine=fs.readFileSync(path.join(root,'native/megulithook/Pal.cpp'),'utf8');
  assert.match(hook,/if \(!InterlockedCompareExchange\(&Ready, 0, 0\) \|\| !InterlockedCompareExchange\(&On, 0, 0\)\)\s+return;/);
  assert.match(hook,/bool hidden = HideRequested\(\) && PalMessageSig::Blank\(text, blank, sizeof\(BlankRing\[0\]\)\);/,'only while the line is being hidden');
- assert.match(hook,/s->stack\[2\] = \(uintptr_t\)blank;/,'the routine is given a pointer to a blank copy');
+ assert.match(hook,/\*argument = \(uintptr_t\)blank;/,'the routine is given a pointer to a blank copy');
  assert.doesNotMatch(hook,/strcpy_s\(\(char \*\)text|memcpy\(\(void \*\)text/,'the engine\'s buffer is never written');
  assert.match(hook,/if \(!ok\)\s+return;\s+InterlockedExchange\(&Ready, 1\);/,'an unrecognised build never arms');
  assert.match(hook,/on = flags == 1 && names;/,'exactly one softpalMessage=1 token, and the user\'s 名字牌也换成 MeguLit 的字 (the control file\'s line #names)');
  assert.match(hook,/!strcmp\(other, "#names"\)/);
  assert.match(fs.readFileSync(path.join(root,'native/megulithook/selftest/palmessage-off.cpp'),'utf8'),/no #names: the engine draws its own name, nothing said/);
- assert.match(engine,/buffer->from\(Pending\.bytes \+ Pending\.slice\.prefix, \(int\)Pending\.slice\.body\);[\s\S]*?PalMessage::Row\(s\);/,'the text goes to the host before the routine is handed a blank');
+ assert.match(engine,/buffer->from\(Pending\.bytes \+ Pending\.slice\.prefix, \(int\)Pending\.slice\.body\);[\s\S]*?PalMessage::Row\(s, &s->stack\[2\]\);/,'the text goes to the host before the routine is handed a blank');
  assert.match(engine,/bool hooked = NewHook\(hp, "Pal"\);\s+if \(hooked\)\s+PalMessage::Arm\(addr\);/);
  assert.match(engine,/PalMessage::Placed\(px \+ g\.x, py \+ g\.y, g\.size \? g\.size : largest\);/,'the place is the text sprite\'s own transaction');
  assert.match(fs.readFileSync(path.join(root,'native/megulithook/build-x86.cmd'),'utf8'),/for %%F in \(PalMessage\.h PalMessageSig\.h\)/);

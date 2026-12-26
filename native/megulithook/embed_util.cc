@@ -112,6 +112,24 @@ bool ReplaceFunction(PVOID oldf, PVOID newf, PVOID *pOrigin)
   if (!pOrigin)
     pOrigin = &oldx;
   RemoveHook((uintptr_t)oldf);
+  MeguLitUnhook::Kept kept = {};
+  if (MeguLitUnhook::TakeKept(oldf, kept))
+  {
+    /* the same replacement, taken out under a thread that may still return into it: it is whole and only switched off (texthook.cc ReuseKept) */
+    if (kept.nspans > 1 && kept.spans[1].lo == (uintptr_t)newf)
+    {
+      *pOrigin = (PVOID)kept.spans[0].lo;
+      if (MH_OK != MH_EnableHook(oldf))
+      {
+        MeguLitUnhook::KeepAgain(kept);
+        return false;
+      }
+      std::lock_guard _(replacedLock);
+      replacedHooks[oldf] = {*pOrigin, newf};
+      return true;
+    }
+    MeguLitUnhook::KeepAgain(kept);
+  }
   MeguLitUnhook::RetryKept(oldf);
   MH_STATUS created = MH_CreateHook(oldf, newf, pOrigin);
   if (MH_OK == created)
@@ -260,6 +278,16 @@ bool check_is_thread_selected(const ThreadParam &tp)
   }
   return false;
 }
+/* MeguLit (MeguLitDrawSkip.h): the host is there and hides through this hook address, whichever of its streams is asked about */
+bool MeguLitHostHides(uintptr_t address)
+{
+  for (int i = 0; host_connected && i < ARRAYSIZE(commonsharedmem->embedtps); i++)
+  {
+    if (commonsharedmem->embedtps[i].use && commonsharedmem->embedtps[i].tp.addr == address)
+      return true;
+  }
+  return false;
+}
 bool check_embed_able(const ThreadParam &tp)
 {
   return host_connected && check_is_thread_selected(tp) && ((isPauseKeyPressed() == false) ? true : !commonsharedmem->fastskipignore);
@@ -269,6 +297,9 @@ bool check_embed_able(const ThreadParam &tp)
    30 s (milliseconds: <5 <20 <50 <100 <500 >=500, and how many ran out); measures the stutter an embed stream costs */
 static volatile LONG MeguLitWaitBuckets[7];
 static volatile LONG MeguLitWaitReported;
+/* the last question of this thread: the bridge was still asked for this stream and had not answered when the time ran out. That is not
+   an answer: a hook that hid its line ahead keeps it hidden (texthook.cc MeguLitEmbedRefused) */
+thread_local bool MeguLitEmbedLate = false;
 bool waitforevent(UINT32 timems, const ThreadParam &tp, const std::wstring &origin)
 {
   LARGE_INTEGER f, t0, t1;
@@ -407,6 +438,7 @@ static std::wstring MeguLitMergeRaw(HookParam &hp, const std::wstring &shown, co
 }
 bool TextHook::waitfornotify(TextBuffer *buff, ThreadParam tp)
 {
+  MeguLitEmbedLate = false;
   auto hostcodepage = hp.codepage ? hp.codepage : (commonsharedmem->codepage ? commonsharedmem->codepage : hp.detectedCodepage);
   if (hp.isAscii() && !hostcodepage)
   {
@@ -437,7 +469,10 @@ bool TextHook::waitfornotify(TextBuffer *buff, ThreadParam tp)
   if (hit == MeguLitEmbed::Miss)
   {
     if (waitforevent(commonsharedmem->waittime, tp, origin) == false)
+    {
+      MeguLitEmbedLate = check_embed_able(tp);
       return false;
+    }
     translate = commonsharedmem->text;
     /* an empty answer is cached too; every answer for MeguLitEmbed::AnswerTtlMs */
     translatecache.Put(key, generation, GetTickCount64(), translate);

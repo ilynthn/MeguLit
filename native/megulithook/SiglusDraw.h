@@ -40,6 +40,14 @@
 // the caller's stack is swapped for the call only and put back when push_back returns, so the layout the engine already
 // did (pen positions, wrapping, the plain text and backlog strings, the script's own string) stays the original's and the
 // text area draws nothing for it. A run laid out that way carries hid=1. Glyphs already pushed keep what they were.
+// Body (2026-12-23, draw.engineBody): with body=1 beside a srcHide that has the line bit, the records are written for the
+// hidden dialogue too, so MeguLit draws every line where the engine laid it out (core/engine-body.cjs). A dialogue run
+// carries msg=<n>, the add_msg call it belongs to: the rows of one message are one line of the reader. A row longer than
+// one record goes on in the next one.
+// Giving the page back (2026-12-24, body=1): msg::frame looks every moji of the area up by its type, code and size on every
+// frame, so a character left out comes back by writing its own code into the moji that stands in the vector. Every one left
+// out is kept (Left), and the first frame after the hide went off puts them back, on the game's own thread:
+//   ToMe_DRAWRUN engine=siglus restored id=<text area>
 #pragma once
 #include <windows.h>
 #include <cstdio>
@@ -48,22 +56,30 @@
 #include <vector>
 #include "MinHook.h"
 #include "SiglusDrawSig.h"
+#include "EngineBodyControl.h"
 namespace SiglusDraw {
 static void *OrigPush = nullptr, *OrigClear = nullptr, *OrigFrame = nullptr, *OrigNameFrame = nullptr, *OrigSelFrame = nullptr;
 static SiglusDrawSig::Result Sig;
-static volatile LONG Armed = 0, Installed = 0, Observing = 0, HideMask = 0;
+// the dialogue of draw.engineBody is only left undrawn where its place can be told: msg::frame hooked (FrameHooked), the scenario hook on
+// add_msg numbering the messages (LineHooked), and a place really told by the time the third one comes (Placed)
+static volatile LONG FrameHooked = 0, LineHooked = 0, Placed = 0, LastHidden = 0, HiddenMessages = 0;
+static volatile LONG Armed = 0, Installed = 0, Observing = 0, HideMask = 0, Body = 0;
+static volatile LONG Message = 0; // add_msg calls seen: which message a dialogue run belongs to
 static volatile uintptr_t ReplyArea = 0; // the text area whose current add_msg call lays out MeguLit's own write-back (KeepLine)
 static bool Permitted=false,Blocked=false;
 static LONG Epoch=0;
 static CRITICAL_SECTION Lock;
 // moji layout (both builds): +0 type (0 = character), +4 code, +8 size, +0xc colour no., +0x18 x, +0x1c y
+static int Stride = 0; // bytes from one moji of a text area's vector to the next, read from push_back itself
+struct LeftOut { uintptr_t vec; int index, x, y, role, group; unsigned short code; };
+static std::vector<LeftOut> Left; static int Groups = 0; // (under Lock) group: the choice item a character belongs to
 struct Moji { int type, code, size, color, x, y; long rgb; };
 struct Glyph { long x, y, size; wchar_t c; };
 enum { HIDE_LINE = 1, HIDE_NAME = 2, HIDE_CHOICE = 4, HIDE_SYSTEM = 8, HIDE_ALL = 15 };
 enum { R_LINE, R_NAME, R_CHOICE, R_SYSTEM };
 static const char *const RoleName[] = {"line", "name", "choice", "system"};
 // the current run (under Lock)
-static uintptr_t RunVec = 0; static int RunRole = -1, RunSrc = -1, RunColor = 0; static long RunRgb = -1; static unsigned Run = 0, RunNo = 0; static bool RunHid = false;
+static uintptr_t RunVec = 0; static int RunRole = -1, RunSrc = -1, RunColor = 0; static long RunRgb = -1; static unsigned Run = 0, RunNo = 0; static LONG RunMsg = 0; static bool RunHid = false;
 static std::vector<Glyph> RunG; static std::string RunRuby; static DWORD LastTick = 0;
 // the ruby being laid out: the glyphs of one ruby call come one after another
 static bool InRuby = false;
@@ -79,7 +95,7 @@ static SelItem Sels[16]; static int NSels = 0;
 // stopped having frames is told as a clear of its text area, like msg::clear tells a message area)
 static uintptr_t NameArea = 0; static DWORD NameSeen = 0;
 static void ResetPending(){
- RunVec=0;RunRole=RunSrc=-1;RunColor=0;RunRgb=-1;RunNo=0;RunHid=false;
+ RunVec=0;RunRole=RunSrc=-1;RunColor=0;RunRgb=-1;RunNo=0;RunMsg=0;RunHid=false;
  RunG.clear();RunRuby.clear();LastTick=0;InRuby=false;
  NDrawn=NOrigins=0;memset(Drawn,0,sizeof Drawn);memset(Origins,0,sizeof Origins);
  NSels=0;memset(Sels,0,sizeof Sels);NameArea=0;NameSeen=0;
@@ -131,10 +147,11 @@ static void Flush() {
     if(fits&&used){size_t n=strlen(extra);if(n+used+5<sizeof extra)sprintf_s(extra+n,sizeof extra-n," gw=%s",gw);}
   }
   std::string t=Utf8(w.data(),(int)w.size());Clean(t,120);
+  char msg[24]="";if(Body&&role==R_LINE&&src==SiglusDrawSig::P_PRINT&&RunMsg)sprintf_s(msg," msg=%ld",RunMsg);
   if(!Observing||epoch!=Epoch)return;
-  Msg::Log("ToMe_DRAWRUN engine=siglus run=%u role=%s id=%s:%x n=%d x0=%ld y0=%ld x1=%ld y1=%ld size=%ld color=%d%s%s%s text=%s",
+  Msg::Log("ToMe_DRAWRUN engine=siglus run=%u role=%s id=%s:%x n=%d x0=%ld y0=%ld x1=%ld y1=%ld size=%ld color=%d%s%s%s%s text=%s",
            number,RoleName[role],SiglusDrawSig::PushName[src],(unsigned)vec,(int)count,
-           x0,y0,x1,y1,size,color,extra,ruby.empty()?"":" ruby=",ruby.c_str(),t.c_str());
+           x0,y0,x1,y1,size,color,msg,extra,ruby.empty()?"":" ruby=",ruby.c_str(),t.c_str());
   if(!Observing||epoch!=Epoch)return;
   RunG.clear();RunRuby.clear();
 }
@@ -172,6 +189,7 @@ static void OnRubyStart(uintptr_t vec) {
   if(!RunRuby.empty())RunRuby+='|';RunRuby+=head;RunRuby+=reading;
 }
 static int HideRole(int src,int addSrc);
+static bool Tellable(int role) { return !Body || role != R_LINE || (Message && (Placed || HiddenMessages < 2 || Message == LastHidden)); }
 static void HandleUnsafe(int src, int addSrc, uintptr_t vec, const Moji &m) {
   if(!Observing||src<0||src>=SiglusDrawSig::P_COUNT)return;
   LONG epoch=Epoch;
@@ -184,7 +202,9 @@ static void HandleUnsafe(int src, int addSrc, uintptr_t vec, const Moji &m) {
   else if (src == SiglusDrawSig::P_MSGSEL || src == SiglusDrawSig::P_SELBTN) role = R_CHOICE;
   else role = R_SYSTEM;
   bool same = !RunG.empty() && vec == RunVec && role == RunRole && src == RunSrc && m.y == RunG.back().y && m.x >= RunG.back().x;
-  if (!same) { Flush();if(!Observing||epoch!=Epoch)return;RunNo = ++Run; RunVec = vec; RunRole = role; RunSrc = src; RunColor = m.color; RunRgb = m.rgb; int hideRole = HideRole(src, addSrc); RunHid = hideRole >= 0 && (HideMask >> hideRole & 1) != 0 && !(hideRole == R_LINE && ReplyArea && vec == ReplyArea); }
+  // body=1: every character of the hidden dialogue has to arrive, so a row longer than a record goes on in the next one
+  if (same && Body && role == R_LINE && RunHid && (RunG.size() >= 32 || RunMsg != Message)) same = false;
+  if (!same) { Flush();if(!Observing||epoch!=Epoch)return;RunNo = ++Run; RunVec = vec; RunRole = role; RunSrc = src; RunColor = m.color; RunRgb = m.rgb; RunMsg = Message; int hideRole = HideRole(src, addSrc); RunHid = hideRole >= 0 && (HideMask >> hideRole & 1) != 0 && Tellable(hideRole) && !(hideRole == R_LINE && ReplyArea && vec == ReplyArea); }
   Glyph g; g.x = m.x; g.y = m.y; g.size = m.size; g.c = m.type == 0 ? (wchar_t)m.code : (wchar_t)0xfffc; RunG.push_back(g);
   if (src == SiglusDrawSig::P_PRINT || src == SiglusDrawSig::P_NAME) MarkDrawn(vec - (uintptr_t)Sig.vec);
   if (RunG.size() > 400) Flush();
@@ -197,8 +217,9 @@ static void OnPushUnsafe(DWORD ret, const unsigned char *moji, uintptr_t vec, co
     m.type = *(const int *)moji; m.code = *(const int *)(moji + 4) & 0xffff; m.size = *(const int *)(moji + 8);
     m.color = *(const int *)(moji + 0xc); m.x = *(const int *)(moji + 0x18); m.y = *(const int *)(moji + 0x1c);
     m.rgb = -1;
-    if (Sig.colors) { // the engine's lookup: table[clamp(no, 0, n - 1)]
-      const DWORD *b = *(const DWORD *const *)(uintptr_t)Sig.colors, *e = *(const DWORD *const *)((uintptr_t)Sig.colors + 4);
+    const uintptr_t table = Sig.colors ? *(const uintptr_t *)(uintptr_t)Sig.colors : 0;
+    if (table) { // the engine's lookup: the global points at the table, {first, end}; table[clamp(no, 0, n - 1)]
+      const DWORD *b = *(const DWORD *const *)table, *e = *(const DWORD *const *)(table + 4);
       long n = (long)(e - b);
       if (b && n > 0) { long i = m.color < 0 ? 0 : m.color > n - 1 ? n - 1 : m.color; m.rgb = (long)(b[i] & 0xffffff); }
     }
@@ -222,11 +243,14 @@ static void OnFrameUnsafe(uintptr_t msg, const unsigned char *esp) {
     oy = (long)*(const float *)(param + Sig.frameY) + *(const long *)(esp + Sig.frameArgY - 4);
   } __except (EXCEPTION_EXECUTE_HANDLER) { ResetPending();return; }
   uintptr_t vec = msg + (uintptr_t)Sig.vec;
+  // body=1: the message is on its first frame, so its layout is done: its last row goes out now, not after the idle wait
+  if (Body && vec == RunVec && RunHid && RunRole == R_LINE && !RunG.empty()) Flush();
   if(!Observing||epoch!=Epoch)return;
   Origin *o = OriginOf(vec, true);
   if (ox == o->cx && oy == o->cy) o->same++; else { o->cx = ox; o->cy = oy; o->same = 1; }
   // settled (3 frames) and new: a window opening slides, its last place is the one that counts
   if (o->same == 3 && (!o->told || o->ox != ox || o->oy != oy)) {
+    InterlockedExchange(&Placed, 1);
     o->ox = ox; o->oy = oy; o->known = true; o->told = true;
     Msg::Log("ToMe_DRAWRUN engine=siglus origin id=%x ox=%ld oy=%ld", (unsigned)vec, ox, oy);
   }
@@ -278,6 +302,7 @@ static void OnSelFrameUnsafe(uintptr_t item, const unsigned char *esp) {
     Msg::Log("ToMe_DRAWRUN engine=siglus sel id=%x n=%d box=%ld,%ld,%ld,%ld ox=%ld oy=%ld", (unsigned)item, n, v[0], v[1], v[2], v[3], v[4], v[5]);
   }
 }
+static void DropLeft(uintptr_t vec, bool choices);
 // a choice item without a frame for 400 ms is off the screen; so is the name window (its message window was closed)
 static void SelIdle() {
   DWORD now = GetTickCount();
@@ -290,10 +315,47 @@ static void SelIdle() {
   for (int i = 0; i < NSels;) {
     if (now - Sels[i].seen <= 400) { i++; continue; }
     if (Sels[i].told) Msg::Log("ToMe_DRAWRUN engine=siglus sel gone id=%x", (unsigned)Sels[i].item);
-    Sels[i] = Sels[--NSels];
+    Sels[i] = Sels[--NSels]; if (!NSels) DropLeft(0, true);
   }
 }
 static int ObservationException(DWORD code){return code==0xe06d7363?EXCEPTION_CONTINUE_SEARCH:EXCEPTION_EXECUTE_HANDLER;}
+static int MojisIn(uintptr_t vec) { const uintptr_t *v = (const uintptr_t *)vec; return Stride && v[0] && v[1] >= v[0] ? (int)((v[1] - v[0]) / Stride) : 0; }
+// a choice item is laid out into a temporary that stands at the same place for each of them: one that starts over is the next item
+static void KeepLeft(uintptr_t vec, const int *moji, int role) {
+  const int index = MojisIn(vec);
+  if (role != R_CHOICE) { for (size_t i = Left.size(); i-- > 0;) if (Left[i].vec == vec && Left[i].role != R_CHOICE && Left[i].index >= index) Left.erase(Left.begin() + i); }
+  else { int last = -1; for (auto &l : Left) if (l.role == R_CHOICE && l.group == Groups) last = l.index; if (last < 0 || index <= last) Groups++; }
+  if (Left.size() < 4000) Left.push_back({vec, index, moji[6], moji[7], role, role == R_CHOICE ? Groups : 0, (unsigned short)moji[1]});
+}
+static void DropLeft(uintptr_t vec, bool choices) { for (size_t i = Left.size(); i-- > 0;) if (choices ? Left[i].role == R_CHOICE : Left[i].role != R_CHOICE && Left[i].vec == vec) Left.erase(Left.begin() + i); }
+// the moji in the vector is still the one that was left out: same place, still blank
+static int *Standing(uintptr_t vec, const LeftOut &l) {
+  if (l.index >= MojisIn(vec)) return nullptr;
+  int *m = (int *)(*(const uintptr_t *)vec + (uintptr_t)l.index * Stride);
+  return m[0] == 0 && (m[1] & 0xffff) == 0x3000 && m[6] == l.x && m[7] == l.y ? m : nullptr;
+}
+// a frame of this text area with the hide off: its characters are the game's again
+static void GiveBack(uintptr_t vec) {
+  bool line = false;
+  for (size_t i = 0; i < Left.size();) {
+    const LeftOut l = Left[i]; if (l.vec != vec || l.role == R_CHOICE || HideMask >> l.role & 1) { i++; continue; }
+    if (int *m = Standing(vec, l)) { *(unsigned short *)(m + 1) = l.code; line = line || l.role == R_LINE; }
+    Left.erase(Left.begin() + i);
+  }
+  if (line) Msg::Log("ToMe_DRAWRUN engine=siglus restored id=%x", (unsigned)vec);
+}
+// a choice item holds a copy of what was laid out: the first item of the layout order whose characters all stand in it
+static void GiveBackChoice(uintptr_t vec) {
+  if (HideMask & HIDE_CHOICE) return;
+  int group = 0;
+  for (size_t i = 0; i < Left.size() && !group; i++) {
+    if (Left[i].role != R_CHOICE) continue;
+    group = Left[i].group; for (auto &c : Left) if (c.role == R_CHOICE && c.group == Left[i].group && !Standing(vec, c)) { group = 0; break; }
+  }
+  if (!group) return;
+  for (size_t i = 0; i < Left.size();) { const LeftOut l = Left[i]; if (l.role != R_CHOICE || l.group != group) { i++; continue; } if (int *m = Standing(vec, l)) *(unsigned short *)(m + 1) = l.code; Left.erase(Left.begin() + i); }
+}
+static void GiveBackSafe(uintptr_t vec, bool choice) { __try { if (choice) GiveBackChoice(vec); else GiveBack(vec); } __except (ObservationException(GetExceptionCode())) {} }
 static void PushSafe(DWORD ret,const unsigned char *moji,uintptr_t vec,const unsigned char *ebp){__try{OnPushUnsafe(ret,moji,vec,ebp);}__except(ObservationException(GetExceptionCode())){ResetPending();}}
 static void ClearSafe(uintptr_t msg){__try{OnClearUnsafe(msg);}__except(ObservationException(GetExceptionCode())){ResetPending();}}
 static void FrameSafe(uintptr_t msg,const unsigned char *esp){__try{OnFrameUnsafe(msg,esp);}__except(ObservationException(GetExceptionCode())){ResetPending();}}
@@ -305,7 +367,7 @@ static void PushAfter();
 static int HideRole(int src,int addSrc){
   if(src==SiglusDrawSig::P_PRINT)return addSrc==SiglusDrawSig::A_NAMEMSG?R_NAME:addSrc==SiglusDrawSig::A_BACKLOG?R_SYSTEM:addSrc==SiglusDrawSig::A_LINE?R_LINE:-1;
   if(src==SiglusDrawSig::P_RUBY)return R_LINE;
-  if(src==SiglusDrawSig::P_NAME)return R_NAME;
+  if(src==SiglusDrawSig::P_NAME)return Body&&!OrigNameFrame?-1:R_NAME; /* its frame tells where it stands and gives it back */
   // a choice is only left out when MeguLit can draw it where it stood: an item of mwnd.sel / selmsg is placed by its own
   // frame (the optional signature); a global.selbtn item has no place yet and stays the game's
   if(src==SiglusDrawSig::P_MSGSEL)return OrigSelFrame?R_CHOICE:-1;
@@ -321,10 +383,14 @@ static int HideUnsafe(DWORD ret,unsigned char *moji,uintptr_t vec,const unsigned
   if(role==R_LINE&&ReplyArea&&vec==ReplyArea)return 0; /* this call lays out MeguLit's own write-back */
   unsigned short code=*(const unsigned short *)(moji+4);
   if(code==0x3000||code==0x20||code==0x0a||code==0x0d||code==0)return 0;
+  if(!Tellable(role))return 0;
+  if(Body&&role==R_LINE&&code>=0xe000&&code<0xf900)return 0; /* a picture character only the game's font has: it stays the game's (core/siglus-draw.cjs leaves its place empty) */
   HideSlot *slot=(HideSlot *)TlsGetValue(HideTls);
   if(!slot){slot=(HideSlot *)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,sizeof(HideSlot));if(!slot||!TlsSetValue(HideTls,slot)){if(slot)HeapFree(GetProcessHeap(),0,slot);return 0;}}
   if(slot->held)return 0;
   slot->ret=ret;slot->moji=moji;slot->code=code;slot->held=true;
+  if(Body&&role==R_LINE&&LastHidden!=Message){LastHidden=Message;HiddenMessages++;}
+  if(Body){EnterCriticalSection(&Lock);KeepLeft(vec,(const int *)moji,role);LeaveCriticalSection(&Lock);}
   *(unsigned short *)(moji+4)=0x3000;InterlockedIncrement(&Hidden);
   return 1;
 }
@@ -340,18 +406,18 @@ static DWORD __cdecl OnPushAfter(){
  slot->held=false;return slot->ret;
 }
 static void __cdecl OnClear(uintptr_t msg){
- EnterCriticalSection(&Lock);try{if(Observing)ClearSafe(msg);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
+ EnterCriticalSection(&Lock);try{DropLeft(msg+(uintptr_t)Sig.vec,false);if(Observing)ClearSafe(msg);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
 }
 static void __cdecl OnFrame(uintptr_t msg,const unsigned char *esp){
- EnterCriticalSection(&Lock);try{if(Observing)FrameSafe(msg,esp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
+ EnterCriticalSection(&Lock);try{if(!Left.empty())GiveBackSafe(msg+(uintptr_t)Sig.vec,false);if(Observing)FrameSafe(msg,esp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
 }
 static void NameFrameSafe(uintptr_t name,const unsigned char *esp){__try{OnNameFrameUnsafe(name,esp);}__except(ObservationException(GetExceptionCode())){ResetPending();}}
 static void SelFrameSafe(uintptr_t item,const unsigned char *esp){__try{OnSelFrameUnsafe(item,esp);}__except(ObservationException(GetExceptionCode())){ResetPending();}}
 static void __cdecl OnNameFrame(uintptr_t name,const unsigned char *esp){
- EnterCriticalSection(&Lock);try{if(Observing)NameFrameSafe(name,esp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
+ EnterCriticalSection(&Lock);try{if(!Left.empty())GiveBackSafe(name+(uintptr_t)Sig.nameVec,false);if(Observing)NameFrameSafe(name,esp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
 }
 static void __cdecl OnSelFrame(uintptr_t item,const unsigned char *esp){
- EnterCriticalSection(&Lock);try{if(Observing)SelFrameSafe(item,esp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
+ EnterCriticalSection(&Lock);try{if(!Left.empty())GiveBackSafe(item+0x80,true);if(Observing)SelFrameSafe(item,esp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
 }
 static void Handle(int src,int add,uintptr_t vec,const Moji &m){
  EnterCriticalSection(&Lock);try{if(Observing)HandleUnsafe(src,add,vec,m);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
@@ -508,6 +574,9 @@ static bool FindInImage(uintptr_t base) {
   }
   Sig = SiglusDrawSig::Find(segs, ns);
   if (!Sig.ok) { Msg::Log("ToMe_DRAWRUN engine=siglus off: %s", Sig.why); return false; }
+  // add [reg+4], <bytes of a moji>: push_back moves the vector's end by one
+  const unsigned char *push = (const unsigned char *)(uintptr_t)Sig.push;
+  for (int i = 0; i < 0x120 && !Stride; i++) if (push[i] == 0x81 && push[i + 1] >= 0x40 && push[i + 1] <= 0x47 && push[i + 2] == 4) { const int n = *(const int *)(push + i + 3); if (n >= 0x24 && n < 0x2000) Stride = n; }
   return true;
 }
 // a run nobody continued for 150 ms is complete (Siglus lays out a whole print at once)
@@ -523,6 +592,7 @@ static bool Install() {
     Blocked=true;Msg::Log("ToMe_DRAWRUN engine=siglus off: hook failed at push %x clear %x",Sig.push,Sig.clear);return false;
   }
   bool frame=Sig.frame&&MH_CreateHook((void *)(uintptr_t)Sig.frame,(void *)FrameGate,&OrigFrame)==MH_OK&&MH_EnableHook((void *)(uintptr_t)Sig.frame)==MH_OK;
+  InterlockedExchange(&FrameHooked,frame?1:0);
   bool nameFrame=Sig.nameFrame&&MH_CreateHook((void *)(uintptr_t)Sig.nameFrame,(void *)NameFrameGate,&OrigNameFrame)==MH_OK&&MH_EnableHook((void *)(uintptr_t)Sig.nameFrame)==MH_OK;
   bool selFrame=Sig.selFrame&&MH_CreateHook((void *)(uintptr_t)Sig.selFrame,(void *)SelFrameGate,&OrigSelFrame)==MH_OK&&MH_EnableHook((void *)(uintptr_t)Sig.selFrame)==MH_OK;
   InterlockedExchange(&Installed,1);
@@ -589,15 +659,28 @@ static LONG HideFromControl(const unsigned char *bytes,size_t length){
  }
  return found?mask:0;
 }
+// body=1 of the same first line (draw.engineBody): the hidden dialogue is reported too
+static bool BodyFromControl(const unsigned char *bytes,size_t length){
+ std::string line;size_t pos=0;bool wide=false;
+ if(length>=2&&bytes[0]==0xff&&bytes[1]==0xfe){wide=true;pos=2;}
+ else if(length>=2&&bytes[0]=='#'&&!bytes[1])wide=true;
+ for(;pos<length&&line.size()<255;pos+=wide?2:1){if(bytes[pos]=='\r'||bytes[pos]=='\n')return (line+' ').find(" body=1 ")!=std::string::npos;line+=(char)bytes[pos];}
+ return false;
+}
 static LONG ControlHide=0;
+static bool BodyFound(){return Sig.ok&&Stride&&LineHooked&&!Blocked&&(Installed?FrameHooked!=0:Sig.frame!=0);}
 static bool LoadControl(){
- ControlHide=0;wchar_t tmp[MAX_PATH],file[MAX_PATH+64];DWORD n=GetTempPathW(MAX_PATH,tmp);if(!n||n>=MAX_PATH)return false;
+ ControlHide=0;InterlockedExchange(&EngineBody::Waits,0);wchar_t tmp[MAX_PATH],file[MAX_PATH+64];DWORD n=GetTempPathW(MAX_PATH,tmp);if(!n||n>=MAX_PATH)return false;
  swprintf_s(file,L"%sMeguLit\\draw\\%lu.txt",tmp,GetCurrentProcessId());HANDLE h=CreateFileW(file,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,0,nullptr);if(h==INVALID_HANDLE_VALUE)return false;
  unsigned char bytes[512];DWORD got=0;BOOL ok=ReadFile(h,bytes,sizeof bytes,&got,nullptr);CloseHandle(h);
- ControlHide=ok?HideFromControl(bytes,got):0;
+ ControlHide=ok?HideFromControl(bytes,got):0;if(ok)EngineBody::AskedMask(bytes,got);if(!ok||!host_connected)InterlockedExchange(&EngineBody::Waits,0);
+ bool body=(ControlHide&HIDE_LINE)&&BodyFromControl(bytes,got);
+ if(body&&!host_connected){ControlHide=0;body=false;} // nobody listens: the game draws everything itself
+ if(body&&!BodyFound()){ControlHide&=~HIDE_LINE;body=false;}
+ InterlockedExchange(&Body,body?1:0);
  // a name, a choice or a backlog row left undrawn here must be drawn by MeguLit: hiding one of those roles asks for the
- // records too (the dialogue alone does not: its text comes from the scenario hook)
- return ok&&(RolesFromControl(bytes,got)||(ControlHide&(HIDE_NAME|HIDE_CHOICE|HIDE_SYSTEM))!=0);
+ // records too (the dialogue alone does so with body=1: its text comes from the scenario hook, its places from here)
+ return ok&&(RolesFromControl(bytes,got)||(ControlHide&(HIDE_NAME|HIDE_CHOICE|HIDE_SYSTEM))!=0||body);
 }
 static bool RolesAsked(){
  EnterCriticalSection(&Lock);bool allowed=false;
@@ -605,6 +688,7 @@ static bool RolesAsked(){
  LeaveCriticalSection(&Lock);return allowed;
 }
 static void RefreshControl(){
+ EngineBody::Ready("siglus",BodyFound());
  try{
   bool roles=RolesAsked();LONG hide=ControlHide;
   if((roles||hide)&&Install()){
@@ -615,11 +699,11 @@ static void RefreshControl(){
  catch(...){InterlockedExchange(&HideMask,0);EnterCriticalSection(&Lock);RevokeLocked();LeaveCriticalSection(&Lock);}
 }
 static DWORD WINAPI Watch(void *stop){
- DWORD last=GetTickCount()-2000;
+ ControlWait::Poll file;
  for(;;){
-  DWORD now=GetTickCount();if(now-last>=(DWORD)(Installed?250:2000)){RefreshControl();last=now;}
+  if(file.due(Installed?250:2000))RefreshControl();
   if(Observing)FlushIdle();
-  DWORD delay=Observing?50:Installed?250:2000;if(stop){if(WaitForSingleObject((HANDLE)stop,delay)==WAIT_OBJECT_0)return 0;}else Sleep(delay);
+  if(ControlWait::Pause(Observing?50:Installed?250:2000,(HANDLE)stop))return 0;
  }
 }
 // For the scenario hook on add_msg (Siglus.cpp), while the source hide is on (draw.sourceHide in the control file now, not
@@ -640,10 +724,11 @@ static bool BlankReply(const wchar_t *text, size_t length) {
   return true;
 }
 // at add_msg's entry, before any reply: no reply for this call yet
-static void LineEntry() { ReplyArea = 0; }
+static void LineEntry() { ReplyArea = 0; InterlockedIncrement(&Message); }
 // true = leave the engine's string alone (the hide does the work); false = write the reply, its area shows MeguLit's text
 static bool KeepLine(uintptr_t msg, const wchar_t *text, size_t length) {
-  if (!Installed || !(HideMask & HIDE_LINE)) return false;
+  if (!Installed) return false;
+  if (!(HideMask & HIDE_LINE)) return EngineBody::Waits && BlankReply(text, length);
   if (BlankReply(text, length)) return true;
   ReplyArea = msg + (uintptr_t)Sig.vec; return false;
 }
@@ -656,8 +741,10 @@ static void Prepare(uintptr_t imageBase) {
   if (InterlockedExchange(&Prepared, 1)) return;
   __try { if (!FindInImage(imageBase)) InterlockedExchange(&Prepared, 2); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedExchange(&Prepared, 2); }
 }
-static void Arm(uintptr_t imageBase) {
+// lines: the scenario hook sits on add_msg itself, so every message is counted (LineEntry)
+static void Arm(uintptr_t imageBase, bool lines = false) {
   Prepare(imageBase);
+  InterlockedExchange(&LineHooked, lines ? 1 : 0); EngineBody::Renew();
   if (Prepared != 1 || InterlockedExchange(&Armed, 1)) return;
   InitializeCriticalSection(&Lock);
   HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr); if (t) CloseHandle(t);

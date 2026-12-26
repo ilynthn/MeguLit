@@ -232,6 +232,7 @@
 #include "MusicaBasic.h" /* explicit private, exact executable + scenario pair; ordinary Luna body stream */
 #include "IgaText.h"
 #include "DanganronpaDraw.h"
+#include "MeguLitBody.h" /* Malie and NeXAS with the dialogue left undrawn on request (draw.engineBody) */
 std::vector<ENGINE *> check_engines()
 {
     DanganronpaDraw::Arm(processName, processStartAddress);
@@ -279,14 +280,14 @@ std::vector<ENGINE *> check_engines()
         new Regista,
         new Pal,
         new Footy2,
-        new NeXAS,
+        new MeguLitNeXAS,
         new LunaSoft,
         new Unicorn,
         new Unicorn_Anesen,
         new Rejet,
         new AdobeAir,
         new Retouch,
-        new Malie,
+        new MeguLitMalie,
         new Live,
         new Nexton,
         new Lucifen,

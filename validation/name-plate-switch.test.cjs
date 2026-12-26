@@ -42,6 +42,9 @@ test('only an active combined message path retains the old name plate',()=>{
   h.enabled=false;assert.equal(h.speakerPlate('葵'),false);
   h.enabled=true;
   if(engine==='yuris'){
+   h.profile.draw.yurisBody=true;
+   assert.equal(h.speakerPlate('葵'),false,'where the positions are taken the game draws the name itself (YurisMessageHide.h NameRuns)');
+   delete h.profile.draw.yurisBody;
    h.dialogueHook='YU-RIS6';
    assert.equal(h.speakerPlate('葵'),false,'a register stream does not blank the combined message');
    h.dialogueHook=stream;
@@ -85,7 +88,7 @@ test('开关关（默认）：各引擎的名字隐藏键一律不下发，其�
 });
 
 test('开关关：没有名字键的游戏，交给引擎的 profile 和控制文件与原来逐字节相同',()=>{
- for(const p of [Profiles.profileFor({engine:'kirikiri',exe:'Neutral.exe'}),Profiles.profileFor({engine:'unity',exe:'Neutral.exe'})]){
+ for(const p of [Profiles.profileFor({engine:'kirikiri',exe:'Neutral.exe'}),require('./helpers/kirikiri-seeded.cjs').seededFor('unity',{exe:'Neutral.exe'})]){
   const withDraw={...p,draw:{...p.draw,roles:true,embed:true}};
   for(const q of [p,withDraw]){const out=kernel(q,false).engineDrawProfile();assert.equal(out,q);assert.equal(control(out),control(q));}
  }

@@ -17,14 +17,18 @@
 const ROLES={name:'n',choice:'o',log:'b'};
 const BASE=910000000;
 
-function state(h){return h.webUiText??={groups:new Map(),ids:new Map(),next:1,choices:false,options:new Map(),offered:false};}
+function state(h){return h.webUiText??={groups:new Map(),pending:new Map(),ids:new Map(),next:1,choices:false,options:new Map(),offered:false};}
 /* 2026-12-22 (塩味の夢の中（在咸味的梦中）, TyranoScript: the game clears its message for a choice, the reader hid with the line and took
    its surface away, so the page never hid the choices nor reported them) the page's choices are choices on screen, hidden yet or not:
    the reader stays shown while they are (hookPlacedChoices, services/reader.cjs), as for options an engine placed on its canvas */
-function choicesOn(h){return h.webUiText?.choices===true;}
+function choicesOn(h){return h.webUiText?.choices===true||h.n2system?.options===true;}
 function placed(h){const on=choicesOn(h)||Object.values(h.state?.hookGlyphExtras||{}).some(v=>v.kind==='o'&&Array.isArray(v.rects));
  if(on!==(h.state?.hookPlacedChoices===true))h.notify?.({hookPlacedChoices:on});}
-const choiceGrant=h=>['draw.webChoiceHide','draw.webUiHide'].some(key=>require('./profiles/index.cjs').get(h.profile,key,false)===true);
+const grant=(h,key)=>require('./profiles/index.cjs').get(h.profile,key,false)===true;
+/* KEMCO's Unity message component (draw.kemcoSprites, native/unitytext/MeguLitUnityText.Kemco.cs) hides its name plate and offered
+   choices with the line and reports them the same way, one box per character; for Unity records that switch is the grant */
+const kemco=(h,rec)=>rec.engine==='unity'&&grant(h,'draw.kemcoSprites');
+const choiceGrant=(h,rec)=>rec?.engine==='unity'?kemco(h,rec):['draw.webChoiceHide','draw.webUiHide'].some(key=>grant(h,key));
 const groupOf=rec=>rec.role+':'+(String(rec.id||'').includes(':')?String(rec.id).split(':')[0]:'');
 /* 2026-12-22 (塩味の夢の中（在咸味的梦中）: the options were drawn in place without readings or translation) with the choice grant the
    hidden options are the choice list of the reader's choice overlay (readings and translation under each), as Naninovel's measured
@@ -64,23 +68,46 @@ function drop(h,S,group){
  const ids=[...g.ids];g.ids.clear();apply(h,all=>{for(const id of ids)delete all[id];});return true;
 }
 
+/* 2026-12-25 (RPG Maker MZ on a real machine: moving the cursor redraws the whole choice list. Its six options were taken back and
+   put again one record at a time, some 50 ms each in the reader: the list blinked with every key, and stood on the screen for a third of a
+   second after the game had closed it) the page says how many items its snapshot has (of): they are taken together, once, and a
+   snapshot that says what is already drawn changes nothing. */
+function whole(h,S,group,line,rows,choice){
+ const next=new Map();for(const r of rows){const id=idOf(S,group+'|'+String(r.id||'')),e=entry(r,id);if(e)next.set(id,e);}
+ const old=[...(S.groups.get(group)?.ids||[])],all=h.state?.hookGlyphExtras||{};
+ S.groups.set(group,{line,ids:new Set(next.keys())});
+ const gone=old.filter(id=>!next.has(id)),lost=choice&&S.offered&&!h.choiceOptions;
+ if(choice){S.options=new Map([...next].map(([id,e])=>[id,e.text]));offer(h,S);}
+ if(gone.length||lost||[...next].some(([id,e])=>JSON.stringify(all[id])!==JSON.stringify(e)))
+  apply(h,all=>{for(const id of gone)delete all[id];for(const[id,e]of next)all[id]=e;});
+ return next.size;
+}
+
 /* true when the record was taken (a hidden name / choice): the caller does not annotate it */
 function receive(h,rec){
  if(!rec||!ROLES[rec.role])return false;
  const log=rec.role==='log';
- if(!(log?['web','unity','rpgm','krkr']:['web','rpgm']).includes(rec.engine))return false;
+ if(!(log?['web','unity','rpgm','krkr']:['web','rpgm']).includes(rec.engine)&&!(!log&&kemco(h,rec)))return false;
  // KAG has its own page signal. A clipped or empty page still covers the dialogue.
  const signal=log&&rec.engine!=='krkr';
  const S=state(h),group=groupOf(rec),line=Number(rec.line)||0;
  let g=S.groups.get(group);
- const choice=rec.role==='choice'&&choiceGrant(h);
+ const choice=rec.role==='choice'&&choiceGrant(h,rec);
+ if(rec.of>1&&rec.hidden===true){
+  let P=S.pending.get(group);if(!P||P.line!==line)S.pending.set(group,P={line,rows:new Map()});
+  P.rows.set(String(rec.id||''),rec);if(P.rows.size<rec.of)return true;
+  S.pending.delete(group);if(rec.role==='choice'){S.choices=true;placed(h);}
+  if(whole(h,S,group,line,[...P.rows.values()],choice)&&signal)require('./engine-log.cjs').receive(h,'ToMe_ENGINE_LOG engine='+rec.engine+' ev=open');
+  return true;
+ }
+ S.pending.delete(group);
  if(!g||g.line!==line){if(g)drop(h,S,group);if(choice)S.options.clear();g={line,ids:new Set()};S.groups.set(group,g);}
  if(rec.role==='choice'){S.choices=!!String(rec.text||'');placed(h);}
  if(rec.hidden!==true){
   drop(h,S,group);if(choice){S.options.clear();offer(h,S);}
   if(signal)require('./engine-log.cjs').receive(h,'ToMe_ENGINE_LOG engine='+rec.engine+' ev=close');
   /* with the choice grant a choice the game still draws is about to be hidden and drawn in place: never annotated beside */
-  return log||rec.role==='choice'&&choiceGrant(h);
+  return log||rec.role==='choice'&&choiceGrant(h,rec);
  }
  const id=idOf(S,group+'|'+String(rec.id||'')),e=entry(rec,id);
  if(choice){if(e)S.options.set(id,e.text);else S.options.delete(id);offer(h,S);}
@@ -99,4 +126,7 @@ function reset(h){
  if(S.offered)h.clearChoices?.('web page gone');
 }
 
-module.exports={receive,reset,entry,choicesOn,ROLES};
+/* a row this module placed (not one of the font layer's) */
+const owns=id=>Number(id)>=BASE;
+
+module.exports={receive,reset,entry,choicesOn,placed,owns,ROLES};

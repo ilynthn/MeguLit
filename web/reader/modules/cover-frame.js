@@ -199,12 +199,15 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const shape=client.width/client.height;if(pageArea&&Math.abs(pageArea.shape/shape-1)>.01)pageArea=null;
   const shown=a=>a&&{left:client.left+a.left*client.width,top:client.top+a.top*client.height,right:client.left+a.right*client.width,bottom:client.top+a.bottom*client.height,scale:1};
   const apart=(a,z)=>a.top>z.bottom||a.bottom<z.top,join=(a,z)=>!a||apart(a,z)?z:{left:Math.min(a.left,z.left),top:Math.min(a.top,z.top),right:Math.max(a.right,z.right),bottom:Math.max(a.bottom,z.bottom)};
-  if(!boxes.length)return shown(pageArea&&join(pageArea.before,pageArea.line));const g=glyph()*.5,up=pairs===placed?g*2.2:g;/* readings of the first row */
+  if(!boxes.length)return shown(pageArea&&join(pageArea.before,pageArea.line));const g=glyph()*.5,columns=pairs===placed&&!!document.querySelector('.sentence-window.megulit-hook-reader .sentence-text.megulit-vertical:not(.megulit-old-line)'),up=pairs===placed&&!columns?g*2.2:g,beside=columns?g*2.2:g;/* readings of the first row, of the first column */
   const r={left:Math.max(client.left,Math.min(...boxes.map(x=>x.left))-g),top:Math.max(client.top,Math.min(...boxes.map(x=>x.top))-up),
-   right:Math.min(client.left+client.width,Math.max(...boxes.map(x=>x.right))+g),bottom:Math.min(client.top+client.height,Math.max(...boxes.map(x=>x.bottom))+g)};
+   right:Math.min(client.left+client.width,Math.max(...boxes.map(x=>x.right))+beside),bottom:Math.min(client.top+client.height,Math.max(...boxes.map(x=>x.bottom))+g)};
   if(r.right<=r.left||r.bottom<=r.top)return shown(pageArea&&join(pageArea.before,pageArea.line));/* the client moved, the text not yet */
   const line={left:(r.left-client.left)/client.width,top:(r.top-client.top)/client.height,right:(r.right-client.left)/client.width,bottom:(r.bottom-client.top)/client.height};
   const text=pairs===placed?document.querySelector('.sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line)')?.textContent||'':pairs.map(n=>n.querySelector('.sentence-text')?.textContent||'').join('\n');
+  /* 2026-12-24 live test (装甲悪鬼村正 (装甲恶鬼村正)): a vertical box with a name plate has its columns begin under it, narration at the top of the
+     same box. The frame kept narration's top and lay over the name. Columns that begin elsewhere start the area over */
+  if(columns&&pageArea&&pageArea.text!==text&&Math.abs(line.top-pageArea.line.top)*client.height>glyph()*2)pageArea=null;
   const before=pageArea?pageArea.text===text?pageArea.before:join(pageArea.before,pageArea.line):null;pageArea={shape,text,before,line,placed:pairs===placed};
   return shown(join(before,line));}
  /* 2026-12-23 one place where the game's own px are put on the screen. A picture (what the bridge read, a place kept for the work) has
@@ -321,7 +324,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(r.own){left=r.left;right=r.left+r.width;}
   else if(r.keep){const out=Math.max(0,left-r.keep.left,r.keep.right-right);left=Math.max(r.left,left-out);right=Math.min(r.left+r.width,right+out);}
   const bottom=Math.min(r.top+r.height,c.top+c.height*.975),height=Math.round(bottom-r.top);
-  return {...r,left:Math.round(left),width:Math.round(right-left),height,radius:Math.max(14,Math.min(height/2,height*.24))};
+  return {...r,left:Math.round(left),width:Math.round(right-left),height,radius:Math.max(14,Math.min(height,right-left)*.24)};
  }
  const glassy=v=>v==='panel'||v==='paper';
  const frost=()=>{const v=Number(prefs().coverFrameFrost);return Number.isFinite(v)?Math.max(0,Math.min(48,v)):PANEL_BLUR;};
@@ -378,7 +381,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const e=fades(),p=pad();
   css(frame,'left',(rect.left-e.l)+'px');css(frame,'top',(rect.top-e.t)+'px');css(frame,'width',(rect.width+e.l+e.r)+'px');css(frame,'height',(rect.height+e.t+e.b)+'px');
   for(const k of ['l','t','r','b','mb'])css(frame,'--cf-'+(k==='mb'?'mb':'f'+k),e[k]+'px');css(frame,'--cf-blur',blurPx()+'px');
-  css(frame,'--cf-radius',Math.round(Math.max(0,Math.min(rect.height/2,corner())))+'px');data('edge',prefs().coverFrameEdge===false?'off':'on');
+  css(frame,'--cf-radius',Math.round(Math.max(0,Math.min(rect.height/2,rect.width/2,corner())))+'px');data('edge',prefs().coverFrameEdge===false?'off':'on');
   css(pic,'inset',(-p)+'px');css(frame,'clip-path',clip());data('page',String(page()));grip();
  }
  const rgba=(c,a)=>'rgba('+c.map(v=>Math.round(Math.max(0,Math.min(255,v)))).join(',')+','+a.toFixed(3)+')';
@@ -479,7 +482,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(drag)return drag.glass;
   if(frame.hidden||!rect||look==='blend'||look==='inplace')return [];const k=dpr(),x=Math.round(rect.left*k),y=Math.round(rect.top*k),width=Math.round(rect.width*k),height=Math.round(rect.height*k);
   const e=fades(),[l,t,r,bt]=[e.l,e.t,e.r,e.b].map(v=>Math.round(v*k)),p=Math.round(pad()*k);
-  return [{x:x-l,y:y-t,width:width+l+r,height:height+t+bt,fx:x-l-p,fy:y-t-p,fw:width+l+r+p*2,fh:height+t+bt+p*2,radius:Math.round(Math.min(rect.height/2,corner())*k),blur:Math.round(blurPx()*k),dim:0,saturate:100,alpha:100,every:66}];
+  return [{x:x-l,y:y-t,width:width+l+r,height:height+t+bt,fx:x-l-p,fy:y-t-p,fw:width+l+r+p*2,fh:height+t+bt+p*2,radius:Math.round(Math.min(rect.height/2,rect.width/2,corner())*k),blur:Math.round(blurPx()*k),dim:0,saturate:100,alpha:100,every:66}];
  };
  /* A light outline round light text is there to read it over the game's picture; on the frame there is a box under it and it only
     makes the glyphs heavier than the game's own (12-18 side by side with the game). Dropped while the frame is up; a dark outline,
@@ -520,6 +523,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(performance.now()-leaving>=180){frame.hidden=true;rect=null;window.__megulitHitRegionsRefresh?.(true);}}
  function tick(){
   if(drag){if(!bound?.card?.closest('[open]'))drag.cancel();return;}
+  document.body.classList.toggle('megulit-cover-frame-on',prefs().coverFrame===true&&prefs().display!=='none');
   const now=performance.now(),want=wanted();resized();if(want)lastWanted=now;else if(prefs().coverFrame!==true)lastWanted=0; /* turned off: at once, not after the gap between two lines */
   watch();
   const shown=look==='inplace'&&!frame.hidden;
@@ -704,7 +708,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const g=glyph(),mx=Math.min((box.right-box.left)*.06,g*1.2),my=Math.min((box.bottom-box.top)*.15,g*.9);
   const text=union||{left:box.left+mx,top:box.top+my,right:box.right-mx,bottom:box.bottom-my};
   const sentence=host.querySelector('.sentence-text:not(.megulit-old-line)'),vertical=!!sentence&&getComputedStyle(sentence).writingMode.startsWith('vertical');
-  const tok=sentence?.querySelector('.char-token')||host.querySelector('.megulit-cn-output'),t=tok?.getBoundingClientRect();if(!t||!t.width||!t.height)return;
+  const tok=sentence?.querySelector('.char-token:not([data-megulit-leading-space])')||host.querySelector('.megulit-cn-output'),t=tok?.getBoundingClientRect();if(!t||!t.width||!t.height)return;
   const cs=getComputedStyle(host),h=host.getBoundingClientRect(),n=k=>parseFloat(cs[k])||0;let x,y,right;
   if(vertical){const first=rows.length?rows.reduce((a,r)=>r.right>a.right?r:a):text;
    right=first.right;x=Math.min(text.left,box.left+(box.right-first.right))-n('paddingLeft')-n('marginLeft');y=first.top-(t.top-h.top)-n('marginTop');}

@@ -21,6 +21,15 @@ function denied(){return Object.assign(Error('test-owned control permission deni
 function hook(draw){const h=Object.create(HookNative.prototype);Object.assign(h,{engineDraw:draw,state:{},serial:0,profile:on,islandSources:new Map(),pageReset(){},notify(){},trace(){},capGiveWay(){},now:()=>1});return h;}
 function stopped(error){return error.code==='READER_STOP_INCOMPLETE'&&error.message==='READER_STOP_INCOMPLETE';}
 
+/* MeguLit 被杀掉时控制文件留在原处，还写着要藏字；游戏没关就重开 MeguLit，新的阅读层一个字还没有，原文先被藏掉了 */
+test('重开 MeguLit 接上还开着的游戏：上一次留下的控制文件先收走，原文不会先没了',t=>{
+ const f=fixture(),env={TEMP:process.env.TEMP,TMP:process.env.TMP,TMPDIR:process.env.TMPDIR};for(const k in env)process.env[k]=f.dir;
+ const h=new HookNative({native:f.dir,hook:f.dir,logs:f.dir},()=>{},()=>{throw Error('no native spawn');});clearInterval(h.timer);h.trace=()=>{};
+ t.after(()=>{for(const k in env)if(env[k]===undefined)delete process.env[k];else process.env[k]=env[k];f.clean();});
+ assert.equal(fs.existsSync(f.tr.file),true);
+ h.start({pid:987,hwnd:'1',name:'game',started:'133000000000000000'});
+ assert.equal(fs.existsSync(f.tr.file),false);
+});
 test('a sharing violation during replacement keeps the new control pending until published',t=>{
  const f=fixture();t.after(()=>f.clean());
  t.mock.timers.enable({apis:['setTimeout']});

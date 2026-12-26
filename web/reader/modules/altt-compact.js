@@ -186,7 +186,7 @@
  /* the short line under a switch's name: what it does, in plain words */
  const note=(label,key)=>{if(!label)return;const n=box(label,'note','mg-sub','small');own(n,'data-no-i18n');say(n,key);if(n.parentElement!==label||n.nextElementSibling)label.append(n);};
  const NOTE={galTranslationInline:'译文接在日文同一行后面',galJapaneseOneLine:'放不下就缩小，不换行',galAutoScale:'随游戏窗口大小变化',
-  galTranslationAutoShrink:'译文过长时缩小字号',galTypewriter:'在下方调节速度',galTranslationBlur:'鼠标移上去即可查看'};
+  galTranslationAutoShrink:'译文过长时缩小字号',galTypewriter:'在下方调节速度',galTranslationBlur:'鼠标移上去即可查看',galChoiceTextToGame:'关掉后，点字查词，点旁边空白才是选'};
  /* Keep each slider in its own section, including rows added after the tabs mount. */
  const MAIN_LAYERS=['translationOpacity','japaneseOpacity','rubyOpacity','nameOpacity'];
  const MORE_LAYERS=['choiceJpOpacity','choiceRubyOpacity','choiceCnOpacity','menuJpOpacity','menuRubyOpacity','menuCnOpacity'];
@@ -242,7 +242,7 @@
   if(ruby){const furi=byName(ruby,'galFurigana'),font=byName(ruby,'galRubyFont');if(furi&&font&&furi.parentElement===font.parentElement&&font.compareDocumentPosition(furi)&Node.DOCUMENT_POSITION_FOLLOWING)font.before(furi);}
   /* 选项与菜单: the choice font and colours join the choice and menu looks (they were under 颜色) */
   const cf=pal?.querySelector('[data-megulit-choice-fields]')||mt?.querySelector('[data-megulit-choice-fields]');
-  if(mt&&cf){const sm=mt.querySelector(':scope>summary');if(sm&&cf.previousElementSibling!==sm)sm.after(cf);}
+  if(mt&&cf){const sm=mt.querySelector(':scope>summary');if(sm&&cf.previousElementSibling!==sm)sm.after(cf);note(byName(cf,'galChoiceTextToGame'),NOTE.galChoiceTextToGame);}
   /* a fold follows the pane of its tab: 游戏字体 under 日文, 英文 under 译文 */
   if(jp&&gf&&jp.nextElementSibling!==gf)jp.after(gf);if(cn&&en&&cn.nextElementSibling!==en)cn.after(en);
   if(V==='b'){
@@ -344,7 +344,7 @@
    '校准与位置':'Calibration & position','导入与历史':'Import & history','换一个窗口':'Change window','绑定游戏窗口':'Bind game window','收起':'Hide',
    '日文':'Japanese','译文':'Translation','注音':'Furigana','颜色':'Colours','间距':'Spacing','选项与菜单':'Choices & menus',
    '译文接在日文同一行后面':'Same line as Japanese','放不下就缩小，不换行':'Shrink the line to fit','随游戏窗口大小变化':'Follow the game window',
-   '译文过长时缩小字号':'Only if it doesn’t fit','在下方调节速度':'Adjust speed below','鼠标移上去即可查看':'Hover to read',
+   '译文过长时缩小字号':'Only if it doesn’t fit','在下方调节速度':'Adjust speed below','鼠标移上去即可查看':'Hover to read','关掉后，点字查词，点旁边空白才是选':'Off: a word opens the look-up card, a click beside it picks',
    '1 是完全不透明，0 是完全看不见':'1 is fully opaque, 0 is invisible',
    '一键校准':'Quick calibration','只校准一部分':'Adjust one part','位置与换行':'Position & wrapping','先绑定游戏窗口，再校准文字的位置和大小':'Bind the game window, then align the text and adjust its size.',
    '选择翻译引擎。有汉化脚本时，可以优先使用脚本译文':'Choose an engine. If a translation script is available, you can use its lines first.',
@@ -357,7 +357,7 @@
    '校准与位置':'調整と位置','导入与历史':'取り込みと履歴','换一个窗口':'ウィンドウを変更','绑定游戏窗口':'ゲーム画面をバインド','收起':'閉じる',
    '日文':'日本語','译文':'訳文','注音':'ふりがな','颜色':'色','间距':'間隔','选项与菜单':'選択肢とメニュー',
    '译文接在日文同一行后面':'日本語と同じ行に表示','放不下就缩小，不换行':'折り返さずに縮小','随游戏窗口大小变化':'ウィンドウに連動',
-   '译文过长时缩小字号':'枠に収まらない時だけ','在下方调节速度':'下のバーで速度を調整','鼠标移上去即可查看':'マウスを重ねて読む',
+   '译文过长时缩小字号':'枠に収まらない時だけ','在下方调节速度':'下のバーで速度を調整','鼠标移上去即可查看':'マウスを重ねて読む','关掉后，点字查词，点旁边空白才是选':'オフ：文字は辞書、横の余白で選択',
    '1 是完全不透明，0 是完全看不见':'1 で不透明、0 で見えなくなります',
    '一键校准':'ワンクリック調整','只校准一部分':'個別に調整','位置与换行':'位置と折り返し','先绑定游戏窗口，再校准文字的位置和大小':'ゲーム画面をバインドしてから、文字の位置とサイズを合わせます',
    '选择翻译引擎。有汉化脚本时，可以优先使用脚本译文':'翻訳エンジンを選び、翻訳パッチの訳文を優先するか設定します',

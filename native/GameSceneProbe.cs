@@ -31,11 +31,100 @@ public sealed class GameSceneProbe : IDisposable {
  DateTime tickedAt;
  int[] last, baseline, lastBox, baseBox;
  int[] lastView,baseView;
+ // 2026-12-24 (素晴らしき日々 live: right click, LOG, back; the line never came back): the picture before the input that led to the hide
+ // can be a menu that was open already. The one before the FIRST input of a line had the line's text window on it, so the picture
+ // matching that one, text window included, is the return as well.
+ int[] linePicture,lineBox;
+ bool lineOwn;
  Size lastClient,baseClient;
  double referenceAspect;
  public double ReferenceAspect {
   set{if(value!=referenceAspect){referenceAspect=value;lastView=baseView=null;}}
  }
+ // page.coveredByPage: the input was one a player opens the game's own pages with (wheel up, Page Up, right click, Escape), never one that
+ // completes a line. Such a page is often see-through (the backlog over the darkened scene), so each cell changes less than for a new scene;
+ // it hides the line like the text window going away, and the band under the line looking as it did is the return.
+ // A dark page over an already dark text window changes few of the band's cells (25% in one backlog); a window that stays changes none.
+ const double PageBox=.2;
+ // Such a page covers the whole picture, so the part above the text window looking as it did says it is gone as well.
+ const double PageGone=.25;
+ const int PageMs=300;
+ bool look,asked;
+ // A click can open such a page too (a button on the text window: the game's menu, save and load), or be the next line. The picture alone
+ // does not tell; whether the engine still has the line on its page does (core/gal-native.cjs), so once the change has held this long the
+ // probe asks, and OverLine is the answer. ClickPages is page.coveredByPage.
+ const int ClickMs=600;
+ public bool ClickPages;
+ // A dark page over a line written on the dark foot of the scene changes nearly every cell of the band, and none of them much: the menu over
+ // a night sky moved 21% of the cells by BandCell and 86% by SlightCell (2026-12-25). That says no text window stayed there, though not what
+ // came, so it is only ever asked about. Hidden by it, the line is not back before the band looks as it did this closely.
+ const int SlightCell=24;
+ // The game's own question (「タイトルに戻りますか？」 with YES and NO, 2026-12-25) is a small box put into a picture that stays as it is. On a page
+ // of text that fills the window it lies on the text and nowhere near the band. Over is where, in parts of the window: whether the line is there
+ // is the kernel's to say. Gone is when those cells look as they did.
+ public double[] Over { get { return stir?stirOver:put?new[]{.1+.8*putBox.X/Columns,1/9.0+5/9.0*putBox.Y/Rows,.8*putBox.Width/Columns,5/9.0*putBox.Height/Rows}:null; } }
+ bool put,putHidden;
+ Rectangle putBox;
+ static bool PutIn(int[] a,int[] b,out Rectangle box){
+  box=Rectangle.Empty;if(a==null||b==null||a.Length!=b.Length)return false;
+  int left=Columns,right=-1,top=Rows,bottom=-1,n=0;
+  for(int i=0;i<a.Length;i++)if(Far(a[i],b[i])>=SlightCell){int x=i%Columns,y=i/Columns;left=Math.Min(left,x);right=Math.Max(right,x);top=Math.Min(top,y);bottom=Math.Max(bottom,y);n++;}
+  if(n==0)return false;
+  int w=right-left+1,h=bottom-top+1;box=new Rectangle(left,top,w,h);
+  return left>0&&right<Columns-1&&top>0&&w>=6&&h>=3&&w>h&&Math.Abs(left+right-(Columns-1))<=3&&n>=.6*w*h;
+ }
+ double PutLeft(int[] now){
+  int far=0;for(int y=putBox.Top;y<putBox.Bottom;y++)for(int x=putBox.Left;x<putBox.Right;x++)if(Far(baseline[y*Columns+x],now[y*Columns+x])>=BandCell)far++;
+  return far/(double)(putBox.Width*putBox.Height);
+ }
+ // A page input (a right click, Escape, the wheel up) can also open something the tests above never see: a few words on the black screen the
+ // line stands on, or only the text window leaving a scene as light as itself (2026-12-25, NScripter and YU-RIS). Such an input never
+ // completes a line, so where the scene stood still before it, whatever changed right after it and stays is what it opened. Over is where
+ // it is; whether that is over the line is the kernel's to say. Gone is when those cells look as they did.
+ const int StirCells=8, StillCells=4;
+ int[] prior,priorBox,stirPicture,stirBox;
+ bool still,stir;
+ bool[] stirMask;
+ double[] stirOver;
+ static int Apart(int[] a,int[] b,int[] c,int[] d){
+  if(a==null||b==null||c==null||d==null||a.Length!=b.Length||c.Length!=d.Length)return int.MaxValue;
+  int n=0;for(int i=0;i<a.Length;i++)if(Far(a[i],b[i])>=SlightCell)n++;for(int i=0;i<c.Length;i++)if(Far(c[i],d[i])>=SlightCell)n++;return n;
+ }
+ bool Stir(int[] pixels,int[] box){
+  if(Apart(baseline,pixels,baseBox,box)<StirCells){stirPicture=null;return false;}
+  if(stirPicture==null||Apart(stirPicture,pixels,stirBox,box)>StillCells){stirPicture=pixels;stirBox=box;askAt=DateTime.MinValue;return false;}
+  int left=Columns,right=0;double top=1,bottom=0;
+  for(int i=0;i<pixels.Length+box.Length;i++){
+   bool low=i>=pixels.Length;int k=low?i-pixels.Length:i,y=k/Columns;
+   if(!(low?Far(baseBox[k],box[k])>=SlightCell:Far(baseline[k],pixels[k])>=SlightCell))continue;
+   left=Math.Min(left,k%Columns);right=Math.Max(right,k%Columns+1);
+   top=Math.Min(top,low?.7+.25*y/BoxRows:1/9.0+5/9.0*y/Rows);bottom=Math.Max(bottom,low?.7+.25*(y+1)/BoxRows:1/9.0+5/9.0*(y+1)/Rows);
+  }
+  stirOver=new[]{.1+.8*left/Columns,top,.8*(right-left)/Columns,bottom-top};return true;
+ }
+ double StirLeft(int[] pixels,int[] box){
+  int n=0,far=0;for(int i=0;i<stirMask.Length;i++)if(stirMask[i]){n++;int k=i-pixels.Length;if((k<0?Far(baseline[i],pixels[i]):Far(baseBox[k],box[k]))>=SlightCell)far++;}
+  return far/(double)Math.Max(1,n);
+ }
+ // Such a page can take a second to fade in. In a scene that stood still it is one as soon as it lies over the whole picture, however
+ // faintly yet; the line is back once the picture looks as it did this closely (2026-12-25, a backlog that whitens the scene).
+ bool fadeHidden;
+ static int Far(int a,int b){return Math.Abs((a&255)-(b&255))+Math.Abs((a>>8&255)-(b>>8&255))+Math.Abs((a>>16&255)-(b>>16&255));}
+ const double SlightBox=.6;
+ bool wondering,slight,slightHidden,askedBox;
+ DateTime askAt,askedAt;
+ int bandPercent;
+ public bool Ask;
+ public bool OverLine(long input){
+  if(!wondering||hidden||baseline==null||InputMillis!=input)return false;
+  hidden=boxHidden=Box=Page=true;wondering=false;slightHidden=slight;putHidden=put;returned=0;
+  stirMask=null;
+  if(stir){stirMask=new bool[baseline.Length+baseBox.Length];for(int i=0;i<stirMask.Length;i++){int k=i-baseline.Length;stirMask[i]=(k<0?Far(baseline[i],stirPicture[i]):Far(baseBox[k],stirBox[k]))>=SlightCell;}}
+  Reason=stir?"something the player opened over the line":put?"a box of the game over the line":"a page of the game over the line: box "+bandPercent+"%";return true;
+ }
+ DateTime pageAt;
+ public bool Page;
+ public bool Looking { get { return look&&!hidden&&baseline!=null; } }
  DateTime inputAt, next, candidateAt;
  bool hidden,boxHidden;
  DateTime boxAt;
@@ -52,19 +141,130 @@ public sealed class GameSceneProbe : IDisposable {
  public long InputMillis { get { return inputAt==DateTime.MinValue?0:new DateTimeOffset(inputAt).ToUnixTimeMilliseconds(); } }
  public bool AwaitingChange { get { return baseline!=null; } }
  // The probe itself hid the text window (E578, box band only) and waits to see it back.
+ // The line still stands on the engine's page (CaptureSchedule.LineStands): what hid it lies over it, and one such screen can open out
+ // of another (the menu closes, the dialogue shows for a moment, the backlog comes up). The picture has to hold this long to count as
+ // back, and is watched on as if the player had just done something.
+ const int HoldMs=500;
+ DateTime returnedAt;
+ public bool LineStands;
+ public bool Hidden { get { return hidden; } }
  public bool BoxHidden { get { return hidden&&boxHidden; } }
 
- public void Reset(){ReferenceAspect=0;last=null;baseline=null;lastBox=null;baseBox=null;changed=returned=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
- public void Line(){baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
+ // The window was read as one old picture up to now, and is read from its surface from here on (GameCapture.Freezes): the two are no before and after of
+ // the player's input. (2026-12-25, a Direct3D game's first lines: the click that completed a line was compared with the opening's white, the engine had
+ // the line on its page, and it was taken away under an open text window.)
+ int freezes;
+ public void Seen(int count){if(count==freezes)return;freezes=count;stood=stoodBox=windowBox=null;if(hidden)return;Settle();last=lastBox=lastView=prior=priorBox=linePicture=lineBox=null;}
+ public void Reset(){stood=stoodBox=windowBox=null;touched=own=true;ReferenceAspect=0;Ask=wondering=slight=slightHidden=put=putHidden=still=stir=fadeHidden=false;prior=priorBox=stirPicture=null;stirMask=null;askAt=DateTime.MinValue;last=null;baseline=null;lastBox=null;baseBox=null;linePicture=lineBox=null;changed=returned=0;hidden=boxHidden=look=Page=covered=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
+ // the game's next line, or nothing
+ // The input that opens a page never brings the next line, so text the hook reads before the player's next click is the page drawing lines
+ // again (a backlog's newest entry is the line itself): the comparison goes on.
+ // The host tells of a line (dialogSceneLine) with the last page it had heard of (told: that page's inputAt). A line it told of before it heard of
+ // the page that is up crossed with it: that text is the page's own or the line's under it, and says nothing of the page being gone. Taken for a
+ // new line it ended the wait for the text window to come back (2026-12-25, one cloud run in three: back from the settings the box stood empty).
+ public bool Crossed(long told){return hidden&&Page&&InputMillis!=told;}
+ // The host shows the line again on the engine's own word (the page was put back), which this probe did not see: the hide it told of (told: that hide's
+ // inputAt) is over here too. Left at hidden, it dropped the next input: a right click put the text window away beside the options and back, and the
+ // backlog opened after that had the line, the options and their translations over it (2026-12-25, Light.vn). The line is held against its own picture
+ // until there is a new one. A hide the host had not heard of yet stays.
+ public void Back(long told,DateTime at){
+  if(!hidden||InputMillis!=told)return;
+  last=linePicture??baseline;lastBox=linePicture!=null?lineBox:baseBox;lastView=prior=priorBox=null;own=true;Settle();lineAt=at;fresh=0;
+ }
+ public void Line(){Line(DateTime.UtcNow);}
+ public void Line(DateTime at){if(asked&&look&&!hidden)return;linePicture=lineBox=stood=stoodBox=null;own=touched=false;Settle();lineAt=at;fresh=0;}
+ // The picture a page is compared with has to be this line's own: the last one read can be the line before it, on another scene, with
+ // another face or name on the text window. Two pictures a line, once it stands and once a slow change of scene is over.
+ static readonly int[] FreshMs={700,2000};
+ DateTime lineAt;
+ int fresh=2;
+ // Whether the next picture is looked at whatever else is going on. Options on the screen stop the regular pictures: a page that hid the line and them is
+ // watched on until it is gone, or the probe stays at hidden and sees no page after it (2026-12-25, S64: the backlog opened under the options' translations).
+ // An input has four pictures 0.8 s apart: a change seen in the last of them was never asked about (S22: the question's box went, was asked about, and the
+ // title came with the fourth). What is to be asked about is watched until it is, and for a while after the game's own question went.
+ // So is a click still being looked at when the options it answered are read once more as they fade (S22: the title came up in that time, and nobody looked).
+ public bool Watches(DateTime now,bool options){return Looking||ClickPages&&(WantsPicture(now)||options&&(hidden||baseline!=null)||baseline!=null&&!hidden&&askAt!=DateTime.MinValue);}
+ // The kernel had its time to answer, and what was asked about is not over the line.
+ bool Answered(DateTime now){return (now-askedAt).TotalMilliseconds>=500;}
+ // A picture of that look was not taken (options stood in its way for a moment): another one is due, or the look stands still until the next input.
+ public bool Due(DateTime now){return baseline!=null&&!hidden&&(now-inputAt).TotalMilliseconds<4000;}
+ // A picture was read since this line came. Before that, nothing is compared with: the text window may not have been up yet in the last one,
+ // and its own coming then looked like a page over the line (2026-12-25, a Unity game's first line, clicked 0.44 s after it came: the box
+ // stood there empty until the next one).
+ bool own=true;
+ // The band under a line that stood, no input since it came: the text window is up in it. A click before this line's first picture is
+ // looked at when the last picture has that window: it was there already, and going away now is the player putting it away
+ // (2026-12-25: a right click right after a line came was dropped for good, and the line stayed on the bare picture). Without
+ // page.coveredByPage every click is compared, as before.
+ int[] windowBox;
+ bool touched=true;
+ bool WindowUp(){return own||!ClickPages||windowBox!=null&&Difference(windowBox,lastBox,BandCell)<BoxOnly;}
+ public bool WantsPicture(DateTime now){return !hidden&&baseline==null&&fresh<FreshMs.Length&&(now-lineAt).TotalMilliseconds>=FreshMs[fresh];}
+ // Options came up beside the line: the picture a page over them is compared with has them on it.
+ // They are the outcome of whatever was looked at till then: the scene that went (a save loaded right at its options), or the click that
+ // brought them, whose picture has none. Only a page the player opened, or may just be opening, is not over with them.
+ // The same options once more (again) are no outcome of the click: the game's own question was fading out on the way to the title when it was read again,
+ // the look at that click ended there, and the last line stood on the title screen (2026-12-25, S22).
+ public void Options(DateTime at){Options(at,false);}
+ public void Options(DateTime at,bool again){if(hidden&&Page||look||again&&baseline!=null)return;Settle();linePicture=lineBox=null;lineAt=at;fresh=0;}
+ // Whatever else hid the line (the engine names its backlog itself) shows it again: the page looked for has been and gone.
+ public void Uncovered(){if(look&&!hidden)Settle();}
+ // What the reader says of its own state. The captures start again as the engine's window comes back: the look Cover just began is not the old one that
+ // Uncovered ends (2026-12-25, S28: the old line stood over the new game's caption, nobody had looked).
+ public void Activity(bool over,bool resumed,DateTime at){bool back=covered&&!over;Cover(over,at);if(resumed&&!back)Uncovered();}
+ // The engine says that its text window is away: every picture until it is back is of what lies over the line, and nothing to compare the
+ // line's return with. (3days（三天）: the click that closed the backlog was compared with the backlog, and hid the line that came back.)
+ // Then the line gets pictures of its own again.
+ bool covered;
+ public void Cover(bool on){Cover(on,DateTime.UtcNow);}
+ // An engine may say that its window is back when no line is: back at the title and into a new game, the old line stood over the prologue's caption
+ // until the first one came (2026-12-25, AdvHD). What stood there as the window went is kept, of a scene that stood still, and the picture after the
+ // return is held against it like one after the player's input.
+ int[] stood,stoodBox;
+ public void Cover(bool on,DateTime at){
+  if(covered==on)return;covered=on;
+  if(on){if(stood==null&&!hidden&&ClickPages&&fresh>=2&&Difference(prior,last,BandCell)<=Returned){stood=baseline??last;stoodBox=baseline!=null?baseBox:lastBox;}
+   else if(stood==null&&hidden&&ClickPages&&baseline!=null&&Difference(linePicture,baseline,BandCell)<=Returned){stood=linePicture;stoodBox=lineBox;}return;}
+  // Hidden meanwhile: the reader shows the line again at the engine's word, so it is held against that picture every time the engine says so
+  // (it said it three times on the way into the new game, and the third time the old line stayed).
+  if(hidden&&stood==null)return;
+  Settle();last=lastBox=lastView=null;own=true;lineAt=at;fresh=0;
+  if(stood!=null){baseline=linePicture=stood;baseBox=lineBox=stoodBox;baseView=null;inputAt=at;look=true;asked=false;}
+ }
+ // the comparison is over, the line is still the same
+ void Settle(){Ask=wondering=slight=slightHidden=put=putHidden=still=stir=fadeHidden=false;stirPicture=null;stirMask=null;askAt=DateTime.MinValue;baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=look=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Input(){Input(DateTime.UtcNow);}
+ // Games open their pages with keys of their own too (F keys, letters, Home and End): the save and load page and the title came up that way and the
+ // line stayed on them (2026-12-25, 3days（三天）). Which key does what nobody knows, so one is looked at like a click: it may be the next line.
+ // Keys held with Alt are MeguLit's or the window's, Ctrl alone skips, the arrows move a cursor. 0 = none is down.
+ public static int Shortcut(Func<int,bool> down){
+  if(down(0x12))return 0;
+  foreach(int key in new[]{0x08,0x09,0x22,0x23,0x24,0x2D,0x2E})if(down(key))return key;
+  for(int key=0x30;key<=0x5A;key++)if((key<=0x39||key>=0x41)&&down(key))return key;
+  for(int key=0x60;key<=0x87;key++)if(down(key))return key;
+  return 0;
+ }
  // The first observation of a line can still show the previous animation.
  // Reuse a settled probe only until the next input freezes the comparison.
  public void SettledFrame(Bitmap image){
   if(!hidden&&baseline==null)Step(image,DateTime.UtcNow);
  }
- public void Input(DateTime at){
-  if(hidden||baseline!=null||last==null)return;
+ public void Input(DateTime at){Input(at,false);}
+ public void Input(DateTime at,bool page){
+  touched=true;
+  if(covered&&!hidden)return;
+  asked=page;
+  if(page&&!hidden&&baseline!=null){if(!look)still=false;look=true;Ask=wondering=false;askAt=DateTime.MinValue;inputAt=at;seen=0;return;}
+  /* An input while the one before is still watched, and nothing has come of that: the watch starts over with this one. The backlog closed, the
+     picture was watched on for 1.9 s, and a click on the menu in the last of it was never looked at: the line stood over menu and save page
+     (2026-12-25). */
+  if(!hidden&&baseline!=null&&changed==0&&candidateAt==DateTime.MinValue&&askAt==DateTime.MinValue&&boxAt==DateTime.MinValue&&pageAt==DateTime.MinValue){inputAt=at;seen=0;return;}
+  if(!hidden&&baseline!=null&&wondering&&askedBox&&Answered(at))Settle();
+  if(hidden||baseline!=null||last==null||!WindowUp())return;
+  look=page;pageAt=askAt=DateTime.MinValue;still=page&&Apart(prior,last,priorBox,lastBox)<=StillCells;
   baseView=lastView;baseClient=lastClient;
+  if(linePicture==null){linePicture=last;lineBox=lastBox;}
+  lineOwn=false;
   baseline=last;baseBox=lastBox;inputAt=at;changed=seen=0;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;
  }
  public static double Difference(int[] a,int[] b){return Difference(a,b,108);}
@@ -72,8 +272,7 @@ public sealed class GameSceneProbe : IDisposable {
   if(a==null||b==null||a.Length==0||a.Length!=b.Length)return 0;
   int different=0;
   for(int i=0;i<a.Length;i++){
-   int d=Math.Abs((a[i]&255)-(b[i]&255))+Math.Abs((a[i]>>8&255)-(b[i]>>8&255))+Math.Abs((a[i]>>16&255)-(b[i]>>16&255));
-   if(d>=limit)different++;
+   if(Far(a[i],b[i])>=limit)different++;
   }
   return different/(double)a.Length;
  }
@@ -118,7 +317,13 @@ public sealed class GameSceneProbe : IDisposable {
   var pixels=Cells(image,new Rectangle(w/10,h/9,w*8/10,h*5/9),Rows);
   var box=Cells(image,new Rectangle(w/10,h*7/10,w*8/10,h/4),BoxRows);
   if(pixels==null||box==null)return null;
-  last=pixels;lastBox=box;
+  if(baseline==null){prior=last;priorBox=lastBox;}
+  last=pixels;lastBox=box;own=true;
+  if(!touched&&!covered&&!hidden&&(now-lineAt).TotalMilliseconds>=FreshMs[0])windowBox=box;
+  int had=fresh;while(fresh<FreshMs.Length&&(now-lineAt).TotalMilliseconds>=FreshMs[fresh])fresh++;
+  // The line's own picture is taken as it stands, not at the first input: a page can have been opened by something nobody saw (a pad), and the first
+  // input is then a click on that page. Back from the save page the line was hidden as one more page over itself (2026-12-25, 3days（三天）).
+  if(fresh>had&&baseline==null&&!hidden&&(linePicture==null||had>0&&lineOwn)){linePicture=pixels;lineBox=box;lineOwn=true;}
   lastClient=image.Size;lastView=ViewCells(image,pixels);
   if(baseline==null)return null;
   seen++;
@@ -129,13 +334,40 @@ public sealed class GameSceneProbe : IDisposable {
    if(!boxHidden&&baseView!=null&&lastView!=null&&(long)baseClient.Width*h!=(long)baseClient.Height*w)
     delta=Difference(baseView,lastView);
    /* a hidden text window comes back: the box band looks as it did before the input again */
-   returned=(boxHidden?Difference(baseBox,box,BandCell):delta)<=Returned?returned+1:0;
-   if(returned>=2){Box=boxHidden;Reason=boxHidden?"text window back":"scene back";Line();return true;}
+   bool back=(boxHidden?Difference(baseBox,box,slightHidden||fadeHidden?SlightCell:BandCell):delta)<=Returned||Page&&Difference(baseline,pixels,fadeHidden?SlightCell:BandCell)<=PageGone||
+    linePicture!=null&&Difference(linePicture,pixels,fadeHidden?SlightCell:108)<=Returned&&Difference(lineBox,box,fadeHidden?SlightCell:BandCell)<=Returned;
+   if(putHidden)back=PutLeft(pixels)<=Returned;
+   if(stirMask!=null)back=StirLeft(pixels,box)<=Returned;
+   returned=back?returned+1:0;if(returned==1)returnedAt=now;
+   if(LineStands&&returned>=2&&(now-returnedAt).TotalMilliseconds<HoldMs)return null;
+   if(returned>=2){Box=boxHidden;Reason=boxHidden?"text window back":"scene back";windowBox=box;Settle();if(LineStands){baseline=pixels;baseBox=box;inputAt=now;}return true;}
    return null;
   }
+  double bandDelta=Difference(baseBox,box,BandCell);
+  // the page that was up before this input is closed: the line's own picture is no page
+  bool over=(look||ClickPages)&&Difference(baseline,pixels,BandCell)>=Changed&&
+   !(Difference(linePicture,pixels)<=Returned&&Difference(lineBox,box,BandCell)<=Returned);
+  bool page=over&&bandDelta>=PageBox;
+  double slightDelta=Difference(baseBox,box,SlightCell);
+  slight=over&&bandDelta<BoxOnly&&slightDelta>=SlightBox;
+  put=ClickPages&&!page&&!slight&&PutIn(baseline,pixels,out putBox);
+  bool fading=look&&still&&!page&&Difference(baseline,pixels,SlightCell)>=Changed&&slightDelta>=PageBox&&
+   !(Difference(linePicture,pixels,SlightCell)<=Returned&&Difference(lineBox,box,SlightCell)<=Returned);
+  stir=look&&still&&!page&&!fading&&!slight&&!put&&Stir(pixels,box);
+  if(!(slight||put||stir||page&&!look)){askAt=DateTime.MinValue;Ask=wondering=false;}
+  // the small box asked about was only the game's own question going away; what comes up after it is another matter
+  else if(askAt==DateTime.MinValue||wondering&&askedBox&&page){askAt=now;Ask=wondering=false;}
+  else if(!wondering&&(now-askAt).TotalMilliseconds>=ClickMs){Ask=wondering=true;askedAt=now;askedBox=put||stir;bandPercent=(int)Math.Round((slight?slightDelta:bandDelta)*100);}
   if(candidateAt==DateTime.MinValue){
-   double bandDelta=Difference(baseBox,box,BandCell);
-   if(delta<=StillPicture&&bandDelta>=BoxOnly){if(boxAt==DateTime.MinValue)boxAt=now;else if((now-boxAt).TotalMilliseconds>=BoxSettleMs){hidden=boxHidden=true;Box=true;returned=0;Reason="text window hidden: box "+Math.Round(bandDelta*100)+"%, picture "+Math.Round(delta*100)+"%";return false;}return null;}
+   if(look){
+    if(page||fading){
+     if(pageAt==DateTime.MinValue)pageAt=now;
+     else if((now-pageAt).TotalMilliseconds>=PageMs){fadeHidden=!page;hidden=boxHidden=Box=Page=true;returned=0;Reason="a page of the game over the line: box "+Math.Round((page?bandDelta:slightDelta)*100)+"%";return false;}
+     return null;
+    }
+    pageAt=DateTime.MinValue;
+   }
+   if(delta<=StillPicture&&bandDelta>=BoxOnly){if(boxAt==DateTime.MinValue)boxAt=now;else if((now-boxAt).TotalMilliseconds>=BoxSettleMs){hidden=boxHidden=true;Box=true;Page=false;returned=0;Reason="text window hidden: box "+Math.Round(bandDelta*100)+"%, picture "+Math.Round(delta*100)+"%";return false;}return null;}
    boxAt=DateTime.MinValue;
    if(Full){
     if(delta>=Changed){if(changed==0)changedAt=now;changed++;}else changed=0;
@@ -146,7 +378,8 @@ public sealed class GameSceneProbe : IDisposable {
    if(candidateAt==DateTime.MinValue){
     /* 2026-11-21 (user, Aokana): a window read by PrintWindow gives a picture every 2 s (GameCapture, frozen BitBlt); the change
        after an input is looked for over at least three pictures, not only 1.9 s */
-    if((now-inputAt).TotalMilliseconds>1900&&seen>=3){Line();return null;}
+    // what came late in that time still gets the ClickMs it is held for, and the kernel its time to answer: a title that faded in 1.4 s after the click was let go 0.1 s too early
+    if((now-inputAt).TotalMilliseconds>1900&&seen>=3&&(askAt==DateTime.MinValue||wondering&&Answered(now)&&(!askedBox||!Due(now)))){Settle();return null;}
     return null;
    }
   }
@@ -154,15 +387,15 @@ public sealed class GameSceneProbe : IDisposable {
   if(delta<Changed){candidateAt=DateTime.MinValue;changed=0;return null;}
   if((now-candidateAt).TotalMilliseconds<SettleMs)return null;
   double boxDelta=Difference(baseBox,box);
-  if(boxDelta>=BoxGone){hidden=true;Box=false;Reason="scene changed "+Math.Round(delta*100)+"%, box "+Math.Round(boxDelta*100)+"%";return false;}
+  if(boxDelta>=BoxGone){hidden=true;Box=Page=false;Reason="scene changed "+Math.Round(delta*100)+"%, box "+Math.Round(boxDelta*100)+"%";return false;}
   // The picture changed but the dialogue-box band did not: a background or CG behind a box that is still there.
-  Reason="kept: picture changed "+Math.Round(delta*100)+"% but box only "+Math.Round(boxDelta*100)+"%";Line();return null;
+  Reason="kept: picture changed "+Math.Round(delta*100)+"% but box only "+Math.Round(boxDelta*100)+"%";Settle();return null;
  }
  // #714 review: the probe was not called for longer than RecentMs (paused: not settled, busy). Pictures counted toward a
  // decision before the pause say nothing about the picture now, so the counting starts again with the first one after it,
  // the pictures seen since the input too (giving up needs three, Step). The baseline and a line already hidden stay.
  internal void Resumed(DateTime now){
-  if(tickedAt!=DateTime.MinValue&&(now-tickedAt).TotalMilliseconds>RecentMs){changed=returned=seen=0;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
+  if(tickedAt!=DateTime.MinValue&&(now-tickedAt).TotalMilliseconds>RecentMs){changed=returned=seen=0;candidateAt=DateTime.MinValue;boxAt=pageAt=askAt=DateTime.MinValue;}
   tickedAt=now;
  }
  public bool? Tick(IntPtr target,int w,int h){
@@ -170,7 +403,7 @@ public sealed class GameSceneProbe : IDisposable {
   var now=DateTime.UtcNow;Resumed(now);
   if(w!=width||h!=height){
    // A resize invalidates the old pixels, but must not re-show a hidden line.
-   last=null;baseline=null;lastBox=null;baseBox=null;changed=returned=0;candidateAt=DateTime.MinValue;width=w;height=h;
+   last=null;baseline=null;lastBox=null;baseBox=null;linePicture=lineBox=null;changed=returned=0;candidateAt=DateTime.MinValue;width=w;height=h;
    if(frame!=null){frame.Dispose();frame=null;}
   }
   if(now<next)return null;
@@ -208,6 +441,12 @@ public sealed class GameSceneProbe : IDisposable {
    /* 2026-11-21 Aokana: one picture every 2 s (PrintWindow): a CG that takes the box away hides by the second picture after it */
    Func<Bitmap,int,bool?> slow=(img,n)=>{bool? r=null;for(int i=0;i<n;i++){t=t.AddMilliseconds(2000);var v=p.Step(img,t);if(v.HasValue)r=v;}return r;};
    p.Line();slow(day,1);p.Input(t);if(slow(cg,2)!=false)return false;if(slow(day,2)!=true)return false;
+   // the save page came up by something nobody saw, a click saved, and the line is back: it is no page over itself
+   using(var save=pic(Color.Gray,Color.White)){p.ClickPages=true;p.Full=false;p.Line(t);run(day,2400);run(save,1000);p.Input(t);run(save,1000);bool ask=false;
+    for(int i=0;i<8;i++){t=t.AddMilliseconds(170);if(p.Step(day,t)==false)return false;ask|=p.Ask;p.Ask=false;}
+    if(ask)return false;p.ClickPages=false;p.Full=true;}
+   Func<int[],int> keys=held=>Shortcut(k=>Array.IndexOf(held,k)>=0);
+   if(keys(new[]{0x74})!=0x74||keys(new[]{0x11,0x53})!=0x53||keys(new[]{0x12,0x54})!=0||keys(new[]{0x11})!=0||keys(new[]{0x20})!=0||keys(new[]{0x5B})!=0)return false;
    // slow frames: old, new, new (first frame after input still old, then two changed frames) must still hide
    p.Line();slow(day,1);p.Input(t);if(slow(day,1)!=null||slow(cg,2)!=false)return false;if(slow(day,2)!=true)return false;
    // slow frames: old, old, old gives up on time (baseline cleared; later change without input does not hide)
@@ -225,9 +464,161 @@ public sealed class GameSceneProbe : IDisposable {
    p.Line();run(day,170);p.Input();t=t.AddMilliseconds(3000);p.Resumed(t);if(run(cg,2000)!=false||run(day,600)!=true)return false;
    using(var bare4=pic(Color.SkyBlue,Color.SkyBlue)){p.Line();run(day,170);p.Input();t=t.AddMilliseconds(170);p.Resumed(t);p.Step(bare4,t);
     t=t.AddMilliseconds(3000);p.Resumed(t);if(p.Step(bare4,t)==false||run(day,600)==false)return false;}
+   // the page over the line, then the engine's word that the line is back before any picture says so: the next page is seen, the very next moment and
+   // later on; a word about an earlier hide leaves this one alone
+   using(var log2=pic(Color.FromArgb(95,155,185),Color.FromArgb(55,70,85)))using(var bare6=pic(Color.SkyBlue,Color.SkyBlue))foreach(int wait in new[]{0,2600}){
+    p.Line(t);run(day,2400);p.Input(t,true);if(run(bare6,1000)!=false)return false;long hid=p.InputMillis;
+    p.Back(hid-1,t);if(!p.Hidden)return false;
+    p.Back(hid,t);if(p.Hidden||run(day,wait)==false)return false;
+    p.Input(t,true);if(run(log2,1000)!=false||!p.Page||run(day,900)!=true)return false;}
    // slow frames: old, new, a pause, new, new hides: giving up counts the pictures after the pause only (#714 review)
    p.Line();slow(day,1);p.Input(t);if(slow(day,1)!=null||slow(cg,1)!=null)return false;p.Resumed(t);t=t.AddMilliseconds(3000);p.Resumed(t);
    if(slow(cg,2)!=false||slow(day,2)!=true)return false;
+   // a menu over part of the line's picture, the backlog out of that menu, then the line again: back, though the picture before the
+   // backlog was the menu. The scene without its text window is not the line, and the last line's picture is no return for the next.
+   using(var menu=pic(Color.SkyBlue,Color.FromArgb(30,30,60)))using(var bare5=pic(Color.SkyBlue,Color.SkyBlue)){
+    using(var g=Graphics.FromImage(menu))g.FillRectangle(Brushes.Black,0,0,280,360);
+    p.Line();run(day,170);p.Input(t);if(run(menu,2600)==false)return false;p.Input(t);
+    if(run(cg,2000)!=false||run(bare5,600)==true||run(day,600)!=true)return false;
+    // the menu closes, the dialogue shows for a moment, the backlog comes up: not back; and what comes up right after it was back hides it
+    p.LineStands=true;p.Line();run(day,170);p.Input(t);if(run(cg,2000)!=false||run(day,170)==true||run(cg,600)==true||run(day,900)!=true||run(cg,2000)!=false||run(day,900)!=true)return false;p.LineStands=false;
+    p.Line();run(night,170);p.Input(t);run(night,2600);p.Input(t);if(run(cg,2000)!=false||run(day,600)==true||run(night,600)!=true)return false;}
+   // a page the player opened over the line (the backlog on a wheel up), see-through: gone at once with or without immersion, back when
+   // the band is, though a sprite moved meanwhile. The same change after a click is no page, nor is a background change behind the box,
+   // nor the line's own picture when that input closes a page.
+   using(var log=pic(Color.FromArgb(95,155,185),Color.FromArgb(55,70,85)))using(var moved=pic(Color.SkyBlue,Color.FromArgb(30,30,60)))using(var menu2=pic(Color.Black,Color.Black)){
+    using(var g=Graphics.FromImage(moved))g.FillRectangle(Brushes.Black,240,0,160,250);
+    foreach(bool full in new[]{true,false}){p.Full=full;
+     p.Line();run(day,170);p.Input(t,true);if(!p.Looking||run(log,700)!=false||!p.Box||!p.Page||p.Looking)return false;
+     if(run(log,3000)==true||run(moved,600)!=true||!p.Page)return false;
+     p.Line();run(day,170);p.Input(t);if(p.Looking||run(log,2600)==false)return false;
+     p.Line();run(day,170);p.Input(t,true);if(run(night,2600)==false)return false;}
+    p.Line();run(day,170);p.Input(t);run(menu2,170);p.Settle();run(menu2,170);p.Input(t,true);if(run(day,2600)==false)return false;}
+   // a click on a button of the text window opens the menu: the probe asks once, the engine's word that the line stands hides it, and the
+   // band as it was brings it back. A new scene behind the box asks nothing, and a line that came meanwhile makes the answer too late.
+   using(var menu3=pic(Color.FromArgb(95,155,185),Color.FromArgb(55,70,85))){p.ClickPages=true;
+    foreach(bool full in new[]{true,false}){p.Full=full;
+     p.Line();run(day,170);p.Input(t);long click=p.InputMillis;if(run(menu3,1000)==false||!p.Ask||p.OverLine(click+1)||p.Crossed(0)||!p.OverLine(click)||!p.Page||!p.Hidden||!p.Crossed(0)||p.Crossed(click))return false;
+     if(run(menu3,3000)==true||run(day,600)!=true||p.Ask)return false;
+     p.Line();run(day,170);p.Input(t);run(night,1000);if(p.Ask)return false;
+     // the picture from before the line was an old one (GameCapture.Freezes): nothing opened, and a menu over the true picture is still seen
+     p.Line();run(menu3,170);p.Input(t);p.Seen(p.freezes+1);click=p.InputMillis;if(run(day,1000)==false||p.Ask||p.OverLine(click))return false;
+     p.Input(t);click=p.InputMillis;run(menu3,1000);if(!p.Ask||!p.OverLine(click)||run(day,600)!=true)return false;
+     p.Line();run(day,170);p.Input(t);click=p.InputMillis;run(menu3,1000);p.Line();if(p.OverLine(click)||p.Hidden)return false;
+     p.Line();run(day,170);p.Input(t);click=p.InputMillis;run(menu3,1000);run(day,340);if(p.OverLine(click))return false;}
+    p.ClickPages=false;}
+   // a line without a text window on the dark foot of a night scene, and a menu nearly as dark there: asked about too, after a click or a
+   // right click (which a scene that stood still needs no asking for), not back while the menu is up, back when the scene is. Without page.coveredByPage nothing is asked.
+   using(var sky=pic(Color.FromArgb(170,60,90),Color.FromArgb(24,18,28)))using(var menu4=pic(Color.FromArgb(58,24,14),Color.FromArgb(48,20,12))){
+    foreach(bool full in new[]{true,false})foreach(bool right in new[]{false,true}){p.Full=full;p.ClickPages=true;
+     p.Line();run(sky,170);p.Input(t,right);long click=p.InputMillis;bool? went=run(menu4,1000);if(right?went!=false||!p.Page:went==false||!p.Ask||!p.OverLine(click)||!p.Hidden)return false;
+     if(run(menu4,3000)==true||run(sky,600)!=true||p.Ask||p.Hidden)return false;}
+    p.ClickPages=false;p.Line();run(sky,170);p.Input(t);run(menu4,1000);if(p.Ask)return false;}
+   // the backlog closes, and shortly before the watch after it ends the menu is clicked open: looked at from that click on
+   using(var menu5=pic(Color.FromArgb(95,155,185),Color.FromArgb(55,70,85))){p.ClickPages=true;p.LineStands=true;p.Line();run(day,170);p.Input(t,true);
+    if(run(menu5,2000)!=false||run(day,2100)!=true)return false;
+    p.Input(t);long click=p.InputMillis;if(run(menu5,1100)==false||!p.Ask||!p.OverLine(click)||!p.Hidden)return false;
+    p.LineStands=false;if(run(day,600)!=true)return false;p.Settle();p.ClickPages=false;}
+   // the game's question in a small box over a page of text: asked about with its place, hidden on the engine's word, back when the box is
+   // gone; the band and the rest of the picture never changed. A person who comes, a face, a box at the side ask nothing.
+   {Func<int,int,int,int,Bitmap> put=(x,y,w,h)=>{var b=pic(Color.SkyBlue,Color.FromArgb(30,30,60));using(var g=Graphics.FromImage(b))g.FillRectangle(Brushes.White,x,y,w,h);return b;};
+    using(var menu5b=pic(Color.FromArgb(95,155,185),Color.FromArgb(155,170,185)))using(var question=put(180,130,280,92))using(var person=put(260,60,120,200))using(var face=put(290,80,60,50))using(var side=put(70,130,280,92)){p.ClickPages=true;
+     foreach(bool full in new[]{true,false}){p.Full=full;
+      p.Line();run(day,170);p.Input(t);long click=p.InputMillis;if(run(question,1000)==false||!p.Ask||p.Over==null)return false;
+      var at=p.Over;if(at[0]>.3||at[0]+at[2]<.7||at[1]>.38||at[1]+at[3]<.58||at[1]<.3)return false;
+      if(!p.OverLine(click)||!p.Hidden||run(question,3000)==true||run(day,600)!=true||p.Hidden)return false;
+      foreach(var other in new[]{person,face,side}){p.Line();run(day,170);p.Input(t);p.Ask=false;run(other,1500);if(p.Ask)return false;}
+      p.Line();run(day,170);p.Input(t);click=p.InputMillis;run(question,1000);run(day,340);if(p.OverLine(click))return false;p.Ask=false;}
+     // the question is answered: it goes, which is asked about like any box, and then the title comes up, which is asked about anew
+     p.Full=false;p.Line();run(question,2400);p.Input(t);run(day,850);if(!p.Ask||p.Over==null)return false;p.Ask=false;run(menu5b,850);if(!p.Ask||p.Over!=null||!p.OverLine(p.InputMillis))return false;p.Settle();
+     // the same at the pace the bridge takes its pictures: four after an input, 825 ms apart, and more only while the probe watches
+     foreach(bool full in new[]{true,false})foreach(int late in new[]{1800,3000}){p.Full=full;p.Line(t);run(question,2400);p.Input(t);
+      DateTime began=t,due=t,watch=t;int left=4;bool asked=false;
+      for(;(t-began).TotalMilliseconds<late+900;t=t.AddMilliseconds(17)){
+       bool scene=left>0&&t>=due;if(!scene&&!(t>=watch&&p.Watches(t,false)))continue;
+       double at=(t-began).TotalMilliseconds;if(scene){left--;due=DateTime.MaxValue;}watch=t.AddMilliseconds(100);
+       p.Step(at<700?question:at<late?day:menu5b,t);if(p.Ask&&p.Over==null)asked=true;p.Ask=false;
+       if(scene&&p.AwaitingChange)due=t.AddMilliseconds(825);}
+      if(!asked)return false;p.Settle();}
+     // that box is gone and nothing followed: the next click is looked at on its own
+     p.Line(t);run(question,2400);p.Input(t);run(day,1400);long before=p.InputMillis;p.Input(t);if(p.InputMillis==before)return false;p.Ask=false;run(menu5b,850);if(!p.Ask||p.Over!=null)return false;p.Settle();
+     p.ClickPages=false;}}
+   // the page draws the line again while it opens and the hook reads that as a line: still found. After a click it is the next line.
+   // A line the engine hid under its own backlog and showed again is not hidden by the page left behind. A page nearly as dark as the
+   // text window (a quarter of the band changes) is one too.
+   using(var log2=pic(Color.FromArgb(95,155,185),Color.FromArgb(55,70,85)))using(var dark=pic(Color.FromArgb(40,60,70),Color.FromArgb(30,30,60))){
+    using(var g=Graphics.FromImage(dark))g.FillRectangle(Brushes.Gray,64,252,140,108);
+    p.Line();run(day,170);p.Input(t,true);run(log2,170);p.Line();if(run(log2,500)!=false||!p.Page||run(day,600)!=true)return false;
+    p.Line();run(day,170);p.Input(t,true);p.Input(t);p.Line();if(p.Looking)return false;
+    p.Line();run(day,170);p.Input(t,true);run(log2,170);p.Input(t,true);p.Uncovered();if(run(log2,700)==false||run(day,700)==false)return false;
+    // that page went away by a click: before the line was shown again, or just after
+    p.Full=true;p.Line();run(day,170);p.Input(t);p.Cover(true,t);run(cg,170);p.Cover(false,t);if(run(day,2600)==false)return false;
+    p.Line();run(day,170);p.Cover(true,t);run(cg,170);p.Input(t,true);if(run(day,700)==false)return false;p.Cover(false,t);
+    p.Line();p.Cover(true,t);run(cg,170);p.Cover(false,t);p.Input(t);if(run(day,2600)==false||p.last==null)return false;
+    // the engine's window is said to be back over another picture: the old line goes, and is there again when its own picture is; not when that is what came back
+    p.ClickPages=true;p.Line(t);run(day,2400);p.Cover(true,t);run(night,170);p.Cover(false,t);if(run(day,2600)==false||p.Hidden)return false;
+    p.Cover(true,t);run(night,170);p.Cover(false,t);if(run(cg,700)!=false||!p.Page||run(cg,2000)==true||run(day,600)!=true)return false;
+    p.Cover(true,t);run(night,170);p.Cover(false,t);if(run(cg,700)!=false)return false;p.Cover(true,t);run(cg,170);p.Cover(false,t);if(p.Hidden||run(cg,700)!=false||run(day,600)!=true)return false;
+    // a page of the game hid it before the engine's window went
+    p.Line(t);run(day,2400);p.Input(t,true);if(run(cg,700)!=false)return false;p.Cover(true,t);run(cg,170);p.Cover(false,t);if(run(cg,700)!=false||run(day,600)!=true)return false;
+    p.Line(t);run(day,2400);p.Activity(true,false,t);run(night,170);p.Activity(false,true,t);if(run(cg,700)!=false||run(day,600)!=true)return false;
+    p.Cover(true,t);p.Cover(false,t);p.Line(t);if(run(cg,1000)==false)return false;p.ClickPages=false;p.Full=false;
+    p.Line();run(day,170);p.Input(t,true);if(run(dark,700)!=false||run(dark,2000)==true||run(day,600)!=true)return false;}
+   // the picture before the page was the line before this one: another speaker's face and name on the text window. The page gone, the
+   // line is back. And each line gets pictures of its own, so that this is rare.
+   using(var log3=pic(Color.FromArgb(95,155,185),Color.FromArgb(55,70,85)))using(var other=pic(Color.SkyBlue,Color.FromArgb(30,30,60))){
+    using(var g=Graphics.FromImage(other))g.FillRectangle(Brushes.Orange,64,252,200,108);
+    p.Line();run(day,170);p.Input(t,true);if(run(log3,700)!=false||run(log3,2000)==true||run(other,600)!=true)return false;}
+   // the first line of a scene: its text window comes up just after the click, and is no page over it
+   using(var none=pic(Color.SkyBlue,Color.SkyBlue)){p.ClickPages=true;foreach(bool right in new[]{false,true}){p.Line();run(none,170);p.Line();p.Input(t,right);if(run(day,2600)==false||p.Ask)return false;}
+    // the same after another scene's lines, whose text window is known; and that window, up before the line's first picture, put away by
+    // a click that early: gone with it and back with it, once for every line
+    foreach(bool full in new[]{true,false})foreach(bool right in new[]{false,true}){p.Full=full;
+     p.windowBox=null;p.Line(t);run(day,1000);p.Input(t);run(none,170);p.Line(t);p.Input(t,right);if(run(day,2600)==false||p.Ask)return false;
+     p.windowBox=null;p.Line(t);run(day,1000);
+     for(int i=0;i<2;i++){p.Line(t);p.Input(t,right);if(run(none,1000)!=false||!p.BoxHidden||run(day,600)!=true)return false;}}
+    p.Full=false;p.ClickPages=false;}
+   // A right click over a scene that stands still: a few words of a menu on the black screen the line is written on, and a text window as light
+   // as the scene leaving it. Both are asked about, with their place, and the line is back when they are gone, not while another page follows.
+   // The same picture after a click, or in a scene that moves, asks nothing.
+   {Color rose=Color.FromArgb(250,225,238);
+    using(var black=pic(Color.Black,Color.Black))using(var words=pic(Color.Black,Color.Black))using(var window=pic(rose,Color.FromArgb(240,214,228)))using(var bare=pic(rose,rose))using(var moved=pic(rose,Color.FromArgb(240,214,228))){
+     using(var g=Graphics.FromImage(words))using(var ink=new SolidBrush(Color.FromArgb(110,120,130)))for(int i=0;i<5;i++)g.FillRectangle(ink,220,100+i*20,120,12);
+     using(var g=Graphics.FromImage(moved))g.FillRectangle(Brushes.Orange,200,60,120,100);
+     p.ClickPages=true;
+     foreach(bool full in new[]{true,false})foreach(var pair in new[]{new[]{black,words},new[]{window,bare}}){p.Full=full;
+      p.Settle();p.Line();run(pair[0],700);p.Ask=false;p.Input(t,true);long click=p.InputMillis;if(run(pair[1],1300)!=null||!p.Ask||p.Over==null)return false;
+      var at=p.Over;if(pair[1]==words?at[0]>.36||at[0]+at[2]<.5||at[1]>.3||at[1]+at[3]<.5||at[1]+at[3]>.7:at[0]>.11||at[2]<.79||at[1]<.69||at[1]+at[3]<.94)return false;
+      if(!p.OverLine(click)||!p.Page||run(pair[1],3000)==true||run(cg,900)==true||run(pair[0],600)!=true||p.Hidden)return false;
+      p.Line();run(pair[0],700);p.Ask=false;p.Input(t);run(pair[1],1500);if(p.Ask)return false;
+      p.Line();run(pair[0],700);p.Input(t,true);p.Ask=false;for(int i=0;i<9;i++)run(i%2==0?moved:pair[1],1);if(p.Ask)return false;
+      p.Settle();p.Line();run(moved,170);run(pair[0],1);p.Input(t,true);p.Ask=false;run(pair[1],1500);if(p.Ask)return false;}
+     // a page that fades in slowly over a still scene: the line leaves at the first of it, and is back with the scene
+     p.Settle();
+     using(var faint=pic(Color.FromArgb(150,215,240),Color.FromArgb(42,42,70)))using(var page=pic(Color.FromArgb(235,235,240),Color.FromArgb(200,200,210))){
+      p.Line();run(day,700);p.Input(t,true);if(run(faint,700)!=false||!p.Page||run(faint,600)==true||run(page,2000)==true||run(faint,340)==true||run(day,600)!=true)return false;
+      p.Line();run(day,700);p.Input(t);if(run(faint,1700)==false)return false;}
+     p.Settle();p.ClickPages=false;p.Full=true;}}
+   p.Line(t);if(p.WantsPicture(t.AddMilliseconds(600))||!p.WantsPicture(t.AddMilliseconds(700)))return false;
+   t=t.AddMilliseconds(700);p.Step(night,t);if(p.WantsPicture(t.AddMilliseconds(500))||!p.WantsPicture(t.AddMilliseconds(1300)))return false;
+   t=t.AddMilliseconds(1300);p.Step(day,t);if(p.WantsPicture(t.AddMilliseconds(9000)))return false;
+   // options come up over a darkened scene: the line's picture is taken again with them on it, and the wheel that opens nothing hides nothing
+   using(var options=pic(Color.FromArgb(60,85,100),Color.FromArgb(10,10,20)))using(var log4=pic(Color.Black,Color.FromArgb(70,70,70))){
+    p.Line(t);t=t.AddMilliseconds(2000);p.Step(day,t);p.Options(t);if(!p.WantsPicture(t.AddMilliseconds(700)))return false;
+    t=t.AddMilliseconds(2000);p.Step(options,t);p.Input(t,true);if(run(options,2600)==false)return false;
+    p.Input(t,true);if(run(log4,700)!=false||!p.Page||run(options,600)!=true)return false;
+    // the scene of the line went, and options stand in the new one: the backlog over them is found and its end too
+    p.Full=true;p.Line();run(day,170);p.Input(t);if(run(cg,2000)!=false)return false;p.Full=false;p.Options(t);t=t.AddMilliseconds(2000);p.Step(options,t);
+    p.Input(t,true);if(run(log4,700)!=false||!p.Page||run(options,600)!=true)return false;
+    // the click that brought them is still watched
+    p.Line();run(day,170);p.Input(t);p.Options(t);t=t.AddMilliseconds(2000);p.Step(options,t);
+    p.Input(t,true);if(run(log4,700)!=false||run(options,600)!=true)return false;
+    // options read while the page is up do not end it
+    p.Input(t,true);if(run(log4,700)!=false)return false;p.Options(t);if(!p.Hidden||run(options,600)!=true)return false;
+    // the player answers the game's question, it is read once more as it fades, and the title comes late: asked about; watched on until it is gone, options or not
+    foreach(int late in new[]{400,1500}){bool ask=false;p.ClickPages=true;p.Line(t);run(options,2400);p.Input(t);run(options,400);p.Options(t,true);run(options,late-400);
+     for(int i=0;i<5;i++){t=t.AddMilliseconds(170);if(p.Step(cg,t)==false)return false;ask|=p.Ask;p.Ask=false;}
+     if(!ask||!p.Watches(t,true)||!p.Due(t)||!p.OverLine(p.InputMillis)||!p.Watches(t,true)||p.Watches(t,false)||run(options,600)!=true||p.Watches(t,true))return false;p.ClickPages=false;}}
    // E578: with immersion off (Full=false) a scene change is left alone, the text window is still followed.
    using(var bare2=pic(Color.SkyBlue,Color.SkyBlue)){p.Full=false;p.Line();run(day,170);p.Input();if(run(cg,2000)==false)return false;p.Line();run(day,170);p.Input();if(run(bare2,1000)!=false||!p.Box)return false;if(run(day,600)!=true)return false;p.Full=true;}
   }

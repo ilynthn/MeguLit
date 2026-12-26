@@ -22,7 +22,7 @@
     translationSize: 30, rubyScale: .55, rubyOffsetX:0, rubyOffsetY:3, rubyRowOffsets:'',rubyRowOffsetsX:'', lineHeight: null, lineHeightMode:'offset', translationLineHeight:0, japaneseSpacing:0, japaneseSpacingPx:0,chineseSpacingPx:0, gap: -2, translationWidth: 75,
     paddingX: 20, paddingY: 10, textColor: '#fffaf2', colorSource: '', readTextColor: '', speechTextColor: '', narrationTextColor: '', textGradient:false, textGradientTop:'#fffaf2', textGradientBottom:'#a8c8ff', readTextGradient:false, readTextGradientTop:'#b0e2ff', readTextGradientBottom:'#639bd1', textGradientStart:0, readTextGradientStart:0, shadow: 'outline', autoScale: true,
     bindEnabled: false, interfaceMode:'normal', gameProcess: '', x: 4, y: 70, width: 92, height: 27, anchorDX: 0, anchorDY: 0,
-    autoGameStyle:true, livePosition:false, hookProfile:'read', hookAutoStart:true, hookHide:true, hookHideNames:false, hookFast:true, mask: false, maskMode: 'hook',
+    autoGameStyle:true, livePosition:false, hookProfile:'read', hookAutoStart:true, hookHide:true, hookHideNames:false, choiceTextToGame:true, hookFast:true, mask: false, maskMode: 'hook',
     scanAuto: true, scanX: 2, scanY: 60, scanWidth: 96, scanHeight: 38, blurRadius: 13, maskPadding: 6, fastMask:true,
     maskVersion:26, maskStyle:'blend', japaneseBold:false, chineseBold:false, translationBlur:false,
     hideWaitMarker:false,relocateWaitMarker:false,waitCoverStyle:'frame',
@@ -76,7 +76,7 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     result.autoGameStyle=value.autoGameStyle!==false;result.livePosition=value.livePosition===true;
     if(['read','euphoria474','embed','off'].includes(value.hookProfile))result.hookProfile=value.hookProfile;
     result.hookAutoStart=value.hookAutoStart!==false;result.hookFast=value.hookFast!==false;
-    result.hookHide=value.hookHide!==false;result.hookHideNames=value.hookHideNames===true;/* 2026-12-08 名字牌也换成 MeguLit 的字 (core/name-plate.cjs): off unless set */
+    result.hookHide=value.hookHide!==false;result.hookHideNames=value.hookHideNames===true;result.choiceTextToGame=value.choiceTextToGame!==false;/* a click on an option's text picks it, in every game; off: it looks the word up (interaction.js) *//* 2026-12-08 名字牌也换成 MeguLit 的字 (core/name-plate.cjs): off unless set */
     result.interfaceMode=value.interfaceMode==='translation'?'translation':'normal';
     result.japaneseBold = value.japaneseBold === true;
     result.chineseBold = value.chineseBold === true;
@@ -148,33 +148,81 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     if (!t) return '';
     return /^(?:[^\s　「『（(“"]{1,16}[\s　]*)?[「『（(“"]/.test(t) && /[」』）)”"][\s　。、！？!?…―ー]*$/.test(t) ? 'speech' : 'narration';
   }
-  function lineColor(settings, text='', engineColor='') {
+  /* near black over a light text setting: an outline, a shadow or a field nobody set (ISLAND sometimes came out black), unless the engine
+     says the colour of its own text component (draw.inkIsText) */
+  const outlineInk = (settings, c, lum) => lum(c) < 48 && !(/^#[0-9a-f]{6}$/i.test(String(settings.textColor || '')) && lum(settings.textColor) < 96)
+    && globalThis.MeguLitProfile?.get?.('draw.inkIsText', false) !== true;
+  /* certain: the colour argument of the engine's own draw call (draw.ownFill), never an outline or an unset field */
+  function lineColor(settings, text='', engineColor='', certain=false) {
     if (!settings || settings.autoGameStyle === false || settings.colorSource === 'user') return '';
     const own = settings.textGradient || settings.readTextGradient || !!settings.readTextColor && String(settings.readTextColor).toLowerCase() !== String(settings.textColor).toLowerCase();
     const hex = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
     const lum = c => { const v = [1,3,5].map(i => parseInt(String(c).slice(i, i + 2), 16)); return v[0] * .2126 + v[1] * .7152 + v[2] * .0722; };
-    if (hex(engineColor) && !(lum(engineColor) < 48 && !(hex(settings.textColor) && lum(settings.textColor) < 96))) return engineColor.toLowerCase();
+    if (hex(engineColor) && !(!certain && outlineInk(settings, engineColor, lum))) return engineColor.toLowerCase();
     if (own) return '';
     const kind = lineKind(text), learned = kind && settings[kind + 'TextColor'];
     return hex(learned) ? learned.toLowerCase() : '';
   }
+  /* The engine told the colour of its own text (draw.inkIsText), it is dark, and it told no outline: the game sets bare dark glyphs on a
+     light box. The reader's own stroke and glow are dark too and would only make them fat */
+  function bareInk(settings, color) {
+    if (globalThis.MeguLitProfile?.get?.('draw.inkIsText', false) !== true || !color || lineColor(settings, '', color) !== String(color).toLowerCase()) return false;
+    return darkInk(color);
+  }
+  /* draw.plainOutline: the outline of a line painted in `color` whose own outline nobody told, '' where the settings' outline stays: a game that was
+     calibrated, an outline the player changed (the white one is the kernel's, the black one core/text-defaults.cjs'), a gradient */
+  function plainEdge(settings, color) {
+    if (!settings || globalThis.MeguLitProfile?.get?.('draw.plainOutline', false) !== true || settings.textGradient || settings.readTextGradient) return '';
+    for (const k of ['japanese','chinese','ruby']) if (settings[k + 'Outline'] === false || !/^#(?:0{6}|f{6})$/i.test(settings[k + 'OutlineColor']) || Number(settings[k + 'OutlineWidth']) !== defaults[k + 'OutlineWidth']) return '';
+    const m = /^(#[0-9a-f]{6})([0-9a-f]{2})?$/i.exec(String(color || settings.textColor || ''));
+    return m ? (darkInk(m[1]) ? '#ffffff' : '#101014') + (m[2] || '') : '';
+  }
   /* What to paint one sentence with, from what the game drew it with (style: fill, alpha, edge... from the engine's draw call or
      the game's pixels). color: #rrggbb or #rrggbbaa (the game dims or fades read text), edge: the outline colour or ''.
-     sampled: the fill is this sentence's own evidence, not a learned or saved colour. null: nothing to override. */
+     sampled: the fill is this sentence's own evidence, not a learned or saved colour. copies: the whole look of the game's glyphs as a
+     text-shadow (the engine told every copy it draws under them; none: 'none'), so the reader adds no stroke. bare: no outline and no glow at all. null: nothing to override. */
   function linePaint(settings, text='', engineColor='', style=null) {
     const hex = c => /^#[0-9a-f]{6}$/i.test(String(c || '')), drawn = style && hex(style.fill) ? String(style.fill).toLowerCase() : '';
-    const fill = lineColor(settings, text, drawn || engineColor);
+    const certain = !!drawn && style.own === true, fill = lineColor(settings, text, drawn || engineColor, certain);
     if (!fill) return null;
     const aa = a => Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
     const own = !!drawn && fill === drawn, sampled = own || hex(engineColor) && fill === String(engineColor).toLowerCase();
     const alpha = own && style.animated !== true && Number.isFinite(style.alpha) && style.alpha > .02 && style.alpha < .98 ? style.alpha : 1; /* animated: a fade-in may be running, not the sentence's opacity */
     const edge = own && hex(style.edge) && style.edge.toLowerCase() !== fill ? style.edge.toLowerCase() + (style.edgeAlpha > .02 && style.edgeAlpha < .98 ? aa(style.edgeAlpha) : '') : '';
-    return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge, sampled };
+    /* the engine told its outline and shadows (core/text-paths.cjs look): they are drawn as they are, and nothing where it has none */
+    if (own && typeof style.look === 'string' && style.look) {
+      const parts = style.look.split(';').filter(p => p !== 'none').map(p => p.split(':')), line = parts.find(p => p[0] === 's' || p[0] === 'o'), stem = Number(parts.find(p => p[0] === 'w')?.[1]) || 0, run = parts.find(p => p[0] === 'g');
+      /* a text-shadow is cast by the letter without its outline: what the picture shows beyond an outline begins at the outline's edge (2026-12-25,
+         four games whose shadow stayed under it). A gradient's shadow is cast by both (text-position.js) */
+      const past = line?.[0] === 'o' && !run ? Number(line[1]) || 0 : 0, off = v => +(Number(v) + Math.sign(v) * past).toFixed(4);
+      const glow = parts.filter(p => p[0] === 'h').map(p => off(p[1]) + 'em ' + off(p[2]) + 'em ' + p[3] + 'em #' + p[4]).join(',') || 'none';
+      return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge: line ? '#' + line[2] : '', sampled, glow, ...(line ? {} : { bare: true }),
+        /* read off the game's own picture (core/glyph-look.cjs): how wide its outline is, and how thick its strokes (gal.js lineWeight) */
+        ...(line?.[0] === 'o' ? { stroke: Number(line[1]) || 0 } : {}), ...(stem ? { stem } : {}),
+        ...(run ? { run: '#' + run[1] + ',#' + run[2] } : {}) };
+    }
+    /* the soft copy KiriKiri lays under each letter (core/hook-native.cjs drawnPaint), in the engine's own numbers instead of the reader's stroke */
+    const cast = certain && own && Array.isArray(style.cast) && style.cast.every(Number.isFinite) ? style.cast : null, under = cast && [style.edge, style.shadow].find(hex);
+    if (under) {
+      const ink = under.toLowerCase() + aa(style.edge ? style.edgeAlpha ?? 1 : style.shadowAlpha ?? 1), one = cast[0] + 'em ' + cast[1] + 'em ' + cast[2] + 'em ' + ink;
+      return { color: fill + (alpha < 1 ? aa(alpha) : ''), edge: '', sampled, glow: Array(Math.max(1, Math.min(8, cast[3]))).fill(one).join(','), bare: true };
+    }
+    /* the glow follows the colour the line is really painted in, not the saved text colour */
+    const copies = certain && own ? copiesOf(style.copies) : {}, painted = fill + (alpha < 1 ? aa(alpha) : '');
+    /* a dark fill named by a draw call without an outline has none in the game */
+    const plain = edge || copies.copies || hex(style?.shadow) || certain && own && darkInk(fill) ? '' : plainEdge(settings, painted);
+    return { color: painted, edge, sampled, ...(certain && own || plain && darkInk(fill) ? { shadow: shadowFor(fill, settings.shadow) } : {}), ...copies, ...(plain ? { plain } : {}), /* a draw call that names a dark fill and no outline (draw.ownFill) is such text too: the reader's dark stroke round it left bitmap
+         glyphs (ＭＳ ゴシック up to 22 px) hollow */
+      ...(!copies.copies && !plain && sampled && !edge && (bareInk(settings, fill) || certain && own && darkInk(fill)) ? { bare: true } : {}) };
+  }
+  function copiesOf(c) {
+    if (!c || !/^#[0-9a-f]{6}$/i.test(c.color) || !Array.isArray(c.at) || c.at.length > 8 || !c.at.every(p => Array.isArray(p) && p.length === 2 && p.every(n => Math.abs(n) <= 1))) return {};
+    return { copies: c.at.map(([x, y]) => x + 'em ' + y + 'em 0 ' + c.color).join(',') || 'none' };
   }
   function paintFor(settings, read=false, engineColor='') {
     // An actual engine colour takes priority over a learned/manual gradient for that sentence.
     /* Saved read colours can come from calibration; they must not suppress this sentence's draw evidence. */
-    /* An engine colour near black over a light text setting is a shadow/outline or an unset field, not the text (user: ISLAND sometimes came out black) */const lum=c=>{const v=[1,3,5].map(i=>parseInt(String(c).slice(i,i+2),16));return v[0]*.2126+v[1]*.7152+v[2]*.0722;};if(/^#[0-9a-f]{6}$/i.test(engineColor)&&lum(engineColor)<48&&!(/^#[0-9a-f]{6}$/i.test(settings.textColor)&&lum(settings.textColor)<96))engineColor='';
+    /* An engine colour near black over a light text setting is a shadow/outline or an unset field, not the text (user: ISLAND sometimes came out black) */const lum=c=>{const v=[1,3,5].map(i=>parseInt(String(c).slice(i,i+2),16));return v[0]*.2126+v[1]*.7152+v[2]*.0722;};if(/^#[0-9a-f]{6}$/i.test(engineColor)&&outlineInk(settings,engineColor,lum))engineColor='';
     if(settings.autoGameStyle!==false&&settings.colorSource!=='user'&&/^#[0-9a-f]{6}$/i.test(engineColor))return {color:engineColor,gradient:'none',fill:'currentColor'};
     const prefix=read?'readText':'text',on=settings[prefix+'Gradient'];
     return {color:read?(settings.readTextColor||settings.textColor):settings.textColor,
@@ -297,13 +345,15 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     }
     return parts.join(',');
   }
+  function darkInk(color) {
+    const v = [1,3,5].map(i => parseInt(color.slice(i, i + 2), 16));
+    return v[0] * .2126 + v[1] * .7152 + v[2] * .0722 < 120;
+  }
   function shadowFor(color, kind) {
     if (kind === 'none') return 'none';
     const valid = /^#[0-9a-f]{6}$/i.test(color) ? color : defaults.textColor;
-    const values = [1,3,5].map(i => parseInt(valid.slice(i,i+2),16));
-    const dark = values[0]*.2126 + values[1]*.7152 + values[2]*.0722 < 120;
-    if (!dark) return shadows[kind] || shadows.outline;
+    if (!darkInk(valid)) return shadows[kind] || shadows.outline;
     return kind === 'soft' ? '0 1px 3px #fff9' : '-1px 0 0 #fff9,1px 0 0 #fff9,0 -1px 0 #fff9,0 1px 0 #fff9';
   }
-  return { defaults, layerRanges, clean, lineKind, lineColor, linePaint, paintFor, paintVariables, lineOffsetFor, lineHeightFor, defaultLineOffsetFor, insets, scaleForViewport, gameScaleFor, fonts, shadows, shadowFor, japaneseFonts,chineseFonts,englishFonts,fontOptions,outlineFor };
+  return { defaults, layerRanges, clean, lineKind, lineColor, linePaint, plainEdge, bareInk, paintFor, paintVariables, lineOffsetFor, lineHeightFor, defaultLineOffsetFor, insets, scaleForViewport, gameScaleFor, fonts, shadows, shadowFor, japaneseFonts,chineseFonts,englishFonts,fontOptions,outlineFor };
 });

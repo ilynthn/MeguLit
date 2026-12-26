@@ -22,10 +22,9 @@ function scenario(control,mode=control?'--sink-roles':'--sink-full'){
 const LINE='今日は晴れ',NAME='春香',BUTTON='セーブ';
 
 test('custom RenPy history follows the configured screen and grants name, captions and log independently',{skip:!py&&'no Python 3'},()=>{
- const P=require('../core/profiles/index.cjs');
  for(const key of ['renpyBacklog','renpyNameHide','renpyChoiceHide']){
   const draw={[key]:true,engineTable:{engine:'renpy',historyScreen:'story_log'}};
-  const profile=P.profileFor({engine:'renpy',user:{draw}});
+  const profile=require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'renpy',user:{draw}});
   const {host,out}=scenario(ED.krkrControlText(ED.settings(profile)));
   const recs=records(out).filter(r=>r?.text&&r.hidden);
   assert.deepEqual(recs.filter(r=>r.id?.startsWith('H:')).map(r=>r.text),key==='renpyBacklog'?['昔の台詞',NAME,LINE]:[]);

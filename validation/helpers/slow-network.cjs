@@ -19,7 +19,7 @@ globalThis.fetch=async(url,init={})=>{
  const u=new URL(String(url));
  let body={};try{body=init.body?JSON.parse(init.body):{};}catch{}
  const f=body.filters||[],vndb=u.host==='api.vndb.org'&&u.pathname==='/kana/vn';
- if(vndb&&f[0]==='search'&&body.fields==='title,alttitle,titles.title,image.url,image.sexual'){
+ if(vndb&&f[0]==='search'&&body.fields==='title,alttitle,titles.title,aliases,image.url,image.sexual'){
   if(++searches===1)process.send('first lookup');
  }
  await gate.promise;

@@ -85,7 +85,8 @@ test('support is counted from MeguLit\'s own data: engine layer, detector, reade
  assert.deepEqual(krkr,{engine:'kirikiri',detected:true,reader:true,layer:true,seeds:{games:3,verified:2}});
  assert.deepEqual(engines.find(e=>e.key==='renpy').support.seeds,{games:1,verified:0});
  assert.deepEqual(engines.find(e=>e.key==='lightvn').support.seeds,{games:0,verified:0});
- assert.equal(engines.find(e=>e.key==='lightvn').support.layer,false,'Light.vn has no engine layer');
+ assert.equal(engines.find(e=>e.key==='lightvn').support.layer,true,'Light.vn has an engine layer');
+ assert.equal(engines.find(e=>e.key==='monogatari').support.layer,false,'Monogatari has none');
  /* a game's engine label: the framework in brackets, then the library name */
  assert.equal(wiki.forEngine('Unity (Utage)',{seeds}).entry.key,'utage');
  assert.equal(wiki.forEngine('FVP (FAVORITE)',{seeds}).entry.key,'favorite');

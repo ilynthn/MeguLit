@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Self-test for MeguLitGpu32/64.dll (hide layer 4). Usage: host.exe <dll> <d3d9-up|d3d9-vb|d3d9-ivb|d3d9-quad4|d3d9-decl|d3d11|gl|gl-ff|gdi> [png prefix]
+// Self-test for MeguLitGpu32/64.dll (hide layer 4). Usage: host.exe <dll> <d3d9-up|d3d9-vb|d3d9-ivb|d3d9-quad4|d3d9-decl|d3d11|d3d11-index|gl|gl-ff|gdi> [png prefix]
 // The host plays the game and HookBridge at once: it renders a scene (one full-screen quad), a "name" (3 glyph quads
 // above the text box) and an 8-character dialogue line (8 glyph quads in a row) from one glyph atlas, loads the DLL
 // after its device exists (like a late injection), and talks to it over the real pipes.
@@ -114,7 +114,7 @@ static bool InitDecl() {
 // Positions in normalised device coordinates (the DLL maps them through the viewport), a dynamic vertex buffer written
 // with Map / Unmap, an input layout made before the DLL arrived (the DLL guesses it: position float2 at 0, texture
 // coordinate float2 in the last 8 bytes of the stride).
-static ID3D11Device *D11; static ID3D11DeviceContext *C11; static IDXGISwapChain *Sc; static ID3D11RenderTargetView *Rtv; static ID3D11Buffer *Vb11; static ID3D11ShaderResourceView *AtlasV, *SceneV; static ID3D11Texture2D *Stage;
+static ID3D11Device *D11; static ID3D11DeviceContext *C11; static IDXGISwapChain *Sc; static ID3D11RenderTargetView *Rtv; static ID3D11Buffer *Vb11; static ID3D11ShaderResourceView *AtlasV, *SceneV; static ID3D11Texture2D *Stage; static ID3D11Buffer *Ib11; static bool Index11;
 struct V2 { float x, y, u, v; };
 // Time the game's Unmap with the observer attached. Compare against an ordinary read
 // from the same driver mapping so the result also makes sense on WARP and UMA.
@@ -160,7 +160,7 @@ static void CheckUploadFrameBudget() {
   Check(unmaps[3] < (std::max)(8.0, reads[3] * 0.5), "Unmap avoids the write-combined read stall");
 }
 static void Q11(std::vector<V2> &o, float x, float y, float w, float h, float u0, float v0, float u1, float v1) { auto nx = [](float p) { return p / W * 2 - 1; }; auto ny = [](float p) { return 1 - p / H * 2; }; V2 a = { nx(x), ny(y), u0, v0 }, b = { nx(x + w), ny(y), u1, v0 }, c = { nx(x), ny(y + h), u0, v1 }, d = { nx(x + w), ny(y + h), u1, v1 }; o.insert(o.end(), { a, b, c, b, d, c }); }
-static void Draw11(const std::vector<V2> &v) { D3D11_MAPPED_SUBRESOURCE m; C11->Map(Vb11, 0, D3D11_MAP_WRITE_DISCARD, 0, &m); memcpy(m.pData, v.data(), v.size() * sizeof(V2)); C11->Unmap(Vb11, 0); C11->Draw((UINT)v.size(), 0); }
+static void Draw11(const std::vector<V2> &v) { D3D11_MAPPED_SUBRESOURCE m; C11->Map(Vb11, 0, D3D11_MAP_WRITE_DISCARD, 0, &m); memcpy(m.pData, v.data(), v.size() * sizeof(V2)); C11->Unmap(Vb11, 0); if (Ib11) C11->DrawIndexed((UINT)v.size(), 0, 0); else C11->Draw((UINT)v.size(), 0); }
 static void FrameD3D11(int first, DWORD *pixels) {
  float clear[4] = { 0, 0, 0, 1 }; C11->OMSetRenderTargets(1, &Rtv, NULL); C11->ClearRenderTargetView(Rtv, clear);
  D3D11_VIEWPORT vp = { 0, 0, (float)W, (float)H, 0, 1 }; C11->RSSetViewports(1, &vp);
@@ -188,6 +188,8 @@ static bool Init11() {
  D3D11_BUFFER_DESC b = {}; b.ByteWidth = 64 * 6 * sizeof(V2); b.Usage = D3D11_USAGE_DYNAMIC; b.BindFlags = D3D11_BIND_VERTEX_BUFFER; b.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE; D11->CreateBuffer(&b, NULL, &Vb11);
  D3D11_SAMPLER_DESC smp = {}; smp.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT; smp.AddressU = smp.AddressV = smp.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP; smp.MaxLOD = D3D11_FLOAT32_MAX; ID3D11SamplerState *ss; D11->CreateSamplerState(&smp, &ss);
  D3D11_BLEND_DESC bl = {}; bl.RenderTarget[0].BlendEnable = TRUE; bl.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA; bl.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA; bl.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD; bl.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE; bl.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO; bl.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD; bl.RenderTarget[0].RenderTargetWriteMask = 15; ID3D11BlendState *bs; D11->CreateBlendState(&bl, &bs);
+ // d3d11-index: every batch goes through one 0,1,2,3... index list the game filled before the DLL arrived
+ if (Index11) { USHORT order[64 * 6]; for (int i = 0; i < 64 * 6; i++) order[i] = (USHORT)i; D3D11_BUFFER_DESC ib = {}; ib.ByteWidth = sizeof order; ib.Usage = D3D11_USAGE_IMMUTABLE; ib.BindFlags = D3D11_BIND_INDEX_BUFFER; D3D11_SUBRESOURCE_DATA is = { order, 0, 0 }; if (FAILED(D11->CreateBuffer(&ib, &is, &Ib11))) return false; C11->IASetIndexBuffer(Ib11, DXGI_FORMAT_R16_UINT, 0); }
  UINT stride = sizeof(V2), off = 0; C11->IASetInputLayout(l); C11->IASetVertexBuffers(0, 1, &Vb11, &stride, &off); C11->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); C11->VSSetShader(v, NULL, 0); C11->PSSetShader(p, NULL, 0); C11->PSSetSamplers(0, 1, &ss); float f[4] = {}; C11->OMSetBlendState(bs, f, 0xFFFFFFFF);
  AtlasV = Tex11(256, true); SceneV = Tex11(64, false); return true;
 }
@@ -196,14 +198,16 @@ static bool Init11() {
 // "gl": a GLSL program (attributes a_pos / a_uv, positions in NDC) fed from a vertex buffer written with glBufferData
 // every frame; "gl-ff": fixed function, client-side vertex / texture-coordinate arrays through glOrtho (pixels).
 // Both render into a framebuffer object of the window's size (read back with glReadPixels).
+// "gl-batch": the text goes into a picture twice the window's size; one strip then draws that picture and the scene into the window,
+// each corner naming the texture unit its picture is on (OPT targetMap).
 typedef char GLchar;
 #define GLX(r, n, a) typedef r(WINAPI *n##_t) a; static n##_t n;
 GLX(void, glGenFramebuffers, (GLsizei, GLuint *)) GLX(void, glBindFramebuffer, (GLenum, GLuint)) GLX(void, glFramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint))
 GLX(GLuint, glCreateShader, (GLenum)) GLX(void, glShaderSource, (GLuint, GLsizei, const GLchar *const *, const GLint *)) GLX(void, glCompileShader, (GLuint)) GLX(GLuint, glCreateProgram, ())
 GLX(void, glAttachShader, (GLuint, GLuint)) GLX(void, glLinkProgram, (GLuint)) GLX(void, glUseProgram, (GLuint)) GLX(void, glBindAttribLocation, (GLuint, GLuint, const GLchar *))
 GLX(void, glGenBuffers, (GLsizei, GLuint *)) GLX(void, glBindBuffer, (GLenum, GLuint)) GLX(void, glBufferData, (GLenum, ptrdiff_t, const void *, GLenum))
-GLX(void, glVertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *)) GLX(void, glEnableVertexAttribArray, (GLuint))
-static HDC GlDc; static GLuint GlAtlas, GlScene, GlProgId, GlVbo;
+GLX(void, glVertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *)) GLX(void, glEnableVertexAttribArray, (GLuint)) GLX(void, glActiveTexture, (GLenum)) GLX(GLint, glGetUniformLocation, (GLuint, const GLchar *)) GLX(void, glUniform1i, (GLint, GLint)) GLX(void, glDisableVertexAttribArray, (GLuint))
+static HDC GlDc; static GLuint GlAtlas, GlScene, GlProgId, GlVbo, GlFbo, GlColor, GlBatchId;
 static GLuint GlTex(int size, bool atlas) { std::vector<DWORD> px(size * size); for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) { int cx = x % 32, cy = y % 32; px[y * size + x] = !atlas ? 0xFF800000 : (cx >= 4 && cx < 28 && cy >= 4 && cy < 28) ? 0xFFFFFFFF : 0; }
  GLuint t; glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data()); return t; }
 struct V4 { float x, y, u, v; };
@@ -211,17 +215,23 @@ static void GlQuad(std::vector<V4> &o, float x, float y, float w, float h, float
  auto nx = [&](float p) { return ndc ? p / W * 2 - 1 : p; }; auto ny = [&](float p) { return ndc ? 1 - p / H * 2 : p; };
  V4 a = { nx(x), ny(y), u0, v0 }, b = { nx(x + w), ny(y), u1, v0 }, c = { nx(x), ny(y + h), u0, v1 }, d = { nx(x + w), ny(y + h), u1, v1 }; o.insert(o.end(), { a, b, c, b, d, c }); }
 static void GlDraw(const std::vector<V4> &v) {
- if (Mode == "gl") { glBindBuffer(0x8892, GlVbo); glBufferData(0x8892, v.size() * sizeof(V4), v.data(), 0x88E8 /* DYNAMIC_DRAW */); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(V4), (void *)0); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(V4), (void *)8); }
+ if (Mode == "gl" || Mode == "gl-batch") { glBindBuffer(0x8892, GlVbo); glBufferData(0x8892, v.size() * sizeof(V4), v.data(), 0x88E8 /* DYNAMIC_DRAW */); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(V4), (void *)0); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(V4), (void *)8); }
  else { glVertexPointer(2, GL_FLOAT, sizeof(V4), &v[0].x); glTexCoordPointer(2, GL_FLOAT, sizeof(V4), &v[0].u); }
  glDrawArrays(GL_TRIANGLES, 0, (GLsizei)v.size());
 }
+static bool GlUnitMoved;
 static void FrameGL(int first, DWORD *pixels) {
- bool ndc = Mode == "gl"; glViewport(0, 0, W, H); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); glEnable(GL_TEXTURE_2D); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+ const bool ndc = Mode != "gl-ff", batch = Mode == "gl-batch"; const int k = batch ? 2 : 1; if (batch) { glActiveTexture(0x84C0); glBindFramebuffer(0x8D40, GlFbo); glUseProgram(GlProgId); } glViewport(0, 0, W * k, H * k); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); glEnable(GL_TEXTURE_2D); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
  std::vector<V4> s; GlQuad(s, 0, 0, W, H, 0, 0, 1, 1, ndc); glBindTexture(GL_TEXTURE_2D, GlScene); GlDraw(s);
  std::vector<V4> g; for (int i = 0; i < 3; i++) { float u0, v0, u1, v1; Cell(40 + i, u0, v0, u1, v1); GlQuad(g, (float)NameX(i), (float)NY, GS, GS, u0, v0, u1, v1, ndc); }
  for (int i = 0; i < 8; i++) { float u0, v0, u1, v1; Cell(first + i, u0, v0, u1, v1); GlQuad(g, (float)TextX(i), (float)GY, GS, GS, u0, v0, u1, v1, ndc); }
  glBindTexture(GL_TEXTURE_2D, GlAtlas); GlDraw(g); glFinish();
- if (pixels) { std::vector<DWORD> raw(W * H); glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, raw.data()); for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { DWORD c = raw[(H - 1 - y) * W + x]; pixels[y * W + x] = (c & 0xFF00FF00) | ((c & 0xFF) << 16) | ((c >> 16) & 0xFF); } }
+ if (pixels) { std::vector<DWORD> raw(W * k * H * k); glReadPixels(0, 0, W * k, H * k, GL_RGBA, GL_UNSIGNED_BYTE, raw.data()); for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { DWORD c = raw[(H * k - 1 - y * k) * W * k + x * k]; pixels[y * W + x] = (c & 0xFF00FF00) | ((c & 0xFF) << 16) | ((c >> 16) & 0xFF); } }
+ if (batch) { // the scene on unit 0, the text's picture on unit 1; corners 3 and 4 once more between the two
+  glBindFramebuffer(0x8D40, 0); glViewport(0, 0, W, H); glUseProgram(GlBatchId); glBindTexture(GL_TEXTURE_2D, GlScene); glActiveTexture(0x84C1); glBindTexture(GL_TEXTURE_2D, GlColor);
+  struct V5 { float x, y, u, v, pick; }; V5 o[10]; for (int i = 0; i < 2; i++) for (int c = 0; c < 4; c++) { const float u = (float)(c & 1), v = (float)(c >> 1); o[i * 6 + c] = { u * 2 - 1, v * 2 - 1, u, v, (float)i }; } o[4] = o[3]; o[5] = o[6];
+  glBufferData(0x8892, sizeof o, o, 0x88E8); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(V5), (void *)0); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(V5), (void *)8); glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, sizeof(V5), (void *)16); glEnableVertexAttribArray(2);
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 10); glDisableVertexAttribArray(2); GLint unit = 0; glGetIntegerv(0x84E0, &unit); if (unit != 0x84C1) GlUnitMoved = true; }
  SwapBuffers(GlDc);
 }
 static bool InitGL() {
@@ -229,22 +239,25 @@ static bool InitGL() {
  HGLRC rc = wglCreateContext(GlDc); if (!rc || !wglMakeCurrent(GlDc, rc)) return false;
 #define GLL(n) n = (n##_t)wglGetProcAddress(#n); if (!n) return false;
  GLL(glGenFramebuffers) GLL(glBindFramebuffer) GLL(glFramebufferTexture2D) GLL(glCreateShader) GLL(glShaderSource) GLL(glCompileShader) GLL(glCreateProgram) GLL(glAttachShader) GLL(glLinkProgram) GLL(glUseProgram) GLL(glBindAttribLocation)
- GLL(glGenBuffers) GLL(glBindBuffer) GLL(glBufferData) GLL(glVertexAttribPointer) GLL(glEnableVertexAttribArray)
- GLuint color, fbo; glGenTextures(1, &color); glBindTexture(GL_TEXTURE_2D, color); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, W, H, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+ GLL(glGenBuffers) GLL(glBindBuffer) GLL(glBufferData) GLL(glVertexAttribPointer) GLL(glEnableVertexAttribArray) GLL(glActiveTexture) GLL(glGetUniformLocation) GLL(glUniform1i) GLL(glDisableVertexAttribArray)
+ const int k = Mode == "gl-batch" ? 2 : 1; GLuint color, fbo; glGenTextures(1, &color); glBindTexture(GL_TEXTURE_2D, color); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, W * k, H * k, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
  glGenFramebuffers(1, &fbo); glBindFramebuffer(0x8D40, fbo); glFramebufferTexture2D(0x8D40, 0x8CE0, GL_TEXTURE_2D, color, 0);
- GlAtlas = GlTex(256, true); GlScene = GlTex(64, false);
- if (Mode == "gl") {
+ GlAtlas = GlTex(256, true); GlScene = GlTex(64, false); GlFbo = fbo; GlColor = color;
+ if (Mode != "gl-ff") {
   const char *vs = "attribute vec2 a_pos; attribute vec2 a_uv; varying vec2 v_uv; void main(){ v_uv = a_uv; gl_Position = vec4(a_pos, 0.0, 1.0); }";
   const char *fs = "uniform sampler2D t; varying vec2 v_uv; void main(){ gl_FragColor = texture2D(t, v_uv); }";
   GLuint a = glCreateShader(0x8B31), b = glCreateShader(0x8B30); glShaderSource(a, 1, &vs, NULL); glShaderSource(b, 1, &fs, NULL); glCompileShader(a); glCompileShader(b);
   GlProgId = glCreateProgram(); glAttachShader(GlProgId, a); glAttachShader(GlProgId, b); glBindAttribLocation(GlProgId, 0, "a_pos"); glBindAttribLocation(GlProgId, 1, "a_uv"); glLinkProgram(GlProgId); glUseProgram(GlProgId);
+  if (k == 2) { const char *v2 = "attribute vec2 a_pos; attribute vec2 a_uv; attribute float a_texid; varying vec2 v_uv; varying float v_id; void main(){ v_uv = a_uv; v_id = a_texid; gl_Position = vec4(a_pos, 0.0, 1.0); }";
+   const char *f2 = "uniform sampler2D t0; uniform sampler2D t1; varying vec2 v_uv; varying float v_id; void main(){ gl_FragColor = v_id < 0.5 ? texture2D(t0, v_uv) : texture2D(t1, v_uv); }"; GLuint c = glCreateShader(0x8B31), d = glCreateShader(0x8B30); glShaderSource(c, 1, &v2, NULL); glShaderSource(d, 1, &f2, NULL); glCompileShader(c); glCompileShader(d);
+   GlBatchId = glCreateProgram(); glAttachShader(GlBatchId, c); glAttachShader(GlBatchId, d); glBindAttribLocation(GlBatchId, 0, "a_pos"); glBindAttribLocation(GlBatchId, 1, "a_uv"); glBindAttribLocation(GlBatchId, 2, "a_texid"); glLinkProgram(GlBatchId); glUseProgram(GlBatchId); glUniform1i(glGetUniformLocation(GlBatchId, "t1"), 1); glUseProgram(GlProgId); }
   glGenBuffers(1, &GlVbo); glEnableVertexAttribArray(0); glEnableVertexAttribArray(1);
  } else { glMatrixMode(GL_PROJECTION); glLoadIdentity(); glOrtho(0, W, H, 0, -1, 1); glMatrixMode(GL_MODELVIEW); glLoadIdentity(); glEnableClientState(GL_VERTEX_ARRAY); glEnableClientState(GL_TEXTURE_COORD_ARRAY); }
  return true;
 }
 
 // ----------------------------------------------------------------------------------------------------------- the test
-static void Frame(int first, DWORD *px) { if (Mode == "gdi") { FrameGdi(first, px); Sleep(40); } else if (Mode == "d3d11") { FrameD3D11(first, px); Sleep(16); } else if (Mode == "d3d9-decl") { FrameDecl(first, px); Sleep(16); } else if (Mode == "gl" || Mode == "gl-ff") { FrameGL(first, px); Sleep(16); } else { FrameD3D(first, px); Sleep(16); } }
+static void Frame(int first, DWORD *px) { if (Mode == "gdi") { FrameGdi(first, px); Sleep(40); } else if (Mode == "d3d11") { FrameD3D11(first, px); Sleep(16); } else if (Mode == "d3d9-decl") { FrameDecl(first, px); Sleep(16); } else if (Mode.compare(0, 2, "gl") == 0) { FrameGL(first, px); Sleep(16); } else { FrameD3D(first, px); Sleep(16); } }
 static bool White(DWORD c) { return (c & 0xFFFFFF) == 0xFFFFFF; }
 static bool Blue(DWORD c) { return (c & 0xFFFFFF) == 0x000080; }
 static void Pixels(int first, bool textShown, const char *label) {
@@ -270,7 +283,7 @@ static bool WaitForReplay(const wchar_t *path) {
 
 int wmain(int argc, wchar_t **argv) {
  if (argc < 3 || argc > 4) {
-  printf("usage: host <dll> <d3d9-up|d3d9-vb|d3d9-ivb|d3d9-quad4|d3d9-decl|d3d11|gl|gl-ff|gdi> [new replay file]\n");
+  printf("usage: host <dll> <d3d9-up|d3d9-vb|d3d9-ivb|d3d9-quad4|d3d9-decl|d3d11|d3d11-index|gl|gl-ff|gdi> [new replay file]\n");
   return 2;
  }
  const wchar_t *replay = argc == 4 ? argv[3] : nullptr;
@@ -278,11 +291,11 @@ int wmain(int argc, wchar_t **argv) {
   puts("FAIL could not reserve a new replay path");
   return 1;
  }
- char m[32]; WideCharToMultiByte(CP_UTF8, 0, argv[2], -1, m, sizeof m, NULL, NULL); Mode = m; printf("mode %s (%d-bit)\n", m, (int)sizeof(void *) * 8);
+ char m[32]; WideCharToMultiByte(CP_UTF8, 0, argv[2], -1, m, sizeof m, NULL, NULL); Mode = m; if (Mode == "d3d11-index") { Index11 = true; Mode = "d3d11"; } printf("mode %s (%d-bit)\n", m, (int)sizeof(void *) * 8);
  WNDCLASSW wc = {}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = GetModuleHandleW(NULL); wc.lpszClassName = L"GpuHideTest"; RegisterClassW(&wc);
  Win = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"gpu hide test", WS_POPUP, -32000, -32000, W, H, NULL, NULL, wc.hInstance, NULL); // never shown
  if (Mode == "gdi") { DWORD *ab; AtlasDc = Dib(256, 256, &ab); for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) { int cx = x % 32, cy = y % 32; ab[y * 256 + x] = (cx >= 4 && cx < 28 && cy >= 4 && cy < 28) ? 0xFFFFFF : 0; } BackDc = Dib(W, H, &BackBits); }
- else if (Mode == "gl" || Mode == "gl-ff") { if (!InitGL()) { printf("SKIP no OpenGL 2 context on this machine\n"); return 0; } }
+ else if (Mode.compare(0, 2, "gl") == 0) { if (!InitGL()) { printf("SKIP no OpenGL 2 context on this machine\n"); return 0; } }
  else if (Mode == "d3d11") { if (!Init11()) { printf("SKIP no Direct3D11 device on this machine\n"); return 0; } }
  else {
   IDirect3D9 *d = Direct3DCreate9(D3D_SDK_VERSION); D3DPRESENT_PARAMETERS pp = {}; pp.Windowed = TRUE; pp.SwapEffect = D3DSWAPEFFECT_DISCARD; pp.hDeviceWindow = Win; pp.BackBufferWidth = W; pp.BackBufferHeight = H; pp.BackBufferFormat = D3DFMT_X8R8G8B8;
@@ -305,6 +318,8 @@ int wmain(int argc, wchar_t **argv) {
  for (int i = 0; i < 200 && !ctlUp; i++) Frame(0, nullptr); Check(ctlUp, "control pipe connected");
  Pixels(0, true, "before any line");
  if (Mode == "d3d11") CheckUploadFrameBudget();
+ if (Index11) SendCtl("OPT indexRead 1");
+ if (Mode == "gl-batch") SendCtl("OPT targetMap 1");
  // 1. learn
  SendCtl(u8"LINE 吾輩は猫である。");
  std::string r; Check(WaitFor("ToMe_GPUHIDE learn", 0, 60, &r), "line 1: text area learned"); Check(WaitFor("ToMe_CHARS engine=gpu line=1 hidden=0", 0, 30, &r) && RectsOk(r), "line 1: 8 rects at the drawn places, hidden=0");
@@ -315,6 +330,7 @@ int wmain(int argc, wchar_t **argv) {
  Pixels(8, false, "line 2 (hidden)");
  // 3. off
  SendCtl("OFF"); for (int i = 0; i < 3; i++) Frame(16, nullptr); Pixels(16, true, "after OFF");
+ if (Mode == "gl-batch") Check(!GlUnitMoved, "the game's own texture unit is left as it was");
  SendCtl("QUIT");
  if (replay) Check(WaitForReplay(replay), "capture saved after QUIT");
  printf(Fails ? "RESULT FAIL %d\n" : "RESULT PASS\n", Fails); fflush(stdout); TerminateProcess(GetCurrentProcess(), Fails ? 1 : 0); return Fails ? 1 : 0;

@@ -29,8 +29,14 @@
 const flat=s=>String(s||'').replace(new RegExp('[\\s'+String.fromCharCode(0x200b,0x1f)+']+','g'),'');
 /* how long a draw stands for a line that comes after it (a hook that fires once the engine has drawn) */
 const SEEN_MS=3000;
+/* and how long the draw of a line may follow its text: until then the line before it stays in the reader (HookNative.undrawn) */
+const DRAW_AFTER_MS=600;
 /* so many lines in a row that no layer saw: the armed layer cannot see this game draw */
 const BLIND=2;
+/* 2026-12-25 (a Majiro game nobody calibrated, cloud run): the engine layer had seen 110 lines when the player opened the settings, which type three
+   sentences about themselves over and over. The third was let through and stood on the title page as the first line. An engine layer that has seen so
+   many lines (KNOWN) sees this game draw: it takes more texts it did not see, each another one, to say it no longer does */
+const KNOWN=8,BLIND_KNOWN=6;
 /* does this read as a sentence of a message box: every row of it has Japanese (a script's file name or an operator does not), and it has a
    sentence's marks or a sentence's length (セーブ, 白炎, プレートラント王国 have neither) */
 const SENTENCE_CHARS=12;
@@ -70,22 +76,23 @@ class DrawnProof{
  /* the layer that saw this line, '' when none did */
  layerFor(text,now){
   const f=flat(text);
-  for(let i=this.seen.length-1;i>=0;i--){const s=this.seen[i];if(now-s.at<=SEEN_MS&&covers(s.f,f)){this.unseen=0;this.proven=true;return s.layer;}}
+  for(let i=this.seen.length-1;i>=0;i--){const s=this.seen[i];if(now-s.at<=SEEN_MS&&covers(s.f,f)){this.shown(s.layer,f);return s.layer;}}
   return '';
  }
- hold(line){if(!this.held||flat(this.held.text)!==flat(line.text))this.unseen++;this.held=line;}
+ shown(layer,f){this.unseen.clear();this.proven=true;if(layer==='engine'&&f!==this.lastEngine){this.lastEngine=f;this.byEngine++;}}
+ hold(line){this.unseen.add(flat(line.text));this.held=line;}
  /* no layer has seen any of this game's lines yet: a line that reads as one is shown, and is what a draw reported later is held against */
  unproven(text){if(this.proven||!readsAsLine(text))return false;this.passed=text;return true;}
  /* a newer line went to the reader: a draw reported late for the one still waiting may not bring that back over it */
  release(){this.held=null;}
  /* the armed layer has seen none of the last lines: it cannot tell for this game */
- get blind(){return this.unseen>=BLIND;}
+ get blind(){return this.unseen.size>=(this.byEngine>=KNOWN?BLIND_KNOWN:BLIND);}
  /* the held line, if this draw is its own */
- take(text){
+ take(text,layer){
   const h=this.held;if(!h||!covers(flat(text),flat(h.text)))return null;
-  this.held=null;this.unseen=0;this.proven=true;return h;
+  this.held=null;this.shown(layer,flat(h.text));return h;
  }
- reset(){this.seen=[];this.held=null;this.unseen=0;this.passed='';this.proven=false;}
+ reset(){this.seen=[];this.held=null;this.unseen=new Set();this.byEngine=0;this.lastEngine='';this.passed='';this.proven=false;}
 }
 /* does this line wait for its draw? authority = the bridge's message of the line (HookNative.deliverSource) */
 function waits(hook,origin,engine,nativeLine,authority){
@@ -94,4 +101,4 @@ function waits(hook,origin,engine,nativeLine,authority){
  const selected=(hook.state?.hookThreads||[]).find(t=>t&&t.selected===true);
  return !!selected&&selected.embeddable!==true;
 }
-module.exports={DrawnProof,waits,covers,glyphsDraw,readsAsLine,flat};
+module.exports={DRAW_AFTER_MS,DrawnProof,waits,covers,glyphsDraw,readsAsLine,flat};

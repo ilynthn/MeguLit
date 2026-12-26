@@ -6,6 +6,7 @@
 // backlog and the save file read, stays as the script wrote it. Pure functions, no Windows calls (selftest/yurismessage.cpp).
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <string>
 #include <string_view>
@@ -66,13 +67,48 @@ inline size_t Find(std::string_view text, std::string_view run, bool utf8) {
   return std::string::npos;
 }
 // A run the engine is about to rasterize is part of the message: a piece of what the script draws of it (the name at its start,
-// a line of the body) or one of its ruby readings. One half-width character alone is not taken (a cursor, a page number).
+// a line of the body) or a piece of one of its ruby readings. A build may hand its glyph loop the whole reading as one run or one
+// character at a time, each from its own buffer, right after the base it stands over (YU-RIS 0.495 does), so a reading is matched
+// by its pieces as the body is. One half-width character alone is not taken (a cursor, a page number).
 inline bool Belongs(const std::string &run, const std::string &shown, const std::vector<std::string> &readings, bool utf8) {
   if (run.size() < 2) return false;
   if (Find(shown, run, utf8) != std::string::npos) return true;
-  for (const auto &r : readings) if (r == run) return true;
+  for (const auto &r : readings) if (Find(r, run, utf8) != std::string::npos) return true;
   return false;
 }
+// The speaker's name a message starts with, as splitSpeaker of core/profiles/engines/yuris.cjs cuts it off: up to 16 characters before
+// the first 「 『 （, and nothing said outside the brackets after them (a quotation inside a narration line names nobody). `shown` as Shown gives it
+inline std::string Speaker(const std::string &shown, bool utf8) {
+  static const char *const sjis[] = {"\x81\x75", "\x81\x77", "\x81\x69", "\x81\x76", "\x81\x78", "\x81\x6a", "\x81\x79", "\x81\x7a"};
+  static const char *const wide[] = {"\xE3\x80\x8C", "\xE3\x80\x8E", "\xEF\xBC\x88", "\xE3\x80\x8D", "\xE3\x80\x8F", "\xEF\xBC\x89", "\xE3\x80\x90", "\xE3\x80\x91"};
+  size_t chars = 0, name = 0; int depth = 0; bool ink = false;
+  for (size_t at = 0; at < shown.size();) {
+    size_t step = Step((unsigned char)shown[at], utf8); int kind = -1;
+    for (int k = 0; k < 8 && kind < 0; k++) if (!shown.compare(at, step, utf8 ? wide[k] : sjis[k])) kind = k;
+    const bool space = shown[at] == ' ' || !shown.compare(at, step, utf8 ? "\xE3\x80\x80" : "\x81\x40");
+    if (kind >= 0 && kind < 3) { if (!name) { if (!ink || chars > 16) return std::string(); name = at; } depth++; }
+    else if (!name) { if (kind >= 6) return std::string(); ink |= !space; chars++; }
+    else if (kind >= 3 && kind < 6) { if (depth) depth--; }
+    else if (!depth && !space) return std::string();
+    at += step;
+  }
+  return name ? shown.substr(0, name) : std::string();
+}
+// The name the script draws into the name box goes through the same glyph loop as the body. The reader cuts it off its line and draws
+// the body only (core/yuris-draw.cjs bodyOf), so where the positions are taken the name stays the game's own. A run is the name when it
+// is the name or a piece of it, and nothing says it is the body: the body begins with the first run that is no piece of the name, and
+// names its layer. Runs are single characters in some builds, so a character the body shares with the name is told by that layer.
+struct NameRuns {
+  std::string name; std::uintptr_t plate = 0, body = 0;
+  void Begin(const std::string &speaker) { name = speaker; plate = body = 0; }
+  bool Keeps(const std::string &run, std::uintptr_t layer, bool utf8) {
+    if (name.empty()) return false;
+    if (Find(name, run, utf8) == std::string::npos) { if (!body) body = layer; return false; }
+    if (layer == body || (body && plate && layer != plate)) return false; // the body's own layer, or a third one: a reading
+    plate = layer;
+    return true;
+  }
+};
 // Blanking preserves whitespace. In UTF-8 the host can also return Unicode layout spaces.
 inline size_t SpaceBytes(unsigned char c, unsigned char d, unsigned char e, bool utf8) {
   if (c == ' ' || (c >= '\t' && c <= '\r')) return 1;
@@ -124,9 +160,9 @@ inline const unsigned char *Instead(const unsigned char *ch, bool utf8, bool mar
 // string starts at that character.
 struct Runs {
   const unsigned char *next = nullptr; bool blank = false;
-  // `whole` = the run's string when `ch` starts a run (the caller reads it only then)
-  template <class Read> bool Hidden(const unsigned char *ch, bool utf8, const std::string &shown, const std::vector<std::string> &readings, Read whole) {
-    if (ch != next) blank = Belongs(whole(ch), shown, readings, utf8);
+  // `whole` = the run's string when `ch` starts a run (the caller reads it only then); `keeps` = a run of the message that stays the game's
+  template <class Read, class Keep> bool Hidden(const unsigned char *ch, bool utf8, const std::string &shown, const std::vector<std::string> &readings, Read whole, Keep keeps) {
+    if (ch != next) { const std::string run = whole(ch); blank = Belongs(run, shown, readings, utf8) && !keeps(run); }
     next = ch + Step(ch[0], utf8);
     return blank;
   }

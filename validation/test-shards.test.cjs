@@ -52,11 +52,11 @@ test('with the recorded timings, every CI shard is planned to finish its tests w
   }
 });
 
-test('a pull request gets one shard per 12 recorded minutes of its selected tests, and runs only those', t => {
+test('a pull request gets one shard per 8 recorded minutes of its selected tests, and runs only those', t => {
   const files = ['a', 'b', 'c', 'd', 'e', 'f'];
   const min = 60000;
   const timings = { a: 5 * min, b: 4 * min, c: 3 * min, d: 3 * min, e: 2 * min, f: 1 * min };
-  assert.equal(SHARD_TARGET_MS, 12 * min);
+  assert.equal(SHARD_TARGET_MS, 8 * min);
   // 3 + 1 minutes: one shard with both files.
   assert.deepEqual(ciMatrix(files, timings, ['c', 'f']), { shard: [1], files: ['c', 'f'] });
   // 5 + 4 + 3 + 3 = 15 minutes: two shards; a file outside the suite (deleted, or not a test) is dropped.

@@ -89,8 +89,9 @@ public static class BridgeHotkeys {
     [DllImport("user32.dll")] static extern bool PostThreadMessage(uint thread,uint msg,UIntPtr w,IntPtr l);
     [StructLayout(LayoutKind.Sequential)] struct HookMsg{public IntPtr hwnd;public uint message;public UIntPtr wParam;public IntPtr lParam;public uint time;public int x,y;}
     [StructLayout(LayoutKind.Sequential)] struct MouseInfo{public int X,Y;public uint mouseData,flags,time;public UIntPtr extra;}
-    /* slots whose mouse button fired, read by the bridge's main loop */
-    public static readonly ConcurrentQueue<int> Fired=new ConcurrentQueue<int>();
+    /* slots whose key or mouse button fired and when it went down (the hook's time, GetTickCount as Msg.time), read by the bridge's main loop */
+    public struct Press{public int Slot;public uint Time;}
+    public static readonly ConcurrentQueue<Press> Fired=new ConcurrentQueue<Press>();
     /* set by the bridge: the bound game (or MeguLit's own layer) is the window in front */
     public static Func<bool> InFront=delegate{return false;};
     static readonly LowLevelProc Proc=HookProc;
@@ -117,13 +118,20 @@ public static class BridgeHotkeys {
                     if(button!=0){
                         /* the release of a press MeguLit took is taken too, wherever the pointer is now */
                         if(!down&&Swallowed[button]){Swallowed[button]=false;return (IntPtr)1;}
-                        if(down&&!Paused){int slot=MouseSlot(button,ModsNow());if(slot>=0&&InFront()){Swallowed[button]=true;Fired.Enqueue(slot);return (IntPtr)1;}}
+                        if(down&&!Paused){int slot=MouseSlot(button,ModsNow());if(slot>=0&&InFront()){Swallowed[button]=true;Fired.Enqueue(new Press{Slot=slot,Time=info.time});MaskAltRelease();return (IntPtr)1;}}
                     }
                 }
             }
         }catch{}
         return CallNextHookEx(Hook,code,w,l);
     }
+    /* A key or button taken while Alt is down leaves the window in front a lone Alt press, and its release opens that window's menu:
+       a game then sits in its modal menu loop and paints nothing until the next key. An unassigned key (VK 0xE8, AutoHotkey's menu
+       mask key) while Alt is still down makes the release ordinary.
+       2026-12-25 (cloud runs: Alt+H, and the game's own line did not come back until Alt+H was pressed again): the hooks do this
+       themselves. The bridge's main loop did it when it got to the press, and on a busy machine Alt was up by then. */
+    [DllImport("user32.dll")] static extern void keybd_event(byte vk,byte scan,uint flags,UIntPtr extra);
+    public static void MaskAltRelease(){if((GetAsyncKeyState(0x12)&0x8000)==0)return;keybd_event(0xE8,0,0,UIntPtr.Zero);keybd_event(0xE8,0,2,UIntPtr.Zero);}
     /* the hook runs only while some action is on a mouse button */
     public static void UpdateMouseHook(bool noHotkeys){bool want=!noHotkeys&&(Mouse[0]|Mouse[1]|Mouse[2]|Mouse[3]|Mouse[4])!=0;if(want&&HookThread==null)StartMouseHook();else if(!want&&HookThread!=null)StopMouseHook();}
     static void StartMouseHook(){
@@ -171,7 +179,7 @@ public static class BridgeHotkeys {
             if(code>=0){
                 var info=(KeyInfo)Marshal.PtrToStructure(l,typeof(KeyInfo));int slot;
                 int d=KeyDecision((uint)w.ToInt64(),info.vkCode,ModsNow(),KeyState,KeyLive,InFront(),Paused,out slot);
-                if(d==2)Fired.Enqueue(slot);
+                if(d==2){Fired.Enqueue(new Press{Slot=slot,Time=info.time});MaskAltRelease();}
                 if(d!=0)return (IntPtr)1;
                 if(TypeIntoReader((uint)w.ToInt64(),info.vkCode,info.scanCode))return (IntPtr)1;
             }
@@ -188,6 +196,10 @@ public static class BridgeHotkeys {
        reader_pointer.rs), the way clicks on the layer reach it. Alt and Win (Alt+Tab, Alt+T, the Start menu) stay with the system and
        MeguLit's hotkeys. A key whose press was typed into the page also gives its release to the page. */
     public static volatile bool Typing;
+    /* 2026-12-25 (live, a word card open and Esc pressed: the game took the key too and asked whether to end). While something of MeguLit's
+       that Esc closes is open over the game in front, Esc goes to the page alone; every other key stays the game's. Set by the bridge each tick */
+    public static volatile bool Closing;
+    public static void SetClosing(bool on){if(on==Closing)return;Closing=on;UpdateKeyHook(NoHotkeysNow);}
     public static readonly ConcurrentQueue<object> Typed=new ConcurrentQueue<object>();
     static readonly bool[] TypedDown=new bool[256];
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -202,7 +214,9 @@ public static class BridgeHotkeys {
         if(vk>255)return false;
         bool down=message==0x100||message==0x104,up=message==0x101||message==0x105;
         if(up){if(!TypedDown[vk])return false;TypedDown[vk]=false;Typed.Enqueue(KeyEvent(false,vk,"",TypedModifiers(),false));return true;}
-        if(!down||!Typing||!TypedKey(vk,GetAsyncKeyState(0x12)<0||GetAsyncKeyState(0x5B)<0||GetAsyncKeyState(0x5C)<0))return false;
+        if(!down)return false;
+        bool altOrWin=GetAsyncKeyState(0x12)<0||GetAsyncKeyState(0x5B)<0||GetAsyncKeyState(0x5C)<0;
+        if(!(Typing&&TypedKey(vk,altOrWin)||Closing&&vk==0x1B&&!altOrWin&&GetAsyncKeyState(0x11)>=0))return false;
         bool repeat=TypedDown[vk];TypedDown[vk]=true;int mods=TypedModifiers();
         Typed.Enqueue(KeyEvent(true,vk,(mods&2)!=0?"":KeyText(vk,scan,(mods&8)!=0),mods,repeat));return true;
     }
@@ -245,7 +259,7 @@ public static class BridgeHotkeys {
     }
     /* the hook runs while some action is on a keyboard key, and while the page has the caret in a field (typing) */
     static bool NoHotkeysNow;
-    public static void UpdateKeyHook(bool noHotkeys){bool want=!noHotkeys&&(Keys[0]|Keys[1]|Keys[2]|Keys[3]|Keys[4])!=0||Typing;NoHotkeysNow=noHotkeys;if(want&&KeyThread==null)StartKeyHook();else if(!want&&KeyThread!=null)StopKeyHook();}
+    public static void UpdateKeyHook(bool noHotkeys){bool want=!noHotkeys&&(Keys[0]|Keys[1]|Keys[2]|Keys[3]|Keys[4])!=0||Typing||Closing;NoHotkeysNow=noHotkeys;if(want&&KeyThread==null)StartKeyHook();else if(!want&&KeyThread!=null)StopKeyHook();}
     public static void SetTyping(bool on){if(on==Typing)return;Typing=on;UpdateKeyHook(NoHotkeysNow);}
     /* the page's word on its caret (GalWindowBridge {type:'typing'}) and what ends it on the bridge's side, each the owner of its own
        state: the page ends it when its field is hidden or its panel closes; the bridge when the menu (or log) is closed, the reading layer

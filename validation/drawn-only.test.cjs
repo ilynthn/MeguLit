@@ -9,6 +9,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const Profiles=require('../core/profiles/index.cjs'),{replay}=require('./helpers/hook-replay.cjs'),{seededInput}=require('./helpers/kirikiri-seeded.cjs');
 const {covers,glyphsDraw,flat}=require('../core/drawn-proof.cjs');
+const {formatChars}=require('../core/text-paths.cjs');
 
 const LOADED='ysr003\n==\nysr001\nysr007\nysr008\nysr031\nプレートラント王国\n白炎\n死霊使い\n炎の女神\n闇の神\nヴァラディス帝国\n「アナタの名字を入力してください」';
 const game={engine:'yuris',exe:'D:/g/MonochromeEmpire.exe'};
@@ -73,9 +74,44 @@ test('a stream that writes back sits on the engine\'s display call: its lines ar
 
 test('the page moved on to a line nobody saw drawn: the line before it leaves the reader until the next one that is',()=>{
  const a='最初の行です。',c='三つ目の行です。';
- const r=play([readOnly,pushed(1,a),rasterised(1,a),line(a),line(LOADED),pushed(3,c),rasterised(3,c),line(c)]);
+ const r=play([readOnly,pushed(1,a),rasterised(1,a),line(a),line(LOADED),pushed(3,c),rasterised(3,c),line(c)],undefined,900);
  assert.deepEqual(r.shown,[a,c]);
  assert.deepEqual(r.aside,[true,false],'the reader steps aside for the unseen line and comes back with the next');
+});
+
+/* 2026-12-25 (recorded on a full-screen text game: with every click the lines of the page, their readings and the translation were gone for
+   4-7 frames and came back with the new line). The text of a line arrives a moment before the game draws it */
+test('the draw of the next line follows its text: the lines on the page never leave the reader in between',()=>{
+ const a='最初の行です。',b='二つ目の行です。',c='三つ目の行です。',reading=Array(20).fill({type:'none'}),next=(n,text)=>[...reading,pushed(n,text),line(text),rasterised(n,text)];
+ for(const gap of [20,60,500]){
+  const r=play([readOnly,pushed(1,a),rasterised(1,a),line(a),...next(2,b),...next(3,c)],undefined,gap);
+  assert.deepEqual(r.shown,[a,b,c]);
+  assert.deepEqual(r.aside,[],'nothing tells the reader to step aside while the draw may still come: '+gap+' ms'); }
+ /* a line held right after one that was drawn gets its own time, not what was left of the one before */
+ const quick=play([readOnly,pushed(1,a),rasterised(1,a),line(a),pushed(2,b),line(b),rasterised(2,b),pushed(3,c),line(c),{type:'none'},rasterised(3,c)],undefined,250);
+ assert.deepEqual(quick.shown,[a,b,c]);assert.deepEqual(quick.aside,[]);
+});
+
+/* 2026-12-24 a Majiro game nobody calibrated, cloud run: the backlog hands over earlier lines glued together, the reader steps aside for
+   them, and when the backlog closes the engine draws the same line again without its text coming a second time */
+test('back from the backlog on the same line: the reader is there again once the engine draws it, without a new text',()=>{
+ const a='死を意識した時の記憶。',drew=(n,text)=>({type:'hookChars',line:formatChars({engine:'majiro',line:n,hidden:true,sw:1280,sh:720,text,rects:[...text].map((_,i)=>[315+i*26,603,26,26])})});
+ const profile=Profiles.profileFor({engine:'majiro',exe:'D:/g/Unknown.exe'}),open=[readOnly,drew(1,a),line(a),line(LOADED)];
+ assert.deepEqual(play([...open,drew(2,'まったく別の行。')],profile,900).aside,[true],'another line on the page says nothing about this one');
+ const r=play([...open,drew(2,a)],profile,900);
+ assert.deepEqual(r.shown,[a]);assert.deepEqual(r.aside,[true,false]);
+});
+
+/* 2026-12-25 (a Majiro game nobody calibrated, cloud run): the settings type three sentences about themselves over and over, and the engine layer, which had
+   seen every line of the game, sees none of them. The third stood on the title page as the first line of a new game */
+test('the sample sentences of a settings page are no lines once the engine layer knows the dialogue; a layer that went blind still lets lines through',()=>{
+ const drew=(n,text)=>({type:'hookChars',line:formatChars({engine:'majiro',line:n,hidden:true,sw:1920,sh:1080,text,rects:[...text].map((_,i)=>[312+i*36,908,33,33])})});
+ const profile=Profiles.profileFor({engine:'majiro',exe:'D:/g/Unknown.exe'}),said=[...'一二三四五六七八九'].map(n=>'これは'+n+'番目の台詞です。'),next='「次のゲームを始めましょう」';
+ const sample=['テキスト速度、','およびウィンドウ透過率の設定が','ここに反映されています。','設定変更の参考、確認に利用してください。'];
+ const game=[readOnly,...said.flatMap((text,i)=>[drew(i+1,text),line(text)])];
+ assert.deepEqual(play([...game,...[...sample,...sample].map(text=>line(text)),drew(20,next),line(next)],profile,900).shown,[...said,next]);
+ const unseen=[...'甲乙丙丁戊己庚'].map(n=>'誰も見ていない'+n+'の台詞です。');
+ assert.deepEqual(play([...game,...unseen.map(text=>line(text))],profile,900).shown,[...said,unseen[6]]);
 });
 
 /* 2026-12-23 review of #2686: BGI, Siglus, CatSystem2 or an unknown engine with a read-only stream, in read mode, with the floating

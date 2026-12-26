@@ -268,6 +268,7 @@ static void Yuris6Clean(TextBuffer *buffer, HookParam *hp)
     StringFilter(buffer, TEXTANDLEN("\x81\x98"));
   }
 }
+extern void (*MeguLitEmbedRefused)(HookParam *, bool late); /* texthook.cc */
 #include "YurisMessage.h" /* the message at the RETURNCODE instruction, written back through the engine's own WORD code (opt-in, docs/engine-yuris-embed.md) */
 static void Yuris6Filter(TextBuffer* buffer, HookParam* hp)
 {
@@ -798,7 +799,9 @@ bool Yuris::attach_function()
   if (ok && !exact474)
   {
     YurisDraw::HideHook = YurisMessage::Glyph;
-    YurisMessage::Arm(processStartAddress, codepage, Yuris6Clean, &YurisDraw::Installed, &YurisDraw::HideWanted);
+    YurisMessage::Arm(processStartAddress, codepage, Yuris6Clean, &YurisDraw::Installed, &YurisDraw::HideWanted, &YurisDraw::Frame, YurisDraw::CallAt, YurisDraw::XSlot);
   }
   return ok;
 }
+/* main.cc, before the hooks go: the message on screen is the game's own again (YurisRedraw.h) */
+void MeguLitYurisBeforeDetach() { YurisMessage::BeforeDetach(); }

@@ -47,7 +47,8 @@ const ENGINES=[
  {name:'KiriKiri',hook:true,test:f=>f.has(/\.xp3$/i)},
  {name:'SiglusEngine',hook:true,test:f=>f.has(/^scene\.pck$/i)||f.has(/^siglusengine.*\.exe$/i)||f.has(/^scene.*\.pck$/i)&&!f.magicAny(/^scene.*\.pck$/i,'GDPC')},
  {name:'RealLive',hook:true,test:f=>f.has(/^seen\.txt$/i)||f.has(/^reallive.*\.exe$/i)},
- {name:'CatSystem2',hook:true,test:f=>f.has(/^cs2conf\.dll$/i)||(f.has(/\.int$/i)&&f.has(/^cs2.*\.exe$/i))},
+ /* 2026-12-24 NEKOPARA Vol. 3: the program renamed and only cs2confx.dll beside it; the scripts' own archive names the engine */
+ {name:'CatSystem2',hook:true,test:f=>f.has(/^cs2conf\.dll$/i)||(f.has(/\.int$/i)&&f.has(/^cs2.*\.exe$/i))||f.magic(/^scene\.int$/i,'KIF\0')&&program(f)},
  {name:'Artemis',hook:true,test:f=>f.has(/\.pfs(\.\d+)?$/i)},
  /* E578 or a data*.dat / *.lib that opens as a Malie archive (plain LIB / LIBU, or LIBP with one of the known title keys) */
  {name:'Malie',hook:true,test:f=>f.has(/^malie\.ini$/i)||f.has(/\.lib$/i)&&f.has(/^malie.*\.exe$/i)||(f.has(/^data\d*\.dat$|\.lib$/i)||f.sub('data',/^data\d*\.dat$|\.lib$/i))&&f.inspect(dir=>require('./malie.cjs').probe(dir))},
@@ -122,7 +123,9 @@ const ENGINES=[
  {name:'CMVS (Purple Software)',hook:true,test:f=>f.magicAny(/\.cpz$/i,'CPZ')||f.inspect(dir=>require('./cmvs.cjs').packed(dir))||f.has(/^cmvs(32|64)\.exe$/i)||f.has(/^cmvs\.cfg$/i)&&f.has(/\.exe$/i)},
  {name:'EAGLS',hook:true,test:f=>f.has(/^eagles\.dll$/i)||f.has(/^scpack\.(pak|idx)$/i)||f.sub('script',/^scpack\.(pak|idx)$/i)},
  {name:'Ikura GDL',hook:null,test:f=>f.magicAny(/^[A-Za-z0-9_]{2,12}$/,'SM2MPX10')},
- {name:"Silky's",hook:null,test:f=>f.magicAny(/\.ifl$/i,'IFLS')||f.has(/^ai[56]win\.exe$/i)},
+ {name:"Silky's",hook:null,test:f=>f.magicAny(/\.ifl$/i,'IFLS')||f.has(/^ai[56]win\.exe$/i)
+  /* the later programs, under any name: the script's archive has an index of its own form */
+  ||f.has(/^script\.arc$/i)&&f.has(/^data\.arc$/i)&&f.inspect(dir=>require('./silky.cjs').indexed(dir))},
  /* E570 System-NNN keeps its story scripts loose in spt\ (beside nya\, init\ and the dwq / vaw packs) */
  {name:'System-NNN',hook:null,test:f=>f.has(/\.gtb$/i)&&f.has(/\.gpk$/i)||f.has(/\.vtb$/i)&&f.has(/\.vpk$/i)||f.sub('spt',/\.spt$/i)&&(f.has(/^nya$/i)||f.has(/^init2?$/i)||f.has(/^dwq$/i))},
  /* E571 codeX RScript (Liar-soft and its sister brands): scr.xfl / grp.xfl ... "LB\x01\0" archives */

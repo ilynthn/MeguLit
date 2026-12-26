@@ -9,11 +9,13 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstdarg>
+#include <algorithm>
 #include <string>
 #include <vector>
 #include "siglusdraw-control-write.h"
 static std::vector<std::string> Logs;
 namespace Msg { void Log(const char *f, ...) { char b[700]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Logs.push_back(b); } }
+static bool host_connected=true;
 #include "../SiglusDraw.h"
 
 static int Failures = 0, Checks = 0;
@@ -165,6 +167,7 @@ static std::wstring ControlFile() { wchar_t tmp[MAX_PATH], file[MAX_PATH + 64]; 
 static void Control(const wchar_t *s) { WriteControlFixture(ControlFile(), s, (DWORD)(wcslen(s) * 2)); SiglusDraw::RefreshControl(); }
 static bool Has(const char *needle) { for (auto &l : Logs) if (l.find(needle) != std::string::npos) return true; return false; }
 static int Runs() { int n = 0; for (auto &l : Logs) n += l.find("engine=siglus run=") != std::string::npos; return n; }
+static int Count(const char *needle) { int n = 0; for (auto &l : Logs) n += l.find(needle) != std::string::npos; return n; }
 static LONG Mask(const char *line) { return SiglusDraw::HideFromControl((const unsigned char *)line, strlen(line)); }
 
 int main() {
@@ -185,7 +188,7 @@ int main() {
   S.selFrame = (std::uint32_t)(uintptr_t)&FakeSelFrame;
   S.ok = true; S.vec = 0x1ac; S.penAdd = 0xe8; S.penX = 0xe0; S.rubyStr = 0x14c; S.rubyX = 0x180; S.rubyY = 0x184;
   S.push = (std::uint32_t)(uintptr_t)&FakePush; S.clear = (std::uint32_t)(uintptr_t)&FakeClear;
-  InitializeCriticalSection(&SiglusDraw::Lock);
+  SiglusDraw::Stride = sizeof(FakeMoji); InitializeCriticalSection(&SiglusDraw::Lock);
   Check(MH_Initialize() == MH_OK, "MinHook");
 
   /* the control line */
@@ -266,12 +269,74 @@ int main() {
   bool choiceShown = false; for (auto &l : Logs) if (l.find("role=choice") != std::string::npos) choiceShown = l.find(" hid=1") == std::string::npos;
   Check(Own(choice, L'は') && choiceShown, "a role outside the mask is pushed as it is and its run has no hid");
 
+  /* body=1 (draw.engineBody): the hidden dialogue alone is reported, every character of it, each run with its add_msg call */
+  SiglusDraw::FrameHooked = SiglusDraw::LineHooked = SiglusDraw::Placed = 1;
+  Control(L"\xfeff#cfg roles=0 embed=0 zh=1 srcHide=1 body=1\r\n");
+  EnterCriticalSection(&SiglusDraw::Lock); SiglusDraw::Flush(); LeaveCriticalSection(&SiglusDraw::Lock); Logs.clear();
+  auto frame = [&](unsigned char *msg) { static float param[16]; static DWORD args[40]; args[1] = (DWORD)(uintptr_t)param; SiglusDraw::OnFrame((uintptr_t)msg, (const unsigned char *)args); };
+  S.frameX = 0; S.frameY = 4; S.frameArgX = 0x20; S.frameArgY = 0x24;
+  SiglusDraw::LineEntry(); long first = SiglusDraw::Message;
+  for (int i = 0; i < 45; i++) LineCall(Vec(MsgA), Moji((wchar_t)(0x3042 + i % 20), i * 20, 0));
+  int before = Runs(); frame(MsgA);
+  char m1[40]; sprintf_s(m1, " msg=%ld ", first); size_t glyphs = 0; bool sameMsg = true;
+  for (auto &l : Logs) if (l.find("role=line") != std::string::npos) { size_t n = l.find(" n="); glyphs += (size_t)atoi(l.c_str() + n + 3); sameMsg = sameMsg && l.find(m1) != std::string::npos; }
+  Check(before == 1 && Runs() == 2 && glyphs == 45 && sameMsg, "body=1: a long hidden row arrives whole in two records of one message, the last one on the message's first frame");
+  Logs.clear(); SiglusDraw::LineEntry(); LineCall(Vec(MsgA), Moji(L'次', 900, 0)); frame(MsgA);
+  sprintf_s(m1, " msg=%ld ", first + 1); Check(Runs() == 1 && Has(m1), "the text that goes on in the same row after a click is the next message");
+  Control(L"\xfeff#cfg roles=0 srcHide=1\r\n"); Check(!SiglusDraw::Observing && !SiglusDraw::Body, "body=1 gone: the dialogue alone is hidden without records, as before");
+
   /* the hide stops with the control file */
   Control(L"\xfeff#cfg roles=0 embed=0 zh=1\r\n");
   Check(SiglusDraw::Installed && !SiglusDraw::HideMask && Own(One(LineCall, MsgA, L'雪'), L'雪'), "srcHide gone from the control file: the glyph is the game's again (the hooks stay, pass-through)");
   Control(L"\xfeff#cfg roles=0 srcHide=1\r\n"); bool on = Blank(One(LineCall, MsgA, L'雪'));
   DeleteFileW(ControlFile().c_str()); SiglusDraw::RefreshControl();
   Check(on && !SiglusDraw::HideMask && Own(One(LineCall, MsgA, L'雪'), L'雪'), "control file removed (MeguLit closed): no hide");
+
+  /* body=1 (draw.engineBody, a game nobody calibrated): the dialogue is left out only where its place can be told */
+  const wchar_t *body = L"\xfeff#cfg roles=0 embed=0 zh=1 srcHide=7 body=1\r\n";
+  SiglusDraw::FrameHooked = SiglusDraw::LineHooked = SiglusDraw::Placed = SiglusDraw::HiddenMessages = SiglusDraw::LastHidden = 0; EngineBody::Renew();
+  SiglusDraw::OrigNameFrame = (void *)&FakeSelFrame; Logs.clear(); Control(body); SiglusDraw::LineEntry();
+  Check(Own(One(LineCall, MsgA, L'雪'), L'雪') && Blank(One(NamePush, MsgName, L'朋')) && !Has("engine=siglus ready"), "a build without msg::frame: the game keeps drawing its dialogue, and is not said to be ready");
+  SiglusDraw::FrameHooked = 1; Control(body);
+  Check(Own(One(LineCall, MsgA, L'雪'), L'雪') && !Has("engine=siglus ready"), "nor one whose messages the scenario hook does not number (the old add_msg)");
+  SiglusDraw::LineHooked = 1; SiglusDraw::Message = 0; Control(body); SiglusDraw::RefreshControl();
+  Check(Count("ToMe_DRAWRUN engine=siglus ready") == 1, "both there: ready, said once");
+  Check(Own(One(LineCall, MsgA, L'雪'), L'雪'), "a line outside any numbered message stays the game's");
+  SiglusDraw::LineEntry(); bool two = Blank(One(LineCall, MsgA, L'雪')) && Blank(One(LineCall, MsgA, L'だ')); SiglusDraw::LineEntry(); two = two && Blank(One(LineCall, MsgA, L'空'));
+  SiglusDraw::LineEntry(); Check(two && Own(One(LineCall, MsgA, L'海'), L'海'), "two messages wait for the place of their window; no place by the third: the game draws again");
+  SiglusDraw::Placed = 1; SiglusDraw::LineEntry(); Check(Blank(One(LineCall, MsgA, L'海')), "once a place was told the dialogue is hidden");
+  host_connected = false; SiglusDraw::RefreshControl();
+  Check(Own(One(LineCall, MsgA, L'雪'), L'雪') && Own(One(NamePush, MsgName, L'朋'), L'朋'), "MeguLit gone and its control file still there: the game draws everything");
+  Control(L"\xfeff#cfg roles=0 srcHide=1\r\n"); Check(Blank(One(LineCall, MsgA, L'雪')), "a calibrated game's hide does not depend on it");
+  host_connected = true; DeleteFileW(ControlFile().c_str()); SiglusDraw::RefreshControl();
+
+  /* the page on the screen when the hide goes off (Alt+H, the reader closed, MeguLit gone): the game's own characters stand in its
+     vectors again on the next frame, without a new line */
+  {
+    static FakeMoji store[3][16]; S.nameVec = 0x1ac; Control(body);
+    struct V { FakeMoji *b, *e, *cap; };
+    auto vec = [&](unsigned char *msg, int at) -> V & { return *(V *)(msg + at); };
+    auto open = [&](V &v, FakeMoji *b) { v = {b, b, b + 16}; };
+    auto text = [&](void (__cdecl *call)(void *, void *), void *v, const wchar_t *t, int y) { for (int i = 0; t[i]; i++) { Pushed.clear(); FakeMoji *m = Moji(t[i], i * 32, y); call(v, m); FakeMoji *&e = ((V *)v)->e; *e = *m; e->code = Pushed[0]; e++; } };
+    auto shown = [&](V &v) { std::wstring w; for (FakeMoji *m = v.b; m < v.e; m++) w += (wchar_t)m->code; return w; };
+    alignas(16) static unsigned char Temp[16], ItemA[0x400], ItemB[0x400]; static DWORD args[40]; static float param[16]; args[1] = (DWORD)(uintptr_t)param;
+    auto frames = [&] { frame(MsgA); SiglusDraw::OnNameFrame((uintptr_t)MsgName, (const unsigned char *)args); SiglusDraw::OnSelFrame((uintptr_t)ItemA, (const unsigned char *)args); SiglusDraw::OnSelFrame((uintptr_t)ItemB, (const unsigned char *)args); };
+    auto page = [&] {
+      SiglusDraw::OnClear((uintptr_t)MsgA); open(vec(MsgA, 0x1ac), store[0]); open(vec(MsgName, 0x1ac), store[1]); SiglusDraw::LineEntry();
+      text(LineCall, Vec(MsgA), L"雪　だ。", 0); text(NamePush, Vec(MsgName), L"朋也", 0);
+    };
+    page(); frames();
+    Check(shown(vec(MsgA, 0x1ac)) == L"　　　　" && shown(vec(MsgName, 0x1ac)) == L"　　", "with the hide on every frame leaves them blank");
+    static FakeMoji copy[2][16]; V &t = *(V *)Temp;
+    for (int k = 0; k < 2; k++) { open(t, store[2]); text(SelPush, Temp, k ? L"いいえ" : L"はい", 0); std::copy(t.b, t.e, copy[k]); V &v = vec(k ? ItemB : ItemA, 0x80); v = {copy[k], copy[k] + (t.e - t.b), copy[k] + 16}; }
+    Logs.clear(); host_connected = false; SiglusDraw::RefreshControl(); frames();
+    Check(shown(vec(MsgA, 0x1ac)) == L"雪　だ。" && shown(vec(MsgName, 0x1ac)) == L"朋也", "MeguLit gone: the line and the name on the screen are whole again on the next frame");
+    Check(shown(vec(ItemA, 0x80)) == L"はい" && shown(vec(ItemB, 0x80)) == L"いいえ", "and so is each option");
+    Check(Count("engine=siglus restored id=") == 1, "said once, for the line"); Logs.clear(); frames(); Check(Logs.empty() && SiglusDraw::Left.empty(), "nothing is left to give back");
+    host_connected = true; Control(body); page(); SiglusDraw::OnClear((uintptr_t)MsgA); vec(MsgA, 0x1ac).e = store[0]; text(LineCall, Vec(MsgA), L"空", 0); store[0][0].x = 7;
+    Control(L"\xfeff#cfg roles=0\r\n"); frames(); Check(store[0][0].code == 0x3000, "a character that is not the one left out there is not touched");
+    DeleteFileW(ControlFile().c_str()); SiglusDraw::RefreshControl();
+  }
 
   // CLANNAD Steam: load a line a second time with no blank reply. Count what the game's glyph queue actually receives.
   wchar_t control[MAX_PATH];

@@ -68,9 +68,8 @@ test('Alt+T / Alt+H: one path; the page ignores keys the bridge holds',()=>{
 });
 
 test('Alt+T leaves no lone Alt behind: a mask key goes out while Alt is still down',()=>{
- const s=read('native/GalWindowBridge.cs');
- assert.match(s,/if\(message\.message==0x0312\)MaskAltRelease\(\);/);
- const fn=s.slice(s.indexOf('static void MaskAltRelease(){'),s.indexOf('static void ToggleCover(){'));
+ assert.match(read('native/GalWindowBridge.cs'),/if\(message\.message==0x0312\)\{[^;]*BridgeHotkeys\.MaskAltRelease\(\);HotkeyAction/);
+ const s=read('native/BridgeHotkeys.cs'),at=s.indexOf('static void MaskAltRelease(){'),fn=s.slice(at,s.indexOf('\n',at));
  assert.match(fn,/GetAsyncKeyState\(0x12\)&0x8000\)==0\)return;/,'only while Alt is held');
  assert.match(fn,/keybd_event\(0xE8,0,0,UIntPtr\.Zero\);keybd_event\(0xE8,0,2,UIntPtr\.Zero\);/);
 });
@@ -91,5 +90,5 @@ test('2026-11-16: closing the Alt+T menu hands the page the host state, never th
 });
 test('2026-11-16 #299: an open Alt+T menu keeps the reading layer up before its hit region is ready',()=>{
  const s=require('fs').readFileSync(require('path').join(__dirname,'../native/GalWindowBridge.cs'),'utf8');
- assert.match(s,/ReadingVisible\(Layer\.Context,IsIconic\(Target\),IsIconic\(Overlay\),CoverEnabled,DialogVisible\|\|\(PageLocate!=null&&PageLocate\.PictureVisible\),MenuOpen\)/);
+ assert.match(s,/ReadingVisible\(Layer\.Context,IsIconic\(Target\),IsIconic\(Overlay\),CoverEnabled&&!Exclusive,DialogVisible\|\|\(PageLocate!=null&&PageLocate\.PictureVisible\),MenuOpen\)/);
 });

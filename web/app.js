@@ -3,7 +3,7 @@ import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps}
 import {openPlayReader,standbyPlayReader} from './library-mode.js';
 import {chooseLaunch,mountLearningMode,showLearningMode} from './launch-options.js';
 import {mountTitlebarQQ} from './qq-group.js';
-import {MARK,stateKey,withOldNames} from './reader/storage-names.js';
+import {MARK,sendable,withOldNames,restoreState} from './reader/storage-names.js';
 import './idle-gate.js';
 import {mountOriginalScan,originalScanPresentation,originalScanWords,restoreEstimate} from './original-scan.js';
 import {mountOriginalExecutable,originalLabel} from './game-language.js';
@@ -139,7 +139,7 @@ async function editHomeBackground(path=null){
     const saved=path?await api('asset_set',{slot:'home',path}):null,committedSrc=saved?.src||src;
     await api('settings_save',{scope:'background',values:{'crop.x':crop.x,'crop.y':crop.y,'crop.zoom':crop.zoom}});
     await api('save_preferences',{values:{homeBackground:true}});
-    const ui=await api('ui_state');for(const[key,value]of Object.entries(ui))localStorage.setItem(key,value);
+    const ui=await api('ui_state');restoreState(ui,localStorage);
     model=await api('home');backgroundPreview=null;for(const key of Object.keys(backgroundEdits))if(key.startsWith('crop.'))delete backgroundEdits[key];setAppearance();
     // The image was already decoded in the crop preview and persisted above.
     // A superseded paint is not a failed save and must not strand the crop dialog.
@@ -176,8 +176,9 @@ const quickActions=new Set(['settings_get','vocabulary','unknown_words','home','
 /* E459: the learning pages' heavier reads get a longer limit, so a page never waits on them for good */
 const slowReads=new Set(['reading_insights','grammar_report','grammar_form_lines','grammar_bluebook','learning_rewards','xp_state','xp_growth','xp_works','xp_sessions','learning_level','learning_goal','learning_activity','sentences_page']);
 let appliedUiZoom=1;
-const api=(action,params={})=>{const request=invoke('service',{request:{action,...params}});if(!quickActions.has(action)&&!slowReads.has(action)&&action!=='launch')return request;
- let timer;return Promise.race([request,new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('SERVICE_TIMEOUT')),action==='launch'?48000:slowReads.has(action)?40000:12000);
+/* the limit is for what the page says, not for the request: that one goes on, and error.late is its answer (game-detail.js) */
+const api=(action,params={})=>{const request=invoke('service',{request:{action,...params}});if(!quickActions.has(action)&&!slowReads.has(action))return request;
+ let timer;return Promise.race([request,new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Object.assign(Error('SERVICE_TIMEOUT'),{late:request})),slowReads.has(action)?40000:12000);
  })]).finally(()=>clearTimeout(timer));};
 /* furigana on every example line from the user's own reading (example-ruby.js) */
 try{installExampleRuby({api});}catch{}
@@ -310,14 +311,17 @@ async function waitReader(){let state;const deadline=Date.now()+(readerWaits++?2
  }
 async function retryReader(button){button.disabled=true;try{await invoke('reader_restart');await waitReader();}catch(error){readerFailures++;readerNotice(error.message||error);
  }finally{button.disabled=false;}}
+let learningChanges=0;
 async function changeLearningMode(enabled){
  /* only a game that is really starting holds the switch; the launch picker is modal and, once closed, its choice ends a task
     later (the close event), so a press in that gap must still count (2026-12-16) */
  if(gameStarting)return;
  try{
   if(route==='settings')await flushSettings();
-  model.launchDefaults=await api('learning_mode',{enabled});
-  showLearningMode(model.launchDefaults,locale);
+  /* the press also brings the window to the front, and the home refresh that follows (refreshFocusedHome) replaces `model` meanwhile:
+     the confirmed state goes to the model that is there when the answer comes, and an older refresh cannot take it back */
+  const confirmed=await api('learning_mode',{enabled});learningChanges++;model.launchDefaults=confirmed;
+  showLearningMode(confirmed,locale);
   readerNotice('');
   if(enabled)standbyPlayReader({api,invoke,wait:waitReader}).catch(error=>readerNotice(error.message||error));
  }catch(error){
@@ -469,7 +473,7 @@ const homeView=()=>route==='home'?pageToken:null;
 const refreshHomeActivity=createHomeRefresh({load:()=>{const target=document.querySelector('#home-activity'),date=target?.dataset.activityDate,range=target?.dataset.activityRange;
  return range==='day'?api('statistics',{range,date}).then(data=>data.buckets):api('learning_activity',{range,date});},view:()=>route==='home'?pageToken+':'+(document.querySelector('#home-activity')?.dataset.activityRange||'year')+':'+(document.querySelector('#home-activity')?.dataset.activityDate||''):null,
  apply:records=>{const target=document.querySelector('#home-activity');if(target)renderActivity(target,records,{locale,esc,duration,number},api);}});
-const refreshFocusedHome=createHomeRefresh({load:()=>api('home'),view:homeView,apply:next=>{model=next;home();}});
+const refreshFocusedHome=createHomeRefresh({load:async()=>{const asked=learningChanges,next=await api('home');if(asked!==learningChanges)next.launchDefaults=model.launchDefaults;return next;},view:homeView,apply:next=>{model=next;home();}});
 
 function attachGameActions(main){
   main.querySelectorAll('[data-game]').forEach(button=>button.addEventListener('click',()=>gameDetail(button.dataset.game)));
@@ -482,13 +486,25 @@ const playHomeMotion=createHomeMotion({frame:()=>document.querySelector('.app-fr
 const LAUNCHING={zh:'启动中…',ja:'起動中…',en:'Starting…'};
 /* the button itself is the progress bar: --lp-progress (0..1) fills it left to right. The value follows the launch's real stages
    (launch_progress, the same milestones game-launch.log records) and only creeps toward the next one, never past it */
+/* a start that takes longer (a cold PC, a game that opens slowly) can be cancelled: the button itself says so and is the switch */
+const CANCEL_LAUNCH={zh:'启动中，点击取消',ja:'起動中（クリックで中止）',en:'Starting… click to cancel'};
+const launchLabel=button=>[...button.childNodes].filter(n=>(n.nodeType===3||(n.nodeType===1&&n.tagName!=='svg'))&&n.textContent.trim()).pop();
+let runningLaunch=null;/* {id,press(button)} */
+const playButton=id=>document.querySelector(`#main [data-play="${CSS.escape(id)}"],#main [data-launch="${CSS.escape(id)}"]`);
 const LAUNCH_FAILED={zh:'启动失败',ja:'起動に失敗',en:'Launch failed'};
 function trackLaunch(button,id){
- if(!button)return {stop(){}};let shown=0,alive=true,state={p:0,next:.08,at:Date.now()};const set=v=>{shown=Math.max(shown,Math.min(1,v));button.style.setProperty('--lp-progress',shown.toFixed(4));};set(.02);
+ let shown=0,alive=true,state={p:0,next:.08,at:Date.now()};const set=v=>{shown=Math.max(shown,Math.min(1,v));button?.style.setProperty('--lp-progress',shown.toFixed(4));};set(.02);
+ let since=Date.now(),cancelled=false;const say=words=>{const node=launchLabel(button);if(node)node.textContent=words[locale]||words.zh;};
+ const offer=()=>{if(!button||cancelled||'launchCancel' in button.dataset||state.state!=='run'||state.p<.36||Date.now()-since<4000)return;button.dataset.launchCancel='';button.disabled=false;say(CANCEL_LAUNCH);};
  const poll=async()=>{if(!alive)return;try{const r=await api('launch_progress',{id});if(r&&r.state!=='idle')state={...r,got:Date.now()};}catch{}if(alive)setTimeout(poll,350);};poll();
- const tick=setInterval(()=>{if(!alive)return;const age=Date.now()-(state.at||Date.now()),ease=1-Math.exp(-age/5000),p=state.p||0,next=state.next||1;
-  if(state.state==='done')set(1);else if(state.state!=='failed')set(p+(Math.max(p,Math.min(next,.98))-p)*.9*ease);},120);
- return {stop(){alive=false;clearInterval(tick);}};
+ const tick=setInterval(()=>{if(!alive)return;
+  if(!button?.isConnected){const drawn=playButton(id);if(drawn)runningLaunch?.press(drawn);}/* the page was drawn again: its button shows the start */
+  const age=Date.now()-(state.at||Date.now()),ease=1-Math.exp(-age/5000),p=state.p||0,next=state.next||1;
+  offer();if(state.state==='done')set(1);else if(state.state!=='failed')set(p+(Math.max(p,Math.min(next,.98))-p)*.9*ease);},120);
+ return {stop(){alive=false;clearInterval(tick);if(button)delete button.dataset.launchCancel;},
+  /* pressed again: this button cancels; another button of the same game (one drawn since) shows the running start */
+  press(next){if(next!==button){button=next;since=Date.now();next.disabled=true;markLaunching(next,true);set(shown);return;}
+   if(!('launchCancel' in button.dataset))return;cancelled=true;delete button.dataset.launchCancel;button.disabled=true;say(LAUNCHING);api('launch_cancel',{id}).catch(error=>toast(errorMessage(error)));}};
 }
 function launchFailed(button,reason){if(!button)return;button.dataset.launchState='failed';button.title=reason||'';const node=[...button.childNodes].filter(n=>(n.nodeType===3||(n.nodeType===1&&n.tagName!=='svg'))&&n.textContent.trim()).pop();if(node)node.textContent=LAUNCH_FAILED[locale]||LAUNCH_FAILED.zh;}
 function markLaunching(button,on){
@@ -496,8 +512,13 @@ function markLaunching(button,on){
  if(on){button.setAttribute('aria-busy','true');if(node){button.dataset.idleLabel??=node.textContent;node.textContent=LAUNCHING[locale]||LAUNCHING.zh;}return;}
  button.removeAttribute('aria-busy');if(node&&button.dataset.idleLabel!==undefined){node.textContent=button.dataset.idleLabel;delete button.dataset.idleLabel;}
 }
-async function startGame(id,button,force=false,retryChoice=null){
- if(launchInFlight)return;
+/* this window was loaded again while the service still starts a game: the same start goes on here, seen, cancellable, and reported when it ends */
+async function followLaunch(id){
+ for(;;){const now=await api('launch_running');if(now?.id!==id)return {action:''};if(!now.running){if(now.error)throw Error(now.error);return now;}await new Promise(resolve=>setTimeout(resolve,350));}
+}
+async function resumeLaunch(){const now=await api('launch_running').catch(()=>null);if(now?.running&&!launchInFlight)startGame(now.id,null,false,{mode:now.mode},true);}
+async function startGame(id,button,force=false,retryChoice=null,resumed=false){
+ if(launchInFlight){if(runningLaunch?.id===id){if(button)runningLaunch.press(button);}else if(runningLaunch)toast(launchReason('LAUNCH_BUSY',locale));return;}
  let choice=retryChoice;
  if(!choice){
   launchInFlight=true;
@@ -507,22 +528,23 @@ async function startGame(id,button,force=false,retryChoice=null){
  }
  if(!choice)return;
  dispatchEvent(new Event('megulit-game-launch'));/* 传火碑 closes and frees the GPU before a game starts */
- gameStarting=true;launchInFlight=true;if(button)button.disabled=true;markLaunching(button,true);const tracker=trackLaunch(button,id);
+ gameStarting=true;launchInFlight=true;if(button)button.disabled=true;markLaunching(button,true);const tracker=trackLaunch(button,id);runningLaunch={id,press:next=>{tracker.press(next);button=next;}};
  let started=false,failed=false;
  try{
-  if(choice.mode==='learn'){
+  if(choice.mode==='learn'&&!resumed){
    choice=await api('launch_prepare',{id,...choice});
    if(choice.mode==='learn')await openPlayReader({api,invoke});
   }
-  const result=await api('launch',{id,...choice});started=true;
+  const result=resumed?await followLaunch(id):await api('launch',{id,...choice});started=true;
   if(choice.mode==='learn')await waitReader();
   else readerNotice('');
   toast(result.action==='focused'?text.focusDone:result.action==='running'?text.runningDone:text.launchDone);
   /* v1.1.6 (user): launching a game no longer hides the home window; the game is just brought to the front */
   api('focus_game',{id}).catch(()=>{});model=await api('home');if(route==='home')home();
  }catch(error){
-  failed=true;
   const code=typeof error==='string'?error:error?.message;
+  if(code==='LAUNCH_CANCELLED')return;
+  failed=true;
   const [failure,close]=launchCopy(locale),title=started?({zh:'游戏已启动，MeguLit 连接失败',ja:'ゲームは起動済みです。MeguLit の接続に失敗しました',en:'Game started. MeguLit could not connect.'})[locale]:failure,
    reason=launchReason(code,locale)||errorMessage(error);
   launchFailed(button,reason);
@@ -545,7 +567,7 @@ async function startGame(id,button,force=false,retryChoice=null){
    choose.onclick=()=>{dialog.close();japaneseRestore({id,title:model.games.find(game=>game.id===id)?.title,onChanged:async()=>{model=await api('home');renderRoute();}});};
    dialog.querySelector('.dialog-actions').append(choose);
   }
- }finally{launchInFlight=false;tracker.stop();if(button)button.disabled=false;if(failed&&button)setTimeout(()=>markLaunching(button,false),2600);else{if(button)button.style.setProperty('--lp-progress','1');setTimeout(()=>markLaunching(button,false),button?260:0);}gameStarting=false;}
+ }finally{launchInFlight=false;tracker.stop();if(button)button.disabled=false;if(failed&&button)setTimeout(()=>markLaunching(button,false),2600);else{if(button)button.style.setProperty('--lp-progress','1');setTimeout(()=>markLaunching(button,false),button?260:0);}gameStarting=false;runningLaunch=null;}
 }
 
 const seriesUI=createSeriesLibrary({enhance:enhanceSelects,model:()=>model,locale:()=>locale,text:()=>text,esc,icon,api,invoke,card,modal,duration,number,relativeTime,search:()=>search,filter:()=>libraryFilter,
@@ -854,7 +876,7 @@ registerLibraryDetail({
         onReading:(id,open)=>{if(!isCurrent())return;const state=itemState({type:'book',id,reading:open});if(open)pageNav.push(state);else pageNav.replace(state);},
         onSelectBook:id=>{if(isCurrent()&&id!==item.id)openBookPage(id);},seriesOf:id=>comicSeries(libraryBooks,libraryStacks,readShelfLayout().standalone).series.find(group=>group.books.some(book=>book.bookId===id))||null,
       openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})
-   : renderGameDetail(box,item.id,item.tab||'',isCurrent,back,refresh);
+   : renderGameDetail(box,item.id,item.tab||'',isCurrent,back,refresh,error=>{box.textContent=errorMessage(error);});
   pending.then(cleanup=>{if(isCurrent())stop=cleanup;else cleanup?.();}).catch(error=>{
    if(isCurrent()){box.textContent=errorMessage(error);console.warn('library detail',error);}
   });
@@ -1847,8 +1869,8 @@ let stageWatch=null;function watchStage(){const main=document.querySelector('#ma
 let stopDetailPage=()=>{},torchMonument=null,parkedNovel=null;
 /* 2026-11-26 (#1090) renderRoute is called without await from clicks, events and timers (24 places); work before its own try (stage, veil,
    the leaving page's stop, the fade) that threw became an unhandled rejection. Every failure is now a route failure, logged as one */
-function renderGameDetail(main,id,tab,isCurrent,onBack,refresh=renderRoute){
- return renderGamePage({main,id,tab,api,invoke,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent,
+function renderGameDetail(main,id,tab,isCurrent,onBack,refresh=renderRoute,onSlow){
+ return renderGamePage({main,id,tab,onSlow,api,invoke,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent,
      onRedownload:openRemoteStorage,
      onBack,onLaunch:startGame,modal,versions:versionChoices(model,id,locale),onVersion:next=>{if(!isCurrent())return;if(route==='library')gameDetail(next);else{selectedGameId=next;gameTab='';navigate('game');}},onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
      tag:'',mine:false});setLeaderboardView({tab:'forum'});navigate('leaderboard');},onLookup:word=>{pendingLookup=word;navigate('learning','dictionary');},onOriginalChanged:async()=>{model=await api('home');if(isCurrent())refresh();
@@ -1913,7 +1935,7 @@ async function renderRouteNow(){
       else novelCleanup?.();
      }
     }else if(route==='series')seriesUI.renderDetail(main,selectedSeriesId);else if(route==='game'){main.innerHTML=loading();
-     const detailCleanup=await renderGameDetail(main,selectedGameId,(t=>(gameTab='',t))(gameTab),()=>token===pageToken,()=>navigate(gameOrigin));if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token);
+     const detailCleanup=await renderGameDetail(main,selectedGameId,(t=>(gameTab='',t))(gameTab),()=>token===pageToken,()=>navigate(gameOrigin),renderRoute,showFailure);if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token);
      else if(route==='leaderboard')await mountLeaderboard(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,openProfile,openGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},lookup:word=>{pendingLookup=word;navigate('learning',
      'dictionary');},openSettings:section=>{settingsSection=section;settingsProfile='';try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');
      }});else if(route==='daily')await mountDaily(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,lookup:word=>{pendingLookup=word;navigate('learning',
@@ -1979,7 +2001,7 @@ async function start(){
     for(const[key,value]of Object.entries(saved))if(localStorage.getItem(key)===null)localStorage.setItem(key,value);
     manageUI.restorePreferences();
     restoreLibraryFilters();
-    const recovered={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))recovered[key]=localStorage.getItem(key);}
+    const recovered={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i),value=localStorage.getItem(key);if(sendable(key,value))recovered[key]=value;}
     /* the home page only passes the keys on: it writes the old names too (and says so) only when the reader has already switched to the new ones */
     if(saved[MARK]==='1')await api('preserve_ui',{values:withOldNames(recovered),megulitKeys:2});else await api('preserve_ui',{values:recovered});
     model=await api('home');setAppearance();document.documentElement.classList.add('app-boot-pre');shell();
@@ -2007,7 +2029,7 @@ async function start(){
       const seek=(n=0)=>{const sec=document.querySelector('.ab-support');if(sec)sec.scrollIntoView({block:'start',behavior:'smooth'});else if(n<20)setTimeout(()=>seek(n+1),100);};seek();});
      window.addEventListener('pagehide',()=>clearInterval(quotaTimer),{once:true});
     }
-    await renderRoute();bootEntrance();
+    await renderRoute();bootEntrance();void resumeLaunch();
     const callback=window.__TAURI_INTERNALS__?.transformCallback(response=>{playHomeMotion(response.payload);if(response.payload==='hidden'&&pendingHomeGame){const id=pendingHomeGame;
      pendingHomeGame='';api('focus_game',{id}).catch(error=>toast(errorMessage(error)));}});if(callback)await invoke('plugin:event|listen',{event:'overlay-home',
      target:{kind:'Any'},handler:callback});const healthCallback=window.__TAURI_INTERNALS__?.transformCallback(response=>{const state=response.payload;if(state.ready)readerNotice('');

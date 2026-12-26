@@ -16,11 +16,13 @@
 // Off unless this process's control file (core/engine-draw.cjs) says `#cfg ... majiroMessage=1` (profile draw.majiroMessage),
 // and only for the one call MajiroMessageSig.h recognises. The host receives every piece as before.
 #pragma once
+#include "ControlWait.h"
 #ifndef _WIN64
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
 #include "MajiroMessageSig.h"
+#include "MeguLitGdiHideFlags.h"
 bool isPauseKeyPressed();
 #include "MajiroRows.h"
 namespace MajiroMessage
@@ -55,6 +57,7 @@ namespace MajiroMessage
     AcquireSRWLockExclusive(&MessageLock);
     memcpy(Current, copy, sizeof(Current));
     ReleaseSRWLockExclusive(&MessageLock);
+    MajiroBody::Message(copy);
   }
   // a piece of the message proc took: whole characters only (a CP932 trail byte is never a match start)
   static bool PartOfMessage(const char *piece)
@@ -86,6 +89,8 @@ namespace MajiroMessage
   // Called by the string draw's text_fun after the piece went to the host: arg3 is the CP932 piece.
   static void Piece(hook_context *context)
   {
+    if (InterlockedCompareExchange(&Ready, 0, 0) && host_connected && MajiroBody::Take(context->stack, (std::uint32_t)(context->retaddr - Image) == Message.ret))
+      return;
     if (!InterlockedCompareExchange(&Ready, 0, 0) || !InterlockedCompareExchange(&On, 0, 0))
       return;
     if (!HideRequested())
@@ -106,6 +111,9 @@ namespace MajiroMessage
       Msg::Log("MeguLit_GDIHIDE hit fn=majiromessage size=0 n=1");
     }
   }
+  // the later builds: their string draw becomes the stream of the old one (Majiro.cpp), only once the layer is asked for
+  static bool (*LaterDraw)() = nullptr;
+  static volatile LONG LaterHooked = 0;
   // The first complete line of the control file: `#cfg ... majiroMessage=1`, UTF-16LE with an optional BOM.
   static void ReadControl()
   {
@@ -150,16 +158,25 @@ namespace MajiroMessage
       }
     }
     MajiroRows::Configure(rows);
+    EngineBody::Ready("majiro", MajiroBody::Root && MajiroRows::site.events);
+    bool body = MajiroBody::Root && EngineBody::Control();
     // the quiet hook at proc's entry goes in the first time the switch is on: with the switch off nothing beyond upstream is hooked
-    if (on && !InterlockedCompareExchange(&ProcHooked, 1, 0))
+    if ((on || body) && !InterlockedCompareExchange(&ProcHooked, 1, 0))
     {
       HookParam hp;
       hp.address = Image + Message.proc;
       hp.type = USING_STRING | NO_CONTEXT;
       hp.text_fun = Remember;
       if (!NewHook(hp, "MajiroProc"))
-        on = false, InterlockedExchange(&ProcHooked, 0);
+        on = false, body = false, InterlockedExchange(&ProcHooked, 0);
     }
+    if (body && LaterDraw && !InterlockedCompareExchange(&LaterHooked, 1, 0) && !LaterDraw()) InterlockedExchange(&LaterHooked, 0), body = false;
+    body = body && MajiroRows::WatchEvents(); // without the script's own word on a cleared page a hidden one would stay up
+    if (body && MajiroLayers::Watch()) { MajiroLayers::OnCopy = MajiroBody::OnCopy; MajiroLayers::OnChange = MajiroBody::OnChange; }
+    if (body) MeguLitGdiHide::EngineHides = true; // for good: the string draw keeps its glyphs, one the GDI hide left out would be missing from then on
+    if (InterlockedExchange(&MajiroBody::Hide, body ? 1 : 0) != (body ? 1 : 0))
+      Msg::Log("ToMe_DRAWRUN engine=majiro body %s", body ? "on" : "stopped");
+    MajiroBody::Return();
     if (InterlockedExchange(&On, on ? 1 : 0) != (on ? 1 : 0))
       Msg::Log("ToMe_MAJIRO_MESSAGE %s", on ? "on" : "off");
   }
@@ -168,14 +185,38 @@ namespace MajiroMessage
     for (;;)
     {
       ReadControl();
-      Sleep(1000);
+      ControlWait::Pause(!ProcHooked || !MajiroBody::Root ? 1000 : MajiroBody::Soon() ? 30 : 100);
     }
   }
-  // draw: the old string draw the engine's hook sits on
-  static void Arm(uintptr_t draw)
+  static std::uintptr_t Widths(std::uint32_t lo, std::uint32_t hi, std::uint32_t size) {
+    const std::uint32_t at = MajiroMessageSig::Measure((const unsigned char *)Image, size, (std::uint32_t)Image, lo, hi);
+    Msg::Log("ToMe_MAJIRO_MESSAGE widths %s at=%x", at ? "found" : "not found", at); return at ? Image + at : 0;
+  }
+  static void Layers(std::uint32_t lo, std::uint32_t hi, size_t size)
   {
-    if (!draw || InterlockedCompareExchange(&Ready, 0, 0))
+    MajiroLayers::Known = MajiroLayers::Find((const unsigned char *)Image, Image, lo, hi, size);
+    Msg::Log("ToMe_MAJIRO_MESSAGE sprites %s list=%x redraw=%x copy=%x", MajiroLayers::Known.list ? "found" : "not found", (unsigned)(MajiroLayers::Known.list ? MajiroLayers::Known.list - Image : 0), (unsigned)(MajiroLayers::Known.list ? MajiroLayers::Known.invalidate - Image : 0), (unsigned)(MajiroLayers::Known.clip ? MajiroLayers::Known.clip - Image : 0));
+  }
+  // draw: the old string draw the engine's hook sits on; of a later build (`hook` given) the function under it, `hook` puts the hook on its caller
+  static void Arm(uintptr_t draw, bool (*hook)() = nullptr)
+  {
+    if (!draw)
       return;
+    /* Engine detection runs again when a new bridge connects to this process (enginecontrol.cpp MeguLitRehijack): the old connection
+       took its hooks out with it. The watcher took them for present, so no message came any more, and the last one's characters went
+       on being blanked in later ones. It puts them in again */
+    if (InterlockedCompareExchange(&Ready, 0, 0))
+    {
+      AcquireSRWLockExclusive(&MessageLock);
+      Current[0] = 0;
+      ReleaseSRWLockExclusive(&MessageLock);
+      MajiroBody::Renew();
+      MajiroRows::Renew();
+      EngineBody::Renew();
+      InterlockedExchange(&ProcHooked, 0);
+      InterlockedExchange(&LaterHooked, 0);
+      return;
+    }
     Image = processStartAddress;
     auto dos = (const IMAGE_DOS_HEADER *)Image;
     auto nt = (const IMAGE_NT_HEADERS32 *)(Image + dos->e_lfanew);
@@ -187,12 +228,36 @@ namespace MajiroMessage
         lo = section[i].VirtualAddress;
         hi = lo + section[i].Misc.VirtualSize;
       }
+    if (hook)
+    {
+      MajiroMessageSig::Later later{};
+      const bool found = hi && MajiroMessageSig::BuildLater((const unsigned char *)Image, nt->OptionalHeader.SizeOfImage, (std::uint32_t)Image, lo, hi, (std::uint32_t)(draw - Image), &later);
+      Msg::Log("ToMe_MAJIRO_MESSAGE later proc %s proc=%x draw=%x ret=%x slot=%x events=%x", found ? "found" : "not found", later.proc, later.draw, later.ret, later.slot, later.events);
+      if (!found)
+        return;
+      Message.proc = later.proc; Message.ret = later.ret; Message.slot = later.slot;
+      MajiroRows::site.events = Image + later.events;
+      MajiroBody::Draw = Image + later.draw;
+      MajiroBody::ByRow = true;
+      MajiroBody::Measure = Widths(lo, hi, nt->OptionalHeader.SizeOfImage);
+      MajiroBody::Root = MajiroBody::FindRoot((const unsigned char *)Image, Image, lo, hi, nt->OptionalHeader.SizeOfImage);
+      Layers(lo, hi, nt->OptionalHeader.SizeOfImage);
+      LaterDraw = hook;
+      InterlockedExchange(&Ready, 1);
+      if (HANDLE watch = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr))
+        CloseHandle(watch);
+      return;
+    }
     bool ok = hi && MajiroMessageSig::Build((const unsigned char *)Image, nt->OptionalHeader.SizeOfImage, (std::uint32_t)Image, lo, hi, (std::uint32_t)(draw - Image), &Message);
     Msg::Log("ToMe_MAJIRO_MESSAGE proc %s table=%x proc=%x text=%x draw=%x site=%x slot=%x", ok ? "found" : "not found", Message.table, Message.proc, Message.text, (unsigned)(draw - Image), Message.site, Message.slot);
     if (!ok)
       return;
     InterlockedExchange(&Ready, 1);
+    MajiroBody::Draw = draw;
+    MajiroBody::Measure = Widths(lo, hi, nt->OptionalHeader.SizeOfImage);
     MajiroRows::site = MajiroRows::Find((const unsigned char *)Image, nt->OptionalHeader.SizeOfImage, Image, lo, hi);
+    MajiroBody::Root = MajiroBody::FindRoot((const unsigned char *)Image, Image, lo, hi, nt->OptionalHeader.SizeOfImage);
+    Layers(lo, hi, nt->OptionalHeader.SizeOfImage);
     if (MajiroRows::site.events) MajiroRows::releaseSite = MajiroRows::FindRelease((const unsigned char *)Image, Image, lo, hi);
     if (HANDLE watch = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr))
       CloseHandle(watch);
@@ -201,6 +266,6 @@ namespace MajiroMessage
 #else
 namespace MajiroMessage
 {
-  static void Arm(uintptr_t) {}
+  static void Arm(uintptr_t, bool (*)() = nullptr) {}
 }
 #endif

@@ -50,6 +50,9 @@
   "vndb": "v3770"
  },
  "seedFormat": 1,
+ "ext": {
+  "engineLayout": true
+ },
  "status": "skeleton",
  "slug": "aiyoku-no-eustia",
  "builds": [
@@ -67,5 +70,5 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 2
+ "rev": 3
 }

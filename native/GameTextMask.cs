@@ -105,7 +105,7 @@ public sealed class GameTextMask : IDisposable {
         int radius=Math.Max(5,(int)Math.Round(Radius*width/1280)),padding=Math.Max(1,(int)Math.Round(Padding*width/1280));
         bool blendBackground=Blend;var template=Cached;bool fastMask=Fast;
         Busy=true;Started=DateTime.UtcNow;Next=DateTime.UtcNow.AddMilliseconds((DateTime.UtcNow-SourceChanged).TotalSeconds<2?160:900);
-        new System.Threading.Thread(delegate(){
+        LoopWorker.Start(delegate(){
             Frame result=new Frame{Generation=generation,Width=width,Height=height,Region=region};
             try{
                 using(Bitmap capture=Capture(target,width,height,region)){
@@ -124,7 +124,7 @@ public sealed class GameTextMask : IDisposable {
                 }
             }catch(OperationCanceledException){result.Skipped=true;}catch(Exception error){result.Message=error is InvalidOperationException?error.Message:"局部遮字无法读取此游戏画面；原文未被隐藏，可关闭或调整扫描范围";}
             lock(Frames){if(Disposed)result.Dispose();else Frames.Enqueue(result);}
-        }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
+        });
         return changed;
     }
     public static Rectangle ScanRegion(int width,int height,double x,double y,double w,double h){
@@ -167,7 +167,7 @@ public sealed class GameTextMask : IDisposable {
         if(width<1||height<1||width>7680||height>4320)throw new InvalidOperationException("游戏画面尺寸暂不支持局部遮字");
         using(var client=new Bitmap(width,height,PixelFormat.Format24bppRgb)){
             {
-                bool ok=verify?EvidenceCapture.Read(hwnd,client):CaptureSchedule.For(hwnd).Run(use,()=>GameCapture.ScheduledBlt(hwnd,client),group:group);
+                bool ok=verify?EvidenceCapture.Read(hwnd,client):CaptureSchedule.For(hwnd).Run(use,()=>use==CaptureSchedule.Use.Layout?GameCapture.LayoutFrame(hwnd,client):GameCapture.ScheduledBlt(hwnd,client),group:group);
                 if(!ok&&verify)return null;
                 if(!ok)throw new OperationCanceledException();
             }
@@ -463,12 +463,11 @@ public sealed class GameTextMask : IDisposable {
     bool DetectWanted(){return LayoutOn||CoverOn&&(CoverLocate||CoverInPlace);}
     bool EraseWanted(){return CoverOn&&CoverInPlace;}
     void CoverWarm(int width,int height){
-        CoverWarming=new System.Threading.Thread(delegate(){TextDetect.Warm(width,height,DetectWanted);}){IsBackground=true,Priority=System.Threading.ThreadPriority.Lowest};
-        CoverWarming.Start();
+        CoverWarming=LoopWorker.Start(delegate(){TextDetect.Warm(width,height,DetectWanted);},priority:System.Threading.ThreadPriority.Lowest);
     }
     // The text erase model (AOT) loaded and run once at each of its fixed sizes when 像游戏原框 in place is turned on, off the bridge's
     // thread, on a hardware GPU only (TextErase.Available); released when it is turned off.
-    void EraseWarm(){new System.Threading.Thread(delegate(){TextErase.Warm(EraseWanted);}){IsBackground=true,Priority=System.Threading.ThreadPriority.Lowest}.Start();}
+    void EraseWarm(){LoopWorker.Start(delegate(){TextErase.Warm(EraseWanted);},priority:System.Threading.ThreadPriority.Lowest);}
     void CoverReset(){lock(CoverPlates){CoverPlates.Clear();CoverSamples.Clear();CoverKey=null;CoverShown=null;CoverOpaqueKnown=false;}}
     // A stillness check compares consecutive captures of the same line.
     // Ordinary plates keep their one frame per page.
@@ -493,7 +492,7 @@ public sealed class GameTextMask : IDisposable {
         }
         /* locating, the reader waits on a page for the answer to its line (source): every read answers, found or not */
         object answer=new{type="coverPlate",source=source};
-        new System.Threading.Thread(delegate(){
+        LoopWorker.Start(delegate(){
             try{object output=null;using(Bitmap capture=Capture(target,width,height,region,false,CaptureSchedule.Use.Cover,frames))lock(CoverPlates){
                     if(CoverStale){CoverStale=false;CoverShown=null;}
                     if(locate){var found=CoverFind(capture,chars,source);if(epoch==CoverEpoch)CoverOut.Enqueue(found??answer);
@@ -511,7 +510,7 @@ public sealed class GameTextMask : IDisposable {
             catch(Exception error){if(epoch==CoverEpoch){CoverOut.Enqueue(new{type="coverPlate",x=box.X,y=box.Y,width=box.Width,height=box.Height,plate=false,stale=false,message=error is InvalidOperationException?error.Message:"游戏画面读取失败",source=source});
                 if(inplace)CoverOut.Enqueue(new{type="coverPlate",source=source,inplace=(object)null,reason="read failed"});}}
             finally{CoverBusy=false;}
-        }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
+        });
     }
     // 像游戏原框 in place (2026-12-18, owner: only the rows the game drew this line on, erased and filled from the picture of this
     // moment, MeguLit's line drawn on them; TextErase). On each line's read: the lines on the box (the text detection model, else
@@ -551,10 +550,10 @@ public sealed class GameTextMask : IDisposable {
         var seen=new List<Rectangle>();foreach(var r in patch.Ink)seen.Add(new Rectangle(r.X+origin.X,r.Y+origin.Y,r.Width,r.Height));coverSeen=seen;
         string plan=TextErase.Plan(patch,patch.Textured&&TextErase.Available);
         var client=CoverClient;var answer=InPlaceAnswer(patch,origin,client,source,plan,1,detectMs);
-        if(plan=="aot")new System.Threading.Thread(delegate(){
+        if(plan=="aot")LoopWorker.Start(delegate(){
             if(epoch!=CoverEpoch||source!=Source)return;
             if(TextErase.Refine(patch,px,w,h)&&epoch==CoverEpoch&&source==Source)CoverOut.Enqueue(InPlaceAnswer(patch,origin,client,source,plan,2,detectMs));
-        }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
+        });
         return answer;
     }
     static object InPlaceAnswer(TextErase.Patch patch,Point origin,Size client,string source,string plan,int stage,double detectMs){
@@ -675,51 +674,186 @@ public sealed class GameTextMask : IDisposable {
     // text for a line of that many characters (TextDetect.Locate: the rows that are new against the picture of the line before,
     // so a page's earlier lines are not taken for this one), and for each of its rows the ink and the fill-colour profile along
     // it (LayoutInk). The host gets {type:"layoutRows",source,cw,ch,vertical,page,rows:[{box,ink,from,cols}],reader,ms}; rows is
-    // null with a reason when there is nothing to read ("no text", "moving": the picture did not stand still, "read failed").
+    // null with a reason when there is nothing to read ("no text", "moving": the picture did not stand still, "no picture": the window gave no frame, "read failed" with the message).
     // Read only when the host asks, never on a timer; the game's own text is on screen then (the hide has given way), and
     // MeguLit draws nothing over it. No pixels leave the bridge.
-    volatile bool LayoutBusy;bool LayoutOn,LayoutPending;string LayoutSource="";int LayoutTries,LayoutEpoch;DateTime LayoutDue;
+    volatile bool LayoutBusy,LayoutOn;bool LayoutPending;string LayoutSource="";int LayoutTries,LayoutEpoch;DateTime LayoutDue;
     byte[] LayoutPrev;Size LayoutPrevSize;List<Rectangle> LayoutPrevLines,LayoutShown;
     readonly TextErase.Settle LayoutStill=new TextErase.Settle();
+    /* what was found on this line's last picture and how it looked there: a next picture that is the same is not searched again
+       (without a graphics card one search takes seconds, longer than the line may stay) */
+    class LayoutLook{public int Epoch;public Size Size;public TextDetect.Found Found;public List<Rectangle> Lines;public string Reader;public Rectangle Area;public byte[] Signature;public double[] Colour;public LayoutInk.Tone Tone;}
+    LayoutLook LayoutLast;
+    /* Before the first search of a line: the pictures are only compared, on the area the line before was found in (the whole picture
+       until one was), till the new text is there and stands. A search on a processor alone takes one to three seconds (a cloud run,
+       2026-12-24: 40 lines, one reading), so one search has to do for a line. Beginning: the area still shows the line before. */
+    const int LayoutWaits=15,LayoutBlindWaits=15;const double LayoutBlindShare=.03;
+    /* the text that stands is much shorter than the line: the game pauses while it types (after a 。), the rest is waited for this long */
+    const int LayoutRestWaits=12;const double LayoutWhole=.7;
+    /* a line the hide took away: that nothing new appears is the answer looked for, not a line still to come */
+    const int LayoutHiddenWaits=3;volatile bool LayoutHidden;
+    byte[] LayoutWaitLast;LayoutInk.Tone LayoutWaitTone;int LayoutWaitFor=-1,LayoutWaitReads,LayoutRest,LayoutSame;bool LayoutStood;
+    bool LayoutWaiting(byte[] px,int w,int h,int epoch){
+        if(LayoutWaitFor!=epoch){LayoutWaitFor=epoch;LayoutWaitReads=LayoutRest=LayoutSame=0;LayoutWaitLast=null;LayoutWaitTone=null;LayoutStood=false;}
+        else if(LayoutStood){LayoutStood=false;LayoutWaitReads=LayoutSame=0;LayoutWaitLast=null;}
+        var size=new Size(w,h);var look=LayoutLast;bool known=look!=null&&look.Size==size;var area=known?look.Area:new Rectangle(0,0,w,h);
+        var now=TextErase.Signature(px,w,h,area);var last=LayoutWaitLast;LayoutWaitLast=now;double share=known?TextErase.Settle.StillShare:LayoutBlindShare;
+        bool still=last!=null&&last.Length==now.Length&&TextErase.Changed(last,now)<=share;
+        if(still&&known&&LayoutPrev!=null&&LayoutPrevSize==size&&TextErase.Changed(TextErase.Signature(LayoutPrev,w,h,area),now)<=share)still=false;
+        /* the picture behind the text moves (a box one can see through): the text itself, in the colour of the line before, stands */
+        if(known&&look.Colour!=null){var tone=LayoutInk.Of(px,w,h,area,look.Colour);var before=LayoutWaitTone;LayoutWaitTone=tone;
+            if(!still&&before!=null&&LayoutInk.Stands(before,tone,look.Found.Size)&&(look.Epoch==epoch||!LayoutInk.Stands(look.Tone,tone,look.Found.Size)))still=true;}
+        /* on the whole picture a 、 is too small a change to see: one more picture has to agree */
+        LayoutSame=still?LayoutSame+1:0;
+        if(LayoutSame>=(known?1:2)){LayoutStood=true;return false;}
+        return ++LayoutWaitReads<(LayoutHidden?LayoutHiddenWaits:known?LayoutWaits:LayoutBlindWaits);
+    }
     public void Calibrate(bool on){
         if(on==LayoutOn)return;LayoutOn=on;LayoutEpoch++;LayoutPrev=null;LayoutPrevLines=null;LayoutShown=null;LayoutStill.Reset();
         LayoutPending=false;LayoutSource="";
+        if(!on&&!LayoutBusy)LayoutEnd();
         if(on)CoverWarm(LastWidth,LastHeight);else if(!(CoverOn&&(CoverLocate||CoverInPlace)))TextDetect.Release(DetectWanted);
     }
-    public void CalibrateLine(string text){if(!LayoutOn||String.IsNullOrWhiteSpace(text))return;LayoutSource=text;LayoutEpoch++;LayoutStill.Reset();LayoutPending=true;LayoutTries=0;LayoutDue=DateTime.UtcNow.AddMilliseconds(250);}
+    /* the capture session of the calibration goes with it; not on the bridge's loop: the helper may take a moment to end */
+    static void LayoutEnd(){System.Threading.ThreadPool.QueueUserWorkItem(delegate{GameCapture.EndLayout();});}
+    public void CalibrateLine(string text,bool hidden=false){if(!LayoutOn||String.IsNullOrWhiteSpace(text))return;LayoutHidden=hidden;LayoutSource=text;LayoutEpoch++;LayoutStill.Reset();LayoutPending=true;LayoutTries=0;LayoutDue=DateTime.UtcNow.AddMilliseconds(250);}
+    /* the frames of one line's reading: Settle compares pictures of the same page, which gives every other reader one frame */
+    CaptureSchedule.FrameGroup LayoutFrames;int LayoutFramesFor;
+    CaptureSchedule.FrameGroup LayoutGroup(IntPtr target,int epoch){
+        int page=CaptureSchedule.For(target).Epoch;
+        if(LayoutFrames==null||LayoutFrames.Epoch!=page||LayoutFramesFor!=epoch){LayoutFrames=new CaptureSchedule.FrameGroup(page,TextErase.Settle.MaxReads+2+LayoutWaits+LayoutRestWaits);LayoutFramesFor=epoch;}
+        return LayoutFrames;
+    }
     void LayoutRead(IntPtr target,int width,int height){
         LayoutPending=false;if(width<64||height<64)return;
-        string source=LayoutSource;int epoch=LayoutEpoch,chars=0;foreach(char c in source)if(!Char.IsWhiteSpace(c))chars++;LayoutBusy=true;
-        new System.Threading.Thread(delegate(){
-            try{object answer=null;
-                using(Bitmap capture=Capture(target,width,height,new Rectangle(0,0,width,height),false,CaptureSchedule.Use.Cover))answer=LayoutRows(capture,source,chars,epoch);
-                if(answer!=null&&epoch==LayoutEpoch)CoverOut.Enqueue(answer);}
+        string source=LayoutSource;int epoch=LayoutEpoch,chars=0;var frames=LayoutGroup(target,epoch);foreach(char c in source)if(!Char.IsWhiteSpace(c))chars++;LayoutBusy=true;
+        LoopWorker.Start(delegate(){
+            try{object answer=null;bool taken=false;
+                using(Bitmap capture=Capture(target,width,height,new Rectangle(0,0,width,height),false,CaptureSchedule.Use.Layout,frames)){LayoutTries=0;taken=epoch==LayoutEpoch;answer=LayoutRows(capture,source,chars,epoch);}
+                /* the next line may have come while this picture was searched: what it says about its own line holds */
+                if(answer!=null&&LayoutOn&&taken)CoverOut.Enqueue(answer);}
             /* no frame now (another capture holds the turn): a few more tries for this line, then it is given up as unread */
-            catch(OperationCanceledException){if(epoch==LayoutEpoch&&source==LayoutSource){if(++LayoutTries<6){LayoutPending=true;LayoutDue=DateTime.UtcNow.AddMilliseconds(160);}else CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="read failed"});}}
-            catch(Exception error){if(epoch==LayoutEpoch)CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="read failed",message=error is InvalidOperationException?error.Message:""});}
-            finally{LayoutBusy=false;}
-        }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
+            catch(OperationCanceledException){if(epoch==LayoutEpoch&&source==LayoutSource){if(++LayoutTries<6){LayoutPending=true;LayoutDue=DateTime.UtcNow.AddMilliseconds(160);}else CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="no picture"});}}
+            catch(Exception error){if(epoch==LayoutEpoch)CoverOut.Enqueue(new{type="layoutRows",source=source,rows=(object)null,reason="read failed",message=error is InvalidOperationException?error.Message:error.GetType().Name});}
+            finally{LayoutBusy=false;if(!LayoutOn)LayoutEnd();}
+        });
     }
+    // a window BitBlt gives no picture of (a flip-model D3D game): GameCapture.LayoutFrame; a few pictures per line, only while calibrating
     object LayoutRows(Bitmap capture,string source,int chars,int epoch){
         int w=capture.Width,h=capture.Height;byte[] px=Bytes(capture);var size=capture.Size;
-        string reader="model";var clock=System.Diagnostics.Stopwatch.StartNew();var lines=Locator!=null?Locator(capture):null;
-        if(lines==null){reader="ocr";lines=TextLines(capture);}
+        string reader="model";var clock=System.Diagnostics.Stopwatch.StartNew();
+        var look=LayoutLast;bool again=look!=null&&look.Epoch==epoch&&look.Size==size&&(TextErase.Changed(look.Signature,TextErase.Signature(px,w,h,look.Area))<=TextErase.Settle.StillShare||
+            /* the picture behind the text moves (a box one can see through): the text itself stands */look.Colour!=null&&LayoutInk.Stands(look.Tone,LayoutInk.Of(px,w,h,look.Area,look.Colour),look.Found.Size));
+        if(!again&&LayoutWaiting(px,w,h,epoch)){
+            if(epoch==LayoutEpoch&&source==LayoutSource){LayoutDue=DateTime.UtcNow.AddMilliseconds(TextErase.Settle.StepMs);LayoutPending=true;}
+            return null;
+        }
+        bool stood=LayoutStood&&LayoutWaitFor==epoch;
+        List<Rectangle> lines;if(again){lines=look.Lines;reader=look.Reader;}else{lines=Locator!=null?Locator(capture):null;if(lines==null){reader="ocr";lines=TextLines(capture);}}
         bool same=LayoutPrev!=null&&LayoutPrevSize==size;
-        var found=TextDetect.Locate(capture,lines,chars,same?TextDetect.Kept(px,LayoutPrev,w,h,lines,LayoutPrevLines):null,same?LayoutShown:null);
+        var found=again?look.Found:TextDetect.Locate(capture,lines,chars,same?TextDetect.Kept(px,LayoutPrev,w,h,lines,LayoutPrevLines):null,same?LayoutShown:null);
         if(found==null){LayoutPrev=px;LayoutPrevSize=size;LayoutPrevLines=lines;LayoutShown=null;return new{type="layoutRows",source=source,cw=w,ch=h,rows=(object)null,reason="no text",reader=reader};}
         var rows=found.Fresh.Count>0?found.Fresh:found.Lines;
         /* the line is read once it stands still (typed out or faded in by the game: TextErase.Settle, on the rows' own area) */
         var area=Rectangle.Intersect(new Rectangle(0,0,w,h),Rectangle.Inflate(TextUnion(rows),found.Size,found.Size));
-        if(!LayoutStill.Still(px,w,h,area,epoch+"\n"+source)){
+        if(!again){
+            /* wide enough for the next characters of a line still being typed: to the right, or the start of the row below */
+            var wide=Rectangle.Intersect(new Rectangle(0,0,w,h),Rectangle.Inflate(area,found.Size,found.Size));
+            LayoutLast=new LayoutLook{Epoch=epoch,Size=size,Found=found,Lines=lines,Reader=reader,Area=wide,Signature=TextErase.Signature(px,w,h,wide)};
+            var longest=rows[0];foreach(var r in rows)if((long)r.Width*r.Height>(long)longest.Width*longest.Height)longest=r;
+            var tone=LayoutInk.Read(px,w,h,longest,found.Vertical);if(tone!=null){LayoutLast.Colour=tone.Colour;LayoutLast.Tone=LayoutInk.Of(px,w,h,wide,tone.Colour);}
+        }
+        if(!again&&!stood&&!LayoutStill.Still(px,w,h,area,epoch+"\n"+source)){
             if(epoch==LayoutEpoch&&source==LayoutSource){LayoutDue=DateTime.UtcNow.AddMilliseconds(TextErase.Settle.StepMs);LayoutPending=true;}
             return null;
         }
-        bool moving=LayoutStill.Reads>=TextErase.Settle.MaxReads;
+        double room=0;foreach(var r in rows)room+=(double)(found.Vertical?r.Height:r.Width)/Math.Max(1,found.Size);
+        if(room<chars*LayoutWhole&&LayoutRest<LayoutRestWaits){LayoutRest++;
+            if(epoch==LayoutEpoch&&source==LayoutSource){LayoutDue=DateTime.UtcNow.AddMilliseconds(TextErase.Settle.StepMs);LayoutPending=true;}
+            return null;}
+        bool moving=!again&&!stood&&LayoutStill.Reads>=TextErase.Settle.MaxReads;
         LayoutPrev=px;LayoutPrevSize=size;LayoutPrevLines=lines;LayoutShown=rows;
         if(moving)return new{type="layoutRows",source=source,cw=w,ch=h,rows=(object)null,reason="moving",reader=reader};
-        var read=new List<LayoutInk.Row>();foreach(var r in rows){var row=LayoutInk.Read(px,w,h,r,found.Vertical);if(row!=null)read.Add(row);}
+        /* and the rows right above and below them that look like more of the line: the detector may cut the start off a row, and the block
+           is the rows that start together. The host leaves out what the text does not need */
+        var near=new List<Rectangle>(rows);if(!found.Vertical){var u=TextUnion(rows);foreach(var r in lines){if(near.Contains(r)||found.Lines.Contains(r)||r.Height<found.Size*.6||r.Height>found.Size*1.6||r.Width<r.Height*1.5)continue;
+            if(r.Top-u.Bottom>found.Size*1.6||u.Top-r.Bottom>found.Size*1.6||Math.Min(r.Right,u.Right)-Math.Max(r.Left,u.Left)<-found.Size)continue;
+            if(near.Exists(o=>Math.Min(o.Bottom,r.Bottom)-Math.Max(o.Top,r.Top)>Math.Min(o.Height,r.Height)/2))continue;near.Add(r);}}
+        var read=new List<LayoutInk.Row>();foreach(var r in near){var row=LayoutInk.Read(px,w,h,r,found.Vertical);if(row!=null)read.Add(row);}LayoutInk.Cores(px,w,h,read,found.Vertical);
         if(read.Count==0)return new{type="layoutRows",source=source,cw=w,ch=h,rows=(object)null,reason="no text",reader=reader};
         return new{type="layoutRows",source=source,cw=w,ch=h,vertical=found.Vertical,page=found.Page||found.Continues,rows=LayoutInk.Message(read),reader=reader,device=TextDetect.Device,ms=Math.Round(clock.Elapsed.TotalMilliseconds)};
+    }
+    // draw.lookFromPicture (core/glyph-look.cjs): a picture of the window with a line of the game on it, and one without. No pixels leave the bridge.
+    //   keep    whatever stands on the window now is kept: a line the game drew itself, before anything of it was hidden;
+    //   with    the game's text was let through just now: answered once it is there and has stood still, its picture kept, and the line then
+    //           watched: "left" is said when it goes off the picture (the player went on, a menu) - the next line has to be hidden from its beginning;
+    //   hold    the line has gone, its picture stays;
+    //   start   the next line, still hidden: the picture without text beside the kept one, inside the kept line's cells;
+    //   ground  how bright it is under a line that stands there hidden.
+    byte[] LookLine;Size LookSize;bool LookFound,LookScreen;volatile int LookEpoch;
+    // Every turn of the page has its own frames (CaptureSchedule), and this goes on over it: the line is watched until it leaves. Never a print of the
+    // window: a DirectX game shows an extra black frame for each (2026-12-25, S60: one before and one after its first line).
+    byte[] LookPicture(IntPtr target,int width,int height,Rectangle region,bool flat){
+        bool screen=false;var turns=CaptureSchedule.For(target);using(var client=new Bitmap(width,height,PixelFormat.Format24bppRgb)){
+            if(!turns.Run(CaptureSchedule.Use.Layout,()=>GameCapture.LookFrame(target,client,flat,out screen),group:new CaptureSchedule.FrameGroup(turns.Epoch,1)))return null;
+            if(screen)LookScreen=true;
+            using(var part=client.Clone(region,PixelFormat.Format32bppArgb))return Bytes(part);
+        }
+    }
+    public void Look(string id,string phase,List<Rectangle> cells,List<Rectangle> earlier,int told,IntPtr target){
+        int epoch=++LookEpoch,width=LastWidth,height=LastHeight;
+        if(phase=="end"){LookLine=null;if(!LayoutOn&&!LayoutBusy)LayoutEnd();return;}
+        if(phase=="hold")return;if(phase=="keep"||phase=="with")LookScreen=false;
+        if(target==IntPtr.Zero||width<64||height<64||LayoutOn){Emit(new{type="glyphLook",id=id,phase=phase,ok=false,reason=LayoutOn?"calibrating":"no window"});return;}
+        new System.Threading.Thread(delegate(){
+            string reason="no picture";object found=null;int[] read=null;bool ok=false;var size=new Size(width,height);var clock=System.Diagnostics.Stopwatch.StartNew();
+            // flat: one colour from side to side can be all there is without the text (2026-12-25, S51: an opening on black)
+            var whole=new Rectangle(0,0,width,height);Func<bool,byte[]> take=flat=>LookPicture(target,width,height,whole,flat);
+            try{
+                if(phase=="keep"){var px=take(false);if(px!=null&&epoch==LookEpoch){LookLine=px;LookSize=size;LookFound=true;ok=true;}}
+                else if(phase=="ground"){var px=take(true);if(px!=null){found=new{ground=GlyphLook.Ground(px,width,height,cells)};ok=true;}}
+                else if(phase=="start"){
+                    // off the screen: the reader's readings stand round the rows and its translation can lie on the second one
+                    int all=cells.Count;if(LookScreen)cells=GlyphLook.FirstRow(cells);
+                    var line=LookLine;if(line==null||LookSize!=size)reason="no line kept";
+                    else while(!ok&&epoch==LookEpoch&&clock.ElapsedMilliseconds<(reason=="no picture"?500:300)){ // the first picture of a window can take its time
+                        var px=take(true);if(px==null){System.Threading.Thread.Sleep(20);continue;}
+                        if(read==null&&earlier.Count>0&&GlyphLook.Same(px,line,width,height,earlier,LookScreen)){var old=GlyphLook.Read(px,line,width,height,earlier,-1,LookScreen);if(old!=null)read=old.Fill;}
+                        if(!GlyphLook.Same(px,line,width,height,cells,LookScreen)){reason="another scene";if(LookFound)break;System.Threading.Thread.Sleep(30);continue;} // a picture from before the first line: nobody said a line was on it
+                        var look=GlyphLook.Read(px,line,width,height,cells,told,LookScreen);if(look==null){reason="no text";System.Threading.Thread.Sleep(30);continue;}
+                        ok=true;found=new{fill=look.Fill,top=look.Top,bottom=look.Bottom,edge=look.Edge,around=look.Around,below=look.Below,stemX=look.StemX,stemY=look.StemY,em=look.Em,ground=look.Ground,inks=GlyphLook.Fill(look.Inks,all),changed=look.Changed,filled=look.Filled};
+                    }
+                }
+                else if(phase=="with"&&cells.Count>0){
+                    var part=cells[0];foreach(var c in cells)part=Rectangle.Union(part,c);part=Rectangle.Intersect(part,whole);if(part.Width<1||part.Height<1)part=whole;
+                    var at=cells.ConvertAll(c=>new Rectangle(c.X-part.X,c.Y-part.Y,c.Width,c.Height));int pw=part.Width,ph=part.Height;
+                    byte[] first=null,was=null,all=null;long there=-1,still=0;List<int> letters=null;
+                    while(epoch==LookEpoch&&clock.ElapsedMilliseconds<4500){
+                        var px=take(there<0);if(px==null){if(first==null&&clock.ElapsedMilliseconds>1500)break;System.Threading.Thread.Sleep(20);continue;}
+                        var now=CoverCrop(px,width,part);if(first==null){first=now;reason="no text";}long t=clock.ElapsedMilliseconds;
+                        // the first picture can be from before the text came back or have it already
+                        if(there<0){if(GlyphLook.Drawn(first,now,pw,ph,at)||t>700&&GlyphLook.Letters(now,null,pw,ph,at)!=null)there=t;else if(t>900)break;}
+                        else{
+                            if(was==null||!GlyphLook.Still(was,now,pw,ph,at))still=t;
+                            if(t-there>=400&&t-still>=200||t>4000){all=px;letters=GlyphLook.Letters(now,first,pw,ph,at);was=now;break;}
+                        }
+                        was=now;System.Threading.Thread.Sleep(50);
+                    }
+                    if(all!=null&&epoch==LookEpoch){
+                        LookLine=all;LookSize=size;LookFound=false;Emit(new{type="glyphLook",id=id,phase=phase,ok=true});
+                        int dark=0;for(int turn=1;epoch==LookEpoch&&letters!=null;turn++){
+                            // a long line goes on being typed after its first row: twice a second the kept picture is the newest one with that row unchanged
+                            System.Threading.Thread.Sleep(50);bool renew=turn%10==0;var now=LookPicture(target,width,height,renew?whole:part,true);if(now==null)continue;
+                            if(renew){var px=now;now=CoverCrop(px,width,part);if(epoch==LookEpoch&&GlyphLook.Still(was,now,pw,ph,at))LookLine=px;}
+                            if(dark<4&&GlyphLook.Blackout(was,now,letters)){dark++;continue;}dark=0;
+                            if(epoch==LookEpoch&&GlyphLook.Left(was,now,letters)){Emit(new{type="glyphLook",id=id,phase="left",ok=true});break;}
+                        }
+                        return;
+                    }
+                }
+            }catch(Exception error){reason=error.GetType().Name;}
+            if(epoch==LookEpoch)Emit(new{type="glyphLook",id=id,phase=phase,ok=ok,look=found,earlier=read,reason=ok?"":reason});
+        }){IsBackground=true}.Start();
     }
     static Rectangle TextUnion(List<Rectangle> rows){var u=rows[0];foreach(var r in rows)u=Rectangle.Union(u,r);return u;
     }

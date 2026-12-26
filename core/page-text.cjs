@@ -30,7 +30,9 @@ class PageText {
      declares its text page (page.textPages true, `declared`) is one from its first line, whatever it has sent */
   get pages() { return this.declared === true || this.paging === true; }
   /* what part of `text` is new: { drop: reason } or { text } (the new part, original spacing kept) */
-  take(text, now = Date.now(), confirmedAdvance) {
+  /* boxTurned: the engine cleared its page and wrote this whole text as its message (a save loaded): the text is the line, whatever part of it was
+     shown before */
+  take(text, now = Date.now(), confirmedAdvance, boxTurned) {
     const raw = String(text || ''), k = key(raw);
     this.recent = this.recent.filter(r => now - r.at < RECENT_MS);
     if (!k || !this.recent.length) return { text: raw };
@@ -44,6 +46,7 @@ class PageText {
         if (acc.length > best || (acc.length === best && e - s + 1 > parts)) { best = acc.length; parts = e - s + 1; lastPart = e; }
       }
     }
+    if (!(best === k.length && parts < 2) && boxTurned?.()) return this.ended = true, { text: raw };
     if (!best) {
       /* the page sent whole with lines never shown (skipping): its newest line is the one from the last speaker tag on */
       const tagAt = raw.lastIndexOf('【'); if (tagAt > 0 && raw.indexOf('】', tagAt) > tagAt && key(raw.slice(0, tagAt)).length >= 4) { const nxt = raw.slice(tagAt); if (key(nxt)) return { text: nxt, page: 0 }; }
@@ -54,13 +57,17 @@ class PageText {
     }
     const newest = lastPart === this.recent.length - 1;
     if (best === k.length) {
+      /* not when the engine has just put these very words on a new page: a loaded save, and a sentence that was read in two pieces before */
+      if (parts >= 2 && confirmedAdvance?.()) return this.ended = true, { text: raw };
       if (parts >= 2) return this.ended = true, this.paging = true, { drop: 'page drawn again (' + parts + ' lines)' };
       /* One redrawn line ends an established page. ADV streams also resend the current line. */
-      if (newest && (k.length >= 6 || now - this.recent[lastPart].at < 650)) return this.ended = true, { drop: 'current line again' };
+      /* 2026-12-25 (an FVP game, a save loaded one line back): 「…………」, a line known from the game's script, 「…………」 again. The script's lines are not
+         kept here (display is empty after one), so the text is the newest of `recent` and still not the line that stands */
+      if (newest && !(!this.display && confirmedAdvance?.()) && (k.length >= 6 || now - this.recent[lastPart].at < 650)) return this.ended = true, { drop: 'current line again' };
       /* one earlier line alone again: the current line is another one, and it was shown only a moment ago */
       /* (only the line just before: a game started again from the title shows its first lines again, and they are read) */
       if (lastPart === this.recent.length - 2 && k.length >= 6 && now - this.recent[lastPart].at < REDRAW_MS &&
-          !confirmedAdvance?.()) return { drop: 'earlier line drawn again' };
+          !confirmedAdvance?.() && !boxTurned?.()) return { drop: 'earlier line drawn again', earlier: true };
       return { text: raw };
     }
     /* the page so far, then the new part: a page of at least one whole earlier line of some length */
@@ -86,6 +93,8 @@ class PageText {
     if (unfinished(before)) return null;
     return { text: before + t.replace(/^[\s　]+/, ''), continues: before.length };
   }
+  /* the line shown last was no line of the game's text box (read off a picture that has left the screen): when it comes, it is new */
+  forget(text) { if (this.recent.at(-1)?.key === key(text)) this.recent.pop(); this.display = ''; }
   /* a line was shown: `part` is what the stream added, `shown` the whole text the reader shows */
   shown(part, shown, now = Date.now()) {
     const k = key(part);

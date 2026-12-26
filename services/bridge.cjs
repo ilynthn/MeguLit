@@ -137,7 +137,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    trace('patch-program-restored');return launch(db,id,runtime,windowsLaunch,{retried,redirected,launchToken,playOnly});
   }
   let componentGame, unityChild, preparedGeneration;
-  let stage='launch-preflight',featureWatch=null,drmPlan=null;const launchBegan=Date.now();if(!retried)markLaunch(id,'prepare');
+  let stage='launch-preflight',featureWatch=null,endStartHold=null,drmPlan=null;const launchBegan=Date.now();if(!retried)markLaunch(id,'prepare');
   let launcherRun=null,launchLease=null,textPath=null,ownerSteam=null,ownerPending=null,ownerAbort=null,ownerPreparation=null,ownerPublisher=null,ownerPublisherGrant=null;/* the DRM launcher this start runs (services/launcher-cleanup.cjs) */try{
   if(!game.executable||!fs.existsSync(game.executable))throw Error('EXECUTABLE_MISSING');
   /* 2026-12-19 a file the program loads at start is gone (core/launcher-imports.cjs): say which one instead of starting a
@@ -223,7 +223,13 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   }
   else preparedGeneration=runtime?.bindGeneration;
   const currentLaunch=()=>preparedGeneration===runtime?.bindGeneration;
+  const followStart=({pid,exit,since})=>require('../core/game-handoff.cjs').follower({exe:game.executable,pid,exit,since,
+    list:()=>require('./game-process.cjs').processList(root),query:exe=>gameProcesses(root,exe),skip:require('../core/steam-owned.cjs').notGame,trace,
+    found:exe=>{gameProcessExe=exe;try{require('../core/game-handoff.cjs').remember(root,exe,game.executable);}catch(error){trace('handoff-not-kept',{error:error.message});}
+     if(!playOnly&&currentLaunch()){runtime?.prepareGame(exe,{enter:true});preparedGeneration=runtime?.bindGeneration;}}});
   const bindReady=state=>{
+   /* switching learning mode on while the game runs binds it (launch-options.cjs reconnect), however it was started */
+   if(runtime&&!privateLaunchPolicy&&Number(state?.pid)>0)runtime.playing={id,executable:gameProcessExe,pid:Number(state.pid),started:state.started};
    if(playOnly||!currentLaunch())return;
    runtime?.prepareGame(gameProcessExe);
    preparedGeneration=runtime?.bindGeneration;
@@ -249,12 +255,23 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   stage='process-check';markLaunch(id,'process-check');
   const {gameProcesses}=require('./game-process.cjs');
   const rgssPath=require('../core/profiles/index.cjs').engineId(profile.engine)==='rgss',existingRgss=rgssPath?require('../core/text-paths-rgss.cjs').existingShadow({exe:game.executable,shadowRoot:path.join(root,'data','rgss-shadow')}):null;let focusExe=gameProcessExe;
-  const ready=()=>require('./game-readiness.cjs').waitForVisibleGame(()=>gameProcesses(root,focusExe));
+  /* every wait below: the game's own process means it is still starting, however long its window takes, until the player cancels */
+  const cancelled=()=>runtime?.launchCancelled===true;
+  const waitForVisibleGame=(query,options)=>require('./game-readiness.cjs').waitForVisibleGame(query,{alive:rows=>rows.length>0,cancelled,...options});
+  const ready=options=>waitForVisibleGame(()=>gameProcesses(root,focusExe),options);
+  /* 2026-12-24 a program made for Japanese Windows only stands at 「This Game is Japan Only」 with 日文区域 off as well: that copy is
+     closed and the Japanese environment starts it, for this launch only */
+  const japaneseStart=async(exe,refused,options={})=>{
+   trace('locale-fallback',{reason:'japanese-windows-only',pid:refused.pid});stage='locale-start';
+   const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs')),start=()=>lib.locale.launch(exe,{trace,playOnly:disabled(),cancelled,...options,replace:refused.pid});
+   let result=await start();if(result.needLocaleEmulator){await lib.locale.ensure();result=await start();if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
+   return {pid:result.gamePid,started:result.started,locale:'japanese'};
+  };
   // Paths are passed as literal process arguments, never interpolated into a shell.
   /* If MeguLit cannot query processes here, launch anyway: a single-instance game handles a second start itself (v1.1.0). */
   let processQueryFailed=false,focused='absent';if(privateSteamPolicy){const running=await gameProcesses(root,game.executable);if(running.length)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');}else if(!scriptStarted)try{focused=await require('./game-process.cjs').gameProcess(root,focusExe,{focus:true});}catch(error){if(error.message!=='PROCESS_QUERY_FAILED')throw error;processQueryFailed=true;trace('process-check-unavailable');}
   if(focused==='absent'&&!privateLaunchPolicy){
-   const shadow=existingRgss||require('../core/text-paths-unity.cjs').existingLegacyShadow(game.executable,path.join(root,'data','unity-shadow'));
+   const shadow=existingRgss||require('../core/text-paths-unity.cjs').existingLegacyShadow(game.executable,path.join(root,'data','unity-shadow'))||require('../core/nw-link.cjs').existingShadow(game.executable);
    if(shadow){focused=await require('./game-process.cjs').gameProcess(root,shadow,{focus:true});if(focused==='focused'||focused==='running')focusExe=shadow;}
    /* the program on record ended after starting the game (core/game-handoff.cjs): that one is the running game */
    if(focused==='absent'&&!steamAppid)for(const program of require('../core/game-handoff.cjs').programsOf(root,game.executable)){
@@ -268,7 +285,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(focused==='focused'||focused==='running') {
     // An earlier instance that never showed (or lost) its window blocks single-instance games: say so (E215.2, user:
     // サノバウィッチ 'would not start' while a hidden copy from a Japanese-locale launch kept running).
-    let readyState=null;try{const state=await ready();readyState=state;trace('existing-window-ready',state);markLaunch(id,'ready');if(!disabled())try{require('../core/japanese-auto.cjs').launchResult(root,id,true);}catch{}}catch(error){trace('existing-window-not-ready',{error:error.message});throw error.message==='GAME_WINDOW_NOT_READY'?Object.assign(Error('GAME_RUNNING_HIDDEN'),{detail:path.basename(game.executable),pendingProcess:error.pendingProcess}):error;}
+    let readyState=null;try{const state=await ready({alive:rows=>require('./game-readiness.cjs').startingUp(rows)});readyState=state;trace('existing-window-ready',state);markLaunch(id,'ready');if(!disabled())try{require('../core/japanese-auto.cjs').launchResult(root,id,true);}catch{}}catch(error){trace('existing-window-not-ready',{error:error.message});throw error.message==='GAME_WINDOW_NOT_READY'?Object.assign(Error('GAME_RUNNING_HIDDEN'),{detail:path.basename(game.executable),pendingProcess:error.pendingProcess}):error;}
     db.prepare('UPDATE games SET last_launched_at=? WHERE id=?').run(Math.floor(Date.now()/1000),id);
     await require('./background-games.cjs').unmute(root,readyState?.pid);if(ownerPublisher){if(!Number.isSafeInteger(readyState?.pid)||readyState.pid<1||readyState.unverified)throw Error('OWNER_PUBLISHER_CHILD_UNCONFIRMED');if(ownerAbort.signal.aborted||!Owner.publisherLaunch(ownerPublisherGrant,{exe:game.executable,engine:ownerEngine}))throw Error('OWNER_PUBLISHER_IDENTITY_UNVERIFIED');}bindReady(readyState);return {action:focused,connected:false};
   }
@@ -280,11 +297,20 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   }
   if(emulatorPlan?.missing)throw Error('EMULATOR_GAME_FILE_UNKNOWN');if(emulatorPlan){require('./emulator-games.cjs').setCurrent(game.executable,emulatorPlan.identity);trace('emulator-game-file',{ext:path.extname(emulatorPlan.file).toLowerCase()});}
   if(prepareScripts&&!scriptStarted&&!retried&&!emulatorPlan)await prepareScripts(gameDir);
+  /* a game that opens on its first line waits at its window for the hooks (core/start-hold.cjs) */
+  if(focused==='absent'&&runtime&&!privateLaunchPolicy&&!scriptStarted&&!rgssPath&&!profile.emulator?.key&&!disabled())try{
+   const StartHold=require('../core/start-hold.cjs'),held=await require('./self-check-live.cjs').launchProfile(root,gameProcessExe,{original,title:game.title,gameId:id});
+   if(StartHold.wanted(held,gameProcessExe))endStartHold=await StartHold.arm({root,exes:[gameProcessExe,...require('../core/game-handoff.cjs').programsOf(root,game.executable)],trace});
+  }catch(error){trace('start-hold-failed',{error:String(error?.message||error).slice(0,120)});}
   trace('launch-request',{windowsLaunch});markLaunch(id,'request');
   /* a Windows feature install window the game still opens is closed at once (the game goes on as if it was cancelled);
      DirectPlay is prepared while the game runs, anything else is remembered for this folder */
   if(!privateLaunchPolicy)featureWatch=require('../core/windows-features.cjs').watch(gameDir,{trace,onFeature:feature=>{if(/^directplay$/i.test(feature)){const dp=require('../core/directplay.cjs').prepare(gameDir,{root,exe:game.executable,all:true});trace('directplay',dp);}}});
   const prepareEnginePath=async()=>{if(disabled())return;try{let ownerTestGrant=null;try{const P=require('../core/profiles/index.cjs'),engine=P.engineId(profile.engine||game.engine||require('../core/library.cjs').engineOf(path.dirname(game.executable))?.name);ownerTestGrant=await require('../core/owner-tests.cjs').resolve(root,{exe:game.executable,engine});}catch{}let prefs={};try{prefs=JSON.parse(fs.readFileSync(path.join(root,'data','preferences.json'),'utf8'))||{};}catch{}textPath=await require('../core/text-paths-launch.cjs').prepare({root,exe:game.executable,profile,original,gameId:game.id,title:game.title,ownerTestGrant,unityPlugin:name=>require('./adapt-components.cjs').useNative(componentGame,'runtime/unity-text/'+name),enabled:prefs.ownTextOutput===true||(()=>{try{return JSON.parse(fs.readFileSync(path.join(root,'data','config','gal-preferences.json'),'utf8')).textRenderer==='compositor';}catch{return false;}})(),trace});}catch(error){textPath=null;trace('text-paths-failed',{error:String(error?.message||error).slice(0,160)});}};
+  const processGone=pid=>require('./process-gone.cjs').watchGone(pid,{list:()=>require('./game-process.cjs').processList(root)});
+  /* gone() gives the game's exit code once it has ended, null while it runs */
+  const joinEnginePath=gone=>{try{const tp=require('../core/text-paths-launch.cjs');const join=(n=0)=>{if(!currentLaunch()||disabled()){textPath.session.stop();return;}const hook=runtime?.reader?.gal?.hooks;if(hook){if(textPath.path==='web')textPath.owner=state;tp.attach(textPath,hook);return;}if(n<20)setTimeout(()=>join(n+1),1500).unref?.();};join();textPath.connect().catch(()=>{});
+    const exitWatch=setInterval(()=>{const code=gone();if(code!==null){clearInterval(exitWatch);try{textPath.session.exited(code);Promise.resolve(textPath.session.stop()).then(()=>runtime?.forgetTextPath?.(textPath.session),()=>{});}catch{}}},2000);exitWatch.unref?.();}catch(error){trace('text-paths-attach-failed',{error:String(error?.message||error).slice(0,160)});}};
   if(rgssPath&&!launchVia&&!elevation&&!windowsLaunch){await prepareEnginePath();if(componentGame)require('./adapt-components.cjs').bindAlias(textPath?.exe,componentGame);}
   let state;
   // "Japanese system environment": non-Unicode Japanese games (WA2) show their own dialogs garbled under a Chinese locale.
@@ -297,14 +323,14 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(wheelLaunch&&localeJapanese()&&require('../core/locale-emulator.cjs').x86(wheelLaunch.executable)){
    stage='locale-start';
    const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
-   const options={trace,args:wheelLaunch.args};
+   const options={trace,args:wheelLaunch.args,cancelled};
    let result=await lib.locale.launch(wheelLaunch.executable,options);
    if(result.needLocaleEmulator){await lib.locale.ensure();result=await lib.locale.launch(wheelLaunch.executable,options);if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
    state={pid:result.gamePid,started:result.started,locale:'japanese'};
    trace('language-launcher-window-wheel',{executable:path.basename(wheelLaunch.executable),pid:state.pid,locale:state.locale});
   }else if(wheelLaunch){
    stage='process-start';markLaunch(id,'process-start');
-   const {startProcess,waitForVisibleGame}=require('./game-readiness.cjs');
+   const {startProcess}=require('./game-readiness.cjs');
    const child=await startProcess(wheelLaunch.executable,wheelLaunch.args,path.dirname(wheelLaunch.executable),'GAME_LAUNCH_FAILED');
    trace('language-launcher-window-wheel',{executable:path.basename(wheelLaunch.executable),pid:child.pid});markLaunch(id,'started');
    stage='window-wait';markLaunch(id,'window-wait');
@@ -323,7 +349,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     await require('./launcher-cleanup.cjs').endHidden({launchVia,gameExe:gameProcessExe,list,trace});
     launcherRun={launchVia,since:Date.now()};
    }
-   const {startProcess,waitForVisibleGame}=require('./game-readiness.cjs');
+   const {startProcess}=require('./game-readiness.cjs');
    let child={exit:null};
    const LE=require('../core/locale-emulator.cjs');
    if(scriptStarted)child=scriptStarted.child;
@@ -332,14 +358,14 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
       arguments and variables the script gives it */
    else if(scriptPlan&&localeJapanese()&&!steamAppid&&LE.x86(game.executable)&&!LE.steamApi(game.executable)){
     stage='locale-start';const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
-    const options={trace,args:scriptPlan.args,env:{...process.env,...scriptPlan.env},playOnly:disabled()};
+    const options={trace,args:scriptPlan.args,env:{...process.env,...scriptPlan.env},playOnly:disabled(),cancelled};
     trace('launch-script-locale',{executable:path.basename(game.executable),args:scriptPlan.args.length,variables:Object.keys(scriptPlan.env).length,skipped:scriptPlan.skipped||0});
     let result=await lib.locale.launch(game.executable,options);
     if(result.needLocaleEmulator){await lib.locale.ensure();result=await lib.locale.launch(game.executable,options);if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
    }
    else if(localeJapanese()&&require('../core/locale-emulator.cjs').x86(launchVia)){
     const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
-    try{const result=await lib.locale.launch(launchVia,{trace,alsoExe:gameProcessExe,playOnly:disabled()});if(result.needLocaleEmulator){await lib.locale.ensure();const retry=await lib.locale.launch(launchVia,{trace,alsoExe:gameProcessExe,playOnly:disabled()});if(ownerPublisher&&retry.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}}catch(error){if(ownerPublisher)throw error;trace('launcher-locale-wait',{error:error.message});}
+    try{const result=await lib.locale.launch(launchVia,{trace,alsoExe:gameProcessExe,playOnly:disabled(),cancelled});if(result.needLocaleEmulator){await lib.locale.ensure();const retry=await lib.locale.launch(launchVia,{trace,alsoExe:gameProcessExe,playOnly:disabled(),cancelled});if(ownerPublisher&&retry.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}}catch(error){if(ownerPublisher)throw error;trace('launcher-locale-wait',{error:error.message});}
    }else if(require('./locale-launch.cjs').requiresAdministrator(launchVia))await require('./game-process.cjs').shellOpen(root,launchVia);
    else child=scriptPlan?await startProcess(launchVia,scriptPlan.fileArgs,scriptPlan.fileCwd,'GAME_LAUNCH_FAILED'):await startProcess(launchVia,[],path.dirname(launchVia),'GAME_LAUNCH_FAILED');
    trace('launcher-started',{launcher:path.basename(launchVia),pid:child.pid});markLaunch(id,'started');
@@ -349,15 +375,23 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     helper:true,helperError:'GAME_LAUNCH_FAILED',exit:()=>scriptPlan?null:child.exit,trace,
     ...(languageTarget?{}:{attempts:360,timeout:90000})
    });
-  }else if(!elevation&&!windowsLaunch&&localeJapanese()&&!steamAppid&&require('../core/locale-emulator.cjs').x86(game.executable)&&!(require('../core/locale-emulator.cjs').steamApi(game.executable)&&(trace('locale-skipped-steam',{}),true))){
+  }else if(!windowsLaunch&&localeJapanese()&&!steamAppid&&require('../core/locale-emulator.cjs').x86(game.executable)&&!(require('../core/locale-emulator.cjs').steamApi(game.executable)&&(trace('locale-skipped-steam',{}),true))){
    stage='locale-start';const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
-   const localeExe=textPath?.path==='rgss'?textPath.exe:game.executable;let result=await lib.locale.launch(localeExe,{trace,playOnly:disabled()});
-   if(result.needLocaleEmulator){trace('locale-emulator-install',{});await lib.locale.ensure();result=await lib.locale.launch(localeExe,{trace,playOnly:disabled()});if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
+   /* 2026-12-23 a program that asks for administrator rights (RealLive ships <exe>.manifest) starts in the Japanese environment too: the
+      Windows start below carries no locale, and the game stopped at 「This Game is Japan Only」. LEProc passes MeguLit's rights on, and
+      asks Windows itself when MeguLit has none. */
+   /* a web game's page is read through its debugging port, whichever way the program is started */
+   if(!rgssPath&&!privateLaunchPolicy&&require('../core/text-paths-web.cjs').chromiumShell(game.executable)){await prepareEnginePath();if(textPath){runtime?.trackTextPath?.(textPath);if(disabled()){await textPath.session.stop();textPath=null;}}}
+   const localeExe=['rgss','web'].includes(textPath?.path)?textPath.exe:game.executable,options={trace,playOnly:disabled(),cancelled,args:textPath?.path==='web'?textPath.args:[],follow:textPath?null:followStart};let result=await lib.locale.launch(localeExe,options);
+   if(result.needLocaleEmulator){trace('locale-emulator-install',{});await lib.locale.ensure();result=await lib.locale.launch(localeExe,options);if(result.needLocaleEmulator)throw Error('LOCALE_EMULATOR_REQUIRED');}
    state={pid:result.gamePid,started:result.started,locale:'japanese'};
+   if(textPath?.path==='web')joinEnginePath(processGone(state.pid));
   }else if(elevation||windowsLaunch){
    stage='windows-launch';
    await require('./game-process.cjs').shellOpen(root,game.executable);
-   stage='window-wait';state=await ready();
+   stage='window-wait';
+   try{state=await ready({japaneseOnly:!steamAppid&&!privateLaunchPolicy});}
+   catch(error){if(error.message!=='GAME_JAPANESE_ONLY')throw error;state=await japaneseStart(game.executable,error.refused);}
   }else{
    stage='process-start';markLaunch(id,'process-start');
    const steamApp=!!steamAppid;
@@ -393,7 +427,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    const steam=steamApp&&!companion&&!textPath&&!steamDirect;
    const launchExe=steamDirect?steamDirect.exe:game.executable;
    if(componentGame)require('./adapt-components.cjs').bindAlias(textPath?.exe||steamDirect?.exe,componentGame);
-   const {startProcess,waitForVisibleGame}=require('./game-readiness.cjs');
+   const {startProcess}=require('./game-readiness.cjs');
    const directEnv=steamDirect?{...process.env,...steamDirect.env}:companion?{...process.env,SteamAppId:String(steamAppid),SteamGameId:String(steamAppid),SteamOverlayGameId:String(steamAppid)}:null;
    /* Text architecture ①: with 文字显示 = compositor a direct start goes through MeguLitLaunch<bit>.exe, so the glyph dots are in place before the game's first glyph (core/glyph-dots.cjs); Steam keeps the late attach */
    const early=disabled()||steam||textPath?null:require('../core/glyph-dots.cjs').earlyStart(root,launchExe,companion?companionArgs:emulatorPlan?.args||[],require('../core/locale-emulator.cjs').x86(game.executable),directEnv||process.env);
@@ -417,16 +451,15 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    const siblings=steamApp&&!textPath?(()=>{try{return require('../core/steam-owned.cjs').installPrograms(game.executable);}catch{return [];}})():[];
    /* a direct start whose program ends with code 0 and no window after starting another one in its folder: that one is the game
       (core/game-handoff.cjs). The reader waits for it from here on; the library entry stays the program on record. */
-   const followed=steamApp||textPath?null:require('../core/game-handoff.cjs').follower({exe:game.executable,pid:child.pid,exit:()=>child.exit,since:spawnedAt,
-    list:()=>require('./game-process.cjs').processList(root),query:exe=>gameProcesses(root,exe),skip:require('../core/steam-owned.cjs').notGame,trace,
-    found:exe=>{gameProcessExe=exe;try{require('../core/game-handoff.cjs').remember(root,exe,game.executable);}catch(error){trace('handoff-not-kept',{error:error.message});}
-     if(!playOnly&&currentLaunch()){runtime?.prepareGame(exe,{enter:true});preparedGeneration=runtime?.bindGeneration;}}});
+   const followed=steamApp||textPath?null:followStart({pid:child.pid,exit:()=>child.exit,since:spawnedAt});
    const anyProcess=async()=>{if(ownerSteam)return gameProcesses(root,ownerSteam.exe);const own=await gameProcesses(root,game.executable);if(!own.length&&textPath&&textPath.exe!==game.executable){const shadow=await gameProcesses(root,textPath.exe).catch(()=>[]);if(shadow.length){if(textPath.observeProcess){const p=shadow.find(p=>p.pid===child.pid);if(p)textPath.observeProcess(p);}return shadow;}}if(!own.length&&steamDirect?.shadow){const shadow=await gameProcesses(root,steamDirect.exe).catch(()=>[]);if(shadow.length)return shadow;}if(followed)return followed(own);if(own.length||!siblings.length)return own;for(const exe of siblings){const found=await gameProcesses(root,exe).catch(()=>[]);if(found.length){trace('steam-runs-other-program',{exe:path.basename(exe)});return found;}}return own;};
    /* E303: Steam may prepare a first start (cloud sync, install scripts) for longer than 15 s; wait up to 45 s for its window. */
    const startedAt=Date.now();
    const checkHelperHandoff=!!early&&!steamApp&&require('./locale-launch.cjs').josouOriginal(game.executable);
-   try{state=await waitForVisibleGame(anyProcess,{helper:steam||!!early,indirect:steam,checkHelperHandoff,helperError:'GAME_LAUNCH_FAILED',exit:()=>child.exit,trace,...(steam?{attempts:180,timeout:45000}:textPath?{attempts:720,timeout:180000}:require('./emulator-games.cjs').emulatorOf(game.executable)?{attempts:240,timeout:60000}:{})});}/* an emulator opens its window after loading its game list or the game *//* ③ shadow start: BepInEx (IL2CPP) builds its interop assemblies on the first start, minutes before the game window */
+   try{state=await waitForVisibleGame(anyProcess,{helper:steam||!!early,own:steam||early?0:child.pid,indirect:steam,checkHelperHandoff,japaneseOnly:!steamApp&&!textPath&&!emulatorPlan,helperError:'GAME_LAUNCH_FAILED',exit:()=>child.exit,trace,alive:rows=>rows.length>0||!!early&&!child.exit,...(steam?{attempts:180,timeout:45000}:textPath?{attempts:720,timeout:180000}:require('./emulator-games.cjs').emulatorOf(game.executable)?{attempts:240,timeout:60000}:{})});}/* an emulator opens its window after loading its game list or the game *//* ③ shadow start: BepInEx (IL2CPP) builds its interop assemblies on the first start, minutes before the game window */
    catch(error){
+    if(error.message==='LAUNCH_CANCELLED')throw error;
+    if(error.message==='GAME_JAPANESE_ONLY')state=await japaneseStart(game.executable,error.refused,{follow:followStart});else{
     if(textPath?.session.form&&child.exit){textPath.session.exited(child.exit.code??-1);await textPath.session.stop();}
     if(ownerSteam)throw Object.assign(Error('RESTART_FROM_OWNER_TEST_ENTRY'),{detail:error.code||error.message});
     /* E333 (user 2026-11-10, 女装山脈 with 以日文系统环境启动 off): many Japanese x86 games quit at once, without a window,
@@ -438,36 +471,37 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     if(error.message==='GAME_PROCESS_EXITED'&&steamApp&&restart.restarted(child.exit)){
      trace('steam-restart',{code:child.exit.code});stage='steam-restart-wait';
      try{state=await waitForVisibleGame(anyProcess,{helper:true,indirect:true,exit:()=>null,trace,attempts:480,timeout:120000});}
-     catch(waitError){let waiting='';try{waiting=restart.pendingPrompt(await require('../core/library.cjs').findSteam(),steamAppid,startedAt);}catch{}
+     catch(waitError){if(waitError.message==='LAUNCH_CANCELLED')throw waitError;let waiting='';try{waiting=restart.pendingPrompt(await require('../core/library.cjs').findSteam(),steamAppid,startedAt);}catch{}
       trace('steam-restart-timeout',{waiting});if(waiting==='ShowGameArgs')throw Object.assign(Error('STEAM_CONFIRM_ARGS'),{detail:waiting});if(waiting)throw Object.assign(Error('STEAM_WAITING_USER'),{detail:waiting});throw waitError;}
     }else if(steam&&error.message==='GAME_WINDOW_NOT_READY'&&(await require('../core/steam-owned.cjs').launchersRunning(game.executable,exe=>gameProcesses(root,exe))).length){
      /* E-SteamOwned (CHAOS;CHILD live 2026-11-20): Steam starts the folder's own launcher first and the game only after the user clicks Start in it. While that launcher runs this is no failure: wait for the game (10 min), end when the launcher closes without it. */
      const owned=require('../core/steam-owned.cjs');let gone=false;const poll=setInterval(()=>{owned.launchersRunning(game.executable,exe=>gameProcesses(root,exe)).then(l=>{if(!l.length)gone=true;}).catch(()=>{});},2000);
      trace('steam-launcher-wait',{});stage='steam-launcher-wait';markLaunch(id,'window-wait');
      try{state=await waitForVisibleGame(anyProcess,{helper:false,indirect:true,exit:()=>gone?{code:0,signal:null}:null,trace,attempts:2400,timeout:600000});}
-     catch(waitError){throw Object.assign(Error('STEAM_LAUNCHER_START'),{detail:waitError.message});}finally{clearInterval(poll);}    }else{
-    const LE=require('../core/locale-emulator.cjs'),fallbackExe=textPath?.path==='rgss'?textPath.exe:game.executable;
-    if(error.message!=='GAME_PROCESS_EXITED'||followed?.followed()||steam||elevation||windowsLaunch||((error.exitedAt??error.absenceStartedAt??Date.now())-startedAt>3000&&error.detail!=='HELPER_FINISHED_WITHOUT_GAME')||!LE.x86(fallbackExe)||LE.steamApi(fallbackExe))throw error;
+     catch(waitError){if(waitError.message==='LAUNCH_CANCELLED')throw waitError;throw Object.assign(Error('STEAM_LAUNCHER_START'),{detail:waitError.message});}finally{clearInterval(poll);}    }else{
+    const LE=require('../core/locale-emulator.cjs'),fallbackExe=['rgss','web'].includes(textPath?.path)?textPath.exe:game.executable;
+    if(error.message!=='GAME_PROCESS_EXITED'||followed?.followed()||steam||elevation||windowsLaunch||((error.exitedAt??error.absenceStartedAt??Date.now())-startedAt>6000/* its own 3 s and the hold at the start (native/fontprobe/StartHold.h) */&&error.detail!=='HELPER_FINISHED_WITHOUT_GAME')||!LE.x86(fallbackExe)||LE.steamApi(fallbackExe))throw error;
     const lib=runtime?.library?.()||new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
-    trace('locale-fallback',error.detail?{reason:error.detail}:{});stage='locale-start';const result=await lib.locale.launch(fallbackExe,{trace,playOnly:disabled()});if(result.needLocaleEmulator)throw error;
+    trace('locale-fallback',error.detail?{reason:error.detail}:{});stage='locale-start';const result=await lib.locale.launch(fallbackExe,{trace,playOnly:disabled(),cancelled,args:textPath?.path==='web'?textPath.args:[],follow:textPath?null:followStart});if(result.needLocaleEmulator)throw error;
     state={pid:result.gamePid,started:result.started,locale:'japanese'};
-    }
+    }}
    }
    if(ownerSteam)await ownerSteam.confirm(state?.pid);
    /* ③ dot font: the game must live 20 s with it, or the crash canary turns it off for this game */
    if(fontDot)fontDot.watch(state?.pid);
    /* ③ the engine path joins the hook reader once the game is up; its exit code goes to the crash canary */
-   if(textPath&&textPath.path!=='rgss'){try{const tp=require('../core/text-paths-launch.cjs');const join=(n=0)=>{if(!currentLaunch()||disabled()){textPath.session.stop();return;}const hook=runtime?.reader?.gal?.hooks;if(hook){if(textPath.path==='web')textPath.owner=state;tp.attach(textPath,hook);return;}if(n<20)setTimeout(()=>join(n+1),1500).unref?.();};join();textPath.connect().catch(()=>{});
-    const exitWatch=setInterval(()=>{if(child.exit){clearInterval(exitWatch);try{textPath.session.exited(child.exit.code??-1);Promise.resolve(textPath.session.stop()).then(()=>runtime?.forgetTextPath?.(textPath.session),()=>{});}catch{}}},2000);exitWatch.unref?.();}catch(error){trace('text-paths-attach-failed',{error:String(error?.message||error).slice(0,160)});}}
+   if(textPath&&textPath.path!=='rgss')joinEnginePath(state?.locale==='japanese'?processGone(state.pid):()=>child.exit?child.exit.code??-1:null);
   }
   if(textPath?.path==='rgss'){runtime?.trackTextPath?.(textPath);const tp=require('../core/text-paths-launch.cjs');const join=(n=0)=>{if(textPath.session.stopped)return;if(!currentLaunch()||disabled()){textPath.session.stop();return;}const hook=runtime?.reader?.gal?.hooks;if(hook){tp.attach(textPath,hook);return;}if(n<20)setTimeout(()=>join(n+1),1500).unref?.();};textPath.session.watch(state?.pid);join();}
   if(ownerPublisher&&(!Number.isSafeInteger(state?.pid)||state.pid<1||state.unverified))throw Error('OWNER_PUBLISHER_CHILD_UNCONFIRMED');
   await require('./background-games.cjs').unmute(root,state?.pid);trace('new-window-ready',state);markLaunch(id,'ready');if(!disabled())try{require('../core/japanese-auto.cjs').launchResult(root,id,true);}catch{}
   if(ownerSteam?.session.stopped||ownerAbort?.signal.aborted)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');
   if(ownerPublisher&&!Owner.publisherLaunch(ownerPublisherGrant,{exe:game.executable,engine:ownerEngine}))throw Error('OWNER_PUBLISHER_IDENTITY_UNVERIFIED');
+  /* a settings window may start the game after this */
+  if(endStartHold)setTimeout(endStartHold,30000).unref?.();
   if(featureWatch){const watch=featureWatch;featureWatch=null;setTimeout(()=>watch.stop(),30000).unref?.();}
   db.prepare('UPDATE games SET last_launched_at=? WHERE id=?').run(Math.floor(Date.now()/1000),id);
-  bindReady(state);return {action:'launched',connected:false};
+  bindReady(state);return {action:'launched',connected:false,...(Number.isSafeInteger(state?.pid)&&state.pid>0?{pid:state.pid}:{})/* its window goes in front (desktop/src/game_front.rs) */};
   }catch(error){if(unityChild?.exit&&unityChild.exit.code!==0&&!textPath.session.pluginResponded&&error.message==='GAME_PROCESS_EXITED')textPath.session.onStartupFailure?.();if(componentGame)require('./adapt-components.cjs').end(componentGame);if(ownerPending){await ownerPending.stop();runtime?.forgetTextPath?.(ownerPending);}if(ownerSteam){await ownerSteam.session.stop();runtime?.forgetTextPath?.(ownerSteam.session);}if(textPath?.path==='rgss')textPath.session.stop();if(launcherRun)try{await require('./launcher-cleanup.cjs').endHidden({...launcherRun,gameExe:game.executable,list:exe=>require('./game-process.cjs').gameProcesses(root,exe),trace});}catch{}
    // A slow window can bind later through the existing exact-image watcher.
    // Only cancel our own request, and only if that game is no longer pending.
@@ -477,11 +511,13 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    }
    /* a game that quit after asking Windows for a feature: DirectPlay is placed now, so try once more; anything else is
       offered as an install (no restart) */
+   endStartHold?.();
    if(featureWatch){featureWatch.stop();const asked=featureWatch.found;featureWatch=null;
     if(asked.length&&['GAME_PROCESS_EXITED','GAME_WINDOW_NOT_READY','GAME_LAUNCH_FAILED'].includes(error.message)){
      const feature=asked[0];trace('windows-feature-needed',{feature,retried});
      if(/^directplay$/i.test(feature)&&!retried){const dp=require('../core/directplay.cjs').prepare(path.dirname(game.executable),{root,exe:game.executable,all:true});if(!dp.missing.length)return await launch(db,id,runtime,windowsLaunch,{retried:true,launchToken:launchLease?.token,playOnly});}
      neededFeature.set(id,feature);error=Object.assign(Error(/^directplay$/i.test(feature)?'DIRECTPLAY_REQUIRED':'WINDOWS_FEATURE_REQUIRED'),{detail:feature});}}
+   if(error.message==='LAUNCH_CANCELLED'){trace('launch-cancelled',{phase:stage});launchProgress.delete(id);throw error;}
    /* E299: a boxed release whose protection plug-in wants the original DVD quits on start; say so (disc-check.cjs). */
    if(['GAME_PROCESS_EXITED','GAME_WINDOW_NOT_READY'].includes(error.message)&&game.executable&&require('./disc-check.cjs').discProtected(path.dirname(game.executable)))error=Object.assign(Error('GAME_DISC_REQUIRED'),{detail:error.message});
    /* E-DRM: say which program needs which licence check and what was or can be used instead (launch_hint has the words) */
@@ -627,7 +663,7 @@ async function dispatch(request,runtime=null) {
   // The runtime owns reader state. Opening a store here held one extra SQLite
   // connection per in-flight message, even for region updates and status polls.
   switch(request.action) {
-    case 'reader_status':case 'reader_message':case 'reader_invoke':case 'reader_health':case 'reader_bootstrap':
+    case 'reader_status':case 'reader_message':case 'reader_invoke':case 'reader_health':case 'reader_alive':case 'reader_bootstrap':
       if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');
       return runtime.call(request);
   }
@@ -1139,6 +1175,9 @@ async function dispatch(request,runtime=null) {
       case 'statistics':return require('./statistics.cjs').statistics(db,request);
       case 'focus_game':{const game=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(String(request.id));if(!game)throw Error('GAME_NOT_FOUND');return {status:await require('./game-process.cjs').gameProcess(root,game.executable,{focus:true})};}
       case 'owner_test_status':return require('../core/owner-tests.cjs').status(root);
+      /* 「启动中，点击取消」: the running start stops waiting (services/game-readiness.cjs); a game that already opened is left alone */
+      case 'launch_cancel':if(runtime?.launchBusy)runtime.launchCancelled=true;return {cancelled:runtime?.launchBusy===true};
+      case 'launch_running':return require('./launch-options.cjs').running(runtime);
       case 'launch_progress':return launchProgress.get(String(request.id))||{p:0,state:'idle',next:.08};
       case 'learning_mode':return await require('./launch-options.cjs').setDefault(root,runtime,request.enabled,db);
       case 'language_source':return require('./language-source.cjs').handle(root,db,runtime,request);

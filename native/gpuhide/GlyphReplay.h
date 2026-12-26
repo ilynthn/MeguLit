@@ -26,8 +26,9 @@ struct Call {
  unsigned tick = 0;
  void *tex = nullptr, *rt = nullptr;
  unsigned tw = 0, th = 0, rw = 0, rh = 0, bw = 0, bh = 0;
- bool flag = false; // render-target texture (D), read-only (M), saved blank quads (P), or CMVS body recheck (B)
+ bool flag = false; // render-target texture (D), read-only (M), saved blank quads (P), CMVS body recheck (B), draw batches (N), or page adds (A)
  float height = 0;  // preset only
+ PictureHop hop{}; // one picture drawn into another (H): rt = the source
  std::wstring text;
  std::vector<Quad> quads;
 };
@@ -118,6 +119,23 @@ public:
   c.flag = enabled;
   return Add(std::move(c));
  }
+ bool DrawBatches(bool enabled) {
+  Call c{'N'};
+  c.flag = enabled;
+  return Add(std::move(c));
+ }
+ bool PageAdds(bool enabled) {
+  Call c{'A'};
+  c.flag = enabled;
+  return Add(std::move(c));
+ }
+ bool Way(void *src, const PictureHop &hop) {
+  for (float v : {hop.left, hop.top, hop.right, hop.bottom, hop.x0, hop.y0, hop.x1, hop.y1}) if (!Coordinate(v, 1000000)) return false;
+  if (hop.dstH > MaxDimension) return false;
+  Call c{'H'};
+  c.rt = src; c.tex = hop.dst; c.hop = hop;
+  return Add(std::move(c));
+ }
  bool Off() { return Add(Call{'O'}); }
 };
 
@@ -128,7 +146,8 @@ inline bool WriteTape(std::ostream &out, const Tape &tape, bool limited = false)
  std::map<long long, unsigned> groups;
  const NativeGroupOrder nativeKey;
  for (const Call &c : tape.calls) {
-  if (c.op == 'D' || c.op == 'C') ids.emplace(c.tex, 0);
+  if (c.op == 'D' || c.op == 'C' || c.op == 'H') ids.emplace(c.tex, 0);
+  if (c.op == 'H') ids.emplace(c.rt, 0);
   if (c.op == 'D') {
    ids.emplace(c.rt, 0);
    groups.emplace(nativeKey(c.rt, c.tex), 0);
@@ -156,7 +175,9 @@ inline bool WriteTape(std::ostream &out, const Tape &tape, bool limited = false)
   case 'C': out << ' ' << ids.at(c.tex); break;
   case 'F': out << ' ' << c.tick << ' ' << c.bw << ' ' << c.bh; break;
   case 'P': out << ' ' << c.height << ' ' << c.bw << ' ' << c.bh << ' ' << c.flag; break;
-  case 'M': case 'B': out << ' ' << c.flag; break;
+  case 'H': out << ' ' << ids.at(c.rt) << ' ' << ids.at(c.tex) << ' ' << c.hop.left << ' ' << c.hop.top << ' ' << c.hop.right << ' ' << c.hop.bottom
+       << ' ' << c.hop.x0 << ' ' << c.hop.y0 << ' ' << c.hop.x1 << ' ' << c.hop.y1 << ' ' << c.hop.dstH; break;
+  case 'M': case 'B': case 'N': case 'A': out << ' ' << c.flag; break;
   }
   if (c.op == 'D' || c.op == 'C') {
    out << ' ' << c.quads.size();

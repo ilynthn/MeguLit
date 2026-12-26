@@ -27,6 +27,7 @@ struct ThreadParam
 struct MonoString { void *klass, *monitor; int length; wchar_t chars[64]; };
 static std::vector<ThreadParam> on; // the streams the bridge switched on
 bool check_embed_able(const ThreadParam &tp) { for (auto &t : on) if (t == tp) return true; return false; }
+static bool host_connected = true; // main.cc: a MeguLit is connected
 static int lateLogs = 0;
 static std::vector<std::wstring> wire; // the lines the hook says to the bridge on the choice wire (ToMe_NANICHOICE ...)
 namespace Msg {
@@ -240,6 +241,7 @@ int main() {
   detach(); on.push_back(dialogue); Il2cppUiHide::Frame(); Il2cppUiHide::Frame();
   Check(line.renderer.alpha == 1.f, "a line set before the detach is not hidden late after it");
   // hooks inserted again (a new bridge): a line set from then on is hidden as in case 1
+  Il2cppUiHide::Attached();
   Reset(); Make(line, L"Text", &windowT); SetText(line, dialogue, false); on.push_back(dialogue); Il2cppUiHide::Frame();
   Check(line.renderer.alpha == 0.f, "after a detach, a line set in the new session is hidden once its stream is on");
   Reset();
@@ -366,6 +368,7 @@ int main() {
   detach();
   Il2cppUiHide::Frame(); Il2cppUiHide::Frame();
   Check(plateA.renderer.alpha == 1.f, "the detach gives the name plate back and frames after it do not hide it again");
+  Il2cppUiHide::Attached();
   Reset();
 
   // ---- the choice labels (UnityChoiceText.h): told on the choice wire with their place; hidden only when the diff asks

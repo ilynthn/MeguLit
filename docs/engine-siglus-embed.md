@@ -93,15 +93,20 @@ ToMe_DRAWRUN engine=siglus sel gone id=<选项项>               选项项 400 m
 
 内核只在正在隐藏原文时写 `srcHide`（`core/hook-native.cjs engineDrawProfile`）：「隐藏游戏原文」关着、校准要看原文、游戏没绑定时控制文件里没有这个键。
 
+### 没有种子的游戏（2026-12-23）
+
+`core/profiles/engines/siglus.cjs` 的 `uncalibrated` 块对没有种子、没校准过的游戏打开 `sourceHide: 7` 和 `draw.engineBody`，控制文件第一行是 `… srcHide=7 body=1`。带 `body=1` 时，被藏的正文也按行上报（多一个 `msg=<第几次排版>`），阅读层用它在原位画字，不再等写回的答复。正文只在说得出位置的构建上藏：找到 `msg::frame`（窗口在屏幕上的位置）、台词钩子就是新版 `add_msg`（每句有号）；藏了两句还没等到任何位置时，后面的句子留给游戏画。有种子的游戏没有这一层，行为不变；种子写了 `ext.engineLayout: true` 的（CLANNAD（克兰娜德））在引擎一侧报 `ready` 后也走这条路。隐藏关掉时引擎报 `restored id=<文字区>`，这一句归游戏画；重新打开隐藏后日文仍是游戏那一份，译文画在它下面，下一句起照常藏。格式和共同规则见 [engine-draw-protocol.md](engine-draw-protocol.md)。
+
 ## 已验证的游戏
 
 | 游戏 | 版本 | Seed | `draw.sourceHide` | 实机 |
 |---|---|---|---|---|
-| CLANNAD Steam 版 | 1.1.134.0 | `The Seed/siglus/clannad` | 默认 0；实机时版本差分手动设 7 / 15 | 2026-12-08 完整 MeguLit（测试副本 + 阅读层），新游戏开局：正文、名字窗、第一个选项都只有 MeguLit 的文字（那一轮引擎层是 15，回想页也由阅读层画；改成 7 以后的回想页没实测）；按住 Ctrl 快进约 450 句，906 行记录全部 `hid=1`；选完选项后选项文字收回。读档后没测 |
+| CLANNAD Steam 版 | 1.1.134.0 | `The Seed/siglus/clannad` | 引擎报 `ready` 后 7（`ext.engineLayout`），之前 0 | 2026-12-26 全新配置第一次启动：第 1 句起每句都只有 MeguLit 的文字；开关右键菜单、停 25 秒、Alt+H 关了再开，当前句都在。更早：2026-12-08 完整 MeguLit（测试副本 + 阅读层），新游戏开局：正文、名字窗、第一个选项都只有 MeguLit 的文字（那一轮引擎层是 15，回想页也由阅读层画；改成 7 以后的回想页没实测）；按住 Ctrl 快进约 450 句，906 行记录全部 `hid=1`；选完选项后选项文字收回。读档后没测 |
 
 ## 回归
 
 - `node --test validation/siglus-source-hide.test.cjs`：键、控制文件、随隐藏开关写和撤、名牌、选项和回想只在画得出来时隐藏
+- `node --test validation/engine-body-siglus.test.cjs`：没有种子的游戏，正文从第一句起画在引擎排的位置上，一页多段、清页
 - `node --test validation/siglus-draw-channel.test.cjs`：记录行 → 名字 / 选项（引擎文字行）→ 真实 HookNative 和 OverlayPlacement → 阅读层；回想行不进通道
 - `node --test validation/engine-draw-sig-siglus.test.cjs`：三个版本的签名
 - `native\megulithook\selftest\run-siglus-permission.cmd`：真实 gate + MinHook，`siglusdraw-hide.cpp` 回放每个角色的隐藏、返回后还原、寄存器

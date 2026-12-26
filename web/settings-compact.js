@@ -103,6 +103,7 @@ const SPEC={
   {title:T('隐藏原文与点击等待图标','Hiding the original and the wait marker','原文とクリック待ちアイコンを隠す'),
    note:T('MeguLit 显示台词时，可以把游戏自己的原文和翻页小图标藏起来或挪开。','While MeguLit shows the line, the game\'s own text and its click-to-continue icon can be hidden or moved.','MeguLit が台詞を表示している間、ゲーム自身の原文とクリック待ちアイコンを隠したり移動したりできます。'),
    parts:[['tiles',['hookHide','hookHideNames','hideWaitMarker','relocateWaitMarker'],2]]},
+  {title:T('点游戏里的选项','Clicking choices','選択肢のクリック'),parts:[['tiles',['choiceTextToGame'],1]]},
   {title:T('沉浸模式与对话框检测','Immersion and dialogue detection','没入モードと会話枠の検出'),
    note:T('沉浸模式：游戏对话框消失时（看 CG、过场）MeguLit 也一起隐藏；对话框检测决定怎么判断对话框还在。','Immersion: when the game hides its dialogue box (CGs, cut-scenes) MeguLit hides too; detection decides how MeguLit tells the box is still there.','没入モード：ゲームが会話枠を消すと（CG・演出）MeguLit も隠れます。検出方法で会話枠の有無の判断方法を選びます。'),
    parts:[['tiles',['immersion'],3],['rows',['dialogDetection']]]}],

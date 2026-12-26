@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* draw.sourceHide / draw.sourceHideProbe (2026-12-08, docs/engine-reallive-embed.md) are not turned on here: until they have passed a full
-   live check in MeguLit, a game's version diff turns them on (sourceHide 3: the dialogue and the speaker's name are left undrawn at the
+/* draw.sourceHide / draw.sourceHideProbe (2026-12-08, docs/engine-reallive-embed.md) are not turned on for a game that has its own diff: that
+   diff turns them on (sourceHide 3: the dialogue and the speaker's name are left undrawn at the
    engine's one character routine, native/megulithook/RealliveDraw.h; sourceHideProbe true: the mask is also sent while the hide probe runs,
-   since RealLive's text stream cannot write back). With the keys off every RealLive game behaves as before. */
+   since RealLive's text stream cannot write back). With the keys off a RealLive game behaves as before. A game nobody
+   calibrated gets the `uncalibrated` block below. */
 /* Only a measured version can tell the shared history / restore callers apart.
    textBox: surface origin, extent, pitch, first baseline offset, row step.
    nameBox: origin, minimum width, height, pitch and maximum verified width.
@@ -117,4 +118,20 @@ function menuObserver(gal,profile){
  }
  return observe;
 }
-module.exports = {engine:'reallive',logLayout,menuObserver,settings:{source:{scriptSemantics:true}}};
+/* 2026-12-23: a RealLive game without a diff and without a calibration. The engine's one character routine leaves the dialogue and the
+   live name undrawn, and its own text window says where each character stands (native/megulithook/RealliveBodySig.h finds the window in
+   each build; RealliveBody.h, core/engine-body.cjs), so nothing is measured per game. The backlog and the menus stay the game's. The
+   text stream cannot write back: the hide is asked for from the start (sourceHideProbe). AVG32, the engine before it, has the same
+   profile and its own observer (Avg32BodySig.h, Avg32Body.h). */
+const uncalibrated={
+ /* engineTable: a game with a calibration whose seed leaves the layout to the engine (ext.engineLayout) no longer names its own text areas;
+    with both, the areas win and the game draws every line itself (智代アフター（智代After）, 2026-12-26) */
+ draw:{sourceHide:3,sourceHideProbe:true,engineBody:true,placedRubyFit:true,engineTable:null},
+ hide:{awayWithoutLine:true},
+ page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
+ source:{labelRecheck:true,joinWraps:true,typedStream:true}
+};
+/* only once the engine side found this build's text layout (core/profiles/index.cjs). engineAlone: the font layer blanks no glyph of a line the
+   engine side leaves out; RealLive asks for the kanji of a page again when it lays it out for the backlog, and kept the blanks */
+const uncalibratedReady={hide:{preflight:false,drawsHidden:true,glyphTrial:false,engineAlone:true}};
+module.exports = {engine:'reallive',logLayout,menuObserver,bodyStream:'RealLive|avg3216d:1|avg3217d:1',/* every glyph of the game, the save page and the backlog too; the reader's stream only where the engine's own hook did not go in */glyphStreams:/^GetGlyphOutline/,settings:{source:{scriptSemantics:true}},uncalibrated,uncalibratedReady};

@@ -14,7 +14,7 @@
 // v0.13 (https://github.com/Blinue/Magpie, GPL-3.0; see THIRD-PARTY.md).
 //
 // Usage: MeguLitWgcShot.exe (--hwnd <n|0xhex> | --pid <n>) --out <file.png> [--method auto|wgc|print] [--timeout-ms 3000] [--stages <file>]
-//        MeguLitWgcShot.exe --session --hwnd <n> --pid <n> (binary stdin/stdout for the style probe)
+//        MeguLitWgcShot.exe --session --hwnd <n> --pid <n> (binary stdin/stdout for the style probe and a layout calibration)
 //        MeguLitWgcShot.exe --selftest [--onscreen]
 // stdout: one JSON line {"ok":..,"method":"wgc"|"printwindow","fallback":null|"<why>","w":..,"h":..,"blank":..,"mean":[b,g,r]}
 // Exit: 0 picture written, 1 no picture, 2 bad arguments, 3 self-test failed.
@@ -48,7 +48,7 @@ using winrt::com_ptr;
 namespace wgc = winrt::Windows::Graphics::Capture;
 namespace wdx = winrt::Windows::Graphics::DirectX;
 namespace wd3d = winrt::Windows::Graphics::DirectX::Direct3D11;
-static const char Marker[] = "MeguLitWgcShot version=2";
+static const char Marker[] = "MeguLitWgcShot version=3";
 
 static std::string Utf8(const std::wstring &w) { if (w.empty()) return {}; int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), nullptr, 0, nullptr, nullptr); std::string s(n, 0); WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), s.data(), n, nullptr, nullptr); return s; }
 static std::string Esc(const std::string &s) { std::string o; for (char c : s) { if (c == '"' || c == '\\') { o += '\\'; o += c; } else if (unsigned(c) < 0x20) o += ' '; else o += c; } return o; }
@@ -131,6 +131,7 @@ struct Wgc {
   com_ptr<ID3D11Texture2D> staging;
   UINT stagingW = 0, stagingH = 0;
   unsigned starts = 0;
+  bool software = false; // no GPU (Microsoft Basic Render Driver)
   // Every arriving frame is copied to a texture of this process on the GPU and handed straight back to the pool, as the
   // one-shot path always did. A frame kept checked out stopped all further WGC frames on a machine without a GPU
   // (windows-2025 CI image: this session got no second frame and no other session got its first). Only a request copies
@@ -171,12 +172,20 @@ struct Wgc {
   // WS_EX_APPWINDOW added for CreateForWindow stays until the first read ends, as in the one-shot path.
   struct WindowStyle { HWND hwnd; LONG_PTR previous; ~WindowStyle() { SetWindowLongPtrW(hwnd, GWL_EXSTYLE, previous); } };
   std::unique_ptr<WindowStyle> style;
-  ~Wgc() {
+  ~Wgc() { Close(); }
+  void Close() {
     try {
       if (pool) pool.FrameArrived(subscription);
       if (session) session.Close();
       if (pool) { pool.Close(); Stage("closed"); }
     } catch (const winrt::hresult_error &) {}
+    pool = nullptr; session = nullptr; item = nullptr;
+  }
+  // Without a GPU DWM gives a session its first frames and none for what the window draws later (the self-test says so): the next
+  // picture needs a session of its own there. The process and its device stay.
+  void Renew() {
+    if (!software || !session) return;
+    Close(); frames = std::make_shared<Frames>(); frames->dev = dev; frames->ctx = ctx;
   }
   bool Device(std::string &err) {
     const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0 };
@@ -187,11 +196,20 @@ struct Wgc {
     com_ptr<IDXGIDevice> dxgi = dev.as<IDXGIDevice>(); com_ptr<::IInspectable> insp;
     if (FAILED(CreateDirect3D11DeviceFromDXGIDevice(dxgi.get(), insp.put()))) { err = "no WinRT D3D device"; return false; }
     wdev = insp.as<wd3d::IDirect3DDevice>();
+    com_ptr<IDXGIAdapter> adapter; DXGI_ADAPTER_DESC desc{};
+    software = SUCCEEDED(dxgi->GetAdapter(adapter.put())) && SUCCEEDED(adapter->GetDesc(&desc)) && desc.VendorId == 0x1414 && desc.DeviceId == 0x8c;
     { std::lock_guard guard(frames->lock); frames->dev = dev; frames->ctx = ctx; }
     return true;
   }
 
+  // Borderless: no capture at all where Windows keeps its yellow border round the window (every Windows 10 client). Windows itself is asked,
+  // before the capture starts: the property is missing there, or stays set.
+  bool borderless = false;
   bool Start(HWND w, std::string &err) {
+      using winrt::Windows::Foundation::Metadata::ApiInformation;
+      const auto cls = winrt::name_of<wgc::GraphicsCaptureSession>();
+      const bool canDrop = ApiInformation::IsPropertyPresent(cls, L"IsBorderRequired");
+      if (borderless && !canDrop) { err = "wgc-border"; return false; }
       if (!wdev && !Device(err)) return false;
       Stage("device");
       auto interop = winrt::get_activation_factory<wgc::GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
@@ -211,10 +229,9 @@ struct Wgc {
         try { std::lock_guard guard(state->lock); ++state->notifications; state->Drain(sender); } catch (const winrt::hresult_error &) {}
       });
       auto capture = framePool.CreateCaptureSession(target);
-      using winrt::Windows::Foundation::Metadata::ApiInformation;
-      const auto cls = winrt::name_of<wgc::GraphicsCaptureSession>();
       if (ApiInformation::IsPropertyPresent(cls, L"IsCursorCaptureEnabled")) capture.IsCursorCaptureEnabled(false);
-      if (ApiInformation::IsPropertyPresent(cls, L"IsBorderRequired")) capture.IsBorderRequired(false);
+      if (canDrop) capture.IsBorderRequired(false);
+      if (borderless && capture.IsBorderRequired()) { capture.Close(); framePool.Close(); err = "wgc-border"; return false; }
       capture.StartCapture();
       Stage("session");
       item=std::move(target); pool=std::move(framePool); session=std::move(capture); poolSize=size;
@@ -325,9 +342,10 @@ static bool OnInputDesktop() {
 // A response has the same layout followed by tightly packed BGRA pixels. A zero header means no matching frame.
 struct FramePacket { int64_t time; int32_t width, height; };
 static_assert(sizeof(FramePacket) == 16);
-static int Serve(HWND window, DWORD pid, DWORD timeout) {
+// A borderless session Windows would draw its border for answers every request with stamp -1 and no picture.
+static int Serve(HWND window, DWORD pid, DWORD timeout, bool borderless) {
   _setmode(_fileno(stdin), _O_BINARY); _setmode(_fileno(stdout), _O_BINARY);
-  Wgc capture;
+  Wgc capture; capture.borderless = borderless;
   const bool supported = WgcSupported() && OnInputDesktop();
   FramePacket request{};
   while (std::fread(&request, sizeof request, 1, stdin) == 1) {
@@ -339,28 +357,30 @@ static int Serve(HWND window, DWORD pid, DWORD timeout) {
       int64_t stamp = 0;
       // Only startup waits for a frame. Later reads inspect the current buffer and release the shared
       // capture budget immediately if the game hasn't painted the new sentence or size yet.
-      const bool startup = !capture.starts;
+      capture.Renew();
+      const bool startup = !capture.session;
       if (capture.Shot(window, startup ? timeout : 0, picture, why, nullptr, request.time, &stamp)
           && picture.w == request.width && picture.h == request.height)
         response = {stamp, picture.w, picture.h};
+      else if (why == "wgc-border") response.time = -1;
       else if (startup && !why.empty()) std::fprintf(stderr, "WGC first frame: %s\n", why.c_str());
     }
     if (std::fwrite(&response, sizeof response, 1, stdout) != 1) return 1;
-    if (response.time && std::fwrite(picture.bgra.data(), 1, picture.bgra.size(), stdout) != picture.bgra.size()) return 1;
+    if (response.time > 0 && std::fwrite(picture.bgra.data(), 1, picture.bgra.size(), stdout) != picture.bgra.size()) return 1;
     if (std::fflush(stdout) != 0) return 1;
   }
   return 0;
 }
 
 // auto: WGC first, then PrintWindow with the reason; wgc: WGC only; print: PrintWindow only (the old way).
-static Result Capture(HWND w, const std::string &method, DWORD timeoutMs, void (*pump)() = nullptr) {
+static Result Capture(HWND w, const std::string &method, DWORD timeoutMs, void (*pump)() = nullptr, bool borderless = false) {
   Result r; std::string why;
   if (method != "print") {
     if (!IsWindow(w)) { r.error = "no such window"; return r; }
     if (IsIconic(w)) why = "minimized";
     else if (!WgcSupported()) why = "wgc-unsupported";
     else if (!OnInputDesktop()) why = "hidden-desktop";
-    else { Wgc g; std::string err; const bool ok = g.Shot(w, timeoutMs, r.pic, err, pump); if (ok) { r.ok = true; r.method = "wgc"; return r; } why = "wgc-failed: " + err; }
+    else { Wgc g; g.borderless = borderless; std::string err; const bool ok = g.Shot(w, timeoutMs, r.pic, err, pump); if (ok) { r.ok = true; r.method = "wgc"; return r; } why = "wgc-failed: " + err; }
     if (method == "wgc") { r.error = why; return r; }
   }
   r.fallback = why; r.method = "printwindow";
@@ -555,7 +575,12 @@ static int SelfTest(bool onscreen) {
       std::printf("{\"selftest\":\"session-repaint\",\"starts\":%u,\"first\":%s,\"repainted\":%s,\"staleRejected\":%s,\"asserted\":%s,\"counts\":\"%s\"}\n",
                   session.starts, firstColor ? "true" : "false", repainted ? "true" : "false", rejected ? "true" : "false", gpu ? "true" : "false", session.Counts(repaint).c_str());
       // without a GPU (see above) no session gets a frame after its first ones, however the window is drawn: reported there
-      if (!firstColor || session.starts != 1 || gpu && (!repainted || after <= before || !rejected)) { verdict += "; fail: one session did not read the repainted window"; code = 3; }
+      if (!gpu && firstColor) { // what a request to --session does there
+        session.Renew(); const bool renewed = session.Shot(repaint, 3000, pic, error, PumpOnly, 0, &after); if (renewed) Stats(pic, blank, color);
+        const bool current = renewed && session.starts == 2 && Near(color, 20, 170, 160);
+        std::printf("{\"selftest\":\"session-renewed\",\"ok\":%s}\n", current ? "true" : "false");
+        if (!current) { verdict += "; fail: a renewed session did not read the repainted window"; code = 3; }
+      } else if (!firstColor || session.starts != 1 || gpu && (!repainted || after <= before || !rejected)) { verdict += "; fail: one session did not read the repainted window"; code = 3; }
       }
       DestroyWindow(repaint);
     }
@@ -588,7 +613,7 @@ static int StillWindow(int x, int y, int w, int h) {
 int wmain(int argc, wchar_t **argv) {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   winrt::init_apartment(winrt::apartment_type::multi_threaded);
-  HWND w = nullptr; DWORD pid = 0; std::wstring out; std::string method = "auto"; DWORD timeout = 3000; bool self = false, onscreen = false, serve = false;
+  HWND w = nullptr; DWORD pid = 0; std::wstring out; std::string method = "auto"; DWORD timeout = 3000; bool borderless = false, self = false, onscreen = false, serve = false;
   for (int i = 1; i < argc; ++i) {
     std::wstring a = argv[i]; auto next = [&]() -> std::wstring { return i + 1 < argc ? argv[++i] : L""; };
     if (a == L"--hwnd") w = HWND(uintptr_t(wcstoull(next().c_str(), nullptr, 0)));
@@ -600,15 +625,16 @@ int wmain(int argc, wchar_t **argv) {
     else if (a == L"--selftest") self = true;
     else if (a == L"--session") serve = true;
     else if (a == L"--onscreen") onscreen = true;
+    else if (a == L"--borderless") borderless = true;
     else if (a == L"--still-window" && i + 4 < argc) { const int x = _wtoi(argv[i + 1]), y = _wtoi(argv[i + 2]), sw = _wtoi(argv[i + 3]), sh = _wtoi(argv[i + 4]); return StillWindow(x, y, sw, sh); }
     else if (a == L"--version") { std::printf("%s\n", Marker); return 0; }
     else { std::fprintf(stderr, "unknown argument\n"); return 2; }
   }
   if (self) return SelfTest(onscreen);
-  if (serve) return w && pid ? Serve(w, pid, timeout) : 2;
+  if (serve) return w && pid ? Serve(w, pid, timeout, borderless) : 2;
   if (!w && pid) w = WindowOf(pid);
   if (!w || out.empty() || (method != "auto" && method != "wgc" && method != "print")) { std::fprintf(stderr, "usage: MeguLitWgcShot.exe (--hwnd n | --pid n) --out file.png [--method auto|wgc|print]\n"); if (!w && pid) { Result r; r.error = "no visible window for the pid"; Print(r); return 1; } return 2; }
-  Result r = Capture(w, method, timeout);
+  Result r = Capture(w, method, timeout, nullptr, borderless);
   if (r.ok) { std::string err; if (!SavePng(r.pic, out, err)) { r.ok = false; r.error = err; } Stage("saved"); }
   char hw[64]; std::snprintf(hw, sizeof hw, ",\"hwnd\":%llu", (unsigned long long)uintptr_t(w));
   Print(r, hw);

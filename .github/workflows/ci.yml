@@ -66,7 +66,7 @@ jobs:
 
       # Free accounts run 20 jobs at a time, and eight full shards per pull request kept the queue over an hour long. A
       # pull request runs only the tests its change reaches (tools/changed-tests.cjs, which selects the whole suite when the
-      # change is on shared ground), one shard per 12 recorded minutes; none when it reaches no test. Pushes to main, tags
+      # change is on shared ground), one shard per 8 recorded minutes; none when it reaches no test. Pushes to main, tags
       # and manual runs run the whole suite in tools/test-shards.cjs FULL_SHARDS shards.
       - name: Which tests this change runs
         id: tests
@@ -243,8 +243,9 @@ jobs:
     # A pull request whose change reaches no test file runs no shard.
     if: needs.syntax.outputs.shards != '[]'
     runs-on: windows-latest
-    # Shards of about 12 minutes each (tools/test-shards.cjs --report 9). Four shards took 20-29 minutes and one was
-    # cancelled at the old 30-minute limit; refresh tools/test-timings.json with tools/refresh-test-timings.cjs.
+    # Shards of about 8 minutes each (tools/test-shards.cjs --report 18); a slow runner takes up to twice that. Eighteen
+    # and the two other jobs of a run are the 20 machines this repository has: the cloud game tests run elsewhere since
+    # 2026-12-25. Refresh tools/test-timings.json with tools/refresh-test-timings.cjs.
     timeout-minutes: 25
     strategy:
       fail-fast: false

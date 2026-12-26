@@ -34,6 +34,17 @@ test('the clipboard read runs off the UI thread; hidden windows are created hidd
  const tray=read('desktop/src/tray_menu.rs');assert.match(tray,/\.visible\(false\)/,'the tray menu is built hidden');
 });
 
+/* 2026-12-25 (fast-forward in a VM, not elevated: the process of the tray menu's never shown page grew from 28 to 177 MB in 14 minutes, while an
+   elevated MeguLit, which has a native menu, stayed flat): every localStorage write of the reader is handed to every loaded page of MeguLit and a
+   page that is not shown keeps them all. The page is loaded when the pointer is on the icon and gone when none is opened or the menu closes. */
+test('the tray menu has no page while it is hidden',()=>{
+ const tray=read('desktop/src/tray_menu.rs');
+ assert.match(tray,/WebviewWindowBuilder::new\(app,"tray-menu",tauri::WebviewUrl::External\(empty\(\)\)\)/,'built empty');
+ assert.match(tray,/fn empty\(\)->tauri::Url\{tauri::Url::parse\("about:blank"\)/);
+ assert.equal([...tray.matchAll(/\.hide\(\)/g)].length,1,'hidden in one place');
+ assert.match(tray,/fn close\([^)]*\)\{[^}]*let _=menu\.hide\(\);let _=menu\.navigate\(empty\(\)\);\}/,'which empties it too');
+});
+
 const fixture=String.raw`using System;using System.Diagnostics;using System.Runtime.InteropServices;using System.Text;using System.Threading;
 class F{
  [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr CreateWindowExW(int ex,string cls,string title,uint style,int x,int y,int w,int h,IntPtr p,IntPtr m,IntPtr i,IntPtr a);

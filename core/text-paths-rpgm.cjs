@@ -74,9 +74,14 @@ const RPGM_SCRIPT=String.raw`(function(){
   if(c.w.contents!==c.bmp||!cv||!cx||cv.width!==p.canvas.width||cv.height!==p.canvas.height||typeof cx.drawImage!=='function')return;
   var full=copyOf(c.bmp);if(!put(c.bmp,p.canvas))return;
   c.full={canvas:full.canvas,ctx:full.ctx,n:p.runs.length};c.ink=p.runs;c.inkBytes=p.bytes;c.hidden=true;if(S.clearRect)S.clearRect.call(c.bmp,0,0,0,0);/* the bitmap's own way to say it changed: its texture is sent again */}
+ /* cfg.line, 2026-12-24 (a message that waits for a key in its middle, \!, and goes on in the same page): the sentence was told at the pause, and
+    the next glyph counted as a redraw of the page: the original came back under the reader, whose line stayed the first half. Glyphs that
+    start after the last one told go on with the same sentence; it is hidden, placed and told again with what is added. */
+ function goesOn(c,args){var last=c.rects[c.rects.length-1],fs=c.bmp.fontSize;if(!last||!/[^\s　]/.test(String(args[0]===undefined?'':args[0])))return false;
+  var y=args[2]+((args[4]||fs)-fs)/2;return y>last[1]+fs/2||Math.abs(y-last[1])<=fs/2&&args[1]>=last[0]+last[2]/2;}
  function drawOriginal(b,args){var c=S.cur;
   if(!c||b!==c.bmp||b!==c.w.contents||!c.hidden||!S.hide||!S.cfg.roles)return OD.apply(b,args);
-  if(c.sent){visible(c,'RPGM_HIDE_PAGE_REDRAW');return OD.apply(b,args);}
+  if(c.sent){if(S.cfg.line&&!/[^\s　]/.test(String(args[0]===undefined?'':args[0])))return OD.apply(b,args);/* MZ flushes an empty run after a pause */visible(c,'RPGM_HIDE_PAGE_REDRAW');return OD.apply(b,args);}
   var ctx=b._context||b.context,text=args[0],n=String(text===undefined?'':text).length;
   if(!ctx||typeof ctx.fillText!=='function'||typeof ctx.strokeText!=='function'||c.ink.length>=4000||c.inkBytes+n>16000||c.text.length+n>4000){visible(c,'RPGM_HIDE_UNSUPPORTED');return OD.apply(b,args);}
   var fill=ctx.fillText,stroke=ctx.strokeText,hits=0,q={args:Array.prototype.slice.call(args),paint:paint(b),alpha:ctx.globalAlpha};
@@ -120,7 +125,7 @@ const RPGM_SCRIPT=String.raw`(function(){
   var oBlt=Bitmap.prototype.blt;if(typeof oBlt==='function')Bitmap.prototype.blt=function(source,sx,sy,sw,sh,dx,dy,dw,dh){var r=oBlt.apply(this,arguments),c=S.cur;
    if(c&&c.bmp===this)['pic','full'].forEach(function(k){if(!c[k])return;try{var p=c[k].ctx;p.globalCompositeOperation='source-over';p.drawImage(source._canvas||source._image||source.canvas,sx,sy,sw,sh,dx,dy,dw||sw,dh||sh);}catch(e){c[k]=null;}});return r;};
   ['fillRect','fillAll','strokeRect','gradientFillRect','drawCircle','bltImage','adjustTone','rotateHue','blur'].forEach(function(name){var o=Bitmap.prototype[name];if(typeof o==='function')Bitmap.prototype[name]=function(){var c=S.cur;if(c&&c.bmp===this){c.pic=null;c.full=null;}return o.apply(this,arguments);};});
-  Bitmap.prototype.drawText=function(text,x,y,maxWidth,lineHeight,align){var c0=S.cur;if(c0&&c0.bmp===this&&this===c0.w.contents){if(S.cfg.rehide&&active()&&!c0.hidden&&!c0.glyphs)picture(c0);c0.glyphs=true;if(c0.pic&&!c0.hidden)noted(c0,this,arguments);}
+  Bitmap.prototype.drawText=function(text,x,y,maxWidth,lineHeight,align){var c0=S.cur;if(c0&&c0.bmp===this&&this===c0.w.contents){if(S.cfg.line&&c0.sent&&!c0.cleared&&active()&&goesOn(c0,arguments))c0.sent=false;if(S.cfg.rehide&&active()&&!c0.hidden&&!c0.glyphs)picture(c0);c0.glyphs=true;if(c0.pic&&!c0.hidden)noted(c0,this,arguments);}
    var o=S.owner,r=active()&&o&&o.contents===this&&uiRoot(o)?uiDraw(this,arguments,o):drawOriginal(this,arguments),self=this,c=S.cur;try{if(text!==undefined&&active()&&c&&c.w&&self===c.w.contents){
    if(!c.sent)track(self,String(text),x,y,maxWidth,lineHeight,align);
   }}catch(e){visible(c,'RPGM_HIDE_TRACK_FAILED');}return r;};
@@ -239,7 +244,7 @@ const RPGM_SCRIPT=String.raw`(function(){
  function clearUi(){var s=scr();for(var k in S.wins){send({ui:true,line:++S.ui,hidden:false,sw:s[0],sh:s[1],role:S.wins[k].role,id:'W'+k+':',box:[0,0,0,0],rects:[],text:''});delete S.wins[k];}}
  function scanWindow(w,seen,s){var snap=uiItems(w)||(!S.cfg.uiOnly&&itemsOf(w));if(!snap||!snap.items.length||S.cfg.windows===false&&['choice','name','log'].indexOf(snap.role)<0)return;var id=w.__mgId||(w.__mgId=++S.seq);seen[id]=1;
   var sig=JSON.stringify([snap.role,s,S.cfg.uiSize,snap.items.map(function(it){return [it.text,it.box.map(Math.round),it.sel,it.hidden===true,(it.rects||[]).map(function(r){return r.map(Math.round);})];})]);if(S.wins[id]&&S.wins[id].sig===sig)return;S.wins[id]={sig:sig,role:snap.role};var line=++S.ui;
-  snap.items.forEach(function(it,j){var o={ui:true,line:line,hidden:it.hidden===true,sw:s[0],sh:s[1],role:snap.role,id:'W'+id+':'+j,box:it.box,rects:it.rects||[],text:it.text,sel:it.sel===true};if(S.cfg.uiSize&&it.em>0)o.em=it.em;send(o);});}
+  snap.items.forEach(function(it,j){var o={ui:true,line:line,hidden:it.hidden===true,sw:s[0],sh:s[1],role:snap.role,id:'W'+id+':'+j,box:it.box,rects:it.rects||[],text:it.text,sel:it.sel===true};if(S.cfg.uiSize&&it.em>0)o.em=it.em;if(snap.items.length>1)o.of=snap.items.length;send(o);});}
  function scan(){
   if(!S.cfg.roles||!window.SceneManager)return;var list=[],seen={},s=scr();collect(SceneManager._scene,0,list);
   list.forEach(function(w){observe(function(){scanWindow(w,seen,s);});});
@@ -251,6 +256,7 @@ const RPGM_SCRIPT=String.raw`(function(){
    var redraw=next.roles&&['uiHide','names','rpgmLog'].some(function(k){return next[k]&&!(S.cfg.roles&&S.cfg[k]);});
    S.cfg=next;observe(uiRestore);if(active())startInstaller();if(redraw&&S.patched)observe(uiRedraw);return S.cfg;},
   hide:function(on){on=on===true;var was=S.hide;if(!on){if(S.cur&&S.cur.hidden&&S.cur.ink.length)observe(function(){picture(S.cur);});restore(S.cur);S.hide=false;uiRestore();}S.hide=on;if(on&&!was)observe(function(){rehide(S.cur);});if(on&&!was&&S.patched)observe(uiRedraw);if(S.cur&&S.cur.sent)publish(S.cur);return {requested:on,hidden:!!(S.cur&&S.cur.hidden&&S.cur.ink.length)};},
+  again:function(){for(var k in S.wins)S.wins[k].sig='';if(S.cur&&S.cur.sent&&!S.cur.cleared)observe(function(){S.cur.sig='';publish(S.cur);});if(S.patched&&active())observe(uiRedraw);},
   state:function(){return {patched:S.patched,line:S.line,ui:S.ui,cfg:S.cfg};}
  };
  var tries=0,t=0;

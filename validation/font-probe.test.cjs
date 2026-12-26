@@ -48,14 +48,14 @@ test('GameFonts.addFile imports a font the game loaded itself (memory dump or pr
  const gf=new GameFonts({config:dir,cache:dir},c=>changes.push(c),async()=>'');gf.current={status:'ready',root:'E:/Games/X',fonts:[]};
  const added=gf.addFile(src,'mem');assert.ok(added.length>=1);assert.equal(added[0].lang,'ja');assert.ok(added[0].names.length>=1);assert.match(added[0].source,/^内存 /);
  assert.equal(changes.length,1);assert.equal(gf.addFile(src,'mem').length,0,'same faces are not added twice');
- assert.ok(gf.payload(false).fonts[0].names.length>=1);
+ assert.ok(gf.payload().fonts[0].names.length>=1);
 });
 
 test('font probe DLL: hooks, pipe protocol, injection allow-list, bridge parsing and release packaging',()=>{
  const c=read('native/fontprobe/FontProbe.cpp');
  for(const n of ['CreateFontIndirectA','CreateFontA','ExtTextOutW','ExtTextOutA','TextOutW','GetGlyphOutlineW','GetGlyphOutlineA','AddFontMemResourceEx','AddFontResourceExW','AddFontResourceExA','GdipPrivateAddMemoryFont','GdipPrivateAddFontFile','GdipDrawString','DWriteCreateFactory'])assert.ok(c.includes('"'+n+'"'),n);
  assert.match(c,/for \(UINT cp : \{932u, \(UINT\)CP_ACP\}\)/,'ANSI faces decode as CP932 first');assert.match(c,/MeguLitFont-%lu/);
- const hb=read('native/HookBridge.cs');assert.match(hb,/FontProbe\(bit,loader,args\);/);assert.ok(hb.includes(String.raw`^ToMe_FONT src=(gdi|gdip|dwrite) size=(\d{1,4}) weight=(\d{1,4}) chars=(\d+) face=(.{1,64})$`));assert.ok(hb.includes(String.raw`^ToMe_FONTFILE kind=(mem|file) path=(.{4,900})$`));
+ const hb=read('native/HookBridge.cs');assert.match(hb,/FontProbe\(bit,loader,args\);/);assert.ok(hb.includes(String.raw`^ToMe_FONT src=(gdi|gdip|dwrite) size=(\d{1,4}) weight=(\d{1,4}) chars=(\d+) face=([^\t]{1,64})(?:\tdrawn=(.{1,64}))?$`));assert.ok(hb.includes(String.raw`^ToMe_FONTFILE kind=(mem|file) path=(.{4,900})$`));
  assert.match(read('native/HookInjector.cs'),/"MeguLitFont64\.dll"/);assert.match(read('native/HookInjector.cs'),/"MeguLitFont32\.dll"/);
  assert.match(read('tools/Release.ps1'),/'native\/MeguLitFont32\.dll','native\/MeguLitFont64\.dll'/);
 });

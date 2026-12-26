@@ -73,7 +73,7 @@ test('generated Alt+T keeps neutral work status, independent colour folds and a 
 test('desktop overlay region stays independent of the game window',()=>{
  const module=name=>fs.readFileSync(path.join(__dirname,'../web/reader/modules',name+'.js'),'utf8');
  assert.doesNotMatch(module('interaction'),/leftBound|rightBound|megulit-client-clip/);
- assert.match(module('interaction'),/Math.min\(innerWidth,r.right\+side\)/);
+ assert.match(module('interaction'),/right:Math\.min\(innerWidth,right\)/);
  assert.match(module('gal'),/galTranslationLineHeight/);
 });
 

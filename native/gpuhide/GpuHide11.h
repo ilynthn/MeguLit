@@ -54,6 +54,8 @@ template <class F> static bool Quads11(const Ctx11 &Ctx, UINT count, F vtx, std:
   out.push_back(x); }
  return true;
 }
+// A render target used as a texture (OPT followText), whether or not the draw's quads can be read.
+static void Sampled11(const Ctx11 &x) { if (x.tex0 && x.texture.rt) Learner.Sampled(x.tex0, x.rt == BackRes11 || !x.target.rt ? NULL : x.rt); }
 static std::vector<int> Decide11(const Ctx11 &Ctx, std::vector<Quad> &q, const char *kind, UINT count) {
  const TexInfo &ti = Ctx.texture, &rt = Ctx.target; bool back = Ctx.rt == BackRes11 || !rt.rt;
  if (Diag) { int g = 0; for (auto &x : q) if (GlyphLike(x, ti.w, ti.h)) g++; if (Frame % 300 == 0 || (g && Frame % 10 == 0)) { char b[900]; int n = _snprintf_s(b, sizeof b, _TRUNCATE, "F%u %s rt=%p(%ux%u%s) tex=%p(%ux%u%s) n=%u q=%u g=%d", Frame, kind, Ctx.rt, rt.w, rt.h, back ? " back" : "", Ctx.tex0, ti.w, ti.h, ti.rt ? " rt" : "", count, (unsigned)q.size(), g); for (size_t i = 0; i < q.size() && i < 6 && n < 700; i++) n += _snprintf_s(b + n, sizeof b - n, _TRUNCATE, " [%.0f,%.0f %.0fx%.0f uv %.3f,%.3f %.3fx%.3f]", q[i].x0, q[i].y0, q[i].x1 - q[i].x0, q[i].y1 - q[i].y0, q[i].u0, q[i].v0, q[i].u1 - q[i].u0, q[i].v1 - q[i].v0); Log("%s", b); } }
@@ -64,6 +66,26 @@ static std::vector<int> Decide11(const Ctx11 &Ctx, std::vector<Quad> &q, const c
  return LearnDraw(Ctx.tex0, ti.w, ti.h, back ? NULL : Ctx.rt, rt.w, rt.h, BackW11, BackH11, q, GetTickCount());
 }
 
+// An index buffer filled before the DLL arrived never passes Map / UpdateSubresource again (one title fills one
+// 0,1,2,3... list at start and draws every glyph batch through it), so every draw through it stayed undecodable. With
+// OPT indexRead 1 such a buffer is read once through a staging copy; later writes keep the shadow current as usual.
+// Only for a draw whose vertices are already shadowed, on the immediate context, and for a limited number of buffers.
+static int IndexReads11;
+static void ReadIndices11(ID3D11DeviceContext *c, ID3D11Buffer *ib) {
+ if (IndexReads11 >= 64 || c->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE) return;
+ D3D11_BUFFER_DESC d; ib->GetDesc(&d); if (!d.ByteWidth || d.ByteWidth > 1u << 20) return;
+ IndexReads11++;
+ ID3D11Device *dev = NULL; c->GetDevice(&dev); if (!dev) return;
+ D3D11_BUFFER_DESC s = {}; s.ByteWidth = d.ByteWidth; s.Usage = D3D11_USAGE_STAGING; s.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+ ID3D11Buffer *copy = NULL; HRESULT hr = dev->CreateBuffer(&s, NULL, &copy); dev->Release(); if (FAILED(hr) || !copy) return;
+ c->CopyResource(copy, ib);
+ D3D11_MAPPED_SUBRESOURCE m = {}; std::vector<unsigned char> bytes;
+ if (SUCCEEDED(c->Map(copy, 0, D3D11_MAP_READ, 0, &m)) && m.pData) { bytes.assign((const unsigned char *)m.pData, (const unsigned char *)m.pData + d.ByteWidth); c->Unmap(copy, 0); }
+ copy->Release(); if (bytes.empty()) return;
+ { Guard g; Shadow &x = Buffers[ib]; if (x.data.empty()) x.data.swap(bytes); }
+ Log("index buffer %p read once (%u bytes)", ib, d.ByteWidth);
+}
+
 // Reject draws the glyph observer cannot decode before reading the rest of the pipeline.
 // Keep full snapshots when the optional draw diagnostic is enabled.
 static bool Snapshot(ID3D11DeviceContext *c, UINT count, bool indexed, Ctx11 &x) {
@@ -72,7 +94,13 @@ static bool Snapshot(ID3D11DeviceContext *c, UINT count, bool indexed, Ctx11 &x)
  if (!Diag && !QuadTopology11(x.topo, count)) return false;
  ID3D11Buffer *vb = NULL; c->IAGetVertexBuffers(0, 1, &vb, &x.vbStride, &x.vbOff); if (vb) { x.vb = vb; vb->Release(); }
  if (indexed) {
-  ID3D11Buffer *ib = NULL; c->IAGetIndexBuffer(&ib, &x.ibFmt, &x.ibOff); if (ib) { x.ib = ib; ib->Release(); }
+  ID3D11Buffer *ib = NULL; c->IAGetIndexBuffer(&ib, &x.ibFmt, &x.ibOff);
+  if (ib) {
+   x.ib = ib; bool unread = false;
+   if (IndexRead && x.vbStride && QuadTopology11(x.topo, count)) { Guard g; unread = Buffers.find(x.vb) != Buffers.end() && Buffers.find(ib) == Buffers.end(); }
+   if (unread) ReadIndices11(c, ib);
+   ib->Release();
+  }
  }
  if (!Diag) {
   Guard g;
@@ -101,7 +129,7 @@ static void STDMETHODCALLTYPE HDraw11(ID3D11DeviceContext *c, UINT count, UINT s
  Draw11F o = (Draw11F)CurOrig; Ctx11 Ctx = {};
  if (!Snapshot(c, count, false, Ctx)) { o(c, count, start); return; }
  std::vector<int> drop; std::vector<Quad> q;
- { Guard g; auto vb = Buffers.find(Ctx.vb); bool ok = false;
+ { Guard g; auto vb = Buffers.find(Ctx.vb); bool ok = false; Sampled11(Ctx);
   if (!Ctx.hasViewport) { Ctx.vp.Width = (float)BackW11; Ctx.vp.Height = (float)BackH11; }
   if (vb != Buffers.end() && Ctx.vbStride) { const Shadow &s = vb->second; ok = Quads11(Ctx, count, [&](UINT i) -> const unsigned char * { size_t at = Ctx.vbOff + (size_t)(start + i) * Ctx.vbStride; return at + Ctx.vbStride <= s.data.size() ? &s.data[at] : NULL; }, q); }
   if (ok) drop = Decide11(Ctx, q, "D11", count); else if (Diag && Frame % 300 == 0) Log("F%u D11 undecoded n=%u layout=%p%s topo=%d vb=%p stride=%u shadow=%d", Frame, count, Ctx.layout, Layouts11.count(Ctx.layout) ? "" : "(guess)", (int)Ctx.topo, Ctx.vb, Ctx.vbStride, (int)Buffers.count(Ctx.vb)); }
@@ -114,7 +142,7 @@ static void STDMETHODCALLTYPE HDrawIndexed11(ID3D11DeviceContext *c, UINT count,
  DrawIdx11F o = (DrawIdx11F)CurOrig; Ctx11 Ctx = {};
  if (!Snapshot(c, count, true, Ctx)) { o(c, count, startIdx, base); return; }
  std::vector<int> drop; std::vector<Quad> q;
- { Guard g; auto vb = Buffers.find(Ctx.vb), ib = Buffers.find(Ctx.ib); bool ok = false;
+ { Guard g; auto vb = Buffers.find(Ctx.vb), ib = Buffers.find(Ctx.ib); bool ok = false; Sampled11(Ctx);
   if (!Ctx.hasViewport) { Ctx.vp.Width = (float)BackW11; Ctx.vp.Height = (float)BackH11; }
   if (vb != Buffers.end() && ib != Buffers.end() && Ctx.vbStride) { const Shadow &s = vb->second, &x = ib->second; bool i32 = Ctx.ibFmt == DXGI_FORMAT_R32_UINT; unsigned isz = i32 ? 4 : 2;
    ok = Quads11(Ctx, count, [&](UINT i) -> const unsigned char * { size_t ia = Ctx.ibOff + (size_t)(startIdx + i) * isz; if (ia + isz > x.data.size()) return NULL; UINT idx = i32 ? *(const UINT *)&x.data[ia] : *(const USHORT *)&x.data[ia]; size_t at = Ctx.vbOff + ((size_t)base + idx) * Ctx.vbStride; return at + Ctx.vbStride <= s.data.size() ? &s.data[at] : NULL; }, q); }

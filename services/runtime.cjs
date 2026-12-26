@@ -33,21 +33,32 @@ class Runtime {
   this.ankiAutoRequested=true;
   return this.ankiProcess().auto();
  }
- trackTextPath(prepared){if(!prepared?.session)return;this.textPaths??=new Set();this.textPaths.add(prepared.session);}
+ trackTextPath(prepared){if(!prepared?.session)return;this.textPaths??=new Set();this.textPaths.add(prepared.session);(this.preparedPaths??=new WeakMap()).set(prepared.session,prepared);}
  forgetTextPath(session){this.textPaths?.delete(session);}
+ /* A page MeguLit reads rests while learning mode is off (core/text-paths-web.cjs rest) and is handed to the next reader; every other
+    path, and all of them when MeguLit ends, stops. */
+ resumeTextPaths(){
+  if(this.resumeTimer)return;const resting=()=>[...(this.textPaths||[])].filter(s=>s.resting&&!s.stopped);
+  if(!resting().length)return;
+  this.resumeTimer=setInterval(()=>{const left=resting();
+   if(this.stopped||!left.length){clearInterval(this.resumeTimer);this.resumeTimer=null;return;}
+   if(this.libraryOnly()||this.readingStopPending)return;
+   const hook=this.reader?.gal?.hooks;if(hook)for(const s of left)try{require('../core/text-paths-launch.cjs').resume(this.preparedPaths.get(s),hook);}catch{}
+  },200);this.resumeTimer.unref?.();
+ }
  stopReading(){
   if(this.readingStopPending)return this.readingStopPending;
   if(this.macWine)require('./macos/wine-session.cjs').stop(this);
   this.macTextSession?.close();
-  this.bindGeneration=(this.bindGeneration||0)+1;this.pendingGame='';this.pendingExecutable='';this.readerReady=false;this.readerPhase='not-started';const reader=this.reader,paths=[...(this.textPaths||[])];
+  this.bindGeneration=(this.bindGeneration||0)+1;this.pendingGame='';this.pendingExecutable='';this.readerReady=false;this.readerPhase='not-started';clearTimeout(this.pageTimer);this.readerWatch?.stop();this.pageStuck=false;const reader=this.reader,paths=[...(this.textPaths||[])];
   let resolve,reject;const result=new Promise((yes,no)=>{resolve=yes;reject=no;});this.readingStopPending=result;result.catch(()=>{});
-  const work=(async()=>{const results=await Promise.allSettled([()=>reader?.stop(),...paths.map(p=>()=>p.stop())].map(async stop=>stop()));
+  const work=(async()=>{const results=await Promise.allSettled([()=>reader?.stop(),...paths.map(p=>()=>!this.stopped&&typeof p.rest==='function'?p.rest():p.stop())].map(async stop=>stop()));
    const failed=results.find(item=>item.status==='rejected');if(failed)throw failed.reason;
-   for(const p of paths)this.textPaths.delete(p);if(this.reader===reader)this.reader=null;
+   for(const p of paths)if(!p.resting||p.stopped)this.textPaths.delete(p);if(this.reader===reader)this.reader=null;
   })();
   work.then(()=>{this.readingStopPending=null;this.readingStopFailed=false;this.readerError='';resolve();},error=>{this.readingStopPending=null;this.readingStopFailed=true;this.readerError='READER_STOP_INCOMPLETE';reject(error);});return result;
  }
- config(){return require('../core/v4-config.cjs').cleanV4(readJSON(path.join(this.folder,'v4-preferences.json')));}
+ config(){return require('../core/v4-config.cjs').cleanV4(require('../core/json-file.cjs').readKept(path.join(this.folder,'v4-preferences.json')));}
  // Bind the window of a game MeguLit just launched; retried a few times while the reader/bridge finishes starting.
  bindLaunched(pid,started){if(this.libraryOnly())return;const generation=this.bindGeneration||0,current=()=>!this.stopped&&!this.libraryOnly()&&generation===(this.bindGeneration||0);if(!Number.isInteger(Number(pid))||Number(pid)<=0)return;/* the game MeguLit started itself (its script is injected early) */let marks=0;const mark=()=>{if(!current())return;const h=this.reader?.gal?.hooks;if(h)h.launchedPid=Number(pid);else if(++marks<40)setTimeout(mark,500).unref?.();};mark();let tries=0;const go=()=>{if(!current())return;const g=this.reader?.gal;if(g){g.send({type:'bindProcess',pid:String(pid),...(started?{started:String(started)}:{})});if(++tries<4)setTimeout(go,1500);}else if(++tries<20)setTimeout(go,500);};setTimeout(go,300);}
  prepareGame(executable,{enter=true}={}){if(this.libraryOnly())return;this.bindGeneration=(this.bindGeneration||0)+1;this.pendingGameEnter=enter;this.pendingGame=path.basename(executable,path.extname(executable));this.pendingExecutable=executable;this.reader?.selectGame(this.pendingGame,enter,executable);}
@@ -170,7 +181,18 @@ class Runtime {
  async readerHealth(request){
   if(this.libraryOnly())return {saved:false,libraryOnly:true};
   const phase=String(request.phase||'').slice(0,100),error=String(request.error||'').slice(0,3000);
-  this.readerReady=phase==='ready'&&!error;this.readerPhase=phase;this.readerError=error;
+  /* the page does not wait between its notes, and requests overtake each other: an older one after a newer is history */
+  if(Number.isFinite(request.page)&&Number.isSafeInteger(request.order)){
+   const last=this.healthSeen;
+   if(last&&(request.page<last.page||request.page===last.page&&request.order<last.order)){this.healthLog(phase,error);return {saved:true,late:true};}
+   this.healthSeen={page:request.page,order:request.order};
+  }
+  if(this.pageStuck){this.pageStuck=false;this.readerWatch?.stop();}/* a new page */
+  const was=this.readerReady;this.readerReady=phase==='ready'&&!error;this.readerPhase=phase;this.readerError=error;
+  /* up: the original may be hidden; loading again or failed: it is given back (core/hook-native.cjs configure) */
+  if(this.readerReady!==!!was)this.reader?.gal?.hooks?.reapplyConfig?.();
+  this.watchPage(phase,error);
+  if(this.readerReady)this.pageWatch().start();else this.readerWatch?.stop();
   if(error)await this.reader?.stop();
   this.emit('reader-health',this.readerStatus());
   const log=require('../core/log-sink.cjs'),file=this.healthLog(phase,error);
@@ -182,6 +204,31 @@ class Runtime {
   }
   return {saved:true};
  }
+ /* A page that stands at one module (its script or an answer was lost on the way to the webview) never goes on by itself. After 25 s
+    without a step the host loads it again; the bridge, the hooks and the game stay as they are (a page that loads again attaches
+    again). At most twice until a page came up. The second, short look is for a service that was held itself: what the page said
+    meanwhile is read first. */
+ watchPage(phase,error=''){
+  clearTimeout(this.pageTimer);this.pageTimer=null;
+  if(phase==='ready'&&!error&&!this.pageReplaced)this.pageReloads=0;
+  if(error||!phase.startsWith('loading:')||(this.pageReloads||0)>=2)return;
+  const later=(ms,next)=>{this.pageTimer=setTimeout(next,ms);this.pageTimer.unref?.();};
+  later(20000,()=>later(5000,()=>{
+   if(this.stopped||this.libraryOnly())return;
+   this.pageReloads=(this.pageReloads||0)+1;this.healthLog('reload','the page stood at '+phase);this.emit('reader-reload',{phase});
+  }));
+ }
+ /* A page that was up can stand still as a whole (services/page-watch.cjs). The game gets its text back first; then the host ends the page's
+    own process and loads it again, which a plain reload cannot do. Within the same two tries as above, given anew once a page has
+    answered for a minute; after them the game keeps its text. */
+ pageWatch(){return this.readerWatch??=new(require('./page-watch.cjs').PageWatch)({
+  ask:n=>{if(!this.reader?.gamePid)return false;this.emit('reader-ask',{n});return true;},
+  covered:on=>{this.pageStuck=on;this.healthLog(on?'stuck':'answers again',on?'the page has not answered for 5 s: the game shows its own text':'');
+   if(on||!this.reader?.windowFault){this.readerReady=!on;this.readerPhase=on?'stuck':'ready';this.reader?.gal?.hooks?.reapplyConfig?.();this.emit('reader-health',this.readerStatus());}},
+  replace:()=>{if(this.stopped||this.libraryOnly())return;
+   if((this.pageReloads||0)>=2){this.healthLog('stuck','the page was replaced twice already: the game keeps its own text');return;}
+   this.pageReloads=(this.pageReloads||0)+1;this.pageReplaced=true;this.healthLog('replace','the page\'s process is ended and the page loaded again');this.emit('reader-replace',{});},
+  well:()=>{this.pageReplaced=false;this.pageReloads=0;}});}
  healthLog(phase,error=''){
   if(!this.readerHealthLog){
    const dir=path.join(this.root,'logs');require('node:fs').mkdirSync(dir,{recursive:true});
@@ -201,6 +248,8 @@ class Runtime {
   switch(request.action){
    case 'reader_status':return this.readerStatus();
    case 'reader_health':return this.readerHealth(request);
+   /* the host about its question to the page (desktop/src/reader_page.rs) */
+   case 'reader_alive':if(request.stage==='failed')this.healthLog('host',String(request.error||'').slice(0,300));else this.readerWatch?.reply(request);return {saved:true};
    case 'reader_bootstrap':return {readerLayout:{...require('../core/profiles/defaults.cjs').layout,textLayers:require('../core/profiles/defaults.cjs').localTextLayers,capsule:require('../core/profiles/defaults.cjs').localCapsule},native:{...require('./settings.cjs').nativeDefaults,...readJSON(path.join(this.folder,'native-preferences.json'))},engines:Object.fromEntries(Object.entries(require('../core/engines.cjs').ENGINES).map(([name,engine])=>[name,{label:engine.label,hidden:!!engine.hidden,group:engine.group,kind:engine.kind,keyless:!!engine.keyless,editable:!!engine.editable,pair:!!engine.pair,baseUrl:engine.baseUrl,model:engine.model||'',models:require('../core/engines.cjs').modelsFor(name),hint:engine.hint||''}])),models:{gpt:require('../core/engines.cjs').modelsFor('gpt'),deepseek:require('../core/engines.cjs').modelsFor('deepseek')}};
    case 'reader_message':return (this.reader??=new(require('./reader.cjs').Reader)(this)).message(request.message);
    case 'reader_invoke':return (this.reader??=new(require('./reader.cjs').Reader)(this)).invoke(request.command,request.args);
@@ -245,10 +294,10 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    case 'reader_detach':await this.stopReading();return {stopped:true};
    /* at start (web/library-mode.js): the window bridge alone; the reader window comes the first time it is needed */
    case 'reader_standby':{if(this.readingStopPending)await this.readingStopPending;if(this.reader?.stopping)await this.reader.stopping;if(this.readingStopFailed||this.reader?.stopFailed)await this.stopReading();if(this.libraryOnly())return {libraryOnly:true,started:false};if(!this.reader||this.reader.closed)this.reader=new(require('./reader.cjs').Reader)(this);
-    return this.reader.standby(request);}
+    this.resumeTextPaths();return this.reader.standby(request);}
    case 'reader_attach':{if(this.readingStopPending)await this.readingStopPending;if(this.reader?.stopping)await this.reader.stopping;if(this.readingStopFailed||this.reader?.stopFailed)await this.stopReading();if(this.libraryOnly())return {libraryOnly:true,attached:false};if(!this.reader||this.reader.closed)this.reader=new(require('./reader.cjs').Reader)(this);
     if(process.platform==='darwin')return require('./macos/wine-session.cjs').attach(this, request.macTarget, request.wineGame);
-    return this.reader.attach(request);}
+    this.resumeTextPaths();return this.reader.attach(request);}
    case 'study_model':return (this.studyModel??=new(require('./study-model.cjs').Deployment)(this)).request(request);
    case 'model_status':return {...this.models().status(),runtime:this.local().status()};
    /* 2026-11-29 what the 模型名 field offers for a model on this computer (core/local-models.cjs): MeguLit's own llama-server (Sakura,

@@ -23,7 +23,7 @@ function rig(t,engine,{client=[1280,720],profile=Profiles.profileFor({engine})}=
  for(const file of ['HookBridge.exe','LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(dir,file),'');
  const spawn=()=>{const c=Object.assign(new EventEmitter(),{stdout:new PassThrough(),stdin:new PassThrough(),exitCode:null});
   c.stdin.on('data',()=>{});c.stdin.on('finish',()=>{if(c.exitCode===null){c.exitCode=0;c.emit('exit',0);c.emit('close',0);}});return c;};
- let now=1000;const shown=[],read=[],sent=[];
+ let now=1000;const shown=[],read=[],sent=[],scenes=[];
  const immersion=new Immersion(m=>{if(typeof m.dialogVisible==='boolean'&&!m.choiceOnly)shown.push({at:now,visible:m.dialogVisible});},()=>now);
  immersion.configure({immersion:true,dialogDetection:'marker'});immersion.bind('game|1|1');
  const placement=new OverlayPlacement({send:m=>sent.push(m)});placement.profile=profile;
@@ -33,13 +33,13 @@ function rig(t,engine,{client=[1280,720],profile=Profiles.profileFor({engine})}=
  const state={bound:true,gameProcessId:123,gameStarted:'639000000000000001',gameHwnd:'789',processName:'game',layout:{clientWidth:client[0],clientHeight:client[1]}};
  const prefs={hookAutoStart:true,bindEnabled:true,hookProfile:'embed',hookHide:true};
  const h=new HookNative({native:dir,hook:dir,logs:dir},m=>{
-  if(m.type==='hookPageLine')gal.hookEvent(m);if(m.type==='hookCharRects')placement.hook(m);
+  if(m.type==='dialogScene'){scenes.push(m.visible);h.sceneAway=!m.visible;}if(m.type==='hookPageLine')gal.hookEvent(m);if(m.type==='hookCharRects')placement.hook(m);
   if(typeof m.hookSource==='string'){if(m.hookSource)read.push(m.hookSource);immersion.source(m.hookSource,m.hookSourceEngine,m.hookSourceOrigin);}},spawn);
  clearInterval(h.timer);h.trace=()=>{};t.after(()=>h.stop());gal.hooks=h;reader.gal=gal;
  h.configure(prefs,state);h.setProfile(profile,{engine:profile.engine});placement.configure(prefs,state);
  const web=new W.WebTextPath({port:1}),connection={rpgmSource:new RpgmSource('rpgm'),webSource:new RpgmSource('web')};
  L.attach({path:'web',session:web},h);
- return {h,web,immersion,shown,read,sent,placement,resize:(w,c)=>{state.layout={clientWidth:w,clientHeight:c};placement.configure(prefs,state);web.setClient?.(w,c);},
+ return {scenes,h,web,immersion,shown,read,sent,placement,resize:(w,c)=>{state.layout={clientWidth:w,clientHeight:c};placement.configure(prefs,state);web.setClient?.(w,c);},
   report:o=>web.report(typeof o==='string'?o:JSON.stringify(o),connection),
   wait:ms=>{for(const end=now+ms;now<end;){now=Math.min(end,now+50);immersion.tick();}},
   /* the rows the reader draws: the last page it was sent */
@@ -66,6 +66,18 @@ test('TyranoScript: after a pause with no dialogue the reader is back with the f
  assert.deepEqual(r.shown.map(s=>s.visible),[false],'the dialogue is gone from the page: the reader goes with it');
  r.report(typed(2,'「',false));
  assert.deepEqual(r.shown.map(s=>s.visible),[false,true],'up with the sentence\'s first character, not when it is typed out');
+});
+
+/* 2026-12-25, RPG Maker MZ, cloud run: the title screen went over to the map (「scene changed 100%, box 100%」) and the reader stood aside for the
+   picture. The first sentence was typed in 1.8 s, hidden, and only its text at the pause brought the reader back: 3.2 s of an empty box */
+test('RPG Maker: the first sentence after the title screen brings the reader back with its first character, not when it is typed out',t=>{
+ const r=rig(t,'rpgmaker'),line='あっキョーダイ',say=(n,line_=1)=>r.report({...typed(line_,[...line].slice(0,n).join(''),n===[...line].length),engine:'rpgm'});
+ r.h.sceneAway=true;say(1);assert.deepEqual(r.scenes,[true]);
+ for(let n=2;n<=7;n++)say(n);assert.deepEqual(r.scenes,[true],'said once');assert.equal(r.read.at(-1),line);
+ r.report({...cleared(1),engine:'rpgm'});say(1,2);assert.deepEqual(r.scenes,[true],'nothing to say while the reader is up');
+});
+test('RPG Maker: a sentence the game draws itself does not bring the reader over another screen',t=>{
+ const r=rig(t,'rpgmaker');r.h.sceneAway=true;r.report({...typed(1,'あ',false),engine:'rpgm',hidden:false});assert.deepEqual(r.scenes,[]);
 });
 
 /* rpg_windows.js in its own words: one character per update; bitmap.drawText strokes and fills on the canvas context */
@@ -98,6 +110,24 @@ for(const engine of ['MV','MZ'])test('RPG Maker '+engine+': a hidden sentence is
  assert.deepEqual([...g.c.ink],[],'the game\'s own glyphs never reach the canvas');
 });
 
+/* 2026-12-24 (げぼくライフ！ on a slow machine): 「ん……？」 waits for a key (\!), then the same page goes on. The second half counted as a
+   redraw of the page: the game's own text came back under MeguLit's, and the reader kept the first half. */
+for(const engine of ['MV','MZ'])test('RPG Maker '+engine+': a message that waits for a key in its middle and goes on stays hidden, in place, and is read whole',t=>{
+ const r=rig(t,'rpgmaker',{client:[816,624]}),g=game(engine,r.web.drawCfg),FIRST='ん……？',NEXT='どうしたの？';
+ const pass=()=>{for(const s of g.take())r.report(s);r.wait(50);},rows=()=>r.drawn().map(l=>l.text).join('').replace(/\n/g,'');
+ g.start(FIRST);for(let n=0;n<=[...FIRST].length;n++){g.frame();pass();}
+ assert.deepEqual(r.read,[FIRST]);
+ g.c.msg.contents.drawText('',300,0,60,36);pass();/* what MZ flushes when the wait ends */
+ assert.equal(g.c.ink.join(''),'');assert.equal(rows(),FIRST);
+ for(const [i,ch] of [...NEXT].entries()){g.c.msg.contents.drawText(ch,i*28,36,60,36);g.c.msg.updateMessage();pass();
+  assert.equal(g.c.ink.join(''),'','the game\'s own glyphs stay off the canvas');
+  assert.equal(rows(),FIRST+[...NEXT].slice(0,i+1).join(''),'what is typed so far stands on the page');}
+ g.c.msg.startPause();pass();
+ assert.deepEqual(r.read.map(s=>s.replace(/\n/g,'')),[FIRST,FIRST+NEXT]);
+ g.c.msg.contents.drawText('ん',0,0,60,36);
+ assert.ok(g.c.ink.join('')!=='','a page drawn over from its start is the game\'s again');
+});
+
 test('RPG Maker: the original shown again in mid-sentence, and a scene left in mid-sentence, are told at once',()=>{
  const g=game('MV',{roles:true,line:true}),last=()=>JSON.parse(g.take().at(-1));g.start('待ちやがれ！');g.frame();g.frame();
  assert.equal(last().hidden,true);
@@ -106,6 +136,14 @@ test('RPG Maker: the original shown again in mid-sentence, and a scene left in m
  assert.deepEqual([...g.c.ink],['待','ち','や'],'the game has its own text back');
  g.frame();assert.equal(g.take().length,0,'told once');
  g.c.SceneManager._scene={children:[]};g.c.timers.at(-1)();assert.equal(last().text,'','gone with the scene');
+});
+
+/* 2026-12-24 learning mode off and on again (core/text-paths-web.cjs rest / wake) */
+test('RPG Maker: a sentence that stands on the page is told again to the reader that opened since',()=>{
+ const g=game('MZ',{roles:true,line:true});g.start('待て！');for(let n=0;n<4;n++)g.frame();
+ assert.equal(JSON.parse(g.take().at(-1)).text,'待て！');
+ g.c.__megulitRpgm.hide(false);g.take();
+ g.c.__megulitRpgm.again();assert.equal(JSON.parse(g.take().at(-1)).text,'待て！');
 });
 
 test('RPG Maker with a seed of its own: told at its pause, as before',()=>{

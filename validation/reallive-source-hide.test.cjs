@@ -14,7 +14,8 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const fx=JSON.parse(read('validation/fixtures/engine-sigs/reallive-draw.json'));
 const segsOf=g=>g.segments.map(s=>({va:parseInt(s.va,16),code:Buffer.from(s.hex,'hex')}));
-const reallive=extra=>{const p=Profiles.profileFor({engine:'reallive',exe:'RealLive.exe'});return extra?Profiles.apply(p,extra,'test'):p;};
+/* 有自己种子的游戏；没人校准过的走未校准层（validation/reallive-uncalibrated.test.cjs） */
+const reallive=extra=>{const p=require('./helpers/kirikiri-seeded.cjs').seededFor('reallive',{exe:'RealLive.exe'});return extra?Profiles.apply(p,extra,'test'):p;};
 
 test('RealLive fast-forward keeps the final hidden page, indent and glyph boxes across chunks',()=>{
  const tp=require('../core/text-paths.cjs');
@@ -77,11 +78,11 @@ test('原生自检的头文件和夹具同步',()=>{
 /* 2026-12-08 转正合并（统筹）：完整 MeguLit 实机没全过之前，引擎层不默认打开，版本差分手动开 */
 const ON={draw:{sourceHide:3,sourceHideProbe:true}};
 test('引擎层默认不开：RealLive 的键都是默认值，所有引擎的 draw 设置与 base 相同',()=>{
- for(const p of [reallive(),Profiles.profileFor({}),Profiles.profileFor({engine:'siglus',exe:'SiglusEngine.exe'}),require('./helpers/kirikiri-seeded.cjs').seeded({exe:'Neutral.exe'})]){
+ for(const p of [reallive(),Profiles.profileFor({}),require('./helpers/kirikiri-seeded.cjs').seededFor('siglus',{exe:'SiglusEngine.exe'}),require('./helpers/kirikiri-seeded.cjs').seeded({exe:'Neutral.exe'})]){
   assert.equal(Profiles.get(p,'draw.sourceHide',null),0);assert.equal(Profiles.get(p,'draw.sourceHideProbe',null),false);
   assert.deepEqual(ED.settings(p),{clear:false,choiceFrames:[],roles:false});
  }
- assert.doesNotMatch(read('core/profiles/engines/reallive.cjs'),/sourceHide(?:Probe)?:/);
+ assert.deepEqual(Profiles.loadEngine('reallive').settings,{source:{scriptSemantics:true}});
 });
 
 /* a HookNative whose control file goes to a folder of this test */
@@ -145,7 +146,7 @@ test('桥接：MeguLit_SRCHIDE hit 点名的是上游文本流本身；不开键
  /* Reallive.cpp 只多两行：引入 RealliveDraw.h、attach 时先读镜像；"RealLive" 钩子的参数和上游一样，不加 text_fun、不改 split / 上下文 */
  const cpp=read('native/megulithook/Reallive.cpp');
  assert.equal((cpp.match(/RealliveDraw/g)||[]).length,2);
- assert.match(cpp,/RealliveDraw::Arm\(processStartAddress\);/);
+ assert.match(cpp,/if \(!RealliveDraw::Arm\(processStartAddress\)\) RealliveMaxBody::Arm\(\);/);
  assert.match(cpp,/hp\.address = j;\s*hp\.offset = stackoffset\(5\);\s*hp\.split = regoffset\(esp\);\s*hp\.type = CODEC_ANSI_BE \| USING_SPLIT;\s*\/\/ GROWL_DWORD\(hp\.address\);\s*return NewHook\(hp, "RealLive"\);/);
  assert.doesNotMatch(cpp.slice(cpp.indexOf('static bool InsertRealliveDynamicHook'),cpp.indexOf('void InsertRealliveHook')),/NO_CONTEXT|StreamOf|text_fun/);
  assert.match(read('native/megulithook/build-x86.cmd'),/Reallive\.cpp RealliveDraw\.h RealliveDrawSig\.h/);

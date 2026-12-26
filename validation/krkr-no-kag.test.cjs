@@ -18,6 +18,21 @@ test('HookBridge: the no-KAG DrawText gate decides auto-select and the rival swi
  assert.match(SRC,/krkr no-KAG: dialogue stream /,'the stream with whole lines takes the selection');
  assert.match(SRC,/if\(!KrkrNoKagSelfTest\(\)\)throw/,'--self-test covers it');});
 
+/* 2026-12-25 (second start of a KiriKiri 2.2x game: the button hints laid out on the title were chosen as the first line and stood over
+   the menu). The behaviour is in KrkrNoKagSelfTest; the pattern itself is checked here on the two texts of that log. */
+test('HookBridge: button hints and name lists of a KiriKiri draw stream choose no stream',()=>{
+ for(const who of ['c','rv'])assert.ok(SRC.includes('!KrkrDrawnLabels('+who+'.name,text)'),who+': auto-select and rival switch');
+ assert.match(SRC,/static bool KrkrDrawnLabels\(string name,string text\)\{return KrkrRank\(name\)>0&&!KrkrNoKag\(\)&&\(EmbedTextPolicy\.Unmarked\(text\)\|\|EmbedTextPolicy\.ConfirmBox\(text\)\);\}/);
+ /* 2026-12-25 (VM run, the first thing pressed was "back to the title"): the question of that box became the line and stayed on the title */
+ const box=new RegExp(fs.readFileSync(path.join(__dirname,'../native/EmbedTextPolicy.cs'),'utf8').match(/Confirm = new Regex\(@"([^"]+)"\)/)[1]);
+ for(const t of ['タイトル画面に戻ります。本当に宜しいですか？','クイックセーブします。宜しいですか？','ゲームを終了しますか？'])assert.ok(box.test(t),t);
+ for(const t of ['「データを上書きしてもいいですか？」','いいですか？','　十月もなかばを過ぎたばかりだ。'])assert.ok(!box.test(t),t);
+ const policy=fs.readFileSync(path.join(__dirname,'..','native','EmbedTextPolicy.cs'),'utf8');
+ const mark=new RegExp(/SentenceMark = new Regex\(@"([^"\r\n]*)"/.exec(policy)[1]);
+ for(const label of ['コンフィグを開くコンフィグを開くメッセージウィンドウを隠すセーブロードメッセージ履歴を表示','宇佐美 ハル浅井 花音美輪 椿姫白鳥 水羽浅井 権三'])assert.doesNotMatch(label,mark);
+ for(const line of ['　十月もなかばを過ぎたばかりだというのに、その日は','「うん」','――そう'])assert.match(line,mark);
+});
+
 test('cold run: Cardinal\'s tape is written to the run folder when it has dialogue',async()=>{const R=require('../services/cold-test-run.cjs'),Tape=require('../core/cardinal/tape.cjs');
  const dir=fs.mkdtempSync(path.join(process.env.MEGULIT_TMP||os.tmpdir(),'krkr-tape-'));Tape.clear();
  const child=new EventEmitter();child.stdout=new PassThrough();child.stdin=new PassThrough();child.kill=()=>{};

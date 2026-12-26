@@ -1675,6 +1675,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "megulit"
+version = "1.4.46"
+dependencies = [
+ "log",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-runtime",
+ "webview2-com",
+ "windows-core",
+ "windows-sys 0.61.2",
+ "wry",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3357,22 +3374,6 @@ dependencies = [
  "futures-sink",
  "pin-project-lite",
  "tokio",
-]
-
-[[package]]
-name = "megulit"
-version = "1.4.46"
-dependencies = [
- "log",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-runtime",
- "webview2-com",
- "windows-sys 0.61.2",
- "wry",
 ]
 
 [[package]]

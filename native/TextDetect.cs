@@ -16,17 +16,26 @@ public static class TextDetect{
     // gpu (DirectML), cpu, or why there is no detector (missing / failed: ...)
     public static string Device="";public static double LastMs;
     // Tests and timing: open another model file, or the CPU only. Takes effect on the next run.
-    public static void Open(string path,bool cpuOnly){lock(Gate){Close();ModelPath=path;CpuOnly=cpuOnly;}}
-    static bool CpuOnly;
+    public static void Open(string path,bool cpuOnly){lock(Gate){Close();ModelPath=path;Gpu=!cpuOnly;}}
+    // The GPU is for cover mode, which has a line waiting. A look at the options (at most one a line, on a thread of its own) runs on the CPU:
+    // it takes nothing from the game's GPU, loads in a third of the time and gives its memory back when let go (measured 2026-12-25: 180 to
+    // 50 MB; DirectML kept 290 of 330).
+    static bool Gpu;
     static void Close(){if(Session!=null)Session.Dispose();if(Model!=null)Model.Dispose();Session=null;Model=null;Tried=false;Device="";}
-    public static bool Available{get{lock(Gate)return Load();}}
+    public static bool Available{get{lock(Gate){bool there=Load();Used();return there;}}}
+    // Not used for a while (the options are looked for now and then, core/choice-look.cjs): the model is let go, the next use loads it again.
+    // Cover mode keeps its own: its next line must not wait for the load. TextRead lets its own go the same way.
+    public static int IdleMs=120000;
+    static readonly System.Threading.Timer Idle=new System.Threading.Timer(delegate{lock(Gate)if(Session!=null&&Environment.TickCount-LastUse>=IdleMs-50&&!Gpu){Close();Log("released, not used");}});
+    static int LastUse;
+    static void Used(){if(Session==null)return;LastUse=Environment.TickCount;Idle.Change(IdleMs,System.Threading.Timeout.Infinite);}
     // Cover mode that has to find its box (2026-12-18): the model loaded, its session made and run once at the size a picture of
     // the game is read at, when the user turns it on, so the first line does not wait for it (RTX 4080: 2447 ms for the first line,
     // load and session included, about 90 ms each after). The run is what DirectML pays once per input size (993 ms there).
     // wanted is asked under the lock: cover turned off before this ran, nothing is loaded.
     public static void Warm(int width,int height,Func<bool> wanted){
         lock(Gate){
-            if(!wanted()||!Load()||width<32||height<32)return;
+            if(!wanted())return;if(!Gpu)Close();Gpu=true;if(!Load()||width<32||height<32)return;
             var clock=Stopwatch.StartNew();int w,h;Shape(width,height,out w,out h);
             try{Run(Session,new float[3*w*h],w,h);Log(Device+" warm "+width+"x"+height+" in "+w+"x"+h+" ms="+clock.Elapsed.TotalMilliseconds.ToString("0.0"));}
             catch(Exception error){Log(Device+" warm failed: "+error.Message);}
@@ -36,9 +45,10 @@ public static class TextDetect{
     // Off the caller's thread, which is the bridge's own: a warm-up or a run holds Gate for as long as it takes (2026-12-23 live
     // test: 14 s on a busy PC), and the bridge waited there with its click regions, layout and layer not moving. wanted is asked
     // under the lock as for Warm: cover turned on again before this ran, the model stays.
-    public static void Release(Func<bool> wanted){new System.Threading.Thread(delegate(){lock(Gate)if(!wanted())Close();}){IsBackground=true}.Start();}
-    static void Shape(int width,int height,out int w,out int h){
-        double scale=Math.Min(1.0,(double)Side/Math.Max(width,height));
+    public static void Release(Func<bool> wanted){new System.Threading.Thread(delegate(){lock(Gate)if(!wanted()){Close();Gpu=false;}}){IsBackground=true}.Start();}
+    static void Shape(int width,int height,out int w,out int h){Shape(width,height,0,out w,out h);}
+    static void Shape(int width,int height,int side,out int w,out int h){
+        double scale=side>0?(double)side/Math.Max(width,height):Math.Min(1.0,(double)Side/Math.Max(width,height));
         w=Math.Max(32,(int)Math.Round(width*scale/32)*32);h=Math.Max(32,(int)Math.Round(height*scale/32)*32);
     }
     static bool Load(){
@@ -46,9 +56,9 @@ public static class TextDetect{
         if(!File.Exists(ModelPath)){Device="missing";return false;}
         try{Model=LearningModel.LoadFromFilePath(ModelPath);InputName=Model.InputFeatures[0].Name;OutputName=Model.OutputFeatures[0].Name;}
         catch(Exception error){Model=null;Device="failed: "+error.Message;Log(Device);return false;}
-        var kinds=CpuOnly?new[]{LearningModelDeviceKind.Cpu}:new[]{LearningModelDeviceKind.DirectXHighPerformance,LearningModelDeviceKind.Cpu};
+        var kinds=Gpu?new[]{LearningModelDeviceKind.DirectXHighPerformance,LearningModelDeviceKind.Cpu}:new[]{LearningModelDeviceKind.Cpu};
         foreach(var kind in kinds){
-            try{var session=new LearningModelSession(Model,new LearningModelDevice(kind));
+            try{var session=Start(Model,kind);
                 /* a first run on a small picture: a device that loads the model but cannot run it fails here, not on a game's line */
                 Run(session,new float[3*32*32],32,32);Session=session;Device=kind==LearningModelDeviceKind.Cpu?"cpu":"gpu";Log("ready "+Device);return true;}
             catch(Exception error){Log((kind==LearningModelDeviceKind.Cpu?"cpu":"gpu")+" failed: "+error.Message);}
@@ -57,6 +67,24 @@ public static class TextDetect{
     }
     [ComImport,Guid("5b0d3235-4dba-4d44-865e-8f1d0e4fd04d"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IMemoryBufferByteAccess{void GetBuffer(out IntPtr buffer,out uint capacity);}
+    // On the CPU Windows ML takes every core and keeps them spinning between two steps: one look at the options cost 5 to 15 seconds of CPU
+    // time in half a second, while the game draws. A few threads that sleep when they wait do the same work (ILearningModelSessionOptionsNative,
+    // Windows 10 2004 and later; an older one runs as before).
+    public static uint Threads=(uint)Math.Max(Math.Min(2,Environment.ProcessorCount),Math.Min(4,Environment.ProcessorCount/4));
+    [ComImport,Guid("c71e953f-37b4-4564-8658-d8396866db0d"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ISessionThreads{void SetIntraOpNumThreadsOverride(uint count);}
+    [ComImport,Guid("5da37a26-0526-414b-91e4-2a0fa3ddba40"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ISessionSpinning{void SetIntraOpThreadSpinning([MarshalAs(UnmanagedType.U1)]bool allow);}
+    public static LearningModelSession Start(LearningModel model,LearningModelDeviceKind kind){
+        if(kind==LearningModelDeviceKind.Cpu)try{return StartQuiet(model,kind);}catch(Exception error){Log("threads not limited: "+error.Message);}
+        return new LearningModelSession(model,new LearningModelDevice(kind));
+    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static LearningModelSession StartQuiet(LearningModel model,LearningModelDeviceKind kind){
+        var options=new LearningModelSessionOptions();((ISessionThreads)(object)options).SetIntraOpNumThreadsOverride(Threads);
+        var spinning=(object)options as ISessionSpinning;if(spinning!=null)spinning.SetIntraOpThreadSpinning(false);
+        return new LearningModelSession(model,new LearningModelDevice(kind),options);
+    }
     static float[] Run(LearningModelSession session,float[] input,int width,int height){
         var binding=new LearningModelBinding(session);
         binding.Bind(InputName,TensorFloat.CreateFromArray(new long[]{1,3,height,width},input));
@@ -69,16 +97,18 @@ public static class TextDetect{
         return map;
     }
     // The text on a picture: one rectangle per line (a column for vertical text), in the picture's pixels. Null when there is no detector.
-    public static List<Rectangle> Lines(Bitmap image){
+    // side: how long the longer side is when it is read (0: at most 960, never enlarged)
+    public static List<Rectangle> Lines(Bitmap image){return Lines(image,0);}
+    public static List<Rectangle> Lines(Bitmap image,int side){
         lock(Gate){
             if(!Load())return null;
             var clock=Stopwatch.StartNew();
-            int width,height;Shape(image.Width,image.Height,out width,out height);
+            int width,height;Shape(image.Width,image.Height,side,out width,out height);
             float[] map;
             try{map=Run(Session,Input(image,width,height),width,height);}
             catch(Exception error){Log(Device+" run failed: "+error.Message);return null;}
             var lines=Boxes(map,width,height,(double)image.Width/width,(double)image.Height/height,image.Width,image.Height);
-            LastMs=clock.Elapsed.TotalMilliseconds;
+            LastMs=clock.Elapsed.TotalMilliseconds;Used();
             Log(Device+" "+image.Width+"x"+image.Height+" in "+width+"x"+height+" lines="+lines.Count+" ms="+LastMs.ToString("0.0"));
             return lines;
         }

@@ -190,6 +190,9 @@ def install_fakes():
             leaf[0].render_of.insert(0, Button(entry.action))
         for _ in range(2):
             renpy.display.render.render_screen(state['tree'], 1280, 720)
+        during = state.pop('during_menu', None)
+        if during:
+            during()
         state['choice_screen'] = None
         return items[0][1]
     exports.display_menu = display_menu
@@ -401,12 +404,162 @@ def scroll_history(fakes, ctl, control, out):
     return {'frames': frames, 'restored': all(r.alpha == r.uniforms['u_renpy_alpha'] == 1.0 for r in cache.values())}
 
 
-def run_sink_full(script, ctl, custom=False, scroll=False):
+def follow(fakes, ctl, control, out):
+    # #clearline (a game nobody calibrated): each step is one change of the screen and the frame after it. Returned per step:
+    # what the script reported, and which Texts the game drew visibly.
+    renpy, store, Render, Text, Matrix, nvl_show_core, say_show, state = fakes
+    with open(ctl, 'wb') as f:
+        f.write(control.encode('utf-16'))
+    sys._megulit_renpy_ctl = ctl
+    hide = [True]
+    sys._megulit_renpy_hide = lambda: hide[0]
+    original, cache, steps = Text.render, {}, []
+
+    def cached(d, *a, **k):
+        if d not in cache:
+            cache[d] = original(d, *a, **k)
+        return cache[d]
+    Text.render = cached
+    renpy.display.render.redraw = lambda d, when: cache.pop(d, None)
+    clock = [1000.0]
+    time_time, time.time = time.time, lambda: clock[0]
+
+    def text(what, *rows, **k):
+        return Text(what, k.get('size', 24), list(rows) or [what])
+
+    def screen(*texts):
+        root = Render()
+        window = root.blit(Render(), (100, 50))
+        for t, pos in texts:
+            window.blit(Render(t), pos)
+        state['tree'] = root
+
+    def frame(name, count=1):
+        for _ in range(count):
+            clock[0] += 0.1
+            renpy.display.render.render_screen(state['tree'], 1280, 720)
+        node, drawn = [state['tree']], []
+        while node:
+            n = node.pop()
+            drawn += [d for d in n.render_of if isinstance(d, Text)]
+            node.extend(e[0] for e in reversed(n.children))
+        steps.append([name, out[:], [d.text_parameter[:1] if getattr(d, 'slow', False) else d.text_parameter for d in drawn if d not in cache or cache[d].alpha != 0.0]])
+        del out[:]
+
+    def say(name, who, what, texts, show=say_show):
+        screen(*texts)
+        renpy.character.display_say(who, what, show)
+        frame(name)
+    save = text(u'\u30bb\u30fc\u30d6')
+    first = u'\u4eca\u65e5\u306f\u6674\u308c'
+    a = text(first)
+    a.style.color = (255, 204, 0, 255)
+    say('line', u'\u6625\u9999', first, [(a, (60, 500)), (save, (900, 600))])
+    screen((text(first), (60, 500)), (save, (900, 600)))
+    frame('shown again')
+    b = state['tree'].children[0][0].children[0][0].render_of[0]
+    screen((b, (60, 460)), (save, (900, 600)))
+    frame('moved')
+    screen((save, (900, 600)))
+    frame('game menu')
+    screen((b, (60, 460)), (save, (900, 600)))
+    frame('back')
+    # the game's own history screen, once over the say window and once alone (a menu); its last row is the sentence on screen
+    old = u'\u6614\u306e\u53f0\u8a5e'
+    store._history_list = [types.SimpleNamespace(who=None, what=old), types.SimpleNamespace(who=u'\u6625\u9999', what=first)]
+    state['history_screen'] = object()
+    past = [(text(old), (300, 100)), (text(first), (300, 140))]
+    screen((b, (60, 460)), *past)
+    frame('history over the line', 3)
+    screen(*past)
+    frame('history', 3)
+    state['history_screen'] = None
+    screen((b, (60, 460)), (save, (900, 600)))
+    frame('history closed', 2)
+    # {w}: Ren'Py lays the whole sentence out at once, the glyphs after the click wait with time -1 (text.py update, {_end})
+    c = text(u'\u306f\u3044\u3002{w}\u3044\u3044\u3048\u3002', u'\u306f\u3044\u3002\u3044\u3044\u3048\u3002')
+    for g in c._layout.lines[0].glyphs[3:]:
+        g.time = -1
+    say('up to {w}', None, c.text_parameter, [(c, (60, 600)), (save, (900, 600))])
+    c._layout = text(u'x', u'\u306f\u3044\u3002\u3044\u3044\u3048\u3002')._layout
+    frame('after {w}')
+    # a say screen whose Text gives no glyphs
+    d = text(u'\u8aad\u3081\u306a\u3044\u884c', u'')
+    d._layout = None
+    say('no glyphs', None, d.text_parameter, [(d, (60, 500)), (save, (900, 600))])
+    frame('still no glyphs', 3)
+    # a font with one glyph for \u2026\u2026 and for \u2014\u2014 (Ren'Py 8 shapes with HarfBuzz; the glyph names its first character), beside ruby tags
+    e = text(u'\u2026\u2026\u3042\u2014\u2014{rb}\u6d6e{/rb}{rt}\u3046{/rt}\u304f\u2014\u2014\u3002', u'\u2026\u3042\u2014\u6d6e\u304f\u2014\u3002')
+    at = 0
+    for g in e._layout.lines[0].glyphs[:7]:
+        g.x, g.advance = at, 96 if g.character in (0x2026, 0x2014) else 48
+        at += g.advance
+    say('ligatures', None, e.text_parameter, [(e, (60, 600)), (save, (900, 600))])
+    screen((save, (900, 600)))
+    frame('left on its own', 260)
+    rows = [text(ch * 3) for ch in u'\u4e00\u4e8c\u4e09\u56db']
+    for i in range(3):
+        store.nvl_list = [('n', t.text_parameter, {}) for t in rows[:i + 1]]
+        say('nvl %d' % (i + 1), None, rows[i].text_parameter, [(t, (60, 100 + 40 * k)) for k, t in enumerate(rows[:i + 1])], nvl_show_core)
+    store.nvl_list = [('n', t.text_parameter, {}) for t in rows]
+    say('nvl scrolled', None, rows[3].text_parameter, [(t, (60, 100 + 40 * k)) for k, t in enumerate(rows[1:])], nvl_show_core)
+    rows[3].slow = True  # the game is still typing its newest sentence
+    hide[0] = False
+    frame('hide off')
+    hide[0] = True
+    frame('hide on', 3)
+    screen((save, (900, 600)))
+    frame('page gone')
+    # the speaker's name and a choice's captions, and the game menu opened over them
+    who, said = text(u'\u6625\u9999'), text(u'\u5bcc\u58eb\u5c71')
+    state['who'] = who
+    say('named', who.text_parameter, said.text_parameter, [(who, (60, 460)), (said, (60, 500)), (save, (900, 600))])
+    screen((save, (900, 600)))
+    state['who'] = None
+    frame('named, game menu')
+    who = state['who'] = text(who.text_parameter)
+    screen((who, (60, 460)), (said, (60, 500)), (save, (900, 600)))
+    frame('named, back', 2)
+    screen((save, (900, 600)))
+    state['who'] = None
+    frame('named, gone')
+    yes, no = text(u'\u306f\u3044'), text(u'\u3044\u3044\u3048')
+    screen((yes, (400, 200)), (no, (400, 260)))
+
+    def game_menu():
+        asked, tree = state['choice_screen'], state['tree']
+        frame('choice')
+        state['choice_screen'] = None
+        screen((save, (900, 600)))
+        frame('choice, game menu')
+        state['choice_screen'], state['tree'] = asked, tree
+        frame('choice, back', 2)
+    state['during_menu'] = game_menu
+    renpy.exports.display_menu([(yes.text_parameter, 1), (no.text_parameter, 2)])
+    screen((save, (900, 600)))
+    frame('choice, answered')
+    # a game whose screens the script cannot walk: a look fails once
+    core, walk = sys._megulit_renpy, sys._megulit_renpy.walk
+    say('before the fault', None, first, [(text(first), (60, 500)), (save, (900, 600))])
+    core.walk = lambda *a, **k: 1 // 0
+    core.follow_at = 0.0
+    frame('fault')
+    core.walk = walk
+    last = u'\u6b21\u306e\u53f0\u8a5e\u3067\u3059\u3002'
+    say('after the fault', None, last, [(text(last), (60, 500)), (save, (900, 600))])
+    Text.render, time.time = original, time_time
+    return steps
+
+
+def run_sink_full(script, ctl, custom=False, scroll=False, following=False):
     fakes = install_fakes()
     out = []
     sys._megulit_renpy_sink = out.append
     src = open(script, 'rb').read().decode('utf-8')
     exec(compile(src, script, 'exec'), {'__name__': '__main__'})
+    if following:
+        sys.stdout.buffer.write(json.dumps(follow(fakes, ctl, custom, out)).encode('utf-8'))
+        return 0
     if scroll:
         sys.stdout.buffer.write(json.dumps(scroll_history(fakes, ctl, custom, out)).encode('utf-8'))
         return 0
@@ -460,6 +613,66 @@ def run_sink(script):
     scenario(fakes)
     out.append('HOST alpha3=%s' % (fakes[7].get('alpha3'),))
     sys.stdout.buffer.write(json.dumps(out).encode('utf-8'))
+    return 0
+
+
+def run_pipe(script, ctl, control):
+    # The script on its real pipe: MeguLit goes away while its hide event stays set (it crashed). -> what the pipe got first, and
+    # whether the game drew its sentence before, while and after.
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.CreateNamedPipeW.restype = wintypes.HANDLE
+    k32.CreateNamedPipeW.argtypes = [wintypes.LPCWSTR] + [wintypes.DWORD] * 6 + [wintypes.LPVOID]
+    k32.ConnectNamedPipe.argtypes = [wintypes.HANDLE, wintypes.LPVOID]
+    k32.ReadFile.argtypes = [wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    pipe = k32.CreateNamedPipeW('\\\\.\\pipe\\MeguLitRenpy-%d' % os.getpid(), 1, 0, 1, 65536, 65536, 0, None)
+    got = []
+
+    def bridge():
+        k32.ConnectNamedPipe(pipe, None)
+        buf, n, rest = ctypes.create_string_buffer(65536), wintypes.DWORD(), b''
+        while b'ToMe_CHARS ' not in rest and k32.ReadFile(pipe, buf, 65536, ctypes.byref(n), None):
+            rest += buf.raw[:n.value]
+        got.extend(rest.decode('utf-8').splitlines())
+    reader = threading.Thread(target=bridge, daemon=True)
+    reader.start()
+    with open(ctl, 'wb') as f:
+        f.write(control.encode('utf-16'))
+    sys._megulit_renpy_ctl = ctl
+    sys._megulit_renpy_hide = lambda: True
+    renpy, store, Render, Text, Matrix, nvl_show_core, say_show, state = install_fakes()
+    original, cache = Text.render, {}
+
+    def cached(d, *a, **k):
+        if d not in cache:
+            cache[d] = original(d, *a, **k)
+        return cache[d]
+    Text.render = cached
+    renpy.display.render.redraw = lambda d, when: cache.pop(d, None)
+    with open(script, 'rb') as f:
+        exec(compile(f.read(), script, 'exec'), {'__name__': '__main__'})
+    what = u'\u4eca\u65e5\u306f\u6674\u308c'
+    line = Text(what, 24, [what])
+
+    def drawn(until, seconds=6):
+        end = time.time() + seconds
+        while time.time() < end:
+            root = Render()
+            root.blit(Render(line), (60, 500))
+            state['tree'] = root
+            renpy.display.render.render_screen(root, 1280, 720)
+            if (cache[line].alpha != 0.0) == until:
+                break
+            time.sleep(0.02)
+        return cache[line].alpha != 0.0
+    state['tree'] = Render()
+    renpy.character.display_say(None, what, say_show)
+    hidden = not drawn(False)
+    reader.join(5)
+    k32.CloseHandle(pipe)
+    sys.stdout.buffer.write(json.dumps({'first': [l for l in got if l.startswith('ToMe_') and not l.startswith('ToMe_CHARS ')], 'hidden': hidden, 'back': drawn(True)}).encode('utf-8'))
     return 0
 
 
@@ -527,6 +740,10 @@ if __name__ == '__main__':
         sys.exit(run_sink_full(sys.argv[2], sys.argv[3], sys.argv[4]))
     if len(sys.argv) == 5 and sys.argv[1] == '--sink-scroll':
         sys.exit(run_sink_full(sys.argv[2], sys.argv[3], sys.argv[4], scroll=True))
+    if len(sys.argv) == 5 and sys.argv[1] == '--sink-follow':
+        sys.exit(run_sink_full(sys.argv[2], sys.argv[3], sys.argv[4], following=True))
+    if len(sys.argv) == 5 and sys.argv[1] == '--pipe':
+        sys.exit(run_pipe(*sys.argv[2:]))
     if len(sys.argv) == 5 and sys.argv[1] == '--replay-menu':
         sys.exit(replay_menu(*sys.argv[2:]))
     if len(sys.argv) == 3 and sys.argv[1] == '--dll':

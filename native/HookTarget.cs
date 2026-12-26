@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 // A PID by itself can be reused. Bind the process name and creation timestamp
 // captured by our window selector as well as the window ID. Some desktops do
@@ -52,5 +55,68 @@ public static class HookTarget {
    if(exit!=259||!String.Equals(Path.GetFileNameWithoutExtension(path.ToString()),name,StringComparison.OrdinalIgnoreCase)||DateTime.FromFileTimeUtc(filetime).Ticks.ToString(CultureInfo.InvariantCulture)!=started)throw new Exception("Bound game process changed; bind the game again");
   }finally{CloseHandle(process);}
   uint owner;GetWindowThreadProcessId(new IntPtr(hwnd),out owner);if(owner!=0&&owner!=pid)throw new Exception("Bound game window belongs to another process");
+ }
+}
+// When a starting game may be injected. LunaHook's generic hooks (kernel32/user32/gdi32) on a game that is still loading its
+// modules leave the loader lock taken: every later LoadLibrary hangs and the game vanishes (#483, Fate/stay night REMASTERED).
+// The graphics module is the last one such a game loads, so its arrival, with a window that answers, ends the wait. A game that
+// draws with GDI never loads one (2026-12-24, NScripter): it sat out the whole limit and its first sentences went by unread.
+// What the program and the DLLs beside it name decides which of the two it is.
+static class StartupSettle{
+ internal enum Draws{Unknown,Graphics,Legacy,Gdi}
+ const RegexOptions Any=RegexOptions.IgnoreCase|RegexOptions.CultureInvariant;
+ internal static bool GraphicsModule(string name){return Regex.IsMatch(name??"",@"^(d3d9|d3d11|d3d12|dxgi|opengl32|vulkan-1)\.dll$",Any);}
+ static bool LegacyModule(string name){return Regex.IsMatch(name??"",@"^(d3d8|ddraw)\.dll$",Any);}
+ static readonly string[] Graphics={"d3d9","d3d10","d3d11","d3d12","dxgi","opengl32","vulkan-1"},LegacyNames={"d3d8","ddraw"};
+ /* one of these alone proves nothing: a packed program keeps a single import of each DLL */
+ static readonly string[] GdiDrawing={"textouta","textoutw","bitblt","stretchblt","stretchdibits","setdibitstodevice","getglyphoutlinea","getglyphoutlinew","drawtexta","drawtextw"};
+ const long ReadLimit=64L<<20;
+ static string Wide(string s){return String.Join("\0",s.Select(c=>c.ToString()).ToArray());}
+ static bool Names(string text,string[] names){return names.Any(n=>text.IndexOf(n,StringComparison.Ordinal)>=0||text.IndexOf(Wide(n),StringComparison.Ordinal)>=0);}
+ static string Content(string file){return Encoding.GetEncoding(28591).GetString(File.ReadAllBytes(file)).ToLowerInvariant();}
+ /* Unknown (packed, unreadable, too large to read at a start) keeps the full wait */
+ internal static Draws DrawsWith(string exe){try{
+  long read=new FileInfo(exe).Length;if(read>ReadLimit)return Draws.Unknown;
+  string program=Content(exe);if(Names(program,Graphics))return Draws.Graphics;
+  string dir=Path.GetDirectoryName(exe);
+  foreach(string file in new[]{dir}.Concat(Directory.GetDirectories(dir)).SelectMany(d=>Directory.GetFiles(d,"*.dll"))){
+   read+=new FileInfo(file).Length;if(read>ReadLimit)return Draws.Unknown;
+   if(Names(Content(file),Graphics))return Draws.Graphics;}
+  /* only the program's own word counts here: an effect plugin of a GDI game may be linked with DirectDraw (umineko's breakup.dll) */
+  if(Names(program,LegacyNames))return Draws.Legacy;
+  return program.IndexOf("gdi32.dll",StringComparison.Ordinal)>=0&&GdiDrawing.Count(n=>program.IndexOf(n,StringComparison.Ordinal)>=0)>1?Draws.Gdi:Draws.Unknown;
+ }catch(Exception){return Draws.Unknown;}}
+ internal static bool ModulesReady(Draws draws,IEnumerable<string> modules){return draws==Draws.Gdi||modules.Any(m=>GraphicsModule(m)||draws==Draws.Legacy&&LegacyModule(m));}
+ /* "" once the start is over (or the game ended), else what was still missing at the limit. window(): "" when the main window answers */
+ internal static string Wait(Draws draws,double age,int limit,Func<double> elapsed,Func<bool> exited,Func<string> window,Func<IEnumerable<string>> modules,Action<int> sleep){
+  string missing="";
+  while(elapsed()+age<limit){if(exited())return "";missing=window();if(missing==""&&!ModulesReady(draws,modules()))missing="no graphics module";if(missing=="")return "";sleep(150);}
+  return missing;}
+}
+
+// Which MeguLitDump<bit>.dll may go into a game (native/runtimedump, docs/runtime-dump-pack.md).
+internal static class RuntimeDumpPack {
+ /* The oldest build that may be loaded. MeguLitDumpVersion, pack.ps1 and pack-manifest.cjs carry the same number.
+    3 (2026-11-21): contract 2 recursed into RtlAllocateHeap until the game's stack ran out.
+    4 (2026-11-28): contract 3 could freeze a game while it started (the heap hook waited for Gate inside the heap's own locks).
+    5 (2026-12-26): contract 4 had the game paint itself about once a second for as long as a picture waited to be recognised, and a
+      Direct3D 9 game flashed black each time. The source had stopped that on 2026-11-30, but the pack was never built again. */
+ internal const int Min=5;
+ internal static int Contract(string dir){
+  try{var m=Regex.Match(File.ReadAllText(Path.Combine(dir,"pack.json")),"\"contract\"\\s*:\\s*(\\d+)");return m.Success?Int32.Parse(m.Groups[1].Value):0;}catch{return 0;}
+ }
+ // The DLL's own word (MeguLitDumpContract in RuntimeDump.cpp), read from the file without loading it: a folder's pack.json can be newer
+ // than the DLL beside it, and a DLL next to HookBridge has no pack.json.
+ internal static int Built(string dll){
+  try{var m=Regex.Match(Encoding.GetEncoding(28591).GetString(File.ReadAllBytes(dll)),"MeguLitDump contract=(\\d+)");return m.Success?Int32.Parse(m.Groups[1].Value):0;}catch{return 0;}
+ }
+ // install: MeguLit's folder; beside: HookBridge's own folder. null = nothing that may be loaded (yet); why: an old one is there.
+ internal static string Dll(string install,string beside,string bit,out string why){
+  why=null;string name="MeguLitDump"+bit+".dll",pack=Path.Combine(install,"runtime","runtime-dump"),f=Path.Combine(pack,name);
+  if(File.Exists(f)){int c=Contract(pack);if(c>=Min)c=Built(f);if(c>=Min)return f;why="runtime dump pack contract "+c;}
+  f=Path.Combine(beside,name);
+  if(File.Exists(f)&&!File.Exists(Path.Combine(beside,"pack.json"))){int c=Built(f);if(c>=Min)return f;if(why==null)why="runtime dump beside HookBridge contract "+c;}
+  if(why!=null)why+=" is below "+Min+": not loaded until the pack is updated";
+  return null;
  }
 }

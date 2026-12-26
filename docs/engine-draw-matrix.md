@@ -11,7 +11,7 @@
 | 引擎 / 本轮范围 | 一级状态 | 静态证据与回放 | 二级 |
 |---|---|---|---|
 | Softpal / 既有 Pal 输入回调的有界写回 | 静态完成、待实机 | 本机 LeyLine.exe SHA `9a502090…56ffb77`，既有 host 签名在可执行节唯一命中 RVA `0x25390`；`pal-text-bounds` 原生 27 项、相关 Node 回放与 opt-in 全过；无新增钩子、flag 或 seed | 同版本正文、名字、选项、隐藏十句、点读、译文、翻页与增长拒绝待核实 |
-| Unity Mono / KEMCO 原版消息组件诊断 | 静态完成、待实机 | 本机原版 Assembly-CSharp SHA `c4d74235…1dd7314`；八个字段类型及唯一 `Message.Mes(string,bool):string` 静态核对；44 项回放与 opt-in、完整 Mono 插件编译通过；`kemcoSprites:false`，无 seed 开启 | 补丁版 DLL 不在支持范围；完整页来源、名字选项、旧页退休及实际 Reader 待核实；不授予隐藏或 IL2CPP 能力 |
+| Unity Mono / KEMCO 消息组件（未校准层） | 离线完成、实机见 docs/re-unity-kemco.md | 按 Assembly-CSharp 里的组件名识别（core/profiles/engines/kemco.cjs），插件再核字段类型和 `Message.Mes(string,bool):string`；不认哈希，原版和汉化版都走这条路 | 未校准层开 `draw.kemcoSprites`，学习模式启动即走 Unity 插件；正文、名字、选项的 TextMesh 顶点透明度藏字，逐字框原位画；IL2CPP 不支持 |
 | Siglus / 两个固定 x86 版本的诊断权限与 ABI | 静态完成、待实机 | CLANNAD `1.1.134.0`、Summer Pockets `1.1.137.0` 的完整样本与 fixture 对应；Node 28 项及 x86 控制/真实 MinHook、x86/x64 签名回放通过；默认关闭 | 角色与实际屏幕、隐藏十句、点读、译文、清页及撤权待核实 |
 | MAGES / 五个固定 x86 Steam 版本的诊断权限与签名边界 | 静态完成、待实机 | 五份完整 exe 的静态匹配与 x86/x64 扫描器一致；边界、权限及真实 MinHook 回放通过；roles 默认关闭；仅覆盖现有版本表 | 私有副本启动报 Steam `3:0000065432`，待合法可运行入口；不是 MAGES64 或实际隐藏完成 |
 | BGI / 素晴日 HD 诊断权限与页面回放 | 静态完成、待实机 | 本机 BGI.exe 的 link/free 签名各唯一命中；18 项 Node 回放、控制及真实 MinHook 门回放通过；默认不挂；不导入旧版无条件 sprite hook | 隐藏桌面 D3D 创建设备失败；ユースティア磁盘签名未命中，未宣称该版本完成 |
@@ -47,10 +47,13 @@ AdvHD、CMVS 与 FVP 输入诊断分别使用独立、默认 false 的 `draw.adv
 | SiglusEngine（CLANNAD、Summer Pockets、銀色、遥か） | SiglusDraw.h | 默认不挂；2026-12-08 起先扫描再让 LunaHook 插钩（此前实机签名总是失败），CLANNAD 实机装上，按角色源头隐藏见 [engine-siglus-embed.md](engine-siglus-embed.md) |
 | MAGES（STEINS;GATE 系、CHAOS;CHILD） | MagesDraw.h | 已进 main，默认不挂 |
 | CatSystem2 | CS2Draw.h | 已进 main，默认不挂 |
+| AliceSoft System4（Rance VI、戦国ランス、Rance 01 / IX / 03）、System 3.x（Rance 1–4.2、鬼畜王ランス、Rance5D） | AliceDraw.h（库调用 / GDI 逐字，不用 DrawSites） | `draw.aliceText`，默认不挂，只在未校准层打开；见 [engine-alicesoft-draw.md](engine-alicesoft-draw.md) |
 | BGI（素晴日 HD） | BgiDraw.h（排版字节点链，不用 DrawSites） | 已进 main，默认不挂；ユースティア 要实机扫解开后的镜像 |
 | Unity IL2CPP（魔法少女ノ魔女裁判、海沙风云） | Il2cppDraw.h（LunaHook Unity 引擎里看文字 setter，自己不建钩子） | 已进 main，默认不观察 |
 | WHITE ALBUM2、ダンガンロンパ 1 / 2 / V3、みにくいモジカの子 | 无 | 没做：静态做不出，实机采集方案见 engine-draw-native.md |
-| Silky's、LiveMaker、System4、Escu:de、Kaguya 等 | 无 | 没做：本机没有样本 |
+| Silky's（Unicode 剧本） | `SilkyBody.h` | 未校准也能原位：正文逐字跳过、报位置（[engine-silky-embed.md](engine-silky-embed.md)） |
+| 认不出的引擎（逐字 GetGlyphOutline） | `GdiGlyphBody.h` | 逐字打出的正文：第一段两行字之后原位（[engine-gdi-glyph.md](engine-gdi-glyph.md)） |
+| 更早的 Silky's、LiveMaker、System4、Escu:de、Kaguya 等 | 无 | 没做：本机没有样本 |
 
 AdvHD 的本机样本已静态确认缓存命中会绕过旧 GetGlyphOutline 点，新输入诊断在缓存判断之前，尚未游戏实测，见 [AdvHD 诊断交付](re-advhd-input.md)。其余 GetGlyphOutline 类签名和 NScripter 字形小图仍需确认缓存覆盖，见 engine-draw-native.md「注意：字形缓存」
 
@@ -176,7 +179,7 @@ CMVS 本机版本同样确认字形、度量与节点缓存会绕过旧点；双
 | Malie | 无 | 自绘字库，类似 MAGES |
 | CIRCUS | 无 | MES VM，GDI 字形点 |
 | EntisGLS（Entis） | 无 | |
-| SystemNNN、ExHIBIT、Ikura GDL、rUGP（âge）、AGE System | 无 | |
+| SystemNNN、ExHIBIT、Ikura GDL、AGE System | 无 | |
 | RealLive / AVG32 新版（Air） | 有（Air） | 已做（07c599da）：air_cn.exe 是 UPX 压缩，不是绕 IAT；解压副本上原有 avg32 签名正好命中一次，运行时按值找 IAT 槽 |
 | Leaf（WHITE ALBUM2）、Spike Chunsoft（ダンガンロンパ 1 / 2 / V3）、みにくいモジカの子 | 有 | 静态做不出，实机采集方案见 engine-draw-native.md |
 | Unity Naninovel（夏色四叶草）、Unity（デスマッチラブコメ！） | 有 | 归 Unity 组件路线（unitytext），不是原生画字 |

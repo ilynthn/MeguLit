@@ -9,6 +9,7 @@
 #include <cstring>
 #include <cstdlib>
 #include "MajiroMessageSig.h"
+#include "MajiroBody.h"
 
 namespace MajiroRows
 {
@@ -237,7 +238,7 @@ namespace MajiroRows
   // The engine emits CRC32(event name) for both built-in and script notifications.
   // SELECT_MENU_OFF only changes the focus of one item. It is not a page close.
   enum : uint32_t {
-    SelectOn=0x8e0c7758, SelectOff=0xe05a5491,
+    SelectOn=0x8e0c7758, SelectOff=0xe05a5491, ConsoleOn=0xf7a4c8d8,
     HistoryClear=0xa5d06373, Move=0x8d890aba, Recover=0xcee99f1a, NameDisplay=0x44a4ff72,
     ConsoleClear=0x93b38a0b, ConsoleOff=0x0d9b7f0e, PictureBack=0xa807cf42, Reset=0x38579896
   };
@@ -315,8 +316,11 @@ namespace MajiroRows
   }
   static void Event(hook_context *ctx, HookParam *, TextBuffer *, uintptr_t *)
   {
-    if (!InterlockedCompareExchange(&enabled,0,0)) return;
     uint32_t code = (uint32_t)ctx->stack[1];
+    if ((MajiroBody::Hide || !MajiroBody::Own.empty()) && (code==ConsoleClear || code==PictureBack || code==Reset)) MajiroBody::Clear();
+    // the text window is put away with its page on it, and comes back with it
+    if (code==ConsoleOff || code==ConsoleOn) MajiroBody::Window(code==ConsoleOn);
+    if (!InterlockedCompareExchange(&enabled,0,0)) return;
     int x=0,y=0;
     switch (code)
     {
@@ -364,19 +368,22 @@ namespace MajiroRows
     InterlockedExchange(&enabled,c.roles || history || named || buttons ? 1 : 0);
     ReleaseSRWLockExclusive(&lock);
   }
+  // the hooks went out with the last bridge: the next Configure / WatchEvents puts them in again
+  static void Renew() { installed = watchingRelease = false; }
+  static bool WatchEvents()
+  {
+    if (installed) return true;
+    if (!site.events) return false;
+    HookParam hp;
+    hp.address = site.events;
+    hp.type = USING_STRING | NO_CONTEXT;
+    hp.text_fun = Event;
+    return installed = NewHook(hp,"MajiroEvent");
+  }
   static void Configure(Control c)
   {
     if (!c.roles && !enabled) return;
-    if (c.roles && !installed)
-    {
-      if (!site.events) return;
-      HookParam hp;
-      hp.address = site.events;
-      hp.type = USING_STRING | NO_CONTEXT;
-      hp.text_fun = Event;
-      if (!NewHook(hp,"MajiroEvent")) return;
-      installed = true;
-    }
+    if (c.roles && !WatchEvents()) return;
     if ((c.roles & Choice) && !watchingRelease)
     {
       if (releaseSite)

@@ -28,25 +28,33 @@ async function startProcess(file,args,cwd,errorCode,spawnProcess=spawn,env=null)
  const batch=require('./launch-script.cjs').isBatch(file),run=batch?require('./launch-script.cjs').cmdLine(file,args):{file,args};
  const child=spawnProcess(run.file,run.args,{cwd,detached:true,stdio:'ignore',windowsHide:false,...(batch?{windowsVerbatimArguments:true}:{}),...(env?{env}:{})});
  const state={pid:child.pid,exit:null};
- child.once('exit',(code,signal)=>{state.exit={code,signal};});
+ child.once('exit',(code,signal)=>{state.exit=Object.defineProperty({code,signal},'at',{value:Date.now()});});/* when it ended, however long the next look at the processes takes */
  await new Promise((resolve,reject)=>{
   child.once('error',error=>reject(Object.assign(Error(errorCode),{detail:error.code})));
   child.once('spawn',resolve);
  });
  child.unref();return state;
 }
-async function waitForVisibleGame(query,{attempts=60,interval=250,stableSamples=4,timeout=15000,exit,helper=false,helperError='LE_HELPER_FAILED',checkHelperHandoff=false,indirect=false,trace=()=>{},sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+/* A start is over when nothing of it is left, not when a clock says so (2026-12-23, a cold PC: the locale helper needed 13 s to start
+   the game, the window was up 0.6 s later and the wait gave up 1.5 s after that). `alive(processes)` says whether what was started still
+   runs (its helper or the game itself): attempts and timeout then count from the last sample that found it running. Without `alive` they
+   bound the whole wait. cancelled(): the player stopped waiting. japaneseOnly: the caller can start the program again when it stands at
+   its own 「This Game is Japan Only」 message (GAME_JAPANESE_ONLY, core/locale-emulator.cjs). */
+async function waitForVisibleGame(query,{alive=()=>false,cancelled=()=>false,own=0,attempts=60,interval=250,stableSamples=4,timeout=15000,exit,helper=false,helperError='LE_HELPER_FAILED',checkHelperHandoff=false,indirect=false,japaneseOnly=false,trace=()=>{},sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
  let pid=null,started='',pending=null,stable=0,seenProcess=false,exitLogged=false,answered=false,lastError=null;
  let absentAfterHandoff=0,sawWindow=false,absenceStartedAt,cleanExitAt=null;
- const deadline=Date.now()+timeout;
+ let deadline=Date.now()+timeout;
  for(let i=0;i<attempts&&Date.now()<deadline;i++){
+  if(cancelled())throw Error('LAUNCH_CANCELLED');
+  const running=rows=>{if(alive(rows)){i=-1;deadline=Date.now()+timeout;}};
   /* A process query can fail on some PCs (security software holding the helper, first-run scan past the timeout).
      One failed sample is no answer, not a failed launch: keep waiting (v1.1.0, Steam games reported as "could not
      check whether the game was running"). */
   // MeguLitLaunch has already resumed the game when it exits successfully. Only count queries started after that exit.
   const priorExit=exit?.();
   const handoffComplete=priorExit?.code===0&&!priorExit.signal;
-  let processes;try{processes=await query();answered=true;}catch(error){absentAfterHandoff=0;lastError=error;if(!lastError.logged){trace('process-query-failed',{error:error.message});lastError.logged=true;}if(i+1<attempts)await sleep(interval);continue;}
+  let processes;try{processes=await query();answered=true;}catch(error){absentAfterHandoff=0;lastError=error;if(!lastError.logged){trace('process-query-failed',{error:error.message});lastError.logged=true;}running([]);if(i+1<attempts)await sleep(interval);continue;}
+  const refused=japaneseOnly&&processes.find(p=>p.japaneseOnly);if(refused)throw Object.assign(Error('GAME_JAPANESE_ONLY'),{refused});
   const visible=processes.filter(p=>p.visible);
   pending=processes[0]||null;
   if(pending&&!seenProcess){seenProcess=true;trace('game-process-seen',{pid:pending.pid,started:pending.started});}
@@ -62,9 +70,11 @@ async function waitForVisibleGame(query,{attempts=60,interval=250,stableSamples=
   const ended=exit?.();
   if(ended&&!exitLogged){
    trace(helper?'launch-helper-exited':'game-process-exited',ended);exitLogged=true;
-   if(!helper&&!indirect&&ended.code===0&&!ended.signal&&!sawWindow)cleanExitAt=Date.now();
+   if(!helper&&!indirect&&ended.code===0&&!ended.signal&&!sawWindow)cleanExitAt=ended.at??Date.now();
   }
-  if(processes.length)cleanExitAt=null;
+  /* the program that has just ended can still be in the list for one look: that is no game of its own (穢翼のユースティア（秽翼的尤斯蒂娅）, a PC
+     that is not Japanese: it ends itself after 2 s, and every other start failed instead of going on with 日文区域) */
+  if(processes.some(p=>!own||p.pid!==own))cleanExitAt=null;
   const directHandoff=cleanExitAt!==null;
   const checkingMissingChild=(checkHelperHandoff||directHandoff)&&!sawWindow;
   if(!processes.length&&!checkingMissingChild&&((ended&&!helper)||seenProcess&&!indirect))throw Error('GAME_PROCESS_EXITED');
@@ -76,10 +86,14 @@ async function waitForVisibleGame(query,{attempts=60,interval=250,stableSamples=
    if(directHandoff&&absentAfterHandoff>=2&&(Date.now()-cleanExitAt>=1000||i+1===attempts||Date.now()+interval>=deadline))throw Object.assign(Error('GAME_PROCESS_EXITED'),{exitedAt:cleanExitAt,absenceStartedAt});
    if(!directHandoff&&absentAfterHandoff>=2)throw Object.assign(Error('GAME_PROCESS_EXITED'),{detail:'HELPER_FINISHED_WITHOUT_GAME'});
   }
+  running(processes);
   if(i+1<attempts)await sleep(interval);
  }
  /* Never got a single answer: the game was started, MeguLit just cannot see processes. Let the reader attach on its own. */
  if(!answered&&lastError){trace('process-query-unavailable',{error:lastError.message});return {pid:null,unverified:true};}
  throw Object.assign(Error('GAME_WINDOW_NOT_READY'),{pendingProcess:pending});
 }
-module.exports={startOutsideJob,outsideJobLauncher,waitForVisibleGame,startProcess};
+/* a copy that was already open: one that began less than a minute ago is still starting; an older one without a window is a leftover
+   that blocks the game (GAME_RUNNING_HIDDEN). started: .NET ticks (GalWindowBridge --process-status) */
+const startingUp=(rows,now=Date.now())=>rows.some(p=>p.started&&now-(Number(p.started)/10000-62135596800000)<60000);
+module.exports={startingUp,startOutsideJob,outsideJobLauncher,waitForVisibleGame,startProcess};

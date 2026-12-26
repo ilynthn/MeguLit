@@ -14,7 +14,7 @@ test('库的书架和收藏夹先后返回，仍只打开一次选中的游戏�
     for (const id of ['game-a','game-b']) db.prepare('INSERT INTO games(id,title,original) VALUES(?,?,?)').run(id,id,1);
   } finally { db.close(); }
   const shelf = Promise.withResolvers(), folders = Promise.withResolvers();
-  const calls = [], service = startService(dir);
+  const calls = [], waiting = new Set(), failed = [], service = startService(dir);
   let server, edge;
   t.after(async () => {
     shelf.resolve({books:[]});
@@ -31,7 +31,10 @@ test('库的书架和收藏夹先后返回，仍只打开一次选中的游戏�
     if (action === 'game_detail') calls.push(id);
     if (action === 'library_scan') throw Error('NO_STARTUP_SCAN');
     if (/^(seed_|game_enrich|game_developer|game_reviews|review_|reviews_|detail_banner|first_player|cn_version_guide|jp_fetch|text_source|remote_|launch|anki_|relay|account|profile_|community|online)/.test(action)) return null;
-    return service.call(request);
+    /* what the service was still working on, for the message of a wait that ran out */
+    const entry = {action,id,at:Date.now()};
+    waiting.add(entry);
+    try { return await service.call(request); } catch (error) { failed.push([action,id,String(error?.message || error)]); throw error; } finally { waiting.delete(entry); }
   }});
   edge = await startEdge(path.join(dir,'edge'));
   const version = startupNoticeVersion(fs.readFileSync(path.join(__dirname,'../web/about.js'),'utf8'));
@@ -40,7 +43,13 @@ test('库的书架和收藏夹先后返回，仍只打开一次选中的游戏�
     localStorage.setItem('megulit-library-view','manage');
   `});
   await openAppPage(edge,'home','http://127.0.0.1:'+server.address().port+'/');
-  const until = expr => waitFor(edge,expr,process.env.CI ? 90000 : 15000);
+  const until = async expr => {
+    try { return await waitFor(edge,expr,process.env.CI ? 90000 : 15000); } catch (error) {
+      const page = await edge.evaluate(`JSON.stringify({route:document.querySelector('#main')?.dataset.route,hidden:document.hidden,focus:document.hasFocus(),detail:[...document.querySelectorAll('.lm-detail')].map(x=>[x.dataset.id,x.innerHTML.slice(0,600)]),current:[...document.querySelectorAll('.lm-item.is-current')].map(x=>x.dataset.openGame),dialogs:[...document.querySelectorAll('dialog[open]')].map(x=>x.className)})`).catch(e => String(e));
+      error.message += '\n' + JSON.stringify({calls,waiting:[...waiting].map(x => [x.action,x.id,Date.now() - x.at]),failed:failed.slice(-8)}) + '\n' + page;
+      throw error;
+    }
+  };
   await edge.evaluate(`(() => {
     const send = window.__MEGULIT_TEST_TRANSPORT__;
     window.startedOn = [];

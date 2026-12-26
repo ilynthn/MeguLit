@@ -31,7 +31,7 @@
  const sideways=(n,s=getComputedStyle(n))=>n.matches('.megulit-vertical-row')&&(s.overflowX==='auto'||s.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+1;
  const scrolling=n=>{const s=getComputedStyle(n);return ((s.overflowY==='auto'||s.overflowY==='scroll')&&n.scrollHeight>n.clientHeight+1||sideways(n,s))&&s.visibility==='visible';};
  /* 2026-12-15 (#2349 review): an OCR notice page scrolls as a whole window (game-fit.js fitNotice) and owns the wheel the same way */
- const scrollingTranslations=()=>[...document.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row,.sentence-window.megulit-ocr-notice')].filter(scrolling);
+ const scrollingTranslations=()=>[...document.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row,.sentence-window.megulit-ocr-notice,.megulit-art-cn[data-scroll]')].filter(scrolling);
  function movedTranslationScroll(x,y) {
   for(const n of scrollingTranslations()){const r=n.getBoundingClientRect();if(x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom)return n;}
   return null;
@@ -68,7 +68,7 @@
    const count=e.deltaMode===2?Math.floor(columns.clientWidth/pitch):Math.round(Math.abs(e.deltaY)/(e.deltaMode===1?3:120));
    e.preventDefault();e.stopImmediatePropagation();columns.scrollLeft=-(at+Math.sign(e.deltaY)*Math.max(1,count))*pitch;return;}
   const box=e.target?.closest?.('[data-scroll]');
-  if(!box?.matches('.megulit-cn-output,.megulit-cn-row,.megulit-ocr-notice')||!scrolling(box)||e.deltaY<0&&box.scrollTop<=0)return;
+  if(!box?.matches('.megulit-cn-output,.megulit-cn-row,.megulit-ocr-notice,.megulit-art-cn')||!scrolling(box)||e.deltaY<0&&box.scrollTop<=0)return;
   const output=box.querySelector('.megulit-cn-output')||box;
   const pitch=parseFloat(getComputedStyle(output).lineHeight);
   if(!(pitch>0))return;
@@ -245,6 +245,18 @@
  });
  window.__megulitRegion={
   paintable,
+  /* room for a sentence that is about to be drawn in rect (viewport CSS pixels): true when the window is open there; otherwise it is asked for, and
+     done is called once it is */
+  open(rect,done){
+   if(!window.__megulitRegion.supported()||!roomsKept||!document.body?.classList.contains('megulit-gal-bound'))return true;
+   const scale=Number(devicePixelRatio)||1,has=()=>[...textRegions.values()].some(p=>p.shown?coveredBy([p],rect,scale):p.had?.length&&coveredBy(p.had,rect,scale));
+   if(rect.x+rect.w<=0||rect.y+rect.h<=0||rect.x>=innerWidth||rect.y>=innerHeight||has())return true;if(!done)return false;/* asked already */
+   coming={x:Math.floor(Math.max(0,rect.x)*scale),y:Math.floor(Math.max(0,rect.y)*scale),right:Math.ceil(Math.min(innerWidth,rect.x+rect.w)*scale),bottom:Math.ceil(Math.min(innerHeight,rect.y+rect.h)*scale)};
+   window.__megulitRegion.after(()=>{for(const p of textRegions.values())if(!p.shown&&coveredBy([p],rect,scale))p.shown=true;done();},rect);
+   return false;
+  },
+  /* the game shows its own text again (Alt+H, a menu, the placement off): no room is kept over it */
+  keepRooms:on=>{if(on===roomsKept)return;roomsKept=on;if(!on)stood=[];window.__megulitHitRegionsRefresh?.(true);},
   supported:()=>window.__megulitChinese?.regionAck===true,
   // rect is a viewport CSS rectangle (DOMRect or {x,y,w,h}). Without one, wait for the next report.
   after(done,rect){
@@ -292,10 +304,26 @@
  /* 2026-11-21 (owner, STEINS;GATE: earlier lines of the page let clicks through): at most every 2 s, when the regions change, how many visible Japanese characters on the page lie outside them and in which elements (reader-host.log layoutDiagnostic kind=hitRegions) */
  let missSent=0;function missDiag(regions){const now=Date.now();if(now-missSent<2000)return;missSent=now;const scale=Number(devicePixelRatio)||1,inside=(x,y)=>regions.some(r=>x*scale>=r.x&&x*scale<r.x+r.width&&y*scale>=r.y&&y*scale<r.y+r.height);let chars=0,missed=0;const where={},rows=new Set();for(const t of document.querySelectorAll('.sentence-window .char-token,.sentence-window .megulit-page-char,.megulit-page-lines>div')){if(t.matches('.megulit-page-lines>div')&&t.querySelector('.megulit-page-char'))continue;const st=getComputedStyle(t);if(st.display==='none'||st.visibility==='hidden'||Number(st.opacity)===0)continue;for(const r of t.getClientRects()){if(!r.width||!r.height||!/[\u3040-\u30ff\u4e00-\u9fff]/.test(t.textContent||''))continue;chars++;rows.add(Math.round(r.top/8));if(!inside(r.left+r.width/2,r.top+r.height/2)){missed++;const k=(t.parentElement?.className||t.className||'?').toString().slice(0,40);where[k]=(where[k]||0)+1;}}}if(!chars)return;try{window.__megulitTranslateRequest(JSON.stringify({type:'layoutDiagnostic',kind:'hitRegions',regions:regions.length,japaneseChars:chars,japaneseRows:rows.size,outside:missed,outsideIn:Object.entries(where).map(([k,v])=>k+':'+v).join(' ').slice(0,200)}));}catch{}}
  // The Windows region clips painting as well as clicks: include the furigana (a ::before above each token, outside its box) and the text outline.
+ /* 2026-12-24 (an AliceSoft game: a click right over a row without readings did nothing). Only a word that has a reading owns the place of
+    the reading; over any other character that place is empty room (room), kept so that a reading which comes later is painted whole. */
  function paintedBox(node,style,r,isMenu){
-  let top=r.top-(isMenu?0:6),side=isMenu?0:6;const sentence=node.closest('.sentence-text'),furigana=sentence?.classList.contains('megulit-furigana');
-  if(furigana){const font=parseFloat(style.fontSize)||16,scale=parseFloat(getComputedStyle(sentence).getPropertyValue('--megulit-ruby-scale'))||.55,root=getComputedStyle(document.documentElement),offY=parseFloat(root.getPropertyValue('--megulit-ruby-offset-y'))||0,offX=parseFloat(root.getPropertyValue('--megulit-ruby-offset-x'))||0;top=r.top-font*(scale*1.3+.2)-Math.max(0,-offY)-4;side=Math.max(6,Math.abs(offX)+font*.6);}
-  return {x:Math.max(0,r.left-side),y:Math.max(0,top),right:Math.min(innerWidth,r.right+side),bottom:Math.min(innerHeight,r.bottom+(isMenu?0:6)+Math.max(0,furigana?(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--megulit-ruby-offset-y'))||0):0))};
+  const pad=isMenu?0:6,box=(left,top,right,bottom)=>({x:Math.max(0,left),y:Math.max(0,top),right:Math.min(innerWidth,right),bottom:Math.min(innerHeight,bottom)});
+  const own=box(r.left-pad,r.top-pad,r.right+pad,r.bottom+pad),sentence=node.closest('.sentence-text');
+  if(!sentence?.classList.contains('megulit-furigana'))return own;
+  const font=parseFloat(style.fontSize)||16,scale=parseFloat(getComputedStyle(sentence).getPropertyValue('--megulit-ruby-scale'))||.55;
+  const base=node.closest('.megulit-ruby-base'),read=base?base.hasAttribute('data-megulit-reading'):!node.matches('.char-token')&&!!node.querySelector('[data-megulit-reading]');
+  /* columns (text-place.js megulit-vertical): the readings stand right of the words, not above them */
+  if(sentence.classList.contains('megulit-vertical')){const all=box(r.left-pad,r.top-pad,r.right+Math.max(pad,font*scale*1.3+4),r.bottom+pad);return read?all:{...own,room:all};}
+  const root=getComputedStyle(document.documentElement),offY=parseFloat(root.getPropertyValue('--megulit-ruby-offset-y'))||0,offX=parseFloat(root.getPropertyValue('--megulit-ruby-offset-x'))||0;
+  let side=Math.max(6,Math.abs(offX)+font*.6);
+  if(read&&base){
+   // A reading wider than its word reaches over the characters beside it.
+   const value=name=>parseFloat(base.style.getPropertyValue(name)),wide=base.getBoundingClientRect().width,zoom=wide/(base.offsetWidth||wide)||1,size=value('--megulit-ruby-actual-size')||font*scale,fit=value('--megulit-cell-ruby-scale');
+   const chars=[...base.getAttribute('data-megulit-reading')].length,width=chars*size*(1+Math.max(0,value('--megulit-ruby-letter-spacing')||0))*(fit>=0?fit:1)*zoom;
+   side=Math.max(6,(width-r.width)/2+4+Math.abs(offX)+Math.abs(value('--megulit-ruby-row-x')||0));
+  }
+  const all=box(r.left-side,r.top-font*(scale*1.3+.2)-Math.max(0,-offY)-4,r.right+side,r.bottom+6+Math.max(0,offY));
+  return read?all:{...own,room:all};
  }
  // WebView2 can keep a clipped glyph even after the Windows region grows. Share the
  // capsule's regionShown reply, once per merged text rectangle, across all its glyphs.
@@ -304,8 +332,11 @@
  function trackTextRegions(regions){
   const previous=textRegions;textRegions=new Map();
   if(window.__megulitRegion.supported()){
-   for(const r of regions)if(!r.pass&&!r.menu){
-    const key=[r.x,r.y,r.width,r.height].join(','),p=previous.get(key)||{...r};
+   /* room (empty) the window already has: text that comes to it is painted whole at once. A larger one keeps what the smaller had */
+   const had=[...previous.values()].filter(p=>p.empty).flatMap(p=>p.shown?[p]:p.had||[]);
+   for(const r of regions)if((!r.pass||r.empty||r.line)&&!r.menu){
+    const key=(r.empty?'room:':'')+[r.x,r.y,r.width,r.height].join(','),p=previous.get(key)||{...r};
+    if(r.empty&&!p.shown&&!p.had)p.had=had.filter(h=>h.x>=r.x&&h.y>=r.y&&h.x+h.width<=r.x+r.width&&h.y+h.height<=r.y+r.height);
     textRegions.set(key,p);
    }
   }
@@ -320,7 +351,7 @@
    if(clip){x=Math.max(x,clip.left);y=Math.max(y,clip.top);right=Math.min(right,clip.right);bottom=Math.min(bottom,clip.bottom);}
    if(right<=x||bottom<=y)continue;
    const rect={x,y,width:right-x,height:bottom-y};
-   const find=()=>{for(const p of textRegions.values())if(coveredBy([p],rect,scale))return p;};
+   const find=()=>{let first;for(const p of textRegions.values())if(coveredBy([p],rect,scale)){if(p.shown||p.had?.length&&coveredBy(p.had,rect,scale))return {shown:true};first??=p;}return first;};
    let region=find();
    // Layout may have changed since the last report. Hidden and offscreen text
    // deliberately excluded by report() must never block the rest of the line.
@@ -336,13 +367,64 @@
   }
   return true;
  }
- function report(){queued=false;if(document.querySelector('.megulit-menu-dragging,.megulit-menu-resizing,.megulit-subtitle-drag-guide[data-dragging],.megulit-cover-frame[data-dragging]')){const scale=Number(devicePixelRatio)||1,regions=[{x:0,y:0,width:Math.ceil(innerWidth*scale),height:Math.ceil(innerHeight*scale),menu:true}],key=JSON.stringify({regions,menuOpen:true,scale});if(key!==last){last=key;sendRegions({type:'galHitRegions',regions,menuOpen:true,dpr:scale});}return;}const regions=[],scale=Number(devicePixelRatio)||1,bound=document.body?.classList.contains('megulit-gal-bound')||document.body?.classList.contains('megulit-ui-translation');
+ // The boxes of the characters of a row, as one box.
+ function inRows(boxes){
+  const rows=[];
+  for(const r of boxes.sort((a,b)=>a.y-b.y||a.x-b.x)){const p=rows.at(-1);if(p&&Math.abs(p.y-r.y)<=2&&Math.abs(p.height-r.height)<=2&&r.x<=p.x+p.width+2&&r.x+r.width>=p.x-2){const left=Math.min(p.x,r.x),top=Math.min(p.y,r.y);p.width=Math.max(p.x+p.width,r.x+r.width)-left;p.height=Math.max(p.y+p.height,r.y+r.height)-top;p.x=left;p.y=top;}else rows.push({...r});}
+  return rows;
+ }
+ // A region less the game's buttons: what is left of it, and in onKeys the parts that lie on one.
+ function besideKeys(region,keys,onKeys){
+  let left=[region];
+  for(const k of keys)left=left.flatMap(r=>{
+   const right=r.x+r.width,bottom=r.y+r.height,x=Math.max(r.x,k.x),y=Math.max(r.y,k.y),x2=Math.min(right,k.right),y2=Math.min(bottom,k.bottom);
+   if(x2<=x||y2<=y)return [r];
+   onKeys.push({x,y,width:x2-x,height:y2-y,menu:false,pass:true,toGame:true});
+   return [[r.x,r.y,right,y],[r.x,y,x,y2],[x2,y,right,y2],[r.x,y2,right,bottom]].filter(([l,t,r,b])=>r>l&&b>t).map(([l,t,r,b])=>({x:l,y:t,width:r-l,height:b-t,menu:false}));
+  });
+  return left;
+ }
+ /* 2026-12-25 (the maintainer's video: "every advance blinks, in very many games"). The window is painted only inside its shape, and a new
+    shape reaches it a frame or two after the page asked. Every advance asked for one or more: smaller while the old sentence left,
+    larger again for the new one, and the text that was there already went with it. A place the reader's sentences stood on stays in the
+    shape, empty (the press on it is the game's, native/ReaderPointerGate.cs Opening), so an advance on it changes no shape at all.
+    One box per place the game writes on, the last three; they go with the text (STOOD_MS after it) and the size of the screen. The box also
+    has the room a longer sentence takes: as far from the other side of the screen as from its own, and two rows more. */
+ const STOOD_MS=4000;let coming=null,stood=[],stoodOf='',stoodAt=0,stoodTimer=0,roomsKept=true;
+ function stoodRooms(texts,of,line){
+  if(!roomsKept)return [];
+  if(coming){texts=[...texts,coming];coming=null;}
+  const now=performance.now();
+  if(of!==stoodOf||texts.length===0&&now-stoodAt>=STOOD_MS){stood=[];stoodOf=of;}
+  if(texts.length){
+   stoodAt=now;
+   for(const t of texts){
+    const near=stood.find(s=>t.x<=s.right+line&&t.right>=s.x-line&&t.y<=s.bottom+line&&t.bottom>=s.y-line);
+    if(near){near.x=Math.min(near.x,t.x);near.y=Math.min(near.y,t.y);near.right=Math.max(near.right,t.right);near.bottom=Math.max(near.bottom,t.bottom);}
+    else{stood.push({...t});if(stood.length>3)stood.shift();}
+   }
+  }else if(stood.length&&!stoodTimer)stoodTimer=setTimeout(()=>{stoodTimer=0;schedule();},STOOD_MS+50);
+  const scale=line/24,W=Math.ceil(innerWidth*scale),H=Math.ceil(innerHeight*scale);
+  const tall=texts.length?Math.max(...texts.map(t=>t.bottom-t.y)):0;
+  for(const s of stood)if(tall&&!s.wide){s.wide=true;s.down=Math.min(H,s.bottom+tall*2);}
+  return stood.map(s=>{const right=s.wide&&s.x<W/2?Math.max(s.right,W-s.x):s.right,bottom=Math.max(s.bottom,s.down||0);return {x:s.x,y:s.y,width:right-s.x,height:bottom-s.y};});
+ }
+ function report(){queued=false;if(document.querySelector('.megulit-menu-dragging,.megulit-menu-resizing,.megulit-subtitle-drag-guide[data-dragging],.megulit-cover-frame[data-dragging]')){const scale=Number(devicePixelRatio)||1,regions=[{x:0,y:0,width:Math.ceil(innerWidth*scale),height:Math.ceil(innerHeight*scale),menu:true}],key=JSON.stringify({regions,menuOpen:true,scale});if(key!==last){last=key;sendRegions({type:'galHitRegions',regions,menuOpen:true,dpr:scale});}return;}const regions=[],rooms=[],texts=[],scale=Number(devicePixelRatio)||1,bound=document.body?.classList.contains('megulit-gal-bound')||document.body?.classList.contains('megulit-ui-translation');
   const menuOpen=!!document.querySelector('.megulit-cn-dialog[open],.megulit-cn-dialog[data-leaving],.megulit-backlog[data-open],.megulit-backlog[data-leaving]');
   const lookupDrag=Number(document.querySelector('.megulit-selection-card[data-lookup-drag]')?.dataset.lookupDrag)||0;
   const dragKey=lookupDrag?`lookup:${lookupDrag}:${menuOpen}:${innerWidth}:${innerHeight}:${scale}`:'';
   if(dragKey&&last===dragKey)return;
+  /* no line on show, the window still up for the next one (services/reader.cjs syncDialogSurface): what #reader-base holds is not painted
+     (host-surface.css), so a press where it stood is the game's */
+  const away=document.body?.classList.contains('megulit-dialog-hidden')&&!menuOpen;
   const clipRects=new Map();
-  if(bound)for(const node of document.querySelectorAll(NODES)){if(node.closest('body.megulit-choice-covers-line .sentence-window:not(.megulit-island-page),body.megulit-choice-only .sentence-window:not(.megulit-island-page)'))continue;if(!watched.has(node)){resize.observe(node);watched.add(node);}
+  /* 2026-12-26 (maintainer): what a click on an option's text does is one switch for every engine (choiceTextToGame). On: the option is the
+     game's to pick. Off: its words are looked up like a line's, everything else of it is still the game's. An option the engine types as
+     a line of its message window (智代アフター（智代后日谈）: hookLineChoices, core/hook-native.cjs) is no different */
+  const looks=document.body?.classList.contains('megulit-choice-look'),pickedLine=!looks&&document.body?.classList.contains('megulit-line-choice');
+  /* the game's own buttons under a translation that found no place clear of them (text-place.js clipAt): painted there, the press is the game's */
+  const keys=bound?(window.__megulitChinese?.gameButtonBoxes?.()||[]).map(([x,y,w,h])=>({x:Math.floor(x*scale),y:Math.floor(y*scale),right:Math.ceil((x+w)*scale),bottom:Math.ceil((y+h)*scale)})):[],onKeys=[],edges=[];
+  if(bound)for(const node of document.querySelectorAll(NODES)){if(node.closest('body.megulit-choice-covers-line .sentence-window:not(.megulit-island-page),body.megulit-choice-only .sentence-window:not(.megulit-island-page)')||away&&node.closest('#reader-base'))continue;if(!watched.has(node)){resize.observe(node);watched.add(node);}
    const contents=node.matches('.megulit-page-lines>div,.megulit-cn-output');
    if(node.closest('[hidden]')||contents&&!node.firstChild||node.matches('.megulit-cn-output')&&node.querySelector('.megulit-translation-char'))continue;
    const style=getComputedStyle(node),isMenu=node.matches(MENUS);
@@ -354,21 +436,43 @@
    const container=scrollContainerOf(node);
    if(container&&!clipRects.has(container))clipRects.set(container,container.getBoundingClientRect());const clip=clipRects.get(container);
    for(const r of boxes){if(!r.width||!r.height)continue;
-   let {x,y,right,bottom}=paintedBox(node,style,r,isMenu);
+   let {x,y,right,bottom,room}=paintedBox(node,style,r,isMenu);
+   if(room){const left=Math.floor(Math.max(room.x,clip?.left??0)*scale),top=Math.floor(Math.max(room.y,clip?.top??0)*scale),width=Math.ceil(Math.min(room.right,clip?.right??Infinity)*scale)-left,height=Math.ceil(Math.min(room.bottom,clip?.bottom??Infinity)*scale)-top;if(width>0&&height>0)rooms.push({x:left,y:top,width,height});}
    if(clip){x=Math.max(x,clip.left);y=Math.max(y,clip.top);right=Math.min(right,clip.right);bottom=Math.min(bottom,clip.bottom);}
    const lookup=node.matches('.megulit-selection-card')||node.matches('.mg-select-pop')&&document.body.classList.contains('megulit-selection-open');
    /* #1136: the 对话记录 sits over the game like the word card; a native press there is a press a polling game sees (relay: the bridge keeps it from the game and relays it) */
    const relay=!lookup&&node.matches('.megulit-backlog');
-   if(right>x&&bottom>y){const leftPx=Math.floor(x*scale),topPx=Math.floor(y*scale);regions.push({x:leftPx,y:topPx,width:Math.ceil(right*scale)-leftPx,height:Math.ceil(bottom*scale)-topPx,menu:isMenu,...(lookup?{lookup:true}:{}),...(relay?{relay:true}:{})});}}}
-  /* a scrolling translation is MeguLit's over its whole box (the wheel scrolls it, gaps between characters included) */
-  if(bound)for(const n of scrollingTranslations()){const r=n.getBoundingClientRect(),x=Math.max(0,r.left),y=Math.max(0,r.top),right=Math.min(innerWidth,r.right),bottom=Math.min(innerHeight,r.bottom);
-   if(right>x&&bottom>y){const leftPx=Math.floor(x*scale),topPx=Math.floor(y*scale);regions.push({x:leftPx,y:topPx,width:Math.ceil(right*scale)-leftPx,height:Math.ceil(bottom*scale)-topPx,menu:false});}}
+   if(right>x&&bottom>y){const leftPx=Math.floor(x*scale),topPx=Math.floor(y*scale);
+    if(!isMenu&&node.closest('.sentence-window'))texts.push({x:Math.floor(Math.min(x,room?.x??x)*scale),y:Math.floor(Math.min(y,room?.y??y)*scale),right:Math.ceil(Math.max(right,room?.right??right)*scale),bottom:Math.ceil(Math.max(bottom,room?.bottom??bottom)*scale)});
+    const picks=pickedLine&&!isMenu&&node.closest('.sentence-window')?{pass:true,toGame:true,line:true}:{};
+    /* 2026-12-26 (cloud, an FVP game: its quick load button stands right under the translation, and the edge kept painted round the words took the
+       press): the words of a translation take a press, the edge round them is the game's */
+    if(bound&&!isMenu&&node.closest('.megulit-cn-output')){
+     const edge={x:leftPx,y:topPx,width:Math.ceil(right*scale)-leftPx,height:Math.ceil(bottom*scale)-topPx};edges.push(edge);
+     const wx=Math.floor(Math.max(x,r.left)*scale),wy=Math.floor(Math.max(y,r.top)*scale),width=Math.ceil(Math.min(right,r.right)*scale)-wx,height=Math.ceil(Math.min(bottom,r.bottom)*scale)-wy;
+     if(width>0&&height>0)regions.push(...besideKeys({x:wx,y:wy,width,height,menu:false},keys,onKeys).map(r=>({...r,...picks})));continue;}
+    regions.push({x:leftPx,y:topPx,width:Math.ceil(right*scale)-leftPx,height:Math.ceil(bottom*scale)-topPx,menu:isMenu,...picks,...(lookup?{lookup:true}:{}),...(relay?{relay:true}:{})});}}}
   regions.sort((a,b)=>Number(a.menu)-Number(b.menu)||a.y-b.y||a.x-b.x);
-  const merged=[];for(const r of regions){const p=merged.at(-1);if(p&&!p.menu&&!r.menu&&Math.abs(p.y-r.y)<=2&&Math.abs(p.height-r.height)<=2&&r.x<=p.x+p.width+2&&r.x+r.width>=p.x-2){/* Union on both sides: a region sorted first only by a 1px higher top (the moved wait marker) used to keep its left edge and drop the whole Japanese line left of it. */const top=Math.min(p.y,r.y),bottom=Math.max(p.y+p.height,r.y+r.height),left=Math.min(p.x,r.x);p.width=Math.max(p.x+p.width,r.x+r.width)-left;p.x=left;p.y=top;p.height=bottom-top;}else merged.push({...r});}regions.splice(0,regions.length,...compact(merged));/* #1136: the relayed 对话记录 keeps a native press where a drag is native-only (its scrollbar, sliders, drop-downs) */if(bound)for(const log of document.querySelectorAll('.megulit-backlog[data-open]')){const spots=[],list=log.querySelector('.megulit-log-list');if(list&&list.scrollHeight>list.clientHeight){const r=list.getBoundingClientRect(),cs=getComputedStyle(list),br=parseFloat(cs.borderRightWidth)||0,w=Math.max(12,list.offsetWidth-list.clientWidth-(parseFloat(cs.borderLeftWidth)||0)-br)/* an overlay scrollbar takes no layout width but is still dragged at the edge */;if(w>0)spots.push({left:r.right-br-w,top:r.top,right:r.right-br,bottom:r.bottom});}for(const c of log.querySelectorAll('input[type=range],select'))spots.push(c.getBoundingClientRect());for(const r of spots){const x=Math.floor(Math.max(0,r.left)*scale),y=Math.floor(Math.max(0,r.top)*scale),right=Math.ceil(Math.min(innerWidth,r.right)*scale),bottom=Math.ceil(Math.min(innerHeight,r.bottom)*scale);if(right>x&&bottom>y)regions.push({x,y,width:right-x,height:bottom-y,menu:true,nativeSpot:true});}}/* E533: art-text translations are painted (window region) but pass the pointer to the game (pass): a title card or button under them stays clickable *//* 2026-11-15 choices (ruby + translation over the game's options; 2026-12-05 only what is painted: the invisible copy over the game's caption is no region, or a click on the caption never reached the game) and the placed name plate / options (text-place.js) are painted the same way: the click reaches the game's own button *//* 2026-12-22 input.choicesToGame (a layer that hides the game's options and draws them in place: core/profiles/engines/tyrano.cjs, rpgmaker.cjs uncalibrated): a choice's regions are handed to the game (toGame), so the pointer gate gives a press only there, and its release, to the game's window (native/ReaderPointerGate.cs PassedOn); off, no choice's region is, and a press there goes as before. 2026-12-23 live test (沙耶の唄 (沙耶之歌)): the room kept for a page's coming characters (#megulit-page-ahead, nothing drawn in it) and the 悬浮框's blank part are always the game's: Windows gives a press there to the overlay, and the game did not move on */if(bound){const handOn=window.MeguLitProfile?.get?.('input.choicesToGame',false)===true;for(const node of document.querySelectorAll('.megulit-art-item .megulit-art-cn,.megulit-form-label span,.megulit-art-reading,.megulit-choice rt,.megulit-choice-cn,.megulit-choice-original .megulit-choice-jp,.megulit-choice-buttons rt,#megulit-place-extras span,#megulit-page-ahead>i,.megulit-xp-note')){const r=node.getBoundingClientRect();if(!r.width||!r.height||regions.length>=250)continue;const x=Math.max(0,r.left-8),y=Math.max(0,r.top-6),right=Math.min(innerWidth,r.right+8),bottom=Math.min(innerHeight,r.bottom+6);if(right>x&&bottom>y)regions.push({x:Math.floor(x*scale),y:Math.floor(y*scale),width:Math.ceil((right-x)*scale),height:Math.ceil((bottom-y)*scale),menu:false,toGame:handOn&&!!node.closest('.megulit-choice-layer,.megulit-place-choice')||!!node.closest('#megulit-page-ahead'),pass:true});}}/* 2026-12-18 cover mode (#2545 review): the frame is painted (it must be inside the window region) but takes no click, so a click
+  const merged=[];for(const r of regions){const p=merged.at(-1);if(p&&!p.menu&&!r.menu&&Math.abs(p.y-r.y)<=2&&Math.abs(p.height-r.height)<=2&&r.x<=p.x+p.width+2&&r.x+r.width>=p.x-2){/* Union on both sides: a region sorted first only by a 1px higher top (the moved wait marker) used to keep its left edge and drop the whole Japanese line left of it. */const top=Math.min(p.y,r.y),bottom=Math.max(p.y+p.height,r.y+r.height),left=Math.min(p.x,r.x);p.width=Math.max(p.x+p.width,r.x+r.width)-left;p.x=left;p.y=top;p.height=bottom-top;}else merged.push({...r});}regions.splice(0,regions.length,...compact(merged));
+  /* 2026-12-24 (an AliceSoft game: three rows of Japanese, the translation scrolls over the game's own BACK / SKIP / AUTO; a click beside
+     its words did nothing). The whole box of a scrolling translation is painted (its fading edge, its arrow, the rows that scroll in) and
+     keeps the wheel (wheelOwner), but only its words, regions of their own above, take a click: the rest of the box is the game's.
+     First in the list: the native side stops at 256. */
+  regions.unshift(...onKeys,...inRows(edges).map(r=>({...r,menu:false,pass:true,toGame:true})));
+  if(bound)for(const n of scrollingTranslations()){const r=n.getBoundingClientRect(),x=Math.floor(Math.max(0,r.left)*scale),y=Math.floor(Math.max(0,r.top)*scale),right=Math.ceil(Math.min(innerWidth,r.right)*scale),bottom=Math.ceil(Math.min(innerHeight,r.bottom)*scale);
+   if(right>x&&bottom>y)regions.unshift({x,y,width:right-x,height:bottom-y,menu:false,pass:true,toGame:true});}
+  /* #1136: the relayed 对话记录 keeps a native press where a drag is native-only (its scrollbar, sliders, drop-downs) */if(bound)for(const log of document.querySelectorAll('.megulit-backlog[data-open]')){const spots=[],list=log.querySelector('.megulit-log-list');if(list&&list.scrollHeight>list.clientHeight){const r=list.getBoundingClientRect(),cs=getComputedStyle(list),br=parseFloat(cs.borderRightWidth)||0,w=Math.max(12,list.offsetWidth-list.clientWidth-(parseFloat(cs.borderLeftWidth)||0)-br)/* an overlay scrollbar takes no layout width but is still dragged at the edge */;if(w>0)spots.push({left:r.right-br-w,top:r.top,right:r.right-br,bottom:r.bottom});}for(const c of log.querySelectorAll('input[type=range],select'))spots.push(c.getBoundingClientRect());for(const r of spots){const x=Math.floor(Math.max(0,r.left)*scale),y=Math.floor(Math.max(0,r.top)*scale),right=Math.ceil(Math.min(innerWidth,r.right)*scale),bottom=Math.ceil(Math.min(innerHeight,r.bottom)*scale);if(right>x&&bottom>y)regions.push({x,y,width:right-x,height:bottom-y,menu:true,nativeSpot:true});}}/* E533: art-text translations are painted (window region) but pass the pointer to the game (pass): a title card or button under them stays clickable *//* 2026-11-15 choices (ruby + translation over the game's options; 2026-12-05 only what is painted: the invisible copy over the game's caption is no region, or a click on the caption never reached the game) and the placed name plate / options (text-place.js) are painted the same way: the click reaches the game's own button *//* 2026-12-22 input.choicesToGame (a layer that hides the game's options and draws them in place: core/profiles/engines/tyrano.cjs, rpgmaker.cjs uncalibrated): a choice's regions are handed to the game (toGame), so the pointer gate gives a press only there, and its release, to the game's window (native/ReaderPointerGate.cs PassedOn); off, no choice's region is, and a press there goes as before. 2026-12-23 live test (沙耶の唄 (沙耶之歌)): the room kept for a page's coming characters (#megulit-page-ahead, nothing drawn in it) and the 悬浮框's blank part are always the game's: Windows gives a press there to the overlay, and the game did not move on */if(bound){const handOn=window.MeguLitProfile?.get?.('input.choicesToGame',true)!==false;
+   if(looks)for(const node of document.querySelectorAll('.megulit-choice:not(.megulit-choice-original) .megulit-choice-jp,.megulit-choice-original .megulit-choice-source,.megulit-choice-jp rt,#megulit-place-extras .megulit-place-choice span'))for(const r of node.getClientRects()){
+    const x=Math.floor(Math.max(0,r.left)*scale),y=Math.floor(Math.max(0,r.top)*scale),right=Math.ceil(Math.min(innerWidth,r.right)*scale),bottom=Math.ceil(Math.min(innerHeight,r.bottom)*scale);
+    if(right>x&&bottom>y&&regions.length<250)regions.push({x,y,width:right-x,height:bottom-y,menu:false});}
+   for(const node of document.querySelectorAll('.megulit-art-item .megulit-art-cn,.megulit-form-label span,.megulit-art-reading,.megulit-art-column-reading,.megulit-choice rt,.megulit-choice-cn,.megulit-choice-original .megulit-choice-jp,.megulit-choice-buttons rt,#megulit-place-extras span,#megulit-page-ahead>i,.megulit-xp-note')){const r=node.getBoundingClientRect();if(!r.width||!r.height||regions.length>=250)continue;const x=Math.max(0,r.left-8),y=Math.max(0,r.top-6),right=Math.min(innerWidth,r.right+8),bottom=Math.min(innerHeight,r.bottom+6);if(node.closest('#megulit-page-ahead')&&right>x&&bottom>y)texts.push({x:Math.floor(x*scale),y:Math.floor(y*scale),right:Math.ceil(right*scale),bottom:Math.ceil(bottom*scale)});if(right>x&&bottom>y)regions.push({x:Math.floor(x*scale),y:Math.floor(y*scale),width:Math.ceil((right-x)*scale),height:Math.ceil((bottom-y)*scale),menu:false,toGame:handOn&&!!node.closest('.megulit-choice-layer,.megulit-place-choice')||!!node.closest('#megulit-page-ahead'),.../* room for a text that is not there yet: nothing of MeguLit's to click, the press is the game's */(node.closest('#megulit-page-ahead')?{empty:true}:{}),pass:true});}}/* 2026-12-18 cover mode (#2545 review): the frame is painted (it must be inside the window region) but takes no click, so a click
    on its blank part, or between its lines, reaches the game as it would without the frame; the reader's words and lines above are
    regions of their own. A page of full-screen text reports the frame's lines, not the page */if(bound){const shapes=window.__megulitChinese?.coverFrameShapes?.();for(const r of shapes?.paint||[]){const x=Math.max(0,r.left),y=Math.max(0,r.top),right=Math.min(innerWidth,r.right),bottom=Math.min(innerHeight,r.bottom);if(right>x&&bottom>y&&regions.length<250)regions.push({x:Math.floor(x*scale),y:Math.floor(y*scale),width:Math.ceil(right*scale)-Math.floor(x*scale),height:Math.ceil(bottom*scale)-Math.floor(y*scale),menu:false,pass:shapes.grab!==true,toGame:shapes.grab!==true});}}
+  /* the place of a reading over characters that have none: painted when one arrives, the game's until then */
+  for(const r of inRows(rooms)){if(regions.length>=250)break;regions.push({...r,menu:false,pass:true,toGame:true,empty:true});}
+  if(bound)for(const r of stoodRooms(texts,[innerWidth,innerHeight,scale].join(),24*scale)){if(regions.length>=250)break;regions.push({...r,menu:false,pass:true,toGame:true,empty:true});}
   const lookupGrip=lookupGripBox(scale),message={type:'galHitRegions',regions,menuOpen,lookupDrag,lookupGrip,dpr:scale};
-  const key=dragKey||JSON.stringify(message);if(key!==last){last=key;repaint();sendRegions(message);try{missDiag(regions.filter(r=>!r.pass));}catch{}}else if(unconfirmed())askAgain();
+  const key=dragKey||JSON.stringify(message);if(key!==last){last=key;repaint();sendRegions(message);try{missDiag(regions.filter(r=>!r.pass||r.line));}catch{}}else if(unconfirmed())askAgain();
  }
  new MutationObserver(onMutations).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style','class','hidden','open','data-open','data-leaving','data-lookup-drag']});addEventListener('resize',schedule);document.addEventListener('visibilitychange',schedule);document.addEventListener('scroll',schedule,true);document.addEventListener('transitionend',schedule,true);document.addEventListener('animationend',schedule,true);schedule();
 })();

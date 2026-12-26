@@ -2,7 +2,7 @@
 import {performanceDiagnostic} from './performance-diagnostic.js';
 import {installPermissionCard} from './permission-card.js';
 import {modules} from './module-list.js';
-import {persisted,stateKey,withOldNames} from './storage-names.js';
+import {persisted,sendable,withOldNames,restoreState,onStateChange} from './storage-names.js';
 import {hostRegionMessage,installHostRegions} from './host-regions.js';
 import {installHostTransport} from './host-transport.js';
 import {installLearningNotice} from './learning-notice.js';
@@ -13,26 +13,36 @@ import {NOTICE as coverExclusiveNotice} from '../cover-exclusive-notice.js';
 const internal=window.__TAURI_INTERNALS__,native=internal.invoke.bind(internal),api=(action,params={})=>native('service',{request:{action,...params}});
 window.__megulitPickExecutable=()=>native('pick_executable');
 const status=document.querySelector('#reader-status');let phase='bootstrap',loaded=false,uiState={};const queued=[];
-const health=(stage,error='')=>api('reader_health',{phase:stage,error:String(error)}).catch(()=>{});
+/* What the page says about itself is a note, never a step of loading: nothing waits for its answer. 2026-12-26 (ファタモルガーナの館, first start
+   after an install): one answer never came, the page stood at loading:embed-layout for 11 minutes. The notes are numbered instead: requests
+   overtake each other, and the service drops an older one that comes after a newer (services/runtime.cjs readerHealth) */
+const healthPage=globalThis.performance?.timeOrigin||Date.now();let healthOrder=0;
+const health=(stage,error='')=>{api('reader_health',{phase:stage,error:String(error),page:healthPage,order:++healthOrder}).catch(()=>{});};
 // The original modules retain their own names, classes, storage keys and public interfaces.
 function deliver(result){for(const reply of result?.replies||[]){const fn=window.__megulitChinese?.[reply.method];if(typeof fn==='function')fn(...reply.args);}}
 // Both module startup and the final settings load can race a live update.
-// A superseded request still delivers settings, but cannot rewind galStatus.
+// A superseded request still delivers settings, but cannot rewind galStatus. The mode in its settings is as old: over a bound game it was
+// the normal one, and the translation stood small and grey without the game's style for the whole session (2026-12-26, CLANNAD（克兰娜德）).
 let restoring;
 async function restorePreferences(){
  const request=restoring={};
  const result=await api('reader_message',{message:{type:'loadGalPreferences'}});
  if(request===restoring){restoring=null;deliver(result);}
- else deliver({replies:result?.replies?.filter(r=>r.method!=='galStatus')});
+ else deliver({replies:result?.replies?.filter(r=>r.method!=='galStatus').map(r=>r.method==='restoreGalSettings'?{...r,args:[r.args[0],{appearanceOnly:true}]}:r)});
 }
-function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))values[key]=localStorage.getItem(key);}return withOldNames(values);}
+function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i),value=localStorage.getItem(key);if(sendable(key,value))values[key]=value;}return withOldNames(values);}
+/* 2026-12-24 (ハロルドの冒険第1話: a short sentence was typed out, went, and was typed again): every message is a service call of its own on
+   a thread of its own, and a typing line reports its region at each character. Calls overtake each other, so an older, shorter region
+   could be put on the window after the whole line's. The reports of this page are numbered; the service drops one that comes late. */
+const regionPage=Date.now()+':'+Math.random();let regionOrder=0;
+const numbered=message=>message.type==='galHitRegions'?{...message,page:regionPage,order:++regionOrder}:message;
 window.__megulitTranslateRequest=payload=>{let message;try{message=JSON.parse(payload);}catch{return;}
  if(message.type==='loadGalPreferences'){restorePreferences().catch(error=>{status.textContent=String(error);});return;}
  if(message.type==='galLookup'&&window.__megulitLookupDismissing)message={...message,open:true};
  if(message.type==='uiState'){uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});return;}
  /* a message that never reached the service is said to the page, so a module waiting on the bridge's answer to it asks again
     (interaction.js: a region report and its regionShown) */
- api('reader_message',{message:hostRegionMessage(message)}).then(deliver).catch(error=>{status.textContent=String(error);dispatchEvent(new CustomEvent('megulit-request-failed',{detail:{message,error:String(error)}}));});
+ api('reader_message',{message:numbered(hostRegionMessage(message))}).then(deliver).catch(error=>{status.textContent=String(error);dispatchEvent(new CustomEvent('megulit-request-failed',{detail:{message,error:String(error)}}));});
 };
 // A lone Alt press would put the reader window into Windows menu mode and draw a frame at its top (user, E215.2).
 addEventListener('keydown',e=>{if(e.key==='Alt'&&!e.ctrlKey&&!e.shiftKey)e.preventDefault();},true);addEventListener('keyup',e=>{if(e.key==='Alt')e.preventDefault();},true);
@@ -66,13 +76,15 @@ function event(message){
  if(message.type==='bindHotkeyResult'){b.bindHotkeyResult?.(message);return;}
  /* 2026-11-27 再带我走一遍 from the main window (services/bridge.cjs onboarding_replay) */
  if(message.type==='onboarding'){if(message.action==='replay')b.onboardingReplay?.(message.step);return;}
- const method={workPromptSuggestion:'workPromptSuggestion',glassFrame:'glassFrame',coverPlate:'coverPlate',coverExclusive:'coverExclusive',gameStyleStatus:'gameStyleStatus',hookTextPos:'textPosition',lineStyleSample:'lineStyleSample',textPlace:'textPlace',textPlaceMode:'textPlaceMode',textPlaceExtra:'textPlaceExtra',textPlacePage:'textPlacePage',artText:'artText',enginePreferences:'enginePreferences',hookPage:'hookPage',waitMarkerFrame:'waitMarkerFrame',maskFrame:'galMaskFrame',typingEnded:'typingEnded',typingExclusive:'typingExclusive'}[message.type];
+ const method={workPromptSuggestion:'workPromptSuggestion',glassFrame:'glassFrame',coverPlate:'coverPlate',coverExclusive:'coverExclusive',gameStyleStatus:'gameStyleStatus',hookTextPos:'textPosition',lineStyleSample:'lineStyleSample',textPlace:'textPlace',textPlaceMode:'textPlaceMode',textPlaceExtra:'textPlaceExtra',textPlaceButtons:'textPlaceButtons',textPlaceDrawn:'textPlaceDrawn',textPlacePage:'textPlacePage',textPlaceOver:'textPlaceTurnOver',artText:'artText',enginePreferences:'enginePreferences',hookPage:'hookPage',waitMarkerFrame:'waitMarkerFrame',maskFrame:'galMaskFrame',typingEnded:'typingEnded',typingExclusive:'typingExclusive'}[message.type];
  if(method){b[method]?.(message);return;}
  if(message.type==='workTranslationPrompt'){b.workTranslationPrompt?.(message.key,message.prompt);return;}
  if(typeof message.hookNativeLog==='boolean'){document.body.classList.toggle('megulit-native-log',message.hookNativeLog);window.__megulitHitRegionsRefresh?.(true);}
  /* 2026-11-15 the game shows a line MeguLit cannot read (core/hook-native.cjs): no stale furigana or translation over it */
  if(typeof message.hookLineUnreadable==='boolean'||message.type==='gameClosed'){document.body.classList.toggle('megulit-line-unreadable',message.hookLineUnreadable===true);window.__megulitHitRegionsRefresh?.(true);}
- if(message.type==='dialogVisibility'){document.body.classList.toggle('megulit-dialog-hidden',message.visible===false);/* 2026-11-13 choices on screen while the game hid its text box: the reader shows them, not the old line */document.body.classList.toggle('megulit-choice-only',message.choiceOnly===true);return;}
+ /* the game draws this line itself (core/hook-native.cjs layoutHold) */
+ if(typeof message.hookGameDraws==='boolean'||message.type==='gameClosed'){const placed=message.hookGameLinePlaced===true;document.body.classList.toggle('megulit-game-draws',message.hookGameDraws===true&&!placed);document.body.classList.toggle('megulit-game-line-placed',message.hookGameDraws===true&&placed);window.__megulitHitRegionsRefresh?.(true);}
+ if(message.type==='dialogVisibility'){b.textPlaceWindow?.(message.visible!==false);document.body.classList.toggle('megulit-dialog-hidden',message.visible===false);/* 2026-11-13 choices on screen while the game hid its text box: the reader shows them, not the old line */document.body.classList.toggle('megulit-choice-only',message.choiceOnly===true);return;}
  if(message.type==='fonts'){b.gameFonts?.(message.fonts);return;}
  /* which hotkeys the bridge holds (ready / hotkeyState): those keys have their single path there (settings.js) */if(typeof message.hotkey==='boolean')b.nativeHotkeys={menu:message.hotkey,cover:message.coverHotkey===true};
  /* 2026-11-21 layered game profile (core/profiles, hook state gameProfile): the running game's frozen kernel+engine+game settings.
@@ -88,14 +100,14 @@ try{
  if((await api('reader_status')).libraryOnly){await native('window_action',{action:'reader_disabled'});throw Error('READER_DISABLED');}
  const home=await api('home',{preferencesOnly:true}),saved=await api('ui_state'),bootstrap=await api('reader_bootstrap');
  uiState=saved;window.__megulitEngines=bootstrap.engines;window.__megulitModelLists=bootstrap.models||{};window.__megulitNativePreferences=bootstrap.native;window.__megulitReaderLayout=bootstrap.readerLayout;
- for(const[key,value]of Object.entries(saved))localStorage.setItem(key,value);
+ restoreState(saved,localStorage);
  for(const[key,value]of Object.entries(saved))if(key.startsWith('tome-')&&persisted('megulit-'+key.slice(5))&&localStorage.getItem('megulit-'+key.slice(5))===null)localStorage.setItem('megulit-'+key.slice(5),value);
  window.__megulitUiState=snapshot();localStorage.setItem('megulit-ui-language',home.preferences.language);appearance(home.preferences);
  const callback=internal.transformCallback(response=>event(response.payload));await native('plugin:event|listen',{event:'reader-event',target:{kind:'Any'},handler:callback});
  phase='native-attach';const connected=await native('reader_connect');if(connected?.libraryOnly)throw Error('READER_DISABLED');
  window.__megulitCoverExclusiveNotice=coverExclusiveNotice;
  for(const name of modules){
-  await health('loading:'+name);
+  health('loading:'+name);
   phase='module:'+name;
   const script=document.createElement('script');
   script.src='modules/'+name+'.js';
@@ -115,10 +127,10 @@ try{
  // Load the configured Japanese face while game events are still queued. A missing face uses the normal CSS fallback.
  await document.fonts?.load('16px '+document.documentElement.style.getPropertyValue('--megulit-gal-jp-font'),'あ').catch(()=>{});
  loaded=true;for(const message of queued.splice(0))event(message);
- installHostRegions(message=>api('reader_message',{message}).catch(error=>{status.textContent=String(error);}));
+ installHostRegions(message=>api('reader_message',{message:numbered(message)}).catch(error=>{status.textContent=String(error);}));
  installGameUiScan(window.__megulitChinese);
  await restorePreferences();
  // The faces a bound game shows are loaded now, not inside its first frame (font-warmup.js).
- warmFonts(document);window.__MEGULIT_READER_READY__=true;document.documentElement?.classList?.add?.('megulit-ready');await health('ready');
- const set=Storage.prototype.setItem;let timer;Storage.prototype.setItem=function(key,value){set.call(this,key,value);if(this===localStorage&&stateKey(key)){clearTimeout(timer);timer=setTimeout(()=>{uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});},400);}};
-}catch(error){status.textContent=String(error);await health(phase,error);}
+ warmFonts(document);window.__MEGULIT_READER_READY__=true;document.documentElement?.classList?.add?.('megulit-ready');health('ready');
+ let timer;onStateChange(Storage.prototype,localStorage,()=>{clearTimeout(timer);timer=setTimeout(()=>{uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});},400);});
+}catch(error){status.textContent=String(error);health(phase,error);}

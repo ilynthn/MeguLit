@@ -14,7 +14,7 @@ test('learner is API-independent and its generic match hides only inside the lea
  assert.match(g,/sameAtlas = rtW == areaW && rtH == areaH && LearnedAtlas\(tex\)/,'learned atlas on every target of the learned size (pages drawn twice into a shadow buffer)');
  assert.match(g,/bool LearnedAtlas\(void \*tex\) const \{ return atlases\.count\(GroupKey\(nullptr, tex\)\) > 0;/,'atlas membership is checked by texture');
  assert.match(g,/sheet = freshTex && LineSized\(tw, th\)/,'line-sized glyph sheets: only textures first drawn with this line');
- assert.match(g,/const bool hide = startup \? .* :\s+learned && armed && !readOnly && glyphSize && \(sameAtlas \|\| sheet \|\| redraw\) &&\s+cx >= area\.x0 && cx <= area\.x1 && cy >= area\.y0 && cy <= area\.y1;/,'generic hiding requires an armed match inside the learned area');
+ assert.match(g,/const bool hide = startup \? .* :\s+learned && armed && !readOnly && !otherText && glyphSize && \(sameAtlas \|\| sheet \|\| redraw\) &&\s+cx >= area\.x0 && cx <= area\.x1 && cy >= area\.y0 && cy <= area\.y1;/,'generic hiding requires an armed match inside the learned area');
  assert.match(g,/bool redraw = \(int\)\(redrawUntil - now\) > 0 && rtW == areaW && rtH == areaH;/,'a page redraw only on a target of the learned size, for RedrawMs');
  assert.match(g,/on >= 1 && on \* 10 >= in \* 6/,'an atlas is learned only when its quads line up with the glyphs (never a UI sheet under the text)');
  assert.match(g,/if \(a\.size\(\) == n\) return &a; if \(b\.size\(\) == n\) return &b;/,'learns only when the glyph count equals the characters');
@@ -55,7 +55,7 @@ test('HookBridge loads the layer, arms it for glyph-fallback streams and treats 
  assert.match(l,/GdiHideHit\("gpu "/,'hide-only only after a confirmed hit');
  assert.match(l,/type="hookChars",line=s/,'ToMe_CHARS passed on like the engine paths');
  assert.match(l,/if\(!GpuCanaryArm\(\)\)return;/,'crash canary checked before the DLL is loaded');
- assert.match(l,/if\(GpuCanaryCrash\(code\)\)\{e\["off"\]=true;/,'an exception exit (not a forced kill, 0xFFFFFFFF) turns layer 4 off for that game');
+ assert.match(l,/if\(GpuCanaryCrash\(code\)\)\{e\.Remove\("closing"\);GpuCanaryCharge\(e,/,'an exception exit (not a forced kill, 0xFFFFFFFF) turns layer 4 off for that game');
  assert.match(l,/public static void GpuCanaryReset\(\)/,'turning it on again is the user\'s call');
  assert.match(b,/if\(!GpuCanarySelfTest\(\)\)\{Console\.Error\.WriteLine\("FAIL gpu hide crash canary"\);return 3;\}/,'canary file logic runs in HookBridge --self-test (arm, crash 0xC0000005 refuses, reset)');});
 

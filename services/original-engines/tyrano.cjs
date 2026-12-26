@@ -164,4 +164,6 @@ function semanticScenes(dir,root,options){
  }
  return bridge.framed(root,options?.fields?'tyrano-fields':'tyrano',[...maps.values(),...inputs]);
 }
-module.exports={semanticSources,semanticScenes,engine,parse,asarList,zipList,zipRead,containers,isTyrano,isTyranoAsar,looseInInventory,scenes,exeBundles};
+/* the files of an archive whose name fits, as [name, read] (core/own-title.cjs) */
+function texts(c,wanted){return (archiveList(c)||[]).filter(e=>wanted.test(e.name.replace(/\\/g,'/'))).slice(0,2).map(e=>[e.name,()=>c.kind==='asar'?readAt(c.file,e.offset,e.size):zipRead(c.file,e)]);}
+module.exports={texts,semanticSources,semanticScenes,engine,parse,asarList,zipList,zipRead,containers,isTyrano,isTyranoAsar,looseInInventory,scenes,exeBundles};

@@ -28,6 +28,11 @@ const MAGIC_ENGINES=[
  ['PACK','qlie-pack','qlie'],['FilePackVer','qlie-pack','qlie'],['EPK ','epk','ethornell'],['DXA','dxa','dxlib'],['AR2','ar2','tenco'],
  ['MRG\0','mrg','mrg'],['NNK','nnk','nnk'],['ARCX','arcx','arcx'],['SNPA','snpa','snpa'],['TCR','tcr','tcr'],
 ];
+/* Silky's, the programs with Unicode scripts: no magic, but the index begins with the length of a name and the name itself, each byte
+   lowered by what is left of it (services/original-engines/silky.cjs indexedList). The first letters of a name say it */
+const silkyIndex=hex=>{const b=Buffer.from(hex,'hex'),n=b[4];if(b.length<16||!n||n<5||n>64||!b.readUInt32LE(0)||b[3])return false;
+ let name='';for(let i=0;i<n&&5+i<b.length;i++)name+=String.fromCharCode((b[5+i]+n-i)&255);
+ return /^[A-Z0-9_]+(\.[A-Z0-9]{0,4})?$/i.test(name);};
 const MAGIC_HEX=MAGIC_ENGINES.map(([m,format,engine])=>[[...m].map(c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join(''),format,engine]);
 
 /* name rules: [regex on the relative path, engine, resource-only] — resource-only files never hold the script */
@@ -50,6 +55,7 @@ const MEDIA=new Set(['ogg','png','riff','zip','aar','afa','alk','qnt','fsb5']);
 
 function archiveInfo(name,magic){const n=String(name||''),hex=String(magic||'').toLowerCase();let format='',engine=null,resource=false;
  for(const [h,f,e] of MAGIC_HEX)if(hex.length>=Math.min(h.length,16)&&hex.startsWith(h.slice(0,16))){format=f;engine=e;break;}
+ if(!format&&/\.arc$/i.test(n)&&silkyIndex(hex)){format='silky-arc';engine='silkys';}
  for(const [re,e,res] of NAME_ENGINES)if(re.test(n)){if(e&&!engine)engine=e;if(res)resource=true;}
  if(format==='fsb5')resource=true;
  return {format,engine,resource};}

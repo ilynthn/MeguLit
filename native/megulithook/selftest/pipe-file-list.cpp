@@ -26,9 +26,10 @@ struct Strings {
 static void ParseCommand(HANDLE, bool &) {}
 
 struct ReadPastEnd {};
-static bool endSeen;
+static bool endSeen, messages;
 static int reads, zeroRead;
 static BOOL observeRead(HANDLE pipe, void *data, DWORD size, DWORD *count, OVERLAPPED *overlapped) {
+    if (messages) return ReadFile(pipe, data, size, count, overlapped);
     // Stop a broken implementation on its very next read instead of exhausting memory.
     if (endSeen) throw ReadPastEnd{};
     if (++reads == zeroRead) {
@@ -74,6 +75,34 @@ static bool replay(const char *name, const std::vector<std::wstring> &complete,
     return ok;
 }
 
+// The host over a real message pipe. A file it has no name for from the game's folder (behind a link to another drive) is a length of 0 and an empty message.
+static bool replayMessages(const char *name, const std::vector<std::wstring> &files, const std::vector<std::wstring> &expected) {
+    const std::wstring pipe = L"\\\\.\\pipe\\megulit-file-list-" + std::to_wstring(GetCurrentProcessId());
+    HANDLE writer = CreateNamedPipeW(pipe.c_str(), PIPE_ACCESS_OUTBOUND, PIPE_TYPE_MESSAGE, 1, 65536, 0, 0, nullptr);
+    HANDLE input = CreateFileW(pipe.c_str(), GENERIC_READ | FILE_WRITE_ATTRIBUTES, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    HANDLE sink = CreateFileW(L"NUL", GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (writer == INVALID_HANDLE_VALUE || input == INVALID_HANDLE_VALUE || sink == INVALID_HANDLE_VALUE) return false;
+    DWORD mode = PIPE_READMODE_MESSAGE, count;
+    SetNamedPipeHandleState(input, &mode, nullptr, nullptr);
+    int size;
+    for (auto &file : files) {
+        size = static_cast<int>(file.size());
+        WriteFile(writer, &size, sizeof(size), &count, nullptr);
+        WriteFile(writer, file.data(), size * sizeof(wchar_t), &count, nullptr);
+    }
+    size = -1;
+    WriteFile(writer, &size, sizeof(size), &count, nullptr);
+    prepared = false;
+    messages = true;
+    bool running = true;
+    CommunicationInitialize(input, sink, running);
+    messages = false;
+    for (HANDLE h : {writer, input, sink}) CloseHandle(h);
+    const bool ok = running && prepared && checkFileHelperVector == expected;
+    if (!ok) std::cerr << name << " running=" << running << " ready=" << prepared << " files=" << checkFileHelperVector.size() << '\n';
+    return ok;
+}
+
 int main() {
     auto word = [](int n) { return std::string(reinterpret_cast<const char *>(&n), sizeof(n)); };
     const std::vector<std::wstring> files{L"Gameexe.dat", L"data\\台詞.pck"};
@@ -89,6 +118,7 @@ int main() {
     ok &= replay("invalid path length", {}, word(32768), false);
     ok &= replay("reconnect", {L"new.pck"}, word(-1), true);
     ok &= replay("empty directory", {}, word(-1), true);
+    ok &= replayMessages("files behind a link to another drive", {L"game.exe", L"", L"", L"BepInEx\\core"}, {L"game.exe", L"BepInEx\\core"});
     if (ok) std::cout << "No incomplete file list or ready signal. Reconnect sees only the new files.\n";
     return ok ? 0 : 1;
 }

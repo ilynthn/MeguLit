@@ -34,6 +34,7 @@ struct HookParam {
 enum { USING_STRING = 1, NO_CONTEXT = 2, EMBED_ABLE = 4, EMBED_DYNA_SJIS = 8, F_TextOutA = 16, USING_SPLIT = 32 };
 static HookParam Inserted; static std::string InsertedName;
 static bool NewHook(HookParam hp, const char *name) { Inserted = hp; InsertedName = name; return true; }
+static void (*MeguLitEmbedRefused)(HookParam *, bool late) = nullptr;
 #include "../YurisMessage.h"
 #include "yurismessage-snippets.h"
 
@@ -214,6 +215,10 @@ static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &fou
   Check(drawn(name) == "\x81\x40\x81\x40\x81\x40", n + ": the name plate's run is drawn blank");
   Check(drawn(line) == std::string("\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40"), n + ": a line of the body is drawn blank");
   Check(drawn("\x8a\xbf\x8e\x9a") == "\x81\x40\x81\x40" && drawn("\x82\xa9\x82\xf1\x82\xb6") == "\x81\x40\x81\x40\x81\x40", n + ": a ruby base and its reading are drawn blank");
+  /* YU-RIS 0.495 hands the glyph loop one character at a time, each from its own buffer, and draws a reading's characters right
+     after their base: every character is a run of its own. None of か, ん, じ is in the name or the line */
+  auto alone = [&](const char *ch) { const std::string one(ch, 2); return drawn(one); };
+  Check(alone("\x82\xa9") == "\x81\x40" && alone("\x82\xf1") == "\x81\x40" && alone("\x82\xb6") == "\x81\x40", n + ": a reading drawn one character at a time is drawn blank");
   const std::string ui = "\x83\x5a\x81\x5b\x83\x75"; // セーブ
   Check(drawn(ui) == ui && drawn("A") == "A", n + ": text that is not part of the message is drawn as it is");
   // a mark answer: a dot per character instead of a blank
@@ -226,7 +231,76 @@ static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &fou
   // The same legacy reply is ignored when the rasterizer is available.
   YurisMessage::Embed(nullptr, reply, nullptr);
   Check(std::string(text, *length) == message && YurisMessage::Hiding == 0, n + ": the legacy reply leaves the original intact");
-  YurisMessage::DrawInstalled = nullptr;
+  // draw.yurisBody: hidden from the instruction on, before any answer, each character placed by the pen, the layer and its origin
+  {
+    static unsigned char layer[0x300], node[0x40]; memset(layer, 0, sizeof layer); memset(node, 0, sizeof node);
+    std::int64_t at[2] = {34, 469}; memcpy(layer + 0x248, at, sizeof at);
+    std::uint32_t object = (std::uint32_t)(uintptr_t)layer; memcpy(node + 0x34, &object, 4);
+    auto pen = [&](long x, long y) { YurisBody::Pen = {x, y, 20, 21, (uintptr_t)node, true}; };
+    auto next = [&]() { YurisMessage::BodyOff = 0; YurisMessage::BodyReady = 1; pen(28, 15); Logs.clear(); YurisMessage::Text(nullptr, nullptr, &read, nullptr); };
+    YurisMessage::BodyTable.on = true; YurisMessage::BodyTable.w = 800; YurisMessage::BodyTable.h = 600;
+    YurisMessage::LayerX = 0x248; YurisMessage::LayerY = 0x250;
+    YurisMessage::Roles = YurisMessage::Body | YurisMessage::Place;
+    HookParam self; self.embed_fun = YurisMessage::Embed;
+    const std::string blankLine = "\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40";
+    next();
+    Check(drawn(line) == blankLine && Logs.size() == 1 && Logs[0].find(" pen=62,484;") != std::string::npos, n + ": positions: the line is blank before any answer, its place is layer + pen");
+    // the name box: the script draws the name into a layer of its own, before the body (a shadow and the name), and the reader draws the body only
+    {
+      static unsigned char plate[0x40]; memcpy(plate, node, sizeof plate);
+      const std::string mother = "\x95\xea", says = "\x81\x75\x95\xea\x82\xb3\x82\xf1\x81\x76"; // 母 「母さん」
+      auto say = [&](const std::string &who, const std::string &what) { *length = *count = 0; text[0] = sizes[0] = 0; EngineWord((who + what).c_str()); next(); };
+      auto on = [&](unsigned char *layerNode) { YurisBody::Pen.node = (uintptr_t)layerNode; };
+      auto each = [&](const std::string &run) { std::string out; for (size_t i = 0; i < run.size(); i += 2) out += drawn(run.substr(i, 2)); return out; };
+      say(name, says); on(plate);
+      Check(drawn(name) == name && drawn(name) == name && Logs.empty(), n + ": name: the game draws it in its box, no place is told for it");
+      on(node); Check(drawn(says) == "\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40" && Logs.size() == 1, n + ": name: the body behind it is blank and placed");
+      say(mother, says); on(plate); const std::string box = drawn(mother); on(node);
+      Check(box == mother && each(says) == "\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40", n + ": name: a body drawn a character at a time is blank, the character it shares with the name too");
+      const std::string tells = "\x82\xcd" + says + "\x82\xc6"; // 母は「母さん」と
+      say(mother, tells);
+      Check(each(mother + tells) == [&] { std::string all; for (size_t i = 0; i < 8; i++) all += "\x81\x40"; return all; }(), n + ": name: a quotation inside a narration line has no speaker, all of it is blank");
+      YurisMessage::Roles = YurisMessage::Body; say(name, says); YurisMessage::Embed(nullptr, hide, nullptr); on(plate);
+      Check(drawn(name) == "\x81\x40\x81\x40\x81\x40", n + ": name: a game with its own seed (no positions) blanks it as before");
+      YurisMessage::Roles = YurisMessage::Body | YurisMessage::Place;
+      *length = *count = 0; text[0] = sizes[0] = 0; EngineWord(name.c_str()); EngineWord((line + ruby).c_str());
+    }
+    next(); YurisMessage::Embed(nullptr, TextBuffer{(unsigned char *)message.data(), message.size()}, nullptr);
+    Check(YurisMessage::Hiding == 0 && drawn(line) == line && drawn(name) == name && Logs.empty(), n + ": positions: the host answers the original, the game draws it");
+    next(); YurisMessage::Refused(&self, false);
+    Check(YurisMessage::Hiding == 0 && drawn(line) == line && Logs.empty(), n + ": positions: the host does not take the line, the game draws it");
+    next(); YurisMessage::Refused(&self, true);
+    Check(drawn(line) == blankLine && Logs.size() == 1 && Logs[0].find(" pen=62,484;") != std::string::npos, n + ": positions: an answer that is only late, the line stays hidden and is placed");
+    next(); YurisMessage::Embed(nullptr, hide, nullptr);
+    Check(drawn(line) == blankLine, n + ": positions: a blank answer keeps the line hidden");
+    // what this build does not have where it is read: the game's text stays, the host hears it once, no later message is hidden ahead
+    auto off = [&](const std::string &what) {
+      Check(drawn(line) == line && drawn(name) == name, n + ": positions off, the game draws its text: " + what);
+      Check(Logs.size() == 2 && Logs[1] == "ToMe_DRAWRUN engine=yuris body=off", n + ": positions off, the host hears it once: " + what);
+      pen(28, 15); YurisMessage::Text(nullptr, nullptr, &read, nullptr); YurisMessage::Embed(nullptr, hide, nullptr);
+      Check(YurisMessage::Hiding == 0 && drawn(line) == line, n + ": positions off, the next message is not hidden: " + what);
+    };
+    next(); YurisBody::Pen.ok = false; off("no font cell beside the pen");
+    // one line outside the picture (it slides in) is that line's matter: it stays hidden, its places are told, the next line is as before
+    next(); YurisMessage::BodySeen = true; pen(900, 15);
+    Check(drawn(line) == blankLine && Logs.size() == 1 && Logs[0].find(" pen=934,484;") != std::string::npos, n + ": positions: a line drawn outside the canvas stays with the reader");
+    next(); Check(drawn(line) == blankLine && Logs.size() == 1 && !YurisMessage::BodyOff, n + ": positions: the line after it is placed as before");
+    // a build where no character is ever on the canvas is read wrong: it leaves with the next message
+    next(); YurisMessage::BodySeen = false; pen(900, 15); drawn(line); Logs.clear();
+    YurisMessage::Text(nullptr, nullptr, &read, nullptr);
+    Check(YurisMessage::BodyOff == 1 && YurisMessage::Hiding == 0 && drawn(line) == line && Logs.size() == 2 && Logs[1] == "ToMe_DRAWRUN engine=yuris body=off", n + ": positions off: no character of a whole message on the canvas");
+    next(); layer[0x24c] = 7; off("the layer's field is not a 64-bit number"); layer[0x24c] = 0;
+    next(); object = 0; memcpy(node + 0x34, &object, 4); off("no layer in the node");
+    YurisMessage::Roles = YurisMessage::Body; YurisMessage::BodyOff = 0; YurisMessage::BodyReady = 0;
+  }
+  // the bridge was restarted: its hooks are gone, engine detection runs again in the same process
+  YurisMessage::Text(nullptr, nullptr, &read, nullptr); YurisMessage::Embed(nullptr, hide, nullptr);
+  YurisMessage::Armed = 1; YurisMessage::Hooked = 1; InsertedName.clear();
+  Check(YurisMessage::Hiding == 1 && YurisMessage::Install() && InsertedName.empty(), n + ": the hook is in once while the bridge stays");
+  YurisMessage::Arm(0, 932, nullptr, &drawInstalled, nullptr);
+  Check(YurisMessage::Hiding == 0 && drawn(line) == line, n + ": a new bridge: the last message's glyphs are not blanked in later ones");
+  Check(YurisMessage::Install() && InsertedName == "EmbedYURISMessage", n + ": a new bridge: the message hook goes in again");
+  YurisMessage::DrawInstalled = nullptr; YurisMessage::Hooked = 0; YurisMessage::Armed = 0;
   VirtualFree(code, 0, MEM_RELEASE);
 }
 #endif
@@ -405,6 +479,14 @@ int main() {
     Check(!Belongs("\x82\xa0\x82\xa0", shown, readings, false) && !Belongs("a", shown, readings, false) && !Belongs("", shown, readings, false), "belongs: other text, one half-width character, nothing");
     // a second byte of one character followed by a first byte of the next is not a character of the message
     Check(!Belongs("\x73\x90", shown, readings, false), "belongs: only on character boundaries");
+    Check(Belongs("\x82\xa9", shown, readings, false) && Belongs("\x82\xf1\x82\xb6", shown, readings, false), "belongs: a piece of a reading (a build that draws it a character at a time)");
+    Check(!Belongs("\xa9\x82", shown, readings, false) && !Belongs("\x82\xa2", shown, readings, false), "belongs: a reading's piece only on character boundaries, not another character");
+    // the speaker, cut off as core/profiles/engines/yuris.cjs splitSpeaker does (validation/yuris-uncalibrated.test.cjs has the same lines)
+    Check(Speaker(u8"母「おかえり」", true) == u8"母" && Speaker(u8"母「『昼』と『夜』よ」", true) == u8"母" && Speaker(u8"母「おかえり」（小さな声で）", true) == u8"母" && Speaker(shown, false) == "\x8d\x73\x90\x6c", "speaker: the name in front of the brackets");
+    Check(Speaker(u8"母は「はい」と答えた。", true).empty() && Speaker(u8"森の奥にある『昼の国』と『夜の国』", true).empty() && Speaker(u8"「おかえり」", true).empty() && Speaker(u8"母", true).empty() && Speaker(u8"【母】「おかえり」", true).empty() && Speaker(u8"一二三四五六七八九十一二三四五六七「あ」", true).empty(), "speaker: none in a narration line, before no name, or in front of 17 characters");
+    // a reading in a third layer that is a piece of the name is not the name
+    NameRuns runs; runs.Begin(u8"はるか");
+    Check(runs.Keeps(u8"はるか", 1, true) && !runs.Keeps(u8"「春", 2, true) && !runs.Keeps(u8"は", 3, true) && !runs.Keeps(u8"は", 2, true) && runs.Keeps(u8"はるか", 1, true), "name: its own layer only, once the body has begun");
     bool marks = true;
     Check(OnlyBlank(" \x81\x40", 3, false, &marks, {}) && !marks && OnlyBlank("\x81\x45\xa5 ", 4, false, &marks, {}) && marks && !OnlyBlank("\x82\xa0", 2, false, nullptr, {}) && !OnlyBlank("", 0, false, nullptr, {}), "the hide answer: blanks, or blanks and marks");
     const std::string utf8Layout = u8"\r\n\t　\u00A0\u2028\uE001", utf8Source = u8"日\r\n\t　\u00A0\u2028\uE001本";
@@ -528,6 +610,15 @@ int main() {
     Check(!table(L"#cfg yurisMessage=1\r\n#table bgi logOpen=ES.LOG.INIT logClose=ES.LOG.END\r\n").on, "backlog: another engine's table is not read");
     Check(At(c, "es.log.init") == Open && At(c, "ES.LOG.END") == Close && At(c, "ES.LOG.LOOP") == None && At(c, "ES.SEL.SET") == None && At(Config(), "ES.LOG.INIT") == None, "backlog: the page's labels, not other routines, nothing without the table");
     Check(!strcmp(Line(Open), "ToMe_ENGINE_LOG engine=yuris ev=open") && !strcmp(Line(Close), "ToMe_ENGINE_LOG engine=yuris ev=close"), "backlog: the lines of the backlog channel");
+    // the library's other pages over the dialogue (pages=): .INIT or .LOOP up, .END down, said on the backlog channel
+    Config pages = table(L"#cfg yurisMessage=1\r\n#table yuris logOpen=ES.LOG.INIT logClose=ES.LOG.END pages=ES.CONFIG,ES.SAVE\r\n");
+    Check(pages.on && pages.pages == 2 && At(pages, "ES.CONFIG.LOOP") == PageUp && At(pages, "es.save.init") == PageUp && At(pages, "ES.CONFIG.END") == PageDown,
+          "pages: a listed mode's .INIT / .LOOP and .END");
+    Check(At(pages, "ES.CONFIG.INITIALIZE") == None && At(pages, "ES.CONFIGINITCONF.INIT") == None && At(pages, "ES.LOAD.LOOP") == None && At(pages, "ES.LOG.LOOP") == None,
+          "pages: other routines, a longer mode name and a mode not listed say nothing");
+    Check(table(L"#cfg yurisMessage=1\r\n#table yuris pages=ES.CONFIG\r\n").pages == 1 && !table(L"#cfg yurisMessage=1\r\n#table yuris pages=ES.CONFIG,ES.CONFIG\r\n").pages &&
+          !table(L"#cfg yurisMessage=1\r\n#table yuris pages=a+b\r\n").pages, "pages: alone; a name twice or a bad name is no list");
+    Check(!strcmp(Line(PageUp), Line(Open)) && !strcmp(Line(PageDown), Line(Close)), "pages: the backlog channel's lines");
 #ifdef _M_IX86
     // through the GOSUB hook, the way the mode manager calls the labels: page up, a glyph of the hidden current line, page down
     static unsigned char types[64]; static const char *values[32];
@@ -547,6 +638,30 @@ int main() {
     Check(Logs.size() == 1 && Logs[0] == "ToMe_ENGINE_LOG engine=yuris ev=close" && YurisMessage::LogOpen == 0, "backlog: the page going away is said");
     YurisMessage::HideRuns.Reset();
     Check(YurisMessage::Glyph((const unsigned char *)current.c_str()) != nullptr, "backlog: after the page the hide is back");
+    // a page of settings over the line, through the GOSUB hook: the mode manager calls its .LOOP every frame, then its .END
+    {
+      YurisMessage::Log = pages; Logs.clear();
+      values[3] = "ES.CONFIG.LOOP"; YurisMessage::ChoiceText(nullptr, nullptr, &read, &role); YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+      Check(Logs.size() == 1 && Logs[0] == "ToMe_ENGINE_LOG engine=yuris ev=open" && YurisMessage::LogOpen == 1 && read.size == 0, "pages: the settings page coming up is said once");
+      values[3] = "ES.CONFIG.INITIALIZE"; YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+      values[3] = "ES.CONFIG.END"; YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+      Check(Logs.size() == 2 && Logs[1] == "ToMe_ENGINE_LOG engine=yuris ev=close" && YurisMessage::LogOpen == 0, "pages: the settings page going away is said");
+      values[3] = "ES.CONFIG.END"; YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+      Check(Logs.size() == 2, "pages: an .END with no page up says nothing");
+      YurisMessage::HideRuns.Reset();
+      Check(YurisMessage::Glyph((const unsigned char *)current.c_str()) != nullptr, "pages: after the page the hide is back");
+      YurisMessage::Log = c; Logs.clear();
+    }
+    // a page left without its .END: the uncalibrated layer takes the next message's end for it, a calibrated game keeps its own labels
+    {
+      auto left = [&](LONG roles) {
+        YurisMessage::Roles = roles; YurisMessage::LogOpen = 1; Logs.clear(); YurisMessage::Text(nullptr, nullptr, &read, nullptr);
+        return YurisMessage::LogOpen;
+      };
+      const bool kept = left(YurisMessage::Body) == 1, over = left(YurisMessage::Body | YurisMessage::Place) == 0;
+      Check(kept && over && !Logs.empty() && Logs[0] == "ToMe_ENGINE_LOG engine=yuris ev=close", "backlog: a page left without its label is over at the next message");
+      YurisMessage::Roles = YurisMessage::Body; YurisMessage::LogOpen = 0; Logs.clear();
+    }
     /* the equivalence with base: no logOpen / logClose in the table, every GOSUB (the page's labels, a choice, other routines)
        is read exactly as before (the choice the same text, no line said, nothing switched) */
     {

@@ -49,7 +49,7 @@ async function exeKey(root,executable){const known=exeKeySync(root,executable);i
 function recordName(key,script){return key+(/^[a-f0-9]{64}$/.test(script)?'.'+script:'')+'.json';}
 function load(root,key,script){if(!key)return null;try{const v=JSON.parse(fs.readFileSync(path.join(dir(root),recordName(key,script)),'utf8').replace(/^﻿/,''));return v&&v.schema===SCHEMA?v:null;}catch{return null;}}
 function store(root,key,value,script){if(!key)return;const d=dir(root);fs.mkdirSync(d,{recursive:true});const f=path.join(d,recordName(key,script));fs.writeFileSync(f+'.tmp',JSON.stringify(value,null,2));fs.renameSync(f+'.tmp',f);}
-function clear(root,key,script){if(!key)return false;/* one script's record: the layout is the whole exe's, its other scripts still use it */if(!/^[a-f0-9]{64}$/.test(script))layoutStore(root,key,null);try{fs.unlinkSync(path.join(dir(root),recordName(key,script)));return true;}catch{return false;}}
+function clear(root,key,script){if(!key)return false;/* one script's record: the layout is the whole exe's, its other scripts still use it */if(!/^[a-f0-9]{64}$/.test(script)){layoutStore(root,key,null);learnedStore(root,key,null,null);lookStore(root,key,null);}try{fs.unlinkSync(path.join(dir(root),recordName(key,script)));return true;}catch{return false;}}
 /* 2026-12-23 calibrate, then hide (placement.calibrateThenHide, core/layout-learn.cjs): where this exe draws its text, read off the
    lines it drew on this PC. Kept beside the calibration record, in a file of its own (<key>.layout.json): the record is replaced
    whole by every calibration and is what a report uploads; the layout is neither. It never leaves this PC (sharing it is the
@@ -61,10 +61,23 @@ function layoutValid(l){return !!l&&typeof l==='object'&&Array.isArray(l.client)
  Array.isArray(l.origin)&&l.origin.length===2&&l.origin.every(v=>num(v)&&Math.abs(v)<=16384)&&num(l.em)&&l.em>=6&&l.em<=400&&num(l.spacing)&&Math.abs(l.spacing)<=40&&
  (l.linePitch==null||num(l.linePitch)&&l.linePitch>0&&l.linePitch<=2000)&&Array.isArray(l.width)&&num(l.width[0])&&(l.width[1]==null||num(l.width[1]))&&
  (l.startRule==null||['hang','pull','none'].includes(l.startRule))&&(l.fonts==null||Array.isArray(l.fonts)&&l.fonts.length<=8&&l.fonts.every(f=>typeof f==='string'&&f.length<=80))&&Number.isInteger(l.seen)&&Number.isInteger(l.wrapped);}
-function layoutLoad(root,key){if(!KEY.test(String(key||'')))return null;try{const v=JSON.parse(fs.readFileSync(layoutFile(root,key),'utf8'));return v&&v.schema===LAYOUT&&layoutValid(v.layout)?v.layout:null;}catch{return null;}}
+/* trusted: a layout kept by a build before the checks of core/layout-learn.cjs (its file has no `returns` at all) was hidden from the first
+   line with: it still is (no lines held for a check, no give-back, the glyph layer blanks unless this game was seen to keep its glyphs).
+   Every file written here has `returns`, so a layout learned now is checked as before. */
+function layoutLoad(root,key){if(!KEY.test(String(key||'')))return null;try{const v=JSON.parse(fs.readFileSync(layoutFile(root,key),'utf8'));return v&&v.schema===LAYOUT&&layoutValid(v.layout)?(Object.hasOwn(v.layout,'returns')?v.layout:{...v.layout,trusted:true}):null;}catch{return null;}}
+/* how this exe paints its letters (core/glyph-look.cjs), one look for every colour its lines come in: '-' = the engine names none */
+const LOOK='megulit.look/1',lookFile=(root,key)=>path.join(dir(root),key+'.look.json');
+const lookValid=l=>!!l&&/^[0-9a-f]{6}$/.test(l.fill||'')&&/^(?:[0-9a-f]{6})?$/.test(l.edge??'x')&&['line','shadow','stem'].every(k=>num(l[k])&&l[k]>=0&&l[k]<=1);
+const lookMore=l=>({...(num(l.level)&&l.level>0&&l.level<=1?{level:l.level}:{}),...(Array.isArray(l.run)&&l.run.length===2&&l.run.every(c=>/^[0-9a-f]{6}$/.test(c))?{run:l.run.slice()}:{}),...(l.dark===true?{dark:true}:{}),...(num(l.tall?.by)&&l.tall.by>.2&&l.tall.by<2&&/^[ぁ-ヺ一-鿿]{4,12}$/.test(l.tall.of||'')?{tall:{by:l.tall.by,of:l.tall.of,...(num(l.tall.wide)&&l.tall.wide>.2&&l.tall.wide<2?{wide:l.tall.wide}:{})}}:{})});
+/* earlier: how bright a line already read is beside the newest one */
+const looksOf=v=>({...Object.fromEntries(Object.entries(v&&typeof v==='object'?v:{}).filter(([k,l])=>/^(?:-|[0-9a-f]{6})$/.test(k)&&lookValid(l)).slice(0,16).map(([k,l])=>[k,{fill:l.fill,edge:l.edge,line:l.line,shadow:l.shadow,stem:l.stem,...lookMore(l)}])),...(v?.earlier?.dim>0&&v.earlier.dim<=1?{earlier:{dim:v.earlier.dim}}:{})});
+function lookLoad(root,key){if(!KEY.test(String(key||'')))return null;try{const v=JSON.parse(fs.readFileSync(lookFile(root,key),'utf8')),looks=v?.schema===LOOK?looksOf(v.looks):{};return Object.keys(looks).length?looks:null;}catch{return null;}}
+function lookStore(root,key,looks){if(!KEY.test(String(key||'')))return false;const f=lookFile(root,key),kept=looksOf(looks);
+ try{if(!looks){fs.unlinkSync(f);return true;}if(!Object.keys(kept).length)return false;
+  fs.mkdirSync(dir(root),{recursive:true});fs.writeFileSync(f+'.tmp',JSON.stringify({schema:LOOK,key,looks:kept},null,2));fs.renameSync(f+'.tmp',f);return true;}catch{return false;}}
 function layoutStore(root,key,layout){if(!KEY.test(String(key||'')))return false;const f=layoutFile(root,key);
  try{if(!layout){fs.unlinkSync(f);return true;}if(!layoutValid(layout))return false;
-  const l={client:layout.client.slice(0,2),vertical:layout.vertical===true,origin:layout.origin.slice(0,2),em:layout.em,spacing:layout.spacing,linePitch:layout.linePitch??null,width:[layout.width[0],layout.width[1]??null],startRule:layout.startRule??null,seen:layout.seen,wrapped:layout.wrapped,...(layout.fonts?.length?{fonts:layout.fonts.slice()}:{}),...(layout.fromStart===true?{fromStart:true}:{})};
+  const l={client:layout.client.slice(0,2),vertical:layout.vertical===true,origin:layout.origin.slice(0,2),em:layout.em,spacing:layout.spacing,linePitch:layout.linePitch??null,width:[layout.width[0],layout.width[1]??null],startRule:layout.startRule??null,seen:layout.seen,wrapped:layout.wrapped,...(layout.fonts?.length?{fonts:layout.fonts.slice()}:{}),...(/^#[0-9a-f]{6}$/.test(layout.ink||'')?{ink:layout.ink}:{}),...(layout.flush===true?{flush:true}:{}),...(layout.redraws===true?{redraws:true}:{}),...(layout.reaches===false?{reaches:false}:{}),returns:typeof layout.returns==='boolean'?layout.returns:null,...(layout.proved===true?{proved:true}:{}),...(layout.looked===true?{looked:true}:{}),...(layout.trusted===true?{trusted:true}:{})};
   fs.mkdirSync(dir(root),{recursive:true});fs.writeFileSync(f+'.tmp',JSON.stringify({schema:LAYOUT,key,at:new Date().toISOString(),layout:l},null,2));fs.renameSync(f+'.tmp',f);return true;}catch{return false;}}
 
 
@@ -95,8 +108,10 @@ function textBox(recording){const b=recording.filter(e=>e.kind==='box');if(b.len
    required when choices exist; the ordinary choice mismatch threshold still applies to those events. */
 function missingHideObservations(r,t){const missing=[];
  if(r.lines<t.minLines)missing.push('lines');if(!r.drawn)missing.push('drawn');
- for(const k of ['hideVisible','positionPx','pairRate'])if(r.metrics[k]==null)missing.push(k);
+ for(const k of ['hideVisible','positionPx','pairRate'])if(r.metrics[k]==null&&!(k==='hideVisible'&&unchecked(r)))missing.push(k);
  return missing;}
+/* without Japanese OCR on this PC nothing can be read off the picture; a game whose engine reports its own places is judged by those */
+const unchecked=r=>r?.noOcr===true&&typeof r.metrics?.positionPx==='number';
 const OBSERVATIONS={lines:'正文行数',drawn:'阅读层绘制',hideVisible:'隐藏检测',positionPx:'位置测量',pairRate:'配对测量'};
 /* Old records did not store sensor counts. A finite metric records that its original sample minimum was met;
    repeatRate was only produced after reader drawing. Do not demand new fields from a measured old record. */
@@ -106,7 +121,7 @@ function calibrationAdmission(rec,{thresholds={}}={}){
  if(!Number.isInteger(rec.score?.lines)||rec.score.lines<min)missing.push('lines');
  const ratio=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1;
  if(!ratio(m.repeatRate))missing.push('drawn');
- if(!ratio(m.hideVisible))missing.push('hideVisible');
+ if(!ratio(m.hideVisible)&&!unchecked(rec.score))missing.push('hideVisible');
  if(typeof m.positionPx!=='number'||!Number.isFinite(m.positionPx)||m.positionPx<0)missing.push('positionPx');
  if(!ratio(m.pairRate))missing.push('pairRate');
  return {eligible:missing.length===0,missing};}
@@ -114,7 +129,7 @@ function calibrationAdmission(rec,{thresholds={}}={}){
 /* the calibration: returns {mode,settings,score,candidates,reason} */
 function calibrate(recording,{thresholds={}}={}){const t={...DEFAULTS};for(const [k,v] of Object.entries(thresholds||{}))if(k in DEFAULTS&&Number.isFinite(+v))t[k]=+v;
  const sources=recording.some(e=>e.kind==='box')?['engine']:[];
- const all=candidates(sources).map(c=>{const r=predict(recording,c,t),missing=c.hideMethod==='hide'?missingHideObservations(r,t):[];return {params:c,metrics:r.metrics,over:r.over,missing,pass:r.pass&&missing.length===0,lines:r.lines,cost:cost(r,t)};});
+ const all=candidates(sources).map(c=>{const r=predict(recording,c,t),missing=c.hideMethod==='hide'?missingHideObservations(r,t):[];return {params:c,metrics:r.metrics,over:r.over,missing,pass:r.pass&&missing.length===0,lines:r.lines,noOcr:r.noOcr,cost:cost(r,t)};});
  const hide=all.filter(c=>c.params.hideMethod==='hide'),passing=hide.filter(c=>c.pass).sort((a,b)=>a.cost-b.cost||changes(a.params)-changes(b.params));
  const best=passing[0]||null,read=all.find(c=>c.params.hideMethod==='read');
  const pick=best||read;const p=pick.params;
@@ -122,7 +137,7 @@ function calibrate(recording,{thresholds={}}={}){const t={...DEFAULTS};for(const
  if(p.filters==='none')settings.choice={filters:[]};/* the kernel reads the anchor from placement.firstLineAnchor; 'engine' is the kernel's own first choice (krkr-state 2026-11-21) */if(p.positionSource==='glyph')settings.placement={firstLineAnchor:'glyph'};else if(p.positionSource==='ocr')settings.placement={firstLineAnchor:'box'};
  const worst=hide.slice().sort((a,b)=>a.cost-b.cost)[0];
  const reason=best?'':[reasonText(worst?.over||[]),worst?.missing.length?'观测不足：'+worst.missing.map(k=>OBSERVATIONS[k]).join('、'):''].filter(Boolean).join('；');
- return {mode:p.hideMethod,settings,score:{metrics:pick.metrics,cost:pick.cost,lines:pick.lines},reason,
+ return {mode:p.hideMethod,settings,score:{metrics:pick.metrics,cost:pick.cost,lines:pick.lines,...(pick.noOcr&&{noOcr:true})},reason,
   candidates:all.sort((a,b)=>a.cost-b.cost).slice(0,8).map(c=>({params:c.params,pass:c.pass,cost:c.cost,over:c.over,missing:c.missing,metrics:c.metrics}))};}
 const changes=p=>(p.effectFrames!==null)+(p.filters!=='kernel');
 
@@ -130,16 +145,32 @@ const changes=p=>(p.effectFrames!==null)+(p.filters!=='kernel');
 /* base: the layer the measured run stood on (baseOf). Only 'engine-uncalibrated' is written: a calibration made over an engine file's
    advice for an uncalibrated game (core/profiles/index.cjs) stays over that advice; a record without it (every record of a build before
    the advice) keeps the old rule. Local only: the upload (diagnostic().profile) does not carry it. */
-function record({key,engine='',exe='',version='',source='calibration',result,gate=null,base=''}){return {schema:SCHEMA,key,engine:String(engine||''),exe:path.win32.basename(String(exe||'')).toLowerCase(),
- version:String(version||''),at:new Date().toISOString(),source,mode:result.mode,reason:result.reason||'',settings:cleanSettings(result.settings),score:result.score,candidates:result.candidates||[],gate,...(base===UNCALIBRATED?{base}:{})};}
+/* thenHide: the measured run calibrated, then hid (placement.calibrateThenHide). A record without it hid from the first line with what
+   it measured (core/profiles/index.cjs). Local only, like base. */
+function record({key,engine='',exe='',version='',source='calibration',result,gate=null,base='',thenHide=false}){return {schema:SCHEMA,key,engine:String(engine||''),exe:path.win32.basename(String(exe||'')).toLowerCase(),
+ version:String(version||''),at:new Date().toISOString(),source,mode:result.mode,reason:result.reason||'',settings:cleanSettings(result.settings),score:result.score,candidates:result.candidates||[],gate,...(base===UNCALIBRATED?{base}:{}),...(thenHide===true?{thenHide:true}:{})};}
 const UNCALIBRATED='engine-uncalibrated';
-const baseOf=profile=>String(profile?.layers||'').split('+').includes(UNCALIBRATED)?UNCALIBRATED:'';
+/* a component's own advice (engine-kemco-uncalibrated, core/profiles/index.cjs unityComponent) is the same kind of layer */
+const baseOf=profile=>String(profile?.layers||'').split('+').some(l=>/^engine-(?:.+-)?uncalibrated$/.test(l))?UNCALIBRATED:'';
 /* a gate trip on a stored hide profile: the same record, stepped down to read mode, with the window that tripped */
 function stepDown(prev,{key,engine,exe,version,trip,window}){const base=prev||{settings:{}};return {schema:SCHEMA,key,engine:String(engine||base.engine||''),exe:path.win32.basename(String(exe||base.exe||'')).toLowerCase(),version:String(version||''),
  at:new Date().toISOString(),source:'gate',mode:'read',reason:trip.reason,settings:cleanSettings({...base.settings,calibrate:{...(base.settings?.calibrate||{}),hideMethod:'read'},hide:{...(base.settings?.hide||{}),textEffectsRead:true}}),
  score:{metrics:window?.metrics||trip.metrics,over:trip.over,lines:window?.lines||0},candidates:base.candidates||[],gate:{window:trip.window,over:trip.over,metrics:trip.metrics},previous:prev?{mode:prev.mode,source:prev.source,at:prev.at}:null};}
 /* the block the one-click diagnostic adds (info.json autoProfile): only what the server aggregates, no paths */
+/* 2026-12-25 what the native layers that know no engine worked out about this exe (core/engine-learned.cjs), <key>.learned.json beside the
+   layout: {layer: text}. On this PC only, never uploaded; one layer's text null: that one is gone, layer null: all of it is. */
+const LEARNED='megulit.learned/1';
+const learnedFile=(root,key)=>path.join(dir(root),key+'.learned.json');
+function learnedRead(root,key){try{const v=JSON.parse(fs.readFileSync(learnedFile(root,key),'utf8')),{LAYERS,valid}=require('./engine-learned.cjs');
+  return v?.schema===LEARNED&&v.key===key&&v.layers&&typeof v.layers==='object'?Object.fromEntries(LAYERS.filter(l=>Object.hasOwn(v.layers,l)&&valid(v.layers[l])).map(l=>[l,v.layers[l]])):{};}catch{return {};}}
+function learnedLoad(root,key,layer){return KEY.test(String(key||''))&&learnedRead(root,key)[layer]||null;}
+function learnedStore(root,key,layer,text){if(!KEY.test(String(key||'')))return false;const f=learnedFile(root,key);
+ try{const {LAYERS,valid}=require('./engine-learned.cjs'),all=layer===null?{}:learnedRead(root,key);
+  if(layer!==null){if(!LAYERS.includes(layer)||text!==null&&!valid(text))return false;if(text===null)delete all[layer];else all[layer]=text;}
+  if(!Object.keys(all).length){fs.rmSync(f,{force:true});return true;}
+  fs.mkdirSync(dir(root),{recursive:true});fs.writeFileSync(f+'.tmp',JSON.stringify({schema:LEARNED,key,at:new Date().toISOString(),layers:all},null,2));fs.renameSync(f+'.tmp',f);return true;}catch{return false;}}
+
 function diagnostic(rec,windows=[],pendingLines=null){if(!rec&&!windows.length&&pendingLines===null)return null;return {schema:SCHEMA,windowState:windows.length?'scored':pendingLines===null?'noWindowEvidence':'noClosedWindow',pendingLines,gameplayAcceptance:'unverified',profile:rec?{key:rec.key,engine:rec.engine,exe:rec.exe,version:rec.version,at:rec.at,source:rec.source,mode:rec.mode,reason:rec.reason,settings:rec.settings,score:rec.score,gate:rec.gate||null,candidates:(rec.candidates||[]).slice(0,4),...(rec.cold?{cold:rec.cold}:{})}:null,
  windows:windows.slice(-10).map(w=>({window:w.window,lines:w.lines,metrics:w.metrics,over:w.over,pass:w.pass,evidence:windowEvidence(w)}))};}
-function list(root){try{return fs.readdirSync(dir(root)).filter(f=>f.endsWith('.json')&&!f.endsWith('.layout.json')).map(f=>load(root,f.slice(0,-5))).filter(Boolean);}catch{return [];}}
-module.exports={SCHEMA,KEY,dir,keyFor,exeKey,exeKeySync,load,store,clear,list,layoutLoad,layoutStore,candidates,predict,calibrate,calibrationAdmission,record,baseOf,stepDown,diagnostic};
+function list(root){try{return fs.readdirSync(dir(root)).filter(f=>f.endsWith('.json')&&!/\.(?:layout|look|learned)\.json$/.test(f)).map(f=>load(root,f.slice(0,-5))).filter(Boolean);}catch{return [];}}
+module.exports={SCHEMA,KEY,dir,keyFor,exeKey,exeKeySync,load,store,clear,list,layoutLoad,layoutStore,lookLoad,lookStore,learnedLoad,learnedStore,candidates,predict,calibrate,calibrationAdmission,record,baseOf,stepDown,diagnostic};

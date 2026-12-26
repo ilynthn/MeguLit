@@ -12,30 +12,43 @@
 const fs=require('node:fs'),path=require('node:path');
 
 /* gpu: layer 4 (native/gpuhide, feat/hide-gpu-proxy) speaks the same record, rects in back-buffer px */
-const ENGINES=new Set(['krkr','renpy','web','unity','gpu','littlecheese','rpgm','rgss','reallive','nitroplus',/* engine-draw MAGES (core/mages-draw.cjs) */'mages']);
+const ENGINES=new Set(['krkr','renpy','web','unity','gpu','littlecheese','rpgm','rgss','reallive','nitroplus','yuris',/* engine-draw MAGES (core/mages-draw.cjs) */'mages',/* the hidden dialogue at the engine's own places (core/engine-body.cjs) */'siglus','bgi','majiro','malie','nexas','softpal','advhd','fvp',/* Nitroplus N2System (core/n2system-draw.cjs) */'n2system',/* AliceSoft System4 (core/alice-draw.cjs) */'alicesoft','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp','gdi','keptglyphs',/* the characters an Artemis text layer laid out (core/unity-lines.cjs) */'artemis']);
 /* engine-draw (docs/engine-draw-protocol.md): what a drawn run is in the game. Only `line` may be hidden or replaced; the
    others are annotated beside their box and their click area stays the game's */
 const ROLES=new Set(['line','name','choice','button','menu','system','log']);
 const MAX_RECTS=4000;
 
 /* ---- record ------------------------------------------------------------------------------------------------------
-   ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx=X vy=Y vw=W vh=H n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] text=<\x1f = newline>
+   ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx=X vy=Y vw=W vh=H n=K rects=x,y,w,h;... [color=rrggbb] [read=0|1] [dir=v] text=<\x1f = newline>
    color (optional): the colour the game's glyphs of this line really have, taken where hiding cannot reach it (KiriKiri TextRender:
    sampled from its text layer, whose pixels stay when the layer is at opacity 0; web: the computed colour with the hide rule lifted).
    read (optional): the game's own read flag for this line (KAG getCurrentRead). When the line is written back hidden nothing is drawn
    and no colour can be seen; the flag still says which of the game's two looks the line has (reader: text-position.js lineReadDrawn).
+   dir=v (optional): the line stands in columns, top to bottom, the columns right to left. A rect is then the character's cell in its column:
+   w the column's thickness, h the advance down the column.
    rects: one per character of text (newlines left out), in game-screen pixels (0..sw, 0..sh), top-left origin.
    em (optional, just before text): the line's real font size, game-screen pixels. A glyph box only says how wide its glyph is, and
    a line of nothing but narrow marks (……, ・・・。) has no box as wide as its font; the page knows the size it set (web: computed
    font-size of the first painted text node).
+   over (optional, last before text): the lower edge of a row the game keeps drawing itself right above the line (KiriKiri: the name on
+   a message layer of its own), game-screen pixels: the reader's readings stay under it.
+   typing (optional, last before text): the characters drawn so far of a sentence the game is still typing: for painting only, never read
+   as a line; the whole sentence comes at its end under the same number.
+   page, old (optional, gpu only, last before text): the sentence stands on this page together with the others told with the same number;
+   old=1: above the newest one.
    vx..vh: where the game screen sits in the client area, client pixels; all 0 = unknown (aspect fit, centred). */
 const num=v=>{const n=Number(v);return Number.isFinite(n)?Math.round(n*100)/100:0;};
+/* look (optional, before text): how the engine paints the line's letters besides their colour, sizes in shares of the font size.
+   w: the thickness of the strokes; g: the colours the letters run through from the upper edge of the character to the lower one */
+const PART='(?:(?:[so]:[\\d.]{1,6}|h(?::-?[\\d.]{1,7}){3}):[0-9a-f]{8}|w:[\\d.]{1,6}|g(?::[0-9a-f]{6}){2})',LOOK=new RegExp('^(?:none(?:;w:[\\d.]{1,6})?(?:;g(?::[0-9a-f]{6}){2})?|'+PART+'(?:;'+PART+'){0,16})$');
 function formatChars(r){
  const rects=(r.rects||[]).slice(0,MAX_RECTS).map(q=>q.map(num).join(',')).join(';');
  const v=r.viewport||[0,0,0,0];
  return 'ToMe_CHARS engine='+r.engine+' line='+(r.line|0)+' hidden='+(r.hidden?1:0)+' sw='+num(r.sw)+' sh='+num(r.sh)+
-  ' vx='+num(v[0])+' vy='+num(v[1])+' vw='+num(v[2])+' vh='+num(v[3])+' n='+(r.rects||[]).length+' rects='+rects+(/^#?[0-9a-f]{6}$/i.test(r.color||'')?' color='+String(r.color).replace('#','').toLowerCase():'')+(typeof r.read==='boolean'?' read='+(r.read?1:0):'')+drawFields(r)+formatRuby(r.ruby,r.text||'',(r.rects||[]).length)+bitmapFields(r)+(Number(r.em)>0?' em='+num(r.em):'')+' text='+String(r.text||'').replace(/\r?\n/g,'\x1f');
+  ' vx='+num(v[0])+' vy='+num(v[1])+' vw='+num(v[2])+' vh='+num(v[3])+' n='+(r.rects||[]).length+' rects='+rects+(/^#?[0-9a-f]{6}$/i.test(r.color||'')?' color='+String(r.color).replace('#','').toLowerCase():'')+(typeof r.read==='boolean'?' read='+(r.read?1:0):'')+drawFields(r)+formatRuby(r.ruby,r.text||'',(r.rects||[]).length)+bitmapFields(r)+(Number(r.em)>0?' em='+num(r.em):'')+(LOOK.test(r.look||'')?' look='+r.look:'')+(r.vertical===true?' dir=v':'')+(Number(r.over)>0?' over='+num(r.over):'')+(Number(r.foot)>0?' foot='+num(r.foot):'')+(r.typing===true?' typing=1':'')+(Number.isSafeInteger(r.of)&&r.of>1&&r.of<1000?' of='+r.of:'')+(r.gone===true?' gone=1':'')+(r.engine==='gpu'&&r.page>0?' page='+r.page+(r.old===true?' old=1':''):'')+inkField(r.inks)+' text='+String(r.text||'').replace(/\r?\n/g,'\x1f');
 }
+/* inks (optional, last before text): the characters of a line that are drawn in another colour than the rest, `first-end:rrggbb`, counted like rects */
+function inkField(inks){return Array.isArray(inks)&&inks.length?' inks='+inks.slice(0,200).map(s=>s.start+'-'+s.end+':'+String(s.color).replace('#','').toLowerCase()).join(','):'';}
 /* optional engine-draw fields, fixed order: role id box sel emb (each left out when it says nothing new) */
 function drawFields(r){let s='';
  if(r.role&&ROLES.has(r.role)&&r.role!=='line')s+=' role='+r.role;
@@ -52,12 +65,12 @@ function bitmapFields(r){
  if(r.engine!=='littlecheese'||!Number.isSafeInteger(r.bitmapPage)||r.bitmapPage<0)return '';
  return ' bitmap='+r.bitmapPage+(Array.isArray(r.nativeCells)?' painted='+r.nativeCells.map(c=>c?'1':'0').join(''):'');
 }
-const RE=/^ToMe_CHARS engine=([a-z]+) line=(\d+) hidden=([01]) sw=([\d.]+) sh=([\d.]+) vx=(-?[\d.]+) vy=(-?[\d.]+) vw=([\d.]+) vh=([\d.]+) n=(\d+) rects=([-\d.,;]*)(?: color=([0-9a-f]{6}))?(?: read=([01]))?(?: role=([a-z]+))?(?: id=([A-Za-z0-9:._-]{1,32}))?(?: box=(-?[\d.]+,-?[\d.]+,[\d.]+,[\d.]+))?(?: sel=([01]))?(?: emb=([012]))?(?: ruby=([^ ]+))?(?: bitmap=(\d{1,10})(?: painted=([01]+))?)?(?: em=([\d.]+))? text=(.*)$/;
+const RE=/^ToMe_CHARS engine=([a-z][a-z0-9]*) line=(\d+) hidden=([01]) sw=([\d.]+) sh=([\d.]+) vx=(-?[\d.]+) vy=(-?[\d.]+) vw=([\d.]+) vh=([\d.]+) n=(\d+) rects=([-\d.,;]*)(?: color=([0-9a-f]{6}))?(?: read=([01]))?(?: role=([a-z]+))?(?: id=([A-Za-z0-9:._-]{1,32}))?(?: box=(-?[\d.]+,-?[\d.]+,[\d.]+,[\d.]+))?(?: sel=([01]))?(?: emb=([012]))?(?: ruby=([^ ]+))?(?: bitmap=(\d{1,10})(?: painted=([01]+))?)?(?: em=([\d.]+))?(?: look=([^ ]+))?(?: dir=(v))?(?: over=([\d.]+))?(?: foot=([\d.]+))?(?: typing=(1))?(?: of=(\d{1,3}))?(?: gone=(1))?(?: page=(\d{1,10})(?: old=(1))?)?(?: inks=(\d{1,4}-\d{1,4}:[0-9a-f]{6}(?:,\d{1,4}-\d{1,4}:[0-9a-f]{6}){0,199}))? text=(.*)$/;
 function parseChars(line){
  const m=RE.exec(String(line||''));if(!m||!ENGINES.has(m[1]))return null;
  const rects=m[11]?m[11].split(';').slice(0,MAX_RECTS).map(s=>s.split(',').map(Number)):[];
  if(rects.some(q=>q.length!==4||q.some(n=>!Number.isFinite(n))))return null;
- const text=m[23].replace(/\x1f/g,'\n').slice(0,4000),role=m[14]||'line';
+ const text=m[33].replace(/\x1f/g,'\n').slice(0,4000),role=m[14]||'line';
  if(!ROLES.has(role))return null;
  const box=m[16]?m[16].split(',').map(Number):null;
  /* a UI item may come as its box alone (the engine knows its text but did not lay it out glyph by glyph) */
@@ -67,8 +80,8 @@ function parseChars(line){
  if(m[20]!==undefined&&m[1]!=='littlecheese'||m[21]&&
    (m[3]!=='0'||m[21].length!==rects.length||!m[21].includes('0')||!m[21].includes('1')))return null;
  return {type:'hookCharRects',engine:m[1],line:Number(m[2]),hidden:m[3]==='1',sw:Number(m[4]),sh:Number(m[5]),viewport:[m[6],m[7],m[8],m[9]].map(Number),rects,text,...(ruby?{ruby}:{}),...(m[12]?{color:'#'+m[12]}:{}),...(m[13]?{read:m[13]==='1'}:{}),
-  ...(m[20]!==undefined?{bitmapPage:Number(m[20])}:{}),...(m[21]?{nativeCells:[...m[21]].map(c=>c==='1')}:{}),
-  ...(m[14]?{role}:{}),...(m[15]?{id:m[15]}:{}),...(box?{box}:{}),...(m[17]?{sel:m[17]==='1'}:{}),...(m[18]?{emb:Number(m[18])}:{}),...(Number(m[22])>0?{em:Number(m[22])}:{})};
+  ...(m[24]?{vertical:true}:{}),...(m[20]!==undefined?{bitmapPage:Number(m[20])}:{}),...(m[21]?{nativeCells:[...m[21]].map(c=>c==='1')}:{}),
+  ...(m[27]?{typing:true}:{}),...(Number(m[28])>1?{of:Number(m[28])}:{}),...(m[29]?{gone:true}:{}),...(m[32]?{inks:m[32].split(',').map(s=>{const [,start,end,color]=/^(\d+)-(\d+):(.*)$/.exec(s);return {start:+start,end:+end,color:'#'+color};})}:{}),...(m[1]==='gpu'&&Number(m[30])>0?{page:Number(m[30]),...(m[31]?{old:true}:{})}:{}),...(m[14]?{role}:{}),...(m[15]?{id:m[15]}:{}),...(box?{box}:{}),...(m[17]?{sel:m[17]==='1'}:{}),...(m[18]?{emb:Number(m[18])}:{}),...(Number(m[22])>0?{em:Number(m[22])}:{}),...(LOOK.test(m[23]||'')?{look:m[23]}:{}),...(Number(m[25])>0?{over:Number(m[25])}:{}),...(Number(m[26])>0?{foot:Number(m[26])}:{})};
 }
 
 /* ruby-v1: indices are codepoints paired with rects, not UTF16 offsets. A span cannot bridge a row break. */
@@ -152,4 +165,4 @@ class Canary{
  reset(p){const d=this.read();if(d.off)delete d.off[p];if(d.armed)delete d.armed[p];this.write(d);}
 }
 
-module.exports={ENGINES,ROLES,formatChars,parseChars,emBox,formatRuby,parseRuby,rubyPairs,viewportOf,toClient,HiddenGate,Canary,gameKey,SAFE_AFTER,crash};
+module.exports={ENGINES,ROLES,formatChars,parseChars,emBox,formatRuby,parseRuby,validRuby,rubyPairs,viewportOf,toClient,HiddenGate,Canary,gameKey,SAFE_AFTER,crash};

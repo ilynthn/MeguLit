@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {ownStream,OWN_STREAM}=require('./engine-body.cjs');
 const naninovelStream=t=>/Naninovel.*RevealableText|:Naninovel\.UI:RevealableText:SetTextValue:/i.test((t.name||'')+' '+(t.code||''));
 const streamRank=t=>naninovelStream(t)?300:/^Embed/.test(t.name||'')||t.embeddable===true?200:/TMP_Text|TextMeshPro|TextElement|TextField/.test(t.name||'')?10:100;
 const HIDDEN_REDRAWN='原文已隐藏：游戏的字由 MeguLit 在原位重画';
@@ -11,8 +12,8 @@ class HookControl{
  hiddenWithoutEmbed(){const h=this.host,k=h.hooks||{};if(h.textEffectsHold)return READ_ON_PURPOSE(h.textEffectsHold.why);
   if(k.sact2Hidden?.(k.lastSource))return '当前句的游戏原文已由引擎绘制层隐藏';
   if(k.enabled===true&&k.route!=='read'&&(k.ownTextFn?.()===true||k.compositedFn?.()===true))return HIDDEN_REDRAWN;
-  /* the engine leaves the dialogue undrawn (沙耶の唄, draw.engineTable) and MeguLit shows the line, in either 文字显示 */
-  if(k.enabled===true&&k.nitroplusOwnsText===true)return HIDDEN_REDRAWN;return '';}
+  /* the engine leaves the dialogue undrawn (沙耶の唄, draw.engineTable) and MeguLit shows the line, in either 文字显示; N2System only where MeguLit draws in its place */
+  if(k.enabled===true&&(k.nitroplusOwnsText===true||k.aliceOwnsText===true||k.n2systemOwnsText===true&&k.n2systemPlaced===true))return HIDDEN_REDRAWN;return '';}
  constructor(host,now=Date.now){this.host=host;this.now=now;this.seq=0;this.baseline=false;this.plan='read';this.running=false;this.lastIdentity='';}
  status(value){if('hookEmbedUnsupported' in value)this.unsupported=value.hookEmbedUnsupported===true;if(this.diagnosticEpisode&&['verified','visible'].includes(value.hookCheckState)&&this.diagnosticEpisode===this.host.sentenceDiagnosticEpisode)this.host.onEvent?.({type:'sentenceHideObservation',episode:this.diagnosticEpisode,original:value.hookCheckState==='verified'?'hidden':'visible'});if(value.hookCheckState)this.host.hooks.trace?.('check '+value.hookCheckState+' '+(value.hookCheckMessage||''));this.host.notify({type:'hookCheck',hookProfile:this.plan,hookAutoOcr:!!this.autoOcr,...value});}
  // No stream of this game can be embedded: keep reading and let OCR cover the original text instead. Only a mask
@@ -23,7 +24,7 @@ class HookControl{
   if(!['read','euphoria474','embed','off'].includes(profile))return;
   const h=this.host;
   if(profile==='euphoria474'&&h.state.hookExact474!==true){this.status({hookCheckState:'unsupported',hookCheckMessage:'此游戏版本不匹配，YU-RIS 0.474 隐藏没有启动'});return;}
-  if(profile==='embed'&&!h.hooks.state.hookThreads.some(t=>t.embeddable)){this.status({hookCheckState:'unsupported',hookCheckMessage:'还没有支持内嵌的文本流，先启动通用读取并推进一句'});return;}
+  if(profile==='embed'&&!h.hooks.kemcoOwnsText&&!h.hooks.state.hookThreads.some(t=>t.embeddable)){this.status({hookCheckState:'unsupported',hookCheckMessage:'还没有支持内嵌的文本流，先启动通用读取并推进一句'});return;}
   if(this.styleCalibration&&this.styleTimer)this.finishStyleSync(false,true);
   this.lastVisualLine=null;this.running=profile!=='off';this.plan=profile;this.baseline=false;this.baselineMisses=0;this.missSequence=null;this.seq=0;const styleIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');this.styleCalibration=!!(force&&!h.hooks.remembered/* E520 */&&this.autoStyleNeedsReveal()&&h.styleSync&&!h.styleSync.latest&&this.styleCalibrationIdentity!==styleIdentity);if(this.styleCalibration)force=false;h.hooks.onGiveWayCapped=()=>this.giveWayCapped();h.hooks.preflight=this.running&&profile!=='read'&&!force&&!h.hooks.remembered;
   h.send({type:'hookVerifyCancel'});
@@ -183,14 +184,25 @@ class HookControl{
   if(!p.hookHide){h.hooks.probeHide?.(false);this.ocr(false);if(h.textEffectsHold&&this.unsupported===true)this.status({hookEmbedUnsupported:false,hookCheckMessage:READ_ON_PURPOSE(h.textEffectsHold.why)});if(hiding)this.start('read');else if(explicit&&this.plan==='off')this.start('read');return;}
   // The verified YU-RIS 0.474 build uses a custom draw hook; read-only discovery does not expose that hook.
   if(h.state.hookExact474===true){if(!explicit&&!(h.state.bound&&h.state.coverEnabled!==false))return;if(this.plan!=='euphoria474')this.start('euphoria474',p.hookFast!==false);return;}
-  const identity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');if(this.discoveryIdentity!==identity){this.discoveryIdentity=identity;this.readOnlySince=null;}
+  const identity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');if(this.discoveryIdentity!==identity){this.discoveryIdentity=identity;this.readOnlySince=null;/* the verdict was the last run's: carried over (it can also fall while that game is closing), the reader left the first sentence of the next start unpainted for eight seconds (2026-12-26) */if(this.unsupported===true)this.status({hookEmbedUnsupported:false});}
   const threads=h.hooks.state.hookThreads||[],naninovel=h.state.hookFramework==='naninovel'||/^manosaba$/i.test(h.state.processName||'');
   /* 2026-11-13 (DDLC Plus in English): many TMP streams rank the same; the one the foreign-language picker mapped to dialogue wins */const separate=h.hooks.separateTextTarget;
   /* 2026-12-01 (owner, test pack 1130k, ひぐらしのなく頃に奉 綿流し編: the reader drew the line but the game's own text stayed): 'read' with
      隐藏原文 on is the default plan before a stream is found, not the user's read mode (that is hookHide off, handled above); the
      07th TMP text target is upgraded to embed like every other game's dialogue stream. */
+  /* the component gives and hides the line (hook-native.cjs kemcoOwnsText): hiding is switched on without a stream. The ranking took the
+     TextMesh setter on the save list: a saved line stood on the chart as the dialogue, and each line came in pieces of two or three
+     characters, every one of them translated by itself (2026-12-26). A stream the user picked stays */
+  if(h.hooks.kemcoOwnsText&&!h.hooks.manualThread){h.hooks.probeHide?.(false);if(!hiding&&(explicit||h.state.bound&&h.state.coverEnabled!==false))this.start('embed',p.hookFast!==false);return;}
   const targets=separate?threads.filter(x=>x.textTarget):threads;
-  const left=h.hooks.leftCodes||new Set(),foreignPicked=h.hooks.foreignPicked&&targets.find(x=>x.id===h.hooks.foreignPicked&&x.embeddable&&!left.has(x.code));/* E610: a hook the bridge left for carrying no dialogue is never ranked back */const t=foreignPicked||targets.filter(x=>x.embeddable&&!left.has(x.code)&&(!/DrawHide/.test(x.name)||h.state.hookExact474===true)&&(!naninovel||naninovelStream(x))).sort((a,b)=>streamRank(b)-streamRank(a))[0];
+  /* the engine side leaves the line undrawn and says it in a stream of its own: another hook of the same text that can write back (EmbedSilkysX)
+     is not taken, however early it speaks; its blanks would be all the engine side gets to read */
+  const own=ownStream(h.hooks.profile,h.hooks)?OWN_STREAM:null;
+  const left=h.hooks.leftCodes||new Set(),foreignPicked=h.hooks.foreignPicked&&targets.find(x=>x.id===h.hooks.foreignPicked&&x.embeddable&&!left.has(x.code));/* E610: a hook the bridge left for carrying no dialogue is never ranked back */const t=foreignPicked||targets.filter(x=>x.embeddable&&(!own||x.name===own)&&!left.has(x.code)&&(!/DrawHide/.test(x.name)||h.state.hookExact474===true)&&(!naninovel||naninovelStream(x))).sort((a,b)=>streamRank(b)-streamRank(a))[0];
+  /* E578 probe: its one job is to make the selected read-only stream hide-only. Once an embeddable stream is there, the replacement switch
+     decides when the game's text is left out; a probe left on went on leaving it out while that switch waited for the layout calibration
+     (KiriKiri 2 without KAG, 1225 row 14: the game drew nothing and the reader stepped aside for it, so no Japanese was on screen) */
+  if(t)h.hooks.probeHide?.(false);
   // Naninovel's shared TMP setters also carry menus, names and backlog entries. Its printer is the dialogue source.
   if(naninovel&&!t){this.ocr(false);this.status({hookCheckState:'waiting',hookCheckMessage:'已识别 Naninovel，等待剧情台词流；推进一句后自动内嵌'});return;}
   // A hiding plan carried over from another game (the plan is saved) stays only while this game offers a stream

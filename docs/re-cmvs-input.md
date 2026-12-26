@@ -61,3 +61,7 @@ begin/data 内 off-on 会终止旧块的后续输出，新的输入用新代次�
 设置 TEMP/TMP 到工作盘，运行 `node --test --test-concurrency=2 validation/engine-draw-sig-cmvs.test.cjs` 与 `native\megulithook\selftest\run-cmvs.cmd`。可选 `MEGULIT_CMVS_SAMPLE` 只读核验实际 exe 的 SHA，另写同大小错 SHA 小文件作为负例，不运行样本，不替换 DLL
 
 空间恢复并获排队实机机会后，先构建隔离 DLL，再在隐藏桌面核对重复字句、Ruby、名字、选项、菜单和历史页；重组完整诊断记录并与截图对照，另外追踪已有节点重绘时全文入口是否触发。证明 caller 角色与屏幕变换之后，再单独决定角色或渲染能力，不能提前开 seed
+
+## 没校准过的游戏（2026-12-23）
+
+没有给 CMVS 打开未校准层。画字入口能给出每个字和它在槽里的起点，但行距和槽到画面的换算没有从代码里认出来，手边也没有完整的程序可以核对。只报起点会把第二行画错位置，所以没有种子的 CMVS 游戏保持原来的显示。要继续做，需要一个紫社游戏的完整 `cmvs32.exe` 或 `cmvs64.exe`。

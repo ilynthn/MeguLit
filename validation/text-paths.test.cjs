@@ -105,7 +105,7 @@ test('web path end to end over a fake DevTools page: report -> ToMe_CHARS, canar
 test('HookBridge and hook-native: char records reach the front end as hookCharRects; Ren\'Py gets the engine hide',()=>{
  const b=read('native/HookBridge.cs');
  assert.ok(b.includes('if(line.StartsWith("ToMe_CHARS ",StringComparison.Ordinal)){if(line.Length<=28000)Emit(new{type="hookChars",line=line});continue;}'));
- assert.ok(b.includes('if(tag=="KRKR"||tag=="RENPY")StartEngineHide(tag);'));
+ assert.ok(b.includes('if(tag=="KRKR"||tag=="RENPY"||tag=="RGSS")StartEngineHide(tag);'));
  assert.ok(b.includes('if(!TextPathCanary.Allowed(path)){Diagnostic(path+" invisible drawing off for this game (crash canary): "'));
  assert.ok(b.includes('if(want)TextPathCanary.Arm(path);'));
  assert.ok(b.includes('TextPathCanary.Exited(GameProcess.ExitCode)'));
@@ -386,7 +386,7 @@ test('Steam direct start for the early launcher: shadow of hard links + steam_ap
 
 test('dot font under 日文环境: the LE early launcher carries it too, fallback clears the arm',()=>{
  const lc=read('core/locale-emulator.cjs');
- assert.ok(lc.includes("const fontDot=early?require('./text-paths-launch.cjs').fontDot(this.root,launchExe,early,trace):null;"));
+ assert.ok(lc.includes("const fontDot=early&&!playOnly?require('./text-paths-launch.cjs').fontDot(this.root,launchExe,early,trace):null;"));
  assert.ok(lc.includes('if(fontDot)fontDot.watch(result.pid);'));assert.ok(lc.includes("if(fontDot)fontDot.canary.exited('fontdot',0);"));
 });
 

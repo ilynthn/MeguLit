@@ -55,3 +55,16 @@ test('a language-tagged archive without scenes or without a Chinese sibling is n
   assert.strictEqual(krkrLang.archives(top),null,'patch*.xp3 is an update, not a language base');
  }finally{fs.rmSync(top,{recursive:true,force:true});}
 });
+
+/* 2026-12-26 ファタモルガーナの館（海市蜃楼之馆），第一次启动：整本剧本的分页在应答请求的线程上读，后台停了 20 秒 */
+test('the reader has the pages of the whole script read by a worker; asked meanwhile, nothing is read on the service thread',async t=>{
+ const r=release({ja:'data_jp.xp3',zh:'data_zh.xp3'}),engine=require('../services/original-engines/scenes.cjs').ENGINES['kirikiri-lang'];t.after(()=>fs.rmSync(r.top,{recursive:true,force:true}));
+ ot.scanRunning(r.data,'1',r.exe);const here=t.mock.method(engine,'pages');
+ const {Reader}=require('../services/reader.cjs'),hooks={scriptAllowed:()=>true};
+ Reader.prototype.refreshTextSource.call({gal:{hooks},root:r.data,prefs:()=>({}),textExe:r.exe},{exe:r.exe,pid:1});
+ const p=hooks.originalText;assert.equal(p?.kind,'patch');
+ assert.equal(p.flowGame(),false,'not known yet');assert.equal(p.flowLayout([0]),null);
+ for(let i=0;i<400&&!p.flowLayout([0]);i++)await new Promise(done=>setTimeout(done,25));
+ assert.deepEqual(p.flowLayout([0]),{index:0,pageStart:true,row:'new'});
+ assert.equal(here.mock.callCount(),0,'the script was read elsewhere');
+});

@@ -48,7 +48,8 @@ async function reader(t,{holdLineCheck=false}={}){
  const browser=await launch({viewport:CLIENT});
  t.after(()=>browser.close());
  const {page}=browser;
- await page.addInitScript(()=>{window.__sent=[];window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args?.request||{};
+ await page.addInitScript(()=>{window.__sent=[];const calls=[];window.__TAURI_INTERNALS__={transformCallback:f=>calls.push(f),invoke:async(cmd,args)=>{const r=args?.request||{};
+  /* what the host sends the page */if(cmd==='plugin:event|listen'&&args.event==='reader-event')window.__host=message=>calls[args.handler-1]({payload:message});
   if(cmd==='service'&&r.action==='reader_message'&&r.message)window.__sent.push(r.message);
   if(cmd==='service'&&r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};
   if(cmd==='service'&&r.action==='reader_bootstrap')return {engines:[],native:{}};return {replies:[]};}};});
@@ -345,7 +346,7 @@ test('cover mode looks: each does what its name says, the game sets only the def
  assert.match(cut.clip,/^path\(/,'the frame is cut to lines '+cut.clip);
  assert.ok(cut.rects.some(r=>r.x<=cut.line.left-cut.frame.left+1&&r.y<=cut.line.top-cut.frame.top+1&&r.x+r.w>=cut.line.right-cut.frame.left-1),'the reader\'s line is covered whole '+JSON.stringify(cut));
  assert.ok(!cut.rects.some(r=>r.y<100),'the picture above the text stays');
- const page2=await seen(page),painted=page2.regions.filter(r=>r.pass);
+ const page2=await seen(page),painted=page2.regions.filter(r=>r.pass&&!r.empty);/* empty: the room kept for the next line, nothing is painted there */
  assert.ok(painted.length&&painted.every(r=>r.height<200&&r.y>=100),'on a page the frame is painted line by line, not as the page '+JSON.stringify(painted));
  assert.ok(painted.some(r=>at(r,cut.line.left+5,cut.line.top+5)),'its line is painted');
  assert.ok(!page2.regions.some(r=>!r.pass&&at(r,200,60)),'a click away from the lines reaches the game '+JSON.stringify(page2.regions.filter(r=>!r.pass)));
@@ -1183,16 +1184,102 @@ test('悬浮框 keys: the place is kept with the work, and anything that is not 
   assert.deepEqual(profile.pick({coverFramePlace:'115,504,1050,194,1280,720'},'embed'),{coverFramePlace:'115,504,1050,194,1280,720'});}
 });
 
-test('悬浮框 in exclusive full screen: the main window is told only while the frame is on, and says it once when the player is back',async()=>{
+test('悬浮框 in exclusive full screen: the main window is told what the player uses, and says it once when the player is back',async()=>{
  const {Reader}=require('../services/reader.cjs'),sent=[];
- const say=coverFrame=>Reader.prototype.event.call(Object.assign(Object.create(Reader.prototype),{root:path.join(__dirname,'no-such-root'),gal:{preferences:{coverFrame},state:{},hooks:{}},immersion:null,emit:(e,d)=>sent.push([coverFrame,e]),logVisibility(){},runtime:{config:()=>({}),emit(){}}}),{type:'coverExclusive',on:true});
+ const say=coverFrame=>Reader.prototype.event.call(Object.assign(Object.create(Reader.prototype),{root:path.join(__dirname,'no-such-root'),gal:{preferences:{coverFrame},state:{},hooks:{}},immersion:null,emit:(e,d)=>sent.push([coverFrame,e,d?.frame]),logVisibility(){},runtime:{config:()=>({}),emit(){}}}),{type:'coverExclusive',on:true});
  try{say(true);}catch{}try{say(false);}catch{}
- assert.deepEqual(sent.filter(([,e])=>e==='cover-exclusive'),[[true,'cover-exclusive']]);
+ assert.deepEqual(sent.filter(([,e])=>e==='cover-exclusive'),[[true,'cover-exclusive',true],[false,'cover-exclusive',false]]);
  const src=fs.readFileSync(path.join(ROOT,'web/cover-exclusive-notice.js'),'utf8').replace(/export /g,''),heard=[],waits=[],said=[];let focus=false;
  const doc={hasFocus:()=>focus},win={__TAURI_INTERNALS__:{transformCallback:f=>(heard.push(f),1)}};
  new Function('window','document','addEventListener','opts',src+';listenCoverExclusive(opts);')(win,doc,(_,f)=>waits.push(f),{invoke:async()=>{},toast:m=>said.push(m),locale:()=>'en'});
  heard[0]({});assert.deepEqual(said,[],'not while the game is in front');waits[0]();heard[0]({});waits.forEach(f=>f());
  assert.equal(said.length,1);assert.match(said[0],/Alt\+Enter/);
+});
+
+/* 2026-12-23 (装甲悪鬼村正（装甲恶鬼村正） live): the game's text stands in a column in the middle of the window, the engine told the place of
+   every character and the reader drew them there, and the frame lay empty at the bottom, on the reader's text box: no box of the
+   game's is known, and while the hide is asked for the bridge is not sent to look for one */
+test('悬浮框 with the reader\'s line on the places the game gave: the frame lies under the line, not on the empty text box',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);
+ await page.evaluate(()=>window.__megulitChinese.galStatus({processAttached:true,hookProfile:'embed',hookCheckState:'checking',hookHide:true}));
+ await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
+ const put=(x,y,step)=>page.evaluate(([text,x,y,step,c])=>{const b=window.__megulitChinese;b.textPlaceMode({on:true});
+  b.textPlacePage({awake:true,armed:true,engineRows:true,client:[c.width,c.height],lines:[{id:'n2:1',text,vertical:true,rects:[...text].map((_,i)=>[x-Math.floor(i/14)*40,y+i%14*step,step,step])}]});},[JP,x,y,step,CLIENT]).then(()=>settle(page));
+ await put(700,90,26);
+ const state=()=>page.evaluate(()=>{const f=document.querySelector('.megulit-cover-frame'),r=f.getBoundingClientRect(),t=[...document.querySelectorAll('.megulit-hook-reader .sentence-text .char-token')].map(e=>e.getBoundingClientRect());
+  return {placed:document.body.classList.contains('megulit-placed'),shown:!f.hidden,frame:[r.left,r.top,r.right,r.bottom],text:[Math.min(...t.map(x=>x.left)),Math.min(...t.map(x=>x.top)),Math.max(...t.map(x=>x.right)),Math.max(...t.map(x=>x.bottom))],corner:parseFloat(getComputedStyle(f).borderTopLeftRadius)};});
+ const v=await state();
+ assert.deepEqual([v.placed,v.shown],[true,true],JSON.stringify(v));
+ assert.ok(v.frame[0]<=v.text[0]&&v.frame[1]<=v.text[1]&&v.frame[2]>=v.text[2]&&v.frame[3]>=v.text[3],'the whole line is on the frame '+JSON.stringify(v));
+ assert.ok(v.frame[2]-v.frame[0]<CLIENT.width*.4,'no wider than the column needs '+JSON.stringify(v));
+ assert.ok(v.corner<=(v.frame[2]-v.frame[0])*.25+1,'a narrow frame is a rounded panel, not a pill '+JSON.stringify(v));
+});
+
+test('a line the game draws itself (a game being calibrated): nothing of the reader over it; the floating box, which covers it, still shows; the next hidden line is the reader\'s',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page));
+ assert.equal((await seen(page)).lineVisible,true);
+ await host({type:'hookStatus',hookGameDraws:true});
+ assert.equal((await seen(page)).lineVisible,false,'the original alone');
+ await profile(page,{coverFrameArea:{client:[1280,720],x:228,y:540,w:796,h:130}});await prefs(page,{coverFrame:true,coverFrameLook:'panel'});
+ let v=await seen(page);assert.deepEqual([v.visible,v.lineVisible],[true,true],'the box the user turned on covers the original');
+ await prefs(page,{coverFrame:false});assert.equal((await seen(page)).lineVisible,false);
+ await host({type:'hookStatus',hookGameDraws:false});
+ assert.equal((await seen(page)).lineVisible,true);
+});
+
+test('a line nobody can place (a notice in the middle of the screen, before the first dialogue): the game keeps it, and no part of a translation is painted anywhere',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),jp='この物語はフィクションです。',zh='这个故事是虚构的。';
+ await host({type:'hookStatus',hookGameDraws:true,hookTranslationApart:'top'});
+ await host({hookSource:jp,hookSequence:31,hookSourceOrigin:'live',hookActive:true});
+ await page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[jp,zh]);await settle(page);
+ const painted=()=>page.evaluate(zh=>[...document.querySelectorAll('body *')].filter(e=>e.textContent.trim()===zh&&e.checkVisibility({visibilityProperty:true,opacityProperty:true})&&e.getClientRects().length).map(e=>e.className),zh);
+ assert.deepEqual(await painted(),[]);assert.equal((await seen(page)).lineVisible,false,'the original is the game\'s alone');
+ await host({type:'hookStatus',hookGameDraws:false,hookTranslationApart:''});assert.ok((await painted()).length>0,'with a place: the translation is there');
+});
+
+test('a game that was given up on (no line can be placed): the player reads once, over the game, that the floating box can be turned on; nothing is turned on',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page));
+ const notice=()=>page.evaluate(()=>{const all=[...document.querySelectorAll('.megulit-hook-notice')].filter(e=>e.checkVisibility({visibilityProperty:true,opacityProperty:true})),r=all[0]?.getBoundingClientRect();
+  return {count:all.length,text:all[0]?.textContent||'',top:r?.top,bottom:r?.bottom,left:r?.left,right:r?.right,clicks:all[0]&&getComputedStyle(all[0]).pointerEvents};});
+ /* what the core sends, from the learner that gives up */
+ const {LayoutLearn,GIVE_UP}=require('../core/layout-learn.cjs'),core=fs.readFileSync(path.join(__dirname,'../core/hook-native.cjs'),'utf8'),hints=[];
+ const learn=new LayoutLearn({hint:code=>hints.push(code)});for(let i=0;i<GIVE_UP;i++)learn.missed('no rows',{text:'一二三四五六七八'});assert.deepEqual(hints,['layoutOff']);
+ const sent=[];new Function('code',core.match(/hint:code=>(\{const text=.*?hookNoticeAt:this\.now\(\)\}\);\})/)[1]).call({notify:m=>sent.push(m),now:()=>1},hints[0]);assert.equal(sent.length,1);
+ for(let i=0;i<3;i++){await host({type:'hookStatus',hookGameDraws:true});await host({type:'hook',hookSource:'まだ学習中の台詞です。'+i,hookSequence:40+i,hookSourceOrigin:'live',hookActive:true});assert.equal((await notice()).count,0,'learning: nothing said');}
+ await host({type:'hook',...sent[0]});let n=await notice();
+ assert.equal(n.count,1,'seen while the game draws its own lines');assert.match(n.text,/悬浮框/);assert.equal(n.clicks,'none');
+ assert.ok(n.top>=0&&n.bottom<CLIENT.height*.6&&n.left>=0&&n.right<=CLIENT.width,'off the dialogue: '+JSON.stringify(n));
+ await host({type:'hook',hookSource:'次の台詞です。',hookSequence:50,hookSourceOrigin:'live',hookActive:true});assert.equal((await notice()).count,1,'the next line does not take it away');
+ for(const [lang,word] of [['en',/floating box/],['ja',/フローティング枠/]]){await page.evaluate(l=>window.__megulitI18n.set(l),lang);await settle(page);assert.match((await notice()).text,word,lang);}
+ assert.equal(await page.evaluate(()=>window.__megulitChinese.galPreferences().coverFrame===true||document.body.classList.contains('megulit-cover-frame-on')),false,'the floating box is the player\'s to turn on');
+ await page.waitForFunction(()=>!document.querySelector('.megulit-hook-notice'),null,{timeout:20000});
+});
+
+test('a calibrated game, line by line as the core sends it: while the game draws a line nothing of ours is seen, the translation neither; the first hidden line stands on its place',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),send=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),cn=(jp,zh)=>page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[jp,zh]).then(()=>settle(page));
+ await prefs(page,{x:20,y:76,width:60,height:24});
+ const at=()=>page.evaluate(()=>{const show=q=>{const e=[...document.querySelectorAll('.megulit-hook-reader '+q)].find(n=>n.getBoundingClientRect().width);return !!e&&e.checkVisibility({visibilityProperty:true,opacityProperty:true});},r=[...document.querySelectorAll('.megulit-hook-reader .char-token')].find(n=>n.getBoundingClientRect().width)?.getBoundingClientRect();
+  return {jp:show('.char-token'),cn:show('.megulit-cn-output'),x:r&&Math.round(r.x),y:r&&Math.round(r.y),cls:document.body.className,win:document.querySelector('.megulit-hook-reader').getAttribute('style')};});
+ const drawn='昨日の豪雨が嘘のように晴れ渡り、',hidden='最初の尋問対象は、警備員だった。';
+ await send({type:'textPlaceMode',on:true,game:'test'});
+ await send({type:'hookStatus',hookGameDraws:true});
+ await send({hookSource:drawn,hookSequence:21,hookSourceOrigin:'live',hookActive:true});
+ await send({type:'textPlace',visible:true,text:drawn,hiding:true});await cn(drawn,'昨天的暴雨像假的一样放晴了，');
+ let v=await at();assert.deepEqual([v.jp,v.cn],[false,false],'the original alone');
+ await send({hookSource:hidden,hookSequence:22,hookSourceOrigin:'live',hookActive:true});
+ await send({type:'hookStatus',hookGameDraws:false});
+ await send({type:'textPlace',id:'layout:22',engine:'layout',text:hidden,client:[1280,720],rects:[...hidden].map((c,i)=>[80+i*24,447,24,24])});await cn(hidden,'第一个讯问的对象是警卫。');
+ v=await at();assert.equal(v.jp,true);assert.ok(Math.abs(v.x-80)<=2&&Math.abs(v.y-447)<=8,JSON.stringify(v));
+ /* a paragraph that opens with a blank: the blank is not drawn, and the line stood in the reader's own box (its first character had no width) */
+ const indented='　彼を含む十数名の警備員は、映像を見返していた。';
+ await send({hookSource:indented,hookSequence:23,hookSourceOrigin:'live',hookActive:true});
+ await send({type:'textPlace',id:'layout:23',engine:'layout',text:indented,client:[1280,720],rects:[...indented].map((c,i)=>[80+i*24,447,24,24])});await cn(indented,'包括他在内的十几名警卫反复查看了录像。');
+ v=await at();assert.equal(v.jp,true);assert.ok(Math.abs(v.x-80)<=2&&Math.abs(v.y-447)<=8,JSON.stringify(v));
+ /* a line whose rows are only guessed (approx) still starts there. Left unplaced, it was taken for a broken copy of the line before and hidden: nobody showed it */
+ const long='監視カメラの映像を見る限り、男性患者はそのまま船着場までぼんやりと見守り続けていたのだという。';
+ await send({hookSource:long,hookSequence:24,hookSourceOrigin:'live',hookActive:true});
+ await send({type:'textPlace',id:'layout:24',engine:'layout',approx:true,text:long,client:[1280,720],rects:[...long].map((c,i)=>[80+i%26*24,447+32*Math.floor(i/26),24,24])});await cn(long,'从监控录像来看。');
+ v=await at();assert.equal(v.jp,true);assert.ok(Math.abs(v.x-80)<=2&&Math.abs(v.y-447)<=8,JSON.stringify(v));
 });
 
 /* 2026-12-23 live test (沙耶の唄 (沙耶之歌), a full page of text the reader lays on the engine's own places, the game's hidden): the frame
@@ -1266,4 +1353,21 @@ test('悬浮框 where nothing tells the box: a line wider than the frame lies in
  const v=await seen(page),line=await textBox(page);
  assert.ok(line.right>1280*.4+20,'the line runs past the set width '+JSON.stringify(line));
  assert.ok(v.box.left<=line.left&&v.box.left+v.box.width>=line.right&&v.visible,"the frame holds it "+JSON.stringify([v.box,line]));
+});
+
+/* 2026-12-24 live test (装甲悪鬼村正 (装甲恶鬼村正)): the readings of the first column stood on the frame's edge, and after a page of narration
+   the frame of a spoken line lay over the name plate the columns begin under */
+test('悬浮框 on vertical text: the readings beside the first column lie in the frame, and a line under a name plate leaves the plate free',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const {page,show}=await placedPage(t),game={left:300,top:80,width:800,height:600};
+ const columns=(text,top,id)=>({lines:[{id,text,vertical:true,rects:[...text].map((c,i)=>[560-Math.floor(i/18)*30,top+(i%18)*20,20,20])}]});
+ await show(JP,[],game,columns(JP,60,1));
+ await prefs(page,{coverFrame:true,coverFrameLook:'panel',furigana:true});
+ const read=()=>page.evaluate(()=>{const r=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(e=>e.getBoundingClientRect());return {right:Math.max(...r.map(x=>x.right)),top:Math.min(...r.map(x=>x.top)),em:r[0].width,vertical:!!document.querySelector('.megulit-hook-reader .megulit-vertical')};});
+ let v=await seen(page),l=await read();
+ assert.equal(l.vertical,true);assert.equal(v.visible,true);
+ assert.ok(v.hit.right-l.right>=l.em*.7,'room for a reading beside the first column '+JSON.stringify([v.hit,l]));
+ const spoken='「'+JP.slice(0,12)+'」';
+ await show(spoken,[],game,columns(spoken,160,2));
+ v=await seen(page);l=await read();
+ assert.ok(v.hit.top>=game.top+160-l.em*1.5&&v.hit.top<=l.top,'the frame begins at the columns, not at the page before '+JSON.stringify([v.hit,l]));
 });

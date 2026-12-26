@@ -31,24 +31,32 @@ function fontsInFile(file,limit=2**31){const out=[];let fd;try{fd=fs.openSync(fi
  }catch{}finally{if(fd!==undefined)try{fs.closeSync(fd);}catch{}}return out;}
 
 function coverage(buf){let kana=0,kanji=0,hangul=0;try{const m=cmap(tables(buf));for(let c=0x3041;c<0x30fb;c++)if(m.has(c))kana++;for(let c=0x4e00;c<0x9fa0;c+=1)if(m.has(c))kanji++;for(let c=0xac00;c<0xac00+400;c++)if(m.has(c))hangul++;}catch{}return {kana,kanji,hangul};}
-const OTHER_LANG=/(^|[^a-z])(kr|korean|sc|tc|hk|cn|chs|cht|gb|big5|hans|hant)([^a-z]|$)|简|繁|體|韓|한|仿宋|黑体|宋体|楷体|Source Han (Sans|Serif) (K|SC|TC|HC)\b/i;
+const OTHER_LANG=/(^|[^a-z])(kr|korean|sc|tc|hk|cn|chs|cht|chinese|gb|big5|hans|hant)([^a-z]|$)|简|繁|體|韓|한|仿宋|黑体|宋体|楷体|Source Han (Sans|Serif) (K|SC|TC|HC)\b/i;
 const JP_NAME=/(^|[^a-z])(jp|ja|jpn|japanese)([^a-z]|$)|日本|ゴシック|明朝|mincho|gothic|ming|go$/i;
 const DECOR=/pixel|pop|tegaki|手書|hand|dos|vga|cute|comic|brush|毛筆|ポップ|雑|marker|pen|kids|chalk|grunge|ドット|dot|8x|12x|mplus10|10$/i;
+/* 2026-12-26 (KEMCO on Unity: 「最後」 was drawn 「絮後」, 「厳」 「煙」): the build's Chinese face, only called "… Chinese", has more kanji than the
+   Japanese one beside it, and puts other characters' shapes on some Japanese code points */
+const otherLanguage=names=>OTHER_LANG.test(names)&&!JP_NAME.test(names);
 /* score of one font as the dialogue font; null when it cannot draw Japanese text */
 function score(names,cov,hint=''){
  if(cov.kana<80||cov.kanji<1500)return null;const all=names.join(' ')+' '+hint;
- if(OTHER_LANG.test(all)&&!JP_NAME.test(all))return null;
+ if(otherLanguage(all))return null;
  return (JP_NAME.test(all)?20:0)-(DECOR.test(all)?30:0)+Math.min(cov.kanji,21000)/1000;}
 function candidate(buf,source,hint=''){const names=allNames(buf),cov=coverage(buf),s=score(names,cov,hint);return {family:familyName(buf)||names[0]||'',names,source,score:s,...cov,data:buf};}
 
 /* --- Unity --- */
-function unityData(root){try{for(const n of fs.readdirSync(root))if(/_Data$/i.test(n)&&fs.existsSync(path.join(root,n,'globalgamemanagers')))return path.join(root,n);}catch{}return '';}
+function unityData(root){try{for(const n of fs.readdirSync(root))if(/_Data$/i.test(n)&&['globalgamemanagers','data.unity3d'].some(k=>fs.existsSync(path.join(root,n,k))))return path.join(root,n);}catch{}return '';}
 function walk(dir,test,max=4000,out=[]){let list;try{list=fs.readdirSync(dir,{withFileTypes:true});}catch{return out;}for(const e of list){if(out.length>=max)break;const f=path.join(dir,e.name);if(e.isDirectory())walk(f,test,max,out);else if(test(e.name,f))out.push(f);}return out;}
 /* "<Name> SDF" TMP font asset names (length-prefixed strings) */
 function sdfNames(buf){const out=new Set();const re=/([A-Za-z0-9][A-Za-z0-9 _\-+.]{2,60}?)[ _-]SDF/g;const s=buf.toString('latin1');let m;while((m=re.exec(s))&&out.size<64)out.add(m[1].trim());return [...out];}
 function unity(root,data){
  const ufs=require('../services/original-engines/unityfs.cjs');const found=[],sdf=new Set();
- const serialized=fs.readdirSync(data).filter(n=>/^(resources\.assets|sharedassets\d+\.assets|level\d+|globalgamemanagers\.assets)$/i.test(n)).map(n=>path.join(data,n));
+ const player=n=>/^(resources\.assets|sharedassets\d+\.assets|level\d+|globalgamemanagers\.assets)$/i.test(n);
+ const serialized=fs.readdirSync(data).filter(player).map(n=>path.join(data,n));
+ /* a player built with compression keeps those same files in one bundle, data.unity3d */
+ const packed=path.join(data,'data.unity3d');
+ for(const nd of fs.existsSync(packed)?ufs.list(packed)||[]:[]){if(!player(nd.name))continue;let node;try{node=ufs.readNode(packed,nd.index,512<<20);}catch{continue;}if(!node)continue;
+  for(const b of fontsIn(node.data))found.push(candidate(Buffer.from(b),nd.name));for(const n of sdfNames(node.data))sdf.add(n);}
  for(const f of serialized){for(const b of fontsInFile(f))found.push(candidate(b,path.basename(f)));}
  const stream=path.join(data,'StreamingAssets');let bundles=walk(stream,(n,f)=>/\.bundle$|\.unity3d$|\.ab$/i.test(n)&&/font|tmp/i.test(path.relative(stream,f)),200);
  if(!bundles.length&&!found.some(c=>c.score!==null))bundles=walk(stream,n=>/\.bundle$|\.unity3d$/i.test(n),400).filter(f=>{try{return fs.statSync(f).size<40<<20;}catch{return false;}});
@@ -153,12 +161,37 @@ function garbroFonts(root,dir){const g=require('../services/original-engines/gar
  return found;}
 /* a pre-rendered sample this close to a real font is that font (MAGES: the right face 0.90 against 0.855 for the next) */
 const RECOGNISED=0.9;
+/* --- CatSystem2 --- */
+/* config/startup.xml <FONT><face> lists f00..f07; the engine takes the first one this PC has, ＭＳ ゴシック when it has none. The probe cannot
+   say it while the text is hidden: nothing but blanks is drawn (2026-12-24, the first lines stood in another font). A font the player
+   picks in the game's settings is reported by the probe later and wins (listed, core/engine-font.cjs rank). */
+function cs2Faces(root){try{const file=path.join(root,'config','startup.xml');if(fs.statSync(file).size>8<<20)return null;const raw=fs.readFileSync(file);let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(raw);}catch{text=new TextDecoder('shift_jis').decode(raw);}
+ const list=/<FONT>[^]*?<face>([^]*?)<\/face>/i.exec(text.replace(/<!--[^]*?-->/g,''))?.[1];if(!list)return null;
+ return [...list.matchAll(/<f0([0-7])>([^<]+)<\/f0\1>/gi)].sort((a,b)=>a[1]-b[1]).map(m=>m[2].trim()).filter(Boolean);}catch{return null;}}
+/* a window script that sets its line in a font file ("str layout fontind") does not go by that list; the file is one the game brings along */
+function cs2WindowFont(root,loose){try{const base=f=>path.basename(f).toLowerCase();
+ for(const name of require('../services/original-engines/catsystem2-window.cjs').windowFonts(root)){const c=loose.find(c=>base(c.source)===name.toLowerCase());if(c)return c;}}catch{}return null;}
+/* family names of this PC's fonts, English and Japanese */
+function installedFaces(){try{const ps=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+ const out=require('node:child_process').execFileSync(ps,['-NoProfile','-NonInteractive','-Command','[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Drawing;(New-Object Drawing.Text.InstalledFontCollection).Families|%{$_.GetName(1033);$_.GetName(1041)}'],{encoding:'utf8',windowsHide:true,timeout:30000});
+ return new Set(out.split(/\r?\n/).map(faceKey).filter(Boolean));}catch{return new Set();}}
+/* font files the game brings along, in its folder or one below */
+function looseFonts(root){const out=[],list=d=>{try{return fs.readdirSync(d,{withFileTypes:true});}catch{return [];}};
+ for(const e of list(root))for(const [rel,f] of e.isDirectory()?list(path.join(root,e.name)).map(x=>[path.join(e.name,x.name),x]):[[e.name,e]]){if(!f.isFile()||!/\.(ttf|otf|ttc)$/i.test(rel))continue;
+  try{const file=path.join(root,rel);if(fs.statSync(file).size<=40<<20){const data=fs.readFileSync(file);for(const d of /c$/i.test(rel)?require('./game-fonts.cjs').collectionFaces(data):[data])out.push(candidate(d,rel));}}catch{}}
+ return out;}
+const faceKey=s=>String(s||'').normalize('NFKC').replace(/\s/g,'').toLowerCase();
 /* --- entry --- */
-function engineOf(root){if(unityData(root))return 'unity';if(krkrArchives(root).length)return 'kirikiri';if(garbroArchives(root).length)return 'archive';if(['','USRDIR'].some(d=>fs.existsSync(path.join(root,d,'system.mpk'))))return 'mages';if(fs.existsSync(path.join(root,'game'))&&(fs.existsSync(path.join(root,'renpy'))||walk(path.join(root,'game'),n=>/\.(rpa|rpyc)$/i.test(n),1).length))return 'renpy';return '';}
+function engineOf(root){if(unityData(root))return 'unity';if(krkrArchives(root).length)return 'kirikiri';if(cs2Faces(root)?.length)return 'catsystem2';if(garbroArchives(root).length)return 'archive';if(['','USRDIR'].some(d=>fs.existsSync(path.join(root,d,'system.mpk'))))return 'mages';if(fs.existsSync(path.join(root,'game'))&&(fs.existsSync(path.join(root,'renpy'))||walk(path.join(root,'game'),n=>/\.(rpa|rpyc)$/i.test(n),1).length))return 'renpy';return '';}
 const safe=s=>String(s||'font').replace(/[^\p{L}\p{N}_ -]/gu,'').trim().slice(0,40)||'font';
 function save(dir,c,tag){fs.mkdirSync(dir,{recursive:true});const id=crypto.createHash('sha256').update(c.data).digest('hex').slice(0,10);const file=path.join(dir,tag+'-'+safe(c.family)+'-'+id+(c.score===null?'.zh':'.jp')+(c.data.readUInt32BE(0)===0x4f54544f?'.otf':'.ttf'));if(!fs.existsSync(file))fs.writeFileSync(file,c.data);return file;}
 /* Scan one game folder. Returns {engine, face, family?, files:[font files to import], reason, candidates} or null. */
-function scan(root,cacheDir,{matcher}={}){const engine=engineOf(root);if(!engine)return null;const dir=path.join(cacheDir,crypto.createHash('sha256').update(root.toLowerCase()).digest('hex').slice(0,12));
+function scan(root,cacheDir,{matcher,installed=installedFaces}={}){const engine=engineOf(root);if(!engine)return null;const dir=path.join(cacheDir,crypto.createHash('sha256').update(root.toLowerCase()).digest('hex').slice(0,12));
+ if(engine==='catsystem2'){const faces=cs2Faces(root),loose=looseFonts(root),set=cs2WindowFont(root,loose);
+  if(set)return {engine,face:set.family,files:[save(dir,set,'cs2')],listed:true,reason:'the message window sets '+set.source};
+  const own=f=>loose.find(c=>[c.family,...c.names].some(n=>faceKey(n)===faceKey(f))),have=new Set(faces.map(faceKey)).size>1?installed():null,
+   face=have?faces.find(f=>have.has(faceKey(f))||own(f))||'ＭＳ ゴシック':faces[0],file=own(face);
+  return {engine,face:file?file.family:face,files:file?[save(dir,file,'cs2')]:[],listed:true,reason:'startup.xml '+faces.join(' / ')};}
  if(engine==='unity'){const {found,sdf}=unity(root,unityData(root));const seen=new Set(),list=found.filter(c=>{const k=c.data.length+':'+c.family;if(seen.has(k))return false;seen.add(k);return true;});
   const ranked=list.filter(c=>c.score!==null).sort((a,b)=>b.score-a.score);const candidates=list.map(c=>({family:c.family,source:c.source,kana:c.kana,kanji:c.kanji,score:c.score}));
   if(ranked.length){const best=ranked[0];return {engine,face:best.family,files:[save(dir,best,'unity')],reason:'embedded '+best.source,candidates};}
@@ -199,9 +232,9 @@ function scan(root,cacheDir,{matcher}={}){const engine=engineOf(root);if(!engine
  return null;}
 /* cached per game folder (a Unity scan reads hundreds of MB once) */
 function cached(root,cacheDir,force=false){const file=path.join(cacheDir,'engine-font-scan.json');let all={};try{all=JSON.parse(fs.readFileSync(file,'utf8'))||{};}catch{}const key=root.toLowerCase();const hit=all[key];
- if(!force&&hit&&hit.version===3&&(hit.files||[]).every(f=>fs.existsSync(f)))return hit;const result=scan(root,cacheDir);if(!result)return null;const keep={version:3,...result};
+ /* a game first read before its engine had a reader of its own is read again */if(!force&&hit&&hit.version===3&&(hit.engine!=='archive'||engineOf(root)==='archive')&&!(hit.engine==='unity'&&otherLanguage(hit.face||''))&&(hit.files||[]).every(f=>fs.existsSync(f)))return hit;const result=scan(root,cacheDir);if(!result)return null;const keep={version:3,...result};
  try{fs.mkdirSync(cacheDir,{recursive:true});all[key]=keep;fs.writeFileSync(file,JSON.stringify(all,null,1));}catch{}return keep;}
 /* run in a worker thread so the reader service keeps answering while hundreds of MB are read */
 function inWorker(root,cacheDir,force=false){return new Promise(resolve=>{try{const {Worker}=require('node:worker_threads');const w=new Worker(__filename,{workerData:{engineFontScan:{root,cacheDir,force}}});let done=false;const end=v=>{if(!done){done=true;resolve(v);}};w.once('message',end);w.once('error',()=>end(null));w.once('exit',()=>end(null));}catch{resolve(null);}});}
 {const wt=require('node:worker_threads');if(!wt.isMainThread&&wt.workerData&&wt.workerData.engineFontScan){const {root,cacheDir,force}=wt.workerData.engineFontScan;let r=null;try{r=cached(root,cacheDir,force);}catch{}wt.parentPort.postMessage(r);}}
-module.exports={inWorker,scan,cached,engineOf,kirikiri,krkrText,RECOGNISED,sfntEnd,fontsIn,score,strokeStats,atlasFamily,png,unpickle,fontsInScript,fontsInRpyc,sdfNames};
+module.exports={inWorker,scan,cached,engineOf,candidate,kirikiri,krkrText,RECOGNISED,sfntEnd,fontsIn,score,strokeStats,atlasFamily,png,unpickle,fontsInScript,fontsInRpyc,sdfNames};

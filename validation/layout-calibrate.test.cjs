@@ -83,6 +83,33 @@ test('a row that would end between the widest row seen to fit and the narrowest 
   assert.equal(ok.cells[23].x, 100); assert.equal(ok.cells[23].y, 600 + 44 - 14);
 });
 
+test('a full row stays a full row when the letter spacing of the layout is a tenth of a pixel off the row it was measured on', () => {
+  /* a cloud run of an Artemis game: 27 characters of 27 px were seen to fit, 28 to break, spacing .1 from another line */
+  const layout = {client: [800, 600], vertical: false, origin: [36, 441], em: 27, spacing: .1, linePitch: 40, width: [729, 756], startRule: null, seen: 2, wrapped: 1};
+  const text = 'あ'.repeat(33), placed = L.place(layout, text, L.estimateAdvances(text, 27));
+  assert.ok(placed.cells, placed.reason); assert.deepEqual(placed.breaks, [0, 27]);
+});
+
+test('the later rows of a line that opens with a bracket are set in where the game sets them in', () => {
+  const chars = [...'「……ここまでボウズだと、魚じゃなくて長靴が釣れても喜べる自信があるなあ」'], em = 35, x0 = 473, rows = [[0, 34, x0], [34, 37, x0 + em]].map(([from, to, start], k) => {
+    const spans = []; for (let i = from; i < to; i++) { const x = start + (i - from) * em, c = chars[i]; spans.push([x + (c === '「' ? 18 : 2), x + (c === '」' ? 16 : c === '、' ? 14 : 33)]); }
+    const a = spans[0][0] - 3, b = spans.at(-1)[1] + 3, cols = new Array(b - a).fill('0'); for (const [p, q] of spans) for (let i = p; i < q; i++) cols[i - a] = '1';
+    return {box: [a, 829 + k * 49, b - a, 35], ink: [spans[0][0], 829 + k * 49, spans.at(-1)[1] - spans[0][0], 32], from: a, cols: cols.join('')};
+  });
+  const text = chars.join(''), fit = L.fitLine({text, rows}); assert.equal(fit.ok, true, fit.reason); assert.deepEqual(fit.cuts, [0, 34, 37]);
+  const layout = L.observe(null, fit, {text, advances: fit.advances, client: [1851, 1041]});
+  const other = '「' + 'あ'.repeat(40) + '」', said = L.place(layout, other, L.estimateAdvances(other, fit.em)), told = 'あ'.repeat(40), narration = L.place(layout, told, L.estimateAdvances(told, fit.em));
+  assert.deepEqual(said.breaks, [0, 34]); assert.ok(Math.abs(said.cells[34].x - (x0 + em)) <= 2, 'set in: ' + said.cells[34].x);
+  assert.deepEqual(narration.breaks, [0, 34]); assert.ok(Math.abs(narration.cells[34].x - x0) <= 2, 'a line without a bracket is not: ' + narration.cells[34].x);
+});
+
+test('where the ink has two colours the one that fits the known characters is the text', () => {
+  /* the shadow, broken up by the picture behind the box, left more runs than the glyphs: the bridge took it for the text */
+  const s = byName('syn-adv-3lines-outline-shadow'), wrong = s.rows.map(r => ({...r, cols: [...r.cols].map((c, i) => i % 5 < 3 ? '1' : '0').join(''), other: r.cols, light: false}));
+  assert.equal(L.fitLine({text: s.text, rows: wrong.map(({other, ...r}) => r)}).ok, false);
+  const r = L.fitLine({text: s.text, rows: wrong}); assert.equal(r.ok, true, r.reason);
+});
+
 test('a row that would start with 。 is not placed until the game was seen to do it one way', () => {
   const base = {client: [1280, 720], vertical: false, origin: [100, 600], em: 28, spacing: 0, linePitch: 44, width: [28 * 20, 28 * 21], seen: 2, wrapped: 1};
   const text = 'あ'.repeat(20) + '。' + 'い'.repeat(5), adv = L.estimateAdvances(text, 28);
@@ -127,4 +154,32 @@ test('without advances: monospace lines are fitted to within 2 px, a proportiona
     assert.ok(off <= 2, `${name}: ${off.toFixed(2)} px`);
   }
   for (const name of ['rpgm-2lines-proportional', 'syn-proportional-spacing3', 'web-a', 'syn-adv-3lines-busy-shadow']) assert.equal(L.fitLine({text: by(name).text, rows: by(name).rows, vertical: by(name).vertical}).ok, false, name);
+});
+
+/* five lines one after the other in one window (LOOPERS): the 「 is half as wide as its cell, the blank after a ？ a third of a character,
+   the first of two rows is spread to the box's edge, and the scene shows through beside the text */
+test('a font with narrow brackets and blanks, rows spread to the edge: every line is fitted and agrees with the layout of the first', () => {
+  const lines = require('./fixtures/layout-calibrate/half-bracket.json'), client = [1920, 1080]; let layout = null;
+  for (const l of lines) {
+    let r = layout && L.fitLine({text: l.text, rows: l.rows, vertical: false, em: layout.em, spacing: layout.spacing, blank: layout.blank});
+    if (!r?.ok || !L.agrees(layout, r, 0, l.text)) r = L.fitLine({text: l.text, rows: l.rows, vertical: false});
+    assert.equal(r.ok, true, l.text + ': ' + r.reason);
+    if (layout) assert.equal(L.agrees(layout, r, 0, l.text), true, l.text);
+    layout = L.observe(layout, r, {text: l.text, advances: r.advances, client});
+  }
+  const start = text => L.place(layout, text, L.estimateAdvances(text, layout.em, layout.blank), [], true).cells;
+  /* the ink of a line begins at 480: narration stands there, a spoken line's bracket cell half a character further left, its second row under the narration */
+  const told = start('入院中の母親のお見舞いに来ていた少年は暇を持て余し'), said = start(lines[1].text), second = said.findIndex((c, i) => i && c.y > said[0].y);
+  assert.ok(Math.abs(told[0].x - 477) <= 4, 'narration starts at ' + told[0].x); assert.ok(Math.abs(said[0].x - 454) <= 4, 'a spoken line at ' + said[0].x);
+  assert.ok(Math.abs(said[second].x - 477) <= 4, 'its second row at ' + said[second].x);
+});
+
+/* サクラノ詩 -櫻の森の上を舞う-（樱之诗）, live 2026-12-25: black letters on a see-through box over grass and paving. The grey of their edges was taken
+   for the letters' colour of one line, the lines then seemed to have two colours, and the hidden ones were written in white */
+test('the letters\' own colour, not the grey of their edges, behind a box whose colour changes along the row', () => {
+  const s = samples.find(x => !REJECTED[x.name] && !x.vertical && x.rows.length === 1), inv = c => [...c].map(v => v === '1' ? '0' : '1').join('');
+  const core = (row, colour, cols) => ({ink: row.ink, from: row.from, cols, colour});
+  const rows = s.rows.map(r => ({...r, cores: [core(r, [184, 205, 169], inv(r.cols)), core(r, [141, 143, 139], r.cols), core(r, [48, 49, 47], r.cols), core(r, [3, 3, 3], r.cols)]}));
+  const r = L.fitLine({text: s.text, advances: s.advances, rows, vertical: false});
+  assert.equal(r.ok, true, r.reason); assert.deepEqual(r.ink, [3, 3, 3]);
 });

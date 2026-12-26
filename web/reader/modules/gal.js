@@ -5,6 +5,17 @@
   if (!bridge || bridge.galInstalled) return;
   bridge.galInstalled = true;
   const appearance = window.MeguLitGameStyle;
+  /* the CSS families of the face a game names. The browser looks a name up as a family alone; one that says a weight in the middle
+     (Arphic PRoman-Mincho Ultra JIS) is a family to Windows and none to the browser, and the line stood in the thin MS Mincho behind it
+     (2026-12-26, 智代アフター（智代后日谈）). local() finds it by its full name */
+  const engineFaces = new Map();
+  const engineFace = name => {
+    if (!engineFaces.has(name)) {
+      const alias = 'megulit-engine-face-' + engineFaces.size; engineFaces.set(name, '"' + name + '","' + alias + '"');
+      try { const face = new FontFace(alias, 'local("' + name.replace(/[\\"]/g, '') + '")'); document.fonts.add(face); face.load().catch(() => document.fonts.delete(face)); } catch {}
+    }
+    return engineFaces.get(name);
+  };
   const defaults = appearance.defaults;
   let preferences = { ...defaults }, dialogFields, commitSynchronizedStyle=null, refreshTimer, renderSerial = 0, lastText = '', bound = false;
   bridge.isGalBound = () => bound;
@@ -12,8 +23,11 @@
   let inkContext, inkFontCount;
   const tokenCache = new Map();
   let lineRuby = {}, lineReadings = [];
+  /* the game's own ruby of the last lines, for a line of the page that is no longer the reader's own (prepareRuby past) */
+  const pastRuby = new Map();
   const rubyText = text => text.replace(/\s+/g, '');
-  function lineAnnotations(text, tokens) {
+  function lineAnnotations(text, tokens, past = false) {
+    const kept = past ? pastRuby.get(rubyText(text)) : null, ruby = past ? kept?.ruby || {} : lineRuby, readings = past ? kept?.readings || [] : lineReadings, source = past ? text : bridge.hookSourceText;
     const tag=bridge.studyToolLanguage?.();
     if(tag!=null)return tokens.filter(t=>t.studyLanguage===tag&&t.reading&&t.reading!==t.surface)
       .map(({start,end,reading})=>({start,end,reading}));
@@ -24,10 +38,10 @@
       if (learned === bridge.gameRuby) learned = { ...learned };
       delete learned[token.surface];
     }
-    const own = typeof bridge.hookSourceText === 'string' && rubyText(text) === rubyText(bridge.hookSourceText);
+    const own = typeof source === 'string' && rubyText(text) === rubyText(source);
     const furigana = window.MeguLitFurigana;
-    const annotations = furigana.withGameRuby(text, furigana.annotations(text, tokens), own && !lineReadings.length ? { ...learned, ...lineRuby } : learned);
-    return lineReadings.length ? furigana.withLineReadings(text, annotations, bridge.hookSourceText, lineReadings) : annotations;
+    const annotations = furigana.withGameRuby(text, furigana.annotations(text, tokens), own && !readings.length ? { ...learned, ...ruby } : learned);
+    return readings.length ? furigana.withLineReadings(text, annotations, source, readings) : annotations;
   }
   const readingRequests = new Map(); let readingSerial=0;
   bridge.deliverReadings=(id,tokens)=>{const entry=readingRequests.get(id);if(entry){clearTimeout(entry.timer);readingRequests.delete(id);entry.resolve(tokens);
@@ -64,7 +78,7 @@
      document.head.append(st);}
     document.body.append(box);
   }
-  bridge.onSourceText = text => {if(text!==lastText&&!bridge.pageTranslationActive?.()){renderSerial++;clearRuby();}checkStoryLanguage(text);alignText();send({ type:'galSource',
+  bridge.onSourceText = text => {if(text!==lastText&&!bridge.pageTranslationActive?.()){renderSerial++;if(!goesOn(document.querySelector('.sentence-text'),text))clearRuby();}checkStoryLanguage(text);alignText();send({ type:'galSource',
    text });};
   if (bridge.sourceText) bridge.onSourceText(bridge.sourceText);
   function placeLayers() {
@@ -225,7 +239,7 @@
     .megulit-choice-jp rt { opacity:var(--mg-choiceRubyOpacity,1); }
     .megulit-choice-cn:not(.megulit-choice-summary *), .megulit-choice-target { opacity:var(--mg-choiceCnOpacity,1); }
     .megulit-art-ja .char-token, .megulit-art-block-head.is-source { opacity:var(--mg-menuJpOpacity,1); }
-    .megulit-art-ja .megulit-ruby-base::before, .megulit-art-reading, .megulit-form-reading, .megulit-picture-reading { opacity:var(--mg-menuRubyOpacity,1); }
+    .megulit-art-ja .megulit-ruby-base::before, .megulit-art-reading, .megulit-art-column-reading, .megulit-form-reading, .megulit-picture-reading { opacity:var(--mg-menuRubyOpacity,1); }
     .megulit-art-cn, .megulit-form-translation, .megulit-art-block-part>div:not(.is-source) { opacity:var(--mg-menuCnOpacity,1); }
     /* 2026-12-14 (WHITE ALBUM2, owner: 「假名注音是闪现出来的 不是跟着打字机效果一起加载出来的」): a reading fades in from the moment its first kanji is typed, over the
        Alt+T fade (rubyFade, ms) plus the time the rest of its kanji take to type (--megulit-ruby-chars x --megulit-ruby-step); with the typewriter off
@@ -237,14 +251,19 @@
     @media (prefers-reduced-motion:reduce) { .sentence-text .megulit-ruby-base::before { transition:none;animation:none; } }
     body.megulit-line-read .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-read-color); --megulit-gal-gradient:var(--megulit-gal-read-gradient); --megulit-gal-fill:var(--megulit-gal-read-fill); --megulit-gal-text-shadow:var(--megulit-gal-read-text-shadow); --megulit-gal-jp-stroke:var(--megulit-gal-read-jp-stroke); --megulit-gal-cn-stroke:var(--megulit-gal-read-cn-stroke); --megulit-gal-jp-filter:var(--megulit-gal-read-jp-filter); --megulit-gal-cn-filter:var(--megulit-gal-read-cn-filter); }
     body.megulit-line-color .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-line-color); --megulit-gal-gradient:none; --megulit-gal-fill:currentColor; } /* E550 per-line colour (text-position.js paintLine) */
+    body.megulit-line-shadow .sentence-window:not(.megulit-island-page) { --megulit-gal-shadow:var(--megulit-gal-line-shadow); --megulit-gal-text-shadow:var(--megulit-gal-line-shadow); }
     /* A bound normal-mode reader also fills solid glyphs with currentColor. Use the same line colour as its ruby. */
     body.megulit-gal-bound:is(.megulit-line-read,.megulit-line-color) .sentence-window:not(.megulit-island-page) :is(.sentence-text .char-token,.megulit-cn-output) { color:var(--megulit-gal-color)!important; }
     body.megulit-line-edge .sentence-window:not(.megulit-island-page) { --megulit-jp-stroke-color:color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-jp-stroke-alpha,100%),transparent); --megulit-ruby-stroke-color:color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-ruby-stroke-alpha,100%),transparent); --megulit-cn-stroke-color:color-mix(in srgb,var(--megulit-gal-line-edge) var(--megulit-cn-stroke-alpha,100%),transparent); } /* the outline the game drew this sentence with; furigana and the translation under it follow the line (they take its colour too) */
+    body.megulit-line-stroke .sentence-window:not(.megulit-island-page) { --megulit-gal-jp-stroke:var(--megulit-gal-line-stroke); --megulit-jp-stroke-alpha:100%; }
+    /* draw.plainOutline (text-position.js, island-page.js): the width in shares of each text's own size; half of a stroke lies under the letter. Not
+       thinner than .7 px a side: a small window's text keeps an outline one can see. A reading is mostly under 20 px: 1 px a side, or white on a light box stays grey */
+    body.megulit-plain-outline .sentence-window:not(.megulit-island-page), .sentence-window.megulit-island-page.megulit-plain-outline { --megulit-gal-jp-stroke:max(.1em,1.4px);--megulit-gal-cn-stroke:max(.1em,1.4px);--megulit-gal-ruby-stroke:max(.1em,2px);--megulit-jp-stroke-color:var(--megulit-plain-edge);--megulit-cn-stroke-color:var(--megulit-plain-edge);--megulit-ruby-stroke-color:var(--megulit-plain-edge); }
     body.megulit-surface-pending .sentence-window, body.megulit-surface-pending .megulit-native-mask, body.megulit-surface-pending .megulit-inline-wait { visibility:hidden!important; }
     .megulit-subtitle-drag-guide { position:fixed;box-sizing:border-box;border:2px dashed var(--theme-primary,#e0495a);background:transparent;pointer-events:auto;touch-action:none;cursor:var(--mg-cursor-move,move);z-index:2147481000; }
     .megulit-subtitle-drag-guide[hidden] { display:none!important; }
     [data-gal-drag].megulit-dragging { background:var(--theme-primary,#e0495a)!important; color:#fff!important; border-color:transparent!important; }
-    .sentence-text .megulit-ruby-base[data-megulit-reading]::before { content:attr(data-megulit-reading); position:absolute; left:calc(50% - var(--megulit-ruby-trailing-space,0px)/2 + var(--megulit-ruby-offset-x,0px) + var(--megulit-ruby-row-x,0px)); top:calc(var(--megulit-ruby-top,0px) - var(--megulit-ruby-lift,calc(.22em - var(--megulit-ruby-offset-y,0px)))); transform:translate(-50%,-100%); font-size:var(--megulit-ruby-actual-size,max(6px,var(--megulit-ruby-scale,.52em))); line-height:1; font-weight:var(--megulit-jp-weight,400); white-space:nowrap; pointer-events:none; letter-spacing:var(--megulit-ruby-letter-spacing,0em); margin-left:calc(var(--megulit-ruby-letter-spacing,0em)/2); text-shadow:var(--megulit-gal-shadow,0 1px 2px #000e); }
+    .sentence-text .megulit-ruby-base[data-megulit-reading]::before { content:attr(data-megulit-reading); position:absolute; left:calc(50% - var(--megulit-ruby-trailing-space,0px)/2 + var(--megulit-ruby-offset-x,0px) + var(--megulit-ruby-row-x,0px)); top:calc(var(--megulit-ruby-top,0px) - var(--megulit-ruby-lift,calc(.22em - var(--megulit-ruby-offset-y,0px)))); transform:translate(-50%,-100%) scaleY(var(--megulit-ruby-flat,1)); transform-origin:50% 100%; font-size:var(--megulit-ruby-actual-size,max(6px,var(--megulit-ruby-scale,.52em))); line-height:1; font-weight:var(--megulit-jp-weight,400); white-space:nowrap; pointer-events:none; letter-spacing:var(--megulit-ruby-letter-spacing,0em); margin-left:calc(var(--megulit-ruby-letter-spacing,0em)/2); text-shadow:var(--megulit-gal-shadow,0 1px 2px #000e); }
     body.megulit-gal-bound [data-gal-reader-container] > :not([data-gal-reader-container]):not(.sentence-window):not(.megulit-cn-dialog):not(.word-image-preview-portal):not(.megulit-native-mask):not(.megulit-backlog):not(.megulit-box-deco):not(.megulit-cover-frame):not(.megulit-cover-grips):not(.megulit-mode-veil):not(.mg-bubble) { display:none!important; }
     body.megulit-gal-bound [data-gal-reader-container] { transform:none!important; perspective:none!important; filter:none!important; opacity:1!important; isolation:auto!important; contain:none!important; will-change:auto!important; mix-blend-mode:normal!important; z-index:auto!important; }
     .megulit-native-mask { position:fixed!important; z-index:10!important; pointer-events:none!important; user-select:none!important; max-width:none!important; margin:0!important; padding:0!important; border:0!important; opacity:1!important; filter:none!important; }
@@ -261,7 +280,7 @@
     }
     body.megulit-gal-bound.megulit-saya-page .megulit-hook-reader .sentence-text { display:none!important; }
     body.megulit-gal-bound.megulit-saya-page .megulit-hook-reader .megulit-cn-output { white-space:pre-wrap!important; overflow-wrap:anywhere; }
-    html:has(body.megulit-gal-bound), body.megulit-gal-bound, body.megulit-gal-bound [data-gal-reader-container], body.megulit-gal-bound .sentence-window { background-color:transparent!important; background-image:none!important; box-shadow:none!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
+    html[data-gal-bound], body.megulit-gal-bound, body.megulit-gal-bound [data-gal-reader-container], body.megulit-gal-bound .sentence-window { background-color:transparent!important; background-image:none!important; box-shadow:none!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
     body.megulit-gal-bound .lookup-limit-badge { display:none!important; }
     body.megulit-ui-translation.megulit-cover-hidden .sentence-window, body.megulit-ui-translation.megulit-cover-hidden .megulit-native-mask { visibility:hidden!important; pointer-events:none!important; }
     body.megulit-gal-bound, body.megulit-gal-bound [data-gal-reader-container] { overflow:hidden!important; }
@@ -287,19 +306,22 @@
     /* A dash is a drawn stroke, not a glyph (text-place.js markDash): it takes the paint its neighbours have. The stroke is 7 % of the size
        thick, so the gradient is laid out over one em around it and the stroke shows the gradient's middle, where the glyph's line would be. */
     body.megulit-game-style .sentence-text .char-token.megulit-dash::after,body.megulit-gal-bound .sentence-text .char-token.megulit-dash::after { background-image:var(--megulit-gal-gradient,none)!important;background-size:100% 1428.6%!important;background-position:50% 50%!important;background-repeat:no-repeat!important; }
+    body.megulit-line-run .sentence-window:not(.megulit-island-page) .sentence-text:not(.megulit-old-line) { --megulit-gal-gradient:var(--megulit-gal-line-run);--megulit-gal-fill:transparent;--megulit-gal-text-shadow:none;--megulit-gal-jp-stroke:0px;--megulit-gal-jp-filter:var(--megulit-gal-line-filter); } /* text-position.js paintLine */
     /* E409 (user: 一开渐变注音直接变全黑): the gradient outline is an SVG dilate filter at the Japanese outline width; on the whole line it also swelled the small ruby (::before of the ruby base) into blobs of the outline colour. It now goes on the characters only; ruby keeps its own fill and stroke. */
     body.megulit-game-style .sentence-text .char-token,body.megulit-gal-bound .sentence-text .char-token { filter:var(--megulit-gal-jp-filter,none)!important; }
     body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { filter:var(--megulit-gal-cn-filter,none)!important;background-size:100% calc((1.65 + var(--megulit-translation-line-offset,0)) * 1em)!important;background-repeat:repeat-y!important; }
     .sentence-text .megulit-ruby-base[data-megulit-reading]::before { -webkit-text-fill-color:var(--megulit-gal-color,#fffaf2)!important;background-image:none!important; }
     /* E578 (live beta38, ダストマニア: the game's line and MeguLit's copy a few px apart looked doubled and smeared): where the hook cannot hide the game's
-       text (megulit-readonly-hook) the Japanese line stays laid out on the game's own text for lookups and ruby, but its glyphs are not painted. */
-    body.megulit-gal-bound.megulit-readonly-hook .sentence-window:not(.megulit-island-page) .sentence-text .char-token { -webkit-text-fill-color:transparent!important;background-image:none!important;filter:none!important;-webkit-text-stroke:0!important;text-shadow:none!important; }
-    body.megulit-gal-bound.megulit-readonly-hook .sentence-window:not(.megulit-island-page) .sentence-text .char-token.megulit-dash::after { background:none!important; }
+       text (megulit-readonly-hook) the Japanese line stays laid out on the game's own text for lookups and ruby, but its glyphs are not painted.
+       The same for a game that keeps its text although its layout is known (megulit-game-line-placed, core/hook-native.cjs layoutHold). */
+    body.megulit-gal-bound.megulit-game-line-placed .sentence-window:not(.megulit-island-page) .sentence-text .char-token,body.megulit-gal-bound.megulit-readonly-hook .sentence-window:not(.megulit-island-page) .sentence-text .char-token { -webkit-text-fill-color:transparent!important;background-image:none!important;filter:none!important;-webkit-text-stroke:0!important;text-shadow:none!important; }
+    body.megulit-gal-bound.megulit-game-line-placed .sentence-window:not(.megulit-island-page) .sentence-text .char-token.megulit-dash::after,body.megulit-gal-bound.megulit-readonly-hook .sentence-window:not(.megulit-island-page) .sentence-text .char-token.megulit-dash::after { background:none!important; }
     .megulit-gal-fields { border:1px solid #505465; border-radius:8px; padding:10px 12px; margin:14px 0; }
     .megulit-gal-fields legend { padding:0 5px; }
     .megulit-gal-fields button { background:#343847; color:var(--megulit-picture-text,#eef1fa); border:1px solid #505465; border-radius:5px; padding:5px 8px; margin:6px 6px 0 0; cursor:pointer; }
     .megulit-gal-state { margin-top:6px; color:var(--megulit-picture-muted,#b5d8fc); }
     body.megulit-gal-bound .sentence-text, body.megulit-game-style .sentence-text { font-weight:var(--megulit-jp-weight,400)!important; }
+    body.megulit-line-weight.megulit-gal-bound .sentence-window:not(.megulit-island-page) .sentence-text, body.megulit-line-weight.megulit-game-style .sentence-window:not(.megulit-island-page) .sentence-text { font-weight:var(--megulit-gal-line-weight)!important; }
     body.megulit-ui-translation .megulit-cn-output,body.megulit-ui-translation .megulit-cn-output *,body.megulit-game-style .megulit-cn-output,body.megulit-game-style .megulit-cn-output * { font-weight:var(--megulit-cn-weight,400)!important; font-synthesis:weight!important; font-synthesis-weight:auto!important; }
     .sentence-window.megulit-cn-active .sentence-text, .sentence-window.megulit-cn-active .megulit-cn-row { box-sizing:border-box!important; align-self:stretch!important; min-width:0!important; width:100%!important; margin-left:0!important; margin-right:0!important; padding-left:0!important; padding-right:0!important; border-left:0!important; border-right:0!important; text-indent:0!important; text-align:left!important; }
     .megulit-cn-output { margin:0!important; padding:0!important; text-indent:0!important; text-align:left!important; white-space:pre-line!important; }
@@ -313,13 +335,14 @@
     .megulit-cn-dialog input[type=range] { padding:0; accent-color:#b6c8e8; cursor:var(--mg-cursor-resize-ew,ew-resize); }
     body.megulit-game-style .sentence-text,body.megulit-gal-bound .sentence-text,body.megulit-game-style .sentence-text .char-token,body.megulit-gal-bound .sentence-text .char-token { -webkit-text-stroke:var(--megulit-gal-jp-stroke,var(--megulit-jp-stroke,0px)) var(--megulit-jp-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:var(--megulit-gal-text-shadow,none)!important; -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
     body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { -webkit-text-stroke:var(--megulit-gal-cn-stroke,var(--megulit-cn-stroke,0px)) var(--megulit-cn-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:var(--megulit-gal-text-shadow,none)!important; -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
-    .sentence-text .megulit-ruby-base[data-megulit-reading]::before { -webkit-text-stroke:var(--megulit-ruby-stroke,0px) var(--megulit-ruby-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:none!important; }
+    .sentence-text .megulit-ruby-base[data-megulit-reading]::before { -webkit-text-stroke:var(--megulit-gal-ruby-stroke,var(--megulit-ruby-stroke,0px)) var(--megulit-ruby-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:none!important; }
+    body.megulit-line-copies .sentence-window:not(.megulit-island-page) .sentence-text,body.megulit-line-copies .sentence-window:not(.megulit-island-page) .sentence-text .char-token:not([data-inline-edge],.megulit-dash),body.megulit-line-copies .sentence-window:not(.megulit-island-page) .sentence-text .megulit-ruby-base[data-megulit-reading]::before { -webkit-text-stroke-width:0!important; text-shadow:var(--megulit-gal-line-copies)!important; } /* text-position.js paintLine */
     .megulit-slider-value { color:var(--megulit-picture-reading,#dfc9a7); font-variant-numeric:tabular-nums; float:right; }
     .megulit-cn-dialog [data-gal-line-spacing-value] { display:inline-flex; float:right; align-items:center; justify-content:flex-end; gap:5px; white-space:nowrap; }
     .megulit-cn-dialog [data-gal-line-spacing-default] { color:var(--theme-textSecondary,#aaa); font-size:10px; }
     .megulit-cn-dialog [data-gal-line-spacing-reset] { min-width:22px!important; min-height:22px!important; padding:0 4px!important; margin:0!important; font-size:13px; line-height:1; }
     .megulit-cn-dialog [data-gal-line-spacing-reset][hidden] { display:none!important; }
-    body.megulit-game-style .sentence-text,body.megulit-gal-bound .sentence-text { font-family:var(--megulit-gal-jp-font)!important; }
+    body.megulit-game-style .sentence-text,body.megulit-gal-bound .sentence-text { font-family:var(--megulit-gal-jp-font)!important; transform:var(--megulit-gal-jp-outlines,none); }
     body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { font-family:var(--megulit-gal-cn-font)!important; }
     .sentence-text .megulit-ruby-base[data-megulit-reading]::before { font-family:var(--megulit-ruby-font,"Meiryo",sans-serif)!important; font-synthesis:none; text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased; font-weight:400!important; }
   `;
@@ -334,6 +357,7 @@
     if(page.length)return page;
     const one=document.querySelector('.sentence-text');return one?[one]:[];
   }
+  const RUBY_FLAT=.7; // how flat a reading gets before it becomes smaller
   function paint(tokens,sentence=document.querySelector('.sentence-text'),all=true) {
     if(!sentence){if(all)clearRuby();return;}
     sentence.classList.toggle('megulit-furigana',!!preferences.furigana);
@@ -341,13 +365,22 @@
     const chars=[...sentence.querySelectorAll('.char-token')],text=sourceText(sentence);
     preserveNativeBreaks(sentence,text);
     if(!preferences.furigana){clearRuby(all?document:sentence);return;}
-    const annotations=lineAnnotations(text,tokens)
+    const annotations=lineAnnotations(text,tokens,sentence.__megulitPast===true)
       .filter(({start,end})=>chars[start]&&chars[end-1]&&!chars.slice(start,end).some(n=>n.textContent.includes('\n')));
     const key=JSON.stringify(annotations),bases=()=>[...sentence.querySelectorAll('.megulit-ruby-base')];
     if(sentence.__megulitRubyBases!==key||bases().length!==annotations.length){
-      clearRuby(sentence);sentence.__megulitRubyBases=key;
+      /* a reading that is there already and stays the same is not made again: it would fade in once more */
+      const stays=new Set();
+      for(const annotation of annotations){
+        const base=chars[annotation.start].parentElement;
+        if(base.classList.contains('megulit-ruby-base')&&base.__megulitReading===annotation.reading&&base.children.length===annotation.end-annotation.start&&
+          chars.slice(annotation.start,annotation.end).every((n,i)=>base.children[i]===n))stays.add(base);
+      }
+      for(const base of bases())if(!stays.has(base)&&!base.closest('.megulit-old-line'))base.replaceWith(...base.childNodes);
+      sentence.__megulitRubyBases=key;
       for(const annotation of annotations){
         const nodes=chars.slice(annotation.start,annotation.end),first=nodes[0];
+        if(stays.has(first.parentElement))continue;
         if(nodes.some((n,i)=>i>0&&nodes[i-1].nextSibling!==n))continue;
         const base=document.createElement('span');
         base.className='megulit-ruby-base';base.__megulitReading=annotation.reading;base.style.setProperty('--megulit-ruby-chars',String(nodes.length));
@@ -356,10 +389,13 @@
         first.before(base);base.append(...nodes);
       }
     }
+    sentence.__megulitRubyLine=text;
     measureRuby(sentence, chars, bases());
   }
   bridge.measurePlacedRuby = sentence => measureRuby(sentence, [...sentence.querySelectorAll('.char-token')], sentence.querySelectorAll('.megulit-ruby-base'));
   function measureRuby(sentence, chars, bases) {
+    /* a line placed in columns (text-place.js megulit-vertical): its readings stand right of the words, measured there */
+    if (sentence.classList.contains('megulit-vertical')) { bridge.measureVerticalRuby?.(sentence); return; }
     const placed = sentence.closest('.megulit-place-window') && document.body.classList.contains('megulit-placed');
     const canvas=document.createElement('canvas').getContext('2d');
     const root=getComputedStyle(document.documentElement),family=root.getPropertyValue('--megulit-ruby-font').trim()||'Meiryo';
@@ -415,8 +451,23 @@
     /* cover mode: the frame lies under the text, so a reading may reach to the frame's edges instead */
     const frame=bridge.coverFrameBounds?.(),client=!frame&&sentence.closest('.megulit-dialogue-band')&&bridge.gameArea?.(),limitLeft=frame?frame.left:client?Math.max(0,client.left):0;
     const limitRight=frame?frame.right:client?Math.min(window.innerWidth,client.left+client.width):window.innerWidth;
+    /* 2026-12-24 (CHAOS;HEAD: 11 px readings shrank to 6 px in the middle of a sentence, when its second row began to show): while the line
+       is typed the later characters have no box yet, but their words already stand on the game's places. They are measured there, so the one
+       reading size is that of the whole sentence from its first character on */
+    const standing=placed&&chars.find(c=>!c.classList.contains('megulit-unplaced'));
+    /* a word the game has given no place yet stands in the text flow, where its room says nothing: it is measured when it has one */
+    /* the GPU layer tells every row of the page (hide.gpuPageAdds): the readings take the room between them */
+    const fitted=placed&&(window.MeguLitProfile?.get?.('draw.placedRubyFit',false)===true||bridge.placedOwnRows?.()===true);
+    /* how far a character's ink reaches above and below the middle of its line, as a part of the font size: the same characters every time */
+    const inkOf=(weight,name,text)=>{canvas.font=weight+' 100px '+name;const m=canvas.measureText(text),base=(m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2;return {up:(m.actualBoundingBoxAscent-base)/100,down:(m.actualBoundingBoxDescent+base)/100};};
+    /* the first row of a page: the game draws the speaker's name above it, and most engines say nothing about that row. A name whose place is
+       known ends where it ends; over a spoken line with none told, the name keeps half a character off the line (the games of the cloud
+       runs of 2026-12-25, four engines: 0.5 to 0.7) */
+    const nameEdge=(glyph,high,em)=>bridge.placedNameAbove?.(glyph.top,glyph.height)??(/^\s*[「『（(“"]/.test(sourceText(sentence))?high-em*.5:-Infinity);
+    let kanji=null,kana=null;
     for(const node of bases){
-      const first=node.firstElementChild,style=getComputedStyle(first),rect=node.getBoundingClientRect(),glyph=first.getBoundingClientRect();
+      if(fitted&&standing&&!node.__megulitOrigin)continue;
+      const first=node.firstElementChild,waits=standing&&node.offsetWidth>0&&first.classList.contains('megulit-unplaced'),style=getComputedStyle(waits?standing:first),rect=node.getBoundingClientRect(),glyph=waits?rect:first.getBoundingClientRect();
       const baseFont=parseFloat(style.fontSize)||16;
       const trailing=parseFloat(style.letterSpacing)||0,scale=rect.width/(node.offsetWidth||1)||1;
       const spacing=Math.max(-.08,trailing/baseFont),reading=node.__megulitReading || node.dataset.megulitReading;
@@ -430,7 +481,7 @@
       const rowIndex=rows.length?rowOf(glyph):0,previous=rows[rowIndex-1];
       // Keep the Y offset independent of line height and constrain it to the space between the outlined glyphs.
       const space=previous?(boxTop-previous.bottom)/scaleY:Infinity;
-      let font=Math.max(6,baseFont*preferences.rubyScale);
+      let font=Math.max(6,baseFont*preferences.rubyScale),flat=1;
       const maxLift=Math.max(minGap,space-minGap-font);
       const rest=Math.min(Math.max(minGap+travel,baseFont*.22),maxLift);
       const rowOffset=(Number(String(preferences.rubyRowOffsets||'').split(',')[rowIndex])||0)*(parseFloat(root.getPropertyValue('--megulit-ruby-unit'))||1);
@@ -447,15 +498,37 @@
          game's own places the rows cannot move, so a reading takes the room the game left between the two rows. The row above
          can belong to an earlier sentence of the page. draw.placedRubyFit: only for a game whose profile asks for it. */
       /* 2026-12-23: a page line stands on the game's rows too (island-page.js settle); there the readings always take that room */
-      if (placed && window.MeguLitProfile?.get?.('draw.placedRubyFit', false) === true || !placed && sentence.closest('.megulit-island-rows')) {
-        /* the room is measured between the rows' font boxes: a box can be taller than its font (2026-12-22 TyranoScript: 27 px text on
-           34 px boxes left 5 px between the boxes and 12 px between the text) */
-        const cur = rows[rowIndex], fill = cur?.height > 0 && cur.em > 0 ? Math.min(1, cur.em / cur.height) : 1;
-        const own = previous ? previous.bottom : -Infinity, above = Math.max(own, placed ? bridge.placedRowAbove?.(glyph.top, glyph.height, fill) ?? -Infinity : -Infinity);
-        const slack = glyph.height * .04, low = above - slack + Math.max(1, strokeGap), high = glyph.top + glyph.height * (1 - fill) / 2 + slack;
-        if (Number.isFinite(above) && boxTop - (lift + font) * scaleY < low) {
-          font = Math.max(6, Math.min(font, (high - low) / scaleY));
-          lift = (boxTop - Math.min(high, low + font * scaleY)) / scaleY;
+      /* 2026-12-26 (ファタモルガーナの館（海市蜃楼之馆）, 22 px text on 29 px rows, calibrated long before the key): without it the row the page tells
+         above this one is still there. A reading whose letters would stand in that row's gives way as well; any other stays where the player has it */
+      let gives=fitted||!placed&&!!sentence.closest('.megulit-island-rows');
+      if (gives || placed) {
+        /* 2026-12-25 (cloud runs: 12.7 px readings on a sentence of one row, 6 px on the next one of two rows; one row without room made every
+           reading of its sentence small, and a second half that came on the next row shrank the first half's): a reading has the size the player
+           chose on every sentence. Only the words of a row without that much room above them give way, and they stay as wide as they can: they
+           are set flatter, and smaller only past that. The room is the clear space between the ink of the two rows, on the game's own places
+           (the characters on the screen are asked only without them) */
+        kanji??=inkOf(style.fontWeight,style.fontFamily,'国花見鬱');kana??=inkOf(400,family,'がじりょぱ');
+        const em=baseFont*scaleY,middle=(glyph.top+glyph.bottom)/2,high=middle-kanji.up*em,edge=placed?Math.max(0,bridge.gameArea?.()?.top||0):-Infinity;
+        let row=placed?bridge.placedRowAbove?.(glyph.top,glyph.height,2*kanji.down*em/glyph.height,rect.left,rect.right):null;
+        /* 2026-12-25 (BGI, Unity): what the picture shows round the next sentence comes while this one stands. Its name is gone there, and the reading
+           under the name grew for the last moment. A reading may give way while its sentence stands, it does not grow again */
+        if(placed&&window.MeguLitProfile?.get?.('page.rowsAsTyped',false)===true){
+          const stood=node.__megulitAbove;if(stood&&Math.abs(stood.top-glyph.top)<.5&&Math.abs(stood.height-glyph.height)<.5&&stood.row!==null&&!(row>stood.row))row=stood.row;
+          node.__megulitAbove={top:glyph.top,height:glyph.height,row:row??null};
+        }
+        const above=row??(previous?previous.center+kanji.down*previous.em:placed?nameEdge(glyph,high,em):-Infinity),low=Math.max(above,edge);
+        const tall=(kana.up+kana.down)*font*scaleY,room=high-low,inkTop=boxTop-(lift+(.5+kana.up)*font)*scaleY;
+        /* never the whole room (22 px text on 35 px rows: readings that filled it read as part of the row above): what is left free is mostly
+           under the row above. A narrow gap leaves a pixel over the word */
+        const free=above>=edge?Math.max(em*.06,Math.min(room*.2,room-6)):1;
+        if(!gives&&row!=null&&row>=edge&&room>0&&inkTop<row)gives=true;
+        if (gives && Number.isFinite(low) && inkTop < low + free*.75) {
+          const share=Math.max(0,Math.min(1,(room-free)/tall)),size=share<RUBY_FLAT?Math.max(Math.min(font,8),font*share/RUBY_FLAT):font;
+          flat=Math.max(.5,Math.min(1,share*font/size));font=size;
+          const left=Math.max(Math.min(em*.06,free),(room-tall*share)*(above>=edge?.25:.5));
+          lift=(boxTop-high+left)/scaleY-(.5-kana.down)*font*flat;
+          /* nothing is shown over the game's picture: under its upper edge a reading comes down to it, 6 px high at least, even where the room is less */
+          if(above<edge){flat=Math.max(flat,Math.min(1,6/font));lift=Math.min(lift,(boxTop-edge)/scaleY-(.5+kana.up*flat)*font);}
         }
       }
       /* E396 (群友: 按行微调 X) this row's own horizontal offset, added to the global X */
@@ -463,12 +536,24 @@
       node.style.setProperty('--megulit-ruby-row-x',rowX+'px');
       node.style.setProperty('--megulit-ruby-lift',lift+'px');
       canvas.font=font+'px '+family;
-      items.push({node,reading,left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
-        top:glyph.top,font,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
+      items.push({node,gives,reading,left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
+        top:glyph.top,height:glyph.height,scaleY,boxTop,lift,font,flat,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
         limitLeft,limitRight,priority:node.childElementCount});
     }
-    // One reading size for the whole sentence (user: 一样大最好): the smallest that fits any of its rows.
-    const common=Math.min(...items.map(i=>i.font));for(const i of items){i.width*=common/i.font;i.font=common;}
+    // One reading size for the whole sentence (user: 一样大最好): the smallest that fits any of its rows. With draw.placedRubyFit it is the
+    // player's size already, and a word without room gives way alone.
+    if(!fitted){const rest=items.filter(i=>!i.gives),common=Math.min(...rest.map(i=>i.font));for(const i of rest){i.width*=common/i.font;i.font=common;}}
+    for(const i of items)if(i.flat<1)i.node.style.setProperty('--megulit-ruby-flat',String(i.flat));else i.node.style.removeProperty('--megulit-ruby-flat');
+    /* 2026-12-25 (NScripter, 26 px text on y 16 of the picture: the upper half of its readings was cut off) nothing is shown over the game's
+       picture: a reading that would pass its upper edge comes down to it, takes the room left over its own characters, and at 6 px stays
+       inside the picture even where that room is less. Only the readings that pass the edge; every other one is where it was */
+    if(placed&&!fitted){const area=bridge.gameArea?.(),edge=Math.max(0,area?.top||0);
+     for(const i of items){
+      if(i.boxTop-(i.lift+i.font)*i.scaleY>=edge)continue;
+      const font=Math.max(6,Math.min(i.font,(i.top+i.height*.04-edge)/i.scaleY));
+      i.width*=font/i.font;i.font=font;
+      i.node.style.setProperty('--megulit-ruby-lift',(i.boxTop-edge)/i.scaleY-font+'px');
+     }}
     {const n=Math.min(16,rows.length);if(n&&n!==window.__megulitRubyRows){window.__megulitRubyRows=n;dispatchEvent(new Event('megulit-ruby-rows'));}} /* E270: the rows of the current sentence, not the most ever seen */
     if (placed) {
       // The game fixes every word's centre. Keep the requested height and fit only readings that
@@ -546,11 +631,21 @@
     return rubyInflight.get(key);
   }
   bridge.prefetchRuby = text => { if (preferences.furigana && typeof text === 'string' && text.trim()) rubyTokens(text).catch(() => {}); };
-  bridge.prepareRuby = async sentence => {
+  bridge.prepareRuby = async (sentence, { past = false } = {}) => {
+    if (past) sentence.__megulitPast = true;
     const text = sourceText(sentence);if (!preferences.furigana || !text) return false;
     const key = rubyKey(text), tokens = await rubyTokens(text);
     if (key!==rubyKey(text) || !preferences.furigana || !sentence.isConnected || sourceText(sentence) !== text) return false;
     sentence.__megulitRubyText = text; sentence.__megulitRubyKey = key; paint(tokens, sentence, false); bridge.islandPage?.refresh?.(); return true;
+  };
+  /* 2026-12-25 (装甲悪鬼村正（装甲恶鬼村正）, the menu closed again): the page came back with its readings, then its sentence came back to the reader
+     as a new one and stood two frames without them. A sentence whose readings are known has them in the frame it is placed in */
+  bridge.knownReadings = sentence => {
+    const text = sourceText(sentence);
+    if (!preferences.furigana || !text || sentence.__megulitKnownReadings === text || !tokenCache.has(rubyKey(text)) || document.querySelector('.sentence-text') !== sentence) return false;
+    sentence.__megulitKnownReadings = text; lastText = text; renderSerial++;
+    preserveNativeBreaks(sentence, text); paint(tokenCache.get(rubyKey(text)), sentence); /* at once: the window's painted regions are measured right after the place */
+    return true;
   };
   // The backlog annotates past lines with the same readings as the current one: the game's own ruby first, then the
   // tokenizer with its whole-word dictionary readings (E138). null while furigana is off.
@@ -574,11 +669,15 @@
     if (tokenCache.size > 400) tokenCache.delete(tokenCache.keys().next().value);
     return result;
   }
+  /* the line on screen with more text after it: its readings stay until those of the whole line are there (paint takes away the ones that changed).
+     inject.js hands the text over without its spaces and breaks.
+     A new line that happens to begin the same has characters of its own, without any */
+  const goesOn = (sentence,text) => {const bare=t=>(t||'').replace(/\s/gu,''),had=bare(sentence?.__megulitRubyLine);return !!had && bare(text).startsWith(had);};
   async function updateLineRuby() {
     const sentence=document.querySelector('.sentence-text'),text=sourceText(sentence),id=++renderSerial;
     if(!preferences.furigana||!text){paint([],sentence);return;}
     preserveNativeBreaks(sentence,text);
-    if(text!==lastText)clearRuby(sentence);
+    if(text!==lastText&&!goesOn(sentence,text))clearRuby(sentence);
     const current=()=>id===renderSerial&&preferences.furigana&&document.querySelector('.sentence-text')===sentence&&sourceText(sentence)===text;
     try {
       const tokens=await rubyTokens(text);
@@ -692,6 +791,7 @@
      String(radius));if(f.getAttribute('flood-color')!==color)f.setAttribute('flood-color',color);
     document.documentElement.style.setProperty('--megulit-gradient-'+name+'-outline',radius>0?'url(#'+id+')':'none');
   }
+  bridge.gradientOutline=gradientOutline;
   const readerLayout = () => window.MeguLitProfile?.data?.layout ?? window.__megulitReaderLayout;
   bridge.galLineHeight = ruby => appearance.lineHeightFor(preferences,ruby,readerLayout());
   function applyLineHeight() {
@@ -830,19 +930,29 @@
     root.setProperty('--megulit-gal-gradient',unreadPaint.gradient);root.setProperty('--megulit-gal-fill',unreadPaint.fill);
     root.setProperty('--megulit-gal-read-gradient',readPaint.gradient);root.setProperty('--megulit-gal-read-fill',readPaint.fill);
     root.setProperty('--megulit-gal-shadow', appearance.shadowFor(preferences.textColor, preferences.shadow));
-    root.setProperty('--megulit-gal-jp-font',appearance.japaneseFonts[preferences.japaneseFont]||(/^engine:/.test(preferences.japaneseFont||'')?(/ゴシック|gothic|sans|meiryo|メイリオ/i.test(preferences.japaneseFont)?'"'+preferences.japaneseFont.slice(7)+'","MS Gothic","ＭＳ ゴシック",sans-serif':'"'+preferences.japaneseFont.slice(7)+'","MS Mincho","ＭＳ 明朝",serif'):appearance.japaneseFonts[appearance.defaults.japaneseFont]));
+    root.setProperty('--megulit-gal-jp-font',appearance.japaneseFonts[preferences.japaneseFont]||(/^engine:/.test(preferences.japaneseFont||'')?(/ゴシック|gothic|sans|meiryo|メイリオ/i.test(preferences.japaneseFont)?engineFace(preferences.japaneseFont.slice(7))+',"MS Gothic","ＭＳ ゴシック",sans-serif':engineFace(preferences.japaneseFont.slice(7))+',"MS Mincho","ＭＳ 明朝",serif'):appearance.japaneseFonts[appearance.defaults.japaneseFont]));
+    /* 2026-12-24 MS Gothic and MS Mincho carry a hand-made bitmap for every size up to 22 px, one pixel wide; the browser takes it, the games
+       draw the outlines. A skew of a thousandth (half a pixel over a whole screen) is enough for the browser to draw the outlines too;
+       from 23 px on it changes nothing */
+    root.setProperty('--megulit-gal-jp-outlines',/"(?:MS|ＭＳ)[ 　]/.test(root.getPropertyValue('--megulit-gal-jp-font'))?'matrix(1,0,.001,1,0,0)':'none');bridge.letterFont?.();
+    /* a character that fades in is painted on its own, without the skew: it came in as the thin bitmap and turned bold when the fade ended (the cloud
+       pictures of CHAOS;HEAD (混沌之脑)). In these fonts a character is there at once, as the game shows it */
+    root.setProperty('--megulit-reveal-fade',/^\s*"(?:MS|ＭＳ)[ 　]/.test(root.getPropertyValue('--megulit-gal-jp-font'))?'0s':'70ms');
     root.setProperty('--megulit-gal-cn-font',appearance.chineseFonts[preferences.chineseFont]);
     root.setProperty('--megulit-ruby-font',appearance.japaneseFonts[preferences.rubyFont]|| (preferences.rubyFont==='round'?'Meiryo,\"Yu Gothic UI\",sans-serif':preferences.rubyFont==='inherit'?appearance.japaneseFonts[preferences.japaneseFont]:appearance.japaneseFonts[preferences.rubyFont==='mincho'?'originalMincho':'originalGothic']));
     document.body.classList.toggle('megulit-game-style', preferences.interfaceMode==='translation' && preferences.style !== 'custom');
-    if(document.querySelector('.sentence-text [data-inline-color]'))bridge.lineColorRepaint?.();
+    bridge.plainOutline?.();if(document.querySelector('.sentence-text [data-inline-color]'))bridge.lineColorRepaint?.();
     document.body.classList.toggle('megulit-gal-ja-only', preferences.interfaceMode==='translation' && display === 'japanese');
     /* E285 (user: English counterparts, and a way to show nothing while the game draws the translation itself) */
     document.body.classList.toggle('megulit-gal-zh-only', preferences.interfaceMode==='translation' && (display === 'chinese' || display === 'english'));
+    document.body.classList.toggle('megulit-choice-look', preferences.choiceTextToGame === false); /* an option's words are looked up (interaction.js, choice-overlay.js, text-place.js) */
     document.body.classList.toggle('megulit-gal-none', preferences.interfaceMode==='translation' && display === 'none');
     bridge.quietTranslation = preferences.style !== 'custom';
     bridge.setTranslationVisible(display !== 'japanese' && display !== 'none');
     bridge.cardinalPair?.refresh();
     document.body.classList.toggle('megulit-gal-bound', bound);
+    /* on the root too, for the one rule that is about it: a :has() on html or body styles every character again whenever one comes or goes */
+    document.documentElement.toggleAttribute('data-gal-bound', bound);
     bridge.islandPage?.refresh();
     markReader();
     alignText();
@@ -984,6 +1094,13 @@
    tip.style.cssText='position:fixed;left:var(--megulit-screen-cx,50%);top:calc(var(--megulit-screen-top,0px) + var(--megulit-screen-height,100vh) * .09);transform:translateX(-50%);z-index:2147483000;max-width:min(560px,calc(var(--megulit-screen-width,100vw) * .86));padding:10px 18px;border-radius:12px;background:rgba(18,12,14,.92);color:#f3e6da;font:500 14px/1.6 "Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none;transition:opacity .3s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
    document.body.append(tip); setTimeout(()=>{tip.style.opacity='0';setTimeout(()=>tip.remove(),350);},message.ok===true?2600:4500); };
 
+  /* The learning gave up on this game (core/layout-learn.cjs hint): the lines after it are the game's own and the reader's window is hidden with
+     them (host-surface.css megulit-game-draws), a notice in it was on nobody's screen. So it stands on its own over the game's picture, away from
+     the dialogue, stays while lines come, passes clicks on, and goes by itself. */
+  const layoutNotice = text => { document.querySelector('.megulit-hook-notice[data-for=layout]')?.remove();
+   const n=document.createElement('div'); n.className='megulit-hook-notice'; n.dataset.for='layout'; n.setAttribute('role','status'); n.textContent=text;
+   n.style.cssText='position:fixed;left:var(--megulit-screen-cx,50%);top:calc(var(--megulit-screen-top,0px) + var(--megulit-screen-height,100vh) * .09);transform:translateX(-50%);z-index:2147483000;box-sizing:border-box;width:max-content;max-width:min(560px,calc(var(--megulit-screen-width,100vw) * .86));padding:10px 18px;border-radius:12px;background:rgba(18,12,14,.92);color:#f3e6da;font:500 14px/1.6 "Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none;transition:opacity .3s';
+   document.body.append(n); setTimeout(()=>{n.style.opacity='0';setTimeout(()=>n.remove(),350);},12000); };
   bridge.galStatus = message => {
     if ('hookSource' in message || message.type==='gameClosed' || message.hookActive===false) {
       const before = bridge.studyLine?.languages.join();
@@ -1020,15 +1137,18 @@
     if(typeof message.hookSource==='string'){bridge.hookSourceText=message.hookSource;bridge.hookSpeaker=typeof message.hookSpeaker==='string'?message.hookSpeaker:'';
      lineReadings=message.hookSourceReadings||[];
      lineRuby=Object.fromEntries((Array.isArray(message.hookSourceRuby)?message.hookSourceRuby:[]).filter(pair=>Array.isArray(pair)&&pair.length>=2));
+     if(lineReadings.length||Object.keys(lineRuby).length){pastRuby.set(rubyText(message.hookSource),{ruby:lineRuby,readings:lineReadings});if(pastRuby.size>64)pastRuby.delete(pastRuby.keys().next().value);}
      }
     /* a name the game drew just after its line (core noteAuxName): the current line's speaker, and its log row */
     else if(message.hookSpeakerLate&&typeof message.hookSpeaker==='string'&&message.hookSpeaker){bridge.hookSpeaker=message.hookSpeaker;bridge.onLateSpeaker?.(message.hookSpeaker);}
     if(message.hookRubyDict&&typeof message.hookRubyDict==='object')bridge.gameRuby=message.hookRubyDict;
     /* Borrowed-code (Chinese patch) text was dropped: say why in the sentence window; the next real line clears it. */
-    if(message.hookNotice){let n=document.querySelector('.megulit-hook-notice');const host=document.querySelector('.sentence-window');if(host&&!n){n=document.createElement('div');
+    if(message.hookNotice&&message.hookNoticeFor==='layout')layoutNotice(message.hookNotice);
+    else if(message.hookNotice){let n=document.querySelector('.megulit-hook-notice');const host=document.querySelector('.sentence-window');if(host&&!n){n=document.createElement('div');
      n.className='megulit-hook-notice';n.setAttribute('role','status');n.style.cssText='font:13px/1.6 Meiryo,"Microsoft YaHei",sans-serif;color:#ffd9a8;background:rgba(40,20,10,.72);border:1px solid rgba(255,190,120,.35);border-radius:8px;padding:6px 10px;margin-top:8px;pointer-events:none;text-shadow:none;-webkit-text-stroke:0;';
      host.appendChild(n);}if(n)n.textContent=message.hookNotice;}
-    if(typeof message.hookSource==='string'&&message.hookSource)document.querySelector('.megulit-hook-notice')?.remove();
+    if(typeof message.hookSource==='string'&&message.hookSource)document.querySelector('.megulit-hook-notice:not([data-for=layout])')?.remove();
+    if(message.type==='gameClosed')document.querySelector('.megulit-hook-notice[data-for=layout]')?.remove();
     /* E285: the translation tab says when the imported script supplies the translations (the engine still covers the rest). */
     if(typeof message.scriptSource==='boolean'){document.body.classList.toggle('megulit-script-source',message.scriptSource);if(!document.getElementById('megulit-script-source-style')){
      const st=document.createElement('style');st.id='megulit-script-source-style';st.textContent='.megulit-script-toggle{display:none!important}body.megulit-script-source .megulit-script-toggle{display:flex!important}.megulit-script-hint{display:none;margin:0 0 8px;padding:8px 10px;border-radius:8px;background:rgba(92,184,120,.1);color:#bfe8c8;font-size:12px;line-height:1.5}body.megulit-script-source .megulit-script-hint{display:block}';
@@ -1215,9 +1335,9 @@
     group.append(english);
     const f = name => form.elements.namedItem(name);
     f('galStyle').closest('label').hidden=true;
-    const uiCopy={zh:['自定义翻译提示词','追加到默认提示词，当前作品独立保存，仅用于大模型。可填写术语、人名译法和语气','选项字体','跟随原版','已选颜色','未选颜色','恢复原版配色'],en:['Custom translation instructions','Appended to the default prompt for this game and used by language models. Add terms, names, or tone preferences.',
-     'Choice font','Follow game','Selected colour','Unselected colour','Restore game colours'],ja:['翻訳用の追加指示','既定の指示に追加され、作品ごとに保存されます。言語モデル用の用語や文体を指定できます','選択肢のフォント',
-     '原版に合わせる','選択済みの色','未選択の色','原版の配色に戻す']}[document.documentElement.lang.slice(0,2)]||[];
+    const uiCopy={zh:['自定义翻译提示词','追加到默认提示词，当前作品独立保存，仅用于大模型。可填写术语、人名译法和语气','选项字体','跟随原版','已选颜色','未选颜色','恢复原版配色','点选项的字，直接选它'],en:['Custom translation instructions','Appended to the default prompt for this game and used by language models. Add terms, names, or tone preferences.',
+     'Choice font','Follow game','Selected colour','Unselected colour','Restore game colours','Clicking a choice’s text picks it'],ja:['翻訳用の追加指示','既定の指示に追加され、作品ごとに保存されます。言語モデル用の用語や文体を指定できます','選択肢のフォント',
+     '原版に合わせる','選択済みの色','未選択の色','原版の配色に戻す','選択肢の文字を押したら、それを選ぶ']}[document.documentElement.lang.slice(0,2)]||[];
     const promptCopy={zh:{title:'自定义翻译提示词（本作品）',hint:'这一栏是给大模型的额外说明，只对当前作品生效，会追加到默认提示词后面，换一部作品要分别写。适合写：人名和称呼怎么译、专有名词对照、角色说话的语气',more:'怎么写、怎么放进来',steps:['没想好怎么写：在任意大模型的对话里（ChatGPT、DeepSeek、豆包都行）说「请按下面的模板，为《游戏名》写一份翻译提示词」，再把游戏名、角色表和语气告诉它（下面的示例可以选中后 Ctrl+C 复制）。用 API 或本地大模型翻译时，这一栏是空的，MeguLit 会按游戏档案自动写一份：已自动生成，可在此修改；你自己写过的不会被覆盖，档案有新内容时会在下面提示追加','在别处写好以后：选中全文按 Ctrl+C 复制，回到游戏按 Alt+T 打开这一页，点一下下面的输入框，按 Ctrl+V 粘贴','没有字数上限，但越长，每句翻译用的 token 越多，也越费钱'],sample:'示例模板',fill:'用示例填入',unit:'字',tok:'约 {n} token',template:'游戏：《游戏名（中文名）》\n角色：\n- 主角 ○○：男，18 岁，说话随意\n- 女主 △△：温柔，用敬语\n称呼：○○ 叫 △△ 为「△△さん」，译作「△△同学」\n语气：口语化，保留俏皮感，不加注释\n术语：魔導書 → 魔导书；学園祭 → 学园祭'},
      en:{title:'Custom translation instructions (this game)',hint:'Extra notes for the language model. They apply to this game only and are appended to the default prompt. Good things to put here: how names and forms of address are translated, a glossary, each character\'s tone',more:'How to write it and get it in',steps:['Not sure what to write: ask any chat model (ChatGPT, DeepSeek, Claude...) to "write a translation prompt for <game title> using the template below", and tell it the title, the cast and the tone (you can select the sample below and press Ctrl+C). With an API or local model, MeguLit writes one from the game profile when this box is empty: generated automatically, edit it here; what you wrote is never replaced, and new profile lines are offered below for you to append','Once it is written elsewhere: select it all and press Ctrl+C, go back to the game and press Alt+T to open this page, click the box below, then press Ctrl+V to paste','There is no length limit, but a longer prompt uses more tokens on every line and costs more'],sample:'Sample template',fill:'Fill with sample',unit:'chars',tok:'about {n} tokens',template:'Game: <title>\nCharacters:\n- Protagonist X: male, 18, casual\n- Heroine Y: gentle, polite\nForms of address: X calls Y "Y-san", translate as "Y"\nTone: colloquial, keep the playfulness, no notes\nGlossary: 魔導書 = grimoire; 学園祭 = school festival'},
      ja:{title:'翻訳用の追加指示（この作品）',hint:'言語モデルへの補足です。この作品だけに有効で、既定の指示の後ろに追加されます。人名や呼び方の訳し方、用語対照、キャラの口調などを書けます',more:'書き方と入れ方',steps:['書き方が分からないとき：好きな対話型モデル（ChatGPT、DeepSeek など）に、下のテンプレートに沿って「作品名」用の翻訳指示を書いてもらい、作品名・登場人物・口調を伝えます（下のテンプレート例は選択して Ctrl+C でコピーできます）。API やローカルモデルで翻訳するとき、この欄が空ならゲームプロファイルから MeguLit が自動で書きます：自動生成済み、ここで編集できます。自分で書いた内容は上書きせず、プロファイルに新しい内容があれば下で追加を提案します','別の場所で書いたあと：全文を選んで Ctrl+C でコピーし、ゲームに戻って Alt+T でこのページを開き、下の入力欄をクリックして Ctrl+V で貼り付けます','文字数の上限はありませんが、長いほど1文ごとのトークンが増え、費用がかかります'],sample:'テンプレート例',fill:'例を入れる',unit:'文字',tok:'約 {n} トークン',template:'ゲーム：作品名\n登場人物：\n- 主人公 ○○：男性、18歳、くだけた口調\n- ヒロイン △△：優しい、敬語\n呼び方：○○ は △△ を「△△さん」と呼ぶ\n口調：口語的、遊び心を残す、注釈なし\n用語：魔導書 = 魔导书；学園祭 = 学园祭'}}[document.documentElement.lang.slice(0,2)];
@@ -1255,6 +1375,8 @@
     bridge.renderPromptOffer();
     form.querySelector("[name=apiKey]").closest("label").after(prompt);prompt.after(card);if(prompt.__help)card.after(prompt.__help);
     const choice=document.createElement('div');choice.dataset.megulitChoiceFields='';choice.dataset.noI18n='';
+    /* the first thing of 选项与菜单: what a click on an option's text does (interaction.js) */
+    {const row=document.createElement('label'),toggle=document.createElement('input');toggle.type='checkbox';toggle.name='galChoiceTextToGame';row.append(toggle,uiCopy[7]||'点选项的字，直接选它');choice.append(row);}
     const fontLabel=document.createElement('label'),font=document.createElement('select');font.name='galChoiceFont';fontLabel.textContent=uiCopy[2]||'Choice font';
     for(const [value,label] of [['game',uiCopy[3]||'Follow game'],['originalGothic','MS Gothic'],['originalMincho','MS Mincho'],['yuGothic','Yu Gothic'],['yuMincho',
      'Yu Mincho'],['meiryo','Meiryo']])font.add(new Option(label,value));fontLabel.append(font);choice.append(fontLabel);
@@ -1267,7 +1389,7 @@
     const resetChoice=document.createElement('button');resetChoice.type='button';resetChoice.textContent=uiCopy[6]||'Restore game colours';
     resetChoice.onclick=()=>{for(const input of choice.querySelectorAll('input[type=hidden]')){input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
      }};choice.append(resetChoice);group.append(choice);
-    const additional = { translationPrompt:'galTranslationPrompt',choiceFont:'galChoiceFont',choiceSelectedColor:'galChoiceSelectedColor',choiceUnselectedColor:'galChoiceUnselectedColor',
+    const additional = { translationPrompt:'galTranslationPrompt',choiceTextToGame:'galChoiceTextToGame',choiceFont:'galChoiceFont',choiceSelectedColor:'galChoiceSelectedColor',choiceUnselectedColor:'galChoiceUnselectedColor',
      textGradient:'galTextGradient',readTextGradient:'galReadTextGradient',textGradientTop:'galTextGradientTop',textGradientBottom:'galTextGradientBottom',readTextGradientTop:'galReadTextGradientTop',
      readTextGradientBottom:'galReadTextGradientBottom',textGradientStart:'galTextGradientStart',readTextGradientStart:'galReadTextGradientStart',typewriter:'galTypewriter',
      coverFrame:'galCoverFrame',coverFrameLook:'galCoverFrameLook',coverFrameBlur:'galCoverFrameBlur',coverFrameDim:'galCoverFrameDim',coverFrameTint:'galCoverFrameTint',coverFrameAlpha:'galCoverFrameAlpha',coverFrameFrost:'galCoverFrameFrost',coverFrameCorner:'galCoverFrameCorner',coverFrameEdge:'galCoverFrameEdge',coverFrameX:'galCoverFrameX',coverFrameY:'galCoverFrameY',coverFrameW:'galCoverFrameW',coverFrameH:'galCoverFrameH',coverFramePlace:'galCoverFramePlace',

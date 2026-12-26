@@ -4,6 +4,9 @@
 // Same checks as validation/engine-softpal-message.test.cjs.
 #include "../PalMessageSig.h"
 #include "palmessage-snippet.h"
+namespace Later { // the later generation: the text in edx, the lookup ends in a jump, an operand that ends in 0xcc before a 16-byte boundary
+#include "palmessage-later-snippet.h"
+}
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -36,6 +39,21 @@ int main() {
  { auto bad = image; Put(bad, PalMessageTable + 2 * 4, PalMessageBase + PalMessageHandler + 3); PalMessageSig::Map m; Check(!Build(bad, &m), "an entry that is no function start: off"); }
  { PalMessageSig::Map m; Check(!Build(image, &m, PalMessageText + 0x10), "another function as the text routine: off"); }
  { auto bad = image; for (unsigned p = PalMessageLo; p + 8 < PalMessageHi; p++) if (bad[p] == 0x8b && bad[p + 1] == 0x04 && bad[p + 3] == 0xff && bad[p + 4] == 0xd0) bad[p + 4] = 0xd1; PalMessageSig::Map m; Check(!Build(bad, &m), "no category lookup: off"); }
+ {
+  std::vector<unsigned char> later(Later::PalMessageSize, 0);
+  for (const auto &b : Later::PalMessageBlocks) for (size_t i = 0; b.hex[i]; i += 2) { unsigned n; sscanf(b.hex + i, "%2x", &n); later[b.rva + i / 2] = (unsigned char)n; }
+  auto build = [&](PalMessageSig::Map *m) { return PalMessageSig::Build(later.data(), later.size(), Later::PalMessageBase, Later::PalMessageLo, Later::PalMessageHi, Later::PalMessageText, m); };
+  PalMessageSig::Map m; Check(build(&m) && m.nameFn == Later::PalMessageNameFn && m.lineFn == Later::PalMessageLineFn && m.name == Later::PalMessageName && m.line == Later::PalMessageLine, "the later generation: its name and line calls are found");
+  for (unsigned p = Later::PalMessageLo; p + 8 < Later::PalMessageHi; p++) if (later[p] == 0x5d && later[p + 1] == 0xff && later[p + 2] == 0xe0) later[p + 2] = 0xe1;
+  Check(!build(&m), "the later generation without its category lookup: off");
+ }
+ { // GetMinWindowSize of two later Pal.dll: a quarter of the page and the window's frame around it
+  auto page = [](const char *hex, PalMessageSig::PageSize *at) { std::vector<unsigned char> code; for (size_t i = 0; hex[i]; i += 2) { unsigned n; sscanf(hex + i, "%2x", &n); code.push_back((unsigned char)n); } return PalMessageSig::FindPageSize(code.data(), code.size(), at); };
+#define PAGE(object, cookie, tail) "558bec83ec14a1" cookie "33c58945fc8b0d" object "568b7508578b81180400008b7d0cc1e8028945f4" tail "0400006a00c1e8026a00ffb1000400008945f88d45ec50"
+  PalMessageSig::PageSize at; Check(page(PAGE("f4361310", "74221210", "8b811c"), &at) && at.object == 0x101336f4 && at.width == 0x418 && at.height == 0x41c, "the page is the size the engine keeps, not the window with its frame");
+  Check(page(PAGE("f0d61210", "74c21110", "8b811c"), &at) && at.object == 0x1012d6f0, "and in another build");
+  Check(!page(PAGE("f4361310", "74221210", "8b8120"), &at), "two fields that are no size: not read");
+ }
  bool ok;
  Check(Blanked("\x97\x4a\x8f\x8f", &ok) == "\x81\x40\x81\x40" && ok, "a name becomes as many wide blanks");
  Check(Blanked("A\x97\x4a", &ok) == " \x81\x40" && ok, "a half-width character becomes a half-width blank");

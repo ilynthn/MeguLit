@@ -28,6 +28,9 @@
     if(running){const id=serial;timer=schedule(()=>tick(id),Math.min(50,1000/speed));}else done();
    },
    finish(){if(!running)return;whole=true;if(allow(total)<total){clear();const id=serial;timer=schedule(()=>tick(id),Math.min(50,1000/speed));return;}clear();serial++;running=false;paint(total);done();},
+   /* the text has its place on the screen now: its first character is due at once, not a step and a frame later (2026-12-25: every page turn
+      stood empty for that long, 70 to 90 ms on a slow computer) */
+   placed(){if(!running||shown)return;if(!whole)started=Math.min(started,now()-1000/speed-1);clear();tick(serial);},
    stop(){clear();serial++;running=false;},
    setSpeed(next){speed=rate(next);if(running){base=shown;started=now();clear();const id=serial;timer=schedule(()=>tick(id),Math.min(50,1000/speed));}},
    status:()=>({running,shown,total,speed})
@@ -37,7 +40,7 @@
  const active=new Map();
  function ensureStyle(){
   if(styleInstalled||!root.document)return;const host=root.document.head||root.document.documentElement;if(!host)return;
-  const style=root.document.createElement('style');style.textContent='.megulit-typewriter-pending{opacity:0!important;pointer-events:none!important;transition:none!important}[data-megulit-typing=true] .char-token,[data-megulit-typing=true]>*{transition:opacity 70ms linear}[data-megulit-revealed]:not([data-megulit-typing=true]) .char-token,[data-megulit-revealed]:not([data-megulit-typing=true])>.megulit-translation-char{transition-property:none!important}@media (prefers-reduced-motion:reduce){[data-megulit-typing=true] .char-token,[data-megulit-typing=true]>*{transition:none}}[data-megulit-typing=true]>.megulit-inline-wait{visibility:hidden!important}.megulit-reveal-fade{animation:megulit-reveal-fade var(--megulit-ruby-fade,0ms) ease-out}@keyframes megulit-reveal-fade{from{opacity:0}}@media (prefers-reduced-motion:reduce){.megulit-reveal-fade{animation:none}}';host.appendChild(style);styleInstalled=true;
+  const style=root.document.createElement('style');style.textContent='.megulit-typewriter-pending{opacity:0!important;pointer-events:none!important;transition:none!important}[data-megulit-typing=true] .char-token,[data-megulit-typing=true]>*{transition:opacity var(--megulit-reveal-fade,70ms) linear}[data-megulit-revealed]:not([data-megulit-typing=true]) .char-token,[data-megulit-revealed]:not([data-megulit-typing=true])>.megulit-translation-char{transition-property:none!important}@media (prefers-reduced-motion:reduce){[data-megulit-typing=true] .char-token,[data-megulit-typing=true]>*{transition:none}}[data-megulit-typing=true]>.megulit-inline-wait{visibility:hidden!important}.megulit-reveal-fade{animation:megulit-reveal-fade var(--megulit-ruby-fade,0ms) ease-out}@keyframes megulit-reveal-fade{from{opacity:0}}@media (prefers-reduced-motion:reduce){.megulit-reveal-fade{animation:none}}';host.appendChild(style);styleInstalled=true;
  }
  function stop(element){const state=active.get(element);if(!state)return;state.controller.stop();active.delete(element);}
  function finishAll(native=false){const now=root.performance?.now?.()||0;for(const state of [...active.values()])if(!native||now-state.started>=120)state.controller.finish();}
@@ -53,7 +56,7 @@
   const state={controller:null,started:root.performance?.now?.()||0};
   state.controller=createReveal({gate(shown,want,whole){const paintable=root.__megulitRegion?.paintable;if(!paintable)return want;let i=shown;while(i<want&&paintable(nodes[i]))i++;return whole&&i<want?shown:i;},schedule:root.requestAnimationFrame?fn=>root.requestAnimationFrame(()=>fn()):undefined,cancel:root.cancelAnimationFrame?id=>root.cancelAnimationFrame(id):undefined,
    update(count,total){
-    for(let i=painted;i<count;i++){nodes[i].classList.remove('megulit-typewriter-pending');if(fadeIn){const node=nodes[i];node.classList.add('megulit-reveal-fade');node.addEventListener('animationend',e=>{if(e.target===node&&e.animationName==='megulit-reveal-fade')node.classList.remove('megulit-reveal-fade');});}}
+    for(let i=painted;i<count;i++){if(state.first&&!i&&enabled)nodes[i].style.transition='none';nodes[i].classList.remove('megulit-typewriter-pending');if(fadeIn){const node=nodes[i];node.classList.add('megulit-reveal-fade');node.addEventListener('animationend',e=>{if(e.target===node&&e.animationName==='megulit-reveal-fade')node.classList.remove('megulit-reveal-fade');});}}
     painted=count;element.dataset.megulitTyping=String(count<total);if(count===0||count===total)root.dispatchEvent?.(new root.CustomEvent('megulit-reveal-progress',{detail:{typing:count<total}}));element.dataset.megulitRevealed=String(count);
     root.__megulitHitRegionsRefresh?.();root.__megulitRevealStep?.(element);
    },
@@ -94,5 +97,5 @@
   doc.addEventListener('keyup',event=>{if(event.key==='Control')setSkipping(false);},true);
   root.addEventListener?.('blur',()=>setSkipping(false));
  }
- return {createReveal,reveal,text,stop,finishAll,configure,bindBridge,setSkipping,status:element=>active.get(element)?.controller.status()||null};
+ return {createReveal,reveal,text,stop,finishAll,configure,bindBridge,setSkipping,/* characters a second, 0: a line comes at once */pace:()=>enabled&&!skipping?rate(speed):0,placed(element){const state=active.get(element);if(!state)return;state.first=true;state.controller.placed();state.first=false;},status:element=>active.get(element)?.controller.status()||null};
 });

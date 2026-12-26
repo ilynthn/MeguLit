@@ -17,6 +17,7 @@
 // Opt-in: nothing is hooked until MeguLit's control file %TEMP%\MeguLit\draw\<pid>.txt says roles=1 (draw.roles of this game's
 // diff); a watcher thread checks it every 2 s. Both hooks always continue into the game's own code.
 // This observer does not emit ToMe_CHARS, hide text or acknowledge translation. Chain end is not sprite destruction/clear.
+// The same two hooks feed BgiBody.h when the control file asks for the hidden dialogue's places (srcHide with the line bit, body=1).
 #pragma once
 #include <windows.h>
 #include <cstdio>
@@ -25,6 +26,9 @@
 #include <string>
 #include "MinHook.h"
 #include "BgiDrawSig.h"
+#include "BgiBody.h"
+#include "MeguLitGdiHideFlags.h"
+#include "BodyStream.h"
 namespace BgiDraw {
 static void *LinkOriginal = nullptr, *FreeOriginal = nullptr;
 static uintptr_t Image = 0, ImageEnd = 0, LinkAt = 0, FreeAt = 0;
@@ -98,7 +102,10 @@ static void OnLinkUnsafe(const DWORD *regs, const unsigned char *esp) {
     if (RowText.size() > 2000) FlushRow();
 }
 static void OnLinkSafe(const DWORD *regs,const unsigned char *esp){__try{OnLinkUnsafe(regs,esp);}__except(EXCEPTION_EXECUTE_HANDLER){ResetPending();}}
+static void BodyLink(const DWORD *regs,const unsigned char *esp){__try{uintptr_t node=regs[7-Site.node];BgiBody::OnLink(node,*(const uintptr_t *)(esp+Site.prev),*(const unsigned *)(esp+Site.ch),*(const unsigned *)(regs[2]+Site.color),*(const long *)(node+0x10),*(const long *)(node+0x14));}__except(EXCEPTION_EXECUTE_HANDLER){}}
+static void BodyFree(void *head){__try{BgiBody::OnFree((uintptr_t)head);}__except(EXCEPTION_EXECUTE_HANDLER){}}
 static void __cdecl OnLink(const DWORD *regs,const unsigned char *esp){
+ if(BgiBody::Installed)BodyLink(regs,esp);
  EnterCriticalSection(&Lock);try{if(Observing)OnLinkSafe(regs,esp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
 }
 static const DWORD ObserverMxcsr=0x1f80;
@@ -128,6 +135,7 @@ static __declspec(naked) void LinkGate() {
 typedef void(__cdecl *FreeFn)(void *);
 static void EndSafe(){__try{if(Observing)EndRun();else ResetPending();}__except(EXCEPTION_EXECUTE_HANDLER){ResetPending();}}
 static void __cdecl FreeHook(void *head) {
+ if(BgiBody::Installed)BodyFree(head);
  EnterCriticalSection(&Lock);try{EndSafe();}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
  ((FreeFn)FreeOriginal)(head);
 }
@@ -144,13 +152,19 @@ static bool FindInImage(uintptr_t base) {
     size_t f[2]; int d = BgiDrawSig::FindFrees(p, n, f, 2);
     if (d >= 1 && !frees) freeAt = f[0] + base + sec->VirtualAddress;
     frees += d;
+    if (!BgiBody::Found) BgiBody::FindIn(p, n);
+  }
+  if (!links && !BgiBody::Found) {
+    sec = IMAGE_FIRST_SECTION(nt);
+    for (int i = 0; i < nt->FileHeader.NumberOfSections && !BgiBody::Found; i++, sec++) if (sec->Characteristics & IMAGE_SCN_MEM_EXECUTE) BgiBody::FindOther((const unsigned char *)(base + sec->VirtualAddress), sec->Misc.VirtualSize);
+    if (BgiBody::Found) { FreeAt = BgiBody::Text + BgiBody::Build.free; Msg::Log("ToMe_DRAWRUN engine=bgi another build: link %p next=%x", (void *)(BgiBody::Text + BgiBody::Build.link), BgiBody::Build.next); return true; }
   }
   if (links != 1) { Msg::Log("ToMe_DRAWRUN engine=bgi off: %d glyph link matches (want 1)", links); return false; }
   Site = link; LinkAt = link.call; FreeAt = frees == 1 ? freeAt : 0;
   return true;
 }
 static bool Install() {
-  if (Installed) return true;
+  if (Installed || BgiBody::Own) return true; // another generation of the engine has its own hooks (BgiBody.h)
   if (MH_CreateHook((void *)LinkAt, (void *)LinkGate, &LinkOriginal) != MH_OK || MH_EnableHook((void *)LinkAt) != MH_OK) { Msg::Log("ToMe_DRAWRUN engine=bgi off: hook failed at %p", (void *)LinkAt); return false; }
   // without the free hook a text ends when the next one starts (one text late); the record says so
   bool freeOk = FreeAt && MH_CreateHook((void *)FreeAt, (void *)FreeHook, &FreeOriginal) == MH_OK && MH_EnableHook((void *)FreeAt) == MH_OK;
@@ -201,12 +215,21 @@ static bool ReadControl(){
  else{if(!Permitted||RoleCount!=count||std::memcmp(Roles,maps,sizeof Roles)){Epoch++;ResetPending();}std::memcpy(Roles,maps,sizeof Roles);RoleCount=count;Permitted=true;}
  LeaveCriticalSection(&Lock);return allowed;
 }
+static volatile LONG Spoken=0;
 static void RefreshControl(){
- if(ReadControl()&&Install()){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}
+ const bool found=BgiBody::Found&&FreeAt;EngineBody::Ready("bgi",found);
+ const bool body=found&&EngineBody::Control();
+ const LONG was=BgiBody::Hide;
+ InterlockedExchange(&BgiBody::Hide,body&&Install()&&BgiBody::Install()?1:0);if(BgiBody::Own&&!was&&BgiBody::Hide)BodyStream::Undrawn("bgi");if(BgiBody::Hide)BgiBody::Ask();BgiBody::Return();BgiBody::LookAtBox();
+ if(BgiBody::Installed&&BgiBody::Own&&!InterlockedExchange(&Spoken,1)){BgiBody::Voice=BodyStream::Speak;BodyStream::Open();}
+ if(BgiBody::Own&&BgiBody::Hide)MeguLitGdiHide::EngineHides=true; // for good: the backlog is made of the same glyphs, one left blank in the moment the hide goes off or on would be missing from then on
+ if(BgiBody::Own)EngineBody::KeepText=BgiBody::Hide?"BGI":nullptr; // the later builds' stream can write back: blanks there would be laid out in the text's place
+ if(!BgiBody::Own&&ReadControl()&&Install()){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}
 }
-static DWORD WINAPI Watch(void *stop){for(;;){RefreshControl();if(stop){if(WaitForSingleObject((HANDLE)stop,2000)==WAIT_OBJECT_0)return 0;}else Sleep(2000);}}
+static DWORD WINAPI Watch(void *stop){for(;;){RefreshControl();const DWORD wait=BgiBody::Installed?100:2000;if(ControlWait::Pause(wait,(HANDLE)stop))return 0;}}
 // called from BGI::attach_function; never fails the engine
 static void Arm(uintptr_t imageBase) {
+  EngineBody::Renew(); InterlockedExchange(&Spoken, 0); InterlockedExchange(&BgiBody::Repeat, 1); InterlockedExchange(&BgiBody::BoxSaid, 0); // the page that is left out is told to a new bridge
   if (InterlockedExchange(&Armed, 1)) return;
   InitializeCriticalSection(&Lock);
   __try { if (!FindInImage(imageBase)) return; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }

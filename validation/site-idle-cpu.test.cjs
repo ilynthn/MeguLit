@@ -197,8 +197,10 @@ test('welcome poster and background music let the renderer rest without stopping
     const r = document.querySelector('.nt-close').getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   });
+  // Under the open notice the page rests too. Its close event comes a task after the click and wakes the page: the rest measured is the one after that.
+  await page.evaluate(() => document.querySelector('.notice').addEventListener('close', () => { window.__noticeClosed = true; }));
   for (const type of ['mousePressed', 'mouseReleased']) await page.c.send('Input.dispatchMouseEvent', { type, ...button, button: 'left', clickCount: 1 });
-  await page.waitForFunction(() => !document.querySelector('.np').hidden && document.documentElement.classList.contains('decor-rest'));
+  await page.waitForFunction(() => window.__noticeClosed && !document.querySelector('.np').hidden && document.documentElement.classList.contains('decor-rest'));
   const time = () => page.evaluate(() => document.querySelector('.np-now').textContent);
   const start = await time(), song = await quiet(page, 3000);
   assert.notEqual(await time(), start, 'the song continues');

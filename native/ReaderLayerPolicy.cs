@@ -18,6 +18,16 @@
 // No window calls in here: --layer-policy-self-test replays recorded and random sequences. C# 5 (.NET Framework csc).
 using System;
 
+/// <summary>2026-12-26 (cloud runs: 30 to 80 ms of empty box each time a line brought the reader's window back): the bridge takes its orders
+/// once a round, and a round ends with a sleep of 16 ms that Windows makes 31 as often as not. "A line is on show again" ends
+/// the sleep; everything else waits for the next round as before.</summary>
+internal static class LinePrompt {
+    static readonly System.Threading.AutoResetEvent Told=new System.Threading.AutoResetEvent(false);
+    static bool Shown=true;
+    public static void Heard(string type,bool visible){if(type!="dialogVisibility")return;if(visible&&!Shown)Told.Set();Shown=visible;}
+    public static void Rest(int ms){Told.WaitOne(ms);}
+}
+
 internal static class ReaderLayerPolicy {
     public const int Game=0,OwnLayer=1,OwnHome=2,Foreign=3,None=4,Capture=5;
     public static int SettleMs=700,HoldMs=1000;
@@ -48,8 +58,10 @@ internal static class ReaderLayerPolicy {
     /// the game's. It counted as the game in front, the layer stayed topmost, and the line lay over the slots. A window with a caption
     /// the game owns and put over its own is one to be used: the layer leaves the topmost band and lies between the two, as under
     /// another program. The game's own window, one of another owner (a launcher), one beside the game and a captionless one (the
-    /// list of an input method, a menu) are not that.</summary>
-    public static bool GameDialog(bool gameWindow,bool gameProcess,bool gameOwner,bool caption,bool overGame){return !gameWindow&&gameProcess&&gameOwner&&caption&&overGame;}
+    /// list of an input method, a menu) are not that.
+    /// 2026-12-25 live (KiriKiri): the game's own yes/no question is a captionless window, and MeguLit's page lay over its buttons. While
+    /// such a window is up the game's own takes no input (modal: Windows has it disabled), which no list or menu does to it. Owned or not: not every engine makes the game its owner.</summary>
+    public static bool GameDialog(bool gameWindow,bool gameProcess,bool gameOwner,bool caption,bool modal,bool overGame){return !gameWindow&&gameProcess&&(gameOwner&&caption||modal)&&overGame;}
 
     /// <summary>front: Classify() of this tick. homeCounts: another MeguLit window in front keeps the layer shown (the
     /// main window hosts it). Float: the layer may be topmost above the game. Context: the layer may be shown at all
@@ -174,7 +186,8 @@ internal static class ReaderLayerPolicy {
             if(!CaptureSurface(true,false,true,false)||CaptureSurface(false,false,true,false)||CaptureSurface(true,true,true,false)||CaptureSurface(true,false,false,false)||CaptureSurface(true,false,true,true))return "capture surface rule";
             if(Classify(true,false,false,false,false,true)!=Capture||Classify(true,false,false,false,false,false)!=Foreign||Classify(true,true,false,false,false,true)!=Game)return "classify capture";
             /* 4c. a dialog of the game's own over it: under the dialog, still shown above the game */
-            if(!GameDialog(false,true,true,true,true)||GameDialog(true,true,true,true,true)||GameDialog(false,false,true,true,true)||GameDialog(false,true,false,true,true)||GameDialog(false,true,true,false,true)||GameDialog(false,true,true,true,false))return "game dialog rule";
+            if(!GameDialog(false,true,true,true,false,true)||GameDialog(true,true,true,true,false,true)||GameDialog(false,false,true,true,false,true)||GameDialog(false,true,false,true,false,true)||GameDialog(false,true,true,false,false,true)||GameDialog(false,true,true,true,false,false)
+                ||!GameDialog(false,true,true,false,true,true)||GameDialog(true,true,true,false,true,true)||GameDialog(false,true,true,false,true,false))return "game dialog rule";
             /* 5. Dragging MeguLit's main window in front of the game always takes precedence over the reading layer. */
             Reset();
             if(Decide(OwnHome,false,false,false,false,0).Context)return "MeguLit window in front without hosting: layer shown";

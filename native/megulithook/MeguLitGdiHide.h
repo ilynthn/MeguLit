@@ -12,9 +12,18 @@
 // characters, blanks and line breaks around it, then a quote or nothing; anything else leaves the line whole), the draws of that name in
 // order are the plate's and stay drawn, and the rest of the line is what the draws are matched against (so a plate character the line
 // itself also has, 隼人 named in the line or 人 in 人が多い, is still the plate's). Without a declaration: unchanged.
+// A game whose text places are still read off its own picture (core/layout-learn.cjs, handed over in Local\MeguLitGdiWatch-<pid>): while
+// the game is to draw its line itself nothing is left out here, and afterwards a single character is left out only once the game was seen
+// to draw it anew for every line. One that draws each character once and keeps the picture would keep the hole: every later line, also one
+// the game shows itself, would miss that character until the game is started again (DDSystem). A whole string is no kept character, and
+// its characters were drawn anew: a name plate, 「…？」 drawn as one string or the rest of a line drawn at once after a click are no sign
+// of a kept picture. Only a line the game was seen to draw counts, and the verdict "keeps" takes a few kept characters, not one.
 // The first hidden string of each line is reported as "MeguLit_GDIHIDE" so the host can mark the stream hide-only.
 #pragma once
 #include "MeguLitGdiHideFlags.h"
+#include <map>
+#include <set>
+#include <intrin.h>
 void attachFunction(uintptr_t _hook_font_flag);
 namespace MeguLitGdiHide
 {
@@ -57,6 +66,113 @@ namespace MeguLitGdiHide
     return false;
   }
 
+  inline bool Blank(wchar_t c) { return c <= 0x20 || c == 0x3000 || c == 0x200b; }
+
+  // Local\MeguLitGdiWatch-<pid> {magic 'MGGW', version 1, mode} (native/HookBridge.cs SyncGdiWatch). Free: a game with known places,
+  // everything as before. Watch: the game draws its line itself. Careful: single characters only when they are drawn anew every time.
+  enum : DWORD { Free = 0, Watch = 1, Careful = 2 };
+#pragma pack(push, 4)
+  struct WatchMode
+  {
+    DWORD magic, version, mode;
+  };
+#pragma pack(pop)
+  inline volatile const WatchMode *ModeView = nullptr;
+  inline DWORD ModeTried = 0;
+  inline DWORD Mode()
+  {
+    if (!ModeView)
+    {
+      DWORD now = GetTickCount();
+      if (ModeTried && now - ModeTried < 1000)
+        return Free;
+      ModeTried = now ? now : 1;
+      wchar_t name[64];
+      swprintf_s(name, L"Local\\MeguLitGdiWatch-%lu", GetCurrentProcessId());
+      HANDLE m = OpenFileMappingW(FILE_MAP_READ, FALSE, name);
+      if (!m)
+        return Free;
+      void *v = MapViewOfFile(m, FILE_MAP_READ, 0, 0, sizeof(WatchMode));
+      if (v && InterlockedCompareExchangePointer((PVOID *)&ModeView, v, NULL) != NULL)
+        UnmapViewOfFile(v);
+      CloseHandle(m);
+      if (!ModeView)
+        return Free;
+    }
+    return ModeView->magic == 0x5747474D && ModeView->version == 1 ? ModeView->mode : Free;
+  }
+  // which characters the game drew one by one, and whether those an earlier line had were drawn again for a later one (Lock held)
+  inline std::map<wchar_t, DWORD> DrawnAt;
+  inline std::set<wchar_t> Known;
+  inline DWORD LineAt = 0;
+  inline long Repeats = 0, Kept = 0;
+  inline bool Keeps = false;
+  constexpr long EnoughRepeats = 8, EnoughKept = 3; // one or two odd characters (one the hook reads but the game shows otherwise) are no kept picture
+  constexpr DWORD BeforeFeed = 500; // the text hook may speak a little after the game drew the line
+  inline bool DrawnNow(std::map<wchar_t, DWORD>::const_iterator at) { return at != DrawnAt.end() && (LONG)(at->second + BeforeFeed - LineAt) >= 0; }
+  inline bool LineOver()
+  {
+    // a line the game drew none of (shown another way, skipped, or not on screen) says nothing about kept pictures
+    bool drawn = false;
+    for (wchar_t c : Current)
+      if (!Blank(c) && DrawnNow(DrawnAt.find(c)))
+      {
+        drawn = true;
+        break;
+      }
+    std::set<wchar_t> seen;
+    for (wchar_t c : Current)
+    {
+      if (!drawn || Blank(c) || !seen.insert(c).second)
+        continue;
+      auto at = DrawnAt.find(c);
+      if (Known.count(c))
+      {
+        Repeats++;
+        if (!DrawnNow(at))
+          Kept++;
+      }
+      else if (at != DrawnAt.end())
+        Known.insert(c);
+    }
+    if (Keeps || Kept < EnoughKept || Kept * 10 <= (Repeats > EnoughRepeats ? Repeats : EnoughRepeats))
+      return false;
+    return Keeps = true;
+  }
+  // the same count for the line that stands, before the next one comes: false while it may still be drawn
+  inline bool CameAgain(DWORD now)
+  {
+    if (now - LastFeed <= BeforeFeed + 100)
+      return false;
+    bool drawn = false;
+    long repeats = 0, kept = 0;
+    std::set<wchar_t> seen;
+    for (const auto &d : DrawnAt)
+      if (now - d.second <= BeforeFeed)
+        return false;
+    for (wchar_t c : Current)
+    {
+      if (Blank(c) || !seen.insert(c).second)
+        continue;
+      const bool anew = DrawnNow(DrawnAt.find(c));
+      drawn = drawn || anew;
+      if (Known.count(c))
+      {
+        repeats++;
+        kept += !anew;
+      }
+    }
+    return drawn && Kept + kept >= 2 && (Kept + kept) * 2 >= Repeats + repeats;
+  }
+  inline bool DrawsAnew() { return !Keeps && Repeats >= EnoughRepeats && Kept * 10 <= Repeats; }
+
+  // KeptGlyphs.h (32-bit): a game that keeps its characters' pictures has its line taken off where it pastes them. It is told of each
+  // character rasterised (with the stack above the call), of the stream's text, and when characters came up again without a TextOut
+  inline void (*volatile Rasterised)(wchar_t c, const DWORD *stack) = nullptr;
+  inline void (*volatile Repeated)() = nullptr;
+  inline void (*volatile LineOf)(const ThreadParam &tp, const std::wstring &text) = nullptr;
+  inline bool (*volatile Followed)(const ThreadParam &tp) = nullptr;
+
   inline std::wstring Decode(const HookParam &hp, const TextBuffer &buff)
   {
     if (hp.type & CODEC_UTF16)
@@ -86,6 +202,13 @@ namespace MeguLitGdiHide
     return out;
   }
 
+  // Called by TextHook::Send for a hook that is not EMBED_ABLE and not switched on just now.
+  __declspec(noinline) inline void Overheard(const ThreadParam &tp, const HookParam &hp, const TextBuffer &buff)
+  {
+    if (Followed && Followed(tp))
+      LineOf(tp, Decode(hp, buff));
+  }
+
   // Called by TextHook::Send for a hook that is not EMBED_ABLE, only when the host switched its thread on.
   inline void Feed(const ThreadParam &tp, const HookParam &hp, const TextBuffer &buff)
   {
@@ -102,9 +225,14 @@ namespace MeguLitGdiHide
     if (text.empty())
       return;
     DWORD now = GetTickCount();
+    bool keeps = false;
+    const bool counts = Mode() != Free;
     AcquireSRWLockExclusive(&Lock);
     if (!(Tp == tp) || now - LastFeed > NewLineGap)
     {
+      if (counts)
+        keeps = LineOver();
+      LineAt = now;
       Previous = Current;
       Current.clear();
       Line++;
@@ -114,15 +242,20 @@ namespace MeguLitGdiHide
     Current += text;
     if (Current.size() > MaxLine)
       Current.erase(0, Current.size() - MaxLine);
+    const bool again = counts && Kept >= 2 && Kept * 2 >= Repeats;
     ReleaseSRWLockExclusive(&Lock);
+    if (again && Repeated)
+      Repeated();
+    if (LineOf)
+      LineOf(tp, text);
+    if (keeps)
+      Msg::Log("MeguLit_GDIHIDE keeps glyphs kept=%ld of=%ld", Kept, Repeats);
     if (!Attached.exchange(true))
     {
       attachFunction(F_TextOutA | F_TextOutW | F_ExtTextOutA | F_ExtTextOutW | F_DrawTextA | F_DrawTextW | F_DrawTextExA | F_DrawTextExW);
       Msg::Log("MeguLit_GDIHIDE armed version=2"); // version marker: tools/native-stale.cjs checks both hook DLLs carry it
     }
   }
-
-  inline bool Blank(wchar_t c) { return c <= 0x20 || c == 0x3000 || c == 0x200b; }
 
   // The engine's declared name brackets (profile hide.nameBrackets via HookBridge): {magic 'MGNB', version 1, open, close}. Looked up
   // at most once a second until the host made it; open == 0 = no declaration.
@@ -305,7 +438,7 @@ namespace MeguLitGdiHide
   // True when the string drawn now belongs to the selected dialogue line and must not be drawn.
   inline bool Skip(HDC hdc, const wchar_t *s, int n, const char *fn)
   {
-    if (!Attached || !s || n <= 0)
+    if (!Attached || !s || n <= 0 || (EngineHides && !Rasterised))
       return false;
     int b = 0, e = n;
     while (b < e && Blank(s[b]))
@@ -316,6 +449,22 @@ namespace MeguLitGdiHide
       return false;
     std::wstring drawn(s + b, e - b);
     DWORD now = GetTickCount();
+    const DWORD mode = Mode();
+    if (drawn.size() == 1 && mode != Free && Rasterised)
+      Rasterised(drawn[0], (const DWORD *)_AddressOfReturnAddress());
+    if (EngineHides)
+      return false;
+    bool leave = mode == Watch;
+    if (mode != Free)
+    {
+      AcquireSRWLockExclusive(&Lock);
+      for (wchar_t c : drawn) // a whole string draws its characters anew as well
+        if (!Blank(c))
+          DrawnAt[c] = now;
+      if (drawn.size() == 1)
+        leave = leave || !DrawsAnew();
+      ReleaseSRWLockExclusive(&Lock);
+    }
     ThreadParam tp;
     bool hit = false, ruby = false;
     long line, height = 0;
@@ -389,7 +538,7 @@ namespace MeguLitGdiHide
       Seen++;
       Msg::Log("MeguLit_GDIHIDE seen fn=%s n=%d first=%04x hit=%d ruby=%d on=%d", fn, (int)drawn.size(), (unsigned)drawn[0], (int)hit, (int)ruby, (int)check_embed_able(tp));
     }
-    if (!armed || !(hit || ruby) || !check_embed_able(tp))
+    if (leave || !armed || !(hit || ruby) || !check_embed_able(tp))
       return false;
     TEXTMETRICW tm;
     if (!height && hdc && GetTextMetricsW(hdc, &tm))
@@ -429,7 +578,7 @@ namespace MeguLitGdiHide
   inline wchar_t BlankChar(wchar_t c)
   {
     wchar_t b = BlankFor(c);
-    if (b == c)
+    if (b == c || Mode() == Watch)
       return c;
     bool report = false;
     AcquireSRWLockExclusive(&Lock);

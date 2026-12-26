@@ -61,7 +61,7 @@ Unity 游戏的对话框文字都经过文字组件的 setter，MeguLit 在 sett
 | Utage | `AdvUguiMessageWindow.OnTextChanged` → `text` / `textPro`；剧本语义来自 `services/original-engines/utage.cjs` | 同一方法里设 `nameText` / `nameTextPro` | `AdvUguiSelection.Init(2)` → `text` / `textMeshPro` | Utage 3：`AdvUguiBacklog.Init(1)` → `text`、`characterName`；Utage 4：`InitTextIfMulti` / `InitTextIfSingle` / `InitCharacterName` → 另有 `textMeshProLogText`、`textMeshProCharacterName`；全屏回想 `AdvUguiBacklogManager.fullScreenLogText` |
 | Naninovel | `RevealableText.SetTextValue(1)`（打印机专用钩子），内层再走 `TMP_Text.set_text` | `RevealableTextPrinterPanel.SetAuthorNameText` → `AuthorNameTMProPanel.set_Text` | `ChoiceHandlerPanel.AddChoiceButton(ChoiceState)` → `ChoiceHandlerButton.Initialize`；`native/megulithook/NaninovelChoices.h` 读选项和按钮的屏幕框 | `BacklogPanel.AddMessage` / `AppendMessage` → `BacklogMessageUI.SetText`、`SetAuthor` |
 | Fungus | `Writer.Write` 及协程 → `SayDialog.storyText` | `SayDialog.SetCharacterName` | `MenuDialog.AddOption` | `NarrativeLogMenu.UpdateNarrativeLogText` |
-| KEMCO（レイジングループ） | `Message.Mes(string,bool)`，逐字 `TextMesh` 精灵 | `MainScene.nameMessage` | `MainScene.dialogList` 的 `Button.Text` | 未读 |
+| KEMCO（レイジングループ） | `Message.Mes(string,bool)`，逐字 `TextMesh` 精灵；进度看 `waitArray` / `CurrentFrame` | `MainScene.nameMessage` | `MainScene.dialogList` 里启用的 `Button.Text` | 未读 |
 | 07th（ひぐらしのなく頃に奉） | `Assets.Scripts.Core.TextWindow.TextController.SetText(4)`，日文槽在前 | 同一调用的说话人参数 | 未读 | 未读 |
 
 选项和回想的隐藏点（写回点）：
@@ -80,6 +80,21 @@ Utage 的 Mono 插件可通过 `draw.unityBacklog` 接管回想行。它读取�
 
 制服カノジョ3（制服女友3）的 Seed 启用 `source.scriptNameLines`。即使游戏库保留旧引擎标记，已绑定的剧本也可将同一文本流末尾的人物名与正文分开。
 
+## 没有种子的游戏
+
+没有种子的 Unity 游戏（含 Utage、Naninovel）走 `core/profiles/engines/unity.cjs` 的 `uncalibrated` 层，`draw.unityLines` 打开。有种子或已校准的游戏不进这一层，行为不变。
+
+钩子（`native/megulithook/UnityLines.h`）每帧看一次正文所在的文字组件，不改写游戏的字符串：
+
+1. 找组件。先认框架登记的正文组件（`UnityRoles.h`），没有框架时取 MeguLit 已选文本流最近写过日文句子的组件。问句形式的系统提示（「セーブしますか？」）、含有刚读过的句子的回想文字、同一模板的多个组件（列表行、并排选项）都不算正文，留给游戏画。
+2. 读字框。TextMeshPro 读 `textInfo.characterInfo`，uGUI 读 `TextGenerator` 的顶点，Utage 读自己的行数据和注音。经画布或相机换算成屏幕像素。读不出、不在屏幕上或超过 1500 字时不藏，游戏照常显示。
+3. 藏。CanvasRenderer 透明度和 TMP 透明度设为 0，每帧核对。同位置同文字的影子组件一起藏。关闭隐藏或钩子退出时还原游戏最后设的值。
+4. 报。`ToMe_UNITYLINE cells / gone`，格式见 `core/unity-lines.cjs` 文件头。逐字显示等停下来再报，停下以前由游戏画。整句一次写出的组件换到只有一两个字的一句（「私…」）时当场就藏，60 毫秒没有再长就报。同一组件里换行接着写的新句子算下一句，NVL 整页因此逐句对应；滚走的句子离开页面，留下的不重读。
+
+桥收到 `ToMe_UNITYLINE on` 后，uGUI、TextMeshPro 和 Naninovel 打印机的写回请求一律原样放行。名字框只在用户打开「名字牌也换成 MeguLit 的字」时才藏。
+
+未覆盖：NGUI、FairyGUI、UI Toolkit、`TextMesh` 仍用原来的写回；没有框架的选项按钮由游戏画；实机未验证。原生自测 `native/megulithook/selftest/run-unitylines.cmd`，回放 `validation/unity-uncalibrated.test.cjs`。
+
 ## 逐版本表
 
 | 游戏 | 可执行文件 SHA-256 | Unity | 运行时 | 框架 | 正文隐藏 | 名字框 | 选项 | 回想 | 状态 |
@@ -88,7 +103,7 @@ Utage 的 Mono 插件可通过 `draw.unityBacklog` 接管回想行。它读取�
 | 制服カノジョ3（制服女友3） | `6ea50577…9faf` | 6000.0.59f2 | Mono x64 | Utage 4，TextMeshPro | 写回透明色，另有 Mono 插件的透明度隐藏 | `draw.unityNameHide`，读码表 `nameTextPro` | 已定位的单行标签原位显示 | Mono 文字组件逐字框 | 待实机 |
 | 魔法少女ノ魔女裁判（魔法少女的魔女审判） | `8bccd541…c5be` | 6000.0.48 | IL2CPP x64 | Naninovel（GIGA Creation 定制，`WitchTrialsTextPrinterPanel`） | 打印机钩子写回（`HideNaninovel`） | `draw.unityNameHide`；这部的名字牌由 `AuthorTextBuilder` 自己画，`authorNamePanel` 是否有值待实机 | 已定位且已隐藏的标签原位显示 | 阅读层按 TMP 行显示正文和作者 | 待实机 |
 | ひぐらしのなく頃に奉 各章（寒蝉鸣泣之时） | 见 `The Seed/unity/higurashi-hou-*` | 5.x | Mono | 07th `TextController`，独立 TextMeshPro（MeshRenderer） | `hide.textTarget:'unityTmp'`，MeshRenderer 关 | 游戏不画独立名字框 | 未读 | 未读 | 正文此前实机通过（HANDOFF-done #1525）；本次未改这条路径 |
-| レイジングループ（Raging Loop） | 原版 Assembly-CSharp `c4d74235…7314` | 2018.3.10 | Mono | KEMCO 自研 | 只读诊断（`draw.kemcoSprites`） | 未处理 | 未处理 | 未读 | 静态，未实机 |
+| レイジングループ（Raging Loop） | 按组件结构识别，不认哈希 | 2018.3.10 | Mono | KEMCO 自研 | 未校准层 `draw.kemcoSprites`：TextMesh 顶点透明度藏正文、影子和注音 | 同法藏，原位画 | 同法藏，原位画，点击交还游戏 | 未读 | 见 docs/re-unity-kemco.md |
 | 海沙风云 Far Away | `c4d35f7a…1c65` | 2019.4.29 | IL2CPP x64 | Fungus | 写回 | 读码表行按 Fungus 源码写成 | 未处理 | 未读 | 本机无样本，未实机 |
 | 月に寄りそう乙女の作法 | `c7375fbb…a16c` | 2020.3.29 | Mono | 自研，uGUI 逐字打字机 | 桥接改为遮盖模式（打字机读回文字，写回会卡死） | 物体名规则 | 未处理 | 未读 | 本机无样本，未实机 |
 
@@ -117,6 +132,7 @@ Mono 插件（`native/unitytext`）原来只认 TextMeshPro 和 uGUI。`draw.uni
 
 | 键 | 默认 | 作用 |
 |---|---|---|
+| `draw.unityLines` | false | 按文字组件读字框并在渲染层隐藏正文，不写回；打开后 `draw.unityUiHide` 不生效 |
 | `draw.unityUiHide` | false | uGUI 对话行改为渲染层隐藏，不写回 |
 | `draw.unityNameHide` | false | 用户主动替换时，随同一窗口的正文隐藏名字框 |
 | `draw.unityChoiceHide` | false | 已定位的 Utage / Naninovel 选项交给阅读层 |

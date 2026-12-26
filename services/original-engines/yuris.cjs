@@ -389,6 +389,23 @@ const updates=dir=>[...ypfsIn(dir,UPDATE),...ypfsIn(path.join(dir,'pac'),UPDATE)
    media archives are listed too (their index is read once and cached), so a large voice archive costs one index read. */
 const ysbinOf=dir=>{const named=[path.join(dir,'pac','ysbin.ypf'),path.join(dir,'ysbin.ypf')].find(f=>fs.existsSync(f));if(named)return named;
  return [...ypfsIn(path.join(dir,'pac'),f=>!UPDATE(f)),...ypfsIn(dir,f=>!UPDATE(f))].find(f=>ypfScenes(f).length)||null;};
+/* The compiled instruction table (ysc.ybn: "YSCM", version, count, 0, then per instruction its name and its arguments, each a name
+   and two type bytes): the number of the instruction `command` and the argument numbers of `names` in it. null when the table is not
+   one, the instruction is not in it or it lacks one of the arguments. */
+function yscmArguments(b,command,names){
+ if(!Buffer.isBuffer(b)||b.length<16||b.toString('latin1',0,4)!=='YSCM'||b.readUInt32LE(12)!==0)return null;
+ const count=b.readUInt32LE(8);if(!count||count>256)return null;
+ let at=16;const name=()=>{const end=b.indexOf(0,at);if(end<at||end-at>80)return null;const s=b.toString('latin1',at,end);at=end+1;return s;};
+ for(let op=0;op<count;op++){
+  const cmd=name();if(cmd===null||at>=b.length)return null;
+  const n=b[at++],args=[];
+  for(let i=0;i<n;i++){const a=name();if(a===null||at+2>b.length)return null;args.push(a);at+=2;}
+  if(cmd!==command)continue;
+  const found=names.map(a=>args.indexOf(a));
+  return found.every(i=>i>=0)?{op,args:found}:null;
+ }
+ return null;
+}
 // Scenes with text only (the system scripts have none), so the first ones read already show the game is readable.
 // Conservative trade-off: a parsed script with textOp < 0 that still carries a single non-empty type-0 arg
 // (e.g. pure-ASCII dialogue or op=79 'H') is treated as 'unreadable' so an update never drops a readable base scene.
@@ -449,7 +466,35 @@ const yuris={
    any=true;return {...scene,patched:true,lines:w.raw.map(b=>codec.decode(b))};});
   return any?list:null;
  },
- _internal:{maiCodec,ypfList,ypfRead,ypfScenes,ystb,words,loaderCodec,codecFor,unpackUpx,amanoPack,moleBox},
+ /* The window title the game gives itself: the last field of ysbin\yscfg.ybn, its length before it (core/own-title.cjs). */
+ caption(dir){
+  const file=ysbinOf(dir),e=file&&ypfList(file)?.find(e=>/(^|[\\/])yscfg\.ybn$/i.test(e.name));if(!e||e.packed>1<<16)return '';
+  const cfg=ypfRead(file,e,1<<16);if(cfg.toString('latin1',0,4)!=='YSCF')return '';
+  for(let at=40;at+2<cfg.length;at++)if(cfg.readUInt16LE(at)===cfg.length-at-2)try{return new TextDecoder('shift_jis',{fatal:true}).decode(cfg.subarray(at+2));}catch{return '';}
+  return '';
+ },
+ /* What the game's own compiled tables say about drawing, for the glyph loop reader (native/megulithook/YurisDraw.h): the number of
+    the CG instruction and the argument numbers of its X / Y (ysbin\ysc.ybn, the YSCM instruction table: the engine fills its
+    argument tables in that order), and the game's canvas (ysbin\yscfg.ybn, YSCF: width and height). null when either is not there
+    or does not read as such a table. */
+ drawTable(dir){
+  const file=ysbinOf(dir),list=file&&ypfList(file);if(!list)return null;
+  const read=name=>{const e=list.find(e=>e.name.toLowerCase().replace(/\//g,'\\').endsWith('\\'+name));if(!e||e.packed>1<<20)return null;try{return ypfRead(file,e,1<<20);}catch{return null;}};
+  const cg=yscmArguments(read('ysc.ybn'),'CG',['X','Y']),cfg=read('yscfg.ybn');
+  if(!cg||!cfg||cfg.length<24||cfg.toString('latin1',0,4)!=='YSCF')return null;
+  const canvas=[cfg.readUInt32LE(16),cfg.readUInt32LE(20)];
+  if(canvas[0]<320||canvas[0]>8192||canvas[1]<240||canvas[1]>8192)return null;
+  /* The backlog page of the script library most games are written with (ERIS): its mode's two labels, when the game's own label table
+     (ysbin\ysl.ybn) has them. The hook then knows when that page is up and leaves its rows alone, the newest one is the current line. */
+  let names=[];try{names=require('../story-discovery.cjs').yurisLabels(read('ysl.ybn')).map(l=>l.label);}catch{}
+  const log=names.includes('ES.LOG.INIT')&&names.includes('ES.LOG.END')?{logOpen:'ES.LOG.INIT',logClose:'ES.LOG.END'}:{};
+  /* The library's other pages over the dialogue (settings, save, load): the mode manager runs <mode>.LOOP every frame and <mode>.END when
+     the page goes (es_ERIS.yst; the settings mode has no .INIT). The hook says them as the backlog's open and close, so the reader's line
+     goes under the page and comes back (2026-12-25, YU-RIS 0.495 sample: the line stayed over the settings page) */
+  const pages=['ES.CONFIG','ES.SAVE','ES.LOAD'].filter(m=>names.includes(m+'.LOOP')&&names.includes(m+'.END'));
+  return {cg:cg.op,cgX:cg.args[0],cgY:cg.args[1],canvas,...log,...(pages.length?{pages}:{})};
+ },
+ _internal:{maiCodec,ypfList,ypfRead,ypfScenes,ystb,words,loaderCodec,codecFor,unpackUpx,amanoPack,moleBox,yscmArguments},
 };
 // E450 the voice clips of a YPF archive (vo.ypf), for game-voice.cjs.
 yuris.audio=file=>{if(!/\.ypf$/i.test(file))return null;const l=ypfList(file);return l?l.filter(e=>/\.(?:ogg|wav)$/i.test(e.name)).map(e=>({name:e.name,read:()=>ypfRead(file,e)})):null;};

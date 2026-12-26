@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {SelfCheck}=require('../core/self-check.cjs'),AP=require('../core/auto-profile.cjs');
+const {SelfCheck,parseTrace}=require('../core/self-check.cjs'),AP=require('../core/auto-profile.cjs');
 const lines=()=>Array.from({length:20},(_,i)=>({kind:'line',seq:i+1,chars:12,at:i*100}));
 function measured(){const out=lines();for(let i=0;i<5;i++)out.push({kind:'hide',seq:i+1,visible:false,at:i*100},{kind:'box',x:0,y:10,w:100,h:20,cw:800,ch:600,at:i*100},{kind:'drawn',text:'neutral-line-'+i,top:10,clientY:0,glyph:20,at:i*100});out.push({kind:'pair',paired:6,orphan:0,at:600});return out;}
 function score(events){const sc=new SelfCheck({thresholds:{window:100000}});for(const e of events)sc.event(e);return sc.score();}
@@ -14,6 +14,12 @@ test('source-only and unmeasured reader output cannot authorize a hide calibrati
 });
 test('each missing sensor independently prevents hiding without replacing null with zero',()=>{
  for(const kind of ['hide','box','pair']){const events=measured().filter(e=>e.kind!==kind),r=AP.calibrate(events);assert.equal(r.mode,'read');const metric={hide:'hideVisible',box:'positionPx',pair:'pairRate'}[kind];assert.ok(r.candidates.filter(c=>c.params.hideMethod==='hide').every(c=>c.metrics[metric]===null&&c.missing.includes(metric)));}
+});
+test('a PC without Japanese OCR: a game whose engine reports its places keeps the hide, one without places does not',()=>{
+ const no=parseTrace('visual {"type":"hookVisual","sequence":1,"stage":"read","valid":false,"error":"系统日语 OCR 不可用，无法自动确认画面"}'),events=[no,...measured().filter(e=>e.kind!=='hide')],r=AP.calibrate(events);
+ assert.equal(r.mode,'hide',r.reason);assert.equal(r.score.metrics.hideVisible,null);
+ assert.equal(AP.calibrationAdmission({source:'calibration',mode:'hide',score:r.score}).eligible,true,'the stored record is used on the next start');
+ assert.equal(AP.calibrate(events.filter(e=>e.kind!=='box')).mode,'read');
 });
 test('partial observations below the original sample thresholds are insufficient',()=>{
  const events=lines();for(let i=0;i<4;i++){if(i<3)events.push({kind:'hide',seq:i,visible:false});events.push({kind:'box',y:10},{kind:'drawn',text:'partial-'+i,top:10,clientY:0,glyph:20});}events.push({kind:'pair',paired:5,orphan:0});

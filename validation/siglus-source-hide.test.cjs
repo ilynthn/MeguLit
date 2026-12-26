@@ -7,9 +7,11 @@
    原生一侧的同一行由 native/megulithook/selftest/siglusdraw-hide.cpp 回放（真实 gate + MinHook）。 */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs'),Domains=require('../core/profiles/domains.cjs');
+const {seededFor}=require('./helpers/kirikiri-seeded.cjs');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const siglus=(extra)=>{const p=Profiles.profileFor({engine:'siglus',exe:'SiglusEngine.exe'});return extra?Profiles.apply(p,extra,'test'):p;};
+/* a game a seed knows; what the engine file advises for a game nobody calibrated is engine-body-siglus.test.cjs */
+const siglus=(extra)=>{const p=seededFor('siglus',{exe:'SiglusEngine.exe'});return extra?Profiles.apply(p,extra,'test'):p;};
 const other=()=>require('./helpers/kirikiri-seeded.cjs').seeded({exe:'Neutral.exe'});
 function recorder(){const t={writes:[],stops:0,write(cfg,entries){this.writes.push(ED.krkrControlText(cfg,entries));},stop(){this.stops++;}};return t;}
 /* a HookNative whose control file goes to a folder of this test (KrkrTransport reads os.tmpdir() when it is made) */
@@ -25,7 +27,7 @@ function hookIn(t,profile,{names=false}={}){
 }
 
 test('内核默认不要求源头隐藏：键是 0，设置和控制文件与原来逐字节相同',()=>{
- for(const profile of [Profiles.profileFor({}),other(),Profiles.profileFor({engine:'yuris',exe:'Neutral.exe'}),siglus({draw:{sourceHide:0}})]){
+ for(const profile of [Profiles.profileFor({}),other(),require('./helpers/kirikiri-seeded.cjs').seededFor('yuris',{exe:'Neutral.exe'}),siglus({draw:{sourceHide:0}})]){
   assert.equal(Profiles.get(profile,'draw.sourceHide',null),0);
   assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false});
   const t=recorder(),draw=new ED.EngineDraw({profile,transport:t});
@@ -54,13 +56,13 @@ test('CLANNAD（克兰娜德）Steam 版藏正文时游戏保留名牌，暂停�
 });
 
 test('Siglus 引擎层默认不开，名称相同但未经验证的版本也不隐藏任何角色',async t=>{
- for(const profile of [siglus(),Profiles.profileFor({engine:'SiglusEngine',exe:'SiglusEngine_Steam.exe'}),
+ for(const profile of [siglus(),seededFor('siglus',{exe:'SiglusEngine_Steam.exe'}),
   Profiles.profileFor({engine:'siglus',exe:'SiglusEngine_Steam.exe',title:'CLANNAD',exeSha256:'a'.repeat(64)})]){
   assert.equal(Profiles.get(profile,'draw.sourceHide',null),0);
   assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false});
   const t=recorder(),draw=new ED.EngineDraw({profile,transport:t});assert.equal(draw.active,false);assert.deepEqual(t.writes,[]);
  }
- assert.doesNotMatch(read('core/profiles/engines/siglus.cjs'),/sourceHide:/);
+ assert.equal(Profiles.loadEngine('siglus').settings?.draw,undefined,'引擎的通用设置不开画字隐藏');
  const {hook,text}=hookIn(t,siglus());hook.enabled=true;hook.ownTextFn=()=>true;hook.syncSourceHide();hook.drawSync();await wait(120);
  assert.equal(text(),null,'隐藏开着、阅读层在原位画：没开键就不写控制文件，原生一侧不装画字钩子');
  assert.equal(hook.speakerPlate('朋也'),false,'普通隐藏时仍由游戏画名牌');
@@ -154,7 +156,7 @@ test('原生：先扫描再让 LunaHook 插钩；隐藏只换这一次 push 的�
  const attach=cpp.slice(cpp.indexOf('bool Siglus::attach_function()'));
  assert.match(attach,/^bool Siglus::attach_function\(\)\s*\{\s*SiglusDraw::Prepare\(processStartAddress\);/);
  assert.ok(attach.indexOf('SiglusDraw::Prepare(')<attach.indexOf('ScenarioHook::attach(')&&attach.indexOf('SiglusDraw::Prepare(')<attach.indexOf('InsertSiglusHook()'));
- assert.match(draw,/static void Arm\(uintptr_t imageBase\) \{\s*Prepare\(imageBase\);\s*if \(Prepared != 1 \|\| InterlockedExchange\(&Armed, 1\)\) return;/,'签名没对上就不起监视线程');
+ assert.match(draw,/static void Arm\(uintptr_t imageBase, bool lines = false\) \{\s*Prepare\(imageBase\);[^\n]*\n[^\n]*\n?\s*if \(Prepared != 1 \|\| InterlockedExchange\(&Armed, 1\)\) return;/,'签名没对上就不起监视线程');
  /* 换字只在 HideUnsafe 里、只换成 U+3000，返回后由 OnPushAfter 写回原码 */
  assert.equal([...draw.matchAll(/\*\(unsigned short \*\)\(moji\+4\)=0x3000/g)].length,1);
  assert.match(draw,/static DWORD __cdecl OnPushAfter\(\)\{[\s\S]{0,200}\*\(unsigned short \*\)\(slot->moji\+4\)=slot->code;/);
@@ -165,7 +167,7 @@ test('原生：先扫描再让 LunaHook 插钩；隐藏只换这一次 push 的�
  assert.match(draw,/static int StreamRole\(DWORD ret\) \{\s*if \(!Installed \|\| !HideMask\) return 0;/,'隐藏没在生效时（没开键、读模式、只要 roles 记录，钩子装着也一样）台词钩子的分流和上游相同（#2075 审查）');
  /* 正文在画字处隐藏时不再把空白写进引擎的字符串（回想记录保持原文）；MeguLit 写回的可见文字照写、那一行不隐藏 */
  assert.match(cpp,/auto reply = buffer\.viewW\(\);\s*if \(type_ == Type2 && SiglusDraw::KeepLine\(s->ecx, reply\.data\(\), reply\.size\(\)\)\)\s*return;\s*arg->setText\(reply\);/);
- assert.match(draw,/static bool KeepLine\(uintptr_t msg, const wchar_t \*text, size_t length\) \{\s*if \(!Installed \|\| !\(HideMask & HIDE_LINE\)\) return false;/,'没开正文位时写回和原来一样');
+ assert.match(draw,/static bool KeepLine\(uintptr_t msg, const wchar_t \*text, size_t length\) \{\s*if \(!Installed\) return false;\s*if \(!\(HideMask & HIDE_LINE\)\) return EngineBody::Waits && BlankReply\(text, length\);/,'没开正文位时写回和原来一样');
  assert.match(draw,/if\(role==R_LINE&&ReplyArea&&vec==ReplyArea\)return 0;/);
  assert.match(read('native/megulithook/selftest/run-siglus-permission.cmd'),/siglusdraw-hide\.cpp[\s\S]*hide32\.exe" \|\| exit \/b 1/);
 });

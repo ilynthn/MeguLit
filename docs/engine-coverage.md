@@ -36,7 +36,7 @@ MeguLit 对一款游戏的支持分三层：
 | Malie | 205 | 204 | 82 | ✅（已知密钥能开 data*.dat） | ✅ malie.cjs：LIB/LIBU/LIBP 原生，43 个作品密钥（Camellia/CFI）+ 适配包 malie-scheme，EXEC 消息表逐行 | ✅ | Karin（乙女）用（E578） |
 | NeXAS (Giga) | 199 | 197 | 147 | ✅ 扩展（script.pac 且非 Softpal） | ✅ nexas.cjs：PAC（Huffman 索引、LZSS/Huffman/zlib/zstd）+ .bin 串表逐行 | ✅ | 未经实物（E577） |
 | QLIE | 203 | 180 | 57 | ✅ | 🆕 qlie.cjs：pack 1.0–3.1 全部密码 + 1PC 解压 + .s 语法（E581） | ✅ | 3.0+key.fkey 的游戏密钥先取 exe 的 TFORM1，取不到用适配包 qlie-key |
-| NScripter / ONScripter | 2079 | 142 | 19 | ✅ | ✅ 0.txt / nscript.dat | ✅ ◎ | 原版 nscr.exe：正文在解释器的显示例程处读取并在源头不画（`draw.nscripterText`，默认关，由游戏差分打开；按结构找例程，两个构建已读），选项、回想未接；ONScripter 系仍是 LunaHook 只读钩子。见 [engine-nscripter-embed.md](engine-nscripter-embed.md) |
+| NScripter / ONScripter | 2079 | 142 | 19 | ✅ | ✅ 0.txt / nscript.dat | ✅ ◎ | 原版 nscr.exe：正文在解释器的显示例程处读取并在源头不画（`draw.nscripterText`，默认关，由游戏差分打开；按结构找例程，两个构建已读），选项、回想未接；PONScripter（SDL＋FreeType 静态链接）由 `PonscripterBody.h` 藏原文、报每个字的位置，其余 ONScripter 仍是 LunaHook 只读钩子。见 [engine-nscripter-embed.md](engine-nscripter-embed.md) |
 | AST | 155 | 141 | 0 | 🆕（无扩展名 ARC1/ARC2） | 🟡 ast.cjs：归档按规格做实（名字异或、LZSS+异或），剧本无公开资料 → 通用文本扫描 | ⚪ | 老作品（2016 后 0）；剧本语法需实物 |
 | Entis GLS | 139 | 133 | 30 | 🆕 | 🆕 entis.cjs：NOA + ERISA-N + BSHF（口令取 exe 的 IDR_COTOMI）+ csx Talk/Mess/AddSelect（E582） | ✅ | csx 语法未经实物验证 |
 | AliceSoft System4 / System 3.x | 143 | 127 | 27 | 🆕 | ✅ .ain（旧适配层）；🆕 alicesoft.cjs：System 3.5–3.9 的 SA.ALD + SCO 精确遍历、System39.ain；.afa 只列表（E583） | ✅ / ⚪ 3.x | System4 的 .afa/.ald 不再交给 GARbro |
@@ -65,7 +65,7 @@ MeguLit 对一款游戏的支持分三层：
 | Tmr-Hiro ADV | 40 | 39 | 29 | 🆕（.pac 索引自洽即认） | 🆕 tmrhiro.cjs：.pac（v1/v2）+ srp 指令流（半字节互换、“姓名,正文”、选项） | ⚪ | .pac 无魔数；TextScript（无扩展名）无可靠识别特征未做 |
 | FVP (FAVORITE) | 36 | 36 | 22 | 🆕 | ✅ <名>.hcb | ✅ | 原来有读取器但库里是未知引擎 |
 | Godot | 61 | 35 | 35 | 🆕 | ❌ | ⚪（LunaHook64 有 Godot2_x64） |  |
-| rUGP (âge) | 34 | 33 | 7 | 🆕 | ❌ | ⚪ |  |
+| rUGP (âge) | 34 | 33 | 7 | 🆕 | ❌ | ◎ | 没校准过的游戏由 `RugpBody.h` 藏原文、报每个字的位置（只对过 rUGP 5.7），见 [engine-rugp-embed.md](engine-rugp-embed.md) |
 | Interheart FPK | 33 | 33 | 0 | 🆕（.fpk 索引自洽即认） | 🟡 interheart.cjs：.fpk 三种索引 + FPK 2.00 + ZLC2 按规格做实，剧本语法无公开资料 → 通用文本扫描 | ⚪ | 需实物确认剧本语法 |
 | SakanaGL | 32 | 32 | 32 | 🆕（sakanagl.dll） | ❌ | ✅（LunaHook 有 sakanagl hook） | 2016 后 32 |
 | Diesel Engine | 31 | 31 | 27 | ❌（Nitro+ NPK 条目可能已认出） | ❌ 需实物（E666） | ⚪ |  |

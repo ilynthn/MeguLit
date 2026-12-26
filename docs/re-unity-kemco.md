@@ -1,4 +1,99 @@
-# Unity KEMCO message components: static boundary
+# Unity KEMCO message components
+
+## Current path (uncalibrated games, hide and draw in place)
+
+A Unity Mono game built on KEMCO's own message component now works from its first line in learning mode, with no seed,
+no calibration record and no owner switch. The sections after this one record the earlier read-only, exact-assembly stage
+and are kept as history; where they say "exact SHA", "hidden=0" or "never hides", this section replaces them.
+
+Recognition, by shape and never by hash:
+
+- `core/profiles/engines/kemco.cjs` reads `<exe>_Data/Managed/Assembly-CSharp.dll` (at most 16 MB) and requires the component's
+  names in the metadata string heap, each followed by NUL (the heap shares suffixes, so a name is matched by its end):
+  `MainScene Message messageSprite parentObject LastMes nameMessage dialogList waitArray CurrentFrame rubyArray fontSprite`
+- `core/profiles/index.cjs` `unityComponent(exe)` adds the layer `engine-kemco-uncalibrated` (`draw.kemcoSprites:true`) only when
+  the game has no seed, no seed version and no relay diff, like every engine's uncalibrated layer. A calibration measured over it and
+  verified on this PC stays over it (`core/auto-profile.cjs` baseOf). It is not a scenario framework
+  (`unityFramework` stays empty), so the scripts stay with the Unity readers.
+- `core/text-paths-launch.cjs` starts the Unity Mono plugin path when that profile has `draw.kemcoSprites`, the same way
+  `hide.legacyUnityDialogue` does for the 07th TextArea.
+- The plugin (`native/unitytext/MeguLitUnityText.Kemco.cs`) checks the real fields and types again before reading anything:
+  MainScene.message/nameMessage (Message), dialogList (List<GameObject>), Message.messageSprite (List<List<GameObject>>),
+  parentObject, waitArray, CurrentFrame, LastMes, rubyArray of the nested Message.Ruby with fontSprite (List<TextMesh>), Button.Text and
+  Button.Enabled, and the instance method Message.Mes(string,bool):string. Status `kemco-sprites schema=message|unsupported`.
+  The Assembly-CSharp SHA-256 still travels in the source wire as identity, but any 64-hex value is accepted
+  (`core/unity-kemco-source.cjs`): a translated or later build of the same component is the same component.
+
+Positions: each glyph root's Renderer bounds through the camera that renders it, one rectangle per Unicode scalar, rows in
+messageSprite order. Shadows (the child clone) and ruby are excluded from the body.
+The game's camera is orthographic with a negative near plane (near -10000, far 10000) and the glyphs sit at depth -520, so a
+glyph counts as drawn when its depth lies between that camera's own clip planes (`KemcoDepth`), not when it is above zero.
+
+Typewriter: the game's own progress. Message.FixedUpdate activates glyph i when `waitArray[i] <= CurrentFrame`; the plugin
+publishes the active prefix and sends the full page as source as soon as `LastMes` (trailing LF removed) equals all of the page's
+glyphs, so the reader has the whole sentence while the game is still revealing it.
+
+Hiding: in LateUpdate, while MeguLit hides, every body glyph, its shadow, its ruby TextMeshes, the name glyphs and the enabled
+choices' Text get vertex alpha 0 through `TextMesh.color`. The original colours are kept per instance and given back when hiding
+ends, the page changes, the socket drops or the plugin is destroyed. Renderers stay enabled because Message.FixedUpdate lays the
+next glyph out from `Renderer.bounds.size`; disabling them would collapse the layout. The game fades through the material colour,
+never through `TextMesh.color` after creation, so the two do not fight. Layers were not used: the main camera renders Everything.
+A colour the game sets while its text is held becomes the one to give back; one it set after the last held frame is left alone.
+Held text also has its blue one step (1/255) off, so an alpha 0 the game sets itself is told from ours and is not made visible again.
+
+Cost: the glyphs are read anew (`KemcoSee`) only when something moved. Each frame otherwise compares `KemcoSign`, a sum over the
+page objects, the boxes, states and alphas of the texts last read, and the cameras; it allocates no arrays or strings.
+
+Start: `core/text-paths-launch.cjs` asks the profile the game will run with (`launchProfile`), so a player's own
+`draw.kemcoSprites:false` for this game starts it from its own folder.
+
+Only what the reader can draw is hidden, decided each frame (`KemcoLook`) and told to the reader in the same step; the rest stays,
+or goes back to, the game's:
+
+- the body: every shown glyph has a box (none half outside the window, one camera, no gap in the reveal) and the line goes out as
+  source (`LastMes` equals the page). Spaces draw nothing, may have no size or reach out of the window, and get no box; the
+  reader matches its line without them.
+- the name plate: complete, with a box per character.
+- the choices, all or none: each needs a box per character and at most 200 of them, because one record left to the game takes
+  the whole set back in the reader (`core/web-ui-text.cjs`).
+
+A body or name plate under a choice's button is the game's too: the game draws its text below the button, the reader could only
+draw over it (`KemcoUnder`). So is everything while another scene is the active one (`KemcoOnTop`): the log, chart, save and option
+screens are scenes of their own, loaded over MainScene, which `SceneBase.Start` makes active.
+
+Turning a page takes the game a frame or two in which nothing can be read (LastMes is new, the glyphs are old or not laid out).
+What was hidden stays hidden for up to 0.1 s (`KemcoTurn`), so neither line flashes; only a page that stays unreadable goes back.
+
+`validation/unity-kemco-hide.test.cjs` replays this with the real plugin source: hiding, page turns, hide off, a dropped connection.
+
+Name and choices: `KemcoSpriteSnapshot.Role` sends them as role records (`role=name id=Kname:0`, `role=choice id=Kchoice:N`, all
+on one line per set) with per-character rectangles. Choice text is split by the font's `CharacterInfo.advance`. They reach the
+reader through `core/web-ui-text.cjs`, which accepts Unity records only under `draw.kemcoSprites`; choices go to the reader's
+choice layer, the game's own buttons keep the click.
+
+While the component is on screen (`core/hook-native.cjs`):
+
+- From its first valid record (`UnityKemcoSource.present`) no generic stream is selected as the line: the bridge profile gets
+  `autoSelectSkip '^'`, which also drops a stream selected before. The load screen and its confirmation are plain TextMesh
+  too, and the generic `TextMesh.set_text` hook would otherwise read and blank them. A stream picked by hand stays.
+- The "left the dialogue" check (12 s without stream text plus menu-like labels) does not run while the component still
+  reports an accepted page (`UnityKemcoSource.shows`): a line waiting for the player sends no stream text at all.
+- The generic hook's heartbeat, which says `hookActive:false` while no stream is selected, does not retire the component's line.
+- The script strings the generic hook still sees are not searched for choices (`auxText`): 「りかこ」 and a piece of the line passed
+  for a two-option choice.
+- `page.engineRows` puts every character on the game's own box, and `input.choicesToGame` hands a press on a choice's words to the
+  game's hidden button below them.
+- `page.rowsAsTyped` (also on for uncalibrated TyranoScript and RPG Maker): while the game types, its record holds only the shown
+  characters, so the page row is a prefix of the reader's sentence. That row is the sentence's: the characters already up are drawn on
+  their own boxes from the first one, never in the reader's own box, and the translation waits for the last row.
+- A choice's record carries its button as `box` (the renderer's bounds, cut to the window; the text's box when no button is round it).
+  The choice overlay keeps the translation in it, right under the text, all choices at one size; `draw.placedRubyFit` keeps the
+  readings off the characters.
+
+Not covered: IL2CPP builds of the component, and a KEMCO game whose Assembly-CSharp lacks any of the names above (it keeps the
+ordinary Unity path).
+
+## History: static boundary
 
 This task uses an existing Raging Loop deployment, never executes the game, and does not modify its files
 The first change retires published TMP/uGUI pages when their component/text vanishes
@@ -185,3 +280,7 @@ The launch attachment accepts a proposal only for its current Unity session and 
 The private source authority now reaches deliverSource and emitSource. An older skip-burst callback cannot overwrite an accepted full body while its lease is active, and an origin string alone grants no authority. Tagged KEMCO proposals are rejected before entering existing NVL page queues; their current adapters do not carry this private authority through asynchronous page pairing. Ordinary page, name and choice routes retain their existing behavior.
 
 The staged merge retains the existing asynchronous Unity stop contract and stopped/disposed guards. The merged full Mono plugin compiled against the monolithic Unity 5 API and BepInEx 5.4.23.6. Two timing failures were first reproduced against the exact pre-fix source and then checked after the fix; the independent targeted checks passed 8/8. No Raging Loop game, visible reader, translation display or hiding acceptance is implied. The flag remains off by default and no game seed enables it.
+
+## Alt opens the game's log
+
+Alt+H, Alt+M and Alt+T also open the backlog in レイジングループ（人狼村之谜）. This is the game's own binding, not a key MeguLit lets through: `KeyInput.L1` tests `KeyCode.LeftAlt` (308) and `KeyCode.RightAlt` (307) next to pad button 354, and `MainScene.SceneStart` sets `KeyInput.ShortcutL1` to its LOG button, so Alt alone opens the log. The hotkeys can be changed in MeguLit's settings.

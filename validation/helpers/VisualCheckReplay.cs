@@ -290,7 +290,8 @@ class VisualCheckReplay {
    else guard.Invoke(null,new object[]{3u});
    bool actualLayer=IsWindowVisible(layer.Handle),actualDialogue=IsWindowVisible(layer.Dialogue.Handle);
    bool top=TopmostGuard.IsTopmost(layer.Handle)&&TopmostGuard.IsAbove(layer.Handle,game.Handle);
-   bool expect=cover&&dialogue&&fullscreen;
+   // 2026-12-24: a reader window hidden from outside comes back over a windowed game too, with the next placement (GalWindowBridge.PlaceReader)
+   bool expect=cover&&dialogue&&(fullscreen||tick);
    Console.WriteLine("foreground {0} cover={1} dialog={2} fullscreen={3} layerVisible={4} dialogVisible={5} observedLayer={6} observedDialog={7} aboveGame={8}",
     tick?"tick":"event",cover,dialogue,fullscreen,actualLayer,actualDialogue,layer.LayerShown,layer.DialogueShown,top);
    return actualLayer==expect&&actualDialogue==expect&&layer.LayerShown==expect&&layer.DialogueShown==expect&&(!expect||top);
@@ -316,7 +317,7 @@ class VisualCheckReplay {
   var observe=bridge.GetMethod("ObserveWindow",flags);
   var scene=(GameSceneProbe)bridge.GetField("Scene",flags).GetValue(null);
   var schedule=(CaptureSchedule)bridge.GetField("Schedule",flags).GetValue(null);
-  var input=bridge.GetMethod("SceneInput",flags);
+  var input=bridge.GetMethod("SceneInput",flags,null,new[]{typeof(DateTime)},null);
   var json=new System.Web.Script.Serialization.JavaScriptSerializer();
   var answers=json.Deserialize<Dictionary<string,Dictionary<string,object>[]>>(System.IO.File.ReadAllText(tape));
   Action<string> host=key=>{foreach(var message in answers[key])command.Invoke(null,new object[]{message});};
@@ -328,10 +329,12 @@ class VisualCheckReplay {
    schedule.Next();schedule.Search((bool)recovering.GetValue(null));
   };
   var last=typeof(GameSceneProbe).GetField("last",BindingFlags.Instance|BindingFlags.NonPublic);
+  // the click is compared with a picture taken since this line came
+  var own=typeof(GameSceneProbe).GetField("own",BindingFlags.Instance|BindingFlags.NonPublic);
   Func<string,bool,bool,bool> phase=(name,full,skip)=>{
    Send("dialogConfig","active",false,"scene",full);
    Send("dialogSceneLine");host("resume");Send("visualPage","settled",true);box=true;form.Refresh();
-   ObserveUntil(form,scene,observe,()=>last.GetValue(scene)!=null,6000);
+   ObserveUntil(form,scene,observe,()=>last.GetValue(scene)!=null&&(own==null||(bool)own.GetValue(scene)),6000);
    Pump(200);click();
    box=false;form.Refresh();
    ObserveUntil(form,scene,observe,()=>scene.Reason.StartsWith("text window hidden"),20000);
@@ -350,6 +353,10 @@ class VisualCheckReplay {
   };
   bool ok=phase("immersion-on",true,false);
   ok&=phase("immersion-off",false,false);
+  // a game nobody calibrated (page.coveredByPage)
+  Send("captureProfile","coveredByPage",true);
+  ok&=phase("uncalibrated",true,false);
+  Send("captureProfile","coveredByPage",false);
   ok&=phase("skipping",true,true);
   return ok?0:1;
  }

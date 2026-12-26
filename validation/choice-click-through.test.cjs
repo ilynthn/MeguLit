@@ -55,6 +55,8 @@ static class Probe{static GalWindowBridge.Rect R(int l,int t,int r,int b){return
   /* the scenario: args[1] */
   string scenario=args.Length>1?args[1]:"";
   if(scenario=="click"){step("option-down",0x201,640,368);step("option-up",0x202,640,368);}
+  if(scenario=="hover"){foreach(var at in new[]{new[]{640,368},new[]{600,610},new[]{100,100}}){Desk.Posted.Clear();bool kept=gate.Send(0x200,at[0],at[1]);System.Threading.Thread.Sleep(30);
+    log.Add("move "+at[0]+","+at[1]+" kept="+kept+" game="+string.Join("+",Desk.Posted));}}
   if(scenario=="lost"){step("option-down",0x201,640,368);/* its release never reached the hook (Windows removed it for a while) */}
   step("word-down",0x201,600,610);step("word-up",0x202,600,610);
   Console.WriteLine(string.Join("\\n",log));return 0;}}`;
@@ -88,6 +90,23 @@ test('key on: a release the hook never saw does not take the next click on MeguL
   'word-up kept=True game= page=up']);
 });
 
+/* 哥哥と一緒！: the option did not light up under the pointer, and the first click only lit it */
+/* 2026-12-26 (cloud, S59, a MED game): a click on the option's words picked it, one on the readings over them did
+   nothing. The gate had handed the press on, but the game's library (DxLib) asks GetKeyboardState, which Windows keeps from the messages
+   it delivers to the game itself; only RealLive games were told. native/megulithook/selftest/directmouse.cpp runs the hooks themselves. */
+test('a press handed on shows in the button state the game asks Windows for, whatever its engine',()=>{
+ const src=f=>fs.readFileSync(path.join(root,'native','megulithook',f),'utf8').replace(/\r\n/g,'\n');
+ const detect=src('enginecontrol.cpp').split('bool checkengine()\n{\n')[1];
+ assert.match(detect.slice(0,detect.indexOf('check_engines()')),/^\s*DirectMouse::ArmKeys\(\);/m,'armed before any engine is looked for');
+ const mouse=src('DirectMouse.h');
+ for(const name of ['GetKeyboardState','GetKeyState'])assert.ok(mouse.includes(`GetProcAddress(user, "${name}")`),name);
+});
+test('the pointer over an option is told to the game before the press; over MeguLit\'s word, or with the key off, it is not',SKIP,t=>{
+ const moves=key=>run(build(t),key,'hover').filter(l=>l.startsWith('move'));
+ assert.deepEqual(moves('on'),['move 640,368 kept=False game=7:200','move 600,610 kept=False game=','move 100,100 kept=False game=']);
+ assert.deepEqual(moves('off'),['move 640,368 kept=False game=','move 600,610 kept=False game=','move 100,100 kept=False game=']);
+});
+
 test('key off: the same presses go as before the key: the option is MeguLit\'s (#133), nothing is posted to the game',SKIP,t=>{
  assert.deepEqual(run(build(t),'off','click'),[
   'option-down kept=True game= page=down',
@@ -96,7 +115,7 @@ test('key off: the same presses go as before the key: the option is MeguLit\'s (
   'word-up kept=True game= page=up']);
 });
 
-/* the reader page marks which painted regions the gate may hand to the game: only a choice's, and only with input.choicesToGame.
+/* the reader page marks which painted regions the gate may hand to the game: only a choice's, and not where a profile says input.choicesToGame false.
    Real reader page in headless Edge (off screen). */
 const http=require('node:http'),WEB=path.join(root,'web'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const hasEdge=[process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].some(p=>p&&fs.existsSync(p));
@@ -110,7 +129,7 @@ function serve(){const server=http.createServer((req,res)=>{const rel=decodeURIC
  res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'});res.end(data);});
  return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
 
-test('the reader hands only a choice\'s painted regions to the game, and only with input.choicesToGame',{skip:!hasEdge&&'Edge not installed',timeout:180000},async()=>{
+test('the reader hands only a choice\'s painted regions to the game, in every game whose profile does not say no',{skip:!hasEdge&&'Edge not installed',timeout:180000},async()=>{
  const {openAppPage}=require('./helpers/edge-page-ready.cjs'),{startEdge}=require('./library-views-perf.cjs');
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-choice-to-game-'));let server,cdp;
  try{
@@ -123,7 +142,7 @@ test('the reader hands only a choice\'s painted regions to the game, and only wi
   await sleep(100);
   await cdp.evaluate(`(()=>{const b=window.__megulitChinese,m=window.__sent.filter(x=>x.type==='choiceTranslations').at(-1);b.deliverChoiceTranslations(m.request,{target:b.translationTarget(),rows:[{text:'回去'},{text:'留下'}]});})()`);
   for(let i=0;i<40&&!(await cdp.evaluate(`!!document.querySelector('.megulit-choice-cn:not([hidden])')`));i++)await sleep(100);
-  const regions=async on=>{await cdp.evaluate(`(()=>{window.MeguLitProfile=${on?`{get:(k,f)=>k==='input.choicesToGame'?true:f}`:'undefined'};window.__sent.length=0;window.__megulitHitRegionsRefresh(true);})()`);
+  const regions=async on=>{await cdp.evaluate(`(()=>{window.MeguLitProfile=${on?'undefined':`{get:(k,f)=>k==='input.choicesToGame'?false:f}`};window.__sent.length=0;window.__megulitHitRegionsRefresh(true);})()`);
    let r=null;for(let i=0;i<30&&!r;i++){await sleep(100);r=await cdp.evaluate(`window.__sent.filter(m=>m.type==='galHitRegions').at(-1)?.regions||null`);}return r;};
   const cn=await cdp.evaluate(`(()=>{const r=document.querySelector('.megulit-choice-cn:not([hidden])').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`);
   const at=(list,[x,y])=>list.filter(r=>x>=r.x&&x<r.x+r.width&&y>=r.y&&y<r.y+r.height);
@@ -133,5 +152,76 @@ test('the reader hands only a choice\'s painted regions to the game, and only wi
   const on=await regions(true);
   assert.ok(at(on,cn).some(r=>r.pass&&r.toGame),'key on: the option\'s translation is handed to the game');
   assert.equal(on.some(r=>r.toGame&&!r.pass),false,'only painted regions');
+
+  /* 2026-12-26 点选项的字 (choiceTextToGame): the same three kinds of option in every engine: over the game's own caption, drawn in place of a
+     hidden one, typed as a line of the message window */
+  await cdp.evaluate(`(()=>{const b=window.__megulitChinese;window.__looked=[];b.lookupAt=async o=>{window.__looked.push([o.text,o.position]);return null;};})()`);
+  const set=async v=>{await cdp.evaluate(`window.__megulitChinese.applyGalPreferences({choiceTextToGame:${v}})`);await sleep(150);return regions(true);};
+  const centre=sel=>cdp.evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`);
+  const press=async([x,y])=>{for(const type of ['mousePressed','mouseReleased'])await cdp.send('Input.dispatchMouseEvent',{type,x,y,button:'left',clickCount:1});await sleep(100);const got=await cdp.evaluate('window.__looked.splice(0)');return got;};
+  const word=(list,p)=>at(list,p).some(r=>!r.pass),game=(list,p)=>at(list,p).some(r=>r.toGame)&&!word(list,p);
+  const jp=await centre('.megulit-choice-jp');
+  let list=await set(true);assert.equal(word(list,jp),false,'on: the caption is the game\'s');assert.ok(game(list,cn));
+  list=await set(false);assert.ok(word(list,jp),'off: the words are looked up');assert.ok(game(list,cn),'off: the translation still picks');
+  assert.equal(word(list,[jp[0]+120,jp[1]]),false,'off: beside the text the press is the game\'s');
+  assert.deepEqual((await press(jp)).map(g=>g[0]),['帰る'],'off: the word opens the card');
+
+  /* an option MeguLit draws in place of the game's hidden one */
+  await cdp.evaluate(`(()=>{const b=window.__megulitChinese;b.galStatus({hookChoices:null});b.textPlaceMode({on:true});
+   b.textPlaceExtra({client:[1280,720],items:[{id:2,kind:'o',text:'はい',rects:[[600,200,32,34],[632,200,32,34]]}]});})()`);await sleep(200);
+  const placed=[616,217];
+  list=await set(true);assert.ok(game(list,placed),'on: a placed option picks');
+  list=await set(false);assert.ok(word(list,placed),'off: its words are looked up');
+  assert.deepEqual(await press(placed),[['はい',0]]);
+
+  /* three options typed into the message window as one line (core/hook-native.cjs hookLineChoices); the line after it is a line again */
+  await cdp.evaluate(`(()=>{const b=window.__megulitChinese;b.textPlaceExtra({client:[1280,720],items:[]});b.textPlaceMode({on:false});})()`);
+  const say=async(text,choice)=>{await cdp.evaluate(`window.__megulitChinese.galStatus({hookActive:true,hookSource:${JSON.stringify(text)},hookSequence:${++sequence},hookLineChoices:${choice}})`);
+   for(let i=0;i<40&&!(await cdp.evaluate(`document.querySelector('.sentence-window .sentence-text')?.textContent.includes(${JSON.stringify(text)})&&!document.querySelector('.megulit-typewriter-pending')`));i++)await sleep(100);};
+  let sequence=10;const token='.sentence-window .char-token';
+  await say('歩いて行く',true);
+  list=await set(true);assert.ok(game(list,await centre(token)),'on: a click on a typed option picks it');
+  const word1=async()=>{await cdp.evaluate('window.__sent.length=0');await press(await centre(token));
+   return cdp.evaluate(`window.__sent.map(m=>typeof m==='string'?JSON.parse(m):m).filter(m=>m.type==='pointerDiagnostic'&&m.kind==='click').map(m=>m.token)`);};
+  assert.deepEqual(await word1(),[],'on: nothing is looked up: Windows gives the page that click too');
+  /* 2026-12-26 智代アフター（智代后日谈）: just under an option's words, in the gap to the next one, the card of its nearest word opened and
+     took the player's next click */
+  const under=await cdp.evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(token)}).getBoundingClientRect();return [r.left+r.width/2,r.bottom+7];})()`);
+  /* drawn in place, only the words take the pointer (text-place.js) */
+  await cdp.evaluate(`document.head.insertAdjacentHTML('beforeend','<style id="in-place">html body .sentence-window,html body .sentence-window *:not(.char-token){pointer-events:none!important}</style>')`);
+  assert.equal(await cdp.evaluate(`!!document.elementFromPoint(${under}).closest('.sentence-window')`),false);
+  await cdp.evaluate('window.__sent.length=0');await press(under);
+  assert.deepEqual(await cdp.evaluate(`window.__sent.map(m=>typeof m==='string'?JSON.parse(m):m).filter(m=>m.type==='pointerDiagnostic'&&m.token).map(m=>m.token)`),[],'on: nor beside them');
+  await cdp.evaluate(`document.getElementById('in-place').remove()`);
+  list=await set(false);assert.ok(word(list,await centre(token)),'off: a word of it is looked up');
+  assert.deepEqual(await word1(),['歩']);
+  await say('朝になった',false);
+  list=await set(true);assert.ok(word(list,await centre(token)),'a line is never handed to the game');
+ }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
+});
+
+/* 2026-12-26 (cloud, an FVP game: 14 of 14 runs): the quick load button of the game stands right under the translation. The words are painted with
+   an edge round them, for their outline, and a press on that edge was MeguLit's: nothing of MeguLit's was there, and the game never got it. */
+test('译文字外面那一圈描边留的边：按下去是游戏的；按在字上才是 MeguLit 的',{skip:!hasEdge&&'Edge not installed',timeout:180000},async()=>{
+ const {openAppPage}=require('./helpers/edge-page-ready.cjs'),{startEdge}=require('./library-views-perf.cjs');
+ const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-edge-to-game-'));let server,cdp;
+ try{
+  server=await serve();cdp=await startEdge(path.join(temp,'edge'));
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
+  await openAppPage(cdp,'reader',`http://127.0.0.1:${server.address().port}/reader/index.html`);
+  await cdp.evaluate(`(()=>{const b=window.__megulitChinese;window.__megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});
+   b.galLayout({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,readerX:25,readerY:432,readerWidth:1228,readerHeight:280,surfaceWidth:1280,surfaceHeight:720});
+   const n=document.createElement('div');n.className='megulit-cn-output';n.id='probe-cn';n.style.cssText='position:fixed!important;left:300px;top:200px;font:24px/30px sans-serif;white-space:nowrap;opacity:1;visibility:visible;display:block';
+   n.innerHTML=[...'它原本是一个礼堂'].map(c=>'<span class="megulit-translation-char">'+c+'</span>').join('');document.querySelector('.sentence-window').append(n);
+   window.__sent.length=0;window.__megulitHitRegionsRefresh(true);})()`);
+  /* the window still moves while the page settles: the words and the regions are read together, once two reads in a row found the words in one place */
+  const look=async()=>{await cdp.evaluate(`window.__sent.length=0;window.__megulitHitRegionsRefresh(true)`);await sleep(150);
+   return cdp.evaluate(`(()=>{const c=[...document.querySelectorAll('#probe-cn span')].map(e=>e.getBoundingClientRect());return {w:{left:c[0].left,right:c.at(-1).right,top:c[0].top,bottom:c[0].bottom},list:window.__sent.filter(m=>m.type==='galHitRegions').at(-1)?.regions||null};})()`);};
+  let seenAt='',w=null,list=null;for(let i=0;i<40;i++){const got=await look(),place=JSON.stringify(got.w);if(got.list&&place===seenAt){({w,list}=got);break;}seenAt=place;}
+  assert.ok(list,'the words come to rest and their regions are sent');
+  const at=(x,y)=>list.filter(r=>x>=r.x&&x<r.x+r.width&&y>=r.y&&y<r.y+r.height),mid=(w.left+w.right)/2,seen=JSON.stringify([w,list]);
+  assert.ok(at(mid,(w.top+w.bottom)/2).some(r=>!r.pass),'the words are MeguLit\'s '+seen);
+  for(const [x,y] of [[mid,Math.ceil(w.bottom)+3],[mid,Math.floor(w.top)-3],[Math.ceil(w.right)+3,(w.top+w.bottom)/2]]){
+   const hit=at(x,y);assert.ok(hit.length&&hit.every(r=>r.pass&&r.toGame),'painted, and the game\'s to press: '+[x,y]+' '+seen);}
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });

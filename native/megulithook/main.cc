@@ -31,7 +31,7 @@ namespace
 	AutoHandle<> mappedFile = INVALID_HANDLE_VALUE,
 				 mappedFile3 = INVALID_HANDLE_VALUE;
 	TextHook (*hooks)[MAX_HOOK];
-	int currentHook = 0;
+	volatile LONG currentHook = 0;
 }
 
 namespace Msg
@@ -169,8 +169,19 @@ void CommunicationInitialize(HANDLE hostPipe, HANDLE hookPipe, bool &running)
 			return;
 		if (size == -1)
 			break;
+		/* 2026-12-26 (Unity games started from MeguLit's own folder, data/unity-shadow, their data folder a junction to the game's; also any
+		   game folder with such a link to another drive): the host names a file by its way from the game's folder, and from one drive to
+		   another there is none. It says so with a length of 0 and an empty message, and the hook left at every connection */
+		if (size == 0)
+		{
+			wchar_t none;
+			running = ReadFile(hostPipe, &none, sizeof(none), &count, nullptr) && count == 0;
+			if (!running)
+				return;
+			continue;
+		}
 		// A Windows path's UTF-16 byte length must fit in a USHORT.
-		if (size <= 0 || size > USHRT_MAX / sizeof(wchar_t))
+		if (size < 0 || size > USHRT_MAX / sizeof(wchar_t))
 		{
 			running = false;
 			return;
@@ -202,13 +213,19 @@ static bool SafeToUnload()
 	   host (which runs engine detection again, MeguLitRehijack). No thread is ever suspended on this path. */
 	return false;
 }
+void MeguLitArtemisBeforeDetach();
 void MeguLitUiHideBeforeDetach();
+void MeguLitUiHideAttached();
 #ifdef _WIN64
 void MeguLitYuzuBeforeDetach();
 void MeguLitVita3kBeforeDetach(); /* Vita3kEngine.cpp */
 void MeguLitPcsx2BeforeDetach();  /* Pcsx2Engine.cpp */
 #endif
 void MeguLitPpssppBeforeDetach(); /* PpssppEngine.cpp (32-bit and 64-bit) */
+#ifndef _WIN64
+void MeguLitYurisBeforeDetach(); /* Yuris.cpp */
+void MeguLitCatSystemBeforeDetach(); /* CatSystem.cpp */
+#endif
 DWORD WINAPI Pipe(LPVOID)
 {
 	MeguLitCrash::Arm(); /* MeguLitCrashWitness.h: a crash in the game leaves its place and a dump (not from DllMain) */
@@ -233,9 +250,11 @@ DWORD WINAPI Pipe(LPVOID)
 		if (!ready)
 			continue;
 		HIJACK();
+		MeguLitUiHideAttached();
 		host_connected = true;
 		while (running)
 			ParseCommand(hostPipe, running);
+		MeguLitArtemisBeforeDetach(); /* ArtemisBody.h: the hidden dialogue layer gets its alpha back first */
 		MeguLitUiHideBeforeDetach(); /* Il2cppUiHide.h (UnityEngine.cpp): renderers hidden at alpha 0 get their alpha back first */
 #ifdef _WIN64
 		MeguLitYuzuBeforeDetach(); /* YuzuGuestText.h (YuzuEngine.cpp): guest strings blanked by the yuzu hook get their text back */
@@ -243,11 +262,17 @@ DWORD WINAPI Pipe(LPVOID)
 		MeguLitPcsx2BeforeDetach();
 #endif
 		MeguLitPpssppBeforeDetach();
+#ifndef _WIN64
+		MeguLitYurisBeforeDetach(); /* YurisRedraw.h: the message drawn blank is drawn again as the game wrote it */
+		MeguLitCatSystemBeforeDetach(); /* CS2Plane.h: the same for a line the text plane holds as blanks */
+#endif
+		/* nobody listens from here on: every engine's layer (EngineBodyControl.h) gives its line back at its next look. It used to be said
+		   only when all hooks were out, each of which may wait two seconds for the game's threads */
+		host_connected = false;
 	}
 
 	if (dont_detach)
 	{
-		host_connected = false;
 		return Pipe(0);
 	}
 	else
@@ -271,7 +296,6 @@ DWORD WINAPI Pipe(LPVOID)
 			FreeLibraryAndExitThread((HMODULE)&__ImageBase, 0);
 		}
 		isDetachClear = false;
-		host_connected = false;
 		/* every hook was removed above: the next host gets the engine hooks again (enginecontrol.cpp HIJACK) */
 		MeguLitRehijack = true;
 		return Pipe(0);
@@ -382,7 +406,11 @@ void jitaddraddr(uint32_t em_addr, uintptr_t jitaddr, JITTYPE jittype)
 }
 bool NewHook_1(HookParam &hp, LPCSTR lpname, bool silentlyfail = false)
 {
-	if (++currentHook >= MAX_HOOK)
+	/* MeguLit 2026-12-25: hooks are inserted from several threads at once (the engine's own, the pipe's, a hide's watcher). The slot is
+	   this call's alone: with the shared counter read again below, two inserts took one slot, one of them freed the text buffer the
+	   other's live hook went on writing to, and the game ended with a corrupted heap (0xc0000374) */
+	const LONG slot = InterlockedIncrement(&currentHook);
+	if (slot >= MAX_HOOK)
 	{
 		Msg::Log(TR[TOO_MANY_HOOKS]);
 		return false;
@@ -391,11 +419,11 @@ bool NewHook_1(HookParam &hp, LPCSTR lpname, bool silentlyfail = false)
 		strncpy_s(hp.name, lpname, HOOK_NAME_SIZE - 1);
 
 	wcscpy_s(hp.hookcode, HOOKCODE_LEN, HookCode::Generate(hp, GetCurrentProcessId()).c_str());
-	if (!(*hooks)[currentHook].Insert(hp))
+	if (!(*hooks)[slot].Insert(hp))
 	{
 		if (!silentlyfail)
 			Msg::Log(TR[InsertHookFailed], WideStringToString(hp.hookcode).c_str());
-		(*hooks)[currentHook].Clear();
+		(*hooks)[slot].Clear();
 		return false;
 	}
 	else
@@ -526,6 +554,21 @@ bool NewHook(HookParam hp, LPCSTR name)
 		return false;
 	hp.type |= BREAK_POINT;
 	return NewHook_2(hp, name);
+}
+/* enginecontrol.cpp: the hooks put in between two moments, taken out again once the game's engine is known after all */
+LONG MeguLitHookSlot() { return currentHook; }
+void MeguLitDropHooks(LONG after, LONG last)
+{
+	for (LONG slot = after + 1; slot <= last && slot < MAX_HOOK; slot++)
+		(*hooks)[slot].Clear();
+}
+/* Leaf.cpp: a line the game sets without going past the hook that reads it (a loaded save) */
+extern void (*MeguLitSend)(TextHook *hook, hook_context *context); /* texthook.cc */
+void MeguLitSendTo(uint64_t address, hook_context *context)
+{
+	for (auto &hook : *hooks)
+		if (address && hook.address == address)
+			return MeguLitSend ? MeguLitSend(&hook, context) : void();
 }
 void RemoveHook(uint64_t addr, int maxOffset)
 {

@@ -530,6 +530,24 @@ class ScriptLineSync {
       }
     }
   }
+  /* the one choice group right after the current line, its conditional options left out; null when the script says anything else */
+  choiceAfterLine() {
+    const row = this.currentRow || this.rows[this.position];
+    if (!isBody(row)) return null;
+    const after = this.groups.filter(g=>g.after===this.position);
+    if (after.length !== 1 || after[0].partial) return null;
+    const options = after[0].options.filter(o=>!o.conditional);
+    return options.length>=2 ? {...after[0],options} : null;
+  }
+  /* every label a menu near the current line could show: the scene's last choice up to this line (the script comes back to it after an
+     option) and the next one, the options shown on a condition too (素晴らしき日々: a place already visited is no longer offered) */
+  optionsNearby() {
+    const row = this.rows[this.position];
+    if (!row) return [];
+    const start = this.position-row.index, here = this.groups.filter(g=>g.after>=start && this.rows[g.after]?.index===g.after-start);
+    const near = [here.filter(g=>g.after<=this.position).at(-1), here.find(g=>g.after>this.position)];
+    return [...new Set(near.flatMap(g=>g?.options||[]).filter(o=>!o.refs?.length).map(o=>o.text))].slice(0,12);
+  }
   /* the choice group the script puts right after the current line, when `text` (a side copy of the page) holds every one of its
      option labels after that line's own text (ライムライト・レモネードジャム: 「…どちらとも、余裕はなさそうだけど……。陽見さん莉々子陽見さん莉々子」);
      the line's own words never count (「陽見さんに伝えるか、莉々子に伝えるか」 names both options one line earlier) */
@@ -549,6 +567,20 @@ class ScriptLineSync {
     if (!line || at < 0) return null;
     const tail = page.slice(at+line.length), options = shown(after[0]);
     return options.every(o=>labels(o).some(l=>key(l) && tail.includes(key(l)))) ? {...after[0],options} : null;
+  }
+  /* `text` is nothing but the labels of one choice of the script, in its order: an engine that types its options into the message window
+     as if they were a line (智代アフター（智代后日谈）). An option on a condition may be missing; two are needed, and no line may say the same */
+  isChoiceText(text) {
+    const page = key(text);
+    if (!page || this.byText.get(page)?.some(c => isBody(c.row))) return false;
+    return this.groups.some(g => {
+      let rest = page, seen = 0;
+      for (const o of g.options) {
+        const label = labels(o).map(key).find(l => l && rest.startsWith(l));
+        if (label) { rest = rest.slice(label.length); seen++; } else if (!o.conditional) return false;
+      }
+      return !rest && seen > 1;
+    });
   }
   displayOptions(group,observed) {
     const keys=observed.map(key);

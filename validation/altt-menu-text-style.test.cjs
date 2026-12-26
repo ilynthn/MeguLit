@@ -216,3 +216,22 @@ test('Alt+T 文字 → 菜单: every control changes the menu text that is up, i
   await saved('choiceCnX',0);
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });
+
+/* 2026-12-24 戦国ランス（战国兰斯）: what a character says in a battle, in a white balloon whose rows stand 2 px apart, for two seconds: the reading
+   of the second row was drawn over the row above the first, the translation was white on white, and the line before stayed half a second over the next */
+test('a line in a battle balloon: readings only where there is room, the translation in the game\'s colour, gone at once',{skip:!hasEdge&&'Edge not installed',timeout:180000},async()=>{
+ const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-battle-line-'));let browser;
+ try{
+  browser=await startEdge(path.join(temp,'edge'));
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
+  await scenes.open(browser,["window.__prefs={furigana:true};window.__megulitChinese.rubyAnnotations=t=>[{start:0,end:2,reading:'かな'}];1",read('web/reader/modules/game-style.js'),read('web/reader/modules/art-text.js')]);
+  const line={id:'ui:menu:talk:1.0',source:'engine',role:'menu',speech:true,visible:true,sw:1366,sh:768,translation:'这场仗我不会输',
+   rows:[{text:'合戦だから',x:100,y:200,w:120,h:24,color:'#201008'},{text:'合戦だから',x:100,y:226,w:120,h:24,color:'#201008'}]};
+  const seen=await browser.evaluate(`(async()=>{window.__megulitChinese.artText(${JSON.stringify(line)});await new Promise(r=>setTimeout(r,300));
+   const cn=document.querySelector('.megulit-art-cn');
+   const up={readings:[...document.querySelectorAll('.megulit-art-reading')].map(n=>getComputedStyle(n).visibility),color:cn&&getComputedStyle(cn).color};
+   window.__megulitChinese.artText({id:'ui:menu:talk:1.0',visible:false});return {...up,left:document.querySelectorAll('.megulit-art-item').length};})()`);
+  assert.deepEqual(seen.readings,['visible','hidden'],'the second row has no room for its reading');
+  assert.equal(seen.color,'rgb(32, 16, 8)');assert.equal(seen.left,0);
+ }finally{await browser?.stop();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
+});

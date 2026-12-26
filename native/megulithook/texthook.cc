@@ -7,9 +7,17 @@
 #include "MeguLitDrawSkip.h"
 #include "MeguLitMarks.h"
 #include "MeguLitBlankMerge.h"
+#include "EngineBodyControl.h"
 int MeguLitEmbedArm(HookParam &hp, TextBuffer &buff, const ThreadParam &tp);
 void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const ThreadParam &tp, const TextBuffer &buffer);
 ThreadParam MeguLitEmbedTp{};
+bool (*MeguLitKeepText)(const ThreadParam &tp, const char *answer, size_t size) = nullptr; /* ArtemisBody.h: the engine keeps its words, the layer that holds them is not drawn */
+/* MeguLit (YurisMessage.h, CS2Plane.h): a hook that hid its line ahead of the answer; called when the bridge gives this line no blank.
+   late: it did not say no, its answer did not come in time (embed_util.cc) */
+void (*MeguLitEmbedRefused)(HookParam *, bool late) = nullptr;
+extern thread_local bool MeguLitEmbedLate;
+void (*MeguLitVmMessage)(const char *text, size_t size) = nullptr; // AliceDraw.h: the message AliceSoft's script machine hands over, on the game's thread
+volatile LONG MeguLitVmHooked = 0; // AliceDraw.h: that hook is in
 extern WinMutex viewMutex;
 
 // - Unnamed helpers -
@@ -17,7 +25,7 @@ extern WinMutex viewMutex;
 namespace
 { // unnamed
 #ifndef _WIN64
-	BYTE common_hook[] = {
+	const BYTE common_hook[] = {
 		0x9c,					// pushfd
 		0x60,					// pushad
 		0x9c,					// pushfd ; Artikash 11/4/2018: not sure why pushfd happens twice. Anyway, after this a total of 0x28 bytes are pushed
@@ -34,7 +42,7 @@ namespace
 	};
 	int this_offset = 9, send_offset = 14, original_offset = 24;
 #else
-	BYTE common_hook[] = {
+	const BYTE common_hook[] = {
 		0x9c,		// push rflags
 		0x50,		// push rax
 		0x53,		// push rbx
@@ -128,8 +136,11 @@ uintptr_t getasbaddr(const HookParam &hp)
 	}
 	return address;
 }
+/* main.cc MeguLitSendTo: Send is this class's own, and its header is upstream's */
+void (*MeguLitSend)(TextHook *hook, hook_context *context) = nullptr;
 bool TextHook::Insert(HookParam hp)
 {
+	MeguLitSend = [](TextHook *hook, hook_context *context) { hook->Send(context); };
 
 	auto addr = getasbaddr(hp);
 	if (!addr)
@@ -147,7 +158,10 @@ bool TextHook::Insert(HookParam hp)
 		return InsertReadCode();
 	if (hp.type & BREAK_POINT)
 		return InsertBreakPoint();
-	return InsertHookCode();
+	const bool inserted = InsertHookCode();
+	if (inserted && !strcmp(hp.name, "System42"))
+		InterlockedExchange(&MeguLitVmHooked, 1);
+	return inserted;
 }
 uintptr_t win64find0000(uintptr_t addr)
 {
@@ -222,8 +236,11 @@ static uintptr_t jitgetaddr(hook_context *context, HookParam *hp, bool offset)
 		return 0;
 	}
 }
+volatile bool MeguLitAskPairs = false; /* MeguLit (ArtemisBody.h): the bracket or full stop of a Shift-JIS game laid out alone is two bytes and belongs to the line */
 bool checklengthembedable(const HookParam &hp, size_t size)
 {
+	if (MeguLitAskPairs && size == 2 && !(hp.type & (CODEC_UTF16 | CODEC_UTF32 | CODEC_UTF8)))
+		return true;
 	size_t len;
 	if (hp.type & CODEC_UTF16)
 		len = 2;
@@ -251,6 +268,9 @@ void TextHook::Send(uintptr_t lpDataBase)
 }
 void TextHook::Send(hook_context *context)
 {
+	/* MeguLit (MeguLitDrawSkip.h): a skipped draw call made again after the hide went off; its text went out the first time */
+	if (MeguLitDrawSkip::Again())
+		return;
 	auto buffer = (TextOutput_T *)(local_buffer + TEXT_BUFFER_PREFIX);
 	TextBuffer buff{buffer->data, 0};
 	_InterlockedIncrement((long *)&useCount);
@@ -325,6 +345,8 @@ void TextHook::Send(hook_context *context)
 			buff.size = GetLength(context, lpDataIn);
 		}
 
+		if (EngineBody::Marks(hp.name))
+			lpSplit = EngineBody::Kind(hp.address, (const char *)lpDataIn, context->stack); /* MeguLit (EngineBodyControl.h) */
 		if (buff.size <= 0)
 			__leave;
 		if (buff.size > TEXT_BUFFER_SIZE)
@@ -375,6 +397,8 @@ void TextHook::Send(hook_context *context)
 			if (buff.size <= 0)
 				__leave;
 		}
+		if (MeguLitVmMessage && !strcmp(hp.name, "System42"))
+			MeguLitVmMessage((const char *)buff.data, buff.size);
 
 		static BYTE ZeroCheckBuffer[TEXT_BUFFER_SIZE] = {0};
 		if (memcmp(ZeroCheckBuffer, buff.data, buff.size) == 0)
@@ -434,6 +458,9 @@ void TextHook::Send(hook_context *context)
 					*plpdatain = ((*plpdatain) & ~(uintptr_t)0xffff) | b;
 			}
 		}
+		/* MeguLit (KeptGlyphs.h): the paste of a kept character is told from others by the text of this stream, whether or not it is switched on now */
+		else if (!(hp.type & EMBED_ABLE))
+			MeguLitGdiHide::Overheard(tp, hp, buff);
 
 		if (canembed && (check_embed_able(tp)))
 		{
@@ -445,7 +472,11 @@ void TextHook::Send(hook_context *context)
 				zeros = 4;
 			if (waitfornotify(&buff, tp))
 			{
-				if (hp.type & EMBED_AFTER_NEW)
+				if (EngineBody::Keeps(hp.name))
+					; /* MeguLit (EngineBodyControl.h KeepText): the engine lays the text out as written and draws none of it */
+				else if (MeguLitKeepText && MeguLitKeepText(tp, (const char *)buff.data, buff.size))
+					; /* hidden another way: nothing is written */
+				else if (hp.type & EMBED_AFTER_NEW)
 				{
 					auto size = max(size_origin, buff.size + zeros);
 					auto _ = new char[size];
@@ -477,7 +508,11 @@ void TextHook::Send(hook_context *context)
 					unity_ui_string_embed_fun(context->argof(hp.offset, hp), buff);
 				}
 			}
+			else if (hp.embed_fun && MeguLitEmbedRefused)
+				MeguLitEmbedRefused(&hp, MeguLitEmbedLate);
 		}
+		else if (hp.embed_fun && MeguLitEmbedRefused && check_embed_able(tp)) /* too long or unreadable: the bridge was not asked */
+			MeguLitEmbedRefused(&hp, false);
 	}
 	__except (EXCEPTION_EXECUTE_HANDLER)
 	{
@@ -511,12 +546,43 @@ void TextHook::RemoveBreakPoint()
 {
 	remove_veh_hook(location);
 }
+/* A hook removed under a thread that may still return into it stays created and switched off (RemoveHookCode), and MinHook takes no second
+   one there. The game's thread can stay like that for as long as a line is up: it waits for the click inside the hooked function, with an old
+   return address of the stub left on its stack. MeguLit's bridge started again in that moment got no hook there, so the engine's text and
+   places were gone until the game was restarted (NScripter, 2026-12-25). That hook is whole: its stub now calls the new TextHook, and the
+   jump goes back in. Nothing is freed and what the waiting thread returns to is not touched.
+   ReusedStubs: the stub that is entered at such a target, for the next removal; the hook's own is never run there. */
+static std::mutex reusedLock;
+static std::unordered_map<void *, BYTE *> ReusedStubs;
+static void *ReuseKept(TextHook *hook, void *target, void *send)
+{
+	MeguLitUnhook::Kept kept = {};
+	if (!MeguLitUnhook::TakeKept(target, kept))
+		return nullptr;
+	BYTE *stub = kept.nspans > 1 ? (BYTE *)kept.spans[kept.nspans - 1].lo : nullptr;
+	if (!stub || *(void **)(stub + send_offset) != send) /* a function replaced there (embed_util.cc) */
+	{
+		MeguLitUnhook::KeepAgain(kept);
+		return nullptr;
+	}
+	*(TextHook **)(stub + this_offset) = hook;
+	std::lock_guard _(reusedLock);
+	ReusedStubs[target] = stub;
+	return *(void **)(stub + original_offset);
+}
 bool TextHook::InsertHookCode()
 {
 
 	VirtualProtect(location, 10, PAGE_EXECUTE_READWRITE, DUMMY);
 	void *original;
 	MH_STATUS error;
+	void (TextHook::*send)(uintptr_t) = &TextHook::Send;
+	if ((original = ReuseKept(this, location, *(void **)&send)))
+	{
+		memcpy(trampoline, common_hook, sizeof(common_hook));
+		*(void **)(trampoline + original_offset) = original;
+		return MH_EnableHook(location) == MH_OK;
+	}
 	/* a hook removed here earlier may have been kept (a thread could still have been inside): free it first. Its
 	   address is no TextHook's any more, so RemoveHook below would never clear it (that looped forever) */
 	MeguLitUnhook::RetryKept(location);
@@ -527,10 +593,12 @@ bool TextHook::InsertHookCode()
 		else
 			return Msg::Log(MH_StatusToString(error)), false;
 
-	*(TextHook **)(common_hook + this_offset) = this;
-	*(void(TextHook::**)(uintptr_t))(common_hook + send_offset) = &TextHook::Send;
-	*(void **)(common_hook + original_offset) = original;
+	/* MeguLit 2026-12-25: filled in this hook's own copy. Filled in the shared template first, two threads inserting at once gave a hook
+	   the other one's object or original function */
 	memcpy(trampoline, common_hook, sizeof(common_hook));
+	*(TextHook **)(trampoline + this_offset) = this;
+	*(void(TextHook::**)(uintptr_t))(trampoline + send_offset) = &TextHook::Send;
+	*(void **)(trampoline + original_offset) = original;
 	return MH_EnableHook(location) == MH_OK;
 }
 bool SafeFilterFun(HookParam &hp, TextBuffer &buff)
@@ -626,6 +694,15 @@ void TextHook::RemoveHookCode()
 		Sleep(1);
 	void *original = *(void **)(trampoline + original_offset);
 	MeguLitUnhook::Span stub{(uintptr_t)trampoline, (uintptr_t)trampoline + sizeof(common_hook)};
+	{
+		std::lock_guard _(reusedLock);
+		auto reused = ReusedStubs.find(location);
+		if (reused != ReusedStubs.end())
+		{
+			stub = {(uintptr_t)reused->second, (uintptr_t)reused->second + sizeof(common_hook)};
+			ReusedStubs.erase(reused);
+		}
+	}
 	const volatile LONG *counts[1] = {(const volatile LONG *)&useCount};
 	if (!MeguLitUnhook::RemoveMinHook(location, original, &stub, 1, counts, 1, 2000))
 		Msg::Log("MeguLit hook at %p kept, not freed: a thread may still return into it", location);

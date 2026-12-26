@@ -18,6 +18,7 @@
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net'),http=require('node:http');
 const {formatChars}=require('./text-paths.cjs');
 /* engine-draw: the RPG Maker MV/MZ reader (engine layer) rides along with the DOM page script */
+const {evaluate}=require('./cdp-report.cjs');
 const {RPGM_SCRIPT}=require('./text-paths-rpgm.cjs');
 
 /* ---- which games: a Chromium shell next to the program (generic, any web engine) ---------------------------------- */
@@ -102,7 +103,7 @@ const PAGE_SCRIPT=String.raw`(function(){
     if(!/[\s　​﻿]/.test(ch)){var r=document.createRange();r.setStart(n,i);r.setEnd(n,i+len);var b=r.getClientRects();
      if(b.length&&b[0].width>0&&b[0].height>0){var q=b[0];if(!em)em=(parseFloat(cs.fontSize)||0)*dpr;if(prevTop!==null&&Math.abs(q.top-prevTop)>q.height/2)text+='\n';prevTop=q.top;text+=ch;rects.push([q.left*dpr,q.top*dpr,q.width*dpr,q.height*dpr]);}}
     i+=len;}}
-  return {rects:rects,text:text,hidden:hidden&&rects.length>0,sw:innerWidth*dpr,sh:innerHeight*dpr,em:em,color:gameColor(el,body)};}
+  return {rects:rects,text:text,hidden:hidden&&rects.length>0,sw:innerWidth*dpr,sh:innerHeight*dpr,em:em,color:gameColor(el,body),look:body?S.look:''};}
  /* The colour the game gives this line (read / unread colours), also while MeguLit hides it: the hide rule is lifted for one
     synchronous style read (nothing is painted in between) and put back. The first visible text node speaks for the line.
     2026-12-22 a name or a choice is read with the walk it is measured with (the dialogue's walk leaves their text out), and their
@@ -113,13 +114,38 @@ const PAGE_SCRIPT=String.raw`(function(){
     A glyph whose fill is transparent and only its text-shadow shows (塩味の夢の中's choice buttons on hover: color:transparent,
     text-shadow #ff859d) looks the shadow's colour; that is the colour the player sees. */
  function hex(c){var m=/rgba?\(([^)]*)\)/.exec(c||'');if(!m)return '';var p=m[1].split(/[ ,\/]+/).filter(Boolean);if(p.length<3||p.length>=4&&+p[3]===0)return '';var s='';for(var i=0;i<3;i++){var v=Math.max(0,Math.min(255,Math.round(+p[i])));if(!(v>=0))return '';s+=(v<16?'0':'')+v.toString(16);}return s;}
- function gameColor(el,body){var on=el.hasAttribute('data-megulit-hide'),h=document.documentElement,root=['data-megulit-uihide','data-megulit-uihide-v4','data-megulit-uinames'].filter(function(a){return h.hasAttribute(a);}),c='';
+ /* cfg.look (draw.webLook, 2026-12-24, 塩味の夢の中: pink letters with a pale shadow came back with a black outline): the outline and the
+    shadows of the same text node, in shares of its font size: s:<width>:<rrggbbaa> and h:<x>:<y>:<blur>:<rrggbbaa>, 'none' = bare letters */
+ function hexa(c){var a=/rgba?\(([^)]*)\)/.exec(c||''),h=hex(c);if(!h||!a)return '';var p=a[1].split(/[ ,\/]+/).filter(Boolean),v=p.length>=4?Math.max(0,Math.min(255,Math.round(+p[3]*255))):255;return h+(v<16?'0':'')+v.toString(16);}
+ function lookOf(cs){var em=parseFloat(cs.fontSize)||0,out=[],w=parseFloat(cs.webkitTextStrokeWidth)||0,k,re=/(rgba?\([^)]*\))\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/g,m,n=function(v){return Math.round(v/em*1000)/1000;};if(!(em>0))return '';
+  if(w>0&&(k=hexa(cs.webkitTextStrokeColor)))out.push('s:'+n(w)+':'+k);
+  while((m=re.exec(cs.textShadow||''))&&out.length<16)if((k=hexa(m[1])))out.push('h:'+n(+m[2])+':'+n(+m[3])+':'+n(+m[4])+':'+k);
+  return out.join(';')||'none';}
+ function gameColor(el,body){S.look='';var on=el.hasAttribute('data-megulit-hide'),h=document.documentElement,root=['data-megulit-uihide','data-megulit-uihide-v4','data-megulit-uinames'].filter(function(a){return h.hasAttribute(a);}),c='';
   if(on||root.length){ensureStyle();var st=S.style;if(st.textContent.indexOf('data-megulit-still')<0)st.textContent+='html[data-megulit-still] *{transition:none!important}';h.setAttribute('data-megulit-still','');}
   try{if(on)el.removeAttribute('data-megulit-hide');root.forEach(function(a){h.removeAttribute(a);});
    var w=walker(el,body!==false),n;while((n=w.nextNode()))if(/\S/.test(n.data)&&painted(n.parentElement))break;
-   if(n){var cs=getComputedStyle(n.parentElement);c=hex(cs.webkitTextFillColor)||hex(cs.color)||hex(cs.textShadow);}}catch(e){}
+   if(n){var cs=getComputedStyle(n.parentElement);if(S.cfg.look&&body)S.look=lookOf(cs);c=hex(cs.webkitTextFillColor)||hex(cs.color)||hex(cs.textShadow);}}catch(e){}
   try{if(on)el.setAttribute('data-megulit-hide','');root.forEach(function(a){h.setAttribute(a,'');});if(on||root.length)getComputedStyle(el).color;}catch(e){}
   h.removeAttribute('data-megulit-still');return c;}
+ /* 2026-12-24 (MAMIYA: the reading of 花 stood on the name 老婆, centred right above the message): the lower edge of the name over the line's
+    first row, client pixels; the reader's readings stay under it (over=, core/text-paths.cjs) */
+ function nameOver(m){if(!S.cfg.line||!m.rects.length)return 0;var top=Infinity,low=0,left=Infinity,right=0;
+  m.rects.forEach(function(r){if(r[1]<top){top=r[1];low=r[1]+r[3];}left=Math.min(left,r[0]);right=Math.max(right,r[0]+r[2]);});
+  var list=nameAreas().concat(Array.prototype.slice.call(document.querySelectorAll('.chara_name_area'),0,40)),edge=0;
+  list.forEach(function(el){if(!el||!visible(el))return;var d=window.devicePixelRatio||1,w=walker(el,false);
+   for(var n;(n=w.nextNode());){if(!norm(n.data))continue;var g=document.createRange();g.selectNodeContents(n);var b=g.getBoundingClientRect(),y=b.bottom*d;
+    if(b.width>0&&b.left*d<right&&b.right*d>left&&b.top*d<top&&y<(top+low)/2&&y>top-(low-top)*2)edge=Math.max(edge,y);}});
+  return edge;}
+ /* 2026-12-25 (a sentence broken with [r] low in its window: the strip every game keeps free for buttons nobody told MeguLit of
+    (placement.translationButtonRows) left one row of a two-row translation): the lower edge of the box the message is set in, client pixels.
+    The room down to it is the text's own; the buttons the engine keeps on its fixed layer end it where they stand under the message
+    (foot=, core/text-paths.cjs). */
+ function textFoot(el,m){if(!S.cfg.line||!m.rects.length)return 0;var d=window.devicePixelRatio||1,box=el.getBoundingClientRect(),foot=Math.min(box.bottom,innerHeight)*d,low=0;
+  m.rects.forEach(function(r){low=Math.max(low,r[1]+r[3]);});
+  Array.prototype.slice.call(document.querySelectorAll('.fixlayer'),0,60).forEach(function(n){if(!visible(n))return;var b=n.getBoundingClientRect();
+   if(b.width>0&&b.left<box.right&&b.right>box.left&&b.bottom*d>low)foot=Math.min(foot,b.top*d);});
+  return foot>low?foot:0;}
  function clearBody(){S.done=true;if(S.live)send({line:S.line,hidden:false,sw:innerWidth*(window.devicePixelRatio||1),sh:innerHeight*(window.devicePixelRatio||1),rects:[],text:''});S.live=false;S.last='';S.key='';S.first=null;}
  function scan(){S.timer=0;try{
   var el=pick();if(el!==S.el){clearBody();S.el=el;}apply();
@@ -134,9 +160,10 @@ const PAGE_SCRIPT=String.raw`(function(){
   if(!(S.last&&(flat.indexOf(S.last)===0||S.last.indexOf(flat)===0)))S.line++;
   /* TyranoScript says when the sentence is typed out (stat.is_adding_text): MeguLit takes the line then (core/rpgm-source.cjs) */
   var k=kag(),done=k?k.stat.is_adding_text!==true:undefined;S.done=done!==false;
-  var key=S.line+'|'+m.text+'|'+m.hidden+'|'+m.color+'|'+m.em+'|'+done+'|'+m.rects.map(function(q){return q.map(Math.round).join(',');}).join(';');
+  var over=nameOver(m),foot=textFoot(el,m);
+  var key=S.line+'|'+m.text+'|'+m.hidden+'|'+m.color+'|'+m.em+'|'+done+'|'+Math.round(over)+'|'+Math.round(foot)+'|'+m.rects.map(function(q){return q.map(Math.round).join(',');}).join(';');
   if(key===S.key)return;S.key=key;S.last=flat;S.live=true;
-  var o={line:S.line,hidden:m.hidden,sw:m.sw,sh:m.sh,rects:m.rects,text:m.text,em:m.em,color:m.color};if(done!==undefined)o.done=done;send(o);
+  var o={line:S.line,hidden:m.hidden,sw:m.sw,sh:m.sh,rects:m.rects,text:m.text,em:m.em,color:m.color};if(done!==undefined)o.done=done;if(over)o.over=over;if(foot)o.foot=foot;send(o);
  }catch(e){send({status:'error '+(e&&e.message)});}}
  function later(){if(!S.timer)S.timer=setTimeout(function(){scan();if(uiHiding()||uiNames()||S.cfg.log)uiScan();},40);}
  /* Engine-owned UI stays visible and clickable; glyph rects keep wrapped rows out of the space between them. */
@@ -180,7 +207,7 @@ const PAGE_SCRIPT=String.raw`(function(){
    /* the style the reader draws with goes in the key: a choice that only changes its colour on hover (review of #2684) is reported again */
    var key=JSON.stringify(items.map(function(it){return [it.t,it.box.map(Math.round),it.rects.map(function(q){return q.map(Math.round);}),it.hidden,it.color,it.em];})),had=S.uiKey[rs[0]];if(had===key||had===undefined&&!items.length)return;S.uiKey[rs[0]]=key;var line=++S.ui;
    if(!items.length){send({ui:true,line:line,hidden:false,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':',box:[0,0,0,0],rects:[],text:''});return;}
-   items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':'+j,box:it.box,rects:it.rects,text:it.t,em:it.em,color:it.color});});});restoreLog(keep);
+   items.forEach(function(it,j){var o={ui:true,line:line,hidden:it.hidden,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':'+j,box:it.box,rects:it.rects,text:it.t,em:it.em,color:it.color};if(items.length>1)o.of=items.length;send(o);});});restoreLog(keep);
  }catch(e){}}
  /* the last character of a typewriter changes nothing in the page: the end of typing is looked for while a sentence is still typing */
  /* 2026-12-22 the engine the page runs, said once (WebTextPath.onEngine -> HookNative.learnEngine): a game the library names no engine for */
@@ -189,7 +216,9 @@ const PAGE_SCRIPT=String.raw`(function(){
  /* cfg.line (the page is the line): showing the original is no new sentence; the line stays and is reported again, shown by the game
     (review of #2684: cleared and read again under a new number, the reader took it for a new line) */
  window.__megulitText={hide:function(on){on=!!on;if(S.on&&!on){if(!S.cfg.line)clearBody();clearUi();}S.on=on;apply();S.key='';later();return S.on;},want:function(t){S.wanted=String(t||'');later();},scan:scan,
-  config:function(c){c=c||{};var cfg={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,log:c.log===true,line:c.line===true,stay:c.stay===true};if(S.cfg.roles&&!cfg.roles||S.cfg.log&&!cfg.log)clearUi();S.cfg=cfg;apply();S.key='';later();return S.cfg;},
+  config:function(c){c=c||{};var cfg={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,log:c.log===true,line:c.line===true,stay:c.stay===true,look:c.look===true};if(S.cfg.roles&&!cfg.roles||S.cfg.log&&!cfg.log)clearUi();S.cfg=cfg;apply();S.key='';later();return S.cfg;},
+  /* what stands on the page is told once more, as it is (WebTextPath.wake) */
+  again:function(){S.key='';S.uiKey={};later();},
   stop:function(){this.config({});this.hide(false);}};
  /* cfg.stay: a sentence may arrive in the very task that closes the menu, while nothing is marked: the observer runs before that task is
     painted, so the message layer is marked there and not 40 ms later */
@@ -232,13 +261,21 @@ async function restorePage(c){
     whose id is 32 letters a-p: its HTML document is the game. DevTools, chrome: pages and other extension URLs stay out. */
 const appPage=url=>!/^(devtools|chrome):/i.test(url)&&(!/^chrome-extension:/i.test(url)||/^chrome-extension:\/\/[a-p]{32}\/[^?#]*\.html?(?:[?#]|$)/i.test(url));
 class WebTextPath{
- constructor({port,onChars=()=>{},onSource=()=>{},onStatus=()=>{},canary=null,now=()=>Date.now()}){Object.assign(this,{port,onChars,onSource,onStatus,canary,now});this.drawCfg=null;this.pages=new Map();this.on=false;this.wanted='';this.stopped=false;this.armed=false;this.client=null;this.rows=new Map();}
+ constructor({port,link=false,onChars=()=>{},onSource=()=>{},onStatus=()=>{},canary=null,now=()=>Date.now()}){Object.assign(this,{port,link,onChars,onSource,onStatus,canary,now});this.drawCfg=null;this.pages=new Map();this.on=false;this.wanted='';this.stopped=false;this.armed=false;this.client=null;this.rows=new Map();}
+ /* a runtime with no debugging port: the page connects to MeguLit instead (core/nw-link.cjs), every document anew */
+ async listen(){this.server=await require('./nw-link.cjs').listen(t=>{
+   if(this.stopped||!appPage(t.url)){t.connection.close();return;}
+   this.attachPage(t,10000).catch(e=>this.onStatus('attach '+e.message));});
+  return this.server;}
  async attach({timeout=60000}={}){const until=this.now()+timeout;
-  const details=this.discovery={phase:'no-endpoint',attempts:0};
+  if(this.link){const details=this.discovery={phase:'no-page'};
+   while(!this.stopped&&!this.pages.size&&this.now()<until)await new Promise(r=>setTimeout(r,100));
+   details.phase=this.stopped?'stopped':this.pages.size?'ready':'no-page';return details.phase==='ready';}
+  const details=this.discovery={phase:'no-endpoint',attempts:0};let patience=2000;
   while(!this.stopped&&this.now()<until){
    let list;details.attempts++;
-   try{list=await getJson(this.port,'/json/list',Math.min(2000,until-this.now()));if(!Array.isArray(list))throw Error('CDP_INVALID_LIST');}
-   catch(e){if(details.phase==='no-endpoint'||details.phase==='invalid-endpoint'){
+   try{list=await getJson(this.port,'/json/list',Math.min(patience,until-this.now()));if(!Array.isArray(list))throw Error('CDP_INVALID_LIST');}
+   catch(e){if(e.message==='CDP_HTTP_TIMEOUT')patience=Math.min(10000,patience*2);if(details.phase==='no-endpoint'||details.phase==='invalid-endpoint'){
      const invalid=/^CDP_(?:HTTP_\d+|INVALID_|LIST_TOO_LARGE)/.test(e.message);
      if(invalid||details.phase==='no-endpoint'){details.phase=invalid?'invalid-endpoint':'no-endpoint';details.reason=e.code||e.message;}
     }list=null;}
@@ -257,9 +294,18 @@ class WebTextPath{
    if(this.pages.size){details.phase='ready';delete details.reason;return true;}
    if(!this.stopped)await new Promise(r=>setTimeout(r,Math.max(0,Math.min(500,until-this.now()))));}
   if(this.stopped)details.phase='stopped';return false;}
+ /* 2026-12-26 (an RPG Maker MV game on a slow machine: the page's port took the call and answered none of 24 within 2 s; MeguLit gave up
+    after a minute and the whole session had no text) a page that is late is asked again for as long as the game runs: whoever started
+    the game stops this path when the game ends (services/bridge.cjs joinEnginePath). onRound: each round's outcome, for the log */
+ async attachWhileRunning({timeout=60000,pause=2000,onRound=()=>{}}={}){
+  for(let round=1;;round++){
+   const ok=await this.attach({timeout});onRound(ok,round);
+   if(ok||this.stopped||this.discovery?.restore==='unconfirmed')return ok;
+   await new Promise(r=>setTimeout(r,pause));if(this.stopped)return false;}}
  attachPage(t,timeout=60000){this.attaching??=new Set();const p=this.attachPageInner(t,timeout);this.attaching.add(p);p.then(()=>this.attaching.delete(p),()=>this.attaching.delete(p));return p;}
- async attachPageInner(t,timeout){if(this.stopped)return;const c=new Cdp(t.webSocketDebuggerUrl,timeout);this.connections??=new Set();this.connections.add(c);c.closed.then(()=>{if(this.pages.get(t.id)===c)this.pages.delete(t.id);this.connections.delete(c);});const current=()=>{if(this.stopped)throw Error('READER_DISABLED');};try{await c.ready;current();
+ async attachPageInner(t,timeout){if(this.stopped)return;const c=t.connection?t.connection.start(timeout):new Cdp(t.webSocketDebuggerUrl,timeout);this.connections??=new Set();this.connections.add(c);c.closed.then(()=>{if(this.pages.get(t.id)===c)this.pages.delete(t.id);this.connections.delete(c);if(t.connection)this.left(c);});const current=()=>{if(this.stopped)throw Error('READER_DISABLED');};try{await c.ready;current();
   c.handlers.add(m=>{if(m.method==='Runtime.bindingCalled'&&m.params?.name==='__megulitReport')this.report(m.params.payload,c);});
+  c.handlers.add(m=>{if(m.method==='Runtime.executionContextsCleared')this.left(c);});
   await c.send('Runtime.enable');current();const bridge=require('./cdp-report.cjs'),channel=await bridge.reporter(c,{report:s=>this.report(s,c),active:()=>!this.stopped&&!c.isClosed,status:s=>this.onStatus(s)});current();
   await c.send('Page.enable').catch(error=>{if(!bridge.missingMethod(error))throw error;});current();c.scriptIds=[];let refresh=channel.legacy;for(const source of [PAGE_SCRIPT,RPGM_SCRIPT]){let result;try{result=await c.send('Page.addScriptToEvaluateOnNewDocument',{source});}catch(error){if(!bridge.missingMethod(error))throw error;refresh=true;}if(result?.identifier)c.scriptIds.push(result.identifier);current();}
   const resetSource=()=>{const {RpgmSource}=require('./rpgm-source.cjs');for(const [key,engine] of [['rpgmSource','rpgm'],['webSource','web']]){const old=c[key];if(old&&!old.cleared)this.onSource({engine,clear:true,line:old.line,owner:old.owner});c[key]=new RpgmSource(engine);}};const install=async()=>{current();resetSource();await channel.bootstrap();current();await bridge.evaluate(c,PAGE_SCRIPT);current();await bridge.evaluate(c,RPGM_SCRIPT);current();const ready=await bridge.evaluate(c,'!!(window.__megulitText&&window.__megulitRpgm)');if(ready?.result?.value!==true)throw Error('CDP_SCRIPT_REJECTED');current();await this.sync(c);current();await channel.drain();};
@@ -293,39 +339,70 @@ class WebTextPath{
   this.surfaceReady=ready;
   for(const page of this.pages.values())this.sync(page).catch(()=>{});
  }
- sync(c){if(this.stopped)return Promise.resolve();const hide=this.on&&this.surfaceReady!==false;return this.evaluate(c,'window.__megulitText&&(window.__megulitText.want('+JSON.stringify(this.wanted)+'),window.__megulitText.hide('+(hide?'true':'false')+'));'+(this.drawCfg?'window.__megulitRpgm&&window.__megulitRpgm.config('+JSON.stringify(this.drawCfg)+');window.__megulitText&&window.__megulitText.config&&window.__megulitText.config('+JSON.stringify(this.drawCfg)+');':'')+'window.__megulitRpgm&&window.__megulitRpgm.hide('+ (hide?'true':'false')+');');}
+ /* 2026-12-24 (MAMIYA, TyranoScript: learning mode switched off and on again, and no sentence was read any more, only the game's own text
+    stayed): switching it off ended this session, and only a start of the game makes one; the port and the token belong to that start.
+    rest(): the page draws its own text, nothing it says is taken, the connection stays. wake(): the reader that opened since then has
+    taken the session over (core/text-paths-launch.cjs attach); each page tells again what stands on it. */
+ async rest(){
+  if(this.stopped)return this.stop();if(this.resting)return;
+  this.resting=true;this.on=false;this.surfaceReady=undefined;this.rows.clear();
+  this.onSource({engine:'rpgm',clear:true,terminal:true});this.onSource({engine:'web',clear:true,terminal:true});
+  let timer;
+  try{
+   const work=(async()=>{await Promise.allSettled([...(this.attaching||[])]);
+    await Promise.all([...this.pages.values()].map(c=>evaluate(c,'window.__megulitText&&window.__megulitText.hide(false);window.__megulitRpgm&&window.__megulitRpgm.hide(false);')));})();
+   work.catch(()=>{});await Promise.race([work,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('READER_REST_TIMEOUT')),2000);})]);
+  }catch{return this.stop();}finally{clearTimeout(timer);}
+ }
+ async wake(){
+  if(this.stopped||!this.resting)return false;this.resting=false;
+  const {RpgmSource}=require('./rpgm-source.cjs');
+  for(const c of this.pages.values()){c.rpgmSource=new RpgmSource('rpgm');c.webSource=new RpgmSource('web');}
+  await Promise.allSettled([...this.pages.values()].map(c=>this.sync(c).then(()=>evaluate(c,'window.__megulitRpgm&&window.__megulitRpgm.again();window.__megulitText&&window.__megulitText.again();'))));
+  return true;
+ }
+ sync(c){if(this.stopped)return Promise.resolve();const hide=this.on&&!this.resting&&this.surfaceReady!==false;return this.evaluate(c,'window.__megulitText&&(window.__megulitText.want('+JSON.stringify(this.wanted)+'),window.__megulitText.hide('+(hide?'true':'false')+'));'+(this.drawCfg?'window.__megulitRpgm&&window.__megulitRpgm.config('+JSON.stringify(this.drawCfg)+');window.__megulitText&&window.__megulitText.config&&window.__megulitText.config('+JSON.stringify(this.drawCfg)+');':'')+'window.__megulitRpgm&&window.__megulitRpgm.hide('+ (hide?'true':'false')+');');}
  /* Role permissions for the page scripts. */
  async drawConfig(cfg){
   const legacy=cfg?.roles===true&&cfg?.webUiHide===true;
   const names=(legacy||cfg?.webNameHide===true)&&cfg?.names===true,choices=legacy||cfg?.webChoiceHide===true;
   const roles=cfg?.roles===true||names||choices||cfg?.rpgmBacklog===true;
   const c={roles,...(cfg?.textPath===true?{line:true}:{}),...(roles&&!cfg.roles?{uiOnly:true}:{}),...(cfg?.roles===true&&cfg?.rpgmMessageOnly===true?{windows:false}:{}),...(cfg?.tyranoBacklog===true?{log:true}:{}),
-   ...(cfg?.rpgmBacklog===true?{rpgmLog:true}:{}),...(choices?{uiHide:true}:{}),...(names?{names:true}:{}),...(cfg?.webMarkStays===true?{stay:true}:{}),...(cfg?.webRehide===true?{rehide:true}:{}),...(cfg?.rpgmUiSize===true?{uiSize:true}:{})};
-  if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;for(const p of this.pages.values())await this.sync(p);}
+   ...(cfg?.rpgmBacklog===true?{rpgmLog:true}:{}),...(choices?{uiHide:true}:{}),...(names?{names:true}:{}),...(cfg?.webMarkStays===true?{stay:true}:{}),...(cfg?.webRehide===true?{rehide:true}:{}),...(cfg?.webLook===true?{look:true}:{}),...(cfg?.rpgmUiSize===true?{uiSize:true}:{})};
+  if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;await this.tell();}
  async hide(on){this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('web')){this.on=false;this.onStatus('web invisible drawing off for this game (crash canary)');}
-  for(const c of this.pages.values())await this.sync(c);}
- async want(text){this.wanted=String(text||'');for(const c of this.pages.values())await this.sync(c);}
+  await this.tell();}
+ async want(text){this.wanted=String(text||'');await this.tell();}
+ /* 2026-12-25 (RPG Maker MZ: the game was closed, and the next one started was never read) the kernel gives these orders without waiting
+    for them. The one that shows the original again goes out as the game closes: its page went away before the answer, nobody took the
+    refusal, and Node ended the whole service with it. A page that is gone has nothing left to show; evaluate() has said why already.
+    A page that is still there and refuses is the caller's to know (stop cannot claim it showed the original again). */
+ async tell(){await Promise.all([...this.pages.values()].map(c=>this.sync(c).catch(e=>{if(e?.message!=='CDP_CLOSED')throw e;})));}
  /* placement.webPageBottom (2026-12-23, 旧夜今宵譚 -Trace tag-, RPG Maker MZ on NW.js: every line stood 31 px too high, on the message
     window's upper edge). NW.js draws the title bar itself, inside its window's client area: the client was 816x655, the page
     816x624. The page's pixels start below what the browser draws, at the client's bottom. A client of another width, or one the
     page fills, is taken as it was. */
  pageTop(o){if(!this.pageAtBottom?.()||!this.client)return 0;const [cw,ch]=this.client,d=ch-o.sh;return Math.abs(cw-o.sw)<=2&&d>2&&d<ch/3?d:0;}
  wire(o){const top=this.pageTop(o),down=r=>Array.isArray(r)?[r[0],r[1]+top,r[2],r[3]]:r;
-  return formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh+top,viewport:[0,0,o.sw,o.sh+top],rects:top?o.rects.map(down):o.rects,text:o.text,em:o.em,color:o.color,role:o.role,id:o.id,box:top&&o.box&&o.text?down(o.box):o.box,sel:o.sel});}
+  return formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh+top,viewport:[0,0,o.sw,o.sh+top],rects:top?o.rects.map(down):o.rects,text:o.text,em:o.em,color:o.color,look:o.look,over:o.over>0?o.over+top:0,foot:o.foot>0?o.foot+top:0,role:o.role,id:o.id,box:top&&o.box&&o.text?down(o.box):o.box,sel:o.sel,of:o.of});}
  /* the window's client changed: what stands on the page is told again on its new place (the page itself saw no change to report) */
  setClient(w,h){if(!(w>0&&h>0)||this.client&&this.client[0]===w&&this.client[1]===h)return;const was=this.client;
   const tops=[...this.rows.values()].map(o=>[o,this.pageTop(o)]);this.client=[w,h];if(this.stopped||!was)return;
   for(const [o,top] of tops)if(this.pageTop(o)!==top)this.onChars(this.wire(o));}
  report(payload,connection){if(this.stopped)return;let o;try{o=JSON.parse(payload);}catch{return;}if(o.status){this.onStatus(o.status);return;}
-  if(typeof o.engineName==='string'){this.onEngine?.(o.engineName);return;}
-  if(!Array.isArray(o.rects))return;
+  if(typeof o.engineName==='string'){this.engineKnown=true;this.engineName=o.engineName;this.onEngine?.(o.engineName);return;}
+  if(this.resting||!Array.isArray(o.rects))return;
   if(o.hidden&&this.canary){if(!this.armed){this.canary.arm('web');this.armed=true;}else this.canary.alive('web');}
-  const key=o.role||o.ui?String(o.id||o.role):'line';if(o.text)this.rows.set(key,o);else for(const k of [...this.rows.keys()])if(k===key||key!=='line'&&k.startsWith(key))this.rows.delete(k);
+  const key=o.role||o.ui?String(o.id||o.role):'line';if(o.text){o.page=connection;this.rows.set(key,o);}else for(const k of [...this.rows.keys()])if(k===key||key!=='line'&&k.startsWith(key))this.rows.delete(k);
   const wire=this.wire(o);this.onChars(wire);
   /* a page that knows its sentence (RPG Maker's message window, TyranoScript's typing state) reads the line itself */
   const body=!o.role&&!o.ui;if(body&&(o.engine==='rpgm'&&o.text||typeof o.done==='boolean'))this.ownsLine=true;
+  if(body&&o.done===false&&o.hidden&&o.text.trim())this.onTyped?.();
   const feed=connection&&body&&(o.engine==='rpgm'?connection.rpgmSource:connection.webSource);
   if(feed){const rec=require('./text-paths.cjs').parseChars(wire);if(rec)rec.done=o.engine==='rpgm'?o.done!==false:o.done===true;const source=rec&&feed.feed(rec);if(source)this.onSource(source);}}
+ /* 2026-12-25 (RPG Maker MV, F5: the last sentence stood on the title screen for as long as it was up): a page that is loaded again takes what
+    it showed with it and says nothing about that; the new one knows of no line to clear */
+ left(connection){for(const o of [...this.rows.values()])if(o.page===connection)this.report(JSON.stringify({...o,page:undefined,hidden:false,rects:[],text:''}),connection);}
  exited(code){if(this.canary&&this.armed)this.canary.exited('web',code);}
  stop(){
   if(this.stopping)return this.stopping;
@@ -336,7 +413,7 @@ class WebTextPath{
    const results=await Promise.allSettled([...all].map(restorePage));
    if(results.some(r=>r.status==='rejected'))throw Error('READER_STOP_INCOMPLETE');this.onSource({engine:'rpgm',clear:true,terminal:true});this.onSource({engine:'web',clear:true,terminal:true});
   })();
-  this.stopping=Promise.race([work,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('READER_STOP_INCOMPLETE')),2000);})]).finally(()=>{clearTimeout(timer);for(const c of all)c.close();all.clear();this.pages.clear();});
+  this.stopping=Promise.race([work,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('READER_STOP_INCOMPLETE')),2000);})]).finally(()=>{clearTimeout(timer);for(const c of all)c.close();all.clear();this.server?.close();this.pages.clear();});
   this.stopping.catch(()=>{});return this.stopping;
  }
 }

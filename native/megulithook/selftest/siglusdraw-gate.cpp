@@ -40,6 +40,7 @@ __asm {stc}
 #define SIGLUS_HEADER "../SiglusDraw.h"
 #endif
 #define WideCharToMultiByte ObserverWideCharToMultiByte
+static bool host_connected=true;
 #include SIGLUS_HEADER
 #undef WideCharToMultiByte
 
@@ -302,7 +303,7 @@ int main() {
   S.ok = true; S.vec = 0x1ac; S.penAdd = 0xe8; S.penX = 0xe0; S.rubyStr = 0x14c; S.rubyX = 0x180; S.rubyY = 0x184;
   S.push = (std::uint32_t)(uintptr_t)&FakePush; S.clear = (std::uint32_t)(uintptr_t)&FakeClear;
   S.frame = (std::uint32_t)(uintptr_t)&FakeFrame; S.frameX = 0x14; S.frameY = 0x18; S.frameArgX = 0x24; S.frameArgY = 0x28;
-  S.colors = (std::uint32_t)(uintptr_t)ColorVec;
+  static const void *const ColorTable = ColorVec; S.colors = (std::uint32_t)(uintptr_t)&ColorTable; // a global that points at the table, as in the engine
   InitializeCriticalSection(&SiglusDraw::Lock);
   Check(MH_Initialize() == MH_OK, "MinHook");
 #ifdef SIGLUS_PERMISSION_FIXED

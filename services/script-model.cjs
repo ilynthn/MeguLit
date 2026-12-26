@@ -57,7 +57,7 @@ function optionsFor(id,profile,session,exe){
   if(id==='willadv')return {wsc:true};
   if(id==='system4')return path.basename(exe,path.extname(exe));
   if(id==='yarnspinner')return {exe,discover:profile?.engine==='unity'};
-  if(id==='unity-assets')return {exe};
+  if(id==='unity-assets'||id==='bgi')return {exe};
   if(id==='nscripter')return profile?.source?.scriptSpeakerCommentPrefix || '';
   if(id==='naninovel')return (session || components.moduleScope(null)).requireAdapt('services/original-engines/naninovel.cjs').semanticOptions?.(profile);
 }
@@ -142,11 +142,15 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false,study) {
     }
   } else if(onlyIfChanged) return binding.work;
   if (!id) return;
+  const wanted = force;
   binding.work = binding.work.then(refresh);
   return binding.work;
 
   async function refresh() {
     if (hooks.semanticBinding !== binding) return;
+    /* 2026-12-26 a game's launch, its first window and each later one asked for a rebuild: the same script was read two or three times
+       over, and its lines waited each time. Once read for this game it is read again only when its files changed */
+    const force = wanted && !(binding.built && !options?.studyEdition);
     hooks.semanticPending = force || !binding.fingerprint;
     /* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）first launch: every line waited for the script model for minutes and the log said
        nothing about it; how long the reader waits for the model is traced */
@@ -169,6 +173,7 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false,study) {
     if (hooks.semanticPending) hooks.trace?.('script model '+('model' in result ? (result.model ? 'ready rows='+result.model.reduce((n,s)=>n+s.records.length,0) : 'none') : 'unchanged')+' ms='+(Date.now()-started)+(hooks.semanticHeld ? ' (a held line goes on)' : ''));
     hooks.semanticPending = false;
     binding.fingerprint = result.fingerprint;
+    if (force || !result.model && 'model' in result) binding.built = !!result.model;
     if ('model' in result) hooks.setScriptModel(result.model);
     const held = hooks.semanticHeld;
     hooks.semanticHeld = null;

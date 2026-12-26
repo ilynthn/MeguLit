@@ -18,6 +18,13 @@ test('the reader window gets the chrome guard as soon as it is built, on the thr
  assert.match(policy,/pub fn chromeless\(window:&tauri::WebviewWindow\)\{[\s\S]{0,260}run_on_main_thread\(move\|\|unsafe\{crate::window_chrome::install\(/);
 });
 
+/* 2026-12-25: Alt tapped while a MeguLit page had the keyboard left the window in its unseen system menu, and the browser process
+   waiting for it: no page drew anything, the reading layer over the game included, until the next key or click. */
+test('Alt on its own opens no menu in any window of the app',()=>{
+ assert.match(read('desktop/src/main.rs'),/let builder=builder\.plugin\(window_policy::no_key_menu\(\)\)/);
+ assert.match(read('desktop/src/window_policy.rs'),/on_window_ready\([\s\S]{0,240}crate::window_chrome::no_key_menu\(/);
+});
+
 test('the guard sits at every place a frame can come back through',()=>{
  const s=read('desktop/src/window_chrome.rs');
  assert.match(s,/WM_STYLECHANGING if lparam != 0 =>/,'style writes from any process are filtered');
@@ -55,7 +62,9 @@ test('invariant self-test: hidden windows through random style / activation / z-
   assert.equal(run.status,0,run.stdout+run.stderr);
   assert.match(run.stdout,/guarded_window_never_has_a_frame_and_never_paints_one \.\.\. ok/);
   assert.match(run.stdout,/without_the_guard_the_same_sequences_leave_a_frame \.\.\. ok/);
-  assert.match(run.stdout,/test result: ok\. 3 passed/);
+  assert.match(run.stdout,/alt_on_its_own_never_opens_a_menu \.\.\. ok/);
+  assert.match(run.stdout,/a_window_being_destroyed_no_longer_reaches_the_webview \.\.\. ok/);
+  assert.match(run.stdout,/test result: ok\. 5 passed/);
  }finally{try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });
 

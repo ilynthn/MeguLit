@@ -28,7 +28,7 @@ test('DLL: every covered path asks the matcher only while a line is pushed, and 
  assert.match(c,/#include "GlyphMatch\.h"/);
  assert.match(c,/L"\\\\\\\\\.\\\\pipe\\\\MeguLitFontCtl-%lu"/,'control pipe per game process');
  assert.match(c,/CloseHandle\(p\); InterlockedExchange\(&CtlConnected, 0\); Command\("OFF"\);/,'HookBridge gone: nothing stays hidden');
- for(const fn of ['HExtTextOutW','HExtTextOutA','HTextOutW','HTextOutA'])assert.match(c,new RegExp('BOOL WINAPI '+fn+'\\([^)]*\\) \\{[^\\n]*\\n[^\\n]*\\n if \\(HideOn && s'),fn);
+ for(const fn of ['HExtTextOutW','HExtTextOutA','HTextOutW','HTextOutA'])assert.match(c,new RegExp('BOOL WINAPI '+fn+'\\([^)]*\\) \\{[^\\n]*\\n StartHold::Text\\(\\);[^\\n]*\\n[^\\n]*\\n if \\(HideOn && s'),fn);
  assert.match(c,/bool hide = HideOn && c && c < 0x10000 && HideGlyph\(/,'GetGlyphOutlineW');
  assert.match(c,/DWORD r = OGetGlyphOutlineW\(dc, c, f, gm, n, b, m\);\s*if \(hide && r != GDI_ERROR\) r = ServeGlyph\(dc, f, gm, b, n, r, sv, seq, ch\);\s*return r;/,'original call first: metrics and size unchanged, only pixels changed');
  assert.ok(c.includes('if (!DotMode || !gm || !PaintDots) { if (b && n) BlankGlyph(f, b, r < n ? r : n);'),'MODE blank (default): pixels blanked as in version 2, then reported');
@@ -46,9 +46,9 @@ test('DLL: every covered path asks the matcher only while a line is pushed, and 
 
 test('HookBridge: pushes only for a selected stream that cannot write back, with replacement on or while the reader probes (E578)',()=>{
  const b=read('native/HookBridge.cs');
- assert.ok(b.includes('static bool GlyphWanted(){lock(Gate){Candidate c;return !EngineAlone()&&!GpuSact2Ready&&!HookTarget.ChineseText&&!GlyphCached&&Enabled&&(ReplacementEnabled||ProbeWanted)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||GlyphAll||RememberedHide(c));}}'));
+ assert.ok(b.includes('static bool GlyphWanted(){lock(Gate){Candidate c;return !GlyphRests&&!GpuSact2Ready&&!HookTarget.ChineseText&&!GlyphCached&&Enabled&&(ReplacementEnabled||ProbeWanted)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&!EngineAlone(c)&&(c.gdiProbe||GlyphAll||RememberedHide(c));}}'));
  /* hide.engineAlone (KiriKiri, a game nobody calibrated): off unless the profile asks, so every other game pushes as before */
- assert.ok(b.includes('static volatile bool ProfileEngineAlone;')&&b.includes('static bool EngineAlone(){return ProfileEngineAlone&&Volatile.Read(ref EngineHideOn)>0&&!EngineTrialFailed;}'),'only on request, only while the engine side hides and its proof stands');
+ assert.ok(b.includes('static volatile bool ProfileEngineAlone;')&&b.includes('static bool EngineAlone(Candidate c){return ProfileEngineAlone&&(c!=null&&c.sourceHide||Volatile.Read(ref EngineHideOn)>0&&!EngineTrialFailed);}'),'only on request, only while the engine side hides and its proof stands');
  assert.ok(b.includes('ProfileEngineAlone=d!=null&&d.TryGetValue("engineAlone",out av)&&true.Equals(av);'),'left out of the profile = off');
  assert.ok(b.includes('Diagnostic("source id="+tp.Key()+" chars="+text.Length);GlyphLine(text);'),'pushed before the reader gets the line');
  assert.ok(b.includes('static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&'),'never when an engine-specific embed hook exists');

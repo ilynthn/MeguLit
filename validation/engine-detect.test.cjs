@@ -207,6 +207,12 @@ test('a helper carrying an appended game ZIP cannot turn a tool folder into a ga
  }
  check(t,{...game,'nw.dll':'x','Novel.exe':zip},'TyranoScript');
 });
+test('a CatSystem2 game whose program was renamed is known by the archive of its scripts (NEKOPARA Vol. 3)',t=>{
+ const tree={...files('NEKOPARAvol3.exe','cs2confx.dll','config.int','image_bg.int','steam_api.dll'),'scene.int':Buffer.from('KIF\0Q\0\0\0__key__.dat','latin1')};
+ const dir=check(t,tree,'CatSystem2',['catsystem2']);
+ assert.equal(require('../core/profiles/index.cjs').profileFor({exe:require('node:path').join(dir,'NEKOPARAvol3.exe'),engine:'CatSystem2'}).draw?.cs2Plane,true);
+ check(t,{'scene.int':tree['scene.int'],'Patch.exe':'x'},undefined);
+});
 test('a patch, installer, translation launcher or resource directory alone is not a release',t=>{
  check(t,files('Setup.exe','UPDATE00.INT','UPDATE01.INT'),undefined);
  check(t,files('Patch.exe','cs2confx.dll','startup.xml','update01.int'),undefined);

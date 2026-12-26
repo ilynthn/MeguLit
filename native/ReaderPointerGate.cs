@@ -140,6 +140,18 @@ internal sealed class ReaderPointerGate {
             var child=ChildWindowFromPointEx(window,local,1|4);if(child==IntPtr.Zero||child==window)break;window=child;}
         return window;
     }
+    /* 2026-12-24 (games nobody calibrated whose text stands high on the screen: a click in the middle of the picture did nothing).
+       The page keeps room in the window's region before a text arrives in it (the rest of a line being typed, the translation's row).
+       Nothing is painted there, but the window took the mouse there, and a game that polls the mouse never saw the click. Where the
+       pointer rests on such room the region is left open around it: the game's own window is under the pointer and Windows gives it
+       the real press. The opening stays while the pointer moves inside its middle, so the region does not change on every tick. */
+    const int OpeningHalf=32,OpeningKeep=16;
+    internal static GalWindowBridge.Rect Opening(System.Collections.Generic.List<GalWindowBridge.Rect> empty,int x,int y,GalWindowBridge.Rect now){
+        bool on=false;foreach(var rect in empty)if(Contains(rect,x,y)){on=true;break;}
+        if(!on)return new GalWindowBridge.Rect(0,0,0,0);
+        if(now.Right>now.Left&&Math.Abs(x-(now.Left+now.Right)/2)<=OpeningKeep&&Math.Abs(y-(now.Top+now.Bottom)/2)<=OpeningKeep)return now;
+        return new GalWindowBridge.Rect(x-OpeningHalf,y-OpeningHalf,x+OpeningHalf,y+OpeningHalf);
+    }
     static readonly uint[] ButtonFlags={1,2,0x10};
     static void PostButton(IntPtr window,int message,Point screen,uint buttons){
         var local=screen;if(!ScreenToClient(window,ref local))return;
@@ -154,7 +166,32 @@ internal sealed class ReaderPointerGate {
         new Thread(()=>{foreach(var item in events.GetConsumingEnumerable()){try{emit(item);}catch(System.IO.IOException){}catch(ObjectDisposedException){}}}){IsBackground=true,Name="Reader pointer relay"}.Start();
         new Thread(Watch){IsBackground=true,Name="Reader mouse hook"}.Start();
         new Thread(Guard){IsBackground=true,Name="Reader mouse hook guard"}.Start();
+        new Thread(WatchKeys){IsBackground=true,Priority=ThreadPriority.AboveNormal,Name="Reader key watch"}.Start();
     }
+
+    /* 2026-12-25 (page turns in the cloud runs): the bridge's loop reads the keys as well (ReaderInputTick), but where it is busy it did so up to 0.4 s late,
+       after the page the press cleared, and the reader took that page for a closed box. Space, Enter and Ctrl are read here on a thread of their own, the way
+       the loop reads them (no hook), and the reader is told at once that the player goes on; a key held down goes on turning pages, so it is told again.
+       What a press does to a line stays with readerInput. */
+    static readonly int[] Keys={0x20,0x0d,0x11};
+    internal const uint HeldMs=200;
+    internal sealed class KeyPress {
+        bool down;uint told;
+        internal bool Due(bool pressed,bool game,uint now){
+            bool due=pressed&&game&&(!down||unchecked(now-told)>=HeldMs);
+            down=pressed;if(due)told=now;return due;
+        }
+    }
+    static bool InGame(Context context){return context!=null&&!context.Lookup&&context.Game!=IntPtr.Zero&&GetAncestor(GetForegroundWindow(),2)==context.Game;}
+    void WatchKeys(){
+        var keys=new KeyPress[Keys.Length];for(int i=0;i<keys.Length;i++)keys[i]=new KeyPress();
+        for(;;){Thread.Sleep(10);bool game=InGame(Current),due=false;uint now=GetTickCount();
+            for(int i=0;i<keys.Length;i++)due|=keys[i].Due(GetAsyncKeyState(Keys[i])<0,game,now);
+            if(due)TellPress();}
+    }
+    void TellPress(){events.Add(new{type="gamePress"});}
+    /* a wheel turned down over the game goes on in most games */
+    static bool WheelOn(int message,Mouse mouse){return message==Wheel&&unchecked((short)(mouse.Data>>16))<0;}
 
     /* 2026-11-21: Windows removes a low-level mouse hook without a word when its callback is late (LowLevelHooksTimeout), and
        every click then reaches the game. The guard polls the mouse; when it moved or a button went down and the hook has seen
@@ -195,6 +232,7 @@ internal sealed class ReaderPointerGate {
             // Only signal the bridge loop. OCR never runs in the mouse callback.
             if((int)message==0x20a||(int)message==0x202)Interlocked.Exchange(ref GalWindowBridge.MenuScrollPending,1);
             TraceGameClick((int)message,mouse);
+            if(WheelOn((int)message,mouse)){var context=Current;if(InGame(context)&&GetAncestor(WindowFromPoint(mouse.Position),2)==context.Game)TellPress();}
         }
         return CallNextHookEx(IntPtr.Zero,code,message,ref mouse);
     }
@@ -239,7 +277,15 @@ internal sealed class ReaderPointerGate {
         return overOverlay||overGame&&gameActive&&(lookupOpen||inPanel);
     }
 
+    // Every vertical wheel, told before it is routed: the window under it and its delta (the scene probe, page.coveredByPage).
+    // With the reading layer away there is nothing to route to, and the wheel that closes the page it went away for is told all the same
+    // (2026-12-25: options and line stayed away after the backlog was closed by the wheel).
+    internal static Action<IntPtr,int> WheelSeen;
+    static void TellWheel(int message,Mouse mouse){
+        var seen=WheelSeen;if(seen!=null&&message==Wheel)seen(GetAncestor(WindowFromPoint(mouse.Position),2),unchecked((short)(mouse.Data>>16)));
+    }
     bool RouteWheel(int message,Mouse mouse){
+        TellWheel(message,mouse);
         // A click's captured geometry belongs to that gesture. A wheel uses the live surface.
         var context=Current;
         if(context==null||!IsWindowVisible(context.Overlay))return false;
@@ -277,6 +323,7 @@ internal sealed class ReaderPointerGate {
         }else{
             var foreground=GetAncestor(GetForegroundWindow(),2);
             if(context.Game==IntPtr.Zero||foreground!=context.Game&&foreground!=context.Overlay)return;
+            if(WheelOn(wheel.Message,wheel.Mouse)&&InGame(context))TellPress();
             PostGameWheel(context.Game,wheel);
         }
     }
@@ -291,6 +338,19 @@ internal sealed class ReaderPointerGate {
         PostMessage(game,(uint)wheel.Message,new UIntPtr((wheel.Mouse.Data&0xffff0000u)|keys),new IntPtr(unchecked((int)position)));
     }
 
+    /* 2026-12-25 (哥哥と一緒！ (LiveMaker)): the option under the pointer did not light up, and the first click only lit it: a game picks the
+       option it already knows the pointer is on. Windows gives the overlay the moves over what MeguLit painted there, so they are
+       told to the game as well; the real pointer is where the message says. */
+    uint lastPassed;
+    void PassMove(Mouse mouse){
+        var context=Current;var point=mouse.Position;
+        if(context==null||context.Lookup||context.Game==IntPtr.Zero||context.Passes.Length==0||unchecked(mouse.Time-lastPassed)<8)return;
+        if(!ScreenToClient(context.Overlay,ref point)||!context.PassedOn(point.X,point.Y))return;
+        if(!IsWindowVisible(context.Overlay)||GetAncestor(WindowFromPoint(mouse.Position),2)!=context.Overlay)return;
+        var window=GameWindowAt(context.Game,mouse.Position);if(window==IntPtr.Zero)return;
+        lastPassed=mouse.Time;PostButton(window,Move,mouse.Position,handed!=null?ButtonFlags[handed.Button]:0);
+    }
+
     bool Route(int message,Mouse mouse){
         if(message==Wheel||message==HorizontalWheel)return RouteWheel(message,mouse);
         int index=Array.IndexOf(Buttons,message),up=Array.IndexOf(Buttons,message-1);
@@ -303,7 +363,7 @@ internal sealed class ReaderPointerGate {
             if(up==handed.Button){var h=handed;handed=null;PostButton(h.Window,message,mouse.Position,0);GameClick(h.Context,message,mouse);return false;}
             if(index==handed.Button)handed=null;
         }
-        if(gesture.Owner==null&&index<0)return false;
+        if(gesture.Owner==null&&index<0){if(moving)PassMove(mouse);return false;}
         var context=gesture.Owner??Current;
         if(context==null)return false;
         var point=mouse.Position;
@@ -371,6 +431,12 @@ internal sealed class ReaderPointerGate {
     }
 
     internal static bool SelfTest(){
+        /* a key is told when it goes down in the game, again while it is held, and not for a press that began elsewhere before HeldMs */
+        {var key=new KeyPress();
+         if(!key.Due(true,true,1000)||key.Due(true,true,1010)||!key.Due(true,true,1200)||key.Due(false,true,1210)||!key.Due(true,true,1220)||
+            key.Due(false,true,1300)||key.Due(true,false,1310)||key.Due(false,false,1320))return false;
+         var on=new Mouse();on.Data=0xff880000u;var back=new Mouse();back.Data=0x00780000u;
+         if(!WheelOn(Wheel,on)||WheelOn(Wheel,back)||WheelOn(HorizontalWheel,on))return false;}
         {GamePress press=null;var game=new IntPtr(1);
          GamePress.Remember(ref press,game,100);
          if(!GamePress.Take(ref press,game,146)||GamePress.Take(ref press,game,147))return false;
@@ -403,6 +469,9 @@ internal sealed class ReaderPointerGate {
         if(!DismissOutside(true,false,false,true,true,true)||DismissOutside(false,false,false,true,true,true)||DismissOutside(true,true,false,true,true,true)||
            DismissOutside(true,false,true,false,true,true)||DismissOutside(true,false,false,true,false,true)||DismissOutside(true,false,false,true,true,false))return false;
         {var held=new Gesture();held.Owner=lookup;held.Button=0;held.Dismiss=true;held.End();if(held.Dismiss||held.Owner!=null)return false;}
+        /* the layer is away (no context): the wheel stays the game's, and the scene probe is told of it */
+        {var gate=(ReaderPointerGate)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(ReaderPointerGate));int told=0;var before=WheelSeen;WheelSeen=(under,delta)=>told+=delta;
+         try{var wheel=new Mouse();wheel.Data=0xff880000u;if(gate.Route(Wheel,wheel)||told!=-120||gate.Route(HorizontalWheel,wheel)||told!=-120)return false;}finally{WheelSeen=before;}}
         if(!NeedsWheelHitTest(false,false,true,false,true)||!NeedsWheelHitTest(false,true,false,true,true)||
            !NeedsWheelHitTest(true,false,false,true,true)||NeedsWheelHitTest(false,false,false,true,true)||
            NeedsWheelHitTest(true,true,false,false,true)||NeedsWheelHitTest(true,true,false,true,false))return false;

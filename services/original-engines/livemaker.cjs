@@ -23,7 +23,10 @@ function entryPath(s){
 }
 const CRC=Uint32Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?(n>>>1)^0xedb88320:n>>>1;return n>>>0;});
 function checksum(b){let c=0xffffffff;for(const x of b)c=(c>>>8)^CRC[(c^x)&255];return (c^0xffffffff)>>>0;}
-function archive(source,opts){
+// names: only list the directory's names, as stored, without the path checks an entry gets before it can be read. A LiveMaker save
+// (save.dat beside the game) is a VF archive too, and its entries are named like save:__savescr0.gal; the reader uses this to tell an
+// archive that holds scripts from one that cannot, without refusing the whole game over a file it never reads.
+function archive(source,opts,{names:namesOnly=false}={}){
  const l=limits(opts);let fd=null,closed=false,readBytes=0,expanded=0;
  let size,stamp,buffer;
  const close=()=>{if(!closed){closed=true;if(fd!==null)fs.closeSync(fd);}};
@@ -41,7 +44,8 @@ function archive(source,opts){
   const c=new Cursor(read(offset,Math.min(l.index,size-offset-footer)),l);
   if(c.take(2).toString('ascii')!=='vf')fail('MAGIC');const version=c.u32();if(![100,101,102].includes(version))fail('UNSUPPORTED_ARCHIVE_VERSION');
   const count=c.count(l.entries),names=[],seen=new Set(),nameKeys=obfuscator();
-  for(let i=0;i<count;i++){const n=c.count(l.name),name=entryPath(text(nameKeys.decodeBytes(c.take(n)))),key=name.normalize('NFC').toLowerCase();if(seen.has(key))fail('DUPLICATE_PATH');seen.add(key);names.push(name);}
+  for(let i=0;i<count;i++){const n=c.count(l.name),raw=text(nameKeys.decodeBytes(c.take(n)));if(namesOnly){names.push(raw);continue;}const name=entryPath(raw),key=name.normalize('NFC').toLowerCase();if(seen.has(key))fail('DUPLICATE_PATH');seen.add(key);names.push(name);}
+  if(namesOnly){close();return Object.freeze(names);}
   const lows=obfuscator(),highs=obfuscator(),offsets=[];
   for(let i=0;i<=count;i++){const low=lows.integer(c.take(4)),raw=c.take(4),high=version>=101?highs.integer(raw):raw.readUInt32LE();if(version===100&&high)fail('OFFSET_HIGH');if(high&0x80000000)fail('UNSUPPORTED_SPLIT_ARCHIVE');offsets.push(low);}
   const modes=Array.from(c.take(count)),unknown=Array.from({length:count},()=>c.u32()),sums=Array.from({length:count},()=>c.u32()),encrypt=Array.from(c.take(count));
@@ -107,11 +111,16 @@ function tpword(buf,opts,fields=false){
   else if(type===3){g.breakType=c.u8();if(g.breakType>3)fail('UNSUPPORTED_BREAK');if(g.breakType===0&&chars.length)chars.push('\n');else flush();}
   else if(type===4||type===5)flush();
   else if(type===6){flush();g.event=c.string();const [event,...args]=g.event.split('\r\n');if(event.replace(/^\x01/,'')==='NAMELABEL')nameLabel=event.startsWith('\x01')?null:args[0]??null;events.push({glyph:i,event:g.event});}
-  else if(type===7&&version===102){
-   g.decorator=c.i32();g.speed=c.u32();g.linkName=c.string();g.variable=c.string();
-   if(g.decorator< -1||g.decorator>=decorators.length)fail('GLYPH_INDEX');
+  else if(type===7){
+   g.decorator=c.i32();g.speed=c.u32();if(version===102)g.linkName=c.string();else g.link=c.i32();g.variable=c.string();
+   if(g.decorator< -1||g.decorator>=decorators.length||g.link< -1||g.link>=links.length)fail('GLYPH_INDEX');
    // The runtime value is unknown. Do not join text across a variable or emit its identifier.
    flush();
+  }
+  else if(type===9&&version===105){
+   // A picture inside the line: link, speed, file, alignment, the file shown under the pointer, five sizes.
+   g.link=c.i32();g.speed=c.u32();g.image=c.string();g.align=c.u8();g.hover=c.string();c.take(20);
+   if(g.link< -1||g.link>=links.length)fail('GLYPH_INDEX');
   }
   else fail('UNSUPPORTED_GLYPH',c.at-(version===102?1:5));
   glyphs.push(g);

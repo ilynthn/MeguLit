@@ -12,6 +12,8 @@ mod browser_access;
 #[cfg(not(target_os = "macos"))]
 mod runtime_setup;
 mod single_instance;
+#[cfg(windows)]
+mod game_front;
 mod clipboard;
 mod source_verify;
 #[tauri::command]
@@ -24,6 +26,8 @@ mod tray_menu;
 mod hot_assets;
 #[cfg(windows)]
 mod reader_pointer;
+#[cfg(windows)]
+mod reader_page;
 #[cfg(target_os = "macos")]
 mod macos_reader;
 #[cfg(all(target_os = "macos", feature = "macos-reader-test"))]
@@ -230,11 +234,14 @@ async fn reader_open(app:tauri::AppHandle,background:Option<bool>)->Result<(),St
     if let Some(window)=app.get_webview_window("reader"){if background!=Some(true){app.state::<DesktopState>().reader_background.store(false,Ordering::SeqCst);window.show().map_err(|e|e.to_string())?;}return Ok(());}
     let state=app.state::<DesktopState>();
     state.reader_background.store(background==Some(true),Ordering::SeqCst);
+    // focused(false): wry ends every creation with MoveFocus unless told not to. WebView2 answers E_INVALIDARG while the window is
+    // disabled or minimised, and wry then drops the finished page: no reading layer all session (seen 2026-12-25 with a game starting).
+    // build() only queues the creation from here and answers Ok; hwnd() waits for the window itself, so a failure is reported.
     tauri::WebviewWindowBuilder::new(&app,"reader",tauri::WebviewUrl::App("reader/index.html".into()))
-        .title("MeguLit tools").inner_size(1000.0,700.0).decorations(false).shadow(false).resizable(false).transparent(true).background_color(tauri::utils::config::Color(0,0,0,0)).visible(false).skip_taskbar(true)
+        .title("MeguLit tools").inner_size(1000.0,700.0).decorations(false).shadow(false).resizable(false).transparent(true).background_color(tauri::utils::config::Color(0,0,0,0)).visible(false).focused(false).skip_taskbar(true)
         .data_directory(browser_profile(&state.root.join("cache"), "webview-profile", single_instance::elevated()))
         .initialization_script("document.addEventListener('contextmenu',event=>event.preventDefault(),true);")
-        .build().map_err(|e|{reader_log(&state.root,"window-create-failed",&e.to_string());e.to_string()})
+        .build().and_then(|w|w.hwnd().map(|_|w)).map_err(|e|{reader_log(&state.root,"window-create-failed",&e.to_string());e.to_string()})
         .map(|w|{window_policy::no_accent_border(&w);window_policy::chromeless(&w);})?;reader_log(&state.root,"window-created","");Ok(())
 }
 
@@ -357,6 +364,10 @@ async fn service(request: Value, state: State<'_, DesktopState>, _window: tauri:
     let (request, capture_target) = macos_reader::capture_request(&_window, request).await?;
     let root = state.root.clone();
     let anki_open = request.get("action").and_then(|v| v.as_str()) == Some("anki_open");
+    #[cfg(windows)]
+    let game_start = request.get("action").and_then(|v| v.as_str()) == Some("launch");
+    #[cfg(windows)]
+    if game_start { game_front::allow(); }
     #[cfg(target_os = "macos")]
     let update_keys = matches!(request["action"].as_str(), Some("hotkeys_get" | "hotkeys_save" | "hotkeys_pause"));
     let mut result = tauri::async_runtime::spawn_blocking(move || run_service(root, request)).await.map_err(|e| e.to_string())??;
@@ -372,6 +383,10 @@ async fn service(request: Value, state: State<'_, DesktopState>, _window: tauri:
         let shortcut = result.get("shortcut").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let focused = tauri::async_runtime::spawn_blocking(move || anki_focus(&shortcut)).await.unwrap_or(false);
         if let Some(object) = result.as_object_mut() { object.insert("focused".into(), Value::Bool(focused)); }
+    }
+    #[cfg(windows)]
+    if game_start {
+        if let Some(pid) = result.get("pid").and_then(Value::as_u64) { game_front::hand_over(pid as u32); }
     }
     Ok(result)
 }
@@ -774,6 +789,8 @@ fn main() {
     let isolated=std::env::args().any(|arg|arg=="--headless-check"||arg=="--headless-ui-check");
     /* 维护者 11-30 / 12-01：普通启动交给管理员实例（计划任务或 runas，single_instance::relaunch_elevated），本进程等它退出再以同一个退出码退出 */
     if !isolated&&!std::env::args().any(|arg|matches!(arg.as_str(),"--from-task"|"--take-over"|"--stop-instance")){if let Some(code)=single_instance::relaunch_elevated(&root){std::process::exit(code);}}
+    #[cfg(windows)]
+    if std::env::args().any(|arg|arg=="--from-task"){single_instance::normal_priority();}
     if !isolated&&std::env::args().any(|arg|arg=="--take-over"||arg=="--from-task"){single_instance::take_over(&root);}
     let _instance_lease=if isolated{None}else{match single_instance::acquire(&root,control){Ok(single_instance::Acquisition::Owner(lease))=>{if control.is_none()&&std::env::var("MEGULIT_SIDE_BY_SIDE").map(|v|v!="1").unwrap_or(true){single_instance::retire_other_installations(&root);}Some(lease)},Ok(_)=>{yui::mark("closed");return},Err(error)=>{yui::mark("instance-failed");let _=std::fs::create_dir_all(root.join("logs"));let _=std::fs::write(root.join("logs/instance-error.log"),error);return;}}};
     startup_mark(&root,"process-start");
@@ -839,7 +856,9 @@ fn main() {
     let startup=Startup{job:Mutex::new(Some(job)),done:std::sync::OnceLock::new()};
     let window_memory=window_memory::WindowMemory::new(&root);
     let state = DesktopState { root, exiting: AtomicBool::new(false), headless, main_ready: AtomicBool::new(false), startup,window_memory,reader_background:AtomicBool::new(true),home_transition:home_transition::HomeTransition::default(), main_ui_zoom_bits: AtomicU64::new(1.0_f64.to_bits()) };
-    let app = tauri::Builder::default().manage(state).plugin(tauri_plugin_dialog::init())
+    let builder=tauri::Builder::default();
+    #[cfg(windows)] let builder=builder.plugin(window_policy::no_key_menu());
+    let app = builder.manage(state).plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_standby, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, source_verify::source_verify, app_exit_for_update, hot_reload])
         .setup(move |app| {
             broker::attach(app.handle().clone());
@@ -889,7 +908,8 @@ fn main() {
                     let _=std::fs::create_dir_all(state.root.join("validation"));
                     let _=std::fs::write(state.root.join("validation/desktop-smoke.json"),serde_json::to_vec_pretty(&status).unwrap());
                     let mut frontend=false;
-                    for _ in 0..150 {if state.root.join("validation/frontend-smoke.json").is_file(){frontend=true;break;}std::thread::sleep(std::time::Duration::from_millis(100));}
+                    // The first page of a freshly unpacked app on the Intel Mac runners took 6 to 18 s and more; it ends as soon as the page is ready.
+                    for _ in 0..600 {if state.root.join("validation/frontend-smoke.json").is_file(){frontend=true;break;}std::thread::sleep(std::time::Duration::from_millis(100));}
                     state.exiting.store(true,Ordering::SeqCst);handle.exit(if status["service"]==true && frontend {0} else {1});
                 });
             }

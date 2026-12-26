@@ -50,17 +50,34 @@
   - Softpal：[engine-softpal-embed.md](engine-softpal-embed.md) **[权威]** 内嵌读码表：按脚本函数表认名字和正文两次调用，名字留白后由阅读层画在原位
   - CMVS：[engine-cmvs-embed.md](engine-cmvs-embed.md) **[权威]** 内嵌读码表：按脚本指令号认正文、名字行、选项，名字行和选项怎么隐藏
   - Majiro：[engine-majiro-embed.md](engine-majiro-embed.md) **[权威]** 内嵌读码表：旧 Majiro 在 proc 操作码的逐字绘制处留白（字形缓存之前）
+  - Wolf RPG Editor：[engine-wolf-embed.md](engine-wolf-embed.md) 没校准过的游戏怎么认出文字窗口、藏正文、报位置
+  - DDSystem：[engine-ddsystem-embed.md](engine-ddsystem-embed.md) 字只画一次的引擎，正文在进对话框那一步扣下，关隐藏时补回
+  - LiveMaker：[engine-livemaker-embed.md](engine-livemaker-embed.md) 按类名找消息组件和字，正文、选项、名牌怎么分
+  - DxLib（没有引擎、直接画字的游戏）：[engine-dxlib-embed.md](engine-dxlib-embed.md) 靠「一个字一个字打出来」认正文
+  - Light.vn：[engine-lightvn-embed.md](engine-lightvn-embed.md) 每帧重画的 64 位引擎，靠打字过程认正文框，画单字时跳过
+  - HorkEye：[engine-horkeye-embed.md](engine-horkeye-embed.md) 正文是每帧重画的字符串对象，不画它就藏住了
+  - rUGP（âge）：[engine-rugp-embed.md](engine-rugp-embed.md) 字形早在引擎自己的缓存里，消息框画字时换成空的裁剪框就藏住了
+  - MED：[engine-med-embed.md](engine-med-embed.md) 正文是每帧重画的字表，用全透明画就藏住了
+  - QLIE：[engine-qlie-embed.md](engine-qlie-embed.md) 正文写在一张图上，不把图贴到画面就藏住了；按程序自带的类名找函数
+  - Luca System：[engine-luca-embed.md](engine-luca-embed.md) 64 位，每帧重画的行，消息窗里最后画的那段是正文，跳过不画
+  - 不分引擎，字只画一次、存成字图反复贴的老游戏：[engine-kept-glyphs-embed.md](engine-kept-glyphs-embed.md) 从画字函数往上找到贴字的那一步，贴完把当前句的点从画布上取下来，字图不碰
+  - Silky's（Unicode 剧本）：[engine-silky-embed.md](engine-silky-embed.md) 图片字库、只画一次，正文逐字跳过，关隐藏时补画
+  - 认不出引擎、逐字向 GDI 要字形：[engine-gdi-glyph.md](engine-gdi-glyph.md) 从调用者手里找笔的位置，拿字形对画面定偏移
   - NScripter：[engine-nscripter-embed.md](engine-nscripter-embed.md) 逐构建读码表（正文显示例程、选项、回想在哪）
   - CatSystem2：[engine-catsystem2-embed.md](engine-catsystem2-embed.md) **[权威]** 内嵌读码表：逐版本的剧本文字拷贝点、逐字合成点，正文、名字、选项现在各在哪一层
   - AdvHD / WillPlus：[engine-advhd-embed.md](engine-advhd-embed.md) **[权威]** 内嵌读码表：各代的文本入口，AdvHD 1.3 字形缓存之上的整串输入点（静态）；旧版输入诊断见 [re-advhd-input.md](re-advhd-input.md)
   - Siglus：[engine-siglus-embed.md](engine-siglus-embed.md) 内嵌读码表（按 exe 版本：文本入口、角色、写回点、源头隐藏、清页），改 Siglus 钩子或开 Siglus Seed 前读；[engine-siglus-verification.md](engine-siglus-verification.md)（来源见 [third-party-siglus-verification.md](third-party-siglus-verification.md)）
   - RealLive：[engine-reallive-embed.md](engine-reallive-embed.md) 内嵌读码表（按 exe 版本：画字例程、调用方种类、源头隐藏和回报），改 RealLive 钩子前读
   - Nitroplus（system.dll 一代，沙耶の唄 等）：[engine-nitroplus-draw.md](engine-nitroplus-draw.md) 画字例程、调用方角色、源头隐藏正文，改 NitroDraw 钩子前读
+  - Nitroplus N2System（装甲悪鬼村正（装甲恶鬼村正）、CHAOS;HEAD（混沌之脑），含竖排）：[engine-n2system.md](engine-n2system.md) 文字块的排版记录、精灵四角换算、合成时隐藏，改 N2Text 钩子前读
   - Artemis：[engine-artemis-embed.md](engine-artemis-embed.md) **[权威]** 内嵌读码表：逐版本的正文、名字、选项读取点和写回点，名字层和选项层怎么隐藏
   - BGI：[engine-bgi-embed.md](engine-bgi-embed.md) **[权威]** 各版本的读码表（正文、名字、选项、回想的读取点和写回点）；[re-bgi-validation-20261122.md](re-bgi-validation-20261122.md)（[来源](third-party-bgi-validation-20261122.md)）
+  - Malie：[engine-malie-embed.md](engine-malie-embed.md) 消息窗的画字和显示范围、藏正文并报位置，改 `MalieBody.h` 前读
+  - NeXAS：[engine-nexas-embed.md](engine-nexas-embed.md) 文字对象的字段、消息窗当前句、藏正文并报位置，改 `NexasBody.h` 前读
   - YU-RIS：[engine-yuris-embed.md](engine-yuris-embed.md) **[权威]** 各版本的读码表（正文、名字、选项、回想的读取点和写回点）和消息写回
   - Ren'Py：[engine-renpy-embed.md](engine-renpy-embed.md)（内嵌读码表）、[re-renpy-live.md](re-renpy-live.md)、[re-renpy-bounded-pickle.md](re-renpy-bounded-pickle.md)、[re-renpy-compiled-groups.md](re-renpy-compiled-groups.md)、[re-renpy-compiled-root.md](re-renpy-compiled-root.md)、[re-renpy-explicit-track.md](re-renpy-explicit-track.md)、[re-renpy-node-state.md](re-renpy-node-state.md)、[re-renpy-rpc2.md](re-renpy-rpc2.md)
   - RPG Maker：[engine-rpgmaker-embed.md](engine-rpgmaker-embed.md)（MV/MZ 内嵌读码表）、[engine-rgss.md](engine-rgss.md)、[rpgmv-container-private-chain-20261122.md](rpgmv-container-private-chain-20261122.md)、[rpgmv-creatures-singleexe.md](rpgmv-creatures-singleexe.md)（[来源](third-party-rpgmv-container-20261122.md)）
+  - AliceSoft：[engine-alicesoft-draw.md](engine-alicesoft-draw.md)（System4 和 System 3.x 的对白位置与隐藏：三种画字方式、控制行、记录），改 `AliceDraw.h` 或给 ランス 系列排错先读
   - Tyrano：[engine-tyrano-embed.md](engine-tyrano-embed.md)（内嵌读码表）、[engine-tyrano/result.md](engine-tyrano/result.md)、[engine-tyrano/sweetdolls-hidden-20261122.md](engine-tyrano/sweetdolls-hidden-20261122.md)
   - Unity：[engine-unity-il2cpp-play.md](engine-unity-il2cpp-play.md)、[re-unity-kemco.md](re-unity-kemco.md)
   - 模拟器（yuzu 系、PPSSPP、Vita3K、PCSX2）：[engine-emulator-embed.md](engine-emulator-embed.md)，逐作品读码表 [engine-emulator-readcodes.md](engine-emulator-readcodes.md)（工具生成，100KB，按标题 ID 查）
@@ -69,7 +86,7 @@
   - Softpal：[re-softpal-host-input.md](re-softpal-host-input.md)（[来源](third-party-softpal.md)）
   - Circus：[re-circus-stock-runtime.md](re-circus-stock-runtime.md)（[来源](third-party-circus-stock-runtime.md)）
   - ExHIBIT：[re-exhibit-stockhook.md](re-exhibit-stockhook.md)（[来源](third-party/exhibit-stockhook.md)）
-  - AdvHD [re-advhd-input.md](re-advhd-input.md) · CMVS [re-cmvs-input.md](re-cmvs-input.md) · FVP [re-fvp-input.md](re-fvp-input.md) · minori [re-minori-input.md](re-minori-input.md) · Musica [re-musica-basic.md](re-musica-basic.md) · LiveMaker [re-livemaker-reader.md](re-livemaker-reader.md) · NeXAS [nexas-normal-runtime.md](nexas-normal-runtime.md) · 弹丸论破 [engine-danganronpa-runtime.md](engine-danganronpa-runtime.md) · YU-RIS [story-yuris-source-layouts.md](story-yuris-source-layouts.md)
+  - AdvHD [re-advhd-input.md](re-advhd-input.md) · CMVS [re-cmvs-input.md](re-cmvs-input.md) · FVP [engine-fvp-body.md](engine-fvp-body.md)、[re-fvp-input.md](re-fvp-input.md) · minori [re-minori-input.md](re-minori-input.md) · Musica [re-musica-basic.md](re-musica-basic.md) · LiveMaker [re-livemaker-reader.md](re-livemaker-reader.md) · NeXAS [nexas-normal-runtime.md](nexas-normal-runtime.md) · 弹丸论破 [engine-danganronpa-runtime.md](engine-danganronpa-runtime.md) · YU-RIS [story-yuris-source-layouts.md](story-yuris-source-layouts.md)
 - [re-torch-dispatch-peer.md](re-torch-dispatch-peer.md) 传火接收端接线的同行评审。
 - [native-owner-integration.md](native-owner-integration.md) 私有原生源码集成记录。
 

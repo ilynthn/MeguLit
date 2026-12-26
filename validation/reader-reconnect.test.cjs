@@ -139,8 +139,14 @@ test('a reloaded reader can restore only a confirmed line from its live game and
  assert.ok(reader.attach({pid:8,hwnd:'987'}).attached);
  assert.equal((await load()).hookSource,first.text);
  pending.resolve('过时的回复');assert.deepEqual((await old).replies,[]);
- for(const changed of [{gameStarted:'639000000000000002'},{hookSequence:0},{hookSourceOrigin:'history'},{hookSourcePreview:true},{bound:false}]){
+ for(const changed of [{gameStarted:'639000000000000002'},{hookSequence:0},{hookSourceOrigin:'history'},{hookSourcePreview:true},{error:'READER_NATIVE_EXITED'}]){
   gal.state={...target,...h.state,...changed};assert.equal((await load()).hookSource,null,JSON.stringify(changed));
+ }
+ // The game's first line can arrive before its window is bound; it is not sent again.
+ gal.state={...target,...h.state,bound:false};
+ assert.equal((await load()).hookSource,first.text);
+ for(const letGo of ['unbinding','rebinding','retiredWindow']){
+  gal[letGo]={};assert.equal((await load()).hookSource,null,letGo);delete gal[letGo];
  }
  gal.state={...target,...h.state};h.skipHeld(true);r.bridge.say(second);
  assert.equal((await load()).hookSource,null);
@@ -162,7 +168,7 @@ test('a new live line or a disconnect during a preferences read wins over the de
  const noop=()=>{},window={__TAURI_INTERNALS__:internal,__megulitChinese:{galStatus(m){if('hookSource' in m)values.push(m.hookSource);}}};
  const context={window,Storage,localStorage:new Storage(),modules:[],document:{querySelector:()=>status,documentElement:{style:{setProperty(){}}},body:{}},
   MutationObserver:class{observe(){}},addEventListener:noop,dispatchEvent:noop,installHostRegions:noop,installGameUiScan:noop,warmFonts:noop,coverExclusiveNotice,
-  installLookupDismiss:noop,installLearningNotice:noop,installPermissionCard:noop,installHostTransport:noop,withOldNames:v=>v,hostRegionMessage:v=>v};
+  installLookupDismiss:noop,installLearningNotice:noop,installPermissionCard:noop,installHostTransport:noop,withOldNames:v=>v,restoreState:noop,onStateChange:noop,hostRegionMessage:v=>v};
  const boot=vm.runInNewContext('(async()=>{"use strict";'+source+'})()',context);
  await loading.promise;
  receive({type:'hook',hookSource:null,hookActive:false});

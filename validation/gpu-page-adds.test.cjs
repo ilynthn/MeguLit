@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* A game that draws its whole page again on every frame, each new sentence at its end (native/gpuhide/GlyphPageAdds.h; the matching itself
+   is tested by native/gpuhide/selftest/redraw.cpp): the GPU layer tells which sentences stand on one page, and the reader draws all of
+   them on their own places, in a game whose profile says nothing about rows. */
+const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
+const { OverlayPlacement } = require('../core/overlay-placement.cjs');
+const { parseChars, formatChars } = require('../core/text-paths.cjs');
+
+const row = (line, y, text, extra = '') => 'ToMe_CHARS engine=gpu line=' + line + ' hidden=1 sw=800 sh=600 vx=0 vy=0 vw=800 vh=600 n=' + text.length +
+  ' rects=' + [...text].map((c, i) => [100 + i * 30, y, 30, 30].join()).join(';') + ' em=28.0' + extra + ' text=' + text;
+
+test('the record says which page a sentence stands on', () => {
+  const r = parseChars(row(2, 100, 'それは。', ' page=3 old=1'));
+  assert.equal(r.page, 3); assert.equal(r.old, true); assert.equal(r.text, 'それは。');
+  assert.equal(parseChars(row(2, 100, 'それは。', ' page=3')).old, undefined);
+  assert.equal(parseChars(row(2, 100, 'それは。', ' page=3').replace('engine=gpu', 'engine=krkr')).page, undefined, 'only the GPU layer says so');
+  assert.deepEqual(parseChars(formatChars(r)), r);
+});
+
+const reader = () => {
+  const sent = [], placement = new OverlayPlacement({ send: m => sent.push(m) });
+  placement.on = true; placement.hiding = true; placement.client = [800, 600];
+  return { sent, placement, say: (...a) => placement.hook(parseChars(row(...a))), page: () => sent.filter(m => m.type === 'textPlacePage').at(-1) };
+};
+test('every sentence of the page keeps its place, only the newest is the line, a new page drops them', () => {
+  const { sent, say, page } = reader();
+  say(1, 100, 'それは。'); assert.equal(page(), undefined, 'one sentence alone is no page');
+  say(1, 100, 'それは。', ' page=1 old=1'); say(2, 140, '心臓を。', ' page=1');
+  assert.deepEqual(page().lines.map(l => l.text), ['それは。', '心臓を。']); assert.equal(page().ownRows, true);
+  assert.deepEqual(page().lines[1].rects[0], [100, 140, 30, 30]);
+  assert.equal(sent.filter(m => m.type === 'textPlace' && m.rects).at(-1).text, '心臓を。');
+  const lines = sent.filter(m => m.type === 'textPlace').length; say(1, 100, 'それは。', ' page=1 old=1');
+  assert.equal(sent.filter(m => m.type === 'textPlace').length, lines, 'the sentence above never becomes the line again');
+  // the second part of a sentence goes on in the same row; it stays on the page
+  say(3, 140, '躱す。', ' page=1'); assert.equal(page().lines.length, 3);
+  say(4, 100, '次の頁', ' page=2'); assert.deepEqual(page().lines.map(l => l.text), ['次の頁']);
+  say(5, 300, '台詞だけ'); assert.equal(page().lines === null || page().lines.length === 0, true, 'a line without a page ends it');
+});
+
+test('while the GPU layer tells the page, the next sentence is not announced without places first', () => {
+  const { sent, placement, say, page } = reader(), dots = (seq, text) => placement.glyph({ seq, text, dots: {} });
+  placement.gpuHiding = Date.now(); placement.gpuPaged = false;
+  say(1, 100, 'それは。', ' page=1 old=1'); say(2, 140, '心臓を。', ' page=1'); sent.length = 0;
+  dots(3, '躱す。'); assert.deepEqual(sent, [], 'the sentences above stay as they are'); say(3, 180, '躱す。', ' page=1');
+  assert.deepEqual(page().lines.map(l => l.id), ['gpu:1', 'gpu:2', 'gpu:3']);
+  say(4, 300, '台詞だけ'); sent.length = 0; placement.current = null; dots(5, '次の台詞');
+  assert.equal(sent.some(m => m.type === 'textPlace' && m.fallback), true, 'no page: as before');
+});
+
+test('the skip key ends the page: its sentences do not come back over the game\'s own text when the key is let go', () => {
+  const { say, page, placement } = reader();
+  say(1, 100, 'それは。', ' page=1 old=1'); say(2, 140, '心臓を。', ' page=1');
+  const host = Object.create(require('../core/gal-native.cjs').GalNative.prototype); Object.assign(host, { placement, hooks: { pageOver: false }, state: {}, send() {} });
+  host.visualEvent({ type: 'readerInput', skipHeld: true });
+  assert.deepEqual([page().armed, page().lines], [true, []]);
+  say(7, 100, '止まった頁。', ' page=2'); assert.deepEqual(page().lines.map(l => l.text), ['止まった頁。']);
+});
+
+test('a wait mark that changes on the last sentence does not take the page away; the GPU layer saying the text is gone does', () => {
+  const { Immersion } = require('../core/immersion.cjs');
+  const run = paged => {
+    const { say, placement } = reader(); let now = 1000; const im = new Immersion(() => {}, () => now);
+    im.configure({ immersion: true, dialogDetection: 'marker' }); im.enginePage = () => placement.enginePage();
+    const wait = ms => { for (let i = 0; i < ms; i += 100) { now += 100; im.tick(); } };
+    say(1, 100, 'それは。', paged ? ' page=1 old=1' : ''); im.source('それは。', 'gpu', 'hook'); wait(2000); im.marker(true); wait(1000);
+    im.input(); im.marker(false); say(2, 140, '心臓を。', paged ? ' page=1' : ''); im.source('心臓を。', 'gpu', 'hook'); wait(400); im.marker(true); wait(300); im.marker(false); wait(5000);
+    return { im, wait };
+  };
+  const a = run(true); assert.equal(a.im.visible, true, 'the page still stands in the game');
+  a.im.evidence(false, 'engine'); a.wait(1000); assert.equal(a.im.visible, false, 'the game cleared it');
+  assert.equal(run(false).im.visible, false, 'a line without a page: as before');
+});
+
+let chromium; try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
+test('the reader draws the sentences above on their places and keeps the translation off them', { skip: !chromium }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    await page.setContent('<meta charset="utf-8"><style>.sentence-window{position:fixed;width:800px;height:600px}.char-token{position:absolute}</style><main><div class="sentence-window megulit-hook-reader"><div class="sentence-text">' +
+      [...'心臓を。'].map(c => '<span class="char-token">' + c + '</span>').join('') + '</div><div class="megulit-cn-row">心脏</div></div></main>');
+    await page.evaluate(() => { window.__megulitChinese = {}; });
+    await page.addScriptTag({ path: path.join(__dirname, '../web/reader/modules/text-place.js') });
+    const { say, page: told } = reader(); say(1, 100, 'それは。', ' page=1 old=1'); say(2, 140, '心臓を。', ' page=1');
+    const seen = await page.evaluate(async m => {
+      const b = window.__megulitChinese; b.textPlaceMode({ on: true }); const before = b.textPlaceEngineRowsActive(); b.textPlacePage(m);
+      await new Promise(r => setTimeout(r, 500));
+      const box = n => { const r = n.getBoundingClientRect(); return [r.left, r.top].map(Math.round); };
+      return { before, rows: b.textPlaceEngineRowsActive(), old: [...document.querySelectorAll('.megulit-old-line .char-token')].map(n => n.textContent + box(n)), now: [...document.querySelectorAll('.sentence-text:not(.megulit-old-line) .char-token')].map(n => n.textContent + box(n)) };
+    }, told());
+    assert.equal(seen.before, false); assert.equal(seen.rows, true);
+    assert.deepEqual(seen.old, ['そ100,100', 'れ130,100', 'は160,100', '。190,100']);
+    assert.deepEqual(seen.now, ['心100,140', '臓130,140', 'を160,140', '。190,140']);
+  } finally { await browser.close(); }
+});
+
+/* Fate/stay night at every page turn (recorded 2026-12-25): the layer reported the new sentence, undrawn on the game's page, and 13 ms later its text window was
+   back; the reader drew the sentence 170-230 ms after that, while the game's wait mark already stood behind it */
+test('at a page turn the sentence the GPU layer keeps undrawn brings the reader back at once; in a game whose profile does not add pages it waits as before', () => {
+  const { HookNative } = require('../core/hook-native.cjs'), { Immersion } = require('../core/immersion.cjs'), Profiles = require('../core/profiles/index.cjs');
+  for (const [adds, at] of [[true, 0], [false, 200]]) {
+    let now = 5000; const shown = [], order = [];
+    const input = { engine: 'nobody-knows', exe: 'D:/g/Game.exe' }, h = Object.create(HookNative.prototype);
+    Object.assign(h, { state: {}, target: { pid: 7 }, gamePid: () => 7, now: () => now, serial: 1, lastSource: '', emit(m) { if (m.type === 'hookPageLine') im.lineDrawn(); else if (m.type === 'hookCharRects') order.push('page'); }, send() {}, trace() {}, notify() {}, drawLog() {}, layoutGlyph() {},
+      deliverSource(t) { this.lastSource = t; im.source(t, 'mbtowc'); } });
+    h.setProfile(Profiles.profileFor({ ...input, user: { hide: { gpuPageAdds: adds } } }), input, '7:1');
+    assert.equal(h.profile.hide.gpuPageAdds, adds); assert.equal(h.profile.source.drawnOnly, true);
+    const im = new Immersion(m => { if (typeof m.dialogVisible === 'boolean') { shown.push([now, m.dialogVisible]); order.push('shown'); } }, () => now);
+    im.configure({ immersion: true, dialogDetection: 'hook' });
+    im.engine(true, 'gpu'); h.charRects(row(7, 300, '前の頁の文。', ' page=2')); assert.equal(h.undrawn('前の頁の文。', 'live', {}), false); h.deliverSource('前の頁の文。'); now += 3000; im.engine(false, 'gpu'); now += 700; im.tick();
+    assert.equal(im.visible, false, 'the page turned'); shown.length = order.length = 0; const start = now;
+    assert.equal(h.undrawn('次の頁の文。', 'live', {}), true, 'held until the game draws it');
+    im.engine(true, 'gpu'); h.charRects(row(8, 100, '次の頁の文。', ' page=3'));
+    for (; now < start + 1500; now += 100) im.tick();
+    assert.deepEqual(shown.map(([t, v]) => [t - start, v]), [[at, true]], 'gpuPageAdds=' + adds);
+    assert.deepEqual(order, ['page', 'shown'], 'the new page is there before the reader shows: the old one does not flash');
+  }
+});

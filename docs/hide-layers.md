@@ -13,6 +13,12 @@ game side confirmed a hidden draw (a "hit").
 | 3 | Windows glyph layer: GDI / GDI+ / Direct2D glyphs and strings (E578, E667) | `native/megulithook/MeguLitGdiHide.h`, `native/fontprobe` | `MeguLit_GDIHIDE hit`, `ToMe_GLYPHHIDE hit` |
 | 4 | "Fake GPU": glyph quads of Direct3D 9 / 11 and OpenGL draws and glyph blits of GDI software renderers | `native/gpuhide` (MeguLitGpu32/64.dll), `native/GpuHideLayer.cs` | `ToMe_GPUHIDE hit` |
 
+A blank in the engine's own buffer (layer 1) can end up in the save: a game that saves the message it shows saves the
+blanks, and the line and the preview in the save list are empty when the save is read without MeguLit. Leaf's WHITE
+ALBUM2 did (also with 1.4.46). There the string now stays the script's own and the hook leaves out the characters of the
+message slot where the engine draws them (`native/megulithook/LeafBody.h`; `LEAF_BODY on` in the log). A Leaf program
+without those three routines keeps the write-back.
+
 ## Name plates
 
 The game draws its own separate name plate by default. The reader gets the spoken line in `hookSource` and the
@@ -244,8 +250,12 @@ the drawn places (within 3 px); a second line drawn from the same cells without 
 Layer 4 must never crash a game. HookBridge keeps `data/gpu-hide/<exe>-<size>.json` per game build (the key of the stream
 memory): before the DLL is loaded the file is armed with the game's pid, and a bridge thread waits for the game to end.
 An exit by an exception (exit code `0xC0000000` and up: access violation, stack overflow, ...) while the layer was loaded
-turns layer 4 **off** for that game (`off`, `reason`); every later launch skips the DLL and emits
-`{"type":"hookGpuHide","state":"off","reason":...}`. Any other exit clears the arm. A run whose end the bridge did not see
+turns layer 4 **off** for that game (`off`, `reason`), but only when the layer had done something in that run (`acted`: it
+reported glyphs it found, learnt or hid). Two crashes in a row before it did anything (`early`) leave it out of the next
+start to see whose they are. Launches while it is off skip the DLL and emit
+`{"type":"hookGpuHide","state":"off","reason":...}`, and the end of such a run is watched too: the game crashes without the
+layer = the record is dropped; it is played for a minute or more and closed = the layer is tried once more (`again`), and a
+second charge keeps it out until another bridge build. Any other exit clears the arm. A run whose end the bridge did not see
 (MeguLit closed first) is only logged. Turning the layer on again is the user's call: `GpuCanaryReset()`;
 `GpuCanaryOff()` returns the reason (empty = allowed).
 
@@ -263,6 +273,13 @@ ToMe_CHARS engine=gpu line=N hidden=0|1 sw=W sh=H vx=0 vy=0 vw=W vh=H n=K rects=
 
 Control pipe `\\.\pipe\MeguLitGpuCtl-<pid>` (HookBridge → DLL): `LINE <text>`, `OFF`, `MODE read` (learn and report
 rectangles, never hide), `MODE hide` (default), `QUIT`.
+
+Options (`OPT <name> 1|0`, off by default, each from a profile key that only an uncalibrated game has on): `indexRead` (a Direct3D 11
+index buffer filled before the DLL came is read back once), `drawBatches` (a name plate drawn in its own call is not the
+line; key help and ruby on the same sheet are not either), `followText` (`ToMe_GPUHIDE box 0|1`: the text box was put away, is
+blurred under a menu, or shows other text than the line, and is back; HookBridge sends `hookGpuBox`, the reader hides its line), `remember` (`ToMe_GPUHIDE known v=1 ...`: target, sheets,
+text area, glyph height and where lines begin; kept per exe on this PC by `core/engine-learned.cjs` and sent back as `KNOWN v=1 ...`, so the next
+start hides its first line. A line whose glyphs do not add up there: `known none`, and it learns again).
 
 HookBridge events (stdout JSON): `{"type":"hookGpuHide","state":"ready|learn|hit",...}` and `ToMe_CHARS` passed on as
 `{"type":"hookChars","line":"ToMe_CHARS ..."}` (the ③ transport). A hit on the selected stream marks it hide-only through

@@ -457,7 +457,8 @@ function isEvb(file){
 }
 function evbData(file){try{const fd=fs.openSync(file,'r');try{const b=Buffer.alloc(4);return fs.readSync(fd,b,0,4,0)===4&&b.toString('latin1')==='EVB\0';}finally{fs.closeSync(fd);}}catch{return false;}}
 // Everything a patch offers: loose files by lower-case name (read lazily), fonts, folders, packed programs.
-function collect(source,depth=3){
+/* running: only the program that runs is unpacked (a patched exe beside the original one says nothing about what the original reads) */
+function collect(source,depth=3,running=''){
  const out={files:new Map(),backups:[],fonts:[],dirs:[],sources:[]};
  const addEvb=file=>{let t;try{t=evb.list(file);}catch{return;}if(!t?.files.length)return;out.sources.push(file);
   for(const e of t.files){const key=e.name.toLowerCase();if(FONT.test(e.name)){if(e.original<64<<20)try{out.fonts.push(evb.read(file,e));}catch{}}else if(!out.files.has(key))out.files.set(key,{name:e.name,packed:file,read:()=>evb.read(file,e)});}};
@@ -465,7 +466,7 @@ function collect(source,depth=3){
   for(const e of entries){const full=path.join(dir,e.name);
    if(e.isDirectory()){if(d>0&&!SKIP_DIR.test(e.name))walk(full,d-1);continue;}
    if(!e.isFile())continue;
-   if(/\.exe$/i.test(e.name)){if(isEvb(full))addEvb(full);continue;}
+   if(/\.exe$/i.test(e.name)){if((!running||sameDir(full,running))&&isEvb(full))addEvb(full);continue;}
    // E449 a bare Enigma Virtual Box container next to the game (2030汉化组's 2030.xp, loaded by its own exe).
    if(evbData(full)){addEvb(full);continue;}
    if(FONT.test(e.name)){try{if(fs.statSync(full).size<64<<20)out.fonts.push(fs.readFileSync(full));}catch{}continue;}
@@ -1346,14 +1347,19 @@ function staticProvider(root,executable,opts={}){
   const tableDrawable=()=>{if(tableOk===undefined){tableOk=null;if(glyphs()&&patched){let n=0,ok=0;for(let i=0;i<rt.length;i++){const o=m.og[i];if(!o||norm(o)===norm(rt[i]))continue;n++;if(drawable(o))ok++;}tableOk=n===0||ok/n>=.995;}}return tableOk;};
   /* E410: an engine that knows its scripts' page breaks (HuneX) says, per table line, whether it starts a page and whether it
      continues the row the last line ended on. null when unknown (other engines, a line no script shows). */
-  let pageSet;const pageInfo=()=>{if(pageSet===undefined){pageSet=null;try{pageSet=scenes.ENGINES[state.runtime.engine]?.pages?.(path.dirname(String(executable)))||null;}catch{}}return pageSet;};
+  let pageSet,pagesPending=false;const pageInfo=()=>{if(pageSet===undefined){pageSet=null;try{pageSet=scenes.ENGINES[state.runtime.engine]?.pages?.(path.dirname(String(executable)))||null;}catch{}}return pageSet;};
   const flowLayout=indices=>{const P=pageInfo(),i=Array.isArray(indices)?indices[0]:undefined;if(!P||!Number.isSafeInteger(i)||!P.known.has(i))return null;return {index:i,pageStart:P.starts.has(i),row:P.cont.has(i)?'continue':'new'};};
   /* E414: a page game by its own script: at least 15 % of its pages hold more than one line (WoH 70 %, Fata Morgana 20 %). */
-  let flowOk;const flowGame=()=>{if(flowOk===undefined){const P=pageInfo();if(!P||!P.starts.size)flowOk=false;else{let multi=0;for(const i of P.starts)if(P.known.has(i+1)&&!P.starts.has(i+1))multi++;flowOk=multi/P.starts.size>=.15;}}return flowOk;};
+  /* 2026-12-26 (ファタモルガーナの館, first start): the page structure is read from the whole script in every language, seconds of work, and it was done
+     where the service answers its requests. The reader has it read by a worker (preparePages) and goes without it until it is there; a
+     caller that did not prepare it (tools) still gets it at once */
+  const preparePages=load=>{const engine=state.runtime.engine;if(pageSet!==undefined||typeof scenes.ENGINES[engine]?.pages!=='function')return null;pageSet=null;pagesPending=true;
+   return Promise.resolve(load(engine,path.dirname(String(executable)))).then(p=>{if(p?.known?.length)pageSet={starts:new Set(p.starts),cont:new Set(p.cont),known:new Set(p.known)};}).catch(()=>{}).finally(()=>{pagesPending=false;});};
+  let flowOk;const flowGame=()=>{if(pagesPending)return false;if(flowOk===undefined){const P=pageInfo();if(!P||!P.starts.size)flowOk=false;else{let multi=0;for(const i of P.starts)if(P.known.has(i+1)&&!P.starts.has(i+1))multi++;flowOk=multi/P.starts.size>=.15;}}return flowOk;};
   /* 2026-11-13 the same script in the game's other languages (scene engines with parallel tables): a captured line in one
      of them gives back its Japanese line; built on first use, never when the engine has none */
   let foreignMap,foreignSeqFn;const foreign=(text,opt)=>{if(foreignMap===undefined){foreignMap=null;try{const f=scenes.ENGINES[state.runtime.engine]?.foreign;if(f){const map=f(path.dirname(String(executable)));if(map&&map.size)foreignMap=map;}}catch{}}if(!foreignMap)return '';const k=foreignKey(text),hit=foreignMap.get(k);if(opt?.fuzzy)return (foreignSeqFn||(foreignSeqFn=foreignSeq(foreignMap)))(text);if(hit||!opt?.prefix||k.length<40)return hit||'';/* a truncated stream sample (thread list keeps 110 chars): the one line it starts */let one='';for(const [key,ja] of foreignMap)if(key.startsWith(k)){if(one&&one!==ja)return '';one=ja;}return one;};
-  /* position(): the script line read last (core/hook-native.cjs keeps a repeated line's answer only while it is there) */const api={kind:'patch',...sourceColorLookup(rtIndex),patch:!!patched,hasLocalPairs:()=>!!patched&&rt.some((ja,i)=>japaneseLine(ja)&&!untranslated(i)&&localTranslation(m.og[i])),fill,drawable,tableDrawable,position:()=>m.last,save:()=>m.save(),load:v=>m.load(v),flowLayout,flowGame,foreign,ocrSuffix:text=>m.ocrSuffix(text),near:text=>{const i=m.near(text);return i>=0?inlineTags(rt[i]):'';},
+  /* position(): the script line read last (core/hook-native.cjs keeps a repeated line's answer only while it is there) */const api={kind:'patch',...sourceColorLookup(rtIndex),patch:!!patched,hasLocalPairs:()=>!!patched&&rt.some((ja,i)=>japaneseLine(ja)&&!untranslated(i)&&localTranslation(m.og[i])),fill,drawable,tableDrawable,position:()=>m.last,save:()=>m.save(),load:v=>m.load(v),flowLayout,flowGame,preparePages,foreign,ocrSuffix:text=>m.ocrSuffix(text),near:text=>{const i=m.near(text);return i>=0?inlineTags(rt[i]):'';},
    translationIndex:{runtime:state.runtime.sha256,patch:patchCurrent(state)?state.patch.sha256:null},
    // A live hook burst can identify controls before OCR has measured the native glyphs.
    // Only an exact body anchor followed by the whole recorded choice group qualifies.

@@ -2,7 +2,7 @@
 use serde_json::{json,Value};
 use std::{collections::HashMap,io::{BufRead,BufReader,Write},path::PathBuf,process::{Child,ChildStdin,Command,Stdio},sync::{Arc,Mutex,OnceLock,atomic::{AtomicU64,Ordering},mpsc},time::{Duration,Instant}};
 #[cfg(windows)] use std::os::windows::process::CommandExt;
-use tauri::Emitter;
+use tauri::{Emitter,Manager};
 type Reply=Result<Value,String>;
 struct Process { child:Child,input:ChildStdin,stopping:Arc<std::sync::atomic::AtomicBool> }
 pub struct Broker { root:PathBuf,process:Mutex<Option<Process>>,pending:Arc<Mutex<HashMap<u64,mpsc::Sender<Reply>>>>,serial:AtomicU64,generation:Arc<AtomicU64> }
@@ -38,6 +38,13 @@ impl Broker {
       if event=="macos-reader-source"{crate::macos_reader::deliver_source(app,&value["data"]);continue;}
       if event=="home-toggle"{let ui=app.clone();let _=app.run_on_main_thread(move||crate::toggle_home(&ui));continue;}
       if event=="reader-wanted"{crate::reader_wanted(app);continue;}
+      // the reader page stood still while loading (services/runtime.cjs watchPage)
+      if event=="reader-reload"{if let Some(window)=app.get_webview_window("reader"){let _=window.eval("location.reload()");}continue;}
+      // a page that was up is asked whether its main thread still answers, and replaced when it does not (services/page-watch.cjs)
+      #[cfg(windows)]
+      if event=="reader-ask"{crate::reader_page::ask(app,value["data"]["n"].as_u64().unwrap_or(0));continue;}
+      #[cfg(windows)]
+      if event=="reader-replace"{crate::reader_page::replace(app);continue;}
       #[cfg(windows)]
       if event=="reader-pointer-input"{crate::reader_pointer::dispatch(app,&value["data"]);continue;}
       if !deliver(&mut UNDELIVERED.lock().unwrap_or_else(|e|e.into_inner()),event,value["data"].clone(),|e,d|app.emit(e,d).is_ok()){crate::yui::mark("event-undelivered");}
@@ -53,11 +60,14 @@ impl Broker {
  }
  fn request(&self,request:Value)->Reply{
   if CLOSING.load(Ordering::SeqCst){return Err("SERVICE_CLOSING".into());}
+  /* a game start answers when the game is up, has ended or was cancelled, however long that takes (services/game-readiness.cjs) */
+  let unbounded=request["action"]=="launch";
   let id=self.serial.fetch_add(1,Ordering::Relaxed);let(tx,rx)=mpsc::channel();
   {let mut process=self.process.lock().map_err(|_|"SERVICE_LOCK_FAILED")?;if CLOSING.load(Ordering::SeqCst){return Err("SERVICE_CLOSING".into());}self.start(&mut process)?;
    self.pending.lock().unwrap_or_else(|e|e.into_inner()).insert(id,tx);let encoded=json!({"id":id,"request":request}).to_string()+"\n";
    if process.as_mut().unwrap().input.write_all(encoded.as_bytes()).is_err(){self.pending.lock().unwrap_or_else(|e|e.into_inner()).remove(&id);crate::yui::mark("service-disconnected");return Err("SERVICE_DISCONNECTED".into());}
   }
+  if unbounded{return rx.recv().unwrap_or_else(|_|Err("SERVICE_DISCONNECTED".into()));}
   match rx.recv_timeout(Duration::from_secs(240)){Ok(result)=>result,Err(_)=>{self.pending.lock().unwrap_or_else(|e|e.into_inner()).remove(&id);crate::yui::mark("service-timeout");Err("SERVICE_TIMEOUT".into())}}
  }
 }

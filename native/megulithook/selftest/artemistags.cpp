@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* Artemis layer facts (ArtemisTags.h), 32-bit: a tag's attributes are read out of a real std::map<std::string, std::string>
+/* Artemis layer facts (ArtemisTags.h), 32- and 64-bit: a tag's attributes are read out of a real std::map<std::string, std::string>
    at +0x1c the way the hook reads them out of the engine's, the filter keeps what a text window needs, and a tag's handler
    is found from the bytes the engine's tag table is compiled to. No game runs. Exit code = failures. */
 #include "../ArtemisTags.h"
 #include <cstdio>
 #include <cstddef>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 static int Failures = 0;
 static void Check(bool ok, const char *what) { printf("%s %s\n", ok ? "PASS" : "FAIL", what); if (!ok) Failures++; }
-struct Tag { char head[0x1c]; std::map<std::string, std::string> attrs; };
+struct Tag { char head[ArtemisTags::MapAt]; std::map<std::string, std::string> attrs; };
 static bool Line(ArtemisTags::Filter &filter, const char *name, Tag &tag, const char *expected)
 {
   char line[80] = "";
@@ -41,7 +42,7 @@ static uintptr_t Place(const unsigned char *bytes, size_t size, size_t mov, size
 }
 int main()
 {
-  Check(offsetof(Tag, attrs) == 0x1c && sizeof(void *) == 4, "the fixture tag keeps its attribute map at +0x1c (32-bit)");
+  Check(offsetof(Tag, attrs) == (sizeof(void *) == 8 ? 0x28 : 0x1c), "the fixture tag keeps its attribute map where the engine does");
   Tag tag = {};
   tag.attrs = {{"id", "900"}, {"visible", "0"}, {"left", "12"}, {"top", "34"}, {"alpha", "255"}, {"a-key-longer-than-the-small-buffer", "x"}};
   char value[24];
@@ -221,8 +222,20 @@ int main()
     places.Move((uintptr_t)&t, Say);
     places.Piece('n', "B", true, Say);
     Said.clear();
+    Check(places.ColourOf("900.3") == -1, "no tag named a colour");
+    t.attrs = {{"color", "0xffffff"}}; places.Font((uintptr_t)&t);
+    t.attrs = {{"color", "#D8C0B8"}}; places.Font((uintptr_t)&t);
+    Check(places.ColourOf("900.3") == 0xd8c0b8, "a sentence read before is written in another colour");
+    t.attrs = {{"size", "26"}}; places.Font((uintptr_t)&t);
+    Check(places.ColourOf("900.3") == 0xd8c0b8, "a font tag without a colour keeps it");
+    places.EndFont(); places.EndFont();
+    Check(places.ColourOf("900.3") == 0xffffff, "[/font] brings the one before back");
+    t.attrs = {{"color", "14205112"}}; places.Font((uintptr_t)&t);
+    Check(places.ColourOf("900.3") == 0xd8c0b8, "the number in decimal digits");
+    t.attrs = {{"color", "red"}}; places.Font((uintptr_t)&t);
+    Check(places.ColourOf("900.3") == 0xd8c0b8 && places.ColourOf("77") == -1, "no number, no other colour; a layer nobody spoke of has none");
     places.FontInit();
-    Check(!places.Role(roles), "[fontinit] forgets the character height");
+    Check(!places.Role(roles) && places.ColourOf("900.3") == -1, "[fontinit] forgets the character height and the colour");
     places.Boot(Say);
     Check(SaidOnly("ToMe_ENGINE_TEXT engine=artemis ev=gone id=900.3") && !places.Role(roles) && !places.count && !places.textCount, "a reset: every text is gone and nothing is remembered");
     Check(roles.Add("#layer 2501.0.*.0.1.1.2=log"), "configured backlog body accepted");
@@ -261,16 +274,141 @@ int main()
     }
     Check(places.count == 192, "more layers than the table holds: the oldest are replaced");
 
+    /* the layer the dialogue stands in is found by probing every layer: that never costs a name or a backlog row its place */
+    {
+      ArtemisTags::Places many;
+      Tag at = {};
+      auto put = [&](const std::string &id, char role, const char *text)
+      {
+        at.attrs = {{"id", id}, {"left", "10"}, {"top", "20"}};
+        many.Move((uintptr_t)&at, Say);
+        at.attrs = {{"id", id}, {"stack", "0"}};
+        many.Change((uintptr_t)&at);
+        at.attrs = {{"size", "24"}};
+        many.Font((uintptr_t)&at);
+        many.Piece(role, text, role != 'p', Say);
+      };
+      put("name", 'n', "A");
+      for (int i = 0; i < 20; i++)
+        put("m" + std::to_string(i), 'p', "B");
+      Check(many.TextOf("name") && many.textCount == 16 && many.TextOf("m19") && !many.TextOf("m0"), "a full table drops the oldest probed text, never the name");
+      Check(many.CanAppend("C"), "probed texts leave room for a backlog row");
+      many.Piece('p', "C", false, Say);
+      Check(!strcmp(many.TextOf("m19")->text, "BC"), "a line grows piece by piece");
+      many.Page();
+      many.Piece('p', "D", false, Say);
+      Check(!strcmp(many.TextOf("m19")->text, "D"), "[rp] starts the probed text over");
+      Said.clear();
+    }
+
     char blank[32];
     Check(Places::Blank("\xe3\x83\x9e\xe3\x83\xab\xe3\x82\xb3", blank, sizeof(blank)) && !strcmp(blank, "\xe3\x80\x80\xe3\x80\x80\xe3\x80\x80"), "a name becomes as many ideographic spaces");
     Check(Places::Blank("A\xe5\xae\xa4 1", blank, sizeof(blank)) && !strcmp(blank, " \xe3\x80\x80  "), "ASCII becomes ASCII spaces: the layer keeps its width");
     Check(Places::Blank("\xf0\x9f\x98\x80", blank, sizeof(blank)) && !strcmp(blank, "\xe3\x80\x80"), "a character outside the basic plane is one blank");
     Check(!Places::Blank("\xe3\x83", blank, sizeof(blank)) && !Places::Blank("\xff", blank, sizeof(blank)), "a text that is not UTF-8 is left to the engine");
+    /* 2026-12-24 a game with Shift-JIS scripts: 名前「A」 */
+    char said[64];
+    bool ansi;
+    Check(Places::BlankAnsi("\x96\xbc\x91\x4f\x81\x75" "A\xb1\x81\x76", blank, sizeof(blank)) && !strcmp(blank, "\x81\x40\x81\x40\x81\x40  \x81\x40"), "Shift-JIS becomes blanks of the same width");
+    Check(!Places::BlankAnsi("\x96", blank, sizeof(blank)), "half a character is left to the engine");
+    Check(ArtemisTags::Wire("\x96\xbc\x91\x4f", said, sizeof(said), ansi) && ansi && !strcmp(said, "\xe5\x90\x8d\xe5\x89\x8d"), "a Shift-JIS name goes out as UTF-8");
+    Check(ArtemisTags::Wire("\xe5\x90\x8d", said, sizeof(said), ansi) && !ansi && !strcmp(said, "\xe5\x90\x8d"), "a UTF-8 name as it is");
+    Check(!ArtemisTags::Wire("\xff\xff", said, sizeof(said), ansi), "a text that is neither is no text");
     char tiny[4];
     Check(!Places::Blank("\xe3\x83\x9e\xe3\x83\xab", tiny, sizeof(tiny)), "blanks that do not fit are not cut");
     Said.clear();
   }
 
+  /* 2026-12-23 a game whose scripts never name the dialogue layer: the engine's own id is read from the object the tags run on */
+  {
+    using ArtemisTags::Current;
+    struct Engine
+    {
+      char head[0x3000];
+      std::string message;
+      char gap[0x100];
+      std::string parsed; // a copy of the tag's attribute, never put back
+    };
+    auto engine = std::make_unique<Engine>();
+    engine->message = "3817203911";
+    Current current;
+    char id[24] = "";
+    Check(!current.Read(id, sizeof(id)), "before any [chgmsg id=] the engine's string is not known");
+    current.Change((uintptr_t)engine.get(), "name");
+    engine->message = "name", engine->parsed = "name";
+    Check(current.Read(id, sizeof(id)) && !strcmp(id, "name"), "a named layer: the strings that took its id are kept");
+    current.Return();
+    engine->message = "3817203911";
+    Check(current.Read(id, sizeof(id)) && !strcmp(id, "3817203911"), "[/chgmsg]: the layer nobody named is known by the engine's own id");
+    current.Change((uintptr_t)engine.get(), "900.1");
+    engine->message = "900.1", engine->parsed = "900.1";
+    current.Return();
+    engine->message = "3817203911";
+    Check(current.Read(id, sizeof(id)) && !strcmp(id, "3817203911") && current.count == 1, "and again after another layer: the copy is out for good");
+    {
+      /* a save loaded: no tag says which layer the engine's own words go to, and the last of them is the name's */
+      ArtemisTags::Places after;
+      Tag t;
+      after.Boot(Say);
+      engine->message = "name";
+      after.Ask(current);
+      Check(!strcmp(after.message, "name"), "after a load the engine's word is the layer");
+      t.attrs = {{"id", "name"}};
+      current.Change((uintptr_t)engine.get(), "name");
+      after.Change((uintptr_t)&t);
+      engine->parsed = "name";
+      current.Return();
+      after.Return();
+      engine->message = "3817203911";
+      after.Ask(current);
+      Check(!strcmp(after.message, "3817203911"), "the next [/chgmsg] goes back to the dialogue, not to the name");
+    }
+    current.Change((uintptr_t)engine.get(), "window");
+    engine->parsed = "window";
+    Check(!current.Read(id, sizeof(id)), "a string that no longer follows the tags says nothing");
+    engine->message = "sub";
+    current.Change((uintptr_t)engine.get(), "sub");
+    Check(!current.Read(id, sizeof(id)), "and is not believed later");
+    Current bad;
+    bad.Change(0x10, "name");
+    Check(!bad.Read(id, sizeof(id)), "an object that cannot be read is no object");
+  }
+
+#ifdef _WIN64
+  /* lea rdx,[rip+name] / lea rcx,[rbp+disp8] / call / nop / lea <register>,[rip+handler]: rax, rsi and r8 all occur in one build */
+  {
+    static unsigned char wide64[0x100];
+    uintptr_t lower = (uintptr_t)wide64, upper = lower + sizeof(wide64);
+    size_t at = 16 - (lower & 15) & 15, function = at + 0x80;
+    auto place = [&](unsigned char rex, unsigned char modrm, size_t target, unsigned char before)
+    {
+      memset(wide64, 0x90, sizeof(wide64));
+      const unsigned char head[] = {0x48, 0x8d, 0x15, 0, 0, 0, 0, 0x48, 0x8d, 0x4d, 0x20, 0xe8, 0, 0, 0, 0, 0x90, rex, 0x8d, modrm};
+      memcpy(wide64 + at, head, sizeof(head));
+      int disp = (int)(target - (at + sizeof(head) + 4));
+      memcpy(wide64 + at + sizeof(head), &disp, 4);
+      wide64[target - 1] = before;
+      return ArtemisTags::Handler64(wide64 + at, sizeof(wide64) - at, lower, upper);
+    };
+    Check(place(0x48, 0x05, function, 0xcc) == lower + function, "the 64-bit registration through rax");
+    Check(place(0x48, 0x35, function, 0xcc) == lower + function, "through rsi");
+    Check(place(0x4c, 0x05, function, 0xc3) == lower + function, "through r8");
+    Check(!place(0x48, 0x35, function, 0xff), "bytes that neither the unwind table nor padding call a function start are none");
+    Check(!place(0x48, 0x35, function + 4, 0xcc), "nor is an address off the 16 byte grid");
+    /* 2026-12-24 another build reads two flags between the name and the handler: lea rcx,[rbp+disp32] / call / nop /
+       movzx eax,[rip+flag] / mov [rsp+20h],al / movzx r9d,[rip+flag] / mov r8,rbx / lea rdx,[rip+handler] */
+    {
+      memset(wide64, 0x90, sizeof(wide64));
+      const unsigned char head[] = {0x48, 0x8d, 0x15, 0, 0, 0, 0, 0x48, 0x8d, 0x8d, 0xf0, 0x05, 0, 0, 0xe8, 0, 0, 0, 0, 0x90, 0x0f, 0xb6, 0x05, 0, 0, 0, 0,
+        0x88, 0x44, 0x24, 0x20, 0x44, 0x0f, 0xb6, 0x0d, 0, 0, 0, 0, 0x4c, 0x8b, 0xc3, 0x48, 0x8d, 0x15};
+      memcpy(wide64 + at, head, sizeof(head));
+      int disp = (int)(function - (at + sizeof(head) + 4));
+      memcpy(wide64 + at + sizeof(head), &disp, 4);
+      wide64[function - 1] = 0xcc;
+      Check(ArtemisTags::Handler64(wide64 + at, sizeof(wide64) - at, lower, upper) == lower + function, "a registration that hands two flags over before the handler");
+    }
+  }
+#else
   const unsigned char prologue[] = {0x55, 0x8b, 0xec};
   memcpy(Code + 0x180, prologue, sizeof(prologue));
   memcpy(Code + 0x1a0, prologue, sizeof(prologue));
@@ -284,6 +422,7 @@ int main()
   Code[0x180] = 0x55;
   Code[5] = 0x50;
   Check(!ArtemisTags::Handler(Code, sizeof(Code), lower, upper), "a push of the name that builds no string registers nothing");
+#endif
   printf("%d failure(s)\n", Failures);
   return Failures;
 }

@@ -83,6 +83,7 @@ template <int S, typename F> static void Hook(void *target, F hook) {
 }
 // ----------------------------------------------------------------------------------------------------------- device state
 struct Shadow { std::vector<unsigned char> data; unsigned stride; bool i32; };
+static volatile bool IndexRead; // OPT indexRead 1: read an index buffer that was filled before the DLL arrived (GpuHide11.h)
 static std::map<void *, Shadow> Buffers; // vertex and index buffer shadows (read-only copies taken at Unlock)
 struct PendingLock { void *buf; UINT off, size; void *ptr; };
 static std::vector<PendingLock> Pending;
@@ -278,6 +279,7 @@ static void TraceDraw(void *tex, unsigned tw, unsigned th, void *rt, unsigned rt
 static std::vector<int> Decide(Dev &v, std::vector<Quad> &q) {
  TexInfo ti = TexOf(v.tex0); std::vector<int> drop;
  if (!v.tex0 || ti.w == 0) return drop;
+ if (ti.rt) Learner.Sampled(v.tex0, v.rtIsBack ? NULL : v.rtTex);
  if (v.rtIsBack && ti.rt) { LearnComposite(v.tex0, q); return drop; }
  TraceDraw(v.tex0, ti.w, ti.h, v.rtIsBack ? NULL : v.rtTex, v.rtW, v.rtH, q);
  Learner.texRt = ti.rt;
@@ -715,6 +717,7 @@ static void Command(const std::string &line) {
   RecordGpu([&](GpuReplay::Tape &t) { return t.Line(w, now); });
   Learner.Line(w, now); Trace.Line(Learner.seq, now);
  }
+ else if (line == "AGAIN") { Guard g; Learner.again = true; }
  else if (line == "OFF") {
   Guard g;
 #ifdef _M_IX86
@@ -738,6 +741,19 @@ static void Command(const std::string &line) {
   Learner.readOnly = line == "MODE read";
   RecordGpu([](GpuReplay::Tape &t) { return t.Mode(Learner.readOnly); });
  }
+ else if (line == "OPT indexRead 1" || line == "OPT indexRead 0") IndexRead = line.back() == '1';
+ else if (line == "OPT followText 1" || line == "OPT followText 0") { Guard g; Learner.followText = line.back() == '1'; }
+ else if (line == "OPT remember 1" || line == "OPT remember 0") { Guard g; Learner.remember = line.back() == '1'; }
+ else if (line.compare(0, 6, "KNOWN ") == 0) { Guard g; Learner.Known(line.substr(6)); }
+ else if (line == "OPT targetMap 1" || line == "OPT targetMap 0") GlTargetMap = line.back() == '1';
+ else if (line == "OPT pageAdds 1" || line == "OPT pageAdds 0") {
+  Guard g; const bool enabled = line.back() == '1';
+  if (Learner.adds.on != enabled) { Learner.SetPageAdds(enabled); RecordGpu([&](GpuReplay::Tape &t) { return t.PageAdds(enabled); }); }
+ }
+ else if (line == "OPT drawBatches 1" || line == "OPT drawBatches 0") {
+  Guard g; const bool enabled = line.back() == '1';
+  if (Learner.drawBatches != enabled) { Learner.drawBatches = enabled; RecordGpu([&](GpuReplay::Tape &t) { return t.DrawBatches(enabled); }); }
+ }
  else if (line == "OPT bodyRecheck 1" || line == "OPT bodyRecheck 0") {
   Guard g;
   const bool enabled = line.back() == '1';
@@ -754,7 +770,7 @@ static DWORD WINAPI Control(void *) {
   std::string buf; char b[4096]; DWORD got;
   while (ReadFile(p, b, sizeof b, &got, NULL) && got) { buf.append(b, got); size_t at; while ((at = buf.find('\n')) != std::string::npos) { std::string l = buf.substr(0, at); buf.erase(0, at + 1); if (!l.empty() && l.back() == '\r') l.pop_back(); if (l == "QUIT") { Command("LCGDI 0"); Command("SACT2 0"); { Guard g; FinishGpuReplay(false); } CloseHandle(p); return 0; } Command(l); } }
   CloseHandle(p);
-  { Guard g; Learner.Off(); Trace.Off(); Learner.bodyRecheck = false;
+  { Guard g; Learner.Off(); Trace.Off(); Learner.bodyRecheck = Learner.drawBatches = Learner.followText = false; Learner.SetPageAdds(false); IndexRead = GlTargetMap = false;
    RecordGpu([](GpuReplay::Tape &t) { return t.Off(); });
    FinishGpuReplay(false);
 #ifdef _M_IX86
@@ -769,7 +785,9 @@ static void Emit(const std::string &s) { Send(s); }
 // The system copy of a DLL only. A game may ship its own d3d9.dll (a wrapper next to the program that keeps the game's
 // device in globals); creating throwaway devices through it corrupted that state (WHITE ALBUM2 crashed at the first
 // scene). The wrapper ends in the system DLL, so hooking the system functions still sees every draw.
-static HMODULE SystemModule(const wchar_t *name) { wchar_t path[MAX_PATH]; UINT n = GetSystemDirectoryW(path, MAX_PATH); if (!n || n > MAX_PATH - 20) return NULL; swprintf_s(path + n, MAX_PATH - n, L"\\%s", name); return GetModuleHandleW(path); }
+static HMODULE SystemModule(const wchar_t *name) { wchar_t path[MAX_PATH]; UINT n = GetSystemDirectoryW(path, MAX_PATH); if (!n || n > MAX_PATH - 20) return NULL; swprintf_s(path + n, MAX_PATH - n, L"\\%s", name);
+ // kept loaded: a game may try a graphics DLL and let it go at start (戦国ランス（战国兰斯）), and the hooks below run in it on another thread
+ HMODULE m = NULL; return GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN, path, &m) ? m : NULL; }
 #include "FontDots.h"
 
 static DWORD WINAPI Start(void *module) {

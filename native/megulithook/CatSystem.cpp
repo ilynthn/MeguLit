@@ -1,4 +1,6 @@
 #include "CatSystem.h"
+extern void (*MeguLitEmbedRefused)(HookParam *, bool late); /* texthook.cc */
+#include "CS2Plane.h" /* the line where the message window's text plane is given it (opt-in, draw.cs2Plane, docs/engine-catsystem2-embed.md) */
 #include "CS2Draw.h" /* engine-draw 2026-11-21: every CatSystem2 build's per-glyph composer (opt-in, docs/engine-draw-native.md) */
 // jichi 5/10/2014
 // See also: http://bbs.sumisora.org/read.php?tid=11044704&fpage=2
@@ -639,8 +641,13 @@ namespace
       {
         // static std::unordered_set<uint64_t> hashes_;
         auto text = (LPSTR)s->eax; // arg1
-        if (!text || !*text || all_ascii(text))
+        if (!text || !*text)
           return;
+        if (all_ascii(text))
+        { /* no line of this stream, but a window in English shows it (CS2Plane.h) */
+          CS2Plane::Scenario(text, false, (hp->type & CODEC_UTF8) != 0);
+          return;
+        }
         // Alternatively, if do not skip ascii chars, edx is always 0x4ef74 for Japanese texts
         // if (s->edx != 0x4ef74)
         //  return true;
@@ -687,6 +694,10 @@ namespace
               *role = Engine::NameRole;
           }
         }
+        /* draw.cs2Plane: this string is read ahead of the screen; the line comes from the plane that shows it (CS2Plane.h) */
+        if ((*role == Engine::ScenarioRole || (*role == Engine::OtherRole && !isOtherText(text) && !::isdigit((unsigned char)text[0]))) &&
+            CS2Plane::Scenario(text, *role == Engine::ScenarioRole, (hp->type & CODEC_UTF8) != 0))
+          return;
 
         std::string oldData(trimmedText, trimmedSize);
         strReplace(oldData, "\\n", "\n");
@@ -694,6 +705,8 @@ namespace
       }
       void hookafter(hook_context *s, TextBuffer buffer, HookParam *)
       {
+        if (CS2Plane::Owns()) /* the script's string stays as written: the plane is compared with it and hides the line itself */
+          return;
         auto newData = buffer.strA();
         strReplace(newData, "\n", "\\n");
         if (trimmedText[trimmedSize])
@@ -995,6 +1008,10 @@ bool CatSystem::attach_function()
   auto embed = ScenarioHook::attach(processStartAddress, processStopAddress, utf8);
   b1 = b1 || cs2();
   b1 |= embed;
+  if (embed)
+    CS2Plane::Arm(processStartAddress); /* never fails the engine; hooks nothing until draw.cs2Plane */
   CS2Draw::Arm(processStartAddress); /* never fails the engine; hooks nothing until draw.roles */
   return b1;
 }
+/* main.cc, before the hooks go: the line drawn blank is drawn again as the game wrote it (CS2Plane.h) */
+void MeguLitCatSystemBeforeDetach() { CS2Plane::BeforeDetach(); }
