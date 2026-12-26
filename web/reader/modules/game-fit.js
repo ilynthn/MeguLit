@@ -259,9 +259,9 @@
        const row=oneRow(cn),lead=moves?0:Math.max(0,(row-base*min)/2),start=smallest.top-previous+offset,past=start+row-lead-Math.min(client.bottom,w.innerHeight);
        const foot=Math.max(...[...jp.querySelectorAll('.char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.height).map(q=>(q.top+q.bottom+jpSize)/2));
        room=past<=1||!moves&&past<=start+lead-foot-2;
-       /* and off the game's own buttons, as far as the line leaves room */
+       /* and off the game's own buttons (told, or the strip kept for them), as far as the line leaves room */
        const keys=moves?[]:(b.gameButtonBoxes?.()||[]).filter(k=>k[0]<smallest.right&&k[0]+k[2]>smallest.left&&k[1]>foot).map(k=>k[1]);
-       if(room)offset-=Math.max(0,past>1?past:0,Math.min(start+row-lead-Math.min(...keys,Infinity),start+lead-foot-2));
+       if(room)offset-=Math.max(0,past>1?past:0,Math.min(start+row-lead-Math.min(...keys,moves?Infinity:limit),start+lead-foot-2));
       }
       if(!cap&&room){
        cap=b.translationRows(cn,oneRow(cn));

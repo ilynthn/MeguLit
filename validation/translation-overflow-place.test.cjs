@@ -446,12 +446,12 @@ test('as it comes: under the Japanese, the user\'s size, one row of a translatio
     const m = await view(page), at = JSON.stringify(m);
     assert.deepEqual(m.errors, []);
     assert.equal(m.size, 30, at);
-    assert.ok(m.top >= m.jpBottom - .5, 'under the Japanese ' + at);
+    assert.ok(m.top + (m.pitch - m.size) / 2 >= m.jpBottom - (m.jpPitch - m.inkSize) / 2 /* characters under characters */, 'under the Japanese ' + at);
     assert.ok(m.height < m.pitch * 1.9, 'one row ' + at);
     hint(m, true);
   }
   await show(short);
   const m = await view(page), at = JSON.stringify(m);
-  assert.ok(m.top >= m.jpBottom - .5 && m.size === 30, at);
+  assert.ok(m.top + (m.pitch - m.size) / 2 >= m.jpBottom - (m.jpPitch - m.inkSize) / 2 /* characters under characters */ && m.size === 30, at);
   hint(m, false);
 });
