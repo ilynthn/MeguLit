@@ -26,7 +26,7 @@ async function place(page, size, profile, y = 700) {
     window.__megulitChinese = {}; window.MeguLitProfile = { get: (k, d) => (k in s ? s[k] : d) }; }, [html, profile]);
   await page.addScriptTag({ path: PLACE });
   await page.evaluate(([n, y]) => { const b = window.__megulitChinese;
-    b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 1456, clientHeight: 819, workBottom: 1040 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true);
+    b.galPreferences=()=>({translationAutoPlace:true}); b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 1456, clientHeight: 819, workBottom: 1040 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true);
     /* two rows the game drew low in its box: 26 + rest characters, rows at 700 and 748 (client) */
     const rects = []; for (let i = 0; i < n; i++) { const r = i < 26 ? 0 : 1; rects.push([150 + (i - r * 26) * 40, y + r * 48, 40, 40]); }
     b.textPlace({ text: document.querySelector('.sentence-text').textContent, client: [1456, 819], rects }); }, [[...TEXT].length, y]);

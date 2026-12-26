@@ -16,7 +16,7 @@ test('a GPU translation scrolls below where a row fits, otherwise above, inside 
     </style><body class="megulit-gal-bound"><div class="sentence-window megulit-hook-reader">
       <div class="sentence-text"></div><div class="megulit-cn-row"><span class="megulit-cn-output"></span></div>
     </div><script>
-      window.__megulitChinese={galLayoutInfo:()=>({clientX:300,clientY:377,clientWidth:1280,clientHeight:720,workBottom:1350})};
+      window.__megulitChinese={galPreferences:()=>({translationAutoPlace:true}),galLayoutInfo:()=>({clientX:300,clientY:377,clientWidth:1280,clientHeight:720,workBottom:1350})};
       window.MeguLitProfile={get:(k,d)=>k==='placement.translationGrowsDown'?true:d};
       window.packets=[];window.__megulitTranslateRequest=s=>packets.push(JSON.parse(s));
     </script></body>`);
@@ -86,14 +86,15 @@ test('a GPU translation scrolls below where a row fits, otherwise above, inside 
       const occupied = y => regions.some(r => !r.pass && x * devicePixelRatio >= r.x && x * devicePixelRatio < r.x + r.width &&
         y * devicePixelRatio >= r.y && y * devicePixelRatio < r.y + r.height);
       const wheel = y => { window.__megulitResolveWheel(1, x, y); return window.packets.at(-1).panel; };
-      const beforeMenu = { visible: occupied(inside), clipped: occupied(outside), wheelInside: wheel(inside), wheelOutside: wheel(outside) };
+      const beforeMenu = { pressed: occupied(inside), clipped: occupied(outside), wheelInside: wheel(inside), wheelOutside: wheel(outside) };
       const menu = document.createElement('div');
       menu.className = 'mg-select-pop';
       menu.style.cssText = `position:fixed;left:${x - 5}px;top:${outside - 5}px;width:20px;height:20px`;
       document.body.append(menu);
       return { ...beforeMenu, wheelMenu: wheel(outside) };
     }, scroll);
-    assert.deepEqual(hits, { visible: true, clipped: false, wheelInside: true, wheelOutside: false, wheelMenu: true });
+    /* its words take no press: that is the game's (2026-12-27); the wheel over it is */
+    assert.deepEqual(hits, { pressed: false, clipped: false, wheelInside: true, wheelOutside: false, wheelMenu: true });
 
     /* 2026-12-06 owner (「给译文加个滚轮可以上下滚不就行了 不使用自适应的话 这全游戏通用吧」): with 译文超出窗口边缘自动缩小 off the
        translation of a line with one free row under it stays under its Japanese at the user's size and scrolls there, not above it */

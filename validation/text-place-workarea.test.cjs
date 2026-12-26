@@ -22,7 +22,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     const cn = () => page.evaluate(() => { const r = document.querySelector('.megulit-cn-row'); const b = r.getBoundingClientRect(); return { jp: document.querySelector('.sentence-text').getBoundingClientRect().toJSON(), scroll: r.scrollHeight - r.clientHeight, top: Math.round(b.top), bottom: Math.round(b.bottom), size: parseFloat(getComputedStyle(r).fontSize), onUi: r.classList.contains('megulit-cn-on-ui') || getComputedStyle(r).textShadow.includes('0px 0px 5px') }; });
     const at = (y, text) => page.evaluate(([y, text]) => { document.querySelector('.megulit-cn-row').textContent = text; window.__megulitChinese.textPlace({ text: '今日は晴れ', client: [1456, 819], rects: [0, 1, 2, 3, 4].map(i => [300 + i * 40, y, 40, 40]) }); }, [y, text]);
-    await page.evaluate(() => { const b = window.__megulitChinese; b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 1456, clientHeight: 819, workBottom: 1040 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
+    await page.evaluate(() => { const b = window.__megulitChinese; b.galPreferences=()=>({translationAutoPlace:true}); b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 1456, clientHeight: 819, workBottom: 1040 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
     const limit = 919 - 40 * 1.5;
     await at(760, '你好，出租车师傅。'); await frame();
     const a = await cn();

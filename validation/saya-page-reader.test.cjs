@@ -29,6 +29,7 @@ test('legacy Saya OCR keeps one translation inside the moved 800x600 game client
   });
   await openAppPage(page, 'reader', 'http://reader.test/reader/index.html');
   await page.waitForFunction(() => window.__megulitChinese?.hookReader);
+  await page.evaluate(() => window.__megulitChinese.applyGalPreferences({translationAutoShrink:true,translationAutoPlace:true},{persist:false}));
   const source = 'もちろん、否定したいのは山々だが――僕はもう、とうに抵抗を諦めていた。';
   const translation = '我当然很想否认，可我早已放弃了抵抗。'.repeat(6);
   const measure = async (x,y) => {

@@ -839,6 +839,7 @@
     const [left, top, right, bottom] = bounds;
     let rb = row.getBoundingClientRect();
     if (!rb.height || bottom <= top) return;
+    const lines = others /* the other lines of the game's page */;
     const first = Math.max(0, top), edge = Math.min(innerWidth, right), aboveFirst = alone && window.MeguLitProfile?.get?.('placement.translationAboveFirst', false) === true;
     const round = aboveFirst ? drawnRound() : null, boxed = !!round && round.frame > (line ? line.y + line.h : top);
     /* off the lower edge of the window by the 8 px a translation keeps from its sides (oneUnder: a single row that has no room for that goes right under the line) */
@@ -921,10 +922,10 @@
     const plate = () => { const height = Math.min(rb.height, b.translationRow(row)); return { y: b.translationRowOver(ceiling(), first, last, height), height, whole: height === rb.height, plate: true }; };
     const oneRow = find => () => { const got = find(); return got && !got.whole ? { ...got, height: Math.min(got.height, b.translationRow(row)) } : got; };
     /* close under the line, its characters between the line's and the buttons'; where even they do not fit, over the buttons on a plate (the
-       press stays theirs): 千恋＊万花（千恋万花） has 45 px between the second row and SAVE / LOAD */
+       press stays theirs), never over another line of the page: 千恋＊万花（千恋万花） has 45 px between the second row and SAVE / LOAD */
     const justUnder = over => () => {
       const lead = line ? leading() : 0, from = line ? line.y + line.h + spill - lead : rb.top;
-      const off = over ? [] : clear().map(k => [k[0], k[1] + lead, k[2], Math.max(0, k[3] - lead), 0]);
+      const off = (over ? lines : clear()).map(k => [k[0], k[1] + lead, k[2], Math.max(0, k[3] - lead), 0]);
       const got = freeBand(row, Math.max(first, from), Math.min(innerHeight, Math.max(floor, low)) + lead, off, 0);
       return got && over ? { ...got, y: Math.max(got.y, Math.min(rb.top, got.hi - got.height)), over } : got;
     };
