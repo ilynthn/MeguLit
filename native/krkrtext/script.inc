@@ -1053,6 +1053,38 @@ LR"MGLT((function(){
     else {this.stopFor=0;if(this.stopped && ++this.runFor>=10) this.stopSay(0,1);}
    } incontextof st;
    st.goOn=function(){this.stopFor=0;if(this.stopped) this.stopSay(0,0);} incontextof st;
+   /* 2026-12-26 (a KAG3 game with a load page of its own, a picture laid over the text window, which stays open under it): the old line
+      was drawn across the save slots. A sentence with opaque pixels of a layer above its window at both ends and in the middle of its
+      first and last row is not on the screen. x, y: in the parent of c. Layer types: 1 opaque, 2 alpha, 12 additive alpha */
+   st.paintAt=function(c,x,y,deep){
+    if(!c.visible || typeof c.opacity!='undefined' && +c.opacity<255) return 0;
+    x-=+c.left;y-=+c.top;if(!(x>=0 && y>=0 && x<c.width && y<c.height)) return 0;
+    try {
+     var ty=+c.type;
+     if(c.hasImage && (ty==1 || ty==2 || ty==12)) {
+      var ix=int(x-(+c.imageLeft)),iy=int(y-(+c.imageTop));
+      if(ix>=0 && iy>=0 && ix<c.imageWidth && iy<c.imageHeight && (ty==1 || +c.getMaskPixel(ix,iy)>=250)) return 1;
+     }
+    } catch(e) {}
+    if(deep>0) {var k=c.children;for(var i=0;i<k.count;i++) if(this.paintAt(k[i],x,y,deep-1)) return 1;}
+    return 0;
+   } incontextof st;
+   st.covered=function(r){
+    var z=+r.size;if(!(z>0) || !(r.x1>=r.x0) || !(r.y1>=r.y0)) return 0;
+    var xs=[r.x0+z/2,(r.x0+r.x1+z)/2,r.x1+z/2],ys=[r.y0+z/2,r.y1+z/2],up=[],l=r.target;
+    for(var i=0;i<16;i++) {
+     var p=l.parent;if(p===void || p===null) break;
+     var a=this.abs(p),k=p.children;
+     for(var j=0;j<k.count;j++) if(k[j]!==l && k[j].visible && +k[j].order>+l.order) up.add([k[j],a[0],a[1]]);
+     l=p;
+    }
+    if(up.count==0) return 0;
+    for(var i=0;i<xs.count;i++) for(var j=0;j<ys.count;j++) {
+     var on=0;for(var n=0;n<up.count && !on;n++) on=this.paintAt(up[n][0],xs[i]-up[n][1],ys[j]-up[n][2],2);
+     if(!on) return 0;
+    }
+    return 1;
+   } incontextof st;
 )MGLT", LR"MGLT(
    st.vis=function(){
     try {if(this.cfg.backlog || this.logOpen) this.logTick();} catch(e) {}
@@ -1076,6 +1108,7 @@ LR"MGLT((function(){
      var r=this.active;if(r===void || r===null || !isvalid r.target) return;
      /* a layer that never counted as shown while it held a sentence is one this game builds another way: it says nothing by being away */
      var v=this.shown(r.target);if(!v) v=this.twin(r);if(v) r.seen=1;else if(!r.seen) v=1;
+     try {if(v && this.covered(r)) v=0;} catch(e) {}
      if(v!=this.lastVis) {this.lastVis=v;this.report('ToMe_DIALOG engine=krkr visible='+v);}
     } catch(e) {}
    } incontextof st;
