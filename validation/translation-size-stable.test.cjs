@@ -10,7 +10,7 @@ const code = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'module
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--megulit-gal-cn-size:24px}
 .sentence-window{position:fixed;left:100px;bottom:20px;width:800px;height:150px}.megulit-cn-row{display:block}</style></head><body>
 <main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"><span class="char-token">今</span><span class="char-token">日</span><span class="char-token">は</span><span class="char-token">晴</span><span class="char-token">れ</span></div><div class="megulit-cn-row">x</div></div></main>
-<script>window.__megulitChinese={};</script></body></html>`;
+<script>window.__megulitChinese={galPreferences:()=>({translationAutoPlace:true})};</script></body></html>`;
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {

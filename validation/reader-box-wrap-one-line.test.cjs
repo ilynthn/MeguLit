@@ -57,7 +57,7 @@ test('the translation wraps at 译文换行宽度 inside the box; 日文原文�
     return measure();
   };
   const settings = extra => page.evaluate(p=>window.__megulitChinese.applyGalPreferences(p,{persist:false}),{
-    japaneseSize:30,translationSize:40,sizeSource:'user',autoScale:false,translationAutoShrink:false,furigana:false,typewriter:false,display:'bilingual',
+    japaneseSize:30,translationSize:40,sizeSource:'user',autoScale:false,translationAutoShrink:false,translationAutoPlace:true,furigana:false,typewriter:false,display:'bilingual',
     ...BOX,paddingX:20,paddingY:0,gap:0,translationInline:false,japaneseOneLine:false,translationWidth:75,...extra});
   const boxRight = CLIENT.width*(BOX.x+BOX.width)/100;
   const results = [];

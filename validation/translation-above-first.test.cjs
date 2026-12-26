@@ -27,7 +27,7 @@ async function place(page,way,on,name,scene={}){
   b.localTokenize=async t=>[...t].map(c=>({surface:c,reading:{声:'コエ',絶:'ゼツ',叫:'キョウ',響:'ヒビ'}[c]||c,pos:'名詞',source:'SudachiDict Full'}));
   b.galLayout({clientX:0,clientY:0,clientWidth:client[0],clientHeight:client[1],readerX:64,readerY:630,readerWidth:1472,readerHeight:243});
   b.galStatus({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
-  b.applyGalPreferences({furigana:true,japaneseSize:54,translationSize:size,rubyScale:.45,typewriter:false,translationAutoShrink:true},{persist:false});
+  b.applyGalPreferences({furigana:true,japaneseSize:54,translationSize:size,rubyScale:.45,typewriter:false,translationAutoShrink:true,translationAutoPlace:true},{persist:false});
   b.textPlaceMode({on:true,game:'1'});b.textPlaceAnchor(way==='anchor');
   if(name)b.textPlaceExtra({client,items:[name]});
   if(way==='page')b.textPlacePage({awake:true,armed:true,engineRows:true,client,lines:[{id:1,text:tag+text,rects:[...[...tag].map((_,i)=>[rects[0][0]-([...tag].length-i)*rects[0][2],...rects[0].slice(1)]),...rects],...(over&&{over})}]});

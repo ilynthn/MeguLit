@@ -33,7 +33,7 @@ function anchored({ center = false, grows = false, y = 560, jpHeight = 40, speak
   } };
   const anchor = [100, y]; anchor.center = center; anchor.size = 30;
   const context = vm.createContext({
-    b: { galPreferences: () => ({}), gameArea: () => ({left: 0, top: 0, width: 1280, height: 720}),
+    b: { galPreferences: () => ({translationAutoPlace: true}), gameArea: () => ({left: 0, top: 0, width: 1280, height: 720}),
       galLayoutInfo: () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720, workBottom: 720 }) },
     document: { body: { classList: classes } }, devicePixelRatio: 1, innerWidth: 1280, innerHeight: 720,
     anchor, page: null, buttons: { rects: [], client: null }, anchorLine: 'synthetic', cnBelow: { key: null, below: false },

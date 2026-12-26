@@ -54,7 +54,7 @@ async function openReader(t, respond, locale = 'zh') {
     b.galLayout({clientX:0,clientY:0,clientWidth:1088,clientHeight:640,
       readerX:84,readerY:412,readerWidth:920,readerHeight:180,surfaceWidth:1088,surfaceHeight:640});
     b.restoreGalSettings({display:'bilingual',translationBlur:false,furigana:false,
-      japaneseSize:30,translationSize:22,translationAutoShrink:false,lineHeight:8});
+      japaneseSize:30,translationSize:22,translationAutoShrink:false,translationAutoPlace:true,lineHeight:8});
     document.documentElement.style.setProperty('background','#292631','important');
   });
   const send = data=>page.evaluate(value=>window.playLine(value),data);

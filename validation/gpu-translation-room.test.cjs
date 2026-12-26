@@ -97,7 +97,7 @@ test('a GPU translation scrolls below where a row fits, otherwise above, inside 
 
     /* 2026-12-06 owner (「给译文加个滚轮可以上下滚不就行了 不使用自适应的话 这全游戏通用吧」): with 译文超出窗口边缘自动缩小 off the
        translation of a line with one free row under it stays under its Japanese at the user's size and scrolls there, not above it */
-    await page.evaluate(() => { document.querySelector('.mg-select-pop')?.remove(); window.__megulitChinese.galPreferences = () => ({ translationAutoShrink: false }); });
+    await page.evaluate(() => { document.querySelector('.mg-select-pop')?.remove(); window.__megulitChinese.galPreferences = () => ({ translationAutoShrink: false,translationAutoPlace:true }); });
     await setLine('見捨てたわけじゃない。', 520);
     await translate('我没有抛弃你。'.repeat(7));
     const off = await layout();

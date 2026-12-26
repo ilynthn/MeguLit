@@ -11,7 +11,7 @@ const JP=['「うう……あ、あの壇上で挨拶するの','かと思うと
 const LONG='“呜呜……一想到要在那个台上致辞……\n我的心就怦怦直跳，\n脚怎么也迈不出去。\n可是大家都在等着我，\n所以我必须过去才行。\n请您再给我一点时间，\n让我把呼吸调整好，\n然后我一定会好好地说完。”',SHORT='“呜……\n脚迈不动。”';
 const CASES=[];for(const shrink of [false,true])for(const zh of [LONG,SHORT])CASES.push({name:`自适应 ${shrink?'on':'off'}, ${zh===LONG?'a translation that scrolls':'a translation that fits'}`,shrink,zh,scrolls:zh===LONG});
 
-test('a click beside the words of the translation is the game\'s',{skip:!chromium&&'playwright-core unavailable',timeout:240000},async t=>{
+test('a click on the translation, on its words or beside them, is the game\'s',{skip:!chromium&&'playwright-core unavailable',timeout:240000},async t=>{
  const browser=await chromium.launch({channel:'msedge',headless:true});
  try{
   for(const one of CASES)await t.test(one.name,async t=>{
@@ -28,7 +28,7 @@ test('a click beside the words of the translation is the game\'s',{skip:!chromiu
      b.localTokenize=async t=>[...t].map(c=>({surface:c,reading:c,pos:'名詞',source:'SudachiDict Full'}));
      b.galLayout({clientX:0,clientY:0,clientWidth:800,clientHeight:600,readerX:200,readerY:400,readerWidth:590,readerHeight:150,workBottom:600});
      b.galStatus({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
-     b.applyGalPreferences({furigana:false,japaneseSize:24,translationSize:22,sizeSource:'user',typewriter:false,translationAutoShrink:shrink,gap:0},{persist:false});
+     b.applyGalPreferences({furigana:false,japaneseSize:24,translationSize:22,sizeSource:'user',typewriter:false,translationAutoShrink:shrink,translationAutoPlace:true,gap:0},{persist:false});
      send({hookActive:true,hookSource:rows.join('\n'),hookSequence:5,hookSourceOrigin:'live',hookSourceLine:1});
      const cn=()=>document.querySelector('.megulit-hook-reader .megulit-cn-output');
      for(let i=0;i<300&&cn()?.textContent!==zh;i++)await wait(20);
@@ -50,7 +50,7 @@ test('a click beside the words of the translation is the game\'s',{skip:!chromiu
     assert.ok(m.text,say);assert.equal(m.more&&m.scroll>10,one.scrolls,'the case is the one it is named after '+say);
     assert.ok(m.blank.length>=5,'there is room beside the words '+say);
     assert.deepEqual(m.blank.filter(o=>o!=='game'),[],'beside the words the press is the game\'s '+say);
-    assert.deepEqual(m.words.filter(o=>o!=='megulit'),[],'on the words it is MeguLit\'s '+say);
+    assert.deepEqual(m.words.filter(o=>o!=='game'),[],'and on them: a translation is only read '+say);
     if(!one.scrolls)return;
     assert.equal(m.unpainted,0,'the fading edge and the arrow stay painted '+say);
     /* the wheel: over the words and beside them the translation scrolls and the game is told to drop it */

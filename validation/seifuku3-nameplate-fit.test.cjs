@@ -43,7 +43,7 @@ test('制服カノジョ３（制服女友3）光盘版译文避开游戏姓名�
     window.readerEvent({type:'hook',gameProfile:profile,bound:true,hookActive:true,dialogVisible:true,interfaceMode:'translation'});
     b.applyGalPreferences({japaneseSize:34,translationSize:30,sizeSource:'user',autoScale:true,x:20,y:76,width:60,height:24,
       paddingX:20,paddingY:10,gap:-2,translationWidth:75,rubyScale:.55,rubyOffsetY:3,furigana:true,typewriter:false,
-      translationAutoShrink:true,translationInline:false,japaneseSpacingPx:0,style:'classic',chineseFont:'notoSansSC'}, {persist:false});
+      translationAutoShrink:true,translationAutoPlace:true,translationInline:false,japaneseSpacingPx:0,style:'classic',chineseFont:'notoSansSC'}, {persist:false});
     document.documentElement.style.background = '#466174';
     // The outlined name ink in both screenshots starts at client (312,673), independent of the Seed under test.
     const plate = document.createElement('span');

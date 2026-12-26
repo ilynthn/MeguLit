@@ -16,7 +16,7 @@ try { ({chromium} = require('./helpers/playwright.cjs')); } catch {}
 // The owner's WHITE ALBUM2 reader settings (1280x720 game client).
 const owner = {typewriterSpeed:47, furigana:true, japaneseSize:28, translationSize:21, rubyScale:0.442, rubyOffsetX:0, rubyOffsetY:9,
   rubyRowOffsets:'2', lineHeight:-1.25, lineHeightMode:'offset', translationLineHeight:-0.5, japaneseSpacingPx:-2, gap:-14,
-  translationWidth:75, shadow:'outline', autoScale:true, translationAutoShrink:true, translationBlur:true, x:22, y:74.4, width:78,
+  translationWidth:75, shadow:'outline', autoScale:true, translationAutoShrink:true,translationAutoPlace:true, translationBlur:true, x:22, y:74.4, width:78,
   height:27, display:'bilingual', style:'classic', japaneseOutline:true, rubyOutline:true, rubyOutlineWidth:0.45};
 const previous = '「離せよ！\nてか、なんで俺だけ残んなきゃなんないの？」';
 const line = '「お前だけじゃないって。\nほら、ここにはまだ三人も」';

@@ -168,7 +168,8 @@
         one row is free it is not shown, except the line being read: that one then has a row on a plate right above its own first row,
         over a line already read (b.translationRowOver, text-place.js: one rule with its lines).
      3. What does not fit: with 译文自动缩小 on the row distance and the size (down to .8) give way if that shows all of it; otherwise, and
-        always with it off, size and row distance are the user's, the whole rows that fit are shown and the wheel brings the rest
+        always with it off, size and row distance are the user's, one row is shown (the whole rows that fit with 自动挪开 on) and the
+        wheel brings the rest
         (game-fit.js data-scroll, interaction.js).
      Everything is measured along two axes, block (from row to row) and inline (along a row), so a page of columns (a position with
      vertical:true, rows running from right to left) is the same page turned: block = distance leftwards. */
@@ -219,7 +220,7 @@
      for(const q of others)if(q.b1>last.b0+1&&q.b0<last.b1-1&&q.i0>=last.i1-1)to=Math.min(to,q.i0-l.size*.5);
      if(to-i>=floor*6)places.push({tail:true,start:last.b0,i,length:to-i,room:end(last.b0,i,to,deepest)-last.b0});}
     if(l.r===current)places.push({tail:true,plate:true,start:over(l.cnSize*ratio),i:l.i,length:l.cnLength,room:l.cnSize*ratio});
-    const css=w.getComputedStyle(cn),key=JSON.stringify([shown,places,l.cnSize,ratio,shrink,l.vertical,css.fontFamily,css.fontWeight,css.letterSpacing,d.fonts?.status,fontsLoaded]);
+    const css=w.getComputedStyle(cn),key=JSON.stringify([shown,places,l.cnSize,ratio,shrink,p.translationAutoPlace===true,l.vertical,css.fontFamily,css.fontWeight,css.letterSpacing,d.fonts?.status,fontsLoaded]);
     /* a character whose font is still on its way measures as nothing: a first fit waits for it (loadingdone lays the page out again) */
     if(d.fonts?.status==='loading'&&!node.__megulitFit){paint({...natural,none:true});continue;}
     if(node.__megulitFit?.key!==key){const at=[scroller.scrollTop,scroller.scrollLeft],same=node.__megulitFit?.text===shown;let fit=null;
@@ -229,7 +230,7 @@
       if(tryAt(l.cnSize,ratio)){fit=placed(l.cnSize,ratio);break;}
       if(shrink){if(tryAt(l.cnSize,tight)){fit=placed(l.cnSize,tight);break;}
        if(tryAt(floor,tight)){let lo=floor,hi=l.cnSize;while(hi-lo>.5){const mid=(lo+hi)/2;if(tryAt(mid,tight))lo=mid;else hi=mid;}tryAt(lo,tight);fit=placed(lo,tight);break;}}
-      for(const line of shrink?[ratio,tight]:[ratio]){tryAt(l.cnSize,line);const max=b.translationRows(cn,room);if(max>0){fit=placed(l.cnSize,line,max);break;}}
+      for(const line of shrink?[ratio,tight]:[ratio]){tryAt(l.cnSize,line);const rows=b.translationRows(cn,room),max=p.translationAutoPlace===true?rows:Math.min(rows,b.translationRow(cn));if(max>0){fit=placed(l.cnSize,line,max);break;}}
       if(fit)break;}
      fit={...natural,...(fit||{none:true})};paint(fit);node.__megulitFit={key,text:shown,fit};if(same){scroller.scrollTop=at[0];scroller.scrollLeft=at[1];}else scroller.scrollTop=scroller.scrollLeft=0;
     }else paint(node.__megulitFit.fit);

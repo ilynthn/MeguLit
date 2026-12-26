@@ -310,7 +310,7 @@
       const boxes = inlineTranslation ? [] : [...sentence.querySelectorAll('.char-token')].filter(t => !t.closest('.megulit-page-lines')).map(t => t.getBoundingClientRect()).filter(r => r.width > 0).map(r => [r.left, r.top, r.width, r.height]);
       // GPU anchors keep their measured pitch and size. Other anchors can shrink by 20 %.
       clipAt(row, bounds, scrollTop, {
-        gap, shrink: anchor.gpu && !page ? [] : parts.length ? parts : [row], line: boxes.length ? lastRow(boxes, !anchor.center) : undefined, upper: sentence.getBoundingClientRect().top, alone: !severalLines()
+        floor: cy0 + chc, gap, shrink: anchor.gpu && !page ? [] : parts.length ? parts : [row], line: boxes.length ? lastRow(boxes, !anchor.center) : undefined, upper: sentence.getBoundingClientRect().top, alone: !severalLines()
       });
     }
   }
@@ -759,8 +759,10 @@
   /* 2026-11-20 (CHAOS;CHILD two-row line: closed up to 1.45 the furigana of the second row sat on the first row's glyphs): the
      tightest row pitch that still leaves the ruby its own height above the next row (ruby scale of the text, plus a small gap) */
   function closeRows(n) { const rs = parseFloat(getComputedStyle(n).getPropertyValue('--megulit-ruby-scale')) || .55; return String(Math.max(1.45, Math.round((1 + rs + .12) * 100) / 100)); }
-  /* Alt+T 文字 → 「译文自动缩小」 (translationAutoShrink, on unless set false): off keeps the user's translation size everywhere here */
+  /* Alt+T 文字 → 「译文放不下时自动缩小」 (translationAutoShrink): off keeps the user's translation size everywhere here */
   function autoShrink() { return b.galPreferences?.()?.translationAutoShrink !== false; }
+  /* Alt+T 文字 → 「译文放不下时自动挪开」 (translationAutoPlace, off unless switched on): off keeps the translation under the Japanese */
+  function autoPlace() { return b.galPreferences?.()?.translationAutoPlace === true; }
   function resetClip(row) {
     if (!row) return 0;
     const scrollTop = row.scrollTop;
@@ -829,8 +831,11 @@
      strip leaves it, and never past the lower edge of the line's box; without such an edge one row of 1 down to the game's own edge, off
      its words and icons, comes before 3, with one after it.
      In each place 译文自动缩小 may take the size down to .8 if that shows all of it; otherwise the user's size stands, the
-     whole rows that fit are shown and the wheel brings the rest. */
-  function clipAt(row, bounds, scrollTop, { side = Infinity /* the right edge of the text box */, gap = 4, shrink = [], others = [], align, line, upper = bounds[1], alone = false, size = 0 /* the game's characters */ } = {}) {
+     whole rows that fit are shown and the wheel brings the rest.
+     2026-12-27 (maintainer): all of that only with 「译文放不下时自动挪开」 on. Off, as it comes, the translation stays under the line: whole
+     where it fits, else one row of it, down to the edge of the game (floor) and off its buttons, and the wheel brings the rest. The other
+     places are left for a line with not one row of the game's window under it. */
+  function clipAt(row, bounds, scrollTop, { side = Infinity /* the right edge of the text box */, gap = 4, shrink = [], others = [], align, line, upper = bounds[1], alone = false, size = 0 /* the game's characters */, floor = bottom /* of the game */ } = {}) {
     const [left, top, right, bottom] = bounds;
     let rb = row.getBoundingClientRect();
     if (!rb.height || bottom <= top) return;
@@ -914,7 +919,12 @@
       return got && { ...got, y: got.hi - got.height };
     };
     const plate = () => { const height = Math.min(rb.height, b.translationRow(row)); return { y: b.translationRowOver(ceiling(), first, last, height), height, whole: height === rb.height, plate: true }; };
-    const band = (aboveFirst ? fitted(under) || round && !boxed && line && fitted(oneUnder) || fitted(over) || boxed && line && fitted(oneUnder) : fitted(under)) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
+    const oneRow = find => () => { const got = find(); return got && !got.whole ? { ...got, height: Math.min(got.height, b.translationRow(row)) } : got; };
+    const justUnder = () => {
+      const lead = line ? leading() : 0, from = line ? line.y + line.h + spill - lead : rb.top;
+      return freeBand(row, Math.max(first, from), Math.min(innerHeight, Math.max(floor, low)) + lead, clear(), gap);
+    };
+    const band = !autoPlace() && (fitted(oneRow(under)) || round && line && fitted(oneUnder) || fitted(oneRow(justUnder))) || (aboveFirst ? fitted(under) || round && !boxed && line && fitted(oneUnder) || fitted(over) || boxed && line && fitted(oneUnder) : fitted(under)) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
     /* 2026-12-25 (an AdvHD game): the row ended where the game's icons begin and touched them, with free room over it: it keeps 6 px off them.
        What begins where not even the characters of one row fit under the line is no icon to keep off but the scene behind the box (徒花異譚（徒花异谭）).
        In a box whose edge is known only off what is written in it: seen through glass the scene is not plain either, and the row stood 8 px higher or
@@ -1187,7 +1197,7 @@
     const place = () => { const wr = win.getBoundingClientRect(), rr = row.getBoundingClientRect(); set(win, 'left', (wr.left + x0 - rr.left) + 'px'); set(win, 'top', (wr.top + y1 + gap - rr.top) + 'px'); };
     place(); place();
     clipAt(row, [L, T, R, b.translationLimit(B, h)], scrollTop, {
-      gap, shrink: parts.length ? parts : [row], align: place, others: neighbours(cur, map), line: lastRow(rs), upper: y0, alone: alone(cur, at, [...text].length)
+      floor: B, gap, shrink: parts.length ? parts : [row], align: place, others: neighbours(cur, map), line: lastRow(rs), upper: y0, alone: alone(cur, at, [...text].length)
     });
   }
   /* A vertical line's translation: in columns as well, left of the line's last column (a page fills leftwards, so that is where no
@@ -1519,7 +1529,7 @@
            .megulit-cn-output rule (!important) kept its own line height, so a spacing set here only moved the outer row */
         for (const o of row.querySelectorAll('*')) { set(o, 'font-size', 'inherit'); if (own.lineHeight) set(o, 'line-height', 'inherit'); else o.style.removeProperty('line-height'); }
         clipAt(row, [L, T, R, b.translationLimit(B, size)], scrollTop, {
-          gap, side: x0 + Math.min(free, width), shrink: only ? [] : [row], others: neighbours(cur, map), line: only ? undefined : lastRow(under), size, upper: y0, alone: alone(cur, at, n)
+          floor: B, gap, side: x0 + Math.min(free, width), shrink: only ? [] : [row], others: neighbours(cur, map), line: only ? undefined : lastRow(under), size, upper: y0, alone: alone(cur, at, n)
         });
       }
       const copy = copyLine(sentence); copy.__megulitText = readerText; copy.__megulitAt = at; copy.__megulitInk = b.linePainted?.(readerText) || null; clones.set(cur.id, copy);
@@ -1984,7 +1994,7 @@
       row.style.visibility = shown.filter(t => !t.classList.contains('megulit-unplaced')).length < shown.length * .85 ? 'hidden' : '';
       const limit = b.translationLimit(B, tall), gap = size * .2;
       set(row, 'top', Math.max(T, only ? y0 : y1 + gap) + 'px');
-      const options = { gap, shrink: [row], line: only ? undefined : lastRow(all, !rowsCentred), upper: y0, alone: true }, compact = autoShrink() && row.getBoundingClientRect().bottom > limit;
+      const options = { floor: B, gap, shrink: [row], line: only ? undefined : lastRow(all, !rowsCentred), upper: y0, alone: true }, compact = autoShrink() && row.getBoundingClientRect().bottom > limit;
       if (compact) {
         // Try the existing compact pitch and wider measure before reducing the font.
         if (lineHeight > 1.1) set(row, 'line-height', '1.1');

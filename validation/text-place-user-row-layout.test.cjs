@@ -38,7 +38,7 @@ test('page width and pitch follow the user, including the inner translation and 
  await page.addScriptTag({path:path.join(__dirname,'..','web','reader','modules','text-place.js')});
  const layout=(width,spacing,x,bitmap=false,glyph=false,shrink=false)=>page.evaluate(async([width,spacing,x,bitmap,glyph,shrink])=>{
   const b=window.__megulitChinese, text='今日は素晴らしい日だ。', client=[1280,720];
-  b.galPreferences=()=>({translationWidth:width,translationLineHeight:spacing,translationAutoShrink:shrink});
+  b.galPreferences=()=>({translationWidth:width,translationLineHeight:spacing,translationAutoShrink:shrink,translationAutoPlace:true});
   const rects=[...text].map((_,i)=>[x+i*24,glyph?530:200,24,24]);
   b.textPlaceMode({on:true}); b.textPlaceAnchor(!glyph);
   if(glyph){b.textPlacePage({lines:null});b.textPlace({text,rects,client});}

@@ -37,7 +37,7 @@ test('configured Chinese fits the actual wrapped text on CLANNAD sequence 33 and
     window.__megulitMode.set('translation');
     b.galLayout({readerX:430,readerY:795,readerWidth:787,readerHeight:224,clientX:181,clientY:53,clientWidth:1243,clientHeight:933});
     b.galStatus({bound:true,hookActive:true,dialogVisible:true,interfaceMode:'translation'});
-    b.applyGalPreferences({japaneseSize:32.8,translationSize:28.293,sizeSource:'user',autoScale:true,
+    b.applyGalPreferences({translationAutoShrink:true,translationAutoPlace:true,japaneseSize:32.8,translationSize:28.293,sizeSource:'user',autoScale:true,
       width:63.3,height:24,paddingX:0,paddingY:0,gap:-25,lineHeight:-1.2,lineHeightMode:'offset',
       translationWidth:75,rubyScale:.44,rubyOffsetY:10.5,furigana:true,typewriter:false,japaneseFont:'originalGothic',chineseFont:'notoSansSC'}, {persist:false});
   });

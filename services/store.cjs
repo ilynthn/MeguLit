@@ -227,6 +227,7 @@ function migrateStore(db,root){
   try{require('./japanese-font-migration.cjs').migrateJapaneseFont(db,root);}catch(error){console.warn('japanese font migration',error.message);ok=false;}
   try{require('./hook-profile-migration.cjs').migrateHookProfile(db,root);}catch(error){console.warn('hook profile migration',error.message);ok=false;}
   try{require('./text-renderer-migration.cjs').migrateTextRenderer(db,root);}catch(error){console.warn('text renderer migration',error.message);ok=false;}
+  try{require('./text-renderer-migration.cjs').migrateTranslationFit(db,root);}catch(error){console.warn('translation fit migration',error.message);ok=false;}
   return ok;
 }
 

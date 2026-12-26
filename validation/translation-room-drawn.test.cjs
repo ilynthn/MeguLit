@@ -241,7 +241,7 @@ async function shown(browser,s,shrink=true){
     b.localTokenize=async t=>[...t].map(c=>({surface:c,reading:c,pos:'名詞',source:'SudachiDict Full'}));
     b.galLayout({clientX:0,clientY:0,clientWidth:SW,clientHeight:SH,readerX:SW*.05,readerY:SH*.7,readerWidth:SW*.9,readerHeight:SH*.27});
     b.galStatus({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
-    b.applyGalPreferences({furigana:true,japaneseSize:34,translationSize:30,rubyScale:.55,typewriter:false,translationAutoShrink:shrink},{persist:false});
+    b.applyGalPreferences({furigana:true,japaneseSize:34,translationSize:30,rubyScale:.55,typewriter:false,translationAutoShrink:shrink,translationAutoPlace:true},{persist:false});
     for(const m of sent)send(m);
     send({hookActive:true,hookSource:text,hookSequence:5,hookSourceOrigin:'live',hookSourceEngine:'unity',hookSourceLine:1});
     const out=()=>document.querySelector('.megulit-hook-reader .megulit-cn-output');
