@@ -144,3 +144,26 @@ test('the reader hands only a choice\'s painted regions to the game, and only wi
   assert.equal(on.some(r=>r.toGame&&!r.pass),false,'only painted regions');
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });
+
+/* 2026-12-26 (cloud, an FVP game: 14 of 14 runs): the quick load button of the game stands right under the translation. The words are painted with
+   an edge round them, for their outline, and a press on that edge was MeguLit's: nothing of MeguLit's was there, and the game never got it. */
+test('译文字外面那一圈描边留的边：按下去是游戏的；按在字上才是 MeguLit 的',{skip:!hasEdge&&'Edge not installed',timeout:180000},async()=>{
+ const {openAppPage}=require('./helpers/edge-page-ready.cjs'),{startEdge}=require('./library-views-perf.cjs');
+ const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-edge-to-game-'));let server,cdp;
+ try{
+  server=await serve();cdp=await startEdge(path.join(temp,'edge'));
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
+  await openAppPage(cdp,'reader',`http://127.0.0.1:${server.address().port}/reader/index.html`);
+  await cdp.evaluate(`(()=>{const b=window.__megulitChinese;window.__megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});
+   b.galLayout({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,readerX:25,readerY:432,readerWidth:1228,readerHeight:280,surfaceWidth:1280,surfaceHeight:720});
+   const n=document.createElement('div');n.className='megulit-cn-output';n.id='probe-cn';n.style.cssText='position:fixed!important;left:300px;top:200px;font:24px/30px sans-serif;white-space:nowrap;opacity:1;visibility:visible;display:block';
+   n.innerHTML=[...'它原本是一个礼堂'].map(c=>'<span class="megulit-translation-char">'+c+'</span>').join('');document.querySelector('.sentence-window').append(n);
+   window.__sent.length=0;window.__megulitHitRegionsRefresh(true);})()`);
+  let list=null;for(let i=0;i<30&&!list;i++){await sleep(100);list=await cdp.evaluate(`window.__sent.filter(m=>m.type==='galHitRegions').at(-1)?.regions||null`);}
+  const w=await cdp.evaluate(`(()=>{const c=[...document.querySelectorAll('#probe-cn span')].map(e=>e.getBoundingClientRect());return {left:c[0].left,right:c.at(-1).right,top:c[0].top,bottom:c[0].bottom};})()`);
+  const at=(x,y)=>list.filter(r=>x>=r.x&&x<r.x+r.width&&y>=r.y&&y<r.y+r.height),mid=(w.left+w.right)/2,seen=JSON.stringify([w,list]);
+  assert.ok(at(mid,(w.top+w.bottom)/2).some(r=>!r.pass),'the words are MeguLit\'s '+seen);
+  for(const [x,y] of [[mid,Math.ceil(w.bottom)+3],[mid,Math.floor(w.top)-3],[Math.ceil(w.right)+3,(w.top+w.bottom)/2]]){
+   const hit=at(x,y);assert.ok(hit.length&&hit.every(r=>r.pass&&r.toGame),'painted, and the game\'s to press: '+[x,y]+' '+seen);}
+ }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
+});
