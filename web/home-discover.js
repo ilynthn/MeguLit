@@ -229,12 +229,12 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
 
  /* 游戏分区：推荐位和热门（首屏的牌），下面的榜、因为你玩过、按类型浏览；第一次进这个分区时才取 */
  /* 没取到（刚装好、网络还没通）就先说连不上，隔几秒自己再问，取到了接着往下排 */
- let feedOnce=null;const feedMissed=()=>{gameSettled=true;$('.hd-pending').hidden=true;$('.hd-offline').hidden=false;};
+ let feedOnce=null,feedTimer=0;cleanups.push(()=>clearTimeout(feedTimer));const feedMissed=()=>{gameSettled=true;$('.hd-pending').hidden=true;$('.hd-offline').hidden=false;};
  const feed=()=>feedOnce??=(async()=>{for(let i=0;;i++){
   const r=await api('home_feed').catch(()=>null);
   if(r&&!r.offline){if(alive())$('.hd-offline').hidden=true;return r;}
   if(!alive()||i>=homeTiming.feedRetry.length)return r;
-  feedMissed();await new Promise(done=>setTimeout(done,homeTiming.feedRetry[i]));if(!alive())return r;}})();
+  feedMissed();await new Promise(done=>{feedTimer=setTimeout(done,homeTiming.feedRetry[i]);});if(!alive())return r;}})();
  let gameRequest=null,gameSettled=false;
  const gameDeal=()=>gameRequest??=(because(),feed()).then(r=>{
   if(!alive())return [];
