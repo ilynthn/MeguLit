@@ -24,6 +24,7 @@
 - 3.1 WHITE ALBUM2（白色相簿2）：修了藏着原文时存档，那一句会从存档里丢掉的问题。以前存丢的那句补不回来，读档后点到下一句就正常。译文也不再压住名字和按钮，名字不再混进台词
 - 3.2 薄桜鬼異聞 ベレジンスキーの魔女（薄樱鬼异闻 贝雷津斯基的魔女）：Switch 版能读出台词、藏起原文了
 - 3.3 ダンガンロンパ（弹丸论破）、魔法少女ノ魔女裁判（魔法少女的魔女审判）、月姫（月姬）：修了一批读错句、画两遍和选项的问题
+- 3.4 ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）：修了读档时 MeguLit 的字盖住「是」、点不了的问题
 
 **4. 注音、查词和语法**
 - 4.1 改了一大批读音，比如「止める」「抱く」「額」「傍」「今日」，会看前后文决定怎么读
@@ -55,9 +56,6 @@
 - 8.1 冷启动快了约三成，空闲时的 CPU 占用少了约七成
 - 8.2 首页放着不动时，风扇不再狂转
 - 8.3 修了好几处开得越久内存占得越多的地方
-
-**9. 还没修好的**
-- 9.1 ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）读档时，确认框的按钮会被 MeguLit 的字挡住。先按 Alt+H 收起，再点「是」
 
 macOS 请按芯片选安装包，安装前核对 SHA256SUMS-macOS.txt，再看一眼随附的安装说明
 
@@ -91,6 +89,7 @@ The big change: most games nobody has set up for MeguLit now work too. Add one t
 - 3.1 WHITE ALBUM2: saving while the original text is hidden no longer drops that line from the save. A line already lost cannot be brought back, but the next click carries on as normal. The translation also stays off the name and buttons, and names stay out of the line
 - 3.2 Hakuouki Ibun: Berezinskii no Majo (薄桜鬼異聞 ベレジンスキーの魔女): the Switch version can now be read, with its own text hidden
 - 3.3 Danganronpa (ダンガンロンパ), Manosaba (魔法少女ノ魔女裁判) and Tsukihime (月姫): fixed wrong lines, text drawn twice and problems with options
+- 3.4 Piofiore: Fated Memories (ピオフィオーレの晩鐘 -Ricordo-): MeguLit's text no longer covers the Yes button when you load a save
 
 **4. Readings, lookup and grammar**
 - 4.1 Fixed many readings that depend on context, such as 止める, 抱く, 額, 傍 and 今日
@@ -122,9 +121,6 @@ The big change: most games nobody has set up for MeguLit now work too. Add one t
 - 8.1 Cold start is about 30% faster and idle CPU use is down about 70%
 - 8.2 Leaving the home page open no longer spins up the fans
 - 8.3 Fixed several places where memory kept growing over time
-
-**9. Not fixed yet**
-- 9.1 Piofiore: Fated Memories (ピオフィオーレの晩鐘 -Ricordo-): MeguLit's text covers the buttons when the game asks whether to load a save. Press Alt+H first, then choose Yes
 
 On macOS, choose the package for your chip, check SHA256SUMS-macOS.txt and read the included installation guide
 
