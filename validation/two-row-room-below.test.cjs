@@ -21,7 +21,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
     await page.setContent(html); await page.addScriptTag({ content: code });
     /* game client 1456x819 at (200,100): client bottom 919 on the overlay, button strip from 919 - 2 x 40 = 839; work area down to 1040 */
-    await page.evaluate(([n]) => { const b = window.__megulitChinese; b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 1456, clientHeight: 819, workBottom: 1040 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true);
+    await page.evaluate(([n]) => { const b = window.__megulitChinese; b.galPreferences=()=>({translationAutoPlace:true}); b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 1456, clientHeight: 819, workBottom: 1040 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true);
       /* two rows the game drew low in its box: 26 + rest characters, 40 px glyphs, rows at 700 and 748 (client) */
       const rects = []; for (let i = 0; i < n; i++) { const r = i < 26 ? 0 : 1; rects.push([150 + (i - r * 26) * 40, 700 + r * 48, 40, 40]); }
       b.textPlace({ text: document.querySelector('.sentence-text').textContent, client: [1456, 819], rects }); }, [[...text].length]);

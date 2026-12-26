@@ -69,7 +69,7 @@ async function replay(page, sequence, profile, {full=true,count=23,autoScale=tru
     b.galLayout({clientX:full?0:170,clientY:full?0:50,clientWidth:full?1920:1280,clientHeight:full?1080:960,
       readerX:full?324:386,readerY:full?798:759,readerWidth:full?1152:768,readerHeight:full?225:200,surfaceWidth:1920,surfaceHeight:1080});
     b.galStatus({bound:true,interfaceMode:'translation',hookActive:true,dialogVisible:true});
-    b.applyGalPreferences({typewriter:false,display:'bilingual',translationInline:false,furigana:true,autoScale,
+    b.applyGalPreferences({translationAutoShrink:true,translationAutoPlace:true,typewriter:false,display:'bilingual',translationInline:false,furigana:true,autoScale,
       japaneseSize:29.8,translationSize:29.8,paddingX:0,paddingY:0,width:60,x:16.875,y:709/960*100},{persist:false});
     window.sendReader({type:'textPlaceMode',on:true,game:profile.gameKey});
     window.sendReader({hookSource:jp,hookRubyDict:{風:'かぜ',揺:'ゆ',木々:'きぎ'},hookSequence:sequence,hookSourceOrigin:'live',hookActive:true});
@@ -139,7 +139,7 @@ test('a fitted message window keeps Japanese and readings below the native name'
       b.galLayout({clientX:full?0:318,clientY:full?0:45,clientWidth:full?1920:1280,clientHeight:full?1080:720,
         readerX:full?324:534,readerY:full?821:592,readerWidth:full?1152:768,readerHeight:full?216:144,surfaceWidth:1920,surfaceHeight:1080});
       b.galStatus({bound:true,interfaceMode:'translation',hookActive:true,dialogVisible:true});
-      b.applyGalPreferences({typewriter:false,display:'bilingual',translationInline:false,furigana:true,
+      b.applyGalPreferences({translationAutoShrink:true,translationAutoPlace:true,typewriter:false,display:'bilingual',translationInline:false,furigana:true,
         autoScale:true,japaneseSize:34,translationSize:30,width:60,lineHeight:null,sizeSource:manual?'user':''},{persist:false});
       window.sendReader({type:'textPlaceMode',on:true,game:profile.gameKey});
       window.sendReader({hookSource:jp,hookRubyDict:{晴:'は',丘:'おか'},hookSequence:sequence,hookSourceOrigin:'live',hookActive:true});
@@ -198,7 +198,7 @@ test('a window that names its text start and size gets the line on the game\'s o
       b.galLayout({clientX:full?0:320,clientY:full?0:180,clientWidth:full?1920:1280,clientHeight:full?1080:720,
         readerX:480,readerY:700,readerWidth:768,readerHeight:200,surfaceWidth:1920,surfaceHeight:1080});
       b.galStatus({bound:true,interfaceMode:'translation',hookActive:true,dialogVisible:true});
-      b.applyGalPreferences({typewriter:false,display:'bilingual',translationInline:false,furigana,autoScale:true,
+      b.applyGalPreferences({translationAutoShrink:true,translationAutoPlace:true,typewriter:false,display:'bilingual',translationInline:false,furigana,autoScale:true,
         japaneseSize:34,translationSize:30,width:60,lineHeight:null,sizeSource:''},{persist:false});
       window.sendReader({type:'textPlaceMode',on:true,game:game.gameKey});
       window.sendReader({hookSource:jp,hookRubyDict:{風:'かぜ'},hookSequence:sequence,hookSourceOrigin:'live',hookActive:true});
@@ -236,7 +236,7 @@ test('a small line in MS Gothic is as heavy as a larger one', {skip:!findBrowser
       window.sendReader({gameProfile:game});
       b.galLayout({clientX:320,clientY:180,clientWidth:1280,clientHeight:720,readerX:480,readerY:700,readerWidth:768,readerHeight:200,surfaceWidth:1920,surfaceHeight:1080});
       b.galStatus({bound:true,interfaceMode:'translation',hookActive:true,dialogVisible:true});
-      b.applyGalPreferences({typewriter:false,display:'bilingual',furigana:false,autoScale:true,japaneseFont:'engine:ＭＳ ゴシック',shadow:'none',japaneseOutline:false,textColor:'#ffffff'},{persist:false});
+      b.applyGalPreferences({translationAutoShrink:true,translationAutoPlace:true,typewriter:false,display:'bilingual',furigana:false,autoScale:true,japaneseFont:'engine:ＭＳ ゴシック',shadow:'none',japaneseOutline:false,textColor:'#ffffff'},{persist:false});
       window.sendReader({type:'textPlaceMode',on:true,game:game.gameKey});
       window.sendReader({hookSource:jp,hookRubyDict:{},hookSequence:sequence,hookSourceOrigin:'live',hookActive:true});
       document.documentElement.style.setProperty('background','#000','important'); document.body.style.setProperty('background','#000','important');
@@ -278,7 +278,7 @@ test('a translation without room under two rows stays in the window and scrolls'
     window.sendReader({gameProfile:game});
     b.galLayout({clientX:560,clientY:240,clientWidth:800,clientHeight:600,readerX:660,readerY:640,readerWidth:600,readerHeight:180,surfaceWidth:1920,surfaceHeight:1080});
     b.galStatus({bound:true,interfaceMode:'translation',hookActive:true,dialogVisible:true});
-    b.applyGalPreferences({typewriter:false,display:'bilingual',furigana:true,autoScale:true},{persist:false});
+    b.applyGalPreferences({translationAutoShrink:true,translationAutoPlace:true,typewriter:false,display:'bilingual',furigana:true,autoScale:true},{persist:false});
     window.sendReader({type:'textPlaceMode',on:true,game:game.gameKey});
     window.sendReader({hookSource:jp,hookRubyDict:{},hookSequence:1,hookSourceOrigin:'live',hookActive:true});
   }, {game,jp});

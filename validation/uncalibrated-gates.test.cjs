@@ -102,7 +102,7 @@ async function fullPage(browser,keys){
  const page=await browser.newPage({viewport:{width:1280,height:900}});
  await page.setContent('<body class="megulit-gal-bound megulit-ui-translation"><div class="sentence-window"></div></body>');
  await page.evaluate(keys=>{window.MeguLitProfile={get:(k,d)=>k==='page.engineRows'||keys.includes(k)?true:d};
-  window.__megulitChinese={galStatus(){},galLayoutInfo:()=>({clientX:236,clientY:235,clientWidth:804,clientHeight:604,workBottom:900})};},keys);
+  window.__megulitChinese={galStatus(){},galPreferences:()=>({translationAutoPlace:true}),galLayoutInfo:()=>({clientX:236,clientY:235,clientWidth:804,clientHeight:604,workBottom:900})};},keys);
  for(const f of ['island-page.js','hook-reader.js','text-place.js'])await page.addScriptTag({path:path.join(root,'web','reader','modules',f)});
  const out=await page.evaluate(()=>{const b=window.__megulitChinese;
   const rows=['いつも三時。街には誰もいない。白い息が空へのぼっていく。','駅から数えて九つ目の角を曲がると、その先は急な坂道になっていた。','マニュアルの通りに自己紹介をしたあとで、少女の名前を尋ねる。','それが、ぼくの最初の仕事だった。'];

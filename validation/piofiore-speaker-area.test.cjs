@@ -118,7 +118,7 @@ for (const withMetrics of [false, true]) test(withMetrics
     b.galStatus(event);
     b.galLayout({readerX: 256, readerY: 547, readerWidth: 768, readerHeight: 171, clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720, workBottom: 720});
     b.galStatus({bound: true, hookActive: true, dialogVisible: true, interfaceMode: 'translation'});
-    b.applyGalPreferences({...textDefaults, japaneseSize: 34, translationSize: 30, autoScale: false, x: 20, y: 76, width: 60, typewriter: false, furigana: true}, {persist: false});
+    b.applyGalPreferences({...textDefaults, translationAutoShrink: true, translationAutoPlace: true, japaneseSize: 34, translationSize: 30, autoScale: false, x: 20, y: 76, width: 60, typewriter: false, furigana: true}, {persist: false});
   }, {event, textDefaults:require('../core/text-defaults.cjs').BUILTIN});
   for (const [i, [jp, zh]] of lines.entries()) {
     await page.evaluate(([s, i]) => window.__megulitChinese.galStatus({hookActive: true, dialogVisible: true, hookSequence: 10 + i, hookSourceOrigin: 'live', hookSource: s}), [jp, i]);

@@ -731,10 +731,11 @@ test('原位换字: the translation stays in the box under the line, a row of it
  await page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[SECOND,'从天而降的粉雪，数量越来越多，仿佛要把那份喧嚣彻底抹去一样，不断地增加着。']);
  await page.waitForFunction(()=>document.querySelector('.megulit-hook-reader .megulit-cn-output')?.dataset.state==='ready');await settle(page);
  const tr=await page.evaluate(()=>{const jp=[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(n=>n.getBoundingClientRect()),cn=document.querySelector('.megulit-hook-reader .megulit-cn-output'),r=cn.getBoundingClientRect();
-  return {look:window.__megulitChinese.coverFrameState().look,above:document.body.classList.contains('megulit-cn-above'),jpBottom:Math.max(...jp.map(r=>r.bottom)),top:r.top,height:r.height,scroll:cn.hasAttribute('data-scroll')};});
+  const size=n=>parseFloat(getComputedStyle(n).fontSize),jpSize=size(document.querySelector('.megulit-hook-reader .sentence-text'));
+  /* characters, not boxes: the blank between two rows may lie over the Japanese row's own */
+  return {look:window.__megulitChinese.coverFrameState().look,jpFoot:Math.max(...jp.map(r=>(r.top+r.bottom+jpSize)/2)),top:r.top+(r.height-size(cn))/2,height:r.height,scroll:cn.hasAttribute('data-scroll')};});
  assert.equal(tr.look,'inplace');
- assert.equal(tr.above,false,'not moved above the line '+JSON.stringify(tr));
- assert.ok(tr.top>=tr.jpBottom-2&&tr.height>=12,'under the line, a row of it at least '+JSON.stringify(tr));
+ assert.ok(tr.top>=tr.jpFoot-1&&tr.height>=12,'under the line, a row of it at least '+JSON.stringify(tr));
 });
 test('原位换字: on the next line the patch of the line before goes in the same moment',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const {page,answer,line,patch}=await inPlace(t);

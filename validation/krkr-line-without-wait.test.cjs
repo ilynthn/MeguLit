@@ -88,7 +88,7 @@ test('on the window: the question is drawn in its place and 翻译暂不可用 l
   const page=await browser.newPage({viewport:{width:1280,height:720}});
   await page.setContent('<body class="megulit-gal-bound megulit-ui-translation"><div class="sentence-window"></div></body>');
   await page.evaluate(()=>{window.MeguLitProfile={get:(k,d)=>['page.engineRows','page.engineRowsFit','page.pageVerdict'].includes(k)?true:d};
-   window.__megulitChinese={galStatus(){},galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,workBottom:720})};});
+   window.__megulitChinese={galStatus(){},galPreferences:()=>({translationAutoPlace:true}),galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,workBottom:720})};});
   for(const f of ['island-page.js','hook-reader.js','text-place.js'])await page.addScriptTag({path:path.join(root,'web','reader','modules',f)});
   const out=await page.evaluate(({sent,QUESTION})=>{const b=window.__megulitChinese;
    b.textPlaceMode({on:true,game:'1'});b.galStatus({hookActive:true,hookSource:QUESTION,hookSourceEngine:'krkr',hookSourceLine:1,hookSequence:1});
@@ -116,7 +116,7 @@ test('on the window: a long translation of the question takes no option\'s row; 
   const page=await browser.newPage({viewport:{width:1280,height:720}});
   await page.setContent('<body class="megulit-gal-bound megulit-ui-translation"><div class="sentence-window"></div></body>');
   await page.evaluate(keys=>{window.MeguLitProfile={get:(k,d)=>k in keys?keys[k]:d};
-   window.__megulitChinese={galStatus(){},galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,workBottom:720})};},
+   window.__megulitChinese={galStatus(){},galPreferences:()=>({translationAutoPlace:true}),galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,workBottom:720})};},
    Object.fromEntries(['page.engineRows','page.engineRowsFit','page.pageVerdict','page.rowContinues','placement.translationAboveFirst'].map(k=>[k,Profiles.get(profile,k,false)])));
   for(const f of ['island-page.js','hook-reader.js','text-place.js'])await page.addScriptTag({path:path.join(root,'web','reader','modules',f)});
   const out=await page.evaluate(({sent,QUESTION})=>{const b=window.__megulitChinese;

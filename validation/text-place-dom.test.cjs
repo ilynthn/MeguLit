@@ -132,10 +132,11 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     await page.evaluate(() => window.__megulitChinese.textPlace({ fallback: true, text: '今日は晴れ' })); await frame();
     await at(4, -3); await frame(); assert.deepStrictEqual((await firstTok()).slice(0, 2), [300, 400], 'a few px off: kept (no jitter)');
     await at(0, -200); await frame(); assert.deepStrictEqual((await firstTok()).slice(0, 2), [300, 200], 'another text box: follows');
-    await page.evaluate(() => { document.querySelector('.megulit-cn-row').textContent = '在百货商店购物，在餐厅用餐，在公园悠闲地度过……'.repeat(3); }); await at(0, 220); await frame();
+    await page.evaluate(() => { window.__megulitChinese.galPreferences = () => ({ translationAutoPlace: true }); document.querySelector('.megulit-cn-row').textContent = '在百货商店购物，在餐厅用餐，在公园悠闲地度过……'.repeat(3); }); await at(0, 220); await frame();
     { const [, t, , h] = await box('.megulit-cn-row');
       assert.ok(t >= 0 && h > 0 && t + h <= 720 - 40 * 1.5 + 1, 'anchored translation clears the buttons');
       assert.ok(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.megulit-cn-row')).fontSize)) >= 24 * .85, 'at least 85 % of user size'); }
+    await page.evaluate(() => { delete window.__megulitChinese.galPreferences; });
     /* QQ essence 1137 (integration live test, 死に逝く君): the anchored line takes the user's 译文换行宽度 when it differs from the default (75) */
     { const rowMax = () => page.evaluate(() => parseFloat(document.querySelector('.megulit-cn-row').style.maxWidth) || 0);
       await page.evaluate(() => { document.querySelector('.megulit-cn-row').textContent = '今天是晴天'; }); await at(0, 0); await frame();

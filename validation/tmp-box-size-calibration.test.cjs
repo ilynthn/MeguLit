@@ -35,7 +35,7 @@ async function reader(t,name,size={}){
   b.galStatus({bound:true,interfaceMode:'translation'});
   b.galLayout({clientX:320,clientY:180,clientWidth:1280,clientHeight:720,readerX:420,readerY:727,readerWidth:1080,readerHeight:164,surfaceWidth:1920,surfaceHeight:1080});
   b.restoreGalSettings({display:'bilingual',translationInline:false,furigana:true,japaneseSize:34,translationSize:30,lineHeight:0});
-  b.applyGalPreferences(${JSON.stringify(size)},{preview:true});
+  b.applyGalPreferences({...${JSON.stringify(size)},translationAutoShrink:true,translationAutoPlace:true},{preview:true});
   b.textPlaceMode({on:true,game:'watanagashi'});b.textPosition(${BOX});})()`);
  return cdp;
 }

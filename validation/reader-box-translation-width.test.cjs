@@ -53,7 +53,7 @@ test('the reader box takes the user 译文换行宽度 (ピオフィオーレの
     window.__megulitMode.set('translation');
     b.galLayout({readerX:341,readerY:810.67,readerWidth:1024,readerHeight:256,clientX:0,clientY:0,clientWidth:1706,clientHeight:1067});
     b.galStatus({bound:true,hookActive:true,dialogVisible:true,interfaceMode:'translation'});
-    b.applyGalPreferences({japaneseSize:45.33,translationSize:40,sizeSource:'user',autoScale:false,x:20,y:76,width:60,height:24,
+    b.applyGalPreferences({translationAutoShrink:true,translationAutoPlace:true,japaneseSize:45.33,translationSize:40,sizeSource:'user',autoScale:false,x:20,y:76,width:60,height:24,
       paddingX:26,paddingY:0,gap:-2,translationWidth,furigana:false,typewriter:false,japaneseFont:'originalGothic',chineseFont:'notoSansSC'},{persist:false});
   },[translationWidth,data]);
   const measure = () => page.evaluate(async()=>{
