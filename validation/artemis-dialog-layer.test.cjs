@@ -68,7 +68,7 @@ function bridge(lines){
 
 /* The bridge's output lines reach HookNative through its real child-process reader; what it emits reaches the reader's
    visibility the way services/reader.cjs passes it on. Time is the test's: timers and both clocks move with step(). */
-async function rig(t,{profile=RICORDO(),immersion=true}={}){
+async function rig(t,{profile=RICORDO(),immersion=true,detection='hook'}={}){
  t.mock.timers.enable({apis:['setTimeout']});
  let now=100000;const seen=[],visibility=[];
  const out=new PassThrough(),child=Object.assign(new EventEmitter(),{stdout:out,stdin:{write:()=>true,on(){}},kill(){}});
@@ -76,9 +76,10 @@ async function rig(t,{profile=RICORDO(),immersion=true}={}){
  const native=tmp('n-'),hook=tmp('h-'),logs=tmp('l-');t.after(()=>{for(const d of [native,hook,logs])fs.rmSync(d,{recursive:true,force:true});});
  fs.writeFileSync(path.join(native,'HookBridge.exe'),'');for(const n of ['LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(hook,n),'');
  const im=new Immersion(m=>{if(Object.prototype.hasOwnProperty.call(m,'dialogVisible'))visibility.push(m.dialogVisible);},()=>now);
- im.configure({immersion,dialogDetection:'hook'});
+ im.configure({immersion,dialogDetection:detection});
  const h=new HookNative({native,hook,logs},e=>{seen.push(e);if(e.type==='hookDialog')im.engine(e.visible,e.engine,e.settled===true);},()=>child,()=>now);
  clearInterval(h.timer);t.after(()=>clearInterval(h.timer));
+ im.boxKnown=()=>h.textBoxKnown===true;
  h.start({pid:process.pid,hwnd:'1',name:'Ricordo.exe',started:'1234567890123'});h.process=child;h.send=()=>{};h.profile=profile;
  const flush=async()=>{for(let i=0;i<3;i++)await new Promise(r=>setImmediate(r));};
  const step=async ms=>{for(let left=ms;left>0;left-=50){const d=Math.min(50,left);now+=d;t.mock.timers.tick(d);im.tick();}await flush();};
@@ -137,6 +138,23 @@ for(const immersion of [true,false])test('five clicks through the scene, the win
  assert.deepEqual(r.dialog().filter(v=>v===false),[],'the text window is never said to be away');
  assert.ok(!r.visibility.includes(false),'the reader never hides: '+JSON.stringify(r.visibility));
  assert.equal(r.im.visible,true);
+});
+
+/* 2026-12-26 (Ricordo, a fresh install, live): 2.4 s after a click the wait marker was taken for gone while it stood on the screen; the text window
+   had said nothing since it opened. The line's text is hidden in the game, so the box stood empty until the next click. */
+test('the wait marker lost from the picture while the text window is open: the line stays; the window\'s own word still takes it away',roslyn,async t=>{
+ const r=await rig(t,{detection:'marker'}),open=LIVE.lines.slice(0,9),messages=messagesOf(open);
+ assert.equal(open.at(-1)[1],L+'ev=visible id=900 value=1');
+ await r.play(open,messages);r.line(LINE);await r.step(6000); // the second line in the same window
+ r.im.input();r.line(NEXT);await settled(r);
+ r.im.marker(true);await r.step(800);r.im.marker(false);
+ await r.step(12000);
+ assert.equal(r.im.visible,true,'the text window is open: the line stays on the screen');
+ const menu=LIVE.menu,said=messagesOf(menu),on=menu.findIndex(e=>e[1]===L+'ev=visible id=900 value=1');
+ await r.play(menu.slice(0,on),said.slice(0,on));
+ assert.equal(r.im.visible,false,'the menu switches the text window off: the line leaves with it');
+ await r.play(menu.slice(on),said.slice(on));await r.step(400);
+ assert.equal(r.im.visible,true,'and comes back with it');
 });
 
 test('immersion off: the reader still follows the text window out and back',roslyn,async t=>{
