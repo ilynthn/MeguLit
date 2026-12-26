@@ -298,7 +298,7 @@ test('launching asks once how the dialogue is shown, play-only never asks, and �
 
   /* the same words in English and Japanese */
   for(const [locale,rows,title] of [['en',['Replace the game’s text','Show a floating box over the game’s dialogue box'],'How should this game’s dialogue show?'],
-   ['ja',['フローティング枠を会話枠に重ねる','ゲームの原文を置き換える'],'この作品のセリフの出し方']]){
+   ['ja',['ゲームの原文を置き換える','フローティング枠を会話枠に重ねる'],'この作品のセリフの出し方']]){
    language=locale;
    fs.writeFileSync(profilesFile(root),JSON.stringify({version:3,entries:{}}));
    await open();
