@@ -27,7 +27,7 @@ test('主窗口切页后释放旧页面、监听器和淡出的光晕', { timeou
   // 这里验证切页，无需查找外部作品资料或扫描游戏目录
   const call = service.call;
   service.call = (request, ms) => ['game_enrich', 'text_source_activity', 'jp_fetch_absence'].includes(request.action)
-    ? Promise.resolve({}) : call(request, ms);
+    ? Promise.resolve({}) : request.action === 'home_feed' ? Promise.resolve({ offline: true }) : call(request, ms);
   server = await startWeb(service);
   try { edge = await startEdge(path.join(temp, 'edge')); }
   catch (error) {
@@ -37,6 +37,8 @@ test('主窗口切页后释放旧页面、监听器和淡出的光晕', { timeou
   await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/`);
   await edge.evaluate(`localStorage.setItem('megulit-library-edition','new');
     window.pages = { home: [], library: [] }; void 0`);
+  // 首页没取到内容时隔一阵再取：等着的那段时间离开首页，旧页面也要放掉
+  await edge.evaluate(`import('./home-discover.js').then(m => { m.homeTiming.feedRetry = [120000]; })`);
   const listeners = async (target, type) => {
     const { result } = await edge.send('Runtime.evaluate', {
       expression: `getEventListeners(${target}).${type}?.length ?? 0`,
