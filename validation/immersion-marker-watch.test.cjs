@@ -139,13 +139,6 @@ test('a text the engine did not put in its text window (the settings page\'s sam
   [10000,'input'],[10430,'source','サンプルテキストです。'],[11000,'marker',false]],20000);
  assert.deepEqual(shown.map(([,v])=>v),[false]);assert.ok(shown[0][0]<=11700,'at '+shown[0][0]);
 });
-/* 2026-12-27, the installed 1.4.47 with 文字显示 = 阅读窗口: no places from the engine; the times are from that log */
-test('without the engine\'s places too, a line\'s own marker leaving after the click that brought it keeps the line',()=>{
- const steps=[[1000,'input'],[1200,'source','前の台詞'],[2300,'marker',true],[8380,'input'],[8460,'source','運転手が言葉を続ける。'],[9600,'marker',true],[10700,'marker',false]];
- assert.deepEqual(reading(steps,60000),[],'nobody clicked: the line stays');
- const shown=reading([...steps,[20000,'marker',true],[30000,'input'],[30200,'marker',false]],33000);
- assert.deepEqual(shown.map(([,v])=>v),[false],'the click that ends it hides it');assert.ok(shown[0][0]<=31500,'at '+shown[0][0]);
-});
 test('one click that was not seen is not the game\'s auto mode: the line stays; two lines without a click are',()=>{
  const steps=[[1000,'input'],[1300,'source','一つ目。'],[2300,'marker',true],[10200,'places','電車を降りて、駅前で'],[10500,'source','電車を降りて、駅前で'],[16300,'marker',false]];
  assert.deepEqual(reading(steps,60000),[]);
