@@ -107,25 +107,33 @@ namespace NScripterText
     __try { return W.lookback && Int(W.lookback); }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
   }
+  // The right-click menu and the pages it opens: only for the games whose page MeguLit places from here
+  inline bool Menus()
+  {
+    __try { return W.menu && InterlockedCompareExchange(&PlacedOnly, 0, 0) && Int(W.menu); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+  }
+  // a screen of the interpreter's own, which says itself that it runs
+  inline bool Own() { return Lookback() || Menus(); }
   inline bool Away()
   {
-    __try { return Lookback() || (W.shown && !Int(W.shown)) || (W.hidden && Int(W.hidden)); }
+    __try { return Own() || (W.shown && !Int(W.shown)) || (W.hidden && Int(W.hidden)); }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
   }
   // The page MeguLit draws leaves with the window and comes back with it (ToMe_DRAWRUN window=0|1, core/engine-body.cjs). Away is said
   // for a page the reader has, whose window stood, and on the second look: the game takes the window down and puts it up again within
-  // one picture change. The built-in backlog says itself that it runs: the page leaves at the first look.
+  // one picture change. The built-in backlog and the menu say themselves that they run: the page leaves at the first look.
   inline bool Stood = false, WindowSaid = true; inline int Looks = 0; // under PageLock
   inline void Follow(bool away)
   {
     if (!away) { Stood = true; Looks = 0; }
-    const bool say = away ? WindowSaid && Stood && (Told || InterlockedCompareExchange(&Offered, 0, 0)) && (++Looks > 1 || Lookback()) : !WindowSaid;
+    const bool say = away ? WindowSaid && Stood && (Told || InterlockedCompareExchange(&Offered, 0, 0)) && (++Looks > 1 || Own()) : !WindowSaid;
     if (!say) return;
     WindowSaid = !away;
     Say(away ? "ToMe_DRAWRUN engine=nscripter window=0" : "ToMe_DRAWRUN engine=nscripter window=1");
   }
-  // The options on screen leave for the built-in backlog too, and come back with its end. Not with the window: on many choices the game
-  // has none up. (The game's thread stands in the backlog's loop meanwhile, so the options are kept here for the watcher.)
+  // The options on screen leave for the built-in backlog and the menu too, and come back with its end. Not with the window: on many choices the game
+  // has none up. (The game's thread stands in their loop meanwhile, so the options are kept here for the watcher.)
   inline long OptionsOf = 0; inline unsigned OptionRows = 0; inline bool OptionsAway = false; // under PageLock: a menu and its rows (bits)
   inline void FollowOptions(bool away)
   {
@@ -182,10 +190,10 @@ namespace NScripterText
     else if (!still) still = GetTickCount() | 1;
     // Going away the options leave first, coming back the page does: while options stand the reader keeps its window up for them, and it
     // puts the line back up when they go. A choice under the backlog left its line over the backlog's page.
-    const bool lookback = Lookback();
-    if (lookback) FollowOptions(true);
+    const bool own = Own();
+    if (own) FollowOptions(true);
     if (F.pen.pitchX) Follow(Away());
-    if (!lookback) FollowOptions(false);
+    if (!own) FollowOptions(false);
     ReleaseSRWLockExclusive(&PageLock);
   }
 
@@ -765,6 +773,7 @@ namespace NScripterText
     const char *choice = nullptr;
     HasChoice = NScripterTextSig::FindChoice(u.code, u.n, &C, &choice);
     ChoiceWhy = HasChoice ? "" : choice ? choice : "";
+    if (HasChoice) W.menu = NScripterWindow::Menu(u.code, u.n, C.select);
     u.Back(F.show, F.end, F.glyph, F.ruby, F.rubyGlyph, F.raise, F.grow);
     for (int i = 0; i < F.draws; i++) u.Back(F.draw[i].at);
     auto &p = F.pen;
@@ -772,7 +781,7 @@ namespace NScripterText
     u.Back(C.cell, C.select, C.selectEnd, C.pitchX, C.originX, C.pitchY, C.originY, C.canvasW, C.screenH);
     auto &l = LogSites;
     u.Back(l.draw, l.caller, l.clear, l.visibility, l.x, l.y, l.cols, l.lines, l.fontW, l.noStart, l.noEnd, l.noWrapRules);
-    u.Back(W.shown, W.hidden, W.lookback);
+    u.Back(W.shown, W.hidden, W.lookback, W.menu);
     return true;
   }
   inline bool Scan(const char **why)
@@ -834,7 +843,7 @@ namespace NScripterText
     else Msg::Log("ToMe_NSCRIPTER choices off: %s", ChoiceWhy);
     if (F.pen.pitchX) Msg::Log("ToMe_NSCRIPTER pen: col=%x row=%x pitch=%x,%x origin=%x,%x canvas=%x,%x font=%x vertical=%x", F.pen.col - Base, F.pen.row - Base, F.pen.pitchX - Base, F.pen.pitchY - Base, F.pen.originX - Base, F.pen.originY - Base, F.pen.canvasW - Base, F.pen.canvasH - Base, F.pen.fontH - Base, Rva(F.pen.tate));
     else Msg::Log("ToMe_NSCRIPTER pen: not found (lines are read and hidden without their place)");
-    Msg::Log(W.shown ? "ToMe_NSCRIPTER window: shown=%x hidden=%x lookback=%x base=%x" : "ToMe_NSCRIPTER window: not found (the page stays over menus)", W.shown - Base, Rva(W.hidden), Rva(W.lookback), Base);
+    Msg::Log(W.shown ? "ToMe_NSCRIPTER window: shown=%x hidden=%x lookback=%x menu=%x base=%x" : "ToMe_NSCRIPTER window: not found (the page stays over menus)", W.shown - Base, Rva(W.hidden), Rva(W.lookback), Rva(W.menu), Base);
     Start();
   }
 #endif
