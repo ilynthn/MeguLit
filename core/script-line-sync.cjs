@@ -568,6 +568,20 @@ class ScriptLineSync {
     const tail = page.slice(at+line.length), options = shown(after[0]);
     return options.every(o=>labels(o).some(l=>key(l) && tail.includes(key(l)))) ? {...after[0],options} : null;
   }
+  /* `text` is nothing but the labels of one choice of the script, in its order: an engine that types its options into the message window
+     as if they were a line (智代アフター（智代后日谈）). An option on a condition may be missing; two are needed, and no line may say the same */
+  isChoiceText(text) {
+    const page = key(text);
+    if (!page || this.byText.get(page)?.some(c => isBody(c.row))) return false;
+    return this.groups.some(g => {
+      let rest = page, seen = 0;
+      for (const o of g.options) {
+        const label = labels(o).map(key).find(l => l && rest.startsWith(l));
+        if (label) { rest = rest.slice(label.length); seen++; } else if (!o.conditional) return false;
+      }
+      return !rest && seen > 1;
+    });
+  }
   displayOptions(group,observed) {
     const keys=observed.map(key);
     const lang=group.options.flatMap(o=>Object.keys(o.langs||{})).find(lang=>

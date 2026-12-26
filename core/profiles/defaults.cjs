@@ -11,8 +11,10 @@ module.exports={
  /* 2026-12-22 (Tokyo Pandora Gate (RPG Maker MV), 塩味の夢の中（在咸味的梦中） (TyranoScript), games nobody calibrated: a click on an
     option MeguLit drew over the game's hidden one did nothing) true = the options MeguLit draws in place of the game's hidden ones,
     with their furigana and translation, hand a press only on them, and its release, to the game's window (web/reader/modules/
-    interaction.js toGame, native/ReaderPointerGate.cs PassedOn). false = the kernel: a press on what MeguLit paints is MeguLit's (#133) */
- input:{keepPhysicalWheelOutsideLookup:false,choicesToGame:false},
+    interaction.js toGame, native/ReaderPointerGate.cs PassedOn). 2026-12-26 (maintainer): the kernel does so in every game, or a press on
+    a reading or a translation over an option did nothing; what a click on an option's own text does is the player's switch
+    (choiceTextToGame, core/game-style.js). false = such a press is MeguLit's (#133) */
+ input:{keepPhysicalWheelOutsideLookup:false,choicesToGame:true},
  diagnostics:{
   gpuDrawProbe:true,
  },

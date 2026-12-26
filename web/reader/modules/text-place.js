@@ -112,6 +112,7 @@
     'html body.megulit-row-typing .sentence-window.megulit-hook-reader.megulit-place-window .megulit-cn-row.megulit-cn-row{visibility:hidden!important}',
     '#megulit-place-extras{position:fixed;inset:0;pointer-events:none;z-index:2147483000;background:none}',
     /* 2026-12-08 (owner: 名字牌也换成 MeguLit 的字) a name MeguLit draws is read like the line: hover and look-up */
+    'body.megulit-choice-look #megulit-place-extras .megulit-place-choice span{pointer-events:auto;cursor:pointer;border-radius:2px}body.megulit-choice-look #megulit-place-extras .megulit-place-choice span.hovered{background-color:#fff2;box-shadow:0 0 0 2px #fff2}',
     '#megulit-place-extras :is(.megulit-place-name,.megulit-place-backlog) span{pointer-events:auto;cursor:pointer;border-radius:2px}#megulit-place-extras :is(.megulit-place-name,.megulit-place-backlog) span.hovered{background-color:#fff2;box-shadow:0 0 0 2px #fff2}',
     'body.megulit-placed .megulit-place-window .megulit-cn-row{position:absolute!important;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important;pointer-events:auto}',
     inline + '{display:block!important}',
@@ -738,7 +739,7 @@
         // Keep the pen and line height when a history row scrolls through the top of its viewport.
         if (item.kind === 'b' && item.cropTop > 0 && item.cropTop < 1) span.style.clipPath = 'inset(' + (item.cropTop * 100) + '% 0 0)';
         span.dataset.megulitChar = String(i); group.append(span); });
-      if (item.kind === 'n' || item.kind === 'b') extraLookup(group, chars.join(''));
+      if (item.kind !== 'l') extraLookup(group, chars.join(''));
       layer.append(group);
     }
     /* a glyph the game sets narrower than the reader's font draws it (「…」 at about half its size in 塩味の夢の中（在咸味的梦中）'s font)

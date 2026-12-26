@@ -30,6 +30,7 @@
       drawn. The Japanese copy is invisible (it only places the ruby over the game's glyphs); ruby above, translation below. */
    '.megulit-choice-layer{position:fixed;inset:0;pointer-events:none;z-index:30;background:none}'+
    '.megulit-choice{position:fixed;pointer-events:none;box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;background:none}'+
+   'body.megulit-choice-look .megulit-choice-jp,body.megulit-choice-look .megulit-choice-buttons rt{pointer-events:auto;cursor:pointer}'+/* choiceTextToGame off */
    '.megulit-choice-jp{position:relative;white-space:nowrap;line-height:1;color:transparent;text-shadow:none;background:none}'+
    '.megulit-choice-jp rt{font-size:var(--mg-choice-ruby-px,calc(.5em * var(--mg-choice-ruby-scale,1)));font-family:var(--mg-choice-ruby-font,inherit);line-height:1;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000,0 0 1px #000)}'+
    '.megulit-choice-jp rt>span{display:inline-block;transform:var(--mg-choice-ruby-flat,none)}'+/* a ruby text itself takes no transform */
@@ -212,6 +213,16 @@
    while(layer.children.length>current.items.length)layer.lastElementChild.remove();
    w.__megulitHitRegionsRefresh?.();
   }
+  /* choiceTextToGame off (interaction.js): a click on an option's words opens the look-up card at the character under it, as on a line */
+  function lookUp(jp){
+   jp.addEventListener('click',e=>{
+    e.preventDefault();e.stopPropagation();
+    const at=[],walk=d.createTreeWalker(jp,4);let text='';
+    for(let n;(n=walk.nextNode());)if(!n.parentElement.closest('rt'))for(let i=0;i<n.data.length;){const c=String.fromCodePoint(n.data.codePointAt(i)),r=d.createRange();r.setStart(n,i);r.setEnd(n,i+c.length);at.push(r);text+=c;i+=c.length;}
+    let position=-1,near=Infinity;at.forEach((r,i)=>{const b=r.getBoundingClientRect(),x=Math.max(b.left-e.clientX,0,e.clientX-b.right);if(b.width&&x<near){near=x;position=i;}});
+    if(position>=0)b.lookupAt?.({text,position,rects:(start,end)=>at.slice(start,end).map(r=>r.getBoundingClientRect()),point:{x:e.clientX,y:e.clientY}});
+   });
+  }
   function place(){
    if(!current){clear();return;}
    d.body.classList.add('megulit-choices-up');
@@ -259,7 +270,7 @@
    const boxesNow=current.drawn?current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr)):[],lowSize=Math.max(10,low*.86);
    const question=underLine(current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr))),crowded=!!question||boxesNow.some((a,i)=>boxesNow.some((c,j)=>j!==i&&c.y>a.y+a.height/2&&c.x<a.x+a.width&&c.x+c.width>a.x&&c.y-a.y-a.height<Math.max(12,lowSize*.8)*cnScale(p)*1.25+lowSize*.5));
    current.items.forEach((item,i)=>{
-    let node=nodes[i];if(!node){node=d.createElement('div');node.className='megulit-choice';node.innerHTML='<div class="megulit-choice-jp"></div><div class="megulit-choice-cn"></div>';layer.append(node);}
+    let node=nodes[i];if(!node){node=d.createElement('div');node.className='megulit-choice';node.innerHTML='<div class="megulit-choice-jp"></div><div class="megulit-choice-cn"></div>';layer.append(node);lookUp(node.firstChild);}
     const box=mapBox(item,current.sw,current.sh,info,dpr),size=Math.max(10,low*.86);
     node.style.cssText='left:'+box.x+'px;top:'+box.y+'px;width:'+box.width+'px;height:'+box.height+'px;font-size:'+size+'px;font-family:'+(p.japaneseFont?'"'+String(p.japaneseFont).replace(/"/g,'')+'",':'')+'sans-serif';
     /* an option beside this one, read a pixel or two lower, is not the one under it */const half=(item.y1-item.y0)/2,next=current.items.slice(i+1).find(o=>o.y0>item.y0+half),gap=next?mapBox(next,current.sw,current.sh,info,dpr).y-(box.y+box.height):Infinity;/* an option OCR could not box may sit right under: then the translation stays on the row */node.classList.toggle('megulit-choice-side',crowded||gap<size*.8*1.25*.5||current.unboxed>0&&!next);const prev=current.items.slice(0,i).reverse().find(o=>o.y0<item.y0-half),before=prev?box.y-(mapBox(prev,current.sw,current.sh,info,dpr).y+mapBox(prev,current.sw,current.sh,info,dpr).height):Infinity;node.classList.toggle('megulit-choice-tight',Math.min(gap,before)<size*.3);

@@ -934,6 +934,7 @@
     document.body.classList.toggle('megulit-gal-ja-only', preferences.interfaceMode==='translation' && display === 'japanese');
     /* E285 (user: English counterparts, and a way to show nothing while the game draws the translation itself) */
     document.body.classList.toggle('megulit-gal-zh-only', preferences.interfaceMode==='translation' && (display === 'chinese' || display === 'english'));
+    document.body.classList.toggle('megulit-choice-look', preferences.choiceTextToGame === false); /* an option's words are looked up (interaction.js, choice-overlay.js, text-place.js) */
     document.body.classList.toggle('megulit-gal-none', preferences.interfaceMode==='translation' && display === 'none');
     bridge.quietTranslation = preferences.style !== 'custom';
     bridge.setTranslationVisible(display !== 'japanese' && display !== 'none');
@@ -1323,9 +1324,9 @@
     group.append(english);
     const f = name => form.elements.namedItem(name);
     f('galStyle').closest('label').hidden=true;
-    const uiCopy={zh:['自定义翻译提示词','追加到默认提示词，当前作品独立保存，仅用于大模型。可填写术语、人名译法和语气','选项字体','跟随原版','已选颜色','未选颜色','恢复原版配色'],en:['Custom translation instructions','Appended to the default prompt for this game and used by language models. Add terms, names, or tone preferences.',
-     'Choice font','Follow game','Selected colour','Unselected colour','Restore game colours'],ja:['翻訳用の追加指示','既定の指示に追加され、作品ごとに保存されます。言語モデル用の用語や文体を指定できます','選択肢のフォント',
-     '原版に合わせる','選択済みの色','未選択の色','原版の配色に戻す']}[document.documentElement.lang.slice(0,2)]||[];
+    const uiCopy={zh:['自定义翻译提示词','追加到默认提示词，当前作品独立保存，仅用于大模型。可填写术语、人名译法和语气','选项字体','跟随原版','已选颜色','未选颜色','恢复原版配色','点选项的字，直接选它'],en:['Custom translation instructions','Appended to the default prompt for this game and used by language models. Add terms, names, or tone preferences.',
+     'Choice font','Follow game','Selected colour','Unselected colour','Restore game colours','Clicking a choice’s text picks it'],ja:['翻訳用の追加指示','既定の指示に追加され、作品ごとに保存されます。言語モデル用の用語や文体を指定できます','選択肢のフォント',
+     '原版に合わせる','選択済みの色','未選択の色','原版の配色に戻す','選択肢の文字を押したら、それを選ぶ']}[document.documentElement.lang.slice(0,2)]||[];
     const promptCopy={zh:{title:'自定义翻译提示词（本作品）',hint:'这一栏是给大模型的额外说明，只对当前作品生效，会追加到默认提示词后面，换一部作品要分别写。适合写：人名和称呼怎么译、专有名词对照、角色说话的语气',more:'怎么写、怎么放进来',steps:['没想好怎么写：在任意大模型的对话里（ChatGPT、DeepSeek、豆包都行）说「请按下面的模板，为《游戏名》写一份翻译提示词」，再把游戏名、角色表和语气告诉它（下面的示例可以选中后 Ctrl+C 复制）。用 API 或本地大模型翻译时，这一栏是空的，MeguLit 会按游戏档案自动写一份：已自动生成，可在此修改；你自己写过的不会被覆盖，档案有新内容时会在下面提示追加','在别处写好以后：选中全文按 Ctrl+C 复制，回到游戏按 Alt+T 打开这一页，点一下下面的输入框，按 Ctrl+V 粘贴','没有字数上限，但越长，每句翻译用的 token 越多，也越费钱'],sample:'示例模板',fill:'用示例填入',unit:'字',tok:'约 {n} token',template:'游戏：《游戏名（中文名）》\n角色：\n- 主角 ○○：男，18 岁，说话随意\n- 女主 △△：温柔，用敬语\n称呼：○○ 叫 △△ 为「△△さん」，译作「△△同学」\n语气：口语化，保留俏皮感，不加注释\n术语：魔導書 → 魔导书；学園祭 → 学园祭'},
      en:{title:'Custom translation instructions (this game)',hint:'Extra notes for the language model. They apply to this game only and are appended to the default prompt. Good things to put here: how names and forms of address are translated, a glossary, each character\'s tone',more:'How to write it and get it in',steps:['Not sure what to write: ask any chat model (ChatGPT, DeepSeek, Claude...) to "write a translation prompt for <game title> using the template below", and tell it the title, the cast and the tone (you can select the sample below and press Ctrl+C). With an API or local model, MeguLit writes one from the game profile when this box is empty: generated automatically, edit it here; what you wrote is never replaced, and new profile lines are offered below for you to append','Once it is written elsewhere: select it all and press Ctrl+C, go back to the game and press Alt+T to open this page, click the box below, then press Ctrl+V to paste','There is no length limit, but a longer prompt uses more tokens on every line and costs more'],sample:'Sample template',fill:'Fill with sample',unit:'chars',tok:'about {n} tokens',template:'Game: <title>\nCharacters:\n- Protagonist X: male, 18, casual\n- Heroine Y: gentle, polite\nForms of address: X calls Y "Y-san", translate as "Y"\nTone: colloquial, keep the playfulness, no notes\nGlossary: 魔導書 = grimoire; 学園祭 = school festival'},
      ja:{title:'翻訳用の追加指示（この作品）',hint:'言語モデルへの補足です。この作品だけに有効で、既定の指示の後ろに追加されます。人名や呼び方の訳し方、用語対照、キャラの口調などを書けます',more:'書き方と入れ方',steps:['書き方が分からないとき：好きな対話型モデル（ChatGPT、DeepSeek など）に、下のテンプレートに沿って「作品名」用の翻訳指示を書いてもらい、作品名・登場人物・口調を伝えます（下のテンプレート例は選択して Ctrl+C でコピーできます）。API やローカルモデルで翻訳するとき、この欄が空ならゲームプロファイルから MeguLit が自動で書きます：自動生成済み、ここで編集できます。自分で書いた内容は上書きせず、プロファイルに新しい内容があれば下で追加を提案します','別の場所で書いたあと：全文を選んで Ctrl+C でコピーし、ゲームに戻って Alt+T でこのページを開き、下の入力欄をクリックして Ctrl+V で貼り付けます','文字数の上限はありませんが、長いほど1文ごとのトークンが増え、費用がかかります'],sample:'テンプレート例',fill:'例を入れる',unit:'文字',tok:'約 {n} トークン',template:'ゲーム：作品名\n登場人物：\n- 主人公 ○○：男性、18歳、くだけた口調\n- ヒロイン △△：優しい、敬語\n呼び方：○○ は △△ を「△△さん」と呼ぶ\n口調：口語的、遊び心を残す、注釈なし\n用語：魔導書 = 魔导书；学園祭 = 学园祭'}}[document.documentElement.lang.slice(0,2)];
@@ -1363,6 +1364,8 @@
     bridge.renderPromptOffer();
     form.querySelector("[name=apiKey]").closest("label").after(prompt);prompt.after(card);if(prompt.__help)card.after(prompt.__help);
     const choice=document.createElement('div');choice.dataset.megulitChoiceFields='';choice.dataset.noI18n='';
+    /* the first thing of 选项与菜单: what a click on an option's text does (interaction.js) */
+    {const row=document.createElement('label'),toggle=document.createElement('input');toggle.type='checkbox';toggle.name='galChoiceTextToGame';row.append(toggle,uiCopy[7]||'点选项的字，直接选它');choice.append(row);}
     const fontLabel=document.createElement('label'),font=document.createElement('select');font.name='galChoiceFont';fontLabel.textContent=uiCopy[2]||'Choice font';
     for(const [value,label] of [['game',uiCopy[3]||'Follow game'],['originalGothic','MS Gothic'],['originalMincho','MS Mincho'],['yuGothic','Yu Gothic'],['yuMincho',
      'Yu Mincho'],['meiryo','Meiryo']])font.add(new Option(label,value));fontLabel.append(font);choice.append(fontLabel);
@@ -1375,7 +1378,7 @@
     const resetChoice=document.createElement('button');resetChoice.type='button';resetChoice.textContent=uiCopy[6]||'Restore game colours';
     resetChoice.onclick=()=>{for(const input of choice.querySelectorAll('input[type=hidden]')){input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
      }};choice.append(resetChoice);group.append(choice);
-    const additional = { translationPrompt:'galTranslationPrompt',choiceFont:'galChoiceFont',choiceSelectedColor:'galChoiceSelectedColor',choiceUnselectedColor:'galChoiceUnselectedColor',
+    const additional = { translationPrompt:'galTranslationPrompt',choiceTextToGame:'galChoiceTextToGame',choiceFont:'galChoiceFont',choiceSelectedColor:'galChoiceSelectedColor',choiceUnselectedColor:'galChoiceUnselectedColor',
      textGradient:'galTextGradient',readTextGradient:'galReadTextGradient',textGradientTop:'galTextGradientTop',textGradientBottom:'galTextGradientBottom',readTextGradientTop:'galReadTextGradientTop',
      readTextGradientBottom:'galReadTextGradientBottom',textGradientStart:'galTextGradientStart',readTextGradientStart:'galReadTextGradientStart',typewriter:'galTypewriter',
      coverFrame:'galCoverFrame',coverFrameLook:'galCoverFrameLook',coverFrameBlur:'galCoverFrameBlur',coverFrameDim:'galCoverFrameDim',coverFrameTint:'galCoverFrameTint',coverFrameAlpha:'galCoverFrameAlpha',coverFrameFrost:'galCoverFrameFrost',coverFrameCorner:'galCoverFrameCorner',coverFrameEdge:'galCoverFrameEdge',coverFrameX:'galCoverFrameX',coverFrameY:'galCoverFrameY',coverFrameW:'galCoverFrameW',coverFrameH:'galCoverFrameH',coverFramePlace:'galCoverFramePlace',
