@@ -427,6 +427,7 @@ LR"MGLT((function(){
     for(var i=0;i<this.recs.count;i++) {var o=this.recs[i];if(o!==r && !o.cleared && (o.n>0?o.text:o.said)==t && isvalid o.target && this.shown(o.target)) return 1;}
     return 0;
    } incontextof st;
+)MGLT", LR"MGLT(
    /* Text architecture ③, engines on the TextRender plugin (textrender.dll; Yuzusoft KiriKiri Z, live 千恋＊万花
       2026-11-14): the message layer's text is drawn natively into its textLayer, never through processCh / drawText.
       TextRender.done (wrapped once on the class, which reaches every instance) is followed by getCharacters(0, n):
