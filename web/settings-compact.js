@@ -99,7 +99,7 @@ const SPEC={
    dep:{textGradientStart:'textGradient',textGradientTop:'textGradient',textGradientBottom:'textGradient',readTextGradientStart:'readTextGradient',readTextGradientTop:'readTextGradient',readTextGradientBottom:'readTextGradient'}}},
  /* 2026-12-07 读取与显示 = the former 内嵌与 Hook and 沉浸模式 pages (web/settings-layout.js MERGED) */
  embedding:{all:{groups:[
-  {title:T('读取台词','Reading the lines','台詞の取得'),parts:[['rows',['textRenderer']],['tiles',['hookAutoStart','hookFast','autoGameStyle'],3]]},
+  {title:T('读取台词','Reading the lines','台詞の取得'),parts:[['tiles',['hookAutoStart','hookFast','autoGameStyle'],3]]},
   {title:T('隐藏原文与点击等待图标','Hiding the original and the wait marker','原文とクリック待ちアイコンを隠す'),
    note:T('MeguLit 显示台词时，可以把游戏自己的原文和翻页小图标藏起来或挪开。','While MeguLit shows the line, the game\'s own text and its click-to-continue icon can be hidden or moved.','MeguLit が台詞を表示している間、ゲーム自身の原文とクリック待ちアイコンを隠したり移動したりできます。'),
    parts:[['tiles',['hookHide','hookHideNames','hideWaitMarker','relocateWaitMarker'],2]]},
@@ -107,7 +107,7 @@ const SPEC={
   {title:T('沉浸模式与对话框检测','Immersion and dialogue detection','没入モードと会話枠の検出'),
    note:T('沉浸模式：游戏对话框消失时（看 CG、过场）MeguLit 也一起隐藏；对话框检测决定怎么判断对话框还在。','Immersion: when the game hides its dialogue box (CGs, cut-scenes) MeguLit hides too; detection decides how MeguLit tells the box is still there.','没入モード：ゲームが会話枠を消すと（CG・演出）MeguLit も隠れます。検出方法で会話枠の有無の判断方法を選びます。'),
    parts:[['tiles',['immersion'],3],['rows',['dialogDetection']]]}],
-  seg:['textRenderer','dialogDetection'],dep:{dialogDetection:'immersion'}}},
+  seg:['dialogDetection'],dep:{dialogDetection:'immersion'}}},
  /* 2026-12-07 阅读框位置: both areas side by side under the picture of the game screen (web/settings-ingame.js) */
  position:{all:{groups:[
   {id:'reader',pair:true,title:T('文字框','Text area','字幕領域'),note:T('MeguLit 的字幕出现在游戏画面的哪里。','Where MeguLit\'s subtitles appear on the game screen.','MeguLit の字幕がゲーム画面のどこに出るか。'),

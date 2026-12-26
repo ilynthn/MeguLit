@@ -13,7 +13,7 @@ test('the settings page offers no Hook mode menu in any language, and the search
  for(const file of ['web/settings-compact.js','web/settings-help.js'])
   assert.doesNotMatch(fs.readFileSync(path.join(ROOT,file),'utf8'),/hookProfile/,file+' still places or explains the Hook mode');
  /* the switches that stay on the page */
- for(const key of ['textRenderer','hookAutoStart','hookHide','hookFast'])assert.ok(fields.some(f=>f.scope==='embedding'&&f.key===key),key);
+ for(const key of ['hookAutoStart','hookHide','hookFast'])assert.ok(fields.some(f=>f.scope==='embedding'&&f.key===key),key);
 });
 
 test('a Hook mode of read or off saved by an older MeguLit becomes embed once; later writes stand',()=>{

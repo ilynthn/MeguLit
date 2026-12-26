@@ -67,7 +67,7 @@ test('沉浸模式 is part of 读取与显示: found, shown, saved to its own sc
  assert.ok(landed.immersion&&landed.hookHide);assert.match(landed.intro,/拿到游戏的台词/);
 
  /* every setting of the merged pages is found by the search, labelled with the page it is on, and shown when picked */
- const keys=fields.filter(f=>['embedding','immersion'].includes(f.scope)&&!f.globalOnly||f.key==='textRenderer').map(f=>[f.key,f.label.zh]);
+ const keys=fields.filter(f=>['embedding','immersion'].includes(f.scope)&&!f.globalOnly).map(f=>[f.key,f.label.zh]);
  const found=await browser.evaluate(`(async()=>{const out={};for(const [key,label] of ${JSON.stringify(keys)}){__quiet();const s=document.querySelector('.settings-search');s.value=label;s.dispatchEvent(new Event('input'));
    const hit=[...document.querySelectorAll('.settings-search-results [data-result]')].find(b=>b.querySelector('span').textContent===label);if(!hit){out[key]='not found';continue;}
    const page=hit.querySelector('small').textContent;hit.click();let row=null;for(let i=0;i<200&&!(row&&row.checkVisibility());i++){await __sleep(50);row=__form()?.elements.namedItem(key)?.closest('.settings-row');}
