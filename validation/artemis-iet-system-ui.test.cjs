@@ -44,12 +44,19 @@ const PAGES=[['罗伯特','我不叫这个名字。我叫罗伯特。'],['罗伯
 const MENU=['早上好','…………','早上好','早上好','…………','…………','『可选项』','早上好　…………'];
 // The load screen's summary of a save made at that choice (live, after a restart: 「…………」 was hidden and the summary became a line).
 const SLOT=['Prologue01','Day 1','2026/12/05 12:19:46','『选择项』','早上好','…………'];
+// The box asked before a save is loaded prints the saved page itself after the date (mode_saveload.lua Mode_SaveloadDetailMainTextChange;
+// live, 2026-12-26: the page was hidden there and its line lay over 「是」). Then the game goes on with that page.
+const LOAD=['Prologue01','Day 1','2026/12/26 14:58:02','テキスト','马可','是啊……','再过几年，你就会被叫回罗马了吧。','您要读取此存档吗？','是','否'];
+const LOADED=['是啊……','再过几年，你就会被叫回罗马了吧。'];
 const steps=()=>[
  ...UI.map(draw=>({draw})),{packet:UI.join('')+'是否'},
  ...PAGES.flatMap(([first,...rest])=>first==='（……我应该和他打招呼吗？）'?[{draw:first},{packet:first}]:
   [{draw:first},{packet:first},...rest.map(draw=>({draw})),{packet:rest.join('')}]),
  ...MENU.map(draw=>({draw})),{packet:MENU.join('')},
- ...SLOT.map(draw=>({draw})),{packet:SLOT.join('')}];
+ ...SLOT.map(draw=>({draw})),{packet:SLOT.join('')},{wait:500},
+ ...LOAD.map(draw=>({draw})),{packet:LOAD.join('')},{wait:500},
+ {draw:'马可'},{packet:'马可'},...LOADED.map(draw=>({draw})),{packet:LOADED.join('')}];
+const TAIL=LOAD.length+1+LOADED.length;
 
 let built;
 test.after(()=>{if(built)fs.rmSync(built.root,{recursive:true,force:true});});
@@ -76,8 +83,9 @@ function replay(){
  assert.ifError(r.error);assert.equal(r.status,0,r.stderr);
  const out=r.stdout.trim().split(/\r?\n/).map(line=>JSON.parse(line));
  const draws=out.filter(m=>m.type==='draw'),packets=out.filter(m=>m.type==='hookSource');
- for(const m of packets){now+=2000;host.sourcePage(m,m.sourceName);}
- return built.result={draws,packets,shown,choices:{options:host.choiceOptions,display:host.choiceDisplayOptions,located},traces};
+ let choices;/* as they stand before the save is loaded: the next page ends the choice */
+ for(const m of packets){now+=2000;host.sourcePage(m,m.sourceName);if(m.text===SLOT.join(''))choices={options:host.choiceOptions,display:host.choiceDisplayOptions,located};}
+ return built.result={draws,packets,shown,choices,traces};
 }
 const hidden=(draws,list)=>draws.filter(d=>list.includes(d.text)).map(d=>[d.text,d.hidden]);
 
@@ -90,22 +98,31 @@ test('the dialog\'s names, question and 「是」「否」 stay drawn by the gam
 
 test('every row, Latin word and glossary word of a page is hidden, and 「…………」 after a speaker is a page, not the option',{skip:!findRoslynCompiler()&&'Roslyn csc not found'},()=>{
  const {draws,shown}=replay();
- const story=draws.slice(UI.length,draws.length-MENU.length-SLOT.length);
+ const story=draws.slice(UI.length,draws.length-MENU.length-SLOT.length-TAIL);
  assert.deepEqual(story.filter(d=>!d.hidden).map(d=>d.text),['罗伯特','罗伯特','马可','罗伯特'],'only the speakers stay drawn by the game');
- assert.equal(shown.length,5,JSON.stringify(shown));
+ assert.equal(shown.length,6,JSON.stringify(shown));
  assert.ok(shown.includes('…………。'),JSON.stringify(shown));
 });
 
 test('the option buttons, 「…………」 included, keep their captions and become the choice',{skip:!findRoslynCompiler()&&'Roslyn csc not found'},()=>{
  const {draws,choices}=replay();
- assert.deepEqual(draws.slice(-MENU.length-SLOT.length,-SLOT.length).filter(d=>d.hidden).map(d=>d.text),[]);
+ assert.deepEqual(draws.slice(-MENU.length-SLOT.length-TAIL,-SLOT.length-TAIL).filter(d=>d.hidden).map(d=>d.text),[]);
  assert.deepEqual(choices.options,['おはようございます','…………']);
  assert.deepEqual(choices.located,[['早上好','…………']],'the buttons are located by the captions the game draws');
 });
 
 test('a save slot summary of that choice stays drawn by the game, with no line in the reader',{skip:!findRoslynCompiler()&&'Roslyn csc not found'},()=>{
  const {draws,packets,shown}=replay();
- assert.deepEqual(draws.slice(-SLOT.length).filter(d=>d.hidden).map(d=>d.text),[]);
- assert.equal(packets.at(-1).ietPages,0);
+ assert.deepEqual(draws.slice(-SLOT.length-TAIL,-TAIL).filter(d=>d.hidden).map(d=>d.text),[]);
+ assert.equal(packets.find(p=>p.text===SLOT.join('')).ietPages,0);
  assert.ok(!shown.some(line=>line.includes('Prologue01')),JSON.stringify(shown));
+});
+
+test('the saved page in the question before loading stays drawn by the game, no line covers 「是」, and the page is hidden again once the game shows it',{skip:!findRoslynCompiler()&&'Roslyn csc not found'},()=>{
+ const {draws,packets,shown}=replay(),box=draws.slice(-TAIL,-TAIL+LOAD.length);
+ assert.deepEqual(box.map(d=>d.text),LOAD);
+ assert.deepEqual(box.filter(d=>d.hidden).map(d=>d.text),[]);
+ assert.ok(!shown.some(line=>/Prologue01|2026\/12\/26|您要读取/.test(line)),JSON.stringify(shown));
+ assert.deepEqual(hidden(draws.slice(-LOADED.length),LOADED),LOADED.map(text=>[text,true]));
+ assert.equal(shown.at(-1),JA.pages[2][1].join('\n'));
 });

@@ -107,6 +107,17 @@ public sealed class ArtemisIetPages{
  // it is a button right after its question, or next to another label of its choice (a panel, or a save slot's summary).
  readonly Dictionary<string,HashSet<string>> buttonsAfter=new Dictionary<string,HashSet<string>>(StringComparer.Ordinal),mates=new Dictionary<string,HashSet<string>>(StringComparer.Ordinal);
  string prefix="",lastPage="",lastPiece="";
+ // 2026-12-26 (Ricordo, the question before a save is loaded): the game's save screens print the save's title, its date, then the
+ // saved page itself, a page like any other to Starts(). Hidden, it left the box empty, and its line lay over 「是」 so the click
+ // looked a word up. The date starts such a summary; what is drawn with it, up to a pause no reader is faster than, is the game's UI.
+ const long SummaryGapMs=400;
+ static readonly System.Text.RegularExpressions.Regex SaveDate=new System.Text.RegularExpressions.Regex(@"^\d{4}/\d{1,2}/\d{1,2}\s+\d{1,2}:\d{2}(:\d{2})?$");
+ long summaryUntil=-1;
+ bool Summary(string text,long now){
+  bool summary=now<summaryUntil||SaveDate.IsMatch(text);
+  if(summary)summaryUntil=now+SummaryGapMs;
+  return summary;
+ }
  public ArtemisIetPages(Index index,string[] original){
   string before="";
   for(int i=0;i<index.lines.Length;i++){
@@ -146,9 +157,15 @@ public sealed class ArtemisIetPages{
    pages.BodyPiece("その【")&&pages.BodyPiece("教国")&&pages.BodyPiece("】の話だ。")&&pages.BodyPiece("是")&&pages.BodyPiece("教国")&&pages.BodyPiece("の話か。")&&
    pages.BodyPiece("駅へ行く？")&&!pages.BodyPiece("駅へ行く")&&!pages.BodyPiece("……")&&!pages.BodyPiece("……")&&
    !pages.BodyPiece("語り手")&&pages.BodyPiece("次の頁だ。")&&pages.BodyPiece("……")&&
-   !pages.BodyPiece("『選択肢』")&&!pages.BodyPiece("駅へ行く")&&!pages.BodyPiece("……");
+   !pages.BodyPiece("『選択肢』")&&!pages.BodyPiece("駅へ行く")&&!pages.BodyPiece("……")&&
+   !pages.BodyPiece("2026/12/26 14:58:02",5000)&&!pages.BodyPiece("次の頁だ。",5010)&&!pages.BodyPiece("次の頁だ。",5300)&&
+   pages.BodyPiece("次の頁だ。",6000);
  }
- public bool BodyPiece(string text){bool body=Piece(text);lastPiece=text;return body;}
+ public bool BodyPiece(string text){return BodyPiece(text,0);}
+ public bool BodyPiece(string text,long now){
+  if(Summary(text,now)){prefix="";return false;}
+  bool body=Piece(text);lastPiece=text;return body;
+ }
  bool Piece(string text){
   if(text.Length==0){prefix="";return false;}
   string next=prefix+text;
