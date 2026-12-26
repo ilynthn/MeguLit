@@ -20,7 +20,10 @@ $TextReadModel = @{
   file = 'native/text-detect/japan_PP-OCRv4_rec_infer.onnx'
   size = 9753335
   sha256 = 'e1075a67dba758ecfc7ebc78a10ae61c95ac8fb66a9c86fab5541e33f085cb7a'
-  urls = @('https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.1/onnx/PP-OCRv4/rec/japan_PP-OCRv4_rec_mobile.onnx')
+  urls = @(
+    'https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.1/onnx/PP-OCRv4/rec/japan_PP-OCRv4_rec_mobile.onnx',
+    'https://github.com/ilynthn/MeguLit/releases/download/runtime-text-read-v1.0.0/japan_PP-OCRv4_rec_infer.onnx'
+  )
 }
 
 function New-TextDetectReleaseFiles([string]$Directory, [string]$OfflineModel = $env:MEGULIT_TEXT_DETECT_MODEL, [string]$OfflineReader = $env:MEGULIT_TEXT_READ_MODEL) {
