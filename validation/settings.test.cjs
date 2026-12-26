@@ -32,11 +32,9 @@ test('text renderer follows the global setting even when an active profile conta
  const {root,settings,put,read}=fixture(t),key='a'.repeat(64);
  put('gal-preferences.json',{textRenderer:'compositor'});
  put('game-style-profiles.json',{version:3,entries:{[key]:{name:'Test work',prefs:{textRenderer:'compositor',hookHide:false}}}});
- assert.ok(settings.get().fields.some(field=>field.key==='textRenderer'));
- assert.ok(!settings.get(key).fields.some(field=>field.key==='textRenderer'));
+ assert.ok(!settings.get().fields.some(field=>field.key==='textRenderer'));
  assert.throws(()=>settings.save({scope:'embedding',profile:key,values:{hookHide:true,textRenderer:'overlay'}}),/SETTINGS_FIELD_INVALID/);
- const saved=settings.save({scope:'embedding',values:{textRenderer:'overlay'}});
- assert.equal(saved.values.embedding.textRenderer,'overlay');
+ put('gal-preferences.json',{textRenderer:'overlay'});
  assert.equal(settings.read('embedding',key).textRenderer,'overlay');
  assert.deepEqual(read('game-style-profiles.json').entries[key].prefs,{textRenderer:'compositor',hookHide:false});
 

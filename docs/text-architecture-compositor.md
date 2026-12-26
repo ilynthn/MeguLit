@@ -186,7 +186,7 @@ the device / swap chain / cooperative-level window. `MEGULIT_BORDERLESS_LOG=<fil
 
 ## In the runtime (`core/compositor-host.cjs`)
 
-Setting **文字显示** (`textRenderer`, settings scope 嵌入): 阅读窗口 `overlay` (default) | 画进游戏画面 `compositor`. It is
+Since 2026-12-27 the settings page has no such row and a saved `overlay` is removed once (services/text-renderer-migration.cjs). Before: setting **文字显示** (`textRenderer`, settings scope 嵌入): 阅读窗口 `overlay` (default) | 画进游戏画面 `compositor`. It is
 app-wide: stored in `gal-preferences.json`, never part of a per-game style profile, kept through the reader's own saves.
 With `compositor`, GalNative starts MeguLitCompositor as soon as the game window is bound and stops it with the game;
 it forwards ①'s `hookGlyphDots`, ③'s `hookCharRects` (game screen → client px), the reader's translation of each line

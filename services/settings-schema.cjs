@@ -87,7 +87,6 @@ choice('text','rubyFont','注音字体','Furigana font','ふりがなフォン�
 choice('text','shadow','文字阴影','Text shadow','文字の影',['outline','soft','none'].map(v=>option(v,...({outline:['描边','Outline','縁取り'],soft:['柔和阴影','Soft shadow','柔らかい影'],
  none:['关闭','Off','なし']}[v]))));
 
-field('embedding','textRenderer','文字显示','Text drawing','文字の描画','select',{globalOnly:true,options:[option('overlay','阅读窗口','Reader window','リーダーウィンドウ'),option('compositor','画进游戏画面','Into the game picture','ゲーム画面に描く')]});
 for(const[key,zh,en,ja]of [['hookAutoStart','绑定后自动启动 Hook','Start Hook after binding','紐付け後に Hook を開始'],['hookHide','隐藏游戏原文','Hide game source','ゲームの原文を隠す'],['hookFast',
  '快速 Hook','Fast Hook','高速 Hook'],['autoGameStyle','自动同步游戏样式','Match game style automatically','ゲームの文字設定を自動取得'],['hideWaitMarker','隐藏点击等待图标','Hide wait marker',
  'クリック待ちアイコンを隠す'],['relocateWaitMarker','重定位点击等待图标','Reposition wait marker','クリック待ちアイコンを移動']])bool('embedding',key,zh,en,ja);

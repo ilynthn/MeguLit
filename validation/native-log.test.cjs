@@ -34,6 +34,14 @@ test('the backlog\'s entries arriving glued in one text are the native LOG, not 
  f.line('「わざわざイヌツキの土地に祭りを見に来るなんて、不心得者が増えたもんだよ、まったく……」');
  assert.equal(f.read().at(-1),'「わざわざイヌツキの土地に祭りを見に来るなんて、不心得者が増えたもんだよ、まったく……」');assert.equal(f.read().length,BACKLOG.length+1);
 });
+/* 2026-12-27 the installed 1.4.47, same game: one entry came by itself 0.4 s before the page and stayed as the line after the backlog was closed */
+test('a backlog entry read just before the page gives way to the line the backlog was opened over',t=>{
+ const f=fixture(t);for(const s of BACKLOG){f.line(s);f.tick(2500);}
+ const stray='「では二年縛りで。更新月以外には解約できない仕様で如何でしょう？」';f.line(stray);f.tick(400);
+ f.line(BACKLOG.slice(1).reverse().join('').repeat(4));assert.deepEqual(f.log(),[true]);
+ f.tick(1600);assert.deepEqual(f.log(),[true,false]);assert.equal(f.read().at(-1),BACKLOG.at(-1),'back to the line that stands in the box');
+ f.line('新しい台詞がここから続く。');assert.equal(f.read().at(-1),'新しい台詞がここから続く。');
+});
 test('a new line built of earlier short lines is read as usual; lines read long ago do not count',t=>{
  const f=fixture(t);for(const s of ['「うん」','「はい」','「お客さんってば」']){f.line(s);f.tick(2500);}
  /* two interjections said again in one line (not in the order of a page drawn again): a sentence of the story, however short its parts */

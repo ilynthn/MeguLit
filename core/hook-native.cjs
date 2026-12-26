@@ -1790,7 +1790,7 @@ class HookNative{
    /* a suspected LOG loses nothing: its lines wait in a stash. When the story goes on from the last of them (the line after it in
       history: a new game started again, not a LOG) they are read first, in order; when the LOG closes by itself they go. */
    const stash=L.stash||(L.stash=[]);
-   const end=(keep)=>{if(!L.active)return;L.active=false;clearTimeout(L.timer);L.timer=null;if(!keep)stash.length=0;else L.stashAt=this.now();this.trace('native log closed');this.notify({hookNativeLog:false});};
+   const end=(keep)=>{if(!L.active)return;L.active=false;clearTimeout(L.timer);L.timer=null;if(!keep)stash.length=0;else L.stashAt=this.now();this.trace('native log closed');this.notify({hookNativeLog:false});const under=L.under;L.under=null;if(keep)require('./page-line.cjs').logClosed(this,under);};
    if(stash.length&&!L.active&&now-(L.stashAt||0)>10000)stash.length=0;
    /* 2026-12-08 (live 千恋＊万花, KiriKiri Z + TextRender, 1.4.37: opening the game's backlog showed 「え？　あ、そうでしたね」「そろそろ着きますけど、どこで
       止めますか？」飛び起きた俺は…「お客さんってば」 as ONE new line over the backlog). The backlog decodes its visible entries again in one burst and the
@@ -1826,7 +1826,7 @@ class HookNative{
      !L.active&&!L.held&&!this.engineLog?.open&&this.scriptSync?.nextLiteralBody(this.lastSource,text);
    if(!nextBody&&!loaded&&!L.seen.has(key)&&key.length>=12&&quiet&&HookNative.gluedLines(key,recent)){
     L.progressAt=progressWas; /* a replay is no progress of the story */
-    if(!L.active){L.active=true;L.held=null;this.trace('native log detected (earlier lines glued in one text); reading paused');this.notify({hookNativeLog:true});}
+    if(!L.active){L.active=true;L.held=null;L.under=require('./page-line.cjs').logOpened(this,key);this.trace('native log detected (earlier lines glued in one text); reading paused');this.notify({hookNativeLog:true});}
     clearTimeout(L.timer);L.timer=setTimeout(()=>end(true),1500);L.timer.unref?.();return;}
    if(stash.length&&L.bypass!==key){const i=recent.lastIndexOf(stash[stash.length-1].key),j=recent.lastIndexOf(L.lastKey);
     /* lines from well before the last line read (not a LOG, which ends at it) followed by the line after them: the story started again */
