@@ -48,3 +48,18 @@ test('a page that is not found again after the player came back gives the game i
  const b=rig();b.im.input();b.step(1200);b.im.scene(true,'scene back');assert.equal(b.im.visible,true,'found: MeguLit draws the line again');
  const c=rig(false);c.im.input();c.step(9000);assert.equal(c.im.awayByDialog(),true,'the engine cleared the line: nothing to give back');
 });
+
+/* 2026-12-26 live, one time in three: the sample text came 2 s before the probe had seen the page, and the page was taken for the picture of the line */
+test('a text the engine did not put in its window does not become the picture the line is held against',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const rig=()=>{const sent=[],told=[];const place=Object.assign(Object.create(OverlayPlacement.prototype),{current:{id:'krkr:33',engine:'krkr',text:'前の行。'},engineSeen:true,goneId:''});
+  const gal=Object.assign(Object.create(GalNative.prototype),{placement:place,visualFlags:{},hooks:{emit:m=>told.push(m)},send:m=>sent.push(m.type)});return {gal,place,sent,told};};
+ const next={id:'krkr:34',engine:'krkr',text:'次の行。'};
+ const page=rig();page.gal.sceneLineRead('サンプルテキストです。','前の行。');t.mock.timers.tick(1900);assert.deepEqual(page.sent,[]);
+ page.gal.visualFlags.dialogScene=true;for(let i=0;i<30;i++)t.mock.timers.tick(100);assert.deepEqual(page.sent,[],'the page took the line away: the way back is still known');
+ const first=rig();first.place.current=next;first.gal.sceneLineRead('次の行。','前の行。');assert.deepEqual(first.sent,['dialogSceneLine'],'placed before it was read: at once');
+ const late=rig();late.gal.sceneLineRead('次の行。','前の行。');for(let i=0;i<16;i++)t.mock.timers.tick(100);late.place.current=next;t.mock.timers.tick(100);assert.deepEqual(late.sent,['dialogSceneLine'],'placed 1.6 s later');assert.deepEqual(late.told,[]);
+ const gone=rig();gone.gal.sceneLineRead('次の行。','前の行。');gone.gal.visualFlags.dialogScene=true;gone.place.current=next;t.mock.timers.tick(100);assert.equal(gone.told[0]?.visible,true,'a real line brings the reader back');
+ const other=rig();other.gal.sceneLineRead('別の描き方の行。','前の行。');for(let i=0;i<30;i++)t.mock.timers.tick(100);assert.deepEqual(other.sent,['dialogSceneLine'],'a line drawn another way');
+ const none=rig();none.gal.sceneLineRead('次の行。','どこにもない行。');assert.deepEqual(none.sent,['dialogSceneLine'],'a game whose engine places nothing: as before');
+});

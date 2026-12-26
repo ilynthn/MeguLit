@@ -15,6 +15,7 @@ const windowFailed=state=>['READER_NATIVE_EXITED','OTHER'].includes(state?.error
 const withholdsLines=g=>!!(g.rebinding||g.unbinding||g.retiredWindow)&&!g.state.bound||windowFailed(g.state);
 const retiredOwner=(owner,pid,started)=>owner&&Number(pid)===owner.pid&&(!started||String(started)===owner.started);
 const MAX_WINDOW_POLLS=13,WINDOW_POLL_MS=1500,FIRST_WINDOW_POLL_MS=800;
+const LINE_LOOKS=30;/* sceneLineRead: 3 s */
 class GalNative {
   /* #1267 the art scan's count from its status line (PageLocator 「art scan 3/0 本作品は…」): [groups, foreign], null when the scan
      went on or off (count unknown), undefined for any other status */
@@ -228,6 +229,21 @@ class GalNative {
   openedScene(message){return message.type==='dialogScene'&&message.visible===false&&(this.hooks?.textBoxOpenedSince?.(message.inputAt)===true||(message.page===true?require('./engine-body.cjs').backSince(this.hooks,message.inputAt)===true||require('./engine-body.cjs').openedWith(this.hooks,message.inputAt)||require('./engine-log.cjs').closedBy(this.hooks,message.inputAt):this.lineSince(message.inputAt)));}
   /* the engine began the line after that click */
   lineSince(inputAt){return require('./engine-body.cjs').standingSince(this.hooks,inputAt)===true||this.hooks?.aliceSince?.(inputAt)===true;}
+  /* a line was read (before: the one before it): the scene probe takes the picture as this line's own from here on.
+     2026-12-26 (千恋＊万花（千恋万花）, live, one time in three): the settings page's sample text came before the probe had seen the page, so the page became the
+     picture of the line and the way back was the change that took the line away. A text the engine has not put in its window, after one that it has, waits
+     for the engine's word (it can come 1.6 s after the text). Without one it is a line drawn another way, unless the scene has gone by then */
+  sceneLineRead(text,before){
+    clearTimeout(this.lineWait);const placed=t=>this.placement?.placedText?.(t)===true;
+    if(!placed(before)||placed(text)){this.send({type:'dialogSceneLine'});return;}
+    let looks=0;const look=()=>{
+      if(this.stopped)return;
+      const away=this.visualFlags?.dialogScene===true;
+      if(placed(text)){this.send({type:'dialogSceneLine'});if(away)this.hooks?.emit?.({type:'dialogScene',visible:true,box:false,reason:'page typed'});return;}
+      if(++looks<LINE_LOOKS){this.lineWait=setTimeout(look,100);this.lineWait.unref?.();}else if(!away)this.send({type:'dialogSceneLine'});
+    };
+    this.lineWait=setTimeout(look,100);this.lineWait.unref?.();
+  }
   /* the engine's last line is still the one the changed scene came over, and the reader has it or gets it back with the scene (core/page-line.cjs) */
   sceneLineStands(){const line=this.sceneLine!=null&&this.placement?.standingLine?.();return !!line&&line.id===this.sceneLine&&(!!this.hooks?.pageTook||this.placement.placedText(this.hooks?.state?.hookSource));}
   lineOnPage(){return require('./engine-body.cjs').standing(this.hooks)||this.placement?.lineOnPage?.()===true;}

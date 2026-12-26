@@ -248,7 +248,7 @@ class Reader{
      line of before the window closed for a frame or two */
   const shown=this.visibilityAfterLine=[];try{
   if(typeof message.hookSource==='string'){/* #468 a reader line read by OCR marks the game for the probe upload (adapter-probe.cjs markRuntime), once per game and session */if(message.hookSourceOrigin==='ocr'&&this.gameId&&message.hookSource.trim()){const seen=this.ocrMarked||(this.ocrMarked=new Set());if(!seen.has(this.gameId)){seen.add(this.gameId);try{require('./adapter-probe.cjs').markRuntime(this.root,this.gameId,'ocr-fallback','reader lines came from OCR');}catch{}}}this.gal?.send({type:'markerSource',text:message.hookSource});if(!message.hookRecovering&&message.hookSourceOrigin!=='history'){
-   if(message.hookSource&&message.hookSource!==this.immersion.currentText)this.gal?.send({type:'dialogSceneLine'});
+   if(message.hookSource&&message.hookSource!==this.immersion.currentText){if(this.gal?.sceneLineRead)this.gal.sceneLineRead(message.hookSource,this.immersion.currentText);else this.gal?.send({type:'dialogSceneLine'});}
    this.immersion.source(message.hookSource,message.hookSourceEngine,message.hookSourceOrigin);
    /* E287: translate the next few lines the script leaves untranslated, so they are ready before the game reaches them. */
    if(!study.choice(this)&&!study.awaitingGame(this)&&message.hookSource.trim()&&!message.hookSourcePreview)require('./script-prefetch.cjs').ahead(this).catch(()=>{});
