@@ -76,7 +76,7 @@ test('hide.awayWithoutLine on: before the first line there is nothing to give ba
 test('an engine that reports its cleared line: a lost marker hides nothing while the line stands, and nothing is given back once it is cleared', () => {
   let now = 1000, stands = true; const im = new Immersion(() => {}, () => now); im.configure({ immersion: true, dialogDetection: 'marker' });
   im.enginePage = () => stands; const run = ms => { for (let t = 0; t < ms; t += 100) { now += 100; im.tick(); } };
-  im.input(); im.source('きちんと背筋を伸ばして、', 'krkr', 'hook'); run(800); im.marker(true); run(300); im.input(); im.marker(false); run(1500);
+  im.input(); im.source('きちんと背筋を伸ばして、', 'krkr', 'hook'); run(800); im.marker(true); run(300); im.marker(false); run(1500);
   assert.equal(im.visible, true, 'recorded 2026-12-22 05:42:16.792: the line was still on screen');
   stands = null; run(100); assert.equal(im.visible, false, 'an engine that does not say: the marker decides as before'); assert.equal(im.awayByDialog(), false);
   stands = false; assert.equal(im.awayByDialog(), true, 'cleared by the engine: the hide stays for the next line');

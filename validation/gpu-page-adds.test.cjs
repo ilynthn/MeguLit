@@ -64,7 +64,7 @@ test('a wait mark that changes on the last sentence does not take the page away;
     im.configure({ immersion: true, dialogDetection: 'marker' }); im.enginePage = () => placement.enginePage();
     const wait = ms => { for (let i = 0; i < ms; i += 100) { now += 100; im.tick(); } };
     say(1, 100, 'それは。', paged ? ' page=1 old=1' : ''); im.source('それは。', 'gpu', 'hook'); wait(2000); im.marker(true); wait(1000);
-    im.input(); im.marker(false); say(2, 140, '心臓を。', paged ? ' page=1' : ''); im.source('心臓を。', 'gpu', 'hook'); wait(400); im.marker(true); wait(300); im.input(); im.marker(false); wait(5000);
+    im.input(); im.marker(false); say(2, 140, '心臓を。', paged ? ' page=1' : ''); im.source('心臓を。', 'gpu', 'hook'); wait(400); im.marker(true); wait(300); im.marker(false); wait(5000);
     return { im, wait };
   };
   const a = run(true); assert.equal(a.im.visible, true, 'the page still stands in the game');

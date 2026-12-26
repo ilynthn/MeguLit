@@ -24,7 +24,7 @@ class Immersion{
  constructor(emit,now=Date.now){this.emit=emit;this.now=now;this.thawAt=0;this.deferred={};this.visible=true;this.pending=null;this.enabled=false;this.mode='hook';this.target='';this.markerPresent=false;this.resetLine();}
  // markerPresent mirrors the screen and is kept: the native side reports only changes, and a new line's marker is
  // often detected a little before the hook text arrives.
- resetLine(){this.lineAt=this.now?this.now():0;/* 2026-11-19 (1.4.17 live, 千恋＊万花 / 死に逝く君: the subtitle vanished ~30 s into a line the player was still reading, the animated wait marker no longer detected) a line the player's own click or key brought up is read by hand: no marker loss alone closes it */const byHand=this.inputAt!=null&&this.lineAt-this.inputAt<3000;/* 2026-12-26: one line without a click between lines read by hand is a click that was not seen (a busy PC), not the game's auto mode */this.manualLine=byHand||this.lastByHand===true;this.lastByHand=byHand;this.lineLength=0;this.markerSeen=false;this.markerGoneAt=0;this.drawnAt=0;this.markerAdvanceAt=null;this.markerReturnAt=0;this.typing=false;this.lineReadyAt=this.lineAt;this.currentText='';}
+ resetLine(){this.lineAt=this.now?this.now():0;/* 2026-11-19 (1.4.17 live, 千恋＊万花 / 死に逝く君: the subtitle vanished ~30 s into a line the player was still reading, the animated wait marker no longer detected) a line the player's own click or key brought up is read by hand: no marker loss alone closes it */const byHand=this.inputAt!=null&&this.lineAt-this.inputAt<3000;/* 2026-12-26: one line without a click between lines read by hand is a click that was not seen (a busy PC), not the game's auto mode */this.manualLine=byHand;this.missedClick=!byHand&&this.lastByHand===true;this.lastByHand=byHand;this.lineLength=0;this.markerSeen=false;this.markerGoneAt=0;this.drawnAt=0;this.markerAdvanceAt=null;this.markerReturnAt=0;this.typing=false;this.lineReadyAt=this.lineAt;this.currentText='';}
  frozen(){return this.contextActive===false||this.menuOpen===true||this.thawAt>0&&this.now()<this.thawAt;}
  /* 2026-11-19 (user, 千恋＊万花: the original showed for a moment now and then). The reading layer is away because the game's text window is
     not on screen: the game took it away for a staged pause (log 11:20:44.415 "text window hidden: box 73%, picture 0%", the next line 2.8 s
@@ -226,10 +226,13 @@ class Immersion{
      shortly before, a missing marker only hides after 8 s (auto mode, a long hover); after such an advance input 0.6 s. */
   /* 2026-12-26 (千恋＊万花（千恋万花）, a slow PC: the box stood empty for seconds, 2 lines in 8). The click that brought this line was taken for one
      that left it: the last line's marker was still in the picture when the line came, and its going hid the new line. Only a click after the
-     line came leaves it; the bridge may report the click that brought it a moment late (ANSWERED). */
-  const advanced=this.inputAt!=null&&this.inputAt>this.lineAt+ANSWERED&&this.inputAt>=gone-2500&&this.inputAt<=gone+600;
+     line came leaves it; the bridge may report the click that brought it a moment late (ANSWERED).
+     Only for a line the engine has put in its text window (enginePlaced, reader service): the settings page's sample text comes the same way,
+     and there the marker went because the box did. */
+  const placed=this.enginePlaced?.(this.currentText)===true;
+  const advanced=this.inputAt!=null&&(!placed||this.inputAt>this.lineAt+ANSWERED)&&this.inputAt>=gone-2500&&this.inputAt<=gone+600;
   if(this.readingAt!=null&&this.now()-this.readingAt<3000)return;
-  if(gone&&this.now()-gone>=(advanced?600:this.manualLine?Infinity:8000)){
+  if(gone&&this.now()-gone>=(advanced?600:this.manualLine||placed&&this.missedClick?Infinity:8000)){
    if(this.set(false,'marker','marker')!==false){this.hiddenByMarker=true;this.markerAdvanceAt=advanced?this.inputAt:null;this.markerReturnAt=0;}
   }
  }
