@@ -56,6 +56,21 @@ Check 'editing a path leaves the selected folder uncreated' {
   $fresh = Join-Path $parent 'unconfirmed\MeguLit'
   if (-not (Web-Writable $fresh) -or (Test-Path (Split-Path $fresh))) { throw 'Path probe changed the target' }
 }
+Check 'a folder that takes new folders but no files still accepts the install (C:\ for a normal user)' {
+  $like = Join-Path $Work 'installed\like-c-root'
+  [void][IO.Directory]::CreateDirectory($like)
+  $sid = '*' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  & "$env:SystemRoot\System32\icacls.exe" $like /deny ($sid + ':(WD)') | Out-Null
+  try {
+    $blocked = $false; try { [IO.File]::WriteAllText((Join-Path $like 'x'), 'x') } catch { $blocked = $true }
+    if (-not $blocked) { throw 'The folder still takes files, the case is not set up' }
+    if (-not (Web-Writable (Join-Path $like 'MeguLit'))) { throw 'A usable folder was refused' }
+    if (@([IO.Directory]::GetFileSystemEntries($like)).Count) { throw 'The probe left something behind' }
+    if (Web-Writable $like) { throw 'An existing folder that takes no files was accepted' }
+    & "$env:SystemRoot\System32\icacls.exe" $like /deny ($sid + ':(AD)') | Out-Null
+    if (Web-Writable (Join-Path $like 'MeguLit')) { throw 'A folder that takes nothing was accepted' }
+  } finally { & "$env:SystemRoot\System32\icacls.exe" $like /remove:d $sid | Out-Null }
+}
 Check 'web list rejects external directory' { Reject { Web-List 'C:\Users\Megumin' } }
 Check 'web mkdir rejects external directory before create' { Web-Act @{ type = 'mkdir'; via = 'shim'; id = 1; path = 'E:\MeguLit'; name = 'must-not-create' }; if ($script:posts[-1].r.ok) { throw 'Unexpected mkdir' } }
 Check 'staged cleanup rejects outside path' { Reject { Remove-Staged 'E:\MeguLit\runtime-base.setup.part' } }

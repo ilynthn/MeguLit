@@ -34,7 +34,11 @@ function Web-Writable([string]$p) {
     }
     $probe = Join-Path $q ([IO.Path]::GetRandomFileName())
     Assert-SetupPath $probe 'installed'
-    [IO.FileStream]::new($probe, 'CreateNew', 'Write', 'None', 1, 'DeleteOnClose').Dispose()
+    if ($q.TrimEnd('\') -ieq [IO.Path]::GetFullPath($p).TrimEnd('\')) { [IO.FileStream]::new($probe, 'CreateNew', 'Write', 'None', 1, 'DeleteOnClose').Dispose(); return $true }
+    # The target does not exist yet: do what the install will do, a new folder here and files inside it.
+    # A normal user may create folders in C:\ but not files, so a file probe there refuses C:\MeguLit.
+    [void][IO.Directory]::CreateDirectory($probe)
+    try { [IO.FileStream]::new((Join-Path $probe 'w'), 'CreateNew', 'Write', 'None', 1, 'DeleteOnClose').Dispose() } finally { [IO.Directory]::Delete($probe, $true) }
     $true
   } catch { $false }
 }
