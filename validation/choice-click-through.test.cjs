@@ -184,6 +184,15 @@ test('the reader hands only a choice\'s painted regions to the game, in every ga
   const word1=async()=>{await cdp.evaluate('window.__sent.length=0');await press(await centre(token));
    return cdp.evaluate(`window.__sent.map(m=>typeof m==='string'?JSON.parse(m):m).filter(m=>m.type==='pointerDiagnostic'&&m.kind==='click').map(m=>m.token)`);};
   assert.deepEqual(await word1(),[],'on: nothing is looked up: Windows gives the page that click too');
+  /* 2026-12-26 智代アフター（智代后日谈）: just under an option's words, in the gap to the next one, the card of its nearest word opened and
+     took the player's next click */
+  const under=await cdp.evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(token)}).getBoundingClientRect();return [r.left+r.width/2,r.bottom+7];})()`);
+  /* drawn in place, only the words take the pointer (text-place.js) */
+  await cdp.evaluate(`document.head.insertAdjacentHTML('beforeend','<style id="in-place">html body .sentence-window,html body .sentence-window *:not(.char-token){pointer-events:none!important}</style>')`);
+  assert.equal(await cdp.evaluate(`!!document.elementFromPoint(${under}).closest('.sentence-window')`),false);
+  await cdp.evaluate('window.__sent.length=0');await press(under);
+  assert.deepEqual(await cdp.evaluate(`window.__sent.map(m=>typeof m==='string'?JSON.parse(m):m).filter(m=>m.type==='pointerDiagnostic'&&m.token).map(m=>m.token)`),[],'on: nor beside them');
+  await cdp.evaluate(`document.getElementById('in-place').remove()`);
   list=await set(false);assert.ok(word(list,await centre(token)),'off: a word of it is looked up');
   assert.deepEqual(await word1(),['歩']);
   await say('朝になった',false);

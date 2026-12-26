@@ -421,7 +421,7 @@
   if(picked(e.target))return null;
   if(inOwn(e.target)||e.target?.closest?.('button,a,input,select,textarea,.megulit-art-item,.megulit-choice,.megulit-place-name,.megulit-place-choice,.megulit-place-backlog'))return null;/* a drawn name looks itself up (text-place.js extraLookup) */
   const token=tokenAt(e);
-  return token?.closest('.megulit-art-row')?null:token;
+  return !token||picked(token)/* between two options the page itself is under the pointer, and the nearest word is an option's */||token.closest('.megulit-art-row')?null:token;
  }
  document.addEventListener('pointerdown',e=>{
   if(inOwn(e.target))return;
