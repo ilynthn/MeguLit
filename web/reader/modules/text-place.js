@@ -376,6 +376,7 @@
   b.textPlaceUsesDialogueArea = () => on && anchorMode && !!dialogueArea();
   /* the one reading of where the game's dialogue box is for the line on screen (cover-frame.js lays its frame on it too) */
   b.textPlaceDialogueArea = dialogueArea;
+  b.textPlaceMeasuredArea = () => !!dialogueArea() && dialogueArea() === window.MeguLitProfile?.get?.('placement.dialogueArea');
   let fitBottom = null, ownBottom = null;
   /* where the game's own data ends the window's text (placeBand `text`): its buttons are outside of it */
   b.textPlaceOwnBottom = win => win === bandWindow ? ownBottom : null;

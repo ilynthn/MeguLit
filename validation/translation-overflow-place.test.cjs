@@ -89,6 +89,7 @@ async function view(page, selector = output) {
     const x = Math.floor((box.left + box.right) / 2), y = Math.floor((box.top + box.bottom) / 2);
     window.__megulitResolveWheel('test', x, y);
     return {x, y, jpTop: jp.top, jpBottom: jp.bottom, lines: new Set(tokens.map(r => Math.round(r.top))).size,
+      inkSize: parseFloat(getComputedStyle(source).fontSize), tokensTop: Math.min(...tokens.map(r => r.top)), tokensBottom: Math.max(...tokens.map(r => r.bottom)),
       top: box.top, bottom: box.bottom, left: box.left, right: box.right, height: box.height,
       jpPitch: parseFloat(getComputedStyle(source).lineHeight), inkTop: ink.top, inkBottom: ink.bottom,
       size: parseFloat(text.fontSize), pitch: parseFloat(text.lineHeight), padding: parseFloat(text.paddingTop) + parseFloat(text.paddingBottom),
@@ -198,6 +199,33 @@ for (const [style, autoShrink] of [[defaults, true], [defaults, false], [owner, 
     }
   });
 }
+
+/* A machine without Japanese text recognition: nothing measures the row the game drew, so the lines come from where this
+   game's own text sits. On its 1280×720 client the name is at y 506–544, the small buttons begin at y 683. */
+for (const speaker of ['', '冬馬かずさ']) test('WHITE ALBUM2（白色相簿2）没有文字识别时，三行日文在游戏自己的行上，译文不压名字和按钮' + (speaker ? '，有名字' : ''),
+  {skip: !findBrowser()}, async t => {
+    const {page, show} = await reader(t, Profiles.profileFor(game), wa2Layout, {...defaults, sizeSource: '', translationAutoShrink: false});
+    await page.evaluate(hookSpeaker => {
+      window.__megulitChinese.galStatus({hookSpeaker});
+      window.__megulitChinese.textPlaceMode({on: true});
+    }, speaker);
+    const client = wa2Layout.clientY, buttons = client + 683, name = {top: client + 506, bottom: client + 544};
+    for (const sample of [short, [long[0].split('\n').slice(1).join('\n'), long[1]], long, [long[0], generic[1][1]]]) {
+      await show(sample);
+      const m = await view(page), at = JSON.stringify(m);
+      t.diagnostic(at);
+      assert.deepEqual(m.errors, []);
+      /* the characters themselves, without the leading around them */
+      const lead = (m.tokensBottom - m.tokensTop - (m.lines - 1) * m.jpPitch - m.inkSize) / 2, leading = (m.pitch - m.size) / 2;
+      assert.equal(m.inkSize, 28, at);
+      assert.ok(m.tokensTop + lead >= name.bottom && m.tokensBottom - lead <= buttons, 'the Japanese stays between the name and the buttons ' + at);
+      assert.ok(m.top >= client && m.bottom - leading <= buttons, 'the translation stays off the buttons ' + at);
+      assert.ok(m.bottom <= name.top || m.top >= name.bottom, 'the translation stays off the name ' + at);
+      assert.ok(m.bottom <= m.tokensTop + lead || m.top + leading >= m.tokensBottom - lead, 'the translation stays off the Japanese ' + at);
+      const rows = (m.height - m.padding) / m.pitch;
+      assert.ok(rows > .9 && Math.abs(rows - Math.round(rows)) < .05, 'whole rows ' + at);
+    }
+  });
 
 test('CLANNAD（克兰娜德）旧行距下方剩 31.875 px 时仍能放一行，按钮和窗口不能借用', {skip: !findBrowser()}, async t => {
   const layout = {readerX: 588, readerY: 827, readerWidth: 768, readerHeight: 211,

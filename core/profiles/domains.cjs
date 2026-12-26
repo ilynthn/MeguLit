@@ -95,7 +95,7 @@ const DOMAINS={
  'layout.defaultLineOffset':{number:[-1.9,4]},
  'layout.defaultRubyLineOffset':{number:[-1.9,4]},
  'placement.firstLineAnchor':{enum:[null,'glyph','box','page']},
- 'placement.dialogueArea':{rect:true,nullable:true},
+ 'placement.dialogueArea':{rect:true,nullable:true,text:true},
  'placement.fitDialogueArea':{bool:true,layer:'version'},
  'placement.messageWindow':{bool:true},
  'placement.scriptLayout':{bool:true},
@@ -313,7 +313,9 @@ function okValue(d,v){
  if(d.enum)return d.enum.includes(v);
  if(d.bool)return typeof v==='boolean';
  if(d.number)return typeof v==='number'&&Number.isFinite(v)&&v>=d.number[0]&&v<=d.number[1]&&(!d.int||Number.isInteger(v));
- if(d.rect){if(!plain(v))return false;const keys=Object.keys(v);if(!keys.every(k=>['x','y','w','h','client'].includes(k)))return false;
+ if(d.rect){if(!plain(v))return false;const keys=Object.keys(v);if(!keys.every(k=>['x','y','w','h','client',...(d.text?['text']:[])].includes(k)))return false;
+  /* where the first character stands, how wide a row is, the size and the row step (web/reader/modules/text-place.js placeBand) */
+  if(v.text!==undefined&&!(plain(v.text)&&Object.keys(v.text).sort().join()==='size,step,w,x,y'&&Object.values(v.text).every(n=>typeof n==='number'&&n>0&&n<=100000)))return false;
   if(!['x','y','w','h'].every(k=>typeof v[k]==='number'&&Number.isFinite(v[k])&&Math.abs(v[k])<=100000))return false;
   return v.client===undefined||Array.isArray(v.client)&&v.client.length===2&&v.client.every(n=>typeof n==='number'&&n>0&&n<=100000);}
  if(d.langMap)return langMap(v)!==null;

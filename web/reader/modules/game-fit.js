@@ -244,7 +244,8 @@
       /* 2026-12-18 live test (WHITE ALBUM2, cover mode in place, a line of three rows): with no room for a row under the line the
          translation went above it, onto the scene with nothing under it. In place it stays in the box under the line: a row of it at
          least, the rest scrolled with the wheel (the owner: 放不下就原位露一两行，下沿渐隐，可以滚轮看，不搬到上方，不挪到框外) */
-      if(!cap&&stay)cap=b.translationRows(cn,oneRow(cn));
+      /* 2026-12-26 (WHITE ALBUM2 without text recognition, a line of three rows): that row ran out of the window, over its buttons */
+      if(!cap&&stay&&smallest.top-previous+offset+oneRow(cn)<=Math.min(client.bottom,w.innerHeight)+1)cap=b.translationRows(cn,oneRow(cn));
       if(!cap){
        // Restore the user width, pitch and size when moving above. A compact trial
        // must not widen the next line or change the position of the Japanese.
@@ -354,7 +355,9 @@
     /* ... but its data does not say where the menu's icons are (2026-12-25, a CatSystem2 game: they lie inside the text's own end) */
     let icons=null;
     if(own!=null&&cn&&b.drawnUnder){const c=cn.getBoundingClientRect(),foot=Math.max(...[...jp.querySelectorAll('.char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.height).map(q=>(q.top+q.bottom+glyph)/2)),y=b.drawnUnder(foot,c.left,c.right);
-     if(y-4<limit){icons={foot,y:y-4,limit};limit=y-4;}}
+     if(y-4<limit){icons={foot,y:y-4,limit};limit=y-4;}
+     /* an area measured on the game's window ends where its buttons begin: they count like the icons seen on a picture */
+     else if(b.textPlaceMeasuredArea?.())icons={foot,y:limit,limit:Infinity};}
     fitTranslation(cn,limit,win,client,engineBox,!!inPlace||own!=null,icons);return;
    }
    /* measured with the current shift taken out, so moving up is decided again from the real place */
