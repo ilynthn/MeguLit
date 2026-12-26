@@ -37,6 +37,8 @@ public static partial class HookBridge {
    } else if (step.TryGetValue("packet", out text)) {
     OnOutput(code, "EmbedArtemis", printer, (string)text);
     DrainOutput();
+   } else if (step.TryGetValue("wait", out text)) {
+    System.Threading.Thread.Sleep(Convert.ToInt32(text));
    } else if (step.TryGetValue("info", out text)) {
     // A line the hook logged (Msg::Log), as the bridge's info callback reads it: the message it becomes, or null.
     DrainOutput();

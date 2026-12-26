@@ -1323,7 +1323,7 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
   if(ArtemisPages!=null)lock(Gate){
    Candidate ietSource;
    if(tp.Key()==Selected&&Candidates.TryGetValue(Selected,out ietSource)&&ietSource.name=="EmbedArtemis"&&ietSource.embed&&!ietSource.hideOnly){
-    bool body=ArtemisPages.BodyPiece(text);
+    bool body=ArtemisPages.BodyPiece(text,DateTime.UtcNow.Ticks/TimeSpan.TicksPerMillisecond);
     if(body)Interlocked.Increment(ref IetPagePieces);
     bool hide=body&&ReplacementRequested&&Enabled&&Connected&&!SkipHeld&&!EngineDialogHidden&&!LineStays;
     string reply=hide?SafeReply(ietSource.code,text,EmbedTextPolicy.HideSpoken(text),ietSource.name):"";
