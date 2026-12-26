@@ -1073,7 +1073,7 @@ class HookNative{
     never selected, languageCheck never ran and the reader waited for dialogue with no word why). While nothing is
     selected, a stream whose samples keep changing into Chinese prose (no kana, characters no Japanese font has) raises the
     same Chinese-build notice after three different lines. */
- unselectedChinese(){try{const threads=this.state?.hookThreads||[];if(!threads.length||threads.some(t=>t.selected)||this.state?.sourceChinese||this.japaneseInstall===true)return;
+ unselectedChinese(){try{const threads=this.state?.hookThreads||[];if(!threads.length||threads.some(t=>t.selected)||this.state?.sourceChinese||this.japaneseInstall===true||require('./engine-body.cjs').judges(this))return;
   const seen=this.chineseSamples||(this.chineseSamples=new Map());
   for(const t of threads){const x=String(t.sample||'').trim();if(!HookNative.chineseProse(x))continue;let set=seen.get(t.id);if(!set){if(seen.size>50)seen.delete(seen.keys().next().value);set=new Set();seen.set(t.id,set);}set.add(x);
    if(set.size>=3){this.trace('unselected stream '+t.id+' carries Chinese prose');for(const line of [...set].slice(-3))this.languageCheck(line);return;}}}catch{}}
@@ -1645,6 +1645,7 @@ class HookNative{
      Big5, Korean, Western, UTF-8) becomes the Japanese it was (core/text-sanity.cjs).
      The hook gets this text already as UTF-16 (the game converted it with the system code page), so the hook's own code page
      setting cannot help: each stream is judged by its text and locked once it is clearly one or the other. */
+  if(m.origin!=='history'&&m.origin!=='ocr'&&require('./engine-body.cjs').offPage(this,m.sourceName,m.text)){this.trace('text of the glyph stream that is not in the message window: not read '+JSON.stringify(String(m.text).slice(0,24)));return;}
   if(m.sourceName&&m.origin!=='history'){this.dialogueHook=String(m.sourceName);this.dialogueCode=String(m.sourceCode||'');}
   if(m.sourceName==='PyUnicode_Format'){m=RenpyAdvSource.source(this,m,name);if(!m)return;}
   const semanticBody=this.scriptSync && require('./script-line-sync.cjs').isBody(this.scriptSync.find(m.text)?.row);
@@ -1692,8 +1693,8 @@ class HookNative{
   }else if(this.originalText?.kind==='original'){
    const mapped=this.resolveSource(m.text);
    const line=mapped?.status==='exact'&&mapped.japanese||m.text;
-   this.languageCheck(line);this.japaneseGuard(line);
-  }else{this.languageCheck(m.text);this.japaneseGuard(m.text);}
+   if(!require('./engine-body.cjs').mute(this,line)){this.languageCheck(line);this.japaneseGuard(line);}
+  }else if(!require('./engine-body.cjs').mute(this,m.text)){this.languageCheck(m.text);this.japaneseGuard(m.text);}
   /* a line still unreadable after that (mojibake, replacement characters) is never drawn; the game keeps its own text */
   /* 2026-11-15 (沙耶の唄: after such a line the reader kept the previous line's furigana and translation over a page that no longer
      had it): the line on screen is now one MeguLit cannot read, so the reader steps aside (hookLineUnreadable) until the next
@@ -3124,7 +3125,7 @@ class HookNative{
  get engineOwnsText(){return this.nitroplusOwnsText||this.n2systemOwnsText||this.aliceOwnsText;}
  get kemcoOwnsText(){return this.textPath?.kemco?.present===true;}
  get nitroplusOwnsText(){return this.profile?.draw?.engineTable?.engine==='nitroplus'&&(this.sourceHideWanted()&1)!==0;}
- sourceHideWanted(p=this.profile){let mask=Profiles.get(p,'draw.sourceHide',0);if(!(mask>0)||this.lookThrough===true)return 0;
+ sourceHideWanted(p=this.profile){let mask=Profiles.get(p,'draw.sourceHide',0);if(!(mask>0)||this.lookThrough===true||/* the reader draws no Japanese then: the game does */this.noJapaneseSource===true&&this.noJapanesePid===this.pid)return 0;
   if(p.draw?.engineTable?.engine==='nitroplus'&&!require('./nitroplus-draw.cjs').ready(this,p))return 0;
   /* the reader is away while the skip key is held (core/immersion.cjs skip): the game shows its own fast-forward (いろとりどりのセカイ live: neither drew) */
   if(this.skipKey===true&&require('./engine-body.cjs').asked(p))return 0;

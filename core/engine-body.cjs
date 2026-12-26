@@ -408,8 +408,26 @@ function parse(line){
  const cells=pens.map(([x,y,w],i)=>{const next=pens[i+1],step=next&&next[1]===y&&next[0]>x?next[0]-x:w;return {ch:chars[i],rect:[x,y,Math.max(1,Math.min(w||step,step)),size]};});
  return {engine:m[1],[m[2]]:Number(m[3]),at:Number(m[4]),canvas:[Number(m[5]),Number(m[6])],color:m[8],...(m[9]?{look:'s:0.03:'+m[9]+'ff'}:{}),cells};
 }
+/* the message window itself is read: what stands in it says whether the game speaks Japanese (core/hook-native.cjs japaneseGuard), and no text stream does.
+   2026-12-26 (RealLive, cloud run: the glyph call of the system was the stream, three rows of the save page without kana took the reader's Japanese away
+   for good, and the engine went on hiding) */
+const KANA=/[ぁ-ヺ]/;
+const judges=h=>allowed(h)&&h.engineLayout?.engine===h.profile.engine&&h.engineLayout.pid===(h.gamePid?.()||0);
+/* a stream's text without Japanese says nothing then */
+const mute=(h,text)=>!KANA.test(String(text||''))&&judges(h);
+/* text of a stream that carries every glyph of the game (glyphStreams of the engine file), and it is not in the window: a row of a page, the backlog */
+const holds=(line,want)=>!!line&&(line.includes(want)||want.includes(line));
+function offPage(h,name,text){
+ const every=Profiles.loadEngine(h.profile?.engine)?.glyphStreams;if(!every?.test(String(name||''))||!judges(h))return false;
+ const s=h.engineBody,bare=t=>[...String(t||'').replace(/[\s　]+/g,'')],raw=bare(text),twice=raw.length%2===0&&raw.every((c,i)=>i%2===0||c===raw[i-1]);
+ const want=(twice?raw.filter((c,i)=>i%2===0):raw).join('');if(!want||s?.pid!==(h.gamePid?.()||0))return true;
+ return ![s.message,s.typing].some(m=>m?.cells&&holds(bare(m.cells.map(c=>c.ch).join('')).join(''),want))&&!(s.page||[]).some(p=>holds(bare(p.text).join(''),want));
+}
+/* a message that goes on over several records counts once without kana; kana in any of them is Japanese */
+function speaks(h,m){const text=m.cells.map(c=>c.ch).join('');if(m.at===0||KANA.test(text)){h.languageCheck(text);h.japaneseGuard(text);}}
 function receive(h,line){
  const m=parse(line);if(!m||m.engine!==h.profile?.engine||m.ready)return;
+ if(m.body!==undefined)speaks(h,m);
  if(m.typing===undefined&&h.engineBody)tellTyped(h,h.engineBody,h.engineBody.typing);
  if(m.cleared!==undefined){clear(h);h.pageClearedAt=h.now?.()||0;h.pageEmptied();return;}
  if(m.restored!==undefined){restored(h);return;}
@@ -435,4 +453,4 @@ const standing=h=>!!h&&allowed(h)&&!!h.engineBody?.shown;
    return). The bridge looks at the button some 100 ms after the game had it. A backlog writes the line at a place of its own */
 const EARLY=250,backSince=(h,input)=>{const b=h?.engineBody?.back;return input>0&&standing(h)&&b?.same===true&&b.from<input-EARLY&&b.at>=input-EARLY;};
 const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=input;
-module.exports={onRow,windowTold,dated,slots,backlog,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,reset};
+module.exports={judges,mute,offPage,onRow,windowTold,dated,slots,backlog,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,reset};

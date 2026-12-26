@@ -134,4 +134,4 @@ const uncalibrated={
 /* only once the engine side found this build's text layout (core/profiles/index.cjs). engineAlone: the font layer blanks no glyph of a line the
    engine side leaves out; RealLive asks for the kanji of a page again when it lays it out for the backlog, and kept the blanks */
 const uncalibratedReady={hide:{preflight:false,drawsHidden:true,glyphTrial:false,engineAlone:true}};
-module.exports = {engine:'reallive',logLayout,menuObserver,bodyStream:'RealLive|avg3216d:1|avg3217d:1',settings:{source:{scriptSemantics:true}},uncalibrated,uncalibratedReady};
+module.exports = {engine:'reallive',logLayout,menuObserver,bodyStream:'RealLive|avg3216d:1|avg3217d:1',/* every glyph of the game, the save page and the backlog too; the reader's stream only where the engine's own hook did not go in */glyphStreams:/^GetGlyphOutline/,settings:{source:{scriptSemantics:true}},uncalibrated,uncalibratedReady};
