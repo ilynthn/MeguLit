@@ -111,6 +111,11 @@ test('首页中转：服务端筛掉成人内容、缓存，图片只代理 VNDB
  assert.equal((await ask('https://relay.test/api/home/img?u='+encodeURIComponent('http://t.vndb.org/sf/01.jpg'))).status,400,'只代理 https');
  const img=await ask('https://relay.test/api/home/img?u='+encodeURIComponent('https://t.vndb.org/sf/01.jpg'));
  assert.equal(img.headers.get('content-type'),'image/jpeg');
+ /* 线上 Workers 的 fetch 只认 follow 和 manual，写 error 直接抛错，首页的图就全部 502 */
+ const workers=answer=>async(url,init)=>{if(init?.redirect&&!['follow','manual'].includes(init.redirect))throw TypeError('Invalid redirect value, must be one of "follow" or "manual"');return answer();};
+ const imageVia=fetcher=>homeGet(new URL('https://relay.test/api/home/img?u='+encodeURIComponent('https://t.vndb.org/sf/09.jpg')),{fail},fetcher,null);
+ assert.equal((await imageVia(workers(()=>new Response(jpeg,{headers:{'content-type':'image/jpeg'}})))).status,200,'在 Workers 上取得到图');
+ assert.equal((await imageVia(workers(()=>new Response(null,{status:302,headers:{location:'https://example.com/a.jpg'}})))).status,502,'跳到别处的不跟');
 
  /* 客户端：中转通着时只问中转，不直连 VNDB / Bangumi */
  const client=[];
