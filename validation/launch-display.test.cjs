@@ -173,22 +173,22 @@ test('launching asks once how the dialogue is shown, play-only never asks, and �
   const optionSaves=()=>calls.filter(r=>r.action==='launch_options_save').length;
   const settled=async n=>{for(let i=0;i<400&&optionSaves()<n;i++)await new Promise(r=>setTimeout(r,25));assert.ok(optionSaves()>=n,'启动选项 saved');};
 
-  /* a new game: the launch picker carries the question, nothing picked, 启动 waits for an answer */
+  /* a new game: the launch picker carries the question, replacing (the default) already picked, so 启动 starts the game at once */
   await play.click();
   await options.waitFor();
   assert.equal(await options.locator('[name=mode]:checked').inputValue(),'learn');
   assert.ok(await pick.isVisible());
-  assert.deepEqual(await pick.locator('[name=display]').evaluateAll(list=>list.map(i=>i.value)),['cover','embed'],'embedding not known to work here: the frame goes first');
-  assert.deepEqual(await pick.locator('strong').allInnerTexts(),['用悬浮框盖住游戏对话框','替换游戏原文']);
-  assert.equal(await pick.locator('.launch-hint').innerText(),'这部游戏还没验证过替换原文，拿不准就先用悬浮框');
-  assert.equal(await pick.locator('[name=display]:checked').count(),0,'the program does not choose for the user');
-  assert.equal(await submit.isDisabled(),true);
+  assert.deepEqual(await pick.locator('[name=display]').evaluateAll(list=>list.map(i=>i.value)),['embed','cover']);
+  assert.deepEqual(await pick.locator('strong').allInnerTexts(),['替换游戏原文','用悬浮框盖住游戏对话框']);
+  assert.equal(await pick.locator('.launch-hint').innerText(),'这部游戏还没验证过。原文没藏住的话，可以换成悬浮框');
+  assert.equal(await pick.locator('[name=display]:checked').inputValue(),'embed','the floating box is never picked for the user');
+  assert.equal(await submit.isDisabled(),false,'启动 works without another click');
   await shot('launch-new-game');
   await options.locator('[value=play]').check();
   assert.equal(await pick.isVisible(),false,'only playing: no display question');
   assert.equal(await submit.isDisabled(),false);
   await options.locator('[value=learn]').check();
-  assert.equal(await submit.isDisabled(),true);
+  assert.ok(await pick.isVisible());
   await pick.locator('[value=cover]').check();
   assert.equal(await submit.isDisabled(),false);
   await submit.click();
@@ -218,13 +218,12 @@ test('launching asks once how the dialogue is shown, play-only never asks, and �
   assert.equal(await options.getAttribute('data-launch-display-only'),'');
   assert.equal(await options.locator('h2').innerText(),'这部游戏的台词怎么显示');
   assert.equal(await options.locator('[name=mode]').count(),0);
-  assert.equal(await submit.isDisabled(),true);
+  assert.equal(await submit.isDisabled(),false);
   await shot('launch-display-only');
   await options.locator('[data-cancel]').click();
   await options.waitFor({state:'detached'});
   assert.equal(calls.filter(r=>r.action==='launch').length,3,'cancel starts nothing');
   await play.click();
-  await pick.locator('[value=embed]').check();
   await submit.click();
   await launched(4);
   assert.deepEqual(saves(),['cover','embed']);
@@ -298,7 +297,7 @@ test('launching asks once how the dialogue is shown, play-only never asks, and �
   choices.save(db,root,'moon',{mode:'learn'});
 
   /* the same words in English and Japanese */
-  for(const [locale,rows,title] of [['en',['Show a floating box over the game’s dialogue box','Replace the game’s text'],'How should this game’s dialogue show?'],
+  for(const [locale,rows,title] of [['en',['Replace the game’s text','Show a floating box over the game’s dialogue box'],'How should this game’s dialogue show?'],
    ['ja',['フローティング枠を会話枠に重ねる','ゲームの原文を置き換える'],'この作品のセリフの出し方']]){
    language=locale;
    fs.writeFileSync(profilesFile(root),JSON.stringify({version:3,entries:{}}));
