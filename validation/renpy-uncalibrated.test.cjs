@@ -236,6 +236,21 @@ test('a first sentence the script cannot place is read at once from the stream t
   assert.deepEqual(r.said(), ['読めない行']);
 });
 
+/* 2026-12-26, the cloud run of a visual novel started again: the engine lost its first sentence, the reader showed "Screen sizes: …" and its translation,
+   and the game's own words stood under MeguLit's for the twelve lines after it */
+test('what the engine writes to its log is no line, and does not stop the hiding of the sentences after it', { skip }, t => {
+  const r = reader(t, ready()), logs = [1, 2, 3, 4, 5].map(n => 'Screen sizes: virtual=(1280, 720) physical=(1280, 720) drawable=(1280, ' + n + ')');
+  for (const text of logs) { r.stream(text); r.wait(1500); }
+  assert.deepEqual(r.said(), [], 'nothing of it before the first sentence');
+  r.step('no glyphs');
+  assert.deepEqual(r.said(), [], 'nor when the engine lost that sentence');
+  for (const text of logs) r.hook.japaneseGuard(text);
+  assert.equal(r.hook.noJapaneseSource, true);
+  r.step('line');
+  assert.deepEqual([r.said(), r.page()], [[FIRST], [FIRST]]);
+  assert.equal(r.hook.noJapaneseSource, false, 'a Japanese sentence the engine told: the game\'s text is hidden again');
+});
+
 test('a screen of the game\'s own the script never reports: read from the third piece on', { skip }, t => {
   const r = reader(t, ready());
   for (const text of ['一つ目の文章。', '二つ目の文章。', '三つ目の文章。', '四つ目の文章。']) { r.stream(text); r.wait(1500); }

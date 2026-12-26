@@ -24,7 +24,8 @@ const Profiles = require('./profiles/index.cjs');
 const { spansForLine } = require('./source-color-spans.cjs');
 const OWN = Symbol('a sentence the engine laid out'), WAITED = Symbol('the engine had its time to report these words');
 const SOLE = 'rgss', WATCHED = /^(?:TMP_Text|TextMeshPro(?:UGUI)?|Text):/;
-const KEPT = 64, RECENT = 8, HOLD_MS = 400, EARLY = 3, LONGEST = 300;
+const KEPT = 64, RECENT = 8, HOLD_MS = 400, EARLY = 3, LONGEST = 300, PLAIN = 24;
+const KANA = /[ぁ-ヺｦ-ﾝ]/, JAPANESE = /[ぁ-ヺｦ-ﾝ一-鿿]/;
 const flat = text => String(text || '').replace(/[\s\u200b\ufeff]/gu, '');
 /* the words of a stream's text without its tags, the readings Ren'Py sets over a word ({rt}, {art}) and the places a script fills in */
 const words = text => String(text || '').replace(/\{(rt|art)\}.*?\{\/\1\}/gsu, '').split(/<[^<>]*>|\{[^{}]*\}|\[[^\[\]]*\]|%(?:\(\w+\))?[sdr]/u).map(flat).filter(Boolean);
@@ -96,6 +97,9 @@ function receive(hooks, record) {
     return;
   }
   hooks.engineLineRun.back = null;
+  /* 2026-12-26 (a Ren'Py game started again): what the engine writes to its own log had passed for three lines without Japanese, so nothing was
+     hidden, and the sentences the engine told after it never said otherwise: only the streams' lines were asked */
+  if (KANA.test(record.text)) { hooks.languageCheck?.(record.text); hooks.japaneseGuard?.(record.text); }
   said.delete(key); said.set(key, record.text);
   if (said.size > KEPT) said.delete(said.keys().next().value);
   const { held } = hooks.engineLineRun;
@@ -161,6 +165,8 @@ function waits(hooks, message, origin) {
   if (state.lost || !text) return false;
   if (ahead(hooks, text)) return true;
   if (Profiles.engineId(hooks.profile.engine) === SOLE && !/[。、！？!?…」』]/.test(text)) return true;
+  /* "Screen sizes: virtual=(1280, 720)": what the program notes for itself is no sentence, neither one to count nor the one to go on with */
+  if (!JAPANESE.test(text)) return (state.plain = (state.plain || 0) + 1) < PLAIN;
   const pieces = state.pieces ||= new Set();
   pieces.add(text); state.early = { message };
   return pieces.size < EARLY;
