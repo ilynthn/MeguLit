@@ -98,3 +98,22 @@ test('游戏自己的读档页盖住了对话框：阅读层跟着消失，关�
  assert.deepEqual([put({opacity:128}),put({getMaskPixel:()=>120}),put({width:100,imageWidth:100}),put({order:1}),put({visible:false}),put({type:3}),put({hasImage:false})],[[],[],[],[],[],[],[]]);
  base.children=[L,over()];s.tick(3);base.children=[L];s.tick(3);assert.deepEqual(told(),['0','1'],'and back when it is closed');
 });
+
+/* 2026-12-26 the same game, back from its load page (KAG3 MainWindow.tjs backupLayer / exchangeForeBack): [backlay] copies the front page to the
+   back one (MessageLayer.assign(comp)) and the pages change places, so the sentence stands on a layer nothing was written on. */
+test('游戏把前台页整页抄到后台页再对调：句子还在画面上，就还算在；抄过去的那页清掉以后不算；关掉隐藏时放回来的字一个不少',()=>{
+ const s=stage(Profiles.profileFor({engine:'kirikiri'})),L=s.L,told=()=>s.reports.filter(r=>/^ToMe_DIALOG /.test(r)).map(r=>r.slice(-1)),again=[];
+ const twin=(of,name)=>{const ll=of.lineLayer,B=Object.assign(Object.create(Object.getPrototypeOf(of)),{...of,name,children:[]}),bl=Object.assign(Object.create(Object.getPrototypeOf(ll)),{...ll,name:name+'.line',parent:B});
+  B.lineLayer=bl;B.children=[bl];return B;};
+ const B=twin(L,'message0.back');
+ B.processCh=function(ch){this.lineLayer.drawText(this.lineLayerPos,0,ch,this.chColor,255,true);this.lineLayerPos+=28;return false;};B.clear=function(){this.lineLayerPos=0;};delete B.lineLayer.__mgOld;delete B.lineLayer.__mgKind;B.lineLayer.drawText=function(){};
+ const copy=function(){const c=this.comp;this.lineLayerPos=c.lineLayerPos;};L.comp=B;B.comp=L;B.assign=copy;L.assign=copy;
+ /* L was wrapped before it had its counterpart */
+ s.st.recs.length=0;L.processCh=function(ch){this.lineLayer.drawText(this.lineLayerPos,0,ch,this.chColor,255,true);this.lineLayerPos+=28;return false;};L.clear=function(){this.lineLayerPos=0;};
+ s.st.install(L);s.st.install(B);assert.notEqual(B.assign,copy,'the copy is followed');
+ s.kag.back={messages:[B]};for(const ch of 'これは名台詞だ')L.processCh(ch);s.tick(3);assert.deepEqual(told(),['1']);s.reports.length=0;
+ for(const r of s.st.recs)s.st.flush(r);
+ B.assign(L);s.kag.fore.messages=[B];s.kag.back.messages=[L];s.tick(5);assert.deepEqual(told(),[],'the copy is on screen');
+ const kept=s.st.kept.filter(k=>k[6]===B);assert.deepEqual(kept.map(k=>k[4][2]).join(''),'これは名台詞だ','the copy has every hidden draw');assert.ok(kept.every(k=>k[0]===B.lineLayer&&k[1]===B));
+ B.clear();s.tick(3);assert.deepEqual(told(),['0'],'the page on screen is empty now');
+});

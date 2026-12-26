@@ -387,7 +387,7 @@ LR"MGLT((function(){
      return result;
     } incontextof rec;
     rec.clr=function(){
-     try {this.st.flush(this,true);this.st.clearSent(this);this.st.keepClear(this.target);this.cleared=true;if(this.st.cfg.hideName) {this.st.nameGone(this);this.nameSent=0;}this.st.linkClear(this);} catch(e) {}
+     try {this.st.flush(this,true);this.said='';this.st.clearSent(this);this.st.keepClear(this.target);this.cleared=true;if(this.st.cfg.hideName) {this.st.nameGone(this);this.nameSent=0;}this.st.linkClear(this);} catch(e) {}
      if(typeof this.oldClear!='Object') return (global.MessageLayer.clear incontextof this)(...);
      return (this.oldClear incontextof this.target)(...);
     } incontextof rec;
@@ -396,11 +396,19 @@ LR"MGLT((function(){
      try {this.st.keepClear(this.target);} catch(e) {}
      return (this.oldWipe incontextof this.target)(...);
     } incontextof rec;
+    /* the game copies a page onto the other one ([backlay], the end of a transition): st.copied */
+    rec.asg=function(){
+     var a=(this.oldAsg incontextof this.target)(...);
+     try {this.st.copied(this);} catch(e) {}
+     return a;
+    } incontextof rec;
+    if(typeof L.assign=='Object' && typeof L.comp!='undefined') {rec.oldAsg=L.assign;L.assign=rec.asg;}
     if(this.cfg.giveBack && typeof L.clearLayer=='Object') {rec.oldWipe=L.clearLayer;L.clearLayer=rec.wipe;}
     L.processCh=rec.ch;
     if(typeof L.clear=='Object') {rec.oldClear=L.clear;L.clear=rec.clr;}
     this.recs.add(rec);
    } incontextof st;
+)MGLT", LR"MGLT(
    st.lb=function(){if(typeof this.oldLB!='Object') return (global.KAGWindow.showLineBreak incontextof this)(...);try {this.flushAll();this.plateWait();} catch(e) {} return (this.oldLB incontextof this.kag)(...);} incontextof st;
    st.pb=function(){if(typeof this.oldPB!='Object') return (global.KAGWindow.showPageBreak incontextof this)(...);try {this.flushAll();this.plateWait();} catch(e) {} return (this.oldPB incontextof this.kag)(...);} incontextof st;
    st.pbc=function(){if(typeof this.oldPBC!='Object') return (global.KAGWindow.showPageBreakAndClear incontextof this)(...);try {this.flushAll();this.plateWait();} catch(e) {} return (this.oldPBC incontextof this.kag)(...);} incontextof st;
@@ -1107,17 +1115,36 @@ LR"MGLT((function(){
     try {
      var r=this.active;if(r===void || r===null || !isvalid r.target) return;
      /* a layer that never counted as shown while it held a sentence is one this game builds another way: it says nothing by being away */
-     var v=this.shown(r.target);if(!v) v=this.twin(r);if(v) r.seen=1;else if(!r.seen) v=1;
-     try {if(v && this.covered(r)) v=0;} catch(e) {}
+     var v=this.shown(r.target),q=r;if(!v) {q=this.twin(r);v=q===void?0:1;}if(v) r.seen=1;else if(!r.seen) v=1;
+     try {if(v && q!==void && this.covered(q)) v=0;} catch(e) {}
      if(v!=this.lastVis) {this.lastVis=v;this.report('ToMe_DIALOG engine=krkr visible='+v);}
     } catch(e) {}
    } incontextof st;
    /* 2026-12-26 (真愛の百合は赤く染まる): [current withback=true] writes every character on the front page and then on the back one. The last layer
       written is the back page's, so the sentence on screen counted as away, and nobody showed it. It is up while either page shows it */
    st.twin=function(r){
-    var t=r.n>0?r.text:r.said;if(t===void || t=='') return 0;
-    for(var i=0;i<this.recs.count;i++) {var o=this.recs[i];if(o!==r && !o.cleared && (o.n>0?o.text:o.said)==t && isvalid o.target && this.shown(o.target)) return 1;}
-    return 0;
+    var t=r.n>0?r.text:r.said;if(t===void || t=='') return void;
+    for(var i=0;i<this.recs.count;i++) {var o=this.recs[i];if(o!==r && (o.n>0?o.text:o.said)==t && isvalid o.target && this.shown(o.target)) return o;}
+    return void;
+   } incontextof st;
+   /* 2026-12-26 (cloud, a KAG3 game, back from its load page): KAG turns its pages by copying the front one to the back ([backlay]: MessageLayer
+      assign(comp)) and changing their places. The sentence then stands on a layer nothing was written on: it counted as away, its box stayed empty,
+      and what Alt+H gave back lacked the characters drawn before the copy. The copy has the sentence too, and its hidden draws */
+   st.copied=function(r){
+    var D=r.target,S=D.comp,o=void;
+    for(var i=0;i<this.recs.count;i++) if(this.recs[i].target===S) {o=this.recs[i];break;}
+    if(o===void || o===r) return;
+    if(o.role=='line' && !(r.n>0)) {
+     r.said=o.n>0?o.text:o.said;
+     r.x0=o.x0;r.y0=o.y0;r.x1=o.x1;r.y1=o.y1;r.size=o.size;
+    }
+    if(!this.cfg.giveBack) return;
+    if(this.given!==void) {this.given.dirty=1;return;}
+    this.keepClear(D);
+    for(var i=0,n=this.kept.count;i<n && this.kept.count<2000;i++) {
+     var k=this.kept[i];if(k[6]!==S || k[1]!==S) continue;
+     if(k[0]===S.lineLayer) this.kept.add([D.lineLayer,D,k[2],k[3],k[4],k[5],D]);else if(k[0]===S) this.kept.add([D,D,k[2],k[3],k[4],k[5],D]);
+    }
    } incontextof st;
    /* the face the latest sentence was drawn with, reported when it changes (checked with every refresh) */
    /* E475: the font that draws is the KAG lineLayer's (MessageLayer.userFace, e.g. ＭＳ Ｐ明朝), not the message layer's own
