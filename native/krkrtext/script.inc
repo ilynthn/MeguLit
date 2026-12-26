@@ -199,7 +199,7 @@ LR"MGLT((function(){
     if(rec.n>0 && rec.role=='name') {try {this.chars(rec);} catch(e) {this.charsErr=e.message;}rec.n=0;rec.text='';rec.rs='';rec.cn=0;rec.hc=0;rec.nh=0;rec.settled=0;return;}
     /* kept for st.fade: a game that fades characters in is still raising their opacity after the click wait began */
     if(rec.n>0) {try {this.lastEnd=%['line'=>rec.line,'same'=>rec.same,'nvl'=>rec.nvl,'y0'=>rec.y0,'y1'=>rec.y1,'size'=>rec.size,'sw'=>rec.sw,'sh'=>rec.sh,'n'=>rec.n,'color'=>rec.color,'paint'=>rec.paint,'text'=>rec.text,'x0'=>rec.x0,'x1'=>rec.x1,'op'=>this.drawOp,'lo'=>this.drawLo,'q'=>0,'done'=>(this.drawOp>=255 || rec.settled)?1:0];} catch(e) {this.lastEnd=void;}}
-    if(rec.n>0) {this.send('end',rec,rec.x0,rec.x1);try {this.chars(rec);} catch(e) {this.charsErr=e.message;}}
+    if(rec.n>0) {rec.said=rec.text;this.send('end',rec,rec.x0,rec.x1);try {this.chars(rec);} catch(e) {this.charsErr=e.message;}}
     rec.n=0;rec.text='';rec.rs='';rec.cn=0;rec.hc=0;rec.settled=0;this.drawOp=0;this.drawLo=256;this.drawQuiet=0;
    } incontextof st;
    /* the finished sentence was drawn again with a higher opacity (fade-in still running): its end record is sent again with the
@@ -370,7 +370,7 @@ LR"MGLT((function(){
     try {if(typeof L.lineLayer=='Object') {this.wrapDraw(L.lineLayer);if(typeof L.lineLayer.__mgKind=='String') L.lineLayer.__mgOwner=L;}} catch(e) {}
     for(var i=0;i<this.recs.count;i++) if(this.recs[i].target===L) return;
     if(typeof L.processCh!='Object') return;
-    var rec=%['target'=>L,'st'=>this,'oldCh'=>L.processCh,'oldClear'=>void,'n'=>0,'text'=>'','line'=>0,'same'=>0,'cleared'=>true,'nvl'=>0,'x0'=>0,'y0'=>0,'x1'=>0,'y1'=>0,'size'=>0,'sw'=>0,'sh'=>0,'ly'=>0,'color'=>-1,'paint'=>'','role'=>'line','ra'=>[],'args'=>void,'lk'=>void,'lkDirty'=>0,'lkQuiet'=>0,'lkSw'=>0,'lkSh'=>0,'head'=>'','tt'=>'','sentLine'=>0,'nameSent'=>0,'nameOff'=>0,'nameTail'=>'','nq'=>0,'nh'=>0,'low'=>0];
+    var rec=%['target'=>L,'st'=>this,'oldCh'=>L.processCh,'oldClear'=>void,'n'=>0,'text'=>'','said'=>'','line'=>0,'same'=>0,'cleared'=>true,'nvl'=>0,'x0'=>0,'y0'=>0,'x1'=>0,'y1'=>0,'size'=>0,'sw'=>0,'sh'=>0,'ly'=>0,'color'=>-1,'paint'=>'','role'=>'line','ra'=>[],'args'=>void,'lk'=>void,'lkDirty'=>0,'lkQuiet'=>0,'lkSw'=>0,'lkSh'=>0,'head'=>'','tt'=>'','sentLine'=>0,'nameSent'=>0,'nameOff'=>0,'nameTail'=>'','nq'=>0,'nh'=>0,'low'=>0];
     rec.ch=function(ch){
      /* engine-draw: the Chinese drawn under the last sentence goes when the next sentence of the same page starts */
      var L=this.target,lm=false,p0=0,oy=0,nativeRuby='';
@@ -419,6 +419,13 @@ LR"MGLT((function(){
      }
      return 1;
     } catch(e) {return 1;}
+   } incontextof st;
+   /* 2026-12-26 (真愛の百合は赤く染まる): [current withback=true] writes every character on the front page and then on the back one. The last layer
+      written is the back page's, so the sentence on screen counted as away, and nobody showed it. It is up while either page shows it */
+   st.twin=function(r){
+    var t=r.n>0?r.text:r.said;if(t===void || t=='') return 0;
+    for(var i=0;i<this.recs.count;i++) {var o=this.recs[i];if(o!==r && !o.cleared && (o.n>0?o.text:o.said)==t && isvalid o.target && this.shown(o.target)) return 1;}
+    return 0;
    } incontextof st;
    /* Text architecture ③, engines on the TextRender plugin (textrender.dll; Yuzusoft KiriKiri Z, live 千恋＊万花
       2026-11-14): the message layer's text is drawn natively into its textLayer, never through processCh / drawText.
@@ -1073,7 +1080,7 @@ LR"MGLT((function(){
     try {
      var r=this.active;if(r===void || r===null || !isvalid r.target) return;
      /* a layer that never counted as shown while it held a sentence is one this game builds another way: it says nothing by being away */
-     var v=this.shown(r.target);if(v) r.seen=1;else if(!r.seen) v=1;
+     var v=this.shown(r.target);if(!v) v=this.twin(r);if(v) r.seen=1;else if(!r.seen) v=1;
      if(v!=this.lastVis) {this.lastVis=v;this.report('ToMe_DIALOG engine=krkr visible='+v);}
     } catch(e) {}
    } incontextof st;

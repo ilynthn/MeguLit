@@ -67,3 +67,22 @@ test('玩家藏起对话框（右键）：插件说出来、过得了插件自�
   await say(false);assert.equal(immersion.visible,false);assert.notEqual(h.engineDialog,false,'藏着时来的句子仍是台词，不当成图上的字');await say(true);assert.equal(immersion.visible,true);clearInterval(h.timer);h.process=null;}
  const other=stage(Profiles.profileFor(FATA));other.kag.fore.messages=[];for(const ch of '起きて……')other.L.processCh(ch);other.tick(5);assert.ok(!other.reports.some(r=>/^ToMe_DIALOG .*=0$/.test(r)));
 });
+
+/* 2026-12-26 真愛の百合は赤く染まる: before a transition the script turns on [current withback=true]: every character goes to the front page's
+   layer and then to the back page's. The last layer written was the back one, so the plug-in said the text window had left the screen, and the
+   line stood on screen as nothing at all until the next one. */
+test('一句话同时写到前台页和后台页：前台页还在画面上，就不算对话框走了；两页都收起才算走',()=>{
+ const s=stage(Profiles.profileFor({engine:'kirikiri'})),told=()=>s.reports.filter(r=>/^ToMe_DIALOG /.test(r)).map(r=>r.slice(-1)),L=s.L;
+ for(const ch of '空気をやや重く感じながら')L.processCh(ch);s.tick(3);assert.deepEqual(told(),['1']);
+ const ll=L.lineLayer,B=Object.assign(Object.create(Object.getPrototypeOf(L)),{...L,name:'message0.back',children:[]}),bl=Object.assign(Object.create(Object.getPrototypeOf(ll)),{...ll,name:'message0.back.line',parent:B});
+ delete bl.__mgOld;bl.drawText=function(){};B.lineLayer=bl;B.children=[bl];B.lineLayerPos=0;
+ B.processCh=function(ch){this.lineLayer.drawText(this.lineLayerPos,0,ch,this.chColor,255,true);this.lineLayerPos+=28;return false;};B.clear=function(){this.lineLayerPos=0;this.lineLayerOriginY=0;};
+ s.kag.back={messages:[B]};s.st.install(B);
+ /* it was the front page once, before the pages changed places */
+ s.kag.fore.messages=[B];for(const ch of '前の台詞')B.processCh(ch);s.tick(3);s.kag.fore.messages=[L];s.reports.length=0;
+ L.clear();B.clear();for(const ch of '「えっと……今は……商店街？'){L.processCh(ch);B.processCh(ch);}
+ s.tick(5);assert.deepEqual(told(),[],'the sentence is on screen, on the front page');
+ for(const r of s.st.recs)s.st.flush(r);s.tick(5);assert.deepEqual(told(),[],'and so it is at the click wait, the sentence told');
+ s.kag.fore.messages=[];s.tick(3);assert.deepEqual(told(),['0'],'the window is away on both pages');
+ s.kag.fore.messages=[L];s.tick(3);assert.deepEqual(told(),['0','1']);
+});
