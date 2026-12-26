@@ -225,7 +225,7 @@ class GalNative {
      observer has a newer word (core/profiles/engines/nitroplus.cjs).
      2026-12-25 (a game's first line, cloud run): the scene faded in under a line that came after the click the picture is compared with. What
      changed since the click is that line's own scene, not a menu over it, so the picture is looked at afresh from here */
-  openedScene(message){return message.type==='dialogScene'&&message.visible===false&&(this.hooks?.textBoxOpenedSince?.(message.inputAt)===true||(message.page===true?require('./engine-body.cjs').backSince(this.hooks,message.inputAt)===true||require('./engine-log.cjs').closedBy(this.hooks,message.inputAt):this.lineSince(message.inputAt)));}
+  openedScene(message){return message.type==='dialogScene'&&message.visible===false&&(this.hooks?.textBoxOpenedSince?.(message.inputAt)===true||(message.page===true?require('./engine-body.cjs').backSince(this.hooks,message.inputAt)===true||require('./engine-body.cjs').openedWith(this.hooks,message.inputAt)||require('./engine-log.cjs').closedBy(this.hooks,message.inputAt):this.lineSince(message.inputAt)));}
   /* the engine began the line after that click */
   lineSince(inputAt){return require('./engine-body.cjs').standingSince(this.hooks,inputAt)===true||this.hooks?.aliceSince?.(inputAt)===true;}
   lineOnPage(){return require('./engine-body.cjs').standing(this.hooks)||this.placement?.lineOnPage?.()===true;}

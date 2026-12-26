@@ -165,3 +165,17 @@ test('接着来的一句恰好以上一句开头，但不是同一行：照旧�
  feed(g,body(2,0,7,100,640,'走る。まだだ。'));g.hook.deliverSource('走る。まだだ。','live');await wait();
  assert.deepEqual(cont(),[['走る。',false],['走る。まだだ。',false]]);
 });
+
+/* 2026-12-26 云端实测：回到标题再开新游戏，窗口 0.1 秒前刚回来就点了一下，第一句在点击之后才来。画面对比看到窗口还在浮现，
+   当成「游戏的页面盖住了这一句」，阅读层整句不画，要到下一句才回来 */
+test('回标题重开：窗口刚回来、点击之后才来的第一句，不因为窗口还在浮现就收起',t=>{
+ const {GalNative}=require('../core/gal-native.cjs');
+ const g=live(t,UNSEEDED,{client:[1024,768]}),h=g.hook;let now=1000000;h.now=()=>now;
+ const gal=Object.assign(Object.create(GalNative.prototype),{hooks:h}),page=inputAt=>gal.staleScene({type:'dialogScene',visible:false,box:true,page:true,inputAt});
+ feed(g,'window=1',body(1,0,3,100,600,'「朝。'));now+=5000;feed(g,'window=0','cleared=1');now+=30000;
+ feed(g,'window=1');now+=100;const click=now;now+=170;feed(g,body(2,0,4,100,600,'「夜だ。'));now+=80;
+ assert.equal(page(click),true,'画面上变的是这一句自己的窗口');
+ now+=5000;const opened=now;now+=200;
+ assert.equal(page(opened),false,'之后玩家打开设置页、存档页，照旧收起');
+ feed(g,'window=0');assert.equal(page(click),false,'窗口已经收走');
+});
