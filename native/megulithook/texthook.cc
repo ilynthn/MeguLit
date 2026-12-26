@@ -136,8 +136,11 @@ uintptr_t getasbaddr(const HookParam &hp)
 	}
 	return address;
 }
+/* main.cc MeguLitSendTo: Send is this class's own, and its header is upstream's */
+void (*MeguLitSend)(TextHook *hook, hook_context *context) = nullptr;
 bool TextHook::Insert(HookParam hp)
 {
+	MeguLitSend = [](TextHook *hook, hook_context *context) { hook->Send(context); };
 
 	auto addr = getasbaddr(hp);
 	if (!addr)

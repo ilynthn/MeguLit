@@ -13,6 +13,12 @@ game side confirmed a hidden draw (a "hit").
 | 3 | Windows glyph layer: GDI / GDI+ / Direct2D glyphs and strings (E578, E667) | `native/megulithook/MeguLitGdiHide.h`, `native/fontprobe` | `MeguLit_GDIHIDE hit`, `ToMe_GLYPHHIDE hit` |
 | 4 | "Fake GPU": glyph quads of Direct3D 9 / 11 and OpenGL draws and glyph blits of GDI software renderers | `native/gpuhide` (MeguLitGpu32/64.dll), `native/GpuHideLayer.cs` | `ToMe_GPUHIDE hit` |
 
+A blank in the engine's own buffer (layer 1) can end up in the save: a game that saves the message it shows saves the
+blanks, and the line and the preview in the save list are empty when the save is read without MeguLit. Leaf's WHITE
+ALBUM2 did (also with 1.4.46). There the string now stays the script's own and the hook leaves out the characters of the
+message slot where the engine draws them (`native/megulithook/LeafBody.h`; `LEAF_BODY on` in the log). A Leaf program
+without those three routines keeps the write-back.
+
 ## Name plates
 
 The game draws its own separate name plate by default. The reader gets the spoken line in `hookSource` and the

@@ -202,7 +202,9 @@ class Immersion{
   this.skipEnded();
   this.sceneSearch();
   if(this.sceneHidden)return;
-  if(this.showAt&&this.now()>=this.showAt){this.set(true,'','line');return;}
+  /* undrawn (reader service, core/engine-body.cjs): the engine tells the window by the characters of the message, so a line that has none on the
+     screen has gone with it (WHITE ALBUM2（白色相簿2）, skipping: the line was read just after its window had left, and it stood over the next scene) */
+  if(this.showAt&&this.now()>=this.showAt&&this.undrawn?.()!==true){this.set(true,'','line');return;}
   // A show precedes a new line. Let its confirmed source replace the old page before restoring the layer.
   if(this.resumeAt&&this.now()>=this.resumeAt){this.resumeAt=0;this.set(true,'','engine');}
   if(this.pending&&this.now()-this.pending.at>=(this.pending.source==='engine'?600:350)){const why=this.pending.source;this.pending=null;this.set(false,why,why);return;}

@@ -562,6 +562,14 @@ void MeguLitDropHooks(LONG after, LONG last)
 	for (LONG slot = after + 1; slot <= last && slot < MAX_HOOK; slot++)
 		(*hooks)[slot].Clear();
 }
+/* Leaf.cpp: a line the game sets without going past the hook that reads it (a loaded save) */
+extern void (*MeguLitSend)(TextHook *hook, hook_context *context); /* texthook.cc */
+void MeguLitSendTo(uint64_t address, hook_context *context)
+{
+	for (auto &hook : *hooks)
+		if (address && hook.address == address)
+			return MeguLitSend ? MeguLitSend(&hook, context) : void();
+}
 void RemoveHook(uint64_t addr, int maxOffset)
 {
 	for (auto &hook : *hooks)
