@@ -199,7 +199,8 @@ LR"MGLT((function(){
     if(rec.n>0 && rec.role=='name') {try {this.chars(rec);} catch(e) {this.charsErr=e.message;}rec.n=0;rec.text='';rec.rs='';rec.cn=0;rec.hc=0;rec.nh=0;rec.settled=0;return;}
     /* kept for st.fade: a game that fades characters in is still raising their opacity after the click wait began */
     if(rec.n>0) {try {this.lastEnd=%['line'=>rec.line,'same'=>rec.same,'nvl'=>rec.nvl,'y0'=>rec.y0,'y1'=>rec.y1,'size'=>rec.size,'sw'=>rec.sw,'sh'=>rec.sh,'n'=>rec.n,'color'=>rec.color,'paint'=>rec.paint,'text'=>rec.text,'x0'=>rec.x0,'x1'=>rec.x1,'op'=>this.drawOp,'lo'=>this.drawLo,'q'=>0,'done'=>(this.drawOp>=255 || rec.settled)?1:0];} catch(e) {this.lastEnd=void;}}
-    if(rec.n>0) {rec.said=rec.text;this.send('end',rec,rec.x0,rec.x1);try {this.chars(rec);} catch(e) {this.charsErr=e.message;}}
+    if(rec.n>0) {this.send('end',rec,rec.x0,rec.x1);try {this.chars(rec);} catch(e) {this.charsErr=e.message;}}
+    if(rec.n>0) rec.said=rec.text;
     rec.n=0;rec.text='';rec.rs='';rec.cn=0;rec.hc=0;rec.settled=0;this.drawOp=0;this.drawLo=256;this.drawQuiet=0;
    } incontextof st;
    /* the finished sentence was drawn again with a higher opacity (fade-in still running): its end record is sent again with the
@@ -420,14 +421,6 @@ LR"MGLT((function(){
      return 1;
     } catch(e) {return 1;}
    } incontextof st;
-   /* 2026-12-26 (真愛の百合は赤く染まる): [current withback=true] writes every character on the front page and then on the back one. The last layer
-      written is the back page's, so the sentence on screen counted as away, and nobody showed it. It is up while either page shows it */
-   st.twin=function(r){
-    var t=r.n>0?r.text:r.said;if(t===void || t=='') return 0;
-    for(var i=0;i<this.recs.count;i++) {var o=this.recs[i];if(o!==r && !o.cleared && (o.n>0?o.text:o.said)==t && isvalid o.target && this.shown(o.target)) return 1;}
-    return 0;
-   } incontextof st;
-)MGLT", LR"MGLT(
    /* Text architecture ③, engines on the TextRender plugin (textrender.dll; Yuzusoft KiriKiri Z, live 千恋＊万花
       2026-11-14): the message layer's text is drawn natively into its textLayer, never through processCh / drawText.
       TextRender.done (wrapped once on the class, which reaches every instance) is followed by getCharacters(0, n):
@@ -1060,6 +1053,7 @@ LR"MGLT((function(){
     else {this.stopFor=0;if(this.stopped && ++this.runFor>=10) this.stopSay(0,1);}
    } incontextof st;
    st.goOn=function(){this.stopFor=0;if(this.stopped) this.stopSay(0,0);} incontextof st;
+)MGLT", LR"MGLT(
    st.vis=function(){
     try {if(this.cfg.backlog || this.logOpen) this.logTick();} catch(e) {}
     try {if(this.ctlTick%5==2) {if(this.cfg.roles || this.cfg.hideName) this.nameScan();if(this.cfg.roles || this.cfg.hideLinks) this.trLinkScan();if(this.cfg.hideName) this.nameTick();}} catch(e) {this.linkRestore();}
@@ -1084,6 +1078,13 @@ LR"MGLT((function(){
      var v=this.shown(r.target);if(!v) v=this.twin(r);if(v) r.seen=1;else if(!r.seen) v=1;
      if(v!=this.lastVis) {this.lastVis=v;this.report('ToMe_DIALOG engine=krkr visible='+v);}
     } catch(e) {}
+   } incontextof st;
+   /* 2026-12-26 (真愛の百合は赤く染まる): [current withback=true] writes every character on the front page and then on the back one. The last layer
+      written is the back page's, so the sentence on screen counted as away, and nobody showed it. It is up while either page shows it */
+   st.twin=function(r){
+    var t=r.n>0?r.text:r.said;if(t===void || t=='') return 0;
+    for(var i=0;i<this.recs.count;i++) {var o=this.recs[i];if(o!==r && !o.cleared && (o.n>0?o.text:o.said)==t && isvalid o.target && this.shown(o.target)) return 1;}
+    return 0;
    } incontextof st;
    /* the face the latest sentence was drawn with, reported when it changes (checked with every refresh) */
    /* E475: the font that draws is the KAG lineLayer's (MessageLayer.userFace, e.g. ＭＳ Ｐ明朝), not the message layer's own
