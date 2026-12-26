@@ -24,4 +24,13 @@ function closed(h, stands) {
   for (const text of took.texts.reverse()) h.pageText?.forget(text); /* or it is an earlier line drawn again */
   h.emitSource(...took.line);
 }
-module.exports = { read, opened, closed };
+/* 2026-12-27 (千恋＊万花（千恋万花）, the installed 1.4.47): the game's own backlog hands over one entry by itself some 400 ms before the rest of its page.
+   That entry was read as the next line, and it stood over the backlog and, back in the story, over the line that is still there.
+   page: the flat text of the backlog page, which holds the line it was opened over. Null when the last text read is that line */
+const FIRST = 1000;
+function logOpened(h, page) {
+  const [line, first] = (h.linesRead || []).slice(-2); if (!first || h.lastSource !== first.args[0] || h.now() - first.at > FIRST) return null;
+  const own = flat(line.args[0]); return own && flat(page).includes(own) && !own.includes(flat(first.args[0])) ? { line: line.args, texts: [line.args[0], first.args[0]] } : null;
+}
+function logClosed(h, under) { if (under) { h.pageTook = under; closed(h, true); } }
+module.exports = { read, opened, closed, logOpened, logClosed };
