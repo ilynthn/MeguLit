@@ -1,4 +1,5 @@
 #include "Reallive.h"
+#define DIRECT_MOUSE_HOOK /* DirectMouse.h: the selftests take the decision only */
 #include "RealliveDraw.h" /* engine-draw 2026-12-08: every character of every text area by its caller, source hide (opt-in, docs/engine-reallive-embed.md) */
 #include "RealliveMaxBody.h" /* the last generation draws every character into a picture of its own */
 

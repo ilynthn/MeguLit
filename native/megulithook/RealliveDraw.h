@@ -38,6 +38,7 @@
 #include "RealliveBody.h"
 #include "EngineBodyControl.h"
 #include "EngineBodyThread.h"
+#include "DirectMouse.h"
 namespace RealliveDraw {
 static void *OrigHook = nullptr;
 static RealliveDrawSig::Result Sig;
@@ -298,6 +299,9 @@ static void FlushIdle() {
 static DWORD WINAPI Watch(void *stop) {
   ControlWait::Poll file;
   for (;;) {
+#ifdef DIRECT_MOUSE_HOOK
+    if (Installed) DirectMouse::ArmKeys(); // RealLive asks GetKeyboardState for its buttons: a press on an option MeguLit drew over
+#endif
     if (file.due(Installed || Window.ok ? 250 : 2000)) { EngineBody::Ready("reallive", Window.ok); RefreshControl(); if (Body.blank) EngineBody::OnGameThread(BodyThread, WipeSeh); if (!Body.owed.empty()) EngineBody::OnGameThread(BodyThread, DrawOwedSeh); } // not taken (the game is busy): owed until it is, or until its page is gone
     if (Observing || Placing || Bodying) FlushIdle();
     DWORD delay = Placing || Bodying ? 16 : Observing ? 50 : Installed || Window.ok ? 250 : 2000; if (ControlWait::Pause(delay, (HANDLE)stop)) return 0;

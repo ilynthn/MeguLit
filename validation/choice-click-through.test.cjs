@@ -171,7 +171,11 @@ test('the reader hands only a choice\'s painted regions to the game, in every ga
   let sequence=10;const token='.sentence-window .char-token';
   await say('歩いて行く',true);
   list=await set(true);assert.ok(game(list,await centre(token)),'on: a click on a typed option picks it');
+  const word1=async()=>{await cdp.evaluate('window.__sent.length=0');await press(await centre(token));
+   return cdp.evaluate(`window.__sent.map(m=>typeof m==='string'?JSON.parse(m):m).filter(m=>m.type==='pointerDiagnostic'&&m.kind==='click').map(m=>m.token)`);};
+  assert.deepEqual(await word1(),[],'on: nothing is looked up: Windows gives the page that click too');
   list=await set(false);assert.ok(word(list,await centre(token)),'off: a word of it is looked up');
+  assert.deepEqual(await word1(),['歩']);
   await say('朝になった',false);
   list=await set(true);assert.ok(word(list,await centre(token)),'a line is never handed to the game');
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}

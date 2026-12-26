@@ -152,5 +152,8 @@ static void MouseChecks() {
   Check(!poll(false, true) && !poll(true, true) && !poll(true, true) && !poll(false, true), "a press that starts on MeguLit's window never reaches the game");
   Check(poll(true, false) && poll(true, true) && !poll(false, true), "a press that started on the game goes on over MeguLit's window");
   Check(!poll(true, true) && !poll(true, false) && !poll(false, false) && poll(true, false), "one that started on MeguLit's window stays kept until it is up, the next is the game's");
+  unsigned char key[256] = {}; const auto left = [&](bool passed, bool down) { key[VK_LBUTTON] = 0; DirectMouse::Keys(key, passed, down, false); return key[VK_LBUTTON] == 0x80; };
+  Check(left(true, true), "a press on an option MeguLit drew over shows in the keyboard state the game asks for");
+  Check(!left(true, false) && !left(false, true) && !key[VK_RBUTTON], "no press, or one on MeguLit's own words, does not");
 }
 int main() { SetConsoleOutputCP(CP_UTF8); Matchers(); MalieChecks(); NexasChecks(); MouseChecks(); printf("%d checks, %d failed\n", Checks, Failures); return Failures; }
