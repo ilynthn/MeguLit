@@ -30,7 +30,7 @@ async function readerWithMenu(t) {
     b.galLayout({readerX:c.width*.03,readerY:c.height*.6,readerWidth:c.width*.77,readerHeight:c.height*.36,clientX:0,clientY:0,clientWidth:c.width,clientHeight:c.height});
     b.galStatus({bound:true,hookActive:true,dialogVisible:true,interfaceMode:'translation'});
     // the user's switches: 日文原文只占一行 on, a 译文换行宽度 they had set (wider than the box), 自适应 off
-    b.applyGalPreferences({japaneseSize:30,translationSize:40,sizeSource:'user',autoScale:false,translationAutoShrink:false,furigana:false,typewriter:false,display:'bilingual',
+    b.applyGalPreferences({japaneseSize:30,translationSize:40,sizeSource:'user',autoScale:false,translationAutoShrink:false,translationAutoPlace:true,furigana:false,typewriter:false,display:'bilingual',
       x:3,y:60,width:77,height:36,paddingX:20,paddingY:0,gap:0,japaneseOneLine:true,translationWidth:90},{persist:false});
     b.galStatus({hookActive:true,dialogVisible:true,hookSequence:5,hookSourceOrigin:'live',hookSource:jp});},[CLIENT,JP]);
   await page.waitForFunction(text=>window.__megulitChinese.current===text&&document.querySelector('.megulit-hook-reader .char-token'),JP);

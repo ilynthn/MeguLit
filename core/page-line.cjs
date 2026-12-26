@@ -26,11 +26,20 @@ function closed(h, stands) {
 }
 /* 2026-12-27 (千恋＊万花（千恋万花）, the installed 1.4.47): the game's own backlog hands over one entry by itself some 400 ms before the rest of its page.
    That entry was read as the next line, and it stood over the backlog and, back in the story, over the line that is still there.
-   page: the flat text of the backlog page, which holds the line it was opened over. Null when the last text read is that line */
+   page: the flat text of the backlog page, which holds the line it was opened over. Null when the last text read is that line.
+   On a slow computer (the same scene in a virtual machine, 1.4.48) the page came 2.7 s after that entry. Where the engine reports the lines it
+   draws, the entry needs no time limit: the engine drew the line before it, not the entry, and the entry is not on the page either */
 const FIRST = 1000;
+/* the engine drew this text on its own page (HookNative: a ToMe_CHARS record with characters) */
+function drew(h, text) { h.engineLineDrawn = { text: flat(text), at: h.now() }; }
+function strayOfEngine(h, own, page, first) {
+  const drawn = h.engineLineDrawn, stray = flat(first.args[0]);
+  return !!drawn && drawn.at <= first.at && covers(drawn.text, own) && !covers(drawn.text, stray) && !page.includes(stray);
+}
 function logOpened(h, page) {
-  const [line, first] = (h.linesRead || []).slice(-2); if (!first || h.lastSource !== first.args[0] || h.now() - first.at > FIRST) return null;
-  const own = flat(line.args[0]); return own && flat(page).includes(own) && !own.includes(flat(first.args[0])) ? { line: line.args, texts: [line.args[0], first.args[0]] } : null;
+  const [line, first] = (h.linesRead || []).slice(-2); if (!first || h.lastSource !== first.args[0]) return null;
+  const own = flat(line.args[0]), all = flat(page); if (h.now() - first.at > FIRST && !strayOfEngine(h, own, all, first)) return null;
+  return own && all.includes(own) && !own.includes(flat(first.args[0])) ? { line: line.args, texts: [line.args[0], first.args[0]] } : null;
 }
 function logClosed(h, under) { if (under) { h.pageTook = under; closed(h, true); } }
-module.exports = { read, opened, closed, logOpened, logClosed };
+module.exports = { read, opened, closed, drew, logOpened, logClosed };

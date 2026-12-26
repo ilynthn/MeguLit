@@ -42,7 +42,7 @@ test('the game\'s buttons under a translation',{skip:!chromium&&'playwright-core
      window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
      b.galLayout({clientX:0,clientY:0,clientWidth:800,clientHeight:600,readerX:20,readerY:470,readerWidth:760,readerHeight:120});
      b.galStatus({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
-     b.applyGalPreferences({furigana:true,japaneseSize:24,typewriterSpeed:0,translationAutoShrink:shrink},{persist:false});
+     b.applyGalPreferences({furigana:true,japaneseSize:24,typewriterSpeed:0,translationAutoShrink:shrink,translationAutoPlace:true},{persist:false});
      send({hookActive:true,hookSource:text,hookSequence:7,hookSourceOrigin:'web',hookSourceEngine:'alicesoft',hookSourceLine:7});
      await wait(300);for(const m of sent)send(m);
      b.deliverBackfill(text,zh,'better',{source:'machine',target:'zh'});
@@ -53,7 +53,7 @@ test('the game\'s buttons under a translation',{skip:!chromium&&'playwright-core
      const taken=[],unpainted=[],lost=[];let covered=0,apart=0;
      for(const [l,t,r,bottom] of words)for(let x=Math.ceil(l)+1;x<r-1;x+=3)for(let y=Math.ceil(t)+1;y<bottom-1;y+=2){const hit=at(x,y);
       if(!hit.some(r=>!r.empty))unpainted.push([x,y]);
-      if(onKey(x,y)){covered++;if(hit.some(r=>!r.pass)||!hit.every(r=>r.toGame))taken.push([x,y]);}else{apart++;if(!hit.some(r=>!r.pass))lost.push([x,y]);}}
+      if(onKey(x,y)){covered++;if(hit.some(r=>!r.pass)||!hit.every(r=>r.toGame))taken.push([x,y]);}else{apart++;/* the first pixels lie under the Japanese's own row */if(y>t+7&&(hit.some(r=>!r.pass)||!hit.every(r=>r.toGame)))lost.push([x,y]);}}
      return {shown:n.textContent===zh,box:[box.left,box.top,box.right,box.bottom].map(Math.round),covered,apart,taken:taken.slice(0,4),unpainted:unpainted.slice(0,4),lost:lost.slice(0,4),
       keys:keys.map(([x,y,w,h])=>{const hit=at(x+w/2,y+h/2);return hit.some(r=>!r.pass)?'megulit':'game';})};
     },{text,zh:one.zh,profile,sent,keys:one.keys,shrink});
@@ -64,7 +64,7 @@ test('the game\'s buttons under a translation',{skip:!chromium&&'playwright-core
     assert.deepEqual(m.taken,[],'a press on a button is the game\'s '+say);
     if(one.clear)assert.deepEqual(m.keys,one.keys.map(()=>'game'),'BACK, SKIP and AUTO take their press '+say);
     assert.deepEqual(m.unpainted,[],'its words are painted, on a button as well '+say);
-    assert.deepEqual(m.lost,[],'beside the buttons its words are MeguLit\'s '+say);
+    assert.deepEqual(m.lost,[],'beside the buttons too: the press is never MeguLit\'s '+say);
     assert.ok(m.box[0]>=0&&m.box[1]>=0&&m.box[2]<=801&&m.box[3]<=602,'inside the game '+say);
    }finally{await page.close();}
   });

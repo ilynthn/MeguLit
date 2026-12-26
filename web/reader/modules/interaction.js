@@ -281,7 +281,7 @@
   if(!contents)return node.getClientRects();
   const range=document.createRange();range.selectNodeContents(node);return range.getClientRects();
  }
- function compact(rects){while(rects.length>256){let best=-1,cost=Infinity;for(let i=0;i<rects.length-1;i++){const a=rects[i],b=rects[i+1];if(a.menu||b.menu)continue;const c=Math.max(a.x+a.width,b.x+b.width)-Math.min(a.x,b.x)+Math.max(a.y+a.height,b.y+b.height)-Math.min(a.y,b.y);if(c<cost){cost=c;best=i;}}if(best<0)break;const a=rects[best],b=rects[best+1],x=Math.min(a.x,b.x),y=Math.min(a.y,b.y);rects.splice(best,2,{x,y,width:Math.max(a.x+a.width,b.x+b.width)-x,height:Math.max(a.y+a.height,b.y+b.height)-y,menu:false});}return rects;}
+ function compact(rects){while(rects.length>256){let best=-1,cost=Infinity;for(let i=0;i<rects.length-1;i++){const a=rects[i],b=rects[i+1];if(a.menu||b.menu||!a.pass!==!b.pass)continue;const c=Math.max(a.x+a.width,b.x+b.width)-Math.min(a.x,b.x)+Math.max(a.y+a.height,b.y+b.height)-Math.min(a.y,b.y);if(c<cost){cost=c;best=i;}}if(best<0)break;const a=rects[best],b=rects[best+1],x=Math.min(a.x,b.x),y=Math.min(a.y,b.y);rects.splice(best,2,{x,y,width:Math.max(a.x+a.width,b.x+b.width)-x,height:Math.max(a.y+a.height,b.y+b.height)-y,menu:false,...(a.pass?{pass:true,toGame:true,line:true}:{})});}return rects;}
  function lookupGripBox(scale){
   const grip=window.__megulitChinese?.lookupGrip?.();
   if(!grip||getComputedStyle(grip.head).visibility!=='visible')return null;
@@ -444,16 +444,16 @@
    const relay=!lookup&&node.matches('.megulit-backlog');
    if(right>x&&bottom>y){const leftPx=Math.floor(x*scale),topPx=Math.floor(y*scale);
     if(!isMenu&&node.closest('.sentence-window'))texts.push({x:Math.floor(Math.min(x,room?.x??x)*scale),y:Math.floor(Math.min(y,room?.y??y)*scale),right:Math.ceil(Math.max(right,room?.right??right)*scale),bottom:Math.ceil(Math.max(bottom,room?.bottom??bottom)*scale)});
-    const picks=pickedLine&&!isMenu&&node.closest('.sentence-window')?{pass:true,toGame:true,line:true}:{};
-    /* 2026-12-26 (cloud, an FVP game: its quick load button stands right under the translation, and the edge kept painted round the words took the
-       press): the words of a translation take a press, the edge round them is the game's */
-    if(bound&&!isMenu&&node.closest('.megulit-cn-output')){
+    const words=bound&&!isMenu&&!!node.closest('.megulit-cn-output'),picks=words||pickedLine&&!isMenu&&node.closest('.sentence-window')?{pass:true,toGame:true,line:true}:{};
+    /* 2026-12-27 (maintainer): a translation is there to be read. It is painted and keeps the wheel where it scrolls; every press on it, on its
+       words as on the edge round them, is the game's */
+    if(words){
      const edge={x:leftPx,y:topPx,width:Math.ceil(right*scale)-leftPx,height:Math.ceil(bottom*scale)-topPx};edges.push(edge);
      const wx=Math.floor(Math.max(x,r.left)*scale),wy=Math.floor(Math.max(y,r.top)*scale),width=Math.ceil(Math.min(right,r.right)*scale)-wx,height=Math.ceil(Math.min(bottom,r.bottom)*scale)-wy;
      if(width>0&&height>0)regions.push(...besideKeys({x:wx,y:wy,width,height,menu:false},keys,onKeys).map(r=>({...r,...picks})));continue;}
     regions.push({x:leftPx,y:topPx,width:Math.ceil(right*scale)-leftPx,height:Math.ceil(bottom*scale)-topPx,menu:isMenu,...picks,...(lookup?{lookup:true}:{}),...(relay?{relay:true}:{})});}}}
   regions.sort((a,b)=>Number(a.menu)-Number(b.menu)||a.y-b.y||a.x-b.x);
-  const merged=[];for(const r of regions){const p=merged.at(-1);if(p&&!p.menu&&!r.menu&&Math.abs(p.y-r.y)<=2&&Math.abs(p.height-r.height)<=2&&r.x<=p.x+p.width+2&&r.x+r.width>=p.x-2){/* Union on both sides: a region sorted first only by a 1px higher top (the moved wait marker) used to keep its left edge and drop the whole Japanese line left of it. */const top=Math.min(p.y,r.y),bottom=Math.max(p.y+p.height,r.y+r.height),left=Math.min(p.x,r.x);p.width=Math.max(p.x+p.width,r.x+r.width)-left;p.x=left;p.y=top;p.height=bottom-top;}else merged.push({...r});}regions.splice(0,regions.length,...compact(merged));
+  const merged=[];for(const r of regions){const p=merged.at(-1);if(p&&!p.menu&&!r.menu&&!p.pass===!r.pass&&Math.abs(p.y-r.y)<=2&&Math.abs(p.height-r.height)<=2&&r.x<=p.x+p.width+2&&r.x+r.width>=p.x-2){/* Union on both sides: a region sorted first only by a 1px higher top (the moved wait marker) used to keep its left edge and drop the whole Japanese line left of it. */const top=Math.min(p.y,r.y),bottom=Math.max(p.y+p.height,r.y+r.height),left=Math.min(p.x,r.x);p.width=Math.max(p.x+p.width,r.x+r.width)-left;p.x=left;p.y=top;p.height=bottom-top;}else merged.push({...r});}regions.splice(0,regions.length,...compact(merged));
   /* 2026-12-24 (an AliceSoft game: three rows of Japanese, the translation scrolls over the game's own BACK / SKIP / AUTO; a click beside
      its words did nothing). The whole box of a scrolling translation is painted (its fading edge, its arrow, the rows that scroll in) and
      keeps the wheel (wheelOwner), but only its words, regions of their own above, take a click: the rest of the box is the game's.

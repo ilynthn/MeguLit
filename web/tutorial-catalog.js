@@ -262,7 +262,7 @@ export const TOPICS = [
       '拖「日文字号」，台词马上跟着变。译文的字号在旁边「中文」小页签里，两边分开调。',
       '「注音」小页签管假名：开关、大小、上下位置。',
       '「颜色」小页签点色块换颜色，未读和已读分开设；打开「渐变」可以做上下两色。「间距」调行距。',
-      '译文太长顶到窗口边：打开「译文放不下时自动缩小」。',
+      '译文太长放不下时只露一行，鼠标放上去用滚轮往下看。想一次看全，就打开「译文放不下时自动缩小」。',
       '主界面「设置 → 文字与注音」改所有游戏的默认样式。']],
     en: ['Size, furigana and colours', 'The size of the lines, their furigana, colours and spacing are yours to set.', [
       'Press {menu} and click Text.',

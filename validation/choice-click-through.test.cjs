@@ -202,7 +202,7 @@ test('the reader hands only a choice\'s painted regions to the game, in every ga
 
 /* 2026-12-26 (cloud, an FVP game: 14 of 14 runs): the quick load button of the game stands right under the translation. The words are painted with
    an edge round them, for their outline, and a press on that edge was MeguLit's: nothing of MeguLit's was there, and the game never got it. */
-test('译文字外面那一圈描边留的边：按下去是游戏的；按在字上才是 MeguLit 的',{skip:!hasEdge&&'Edge not installed',timeout:180000},async()=>{
+test('译文画得出来，但按下去是游戏的：字上、字外面那一圈描边留的边都一样',{skip:!hasEdge&&'Edge not installed',timeout:180000},async()=>{
  const {openAppPage}=require('./helpers/edge-page-ready.cjs'),{startEdge}=require('./library-views-perf.cjs');
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-edge-to-game-'));let server,cdp;
  try{
@@ -220,8 +220,7 @@ test('译文字外面那一圈描边留的边：按下去是游戏的；按在�
   let seenAt='',w=null,list=null;for(let i=0;i<40;i++){const got=await look(),place=JSON.stringify(got.w);if(got.list&&place===seenAt){({w,list}=got);break;}seenAt=place;}
   assert.ok(list,'the words come to rest and their regions are sent');
   const at=(x,y)=>list.filter(r=>x>=r.x&&x<r.x+r.width&&y>=r.y&&y<r.y+r.height),mid=(w.left+w.right)/2,seen=JSON.stringify([w,list]);
-  assert.ok(at(mid,(w.top+w.bottom)/2).some(r=>!r.pass),'the words are MeguLit\'s '+seen);
-  for(const [x,y] of [[mid,Math.ceil(w.bottom)+3],[mid,Math.floor(w.top)-3],[Math.ceil(w.right)+3,(w.top+w.bottom)/2]]){
+    for(const [x,y] of [[mid,(w.top+w.bottom)/2],[mid,Math.ceil(w.bottom)+3],[mid,Math.floor(w.top)-3],[Math.ceil(w.right)+3,(w.top+w.bottom)/2]]){
    const hit=at(x,y);assert.ok(hit.length&&hit.every(r=>r.pass&&r.toGame),'painted, and the game\'s to press: '+[x,y]+' '+seen);}
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });

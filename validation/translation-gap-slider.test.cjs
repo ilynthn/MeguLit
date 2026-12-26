@@ -21,7 +21,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--ga
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
     await page.setContent(html); await page.addScriptTag({ content: code });
     const n = [...text].length;
-    await page.evaluate(() => { const b = window.__megulitChinese; b.galPreferences = () => ({ translationAutoShrink: false }); b.galLayoutInfo = () => ({ clientX: 220, clientY: 140, clientWidth: 1280, clientHeight: 720, workBottom: 1040 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
+    await page.evaluate(() => { const b = window.__megulitChinese; b.galPreferences = () => ({ translationAutoShrink: false,translationAutoPlace:true }); b.galLayoutInfo = () => ({ clientX: 220, clientY: 140, clientWidth: 1280, clientHeight: 720, workBottom: 1040 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
     const at = gap => page.evaluate(([n, gap]) => { document.documentElement.style.setProperty('--gap', gap + 'px');
       const rects = []; for (let i = 0; i < n; i++) { const r = i < 20 ? 0 : 1; rects.push([80 + (i - r * 20) * 32, 500 + r * 40, 32, 32]); }
       if (!window.__placed) { window.__placed = true; window.__megulitChinese.textPlace({ text: document.querySelector('.sentence-text').textContent, client: [1280, 720], rects }); } else dispatchEvent(new Event('resize')); /* a slider re-lays out the same line, it does not deliver it again */

@@ -49,6 +49,7 @@
     '-webkit-text-stroke-width:calc(var(--megulit-gal-cn-stroke,var(--megulit-cn-stroke,0px)) * var(--megulit-fit,1))!important;'+
     'letter-spacing:calc(var(--megulit-gal-cn-spacing,0px) * var(--megulit-fit,1))!important}'+
    'html body.megulit-gal-bound'+band+'{min-height:0!important;font-size:calc(var(--megulit-gal-cn-size,24px) * var(--megulit-fit,1))!important}'+
+   'html body.megulit-gal-bound .sentence-window .megulit-cn-output{cursor:default}'+ // a click on it is the game's (interaction.js)
    'html body.megulit-gal-bound.megulit-fit-room'+band+'{max-height:var(--megulit-fit-room)!important;overflow-y:auto!important}'+
    'html body.megulit-gal-bound .megulit-cn-row.megulit-fit-block .megulit-cn-output:not([hidden]){display:block!important}'+
    // A late glyph map can take over before check() resets the previous reader offset.
@@ -77,15 +78,18 @@
   // opaque even at the bottom edge of a one-line view.
   // Keep the body of the last line legible, even when only one line fits.
   // A tall scrolling surface should fade only the edge of its last line, too.
-  const fade='linear-gradient(to bottom,var(--megulit-fade-top,#000),#000 min(20%,.2lh),#000 max(80%,calc(100% - .2lh)),var(--megulit-fade-bottom,#000))';
+  /* 2026-12-27 (maintainer): the lower quarter of the last visible row darkens away like a vignette and breathes with the arrow. Eight steps
+     each way: the box is painted ten times a second at most, not at every frame */
+  const fade='linear-gradient(to bottom,var(--megulit-fade-top,#000),#000 min(20%,.2lh),#000 calc(100% - max(0px,(1lh - 1em)/2) - var(--megulit-fade-deep,.25em)),var(--megulit-fade-bottom,#000) calc(100% - max(0px,(1lh - 1em)/2)))';
   const scroller='html body.megulit-gal-bound :is(.megulit-art-cn,.megulit-cn-output,.megulit-cn-row,.sentence-window.megulit-ocr-notice)';
-  css.textContent+=scroller+'{scrollbar-width:none}'+scroller+'::-webkit-scrollbar{display:none}'+
+  css.textContent+='@property --megulit-fade-deep{syntax:"<length>";inherits:false;initial-value:0px}'+scroller+'{scrollbar-width:none}'+scroller+'::-webkit-scrollbar{display:none}'+
    scroller+'[data-scroll]{pointer-events:auto;box-sizing:border-box!important;overscroll-behavior:contain;'+
     'padding-right:1.1em!important;mask-image:'+fade+',linear-gradient(#000,#000);'+
     'mask-size:100% 100%,1.1em 100%;mask-position:0 0,100% 0;mask-repeat:no-repeat}'+
    scroller+'[data-fade-top]{--megulit-fade-top:transparent}'+
-   scroller+'[data-more]{--megulit-fade-bottom:transparent}'+
-   scroller+'[data-scroll][data-more]::after{content:"";display:block;position:sticky;bottom:.3em;width:.42em;height:.42em;flex:none;margin:-.78em -.78em .36em auto;box-sizing:border-box;'+
+   scroller+'[data-more]{--megulit-fade-bottom:transparent;--megulit-fade-deep:.25em}'+
+   scroller+'[data-scroll][data-more]{animation:megulit-more-fade 1.6s steps(8) infinite}'+
+   scroller+'[data-scroll][data-more]::after{content:"";display:block;position:sticky;bottom:.36em;width:.28em;height:.28em;flex:none;margin:-.64em -.68em .36em auto;box-sizing:border-box;'+
     'border:solid currentColor;border-width:0 .09em .09em 0;pointer-events:none;filter:drop-shadow(0 0 .06em rgba(0,0,0,.75));'+
     'transform:rotate(45deg);animation:megulit-more-hint 1.6s ease-in-out infinite}'+
    /* a translation set in columns (.megulit-vertical-row, island-page.js and text-place.js) goes on to the left: the same fade and hint, turned */
@@ -94,8 +98,9 @@
     'mask-size:100% 100%,100% 1.1em;mask-position:0 0,0 100%;mask-repeat:no-repeat}'+
    scroller+'[data-vscroll][data-more]::after{content:"";display:block;position:sticky;left:.3em;width:.42em;height:.42em;margin:auto -.78em -.78em .36em;box-sizing:border-box;'+
     'border:solid currentColor;border-width:0 0 .09em .09em;pointer-events:none;filter:drop-shadow(0 0 .06em rgba(0,0,0,.75));transform:rotate(45deg);opacity:.85}'+
+   '@keyframes megulit-more-fade{0%,100%{--megulit-fade-deep:.14em}50%{--megulit-fade-deep:.32em}}'+
    '@keyframes megulit-more-hint{0%,100%{transform:translateY(-.06em) rotate(45deg);opacity:.55}50%{transform:translateY(.12em) rotate(45deg);opacity:1}}'+
-   '@media (prefers-reduced-motion:reduce){'+scroller+'[data-scroll][data-more]::after{animation:none;opacity:.85}}';
+   '@media (prefers-reduced-motion:reduce){'+scroller+'[data-scroll][data-more]::after{animation:none;opacity:.85}'+scroller+'[data-scroll][data-more]{animation:none}}';
   (d.head||d.documentElement).append(css);
   const flag=(n,k,on)=>{if(on!==n.hasAttribute(k))n.toggleAttribute(k,on);};
   const more=n=>{if(!n?.matches?.('.megulit-art-cn,.megulit-cn-output,.megulit-cn-row,.sentence-window.megulit-ocr-notice'))return;const s=w.getComputedStyle(n),scroll=(s.overflowY==='auto'||s.overflowY==='scroll')&&n.scrollHeight>n.clientHeight+1;
@@ -167,7 +172,8 @@
   // Measure the actual output at its live width, with the Japanese already pinned in normal flow.
   /* one row of the translation at its present size, with its padding (b.translationRows gives it back as one row) */
   const oneRow=cn=>{const cs=w.getComputedStyle(cn);return (parseFloat(cs.lineHeight)||(parseFloat(cs.fontSize)||16)*1.4)+(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0)+.5;};
-  /* stay: the translation keeps its place under the line (cover mode in place, cover-frame.js): never moved above it */
+  /* stay: the translation keeps its place under the line (cover mode in place, cover-frame.js): never moved above it. The same for every
+     game unless 「译文放不下时自动挪开」 is on; one that does not fit then shows one row, the wheel brings the rest (2026-12-27, maintainer) */
   function fitTranslation(cn,limit,win,client,engineBox,stay=false,icons=null){
    let next=1,cap=0,offset=0;
    const cnRow=cn?.closest('.megulit-cn-row');
@@ -191,7 +197,7 @@
       return cn.getBoundingClientRect();
      };
      const prefs=b.galPreferences?.()||{};
-     const adaptive=prefs.translationAutoShrink!==false;
+     const adaptive=prefs.translationAutoShrink!==false,moves=prefs.translationAutoPlace===true;
      const jp=win.querySelector('.sentence-text');
      const compact=adaptive&&w.MeguLitProfile?.get?.('placement.translationAbove',true)===false;
      const jpSize=parseFloat(w.getComputedStyle(jp).fontSize)||base;
@@ -242,11 +248,22 @@
       next=min;
       const smallest=measureAt(min);
       cap=b.translationRows(cn,at-smallest.top);
+      if(!moves)cap=Math.min(cap,b.translationRows(cn,oneRow(cn)));
       /* 2026-12-18 live test (WHITE ALBUM2, cover mode in place, a line of three rows): with no room for a row under the line the
          translation went above it, onto the scene with nothing under it. In place it stays in the box under the line: a row of it at
          least, the rest scrolled with the wheel (the owner: 放不下就原位露一两行，下沿渐隐，可以滚轮看，不搬到上方，不挪到框外) */
       /* 2026-12-26 (WHITE ALBUM2 without text recognition, a line of three rows): that row ran out of the window, over its buttons */
-      if(!cap&&stay&&smallest.top-previous+offset+oneRow(cn)<=Math.min(client.bottom,w.innerHeight)+1){
+      /* what must lie inside the window is its characters: the blank over them may reach up to the Japanese, the blank under them past the edge */
+      let room=stay||!moves;
+      if(!cap&&room){
+       const row=oneRow(cn),lead=moves?0:Math.max(0,(row-base*min)/2),start=smallest.top-previous+offset,past=start+row-lead-Math.min(client.bottom,w.innerHeight);
+       const foot=Math.max(...[...jp.querySelectorAll('.char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.height).map(q=>(q.top+q.bottom+jpSize)/2));
+       room=past<=1||!moves&&past<=start+lead-foot-2;
+       /* and off the game's own buttons (told, or the strip kept for them), as far as the line leaves room */
+       const keys=moves?[]:(b.gameButtonBoxes?.()||[]).filter(k=>k[0]<smallest.right&&k[0]+k[2]>smallest.left&&k[1]>foot).map(k=>k[1]);
+       if(room)offset-=Math.max(0,past>1?past:0,Math.min(start+row-lead-Math.min(...keys,moves?Infinity:limit),start+lead-foot-2));
+      }
+      if(!cap&&room){
        cap=b.translationRows(cn,oneRow(cn));
        /* beside the game's own buttons, not over them */
        const buttons=b.textPlaceButtonArea?.({left:client.left,top:client.top,width:client.right-client.left,height:client.bottom-client.top}),start=smallest.left;

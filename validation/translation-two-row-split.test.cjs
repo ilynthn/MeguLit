@@ -27,7 +27,7 @@ async function open(browser){
   b.localTokenize=async t=>[...t].map(c=>({surface:c,reading:c,pos:'名詞',source:'SudachiDict Full'}));
   b.galLayout({clientX:0,clientY:0,clientWidth:client[0],clientHeight:client[1],readerX:64,readerY:520,readerWidth:1144,readerHeight:190});
   b.galStatus({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
-  b.applyGalPreferences({furigana:false,japaneseSize:28,translationSize:28,typewriter:false,translationAutoShrink:true},{persist:false});
+  b.applyGalPreferences({furigana:false,japaneseSize:28,translationSize:28,typewriter:false,translationAutoShrink:true,translationAutoPlace:true},{persist:false});
   b.textPlaceMode({on:true,game:'1'});b.textPlaceAnchor(false);
  },{profile:structuredClone(Profiles.profileFor({engine:'unity'})),client:[SW,SH]});
  return page;

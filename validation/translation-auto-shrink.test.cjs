@@ -41,7 +41,7 @@ test('a placed translation shrinks only when it does not fit, and Alt+T can turn
   await openAppPage(page, 'reader', 'https://reader.test/reader/index.html');
   const prefs = autoShrink => page.evaluate(autoShrink => window.__megulitChinese.applyGalPreferences({ japaneseSize: 40, translationSize: 24,
     sizeSource: 'user', autoScale: false, translationWidth: 100, chineseFont: 'notoSansSC', chineseSpacingPx: 0, display: 'bilingual',
-    paddingX: 0, paddingY: 0, typewriter: false, furigana: false, translationAutoShrink: autoShrink }, { persist: false }), autoShrink);
+    paddingX: 0, paddingY: 0, typewriter: false, furigana: false, translationAutoShrink: autoShrink,translationAutoPlace:true }, { persist: false }), autoShrink);
   await page.evaluate(() => {
     const b = window.__megulitChinese;
     window.__megulitMode.set('translation');

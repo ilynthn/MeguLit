@@ -21,6 +21,18 @@ test('a saved 阅读窗口 is taken out once: MeguLit draws in the game\'s place
   assert.equal(p.old.prefs.x,10);assert.ok(!('textRenderer' in p.old.prefs)&&!('textRenderer' in p.old.history[0].prefs));assert.equal(p.kept.prefs.textRenderer,'compositor');
  }finally{try{fs.rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:150});}catch{}}
 });
+test('自动缩小, saved by every form while it was the default, is taken out once; switched on later it stays',()=>{
+ const {openStore}=require('../services/store.cjs'),{clean}=require('../core/game-style.js');
+ const dir=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-translation-fit-')),cfg=path.join(dir,'data','config'),file=path.join(cfg,'gal-preferences.json');
+ try{
+  fs.mkdirSync(cfg,{recursive:true});
+  const write=value=>fs.writeFileSync(file,JSON.stringify(value)),read=()=>clean(JSON.parse(fs.readFileSync(file,'utf8')));
+  write({translationAutoShrink:true,translationSize:31});openStore(dir).close();
+  assert.deepEqual([read().translationAutoShrink,read().translationAutoPlace,read().translationSize],[false,false,31]);
+  write({translationAutoShrink:true});openStore(dir).close();
+  assert.equal(read().translationAutoShrink,true);
+ }finally{try{fs.rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:150});}catch{}}
+});
 test('the settings page has no such choice to go back to',()=>{
  assert.ok(!require('../services/settings-schema.cjs').fields.some(f=>f.key==='textRenderer'));
  assert.doesNotMatch(fs.readFileSync(path.join(__dirname,'..','web','settings-compact.js'),'utf8'),/textRenderer/);

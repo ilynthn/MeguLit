@@ -229,7 +229,7 @@ test('a word card above a line clears the painted furigana, including raised rea
 test('a larger gap cannot put the translation across the CLANNAD name plate',{skip:!findBrowser()},async t=>{
  const page=await reader(t);
  await show(page,first);
- await page.evaluate(()=>window.__megulitChinese.applyGalPreferences({lineHeight:.1,lineHeightMode:'offset',translationAutoShrink:false},{preview:true}));
+ await page.evaluate(()=>window.__megulitChinese.applyGalPreferences({lineHeight:.1,lineHeightMode:'offset',translationAutoShrink:false,translationAutoPlace:true},{preview:true}));
  const row=await measure(page);
  // The blue name plate is at y=680..737 at this client size.
  assert.ok(row.bottom<=680||row.cn>=737,JSON.stringify(row));

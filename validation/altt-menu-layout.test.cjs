@@ -13,7 +13,7 @@ const fields={
   'galChoiceFont galChoiceSelectedColor galChoiceUnselectedColor galDisplay galEnglishBold galEnglishEnabled galEnglishFont galEnglishOutline galEnglishOutlineColor galEnglishOutlineWidth galEnglishSize galEnglishSpacingPx '+
   'galFurigana galGap galJapaneseBold galJapaneseFont galJapaneseOneLine galJapaneseOutline galJapaneseOutlineColor galJapaneseOutlineWidth galJapaneseSize galJapaneseSpacingPx galLineHeight galPaddingX galPaddingY '+
   'galReadTextColor galReadTextGradient galReadTextGradientBottom galReadTextGradientStart galReadTextGradientTop galRubyFont galRubyOffsetX galRubyOffsetY galRubyOutline galRubyOutlineColor galRubyOutlineWidth galRubyRowOffsets galRubyRowOffsetsX galRubyScale '+
-  'galShadow galStyle galTextColor galTextGradient galTextGradientBottom galTextGradientStart galTextGradientTop galTranslationAutoShrink galTranslationBlur galTranslationInline galTranslationLineHeight galTranslationWidth galTypewriter galTypewriterSpeed',
+  'galShadow galStyle galTextColor galTextGradient galTextGradientBottom galTextGradientStart galTextGradientTop galTranslationAutoPlace galTranslationAutoShrink galTranslationBlur galTranslationInline galTranslationLineHeight galTranslationWidth galTypewriter galTypewriterSpeed',
  calibrate:'galAutoGameStyle galGame galHeight galPreset galWidth galX galY',
  mask:'galBlurRadius galFastMask galHideWaitMarker galHookThread galMaskMode galMaskPadding galMaskStyle galRelocateWaitMarker galScanAuto galScanHeight galScanWidth galScanX galScanY'
 };
@@ -27,7 +27,7 @@ test('Settings and every Alt+T host load one shared switch component',()=>{
  }
 });
 
-test('Alt+T uses the shared diamond switch and pairs its six text options until the panel narrows',options,async()=>{
+test('Alt+T uses the shared diamond switch and pairs its text options until the panel narrows',options,async()=>{
  await withReader(async(cdp,load)=>{
   await load();await openMenu(cdp,'text');
   const shared=await probe(cdp,d=>{
@@ -36,7 +36,7 @@ test('Alt+T uses the shared diamond switch and pairs its six text options until 
   });
   assert.ok(shared.total>=6);assert.deepEqual(shared.other,[],'every menu toggle uses the settings switch, including hidden pages');
   const rows=await probe(cdp,d=>{
-   const names=['galTranslationInline','galJapaneseOneLine','galAutoScale','galTranslationAutoShrink','galTypewriter','galTranslationBlur'];
+   const names=['galTranslationInline','galJapaneseOneLine','galTranslationAutoShrink','galTranslationAutoPlace','galAutoScale','galTypewriter'];
    return names.map(name=>{
     const i=d.querySelector('[name='+name+']'),r=i.getBoundingClientRect(),l=i.closest('label');
     return {x:r.left,y:r.top,note:l.querySelector('small')?.innerText,visible:i.checkVisibility()};
@@ -75,7 +75,7 @@ test('Alt+T uses the shared diamond switch and pairs its six text options until 
    const inputs=[...d.querySelectorAll('.megulit-ac-switches input[type=checkbox]')].filter(i=>i.checkVisibility());
    return inputs.map(i=>i.getBoundingClientRect().left);
   });
-  assert.equal(narrow.length,6);assert.equal(new Set(narrow).size,1);
+  assert.equal(narrow.length,7);assert.equal(new Set(narrow).size,1);
   await openMenu(cdp,'hotkeys');
   const clear=await probe(cdp,d=>[...d.querySelectorAll('.megu-hotkeys-row')].every(row=>{
    const desc=row.querySelector('.megu-hotkeys-name'),key=row.querySelector('.megu-hotkeys-key');
@@ -179,7 +179,7 @@ test('Text fits its switch names, tabs and default shortcuts in Chinese, Japanes
     d.style.removeProperty('width');
     return {counts:[switches.length,tabs.children.length,keys.querySelectorAll('kbd').length],bad};
    },lang);
-   assert.deepEqual(result.counts,[6,6,5],lang);
+   assert.deepEqual(result.counts,[7,6,5],lang);
    if(result.bad.length)problems.push([lang,...result.bad]);
   }
   assert.deepEqual(problems,[]);

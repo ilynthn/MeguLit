@@ -38,7 +38,7 @@ test('星空鉄道とシロの旅: a two-row translation under two Japanese rows
     b.galStatus({bound:true, hookActive:true, dialogVisible:true, interfaceMode:'translation'});
     b.applyGalPreferences({japaneseSize:34, translationSize:30, sizeSource:'user', autoScale:true, x:20, y:76, width:60, height:24,
       paddingX:20, paddingY:10, gap:-2, translationWidth:75, rubyScale:.55, rubyOffsetY:3, furigana:true, typewriter:false,
-      translationAutoShrink:true, chineseFont:'notoSansSC'}, {persist:false});
+      translationAutoShrink:true,translationAutoPlace:true, chineseFont:'notoSansSC'}, {persist:false});
   }, CLIENT);
   const firstGlyph = () => page.evaluate(async () => {
     await document.fonts.ready;
@@ -85,14 +85,14 @@ test('星空鉄道とシロの旅: a two-row translation under two Japanese rows
   await t.test('inline translation at the bottom keeps the first glyph and every translated row inside the client', async t => {
     t.after(() => page.evaluate(() => {
       const b=window.__megulitChinese;
-      b.applyGalPreferences({translationInline:false,translationAutoShrink:true}, {persist:false});
+      b.applyGalPreferences({translationInline:false,translationAutoShrink:true,translationAutoPlace:true}, {persist:false});
       b.galLayout({readerX:576,readerY:738,readerWidth:768,readerHeight:173,clientX:320,clientY:191,clientWidth:1280,clientHeight:720,workBottom:1032});
     }));
     const source = '次の駅で降りる。';
     const translation = '列车到了下一站以后就下车，一起去看清晨的海。'.repeat(4);
     await page.evaluate(source => {
       const b = window.__megulitChinese;
-      b.applyGalPreferences({translationInline:true, translationAutoShrink:false}, {persist:false});
+      b.applyGalPreferences({translationInline:true, translationAutoShrink:false,translationAutoPlace:true}, {persist:false});
       b.galLayout({readerX:576, readerY:850, readerWidth:460, readerHeight:60, clientX:320, clientY:191, clientWidth:1280, clientHeight:720, workBottom:1032});
       b.galStatus({hookActive:true, hookSequence:21, hookSource:source, hookSourceOrigin:'live'});
     }, source);

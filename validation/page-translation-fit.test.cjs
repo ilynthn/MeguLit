@@ -53,7 +53,7 @@ async function reader(){
 const settled=page=>page.waitForFunction(()=>!document.getAnimations().some(a=>a.animationName==='megulit-box-in'),null,{timeout:8000});
 const frames=page=>page.evaluate(()=>new Promise(r=>setTimeout(()=>requestAnimationFrame(()=>requestAnimationFrame(r)),80)));
 async function show(page,lines,{shrink=true,engine='nitroplus',from=0,...more}={}){
- await page.evaluate(([shrink,more])=>window.__megulitChinese.applyGalPreferences({translationSize:24,autoScale:false,typewriter:false,display:'bilingual',furigana:true,translationAutoShrink:shrink,...more},{persist:false}),[shrink,more]);
+ await page.evaluate(([shrink,more])=>window.__megulitChinese.applyGalPreferences({translationSize:24,autoScale:false,typewriter:false,display:'bilingual',furigana:true,translationAutoShrink:shrink,translationAutoPlace:true,...more},{persist:false}),[shrink,more]);
  for(const [i,l] of lines.entries()){
   await page.evaluate(([l,i,engine,from])=>{const b=window.__megulitChinese,line=(from+i+1)*2;
    const token=new window.MeguLitIslandPage.Page().source(l.text,1,0).token;
@@ -178,7 +178,7 @@ test('a translation is measured once its font is there, and again when more of t
 /* 魔法使いの夜 (魔法使之夜) writes on a fixed grid of 11 rows; the game picture is 1280 x 720 in the middle of the window */
 for(const shrink of [true,false])test('a page on a fixed grid: the translation of a sentence on its last rows stays in the game, 译文自动缩小 '+(shrink?'on':'off'),options,async t=>{
  const page=await reader(),foot=(VIEW.height+720)/2,kana=n=>paragraph(0,n,'').text;
- await page.evaluate(shrink=>window.__megulitChinese.applyGalPreferences({translationSize:24,autoScale:false,typewriter:false,display:'bilingual',furigana:true,translationAutoShrink:shrink},{persist:false}),shrink);
+ await page.evaluate(shrink=>window.__megulitChinese.applyGalPreferences({translationSize:24,autoScale:false,typewriter:false,display:'bilingual',furigana:true,translationAutoShrink:shrink,translationAutoPlace:true},{persist:false}),shrink);
  let seq=0;const say=async(text,translation,start)=>{seq++;
   await page.evaluate(([text,seq,start])=>window.__megulitChinese.galStatus({hookActive:true,dialogVisible:true,hookSequence:20+seq,hookSourceOrigin:'live',hookSourceEngine:'nvl',hookFlowGrid:'woh',hookSourceIndex:seq,hookFlowPageStart:start,hookFlowRow:'new',hookSource:text}),[text,seq,start]);
   await page.waitForFunction(text=>window.__asked.some(m=>m.text===text&&m.id),text,{timeout:8000});

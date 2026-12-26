@@ -45,7 +45,7 @@ for (const autoShrink of [true, false]) test('a three-row line uses the space ab
     b.galLayout({readerX: 277, readerY: 459, readerWidth: 665, readerHeight: 114, clientX: 112, clientY: 93, clientWidth: 853, clientHeight: 480, workBottom: 720});
     b.galStatus({bound: true, hookActive: true, dialogVisible: true, interfaceMode: 'translation'});
     b.applyGalPreferences({japaneseSize: 27.461, translationSize: 23.316, sizeSource: 'user', lineHeight: -1.243, autoScale: true, x: 20, y: 76, width: 60,
-      typewriter: false, furigana: true, translationBlur: false, translationAutoShrink: autoShrink}, {persist: false});
+      typewriter: false, furigana: true, translationBlur: false, translationAutoShrink: autoShrink,translationAutoPlace:true}, {persist: false});
   }, [JSON.stringify(profile), autoShrink]);
   for (const [i, [jp, zh]] of lines.entries()) {
     await page.evaluate(([s, i]) => window.__megulitChinese.galStatus({hookActive: true, dialogVisible: true, hookSequence: 10 + i, hookSourceOrigin: 'live', hookSource: s}), [jp, i]);

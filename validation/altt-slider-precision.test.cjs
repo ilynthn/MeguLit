@@ -128,7 +128,7 @@ test('Alt+T pages share one row grid and the header keeps its parts apart',{skip
   await openMenu(cdp,'text');
   const text=await cdp.evaluate(`(()=>{
    const d=document.querySelector('${menu}'),rect=n=>n.getBoundingClientRect();
-   const rows=['galTranslationInline','galJapaneseOneLine','galAutoScale','galTranslationAutoShrink'].map(name=>{
+   const rows=['galTranslationInline','galJapaneseOneLine','galTranslationAutoShrink','galTranslationAutoPlace'].map(name=>{
     const i=d.querySelector('[name='+name+']'),l=i.closest('label'),r=rect(l),g=rect(l.parentElement);
     return {x:r.left-g.left,y:r.top,w:r.width,h:r.height,area:g.width,switchX:rect(i).left-r.left};
    });

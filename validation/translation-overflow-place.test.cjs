@@ -107,10 +107,11 @@ function hint(m, visible) {
   assert.equal(m.more, visible, at);
   assert.equal(m.arrow, visible, at);
   // A top fade at the end must not count as a bottom fade.
-  assert.equal(/rgba\(0, 0, 0, 0\)\), linear-gradient/.test(m.mask), visible, at);
+  assert.equal(/rgba\(0, 0, 0, 0\) calc\(100% - [\d.]+px\)\), linear-gradient/.test(m.mask), visible, at);
   if (visible) {
-    // Even a single visible row must keep its first 80% fully opaque.
-    assert.match(m.mask, /max\(80%, (?:calc\()?100% - [\d.]+px\)/, at);
+    // The fade is a narrow band at the foot of the last visible row.
+    const [deep, blank] = [...m.mask.matchAll(/calc\(100% - ([\d.]+)px\)/g)].map(x => Number(x[1])).sort((a, b) => b - a);
+    assert.ok(deep - blank > 0 && deep - blank <= m.size * .35, 'about a quarter of the characters ' + at);
     assert.equal(m.events, 'none', at);
     assert.ok(m.width > 0 && m.gutter > m.width, at);
     assert.equal(m.scrollbar, 'none', at);
@@ -163,7 +164,7 @@ async function scrollBothWays(page, selector, first, openLog = false) {
 const four = ['春が来た。\n花が咲いた。\n空が晴れた。\n風が吹いた。', '春天来了。花开了。天晴了。风吹过。'];
 for (const autoShrink of [true, false]) test('whole rows below, four Japanese rows above, real wheel both ways, 自适应 ' + autoShrink,
   {skip: !findBrowser()}, async t => {
-    const {page, show} = await reader(t, kernel, anyLayout, {...defaults, translationAutoShrink: autoShrink});
+    const {page, show} = await reader(t, kernel, anyLayout, {...defaults, translationAutoShrink: autoShrink,translationAutoPlace:true});
     await show(generic[0]);
     const fit = await view(page);
     hint(fit, false);
@@ -185,7 +186,7 @@ for (const autoShrink of [true, false]) test('whole rows below, four Japanese ro
 
 for (const [style, autoShrink] of [[defaults, true], [defaults, false], [owner, true]]) {
   test('WHITE ALBUM2 ' + (style === defaults ? 'default' : 'custom') + ' size, 自适应 ' + autoShrink, {skip: !findBrowser()}, async t => {
-    const {page, show} = await reader(t, Profiles.profileFor(game), wa2Layout, {...style, translationAutoShrink: autoShrink});
+    const {page, show} = await reader(t, Profiles.profileFor(game), wa2Layout, {...style, translationAutoShrink: autoShrink,translationAutoPlace:true});
     for (const sample of [short, long]) {
       await show(sample);
       const m = await view(page), at = JSON.stringify(m);
@@ -204,7 +205,7 @@ for (const [style, autoShrink] of [[defaults, true], [defaults, false], [owner, 
    game's own text sits. On its 1280×720 client the name is at y 506–544, the small buttons begin at y 683. */
 for (const [speaker, translationAutoShrink] of [['', false], ['冬馬かずさ', false], ['冬馬かずさ', true]]) test('WHITE ALBUM2（白色相簿2）没有文字识别时，三行日文在游戏自己的行上，译文不压名字和按钮' + (speaker ? '，有名字' : '') + (translationAutoShrink ? '，自适应' : ''),
   {skip: !findBrowser()}, async t => {
-    const {page, show} = await reader(t, Profiles.profileFor(game), wa2Layout, {...defaults, sizeSource: '', translationAutoShrink});
+    const {page, show} = await reader(t, Profiles.profileFor(game), wa2Layout, {...defaults, sizeSource: '', translationAutoShrink, translationAutoPlace: true});
     await page.evaluate(hookSpeaker => {
       window.__megulitChinese.galStatus({hookSpeaker});
       window.__megulitChinese.textPlaceMode({on: true});
@@ -235,7 +236,7 @@ test('CLANNAD（克兰娜德）旧行距下方剩 31.875 px 时仍能放一行�
   const profile = Profiles.profileFor({engine: 'siglus', official: {placement: {translationButtonRows: 0}}});
   const {page, show} = await reader(t, profile, layout, {...defaults, x: 20.9, y: 78.8, height: 22, japaneseSize: 35,
     lineHeight: -.45, lineHeightMode: 'offset', japaneseSpacingPx: 0, paddingX: 0, paddingY: 0, translationWidth: 75,
-    japaneseFont: 'originalGothic', chineseFont: 'yahei', translationAutoShrink: true});
+    japaneseFont: 'originalGothic', chineseFont: 'yahei', translationAutoShrink: true,translationAutoPlace:true});
   await page.evaluate(() => {
     window.__megulitChinese.localTokenize = async text => Object.entries({'時':'トキ', '岡崎':'オカザキ', '僕':'ボク', '背中':'セナカ', '任':'マカ'})
       .map(([surface, reading]) => ({surface, reading, start: text.indexOf(surface), end: text.indexOf(surface) + surface.length, source: 'SudachiDict Full'}));
@@ -267,7 +268,7 @@ test('CLANNAD（克兰娜德）旧行距下方剩 31.875 px 时仍能放一行�
   assert.ok(Math.abs(returned.jpTop - below.jpTop) < .1, 'the Japanese anchor must stay put');
   assert.ok(Math.abs(returned.top - below.top) < .1 && returned.bottom <= bottom);
   const autoShrink = value => page.evaluate(value =>
-    window.__megulitChinese.applyGalPreferences({translationAutoShrink: value}, {persist: false}), value);
+    window.__megulitChinese.applyGalPreferences({translationAutoShrink: value,translationAutoPlace:true}, {persist: false}), value);
   await autoShrink(false);
   const fixed = await view(page);
   assert.ok(fixed.size === 30 && fixed.bottom <= fixed.jpTop, 'the full-sized row does not fit below');
@@ -285,7 +286,7 @@ test('ファタモルガーナの館（海市蜃楼之馆）第 40 句的译文�
   const prefs = require('./fixtures/games/fata-morgana/owner-20261121/data/config/game-style-profiles.json').entries[exeSha256].prefs;
   const layout = {clientX: 462, clientY: 264, clientWidth: 804, clientHeight: 604, readerX: 535, readerY: 782,
     readerWidth: 731, readerHeight: 163, workBottom: 1040, surfaceWidth: 1920, surfaceHeight: 1079};
-  const {page, show} = await reader(t, profile, layout, {...prefs, typewriter: false});
+  const {page, show} = await reader(t, profile, layout, {...prefs, translationAutoShrink: true, translationAutoPlace: true, typewriter: false});
   await page.evaluate(() => {
     const b = window.__megulitChinese;
     b.localTokenize = async () => [];
@@ -302,7 +303,7 @@ test('ファタモルガーナの館（海市蜃楼之馆）第 40 句的译文�
   assert.equal(m.lines, 2);
   assert.ok(m.top >= m.jpBottom && m.inkTop >= m.jpBottom, 'the complete Japanese line must stay above its translation');
   assert.ok(m.height >= m.pitch - .1 && m.max <= 1 && m.bottom <= bottom && m.inkBottom <= bottom);
-  await page.evaluate(() => window.__megulitChinese.applyGalPreferences({translationAutoShrink: false}, {persist: false}));
+  await page.evaluate(() => window.__megulitChinese.applyGalPreferences({translationAutoShrink: false,translationAutoPlace:true}, {persist: false}));
   const fixed = await view(page);
   assert.ok(Math.abs(fixed.jpBottom - m.jpBottom) < .1, 'translation changes must not move the Japanese');
   assert.ok(fixed.size > m.size && fixed.top >= fixed.jpBottom && fixed.bottom <= bottom);
@@ -311,7 +312,7 @@ test('ファタモルガーナの館（海市蜃楼之馆）第 40 句的译文�
 });
 
 test('a multi-paragraph OCR notice scrolls as one surface, with the same fade and wheel ownership', {skip: !findBrowser()}, async t => {
-  const {page, show} = await reader(t, kernel, {...anyLayout, clientHeight: 320, readerY: 180}, {...defaults, translationAutoShrink: false});
+  const {page, show} = await reader(t, kernel, {...anyLayout, clientHeight: 320, readerY: 180}, {...defaults, translationAutoShrink: false,translationAutoPlace:true});
   const selector = '.megulit-hook-reader.megulit-ocr-notice';
   await show([Array.from({length: 12}, (_, i) => '画面の第' + (i + 1) + '行を読みます。').join('\n'), '请阅读画面上的文字。'], 'ocr');
   const m = await view(page, selector);
@@ -325,7 +326,7 @@ test('a multi-paragraph OCR notice scrolls as one surface, with the same fade an
 
 test('non-hook output and translated text wider than the available client stay readable', {skip: !findBrowser()}, async t => {
   const layout = {...anyLayout, clientX: 200, clientY: 100, readerX: 1050, readerY: 600};
-  const {page, show} = await reader(t, kernel, layout, {...defaults, translationAutoShrink: false});
+  const {page, show} = await reader(t, kernel, layout, {...defaults, translationAutoShrink: false,translationAutoPlace:true});
   await show(generic[1]);
   const check = m => {
     const at = JSON.stringify(m);
@@ -356,7 +357,7 @@ test('non-hook output and translated text wider than the available client stay r
 // previous cap and translation offset, including when only the game geometry moves.
 test('a late glyph placement ignores the previous above-line offset at 200% DPI', {skip: !findBrowser()}, async t => {
   const layout = {...anyLayout, clientX: 110, clientY: 80, readerX: 276, workBottom: 1040};
-  const prefs = {...defaults, translationSize: 24, japaneseSize: 32, autoScale: false, translationAutoShrink: false, gap: 0};
+  const prefs = {...defaults, translationSize: 24, japaneseSize: 32, autoScale: false, translationAutoShrink: false,translationAutoPlace:true, gap: 0};
   const dpr = 2;
   const {page, show} = await reader(t, kernel, layout, prefs, dpr);
   const jp = '今日は晴れました。', y = 390;
@@ -380,7 +381,7 @@ test('a late glyph placement ignores the previous above-line offset at 200% DPI'
 
 test('client placement across pinned, GPU, page and individual glyph paths', {skip: !findBrowser()}, async t => {
   const layout = {...anyLayout, clientX: 110, clientY: 80, readerX: 276, workBottom: 1040};
-  const prefs = {...defaults, translationSize: 24, japaneseSize: 32, autoScale: false, translationAutoShrink: false, gap: 0};
+  const prefs = {...defaults, translationSize: 24, japaneseSize: 32, autoScale: false, translationAutoShrink: false,translationAutoPlace:true, gap: 0};
   const {page, show} = await reader(t, kernel, layout, prefs);
   const bottom = layout.clientY + layout.clientHeight - 1.5 * 32;
   const zh = Array.from({length: 28}, (_, n) => '这是第' + (n + 1) + '行译文').join('\n');
@@ -434,4 +435,23 @@ test('client placement across pinned, GPU, page and individual glyph paths', {sk
       hint(restored, true);
     });
   }
+});
+
+/* 2026-12-27 (maintainer): with neither 自动缩小 nor 自动挪开 switched on, which is how MeguLit comes, the translation stands under the
+   Japanese at the user's size; one that does not fit shows a single row with the arrow, and the wheel brings the rest. */
+test('as it comes: under the Japanese, the user\'s size, one row of a translation that does not fit', {skip: !findBrowser()}, async t => {
+  const {page, show} = await reader(t, kernel, anyLayout, {...defaults});
+  for (const line of [generic[1], [long[0], generic[1][1]]]) {
+    await show(line);
+    const m = await view(page), at = JSON.stringify(m);
+    assert.deepEqual(m.errors, []);
+    assert.equal(m.size, 30, at);
+    assert.ok(m.top + (m.pitch - m.size) / 2 >= m.jpBottom - (m.jpPitch - m.inkSize) / 2 /* characters under characters */, 'under the Japanese ' + at);
+    assert.ok(m.height < m.pitch * 1.9, 'one row ' + at);
+    hint(m, true);
+  }
+  await show(short);
+  const m = await view(page), at = JSON.stringify(m);
+  assert.ok(m.top + (m.pitch - m.size) / 2 >= m.jpBottom - (m.jpPitch - m.inkSize) / 2 /* characters under characters */ && m.size === 30, at);
+  hint(m, false);
 });

@@ -42,6 +42,19 @@ test('a backlog entry read just before the page gives way to the line the backlo
  f.tick(1600);assert.deepEqual(f.log(),[true,false]);assert.equal(f.read().at(-1),BACKLOG.at(-1),'back to the line that stands in the box');
  f.line('新しい台詞がここから続く。');assert.equal(f.read().at(-1),'新しい台詞がここから続く。');
 });
+/* 1.4.48 on a slow computer (千恋＊万花（千恋万花）, a virtual machine): the page came 2.7 s after that entry, which then stood over the line in the box.
+   The engine says which line it drew itself (KiriKiri ToMe_CHARS); that entry is not one of them, however late the page is */
+const drawn=(f,n,text)=>f.hook.charRects('ToMe_CHARS engine=krkr line='+n+' hidden=1 sw=1920 sh=1080 vx=0 vy=0 vw=0 vh=0 n='+text.length+' rects='+[...text].map((_,i)=>(468+i*39)+',885,39,39').join(';')+' text='+text);
+test('a slow computer: the backlog entry gives way to the line the engine drew, seconds later too',t=>{
+ const f=fixture(t);BACKLOG.forEach((s,i)=>{f.line(s);drawn(f,i+1,s);f.tick(2500);});
+ f.line('「では二年縛りで。更新月以外には解約できない仕様で如何でしょう？」');f.tick(2700);
+ f.line(BACKLOG.slice(1).reverse().join('').repeat(4));f.tick(1600);assert.deepEqual(f.log(),[true,false]);
+ assert.equal(f.read().at(-1),BACKLOG.at(-1),'the line that stands in the box');
+});
+test('a backlog that leaves out the line in the box does not take that line away',t=>{
+ for(const engine of [true,false]){const f=fixture(t);BACKLOG.forEach((s,i)=>{f.line(s);if(engine)drawn(f,i+1,s);f.tick(2500);});
+  f.line(BACKLOG.slice(1,-1).reverse().join('').repeat(4));f.tick(1600);assert.equal(f.read().at(-1),BACKLOG.at(-1),'engine record: '+engine);t.mock.timers.reset();}
+});
 test('a new line built of earlier short lines is read as usual; lines read long ago do not count',t=>{
  const f=fixture(t);for(const s of ['「うん」','「はい」','「お客さんってば」']){f.line(s);f.tick(2500);}
  /* two interjections said again in one line (not in the order of a page drawn again): a sentence of the story, however short its parts */
