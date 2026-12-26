@@ -124,11 +124,11 @@ test('没人报字体，但画面上量出来是明朝体：用明朝体；黑�
  assert.equal(await at(.075,{japaneseFont:'user:x',japaneseFontSource:'user'}),'user:x');
  const named=await play(t,root,GOTHIC),h=named.reader.gal.hooks;h.profile=measured(h.profile);named.reader.engineFont(PROBE);h.glyphLook={run:h.identity,looks:look(.075),stored:true,queue:[]};named.reader.fontGiven();assert.equal(named.font()[0],'engine:ＭＳ ゴシック','a font that was named and is on this PC stays');
 });
-test('自己挑的字体不动；有种子、没归到这一层的游戏不存也不带',async t=>{
+test('自己挑的字体不动；有种子的游戏也记得住，下次第一句就是它（智代アフター（智代后日谈））',async t=>{
  const root=folder(t);(await play(t,root)).reader.engineFont(PROBE);
  assert.equal((await play(t,root,{japaneseFont:'user:x',japaneseFontSource:'user'})).font()[0],'user:x');
  const Learned=require('../core/engine-learned.cjs'),{h}=await start(t,root,{input:{officialGame:{source:{scriptReading:true}}}});
- assert.equal(Learned.keepFont(h,PROBE),false);auto.learnedStore(root,KEY,'font','v=1 src=gdi size=20 weight=400 face=6162');assert.equal(Learned.font(h),null);
+ assert.equal(Learned.keepFont(h,PROBE),true);const again=await start(t,root,{input:{officialGame:{source:{scriptReading:true}}}});assert.equal(Learned.font(again.h)?.face,PROBE.face);
 });
 /* Light.vn：正文是哪个文字框要看它逐字打字才知道，第一句一次整句画出来时认不出。上次记住正文从哪里开始，这次第一句的第一个字就认得 */
 test('Light.vn 学到的正文位置存下来，下次启动写进控制文件；有差分的作品不存',async t=>{

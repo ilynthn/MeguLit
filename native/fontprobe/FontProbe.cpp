@@ -367,15 +367,16 @@ DWORD DotGlyph(UINT format, const GLYPHMETRICS &gm, void *buffer, DWORD size, DW
 // Text metrics of the font selected in dc (cell height and ascent for the dot report).
 bool Cell(HDC dc, TEXTMETRICW &tm) { return dc && GetTextMetricsW(dc, &tm); }
 
-// The leader is reported once it has drawn 30 characters and whenever another font overtakes it by a third.
+// The leader is reported once it has drawn 12 characters and whenever another font overtakes it by a third. 2026-12-26: it was 30, one or two
+// sentences, and those stood in another face than the rest (智代アフター（智代后日谈）). The glyph hide still waits for 30.
 void Report() {
  std::string line; GlyphHide::Key lead; EnterCriticalSection(&Gate);
  const Score *best = NULL; for (auto &s : Scores) if (!best || s.chars > best->chars) best = &s;
- if (best && best->chars >= 30) {
+ if (best && best->chars >= 12) {
   line = "ToMe_FONT src=" + best->src + " size=" + std::to_string(best->face.size) + " weight=" + std::to_string(best->face.weight) + " chars=" + std::to_string(best->chars) + " face=" + Utf8(best->face.name) + (best->drawn.empty() ? "" : "\tdrawn=" + Utf8(best->drawn));
   std::string key = best->src + "|" + Utf8(best->face.name) + "|" + std::to_string(best->face.size) + "|" + std::to_string(best->face.weight) + "|" + Utf8(best->drawn);
   if (key == Reported) line.clear(); else Reported = key;
-  lead = KeyOf(best->face);
+  if (best->chars >= 30) lead = KeyOf(best->face);
  }
  LeaveCriticalSection(&Gate); if (!line.empty()) Send(line);
  if (!lead.Empty()) { AcquireSRWLockExclusive(&HideLock); Hide.Leader(lead); ReleaseSRWLockExclusive(&HideLock); }

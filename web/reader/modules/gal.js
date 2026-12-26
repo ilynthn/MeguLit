@@ -5,6 +5,17 @@
   if (!bridge || bridge.galInstalled) return;
   bridge.galInstalled = true;
   const appearance = window.MeguLitGameStyle;
+  /* the CSS families of the face a game names. The browser looks a name up as a family alone; one that says a weight in the middle
+     (Arphic PRoman-Mincho Ultra JIS) is a family to Windows and none to the browser, and the line stood in the thin MS Mincho behind it
+     (2026-12-26, 智代アフター（智代后日谈）). local() finds it by its full name */
+  const engineFaces = new Map();
+  const engineFace = name => {
+    if (!engineFaces.has(name)) {
+      const alias = 'megulit-engine-face-' + engineFaces.size; engineFaces.set(name, '"' + name + '","' + alias + '"');
+      try { const face = new FontFace(alias, 'local("' + name.replace(/[\\"]/g, '') + '")'); document.fonts.add(face); face.load().catch(() => document.fonts.delete(face)); } catch {}
+    }
+    return engineFaces.get(name);
+  };
   const defaults = appearance.defaults;
   let preferences = { ...defaults }, dialogFields, commitSynchronizedStyle=null, refreshTimer, renderSerial = 0, lastText = '', bound = false;
   bridge.isGalBound = () => bound;
@@ -919,7 +930,7 @@
     root.setProperty('--megulit-gal-gradient',unreadPaint.gradient);root.setProperty('--megulit-gal-fill',unreadPaint.fill);
     root.setProperty('--megulit-gal-read-gradient',readPaint.gradient);root.setProperty('--megulit-gal-read-fill',readPaint.fill);
     root.setProperty('--megulit-gal-shadow', appearance.shadowFor(preferences.textColor, preferences.shadow));
-    root.setProperty('--megulit-gal-jp-font',appearance.japaneseFonts[preferences.japaneseFont]||(/^engine:/.test(preferences.japaneseFont||'')?(/ゴシック|gothic|sans|meiryo|メイリオ/i.test(preferences.japaneseFont)?'"'+preferences.japaneseFont.slice(7)+'","MS Gothic","ＭＳ ゴシック",sans-serif':'"'+preferences.japaneseFont.slice(7)+'","MS Mincho","ＭＳ 明朝",serif'):appearance.japaneseFonts[appearance.defaults.japaneseFont]));
+    root.setProperty('--megulit-gal-jp-font',appearance.japaneseFonts[preferences.japaneseFont]||(/^engine:/.test(preferences.japaneseFont||'')?(/ゴシック|gothic|sans|meiryo|メイリオ/i.test(preferences.japaneseFont)?engineFace(preferences.japaneseFont.slice(7))+',"MS Gothic","ＭＳ ゴシック",sans-serif':engineFace(preferences.japaneseFont.slice(7))+',"MS Mincho","ＭＳ 明朝",serif'):appearance.japaneseFonts[appearance.defaults.japaneseFont]));
     /* 2026-12-24 MS Gothic and MS Mincho carry a hand-made bitmap for every size up to 22 px, one pixel wide; the browser takes it, the games
        draw the outlines. A skew of a thousandth (half a pixel over a whole screen) is enough for the browser to draw the outlines too;
        from 23 px on it changes nothing */

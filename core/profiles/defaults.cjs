@@ -652,9 +652,10 @@ module.exports={
      file, and asked for only once the exe hash step is done (core/hook-native.cjs engineDrawProfile). false = not one hook */
   glyphWatch:false,
   /* 2026-12-25 (after a restart the first three sentences stood in the face another game had left in the settings: the font probe names a face
-     only once 30 characters were drawn with it): the probed face is kept for this exe on this PC (core/engine-learned.cjs) and the next
-     start of the game has it from its first sentence. false = the kernel */
-  fontRemember:false,
+     only once some characters were drawn with it): the probed face is kept for this exe on this PC (core/engine-learned.cjs) and the next
+     start of the game has it from its first sentence; and a face this PC does not have gives way to the one Windows draws the game in.
+     2026-12-26: so in every game, calibrated or not (智代アフター（智代后日谈） has a seed, and its first sentences were in another face too) */
+  fontRemember:true,
   /* 2026-12-26 (white letters on cream paper: the reading and the translation could hardly be read, their outline a thin grey): what the outline of a
      sentence looks like when nothing said how the game draws it (no draw call, no look of the page, no measured picture): a solid one, near
      black round light letters and white round dark ones, .05 em wide for the Japanese, the readings and the translation alike. An outline or a

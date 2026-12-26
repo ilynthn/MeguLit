@@ -36,7 +36,7 @@ test('设置：读取与显示里，三语、全局、默认开，说明、搜�
  assert.deepEqual(f.label,{zh:'点选项的字，直接选它',en:'Clicking a choice’s text picks it',ja:'選択肢の文字を押したら、それを選ぶ'});
  assert.match(read('web/settings-compact.js'),/\['choiceTextToGame'\]/);
  const help=read('web/settings-help.js'),i=help.indexOf('"embedding|choiceTextToGame"');assert.ok(i>0);
- assert.equal((help.slice(i,help.indexOf('"embedding|hookFast"',i)).match(/"[^"]{20,}"/g)||[]).filter(x=>!x.includes('embedding')).length,3,'zh, en, ja');
+ assert.equal((help.slice(i,help.indexOf('"embedding|hookHideNames"',i)).match(/"[^"]{20,}"/g)||[]).filter(x=>!x.includes('embedding')).length,3,'zh, en, ja');
  const {matchesSetting}=await import('data:text/javascript;base64,'+Buffer.from(read('web/settings-search.js')).toString('base64'));
  for(const q of ['选项','xuanxiang','choice'])assert.ok(matchesSetting(f,q),q);
  for(const file of ['../core/game-style.js','../web/reader/modules/game-style.js']){const {clean,defaults}=require(file);
