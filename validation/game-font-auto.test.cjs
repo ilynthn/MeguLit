@@ -55,14 +55,14 @@ test('KiriKiri: fonts inside the xp3 are read; a pre-rendered dialogue face is r
  for(const d of [dir,cache])fs.rmSync(d,{recursive:true,force:true});
 });
 test('a font the game registered in memory is imported and labelled as memory; sources are noted without resending font data',{skip:!JA&&'no Japanese font on this PC'},async()=>{
- const dir=tmp(),cfg=tmp(),cache=tmp();fs.writeFileSync(path.join(dir,'game.exe'),'MZ');let light=null;
- const fonts=new gf.GameFonts({config:cfg,cache},(_,l)=>{light=l;},async()=>path.join(dir,'game.exe'));await fonts.detect(1);
+ const dir=tmp(),cfg=tmp(),cache=tmp();fs.writeFileSync(path.join(dir,'game.exe'),'MZ');let told=0;
+ const fonts=new gf.GameFonts({config:cfg,cache},()=>{told++;},async()=>path.join(dir,'game.exe'));await fonts.detect(1);
  assert.equal(fonts.current.fonts.length,0);assert.deepEqual(fonts.current.sources.folder,{found:0});
  const mem=path.join(cache,'mem-0badf00d.ttf');fs.writeFileSync(mem,jaFace());
  const added=fonts.addFile(mem,'mem');assert.equal(added.length,1);assert.equal(added[0].lang,'ja');assert.match(added[0].source,/^内存 /);
  assert.equal(fonts.addFile(path.join(cache,'missing.ttf'),'archive','data.xp3 › font/x.ttf'),null,'a missing file adds nothing');
- const payload=fonts.payload(false);assert.equal(payload.fonts[0].loaded,'mem');assert.equal(payload.fonts[0].data,'');
- fonts.note('engine',{face:'ＭＳ ゴシック'});assert.equal(fonts.current.sources.engine.face,'ＭＳ ゴシック');assert.equal(light,true,'a note is a light update');
+ const payload=fonts.payload();assert.equal(payload.fonts[0].loaded,'mem');assert.equal(payload.fonts[0].data,undefined);
+ fonts.note('engine',{face:'ＭＳ ゴシック'});assert.equal(fonts.current.sources.engine.face,'ＭＳ ゴシック');assert.equal(told,3,'the game, its font and the note are each told');
  for(const d of [dir,cfg,cache])fs.rmSync(d,{recursive:true,force:true});
 });
 test('only a face name: the reader uses the installed font of that name; a game font of the same family wins',()=>{

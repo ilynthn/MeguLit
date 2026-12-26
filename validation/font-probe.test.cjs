@@ -48,7 +48,7 @@ test('GameFonts.addFile imports a font the game loaded itself (memory dump or pr
  const gf=new GameFonts({config:dir,cache:dir},c=>changes.push(c),async()=>'');gf.current={status:'ready',root:'E:/Games/X',fonts:[]};
  const added=gf.addFile(src,'mem');assert.ok(added.length>=1);assert.equal(added[0].lang,'ja');assert.ok(added[0].names.length>=1);assert.match(added[0].source,/^内存 /);
  assert.equal(changes.length,1);assert.equal(gf.addFile(src,'mem').length,0,'same faces are not added twice');
- assert.ok(gf.payload(false).fonts[0].names.length>=1);
+ assert.ok(gf.payload().fonts[0].names.length>=1);
 });
 
 test('font probe DLL: hooks, pipe protocol, injection allow-list, bridge parsing and release packaging',()=>{

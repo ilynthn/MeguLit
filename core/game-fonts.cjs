@@ -143,11 +143,14 @@ class GameFonts{
   if(added.length){if(this.manifest[key]){this.manifest[key].fonts=c.fonts;this.save();}this.onChange(this.current);}return added;}
  /* 2026-11-19 (user: "扫描游戏字体现在基本上无法使用"): what each source gave for this game, so the font panel can say what was
     tried instead of only "nothing found". kind: folder | archive | registered | engine | probe */
- note(kind,value){if(this.running){this.notes.push([kind,value]);return;}/* its game is still being read */const c=this.current;if(!c||c.status!=='ready')return;c.sources={...(c.sources||{}),[kind]:value};this.onChange(c,true);}/* light: no font data again */
+ note(kind,value){if(this.running){this.notes.push([kind,value]);return;}/* its game is still being read */const c=this.current;if(!c||c.status!=='ready')return;c.sources={...(c.sources||{}),[kind]:value};this.onChange(c);}
  markApplied(){if(!this.current?.root)return;const key=this.current.root.toLowerCase();if(this.manifest[key]){this.manifest[key].autoApplied=true;this.current.autoApplied=true;this.save();}}
- // What the UI needs: metadata plus font data to register with FontFace.
- payload(withData=true){const c=this.current;if(!c||c.status!=='ready')return c||null;
-  return {...c,fonts:c.fonts.map(f=>{let data='';if(withData)try{data=fs.readFileSync(this.fontFile(f)).toString('base64');}catch{}return {id:f.id,lang:f.lang,legacy:f.legacy,family:f.family,names:f.names||[],source:f.source,loaded:f.loaded||'',format:String(this.fontFile(f)||f.file).toLowerCase().endsWith('.otf')?'opentype':'truetype',data};})};}
+ /* What the UI needs: the list. The font data is asked for one font at a time (data): 2026-12-26 a first start of
+    真愛の百合は赤く染まる told eleven fonts one by one, each time with the data of all before it, 540 MB in all, and the program that carries the events
+    answered nobody any more */
+ async data(id){const f=this.current?.status==='ready'&&this.current.fonts.find(f=>f.id===id),file=f&&this.fontFile(f);if(!file)return '';try{return (await fs.promises.readFile(file)).toString('base64');}catch{return '';}}
+ payload(){const c=this.current;if(!c||c.status!=='ready')return c||null;
+  return {...c,fonts:c.fonts.map(f=>{return {id:f.id,lang:f.lang,legacy:f.legacy,family:f.family,names:f.names||[],source:f.source,loaded:f.loaded||'',format:String(this.fontFile(f)||f.file).toLowerCase().endsWith('.otf')?'opentype':'truetype'};})};}
 }
 if(!isMainThread&&workerData?.gameFontFolder)parentPort.postMessage(importFolder(workerData.gameFontFolder.root,workerData.gameFontFolder.dir));
 module.exports={GameFonts,classify,familyName,allNames,gameLabel,engineOf,scan,exePath,collectionFaces};
