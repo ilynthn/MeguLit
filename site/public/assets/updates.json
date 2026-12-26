@@ -1,5 +1,11 @@
 [
  {
+  "date": "2026-12-27",
+  "text": "1.4.48：从旧版本更新上来的用户，千恋＊万花（千恋万花）等游戏里读着的台词不再自己消失，游戏里的履历也不再是空的",
+  "text_en": "1.4.48: If you updated from an older version, lines no longer vanish while you read and the in-game backlog is no longer blank in games such as 千恋＊万花 (Senren＊Banka)",
+  "text_ja": "1.4.48：以前のバージョンから更新した場合に、千恋＊万花などで読んでいるセリフが消えたり、ゲーム内の履歴が空になったりする問題を修正しました"
+ },
+ {
   "date": "2026-12-26",
   "text": "1.4.47：没有专门适配过的游戏，加进库、打开学习模式，大多也能直接藏起原文、在原来的位置显示日文、注音和译文。修了画面偶尔闪黑，读音和查词也准了很多",
   "text_en": "1.4.47: Most games without a profile now work in study mode, with the Japanese, readings and translation drawn in place. Fixed brief black frames, plus many reading and lookup fixes",
