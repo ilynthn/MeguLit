@@ -26,27 +26,42 @@ static bool Covered() {
   const HWND window = GetAncestor(WindowFromPoint(at), GA_ROOT); DWORD owner = 0;
   return window && GetWindowThreadProcessId(window, &owner) && owner != GetCurrentProcessId() && !GetPropW(window, Passed);
 }
-// The other way round (2026-12-26, a click on an option MeguLit drew over in 智代アフター（智代后日谈） (RealLive) only lit it): a game that asks
-// GetKeyboardState for its buttons. Windows keeps that state from the messages it delivered to the game itself, so a press on such a
-// place never shows in it, posted or not.
-static void Keys(unsigned char *key, bool passed, bool left, bool right) {
-  if (!passed) return;
-  if (left) key[VK_LBUTTON] |= 0x80;
-  if (right) key[VK_RBUTTON] |= 0x80;
-}
+// The other way round (2026-12-26, a click on an option MeguLit drew over in 智代アフター（智代后日谈） (RealLive) only lit it; one on the
+// readings over an option of a MED game, whose library DxLib asks the same way, did nothing): a game that asks GetKeyboardState or
+// GetKeyState for its buttons. Windows keeps that state from the messages it delivered to the game itself, so a press on such a place
+// never shows in it, posted or not. Any game can ask that way: armed for every one (enginecontrol.cpp checkengine). It says nothing
+// different unless a button is down over a place whose presses are handed on.
+struct Handed { // whose a press is, is decided where it starts here too: one dragged onto the place from elsewhere is not handed on
+  bool down[2] = {}, passed[2] = {};
+  bool Now(int button, bool now, bool on) { if (now && !down[button]) passed[button] = on; down[button] = now; return now && passed[button]; }
+};
 #ifdef DIRECT_MOUSE_HOOK
+static bool OnPassed() { POINT at; return GetCursorPos(&at) && GetPropW(GetAncestor(WindowFromPoint(at), GA_ROOT), Passed) != nullptr; }
 typedef BOOL(WINAPI *KeysFn)(PBYTE state);
 static KeysFn OriginalKeys = nullptr;
+static Handed Buttons;
+static bool HandedNow(int button) {
+  const bool now = GetAsyncKeyState(button ? VK_RBUTTON : VK_LBUTTON) < 0;
+  return Buttons.Now(button, now, now && !Buttons.down[button] && OnPassed());
+}
 static BOOL WINAPI KeyboardState(PBYTE state) {
-  const BOOL result = OriginalKeys(state); POINT at;
-  const bool left = GetAsyncKeyState(VK_LBUTTON) < 0, right = GetAsyncKeyState(VK_RBUTTON) < 0;
-  if (result && state && (left || right) && GetCursorPos(&at)) Keys(state, GetPropW(GetAncestor(WindowFromPoint(at), GA_ROOT), Passed) != nullptr, left, right);
+  const BOOL result = OriginalKeys(state); const bool left = HandedNow(0), right = HandedNow(1);
+  if (result && state && left) state[VK_LBUTTON] |= 0x80;
+  if (result && state && right) state[VK_RBUTTON] |= 0x80;
   return result;
+}
+typedef SHORT(WINAPI *KeyFn)(int key);
+static KeyFn OriginalKey = nullptr;
+static SHORT WINAPI KeyState(int key) {
+  const SHORT state = OriginalKey(key);
+  return (key == VK_LBUTTON || key == VK_RBUTTON) && HandedNow(key == VK_RBUTTON) ? (SHORT)(state | 0x8000) : state;
 }
 static void ArmKeys() {
   static bool armed = false; if (armed) return; armed = true;
-  void *const target = (void *)GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetKeyboardState");
-  if (target && MH_CreateHook(target, (void *)&KeyboardState, (void **)&OriginalKeys) == MH_OK) MH_EnableHook(target);
+  const HMODULE user = GetModuleHandleW(L"user32.dll"); if (!user) return;
+  void *const all = (void *)GetProcAddress(user, "GetKeyboardState"), *const one = (void *)GetProcAddress(user, "GetKeyState");
+  if (all && MH_CreateHook(all, (void *)&KeyboardState, (void **)&OriginalKeys) == MH_OK) MH_EnableHook(all);
+  if (one && MH_CreateHook(one, (void *)&KeyState, (void **)&OriginalKey) == MH_OK) MH_EnableHook(one);
 }
 typedef HRESULT(WINAPI *StateFn)(void *device, DWORD bytes, void *state);
 enum { Eight, Seven, Versions }; // dinput8.dll; dinput.dll, the DirectInput of the years before it
@@ -75,7 +90,6 @@ template <int V> static void Watch(const wchar_t *library, const char *entry, DW
 }
 // from the engine's own watching thread, again until the game has loaded DirectInput
 static void Arm() {
-  ArmKeys();
   static const GUID input8 = {0xbf798031, 0x483a, 0x4da2, {0xaa, 0x99, 0x5d, 0x64, 0xed, 0x36, 0x97, 0x00}}; // IDirectInput8W
   static const GUID input7 = {0x9a4cb684, 0x236d, 0x11d3, {0x8e, 0x9d, 0x00, 0xc0, 0x4f, 0x68, 0x44, 0xae}}; // IDirectInput7A
   Watch<Eight>(L"dinput8.dll", "DirectInput8Create", 0x0800, input8);

@@ -24,7 +24,7 @@ rem draw.engineBody observers of Wolf RPG Editor, DxLib and LiveMaker (32-bit ga
 for %%F in (RugpBody.h RugpBodySig.h PonscripterBody.h PonscripterBodySig.h WolfBody.h WolfBodySig.h DxLibBody.h DxTextLane.h DxText.h BodyAway.h DxTextSig.h LiveMakerBody.h LiveMakerBodySig.h DDSystemBody.h DDSystemBodySig.h LightVnBody.h LightVnText.h QlieBody.h QlieText.h KeptGlyphs.h EngineLearned.h MedBody.h MedText.h HorkEyeBody.h HorkEyeText.h PaintedText.h BodyPage.h BodyStream.h CodePattern.h EngineBodyRows.h EngineBodyControl.h ControlWait.h EngineBodyThread.h LucaBody.h LucaBodySig.h LucaText.h SilkyBody.h SilkyBodySig.h SilkyText.h GdiGlyphBody.h GlyphPen.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 for %%F in (CmvsDraw.h CmvsDrawSig.h CmvsLog64.h CmvsLogSig64.h CmvsMessage.h CmvsMessageSig.h CmvsLog.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 for %%F in (FvpDraw.h FvpDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
-for %%F in (MinoriInput.h MinoriInputSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
+for %%F in (MinoriInput.h MinoriInputSig.h DirectMouse.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
 rem the shared safe unhook flow (native\shared\MeguLitSafeUnhook.h); main.cc and veh_hook.cpp carry its detach and breakpoint parts
 copy /y "%~dp0..\shared\MeguLitSafeUnhook.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\MeguLitSafeUnhook.h" >nul || exit /b 1
 rem the crash witness (native\shared\MeguLitCrashWitness.h), armed by main.cc

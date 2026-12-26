@@ -91,6 +91,16 @@ test('key on: a release the hook never saw does not take the next click on MeguL
 });
 
 /* 哥哥と一緒！: the option did not light up under the pointer, and the first click only lit it */
+/* 2026-12-26 (cloud, S59, a MED game): a click on the option's words picked it, one on the readings over them did
+   nothing. The gate had handed the press on, but the game's library (DxLib) asks GetKeyboardState, which Windows keeps from the messages
+   it delivers to the game itself; only RealLive games were told. native/megulithook/selftest/directmouse.cpp runs the hooks themselves. */
+test('a press handed on shows in the button state the game asks Windows for, whatever its engine',()=>{
+ const src=f=>fs.readFileSync(path.join(root,'native','megulithook',f),'utf8').replace(/\r\n/g,'\n');
+ const detect=src('enginecontrol.cpp').split('bool checkengine()\n{\n')[1];
+ assert.match(detect.slice(0,detect.indexOf('check_engines()')),/^\s*DirectMouse::ArmKeys\(\);/m,'armed before any engine is looked for');
+ const mouse=src('DirectMouse.h');
+ for(const name of ['GetKeyboardState','GetKeyState'])assert.ok(mouse.includes(`GetProcAddress(user, "${name}")`),name);
+});
 test('the pointer over an option is told to the game before the press; over MeguLit\'s word, or with the key off, it is not',SKIP,t=>{
  const moves=key=>run(build(t),key,'hover').filter(l=>l.startsWith('move'));
  assert.deepEqual(moves('on'),['move 640,368 kept=False game=7:200','move 600,610 kept=False game=','move 100,100 kept=False game=']);

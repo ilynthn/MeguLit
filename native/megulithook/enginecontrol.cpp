@@ -98,6 +98,8 @@ bool safeattach(ENGINE *m, const char *enginename)
 #include "HorkEyeBody.h" /* draw.engineBody: the message of a HorkEye game nobody calibrated */
 #include "MedBody.h" /* draw.engineBody: the message of a MED game nobody calibrated */
 #define DIRECT_MOUSE_HOOK /* DirectMouse.h: the selftests take the decision only */
+#include "MinHook.h"
+#include "DirectMouse.h" /* a press handed to the game shows in the button state it asks Windows for, in every game */
 #include "KeptGlyphs.h" /* draw.engineBody: a game of any engine that rasterises a character once and pastes its picture from then on */
 #include "QlieBody.h" /* draw.engineBody: the dialogue of a QLIE game nobody calibrated */
 #include "LucaBody.h" /* draw.engineBody: the message of a Luca System game nobody calibrated */
@@ -115,6 +117,7 @@ static std::string EngineTook;                       /* the engine whose hooks a
 static LONG GenericAfter = 0, GenericLast = 0;       /* the hooks put in because no engine took the game */
 bool checkengine()
 {
+    DirectMouse::ArmKeys();
     DrawSites::Arm();
     MajiroDraw::Arm();
     AdvhdDraw::Arm();
