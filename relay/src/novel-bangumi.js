@@ -58,7 +58,7 @@ export async function novelBangumiGet(url, { fail, ctx }, fetcher = fetch, cache
     const type = job.cover ? 'image/*' : 'application/json';
     const headers = { 'User-Agent': userAgent, Accept: type, ...(job.body ? { 'Content-Type': 'application/json' } : {}) };
     const upstream = await fetcher(job.upstream, { method: job.body ? 'POST' : 'GET', body: job.body,
-      headers, redirect: 'error', signal: AbortSignal.timeout(4000) });
+      headers, redirect: 'manual', /* Workers rejects 'error' at this compatibility_date; a redirect is not ok and becomes 502 */ signal: AbortSignal.timeout(4000) });
     if (!upstream.ok) return fail('NOVEL_BANGUMI_UPSTREAM', upstream.status === 404 ? 404 : 502);
     const responseHeaders = { 'Cache-Control': `public, max-age=${job.age}` };
     let payload;

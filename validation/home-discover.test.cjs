@@ -39,12 +39,14 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  const wide=dataUrl(160,90,[70,60,110],[230,200,170]),tall=dataUrl(120,160,[110,60,70],[230,200,170]);
  /* 每张截图一张不同的图，背景和大图是不是同一张看得出来 */
  const shotImages=new Map(),shotImage=url=>{if(!shotImages.has(url)){const n=shotImages.size;shotImages.set(url,dataUrl(160,90,[40+n*9%200,60+n*23%160,110],[230,200,170]));}return shotImages.get(url);};
- const requests=[],asked=new Set(),wishes=[],chartsOpened=[];
+ let feedMissed=false;const requests=[],asked=new Set(),wishes=[],chartsOpened=[];
  const gates={},gate=id=>gates[id]??=(()=>{let open;const p=new Promise(r=>{open=r;});p.open=open;return p;})();let state=null;
  const call=service.call;
  service.call=(r,ms)=>{const a=r?.action||'';asked.add(a);
   if(a==='home')return call(r,ms).then(m=>{for(const g of m.games||[]){if(g.title===lastTitle){g.lastPlayedAt=playedAt;g.work={genres:['drama'],themes:[]};}if(g.title==='库里的另一部'){g.vndbId='v1';g.aliases=['库里的另一部','另一部的中文名'];}}
    for(let i=0;i<5;i++)m.games.push({...m.games[0],id:'gone'+i,title:'不在了 '+i,aliases:[],vndbId:'',available:false,lastPlayedAt:playedAt+(i+1)*60e3});return m;});
+  /* 第一次没取到（刚装好时网络还没通）：页面先说连不上，过几秒自己再问，牌照样发出来 */
+  if(a==='home_feed'&&!r.genres?.length&&!feedMissed){feedMissed=true;return Promise.resolve({spotlight:[],hot:[],fresh:[],top:[],manga:[],offline:true});}
   if(a==='home_feed')return Promise.resolve(r.genres?.length?{genre:similar,offline:false}:feed);
   if(a==='home_image')return Promise.resolve(/lain\.bgm\.tv|\/cv\//.test(r.url)?tall:shotImage(r.url));
   if(a==='home_synopsis')return Promise.resolve({text:r.vndb==='v1'?'【あらすじ】\n六つの島で起きる連続殺人。':'',lang:'ja'});

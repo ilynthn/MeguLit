@@ -118,7 +118,7 @@ test('中转固定上游、过滤非图书条目，并复用成功响应的缓�
   const fetcher = async (url, init) => {
     visits++;
     assert.equal(url, 'https://api.bgm.tv/v0/search/subjects?limit=12&offset=0');
-    assert.equal(init.redirect, 'error');
+    assert.equal(init.redirect, 'manual', 'Workers 不认 error，跳转也不跟');
     assert.deepEqual(JSON.parse(init.body).filter, { type: [1], nsfw: false });
     return Response.json({ total: 3, data: [subject, { ...subject, id: 2, type: 2 }, { ...subject, id: 3, nsfw: true }] });
   };

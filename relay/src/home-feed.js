@@ -67,8 +67,9 @@ export async function mangaList(fetcher=fetch){
  if(!r.ok)throw Error('BANGUMI_HTTP_'+r.status);
  return {manga:safeManga(await r.json())};
 }
+/* Workers 在这个 compatibility_date 下不认 redirect:'error'，一写就抛错；用 manual，跳转的回答当作取不到 */
 async function imageBytes(url,fetcher){
- const r=await fetcher(url,{headers:{'user-agent':UA,accept:'image/*'},redirect:'error',signal:AbortSignal.timeout(10000)});
+ const r=await fetcher(url,{headers:{'user-agent':UA,accept:'image/*'},redirect:'manual',signal:AbortSignal.timeout(10000)});
  const type=(r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
  if(!r.ok||!/^image\/(jpeg|png|webp|gif)$/.test(type))throw Error('BAD_IMAGE');
  if(Number(r.headers.get('content-length'))>IMG_MAX)throw Error('IMAGE_TOO_LARGE');

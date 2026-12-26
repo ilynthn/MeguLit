@@ -46,6 +46,24 @@ test('首页内容：中转问不到时直连，去掉成人作品和不合格�
  for(const q of queries)assert.deepEqual(q.body.filters.at(-1),['release','=',['minage','<',18]],'只查出过全年龄版的作品');
 });
 
+test('首页内容：刚装好第一次没取到，几秒后再问就有；取到过的失败了才歇 10 分钟',async t=>{
+ const root=tempRoot(),relay=process.env.MEGULIT_RELAY_BASE;process.env.MEGULIT_RELAY_BASE='https://relay.invalid';
+ t.after(()=>{if(relay===undefined)delete process.env.MEGULIT_RELAY_BASE;else process.env.MEGULIT_RELAY_BASE=relay;fs.rmSync(root,{recursive:true,force:true});});
+ const at=Date.parse('2026-12-26T00:00:00Z'),log=[],down=async url=>{log.push(url);throw Error('ETIMEDOUT');};
+ assert.equal((await feed(root,{fetch:down,now:at,wait:true})).offline,true);
+ const r=await feed(root,{fetch:fakeFetch([vn('v1')],[]),now:at+3000,wait:true});
+ assert.deepEqual([r.offline,r.hot.map(w=>w.vndb)],[false,['v1']],'第一次没取到，3 秒后再问要取得到');
+ const day=at+24*36e5;await feed(root,{fetch:down,now:day,wait:true});const asked=log.length;
+ assert.deepEqual((await feed(root,{fetch:down,now:day+60e3,wait:true})).hot.map(w=>w.vndb),['v1'],'有旧的就给旧的');
+ assert.equal(log.length,asked,'有旧的时失败后 10 分钟内不再问');
+});
+
+test('联网：服务进程给每个地址的连接时间够连到海外（Node 默认 250 毫秒，国内连 VNDB 全部超时）',()=>{
+ const root=tempRoot();
+ try{const r=require('node:child_process').spawnSync(process.execPath,['-e',`require(${JSON.stringify(path.join(__dirname,'..','services','bridge.cjs'))});process.stdout.write('ms='+require('node:net').getDefaultAutoSelectFamilyAttemptTimeout());process.exit(0)`],{env:{...process.env,MEGULIT_ROOT:root,MEGULIT_OFFLINE:'1'},encoding:'utf8',windowsHide:true,timeout:30000});
+  assert.ok(Number(/ms=(\d+)/.exec(r.stdout)?.[1])>=2000,r.stdout+r.stderr);}finally{fs.rmSync(root,{recursive:true,force:true});}
+});
+
 test('首页内容：联网功能关着时不联网；图片只取 VNDB 和 Bangumi 的图床',async t=>{
  const root=tempRoot(),relay=process.env.MEGULIT_RELAY_BASE;
  t.after(()=>{if(relay===undefined)delete process.env.MEGULIT_RELAY_BASE;else process.env.MEGULIT_RELAY_BASE=relay;fs.rmSync(root,{recursive:true,force:true});});
@@ -93,6 +111,11 @@ test('首页中转：服务端筛掉成人内容、缓存，图片只代理 VNDB
  assert.equal((await ask('https://relay.test/api/home/img?u='+encodeURIComponent('http://t.vndb.org/sf/01.jpg'))).status,400,'只代理 https');
  const img=await ask('https://relay.test/api/home/img?u='+encodeURIComponent('https://t.vndb.org/sf/01.jpg'));
  assert.equal(img.headers.get('content-type'),'image/jpeg');
+ /* 线上 Workers 的 fetch 只认 follow 和 manual，写 error 直接抛错，首页的图就全部 502 */
+ const workers=answer=>async(url,init)=>{if(init?.redirect&&!['follow','manual'].includes(init.redirect))throw TypeError('Invalid redirect value, must be one of "follow" or "manual"');return answer();};
+ const imageVia=fetcher=>homeGet(new URL('https://relay.test/api/home/img?u='+encodeURIComponent('https://t.vndb.org/sf/09.jpg')),{fail},fetcher,null);
+ assert.equal((await imageVia(workers(()=>new Response(jpeg,{headers:{'content-type':'image/jpeg'}})))).status,200,'在 Workers 上取得到图');
+ assert.equal((await imageVia(workers(()=>new Response(null,{status:302,headers:{location:'https://example.com/a.jpg'}})))).status,502,'跳到别处的不跟');
 
  /* 客户端：中转通着时只问中转，不直连 VNDB / Bangumi */
  const client=[];
