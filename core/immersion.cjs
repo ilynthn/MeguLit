@@ -17,7 +17,7 @@
    after the game is back) an inference can neither hide nor show the layer and collects no evidence: opening or closing
    the Alt+T menu changes focus, z-order and the picture the probes read, and each earlier fix closed only the one probe
    that had just misread it. */
-const FACT=new Set(['engine','hook','line','choices','config','bind','input','return']),SETTLE=500,RETURN=2500,ANSWERED=250;
+const FACT=new Set(['engine','hook','line','choices','config','bind','input','return']),SETTLE=500,RETURN=2500,ANSWERED=250,OWN_MARKER=1000;
 /* the engine's own word that it draws the line again (core/engine-body.cjs, page typed also core/hook-native.cjs and core/rpgm-source.cjs) */
 const ENGINE_BACK=/^scene page (?:put back|typed)$/;
 class Immersion{
@@ -228,9 +228,12 @@ class Immersion{
      that left it: the last line's marker was still in the picture when the line came, and its going hid the new line. Only a click after the
      line came leaves it; the bridge may report the click that brought it a moment late (ANSWERED).
      Only for a line the engine has put in its text window (enginePlaced, reader service): the settings page's sample text comes the same way,
-     and there the marker went because the box did. */
+     and there the marker went because the box did.
+     2026-12-27 (the same game, 文字显示 = 阅读窗口): there the engine's places are not kept, so no line is known to be placed, and the narration still went
+     2.3 s after the click that brought it. A page that opens takes the box with it at once; a marker that was still in the picture OWN_MARKER into
+     the line is this line's own, and the click before the line says nothing about it. */
   const placed=this.enginePlaced?.(this.currentText)===true;
-  const advanced=this.inputAt!=null&&(!placed||this.inputAt>this.lineAt+ANSWERED)&&this.inputAt>=gone-2500&&this.inputAt<=gone+600;
+  const advanced=this.inputAt!=null&&(this.inputAt>this.lineAt+ANSWERED||!placed&&gone<=this.lineAt+OWN_MARKER)&&this.inputAt>=gone-2500&&this.inputAt<=gone+600;
   if(this.readingAt!=null&&this.now()-this.readingAt<3000)return;
   if(gone&&this.now()-gone>=(advanced?600:this.manualLine||placed&&this.missedClick?Infinity:8000)){
    if(this.set(false,'marker','marker')!==false){this.hiddenByMarker=true;this.markerAdvanceAt=advanced?this.inputAt:null;this.markerReturnAt=0;}
