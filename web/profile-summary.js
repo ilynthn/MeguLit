@@ -48,6 +48,7 @@ const settingNames = {
  'placement.dialogueArea':'游戏对话区参考位置',
  'placement.fitDialogueArea':'按游戏画面缩放字号并将译文限制在对话区底边以上',
  'placement.speakerArea':'游戏姓名框参考位置',
+ 'placement.buttonArea':'游戏小按钮参考位置',
  'placement.coverFrameLook':'悬浮框的默认样式',
  'placement.coverFrameArea':'悬浮框参考位置',
  'placement.coverFrameRadius':'悬浮框圆角（参考像素）',
@@ -281,6 +282,7 @@ const settingNames = {
 /* the same names for the English and Japanese receipts (first-player.js): key -> [English, Japanese]. A key added to settingNames is added
    here too; validation/profile-setting-names.test.cjs holds the list of old keys that still have none */
 export const foreignNames = {
+ 'placement.buttonArea':["Where the game's own small buttons sit",'ゲームの小さなボタンの位置'],
  'source.boxLineWave':['Read a wave dash drawn from box-drawing pieces as a wave dash','└─┐ で描かれた波線を ～ として読む'],
  'source.bracketRuby':['Read a word with its reading in brackets as ruby','[漢字*よみ] をルビ付きの語として読む'],
  'source.typedStream':['The text stream sends each character as it is typed: read the line once it is complete','一文字ずつ届くテキストストリームは、文が表示し終わってから読み取る'],

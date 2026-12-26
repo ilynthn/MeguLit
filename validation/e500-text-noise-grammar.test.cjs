@@ -19,7 +19,7 @@ test('typewriter frames and captions are dropped, real lines kept',()=>{
 
 test('native policy: ASCII ellipsis lines are dialogue, captions and window titles are labels/noise',()=>{
  const policy=read('native/EmbedTextPolicy.cs'),bridge=read('native/HookBridge.cs');
- assert.match(policy,/Label\("■自動車（車内／走行）"\) && !Label\("\\"Clubs\.\.\.\\""\)/);
+ assert.match(policy,/Label\("■自動車（車内／走行）"\) && Label\("？？？"\) && !Label\("「？？？」"\) && !Label\("\\"Clubs\.\.\.\\""\)/);
  assert.match(policy,/public static bool AuxNoise\(string value, string caption\)/);
  assert.match(bridge,/EmbedTextPolicy\.AuxNoise\(text,GameCaption\(\)\)/);
 });

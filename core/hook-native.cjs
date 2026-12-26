@@ -2776,7 +2776,9 @@ class HookNative{
    if(sp?.name&&sp.text.trim()){this.noteSpeaker(sp.name);row={...row,speaker:sp.name,text:sp.text};text=sp.text;}
   }
   if(!row){
-   const sp=layer?.splitSpeaker?.(text,stream)||splitSpeaker(text,this.knownSpeakers);
+   /* a name the game has just drawn on its own, in front of its quoted line: 男子学生１「お、いいところに！」 */
+   const drawn=this.auxNameBefore(this.now())?.text;
+   const sp=layer?.splitSpeaker?.(text,stream)||splitSpeaker(text,{has:n=>n===drawn||!!this.knownSpeakers?.has(n)});
    if(sp.name){
     this.speaker={text:sp.name,at:this.now()};this.noteSpeaker(sp.name);
     if(!sp.text.trim()){this.trace('speaker name split from the text flow');return;}

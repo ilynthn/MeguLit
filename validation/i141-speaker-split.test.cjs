@@ -40,3 +40,12 @@ test('HookNative: a short narration line before a quote once is not taken as a n
  const h=Object.create(HookNative.prototype);Object.assign(h,{state:{hookSequence:0},now:()=>clock,trace(){},notify(){},clearChoices(){},emit(){},palFlush(){}});
  for(const s of ['静かだ。','「よう」','……','「ああ」','春原','「おい」']){clock+=400;h.emitSource(s,'live');}
  assert.ok(!h.knownSpeakers||!h.knownSpeakers.size);});
+/* WHITE ALBUM2（白色相簿2）, a PC without Japanese text recognition: the engine draws the name by itself, and the text host hands over
+   name and sentence as one string. The name stood in front of the sentence, over the game's own icon. */
+test('a name the game has just drawn on its own is no part of the sentence that starts with it',()=>{
+ const {HookNative}=require('../core/hook-native.cjs');
+ const said=aux=>{const out=[],h=Object.create(HookNative.prototype);Object.assign(h,{state:{hookSequence:0},now:()=>1000,trace(){},notify(p){out.push(p);},clearChoices(){},emit(){},palFlush(){}});
+  if(aux)h.auxNames=[{text:aux,at:h.now()}];
+  h.emitSource('男子学生１「お、いいところに！」','live');const s=out.filter(p=>'hookSource' in p).pop();return [s.hookSpeaker||'',s.hookSource];};
+ assert.deepEqual(said('男子学生１'),['男子学生１','「お、いいところに！」']);
+ assert.deepEqual(said('武也'),['','男子学生１「お、いいところに！」'],'another name says nothing about these words');});

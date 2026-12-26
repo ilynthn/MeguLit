@@ -78,6 +78,9 @@ internal static class EmbedTextPolicy {
        quotes, or a word that ends with a full stop are sentence punctuation too. A short line that opens with a block or
        marker symbol and has no sentence punctuation (千恋＊万花 「■自動車（車内／走行）」, a sound-effect caption) is a label. */
     static readonly Regex Sentence = new Regex(@"[、。，．！？!?…‥「」『』（）()―—\s""“”]|\.\.|\p{L}\.$");
+    /* the name plate of someone not named yet: 「？？？」 (WHITE ALBUM2（白色相簿2）: it was taken for a line, so the plate was hidden
+       and the name stood in front of the sentence) */
+    static readonly Regex Nameless = new Regex(@"^[？?]{2,5}$");
     static readonly Regex Caption = new Regex(@"^[■□◆◇▼▽★☆※◎●○][^、。「」『』！？!?\r\n]{1,29}$");
     /* a sentence's own marks, blanks apart (a list of names has blanks too) */
     static readonly Regex SentenceMark = new Regex(@"[、。，．！？!?…‥「」『』（）()―—“”]");
@@ -88,7 +91,7 @@ internal static class EmbedTextPolicy {
     public static bool ConfirmBox(string value) { return Confirm.IsMatch(value ?? ""); }
     public static bool Label(string value) {
         string plain = Ruby.Replace(Construct.Replace(value ?? "", ""), m => m.Groups[2].Value).Trim();
-        return plain.Length > 0 && (Caption.IsMatch(plain) || plain.Length <= 12 && !Sentence.IsMatch(plain));
+        return plain.Length > 0 && (Caption.IsMatch(plain) || Nameless.IsMatch(plain) || plain.Length <= 12 && !Sentence.IsMatch(plain));
     }
     /* E500 auxiliary text (choices) that is never shown: a typewriter frame where several characters repeat in place
        (千恋＊万花 「『『『『おお客客…」), script constructs (CLANNAD 「＊Ａ＊Ｂタイトルメニュー」), a caption, or the game window's own
@@ -300,7 +303,7 @@ internal static class EmbedTextPolicy {
             UnsafeKey("SiglusEngine", @"D:\Games\A\SiglusEngine.exe", "EmbedSiglus", 1) != UnsafeKey("SiglusEngine", @"D:\Games\B\SiglusEngine.exe", "EmbedSiglus", 1) &&
             UnsafeKey("SiglusEngine", @"D:\Games\A\SiglusEngine.exe", "EmbedSiglus", 1) == UnsafeKey("siglusengine", @"d:\games\a\SiglusEngine.exe", "EmbedSiglus", 1) &&
             UnsafeKey("game", "", "Embed", 1) == "game|Embed|1" &&
-            Label("■自動車（車内／走行）") && !Label("\"Clubs...\"") && Hide("\"Clubs...\"").Trim() == "" && Hide("\"Clubs...\"").Length == 10 &&
+            Label("■自動車（車内／走行）") && Label("？？？") && !Label("「？？？」") && !Label("\"Clubs...\"") && Hide("\"Clubs...\"").Trim() == "" && Hide("\"Clubs...\"").Length == 10 &&
             Label("注意書き") && AuxNoise("『『『『『『『『おお『お『『おお客客『お客『『おお客客ささ", "") && !AuxNoise("『お客さん』", "") &&
             AuxNoise("＊Ａ＊Ｂタイトルメニュー", "") && AuxNoise("タイトルメニュー", "CLANNAD タイトルメニュー") && !AuxNoise("学校へ行く", "CLANNAD");
     }

@@ -101,6 +101,7 @@ const DOMAINS={
  'placement.scriptLayout':{bool:true},
  'placement.engineBody':{bool:true},
  'placement.speakerArea':{rect:true,nullable:true,layer:'version'},
+ 'placement.buttonArea':{rect:true,nullable:true,layer:'version'},
  'placement.coverFrameLook':{enum:[null,'blend','blur','panel','paper']},
  'placement.coverFrameArea':{rect:true,nullable:true},
  'placement.coverFrameRadius':{number:[0,2000],nullable:true},

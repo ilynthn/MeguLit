@@ -20,6 +20,8 @@
   style.textContent = [
     'html body .sentence-window.megulit-dialogue-band{box-sizing:border-box!important;position:fixed!important;display:block!important;padding:var(--megulit-band-ruby-room,0px) 0 0!important;background:none!important;overflow:visible!important;text-align:left!important;font-size:var(--megulit-band-jp-size,var(--megulit-gal-jp-size,26px))!important;line-height:var(--megulit-dialogue-pitch,1.6)!important}',
     'html body .sentence-window.megulit-dialogue-band .sentence-text,html body .sentence-window.megulit-dialogue-band .megulit-cn-row:not([hidden]){position:static!important;text-indent:0!important;white-space:normal!important;overflow-wrap:anywhere!important;line-break:strict!important}',
+    /* the profile names the column the game's own rows start at: a line that opens with 「 starts there too */
+    'html body .sentence-window.megulit-band-own-rows .sentence-text{padding-left:0!important}',
     'html body .sentence-window.megulit-dialogue-band .sentence-text{font-size:inherit!important;line-height:inherit!important;text-align:var(--megulit-band-align,inherit)!important}',
     'html body .sentence-window.megulit-dialogue-band .megulit-cn-output{font-size:var(--megulit-gal-cn-size,20px)!important}',
     'html body .megulit-dialogue-band :is(.megulit-old-line,.megulit-page-lines){display:none!important}',
@@ -377,6 +379,7 @@
   /* the one reading of where the game's dialogue box is for the line on screen (cover-frame.js lays its frame on it too) */
   b.textPlaceDialogueArea = dialogueArea;
   b.textPlaceMeasuredArea = () => !!dialogueArea() && dialogueArea() === window.MeguLitProfile?.get?.('placement.dialogueArea');
+  b.textPlaceButtonArea = client => { const area = window.MeguLitProfile?.get?.('placement.buttonArea'); return area ? b.gameReferenceRect(area, client) : null; };
   let fitBottom = null, ownBottom = null;
   /* where the game's own data ends the window's text (placeBand `text`): its buttons are outside of it */
   b.textPlaceOwnBottom = win => win === bandWindow ? ownBottom : null;
@@ -392,7 +395,7 @@
   function clearBand() {
     if (!bandWindow) return;
     clearBandFit(bandWindow);
-    bandWindow.classList.remove('megulit-dialogue-band', 'megulit-anchor-window');
+    bandWindow.classList.remove('megulit-dialogue-band', 'megulit-band-own-rows', 'megulit-anchor-window');
     for (const key of ['left','top','right','bottom','width','max-width','height','max-height','margin','--megulit-dialogue-pitch','--megulit-band-align','--megulit-band-jp-size','--megulit-band-ruby-room']) bandWindow.style.removeProperty(key);
     bandWindow = null;
   }
@@ -448,6 +451,7 @@
     if (bandWindow !== win) { const oldPage = page; page = null; release(true, false); page = oldPage; }
     bandWindow = win;
     win.classList.add('megulit-dialogue-band', 'megulit-anchor-window');
+    win.classList.toggle('megulit-band-own-rows', !!own && b.textPlaceMeasuredArea());
     const body = document.body;
     body.classList.add('megulit-anchored');
     body.classList.remove('megulit-place-garbled','megulit-place-asleep');

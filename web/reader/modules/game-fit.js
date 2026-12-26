@@ -62,6 +62,7 @@
    'html body.megulit-gal-bound.megulit-fit-tight'+own+' .sentence-window.megulit-hook-reader:not(.megulit-island-page) .megulit-cn-row{line-height:1.2!important}'+
    'html body.megulit-gal-bound.megulit-fit-tight'+own+' .sentence-window.megulit-hook-reader:not(.megulit-island-page) .megulit-cn-output{line-height:1.2!important;padding-block:calc((.45 + var(--megulit-translation-line-offset,0)) * .5em)!important}'+
    'html body.megulit-gal-bound.megulit-fit-wide'+own+' .sentence-window.megulit-hook-reader:not(.megulit-island-page) .megulit-cn-row{width:var(--megulit-fit-wide-width)!important;max-width:none!important}'+
+   'html body.megulit-gal-bound.megulit-fit-beside .sentence-window.megulit-hook-reader:not(.megulit-island-page) .megulit-cn-output{max-width:var(--megulit-fit-beside)!important}'+
    'html body.megulit-gal-bound.megulit-fit-room'+own+' .sentence-window:not(.megulit-island-page) .megulit-cn-output{min-height:0!important;max-height:var(--megulit-fit-room,4em)!important;overflow-y:auto!important;overscroll-behavior:contain}'+
    /* 2026-12-06 (QQ, ピオフィオーレの晩鐘 -Ricordo-: 「中文字幕的范围好小，不像日文可以一整行」, 「译文换行宽度」 had no effect): the reader's own box
       took 译文换行宽度 nowhere, so the translation always wrapped at the Japanese box's width (60 % of the client there). A width the user
@@ -171,7 +172,7 @@
    let next=1,cap=0,offset=0;
    const cnRow=cn?.closest('.megulit-cn-row');
    const scrolledTo=cn?.scrollTop||0;
-   clearBlock();relax(false,false);
+   clearBlock();relax(false,false);d.body.classList.remove('megulit-fit-beside');
    if(cn?.dataset.state==='ready'&&!cn.hidden&&cn.textContent.trim()&&cn.getClientRects().length){
     const current=cn.getBoundingClientRect();
     const left=Math.max(0,client.left),right=Math.min(w.innerWidth,client.right),top=Math.max(0,client.top);
@@ -245,7 +246,15 @@
          translation went above it, onto the scene with nothing under it. In place it stays in the box under the line: a row of it at
          least, the rest scrolled with the wheel (the owner: 放不下就原位露一两行，下沿渐隐，可以滚轮看，不搬到上方，不挪到框外) */
       /* 2026-12-26 (WHITE ALBUM2 without text recognition, a line of three rows): that row ran out of the window, over its buttons */
-      if(!cap&&stay&&smallest.top-previous+offset+oneRow(cn)<=Math.min(client.bottom,w.innerHeight)+1)cap=b.translationRows(cn,oneRow(cn));
+      if(!cap&&stay&&smallest.top-previous+offset+oneRow(cn)<=Math.min(client.bottom,w.innerHeight)+1){
+       cap=b.translationRows(cn,oneRow(cn));
+       /* beside the game's own buttons, not over them */
+       const buttons=b.textPlaceButtonArea?.({left:client.left,top:client.top,width:client.right-client.left,height:client.bottom-client.top}),start=smallest.left;
+       if(buttons&&start<buttons.left&&smallest.right>buttons.left-MARGIN){
+        d.documentElement.style.setProperty('--megulit-fit-beside',Math.max(1,Math.floor(buttons.left-start-MARGIN))+'px');
+        d.body.classList.add('megulit-fit-beside');
+       }
+      }
       if(!cap){
        // Restore the user width, pitch and size when moving above. A compact trial
        // must not widen the next line or change the position of the Japanese.

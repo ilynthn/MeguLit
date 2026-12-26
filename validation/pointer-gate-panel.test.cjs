@@ -10,7 +10,7 @@ test('lookup card presses use the pointer gate while Alt+T controls retain nativ
  assert.match(g,/foreach\(var rect in LookupPanels\)if\(Contains\(rect,x,y\)\)return false;/);
  assert.doesNotMatch(b,/LookupOpen\?CreateRectRgn/,'lookup does not expand the overlay input region');
  assert.match(g,/context\.Grip\.Hit\(point\.X,point\.Y\)/);
- assert.match(fs.readFileSync(path.join(__dirname,'..','web','reader','modules','interaction.js'),'utf8'),/menu:isMenu,\.\.\.\(lookup\?\{lookup:true\}/);
+ assert.match(fs.readFileSync(path.join(__dirname,'..','web','reader','modules','interaction.js'),'utf8'),/menu:isMenu,\.\.\.picks,\.\.\.\(lookup\?\{lookup:true\}/);
  /* #1136: the 对话记录 is relayed like the card (a polling game never sees a press on it); Alt+T stays native */
  assert.match(b,/Relay=Bool\(rect,"relay"\)/);
  assert.match(fs.readFileSync(path.join(__dirname,'..','web','reader','modules','interaction.js'),'utf8'),/const relay=!lookup&&node\.matches\('\.megulit-backlog'\);[\s\S]*?\.\.\.\(relay\?\{relay:true\}:\{\}\)/);

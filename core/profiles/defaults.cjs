@@ -181,6 +181,8 @@ module.exports={
   engineBody:false,
   /* Native name box in reference canvas pixels, reserved when a translation goes above the Japanese. */
   speakerArea:null,
+  /* The game's own small buttons under its text, in reference canvas pixels: a row of the translation at their height ends before them. */
+  buttonArea:null,
   /* 2026-12-18 cover mode (the user turns it on in Alt+T; the program never does): a reader frame over the game's dialogue box, with
      the reader's own text in it. coverFrameLook is only this game's default look; the user's pick in Alt+T wins. 'blend' = the box's
      own picture taken while it was empty (an opaque box), 'blur' = the game picture under the frame blurred (no box, or a translucent
