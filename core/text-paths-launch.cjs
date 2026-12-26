@@ -59,12 +59,12 @@ async function prepare({root,exe,profile={},original=null,gameId=null,title='',e
   if(pkg){const session=new W.WebTextPath({link:true,canary});
    try{const {port,token}=await session.listen();if(require('./library-mode.cjs').libraryOnly(root)){await session.stop();return null;}
     const sh=L.makeShadow({exe,pkg,port,token,shadowRoot});trace('text-paths-web-linked',{shadow:sh.shadow,links:sh.links,junctions:sh.junctions});
-    return {path:'web',exe:sh.exe,args:[],env:steamEnv,cwd:sh.shadow,session,connect:()=>session.attach().then(ok=>{trace('text-paths-web',{attached:ok,linked:true,...session.discovery});return ok;})};
+    return {path:'web',exe:sh.exe,args:[],env:steamEnv,cwd:sh.shadow,session,connect:()=>session.attachWhileRunning({onRound:(ok,round)=>{if(ok||round===1)trace('text-paths-web',{attached:ok,linked:true,...(round>1?{round}:{}),...session.discovery});}})};
    }catch(error){await session.stop().catch(()=>{});trace('text-paths-web-link-skipped',{error:String(error?.code||error?.message||error).slice(0,80)});return null;}}
   const port=await W.freePort();if(require('./library-mode.cjs').libraryOnly(root))return null;const session=new W.WebTextPath({port,canary});
   const args=W.launchArgs(port);trace('text-paths-web-prepared',{exe:path.basename(exe),args});
   return {path:'web',exe,args,env:steamEnv,cwd:path.dirname(exe),session,
-   connect:()=>session.attach().then(ok=>{trace('text-paths-web',{attached:ok,port,...session.discovery});return ok;})};
+   connect:()=>session.attachWhileRunning({onRound:(ok,round)=>{if(ok||round===1)trace('text-paths-web',{attached:ok,port,...(round>1?{round}:{}),...session.discovery});}})};
  }
  const kind=pack&&unity,il2cppReady=kind==='il2cpp'&&require('node:fs').existsSync(path.join(pack,'MeguLitUnityText.IL2CPP.dll'));
  /* BepInEx crashes Unity 5.2; there the hook DLL starts the plugin from the 07th TextController (legacy dialogue only) */

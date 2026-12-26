@@ -29,6 +29,14 @@ static std::vector<uint8_t> Wide(const std::string &s, bool bom = true)
   for (char c : s) { b.push_back((uint8_t)c); b.push_back(0); }
   return b;
 }
+// 1 while the right-click menu runs, read in each build's own menu routine
+static uint32_t MenuFlag(const char *name)
+{
+  static const struct { const char *name; uint32_t at; } known[] = {{"umineko-ep1", 0x1dcee8}, {"hotaruyuki-snowsky", 0x19ad1c}, {"build-2001", 0x24b9cc}, {"build-2002", 0x2b9698},
+    {"build-2006", 0x20c884}, {"build-2015", 0x18fb10}, {"build-2018", 0x19cb18}, {"build-3.05", 0x108ae4}, {"build-3.07", 0x108ae4}};
+  for (const auto &k : known) if (!strcmp(k.name, name)) return k.at;
+  return 0;
+}
 static void WindowFlags()
 {
   for (const auto &build : NScripterWindowBuilds)
@@ -122,6 +130,14 @@ int main()
       bytes[k] = Bytes(build.windows[k].hex);
       (k == 1 ? ruby : k == 2 ? cell : k == 3 ? select : call) = n;
       w[n++] = {build.windows[k].va, bytes[k].data(), bytes[k].size()};
+    }
+    {
+      const uint32_t g = NScripterWindow::Menu(w, n, build.windows[3].va);
+      Check(MenuFlag(build.name) && g == build.base + MenuFlag(build.name), "the global of the right-click menu");
+      auto other = bytes[3]; const uint32_t to = g + 4; int left = 2; // two uses of it are of another global: not known
+      for (size_t i = 0; g && i < 0x140; i++) if (U32(&other[i]) == g && left-- <= 0) memcpy(&other[i], &to, 4);
+      const Window one[1] = {{build.windows[3].va, other.data(), 0x150}};
+      Check(NScripterWindow::Menu(one, 1, build.windows[3].va) != g && !NScripterWindow::Menu(one, 0, build.windows[3].va), "nor guessed");
     }
     const auto &a = bytes[0];
     const uint32_t slots[1] = {build.slot};
