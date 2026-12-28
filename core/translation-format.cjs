@@ -83,8 +83,20 @@ const han = /\p{Script=Han}/u;
 const bodyOf = text => text.normalize('NFKC').replace(/[\p{P}\p{S}\p{Z}\p{C}]/gu, '');
 const wordApostrophes = /(?<=\p{Script=Latin})['’](?=\p{Script=Latin})/gu;
 const quotes = /「[^」]*」|『[^』]*』|〈[^〉]*〉|《[^》]*》|“[^”]*”|‘[^’]*’|"[^"]*"|(?<!\p{Script=Latin})'[^']*'(?!\p{Script=Latin})/gu;
+/* #2834 (9-nine-ここのつここのかここのいろ（9-nine-九次九日九重色）, DeepSeek, the reader in Chinese: the translations came out in English): a sentence with
+   kana answered with English words and not one Chinese character is no Chinese translation. The words the line itself carries (names, OK,
+   a title) are left out of the count. */
+const latinWords = text => String(text || '').normalize('NFKC').match(/\p{Script=Latin}+(?:['’]\p{Script=Latin}+)*/gu) || [];
+function englishAnswer(translation, source) {
+ const output = String(translation || ''), input = String(source || '');
+ if (han.test(output) || (bodyOf(input).match(kana) || []).length < 2) return false;
+ const own = new Set(latinWords(input).map(w => w.toLowerCase()));
+ const words = latinWords(output).filter(w => !own.has(w.toLowerCase()));
+ return words.length >= 2 && words.some(w => /^\p{Ll}{2,}/u.test(w));
+}
 // Kana gives a reliable signal for an echo. Identical kanji-only names and words can be valid in Chinese.
 function untranslatedJapanese(translation, source, target = 'zh') {
+ if (/^zh/.test(target) && englishAnswer(translation, source)) return true;
  const output = bodyOf(translation), input = bodyOf(source);
  if (!output.match(kana)) return target === 'en' && output === input && han.test(input);
  if (input.match(kana) && sameSentence(output, input)) return true;
@@ -114,4 +126,4 @@ function joinWraps(text,ended=null){
   out=wrapped?out.trimEnd()+next:out+'\n'+next;}
  return out;
 }
-module.exports={joinWraps,normalizeTranslation,modelTranslation,hasModelCommentary,dialogueEdges,dialogueQuotes,sentenceKey,sameSentence,untranslatedJapanese,singleResult};
+module.exports={joinWraps,normalizeTranslation,modelTranslation,hasModelCommentary,dialogueEdges,dialogueQuotes,sentenceKey,sameSentence,untranslatedJapanese,englishAnswer,singleResult};

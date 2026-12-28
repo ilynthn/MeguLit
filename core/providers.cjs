@@ -3,7 +3,7 @@ const { createHash } = require('node:crypto');
 const studyLanguages = require('./study-languages.cjs');
 const { createTranslator } = require('./translate.cjs');
 const generation = require('./local-generation.cjs');
-const { dialogueQuotes, normalizeTranslation, modelTranslation, sentenceKey, sameSentence, singleResult, untranslatedJapanese } = require('./translation-format.cjs');
+const { dialogueQuotes, normalizeTranslation, modelTranslation, sentenceKey, sameSentence, singleResult, untranslatedJapanese, englishAnswer } = require('./translation-format.cjs');
 const { ENGINES, SAKURA_SYSTEM, SAKURA_PROMPT, GALTRANSL_SYSTEM, GALTRANSL_PROMPT, machineTranslate, supportsTranslationTarget } = require('./engines.cjs');
 const { promptTemplate, byFile } = require('./local-model-catalog.cjs');
 
@@ -195,7 +195,9 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
     let context = budget.pick(candidates,{...options,contextChars},next);
     const profile = withMemory ? memory.forRequest(options.gameMemory, text, context.map(h=>h.source), local ? reserve : memoryTokens, {lang,speaker:options.speaker}) : null;
     const about = profile?.about || '', notes = profile?.notes || null;
-    context = context.map(h=>({source:h.source,...(h.translation?{translation:h.translation}:{})}));
+    /* a previous translation in English would set the language of the next answer (#2834) */
+    const english = h => lang === 'zh' && source === 'ja' && englishAnswer(h.translation, h.source);
+    context = context.map(h=>({source:h.source,...(h.translation&&!english(h)?{translation:h.translation}:{})}));
     const usageKey = meter.keyOf(options.provider, (options.model || ENGINES[options.provider]?.model || (options.provider === 'gpt' ? 'gpt-4.1-mini' : '')).trim(), billing(options.provider));
     if (options.provider === 'google') {
       const result = await google(text, isCurrent, lang, foreground, source, explicit);

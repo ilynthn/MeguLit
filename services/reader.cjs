@@ -10,7 +10,7 @@ const {cleanPreferences}=require('../core/preferences.cjs');
 const {Settings}=require('./settings.cjs');
 /* A line with no kana that uses Chinese-only words or simplified forms is another language slot, not the Japanese. */
 const notJapanese=t=>!/[぀-ヿ]/.test(t)&&/[吗吧呢嘛们这哪说还给让从对时过为个么吃]/.test(t);
-const {dialogueQuotes,joinWraps,normalizeTranslation,untranslatedJapanese}=require('../core/translation-format.cjs');
+const {dialogueQuotes,joinWraps,normalizeTranslation,untranslatedJapanese,englishAnswer}=require('../core/translation-format.cjs');
 const {withholdsLines}=require('../core/gal-native.cjs');
 const {artJunk,artNoTranslation,artList}=require('../core/art-filter.cjs');
 const LINE_WAIT=4000;
@@ -643,7 +643,7 @@ class Reader{
  localTranslation(text,language,returned={},role='line'){
   const strict=this.zeroLatencyEnabled?.(language);
   /* QQ #1116: a stored translation (script track, patch, an earlier machine answer) in another script (Hangul) is no translation of this line */
-  const sane=(value,source)=>value&&!require('../core/text-sanity.cjs').foreignScript(value,text)&&
+  const sane=(value,source)=>value&&!require('../core/text-sanity.cjs').foreignScript(value,text)&&!(language!=='en'&&englishAnswer(value,text))&&
    !(machineTranslation(source)&&untranslatedJapanese(value,text,language))?value:'';
   let script=language==='en'?'':this.gal?.hooks?.scriptTranslation?.(text,returned,role);
   if(script&&!sane(script,returned.source)){script='';delete returned.source;}
