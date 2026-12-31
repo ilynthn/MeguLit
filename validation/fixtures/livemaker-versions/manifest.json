@@ -1,0 +1,72 @@
+{
+  "generator": "https://github.com/pmrowla/pylivemaker",
+  "commit": "1d533d326b55b0df6c2ae280a1924a0b557f5b16",
+  "license": "GPL-3.0-or-later (see ../livemaker/COPYING)",
+  "origin": "1225 row 39 A: written by pylivemaker's own LSB/TpWord layout (construct) at older format versions, from its upstream test script 00000001.lsb (make.py) or from a small script of every versioned command (mix.py); no game, no LiveMaker program file. Run with python -I and pylivemaker installed from that commit.",
+  "files": [
+    {
+      "name": "lsb103-tp102.lsb",
+      "bytes": 3624,
+      "sha256": "9dfb8b45c09f1773fb042c952a8eea8d2228c3938d99475e610048d51e0f70f7",
+      "lsb": 103,
+      "tpword": 102,
+      "made": "make.py ../livemaker/00000001.lsb lsb103-tp102.lsb 103 102"
+    },
+    {
+      "name": "lsb106-tp103.lsb",
+      "bytes": 3624,
+      "sha256": "51828439004aeaeb3c71fe8f4eab54e6e218121e7697b0ffec7961587f6dea38",
+      "lsb": 106,
+      "tpword": 103,
+      "made": "make.py ../livemaker/00000001.lsb lsb106-tp103.lsb 106 103"
+    },
+    {
+      "name": "lsb110-tp104.lsb",
+      "bytes": 4122,
+      "sha256": "13d7292c43d1915ffaf724215e2a8abc1d99c0e8ff3a62c380f7f444e058940f",
+      "lsb": 110,
+      "tpword": 104,
+      "made": "make.py ../livemaker/00000001.lsb lsb110-tp104.lsb 110 104"
+    },
+    {
+      "name": "lsb116-tp104.lsb",
+      "bytes": 4122,
+      "sha256": "e1b35028874530282be22eef7240adf612b889172b0748695f494e9a97f27d18",
+      "lsb": 116,
+      "tpword": 104,
+      "made": "make.py ../livemaker/00000001.lsb lsb116-tp104.lsb 116 104"
+    },
+    {
+      "name": "mix103-100.lsb",
+      "bytes": 1820,
+      "sha256": "63baa29a279cd892fbac41bd7e38d8a24bd3191d9437f1ea40559ea199d5a34d",
+      "lsb": 103,
+      "tpword": 100,
+      "made": "mix.py mix103-100.lsb 103 100"
+    },
+    {
+      "name": "mix107-103.lsb",
+      "bytes": 1867,
+      "sha256": "b21c4a5c6218e8c31e58859c800efbfbe3b7375e7f0091a3e605bd14a13981d0",
+      "lsb": 107,
+      "tpword": 103,
+      "made": "mix.py mix107-103.lsb 107 103"
+    },
+    {
+      "name": "mix111-104.lsb",
+      "bytes": 1927,
+      "sha256": "c91f4e81cc46299a4bfab90327c801a5fe60cf1a3174e33650de2c985976de30",
+      "lsb": 111,
+      "tpword": 104,
+      "made": "mix.py mix111-104.lsb 111 104"
+    },
+    {
+      "name": "mix117-105.lsb",
+      "bytes": 1960,
+      "sha256": "c8b0d0fed69af867201375f3523fd3ad6ad714b8bfd2f895a829ffea6d64e89f",
+      "lsb": 117,
+      "tpword": 105,
+      "made": "mix.py mix117-105.lsb 117 105"
+    }
+  ]
+}

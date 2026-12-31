@@ -83,6 +83,11 @@ validation/fixtures/*
 !validation/fixtures/livemaker/gamemain.lsb
 !validation/fixtures/livemaker/COPYING
 !validation/fixtures/livemaker/manifest.json
+# LiveMaker scripts written by pylivemaker's own layout at older LSB/TpWord versions (1225 row 39 A; no game, see its manifest.json)
+!validation/fixtures/livemaker-versions/
+!validation/fixtures/livemaker-versions/*.lsb
+!validation/fixtures/livemaker-versions/*.py
+!validation/fixtures/livemaker-versions/manifest.json
 validation/**/results*/
 validation/**/*-profile-*/
 
