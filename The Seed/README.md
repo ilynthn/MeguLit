@@ -31,7 +31,7 @@ The Seed/<engine>/<slug>/versions/<exeSha256>.json  版本层：layer version，
 | `seedFormat` | seed 格式版本，现为 1（不写 = 1） |
 | `sourceLangs` | 游戏原文的语言，BCP 47，默认 `["ja"]`，例如 `["en","zh-Hans"]` |
 | `match` | 可选：`{exe, titles, notTitles}`，可读的程序名和标题（汉化改名、库里标题不同时用来认游戏） |
-| `ext` | 可选扩展区 `{<扩展名>: …}`：不认识的扩展客户端忽略。`engineLayout: true` 表示这部作品的台词位置和字色由引擎端给出：引擎端报出排版后走引擎的画字层，本文件的设置垫在下面 |
+| `ext` | 可选扩展区 `{<扩展名>: …}`：不认识的扩展客户端忽略。`engineLayout: true` 表示这部作品的台词位置和字色由引擎端给出：引擎端报出排版后（Unity 不用等，从第一句起）走引擎的画字层，本文件的设置垫在下面 |
 
 跟语言有关的设置放 `settings.lang.<bcp47>`：`annotation`（`ruby` 日文假名 / `ipa` 英文音标 / `pinyin` / `none`）、`pairing`（`script` / `patch` / `machine` / `none`）、`dictionary`、`fontFallback`。客户端按当前学习模式读的源语言取对应块，没有就用语言无关的设置；学习模式本身不进 seed。翻译配对数据（`megulit.lines`）按语言对分，带 `source` / `target`
 

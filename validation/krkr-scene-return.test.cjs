@@ -63,3 +63,26 @@ test('a text the engine did not put in its window does not become the picture th
  const other=rig();other.gal.sceneLineRead('別の描き方の行。','前の行。');for(let i=0;i<30;i++)t.mock.timers.tick(100);assert.deepEqual(other.sent,['dialogSceneLine'],'a line drawn another way');
  const none=rig();none.gal.sceneLineRead('次の行。','どこにもない行。');assert.deepEqual(none.sent,['dialogSceneLine'],'a game whose engine places nothing: as before');
 });
+
+/* 2026-12-26 live, the first settings page of every session (4 of 4): the page took longer to load than the probe looks after a click. Its sample text came,
+   nobody had seen the scene go, and 3 s later the page became the picture of the line: back in the story the line's own picture counted as a new scene,
+   and the text box stood empty until the next click */
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{execFileSync}=require('node:child_process');
+const csc=path.join(process.env.SystemRoot||'','Microsoft.NET/Framework64/v4.0.30319/csc.exe');
+test('the first settings page of a session loads slowly: back from it the line is still there',{skip:!fs.existsSync(csc)&&'requires the Windows .NET Framework compiler'},t=>{
+ const work=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'scene-first-page-'));t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+ const exe=path.join(work,'replay.exe');
+ execFileSync(csc,['/nologo','/target:exe','/platform:x64','/reference:System.Drawing.dll','/out:'+exe,...['../native/GameCapture.cs','../native/GameSceneProbe.cs','helpers/SceneFirstPageReplay.cs'].map(f=>path.join(__dirname,f))],{windowsHide:true});
+ t.mock.timers.enable({apis:['setTimeout']});
+ const told=(text,script)=>{const sent=[];const place=Object.assign(Object.create(OverlayPlacement.prototype),{current:{id:'krkr:33',engine:'krkr',text:'前の行。'},engineSeen:true,goneId:''});
+  const hooks={originalText:script&&{},resolveSource:s=>({status:script.includes(s)?'exact':'none'}),emit(){}};
+  const gal=Object.assign(Object.create(GalNative.prototype),{placement:place,visualFlags:{},hooks,send:m=>sent.push(m.type)});
+  gal.sceneLineRead(text,'前の行。');for(let i=0;i<44;i++)t.mock.timers.tick(100);const first=sent[0];t.mock.timers.tick(100);return {first,sent};};
+ const page=told('サンプルテキストです。',['前の行。','次の行。']);
+ const run=how=>execFileSync(exe,[how],{windowsHide:true,encoding:'utf8',timeout:15000}).trim();
+ assert.equal(run(page.first),'page:hidden click:True return:shown','the line leaves with the page and comes back with its own picture');
+ assert.deepEqual(told('次の行。',['前の行。','次の行。']).sent,['dialogSceneLine'],'a line of the script drawn another way: as before');
+ assert.deepEqual(told('次の行。',null).sent,['dialogSceneLine'],'no script to ask: as before');
+ assert.deepEqual(told('次の行。',[]).sent,['dialogSceneLine'],'a script that was not found answers none to every line: as before');
+ assert.deepEqual(page.sent,['dialogSceneLook','dialogSceneLine'],'the line\'s own picture is still up: a line drawn another way after all');
+});

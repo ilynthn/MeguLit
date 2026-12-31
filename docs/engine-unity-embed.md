@@ -82,7 +82,7 @@ Utage 的 Mono 插件可通过 `draw.unityBacklog` 接管回想行。它读取�
 
 ## 没有种子的游戏
 
-没有种子的 Unity 游戏（含 Utage、Naninovel）走 `core/profiles/engines/unity.cjs` 的 `uncalibrated` 层，`draw.unityLines` 打开。有种子或已校准的游戏不进这一层，行为不变。
+没有种子的 Unity 游戏（含 Utage、Naninovel）走 `core/profiles/engines/unity.cjs` 的 `uncalibrated` 层，`draw.unityLines` 打开。有种子或已校准的游戏不进这一层，行为不变；种子写了 `ext.engineLayout: true` 的除外，它要的就是这一层。
 
 钩子（`native/megulithook/UnityLines.h`）每帧看一次正文所在的文字组件，不改写游戏的字符串：
 

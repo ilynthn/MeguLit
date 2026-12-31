@@ -16,6 +16,7 @@ const withholdsLines=g=>!!(g.rebinding||g.unbinding||g.retiredWindow)&&!g.state.
 const retiredOwner=(owner,pid,started)=>owner&&Number(pid)===owner.pid&&(!started||String(started)===owner.started);
 const MAX_WINDOW_POLLS=13,WINDOW_POLL_MS=1500,FIRST_WINDOW_POLL_MS=800;
 const LINE_LOOKS=30;/* sceneLineRead: 3 s */
+const PAGE_LOOK=17,PAGE_LOOKS=45;/* sceneLineRead: the engine has had its 1.6 s; the probe's three pictures take 1.7 s more */
 class GalNative {
   /* #1267 the art scan's count from its status line (PageLocator 「art scan 3/0 本作品は…」): [groups, foreign], null when the scan
      went on or off (count unknown), undefined for any other status */
@@ -259,15 +260,21 @@ class GalNative {
   /* a line was read (before: the one before it): the scene probe takes the picture as this line's own from here on.
      2026-12-26 (千恋＊万花（千恋万花）, live, one time in three): the settings page's sample text came before the probe had seen the page, so the page became the
      picture of the line and the way back was the change that took the line away. A text the engine has not put in its window, after one that it has, waits
-     for the engine's word (it can come 1.6 s after the text). Without one it is a line drawn another way, unless the scene has gone by then */
+     for the engine's word (it can come 1.6 s after the text). Without one it is a line drawn another way, unless the scene has gone by then.
+     2026-12-31 (the same game, the first settings page of every session): the page took longer to load than the probe looks after a click, so nobody
+     had said that the scene was gone. Where the game's script has the line before and no such text, the probe is asked to look again (dialogSceneLook) */
   sceneLineRead(text,before){
     clearTimeout(this.lineWait);const placed=t=>this.placement?.placedText?.(t)===true;
     if(!placed(before)||placed(text)){this.send({type:'dialogSceneLine'});return;}
-    let looks=0;const look=()=>{
+    /* the line before it is in the script, which therefore is loaded, and this text is not. Asking moves the reading position: put back */
+    const foreign=()=>{const h=this.hooks,o=h?.originalText;if(!o)return false;const at=o.save?.(),of=t=>h.resolveSource(String(t).trim())?.status;
+      try{return of(before)==='exact'&&of(text)==='none';}catch{return false;}finally{if(at)o.load?.(at);}};
+    let looks=0,last=LINE_LOOKS;const look=()=>{
       if(this.stopped)return;
       const away=this.visualFlags?.dialogScene===true;
       if(placed(text)){this.send({type:'dialogSceneLine'});if(away)this.hooks?.emit?.({type:'dialogScene',visible:true,box:false,reason:'page typed'});return;}
-      if(++looks<LINE_LOOKS){this.lineWait=setTimeout(look,100);this.lineWait.unref?.();}else if(!away)this.send({type:'dialogSceneLine'});
+      if(++looks===PAGE_LOOK&&!away&&foreign()){last=PAGE_LOOKS;this.send({type:'dialogSceneLook'});}
+      if(looks<last){this.lineWait=setTimeout(look,100);this.lineWait.unref?.();}else if(!away)this.send({type:'dialogSceneLine'});
     };
     this.lineWait=setTimeout(look,100);this.lineWait.unref?.();
   }

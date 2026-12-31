@@ -16,7 +16,8 @@ const { receive } = require('../core/unity-lines.cjs');
 
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const bare = Profiles.profileFor({ engine: 'unity', exe: 'D:/g/Unknown.exe' });
-const seeds = Profiles.games().filter(g => g.seed && Profiles.engineId(g.engine) === 'unity')
+/* ext.engineLayout: the seed measured nothing of where the text stands and leaves it to the engine layer */
+const seeds = Profiles.games().filter(g => g.seed && Profiles.engineId(g.engine) === 'unity' && g.ext?.engineLayout !== true)
   .map(g => Profiles.profileFor({ engine: g.engine, exe: 'D:/g/' + g.match.exe?.[0], exeSha256: g.match.exeSha256?.[0] }));
 
 /* the hook's messages for a text of rows: every character 24 px wide, rows 40 px apart; readings = [row, x, y offset, text] */
@@ -91,6 +92,23 @@ test('only a Unity game nobody calibrated has its dialogue component followed; a
     assert.doesNotMatch(ED.krkrControlText(ED.settings(p)), /unityLines/);
   }
 });
+
+/* 2026-12-31 (player, 蒼の彼方のフォーリズム（苍之彼方的四重奏）: the game's line stood under MeguLit's reading and translation, with 「这个游戏暂时不能隐藏原文」). Its seed
+   held nothing but its name, and kept it off the layer every Unity game without a seed gets: only the write-back was left, which stops for
+   the run as soon as a third text (the backlog) shows the current line. */
+const aokana = Profiles.games().find(g => g.key === 'aokana'), aokanaBuild = '9c6a938189d4e18dfdbd1891204e35d7b3ed1f8325f24386d354b5838721eb91';
+for (const engine of ['Unity (Aokana)', 'Unity', 'aokana', '']) for (const [build, exeSha256] of [['the measured build', aokanaBuild], ['another build', 'ab'.repeat(32)]])
+  test('苍彼按引擎自己的文字组件藏原文、原位画：引擎名 ' + (engine || '未知') + '，' + build, t => {
+    const p = Profiles.profileFor({ engine, exe: 'D:/g/Aokana.exe', exeSha256, title: aokana.match.titles[1] });
+    assert.equal(p.gameKey, 'aokana'); assert.equal(p.engine, 'unity');
+    assert.equal(p.lang.ja.annotation, 'ruby', "the seed's own values stay");
+    const texts = [], draw = new ED.EngineDraw({ profile: p, transport: { write(c) { texts.push(ED.krkrControlText(c)); }, stop() {} } });
+    draw.setHiding(true);
+    assert.match(texts.at(-1), / unityLines=2 /, 'the game is told to leave its own line undrawn');
+    const r = reader(t, p);
+    r.tell(cells('line', 1, ['「両足を前後に緩く開いて」']));
+    assert.deepEqual([r.page(), r.boxes()], [['「両足を前後に緩く開いて」'], [[160, 500]]], 'the reader draws it where the game had it');
+  });
 
 test('the hook is told to hide only while the original is hidden, and to touch the name plate only when the player asked', () => {
   const texts = [], draw = new ED.EngineDraw({ profile: bare, transport: { write(c) { texts.push(ED.krkrControlText(c)); }, stop() {} } });

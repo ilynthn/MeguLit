@@ -19,6 +19,7 @@ const ALIASES={'bgi':'bgi','ethornell':'bgi','bgi/ethornell':'bgi','yuris':'yuri
 /* 2026-12-10 seed engine folders the adapter names apart from the library's engine names (tools/megulit-adapter/engines.cjs ALIAS):
    The Seed/nitropak/ is the library's "Nitroplus (NPA)" */
 ALIASES.nitropak='nitroplus';
+ALIASES.aokana='unity';/* the script archives of a Unity game (蒼の彼方のフォーリズム（苍之彼方的四重奏）), not another engine: without a label its seed got no Unity layer at all */
 Object.assign(ALIASES,{wolf:'wolf',wolfrpg:'wolf',wolfrpgeditor:'wolf',dxlib:'dxlib',ddsystem:'ddsystem',bootup:'ddsystem',lightvn:'lightvn','light.vn':'lightvn',horkeye:'horkeye',med:'med',keptglyphs:'keptglyphs',luca:'luca',lucasystem:'luca',rugp:'rugp',ages:'rugp',gdi:'gdi'/* what the engine side calls a game nobody knows (native/megulithook/GdiGlyphBody.h) */,silky:'silky'/* only what the engine side says (native/megulithook/SilkyBody.h): the library's "Silky's" is a family, and its older programs stay as they are */});/* the library's names (services/original-engines/registry.cjs) */
 Object.assign(ALIASES,{rgss:'rgss',rgss1:'rgss',rgss2:'rgss',rgss3:'rgss',rgss13:'rgss',rpgmakerxp:'rgss',rpgmakervx:'rgss',rpgmakervxace:'rgss',rpgmakervxxp:'rgss'});
 /* program names many unrelated games share: they count as a weak sign only */
@@ -227,10 +228,12 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
  /* ext.engineLayout: a seed that measured nothing of where the game's text stands, or in what colour, because the engine itself says it (素晴らしき日々,
     2026-12-25: its seed kept the game off the layer that knows, and the line stood 60 px below the game's, white for black). It says so for
     every build it names: found by the engine side, the layout decides, and the seed's values go in under the advice. */
- const seedLayout=!!game?.seed&&game.ext?.engineLayout===true&&!!eng?.uncalibratedReady&&input.advice!==false;
+ /* 2026-12-31 (蒼の彼方のフォーリズム（苍之彼方的四重奏）: 「这个游戏暂时不能隐藏原文」): an engine whose advice waits for no `ready` (Unity: the hook follows the
+    text component itself) gives its layout from the start. A seed could not ask for it, and its game was worse off than one nobody knows. */
+ const seedLayout=!!game?.seed&&game.ext?.engineLayout===true&&!!(eng?.uncalibratedReady||eng?.uncalibrated)&&input.advice!==false;
  const layoutDecides=seedLayout||!!game?.seed&&game.status==='skeleton'&&!seedVersion&&!named&&!!eng?.uncalibratedReady&&input.advice!==false&&/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))&&!game.match.exeSha256.includes(input.exeSha256)&&
   !hit.why.some(w=>w==='script'||w==='pack'),
-  otherBuild=layoutDecides&&input.layoutReady===engine;
+  otherBuild=layoutDecides&&(input.layoutReady===engine||seedLayout&&!eng.uncalibratedReady);
  if(otherBuild){s=merge(s,clone(game.settings||{}));if(seedLayout&&seedVersion)s=merge(s,clone(seedVersion.settings||{}));layers.push(seedLayout?'seed-engine-layout':'seed-other-build');}
  const uncalibrated=(!game||otherBuild)&&(!seedVersion||seedLayout)&&!relayDiff,advice=uncalibrated&&(eng||input.exe)?[require('./uncalibrated.cjs'),input.advice!==false&&(typeof eng?.uncalibrated==='function'?eng.uncalibrated(input):eng?.uncalibrated)].filter(part=>plain(part)&&Object.keys(part).length):[];
  if(advice.length){for(const part of advice)s=merge(s,clone(part));layers.push('engine-uncalibrated');if(input.advice===false)layers.push('advice-off');}
