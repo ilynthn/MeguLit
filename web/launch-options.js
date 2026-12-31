@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {mountLearningLanguages,learningSummary} from './learning-languages.js';
+import {localeChoice} from './game-language.js';
 const words={
  zh:{toggle:'学习模式',on:'开着：启动游戏时读取台词，在原文旁显示注音和译文；单独设置过启动方式的作品按它自己的设置',off:'关着：所有游戏按原样启动，不读取台词，也不显示注音和译文',locked:'请先在设置中关闭「仅使用库」',
  options:'启动选项',choose:'选择启动方式',learn:'带学习启动',play:'只玩游戏',ask:'每次询问',current:'跟随学习模式',default:'当前默认',
@@ -82,6 +83,12 @@ function displayChoice({modal,locale,esc,title,display,embed}){
   form.onsubmit=event=>{event.preventDefault();value=form.elements.display.value||null;dialog.close();};
  });
 }
+/* 2026-12-31 (user: 「游戏不能转日区启动了吗，找不到这个选项」): the Japanese-locale switch sat only at the end of the gear menu. It is about how
+   the game starts, so 启动选项 has it too; both write the same setting */
+function localeRow(locale,on){
+ const {label,hint}=localeChoice(locale);
+ return `<label class="launch-row"><input type="checkbox" name="japanese" ${on?'checked':''}><span><strong>${label}</strong><span>${hint}</span></span></label>`;
+}
 function dialogChoice({modal,state,locale,esc,api,id,settings=false,display=null,embed=''}){
  const w=words[locale],selected=settings?state.saved?.mode||'ask':state.mode;
  const row=mode=>`<label class="launch-row">
@@ -92,6 +99,7 @@ function dialogChoice({modal,state,locale,esc,api,id,settings=false,display=null
   <header><p>${esc(state.title)}</p><h2 id="launch-title">${settings?w.options:w.choose}</h2></header>
   <fieldset aria-labelledby="launch-title">${settings?row('ask'):''}${row('learn')}${row('play')}</fieldset>
   ${display&&(settings?display.available:display.ask)?displayRows(w,display,embed,display.value||(settings?'':'embed')):''}
+  ${settings?localeRow(locale,state.japanese):''}
   <div data-launch-languages hidden></div>
   ${settings?`<p class="launch-hint">${w.reset}</p>`:`<div class="launch-memory">
    <label><input type="checkbox" name="remember">${w.remember}</label><p class="launch-hint">${w.edit}</p></div>`}
@@ -121,7 +129,7 @@ function dialogChoice({modal,state,locale,esc,api,id,settings=false,display=null
   dialog.addEventListener('close',()=>{controls?.dispose();resolve(value);},{once:true});
   form.onsubmit=event=>{
    event.preventDefault();
-   value={mode:form.elements.mode.value,...controls?.read(),remember:settings||form.elements.remember.checked,display:pick&&!pick.hidden&&form.elements.display.value||''};
+   value={mode:form.elements.mode.value,...controls?.read(),remember:settings||form.elements.remember.checked,...(settings?{japanese:form.elements.japanese.checked}:{}),display:pick&&!pick.hidden&&form.elements.display.value||''};
    dialog.close();
   };
  });
@@ -147,9 +155,13 @@ export async function chooseLaunch({id,api,modal,locale,esc,force=false,settings
  const [state,display]=await Promise.all([api('launch_options',{id,includeScripts:true}),displayState().then(value=>({value}),error=>({error}))]);
  const result=await dialogChoice({modal,state,locale,esc,api,id,settings,display:display.value,embed});
  if(!result)return null;
- const {remember,display:picked,...choice}=result;
+ const {remember,display:picked,japanese,...choice}=result;
  if(display.error&&!settings&&choice.mode==='learn')throw display.error;
  if(picked&&picked!==display.value?.value)await api('launch_display_save',{id,display:picked});
+ if(settings&&japanese!==!!state.japanese){
+  const on=(await api('game_locale_mode',{id,japanese})).japanese===true;
+  for(const box of document.querySelectorAll('[data-locale]'))box.checked=on;
+ }
  if(remember){
   const saved=await api('launch_options_save',{id,...choice});
   document.dispatchEvent(new CustomEvent('megulit-launch-options',{detail:{id,saved}}));

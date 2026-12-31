@@ -23,7 +23,7 @@ const MAGICS=[['xp3','58503333'.slice(0,6)],['xp3','5850330d0a'],['pfs-pf8','706
  ['ain','56455253'],['aar','41415200'],['afa','41464148'],['alk','414c4b30'],['qnt','514e5400'],['ai2','41493200'],['gpk','47504b'],['lpk','4c504b'],['ykc','594b433030'],['dxa','4458'],['pac-nep','5041430000'],['arc-advhd','41524332'],['cat2-int','4b494600'],['ogg','4f676753'],['png','89504e47'],['riff','52494646']];
 const ARCHIVE=/\.(xp3|pfs|pf8|arc|pac|pak|dat|ypf|int|mpk|nsa|sar|ns2|gpk|ykc|lpk|mrg|fpk|afs|vfs|dxa|bin|cpz|hxp|lib|lac|pck|epk|vff|isa|nnk|ar2|psb|npk|npa|iga|cpk|wolf|ain|dbs|wad|assets|bundle)$/i;
 /* anything else of some size near the top of the game folder may be an archive in a format no reader knows */
-const NOT_ARCHIVE=/\.(g0[0-2]|g[ia]n|tcr|cgm|exe|dll|ini|cfg|log|url|html?|pdf|ico|png|jpe?g|bmp|gif|webp|ogg|wav|mp3|m4a|flac|opus|mp4|webm|avi|wmv|mpe?g|mkv|ttf|otf|ttc|fon|xml|md|bat|cmd|lnk|sav|sys|reg|manifest|config|txt|ks|tjs|json|rpy|rpyc|lua|cs|js|css|vdf|acf|dmp)$/i;
+const NOT_ARCHIVE=/\.(g0[0-2]|g[ia]n|tcr|cgm|exe|dll|ini|cfg|cfu?|log|url|html?|pdf|ico|png|jpe?g|bmp|gif|webp|ogg|wav|mp3|m4a|flac|opus|mp4|webm|avi|wmv|mpe?g|mkv|ttf|otf|ttc|fon|xml|md|bat|cmd|lnk|sav|sys|reg|manifest|config|txt|ks|tjs|json|rpy|rpyc|lua|cs|js|css|vdf|acf|dmp)$/i;
 const SCRIPTISH=/\.(ks|tjs|ast|txt|scr|ss|s|sc|scn|ws2|ybn|bsc|ain|rpy|json|lua|nut|asb|mjo|hcb|dbs|lin)$/i;
 const SKIP_DIR=/^(save|savedata|movie|movies|video|bgm|sound|voice|se|logs?|\.megulit|_commonredist|directx|redist)$/i;
 
@@ -44,7 +44,12 @@ function inventory(dir,{depth=2,limit=6000,deadline=Infinity}={}){
    let size=0;try{size=fs.statSync(full).size;}catch{}inv.files++;inv.bytes+=size;const ext=(path.extname(e.name).toLowerCase()||'(none)').slice(0,12);inv.ext[ext]=(inv.ext[ext]||0)+1;
    if(fp.DOCUMENT.test(e.name))continue;
    if(SCRIPTISH.test(e.name))inv.scripts++;
-   if((ARCHIVE.test(e.name)&&size>=4096||!NOT_ARCHIVE.test(e.name)&&size>=512&&level<=1)&&inv.archives.length<48){const h=head(full);inv.archives.push({name:maskString(path.relative(dir,full).replace(/\\/g,'/')).slice(0,120),size,magic:magicHex(h),format:format(h)||fp.archiveInfo(e.name,magicHex(h)).format,_path:full});}}};
+   if((ARCHIVE.test(e.name)&&size>=4096||!NOT_ARCHIVE.test(e.name)&&size>=512&&level<=1)&&inv.archives.length<48){const h=head(full);inv.archives.push({name:maskString(path.relative(dir,full).replace(/\\/g,'/')).slice(0,120),size,magic:magicHex(h),format:format(h)||fp.archiveInfo(e.name,magicHex(h)).format,_path:full});}
+   /* 1225 row 39B: a KiriKiri program built by Releaser carries its XP3 archive after its sections (xp3.packedBase); the
+      archive counts like a data.xp3 beside it. The .cf next to it is the engine's settings file, not an archive. No _path:
+      the samplers read an archive from its first byte, which here is the program's */
+   else if(level===0&&/\.exe$/i.test(e.name)&&inv.archives.length<48){let at=null;try{at=require('./original-engines/xp3.cjs').packedBase(full);}catch{}
+    if(at!==null){const h=require('./original-engines/kit.cjs').readAt(full,at,16);inv.archives.push({name:maskString(e.name).slice(0,120),size:size-at,magic:magicHex(h),format:format(h),embedded:true});}}}};
  walk(dir,0);inv.archives.sort((a,b)=>b.size-a.size);return inv;}
 
 /* readers that scan whole folders for anything text-like: they must never outrank or delay a dedicated reader */

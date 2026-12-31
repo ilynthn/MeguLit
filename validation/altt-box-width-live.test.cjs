@@ -92,3 +92,27 @@ test('dragging an Alt+T slider shows its value in its own row, no bubble over th
   t.diagnostic(JSON.stringify(bare));
   assert.ok(bare.bubble&&bare.bubble.text===String(Number(bare.value))&&bare.bubble.bottom<=bare.thumbY, 'a bare slider keeps its bubble '+JSON.stringify(bare));
 });
+
+/* 大穢（大秽）, KiriKiri, 1.4.48: the script breaks its lines by hand, the translation came back with the same break, and a text box dragged wider
+   changed nothing */
+test('亲手把文字换行宽度拉宽后，译文不再停在剧本的手动换行；没拉过的排版不变', {skip:!findBrowser()}, async t => {
+  const page = await readerWithMenu(t), jp = '若者たちは流行りの服に身を包み、\n涼しい色合いをして居並んでいる。', zh = '年轻人们穿着时髦衣服，\n清一色地裹着冷色调衣衫。\n真热闹。';
+  await page.evaluate(([jp])=>{const b=window.__megulitChinese;b.applyGalPreferences({translationSize:24,width:50},{persist:false});b.galStatus({hookActive:true,dialogVisible:true,hookSequence:6,hookSourceOrigin:'live',hookSource:jp});},[jp]);
+  await page.waitForFunction(text=>window.__megulitChinese.current===text,jp);
+  await page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[jp,zh]);
+  await page.waitForFunction(zh=>document.querySelector('.megulit-hook-reader .megulit-cn-output')?.textContent===zh,zh);
+  const look = () => page.evaluate(async c=>{const b=window.__megulitChinese,p=b.galPreferences();
+    b.galLayout({readerX:c.width*p.x/100,readerY:c.height*p.y/100,readerWidth:c.width*p.width/100,readerHeight:c.height*p.height/100,clientX:0,clientY:0,clientWidth:c.width,clientHeight:c.height});
+    await new Promise(r=>setTimeout(r,250));
+    const cn=document.querySelector('.megulit-hook-reader .megulit-cn-output'),range=document.createRange();range.selectNodeContents(cn);
+    return {rows:new Set([...range.getClientRects()].filter(r=>r.width>1).map(r=>Math.round(r.top/6))).size,spans:cn.querySelectorAll('.megulit-soft-break').length,text:cn.textContent,by:p.widthSource};},CLIENT);
+  const kept = await look();
+  assert.deepEqual(kept, {rows:3,spans:0,text:zh,by:''}, 'nobody dragged: the three rows as they came');
+  await page.evaluate(()=>window.__megulitChinese.applyGalPreferences({width:90},{persist:false}));
+  assert.deepEqual(await look(), kept, 'a width that was measured or set by a profile is not the user\'s');
+  await page.evaluate(()=>window.__megulitChinese.applyGalPreferences({width:50},{persist:false}));
+  const drag = v => page.evaluate(v=>{const i=document.querySelector('.megulit-cn-dialog[open] input[name=galWidth]');i.value=String(v);i.dispatchEvent(new Event('input',{bubbles:true}));},v);
+  await drag(40);assert.equal((await look()).rows, 3, 'made narrower: as before');
+  await drag(80);
+  assert.deepEqual(await look(), {rows:2,spans:1,text:zh,by:'user'}, 'dragged wider: goes on after the comma, turns after the finished sentence');
+});

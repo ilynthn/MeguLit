@@ -61,6 +61,8 @@ function insert(scene,{scenario,command,target,hist,wait,stop}){
    if(speed!==g.speed){speed=g.speed;cue('speed',{value:String(speed)});}
    if(g.type===7){
     closeRun();
+    // TpWord 100 and 101 give an expression, not a name: the line cannot be joined across a value nobody can name
+    if(g.variable===undefined){flush();continue;}
     if(g.variable)(row.refs??=[]).push({start:offset,end:offset,ref:g.variable});
     continue;
    }
@@ -73,7 +75,7 @@ function insert(scene,{scenario,command,target,hist,wait,stop}){
    continue;
   }
   closeRun();
-  if(g.type===9)continue; // a picture standing in the sentence
+  if(g.type===9||g.type===10)continue; // a picture standing in the sentence, or a variable only the history shows
   const control=g.type===3?['break','page','wait','clear'][g.breakType]:
    g.type===4?'indent':g.type===5?'undent':
     g.type===6&&g.event.split('\r\n',1)[0]==='\x01PAUSE'?'wait':null;

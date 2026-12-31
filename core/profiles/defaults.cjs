@@ -291,6 +291,10 @@ module.exports={
      end, goes on the same page (the game went on in that row after a click wait). false = the kernel: only a line that starts below
      the page's rows goes on the page */
   rowContinues:false,
+  /* 2026-12-31 (銀色、遥か（银色，遥远）) the engine's script prints the rows of one message as separate texts and waits for a click only after the last: a text
+     put on the row below with no click and no pause in between goes on with the line (core/engine-body.cjs below). false = the kernel: a finished
+     sentence on a row of its own is a line of its own (BGI, Majiro: the poster's row, then the post) */
+  breakRunsOn:false,
   /* 2026-12-23 (素晴らしき日々: every line stood there whole and bare for a moment, went away and was typed again) on a page of engine
      rows the newest line waits for its source, at most 0.4 s, and comes in with the reader's typewriter and furigana. false = the kernel:
      it is drawn bare as soon as the engine reports its places */

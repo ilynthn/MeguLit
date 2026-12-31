@@ -3,6 +3,8 @@
 const fs=require('node:fs'),path=require('node:path');
 const vf=require('./livemaker.cjs'),{readAt}=require('./file-key.cjs');
 const script=n=>/\.lsb$/i.test(n);
+const refusal=e=>/^LIVEMAKER_[A-Z0-9_]+$/.test(e?.message||'');
+const leaf=name=>name.split(/[\\/]/).pop();
 function isArchive(file){
  const exe=/\.exe$/i.test(file),size=fs.statSync(file).size;
  if(size<6)return false;
@@ -45,9 +47,9 @@ function entries(dir,deadline,decode){
   names.add(key);
   if((left-=bytes.length)<0||out.length>=vf.LIMITS.entries)throw Error('LIVEMAKER_SCRIPT_BUDGET');
   if(Date.now()>deadline)throw Error('BUDGET');
-  out.push(decode(bytes,name));
+  try{out.push(decode(bytes,name));}catch(e){if(refusal(e))e.file??=leaf(name);throw e;}
  }
- for(const file of files){
+ for(const file of files){try{
   if(script(file)){
    const size=fs.statSync(file).size;
    if(size>vf.LIMITS.script||size>left)throw Error('LIVEMAKER_SCRIPT_BUDGET');
@@ -57,7 +59,7 @@ function entries(dir,deadline,decode){
    try{for(const e of archive.entries)if(script(e.name))add(e.name,e.read());}
    finally{archive.close();}
   }
- }
+ }catch(e){if(refusal(e))e.file=e.file===undefined||script(file)?path.basename(file):`${path.basename(file)} 里的 ${e.file}`;throw e;}}
  return out;
 }
 function scenes(dir,{deadline=Infinity}={}){
@@ -73,10 +75,26 @@ function semanticScenes(dir){
  return entries(dir,Infinity,semanticScript).filter(m=>m.records.length);
 }
 function unsupported(dir){
- try{scenes(dir);}catch(e){return /^LIVEMAKER_[A-Z0-9_]+$/.test(e.message)?e.message:'';}
+ try{scenes(dir);}catch(e){return refusal(e)?e.message:'';}
  return '';
 }
-module.exports={id:'livemaker',hint:'VF / LSB',sources,scenes,parse,unsupported,isArchive,
+/* 2026-12-31 (1225 row 39 A): which script stopped the reading and what it lacks, so a probe says more than the code. It is
+   uploaded with the probe: file names, numbers and the code only, never a folder or a word of the script */
+function unsupportedDetail(dir){
+ let error;try{scenes(dir);return '';}catch(e){error=e;}
+ if(!refusal(error))return '';
+ const code=error.message,where=(error.file?`${error.file}：`:'')+(Number.isSafeInteger(error.at)?`第 ${error.at} 字节，`:'');
+ const {min,max}=vf.LSB_VERSIONS;
+ if(code==='LIVEMAKER_UNSUPPORTED_LSB_VERSION'){
+  const head=Buffer.alloc(4);head.writeUInt32LE(error.version>>>0);
+  if(head.toString('latin1')==='Live')return `${where}这是 LiveMaker 编辑器存的文本剧本，不是编译后的 .lsb，原文读取只读编译后的剧本`;
+  return `${where}LSB 版本 ${error.version}。能读的是 ${min} 到 ${max}（LiveMaker 2 和 3）；${error.version<min?'更老':'更新'}的版本没有公开的格式资料`;
+ }
+ if(code==='LIVEMAKER_INVALID_CP932')return `${where}这里的文字不是日文 Shift-JIS（CP932）编码。原文读取只认日文原版剧本，改过编码的剧本（例如别的语言的版本）读不了`;
+ if(code==='LIVEMAKER_COUNT')return `${where}一个数量是 ${error.count}，超过上限 ${error.limit} 或比剩下的字节还多，剧本可能损坏或不是这个格式`;
+ return `${where}${code}`;
+}
+module.exports={id:'livemaker',hint:'VF / LSB',sources,scenes,parse,unsupported,unsupportedDetail,isArchive,
  semanticSources:sources,semanticScenes,semanticScript,semanticVersion:'lsb117-1',
  // External overlays are intentionally disabled until their precedence is known.
  archives:()=>[],test:()=>false};

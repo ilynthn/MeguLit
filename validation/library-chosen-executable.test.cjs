@@ -53,3 +53,39 @@ test('a game the user never re-pointed keeps following the scan, and a picked pr
  await f.scan(false);
  assert.deepEqual(f.game(),[{id:game.id,executable:f.scanned}],'a picked program that no longer exists does not keep the game pointing at nothing');
 });
+
+/* User report 2026-12-31: every restart of MeguLit put another program back, and the right one had to be picked again. */
+test('a game removed and added again with the right program keeps it when the startup scan prefers another one',async t=>{
+ const f=fixture(t),picked=path.join(path.dirname(f.scanned),'play.exe');
+ fs.writeFileSync(picked,Buffer.alloc(90000));
+ await f.scan(false);
+ const [listed]=f.game();assert.equal(listed.executable,f.scanned);
+ const db=store.openStore(f.root);try{db.prepare('UPDATE games SET removed_at=1').run();}finally{db.close();}
+ f.save(undefined,picked);
+ assert.deepEqual(f.game(),[{id:listed.id,executable:picked}]);
+ for(const incremental of [true,false]){
+  await f.scan(incremental);
+  assert.deepEqual(f.game(),[{id:listed.id,executable:picked}]);
+ }
+});
+
+test('a program picked on a disc that is not in the drive now is still the choice for its game',t=>{
+ const f=fixture(t),absent=[...'QRSTUVWXYZ'].map(letter=>letter+':\\').find(drive=>!fs.existsSync(drive));
+ if(!absent)return t.skip('every drive letter is in use');
+ const dir=path.dirname(f.scanned),item={key:'k1',title:'Some Game',exe:f.scanned,dir,source:'folder',variants:[]},disc=path.join(absent,'game.exe');
+ reconcile(f.root,[item]);
+ const db=store.openStore(f.root);
+ try{const row=db.prepare('SELECT id,original FROM games').get(),original=JSON.parse(row.original);original.library.executableChosen=true;original.library.exe=disc;
+  db.prepare('UPDATE games SET executable=?,original=? WHERE id=?').run(disc,JSON.stringify(original),row.id);}finally{db.close();}
+ reconcile(f.root,[item]);
+ assert.deepEqual(f.game().map(g=>g.executable),[disc]);
+});
+
+test('picking another program forgets the launcher worked out for the previous one',()=>{
+ const {choose}=require('../services/library.cjs'),game='C:\\g\\game.exe',clean='C:\\g\\game2.exe';
+ const replaced={exe:clean,launchVia:'',drm:{kind:'softdenchi',wrapped:game,from:game}};
+ assert.equal(choose(replaced,clean,clean).drm.from,game,'only the title was edited');
+ const again=choose(replaced,clean,game);assert.equal(again.drmKept,true,'the program MeguLit replaced was picked again: start it as it is');assert.equal(again.drm,undefined);
+ const other=choose({exe:game,launchVia:'C:\\g\\a.exe',drm:{wrapped:game,from:game}},game,'C:\\g\\b.exe');
+ assert.equal(other.launchVia,undefined);assert.equal(other.drm,undefined);assert.equal(other.drmKept,undefined);
+});

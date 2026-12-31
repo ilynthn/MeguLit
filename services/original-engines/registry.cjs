@@ -416,16 +416,13 @@ function packedKiri(f){
    if(!stat.isFile()||stat.size<20000)return null;
    const kit=require('./kit.cjs'),pe=kit.peInfo(file);
    if(!pe?.program||pe.bits!==32)return null;
-   const tail=kit.peOverlay(file);
-   if(!tail||tail.size<19)return null;
-   const marker=require('./xp3.cjs').MAGIC;
-   const offset=kit.readAt(file,tail.at,Math.min(tail.size,16384)).indexOf(marker);
-   if(offset<0||offset+19>tail.size)return null;
+   const offset=require('./xp3.cjs').packedBase(file);
+   if(offset===null)return null;
    const data=kit.peResource(file,16);
    if(!data||data.length<40||data.readUInt16LE(0)!==data.length)return null;
    const record=data.toString('utf16le',6);
    return record.startsWith('VS_VERSION_INFO\0')&&/FileDescription\0+TVP\(KIRIKIRI\) 2 core\b/i.test(record)&&
-    /InternalName\0+tvp2\/win32\0/i.test(record)?{file,offset:tail.at+offset}:null;
+    /InternalName\0+tvp2\/win32\0/i.test(record)?{file,offset}:null;
   }catch{return null;}
  })||null;
 }

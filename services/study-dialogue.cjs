@@ -3,6 +3,7 @@
 const {language,order,base} = require('../core/study-languages.cjs');
 const {resolveOptions} = require('../core/providers.cjs');
 const chain = require('./translation-chain.cjs');
+const {wordless} = require('../core/translation-format.cjs');
 const {isBody,ScriptLineSync} = require('../core/script-line-sync.cjs');
 
 function choice(reader) {
@@ -108,6 +109,7 @@ async function translate(reader, text, sourceLanguage, targetLanguage, current) 
   // corresponding translation profile. Do not promote that to consent.
   if (prefs.provider==='google' && reader.folder && !Object.hasOwn(require('../core/json-file.cjs').read(
     require('node:path').join(reader.folder,'translation-profiles.json'))||{},'google')) return {state:'unverified'};
+  if (wordless(text)) return {text,source:'script',provider:''};
   const options = resolveOptions({...prefs,sourceLanguage,targetLanguage,detached:true,
     translationPrompt:reader.workPrompt || '',gameMemory:reader.gameMemoryView?.()});
   reader.loadKeys();
