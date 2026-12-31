@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const path=require('node:path'),readline=require('node:readline');
-const {dispatch}=require('./bridge.cjs'),{Runtime}=require('./runtime.cjs');
+const {dispatch}=require('./bridge.cjs'),{Runtime}=require('./runtime.cjs'),{MAX_IMAGES,IMAGES_BYTES}=require('./feedback.cjs');
 const root=(process.env.MEGULIT_ROOT||process.env.TOME_FINAL_ROOT)?path.resolve(process.env.MEGULIT_ROOT||process.env.TOME_FINAL_ROOT):path.resolve(__dirname,'..');
 const reply=value=>process.stdout.write(JSON.stringify(value)+'\n');
 const runtime=new Runtime(root,(event,data)=>reply({event,data}));let closing=false,active=0,maintenance=false;
 runtime.stopSeedLive=require('./seed-live.cjs').subscribe(root,{
  onRenew:signal=>require('./adapt-component-feed.cjs').refresh(root,signal)
 });
+/* how long a request may be. A page picture for OCR and the feedback window's screenshots (#2841: some above 512 KB took the whole
+   log package with them) come as base64 inside the request; everything else is small. */
+const LINE=512*1024,PAGE_LINE=1536*1024,SHOTS_LINE=Math.ceil(IMAGES_BYTES/3)*4+LINE;
+const lineLimit=request=>request?.action==='novel_comic_ocr'&&Number.isSafeInteger(request.page)&&typeof request.data==='string'?PAGE_LINE:
+ request?.action==='diagnostics_build_all'&&Array.isArray(request.images)&&request.images.length<=MAX_IMAGES?SHOTS_LINE:LINE;
+/* a line too long to be read still gets its answer: the host writes the id first, and a caller without one waits for minutes */
+const lineId=line=>{const id=Number(/^\{"id":(\d{1,16}),/.exec(line.slice(0,64))?.[1]);return Number.isSafeInteger(id)?id:null;};
 const input=readline.createInterface({input:process.stdin,crlfDelay:Infinity});
 async function handle(line){
  let id=null,counted=false,exclusive=false;
- try{if(line.length>1536*1024)throw Error('REQUEST_TOO_LARGE');const envelope=JSON.parse(line);id=envelope.id;const request=envelope.request;
-  if(line.length>512*1024&&(request?.action!=='novel_comic_ocr'||!Number.isSafeInteger(request.page)||typeof request.data!=='string'))throw Error('REQUEST_TOO_LARGE');
+ try{if(line.length>SHOTS_LINE){id=lineId(line);throw Error('REQUEST_TOO_LARGE');}const envelope=JSON.parse(line);id=envelope.id;const request=envelope.request;
+  if(line.length>LINE&&line.length>lineLimit(request))throw Error('REQUEST_TOO_LARGE');
   if(!Number.isSafeInteger(id)||!request||typeof request.action!=='string')throw Error('INVALID_REQUEST');
   if(request.action==='__shutdown'){closing=true;await runtime.stop();reply({id,ok:true,data:{stopped:true}});input.close();return;}
   if(closing)throw Error('RUNTIME_STOPPED');if(maintenance)throw Error('BACKUP_BUSY');if(request.action==='backup_apply'){if(active||runtime.remoteGames?.downloads.running||require('./novel/source/downloads.cjs').busy(root))throw Error('BACKUP_BUSY');maintenance=true;exclusive=true;}active++;counted=true;const data=await dispatch(request,runtime);reply({id,ok:true,data});

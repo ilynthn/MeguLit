@@ -38,7 +38,7 @@ function images(list){
  }
  return out;
 }
-module.exports.images=images;module.exports.MAX_IMAGES=MAX_IMAGES;
+module.exports.images=images;module.exports.MAX_IMAGES=MAX_IMAGES;module.exports.IMAGES_BYTES=IMAGES_BYTES;
 /* the feedback window's opening state: the game being played (the one the reader is bound to, else the one launched last
    within 12 hours), the recent games to pick another, and Yui's switch and latest fault */
 function context(root,db,{current=null,now=new Date()}={}){
