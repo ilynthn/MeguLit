@@ -138,8 +138,17 @@ public sealed class GameSceneProbe : IDisposable {
  public bool Full=true, Box;
  // Identify the input that froze the comparison, not the later frame
  // that won the vote. A new engine line can arrive between the two.
- public long InputMillis { get { return inputAt==DateTime.MinValue?0:new DateTimeOffset(inputAt).ToUnixTimeMilliseconds(); } }
+ public long InputMillis { get { var at=opener!=DateTime.MinValue?opener:inputAt;return at==DateTime.MinValue?0:new DateTimeOffset(at).ToUnixTimeMilliseconds(); } }
  public bool AwaitingChange { get { return baseline!=null; } }
+ // The host has read a text that is no line of the game's script and that the engine did not put in its text window (core/gal-native.cjs
+ // sceneLineRead). The look at the player's click may be long over: the game's settings page took that long to load (2026-12-26,
+ // 千恋＊万花（千恋万花）, the first time in every session). The page was then taken for the picture of the line, and the way back for the change
+ // that takes the line away. So the picture is held against the line's own once more. What it finds was opened by that click (opener).
+ DateTime clickAt,opener;
+ public bool Look(DateTime at){
+  if(hidden||covered||!touched||linePicture==null)return false;
+  Settle();baseline=linePicture;baseBox=lineBox;baseView=null;inputAt=at;asked=false;opener=clickAt;return true;
+ }
  // The probe itself hid the text window (E578, box band only) and waits to see it back.
  // The line still stands on the engine's page (CaptureSchedule.LineStands): what hid it lies over it, and one such screen can open out
  // of another (the menu closes, the dialogue shows for a moment, the backlog comes up). The picture has to hold this long to count as
@@ -155,7 +164,7 @@ public sealed class GameSceneProbe : IDisposable {
  // the line on its page, and it was taken away under an open text window.)
  int freezes;
  public void Seen(int count){if(count==freezes)return;freezes=count;stood=stoodBox=windowBox=null;if(hidden)return;Settle();last=lastBox=lastView=prior=priorBox=linePicture=lineBox=null;}
- public void Reset(){stood=stoodBox=windowBox=null;touched=own=true;ReferenceAspect=0;Ask=wondering=slight=slightHidden=put=putHidden=still=stir=fadeHidden=false;prior=priorBox=stirPicture=null;stirMask=null;askAt=DateTime.MinValue;last=null;baseline=null;lastBox=null;baseBox=null;linePicture=lineBox=null;changed=returned=0;hidden=boxHidden=look=Page=covered=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
+ public void Reset(){opener=DateTime.MinValue;stood=stoodBox=windowBox=null;touched=own=true;ReferenceAspect=0;Ask=wondering=slight=slightHidden=put=putHidden=still=stir=fadeHidden=false;prior=priorBox=stirPicture=null;stirMask=null;askAt=DateTime.MinValue;last=null;baseline=null;lastBox=null;baseBox=null;linePicture=lineBox=null;changed=returned=0;hidden=boxHidden=look=Page=covered=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  // the game's next line, or nothing
  // The input that opens a page never brings the next line, so text the hook reads before the player's next click is the page drawing lines
  // again (a backlog's newest entry is the line itself): the comparison goes on.
@@ -232,7 +241,7 @@ public sealed class GameSceneProbe : IDisposable {
   if(stood!=null){baseline=linePicture=stood;baseBox=lineBox=stoodBox;baseView=null;inputAt=at;look=true;asked=false;}
  }
  // the comparison is over, the line is still the same
- void Settle(){Ask=wondering=slight=slightHidden=put=putHidden=still=stir=fadeHidden=false;stirPicture=null;stirMask=null;askAt=DateTime.MinValue;baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=look=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
+ void Settle(){opener=DateTime.MinValue;Ask=wondering=slight=slightHidden=put=putHidden=still=stir=fadeHidden=false;stirPicture=null;stirMask=null;askAt=DateTime.MinValue;baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=look=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Input(){Input(DateTime.UtcNow);}
  // Games open their pages with keys of their own too (F keys, letters, Home and End): the save and load page and the title came up that way and the
  // line stayed on them (2026-12-25, 3days（三天）). Which key does what nobody knows, so one is looked at like a click: it may be the next line.
@@ -251,14 +260,14 @@ public sealed class GameSceneProbe : IDisposable {
  }
  public void Input(DateTime at){Input(at,false);}
  public void Input(DateTime at,bool page){
-  touched=true;
+  touched=true;clickAt=at;
   if(covered&&!hidden)return;
   asked=page;
-  if(page&&!hidden&&baseline!=null){if(!look)still=false;look=true;Ask=wondering=false;askAt=DateTime.MinValue;inputAt=at;seen=0;return;}
+  if(page&&!hidden&&baseline!=null){if(!look)still=false;look=true;Ask=wondering=false;askAt=opener=DateTime.MinValue;inputAt=at;seen=0;return;}
   /* An input while the one before is still watched, and nothing has come of that: the watch starts over with this one. The backlog closed, the
      picture was watched on for 1.9 s, and a click on the menu in the last of it was never looked at: the line stood over menu and save page
      (2026-12-25). */
-  if(!hidden&&baseline!=null&&changed==0&&candidateAt==DateTime.MinValue&&askAt==DateTime.MinValue&&boxAt==DateTime.MinValue&&pageAt==DateTime.MinValue){inputAt=at;seen=0;return;}
+  if(!hidden&&baseline!=null&&changed==0&&candidateAt==DateTime.MinValue&&askAt==DateTime.MinValue&&boxAt==DateTime.MinValue&&pageAt==DateTime.MinValue){inputAt=at;opener=DateTime.MinValue;seen=0;return;}
   if(!hidden&&baseline!=null&&wondering&&askedBox&&Answered(at))Settle();
   if(hidden||baseline!=null||last==null||!WindowUp())return;
   look=page;pageAt=askAt=DateTime.MinValue;still=page&&Apart(prior,last,priorBox,lastBox)<=StillCells;

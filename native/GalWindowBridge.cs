@@ -767,6 +767,8 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         /* the engine still has the line on its page: what the click opened lies over it (GameSceneProbe.OverLine) */
         else if(type=="scenePage"){lock(Scene){long input=Convert.ToInt64(d["inputAt"]);if(Scene.OverLine(input))Emit(new{type="dialogScene",visible=false,page=true,reason=Scene.Reason,box=Scene.Box,inputAt=input});}}
         else if(type=="dialogSceneLine"){EvidenceCapture.Line(Target);lock(Scene)if(Scene.Crossed((long)Num(d,"scene",0)))return;lock(Scene){Scene.Line();Recovering=false;if(Schedule!=null)Schedule.Search(false);}CoverText.Line(DateTime.UtcNow);GameUi.Clear();}
+        /* a text that is no line of the game: is the line's own picture still up (GameSceneProbe.Look)? The frames are those of a click */
+        else if(type=="dialogSceneLook"){lock(Scene){if(!Scene.Look(DateTime.UtcNow))return;Recovering=Schedule!=null&&Schedule.MayRecover;}if(Schedule!=null){Schedule.Next();Schedule.Search(Recovering);}}
         /* the reader shows the line again on the engine's word, not the probe's */
         else if(type=="dialogSceneBack"){lock(Scene)Scene.Back((long)Num(d,"scene",0),DateTime.UtcNow);}
         else if(type=="dialogVisibility"){DialogVisible=Bool(d,"visible");DialogWaiting=!DialogVisible&&Bool(d,"waiting");}
