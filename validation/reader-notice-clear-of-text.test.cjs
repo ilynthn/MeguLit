@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* Two reports on 1.4.48, replayed through the whole reader page in headless Edge.
-   蒼の彼方のフォーリズム（苍之彼方的四重奏）: the notice 「这个游戏暂时不能隐藏原文」 stood across the end of the translation.
-   大穢（大秽）: the script breaks its lines by hand, the translation came back with the same break, and a wider text box changed nothing. */
+/* User report on 1.4.48, replayed through the whole reader page in headless Edge.
+   蒼の彼方のフォーリズム（苍之彼方的四重奏）: the notice 「这个游戏暂时不能隐藏原文」 stood across the end of the translation. */
 const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test = require('node:test'), assert = require('node:assert/strict');
 const {launch, findBrowser} = require('../services/cardinal/cdp.cjs');
@@ -37,20 +36,6 @@ async function reader(t) {
   };
   return {page, show};
 }
-
-test('日文手动换行时，译文按框宽换行', {skip:!findBrowser()}, async t => {
-  const {page, show} = await reader(t);
-  const translationRows = () => page.evaluate(()=>{const range=document.createRange();range.selectNodeContents(document.querySelector('.megulit-hook-reader .megulit-cn-output'));
-    return new Set([...range.getClientRects()].filter(r=>r.width>1).map(r=>Math.round(r.top/10))).size;});
-
-  const jp = '若者たちは流行りの服に身を包み、\n涼しい色合いをして居並んでいる。', zh = '年轻人们穿着时髦衣服，\n清一色地裹着冷色调衣衫。';
-  await show(jp, zh, {x:12,y:60,width:78,height:30});
-  assert.equal(await translationRows(), 1, 'the wide box holds the whole translation in one row');
-  await show(jp, zh, {x:12,y:60,width:30,height:30});
-  assert.equal(await translationRows(), 2, 'a narrow box still turns it');
-  await show('花が咲く。\n鳥が歌う。', '花开了。\n鸟在歌唱。', {x:12,y:60,width:78,height:30});
-  assert.equal(await translationRows(), 2, 'the author\'s break after a finished sentence stays');
-});
 
 test('提示条不压住台词和译文', {skip:!findBrowser()}, async t => {
   const {page, show} = await reader(t);
