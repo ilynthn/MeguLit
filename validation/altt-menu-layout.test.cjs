@@ -94,7 +94,7 @@ test('Alt+T keeps every setting once, exposes all ten pages and follows script a
   });
   assert.deepEqual(availability,[false,true,false],'a game without a script has no script switch');
   const shape=await probe(cdp,d=>{
-   const rail=d.querySelector('.megulit-menu-tabs'),buttons=[...rail.querySelectorAll('[data-menu-key]')];
+   const rail=d.querySelector('.megulit-menu-tabs'),buttons=[...rail.querySelectorAll('[data-menu-key]')].filter(b=>b.checkVisibility());/* 「影视」只在播放页里露出来 */
    return [buttons.length,rail.scrollHeight<=rail.clientHeight+1];
   });
   assert.deepEqual(shape,[10,true],'all ten entries fit at the default height');

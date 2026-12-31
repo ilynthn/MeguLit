@@ -1,0 +1,4 @@
+hls.js 1.7.5
+https://github.com/video-dev/hls.js (npm package hls.js@1.7.5)
+hls.min.mjs = dist/hls.min.mjs, hls.worker.js = dist/hls.worker.js; an SPDX line was added and the source map comment removed.
+License: Apache-2.0, see LICENSE.

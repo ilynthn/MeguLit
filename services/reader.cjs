@@ -1122,8 +1122,12 @@ class Reader{
    const picked=args.dictionary?{translation:String(args.translation||'').slice(0,1000),translationSource:args.translation?'dictionary':''}:
     line?{translation:line.assist?.text||'',translationSource:line.assist?.source||''}:this.sentenceTranslation(args.text,String(args.translation||'').slice(0,1000));
    args={...args,translation:picked.translation};args.translationSource=picked.translationSource;const extra={aiNote:args.aiNote&&typeof args.aiNote.text==='string'?{kind:args.aiNote.kind==='summary'?'summary':'explain',text:args.aiNote.text.slice(0,2000)}:null,translation:picked.translation.slice(0,1000),translationSource:picked.translationSource,gameTitle:args.dictionary?(args.bookTitle||''):gameTitle};
-   if(selection){extra.studyLanguage=studyLanguage;extra.assistLanguage=line?.languages[1]||'';extra.locale=this.uiLanguage();}
+   if(selection){extra.studyLanguage=studyLanguage;extra.assistLanguage=line?.languages[1]||args.assistLanguage||'';extra.locale=this.uiLanguage();}
    if(!args.dictionary&&!selection)try{const insights=require('./learning-insights.cjs'),learning=this.runtime.learning(),resolved=learning.readings.resolve(await learning.tokenize(args.text));let pairs=[];try{pairs=this.gal?.hooks?.resolveSource?.(args.text)?.ruby||[];}catch{}/* one rule for every example line (core/example-ruby.cjs): game ruby → dictionary reading, names and guesses bare */extra.sentenceHtml=require('../core/example-ruby.cjs').exampleCardHtml(args.text,resolved,{pairs,gameRuby:this.gal?.gameRuby?.dict(this.gal?.styleSync?.profileKey)||{},start:args.start,end:args.end});void insights;}catch{}
+   /* 出处（哪部影视、第几季第几集、几秒）和学习语言，给牌组分组用（services/library-reader.cjs） */
+   if(args.dictionary&&args.source){extra.source=args.source;extra.language=args.language;}
+   /* 看视频时做卡：播放页录下的这一句原声和截图（services/library-reader.cjs 填的，页面传来的不算） */
+   if(args.dictionary&&args.captured&&config.ankiGameMedia!==false){if(args.captured.image)extra.screenshot=args.captured.image;if(args.captured.audio){extra.sentenceAudio={data:args.captured.audio,ext:'.wav'};extra.gameAudio=true;}}
    const take=await pending;
    if(take){
     extra.screenshot=screenshot;
@@ -1169,7 +1173,7 @@ class Reader{
    }
    const mined=await this.mine({entry,args:example,noteId:result.id,event,take});if(result.queued)cards.bind(result.queued,Number(entry?.id));if(mined)result.wordMined=true;if(mined?.sentenceSaved)result.sentenceSaved=true;
    if(config.ankiGameMedia!==false&&!args.dictionary&&!result.screenshotAttached)result.mediaWarning='SCREENSHOT_UNAVAILABLE';
-   result.sentenceAudioSource=extra.gameAudio?'game':extra.sentenceAudio?'synthesized':'';
+   result.sentenceAudioSource=args.dictionary&&extra.gameAudio?'video':extra.gameAudio?'game':extra.sentenceAudio?'synthesized':'';
    if(!result.queued){const voiceIsolation=require('./card-voice.cjs').isolate({root:this.root,runtime:this.runtime,config,extra,...context.voice});if(voiceIsolation)result.voiceIsolation=voiceIsolation;}
    return result;
   }

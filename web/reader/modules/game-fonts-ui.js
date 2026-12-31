@@ -101,7 +101,7 @@
    const built=gs.fontOptions[key].map(([id,family,kind,optional])=>option(id,family||notes.inherit,kind==='inherit'?'':optional==='bundled'?notes.bundled:optional?notes.optional:notes[kind]));
    const game=fontsOf(lang).map(f=>{register(f);const o=option('game:'+f.id,f.family,label()+' · '+notes.original);o.title=f.source||'';return o;});
    /* user 2026-11-13: 恢复为游戏原字体 — the game's own font (reported by the engine / font probe, or loaded from its memory) */
-   const follow=key==='japaneseFont'?[option('@game',({zh:'游戏原字体（自动）',en:'Game font (automatic)',ja:'ゲームのフォント（自動）'})[ui]||'游戏原字体（自动）',({zh:'恢复为游戏原字体',en:'Restore the game font',ja:'ゲームのフォントに戻す'})[ui]||'恢复为游戏原字体')]:[];
+   const follow=key==='japaneseFont'?[window.__megulitReaderHost?.kind==='video'?option('@game',({zh:'默认字体',en:'Default font',ja:'標準のフォント'})[ui]||'默认字体',''):option('@game',({zh:'游戏原字体（自动）',en:'Game font (automatic)',ja:'ゲームのフォント（自動）'})[ui]||'游戏原字体（自动）',({zh:'恢复为游戏原字体',en:'Restore the game font',ja:'ゲームのフォントに戻す'})[ui]||'恢复为游戏原字体')]:[];
    select.replaceChildren(...follow,...game,...built);
    const want=key==='japaneseFont'&&!select.dataset.gfPopulatedOnce&&p.japaneseFontSource!=='user'?'@game':pending||p[key];if(key==='japaneseFont')select.dataset.gfPopulatedOnce='1';if(want&&select.value!==want&&select.querySelector(`option[value="${want}"]`))select.value=want;
   }

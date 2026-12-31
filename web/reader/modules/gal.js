@@ -29,7 +29,7 @@
   function lineAnnotations(text, tokens, past = false) {
     const kept = past ? pastRuby.get(rubyText(text)) : null, ruby = past ? kept?.ruby || {} : lineRuby, readings = past ? kept?.readings || [] : lineReadings, source = past ? text : bridge.hookSourceText;
     const tag=bridge.studyToolLanguage?.();
-    if(tag!=null)return tokens.filter(t=>t.studyLanguage===tag&&t.reading&&t.reading!==t.surface)
+    if(tag!=null)return bridge.quietReadings?.(tag)?[]:tokens.filter(t=>t.studyLanguage===tag&&t.reading&&t.reading!==t.surface)
       .map(({start,end,reading})=>({start,end,reading}));
     let learned = bridge.gameRuby;
     // Do not reapply a past line's gloss over a resolved character name. Current-line ruby still wins below.
@@ -938,7 +938,7 @@
         so the reveal of the last move stayed until the pointer came back over some MeguLit area (the top bar). Leaving the window ends it. */
      document.addEventListener('pointerout',e=>{if(e.relatedTarget)return;for(const n of document.querySelectorAll(T.join(',')))n.classList.remove('megulit-reveal');},true);}
     document.body.classList.toggle('megulit-legacy-blur',!bridge.studyLine && preferences.legacyTranslationBlur);
-    document.documentElement.classList.toggle('megulit-translation-blur',preferences.translationBlur===true && preferences.translationBlurRadius>0);
+    document.documentElement.classList.toggle('megulit-translation-blur',preferences.translationBlur===true && preferences.translationBlurRadius>0 && window.__megulitReaderHost?.kind!=='video'/* 影视有自己的「先藏译文」 */);
     const translated=document.querySelector('.megulit-cn-output');if(translated){translated.style.setProperty('font-weight',preferences.chineseBold?'700':'400','important');
      translated.style.setProperty('font-synthesis','weight','important');}
     root.setProperty('--megulit-gal-color', preferences.textColor);root.setProperty('--megulit-gal-read-color', preferences.readTextColor||preferences.textColor);

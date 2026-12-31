@@ -6,6 +6,8 @@ const bookTitleOf = alias => `CASE WHEN json_valid(${alias}original) THEN json_e
 
 function source(db, id) {
   if (typeof id !== 'string' || !id) return {};
+  /* 看视频时存的词和句子：和小说一样按作品记出处（services/video/store.cjs 的编号） */
+  if (/^video-[a-f0-9]{16}$/.test(id)) { const video = require('./video/store.cjs'); return video.exists(db, id) ? { bookId: id, bookTitle: video.row(db, id).title } : {}; }
   const book = db.prepare("SELECT id,title,languages,status FROM novels WHERE id=?").get(id);
   return book ? { bookId: book.id, bookTitle: book.title } : {};
 }

@@ -8,7 +8,7 @@ import { bindPaneResize } from './pane-resize.js';
 import { appliedFilters, removeFilter, clearFilters, toggleFilter, libraryFilterOptions, filterSnapshot, applyFilters, passesFilters, filterMessages, gameFacets, parseMonth, setReleaseRange } from './library-filters.js';
 import { embedStatus } from './embed-status.js';
 import { plainCover } from './novel-shelf.js';
-import { BOOK_PREFIX, KINDS, itemKey, STATUS_KEYS, libraryStatusName } from './library-items.js';
+import { BOOK_PREFIX, KINDS, itemKey, STATUS_KEYS, libraryStatusName, statusTypeOf } from './library-items.js';
 import { openLibraryMenu, closeLibraryMenu } from './library-menu.js';
 import { projectLibraryEntries, versionNames } from './library-entry-groups.js';
 import { progressLine, progressShort, progressTitle } from './detail-progress.js';
@@ -41,10 +41,10 @@ const W = {
     sortBy: '排序', groupBy: '分组', layout: '展示方式', grid: '网格', rows: '列表', size: '封面大小',
     shelf: '最近', progressLabel: '进度', shelfPrev: '往前', shelfNext: '往后', buckets: { today: '今天', yesterday: '昨天', week: '这周', month: '这个月', earlier: '更早' }, more: '更多',
     inLibrary: '库里已有', notInLibrary: q => `库里没有「${q}」`, manageDownloads: '管理下载', kindRow: '类型', otome: '乙女', closeFilters: '关闭筛选', emptyLibrary: '库里还空着', emptyHint: '添加一部游戏，或者导入小说和漫画，它们会排在这里', addGameShort: '添加游戏', addBookShort: '导入小说和漫画', all: '全部', results: '搜索结果', clear: '清空条件',
-    add: '添加', addGame: '添加游戏', addBook: '导入小说和漫画', findBook: '找小说和漫画', downloads: '下载', collapse: name => `收起「${name}」`, expand: name => `展开「${name}」`,
+    add: '添加', addGame: '添加游戏', addBook: '导入小说和漫画', addVideoFile: '视频文件', addVideoLink: '视频链接', continueWatching: '接着看', findBook: '找小说和漫画', downloads: '下载', collapse: name => `收起「${name}」`, expand: name => `展开「${name}」`,
     hideSide: '收起左栏', showSide: '展开左栏', resize: '拖动调整左栏宽度，方向键微调',
     read: '阅读', chars: '已读字数', words: '生词', last: '上次打开', continueGame: '继续游玩', continueReading: '继续阅读', heroDetails: '详情', adapt: '状态', title: '名称', author: '作者',
-    series: count => `系列 · ${count} 部作品`, versions: count => `同一作品 · ${count} 个版本`, versionsOpen: (name, count) => `展开「${name}」的 ${count} 个版本`, versionsClose: (name, count) => `收起「${name}」的 ${count} 个版本`, lastVersion: '上次玩的', versionBadge: count => `${count} 个版本`, missing: '未安装', empty: '没有符合条件的作品', progress: percent => `读到 ${percent}%`, unopened: '还没打开',
+    series: count => `系列 · ${count} 部作品`, versions: count => `同一作品 · ${count} 个版本`, versionsOpen: (name, count) => `展开「${name}」的 ${count} 个版本`, versionsClose: (name, count) => `收起「${name}」的 ${count} 个版本`, lastVersion: '上次玩的', versionBadge: count => `${count} 个版本`, missing: '未安装', empty: '没有符合条件的作品', progress: percent => `读到 ${percent}%`, watched: percent => `看到 ${percent}%`, unopened: '还没打开',
     filters: '筛选', match: count => `${count} 部符合`, saveDynamic: '存为动态收藏夹', dynamicName: '收藏夹名称', save: '保存', cancel: '取消',
     dynamicDefault: '我的筛选', removeDynamic: name => `删除动态收藏夹「${name}」`, dynamic: '动态收藏夹',
     volumes: count => `${count} 卷`, newFolder: '新建收藏夹', folderName: '收藏夹名称', folderDefault: '新收藏夹', openFolder: name => `在右边看「${name}」`, folderMenu: name => `「${name}」的操作`,
@@ -67,10 +67,10 @@ const W = {
     sortBy: 'Sort', groupBy: 'Group', layout: 'Layout', grid: 'Grid', rows: 'List', size: 'Cover size',
     shelf: 'Recent', progressLabel: 'Progress', shelfPrev: 'Back', shelfNext: 'Forward', buckets: { today: 'Today', yesterday: 'Yesterday', week: 'This week', month: 'This month', earlier: 'Earlier' }, more: 'More',
     inLibrary: 'In your library', notInLibrary: q => `Nothing called “${q}” in your library`, manageDownloads: 'Manage downloads', kindRow: 'Type', otome: 'Otome', closeFilters: 'Close filters', emptyLibrary: 'Your library is empty', emptyHint: 'Add a game or import novels and manga, and they show up here', addGameShort: 'Add a game', addBookShort: 'Import novels and manga', all: 'Everything', results: 'Search results', clear: 'Clear filters',
-    add: 'Add', addGame: 'Add a game', addBook: 'Import novels and manga', findBook: 'Find novels and manga', downloads: 'Downloads', collapse: name => `Collapse ${name}`, expand: name => `Expand ${name}`,
+    add: 'Add', addGame: 'Add a game', addBook: 'Import novels and manga', addVideoFile: 'Video file', addVideoLink: 'Video link', continueWatching: 'Keep watching', findBook: 'Find novels and manga', downloads: 'Downloads', collapse: name => `Collapse ${name}`, expand: name => `Expand ${name}`,
     hideSide: 'Hide the list', showSide: 'Show the list', resize: 'Drag to resize the list; arrow keys fine-tune it',
     read: 'Reading', chars: 'Characters', words: 'Words', last: 'Last opened', continueGame: 'Continue', continueReading: 'Keep reading', heroDetails: 'Details', adapt: 'Status', title: 'Name', author: 'Author',
-    series: count => `Series · ${count} works`, versions: count => `One work · ${count} versions`, versionsOpen: (name, count) => `Show the ${count} versions of ${name}`, versionsClose: (name, count) => `Hide the ${count} versions of ${name}`, lastVersion: 'Last played', versionBadge: count => `${count} versions`, missing: 'Not installed', empty: 'Nothing matches', progress: percent => `${percent}% read`, unopened: 'Not opened yet',
+    series: count => `Series · ${count} works`, versions: count => `One work · ${count} versions`, versionsOpen: (name, count) => `Show the ${count} versions of ${name}`, versionsClose: (name, count) => `Hide the ${count} versions of ${name}`, lastVersion: 'Last played', versionBadge: count => `${count} versions`, missing: 'Not installed', empty: 'Nothing matches', progress: percent => `${percent}% read`, watched: percent => `${percent}% watched`, unopened: 'Not opened yet',
     filters: 'Filters', match: count => count === 1 ? '1 item matches' : `${count} items match`, saveDynamic: 'Save as smart folder', dynamicName: 'Folder name', save: 'Save', cancel: 'Cancel',
     dynamicDefault: 'My filter', removeDynamic: name => `Delete smart folder ${name}`, dynamic: 'Smart folder',
     volumes: count => count === 1 ? '1 volume' : `${count} volumes`, newFolder: 'New folder', folderName: 'Folder name', folderDefault: 'New folder', openFolder: name => `Show ${name}`, folderMenu: name => `Options for ${name}`,
@@ -93,10 +93,10 @@ const W = {
     sortBy: '並べ替え', groupBy: 'グループ', layout: '表示', grid: 'グリッド', rows: 'リスト', size: '表紙サイズ',
     shelf: '最近', progressLabel: '進み具合', shelfPrev: '前へ', shelfNext: '次へ', buckets: { today: '今日', yesterday: '昨日', week: '今週', month: '今月', earlier: 'それ以前' }, more: 'その他',
     inLibrary: 'ライブラリにある作品', notInLibrary: q => `ライブラリに「${q}」はありません`, manageDownloads: 'ダウンロード管理', kindRow: '種類', otome: '乙女ゲーム', closeFilters: '絞り込みを閉じる', emptyLibrary: 'ライブラリはまだ空です', emptyHint: 'ゲームを追加するか、小説や漫画を取り込むと、ここに並びます', addGameShort: 'ゲームを追加', addBookShort: '小説・漫画を取り込む', all: 'すべて', results: '検索結果', clear: '条件を解除',
-    add: '追加', addGame: 'ゲームを追加', addBook: '小説・漫画を取り込む', findBook: '小説・漫画を探す', downloads: 'ダウンロード', collapse: name => `「${name}」を閉じる`, expand: name => `「${name}」を開く`,
+    add: '追加', addGame: 'ゲームを追加', addBook: '小説・漫画を取り込む', addVideoFile: '動画ファイル', addVideoLink: '動画のリンク', continueWatching: '続きを見る', findBook: '小説・漫画を探す', downloads: 'ダウンロード', collapse: name => `「${name}」を閉じる`, expand: name => `「${name}」を開く`,
     hideSide: 'リストを隠す', showSide: 'リストを表示', resize: 'ドラッグでリストの幅を変更（矢印キーで微調整）',
     read: '読書', chars: '文字数', words: '単語', last: '前回開いた日', continueGame: '続きから', continueReading: '続きを読む', heroDetails: '詳細', adapt: '状態', title: '名前', author: '著者',
-    series: count => `シリーズ · ${count} 作品`, versions: count => `同じ作品 · ${count} バージョン`, versionsOpen: (name, count) => `「${name}」の ${count} バージョンを表示`, versionsClose: (name, count) => `「${name}」の ${count} バージョンを閉じる`, lastVersion: '前回プレイ', versionBadge: count => `${count} バージョン`, missing: '未インストール', empty: '条件に合う作品はありません', progress: percent => `${percent}% 読了`, unopened: 'まだ開いていません',
+    series: count => `シリーズ · ${count} 作品`, versions: count => `同じ作品 · ${count} バージョン`, versionsOpen: (name, count) => `「${name}」の ${count} バージョンを表示`, versionsClose: (name, count) => `「${name}」の ${count} バージョンを閉じる`, lastVersion: '前回プレイ', versionBadge: count => `${count} バージョン`, missing: '未インストール', empty: '条件に合う作品はありません', progress: percent => `${percent}% 読了`, watched: percent => `${percent}% まで見た`, unopened: 'まだ開いていません',
     filters: '絞り込み', match: count => `${count} 作品が該当`, saveDynamic: 'スマートフォルダとして保存', dynamicName: 'フォルダ名', save: '保存', cancel: 'キャンセル',
     dynamicDefault: 'マイフィルター', removeDynamic: name => `スマートフォルダ「${name}」を削除`, dynamic: 'スマートフォルダ',
     volumes: count => `${count} 巻`, newFolder: '新しいフォルダ', folderName: 'フォルダ名', folderDefault: '新しいフォルダ', openFolder: name => `「${name}」を右に表示`, folderMenu: name => `「${name}」の操作`,
@@ -373,8 +373,8 @@ export function createManageView(env) {
       const sub = game.work?.developers?.[0]?.name || game.engine || '';
       return `<span class="lm-ph" data-kind="${esc(kindOf(game))}" data-tone="${toneOf(game.title)}"><b>${esc(game.title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>`;
     };
-    const picture = game => !game.cover ? (game.isBook ? plainCover(game, esc, game.kind === 'comic' ? 'lm-spine is-comic' : 'lm-spine') : blank(game)) : `<img data-cover="${esc(game.id)}" alt="" decoding="async">`;
-    const bookState = book => book.opened ? w.progress(Math.round(book.progress * 100)) : w.unopened;
+    const picture = game => !game.cover ? (game.isBook && !game.isVideo ? plainCover(game, esc, game.kind === 'comic' ? 'lm-spine is-comic' : 'lm-spine') : blank(game)) : `<img data-cover="${esc(game.id)}" alt="" decoding="async">`;
+    const bookState = book => book.opened ? (book.isVideo ? w.watched : w.progress)(Math.round(book.progress * 100)) : w.unopened;
     const span = prefs.sideHidden ? 0 : prefs.span;
     /* 收藏夹（services/library-collections.cjs）：表取到了，手动的都从表来；动态的搬进表以后也从表来，没搬成时照旧用本机存的 prefs.dynamic */
     const table = env.libraryCollections ? env.libraryCollections() : null;
@@ -436,7 +436,7 @@ export function createManageView(env) {
     }).join('');
     /* 「状态」一组学 Bangumi：想玩 / 在玩 / 玩过 / 搁置 / 抛弃五行一直在，后面是部数（0 也写），点一行就按它筛（和筛选浮层的「标记状态」是同一个条件）。
        没标状态的不单列一行（2026-12-18 店主：「没设状态 25」看不懂，没标的本来就在「全部作品」里；#2515 的版本就是这样，#2551 加了那一行）。组头写标过状态的作品数 */
-    const statusPicked = filterSnapshot().libraryStatus, statusType = scoped.every(one => one.isBook) ? 'book' : scoped.some(one => one.isBook) ? 'mixed' : 'game';
+    const statusPicked = filterSnapshot().libraryStatus, statusType = statusTypeOf(scoped);
     const statusCount = key => key === 'unmarked' ? scoped.filter(one => !STATUS_KEYS.includes(one.libraryStatus)).length : scoped.filter(one => one.libraryStatus === key).length;
     const statusKeys = STATUS_KEYS;
     const statusRows = statusKeys.map(key => { const n = statusCount(key), on = statusPicked.includes(key);
@@ -475,7 +475,7 @@ export function createManageView(env) {
          左边压暗放大标题，封面压在 CG 左缘；没有合格的 CG 就是清晰封面加纯色底，不拿封面放大或模糊当底 */
       const by = game.isBook ? '' : (game.work?.developers || []).map(one => one.name).filter(Boolean).join(' / ');
       const primary = game.isBook
-        ? `<button type="button" class="mg-btn-primary lm-hero-btn" ${opener(game)}>${svg(ICON.play, 16)}<span>${esc(w.continueReading)}</span></button>`
+        ? `<button type="button" class="mg-btn-primary lm-hero-btn" ${opener(game)}>${svg(ICON.play, 16)}<span>${esc(game.isVideo ? w.continueWatching : w.continueReading)}</span></button>`
         : `<button type="button" class="mg-btn-primary lm-hero-btn" data-continue-game="${esc(game.id)}">${svg(ICON.play, 16)}<span>${esc(env.gameActions?.(game.id)?.start?.label || w.continueGame)}</span></button>`;
       return `<div class="lm-shelf-item is-featured">${when}<div class="lm-hero${game.isBook ? ' is-book' : ''}"><button type="button" class="lm-recent is-featured${game.isBook ? ' is-book' : ''}" ${opener(game)} aria-label="${esc(game.title)}">`
         + `<span class="lm-recent-cg" aria-hidden="true"${game.isBook ? '' : ` data-cg="${esc(game.id)}" data-cg-work="${esc(game.vndbId || '')}"`}></span><span class="lm-cover" data-initial="${esc(initial(game.title))}">${picture(game)}</span>`
@@ -547,16 +547,18 @@ export function createManageView(env) {
       return `<section class="lm-section" data-section="${esc(entry.key)}">${label ? `<h3 class="lm-section-head"><span>${esc(label)}</span><small>${items.length}</small></h3>` : ''}${prefs.layout === 'rows' ? `<div class="lm-rows">${items.map(row).join('')}</div>` : `<div class="lm-grid">${items.map(card).join('')}</div>`}</section>`;
     }).join('');
     /* 只筛出小说或只筛出漫画（类型筛选或范围），没在搜索、没打开收藏夹、用封面网格时：右栏换成主题给这一类的视图（library-book-view.js），不画最近货架和排序分组 */
-    const picks = KINDS.includes(prefs.scope) ? [prefs.scope] : selectedKinds, bookKind = picks.length === 1 && (picks[0] === 'novel' || picks[0] === 'comic') ? picks[0] : '';
+    const picks = KINDS.includes(prefs.scope) ? [prefs.scope] : selectedKinds, bookKind = picks.length === 1 && ['novel', 'comic', 'video'].includes(picks[0]) ? picks[0] : '';
     const kindItems = bookKind ? games.filter(one => one.isBook && one.kind === bookKind) : [];
-    const kindView = bookKind && kindItems.length && !searching && !opened && prefs.layout === 'grid' ? env.kindView?.(bookKind) || null : null;
+    /* always 的视图（影视）自己带入口：一部都没有、选了列表布局时也用它，不画标题和工具条 */
+    const offered = bookKind && !searching && !opened ? env.kindView?.(bookKind) || null : null;
+    const kindView = offered && (offered.always || kindItems.length && prefs.layout === 'grid') ? offered : null;
     const showSide = prefs.sideHidden ? `<button type="button" class="lm-icon lm-flat lm-show-side" data-side-toggle aria-label="${esc(w.showSide)}" title="${esc(w.showSide)}">${svg(ICON.side, 18)}</button>` : '';
     const heading = opened ? openName : searching ? w.results : prefs.scope !== 'all' ? scopeName(prefs.scope) : selectedKinds.length ? typeLabel : w.allWorks;
-    const home = `${kindView ? '' : shelfHTML}<header class="lm-row-head lm-toolbar"><h2><span>${esc(heading)}</span>${searching ? '' : `<small>${count}</small>`}</h2>`
+    const home = `${kindView ? '' : shelfHTML}` + (kindView?.always ? '' : `<header class="lm-row-head lm-toolbar"><h2><span>${esc(heading)}</span>${searching ? '' : `<small>${count}</small>`}</h2>`
       + (searching && !entries.length ? '</header>' : `<span class="lm-tools">${kindView ? '' : `<label class="lm-tool"><span>${esc(w.sortBy)}</span><select data-pref="sort" aria-label="${esc(w.sortBy)}">${options(SORTS, w.sorts, prefs.sort)}</select></label>`
       + `<label class="lm-tool"><span>${esc(w.groupBy)}</span><select data-pref="grouping" aria-label="${esc(w.groupBy)}">${options(GROUPINGS, w.groupings, prefs.grouping)}</select></label>`}`
       + `<span class="lm-seg mg-seg" role="radiogroup" aria-label="${esc(w.layout)}"><button type="button" role="radio" data-layout="grid" aria-checked="${prefs.layout === 'grid'}" aria-label="${esc(w.grid)}" title="${esc(w.grid)}">${svg(ICON.grid)}</button><button type="button" role="radio" data-layout="rows" aria-checked="${prefs.layout === 'rows'}" aria-label="${esc(w.rows)}" title="${esc(w.rows)}">${svg(ICON.rows)}</button></span>`
-      + `<label class="lm-size"${prefs.layout === 'rows' || kindView ? ' hidden' : ''}><span class="lm-sr">${esc(w.size)}</span>${svg(ICON.small, 14)}<input type="range" min="0" max="${COVER_SIZES.length - 1}" step="1" value="${prefs.size}" aria-label="${esc(w.size)}" title="${esc(w.size)}">${svg(ICON.large, 14)}</label></span></header>`)
+      + `<label class="lm-size"${prefs.layout === 'rows' || kindView ? ' hidden' : ''}><span class="lm-sr">${esc(w.size)}</span>${svg(ICON.small, 14)}<input type="range" min="0" max="${COVER_SIZES.length - 1}" step="1" value="${prefs.size}" aria-label="${esc(w.size)}" title="${esc(w.size)}">${svg(ICON.large, 14)}</label></span></header>`))
       /* 搜了但库里一部都没有：一行说清，不画空的「库里已有」格子，也不给排序、分组、视图开关 */
       + chipHTML + (searching && !entries.length ? `<h3 class="lm-section-head lm-local-head lm-local-none"><span>${esc(w.notInLibrary(query))}</span></h3>` : searching ? `<h3 class="lm-section-head lm-local-head"><span>${esc(w.inLibrary)}</span><small>${count}</small></h3><div class="lm-local-list">` : '') + (prefs.layout === 'rows' && entries.length ? head : '')
       + (kindView ? `<div class="lbv-host">${kindView.html(kindItems, { esc, locale, stacks, standalone: env.standalone?.() })}</div>` : entries.length ? body : searching ? '' : `<p class="lm-empty lm-empty-main">${esc(narrowed ? env.noResults() : w.empty)}</p>`)
@@ -611,7 +613,7 @@ export function createManageView(env) {
     const mainEl = host.querySelector('.lm-main'), sideEl = host.querySelector('.lm-list'), shelfEl = host.querySelector('.lm-shelf-row');
     stop.push(lazyCovers(mainEl, mainEl, id => covers.get(id), previous));
     const kindHost = kindView && mainEl?.querySelector('.lbv-host');
-    if (kindHost) stop.push(kindView.mount(kindHost, { api: env.api, esc }));
+    if (kindHost) stop.push(kindView.mount(kindHost, { api: env.api, esc, items: kindItems, watch: env.watch?.() }));
     // A deep link may target a game outside a saved filter or inside a collapsed group.
     // Keep the user's filters intact and pin only the selected entry until detail closes.
     if (showingDetail && sideEl && current.type === 'game' && !sideEl.querySelector('.lm-items:not([hidden]) .lm-item.is-current')) {
@@ -1170,7 +1172,7 @@ export function createManageView(env) {
   }
   function chooseStatus(host, keys, place) {
     const locale = env.locale(), words = manageWords(locale);
-    const type = keys.every(key => key.startsWith('game:')) ? 'game' : keys.every(key => key.startsWith('book:')) ? 'book' : 'mixed';
+    const type = statusTypeOf(keys.map(key => ({ isBook: key.startsWith('book:'), isVideo: key.startsWith('book:video:') })));
     const name = status => libraryStatusName(status, locale, type);
     const common = new Set(keys.map(key => itemsByKey.get(key)?.libraryStatus));
     return openLibraryMenu({ ...place, label: words.markStatus, esc: env.esc, icon: key => svg(ICON[key] || ''),
@@ -1234,7 +1236,7 @@ export function createManageView(env) {
     const words = manageWords(env.locale()), folders = !!(env.collectionCall && env.libraryCollections?.()), remote = document.querySelector('.main > .field-search #remote-storage');
     return openLibraryMenu({ anchor, returnTo: anchor, label: words.add, esc: env.esc, icon: name => name === 'remote' ? remote?.querySelector('svg')?.outerHTML || '' : name ? svg(ICON[name]) : '',
       onPick: kind => { if (kind === 'remote') { remote?.click(); return; } if (kind !== 'folder') { env.onAdd(kind); return; } editing = { mode: 'new' }; render(host); host.querySelector('.lm-folder-form input')?.select(); },
-      items: [{ id: 'game', label: words.addGame, icon: 'plus' }, { id: 'book', label: words.addBook, icon: 'down' }, { id: 'find', label: words.findBook, icon: 'search' }, ...(remote ? [{ id: 'remote', label: remote.getAttribute('aria-label') || remote.title, icon: 'remote' }] : []), ...(folders ? ['sep', { id: 'folder', label: words.newFolder, icon: 'folder' }] : [])] });
+      items: [{ id: 'game', label: words.addGame, icon: 'plus' }, { id: 'book', label: words.addBook, icon: 'down' }, { id: 'find', label: words.findBook, icon: 'search' }, { id: 'videoFile', label: words.addVideoFile, icon: 'play' }, { id: 'videoLink', label: words.addVideoLink, icon: 'spark' }, ...(remote ? [{ id: 'remote', label: remote.getAttribute('aria-label') || remote.title, icon: 'remote' }] : []), ...(folders ? ['sep', { id: 'folder', label: words.newFolder, icon: 'folder' }] : [])] });
   }
   function folderMenu(host, anchor, id) {
     const words = manageWords(env.locale()), name = folderName(id);

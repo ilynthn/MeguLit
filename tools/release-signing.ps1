@@ -12,7 +12,7 @@ function Get-ReleaseSignablePaths([string]$Root) {
   @('MeguLit.exe', 'native/HookBridge.exe', 'native/D3D9Probe.exe', 'native/GameStyleProbe.exe',
     'native/StartupIsland.exe', 'native/GameProcess.exe', 'native/HookInjector32.exe', 'native/HookInjector64.exe',
     'native/ColdCapture32.exe', 'native/ColdCapture64.exe', 'native/ColdDesk.exe', 'native/KeyVault.exe',
-    'native/RuntimeHarvest.exe', 'native/megulit-engine.exe') + @($native | ForEach-Object { $_.outputs }) | Sort-Object -Unique
+    'native/RuntimeHarvest.exe', 'native/JobRun.exe', 'native/megulit-engine.exe') + @($native | ForEach-Object { $_.outputs }) | Sort-Object -Unique
 }
 
 function Assert-ReleaseSignature([string]$Path) {

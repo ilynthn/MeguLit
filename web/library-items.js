@@ -6,7 +6,7 @@
    书条目的 id 加前缀 book:，和游戏 id 不会撞；打开时按前缀交回书架的入口。 */
 
 /* 条目类型的固定顺序：侧栏「按类型」分组、筛选浮层「分类」一组、类型下拉都按它排 */
-export const KINDS = ['gal', 'otome', 'novel', 'comic'];
+export const KINDS = ['gal', 'otome', 'novel', 'comic', 'video'];
 export const BOOK_PREFIX = 'book:';
 export const isBookId = id => typeof id === 'string' && id.startsWith(BOOK_PREFIX);
 /* 收藏夹（services/library-collections.cjs）里记的成员 id：书已经带 book: 前缀，游戏加 game: */
@@ -21,6 +21,8 @@ const statusWords = {
   en: { game: ['Want to play', 'Playing', 'Played', 'On hold', 'Dropped'], book: ['Want to read', 'Reading', 'Read', 'On hold', 'Dropped'], mixed: ['Planned', 'In progress', 'Done', 'On hold', 'Dropped'], unmarked: 'No status' },
   ja: { game: ['プレイしたい', 'プレイ中', 'プレイ済み', '保留', '中断'], book: ['読みたい', '読書中', '読了', '保留', '中断'], mixed: ['予定', '進行中', '完了', '保留', '中断'], unmarked: 'ステータスなし' }
 };
+/* 一组条目用哪套状态文案：全是游戏、全是小说漫画，其余（混着，或者有视频）用「想看 / 在看 / 看过」 */
+export const statusTypeOf = items => items.every(one => !one.isBook) ? 'game' : items.every(one => one.isBook && !one.isVideo) ? 'book' : 'mixed';
 export function libraryStatusName(status, locale, type = 'mixed') {
   const words = statusWords[locale] || statusWords.zh;
   return words[type][STATUS_KEYS.indexOf(status)] || words.unmarked;
@@ -54,6 +56,14 @@ export function bookItem(book) {
     chapterCount: book.chapterCount || 0, volume: book.volume || null
   };
 }
+
+/* 视频（services/video/store.cjs 的书架）：和小说、漫画走同一套书条目，编号多一层 video:，打开时交给视频的详情页（video-detail.js） */
+export const VIDEO_PREFIX = 'video:';
+export const videoItem = work => ({
+  ...bookItem({ id: VIDEO_PREFIX + work.id, title: work.title, cover: work.cover, libraryStatus: work.libraryStatus, lastOpenedAt: work.openedAt, addedAt: work.addedAt,
+    classification: { kind: 'video', sub: work.form || '' }, publicationYear: work.year, progress: work.started ? { percent: work.progress } : null }),
+  isVideo: true, kind: 'video', video: work
+});
 
 /* 选中项写进页内历史（‹ › 按选中历史走）：{ library: 'game:<id>' | 'book:<id>' }，null 是首页。
    书正开着阅读器时多一个 reading: true（12-19 店主：看到一半点进库再按返回，要回到那本书读到的那一页，不是详情页） */
