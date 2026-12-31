@@ -1170,6 +1170,11 @@ async function dispatch(request,runtime=null) {
       case 'detail_banner':return require('./detail-banner.cjs').banner(db,root,request);
       /* 人气 of the works the online results name (web/result-rank.js) */
       case 'work_popularity':return require('./work-store.cjs').popularity(request.titles);
+      /* the official stores' results beside them (web/official-stores.js) */
+      case 'store_list':return require('./official-stores.cjs').shared.list(root);
+      case 'store_search':return require('./official-stores.cjs').shared.search(root,request);
+      case 'store_cover':return require('./official-stores.cjs').shared.cover(String(request.url||''));
+      case 'store_open':return require('./official-stores.cjs').shared.open(String(request.url||''),spawn);
       case 'library_favorite':return require('./library-marks.cjs').favorite(db,request);
       case 'library_favorite_set':return require('./library-marks.cjs').setFavorite(db,request);
       case 'library_marks':return require('./library-marks.cjs').marks(db,request);

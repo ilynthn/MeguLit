@@ -176,8 +176,8 @@ test('库主搜索框：本地立刻出、在线各路同时搜各自显示、�
   const open = await edge.evaluate(`(()=>{const p=${panel},blocks=[...p.querySelectorAll('.lo-game')],first=blocks[0];
     const h=blocks.map(b=>Math.round(b.getBoundingClientRect().height));
     return { open: p.hasAttribute('data-open'), local: ${cards}.length, first: first.dataset.work, rows: first.querySelectorAll('.lo-slots>li').length,
-      sites: [...first.querySelectorAll('.ag-src-site')].map(n=>n.textContent), even: new Set(h).size===1, quiet: p.querySelector('[data-ag-quiet] summary').textContent.trim(),
-      quietOpen: p.querySelector('[data-ag-quiet]').open };})()`);
+      sites: [...first.querySelectorAll('.ag-src-site')].map(n=>n.textContent), even: new Set(h).size===1, quiet: p.querySelector('[data-lo-results] [data-ag-quiet] summary').textContent.trim(),
+      quietOpen: p.querySelector('[data-lo-results] [data-ag-quiet]').open };})()`);
   assert.equal(open.local, 0);
   assert.equal(open.open, true, '本地没有结果时在线部分自己展开');
   assert.deepEqual([open.first, open.rows], ['月影の譚', 4], '同名的归成一部、排在最前，一块四行');
@@ -274,7 +274,7 @@ test('新版库同一搜索并发查游戏、小说和漫画，配图、收卷�
     [['comic','漫画'],['novel','木下的小说']]);
   const layout = `(() => {
     const box = selector => document.querySelector('.lm-online ' + selector).getBoundingClientRect();
-    const games = box('.ag-results'), books = box('.nv-usearch');
+    const games = box('[data-lo-results]'), books = box('.nv-usearch');
     return games.width > 0 && books.width > 0 && (games.right <= books.left ? 'columns' : games.bottom <= books.top ? 'stack' : 'overlap');
   })()`;
   assert.equal(await edge.evaluate(layout), 'columns', '宽屏时游戏和图书并排');

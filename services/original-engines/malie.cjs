@@ -128,4 +128,9 @@ function semanticScenes(dir,root,options){
  }
  return model;
 }
-module.exports={semanticSources,semanticScenes,engine,parse,messages,clean,list,read,index,probe,schemes,camellia,cfi,readDec};
+// The clips of one data*.dat / *.lib, for the voice catalog (game-voice.cjs).
+function audio(file){
+ if(!/\.(?:dat|lib)$/i.test(file))return null;
+ return (list(file)||[]).filter(e=>kit.AUDIO_FILE.test(e.name)).map(e=>({name:e.name,read:()=>read(file,e)}));
+}
+module.exports={audio,semanticSources,semanticScenes,engine,parse,messages,clean,list,read,index,probe,schemes,camellia,cfi,readDec};

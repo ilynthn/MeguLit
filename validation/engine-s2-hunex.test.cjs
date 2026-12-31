@@ -84,6 +84,7 @@ test('HuneX follows CHS 7B/140 CTD references with VPLY, repeats, ruby offsets a
  assert.deepEqual(m?.records.filter(isBody).map(r=>r.text),['朝だ','冬と雪','冬と雪']);
  const [a,z,last]=m.records;
  assert.deepEqual([a.voice,scriptFields(a).voiceOwner,scriptFields(z).voice],['voice_A','unknown','unknown']);
+ assert.equal(z.voice,'unknown','the clip of the command may go on into its second line');
  assert.deepEqual(a.controls,[{at:2,type:'break'}]);
  assert.deepEqual(z.controls,[{at:3,type:'wait'},{at:3,type:'clear'}]);
  assert.deepEqual(z.readings,[{start:0,end:1,reading:'ふゆ'},{start:2,end:3,reading:'ゆき'}]);
