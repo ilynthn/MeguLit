@@ -33,11 +33,16 @@ const BACK=`<div class="tm-card">
 </div>`;
 /* 2026-12-31 (users: 「导入 Anki 的单词句子能不能自动播放」). The cards carry <audio> players, not [sound:] tags: MeguLit's own review turns
    the card in Anki too (guiShowAnswer), and Anki would play over it. So playing on turn is a switch (ankiAutoplay, off by default) that
-   lives in the back template: cards already in Anki follow it, and no note, media file or schedule is touched. A hidden Anki stays silent. */
+   lives in the back template: cards already in Anki follow it, and no note, media file or schedule is touched.
+   The Anki MeguLit keeps hidden stays silent. Qt is not told that its window was hidden from outside, so document.hidden stays false there
+   (measured in Anki, 2026-12-31); what a hidden window never has is the keyboard. On the desktop the card therefore plays when it has the
+   focus. Anki gives it the focus right after turning it, also when the button in the bar below was clicked, so that moment is waited for.
+   Anki on a phone has no hidden window and is not asked. */
 const PLAY=`
 <script>
 (function () {
   if (document.hidden) return;
+  var desktop = /QtWebEngine/.test(navigator.userAgent);
   var clips = [].slice.call(document.querySelectorAll('.tm-play audio'));
   function next() {
     var clip = clips.shift();
@@ -46,7 +51,9 @@ const PLAY=`
     var started = clip.play();
     if (started && started.catch) started.catch(next);
   }
-  next();
+  if (!desktop || document.hasFocus()) return next();
+  window.addEventListener('focus', next, { once: true });
+  setTimeout(function () { window.removeEventListener('focus', next); }, 1000);
 })();
 </script>`;
 const backOf=config=>config.ankiAutoplay?BACK+PLAY:BACK;
@@ -74,6 +81,15 @@ ruby rt{font-size:.5em;opacity:.85}
 .tm-shot img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:6px}
 .tm-hl rt{color:#f0883e}
 .replay-button{color:inherit}.replay-button svg{width:40px;height:40px}`;
+/* Every front, back and styling MeguLit has given its note type, as hashes. One of these is MeguLit's own text and is brought up to date;
+   anything else was written by the user in Anki and is never replaced. A change to FRONT, BACK, PLAY or CSS adds its new hash here and
+   keeps the old ones (validation/anki-template-kept.test.cjs). */
+const RELEASED={
+ Front:['6d680ac98d57bb28'],
+ Back:['f097ad3d29d9c56c','bec9eebe1b7d550f','d832eea4f3a4c4ac',/* with PLAY */'6812134b6f2fa13f','f51b2c8457659b24'],
+ css:['3a01b66aa84a43b5','98a8f57fc3ccbedc']};
+const textHash=text=>createHash('sha256').update(String(text??'').replace(/\r\n/g,'\n').trim()).digest('hex').slice(0,16);
+const isReleased=(part,text)=>RELEASED[part].includes(textHash(text));
 /* The note type MeguLit creates in the user's Anki and keeps up to date (fields, front and back, styling). MeguLit is its name;
    the early ToMe demo named it ToMe (or by its first code name, below), and a user whose cards are in one of those keeps using it: it is maintained
    the same way and never renamed, moved or emptied. No screen offers the old names. */
@@ -115,17 +131,34 @@ class Anki{
   if(!models.includes(c.ankiModel)){if(!own)throw Error('所选笔记类型不存在，请先在 Anki 中创建');await this.call(c,'createModel',{modelName:c.ankiModel,inOrderFields:[...fields,...extraFields],css:CSS,cardTemplates:[{Name:'日本語',Front:FRONT,Back:backOf(c)}]});this.upgradedModels.add(model);}
   let available=await this.call(c,'modelFieldNames',{modelName:c.ankiModel});
   if(fields.some(f=>!available.includes(f)))throw Error('笔记类型缺少需要字段：'+fields.join(', '));
-  if(own&&!this.upgradedModels.has(model)){for(const f of extraFields)if(!available.includes(f)){await this.call(c,'modelFieldAdd',{modelName:c.ankiModel,fieldName:f,index:available.length});available=[...available,f];}const names=await this.call(c,'modelTemplates',{modelName:c.ankiModel}).catch(()=>({}));const tname=Object.keys(names||{})[0]||'日本語';await this.call(c,'updateModelTemplates',{model:{name:c.ankiModel,templates:{[tname]:{Front:FRONT,Back:backOf(c)}}}});await this.call(c,'updateModelStyling',{model:{name:c.ankiModel,css:CSS}});this.upgradedModels.add(model);}
+  if(own&&!this.upgradedModels.has(model)){for(const f of extraFields)if(!available.includes(f)){await this.call(c,'modelFieldAdd',{modelName:c.ankiModel,fieldName:f,index:available.length});available=[...available,f];}if(await this.refreshTemplate(c).then(()=>true,()=>false))this.upgradedModels.add(model);}
   if(fixReadings&&own&&available.includes('WordReading')&&!this.fixedModels.has(model)){this.fixedModels.add(model);this.fixReadings(c).catch(()=>{});}
   return {available,owned:own};
+ }
+ /* Brings the parts of the card that are still MeguLit's own up to date. A part the user edited stays exactly as it is, and when Anki cannot
+    say what is there, nothing is written (the next card tries again). */
+ async refreshTemplate(c,parts=['Front','Back','css']){
+  const [name,card]=Object.entries(await this.call(c,'modelTemplates',{modelName:c.ankiModel})||{})[0]||[],latest={Front:FRONT,Back:backOf(c)};let changed=false;
+  if(name){
+   const next={Front:card.Front,Back:card.Back};for(const part of ['Front','Back'])if(parts.includes(part)&&isReleased(part,card[part]))next[part]=latest[part];
+   if(next.Front!==card.Front||next.Back!==card.Back){await this.call(c,'updateModelTemplates',{model:{name:c.ankiModel,templates:{[name]:next}}});changed=true;}
+  }
+  if(parts.includes('css')){
+   const css=(await this.call(c,'modelStyling',{modelName:c.ankiModel}))?.css;
+   if(css!==CSS&&isReleased('css',css)){await this.call(c,'updateModelStyling',{model:{name:c.ankiModel,css:CSS}});changed=true;}
+  }
+  return changed;
  }
  // The switch was turned: MeguLit's own note type gets the matching back at once, without waiting for the next card.
  async applyAutoplay(config){
   const c=cleanV4(config);if(!ownModel(c.ankiModel)||!(await this.call(c,'modelNames')).includes(c.ankiModel))return false;
-  const back=backOf(c),found=Object.entries(await this.call(c,'modelTemplates',{modelName:c.ankiModel})||{})[0];
-  if(!found||found[1]?.Back===back||![BACK,BACK+PLAY].includes(found[1]?.Back))return false;
-  await this.call(c,'updateModelTemplates',{model:{name:c.ankiModel,templates:{[found[0]]:{Front:found[1].Front,Back:back}}}});
-  return true;
+  return this.refreshTemplate(c,['Back']);
+ }
+ /* the back the user wrote, for the settings page: null while it is MeguLit's own; autoplay: whether theirs plays by itself */
+ async editedBack(config){
+  const c=cleanV4(config);if(!ownModel(c.ankiModel))return null;
+  const card=Object.values(await this.call(c,'modelTemplates',{modelName:c.ankiModel})||{})[0];
+  return typeof card?.Back!=='string'||isReleased('Back',card.Back)?null:{autoplay:card.Back.includes("querySelectorAll('.tm-play audio')")};
  }
  // Existing MeguLit notes follow the same reading rule: katakana readings become hiragana, kana-only words drop it.
  async fixReadings(c){
@@ -213,4 +246,4 @@ class Anki{
   const note=await this.call(c,'addNote',{note:{deckName:c.ankiDeck,modelName:c.ankiModel,fields:values,options:{allowDuplicate},tags}});if(!note)throw Error('Anki 未创建笔记');return {id:note,updated:false,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};
  }
 }
-module.exports={Anki,ownModel,meaningField,sentenceDigest,answerReading,hiragana,fields,extraFields,html,circled,FRONT,BACK,CSS};
+module.exports={Anki,ownModel,meaningField,sentenceDigest,answerReading,hiragana,fields,extraFields,html,circled,FRONT,BACK,PLAY,CSS,isReleased};

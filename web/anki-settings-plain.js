@@ -20,6 +20,9 @@ export const ANKI_PLAIN={
  bad:T('没连上 Anki：Anki 没有打开，或者 Anki 里还没装 AnkiConnect 插件。先打开 Anki，再点「连接 Anki」。',
   'Not connected: Anki is not open, or the AnkiConnect add-on is not installed in it. Open Anki, then click Connect Anki.',
   '接続できません：Anki が開いていないか、AnkiConnect アドオンが入っていません。Anki を開いてから「Anki に接続」を押してください。'),
+ editedBack:T('你在 Anki 里改过这个卡片模板的背面。MeguLit 会原样保留，这个开关改不到它。',
+  'You changed the back of this card template in Anki. MeguLit keeps it as it is, so this switch cannot change it.',
+  'このカードテンプレートの裏面は Anki で変更されています。MeguLit はそのまま残すので、このスイッチでは切り替わりません。'),
  checking:T('正在检查…','Checking…','確認中…')};
 const pick=(v,l)=>v[l]||v.zh;
 /* a text field shown as a picker of what Anki has; the text field stays the form's value, so autosave and undo see an ordinary edit */
@@ -34,6 +37,13 @@ function picker({form,name,items,locale,esc,create,placeholder,offline}){
  /* undo / redo changing the text field moves the picker with it */
  input.addEventListener('change',()=>{if(input.hidden&&[...select.options].some(o=>o.value===input.value&&o.dataset.new===undefined))select.value=input.value;});
  return select;}
+/* 自动播放 lives in the back of the card. When the user wrote that back, the switch says so while it asks for something their card does not do */
+function noteEditedBack({form,edited,locale}){
+ form.querySelector('.anki-edited-back')?.remove();
+ const input=form.elements.namedItem('ankiAutoplay');if(!edited||!input)return;
+ const note=document.createElement('small');note.className='settings-help anki-edited-back';note.setAttribute('role','status');note.textContent=pick(ANKI_PLAIN.editedBack,locale);
+ (input.closest('.sc-tiles')||input.closest('.settings-row,label')||input).after(note);
+ const show=()=>{note.hidden=input.checked===edited.autoplay;};input.addEventListener('change',show);show();}
 export async function mountAnkiPlain({content,form,api,locale='zh',esc=s=>String(s),enhance=()=>{}}){
  if(!form||content.querySelector('.anki-plain-intro'))return;
  const l=['zh','en','ja'].includes(locale)?locale:'zh';
@@ -48,6 +58,7 @@ export async function mountAnkiPlain({content,form,api,locale='zh',esc=s=>String
  const deck=picker({form,name:'ankiDeck',items:choices.decks,locale:l,esc,create:ANKI_PLAIN.newDeck,placeholder:ANKI_PLAIN.deckName,offline});
  const model=picker({form,name:'ankiModel',items:choices.models,locale:l,esc,create:ANKI_PLAIN.newModel,placeholder:ANKI_PLAIN.modelName,offline});
  for(const select of [deck,model])if(select)enhance(select.parentElement);
+ noteEditedBack({form,edited:choices?.editedBack,locale:l});
  if(offline&&deck){const hint=document.createElement('div');hint.className='anki-offline-hint';hint.dataset.ankiOffline='';
   hint.innerHTML=`<span>${esc(pick(ANKI_PLAIN.offline,l))}</span><button type="button" class="mg-btn" data-anki-connect>${esc(pick(ANKI_PLAIN.connect,l))}</button>`;
   (deck.closest('.sc-cells')||deck.closest('.sc-row,.settings-row')||deck).before(hint);
@@ -55,6 +66,7 @@ export async function mountAnkiPlain({content,form,api,locale='zh',esc=s=>String
    try{await api('anki_reconnect');}catch{}
    let next={connected:false};try{next=await api('anki_choices');}catch{}
    if(next?.connected){hint.remove();for(const name of ['ankiDeck','ankiModel']){const input=form.elements.namedItem(name);const old=form.querySelector(`[data-anki-pick="${name}"]`);(old?.closest('.select-control')||old)?.remove();if(input){delete input.dataset.ankiPicker;input.hidden=false;}}
+    noteEditedBack({form,edited:next.editedBack,locale:l});
     for(const select of [picker({form,name:'ankiDeck',items:next.decks,locale:l,esc,create:ANKI_PLAIN.newDeck,placeholder:ANKI_PLAIN.deckName}),picker({form,name:'ankiModel',items:next.models,locale:l,esc,create:ANKI_PLAIN.newModel,placeholder:ANKI_PLAIN.modelName})])if(select)enhance(select.parentElement);}
    else{button.disabled=false;button.textContent=pick(ANKI_PLAIN.connect,l);}};}
 }

@@ -74,6 +74,8 @@ html:not(#ss1):not(#ss2):not(#ss3) body .main .settings-content{
  & .anki-plain-intro p{margin:0;font-size:14px;line-height:1.7;color:var(--mgc-ink)}
  & .anki-plain-intro+.settings-guide{margin-top:0;padding-top:0;padding-bottom:0}
  & .anki-tools-note{display:block;max-width:none!important;margin:-2px 0 8px;color:var(--mgc-ink-2);font-size:12.5px;line-height:1.6}
+ & .anki-edited-back{display:block;max-width:none!important;margin:6px 0 10px;color:var(--mgc-ink-2);font-size:12.5px;line-height:1.6}
+ & .anki-edited-back[hidden]{display:none}
  & .anki-offline-hint{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 8px;padding:6px 14px;border-radius:14px;border:1px dashed color-mix(in srgb,var(--mgc-gold) 45%,transparent);color:var(--mgc-ink-2);font-size:13px}
  & .anki-offline-hint .mg-btn{height:30px;padding:0 14px}
  & .anki-check-result{margin:2px 0 12px;font-size:13px;color:var(--mgc-ink-2)}

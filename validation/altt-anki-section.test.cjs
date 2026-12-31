@@ -14,7 +14,7 @@ const {legacyNamespace:prior}=require('../web/legacy-data.js');
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { startEdge, startWeb } = require('./library-views-perf.cjs');
-const { Anki, fields, extraFields } = require('../core/anki.cjs');
+const { Anki, fields, extraFields, FRONT, BACK } = require('../core/anki.cjs');
 const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(p => p && fs.existsSync(p));
 
@@ -24,7 +24,7 @@ test('the note types the ToMe demo created stay maintained by MeguLit; others ar
   for (const [name, own] of [['MeguLit', true], ['ToMe', true], [`${prior}_megumin`, true], ['Basic', false]]) {
     const calls = [], anki = new Anki();
     anki.call = async (c, action) => { calls.push(action); if (action === 'modelNames') return [name];
-      if (action === 'modelFieldNames') return fields.concat(extraFields); if (action === 'modelTemplates') return { '日本語': {} }; return null; };
+      if (action === 'modelFieldNames') return fields.concat(extraFields); if (action === 'modelTemplates') return { '日本語': { Front: FRONT, Back: BACK.replace(/\{\{#Game\}\}[^]*?\{\{\/Game\}\}/, '') } }; return null; };
     const { owned } = await anki.prepareModel({ ankiModel: name }, { fixReadings: false });
     assert.equal(owned, own, name);
     assert.equal(calls.includes('updateModelTemplates'), own, name + ': template kept up to date only for MeguLit\'s own note types');

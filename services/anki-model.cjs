@@ -23,15 +23,17 @@ async function removeManagedReading(root,config,anki=new Anki()){
  // Suppress background fixReadings() while migrating and removing Reading so no concurrent writes race or mutate on failure.
  const {available}=await anki.prepareModel(c,{fixReadings:false});
  let readingsMigrated=0;
+ /* a card the user designed around Reading keeps it: Anki takes a removed field out of the templates too */
+ const used=before.includes('Reading')&&Object.values(await anki.call(c,'modelTemplates',{modelName:c.ankiModel})||{}).some(t=>/\{\{[^{}]*\bReading\s*\}\}/.test(String(t?.Front)+t?.Back));
  if(before.includes('Reading')){
   if(!available.includes('WordReading'))throw Error('ANKI_MODEL_UPGRADE_INCOMPLETE');
   for(const item of toMigrate){
    await anki.call(c,'updateNoteFields',{note:{id:item.noteId,fields:{WordReading:item.WordReading}}});
    readingsMigrated++;
   }
-  await anki.call(c,'modelFieldRemove',{modelName:c.ankiModel,fieldName:'Reading'});
+  if(!used)await anki.call(c,'modelFieldRemove',{modelName:c.ankiModel,fieldName:'Reading'});
  }
- const after=await anki.call(c,'modelFieldNames',{modelName:c.ankiModel});if(after.includes('Reading')||!after.includes('Screenshot'))throw Error('ANKI_MODEL_UPGRADE_INCOMPLETE');
- return {model:c.ankiModel,readingRemoved:before.includes('Reading'),readingsMigrated,screenshotsEnabled:true,backup:file,notesPreserved:ids.length};
+ const after=await anki.call(c,'modelFieldNames',{modelName:c.ankiModel});if(after.includes('Reading')!==used||!after.includes('Screenshot'))throw Error('ANKI_MODEL_UPGRADE_INCOMPLETE');
+ return {model:c.ankiModel,readingRemoved:before.includes('Reading')&&!used,readingsMigrated,screenshotsEnabled:true,backup:file,notesPreserved:ids.length};
 }
 module.exports={removeManagedReading};
