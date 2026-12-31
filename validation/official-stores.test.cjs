@@ -264,6 +264,7 @@ test('封面只取商店回应里给过的地址，成人作品的封面带标�
   const other = setup(t, { answer:url => url.includes('img.dlsite.jp') ? picture() : dlsite(url) });
   assert.deepEqual(await other.stores.cover((await other.search('dlsite')).items[0].cover), { src:'' });
   /* 浏览器真的打开了才说打开了；没打开就报错，页面照实说（core/explorer.cjs） */
+  t.mock.method(require('../core/explorer.cjs'), 'elevated', async () => false);/* 云端的测试机是管理员身份，会改走桌面的 Explorer（那条路在 explorer.test.cjs 里测） */
   const started = [], child = event => ({ on(name, done) { if (name === event) setImmediate(done, Error('made-up')); return this; }, unref() {} });
   assert.deepEqual(await s.stores.open(items[2].url, (...args) => { started.push(args); return child('spawn'); }), { opened:true });
   assert.deepEqual([started.length, started[0][0], started[0][1][0]], [1, 'explorer.exe', '"' + items[2].url + '"']);
