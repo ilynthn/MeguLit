@@ -55,7 +55,7 @@ test('feedback actions and manual adaptation in Edge', async t => {
   const launches = [];
   let spawnError;
   const childProcess = require('node:child_process');
-  t.mock.method(childProcess, 'execFileSync', () => `    Desktop    REG_SZ    ${desktop}`);
+  t.mock.method(childProcess, 'execFileSync', () => Buffer.from(`    Desktop    REG_SZ    ${desktop}`));
   t.mock.method(childProcess, 'spawn', (exe, args) => {
     launches.push([exe, args]);
     const child = new EventEmitter();

@@ -10,8 +10,15 @@ const SHELL_KEYS=['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\
 const NAME=/^MeguLit日志_.*_v[\w.]+_\d{8}-\d{4}(?:-\d+)?\.zip$/u,NOTE_FILE='问题说明.txt',RECENT_MS=12*3600*1000;
 
 const expand=(value,env)=>String(value||'').replace(/%([^%]+)%/g,(all,name)=>{const key=Object.keys(env).find(k=>k.toLowerCase()===name.toLowerCase());return key?env[key]:all;});
+/* reg.exe writes in the console's code page, not in UTF-8: read as UTF-8, a desktop at D:\桌面 on a Chinese Windows was not found, and the package
+   went to OneDrive's (#2893). The code page's number is in the registry itself (digits only). */
+const PAGES={65001:'utf-8',932:'shift_jis',936:'gbk',949:'euc-kr',950:'big5',866:'ibm866',874:'windows-874'};
+const regQuery=(key,name)=>execFileSync(path.join(process.env.SystemRoot||'C:\\Windows','System32','reg.exe'),['query',key,'/v',name],{encoding:'buffer',windowsHide:true,timeout:5000});
 function readRegistry(key){
- try{return execFileSync(path.join(process.env.SystemRoot||'C:\\Windows','System32','reg.exe'),['query',key,'/v','Desktop'],{encoding:'utf8',windowsHide:true,timeout:5000});}catch{return '';}
+ let out;try{out=regQuery(key,'Desktop');}catch{return '';}
+ try{return new TextDecoder('utf-8',{fatal:true}).decode(out);}catch{}
+ let page='';try{page=/OEMCP\s+REG_SZ\s+(\d+)/.exec(regQuery('HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage','OEMCP').toString('latin1'))?.[1]||'';}catch{}
+ return new TextDecoder(PAGES[page]||'utf-8').decode(out);
 }
 /* REG_EXPAND_SZ / REG_SZ line of `reg query … /v Desktop` → the path, %VARS% expanded */
 function parseRegistry(output,env){

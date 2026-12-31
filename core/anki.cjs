@@ -31,6 +31,25 @@ const BACK=`<div class="tm-card">
 {{#SentenceTranslation}}<div class="tm-tr"><span class="tm-tag">[訳]</span>{{SentenceTranslation}}</div>{{/SentenceTranslation}}{{#Game}}<div class="tm-src">{{Game}}{{#TranslationSource}} · {{TranslationSource}}{{/TranslationSource}}</div>{{/Game}}</div>{{/Sentence}}
 {{#Screenshot}}<div class="tm-sec tm-shot">{{Screenshot}}</div>{{/Screenshot}}
 </div>`;
+/* 2026-12-31 (users: 「导入 Anki 的单词句子能不能自动播放」). The cards carry <audio> players, not [sound:] tags: MeguLit's own review turns
+   the card in Anki too (guiShowAnswer), and Anki would play over it. So playing on turn is a switch (ankiAutoplay, off by default) that
+   lives in the back template: cards already in Anki follow it, and no note, media file or schedule is touched. A hidden Anki stays silent. */
+const PLAY=`
+<script>
+(function () {
+  if (document.hidden) return;
+  var clips = [].slice.call(document.querySelectorAll('.tm-play audio'));
+  function next() {
+    var clip = clips.shift();
+    if (!clip) return;
+    clip.onended = next;
+    var started = clip.play();
+    if (started && started.catch) started.catch(next);
+  }
+  next();
+})();
+</script>`;
+const backOf=config=>config.ankiAutoplay?BACK+PLAY:BACK;
 const CSS=`.card{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Source Han Serif",serif;font-size:22px;text-align:left;color:#222;background:#fafafa}
 .card.nightMode,.nightMode .card{color:#e8e8e8;background:#2c2c2c}
 .tm-card{max-width:680px;margin:18px auto;border:1px solid rgba(140,140,140,.35);border-radius:10px;overflow:hidden}
@@ -92,13 +111,21 @@ class Anki{
   return this.call(c,'findNotes',{query:tagQuery(id)+' deck:'+noteQuote(c.ankiDeck)+' note:'+noteQuote(c.ankiModel)});
  }
  async prepareModel(config,{fixReadings=true}={}){const c=cleanV4(config),models=await this.call(c,'modelNames'),own=ownModel(c.ankiModel);
-  const model=JSON.stringify([c.ankiUrl,c.ankiModel]);
-  if(!models.includes(c.ankiModel)){if(!own)throw Error('所选笔记类型不存在，请先在 Anki 中创建');await this.call(c,'createModel',{modelName:c.ankiModel,inOrderFields:[...fields,...extraFields],css:CSS,cardTemplates:[{Name:'日本語',Front:FRONT,Back:BACK}]});this.upgradedModels.add(model);}
+  const model=JSON.stringify([c.ankiUrl,c.ankiModel,c.ankiAutoplay]);
+  if(!models.includes(c.ankiModel)){if(!own)throw Error('所选笔记类型不存在，请先在 Anki 中创建');await this.call(c,'createModel',{modelName:c.ankiModel,inOrderFields:[...fields,...extraFields],css:CSS,cardTemplates:[{Name:'日本語',Front:FRONT,Back:backOf(c)}]});this.upgradedModels.add(model);}
   let available=await this.call(c,'modelFieldNames',{modelName:c.ankiModel});
   if(fields.some(f=>!available.includes(f)))throw Error('笔记类型缺少需要字段：'+fields.join(', '));
-  if(own&&!this.upgradedModels.has(model)){for(const f of extraFields)if(!available.includes(f)){await this.call(c,'modelFieldAdd',{modelName:c.ankiModel,fieldName:f,index:available.length});available=[...available,f];}const names=await this.call(c,'modelTemplates',{modelName:c.ankiModel}).catch(()=>({}));const tname=Object.keys(names||{})[0]||'日本語';await this.call(c,'updateModelTemplates',{model:{name:c.ankiModel,templates:{[tname]:{Front:FRONT,Back:BACK}}}});await this.call(c,'updateModelStyling',{model:{name:c.ankiModel,css:CSS}});this.upgradedModels.add(model);}
+  if(own&&!this.upgradedModels.has(model)){for(const f of extraFields)if(!available.includes(f)){await this.call(c,'modelFieldAdd',{modelName:c.ankiModel,fieldName:f,index:available.length});available=[...available,f];}const names=await this.call(c,'modelTemplates',{modelName:c.ankiModel}).catch(()=>({}));const tname=Object.keys(names||{})[0]||'日本語';await this.call(c,'updateModelTemplates',{model:{name:c.ankiModel,templates:{[tname]:{Front:FRONT,Back:backOf(c)}}}});await this.call(c,'updateModelStyling',{model:{name:c.ankiModel,css:CSS}});this.upgradedModels.add(model);}
   if(fixReadings&&own&&available.includes('WordReading')&&!this.fixedModels.has(model)){this.fixedModels.add(model);this.fixReadings(c).catch(()=>{});}
   return {available,owned:own};
+ }
+ // The switch was turned: MeguLit's own note type gets the matching back at once, without waiting for the next card.
+ async applyAutoplay(config){
+  const c=cleanV4(config);if(!ownModel(c.ankiModel)||!(await this.call(c,'modelNames')).includes(c.ankiModel))return false;
+  const back=backOf(c),found=Object.entries(await this.call(c,'modelTemplates',{modelName:c.ankiModel})||{})[0];
+  if(!found||found[1]?.Back===back||![BACK,BACK+PLAY].includes(found[1]?.Back))return false;
+  await this.call(c,'updateModelTemplates',{model:{name:c.ankiModel,templates:{[found[0]]:{Front:found[1].Front,Back:back}}}});
+  return true;
  }
  // Existing MeguLit notes follow the same reading rule: katakana readings become hiragana, kana-only words drop it.
  async fixReadings(c){

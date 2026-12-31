@@ -7,6 +7,7 @@ async function handle(db,root,request,runtime,{require,path,store,findAnki}) {
       case 'anki_sync':{
         const {AnkiSync,pickEntry,studyLanguages}=require('./anki-sync.cjs'),{Anki}=require('../core/anki.cjs');
         const config=store.readJSON(path.join(root,'data','config','v4-preferences.json')),anki=new Anki();
+        await anki.applyAutoplay(config).catch(()=>{});
         const result=await new AnkiSync({db,anki,config,resolveEntry:async(text,reading)=>{if(!runtime)return null;const result=await runtime.learning().request('lookup_exact',{text,start:0,end:[...text].length},'zh');return pickEntry(result.entries,text,reading,result);}}).run();
         for(const studyLanguage of studyLanguages(db)){
           const profile=require('../core/study-anki.cjs').target(config,studyLanguage);

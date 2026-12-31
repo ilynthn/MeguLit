@@ -4,7 +4,7 @@ use std::{collections::HashMap,io::{BufRead,BufReader,Write},path::PathBuf,proce
 #[cfg(windows)] use std::os::windows::process::CommandExt;
 use tauri::{Emitter,Manager};
 type Reply=Result<Value,String>;
-struct Process { child:Child,input:ChildStdin,stopping:Arc<std::sync::atomic::AtomicBool> }
+struct Process { child:Child,input:ChildStdin,stopping:Arc<std::sync::atomic::AtomicBool>,started:Instant }
 pub struct Broker { root:PathBuf,process:Mutex<Option<Process>>,pending:Arc<Mutex<HashMap<u64,mpsc::Sender<Reply>>>>,serial:AtomicU64,generation:Arc<AtomicU64> }
 static BROKER:OnceLock<Broker>=OnceLock::new();
 static APP:OnceLock<tauri::AppHandle>=OnceLock::new();
@@ -12,14 +12,18 @@ pub fn attach(app:tauri::AppHandle){let _=APP.set(app);}
 pub fn request(root:PathBuf,request:Value)->Reply{BROKER.get_or_init(||Broker{root,process:Mutex::new(None),pending:Arc::new(Mutex::new(HashMap::new())),serial:AtomicU64::new(1),generation:Arc::new(AtomicU64::new(0))}).request(request)}
 impl Broker {
  fn start(&self,slot:&mut Option<Process>)->Result<(),String>{
-  if let Some(process)=slot {if process.child.try_wait().map_err(|_|"SERVICE_STATUS_FAILED")?.is_none(){return Ok(());}}
+  if let Some(process)=slot {
+   let Some(status)=process.child.try_wait().map_err(|_|"SERVICE_STATUS_FAILED")? else{return Ok(())};
+   service_ended(&self.root,status,process.started.elapsed());
+   *slot=None;
+  }
   #[cfg(not(target_os = "macos"))]
   let mut command=Command::new(self.root.join("runtime/node.exe"));
   #[cfg(target_os = "macos")]
   let mut command=Command::new(self.root.join("runtime/node"));
   #[cfg(target_os = "macos")]
   command.env("MEGULIT_TEST_BUILD",std::env::var("MEGULIT_TEST_BUILD").ok().filter(|s|!s.trim().is_empty()).unwrap_or_else(||"macOS".into()));
-  command.arg(self.root.join("services/server.cjs")).current_dir(&self.root).env("MEGULIT_ROOT",&self.root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+  command.arg(self.root.join("services/server.cjs")).current_dir(&self.root).env("MEGULIT_ROOT",&self.root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(service_stderr(&self.root).map_or_else(Stdio::null,Stdio::from));
   #[cfg(windows)] command.creation_flags(0x08000000);
   crate::yui::mark("service-start");
   let mut child=command.spawn().map_err(|_|{crate::yui::mark("service-failed");"SERVICE_START_FAILED"})?;
@@ -58,7 +62,7 @@ impl Broker {
    let mut requests=pending.lock().unwrap_or_else(|e|e.into_inner());
    if generation.load(Ordering::SeqCst)==epoch{if !expected_stop.load(Ordering::SeqCst)&&!CLOSING.load(Ordering::SeqCst){crate::yui::mark("service-disconnected");}for(_,sender)in requests.drain(){let _=sender.send(Err("SERVICE_DISCONNECTED".into()));}}
   });
-  *slot=Some(Process{child,input,stopping});Ok(())
+  *slot=Some(Process{child,input,stopping,started:Instant::now()});Ok(())
  }
  fn request(&self,request:Value)->Reply{
   if CLOSING.load(Ordering::SeqCst){return Err("SERVICE_CLOSING".into());}
@@ -72,6 +76,19 @@ impl Broker {
   if unbounded{return rx.recv().unwrap_or_else(|_|Err("SERVICE_DISCONNECTED".into()));}
   match rx.recv_timeout(Duration::from_secs(240)){Ok(result)=>result,Err(_)=>{self.pending.lock().unwrap_or_else(|e|e.into_inner()).remove(&id);crate::yui::mark("service-timeout");Err("SERVICE_TIMEOUT".into())}}
  }
+}
+/* What the service last wrote before it ended by itself, and its exit code: neither was kept before, so a report said only
+   service-disconnected (#2832, #2891). The feedback package takes this log. One older file is kept past 512 KB. */
+fn service_stderr(root:&std::path::Path)->Option<std::fs::File>{
+ let file=root.join("logs/service-stderr.log");
+ std::fs::create_dir_all(root.join("logs")).ok()?;
+ if std::fs::metadata(&file).is_ok_and(|m|m.len()>512*1024){let _=std::fs::rename(&file,root.join("logs/service-stderr.log.previous"));}
+ std::fs::OpenOptions::new().create(true).append(true).open(file).ok()
+}
+fn service_ended(root:&std::path::Path,status:std::process::ExitStatus,ran:Duration){
+ let code=status.code().map_or("unknown".to_string(),|code|code.to_string());
+ let at=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
+ if let Some(mut file)=service_stderr(root){let _=writeln!(file,"[MeguLit] {at} service ended by itself after at most {} s: exit code {code}",ran.as_secs());}
 }
 /* 2026-12-18 (an event lost on the way to the reader: a lost regionShown held its text for good). An event the webview did not take
    is kept and sent again, in order, before the next one, and logged once (service-journal event-undelivered); never dropped in
@@ -95,6 +112,30 @@ fn deliver(queue:&mut Vec<(String,Value)>,event:&str,data:Value,mut emit:impl Fn
   assert!(deliver(&mut queue,"reader-event",json!(3),|e,d|emit(e,d,up,&mut seen)));
   assert_eq!(seen,vec!["reader-event:1","reader-event:2","reader-event:3"]);assert!(queue.is_empty());
  }
+ /* #2832, #2891: the service ended by itself and no log said why. A real process, in a folder of its own. */
+ #[cfg(windows)]
+ #[test]fn a_service_that_ended_by_itself_leaves_its_reason_in_the_logs(){
+  let root=std::env::temp_dir().join(format!("megulit-service-exit-{}",std::process::id()));
+  for dir in ["runtime","services"]{std::fs::create_dir_all(root.join(dir)).unwrap();}
+  let path=std::env::var_os("PATH").unwrap();
+  let node=std::env::split_paths(&path).map(|dir|dir.join("node.exe")).find(|file|file.is_file()).expect("node.exe on PATH");
+  if std::fs::hard_link(&node,root.join("runtime/node.exe")).is_err(){std::fs::copy(&node,root.join("runtime/node.exe")).unwrap();}
+  std::fs::write(root.join("services/server.cjs"),r#"
+const fs=require('fs'),ran=require('path').join(process.env.MEGULIT_ROOT,'ran');
+if(!fs.existsSync(ran)){fs.writeFileSync(ran,'');console.error('FATAL ERROR: fixture ran out of memory');process.exit(7);}
+require('readline').createInterface({input:process.stdin}).on('line',line=>{const {id}=JSON.parse(line);console.log(JSON.stringify({id,ok:true,data:'second'}));});
+"#).unwrap();
+  let broker=Broker{root:root.clone(),process:Mutex::new(None),pending:Arc::new(Mutex::new(HashMap::new())),serial:AtomicU64::new(1),generation:Arc::new(AtomicU64::new(0))};
+  let first=broker.request(json!({"action":"home"}));
+  let since=Instant::now();while broker.process.lock().unwrap().as_mut().unwrap().child.try_wait().unwrap().is_none(){assert!(since.elapsed()<Duration::from_secs(10));std::thread::sleep(Duration::from_millis(20));}
+  let second=broker.request(json!({"action":"home"}));
+  let log=std::fs::read_to_string(root.join("logs/service-stderr.log")).unwrap_or_default();
+  if let Some(mut process)=broker.process.lock().unwrap().take(){let _=process.child.kill();let _=process.child.wait();}
+  for _ in 0..50{if std::fs::remove_dir_all(&root).is_ok(){break;}std::thread::sleep(Duration::from_millis(100));}
+  assert_eq!(first,Err("SERVICE_DISCONNECTED".into()));
+  assert_eq!(second,Ok(json!("second")),"the next request gets a new service, as before");
+  assert!(log.contains("fixture ran out of memory")&&log.contains("exit code 7"),"the log: {log}");
+ }
  #[test]fn a_webview_that_never_takes_events_keeps_only_the_newest(){
   let mut queue=Vec::new();for i in 0..300{deliver(&mut queue,"reader-event",json!(i),|_,_|false);}
   assert_eq!(queue.len(),256);assert_eq!(queue[0].1,json!(44));
@@ -117,7 +158,7 @@ fn stop_process()->Result<(),String>{if let Some(broker)=BROKER.get(){
  let mut slot=loop{match broker.process.try_lock(){Ok(g)=>break g,Err(std::sync::TryLockError::Poisoned(e))=>break e.into_inner(),Err(std::sync::TryLockError::WouldBlock)=>{if Instant::now()>=deadline{return Err("SERVICE_BUSY".into());}std::thread::sleep(Duration::from_millis(20));}}};
  // Hold the slot until the old child exits. Requests arriving during a reload then
  // use the new service without replaying an action or racing two service processes.
- let Some(Process{mut child,mut input,stopping})=slot.take() else{return Ok(())};stopping.store(true,Ordering::SeqCst);
+ let Some(Process{mut child,mut input,stopping,..})=slot.take() else{return Ok(())};stopping.store(true,Ordering::SeqCst);
  std::thread::spawn(move||{let _=input.write_all(b"{\"id\":0,\"request\":{\"action\":\"__shutdown\"}}\n");});
  let deadline=Instant::now()+Duration::from_secs(8);loop{if child.try_wait().map(|s|s.is_some()).unwrap_or(true){break;}if Instant::now()>=deadline{let _=child.kill();let _=child.wait();break;}std::thread::sleep(Duration::from_millis(50));}
 }Ok(())}

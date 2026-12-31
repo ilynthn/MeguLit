@@ -3,6 +3,9 @@
 /* 2026-11-27 提取日志: the scrubbed whole-app package with 问题说明.txt, saved on the real desktop for the QQ group */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const {DatabaseSync}=require('node:sqlite');
+/* reg.exe, stood in for while a test sets it: the bytes it writes, read the way the caller asks for them */
+const cp=require('node:child_process'),realExec=cp.execFileSync;let regBytes=null;
+cp.execFileSync=(file,args,options)=>{if(!regBytes||!/reg\.exe$/i.test(file))return realExec(file,args,options);const out=regBytes(args);return options?.encoding&&options.encoding!=='buffer'?out.toString(options.encoding):out;};
 const diag=require('../services/diagnostics.cjs'),ex=require('../services/log-export.cjs');
 const who={user:'Someone',profile:'C:\\Users\\Someo',names:[]};
 
@@ -25,6 +28,16 @@ test('the desktop comes from the shell folder key, OneDrive redirect and %VARS% 
  assert.match(seen[0],/User Shell Folders$/);
  assert.equal(ex.desktopDir({env,query:()=>'',exists:p=>p==='C:\\Users\\Someo\\OneDrive\\Desktop'}),path.resolve('C:\\Users\\Someo\\OneDrive\\Desktop'));
  assert.throws(()=>ex.desktopDir({env,query:()=>'',exists:()=>false}),/DESKTOP_NOT_FOUND/);
+});
+
+/* #2893: reg.exe answers in the console's code page; the package went to OneDrive's desktop */
+test('a desktop with a Chinese or Japanese name is found on a Windows whose console is not UTF-8',t=>{
+ t.after(()=>{regBytes=null;});
+ const env={USERPROFILE:'C:\\Users\\Someo',OneDrive:'C:\\Users\\Someo\\OneDrive'},line=name=>Buffer.concat([Buffer.from('\r\n    Desktop    REG_EXPAND_SZ    D:\\'),name,Buffer.from('\r\n')]);
+ for(const [page,bytes,name] of [['936',Buffer.from([0xD7,0xC0,0xC3,0xE6]),'桌面'],['932',Buffer.from([0x8D,0xEC,0x8B,0xC6]),'作業'],['65001',Buffer.from('桌面'),'桌面']]){
+  regBytes=args=>args.includes('OEMCP')?Buffer.from('\r\n    OEMCP    REG_SZ    '+page+'\r\n'):line(bytes);
+  assert.equal(ex.desktopDir({env,exists:p=>p==='D:\\'+name||p==='C:\\Users\\Someo\\OneDrive\\Desktop'}),path.resolve('D:\\'+name),'code page '+page);
+ }
 });
 
 test('the file name carries the problem (first 20 characters, no illegal characters), the version and the time',()=>{

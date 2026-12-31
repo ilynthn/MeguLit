@@ -2375,7 +2375,11 @@ class HookNative{
     whose engine, GPU layer or glyph layer reports where its characters are (layoutNotNeeded), nor a page game. */
  layoutFor(){
   /* a page the engine itself reports; what the screen locator took a page or a line for (ocr) is no place to draw at */
-  const page=this.pageMode?.mode==='nvl'&&this.pageMode.engine!=='ocr'||this.profile?.page?.flowPage===true;
+  const page=this.pageMode?.mode==='nvl'&&this.pageMode.engine!=='ocr'||this.profile?.page?.flowPage===true
+   /* a game known by its program to stack its sentences down one page (FLOW_PAGE_EXES): a line starts wherever the last one ended, so there is no one
+      place to learn, and the sentences above are still there with the hide on, which read as a hide that does not work (魔法使いの夜: the original
+      came back and the reader's lines went). VNDB's word and the script's page guess (flowPage without _flowPage) say too little for this */
+   ||this._flowPage===true&&this.flowPage===true;
   if(this.profile?.placement?.calibrateThenHide!==true||this.layoutOther||this.engineOwnsText||page||this.textPathActive)return null;
   /* the layout file is this exe's (services/self-check-live.cjs binds it once the program's hash is known, for this run of the game) */
   const store=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;
