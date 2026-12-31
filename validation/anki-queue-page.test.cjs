@@ -15,8 +15,9 @@ test('复习 names the waiting cards and the refused ones, in three languages, w
  browser=await startEdge(path.join(root,'edge'));
  /* the armed 删除 goes back to asking when it loses the focus; a page that is not the active window may lose it at any time */
  await browser.send('Emulation.setFocusEmulationEnabled',{enabled:true});
+ await browser.send('Emulation.setCPUThrottlingRate',{rate:1});
  await browser.send('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
- const ev=expr=>browser.evaluate(expr),until=async(expr,label)=>{for(let i=0;i<300;i++){if(await ev(expr).catch(()=>false))return;await new Promise(r=>setTimeout(r,50));}throw Error('timed out: '+label);};
+ const ev=expr=>browser.evaluate(expr),until=async(expr,label)=>{for(let i=0;i<300;i++){if(await ev(expr).catch(()=>false))return;await new Promise(r=>setTimeout(r,50));}throw Error('timed out: '+label+' '+await ev('JSON.stringify({asked,log:(window.__log||[]).slice(0,40),btn:document.querySelector("[data-card=b] [data-remove]")?.outerHTML,hidden:document.visibilityState,focus:document.hasFocus(),dialogs:document.querySelectorAll("dialog[open]").length})'));};
  let script=null;
  for(const language of ['en','ja','zh']){
   if(script)await browser.send('Page.removeScriptToEvaluateOnNewDocument',{identifier:script});
@@ -39,6 +40,7 @@ test('复习 names the waiting cards and the refused ones, in three languages, w
  await ev("document.querySelector('.anki-queue summary').click(),1");
  assert.equal(await ev("document.querySelector('[data-card=b] b').textContent"),'<b>空</b>','a word is text');
  assert.match(await ev("document.querySelector('[data-card=b] span').textContent"),/odd/,'an unknown reason is told in Anki\'s words');
+ await ev("window.__log=[];(o=>new MutationObserver(l=>{for(const m of l)__log.push(Math.round(performance.now())+' '+m.type+' '+(m.target.className||m.target.tagName)+' +'+m.addedNodes.length+' -'+m.removedNodes.length)}).observe(document.querySelector('.anki-queue').parentElement,{childList:true,subtree:true,attributes:true}))();for(const e of ['blur','focus','click','toggle'])addEventListener(e,x=>__log.push(Math.round(performance.now())+' '+e+' '+(x.target.outerHTML||'window').slice(0,60)),true);1");
  await ev("document.querySelector('[data-card=b] [data-remove]').focus(),document.querySelector('[data-card=b] [data-remove]').click(),1");
  assert.deepEqual(await ev('asked'),[],'one press deletes nothing');
  await ev("document.querySelector('[data-card=b] [data-remove]').click(),1");await until("!document.querySelector('[data-card=b]')",'deleted');
