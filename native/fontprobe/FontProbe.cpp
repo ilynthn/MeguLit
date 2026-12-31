@@ -292,7 +292,7 @@ void ServeDot(long seq, const char *path, const Dot &d) {
 // the surface they draw into; one picture of the line then tells where that surface stands in the window (core/one-line-place.cjs), so
 // one line is enough to find the game's text. Nothing is changed in what the game draws. Only calls made once the text of the line is known
 // count: a game that types a line out and never draws it again is done with it when the text hook delivers it, so leaving the line's
-// characters out would always come too late, and the reader's line would stand beside the game's (TINCTURA, 2027-01-01). Reported once per
+// characters out would always come too late, and the reader's line would stand beside the game's (seen in a game made with HSP, 2027-01-01). Reported once per
 // line, when every character of it was drawn: ToMe_GLYPHDOT seen path=<path> list=<records> text=<line without blanks>.
 struct SeenDraw { Dot d; char path[8]; DWORD at; };
 std::vector<SeenDraw> Seens; std::wstring SeenLine; volatile bool SeenSaid = true; DWORD SeenDue = 0; // guarded by DotLock; due: the last character was drawn, its body may follow its shadow
