@@ -31,7 +31,7 @@
 - 3.5 魔法使いの夜（魔法使之夜）：原文藏不住、日文不见了的问题修好了，拿完整版试过
 - 3.6 魔法使いの夜（魔法使之夜）这个引擎的 64 位游戏，日文和注音的位置改由游戏自己说，会更准，画面慢的电脑上一句话也不会被切成两句
 - 3.7 蒼の彼方のフォーリズム（苍之彼方的四重奏）Unity 版：不再说「这个游戏暂时不能隐藏原文」，会藏起原文在原来的位置显示，我们同样没有这部，没亲自试过
-- 3.8 有的游戏原文一直藏不掉，和我们的字叠在一起，比如 Dark Blue（Dark Blue），修好了
+- 3.8 有的游戏原文一直藏不掉，和我们的字叠在一起，比如 Dark Blue（Dark Blue），修好了；以前碰上过的，更新后会自己重新认一次
 - 3.9 点到下一句时，旧的一句不会再闪一下
 - 3.10 快进以后，旧的一句不会再留在画面上；从菜单回来，上一句的注音还在
 - 3.11 Siglus 游戏换场景时，上一句不会再留在黑屏上
@@ -124,7 +124,7 @@ This version adds a few new things and fixes a serious problem, so we recommend 
 - 3.5 魔法使いの夜 (Witch on the Holy Night): the original would not stay hidden and our text went missing. Fixed, and tried on the full game
 - 3.6 In 64-bit games on the engine of 魔法使いの夜 (Witch on the Holy Night), the game itself now tells MeguLit where the Japanese and readings go, so they sit more exactly, and slow PCs no longer split one line into two
 - 3.7 蒼の彼方のフォーリズム (Aokana), Unity version: MeguLit no longer says the original can’t be hidden, and hides it and draws in place instead, but we don’t have this game either and couldn’t try it
-- 3.8 In some games, such as Dark Blue, the original stayed and our text was drawn over it. Fixed
+- 3.8 In some games, such as Dark Blue, the original stayed and our text was drawn over it. Fixed, and games that already had this learn their text again after the update
 - 3.9 The old line no longer flashes when you move on to the next one
 - 3.10 After skipping, the old line no longer stays on the picture, and the readings of the last line are still there when you come back from a menu
 - 3.11 When a Siglus game changes scenes, the last line no longer stays on the black screen
