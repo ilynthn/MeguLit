@@ -169,3 +169,21 @@ test('narration alone does not stop the recording when the clips of the game can
  for(let i=0;i<9;i++){g.rememberLine('地の文'+i);t.mock.timers.tick(1000);}
  assert.deepEqual(audio(),[true]);
 });
+/* A first session has no index: the row on the screen is all there is to go by. */
+function onScreen(rows,text){
+ const {ScriptLineSync,scriptFields}=require('../core/script-line-sync.cjs');
+ const sync=new ScriptLineSync([{records:rows.map((r,index)=>({id:'r'+index,index,kind:'dialogue',...r}))}]);
+ const row=sync.rows.find(r=>r.text===text);sync.currentRow=row;
+ return {textExe:'C:\\game\\game.exe',gal:{hooks:{semanticBinding:{exe:'C:\\game\\game.exe',id:'majiro'},scriptSync:sync,
+  state:{hookActive:true,hookSource:text,hookScriptId:row.id,hookScriptReading:true,hookScriptFields:scriptFields(row,null,sync)}}}};
+}
+test('narration needs no recording from the first session on, when the script names voices for the other lines',t=>{
+ const root=temp(t),plain=['一行目。','二行目。','三行目。'].map(text=>({text,kind:'narration'}));
+ const voiced={text:'「おはよう」',voice:'mik_0001'};
+ assert.equal(gv.settled(root,onScreen([voiced,...plain],'二行目。'),'二行目。'),true);
+ assert.equal(gv.settled(root,onScreen([{...plain[0],voice:null}],'一行目。'),'一行目。'),true,'the script says that nothing is played');
+ assert.equal(gv.settled(root,onScreen(plain,'二行目。'),'二行目。'),false,'a script that names no voice at all does not tell');
+ const other=onScreen([voiced,...plain],'二行目。');other.gal.hooks.state.hookScriptId='';
+ assert.equal(gv.settled(root,other,'二行目。'),false,'the row on the screen is not known');
+ assert.equal(gv.settled(root,onScreen([voiced,{text:'「二人で」',voiceTracks:[{voice:'a'},{voice:'b'}]}],'「二人で」'),'「二人で」'),false);
+});

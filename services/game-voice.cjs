@@ -388,9 +388,29 @@ function lookup(root,text,reader,game=readerScope(root,reader)){
 function settled(root,reader,text){
  const cue=current(reader,text);
  if(cue)return direct(root,cue.dir,cue.ref);
- const h=reader?.gal?.hooks,f=h?.state?.hookScriptFields;
- if(cue===null)return !!f&&f.text===h.state.hookSource&&!h.semanticPending&&!h.state.hookRecovering&&f.id!=='unknown'&&(f.voice===null||f.voice==='');
- return verdict(root,text,readerScope(root,reader))!=='unknown';
+ if(silentRow(reader,text))return true;
+ return cue===null?false:verdict(root,text,readerScope(root,reader))!=='unknown';
+}
+/* The live row plays nothing: the script says so, or it names voices for other lines and none for this one (the same
+   measure as scan). A game read for the first time has no index yet, and its narration is known from here alone. */
+const namesVoices=new WeakMap();
+function silentRow(reader,text){
+ const h=reader?.gal?.hooks,s=h?.state,sync=h?.scriptSync,row=sync?.currentRow;
+ if(!row||!s?.hookSource||s.hookSource.trim()!==String(text||'').trim())return false;
+ if(!s.hookActive||s.hookSourcePreview||s.hookRecovering||s.hookSourceOrigin==='history'||h.semanticPending)return false;
+ if(!s.hookScriptId||s.hookScriptId!==row.id||s.hookScriptFields?.text!==s.hookSource)return false;
+ if(row.voice||row.voiceTracks?.length||sync.ambiguousVoice?.(s.hookSource))return false;
+ if(row.voice===null)return true;
+ if(!namesVoices.has(sync)){
+  let lines=0,voiced=0;
+  for(const r of sync.rows||[]){
+   if(!r||r.kind!=='dialogue'&&r.kind!=='narration'&&r.role!=='body')continue;
+   lines++;
+   if(r.voice&&r.voice!=='unknown')voiced++;
+  }
+  namesVoices.set(sync,voiced>0&&voiced>=lines*0.05);
+ }
+ return namesVoices.get(sync);
 }
 /* True when a game's clips can be read from its files: its scan found them, or (never scanned) a worker opened one just now. */
 const opened=new Map();
