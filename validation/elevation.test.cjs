@@ -254,13 +254,14 @@ test('administrator scripts are passed inline without leaving a PowerShell file 
     const encoded=administrator?args.at(-1):args.at(-1).match(/'-EncodedCommand','([A-Za-z0-9+/=]+)'/)?.[1];
     assert.ok(encoded);
     if(administrator)assert.equal(args.at(-2),'-EncodedCommand');
-    else assert.match(args.at(-1),/-Verb RunAs .* -WorkingDirectory \(Get-Location\)\.ProviderPath /);
+    else assert.match(args.at(-1),/-Verb RunAs /);
     scripts.push(Buffer.from(encoded,'base64').toString('utf16le'));
     return {code:0,stdout:'',stderr:''};
    }});
   await E.enableSilent(root,exe,runner.exec);
   await E.disableSilent(root,runner.exec);
-  assert.deepEqual(scripts,[E.enableScript({sid:DESKTOP_SID}),E.disableScript({sid:DESKTOP_SID})]);
+  /* each goes to the installation first, wherever Windows started it (elevation-game-links.test.cjs runs them) */
+  assert.deepEqual(scripts.map(script=>script.slice(script.indexOf('\n')+1)),[E.enableScript({sid:DESKTOP_SID}),E.disableScript({sid:DESKTOP_SID})]);
   for(const script of scripts)assert.equal(script.includes('Brian'),false,'no account name reaches the script');
  }
 });
