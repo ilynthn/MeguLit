@@ -853,6 +853,9 @@ async function dispatch(request,runtime=null) {
       /* 维护者 11-30：游戏以管理员权限运行时的两条路，都由 Windows 每次确认（services/elevation.cjs） */
       case 'elevation_status':{const E=require('./elevation.cjs');return {elevated:await E.elevated(),silent:await E.silent(),available:!!E.exePath()};}
       case 'elevation_silent':{const E=require('./elevation.cjs');return request.on===true?E.enableSilent():E.disableSilent();}
+      /* the System32 folders the switch above changed in 1.4.27–1.4.48 (services/system32-repair.cjs); repair only after the reader confirmed */
+      case 'system32_status':return require('./system32-repair.cjs').status();
+      case 'system32_repair':{if(request.confirmed!==true)throw Error('CONFIRM_REQUIRED');return require('./system32-repair.cjs').repair(root);}
       case 'elevation_relaunch':return require('./elevation.cjs').relaunchForGame(root,runtime?.readerStatusRaw().hookPermission?.gameId,undefined,runtime?.launchChoice);
       case 'elevation_resume':{
         /* 维护者 12-01：默认以管理员身份运行，第一次提权打开时登记计划任务，之后不再弹确认 */

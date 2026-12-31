@@ -50,6 +50,7 @@ import {bindCenter,runTour} from './tutorial-center.js';
 import {bindHelp} from './tutorial-help.js';
 import {openAdaptationOverview,overviewLabel} from './adaptation-overview.js';
 import {toolsPageHTML,mountTools} from './tools-page.js';
+import {mountSystem32Repair} from './system32-repair.js';
 import {checkForUpdates,showUpdateFailure,showHotDone,updateIsBlocking,updateIsRequired,afterStartupUpdate} from './update-notice.js';
 import {setRelayQuotaSpent,watchQuotaNote} from './relay-quota-note.js';
 import {leaderboardLabel,mountLeaderboard,setView as setLeaderboardView} from './leaderboard-view.js';
@@ -1776,6 +1777,7 @@ function basicSettings(main=document.querySelector('#main')){
   {const box=form.querySelector('[data-elevation-setting]'),row=box?.closest('[data-elevation-row]');
    if(box)api('elevation_status').then(r=>{if(!r?.available)return;box.checked=r.silent===true;row.hidden=false;}).catch(()=>{});
    box?.addEventListener('change',e=>{e.stopPropagation();box.disabled=true;api('elevation_silent',{on:box.checked}).then(r=>{box.checked=r.silent===true;}).catch(e=>{box.checked=!box.checked;toast(errorMessage(e));}).finally(()=>{box.disabled=false;});});}
+  mountSystem32Repair(form.querySelector('[data-elevation-row]'),{api,locale,esc,toast});
   form.querySelectorAll('[name=username],[name=fontFamily],[name=themeMode]').forEach(input=>input.closest('.settings-row')?.classList.add('compact-setting'));
   mountAppearancePreview(form,locale,{context:homeContext,veil:()=>veilOf({...model.preferences,...veilPrefsFromForm(form,model.preferences)},'home')||{a:.35,b:14,s:0},zoom:()=>(Number(form.elements.homeFontScale?.value)||1)/(appliedUiZoom||1)});
   const glassInput=form.elements.glassColor,glassReset=form.querySelector('[data-glass-reset]');

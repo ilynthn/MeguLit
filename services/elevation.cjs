@@ -134,17 +134,19 @@ function disableScript({sid}){
 }
 // Pass the script itself so the administrator never reads code from a user-writable file.
 /* Runs a script once with administrator rights: Windows shows its confirmation; declined → {ok:false} and nothing changes */
-async function runElevated(root,script,exec=run){
+async function runElevated(root,script,exec=run,timeout=300000){
  const encoded=encodePowerShell(inFolder(root,script));
  const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-Command',
-  `$p=Start-Process (Join-Path $PSHOME 'powershell.exe') -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${encoded}';exit $p.ExitCode`],{cwd:root,timeout:300000});
+  `$p=Start-Process (Join-Path $PSHOME 'powershell.exe') -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${encoded}';exit $p.ExitCode`],{cwd:root,timeout});
  return {ok:result.code===0,code:result.code};
 }
 /* This process already has administrator rights: run the script directly, no second confirmation */
-async function runHere(root,script,exec=run){
- const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-EncodedCommand',encodePowerShell(inFolder(root,script))],{cwd:root,timeout:300000});
+async function runHere(root,script,exec=run,timeout=300000){
+ const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-EncodedCommand',encodePowerShell(inFolder(root,script))],{cwd:root,timeout});
  return {ok:result.code===0,code:result.code,hresult:/0x[0-9A-F]{8}/.exec(result.stderr)?.[0]};
 }
+/* a script of another service, with the rights this process has or after Windows' confirmation */
+async function administrator(root,script,timeout,exec=run){return await elevated(exec)?runHere(root,script,exec,timeout):runElevated(root,script,exec,timeout);}
 /* 2026-12-26 (#2601): a Unity game started by an elevated MeguLit runs elevated, and so do the loader and plugins in its shadow folder
    (core/text-paths-unity.cjs makeShadow). Under data/ a standard program could swap them between the copy and the start, or rename the
    folder and put another in its place. An elevated MeguLit in a locked installation therefore builds the shadow under it
@@ -378,4 +380,4 @@ async function takePendingAttach(root,isTakeover=takeoverHost,now=Date.now){
   return mode==='learn'?{gameId,at,mode,...(languages===undefined?{}:{languages})}:{gameId,at};
  }catch{return null;}finally{fs.rmSync(claim,{force:true});}
 }
-module.exports={shadowLockScript,lockShadow,installationLock,SHADOW_OURS,relaunchForGame,rememberAttach,takePendingAttach,TASK,exePath,elevated,silent,enableScript,disableScript,enableSilent,disableSilent,relaunch,ensureDefault,optedOut,installedHere};
+module.exports={administrator,shadowLockScript,lockShadow,installationLock,SHADOW_OURS,relaunchForGame,rememberAttach,takePendingAttach,TASK,exePath,elevated,silent,enableScript,disableScript,enableSilent,disableSilent,relaunch,ensureDefault,optedOut,installedHere};
