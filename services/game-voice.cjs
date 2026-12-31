@@ -234,7 +234,22 @@ function instructionVoices(root,dir,id){
  // Some readers know a row is body text but not whether someone speaks it.
  model=model.map(s=>({records:s.records.map(r=>r.kind==='unknown'&&r.role==='body'?{...r,kind:'dialogue'}:r)}));
  const rows=require('./original-engines/voice-ref.cjs').exactScenes(model,keyOf,voice=>rowRef(id,voice));
- return rows[0].lines.length?rows:null;
+ if(!rows[0].lines.length)return null;
+ rows[0].silent=silentTexts(model);
+ return rows;
+}
+// Lines for which no row names, or fails to name, a voice.
+function silentTexts(model){
+ const texts=new Map(),spoken=new Set();
+ for(const scene of model)for(const row of scene.records){
+  if(row.kind!=='dialogue'&&row.kind!=='narration')continue;
+  const key=keyOf(row.text);
+  if(!key)continue;
+  if(row.voice||row.voiceTracks?.length||row.refs?.length||row.branches?.length)spoken.add(key);
+  else texts.set(key,row.text);
+ }
+ for(const key of spoken)texts.delete(key);
+ return [...texts.values()];
 }
 // Scan one game: every line whose script names a voice that the folder really holds. Returns counts per engine.
 function scan(root,dir,{engine,scenes}={}){const sc=require('./original-engines/scenes.cjs');
@@ -251,7 +266,7 @@ function scan(root,dir,{engine,scenes}={}){const sc=require('./original-engines/
  // Rescanning replaces this game's tuples only. Other games and recordings
  // remain available even when the same words occur in both scripts.
  for(const k in data.lines)index.remove(data.lines,k,v=>v[0]===g&&v[1]!=='runtime');
- const pool=index.collect(),quietKeys=new Set(),fragments=new Set();
+ const pool=index.collect(),quietKeys=new Set(),fragments=new Set(),inferred=new Set();
  let total=0,voiced=0,found=0;
  function take(text,ref,exact=false,estimated=false,extra=false){
   voiced++;
@@ -286,6 +301,11 @@ function scan(root,dir,{engine,scenes}={}){const sc=require('./original-engines/
    if(whole!==text)pool.say(keyOf(whole),v[i]);
   }
  }
+ // The model names no voice for these. They need no recording; one the player already has stays on the disk.
+ for(const s of list)for(const text of s.silent||[]){
+  const k=keyOf(text);
+  if(!quietKeys.has(k)&&JAPANESE.test(text)){quietKeys.add(k);inferred.add(k);}
+ }
  for(const x of extra){
   if(x.ref)take(x.text,x.ref,false,x.estimated,true);
   else{
@@ -306,7 +326,7 @@ function scan(root,dir,{engine,scenes}={}){const sc=require('./original-engines/
    return true;
   });
  }
- for(const k of quietKeys)discardRecording(k);
+ for(const k of quietKeys)if(!inferred.has(k))discardRecording(k);
  for(const [key,ref,tag] of pool.entries()){
   if(ref&&!cat.get(ref))continue;
   discardRecording(key);

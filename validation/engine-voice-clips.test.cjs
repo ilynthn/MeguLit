@@ -129,6 +129,9 @@ test('a scan takes the voices of the instruction model, and leaves out a line th
  assert.deepEqual(gv.find(root,'「おはよう」')?.data,ogg(1));
  assert.equal(gv.find(root,'「うん」'),null);
  assert.equal(gv.gameDirect(root,path.join(dir,'game.exe')),true);
+ const shown={textExe:path.join(dir,'game.exe'),gal:{hooks:{}}};
+ assert.equal(gv.settled(root,shown,'地の文です。'),true,'narration is known to be silent after the scan');
+ assert.equal(gv.settled(root,shown,'「うん」'),false,'two voices: not known');
 });
 
 /* ---- recording ---- */
