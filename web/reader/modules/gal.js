@@ -1256,7 +1256,7 @@
       <div data-gal-hook-options><label>对话文本流<select name="galHookThread"><option value="">先绑定游戏并推进一句</option></select></label><button type="button" data-gal-hook-select>使用这条对话流</button><div class="megulit-hook-state" role="status"></div><small>选择前请核对内容是完整对话。仅读取的流可以显示台词，不能清空游戏原文；可清空的流仅在覆盖模式启用替换。Alt+H 隐藏覆盖会关闭替换，台词读取继续。</small></div>
       <label><input name="galRelocateWaitMarker" type="checkbox">将原等待符移到 MeguLit 句末</label>
       <label><input name="galHideWaitMarker" type="checkbox">隐藏点击等待图标</label>
-      <div class="megulit-mask-card megulit-mask-cover" data-cover-frame-card><h4>悬浮框</h4>
+      <div class="megulit-mask-card megulit-mask-cover" data-cover-frame-card${window.MeguLitFloatingBox?.shown?'':' hidden style="display:none!important"'}><h4>悬浮框</h4>
         <label><input name="galCoverFrame" type="checkbox">用悬浮框盖住游戏对话框</label>
         <div class="megulit-cover-looks" role="tablist" data-no-i18n><button type="button" role="tab" data-cover-look="blend"><span class="megulit-cover-thumb" data-look="blend" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" role="tab" data-cover-look="panel"><span class="megulit-cover-thumb" data-look="panel" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" role="tab" data-cover-look="paper"><span class="megulit-cover-thumb" data-look="paper" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" role="tab" data-cover-look="blur"><span class="megulit-cover-thumb" data-look="blur" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" class="megulit-cm-link" data-cover-default hidden></button></div>
         <small data-cover-look-desc data-no-i18n></small>

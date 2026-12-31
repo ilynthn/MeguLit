@@ -20,6 +20,7 @@
    (NeXAS: half as bright): that is looked at on an earlier line of the page, once a game (page.lineColors), and goes to the reader as one share
    for all of them. What the engine reports while the text is let through waits and is taken in order afterwards. */
 const Profiles = require('./profiles/index.cjs');
+const floatingBox=require('../web/reader/modules/floating-box.js');
 const {toClient} = require('./text-paths.cjs');
 /* START_MS: how long a line may wait for the comparison before it is left to the game; BACK_MS: a line that left and no other came: the reader's
    letters are not kept away for longer; OLD_MS: a picture from before the first line, taken in case one stood there */
@@ -205,7 +206,7 @@ function seen(h, rec) {
 }
 function more(s) { s.again = true; s.more++; s.lines = Math.min(s.lines, LINES - 1); }
 function earlierOf(h) { const row = h.earlierRow?.(); return row && readable(row.text) && rgb(row.color) ? row : null; }
-const free = h => (h.enabled === true || (h.sourceHideSent & 1) === 1) && !h.preflight && !h.calibrating && !h.skipKey && !h.streamProbe && h.preferences?.hookHide !== false && h.preferences?.coverFrame !== true && h.ownTextFn?.() === true;
+const free = h => (h.enabled === true || (h.sourceHideSent & 1) === 1) && !h.preflight && !h.calibrating && !h.skipKey && !h.streamProbe && h.preferences?.hookHide !== false && !floatingBox.on(h.preferences) && h.ownTextFn?.() === true;
 /* what keeps a line from being looked at, for the log; told once */
 const held = h => ['enabled', 'preflight', 'calibrating', 'skipKey', 'streamProbe'].filter(k => (k === 'enabled') !== !!h[k]).join(' ') || 'the player\'s own settings';
 function waits(h, s, why) { if (s.why !== why) { s.why = why; h.trace?.('look: waits (' + why + ')'); } }

@@ -167,6 +167,7 @@ test('the bridge on real Fate/stay night pictures with the text detection model 
 });
 
 /* the reader page: the frame of each look goes with the line and comes back with it */
+const {offered}=require('./helpers/floating-box.cjs');
 const {openAppPage}=require('./helpers/edge-page-ready.cjs');
 const {launch,findBrowser}=require('../services/cardinal/cdp.cjs');
 const {startWeb}=require('./library-views-perf.cjs');
@@ -174,6 +175,7 @@ test('cover mode: every look of the frame goes with the line when the box is gon
  const web=await startWeb({call(){}});t.after(()=>new Promise(resolve=>web.close(resolve)));
  const browser=await launch({viewport:{width:1280,height:720}});t.after(()=>browser.close());
  const {page}=browser;
+ await offered(page);
  await page.addInitScript(()=>{const calls=[];window.__TAURI_INTERNALS__={transformCallback:f=>calls.push(f),invoke:async(cmd,args)=>{const r=args?.request||{};
   if(cmd==='plugin:event|listen'&&args?.event==='reader-event')window.__readerEvent=m=>calls[args.handler-1]({payload:m});
   if(cmd==='service'&&r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};

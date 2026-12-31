@@ -4,6 +4,7 @@
    十种引擎十三部）。draw.lookFromPicture 看一眼：画面上有一句游戏的字时一张、下一刻没有字时一张，差出来的就是游戏的字。玩家看不出来在量。
    这里钉三段：两张画面里量出来的数（native/GlyphLook.cs，合成画面），量的时机和收尾（core/glyph-look.cjs 走真实的 HookNative →
    OverlayPlacement），量到的数在阅读层画成什么样。各引擎一条用的是云端那次画面上量到的真实数字。 */
+require('./helpers/floating-box.cjs'); /* 悬浮框 offered */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {execFileSync}=require('node:child_process');
 const ROOT=path.join(__dirname,'..'),csc=path.join(process.env.SystemRoot||'','Microsoft.NET','Framework64','v4.0.30319','csc.exe');
