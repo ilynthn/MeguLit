@@ -148,7 +148,7 @@ async function save(anki,profile,word,audio,extra,key){
     return {...result,id:old.noteId,updated:true};
   }
   const deckName=extra.place?.deck||c.ankiDeck;
-  if(!decks.has(deckName))decks.set(deckName,anki.call(c,'createDeck',{deck:deckName}));
+  if(!decks.has(deckName))decks.set(deckName,anki.ensureDeck(c,deckName,extra.place?.parent||c.ankiDeck));
   await decks.get(deckName);
   const id=await anki.call(c,'addNote',{note:{deckName,modelName:c.ankiModel,fields,
     options:{allowDuplicate:true},tags:['megulit_megumin','megulit::'+key,'megulit::study::'+p.code,...(extra.place?.tags||[])]}});

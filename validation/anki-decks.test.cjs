@@ -9,12 +9,14 @@ const realFetch=globalThis.fetch;
 
 /* as much of AnkiConnect as a card needs, with Anki's own reading of tag:, note: and deck: (a deck includes the ones below it) */
 function fakeAnki(){
- const state={down:false,decks:new Set(['Default']),models:new Map([['MeguLit',[...fields,...extraFields]]]),notes:new Map()};let serial=1000;
+ const state={down:false,decks:new Set(['Default']),preset:new Map([['Default',1]]),models:new Map([['MeguLit',[...fields,...extraFields]]]),notes:new Map()};let serial=1000;
  const quoted=(query,name)=>query.match(new RegExp(name+':"((?:\\\\.|[^"])*)"'))?.[1].replace(/\\(.)/g,'$1');
  const actions={version:()=>6,modelNames:()=>[...state.models.keys()],modelFieldNames:({modelName})=>state.models.get(modelName),
   modelTemplates:({modelName})=>modelName==='MeguLit'?{}:{[state.templates[modelName]]:{}},modelStyling:()=>({css:''}),
   createModel:({modelName,inOrderFields,cardTemplates})=>{state.models.set(modelName,inOrderFields);(state.templates??={})[modelName]=cardTemplates[0].Name;return {};},
-  deckNames:()=>[...state.decks],createDeck:({deck})=>{const levels=deck.split('::');levels.forEach((_,i)=>state.decks.add(levels.slice(0,i+1).join('::')));return 1;},
+  deckNames:()=>[...state.decks],createDeck:({deck})=>{const levels=deck.split('::');levels.forEach((_,i)=>{const name=levels.slice(0,i+1).join('::');if(!state.decks.has(name))state.preset.set(name,1);state.decks.add(name);});return 1;},
+  /* Anki's presets: a deck it makes gets Default (1) */
+  getDeckConfig:({deck})=>({id:state.preset.get(deck)??1,name:'p'+(state.preset.get(deck)??1)}),setDeckConfigId:({decks,configId})=>{for(const d of decks)state.preset.set(d,configId);return true;},
   findNotes:({query})=>{const tags=[...query.matchAll(/tag:([^\s)"]+)/g)].map(m=>m[1]),deck=quoted(query,'deck'),model=quoted(query,'note');
    return [...state.notes.values()].filter(n=>(!tags.length||n.tags.some(tag=>tags.includes(tag)))&&(!deck||n.deckName===deck||n.deckName.startsWith(deck+'::'))&&(!model||n.modelName===model)).map(n=>n.id);},
   notesInfo:({notes})=>notes.map(id=>{const n=state.notes.get(id);return {noteId:id,modelName:n.modelName,tags:n.tags,fields:Object.fromEntries(Object.entries(n.fields).map(([k,value])=>[k,{value}])),cards:[id]};}),
@@ -120,4 +122,16 @@ test('words, sentences and statistics keep the languages apart',t=>{
  const list=require('../services/game-detail.cjs').studyWords;
  const names=code=>list(db,root,{language:code}).words.map(w=>w.word||w.spelling||w.surface).sort();
  assert.deepEqual(names('en'),['run']);assert.equal(names('ja').length,2);assert.ok(!names('ja').includes('run'));
+});
+test('a deck made below the user\'s own takes that deck\'s preset; a deck that is there keeps its own',async t=>{
+ const {anki,save,deckOf,configure}=rig(t);
+ /* before 1.4.49 every card went straight into the chosen deck, which the user gave a preset of their own (new cards a day, steps) */
+ configure({ankiDeckSplit:'none'});assert.equal(deckOf((await save(en('cloud'),{kind:'game'})).id),'MeguLit · English');configure({ankiDeckSplit:'source'});
+ anki.decks.add('日本語');anki.preset.set('日本語',7);anki.preset.set('MeguLit · English',8);
+ anki.decks.add('日本語::小说');anki.preset.set('日本語::小说',9);
+ const a=await save(ja('雨','あめ'),{kind:'game',workId:'g',title:'G'}),b=await save(en('rain'),{kind:'video',workId:'v',title:'V'}),c=await save(ja('雪','ゆき'),{kind:'novel',workId:'n',title:'N'});
+ assert.deepEqual([a,b,c].map(r=>deckOf(r.id)),['日本語::游戏','MeguLit · English::影视','日本語::小说']);
+ assert.equal(anki.preset.get('日本語::游戏'),7,'new cards of the game deck follow the user\'s preset, not Anki\'s Default');
+ assert.equal(anki.preset.get('MeguLit · English::影视'),8);
+ assert.equal(anki.preset.get('日本語::小说'),9,'a deck the user had already is left alone');
 });

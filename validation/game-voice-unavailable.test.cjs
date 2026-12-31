@@ -100,3 +100,16 @@ test('the button marks a gone game voice before the click, and greys out with th
  assert.equal(out.spoken,'synthesized');assert.equal(out.afterSpoken.played,1);assert.equal(out.afterSpoken.grey,false,'it still read the line aloud');
  assert.equal(out.failed.grey,true);assert.match(out.failed.title,/游戏已被删除或移动/);assert.match(out.failed.message,/游戏已被删除或移动.*合成朗读也没能播放/);
 });
+
+/* 1.4.49 raised the scan revision of eleven engines: every game of theirs is rescanned after the update, and until the last one
+   was done each click on 原声 stood still for up to 8 seconds although the old index already named the clip. */
+test('sentence_voice after an update: a line the older index knows plays at once; an unknown one waits for the rescan',async t=>{
+ const {root,gv}=rig(t),{Runtime}=require('../services/runtime.cjs'),real=gv.refreshStale;let asked=0,finish;
+ const rescan=new Promise(done=>finish=done);gv.refreshStale=()=>{asked++;return rescan;};t.after(()=>{gv.refreshStale=real;});
+ const runtime=new Runtime(root);runtime.services().ensureSpeech=async()=>{throw Error('no engine here');};
+ const known=await Promise.race([runtime.call({action:'sentence_voice',text:LINE}),new Promise(done=>setTimeout(done,3000,'still waiting'))]);
+ assert.equal(known.source,'game',String(known));assert.equal(asked,1,'the rescan is started all the same');
+ let settled=false;const unknown=runtime.call({action:'sentence_voice',text:'「索引にない台詞」'}).catch(()=>{}).then(()=>{settled=true;});
+ await new Promise(done=>setTimeout(done,300));assert.equal(settled,false,'the rescan may still find this one');
+ finish(0);await unknown;
+});
