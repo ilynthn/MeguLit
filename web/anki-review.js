@@ -203,7 +203,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
  const saveHud=()=>M.save(localStorage,hud);
  /* hostShown/cardFrames: the frames on screen (each block hugs its content), used for snapping on both sides */
  const hostShown={};let cardFrames={};
- const hudMessage=()=>({layout:hud.layout,vars:M.cssVars(hud.style),edit:editing,labels:{...hc.labels,nudged:hc.nudged},snap:hud.snap,frames:{...hostShown}});
+ const hudMessage=()=>({layout:hud.layout,vars:M.cssVars(hud.style),edit:editing,moved:M.moved(hud.layout),labels:{...hc.labels,nudged:hc.nudged},snap:hud.snap,frames:{...hostShown}});
  const post=data=>{try{currentFrame?.contentWindow?.postMessage({...data,nonce:currentFrame.dataset.nonce},'*');}catch{}};
  function frame(card){
   const iframe=document.createElement('iframe'),nonce=crypto.randomUUID();iframe.className='anki-hud-frame';iframe.title=text.ankiReview;iframe.sandbox='allow-scripts';
@@ -347,9 +347,17 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
    /* (user 2026-11-14) 进度 and 按钮 fill their frames like every block: scaled to fit, centred both ways */
    const rect=H.normRect(r,r,{w:.3,h:.3}),f=box.textContent.trim()?H.fitContent(box,rect.w*c.width/100,rect.h*c.height/100,{max:6,minPx:10}):null;
    if(!f){hostShown[id]=rect;H.applyRect(el,rect);continue;}
-   const h=H.hugRect(rect,f.nw,f.nh,c.width,c.height,f.max,f.min);hostShown[id]=h.frame;H.applyRect(el,h.frame);box.style.transform='scale('+h.scale+')';box.style.left=h.ox+'px';box.style.top=h.oy+'px';}
-  if(changed)saveHud();post({type:'megulit-anki-hud',frames:{...hostShown}});if(editing&&dock.px===null)placeDock(s,'keep');
+   /* too small a frame: 进度 shortens the deck name, the buttons take the height they need upwards, unless the user placed them */
+   const bw=rect.w*c.width/100,bh=rect.h*c.height/100;
+   if(id==='progress'&&bw/f.nw<f.min){box.style.width=Math.floor(bw/f.min)+'px';f.nw=box.offsetWidth;}
+   if(id==='controls'&&!editing&&!M.moved(hud.layout).includes(id)){const least=Math.min(c.width/f.nw,14/(parseFloat(getComputedStyle(box.firstElementChild).fontSize)||16));
+    if(Math.min(bw/f.nw,bh/f.nh)<least){const w=Math.min(100,Math.max(rect.w,f.nw*least/c.width*100+.2)),t=Math.min(100,Math.max(rect.h,f.nh*least/c.height*100+.2));
+     rect.x=Math.max(0,Math.min(100-w,rect.x+(rect.w-w)/2));rect.y=Math.max(0,rect.y+rect.h-t);rect.w=w;rect.h=t;}}
+   const h=H.hugRect(rect,f.nw,f.nh,c.width,c.height,f.max,.1);hostShown[id]=h.frame;H.applyRect(el,h.frame);box.style.transform='scale('+h.scale+')';box.style.left=h.ox+'px';box.style.top=h.oy+'px';}
+  clearBadge();if(changed)saveHud();post({type:'megulit-anki-hud',frames:{...hostShown}});if(editing&&dock.px===null)placeDock(s,'keep');
  }
+ /* a test build's label sits at the middle of the window's bottom edge, where the buttons are: here it goes to the corner */
+ function clearBadge(){const b=document.querySelector('.test-build-label');if(b){b.style.left='8px';b.style.transform='none';}}
  function paintBg(){
   const s=stage();if(!s)return;const bg=s.querySelector('.anki-hud-bg'),b=hud.style.bg;
   const src=b.mode==='game'?String(cover()||''):b.mode==='shot'?shotSrc:b.mode==='image'?b.image:'';
@@ -372,7 +380,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
  function setEditing(on){
   editing=!!on;const s=stage();if(!s)return;s.classList.toggle('editing',editing);const box=dockOf(s);dockHome();box.hidden=!editing;if(editing)watchDock();
   s.querySelectorAll('.anki-hud-bar details[open]').forEach(d=>d.open=false);s.querySelector('[data-hud-layout]')?.setAttribute('aria-pressed',String(editing));
-  post({type:'megulit-anki-hud',edit:editing});if(editing){delete box.dataset.placed;placeDock(s);(dock.collapsed?box.querySelector('[data-dock-expand]'):box.querySelector('[data-hud-done]'))?.focus({preventScroll:true});}else moving(false);
+  placeBlocks();post({type:'megulit-anki-hud',edit:editing,moved:M.moved(hud.layout),frames:{...hostShown}});if(editing){delete box.dataset.placed;placeDock(s);(dock.collapsed?box.querySelector('[data-dock-expand]'):box.querySelector('[data-hud-done]'))?.focus({preventScroll:true});}else moving(false);
  }
  function resetHud(){hud={...hud,layout:M.cleanLayout({}),style:M.cleanStyle({}),snap:M.cleanSnap({})};dock={...dock,px:null,py:null};saveDock();saveHud();const s=stage();if(s){mountEdit(s);placeDock(s,true);}applyHud();const bar=s?.querySelector('.anki-hud-bar');if(bar){bar.querySelector('.anki-look')?.remove();mountLook(bar);}}
  /* Full screen: the stage covers the window (fixed, above the top bar) and the window itself goes full screen through
@@ -459,6 +467,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   if(d.type==='megulit-anki-replay')replay(currentCard,target.querySelector('[data-replay]'));
   else if(d.type==='megulit-anki-hud-move'&&Object.hasOwn(M.LAYOUT,d.id)){hud.layout[d.id]=H.normRect(d.rect,M.LAYOUT[d.id]);saveHud();}
   else if(d.type==='megulit-anki-hud-drag')moving(!!d.on);
+  else if(d.type==='megulit-anki-hud-scrolled')stage()?.classList.toggle('card-scrolled',!!d.on);
   else if(d.type==='megulit-anki-hud-frames'&&d.frames&&typeof d.frames==='object'){cardFrames=Object.fromEntries(Object.entries(d.frames).filter(([k])=>Object.hasOwn(M.LAYOUT,k)).map(([k,r])=>[k,H.normRect(r,M.LAYOUT[k],{w:.3,h:.3})]));}
   else if(d.type==='megulit-anki-shot'){shotSrc=/^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(String(d.src||''))?d.src:'';paintBg();}
   else if(d.type==='megulit-anki-key')key(String(d.key||''));
@@ -468,7 +477,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
  window.addEventListener('megulit-anki-handed-over',yieldReview);
  const stop=()=>{stopReplay();window.removeEventListener('message',messages);window.removeEventListener('megulit-anki-handed-over',yieldReview);document.removeEventListener('keydown',keydown);document.removeEventListener('fullscreenchange',fullscreenSync);document.removeEventListener('fullscreenchange',dockHome);window.removeEventListener('resize',dockResize);clearInterval(poll);leaveHud();dockEl?.remove();clearInterval(dockWatch);};stopMessages=stop;
  function progress(s,html){s.querySelector('.anki-hud-progress').innerHTML=html;requestAnimationFrame(placeBlocks);}
- function mountFrame(s,card){stopReplay();currentFrame=frame(card);s.querySelector('.anki-hud-frame-slot').replaceChildren(currentFrame);}
+ function mountFrame(s,card){stopReplay();s.classList.remove('card-scrolled');currentFrame=frame(card);s.querySelector('.anki-hud-frame-slot').replaceChildren(currentFrame);}
  function drawHandedOver(deck=''){
   stopReplay();leaveHud();handedOver=true;currentFrame=null;currentCard={handedOver:true,deck};const words=HANDED[locale];
   target.innerHTML='<section class="panel review-card anki-off" data-anki-handed><h2>'+esc(words.title)+'</h2><p class="muted">'+esc(words.text)+'</p><div class="review-controls"><button class="primary" data-resume>'+esc(words.go)+'</button><button class="secondary" data-stop>'+esc(copy.stop)+'</button></div></section>';

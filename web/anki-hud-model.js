@@ -51,6 +51,15 @@
  function cleanSnap(s){s=s&&typeof s==='object'?s:{};return {mode:s.mode==='grid'?'grid':'free',grid:clamp(s.grid,8,96,SNAP.grid)};}
  /* the user's own saved layouts: at most 6, each with a short name */
  function cleanSaved(list){return (Array.isArray(list)?list:[]).filter(x=>x&&typeof x==='object').slice(0,6).map((x,i)=>({name:String(x.name||'').replace(/[<>]/g,'').trim().slice(0,24)||'#'+(i+1),layout:cleanLayout(x.layout)}));}
+ /* The blocks the user placed in 调整布局: those that differ from the ready layout the rest of the saved one comes from. The
+    ready layouts as they were with one 读音·释义 box count too. A block never moved may make room for a long card. */
+ const JOINT_INFO={classic:{x:5,y:16.5,w:90,h:10},split:{x:58,y:27,w:39,h:12},subtitle:{x:41,y:70,w:53,h:9},minimal:{x:16,y:48,w:68,h:10}};
+ function moved(layout){
+  const same=(a,b)=>['x','y','w','h'].every(k=>Math.abs(a[k]-b[k])<.05);let best=null;
+  for(const name of Object.keys(PRESETS))for(const p of [preset(name),cleanLayout({...PRESETS[name],reading:undefined,info:JOINT_INFO[name]})]){
+   const out=Object.keys(LAYOUT).filter(id=>!same(layout[id],p[id]));if(!best||out.length<best.length)best=out;}
+  return best;
+ }
  function preset(name){return cleanLayout(PRESETS[name]||LAYOUT);}
  function load(storage){let raw={};try{raw=JSON.parse(storage.getItem(KEY))||{};}catch{}return {layout:cleanLayout(raw.layout),style:cleanStyle(raw.style),snap:cleanSnap(raw.snap),saved:cleanSaved(raw.saved)};}
  function save(storage,state){try{storage.setItem(KEY,JSON.stringify({layout:cleanLayout(state.layout),style:cleanStyle(state.style),snap:cleanSnap(state.snap),saved:cleanSaved(state.saved)}));return true;}catch{return false;}}
@@ -70,6 +79,6 @@
   if(key===' '||key==='Enter')return answerShown?(ratings.includes(3)?'rate-3':'primary'):'primary';
   return null;
  }
- const api={keyAction,KEY,LAYOUT,PRESETS,SNAP,cleanSnap,cleanSaved,preset,STYLE,FONTS_JA,FONTS_ZH,BG_MODES,cleanStyle,cleanLayout,load,save,cssVars};
+ const api={keyAction,KEY,LAYOUT,PRESETS,SNAP,cleanSnap,cleanSaved,preset,moved,STYLE,FONTS_JA,FONTS_ZH,BG_MODES,cleanStyle,cleanLayout,load,save,cssVars};
  if(typeof module==='object'&&module.exports)module.exports=api;else root.MeguAnkiHud=api;
 })(globalThis);

@@ -24,7 +24,7 @@
     screenshot blocks placed by percentage on a full-frame stage; any other template stays whole as one "card" block.
     The page sends the layout and the look (CSS variables); moving a block in edit mode reports the new rect back. */
  let hud=null;const blocks={};
- function hudStage(){let s=document.querySelector('#hud-stage');if(!s){s=document.createElement('div');s.id='hud-stage';s.addEventListener('click',playClick);s.addEventListener('click',lookupClick);document.body.append(s);}return s;}
+ function hudStage(){let s=document.querySelector('#hud-stage');if(!s){s=document.createElement('div');s.id='hud-stage';s.addEventListener('click',playClick);s.addEventListener('click',lookupClick);s.addEventListener('scroll',reportScroll,{passive:true});document.body.append(s);}return s;}
  function applyVars(vars){for(const [k,v] of Object.entries(vars||{}))if(/^--hud-[a-z-]+$/.test(k))document.documentElement.style.setProperty(k,String(v));}
  function split(){
   const card=root.querySelector('.tm-card');if(!card||!card.querySelector||!card.querySelector('.tm-word'))return null;
@@ -55,13 +55,48 @@
  }
  function place(){
   if(!hud)return;const r=hud.layout.card;
-  if(blocks.card&&r)for(const [k,v] of [['left',r.x+'%'],['top',r.y+'%'],['width',r.w+'%'],['height',r.h+'%'],['right','auto'],['bottom','auto']])blocks.card.style.setProperty(k,v,'important');
+  /* buttons that need a taller frame in a small window take it from the bottom of the card */
+  const top=hostFrames.controls?.y,h=r&&!hud.edit&&top>r.y+10&&hud.layout.controls.y>=r.y+r.h?Math.min(r.h,top-r.y):r?.h;
+  if(blocks.card&&r)for(const [k,v] of [['left',r.x+'%'],['top',r.y+'%'],['width',r.w+'%'],['height',h+'%'],['right','auto'],['bottom','auto']])blocks.card.style.setProperty(k,v,'important');
   schedule();
  }
+ /* the smallest size each part may be shown at (px), a little larger in a tall window */
+ const READABLE={word:['.tm-word',28],reading:['.tm-reading',14],info:['.tm-mean',14],example:['.tm-ex',18]};
+ /* Reviewing (not editing): the blocks sit in their saved boxes while their writing is readable there. A long one takes the
+    height it needs and MeguHud.flow makes the room. */
+ function flowBlocks(){
+  const SW=innerWidth,SH=innerHeight,px=r=>({x:r.x*SW/100,y:r.y*SH/100,w:r.w*SW/100,h:r.h*SH/100}),grow=Math.min(1.5,Math.max(1,SH/800)),stage=hudStage(),input={},fits={},meta={};
+  const bar=hostFrames.progress&&px(hostFrames.progress),buttons=px(hostFrames.controls||hud.layout.controls);
+  for(const [id,el] of Object.entries(blocks)){const saved=hud.layout[id];if(!saved)continue;const r=px(MeguHud.normRect(saved,saved,{w:.3,h:.3})),fixed=hud.moved.includes(id);
+   /* 进度 shares a corner with the word or the picture in some of the ready layouts */
+   if(bar&&!fixed&&r.x<bar.x+bar.w&&bar.x<r.x+r.w&&r.y<bar.y+bar.h&&bar.y<r.y+r.h){const side=bar.x+bar.w+8-r.x;
+    if(id!=='shot'&&side>0&&side<r.w*.25){r.x+=side;r.w-=2*side;}else{const down=bar.y+bar.h+4-r.y;r.y+=down;r.h-=down;}}
+   input[id]={...r,fixed};if(id==='shot')continue;
+   const box=el.querySelector('.hud-fit'),[part,size]=READABLE[id],text=el.querySelector(part),f=MeguHud.fitContent(box,r.w,r.h,{wrap:id!=='word',max:8});if(!f)continue;
+   const least=size*grow/(parseFloat(getComputedStyle(text||box).fontSize)||16);let scale=Math.min(f.max,r.w/f.nw,r.h/f.nh);
+   if(scale<least){scale=least;box.style.width=Math.floor(r.w/least)+'px';f.nw=box.offsetWidth;f.nh=box.offsetHeight;}
+   fits[id]={scale,w:f.nw*scale,h:f.nh*scale};input[id].need=Math.ceil(fits[id].h);
+  }
+  const out=MeguHud.flow(input,{H:SH,floor:buttons.y>SH*.5?{...buttons,at:px(hud.layout.controls).y}:null,minFlex:Math.max(120,SH*.2)});
+  stage.classList.toggle('hud-scroll',out.scroll);stage.style.height=out.scroll?Math.floor(out.view)+'px':'';if(!out.scroll)stage.scrollTop=0;
+  for(const [id,r] of Object.entries(out.rects)){const el=blocks[id],box=el.querySelector('.hud-fit'),f=fits[id];
+   for(const [k,v] of [['left',r.x],['top',r.y],['width',r.w],['height',r.h]])el.style[k]=v+'px';
+   shown[id]={x:r.x/SW*100,y:r.y/SH*100,w:r.w/SW*100,h:r.h/SH*100};
+   if(id==='shot'){box.style.cssText='';el.classList.add('hud-crop');frameShot(el);continue;}
+   el.classList.toggle('hud-scroll',!!f&&f.h>r.h+1);if(!f)continue;
+   box.style.transform='scale('+f.scale+')';box.style.left=Math.round((r.w-f.w)/2)+'px';box.style.top=Math.max(0,Math.round((r.h-f.h)/2))+'px';
+   meta[id]={scale:Math.round(f.scale*1000)/1000,text:el.querySelector('.hud-inner')?.textContent.replace(/\s+/g,' ').trim().slice(0,120)||''};
+  }
+  return meta;
+ }
+ /* a card taller than its window passes under 进度, which steps aside until it is back at the top */
+ function reportScroll(){const s=document.querySelector('#hud-stage');parent.postMessage({type:'megulit-anki-hud-scrolled',nonce,on:!!s&&s.classList.contains('hud-scroll')&&s.scrollTop>2},'*');}
  function fitBlocks(){
   if(!globalThis.MeguHud)return;const SW=innerWidth,SH=innerHeight,fresh={},meta={};
   for(const k of Object.keys(shown))if(!(k in blocks))delete shown[k];
-  for(const [id,el] of Object.entries(blocks)){
+  if(!hud.edit&&!blocks.card)Object.assign(meta,flowBlocks());
+  else{const stage=hudStage();stage.classList.remove('hud-scroll');stage.style.height='';stage.scrollTop=0;}
+  if(hud.edit||blocks.card)for(const [id,el] of Object.entries(blocks)){el.classList.remove('hud-scroll');
    if(id==='card'){shown.card=hud.layout.card;continue;}
    const box=el.querySelector('.hud-fit');if(!box)continue;box.style.transform='none';let nw=0,nh=0;
    /* (user 2026-11-13) the screenshot is a frame of its own shape: the picture always covers it (object-fit: cover),
@@ -72,7 +107,7 @@
    /* (user 2026-11-14) like the screenshot: the content fills its frame and is centred; meanings and examples may wrap */
    const f=MeguHud.fitContent(box,rect.w*SW/100,rect.h*SH/100,{wrap:id==='info'||id==='example',max:8,minPx:10});
    if(!f){shown[id]=rect;MeguHud.applyRect(el,rect);continue;}
-   const h=MeguHud.hugRect(rect,f.nw,f.nh,SW,SH,f.max,f.min);shown[id]=h.frame;MeguHud.applyRect(el,h.frame);box.style.transform='scale('+h.scale+')';box.style.left=h.ox+'px';box.style.top=h.oy+'px';
+   const h=MeguHud.hugRect(rect,f.nw,f.nh,SW,SH,f.max,.1);shown[id]=h.frame;MeguHud.applyRect(el,h.frame);box.style.transform='scale('+h.scale+')';box.style.left=h.ox+'px';box.style.top=h.oy+'px';
    meta[id]={scale:Math.round(h.scale*1000)/1000,text:el.querySelector('.hud-inner')?.textContent.replace(/\s+/g,' ').trim().slice(0,120)||''};
   }
   /* (user 2026-11-14: 已自动让位 cropped the screenshot) no auto-yield: a block never grows past its own frame, so
@@ -80,7 +115,7 @@
   for(const el of Object.values(blocks))delete el.querySelector?.('.hud-label')?.dataset.nudge;
   for(const [id,m] of Object.entries(meta)){const el=blocks[id],b=el?.querySelector('.hud-fit');if(!b)continue;const px=q=>[q.left,q.top,q.width,q.height].map(v=>Math.round(v*10)/10);m.frame=px(el.getBoundingClientRect());m.content=px(b.getBoundingClientRect());}
   for(const [id,r] of Object.entries(fresh))parent.postMessage({type:'megulit-anki-hud-move',nonce,id,rect:r},'*');
-  parent.postMessage({type:'megulit-anki-hud-frames',nonce,frames:{...shown},meta},'*');
+  parent.postMessage({type:'megulit-anki-hud-frames',nonce,frames:{...shown},meta},'*');reportScroll();
  }
  function frameShot(el,r){const img=el.querySelector('img');if(!img)return;const v=hud.layout.shot||{};
   img.style.objectPosition=(v.fx??50)+'% '+(v.fy??50)+'%';img.style.transformOrigin=(v.fx??50)+'% '+(v.fy??50)+'%';img.style.transform=v.z>1?'scale('+v.z+')':'';}
@@ -100,7 +135,7 @@
    hud.layout.shot=MeguHud.normRect(v,v);frameShot(el);clearTimeout(wheelTimer);wheelTimer=setTimeout(commit,250);},{passive:false});
  }
  function buildHud(){
-  const stage=hudStage();stage.replaceChildren();for(const k of Object.keys(blocks))delete blocks[k];
+  const stage=hudStage();stage.replaceChildren();stage.scrollTop=0;for(const k of Object.keys(blocks))delete blocks[k];
   document.body.classList.add('hud');document.body.classList.toggle('hud-edit',!!hud.edit);
   let parts=null;try{parts=split();}catch{parts=null;}
   document.body.classList.toggle('hud-whole',!parts);
@@ -140,9 +175,9 @@
  addEventListener('message',event=>{
   if(event.source!==parent||event.data?.nonce!==nonce||!nonce)return;
   if(event.data.type==='megulit-anki-card'){fit=event.data.fit!==false;copy=event.data.copy||copy;mix=event.data.mix||{};
-   if(event.data.hud&&typeof event.data.hud==='object'){hud={layout:{...event.data.hud.layout},edit:!!event.data.hud.edit,labels:event.data.hud.labels||{}};if(event.data.hud.snap)snapOpt=event.data.hud.snap;if(event.data.hud.frames)hostFrames=event.data.hud.frames;applyVars(event.data.hud.vars);}
+   if(event.data.hud&&typeof event.data.hud==='object'){hud={layout:{...event.data.hud.layout},edit:!!event.data.hud.edit,moved:event.data.hud.moved||[],labels:event.data.hud.labels||{}};if(event.data.hud.snap)snapOpt=event.data.hud.snap;if(event.data.hud.frames)hostFrames=event.data.hud.frames;applyVars(event.data.hud.vars);}
    content(event.data.html);autoplay(event.data.auto);}
-  else if(event.data.type==='megulit-anki-hud'&&hud){if(event.data.layout)hud.layout={...hud.layout,...event.data.layout};if(event.data.snap)snapOpt=event.data.snap;if(event.data.frames)hostFrames=event.data.frames;if('edit' in event.data){hud.edit=!!event.data.edit;
+  else if(event.data.type==='megulit-anki-hud'&&hud){if(event.data.layout)hud.layout={...hud.layout,...event.data.layout};if(event.data.snap)snapOpt=event.data.snap;if(event.data.frames)hostFrames=event.data.frames;if(event.data.moved)hud.moved=event.data.moved;if('edit' in event.data){hud.edit=!!event.data.edit;
    document.body.classList.toggle('hud-edit',hud.edit);}applyVars(event.data.vars);place();schedule();}
   else if(event.data.type==='megulit-anki-fit'){fit=event.data.fit!==false;viewport.scrollTop=0;schedule();}
   else if(event.data.type==='megulit-anki-mix'){mix=event.data.mix||{};applyMix();}
