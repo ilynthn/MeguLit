@@ -106,7 +106,7 @@ test('Luca System: a scan pairs every message with the clip number it carries',t
   lucaMessage(1,1,'@少年@「$[昼田$/ひるだ$]、おはよう」','Morning.'),lucaMessage(2,0,'誰も答えない。','Nobody.'),lucaMessage(3,2,'「$A0さようなら」','Bye!')])}));
  const voices=L.lucaPak({'0':ogg(1),'1':ogg(2)});voices.writeUInt32LE(1,8);put(dir,'files/voice/VOICE0.PAK',voices);
  const r=gv.scan(root,dir,{engine:'luca'});
- assert.equal(r.found,2);
+assert.equal(r.found,2);
  assert.deepEqual(gv.find(root,'「昼田、おはよう」')?.data,ogg(1));
  assert.deepEqual(gv.find(root,'「さようなら」')?.data,ogg(2));
  assert.equal(gv.find(root,'誰も答えない。'),null);

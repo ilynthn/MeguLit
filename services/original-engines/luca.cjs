@@ -151,6 +151,6 @@ engine.voiceScenes=(dir,root,keyOf)=>{
   scenes.push({records:messages.filter(m=>m.text).map(m=>({kind:'dialogue',text:m.text,voice:m.voice}))});
  }
  if(!scenes.length)return;
- return require('./voice-ref.cjs').exactScenes(scenes,keyOf);
+ return require('./voice-ref.cjs').exactScenes(scenes,keyOf,voice=>voice);
 };
 module.exports={audio,voicedMessage,...require('./scenario-events.cjs').semanticReader(engine,scriptScene),engine,parse,list,codes};
