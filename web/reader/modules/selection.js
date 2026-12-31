@@ -112,6 +112,8 @@
   card.style.left=Math.round(Math.max(V.left+margin,Math.min(V.right-size.width-margin,cx-size.width/2)))+'px';
   // Just above the hit text; just below it when the card does not fit above; otherwise the roomier side, capped.
   const above=u.top-gap-margin-V.top,below=V.bottom-u.bottom-gap-margin,h=Math.min(size.height,cap);
+  // Outside a game (a book, a web page beside its captions) a card that grew after it opened leaves the cramped side for one it fits.
+  if(card.__megulitAbove&&!b.isGalBound?.()&&above<h&&below>=h)card.__megulitAbove=false;
   const up=card.__megulitAbove??(above>=h||(below<h&&above>=below));
   card.__megulitAbove=up;
   if(up){card.style.top='';card.style.bottom=Math.round(innerHeight-u.top+gap)+'px';card.style.setProperty('max-height',Math.max(120,Math.round(Math.min(cap,above)))+'px','important');
