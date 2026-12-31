@@ -93,7 +93,7 @@ class RuntimePacks{
   job.stage='unpack';
   try{
   fs.rmSync(stage,{recursive:true,force:true});fs.mkdirSync(stage,{recursive:true});
-  await new Promise((resolve,reject)=>{const p=spawn(path.join(process.env.SystemRoot||'C:\\Windows','System32','tar.exe'),['-xf',part,'-C',stage],{windowsHide:true});p.on('error',reject);p.on('exit',code=>code===0?resolve():reject(Object.assign(Error('解压失败'),{code:'UNPACK'})));});
+  await new Promise((resolve,reject)=>{const p=spawn(process.platform==='darwin'?'/usr/bin/tar':path.join(process.env.SystemRoot||'C:\\Windows','System32','tar.exe'),['-xf',part,'-C',stage],{windowsHide:true});p.on('error',reject);p.on('exit',code=>code===0?resolve():reject(Object.assign(Error('解压失败'),{code:'UNPACK'})));});
   if(job.state==='cancelled')throw Object.assign(Error('aborted'),{code:'ABORTED'});
   if(pack.dest){/* whole release into its own folder; swap in atomically so a failed unpack leaves the old copy */
    const to=path.resolve(this.root,pack.dest);if(!to.startsWith(path.resolve(this.root,'runtime')+path.sep))throw Error('PACK_DEST_OUTSIDE');

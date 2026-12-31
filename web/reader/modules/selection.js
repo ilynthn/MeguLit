@@ -305,6 +305,16 @@
      source; without a key the card says so and how to add one (DeepSeek recommended). */
   const keyHint=()=>{ai.hidden=false;ai.replaceChildren(el('strong','','上下文解释需要你自己的 AI API Key'),keyGuide(),button('打开设置',()=>{b.openSettings();document.querySelector('[data-menu-key=learn]')?.click();
    setTimeout(()=>{const d=document.querySelector('.megulit-learning-models');if(d){d.open=true;d.scrollIntoView({block:'start'});}},120);}));place();};
+  /* This language's dictionary was never downloaded: say so in place of 未找到完整词条, with the button and the progress. The
+     same card shows the word as soon as the dictionary is there. */
+  function offerDictionary(found){
+   const offer=window.__megulitStudyDictionary;if(!offer||!b.v4Request)return;
+   const none=body.querySelector('.megulit-local-entry>.megulit-muted'),alive=()=>current===mine&&card&&body.isConnected;
+   offer.mount(none?.parentElement||body,{language:String(found.studyLanguage).split('-')[0],locale:window.__megulitI18n?.get?.()||'zh',
+    request:(op,language)=>b.v4Request('studyDict',{op,studyLanguage:language},15000),
+    onState:d=>{if(none)none.hidden=d.state!=='unavailable';if(alive())place();},
+    onReady:async()=>{if(!alive())return;try{const next=await b.localLookup('lookup_exact',args);if(!alive())return;looked=next;renderLocal(next,body);b.decorateWordActions?.(card,args,next,{drag});userDict(next,args,body,mine);place();}catch(error){if(alive()){status.textContent=error.message;body.append(status);place();}}}});
+  }
   async function askAI(mode){if(!card||current!==mine)return;ai.hidden=false;ai.textContent=mode==='summary'?'AI 正在归纳词典义项…':mode==='gloss'?say('AI 正在给出释义…','Asking the AI…','AI に問い合わせ中…'):'AI 正在结合台词解释…';place();try{const value=await explain(mine,
    mode);if(current!==mine||!card)return;card.__megulitAi=(value.kind==='summary'||value.kind==='explain'||value.kind==='context')&&value.text?{kind:value.kind,
    text:String(value.text).slice(0,2000)}:card.__megulitAi;ai.replaceChildren(el('strong','',value.kind==='moji'?'MOJi 辞書':value.kind==='translation'?'选区翻译':value.kind==='summary'?'AI 归纳（可对照上方词典原义项）':value.kind==='gloss'?say('AI 释义','AI gloss','AI による語釈'):'AI 上下文解释'),
@@ -335,6 +345,7 @@
     e=>{if(current!==mine||!card)return;translated.replaceChildren(el('strong','',label),line('megulit-muted',e.message||'选区翻译失败'));place();});}
   try{result=result||await b.localLookup('lookup_exact',args);if(current!==mine||!card)return;
    looked=result;renderLocal(result,body);/* nothing found even colloquially: an AI gloss on request (the player's own AI key, the context-explanation source) */
+   if(result?.dictionaryMissing)offerDictionary(result);
    if(!result?.entries?.length&&!drag)body.append(button(say('AI 释义','AI gloss','AI による語釈'),()=>askAI('gloss')));b.decorateWordActions?.(card,args,result,{drag});userDict(result,args,body,mine);if(b.options?.()?.lookupProvider==='weblio')askWeblio();place();}catch(e){if(current===mine&&card){status.textContent=e.message;
     /* the built-in reading parts can fail (offline, Sudachi download): the player's own dictionaries and Weblio still answer for the selection */
     userDict(null,args,body,mine);if(b.options?.()?.lookupProvider==='weblio')askWeblio();place();}}

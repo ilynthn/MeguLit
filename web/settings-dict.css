@@ -105,6 +105,12 @@ html:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .settings-content .setti
  html:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .settings-content .settings-guide[data-guide=dictionary] .guide-block ol{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){.rpk-row,.rpk-eng,.rpk-eng-pick,.rpk-line .tk,.rpk-row:after{transition:none!important}}
+/* 学习词典 (web/study-dictionaries.js): the component rows without an icon, one more button when an update is ready */
+.sdict-row{grid-template-columns:120px minmax(0,1fr) 72px 132px auto}
+.sdict-row:is([data-k=busy],[data-k=queued]):before,.sdict-row:is([data-k=busy],[data-k=queued]):after{left:0!important}
+.sdict-row:is([data-k=busy],[data-k=queued]):after{width:calc(100% * var(--p) / 100)!important}
+.sdict-row .rpk-actcell{display:flex;gap:8px}
+@media (max-width:1100px){.sdict-row{grid-template-columns:minmax(0,1fr) 64px 104px auto}}
 /* #1099 我的辞典 (web/user-dicts.js) */
 .udict-hint{margin:10px 0 4px;font-size:12.5px;line-height:1.6;color:color-mix(in srgb,var(--t-text) 58%,transparent)}
 .udict-row{display:grid;grid-template-columns:20px minmax(0,1fr) minmax(0,1fr) 56px auto;align-items:center;column-gap:14px;min-height:48px;border-bottom:1px solid color-mix(in srgb,var(--t-text) 12%,transparent)}

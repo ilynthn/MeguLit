@@ -133,7 +133,9 @@ class StudyLearning {
       const lemmaReading=token.baseReading||entries[0]?.readings[0]||'';
       const reading=token.reading||(surface===word?lemmaReading:'');
       const form=formLabel(token,tag,locale);
-      return {start,end,surface,entries,related_entries:[],studyLanguage:tag,reading,lemmaReading,
+      /* the card offers the download: nothing but the reader's own notes answered, because this language's dictionary is not here */
+      const dictionaryMissing=!!tool&&!entries.some(e=>e.source!=='grammar')&&!this.dict.open(lang);
+      return {...(dictionaryMissing&&{dictionaryMissing}),start,end,surface,entries,related_entries:[],studyLanguage:tag,reading,lemmaReading,
         inflection:token.kind||'',wordForms:token.forms||[],deconjugated_from:token.kind||null,
         morphology:{surface,base:word,reading,wordClass:token.pos,forms:form?[form]:[],rules:[],source:entries[0]?.dictionary||''}};
     };
