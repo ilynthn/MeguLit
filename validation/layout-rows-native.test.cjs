@@ -96,6 +96,16 @@ test('on a page the line before stays on screen: only the new line\'s rows are s
   fitted(c);
 });
 
+test('the same speaker\'s name over the next line: not one of the new rows, sent beside them, and the line is placed from its draw calls', { skip: !windows, timeout: 400000 }, t => {
+  const c = replay(t).SPEAKER, { LayoutLearn } = require('../core/layout-learn.cjs');
+  assert.equal(c.sent.rows.length, 1, JSON.stringify(c.sent)); assert.equal(c.sent.stood?.length, 1, 'the row that stood there');
+  const said = [], learn = new LayoutLearn({ trace: s => said.push(s) });
+  const dots = [...c.text].map((ch, i) => ({ i, ch, k: 'd', h: 28, b: 24, a: 28, at: { x: c.truth.pens[i], y: c.truth.cross[i] - 14, space: 'm1280x720' } }));
+  learn.line(c.text, { client: [1280, 720] }); learn.rows(c.sent, { pens: { text: c.text, dots } });
+  assert.equal(learn.state, 'ready', 'learned from this one line: ' + said.join('; '));
+  assert.deepEqual([learn.layout.place.dx, learn.layout.place.dy], [0, 0]);
+});
+
 test('a name plate above the line and a wait mark after it are not the line; a row the detector cut at a space is read whole, one beside a bright picture ends where the text does', { skip: !windows, timeout: 400000 }, t => {
   for (const c of [replay(t).PLATE, replay(t).CUT, replay(t).WALL]) {
     const r = L.fitLine({ text: c.text, rows: c.sent.rows, vertical: false, em: 0 });

@@ -38,9 +38,12 @@ for (const name of ['plain', 'outline-shadow', 'spacing', 'light-box']) {
   test(`one line (${name}) says where the surface stands, to 1.5 px along the row`, {skip}, t => {
     const d = draws(replay(t)[name], {ox: 143, oy: 521}); near(O.solve(d), d);
   });
-  test(`one row alone (${name}) is enough, also on a stretched surface`, {skip}, t => {
+  /* on a stretched surface one row says how far it is stretched across, not how far down: two rows do, or an earlier line did */
+  test(`one row alone (${name}) is enough on a surface shown at its size; a stretched one takes two rows`, {skip}, t => {
     const one = draws(replay(t)[name], {ox: 143, oy: 521, rows: [1]}); near(O.solve(one), one);
-    const wide = draws(replay(t)[name], {ox: 143, oy: 521, rows: [1], k: 1.25}); near(O.solve(wide), wide, 2.5);
+    const wide = draws(replay(t)[name], {ox: 143, oy: 521, rows: [1], k: 1.25}); assert.equal(O.solve(wide).reason, 'one row does not say the stretch down');
+    near(O.solve({...wide, scale: {kx: 1.25, ky: 1.25}}), wide, 2.5);
+    const both = draws(replay(t)[name], {ox: 143, oy: 521, k: 1.25}); near(O.solve(both), both, 2.5);
   });
 }
 test('the window\'s own coordinates are exact; found elsewhere they are not this line\'s', {skip}, t => {

@@ -290,11 +290,12 @@ void ServeDot(long seq, const char *path, const Dot &d) {
 }
 // 2026-12-31 (placement.placeFromOneLine): a line the game still draws itself (WATCH). Its string calls say where each character goes on
 // the surface they draw into; one picture of the line then tells where that surface stands in the window (core/one-line-place.cjs), so
-// one line is enough to find the game's text. Nothing is changed in what the game draws. The text hook often delivers the line after it
-// was drawn, so the last calls are kept and the line is looked up in them when it comes. Reported once per line, when every
-// character of it was drawn: ToMe_GLYPHDOT seen path=<path> list=<records> text=<line without blanks>.
+// one line is enough to find the game's text. Nothing is changed in what the game draws. Only calls made once the text of the line is known
+// count: a game that types a line out and never draws it again is done with it when the text hook delivers it, so leaving the line's
+// characters out would always come too late, and the reader's line would stand beside the game's (TINCTURA, 2027-01-01). Reported once per
+// line, when every character of it was drawn: ToMe_GLYPHDOT seen path=<path> list=<records> text=<line without blanks>.
 struct SeenDraw { Dot d; char path[8]; DWORD at; };
-std::vector<SeenDraw> Seens; std::wstring SeenLine; bool SeenSaid = true; // guarded by DotLock
+std::vector<SeenDraw> Seens; std::wstring SeenLine; volatile bool SeenSaid = true; DWORD SeenDue = 0; // guarded by DotLock; due: the last character was drawn, its body may follow its shadow
 const size_t SeenMax = 1024; const DWORD SeenFor = 20000;
 void SeenMatchLocked() {
  if (SeenSaid || SeenLine.empty()) return; const size_t n = SeenLine.size(), have = Seens.size(); const DWORD now = GetTickCount();
@@ -309,14 +310,15 @@ void SeenMatchLocked() {
   SeenSaid = true; Send(std::string("ToMe_GLYPHDOT seen path=") + Seens[s].path + " list=" + list + " text=" + Utf8(SeenLine)); return; }
 }
 void SeeDot(const char *path, const Dot &d) {
- if (GlyphHide::Blank(d.ch)) return; SeenDraw v; v.d = d; strcpy_s(v.path, path); v.at = GetTickCount();
+ if (GlyphHide::Blank(d.ch) || SeenSaid) return; SeenDraw v; v.d = d; strcpy_s(v.path, path); v.at = GetTickCount();
  AcquireSRWLockExclusive(&DotLock); if (Seens.size() >= SeenMax) Seens.erase(Seens.begin(), Seens.begin() + SeenMax / 2); Seens.push_back(v);
- if (!SeenSaid && !SeenLine.empty() && d.ch == SeenLine.back()) SeenMatchLocked(); ReleaseSRWLockExclusive(&DotLock);
+ if (!SeenDue && !SeenLine.empty() && d.ch == SeenLine.back()) SeenDue = v.at | 1; ReleaseSRWLockExclusive(&DotLock);
 }
-void SeeLine(const std::wstring &line) { std::wstring t = GlyphHide::Squeeze(line); AcquireSRWLockExclusive(&DotLock); if (t != SeenLine) { SeenLine = t; SeenSaid = t.empty() || t.size() > 400; SeenMatchLocked(); } ReleaseSRWLockExclusive(&DotLock); }
-void SeeOff() { AcquireSRWLockExclusive(&DotLock); Seens.clear(); SeenLine.clear(); SeenSaid = true; ReleaseSRWLockExclusive(&DotLock); }
-// Every character of a drawn string, for the report above; a string without Japanese in it is no line.
-bool Seeing(const std::wstring &s) { return WatchOn && CountW(s.c_str(), (int)s.size()) > 0; }
+void SeeLine(const std::wstring &line) { std::wstring t = GlyphHide::Squeeze(line); AcquireSRWLockExclusive(&DotLock); if (t != SeenLine) { Seens.clear(); SeenDue = 0; SeenLine = t; SeenSaid = t.empty() || t.size() > 400; } ReleaseSRWLockExclusive(&DotLock); }
+void SeeOff() { AcquireSRWLockExclusive(&DotLock); Seens.clear(); SeenDue = 0; SeenLine.clear(); SeenSaid = true; ReleaseSRWLockExclusive(&DotLock); }
+// Every character of a drawn string, for the report above; a string without Japanese in it is no line,
+// unless it is a character or two: a game that draws character by character draws an ellipsis or a digit of the line alone.
+bool Seeing(const std::wstring &s) { return WatchOn && !SeenSaid && (s.size() <= 2 || CountW(s.c_str(), (int)s.size()) > 0); }
 std::vector<GlyphHide::Served> SeenAll(size_t n) { std::vector<GlyphHide::Served> sv(n); for (size_t i = 0; i < n; i++) sv[i] = GlyphHide::Served{(int)i, 'w'}; return sv; }
 // The colour the game hands the text API for the current line (read / unread colours, dimming), reported per line because the
 // blank glyphs leave nothing of it on screen: ToMe_GLYPHDOT color seq=<n> rgb=<rrggbb> a=<aa> src=<text|gdip|d2d|run>.
@@ -349,7 +351,7 @@ void AnnounceLine(long seq, const std::wstring &text) {
  if (seq != DotAnnounced) { DotAnnounced = seq; Send("ToMe_GLYPHDOT line seq=" + std::to_string(seq) + " text=" + Utf8(text)); }
  ReleaseSRWLockExclusive(&DotLock);
 }
-DWORD WINAPI DotFlusher(void *) { for (;;) { Sleep(25); AcquireSRWLockExclusive(&DotLock); if (!DotBuf.empty() && GetTickCount() - DotFirst >= 25) DotFlushLocked(); if (!XBuf.empty() && GetTickCount() - XFirst >= 25) XFlushLocked(); ReleaseSRWLockExclusive(&DotLock); } }
+DWORD WINAPI DotFlusher(void *) { for (;;) { Sleep(25); AcquireSRWLockExclusive(&DotLock); if (!DotBuf.empty() && GetTickCount() - DotFirst >= 25) DotFlushLocked(); if (!XBuf.empty() && GetTickCount() - XFirst >= 25) XFlushLocked(); if (SeenDue && (int)(GetTickCount() - SeenDue) >= 25) { SeenDue = 0; SeenMatchLocked(); } ReleaseSRWLockExclusive(&DotLock); } }
 
 // ---- compositor heartbeat (docs/text-architecture.md, "Owner rule: the player never sees marks") ----------------------
 // Dots are only served while MeguLit's capture compositor is presenting this game: shared memory

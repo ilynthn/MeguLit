@@ -63,16 +63,20 @@ function fitAt(rows, ink, k, dx) {
   return {hit: gaps ? hit / gaps : 0, filled: full ? has / full : 1};
 }
 
-/* input: {text, dots, rows (the bridge's), client:[w,h], scale: the stretch known from an earlier line}
+/* input: {text, dots, rows (the bridge's), client:[w,h], scale: the stretch {kx,ky} known from an earlier line}
    -> {ok:true, place:{space,kx,ky,dx,dy}, redrawn, fit (as core/layout-calibrate.cjs fitLine answers), hit} | {ok:false, reason} */
 function solve(input) {
   const pens = pensOf(input.text, input.dots); if (!pens) return {ok: false, reason: 'no coordinates'};
   const rows = pens.rows, n = pens.chars.length, client = input.client; if (n < MIN_CHARS) return {ok: false, reason: 'short'};
   const list = (input.rows || []).filter(r => r && Array.isArray(r.ink) && typeof r.cols === 'string').sort((a, b) => a.ink[1] - b.ink[1]);
   if (list.length < rows.length) return {ok: false, reason: 'rows'};
-  const frame = scaleOf(pens.space, client), known = pens.space === 'c' ? [1] : [1, ...(frame && Math.abs(frame[0] - frame[1]) < .02 * frame[0] ? [frame[0]] : []), ...(input.scale > 0 ? [input.scale] : [])];
+  /* the stretches tried: none; the window's own, when the surface is shaped like it; the window's own across and down apart, when it is
+     not (a back buffer shown stretched out of its shape), and then only where it stands over all of the window; the one known from
+     an earlier line; and the one measured off the row. Too short to measure it by, the measured one still says whether the line fits somewhere else as well (probe): never the answer */
+  const frame = scaleOf(pens.space, client), even = frame && Math.abs(frame[0] - frame[1]) < .02 * frame[0];
+  const known = pens.space === 'c' ? [{kx: 1, ky: 1}] : [{kx: 1, ky: 1}, ...(even ? [{kx: frame[0], ky: frame[0]}] : frame ? [{kx: frame[0], ky: frame[1], frame: true}] : []), ...(input.scale && input.scale.kx > 0 && input.scale.ky > 0 ? [{kx: input.scale.kx, ky: input.scale.ky}] : [])];
   const longest = rows.reduce((a, r) => { const e = extent(r); return e[1] - e[0] > a.w ? {w: e[1] - e[0], r: rows.indexOf(r)} : a; }, {w: 0, r: 0});
-  const found = [], colours = Math.max(0, ...list.map(r => (r.cores || []).length));
+  const found = [], colours = Math.max(0, ...list.map(r => (r.cores || []).length)), unit = median(rows.flat().filter(p => wide(p.ch)).map(p => p.a)) || median(rows.flat().map(p => p.a));
   for (let s = 0; s + rows.length <= list.length; s++) for (let v = -2; v < colours; v++) {
     /* the row as it is, by its other colour, by each flat colour in it: light or dark, the characters decide */
     const plain = list.slice(s, s + rows.length).map(r => v === -2 ? r : v === -1 ? typeof r.other === 'string' ? {ink: r.ink, from: r.from, cols: r.other} : null : r.cores[v]);
@@ -80,37 +84,48 @@ function solve(input) {
     const tail = unmarked(plain[plain.length - 1], false);
     for (const last of tail ? [plain[plain.length - 1], tail] : [plain[plain.length - 1]]) {
       const ink = [...plain.slice(0, -1), last], own = ink[longest.r].ink[2] / longest.w;
-      for (const k of n >= FREE_CHARS && pens.space !== 'c' ? [...known, own] : known) {
-        if (!(k >= SCALE[0] && k <= SCALE[1])) continue;
-        const em = median(rows.flat().filter(p => wide(p.ch)).map(p => p.a)) * k || median(rows.flat().map(p => p.a)) * k;
+      for (const scale0 of pens.space !== 'c' ? [...known, {kx: own, ky: own, measured: true, probe: n < FREE_CHARS}] : known) {
+        const {kx, ky} = scale0; if (![kx, ky].every(k => k >= SCALE[0] && k <= SCALE[1])) continue;
+        const emx = unit * kx, emy = unit * ky;
         /* as wide as the line, every row of it; the middles say how far off, and all rows say the same */
-        const off = rows.map((row, r) => { const [a, b] = extent(row), w = ink[r].ink[2]; return Math.abs(w - (b - a) * k) > Math.max(3, em * .5) ? null : ink[r].ink[0] + w / 2 - (a + b) / 2 * k; });
+        const off = rows.map((row, r) => { const [a, b] = extent(row), w = ink[r].ink[2]; return Math.abs(w - (b - a) * kx) > Math.max(3, emx * .5) ? null : ink[r].ink[0] + w / 2 - (a + b) / 2 * kx; });
         if (off.some(o => o === null)) continue;
-        const down = rows.map((row, r) => ink[r].ink[1] + ink[r].ink[3] / 2 - middle(row, k));
-        if (Math.max(...off) - Math.min(...off) > em * .35 || Math.max(...down) - Math.min(...down) > em * .35) continue;
-        if (rows.some((row, r) => ink[r].ink[3] > em * 1.35 || row.length > 3 && ink[r].ink[3] < em * .55)) continue;
+        const down = rows.map((row, r) => ink[r].ink[1] + ink[r].ink[3] / 2 - middle(row, ky));
+        /* rows of one line stand one under the other as the draw calls put them: when they do not (a surface stretched down more than across,
+           and not the window's own), the stretch down is not the one across, and one row cannot say which it is */
+        if (Math.max(...off) - Math.min(...off) > emx * .35 || Math.max(...down) - Math.min(...down) > emy * .1) continue;
+        if (rows.some((row, r) => ink[r].ink[3] > emy * 1.35 || row.length > 3 && ink[r].ink[3] < emy * .55)) continue;
         /* of the offsets that put as many gaps right, the middle one; of the stretches (measured off the row, so a hundredth off), the one with the most of them */
-        let best = null; const near = median(off), [from, to] = extent(rows[longest.r]);
-        for (let step = k === own ? -6 : 0; step <= (k === own ? 6 : 0); step++) {
-          const scale = k * (1 + step * .0025), base = near + (k - scale) * (from + to) / 2; let top = -1, tied = [];
-          for (let d = -em * .25; d <= em * .25; d += .5) { const f = fitAt(rows, ink, scale, base + d), score = f.hit + f.filled; if (score > top + 1e-9) { top = score; tied = []; } if (score > top - 1e-9) tied.push({d, f}); }
-          const at = tied[tied.length >> 1]; if (!best || top > best.score + 1e-9 || top > best.score - 1e-9 && (tied.length > best.wide || tied.length === best.wide && Math.abs(step) < Math.abs(best.step))) best = {score: top, wide: tied.length, step, ...at.f, k: scale, dx: base + at.d};
+        let best = null; const near = median(off), [from, to] = extent(rows[longest.r]), steps = scale0.measured ? 6 : 0;
+        for (let step = -steps; step <= steps; step++) {
+          const scale = kx * (1 + step * .0025), base = near + (kx - scale) * (from + to) / 2; let top = -1, tied = [];
+          for (let d = -emx * .25; d <= emx * .25; d += .5) { const f = fitAt(rows, ink, scale, base + d), score = f.hit + f.filled; if (score > top + 1e-9) { top = score; tied = []; } if (score > top - 1e-9) tied.push({d, f}); }
+          const at = tied[tied.length >> 1]; if (!best || top > best.score + 1e-9 || top > best.score - 1e-9 && (tied.length > best.wide || tied.length === best.wide && Math.abs(step) < Math.abs(best.step))) best = {score: top, wide: tied.length, step, ...at.f, kx: scale, ky: scale0.measured ? scale : ky, dx: base + at.d};
         }
         if (best.hit < HIT || best.filled < FILLED) continue;
-        found.push({...best, score: best.hit + best.filled + (k === own ? 0 : .03), dy: median(down), s, ink, em});
+        const dy = median(down), there = Math.abs(best.dx) <= emx * .3 && Math.abs(dy) <= emy * .4;
+        /* the window's own stretch out of its shape is only where the back buffer is all of the window */
+        if (scale0.frame && !there) continue;
+        found.push({...best, score: best.hit + best.filled + (scale0.measured ? 0 : .03), dy, s, ink, emx, emy, frame: !!scale0.frame, probe: !!scale0.probe, measured: !!scale0.measured, there});
       }
     }
   }
-  if (!found.length) return {ok: false, reason: 'no row of this width'};
-  found.sort((a, b) => b.score - a.score); const best = found[0], x0 = rows[0][0].x;
-  /* the same characters seen as well somewhere else (a second row as wide with its gaps in the same places) */
-  if (found.some(f => f.score > best.score - SURE && (Math.abs(f.dy - best.dy) > best.em * .4 || Math.abs(f.dx + x0 * f.k - best.dx - x0 * best.k) > best.em * .4))) return {ok: false, reason: 'two places'};
-  let place = {space: pens.space, kx: best.k, ky: best.k, dx: best.dx, dy: best.dy};
+  /* the same rows read at the window's stretch, standing over all of it: that, and not the same ink at another stretch */
+  const framed = new Set(found.filter(f => f.frame).map(f => f.s)), seen = found.filter(f => f.frame || !framed.has(f.s)), answers = seen.filter(f => !f.probe);
+  if (!answers.length) return {ok: false, reason: 'no row of this width'};
+  /* as good a fit at the window's place (0, 0) as anywhere else: the window's place; a surface somewhere else is rarer than one over all of it */
+  answers.sort((a, b) => b.score - a.score || b.there - a.there); const best = answers[0], x0 = rows[0][0].x, y0 = rows[0][0].y;
+  /* the same characters seen as well somewhere else (a second row as wide with its gaps in the same places; for a short line, at any stretch) */
+  if (seen.some(f => (!f.probe || f.s !== best.s) && f.score > best.score - SURE && (Math.abs(f.dy + y0 * f.ky - best.dy - y0 * best.ky) > best.emy * .4 || Math.abs(f.dx + x0 * f.kx - best.dx - x0 * best.kx) > best.emx * .4))) return {ok: false, reason: 'two places'};
+  /* one row on a surface with a stretch of its own: the row's width says how far it is stretched across, nothing in it how far down, and a line
+     on another row of that surface would land beside its place. Two rows say it (above); until then there is no answer */
+  if (best.measured && rows.length === 1 && Math.abs(best.kx - 1) > .02) return {ok: false, reason: 'one row does not say the stretch down'};
+  let place = {space: pens.space, kx: best.kx, ky: best.ky, dx: best.dx, dy: best.dy};
   /* a surface of the window itself, or one shaped like it and shown over all of it: exactly there, not measured. Found elsewhere, the window's
      own coordinates are not this line's */
-  const there = Math.abs(place.dx) <= best.em * .3 && Math.abs(place.dy) <= best.em * .4;
+  const there = Math.abs(place.dx) <= best.emx * .3 && Math.abs(place.dy) <= best.emy * .4;
   if (pens.space === 'c' && !there) return {ok: false, reason: 'not in the window\'s place'};
-  if (there && frame && Math.abs(frame[0] - best.k) < .02 * best.k && Math.abs(frame[1] - best.k) < .02 * best.k) place = {space: pens.space, kx: frame[0], ky: frame[1], dx: 0, dy: 0};
+  if (there && frame && Math.abs(frame[0] - best.kx) < .02 * best.kx && Math.abs(frame[1] - best.ky) < .02 * best.ky) place = {space: pens.space, kx: frame[0], ky: frame[1], dx: 0, dy: 0};
   const cells = cellsOf(input.text, pens, place); if (!cells || !inside(cells, client)) return {ok: false, reason: 'outside the window'};
   return {ok: true, place, redrawn: redrawn(pens), hit: best.hit, fit: fitOf(input.text, pens, place, cells, best), pens};
 }

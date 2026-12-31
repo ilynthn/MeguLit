@@ -780,8 +780,11 @@ public sealed class GameTextMask : IDisposable {
             if(r.Top-u.Bottom>found.Size*1.6||u.Top-r.Bottom>found.Size*1.6||Math.Min(r.Right,u.Right)-Math.Max(r.Left,u.Left)<-found.Size)continue;
             if(near.Exists(o=>Math.Min(o.Bottom,r.Bottom)-Math.Max(o.Top,r.Top)>Math.Min(o.Height,r.Height)/2))continue;near.Add(r);}}
         var read=new List<LayoutInk.Row>();foreach(var r in near){var row=LayoutInk.Read(px,w,h,r,found.Vertical);if(row!=null)read.Add(row);}LayoutInk.Cores(px,w,h,read,found.Vertical);
+        /* rows of the block that stood on the last picture already (the same speaker's name over the next line, an earlier line of a page): not of
+           the rows, but where the draw calls name them too the host can tell (core/layout-learn.cjs) */
+        var stand=new List<LayoutInk.Row>();if(!found.Vertical)foreach(var r in found.Lines)if(!near.Contains(r)){var row=LayoutInk.Read(px,w,h,r,false);if(row!=null)stand.Add(row);}LayoutInk.Cores(px,w,h,stand,false);
         if(read.Count==0)return new{type="layoutRows",source=source,cw=w,ch=h,rows=(object)null,reason="no text",reader=reader};
-        return new{type="layoutRows",source=source,cw=w,ch=h,vertical=found.Vertical,page=found.Page||found.Continues,rows=LayoutInk.Message(read),reader=reader,device=TextDetect.Device,ms=Math.Round(clock.Elapsed.TotalMilliseconds)};
+        return new{type="layoutRows",source=source,cw=w,ch=h,vertical=found.Vertical,page=found.Page||found.Continues,rows=LayoutInk.Message(read),stood=stand.Count>0?LayoutInk.Message(stand):null,reader=reader,device=TextDetect.Device,ms=Math.Round(clock.Elapsed.TotalMilliseconds)};
     }
     // draw.lookFromPicture (core/glyph-look.cjs): a picture of the window with a line of the game on it, and one without. No pixels leave the bridge.
     //   keep    whatever stands on the window now is kept: a line the game drew itself, before anything of it was hidden;

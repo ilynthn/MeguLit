@@ -226,6 +226,12 @@ class LayoutLearn {
     else this.trace('layout: with the hide off the line did not come back (' + (m.reason || 'rows ' + m.rows.length + ' at ' + m.rows.slice(0, 4).map(r => (r.box || []).join(',')).join(' ')) + '); the reader keeps it, the hide stays in use');
     return back ? this.again(h) : this.placeOf(h);
   }
+  /* The picture leaves out the rows that stood there before the line came. The text and the draw calls may have one of them all the same: the
+     name of a speaker who goes on talking */
+  oneLine(p, m, client, pens, scale) {
+    const solve = rows => OneLine.solve({text: p.text, dots: pens.dots, rows, client, scale}), one = solve(m.rows);
+    return one.reason === 'rows' && Array.isArray(m.stood) ? solve([...m.rows, ...m.stood]) : one;
+  }
   /* the bridge's reading of a line the game drew: {source, rows|null, reason, cw, ch, vertical}. context: {font, glyphs: the glyph layer counts}.
      Returns {seen: text} when the reading is proof that the game is drawing this line. */
   rows(m, context = {}) {
@@ -249,7 +255,7 @@ class LayoutLearn {
        well as its own step, and would be taken for another layout (LOOPERS, 2026-12-24); it is also the quick way */
     const same = known && Array.isArray(m.rows) ? L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true, forced: p.forced, em: known.em, spacing: known.spacing, blank: known.blank}) : null;
     /* the draw calls say how the line is laid out: only where is asked of the picture */
-    const one = context.pens && !this.noPlace && !m.vertical && Array.isArray(m.rows) && flat(context.pens.text) === p.key ? OneLine.solve({text: p.text, dots: context.pens.dots, rows: m.rows, client, scale: known?.place?.kx}) : null;
+    const one = context.pens && !this.noPlace && !m.vertical && Array.isArray(m.rows) && flat(context.pens.text) === p.key ? this.oneLine(p, m, client, context.pens, known?.place) : null;
     if (one && !one.ok && one.reason !== 'no coordinates') this.trace('layout: one line does not say where its surface stands (' + one.reason + ') chars=' + p.text.length);
     /* its surface stands where it is known to: the layout holds, whatever steps this line has of its own */
     const stands = !!(one?.ok && known?.place && this.atPlace(known.place, one));

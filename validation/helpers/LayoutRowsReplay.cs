@@ -18,6 +18,7 @@ using System.Windows.Forms;
 //  PAGE  a page: the next line arrives under the first, which stays on screen; only the new line's rows are sent
 //  NONE  a picture without text
 //  PLATE  the speaker's name above the line and a wait mark after it, both found by the detector as rows like the line's own
+//  SPEAKER  the same speaker goes on: the name stands where it stood with the line before, only what they say is new
 //  WALL  a picture of the text's own colour begins right of the text, and dots of it stand left of it
 //  CUT  the detector cut a row in two at a full-width space and found its second half only
 // With --capture (on a desktop of its own, tools/run-isolated.cjs) the pictures come from a window through the capture schedule, read
@@ -170,6 +171,9 @@ static class LayoutRowsReplay {
    {var mask=new GameTextMask(o=>{});boxes.Clear();using(var picture=Scene(false)){Draw(picture,new[]{"先生"},120,505,44);var d=Draw(picture,one,170,545,44);
      using(var g=Graphics.FromImage(picture))g.FillPolygon(Brushes.White,new[]{new Point(170+22*Em+14,602),new Point(170+22*Em+30,602),new Point(170+22*Em+22,614)});
      Print("PLATE",Read(mask,picture,d.Text),d);}}
+   {var mask=new GameTextMask(o=>{});boxes.Clear();string[] name={"先生","「駅前の本屋で会ったんだ」"};
+    using(var before=Scene(false)){var d=Draw(before,name,170,545,44);Read(mask,before,d.Text);}
+    boxes.Clear();using(var picture=Scene(false)){var d=Draw(picture,new[]{name[0],"「それで、それからどうした」"},170,545,44);Print("SPEAKER",Read(mask,picture,d.Text),d);}}
    {var mask=new GameTextMask(o=>{});boxes.Clear();using(var picture=Scene(false)){Sea(picture,3);using(var g=Graphics.FromImage(picture))using(var b=new LinearGradientBrush(new Rectangle(0,480,17,13),Color.FromArgb(40,44,60),Color.FromArgb(205,205,200),50f))g.FillRectangle(b,90,500,1100,200);var d=Draw(picture,one,170,545,44);
      using(var g=Graphics.FromImage(picture))using(var b=new SolidBrush(Color.FromArgb(250,250,246))){g.FillRectangle(b,850,500,430,200);g.FillRectangle(b,120,552,3,3);g.FillRectangle(b,132,604,3,3);}
      Print("WALL",Read(mask,picture,d.Text),d);}}
