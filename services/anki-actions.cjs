@@ -2,6 +2,13 @@
 'use strict';
 /* anki_ actions of the bridge: sync, installing and running Anki, reviewing.
    dispatch passes its own require, so a test that swaps a module inside bridge.cjs reaches these actions too. */
+/* A review goes on in MeguLit while it shows a card of Anki's. When the user opens Anki themselves (AnkiProcess.handOver) it is
+   theirs: nothing is shown or graded in it from here until they press 继续. A rating already on its way is finished and counted. */
+function inReview(runner,card){
+  if(!runner)return card;
+  runner.review=card?.cardId&&!card.done?{deck:card.deck||''}:null;
+  return runner.handedOver&&runner.review?{...card,handedOver:true}:card;
+}
 async function handle(db,root,request,runtime,{require,path,store,findAnki}) {
     switch(request.action) {
       case 'anki_sync':{
@@ -38,16 +45,27 @@ async function handle(db,root,request,runtime,{require,path,store,findAnki}) {
          const runner=runtime?.ankiRunner;
          return {...status,...(process.platform==='darwin'?{macHost:true}:{}),canReveal:!!(runner?.started&&runner.hidden)};
         }
-        if(request.action==='anki_current')return await reviewer.snapshot(null,{recover:true});
-        if(request.action==='anki_stop')return await reviewer.stop();
+        const running=runtime?.ankiRunner,theirs=running?.handedOver===true;
+        if(request.action==='anki_current'){
+         if(theirs&&request.resume!==true)return running.review?{handedOver:true,deck:running.review.deck}:{done:true};
+         /* Anki may have moved on, or be back on the question side: what MeguLit remembered of the card no longer counts */
+         if(theirs){running.handedOver=false;reviewer.saveSession(null);}
+         return inReview(running,await reviewer.snapshot(null,{recover:true}));
+        }
+        if(request.action==='anki_stop'){
+         if(running)running.review=null;
+         if(theirs){reviewer.saveSession(null);reviewer.endPractice();return {stopped:true};}
+         return await reviewer.stop();
+        }
+        if(theirs&&(request.action==='anki_show_answer'||request.action==='anki_grade'))return {handedOver:true,refused:true,deck:running.review?.deck||''};
         if(request.action==='anki_practice')return request.end===true?reviewer.endPractice():await reviewer.practice(String(request.deck||''),request.advance===true,request.resume===true);
         if(request.action==='anki_deck_config')return await reviewer.deckConfig(String(request.deck||''));
         if(request.action==='anki_deck_limits')return await reviewer.saveDeckLimits(String(request.deck||''),{newPerDay:request.newPerDay,revPerDay:request.revPerDay});
         /* AnkiConnect's review actions can bring a hidden Anki's main window back: MeguLit's own hidden Anki is hidden again */
-        if(request.action==='anki_start'){const r=await reviewer.start(String(request.deck||''));runtime.ankiProcess().rehide();return r;}
-        if(request.action==='anki_show_answer')return await reviewer.showAnswer(Number(request.cardId));
+        if(request.action==='anki_start'){const runner=runtime.ankiProcess();runner.handedOver=false;const r=await reviewer.start(String(request.deck||''));runner.rehide();return inReview(runner,r);}
+        if(request.action==='anki_show_answer')return inReview(running,await reviewer.showAnswer(Number(request.cardId)));
         if(request.action==='anki_play_audio')return await reviewer.playAudio(Number(request.cardId));
-        return await reviewer.grade({cardId:Number(request.cardId),ease:Number(request.ease),operationId:request.operationId});
+        return inReview(running,await reviewer.grade({cardId:Number(request.cardId),ease:Number(request.ease),operationId:request.operationId}));
       }
       default:throw Error('UNKNOWN_ACTION');
     }

@@ -55,6 +55,11 @@ const ankiReasons={
   ANKI_UNAVAILABLE:'AnkiConnect に接続できません。Anki が起動しているか確認してください',ANKI_INVALID_RESPONSE:'AnkiConnect の応答を読めません。プラグインを更新してください',ANKI_INVALID_CARD:'カード番号が無効です。再読み込みしてください',ANKI_FAILED:'Anki がこの操作を拒否しました（AnkiConnect のエラー）',ANKI_CLOSE_REQUIRED:'Anki を閉じられませんでした（保存・同期中または確認画面が表示中の可能性があります）。Anki を閉じてから再試行してください'},
  en:{ANKI_REVIEW_INACTIVE:'Anki is not in review, and this only works during an Anki review',ANKI_MEDIA_MISSING:'No audio file was found for this card (neither in MeguLit nor in Anki media)',ANKI_TIMEOUT:'AnkiConnect timed out; Anki may be stuck on a dialog or syncing',
   ANKI_UNAVAILABLE:'Could not reach AnkiConnect; make sure Anki is open',ANKI_INVALID_RESPONSE:'AnkiConnect sent a reply MeguLit cannot read; update the add-on',ANKI_INVALID_CARD:'Invalid card id; refresh the page',ANKI_FAILED:'Anki refused this action (AnkiConnect error)',ANKI_CLOSE_REQUIRED:'Anki stayed open (it may be saving, syncing or waiting on a dialog). Close Anki and try again'}};
+/* the user opened Anki themselves in the middle of a review here: Anki is theirs, and this page waits */
+const HANDED={
+ zh:{title:'Anki 已经交给你了',text:'想在这里接着背就点继续。',go:'继续'},
+ en:{title:'Anki is all yours now',text:'Want to keep reviewing here? Press Continue.',go:'Continue'},
+ ja:{title:'Anki をお渡ししました',text:'ここで続きを復習するときは「続ける」を押してください。',go:'続ける'}};
 const mixKey='megulit-anki-audio-mix',mixChannels=['master','word','sentence','game'];
 const mixLabels={
  zh:['音量混音器','总音量','单词读音','合成例句','游戏原声','控制 MeguLit 卡片内播放的声音'],
@@ -108,7 +113,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
  const autoSync=force=>{if(syncRun||(!force&&Date.now()-syncAt<300000))return;syncAt=Date.now();
   syncRun=Promise.resolve().then(()=>api('anki_sync')).then(()=>{try{window.dispatchEvent(new Event('megulit-word-status-changed'));}catch{}}).catch(()=>{}).finally(()=>{syncRun=null;});};
  async function backToDecks(opts){try{const next=await api('anki_status');if(next)status=next;}catch{}if(isCurrent())drawDecks(opts);}
- let currentFrame=null,currentCard=null,fit=true;
+ let currentFrame=null,currentCard=null,fit=true,handedOver=false;
  let mix={};
  try{mix=JSON.parse(localStorage.getItem(mixKey))||{};}catch{}
  mix=Object.fromEntries(mixChannels.map(key=>[key,Number.isFinite(mix[key])?Math.min(100,Math.max(0,Math.round(mix[key]))):100]));
@@ -459,11 +464,22 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   else if(d.type==='megulit-anki-key')key(String(d.key||''));
   else if(d.type==='megulit-anki-lookup')lookup(String(d.word||'').slice(0,60));};
  window.addEventListener('message',messages);
- const stop=()=>{stopReplay();window.removeEventListener('message',messages);document.removeEventListener('keydown',keydown);document.removeEventListener('fullscreenchange',fullscreenSync);document.removeEventListener('fullscreenchange',dockHome);window.removeEventListener('resize',dockResize);clearInterval(poll);leaveHud();dockEl?.remove();clearInterval(dockWatch);};stopMessages=stop;
+ const yieldReview=()=>{if(!isCurrent()){stop();return;}if(currentCard&&!currentCard.done&&!currentCard.practice&&!currentCard.handedOver)drawHandedOver(currentCard.deck);};
+ window.addEventListener('megulit-anki-handed-over',yieldReview);
+ const stop=()=>{stopReplay();window.removeEventListener('message',messages);window.removeEventListener('megulit-anki-handed-over',yieldReview);document.removeEventListener('keydown',keydown);document.removeEventListener('fullscreenchange',fullscreenSync);document.removeEventListener('fullscreenchange',dockHome);window.removeEventListener('resize',dockResize);clearInterval(poll);leaveHud();dockEl?.remove();clearInterval(dockWatch);};stopMessages=stop;
  function progress(s,html){s.querySelector('.anki-hud-progress').innerHTML=html;requestAnimationFrame(placeBlocks);}
  function mountFrame(s,card){stopReplay();currentFrame=frame(card);s.querySelector('.anki-hud-frame-slot').replaceChildren(currentFrame);}
+ function drawHandedOver(deck=''){
+  stopReplay();leaveHud();handedOver=true;currentFrame=null;currentCard={handedOver:true,deck};const words=HANDED[locale];
+  target.innerHTML='<section class="panel review-card anki-off" data-anki-handed><h2>'+esc(words.title)+'</h2><p class="muted">'+esc(words.text)+'</p><div class="review-controls"><button class="primary" data-resume>'+esc(words.go)+'</button><button class="secondary" data-stop>'+esc(copy.stop)+'</button></div></section>';
+  target.querySelector('[data-stop]').onclick=stopStudy;
+  /* the card Anki is on now, never the one shown before; when Anki has left its review, the same deck again */
+  target.querySelector('[data-resume]').onclick=async event=>{const button=event.currentTarget;button.disabled=true;
+   try{let next=await api('anki_current',{resume:true});if(next.done&&deck)next=await api('anki_start',{deck});handedOver=false;drawCard(next);}
+   catch(error){button.disabled=false;failed(error);}};
+ }
  function drawCard(card){
-  if(!isCurrent())return;currentCard=card;currentFrame=null;
+  if(!isCurrent())return;if(card.handedOver||handedOver&&!card.done){drawHandedOver(card.deck||currentCard?.deck);return;}currentCard=card;currentFrame=null;
   if(card.hiddenSource){
    stopReplay();leaveHud();
    const hint={zh:'当前 Anki 卡片来自已隐藏的游戏',ja:'現在の Anki カードは非表示のゲームに由来します',en:'The current Anki card comes from a hidden game'}[locale];
@@ -485,7 +501,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   else for(const[ease,index]of card.buttons.map((ease,index)=>[ease,index])){
    const button=document.createElement('button');button.className='anki-rating rating-'+ease;button.dataset.ease=String(ease);button.innerHTML='<strong>'+esc([null,text.ankiAgain,text.ankiHard,
     text.ankiGood,text.ankiEasy][ease])+'</strong><small>'+esc(card.intervals[index]||'')+'</small><kbd>'+ease+'</kbd>';
-   button.onclick=async()=>{controls.querySelectorAll('button').forEach(b=>b.disabled=true);const at=spot(button);try{const next=await api('anki_grade',{cardId:card.cardId,ease,operationId:crypto.randomUUID()});reviewed++;
+   button.onclick=async()=>{controls.querySelectorAll('button').forEach(b=>b.disabled=true);const at=spot(button);try{const next=await api('anki_grade',{cardId:card.cardId,ease,operationId:crypto.randomUUID()});if(next?.refused){drawCard(next);return;}reviewed++;
     /* 2026-12-12 经验: each card's experience rises quietly from its button; the round's total waits for the summary.
        The card is counted before the next one is drawn, and the last card's experience is in before the summary */
     round.cards++;if(ease>1)round.good++;const xpIn=refreshXp(api,{section:'review',locale:xpLocale(),anchor:at}).then(r=>{if(r)round.gained+=r.gained||0;},()=>{});
@@ -495,7 +511,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
  }
  function drawDecks(opts={}){
   if(!isCurrent())return;
-  stopReplay();currentCard=null;currentFrame=null;leaveHud();
+  stopReplay();currentCard=null;currentFrame=null;handedOver=false;leaveHud();
   if(landing.parentElement!==target)target.replaceChildren(landing);
   landing.classList.remove('anki-loading');landing.removeAttribute('aria-busy');
   if(!status.connected){const rc=RECONNECT[locale]||RECONNECT.zh;closeDeckPopups();landing.classList.remove('anki-home');landing.classList.add('anki-off');
@@ -556,7 +572,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
  async function openAnki(targetName,deck,button){if(button)button.disabled=true;try{const r=await api('anki_open',{target:targetName,deck});if(!r?.focused)toast(copy.focusHint);
   }catch(error){failed(error);}finally{if(button)button.disabled=false;}}
  function drawDone(card){
-  stopReplay();currentCard=card;currentFrame=null;leaveHud();const summary=round.cards?roundSummaryHTML(round,lastXp(),{locale:xpLocale(),esc}):'';round={cards:0,good:0,gained:0};
+  stopReplay();currentCard=card;currentFrame=null;handedOver=false;leaveHud();const summary=round.cards?roundSummaryHTML(round,lastXp(),{locale:xpLocale(),esc}):'';round={cards:0,good:0,gained:0};
   /* 2026-11-13 (AI-feel review): the finished state says what was done today, when cards come back, and offers new words */
   const lang=document.documentElement.lang||'zh',loc=lang.startsWith('ja')?'ja':lang.startsWith('en')?'en':'zh';
   target.innerHTML=reviewRest({locale:loc,esc,kind:card.practiceDone?'practice':card.finished?'rest':'empty',deck:card.deck||'',reviewed:card.reviewedToday??null,nextDue:card.finished?card.nextDue:undefined,total:card.total??null,
