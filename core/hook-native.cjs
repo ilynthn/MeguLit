@@ -2627,6 +2627,7 @@ class HookNative{
  /* 2026-12-25 (KiriKiri, cloud run: the line before last said again, or a save of it loaded, stayed away): the text can come a moment before its boxes. Once those say that the
     message box turned to it, a line that waits in case of a LOG, or was taken for its page drawn again, is read */
  linePlaced(){
+  require('./page-line.cjs').placed(this);
   this.nativeLog?.held?.turned?.();this.nativeLog?.glued?.();
   const again=this.redrawn;if(!again||this.pageTurnedTo?.(again[0])!==true)return;
   this.redrawn=null;if(this.redrawnLearned&&this.pageText)this.pageText.paging=false;this.trace('page text: the message box turned to it, read '+JSON.stringify(String(again[0]).slice(0,40)));this.emitSource(...again);
@@ -2711,6 +2712,7 @@ class HookNative{
  /* a line known only from the engine's own layout record */
  deliverBody(line){try{this.originalTextFor(line);}catch{}this.deliverSource(line,'placement','',0,PAGE_BODY);}
  emitSource(text,origin,engine='',nativeLine=0,authority,preview=false){
+  if(require('./page-line.cjs').waits(this,[text,origin,engine,nativeLine,authority,preview]))return;
   if(!preview&&(origin||'live')==='live')GlyphLook.turn(this,text);
   if(!engine&&!nativeLine&&!preview&&(origin||'live')==='live')for(const line of require('./engine-body.cjs').before(this,text))this.deliverBody(line);
   if(require('./source-gates.cjs').blocks(this,authority,origin,require))return;

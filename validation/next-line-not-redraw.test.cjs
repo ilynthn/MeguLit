@@ -36,7 +36,7 @@ function placed(t){
  t.mock.timers.enable({apis:['setTimeout']});let now=1000,seq=0;const h=native.hooks,read=[],pages=[];h.now=()=>now;h.trace=()=>{};
  h.notify=m=>{if(typeof m.hookSource==='string'&&m.hookSource)read.push(m.hookSource);};const emit=h.emit;h.emit=m=>{if(m.type==='hookPage')pages.push(m.same);return emit.call(h,m);};
  const P=native.placement;P.profile=Profiles.profileFor({engine:'majiro',exe:'game.exe'});P.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:1920,clientHeight:1080}});
- return {read,pages,say(text,x=312,y=908){if(seq)P.hook({type:'hookCharRects',engine:'majiro',line:seq,hidden:false,retire:true,sw:1920,sh:1080,text:'',rects:[]});seq++;
+ return {native,read,pages,tick(ms){now+=ms;t.mock.timers.tick(ms);},say(text,x=312,y=908,cleared=true){if(seq&&cleared)P.hook({type:'hookCharRects',engine:'majiro',line:seq,hidden:false,retire:true,sw:1920,sh:1080,text:'',rects:[]});seq++;
   now+=2500;t.mock.timers.tick(2500);h.source({text,sourceName:'Majiro3',origin:'live'},'');now+=40;t.mock.timers.tick(40);
   native.hookEvent({type:'hookCharRects',engine:'majiro',line:seq,hidden:true,sw:1920,sh:1080,text,rects:[...text].map((_,i)=>[x+i*36,y,30,30])});}};
 }
@@ -87,4 +87,17 @@ test('reader: the line of before said again after the held one stays',()=>{
 });
 test('two lines that keep taking turns are drawn again, not said again (A, B, A, B)',t=>{
  const f=hook(t),A='どうしたんですか？',B='なんでもないです。';for(const s of [A,B,A,B])f.say(s);assert.deepEqual(f.shown,[A,B,A]);
+});
+
+/* the settings of the game: their sample sentence comes whole, after the page was seen */
+const SAMPLE='これは文字表示速度のサンプルです。',scene=(f,visible,page)=>f.native.visualEvent({type:'dialogScene',visible,box:page,page,inputAt:900});
+for(const page of [true,false])test('the sample sentence of the settings is no line; closed, the game is on its own line ('+(page?'page':'scene')+')',t=>{
+ const f=placed(t);f.say('前の台詞です。');f.say('今の台詞です。');scene(f,false,page);
+ f.tick(3000);f.native.hooks.source({text:SAMPLE,sourceName:'Majiro3',origin:'live'},'');f.native.visualEvent({type:'readerInput',complete:true});f.tick(20000);scene(f,true,page);f.tick(3000);
+ assert.equal(f.read.at(-1),'今の台詞です。');assert.ok(!f.read.includes(SAMPLE));
+ f.say('次の台詞です。');assert.equal(f.read.at(-1),'次の台詞です。');
+});
+test('a line the engine puts in its window while such a page is up is read, without a word that the one before it left',t=>{
+ const f=placed(t);f.say('前の台詞です。');f.say('今の台詞です。');scene(f,false,false);f.say('次の台詞です。',312,908,false);
+ assert.equal(f.read.at(-1),'次の台詞です。');scene(f,true,false);assert.equal(f.read.at(-1),'次の台詞です。');
 });
