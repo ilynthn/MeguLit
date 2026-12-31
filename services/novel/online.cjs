@@ -266,6 +266,8 @@ async function save(db, root, runtime, id, request) {
   if (refresh && readOnlineInfo(root, id)?.subjectId !== subjectId) throw Error('NOVEL_ONLINE_SELECT_BOOK');
   const saved = setOnlineInfo(db, root, id, {
     ...record,
+    /* 用户自己选的条目：Bangumi 同步不再问（services/bangumi-sync/types.cjs） */
+    ...((refresh ? current?.manual : true) ? { manual: true } : {}),
     coverFile: refresh ? current?.coverFile || '' : '',
     fetchedAt: Date.now()
   }, bytes);

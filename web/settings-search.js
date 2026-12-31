@@ -43,6 +43,7 @@ export function globalSearchEntries(data,text){return [
   scope:'personal'}:field),
  {scope:'personal',key:'avatar',label:{zh:'个人主页 头像 换头像 排行榜头像 账号 邮箱 登录 退出登录 昵称 退出排行榜',en:'Profile picture avatar account email sign in sign out nickname leave leaderboard',
   ja:'プロフィール アイコン アカウント メール ログイン ログアウト ニックネーム ランキング 退出'}},
+ {scope:'online',key:'bangumi',label:{zh:'Bangumi 番组计划 bgm.tv 收藏同步 令牌 想玩 玩过',en:'Bangumi bgm.tv collection sync access token',ja:'Bangumi bgm.tv コレクション同期 トークン'}},
  {scope:'personal',key:'profilePublic',label:{zh:'公开主页 公开资料卡 共享与隐私 背景图 签名 最喜欢的游戏 关注 同好',en:'Public profile card sharing and privacy banner signature favourite games follow kindred',ja:'公開プロフィール プロフィールカード 共有とプライバシー 背景画像 ひとこと 好きなゲーム フォロー 同好'}},
  ...['language','username','closeToTray','accent','fontFamily','themeMode','homeFontScale'].map(key=>({scope:'general',key,label:{zh:({fontFamily:'界面字体',homeFontScale:'界面尺寸',
   themeMode:'明暗模式',avatar:'头像'})[key]||text[key]||key,en:key}})),

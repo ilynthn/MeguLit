@@ -16,6 +16,7 @@
    - a block the script stopped (the backlog or a menu in front of it): off the page until it goes on;
    - a game whose automatic calibration was made before the observer: the same places, one hide;
    - who supplies the sentence: the observer once it is on, the generic hooks before that and in a build it does not know. */
+require('./helpers/floating-box.cjs'); /* 悬浮框 offered */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const D=require('../core/n2system-draw.cjs'),ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs'),TP=require('../core/text-paths.cjs');
 const P='ToMe_DRAWRUN engine=n2system ';

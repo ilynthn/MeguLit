@@ -11,7 +11,9 @@ runtime.stopSeedLive=require('./seed-live.cjs').subscribe(root,{
 /* how long a request may be. A page picture for OCR and the feedback window's screenshots (#2841: some above 512 KB took the whole
    log package with them) come as base64 inside the request; everything else is small. */
 const LINE=512*1024,PAGE_LINE=1536*1024,SHOTS_LINE=Math.ceil(IMAGES_BYTES/3)*4+LINE;
-const lineLimit=request=>request?.action==='novel_comic_ocr'&&Number.isSafeInteger(request.page)&&typeof request.data==='string'?PAGE_LINE:
+/* + Anki with a voice piece cut by hand carries that piece (web/reader/modules/voice-cut.js keeps it under this) */
+const withVoice=request=>request?.action==='reader_message'&&request.message?.action==='anki'&&typeof request.message.args?.voiceCut?.data==='string';
+const lineLimit=request=>withVoice(request)?PAGE_LINE:request?.action==='novel_comic_ocr'&&Number.isSafeInteger(request.page)&&typeof request.data==='string'?PAGE_LINE:
  request?.action==='diagnostics_build_all'&&Array.isArray(request.images)&&request.images.length<=MAX_IMAGES?SHOTS_LINE:LINE;
 /* a line too long to be read still gets its answer: the host writes the id first, and a caller without one waits for minutes */
 const lineId=line=>{const id=Number(/^\{"id":(\d{1,16}),/.exec(line.slice(0,64))?.[1]);return Number.isSafeInteger(id)?id:null;};
@@ -31,6 +33,8 @@ async function handle(line){
   reply({id,ok:false,error:code});}finally{if(counted)active--;if(exclusive)maintenance=false;}
 }
 setTimeout(async()=>{if(!closing)try{await runtime.autoAnki();}catch{}},1500).unref();
+/* cards made while Anki was closed go to it once it answers (services/card-queue.cjs) */
+try{require('./card-queue.cjs').of(root).start(runtime);}catch{}
 /* 2026-12-25 the Windows font files the reader draws with, read once before a game needs them (services/font-files.cjs) */
 try{require('./font-files.cjs').read(root,{stopped:()=>closing}).catch(()=>{});}catch{}
 /* E361 read library games' scripts in a worker thread, a while after start */
@@ -53,6 +57,8 @@ try{require('./cold-test.cjs').start(root,()=>require('./store.cjs').openStore(r
 require('./yui.cjs').start(root);
 /* 2026-11-27 favourites, study counts and reading progress upload by themselves for the website (services/account-auto.cjs) */
 try{require('./account-auto.cjs').start(root);}catch{}
+/* the user's Bangumi collection: only once a token is saved (services/bangumi-sync) */
+setTimeout(()=>{try{if(!closing)runtime.bangumi().start();}catch{}},60000).unref();
 input.on('line',line=>{handle(line).catch(()=>{});});
 /* E426 the host is gone once stdin closes: a stop that never settles must not leave node.exe and its bridges behind */
 input.on('close',()=>{closing=true;setTimeout(()=>process.exit(0),6000).unref();try{require('./cold-test.cjs').stop();}catch{}runtime.stop().finally(()=>process.exit(0));});

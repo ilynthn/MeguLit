@@ -81,7 +81,7 @@ KiriKiri、YU-RIS、Artemis、BGI、Siglus、Ren'Py、Unity など、よく使�
 
 まず[貢献のルール](AGENTS.md)を読み、続けて[リポジトリ構成](docs/guide-ja.md#リポジトリ構成)と[設計の説明](docs/architecture.md)をご覧ください。不具合の報告、1 作品の対応追加、訳語ひとつの修正も歓迎します。
 
-MeguLit は無料で、[GPL-3.0-or-later](LICENSE) で公開しています。気に入ったら[支援](docs/support.md)もできます。
+MeguLit は無料で、[GPL-3.0-or-later](LICENSE) と[追加条項](ADDITIONAL_TERMS.md)で公開しています。気に入ったら[支援](docs/support.md)もできます。
 
 ## 謝辞
 

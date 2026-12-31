@@ -129,7 +129,7 @@ class Reader{
   /* 2026-12-23: a game in exclusive full screen draws over the frame, so what is said there may not be seen: the main window says it too */
   /* 2026-12-26 (穢翼のユースティア（秽翼的尤斯蒂娅）, Alt+Enter: not one character on screen): the reader cannot be seen over such a game, so the
      game keeps its own text as while the page is not up, for every engine; out of full screen it is hidden again */
-  if(message.type==='coverExclusive'){this.logVisibility(message);const covers=message.on===true,frame=this.gal?.preferences?.coverFrame===true;
+  if(message.type==='coverExclusive'){this.logVisibility(message);const covers=message.on===true,frame=require('../web/reader/modules/floating-box.js').on(this.gal?.preferences);
    if(this.gameCovers!==covers){this.gameCovers=covers;hooks?.reapplyConfig?.();}
    const run=this.gamePid+'|'+(this.gameBirth||'');
    if(covers&&(frame||this.gal?.state?.coverEnabled!==false)&&this.exclusiveTold!==run){this.exclusiveTold=run;this.emit('cover-exclusive',{frame,run});}}
@@ -236,10 +236,10 @@ class Reader{
   if(message.type==='fontGiven')this.fontGiven(message);
   if(message.gameProfile||message.type==='lookKept')this.fontGiven();
   if(message.type==='markerPresence')this.immersion.marker(message.present===true);
-  if(message.hookSequence!==undefined)require('./self-check-live.cjs').seedBoundary(this,message);
+  if(message.hookSequence!==undefined){require('./self-check-live.cjs').seedBoundary(this,message);require('./line-voice.cjs').next(this,message.hookSequence);}
   if(message.type==='waitMarkerDrawn'){this.immersion.markerDrawn();this.gal?.send({type:'markerHookDrawn'});}
   /* 2026-11-16 why the bridge hid or moved the reading layer (menu / cover / dialogue / foreground), once per change: a report of MeguLit's text vanishing is matched against it */if(message.type==='coverDebug'&&typeof message.text==='string'&&message.text!==this.lastCoverDebug){/* every change is kept: the 250 ms limit dropped the hide that followed a z-order move right after the menu closed */this.lastCoverDebug=message.text;this.lastCoverDebugAt=Date.now();this.logVisibility({type:'coverDebug',text:message.text.slice(0,240)});}
-  /* Issue 127: Alt+H and its hotkey registration reach the log, so a report shows whether the cover was really switched */if(message.type==='ready')this.logVisibility({type:'readerHotkeys',menu:message.hotkey,cover:message.coverHotkey,mode:message.modeHotkey});if(message.type==='cover'&&typeof message.coverEnabled==='boolean')this.logVisibility({type:'cover',enabled:message.coverEnabled});
+  /* Issue 127: Alt+H and its hotkey registration reach the log, so a report shows whether the cover was really switched */if(message.type==='ready')this.logVisibility({type:'readerHotkeys',menu:message.hotkey,cover:message.coverHotkey,mode:message.modeHotkey});if(message.type==='cover'&&typeof message.coverEnabled==='boolean')this.logVisibility({type:'cover',enabled:message.coverEnabled,/* which display Alt+H brings back or puts away: it never changes it (#2947) */floatingBox:require('../web/reader/modules/floating-box.js').on(this.gal?.preferences)});
   if(message.type==='ready'){this.sendDialogConfig(config);this.gal?.setGameAudio(config.ankiGameMedia!==false);}
   if(message.type==='gameClosed'||message.bound===false)this.immersion.bind('');else if(message.gameHwnd)this.immersion.bind(message.gameHwnd+'|'+message.gameProcessId+'|'+message.gameStarted);
   /* 2026-11-13 (ATRI: the choice overlay was drawn in a reader window hidden as "scene changed"): while choices are on screen the reader stays shown */{const has=k=>Object.prototype.hasOwnProperty.call(message,k);if(has('hookChoices'))this.choicesFound=!!message.hookChoices;/* 2026-12-08 and while an engine has options placed on its canvas (core/hook-native.cjs glyphExtra) */if(has('hookPlacedChoices'))this.choicesPlaced=message.hookPlacedChoices===true;if(has('hookChoices')||has('hookPlacedChoices'))this.immersion.choices(Reader.prototype.choicesUp.call(this));}
@@ -1079,6 +1079,7 @@ class Reader{
    const anki=new(require('../core/anki.cjs').Anki)(),runner=this.runtime.ankiProcess();
    const r=await runner.start({source:'reader'});return {...(r.started?{launched:true}:{running:true}),...await anki.status(config)};
   }
+  if(action==='ankiVoice')return require('./card-voice.cjs').open(this,args,learningTools.cardLine(this,args,null));
   if(['word','speak','prefetch','anki'].includes(action)){
    const captured=action==='anki'&&typeof args.screenshotId==='string'&&this.cardScreenshots?.get(args.screenshotId);
    const sameWindow=process.platform!=='darwin'||(macWindow&&macWindow.id===captured?.macWindow?.id&&macWindow.owner===captured?.macWindow?.owner);
@@ -1103,7 +1104,9 @@ class Reader{
    const snapshot=matchedShot?captured.event:args.screenshotId?{cue:null}:null;
    const event=action==='anki'&&!args.dictionary?voice.capture(this.root,this,args.text,line||args.studyLine,snapshot):null;
    const gameTitle=event?this.gameTitle(event.gameId):'';
-   const pending=event&&config.ankiGameMedia!==false?voice.resolve(this.root,event,this).catch(()=>({})):null;
+   const byHand=event&&config.ankiGameMedia!==false?require('./card-voice.cjs').chosen(this,args,event):null;
+   if(args.voiceCut&&!byHand)throw Error('VOICE_CUT_EXPIRED');
+   const pending=byHand||(event&&config.ankiGameMedia!==false?voice.taken(event,this)||voice.resolve(this.root,event,this).catch(()=>({})):null);
    // The dictionary page's Anki button comes here too (args.dictionary): it is no game text, so no game names.
    const word=selection?selection.word:await this.runtime.learning().word(args,args.entryId,{names:!args.dictionary});
    const reading=!selection&&(!line||line.original===line.text)&&this.gal?.gameRuby?.dict(this.gal?.styleSync?.profileKey)?.[word.surface];if(reading){word.reading=reading;word.ambiguous=false;word.pitch=[];delete word.baseReading;}
@@ -1126,7 +1129,9 @@ class Reader{
     if(take.clip){
      extra.sentenceAudio={data:take.clip.data.toString('base64'),ext:require('./game-voice.cjs').kind(take.clip.data).ext};
      extra.gameAudio=true;
-     extra.scriptVoice=take.clip.source==='scan'&&!take.voice?.estimated;
+     /* a piece cut by hand is the user's choice: like a script's own clip, the review never replaces it */
+     extra.byHand=take.clip.byHand===true;
+     extra.scriptVoice=extra.byHand||take.clip.source==='scan'&&!take.voice?.estimated;
      extra.recorded=take.clip.source==='capture';
     }else if(take.voice?.kind==='none')extra.clearSentenceAudio=true;
     try{logSink.append(path.join(this.root,'logs','reader-host.log'),JSON.stringify({at:new Date().toISOString(),type:'ankiGameAudio',voiced:!!take.clip,origin:take.clip?.source||''})+'\n');}catch{}
@@ -1143,10 +1148,13 @@ class Reader{
      if(!extra.sentenceAudio&&(!args.dictionary||word.sentence))try{extra.sentenceAudio=await this.runtime.speech().synthesize({surface:args.dictionary?word.sentence:args.text,reading:'',pitch:[]},config);}catch{}
     }
    }
-   if(!selection)await this.prepareMiningModel(config);
    const client=()=>new(require('../core/anki.cjs').Anki)(fetch,{mediaDir:require('../core/anki-media-cache.cjs').dirFor(this.root)});
    const anki=selection?(this.runtime.studyAnki??=client()):client();
-   const result=await anki.sync(card,config,audio,extra);
+   const cards=require('./card-queue.cjs').of(this.root),context={voice:{text:args.text,studyLanguage:selection?studyLanguage:'',locale:extra.locale||''}};
+   const result=await cards.save(card,config,audio,extra,{client:anki,before:()=>selection?null:this.prepareMiningModel(config),context}).catch(e=>{
+    if(e.kept)e.message+=' · '+({ja:'カードは 学習 → 復習 に残しました',en:'The card is kept in Learning → Review'}[this.uiLanguage()]||'卡先留在 学习 → 复习 里了');
+    throw e;
+   });
    let entry=selection?.entry;
    if(!selection){
     const entries=(await this.invoke('lookup_exact',args,studyLanguage)).entries||[];
@@ -1158,17 +1166,10 @@ class Reader{
     const start=match?[...text.slice(0,text.indexOf(match))].length:0;
     example={...args,text,start,end:match?start+[...match].length:0};
    }
-   const mined=await this.mine({entry,args:example,noteId:result.id,event,take});if(mined)result.wordMined=true;if(mined?.sentenceSaved)result.sentenceSaved=true;
+   const mined=await this.mine({entry,args:example,noteId:result.id,event,take});if(result.queued)cards.bind(result.queued,Number(entry?.id));if(mined)result.wordMined=true;if(mined?.sentenceSaved)result.sentenceSaved=true;
    if(config.ankiGameMedia!==false&&!args.dictionary&&!result.screenshotAttached)result.mediaWarning='SCREENSHOT_UNAVAILABLE';
    result.sentenceAudioSource=extra.gameAudio?'game':extra.sentenceAudio?'synthesized':'';
-   /* E455 a recorded clip on the card is replaced by its voice alone once separated (same media file name, so the
-      card keeps pointing at it); the card is not held up while the model runs */
-   if(extra.recorded&&config.ankiVoiceIsolate!==false&&extra.sentenceAudio?.data){const data=extra.sentenceAudio.data,name='megulit_g_'+require('../core/anki.cjs').sentenceDigest(data,extra.studyLanguage)+(extra.sentenceAudio.ext||'.wav');
-    require('./vocal-sep.cjs').isolate(this.root,data,{commitFree:()=>this.gal?.commitFree?.()}).then(async clean=>{if(!clean)return;let out=clean.toString('base64');/* (user 2026-11-12) no voice left once the music is gone: the line is unvoiced, so the card speaks it */if(require('../core/voice-trim.cjs').quiet(clean)){try{
-      let s;
-      if(selection)s=await (this.studySpeech??=new(require('./study-speech.cjs').StudySpeech)()).synthesize(args.text,studyLanguage,config,extra.locale);
-      else{await this.runtime.services().ensureSpeech(config.aivisUrl,config.aivisGpu);s=await this.runtime.speech().synthesize({surface:args.text,reading:'',pitch:[]},config);}if(s?.data){out=s.data;/* plays on the synthesized-sentence channel */const mc=require('../core/anki-media-cache.cjs');mc.markSynth(mc.dirFor(this.root),name);}}catch{}}return new(require('../core/anki.cjs').Anki)(fetch,{mediaDir:require('../core/anki-media-cache.cjs').dirFor(this.root)}).call(config,'storeMediaFile',{filename:name,data:out});}).then(done=>{if(done!==undefined)try{logSink.append(path.join(this.root,'logs','reader-host.log'),JSON.stringify({at:new Date().toISOString(),type:'ankiVoiceIsolated',file:name})+'\n');}catch{}}).catch(()=>{});
-    result.voiceIsolation=require('./vocal-sep.cjs').ready(this.root)?'pending':'preparing';}
+   if(!result.queued){const voiceIsolation=require('./card-voice.cjs').isolate({root:this.root,runtime:this.runtime,config,extra,...context.voice});if(voiceIsolation)result.voiceIsolation=voiceIsolation;}
    return result;
   }
   throw Error('UNKNOWN_LEARNING_ACTION');
@@ -1196,7 +1197,7 @@ class Reader{
     if(prior&&JSON.parse(prior.original)?.entry?.studyKey!==entry.studyKey)throw Error('STUDY_WORD_CONFLICT');
     const links=require('./anki-sync.cjs');
     links.schema(db);
-    const linked=db.prepare('SELECT word_id FROM anki_links WHERE note_id=?').get(noteId);
+    const linked=noteId&&db.prepare('SELECT word_id FROM anki_links WHERE note_id=?').get(noteId);
     if(linked&&linked.word_id!==entry.id)throw Error('STUDY_WORD_CONFLICT');
    }
    db.prepare('INSERT OR IGNORE INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,0,?,?)')
@@ -1225,7 +1226,7 @@ class Reader{
  /* 2026-12-15 (owner: the Alt+T header showed 「CLANNAD HD 4月14日(月)」, the window title with the game's own date): the header names the
     bound work by its library title, the name the library cards show (core/library-title.cjs owns it); '' when the program has
     no library row, and the page keeps the window title (gal.js paintBoundWindow). Sent again when the page asks for its profile. */
- sendWorkTitle(title=this.workTitle){this.workTitle=String(title||'').trim().slice(0,240);this.emit('reader-event',{type:'call',method:'galWorkTitle',args:[this.workTitle]});}
+ sendWorkTitle(title=this.workTitle){this.workTitle=String(title||'').trim().slice(0,240);this.gal?.styleSync?.setWorkName?.(this.workTitle);this.emit('reader-event',{type:'call',method:'galWorkTitle',args:[this.workTitle]});}
  /* the library row of the program now bound: its id, names, game profile, text source, work prompt (called again when an
     emulator switches games, services/emulator-games.cjs) */
  /* 2026-12-12 unified level (services/xp.cjs): checked at most once a minute while lines come in, off the line's own path; a rise shows the overlay's corner note (xp-note.js) unless reader|xp_level_note is off. The first check only takes the baseline. */

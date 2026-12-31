@@ -170,9 +170,9 @@ test('lines that never fit: the game keeps its own text for the run and nothing 
   assert.ok(r.traces.some(t => /this game keeps its own text for this run/.test(t)));
   assert.equal(r.hook.layoutWaits, true, 'the hide stays away'); assert.deepEqual(r.placed(), []);
   assert.deepEqual(r.switches().filter(m => m.type === 'enable').length, 0);
-  assert.equal(notices.length, 1, 'said once in the reader'); assert.match(notices[0], /悬浮框/);
+  assert.equal(notices.length, 1, 'said once in the reader'); assert.match(notices[0], /点这里反馈/); assert.doesNotMatch(notices[0], /悬浮框/);
   const i18n = fs.readFileSync(path.join(__dirname, '../web/reader/modules/i18n.js'), 'utf8'), row = i18n.split("'" + notices[0] + "':[")[1];
-  assert.match(row.slice(0, 400), /floating box[\s\S]*フローティング枠/, 'in English and Japanese too');
+  assert.match(row.slice(0, 400), /at the top of the main window[\s\S]*メイン画面上部/, 'in English and Japanese too');
   assert.equal(JSON.stringify(r.hook.preferences), before, 'the display mode is the player\'s: nothing is switched');
   r.hook.layoutRecheck(); r.game(LINES[0]); r.game(LINES[1]);
   assert.equal(r.game(LINES[2]).hidden, true, '重新校准 learns the game again');
@@ -184,7 +184,7 @@ test('a game no picture can be had of: the player is told once after as many lin
   for (let i = 0; i < GIVE_UP - 1; i++) blind(i);
   assert.equal(notices.length, 0, 'not in the first lines');
   for (let i = GIVE_UP - 1; i < GIVE_UP * 3; i++) blind(i);
-  assert.equal(notices.length, 1); assert.match(notices[0], /悬浮框/);
+  assert.equal(notices.length, 1); assert.doesNotMatch(notices[0], /悬浮框/);
   r.game(LINES[0]); r.game(LINES[1]); assert.equal(r.game(LINES[2]).hidden, true);
 });
 

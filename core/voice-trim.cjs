@@ -33,7 +33,7 @@ function trimWav(input,text,{gap=0.6,carry=false}={}){
  for(let f=first+1;f<n&&f<=limit;f++){if(loud(f)){last=f;quiet=0;}else if(++quiet>maxGap)break;}
  const a=Math.max(0,(first-8)*frame),b=Math.min(samples.length,(last+15)*frame),out=samples.slice(a,b),fade=Math.min(out.length,Math.round(rate*0.04));
  for(let i=0;i<fade;i++)out[out.length-1-i]=Math.round(out[out.length-1-i]*i/fade);
- return {data:wav(out,rate),seconds:out.length/rate,cut:(samples.length-out.length)/rate};
+ return {data:wav(out,rate),from:a/rate,to:b/rate,seconds:out.length/rate,cut:(samples.length-out.length)/rate};
 }
 /* (user 2026-11-12: an example on a card played nothing) a clip whose loudest sample stays under limit of full scale
    holds no voice: the music recorded under an unvoiced line, separated, leaves near-silence */

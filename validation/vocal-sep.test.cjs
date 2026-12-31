@@ -16,7 +16,7 @@ test('E455 the model is pinned by revision, size and SHA-256, and the mirror all
  const py=fs.readFileSync(path.join(__dirname,'..','services','vocal-sep.py'),'utf8');assert.match(py,/N_FFT, HOP, DIM_F, DIM_T, COMPENSATE = 44100, 7680, 1024, 3072, 256, 1\.021|SR, N_FFT, HOP, DIM_F, DIM_T, COMPENSATE = 44100, 7680, 1024, 3072, 256, 1\.021/);});
 test('E455 the setting exists, is on by default, and a recorded card clip is replaced in the background',()=>{
  const {cleanV4}=require('../core/v4-config.cjs');assert.equal(cleanV4({}).ankiVoiceIsolate,true);assert.equal(cleanV4({ankiVoiceIsolate:false}).ankiVoiceIsolate,false);
- const reader=fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8');assert.match(reader,/extra\.recorded&&config\.ankiVoiceIsolate!==false/);assert.match(reader,/'storeMediaFile',\{filename:name/);});
+ const card=fs.readFileSync(path.join(__dirname,'..','services','card-voice.cjs'),'utf8');assert.match(card,/extra\.recorded&&config\.ankiVoiceIsolate!==false/);assert.match(card,/'storeMediaFile',\{filename,/);assert.match(fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8'),/card-voice\.cjs'\)\.isolate\(/);});
 
 /* #2893, #2810: skipping left one separation per line waiting, each on half the processor at the game's own priority */
 test('skipping through voiced lines starts no separation, a card goes at once, and the line the reader stops at is separated',async t=>{

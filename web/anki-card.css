@@ -33,8 +33,11 @@ body.hud.hud-whole #card-content{font-size:var(--hud-size-card,22px)}
 body.hud.hud-whole #card-content .tm-card{background:transparent!important;border-color:transparent!important}
 #hud-stage{position:fixed;inset:0;pointer-events:none}
 .hud-block{position:absolute;box-sizing:border-box;pointer-events:auto;border-radius:12px;outline:1px dashed transparent;outline-offset:-1px;transition:outline-color .18s ease,background-color .18s ease}
+/* a card with more to say than fits above the buttons scrolls; so does a long text in a box the user placed */
+#hud-stage.hud-scroll{bottom:auto;overflow:hidden auto;pointer-events:auto;overscroll-behavior:contain}
+.hud-block.hud-scroll{overflow:hidden auto;border-radius:0}
 .hud-fit{position:absolute;left:0;top:0;transform-origin:0 0}
-.hud-inner.tm-card{max-width:none!important;margin:0!important;border:0!important;border-radius:0!important;background:transparent!important;overflow:visible!important;color:var(--hud-text,#ece4dc)!important;text-shadow:var(--hud-shadow,none)}
+.hud-inner.tm-card{overflow-wrap:anywhere;max-width:none!important;margin:0!important;border:0!important;border-radius:0!important;background:transparent!important;overflow:visible!important;color:var(--hud-text,#ece4dc)!important;text-shadow:var(--hud-shadow,none)}
 .hud-inner .tm-sec{border:0!important;padding:0!important}
 .hud-inner .tm-tag{color:var(--hud-dim,#a99e97)}
 .hud-inner .tm-hl,.hud-inner .tm-hl rt{color:var(--hud-accent,#f0883e)}
@@ -57,7 +60,7 @@ body.hud-edit .hud-block{border-radius:0}
 [data-hud=example] .tm-dim{color:var(--hud-text,#ece4dc)}
 [data-hud=example] .tm-jp{text-wrap:pretty}[data-hud=example] .tm-tr{text-wrap:balance}
 [data-hud=example] .tm-tr{font-family:var(--hud-zh-font);font-size:calc(var(--hud-size-example,30px)*.7);color:var(--hud-dim,#a99e97);margin:0}
-[data-hud=example] .tm-src{font-size:calc(var(--hud-size-example,30px)*.45);text-align:center;color:var(--hud-dim,#a99e97)}
+[data-hud=example] .tm-src{font-size:calc(var(--hud-size-example,30px)*.55);text-align:center;color:var(--hud-dim,#a99e97)}
 [data-hud=shot] .hud-inner,[data-hud=shot] .tm-shot{width:100%;height:100%}
 [data-hud=shot] img{display:block;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover!important;border-radius:0!important;margin:0!important}
 /* (user 2026-11-13) the frame is the picture: it always fills the frame (cover) and is framed inside it */

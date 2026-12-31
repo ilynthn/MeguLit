@@ -67,6 +67,7 @@ import {showSharingNotice} from './sharing-notice.js';
 import {avatarHTML} from './leaderboard-view.js';
 import {openBackgroundCrop,backgroundGeometry} from './background-crop.js';
 import {mountNovel} from './novel-page.js';
+import {keptText} from './anki-queue.js';
 
 const app=document.querySelector('#app');
 let model={games:[],stats:{readingSeconds:0,words:0,lookups:0},preferences:{language:'zh',accent:'#ad1539'}};
@@ -1668,8 +1669,8 @@ function dictionary(target){
        a=new Audio(r.audio);audio=a;a.addEventListener('ended',clear,{once:true});a.addEventListener('error',clear,{once:true});
        await a.play();
       }catch{clear();if(req===audioTicket&&results.isConnected)toast(L.audioFail);}},
-     onAnki:async(item,example)=>{try{await api('dictionary_anki',{word:item.surface||item.spelling||item.reading,studyLanguage:item.studyLanguage,...(item.studyLanguage&&{entryId:item.entryId}),...example});
-      toast(`${{zh:'已加入 Anki',ja:'Anki に追加しました',en:'Added to Anki'}[locale]} · ${item.spelling||item.reading}`);
+     onAnki:async(item,example)=>{try{const made=await api('dictionary_anki',{word:item.surface||item.spelling||item.reading,studyLanguage:item.studyLanguage,...(item.studyLanguage&&{entryId:item.entryId}),...example});
+      toast(made?.queued?keptText(locale):`${{zh:'已加入 Anki',ja:'Anki に追加しました',en:'Added to Anki'}[locale]} · ${item.spelling||item.reading}`);
       savedSet=null;}catch(error){toast(errorMessage(error));throw error;}},
      onSave:async item=>{try{const r=await api('reading_save_word',{key:item.spelling||item.reading,base:item.spelling||item.reading});
       toast(`${{zh:'已加入单词本',ja:'単語帳に追加しました',en:'Added to your words'}[locale]} · ${r?.spelling||item.spelling||item.reading}`);savedSet=null;}catch(error){toast(errorMessage(error));throw error;}}});
@@ -2040,7 +2041,7 @@ async function start(){
      target:{kind:'Any'},handler:callback});const healthCallback=window.__TAURI_INTERNALS__?.transformCallback(response=>{const state=response.payload;if(state.ready)readerNotice('');
      else if(state.error)readerNotice(state.error);});if(healthCallback)await invoke('plugin:event|listen',{event:'reader-health',target:{kind:'Any'},handler:healthCallback});
      api('hotkeys_get').then(state=>window.MeguHotkeys?.set(state?.bindings,state?.taken)).catch(()=>{});
-     const pendingCallback=window.__TAURI_INTERNALS__?.transformCallback(response=>{const event=response.payload;if(event&&('hookPermissionNotice' in event||event.type==='activeGame'||event.type==='gameClosed'))window.dispatchEvent(new Event('megulit:hook-permission'));/* a game an emulator loaded joined the library (services/emulator-games.cjs) */if(response.payload?.type==='libraryChanged'){api('home').then(next=>{model=next;if(route==='library')renderGames();else if(route==='home')home();}).catch(()=>{});return;}if(response.payload?.type==='hotkeys'){window.MeguHotkeys?.set(response.payload.bindings,response.payload.taken);return;}/* Alt+M binds the window in front: the result also shows here when the home window is up */if(response.payload?.type==='bindHotkeyResult'||response.payload?.type==='runningGameHint'){if(!document.hidden&&response.payload.message)toast(String(response.payload.message));return;}if(response.payload?.type==='sentence-saved'&&route==='learning'&&subtab==='sentences'){
+     const pendingCallback=window.__TAURI_INTERNALS__?.transformCallback(response=>{const event=response.payload;if(event&&('hookPermissionNotice' in event||event.type==='activeGame'||event.type==='gameClosed'))window.dispatchEvent(new Event('megulit:hook-permission'));/* a game an emulator loaded joined the library (services/emulator-games.cjs) */if(response.payload?.type==='libraryChanged'){api('home').then(next=>{model=next;if(route==='library')renderGames();else if(route==='home')home();}).catch(()=>{});return;}if(response.payload?.type==='ankiHandedOver'){window.dispatchEvent(new Event('megulit-anki-handed-over'));return;}if(response.payload?.type==='hotkeys'){window.MeguHotkeys?.set(response.payload.bindings,response.payload.taken);return;}/* Alt+M binds the window in front: the result also shows here when the home window is up */if(response.payload?.type==='bindHotkeyResult'||response.payload?.type==='runningGameHint'){if(!document.hidden&&response.payload.message)toast(String(response.payload.message));return;}if(response.payload?.type==='sentence-saved'&&route==='learning'&&subtab==='sentences'){
      renderRoute();return;}if(response.payload.type==='bindPending'&&document.hasFocus())toast(({zh:'等待游戏窗口。游戏已打开时，也可以用 Alt+T 手动绑定窗口',en:'Waiting for a game window. Use Alt+T to select a game window manually.',
      ja:'ゲームウィンドウを待機中です。Alt+T で手動選択できます'})[locale]);});if(pendingCallback)await invoke('plugin:event|listen',{event:'reader-event',target:{kind:'Any'},handler:pendingCallback});
      await invoke('window_action',{action:'ready'});const metadataCallback=window.__TAURI_INTERNALS__?.transformCallback(async()=>{try{model=await api('home');if(route==='library')renderGames();

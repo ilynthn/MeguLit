@@ -13,6 +13,7 @@
     - off again: the frame goes and the embed is as before;
     - the pointer over the frame is MeguLit's (a hit region), so no click or wheel there reaches the game.
    The whole reader page in headless Edge with a stub transport; skipped without Edge. */
+const {offered}=require('./helpers/floating-box.cjs');
 const {openAppPage}=require('./helpers/edge-page-ready.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {launch,findBrowser}=require('../services/cardinal/cdp.cjs');
@@ -48,6 +49,7 @@ async function reader(t,{holdLineCheck=false}={}){
  const browser=await launch({viewport:CLIENT});
  t.after(()=>browser.close());
  const {page}=browser;
+ await offered(page);
  await page.addInitScript(()=>{window.__sent=[];const calls=[];window.__TAURI_INTERNALS__={transformCallback:f=>calls.push(f),invoke:async(cmd,args)=>{const r=args?.request||{};
   /* what the host sends the page */if(cmd==='plugin:event|listen'&&args.event==='reader-event')window.__host=message=>calls[args.handler-1]({payload:message});
   if(cmd==='service'&&r.action==='reader_message'&&r.message)window.__sent.push(r.message);
@@ -362,6 +364,7 @@ test('cover mode: every reading stays, a word keeps the game\'s colour and edge 
  const browser=await launch({viewport:CLIENT});
  t.after(()=>browser.close());
  const {page}=browser;
+ await offered(page);
  await page.addInitScript(()=>{const cbs=[];window.__TAURI_INTERNALS__={transformCallback:fn=>cbs.push(fn)-1,invoke:async(cmd,args)=>{const r=args?.request||{};
   if(cmd==='plugin:event|listen'&&args.event==='reader-event')window.sendReader=payload=>cbs[args.handler]({payload});
   if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};
@@ -823,6 +826,7 @@ test('a line at a letter spacing keeps one advance from character to character, 
  const web=await startWeb({call(){}});t.after(()=>new Promise(resolve=>web.close(resolve)));
  const browser=await launch({viewport:CLIENT});t.after(()=>browser.close());
  const {page}=browser;
+ await offered(page);
  await page.addInitScript(()=>{const cbs=[];window.__TAURI_INTERNALS__={transformCallback:fn=>cbs.push(fn)-1,invoke:async(cmd,args)=>{const r=args?.request||{};
   if(cmd==='plugin:event|listen'&&args.event==='reader-event')window.sendReader=payload=>cbs[args.handler]({payload});
   if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};if(r.action==='reader_bootstrap')return {engines:[],native:{}};return {replies:[]};}};});
@@ -1298,7 +1302,7 @@ test('a line nobody can place (a notice in the middle of the screen, before the 
  await host({type:'hookStatus',hookGameDraws:false,hookTranslationApart:''});assert.ok((await painted()).length>0,'with a place: the translation is there');
 });
 
-test('a game that was given up on (no line can be placed): the player reads once, over the game, that the floating box can be turned on; nothing is turned on',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+test('a game that was given up on (no line can be placed): the player reads once, over the game, that the game keeps its text and where to tell us; nothing is turned on',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page));
  const notice=()=>page.evaluate(()=>{const all=[...document.querySelectorAll('.megulit-hook-notice')].filter(e=>e.checkVisibility({visibilityProperty:true,opacityProperty:true})),r=all[0]?.getBoundingClientRect();
   return {count:all.length,text:all[0]?.textContent||'',top:r?.top,bottom:r?.bottom,left:r?.left,right:r?.right,clicks:all[0]&&getComputedStyle(all[0]).pointerEvents};});
@@ -1308,11 +1312,11 @@ test('a game that was given up on (no line can be placed): the player reads once
  const sent=[];new Function('code',core.match(/hint:code=>(\{const text=.*?hookNoticeAt:this\.now\(\)\}\);\})/)[1]).call({notify:m=>sent.push(m),now:()=>1},hints[0]);assert.equal(sent.length,1);
  for(let i=0;i<3;i++){await host({type:'hookStatus',hookGameDraws:true});await host({type:'hook',hookSource:'まだ学習中の台詞です。'+i,hookSequence:40+i,hookSourceOrigin:'live',hookActive:true});assert.equal((await notice()).count,0,'learning: nothing said');}
  await host({type:'hook',...sent[0]});let n=await notice();
- assert.equal(n.count,1,'seen while the game draws its own lines');assert.match(n.text,/悬浮框/);assert.equal(n.clicks,'none');
+ assert.equal(n.count,1,'seen while the game draws its own lines');assert.match(n.text,/原文照常显示.*点这里反馈/);assert.doesNotMatch(n.text,/悬浮框/);assert.equal(n.clicks,'none');
  assert.ok(n.top>=0&&n.bottom<CLIENT.height*.6&&n.left>=0&&n.right<=CLIENT.width,'off the dialogue: '+JSON.stringify(n));
  await host({type:'hook',hookSource:'次の台詞です。',hookSequence:50,hookSourceOrigin:'live',hookActive:true});assert.equal((await notice()).count,1,'the next line does not take it away');
- for(const [lang,word] of [['en',/floating box/],['ja',/フローティング枠/]]){await page.evaluate(l=>window.__megulitI18n.set(l),lang);await settle(page);assert.match((await notice()).text,word,lang);}
- assert.equal(await page.evaluate(()=>window.__megulitChinese.galPreferences().coverFrame===true||document.body.classList.contains('megulit-cover-frame-on')),false,'the floating box is the player\'s to turn on');
+ for(const [lang,word] of [['en',/at the top of the main window/],['ja',/メイン画面上部/]]){await page.evaluate(l=>window.__megulitI18n.set(l),lang);await settle(page);assert.match((await notice()).text,word,lang);}
+ assert.equal(await page.evaluate(()=>window.__megulitChinese.galPreferences().coverFrame===true||document.body.classList.contains('megulit-cover-frame-on')),false,'nothing is turned on');
  await page.waitForFunction(()=>!document.querySelector('.megulit-hook-notice'),null,{timeout:20000});
 });
 

@@ -2,6 +2,7 @@
 'use strict';
 /* 2026-12-22 (owner: 「不如启动的时候给个选择是开遮盖框还是原文替换」) the first learning launch of a game asks how its dialogue is
    shown (replace the game's text, or the cover frame); the answer is the work's own cover-mode switch and is not asked again. */
+require('./helpers/floating-box.cjs'); /* 悬浮框 offered */
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const web=path.resolve(__dirname,'../web'),origin='http://launch-display.test';

@@ -54,6 +54,29 @@
     amount, so the slot never collapses onto one card's content; the scale comes from the frame (a corner sets it). */
  function carry(saved,from,to){const s=saved||to,f=from||s,out={x:s.x+(to.x-f.x),y:s.y+(to.y-f.y),w:Math.max(1,s.w+(to.w-f.w)),h:Math.max(1,s.h+(to.h-f.h))};
   if(Number.isFinite(to.s))out.s=to.s;else if(Number.isFinite(s.s))out.s=s.s;for(const k of ['fx','fy','z'])if(s[k]!==undefined)out[k]=s[k];return normRect(out,s,{w:.3,h:.3});}
+ /* Where the blocks of one card go when their writing needs more room than their boxes (all in px). A text block says how tall it
+    has to be to stay readable (need); what is under it moves down by that much. When that runs past the buttons the picture
+    gives up height first, keeping its proportions, down to minFlex; after that the card is taller than its window and scrolls.
+    A block the user placed (fixed) stays exactly in its box: what does not fit there scrolls inside it, and a block above it
+    ends before it. Two boxes that share space in the layout itself are left as they are.
+    blocks: {id:{x,y,w,h,need,fixed}}, floor: the frame of the buttons, or null (at: its top in the layout,
+    when the buttons had to take more). Returns {rects,view,height,scroll}. */
+ function flow(blocks,{H,floor=null,flex='shot',minFlex=120,gap=8}){
+  const ids=Object.keys(blocks).sort((a,b)=>blocks[a].y-blocks[b].y),share=(a,b)=>a.x<b.x+b.w-1&&b.x<a.x+a.w-1,end=r=>r.y+r.h;
+  const over=(a,b)=>share(blocks[a],blocks[b])&&end(blocks[a])<=blocks[b].y+1,space=(a,b)=>Math.min(gap,Math.max(0,b.y-end(a)));
+  const under=id=>id===flex||ids.some(a=>a!==id&&over(a,id)&&under(a)),follows=Object.fromEntries(ids.map(id=>[id,!!blocks[flex]&&!blocks[flex].fixed&&under(id)]));
+  const limit=id=>{const b=blocks[id];return floor&&share(b,floor)&&end(b)<=(floor.at??floor.y)+1?floor.y-space(b,{y:floor.at??floor.y}):Math.max(H,end(b));};
+  const put=cut=>{const out={};for(const id of ids){const b=blocks[id];if(b.fixed){out[id]={x:b.x,y:b.y,w:b.w,h:b.h};continue;}
+    const h=id===flex?b.h-cut:Math.max(b.h,b.need||0),w=id===flex?b.w*h/b.h:b.w;let y=b.y-(id!==flex&&follows[id]?cut:0);
+    for(const a of ids)if(out[a]&&over(a,id))y=Math.max(y,end(out[a])+(end(out[a])>end(blocks[a])+1?gap:space(blocks[a],b)));
+    out[id]={x:b.x+(b.w-w)/2,y,w,h};
+    for(const p of ids)if(blocks[p].fixed&&over(id,p))out[id].h=Math.max(24,Math.min(out[id].h,blocks[p].y-space(b,blocks[p])-y));}
+   return out;};
+  const most=blocks[flex]&&!blocks[flex].fixed?Math.max(0,blocks[flex].h-minFlex):0;let cut=0,rects=put(0);
+  for(let i=0;i<4;i++){const extra=Math.max(0,...ids.filter(id=>follows[id]&&!blocks[id].fixed).map(id=>end(rects[id])-limit(id)));if(extra<=.5||cut>=most)break;cut=Math.min(most,cut+extra);rects=put(cut);}
+  const scroll=ids.some(id=>!blocks[id].fixed&&end(rects[id])-limit(id)>1),view=scroll&&floor?floor.y:H;
+  return {rects,view,height:scroll?Math.max(...ids.map(id=>end(rects[id]))):view,scroll};
+ }
  /* Free space under a box: the top of the nearest rect below it that shares some of its width, else the stage
     bottom (percent). Used as hugRect's room. */
  function roomBelow(r,others,gap=1){let bottom=100;for(const o of others||[]){if(!o||o===r)continue;
@@ -172,6 +195,6 @@
   for(const k of Object.keys(out))out[k]=normRect(out[k],out[k],{w:.3,h:.3});
   return {rects:out,nudged:[...nudged]};
  }
- const api={coverOverflow,settle,normRect,mergeLayout,applyRect,hugRect,fitContent,carry,roomBelow,rubyReading,snapRect,drawGuides,attach,EDGES};
+ const api={coverOverflow,settle,flow,normRect,mergeLayout,applyRect,hugRect,fitContent,carry,roomBelow,rubyReading,snapRect,drawGuides,attach,EDGES};
  if(typeof module==='object'&&module.exports)module.exports=api;else root.MeguHud=api;
 })(globalThis);

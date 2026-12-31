@@ -59,7 +59,7 @@ export const navigation=[
  {label:words('账号与数据','Account and data','アカウントとデータ'),ids:['online','personal','data']}
 ];
 /* pages folded into another one: the old id (a saved section, a deep link, a search hit) opens the new page at that block */
-export const SECTION_ALIAS={'remote-connections':{to:'novel-sources',block:'remote-connections'},account:{to:'online',block:'account'}};
+export const SECTION_ALIAS={'remote-connections':{to:'novel-sources',block:'remote-connections'},account:{to:'online',block:'account'},bangumi:{to:'online',block:'bangumi'}};
 /* 沉浸模式 is a group of 读取与显示 (MERGED below, #1961): its old id opens that page */
 export function resolveSection(id){const alias=SECTION_ALIAS[id];return alias?{section:alias.to,block:alias.block}:{section:sectionOf(id),block:''};}
 export const pageName=(id,locale)=>PAGES[id]?.name[locale]||PAGES[id]?.name.zh||'';

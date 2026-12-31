@@ -519,7 +519,9 @@
       /* 2026-12-26 (ファタモルガーナの館（海市蜃楼之馆）, 22 px text on 29 px rows, calibrated long before the key): without it the row the page tells
          above this one is still there. A reading whose letters would stand in that row's gives way as well; any other stays where the player has it */
       let gives=fitted||!placed&&!!sentence.closest('.megulit-island-rows');
-      if (gives || placed) {
+      /* 2026-12-31 (千恋＊万花（千恋万花）): the reader lays the line out itself, and the game's name stands right over its first row */
+      const name=!placed&&rowIndex===0?bridge.lineNameAbove?.(glyph.top,glyph.height)??null:null;
+      if (gives || placed || name!==null) {
         /* 2026-12-25 (cloud runs: 12.7 px readings on a sentence of one row, 6 px on the next one of two rows; one row without room made every
            reading of its sentence small, and a second half that came on the next row shrank the first half's): a reading has the size the player
            chose on every sentence. Only the words of a row without that much room above them give way, and they stay as wide as they can: they
@@ -527,7 +529,7 @@
            (the characters on the screen are asked only without them) */
         kanji??=inkOf(style.fontWeight,style.fontFamily,'国花見鬱');kana??=inkOf(400,family,'がじりょぱ');
         const em=baseFont*scaleY,middle=(glyph.top+glyph.bottom)/2,high=middle-kanji.up*em,edge=placed?Math.max(0,bridge.gameArea?.()?.top||0):-Infinity;
-        let row=placed?bridge.placedRowAbove?.(glyph.top,glyph.height,2*kanji.down*em/glyph.height,rect.left,rect.right):null;
+        let row=placed?bridge.placedRowAbove?.(glyph.top,glyph.height,2*kanji.down*em/glyph.height,rect.left,rect.right):name;
         /* 2026-12-25 (BGI, Unity): what the picture shows round the next sentence comes while this one stands. Its name is gone there, and the reading
            under the name grew for the last moment. A reading may give way while its sentence stands, it does not grow again */
         if(placed&&window.MeguLitProfile?.get?.('page.rowsAsTyped',false)===true){
@@ -1227,7 +1229,7 @@
   bridge.paintBoundWindow = paintBoundWindow;
   /* 2026-12-15 the bound program's library title (services/reader.cjs sendWorkTitle), the name its library card shows; the window
      title can carry the game's own date (CLANNAD HD 4月14日(月)). '' = not in the library: the header keeps the window title */
-  bridge.galWorkTitle = title => { bridge.galWorkName = typeof title === 'string' ? title.trim() : ''; paintBoundWindow(); };
+  bridge.galWorkTitle = title => { bridge.galWorkName = typeof title === 'string' ? title.trim() : ''; paintBoundWindow(); bridge.paintFirstRunTip?.(); };
   addEventListener('megulit-language-change', paintBoundWindow);
   const anchoredNow = () => typeof bridge.textPlaceAnchorActive === 'function' ? !!bridge.textPlaceAnchorActive() : document.body.classList.contains('megulit-anchored');
   bridge.galAnchorOffsetReset = () => { if (anchoredNow()) bridge.applyGalPreferences({ anchorDX: 0, anchorDY: 0 }, { preview: true }); }; /* 校准当前句 / 仅校准位置 put the line back on the game's own place */
@@ -1256,7 +1258,7 @@
       <div data-gal-hook-options><label>对话文本流<select name="galHookThread"><option value="">先绑定游戏并推进一句</option></select></label><button type="button" data-gal-hook-select>使用这条对话流</button><div class="megulit-hook-state" role="status"></div><small>选择前请核对内容是完整对话。仅读取的流可以显示台词，不能清空游戏原文；可清空的流仅在覆盖模式启用替换。Alt+H 隐藏覆盖会关闭替换，台词读取继续。</small></div>
       <label><input name="galRelocateWaitMarker" type="checkbox">将原等待符移到 MeguLit 句末</label>
       <label><input name="galHideWaitMarker" type="checkbox">隐藏点击等待图标</label>
-      <div class="megulit-mask-card megulit-mask-cover" data-cover-frame-card><h4>悬浮框</h4>
+      <div class="megulit-mask-card megulit-mask-cover" data-cover-frame-card${window.MeguLitFloatingBox?.shown?'':' hidden style="display:none!important"'}><h4>悬浮框</h4>
         <label><input name="galCoverFrame" type="checkbox">用悬浮框盖住游戏对话框</label>
         <div class="megulit-cover-looks" role="tablist" data-no-i18n><button type="button" role="tab" data-cover-look="blend"><span class="megulit-cover-thumb" data-look="blend" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" role="tab" data-cover-look="panel"><span class="megulit-cover-thumb" data-look="panel" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" role="tab" data-cover-look="paper"><span class="megulit-cover-thumb" data-look="paper" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" role="tab" data-cover-look="blur"><span class="megulit-cover-thumb" data-look="blur" aria-hidden="true"></span><span data-cover-look-name></span></button><button type="button" class="megulit-cm-link" data-cover-default hidden></button></div>
         <small data-cover-look-desc data-no-i18n></small>

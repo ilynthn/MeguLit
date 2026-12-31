@@ -3,6 +3,7 @@
 /* 2026-12-23 没有种子、没人校准过的 Wolf RPG Editor、LiveMaker、DxLib、Malie、NeXAS 游戏：以前只有悬浮框，原文一直留在游戏窗口里。
    引擎侧（native/megulithook/WolfBody.h、LiveMakerBody.h、DxLibBody.h）认出这一版画正文的地方后说 ready，把正文按自己的文本流
    MeguLitBody 交出来，每个字的位置随记录行上报；这里走真实的 HookNative → OverlayPlacement。 */
+require('./helpers/floating-box.cjs'); /* 悬浮框 offered */
 const test=require('node:test'),assert=require('node:assert/strict');
 const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),B=require('../core/engine-body.cjs');
 const {HookNative}=require('../core/hook-native.cjs');

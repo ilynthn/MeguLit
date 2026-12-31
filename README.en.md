@@ -81,7 +81,7 @@ The [user guide](docs/guide-en.md) covers each page, and the [FAQ](docs/guide-en
 
 Read the [contribution rules](AGENTS.md) first, then the [repository layout](docs/guide-en.md#repository-layout) and [architecture notes](docs/architecture.md). Bug reports, support for one more game and a better translation of one string are all welcome.
 
-MeguLit is free and released under [GPL-3.0-or-later](LICENSE). If you like it, you can [support it](docs/support.md).
+MeguLit is free and released under [GPL-3.0-or-later](LICENSE) with a few [additional terms](ADDITIONAL_TERMS.md). If you like it, you can [support it](docs/support.md).
 
 ## Credits
 
