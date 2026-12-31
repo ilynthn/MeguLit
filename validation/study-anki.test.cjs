@@ -216,7 +216,7 @@ test('a re-save updates only its owned language note and keeps scheduling, scope
 });
 test('existing deck, model, marker, unexpected note and incompatible user settings stop before any note write',async()=>{
   const {target}=require('../core/study-anki.cjs'),p=target(legacy,'en');
-  for(const reason of ['deck','fields','model','config','marker','language','ambiguous','otherDeck']){
+  for(const reason of ['deck','fields','model','config','marker','language','ambiguous']){
     const {anki,models,decks,notes,calls,old}=recorder();
     let config=legacy;
     if(reason==='deck')decks.push(p.config.ankiDeck);
@@ -229,10 +229,6 @@ test('existing deck, model, marker, unexpected note and incompatible user settin
       if(reason==='language')note.fields.StudyLanguage='ko';
       if(reason==='marker')note.fields.StudyKey='changed';
       if(reason==='ambiguous')notes.set(92,{...note,noteId:92});
-      if(reason==='otherDeck'){
-        const call=anki.call;
-        anki.call=(c,act,params)=>act==='cardsInfo'?[{cardId:initial.id,deckName:legacy.ankiDeck}]:call(c,act,params);
-      }
     }
     const before=structuredClone(notes);
     calls.length=0;

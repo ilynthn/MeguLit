@@ -88,6 +88,7 @@ html:not(#ah1):not(#ah2):not(#ah3):not(#ah4):not(#ah5):not(#ah6):not(#ah7):not(#
 & .adp-row[aria-selected=true] .adp-name{font-weight:700}
 & .adp-row:focus-visible{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mgc-red) 60%,transparent)}
 & .adp-name{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+& .adp-lang{flex:none;color:var(--mgc-ink-3);font:400 12px/20px var(--mgc-ui)}
 & .adp-twist{all:unset;box-sizing:border-box;width:24px;height:24px;display:grid;place-items:center;border-radius:6px;color:var(--mgc-ink-2);cursor:pointer}
 & button.adp-twist::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform var(--mgc-t)}
 & .adp-row[aria-expanded=true]>button.adp-twist::before{transform:rotate(45deg)}

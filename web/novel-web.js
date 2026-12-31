@@ -1032,7 +1032,8 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
         const found = partAt(part)?.result;
         const row = found?.align.rows[index];
         const translation = row ? zhLines(row, chapterSource(found)).find(line => !line.pending && line.text)?.text || '' : '';
-        return { link: reading?.parts.at(-1)?.result.ja?.url || '', title: work?.ja.title || '', translation };
+        return { link: reading?.parts.at(-1)?.result.ja?.url || '', title: work?.ja.title || '', translation,
+          source: { kind: 'novel', workId: work ? 'syosetu:' + work.ja.id : '', title: work?.ja.title || '' } };
       },
     });
   }

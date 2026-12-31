@@ -154,7 +154,7 @@ test('daily list opens the article and the reader looks up title words with the 
   assert.deepEqual({ kind: result.titleRequests[0].kind, text: result.titleRequests[0].text, position: result.titleRequests[0].position },
     { kind: 'word', text: title, position: 0 }, '标题里的词能点读，整句是标题');
   assert.ok(result.titleRequests[0].marks > 0, '查到的词在标题上有位置');
-  assert.deepEqual(result.titleRequests[0].context, { link, title, sentence: title }, '出处是这篇文章');
+  assert.deepEqual(result.titleRequests[0].context, { link, title, source: { kind: 'news' }, sentence: title }, '出处是这篇文章');
   assert.deepEqual(result.bodyRequests.map(request => [request.kind, request.text]), [['word', paragraph], ['range', paragraph]]);
   assert.equal(result.bodyRequests[1].picked, '作品を', '拖选的那一段连同整句交给点读框');
   assert.deepEqual(result.plainRequests.map(request => [request.kind, request.text]), [['word', title]], '没有分词结果的标题也能点');

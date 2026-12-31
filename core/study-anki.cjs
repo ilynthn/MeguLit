@@ -4,13 +4,13 @@ const {createHash}=require('node:crypto');
 const {cleanV4}=require('./v4-config.cjs');
 const {language,base}=require('./study-languages.cjs');
 const {html,CSS,meaningField}=require('./anki.cjs');
+const {studyDeck,languageName}=require('./anki-deck.cjs');
 
 // No discovery, migration or repair of existing Japanese note types here.
-// Names are stable across UI locales and do not make subdecks of a user's deck.
 const profiles={
-  en:{name:'English',reading:'IPA',fields:['IPA','SurfaceIPA','Forms']},
-  ko:{name:'한국어',reading:'Pronunciation',fields:['Pronunciation','SurfacePronunciation','Conjugation'],displayField:'Inflection'},
-  zh:{name:'中文',reading:'Pinyin',fields:['Pinyin','Simplified','Traditional'],displayField:'Variant'}
+  en:{reading:'IPA',fields:['IPA','SurfaceIPA','Forms']},
+  ko:{reading:'Pronunciation',fields:['Pronunciation','SurfacePronunciation','Conjugation'],displayField:'Inflection'},
+  zh:{reading:'Pinyin',fields:['Pinyin','Simplified','Traditional'],displayField:'Variant'}
 };
 const shared=['Word','Surface','PartOfSpeech','Meaning','Audio','Sentence','SentenceAudio','SentenceTranslation',
   'Screenshot','Game','TranslationSource','StudyLanguage','AssistLanguage','Dictionary','Source','StudyKey'];
@@ -27,10 +27,10 @@ function failure(code,locale){
 function target(config,tag,locale) {
   const code=base(language(tag));
   if(!code||code==='ja')throw failure('entry',locale);
-  const p=profiles[code]||{name:code.toUpperCase(),reading:'Pronunciation',fields:['Pronunciation']};
-  const c=cleanV4(config),ankiDeck='MeguLit · '+p.name,ankiModel='MeguLit ('+code+')';
+  const p={name:languageName(code),...(profiles[code]||{reading:'Pronunciation',fields:['Pronunciation']})};
+  const c=cleanV4(config),ankiDeck=studyDeck(code),ankiModel='MeguLit ('+code+')';
   const same=(a,b)=>a.trim().normalize('NFKC').toLowerCase()===b.normalize('NFKC').toLowerCase();
-  if(same(c.ankiModel,ankiModel)||same(c.ankiDeck.split('::')[0],ankiDeck))throw failure('conflict',locale);
+  if(same(c.ankiModel,ankiModel))throw failure('conflict',locale);
   const fields=[...shared,...p.fields];
   if(p.displayField)fields.push(p.displayField);
   return {...p,code,fields,config:{...c,ankiDeck,ankiModel},locale};
@@ -80,8 +80,7 @@ async function prepare(anki,p){
   const original=models.includes(modelName)&&p.displayField&&fields?.length===p.fields.length-1;
   if(!Array.isArray(fields)||(!original&&fields.length!==p.fields.length)||fields.some((f,i)=>f!==p.fields[i])||
       !templates||Object.keys(templates).length!==1||!Object.hasOwn(templates,p.name))throw failure('conflict',p.locale);
-  if(!decks.includes(c.ankiDeck))await anki.call(c,'createDeck',{deck:c.ankiDeck});
-  return fields;
+  return {fields,decks:new Map(decks.map(name=>[name,null]))};
 }
 async function prior(anki,p,word,key){
   const c=p.config,ids=await anki.findScopedNotes(word,c,key);
@@ -91,9 +90,7 @@ async function prior(anki,p,word,key){
   if(!Number.isSafeInteger(ids[0])||note?.noteId!==ids[0]||note.modelName!==c.ankiModel||
       note.fields?.StudyKey?.value!==key||base(note.fields?.StudyLanguage?.value)!==p.code||
       !note.tags?.includes('megulit::'+key)||!note.cards?.length)throw failure('conflict',p.locale);
-  const cards=await anki.call(c,'cardsInfo',{cards:note.cards});
-  if(!Array.isArray(cards)||cards.length!==note.cards.length||
-      cards.some(card=>!note.cards.includes(card.cardId)||card.deckName!==c.ankiDeck))throw failure('conflict',p.locale);
+  /* Whichever deck its card is in now: the user may have moved it there. */
   return note;
 }
 function variant(word,locale){
@@ -125,7 +122,7 @@ async function save(anki,profile,word,audio,extra,key){
   const c=profile.config;
   const lock=JSON.stringify([c.ankiUrl,c.ankiModel]);
   if(!anki.pending.has(lock))anki.pending.set(lock,prepare(anki,profile).finally(()=>anki.pending.delete(lock)));
-  const p={...profile,fields:await anki.pending.get(lock)};
+  const {fields:known,decks}=await anki.pending.get(lock),p={...profile,fields:known};
   const old=await prior(anki,p,word,key),fields=valuesFor(p,word,extra,key);
   await anki.storeMedia(c,key,audio,{...extra,studyLanguage:word.studyLanguage},p.fields,true,fields);
   const result={screenshotAttached:!!extra.screenshot};
@@ -150,8 +147,11 @@ async function save(anki,profile,word,audio,extra,key){
     await anki.call(c,'updateNoteFields',{note:{id:old.noteId,fields}});
     return {...result,id:old.noteId,updated:true};
   }
-  const id=await anki.call(c,'addNote',{note:{deckName:c.ankiDeck,modelName:c.ankiModel,fields,
-    options:{allowDuplicate:true},tags:['megulit_megumin','megulit::'+key,'megulit::study::'+p.code]}});
+  const deckName=extra.place?.deck||c.ankiDeck;
+  if(!decks.has(deckName))decks.set(deckName,anki.call(c,'createDeck',{deck:deckName}));
+  await decks.get(deckName);
+  const id=await anki.call(c,'addNote',{note:{deckName,modelName:c.ankiModel,fields,
+    options:{allowDuplicate:true},tags:['megulit_megumin','megulit::'+key,'megulit::study::'+p.code,...(extra.place?.tags||[])]}});
   if(!Number.isSafeInteger(id)||id<=0)throw failure('save',p.locale);
   return {...result,id,updated:false};
 }

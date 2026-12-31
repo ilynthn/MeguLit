@@ -128,9 +128,14 @@ class Anki{
  async sync(word,config,audio,extra={}){
   if(word?.studyLanguage&&require('./study-languages.cjs').base(word.studyLanguage)!=='ja')return require('./study-anki.cjs').sync(this,word,config,audio,extra);
   const c=cleanV4(config);if(!word?.surface||!word?.reading)throw Error('当前词没有确定读音，无法制卡');const id=noteKey(word),lock=JSON.stringify([c.ankiUrl,c.ankiDeck,c.ankiModel,id]);if(this.pending.has(lock))return this.pending.get(lock);const job=this.save(word,c,audio,id,extra).finally(()=>this.pending.delete(lock));this.pending.set(lock,job);return job;}
- findScopedNotes(word,config,id=noteKey(word)){
-  const c=cleanV4(config);
-  return this.call(c,'findNotes',{query:tagQuery(id)+' deck:'+noteQuote(c.ankiDeck)+' note:'+noteQuote(c.ankiModel)});
+ /* The word's own note: in the language's deck and the ones below it, otherwise wherever the user has moved it (the newest, when an earlier
+    choice of deck left several). */
+ async findScopedNotes(word,config,id=noteKey(word)){
+  const c=cleanV4(config),model=' note:'+noteQuote(c.ankiModel);
+  const here=await this.call(c,'findNotes',{query:tagQuery(id)+' deck:'+noteQuote(c.ankiDeck)+model});
+  if(!Array.isArray(here)||here.length)return here;
+  const moved=await this.call(c,'findNotes',{query:tagQuery(id)+model});
+  return Array.isArray(moved)&&moved.length>1?[Math.max(...moved)]:moved;
  }
  async prepareModel(config,{fixReadings=true}={}){const c=cleanV4(config),models=await this.call(c,'modelNames'),own=ownModel(c.ankiModel);
   const model=JSON.stringify([c.ankiUrl,c.ankiModel,c.ankiAutoplay]);
@@ -187,7 +192,7 @@ class Anki{
    values.SentenceAudio=audioField(name,owned);}
   if(audio){const filename='megulit_'+id+'_'+createHash('sha256').update(audio.data).digest('hex').slice(0,12)+'.wav';await this.call(c,'storeMediaFile',{filename,data:audio.data});values.Audio=audioField(filename,owned);}
  }
- async save(word,c,audio,id,extra={}){const {available,owned}=await this.prepareModel(c);await this.call(c,'createDeck',{deck:c.ankiDeck});
+ async save(word,c,audio,id,extra={}){const {available,owned}=await this.prepareModel(c);
   const quote=noteQuote,tag='megulit::'+id;
   let found=await this.findScopedNotes(word,c,id),renamed=false;
   const rawWord=String(word.base||word.surface||'').trim();
@@ -196,7 +201,7 @@ class Anki{
    for(const altReading of new Set([trimmed,hiragana(trimmed),katakana(trimmed),said,hiragana(said),katakana(said)])){
     if(!altReading||altReading===rawReading)continue;
     const altId=createHash('sha256').update(JSON.stringify([rawWord,altReading])).digest('hex');
-    const altFound=await this.call(c,'findNotes',{query:tagQuery(altId)+' deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)});
+    const altFound=await this.findScopedNotes(word,c,altId);
     if(altFound.length){found=altFound;renamed=true;break;}
    }
   }
@@ -248,8 +253,11 @@ class Anki{
    else for(const k of ['SentenceAudio','Screenshot','SentenceTranslation','TranslationSource','Game'])if(available.includes(k)&&!(k in values))values[k]='';await this.call(c,'updateNoteFields',{note:{id:found[0],fields:values}});
    if(renamed)await this.call(c,'addTags',{notes:found,tags:tag}).catch(()=>{}); // found under the reading it used to have; the card itself is saved
    return {id:found[0],updated:true,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};}
-  const tags=word.cardKey?['megulit_megumin',tag,'megulit::cardkey']:['megulit_megumin',tag];
-  const note=await this.call(c,'addNote',{note:{deckName:c.ankiDeck,modelName:c.ankiModel,fields:values,options:{allowDuplicate},tags}});if(!note)throw refused('Anki 未创建笔记');return {id:note,updated:false,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};
+  /* extra.place: the deck and tags core/anki-deck.cjs chose when the card was made */
+  const at=extra.place,deckName=at?.keep?require('./anki-deck.cjs').settle(at,await this.call(c,'deckNames')):at?.deck||c.ankiDeck;
+  await this.call(c,'createDeck',{deck:deckName});
+  const tags=['megulit_megumin',tag,...(word.cardKey?['megulit::cardkey']:[]),...(at?.tags||[])];
+  const note=await this.call(c,'addNote',{note:{deckName,modelName:c.ankiModel,fields:values,options:{allowDuplicate},tags}});if(!note)throw refused('Anki 未创建笔记');return {id:note,updated:false,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};
  }
 }
 module.exports={Anki,noteKey,ownModel,meaningField,sentenceDigest,answerReading,hiragana,fields,extraFields,html,circled,FRONT,BACK,PLAY,CSS,isReleased};

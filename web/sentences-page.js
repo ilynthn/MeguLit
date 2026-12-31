@@ -63,10 +63,10 @@ function rangesOf(text,words){const out=[];for(const w of words||[]){const sp=St
  const start=[...text.slice(0,at)].length;out.push({start,end:start+[...sp].length});}return out;}
 function marked(text,words,esc){const chars=[...String(text||'')],r=rangesOf(String(text||''),words);return chars.map((c,i)=>r.some(h=>i>=h.start&&i<h.end)?`<b>${esc(c)}</b>`:esc(c)).join('').replace(/<\/b><b>/g,'');}
 
-export async function mountSentences(target,{api,locale,esc,toast,errorMessage,empty,emptyLabel,readTime,datetime,icon,isCurrent,rerender,lookup,openGame,openBook,games=[],cover}){
+export async function mountSentences(target,{api,language='',locale,esc,toast,errorMessage,empty,emptyLabel,readTime,datetime,icon,isCurrent,rerender,lookup,openGame,openBook,games=[],cover}){
  const s=L[locale]||L.zh;
  loadGsap().catch(()=>{});
- const all=await api('sentences');if(!isCurrent())return;
+ const all=await api('sentences',{studyLanguage:language});if(!isCurrent())return;
  const want=focus;focus='';
  if(!all.length){target.innerHTML=empty(emptyLabel,'learning');if(want)toast(s.missing);return;}
  const gameOf=new Map((games||[]).map(g=>[String(g.id),g])),titleOf=item=>item.title||gameOf.get(String(item.game_id))?.title||'';
