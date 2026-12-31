@@ -47,13 +47,46 @@ test('without a translation every line is reported unpaired with the reason',()=
 
 test('provider answers captured lines at once and feeds them back as seeds; reload reads harvest.json',()=>{
  const{game,rd,h}=setup();write(rd,game,[{source:'s',how:'seed',enc:'utf-8',data:compiled(JA)},{source:'c',how:'alloc',enc:'utf-8',data:compiled(ZH)}]);
- const p=h.provider(game),r=p.resolve('陽菜「でも、こういう日も嫌いじゃないよ」');
+ h.harvest(game);const p=h.provider(game),r=p.resolve('陽菜「でも、こういう日も嫌いじゃないよ」');
  assert.equal(r.status,'exact');assert.equal(r.translation,'「不过，这样的日子我也不讨厌哦」');
  assert.equal(p.resolve('見たことのない台詞です').status,'none');
  assert.match(fs.readFileSync(path.join(rd.dirFor(game),'seeds.txt'),'utf8'),/見たことのない台詞です\n$/);
  const saved=JSON.parse(fs.readFileSync(path.join(rd.dirFor(game),'harvest.json'),'utf8'));
  delete require.cache[require.resolve('../services/script-harvest.cjs')];const again=require('../services/script-harvest.cjs').harvest(game);
  assert.equal(again.builtAt,saved.builtAt,'not rebuilt while the dump did not grow');});
+
+/* #2900 アマカノ3（甜蜜女友3）, #2856 魔法使いの夜（魔法使之夜）: every line came seconds late. A line asked about makes the DLL save more; the whole dump was then
+   read again for the next line, on the thread every line goes through. */
+test('a dump that grows while playing is not read on the service thread, and its lines are found once the background build is done',async()=>{
+ const{game,rd,h}=setup();write(rd,game,[{source:'s',how:'seed',enc:'utf-8',data:compiled(JA)},{source:'c',how:'alloc',enc:'utf-8',data:compiled(ZH)}]);
+ h.harvest(game);const p=h.provider(game),read=fs.readFileSync;let buffers=0;
+ assert.equal(p.resolve('先生「早く帰りなさい、もう六時ですよ」').translation,'「快点回家吧，已经六点了」');
+ const more=[['*scene03',''],['','翌朝、空はすっかり晴れていた。']],late=compiled(more);
+ write(rd,game,[{source:'s',how:'seed',enc:'utf-8',data:compiled(JA)},{source:'c',how:'alloc',enc:'utf-8',data:compiled(ZH)},{source:'late',how:'seed',enc:'utf-8',data:late}]);
+ fs.readFileSync=function(file,...rest){if(/\.bin$/.test(String(file)))buffers++;return read.call(this,file,...rest);};
+ try{
+  assert.equal(p.resolve('窓の外を眺めながら、彼女は小さく笑った。').translation,'她望着窗外，轻轻地笑了。','the last build answers meanwhile');
+  assert.equal(buffers,0,'the dump was read while a line was waiting');
+  const alive=setInterval(()=>{},1000);/* the build does not keep the service running by itself */try{await h.refresh(game);}finally{clearInterval(alive);}
+  assert.equal(p.resolve('翌朝、空はすっかり晴れていた。').status,'exact');assert.equal(buffers,0);
+ }finally{fs.readFileSync=read;}});
+
+/* #2899 アマカノ3（甜蜜女友3）: 「紐∈耀擂≧…㎎」 stood under the line as its Chinese translation */
+const answer=(h,game,text)=>{h.harvest(game);const r=h.provider(game).resolve(text);return r.translation;};
+test('binary data the DLL took for GBK text is no translation',()=>{const{game,rd,h}=setup();let seed=7;
+ const noise=Buffer.concat(Array.from({length:7},()=>{const b=Buffer.alloc(27);for(let i=0;i<26;i++){seed=(seed*1103515245+12345)&0x7fffffff;const r=seed>>>8;b[i]=i%2?0xa1+r%94:0x81+r%125;}return b;}));
+ write(rd,game,[{source:'memory@1000',how:'seed',enc:'utf-8',data:compiled(JA.filter(r=>r[1]))},{source:'memory@5000',how:'alloc',enc:'gbk',data:noise}]);
+ for(const [,ja] of JA.filter(r=>r[1]))assert.equal(answer(h,game,ja.replace('[笑/わら]','笑')),'');});
+const LONG=[['先生、明日の授業は何時からですか？','老师，明天的课几点开始？'],['九時からだ。遅刻するなよ！','九点开始。不许迟到！'],['はい、わかりました。','好的，我知道了。'],['彼女は鞄を持って、教室を出て行った。','她拿起书包，走出了教室。'],
+ ['……静かだな。','……真安静啊。'],['私は図書館へ向かうことにした。','我决定去图书馆。'],['「誰かいるのか？」','「有谁在吗？」'],['返事はない。','没有回答。'],['机の上に一冊の本が置いてある。','桌上放着一本书。'],
+ ['表紙には「星空図鑑」と書かれていた。','封面上写着「星空图鉴」。'],['「それ、私の本です！」','「那是我的书！」'],['振り返ると、見知らぬ少女が立っていた。','回头一看，一位陌生的少女站在那里。']];
+const script=(k,rows=LONG)=>compiled(rows.map(r=>['',r[k]]),'utf-8');
+test('a translation without scene labels still pairs; Chinese text of something else does not',()=>{
+ {const{game,rd,h}=setup();write(rd,game,[{source:'a',how:'seed',enc:'utf-8',data:script(0)},{source:'b',how:'alloc',enc:'utf-8',data:script(1)}]);
+  assert.equal(answer(h,game,LONG[8][0]),'桌上放着一本书。');assert.equal(answer(h,game,LONG[11][0]),LONG[11][1]);}
+ {const{game,rd,h}=setup(),other=['更改分辨率后，需要重新启动程序。','背景音乐的音量可以在这里调整。','全屏显示时，按回车键返回窗口。','所有设置将恢复为默认值，是否继续？','是否覆盖这个存档？','存档已损坏，无法读取。','自动模式下，每句停留的时间。','跳过时，未读的文本也一并跳过。','文字显示的速度。','播放语音时，降低音乐的音量。','返回标题画面，未保存的进度会丢失。','更新说明，请访问官方网站。'];
+  write(rd,game,[{source:'a',how:'seed',enc:'utf-8',data:script(0)},{source:'b',how:'alloc',enc:'utf-8',data:script(0,other.map(t=>[t]))}]);
+  for(const [ja] of LONG)assert.equal(answer(h,game,ja),'',ja);}});
 
 test('switched off: no seeds are written',()=>{const{game,rd,h}=setup();write(rd,game,[]);rd.disable(game);
  h.seed(game,'教室には僕たち二人しか残っていない。');assert.equal(fs.existsSync(path.join(rd.dirFor(game),'seeds.txt')),false);});

@@ -1185,7 +1185,7 @@ function provider(root,executable,opts={}){
  if(embedded.manifest(embeddedDir))return embedded.provider(embeddedDir);
  const entry=providerEntry(root,executable,opts.id);
  /* 2026-11-13 no imported script: the script harvested at run time (services/script-harvest.cjs), when there is one */
- if(!entry){try{const h=require('./script-harvest.cjs');return h.report(path.dirname(String(executable)))?.total?h.provider(path.dirname(String(executable))):null;}catch{return null;}}
+ if(!entry){try{const h=require('./script-harvest.cjs'),dir=path.dirname(String(executable));h.refresh(dir);return h.saved(dir)?.report?.total?h.provider(dir):null;}catch{return null;}}
  const gameDir=path.dirname(String(executable));
  if(!opts.indexOnly&&(scenes.ENGINES[entry[1].runtime?.engine]?.live||!entry[1].runtime&&liveEngines().some(e=>e.eligible(gameDir))))return liveProvider(root,entry[0],executable);
  return staticProvider(root,executable,opts);
