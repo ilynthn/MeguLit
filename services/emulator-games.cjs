@@ -19,15 +19,17 @@ function emulatorOf(exe){const name=path.win32.basename(String(exe||'')).toLower
 /* 「yuzu 1734 | 千恋＊万花 | 1.0.0 | 64-bit | Vulkan | NVIDIA」→ 千恋＊万花. Forks put more of their own build first (live Eden v0.2.1:
    idle 「Eden | v0.2.1 | Clang 22.1.4」, with a game 「Eden | v0.2.1 | Clang 22.1.4 | OZMAFIA!! VIVACE (64-bit) | 1.0.0 | Nvidia」;
    yuzu dev builds 「yuzu | master-abc123 | Game | 1.0.0」). The game is the part marked (64-bit)/(32-bit), else the part before the
-   game's version; a title with neither (the idle title) names no game. */
+   game's version; a title with neither (the idle title) names no game. The mark is translated with the emulator's interface
+   (Chinese 「(64 位)」, 「(64 位元)」, Russian 「(64-бит)」), so any 32/64 mark in brackets at the end counts (#2822). */
+const BITS=/\s*[(（]\s*(?:32|64)[\s-]*\p{L}+\s*[)）]$/iu;
 function gameFromCaption(caption,emulator){
  const parts=String(caption||'').split('|').map(s=>s.trim()).filter(Boolean);
  if(parts.length<2||!new RegExp('^'+(emulator||FAMILY.join('|')),'i').test(parts[0]))return null;
  const build=p=>/^v?\d+(\.\d+)+\b|^(clang|msvc|gcc|mingw)\b|^[\w.]+-[0-9a-f]{6,}$/i.test(p);
- const marked=parts.findIndex((p,i)=>i>0&&/\((32|64)-bit\)$/i.test(p));
+ const marked=parts.findIndex((p,i)=>i>0&&BITS.test(p));
  const version=parts.findIndex((p,i)=>i>1&&/^v?\d+(\.\d+)+$/i.test(p)&&!build(parts[i-1]));
  const at=marked>0?marked:version>1?version-1:-1;
- const name=at>0?parts[at].replace(/\s*\((32|64)-bit\)$/i,'').trim():'';
+ const name=at>0?parts[at].replace(BITS,'').trim():'';
  return name&&!build(name)?{name}:null;
 }
 
@@ -106,7 +108,9 @@ const gameOf=row=>{try{return JSON.parse(row.original||'{}').library?.emulator||
 function sameGame(a,b){
  if(!a||!b)return false;if(a.key&&a.key===b.key)return true;
  if(a.titleId&&b.titleId)return a.titleId===b.titleId;
- return !!normalize(a.name)&&normalize(a.name)===normalize(b.name);
+ /* a row saved before a translated 「(64 位)」 was known still has it in the name */
+ const bare=g=>normalize(String(g.name||'').replace(BITS,''));
+ return !!bare(a)&&bare(a)===bare(b);
 }
 /* activeGameForProgram for an emulator: among the rows of this program, the running game's row; with no game known, the
    emulator's own row (one added by hand before this) */
@@ -128,7 +132,8 @@ function ensureEntry(db,exe,identity){
   const next={...saved,...game,file:game.file||saved.file||'',titleId,key:titleId?'nx:'+titleId:saved.key};
   if(JSON.stringify(next)===JSON.stringify(saved)&&canonical(row.executable)===canonical(exe))return {row,added:false};
   original.library={...original.library,exe,dir:path.dirname(exe),emulator:next};
-  db.prepare('UPDATE games SET executable=?,original=? WHERE id=?').run(exe,JSON.stringify(original),row.id);
+  const title=row.title===saved.name?game.name:row.title;
+  db.prepare('UPDATE games SET title=?,executable=?,original=? WHERE id=?').run(title,exe,JSON.stringify(original),row.id);
   return {row:db.prepare('SELECT * FROM games WHERE id=?').get(row.id),added:false};
  }
  const id='game-'+crypto.randomUUID(),original={titleSource:'scan',library:{source:'emulator',exe,dir:path.dirname(exe),emulator:game}};

@@ -50,8 +50,8 @@ const NAME_ENGINES=[
 const MARKERS=[[/^unityplayer\.dll$/i,'unity'],[/^gameassembly\.dll$/i,'unity'],[/_Data$/,'unity-data-dir'],[/^(siglusengine|siglus)[^/]*\.exe$/i,'siglus'],[/^nw\.dll$|^package\.nw$/i,'nwjs']];
 /* documents shipped beside a game (manuals, readmes): never a script, never an archive */
 /* plain .txt stays a possible script (NekoSDK, plaintext engines) unless its name says manual/readme */
-const DOCUMENT=/\.(docx?|xlsx?|pptx?|odt|rtf|pdf|html?|mht|md|chm|url)$|(^|\/)([^/]*(readme|manual|license|licence|copying|changelog|eula|説明|マニュアル|使用|说明|說明|必读|必讀)[^/]*)$/i;
-const MEDIA=new Set(['ogg','png','riff','zip','aar','afa','alk','qnt','fsb5']);
+const DOCUMENT=/\.(docx?|xlsx?|pptx?|odt|rtf|pdf|m?html?|mht|md|chm|url)$|(^|\/)(third[-_ ]?party[-_ ]?)?notices?(\.[a-z]+)?$|(^|\/)([^/]*(readme|manual|license|licence|copying|changelog|eula|説明|マニュアル|使用|说明|說明|必读|必讀)[^/]*)$/i;
+const MEDIA=new Set(['ogg','png','riff','zip','aar','afa','alk','qnt','fsb5',/* a program's own database (a translator's cache, a saved web page), never the script */'sqlite']);
 
 function archiveInfo(name,magic){const n=String(name||''),hex=String(magic||'').toLowerCase();let format='',engine=null,resource=false;
  for(const [h,f,e] of MAGIC_HEX)if(hex.length>=Math.min(h.length,16)&&hex.startsWith(h.slice(0,16))){format=f;engine=e;break;}

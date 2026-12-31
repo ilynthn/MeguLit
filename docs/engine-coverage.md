@@ -98,6 +98,7 @@ MeguLit 对一款游戏的支持分三层：
 | SystemAoi | 22 | 22 | — | 🆕 .box AOIB/AOIMY | 🟡 aoi.cjs：BOX 解包 + 通用扫描（E662） | ⚪ | SofthouseChara |
 | KID Engine | 6 | 6 | — | 🆕 .dat LNK | 🟡 kid.cjs：LNK + lnd + 通用扫描（E663） | ⚪ | Ever17 / Remember11 |
 | AZ System / A98SYS / Eushully / Frontwing / F&C 系 / GSD / BlueGale / CRIware | — | — | — | 🆕 GARbro 签名（E665） | 🟡 GARbro 兜底 | ⚪ | 只检测 |
+| GSX（Mirai，PersonA ～オペラ座の怪人～） | — | — | — | ✅（.sce 的 CRPT 文件头） | ✅ | ⚪ | gsx.cjs，格式按官方体验版的文件和程序自行整理；只认容器版本 0x30001，CG 和语音包（.K5）没做 |
 | Dorian Engine / shin | 234 / 64 | 0 | 0 | — | — | — | 无 Windows 发行，不在范围 |
 | Escude | — | — | — | ✅ | 🆕 escude.cjs：ESC-ARC + acp LZW + ESCR1_00 / ESCR_NEW（E640） | ✅ |  |
 | minori (PAZ) | — | — | — | ✅ | ✅ scr.paz | ✅ |  |

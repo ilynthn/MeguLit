@@ -272,6 +272,7 @@ const ENGINES=[
  {name:'HTML5 / Electron / NW.js',hook:null,generic:true,test:f=>f.inspect(dir=>require('./webbundle.cjs').probe(dir,'html5'))&&gameOrScripts(f)},
  // Keep SIA after established folder matches so any existing PAC match, including SoftPal, NeXAS and Tmr-Hiro PACs, takes priority.
  {name:'SIA-Soft',hook:null,test:f=>f.has(/^1055\.exe$/i)&&f.inspect(require('./sia.cjs').probe)},
+ {name:'GSX (Mirai)',hook:null,test:f=>f.inspect(dir=>require('./gsx.cjs').sources(dir).length>0)},
  // Preserve established engine fingerprints when a folder also ships an ARCG side archive.
  {name:'Will ARCG',hook:null,test:f=>f.inspect(require('./arcg.cjs').matches)},
 ];
@@ -279,7 +280,7 @@ const ENGINES=[
 const READERS={
  'Unreal Engine':['ue-locres'],
  'A98SYS (Active Soft)':['a98sys'],'F&C (ADVWin32 / ADVWIN / AGSI)':['fc01'],'FW-EDITOR (Frontwing)':['fweditor'],
- GSD:['gsd'],'AZ System':['azsys'],Valkyria:['valkyria'],SakanaGL:['sakanagl'],
+ GSD:['gsd'],'GSX (Mirai)':['gsx'],'AZ System':['azsys'],Valkyria:['valkyria'],SakanaGL:['sakanagl'],
  'Light.vn':['lightvn'],Godot:['godot-dialogic'],"Adobe AIR / Flash":["air-was"],LiveMaker:["livemaker"],"BGI / Ethornell":["bgi"],
  "YU-RIS":["yuris"],
  "KiriKiri":["kirikiri-lang","kirikiri","kirikiri-cx","kirikiri-dump","kirikiri-ks"],

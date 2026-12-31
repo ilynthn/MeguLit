@@ -99,3 +99,23 @@ test('the refusal in a probe holds file names only: no folder, no word of the sc
   for(const line of L.parse(b).lines)assert.ok(!detail.includes(line));
  }
 });
+
+// the fixture's one-byte glyphs (type, condition, link, speed, character, decorator: 19 bytes) set to other two-byte characters
+function rewrite(chars){
+ const b=Buffer.from(fs.readFileSync(path.join(__dirname,'fixtures/livemaker/00000001.lsb')));let n=0;
+ for(let p=0;p+19<=b.length;p++)if(b[p]===1&&b[p+13]>=0x20&&b[p+13]<0x7f&&!b[p+14]&&[1,5,15].every(at=>b.readInt32LE(p+at)>=-1&&b.readInt32LE(p+at)<50)){b.writeUInt16LE(chars[n++%chars.length],p+13);p+=18;}
+ assert.equal(n,93);return b;
+}
+test('a Chinese fan translation is named as one, by the reader and in the probe; other bytes that are not CP932 are not',t=>{
+ const root=tmp(t),scenes=require('../services/original-engines/scenes.cjs'),core=require('../services/adapter-probe-core.cjs');
+ // 我在这里等了你很久。他不知道的是，我们的愿望有三个 in GBK
+ const chinese=[0xced2,0xd4da,0xd5e2,0xc0ef,0xb5c8,0xc1cb,0xc4e3,0xbadc,0xbec3,0xa1a3,0xcbfb,0xb2bb,0xd6aa,0xb5c0,0xb5c4,0xcac7,0xa3ac,0xced2,0xc3c7,0xb5c4,0xd4b8,0xcdfb,0xd3d0,0xc8fd,0xb8f6];
+ fs.writeFileSync(path.join(root,'scene.lsb'),rewrite(chinese));fs.writeFileSync(path.join(root,'game.exe'),'MZ');
+ const why=scenes.unsupportedReason(root);
+ assert.equal(why.code,'LIVEMAKER_CHINESE_ONLY');assert.match(why.detail,/^scene\.lsb：.*中文.*日文原版/);
+ const r=core.probeGame({dir:root,executable:path.join(root,'game.exe')});
+ assert.deepEqual([r.step,r.detail,r.unsupported.code],['chinese-build','livemaker','LIVEMAKER_CHINESE_ONLY']);
+ // Korean (EUC-KR 가나다라마바사) is refused as before
+ fs.writeFileSync(path.join(root,'scene.lsb'),rewrite([0xb0a1,0xb3aa,0xb4d9,0xb6f3,0xb8b6,0xb9d9,0xbbe7,0xfefe]));
+ assert.equal(reader.unsupported(root),'LIVEMAKER_INVALID_CP932');
+});

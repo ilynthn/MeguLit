@@ -7,17 +7,17 @@ const fs=require('node:fs'),zlib=require('node:zlib');
    still holds (Cursor.count's smallest size), not by a guess of how long a scene is: one LiveNovel node is one TpWord, and a long
    node with ruby on many words holds thousands of decorators. glyphs is for the whole script: a character takes 15 bytes or more,
    so 8 MiB of text stays under it, while a broken file of one-byte glyphs cannot fill the memory */
-const LIMITS=Object.freeze({file:2**31,index:1<<20,entries:4096,name:1024,packed:8<<20,expanded:16<<20,totalRead:64<<20,totalExpanded:64<<20,script:8<<20,commands:1<<20,glyphs:1<<20,items:4096,string:65536});
+const LIMITS=Object.freeze({file:2**31,index:1<<20,entries:4096,name:1024,packed:8<<20,expanded:16<<20,totalRead:64<<20,totalExpanded:64<<20,script:8<<20,commands:1<<20,glyphs:1<<20,chunks:1<<16,items:4096,string:65536});
 function fail(code,at,extra){const e=new Error('LIVEMAKER_'+code);e.code=e.message;if(at!==undefined)e.at=at;if(extra)Object.assign(e,extra);throw e;}
 function limits(opts={}){if(!opts||typeof opts!=='object'||Array.isArray(opts))fail('BAD_LIMIT');const out={...LIMITS};for(const [k,v] of Object.entries(opts)){if(!Object.hasOwn(out,k)||!Number.isSafeInteger(v)||v<1||v>out[k])fail('BAD_LIMIT');out[k]=v;}return out;}
 const decoder=new TextDecoder('shift_jis',{fatal:true});
-function text(b,at){try{return decoder.decode(b);}catch{fail('INVALID_CP932',at);}}
+function text(b,at,other){if(other)return other.decode(b);try{return decoder.decode(b);}catch{fail('INVALID_CP932',at);}}
 class Cursor{
- constructor(b,l,at=0){this.b=b;this.l=l;this.at=at;}
+ constructor(b,l,at=0,decode=null){this.b=b;this.l=l;this.at=at;this.decode=decode;}
  take(n){if(!Number.isSafeInteger(n)||n<0||n>this.b.length-this.at)fail('TRUNCATED',this.at);const b=this.b.subarray(this.at,this.at+n);this.at+=n;return b;}
  u8(){return this.take(1)[0];}u32(){return this.take(4).readUInt32LE();}i32(){return this.take(4).readInt32LE();}
  count(max=this.l.items,min=0){const n=this.u32();if(n>max||n*min>this.b.length-this.at)fail('COUNT',this.at-4,{count:n,limit:max});return n;}
- string(){const n=this.count(this.l.string),at=this.at;return text(this.take(n),at);}
+ string(){const n=this.count(this.l.string),at=this.at;return text(this.take(n),at,this.decode);}
  end(){if(this.at!==this.b.length)fail('TRAILING_BYTES',this.at);}
 }
 function obfuscator(){let key=0;const next=()=>key=(Math.imul(key,5)+0x75d6ee39)>>>0;return {decodeBytes(b){const o=Buffer.alloc(b.length);for(let i=0;i<b.length;i++)o[i]=b[i]^(next()&255);return o;},integer(b){return (b.readUInt32LE()^next())>>>0;}};}
@@ -26,6 +26,25 @@ function entryPath(s){
  const parts=name.split('/');if(parts.some(p=>!p||p==='.'||p==='..'||/[. ]$/.test(p)||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(p)))fail('ENTRY_PATH');return name;
 }
 const CRC=Uint32Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?(n>>>1)^0xedb88320:n>>>1;return n>>>0;});
+/* 2026-12-31 (#2878): LiveMaker 3 Pro can store an entry scrambled (compression 2, or 3 with zlib inside): i32 chunk size, u32 seed,
+   then the chunks in an order the seed gives. Port of pylivemaker scramble.py (TScrambleInts / TGetRandom, GPL-3.0-or-later) */
+const SCRAMBLE_KEY=0xf8ea,FACTORS=[0x7dd4ffc7n,0x5d4n,0x6f0n,0x13fbn];
+function scrambleOrder(count,seed){
+ seed=seed>>>0||0xffffffff;const state=[];
+ for(let i=0;i<5;i++){seed=(seed^seed<<13)>>>0;seed=(seed^seed>>>17)>>>0;seed=(seed^seed<<5)>>>0;state.push(BigInt(seed));}
+ const next=()=>{const x=state[3]*FACTORS[0]+state[2]*FACTORS[1]+state[1]*FACTORS[2]+state[0]*FACTORS[3]+state[4];
+  state[4]=x>>32n&0xffffffffn;state[3]=state[2];state[2]=state[1];state[1]=state[0];state[0]=x&0xffffffffn;return Number(state[0]);};
+ for(let i=0;i<19;i++)next();
+ const left=Array.from({length:count},(_,i)=>i),order=new Array(count);
+ for(let i=0;left.length;i++)order[left.splice(left.length===1?0:Math.floor(next()/0x100000000*(left.length-1)),1)[0]]=i;
+ return order;
+}
+function unscramble(b,l){
+ if(b.length<8)fail('SCRAMBLE');const size=b.readInt32LE(0),body=b.subarray(8);if(size<1)fail('SCRAMBLE');
+ const count=Math.ceil(body.length/size);if(count>l.chunks)fail('SCRAMBLE');
+ const out=Buffer.concat(scrambleOrder(count,b.readUInt32LE(4)^SCRAMBLE_KEY).map(i=>body.subarray(i*size,(i+1)*size)));
+ if(out.length!==body.length)fail('SCRAMBLE');return out;
+}
 function checksum(b){let c=0xffffffff;for(const x of b)c=(c>>>8)^CRC[(c^x)&255];return (c^0xffffffff)>>>0;}
 // names: only list the directory's names, as stored, without the path checks an entry gets before it can be read. A LiveMaker save
 // (save.dat beside the game) is a VF archive too, and its entries are named like save:__savescr0.gal; the reader uses this to tell an
@@ -59,9 +78,12 @@ function archive(source,opts,{names:namesOnly=false}={}){
   const entries=names.map((name,i)=>{
    const at=offset+offsets[i],packed=offsets[i+1]-offsets[i],mode=modes[i];if(mode>3||encrypt[i]>1)fail('UNSUPPORTED_COMPRESSION');
    return Object.freeze({name,offset:at,packed,mode,checksum:sums[i],encrypted:!!encrypt[i],unknown:unknown[i],read(){
-    if(closed)fail('CLOSED');if(mode!==0&&mode!==1||encrypt[i])fail('UNSUPPORTED_ENCRYPTION');if(packed>l.packed)fail('PACKED_BUDGET');const cap=Math.min(l.expanded,l.totalExpanded-expanded);if(cap<1)fail('EXPANDED_BUDGET');
-    const raw=read(at,packed);if(checksum(raw)!==sums[i])fail('CHECKSUM');let out;
-    if(mode===1){if(raw.length>cap)fail('EXPANDED_BUDGET');out=raw;}else try{const inflated=zlib.inflateSync(raw,{maxOutputLength:cap,info:true});if(inflated.engine.bytesWritten!==raw.length)fail('DECOMPRESSION_TRAILING');out=inflated.buffer;}catch{expanded+=cap;fail('DECOMPRESSION');}
+    if(closed)fail('CLOSED');if(packed>l.packed)fail('PACKED_BUDGET');const cap=Math.min(l.expanded,l.totalExpanded-expanded);if(cap<1)fail('EXPANDED_BUDGET');
+    // the checksum is of the stored bytes; of the final ones in an entry with the encrypt flag (pylivemaker archive.py)
+    let raw=read(at,packed),out;if(!encrypt[i]&&checksum(raw)!==sums[i])fail('CHECKSUM');
+    if(mode>1)raw=unscramble(raw,l);
+    if(mode===1||mode===2){if(raw.length>cap)fail('EXPANDED_BUDGET');out=raw;}else try{const inflated=zlib.inflateSync(raw,{maxOutputLength:cap,info:true});if(inflated.engine.bytesWritten!==raw.length)fail('DECOMPRESSION_TRAILING');out=inflated.buffer;}catch{expanded+=cap;fail('DECOMPRESSION');}
+    if(encrypt[i]&&checksum(out)!==sums[i])fail('CHECKSUM');
     expanded+=out.length;return out;
    }});
   });
@@ -95,8 +117,8 @@ function expression(c,resolve=false){
 /* 2026-12-31 (1225 row 39 A): TpWord 100 to 105 as pylivemaker lsb/novel.py lays them out. 104 adds a condition to each glyph and the
    condition table; 105 gives links by index instead of by name, the div paddings and the picture margins. Below 100 the decorator
    differs and no sample or source shows the rest: refused. */
-function tpword(buf,opts,fields=false){
- const l=limits(opts);if(!Buffer.isBuffer(buf)||buf.length>l.script)fail('SCRIPT_BUDGET');const c=new Cursor(buf,l);
+function tpword(buf,opts,fields=false,decode=null){
+ const l=limits(opts);if(!Buffer.isBuffer(buf)||buf.length>l.script)fail('SCRIPT_BUDGET');const c=new Cursor(buf,l,0,decode);
  if(c.take(6).toString('latin1')!=='TpWord')fail('UNSUPPORTED_TPWORD');
  const version=Number(c.take(3).toString('latin1'));if(!(version>=100&&version<=105))fail('UNSUPPORTED_TPWORD',6);
  const decorators=[];for(let i=0,n=c.count(l.glyphs,38);i<n;i++){const count=c.u32();c.take(18);const font=c.string(),ruby=c.string();c.take(8);decorators.push({count,font,ruby});}
@@ -106,7 +128,7 @@ function tpword(buf,opts,fields=false){
  const flush=()=>{const s=chars.join('').replace(/\n+$/,'');if(s)blocks.push({text:s,start,end:glyphs.length,nameLabel});chars=[];};
  for(let i=0;i<glyphCount;i++){
   const type=c.u8(),condition=version>=104?c.i32():-1;if(condition< -1||condition>=conditions.length)fail('CONDITION_INDEX');const g={type,condition};
-  if(type===1){if(version<105){g.linkName=c.string();g.link=-1;}else g.link=c.i32();g.speed=c.u32();const ch=c.take(2).readUInt16LE(),raw=Buffer.from([ch>>>8,ch&255]);g.ch=text(raw[0]?raw:raw.subarray(1),c.at-2);g.decorator=c.i32();if(!g.ch||g.ch.includes('\0')||g.decorator< -1||g.decorator>=decorators.length||g.link< -1||g.link>=links.length)fail('GLYPH_INDEX');if(!chars.length)start=i;chars.push(g.ch);}
+  if(type===1){if(version<105){g.linkName=c.string();g.link=-1;}else g.link=c.i32();g.speed=c.u32();const ch=c.take(2).readUInt16LE(),raw=Buffer.from([ch>>>8,ch&255]);g.ch=text(raw[0]?raw:raw.subarray(1),c.at-2,decode);g.decorator=c.i32();if(!g.ch||g.ch.includes('\0')||g.decorator< -1||g.decorator>=decorators.length||g.link< -1||g.link>=links.length)fail('GLYPH_INDEX');if(!chars.length)start=i;chars.push(g.ch);}
   else if(type===2){
    flush();
    if(!fields)c.take(version<105?1:10);
@@ -142,8 +164,9 @@ function tpword(buf,opts,fields=false){
    command table's size comes from the file; a few commands gained a field over the versions (pylivemaker lsb/command.py). Older
    or newer numbers, and scripts saved as text, are refused with the version found (error.version). */
 const LSB_VERSIONS=Object.freeze({min:103,max:117});
-function parse(buf,opts,fields=false){
- const l=limits(opts);if(!Buffer.isBuffer(buf)||buf.length>l.script)fail('SCRIPT_BUDGET');const c=new Cursor(buf,l);
+// decode: another TextDecoder than CP932's, for a script known not to be in it (livemaker-reader.cjs chineseText)
+function parse(buf,opts,fields=false,decode=null){
+ const l=limits(opts);if(!Buffer.isBuffer(buf)||buf.length>l.script)fail('SCRIPT_BUDGET');const c=new Cursor(buf,l,0,decode);
  const v=c.u32();if(v<LSB_VERSIONS.min||v>LSB_VERSIONS.max)fail('UNSUPPORTED_LSB_VERSION',0,{version:v});
  const flags=c.u8();if(flags>4)fail('UNSUPPORTED_FLAGS');const types=c.count(64),stride=c.count(64);if(!types||!stride)fail('UNSUPPORTED_COMMAND_TABLE');const params=c.take(types*stride);
  const after=(min,n=1)=>v>min?n:0; // a field only versions newer than min have
@@ -184,7 +207,7 @@ function parse(buf,opts,fields=false){
   else if(type===58)expressions(1+after(110)); // FormatHist: Target
   else if(type===59||type===60){components(type);expression(c);expressions(c.count());}
   else if(type===20){
-   const size=c.count(l.script),base=c.at;let scenario;try{scenario=tpword(c.take(size),opts,fields);}catch(e){if(Number.isSafeInteger(e.at))e.at+=base;throw e;} // a place in the whole script
+   const size=c.count(l.script),base=c.at;let scenario;try{scenario=tpword(c.take(size),opts,fields,decode);}catch(e){if(Number.isSafeInteger(e.at))e.at+=base;throw e;} // a place in the whole script
    if((glyphs+=scenario.glyphs.length)>l.glyphs)fail('COUNT',base,{count:glyphs,limit:l.glyphs});
    const [target,hist,wait,stop]=Array.from({length:3+after(106)},()=>expression(c,fields));
    if(!mute)scenarios.push({command:i,line,scenario,...(fields&&{target,hist,wait,stop})});

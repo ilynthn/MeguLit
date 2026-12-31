@@ -35,3 +35,15 @@ test('CPZ6 that does not open reports its own version as a key problem',()=>{
  fs.writeFileSync(path.join(dir,'data','pack','event.cpz'),Buffer.concat([Buffer.from('CPZ6'),Buffer.alloc(0x200,0x11)]));
  const code=cmvs.engine.unsupported(dir);assert.equal(code,'CMVS_CPZ6_KEY');
  assert.equal(core.classify({engines:[],inventory:{archives:[],scripts:0},unsupported:{engine:'cmvs',code}}).step,'decrypt-failed');fs.rmSync(dir,{recursive:true,force:true});});
+
+test('a translator cache, a saved web page and a notice are not blamed for a game no reader knows, and the cache is never sampled (#2809)',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-fp-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const db=Buffer.alloc(8192);db.write('SQLite format 3\0','latin1');fs.mkdirSync(path.join(dir,'cache'));
+ fs.writeFileSync(path.join(dir,'cache','translations.db'),db);fs.writeFileSync(path.join(dir,'page.mhtml'),'From: <Saved by>\n'.repeat(99));
+ for(const n of ['NOTICES.txt','ThirdPartyNotices.txt'])fs.writeFileSync(path.join(dir,n),'x'.repeat(600));
+ const i=core.inventory(dir);assert.equal(i.scripts,0);
+ assert.deepEqual(i.archives.map(a=>[a.name.split('/').pop(),a.format,a._path]),[['translations.db','sqlite',undefined]]);
+ assert.equal(core.classify({engines:[],inventory:i}).step,'no-script');
+ fs.writeFileSync(path.join(dir,'scene.box'),Buffer.alloc(9000,0x4d));
+ assert.equal(core.classify({engines:[],inventory:core.inventory(dir)}).detail,'magic:4d4d4d4d');
+});

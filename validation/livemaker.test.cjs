@@ -6,12 +6,19 @@ const throws=(fn,code)=>assert.throws(fn,e=>e.code===`LIVEMAKER_${code}`);
 const u32=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n>>>0);return b;},str=s=>{const b=Buffer.from(s);return Buffer.concat([u32(b.length),b]);};
 function crc(b){let c=0xffffffff;for(const x of b){c^=x;for(let i=0;i<8;i++)c=c&1?(c>>>1)^0xedb88320:c>>>1;}return (c^0xffffffff)>>>0;}
 // Controlled archives are synthetic format units. Real upstream bytes above remain the independent positive oracle.
-function makeArchive({names=['a.lsb'],data=Buffer.from('payload'),packedData,mode=1,encrypt=0,version=102,split=false,extra=Buffer.alloc(0)}={}){
+// What pylivemaker's own LMScramble.randseq(count, seed ^ 0xF8EA) returns at the manifest's commit: the stored place of each chunk
+const SCRAMBLED=[[0x1234,[4,5,1,0,3,2,6]],[0xf8ea,[10,17,16,2,8,6,12,5,18,13,11,9,1,15,0,3,7,4,14,19]]];
+function scrambled(b,size,seed,order){
+ const out=Buffer.alloc(b.length+8);out.writeInt32LE(size,0);out.writeUInt32LE(seed,4);
+ let at=0;for(const place of order){const n=place===order.length-1?b.length-place*size:size;b.copy(out,8+place*size,at,at+n);at+=n;}
+ return out;
+}
+function makeArchive({names=['a.lsb'],data=Buffer.from('payload'),packedData,mode=1,encrypt=0,version=102,split=false,checksum,extra=Buffer.alloc(0)}={}){
  const packed=packedData??(mode===0?zlib.deflateSync(data):data),all=names.map(()=>packed),count=names.length,seed=()=>{let k=0;return ()=>k=(Math.imul(k,5)+0x75d6ee39)>>>0;},nk=seed(),lk=seed(),hk=seed();
  const encoded=names.map(n=>{const b=Buffer.from(n);return Buffer.concat([u32(b.length),Buffer.from(b.map(x=>x^(nk()&255)))]);});
  const size=10+encoded.reduce((n,b)=>n+b.length,0)+8*(count+1)+10*count,offsets=[];let at=size;
  for(let i=0;i<=count;i++){offsets.push(u32(at^lk()),u32(version>=101?((split?0x80000000:0)^hk()):0));if(i<count)at+=packed.length;}
- return Buffer.concat([Buffer.from('vf'),u32(version),u32(count),...encoded,...offsets,Buffer.alloc(count,mode),...names.map(()=>u32(0)),...all.map(b=>u32(crc(b))),Buffer.alloc(count,encrypt),...all,extra]);
+ return Buffer.concat([Buffer.from('vf'),u32(version),u32(count),...encoded,...offsets,Buffer.alloc(count,mode),...names.map(()=>u32(0)),...all.map(b=>u32(checksum??crc(b))),Buffer.alloc(count,encrypt),...all,extra]);
 }
 test('official GPL fixtures are byte-identical and tiny MZ fixture is read, never executed',()=>{
  const m=JSON.parse(fixture('manifest.json'));assert.equal(m.commit,'ceeb12911c571fe6da77107bb0eaf7eb29594612');
@@ -38,8 +45,13 @@ test('archive names, paths and case aliases fail closed without extraction',()=>
 });
 test('only explicit supported compression, checksum and aggregate budgets can return bytes',()=>{
  for(const version of [100,101,102])for(const mode of [0,1]){const a=L.archive(makeArchive({version,mode}));try{assert.equal(a.entries[0].read().toString(),'payload');}finally{a.close();}}
- for(const mode of [2,3]){const a=L.archive(makeArchive({mode}));try{throws(()=>a.entries[0].read(),'UNSUPPORTED_ENCRYPTION');}finally{a.close();}}
- const enc=L.archive(makeArchive({encrypt:1}));try{throws(()=>enc.entries[0].read(),'UNSUPPORTED_ENCRYPTION');}finally{enc.close();}
+ for(const [seed,order] of SCRAMBLED)for(const mode of [2,3])for(const encrypt of [0,1]){
+  const text=Buffer.from('abcdefghij'.repeat(20)),stored=mode===3?zlib.deflateSync(text,{level:0}):text,size=Math.ceil(stored.length/order.length);
+  const packedData=scrambled(stored,size,seed,order),b=makeArchive({mode,encrypt,packedData,checksum:encrypt?crc(text):undefined});
+  const a=L.archive(b);try{assert.equal(a.entries[0].read().toString(),text.toString());}finally{a.close();}
+  const bad=Buffer.from(b);bad[bad.length-1]^=1;const c=L.archive(bad);try{assert.throws(()=>c.entries[0].read(),/LIVEMAKER_(CHECKSUM|DECOMPRESSION)/);}finally{c.close();}
+ }
+ for(const packedData of [Buffer.alloc(7),Buffer.concat([u32(0),u32(1),Buffer.alloc(9)]),Buffer.concat([u32(1),u32(1),Buffer.alloc(70000)])]){const a=L.archive(makeArchive({mode:2,packedData}));try{throws(()=>a.entries[0].read(),'SCRAMBLE');}finally{a.close();}}
  throws(()=>L.archive(makeArchive({mode:9})),'UNSUPPORTED_COMPRESSION');
  const b=makeArchive(),a=L.archive(b);b[b.length-1]^=1;try{throws(()=>a.entries[0].read(),'CHECKSUM');}finally{a.close();}
  const packed=L.archive(makeArchive(),{packed:3});try{throws(()=>packed.entries[0].read(),'PACKED_BUDGET');}finally{packed.close();}
@@ -102,12 +114,12 @@ test('LiveMaker discovers VF and embedded scripts with a named source and invali
   fs.unlinkSync(path.join(root,'main.lsb'));fs.unlinkSync(file);
  }
 });
-test('LiveMaker refuses partial dialogue on a broken sibling, split volume or encrypted LSB',t=>{
+test('LiveMaker refuses partial dialogue on a broken sibling, split volume or damaged entry',t=>{
  const root=game(t),scenes=require('../services/original-engines/scenes.cjs');
  fs.writeFileSync(path.join(root,'story.lsb'),fixture('00000001.lsb'));
  assert.equal(scenes.detect(root),'livemaker');
  const data=fixture('gamemain.lsb');data[0]=102;
- for(const [options,code] of [[{data},'UNSUPPORTED_LSB_VERSION'],[{split:true},'UNSUPPORTED_SPLIT_ARCHIVE'],[{encrypt:1},'UNSUPPORTED_ENCRYPTION']]){
+ for(const [options,code] of [[{data},'UNSUPPORTED_LSB_VERSION'],[{split:true},'UNSUPPORTED_SPLIT_ARCHIVE'],[{checksum:1},'CHECKSUM']]){
   fs.writeFileSync(path.join(root,'game.dat'),makeArchive(options));
   assert.equal(scenes.readable('livemaker',root),false);
   assert.equal(scenes.unsupportedReason(root)?.code,'LIVEMAKER_'+code);
