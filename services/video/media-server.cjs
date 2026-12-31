@@ -126,7 +126,7 @@ function resume(root, connection, crypt) {
     const page = await link.json(at(`Users/${encodeURIComponent(user)}/Items/Resume`, { Limit: '12', MediaTypes: 'Video' }));
     return (Array.isArray(page?.Items) ? page.Items : []).slice(0, 12).filter(one => one?.Id && ['Episode', 'Movie', 'Video'].includes(one.Type)).map(one => ({ id: word(one.Id, 200), title: word(one.SeriesName || one.Name, 300),
       episode: one.SeriesName ? [Number.isInteger(one.IndexNumber) ? one.IndexNumber + '.' : '', word(one.Name, 250)].filter(Boolean).join(' ') : '', image: one.ImageTags?.Primary ? word(one.Id, 200) : one.SeriesPrimaryImageTag ? word(one.SeriesId, 200) : '',
-      seconds: Math.max(0, Number(one.UserData?.PlaybackPositionTicks) || 0) / 1e7, duration: Math.max(0, Number(one.RunTimeTicks) || 0) / 1e7 }));
+      number: one.SeriesName && Number.isInteger(one.IndexNumber) ? one.IndexNumber : null, seconds: Math.max(0, Number(one.UserData?.PlaybackPositionTicks) || 0) / 1e7, duration: Math.max(0, Number(one.RunTimeTicks) || 0) / 1e7 }));
   });
 }
 function play(root, ref, crypt, can = {}) {

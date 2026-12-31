@@ -43,15 +43,15 @@ test('录下来的原声是能放的 wav', async () => {
 });
 
 const LINES = Array.from({ length: 9 }, (_, at) => ({ start: 1 + at * 4, end: 4 + at * 4, text: ['今日はいい天気ですね', '一緒に散歩に行きませんか', '駅の前で待っています'][at % 3] + (at + 1) }));
-let edge, service, page, media, temp, home, expired = false;
+let dictionary, edge, service, page, media, temp, home, expired = false;
 before(async () => {
   if (!hasEdge) return;
   temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-video-player-'));
   const root = path.join(temp, 'root'); fs.mkdirSync(root);
-  /* 日语词典太大，不进仓库；点词用当场做的一本三个词的英语词典 */
+  /* 点词用当场做的一本只有一个词的英语词典；一开始没有，测试里点「下载」才放进去 */
   const lib = require('../core/study-dictionary.cjs'), folder = path.join(root, 'runtime/dictionaries/study'); fs.mkdirSync(folder, { recursive: true });
-  const db = new (require('node:sqlite').DatabaseSync)(path.join(folder, lib.filename)), write = lib.writer(db);
-  write.add('en', 'oewn', { word: 'line', pos: 'n', definitions: [{ gloss: 'a formation of people one behind another', ili: 'i1' }] }); write.equivalent('i1', ['队伍']); write.finish(); db.close();
+  dictionary = () => { const db = new (require('node:sqlite').DatabaseSync)(path.join(folder, lib.filename)), write = lib.writer(db);
+  write.add('en', 'oewn', { word: 'line', pos: 'n', definitions: [{ gloss: 'a formation of people one behind another', ili: 'i1' }] }); write.equivalent('i1', ['队伍']); write.finish(); db.close(); };
   const made = sample({ seconds: 40, tracks: [{ language: 'zh', name: '国语', pitch: 300 }, { language: 'ja', name: '日本語', pitch: 600 }] });
   const mkv = made.mkv([{ language: 'ja', name: '日本語', lines: LINES }, { language: 'zh', name: '简体', lines: LINES.map((one, at) => ({ ...one, text: '这是中文第' + (at + 1) + '句' })) }, { language: 'en', name: 'English', lines: LINES.map((one, at) => ({ ...one, text: 'This is line ' + (at + 1) })) }, { language: 'ja', codec: 'pgs', lines: LINES.slice(0, 1) }]), hls = made.hls();
   fs.writeFileSync(path.join(temp, '外挂.srt'), srt(LINES.map(one => ({ ...one, text: '中文' + one.text.at(-1) }))));
@@ -106,8 +106,15 @@ test('粘贴链接就播；三种语言同一句一起出；点词暂停，关�
   /* 换成学英语：上面那行换成英文，点词查的是英语词典 */
   await edge.evaluate("document.querySelector('[data-vp=subtitles]').click();[...document.querySelectorAll('.vp-menu .vp-columns>*')][1].querySelectorAll('[data-pick]')[2].click();if(!document.querySelector('.vp-menu').hidden)document.querySelector('[data-vp=subtitles]').click()");
   await until(`${ROWS}[0].startsWith('This is line')&&!!${ROWS}[1]`, '英文在上');
+  /* 英语词典要另外下载：没下载时照实说，点一下就下，下好当场查出来 */
+  await edge.evaluate("(()=>{const b=document.querySelector('iframe.mg-lookup-host').contentWindow.__megulitChinese;b.installStudyDictionary=lang=>{window.__wants=lang;return new Promise(done=>{window.__got=done})}})()");
   await clickWord('line');
   await until(CARD, '查词卡');
+  await until(`${CARD.slice(2)}.innerText.includes('英语词典还没下载')`, '没装词典时说的是词典没下载');
+  assert.equal(await edge.evaluate(`${CARD.slice(2)}.innerText.includes('未找到完整词条')`), false);
+  await edge.evaluate(`${CARD.slice(2)}.querySelector('.megulit-dictionary-missing button').click()`);
+  await until("window.__wants==='en'", '点下载');
+  dictionary(); await edge.evaluate('window.__got()');
   await until(`${CARD.slice(2)}.innerText.includes('formation of people')`, '英语释义');
   assert.equal(await edge.evaluate(`${V}.paused`), true);
   await until('window.__T.posts.length===1', '录好这一句');

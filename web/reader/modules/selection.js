@@ -274,7 +274,7 @@
   state.setAttribute('role','status');box.append(state);
   if(typeof b.installStudyDictionary!=='function')return box;
   const mine=current,fetchIt=button(say('下载','Download','ダウンロード'),async()=>{fetchIt.disabled=true;state.textContent=say('正在下载词典…','Downloading the dictionary…','辞書をダウンロード中…');place();
-   try{await b.installStudyDictionary(lang);if(current!==mine||!card)return;const where=anchor;close(true);void show(mine,where);}
+   try{await b.installStudyDictionary(lang);/* a file found missing is looked for again a second later (core/study-dictionary.cjs) */await new Promise(done=>setTimeout(done,1100));if(current!==mine||!card)return;const where=anchor;close(true);void show(mine,where);}
    catch{state.textContent=say('没下载成，再试一次','That did not work. Try again.','ダウンロードできませんでした。もう一度お試しください');fetchIt.disabled=false;place();}});
   box.append(fetchIt);return box;}
  /* #1099 the player's own dictionaries (Settings › 辞典与解释): their entries for this word under the local entry, each labelled with its dictionary */
