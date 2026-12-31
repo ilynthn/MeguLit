@@ -392,7 +392,7 @@ test('默认以管理员身份运行：管理员实例自动登记计划任务�
  assert.equal(E.optedOut(root),false,'turning it back on clears the opt-out');
 
  const host=fs.readFileSync(path.join(__dirname,'../desktop/src/single_instance.rs'),'utf8');
- assert.match(host,/if off\.exists\(\)\|\|!default_elevation_for\(root,&exe,install_location\(\)\.as_deref\(\),false\)\{return None;\}\s*let started=match through_task/,'both launch paths respect the opt-out and installed location');
+ assert.match(host,/if off\.exists\(\)\|\|!default_elevation_for\(root,&exe,install_location\(\)\.as_deref\(\),false\)\{return None;\}\s*if after_closing\(root,true\)==Closing::Shown\{return Some\(0\);\}\s*let started=match through_task/,'both launch paths respect the opt-out and installed location');
  assert.match(host,/fn elevated_default\(root:&Path,exe:&Path,off:&Path\)->Option<Handle>\{[\s\S]*?if mutex_held\(root\)\{return None;\}/,'an already running instance never prompts again');
  assert.match(host,/ShellExecuteExW\(&mut info\)/);assert.match(host,/wide\("runas"/);assert.match(host,/wide\("--take-over"/);
  assert.match(host,/if !ok\{let _=std::fs::create_dir_all\(root\.join\("data"\)\);let _=std::fs::write\(off/,'declining the confirmation is remembered, no prompt on every start');
