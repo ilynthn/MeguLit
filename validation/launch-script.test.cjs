@@ -114,7 +114,7 @@ test('the script runs in its own folder with no console window, and the program 
  /* a script that cannot be read that far: the program that appears under its process tree is the game */
  const out2=path.join(f.root,'out-found.txt'),hidden=f.write('run.cmd',['@echo off','for %%g in ("%~dp0dou*.exe") do start "" "%%~g" -found']);
  const unread=LS.plan(hidden);assert.equal(unread.exe,'');
- const found=await LS.discover(unread,{start:(file,args,cwd)=>startProcess(file,args,cwd,'GAME_LAUNCH_FAILED',undefined,{...env,DOUBLE_OUT:out2,DOUBLE_SLEEP:'20000'}),timeout:60000});
+ const found=await LS.discover(unread,{start:(file,args,cwd)=>startProcess(file,args,cwd,'GAME_LAUNCH_FAILED',undefined,{...env,DOUBLE_OUT:out2,DOUBLE_SLEEP:'60000'}),timeout:60000});
  t.after(()=>{try{process.kill(found.pid);}catch{}});
  const game=await readOut(out2);
  assert.equal(path.resolve(found.exe).toLowerCase(),f.exe.toLowerCase(),'the program found is double.exe');
