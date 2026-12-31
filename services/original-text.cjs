@@ -297,8 +297,8 @@ function scanRunning(root,id,executable,opts={}){
  /* A scene engine that reads the Japanese lines behind the running ones from this same folder (CMVS official Chinese:
     FileHook\ over the archives) adopts them as the original, as the live engines do while the game runs. A copy the
     user imported stays theirs. */
- const eng=scenes.ENGINES[loc.engine];
- if(ADAPTERS[loc.engine].scene&&eng?.originalLines&&!eng.live&&state.status!=='native-japanese'&&(!original||original.auto))try{const adopted=adoptOriginal(root,id,state,dir);if(adopted?.original?.index)return adopted;}catch{}
+ const eng=scenes.ENGINES[loc.engine];let found=state;
+ if(ADAPTERS[loc.engine].scene&&eng?.originalLines&&!eng.live&&state.status!=='native-japanese'&&(!original||original.auto))try{const adopted=adoptOriginal(root,id,state,dir);if(adopted?.status==='ready')return adopted;if(adopted?.original?.index)found=adopted;}catch{}
  /* S9 the Japanese release kept in a subfolder by the translation's installer (backupOriginal) is imported by itself */
  /* 2026-12-14 a backup MeguLit found by itself is paired again when the script is read again and its pairing is not in use: one it
     could not pair (unreliable: a newer reader pairs 沙耶の唄's Chinese build screen by screen) or one made for other running files
@@ -307,8 +307,60 @@ function scanRunning(root,id,executable,opts={}){
  const updatedPairing=eng?.refreshScreenPairs===true&&current?.runtime?.reader!==READER&&state.status==='ready';
  const repair=original?.auto===true&&original.backup===true&&(state.status==='unreliable'||state.status==='needs-recheck'||updatedPairing);
  if(repair&&state.status==='unreliable'&&!opts.noBackup)writeState(root,id,{mode:''});
- if(!opts.noBackup&&((state.status==='chinese-only'||state.status==='awaiting-original')&&!original?.index||repair))try{const b=backupOriginal(dir,loc.engine,path.parse(executable).name);if(b)return importInto(root,id,state,b,path.parse(executable).name,true);}catch{}
- return state;
+ if(!opts.noBackup&&found===state&&((state.status==='chinese-only'||state.status==='awaiting-original')&&!original?.index||repair))try{const b=backupOriginal(dir,loc.engine,path.parse(executable).name);if(b){found=importInto(root,id,state,b,path.parse(executable).name,true);if(found.status==='ready')return found;}}catch{}
+ /* The Japanese this game's own folder holds comes first: its engine lines it up with roles and display rows. Without it, the
+    player may have changed the game's language, and the script read just before is the other half of the pair. */
+ if(!opts.noBackup)try{const rejoined=rejoinCounterpart(root,id,current,found,repair&&state.status==='unreliable'?'':state.mode);if(rejoined)return rejoined;}catch{}
+ return found;
+}
+/* 2026-12-31 (user: "on Japanese there is no Chinese script, on the Chinese build there is no Japanese one"). A language switch
+   changes the running script of the same game, and only the running side was read again: the script of the other language had
+   been read a moment before, but nothing paired the two. An original already imported is paired with the new files first, then
+   the script that ran before the switch. Only a pairing that passes the usual checks is used; otherwise the state is left as is. */
+/* Two scripts read one after the other line up by position only, and a wrong sentence is worse than none. Sentences already verified for
+   this game decide first: one that disagrees refuses the pairing. Without any, the sample has to have enough lines to judge by. */
+function rejoinTrusted(pairs,ja,zh,roles,report){
+ let known=0;
+ for(let i=0;i<ja.length;i++){
+  const verified=pairs.get(ja[i]);if(typeof verified!=='string'||roles?.[i]==='i'||!sampler.translated(zh[i],ja[i]))continue;
+  if(verified!==zh[i])return false;known++;
+ }
+ return known>0||report.sample.sampled>=10;
+}
+function rejoinCounterpart(root,id,previous,state,mode){
+ const ran=previous?.runtime,now=state.runtime,known=file=>!!file&&fs.existsSync(file);
+ const pairs=verifiedPairs.read(pairCacheFile(root,id),now.engine);
+ const switched=ran&&ran.engine===now.engine&&ran.sha256!==now.sha256;
+ if(state.status==='native-japanese'){
+  if(!switched||previous.status==='native-japanese'||state.patch||patchDeclined(state)||!known(ran.index))return null;
+  /* verified sentences restore the translation by their own wording (restoreCachedPatch, after the files beside the game) */
+  if(pairs.size)return null;
+  const zh=readIndex(ran.index),ja=readIndex(now.index),alignment=align(zh,ja);
+  const pc=pairCheck(zh.lines,ja.lines,{into:'ja',zhSizes:zh.sizes,jaSizes:ja.sizes,structureOk:alignment.sameStructure});
+  if(!pc.verdict.ok||!rejoinTrusted(pairs,ja.lines,pc.verdict.lines||zh.lines,ja.roles,pc.report))return null;
+  const kept={patch:null,patchAlignment:null,patchStatus:state.patchStatus||'none',patchSearch:state.patchSearch,error:state.error||''};
+  const paired=storePatch(root,id,state,ja,{script:zh,sources:[],patched:0},{auto:true,source:'',file:'',dir:'',sha256:ran.sha256});
+  if(paired.patchStatus==='ready')return paired;
+  writeState(root,id,kept);return null;
+ }
+ if(!['chinese-only','awaiting-original','needs-recheck','unreliable'].includes(state.status))return null;
+ const runtime=readIndex(now.index),own=state.original;
+ const candidates=[known(own?.index)&&own,switched&&previous.status==='native-japanese'&&known(ran.index)&&
+  {dir:runningDirOf(ran),file:ran.file,sha256:ran.sha256,index:ran.index,codepage:ran.codepage,executable:'',auto:true,backup:true}];
+ for(const original of candidates.filter(Boolean)){
+  let ja=readIndex(original.index),alignment=align(runtime,ja);
+  const pc=pairCheck(runtime.lines,ja.lines,{zhSizes:runtime.sizes,jaSizes:ja.sizes,ruby:ja.ruby,structureOk:alignment.sameStructure});
+  if(pc.verdict.lines){
+   const {schema,engine,version,codepage,source}=ja;
+   ja={schema,engine,version,codepage,source,lines:pc.verdict.lines,structure:runtime.structure,...(pc.verdict.ruby?.some(Boolean)?{ruby:pc.verdict.ruby}:{})};
+   alignment=align(runtime,ja);
+  }
+  if(!alignment.reliable||!pc.verdict.ok||!rejoinTrusted(pairs,ja.lines,runtime.lines,runtime.roles,pc.report))continue;
+  const index=writeIndex(root,id,'original-'+original.sha256.slice(0,16)+'.json',{...ja,role:'original'});
+  rememberPairs(root,id,now.engine,ja.lines,runtime.lines,runtime.roles);
+  return writeState(root,id,{original:{...original,index,lines:ja.lines.length},alignment:{...alignment,reliable:true,pairing:pc.report},status:'ready',mode:mode||'original',error:''});
+ }
+ return null;
 }
 // ---- Original import and alignment -------------------------------------------------------------
 function sharedKanaAside(translated,original){

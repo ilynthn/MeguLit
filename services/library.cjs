@@ -97,6 +97,17 @@ function activeGameForProgram(db,exe){
  const launchers=rows.filter(row=>canonical(launchTarget(row.executable)?.executable)===target);
  return launchers.length===1?launchers[0]:null;
 }
+/* The user picked `executable` for this game. What an earlier start worked out for the previous program (the launcher, the
+   program put in place of a protected one) no longer applies. Picking the protected program again after it was replaced means
+   it runs on this computer: it is started as it is (drmKept). */
+function choose(library,before,executable){
+ const next={...library,executableChosen:true};
+ if(before&&canonical(before)===canonical(executable))return next;
+ const again=!!next.drm?.wrapped&&!next.launchVia&&canonical(next.drm.wrapped)===canonical(executable);
+ delete next.drm;delete next.launchVia;delete next.drmKept;
+ if(again)next.drmKept=true;
+ return next;
+}
 function* reconcileGames(db,root,items,{restoreRemoved=false,confirmedFolderMatches},importedLocales){
  let added=0,updated=0;
  if(restoreRemoved){const revive=db.prepare('UPDATE games SET removed_at=NULL WHERE id=?');for(const row of db.prepare('SELECT id,executable,original FROM games WHERE removed_at IS NOT NULL').all()){
@@ -141,7 +152,9 @@ function* reconcileGames(db,root,items,{restoreRemoved=false,confirmedFolderMatc
  const selected=existing&&saved.contentLanguage&&saved.languageExecutables?.[saved.contentLanguage];
  /* the program the user picked in 编辑游戏 (executableChosen) is what 启动游戏 starts: the old folder's versions still match the
     scan to this game, and the scanned program does not replace it while it exists */
- const preserve=existing&&(((saved.originalExecutableVerified||saved.executableChosen)&&fs.existsSync(existing.executable))||selected&&canonical(saved.dir)===canonical(item.dir));
+ /* A program chosen on a disc or drive that is not connected now is still the choice for this same folder. */
+ const chosen=saved.originalExecutableVerified||saved.executableChosen,away=chosen&&!!existing.executable&&canonical(saved.dir)===canonical(item.dir)&&!fs.existsSync(path.parse(existing.executable).root);
+ const preserve=existing&&(chosen&&(away||fs.existsSync(existing.executable))||selected&&canonical(saved.dir)===canonical(item.dir));
  const executable=preserve?existing.executable:item.exe||existing?.executable||'';
  if(preserve){original.library.dir=saved.dir;original.library.exe=executable;original.library.contentLanguage=saved.contentLanguage;}
  if(!item.missing&&executable&&item.source!=='steam'){
@@ -238,4 +251,4 @@ function reconcile(root,items,options={}){
  if(options.responsive)return scan().then(async result=>finish(result,await require('./series.cjs').gameWorks(root,db))).finally(()=>db.close());
  try{return finish(transaction(()=>batch(reconcileGames(db,root,items,options),Infinity,new Map()).value));}finally{db.close();}
 }
-module.exports={reconcile,matchGame,activeGameForProgram,signature};
+module.exports={reconcile,choose,matchGame,activeGameForProgram,signature};

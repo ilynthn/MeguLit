@@ -25,7 +25,7 @@ function bridge({fail='',match=false}={}){
   './store.cjs':{openStore(){if(fail==='open')throw Error('DB_OPEN_FAILED');return db;}},
   './relay-gate.cjs':{install(){}},'./torch-receive.cjs':receiver,
   './first-player.cjs':{async state(){events.push('state');if(fail==='state')throw Error('DB_READ_FAILED');return {state:'hidden'};}},
-  './library.cjs':{signature:()=>({size:1}),matchGame:()=>match?existing:null},'./test-copies.cjs':{refused:()=>false},
+  './library.cjs':{signature:()=>({size:1}),choose:library=>({...library,executableChosen:true}),matchGame:()=>match?existing:null},'./test-copies.cjs':{refused:()=>false},
   '../core/library-title.cjs':require(path.join(sourceRoot,'core/library-title.cjs')),
   /* save_game reads a chosen launch script (.bat/.cmd/.lnk) through its one reader; an .exe passes through unchanged */
   './launch-script.cjs':require(path.join(sourceRoot,'services/launch-script.cjs')),

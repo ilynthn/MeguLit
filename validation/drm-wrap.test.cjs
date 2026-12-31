@@ -185,3 +185,12 @@ test('real folder (read only): 死に逝く君、館に芽吹く憎悪 starts th
  const dir='E:/GAL/死に逝く君、館に芽吹く憎悪/[160729][バグシステム]死に逝く君、館に芽吹く憎悪 [汉化硬盘版]';
  const p=drm.plan(path.join(dir,'打开游戏.exe'));assert.equal(base(p.executable),'bug02_yakata.exe');assert.equal(base(p.launchVia),'打开游戏.exe');
 });
+/* User report 2026-12-31: the launcher the player picked was used once, then MeguLit went back to another one. */
+test('the launcher the player picked is used on every later start, not only the first',()=>{
+ const dir=softdenchi(),picked=path.join(dir,'2DJGAME.exe'),first=drm.plan(picked);
+ assert.equal(base(first.launchVia),'2DJGAME.exe');
+ const next=drm.plan(first.executable,{savedDrm:{kind:first.kind,wrapped:first.wrapped,from:picked},savedLaunchVia:first.launchVia});
+ assert.equal(base(next.executable),'bug02_yakata.exe');assert.equal(base(next.launchVia),'2DJGAME.exe');
+ fs.rmSync(picked);
+ assert.equal(base(drm.plan(first.executable,{savedLaunchVia:picked}).launchVia),'打开游戏.exe','a launcher that is gone is not kept');
+});

@@ -40,7 +40,7 @@ function choice({mode,languages,edition}){
  return {mode,languages:codes,...(edition?{edition}:{})};
 }
 function game(db,id){
- const row=db.prepare('SELECT id,title,executable FROM games WHERE id=? AND removed_at IS NULL').get(id);
+ const row=db.prepare('SELECT id,title,executable,original FROM games WHERE id=? AND removed_at IS NULL').get(id);
  if(!row)throw Error('GAME_NOT_FOUND');
  return row;
 }
@@ -53,7 +53,7 @@ function get(db,root,id){
  ).get(id);
  const mode=!state.learningMode||saved?.mode==='play'?'play':'learn';
  const assistLanguage=new (require('./settings.cjs').Settings)(root).read('translation').learnerLanguage;
- return {...state,title:row.title,mode,saved,assistLanguage,studyTools:require('./study-learning.cjs').supported,ask:state.learningMode&&!legacy&&(!saved||saved.mode==='ask')};
+ return {...state,title:row.title,japanese:require('./locale-launch.cjs').mode(JSON.parse(row.original||'{}')?.library||{})==='japanese',mode,saved,assistLanguage,studyTools:require('./study-learning.cjs').supported,ask:state.learningMode&&!legacy&&(!saved||saved.mode==='ask')};
 }
 const inspected=new WeakMap();
 async function details(db,root,runtime,id){
