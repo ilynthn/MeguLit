@@ -192,7 +192,7 @@ test('the common word list answers first, in the part of speech the sentence use
   const thing=(await at('thing','thing')).entries;
   assert.deepEqual(thing.map(e=>e.source),['common','zhwiktionary','oewn']);
   assert.deepEqual(thing[2].definitions,['行为 · a deed','a special situation'],'东西 is already said, and the sense without Chinese comes last');
-  assert.deepEqual((await at('building','building')).entries.map(e=>e.spellings[0]),['building','building','build']);
+  assert.deepEqual((await at('building','building')).entries.map(e=>e.spellings[0]),['building','build','building','build']);
 });
 test('the common word list is Japanese for Japanese readers and leaves the English glosses to English readers',()=>{
   const {StudyLearning}=require('../services/study-learning.cjs'),learning=new StudyLearning(root);
