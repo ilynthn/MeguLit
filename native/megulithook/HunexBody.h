@@ -63,8 +63,9 @@ static void *LayoutGate(void *message, void *chars, void *flag, void *d) {
   void *r = LayoutAs(message, chars, flag, d);
   Alone([&] {
     Laying = nullptr; u8 *paper = Paper(Scene); if (!paper || !chars) return;
-    // the same message again: the player changed the font. A page that begins at its corner is a new one
-    if (!Lines.empty() && Lines.back().message == message) Lines.pop_back(); else if (!In<uint64_t>(paper, At.origin)) { Page.leave(); Lines.clear(); }
+    // the same message again: the player changed the font. The next one often has the memory of the one before, but another text or a lower
+    // row. A page that begins at its corner is a new one
+    if (!Lines.empty() && Lines.back().message == message && Lines.back().text == (const wchar_t *)chars && HunexText::SameRow(Lines.back().letters, Laid)) Lines.pop_back(); else if (!In<uint64_t>(paper, At.origin)) { Page.leave(); Lines.clear(); }
     Line l; l.message = message; l.text = (const wchar_t *)chars; l.letters.swap(Laid); Place(paper, (u8 *)message, &l); l.odd = !l.placed || HunexText::Odd(l.letters);
     if (Told < 6 && !l.letters.empty()) { Told++; const Letter &a = l.letters[0]; Msg::Log("ToMe_DRAWRUN engine=hunex letter=%x at=%d,%d w=%d h=%d size=%d page=%d,%d picture=%dx%d", a.ch, a.x, a.y, a.w, a.h, l.page.size, l.page.x, l.page.y, l.page.width, l.page.height); }
     Lines.push_back(std::move(l)); Lost = false;

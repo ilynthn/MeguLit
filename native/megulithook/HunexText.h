@@ -59,6 +59,8 @@ inline std::vector<std::wstring> Bases(const std::wstring &line) {
   }
   return out;
 }
+// two layouts that begin on one row
+inline bool SameRow(const std::vector<Letter> &a, const std::vector<Letter> &b) { return !a.empty() && !b.empty() && (a[0].y > b[0].y ? a[0].y - b[0].y : b[0].y - a[0].y) * 2 < b[0].h; }
 // a character the reader cannot draw (the game's own area): the line stays the game's
 inline bool Odd(const std::vector<Letter> &l) { for (const Letter &a : l) if ((a.ch >= 0xe000 && a.ch < 0xf900) || a.ch < 0x20) return true; return false; }
 // the letters whose time has come, after `before` characters of the page

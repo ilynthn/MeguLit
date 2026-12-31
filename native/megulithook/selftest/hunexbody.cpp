@@ -117,9 +117,10 @@ static void Gates() {
   Logs.clear(); Type(60, true); Check(!Logged("engine=hunex body="), "the game goes on typing under the menu: nothing comes back over it");
   Sprites.erase(6); const int left = Frame(); HunexBody::Tick(GetTickCount()); Check(left == 1 && Logged("engine=hunex body="), "the menu closed: hidden and told again");
   Hide = 0; Check(Frame() == 0, "hide off: the next frame has the page"); Hide = 1; host_connected = false; Check(Frame() == 0, "MeguLit gone: the next frame has the page"); host_connected = true; Frame();
-  Logs.clear(); static unsigned char second[0x600]; memcpy(second, Message, sizeof second);
-  Coming = {L(0x4eca, 0, 24, 90)}; LayoutGate(second, (void *)L"\x4eca", nullptr, nullptr); Typing = 0; TypeGate(second, nullptr, nullptr, nullptr); HunexBody::Tick(GetTickCount());
-  Check(Logged("pen=275,226,50") && !Logged("cleared="), "the next message of the page goes on under the first");
+  auto next = [](const wchar_t *text, vector<HunexText::Letter> l) { Logs.clear(); Coming = std::move(l); LayoutGate(Message, (void *)text, nullptr, nullptr); Type(0, true); };
+  next(L"\x4eca", {L(0x4eca, 0, 24, 90)}); Check(Logged("pen=275,226,50") && !Logged("cleared="), "the next message, in the memory of the first, goes on under it: the first stays on the page");
+  next(L"\x4eca", {L(0x4eca, 0, 24, 170)}); Check(Logged("pen=275,306,50") && !Logged("cleared=") && Lines.size() == 3, "the same words once more are a message of their own");
+  next(L"\x4eca", {L(0x4eca, 0, 30, 172)}); Check(Lines.size() == 3, "the last one laid out again in another font takes its own place");
   Logs.clear(); PageOne.set<uint64_t>(0x298, 0); Frame(); Check(Logged("cleared="), "the game wiped its page: the reader's goes");
   Lay(L"\xe001", {L(0xe001, 0, 24)}); Type(0, true); Check(Frame() == 0, "a page with a letter of the game's own is the game's");
   Lay(L"\x4eca", {L(0x4eca, 0, 24)}); Type(0, true); Check(Frame() == 1, "the page after it is not");
