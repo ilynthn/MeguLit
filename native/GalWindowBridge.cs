@@ -827,6 +827,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="artScan"){if(PageLocate!=null)PageLocate.Scan(Target,Bool(d,"on")&&Target!=IntPtr.Zero,Str(d,"dialog"),Str(d,"speaker"),Bool(d,"band"),Bool(d,"foreign"),Bool(d,"slow"),d.ContainsKey("artPages")?d["artPages"] as System.Collections.IList:null,Bool(d,"namedOnly"));}
         else if(type=="maskAssist"){if(TextMask!=null)TextMask.Assist(Str(d,"source"));}
         else if(type=="hookVerifyCancel"){if(HookVerifier!=null)HookVerifier.Cancel();}
+        else if(type=="memory")Emit(new{type="memory",commitFreeMB=GameAudio.CommitFreeMB()});
         else if(type=="gameAudio"){AudioWanted=Bool(d,"enabled");uint pid=0;if(AudioWanted&&Target!=IntPtr.Zero)GetWindowThreadProcessId(Target,out pid);if(AudioWanted&&pid!=0)Audio.Start(pid);else if(!AudioWanted)Audio.Stop();}
         /* 2026-11-21 runtime sample: {type:"clientShot",id,maxEdge,maxBytes} -> the whole client area, full size + a scaled copy (GameAudio.ClientShot) */
         else if(type=="clientShot"){string id=Str(d,"id");IntPtr target=Target;object me,mb;int maxEdge=d.TryGetValue("maxEdge",out me)?Math.Max(64,Math.Min(4096,Convert.ToInt32(me))):960,maxBytes=d.TryGetValue("maxBytes",out mb)?Math.Max(16*1024,Math.Min(2*1024*1024,Convert.ToInt32(mb))):150*1024;
@@ -1565,7 +1566,7 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
         bool hotkey=!noHotkeys&&BridgeHotkeys.SlotOk(0),coverHotkey=!noHotkeys&&BridgeHotkeys.SlotOk(1),modeHotkey=!noHotkeys&&BridgeHotkeys.SlotOk(2);
         // A busy key does not tell us that its owner is abandoned. Leave every
         // running reader alone and acquire released keys in the existing tick.
-        Emit(new{type="ready",hotkey=hotkey,coverHotkey=coverHotkey,modeHotkey=modeHotkey,coverEnabled=true,interfaceMode="normal"});
+        Emit(new{type="ready",memory=true,hotkey=hotkey,coverHotkey=coverHotkey,modeHotkey=modeHotkey,coverEnabled=true,interfaceMode="normal"});
         DateTime nextHotkeyTry=DateTime.UtcNow.AddSeconds(2);
         var input=new Thread(delegate(){string line;while((line=Console.ReadLine())!=null){try{var command=Json.Deserialize<Dictionary<string,object>>(line);if(Str(command,"type")=="glass"){GlassCommand(command);continue;}Commands.Enqueue(command);LinePrompt.Heard(Str(command,"type"),Bool(command,"visible"));}catch{}}Running=false;});input.IsBackground=true;input.Start();
         try{while(Running){RunCommands();Msg message;while(PeekMessage(out message,IntPtr.Zero,0,0,1)){if(message.message==0x0312){/* 2026-11-16 Alt+T only opens the menu, not the game's as well */BridgeHotkeys.MaskAltRelease();HotkeyAction(message.wParam.ToUInt64(),message.time);}else{TranslateMessage(ref message);DispatchMessage(ref message);}}BridgeHotkeys.Press fired;while(BridgeHotkeys.Fired.TryDequeue(out fired)){HotkeyAction((ulong)BridgeHotkeys.Ids[fired.Slot],fired.Time);};object typed;while(BridgeHotkeys.Typed.TryDequeue(out typed))Emit(typed);
