@@ -93,6 +93,18 @@ test('the first lines stay the game\'s and are read; then the hide comes on and 
   }
 });
 
+test('魔法使いの夜: a game known to stack its sentences down one page is hidden from the first line and stays hidden; VNDB\'s guess about a page changes nothing', () => {
+  const r = rig(); r.hook.flowPage = true; r.hook.configure(r.hook.preferences, r.hook.windowState);
+  /* each sentence stands under the last, and the picture still shows the page's earlier ones */
+  LINES.forEach((text, k) => {
+    const {hidden} = r.game(text, [0, k * GAME.pitch * 2], GAME, null, reading(LINES[0]));
+    assert.equal(hidden, true, 'the original is hidden: ' + text); assert.equal(r.aside(), false, 'the reader draws it: ' + text);
+  });
+  assert.deepEqual(r.reads, [], 'nothing is learned off a page'); assert.deepEqual(r.events.filter(e => e.hookNoticeFor === 'layout'), []);
+  const guess = rig(); guess.hook.profile = {...guess.hook.profile, vndbLayout: 'nvl'}; assert.equal(guess.hook.flowPage, true);
+  assert.equal(guess.game(LINES[0]).hidden, false, 'a guess: the game is still asked where it draws');
+});
+
 test('while nobody knows where the game\'s text stands the reader shows nothing, its translation neither; the first line with a place has both', () => {
   const r = rig();
   r.game(LINES[0], null, GAME, {type: 'layoutRows', source: LINES[0], rows: null, reason: 'no picture'});
