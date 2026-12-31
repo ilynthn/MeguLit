@@ -41,9 +41,24 @@ function split(parts,dict){
   }
   return result;
 }
+// CC-CEDICT lists the readings of one character by the alphabet: háng before xíng, zhāo before zhe. On its own a
+// character is read the usual way first; the sentence decides through whole words (银行), which are looked up as such.
+const usual=new Map((
+  '的de5 了le5 着zhe5 得de5 地de5 行xing2 还hai2 都dou1 会hui4 大da4 好hao3 长chang2 只zhi3 没mei2 为wei4 重zhong4 干gan4 乐le4 '+
+  '觉jue2 教jiao1 发fa1 数shu4 种zhong3 相xiang1 间jian1 中zhong1 当dang1 倒dao4 调diao4 少shao3 便bian4 空kong1 差cha4 处chu4 '+
+  '传chuan2 转zhuan3 分fen1 率lu:4 背bei4 藏cang2 朝chao2 称cheng1 答da2 担dan1 斗dou4 恶e4 缝feng2 冠guan1 喝he1 和he2 划hua4 '+
+  '假jia3 降jiang4 角jiao3 结jie2 解jie3 尽jin4 禁jin4 卷juan3 看kan4 落luo4 量liang4 论lun4 难nan2 宁ning2 铺pu1 切qie1 曲qu3 '+
+  '散san4 色se4 上shang4 舍she3 省sheng3 盛sheng4 石shi2 似si4 宿su4 提ti2 挑tiao1 吐tu3 校xiao4 血xue4 应ying1 与yu3 载zai4 '+
+  '脏zang1 扎zha1 涨zhang3 折zhe2 正zheng4 作zuo4 钉ding1 呢ne5 吗ma5 啊a5 吧ba5 那na4 哪na3 么me5 过guo4 打da3 说shuo1 可ke3 '+
+  '见jian4 把ba3 被bei4 给gei3 几ji3 强qiang2 模mo2 薄bao2 系xi4 弹dan4 参can1 将jiang1 奇qi2 其qi2 更geng4 要yao4 供gong1 号hao4 '+
+  '兴xing1 听ting1 车che1 单dan1 合he2 露lu4 片pian4 期qi1 亲qin1 识shi2 食shi2 王wang2 鲜xian1 咽yan4 饮yin3 语yu3 占zhan4 子zi3 '+
+  '头tou2 里li3 边bian1 别bie2 不bu4 从cong2 横heng2 咳ke2 俩lia3 磨mo2 泡pao4 圈quan1 塞sai1 扫sao3 杉shan1 属shu3 泊bo2 咱zan2 '+
+  '炸zha4 粘zhan1 仔zi3 钻zuan4 哦o4 嗯en5 喂wei4 哈ha1 啦la5'
+).split(' ').map(x=>[x[0],x.slice(1)]));
 function ordered(dict,surface){
   // Ordinary words precede a surname or an explicitly rare alternate reading.
-  const rank=r=>(/^(?:surname\b|variant of |old variant of |archaic |Taiwan pr\.)/i.test(r.definitions[0])?2:0)+
+  const common=r=>{const p=[...surface].length===1&&usual.get(r.word);return p&&r.pinyin.replace(/v/g,'u:')===p?-4:0;};
+  const rank=r=>common(r)+(/^(?:surname\b|variant of |old variant of |archaic |Taiwan pr\.)/i.test(r.definitions[0])?2:0)+
     (/^(?:also pr\.|also written)/i.test(r.definitions[0])?1:0);
   return dict.entries('zh',surface).slice().sort((a,b)=>rank(a)-rank(b));
 }

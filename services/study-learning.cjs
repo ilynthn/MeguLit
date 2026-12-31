@@ -8,7 +8,7 @@ const study = require('./study-dialogue.cjs');
 const tools = {en:require('../core/study-tools/english.cjs'),ko:require('../core/study-tools/korean.cjs'),zh:require('../core/study-tools/chinese.cjs')};
 const labels = {
   oewn:'Open English Wordnet',zhwiktionary:'中文维基词典',enwiktionary:'Wiktionary',
-  grammar:'MeguLit',krdict:'한국어기초사전',cedict:'CC-CEDICT'
+  grammar:'MeguLit',common:'MeguLit',krdict:'한국어기초사전',cedict:'CC-CEDICT'
 };
 const supported = ['ja',...Object.keys(tools)];
 const forms = {

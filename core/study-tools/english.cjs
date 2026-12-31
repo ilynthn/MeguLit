@@ -97,7 +97,7 @@ function regular(text) {
   }
   return rules;
 }
-const count=(rows,pos)=>rows.filter(e=>e.pos&&pos.includes(e.pos)).reduce((n,e)=>n+(e.definitions?.length||0),0);
+const count=(rows,pos)=>rows.filter(e=>e.source!=='common'&&e.pos&&pos.includes(e.pos)).reduce((n,e)=>n+(e.definitions?.length||0),0);
 // "number" is spelled like numb + er and "evening" like even + ing. The dictionary's own headword wins when the
 // pronunciation does not continue the shorter word, or when -er cannot be a comparative of it.
 const phones=rows=>rows.filter(r=>r.phones).map(r=>r.phones.replace(/\d/g,''));
@@ -110,34 +110,62 @@ function derived(text,candidate,literal,dict) {
   const short=(candidate.lemma.replace(/e$/,'').match(/[aeiouy]+/g)||[]).length<2 || /(?:y|le|ow|er)$/.test(candidate.lemma);
   return short && text!=='stranger' && count(base,'as')>count(literal,'nv');
 }
+// MeguLit's own list of the commonest words (source "common", tools/study-common-en.jsonl) also says which parts of
+// speech a word really has in use, so the sentence is only read for a choice between those.
+const common=rows=>rows.filter(r=>r.source==='common');
+const determiner=/^(?:an?|the|this|that|my|your|his|her|its|their|our)$/i;
+const be=/^(?:am|is|are|was|were|be|been|(?:i'm|(?:you|we|they)'re|(?:he|she|it|that|there|what|who)'s)|(?:is|are|was|were|ai)n't)$/i;
+const subject=/^(?:to|i|you|he|she|it|we|they|can|could|may|might|must|shall|should|will|would|let|please|do|did|does|never|always|gonna|wanna|gotta|(?:do|did|does|ca|wo|could|would|should)n't|(?:i|you|he|she|it|we|they)'(?:ll|d))$/i;
+const object=/^(?:me|him|them|us|you|it)$/i;
+function chosen(own,dict,{previous='',next=''}) {
+  const has=pos=>own.some(e=>e.pos===pos),before=previous.replace(/’/g,"'"),after=next.replace(/’/g,"'");
+  if (determiner.test(before)) {
+    if (has('a') && after && common(dict.entries('en',after))[0]?.pos==='n') return 'a';
+    return has('n')?'n':has('a')?'a':'';
+  }
+  if (be.test(before)) return own.find(e=>e.pos!=='v')?.pos||'';
+  return has('v') && (subject.test(before)||object.test(after)) ? 'v' : '';
+}
 function resolve(text,dict,context={}) {
   const short=contraction(text);
   if (short) {
     const base=dict.forms('en',short)[0]?.lemma||short;
     return {lemma:base,kind:text.endsWith("n't")?'negative':'contraction',pos:'v'};
   }
-  const literal=dict.entries('en',text).filter(e=>e.pos);
+  const literal=dict.entries('en',text).filter(e=>e.pos),own=common(literal);
   const noun=/^(?:an?|the|this|that|my|your|his|her|their|our)$/i.test(context.previous||'');
+  if (noun && own.length) return {lemma:text,pos:chosen(own,dict,context)};
   if (noun && literal.some(e=>e.pos==='n')) return {lemma:text,pos:'n'};
   const verb=/^(?:to|i|you|he|she|it|we|they|can|could|may|might|must|shall|should|will|would|let|please|do|did|does|don't|didn't|doesn't)$/i.test(context.previous||'');
   if (Object.hasOwn(modals,text)) return {lemma:text,pos:'v'};
   if (/^(?:the|his|this|us|as|yes|its|is|was|has)$/.test(text) && !dict.forms('en',text).length)
     return {lemma:text};
-  const forms=dict.forms('en',text).filter(f=>!literal.length||f.pos!=='a'||text!==f.lemma+'er'||derived(text,{lemma:f.lemma,kind:'-er'},literal,dict));
+  const listed=f=>common(dict.entries('en',f.lemma)).some(e=>e.forms?.includes(text));
+  const forms=dict.forms('en',text).filter(f=>own.length?listed(f):!literal.length||f.pos!=='a'||text!==f.lemma+'er'||derived(text,{lemma:f.lemma,kind:'-er'},literal,dict));
   if (forms.length) {
-    const hit=forms.find(f=>f.pos===(noun?'n':'v'))||forms[0];
+    const hit=forms.find(f=>f.pos===(noun?'n':'v'))||forms.find(listed)||forms[0];
     return {...hit,kind:'inflection'};
   }
+  // "They are building a house" is the verb. Anywhere else a listed word such as "building" or "interesting" is itself.
+  const doing=be.test((context.previous||'').replace(/’/g,"'")) && (determiner.test(context.next||'')||object.test(context.next||''));
+  let also;
   for (const candidate of regular(text)) {
     const matches=dict.entries('en',candidate.lemma).filter(e=>e.pos && (!candidate.pos||candidate.pos.includes(e.pos)||e.pos==='s'&&candidate.pos==='a'));
     const match=matches.find(e=>e.pos==='v'&&!noun)||matches[0];
-    if (match && (!literal.length || !literal.some(e=>e.pos===match.pos) && derived(text,candidate,literal,dict))) return {...candidate,pos:match.pos};
+    if (!match) continue;
+    if (own.length && !(doing && candidate.kind==='-ing')) {
+      if (!also && derived(text,candidate,literal,dict)) also=candidate.lemma;
+      continue;
+    }
+    if (!literal.length || own.length || !literal.some(e=>e.pos===match.pos) && derived(text,candidate,literal,dict)) return {...candidate,pos:match.pos};
   }
+  if (own.length) return {lemma:text,pos:chosen(own,dict,context),also};
   if (verb && literal.some(e=>e.pos==='v')) return {lemma:text,pos:'v'};
   return {lemma:text};
 }
 // Without a clue from the sentence, the part of speech with the most senses comes first: "want" is a verb, "minute" a noun.
 function usual(rows) {
+  if (common(rows).length) return common(rows)[0].pos;
   const own=rows.filter(r=>r.source==='oewn');
   return ['n','v','a','s','r'].filter(p=>count(own,p)).sort((a,b)=>count(own,b)-count(own,a))[0]||rows.find(r=>r.pos)?.pos||'';
 }
@@ -145,49 +173,69 @@ function analyze(surface,dict,context) {
   const text=key(surface), resolved=resolve(text,dict,context);
   const word=resolved.lemma;
   const rows=dict.entries('en',word);
-  const readings=pronunciations(dict.entries('en',text));
-  const baseReadings=pronunciations(rows);
+  const pos=resolved.pos||usual(rows.filter(r=>r.word===word||r.source!=='oewn'));
+  // "live" is said two ways; the list gives the one that belongs to this part of speech.
+  const said=common(rows).find(e=>e.pos===pos&&e.ipa)?.ipa;
+  const readings=unique([word===text&&said,...pronunciations(dict.entries('en',text))]);
+  const baseReadings=unique([said,...pronunciations(rows)]);
   return {word,reading:readings[0]||'',readings,baseReading:baseReadings[0]||'',
-    kind:resolved.kind||'',pos:resolved.pos||usual(rows.filter(r=>r.word===word||r.source!=='oewn')),
+    kind:resolved.kind||'',pos,...(resolved.also&&{also:resolved.also}),
     forms:unique(rows.flatMap(r=>r.forms||[]))};
 }
+const kindOf=e=>({noun:'n',verb:'v',adj:'a',adv:'r',s:'a'})[e.pos]||e.pos||'';
+// The separate Chinese words of a gloss, without notes in brackets or a closing 的/地.
+const glossWords=text=>text.replace(/[（(［[][^）)］\]]*[）)］\]]/gu,'').split(/[、，；;,/。]/u).map(w=>w.trim().replace(/(?<=..)[的地]$/u,'')).filter(Boolean);
 function entries(token,dict,language) {
-  const out=[];
-  if (Object.hasOwn(modals,token.word) && token.pos!=='n') {
+  const out=[],surface=key(token.surface),words=unique([token.word,surface,token.also]);
+  const lists=new Map(words.map(word=>[word,language==='zh'||language==='ja'?
+    common(dict.entries('en',word)).filter(e=>e.definitions.some(s=>s[language])):[]]));
+  if (Object.hasOwn(modals,token.word) && token.pos!=='n' && (token.kind==='negative'||!lists.get(token.word)?.length)) {
     const i=language==='ja'?2:language==='en'?1:0;
     const gloss=modals[token.word][i];
     const note=token.kind==='negative'?['否定形式 · ','negative · ','否定形 · '][i]:'';
     out.push({word:token.word,readings:pronunciations(dict.entries('en',token.word)),pos:'modal',source:'grammar',
       definitions:[note+gloss]});
   }
-  const spokenForm=Object.hasOwn(spokenForms,key(token.surface))&&spokenForms[key(token.surface)];
-  if (spokenForm) out.push({word:key(token.surface),readings:token.readings||[],pos:/^th/.test(key(token.surface))?'pron':'phrase',source:'grammar',
+  const spokenForm=Object.hasOwn(spokenForms,surface)&&!lists.get(surface)?.length&&spokenForms[surface];
+  if (spokenForm) out.push({word:surface,readings:token.readings||[],pos:/^th/.test(surface)?'pron':'phrase',source:'grammar',
     definitions:[spokenForm[language==='ja'?2:language==='en'?1:0]]});
   // "building": the verb the form belongs to, then the word's own entry, then the rest of the base word.
-  const order=[[],[],[]];
-  for (const word of unique([token.word,key(token.surface)])) {
+  const mine=[],order=[[],[],[],[]],want=kindOf(token);
+  for (const word of words) {
     const all=dict.entries('en',word);
-    const readings=pronunciations(all);
-    const rows=all.filter(e=>e.definitions?.length);
+    const list=lists.get(word),said=unique(pronunciations(all));
+    const readingsFor=e=>unique([common(all).find(c=>c.pos===kindOf(e)&&c.ipa)?.ipa,...said]);
+    // The list comes first: the part of speech the sentence asks for, then the others in the list's own order.
+    for (const e of [...list.filter(e=>e.pos===want),...list.filter(e=>e.pos!==want)])
+      mine.push({word:e.word,readings:e.ipa?unique([e.ipa,...said]):readingsFor(e),pos:e.pos,source:'common',
+        senses:e.definitions.map(s=>({...s,gloss:s.zh||s.ja})),definitions:unique(e.definitions.map(s=>s[language]))});
+    const known=new Set(list.flatMap(e=>e.definitions.flatMap(s=>glossWords(s.zh||'').map(w=>e.pos+w))));
+    const repeated=(e,zh)=>{ const own=unique(glossWords(zh)); return own.length>0&&own.filter(w=>known.has(kindOf(e)+w)).length*3>=own.length; };
+    const rows=all.filter(e=>e.definitions?.length&&e.source!=='common');
     // Surnames and names such as Book (the Bible) or Friend (a Quaker) come after the ordinary word, unless the
     // text is capitalised and the name is the bigger entry (China, not china).
     const named=e=>e.pos==='name'||e.word!==key(e.word);
     const names=rows.filter(named),plain=rows.filter(e=>!named(e)),size=list=>list.reduce((n,e)=>n+e.definitions.length,0);
-    const nameFirst=token.surface!==key(token.surface)&&size(names)>size(plain);
-    const kindOf=e=>({adv:'r',adj:'a'})[e.pos]||(e.pos==='s'?'a':/^(?:n|v|a|r|noun|verb)$/.test(e.pos)?e.pos[0]:'');
+    const nameFirst=token.surface!==surface&&size(names)>size(plain);
     // The Chinese Wiktionary entry reads best but is often a stub: two senses of "run" must not hide the other forty.
     const zhSenses=(source,kind)=>rows.filter(e=>e.source===source&&kindOf(e)===kind&&!named(e)).flatMap(e=>e.definitions).filter(s=>source==='zhwiktionary'||dict.equivalents(s.ili)?.length).length;
     const first=kind=>language==='zh'&&zhSenses('zhwiktionary',kind)*2>=zhSenses('oewn',kind)?'zhwiktionary':'oewn';
-    const rank=e=>(named(e)===nameFirst?0:8)+(kindOf(e)===(token.pos==='s'?'a':token.pos)?0:e.pos==='intj'?4:2)+(e.source===first(kindOf(e))?0:1);
+    const rank=e=>(named(e)===nameFirst?0:8)+(kindOf(e)===want?0:e.pos==='intj'?4:2)+(e.source===first(kindOf(e))?0:1);
     rows.sort((a,b)=>rank(a)-rank(b));
     for (const e of rows) {
       const wiki=e.source==='zhwiktionary',english=e.source==='enwiktionary';
-      const senses=e.definitions.map(s=>wiki?{gloss:s}:english?s:{...s,zh:dict.equivalents(s.ili)});
-      order[word!==token.word?1:kindOf(e)===(token.pos==='s'?'a':token.pos)?0:2].push({word:e.word,readings,pos:e.pos,source:e.source,senses,
+      const senses=e.definitions.map(s=>wiki?{gloss:s,zh:[s]}:english?s:{...s,zh:dict.equivalents(s.ili)});
+      // What the list already says is not said again, and a sense without Chinese waits behind those that have it.
+      const shown=senses.filter(s=>language==='en'||!s.zh?.length||!repeated(e,s.zh.join('、')));
+      if (!shown.length) continue;
+      const chinese=shown.filter(s=>s.zh?.length),sorted=language==='zh'?[...chinese,...shown.filter(s=>!s.zh?.length)]:shown;
+      const group=language==='zh'&&(named(e)&&!nameFirst||!chinese.length)?3:word!==token.word?1:kindOf(e)===want?0:2;
+      order[group].push({word:e.word,readings:readingsFor(e),pos:e.pos,source:e.source,senses,named:named(e)&&!nameFirst,
         sourcePage:wiki||english?'https://'+(wiki?'zh':'en')+'.wiktionary.org/wiki/'+encodeURIComponent(e.word):'https://en-word.net/',
-        definitions:senses.map(s=>language==='zh'&&s.zh?.length?s.zh.join('、')+' · '+s.gloss:s.gloss)});
+        definitions:sorted.map(s=>language==='zh'&&s.zh?.length&&!wiki?s.zh.join('、')+' · '+s.gloss:s.gloss)});
     }
   }
-  return out.concat(...order);
+  order[3].sort((a,b)=>a.named-b.named);
+  return out.concat(mine,...order).map(({named,...e})=>e);
 }
 module.exports={ipa,analyze,entries};
