@@ -13,7 +13,7 @@
 
 ### 构建与本地运行
 
-- 完整构建：`.\tools\Build.ps1 -Check`，需要 Rust、Node.js 和 .NET 的 `csc`。环境问题可运行 `tools/check-env.ps1` 诊断。
+- 完整构建：`.\tools\Build.ps1 -Check`，需要 Rust、Node.js 和 .NET 的 `csc`。环境问题可运行 `tools/check-env.ps1` 诊断。没变的原生组件不重编，自测也不重跑，由 `tools/native-cache.cjs` 判断；要全部重编时加 `-Full`。
 - 本地应只运行与改动相关的测试：`.\tools\Build.ps1 -TestsChanged`（按与 `origin/main` 的差异选择测试），或 `node --test validation/<文件>.test.cjs`。PR 上 CI 只跑改动相关的测试（`tools/changed-tests.cjs`），合入 `main` 后跑全量；`main` 全量失败须立即修复。
 - 修改原生代码时，须运行 `native/native-builds.json` 中对应组件的自测；修改 HookBridge 时须运行 `--self-test` 且退出码为 0；并运行 `node tools/native-stale.cjs` 确认二进制不早于源码。
 
