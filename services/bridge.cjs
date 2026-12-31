@@ -277,8 +277,9 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   let processQueryFailed=false,focused='absent';if(privateSteamPolicy){const running=await gameProcesses(root,game.executable);if(running.length)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');}else if(!scriptStarted)try{focused=await require('./game-process.cjs').gameProcess(root,focusExe,{focus:true});}catch(error){if(error.message!=='PROCESS_QUERY_FAILED')throw error;processQueryFailed=true;trace('process-check-unavailable');}
   if(focused==='absent'&&!privateLaunchPolicy){
    /* a Unity game can have a copy in both places (#2601): the running one is looked for in each */
-   const U=require('../core/text-paths-unity.cjs'),unityShadows=existingRgss?[]:U.shadowRoots(root).map(base=>U.existingLegacyShadow(game.executable,base)).filter(Boolean);
-   for(const shadow of unityShadows.length?unityShadows:[existingRgss||require('../core/nw-link.cjs').existingShadow(game.executable)]){if(!shadow||focused!=='absent')continue;focused=await require('./game-process.cjs').gameProcess(root,shadow,{focus:true});if(focused==='focused'||focused==='running')focusExe=shadow;}
+   let shadows=[existingRgss];
+   if(!existingRgss){const U=require('../core/text-paths-unity.cjs');shadows=U.shadowRoots(root).map(base=>U.existingLegacyShadow(game.executable,base)).filter(Boolean);if(!shadows.length)shadows=[require('../core/nw-link.cjs').existingShadow(game.executable)];}
+   for(const shadow of shadows){if(!shadow||focused!=='absent')continue;focused=await require('./game-process.cjs').gameProcess(root,shadow,{focus:true});if(focused==='focused'||focused==='running')focusExe=shadow;}
    /* the program on record ended after starting the game (core/game-handoff.cjs): that one is the running game */
    if(focused==='absent'&&!steamAppid)for(const program of require('../core/game-handoff.cjs').programsOf(root,game.executable)){
     focused=await require('./game-process.cjs').gameProcess(root,program,{focus:true});

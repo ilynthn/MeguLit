@@ -124,9 +124,13 @@ test('real permissions: locked for users, the game files keep theirs, saves can 
   fs.writeFileSync(path.join(open.cwd,'save.dat'),'slot 1');
   /* links into the game are taken down first: locking the folder above them would reach the game */
   unlink(open.cwd);
-  icacls(root,'/setowner','*S-1-5-32-544','/T','/C','/Q');
-  icacls(root,'/inheritance:r','/grant:r','*S-1-5-32-544:(OI)(CI)F','*S-1-5-18:(OI)(CI)F','*S-1-5-32-545:(OI)(CI)RX');
-  icacls(path.join(root,'data'),'/grant','*S-1-5-32-545:(OI)(CI)M');
+  /* locked by the script of the settings switch itself; this account has a permission of its own on the folder, as on CI's runners.
+     The scheduled task cmdlets are replaced: the task of this PC is never touched */
+  const sid=/S-1-\d+(-\d+)+/.exec(spawnSync(path.join(process.env.SystemRoot,'System32','whoami.exe'),['/user','/fo','csv','/nh'],{encoding:'utf8',windowsHide:true}).stdout)[0];
+  icacls(root,'/grant','*'+sid+':(OI)(CI)F');
+  const noTasks=['Get-ScheduledTask','Unregister-ScheduledTask','Register-ScheduledTask','New-ScheduledTaskAction','New-ScheduledTaskPrincipal','New-ScheduledTaskSettingsSet'].map(name=>`function ${name}{}\n`).join('');
+  const lock=spawnSync('powershell',['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(noTasks+E.enableScript({sid}),'utf16le').toString('base64')],{cwd:root,encoding:'utf8',windowsHide:true});assert.equal(lock.status,0,lock.stderr);
+  assert.equal(await E.installationLock(root),'locked');
   const before=gameFiles.map(sddl),safe=await start();
   assert.ok(safe,JSON.stringify(last()));assert.equal(path.dirname(safe.cwd),path.join(root,'cache','unity-shadow'));
   assert.equal(fs.readFileSync(path.join(safe.cwd,'save.dat'),'utf8'),'slot 1');
