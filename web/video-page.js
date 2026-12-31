@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 影视：库里只筛出影视时右栏的样子（library-theme-standard.js 的 kindViews），「原创」主题下是单独一页，画的是同一块。
    上面一个框贴链接就播，旁边打开文件、文件夹、连服务器；下面是接着看（上次停下的画面，点一下从那里继续）和片单。
-   服务器和本地视频服务在这里翻目录、搜索：一页一页取，滚远了的海报卸掉，翻走就取消；点开看介绍不进库，加入或真的看过才进。
+   各种来源在这里翻目录、搜索：一页一页取，滚远了的海报卸掉，翻走就取消；点开看介绍不进库，加入或真的看过才进。
    这一块在库重画时原样搬过去（正在打的字、翻到哪里都还在），真的离开了才收掉。 */
 import { openPlayer, onDrop } from './video-player.js';
 import { videoWords, videoError, clock } from './video-i18n.js';
@@ -9,7 +9,7 @@ import { VIDEO_PREFIX, itemKey, videoItem } from './library-items.js';
 import { pageNav } from './page-nav.js';
 
 if (typeof document !== 'undefined' && !document.querySelector('link[data-video]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./video.css', import.meta.url).href; link.dataset.video = ''; document.head.append(link); }
-export const VIDEO_LINK = /^https?:\/\/\S+$/i, VIDEO_FILE = /\.(mp4|m4v|webm|mkv|mov|ts|m2ts|avi|m3u8)$/i;
+export const VIDEO_LINK = /^https?:\/\/\S+$/i, VIDEO_FILE = /\.(mp4|m4v|webm|mkv|mov|ts|m2ts|avi|m3u8?)$/i;
 const SERVER = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="6" rx="2"/><rect x="4" y="13" width="16" height="6" rx="2"/><path d="M7.500 8h.01M7.500 16h.01"/></svg>', PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.500v13M5.500 12h13"/></svg>';
 const FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 7.500a2 2 0 0 1 2-2h4l2 2.500h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>';
 const CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>';
@@ -35,29 +35,40 @@ export function dialogOf(title, body, footer, esc) {
   document.body.append(dialog); dialog.showModal();
   return dialog;
 }
-/* replace：登录过期的那台服务器，重新登录后库里的作品照旧接得上 */
-export function connectServer({ api, locale, esc }, { replace = '', onDone }) {
-  const w = videoWords(locale), kinds = [['jellyfin', 'Jellyfin'], ['emby', 'Emby'], ...(replace ? [] : [['service', w.service]])];
-  const dialog = dialogOf(w.server, `<div class="mg-seg" role="radiogroup" aria-label="${esc(w.server)}">${kinds.map(([key, name], at) => `<button type="button" role="radio" data-protocol="${key}" aria-checked="${!at}">${esc(name)}</button>`).join('')}</div>
-    <p data-service hidden>${esc(w.serviceNote)}</p><label><span>${esc(w.address)}</span><input name="address" autocomplete="off" spellcheck="false" placeholder="${esc(w.addressHint)}" required></label><p class="vh-warn" hidden>${esc(w.insecure)}</p>
-    <div class="vh-login"><label><span>${esc(w.username)}</span><input name="username" autocomplete="off" spellcheck="false" required></label><label><span>${esc(w.password)}</span><input name="password" type="password" autocomplete="off"></label><p>${esc(w.kept)}</p></div>`,
-  `<button type="button" class="mg-btn" data-cancel>${esc(w.cancel)}</button><button class="mg-btn-primary">${esc(w.connect)}</button>`, esc);
+/* 加来源：每一种要填什么不一样，放在同一个弹窗里。replace：登录过期的那一条，重新登录后库里的作品照旧接得上，只列同一类（protocol） */
+export function connectServer({ api, invoke, locale, esc }, { replace = '', protocol = '', onDone }) {
+  const w = videoWords(locale), servers = [['jellyfin', 'Jellyfin'], ['emby', 'Emby']], dav = [['video-dav', 'WebDAV']], title = replace ? w.reconnect : w.addServer;
+  const kinds = replace ? protocol === 'video-dav' ? dav : servers : [...servers, ...dav, ['video-list', 'M3U'], ['video-service', w.service], ['page', w.webPage]];
+  const HINTS = { 'video-dav': w.davHint, 'video-list': w.listHint, 'video-service': w.serviceHint, page: w.pageHint }, NOTES = { 'video-list': w.listNote, 'video-service': w.serviceNote, page: w.pageNote };
+  const dialog = dialogOf(title, `<div class="mg-seg" role="radiogroup" aria-label="${esc(title)}"${kinds.length > 1 ? '' : ' hidden'}>${kinds.map(([key, name], at) => `<button type="button" role="radio" data-protocol="${key}" aria-checked="${!at}">${esc(name)}</button>`).join('')}</div>
+    <p data-note hidden></p><label><span>${esc(w.address)}</span><span class="vh-address"><input name="address" autocomplete="off" spellcheck="false" required><button type="button" class="mg-btn" data-choose hidden>${esc(w.choose)}</button></span></label><p class="vh-warn" hidden>${esc(w.insecure)}</p>
+    <div class="vh-login"><label><span>${esc(w.username)}</span><input name="username" autocomplete="off" spellcheck="false"></label><label><span>${esc(w.password)}</span><input name="password" type="password" autocomplete="off"></label><p data-kept></p></div>`,
+  `<button type="button" class="mg-btn" data-cancel>${esc(w.cancel)}</button><button class="mg-btn-primary"></button>`, esc);
   const form = dialog.querySelector('form'), submit = form.querySelector('.mg-btn-primary'), warn = form.querySelector('.vh-warn'), kind = () => form.querySelector('[data-protocol][aria-checked=true]').dataset.protocol;
   const paint = () => {
-    const service = kind() === 'service', address = form.address.value.trim();
-    form.querySelector('.vh-login').hidden = service; form.username.disabled = service; form.querySelector('[data-service]').hidden = !service;
-    form.address.placeholder = service ? w.serviceHint : w.addressHint; warn.hidden = service || !address || /^https:/i.test(address);
+    const now = kind(), login = ['jellyfin', 'emby', 'video-dav'].includes(now), address = form.address.value.trim(), note = form.querySelector('[data-note]');
+    form.querySelector('.vh-login').hidden = !login; form.username.required = login && now !== 'video-dav'; form.username.placeholder = now === 'video-dav' ? w.optional : '';
+    form.querySelector('[data-kept]').textContent = now === 'video-dav' ? w.keptHere : w.kept; note.textContent = NOTES[now] || ''; note.hidden = !NOTES[now];
+    form.address.placeholder = HINTS[now] || w.addressHint; form.querySelector('[data-choose]').hidden = now !== 'video-list' || !invoke;
+    submit.textContent = now === 'page' ? w.openPage : w.connect; warn.hidden = !login || !address || /^https:/i.test(address);
   };
+  paint();
   form.address.addEventListener('input', paint);
-  form.addEventListener('click', event => { const pick = event.target.closest('[data-protocol]'); if (!pick) return; form.querySelectorAll('[data-protocol]').forEach(one => one.setAttribute('aria-checked', String(one === pick))); paint(); });
+  form.addEventListener('click', event => {
+    if (event.target.closest('[data-choose]')) { void invoke('pick_patch_file', { title: w.choose, directory: '' }).then(file => { if (file) { form.address.value = file; paint(); } }, () => {}); return; }
+    const pick = event.target.closest('[data-protocol]'); if (!pick) return;
+    form.querySelectorAll('[data-protocol]').forEach(one => one.setAttribute('aria-checked', String(one === pick))); form.querySelector('.vh-error').textContent = ''; paint();
+  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    const error = form.querySelector('.vh-error'), service = kind() === 'service', address = form.address.value.trim();
+    const error = form.querySelector('.vh-error'), now = kind(), address = form.address.value.trim();
+    if (now === 'page') { if (!VIDEO_LINK.test(address)) { error.textContent = videoError('VIDEO_LINK_ADDRESS', locale); return; } dialog.close(); onDone({ page: address }); return; }
     submit.disabled = true; submit.textContent = w.connecting; error.textContent = '';
+    const login = form.querySelector('.vh-login').hidden ? {} : { username: form.username.value, password: form.password.value, allowHttp: true };
     try {
-      const added = service ? await api('video_service', { operation: 'connect', address }) : await api('video_servers', { operation: 'connect', protocol: kind(), address, username: form.username.value, password: form.password.value, allowHttp: true, ...(replace ? { replace } : {}) });
-      dialog.close(); onDone(service ? { source: 'service', name: added.name || w.service } : { source: 'server', connection: added.id, name: added.name });
-    } catch (failure) { error.textContent = videoError(failure, locale); submit.disabled = false; submit.textContent = w.connect; }
+      const added = await api('video_servers', { operation: 'connect', protocol: now, address, name: w.service, ...login, ...(replace ? { replace } : {}) });
+      dialog.close(); onDone({ connection: added.id, protocol: added.protocol, name: added.name });
+    } catch (failure) { error.textContent = videoError(failure, locale); submit.disabled = false; paint(); }
   });
 }
 /* 本地文件挪了地方：重新选，进度和存过的词都还在 */
@@ -102,7 +113,7 @@ export async function openLink(ctx, params) {
 class Watch {
   constructor(ctx) {
     this.ctx = ctx; this.w = videoWords(ctx.locale); this.life = new AbortController();
-    this.items = []; this.servers = []; this.service = { enabled: false }; this.component = null; this.resume = []; this.form = 'all';
+    this.items = []; this.servers = []; this.component = null; this.resume = []; this.form = 'all';
     this.from = null; this.trail = []; this.query = ''; this.turn = 0; this.serial = 0;
     const { esc } = ctx, { w } = this, root = this.root = document.createElement('div');
     root.className = 'vh';
@@ -115,9 +126,9 @@ class Watch {
   get known() { return new Map(this.items.map(one => [one.id, one])); }
 
   async load() {
-    const { api } = this.ctx, [list, service, component] = await Promise.all([api('video_servers').catch(() => ({ servers: [] })), api('video_service').catch(() => ({ enabled: false })), api('video_component').catch(() => null)]);
+    const { api } = this.ctx, [list, component] = await Promise.all([api('video_servers').catch(() => ({ servers: [] })), api('video_component').catch(() => null)]);
     if (this.dead) return;
-    this.servers = list.servers; this.service = service; this.component = component; this.paint();
+    this.servers = list.servers; this.component = component; this.paint();
     if (!this.servers.length) return;
     this.resume = (await api('video_resume', { view: 'resume' }).catch(() => ({ items: [] }))).items;
     if (!this.dead) this.paint();
@@ -131,7 +142,7 @@ class Watch {
     const button = (attrs, label) => `<button type="button" class="mg-btn" ${attrs}>${esc(label)}</button>`;
     /* 连上的服务器是可以进去逛的地方，和左边那几个「打开、添加」分开放，带图标和一个亮着的点 */
     const linked = (attrs, label) => `<button type="button" class="vh-linked" ${attrs} aria-description="${esc(w.signedIn)}">${SERVER}<span>${esc(label)}</span><i aria-hidden="true"></i></button>`;
-    const inside = this.servers.map(one => linked(`data-server="${esc(one.id)}"`, one.name)).join('') + (this.service.enabled ? linked('data-way="service"', w.service) : '');
+    const inside = this.servers.map(one => linked(`data-server="${esc(one.id)}"`, one.name)).join('');
     const ways = button('data-way="file"', w.file) + button('data-way="folder"', w.folder) + `<button type="button" class="mg-btn vh-add" data-way="server">${PLUS}<span>${esc(w.addServer)}</span></button>` + (inside ? `<span class="vh-servers">${inside}</span>` : '');
     const place = this.root.querySelector('.vh-ways'); if (place.dataset.html !== ways) { place.dataset.html = ways; place.innerHTML = ways; }
     const recent = this.items.filter(one => one.openedAt).sort((a, b) => b.openedAt - a.openedAt);
@@ -171,11 +182,23 @@ class Watch {
     try {
       const opened = await openLink(this.ctx, { url });
       if (opened && !this.dead) { form.querySelector('input').value = ''; this.learn(opened.id); void this.ctx.api('video_component').then(now => { this.component = now; }).catch(() => {}); this.play(opened.id, opened.episode); }
-    } catch (failure) { if (failure?.message !== 'VIDEO_CANCELLED') { error.textContent = videoError(failure, this.ctx.locale); form.querySelector('input').select(); } }
+    } catch (failure) {
+      if (failure?.message === 'VIDEO_LINK_M3U') { try { this.added(await this.list(url)); form.querySelector('input').value = ''; return; } catch (other) { failure = other; } }
+      if (failure?.message !== 'VIDEO_CANCELLED') {
+        error.textContent = videoError(failure, this.ctx.locale); form.querySelector('input').select();
+        /* 认不出视频、要登录的网页还可以直接在网页里看 */
+        if (['VIDEO_PAGE_UNKNOWN', 'VIDEO_PAGE_LOGIN', 'VIDEO_PAGE_COMPONENT_SYSTEM'].includes(failure?.message)) { const button = document.createElement('button'); button.type = 'button'; button.className = 'mg-btn'; button.dataset.page = url.trim(); button.textContent = this.w.inPage; error.append(' ', button); }
+      }
+    }
     finally { button.disabled = false; button.textContent = this.w.play; }
   }
+  /* 加好了一个来源就进去翻；网页是打开来看 */
+  added({ page, id, connection = id, protocol, name }) { if (page) { void this.web(page); return; } void this.load(); this.browse({ connection, protocol }, name); }
+  list(address) { return this.ctx.api('video_servers', { operation: 'connect', protocol: 'video-list', address: address.trim() }); }
+  async web(url) { const { openWeb } = await import('./video-web.js'); await openWeb({ ...this.ctx, url }); }
   async path(path) {
     try {
+      if (/\.m3u8?$/i.test(path)) { this.added(await this.list(path)); return; }
       const { api } = this.ctx, { id } = await api('video_open_local', { path }); this.learn(id);
       const { episodes } = await api('video_detail', { id });
       if (episodes.length > 1) { this.ctx.refresh(); this.ctx.openDetail(id); } else this.play(id);
@@ -186,6 +209,7 @@ class Watch {
     const { api } = this.ctx;
     try {
       const added = await api('video_add', { ...from, id: one.id, cover: one.cover, view: 'open', locale: this.ctx.locale });
+      if (from.protocol === 'video-dav') this.learn(added.id);
       if (play) this.play(added.id, added.episode); else this.ctx.openDetail(added.id);
     } catch (error) { this.oops(error); }
   }
@@ -202,8 +226,9 @@ class Watch {
     const { esc } = this.ctx, { w } = this;
     this.view = `browse-${Date.now()}-${++this.serial}`; this.cursor = ''; this.ended = false; this.busy = false;
     this.home.hidden = true; this.shop.hidden = false;
+    const find = this.from.protocol === 'video-dav' ? w.searchHere : w.search;
     this.shop.innerHTML = `<header class="vh-head"><nav class="vh-trail"><button type="button" data-crumb="-1">${esc(w.kind)}</button><i aria-hidden="true">/</i>${this.trail.map((one, at) => at < this.trail.length - 1 ? `<button type="button" data-crumb="${at}">${esc(one.name)}</button><i aria-hidden="true">/</i>` : `<b>${esc(one.name)}</b>`).join('')}</nav>
-      <form class="vh-find"><input type="search" value="${esc(this.query)}" placeholder="${esc(w.search)}" aria-label="${esc(w.search)}"></form><button type="button" class="mg-btn" data-off>${esc(this.from.source === 'server' ? w.disconnect : w.turnOff)}</button></header>
+      <form class="vh-find"><input type="search" value="${esc(this.query)}" placeholder="${esc(find)}" aria-label="${esc(find)}"></form><button type="button" class="mg-btn" data-off>${esc(w.disconnect)}</button></header>
       <div class="vh-pages"></div><p class="vh-state" role="status">${esc(w.loading)}</p>`;
     this.near.disconnect(); this.near.observe(this.shop.querySelector('.vh-state'));
     void this.more(retry);
@@ -213,7 +238,7 @@ class Watch {
     const turn = this.turn, { w } = this, { esc, locale } = this.ctx, state = this.shop.querySelector('.vh-state');
     this.busy = true;
     try {
-      const result = await this.ctx.api('video_browse', { ...this.from, parent: this.query ? '' : this.trail.at(-1).id, query: this.query, start: this.cursor, cursor: this.cursor, view: this.view, ...(retry ? { retry } : {}) });
+      const result = await this.ctx.api('video_browse', { ...this.from, parent: this.query && this.from.protocol !== 'video-dav' ? '' : this.trail.at(-1).id, query: this.query, start: this.cursor, cursor: this.cursor, view: this.view, ...(retry ? { retry } : {}) });
       if (turn !== this.turn) return;
       /* 对方一直说「还有下一页」却给不出新东西，或者翻得没完没了：到此为止 */
       this.ended = !result.next || result.next === this.cursor || !result.items.length || this.pages.length + 1 >= LONGEST;
@@ -226,7 +251,7 @@ class Watch {
     } catch (error) {
       if (turn !== this.turn || error?.message === 'VIDEO_CANCELLED') return;
       this.ended = true;
-      const login = error?.message === 'VIDEO_SERVER_AUTH' && this.from.source === 'server';
+      const login = error?.message === 'VIDEO_SERVER_AUTH' && ['jellyfin', 'emby', 'video-dav'].includes(this.from.protocol);
       state.innerHTML = `${esc(videoError(error, locale))} <button type="button" class="mg-btn" ${login ? 'data-login' : 'data-retry'}>${esc(login ? w.reconnect : w.retry)}</button>`;
     } finally {
       if (turn === this.turn) { this.busy = false; /* 一页不够高时接着要，直到屏幕填满 */ if (!this.ended && state.getBoundingClientRect().top < innerHeight + 600) void this.more(); }
@@ -235,7 +260,8 @@ class Watch {
   fill(section) {
     const { esc } = this.ctx;
     section.style.minHeight = '';
-    section.innerHTML = this.pages[section.dataset.page].map((one, at) => `<button type="button" class="vh-card" data-at="${at}"${one.image || one.cover ? ` data-poster="${esc(one.id)}"${one.cover ? ` data-cover="${esc(one.cover)}"` : ''}` : ''}><span class="vh-cover">${one.kind === 'folder' && !one.image ? FOLDER : `<span>${esc(one.title)}</span>`}</span><b>${esc(one.title)}</b>${[one.subtitle, one.year].some(Boolean) ? `<small>${esc([one.subtitle, one.year].filter(Boolean).join(' · '))}</small>` : ''}</button>`).join('');
+    const { w } = this, name = one => one.season > 1 ? one.title + ' ' + w.seasonNumber(one.season) : one.title, under = one => [one.subtitle, one.count > 1 ? w.episodeCount(one.count) : '', one.year].filter(Boolean).join(' · ');
+    section.innerHTML = this.pages[section.dataset.page].map((one, at) => `<button type="button" class="vh-card" data-at="${at}"${one.image || one.cover ? ` data-poster="${esc(one.id)}"${one.cover ? ` data-cover="${esc(one.cover)}"` : ''}` : ''}><span class="vh-cover">${one.kind === 'folder' && !one.image ? FOLDER : `<span>${esc(name(one))}</span>`}</span><b>${esc(name(one))}</b>${under(one) ? `<small>${esc(under(one))}</small>` : ''}</button>`).join('');
     for (const card of section.querySelectorAll('[data-poster]')) this.near.observe(card);
   }
   /* 看得见的才有内容：整页滚远了只留高度，海报滚远了把图卸掉 */
@@ -259,7 +285,7 @@ class Watch {
     while (this.loading < 4 && this.queue.length) {
       const card = this.queue.shift();
       if (!card.isConnected) continue;
-      const { api } = this.ctx, ask = { ...(card.dataset.connection ? { source: 'server', connection: card.dataset.connection } : this.from), id: card.dataset.poster, cover: card.dataset.cover || '' };
+      const { api } = this.ctx, ask = { ...(card.dataset.connection ? { connection: card.dataset.connection } : this.from), id: card.dataset.poster, cover: card.dataset.cover || '' };
       this.loading++;
       void api('video_picture', { ...ask, view: this.view }).then(async ({ data, kept }) => {
         const small = data && !kept ? await shrink(data, POSTER) : data;
@@ -291,22 +317,22 @@ class Watch {
     const { api, invoke, esc, locale } = this.ctx, { w } = this;
     if (data.way === 'file') { const file = await invoke('pick_patch_file', { title: w.file, directory: '' }).catch(() => null); if (file) await this.path(file); }
     if (data.way === 'folder') { const picked = await invoke('pick_directories', { multiple: false, initial: null }).catch(() => null); if (picked?.[0]) await this.path(picked[0]); }
-    if (data.way === 'server') connectServer({ api, locale, esc }, { onDone: ({ name, ...from }) => { void this.load(); this.browse(from, name); } });
-    if (data.way === 'service') this.browse({ source: 'service' }, w.service);
-    if (data.server) this.browse({ source: 'server', connection: data.server }, button.querySelector('span').textContent);
+    if (data.way === 'server') connectServer(this.ctx, { onDone: added => this.added(added) });
+    if (data.server) this.browse({ connection: data.server, protocol: this.servers.find(one => one.id === data.server)?.protocol }, button.querySelector('span').textContent);
+    if (data.page && button.matches('.vh-error button')) { this.root.querySelector('.vh-error').textContent = ''; await this.web(data.page); return; }
     if (data.play) this.play(data.play);
-    if (data.resume) { const one = this.resume[data.resume]; await this.take({ source: 'server', connection: one.connection }, one, { play: true }); }
+    if (data.resume) { const one = this.resume[data.resume]; await this.take({ connection: one.connection }, one, { play: true }); }
     if (data.form) { this.form = data.form; this.paint(); }
     if (data.crumb === '-1') { pageNav.push(null); this.leave(); } else if (data.crumb) this.walk(this.trail.slice(0, Number(data.crumb) + 1));
     if ('retry' in data) this.draw(true);
-    if ('login' in data) connectServer({ api, locale, esc }, { replace: this.from.connection, onDone: () => this.draw(true) });
+    if ('login' in data) connectServer(this.ctx, { replace: this.from.connection, protocol: this.from.protocol, onDone: () => this.draw(true) });
     if ('at' in data) {
       const one = this.pages[button.closest('[data-page]').dataset.page][data.at];
       if (one.kind === 'folder') this.walk([...this.trail, { id: one.id, name: one.title }]);
       else { button.disabled = true; await this.take(this.from, one); button.disabled = false; }
     }
     try {
-      if ('off' in data) { if (this.from.source === 'server') await api('video_servers', { operation: 'remove', id: this.from.connection }); else await api('video_service', { operation: 'off' }); this.resume = []; this.leave(); await this.load(); }
+      if ('off' in data) { await api('video_servers', { operation: 'remove', id: this.from.connection }); this.resume = []; this.leave(); await this.load(); }
       if (data.drop) { await api('video_remove', { id: data.drop }); this.ctx.refresh(); }
       if (data.join) { await api('video_join', { id: data.join, into: data.into }); this.ctx.refresh(); }
       if (data.apart) { await api('video_apart', { id: data.apart }); this.ctx.refresh(); }

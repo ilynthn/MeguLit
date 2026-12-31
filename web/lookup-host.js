@@ -150,25 +150,25 @@ function refocus() {
 }
 
 /* 点读框不盖主窗口的顶栏：能用的范围从页面内容区的上沿开始（全屏阅读时就是整个窗口） */
-function prepare(h, context) {
+function prepare(h, context, area) {
   h.setContext(context || {});
-  h.setArea({ top: Math.max(0, document.querySelector('#main')?.getBoundingClientRect().top || 0) });
+  h.setArea(area || { top: Math.max(0, document.querySelector('#main')?.getBoundingClientRect().top || 0) });
 }
 
 /* 点一个字：text 是这句话，position 是点到的字（按字符数）。rects 给出查到的词画在哪里：
    数组，或 (start, end) => 数组，后者在查到词的范围后才调用。keep 是要留着看得见的那一块字（漫画里是整格对白）：
    点读框放在它的上、下或左右，不盖在上面。返回查到的范围 {start, end}；被后一次点读顶掉时是 null */
-async function word({ text, position, rects, point, keep, context, actions }) {
+async function word({ text, position, rects, point, keep, context, actions, area }) {
   const h = await mount();
-  prepare(h, context);
+  prepare(h, context, area);
   const list = typeof rects === 'function' ? (start, end) => rects(start, end).map(plainRect) : (rects || []).map(plainRect);
   return h.word({ text, position, rects: list, point, keep: (keep || []).map(plainRect), actions });
 }
 
 /* 拖选一段：和游戏里拖选台词一样，出选区翻译和逐词分段 */
-async function range({ text, start, end, rects, point, keep, context, actions }) {
+async function range({ text, start, end, rects, point, keep, context, actions, area }) {
   const h = await mount();
-  prepare(h, context);
+  prepare(h, context, area);
   h.range({ text, start, end, rects: (rects || []).map(plainRect), point, keep: (keep || []).map(plainRect), actions });
 }
 
@@ -256,8 +256,8 @@ function mark(domRange) {
 
 /* 一页由 DOM 文字组成的阅读视图（日报、日中对照）接点读：点字查词，拖选一段出选区翻译。
    blockOf(node) 返回这个节点所在的那一段日文（没有就是 null），contextOf(block) 返回出处（书、文章）；
-   letters 是哪些字能点（默认日文），sentenceOf 是点到的字属于哪一句（默认按句号切）。 */
-export function bindTextLookup({ root, blockOf, contextOf = () => ({}), letters = () => JAPANESE, sentenceOf = sentenceAt, signal }) {
+   letters 是哪些字能点（默认日文），sentenceOf 是点到的字属于哪一句（默认按句号切），area 是点读框只能放在窗口的哪一块（默认顶栏以下）。 */
+export function bindTextLookup({ root, blockOf, contextOf = () => ({}), letters = () => JAPANESE, sentenceOf = sentenceAt, area = () => null, signal }) {
   let pressed = null;
   const context = (block, sentence) => ({ ...contextOf(block), sentence });
   /* 几像素以内的拖动算单击：手抖带出的一两个字的选区不查，交给 click 点读这个词 */
@@ -281,7 +281,7 @@ export function bindTextLookup({ root, blockOf, contextOf = () => ({}), letters 
     let hit = null;
     word({
       text: sentence.text, position: position - sentence.start, point: { x: event.clientX, y: event.clientY },
-      context: context(block, sentence.text),
+      context: context(block, sentence.text), area: area(),
       rects: (start, end) => { hit = plain.range(sentence.start + start, sentence.start + end); return hit ? [...hit.getClientRects()] : []; }
     }).then(found => { if (found && hit) mark(hit); }).catch(error => console.error('lookup', error));
   }, { signal });
@@ -300,7 +300,7 @@ export function bindTextLookup({ root, blockOf, contextOf = () => ({}), letters 
     const first = sentenceOf(plain.text, start), last = sentenceOf(plain.text, end - 1);
     const text = first.start === last.start ? first.text : [...plain.text].slice(first.start, last.end).join('');
     range({ text, start: start - first.start, end: end - first.start, rects: [...picked.getClientRects()],
-      point: { x: event.clientX, y: event.clientY }, context: context(block, text) }).catch(error => console.error('lookup', error));
+      point: { x: event.clientX, y: event.clientY }, context: context(block, text), area: area() }).catch(error => console.error('lookup', error));
   }, { signal });
   signal?.addEventListener('abort', () => { clearHighlight(); host?.close(); }, { once: true });
 }

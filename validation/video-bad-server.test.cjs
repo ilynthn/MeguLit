@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 用户自己填的地址，对方是坏的（validation/helpers/bad-http-server.cjs）：媒体服务器的登录、列表、详情、封面、字幕、播放，
-   本地视频服务，粘贴的链接和 m3u8，字幕链接。每一种都要在限定时间里停下、给一句看得懂的话、不卡住线程，内存涨幅写成数字。
+   视频服务，WebDAV，M3U 列表，粘贴的链接和 m3u8，字幕链接。每一种都要在限定时间里停下、给一句看得懂的话、不卡住线程，内存涨幅写成数字。
    服务器在另一个进程里，量到的内存只有这一侧的。 */
 const http = require('node:http'), { fork } = require('node:child_process');
 
@@ -29,6 +29,15 @@ if (process.argv[2] === 'serve') {
       /* 认格式的时候好好的，播放器来要画面才坏 */
       if (door === 'after') return /^bytes=\d+-$/.test(req.headers.range || '') ? turn(rest[0]) : good(req, res);
       if (door === 'film') return good(req, res);
+      /* WebDAV：/dav/<哪里坏>/<怎么坏>/；M3U：/m3u/<怎么坏>，列表是好的，里面的视频和图坏 */
+      if (door === 'dav') {
+        const [where, way, name = ''] = rest, at = req.method === 'PROPFIND' ? 'list' : /srt$/.test(name) ? 'subtitle' : 'film';
+        if (at === where && !(at === 'list' && !seen.has(req.url) && seen.set(req.url, 1))) return turn(way);
+        req.resume(); if (at === 'film') return good(req, res);
+        const one = (href, dir) => `<D:response><D:href>${href}</D:href><D:propstat><D:prop><D:resourcetype>${dir ? '<D:collection/>' : ''}</D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`;
+        res.writeHead(207); return res.end(`<D:multistatus xmlns:D="DAV:">${one(req.url, 1)}${one(req.url + 'a.mkv', 0)}${one(req.url + 'a.ja.srt', 0)}</D:multistatus>`);
+      }
+      if (door === 'm3u') return res.end(`#EXTM3U\n#EXTINF:-1 tvg-logo="/bad/${rest[0]}",映画\n/bad/${rest[0]}\n`);
       /* 说好只剩几百字节，给起来没完 */
       if (door === 'flood') { if (!/^bytes=\d+-$/.test(req.headers.range || '')) return good(req, res); res.writeHead(206, { 'Content-Range': `bytes ${/\d+/.exec(req.headers.range)}-${film.length - 1}/${film.length}` }); const more = () => { while (!res.destroyed && res.write(Buffer.alloc(262144, 7))); }; res.on('drain', more); return more(); }
       if (door !== 'jf') return turn(rest[0]);
@@ -60,6 +69,8 @@ if (process.argv[2] === 'serve') {
   after(() => { core.stop(root); child?.kill(); db.close(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }); });
 
   const login = async (where, way) => ({ source: 'server', retry: true, connection: (await ask('video_servers', { operation: 'connect', protocol: 'jellyfin', address: `${home}/jf/${where}/${way}`, username: where + way, password: 'b', allowHttp: true })).id });
+  const dav = async (where, way) => ({ retry: true, connection: (await ask('video_servers', { operation: 'connect', protocol: 'video-dav', address: `${home}/dav/${where}/${way}/` })).id });
+  const m3u = async way => { const { id: connection } = await ask('video_servers', { operation: 'connect', protocol: 'video-list', address: `${home}/m3u/${way}` }); return { connection, one: (await ask('video_browse', { connection })).items[0] }; };
   const watch = async id => { const { episodes: [one] } = await ask('video_detail', { id }), play = await ask('video_play', { id, episode: one.id }); return { play, episode: one.id }; };
   /* 播放器来拿画面：内容不对的浏览器读一段就认出来了，这里最多读 4 MB */
   const pull = async play => {
@@ -78,7 +89,14 @@ if (process.argv[2] === 'serve') {
     '服务器给播放地址': async way => watch((await ask('video_add', { ...await login('play', way), id: 'm' })).id),
     '服务器的画面': async way => pull((await watch((await ask('video_add', { ...await login('film', way), id: 'm' })).id)).play),
     '服务器的字幕': async way => { const { play } = await watch((await ask('video_add', { ...await login('subtitle', way), id: 'm' })).id); await ask('video_subtitle', { session: play.session, role: 'study', subtitle: 'x0' }); },
-    '本地视频服务': way => ask('video_service', { operation: 'connect', address: `${home}/service/${way}/` }),
+    '视频服务': way => ask('video_servers', { operation: 'connect', protocol: 'video-service', address: `${home}/service/${way}/` }),
+    'WebDAV 的连接': way => ask('video_servers', { operation: 'connect', protocol: 'video-dav', address: `${home}/bad/${way}/` }),
+    'WebDAV 的目录': async way => ask('video_browse', { ...await dav('list', way), retry: true }),
+    'WebDAV 的画面': async way => { const from = await dav('film', way); return pull((await watch((await ask('video_add', { ...from, id: 'a.mkv' })).id)).play); },
+    'WebDAV 的字幕': async way => { const from = await dav('subtitle', way), { play } = await watch((await ask('video_add', { ...from, id: 'a.mkv' })).id); await ask('video_subtitle', { session: play.session, role: 'study', subtitle: 'x0' }); },
+    'M3U 列表': way => ask('video_servers', { operation: 'connect', protocol: 'video-list', address: `${home}/bad/${way}` }),
+    'M3U 里的画面': async way => { const { connection, one } = await m3u(way); return pull((await watch((await ask('video_add', { connection, id: one.id })).id)).play); },
+    'M3U 里的图': async way => { const { connection, one } = await m3u(way); return ask('video_picture', { connection, id: one.id, retry: true }); },
     '粘贴的链接': async way => pull((await watch((await ask('video_open_link', { url: `${home}/bad/${way}` })).id)).play),
     '放到一半变坏的链接': async way => pull((await watch((await ask('video_open_link', { url: `${home}/late/${way}` })).id)).play),
     '播放器来要画面时才坏的链接': async way => pull((await watch((await ask('video_open_link', { url: `${home}/after/${way}` })).id)).play),
@@ -103,7 +121,7 @@ if (process.argv[2] === 'serve') {
   test('慢得没有头的：每一处都到时间就停', { timeout: scale === 1 ? 400000 : 60000 }, async t => {
     const all = []; pace.scale = scale; t.after(() => { pace.scale = 1; });
     /* 各处互不相干，一起等；同时只放一集，所以要播放的一条条来 */
-    const together = ['登录媒体服务器', '服务器的列表', '服务器的作品', '服务器的封面', '本地视频服务'];
+    const together = ['登录媒体服务器', '服务器的列表', '服务器的作品', '服务器的封面', '视频服务', 'WebDAV 的连接', 'WebDAV 的目录', 'M3U 列表', 'M3U 里的图'];
     all.push(...await Promise.all(together.map(door => walk(door, 'slow'))));
     for (const door of Object.keys(DOORS).filter(one => !together.includes(one))) all.push(await walk(door, 'slow'));
     for (const one of all) t.diagnostic(row(one));

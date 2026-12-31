@@ -16,6 +16,7 @@ mod single_instance;
 mod game_front;
 mod clipboard;
 mod source_verify;
+mod video_web;
 #[tauri::command]
 /* Off the UI thread: GetClipboardData waits on the owner when it renders lazily, and a stalled owner froze every window. */
 async fn read_clipboard()->Result<String,String>{tauri::async_runtime::spawn_blocking(clipboard::read).await.map_err(|e|e.to_string())?}
@@ -356,6 +357,7 @@ fn run_service(root: PathBuf, request: Value) -> Result<Value, String> { broker:
 
 #[tauri::command]
 async fn service(request: Value, state: State<'_, DesktopState>, _window: tauri::WebviewWindow) -> Result<Value, String> {
+    if _window.label() == video_web::LABEL { return Err("INVALID_HOME_WINDOW".into()); }
     #[cfg(target_os = "macos")]
     if request["action"] == "reader_attach" { return Err("NATIVE_WINDOW_REQUIRED".into()); }
     #[cfg(target_os = "macos")]
@@ -859,7 +861,7 @@ fn main() {
     let builder=tauri::Builder::default();
     #[cfg(windows)] let builder=builder.plugin(window_policy::no_key_menu());
     let app = builder.manage(state).plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_standby, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, source_verify::source_verify, app_exit_for_update, hot_reload])
+        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_standby, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, source_verify::source_verify, video_web::video_web, app_exit_for_update, hot_reload])
         .setup(move |app| {
             broker::attach(app.handle().clone());
             #[cfg(all(target_os = "macos", feature = "macos-reader-test"))]

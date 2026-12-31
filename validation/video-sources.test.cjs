@@ -253,7 +253,7 @@ test('服务器：分季、接着看、点开不算进库、重新登录沿用�
 
 test('服务在自己的线程里跑，那边停了这边照常，再用会重新起', async () => {
   const ctx = { db, root };
-  assert.deepEqual(await host.dispatch({ action: 'video_service' }, ctx), { enabled: false, address: '' });
+  assert.ok(Array.isArray((await host.dispatch({ action: 'video_servers' }, ctx)).servers));
   await assert.rejects(host.dispatch({ action: 'video_detail', id: 'nope' }, ctx), /^Error: VIDEO_NOT_FOUND$/);
   const folder = path.join(root, 'one.mp4'); fs.writeFileSync(folder, MP4);
   const { id } = await host.dispatch({ action: 'video_open_local', path: folder }, ctx), { episodes } = await host.dispatch({ action: 'video_detail', id }, ctx);

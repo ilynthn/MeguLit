@@ -58,6 +58,7 @@ before(async () => {
   media = http.createServer((req, res) => {
     if (req.url === '/a?token=T1') { res.writeHead(302, { Location: '/b?sign=T2' }); res.end(); return; }
     if (expired) { res.writeHead(403); res.end(); return; }
+    if (req.url === '/list') { res.end('#EXTM3U\n#EXTINF:-1 group-title="第一组",片子甲\n/b\n#EXTINF:-1 group-title="第二组",片子乙\n/b\n'); return; }
     const data = req.url.startsWith('/b') ? mkv : hls[req.url.slice(5)];
     if (!data) { res.writeHead(404); res.end(); return; }
     const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''), start = range ? Number(range[1]) : 0, end = Math.min(data.length - 1, range?.[2] ? Number(range[2]) : Infinity);
@@ -189,6 +190,49 @@ test('关掉再打开接着原来的地方；过期了说过期，换一条接�
   await edge.evaluate(`(()=>{const f=document.querySelector('.vp-link');f.querySelector('input').value=${JSON.stringify(home + '/b?sign=new')};f.requestSubmit()})()`);
   await until(`${V}.currentTime>19&&document.querySelector('.vp-note').hidden`, '接着原来的地方');
   await key('Escape');
+});
+
+test('添加来源：每一种要填什么各不一样；M3U 列表连上就翻，点开能看', { skip, timeout: 120000 }, async () => {
+  await until("!document.querySelector('.vp')&&!!document.querySelector('[data-way=server]')", '入口页');
+  await edge.evaluate("document.querySelector('[data-way=server]').click()"); await until("!!document.querySelector('.vh-dialog[open]')", '弹窗');
+  const pick = name => edge.evaluate(`(()=>{const d=document.querySelector('.vh-dialog');d.querySelector('[data-protocol="${name}"]').click();const seen=s=>{const n=d.querySelector(s);return !!n&&n.getClientRects().length>0};return [seen('[name=username]'),d.querySelector('[name=username]').required,d.querySelector('.mg-btn-primary').textContent]})()`);
+  assert.deepEqual([await pick('jellyfin'), await pick('video-dav'), await pick('video-list'), await pick('video-service'), await pick('page')], [[true, true, '连接'], [true, false, '连接'], [false, false, '连接'], [false, false, '连接'], [false, false, '打开']]);
+  assert.deepEqual(await edge.evaluate("(()=>{const f=document.querySelector('.vh-dialog form'),b=f.getBoundingClientRect();return [...f.querySelectorAll('.mg-seg button')].filter(x=>{const r=x.getBoundingClientRect();return r.right>b.right+1||r.left<b.left-1||x.scrollWidth>x.clientWidth+1}).map(x=>x.textContent)})()"), [], '六种都放得下');
+  await pick('video-list');
+  const fill = url => edge.evaluate(`(()=>{const f=document.querySelector('.vh-dialog form');f.address.value=${JSON.stringify(url)};f.requestSubmit()})()`);
+  await fill(home + '/b'); await until("!!document.querySelector('.vh-dialog .vh-error').textContent", '不是列表要说');
+  await fill(home + '/list'); await until("[...document.querySelectorAll('.vh-browse .vh-card b')].map(x=>x.textContent).join()==='第一组,第二组'", '先列组');
+  assert.equal(await edge.evaluate("document.documentElement.outerHTML.includes('/list')"), false, '地址不留在页面里');
+  await edge.evaluate("document.querySelector('.vh-browse .vh-card').click()"); await until("[...document.querySelectorAll('.vh-browse .vh-card b')].map(x=>x.textContent).join()==='片子甲'", '组里的');
+});
+
+test('网页：字幕轨和画在画面上的字幕都读得到，点词暂停、关掉接着放；没有字幕照实说', { skip, timeout: 120000 }, async () => {
+  /* 桌面里网页是另一个窗口，脚本由它带进去；这里用同一份脚本放在 iframe 里，正好走「视频在内嵌框架里」那条路 */
+  const script = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'src', 'video_web_captions.js'), 'utf8');
+  await edge.evaluate(`(()=>{${script}
+    window.__W={calls:[]};const T=window.__W;
+    T.open=async body=>{T.view=await (await import('/video-web.js')).openWeb({locale:'zh',esc:s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),toast:s=>{T.toast=s},url:'https://page.invalid/',invoke:async(cmd,a)=>{T.calls.push(a.operation);
+      if(a.operation==='open'){const f=document.createElement('iframe');f.allow='autoplay';f.style.cssText='width:100%;height:100%;border:0';f.srcdoc=body;f.dataset.page='';document.querySelector('.vw-page').append(f)}
+      if(a.operation==='read')return JSON.parse(JSON.stringify(window.__megulitCaptions.read(a.value)));
+      if(a.operation==='tell')window.__megulitCaptions.tell(a.name,a.value);
+      return null}})}})()`);
+  const film = `<video src="${home}/b" muted autoplay style="width:100%;height:80vh"></video>`, start = (more, code = '') => edge.evaluate(`window.__W.open(${JSON.stringify(`<body style="margin:0">${film}${more}<script>${script}</` + `script><script>const v=document.querySelector('video');${code}</` + 'script>')})`);
+  const P = "document.querySelector('.vw iframe[data-page]').contentDocument.querySelector('video')", LIST = "[...document.querySelectorAll('.vw ol li p')].map(x=>x.textContent)";
+  await start('', `const t=v.addTextTrack('subtitles','日本語','ja');t.mode='hidden';${JSON.stringify(LINES)}.forEach(l=>t.addCue(new VTTCue(l.start,l.end,'<i>'+l.text+'</i>')));`);
+  await until(`${LIST}.length===${LINES.length}`, '整集字幕'); assert.deepEqual(await edge.evaluate(LIST), LINES.map(one => one.text));
+  await until("!!document.querySelector('.vw li.is-now')", '标出这一句');
+  const spot = await edge.evaluate("(()=>{const p=document.querySelector('.vw li.is-now p'),r=document.createRange();r.setStart(p.firstChild,0);r.setEnd(p.firstChild,1);const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()");
+  await mouse(spot); await until(CARD, '查词卡'); await until(`${P}.paused`, '点词就停');
+  assert.equal(await edge.evaluate("(()=>{const f=document.querySelector('iframe.mg-lookup-host'),o=f.getBoundingClientRect(),c=f.contentDocument.querySelector('.megulit-selection-card').getBoundingClientRect(),s=document.querySelector('.vw-side').getBoundingClientRect();return o.x+c.left>=s.left-1&&o.x+c.right<=s.right+1})()"), true, '卡片不能被网页的窗口盖住');
+  await key('Escape'); await until(`!(${CARD})&&!${P}.paused`, '接着放');
+  await edge.evaluate("document.querySelector('.vw ol [data-at=\"5\"] button').click()"); await until(`${P}.currentTime>=${LINES[5].start}`, '跳到那一句');
+  await edge.evaluate("document.querySelector('[data-vw=close]').click()"); await until("!document.querySelector('.vw')", '关了'); assert.equal(await edge.evaluate("window.__W.calls.at(-1)"), 'close');
+  /* 自己画的字幕：一句一句记；旁边的按钮、一直不变的角标不算 */
+  await start('<div class="player-caption" style="position:absolute;top:70vh;left:40%"></div><div class="subtitle-badge" style="position:absolute;top:60vh">字幕</div><button class="caption-button" style="position:absolute;top:65vh">字幕を選ぶ</button>', `const c=document.querySelector('.player-caption'),l=${JSON.stringify(LINES)};setInterval(()=>{c.textContent=l.find(o=>o.start<=v.currentTime&&o.end>v.currentTime)?.text||''},50);`);
+  await until(`${LIST}.length>=2`, '画在画面上的'); assert.ok((await edge.evaluate(LIST)).every(text => LINES.some(one => one.text === text)));
+  await edge.evaluate('window.__W.view.close()');
+  await start(''); await until("document.querySelector('.vw-say').textContent.startsWith('这个网页的字幕读不到')", '照实说', 30000);
+  assert.deepEqual(await edge.evaluate(LIST), []); await edge.evaluate('window.__W.view.close()'); await until("!document.querySelector('.vw')", '关了');
 });
 
 test('m3u8 也能放；库里有「影视」这一类，详情页接着看', { skip, timeout: 120000 }, async () => {

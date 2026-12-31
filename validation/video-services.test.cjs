@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 看视频的服务侧：链接、媒体服务器、本地视频服务、播放器网关、字幕、进度。片子都是当场生成的，服务器都是本机临时起的。 */
+/* 看视频的服务侧：链接、媒体服务器、视频服务、播放器网关、字幕、进度。片子都是当场生成的，服务器都是本机临时起的。 */
 const { test, after } = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
 const { DatabaseSync } = require('node:sqlite'), { openStore } = require('../services/store.cjs');
@@ -246,33 +246,33 @@ for (const kind of ['jellyfin', 'emby']) test(`媒体服务器（${kind}）：�
   assert.equal(plain.includes(Buffer.from('PASSWORD-7').toString('hex')), false, '加密存储里也没有密码');
 });
 
-test('本地视频服务：默认关，只连本机和局域网，返回的东西逐项校验', async () => {
-  assert.deepEqual(await ask('video_service'), { enabled: false, address: '' });
-  await assert.rejects(ask('video_browse', { source: 'service', query: '' }), /VIDEO_SERVICE_OFF/);
-  await assert.rejects(ask('video_service', { operation: 'connect', address: 'http://93.184.216.34/' }), /VIDEO_SERVICE_PRIVATE/);
+test('视频服务：http 只连本机和局域网，返回的东西逐项校验', async () => {
+  await assert.rejects(ask('video_browse', { connection: '00000000-0000-4000-8000-000000000000', query: '' }), /VIDEO_SERVER_GONE/);
+  await assert.rejects(ask('video_servers', { operation: 'connect', protocol: 'video-service', address: 'http://93.184.216.34/' }), /VIDEO_SERVICE_PRIVATE/);
   const demo = require('../tools/video-source-demo.cjs').create(); servers.push(demo);
   await new Promise(done => demo.listen(0, '127.0.0.1', done));
-  await ask('video_service', { operation: 'connect', address: `http://127.0.0.1:${demo.address().port}` });
-  const found = await ask('video_browse', { source: 'service', query: 'サンプル' });
-  const { id } = await ask('video_add', { source: 'service', id: found.items[0].id }), detail = await ask('video_detail', { id });
+  const { id: service, name } = await ask('video_servers', { operation: 'connect', protocol: 'video-service', address: `http://127.0.0.1:${demo.address().port}` });
+  const found = await ask('video_browse', { connection: service, query: 'サンプル' });
+  assert.equal(name, 'MeguLit 示例视频服务'); assert.equal(JSON.stringify(found).includes('127.0.0.1'), false, '页面拿不到服务的地址');
+  const { id } = await ask('video_add', { connection: service, id: found.items[0].id }), detail = await ask('video_detail', { id });
   const play = await ask('video_play', { id, episode: detail.episodes[1].id });
   assert.deepEqual(play.qualities, ['MP4', 'HLS']); assert.equal(play.tracks.study.cues.length, 5); assert.equal(play.tracks.assist.cues.length, 5);
   assert.equal((await ask('video_switch', { session: play.session, stream: 1 })).kind, 'hls');
 
   let reply = {};
   const bad = await serve((req, res) => { const name = req.url.split('?')[0].slice(1); if (name === 'manifest' && !reply.manifest) reply.manifest = { protocol: 'megulit-video', version: 1 }; const data = reply[name]; if (data === undefined) { res.writeHead(500); res.end(); return; } res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(typeof data === 'string' ? data : JSON.stringify(data)); });
-  const connect = () => ask('video_service', { operation: 'connect', address: bad });
+  const connect = () => ask('video_servers', { operation: 'connect', protocol: 'video-service', address: bad });
   reply = { manifest: { protocol: 'other' } }; await assert.rejects(connect(), /VIDEO_SERVICE_PROTOCOL/);
   reply = { manifest: { protocol: 'megulit-video', version: 2 } }; await assert.rejects(connect(), /VIDEO_SERVICE_VERSION/);
-  reply = {}; await connect();
-  const search = async items => { reply.search = items; return ask('video_browse', { source: 'service', retry: true }); };
+  reply = {}; const { id: broken } = await connect();
+  const search = async items => { reply.search = items; return ask('video_browse', { connection: broken, retry: true }); };
   await assert.rejects(search('[1'), /VIDEO_SERVICE_RESPONSE/);
   await assert.rejects(search({ items: [{ id: 1, title: 'x' }] }), /VIDEO_SERVICE_RESPONSE/);
   await assert.rejects(search({ items: [{ id: 'a', title: 'x', cover: 'http://127.0.0.1:1/x.jpg' }] }), /VIDEO_SERVICE_ORIGIN/);
   await assert.rejects(search('"' + 'x'.repeat(1100000) + '"'), /VIDEO_SERVICE_SIZE/);
   assert.equal((await search({ items: [{ id: 'a', title: 'x'.repeat(900) + '\n', extra: 1 }], next: null })).items[0].title.length, 300);
   reply.work = { title: 'x', episodes: [{ id: 'e', title: 'x' }] };
-  const work = await ask('video_add', { source: 'service', id: 'a' }), episode = (await ask('video_detail', { id: work.id })).episodes[0].id;
+  const work = await ask('video_add', { connection: broken, id: 'a' }), episode = (await ask('video_detail', { id: work.id })).episodes[0].id;
   reply.play = { streams: [{ url: 'x.exe', type: 'exe' }] }; await assert.rejects(ask('video_play', { id: work.id, episode }), /VIDEO_SERVICE_RESPONSE/);
   reply.play = { streams: [{ url: 'http://10.0.0.1/x', type: 'mp4' }] }; await assert.rejects(ask('video_play', { id: work.id, episode }), /VIDEO_SERVICE_ORIGIN/);
 });

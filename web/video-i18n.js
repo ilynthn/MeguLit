@@ -2,10 +2,10 @@
 /* 看视频的全部界面文字（中 / 英 / 日），和错误代码的说法 */
 const WORDS = {
   zh: {
-    kind: '影视', paste: '把视频链接粘贴到这里', play: '播放', opening: '正在打开…', file: '打开文件', folder: '打开文件夹', server: '媒体服务器', service: '本地视频服务', recent: '最近在看', drop: '松手就能播', untitled: '未命名视频', addServer: '添加媒体服务器', signedIn: '已连接', phonetics: '单词上面标音标', filling: '后面的还在读，边看边补上',
+    kind: '影视', paste: '把视频链接粘贴到这里', play: '播放', opening: '正在打开…', file: '打开文件', folder: '打开文件夹', server: '媒体服务器', service: '视频服务', recent: '最近在看', drop: '松手就能播', untitled: '未命名视频', addServer: '添加来源', signedIn: '已连接', phonetics: '单词上面标音标', filling: '后面的还在读，边看边补上',
     back: '返回', search: '搜索', noResults: '没有找到', empty: '这里还没有视频', loadMore: '再加载一些', loading: '正在读取…', retry: '再试一次', home: '全部',
     connect: '连接', connecting: '正在连接…', cancel: '取消', disconnect: '断开', address: '服务器地址', addressHint: '例如 192.168.1.10:8096', username: '用户名', password: '密码',
-    kept: '密码只用来登录这一次，不会保存。', insecure: '这个地址没有加密，密码和画面在网络上是明文。只在自己家里的网络这样用。', serviceAddress: '服务地址', serviceHint: '例如 http://127.0.0.1:8765/', serviceNote: '你自己在这台电脑或局域网里跑的视频服务。', serviceDocs: '接口说明', turnOff: '关掉',
+    kept: '密码只用来登录这一次，不会保存。', insecure: '这个地址没有加密，密码和画面在网络上是明文。只在自己家里的网络这样用。', serviceAddress: '服务地址', serviceHint: '例如 http://127.0.0.1:8765/', serviceNote: '照 MeguLit 的接口写的视频服务。在外网的要用 https。', serviceDocs: '接口说明',
     watch: '播放', resume: '接着看', restart: '从头播放', episodes: '分集', episodeCount: n => `共 ${n} 集`, all: '全部分集', less: '收起', here: '看到这里', watched: '看完了', left: text => `还剩 ${text}`, unwatched: '还没开始看', percent: p => `${p}%`, lastWatched: '上次观看', synopsis: '简介', rename: '改名', renamePrompt: '新的名字', save: '保存', relink: '换一条链接', remove: '移出库', removed: '已移出库，看到哪里还会记着',
     pause: '暂停', previous: '上一句', next: '下一句', again: '再听一遍这句', volume: '音量', mute: '静音', unmute: '取消静音', speed: '播放速度', subtitles: '字幕', audio: '音轨', quality: '清晰度', fullscreen: '全屏', exitFullscreen: '退出全屏', nextEpisode: '下一集', replay: '从头再看', progress: '进度',
     rows: { study: '原文', assist: '第二行', third: '第三行' }, modes: { main: '只看原文', dual: '双语', triple: '三语', peek: '先藏译文', none: '全部隐藏' }, places: { bottom: '都在下面', split: '译文放上面' }, backs: { none: '描边', shade: '半透明', glass: '毛玻璃' },
@@ -14,13 +14,14 @@ const WORDS = {
     keepWatching: '接着看', mine: '片单', atEpisode: n => `看到第 ${n} 集`, fromServer: name => `来自 ${name}`, forms: { all: '全部', anime: '动画', series: '电视剧', film: '电影' }, form: '类型',
     sameShow: (one, other) => `「${one}」和「${other}」好像是同一部`, group: '放到一起', apart: '不是同一部', addToLibrary: '加入库', added: '已加入库', seasons: '哪一季', tooMany: '太多了，先列到这里。搜一下名字更快', component: '网页视频组件', componentAsk: mb => `播放网页里的视频需要一个小组件（yt-dlp），约 ${mb} MB。从它的官方发布页下载，不用时可以删掉。`,
     download: '下载', downloading: p => `正在下载 ${p}%`, update: '更新', updated: '更新好了', uninstall: '删掉', latest: '已经是最新的', reconnect: '重新登录', automatic: '自动生成', about: '作品资料', words: '关联单词', sentences: '收录句子', find: '查资料', findHint: '片名', episodeNumber: n => `第 ${n} 集`, nextUp: '下一集', minutes: n => `${n} 分钟`, matched: '是哪一部', found: '资料换好了', join: '放进另一部', joinTo: '放进哪一部', joinNumber: '第几集', joined: '放好了', relocate: '重新选文件', relocated: '找到了', more: n => `还有 ${n} 条`,
-    videoFile: '视频文件', videoLink: '视频链接'
+    videoFile: '视频文件', videoLink: '视频链接',
+    davHint: '例如 https://nas.example.com/dav/', listHint: 'https:// 开头的地址，或者一个文件', pageHint: 'https:// 开头的网页地址', listNote: '写着许多视频名字和地址的 M3U 或 M3U8 列表。', pageNote: '在 MeguLit 的窗口里打开这个网页。能读到网页的字幕就可以点词，读不到会告诉你。要登录就在网页里自己登。', keptHere: '地址和密码加密存在这台电脑上，不会发到别处。', optional: '没有就空着', choose: '选文件', openPage: '打开', webPage: '网页', inPage: '在网页里看', webWaiting: '在左边的网页里点开要看的视频', webReading: '正在找字幕…', webSilent: '这个网页的字幕读不到，点不了词，视频照常看。网页里有字幕开关的话，打开它试试。', seasonNumber: n => `第 ${n} 季`, searchHere: '在这个文件夹里找'
   },
   en: {
-    kind: 'Shows & films', paste: 'Paste a video link here', play: 'Play', opening: 'Opening…', file: 'Open a file', folder: 'Open a folder', server: 'Media server', service: 'Local video service', recent: 'Watching lately', drop: 'Drop to play', untitled: 'Untitled video', addServer: 'Add a media server', signedIn: 'Connected', phonetics: 'Show phonetics above words', filling: 'Still reading the rest. It fills in while you watch.',
+    kind: 'Shows & films', paste: 'Paste a video link here', play: 'Play', opening: 'Opening…', file: 'Open a file', folder: 'Open a folder', server: 'Media server', service: 'Video service', recent: 'Watching lately', drop: 'Drop to play', untitled: 'Untitled video', addServer: 'Add a source', signedIn: 'Connected', phonetics: 'Show phonetics above words', filling: 'Still reading the rest. It fills in while you watch.',
     back: 'Back', search: 'Search', noResults: 'Nothing found', empty: 'No videos here yet', loadMore: 'Load more', loading: 'Loading…', retry: 'Try again', home: 'All',
     connect: 'Connect', connecting: 'Connecting…', cancel: 'Cancel', disconnect: 'Disconnect', address: 'Server address', addressHint: 'For example 192.168.1.10:8096', username: 'User name', password: 'Password',
-    kept: 'The password is used to sign in once and is never saved.', insecure: 'This address is not encrypted: the password and the video travel in plain text. Only use it on your own home network.', serviceAddress: 'Service address', serviceHint: 'For example http://127.0.0.1:8765/', serviceNote: 'A video service you run yourself on this PC or your local network.', serviceDocs: 'How to write one', turnOff: 'Turn off',
+    kept: 'The password is used to sign in once and is never saved.', insecure: 'This address is not encrypted: the password and the video travel in plain text. Only use it on your own home network.', serviceAddress: 'Service address', serviceHint: 'For example http://127.0.0.1:8765/', serviceNote: 'A video service written for MeguLit. One outside your network has to use https.', serviceDocs: 'How to write one',
     watch: 'Play', resume: 'Continue', restart: 'Play from the start', episodes: 'Episodes', episodeCount: n => n === 1 ? '1 episode' : `${n} episodes`, all: 'All episodes', less: 'Show less', here: 'You are here', watched: 'Watched', left: text => `${text} left`, unwatched: 'Not started', percent: p => `${p}%`, lastWatched: 'Last watched', synopsis: 'Synopsis', rename: 'Rename', renamePrompt: 'New name', save: 'Save', relink: 'Use another link', remove: 'Remove from library', removed: 'Removed. Your place is remembered.',
     pause: 'Pause', previous: 'Previous line', next: 'Next line', again: 'Hear this line again', volume: 'Volume', mute: 'Mute', unmute: 'Unmute', speed: 'Speed', subtitles: 'Subtitles', audio: 'Audio', quality: 'Quality', fullscreen: 'Full screen', exitFullscreen: 'Exit full screen', nextEpisode: 'Next episode', replay: 'Watch again', progress: 'Progress',
     rows: { study: 'Original', assist: 'Second line', third: 'Third line' }, modes: { main: 'Original only', dual: 'Two languages', triple: 'Three languages', peek: 'Hide translation first', none: 'Hide all' }, places: { bottom: 'All at the bottom', split: 'Translation on top' }, backs: { none: 'Outline', shade: 'Shaded', glass: 'Frosted' },
@@ -29,13 +30,14 @@ const WORDS = {
     keepWatching: 'Continue watching', mine: 'My list', atEpisode: n => `Episode ${n}`, fromServer: name => `From ${name}`, forms: { all: 'All', anime: 'Animation', series: 'TV series', film: 'Films' }, form: 'Type',
     sameShow: (one, other) => `“${one}” and “${other}” look like the same show`, group: 'Put together', apart: 'Different shows', addToLibrary: 'Add to library', added: 'Added to your library', seasons: 'Which season', tooMany: 'That is a lot, so the list stops here. Searching by name is faster.', component: 'Web video add-on', componentAsk: mb => `Playing videos from web pages needs a small add-on (yt-dlp), about ${mb} MB. It comes from its official release page, and you can delete it any time.`,
     download: 'Download', downloading: p => `Downloading ${p}%`, update: 'Update', updated: 'Updated', uninstall: 'Delete', latest: 'Already up to date', reconnect: 'Sign in again', automatic: 'auto-generated', about: 'About', words: 'Linked words', sentences: 'Saved sentences', find: 'Look up details', findHint: 'Title', episodeNumber: n => `Episode ${n}`, nextUp: 'Next up', minutes: n => `${n} min`, matched: 'Which one is it', found: 'Details updated', join: 'Move into another show', joinTo: 'Which show', joinNumber: 'Episode number', joined: 'Moved', relocate: 'Find the file', relocated: 'Found it', more: n => `${n} more`,
-    videoFile: 'Video file', videoLink: 'Video link'
+    videoFile: 'Video file', videoLink: 'Video link',
+    davHint: 'For example https://nas.example.com/dav/', listHint: 'An https:// address, or a file', pageHint: 'A web page address starting with https://', listNote: 'An M3U or M3U8 list with the names and addresses of many videos.', pageNote: 'Opens the page inside MeguLit. If its subtitles can be read you can click words, and if not MeguLit tells you. Sign in on the page itself if it asks.', keptHere: 'The address and password are encrypted on this PC and sent nowhere else.', optional: 'Leave empty if there is none', choose: 'Choose a file', openPage: 'Open', webPage: 'Web page', inPage: 'Watch on the page', webWaiting: 'Open the video you want on the page to the left', webReading: 'Looking for subtitles…', webSilent: 'The subtitles on this page cannot be read, so words cannot be clicked. The video still plays. If the page has a subtitle button, try turning it on.', seasonNumber: n => `Season ${n}`, searchHere: 'Search this folder'
   },
   ja: {
-    kind: 'アニメ・ドラマ', paste: '動画のリンクをここに貼り付け', play: '再生', opening: '開いています…', file: 'ファイルを開く', folder: 'フォルダーを開く', server: 'メディアサーバー', service: 'ローカル動画サービス', recent: '最近見ている', drop: 'ドロップすると再生します', untitled: '無題の動画', addServer: 'メディアサーバーを追加', signedIn: '接続済み', phonetics: '単語の上に発音記号を出す', filling: '残りは読み込み中です。見ているあいだに埋まります。',
+    kind: 'アニメ・ドラマ', paste: '動画のリンクをここに貼り付け', play: '再生', opening: '開いています…', file: 'ファイルを開く', folder: 'フォルダーを開く', server: 'メディアサーバー', service: '動画サービス', recent: '最近見ている', drop: 'ドロップすると再生します', untitled: '無題の動画', addServer: '追加元を増やす', signedIn: '接続済み', phonetics: '単語の上に発音記号を出す', filling: '残りは読み込み中です。見ているあいだに埋まります。',
     back: '戻る', search: '検索', noResults: '見つかりませんでした', empty: 'まだ動画がありません', loadMore: 'さらに読み込む', loading: '読み込み中…', retry: 'もう一度試す', home: 'すべて',
     connect: '接続', connecting: '接続中…', cancel: 'キャンセル', disconnect: '切断', address: 'サーバーのアドレス', addressHint: '例：192.168.1.10:8096', username: 'ユーザー名', password: 'パスワード',
-    kept: 'パスワードはこのログインにだけ使い、保存しません。', insecure: 'このアドレスは暗号化されていません。パスワードも映像もそのまま流れるので、自宅のネットワークでだけ使ってください。', serviceAddress: 'サービスのアドレス', serviceHint: '例：http://127.0.0.1:8765/', serviceNote: 'このパソコンや LAN で自分が動かしている動画サービスです。', serviceDocs: '仕様を見る', turnOff: 'オフにする',
+    kept: 'パスワードはこのログインにだけ使い、保存しません。', insecure: 'このアドレスは暗号化されていません。パスワードも映像もそのまま流れるので、自宅のネットワークでだけ使ってください。', serviceAddress: 'サービスのアドレス', serviceHint: '例：http://127.0.0.1:8765/', serviceNote: 'MeguLit の仕様に合わせた動画サービスです。LAN の外にあるものは https が必要です。', serviceDocs: '仕様を見る',
     watch: '再生', resume: '続きを見る', restart: '最初から再生', episodes: 'エピソード', episodeCount: n => `全${n}話`, all: 'すべてのエピソード', less: '閉じる', here: 'ここまで見た', watched: '視聴済み', left: text => `残り ${text}`, unwatched: 'まだ見ていません', percent: p => `${p}%`, lastWatched: '前回の視聴', synopsis: 'あらすじ', rename: '名前を変える', renamePrompt: '新しい名前', save: '保存', relink: '別のリンクにする', remove: 'ライブラリから外す', removed: 'ライブラリから外しました。見た位置は残っています',
     pause: '一時停止', previous: '前のセリフ', next: '次のセリフ', again: 'このセリフをもう一度', volume: '音量', mute: 'ミュート', unmute: 'ミュート解除', speed: '再生速度', subtitles: '字幕', audio: '音声', quality: '画質', fullscreen: '全画面', exitFullscreen: '全画面を終了', nextEpisode: '次の話', replay: 'もう一度見る', progress: '再生位置',
     rows: { study: '原文', assist: '2 行目', third: '3 行目' }, modes: { main: '原文だけ', dual: '2 言語', triple: '3 言語', peek: '訳をあとで見る', none: 'すべて隠す' }, places: { bottom: 'すべて下', split: '訳を上に' }, backs: { none: '縁取り', shade: '半透明', glass: 'すりガラス' },
@@ -44,7 +46,8 @@ const WORDS = {
     keepWatching: '続きを見る', mine: 'マイリスト', atEpisode: n => `第${n}話まで`, fromServer: name => `${name} から`, forms: { all: 'すべて', anime: 'アニメ', series: 'ドラマ', film: '映画' }, form: '種類',
     sameShow: (one, other) => `「${one}」と「${other}」は同じ作品のようです`, group: 'まとめる', apart: '別の作品', addToLibrary: 'ライブラリに追加', added: 'ライブラリに追加しました', seasons: 'どのシーズン', tooMany: '多すぎるので、ここまでにします。名前で検索すると早く見つかります', component: 'ウェブ動画の部品', componentAsk: mb => `ウェブページの動画を再生するには小さな部品（yt-dlp、約 ${mb} MB）が必要です。公式の配布ページから取得し、いつでも削除できます。`,
     download: 'ダウンロード', downloading: p => `ダウンロード中 ${p}%`, update: '更新', updated: '更新しました', uninstall: '削除', latest: '最新の状態です', reconnect: 'もう一度ログイン', automatic: '自動生成', about: '作品情報', words: '関連単語', sentences: '保存した例文', find: '作品の情報を探す', findHint: '作品名', episodeNumber: n => `第${n}話`, nextUp: '次の話', minutes: n => `${n} 分`, matched: 'どの作品ですか', found: '情報を更新しました', join: '別の作品に入れる', joinTo: 'どの作品に入れますか', joinNumber: '第何話', joined: '入れました', relocate: 'ファイルを選び直す', relocated: '見つかりました', more: n => `ほか ${n} 件`,
-    videoFile: '動画ファイル', videoLink: '動画のリンク'
+    videoFile: '動画ファイル', videoLink: '動画のリンク',
+    davHint: '例：https://nas.example.com/dav/', listHint: 'https:// で始まるアドレス、またはファイル', pageHint: 'https:// で始まるウェブページのアドレス', listNote: 'たくさんの動画の名前とアドレスが書かれた M3U・M3U8 のリストです。', pageNote: 'このページを MeguLit の中で開きます。字幕を読み取れれば単語を調べられ、読み取れないときはお知らせします。ログインが必要ならページの中で行ってください。', keptHere: 'アドレスとパスワードはこのパソコンに暗号化して保存し、ほかへは送りません。', optional: 'なければ空欄', choose: 'ファイルを選ぶ', openPage: '開く', webPage: 'ウェブページ', inPage: 'ページの中で見る', webWaiting: '左のページで見たい動画を開いてください', webReading: '字幕を探しています…', webSilent: 'このページの字幕は読み取れないため、単語を調べられません。動画はそのまま見られます。ページに字幕ボタンがあれば、オンにしてみてください。', seasonNumber: n => `第${n}期`, searchHere: 'このフォルダー内を検索'
   }
 };
 /* 一行一个代码：中 / 英 / 日 */
@@ -82,15 +85,21 @@ const ERRORS = {
   VIDEO_STREAM_TYPE: ['对方给的不是视频', 'What came back is not a video', '届いたのは動画ではありませんでした'],
   VIDEO_STREAM_SIZE: ['这个视频的分段清单太长了，放不了', 'This video’s list of segments is too long to play', 'この動画の分割リストが長すぎて再生できません'],
   VIDEO_SERVICE_ADDRESS: ['服务地址不对，要以 http 开头', 'That service address is not valid. It has to start with http.', 'サービスのアドレスが正しくありません。http から始めてください'],
-  VIDEO_SERVICE_PRIVATE: ['只能连这台电脑或局域网里的服务', 'Only services on this PC or your local network can be used', 'このパソコンか LAN 内のサービスにだけ接続できます'],
-  VIDEO_SERVICE_OFFLINE: ['连不上本地视频服务，看看它开着没有', 'Could not reach the local video service. Check that it is running.', 'ローカル動画サービスにつながりません。起動しているか確認してください'],
-  VIDEO_SERVICE_TIMEOUT: ['本地视频服务太久没有回答', 'The local video service took too long to answer', 'ローカル動画サービスの応答がありませんでした'],
+  VIDEO_SERVICE_PRIVATE: ['外网的服务要用 https 开头的地址', 'A service outside your network has to use https', 'LAN の外のサービスには https のアドレスが必要です'],
+  VIDEO_SERVICE_OFFLINE: ['连不上这个视频服务，看看它开着没有', 'Could not reach the video service. Check that it is running.', '動画サービスにつながりません。起動しているか確認してください'],
+  VIDEO_SERVICE_TIMEOUT: ['视频服务太久没有回答', 'The video service took too long to answer', '動画サービスの応答がありませんでした'],
   VIDEO_SERVICE_PROTOCOL: ['这个地址上不是 MeguLit 的视频服务', 'There is no MeguLit video service at that address', 'このアドレスには MeguLit 用の動画サービスがありません'],
   VIDEO_SERVICE_VERSION: ['这个服务的协议版本对不上，更新 MeguLit 或者这个服务', 'The service speaks a different protocol version. Update MeguLit or the service.', 'サービスのプロトコルのバージョンが合いません。MeguLit かサービスを更新してください'],
   VIDEO_SERVICE_ORIGIN: ['服务给的地址指到了别处，没有打开', 'The service pointed somewhere else, so it was not opened', 'サービスが別の場所を指していたため、開きませんでした'],
   VIDEO_SERVICE_SIZE: ['服务返回的内容太大了', 'The service sent too much data', 'サービスから届いたデータが大きすぎます'],
   VIDEO_SERVICE_RESPONSE: ['服务返回的内容看不懂', 'The service’s answer made no sense', 'サービスの応答を読み取れません'],
-  VIDEO_SERVICE_OFF: ['本地视频服务没有打开', 'The local video service is turned off', 'ローカル動画サービスはオフになっています'],
+  VIDEO_DAV_RESPONSE: ['这个地址上没有 WebDAV，确认一下路径', 'There is no WebDAV at that address. Check the path.', 'このアドレスに WebDAV がありません。パスを確認してください'],
+  VIDEO_LIST_ADDRESS: ['填一个 http 开头的地址，或者选一个文件', 'Enter an address starting with http, or choose a file', 'http で始まるアドレスを入力するか、ファイルを選んでください'],
+  VIDEO_LIST_FORMAT: ['这里面不是 M3U 列表', 'That is not an M3U list', 'M3U のリストではありません'],
+  VIDEO_LIST_STREAM: ['这是一个视频，不是列表。直接贴到上面的框里播', 'That is one video, not a list. Paste it into the box at the top to play it.', 'リストではなく 1 本の動画です。上の欄に貼り付けて再生してください'],
+  VIDEO_LIST_SIZE: ['这份列表太大了，没有读', 'That list is too large, so it was not read', 'リストが大きすぎるため、読み込みませんでした'],
+  VIDEO_LIST_GONE: ['列表里没有这一条了', 'The list no longer has this one', 'リストにこの項目はもうありません'],
+  VIDEO_LINK_M3U: ['这是一份视频列表，从「添加来源」里的 M3U 加进来', 'That is a list of videos. Add it under “Add a source”, M3U.', '動画のリストです。「追加元を増やす」の M3U から追加してください'],
   VIDEO_NO_EPISODES: ['这一部里没有能播的分集', 'There is nothing to play in this one', '再生できるエピソードがありません'],
   VIDEO_NOT_FOUND: ['这部视频已经不在库里了', 'This video is no longer in your library', 'この動画はもうライブラリにありません'],
   VIDEO_EPISODE_NOT_FOUND: ['这一集找不到了', 'That episode could not be found', 'このエピソードは見つかりません'],
@@ -144,7 +153,7 @@ const entryOf = (one, work) => Number.isFinite(one.number) && work.info?.episode
 export function episodeName(one, work, locale) {
   const known = entryOf(one, work)?.[SAID[locale]], numbered = Number.isFinite(one.number);
   if (known) return known;
-  if (numbered && ['link', 'local'].includes(work.source)) return videoWords(locale).episodeNumber(one.number);
+  if (numbered && ['link', 'local', 'dav', 'list'].includes(work.source)) return videoWords(locale).episodeNumber(one.number);
   return numbered ? one.title.replace(new RegExp(`^0*${one.number}\\s*[.．、:：-]\\s*`), '') || one.title : one.title;
 }
 const chinese = text => /\p{Script=Han}/u.test(text) && !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text);

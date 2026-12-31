@@ -47,13 +47,14 @@ function describe(input) {
 }
 
 /* 同名字幕：第1話.mp4 认 第1話.srt、第1話.ja.srt、第1話.中文.ass */
+function belongs(video, one) { const name = stem(video).toLowerCase(), own = stem(one).toLowerCase(); return SUBTITLES.has(path.extname(one).toLowerCase()) && (own === name || own.startsWith(name + '.')); }
 function sidecars(file) {
-  const dir = path.dirname(file), name = stem(file).toLowerCase(), places = [dir];
+  const dir = path.dirname(file), places = [dir];
   try { for (const item of fs.readdirSync(dir, { withFileTypes: true })) if (item.isDirectory() && FOLDERS.has(item.name.toLowerCase())) places.push(path.join(dir, item.name)); } catch { return []; }
   return places.flatMap(place => {
     let names = [];
     try { names = fs.readdirSync(place); } catch {}
-    return names.filter(one => SUBTITLES.has(path.extname(one).toLowerCase()) && (stem(one).toLowerCase() === name || stem(one).toLowerCase().startsWith(name + '.')))
+    return names.filter(one => belongs(path.basename(file), one))
       .sort(natural.compare).map(one => path.join(place, one));
   }).slice(0, 40);
 }
@@ -71,4 +72,4 @@ function play(ref) {
     subtitles: sidecars(file).map(one => ({ label: path.basename(one), language: '', read: () => readSubtitle(one).bytes })) };
 }
 
-module.exports = { describe, play, readSubtitle, isVideo };
+module.exports = { FOLDERS, belongs, stem, describe, play, readSubtitle, isVideo };

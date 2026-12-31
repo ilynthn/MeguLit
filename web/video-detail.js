@@ -70,7 +70,7 @@ export async function mountVideoDetail(box, { api, invoke, locale, esc, toast, i
   }
   /* 停下的那一帧在本机；服务器的剧照先看缓存，新取的缩小了再存 */
   async function thumb(place) {
-    const one = data.episodes[place.dataset.at], ask = { source: 'server', connection: data.work.origin, id: one.picture };
+    const one = data.episodes[place.dataset.at], ask = { connection: data.work.origin, id: one.picture };
     try {
       let url = '';
       if (place.dataset.thumb === 'still') url = (await api('video_still', { id, episode: one.id })).data;
@@ -125,7 +125,7 @@ export async function mountVideoDetail(box, { api, invoke, locale, esc, toast, i
   async function season(next, picker) {
     if (next === data.work.season) return;
     picker.toggleAttribute('data-busy', true);
-    try { const added = await api('video_add', { source: 'server', connection: data.work.origin, id: next, view, locale }); if (!dead()) openWork(added.id); }
+    try { const added = await api('video_add', { connection: data.work.origin, id: next, view, locale }); if (!dead()) openWork(added.id); }
     catch (error) {
       picker.removeAttribute('data-busy'); if (picker.matches('select')) picker.value = data.work.season;
       if (error?.message === 'VIDEO_SERVER_AUTH') connectServer({ api, locale, esc }, { replace: data.work.origin, onDone: () => void season(next, picker) }); else oops(error);

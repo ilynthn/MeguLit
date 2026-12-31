@@ -176,7 +176,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   /* 文件挪了地方就重新选，登录过期就重新登录；弄好接着放 */
   async function mend() {
     const at = seconds, page = await import('./video-page.js'), goOnFrom = () => void load(episode, { from: at || null });
-    if (detail.work.source === 'server') { page.connectServer({ api, locale, esc: escape }, { replace: detail.work.origin, onDone: goOnFrom }); return; }
+    if (['server', 'dav'].includes(detail.work.source)) { page.connectServer({ api, invoke, locale, esc: escape }, { replace: detail.work.origin, protocol: detail.work.source === 'dav' ? 'video-dav' : '', onDone: goOnFrom }); return; }
     if (await page.relocate({ api, invoke, locale, toast }, id)) goOnFrom();
   }
   function relink() {
