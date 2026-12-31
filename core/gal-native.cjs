@@ -522,11 +522,26 @@ class GalNative {
     if(message.type==='layout'&&message.clientWidth&&message.clientHeight)this.styleSync.resize(message.clientWidth,message.clientHeight); this.onEvent(message);if(!transportOnly&&((typeof message.bound==='boolean'&&oldBound!==message.bound)||(typeof message.coverEnabled==='boolean'&&oldCover!==message.coverEnabled))){this.controller.modeChanged();this.controller.apply();} }
   // Anki: the game's own sound and picture. Lines are remembered with the time they arrived; a card's sentence is cut
   // from its line's start to the next line's start (or now) out of the bridge's in-memory recording of the game.
-  setGameAudio(enabled){this.gameAudioWanted=!!enabled;this.send({type:'gameAudio',enabled:this.gameAudioWanted});}
-  rememberLine(text){if(typeof text!=='string'||!text.trim())return;const lines=this.lines||(this.lines=[]);if(String(lines.at(-1)?.text||'').replace(/\s+/g,'')===text.replace(/\s+/g,''))return; /* E270: a re-sent line with other breaks is the same line */lines.push({text,at:Date.now()});this.keepVoice(lines.at(-2));try{this.onLine?.(text);}catch{}/* voice-harvest.cjs: line times for the game's own voice clips */if(lines.length>300)lines.splice(0,lines.length-300);}
+  setGameAudio(enabled){this.gameAudioWanted=!!enabled;if(!this.voiceDirect)try{this.voiceDirect=this.voicesDirect?.()===true;}catch{}this.send({type:'gameAudio',enabled:this.gameAudioWanted&&!this.voiceDirect});}
+  /* 2026-12-31 a line whose own clip is in the game's files (or that has none) is not recorded: voiceSettled (game-voice.cjs)
+     says so as it arrives, or a moment later when its script row is still being found. After six such lines in a row, in
+     a game whose clips are known to open, the capture stops; the first line that is not settled starts it again. That line began before the capture, so it gets no clip. */
+  settleVoice(line,late=false){
+    if(typeof this.voiceSettled!=='function')return;
+    try{line.settled=this.voiceSettled(line.text)===true;}catch{}
+    if(line.settled){
+      this.settledLines=(this.settledLines||0)+1;
+      if(!this.voiceDirect&&this.settledLines>=6){try{this.voiceDirect=this.voicesDirect?.()===true;}catch{}if(this.voiceDirect)this.send({type:'gameAudio',enabled:false});}
+    }else if(!late)setTimeout(()=>{if(this.lines?.at(-1)===line)this.settleVoice(line,true);},250).unref?.();
+    else{
+      this.settledLines=0;
+      if(this.voiceDirect){this.voiceDirect=false;this.gameAudioSince=Date.now();this.send({type:'gameAudio',enabled:!!this.gameAudioWanted});}
+    }
+  }
+  rememberLine(text){if(typeof text!=='string'||!text.trim())return;const lines=this.lines||(this.lines=[]);if(String(lines.at(-1)?.text||'').replace(/\s+/g,'')===text.replace(/\s+/g,''))return; /* E270: a re-sent line with other breaks is the same line */lines.push({text,at:Date.now()});this.settleVoice(lines.at(-1));this.keepVoice(lines.at(-2));try{this.onLine?.(text);}catch{}/* voice-harvest.cjs: line times for the game's own voice clips */if(lines.length>300)lines.splice(0,lines.length-300);}
   /* E450 runtime source of the game's own voice: when the next line arrives, the clip recorded for the line before it is
      handed to onLineVoice (game-voice.cjs keeps it for that line). Only with the game sound capture on. */
-  keepVoice(line){if(!line||!this.gameAudioWanted||typeof this.onLineVoice!=='function'||line.voiceKept)return;line.voiceKept=true;const text=line.text;setTimeout(()=>{this.gameMedia(text,Date.now(),false).then(m=>{if(m?.matched&&m.audio?.data)this.onLineVoice(text,m.audio.data);}).catch(()=>{});},300).unref?.();}
+  keepVoice(line){if(!line||line.settled||this.voiceDirect||!this.gameAudioWanted||typeof this.onLineVoice!=='function'||line.voiceKept)return;line.voiceKept=true;const text=line.text;setTimeout(()=>{this.gameMedia(text,Date.now(),false).then(m=>{if(m?.matched&&m.audio?.data)this.onLineVoice(text,m.audio.data);}).catch(()=>{});},300).unref?.();}
   gameMedia(text,now=Date.now(),screenshot=true){const {spoken}=require('./island-source.js'),norm=v=>spoken(String(v||'')).replace(/<[^>]*>/g,'').normalize('NFKC').replace(/\s+/g,'');const lines=this.lines||[],want=norm(text);
    let i=want?lines.findLastIndex(line=>norm(line.text)===want):-1;
    if(i<0&&[...want].length>=6)i=lines.findLastIndex(line=>norm(line.text).endsWith(want));
@@ -538,7 +553,7 @@ class GalNative {
    if(i>=0&&now-lines[i].at>=120000)i=-1;
    const from=i>=0?lines[i].at-450:now,to=i>=0?Math.min(lines[i+1]?.at??now,from+30000):now,id=String(++this.mediaSerial||(this.mediaSerial=1));
    return new Promise(resolve=>{const map=this.mediaPending||(this.mediaPending=new Map());const timer=setTimeout(()=>{map.delete(id);resolve(null);},6000);timer.unref?.();
-    map.set(id,m=>{clearTimeout(timer);/* E454 keep only the spoken run, not the music after it */let wav=i>=0&&m.voiced&&m.wav?m.wav:'';if(wav){try{const t=require('./voice-trim.cjs').trimWav(wav,lines[i].text,{carry:i>0});if(t)wav=t.data?t.data.toString('base64'):'';}catch{}}resolve({audio:wav?{data:wav}:null,screenshot:m.jpeg||null,matched:i>=0,recording:!!m.recording,error:m.audioError||''});});
+    map.set(id,m=>{clearTimeout(timer);/* E454 keep only the spoken run, not the music after it */let wav=i>=0&&lines[i].at-450>=(this.gameAudioSince||0)&&m.voiced&&m.wav?m.wav:'';if(wav){try{const t=require('./voice-trim.cjs').trimWav(wav,lines[i].text,{carry:i>0});if(t)wav=t.data?t.data.toString('base64'):'';}catch{}}resolve({audio:wav?{data:wav}:null,screenshot:m.jpeg||null,matched:i>=0,recording:!!m.recording,error:m.audioError||''});});
     this.send({type:'mediaClip',id,from,to,screenshot});});}
   /* the memory Windows can still promise to programs, in MB, asked of the bridge, which runs anyway; null when it cannot say
      (an older bridge, or it has ended) */

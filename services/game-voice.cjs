@@ -10,7 +10,12 @@
    may use a clip only when the available evidence agrees. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const PROVIDERS=['./original-engines/npk.cjs','./original-engines/catsystem2.cjs','./original-engines/yuris.cjs','./original-engines/fvp.cjs','./original-engines/iga.cjs','./original-engines/paz.cjs','./original-engines/aquaplus.cjs','./original-engines/mages.cjs','./original-engines/aokana.cjs','./original-engines/ddsystem.cjs','./original-engines/arcg.cjs'];
+/* 2026-12-31 archives whose clips keep their folders. A reference with a folder is never answered by a file of the same name
+   in another folder. */
+const PATH_PROVIDERS=['./original-engines/artemis.cjs','./original-engines/malie.cjs','./original-engines/majiro.cjs','./original-engines/nitro-npa.cjs','./original-engines/nitro-pak.cjs','./original-engines/luca.cjs'];
 const DIR_PROVIDERS=['./original-engines/naninovel-voice.cjs'];
+// Clips listed for a whole folder under their own paths: {name, read}, one inside an app bundle or a Unity player.
+const BUNDLE_PROVIDERS=['./original-engines/tyrano.cjs','./original-engines/unity-audio.cjs'];
 // BGI is an original-text adapter outside the general scenes registry.
 const bgiVoice=require('./original-engines/bgi-voice.cjs');
 function voiceEngine(dir){return bgiVoice.sources(dir)?'bgi':require('./original-engines/scenes.cjs').detect(dir);}
@@ -28,7 +33,7 @@ const index=require('./voice-index.cjs');
 /* 2026-11-15 saved-line voice (user: a CV line of 沙耶の唄 played an AI voice): an engine reader that learned to pair
    voices after its games were scanned raises its revision here; only those games are scanned again (on their next
    start, or when one of their saved lines is played). Hits of an older revision stay valid. */
-const ENGINE_REV={'nitroplus-n4':1,advhd:1,reallive:1,yuris:1};
+const ENGINE_REV={'nitroplus-n4':1,advhd:1,reallive:1,yuris:1,artemis:1,malie:1,majiro:1,tyrano:1,utage:1,arcg:1,'nitro-npa':1,'nitro-pak':1,fvp:1,luca:1};
 /* 2026-11-15 (user: 有的例句和原配音不一致) quiet keys: the lines a game's script plays no voice for, and the pieces of a
    voiced line that the game shows one at a time (沙耶の唄 sy010: 「俺だって解らない。…思う。<k>お前だって…わけないよ」 is one
    clip, 3/003002; the second piece arrived as its own line and a card cut the game sound after it, music and no voice).
@@ -66,9 +71,10 @@ function matchesPath(file,ref,cold){
 }
 // Keep the public catalog's short-name aliases. Playback and indexing use
 // exact mode, where a repeated name must identify just one relative path.
-function catalog(dir,exact=false){const map=new Map(),koe=new Map(),hashed=new Map(),paths=new Map();
- const add=(name,read)=>{
+function catalog(dir,exact=false){const map=new Map(),koe=new Map(),hashed=new Map(),paths=new Map(),strict=new Set();
+ const add=(name,read,folders=false)=>{
   const k=base(name);if(!k)return;
+  if(folders)strict.add(k);
   name=String(name);
   const relative=(path.isAbsolute(name)?path.relative(dir,name):name).replace(/\\/g,'/').toLowerCase();
   const folder=relative.split('/').at(-2)||'';
@@ -103,6 +109,7 @@ function catalog(dir,exact=false){const map=new Map(),koe=new Map(),hashed=new M
  }
  /* engines whose clips are found per folder rather than per archive (Unity bundles): {key, read} */
  for(const m of DIR_PROVIDERS){let l=null;try{l=require(m).audioDir?.(dir);}catch{}if(l)for(const e of l){const k=String(e.key).toLowerCase();if(!map.has(k))map.set(k,e.read);}}
+ for(const m of BUNDLE_PROVIDERS){let l=null;try{l=require(m).audioDir(dir);}catch{}if(l)for(const e of l)add(e.name,e.read,true);}
  for(const file of walk(dir)){const low=file.toLowerCase();
   if(AUDIO.test(low)){add(file,()=>fs.readFileSync(file));continue;}
   if(low.endsWith('.xp3')){let t;try{t=xp3.list(file);}catch{}if(!t)continue;
@@ -115,9 +122,9 @@ function catalog(dir,exact=false){const map=new Map(),koe=new Map(),hashed=new M
    const flagged=audio.find(e=>e.encrypted);let open=false;if(flagged){try{open=!!kind(xp3.read(file,flagged));}catch{}}
    let cx=null;if(flagged&&!open){try{cx=require('./original-engines/cx-filter.cjs').forArchive(file);}catch{}}
    for(const e of audio)if(!e.encrypted||open||cx)add(e.name,()=>xp3.read(file,e,open?null:cx));continue;}
-  if(low.endsWith('.arc')){const l=arcList(file);if(l)for(const e of l)if(AUDIO.test(e.name))add(e.name,()=>slice(file,e.offset,e.size));continue;}
+  if(low.endsWith('.arc')){const l=arcList(file);if(l){for(const e of l)if(AUDIO.test(e.name))add(e.name,()=>slice(file,e.offset,e.size));continue;}}
   /* archives an engine reader knows: each lists its clips as {name, read} */
-  if(/[.](?:npk|ypf|int|bin|pak|dat|pck|iga|mpk|paz|vpk)$/.test(low)){let l=null;for(const m of PROVIDERS){try{l=require(m).audio?.(file);}catch{}if(l&&l.length)break;}if(l)for(const e of l)add(e.name,e.read);continue;}
+  if(/[.](?:npk|ypf|int|bin|pak|dat|pck|iga|mpk|paz|vpk|arc|npa|lib|pfs(?:[.]\d+)?)$/.test(low)){let l=null,m;for(m of [...PROVIDERS,...PATH_PROVIDERS]){try{l=require(m).audio?.(file);}catch{}if(l&&l.length)break;}if(l)for(const e of l)add(e.name,e.read,PATH_PROVIDERS.includes(m));continue;}
   if(low.endsWith('.nwk')){
    try{for(const e of require('./original-engines/reallive-nwk.cjs').clips(file))if(!koe.has(e.id))koe.set(e.id,e.read);}catch{}
    continue;
@@ -135,7 +142,7 @@ function catalog(dir,exact=false){const map=new Map(),koe=new Map(),hashed=new M
   }
   const key=r.replace(AUDIO,''),parts=key.split('/'),bare=parts.at(-1);
   const group=paths.get(bare);
-  if(typeof group==='string' && (parts.length>2 || parts.length>1&&AUDIO.test(r)||coldPaths.has(group))){
+  if(typeof group==='string' && (parts.length>2 || parts.length>1&&(AUDIO.test(r)||strict.has(bare))||coldPaths.has(group))){
    return matchesPath(group,r,coldPaths.has(group))?map.get(bare):null;
   }
   if(group instanceof Map){
@@ -211,10 +218,33 @@ function seconds(b){if(!b||b.length<44||b.toString('latin1',0,4)!=='RIFF')return
    a recording cut from the game sound does not stand in for it */
 function recordedFits(root,text,audio,game){if(typeof audio==='string')audio=Buffer.from(audio,'base64');const v=verdict(root,text,game);if(v!=='unknown')return false;
  const sec=seconds(audio),n=norm(text).length;if(sec===null||!n)return sec!==null||!!kind(audio);return sec>=Math.min(0.6,n*0.05)&&sec<=2.5+n*0.45;}
+/* The name a script row gives its clip, as the catalog looks it up. The live row (current) and the scan share it. */
+function rowRef(id,voice){
+ const name=String(voice).replace(/\\/g,'/').replace(/^(\.\/)+/,'');
+ if(path.isAbsolute(name)||name.split('/').includes('..'))return null;
+ return id==='renpy'?require('./original-engines/renpy-rpyc.cjs').voiceRef(name):
+  (id==='reallive'||id==='siglus-pck'||id==='siglus')&&/^\d+$/.test(name)?'koe:'+name:
+  name.includes('/')?name:name.replace(AUDIO,'');
+}
+// Lines whose every occurrence in the instruction model plays the same clip, or null when it names none.
+function instructionVoices(root,dir,id){
+ let model=null;
+ try{model=require('./script-model.cjs').read(root,path.join(dir,'game.exe'),id,{});}catch{}
+ if(!model?.length)return null;
+ const rows=require('./original-engines/voice-ref.cjs').exactScenes(model,keyOf,voice=>rowRef(id,voice));
+ return rows[0].lines.length?rows:null;
+}
 // Scan one game: every line whose script names a voice that the folder really holds. Returns counts per engine.
 function scan(root,dir,{engine,scenes}={}){const sc=require('./original-engines/scenes.cjs');
  const id=engine||voiceEngine(dir);if(!id)return {engine:null,lines:0,voiced:0,found:0};
- const list=scenes||(id==='bgi'?bgiVoice.scenes(dir,root):sc.ENGINES[id]?.voiceScenes?.(dir,root,keyOf)||sc.read(id,dir));
+ let list=scenes||(id==='bgi'?bgiVoice.scenes(dir,root):sc.ENGINES[id]?.voiceScenes?.(dir,root,keyOf)||sc.read(id,dir));
+ let extra=[];try{extra=sc.ENGINES[id]?.voiceLines?.(dir,{includeSilent:true})||[];}catch{}
+ // The text-only reader of an engine may leave out the voices that its instruction reader names.
+ let shown=null;
+ if(!scenes&&!extra.length&&!list.some(s=>s.voices?.some(Boolean))){
+  const rows=instructionVoices(root,dir,id);
+  if(rows){shown=list.reduce((n,s)=>n+(s.lines?.length||0),0);list=rows;}
+ }
  const cat=catalogFor(dir),g=gameKey(dir),data=lines(root),missing=new Set();
  // Rescanning replaces this game's tuples only. Other games and recordings
  // remain available even when the same words occur in both scripts.
@@ -254,7 +284,6 @@ function scan(root,dir,{engine,scenes}={}){const sc=require('./original-engines/
    if(whole!==text)pool.say(keyOf(whole),v[i]);
   }
  }
- let extra=[];try{extra=sc.ENGINES[id]?.voiceLines?.(dir,{includeSilent:true})||[];}catch{}
  for(const x of extra){
   if(x.ref)take(x.text,x.ref,false,x.estimated,true);
   else{
@@ -262,6 +291,7 @@ function scan(root,dir,{engine,scenes}={}){const sc=require('./original-engines/
    if(k){pool.silent.add(k);quietKeys.add(k);}
   }
  }
+ if(shown!==null)total=Math.max(shown,total);
  if(voiced>0&&voiced>=total*0.05){
   for(const k of fragments)quietKeys.add(k);
   for(const k of pool.spoken.keys())quietKeys.delete(k);
@@ -330,11 +360,7 @@ function current(reader,text){
     (f.voiceTracks.length!==1||f.voiceTracks[0].voice!==f.voice))return null;
  if(sync?.ambiguousVoice?.(f.text))return null;
  if(typeof f.voice!=='string'||f.voice==='unknown')return;
- const name=f.voice.replace(/\\/g,'/').replace(/^(\.\/)+/,'');
- if(path.isAbsolute(name)||name.split('/').includes('..'))return null;
- const ref=b.id==='renpy'?require('./original-engines/renpy-rpyc.cjs').voiceRef(name):
-  (b.id==='reallive'||b.id==='siglus-pck'||b.id==='siglus')&&/^\d+$/.test(name)?'koe:'+name:
-  name.includes('/')?name:name.replace(AUDIO,'');
+ const ref=rowRef(b.id,f.voice);
  if(!ref)return null;
  const dir=path.dirname(b.exe);
  const lineId=f.id!=='unknown'&&f.id;
@@ -354,6 +380,41 @@ function lookup(root,text,reader,game=readerScope(root,reader)){
   if(info&&info.v!==SCAN_VERSION){try{refresh(root,info);}catch{}return;}
  }
  return describe(k,hit);
+}
+/* 2026-12-31 a line that needs no recording: the script plays nothing for it, or its own clip is in the game's files.
+   The capture of the game's sound and the vocal separation are only for the others (core/gal-native.cjs settleVoice). */
+function settled(root,reader,text){
+ const cue=current(reader,text);
+ if(cue)return direct(root,cue.dir,cue.ref);
+ const h=reader?.gal?.hooks,f=h?.state?.hookScriptFields;
+ if(cue===null)return !!f&&f.text===h.state.hookSource&&!h.semanticPending&&!h.state.hookRecovering&&f.id!=='unknown'&&(f.voice===null||f.voice==='');
+ return verdict(root,text,readerScope(root,reader))!=='unknown';
+}
+/* True when a game's clips can be read from its files: its scan found them, or (never scanned) a worker opened one just now. */
+const opened=new Map();
+function scannedDirect(root,dir){
+ const g=lines(root).games[gameKey(dir)];
+ return !!g&&!stale(g)&&g.voiced>0?g.found>=g.voiced*0.95:null;
+}
+function direct(root,dir,ref){
+ const known=scannedDirect(root,dir);
+ if(known!==null)return known;
+ const k=gameKey(dir),seen=opened.get(k)||{ok:false,busy:false,tried:new Set()};
+ opened.set(k,seen);
+ if(seen.ok||seen.busy||seen.tried.has(ref)||seen.tried.size>=5)return seen.ok;
+ seen.busy=true;seen.tried.add(ref);
+ const done=ok=>{seen.busy=false;seen.ok||=ok===true;};
+ try{
+  const w=new (require('node:worker_threads').Worker)(path.join(__dirname,'game-voice-worker.cjs'),{workerData:{root,dir,ref}});
+  w.once('message',m=>done(m?.ok));w.once('error',()=>done(false));w.once('exit',()=>{if(seen.busy)done(false);});w.unref?.();
+ }catch{done(false);}
+ return false;
+}
+// Whether this game's clips are known to come out of its files, so that nothing has to be recorded.
+function gameDirect(root,exe){
+ if(!exe)return false;
+ const dir=gameFor(root,exe)?.dir||path.dirname(exe);
+ return scannedDirect(root,dir)??opened.get(gameKey(dir))?.ok===true;
 }
 function audio(root,cue){
  if(!cue)return null;
@@ -428,4 +489,4 @@ function voiceState(root,text,reader,game=readerScope(root,reader)){
  if(hit.ref==='runtime')return !quiet(root).has(keyOf(text),game)&&recordingExists(runtimeFile(root,hit.key,hit.ext))?'ok':null;
  return clipState(root,hit.game,hit.ref);}
 function has(root,text){return voiceState(root,text)==='ok';}
-module.exports={current,scope,readerScope,lookup,audio,clipState,voiceState,refreshStale,verdict,recordedFits,recordingExists,seconds,pieceKeys,QUIET_REV,flush,hashedPaths,scanLater,norm,keyOf,kind,catalog,arcList,ovkList,scan,gameDir,remember,find,has,gameKey,clip,entry,runtimeFile,gameFor,ensureScanned,stale,ENGINE_REV,_reset(){memo=null;quietMemo=null;catalogs.clear();}};
+module.exports={settled,gameDirect,current,scope,readerScope,lookup,audio,clipState,voiceState,refreshStale,verdict,recordedFits,recordingExists,seconds,pieceKeys,QUIET_REV,flush,hashedPaths,scanLater,norm,keyOf,kind,catalog,arcList,ovkList,scan,gameDir,remember,find,has,gameKey,clip,entry,runtimeFile,gameFor,ensureScanned,stale,ENGINE_REV,_reset(){memo=null;quietMemo=null;catalogs.clear();}};

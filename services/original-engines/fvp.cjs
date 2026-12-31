@@ -83,7 +83,10 @@ function voiceAt(b,at,from){for(let q=at-6;q>=Math.max(from,at-32);q--)if(b[q]==
 // E450 the clips of an FVP .bin archive (voice.bin): u32 count, u32 name bytes, {name offset, offset, size} per entry, names.
 function audio(file){if(!/\.bin$/i.test(file))return null;let fd;try{fd=fs.openSync(file,'r');const size=fs.fstatSync(fd).size,h=Buffer.alloc(8);fs.readSync(fd,h,0,8,0);const n=h.readUInt32LE(0),ns=h.readUInt32LE(4);if(!n||n>200000||8+n*12+ns>size)return null;
  const t=Buffer.alloc(n*12+ns);fs.readSync(fd,t,0,t.length,8);const out=[];for(let i=0;i<n;i++){const no=t.readUInt32LE(i*12),o=t.readUInt32LE(i*12+4),s=t.readUInt32LE(i*12+8),at=n*12+no,z=t.indexOf(0,at);if(z<0||o+s>size)return null;
-  const name=t.toString('latin1',at,z);out.push({name:/\.\w{2,4}$/.test(name)?name:name+'.ogg',read:()=>{const g=fs.openSync(file,'r');try{const d=Buffer.alloc(s);fs.readSync(g,d,0,s,o);return d;}finally{fs.closeSync(g);}}});}
+  let name=t.toString('latin1',at,z);
+  // A script's clip number is nine digits; some releases (いろとりどりのセカイ体験版) store the file with eight.
+  if(/(?:^|[\\/])voice[^\\/]*$/i.test(file))name=name.replace(/^\d{1,8}(?=\.|$)/,n=>n.padStart(9,'0'));
+  out.push({name:/\.\w{2,4}$/.test(name)?name:name+'.ogg',read:()=>{const g=fs.openSync(file,'r');try{const d=Buffer.alloc(s);fs.readSync(g,d,0,s,o);return d;}finally{fs.closeSync(g);}}});}
  return out;}catch{return null;}finally{if(fd!==undefined)try{fs.closeSync(fd);}catch{}}}
 // The scenario (the .hcb with the most Japanese) and a Chinese twin with the same header, if any.
 function files(dir){let names;try{names=fs.readdirSync(dir).filter(f=>/\.hcb$/i.test(f));}catch{return null;}if(!names.length)return null;
