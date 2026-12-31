@@ -66,7 +66,7 @@ class Settings{
     /* a work starts from the built-in sizes and the preset (GameStyleSync.base), never the last session: its page shows those, so a
        save of the whole form for another field does not turn a session size into this work's own */
     const work=require('../core/text-defaults.cjs').workBase(this.folder);
-    return gameStyle.clean({...global,...Object.fromEntries(profileTools.sizeKeys.map(k=>[k,work[k]])),sizeSource:work.sizeSource||'',...profileTools.normalize(entry).prefs,textRenderer:global.textRenderer});
+    return gameStyle.clean({...global,...Object.fromEntries(profileTools.sizeKeys.map(k=>[k,work[k]])),sizeSource:work.sizeSource||'',...profileTools.normalize(entry).prefs,hookHide:entry.originalShown!==true/* the work's own switch (core/game-style-sync.cjs) */,textRenderer:global.textRenderer});
   }
   if(v4Scopes.has(scope))return cleanV4(readJSON(this.file('v4-preferences.json')));
   if(nativeScopes.has(scope))return {...nativeDefaults,...readJSON(this.file('native-preferences.json'))};
@@ -91,7 +91,7 @@ class Settings{
      every field, most of them equal to the global ones */
   const global=this.globalScoped(),same=(a,b)=>String(a??'').toLowerCase()===String(b??'').toLowerCase();
   const profiles=Object.entries(entries).filter(([key])=>/^[a-f0-9]{64}$/.test(key)).map(([key,entry])=>{const game=byKey.get(key),prefs=profileTools.normalize(entry)?.prefs||{};
-   return {id:key,name:profileName(this.root,key,entry,game),gameId:game?.id||'',savedAt:entry?.savedAt||0,overrides:Object.keys(prefs).filter(k=>Object.hasOwn(global,k)&&!same(prefs[k],global[k]))};});
+   return {id:key,name:profileName(this.root,key,entry,game),gameId:game?.id||'',savedAt:entry?.savedAt||0,overrides:[...Object.keys(prefs).filter(k=>k!=='hookHide'&&Object.hasOwn(global,k)&&!same(prefs[k],global[k])),...(entry?.originalShown===true?['hookHide']:[])]};});
   return {profiles,gameKeys,playing:/^[a-f0-9]{64}$/.test(playing)?playing:'',scopeGlobal:global};
  }
  /* the global value of every setting a game can hold of its own */
@@ -104,6 +104,7 @@ class Settings{
    if(!document.entries[key]){document.entries[key]={name:String(game.title||'').slice(0,240),prefs:{},sizes:1,savedAt:0,textSavedAt:0,positionSavedAt:0};document.version=3;atomic(file,document);}return {profile:key};}
   const entry=document.entries[profile];if(!/^[a-f0-9]{64}$/.test(profile)||!entry)throw Error('SETTINGS_PROFILE_INVALID');
   const prefs={...(profileTools.normalize(entry)?.prefs||{})};
+  if(action==='clear'||action==='revert'&&Array.isArray(keys)&&keys.includes('hookHide'))delete entry.originalShown;
   if(action==='revert'){for(const key of Array.isArray(keys)?keys:[]){delete prefs[key];if(key==='lineHeight')delete prefs.lineHeightMode;}if(!profileTools.sizeKeys.some(key=>key in prefs))delete prefs.sizeSource;}
   else if(action==='clear'){for(const key of Object.keys(prefs))delete prefs[key];}
   else if(action==='copyGlobal'){for(const[key,value]of Object.entries(this.globalScoped()))if(value!==undefined)prefs[key]=value;prefs.lineHeightMode=this.read('text').lineHeightMode;}
@@ -171,6 +172,7 @@ class Settings{
       if(!/^[a-f0-9]{64}$/.test(profile))throw Error('SETTINGS_PROFILE_INVALID');
       const document=readJSON(this.file('game-style-profiles.json'));const entry=document.entries?.[profile];if(!entry)throw Error('SETTINGS_PROFILE_INVALID');
       const work=require('../core/text-defaults.cjs').workBase(this.folder),own=profileTools.normalize(entry)?.prefs||{},saved=profileTools.ownSizes({...own,...Object.fromEntries(written.map(key=>[key,cleaned[key]]))},work,own);const now=Date.now();
+      if(written.includes('hookHide')&&next.hookHide!==current.hookHide){if(next.hookHide)delete entry.originalShown;else entry.originalShown=true;}
       document.entries[profile]={...entry,prefs:saved,sizes:1,savedAt:now,textSavedAt:scope==='position'?entry.textSavedAt:now,positionSavedAt:scope==='position'?now:entry.positionSavedAt,history:[{id:String(now),savedAt:now,prefs:saved,positionMap:entry.positionMap||null},...(entry.history||[])].slice(0,7)};document.version=3;atomic(this.file('game-style-profiles.json'),document);
     }else if(scope==='text'){
       const presets=require('../core/text-defaults.cjs'),keys=written,style=Object.fromEntries(keys.filter(presets.isTextKey).map(k=>[k,cleaned[k]])),rest=Object.fromEntries(keys.filter(k=>!presets.isTextKey(k)).map(k=>[k,cleaned[k]]));
