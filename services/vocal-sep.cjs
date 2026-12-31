@@ -8,6 +8,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{cre
 const MODEL={repository:'LeeAeron/uvr_mdx-net',revision:'aec129801d2f6d8c44e27d1524991dddfb0988ab',name:'UVR-MDX-NET-Voc_FT.onnx',size:66762490,sha256:'534b2070fcc7df514b13ef660dc8cbb328679c2374d04354a5c42bb14ecce111'};
 const PACKAGES=['numpy==2.5.4','onnxruntime==1.31.1'];
 const HF=['https://huggingface.co','https://hf-mirror.com','https://dl.megulit.com/hf','https://cn-dl.megulit.com/hf'];
+const Memory=require('../core/memory-pressure.cjs');
 const {withPipIndex}=require('../core/python-installer.cjs');
 const dir=root=>path.join(root,'data','vocal-sep'),modelPath=root=>path.join(dir(root),MODEL.name),pylib=root=>path.join(dir(root),'pylib');
 const pythonExe=()=>{if(process.env.MEGULIT_VOCAL_PYTHON)return process.env.MEGULIT_VOCAL_PYTHON;try{const own=require('../core/layout.cjs').python;if(fs.existsSync(own))return own;}catch{}return null;};
@@ -44,9 +45,9 @@ function queued(work,forLine){return new Promise(resolve=>{const job={work,resol
 // Separate one WAV clip (Buffer or base64). Resolves to a WAV Buffer of the voice alone, or null when not ready, failed or pushed out.
 function isolate(root,wav,{line:forLine=false}={}){const input=Buffer.isBuffer(wav)?wav:Buffer.from(String(wav||''),'base64');if(input.length<1000)return Promise.resolve(null);
  if(!ready(root)){prepare(root);return Promise.resolve(null);}
- return queued(async()=>{const id=createHash('sha1').update(input).digest('hex').slice(0,12),src=path.join(dir(root),'in-'+id+'.wav'),dst=path.join(dir(root),'out-'+id+'.wav');
+ return queued(async()=>{if(Memory.held())return null;const id=createHash('sha1').update(input).digest('hex').slice(0,12),src=path.join(dir(root),'in-'+id+'.wav'),dst=path.join(dir(root),'out-'+id+'.wav');
   try{fs.writeFileSync(src,input);const started=Date.now();await run(pythonExe(),['-I',script,pylib(root),modelPath(root),src,dst],120000,true);const out=fs.readFileSync(dst);log(root,'isolated '+(input.length/48000).toFixed(1)+' s in '+(Date.now()-started)+' ms');return out.length>44?out:null;}
-  catch(e){log(root,'isolate failed '+String(e.stderr||e.message).slice(-300));return null;}
+  catch(e){if(Memory.short(e.stderr,{cpuOnly:true}))Memory.note();log(root,'isolate failed '+String(e.stderr||e.message).slice(-300));return null;}
   finally{fs.rmSync(src,{force:true});fs.rmSync(dst,{force:true});}},forLine);}
 const status=root=>({ready:ready(root),preparing:!!preparing,error:lastError});
 module.exports={isolate,prepare,ready,status,MODEL,PACKAGES};

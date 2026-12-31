@@ -34,3 +34,17 @@ test('skipping through voiced lines leaves one separation waiting, a card goes b
  assert.deepEqual(low.map(l=>l[1]),[1,2,3].map(()=>os.constants.priority.PRIORITY_LOW));
  const py=fs.readFileSync(path.join(__dirname,'..','services','vocal-sep.py'),'utf8');assert.match(py,/intra_op_num_threads = min\(4, max\(1, /);
  assert.match(fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8'),/isolate\(this\.root,wav,\{line:true\}\)/,'the reader marks the clips of lines');});
+
+/* #2835: every voiced line took up to 5.2 GB; on a computer whose page file could not grow the window bridge died of it. The program itself runs, with
+   stand-ins for numpy and onnxruntime that write down how the session was asked for. */
+const python=process.env.MEGULIT_PYTHON||'python',hasPython=!cp.spawnSync(python,['-c',''],{windowsHide:true}).error;
+test('a separation gives its memory back while it runs, and does not start on the last of it',{skip:!hasPython&&'no Python'},t=>{
+ const lib=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-vs-lib-'));t.after(()=>fs.rmSync(lib,{recursive:true,force:true}));
+ fs.writeFileSync(path.join(lib,'numpy.py'),['class Any:',' def __getattr__(s,n):return s',' def __call__(s,*a,**k):return s',
+  ...['add','radd','sub','rsub','mul','rmul','truediv','pow'].map(n=>' def __'+n+'__(s,o):return s'),'_x=Any()','def __getattr__(n):',' if n.startswith("__"):raise AttributeError(n)',' return _x'].join('\n'));
+ fs.writeFileSync(path.join(lib,'onnxruntime.py'),['import sys,json','class SessionOptions:',' enable_cpu_mem_arena=True;enable_mem_pattern=True',
+  'def InferenceSession(model,opts,providers):',' print(json.dumps([opts.enable_cpu_mem_arena,opts.enable_mem_pattern]));sys.exit(0)'].join('\n'));
+ const program=path.join(__dirname,'..','services','vocal-sep.py');
+ const run=free=>cp.spawnSync(python,['-c','import sys,runpy;sys.path.insert(0,sys.argv[1]);m=runpy.run_path(sys.argv[2]);m["main"].__globals__["free_commit_mb"]=lambda:'+free+';m["main"]()',lib,program,'model','in.wav','out.wav'],{encoding:'utf8',windowsHide:true});
+ for(const free of ['64000','None']){const r=run(free);assert.deepEqual(JSON.parse(r.stdout||'null'),[false,false],'freed buffers go back to Windows '+r.stderr);}
+ const low=run('1500');assert.equal(low.stdout,'','no session is made');assert.equal(low.status,1);assert.match(low.stderr,/not enough memory: 1500 MB free/);});

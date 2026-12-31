@@ -12,13 +12,15 @@ const RUNTIME={version:'b11765',file:'llama-b11765-bin-win-vulkan-x64.zip',size:
  url:'https://github.com/ggml-org/llama.cpp/releases/download/b11765/llama-b11765-bin-win-vulkan-x64.zip',
  sha256:'950f31438859814166547b7d70feb3fb3a7afeffc413a95487cd80a98dd05b45'};
 // Which installed model a local engine starts with: Galgame models first for Sakura, the general model first otherwise.
+/* a model none of whose starts worked is not loaded again for the next lines: each start reads gigabytes (#2832: four starts per line) */
+const AGAIN_MS=60000;
 const ORDER={sakura:['galtransl4b','sakuragal7b','sakura7b','sakuragal14b','sakura14b','qwen3_8b'],llamacpp:['qwen3_8b','galtransl4b','sakuragal7b','sakura7b','sakuragal14b','sakura14b']};
 
 class LocalLlm{
  /* advise(model,{file,manualCtx}): the -c and -ngl to start with (core/hardware-advisor.cjs serverArgs, from what is free right then);
     prefs(): the user's settings (the 本地模型窗口 choice) */
  constructor({root,models,logs,fetchImpl=globalThis.fetch,spawnImpl=spawn,extract,advise,prefs=()=>({}),gameRunning=()=>false}){
-  this.gameRunning=gameRunning;this.generation=0;this.failed=new Map();
+  this.gameRunning=gameRunning;this.generation=0;this.failed=new Map();this.gaveUp=new Map();
   this.root=root;this.models=models;this.fetch=fetchImpl;this.spawn=spawnImpl;this.advise=advise||((id,o)=>require('./hardware-advisor.cjs').serverArgs(id,o));this.prefs=prefs;this.dir=path.join(root,'runtime','llama');
   this.logFile=logs?path.join(logs,'local-llm.log'):null;this.job=null;this.server=null;this.starting=null;
   this.extract=extract||((zip,dir)=>new Promise((resolve,reject)=>execFile(path.join(process.env.SystemRoot||'C:\\Windows','System32','tar.exe'),['-xf',zip,'-C',dir],{windowsHide:true},e=>e?reject(e):resolve())));
@@ -72,12 +74,12 @@ class LocalLlm{
   for(const id of ORDER[target.provider]){const m=installed.find(x=>x.id===id);if(m)return m;}return installed[0];}
  /* 2026-11-29 the request is told which model file MeguLit's server runs (options.localModel): Sakura and GalTransl models take
     different prompts (core/providers.cjs sakuraFamily). A server the user runs keeps what the user typed as the model name. */
- async ensure(options,{signal}={}){
-  try{await this.ensureServer(options,signal);}finally{
+ async ensure(options,{signal,manual=false}={}){
+  try{await this.ensureServer(options,signal,manual);}finally{
   if(options){const target=this.local(options);
   if(target&&this.server&&!this.server.exited&&this.server.port===target.port)options.localModel=this.server.model;else delete options.localModel;}}
  }
- async ensureServer(options,signal){
+ async ensureServer(options,signal,manual=false){
   signal?.throwIfAborted();
   const target=this.local(options);if(!target)return;
   if(this.server&&this.server.port===target.port&&await this.alive(target.origin))return;
@@ -89,11 +91,13 @@ class LocalLlm{
      every line; the next line after the download finishes starts the server. */
   if(!this.exe()){if(this.job?.state!=='downloading'){this.log('runtime missing; downloading for '+target.provider);this.download();}
    const j=this.job,pct=j&&j.total?Math.floor(j.received/j.total*100):0;throw Object.assign(Error('LOCAL_RUNTIME_DOWNLOADING:'+pct),{code:'LOCAL_RUNTIME_DOWNLOADING'});}
-  this.starting=this.start(target,signal).finally(()=>{this.starting=null;});return this.starting;
+  this.starting=this.start(target,signal,manual).finally(()=>{this.starting=null;});return this.starting;
  }
- async start(target,signal){
+ async start(target,signal,manual=false){
   const exe=this.exe();if(!exe)throw Object.assign(Error('LOCAL_RUNTIME_MISSING'),{code:'LOCAL_RUNTIME_MISSING'});
   const model=this.pick(target);if(!model)throw Object.assign(Error('LOCAL_MODEL_MISSING'),{code:'LOCAL_MODEL_MISSING'});
+  const Memory=require('./memory-pressure.cjs'),fail=()=>{throw Object.assign(Error('LOCAL_SERVER_FAILED'),{code:'LOCAL_SERVER_FAILED'});};
+  if(!manual&&(Date.now()-(this.gaveUp.get(model.id)??-Infinity)<AGAIN_MS||Memory.held()))fail();
   await this.stop();this.placement=null;
   /* a Stop (or Remove, an update, closing MeguLit) while this start runs ends it: no further fallback is started after it */
   const generation=this.generation;
@@ -101,6 +105,7 @@ class LocalLlm{
      (core/hardware-advisor.cjs). When a start fails: a smaller window, then fewer layers, then the CPU, never forcing more onto the
      card than it holds. Unknown hardware or model: the old order, everything on the card, then the CPU, with 4096. */
   const plan=await this.plan(model);
+  if(!plan.length){this.log('not started: no memory left');this.gaveUp.set(model.id,Date.now());Memory.note();fail();}
   for(const {ctx,ngl} of plan){const layers=String(ngl);
    signal?.throwIfAborted();
    if(generation!==this.generation){this.log('start cancelled');throw Object.assign(Error('LOCAL_SERVER_STOPPED'),{code:'LOCAL_SERVER_STOPPED'});}
@@ -116,16 +121,16 @@ class LocalLlm{
    // Loading a 4-8 GB model takes a while on the first start.
    for(let waited=0;waited<180000&&!server.exited;waited+=500){
     signal?.throwIfAborted();
-    if(await this.alive(target.origin)){this.placement=this.describe(plan,{ctx,ngl},model);this.log('ready ngl='+layers+' ctx='+ctx);return;}
+    if(await this.alive(target.origin)){this.placement=this.describe(plan,{ctx,ngl},model);this.log('ready ngl='+layers+' ctx='+ctx);this.gaveUp.delete(model.id);return;}
     await new Promise(r=>setTimeout(r,500));
    }
    signal?.throwIfAborted();
    this.failed.set(model.id+'|'+ctx+'|'+ngl,Date.now());
    if(!server.exited){this.log('server not ready in time');await this.stop();break;}
   }
-  throw Object.assign(Error('LOCAL_SERVER_FAILED'),{code:'LOCAL_SERVER_FAILED'});
+  this.gaveUp.set(model.id,Date.now());fail();
  }
- /* the starts to try, best first */
+ /* the starts to try, best first; none when no start can get its memory */
  async plan(model){
   const out=[],add=(ctx,ngl)=>{if(!out.some(a=>a.ctx===ctx&&a.ngl===ngl))out.push({ctx,ngl});};
   let advice=null;try{advice=await this.advise(model.id,{file:this.models.file(model),manualCtx:Number(this.prefs()?.localContext)||undefined,gameRunning:!!this.gameRunning()});}catch(error){this.log('advice failed: '+error.message);}
@@ -135,7 +140,8 @@ class LocalLlm{
    add(advice.ctx,advice.ngl);
    for(const c of [8192,4096])if(c<advice.ctx)add(c,advice.ngl);
    if(advice.ngl>0){const all=advice.ngl>=99?(advice.layers||32):advice.ngl;for(const n of [Math.floor(all*3/4),Math.floor(all/2)])if(n>0&&n<all)add(4096,n);}
-  }else add(4096,99);
+  }else if(advice?.commitShort)return out;
+  else if(!advice?.cardShort)add(4096,99);
   add(4096,0);
   return out;
  }

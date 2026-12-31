@@ -181,18 +181,29 @@ public sealed class GameSceneProbe : IDisposable {
   last=linePicture??baseline;lastBox=linePicture!=null?lineBox:baseBox;lastView=prior=priorBox=null;own=true;Settle();lineAt=at;fresh=0;
  }
  public void Line(){Line(DateTime.UtcNow);}
- public void Line(DateTime at){if(asked&&look&&!hidden)return;linePicture=lineBox=stood=stoodBox=null;own=touched=false;Settle();lineAt=at;fresh=0;}
+ public void Line(DateTime at){if(asked&&look&&!hidden)return;linePicture=lineBox=stood=stoodBox=null;alone=!touched&&(alone||(at-lineAt).TotalMilliseconds>=FreshMs[0]);own=touched=false;Settle();lineAt=at;fresh=0;}
  // The picture a page is compared with has to be this line's own: the last one read can be the line before it, on another scene, with
  // another face or name on the text window. Two pictures a line, once it stands and once a slow change of scene is over.
  static readonly int[] FreshMs={700,2000};
  DateTime lineAt;
  int fresh=2;
+ // A line came and the player had done nothing since the one before it: the game goes on by itself (its auto mode), or by something the bridge does
+ // not see (a pad). Its text window can then go away with no input to look after, and the translation stood on the bare picture until the next line
+ // (2026-12-31, a game's auto mode: over a CG). So the probe holds such a line's own picture against the game's by itself, as after a click, one
+ // picture every AloneMs while nothing changes. A line that waits for the player costs none (#1562).
+ const int AloneMs=400;
+ bool alone;
+ bool Alone{get{return alone&&!touched;}}
+ DateTime aloneAt;
+ bool AloneDue(DateTime now){return Alone&&!hidden&&!covered&&(changed>0||candidateAt!=DateTime.MinValue||boxAt!=DateTime.MinValue||now>=aloneAt);}
+ // At once with the end of the last comparison: a change in between would be taken for the line's own picture.
+ void Hold(DateTime now){if(!Alone||covered||hidden||fresh==0)return;baseline=last;baseBox=lastBox;baseView=lastView;baseClient=lastClient;inputAt=now;}
  // Whether the next picture is looked at whatever else is going on. Options on the screen stop the regular pictures: a page that hid the line and them is
  // watched on until it is gone, or the probe stays at hidden and sees no page after it (2026-12-25, S64: the backlog opened under the options' translations).
  // An input has four pictures 0.8 s apart: a change seen in the last of them was never asked about (S22: the question's box went, was asked about, and the
  // title came with the fourth). What is to be asked about is watched until it is, and for a while after the game's own question went.
  // So is a click still being looked at when the options it answered are read once more as they fade (S22: the title came up in that time, and nobody looked).
- public bool Watches(DateTime now,bool options){return Looking||ClickPages&&(WantsPicture(now)||options&&(hidden||baseline!=null)||baseline!=null&&!hidden&&askAt!=DateTime.MinValue);}
+ public bool Watches(DateTime now,bool options){return Looking||!options&&AloneDue(now)||ClickPages&&(WantsPicture(now)||options&&(hidden||baseline!=null)||baseline!=null&&!hidden&&askAt!=DateTime.MinValue);}
  // The kernel had its time to answer, and what was asked about is not over the line.
  bool Answered(DateTime now){return (now-askedAt).TotalMilliseconds>=500;}
  // A picture of that look was not taken (options stood in its way for a moment): another one is due, or the look stands still until the next input.
@@ -215,7 +226,7 @@ public sealed class GameSceneProbe : IDisposable {
  // The same options once more (again) are no outcome of the click: the game's own question was fading out on the way to the title when it was read again,
  // the look at that click ended there, and the last line stood on the title screen (2026-12-25, S22).
  public void Options(DateTime at){Options(at,false);}
- public void Options(DateTime at,bool again){if(hidden&&Page||look||again&&baseline!=null)return;Settle();linePicture=lineBox=null;lineAt=at;fresh=0;}
+ public void Options(DateTime at,bool again){alone=false;if(hidden&&Page||look||again&&baseline!=null)return;Settle();linePicture=lineBox=null;lineAt=at;fresh=0;}
  // Whatever else hid the line (the engine names its backlog itself) shows it again: the page looked for has been and gone.
  public void Uncovered(){if(look&&!hidden)Settle();}
  // What the reader says of its own state. The captures start again as the engine's window comes back: the look Cover just began is not the old one that
@@ -262,6 +273,8 @@ public sealed class GameSceneProbe : IDisposable {
  public void Input(DateTime at,bool page){
   touched=true;clickAt=at;
   if(covered&&!hidden)return;
+  // the player is back: this input is looked at on its own, unless something is changing already
+  if(alone){alone=false;if(!hidden&&changed==0&&candidateAt==DateTime.MinValue&&boxAt==DateTime.MinValue)Settle();}
   asked=page;
   if(page&&!hidden&&baseline!=null){if(!look)still=false;look=true;Ask=wondering=false;askAt=opener=DateTime.MinValue;inputAt=at;seen=0;return;}
   /* An input while the one before is still watched, and nothing has come of that: the watch starts over with this one. The backlog closed, the
@@ -327,14 +340,15 @@ public sealed class GameSceneProbe : IDisposable {
   var box=Cells(image,new Rectangle(w/10,h*7/10,w*8/10,h/4),BoxRows);
   if(pixels==null||box==null)return null;
   if(baseline==null){prior=last;priorBox=lastBox;}
-  last=pixels;lastBox=box;own=true;
+  int[] before=last,beforeBox=lastBox;
+  last=pixels;lastBox=box;own=true;aloneAt=now.AddMilliseconds(AloneMs);
   if(!touched&&!covered&&!hidden&&(now-lineAt).TotalMilliseconds>=FreshMs[0])windowBox=box;
   int had=fresh;while(fresh<FreshMs.Length&&(now-lineAt).TotalMilliseconds>=FreshMs[fresh])fresh++;
   // The line's own picture is taken as it stands, not at the first input: a page can have been opened by something nobody saw (a pad), and the first
   // input is then a click on that page. Back from the save page the line was hidden as one more page over itself (2026-12-25, 3days（三天）).
   if(fresh>had&&baseline==null&&!hidden&&(linePicture==null||had>0&&lineOwn)){linePicture=pixels;lineBox=box;lineOwn=true;}
   lastClient=image.Size;lastView=ViewCells(image,pixels);
-  if(baseline==null)return null;
+  if(baseline==null){Hold(now);return null;}
   seen++;
   double delta=Difference(baseline,pixels);
   if(hidden){
@@ -349,7 +363,7 @@ public sealed class GameSceneProbe : IDisposable {
    if(stirMask!=null)back=StirLeft(pixels,box)<=Returned;
    returned=back?returned+1:0;if(returned==1)returnedAt=now;
    if(LineStands&&returned>=2&&(now-returnedAt).TotalMilliseconds<HoldMs)return null;
-   if(returned>=2){Box=boxHidden;Reason=boxHidden?"text window back":"scene back";windowBox=box;Settle();if(LineStands){baseline=pixels;baseBox=box;inputAt=now;}return true;}
+   if(returned>=2){Box=boxHidden;Reason=boxHidden?"text window back":"scene back";windowBox=box;Settle();if(LineStands){baseline=pixels;baseBox=box;inputAt=now;}else Hold(now);return true;}
    return null;
   }
   double bandDelta=Difference(baseBox,box,BandCell);
@@ -363,7 +377,8 @@ public sealed class GameSceneProbe : IDisposable {
   bool fading=look&&still&&!page&&Difference(baseline,pixels,SlightCell)>=Changed&&slightDelta>=PageBox&&
    !(Difference(linePicture,pixels,SlightCell)<=Returned&&Difference(lineBox,box,SlightCell)<=Returned);
   stir=look&&still&&!page&&!fading&&!slight&&!put&&Stir(pixels,box);
-  if(!(slight||put||stir||page&&!look)){askAt=DateTime.MinValue;Ask=wondering=false;}
+  // nobody opened a page over a line the game leaves by itself
+  if(Alone||!(slight||put||stir||page&&!look)){askAt=DateTime.MinValue;Ask=wondering=false;}
   // the small box asked about was only the game's own question going away; what comes up after it is another matter
   else if(askAt==DateTime.MinValue||wondering&&askedBox&&page){askAt=now;Ask=wondering=false;}
   else if(!wondering&&(now-askAt).TotalMilliseconds>=ClickMs){Ask=wondering=true;askedAt=now;askedBox=put||stir;bandPercent=(int)Math.Round((slight?slightDelta:bandDelta)*100);}
@@ -388,7 +403,8 @@ public sealed class GameSceneProbe : IDisposable {
     /* 2026-11-21 (user, Aokana): a window read by PrintWindow gives a picture every 2 s (GameCapture, frozen BitBlt); the change
        after an input is looked for over at least three pictures, not only 1.9 s */
     // what came late in that time still gets the ClickMs it is held for, and the kernel its time to answer: a title that faded in 1.4 s after the click was let go 0.1 s too early
-    if((now-inputAt).TotalMilliseconds>1900&&seen>=3&&(askAt==DateTime.MinValue||wondering&&Answered(now)&&(!askedBox||!Due(now)))){Settle();return null;}
+    // with no input the line's picture is held on to until the game's stands still again, never taken anew halfway through a change
+    if((!Alone||bandDelta<BoxOnly&&Apart(before,pixels,beforeBox,box)<=StillCells)&&(now-inputAt).TotalMilliseconds>1900&&seen>=3&&(askAt==DateTime.MinValue||wondering&&Answered(now)&&(!askedBox||!Due(now)))){Settle();Hold(now);return null;}
     return null;
    }
   }
@@ -398,7 +414,7 @@ public sealed class GameSceneProbe : IDisposable {
   double boxDelta=Difference(baseBox,box);
   if(boxDelta>=BoxGone){hidden=true;Box=Page=false;Reason="scene changed "+Math.Round(delta*100)+"%, box "+Math.Round(boxDelta*100)+"%";return false;}
   // The picture changed but the dialogue-box band did not: a background or CG behind a box that is still there.
-  Reason="kept: picture changed "+Math.Round(delta*100)+"% but box only "+Math.Round(boxDelta*100)+"%";Settle();return null;
+  Reason="kept: picture changed "+Math.Round(delta*100)+"% but box only "+Math.Round(boxDelta*100)+"%";Settle();Hold(now);return null;
  }
  // #714 review: the probe was not called for longer than RecentMs (paused: not settled, busy). Pictures counted toward a
  // decision before the pause say nothing about the picture now, so the counting starts again with the first one after it,

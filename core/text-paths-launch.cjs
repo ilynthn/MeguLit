@@ -58,7 +58,12 @@ async function prepare({root,exe,profile={},original=null,gameId=null,title='',e
   const L=require('./nw-link.cjs'),pkg=L.linkable(exe);
   if(pkg){const session=new W.WebTextPath({link:true,canary});
    try{const {port,token}=await session.listen();if(require('./library-mode.cjs').libraryOnly(root)){await session.stop();return null;}
-    const sh=L.makeShadow({exe,pkg,port,token,shadowRoot});trace('text-paths-web-linked',{shadow:sh.shadow,links:sh.links,junctions:sh.junctions});
+    let sh;try{sh=L.makeShadow({exe,pkg,port,token,shadowRoot});}catch(error){
+     trace('text-paths-web-own-shadow',{error:String(error?.code||error?.message||error).slice(0,80)});
+     const guard=await elevation.elevated()?await elevation.installationLock(root):'open';if(guard==='unknown')throw Error('NW_SHADOW_UNSAFE');
+     sh=L.makeShadow({exe,pkg,port,token,shadowRoot:L.ownRoot(root,guard==='locked'),copy:true});
+    }
+    trace('text-paths-web-linked',{shadow:sh.shadow,links:sh.links,copies:sh.copies,junctions:sh.junctions});
     return {path:'web',exe:sh.exe,args:[],env:steamEnv,cwd:sh.shadow,session,connect:()=>session.attachWhileRunning({onRound:(ok,round)=>{if(ok||round===1)trace('text-paths-web',{attached:ok,linked:true,...(round>1?{round}:{}),...session.discovery});}})};
    }catch(error){await session.stop().catch(()=>{});trace('text-paths-web-link-skipped',{error:String(error?.code||error?.message||error).slice(0,80)});return null;}}
   const port=await W.freePort();if(require('./library-mode.cjs').libraryOnly(root))return null;const session=new W.WebTextPath({port,canary});

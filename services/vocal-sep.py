@@ -63,10 +63,27 @@ def separate(session, mono):
     v = np.concatenate(parts, axis=1)[:, :mono.shape[0]] * COMPENSATE
     return v.mean(axis=0)
 
+# Commit one separation needs (measured: 2.1 GB at its peak) and what stays free for the game and MeguLit's other programs.
+NEEDS_MB = 3072
+
+def free_commit_mb():  # what Windows can still promise to programs (memory and page file); None where it cannot be read
+    try:
+        import ctypes
+        class Status(ctypes.Structure):
+            _fields_ = [('length', ctypes.c_ulong), ('load', ctypes.c_ulong)] + [(n, ctypes.c_ulonglong) for n in ('total', 'avail', 'total_page', 'avail_page', 'total_virtual', 'avail_virtual', 'avail_extended')]
+        s = Status(); s.length = ctypes.sizeof(s)
+        return s.avail_page >> 20 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s)) else None
+    except Exception: return None
+
 def main():
     model, src, dst = sys.argv[2:5]
+    # #2835: a full system drive kept the page file from growing; separations took the last of the memory and the window bridge died of it
+    free = free_commit_mb()
+    if free is not None and free < NEEDS_MB: raise SystemExit('not enough memory: %d MB free, %d needed; the recording is kept as it is' % (free, NEEDS_MB))
     import onnxruntime as ort
     opts = ort.SessionOptions(); import os; opts.intra_op_num_threads = min(4, max(1, (os.cpu_count() or 4) // 4)); opts.log_severity_level = 3  # few threads: a game runs next to this
+    # every run is one short process: the arena only kept freed buffers and doubled itself (5.2 GB committed for an 8 s line, 2.1 GB without, same speed and sound)
+    opts.enable_cpu_mem_arena = False; opts.enable_mem_pattern = False
     session = ort.InferenceSession(model, opts, providers=['CPUExecutionProvider'])
     mono, rate = read_wav(src)
     voice = resample(separate(session, resample(mono, rate, SR).astype(np.float32)), SR, rate)
