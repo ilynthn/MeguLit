@@ -973,7 +973,7 @@ class Reader{
     break;}
    case 'learningSettings':atomic(path.join(this.folder,'preferences.json'),{...readJSON(path.join(this.folder,'preferences.json')),...cleanPreferences(r.settings)});break;
    case 'nativeSettings':await this.invoke('save_settings',{settings:r.settings});break;
-   case 'v4':try{reply('v4Deliver',r.id,await this.v4(r.action,r.args||{},r.macWindow),'');}catch(e){reply('v4Deliver',r.id,null,e.message);}break;
+   case 'v4':try{reply('v4Deliver',r.id,await this.v4(r.action,r.args||{},r.macWindow),'');}catch(e){reply('v4Deliver',r.id,null,e.message+(e.kept?' · '+({ja:'カードは 学習 → 復習 に残しました',en:'The card is kept in Learning → Review'}[this.uiLanguage()]||'卡先留在 学习 → 复习 里了'):''));}break;
    case 'revealProgress':this.immersion?.reveal(r.text,r.typing);break;
    case 'lookupCancel':this.lookup++;this.lookupTranslation=(this.lookupTranslation||0)+1;/* the selection's translation is dropped with its card: queued attempts skip (Codex #1175) */break;
    case 'lookupExplain':{const serial=++this.lookup;try{const main=this.prefs(),models=require('../core/lookup-models.cjs'),context=['context','summary','explain','gloss'].includes(r.mode);this.loadKeys();const keyed=o=>this.translator().hasKey(o.baseUrl,o.provider),options=context?models.contextOptions(main,main,keyed):models.lookupOptions(main,main);if(!options)throw Error('LOOKUP_MODEL_REQUIRED');if(options.provider==='weblio'){const W=require('./weblio-dictionary.cjs'),selection=[...r.args.text].slice(r.args.start,r.args.end).join('').trim();let text;try{const rows=await W.lookupWeblio(selection,fetch,{root:this.root});text=rows.slice(0,4).map(e=>[[e.spelling,e.reading].filter(Boolean).join('  ')+'  · '+e.dictionary,e.definition].join('\n')).join('\n\n')||'Weblio 里没有找到「'+selection+'」';}catch(e){text=W.message(e);}if(this.lookup===serial)reply('lookupDeliver',r.id,{text,kind:'weblio',provider:'weblio'},'');break;}if(options.provider==='moji'){const selection=[...r.args.text].slice(r.args.start,r.args.end).join('').trim();const entries=await require('./moji-dictionary.cjs').lookupMoji(selection,fetch,{root:this.root});const text=entries.slice(0,4).map(e=>[[e.spelling,e.reading].filter(Boolean).join('  '),e.definition].filter(Boolean).join('\n')).join('\n\n')||'MOJi 辞書里没有找到「'+selection+'」';if(this.lookup===serial)reply('lookupDeliver',r.id,{text,kind:'moji',provider:'moji'},'');break;}this.loadKeys();const local=await this.invoke('lookup_exact',r.args);let result;try{const ask=o=>this.translator().lookup({selection:[...r.args.text].slice(r.args.start,r.args.end).join(''),sentence:r.args.text,entries:local.entries,morphology:local.morphology,mode:r.mode},o,()=>this.lookup===serial);try{result=await ask(options);}catch(first){/* #1117: the context source ran out of quota or hit a limit while the translation API the player bound is a different one: ask that one, the same API as the translations */const bound=context?models.boundModel(main,keyed):null;if(bound&&(bound.provider!==options.provider||bound.baseUrl!==options.baseUrl)&&/额度不足|请求过快/.test(String(first?.message)))result=await ask(bound);else throw first;}}catch(e){if(context&&/key|401|403|unauthori|密钥|未配置|missing/i.test(String(e.message)))throw Error('CONTEXT_KEY_REQUIRED');throw e;}if(this.lookup===serial)reply('lookupDeliver',r.id,result,'');}catch(e){reply('lookupDeliver',r.id,null,e.message);}break;}
@@ -1079,6 +1079,7 @@ class Reader{
    const anki=new(require('../core/anki.cjs').Anki)(),runner=this.runtime.ankiProcess();
    const r=await runner.start({source:'reader'});return {...(r.started?{launched:true}:{running:true}),...await anki.status(config)};
   }
+  if(action==='ankiVoice')return require('./card-voice.cjs').open(this,args,learningTools.cardLine(this,args,null));
   if(['word','speak','prefetch','anki'].includes(action)){
    const captured=action==='anki'&&typeof args.screenshotId==='string'&&this.cardScreenshots?.get(args.screenshotId);
    const sameWindow=process.platform!=='darwin'||(macWindow&&macWindow.id===captured?.macWindow?.id&&macWindow.owner===captured?.macWindow?.owner);
@@ -1103,7 +1104,9 @@ class Reader{
    const snapshot=matchedShot?captured.event:args.screenshotId?{cue:null}:null;
    const event=action==='anki'&&!args.dictionary?voice.capture(this.root,this,args.text,line||args.studyLine,snapshot):null;
    const gameTitle=event?this.gameTitle(event.gameId):'';
-   const pending=event&&config.ankiGameMedia!==false?voice.resolve(this.root,event,this).catch(()=>({})):null;
+   const byHand=event&&config.ankiGameMedia!==false?require('./card-voice.cjs').chosen(this,args,event):null;
+   if(args.voiceCut&&!byHand)throw Error('VOICE_CUT_EXPIRED');
+   const pending=byHand||(event&&config.ankiGameMedia!==false?voice.resolve(this.root,event,this).catch(()=>({})):null);
    // The dictionary page's Anki button comes here too (args.dictionary): it is no game text, so no game names.
    const word=selection?selection.word:await this.runtime.learning().word(args,args.entryId,{names:!args.dictionary});
    const reading=!selection&&(!line||line.original===line.text)&&this.gal?.gameRuby?.dict(this.gal?.styleSync?.profileKey)?.[word.surface];if(reading){word.reading=reading;word.ambiguous=false;word.pitch=[];delete word.baseReading;}
@@ -1126,7 +1129,9 @@ class Reader{
     if(take.clip){
      extra.sentenceAudio={data:take.clip.data.toString('base64'),ext:require('./game-voice.cjs').kind(take.clip.data).ext};
      extra.gameAudio=true;
-     extra.scriptVoice=take.clip.source==='scan'&&!take.voice?.estimated;
+     /* a piece cut by hand is the user's choice: like a script's own clip, the review never replaces it */
+     extra.byHand=take.clip.byHand===true;
+     extra.scriptVoice=extra.byHand||take.clip.source==='scan'&&!take.voice?.estimated;
      extra.recorded=take.clip.source==='capture';
     }else if(take.voice?.kind==='none')extra.clearSentenceAudio=true;
     try{logSink.append(path.join(this.root,'logs','reader-host.log'),JSON.stringify({at:new Date().toISOString(),type:'ankiGameAudio',voiced:!!take.clip,origin:take.clip?.source||''})+'\n');}catch{}
@@ -1143,10 +1148,10 @@ class Reader{
      if(!extra.sentenceAudio&&(!args.dictionary||word.sentence))try{extra.sentenceAudio=await this.runtime.speech().synthesize({surface:args.dictionary?word.sentence:args.text,reading:'',pitch:[]},config);}catch{}
     }
    }
-   if(!selection)await this.prepareMiningModel(config);
    const client=()=>new(require('../core/anki.cjs').Anki)(fetch,{mediaDir:require('../core/anki-media-cache.cjs').dirFor(this.root)});
    const anki=selection?(this.runtime.studyAnki??=client()):client();
-   const result=await anki.sync(card,config,audio,extra);
+   const cards=require('./card-queue.cjs').of(this.root),context={voice:{text:args.text,studyLanguage:selection?studyLanguage:'',locale:extra.locale||''}};
+   const result=await cards.save(card,config,audio,extra,{client:anki,before:()=>selection?null:this.prepareMiningModel(config),context});
    let entry=selection?.entry;
    if(!selection){
     const entries=(await this.invoke('lookup_exact',args,studyLanguage)).entries||[];
@@ -1158,17 +1163,10 @@ class Reader{
     const start=match?[...text.slice(0,text.indexOf(match))].length:0;
     example={...args,text,start,end:match?start+[...match].length:0};
    }
-   const mined=await this.mine({entry,args:example,noteId:result.id,event,take});if(mined)result.wordMined=true;if(mined?.sentenceSaved)result.sentenceSaved=true;
+   const mined=await this.mine({entry,args:example,noteId:result.id,event,take});if(result.queued)cards.bind(result.queued,Number(entry?.id));if(mined)result.wordMined=true;if(mined?.sentenceSaved)result.sentenceSaved=true;
    if(config.ankiGameMedia!==false&&!args.dictionary&&!result.screenshotAttached)result.mediaWarning='SCREENSHOT_UNAVAILABLE';
    result.sentenceAudioSource=extra.gameAudio?'game':extra.sentenceAudio?'synthesized':'';
-   /* E455 a recorded clip on the card is replaced by its voice alone once separated (same media file name, so the
-      card keeps pointing at it); the card is not held up while the model runs */
-   if(extra.recorded&&config.ankiVoiceIsolate!==false&&extra.sentenceAudio?.data){const data=extra.sentenceAudio.data,name='megulit_g_'+require('../core/anki.cjs').sentenceDigest(data,extra.studyLanguage)+(extra.sentenceAudio.ext||'.wav');
-    require('./vocal-sep.cjs').isolate(this.root,data,{commitFree:()=>this.gal?.commitFree?.()}).then(async clean=>{if(!clean)return;let out=clean.toString('base64');/* (user 2026-11-12) no voice left once the music is gone: the line is unvoiced, so the card speaks it */if(require('../core/voice-trim.cjs').quiet(clean)){try{
-      let s;
-      if(selection)s=await (this.studySpeech??=new(require('./study-speech.cjs').StudySpeech)()).synthesize(args.text,studyLanguage,config,extra.locale);
-      else{await this.runtime.services().ensureSpeech(config.aivisUrl,config.aivisGpu);s=await this.runtime.speech().synthesize({surface:args.text,reading:'',pitch:[]},config);}if(s?.data){out=s.data;/* plays on the synthesized-sentence channel */const mc=require('../core/anki-media-cache.cjs');mc.markSynth(mc.dirFor(this.root),name);}}catch{}}return new(require('../core/anki.cjs').Anki)(fetch,{mediaDir:require('../core/anki-media-cache.cjs').dirFor(this.root)}).call(config,'storeMediaFile',{filename:name,data:out});}).then(done=>{if(done!==undefined)try{logSink.append(path.join(this.root,'logs','reader-host.log'),JSON.stringify({at:new Date().toISOString(),type:'ankiVoiceIsolated',file:name})+'\n');}catch{}}).catch(()=>{});
-    result.voiceIsolation=require('./vocal-sep.cjs').ready(this.root)?'pending':'preparing';}
+   if(!result.queued){const voiceIsolation=require('./card-voice.cjs').isolate({root:this.root,runtime:this.runtime,config,extra,...context.voice});if(voiceIsolation)result.voiceIsolation=voiceIsolation;}
    return result;
   }
   throw Error('UNKNOWN_LEARNING_ACTION');
@@ -1196,7 +1194,7 @@ class Reader{
     if(prior&&JSON.parse(prior.original)?.entry?.studyKey!==entry.studyKey)throw Error('STUDY_WORD_CONFLICT');
     const links=require('./anki-sync.cjs');
     links.schema(db);
-    const linked=db.prepare('SELECT word_id FROM anki_links WHERE note_id=?').get(noteId);
+    const linked=noteId&&db.prepare('SELECT word_id FROM anki_links WHERE note_id=?').get(noteId);
     if(linked&&linked.word_id!==entry.id)throw Error('STUDY_WORD_CONFLICT');
    }
    db.prepare('INSERT OR IGNORE INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,0,?,?)')

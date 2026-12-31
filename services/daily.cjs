@@ -243,13 +243,14 @@ async function anki(root,runtime,{term,reading,meaning,sentence,link,title,check
  const config={...(runtime?.config?.()||store.readJSON(path.join(root,'data','config','v4-preferences.json'))),ankiDeck:NEWS_DECK};
  const word={surface:term,base:term,reading:reading||term,noReading:!reading,cardKey:'news:'+term+':'+str(link,500),meaning:str(meaning,2000),pos:'',pitch:[],sentence:str(sentence,1000)};
  const client=newsAnki ||= new(require('../core/anki.cjs').Anki)();
- const found=await client.findScopedNotes(word,config);
+ /* Anki closed: the card waits for it like any other. A card already there is updated then, so it is not looked for first. */
+ const found=await client.findScopedNotes(word,config).catch(error=>{if(check===true||error.code!=='ANKI_UNREACHABLE')throw error;return [];});
  if(check===true)return {added:found.length>0};
  if(found.length>1)throw Error('找到多个同步词条，请先在 Anki 中消除重复笔记');
  const [existing]=found;
  if(existing)return {id:existing,existing:true};
  const h=v=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const at=word.sentence.indexOf(term),html=at<0?h(word.sentence):h(word.sentence.slice(0,at))+'<b class="tm-hl">'+h(term)+'</b>'+h(word.sentence.slice(at+term.length));
- return await client.sync(word,config,null,{sentenceHtml:html,gameTitle:str(title,200)});
+ return await require('./card-queue.cjs').of(root).save(word,config,null,{sentenceHtml:html,gameTitle:str(title,200)},{client,pinned:true});
 }
 module.exports={sensitive,view,canOpen,article,paragraphTokens,translate,translateList,dictFor,anki,NEWS_DECK,cleanNews,cleanWords};

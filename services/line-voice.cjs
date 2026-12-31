@@ -45,7 +45,10 @@ async function resolve(root,event,reader){
   const media=await reader.gal.gameMedia(original,Date.now(),false).catch(()=>null);
   if(media?.matched&&media.audio?.data){
    const data=Buffer.from(media.audio.data,'base64');
-   if(gv.kind(data)&&gv.recordedFits(root,original,data,game))return {clip:{data,source:'capture'}};
+   if(gv.kind(data)&&gv.recordedFits(root,original,data,game)){
+    const {whole}=media.audio;
+    return {clip:{data,source:'capture',...(whole&&{whole:Buffer.from(whole.data,'base64'),from:whole.from,to:whole.to})}};
+   }
   }
  }
  return {clip:gv.audio(root,cue)};

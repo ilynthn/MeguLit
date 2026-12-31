@@ -21,7 +21,10 @@
   svg.append(line);for(const [x,y]of pts){const c=document.createElementNS(ns,'circle');c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r','2.2');
   svg.append(c);}return svg;}
  /* E270 (user: one word could be sent to Anki again and again): words already sent from a sentence, this session */
- let autoSpoken={key:'',at:0};const minedKeys=new Set();
+ const say=(zh,en,ja)=>({en,ja})[document.documentElement.lang?.slice(0,2)]||zh;
+ const KEPT=()=>say('Anki 现在连不上，这张先替你存着，连上后自动放进去','Anki cannot be reached right now. This card is kept and goes in once it can','いま Anki につながらないので、このカードは預かっておきます。つながったら自動で入れます');
+ const EXPIRED=()=>say('这段语音已经放开了，重新点一下这个词再裁','This voice is no longer held. Look the word up again to trim it','この音声はもう保持していません。もう一度単語を選んでください');
+ let autoSpoken={key:'',at:0};const minedKeys=new Set(),keptKeys=new Set();
  // Available before the very first lookup. A delayed card must not capture the
  // next line when its dictionary reply arrives or when the player presses Anki.
  b.precaptureReader=()=>{if(config.ankiGameMedia===false||window.__megulitReaderHost)return null;const at=Date.now();return captureReader().then(id=>id?{id,at}:null).catch(()=>null);};
@@ -32,7 +35,7 @@
  }
  b.decorateWordActions=(card,args,result,opts={})=>{if(!card||!args)return;card.querySelector('.megulit-v4-actions')?.remove();const box=el('div'),status=el('small'),
   pitch=el('div'),audio=button('🔊',()=>act('speak')),anki=button('＋ Anki',()=>{if(!ankiBusy&&!minedKeys.has(minedKey()))act('anki');});box.className='megulit-v4-actions';
-  let ankiBusy=false,speaking=false;const minedKey=()=>[args.studyLanguage||'',args.text,args.start,args.end,result?.entries?.[0]?.id||args.entryId||''].join('|'),markMined=()=>{anki.dataset.state='done';anki.dataset.mgIcon='1';anki.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>已加入</span>';anki.title='这个词已从这句加入 Anki';
+  let ankiBusy=false,speaking=false;const minedKey=()=>[args.studyLanguage||'',args.text,args.start,args.end,result?.entries?.[0]?.id||args.entryId||''].join('|'),markMined=()=>{anki.dataset.state='done';anki.dataset.mgIcon='1';anki.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>'+(keptKeys.has(minedKey())?say('先存着','Kept','預かり中'):'已加入')+'</span>';anki.title=keptKeys.has(minedKey())?KEPT():'这个词已从这句加入 Anki';
   };if(minedKeys.has(minedKey())){anki.disabled=true;markMined();}audio.setAttribute('aria-label','朗读当前词');audio.title='使用 AivisSpeech 朗读当前词';pitch.hidden=true;
   pitch.className='megulit-pitch-choices';pitch.setAttribute('role','radiogroup');pitch.setAttribute('aria-label','选择音调');let pitchValue;anki.className='megulit-anki-button';
   audio.className='megulit-speak-button';box.append(audio,pitch,anki);const keep=b.savedSentences;let keepButton=null;if(keep){/* 收藏句子 on every lookup card (user 2026-11-13: a click-lookup card had no button): the whole line the word sits in */keepButton=button('',
@@ -60,6 +63,8 @@
    bar.querySelector('.megulit-anki-button')?.remove();bar.querySelector('.megulit-save-sentence-button')?.remove();/* 收藏句子 sits beside + Anki (user 2026-11-13: same level) */if(keepButton)bar.append(keepButton);bar.append(anki);const meta=card.querySelector('.megulit-card-meta');meta?.querySelector('.megulit-mark-sentence')?.remove();
     if(mark&&meta){const origin=meta.querySelector('.megulit-translation-origin');origin?origin.after(mark):meta.prepend(mark);}else if(mark)box.append(mark);meta?.querySelector('.megulit-v4-status')?.remove();
     status.classList.add('megulit-v4-status');const existingHint=meta?.querySelector('.megulit-autospeak-hint');existingHint?existingHint.before(status):meta?.append(status);}else if(mark)box.append(mark);}
+  /* the line's own voice can be cut by hand first (voice-cut.js); only a game line has one */
+  const cut=config.ankiGameMedia===false||window.__megulitReaderHost||anki.disabled?null:b.voiceCut?.(card,{args,anki,request,shot:()=>card.__megulitShot,volume:()=>config.aivisVolume});
   const phraseTitle=card.querySelector('.megulit-selected-phrase'),headWord=card.querySelector('.megulit-word-heading strong');
   if(phraseTitle){phraseTitle.classList.add('megulit-speak-row');phraseTitle.prepend(audio);}
   else if(headWord){const row=el('span');row.className='megulit-speak-row';headWord.replaceWith(row);row.append(audio,headWord);}const entryId=result?.entries?.[0]?.id,
@@ -83,8 +88,9 @@
    },1000):0;try{
    // Expiry and game ownership of the original handle belong to the service.
    const shot=action==='anki'?await card.__megulitShot:null;
+   const voiceCut=action==='anki'?await cut?.value():undefined;
    if(!alive())return;
-   const value=await request(action,{...scope,pitchChoice:pitch.hidden?undefined:pitchValue,...(action==='anki'?{aiNote:card.__megulitAi||undefined,
+   const value=await request(action,{...scope,pitchChoice:pitch.hidden?undefined:pitchValue,...(action==='anki'?{aiNote:card.__megulitAi||undefined,voiceCut,
    translation:currentTranslation(scope.text),screenshotId:config.ankiGameMedia===false?undefined:shot?.id}:{})});if(!current())return;if(action==='speak'){currentAudio?.pause();const bytes=Uint8Array.from(atob(value.data),
    c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'})),player=currentAudio=new Audio(url);player.volume=Number.isFinite(config.aivisVolume)?config.aivisVolume:.9;
    clearInterval(ticker);
@@ -105,11 +111,11 @@
     const lang=document.documentElement.lang;
     if(current())status.textContent=lang.startsWith('ja')?'音声を再生できませんでした':lang.startsWith('en')?'Could not play audio':'读音播放失败';
    }
-   }else{minedKeys.add(minedKey());status.textContent=value.updated?'已更新 Anki 词条':'已加入 Anki';/* the service keeps every Anki card's line in 学习 → 句子 (auto) */if(value.sentenceSaved&&keep){
+   }else{minedKeys.add(minedKey());if(value.queued)keptKeys.add(minedKey());cut?.done();status.textContent=value.queued?KEPT():value.updated?'已更新 Anki 词条':'已加入 Anki';/* the service keeps every Anki card's line in 学习 → 句子 (auto) */if(value.sentenceSaved&&keep){
    keep.markSaved(args.text);status.textContent+=' · '+keep.t().also;paintKeep();}if(value.mediaWarning==='SCREENSHOT_UNAVAILABLE')status.textContent+=' · '+(document.documentElement.lang.startsWith('ja')?'ゲーム画像を取得できませんでした':document.documentElement.lang.startsWith('en')?'Game screenshot unavailable':'未获取到游戏截图');
    if(value.sentenceAudioSource){const labels={game:['例句：游戏原声','Example: game voice','例文：ゲーム音声'],synthesized:['例句：合成语音','Example: synthesized voice','例文：合成音声']};
    const lang=document.documentElement.lang;status.textContent+=' · '+labels[value.sentenceAudioSource][lang.startsWith('ja')?2:lang.startsWith('en')?1:0];}try{
-   window.__megulitAnkiMined?.({entry:result?.entries?.find(e=>e.id===entryId)||result?.entries?.[0],args,noteId:value.id,word,wordMined:value.wordMined});}catch{}}}catch(e){if(current())status.textContent=e.message;
+   window.__megulitAnkiMined?.({entry:result?.entries?.find(e=>e.id===entryId)||result?.entries?.[0],args,noteId:value.id,word,wordMined:value.wordMined});}catch{}}}catch(e){if(current())status.textContent=e.message==='VOICE_CUT_EXPIRED'?EXPIRED():e.message;
    }finally{clearInterval(ticker);if(speaking&&!current()&&alive())status.textContent='';speaking=false;if(action==='anki'){ankiBusy=false;if(anki.dataset.state==='busy')delete anki.dataset.state;}if(alive()){audio.disabled=!!word&&!word.reading&&!word.surface;anki.disabled=minedKeys.has(minedKey());if(anki.disabled)markMined();
    }}}
   request('word',scope).then(value=>{if(!alive())return;word=value;if(!speaking&&!ankiBusy)status.textContent=(value.pronunciationForm==='lemma'?'原形朗读：':'')+(value.reading||value.surface)+(value.pitch?.length?' · 音调 '+value.pitch.join(' / '):'')+' · '+value.pitchSource;

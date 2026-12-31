@@ -2,6 +2,7 @@
 import {clipChannel} from './legacy-data.js';
 import {enhanceSelects} from './select-control.js';
 import {mountDeckPicker,popMenu,closeDeckPopups} from './anki-deck-picker.js';
+import {mountQueue} from './anki-queue.js';
 import {reviewRest} from './empty-states.js';
 import {refreshXp,spot,roundSummaryHTML,lastXp} from './xp.js';
 import './hud-drag.js';
@@ -182,7 +183,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
     else if(r.phase==='error'){clearInterval(tick);go.textContent=t.retry;go.disabled=false;go.hidden=false;}},700);};}
  function failed(error){const code=typeof error==='string'?error:error?.message;if(code==='ANKI_MAC_SETUP'){toast(macSetup);return;}if(code==='ANKI_EXECUTABLE_MISSING'){if(INST&&isCurrent())showInstall();else toast(copy.missing);
   return;}toast(reason(error));if(code==='ANKI_OFFLINE'&&isCurrent()){status={connected:false,reason:code};drawDecks();}}
- const poll=setInterval(async()=>{if(!isCurrent()){clearInterval(poll);return;}if(currentCard)return;try{const next=await api('anki_status',{counts:false});if(!isCurrent()||currentCard)return;
+ const poll=setInterval(async()=>{if(!isCurrent()){clearInterval(poll);return;}if(currentCard)return;try{const next=await api('anki_status',{counts:false});if(!isCurrent()||currentCard)return;queue?.update(next);
   if(next.connected!==status.connected||!!next.canReveal!==!!status.canReveal){if(next.connected)await backToDecks();else{status=next;drawDecks();}}}catch{}},4000);
  /* (user 2026-11-14) the service sends the card's own clips (MeguLit's copy first); they play here, Anki's player only when none came back */
  let replaying=null;
@@ -509,15 +510,20 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
     }catch(error){failed(error);target.querySelector('[data-reload]')?.focus();}};controls.append(button);
   }
  }
+ /* cards made while Anki was closed (anki-queue.js), under what the page says and offers */
+ let queue=null;
+ function showQueue(){let line=null;queue={update(next){const kept=next?.queue;if(!line){if(!kept?.waiting&&!kept?.refused?.length)return;const host=document.createElement('div');host.className='anki-queue';landing.append(host);line=mountQueue(host,{api,esc,locale,toast});}line.update(next);}};queue.update(status);}
  function drawDecks(opts={}){
   if(!isCurrent())return;
   stopReplay();currentCard=null;currentFrame=null;handedOver=false;leaveHud();
   if(landing.parentElement!==target)target.replaceChildren(landing);
   landing.classList.remove('anki-loading');landing.removeAttribute('aria-busy');
+  queue=null;
   if(!status.connected){const rc=RECONNECT[locale]||RECONNECT.zh;closeDeckPopups();landing.classList.remove('anki-home');landing.classList.add('anki-off');
    /* 12-19 owner (「标题巨大，框里大片空白，状态点和文字很弱，两个按钮层级混乱」): a quiet status card — the state on one line with a clear dot, a 22px title,
       what to do next, one primary button and the install offer as a link beside it (anki-home.css .anki-off) */
    landing.innerHTML='<p class="u-status ao-state" data-state="off"><span>'+esc(({zh:'未连接',en:'Not connected',ja:'未接続'})[locale]||'未连接')+'</span><small>AnkiConnect'+(status.url?' · '+esc(status.url):'')+'</small></p><h2>'+text.ankiOffline+'</h2><p class="muted" data-anki-reason>'+esc(reason(status.reason))+'</p><div class="review-controls"><button class="primary" data-reconnect>'+esc(rc.button)+'</button>'+(status.canReveal?'<button class="secondary" data-reveal-anki>'+esc(copy.openAnki)+'</button>':'')+(status.reason==='ANKI_PORT_TAKEN'?'<button class="secondary" data-connect>'+esc(rc.fixPort)+'</button>':'')+(INST?'<button type="button" class="ao-link" data-install-ask>'+esc(status.macHost?'AnkiConnect':inst().ask)+'</button>':'')+'</div>';
+   showQueue();
    target.querySelector('[data-reveal-anki]')?.addEventListener('click',event=>openAnki('overview','',event.currentTarget));
    target.querySelector('[data-install-ask]')?.addEventListener('click',showInstall);
    /* 重新连接 (owner, 2026-11-28): starts Anki in the background when it is not running (hidden, or minimized without taking
@@ -543,6 +549,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   const step=(k,label,max)=>'<label class="ah-label" for="ah-'+k+'">'+esc(label)+'</label><div class="ah-step"><button type="button" data-step="'+k+'" data-d="-1" aria-label="'+esc(home.less)+'">−</button><input id="ah-'+k+'" type="number" min="0" max="'+max+'" step="1" inputmode="numeric" data-'+k+' disabled><button type="button" data-step="'+k+'" data-d="1" aria-label="'+esc(home.plus)+'">+</button></div>';
   const seg=(k,label)=>'<span class="ah-label">'+esc(label)+'</span><div class="ah-seg mg-subnav-track is-minor" role="radiogroup" aria-label="'+esc(label)+'">'+autoModes.map((m,i)=>'<button type="button" role="radio" data-auto="'+k+'" data-mode="'+m+'" aria-checked="'+(auto[k]===m)+'">'+esc(L[3][i])+'</button>').join('')+'</div>';
   landing.innerHTML='<div class="eyebrow">'+text.ankiConnected+(Number.isFinite(status.reviewedToday)?'<span class="ah-today" data-reviewed-today>'+esc(home.today.replace("{n}",status.reviewedToday))+'</span>':'')+'</div><h2>'+text.ankiReview+'</h2><p class="muted">'+text.ankiStartHint+'</p><div class="ah-row"><div class="ah-deck" data-deck-picker></div><button type="button" class="ah-start" data-start><span>'+esc(home.start)+'</span><span class="ah-count" hidden></span></button><button type="button" class="ah-more" data-more aria-haspopup="menu" aria-expanded="false" aria-label="'+esc(home.more)+'" title="'+esc(home.more)+'"><i aria-hidden="true"></i></button></div><details class="ah-settings" data-study-settings><summary>'+esc(copy.settings)+'</summary><div class="ah-grid">'+step('new',home.newStep,9999)+step('rev',home.revStep,99999)+'<p class="ah-note" data-limits-note aria-live="polite"></p><i class="ah-break" aria-hidden="true"></i>'+seg('flip',L[1])+seg('next',L[2])+'</div></details>';
+  showQueue();
   const drawer=target.querySelector('[data-study-settings]'),note=drawer.querySelector('[data-limits-note]'),inputs={new:drawer.querySelector('[data-new]'),rev:drawer.querySelector('[data-rev]')};
   const picker=mountDeckPicker(target.querySelector('[data-deck-picker]'),{decks:status.decks||[],counts:status.counts,mining:status.mining,selected:chosen||status.defaultDeck,locale,esc,label:text.chooseDeck,onChange:deck=>{chosen=deck;paintCount();if(drawer.open)loadLimits();}});
   const startButton=target.querySelector('[data-start]'),badge=startButton.querySelector('.ah-count');
