@@ -2,13 +2,13 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const explorer=require('../core/explorer.cjs'),{reveal,open,browse,steam,steamGame,steamPage}=explorer;
-/* a stand-in for spawn. answer(exe): 'spawn' (default), 'error', or an exit code */
+/* a stand-in for spawn. answer(exe): 'spawn' (default), 'error', an exit code, or what the script says before it goes quiet */
 function start(answer=()=>'spawn'){
  const calls=[];
  const spawn=(exe,args,options)=>{
   const child=new (require('node:events').EventEmitter)(),result=answer(exe);calls.push({exe,args,options});
-  child.unref=()=>{};child.kill=()=>{};
-  queueMicrotask(()=>result==='error'?child.emit('error',Object.assign(Error('spawn'),{code:'ENOENT'})):(child.emit('spawn'),typeof result==='number'&&child.emit('exit',result)));
+  child.unref=()=>{};child.kill=()=>{calls.at(-1).killed=true;};child.stdout=new (require('node:events').EventEmitter)();
+  queueMicrotask(()=>result==='error'?child.emit('error',Object.assign(Error('spawn'),{code:'ENOENT'})):(child.emit('spawn'),Array.isArray(result)&&result.forEach(line=>child.stdout.emit('data',line+'\r\n')),typeof result==='number'&&child.emit('exit',result)));
   return child;
  };
  return {calls,spawn};
@@ -73,6 +73,16 @@ test('what could not be opened is an error, not silence',async t=>{
  const s=start(()=>1);await assert.rejects(open('C:\\a',s.spawn),{message:'OPEN_FAILED'});assert.equal(s.calls.length,1);
  await assert.rejects(open('C:\\a',start(()=>'error').spawn),{message:'OPEN_FAILED'});
 });
+/* 2026-12-31, on a PC without Steam: Windows asked which app to use, the call did not return, and the start failed after 30 s */
+test('without Steam the answer comes at once; a call that waits for the reader is no failure, an Explorer that hangs is',async t=>{
+ rights(t,true);
+ await assert.rejects(steam(steamGame('42'),start(()=>4).spawn),{message:'STEAM_MISSING'});
+ t.mock.timers.enable({apis:['setTimeout']});const settle=()=>new Promise(resolve=>setImmediate(resolve));
+ const after=async(said,ms)=>{const s=start(()=>said);let result='waiting';open('C:\\a.unknown',s.spawn).then(()=>{result='opened';},e=>{result=e.message;});await settle();t.mock.timers.tick(ms);await settle();return [result,!!s.calls[0].killed];};
+ assert.deepEqual(await after(['ready','asked'],2000),['opened',false]);
+ assert.deepEqual(await after(['ready'],9000),['waiting',false]);assert.deepEqual(await after(['ready'],10000),['OPEN_FAILED',true]);
+ assert.deepEqual(await after([],10000),['waiting',false],'a slow start of PowerShell on a cold PC');
+});
 test('a path or address that is something else starts nothing',async t=>{
  rights(t,true);const s=start(()=>0);
  for(const run of [reveal,open])for(const file of ['C:\\a" /root,"C:\\b','steam://rungameid/1','ms-settings:about','https://example.com/'])await assert.rejects(run(file,s.spawn),/INVALID_PATH/);
@@ -100,8 +110,8 @@ test('a click that opened nothing is said on the page, after whatever the button
  const source=fs.readFileSync(path.join(__dirname,'..','web','app.js'),'utf8').replace(/\r\n/g,'\n'),from=source.search(/const sayOpenFailed=|const api=\(action/),end="finally(()=>clearTimeout(timer));};";
  const text=source.slice(from,source.indexOf(end,from)+end.length),shown=[];
  const api=new Function('invoke','toast','errorMessage','quickActions','slowReads',text+';return api;')(async(_,{request})=>{throw Error(request.fails);},m=>shown.push(m),e=>'said '+e.message,new Set(),new Set());
- await api('open_source',{fails:'OPEN_FAILED'}).catch(()=>shown.push('…'));await api('open_source',{fails:'INVALID_SOURCE_URL'}).catch(()=>{});
+ await api('open_source',{fails:'OPEN_FAILED'}).catch(()=>shown.push('…'));await api('open_source',{fails:'INVALID_SOURCE_URL'}).catch(()=>{});await api('jp_restore_steam',{fails:'STEAM_MISSING'}).catch(()=>{});await api('launch',{fails:'STEAM_MISSING'}).catch(()=>{});
  await new Promise(resolve=>setTimeout(resolve,20));
- assert.deepEqual(shown,['…','said OPEN_FAILED']);
+ assert.equal(shown[0],'…');assert.deepEqual(shown.slice(1),['said OPEN_FAILED','said STEAM_MISSING'],'a start says it in its own window');
  const line=source.slice(source.indexOf('OPEN_FAILED:({'));for(const language of ['zh','en','ja'])assert.match(line.slice(0,400),new RegExp(language+":'[^']{20,}'"));
 });

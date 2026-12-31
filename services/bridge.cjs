@@ -454,8 +454,8 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    const fontDot=early&&!textPath?require('../core/text-paths-launch.cjs').fontDot(root,game.executable,early,trace):null;
    const spawnedAt=Date.now();
    /* as administrator the desktop's Explorer hands the address to Steam (core/explorer.cjs): no process of ours to watch */
-   const explorer=require('../core/explorer.cjs'),throughDesktop=steam&&await explorer.elevated();
-   if(throughDesktop)await explorer.steam(explorer.steamGame(steamAppid));
+   let throughDesktop=false;
+   if(steam){const explorer=require('../core/explorer.cjs');throughDesktop=await explorer.elevated();if(throughDesktop)await explorer.steam(explorer.steamGame(steamAppid));}
    const child=throughDesktop?{exit:null}:textPath?await startProcess(textPath.exe,[...(companionArgs||[]),...textPath.args],textPath.cwd,'GAME_LAUNCH_FAILED',undefined,{...process.env,...textPath.env}):await startProcess(early?early.file:steam?'explorer.exe':launchExe,early?early.args:steam?['steam://rungameid/'+steamAppid]:companion?companionArgs:emulatorPlan?.args||[],steamDirect?steamDirect.cwd:path.dirname(game.executable),'GAME_LAUNCH_FAILED',undefined,early?early.env:directEnv);
 
    textPath?.session.formStarted?.(child);

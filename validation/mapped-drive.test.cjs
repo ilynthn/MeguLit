@@ -52,5 +52,5 @@ test('starting such a game says why; a start without reading takes the network p
 test('the reason is given in three languages',async()=>{
  const {launchReason}=await import(pathToFileURL(path.join(__dirname,'../web/launch-feedback.js')).href);
  const words=['zh','en','ja'].map(locale=>launchReason('NETWORK_DRIVE_HIDDEN',locale));
- assert.equal(new Set(words).size,3);for(const text of words)assert.ok(text.includes('\\\\')&&text.length>40);
+ assert.equal(new Set(['zh','en','ja'].map(locale=>launchReason('STEAM_MISSING',locale))).size,3);assert.equal(new Set(words).size,3);for(const text of words)assert.ok(text.includes('\\\\')&&text.length>40);
 });

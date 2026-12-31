@@ -63,7 +63,7 @@ test('the developer panel links Moegirlpedia only when it has the developer\'s p
  const song={query:{pages:{1:{ns:0,title:'Otomate',extract:'《Otomate》是某位歌手演唱的歌曲，收录于其第一张专辑之中，发售于某年某月某日。',categories:[{ns:14,title:'Category:日本音乐作品'}]}}}};
  const info=await P.producer(root,'p1000',{fetch:async u=>u.includes('moegirl')?json(song):json(vndb),order:['moegirl','vndb']});
  assert.deepEqual(info.links.map(l=>l.kind),['vndb','site'],'no Moegirlpedia link');
- assert.throws(()=>P.open(root,'p1000','moegirl',{spawnFn:()=>{throw Error('opened');}}),/INVALID_LINK/);
+ await assert.rejects(P.open(root,'p1000','moegirl',{spawnFn:()=>{throw Error('opened');}}),/INVALID_LINK/);
  const company={query:{pages:{1:{ns:0,title:'Otomate',extract:'Otomate（日文：オトメイト）是日本的一家游戏制作品牌，主要制作和发行女性向游戏。',categories:[{ns:14,title:'Category:乙女游戏公司'}]}}}};
  const found=await P.producer(tmp(),'p1000',{fetch:async u=>u.includes('moegirl')?json(company):json(vndb),order:['moegirl','vndb']});
  assert.deepEqual(found.links.map(l=>l.kind),['vndb','site','moegirl']);assert.equal(found.links[2].url,'https://zh.moegirl.org.cn/Otomate');assert.equal(found.source,'moegirl');

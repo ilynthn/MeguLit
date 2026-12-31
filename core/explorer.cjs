@@ -15,25 +15,36 @@ const started=child=>new Promise((resolve,reject)=>{child.on('error',error=>reje
 const run=(argument,options,start)=>started(start('explorer.exe',[argument],{...options,windowsVerbatimArguments:true,detached:true,stdio:'ignore'}));
 
 /* file and arguments travel in the environment, never in the script's text. Exit 3: this desktop has no Explorer to ask
-   (another shell replaces it, or it is restarting), or the script may not ask it; nothing was opened */
-const NO_DESKTOP=3,WAIT=30000;
+   (another shell replaces it, or it is restarting), or the script may not ask it; nothing was opened. Exit 4: a steam: address,
+   and no user of this PC has a program for those. Every user's registration counts: the desktop's user may be another account. */
+const NO_DESKTOP=3,NO_STEAM=4;
 const SCRIPT=[
  "$ErrorActionPreference='Stop'",
+ "function Say($m){[Console]::Out.WriteLine($m);[Console]::Out.Flush()}",
+ "Say 'ready'",
+ "if($env:MEGULIT_OPEN_FILE -like 'steam:*'){$k='steam\\shell\\open\\command';$r=[Microsoft.Win32.Registry];$has=$r::ClassesRoot.OpenSubKey($k);foreach($u in $r::Users.GetSubKeyNames()){if($has){break};try{$has=$r::Users.OpenSubKey($u+'\\Software\\Classes\\'+$k)}catch{}};if(!$has){exit "+NO_STEAM+"}}",
  'try{$h=0;$shell=(New-Object -ComObject Shell.Application).Windows().FindWindowSW([ref]0,[ref]0,8,[ref]$h,1).Document.Application}catch{exit '+NO_DESKTOP+'}',
  'if($null -eq $shell){exit '+NO_DESKTOP+'}',
+ "Say 'asked'",
  "try{$shell.ShellExecute($env:MEGULIT_OPEN_FILE,$env:MEGULIT_OPEN_ARGS,'','',1)}catch{exit 1}",
  'exit 0'
 ].join(';');
+/* how long each step may take: PowerShell's own start on a cold PC, finding the desktop (0.2 s; an Explorer that hangs never answers),
+   and the request itself. Explorer has it by then: when Windows asks which app to use, the call often does not return until that
+   window is closed (6 of 16 times on Windows Server 2025, 2026-12-31), so a call still open is a request handed over, not a failure. */
+const STEPS={start:30000,ready:10000,asked:2000};
 /* true: handed to the desktop's Explorer; false: there was none to hand it to */
 function viaDesktop(file,args,start){
  return new Promise((resolve,reject)=>{
   const system=process.env.SystemRoot||'C:\\Windows';
   const child=start(path.win32.join(system,'System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-Command',SCRIPT],
-   {windowsHide:true,stdio:'ignore',env:{...process.env,MEGULIT_OPEN_FILE:file,MEGULIT_OPEN_ARGS:args}});
-  /* an Explorer that hangs never answers: the reader is told, not left waiting */
-  const timer=setTimeout(()=>{child.kill();reject(failed('DESKTOP_TIMEOUT'));},WAIT);
+   {windowsHide:true,stdio:['ignore','pipe','ignore'],env:{...process.env,MEGULIT_OPEN_FILE:file,MEGULIT_OPEN_ARGS:args}});
+  let timer,step='';
+  const enter=next=>{step=next;clearTimeout(timer);timer=setTimeout(()=>{if(step==='asked'){child.unref();child.stdout.unref?.();return resolve(true);}child.kill();reject(failed('DESKTOP_TIMEOUT_'+step));},STEPS[step]);};
+  enter('start');
+  let text='';child.stdout.on('data',data=>{text+=data;const now=/^asked/m.test(text)?'asked':/^ready/m.test(text)?'ready':step;if(now!==step)enter(now);});
   child.on('error',()=>{clearTimeout(timer);resolve(false);});
-  child.on('exit',code=>{clearTimeout(timer);if(code===0)resolve(true);else if(code===NO_DESKTOP)resolve(false);else reject(failed('DESKTOP_'+code));});
+  child.on('exit',code=>{clearTimeout(timer);if(code===0)resolve(true);else if(code===NO_DESKTOP)resolve(false);else reject(code===NO_STEAM?Error('STEAM_MISSING'):failed('DESKTOP_'+code));});
  });
 }
 let admin;

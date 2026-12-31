@@ -40,6 +40,7 @@ module.exports=function learningLaunch(t,{library}={}){
  const prepare=mock('core/text-paths-launch','prepare',async()=>null);
  const start=mock('services/game-readiness','startProcess',async()=>({pid:42}));
  const wait=mock('services/game-readiness','waitForVisibleGame',async()=>({pid:42}));
+ mock('core/explorer','elevated',async()=>false);/* an administrator's start (CI) would really ask this PC's desktop */
  const appid=mock('core/steam-owned','launchAppid',()=>'');
  const glyphs=require('../../core/glyph-dots.cjs');
  const methods=['wanted','earlyStart','earlyLocale'];
