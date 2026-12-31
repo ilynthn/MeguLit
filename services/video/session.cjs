@@ -10,6 +10,7 @@ const { SubtitleTap, scan, places, gather } = require('./media/matroska.cjs');
 const convert = require('./media/convert.cjs');
 const { tongue } = require('./languages.cjs');
 const pieces = require('./media/pieces.cjs');
+const { wait } = require('./guard.cjs');
 
 const ROLES = ['study', 'assist', 'third'];
 /* 母语是中文时繁简都算；繁体的排后面 */
@@ -40,7 +41,9 @@ class Session {
     if (!this.external.some(one => one.embedded)) this.embedded = this.facts.subtitles.map(one => ({ ...one, track: one.id, id: 'e' + one.id, label: one.name || '', tongue: tongue(one) }));
     this.recall();
     if (this.facts.container === 'other' && convert.find(this.root)) await this.identify(stream);
+    this.patience = Date.now() + wait(8000);
     await this.settle();
+    if (this.late) void this.arrive().catch(() => {});
     /* 章节可能在文件最后：不等它，读到了随字幕一起给页面 */
     this.chapters = [];
     const marks = this.facts.chapters ? this.facts.chapters().then(list => { this.chapters = list; if (list.length) this.version++; }).catch(() => {}) : null;
@@ -134,14 +137,29 @@ class Session {
     this.readings.set(one.id, { count: lines.size, result });
     return result;
   }
-  async open(one) { return one.opened ??= await Promise.resolve().then(() => one.read()).then(bytes => subtitles.open(bytes, { automatic: one.automatic, language: one.tongue })); }
+  /* 正在取的不重复取；取坏了的，用户手动再选时重新取 */
+  open(one) { return one.opened ??= Promise.resolve().then(() => one.read()).then(bytes => subtitles.open(bytes, { automatic: one.automatic, language: one.tongue })).catch(error => { one.opened = null; one.bad = true; throw error; }); }
+  /* 自动挑的时候：坏过的跳过；开播前一共只等几秒，没到的先开播，到了再补上（arrive） */
+  async glance(one) {
+    if (one.bad) throw Error('VIDEO_SUBTITLE_EMPTY');
+    const opened = this.open(one); opened.catch(() => {});
+    if (!this.patience) return opened;
+    let timer;
+    try { return await Promise.race([opened, new Promise((_, reject) => { timer = setTimeout(() => { this.late = true; reject(Error('VIDEO_SOURCE_SLOW')); }, Math.max(0, this.patience - Date.now())); })]); } finally { clearTimeout(timer); }
+  }
+  async arrive() {
+    this.patience = 0;
+    const kept = this.saved.study || this.pick.study ? this.study : '';
+    await this.settle(kept);
+    if (!this.abort.signal.aborted) this.version++;
+  }
   /* 学习语言：用户给这部作品选过的 → 上次选的 → 日、英、韩、中 → 有什么用什么。母语不算；只有母语字幕时就没有 */
-  async settle() {
-    for (const one of this.external.filter(item => !item.tongue).slice(0, 5)) try { one.found = Object.keys((await this.open(one)).tracks); } catch { /* 读不出来的不算；用户手动选它时再说原因 */ }
+  async settle(kept = '') {
+    for (const one of this.external.filter(item => !item.tongue).slice(0, 5)) try { one.found = Object.keys((await this.glance(one)).tracks); } catch { /* 读不出来的不算；用户手动选它时再说原因 */ }
     const have = new Set([...this.external.flatMap(one => one.found || [one.tongue]), ...this.embedded.filter(one => one.text).map(one => one.tongue), this.saved.study?.language].filter(tag => tag && tag !== this.native));
-    this.study = [this.wanted, this.usual, 'ja', 'en', 'ko', 'zh', ...have].find(tag => have.has(tag)) || '';
+    this.study = this.pick.study ? this.study : kept || [this.wanted, this.usual, 'ja', 'en', 'ko', 'zh', ...have].find(tag => have.has(tag)) || '';
     this.other = ['en', 'ja', 'ko', 'zh', ...have].find(tag => have.has(tag) && tag !== this.study) || '';
-    for (const role of ROLES) if (!this.saved[role]) await this.choose(role);
+    for (const role of ROLES) if (!this.saved[role] && !this.pick[role]) await this.choose(role);
   }
   tag(role) { return role === 'study' ? this.study : role === 'assist' ? this.native : this.other; }
   async choose(role) {
@@ -149,7 +167,8 @@ class Session {
     if (!tag) return;
     for (const one of this.external.filter(item => (item.found || [item.tongue]).includes(tag)).sort((a, b) => traditional(a) - traditional(b)).slice(0, 5)) {
       try {
-        const { tracks: result, signs } = await this.open(one);
+        const { tracks: result, signs } = await this.glance(one);
+        if (this.saved[role] || this.pick[role]) return;
         if (result[tag]) this.saved[role] = { name: one.label, language: tag, cues: result[tag], signs, id: one.id };
         /* 标着母语、其实是双语的：另一种就是要学的 */
         const other = role === 'assist' && !this.study && Object.keys(result).find(key => key && key !== tag);

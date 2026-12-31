@@ -90,7 +90,9 @@
 .vh-dialog label { display: grid; gap: 8px; font: 500 14px/20px var(--nav-sans); }
 .vh-dialog label input { box-sizing: border-box; width: 100%; height: 40px; margin: 0; padding: 0 12px; border: 1px solid var(--mgc-btn-line-quiet); border-radius: 10px; background: var(--mgc-btn-fill-quiet); color: var(--mgc-ink); font: 400 14px/20px var(--nav-sans); outline: 0; }
 .vh-dialog label input:focus { border-color: color-mix(in srgb, var(--vh-gold) 70%, transparent); }
-.vh-dialog .mg-seg { justify-self: start; }
+.vh-dialog .mg-seg { justify-self: start; flex-wrap: wrap; max-width: 100%; }
+.vh-address { display: flex; gap: 8px; }
+.vh-address input { flex: 1; min-width: 0; }
 .vh-dialog footer { display: flex; justify-content: flex-end; gap: 12px; margin-top: 8px; }
 .vh-dialog footer .mg-btn-primary.mg-btn-primary { min-height: 36px; padding: 0 24px; font: 600 14px/20px var(--nav-sans); letter-spacing: 0; }
 
@@ -272,3 +274,18 @@
 @media (prefers-reduced-motion: reduce) {
   .vp *, .vh * { transition: none !important; }
 }
+
+/* 在网页里看：左边是网页的窗口，右边一栏是字幕和查词卡 */
+.vw { display: grid; grid-template-columns: minmax(0, 1fr) clamp(400px, 32vw, 560px); background: #14110f; }
+.vw-page { display: grid; place-items: center; min-width: 0; color: var(--vp-ink2); }
+.vw-side { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); min-height: 0; padding: 0 0 16px; }
+.vw-side header { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 16px 0 12px; }
+.vw-side header b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px/20px var(--nav-sans); }
+.vw-tools { display: flex; align-items: center; gap: 4px; padding: 0 12px 8px; }
+.vw-tools select { min-width: 0; max-width: 200px; height: 36px; margin-inline-start: auto; }
+.vw-say { grid-row: 3; margin: 0; padding: 16px 24px; color: var(--vp-ink2); font: 400 14px/20px var(--nav-sans); }
+.vw ol { grid-row: 4; min-height: 0; margin: 0; padding: 0 12px; overflow-y: auto; list-style: none; overscroll-behavior: contain; }
+.vw li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px; padding: 8px 12px; border-radius: 10px; content-visibility: auto; contain-intrinsic-block-size: auto 44px; }
+.vw li.is-now { background: rgba(255, 255, 255, .08); }
+.vw li button { align-self: start; margin: 0; padding: 0; border: 0; background: none; color: var(--vp-ink2); font: 400 12px/28px var(--nav-sans); font-variant-numeric: tabular-nums; text-align: start; cursor: pointer; }
+.vw li p { margin: 0; color: var(--vp-ink); font: 400 17px/28px var(--nav-sans); white-space: pre-line; cursor: pointer; }

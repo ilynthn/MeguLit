@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 「本地视频服务」协议（docs/video-source.md）的最小示例：一部两集的示例作品，画面、声音、字幕都是启动时当场生成的（video-sample.cjs），
+/* 「视频服务」协议（docs/video-source.md）的最小示例：一部两集的示例作品，画面、声音、字幕都是启动时当场生成的（video-sample.cjs），
    不读任何文件，也不连任何地方。照着换掉 WORKS 那一段，就是你自己的服务。
    用法：node tools/video-source-demo.cjs [端口]，然后在 MeguLit 里填它打印出来的地址。只听本机。 */
 const http = require('node:http');

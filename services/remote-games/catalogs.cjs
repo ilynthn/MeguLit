@@ -4,10 +4,13 @@ const sax = require('../vendor/sax/sax.js');
 const { error } = require('../remote-connections.cjs');
 const { childLink, entry } = require('./paths.cjs');
 
-function webdav(bytes, base, parent) {
+/* pick：给了就由它决定留下什么（看视频那边不受存盘文件名的限制） */
+function webdav(bytes, base, parent, pick) {
   const parser = sax.parser(true, { xmlns:true, strictEntities:true }), result = [], tags = [];
   let record, prop, text = '', collection = false;
   parser.ondoctype = () => { throw error('FORMAT'); };
+  /* sax 出错后默认还会把剩下的字一个个报一遍：8 MB 的乱内容要占住线程几十秒 */
+  parser.onerror = () => { throw error('FORMAT'); };
   parser.onopentag = node => {
     const tag = node.uri === 'DAV:' ? node.local : '';
     tags.push(tag); text = '';
@@ -31,13 +34,19 @@ function webdav(bytes, base, parent) {
       if (tag === 'propstat') { if (prop.ok) Object.assign(record, prop); prop = null; }
     }
     if (tag === 'response') {
+      if (pick) { if (record.ok && record.href) result.push(pick(record)); record = null; text = ''; return; }
       const item = record.ok && record.href && childLink(base, parent, record.href);
       if (item) result.push(entry(parent, item.name, record.dir ?? item.dir, record.size, record.etag || record.modified, record.modified));
       record = null;
     }
     text = '';
   };
-  try { parser.write(bytes.toString('utf8')).close(); } catch { throw error('FORMAT'); }
+  try {
+    const data = bytes.toString('utf8');
+    /* 一个标签里塞几十万个属性，sax 每多一个就从头比一遍；套得很深的也不是目录。分段喂，过了头就停 */
+    for (let at = 0; at < data.length; at += 65536) { parser.write(data.slice(at, at + 65536)); if (parser.attribList.length > 200 || tags.length > 100) throw 0; }
+    parser.close();
+  } catch { throw error('FORMAT'); }
   return result;
 }
 

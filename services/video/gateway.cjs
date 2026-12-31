@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 播放页的 <video> 从这里取画面：只听 127.0.0.1，地址里带一段每次启动都换的随机口令，只放行刚才点开的那一集。
-   本地文件按 Range 读；媒体服务器和本地视频服务的流原样转过来（令牌留在这一侧），HLS 清单里的地址逐条换成本口的编号，
+   本地文件按 Range 读；别的来源的流原样转过来（令牌留在这一侧），HLS 清单里的地址逐条换成本口的编号，
    清单里写到别的来源的地址不放行。做卡用的原声和截图也从这里交进来（太大，走不了服务的单行请求）。 */
 const http = require('node:http'), fs = require('node:fs'), crypto = require('node:crypto');
 const { pipeline, Transform } = require('node:stream');

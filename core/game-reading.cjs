@@ -15,15 +15,16 @@ const { extendsNameReading } = require('./name-reading.cjs');
 const KANJI = /[\p{Script=Han}々〆ヶ]/u, KANA = /^[\p{Script=Hiragana}\p{Script=Katakana}ー・]+$/u;
 const FIXED = new Set(['game', 'name', 'number']);
 
-/* A gloss on a single known kanji (人 as にほんじん, あの人 as はるき) belongs to that line.
+/* A gloss on a word the dictionary reads otherwise (人 as にほんじん, あの人 as はるき, 出来事 as ばらえてぃー) belongs to that line.
    Reuse an attested spelling, or preserve the surrounding kana and give the kanji an attested reading. */
 function reusableGameReading(base, reading) {
   /* dots beside a word (・・) stress it on that line, they are not how it is read */
   if (!/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(reading)) return false;
   const kanji = SINGLE_KANJI.exec(base)?.[1];
-  if (!kanji) return true;
   const dictionary = defaultReadingResolver();
   const written = kanaOf(reading);
+  /* a word of several kanji: a name or a coined word is not in the dictionary and keeps what the game says */
+  if (!kanji) { const listed = dictionary.lookup(base); return !listed.length || listed.includes(written); }
   const exact = dictionary.attestedReadings(base);
   if (exact) return exact.has(written);
   const known = dictionary.attestedReadings(kanji);

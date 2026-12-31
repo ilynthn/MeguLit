@@ -33,4 +33,20 @@ const SAID = { zh: ['特别篇', n => `第 ${n} 季`], en: ['Specials', n => `Se
 const seasonName = (name, number, locale) => { const [extra, say] = SAID[locale] || SAID.zh; return EXTRA.test(name) || !name && number === 0 ? extra : number > 0 && (!name || PLAIN.test(name)) ? say(number) : name; };
 const fold = value => String(value || '').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
 
-module.exports = { parse, fold, seasonName };
+/* 季另外写在片名后面，片名里就不留；只写着「第2期」的留着 */
+const bare = (title, season) => season === null ? title : SEASON.reduce((text, pattern) => text.replace(pattern, ' '), title).replace(/\s+/g, ' ').trim() || title;
+/* 一堆文件（{ id, name }）归成几部：片名和季都一样、又都写着集数的算一部，其余各算一部。按原来的先后排，分集按集数排 */
+function together(files, place) {
+  const groups = new Map(), home = parse(place);
+  for (const file of files) {
+    const known = parse(file.name), episode = Number.isFinite(known.episode), season = known.season ?? (episode ? home.season : null), key = episode ? fold(known.title) + '#' + (season ?? '') : '=' + file.id;
+    if (!groups.has(key)) { const guess = bare(known.title || (episode ? home.title : ''), season); groups.set(key, { key, guess, season, title: guess || (episode && place) || file.name.replace(/\.[a-z0-9]{2,4}$/i, ''), files: [] }); }
+    groups.get(key).files.push({ ...file, number: known.episode });
+  }
+  for (const one of groups.values()) one.files.sort((a, b) => a.number - b.number);
+  return [...groups.values()];
+}
+/* 第二季起把季写在片名后面 */
+const titled = (one, locale) => one.season > 1 || one.season === 0 ? one.title + ' ' + seasonName('', one.season, locale) : one.title;
+
+module.exports = { parse, fold, seasonName, together, titled };
