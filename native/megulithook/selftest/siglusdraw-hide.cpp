@@ -283,6 +283,30 @@ int main() {
   Check(before == 1 && Runs() == 2 && glyphs == 45 && sameMsg, "body=1: a long hidden row arrives whole in two records of one message, the last one on the message's first frame");
   Logs.clear(); SiglusDraw::LineEntry(); LineCall(Vec(MsgA), Moji(L'次', 900, 0)); frame(MsgA);
   sprintf_s(m1, " msg=%ld ", first + 1); Check(Runs() == 1 && Has(m1), "the text that goes on in the same row after a click is the next message");
+  /* the engine sets a ruby once its base is typed out: by then the row went out with a frame, and the reading follows it (銀色、遥か, 雪月 ゆづき) */
+  S.penAdd = 0xe8; S.penX = 0xe0; S.rubyStr = 0x14c; S.rubyX = 0x180; S.rubyY = 0x184;
+  auto ruby = [&](const wchar_t *reading, long from, long to) {
+    *(long *)(MsgA + 0xe8) = 0; *(long *)(MsgA + 0xe0) = to; *(long *)(MsgA + 0x180) = from; *(long *)(MsgA + 0x184) = 0;
+    wcscpy_s((wchar_t *)(MsgA + 0x14c), 8, reading); *(size_t *)(MsgA + 0x14c + 16) = wcslen(reading); *(size_t *)(MsgA + 0x14c + 20) = 7;
+    RubyPush(Vec(MsgA), Moji(reading[0], from, -16));
+  };
+  auto late = [&] { int n = 0; for (auto &l : Logs) n += l.find("engine=siglus late ") != std::string::npos; return n; };
+  Logs.clear(); SiglusDraw::LineEntry(); LineCall(Vec(MsgA), Moji(L'は', 0, 0)); LineCall(Vec(MsgA), Moji(L'雪', 20, 0)); LineCall(Vec(MsgA), Moji(L'月', 40, 0)); frame(MsgA);
+  char lr[64]; sprintf_s(lr, "late run=%u ruby=1:2:", SiglusDraw::RunNo); ruby(L"ゆづき", 20, 60);
+  Check(Runs() == 1 && late() == 1 && Has((std::string(lr) + SiglusDraw::Utf8(L"ゆづき", 3)).c_str()), "body=1: a ruby set after the row's first frame is told for that row");
+  SiglusDraw::LineEntry(); ruby(L"だめ", 20, 60); Check(late() == 1, "a ruby of another message is not put on the row told last");
+  Logs.clear(); SiglusDraw::LineEntry(); LineCall(Vec(MsgA), Moji(L'雪', 0, 0)); ruby(L"ゆき", 0, 20); frame(MsgA);
+  Check(late() == 0 && Has(" ruby=0:1:"), "a ruby set before the first frame stays in the row's own record");
+  /* the window put away with its text in it (a black screen between two scenes): the game goes on and paints the area no more */
+  auto turns = [&](int ms, bool front) { DWORD t = SiglusDraw::PageGone.turned; for (int i = 0; i < ms; i += 20) SiglusDraw::PageTurn(t += 20, front); };
+  auto told = [&](const char *what) { int n = 0; for (auto &l : Logs) n += l == std::string("ToMe_DRAWRUN engine=siglus window=") + what; return n; };
+  SiglusDraw::PageTurn(GetTickCount(), true); frame(MsgA); Logs.clear();
+  for (int i = 0; i < 50; i++) { turns(20, true); frame(MsgA); } Check(!told("0"), "a page painted every frame is on the screen");
+  turns(1000, false); Check(!told("0"), "another program in front: the page stands");
+  turns(160, true); Check(!told("0"), "a few frames without the page are not yet away"); turns(600, true); Check(told("0") == 1, "the page is not painted while the game goes on: window=0, told once");
+  frame(MsgName); Check(!told("1"), "another text area does not bring it back"); frame(MsgA); Check(told("1") == 1, "painted again: window=1");
+  turns(600, true); Logs.clear(); Control(L"\xfeff#cfg roles=0 embed=0 zh=1\r\n"); Check(told("1") == 1, "the permission goes while the window is away: it is given back first");
+  Control(L"\xfeff#cfg roles=0 embed=0 zh=1 srcHide=1 body=1\r\n"); Logs.clear(); turns(600, true); Check(!told("0"), "no page yet: nothing is told");
   Control(L"\xfeff#cfg roles=0 srcHide=1\r\n"); Check(!SiglusDraw::Observing && !SiglusDraw::Body, "body=1 gone: the dialogue alone is hidden without records, as before");
 
   /* the hide stops with the control file */
