@@ -110,8 +110,13 @@
     const source=['script','patch','official','machine','local','api','mt','filled'].includes(context?.source)?context.source:'unknown';
     Object.assign(node.dataset,{translationSource:context?.cached?'cache':source,translationOrigin:source,translationProvider:context?.provider||''});
   };
+  /* 2026-12-28 (大穢（大秽）, KiriKiri: the text box dragged twice as wide, and the translation still turned after 「年轻人们穿着时髦衣服，」): the script
+     breaks its Japanese by hand to fit the game's box and the translator hands the break back. A row that ends in a comma is no end of
+     anything: the translation goes on in the row and turns where the user's width ends. Every other break is the author's */
+  const flowing = text => text.replace(/([，、；])[ \t\u3000]*\r?\n[ \t\u3000]*(?=\S)/gu, '$1').replace(/([,;])[ \t]*\r?\n[ \t]*(?=\S)/gu, '$1 ');
   function setText(text, error = false, animate = false, context=null) {
     if (!output) return;
+    if (!error) text = flowing(text);
     translatedLine = bridge.current;
     bridge.markTranslationSource(output,context);
     const was = output.dataset.state === 'ready' ? [...output.textContent] : [];

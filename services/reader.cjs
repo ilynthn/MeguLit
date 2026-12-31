@@ -10,7 +10,7 @@ const {cleanPreferences}=require('../core/preferences.cjs');
 const {Settings}=require('./settings.cjs');
 /* A line with no kana that uses Chinese-only words or simplified forms is another language slot, not the Japanese. */
 const notJapanese=t=>!/[぀-ヿ]/.test(t)&&/[吗吧呢嘛们这哪说还给让从对时过为个么吃]/.test(t);
-const {dialogueQuotes,joinWraps,normalizeTranslation,untranslatedJapanese,englishAnswer}=require('../core/translation-format.cjs');
+const {dialogueQuotes,joinWraps,wordless,normalizeTranslation,untranslatedJapanese,englishAnswer}=require('../core/translation-format.cjs');
 const {withholdsLines}=require('../core/gal-native.cjs');
 const {artJunk,artNoTranslation,artList}=require('../core/art-filter.cjs');
 const LINE_WAIT=4000;
@@ -732,7 +732,7 @@ class Reader{
  /* One translation per line: a later, better answer replaces the compositor's copy too, so the overlay row and the compositor never show two different translations of one sentence (#1128) */
  compositorText(text,translation,language){try{if(this.active()&&language===this.targetLanguage()&&translation)this.gal?.compositor?.text?.(String(text||''),translation);}catch{}}
  /* One line through the fallback chain (services/translation-chain.cjs). options: the reader's resolved options. */
- async chainTranslate(text,options,{id=null,current:previous=()=>true,foreground,quiet=false,detached=quiet}={}){if(!this.active())throw Error('READER_DISABLED');let localGuard;const current=()=>this.active()&&previous()&&(!localGuard||localGuard());const requestLanguage=this.targetLanguage(options),cacheLanguage=requestLanguage;const chain=require('./translation-chain.cjs');this.loadKeys();
+ async chainTranslate(text,options,{id=null,current:previous=()=>true,foreground,quiet=false,detached=quiet}={}){if(!this.active())throw Error('READER_DISABLED');if(wordless(text))return {text,source:'script',provider:''};let localGuard;const current=()=>this.active()&&previous()&&(!localGuard||localGuard());const requestLanguage=this.targetLanguage(options),cacheLanguage=requestLanguage;const chain=require('./translation-chain.cjs');this.loadKeys();
   let localInstalled=false;try{localInstalled=!!this.runtime.local().status().installed&&this.runtime.models().status().models.some(m=>m.installed);}catch{}
   const strict=this.zeroLatencyEnabled(requestLanguage);
   const profiles=strict&&this.folder?readJSON(path.join(this.folder,'translation-profiles.json')):{};

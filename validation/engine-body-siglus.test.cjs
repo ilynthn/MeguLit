@@ -114,3 +114,44 @@ test('关掉隐藏后引擎把当前句还给游戏：阅读层收走自己的�
  g.feed('origin id=9 ox=300 oy=520');assert.deepEqual(g.page().lines||[],[],'窗口再挪动也不把还给游戏的字画回来');
  g.feed('clear id=9',run(2,2,'空。'));assert.deepEqual(g.page().lines.map(l=>l.text),['空。']);
 });
+
+/* 2026-12-27 銀色、遥か（银色，遥远）, user picture: the game's own text stream said 「雪月と優子さんが家に引っ越してきたのは。１年前の春休み。」 and the reader and its log had the last row
+   alone. The compiled script of that scene prints two texts with the line break command (62) between them and the wait (14) only after the second; the
+   bridge hands over the last callback of the burst. */
+const ROWS=['雪月と優子さんが家に引っ越してきたのは。','１年前の春休み。'];
+const row=(n,msg,text,y)=>`run=${n} role=line id=print:9 n=${[...text].length} x0=0 y0=${y} x1=${[...text].length*26} y1=${y+26} size=26 color=0 msg=${msg} hid=1 gw=26x${[...text].length-1} text=${text}`;
+const lines=g=>g.events.map(m=>m.hookSource).filter(Boolean),later=ms=>new Promise(r=>setTimeout(r,ms));
+test('剧本换行后接着写的一行：阅读层拿到整句，不只剩最后一行',async t=>{
+ const only=live(t,UNSEEDED);only.hook.enabled=true;
+ only.feed('origin id=9 ox=300 oy=500',row(1,1,ROWS[0],0),row(2,2,ROWS[1],40));only.hook.deliverSource(ROWS[1],'live');await later(1000);
+ assert.deepEqual(lines(only),[ROWS.join('')],'桥接只交来最后一行');
+ const each=live(t,UNSEEDED);each.hook.enabled=true;
+ each.feed('origin id=9 ox=300 oy=500',row(1,1,ROWS[0],0));each.hook.deliverSource(ROWS[0],'live');
+ each.feed(row(2,2,ROWS[1],40));each.hook.deliverSource(ROWS[1],'live');await later(1000);
+ assert.deepEqual(lines(each),[ROWS[0],ROWS.join('')],'两行先后交来：第一行接着长，不被换掉');
+ assert.equal(each.events.filter(m=>m.hookSource).at(-1).hookSourceContinues,ROWS[0].length);
+ const first=live(t,UNSEEDED);first.hook.enabled=true;
+ first.feed('origin id=9 ox=300 oy=500',row(1,1,ROWS[0],0),row(2,2,ROWS[1],40));
+ first.hook.deliverSource(ROWS[0],'live');first.hook.deliverSource(ROWS[1],'live');await later(1000);
+ assert.deepEqual(lines(first),[ROWS.join('')],'第一行交来时两行都已在页上：直接是整句');
+ const batch=live(t,UNSEEDED);batch.hook.enabled=true;
+ batch.feed('origin id=9 ox=300 oy=500',row(1,1,ROWS[0],0),row(2,2,ROWS[1],40));
+ batch.hook.sourcePage({type:'hookSource',text:ROWS.join(''),parts:ROWS,partsAgeMs:30,sourceName:'EmbedSiglus',sourceCode:'X'},'SiglusEngine.exe');await later(1000);
+ assert.deepEqual(lines(batch),[ROWS.join('')],'一批交来的两行不用再点一下才接上');
+});
+test('点过一下才写在下一行的、清页以后的：仍是另一句',async t=>{
+ const g=live(t,UNSEEDED);g.hook.enabled=true;let now=Date.now();g.hook.now=()=>now;
+ g.feed('origin id=9 ox=300 oy=500',row(1,1,ROWS[0],0));g.hook.deliverSource(ROWS[0],'live');now+=300;g.hook.advance();now+=20;
+ g.feed(row(2,2,ROWS[1],40));g.hook.deliverSource(ROWS[1],'live');await later(500);
+ assert.equal(lines(g).at(-1),ROWS[1]);
+ g.feed('clear id=9',row(3,3,'雪。',0));now+=1500;g.hook.deliverSource('雪。','live');await later(500);assert.equal(lines(g).at(-1),'雪。');
+});
+test('说话人是玩家自己起名的角色（剧本里写 ％Ｂ）：用引擎名字窗里的名字，还不知道就不写，不把 ％Ｂ 当名字',t=>{
+ const g=live(t,UNSEEDED),line='一緒に登校するのは初めてだな」';g.hook.originalText={};
+ g.hook.sourceCache=new Map([[line,{provider:g.hook.originalText,r:{status:'exact',speaker:'％Ｂ'}}]]);
+ assert.equal(g.hook.scriptSpeaker(line),'');
+ g.feed('run=1 role=name id=name:8 n=2 x0=0 y0=0 x1=52 y1=26 size=26 color=0 gw=26x1 text=悠人',row(2,1,line,0));
+ assert.equal(g.hook.scriptSpeaker(line),'悠人');
+ g.feed('clear id=9',row(3,2,line,0));assert.equal(g.hook.scriptSpeaker(line),'','下一页没有名字：不沿用');
+ g.hook.sourceCache.get(line).r.speaker='雪月';assert.equal(g.hook.scriptSpeaker(line),'雪月');
+});

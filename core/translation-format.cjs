@@ -138,4 +138,6 @@ function joinWraps(text,ended=null){
   out=wrapped?out.trimEnd()+next:out+'\n'+next;}
  return out;
 }
-module.exports={joinWraps,normalizeTranslation,modelTranslation,hasModelCommentary,dialogueEdges,dialogueQuotes,sentenceKey,sameSentence,untranslatedJapanese,englishAnswer,foreignSentence,scriptForeign,singleResult};
+/* 「………」, 「……！？」: no letter and no digit in it. It reads the same in every language, so it is its own translation and no engine is asked */
+const wordless=text=>!!String(text??'').trim()&&!/[\p{L}\p{N}]/u.test(String(text));
+module.exports={wordless,joinWraps,normalizeTranslation,modelTranslation,hasModelCommentary,dialogueEdges,dialogueQuotes,sentenceKey,sameSentence,untranslatedJapanese,englishAnswer,foreignSentence,scriptForeign,singleResult};

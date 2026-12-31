@@ -110,3 +110,12 @@ test('a kept fill reaches every empty copy of a repeated line and saves once',()
  translated('「無い」','无',true);
  assert.equal(writes.length,1,'nothing to fill, nothing saved');
 });
+/* 銀色、遥か（银色，遥远）: the second row of a message can arrive after the first was logged; the line that goes on is one entry of the log */
+test('后半句晚到时，履历里同一句只占一条；点过才来的新句另起一条',()=>{
+ const {bridge:b,writes}=loadLog([]);b.hookActive=true;
+ const say=(text,continues)=>{b.hookSourceText=text;b.hookSourceContinues=continues;b.onSourceText(text);};
+ say('雪月と優子さんが家に引っ越してきたのは。',0);
+ say('雪月と優子さんが家に引っ越してきたのは。１年前の春休み。',20);
+ say('雪月と優子さんが家に引っ越してきたのは。１年前の春休み。それから。',0);
+ assert.deepEqual(writes.at(-1).map(e=>e.src),['雪月と優子さんが家に引っ越してきたのは。１年前の春休み。','雪月と優子さんが家に引っ越してきたのは。１年前の春休み。それから。']);
+});

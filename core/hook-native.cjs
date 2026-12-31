@@ -947,7 +947,7 @@ class HookNative{
     whose hook gives the line without its name (アイキス3 sexy, NeXAS: the name plate is a picture). '' when the line is not found exactly or was not resolved yet. */
  /* the colour the script writes this line in (KAG [font color], Artemis {"font", color}), from the same pairing as scriptSpeaker: '' when none */
  scriptColor(text){try{const e=this.originalText&&text?this.sourceCache?.get(String(text).replace(/\s+/g,'')):null,r=e&&e.provider===this.originalText?e.r:null;return r&&(r.status==='exact'||r.status==='high')&&typeof r.color==='string'&&/^#[0-9a-f]{6}$/.test(r.color)?r.color:'';}catch{return '';}}
- scriptSpeaker(text){try{/* only the pairing this line already got (the source check resolves every hooked line first): resolving again here would move the reading position (ファタモルガーナの館 acceptance) */const e=this.originalText&&text?this.sourceCache?.get(String(text).replace(/\s+/g,'')):null,r=e&&e.provider===this.originalText?e.r:null;return r&&(r.status==='exact'||r.status==='high')&&typeof r.speaker==='string'?r.speaker.slice(0,40):'';}catch{return '';}}
+ scriptSpeaker(text){try{/* only the pairing this line already got (the source check resolves every hooked line first): resolving again here would move the reading position (ファタモルガーナの館 acceptance) */const e=this.originalText&&text?this.sourceCache?.get(String(text).replace(/\s+/g,'')):null,r=e&&e.provider===this.originalText?e.r:null;return r&&(r.status==='exact'||r.status==='high')&&typeof r.speaker==='string'?(this.profile?.engine==='siglus'?require('./siglus-draw.cjs').speaker(this,r.speaker):r.speaker).slice(0,40):'';}catch{return '';}}
  resolveSource(text,verifiedScript=false){const provider=this.originalText;if(!provider||!text||!verifiedScript&&HookNative.nonDialogue(text))return null;const key=String(text).replace(/\s+/g,'');this.sourceCache??=new Map();const from=typeof provider.position==='function'?provider.position():-1,ok=x=>!!x&&(x.status==='exact'||x.status==='high');
    /* 2026-11-21 (pairing self-test read in script order) a pairing is weak when it is a guess (the same words stand in several places and the
    reading position is near none of them) or lies far from the reading position (more than 400 lines ahead or 12 behind, or taken from the lines just read back: 素晴らしき日々 「へ？」
@@ -1595,7 +1595,9 @@ class HookNative{
   }
   const parts=Array.isArray(m.parts)?m.parts.map(p=>String(p||'').trim()).filter(Boolean):[];
   this.pageQueue=null;
-  if(parts.length<2||parts.join('')!==String(m.text).trim()||this.skipKey){this.source(m,name);return;}
+  /* separate callbacks, one message: the engine has all of it on the page and waits for no click in between (core/engine-body.cjs below) */
+  const flat=HookNative.flat,oneMessage=parts.length>1&&flat(require('./engine-body.cjs').whole(this,parts[0])).startsWith(flat(parts.join('')));
+  if(parts.length<2||oneMessage||parts.join('')!==String(m.text).trim()||this.skipKey){this.source(m,name);return;}
   const now=this.now(),age=Math.max(0,Number(m.partsAgeMs)||0),since=now-age;
   const done=(this.advanceTimes||[]).filter(t=>t>=since&&t<=now).length,first=Math.min(done,parts.length-1);
   this.trace('page parts '+parts.length+' shown from '+(first+1));

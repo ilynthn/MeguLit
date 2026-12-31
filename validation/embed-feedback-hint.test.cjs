@@ -79,9 +79,9 @@ test('starting an embed clears the hint; an embeddable stream never shows it',()
  assert.ok(!h.sent.some(m=>m.hookEmbedUnsupported===true));assert.ok(h.sent.some(m=>m.hookProfile==='embed'&&m.hookEmbedUnsupported===false));
 });
 
-test('reader shows the hint once per game under the caption and keeps a feedback button in the panel',()=>{
+test('reader shows the hint once per game and keeps a feedback button in the panel',()=>{
  const ui=fs.readFileSync(path.join(__dirname,'..','web/reader/modules/hook-panel.js'),'utf8');
- assert.match(ui,/querySelector\('\.sentence-window'\)/);assert.match(ui,/trackNotice\('feedback',n,8000\)/);
+ assert.doesNotMatch(ui,/querySelector\('\.sentence-window'\)/,'no notice goes into the sentence window');assert.match(ui,/trackNotice\('feedback',n,8000\)/);
  assert.match(ui,/data-hook-feedback/);assert.match(ui,/github\.com\/ilynthn\/MeguLit\/issues/);
  for(const lang of ['zh:','ja:','en:'])assert.ok(ui.includes(lang),lang);
 });
@@ -113,7 +113,7 @@ test('read mode chosen on purpose (self-check / text effects): the read-mode lin
 });
 test('the hint is its own fixed box, never inside the sentence window (an anchored line squeezed it into a strip at the line end)',()=>{
  const ui=fs.readFileSync(path.join(__dirname,'..','web/reader/modules/hook-panel.js'),'utf8'),f=ui.slice(ui.indexOf('function captionFeedback'),ui.indexOf('function captionFeedback')+1600);
- assert.ok(!/host\.appendChild\(n\)/.test(f));assert.match(f,/position:fixed/);assert.match(f,/document\.body\.appendChild\(n\)/);
+ assert.ok(!/host\.appendChild\(n\)/.test(f));assert.match(f,/cssText\+=FIXED/);assert.match(ui,/const FIXED='position:fixed/);assert.match(f,/document\.body\.appendChild\(n\)/);
 });
 /* 2026-12-26: the verdict fell while a game was closing and was still there at its next start: for the first eight seconds the reader took the original
    for visible and did not paint its own letters, although the original was hidden from the first sentence on */
