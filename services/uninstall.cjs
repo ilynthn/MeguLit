@@ -48,6 +48,8 @@ function rootPlan(root,keepData){
    continue;
   }
   if(keepData&&name===KEEP_NOTE){kept.push(full);continue;}
+  /* saves and logs Unity games wrote beside their program (core/text-paths-unity.cjs shadowRoot); data/unity-shadow stays with data */
+  if(keepData&&name.toLowerCase()==='cache'&&exists(path.join(full,'unity-shadow'))){for(const n of list(full))(n.toLowerCase()==='unity-shadow'?kept:remove).push(path.join(full,n));continue;}
   remove.push(full);
  }
  return {path:root,remove,kept,note:keepData?path.join(root,KEEP_NOTE):''};

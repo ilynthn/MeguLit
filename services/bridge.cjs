@@ -131,7 +131,9 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(!game)throw Error('GAME_NOT_FOUND');
   /* 2026-11-12 a folder used as another game's Japanese original starts that game (services/import-source.cjs) */
   if(!disabled()){let target='';try{const sources=require('./import-source.cjs');sources.backfill(db);target=sources.targetOf(db,db.prepare('SELECT original FROM games WHERE id=?').get(id));}catch{}if(target&&target!==id&&!redirected)return launch(db,target,runtime,windowsLaunch,{redirected:true});}
-   const trace=(stage,extra={})=>{try{fs.mkdirSync(path.join(root,'logs'),{recursive:true});fs.appendFileSync(path.join(root,'logs','game-launch.log'),JSON.stringify({at:new Date().toISOString(),gameId:id,stage,...extra})+'\n');}catch{}};
+   /* #2601: the Unity plugin was left off for this start (core/text-paths-launch.cjs); the launch result says so */
+   let launchNotice='';
+   const trace=(stage,extra={})=>{if(stage==='text-paths-unity-skipped'&&['UNITY_SHADOW_UNSAFE','UNITY_SHADOW_MOVE_FAILED'].includes(extra.error))launchNotice=extra.error;try{fs.mkdirSync(path.join(root,'logs'),{recursive:true});fs.appendFileSync(path.join(root,'logs','game-launch.log'),JSON.stringify({at:new Date().toISOString(),gameId:id,stage,...extra})+'\n');}catch{}};
   /* 2026-12-10 恶性 (Fate/stay night REMASTERED): an earlier switch to Japanese replaced the player's program or DLL (it then
      needed Steam). Those files go back before this start, and the game starts the program it had (services/patch-swap.cjs). */
   if(require('./patch-swap.cjs').replacedProgram(root,id)){
@@ -274,8 +276,9 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   /* If MeguLit cannot query processes here, launch anyway: a single-instance game handles a second start itself (v1.1.0). */
   let processQueryFailed=false,focused='absent';if(privateSteamPolicy){const running=await gameProcesses(root,game.executable);if(running.length)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');}else if(!scriptStarted)try{focused=await require('./game-process.cjs').gameProcess(root,focusExe,{focus:true});}catch(error){if(error.message!=='PROCESS_QUERY_FAILED')throw error;processQueryFailed=true;trace('process-check-unavailable');}
   if(focused==='absent'&&!privateLaunchPolicy){
-   const shadow=existingRgss||require('../core/text-paths-unity.cjs').existingLegacyShadow(game.executable,path.join(root,'data','unity-shadow'))||require('../core/nw-link.cjs').existingShadow(game.executable);
-   if(shadow){focused=await require('./game-process.cjs').gameProcess(root,shadow,{focus:true});if(focused==='focused'||focused==='running')focusExe=shadow;}
+   /* a Unity game can have a copy in both places (#2601): the running one is looked for in each */
+   const U=require('../core/text-paths-unity.cjs'),unityShadows=existingRgss?[]:U.shadowRoots(root).map(base=>U.existingLegacyShadow(game.executable,base)).filter(Boolean);
+   for(const shadow of unityShadows.length?unityShadows:[existingRgss||require('../core/nw-link.cjs').existingShadow(game.executable)]){if(!shadow||focused!=='absent')continue;focused=await require('./game-process.cjs').gameProcess(root,shadow,{focus:true});if(focused==='focused'||focused==='running')focusExe=shadow;}
    /* the program on record ended after starting the game (core/game-handoff.cjs): that one is the running game */
    if(focused==='absent'&&!steamAppid)for(const program of require('../core/game-handoff.cjs').programsOf(root,game.executable)){
     focused=await require('./game-process.cjs').gameProcess(root,program,{focus:true});
@@ -504,7 +507,8 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(endStartHold)setTimeout(endStartHold,30000).unref?.();
   if(featureWatch){const watch=featureWatch;featureWatch=null;setTimeout(()=>watch.stop(),30000).unref?.();}
   db.prepare('UPDATE games SET last_launched_at=? WHERE id=?').run(Math.floor(Date.now()/1000),id);
-  bindReady(state);return {action:'launched',connected:false,...(Number.isSafeInteger(state?.pid)&&state.pid>0?{pid:state.pid}:{})/* its window goes in front (desktop/src/game_front.rs) */};
+  /* #2601: the game started without its Unity plugin (UNITY_SHADOW_UNSAFE, web/launch-feedback.js) */
+  bindReady(state);return {action:'launched',connected:false,...(launchNotice?{notice:launchNotice}:{}),...(Number.isSafeInteger(state?.pid)&&state.pid>0?{pid:state.pid}:{})/* its window goes in front (desktop/src/game_front.rs) */};
   }catch(error){if(unityChild?.exit&&unityChild.exit.code!==0&&!textPath.session.pluginResponded&&error.message==='GAME_PROCESS_EXITED')textPath.session.onStartupFailure?.();if(componentGame)require('./adapt-components.cjs').end(componentGame);if(ownerPending){await ownerPending.stop();runtime?.forgetTextPath?.(ownerPending);}if(ownerSteam){await ownerSteam.session.stop();runtime?.forgetTextPath?.(ownerSteam.session);}if(textPath?.path==='rgss')textPath.session.stop();if(launcherRun)try{await require('./launcher-cleanup.cjs').endHidden({...launcherRun,gameExe:game.executable,list:exe=>require('./game-process.cjs').gameProcesses(root,exe),trace});}catch{}
    // A slow window can bind later through the existing exact-image watcher.
    // Only cancel our own request, and only if that game is no longer pending.

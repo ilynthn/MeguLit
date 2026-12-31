@@ -122,7 +122,7 @@ test('library mode overrides compositor/env early injection and skips JP work be
  const {root,settings}=fixture(t);settings.save({scope:'library',values:{libraryOnly:true}});const old=process.env.MEGULIT_GLYPH_MODE;process.env.MEGULIT_GLYPH_MODE='blank';try{assert.equal(require('../core/glyph-dots.cjs').mode(root),'');assert.equal(await require('../core/text-paths-launch.cjs').prepare({root,exe:'missing.exe',enabled:true}),null);}finally{if(old===undefined)delete process.env.MEGULIT_GLYPH_MODE;else process.env.MEGULIT_GLYPH_MODE=old;}
  const jp=require('../services/japanese-auto-run.cjs');assert.equal(jp.considerLibrary(root,[{id:'x',executable:'bad.exe'}]),0);assert.equal(jp.beforeLaunch(root,'x','not-a-game').disabled,true);
 });
-function launchHarness(mode,existing,{stopError=false}={}){
+function launchHarness(mode,existing,{stopError=false,unsafeUnity=false}={}){
  const calls=[],source=fs.readFileSync(path.join(__dirname,'../services/bridge.cjs'),'utf8'),body=source.slice(source.indexOf('async function launch('),source.indexOf('\nfunction deleteWord'));
  const game={id:'g',executable:'H:/fake/中文版.exe',original:'{"library":{}}'},db={prepare(sql){return {get(){return sql.includes('SELECT original')?{original:'{}'}:game;},run(){calls.push('db-update');}};}};
  const modules={'./emulator-games.cjs':require('../services/emulator-games.cjs'),
@@ -138,9 +138,9 @@ function launchHarness(mode,existing,{stopError=false}={}){
   './japanese-auto-run.cjs':{beforeLaunch:()=>calls.push('jp-auto')},'../core/japanese-auto.cjs':{launchResult(){}},'../core/launcher-imports.cjs':{missing:()=>[]},
   '../core/directplay.cjs':{prepare:()=>({copied:[],declined:[],missing:[]})},'../core/windows-features.cjs':{prepareDotnet:()=>[],watch:()=>({stop(){}})},
   './game-process.cjs':{gameProcesses:async()=>[{pid:42}],gameProcess:async()=>existing?'focused':'absent'},
-  './game-readiness.cjs':{waitForVisibleGame:async()=>({pid:42}),startProcess:async()=>{calls.push('launch');return {pid:42};}},
-  '../core/text-paths-unity.cjs':{existingLegacyShadow:()=>null},'../core/nw-link.cjs':{existingShadow:()=>null},
-  '../core/text-paths-launch.cjs':{prepare:async options=>{if(options.enabled)calls.push('text-path');return null;}},
+  './game-readiness.cjs':{waitForVisibleGame:async()=>({pid:42}),startProcess:async(...args)=>{calls.push('launch');calls.started=args;return {pid:42};}},
+  '../core/text-paths-unity.cjs':{existingLegacyShadow:()=>null,shadowRoots:()=>[]},'../core/nw-link.cjs':{existingShadow:()=>null},
+  '../core/text-paths-launch.cjs':{prepare:async options=>{if(options.enabled)calls.push('text-path');if(unsafeUnity)options.trace('text-paths-unity-skipped',{error:unsafeUnity});return null;}},
   '../core/glyph-dots.cjs':{earlyStart:()=>{calls.push('early');return null;},wanted:()=>false},'../core/locale-emulator.cjs':{x86:()=>false},
   './adapt-components.cjs':{start:()=>{calls.push('component-start');},bindAlias(){},end(){}}
  };
@@ -150,6 +150,14 @@ function launchHarness(mode,existing,{stopError=false}={}){
 test('actual launch flow in library mode retains foreground cleanup, readiness and audio for new/existing games',async()=>{
  for(const existing of [false,true]){const h=launchHarness(true,existing);const result=await h.run();assert.equal(result.action,existing?'focused':'launched');assert.equal(h.calls[0],'foreground');assert(h.calls.includes('reader-stop'));assert(h.calls.includes('unmute'));assert(!h.calls.includes('jp-check'));assert(!h.calls.includes('jp-repair'));assert(!h.calls.includes('jp-auto'));assert(!h.calls.includes('text-path'));assert(!h.calls.includes('component-start'));assert.doesNotThrow(()=>require('../services/embedded-japanese-jobs.cjs').assertLaunchSafe('H:/fake'));}
  const h=launchHarness(false,true);await h.run();assert(h.calls.includes('jp-check'));assert(h.calls.includes('jp-repair'));assert(h.calls.includes('jp-auto'));
+});
+/* #2601: the Unity plugin was left off as unsafe (core/text-paths-launch.cjs traces it): the game still starts and the result tells the page */
+test('a Unity plugin left off as unsafe starts the game and says so in the launch result',async()=>{
+ for(const reason of ['UNITY_SHADOW_UNSAFE','UNITY_SHADOW_MOVE_FAILED']){
+  const h=launchHarness(false,false,{unsafeUnity:reason}),off=await h.run();assert.equal(off.action,'launched');assert.equal(off.notice,reason);
+  assert.match(JSON.stringify(h.calls.started),/H:\/fake\/中文版\.exe/,'from its own folder');
+ }
+ assert.equal((await launchHarness(false,false).run()).notice,undefined);
 });
 test('a previously incomplete reader shutdown pauses library-only launch after cold cleanup',async()=>{
  const h=launchHarness(true,false,{stopError:true});await assert.rejects(h.run(),/READER_STOP_INCOMPLETE/);assert.equal(h.calls[0],'foreground');assert(!h.calls.includes('launch'));assert(!h.calls.includes('jp-auto'));assert.doesNotThrow(()=>require('../services/embedded-japanese-jobs.cjs').assertLaunchSafe('H:/fake'));

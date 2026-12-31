@@ -146,8 +146,11 @@ test('Unity shadow: the game folder is mirrored (junctions + links), never writt
  assert.equal(fs.readFileSync(path.join(sh.shadow,'BepInEx','plugins','MeguLit','MeguLitUnityText.port'),'utf8'),'4321');
  assert.equal(fs.readFileSync(path.join(sh.shadow,'steam_appid.txt'),'utf8'),'1776970');
  assert.ok(fs.existsSync(path.join(sh.shadow,'Game_Data','Managed','Assembly-CSharp.dll')),'the real data through the junction');
- fs.writeFileSync(path.join(sh.shadow,'stale.txt'),'x');U.makeShadow({exe,shadowRoot:path.join(base,'shadow'),pack,port:4322});
+ fs.writeFileSync(path.join(game,'stale.txt'),'x');U.makeShadow({exe,shadowRoot:path.join(base,'shadow'),pack,port:4322});
+ assert.equal(fs.existsSync(path.join(sh.shadow,'stale.txt')),true);
+ fs.unlinkSync(path.join(game,'stale.txt'));fs.writeFileSync(path.join(sh.shadow,'save.dat'),'mine');U.makeShadow({exe,shadowRoot:path.join(base,'shadow'),pack,port:4322});
  assert.equal(fs.existsSync(path.join(sh.shadow,'stale.txt')),false,'an entry the game no longer has goes');
+ assert.equal(fs.readFileSync(path.join(sh.shadow,'save.dat'),'utf8'),'mine','a file the game wrote there itself stays');
  assert.deepEqual(listAll(game),before);assert.ok(fs.existsSync(path.join(game,'Game_Data','Managed','Assembly-CSharp.dll')),'nothing behind a junction deleted');
  const other=path.join(base,'il2cpp');fs.mkdirSync(other);assert.throws(()=>U.makeShadow({exe:fakeUnity(other,{il2cpp:true}),shadowRoot:path.join(base,'shadow'),pack,port:1}),/UNITY_PACK_MISSING il2cpp-x86/,'IL2CPP needs the il2cpp part of the pack');
  const mod=path.join(base,'mod');fs.mkdirSync(mod);assert.throws(()=>U.makeShadow({exe:fakeUnity(mod,{modded:true}),shadowRoot:path.join(base,'shadow'),pack,port:1}),/UNITY_ALREADY_MODDED/,'never mixed with someone else\'s mods');
