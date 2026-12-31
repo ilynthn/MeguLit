@@ -256,8 +256,9 @@ function mark(domRange) {
 
 /* 一页由 DOM 文字组成的阅读视图（日报、日中对照）接点读：点字查词，拖选一段出选区翻译。
    blockOf(node) 返回这个节点所在的那一段日文（没有就是 null），contextOf(block) 返回出处（书、文章）；
-   letters 是哪些字能点（默认日文），sentenceOf 是点到的字属于哪一句（默认按句号切），area 是点读框只能放在窗口的哪一块（默认顶栏以下）。 */
-export function bindTextLookup({ root, blockOf, contextOf = () => ({}), letters = () => JAPANESE, sentenceOf = sentenceAt, area = () => null, signal }) {
+   letters 是哪些字能点（默认日文），sentenceOf 是点到的字属于哪一句（默认按句号切），area 是点读框只能放在窗口的哪一块（默认顶栏以下），
+   started(查的结果) 在真的开始查时叫一声：卡片可能过一会儿才出来。 */
+export function bindTextLookup({ root, blockOf, contextOf = () => ({}), letters = () => JAPANESE, sentenceOf = sentenceAt, area = () => null, started = () => {}, signal }) {
   let pressed = null;
   const context = (block, sentence) => ({ ...contextOf(block), sentence });
   /* 几像素以内的拖动算单击：手抖带出的一两个字的选区不查，交给 click 点读这个词 */
@@ -279,11 +280,11 @@ export function bindTextLookup({ root, blockOf, contextOf = () => ({}), letters 
     if (position < 0 || !letters().test([...plain.text][position] || '')) return;
     const sentence = sentenceOf(plain.text, position);
     let hit = null;
-    word({
+    started(word({
       text: sentence.text, position: position - sentence.start, point: { x: event.clientX, y: event.clientY },
       context: context(block, sentence.text), area: area(),
       rects: (start, end) => { hit = plain.range(sentence.start + start, sentence.start + end); return hit ? [...hit.getClientRects()] : []; }
-    }).then(found => { if (found && hit) mark(hit); }).catch(error => console.error('lookup', error));
+    }).then(found => { if (found && hit) mark(hit); }).catch(error => console.error('lookup', error)));
   }, { signal });
   root.addEventListener('mouseup', event => {
     if (event.button !== 0) return;
@@ -299,8 +300,8 @@ export function bindTextLookup({ root, blockOf, contextOf = () => ({}), letters 
     /* 给整句作上下文：从选区所在句的句首到句尾 */
     const first = sentenceOf(plain.text, start), last = sentenceOf(plain.text, end - 1);
     const text = first.start === last.start ? first.text : [...plain.text].slice(first.start, last.end).join('');
-    range({ text, start: start - first.start, end: end - first.start, rects: [...picked.getClientRects()],
-      point: { x: event.clientX, y: event.clientY }, context: context(block, text), area: area() }).catch(error => console.error('lookup', error));
+    started(range({ text, start: start - first.start, end: end - first.start, rects: [...picked.getClientRects()],
+      point: { x: event.clientX, y: event.clientY }, context: context(block, text), area: area() }).catch(error => console.error('lookup', error)));
   }, { signal });
   signal?.addEventListener('abort', () => { clearHighlight(); host?.close(); }, { once: true });
 }

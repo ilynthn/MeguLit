@@ -80,13 +80,15 @@
     const state = event.data?.[TAG];
     if (!state || typeof state !== 'object' || !event.source || event.source === window) return;
     if (!frames.has(event.source) && frames.size >= 20) return;
+    /* 整集字幕只在变了的时候送来：卡过一阵、被当成走了的框架再回来，要它重新送一遍 */
+    if (!frames.has(event.source) && !Array.isArray(state.cues)) { event.source.postMessage({ [TAG + '-tell']: { name: 'again' } }, '*'); return; }
     frames.set(event.source, { cues: Array.isArray(state.cues) ? state.cues.slice(0, CUES) : frames.get(event.source)?.cues || [], state, at: Date.now() });
   });
   Object.defineProperty(window, '__megulitCaptions', { value: Object.freeze({
     read(had) {
       const own = read();
       let best = own, lines = cues; from = null;
-      for (const [frame, one] of frames) { if (Date.now() - one.at > 3000) { frames.delete(frame); continue; } if (!best || (Number(one.state.area) || 0) * (one.state.paused ? 1 : 4) > best.area * (best.paused ? 1 : 4)) { best = one.state; lines = one.cues; from = frame; } }
+      for (const [frame, one] of frames) { if (frame.closed || Date.now() - one.at > 3000) { frames.delete(frame); continue; } if (!best || (Number(one.state.area) || 0) * (one.state.paused ? 1 : 4) > best.area * (best.paused ? 1 : 4)) { best = one.state; lines = one.cues; from = frame; } }
       const title = word(document.title, 200);
       if (!best) return { state: 'none', title };
       /* 换了框架或轨道，版本号都要变 */

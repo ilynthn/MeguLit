@@ -48,6 +48,8 @@ before(async () => {
   if (!hasEdge) return;
   temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-video-player-'));
   const root = path.join(temp, 'root'); fs.mkdirSync(root);
+  /* 加来源要把地址加密存下来：用真的密钥工具 */
+  fs.mkdirSync(path.join(root, 'native')); require('node:child_process').execFileSync('C:/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe', ['/nologo', '/target:exe', '/optimize+', '/reference:System.Security.dll', '/out:' + path.join(root, 'native', 'KeyVault.exe'), path.join(__dirname, '..', 'native', 'KeyVault.cs')], { windowsHide: true });
   /* 点词用当场做的一本只有一个词的英语词典；一开始没有，测试里点「下载」才放进去 */
   const lib = require('../core/study-dictionary.cjs'), folder = path.join(root, 'runtime/dictionaries/study'); fs.mkdirSync(folder, { recursive: true });
   dictionary = () => { const db = new (require('node:sqlite').DatabaseSync)(path.join(folder, lib.filename)), write = lib.writer(db);
@@ -193,7 +195,7 @@ test('关掉再打开接着原来的地方；过期了说过期，换一条接�
 });
 
 test('添加来源：每一种要填什么各不一样；M3U 列表连上就翻，点开能看', { skip, timeout: 120000 }, async () => {
-  await until("!document.querySelector('.vp')&&!!document.querySelector('[data-way=server]')", '入口页');
+  await key('Escape'); await until("!document.querySelector('.vp')&&!!document.querySelector('[data-way=server]')", '入口页');
   await edge.evaluate("document.querySelector('[data-way=server]').click()"); await until("!!document.querySelector('.vh-dialog[open]')", '弹窗');
   const pick = name => edge.evaluate(`(()=>{const d=document.querySelector('.vh-dialog');d.querySelector('[data-protocol="${name}"]').click();const seen=s=>{const n=d.querySelector(s);return !!n&&n.getClientRects().length>0};return [seen('[name=username]'),d.querySelector('[name=username]').required,d.querySelector('.mg-btn-primary').textContent]})()`);
   assert.deepEqual([await pick('jellyfin'), await pick('video-dav'), await pick('video-list'), await pick('video-service'), await pick('page')], [[true, true, '连接'], [true, false, '连接'], [false, false, '连接'], [false, false, '连接'], [false, false, '打开']]);
@@ -218,10 +220,12 @@ test('网页：字幕轨和画在画面上的字幕都读得到，点词暂停�
       return null}})}})()`);
   const film = `<video src="${home}/b" muted autoplay style="width:100%;height:80vh"></video>`, start = (more, code = '') => edge.evaluate(`window.__W.open(${JSON.stringify(`<body style="margin:0">${film}${more}<script>${script}</` + `script><script>const v=document.querySelector('video');${code}</` + 'script>')})`);
   const P = "document.querySelector('.vw iframe[data-page]').contentDocument.querySelector('video')", LIST = "[...document.querySelectorAll('.vw ol li p')].map(x=>x.textContent)";
-  await start('', `const t=v.addTextTrack('subtitles','日本語','ja');t.mode='hidden';${JSON.stringify(LINES)}.forEach(l=>t.addCue(new VTTCue(l.start,l.end,'<i>'+l.text+'</i>')));`);
-  await until(`${LIST}.length===${LINES.length}`, '整集字幕'); assert.deepEqual(await edge.evaluate(LIST), LINES.map(one => one.text));
+  /* 测试里只有当场做的英语词典，所以点英语字幕 */
+  await key('Escape'); const english = LINES.map((one, at) => ({ ...one, text: 'This is line ' + (at + 1) }));
+  await start('', `const t=v.addTextTrack('subtitles','English','en');t.mode='hidden';${JSON.stringify(english)}.forEach(l=>t.addCue(new VTTCue(l.start,l.end,'<i>'+l.text+'</i>')));`);
+  await until(`${LIST}.length===${LINES.length}`, '整集字幕'); assert.deepEqual(await edge.evaluate(LIST), english.map(one => one.text));
   await until("!!document.querySelector('.vw li.is-now')", '标出这一句');
-  const spot = await edge.evaluate("(()=>{const p=document.querySelector('.vw li.is-now p'),r=document.createRange();r.setStart(p.firstChild,0);r.setEnd(p.firstChild,1);const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()");
+  const spot = await edge.evaluate("(()=>{const p=document.querySelector('.vw li.is-now p'),r=document.createRange();r.setStart(p.firstChild,9);r.setEnd(p.firstChild,10);const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()");
   await mouse(spot); await until(CARD, '查词卡'); await until(`${P}.paused`, '点词就停');
   assert.equal(await edge.evaluate("(()=>{const f=document.querySelector('iframe.mg-lookup-host'),o=f.getBoundingClientRect(),c=f.contentDocument.querySelector('.megulit-selection-card').getBoundingClientRect(),s=document.querySelector('.vw-side').getBoundingClientRect();return o.x+c.left>=s.left-1&&o.x+c.right<=s.right+1})()"), true, '卡片不能被网页的窗口盖住');
   await key('Escape'); await until(`!(${CARD})&&!${P}.paused`, '接着放');

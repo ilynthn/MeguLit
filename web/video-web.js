@@ -75,12 +75,12 @@ export async function openWeb({ invoke, locale, esc, toast, url, onClose = () =>
   /* 主窗口的页面重新载入时，网页的窗口不能留在上面 */
   addEventListener('pagehide', () => close(), { signal });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close(); } }, { signal });
-  /* 按在句子上就停；关掉查词卡接着放 */
+  /* 按在句子上就停；关掉查词卡接着放。卡片出来以前一直停着，没查成就接着放 */
   rows.addEventListener('pointerdown', event => { if (event.button === 0 && event.target.closest('p') && state && !state.paused) { held = true; void tell('pause'); } }, { signal });
-  rows.addEventListener('pointerup', () => setTimeout(() => { looking = lookupHost.isOpen(); if (held && !looking && !getSelection()?.toString()) goOn(); }, 900), { signal });
+  rows.addEventListener('pointerup', () => setTimeout(() => { if (held && !looking) goOn(); }, 100), { signal });
   function goOn() { looking = false; if (held) { held = false; void tell('play'); } }
   const stopClosed = lookupHost.onClosed(goOn);
-  bindTextLookup({ root: rows, signal, letters: () => LETTER, blockOf: node => (node.nodeType === 1 ? node : node.parentElement)?.closest('li > p') || null, sentenceOf: text => ({ text, start: 0, end: [...text].length }),
+  bindTextLookup({ root: rows, signal, started: done => { looking = true; void done.then(() => { if (!lookupHost.isOpen()) goOn(); }); }, letters: () => LETTER, blockOf: node => (node.nodeType === 1 ? node : node.parentElement)?.closest('li > p') || null, sentenceOf: text => ({ text, start: 0, end: [...text].length }),
     /* 查词卡只能放在右边这一栏：左边被网页的窗口盖着 */
     area: () => { const box = $('.vw-side').getBoundingClientRect(); return { left: box.left, top: $('header').getBoundingClientRect().bottom, right: box.right, bottom: box.bottom }; },
     contextOf: block => ({ source: { kind: 'other', title: state?.title || '' }, ...(block.lang === 'ja' ? {} : { studyLanguage: block.lang, assistLanguage: locale }) }) });

@@ -69,11 +69,12 @@ test('M3U：分组、一页 60 个、归成一部、播放；换了口令还接�
   const home = await serve((req, res) => {
     if (req.url === '/list') { res.end(`#EXTM3U\n#EXTINF:-1 tvg-logo="http://logo.invalid/a.png" group-title="ドラマ, その他",Drama S01E02\n/v?token=${token}\n#EXTINF:-1 group-title="ドラマ, その他",Drama S01E01\n/v?token=${token}\n${more}\n#EXTINF:-1,rtmp\nrtmp://x.invalid/a\n`); return; }
     if (req.url === '/stream') { res.end('#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n0.ts\n'); return; }
+    if (req.url === '/film') { film(req, res); return; } if (req.url === '/words') { res.end('ただの文章\nもう一行\n'); return; }
     if (req.url === '/page') { res.end('<!doctype html><p>x'); return; }
     if (req.url.startsWith('/v') && req.url !== '/v?token=' + token) { res.writeHead(403); res.end(); return; } film(req, res);
   });
   const connect = address => ask('video_servers', { operation: 'connect', protocol: 'video-list', address });
-  await assert.rejects(connect(home + '/stream'), /VIDEO_LIST_STREAM/); await assert.rejects(connect(home + '/page'), /VIDEO_LIST_FORMAT/); await assert.rejects(connect('ftp://x/y'), /VIDEO_LIST_ADDRESS/); await assert.rejects(connect('\\\\nas\\share\\a.m3u'), /VIDEO_LIST_ADDRESS/);
+  await assert.rejects(connect(home + '/stream'), /VIDEO_LIST_STREAM/); for (const other of ['/page', '/film', '/words']) await assert.rejects(connect(home + other), /VIDEO_LIST_FORMAT/, other); await assert.rejects(connect('ftp://x/y'), /VIDEO_LIST_ADDRESS/); await assert.rejects(connect('\\\\nas\\share\\a.m3u'), /VIDEO_LIST_ADDRESS/);
   await assert.rejects(ask('video_open_link', { url: home + '/list' }), /VIDEO_LINK_M3U/, '贴到播放框里的列表认得出来');
   const { id: connection } = await connect(home + '/list'), groups = (await ask('video_browse', { connection })).items;
   assert.deepEqual(groups.map(one => [one.kind, one.title]), [['folder', 'ドラマ, その他'], ['folder', '電影']]);

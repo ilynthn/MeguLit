@@ -18,9 +18,10 @@ function attribute(line, name) {
 function parse(bytes) {
   let text;
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { text = new TextDecoder('gb18030').decode(bytes); }
-  if (/^\s*</.test(text.slice(0, 200))) throw Error('VIDEO_LIST_FORMAT');
+  /* 一整个视频文件里也找得出「一行一行」来 */
+  if (/^\s*</.test(text.slice(0, 200)) || text.includes('\0')) throw Error('VIDEO_LIST_FORMAT');
   if (/^#EXT-X-(TARGETDURATION|STREAM-INF|MEDIA-SEQUENCE)/m.test(text.slice(0, 65536))) throw Error('VIDEO_LIST_STREAM');
-  const out = [], times = new Map();
+  const out = [], times = new Map(), marked = /^\ufeff?#EXT(M3U|INF)/m.test(text.slice(0, 65536));
   let about = null, group = '';
   for (let from = 0; from < text.length && out.length < ENTRIES;) {
     let end = text.indexOf('\n', from); if (end < 0) end = text.length;
@@ -34,6 +35,8 @@ function parse(bytes) {
     if (line[0] === '#') continue;
     const one = { name: word(about?.name || '', 300), group: word(about?.group || group, 200), logo: about?.logo || '', href: line };
     about = null; group = '';
+    /* 没写 #EXTM3U 的，只认看着就是地址或视频文件的行 */
+    if (!marked && !/^https?:/i.test(line) && !local.isVideo(line)) continue;
     /* 只有 http 和文件；别的协议放不了 */
     if (/^[a-z][a-z\d+.-]+:/i.test(line) && !/^https?:/i.test(line)) continue;
     if (!one.name) try { one.name = word(link.named('', new URL(line, 'http://x/').href) || path.basename(line.split('?')[0]), 300); } catch { continue; }
