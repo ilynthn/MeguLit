@@ -75,3 +75,9 @@ test('blanks in the line get the room between the characters around them', () =>
   const cells = O.cellsOf(text, pens, {space: 'm900x180', kx: 2, ky: 2, dx: 100, dy: 300});
   assert.equal(cells.length, [...text].length); assert.equal(cells[1].x, 120); assert.equal(cells[0].x + cells[0].w, 120); assert.equal(cells[5].x, 344); assert.equal(cells[5].w, 28); assert.equal(cells[6].x, 372);
 });
+/* 2026-12-31, a Direct2D window of the project's own: the reader's font was not the game's, and the letters stood 9 px low. Where the letters go is checked in the
+   page by cover-frame.test.cjs and layout-learn.test.cjs for the consoles; a game nobody calibrated has the same rule */
+test('a game nobody calibrated has its line on the middle of the game\'s own row', () => {
+  const Profiles = require('../core/profiles/index.cjs'), placement = require('../core/profiles/uncalibrated.cjs').placement;
+  assert.equal(placement.placeFromOneLine, true); assert.equal(placement.lineOnItsPlace, true); assert.equal(Profiles.DEFAULTS.placement.lineOnItsPlace, false);
+});

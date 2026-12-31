@@ -22,5 +22,7 @@ module.exports={
     last: words of that line could not be clicked). None says so now: they take the colour their engine names */
  draw:{plainOutline:true},
  page:{rowsAsTyped:true,placesOverFlow:true,coveredByPage:true,oldLineRuby:true,lineColors:true},
- placement:{insideClient:true,translationAboveFirst:true,calibrateThenHide:true,placeFromOneLine:true,webPageBottom:true,unplacedKeepsSize:true},
+ /* lineOnItsPlace: the reader's font is not the game's, so the letters go on the middle of the game's row, not one box's top on the other's (2026-12-31:
+    9 px low in a game whose font is not known), and a line of several rows moves up by one row of the translation at most */
+ placement:{insideClient:true,translationAboveFirst:true,calibrateThenHide:true,placeFromOneLine:true,lineOnItsPlace:true,webPageBottom:true,unplacedKeepsSize:true},
 };
