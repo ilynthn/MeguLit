@@ -241,11 +241,11 @@ test('网页：字幕轨和画在画面上的字幕都读得到，点词暂停�
   /* 桌面里网页是另一个窗口，脚本由它带进去；这里用同一份脚本放在 iframe 里，正好走「视频在内嵌框架里」那条路 */
   const script = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'src', 'video_web_captions.js'), 'utf8');
   await edge.evaluate(`(()=>{${script}
-    window.__W={calls:[]};const T=window.__W;
+    window.__W={calls:[],told:[]};const T=window.__W;
     T.open=async body=>{T.view=await (await import('/video-web.js')).openWeb({locale:'zh',esc:s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),toast:s=>{T.toast=s},url:'https://page.invalid/',invoke:async(cmd,a)=>{T.calls.push(a.operation);
       if(a.operation==='open'){const f=document.createElement('iframe');f.allow='autoplay';f.style.cssText='width:100%;height:100%;border:0';f.srcdoc=body;f.dataset.page='';document.querySelector('.vw-page').append(f)}
       if(a.operation==='read')return JSON.parse(JSON.stringify(window.__megulitCaptions.read(a.value)));
-      if(a.operation==='tell')window.__megulitCaptions.tell(a.name,a.value);
+      if(a.operation==='tell')T.told.push(a.name),window.__megulitCaptions.tell(a.name,a.value);
       return null}})}})()`);
   const film = `<video src="${home}/b" muted autoplay style="width:100%;height:80vh"></video>`, start = (more, code = '') => edge.evaluate(`window.__W.open(${JSON.stringify(`<body style="margin:0">${film}${more}<script>${script}</` + `script><script>const v=document.querySelector('video');${code}</` + 'script>')})`);
   const P = "document.querySelector('.vw iframe[data-page]').contentDocument.querySelector('video')", LIST = "[...document.querySelectorAll('.vw ol li p')].map(x=>x.textContent)";
@@ -257,7 +257,16 @@ test('网页：字幕轨和画在画面上的字幕都读得到，点词暂停�
   const spot = await edge.evaluate("(()=>{const p=document.querySelector('.vw li.is-now p'),r=document.createRange();r.setStart(p.firstChild,9);r.setEnd(p.firstChild,10);const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()");
   await mouse(spot); await until(CARD, '查词卡'); await until(`${P}.paused`, '点词就停');
   assert.equal(await edge.evaluate("(()=>{const f=document.querySelector('iframe.mg-lookup-host'),o=f.getBoundingClientRect(),c=f.contentDocument.querySelector('.megulit-selection-card').getBoundingClientRect(),s=document.querySelector('.vw-side').getBoundingClientRect();return o.x+c.left>=s.left-1&&o.x+c.right<=s.right+1})()"), true, '卡片不能被网页的窗口盖住');
-  await key('Escape'); await until(`!(${CARD})&&!${P}.paused`, '接着放');
+  /* 开着卡片直接点另一个词：第二张卡开着时一直停着，关掉才放 */
+  await sleep(400); await edge.evaluate('window.__W.told.length=0');
+  const other = await edge.evaluate("(()=>{const p=document.querySelector('.vw li.is-now p'),r=document.createRange();r.setStart(p.firstChild,1);r.setEnd(p.firstChild,2);const b=r.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2,f=document.querySelector('iframe.mg-lookup-host'),c=f.contentDocument.querySelector('.megulit-selection-card').getBoundingClientRect();return {x,y,covered:x>=c.left&&x<=c.right&&y>=c.top&&y<=c.bottom}})()");
+  assert.equal(other.covered, false, '卡片不压着这一句'); await mouse({ x: other.x, y: other.y }); await sleep(900); await until(CARD, '第二张查词卡');
+  assert.equal(await edge.evaluate("window.__W.told.includes('play')"), false, '第二张卡开着时没叫它放'); assert.equal(await edge.evaluate(`${P}.paused`), true, '第二张卡开着时停着');
+  await key('Escape'); await until(`!(${CARD})&&!${P}.paused`, '接着放'); assert.equal(await edge.evaluate("window.__W.told.filter(x=>x==='play').length"), 1);
+  /* 自己先按了暂停的：查完词还是停着 */
+  await sleep(700); await edge.evaluate("document.querySelector('[data-vw=toggle]').click()"); await until(`${P}.paused`, '自己停'); await sleep(700); await edge.evaluate('window.__W.told.length=0');
+  await mouse(await edge.evaluate("(()=>{const p=document.querySelector('.vw li.is-now p'),r=document.createRange();r.setStart(p.firstChild,9);r.setEnd(p.firstChild,10);const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()")); await until(CARD, '查词卡'); await key('Escape'); await until(`!(${CARD})`, '关卡'); await sleep(500);
+  assert.equal(await edge.evaluate("window.__W.told.includes('play')"), false, '自己停的，关卡片不替他放');
   await edge.evaluate("document.querySelector('.vw ol [data-at=\"5\"] button').click()"); await until(`${P}.currentTime>=${LINES[5].start}`, '跳到那一句');
   await edge.evaluate("document.querySelector('[data-vw=close]').click()"); await until("!document.querySelector('.vw')", '关了'); assert.equal(await edge.evaluate("window.__W.calls.at(-1)"), 'close');
   /* 自己画的字幕：一句一句记；旁边的按钮、一直不变的角标不算 */

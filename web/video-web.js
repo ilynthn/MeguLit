@@ -24,7 +24,7 @@ export async function openWeb({ invoke, locale, esc, toast, url, onClose = () =>
     <p class="vw-say" role="status">${esc(w.webWaiting)}</p><ol></ol></aside>`;
   document.body.append(root);
   const $ = selector => root.querySelector(selector), page = $('.vw-page'), rows = $('ol'), say = $('.vw-say'), select = $('select');
-  let lines = [], version = -1, state = null, at = -1, held = false, looking = false, closed = false, reading = false, place = '', placing = false, seen = 0, away = false;
+  let lines = [], version = -1, state = null, at = -1, held = false, looking = false, closed = false, reading = false, place = '', placing = false, seen = 0, away = false, resuming = 0, resumedAt = 0, turn = 0;
   const tell = (name, value = null) => invoke('video_web', { operation: 'tell', name, value }).catch(() => {});
 
   function draw(from = 0) {
@@ -70,7 +70,7 @@ export async function openWeb({ invoke, locale, esc, toast, url, onClose = () =>
     invoke('video_web', visible ? { operation: 'place', rect: [box.x, box.y, box.width, box.height] } : { operation: 'hide' }).then(() => { place = key; }, () => {}).finally(() => { placing = false; });
   }
   const jump = move => { const target = lines[Math.max(0, Math.min(lines.length - 1, at + move))]; if (target) { void tell('seek', target.start + 0.01); void tell('play'); } };
-  const actions = { close: () => close(), previous: () => jump(-1), next: () => jump(1), again: () => jump(0), toggle: () => tell(state?.paused ? 'play' : 'pause') };
+  const actions = { close: () => close(), previous: () => jump(-1), next: () => jump(1), again: () => jump(0), toggle: () => { held = false; resumedAt = 0; return tell(state?.paused ? 'play' : 'pause'); } };
   root.addEventListener('click', event => {
     const pressed = event.target.closest('button'); if (!pressed) return;
     if (pressed.dataset.vw) void actions[pressed.dataset.vw](); else if (pressed.dataset.seek) { void tell('seek', Number(pressed.dataset.seek)); void tell('play'); }
@@ -84,12 +84,13 @@ export async function openWeb({ invoke, locale, esc, toast, url, onClose = () =>
   addEventListener('megulit-home-closed', () => { away = true; held = false; void tell('pause'); }, { signal });
   addEventListener('focus', () => { away = false; }, { signal });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close(); } }, { signal });
-  /* 按在句子上就停；关掉查词卡接着放。卡片出来以前一直停着，没查成就接着放 */
-  rows.addEventListener('pointerdown', event => { if (event.button === 0 && event.target.closest('p') && state && !state.paused) { held = true; void tell('pause'); } }, { signal });
+  /* 按在句子上就停；关掉查词卡接着放。卡片出来以前一直停着，没查成就接着放。
+     开着一张卡直接点下一个词：旧卡先关，所以过一小会儿才放，按下就取消，一直停着。state 是上一次读到的，刚叫它放的那一下还写着停 */
+  rows.addEventListener('pointerdown', event => { if (event.button === 0 && event.target.closest('p') && state && (held || !state.paused || Date.now() - resumedAt < 600)) { clearTimeout(resuming); held = true; void tell('pause'); } }, { signal });
   rows.addEventListener('pointerup', () => setTimeout(() => { if (held && !looking) goOn(); }, 100), { signal });
-  function goOn() { looking = false; if (held) { held = false; void tell('play'); } }
-  const stopClosed = lookupHost.onClosed(goOn);
-  bindTextLookup({ root: rows, signal, started: done => { looking = true; void done.then(() => { if (!lookupHost.isOpen()) goOn(); }); }, letters: () => LETTER, blockOf: node => (node.nodeType === 1 ? node : node.parentElement)?.closest('li > p') || null, sentenceOf: text => ({ text, start: 0, end: [...text].length }),
+  function goOn() { clearTimeout(resuming); looking = false; if (held) { held = false; resumedAt = Date.now(); void tell('play'); } }
+  const stopClosed = lookupHost.onClosed(() => { looking = false; clearTimeout(resuming); if (held) resuming = setTimeout(() => { if (!looking && !lookupHost.isOpen()) goOn(); }, 160); });
+  bindTextLookup({ root: rows, signal, started: done => { const mine = ++turn; clearTimeout(resuming); looking = true; void done.then(() => { if (mine === turn && !lookupHost.isOpen()) goOn(); }); }, letters: () => LETTER, blockOf: node => (node.nodeType === 1 ? node : node.parentElement)?.closest('li > p') || null, sentenceOf: text => ({ text, start: 0, end: [...text].length }),
     /* 查词卡只能放在右边这一栏：左边被网页的窗口盖着 */
     area: () => { const box = $('.vw-side').getBoundingClientRect(); return { left: box.left, top: $('header').getBoundingClientRect().bottom, right: box.right, bottom: box.bottom }; },
     contextOf: block => ({ source: { kind: 'other', title: state?.title || '' }, ...(block.lang === 'ja' ? {} : { studyLanguage: block.lang, assistLanguage: locale }) }) });
@@ -97,7 +98,7 @@ export async function openWeb({ invoke, locale, esc, toast, url, onClose = () =>
   function close() {
     if (closed) return; closed = true;
     for (const timer of timers) clearInterval(timer);
-    stopClosed(); life.abort(); lookupHost.close(); root.remove(); current = null;
+    clearTimeout(resuming); stopClosed(); life.abort(); lookupHost.close(); root.remove(); current = null;
     void invoke('video_web', { operation: 'close' }).catch(() => {}); onClose();
   }
   current = { close };
