@@ -57,7 +57,8 @@ function translate(db,lines){
 /* book: the words and sentences saved while reading a book, whose original names it (learning-books.cjs bookIdOf) */
 function collected(db,id,book=false){
  const {bookIdOf}=require('./learning-books.cjs'),byE=book?`${bookIdOf('e.')}=?`:'e.game_id=?',byS=book?`${bookIdOf('')}=?`:'game_id=?';
- const words=db.prepare(`SELECT v.id,v.spelling,v.reading,v.definitions,v.status,v.created_at,COUNT(*) met,MIN(e.created_at) first_at,MAX(e.created_at) last_at FROM examples e JOIN vocabulary v ON v.id=e.word_id WHERE ${byE} GROUP BY v.id ORDER BY last_at DESC,v.id DESC LIMIT 250`).all(id);
+ require('./learning-language.cjs').install(db);
+ const words=db.prepare(`SELECT v.id,v.spelling,v.reading,v.definitions,v.status,v.created_at,learning_word(v.original) language,COUNT(*) met,MIN(e.created_at) first_at,MAX(e.created_at) last_at FROM examples e JOIN vocabulary v ON v.id=e.word_id WHERE ${byE} GROUP BY v.id ORDER BY last_at DESC,v.id DESC LIMIT 250`).all(id);
  const groups=db.prepare(`SELECT v.status,COUNT(DISTINCT v.id) n FROM examples e JOIN vocabulary v ON v.id=e.word_id WHERE ${byE} GROUP BY v.status`).all(id);
  const wordCounts={total:groups.reduce((a,g)=>a+g.n,0),byStatus:Object.fromEntries(groups.map(g=>[g.status,g.n]))};
  const byWord=new Map(words.map(w=>[w.id,w])),byText=new Map();
@@ -69,7 +70,7 @@ function collected(db,id,book=false){
  translate(db,words.flatMap(w=>[w.first,w.latest]));
  let jlpt=null;try{jlpt=require('./learning-insights.cjs').loadJlpt();}catch{}
  let anki=new Set();try{if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='anki_links'").get())anki=new Set(db.prepare('SELECT word_id FROM anki_links').all().map(r=>r.word_id));}catch{}
- for(const w of words){w.jlpt=jlpt?(jlpt.byForm.get(w.spelling)||jlpt.byForm.get(w.reading)||null)?.level||null:null;w.inAnki=anki.has(w.id);w.times??=[];}
+ for(const w of words){w.jlpt=jlpt&&w.language==='ja'?(jlpt.byForm.get(w.spelling)||jlpt.byForm.get(w.reading)||null)?.level||null:null;w.inAnki=anki.has(w.id);w.times??=[];}
  /* 2026-11-13 scene: the clean game picture kept with the sentence (sentence-scenes.cjs; read through bridge sentence_scene) or null */
  const {sceneOf}=require('./sentence-scenes.cjs');
  const sentences=db.prepare(`SELECT id,text,translation,created_at,source,original FROM saved_sentences WHERE ${byS} ORDER BY created_at DESC,id DESC LIMIT 250`).all(id).map(({original,...s})=>({...s,source:s.source||'manual',scene:sceneOf(original),words:byText.get(s.text)||[]}));
@@ -86,10 +87,12 @@ function bookRecords(db,id){
 /* 2026-11-15 学习 › 单词 uses the 关联单词 layout over every game: the same word rows, but ×N sums the lines met in all games, the first / latest
    line names its game, words saved with no line yet are kept (met 0, ordered by when they were saved), and 常查单词 (unknown_words) marks each
    word with its lookup count; looked-up surfaces that were never saved come back as lookup-only rows for that filter. */
-function studyWords(db,root){
- const words=db.prepare(`SELECT v.id,v.spelling,v.reading,v.definitions,v.status,v.created_at,COUNT(e.id) met,MIN(e.created_at) first_at,MAX(e.created_at) last_at
-  FROM visible_vocabulary v LEFT JOIN visible_examples e ON e.word_id=v.id GROUP BY v.id ORDER BY COALESCE(MAX(e.created_at),v.created_at) DESC,v.id DESC LIMIT 5000`).all();
- const groups=db.prepare('SELECT status,COUNT(*) n FROM visible_vocabulary GROUP BY status').all();
+function studyWords(db,root,{language}={}){
+ const lib=require('./learning-language.cjs');language=lib.valid(language);lib.install(db);
+ const own=language?` WHERE learning_word(${'v.'}original)='${language}'`:'';
+ const words=db.prepare(`SELECT v.id,v.spelling,v.reading,v.definitions,v.status,v.created_at,learning_word(v.original) language,COUNT(e.id) met,MIN(e.created_at) first_at,MAX(e.created_at) last_at
+  FROM visible_vocabulary v LEFT JOIN visible_examples e ON e.word_id=v.id${own} GROUP BY v.id ORDER BY COALESCE(MAX(e.created_at),v.created_at) DESC,v.id DESC LIMIT 5000`).all();
+ const groups=db.prepare('SELECT status,COUNT(*) n FROM visible_vocabulary v'+own+' GROUP BY status').all();
  const counts={total:groups.reduce((a,g)=>a+g.n,0),byStatus:Object.fromEntries(groups.map(g=>[g.status,g.n]))};
  const byWord=new Map(words.map(w=>[w.id,w])),titles=new Map(db.prepare('SELECT id,title FROM games').all().map(g=>[g.id,g.title]));
  const {bookIdOf,bookTitleOf}=require('./learning-books.cjs');
@@ -103,11 +106,11 @@ function studyWords(db,root){
  translate(db,words.flatMap(w=>[w.first,w.latest]));
  let jlpt=null;try{jlpt=require('./learning-insights.cjs').loadJlpt();}catch{}
  let anki=new Set();try{if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='anki_links'").get())anki=new Set(db.prepare('SELECT word_id FROM anki_links').all().map(r=>r.word_id));}catch{}
- for(const w of words){w.jlpt=jlpt?(jlpt.byForm.get(w.spelling)||jlpt.byForm.get(w.reading)||null)?.level||null:null;w.inAnki=anki.has(w.id);w.times??=[];}
- let often=[];try{often=require('./unknown-words.cjs').unknownWords(root);}catch{}
+ for(const w of words){w.jlpt=jlpt&&w.language==='ja'?(jlpt.byForm.get(w.spelling)||jlpt.byForm.get(w.reading)||null)?.level||null:null;w.inAnki=anki.has(w.id);w.times??=[];}
+ let often=[];try{often=require('./unknown-words.cjs').unknownWords(root,{language});}catch{}
  const bySpelling=new Map();for(const w of words)if(!bySpelling.has(w.spelling))bySpelling.set(w.spelling,w);
  const lookupOnly=[];for(const o of often){const w=bySpelling.get(o.surface);if(w)w.lookups=Number(o.lookups)||0;
-  else{let jl=null;try{jl=jlpt?.byForm.get(o.surface)?.level||null;}catch{}lookupOnly.push({id:'q:'+o.surface,spelling:o.surface,reading:'',definitions:'[]',status:0,met:0,lookups:Number(o.lookups)||0,lookupOnly:true,jlpt:jl,times:[],last_at:o.lastLookup});}}
+  else{let jl=null;if(!language||language==='ja')try{jl=jlpt?.byForm.get(o.surface)?.level||null;}catch{}lookupOnly.push({id:'q:'+o.surface,spelling:o.surface,reading:'',definitions:'[]',status:0,met:0,lookups:Number(o.lookups)||0,lookupOnly:true,jlpt:jl,times:[],last_at:o.lastLookup});}}
  return {words,lookupOnly,counts,often:often.length};
 }
 function detail(db,root,id,locale){const {row,original}=record(db,id),game=store.game(db,root,id),library=original.library||{},media=original.media||{};

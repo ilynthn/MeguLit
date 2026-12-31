@@ -9,7 +9,7 @@ test('the lookup card reads Anki state and an already-added term performs no wri
  const searches=t.mock.method(Anki.prototype,'call',async(_config,action,params)=>{
   assert.equal(action,'findNotes');
   assert.match(params.query,/megulit::[a-f0-9]{64}/);
-  assert.match(params.query,/deck:"megulit\\_news"/);
+  assert.match(params.query,/deck:"MeguLit"/);
   return [91];
  });
  const params={term:'古見',reading:'こみ',link:''};
@@ -27,6 +27,7 @@ test('daily cards upgrade both old note types when the selected type changes',as
   if(action==='modelFieldNames')return [...models.get(params.modelName)];
   if(action==='modelFieldAdd'){models.get(params.modelName).push(params.fieldName);return null;}
   if(action==='findNotes')return [];
+  if(action==='deckNames')return ['megulit_news'];
   if(action==='addNote'){saved.push(params.note);return saved.length;}
   return null;
  });
@@ -38,11 +39,11 @@ test('daily cards upgrade both old note types when the selected type changes',as
   assert.match(note.fields.SentenceFurigana,/<b class="tm-hl">報告<\/b>/);
  }
 });
-test('daily save reports existing duplicate notes instead of selecting one',async t=>{
+test('daily save with the word already in Anki more than once writes nothing',async t=>{
  const {Anki}=require('../core/anki.cjs');
  const {anki}=require('../services/daily.cjs');
- t.mock.method(Anki.prototype,'call',async()=>[77,88]);
- await assert.rejects(anki('',{config:()=>({})},{term:'報告',reading:'ほうこく'}),/请先在 Anki 中消除重复笔记/);
+ t.mock.method(Anki.prototype,'call',async(_config,action)=>{assert.equal(action,'findNotes');return [77,88];});
+ assert.equal((await anki('',{config:()=>({})},{term:'報告',reading:'ほうこく'})).existing,true);
 });
 test('long relay paragraphs keep Unicode characters intact across translation and retry',async()=>{
  const daily=require('../services/daily.cjs'),url='https://www.4gamer.net/games/91/';
@@ -269,7 +270,7 @@ test('relay full text: only for NEWS_FULLTEXT_SOURCES and only current stories, 
  const news=await d.newsGet(e,{json:v=>v},t0);assert.equal(news.items.find(n=>n.sourceId==='4gamer').fulltext,true);assert.equal(news.items.find(n=>n.sourceId==='moepedia').fulltext,false);
  assert.equal(await d.cleanupImages(e,new Date(t0.getTime()+3*86400e3))>=1,true);assert.equal([...e.BUCKET.store.keys()].filter(k=>k.startsWith('daily-article/')).length,0);
 });
-test('bridge reader: article fetched on this PC unless the relay may serve it, cached, tokens keep only dictionary readings; Anki deck megulit_news',async()=>{
+test('bridge reader: article fetched on this PC unless the relay may serve it, cached, tokens keep only dictionary readings',async()=>{
  const daily=require('../services/daily.cjs'),root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'dl-'));
  const link='https://www.4gamer.net/games/9/';const calls=[];
  const f=async url=>{calls.push(url);if(url.endsWith('/api/news'))return {ok:true,json:async()=>({items:[{title:'t',link,source:'4Gamer.net'}]})};if(url.includes('/api/hotwords'))return {ok:true,json:async()=>({words:[]})};if(url===link)return {ok:true,url:link,text:async()=>G4PAGE};return {ok:false};};
@@ -281,8 +282,6 @@ test('bridge reader: article fetched on this PC unless the relay may serve it, c
  assert.equal(a.state,'ok');assert.equal(a.via,'direct');assert.equal(a.paragraphs.length,2);assert.ok(!calls.some(u=>u.includes('/api/news/article')),'not on the relay allowlist: no relay request');
  assert.deepEqual(a.paragraphs[0].tokens,[{s:'新作',b:'新作',r:'しんさく'},{s:'価格',b:'価格',r:''}]);
  calls.length=0;await daily.article(root,link,opts);assert.ok(!calls.includes(link),'second open reads data/cache');
- assert.equal(daily.NEWS_DECK,'megulit_news');
- const src=fs.readFileSync(path.join(__dirname,'..','services','daily.cjs'),'utf8');assert.match(src,/ankiDeck:NEWS_DECK/);
  const view=await import(pathToFileURL(path.join(__dirname,'..','web','daily-view.js')).href);
  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
  assert.equal(view.paragraphHTML({text:'x',tokens:[{s:'新作',b:'新作',r:'しんさく'},{s:'。',b:'。',r:''},{s:'する',b:'する',r:'する'}]},esc),'<span class="rd-t" data-b="新作" data-r="しんさく"><ruby>新作<rt>しんさく</rt></ruby></span>。<span class="rd-t" data-b="する" data-r="する">する</span>');

@@ -8,10 +8,10 @@ const realFetch=globalThis.fetch;
 
 /* as much of AnkiConnect as a card needs. down: closed · busy: open without a collection · dropAfter: the action is done, its answer is lost */
 function fakeAnki(){
- const state={down:false,busy:false,dropAfter:'',refuse:'',forgets:false,models:new Set(['MeguLit']),notes:new Map(),media:new Map(),order:[]};
+ const state={down:false,busy:false,dropAfter:'',refuse:'',forgets:false,decks:new Set(['Default']),models:new Set(['MeguLit']),notes:new Map(),media:new Map(),order:[]};
  const model=[...fields,...extraFields];
  const tagged=query=>[...state.notes.values()].filter(note=>note.tags.some(tag=>query.includes('tag:'+tag)||query.includes('"tag:'+tag))).map(note=>note.id);
- const actions={version:()=>6,modelNames:()=>[...state.models],modelFieldNames:()=>model,modelTemplates:()=>({}),modelStyling:()=>({css:''}),createDeck:()=>1,
+ const actions={version:()=>6,modelNames:()=>[...state.models],modelFieldNames:()=>model,modelTemplates:()=>({}),modelStyling:()=>({css:''}),deckNames:()=>[...state.decks],createDeck:({deck})=>{state.decks.add(deck);return 1;},
   findNotes:({query})=>/tag:/.test(query)?tagged(query.replace(/\\/g,'')):[],
   storeMediaFile:({filename,data})=>{state.media.set(filename,data);return filename;},
   notesInfo:({notes})=>notes.map(id=>state.notes.has(id)&&!state.forgets?{noteId:id,modelName:'MeguLit',fields:Object.fromEntries(Object.entries(state.notes.get(id).fields).map(([k,value])=>[k,{value}])),cards:[id]}:{}),
@@ -58,7 +58,7 @@ test('+ Anki with Anki closed: the card is kept, reaches Anki after a restart, a
  const queue=new(require('../services/card-queue.cjs').CardQueue)(root);
  assert.equal(queue.status().waiting,1,'still there after a restart');
  await queue.flush();
- assert.deepEqual([...anki.notes.values()].map(n=>[n.deckName,n.fields.Word,n.fields.Sentence]),[['日本語','会う','また会えたね']]);
+ assert.deepEqual([...anki.notes.values()].map(n=>[n.deckName,n.fields.Word,n.fields.Sentence]),[['日本語::游戏','会う','また会えたね']]);
  assert.equal(queue.status().waiting,0);
  assert.deepEqual({...db.prepare('SELECT word_id,note_id FROM anki_links').get()},{word_id:9,note_id:1000});
  assert.equal(JSON.parse(db.prepare('SELECT original FROM vocabulary WHERE id=9').get().original).noteId,1000);
@@ -142,12 +142,14 @@ test('a file that does not read is left where it is and does not stop the others
  anki.down=false;const queue=open();assert.equal(queue.status().waiting,1);await queue.flush();
  assert.deepEqual(anki.order,['一']);assert.equal(fs.readFileSync(broken,'utf8'),'{"half');
 });
-test('the news page keeps its own deck, and the review page is told how many wait',async t=>{
+test('a news card goes to the deck news cards already have, and the review page is told how many wait',async t=>{
  const {root,anki,configFile,store}=rig(t),runtime={config:()=>JSON.parse(fs.readFileSync(configFile,'utf8'))};anki.down=true;
  assert.ok((await require('../services/daily.cjs').anki(root,runtime,{term:'選挙',reading:'せんきょ',sentence:'選挙がある',link:'https://example.test/1',title:'n'})).queued);
  const db=store();
  const status=await require('../services/anki-actions.cjs').handle(db,root,{action:'anki_status'},{ankiProcess:()=>({})},{require:id=>require(id.replace(/^\.\//,'../services/').replace(/^\.\.\/core/,'../core')),path,store:require('../services/store.cjs'),findAnki:async()=>''});
  assert.equal(status.connected,false);assert.deepEqual(status.queue,{waiting:1,refused:[]});
  anki.down=false;await require('../services/card-queue.cjs').of(root).flush();
- assert.equal([...anki.notes.values()][0].deckName,'megulit_news');
+ assert.equal([...anki.notes.values()][0].deckName,'日本語::新闻','nobody new gets megulit_news');
+ anki.decks.add('megulit_news');await require('../services/daily.cjs').anki(root,runtime,{term:'投票',reading:'とうひょう',sentence:'投票に行く',link:'https://example.test/1',title:'n'});
+ assert.equal([...anki.notes.values()][1].deckName,'megulit_news');
 });

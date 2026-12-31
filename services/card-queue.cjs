@@ -39,7 +39,7 @@ class CardQueue{
  }
  /* what the pages show */
  status(){const list=[...this.cards.values()];return {waiting:list.filter(c=>c.state==='waiting').length,refused:list.filter(c=>c.state==='refused').map(({id,word,sentence,code,reason})=>({id,word,sentence,code,reason}))};}
- identity(word,config,pinned){return JSON.stringify([pinned?config.ankiDeck:'',word.studyLanguage||'',word.studyKey||noteKey(word)]);}
+ identity(word){return JSON.stringify(['',word.studyLanguage||'',word.studyKey||noteKey(word)]);}
  forget(id){fs.rmSync(this.file(id),{force:true});this.cards.delete(id);this.tries.delete(id);}
  /* the card now in Anki, or the newer one just kept, is the word's last one, as it is when both go to Anki at once */
  replace(key,except){for(const card of [...this.cards.values()])if(card.key===key&&card.id!==except)this.forget(card.id);}
@@ -52,11 +52,16 @@ class CardQueue{
  }
  verdict(error){return error.code==='ANKI_UNREACHABLE'?{state:'waiting'}:{state:'refused',code:error.kind||'',reason:clip(error.message,300)};}
  /* One card to Anki. Answers what Anki.sync answers, or {queued} when Anki could not be reached; what Anki refuses is kept too and
-    the reason thrown on. pinned: the deck is the card's own (the news deck), not the one in the settings. */
- async save(word,config,audio,extra={},{client=this.anki,before,pinned=false,context={}}={}){
-  const key=this.identity(word,config,pinned);
+    the reason thrown on. source: where the word was met, which decides the card's deck and tags once and for all (core/anki-deck.cjs). */
+ async save(word,config,audio,extra={},{client=this.anki,before,source,context={}}={}){
+  const key=this.identity(word);
+  ({config,extra}=this.placed(word,config,extra,source));
   const done=await this.turn(key);
-  try{return await this.saveNow(key,word,config,audio,extra,{client,before,pinned,context});}finally{done();}
+  try{return await this.saveNow(key,word,config,audio,extra,{client,before,source,context});}finally{done();}
+ }
+ placed(word,config,extra,source){
+  const place=require('../core/anki-deck.cjs').place({root:this.root,config,language:word.studyLanguage,source,locale:require('./store.cjs').publicPreferences(this.root)?.language});
+  return {config:word.studyLanguage?config:{...config,ankiDeck:place.parent},extra:{...extra,place}};
  }
  /* one note at a time for a word: two that look for the card at the same moment both find none and make one each */
  async turn(key){
@@ -64,12 +69,12 @@ class CardQueue{
   let settle;this.sending.set(key,new Promise(resolve=>{settle=resolve;}));
   return ()=>{this.sending.delete(key);settle();};
  }
- async saveNow(key,word,config,audio,extra,{client,before,pinned,context}){
+ async saveNow(key,word,config,audio,extra,{client,before,source,context}){
   let result;
   try{await before?.();result=await client.sync(word,config,audio,extra);}
   catch(error){
    if(!keepable(error))throw error;
-   let id;try{id=this.keep({key,deck:config.ankiDeck,model:config.ankiModel,pinned,word,audio:audio||null,extra,context},error);}
+   let id;try{id=this.keep({key,deck:config.ankiDeck,model:config.ankiModel,source,word,audio:audio||null,extra,context},error);}
    catch(failure){this.log('not kept: '+failure.message);throw error;}
    if(error.code!=='ANKI_UNREACHABLE'){error.kept=true;throw error;}
    return {queued:id,waiting:this.status().waiting,updated:false,screenshotAttached:!!extra.screenshot};
@@ -108,7 +113,7 @@ class CardQueue{
    try{
     if(this.cards.get(id)?.state!=='waiting')continue;/* the same word went in, or was deleted, while this one waited its turn */
     card=this.read(id);if(!card){this.cards.delete(id);continue;}
-    const config={...current,ankiDeck:card.deck||current.ankiDeck,ankiModel:card.model||current.ankiModel};
+    const config={...current,ankiDeck:card.deck||card.extra?.place?.parent||current.ankiDeck,ankiModel:card.model||current.ankiModel};
     const {id:noteId}=await this.anki.sync(card.word,config,card.audio,card.extra);
     const [note]=await this.anki.call(config,'notesInfo',{notes:[noteId]});
     if(!note||note.noteId!==noteId)throw Object.assign(Error('Anki 没有确认收到这张卡'),{code:'ANKI_UNREACHABLE'});
@@ -131,7 +136,7 @@ class CardQueue{
   for(const {id:one,state} of [...this.cards.values()]){
    if(state!=='refused'||id&&one!==id)continue;
    const card=this.read(one);if(!card)continue;
-   this.tries.delete(one);this.write({...card,state:'waiting',code:'',reason:'',model:'',...(card.pinned?{}:{deck:''})});
+   this.tries.delete(one);this.write({...card,state:'waiting',code:'',reason:'',model:'',deck:'',extra:this.placed(card.word,this.config(),card.extra,card.source).extra});
   }
   await this.flushing;await this.flush();
   return this.status();

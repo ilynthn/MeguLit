@@ -196,3 +196,6 @@ html:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .main .stg-keys>div>sp
 html:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .main .stg-keys>div>b{font-size:26px!important;font-weight:500!important}
 html:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .main .stg-keys>div:first-child>b{font-weight:400!important;font-size:44px!important;color:var(--g-gold,var(--t-gold))!important}
 html:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .main .stg-keys>div:last-child>b{font-weight:400!important;font-size:18px!important;color:var(--t-text-2)!important}
+
+/* 学习 → 统计: the language switch above the period row */
+.learning-language+div>.stg{margin-top:12px}

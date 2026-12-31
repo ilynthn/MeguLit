@@ -28,7 +28,7 @@ class AnkiReviewer{
     instead of on the level bar that used to hang over the tab). Counts are skipped by the page's connection poll (counts:false) and
     left out when AnkiConnect cannot give them. */
  async status({counts=true}={}){try{const version=await this.call('version');let decks,ids=null;try{ids=await this.call('deckNamesAndIds');decks=orderDecks(ids);}catch{decks=await this.call('deckNames');}
-  const defaultDeck=decks.includes(this.config.ankiDeck)?this.config.ankiDeck:decks[0]||'';const out={connected:true,version,decks,defaultDeck,mining:this.config.ankiDeck||''};
+  const defaultDeck=decks.includes(this.config.ankiDeck)?this.config.ankiDeck:decks[0]||'';const out={connected:true,version,decks,defaultDeck,mining:this.config.ankiDeck||'',languages:require('../core/anki-deck.cjs').deckLanguages(this.config,decks)};
   if(counts&&decks.length){try{out.counts=await this.deckCounts(decks,ids);}catch{}try{out.reviewedToday=Number(await this.call('getNumCardsReviewedToday'))||0;}catch{}}return out;}catch(error){return {connected:false,reason:error.message};}}
  async deckCounts(decks,ids){const byId=new Map(Object.entries(ids||{}).map(([name,id])=>[String(id),name])),stats=await this.call('getDeckStats',{decks}),out={};
   for(const [id,s] of Object.entries(stats||{})){const name=byId.get(String(s?.deck_id??id))||(decks.includes(s?.name)?s.name:'');if(!name)continue;out[name]={due:(Number(s.learn_count)||0)+(Number(s.review_count)||0),new:Number(s.new_count)||0};}
