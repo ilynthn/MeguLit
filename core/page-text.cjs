@@ -34,7 +34,7 @@ class PageText {
   /* what part of `text` is new: { drop: reason } or { text } (the new part, original spacing kept) */
   /* boxTurned: the engine cleared its page and wrote this whole text as its message (a save loaded): the text is the line, whatever part of it was
      shown before.
-     placesTold: the engine tells where its lines stand, so a text taken for a redraw here is read once the message box turned to it (`earlier`) */
+     placesTold: the engine tells where its lines stand, or what is on its page (core/engine-body.cjs), so a text taken for a redraw here is read once the message box turned to it (`earlier`) */
   take(text, now = Date.now(), confirmedAdvance, boxTurned, placesTold) {
     const raw = String(text || ''), k = key(raw);
     this.recent = this.recent.filter(r => now - r.at < RECENT_MS);
