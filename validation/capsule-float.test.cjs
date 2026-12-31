@@ -105,7 +105,8 @@ page('an island of a fractional width dropped at the right edge is pulled in far
 
 page('the game moving does not move a floating capsule; a floating one never tucks for the dialogue',async p=>{
  await drag(p,await rect(p).then(r=>({x:r.x+r.w/2,y:r.y+r.h/2})),{x:1180,y:300});
- const before=await rect(p);
+ /* left alone for 2.6 s it shrinks to its idle line, a shape of its own: both looks are taken of that one */
+ await p.waitForFunction(()=>window.__megulitCapsule.state().state==='idle');const before=await rect(p);
  await p.evaluate(()=>{const i={clientX:300,clientY:180,clientWidth:880,clientHeight:500};window.__megulitChinese.galLayoutInfo=()=>i;});await p.waitForTimeout(1700);
  const after=await rect(p);assert.deepEqual([Math.round(after.x),Math.round(after.y)],[Math.round(before.x),Math.round(before.y)]);
  assert.equal(await p.evaluate(()=>window.__megulitCapsule.state().tucked),false);
