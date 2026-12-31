@@ -185,6 +185,11 @@ int wmain(int argc, wchar_t **argv) {
  // WATCH (a game whose text is not hidden yet): nothing is blanked, not even in the known dialogue font; what the line rasterises is counted
  Push("WATCH 雨と猫。"); Check(AnyBits(Glyph(L'雨', GGO_GRAY8_BITMAP)) && AnyBits(Glyph(L'猫', GGO_GRAY8_BITMAP)) && AnyBits(Glyph(L'と', GGO_GRAY8_BITMAP)), "WATCH: the line's glyphs keep their pixels");
  Clear(); TextOutW(Dc, 0, 10, L"。", 1); TextOutW(Dc, 0, 10, L"雨と猫。", 4); Check(Ink() > 20, "WATCH: the line drawn as a string is drawn");
+ // where the game's own calls put the line's characters on their surface: the line's text comes after it was drawn, a shadow under each character
+ Push("WATCH "); Clear();
+ for (int i = 0; i < 6; i++) { const wchar_t *s = L"月と星と海。"; TextOutW(Dc, 41 + i * 30, 12, s + i, 1); TextOutW(Dc, 40 + i * 30, 11, s + i, 1); }
+ Push("WATCH 月と星と海。"); Check(Ink() > 50, "WATCH: characters drawn one by one are drawn");
+ Push("WATCH 風の　音がする。"); { INT dx[8] = {30, 30, 30, 30, 30, 30, 30, 30}; ExtTextOutW(Dc, 20, 40, 0, NULL, L"風の　音がする。", 8, dx); }
  Push("WATCH 雨と犬。"); Glyph(L'犬', GGO_GRAY8_BITMAP); Push("OFF");
  Push("LINE どこで生れたかとんと見当がつかぬ。");
  { char seed[96]; sprintf_s(seed, "FONT 28 %ls", Face); Push(seed); }
@@ -212,6 +217,8 @@ int wmain(int argc, wchar_t **argv) {
  printf("%s", reports.c_str());
  Check(reports.find("ToMe_GLYPHHIDE hit path=ggo size=28") != std::string::npos, "first hidden glyph reported");
  Check(reports.find("fresh=4 late=0 repeat=0 kept=0") != std::string::npos && reports.find("fresh=1 late=0 repeat=3 kept=3") != std::string::npos, "WATCH: characters the line rasterised and those it did not are reported");
+ Check(reports.find("ToMe_GLYPHDOT seen path=text list=0:6708:") != std::string::npos && reports.find(":0:0:0:d:40:11:m1000x80;1:3068:") != std::string::npos && reports.find(":d:190:11:m1000x80 text=月と星と海。") != std::string::npos, "WATCH: a line drawn before its text came is reported with its places");
+ Check(reports.find(":d:20:40:m1000x80;1:306e:") != std::string::npos && reports.find(";2:97f3:") != std::string::npos && reports.find(":d:230:40:m1000x80 text=風の音がする。") != std::string::npos, "WATCH: a string with its own steps and a blank");
  Check(reports.find("ToMe_GLYPHHIDE ready version=") != std::string::npos, "control connection answered with the version");
  Check(reports.find("ToMe_GLYPHHIDE fontblank hit size=28") != std::string::npos, "FONTBLANK: first blanked glyph reported");
  if (d2dHooked) Check(reports.find("layout") != std::string::npos, "Direct2D and DirectWrite layout hooks installed");

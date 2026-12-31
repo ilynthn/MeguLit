@@ -64,7 +64,7 @@ const targetOf=t=>t?runOf(t.pid,t.started):'';
 /* what a run has learned about its game (HookNative runFact): engine, the engine the hook named; hash, the exe hash step's result
    ('' when it failed) */
 /* placesDue: lines, and how long after the last of them */
-const NO_PLACES=3,PLACES_LATE_MS=1200,HELD_MS=1200,HELD_KEPT_MS=4000,PAGE_ADDS_MS=900;
+const NO_PLACES=3,PLACES_LATE_MS=1200,HELD_MS=1200,HELD_KEPT_MS=4000,PAGE_ADDS_MS=900,PENS_MS=400,PENS_TYPED_MS=6000;
 /* BGI: this message goes on the page of the one before it, on a row of its own */
 const GPU_TELLS=4;
 const PAGE_ADD=/^\x05/;
@@ -708,6 +708,7 @@ class HookNative{
      at:this.now(),sequence:this.state.hookSequence};
     return;
    }
+   if(m.type==='hookGlyphSeen'){this.glyphSeen(m);return;}
    if(m.type==='hookGlyphDots'){this.glyphDots(m);this.glyphColorFlush();return;}
    if(m.type==='hookGlyphColor'){this.glyphColor(m);return;}
    /* the engine's own read flag for the sentence at its click wait: passed on as the read state of the current source */
@@ -847,6 +848,8 @@ class HookNative{
  glyphColorFlush(){const G=this.glyphColors,d=this.state.hookGlyphDots;if(!G||!d||!d.text)return;
   for(const src of ['gdi','gpu']){const S=G[src],c=S.cur;const plain=/^#(?:f[a-f]){3}$|^#(?:0[0-5]){3}$/.test(c?.color||'');if(!c||plain&&S.seen.size<2||src==='gdi'&&c.seq!==d.seq)continue;const tag=d.seq+'|'+c.color+'|'+c.alpha;if(c.sent===tag)continue;c.sent=tag;
    this.emit({type:'lineStyleSample',text:d.text,style:{fill:c.color,alpha:Math.round(c.alpha/255*1000)/1000},origin:'draw-'+c.origin});return;}}
+ /* a line the game drew itself, and where its draw calls put each character (native/fontprobe WATCH): nothing was left out */
+ glyphSeen(m){if(typeof m.text==='string'&&Array.isArray(m.dots))this.linePens={run:this.identity,text:m.text.slice(0,2048),dots:m.dots.slice(0,2048)};}
  glyphDots(m){if(m?.state==='status'&&['paused','live','needs-relaunch','marks-off'].includes(m.status)){this.trace('glyph dots '+m.status);this.notify({hookGlyphDotsStatus:m.status});this.emit(m);return;}if(!m||!['line','dots','cached'].includes(m.state))return;const cur=this.state.hookGlyphDots;
   if(m.state==='cached'){if(cur)this.notify({hookGlyphDots:{...cur,cached:true}});this.emit(m);return;}
   if(!Number.isSafeInteger(m.seq))return;/* ④ text marks: an engine that does not draw its dialogue through GDI never gets dots. In compositor mode, a write-back stream whose last two lines got no dot at all is switched to text marks (the game draws 「・」 per character) */if(m.state==='line'&&cur&&cur.seq!==m.seq){this.noDotLines=(cur.dots||[]).length?0:(this.noDotLines||0)+1;this.syncTextMarks?.();}
@@ -858,8 +861,9 @@ class HookNative{
   else if(pending.length)next.dots=[...pending];
   if(m.state==='dots'&&Array.isArray(m.dots)){const dots=[...next.dots];for(const d of m.dots.slice(0,1024))if(d&&Number.isInteger(d.i)&&typeof d.ch==='string'&&/^[dcprb]$/.test(d.k)&&!dots.some(o=>o.i===d.i&&o.k===d.k&&(d.i>=0||o.ch===d.ch&&o.h===d.h)))dots.push({i:d.i,ch:d.ch.slice(0,2),h:d.h|0,b:d.b|0,a:d.a|0,x:d.x|0,y:d.y|0,s:d.s|0,k:d.k,path:String(m.path||'').slice(0,8),...(d.at&&typeof d.at.space==='string'&&/^(c|g|[mt]\d{1,5}x\d{1,5})$/.test(d.at.space)?{at:{x:d.at.x|0,y:d.at.y|0,space:d.at.space}}:{})});next.dots=dots.slice(0,2048);}
   /* only a position on the screen: a glyph drawn on a small surface of its own (euphoria, 128x128) has coordinates but no place */
-  if(this.profile?.placement?.calibrateThenHide===true&&!this.layoutOther){const {frameScale}=require('./glyph-place.cjs'),client=this.layoutClient();if(next.dots.some(d=>d.at&&frameScale(d.at.space,client)))this.layoutNotNeeded('glyph');}
+  if(this.profile?.placement?.calibrateThenHide===true&&!this.layoutOther){const {frameScale}=require('./glyph-place.cjs'),client=this.layoutClient();/* unless one line was seen to stand elsewhere on it (placement.placeFromOneLine) */const own=this.layoutLearn?.layout?.place,moved=own&&(own.dx||own.dy)?own.space:'';if(next.dots.some(d=>d.at&&d.at.space!==moved&&frameScale(d.at.space,client)))this.layoutNotNeeded('glyph');}
   this.state={...this.state,hookGlyphDots:this.state.hookGlyphPos?fillPlaces(next,this.state.hookGlyphPos):next};
+  this.layoutPens();
   /* the game rasterised characters of the line it was pushed (source.drawnOnly) */
   if(this.profile?.source?.drawnOnly===true&&next.text&&require('./drawn-proof.cjs').glyphsDraw(next.text,next.dots.filter(d=>/^[dcb]$/.test(d.k)).map(d=>d.i)))this.drawnSeen(next.text,'glyph');
   if(this.handedBack&&next.seq!==this.handedBack.glyphs&&next.text&&require('./drawn-proof.cjs').glyphsDraw(next.text,next.dots.filter(d=>/^[dcb]$/.test(d.k)).map(d=>d.i)))this.gameDrewAgain('glyph');
@@ -2550,14 +2554,19 @@ class HookNative{
      these too: its copy unpainted on the characters where the layout is known, else at the edge. In its own box the translation left the picture (CLANNAD PSP) */
   const wanted=this.preferences?.hookHide!==false,through=Profiles.get(this.profile,'placement.learnAside',false)===true,kept=!wanted&&through;
   const over=!this.lineHidden&&!late&&!this.handedBack&&(wanted||kept)?learn.over(text,client,through):null;
-  this.layoutHold(placed?.hold===true||(before||late)&&wanted||kept,!!over);
+  this.layoutHold(placed?.hold===true||placed?.await===true||(before||late)&&wanted||kept,!!over);
   /* 2026-12-24 (LOOPERS: a picture takes 0.6 s there, and to see that a line is not on it took ten seconds; the player clicked on, and twelve
      lines were neither the game's nor the reader's): at any time one whole line is on the screen, so the wait for the picture has an end, where a layer says it left this line out.
      No layer says so: the line may well be the game's own (3days（三天）: both stood there on top of each other), and only the picture tells */
   /* 2026-12-25 (Dark Blue: the engine keeps its characters' pictures, the hide did not reach them, the picture took 1.8 s): where the hide most likely
      does not reach, the picture gets longer; where a picture has shown that it does not, only a picture takes the line over */
   clearTimeout(this.layoutHeldTimer);
-  if(placed?.hold===true){const run=this.identity,wait=(ms,last)=>{this.layoutHeldTimer=setTimeout(()=>{if(this.identity!==run||this.layoutLearn!==learn||learn.unreached||!this.leftOut(text))return;if(!last&&learn.doubtful)wait(HELD_KEPT_MS-ms,true);else this.layoutDraw(learn.overdue());},ms);this.layoutHeldTimer.unref?.();};wait(HELD_MS,false);}
+  if(placed?.hold===true){const run=this.identity,wait=(ms,last)=>{this.layoutHeldTimer=setTimeout(()=>{if(this.identity!==run||this.layoutLearn!==learn||learn.unreached||!this.leftOut(text))return;if(!last&&learn.doubtful)wait(HELD_KEPT_MS-ms,true);else{const was=learn.waits;this.layoutDraw(learn.overdue());this.layoutSync(was);}},ms);this.layoutHeldTimer.unref?.();};wait(HELD_MS,false);}
+  /* its draw calls say where the line stands (placement.placeFromOneLine); they come with the frame it is drawn in, or were here before the line */
+  if(placed?.await===true){const run=this.identity;const late=(ms,typed)=>{this.layoutHeldTimer=setTimeout(()=>{if(this.identity!==run||this.layoutLearn!==learn||!learn.await)return;
+    const part=typed&&learn.typing(this.state.hookGlyphDots);if(part){this.layoutDraw(part);late(PENS_TYPED_MS,false);return;}
+    const was=learn.waits;this.layoutDraw(learn.penless());this.layoutSync(was);},ms);this.layoutHeldTimer.unref?.();};late(PENS_MS,true);}
+  if(placed?.await===true||placed?.hold===true)this.layoutPens();
   if(placed?.cells||over)this.layoutPlaced(placed?.cells?placed:over,client);
   /* an engine that adds to a page with a message of its own (BGI \x05, 0.4 s later): the hide does not come back on between the two, or the
      game would draw the first half and the second would be on nobody's screen */
@@ -2565,13 +2574,18 @@ class HookNative{
   if(due&&this.pageAdds===this.identity){const run=this.identity;this.layoutResume=setTimeout(()=>{this.layoutResume=null;if(this.identity===run&&this.layoutLearn===learn)this.layoutSync(true);},PAGE_ADDS_MS);this.layoutResume.unref?.();return;}
   this.layoutSync(before);
  }
+ /* the draw calls the glyph layer left out for the hidden line, once every character of it was drawn */
+ layoutPens(){
+  const learn=this.layoutLearn,client=this.layoutClient(),line=this.state?.hookGlyphDots;if(!learn||learn.identity!==this.identity||!client||!line?.dots?.length||!(learn.await||learn.held))return;
+  const r=learn.pens(line,client);if(!r)return;clearTimeout(this.layoutHeldTimer);this.layoutDraw({place:r});
+ }
  /* a held line is drawn */
  layoutDraw(r){if(!r)return;this.layoutHold(false);const client=this.layoutClient();if(r.place&&client)this.layoutPlaced(r.place,client);}
  /* the window bridge's reading of the line the game drew (native/GameTextMask.cs Calibrate) */
  layoutRows(m){
   const learn=this.layoutLearn;if(!learn||learn.serial!==this.serial)return;
   const before=learn.waits;
-  const r=learn.rows(m,{font:Number(this.state?.hookGlyphFont?.size)||0});
+  const r=learn.rows(m,{font:Number(this.state?.hookGlyphFont?.size)||0,pens:Profiles.get(this.profile,'placement.placeFromOneLine',false)===true&&this.linePens?.run===this.identity?this.linePens:null});
   /* the learner gave up (no reading fits): no reading will ever say that the game draws again, so nothing is waited for */
   if(learn.state==='off')this.handedBack=null;
   /* a held line: no text of the game in its place, so it is drawn; else it stays the game's */

@@ -809,3 +809,68 @@ test('choices in one string are told from a sentence the game broke where its ro
   assert.equal(wrapped.cells.length, 26); assert.equal(wrapped.listed, undefined);
   assert.equal(line('朋也（ダッサ…）').listed, undefined);
 });
+
+/* ---- placement.placeFromOneLine (core/one-line-place.cjs): the game's own draw calls and one picture ---- */
+const FIRST = '「そうか、それならそうするしかない」';
+const ONE = {placement: {calibrateThenHide: true, placeFromOneLine: true}};
+/* the game draws its rows into a surface that stands at [100,520] in the window; what the glyph layer reports of a line drawn on it */
+const drawn = (text, {at = [100, 520], space = 'm1000x200', g = GAME} = {}) => {
+  const cells = cellsOf(text, g), chars = [...text], dots = []; let i = 0;
+  chars.forEach((ch, j) => { if (!/\s/.test(ch)) dots.push({i: i++, ch, h: g.em, b: Math.round(g.em * .86), a: g.em, x: 0, y: 0, s: 0, k: 'd', at: {x: cells[j][0] - at[0], y: cells[j][1] - at[1], space}}); });
+  return {text: text.replace(/\s/g, ''), dots};
+};
+function oneLine(options = {}) {
+  const r = rig({profile: ONE, ...options}); let seq = 0;
+  /* shown: the game draws the line itself; the layer has seen it do so before the picture is read. hidden: what the layer left out */
+  const say = (text, {pens = drawn(text), late = false, rest = []} = {}) => {
+    const hidden = r.hook.enabled === true, left = () => { r.hook.glyphDots({type: 'hookGlyphDots', state: 'line', seq: ++seq, text: pens.text}); r.hook.glyphDots({type: 'hookGlyphDots', state: 'dots', seq, path: 'text', dots: pens.dots}); };
+    if (pens && !hidden) r.hook.glyphSeen({type: 'hookGlyphSeen', path: 'text', ...pens});
+    if (pens && hidden && !late) left();
+    const out = r.game(text, ...rest); if (pens && hidden && late) left(); return {...out, placed: r.placed().at(-1)};
+  };
+  return {...r, say};
+}
+const exact = (placed, text, px = 1) => { assert.equal(placed?.text, text); const truth = cellsOf(text); placed.rects.forEach((c, i) => { if (/\s/.test([...text][i])) return; assert.ok(Math.abs(c[0] - truth[i][0]) <= px && Math.abs(c[1] + c[3] / 2 - truth[i][1] - GAME.em / 2) <= 3, text + ' ' + i + ': ' + c.map(Math.round) + ' for ' + truth[i]); }); };
+
+test('one line the game drew is enough: the second is hidden and stands where the game would draw it, rows and all', () => {
+  /* one row, so nothing on the picture says where a row breaks */
+  const r = oneLine(), first = r.say(FIRST); assert.equal(first.hidden, false); assert.deepEqual(r.placed(), []);
+  assert.equal(r.switches().at(-1).type, 'enable', r.traces.filter(t => t.startsWith('layout')).join(' | '));
+  for (const text of [LINES[0], LINES[4], LINES[1]]) { const {hidden, placed} = r.say(text); assert.equal(hidden, true); exact(placed, text); assert.notEqual(placed.approx, true); }
+  assert.equal(r.aside(), false);
+});
+test('without the key two lines are asked for, as before', () => {
+  const r = rig(); r.hook.glyphSeen({type: 'hookGlyphSeen', path: 'text', ...drawn(FIRST)}); r.game(FIRST);
+  assert.equal(r.hook.enabled, false); assert.equal(Profiles.profileFor({}).placement.placeFromOneLine, false);
+});
+test('the place is kept: after a restart the first line is hidden and stands on its place', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'one-line-')), key = 'a'.repeat(64); try {
+    const storage = {load: () => auto.layoutLoad(root, key), save: l => auto.layoutStore(root, key, l)};
+    oneLine({storage}).say(FIRST); const kept = auto.layoutLoad(root, key); assert.equal(kept.place.space, 'm1000x200'); assert.ok(Math.abs(kept.place.dx - 100) <= 1);
+    const again = oneLine({storage}), {hidden, placed} = again.say(LINES[4]); assert.equal(hidden, true); exact(placed, LINES[4]);
+    assert.equal(auto.layoutStore(root, key, {...kept, place: {...kept.place, dx: 1e9}}), false, 'a broken place is not kept');
+  } finally { fs.rmSync(root, {recursive: true, force: true}); }
+});
+test('draw calls that come after the line are waited for; a line without them is learned from more lines', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const r = oneLine(); r.say(FIRST); r.say(LINES[0]); r.say(LINES[1]);
+  const before = r.placed().length, late = r.say(LINES[4], {late: true}); exact(late.placed, LINES[4]); assert.equal(r.placed().length, before + 1, 'drawn once');
+  /* whatever leaves this game's text out, the glyph layer does not see it: back to learning, the line itself is drawn once the wait is over */
+  const n = oneLine(); n.say(FIRST); n.say(LINES[0]); n.say(LINES[1]); n.hook.layoutLearn.layout.seen = 1; const shown = n.placed().length;
+  n.say(LINES[4], {pens: null}); assert.equal(n.placed().length, shown); t.mock.timers.tick(500); assert.equal(n.placed().length, shown + 1); assert.equal(n.hook.layoutLearn.layout.place, undefined); assert.equal(n.hook.enabled, false);
+});
+test('a line that fits two rows, or has no character twice, teaches as before', () => {
+  const same = FIRST, r = oneLine(), m = reading(same), row = m.rows[0]; m.rows = [{...row, ink: [row.ink[0], row.ink[1] - 100, row.ink[2], row.ink[3]], box: [row.box[0], row.box[1] - 100, row.box[2], row.box[3]]}, row];
+  r.say(same, {rest: [[0, 0], GAME, m]}); assert.equal(r.hook.enabled, false);
+  const single = '窓の外では雨が降り続いた', s = oneLine(); s.say(single); assert.equal(s.hook.enabled, false, 'it may be a sheet of characters being filled');
+});
+test('another surface of the same size shown elsewhere is not drawn at the line\'s place', () => {
+  const r = oneLine(); r.say(FIRST); r.say(LINES[0]); r.say(LINES[1]); const before = r.placed().filter(e => e.approx !== true).length;
+  r.say(LINES[4], {pens: drawn(LINES[4], {at: [100, 320]})}); assert.ok(r.placed().slice(before).every(e => { const y = e.rects[0][1]; return Math.abs(y - GAME.y0) < 10; }));
+});
+test('the window has another size: the next line is the game\'s and is read, then its draw calls count again', () => {
+  const r = oneLine(); r.say(FIRST); r.say(LINES[0]); r.say(LINES[1]); r.resize([1920, 1080]);
+  const g = {...GAME, x0: 255, y0: 817.5, em: 42, pitch: 66, client: [1920, 1080]};
+  const pens = drawn(LINES[4]); r.say(LINES[4], {pens, rest: [[0, 0], g]}); r.say(LINES[2], {rest: [[0, 0], g]});
+  const {hidden, placed} = r.say(LINES[0], {rest: [[0, 0], g]}); assert.equal(hidden, true, r.traces.slice(-5).join(' | ')); const truth = cellsOf(LINES[0], g); placed.rects.forEach((c, i) => assert.ok(Math.abs(c[0] - truth[i][0]) <= 3, i + ': ' + c[0] + ' ' + truth[i][0]));
+});

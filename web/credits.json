@@ -7,6 +7,7 @@
    "title": {"zh": "Hook 引擎", "en": "Text hooks", "ja": "テキストフック"},
    "items": [
     {"name": "LunaTranslator / LunaHook", "by": "HIllya51", "note": {"zh": "Galgame 文本 Hook 引擎来源，MeguLit 的 Hook 基于 LunaHook 修改", "en": "Source of the text hook; MeguLit's hook is a modified LunaHook", "ja": "テキストフックの出典。MeguLit のフックは LunaHook の改造版"}, "match": ["LunaHook", "LunaTranslator"], "url": "https://github.com/HIllya51/LunaTranslator"},
+    {"name": "Fushi", "by": "hajisensai", "note": {"zh": "看一句台词就定准文字位置的思路来自 Fushi，谢谢 hajisensai 和各位贡献者", "en": "The idea of finding the text position from a single line comes from Fushi. Thank you, hajisensai and contributors", "ja": "セリフ 1 行から文字の位置を決める考え方は Fushi から。hajisensai さんと貢献者のみなさんに感謝します"}, "match": ["Fushi"], "url": "https://github.com/hajisensai/Fushi"},
     {"name": "Textractor", "by": "Artikash", "note": {"zh": "内存文本搜索", "en": "Memory text search", "ja": "メモリ内テキスト検索"}, "match": ["Textractor"], "url": "https://github.com/Artikash/Textractor"},
     {"name": "MinHook", "by": "Tsuda Kageyu", "note": {"zh": "每一个注入 DLL 里的函数挂钩", "en": "Function hooking in every injected DLL", "ja": "注入する全 DLL の関数フック"}, "match": ["MinHook"], "url": "https://github.com/TsudaKageyu/minhook"},
     {"name": "Magpie", "by": "Blinue", "note": {"zh": "窗口捕获、缩放窗口与 Lanczos 缩放", "en": "Window capture, scaling window, Lanczos scaler", "ja": "ウィンドウキャプチャ、拡大ウィンドウ、Lanczos 拡大"}, "match": ["Magpie"], "url": "https://github.com/Blinue/Magpie"},

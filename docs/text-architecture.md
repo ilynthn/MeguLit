@@ -416,6 +416,7 @@ Self-test: `run-dots.cmd` (fresh beat → dot, presenting 0 → real at once, ne
 ```
 ToMe_GLYPHDOT line seq=<n> text=<line>
 ToMe_GLYPHDOT dots seq=<n> path=<ggo|text|gdip|d2d|run> list=<dot>;<dot>;...
+ToMe_GLYPHDOT seen path=<text|gdip|d2d> list=<dot>;<dot>;... text=<line without blanks>   (WATCH: a line the game drew itself, once every character was drawn; nothing is blanked)
 ToMe_GLYPHDOT cache seq=<n> missing=<a> of <b>
 ```
 
