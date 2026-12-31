@@ -61,7 +61,7 @@ test('顶栏：管理视图里只有一个「库」，旧库入口进库的「�
   assert.equal(await edge.evaluate(tabs), 'home:首页,library:库,learning:学习,leaderboard:社区,daily:日报', '没选过视图：库标签收进库，历史挪到第一行');
   /* 第一行照 Steam：「图标 + MeguLit」打头，后面是文字入口；「关于」第一行和应用菜单里都有（店主 12-16） */
   const utilRow = "[document.querySelector('.titlebar-end .brand-menu'),...document.querySelectorAll('.top-tabs-util .top-tab:not(.dl-entry)')].filter(b=>b&&b.offsetParent).map(b=>b.textContent.trim()).join()";
-  assert.equal(await edge.evaluate(utilRow), 'MeguLit,历史,帮助,教程,工具,设置,关于', '第一行：图标 + MeguLit，历史、帮助、教程、工具、设置、关于');
+  assert.equal(await edge.evaluate(utilRow), 'MeguLit,历史,教程,工具,设置,关于,遇到问题？点这里反馈', '第一行：图标 + MeguLit，历史、教程、工具、设置、关于，反馈在最右');
   await edge.evaluate("document.querySelector('.top-tabs-util [data-route=about]').click();1");
   await until("window.__megulitRoute().route==='about' && document.querySelector('.top-tabs-util [data-route=about]').getAttribute('aria-current')==='page'", '第一行的关于打开关于页并亮起');
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"library\"]').click();1");

@@ -22,7 +22,7 @@ function computer(t,{old=false}={}){
  const gal=new GalNative({native:root,hook:root,config:root,logs:root,root},0,()=>{},()=>bridge);
  say({type:'ready',hotkey:true,coverEnabled:true,interfaceMode:'normal',...(!old&&{memory:true})});
  t.after(async()=>{await gal.stop();if(kept===undefined)delete process.env.MEGULIT_VOCAL_PYTHON;else process.env.MEGULIT_VOCAL_PYTHON=kept;fs.rmSync(root,{recursive:true,force:true});});
- let n=0;const clip=line=>v.isolate(root,Buffer.alloc(5000,++n),{line,commitFree:()=>gal.commitFree?.()});
+ let n=0;const clip=line=>v.isolate(root,Buffer.alloc(5000,++n),{line,calmMs:0,commitFree:()=>gal.commitFree?.()});
  return {pc,bridge,gal,v,line:()=>clip(true),card:()=>clip(false),log:()=>{try{return fs.readFileSync(path.join(root,'logs','vocal-sep.log'),'utf8');}catch{return '';}},settle:()=>new Promise(r=>setTimeout(r,30))};
 }
 

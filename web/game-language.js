@@ -1,9 +1,12 @@
 import {launchReason} from './launch-feedback.js';
 const labels={
- zh:['换成日文','自动查找原版 EXE','手动选择原版 EXE','关闭','当前日文启动程序','已保存启动程序','正在查找原版程序…','从日文目录配对剧本','只读取你已有的日文版目录，与当前汉化版配对，不替换游戏文件','已配对日文剧本','未找到可用的配对，翻译将继续使用现有备用方式'],
- en:['Switch to Japanese','Find original EXE','Choose original EXE','Close','Current Japanese executable','Executable saved','Looking for the original executable…','Pair scripts from Japanese folder','Read an installed Japanese release and pair it with this translated copy. Game files stay in place.','Japanese script paired','No usable pairs were found. The existing translation fallback is still available.'],
- ja:['日本語版へ','日本語版 EXE を探す','日本語版 EXE を選ぶ','閉じる','現在の日本語版実行ファイル','実行ファイルを保存しました','日本語版の実行ファイルを探しています…','日本語版フォルダから照合','手元の日本語版フォルダを読み、現在の翻訳版と照合します。ゲームファイルは書き換えません','日本語版のシナリオを照合しました','利用できる対訳が見つかりませんでした。既存の翻訳方法で補います']
+ zh:['换成日文','自动查找原版 EXE','手动选择原版 EXE','关闭','当前日文启动程序','已保存启动程序','正在查找原版程序…','从日文目录配对剧本','只读取你已有的日文版目录，与当前汉化版配对，不替换游戏文件','已配对日文剧本','这两份剧本没配上，译文先用机器翻译，照常能玩'],
+ en:['Switch to Japanese','Find original EXE','Choose original EXE','Close','Current Japanese executable','Executable saved','Looking for the original executable…','Pair scripts from Japanese folder','Read an installed Japanese release and pair it with this translated copy. Game files stay in place.','Japanese script paired','These two scripts could not be paired. Lines are machine-translated instead, so you can play as usual'],
+ ja:['日本語版へ','日本語版 EXE を探す','日本語版 EXE を選ぶ','閉じる','現在の日本語版実行ファイル','実行ファイルを保存しました','日本語版の実行ファイルを探しています…','日本語版フォルダから照合','手元の日本語版フォルダを読み、現在の翻訳版と照合します。ゲームファイルは書き換えません','日本語版のシナリオを照合しました','この 2 つのシナリオは照合できませんでした。訳は機械翻訳で表示するので、そのまま遊べます']
 };
+/* a release with Japanese only, the usual one: nothing is missing, its lines are machine-translated */
+const japaneseOnlyWords={zh:'这个版本只有日文，译文用机器翻译',en:'This version is Japanese only, so lines are machine-translated',ja:'この版は日本語だけなので、訳は機械翻訳で表示します'};
+export const japaneseOnlyLabel=locale=>japaneseOnlyWords[locale]||japaneseOnlyWords.en;
 const localeWords={zh:['日文区域启动（转区）','游戏标题、菜单或对白乱码，或点读层收到的日文全是乱码时，开启后重新启动本作。文字正常时可保持关闭','保存失败，已恢复原设置'],en:['Japanese locale (Locale Emulator)','If the title, menus, dialogue, or all Japanese text in the reader looks garbled, turn this on and restart this game. Leave it off if text displays normally.','Could not save. The previous setting was restored.'],ja:['日本語ロケールで起動（Locale Emulator）','タイトル・メニュー・台詞が文字化けする場合や、読み取り結果がすべて文字化けする場合は、オンにしてゲームを再起動してください。正常に表示される場合はオフのままで構いません。','設定を保存できなかったため元に戻しました']};
 const localeCaptions={
  zh:'日文显示乱码时，开启后重启游戏',
@@ -40,7 +43,7 @@ const sourceWords={
   launcher:(f,h)=>'已记下汉化启动程序 '+f+'。它把译文加密打包在程序里面，MeguLit 读不出来，所以零延迟双语暂时用提前机翻。如果另有解压出来的汉化文件（'+h+'），选那里的文件即可；只有这个启动程序的话，不用再选',
   patchReady:n=>'已配对汉化包（'+n+' 行）',autoReady:n=>'已自动找到本机的汉化包（'+n+' 行）',originalReady:'已导入日文原版，已配对译文',unreliable:'找到的脚本和当前游戏版本对不上，没有启用；请换成同一版本的汉化包或原版',pairing:(p,R)=>' · 译文 '+p.total+' 句，已配对 '+p.paired+'，未配对 '+p.unpaired+(p.added?.count?'，译方新增 '+p.added.count+'（拟声词 '+(p.added.sound|0)+'）':'')+(p.unpaired?'（'+Object.entries(p.reasons||{}).map(([k,n])=>(R[k]||k)+' '+n).join('、')+'）':'')+(p.sample?.sampled?'；抽查 '+p.sample.sampled+' 句'+(p.ok?'，对上 '+p.sample.matched+' 句':'未通过：'+(R[p.reason]||p.reason)):'')+(p.realigned?.accepted?'；已自动重新对齐 '+p.realigned.scenes+' 段':''),
   pairReasons:{'no-japanese-line':'原文缺这句','offset-drift':'译文和原文整体错位','unrelated-text':'内容对不上，不是同一作品或版本','pairs-mismatch':'多句译文和原文对不上','different-version':'自动重新对齐后仍对不上，应是不同版本'},
-  errors:{PATCH_SCRIPT_NOT_FOUND:'这里没找到对应的脚本，请按提示选中文件',PATCH_NOT_TRANSLATED:'所选剧本中未读到与日文原文不同的中文译文',PATCH_SAME_AS_RUNNING:'选的是游戏自己的文件，请选汉化版里的文件',PATCH_IS_RUNNING_COPY:'所选目录的可读资源没有可与当前日文正文配对的译文',PATCH_PACKED_LAUNCHER:'这个汉化启动程序把译文加密打包在程序里，MeguLit 读不出来；已记下它，零延迟双语暂时用提前机翻',ORIGINAL_SCRIPT_NOT_FOUND:'这个文件夹里没找到对应的脚本文件',ORIGINAL_NOT_JAPANESE:'这个文件夹里的脚本不是日文',ORIGINAL_SAME_AS_RUNNING:'选的是游戏自己的文件，请选日文原版所在的文件夹',ORIGINAL_IS_RUNNING_COPY:'选的是游戏自己的文件夹，请选日文原版所在的文件夹'},failed:'导入失败'},
+  errors:{PATCH_SCRIPT_NOT_FOUND:'这里没找到对应的脚本，请按提示选中文件',PATCH_NOT_TRANSLATED:'选的这份也是日文，里面没有中文译文。不选也没关系，译文会用机器翻译',PATCH_SAME_AS_RUNNING:'选的是游戏自己的文件，请选汉化版里的文件',PATCH_IS_RUNNING_COPY:'这个文件夹里没找到能和日文正文对上的中文译文。不选也没关系，译文会用机器翻译',PATCH_PACKED_LAUNCHER:'这个汉化启动程序把译文加密打包在程序里，MeguLit 读不出来；已记下它，零延迟双语暂时用提前机翻',ORIGINAL_SCRIPT_NOT_FOUND:'这个文件夹里没找到对应的脚本文件',ORIGINAL_NOT_JAPANESE:'这个文件夹里的脚本不是日文',ORIGINAL_SAME_AS_RUNNING:'选的是游戏自己的文件，请选日文原版所在的文件夹',ORIGINAL_IS_RUNNING_COPY:'选的是游戏自己的文件夹，请选日文原版所在的文件夹'},failed:'导入失败'},
  en:{coldPreparing:'Preparing the script: MeguLit starts the game once in the background, minimised and muted, lets it read its script and closes it…',coldSteam:'This Steam build has to start through Steam, so it cannot be prepared in the background; the script is read the first time you play',title:'Translation script · zero-latency bilingual',checking:'Checking the game script…',search:'Search again',pick:'Choose manually',original:'Pair with the Japanese original’s text (game unchanged)',clear:'Remove',importing:'Reading and lining up the script…',searching:'Looking for a Chinese patch on this computer…',declined:'Local pairs were removed. Turn locally paired translations back on or select Search again to restore them.',
   garbroDownload:n=>'This game\'s script archive needs the archive component (GARbro, about 10 MB): downloading '+n+'%, it unpacks by itself afterwards',
   unpacking:n=>'First use: unpacking this game\'s script, about 30-90 seconds; it turns on by itself when done'+(n?' ('+n+' s so far)':''),capture:'This game\'s script is strongly encrypted and is read while you play: start the game and it turns on once the story begins; what has been read stays available',
@@ -49,7 +52,7 @@ const sourceWords={
   launcher:(f,h)=>'Chinese launcher noted: '+f+'. It keeps its translation encrypted inside the program, which MeguLit cannot read, so zero-latency bilingual uses machine translation ahead for now. If you also have the unpacked patch files ('+h+'), select one of those; with only this launcher there is nothing else to pick',
   patchReady:n=>'Chinese patch paired ('+n+' lines)',autoReady:n=>'Found a Chinese patch on this computer ('+n+' lines)',originalReady:'Japanese original imported and paired',unreliable:'The script found does not match this game version, so it is not used',pairing:(p,R)=>' · '+p.total+' translated lines, '+p.paired+' paired, '+p.unpaired+' unpaired'+(p.added?.count?', '+p.added.count+' added by the translation ('+(p.added.sound|0)+' sound effects)':'')+(p.unpaired?' ('+Object.entries(p.reasons||{}).map(([k,n])=>(R[k]||k)+' '+n).join(', ')+')':'')+(p.sample?.sampled?'; '+p.sample.sampled+' sampled, '+(p.ok?p.sample.matched+' match':'failed: '+(R[p.reason]||p.reason)):'')+(p.realigned?.accepted?'; realigned '+p.realigned.scenes+' sections automatically':''),
   pairReasons:{'no-japanese-line':'no original line','offset-drift':'lines shifted against the original','unrelated-text':'text does not match: another game or version','pairs-mismatch':'many lines do not match the original','different-version':'still off after realigning: another version'},
-  errors:{PATCH_SCRIPT_NOT_FOUND:'No matching script here; select the file named above',PATCH_NOT_TRANSLATED:'No distinct Chinese translation could be read from the selected script',PATCH_SAME_AS_RUNNING:'These are the game\'s own files',PATCH_IS_RUNNING_COPY:'The readable resources in this folder provided no matching Chinese dialogue',PATCH_PACKED_LAUNCHER:'This launcher keeps its translation encrypted inside the program, which MeguLit cannot read; it is noted and machine translation ahead is used for now',ORIGINAL_SCRIPT_NOT_FOUND:'No matching script in this folder',ORIGINAL_NOT_JAPANESE:'This folder\'s script is not Japanese',ORIGINAL_SAME_AS_RUNNING:'These are the game\'s own files',ORIGINAL_IS_RUNNING_COPY:'This is the game\'s own folder'},failed:'Import failed'},
+  errors:{PATCH_SCRIPT_NOT_FOUND:'No matching script here; select the file named above',PATCH_NOT_TRANSLATED:'This script is Japanese too, with no Chinese translation in it. You can leave it: lines are machine-translated',PATCH_SAME_AS_RUNNING:'These are the game\'s own files',PATCH_IS_RUNNING_COPY:'No Chinese translation matching the Japanese dialogue was found in this folder. You can leave it: lines are machine-translated',PATCH_PACKED_LAUNCHER:'This launcher keeps its translation encrypted inside the program, which MeguLit cannot read; it is noted and machine translation ahead is used for now',ORIGINAL_SCRIPT_NOT_FOUND:'No matching script in this folder',ORIGINAL_NOT_JAPANESE:'This folder\'s script is not Japanese',ORIGINAL_SAME_AS_RUNNING:'These are the game\'s own files',ORIGINAL_IS_RUNNING_COPY:'This is the game\'s own folder'},failed:'Import failed'},
  ja:{coldPreparing:'シナリオを準備しています：MeguLit がゲームを最小化・ミュートでバックグラウンド起動し、シナリオを読ませてから閉じます…',coldSteam:'この Steam 版は Steam 経由でしか起動できないため、バックグラウンドで準備できません。最初のプレイ時に読み取ります',title:'翻訳スクリプト・遅延なしの対訳',checking:'ゲームのスクリプトを確認しています…',search:'再検索',pick:'手動で選択',original:'日本語版のテキストで対訳（ゲームは変更しない）',clear:'解除',importing:'スクリプトを読み込んで照合しています…',searching:'この PC で中国語パッチを探しています…',declined:'ローカルの対訳を解除しました。対訳を再びオンにするか、再検索すると元に戻せます',
   garbroDownload:n=>'このゲームのスクリプトには汎用アーカイブ展開コンポーネント（GARbro、約 10 MB）が必要です。ダウンロード中 '+n+'%、終わると自動で展開します',
   unpacking:n=>'初回はスクリプトの展開に 30～90 秒ほどかかります。終わると自動で有効になります'+(n?'（'+n+' 秒経過）':''),capture:'このゲームのスクリプトは強く暗号化されているため、プレイ中に読み込みます。本編が始まると自動で有効になり、読んだ部分は次回からすぐ使えます',
@@ -58,7 +61,7 @@ const sourceWords={
   launcher:(f,h)=>'中国語版の起動プログラム '+f+' を記録しました。訳文がプログラム内に暗号化されて格納されているため MeguLit では読み取れず、遅延なしの対訳は当面先読み機械翻訳を使います。展開済みのパッチファイル（'+h+'）があれば、そちらを選択してください。この起動プログラムしかない場合は、これ以上選ぶ必要はありません',
   patchReady:n=>'中国語パッチを照合済み（'+n+' 行）',autoReady:n=>'この PC の中国語パッチを自動で見つけました（'+n+' 行）',originalReady:'日本語版を読み込みました',unreliable:'見つかったスクリプトがこのバージョンと一致しないため使っていません',pairing:(p,R)=>' · 訳文 '+p.total+' 行、対応 '+p.paired+'、未対応 '+p.unpaired+(p.added?.count?'、翻訳で追加 '+p.added.count+'（効果音 '+(p.added.sound|0)+'）':'')+(p.unpaired?'（'+Object.entries(p.reasons||{}).map(([k,n])=>(R[k]||k)+' '+n).join('、')+'）':'')+(p.sample?.sampled?'／抜き取り '+p.sample.sampled+' 行'+(p.ok?'、一致 '+p.sample.matched+' 行':'：'+(R[p.reason]||p.reason)):'')+(p.realigned?.accepted?'／'+p.realigned.scenes+' 区間を自動で揃え直しました':''),
   pairReasons:{'no-japanese-line':'原文なし','offset-drift':'原文と行がずれています','unrelated-text':'内容が一致しません（別作品か別バージョン）','pairs-mismatch':'多くの行が原文と一致しません','different-version':'揃え直しても一致しないため別バージョンです'},
-  errors:{PATCH_SCRIPT_NOT_FOUND:'対応するスクリプトが見つかりません。上の説明のファイルを選択してください',PATCH_NOT_TRANSLATED:'選んだシナリオから日本語原文と異なる中国語訳を読み取れませんでした',PATCH_SAME_AS_RUNNING:'ゲーム自身のファイルです。翻訳版のファイルを選択してください',PATCH_IS_RUNNING_COPY:'選んだフォルダの読み取り可能なデータから、現在の日本語本文に対応する訳を確認できませんでした',PATCH_PACKED_LAUNCHER:'この起動プログラムは訳文を内部に暗号化しているため読み取れません。記録したうえで、当面は先読み機械翻訳を使います',ORIGINAL_SCRIPT_NOT_FOUND:'このフォルダに対応するスクリプトがありません',ORIGINAL_NOT_JAPANESE:'このフォルダのスクリプトは日本語ではありません',ORIGINAL_SAME_AS_RUNNING:'ゲーム自身のファイルです。日本語版のフォルダを選択してください',ORIGINAL_IS_RUNNING_COPY:'ゲーム自身のフォルダです。日本語版のフォルダを選択してください'},failed:'読み込めませんでした'}};
+  errors:{PATCH_SCRIPT_NOT_FOUND:'対応するスクリプトが見つかりません。上の説明のファイルを選択してください',PATCH_NOT_TRANSLATED:'選んだシナリオも日本語で、中国語訳は入っていません。選ばなくても、訳は機械翻訳で表示します',PATCH_SAME_AS_RUNNING:'ゲーム自身のファイルです。翻訳版のファイルを選択してください',PATCH_IS_RUNNING_COPY:'このフォルダには、日本語の本文に対応する中国語訳が見つかりませんでした。選ばなくても、訳は機械翻訳で表示します',PATCH_PACKED_LAUNCHER:'この起動プログラムは訳文を内部に暗号化しているため読み取れません。記録したうえで、当面は先読み機械翻訳を使います',ORIGINAL_SCRIPT_NOT_FOUND:'このフォルダに対応するスクリプトがありません',ORIGINAL_NOT_JAPANESE:'このフォルダのスクリプトは日本語ではありません',ORIGINAL_SAME_AS_RUNNING:'ゲーム自身のファイルです。日本語版のフォルダを選択してください',ORIGINAL_IS_RUNNING_COPY:'ゲーム自身のフォルダです。日本語版のフォルダを選択してください'},failed:'読み込めませんでした'}};
 const sourceUI={
  zh:{label:'零延迟翻译',close:'关闭',preference:'使用本地配对译文（全局）',guide:'手动选择汉化补丁中含中文译文的剧本或资源包，也可选已安装汉化版的 EXE、游戏目录或已挂载的光盘目录',example:h=>'这部作品可先找 '+h,disc:'镜像可选 ISO 9660 格式的 .iso、.img 或数据轨 .bin（也可选配套 .cue）。如果盘里只有安装程序，请选择已安装的汉化版目录',file:'选剧本、程序或镜像',folder:'选汉化版或光盘目录',original:'打开「换成日文」',embedded:'正在使用恢复日文时创建的本地对照表，可从「换成日文」撤销',ready:'已开启，使用本地配对译文',off:'已关闭',noPairs:'全局已开启，本作暂无可用的正文配对',english:'未启用，当前翻译目标为英语',checking:'正在检查可用译文',failed:'无法读取零延迟翻译状态',saveFailed:'开关保存失败，已读取当前设置',clearFailed:'移除失败，请重试',
  errors:{INVALID_PATCH_DIRECTORY:'找不到所选文件或目录，请重新选择',PATCH_SOURCE_TYPE:'这不是当前作品支持的剧本、启动程序或光盘镜像',PATCH_DISC_DATA_MISSING:'找不到 CUE 对应的 BIN 数据文件，请将它们放在同一目录',PATCH_DISC_UNREADABLE:'无法读取光盘镜像，需要包含 ISO 9660 数据轨的镜像',PATCH_DISC_NO_SCRIPT:'能读到镜像，但盘内没有适用于当前作品的汉化剧本，请选择已安装的汉化版目录',NO_SUPPORTED_SCRIPT:'目前无法从当前作品的安装目录读取剧本'}},
@@ -67,6 +70,12 @@ const sourceUI={
  ja:{label:'ゼロ遅延翻訳',close:'閉じる',preference:'ローカルの対訳を使用（全作品共通）',guide:'中国語訳が入ったシナリオやアーカイブを選びます。インストール済み中国語版の EXE・フォルダ、マウント済みディスクのフォルダも選べます',example:h=>'この作品では '+h+' を探してください',disc:'ISO 9660 の .iso、.img、データトラックの .bin（または対応する .cue）を読み取れます。インストーラーだけの場合は、インストール済み中国語版のフォルダを選んでください',file:'シナリオ・EXE・イメージを選ぶ',folder:'ゲーム・ディスクのフォルダを選ぶ',original:'「日本語版へ」を開く',embedded:'日本語の復元時に作成した対訳を使用できます。「日本語版へ」から元に戻せます',ready:'オン、ローカルの対訳を使用',off:'オフ',noPairs:'全体設定はオンです。この作品で使える本文の対訳はありません',english:'翻訳先が英語のため無効',checking:'対訳を確認中',failed:'ゼロ遅延翻訳の状態を確認できませんでした',saveFailed:'保存に失敗したため、現在の設定を読み込み直しました',clearFailed:'解除できませんでした。もう一度お試しください',
  errors:{INVALID_PATCH_DIRECTORY:'選んだファイルまたはフォルダが見つかりません',PATCH_SOURCE_TYPE:'この作品に対応したシナリオ・実行ファイル・イメージを選んでください',PATCH_DISC_DATA_MISSING:'CUE に対応する BIN が見つかりません。同じフォルダに置いてください',PATCH_DISC_UNREADABLE:'イメージを読めません。ISO 9660 のデータトラックが必要です',PATCH_DISC_NO_SCRIPT:'イメージに対応する中国語シナリオがありません。インストール済み中国語版のフォルダを選んでください',NO_SUPPORTED_SCRIPT:'インストール済みゲームのシナリオを読み取れません'}}
 };
+/* 「换成日文」 on a Siglus release with a Chinese pack: what its story tables say, after the state's own words */
+export function siglusStoryStatus(locale,base,{state,chinese:c}){
+ if(!c.conflict&&!c.body&&state!=='applied')return launchReason('SIGLUS_CHINESE_STORY_MISSING',locale);
+ return base+' '+(c.conflict?launchReason('SIGLUS_BACKUP_CONFLICT',locale):!c.body?launchReason('SIGLUS_CHINESE_STORY_MISSING',locale):
+  ({zh:`已核实中文正文 ${c.body}/${c.bodyTotal}，选项 ${c.choice}/${c.choiceTotal}`,en:`Verified Chinese dialogue ${c.body}/${c.bodyTotal}, choices ${c.choice}/${c.choiceTotal}`,ja:`確認済みの中国語本文 ${c.body}/${c.bodyTotal}、選択肢 ${c.choice}/${c.choiceTotal}`})[locale]);
+}
 export const zeroLatencyLabel=locale=>(sourceUI[locale]||sourceUI.en).label;
 export function zeroActivityLabel(locale,activity){
  const w=sourceUI[locale]||sourceUI.en;
@@ -74,7 +83,7 @@ export function zeroActivityLabel(locale,activity){
  if(!activity)return w.failed;
  if(activity.active)return w.ready;
  if(!activity.enabled)return w.off;
- return activity.english?w.english:w.noPairs;
+ return activity.english?w.english:activity.japaneseOnly?japaneseOnlyLabel(locale):w.noPairs;
 }
 const patchReportWords={
  zh:{ready:'已配对本地正文译文',interfaceOnly:'仅找到界面译文，未启用正文零延迟翻译',original:n=>'原文 '+n+' 个条目',
@@ -85,9 +94,9 @@ const patchReportWords={
   script:'本文',interface:'画面表示',counts:(translated,paired,total)=>'訳文 '+translated+' 件、対応 '+paired+' / '+total+' 件',source:name=>'出典 '+name},
 };
 const searchWords={
- zh:{checked:h=>'已检查本作的配对缓存、游戏内的语言资源'+h+'及 .bak 备份',backups:'另查过',missing:'未能配出与当前日文正文对应的中文译文',cache:n=>'从配对缓存恢复了 '+n+' 条正文或选项译文'},
- en:{checked:h=>'Checked saved pairs, game language resources'+h+' and .bak backups',backups:'Also checked',missing:'No Chinese translations could be matched to the current Japanese script',cache:n=>n+' dialogue or choice translations restored from saved pairs'},
- ja:{checked:h=>'この作品の対訳キャッシュ、ゲーム内の言語データ'+h+'と .bak バックアップを確認しました',backups:'確認したフォルダ',missing:'現在の日本語本文に対応する中国語訳は見つかりませんでした',cache:n=>'本文・選択肢の訳 '+n+' 件を対訳キャッシュから復元'},
+ zh:{checked:h=>'已检查本作的配对缓存、游戏内的语言资源'+h+'及 .bak 备份',backups:'另查过',missing:'这个版本只有日文，译文用机器翻译，直接玩就行。手上有汉化版的话，在下面选它，就能换成汉化组的译文',cache:n=>'从配对缓存恢复了 '+n+' 条正文或选项译文'},
+ en:{checked:h=>'Checked saved pairs, game language resources'+h+' and .bak backups',backups:'Also checked',missing:'This version is Japanese only, so lines are machine-translated: just play. If you have a Chinese release, choose it below to use its translation instead',cache:n=>n+' dialogue or choice translations restored from saved pairs'},
+ ja:{checked:h=>'この作品の対訳キャッシュ、ゲーム内の言語データ'+h+'と .bak バックアップを確認しました',backups:'確認したフォルダ',missing:'この版は日本語だけなので、訳は機械翻訳で表示します。そのまま遊べます。中国語版をお持ちなら、下で選ぶとその訳に切り替わります',cache:n=>'本文・選択肢の訳 '+n+' 件を対訳キャッシュから復元'},
 };
 function searchSummary(locale,state){
  const locations=state?.patchSearch?.locations;
@@ -298,7 +307,7 @@ export function mountOriginalExecutable(host,{id,api,invoke,locale,toast,onChang
    if(!dir||!host.isConnected)return;
    const result=await api('text_source_import',{id,kind:'original',dir});
    const status=await api('text_source_activity',{id});
-   toast(result.mode==='original'&&status.hasPairs?textReady:textUnavailable);
+   toast(result.status==='native-japanese'?japaneseOnlyLabel(locale):result.mode==='original'&&status.hasPairs?textReady:textUnavailable);
    await onChanged?.();
   }catch(error){const w=sourceWords[locale]||sourceWords.en;toast(w.errors[errorCode(error)]||w.failed);}
   finally{setBusy(false);}

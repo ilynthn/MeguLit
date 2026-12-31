@@ -573,10 +573,10 @@ function importedExecutable(db,id,file,language){
   db.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify(original),id);
 }
 function scriptSettings(){return new(require('./settings.cjs').Settings)(root);}
-function scriptActivity({hasPairs,embedded=false,perGame=false}){
+function scriptActivity({hasPairs,embedded=false,perGame=false,japaneseOnly=false}){
  const prefs=scriptSettings().read('translation');
  const enabled=prefs.scriptTranslation!==false,english=prefs.learnerLanguage==='en';
- return {hasPairs,enabled,english,embedded,...(perGame?{perGame:true}:{}),active:hasPairs&&(enabled||perGame)&&!english};
+ return {hasPairs,enabled,english,embedded,...(perGame?{perGame:true}:{}),...(japaneseOnly&&!hasPairs?{japaneseOnly:true}:{}),active:hasPairs&&(enabled||perGame)&&!english};
 }
 function enableRestoredTranslation(pairing,runtime){
  try{
@@ -748,7 +748,7 @@ async function dispatch(request,runtime=null) {
         const discover=request.discover===true&&prefs.scriptTranslation!==false&&prefs.learnerLanguage!=='en';
         const pairing=await (discover?worker.findLocalPairs(root,id):worker.run(root,'localPairs',[id]));
         if(discover&&pairing.hasPairs)runtime?.reader?.refreshTextSource?.({force:false});
-        return scriptActivity(pairing);}
+        return scriptActivity({...pairing,japaneseOnly:require('./original-text.cjs').japaneseOnly(root,id)});}
       case 'text_source_toggle':{
         if(typeof request.enabled!=='boolean')throw Error('INVALID_TEXT_SOURCE');
         const id=String(request.id),worker=require('./text-source-worker.cjs'),settings=scriptSettings();
@@ -759,7 +759,7 @@ async function dispatch(request,runtime=null) {
           pairing=await worker.findLocalPairs(root,id,{force:true}).catch(()=>pairing);
           if(pairing.hasPairs)runtime?.reader?.refreshTextSource?.({force:false});
         }
-        return scriptActivity(pairing);}
+        return scriptActivity({...pairing,japaneseOnly:require('./original-text.cjs').japaneseOnly(root,id)});}
       case 'text_source_status':{const ot=require('./original-text.cjs'),id=String(request.id);
         if(request.passive!==true)ot.autoPatchLater(root,id,()=>runtime?.reader?.refreshTextSource?.(),{force:!!request.search});
         else if(request.search){

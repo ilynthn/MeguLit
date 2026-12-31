@@ -3,7 +3,7 @@
    否则阅读时增删悬停线、注音等节点也会触发整页样式重算。
    版式（4px 单位，店主 12-15：照 Steam 客户端左上角学）：两行，左缘都落在页边线 --nav-m。
    第一行 32px 是窗口拖动区：最左边「图标 + MeguLit」是一个入口（同 Steam 左上角的图标 + Steam），点开是应用菜单
-   （titlebar-menu.js）；后面一排文字入口（历史、帮助、教程、工具、设置、关于，12px 无衬线、次要色），像系统菜单栏一样矮而安静。
+   （titlebar-menu.js）；后面一排文字入口（历史、教程、工具、设置、关于，12px 无衬线、次要色，最右边是金色的「遇到问题？点这里反馈」），像系统菜单栏一样矮而安静。
    「设置」「关于」在第一行和应用菜单里都有（店主 12-16 要第一行也放「关于」），两处点的是同一个按钮；
    第二行 44px：前进后退（左缘和图标对齐），隔 16px 左右就是一排连续的主导航（17px 粗无衬线），不再分组留空。
    两行文字中心相距 28px，和 Steam 一样读成一块；主导航文字下方是当前页的下划线，再往下是内容。
@@ -120,6 +120,18 @@
     }
     & .top-tabs-util .top-tab:hover { color: var(--t1, #f1e0d2); }
     & .top-tabs-util .top-tab[aria-current="page"] { color: var(--t1, #f1e0d2); }
+    /* 反馈入口（店主 12-31：放这排最右，要突出）：金色字、重一档，垫一层很淡的金底；字和旁边的入口同号同一条中线 */
+    & .top-tabs-util .top-feedback {
+      align-self: center;
+      height: 24px;
+      margin-left: 8px;
+      border-radius: 12px;
+      font: 600 12px/24px var(--nav-sans) !important;
+      color: var(--nav-accent) !important;
+      background: color-mix(in srgb, var(--nav-accent) 12%, transparent);
+      transition: background-color 160ms ease;
+    }
+    & .top-tabs-util .top-feedback:hover { background: color-mix(in srgb, var(--nav-accent) 22%, transparent); }
     & .top-tabs-util::after, & .top-sep { display: none; }
     & .top-me {
       height: 24px;
