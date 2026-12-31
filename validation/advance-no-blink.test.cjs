@@ -16,7 +16,8 @@ const page=(...lines)=>({type:'textPlacePage',awake:true,armed:true,engineRows:t
 const line=(id,text,y)=>({type:'textPlace',id,engine:'gpu',text,rects:at(text,y),emBox:1,client:[1088,640]});
 const source=(text,n)=>({hookActive:true,hookSource:text,hookSequence:n,hookSourceOrigin:'live'});
 
-/* steps: [[ms, message], ...] after the first page has settled -> frames of {t, chars: {'x,y,char'}, tr, ruby} */
+/* steps: [[ms, message], ...] after the first page has settled -> frames of {t, sent, chars: {'x,y,char'}, tr, ruby}; sent: how many of the steps the page
+   had been given when it drew the frame (a timer is a few ms late, so the ms of a step does not say it) */
 async function record(t,{profile,typewriter,before,steps,run=900,late=LATE}){
  const reader=await openReader(t,m=>Number.isSafeInteger(m.id)&&typeof m.text==='string'?new Promise(r=>setTimeout(()=>r({replies:[{method:'deliver',args:[m.id,'译文'+m.text.length,false,'',{target:'zh',source:'mt'}]}]}),120)):{replies:[]});
  if(!reader)return null;
@@ -40,9 +41,9 @@ async function record(t,{profile,typewriter,before,steps,run=900,late=LATE}){
    for(const c of document.querySelectorAll('.sentence-window .sentence-text .char-token'))if(c.textContent.trim()&&painted(c)){const r=c.getBoundingClientRect();chars.push([Math.round(r.left),Math.round(r.top),c.textContent].join());}
    for(const c of document.querySelectorAll('.sentence-window .megulit-ruby-base[data-megulit-reading]'))if([...c.querySelectorAll('.char-token')].every(painted)){const r=c.getBoundingClientRect();ruby.push([Math.round(r.left),Math.round(r.top),c.dataset.megulitReading].join());}
    const tr=[...document.querySelectorAll('.sentence-window .megulit-cn-output')].filter(painted).map(n=>n.textContent.trim()).join('');return {chars:[...new Set(chars)],ruby:[...new Set(ruby)],cut:cut.join(''),tr};};
-  const frames=[{t:-1,...look()}],t0=window.__t0=performance.now();window.__shapes=[];let on=true;
-  (function frame(){requestAnimationFrame(()=>{frames.push({t:Math.round(performance.now()-t0),...look()});if(on)frame();});})();
-  for(const [ms,m] of steps)setTimeout(()=>send(m),ms);
+  let sent=0;const frames=[{t:-1,sent,...look()}],t0=window.__t0=performance.now();window.__shapes=[];let on=true;
+  (function frame(){requestAnimationFrame(()=>{frames.push({t:Math.round(performance.now()-t0),sent,...look()});if(on)frame();});})();
+  for(const [ms,m] of steps)setTimeout(()=>{sent++;send(m);},ms);
   await wait(run);on=false;return {frames,shapes:window.__shapes};
  },{profile,typewriter,before,steps,run,LATE:late});
  assert.deepEqual(errors,[]);return out;
@@ -226,18 +227,27 @@ test('游戏第一次自己清掉又画出一个短句，隔 70 毫秒：字也�
  assert.deepEqual(r.frames.filter(f=>f.chars.length!==[...THREE].length).map(f=>f.t),[],'有几帧缺字 '+summary(r.frames));
 });
 /* 2026-12-25 云端实测（YU-RIS）：点了以后换场景，文字框收起半秒，回来时引擎还没报新句，读完的上一句又整句露了 0.4 秒 */
+/* the box goes and comes as the reader service tells it (services/reader.cjs tellVisibility): two messages, and the second is the one that hides the
+   sentence. With the first alone the last sentence stood there all the time the box was away */
+const box=(at,visible)=>[[at,{type:'dialogVisibility',visible}],[at,{dialogVisible:visible,...!visible&&{reason:'engine'}}]];
 for(const [what,adapted,closed] of [['换场景以后文字框回来：点过的上一句不再露出来，新句一到就出',false,false],['在文字框收起时点回来的：上一句马上回来',false,true],['已适配的游戏：文字框回来就显示，和原来一样',true,false]])test(what,{timeout:60000},async t=>{
  const nobody=Profiles.profileFor({engine:'yuris',exe:'game.exe'}),profile=adapted?{...nobody,page:{...nobody.page,rowsAsTyped:false}}:nobody;
  const r=await record(t,{profile,typewriter:false,before:[[0,line('g:7',THREE,200)],[0,page(row('g:7',THREE,200))],[5,source(THREE,2)]],run:1500,
-  steps:[[20,{type:'gamePress'}],[300,{type:'dialogVisibility',visible:false}],...closed?[[600,{type:'gamePress'}]]:[],[700,{type:'dialogVisibility',visible:true}],...closed||adapted?[]:[[820,source(FOUR,3)],[840,line('g:8',FOUR,200)],[840,page(row('g:8',FOUR,200))]]]});if(!r)return;
+  steps:[[20,{type:'gamePress'}],...box(300,false),...closed?[[600,{type:'gamePress'}]]:[],...box(700,true),...closed||adapted?[]:[[820,source(FOUR,3)],[840,line('g:8',FOUR,200)],[840,page(row('g:8',FOUR,200))]]]});if(!r)return;
  const say=summary(r.frames),after=(a,z)=>r.frames.filter(f=>f.t>a&&f.t<z);
+ /* it fades out in 0.12 s (v4.js); from the first frame without it the box is empty until it is told to come back */
+ const gone=r.frames.findIndex(f=>!f.chars.length&&!f.tr),back=closed?4:3,away=r.frames.slice(gone).filter(f=>f.sent<=back);
+ assert.ok(gone>0&&r.frames[gone].t<600&&r.frames[gone].sent>=3&&away.every(f=>!f.chars.length&&!f.tr),'文字框收着，上一句还在 '+say);
  if(closed||adapted)return assert.ok(after(780,1500).every(f=>f.chars.length===[...THREE].length),'上一句马上回来 '+say);
- assert.ok(after(700,840).every(f=>!f.chars.length&&!f.tr),'读完的上一句又露了出来 '+say);
+ /* from there to the end, whatever the timers do: not one frame of the last sentence or its translation */
+ const old=new Set(r.frames[0].chars);assert.ok(old.size&&r.frames[0].tr,say);
+ assert.deepEqual(r.frames.slice(gone).filter(f=>(f.chars.some(c=>old.has(c))||f.tr===r.frames[0].tr)).map(f=>f.t),[],'读完的上一句又露了出来 '+say);
+ assert.ok(r.frames.slice(gone).filter(f=>f.t<840).every(f=>!f.chars.length&&!f.tr),'新句的位置还没来就有字 '+say);
  assert.ok(after(920,1500).every(f=>f.chars.length===[...FOUR].length),'新句到了就出 '+say);
 });
 test('文字框收起又回来，没有新句：上一句稍后照样回来',{timeout:60000},async t=>{
  const r=await record(t,{profile:Profiles.profileFor({engine:'yuris',exe:'game.exe'}),typewriter:false,before:[[0,line('g:7',THREE,200)],[0,page(row('g:7',THREE,200))],[5,source(THREE,2)]],run:1500,
-  steps:[[20,{type:'gamePress'}],[300,{type:'dialogVisibility',visible:false}],[700,{type:'dialogVisibility',visible:true}]]});if(!r)return;
+  steps:[[20,{type:'gamePress'}],...box(300,false),...box(700,true)]});if(!r)return;
  assert.ok(r.frames.filter(f=>f.t>1100).every(f=>f.chars.length===[...THREE].length),summary(r.frames));
 });
 /* 2026-12-26 云端实测（旧版 Majiro）：一句分两次画成两行，游戏清页时只报最后画的那一行；日文收走了，译文跳到旁边又留了 0.8 秒 */
