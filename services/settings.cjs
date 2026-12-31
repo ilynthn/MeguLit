@@ -67,7 +67,8 @@ class Settings{
     /* a work starts from the built-in sizes and the preset (GameStyleSync.base), never the last session: its page shows those, so a
        save of the whole form for another field does not turn a session size into this work's own */
     const work=require('../core/text-defaults.cjs').workBase(this.folder);
-    return gameStyle.clean({...global,...Object.fromEntries(profileTools.sizeKeys.map(k=>[k,work[k]])),sizeSource:work.sizeSource||'',...profileTools.normalize(entry).prefs,hookHide:!originals.shown(entry,global),textRenderer:global.textRenderer});
+    return gameStyle.clean({...global,...Object.fromEntries(profileTools.sizeKeys.map(k=>[k,work[k]])),sizeSource:work.sizeSource||'',...profileTools.normalize(entry).prefs,hookHide:!originals.shown(entry,global),
+     /* the start of the hooks is one switch for every game: the value in a work's saved style is a copy of the day it was saved (#2924) */hookAutoStart:global.hookAutoStart,textRenderer:global.textRenderer});
   }
   if(v4Scopes.has(scope))return cleanV4(readJSON(this.file('v4-preferences.json')));
   if(nativeScopes.has(scope))return {...nativeDefaults,...readJSON(this.file('native-preferences.json'))};

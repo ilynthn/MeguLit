@@ -969,6 +969,14 @@
      line of a page stayed and MeguLit drew the same line under it): the page branch set megulit-place-game-drawn and took
      megulit-placed away in the same step, and the rule that hides the Japanese needs both. */
   function briefSync(lineBrief) { const brief = lineBrief === true || pageOwn; if (document.body.classList.contains('megulit-game-line-brief') !== brief) document.body.classList.toggle('megulit-game-line-brief', brief); }
+  /* 隐藏游戏原文 off: the game's line stands where core/overlay-placement.cjs says. The reader's Japanese is a second text for as long as its
+     box is elsewhere; lying on the game's own line neither can be read (吉原彼岸花 trial, started again with the original kept) */
+  let gameOwn = null;
+  function onGameLine(text) {
+    if (!gameOwn || gameOwn.text !== text) return false;
+    const sentence = target()?.querySelector('.sentence-text:not(.megulit-old-line)'), r = sentence?.getBoundingClientRect();
+    return !!r && r.width > 0 && gameOwn.rects.map(mapper(gameOwn.client)).some(g => g && g[0] < r.right && g[0] + g[2] > r.left && g[1] < r.bottom && g[1] + g[3] > r.top);
+  }
   function gameDrawn() {
     const text = on && drawnByGame ? readerLine() : '';
     /* nothing hides the game's text at all (core/overlay-placement.cjs `kept`): every line is the game's, whatever piece of it was told. The
@@ -978,6 +986,7 @@
     if (document.body.classList.contains('megulit-place-game-drawn') !== drawn) { document.body.classList.toggle('megulit-place-game-drawn', drawn); window.__megulitHitRegionsRefresh?.(true); }
     /* the same line while MeguLit is hiding the game's text (core/overlay-placement.cjs `hiding`): the game's own line is there until the hide is back, wherever the reader's line sits */
     briefSync(drawn && (drawnHiding || kept));
+    if (drawn && !drawnHiding && !kept && !document.body.classList.contains('megulit-cover-frame-on') && onGameLine(text)) briefSync(true);
     /* engine-draw (docs/engine-draw-protocol.md): emb=2, the game drew this line's ruby and Chinese itself; the reader adds nothing */
     const embedded = drawn && drawnEmbedded === 2; if (document.body.classList.contains('megulit-game-embedded') !== embedded) document.body.classList.toggle('megulit-game-embedded', embedded);
     return drawn;
@@ -2209,6 +2218,7 @@
     } else if (had) pageGone();
     schedule();
   }
+  b.textPlaceGame = m => { gameOwn = Array.isArray(m?.rects) ? { text: [...String(m.text || '')].filter(c => !blank(c)).join(''), rects: m.rects.filter(Boolean), client: m.client } : null; schedule(); };
   b.textPlaceButtons = m => { buttons = { rects: Array.isArray(m?.rects) ? m.rects : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); window.__megulitHitRegionsRefresh?.(); };
   b.textPlaceDrawn = m => { written = { rects: Array.isArray(m?.rects) ? m.rects : null, over: Array.isArray(m?.over) ? m.over : [], plain: Number(m?.plain) || 0, frame: Number(m?.frame) || 0, left: Number(m?.left) || 0, aside: Number(m?.aside) || 0, client: Array.isArray(m?.client) ? m.client : null }; standing = null /* the readings are fitted under what stands over the line */; schedule(); };
   b.textPlaceExtra = m => { if (m?.items?.some?.(i => i?.kind === 'o')) turnOver(); extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; standing = null; schedule(); };

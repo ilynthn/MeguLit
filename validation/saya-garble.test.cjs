@@ -87,10 +87,12 @@ test('a line the game still draws itself: the placement host says so, a placed l
   const sent = [], p = new OverlayPlacement({ send: m => sent.push(m) }); p.wanted = () => true;
   p.configure({}, { bound: true, clientWidth: 1280, clientHeight: 960 }); sent.length = 0;
   const rec = { type: 'hookCharRects', engine: 'gpu', line: 2, hidden: false, sw: 1280, sh: 960, viewport: [0, 0, 1280, 960], rects: [[10, 20, 30, 40], [40, 20, 30, 40]], text: 'ぶよ' };
-  p.hook(rec); assert.deepEqual(sent.shift(), { type: 'textPlace', visible: true, text: 'ぶよ' });
+  /* 隐藏游戏原文 is off here: the reader is also told where the game's own line stands */
+  const own = { type: 'textPlaceGame', text: 'ぶよ', rects: rec.rects, client: [1280, 960] };
+  p.hook(rec); assert.deepEqual(sent.splice(0), [{ type: 'textPlace', visible: true, text: 'ぶよ' }, own]);
   p.hook(rec); assert.equal(sent.length, 0, 'said once per line');
   p.hook({ ...rec, hidden: true }); const m = sent.shift(); assert.equal(m.text, 'ぶよ'); assert.equal(m.rects.length, 2);
-  p.hook(rec); assert.deepEqual(sent, [{ type: 'textPlace', clear: true }, { type: 'textPlace', visible: true, text: 'ぶよ' }], 'drawn by the game again');
+  p.hook(rec); assert.deepEqual(sent, [{ type: 'textPlace', clear: true }, { type: 'textPlace', visible: true, text: 'ぶよ' }, own], 'drawn by the game again');
 });
 
 test('HookBridge: nothing unreadable is hidden, every write goes through the code-page guard', () => {

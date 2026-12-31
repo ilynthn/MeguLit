@@ -139,6 +139,15 @@ test('剧本换行后接着写的一行：阅读层拿到整句，不只剩最�
  batch.hook.sourcePage({type:'hookSource',text:ROWS.join(''),parts:ROWS,partsAgeMs:30,sourceName:'EmbedSiglus',sourceCode:'X'},'SiglusEngine.exe');await later(1000);
  assert.deepEqual(lines(batch),[ROWS.join('')],'一批交来的两行不用再点一下才接上');
 });
+/* 2026-12-31, cloud runs of another Siglus game: the engine types a text out before the script goes on, about 20 ms a character (17 characters 0.36 s,
+   23 characters 0.48 s). The row above has 20, so the row below it comes some 0.43 s later, not 0.1 s */
+test('上一行打完字才接着写下一行：长的一行隔得久，仍是同一句；短句后隔一样久的是另一句',async t=>{
+ const play=async(a,b,ms)=>{const g=live(t,UNSEEDED);g.hook.enabled=true;let now=Date.now();g.hook.now=()=>now;
+  g.feed('origin id=9 ox=300 oy=500',row(1,1,a,0));g.hook.deliverSource(a,'live');now+=ms;g.feed(row(2,2,b,40));g.hook.deliverSource(b,'live');await later(500);return lines(g);};
+ assert.deepEqual(await play(...ROWS,430),[ROWS[0],ROWS.join('')]);
+ assert.equal((await play('そうだ。','でも。',430)).at(-1),'でも。');
+ assert.equal((await play(...ROWS,3000)).at(-1),ROWS[1],'自动播放停了几秒才来的是另一句');
+});
 test('点过一下才写在下一行的、清页以后的：仍是另一句',async t=>{
  const g=live(t,UNSEEDED);g.hook.enabled=true;let now=Date.now();g.hook.now=()=>now;
  g.feed('origin id=9 ox=300 oy=500',row(1,1,ROWS[0],0));g.hook.deliverSource(ROWS[0],'live');now+=300;g.hook.advance();now+=20;
