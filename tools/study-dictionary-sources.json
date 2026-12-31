@@ -1,8 +1,8 @@
 {
   "cedict.gz": {
     "url": "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz",
-    "size": 3991285,
-    "sha256": "1734cbc5052cd735adc3bc454df5461e4edac29c3de0e2d9817c34be649f4d61"
+    "size": 3995262,
+    "sha256": "ca3f2075a25a0e9244650c8a920eb16c2e8c14836f8b48b9c70ee683649aa65b"
   },
   "cmu-license.txt": {
     "url": "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/LICENSE",
@@ -26,8 +26,8 @@
   },
   "en-zh.jsonl": {
     "url": "https://kaikki.org/zhwiktionary/%E8%8B%B1%E8%AF%AD/kaikki.org-dictionary-%E8%8B%B1%E8%AF%AD.jsonl",
-    "size": 21937942,
-    "sha256": "e6fed7e4500d7f8d914f1977acd19cbf81a9908442ee04a950b05a134879f3c6"
+    "size": 21938576,
+    "sha256": "812dff557e0fe527da4eee828205abccb19d51b6dfbfd3f8e39fa460d883c59b"
   },
   "enwiktionary.jsonl": {
     "url": "https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl",
