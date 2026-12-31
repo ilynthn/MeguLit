@@ -127,7 +127,7 @@ test('剧本换行后接着写的一行：阅读层拿到整句，不只剩最�
  assert.deepEqual(lines(only),[ROWS.join('')],'桥接只交来最后一行');
  const each=live(t,UNSEEDED);each.hook.enabled=true;
  each.feed('origin id=9 ox=300 oy=500',row(1,1,ROWS[0],0));each.hook.deliverSource(ROWS[0],'live');
- each.feed(row(2,2,ROWS[1],40));each.hook.deliverSource(ROWS[1],'live');await later(1000);
+ await later(100);each.feed(row(2,2,ROWS[1],40));each.hook.deliverSource(ROWS[1],'live');await later(1000);
  assert.deepEqual(lines(each),[ROWS[0],ROWS.join('')],'两行先后交来：第一行接着长，不被换掉');
  assert.equal(each.events.filter(m=>m.hookSource).at(-1).hookSourceContinues,ROWS[0].length);
  const first=live(t,UNSEEDED);first.hook.enabled=true;

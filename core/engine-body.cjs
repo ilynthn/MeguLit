@@ -219,9 +219,11 @@ function beside(h,a,b){
 /* 2026-12-27 (銀色、遥か（银色，遥远）: 「雪月と優子さんが家に引っ越してきたのは。」, a line break, 「１年前の春休み。」, and the reader had the last row alone): the script prints the rows
    of one message as texts of their own and waits for the player only after the last (Siglus: the line break command between two texts, some 30000 times in that
    game). Where the engine works like that (page.breakRunsOn), what stands on the row below, put there with no click and no pause in between, is the same line
-   whatever the row above ends with. While the skip key is held every message comes without a click */
+   whatever the row above ends with. While the skip key is held every message comes without a click. The script goes from one text to the next by itself
+   in about 0.1 s (the pieces of one row above, measured); a finished sentence and one 0.4 s after it on the next row are two (one-row-pieces.test.cjs) */
+const BELOW_MS=250;
 function below(h,a,b){
- if(!a.low||!b.top||h.profile?.page?.breakRunsOn!==true||h.skipKey||!(b.came-a.came<=BESIDE_MS)||(h.advanceTimes||[]).some(t=>t>a.came&&t<=b.came))return false;
+ if(!a.low||!b.top||h.profile?.page?.breakRunsOn!==true||h.skipKey||!(b.came-a.came<=BELOW_MS)||(h.advanceTimes||[]).some(t=>t>a.came&&t<=b.came))return false;
  return b.top[1]>a.low[1]&&b.top[1]-a.low[1]<=a.low[3]*2.2;
 }
 const sameLine=(h,a,b)=>beside(h,a,b)||below(h,a,b);
