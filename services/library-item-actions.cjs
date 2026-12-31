@@ -37,6 +37,13 @@ function setStatus(db, { items, status }) {
   }
 }
 
+/* 撤回一次同步时按原样放回：原来没标过的删掉那一行 */
+function restoreStatuses(db, rows) {
+  const save = db.prepare('INSERT INTO library_item_statuses(item_id,status) VALUES(?,?) ON CONFLICT(item_id) DO UPDATE SET status=excluded.status');
+  const clear = db.prepare('DELETE FROM library_item_statuses WHERE item_id=?');
+  for (const [item, status] of rows) if (status) save.run(item, status); else clear.run(item);
+}
+
 /* 不从请求收取文件名。只认本机绝对路径，排除 UNC、设备路径、网址和相对路径。 */
 function local(file) {
   return typeof file === 'string' && !/["\x00-\x1f]/.test(file) && (process.platform === 'win32'
@@ -67,4 +74,4 @@ async function openDirectory(db, root, { item }) {
   return { opened: true };
 }
 
-module.exports = { setStatus, openDirectory, directory };
+module.exports = { setStatus, restoreStatuses, openDirectory, directory };

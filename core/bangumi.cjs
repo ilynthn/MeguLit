@@ -16,15 +16,19 @@ const UA='ilynthn/MeguLit (https://github.com/ilynthn/MeguLit)';
 const API='https://api.bgm.tv',GAP=1100,TIMEOUT=5000,MAX_TEXT=1500;
 const SOURCE='Bangumi';
 let queue=Promise.resolve(),lastAt=0;
-/* one request at a time, at least `gap` ms after the previous one; JSON or null for "not found"; throws on a network error */
-function ask(url,{fetcher=globalThis.fetch,timeout=TIMEOUT,gap=GAP,method='GET',body,signal}={}){
+/* one request at a time, at least `gap` ms after the previous one; JSON or null for "not found"; throws on a network error.
+   headers: the user's own token for their collections (services/bangumi-sync/api.cjs). write: the answer has no body, and a 404 is a refusal.
+   A refusal carries its status, and Retry-After in ms when Bangumi sent one. */
+function ask(url,{fetcher=globalThis.fetch,timeout=TIMEOUT,gap=GAP,method='GET',body,signal,headers={},write=false}={}){
  const run=async()=>{
   signal?.throwIfAborted();
   const wait=lastAt+gap-Date.now();if(wait>0)await require('node:timers/promises').setTimeout(wait,null,{signal});
   try{
    const deadline=AbortSignal.timeout(timeout);
-   const r=await fetcher(url,{method,headers:{'User-Agent':UA,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:signal?AbortSignal.any([signal,deadline]):deadline});
-   if(r.status===404)return null;if(!r.ok)throw Error('BANGUMI_HTTP_'+r.status);
+   const r=await fetcher(url,{method,headers:{...headers,'User-Agent':UA,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:signal?AbortSignal.any([signal,deadline]):deadline});
+   if(r.status===404&&!write)return null;
+   if(!r.ok){const after=Number(r.headers?.get?.('retry-after'));throw Object.assign(Error('BANGUMI_HTTP_'+r.status),{status:r.status,retryAfter:after>0?after*1000:0});}
+   if(write){await r.body?.cancel?.().catch(()=>{});return {};}
    const j=await r.json();return j&&typeof j==='object'&&!(j.code===404&&j.error)?j:null;
   }finally{lastAt=Date.now();}
  };
@@ -50,16 +54,20 @@ function pick(list,known,keys=s=>[s.name,s.name_cn]){
  }
  return null;
 }
+/* the legacy search (it lists R18 works); the keyword is part of the path */
+async function find(query,type,options={}){
+ const r=await ask(API+'/search/subject/'+encodeURIComponent(String(query).replace(/[\/\\]+/g,' '))+'?type='+type+'&responseGroup=large&max_results=10',options);
+ return (r?.list||[]).filter(s=>Number(s.type)===type);
+}
 const infoValue=v=>Array.isArray(v)?v.map(x=>typeof x==='string'?x:x?.v).filter(Boolean).join(' / '):String(v||'');
 /* the work: {id,url,name,nameCn,text,lang,cover,score,votes,developer,source} or null (no entry that matches, or the network failed) */
 async function work(titles,options={}){
  const known=names(titles);if(!known.length||!(options.fetcher||globalThis.fetch))return null;
  try{
   for(const query of known.slice(0,4)){
-   /* 2026-12-19 the keyword is part of the path: a slash, even as %2F, splits it and Fate/stay night finds nothing; the search
-      reads it as a space just as well, and the names are still compared with the slash */
-   const r=await ask(API+'/search/subject/'+encodeURIComponent(query.replace(/[\/\\]+/g,' '))+'?type=4&responseGroup=large&max_results=10',options);
-   const hit=pick((r?.list||[]).filter(s=>Number(s.type)===4),known);if(!hit)continue;
+   /* 2026-12-19 a slash in the name, even as %2F, splits the path and Fate/stay night finds nothing; the search reads it as a
+      space just as well (find), and the names are still compared with the slash */
+   const hit=pick(await find(query,4,options),known);if(!hit)continue;
    const id=String(hit.id);let developer='';
    try{const s=await ask(API+'/v0/subjects/'+id,options);const box=(s?.infobox||[]).find(i=>/^(开发|游戏开发商|开发商)$/.test(i?.key));developer=infoValue(box?.value).slice(0,120);}catch{}
    const text=clean(hit.summary);
@@ -118,4 +126,4 @@ async function workCast(titles,{folder,key,now=Date.now(),...options}={}){
  fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify({at:now,subject:subject?subject.id:null,characters}));fs.renameSync(file+'.tmp',file);
  return characters;
 }
-module.exports={work,company,cast,workCast,cachedCast,castKey,pick,language,clean,fold,UA,SOURCE,_reset(){queue=Promise.resolve();lastAt=0;}};
+module.exports={ask,find,API,work,company,cast,workCast,cachedCast,castKey,pick,language,clean,fold,UA,SOURCE,_reset(){queue=Promise.resolve();lastAt=0;}};

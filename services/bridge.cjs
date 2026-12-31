@@ -653,6 +653,7 @@ async function dispatch(request,runtime=null) {
       await runtime.reader.stop();
       runtime.reader=null;
     }
+    await runtime?.bangumiSync?.stop();if(runtime)runtime.bangumiSync=null;
     const imports=require('./novel/import-folders.cjs');
     await imports.stop(runtime);
     try{
@@ -666,11 +667,13 @@ async function dispatch(request,runtime=null) {
       }
       require('./novel/hosted/index.cjs').invalidate(runtime,root);
       return restored;
-    }finally{imports.resume(root,runtime);}
+    }finally{imports.resume(root,runtime);runtime?.bangumi?.().start();}
   }
   if(request.action==='history_translate'){if(!runtime)throw Error('RUNTIME_REQUIRED');return runtime.history().ensure(Number(request.id),request.kind==='example');}
   /* E378 account + cloud sync (services/account.cjs); opens the store itself */
   if(String(request.action).startsWith('account_'))return await require('./account.cjs').handle(root,request);
+  /* the user's Bangumi collection (services/bangumi-sync); opens the store itself, its long work runs in the background */
+  if(String(request.action).startsWith('bangumi_')){if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return await runtime.bangumi().handle(request);}
   // Both reader hosts only use home.preferences. A normal home still loads the library below.
   if(request.action==='preferences'||(request.action==='home'&&request.preferencesOnly===true)){
     store.initializeForSettings(root);
@@ -727,7 +730,7 @@ async function dispatch(request,runtime=null) {
       case 'review_full':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().full(String(request.platform),String(request.url||''));
       case 'game_reviews':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().page(String(request.id),String(request.platform),request.page,request.size,String(request.lang||'all'));
       case 'reviews_translate':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().translate(request.texts,String(request.target),String(request.source||'auto'));
-      case 'open_source':{const url=new URL(String(request.url));if(url.protocol!=='https:'||!['vndb.org','store.steampowered.com','steamcommunity.com','bgm.tv','2dfan.com','erogamescape.dyndns.org','erogamescape.org','github.com','plicy.net','megulit.com','platform.deepseek.com','cloud.siliconflow.cn','bailian.console.aliyun.com','aistudio.google.com','apps.ankiweb.net','zh.moegirl.org.cn','ndlsearch.ndl.go.jp','openlibrary.org','data1.library.sh.cn','book.douban.com','bookmeter.com','anilist.co','myanimelist.net','ncode.syosetu.com','novelcom.syosetu.com','manga.bilibili.com','weread.qq.com','qm.qq.com','ankiweb.net','platform.kimi.com','bigmodel.cn','ark.volcengine.com','platform.openai.com','platform.claude.com','console.x.ai','console.mistral.ai','openrouter.ai','www.deepl.com','portal.azure.com','fanyi-api.baidu.com','ai.youdao.com','console.cloud.tencent.com','ram.console.aliyun.com','platform.caiyunapp.com','niutrans.com','console.cloud.google.com','console.yandex.cloud','ollama.com','lmstudio.ai','huggingface.co'].includes(url.hostname)||url.username||url.password)throw Error('INVALID_SOURCE_URL');await require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
+      case 'open_source':{const url=new URL(String(request.url));if(url.protocol!=='https:'||!['vndb.org','store.steampowered.com','steamcommunity.com','bgm.tv','next.bgm.tv','2dfan.com','erogamescape.dyndns.org','erogamescape.org','github.com','plicy.net','megulit.com','platform.deepseek.com','cloud.siliconflow.cn','bailian.console.aliyun.com','aistudio.google.com','apps.ankiweb.net','zh.moegirl.org.cn','ndlsearch.ndl.go.jp','openlibrary.org','data1.library.sh.cn','book.douban.com','bookmeter.com','anilist.co','myanimelist.net','ncode.syosetu.com','novelcom.syosetu.com','manga.bilibili.com','weread.qq.com','qm.qq.com','ankiweb.net','platform.kimi.com','bigmodel.cn','ark.volcengine.com','platform.openai.com','platform.claude.com','console.x.ai','console.mistral.ai','openrouter.ai','www.deepl.com','portal.azure.com','fanyi-api.baidu.com','ai.youdao.com','console.cloud.tencent.com','ram.console.aliyun.com','platform.caiyunapp.com','niutrans.com','console.cloud.google.com','console.yandex.cloud','ollama.com','lmstudio.ai','huggingface.co'].includes(url.hostname)||url.username||url.password)throw Error('INVALID_SOURCE_URL');await require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
       case 'game_locale_mode':{
         const id=String(request.id),row=db.prepare('SELECT original FROM games WHERE id=? AND removed_at IS NULL').get(id);
         if(!row)throw Error('GAME_NOT_FOUND');
@@ -1020,7 +1023,7 @@ async function dispatch(request,runtime=null) {
       /* the add dialog's name for a picked program: the seed's work name, else VNDB's, else the folder name (core/library-title.cjs) */
       case 'game_title_lookup':{const file=String(request.executable||'').trim();return await require('./game-enrichment.cjs').lookupTitle(root,require('./launch-script.cjs').gameExecutable(file)||file);}
       case 'hidden_games':return db.prepare('SELECT id,title FROM games WHERE hidden_at IS NOT NULL AND removed_at IS NULL ORDER BY title').all();
-      case 'library_set_status':return require('./library-item-actions.cjs').setStatus(db,request);
+      case 'library_set_status':{const saved=require('./library-item-actions.cjs').setStatus(db,request);runtime?.bangumi?.().poke();return saved;}
       case 'library_open_directory':return await require('./library-item-actions.cjs').openDirectory(db,root,request);
       case 'set_game_hidden':{
         const result=db.prepare('UPDATE games SET hidden_at=? WHERE id=? AND removed_at IS NULL').run(request.hidden===true?Math.floor(Date.now()/1000):null,String(request.id));

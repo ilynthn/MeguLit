@@ -68,6 +68,7 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
   let disconnectSynopsis;
   let expanded = false;
   let moreFacts = false;
+  let bangumiRow;
 
   function render(current) {
     currentBook = current;
@@ -164,6 +165,7 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
       aside ? `<aside class="detail-aside"><details class="panel detail-technical" open><summary>${esc(t.publication)}</summary>${aside}</details></aside>` : ''}</div>`;
     if (detail.closest('.lm-detail')) placeWorkPanel(detail, sidebar.firstElementChild, () => api('book_records',{id:book.id}));
     const overview = sidebar.querySelector('[data-nv-overview]');
+    showBangumi(overview.parentElement);
     const synopsis = overview.querySelector('.synopsis-panel');
     synopsis.classList.add(expanded ? 'is-expanded' : 'is-collapsed');
     synopsis.querySelector('.synopsis-content').innerHTML =
@@ -175,6 +177,29 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
     const value = { platforms, book: { options: t.options, shortReviews: t.shortReviews, menu }, at: Math.max(0, ...Object.values(records).map(record => record?.fetchedAt || 0)) };
     overview.insertAdjacentHTML('beforeend', receptionHTML(value, locale, esc, reviewId));
     bindReception(sidebar, { api: reviewApi, id: reviewId, locale, esc, value });
+  }
+
+  /* 对着哪个 Bangumi 条目、我的评分（bangumi-detail.js）。资料到齐时版面会重画，重画后再挂一次 */
+  function showBangumi(view) {
+    let host = view.querySelector('.detail-technical');
+    if (!host) {
+      host = document.createElement('div');
+      host.className = 'detail-technical';
+    }
+    const turn = bangumiRow = {};
+    import('./bangumi-detail.js').then(m => {
+      if (!host.isConnected) {
+        const aside = document.createElement('aside');
+        aside.className = 'detail-aside';
+        aside.append(host);
+        view.append(aside);
+      }
+      return m.mountBangumiRow({ host, api, item: 'book:' + book.id, title: currentBook.title, locale, esc, toast, isCurrent: () => turn === bangumiRow && attached() });
+    }).then(() => {
+      const added = host.parentElement;
+      if (host.childElementCount) view.classList.remove('is-single');
+      else added?.remove();
+    }).catch(() => {});
   }
 
   sidebar.addEventListener('click', event => {
