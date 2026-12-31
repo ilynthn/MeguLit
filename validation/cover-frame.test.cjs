@@ -1312,10 +1312,10 @@ test('a game that was given up on (no line can be placed): the player reads once
  const sent=[];new Function('code',core.match(/hint:code=>(\{const text=.*?hookNoticeAt:this\.now\(\)\}\);\})/)[1]).call({notify:m=>sent.push(m),now:()=>1},hints[0]);assert.equal(sent.length,1);
  for(let i=0;i<3;i++){await host({type:'hookStatus',hookGameDraws:true});await host({type:'hook',hookSource:'まだ学習中の台詞です。'+i,hookSequence:40+i,hookSourceOrigin:'live',hookActive:true});assert.equal((await notice()).count,0,'learning: nothing said');}
  await host({type:'hook',...sent[0]});let n=await notice();
- assert.equal(n.count,1,'seen while the game draws its own lines');assert.match(n.text,/原文照常显示.*「关于」里反馈/);assert.doesNotMatch(n.text,/悬浮框/);assert.equal(n.clicks,'none');
+ assert.equal(n.count,1,'seen while the game draws its own lines');assert.match(n.text,/原文照常显示.*点这里反馈/);assert.doesNotMatch(n.text,/悬浮框/);assert.equal(n.clicks,'none');
  assert.ok(n.top>=0&&n.bottom<CLIENT.height*.6&&n.left>=0&&n.right<=CLIENT.width,'off the dialogue: '+JSON.stringify(n));
  await host({type:'hook',hookSource:'次の台詞です。',hookSequence:50,hookSourceOrigin:'live',hookActive:true});assert.equal((await notice()).count,1,'the next line does not take it away');
- for(const [lang,word] of [['en',/from About/],['ja',/「について」/]]){await page.evaluate(l=>window.__megulitI18n.set(l),lang);await settle(page);assert.match((await notice()).text,word,lang);}
+ for(const [lang,word] of [['en',/at the top of the main window/],['ja',/メイン画面上部/]]){await page.evaluate(l=>window.__megulitI18n.set(l),lang);await settle(page);assert.match((await notice()).text,word,lang);}
  assert.equal(await page.evaluate(()=>window.__megulitChinese.galPreferences().coverFrame===true||document.body.classList.contains('megulit-cover-frame-on')),false,'nothing is turned on');
  await page.waitForFunction(()=>!document.querySelector('.megulit-hook-notice'),null,{timeout:20000});
 });

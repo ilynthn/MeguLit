@@ -2441,7 +2441,7 @@ class HookNative{
   const {LayoutLearn}=require('./layout-learn.cjs');let stored=null;try{stored=store?.load?.(game)||null;}catch{}
   const learn=this.layoutLearn=new LayoutLearn({stored,glyphs:Profiles.get(this.profile,'placement.learnGlyphs',true),counts:old?.counts||null,save:l=>{try{const now=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;if(now&&learn.game!==null)now.save?.(l,learn.game);}catch{}},read:t=>{try{this.layoutRead?.(t,!!(this.layoutLearn?.held||this.layoutLearn?.giving));}catch{}},trace:t=>this.trace(t),
    /* said once in the reader (hookNotice) and kept in the settings panel (hookMessage); the display mode stays the player's choice */
-   hint:code=>{const text=code==='layoutKept'?'这部游戏的原文藏不住，照常显示；可以在主界面「关于」里反馈，告诉我们是哪部游戏':'这部游戏认不出文字位置，原文照常显示；可以在主界面「关于」里反馈，告诉我们是哪部游戏';this.notify({hookMessage:text,hookNotice:text,hookNoticeFor:'layout',hookNoticeAt:this.now()});}});
+   hint:code=>{const text=code==='layoutKept'?'这部游戏的原文藏不住，照常显示；可以点主界面顶栏的「遇到问题？点这里反馈」告诉我们':'这部游戏认不出文字位置，原文照常显示；可以点主界面顶栏的「遇到问题？点这里反馈」告诉我们';this.notify({hookMessage:text,hookNotice:text,hookNoticeFor:'layout',hookNoticeAt:this.now()});}});
   learn.serial=this.serial;learn.identity=this.identity;learn.store=!!store;learn.game=game;if(old?.font)learn.fontIs(...old.font.split('|'));return learn;
  }
  /* a game in an emulator nobody calibrated: its line is blank in the game's own memory and stays so until the next one is drawn, and nothing says that the game
