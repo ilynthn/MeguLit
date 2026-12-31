@@ -9,7 +9,9 @@
    Decided by behaviour only, for every engine:
    - a text made of lines shown a moment ago, in their order, is the page drawn again: nothing new (dropped); a text
      that starts with such lines and goes on is the page plus its new part: only the new part is the line;
-   - a line shown a moment ago that comes back alone, while it is no longer the current line, is a redraw (dropped);
+   - a line shown a moment ago that comes back alone, while it is no longer the current line, is a redraw (dropped), in a stream that
+     sends its pages again, and when the two lines keep taking turns (A, B, A, B: a game that draws both again). In any other a character
+     says the line once more (A, B, A); where the engine tells places, they decide (`earlier`);
    - a line that follows one ending in a comma (、，,) is the rest of that sentence: the reader shows both parts as one
      sentence (`continues`: how many characters of the shown text came before). */
 const { unfinished } = require('./sentence-pieces.cjs');
@@ -31,8 +33,9 @@ class PageText {
   get pages() { return this.declared === true || this.paging === true; }
   /* what part of `text` is new: { drop: reason } or { text } (the new part, original spacing kept) */
   /* boxTurned: the engine cleared its page and wrote this whole text as its message (a save loaded): the text is the line, whatever part of it was
-     shown before */
-  take(text, now = Date.now(), confirmedAdvance, boxTurned) {
+     shown before.
+     placesTold: the engine tells where its lines stand, so a text taken for a redraw here is read once the message box turned to it (`earlier`) */
+  take(text, now = Date.now(), confirmedAdvance, boxTurned, placesTold) {
     const raw = String(text || ''), k = key(raw);
     this.recent = this.recent.filter(r => now - r.at < RECENT_MS);
     if (!k || !this.recent.length) return { text: raw };
@@ -50,23 +53,28 @@ class PageText {
     if (!best) {
       /* the page sent whole with lines never shown (skipping): its newest line is the one from the last speaker tag on */
       const tagAt = raw.lastIndexOf('【'); if (tagAt > 0 && raw.indexOf('】', tagAt) > tagAt && key(raw.slice(0, tagAt)).length >= 4) { const nxt = raw.slice(tagAt); if (key(nxt)) return { text: nxt, page: 0 }; }
-      /* the page drawn again with its first lines unseen (MeguLit attached mid-page): it ends with the lines just shown */
-      let acc = '';
-      for (let e = this.recent.length - 1; e >= 0; e--) { acc = this.recent[e].key + acc; if (acc.length >= k.length || !k.endsWith(acc)) break; if (acc.length >= 6) return this.ended = true, this.paging = true, { drop: 'page drawn again (earlier part unseen)' }; }
+      /* the page drawn again with its first lines unseen (MeguLit attached mid-page): it ends with the lines just shown. 2026-12-31 (a player:
+         the game was on the next sentence, MeguLit on the one before): 「本当にありがとう。」 after 「ありがとう。」 was taken for that. What is unseen
+         are whole lines, so it ends like one; and nothing was read before the lines that were, or the page's first part would have been too
+         (a page stream skipped through leaves some of its lines unread) */
+      let acc = '', from = -1;
+      for (let e = this.recent.length - 1; e >= 0; e--) { const more = this.recent[e].key + acc; if (more.length >= k.length || !k.endsWith(more)) break; acc = more; from = e; }
+      if (acc.length >= 6 && ENDED.test(k.slice(0, -acc.length)) && (this.pages || from === 0) && !confirmedAdvance?.()) return this.pageAgain('page drawn again (earlier part unseen)');
       return { text: raw };
     }
     const newest = lastPart === this.recent.length - 1;
     if (best === k.length) {
       /* not when the engine has just put these very words on a new page: a loaded save, and a sentence that was read in two pieces before */
       if (parts >= 2 && confirmedAdvance?.()) return this.ended = true, { text: raw };
-      if (parts >= 2) return this.ended = true, this.paging = true, { drop: 'page drawn again (' + parts + ' lines)' };
+      /* the page on the screen holds the line read last. A stream that never sent a page again says two earlier lines as one sentence */
+      if (parts >= 2) return newest || this.pages ? this.pageAgain('page drawn again (' + parts + ' lines)') : { text: raw };
       /* One redrawn line ends an established page. ADV streams also resend the current line. */
       /* 2026-12-25 (an FVP game, a save loaded one line back): 「…………」, a line known from the game's script, 「…………」 again. The script's lines are not
          kept here (display is empty after one), so the text is the newest of `recent` and still not the line that stands */
       if (newest && !(!this.display && confirmedAdvance?.()) && (k.length >= 6 || now - this.recent[lastPart].at < 650)) return this.ended = true, { drop: 'current line again' };
       /* one earlier line alone again: the current line is another one, and it was shown only a moment ago */
       /* (only the line just before: a game started again from the title shows its first lines again, and they are read) */
-      if (lastPart === this.recent.length - 2 && k.length >= 6 && now - this.recent[lastPart].at < REDRAW_MS &&
+      if (lastPart === this.recent.length - 2 && k.length >= 6 && now - this.recent[lastPart].at < REDRAW_MS && (this.pages || placesTold?.() || this.recent.at(-3)?.key === this.recent.at(-1).key) &&
           !confirmedAdvance?.() && !boxTurned?.()) return { drop: 'earlier line drawn again', earlier: true };
       return { text: raw };
     }
@@ -79,6 +87,12 @@ class PageText {
     this.ended = true;
     if (parts >= 2) this.paging = true;
     return { text: tail(raw, best), page: parts };
+  }
+  /* learned: this text alone made the stream one that sends its pages again. Places that come after it can still say that it was a sentence */
+  pageAgain(drop) {
+    const learned = !this.pages;
+    this.ended = this.paging = true;
+    return { drop, earlier: learned, learned };
   }
   /* the text the reader shows for `text` (the new part), and how much of it came before */
   continuation(text, now = Date.now()) {

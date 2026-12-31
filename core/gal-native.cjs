@@ -63,6 +63,7 @@ class GalNative {
       this.send({type:'choiceLook',bottom:Math.round(bottom*1000)/1000,line,id});
     };
     this.hooks.pageTurnedTo=text=>this.placement?.turnedTo?.(text)===true;
+    this.hooks.linePlacesTold=()=>this.placement?.left?.at.length>0;
     this.hooks.locateChoices=(options,scriptGroup)=>{
       const identity=JSON.stringify(options);
       if(identity!==this.captureChoices){
