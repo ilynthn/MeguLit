@@ -236,7 +236,7 @@ class Reader{
   if(message.type==='fontGiven')this.fontGiven(message);
   if(message.gameProfile||message.type==='lookKept')this.fontGiven();
   if(message.type==='markerPresence')this.immersion.marker(message.present===true);
-  if(message.hookSequence!==undefined)require('./self-check-live.cjs').seedBoundary(this,message);
+  if(message.hookSequence!==undefined){require('./self-check-live.cjs').seedBoundary(this,message);require('./line-voice.cjs').next(this,message.hookSequence);}
   if(message.type==='waitMarkerDrawn'){this.immersion.markerDrawn();this.gal?.send({type:'markerHookDrawn'});}
   /* 2026-11-16 why the bridge hid or moved the reading layer (menu / cover / dialogue / foreground), once per change: a report of MeguLit's text vanishing is matched against it */if(message.type==='coverDebug'&&typeof message.text==='string'&&message.text!==this.lastCoverDebug){/* every change is kept: the 250 ms limit dropped the hide that followed a z-order move right after the menu closed */this.lastCoverDebug=message.text;this.lastCoverDebugAt=Date.now();this.logVisibility({type:'coverDebug',text:message.text.slice(0,240)});}
   /* Issue 127: Alt+H and its hotkey registration reach the log, so a report shows whether the cover was really switched */if(message.type==='ready')this.logVisibility({type:'readerHotkeys',menu:message.hotkey,cover:message.coverHotkey,mode:message.modeHotkey});if(message.type==='cover'&&typeof message.coverEnabled==='boolean')this.logVisibility({type:'cover',enabled:message.coverEnabled,/* which display Alt+H brings back or puts away: it never changes it (#2947) */floatingBox:require('../web/reader/modules/floating-box.js').on(this.gal?.preferences)});
@@ -1106,7 +1106,7 @@ class Reader{
    const gameTitle=event?this.gameTitle(event.gameId):'';
    const byHand=event&&config.ankiGameMedia!==false?require('./card-voice.cjs').chosen(this,args,event):null;
    if(args.voiceCut&&!byHand)throw Error('VOICE_CUT_EXPIRED');
-   const pending=byHand||(event&&config.ankiGameMedia!==false?voice.resolve(this.root,event,this).catch(()=>({})):null);
+   const pending=byHand||(event&&config.ankiGameMedia!==false?voice.taken(event,this)||voice.resolve(this.root,event,this).catch(()=>({})):null);
    // The dictionary page's Anki button comes here too (args.dictionary): it is no game text, so no game names.
    const word=selection?selection.word:await this.runtime.learning().word(args,args.entryId,{names:!args.dictionary});
    const reading=!selection&&(!line||line.original===line.text)&&this.gal?.gameRuby?.dict(this.gal?.styleSync?.profileKey)?.[word.surface];if(reading){word.reading=reading;word.ambiguous=false;word.pitch=[];delete word.baseReading;}

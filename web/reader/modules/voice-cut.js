@@ -118,8 +118,9 @@
    }catch{voice=null;button.title=t().none;button.setAttribute('aria-label',t().none);return;}
    button.disabled=false;
   };
-  look();
   return {
+   /* asked once the card is drawn and its word is there (v4.js): the voice never holds up a lookup */
+   look:()=>{look();},
    /* the piece for the card, or undefined while the automatic range stands */
    value:async()=>{stop();return voice&&changed()?{id:voice.id,data:await piece(buffer,range)}:undefined;},
    done:()=>{stop();button.remove();strip?.remove();card.classList.remove('megulit-card-voiced');}

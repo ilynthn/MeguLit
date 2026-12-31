@@ -120,6 +120,18 @@ test('what Anki refuses stays with its reason, holds nothing up, and can be sent
  const [left]=queue.status().refused;assert.equal(queue.remove(left.id).refused.length,0);assert.equal(open().status().refused.length,0);
  assert.ok(fs.existsSync(configFile));
 });
+test('a kept card going in while the user makes the same card again: one note',async t=>{
+ const {anki,config,word,open}=rig(t),queue=open();anki.down=true;
+ await queue.save(word('会う','あう','一度目'),config,null,{});anki.down=false;
+ /* both have looked for the card before either has made it, unless one waits for the other */
+ const real=globalThis.fetch;
+ const slow=async(...args)=>{if(/"(?:findNotes|addNote)"/.test(args[1].body))await new Promise(r=>setTimeout(r,20));return real(...args);};
+ globalThis.fetch=slow;
+ const making=queue.save(word('会う','あう','二度目'),config,null,{},{client:new Anki((...args)=>fetch(...args))}),sending=queue.flush();
+ await Promise.all([making,sending]);globalThis.fetch=real;
+ assert.equal(anki.notes.size,1);assert.equal([...anki.notes.values()][0].fields.Sentence,'二度目');
+ assert.deepEqual(queue.status(),{waiting:0,refused:[]});
+});
 test('a word that can make no card is not kept',async t=>{
  const {config,open}=rig(t),queue=open();
  await assert.rejects(queue.save({surface:'？',reading:''},config,null,{}),/没有确定读音/);assert.equal(queue.status().waiting+queue.status().refused.length,0);

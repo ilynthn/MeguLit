@@ -124,7 +124,7 @@
    'radio');chip.title=p+' 型';chip.append(pitchCurve(morae,p),el('span',p+' · '+pitchName(p,morae.length)));chip.onclick=()=>{pick(p);/* #1114: a chip is heard at once, not only on the next 🔊 */if(!audio.disabled)act('speak');};pitch.append(chip);}pick(value.pitch[0]);
    }audio.disabled=speaking||ankiBusy||(!value.reading&&!value.surface);audio.title=!value.reading&&!value.surface?'没有可朗读的读音':'朗读 '+(value.reading||value.surface);
    // Prepare the audio while the reader looks at the card; it only plays on click.
-   if(!audio.disabled&&(value.pitch?.length||0)<=1)request('prefetch',scope).catch(()=>{});}).catch(e=>{if(alive()&&!speaking&&!ankiBusy)status.textContent=e.message;});
+   if(!audio.disabled&&(value.pitch?.length||0)<=1)request('prefetch',scope).catch(()=>{});}).catch(e=>{if(alive()&&!speaking&&!ankiBusy)status.textContent=e.message;}).finally(()=>{if(alive())requestAnimationFrame(()=>setTimeout(()=>{if(alive())cut?.look();}));});
  };
  const oldStatus=b.galStatus;b.galStatus=m=>{oldStatus?.(m);if(m.hookSource!==undefined&&typeof m.hookSource==='string'){b.hookSourceText=m.hookSource;/* 2026-11-20 core/page-text.cjs: characters of the shown sentence the game drew before this line */b.hookSourceContinues=Number(m.hookSourceContinues)||0;}if(m.type==='dialogCalibration')for(const node of document.querySelectorAll('[data-v4-calibration]'))node.textContent=m.message;
   if(typeof m.hookSequence==='number')b.hookSequence=m.hookSequence;for(const k of ['processAttached','streamSelected','receivedText','replacementState','hookRecovering'])if(m[k]!==undefined)b[k]=m[k];

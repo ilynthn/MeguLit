@@ -13,13 +13,12 @@ async function open(reader,args,line){
  if(config.ankiGameMedia===false||args.dictionary)return {};
  const voice=require('./line-voice.cjs'),shot=typeof args.screenshotId==='string'?reader.cardScreenshots?.get(args.screenshotId):null;
  const event=voice.capture(reader.root,reader,args.text,line||args.studyLine,shot?.event||null);
- const take=await voice.resolve(reader.root,event,reader).catch(()=>null);
+ const take=await voice.once(reader.root,event,reader,{peek:!!args.peek});
  if(!take?.clip?.data)return {};
  if(args.peek)return {voiced:true};
  const {data,whole,from,to}=take.clip,shown=whole||data;
  const id=require('node:crypto').randomUUID(),held=reader.cardVoices??=new Map();
- for(const [key,value] of held)if(value.expires<=Date.now())held.delete(key);
- while(held.size>=4)held.delete(held.keys().next().value);
+ held.clear();/* one recording at most, that of the card on screen */
  held.set(id,{event,take,expires:Date.now()+HOLD});
  return {id,data:shown.toString('base64'),mime:require('./game-voice.cjs').kind(shown)?.mime||'audio/wav',...(whole&&{from,to})};
 }

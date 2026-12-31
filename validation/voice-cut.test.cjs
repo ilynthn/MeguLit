@@ -63,6 +63,37 @@ test('no voice is offered with the game sound turned off, for a dictionary word,
  reader.gal.gameMedia=async()=>null;assert.deepEqual(await reader.v4('ankiVoice',{text:LINE}),{});
  config.ankiGameMedia=false;assert.deepEqual(await reader.v4('ankiVoice',{text:LINE}),{});
 });
+/* the recording goes through the bridge's pipe and is cut on the service's own thread, which also answers the lookups */
+test('five words looked up in one line fetch its voice once; the next line drops it',async t=>{
+ const {reader,mine,clips,state,auto}=rig(t),media=reader.gal.gameMedia;let asked=0;
+ reader.gal.gameMedia=async()=>{asked++;await new Promise(r=>setTimeout(r,20));return {...await media(),settled:true};};
+ const looks=[];for(let i=0;i<5;i++)looks.push(reader.v4('ankiVoice',{text:LINE,start:i,end:i+1,peek:true}));
+ assert.deepEqual(await Promise.all(looks),Array(5).fill({voiced:true}));
+ for(let i=0;i<5;i++)await reader.v4('ankiVoice',{text:LINE,start:i,end:i+1,peek:true});
+ assert.ok((await reader.v4('ankiVoice',{text:LINE})).data);await reader.v4('ankiVoice',{text:LINE});await mine();
+ assert.equal(asked,1);assert.deepEqual(clips().map(c=>c.data),[auto.data.toString('base64')]);
+ assert.equal(reader.cardVoices.size,1,'one recording is held');
+ require('../services/line-voice.cjs').next(reader,9);assert.equal(reader.lineTake,null);
+ state.hookSequence=9;await reader.v4('ankiVoice',{text:LINE,peek:true});assert.equal(asked,2,'the same words said again are another line');
+});
+test('a line still being spoken is asked again for the whole voice; a finished silent line never again',async t=>{
+ const {reader}=rig(t),media=reader.gal.gameMedia;let asked=0,settled=false,voiced=true;
+ reader.gal.gameMedia=async()=>{asked++;return voiced?{...await media(),settled}:{matched:true,audio:null,settled};};
+ await reader.v4('ankiVoice',{text:LINE,peek:true});await reader.v4('ankiVoice',{text:LINE,peek:true});assert.equal(asked,1);
+ settled=true;await reader.v4('ankiVoice',{text:LINE});await reader.v4('ankiVoice',{text:LINE});assert.equal(asked,2);
+ voiced=false;settled=false;reader.lineTake=null;asked=0;
+ for(let i=0;i<5;i++)assert.deepEqual(await reader.v4('ankiVoice',{text:LINE,peek:true}),{});assert.equal(asked,1);
+ settled=true;reader.lineTake.at-=5000;for(let i=0;i<3;i++){await reader.v4('ankiVoice',{text:LINE,peek:true});reader.lineTake.at-=60000;}
+ assert.equal(asked,2,'silent and over: remembered');
+});
+test('the bridge tells when a line is over: its voice ended, it stayed silent, or the next one is on',async()=>{
+ const {GalNative}=require('../core/gal-native.cjs');
+ const ask=async(age,wav,later)=>{const gal=Object.create(GalNative.prototype);Object.assign(gal,{lines:[{text:LINE,at:Date.now()-age},...(later?[{text:'次',at:Date.now()-10}]:[])],send(m){setImmediate(()=>gal.mediaPending.get(m.id)({voiced:!!wav,wav}));}});return (await gal.gameMedia(LINE,Date.now(),false)).settled;};
+ const samples=parse(recording()).samples,part=s=>wav(samples.slice(0,Math.round(RATE*s)),RATE).toString('base64');
+ assert.equal(await ask(1500,part(1.95)),false,'still speaking');assert.equal(await ask(1500,part(1.95),true),true);
+ const long=new Int16Array(RATE*6);long.set(samples.slice(0,RATE*2));assert.equal(await ask(5500,wav(long,RATE).toString('base64')),true);
+ assert.equal(await ask(1000,''),false);assert.equal(await ask(4500,''),true);
+});
 test('the longest piece the page sends fits into a request to the service',()=>{
  const server=fs.readFileSync(path.join(__dirname,'../services/server.cjs'),'utf8'),page=fs.readFileSync(path.join(__dirname,'../web/reader/modules/voice-cut.js'),'utf8');
  const lineLimit=new Function('MAX_IMAGES','IMAGES_BYTES',server.slice(server.indexOf('const LINE='),server.indexOf('/* a line too long'))+'return lineLimit;')(6,1e6);

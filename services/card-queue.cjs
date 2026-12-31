@@ -55,7 +55,16 @@ class CardQueue{
     the reason thrown on. pinned: the deck is the card's own (the news deck), not the one in the settings. */
  async save(word,config,audio,extra={},{client=this.anki,before,pinned=false,context={}}={}){
   const key=this.identity(word,config,pinned);
-  await this.sending.get(key);
+  const done=await this.turn(key);
+  try{return await this.saveNow(key,word,config,audio,extra,{client,before,pinned,context});}finally{done();}
+ }
+ /* one note at a time for a word: two that look for the card at the same moment both find none and make one each */
+ async turn(key){
+  while(this.sending.has(key))await this.sending.get(key);
+  let settle;this.sending.set(key,new Promise(resolve=>{settle=resolve;}));
+  return ()=>{this.sending.delete(key);settle();};
+ }
+ async saveNow(key,word,config,audio,extra,{client,before,pinned,context}){
   let result;
   try{await before?.();result=await client.sync(word,config,audio,extra);}
   catch(error){
@@ -94,9 +103,11 @@ class CardQueue{
   for(const {id,state} of [...this.cards.values()]){
    if(this.stopped)return;
    if(state!=='waiting'||!this.cards.has(id))continue;
-   const card=this.read(id);if(!card){this.cards.delete(id);continue;}
-   let settle;this.sending.set(card.key,new Promise(resolve=>{settle=resolve;}));
+   let card;
+   const done=await this.turn(this.cards.get(id).key);
    try{
+    if(this.cards.get(id)?.state!=='waiting')continue;/* the same word went in, or was deleted, while this one waited its turn */
+    card=this.read(id);if(!card){this.cards.delete(id);continue;}
     const config={...current,ankiDeck:card.deck||current.ankiDeck,ankiModel:card.model||current.ankiModel};
     const {id:noteId}=await this.anki.sync(card.word,config,card.audio,card.extra);
     const [note]=await this.anki.call(config,'notesInfo',{notes:[noteId]});
@@ -112,7 +123,7 @@ class CardQueue{
     if(again)return;
     this.write({...this.read(id)||card,state:'refused',code:error.kind||'',reason:clip(error.message,300)});
     this.log('refused '+id+' '+error.message);
-   }finally{this.sending.delete(card.key);settle();}
+   }finally{done();}
   }
  }
  /* the refused ones go again, now into the deck and note type of the settings */
