@@ -386,6 +386,8 @@ function textWindow(h,engine,shown){
 }
 /* the engine set the message of a save a moment ago; its line comes on the text stream right after it */
 const LOADED_MS=1500,loaded=h=>h.engineLoadedAt!==undefined&&(h.now?.()||0)-h.engineLoadedAt<LOADED_MS;
+/* the engine says itself when an earlier line is the message again: it types it on its page, or a save was loaded (Leaf). Without that word it is drawn again */
+const tellsNew=profile=>asked(profile)||profile?.engine==='leaf';
 /* its text window is away, and the page on it comes back with it */
 function keeps(h){return h.engineBodyAway!==undefined&&h.engineBody?.page?.length>0&&allowed(h)&&Profiles.loadEngine(h.engineBodyAway)?.windowKeepsPage===true;}
 /* the game's own save or load page: the engine put its text window away and the game wrote a date at that time (each slot carries the day it was
@@ -488,4 +490,4 @@ const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=i
 /* the text window came up around that click and the engine began a new line in it after: the picture shows the window still coming up, no page over it.
    2026-12-26 (Majiro, cloud run: back at the title and a new game; the click fell 0.1 s after the window, and the first line stayed away until the next) */
 const RISE=600,openedWith=(h,input)=>standingSince(h,input)&&h.engineBodyAway===undefined&&h.engineBodyAwayAt>=input-RISE;
-module.exports={loaded,characters,undrawn,openedWith,judges,mute,offPage,onRow,windowTold,dated,slots,backlog,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,stands,reset};
+module.exports={loaded,tellsNew,characters,undrawn,openedWith,judges,mute,offPage,onRow,windowTold,dated,slots,backlog,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,stands,reset};

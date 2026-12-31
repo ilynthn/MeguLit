@@ -63,6 +63,7 @@ class GalNative {
       this.send({type:'choiceLook',bottom:Math.round(bottom*1000)/1000,line,id});
     };
     this.hooks.pageTurnedTo=text=>this.placement?.turnedTo?.(text)===true;
+    this.hooks.linePlacesTold=()=>this.placement?.left?.at.length>0;
     this.hooks.locateChoices=(options,scriptGroup)=>{
       const identity=JSON.stringify(options);
       if(identity!==this.captureChoices){
@@ -266,9 +267,8 @@ class GalNative {
   sceneLineRead(text,before){
     clearTimeout(this.lineWait);const placed=t=>this.placement?.placedText?.(t)===true;
     if(!placed(before)||placed(text)){this.send({type:'dialogSceneLine'});return;}
-    /* the line before it is in the script, which therefore is loaded, and this text is not. Asking moves the reading position: put back */
-    const foreign=()=>{const h=this.hooks,o=h?.originalText;if(!o)return false;const at=o.save?.(),of=t=>h.resolveSource(String(t).trim())?.status;
-      try{return of(before)==='exact'&&of(text)==='none';}catch{return false;}finally{if(at)o.load?.(at);}};
+    /* the line before it is in the script, which therefore is loaded, and this text is not */
+    const of=t=>require('./page-line.cjs').scriptStatus(this.hooks,t),foreign=()=>of(before)==='exact'&&of(text)==='none';
     let looks=0,last=LINE_LOOKS;const look=()=>{
       if(this.stopped)return;
       const away=this.visualFlags?.dialogScene===true;
@@ -574,7 +574,7 @@ class GalNative {
       if(this.recoverHiddenScene&&client?.[0]>0&&client[1]>0)this.sceneOptions.sceneAspect=client[0]/client[1];
       this.send({type:'captureProfile',recovery:this.sceneRecovery,...this.sceneOptions});
     }
-    if(m.bound===false||m.type==='gameClosed'){this.hooks.pageOver=false;this.backlogObserver=null;this.recoverHiddenScene=false;}
+    if(m.bound===false||m.type==='gameClosed'){this.hooks.pageOver=false;this.hooks.pageUp=null;this.backlogObserver=null;this.recoverHiddenScene=false;}
     if(m.type==='bound'||m.bound===false){
       clearTimeout(this.artScanTimer);
       this.visualFlags={};this.visualPaused=this.visualCovered=this.gpuBoxAway=false;this.visualPage=null;this.engineWindow=undefined;
@@ -625,6 +625,9 @@ class GalNative {
              for that picture (lineStands below), and a line the page's sample text took the place of is read again */
           const placed=m.page!==true&&m.box!==true?this.placement?.standingLine?.():null,came=!!placed&&this.sceneLine===placed.id;
           this.sceneLine=!m.visible&&placed?placed.id:null;
+          const page=require('./page-line.cjs');page.gone(this.hooks);
+          if(under!==undefined)page.over(this.hooks,this.placement.current.text,this.hooks.pageCovers);
+          else if(!m.visible&&placed)page.over(this.hooks,placed.text,()=>this.placement?.standingLine?.()?.id===placed.id);
           if(under!==undefined)require('./page-line.cjs').opened(this.hooks,this.placement.current.text,m.inputAt);
           else if(m.visible)require('./page-line.cjs').closed(this.hooks,stands||came);
           else if(placed)require('./page-line.cjs').opened(this.hooks,placed.text,m.inputAt);
@@ -637,7 +640,7 @@ class GalNative {
        through the title into a new game the engine said it three times, and the last time the old line stood over the caption */
     const own=m.type==='hookDialog'&&typeof m.visible==='boolean'&&(m.reason==='window'||m.reason!=='backlog'&&m.engine===this.hooks.profile?.engine&&require('./engine-body.cjs').asked(this.hooks.profile));
     if(own)this.engineWindow=m.visible;
-    if(own&&m.visible){flags.dialogScene=flags.dialogBox=false;this.hooks.sceneAway=this.hooks.pageOver=false;this.hooks.pageCovers=null;}
+    if(own&&m.visible){require('./page-line.cjs').gone(this.hooks);flags.dialogScene=flags.dialogBox=false;this.hooks.sceneAway=this.hooks.pageOver=false;this.hooks.pageCovers=null;}
     if(m.choiceGroup){flags.dialogScene=false;flags.dialogBox=false;flags.hookDialog=false;}
     /* 2026-12-18 cover mode (euphoria, right click hide/show): the line's own text seen back on the game's picture ends the scene
        probe's box hide, so the captures it paused run again */

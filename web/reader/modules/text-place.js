@@ -1556,7 +1556,7 @@
       let boxes = [];
       /* a row the game types before the reader has its sentence (nothing says how long it gets): the same, while characters keep coming */
       const tail = asTyped && page.lines[page.lines.length - 1], tailKey = tail ? tail.id + ':' + tail.rects.length : '', nowT = performance.now();
-      if (tailRow.key !== tailKey) { tailRow = { key: tailKey, at: nowT }; if (tail) setTimeout(schedule, TAIL_MS + 20); }
+      if (tailRow.key !== tailKey) { tailRow = { key: tailKey, at: nowT }; if (tail) for (const ms of [TAIL_MS, STILL_MS]) setTimeout(schedule, ms + 20); }
       const tailLast = tail && tail !== cur && !tail.vertical && tail.rects.length && nowT - tailRow.at < TAIL_MS ? map(tail.rects[tail.rects.length - 1]) : null;
       if (tailLast && all.length) {
         const x0 = Math.min(...all.map(r => r[0])), x1 = Math.max(Math.max(...all.map(r => r[0] + r[2])), x0 + tailLast[3] * 20), h = tailLast[3], pitch = h * 1.3;
@@ -1591,8 +1591,10 @@
       keep.add(node); layout(node, idx.map(i => map(l.rects[i])), geom, undefined, idx.map(i => l.nativeCells?.[i]), l.vertical === true, l.emBox);
     };
     if (cur) rest(cur, typedOf ? 0 : [...cur.text.slice(0, cur.text.indexOf(readerText))].length, [...readerText].length);
-    /* the translation stands under the sentence's last row: until that row is there it would move down with every new one */
-    { const waits = asTyped && !!readerText && (!cur || growing || nextSentenceBelow(cur, readerText, map)); if (body.classList.contains('megulit-row-typing') !== waits) { body.classList.toggle('megulit-row-typing', waits); window.__megulitHitRegionsRefresh?.(true); } }
+    /* the translation stands under the sentence's last row: until that row is there it would move down with every new one. 2026-12-31 (a player:
+       Japanese and readings, never a translation): the reader's sentence can have a character the engine reports no place for, so a row
+       shorter than the sentence is being typed only while characters come */
+    { const typed = growing && performance.now() - tailRow.at < STILL_MS, waits = asTyped && !!readerText && (!cur || typed || nextSentenceBelow(cur, readerText, map)); if (body.classList.contains('megulit-row-typing') !== waits) { body.classList.toggle('megulit-row-typing', waits); window.__megulitHitRegionsRefresh?.(true); } }
     const ids = new Set(page.lines.map(l => l.id));
     for (const id of [...clones.keys()]) if (!ids.has(id)) clones.delete(id);
     for (const id of [...onScreen.keys()]) if (!ids.has(id)) onScreen.delete(id);

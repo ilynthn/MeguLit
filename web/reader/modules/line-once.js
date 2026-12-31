@@ -36,8 +36,9 @@
  /* Any kana can stand for any kanji here, so a pair is no evidence by itself: 「大丈夫」 was read as 「だよな」 and the end of a line was cut
     off (2026-12-23). What the two copies share outside the pairs decides: 6 or more letters, and at least half of the shorter copy */
  const letters=s=>(s.match(/[ぁ-ゖァ-ヺー々〆〻㐀-䶿一-鿿豈-﫿A-Za-zＡ-Ｚａ-ｚ0-9０-９]/g)||[]).length;
- function variant(a,b){const x=key(a),y=key(b);if(!x||!y)return false;if(x===y)return true;const n=letters(x),short=Math.min(n,letters(y));
-  return readings(x,y).some(({pairs,side})=>{const shared=n-letters(pairs.map(q=>q[side]).join(''));return shared>=6&&shared*2>=short;});}
+ /* readable(base,reading), where a dictionary is at hand: false = that word is not read so (東京 is not そこ), the two are different sentences */
+ function variant(a,b,readable){const x=key(a),y=key(b);if(!x||!y)return false;if(x===y)return true;const n=letters(x),short=Math.min(n,letters(y));
+  return readings(x,y).some(({pairs,side})=>{if(readable&&!pairs.every(([base,reading])=>readable(base,reading)))return false;const shared=n-letters(pairs.map(q=>q[side]).join(''));return shared>=6&&shared*2>=short;});}
  /* b is a written with readings already known for it ([[base,reading],…] of its ruby) */
  function readingOf(a,b,ruby){return Array.isArray(ruby)&&readings(a,b).some(({pairs})=>pairs.every(([m,n])=>ruby.some(r=>r&&r[0]===m&&r[1]===n)));}
  /* the copy to keep: most kanji (the base text); readings it covers become ruby pairs */

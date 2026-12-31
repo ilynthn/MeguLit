@@ -24,6 +24,26 @@ function closed(h, stands) {
   for (const text of took.texts.reverse()) h.pageText?.forget(text); /* or it is an earlier line drawn again */
   h.emitSource(...took.line);
 }
+/* 2026-12-31: a sample sentence of the settings that came after the page was seen became the line, and stayed when the settings were closed.
+   While the engine still has the line there that the page came over (stands), a text that it has not put in its window belongs to the page:
+   it waits here and is no line. Its place in the window makes it one (placed), and so does a page that goes when the line under it has gone.
+   A sentence of the game's own script is never a sample */
+function over(h, placed, stands) { h.pageUp = placed && stands ? { own: flat(placed), stands, last: null } : null; }
+function waits(h, args) {
+  const up = h.pageUp, text = flat(args[0]); if (!up || !text || (args[1] || 'live') !== 'live' || args[5] === true) return false;
+  if (covers(up.own, text) || !up.stands() || scriptStatus(h, args[0]) === 'exact') { up.last = null; return false; }
+  up.last = args; h.trace?.('text of a page over the line: it waits for its place in the text window ' + JSON.stringify(String(args[0]).slice(0, 24)));
+  return true;
+}
+/* the engine put a line in its window */
+function placed(h) { const up = h.pageUp, last = up?.last; if (last && !up.stands()) { up.last = null; h.emitSource(...last); } }
+/* the page is gone */
+function gone(h) { placed(h); h.pageUp = null; }
+/* how the game's script knows this text. Asking moves the reading position: put back */
+function scriptStatus(h, text) {
+  const o = h?.originalText; if (!o) return undefined; const at = o.save?.();
+  try { return h.resolveSource(String(text).trim())?.status; } catch { return undefined; } finally { if (at) o.load?.(at); }
+}
 /* 2026-12-27 (千恋＊万花（千恋万花）, the installed 1.4.47): the game's own backlog hands over one entry by itself some 400 ms before the rest of its page.
    That entry was read as the next line, and it stood over the backlog and, back in the story, over the line that is still there.
    page: the flat text of the backlog page, which holds the line it was opened over. Null when the last text read is that line.
@@ -42,4 +62,4 @@ function logOpened(h, page) {
   return own && all.includes(own) && !own.includes(flat(first.args[0])) ? { line: line.args, texts: [line.args[0], first.args[0]] } : null;
 }
 function logClosed(h, under) { if (under) { h.pageTook = under; closed(h, true); } }
-module.exports = { read, opened, closed, drew, logOpened, logClosed };
+module.exports = { read, opened, closed, over, waits, placed, gone, scriptStatus, drew, logOpened, logClosed };
