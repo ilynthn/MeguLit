@@ -1288,11 +1288,17 @@
     const ends = extras.items.filter(i => i.kind === 'n').flatMap(i => i.rects.map(mapper(i.client || extras.client))).filter(r => r && r[1] + r[3] / 2 < top).map(r => r[1] + r[3]);
     return ends.length ? Math.max(...ends) : null;
   };
+  /* the same as the engine told it with a line that stands on its own, also where the reader lays that line out itself */
+  b.lineNameAbove = (top, height) => {
+    const edge = !page?.lines?.length && line && !line.fallback && line.over > 0 && mapper(line.client)([0, line.over - 1, 1, 1]), low = edge && edge[1] + edge[3];
+    return low && low < top + height / 2 && low > top - height * 2 ? low : null;
+  };
   /* bottom of the game's row right above a glyph on a page, or null: gal.js fits a reading between the two rows; fill: the part of
      a box its font takes (a box taller than its font leaves room the reading can take) */
   /* left, right: where the reading stands. A name over it that nobody told the page of (one MeguLit draws, one read off the picture) is a row too */
   b.placedRowAbove = (top, height, fill = 1, left, right) => {
-    if (!page?.lines?.length) return null;
+    /* a line on its own, not one of a page: the name the game draws over it is all that is known (千恋＊万花（千恋万花）, 2026-12-31) */
+    if (!page?.lines?.length) return b.lineNameAbove(top, height);
     const map = pageMap();
     let bottom = null;
     /* over: the lower edge of the row the game draws itself right above the line (a name on a layer of its own) */
@@ -1966,6 +1972,8 @@
       /* the projected row on the line's place (a projected middle is kept within the box's slack, anchorFrom) */
       const fit = oneRow ? { l: anchor[0] - (rows.single.r - rows.single.l) / 2, r: anchor[0] + (rows.single.r - rows.single.l) / 2 } : first;
       pin(win, sentence, bottomRow ? fit : null);
+      /* the readings were measured before the name over the line was told */
+      if ((sentence.__megulitOver || 0) !== line.over) { sentence.__megulitOver = line.over; b.measurePlacedRuby?.(sentence); }
       return;
     }
     document.body.classList.remove('megulit-place-fallback');
@@ -2125,7 +2133,7 @@
     document.body.classList.remove('megulit-place-gone'); if (m?.clear) line = null; else if (m?.text && (m.fallback || Array.isArray(m.rects))) {
       const text = String(m.text);
       if (!m.fallback && line && !line.currentOnly && !line.nativeCells && line.text !== text) noteReplaced(line);
-      line = { text, engine: m.engine, currentOnly: m.currentOnly === true && !m.fallback && Array.isArray(m.rects), frameLayout: m.frameLayout, previousCells: Array.isArray(m.previousCells) ? m.previousCells : null, nativeCells: Array.isArray(m.nativeCells) && m.nativeCells.length === [...text].length ? m.nativeCells : null, fallback: m.fallback === true, approx: m.approx === true, listed: m.listed === true, emBox: m.emBox > 0 ? m.emBox : 0, rects: m.rects, client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight] };
+      line = { text, engine: m.engine, currentOnly: m.currentOnly === true && !m.fallback && Array.isArray(m.rects), frameLayout: m.frameLayout, previousCells: Array.isArray(m.previousCells) ? m.previousCells : null, nativeCells: Array.isArray(m.nativeCells) && m.nativeCells.length === [...text].length ? m.nativeCells : null, fallback: m.fallback === true, approx: m.approx === true, listed: m.listed === true, over: m.over > 0 ? m.over : 0, emBox: m.emBox > 0 ? m.emBox : 0, rects: m.rects, client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight] };
       if (!m.fallback && !placesCome) { placesCome = true; if (profileOn('page.placesOverFlow')) b.islandPage?.placed?.(); }
     } schedule(); }
   const pageGone = () => { for (const n of document.querySelectorAll('.megulit-old-line')) n.remove(); clones.clear(); document.body.classList.remove('megulit-place-asleep'); };
