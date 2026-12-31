@@ -63,3 +63,13 @@ test(label+' leaves the owner and permissions of the games in its shadow folders
  assert.ok(fs.existsSync(path.join(root,'data/rgss-shadow/rgss-1/game.exe')));
  assert.equal(fs.readFileSync(require('../services/launch-path.cjs').compatiblePath(root,exe),'utf8'),'x');
 });
+
+test('locking the installation takes away what others were given on the installation folder itself',{skip:!windows&&'Windows permissions'},t=>{
+ const sid=/S-1-\d+(-\d+)+/.exec(whoami('/user','/fo','csv','/nh'))[0],admin=/S-1-16-(12288|16384)/.test(whoami('/groups'));
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-root-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ for(const file of ['MeguLit.exe','services/a.cjs','runtime/node.exe','data/words.json','cache/update/x.bin'])write(path.join(root,file));
+ execFileSync(path.join(SYSTEM,'icacls.exe'),[root,'/grant','*S-1-1-0:(OI)(CI)F','/Q'],{windowsHide:true,stdio:'ignore'});
+ assert.match(acls(root)['./services/a.cjs'],/;;;WD\)/,'everyone can change the code before');
+ const text=NO_TASKS+(admin?E.enableScript({sid}):E.enableScript({sid}).replaceAll(ADMINS,sid)),r=powershell(root,text);assert.equal(r.status,0,r.stderr);
+ const now=acls(root);for(const name of ['.','./MeguLit.exe','./services','./services/a.cjs','./runtime/node.exe'])assert.doesNotMatch(now[name],/;;;WD\)/,name);
+});

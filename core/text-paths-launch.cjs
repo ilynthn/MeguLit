@@ -20,7 +20,7 @@ const W=require('./text-paths-web.cjs'),U=require('./text-paths-unity.cjs');
    the program in setup/unity-text (pack.json lists its files); a pack a test build stages into runtime/unity-text comes first. */
 function unityPack(root){const fs=require('node:fs');for(const dir of [path.join(root,'runtime','unity-text'),path.join(root,'setup','unity-text')]){try{if(fs.existsSync(path.join(dir,'MeguLitUnityText.dll')))return dir;}catch{}}return null;}
 
-async function prepare({root,exe,profile={},original=null,gameId=null,title='',enabled=false,ownerTestGrant=null,shadowRoot=null,unityPlugin=null,trace=()=>{}}){
+async function prepare({root,exe,profile={},original=null,gameId=null,title='',enabled=false,ownerTestGrant=null,shadowRoot=null,unityPlugin=null,trace=()=>{},elevation=require('../services/elevation.cjs')}){
  if(!exe||require('./library-mode.cjs').libraryOnly(root))return null;
  /* An opaque, locally validated test grant is independent of compositor/roles. The session rechecks both the
     authority and the exact executable/effective Lua members before creating any private launch files. */
@@ -81,7 +81,16 @@ async function prepare({root,exe,profile={},original=null,gameId=null,title='',e
   }
   const session=new U.UnityTextPath({canary,form,sourceOnly:kind==='il2cpp'});session.legacyDialogue=legacyDialogue;const port=await session.listen();
   if(require('./library-mode.cjs').libraryOnly(root)){await session.stop();return null;}
-  let sh;try{sh=U.makeShadow({exe,shadowRoot:shadowRoot||path.join(root,'data','unity-shadow'),pack,plugin:unityPlugin,port,form:!!form,sourceScope:session.il2cpp?.scope,steamAppId:steam,legacy:legacyDialogue,loader});}catch(e){session.stop();trace('text-paths-unity-skipped',{error:e.message});return null;}
+  /* #2601: an elevated MeguLit starts the game elevated. In an installation only administrators can change, the loader and plugins then come
+     from there too and are locked and checked before every start (services/elevation.cjs lockShadow); when that fails the game starts from
+     its own folder without the plugin, the trace tells the launch (services/bridge.cjs) and the page says why. Where anyone can change
+     MeguLit's own files, locking these would protect nothing: as before */
+  const skip=async(error,extra={})=>{await session.stop();trace('text-paths-unity-skipped',{error,...extra});return null;};
+  const guard=await elevation.elevated()?await elevation.installationLock(root):'open';
+  if(guard==='unknown')return skip('UNITY_SHADOW_UNSAFE');
+  const locked=guard==='locked';
+  let sh;try{sh=U.makeShadow({exe,shadowRoot:shadowRoot||U.shadowRoot(root,locked),moveFrom:locked&&!shadowRoot?U.shadowRoot(root,false):null,pack,plugin:unityPlugin,port,form:!!form,sourceScope:session.il2cpp?.scope,steamAppId:steam,legacy:legacyDialogue,loader});}catch(e){return skip(e.message,e.cause?.code?{code:e.cause.code}:{});}
+  if(locked){const done=await elevation.lockShadow(root,sh.shadow);if(!done.ok)return skip('UNITY_SHADOW_UNSAFE',{code:done.code});}
   if(ownerTestGrant&&!await require('./owner-tests.cjs').registerLaunch(ownerTestGrant,{exe:sh.exe,engine:'unity'})){await session.stop();trace('owner-test-shadow-refused');return null;}
   trace('text-paths-unity',{shadow:sh.shadow,links:sh.links,copies:sh.copies,junctions:sh.junctions});
   if(session.il2cpp){const unsub=O.onRevoke(ownerTestGrant,()=>{session.stop().catch(()=>{});});session.sourceCleanup=()=>{unsub();O.revoke(ownerTestGrant);};}

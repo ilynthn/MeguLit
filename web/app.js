@@ -538,7 +538,8 @@ async function startGame(id,button,force=false,retryChoice=null,resumed=false){
   const result=resumed?await followLaunch(id):await api('launch',{id,...choice});started=true;
   if(choice.mode==='learn')await waitReader();
   else readerNotice('');
-  toast(result.action==='focused'?text.focusDone:result.action==='running'?text.runningDone:text.launchDone);
+  /* #2601: started, but without the Unity plugin (launch-feedback.js UNITY_SHADOW_UNSAFE) */
+  toast(result.notice?launchReason(result.notice,locale):result.action==='focused'?text.focusDone:result.action==='running'?text.runningDone:text.launchDone);
   /* v1.1.6 (user): launching a game no longer hides the home window; the game is just brought to the front */
   api('focus_game',{id}).catch(()=>{});model=await api('home');if(route==='home')home();
  }catch(error){

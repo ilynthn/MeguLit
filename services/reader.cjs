@@ -502,8 +502,8 @@ class Reader{
  scriptExecutable(exe){
   const selected=this.expectedExecutable;
   if(!selected||!exe||!this.root)return exe;
-  const shadows=path.resolve(this.root,'data','unity-shadow');
-  if(path.relative(shadows,path.dirname(path.dirname(exe)))!=='')return exe;
+  const shadows=require('../core/text-paths-unity.cjs').shadowRoots(this.root).map(base=>path.resolve(base)).find(base=>path.relative(base,path.dirname(path.dirname(exe)))==='');
+  if(!shadows)return exe;
   try{
    const key=require('../core/text-paths-unity.cjs').shadowKey(selected,'il2cpp');
    const expectedCopy=path.join(shadows,key,path.basename(selected));

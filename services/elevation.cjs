@@ -88,7 +88,8 @@ function enableScript({sid}){
   "$root=(Get-Location).ProviderPath;$exe=Join-Path $root 'MeguLit.exe'",
   ...unlinkGames,
   "& $icacls $root /setowner '*S-1-5-32-544' /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
-  "& $icacls (Join-Path $root '*') /reset /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
+  // the installation folder too: a permission somebody gave on it by name stays when only what is inherited is taken away below
+  "& $icacls $root /reset /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
   "& $icacls $root /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
   /* 维护者：锁了也不要影响用户自己调整东西。只放开纯数据（不会被执行）：设置和存档 data、日志 logs、适配配置 The Seed（只按 JSON 读）、
      secrets、根目录的 *.json 数据文件。会被执行的（exe、node、services、core、native、web、runtime、cache 里的更新包）保持只读 */
@@ -138,6 +139,76 @@ async function runElevated(root,script,exec=run){
 async function runHere(root,script,exec=run){
  const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-EncodedCommand',encodePowerShell(script)],{cwd:root,timeout:300000});
  return {ok:result.code===0,code:result.code,hresult:/0x[0-9A-F]{8}/.exec(result.stderr)?.[0]};
+}
+/* 2026-12-26 (#2601): a Unity game started by an elevated MeguLit runs elevated, and so do the loader and plugins in its shadow folder
+   (core/text-paths-unity.cjs makeShadow). Under data/ a standard program could swap them between the copy and the start, or rename the
+   folder and put another in its place. An elevated MeguLit in a locked installation therefore builds the shadow under it
+   (cache/unity-shadow, core/text-paths-launch.cjs) and, before every start, makes MeguLit's own files in it (the loader, BepInEx, the
+   .NET runtime, the plugins) the administrators' and checks that nothing from the installation down to them can be changed without
+   administrator rights. The game's own files (hard links) and folders (junctions) are never touched: an ACL set on a hard link is the
+   game's own file. The elevated game itself still writes its logs, config, interop cache and saves. Paths come in through the
+   environment, never into the script's text. Exit 4: a step failed; 5: still writable by someone else. Either way the plugin stays off. */
+const SHADOW_OURS=['winhttp.dll','doorstop_config.ini','.doorstop_version','BepInEx','dotnet','MeguLit','megulit-shadow.json','steam_appid.txt'];
+const SHADOW_UNSAFE=5;
+const weakFunction=[
+ "$trusted=@('S-1-5-32-544','S-1-5-18','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')",
+ // write data, append, extended attributes, delete child, attributes, delete, change permissions, take ownership, generic all / write
+ "$writes=0x500D0156",
+ "function Weak($p){$acl=Get-Acl -LiteralPath $p;if($trusted -notcontains $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value){return $true}",
+ " foreach($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){$sid=$rule.IdentityReference.Value",
+ "  if($rule.AccessControlType -ne 'Allow' -or $trusted -contains $sid -or $sid -eq 'S-1-3-0'){continue}",
+ "  if(([int64]$rule.FileSystemRights -band $writes) -ne 0){return $true}}",
+ " return $false}",
+];
+/* 'locked': only administrators can change the installation folder (enableScript above did that); 'open': others can; 'unknown': the
+   question itself failed. Reads only */
+const LOCK_CHECK=["$ErrorActionPreference='Stop'",...systemTools,...weakFunction,"if(Weak (Get-Location).ProviderPath){exit "+SHADOW_UNSAFE+"};exit 0"].join('\n');
+async function installationLock(root,exec=run){
+ const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-EncodedCommand',encodePowerShell(LOCK_CHECK)],{cwd:root,timeout:60000});
+ return result.code===0?'locked':result.code===SHADOW_UNSAFE?'open':'unknown';
+}
+function shadowLockScript(){
+ const grant=flags=>`'*S-1-5-32-544:${flags}F' '*S-1-5-18:${flags}F' '*S-1-5-32-545:${flags}RX'`;
+ return [
+  "$ErrorActionPreference='Stop'",
+  ...systemTools,
+  "$sep=[IO.Path]::DirectorySeparatorChar;$root=(Get-Location).ProviderPath.TrimEnd($sep);$shadow=[IO.Path]::GetFullPath([string]$env:MEGULIT_UNITY_SHADOW).TrimEnd($sep)",
+  "if(-not $shadow.StartsWith($root+$sep,[StringComparison]::OrdinalIgnoreCase)){exit 4}",
+  ...weakFunction,
+  "function Linked($p){([IO.File]::GetAttributes($p) -band [IO.FileAttributes]::ReparsePoint) -ne 0}",
+  "$ours=@("+SHADOW_OURS.map(n=>`'${n}'`).join(',')+")|ForEach-Object{Join-Path $shadow $_}|Where-Object{Test-Path -LiteralPath $_}",
+  // everything of ours, never through a link (Windows PowerShell's -Recurse can follow junctions); a link in there stops before any change
+  "function Walk($p){$p;if((Test-Path -LiteralPath $p -PathType Container) -and -not (Linked $p)){foreach($c in Get-ChildItem -LiteralPath $p -Force){Walk $c.FullName}}}",
+  "$entries=@(foreach($item in $ours){Walk $item})",
+  "foreach($entry in $entries){if(Linked $entry){exit 4}}",
+  // a folder on the way that leads elsewhere (cache moved to another drive) has parents this does not check
+  "$dir=$shadow;while($dir -and $dir -ine $root){if(Linked $dir){exit 4};$dir=Split-Path $dir -Parent}",
+  /* the folders below the installation down to the shadow only get their owner: no /T, no inheritance change, nothing reaches the
+     game's files (an administrator's new folder can belong to the user where policy says so) */
+  "$dir=$shadow;while($dir -and $dir -ine $root){& $icacls $dir /setowner '*S-1-5-32-544' /C /Q | Out-Null;if($LASTEXITCODE -ne 0){exit 4};$dir=Split-Path $dir -Parent}",
+  "foreach($item in $ours){",
+  " & $icacls $item /setowner '*S-1-5-32-544' /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){exit 4}",
+  " if(Test-Path -LiteralPath $item -PathType Container){",
+  "  if(Get-ChildItem -LiteralPath $item -Force){& $icacls (Join-Path $item '*') /reset /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){exit 4}}",
+  `  & $icacls $item /inheritance:r /grant:r ${grant('(OI)(CI)')} /C /Q | Out-Null}else{& $icacls $item /inheritance:r /grant:r ${grant('')} /C /Q | Out-Null}`,
+  " if($LASTEXITCODE -ne 0){exit 4}}",
+  // every folder from the installation down to the shadow (renaming one would put another shadow in its place), then all of ours
+  "$dir=$shadow;while($true){if(Weak $dir){exit "+SHADOW_UNSAFE+"};if($dir -ieq $root){break};$dir=Split-Path $dir -Parent;if(-not $dir){exit 4}}",
+  "foreach($entry in @(foreach($item in $ours){Walk $item})){if((Linked $entry) -or (Weak $entry)){exit "+SHADOW_UNSAFE+"}}",
+  "exit 0",
+ ].join('\n');
+}
+/* A second name of a file shares its permissions: one of ours that is also a file elsewhere (the game's) is never touched */
+function sharedFile(p){
+ let t;try{t=fs.lstatSync(p);}catch(e){if(e.code==='ENOENT')return false;throw e;}
+ return t.isSymbolicLink()||(t.isDirectory()?fs.readdirSync(p).some(n=>sharedFile(path.join(p,n))):t.nlink>1);
+}
+/* Only for an elevated MeguLit in a locked installation (the caller checks): runs here, no confirmation. {ok:false} keeps the plugin off */
+async function lockShadow(root,shadow,exec=run){
+ try{if(SHADOW_OURS.some(n=>sharedFile(path.join(shadow,n))))return {ok:false,code:4};}catch{return {ok:false,code:4};}
+ const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-EncodedCommand',encodePowerShell(shadowLockScript())],
+  {cwd:root,env:{...process.env,MEGULIT_UNITY_SHADOW:shadow},timeout:60000});
+ return {ok:result.code===0,code:result.code};
 }
 /* The desktop host's MEGULIT_DESKTOP_USER_SID; a service started without it uses its own account's SID.
    whoami prints names in the console code page, not UTF-8: only the ASCII SID is read from it */
@@ -302,4 +373,4 @@ async function takePendingAttach(root,isTakeover=takeoverHost,now=Date.now){
   return mode==='learn'?{gameId,at,mode,...(languages===undefined?{}:{languages})}:{gameId,at};
  }catch{return null;}finally{fs.rmSync(claim,{force:true});}
 }
-module.exports={relaunchForGame,rememberAttach,takePendingAttach,TASK,exePath,elevated,silent,enableScript,disableScript,enableSilent,disableSilent,relaunch,ensureDefault,optedOut,installedHere};
+module.exports={shadowLockScript,lockShadow,installationLock,SHADOW_OURS,relaunchForGame,rememberAttach,takePendingAttach,TASK,exePath,elevated,silent,enableScript,disableScript,enableSilent,disableSilent,relaunch,ensureDefault,optedOut,installedHere};

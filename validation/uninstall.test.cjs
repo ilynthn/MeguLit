@@ -64,6 +64,9 @@ test('keep data: Anki, data minus caches and secrets stay; everything else in th
  const kept=p.root.kept.map(x=>path.relative(f.root,x)).sort(),removed=p.root.remove.map(x=>path.relative(f.root,x)).sort();
  assert.deepEqual(kept,['Anki','data\\assets','data\\config','data\\megulit.sqlite','data\\preferences.json','secrets'].map(x=>x.replace(/\\/g,path.sep)));
  for(const x of ['MeguLit.exe','cache','logs','migration','runtime','web','data\\cache','data\\voice-cache','data\\update-installed.json'])assert.ok(removed.includes(x.replace(/\\/g,path.sep)),x);
+ /* #2601: saves Unity games wrote in their locked shadow folder */
+ fs.mkdirSync(path.join(f.root,'cache','unity-shadow','Game.exe-1'),{recursive:true});const again=U.plan({...opts(f),keepData:true}).root;
+ assert.ok(again.kept.includes(path.join(f.root,'cache','unity-shadow')));assert.ok(again.remove.includes(path.join(f.root,'cache','webview-profile')));assert.ok(!again.remove.includes(path.join(f.root,'cache')));
  const all=U.plan({...opts(f),keepData:false});assert.equal(all.root.kept.length,0);assert.ok(all.root.remove.some(x=>path.basename(x)==='data')&&all.root.remove.some(x=>path.basename(x)==='secrets'));
  assert.ok(all.root.remove.includes(path.join(f.root,'Anki')));
  fs.rmSync(f.base,{recursive:true,force:true});

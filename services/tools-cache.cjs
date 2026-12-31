@@ -12,7 +12,7 @@ const fs=require('node:fs'),path=require('node:path');
 const PROTECTED=['data/megulit.sqlite','data/megulit.sqlite-wal','data/megulit.sqlite-shm','data/tome.sqlite','data/config','data/assets','data/sentence-scenes',
  'data/saved-voice','data/user-dictionaries','data/game-memory','data/novel-translations','data/novel-cache','data/cache/anki-media','data/original-text',
  'data/scene-shots','data/screenshots','data/cards','data/backups','data/ui-state.json','data/window-state.json','secrets','anki','Anki','migration',
- 'cache/update/hot-rollback','cache/game-fonts','cache/unity-font','cache/game-launch','logs',
+ 'cache/update/hot-rollback','cache/game-fonts','cache/unity-font','cache/game-launch','cache/unity-shadow','logs',
  /* not caches: the text stream HookBridge remembers per game (native/HookBridge.cs, E520: the first line is replaced after a
     restart), the installed voice separation models and pylib, the CG ratings */
  'data/hook-streams','data/vocal-sep','data/cg-rating'];

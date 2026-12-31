@@ -93,6 +93,7 @@ function Root-Lists([bool]$keep) {
   foreach ($e in @(Get-ChildItem -LiteralPath $Root -Force -ErrorAction SilentlyContinue)) {
     $n = $e.Name.ToLower()
     if ($keep -and $n -eq 'data') { foreach ($d in @(Get-ChildItem -LiteralPath $e.FullName -Force -ErrorAction SilentlyContinue)) { if ($dataCaches -contains $d.Name.ToLower()) { $remove += $d.FullName } else { $kept += $d.FullName } } }
+    elseif ($keep -and $n -eq 'cache' -and (Test-Path -LiteralPath (Join-Path $e.FullName 'unity-shadow'))) { foreach ($d in @(Get-ChildItem -LiteralPath $e.FullName -Force -ErrorAction SilentlyContinue)) { if ($d.Name -eq 'unity-shadow') { $kept += $d.FullName } else { $remove += $d.FullName } } }
     elseif ($keep -and ($n -eq 'secrets' -or $n -eq 'anki' -or $e.Name -eq $keepNote)) { $kept += $e.FullName }
     else { $remove += $e.FullName }
   }
