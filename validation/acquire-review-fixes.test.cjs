@@ -69,7 +69,7 @@ test('a failed deploy says what happened to the game files: half replaced, not s
   assert.match(out.half.text, /没能把文件全部放回去/);
   assert.match(out.half.text, /\.megulit-japanese-import/, 'says where the backup of the original files is');
   assert.doesNotMatch(out.half.text, /已恢复原样/);
-  assert.deepEqual(out.half.buttons, ['打开帮助 · 提取日志']);
+  assert.deepEqual(out.half.buttons, ['打开反馈 · 提取日志']);
   assert.ok(!out.half.footer.includes('我手上有日文原版'), 'no second import over a half replaced game');
   assert.ok(out.half.footer.includes('还原成原来的版本'), '#2190: the import kept a record, so the undo is one click');
   assert.equal(out.half.waiting, true, 'a second press does not start a second undo'); assert.match(out.half.refused, /游戏正在运行/);
