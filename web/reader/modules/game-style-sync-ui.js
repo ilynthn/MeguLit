@@ -108,7 +108,7 @@
    // Width: where the game wraps (from a wrapped line) plus one character of slack for spacing differences; without a
    // wrapped line, the longest measured line plus two characters.
    const adv=r.advance>0?r.advance*100/cw:step*ch/cw,wrap=Number(r.wrapWidth)||0;out.width=Math.round(clamp(wrap>0?wrap+adv:Math.max(Number(b.galPreferences().width)||60,
-    (Number(s.width)||0)+adv*2),20,100-out.x)*10)/10;}
+    (Number(s.width)||0)+adv*2),20,100-out.x)*10)/10;out.widthSource='';}
   return out;}
  // Moves the box until MeguLit's first glyph ink sits where the game's first glyph ink was measured (client pixels).
  function correct(target){

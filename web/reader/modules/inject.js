@@ -75,6 +75,8 @@
     .sentence-window.megulit-cn-active { flex-direction:column!important; justify-content:flex-start!important; overflow-y:auto; }
     .megulit-cn-row { width:100%; box-sizing:border-box; margin-top:6px; padding:0; background:transparent; border:0; color:var(--theme-textSecondary,#c6c6d2); font-family:'Microsoft YaHei','Noto Sans SC',sans-serif; font-size:18px; line-height:1.6; flex-shrink:0; }
     .megulit-cn-row { text-align:left!important; align-self:stretch; }
+    body.megulit-user-wide:not(.megulit-anchored):not(.megulit-placed) .megulit-soft-break { display:none; }
+    body.megulit-user-wide:not(.megulit-anchored):not(.megulit-placed) .megulit-soft-break.megulit-soft-space { display:inline; white-space:normal; }
     .megulit-cn-output { white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; text-align:left!important; text-align-last:left!important; }
     body.mini-mode .megulit-cn-row { font-size:16px; }
     [data-megulit-transparent], [data-megulit-transparent]::before, [data-megulit-transparent]::after {
@@ -110,6 +112,26 @@
     const source=['script','patch','official','machine','local','api','mt','filled'].includes(context?.source)?context.source:'unknown';
     Object.assign(node.dataset,{translationSource:context?.cached?'cache':source,translationOrigin:source,translationProvider:context?.provider||''});
   };
+  /* 2026-12-28 (大穢（大秽）, KiriKiri, no engine places: the text box dragged twice as wide, and the translation still turned after
+     「年轻人们穿着时髦衣服，」): the script breaks its Japanese by hand to fit the game's box and the translator hands the break back. In the reader's own
+     box, once the user dragged it wider by hand, a row that ends in a comma goes on, and turns where the user's width ends. Nobody else's layout moves. The break stays in the text: a line that stands on the
+     game's own rows keeps it (web-two-row-translation.test.cjs), and so does every break after anything but a comma */
+  function softBreaks() {
+    if (!output || output.dataset.state !== 'ready' || !output.textContent.includes('\n') || output.querySelector('.megulit-soft-break')) return;
+    const nodes = [], walker = document.createTreeWalker(output, NodeFilter.SHOW_TEXT); while (walker.nextNode()) nodes.push(walker.currentNode);
+    let before = '';
+    for (let node of nodes) {
+      const at = node.data.indexOf('\n'); if (at < 0) { before = node.data.trimEnd().slice(-1) || before; continue; }
+      /* one text node may hold several rows: each break gets a node of its own */
+      if (node.data !== '\n') { const rest = node.splitText(at); before = node.data.trimEnd().slice(-1) || before; if (rest.data !== '\n') nodes.splice(nodes.indexOf(node) + 1, 0, rest.splitText(1)); node = rest; }
+      if (/[，、；,;]/.test(before)) {
+        const span = node.parentNode === output ? document.createElement('span') : node.parentNode;
+        if (span !== node.parentNode) { node.replaceWith(span); span.append(node); }
+        span.classList.add('megulit-soft-break'); span.classList.toggle('megulit-soft-space', /[,;]/.test(before));
+      }
+    }
+  }
+  bridge.softBreaks = softBreaks;
   function setText(text, error = false, animate = false, context=null) {
     if (!output) return;
     translatedLine = bridge.current;
@@ -127,6 +149,7 @@
         const latin=document.createElement('span');latin.className='megulit-latin';latin.textContent=part;return latin;
       }));
     }
+    if (document.body?.classList.contains?.('megulit-user-wide')) softBreaks();
     output.style.opacity = error ? '.7' : '';
     settled();
   }
