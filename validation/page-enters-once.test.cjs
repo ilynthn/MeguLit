@@ -26,10 +26,10 @@ test('a page comes in once: the end of the start does not play its entrance agai
    const boot=html.classList.contains('app-boot');window.__megulitTest.navigate('${route}');
    /* the page itself, not the spinner that stands there while it is read */await until(()=>main.dataset.lastRoute==='${route}','the page');
    const seen=[],t0=performance.now();let over=null;
-   /* to half a second after the start is over: an entrance takes 0.28 s */
+   /* to half a second after the start is over (an entrance takes 0.28 s), and on a slow machine until enough frames were seen */
    for(;;){await frame();const now=performance.now()-t0,page=[...main.children].filter(n=>n.checkVisibility()&&!n.matches('.tabs,dialog'));
     if(page.length)seen.push([Math.round(now),Math.min(...page.map(n=>Number(getComputedStyle(n).opacity)))]);
-    if(!html.classList.contains('app-boot'))over??=now;if(over!==null&&now>over+500&&now>1000)break;if(now>20000)throw Error('The start does not end');}
+    if(!html.classList.contains('app-boot'))over??=now;if(over!==null&&now>over+500&&now>1000&&seen.length>10)break;if(now>20000)throw Error('The start does not end');}
    const up=seen.findIndex(([,o])=>o===1);return {boot,frames:seen.length,up:seen[up]?.[0]??null,over:Math.round(over),again:up<0?[]:seen.slice(up).filter(([,o])=>o<1).slice(0,5)};})()`);
   const say=route+' '+JSON.stringify(got);
   assert.equal(got.boot,during,say);assert.ok(got.frames>10&&got.up!==null,'the page came in: '+say);
