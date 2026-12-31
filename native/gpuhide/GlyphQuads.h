@@ -811,6 +811,10 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
  void TextTop(const std::vector<Rect> &cs) { float top = cs[0].y0; for (auto &r : cs) top = (std::min)(top, r.y0); batchTop = batched ? (std::min)(batchTop, top) : top; batched = true; }
  void Report(Group &g, const std::vector<Rect> &cs, bool moved = false, bool startup = false) {
   if (bodyRecheck && CmvsFrame().WaitForBody(g, cs, [&](void *tex) { return LearnedAtlas(tex); })) return;
+  /* 2027-01-01 (Dark Blue, a game that pastes its letters on a picture of its own): the typewriter's first character came as a line of its own, and the
+     page-turn mark, one quad, was as many as the line has. The layer took the mark for the dialogue, said the text was hidden, and nothing looked
+     for the real one any more, on later starts either. One quad teaches nothing, unless it is known to be a letter; the next line is there soon */
+  if (!learned && !startup && cs.size() == 1 && !cs[0].traced) return;
   if (moved) { learned = false; atlases.clear(); hitSent = false; }
   float h = 0; Rect box{ 1e30f, 1e30f, -1e30f, -1e30f }; for (auto &r : cs) { h += r.y1 - r.y0; box.x0 = (std::min)(box.x0, r.x0); box.y0 = (std::min)(box.y0, r.y0); box.x1 = (std::max)(box.x1, r.x1); box.y1 = (std::max)(box.y1, r.y1); } h /= cs.size();
   char b[256];
