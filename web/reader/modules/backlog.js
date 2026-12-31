@@ -212,7 +212,7 @@
  @media (prefers-reduced-motion: reduce){.megulit-backlog[data-open],.megulit-backlog[data-leaving]{animation-duration:1ms}}`;
  document.head.append(style);
 
- let panel=null,query='',pageSize=20,refresh=0;
+ let panel=null,query='',pageSize=20,refresh=0,drawn=new Map();
  const earlier=()=>({zh:'加载更早的记录',ja:'以前のログを表示',en:'Load older lines'})[window.__megulitI18n?.get?.()||'zh']||'Load older lines';
  function refreshLog(){if(!panel||refresh)return;refresh=requestAnimationFrame(()=>{refresh=0;if(panel)render();});}
  const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
@@ -232,17 +232,19 @@
   it.append(name,body,time,actions);return it;}
  // Past lines get the same furigana as the current line (gal.js rubyAnnotations: game ruby, then whole dictionary
  // words, E138) as they scroll into view, so a long log is never tokenized all at once.
- const rubyCache=new Map();let rubyObserver=null;
+ const rubyCache=new Map(),rubyAgain=new Set();let rubyObserver=null;
  function annotate(src){const text=src.__logText;if(!text||query||!b.rubyAnnotations)return;
   const apply=list=>{if(!src.isConnected||src.__logText!==text||query||!Array.isArray(list)||src.hasAttribute('data-ruby'))return;const box=src.closest('.megulit-log-list'),end=!!box&&box.scrollHeight-box.scrollTop-box.clientHeight<40,chars=[...src.querySelectorAll('.char-token')];let added=0;
    for(const a of list){const run=chars.slice(a.start,a.end);if(!a.reading||!run.length||run.length!==a.end-a.start||run.some(c=>c.parentNode!==src))continue;const rb=document.createElement('span');rb.className='megulit-log-rb';rb.dataset.reading=a.reading;run[0].before(rb);rb.append(...run);added++;}
    if(added)src.setAttribute('data-ruby','');if(end)box.scrollTop=box.scrollHeight;};
   if(rubyCache.has(text)){apply(rubyCache.get(text));return;}
-  b.rubyAnnotations(text).then(list=>{if(Array.isArray(list)){rubyCache.set(text,list);if(rubyCache.size>600)rubyCache.delete(rubyCache.keys().next().value);}apply(list);}).catch(()=>{});}
- function watchRuby(list){rubyObserver?.disconnect();rubyObserver=null;if(query||!b.rubyAnnotations)return;
-  if(typeof IntersectionObserver!=='function'){for(const src of list.querySelectorAll('.megulit-log-src'))annotate(src);return;}
-  const observer=rubyObserver=new IntersectionObserver(seen=>{for(const e of seen)if(e.isIntersecting){observer.unobserve(e.target);annotate(e.target);}},{root:list,rootMargin:'400px 0px'});
-  for(const src of list.querySelectorAll('.megulit-log-src'))observer.observe(src);}
+  b.rubyAnnotations(text).then(list=>{if(Array.isArray(list)){rubyCache.set(text,list);if(rubyCache.size>600)rubyCache.delete(rubyCache.keys().next().value);}else rubyAgain.add(src);apply(list);}).catch(()=>{rubyAgain.add(src);});}
+ /* fresh: the rows drawn just now; the others are watched or annotated already. A row whose reading was not ready is asked again. */
+ function watchRuby(list,fresh){if(query||!b.rubyAnnotations){rubyObserver?.disconnect();rubyObserver=null;rubyAgain.clear();return;}
+  const rows=new Set([...fresh,...rubyAgain].filter(src=>src.isConnected));rubyAgain.clear();
+  if(typeof IntersectionObserver!=='function'){for(const src of rows)annotate(src);return;}
+  rubyObserver??=new IntersectionObserver((seen,observer)=>{for(const e of seen)if(e.isIntersecting){observer.unobserve(e.target);annotate(e.target);}},{root:list,rootMargin:'400px 0px'});
+  for(const src of rows)rubyObserver.observe(src);}
 
  // ── Place: opens in the middle of the game window and follows it ─────────────────────────────────────────────────
  // While bound the overlay spans the whole desktop (GalWindowBridge), so centring in the page put the log in the
@@ -277,16 +279,26 @@
  function render(){if(!panel)return;applyVars(panel);placePanel();const list=panel.querySelector('.megulit-log-list'),atEnd=list.scrollHeight-list.scrollTop-list.clientHeight<40;
   panel.querySelector('h3').textContent=t('title');panel.querySelector('.megulit-log-count').textContent=t('count',{n:entries.length});panel.querySelector('footer').textContent=t('hint');
   const search=panel.querySelector('.megulit-log-search input');search.placeholder=t('search');for(const [k,sel] of [['close','[data-close]'],['settings','[data-settings]']]){const x=panel.querySelector(sel);x.title=t(k);x.setAttribute('aria-label',t(k));}
-  list.replaceChildren();const q=query.toLowerCase(),matched=entries.map((e,i)=>[e,i]).filter(([e])=>!q||e.src.toLowerCase().includes(q)||String(e.tr).toLowerCase().includes(q)),shown=matched.slice(-pageSize);
-  if(matched.length>shown.length){const more=document.createElement('button');more.type='button';more.textContent=earlier();more.onclick=()=>{const previous=list.scrollHeight;pageSize+=40;render();list.scrollTop=Math.max(0,list.scrollHeight-previous);};list.append(more);}
-  if(!shown.length){const e=document.createElement('div');e.className='megulit-log-empty';e.textContent=entries.length?t('noMatch',{q:query}):t('empty');list.append(e);return;}
-  let prev=0;for(const [entry,i] of shown){if(entry.at&&(!prev||entry.at-prev>10*60*1000)){const br=document.createElement('div');br.className='megulit-log-break';const d=new Date(entry.at);br.textContent=(prev?'':(d.getMonth()+1)+'/'+d.getDate()+' ')+clock(entry.at);list.append(br);}prev=entry.at||prev;for(const [piece,last] of pieces(entry))list.append(item(piece,last&&i===entries.length-1));}
+  const q=query.toLowerCase(),matched=entries.map((e,i)=>[e,i]).filter(([e])=>!q||e.src.toLowerCase().includes(q)||String(e.tr).toLowerCase().includes(q)),shown=matched.slice(-pageSize);
+  const wanted=[],fresh=[],kept=new Map();
+  if(matched.length>shown.length){const more=document.createElement('button');more.type='button';more.textContent=earlier();more.onclick=()=>{const previous=list.scrollHeight;pageSize+=40;render();list.scrollTop=Math.max(0,list.scrollHeight-previous);};wanted.push(more);}
+  if(!shown.length){const e=document.createElement('div');e.className='megulit-log-empty';e.textContent=entries.length?t('noMatch',{q:query}):t('empty');drawn=kept;list.replaceChildren(e);return;}
+  /* 2026-12-31 (user: the game drops frames while the log is open, 500 rows): every line and every translation rebuilt each loaded row,
+     one element per character, and looked its furigana up again. A row is now rebuilt only when something it shows has changed. */
+  let prev=0;for(const [entry,i] of shown){const gap=!!entry.at&&(!prev||entry.at-prev>10*60*1000),first=!prev,latest=i===entries.length-1;prev=entry.at||prev;
+   const sign=JSON.stringify([entry.src,entry.tr,entry.name,entry.scriptReading,entry.at,entry.origin,gap,first,latest,latest&&!!b.isEnabled?.(),query,t('narration')]);let row=drawn.get(entry);
+   if(row?.sign!==sign){row={sign,nodes:[]};
+    if(gap){const br=document.createElement('div');br.className='megulit-log-break';const d=new Date(entry.at);br.textContent=(first?(d.getMonth()+1)+'/'+d.getDate()+' ':'')+clock(entry.at);row.nodes.push(br);}
+    for(const [piece,last] of pieces(entry)){const it=item(piece,last&&latest);row.nodes.push(it);fresh.push(it.querySelector('.megulit-log-src'));}}
+   kept.set(entry,row);wanted.push(...row.nodes);}
+  drawn=kept;const stays=new Set(wanted);for(const node of [...list.childNodes])if(!stays.has(node))node.remove();
+  let at=list.firstChild;for(const node of wanted){if(node===at)at=at.nextSibling;else list.insertBefore(node,at);}
   if(atEnd||!panel.dataset.rendered||query){list.scrollTop=list.scrollHeight;panel.dataset.rendered='1';}
-  watchRuby(list);
+  watchRuby(list,fresh);
  }
  function menuOpen(){return !!document.querySelector('.megulit-cn-dialog[open]');}
  function open(){
-  if(panel)return;for(const ghost of document.querySelectorAll('.megulit-backlog[data-leaving]'))ghost.remove();query='';pageSize=20;
+  if(panel)return;for(const ghost of document.querySelectorAll('.megulit-backlog[data-leaving]'))ghost.remove();query='';pageSize=20;drawn=new Map();
   panel=document.createElement('section');panel.className='megulit-backlog';panel.dataset.noI18n='';panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','false');panel.tabIndex=-1;
   panel.innerHTML='<header><div class="megulit-log-heading"><span>BACKLOG</span><h3></h3></div><div class="megulit-log-count"></div><div class="megulit-log-search"><input type="search" spellcheck="false"></div><button type="button" data-settings>'+svg(ICON.gear)+'</button><button type="button" data-close>'+svg(ICON.close)+'</button></header><div class="megulit-log-list"></div><footer></footer>';
   followLayout();installDrag(panel);panel.querySelector('[data-close]').onclick=close;panel.querySelector('[data-settings]').onclick=()=>{close();openSettings();};
@@ -303,7 +315,7 @@
    if(!node.classList.contains('megulit-log-dragging'))for(const k of ['transform','scale','translate','rotate'])node.style.removeProperty(k);
    node.setAttribute('data-shown','');window.__megulitHitRegionsRefresh?.(true);};
   const onEnd=e=>{if(e.target===node)end();};node.addEventListener('animationend',onEnd);setTimeout(end,400);}
- function close(){if(!panel)return;const old=panel;panel=null;rubyObserver?.disconnect();rubyObserver=null;old.removeAttribute('data-open');document.body.classList.remove('megulit-log-open');old.setAttribute('data-leaving','');let gone=false;const finish=()=>{if(gone)return;gone=true;old.remove();if(!panel&&!menuOpen())send({type:'galMenu',open:false});};old.addEventListener('animationend',e=>{if(e.target===old)finish();});setTimeout(finish,320);}
+ function close(){if(!panel)return;const old=panel;panel=null;rubyObserver?.disconnect();rubyObserver=null;drawn=new Map();old.removeAttribute('data-open');document.body.classList.remove('megulit-log-open');old.setAttribute('data-leaving','');let gone=false;const finish=()=>{if(gone)return;gone=true;old.remove();if(!panel&&!menuOpen())send({type:'galMenu',open:false});};old.addEventListener('animationend',e=>{if(e.target===old)finish();});setTimeout(finish,320);}
  b.openBacklog=open;b.closeBacklog=close;b.toggleBacklog=()=>panel?close():open();
  // The game window moved or resized (new bridge layout) or the overlay changed size: keep the log on the game.
  // Wrapped again on open in case gal.js installed its handler after this script.

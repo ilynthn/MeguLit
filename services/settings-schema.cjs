@@ -108,7 +108,7 @@ field('anki','ankiUrl','AnkiConnect 地址','AnkiConnect URL','AnkiConnect ア�
  '卡片模板（正反面长什么样）','Card template (what the front and back show)','カードのテンプレート（表と裏の見た目）');field('anki','ankiPath','Anki 程序路径','Anki executable','Anki 実行ファイル');bool('anki','ankiAutoStart','随 MeguLit 启动 Anki',
  'Start Anki with MeguLit','MeguLit と一緒に Anki を起動');bool('anki','ankiAutoClose','退出 MeguLit 时关闭由它启动的 Anki','Close Anki on exit if MeguLit started it','MeguLit が起動した Anki を終了時に閉じる');
  bool('anki','ankiHidden','隐藏 Anki 窗口（不占任务栏）','Hide the Anki window (no taskbar entry)','Anki のウィンドウを隠す（タスクバーに出さない）');bool('anki','ankiAudio','卡片附带语音','Attach audio',
- 'カードに音声を付ける');bool('anki','ankiGameMedia','优先游戏原声与截图','Prefer game audio and screenshot','ゲーム音声と画像を優先');bool('anki','ankiVoiceIsolate','游戏录音去掉背景音乐','Remove the music from recorded game voices',
+ 'カードに音声を付ける');bool('anki','ankiGameMedia','优先游戏原声与截图','Prefer game audio and screenshot','ゲーム音声と画像を優先');bool('anki','ankiAutoplay','在 Anki 里翻面后自动播放','Play audio after turning a card in Anki','Anki で裏面を表示したら自動再生');bool('anki','ankiVoiceIsolate','游戏录音去掉背景音乐','Remove the music from recorded game voices',
  '録音したボイスから BGM を除く');
 for(const[key,zh,en,ja,type,min,max]of [['blur','背景模糊','Background blur','背景のぼかし','number',0,40],['dim','背景变暗','Darken background','背景を暗く','number',0,100],['saturate',
  '背景饱和度','Background saturation','背景の彩度','number',0,200],['glass','毛玻璃面板','Frosted panels','すりガラスのパネル','boolean'],['glassBlur','主页毛玻璃模糊','Home glass blur','ホームのすりガラスのぼかし',
