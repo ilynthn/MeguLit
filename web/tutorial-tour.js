@@ -178,7 +178,10 @@ function onClick(e) {
     if (e.clientX >= bubble.left && e.clientX <= bubble.right && e.clientY >= bubble.top && e.clientY <= bubble.bottom) { e.preventDefault(); e.stopPropagation(); return; }
   }
   if (own) { const b = e.target.closest('[data-tut]'); if (b) press(b.dataset.tut); return; }
-  if (cur.waiting && cur.target && (cur.target === e.target || cur.target.contains(e.target))) {
+  if (!cur.waiting) return;
+  /* tick follows a menu that opened or a page that was redrawn up to 140 ms later (more on a busy machine); a click in between counts too */
+  if (!cur.target?.contains(e.target)) { const now = findTarget(cur.steps[cur.i], cur.locale); if (now?.contains(e.target)) cur.target = now; }
+  if (cur.target?.contains(e.target)) {
     /* A menu trigger only reveals the step's target. Let tick find that item, or the trigger again if dismissed. */
     const via = cur.steps[cur.i].via;
     if (via && cur.target.matches(via)) { cur.target = null; return; }
