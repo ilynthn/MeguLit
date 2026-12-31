@@ -231,6 +231,8 @@ function instructionVoices(root,dir,id){
  let model=null;
  try{model=require('./script-model.cjs').read(root,path.join(dir,'game.exe'),id,{});}catch{}
  if(!model?.length)return null;
+ // Some readers know a row is body text but not whether someone speaks it.
+ model=model.map(s=>({records:s.records.map(r=>r.kind==='unknown'&&r.role==='body'?{...r,kind:'dialogue'}:r)}));
  const rows=require('./original-engines/voice-ref.cjs').exactScenes(model,keyOf,voice=>rowRef(id,voice));
  return rows[0].lines.length?rows:null;
 }

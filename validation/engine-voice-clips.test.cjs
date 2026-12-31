@@ -122,9 +122,10 @@ test('a scan takes the voices of the instruction model, and leaves out a line th
  t.after(()=>{model.read=read;});
  put(dir,'voice.arc',F.majiroArc({'mik_0001.ogg':ogg(1),'mik_0002.ogg':ogg(2)}));
  const row=(text,voice)=>({kind:'dialogue',text,voice});
- model.read=()=>[{records:[row('「おはよう」','MIK_0001'),row('「うん」','MIK_0001'),row('「うん」','MIK_0002'),row('地の文です。',null)]}];
+ model.read=()=>[{records:[row('「おはよう」','MIK_0001'),row('「うん」','MIK_0001'),row('「うん」','MIK_0002'),{...row('話者不明','MIK_0002'),kind:'unknown',role:'body'},row('地の文です。',null)]}];
  const r=gv.scan(root,dir,{engine:'majiro'});
- assert.equal(r.found,1);
+ assert.equal(r.found,2);
+ assert.deepEqual(gv.find(root,'話者不明')?.data,ogg(2));
  assert.deepEqual(gv.find(root,'「おはよう」')?.data,ogg(1));
  assert.equal(gv.find(root,'「うん」'),null);
  assert.equal(gv.gameDirect(root,path.join(dir,'game.exe')),true);
