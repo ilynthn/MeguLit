@@ -202,7 +202,9 @@
       --nav-m: 8px;
       --nav-a: 60px;
       --nav-pad: 8px;
-      & .top-tabs-util .top-tab { padding-inline: 4px !important; }
+      /* 2026-12-31 with 游戏内功能未就绪 beside it, English cut the short 「Feedback」 to 「Feedba」 at 620px */
+      & .top-tabs-util .top-tab { padding-inline: 4px !important; letter-spacing: 0; }
+      & .top-tabs-util .top-feedback { margin-left: 4px; }
       & .brand-menu { padding-right: 4px !important; }
       & .top-tabs-util, & .top-tabs-main { overflow-x: auto; scrollbar-width: none; }
       & .top-me { margin-inline: 4px !important; }
