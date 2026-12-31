@@ -52,6 +52,7 @@ const DOMAINS={
  'placement.insideClient':{bool:true,layer:'game'},'placement.translationAboveFirst':{bool:true,layer:'game'},
  'placement.webPageBottom':{bool:true,layer:'game'},
  'page.rowContinues':{bool:true,layer:'game'},
+ 'page.breakRunsOn':{bool:true,layer:'game'},
  'page.newestWaits':{bool:true,layer:'game'},
  'page.placesOverFlow':{bool:true},
  'page.lineWithoutWait':{bool:true,layer:'game'},

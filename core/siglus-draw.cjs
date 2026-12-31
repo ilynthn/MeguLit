@@ -188,12 +188,18 @@ function receive(h,line){
  if(m.role==='line'&&m.layout==='print')s.messageArea=m.area;
  if(m.ev==='clear'&&s.messageArea===m.area){s.messageArea=null;s.bodyRuns=null;Body.clear(h);h.pageText?.reset();}
  if(m.ev==='restored'){s.bodyRuns=null;Body.restored(h);return;}
+ if(m.role==='name')s.said=m.text;else if(m.role==='line'&&m.layout==='print'&&s.turned)s.said='';/* a page that names nobody */
+ if(m.ev==='run')s.turned=false;else if(m.ev==='clear'&&!s.messageArea)s.turned=true;
  for(const e of s.tracker.feed(m))send(h,e);
  body(h,s,m);
 }
+/* 銀色、遥か（银色，遥远）: the script names the player's own character ％Ｂ, the name typed in at the start (％Ａ is the family name). The engine puts the
+   real one in the name window; the script's letters are no name, and the log said 「％B」 */
+const TYPED=/[%％][A-ZＡ-Ｚ]/;
+function speaker(h,name){return TYPED.test(name)?String(h.siglusDraw?.said||'').replace(/[【】]/g,'').trim():name;}
 function retain(h,mask){
  if(!h.siglusDraw)return;
  for(const e of h.siglusDraw.tracker.retain(mask))send(h,e);
 }
 function reset(h){Body.reset(h);if(!h.siglusDraw)return;for(const e of h.siglusDraw.tracker.reset())send(h,e);h.siglusDraw=null;}
-module.exports={parse,boxes,canvasOf,SiglusTracker,receive,retain,reset,canPlace};
+module.exports={parse,boxes,canvasOf,SiglusTracker,receive,retain,reset,canPlace,speaker};

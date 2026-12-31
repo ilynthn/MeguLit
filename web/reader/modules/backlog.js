@@ -51,7 +51,8 @@
   const speaker=script?live.name:text===b.hookSourceText&&!split(text).name&&typeof b.hookSpeaker==='string'?b.hookSpeaker:'';
   if(last&&norm(last.src)===norm(text)&&(!script||last.scriptReading&&(last.name||'')===speaker))return;
   // A legacy comma-ended fragment can grow. Distinct script instructions stay separate.
-  if(last&&!script&&!last.scriptReading&&/[、，,]$/.test(String(last.src).trim())&&norm(text).startsWith(norm(last.src))){
+  // So does the line the engine goes on with (hookSourceContinues counts the characters shown before).
+  if(last&&!script&&!last.scriptReading&&(current&&Number(b.hookSourceContinues)>0&&norm(text).startsWith(norm(last.src))||/[、，,]$/.test(String(last.src).trim())&&norm(text).startsWith(norm(last.src)))){
    last.src=text;last.tr='';last.at=Date.now();persist();refreshLog();return;
   }
   liveEntry={src:text,tr:'',at:Date.now(),...(speaker&&{name:speaker}),...(script&&{scriptReading:true})};

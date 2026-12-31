@@ -216,6 +216,17 @@ function beside(h,a,b){
  if(!a.low||!b.top||!(b.came-a.came<=BESIDE_MS)||!String(h.profile?.layers||'').split('+').includes('engine-uncalibrated'))return false;
  const [x,y,w,size]=a.low;return Math.abs(b.top[1]-y)<=size/4&&Math.abs(b.top[0]-x-w)<=size/2;
 }
+/* 2026-12-27 (銀色、遥か（银色，遥远）: 「雪月と優子さんが家に引っ越してきたのは。」, a line break, 「１年前の春休み。」, and the reader had the last row alone): the script prints the rows
+   of one message as texts of their own and waits for the player only after the last (Siglus: the line break command between two texts, some 30000 times in that
+   game). Where the engine works like that (page.breakRunsOn), what stands on the row below, put there with no click and no pause in between, is the same line
+   whatever the row above ends with. While the skip key is held every message comes without a click. The script goes from one text to the next by itself
+   in about 0.1 s (the pieces of one row above, measured); a finished sentence and one 0.4 s after it on the next row are two (one-row-pieces.test.cjs) */
+const BELOW_MS=250;
+function below(h,a,b){
+ if(!a.low||!b.top||h.profile?.page?.breakRunsOn!==true||h.skipKey||!(b.came-a.came<=BELOW_MS)||(h.advanceTimes||[]).some(t=>t>a.came&&t<=b.came))return false;
+ return b.top[1]>a.low[1]&&b.top[1]-a.low[1]<=a.low[3]*2.2;
+}
+const sameLine=(h,a,b)=>beside(h,a,b)||below(h,a,b);
 function whole(h,text){
  const page=written(h.engineBody);if(!page?.length||!allowed(h))return text;
  const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);if(!want)return text;
@@ -223,17 +234,23 @@ function whole(h,text){
  if(open===t?.row&&want.length>1&&bare(open.text).startsWith(want)&&bare(open.text)!==want){open.given=true;return open.text;}
  let at=page.length,tail='';
  while(at-->0&&tail.length<want.length)tail=bare(page[at].text)+tail;
- if(!tail.endsWith(want))return text;
+ /* the stream hands over the first row while the rows below it are on the page already */
+ if(!tail.endsWith(want)){
+  let i=page.length-1;while(i>=0&&bare(page[i].text)!==want)i--;
+  if(i<0||!page[i+1]||!below(h,page[i],page[i+1]))return text;
+  let end=i+1;while(page[end+1]&&sameLine(h,page[end],page[end+1]))end++;
+  return whole(h,page[end].text);
+ }
  const own=tail.length===want.length;let from=at+1,n=tail.length;
  let row=false;
- while(from>0&&(beside(h,page[from-1],page[from])?row=true:runsOn(page[from-1],page[from]))&&(n+=page[from-1].text.length)<=JOIN_MAX)from--;
+ while(from>0&&(sameLine(h,page[from-1],page[from])?row=true:runsOn(page[from-1],page[from]))&&(n+=page[from-1].text.length)<=JOIN_MAX)from--;
  if(own&&from===at+1)return text;
  const rows=page.slice(from);for(const p of rows)p.given=true;
  const line=rows.map(p=>p.text).join('');h.engineBody.besideLine=row?line:null;return line;
 }
 /* the line that goes to the reader now begins with the very row the last one began with, and says more: that line went on (a Majiro game nobody
    calibrated, cloud run: the script sets the second half a pause later, and the reader took the whole for a new line, emptied it and typed it again) */
-/* the line whole() has just put together from pieces of one row */
+/* the line whole() has just put together from pieces of one row, or from the rows of one message */
 const onRow=(h,line)=>!!line&&h.engineBody?.besideLine===line;
 function grown(h,text){
  const s=h.engineBody,page=written(s);if(!page?.length||!allowed(h))return false;

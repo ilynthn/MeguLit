@@ -4,13 +4,29 @@
   return;}const b=window.__megulitChinese;if(b.megulitHookPanel)return;b.megulitHookPanel=true;
  let state={},panels=new Set();
  const send=m=>window.__megulitTranslateRequest(JSON.stringify(m));
- /* E346 (user 2026-11-10): when no stream of any engine can be embedded, say once under the caption how to get the game adapted; the 内嵌 panel keeps the same line with a button. */
+ /* E346 (user 2026-11-10): when no stream of any engine can be embedded, say once over the game's picture how to get the game adapted; the 内嵌 panel keeps the same line with a button. */
  const FEEDBACK_URL='https://github.com/ilynthn/MeguLit/issues';
  let noticeRun='',sharedShown=0;
  const shown=new Set(),notices=new Map();
  function removeNotice(key){
   const item=notices.get(key);if(!item)return;
   clearTimeout(item.timer);item.node.remove();notices.delete(key);
+ }
+ /* 2026-12-28 (蒼の彼方のフォーリズム（苍之彼方的四重奏）, screenshot: 「这个游戏暂时不能隐藏原文」 stood across the end of the translation). The bottom of the
+    picture is where the dialogue box is, so a notice stands near the top of the picture, one under another; only where text stands there (a page
+    of text from the top) and none at the bottom, it goes to the bottom */
+ const FIXED='position:fixed;z-index:2147481500;left:var(--megulit-screen-cx,50%);transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:min(620px,calc(var(--megulit-screen-width,100vw) - 32px));margin:0;';
+ function placeNotices(){
+  if(!notices.size)return;
+  const texts=[...document.querySelectorAll('.char-token,.megulit-cn-output,.megulit-page-lines>div')].map(n=>n.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);
+  let at=document.querySelector('.megulit-hook-notice[data-for=layout]')?.offsetHeight||0;if(at)at+=8;
+  for(const {node} of notices.values()){
+   const top=()=>{node.style.bottom='auto';node.style.top='calc(var(--megulit-screen-top,0px) + var(--megulit-screen-height,100vh) * .09 + '+at+'px)';};
+   const covers=()=>{const n=node.getBoundingClientRect();return texts.some(r=>r.left<n.right&&r.right>n.left&&r.top<n.bottom&&r.bottom>n.top);};
+   top();
+   if(texts.length&&covers()){node.style.top='auto';node.style.bottom='calc(var(--megulit-screen-bottom,0px) + 24px + '+at+'px)';if(covers())top();}
+   at+=(node.offsetHeight||0)+8;
+  }
  }
  function trackNotice(key,node,ms){
   removeNotice(key);
@@ -22,7 +38,7 @@
   };
   if(key==='feedback')node.addEventListener('click',e=>{e.stopPropagation();close();},{capture:true});
   else node.onclick=close;
-  item.timer=setTimeout(close,ms);notices.set(key,item);
+  item.timer=setTimeout(close,ms);notices.set(key,item);placeNotices();
  }
  const feedbackCopy=()=>({zh:['这个游戏暂时不能隐藏原文：请在「关于」里提交反馈，附上游戏名和截图，一般一天内就能适配','去反馈'],ja:['このゲームはまだ原文を隠せません：「について」からゲーム名とスクリーンショットを添えて報告してください。通常 1 日以内に対応します','報告する'],
   en:['This game cannot hide its original text yet. Send feedback from About with the game name and a screenshot; it is usually supported within a day','Send feedback']})[(document.documentElement.lang||'zh').slice(0,
@@ -51,23 +67,21 @@
    2)]||'';
   const n=document.createElement('div');n.className='megulit-chinese-notice'+(kind==='foreign'?' is-foreign':'');n.setAttribute('role','alert');n.textContent=copy;
   n.style.cssText='font:13px/1.6 Meiryo,"Microsoft YaHei",sans-serif;color:#ffe2c2;background:rgba(70,16,16,.85);border:1px solid rgba(255,140,120,.45);border-radius:8px;padding:8px 12px;margin-top:8px;text-shadow:none;-webkit-text-stroke:0;cursor:pointer;transition:opacity .6s ease;';
-  const host=document.querySelector('.sentence-window');if(host)host.appendChild(n);else{n.style.cssText+='position:fixed;z-index:2147481500;left:var(--megulit-screen-cx,50%);bottom:calc(var(--megulit-screen-bottom,0px) + 24px);transform:translateX(-50%);max-width:min(640px,calc(var(--megulit-screen-width,100vw) - 32px));';
-   document.body.appendChild(n);}
+  n.style.cssText+=FIXED;document.body.appendChild(n);
   trackNotice(kind,n,20000);}
- /* E370: a game started from another user's shared adaptation record says so once under the caption */
+ /* E370: a game started from another user's shared adaptation record says so once */
  function sharedNotice(stamp){if(stamp===sharedShown)return;sharedShown=stamp;
   const copy=({zh:'已套用共享适配设置',ja:'共有された適応設定を適用しました',en:'Applied shared adaptation settings'})[(document.documentElement.lang||'zh').slice(0,2)]||'已套用共享适配设置';
   const n=document.createElement('div');n.className='megulit-shared-notice';n.setAttribute('role','status');n.textContent=copy;
   n.style.cssText='font:13px/1.6 Meiryo,"Microsoft YaHei",sans-serif;color:#d4f3e2;background:rgba(12,40,28,.78);border:1px solid rgba(110,210,160,.35);border-radius:8px;padding:6px 10px;margin-top:8px;text-shadow:none;-webkit-text-stroke:0;cursor:pointer;transition:opacity .6s ease;';
-  const host=document.querySelector('.sentence-window');if(host)host.appendChild(n);else{n.style.cssText+='position:fixed;z-index:2147481500;left:var(--megulit-screen-cx,50%);bottom:calc(var(--megulit-screen-bottom,0px) + 24px);transform:translateX(-50%);max-width:min(640px,calc(var(--megulit-screen-width,100vw) - 32px));';
-   document.body.appendChild(n);}
+  n.style.cssText+=FIXED;document.body.appendChild(n);
   trackNotice('shared',n,8000);}
  function captionFeedback(){if(shown.has('feedback'))return;shown.add('feedback');
   const n=document.createElement('div');n.className='megulit-embed-feedback';n.setAttribute('role','status');n.textContent=feedbackCopy()[0];
   n.style.cssText='font:13px/1.6 Meiryo,"Microsoft YaHei",sans-serif;color:#ffd9a8;background:rgba(40,20,10,.78);border:1px solid rgba(255,190,120,.35);border-radius:8px;padding:6px 10px;margin-top:8px;text-shadow:none;-webkit-text-stroke:0;cursor:pointer;transition:opacity .6s ease;';
   /* 2026-11-21 (owner screenshot, ファタモルガーナの館: a narrow brown box over the line's last character and the translation): inside the sentence
      window an anchored line (text-place.js max-width, game row breaks) squeezed it into a strip at the line's end. It is its own box, fixed */
-  n.style.cssText+='position:fixed;z-index:2147481500;left:var(--megulit-screen-cx,50%);bottom:calc(var(--megulit-screen-bottom,0px) + 24px);transform:translateX(-50%);width:max-content;max-width:min(620px,calc(var(--megulit-screen-width,100vw) - 32px));margin:0;';
+  n.style.cssText+=FIXED;
   document.body.appendChild(n);
   trackNotice('feedback',n,8000);}
  function updateNotices(m){
@@ -81,6 +95,7 @@
   if(m.sourceForeign===true)chineseNotice('foreign');else if(m.sourceForeign===false)removeNotice('foreign');
   if(Number.isFinite(m.sharedAdaptation)&&m.sharedAdaptation>0)sharedNotice(m.sharedAdaptation);
   if(m.hookEmbedUnsupported===true)captionFeedback();else if(m.hookEmbedUnsupported===false)removeNotice('feedback');
+  placeNotices();
  }
  function permissionText(){
   const notice=state.hookPermissionNotice||state.hookBlockedNotice;
