@@ -40,11 +40,36 @@ test('亲手关掉隐藏后重启这部游戏：第一句就是原文，不先�
  m.stop();m=open(t,f);assert.ok(always(m.start(B)));assert.equal(m.native.controller.plan,'embed','the other game keeps its route after a restart');
 });
 
-test('旧设置里的全局「关」和旧作品设置里抄来的「关」都不算',t=>{
- for(const hookAutoStart of [true,false]){
-  const f=folder(t,{global:{hookHide:false,hookAutoStart},entries:{[A]:{name:'A',prefs:{hookHide:false,x:10},savedAt:5}}}),m=open(t,f);
-  for(const key of [A,B]){m.start(key);assert.equal(m.native.preferences.hookHide,true);m.close();}
+test('自动启动开着：旧设置里的全局「关」和旧作品设置里抄来的「关」都不算',t=>{
+ const f=folder(t,{global:{hookHide:false,hookAutoStart:true},entries:{[A]:{name:'A',prefs:{hookHide:false,x:10},savedAt:5}}}),m=open(t,f);
+ for(const key of [A,B]){m.start(key);assert.equal(m.native.preferences.hookHide,true);m.close();}
+});
+
+/* #2920 took the global off away from these players too: after the update their games began to hide */
+const manual={hookAutoStart:false,hookHide:false};
+test('升级：关了自动启动、全局不隐藏的老用户，第一句原文照常显示，重启也一样',t=>{
+ const f=folder(t,{global:manual,entries:{[A]:{name:'A',prefs:{hookHide:true,x:10},savedAt:5}}});
+ for(let run=0;run<2;run++){
+  const m=open(t,f);assert.equal(m.native.preferences.hookHide,false);
+  for(const key of [A,B]){m.start(key);assert.equal(m.native.preferences.hookHide,false);assert.equal(m.native.styleSync.effective(m.native.styleSync.profile).hookHide,false);m.native.save(m.native.preferences);m.close();}
+  assert.equal(new Settings(f.root).read('embedding',A).hookHide,false);assert.equal(f.read('gal-preferences.json').hookHide,false);m.stop();
  }
+});
+
+test('关了自动启动、全局不隐藏：亲手打开隐藏的那部藏，别的照旧显示',t=>{
+ const f=folder(t,{global:manual});let m=open(t,f);
+ m.start(A);m.native.setHookPrefs({hookHide:true});m.stop();m=open(t,f);
+ m.start(A);assert.equal(m.native.preferences.hookHide,true);assert.equal(new Settings(f.root).read('embedding',A).hookHide,true);m.close();
+ m.start(B);assert.equal(m.native.preferences.hookHide,false);assert.equal(f.read('gal-preferences.json').hookHide,false);m.close();
+ m.start(A);m.native.setHookPrefs({hookHide:false});m.close();m.start(A);assert.equal(m.native.preferences.hookHide,false);
+});
+
+test('关了自动启动、全局隐藏：在一部里亲手关只算这一部；没开游戏时关的是全局',t=>{
+ const f=folder(t,{global:{hookAutoStart:false,hookHide:true}});let m=open(t,f);
+ m.start(A);m.native.setHookPrefs({hookHide:false});m.close();m.start(B);assert.equal(m.native.preferences.hookHide,true);
+ m.close();m.start(A);assert.equal(m.native.preferences.hookHide,false);m.stop();
+ assert.equal(f.read('gal-preferences.json').hookHide,true);
+ m=open(t,f);m.native.setHookPrefs({hookHide:false});assert.equal(f.read('gal-preferences.json').hookHide,false);m.start(B);assert.equal(m.native.preferences.hookHide,false);
 });
 
 test('亲手再打开就恢复，作品的其他设置不动',t=>{
