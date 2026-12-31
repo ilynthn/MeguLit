@@ -3,7 +3,7 @@
 // engine (selftest/hunexbody.cpp).
 //   the line as given: <rREADING>BASE</r>, other commands in <...>, codes below 0eh before the text
 //   item (what submit gets): +0 when it appears (double, ms), +8 how long it fades in (double), +10h x, +14h y (4 each), +20h its picture,
-//   +160h the reading (std::wstring), at the first character it is set over
+//   +160h (std::wstring) the characters under one reading, at the first of them; the reading itself is only in the line
 #pragma once
 #include <cstdint>
 #include <cstring>
@@ -13,7 +13,7 @@
 #include "LucaText.h"
 namespace HunexText {
 typedef unsigned char u8;
-struct Letter { wchar_t ch, low; double from; long x, y, w, h; std::wstring reading; }; // low: the second half of a character outside the first plane
+struct Letter { wchar_t ch, low; double from; long x, y, w, h; std::wstring group; }; // low: the second half of a character outside the first plane
 struct Page { long x = 0, y = 0, size = 0; int width = 0, height = 0; };                 // where the page lies on the game's picture, the size of the letters
 template <class T> T At(const u8 *p, size_t at) { T v; std::memcpy(&v, p + at, sizeof v); return v; }
 // a std::wstring of the program's own library: 16 bytes or a pointer, length, room
@@ -46,16 +46,17 @@ inline size_t Corners(const u8 *sprite, int width, int height, Box *box, size_t 
 inline long Round(float v) { return (long)(v < 0 ? v - .5f : v + .5f); }
 inline Box Within(const Box &b, int width, int height) { return {b.x < 0 ? 0 : b.x, b.y < 0 ? 0 : b.y, b.right > width ? (float)width : b.right, b.bottom > height ? (float)height : b.bottom}; }
 inline bool Over(const Box &b, const Box &page) { return b.x <= page.x && b.y <= page.y && b.right >= page.right && b.bottom >= page.bottom; }
-// what stands between <r...> and </r>, one after the other
-inline std::vector<std::wstring> Bases(const std::wstring &line) {
-  std::vector<std::wstring> out; bool in = false;
+// <rREADING>BASE</r>, one after the other
+struct Ruby { std::wstring reading, base; };
+inline std::vector<Ruby> Rubies(const std::wstring &line) {
+  std::vector<Ruby> out; bool in = false;
   for (size_t i = 0; i < line.size(); i++) {
     if (line[i] == L'<') if (const size_t e = line.find(L'>', i); e != std::wstring::npos) {
       const std::wstring tag = line.substr(i + 1, e - i - 1);
-      if (tag == L"/r") in = false; else if (tag.size() > 1 && tag[0] == L'r') { in = true; out.emplace_back(); }
+      if (tag == L"/r") in = false; else if (tag.size() > 1 && tag[0] == L'r') { in = true; out.push_back({tag.substr(1), L""}); }
       i = e; continue;
     }
-    if (in && !Blank(line[i])) out.back() += line[i];
+    if (in && !Blank(line[i])) out.back().base += line[i];
   }
   return out;
 }
@@ -65,12 +66,12 @@ inline bool SameRow(const std::vector<Letter> &a, const std::vector<Letter> &b) 
 inline bool Odd(const std::vector<Letter> &l) { for (const Letter &a : l) if ((a.ch >= 0xe000 && a.ch < 0xf900) || a.ch < 0x20) return true; return false; }
 // the letters whose time has come, after `before` characters of the page
 inline void Place(const std::vector<Letter> &l, const std::wstring &line, const Page &page, double now, bool all, BodyPage::Frame *out) {
-  const std::vector<std::wstring> bases = Bases(line); size_t group = 0;
+  const std::vector<Ruby> rubies = Rubies(line); size_t group = 0;
   for (size_t i = 0; i < l.size(); i++) {
     const Letter &a = l[i];
-    if (!a.reading.empty()) { const std::wstring base = group < bases.size() ? bases[group++] : L"";
-      size_t n = 0, k = 0; while (k < base.size() && i + n < l.size() && l[i + n].ch == base[k]) { k += l[i + n].low ? 2 : 1; n++; }
-      if (n && k == base.size() && (all || l[i + n - 1].from <= now)) { std::string t; for (size_t c = 0; c < a.reading.size(); c++) t += LucaText::Utf8(a.reading[c]); out->readings.push_back({out->glyphs.size(), n, t}); }
+    if (!a.group.empty() && group < rubies.size()) {
+      const Ruby &r = rubies[group++]; size_t n = 0, k = 0; while (k < r.base.size() && i + n < l.size() && l[i + n].ch == r.base[k]) { k += l[i + n].low ? 2 : 1; n++; }
+      if (n && k == r.base.size() && (all || l[i + n - 1].from <= now)) { std::string t; for (wchar_t c : r.reading) t += LucaText::Utf8(c); out->readings.push_back({out->glyphs.size(), n, t}); }
     }
     if (!all && a.from > now) continue;
     BodyPage::Glyph g; const bool next = i + 1 < l.size() && l[i + 1].y == a.y && l[i + 1].x > a.x;

@@ -52,16 +52,16 @@ static void Shapes() {
   Check(refused("no list of sprites", [](Program &p) { p.b[0x1d18] = 2; }), "no telling what lies over the page: left alone");
   Program x86; x86.u16(0x84, 0x14c); Check(!strcmp(x86.find(&f), "not opened"), "a 32-bit program is not read");
 }
-static HunexText::Letter L(wchar_t c, double from, long x, long y = 10, const wchar_t *reading = L"", wchar_t low = 0) { return {c, low, from, x, y, 50, 56, reading}; }
+static HunexText::Letter L(wchar_t c, double from, long x, long y = 10, const wchar_t *group = L"", wchar_t low = 0) { return {c, low, from, x, y, 50, 56, group}; }
 static void Rules() {
   const HunexText::Page page{251, 136, 56, 1920, 1080};
   // 触れる, with ふ over the first
-  const vector<HunexText::Letter> l{L(0x89e6, 0, 24, 10, L"\x3075"), L(0x308c, 40, 74), L(0x308b, 80, 123)}; const wstring line = L"<r\x3075>\x89e6</r>\x308c\x308b";
+  const vector<HunexText::Letter> l{L(0x89e6, 0, 24, 10, L"\x89e6"), L(0x308c, 40, 74), L(0x308b, 80, 123)}; const wstring line = L"<r\x3075>\x89e6</r>\x308c\x308b";
   BodyPage::Frame f; HunexText::Place(l, line, page, 45, false, &f);
   Check(f.glyphs.size() == 2 && f.glyphs[0].at.x == 275 && f.glyphs[0].at.y == 146 && f.glyphs[0].at.w == 50 && f.glyphs[0].size == 56, "characters whose time has come, on the game's picture");
   Check(f.readings.size() == 1 && f.readings[0].at == 0 && f.readings[0].n == 1 && f.readings[0].text == LucaText::Utf8(0x3075), "a reading is told with the characters the script sets it over");
   f = BodyPage::Frame(); HunexText::Place(l, line, page, 0, true, &f); Check(f.glyphs.size() == 3, "all of them once the game says so");
-  const vector<HunexText::Letter> two{L(0x4e2d, 0, 24, 10, L"\x3061"), L(0x8179, 40, 74)}; f = BodyPage::Frame(); HunexText::Place(two, L"<r\x3061>\x4e2d\x8179</r>", page, 10, false, &f);
+  const vector<HunexText::Letter> two{L(0x4e2d, 0, 24, 10, L"\x4e2d\x8179"), L(0x8179, 40, 74)}; f = BodyPage::Frame(); HunexText::Place(two, L"<r\x3061>\x4e2d\x8179</r>", page, 10, false, &f);
   Check(f.glyphs.size() == 1 && f.readings.empty(), "a reading waits until every character under it stands");
   f = BodyPage::Frame(); HunexText::Place(two, L"<r\x3061>\x6c34</r>", page, 0, true, &f); Check(f.glyphs.size() == 2 && f.readings.empty(), "a reading over other characters than the script says is not told");
   f = BodyPage::Frame(); HunexText::Place({L(0xd842, 0, 0, 0, L"", 0xdfb7)}, L"", page, 0, true, &f); Check(f.glyphs.size() == 1 && f.glyphs[0].at.text == "\xf0\xa0\xae\xb7", "a character outside the first plane is one character");
@@ -94,7 +94,7 @@ static __declspec(noinline) void *FakeLayout(void *message, void *, void *, void
   const wchar_t *volatile at = nullptr; wchar_t c[3] = {}; HunexBody::At.letter = (int)((uintptr_t)&at - Stack());
   void *(*volatile submit)(void *, void *, void *, void *) = HunexBody::SubmitGate; // called, not taken in: it looks into this frame
   for (const HunexText::Letter &l : Coming) {
-    alignas(8) unsigned char item[0x200] = {}; memcpy(item, &l.from, 8); const int xy[2] = {(int)l.x, (int)l.y}; memcpy(item + 0x10, xy, 8); new (item + 0x20) Picture; new (item + 0x160) wstring(l.reading);
+    alignas(8) unsigned char item[0x200] = {}; memcpy(item, &l.from, 8); const int xy[2] = {(int)l.x, (int)l.y}; memcpy(item + 0x10, xy, 8); new (item + 0x20) Picture; new (item + 0x160) wstring(l.group);
     c[0] = l.ch; at = c; submit((unsigned char *)message + 0x1a8 + 0x140, item, nullptr, nullptr); ((wstring *)(item + 0x160))->~wstring();
   }
   PageOne.set<uint64_t>(0x298, 1); return nullptr; // where the next message begins
@@ -108,11 +108,11 @@ static void Gates() {
   SubmitAs = FakeSubmit; LayoutAs = FakeLayout; TypeAs = FakeType; RenderAs = FakeRender;
   const int size = 56, canvas[2] = {1920, 1080}; memcpy(Styles + 0x20, &size, 4); memcpy(Stage + 0x50, canvas, 8); memcpy(Stage + 0x170, &Sprites, 8);
   void *scene = Stage; memcpy(Message + 0x20, &scene, 8); const uint64_t number = 1; memcpy(Message + 0x68, &number, 8);
-  const vector<HunexText::Letter> line{L(0x4eca, 0, 24), L(0x65e5, 40, 74, 10, L"\x3073")};
+  const vector<HunexText::Letter> line{L(0x4eca, 0, 24), L(0x65e5, 40, 74, 10, L"\x65e5")};
   Lay(L"\x4eca<r\x3073>\x65e5</r>", line); Type(0, false); Check(Frame() == 0, "nobody asked: the game draws its page");
   Hide = 1; Check(Frame() == 1 && PageOne.covered() == 0, "asked: the page is left out of the frame, and is itself again after it");
   Type(40, true); Check(Logged("engine=hunex body=", "canvas=1920,1080 size=56") && Logged("pen=275,146,50;325,146,50"), "the characters are told with their places");
-  Check(Logged("engine=hunex ruby=", "at=1 n=1"), "and the reading of the game");
+  Check(Logged("engine=hunex ruby=", ("at=1 n=1 text=" + LucaText::Utf8(0x3073)).c_str()), "and the reading of the game");
   Logs.clear(); Sprites[6] = Menu.b; Check(Frame() == 0 && Logged("engine=hunex cleared="), "a menu over the page: the page under it is the game's, and the reader's goes");
   Logs.clear(); Type(60, true); Check(!Logged("engine=hunex body="), "the game goes on typing under the menu: nothing comes back over it");
   Sprites.erase(6); const int left = Frame(); HunexBody::Tick(GetTickCount()); Check(left == 1 && Logged("engine=hunex body="), "the menu closed: hidden and told again");
