@@ -156,7 +156,11 @@ test('上一句、下一句、换音轨、用户改过的热键；图形字幕�
   await mode('dual');
   /* 字幕列表：点一句跳过去 */
   await key('l'); await until("document.querySelectorAll('.vp-panel [data-line]').length===9", '字幕列表');
-  await edge.evaluate("document.querySelectorAll('.vp-panel [data-line]')[6].click()"); await until(`Math.abs(${V}.currentTime-25)<2`, '跳到第七句'); await key('l');
+  await edge.evaluate("document.querySelectorAll('.vp-panel [data-line]')[6].click()"); await until(`Math.abs(${V}.currentTime-25)<2`, '跳到第七句');
+  /* 列表只露得出两三句时，跟着正在放的那句滚；关掉再开也停在那句上 */
+  const LIST = "document.querySelector('.vp-panel ol')", seen = `(()=>{const list=${LIST}.getBoundingClientRect(),row=${LIST}.querySelector('[aria-current]')?.getBoundingClientRect();return !!row&&row.top>=list.top-1&&row.bottom<=list.bottom+1})()`;
+  await edge.evaluate(`Object.assign(${LIST}.style,{flex:'none',height:'200px'});${LIST}.scrollTop=0;1`); await edge.evaluate(`${LIST}.querySelectorAll('[data-line]')[7].click()`); await until(`Math.abs(${V}.currentTime-29)<2&&${seen}`, '列表滚到正在放的那句');
+  await key('l'); await edge.evaluate(`${LIST}.scrollTop=0`); await key('l'); await until(seen, '再打开停在正在放的那句'); await edge.evaluate(`${LIST}.removeAttribute('style')`); await key('l');
 });
 
 test('Alt+T 里多一页影视，改的样式只存在这部影视上', { skip, timeout: 120000 }, async () => {

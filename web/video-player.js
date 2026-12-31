@@ -339,7 +339,9 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     const next = aligned.index(seconds, offset); if (next === at) return;
     rows.querySelector('[aria-current]')?.removeAttribute('aria-current'); at = next;
     const row = rows.querySelector(`[data-line="${next}"]`); row?.setAttribute('aria-current', 'true');
-    if (row && Date.now() - browsing > 4000) rows.scrollTo({ top: row.offsetTop - (rows.clientHeight - row.offsetHeight) / 2, behavior: now ? 'instant' : 'smooth' });
+    /* 没露过面的行高度是估的（content-visibility），一下跳过去以后按真的高度再摆一次 */
+    const middle = behavior => { const box = rows.getBoundingClientRect(), own = row.getBoundingClientRect(); rows.scrollBy({ top: own.top + own.height / 2 - box.top - box.height / 2, behavior }); };
+    if (row && Date.now() - browsing > 4000) { middle(now ? 'instant' : 'smooth'); if (now) requestAnimationFrame(() => { if (row.isConnected && at === next) middle('instant'); }); }
   }
   rows.addEventListener('click', event => {
     const line = event.target.closest('[data-line]'), other = event.target.closest('[data-episode]')?.dataset.episode;
