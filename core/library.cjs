@@ -415,10 +415,15 @@ class Library{
   const running=(await this.locale.processes(exe)).length>0;
   const steamId=require('./steam-owned.cjs').launchAppid(exe,g);
   let localeResult={};if(!running&&!steamId&&options.localeJapanese!==false&&recommended(g,exe)){localeResult=await this.locale.launch(exe);if(localeResult.needLocaleEmulator){try{await this.locale.ensure();localeResult=await this.locale.launch(exe);}catch{}if(localeResult.needLocaleEmulator)return localeResult;}}
-  if(!running&&!localeResult.localeJapanese){const {spawn}=require('node:child_process');
+  if(!running&&!localeResult.localeJapanese){
    if(steamId){const explorer=require('./explorer.cjs');await explorer.steam(explorer.steamGame(steamId));}
    else{/* E-DRM: a DRM-wrapped program is started through the launcher beside it (core/drm-wrap.cjs) */let start=exe;try{const p=require('./drm-wrap.cjs').plan(exe,{allowTranslated:isTranslated(path.dirname(exe)),source:g.source});if(p?.launchVia)start=p.launchVia;else if(p?.changed&&p.executable)start=p.executable;}catch{}
-    spawn(start,[],{cwd:path.dirname(start),detached:true,stdio:'ignore'}).unref();}}
+    /* a program that does not start (deleted meanwhile, refused by Windows) is this launch's error; without a listener it ended the service.
+       One that asks for administrator rights goes through Windows' own prompt, as the home page's start does */
+    const elevate=()=>require('../services/game-process.cjs').shellOpen(this.locale.root,start);
+    if(require('../services/locale-launch.cjs').requiresAdministrator(start))await elevate();
+    else try{await require('../services/game-readiness.cjs').startProcess(start,[],path.dirname(start),'GAME_LAUNCH_FAILED');}
+    catch(error){if(error.detail!=='EACCES')throw error;await elevate();}}}
   return {name,mediaId:g.mediaId||null,running,title:g.title,...localeResult};
  }
  // Called when the hook delivers real text from a bound game: that game's hook is confirmed.

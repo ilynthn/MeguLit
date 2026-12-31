@@ -137,6 +137,7 @@ function playingPid(root){return Number(playingGame(root)?.pid)||0;}
 let spawnWarm=function(root,exe,items){
  if(warmBusy(root,exe))return;const job=path.join(dirOf(root),'warm-'+exeKey(exe)+'-job.json');atomicWrite(job,JSON.stringify({root,exe,items,recipes:require('./game-cg.cjs')._recipes(exe)}));
  const child=require('node:child_process').spawn(process.execPath,[__filename,'--warm',job],{detached:true,stdio:'ignore',windowsHide:true});
+ child.on('error',()=>{});/* it has no pid then: the next request starts another */
  atomicWrite(warmFile(root,exe),JSON.stringify({pid:child.pid,at:Date.now(),done:0,total:items.length}));child.unref();};
 const itemKey=it=>typeof it==='string'?'save:'+it:'file:'+it.file;
 function itemFile(root,exe,it){if(typeof it!=='string')return it.file;return require('./game-cg.cjs').pictureFile(root,exe,it);}
