@@ -370,10 +370,11 @@ class OverlayPlacement {
       /* a sentence above the newest one on a page the GPU layer follows (native/gpuhide/GlyphPageAdds.h): it stands on the page and is never the line */
       if (m.page && m.old === true) { const cells = m.hidden === true && OverlayPlacement.sane(rects, this.client); if (cells) this.rows({ id, text, rects: cells, page: m.page, ...(style.emBox ? { emBox: style.emBox } : {}) }); return; }
       if (m.engine === 'gpu' && this.gpuPaged && (!m.page || m.hidden !== true)) { this.gpuPaged = false; this.rowPage = []; this.rowsUnpage(); }
-      if (m.hidden !== true) { this.why('shown:' + id, 'not placed: line ' + (Number(m.line) || 0) + ' is drawn by the game itself (hidden=0)'); if (this.current?.id === id) this.clear(); const vis = flat.join(''); this.gameLine = vis ? { id, text: vis } : null; const vkey = vis + (m.emb ? '|emb' + m.emb : ''); if (vis && vkey !== this.visibleKey) { this.visibleKey = vkey; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}), ...(m.emb === 1 || m.emb === 2 ? { embedded: m.emb } : {}) }); }
+      if (m.hidden !== true) { this.why('shown:' + id, 'not placed: line ' + (Number(m.line) || 0) + ' is drawn by the game itself (hidden=0)'); if (this.current?.id === id) this.clear(); const vis = flat.join(''); this.gameLine = vis ? { id, text: vis } : null; const vkey = vis + (m.emb ? '|emb' + m.emb : ''); if (vis && vkey !== this.visibleKey) { this.visibleKey = vkey; this.gameBoxKey = ''; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}), ...(m.emb === 1 || m.emb === 2 ? { embedded: m.emb } : {}) }); }
         /* 隐藏游戏原文 off: both lines may be read, side by side. Where the game's stands is told, so that the reader's never lies on it */
         const own = !this.hiding && OverlayPlacement.sane(rects, this.client);
-        if (own) this.send({ type: 'textPlaceGame', text: vis, rects: own, client: this.client.slice() });
+        const boxKey = own ? JSON.stringify([vis, own, this.client]) : '';
+        if (own && boxKey !== this.gameBoxKey) { this.gameBoxKey = boxKey; this.send({ type: 'textPlaceGame', text: vis, rects: own, client: this.client.slice() }); }
         /* 2026-12-24 (装甲悪鬼村正, 隐藏游戏原文 off): a page of columns the game draws itself. The reader's own box lay across the columns with its
            translation; told where they stand, it sets the translation in a column beside them, as beside a bitmap the game keeps (littlecheese) */
         /* the same for one line the game keeps while the rest is hidden (素晴らしき日々 after the skip key): from the reader's own box the translation
