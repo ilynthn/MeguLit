@@ -32,6 +32,7 @@ int main(int argc, char **argv) {
  Put("data.xp3", "XP3 archive stand-in");
  FakeGame g; if (int e = g.Start(argv[1], argv[2])) return e;
  std::string dir = g.dir;
+ if (argc > 3 && !strcmp(argv[3], "stream")) return CaseStream(g); // validation/runtime-dump-game-thread.test.cjs
  std::string ja = Repeat(Encode(L"【めぐみん】「我が名はめぐみん！紅魔族随一の魔法の使い手にして、爆裂魔法を操りし者！」\r\n", 932), 6);
  std::string ja2 = Repeat(Encode(L"今日はいい天気ですね。散歩にでも行きましょうか。\r\n", 932), 8);
  std::string zh = Repeat(Encode(L"「吾名惠惠！红魔族第一的魔法师，操纵爆裂魔法之人！」\r\n", 65001), 6);

@@ -28,6 +28,10 @@ test('two earlier lines said as one sentence, with another line since, are read'
  const f=hook(t),lines=['そうだったのか。','なるほどね。','（少し考える）','そうだったのか。なるほどね。'];
  for(const s of lines)f.say(s);assert.deepEqual(f.shown,lines);
 });
+test('the line that stands, sent again with its speaker in front, is no next line; a sentence that quotes it is',t=>{
+ const f=hook(t);for(const s of ['「また来て…」','鈴木「また来て…」','佐藤「また来て…」','彼は「また来て…」と言った。','窓を開けた。'])f.say(s);
+ assert.deepEqual(f.shown,['「また来て…」','彼は「また来て…」と言った。','窓を開けた。']);
+});
 
 /* an engine that tells where its lines stand: the text a moment before its place, as KiriKiri sends them */
 function placed(t){

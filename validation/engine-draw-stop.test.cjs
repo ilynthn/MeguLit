@@ -30,6 +30,23 @@ test('重开 MeguLit 接上还开着的游戏：上一次留下的控制文件�
  h.start({pid:987,hwnd:'1',name:'game',started:'133000000000000000'});
  assert.equal(fs.existsSync(f.tr.file),false);
 });
+/* 2026-12-31 吉原彼岸花（吉原彼岸花）, live: the bridge was started again while the game ran, and 「遊里」 with its reading came without its place for the rest
+   of that run. KiriKiri remembers a file it did not find, so its script never saw the control file written after the deleted one. The script below
+   looks where the engine does, every half second, with that memory */
+test('吉里吉里的游戏还开着时重新连接：控制文件一直在，脚本读得到新的设置；游戏关了才删',t=>{
+ const f=fixture(),profile=Profiles.profileFor({engine:'kirikiri',exe:'game.exe'});t.after(()=>f.clean());
+ const file=ED.krkrControlPath(process.pid,f.dir);let missed=false;
+ const read=()=>{if(missed)return '';try{return fs.readFileSync(file).toString('utf16le').slice(1);}catch{missed=true;return '';}};
+ const open=()=>{const d=new ED.EngineDraw({profile,hiding:true,transport:new ED.KrkrTransport(process.pid,{tmp:f.dir,delay:1})});d.hurry();return d;};
+ const first=open();assert.match(read(),/^#strings\r$/m);
+ first.stop();assert.equal(read(),'#cfg roles=0 embed=0 zh=0\r\n','nothing is asked of the game while MeguLit is away');
+ ED.clearLeft(process.pid,{tmp:f.dir});read();
+ const second=open();assert.match(read(),/^#strings\r$/m);
+ /* MeguLit was killed: its file still asks for everything */
+ clearTimeout(second.transport.timer);ED.clearLeft(process.pid,{tmp:f.dir});assert.equal(read(),'#cfg roles=0 embed=0 zh=0\r\n');
+ const gone=new ED.EngineDraw({profile,hiding:true,transport:Object.assign(new ED.KrkrTransport(process.pid,{tmp:f.dir,delay:1}),{pid:2**31-1})});gone.hurry();gone.stop();
+ assert.equal(fs.existsSync(file),false);
+});
 test('a sharing violation during replacement keeps the new control pending until published',t=>{
  const f=fixture();t.after(()=>f.clean());
  t.mock.timers.enable({apis:['setTimeout']});

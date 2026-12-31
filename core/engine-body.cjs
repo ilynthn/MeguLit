@@ -212,18 +212,21 @@ function runsOn(a,b){
    one sentence; read as three they were three translations, and the skip hold kept the last two back for 0.4 s. A piece that comes later has had
    its click and stays a sentence of its own */
 const BESIDE_MS=900;
+/* 2026-12-31 (the same game, its cloud runs read again): the script goes on once the text before is typed out, so the pause grows with that text. 1 character
+   0.05 s, 7 characters 0.18 s, 17 characters 0.36 s, 23 characters 0.48 s: 20 ms a character and a frame or two. Twice that for a text speed set slower */
+const CHAR_MS=40,FRAMES_MS=150;
+const typedOut=a=>FRAMES_MS+[...a.text].length*CHAR_MS;
 function beside(h,a,b){
- if(!a.low||!b.top||!(b.came-a.came<=BESIDE_MS)||!String(h.profile?.layers||'').split('+').includes('engine-uncalibrated'))return false;
+ if(!a.low||!b.top||!(b.came-a.came<=Math.max(BESIDE_MS,typedOut(a)))||!String(h.profile?.layers||'').split('+').includes('engine-uncalibrated'))return false;
  const [x,y,w,size]=a.low;return Math.abs(b.top[1]-y)<=size/4&&Math.abs(b.top[0]-x-w)<=size/2;
 }
 /* 2026-12-27 (銀色、遥か（银色，遥远）: 「雪月と優子さんが家に引っ越してきたのは。」, a line break, 「１年前の春休み。」, and the reader had the last row alone): the script prints the rows
    of one message as texts of their own and waits for the player only after the last (Siglus: the line break command between two texts, some 30000 times in that
    game). Where the engine works like that (page.breakRunsOn), what stands on the row below, put there with no click and no pause in between, is the same line
-   whatever the row above ends with. While the skip key is held every message comes without a click. The script goes from one text to the next by itself
-   in about 0.1 s (the pieces of one row above, measured); a finished sentence and one 0.4 s after it on the next row are two (one-row-pieces.test.cjs) */
-const BELOW_MS=250;
+   whatever the row above ends with. While the skip key is held every message comes without a click. The row above has to be typed out first (typedOut);
+   「そうだ。」 and a sentence 0.4 s after it on the next row are two (one-row-pieces.test.cjs) */
 function below(h,a,b){
- if(!a.low||!b.top||h.profile?.page?.breakRunsOn!==true||h.skipKey||!(b.came-a.came<=BELOW_MS)||(h.advanceTimes||[]).some(t=>t>a.came&&t<=b.came))return false;
+ if(!a.low||!b.top||h.profile?.page?.breakRunsOn!==true||h.skipKey||!(b.came-a.came<=typedOut(a))||(h.advanceTimes||[]).some(t=>t>a.came&&t<=b.came))return false;
  return b.top[1]>a.low[1]&&b.top[1]-a.low[1]<=a.low[3]*2.2;
 }
 const sameLine=(h,a,b)=>beside(h,a,b)||below(h,a,b);

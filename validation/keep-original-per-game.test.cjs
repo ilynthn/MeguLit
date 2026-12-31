@@ -109,3 +109,16 @@ test('保持原文的游戏开着时改别的设置，原文不会被藏掉',asy
  await host.settingsSaved({scope:'text',values:{japaneseSize:41}});
  assert.equal(m.native.preferences.hookHide,false);assert.equal(m.native.preferences.hookProfile,'read');
 });
+
+/* live, 吉原彼岸花 trial: the switches went off in the settings page and were back on once the game was started: the work's saved style holds the
+   hookAutoStart of the day it was saved */
+test('设置页关掉自动启动和隐藏：开过的游戏再开，原文照常显示，全局的「关」不被作品里抄来的值改回去',async t=>{
+ const f=folder(t,{entries:{[A]:{name:'A',prefs:{hookAutoStart:true,hookHide:true,x:10},savedAt:5}}}),m=open(t,f);m.start(A);m.close();
+ const {Runtime}=require('../services/runtime.cjs'),host=Object.assign(Object.create(Runtime.prototype),{root:f.root,folder:f.config,emit(){},config:()=>({}),reader:{gal:m.native,prefs:()=>({}),refreshTextSource(){}}});
+ const values={hookAutoStart:false,hookHide:false},settings=new Settings(f.root),hideBefore=settings.read('embedding').hookHide;
+ settings.save({scope:'embedding',values});await host.settingsSaved({scope:'embedding',values,hideBefore});
+ m.native.save(m.native.preferences);/* the reader page hands its settings back when a game is bound */
+ const kept=f.read('gal-preferences.json');assert.deepEqual([kept.hookAutoStart,kept.hookHide],[false,false]);
+ m.start(A);assert.equal(m.native.preferences.hookHide,false);assert.equal(m.native.preferences.hookAutoStart,false);
+ assert.equal(settings.get(A).fields.some(x=>x.key==='hookAutoStart'),false,'one switch for every game');
+});

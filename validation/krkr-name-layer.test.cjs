@@ -121,3 +121,15 @@ test('sentences in a proportional face keep one font size: the game\'s own, what
  });
  assert.deepEqual(sizes,[48,48]);
 });
+
+test('a sentence that runs on to a second row: its first character is where the game drew it, with the row indent the game has and without',()=>{
+ for(const [indent,text] of [[32,'朝の道を歩く。'],[4,'夜の道を歩く。']]){
+  const s=on(),L=s.msg,ll=L.lineLayer,typed=L.processCh;let n=0;
+  /* the stand-in KAG layer breaks the row inside processCh, before it draws: here after three characters */
+  const old=s.st.recs.find(r=>r.target===L).oldCh;
+  s.st.recs.find(r=>r.target===L).oldCh=function(ch){if(n++===3){this.lineLayerOriginY=ll.top=40;this.lineLayerPos=indent;}return old.call(this,ch);};
+  assert.equal(L.processCh,typed);s.say(L,text);wait(s);
+  const r=s.records().at(-1);assert.equal(r.text.replace('\n',''),text);
+  assert.deepEqual(r.rects.filter(Boolean).map(q=>q[0]-L.left),[0,24,48,indent,indent+24,indent+48,indent+72]);
+ }
+});

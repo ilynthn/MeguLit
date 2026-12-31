@@ -519,7 +519,7 @@ class HookNative{
  retireLine(){
   clearTimeout(this.skipBurst?.settle);clearTimeout(this.skipBurst?.cap);
   this.skipBurst=null;this.skipKey=false;
-  clearTimeout(this.advTextTimer);this.advBeginAt=this.advOwnAt=0;
+  clearTimeout(this.advTextTimer);this.advBeginAt=this.advOwnAt=0;this.advDrawn=null;
   clearTimeout(this.nameLateTimer);this.nameLateTimer=null;this.speaker=null;
   this.selectBatch?.stop();this.clearChoices('bridge disconnected');
   this.lastAuxText=null;this.auxRecent=[];this.writeback=null;
@@ -571,7 +571,7 @@ class HookNative{
  }
  start({pid,hwnd,name,started}){if(this.disposed||this.stopPending||this.stopError||this.state.hookPermissionNotice)return;if(!/^[A-Za-z0-9_\-. \u0080-\uffff]{1,100}$/.test(name)||!/^\d{10,20}$/.test(started))return;this.drawSync();
   /* MeguLit was killed while the game ran on: its control file still asks for the hide, and the game would lose its text to a reader that has nothing yet */
-  if(this.engineDraw?.pid!==pid)try{new(require('./engine-draw.cjs').KrkrTransport)(pid).stop();}catch(error){this.trace('left control file '+error.code);}
+  if(this.engineDraw?.pid!==pid)try{require('./engine-draw.cjs').clearLeft(pid);}catch(error){this.trace('left control file '+error.code);}
   // Do not keep re-attaching to a game process that has exited; wait for the window bridge to bind the new one.
   if(this.spawn===spawn)try{process.kill(pid,0);}catch(e){if(e.code==='ESRCH'){this.retryAt=this.now()+3000;this.notify({hookActive:false,processAttached:false,streamSelected:false,receivedText:false,hookMessage:'游戏进程已退出，等待游戏重新启动后自动绑定'});return;}}
   // A HookBridge built while ToMe ran is staged as HookBridge.updated.exe and installed here, before the bridge starts.
@@ -1912,8 +1912,8 @@ class HookNative{
       the hook picked (a name-entry label) said nothing for it, so the reader stayed on 「めのう輝夜」. When no hook source arrived
       while this line was drawn, its drawn text is the line (same-text dedupe in emitSource keeps a late hook copy out). */
    if(pieces&&m.phase==='end'&&pieces.end(m.text,m.same===true))return;
-   if(engine!=='ocr'&&!engineLines){if(m.phase==='begin')this.advBeginAt=now;else{const drawn=String(m.text||'').replace(/^\n+|\n+$/g,''),began=this.advBeginAt||now;
-    const heard=()=>this.lastSourceAt>=began&&this.lastSourceAt!==this.advOwnAt;if(drawn.trim()&&!heard()){clearTimeout(this.advTextTimer);this.advTextTimer=setTimeout(()=>{if(heard()||HookNative.flat(this.lastSource)===HookNative.flat(drawn))return;this.trace(engine+' adv line '+m.line+' from the engine draw (stream silent)');this.emitSource(this.originalTextFor(drawn),'live','',0,pieces?ENGINE_DRAW:undefined);this.advOwnAt=this.lastSourceAt;},400);this.advTextTimer.unref?.();}}}
+   if(engine!=='ocr'&&!engineLines){if(m.phase==='begin'){this.advBeginAt=now;this.advDrawn=null;}else{const drawn=String(m.text||'').replace(/^\n+|\n+$/g,''),began=this.advBeginAt||now;this.advDrawn={text:drawn,at:now};
+    const heard=()=>this.lastSourceAt>=began&&this.lastSourceAt!==this.advOwnAt&&!this.drawnBeyond(this.lastSource);if(drawn.trim()&&!heard()){clearTimeout(this.advTextTimer);this.advTextTimer=setTimeout(()=>{if(heard()||HookNative.flat(this.lastSource)===HookNative.flat(drawn))return;this.trace(engine+' adv line '+m.line+' from the engine draw (stream silent)');this.emitSource(this.originalTextFor(drawn),'live','',0,pieces?ENGINE_DRAW:undefined);this.advOwnAt=this.lastSourceAt;},400);this.advTextTimer.unref?.();}}}
    return;}
   if(this.pageMode?.mode!=='nvl')this.trace(engine+' page mode on');this.pageMode={mode:'nvl',engine,at:now};
   const filtered=this.filterHookRedraws(K);
@@ -2711,7 +2711,21 @@ class HookNative{
  }
  /* a line known only from the engine's own layout record */
  deliverBody(line){try{this.originalTextFor(line);}catch{}this.deliverSource(line,'placement','',0,PAGE_BODY);}
+ /* 2026-12-31 (吉原彼岸花（吉原彼岸花）, KiriKiri): the picked stream said only the first character of each sentence, 「じ」 of 「じっとしていても…」, 0.2 s after
+    the engine had drawn it whole. That one character took the sentence's place and was translated. -> the sentence on the screen when this text is
+    only its beginning, '' otherwise. A click since then may have brought a new sentence that begins alike.
+    With 隐藏游戏原文 off the same stream gave the sentence with a pair of equal characters made one and one character twice (「もたれかった凛は、廓廓の」 for
+    「もたれかかった凛は、廓の」), 1.7 s after the right one: a text that differs from the drawn one in such repeats alone is that sentence too */
+ drawnBeyond(text){
+  const d=this.advDrawn,part=HookNative.flat(text);if(!d||!part||(this.advanceTimes||[]).some(t=>t>d.at))return '';
+  const whole=HookNative.flat(d.text),once=s=>s.replace(/(.)\1+/gu,'$1');
+  return whole.length>part.length&&whole.startsWith(part)||whole!==part&&once(whole)===once(part)?d.text:'';
+ }
  emitSource(text,origin,engine='',nativeLine=0,authority,preview=false){
+  if(!engine&&!nativeLine&&!preview&&(origin||'live')==='live'&&authority!==ENGINE_DRAW){
+   const drawn=this.drawnBeyond(text);
+   if(drawn){if(HookNative.flat(this.lastSource)===HookNative.flat(drawn))return;text=this.originalTextFor(drawn);}
+  }
   if(require('./page-line.cjs').waits(this,[text,origin,engine,nativeLine,authority,preview]))return;
   if(!preview&&(origin||'live')==='live')GlyphLook.turn(this,text);
   if(!engine&&!nativeLine&&!preview&&(origin||'live')==='live')for(const line of require('./engine-body.cjs').before(this,text))this.deliverBody(line);
@@ -3315,7 +3329,7 @@ class HookNative{
   return true;
  }
  stop(dispose=true){
-  clearTimeout(this.advTextTimer);this.advBeginAt=this.advOwnAt=0;
+  clearTimeout(this.advTextTimer);this.advBeginAt=this.advOwnAt=0;this.advDrawn=null;
   if(this.guestPage)require('./yuzu-placement.cjs').reset(this);
   if(this.readerWheelMode)this.wheelHold(0);
   if(this.naninovelMenuOpen){this.naninovelMenuOpen=false;this.menuVisibility(false);}

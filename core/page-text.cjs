@@ -17,6 +17,7 @@
 const { unfinished } = require('./sentence-pieces.cjs');
 const key = s => String(s || '').replace(/【[^【】\n]{1,16}】/g, '').replace(/[\s　]+/g, '');
 const COMMA = /[、，,]$/, ENDED = /[。．！？!?」』）)】…‥―－ー〜～♪]$/;
+const QUOTE = /^[「『（(]/, NAME = /^[^\s、，。．！？!?…―「」『』（）()]{1,10}(?<![はがもをにでとの])$/;
 const RECENT = 12, RECENT_MS = 30 * 60 * 1000, REDRAW_MS = 3 * 60 * 1000;
 
 class PageText {
@@ -59,6 +60,9 @@ class PageText {
          (a page stream skipped through leaves some of its lines unread) */
       let acc = '', from = -1;
       for (let e = this.recent.length - 1; e >= 0; e--) { const more = this.recent[e].key + acc; if (more.length >= k.length || !k.endsWith(more)) break; acc = more; from = e; }
+      /* the line that stands, sent again with its speaker's name stuck to the front (WHITE ALBUM2（白色相簿2）: 「また来て…」 then 鈴木「また来て…」). A particle
+         there is no name but a sentence that quotes the line: 彼は「また来て」 is read */
+      if (acc && from === this.recent.length - 1 && QUOTE.test(acc) && NAME.test(k.slice(0, -acc.length)) && !confirmedAdvance?.()) return this.ended = true, { drop: 'current line again (with its speaker)' };
       if (acc.length >= 6 && ENDED.test(k.slice(0, -acc.length)) && (this.pages || from === 0) && !confirmedAdvance?.()) return this.pageAgain('page drawn again (earlier part unseen)');
       return { text: raw };
     }
