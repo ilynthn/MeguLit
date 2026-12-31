@@ -452,6 +452,10 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
   .main.field-manage { --lm-side-w: clamp(200px, 32%, 240px); }
   .main.field-manage.lm-side-off { --lm-side-w: 0px; }
   .lm-resize { display: none; }
+  /* 2026-12-31 the 200px column: the type's own name before its icon and count (「全部」 was cut to 「全.」) */
+  .lm-side-scope { padding-inline: 8px; }
+  .lm-scope { gap: 4px; padding-left: 8px; }
+  .lm-scope > svg:first-child, .lm-scope small { display: none; }
   .lm-row { grid-template-columns: 28px minmax(0, 1fr) repeat(2, minmax(64px, auto)); }
   .lm-row .lm-col-adapt, .lm-row .lm-num:nth-last-child(-n+2) { display: none; }
 }
