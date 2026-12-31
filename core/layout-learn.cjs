@@ -50,8 +50,8 @@ const usable = l => !!l && l.em > 0 && Array.isArray(l.origin) && l.seen >= NEED
 class LayoutLearn {
   /* stored: the layout kept for this exe (null when none); save(layout|null); read(text) asks the bridge to read this line;
      trace(text); hint(code) shows the player one notice */
-  constructor({stored = null, counts = null, save = () => {}, read = () => {}, trace = () => {}, hint = () => {}} = {}) {
-    this.read = read; this.trace = trace; this.hint = hint;
+  constructor({stored = null, counts = null, save = () => {}, read = () => {}, trace = () => {}, hint = () => {}, glyphs = true} = {}) {
+    this.ownGlyphs = glyphs !== false; this.read = read; this.trace = trace; this.hint = hint;
     this.layout = stored && stored.em > 0 ? stored : null; this.fresh = !this.layout;
     /* a layout from a build before the checks below (core/auto-profile.cjs layoutLoad trusted): the game was hidden from its first line
        with it, and is now: no line held for a proof, no give-back, the glyph layer blanks as it did. Kept with the layout until it is
@@ -72,13 +72,17 @@ class LayoutLearn {
   }
   describe() { const l = this.layout; return l ? 'origin ' + l.origin.map(v => Math.round(v)).join(',') + (l.indent ? ' indent ' + Math.round(l.indent) : '') + ' em ' + l.em + ' spacing ' + (+l.spacing).toFixed(1) + ' pitch ' + (l.linePitch == null ? '-' : Math.round(l.linePitch)) + ' width ' + Math.round(l.width[0]) + '..' + (l.width[1] == null ? '?' : Math.round(l.width[1])) + ' client ' + l.client.join('x') + ' seen ' + l.seen : 'none'; }
   /* true: the game draws the coming line itself (every layer that hides its text gives way) */
+  /* the half of the picture the game writes in: where its lines were found to start; before one was, where the last reading had its first row
+     ('' without one). Once known, a reading that is no line of the game's (a staff credit over the scene) says nothing about it */
+  get half() { const l = this.layout; return l && l.vertical !== true && l.client?.[1] > 0 ? l.origin[1] < l.client[1] / 2 ? 'top' : 'bottom' : this.wrote || ''; }
+  wroteIn(m) { const b = Array.isArray(m?.rows) && m.vertical !== true && m.ch > 0 && m.rows[0]?.box; if (b) this.wrote = b[1] + b[3] / 2 < m.ch / 2 ? 'top' : 'bottom'; }
   get waits() { return this.state !== 'ready' || this.through || !!this.giving; }
   /* what the glyph layer does: 'watch' counts, 'blank' blanks, 'keep' leaves the glyphs alone */
   get glyphUse() { return this.state === 'learning' ? 'watch' : this.state === 'ready' && this.blank ? 'blank' : 'keep'; }
   /* a line the game drew: {repeat: its characters earlier lines had, kept: those the engine did not rasterise again} */
   glyphs(m) { if (Number.isInteger(m?.repeat) && Number.isInteger(m?.kept)) { this.counts.repeat += m.repeat; this.counts.kept += m.kept; } }
   /* the engine rasterises a character again every time; null: not seen often enough to tell */
-  get redraws() { const c = this.counts; return c.kept * 10 > Math.max(c.repeat, REPEATS) ? false : c.repeat < REPEATS ? null : c.kept * 10 <= c.repeat; }
+  get redraws() { const c = this.counts; return !this.ownGlyphs ? false : c.kept * 10 > Math.max(c.repeat, REPEATS) ? false : c.repeat < REPEATS ? null : c.kept * 10 <= c.repeat; }
   /* No line was seen without the game's text yet, and either every character that came again was one the engine did not rasterise again (doubtful:
      the glyph layer hides nothing here), or the last picture of this game showed its text with the hide on (unreached; reaches is kept with the
      layout): the line held for the picture is the game's, still on the screen. It says how long to wait for the picture, nothing else. */
@@ -116,9 +120,10 @@ class LayoutLearn {
     this.unplaced = 0;
     return this.hold(s, placed.cells, layout) || {cells: placed.cells, text: s.text, em: layout.em};
   }
-  /* the line of a game that keeps its text, on its own characters; null when its rows are not certain */
-  over(raw, client) {
-    if (this.state !== 'off' || !usable(this.layout)) return null;
+  /* the line of a game that keeps its text, on its own characters; null when its rows are not certain. through: also one line let through for a
+     check while the layout is in use (placement.learnAside) */
+  over(raw, client, through = false) {
+    if (this.state !== 'off' && !(through && this.state === 'ready' && !this.doubt) || !usable(this.layout)) return null;
     const s = shape(raw), layout = L.scaled(this.layout, client); if (!layout || !s.text.trim()) return null;
     const cells = L.place(layout, s.text, L.estimateAdvances(s.text, layout.em, layout.blank), s.forced).cells;
     return cells ? {cells, text: s.text, em: layout.em} : null;
@@ -164,6 +169,7 @@ class LayoutLearn {
   /* the bridge's reading of a line the game drew: {source, rows|null, reason, cw, ch, vertical}. context: {font, glyphs: the glyph layer counts}.
      Returns {seen: text} when the reading is proof that the game is drawing this line. */
   rows(m, context = {}) {
+    this.wroteIn(m);
     if (this.held && m && flat(m.source) === this.held.key) return this.checked(m);
     if (this.giving && m && flat(m.source) === flat(this.giving.text)) return this.returned(m);
     /* a reading that comes when the next line is up already is still one of a line the game drew: it is learned from */

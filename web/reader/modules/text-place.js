@@ -232,6 +232,8 @@
     const scale = tok.offsetHeight ? box.height / tok.offsetHeight : 1;
     return box.height / 2 + ((m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 - size * .38) * (tall > 0 ? scale : 0);
   }
+  /* placement.lineOnItsPlace: a line whose places come from the game's learned layout (core/layout-learn.cjs) stands exactly there */
+  const onItsPlace = () => line?.engine === 'layout' && line.approx !== true && profileOn('placement.lineOnItsPlace');
   /* the reader's own layout, its first character on the anchor */
   function pin(win, sentence, fitRow = null) {
     if (!anchor || !win || !sentence) return;
@@ -299,7 +301,8 @@
     // A dialogue box with downward growth keeps its first glyph at the measured origin
     // even while the new Japanese wraps differently pending the engine's row breaks.
     const growsDown = window.MeguLitProfile?.get?.('placement.translationGrowsDown', false) === true;
-    if (!inlineTranslation && !growsDown && !anchor.estimated && !anchor.center && tr && tr.height) { const glyph = tr.height, uiLimit = cy0 + chc - glyph * 2;
+    if (!inlineTranslation && !growsDown && !anchor.estimated && !anchor.center && tr && tr.height) { const glyph = tr.height, kept = onItsPlace(), /* over the game's own line it does not move at all; else by no more than one row of the translation needs */
+        uiLimit = !kept ? cy0 + chc - glyph * 2 : document.body.classList.contains('megulit-game-line-placed') ? Infinity : cy0 + chc - (row ? b.translationRow(row) : 0);
       sentence.style.removeProperty('line-height'); let sx = sentence.getBoundingClientRect();
       if (sx.bottom > uiLimit && sentence.querySelector('br.megulit-row-br')) { set(sentence, 'line-height', closeRows(sentence)); sx = sentence.getBoundingClientRect(); }
       if (sx.bottom > uiLimit) { const up = Math.min(sx.bottom - uiLimit, Math.max(0, win.getBoundingClientRect().top - cy0)); set(win, 'top', (parseFloat(win.style.top) || win.getBoundingClientRect().top) - up + 'px'); }
@@ -1655,6 +1658,7 @@
       const whole = { ...rows[0], r: rows[0].r + pitch * pending };
       if (centredRow(whole)) { center = mid(whole); single = whole; }
       else if (centredRow(rows[0])) center = mid(rows[0]);
+      if (!single && onItsPlace()) single = whole;
     }
     return { rows, rowOf, center, single };
   }
@@ -1737,7 +1741,7 @@
     const top = Math.min(...got.map(b => b[1]));
     let a = [Number.isFinite(center) ? center : Math.min(...got.filter(b => b[1] < top + size * .5).map(b => b[0])), top];
     /* the middle of the game's first row, for the quads of the drawing layer; it stays or moves with the anchor's top */
-    const mid = line?.engine === 'gpu' && !line.fallback ? (top + Math.max(...got.filter(b => b[1] < top + size * .5).map(b => b[1] + b[3]))) / 2 : NaN, held = anchor;
+    const mid = line?.engine === 'gpu' && !line.fallback || onItsPlace() ? (top + Math.max(...got.filter(b => b[1] < top + size * .5).map(b => b[1] + b[3]))) / 2 : NaN, held = anchor;
     /* a centred page and a left-aligned box are different places: switching between them moves the line at once */
     if (anchor && !!anchor.center !== Number.isFinite(center)) anchor = null;
     /* 2026-11-20 (CHAOS;CHILD acceptance: 「発生は、突然だった。」 sat right of the game's centre): a centred line's middle is measured
@@ -1791,6 +1795,8 @@
     const reader = cleared ? readerLine() : null;
     const hideTranslation = !!cleared && (!reader || reader === goneText || reader === page.retiredReader || hasLeft(reader)) || takingBack();
     document.body.classList.toggle('megulit-cleared-translation', hideTranslation);
+    /* shown away from the game's text (gal.js gameAside): no place of an earlier line holds */
+    if (document.body.classList.contains('megulit-game-aside') && !document.body.classList.contains('megulit-cover-frame-on')) { document.body.classList.remove('megulit-placed', 'megulit-place-garbled'); release(); gameDrawn(); return; }
     if (!page?.retainedBitmap && b.textPlaceUsesDialogueArea()) {
       const win = target(), text = readerLine(), sentence = win?.querySelector('.sentence-text:not(.megulit-old-line)');
       if (sentence && text && placeBand(win, sentence, dialogueArea(), text)) return;

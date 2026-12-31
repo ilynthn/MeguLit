@@ -1228,6 +1228,51 @@ test('a line the game draws itself (a game being calibrated): nothing of the rea
  assert.equal((await seen(page)).lineVisible,true);
 });
 
+test('an emulator\'s hidden line, laid out from the learned layout: on the height and in the rows of the game\'s own, its translation under it',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),send=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),EM=36,PITCH=40,X=40,Y=590;
+ await profile(page,require('../core/profiles/index.cjs').profileFor({exe:'PPSSPPWindows64.exe'}).placement);await prefs(page,{x:20,y:76,width:60,height:24,sizeSource:''});
+ await send({type:'textPlaceMode',on:true,game:'test'});
+ const one='今なお、それは降り続け、僕の体を白く覆っていく。',two=['毎日学校に通い、授業を受け、友達とだべり、そして','帰りたくもない家に帰る。'];let n=80;
+ for(const rows of [[one],two]){
+  const text=rows.join(''),rects=rows.flatMap((r,k)=>[...r].map((_,i)=>[X+i*EM,Y+k*PITCH,EM,EM]));
+  await send({hookSource:text,hookSequence:++n,hookSourceOrigin:'live',hookActive:true});await send({type:'hookStatus',hookGameDraws:false});
+  await send({type:'textPlace',id:'layout:'+n,engine:'layout',text,client:[1280,720],rects});await page.evaluate(text=>window.__megulitChinese.deliverBackfill(text,'这一句的译文。','better',{source:'machine',target:'zh'}),text);await settle(page);
+  const v=await page.evaluate(()=>{const w=document.querySelector('.megulit-hook-reader'),c=[...w.querySelectorAll('.sentence-text:not(.megulit-old-line) .char-token')].map(e=>e.getBoundingClientRect()).filter(r=>r.width),cn=w.querySelector('.megulit-cn-row').getBoundingClientRect();return {tops:[...new Set(c.map(r=>Math.round(r.top)))],mid:(c[0].top+c[0].bottom)/2,left:c[0].left,bottom:Math.max(...c.map(r=>r.bottom)),cn:[cn.top,cn.bottom]};});
+  assert.equal(v.tops.length,rows.length,'as many rows as the game has '+JSON.stringify(v));assert.ok(Math.abs(v.left-X)<=2,JSON.stringify(v));
+  if(rows.length===1)assert.ok(Math.abs(v.mid-(Y+EM/2))<=4,'on the game\'s own height '+JSON.stringify(v));
+  assert.ok(v.cn[0]>=v.bottom-12&&v.cn[1]<=CLIENT.height+1,'the translation under the line, inside the game '+JSON.stringify(v));
+ }
+});
+
+test('an emulator\'s line whose place is not known yet: the whole reader is painted away from the game\'s text, line by line; then it is on its place',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),send=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page));
+ const at=()=>page.evaluate(()=>{const w=document.querySelector('.megulit-hook-reader'),r=w.getBoundingClientRect(),paint=q=>[...w.querySelectorAll(q)].some(e=>e.getBoundingClientRect().width&&e.checkVisibility({visibilityProperty:true,opacityProperty:true})&&getComputedStyle(e).webkitTextFillColor!=='rgba(0, 0, 0, 0)');
+  const ink=[...w.querySelectorAll('.sentence-text:not(.megulit-old-line) .char-token,.megulit-cn-output')].map(e=>e.getBoundingClientRect()).filter(b=>b.width);
+  return {jp:paint('.char-token'),cn:paint('.megulit-cn-output'),top:Math.min(...ink.map(b=>b.top)),bottom:Math.max(...ink.map(b=>b.bottom)),left:Math.min(...ink.map(b=>b.left)),right:Math.max(...ink.map(b=>b.right)),bg:getComputedStyle(w).backgroundColor,text:window.__megulitChinese.current};});
+ await send({type:'textPlaceMode',on:true,game:'test'});
+ for(const [side,readonly] of [['top',false],['bottom',false],['top',true]])for(const [i,jp] of ['昨日の豪雨が嘘のように晴れ渡り、','最初の尋問対象は、警備員だった。'].entries()){
+  await page.evaluate(v=>document.body.classList.toggle('megulit-readonly-hook',v),readonly);
+  await send({type:'hookStatus',hookGameDraws:true,hookGameLinePlaced:false,hookGameAside:side});
+  await send({hookSource:jp,hookSequence:60+i,hookSourceOrigin:'live',hookActive:true});
+  await send({type:'textPlace',visible:true,text:jp,hiding:true});
+  await page.evaluate(jp=>window.__megulitChinese.deliverBackfill(jp,'第'+jp.length+'句的译文。','better',{source:'machine',target:'zh'}),jp);await settle(page);
+  const v=await at(),say=side+readonly+i+JSON.stringify(v);
+  assert.deepEqual([v.text,v.jp,v.cn],[jp,true,true],say);
+  if(side==='top')assert.ok(v.top>=0&&v.bottom<CLIENT.height*.5,say);else assert.ok(v.top>CLIENT.height*.5&&v.bottom<=CLIENT.height,say);
+  assert.ok(v.left>=0&&v.right<=CLIENT.width,say);assert.equal(v.bg,'rgba(0, 0, 0, 0)','no plate');
+ }
+ await page.evaluate(()=>document.body.classList.remove('megulit-readonly-hook'));
+ const hidden='窓の外では雨が降り続いていた。';
+ await send({hookSource:hidden,hookSequence:70,hookSourceOrigin:'live',hookActive:true});
+ await send({type:'hookStatus',hookGameDraws:false,hookGameAside:''});
+ await send({type:'textPlace',id:'layout:70',engine:'layout',text:hidden,client:[1280,720],rects:[...hidden].map((c,i)=>[80+i*24,447,24,24])});
+ let v=await at();assert.ok(v.jp&&Math.abs(v.left-80)<=3&&v.top>430&&v.top<460,JSON.stringify(v));
+ const next='時計の音だけが響いていた。';
+ await send({hookSource:next,hookSequence:71,hookSourceOrigin:'live',hookActive:true});await send({type:'hookStatus',hookGameDraws:true,hookGameAside:'top'});
+ v=await at();assert.ok(v.jp&&v.top>=0&&v.bottom<CLIENT.height*.5,'let through for a check: no character stays on the last place '+JSON.stringify(v));
+ await send({type:'gameClosed'});assert.equal(await page.evaluate(()=>document.body.classList.contains('megulit-game-aside')),false);
+});
+
 test('a line nobody can place (a notice in the middle of the screen, before the first dialogue): the game keeps it, and no part of a translation is painted anywhere',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),jp='この物語はフィクションです。',zh='这个故事是虚构的。';
  await host({type:'hookStatus',hookGameDraws:true,hookTranslationApart:'top'});

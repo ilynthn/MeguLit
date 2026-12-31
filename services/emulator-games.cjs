@@ -9,7 +9,7 @@
      (services/library.cjs activeGameForProgram) asks current() which of those rows is running.
    The hook still runs on the emulator process (LunaHook's yuzu engine); nothing here touches the game or the emulator. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const FAMILY=['yuzu','suyu','sudachi','sumi','citron','eden'];
+const FAMILY=require('../core/profiles/emulators.cjs').YUZU;
 const GAME_FILE=/\.(nsp|xci|nsz|xcz|nca|nro|nso)$/i;
 const normalize=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu,'');
 const canonical=file=>file?path.win32.normalize(String(file)).toLowerCase():'';

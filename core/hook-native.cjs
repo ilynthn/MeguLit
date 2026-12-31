@@ -737,7 +737,7 @@ class HookNative{
    const pending=this.pendingTextTarget;
    if(pending&&!m.hookThreads.some(t=>t.id===pending.id&&!t.selected))this.pendingTextTarget=null;// Unity games create a stream per String-method call site (often 100+); keep the selected and embeddable ones
    // ahead of the cut so a late dialogue stream such as Naninovel's printer is never dropped.
-   const rank=t=>(t&&t.selected===true?2:0)+(t&&t.embeddable===true?1:0);this.notify({hookAvailable:true,hookThreads:m.hookThreads.slice().sort((a,b)=>rank(b)-rank(a)).slice(0,100).filter(t=>typeof t.id==='string'&&t.id.length<100).map(t=>({id:t.id,name:String(t.name||'').slice(0,100),code:String(t.code||'').slice(0,1000),sample:String(t.sample||'').slice(0,110),selected:t.selected===true,embeddable:t.embeddable===true,...(t.textTarget===true?{textTarget:true}:{}),...(t.hideTrying===true?{hideTrying:true}:{}),...(t.hideOnly===true?{hideOnly:true}:{}),...(Number(t.drawSkipped)>0?{drawSkipped:Math.floor(Number(t.drawSkipped))}:{})}))});this.syncGlyphMode?.();/* the selected stream is a LunaHook engine hook (Ciel): that engine's profile, when the library knew none */{const sel=this.state.hookThreads.find(t=>t.selected),id=sel&&Profiles.engineId(sel.name);if(id&&Profiles.loadEngine(id)?.settings?.hide?.nameChannel)this.learnEngine(sel.name);}if(this.streamProbe)return;this.leaveCheck();if(this.preferredThread&&this.state.hookThreads.some(t=>t.id===this.preferredThread)){const id=this.preferredThread;this.preferredThread=null;this.select(id);}else if(!this.foreignPick()&&!this.scriptStreamPick()){this.unselectedChinese();this.flowStreamCheck();}return;}
+   const rank=t=>(t&&t.selected===true?2:0)+(t&&t.embeddable===true?1:0);this.notify({hookAvailable:true,hookThreads:m.hookThreads.slice().sort((a,b)=>rank(b)-rank(a)).slice(0,100).filter(t=>typeof t.id==='string'&&t.id.length<100).map(t=>({id:t.id,name:String(t.name||'').slice(0,100),code:String(t.code||'').slice(0,1000),sample:String(t.sample||'').slice(0,110),selected:t.selected===true,embeddable:t.embeddable===true,...(t.textTarget===true?{textTarget:true}:{}),...(t.hideTrying===true?{hideTrying:true}:{}),...(t.hideOnly===true?{hideOnly:true}:{}),...(Number(t.drawSkipped)>0?{drawSkipped:Math.floor(Number(t.drawSkipped))}:{})}))});this.layoutGameCheck();this.syncGlyphMode?.();/* the selected stream is a LunaHook engine hook (Ciel): that engine's profile, when the library knew none */{const sel=this.state.hookThreads.find(t=>t.selected),id=sel&&Profiles.engineId(sel.name);if(id&&Profiles.loadEngine(id)?.settings?.hide?.nameChannel)this.learnEngine(sel.name);}if(this.streamProbe)return;this.leaveCheck();if(this.preferredThread&&this.state.hookThreads.some(t=>t.id===this.preferredThread)){const id=this.preferredThread;this.preferredThread=null;this.select(id);}else if(!this.foreignPick()&&!this.scriptStreamPick()){this.unselectedChinese();this.flowStreamCheck();}return;}
    if(m.type==='hookError'){
     bridgeError=require('../services/diagnostics.cjs').scrub(String(m.hookMessage||'').replace(/\s+/g,' ').trim()).slice(0,400);
     bridgeErrorCode=Number.isSafeInteger(m.code)?m.code:null;bridgeAccess={gameElevated:typeof m.gameElevated==='boolean'?m.gameElevated:null,bridgeElevated:typeof m.bridgeElevated==='boolean'?m.bridgeElevated:null};
@@ -2381,6 +2381,15 @@ class HookNative{
  /* placement.calibrateThenHide (core/layout-learn.cjs): a game whose lines come with no place on the screen keeps its own text until
     the layout was read off the lines it drew; then the hide comes on and each line is laid out from that layout. Not for a game
     whose engine, GPU layer or glyph layer reports where its characters are (layoutNotNeeded), nor a page game. */
+ /* one program that runs many games (placement.layoutPerStream): the game is known by the stream its lines come from; null: none is selected yet */
+ layoutGame(){
+  if(Profiles.get(this.profile,'placement.layoutPerStream',false)!==true)return '';
+  const t=(this.state?.hookThreads||[]).find(t=>t.selected);return t?t.name+'|'+t.code:null;
+ }
+ /* another game in the same program: its own layout, and the hide as that one says */
+ layoutGameCheck(){const old=this.layoutLearn;if(!old||!this.layoutGame())return;const before=old.waits,learn=this.layoutFor();if(learn===old)return;
+  /* the stream was found by its first line, which the game has drawn already: that one is the game's (it stood under the reader's own copy) */
+  if(before&&learn&&!learn.waits)this.layoutLate=this.identity;this.layoutSync(before);}
  layoutFor(){
   /* a page the engine itself reports; what the screen locator took a page or a line for (ocr) is no place to draw at */
   const page=this.pageMode?.mode==='nvl'&&this.pageMode.engine!=='ocr'||this.profile?.page?.flowPage===true
@@ -2390,20 +2399,27 @@ class HookNative{
    ||this._flowPage===true&&this.flowPage===true;
   if(this.profile?.placement?.calibrateThenHide!==true||this.layoutOther||this.engineOwnsText||page||this.textPathActive)return null;
   /* the layout file is this exe's (services/self-check-live.cjs binds it once the program's hash is known, for this run of the game) */
-  const store=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;
-  const old=this.layoutLearn&&this.layoutLearn.identity===this.identity?this.layoutLearn:null;
-  if(old&&(old.store||!store||old.layout||old.state!=='learning')){old.serial=this.serial;return old;}
-  const {LayoutLearn}=require('./layout-learn.cjs');let stored=null;try{stored=store?.load?.()||null;}catch{}
-  const learn=this.layoutLearn=new LayoutLearn({stored,counts:old?.counts||null,save:l=>{try{const now=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;now?.save?.(l);}catch{}},read:t=>{try{this.layoutRead?.(t,!!(this.layoutLearn?.held||this.layoutLearn?.giving));}catch{}},trace:t=>this.trace(t),
+  const game=this.layoutGame(),bound=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;
+  let old=this.layoutLearn&&this.layoutLearn.identity===this.identity?this.layoutLearn:null;
+  if(old&&game&&old.game&&old.game!==game)old=null;
+  const store=game===null?null:bound;
+  if(old&&(old.store||!store||old.layout||old.state!=='learning')){old.serial=this.serial;if(old.game===null)old.game=game;return old;}
+  const {LayoutLearn}=require('./layout-learn.cjs');let stored=null;try{stored=store?.load?.(game)||null;}catch{}
+  const learn=this.layoutLearn=new LayoutLearn({stored,glyphs:Profiles.get(this.profile,'placement.learnGlyphs',true),counts:old?.counts||null,save:l=>{try{const now=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;if(now&&learn.game!==null)now.save?.(l,learn.game);}catch{}},read:t=>{try{this.layoutRead?.(t,!!(this.layoutLearn?.held||this.layoutLearn?.giving));}catch{}},trace:t=>this.trace(t),
    /* said once in the reader (hookNotice) and kept in the settings panel (hookMessage); the display mode stays the player's choice */
    hint:code=>{const text=code==='layoutKept'?'这部游戏的原文藏不住，照常显示；可以在设置里改用悬浮框':'这部游戏认不出文字位置，原文照常显示；可以在设置里改用悬浮框';this.notify({hookMessage:text,hookNotice:text,hookNoticeFor:'layout',hookNoticeAt:this.now()});}});
-  learn.serial=this.serial;learn.identity=this.identity;learn.store=!!store;if(old?.font)learn.fontIs(...old.font.split('|'));return learn;
+  learn.serial=this.serial;learn.identity=this.identity;learn.store=!!store;learn.game=game;if(old?.font)learn.fontIs(...old.font.split('|'));return learn;
  }
  get layoutWaits(){const learn=this.layoutFor();return !!learn&&learn.waits===true;}
  layoutClient(){const w=this.windowState,size=w?.layout?.clientWidth?w.layout:w;return size?.clientWidth>0&&size?.clientHeight>0?[size.clientWidth,size.clientHeight]:null;}
  /* before the switch of the hide: what the glyph layer may do with this game's glyphs (HookBridge GlyphUseSet) */
  syncGlyphUse(){if(!this.process)return;const learn=this.layoutFor(),use=learn?.glyphUse||'',waits=!!use&&learn.waits===true,key=this.serial+'|'+use+'|'+waits;if(this.glyphUseSent===key||!use&&!this.glyphUseSent)return;this.glyphUseSent=key;this.send({type:'glyphUse',use,waits});}
- layoutSync(before){const learn=this.layoutLearn;this.syncGlyphUse();if(learn&&!learn.waits&&!learn.proving&&learn.reading){learn.reading=false;try{this.layoutRead?.(null);}catch{}}if(this.layoutWaits!==before&&this.preferences&&this.windowState)this.configure(this.preferences,this.windowState);}
+ layoutSync(before){const learn=this.layoutLearn;this.syncGlyphUse();if(learn&&!learn.waits&&!learn.proving&&learn.reading){learn.reading=false;try{this.layoutRead?.(null);}catch{}}
+  const turns=this.layoutWaits!==before&&this.preferences&&this.windowState;if(!turns)return;
+  /* the hide goes off for the next line's check while a hidden one is up (the window was resized): a string blanked in an emulated machine is whole again at
+     once, and a game that types it out draws the rest of it. The reader steps beside it */
+  if(before===false&&this.lineHidden&&learn&&!learn.giving&&Profiles.get(this.profile,'placement.learnAside',false)===true){this.lineHidden=false;this.layoutHold(true);}
+  this.configure(this.preferences,this.windowState);}
  /* the hide comes on: the next lines show whether it reaches the game's text; the line on screen is one the game drew itself, so the
     reader does not draw it over that. Not once the engine side reports the places (the profile no longer calibrates): it leaves out the line
     on screen as well, and nothing would let the reader back in (Light.vn: off and on again, and the line was nowhere) */
@@ -2413,9 +2429,12 @@ class HookNative{
     It used to stand alone at an edge of the picture: over a title card it was half a sentence in a corner */
  /* hookGameLinePlaced: that line's own characters have known places (a game given up on after its layout was read): the reader lays its copy on
     them unpainted, for lookups, readings and the translation (web/reader/modules/gal.js), and the Japanese on screen is the game's alone */
+ /* hookGameAside: the line is the game's, nobody knows where it stands, and the profile has the reader shown all the same: at the edge of the
+    picture the game does not write at (placement.learnAside). A line the hide took and whose picture is awaited stays away as before */
  layoutHold(on,over=on&&this.state?.hookGameLinePlaced===true){
   const back=this.handedBack?.run===this.identity?this.handedBack:null;if(back){back.hold=on;on=over=false;}
-  if((this.state?.hookGameDraws===true)!==on||(this.state?.hookGameLinePlaced===true)!==over)this.notify({hookGameDraws:on,...(over||this.state?.hookGameLinePlaced===true?{hookGameLinePlaced:over}:{})});
+  const aside=on&&!over&&!this.lineHidden&&Profiles.get(this.profile,'placement.learnAside',false)===true?(this.layoutLearn?.half==='top'?'bottom':'top'):'',was=this.state?.hookGameAside||'';
+  if((this.state?.hookGameDraws===true)!==on||(this.state?.hookGameLinePlaced===true)!==over||was!==aside)this.notify({hookGameDraws:on,...(over||this.state?.hookGameLinePlaced===true?{hookGameLinePlaced:over}:{}),...((aside||was)&&{hookGameAside:aside})});
  }
  /* 2026-12-25 (an old KiriKiri 2 game without KAG): the hide went off so that the game's lines could be read, the reader stepped aside in the
     same moment, and the hook that leaves the text out went on doing so: four lines were on nobody's screen. A hide that is switched off is no
@@ -2479,18 +2498,19 @@ class HookNative{
   this.runFact(w.run,'advice',false);this.runFact(w.run,'noPlaces',true);this.reapplyConfig();
  }
  layoutLine(text){
-  this.lineHidden=this.enabled===true&&!this.preflight;if(this.lineHidden)this.gameLine=false;
+  const late=this.layoutLate===this.identity;this.layoutLate=null;
+  this.lineHidden=this.enabled===true&&!this.preflight&&!late;if(this.lineHidden)this.gameLine=false;
   this.placesDue(text);
   const learn=this.layoutFor(),client=this.layoutClient();if(!learn||!client){this.layoutHold(!learn&&require('./engine-body.cjs').notYet(this));return;}
   /* what the hide left undone on the line before is no matter of this one: it came while the hide was off, so the game draws it. Only a
      hook that skips the game's own draws may go on skipping (KiriKiri 2 without KAG); there the reader waits until the game was seen drawing */
   if(!this.lineHidden&&this.handedBack&&!this.originalBlank(text)&&!this.skippedAtSource()){this.handedBack=null;this.trace('layout: a line came with the hide off: the game draws it');}
-  const before=learn.waits||!!this.layoutResume,placed=learn.line(text,{client,hidden:this.enabled===true&&!this.preflight,bare:this.cameIndented===true&&!/^\s/.test(text)});
-  learn.gameDrew=!(this.enabled===true&&!this.preflight);
+  const before=learn.waits||!!this.layoutResume,placed=learn.line(text,{client,hidden:this.lineHidden,bare:this.cameIndented===true&&!/^\s/.test(text)});
+  learn.gameDrew=!this.lineHidden;
   if(learn.pending||learn.held)learn.reading=true;
   /* hookProfile is no choice of the player's: `read` is also what a stream that cannot be written back is given */
-  const over=!this.lineHidden&&!this.handedBack&&this.preferences?.hookHide!==false?learn.over(text,client):null;
-  this.layoutHold(placed?.hold===true||before&&this.preferences?.hookHide!==false,!!over);
+  const over=!this.lineHidden&&!late&&!this.handedBack&&this.preferences?.hookHide!==false?learn.over(text,client,Profiles.get(this.profile,'placement.learnAside',false)===true):null;
+  this.layoutHold(placed?.hold===true||(before||late)&&this.preferences?.hookHide!==false,!!over);
   /* 2026-12-24 (LOOPERS: a picture takes 0.6 s there, and to see that a line is not on it took ten seconds; the player clicked on, and twelve
      lines were neither the game's nor the reader's): at any time one whole line is on the screen, so the wait for the picture has an end, where a layer says it left this line out.
      No layer says so: the line may well be the game's own (3days（三天）: both stood there on top of each other), and only the picture tells */

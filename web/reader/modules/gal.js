@@ -139,6 +139,18 @@
   /* The game's client area in CSS px of this page (null until the bridge has placed a game): the lookup card caps its
      height at half the game window, not half the desktop-wide layer (2026-11-15). */
   bridge.gameArea = () => { const l = layoutInfo, dpr = Math.max(.5, Number(window.devicePixelRatio)||1); if (![l?.clientX,l?.clientY,l?.clientWidth,l?.clientHeight].every(Number.isFinite) || l.clientWidth < 50 || l.clientHeight < 50) return null; return {left:l.clientX/dpr, top:l.clientY/dpr, width:l.clientWidth/dpr, height:l.clientHeight/dpr}; };
+  /* The game draws this line itself and nobody knows where on its picture (core/hook-native.cjs hookGameAside): the reader's line stands at the
+     edge of the picture the game does not write at, 'top' or 'bottom', painted in full; '' puts it back. The user's floating box keeps its own place. */
+  const placeAside = () => {
+    const a = bridge.gameArea() || {left:0, top:0, width:window.innerWidth, height:window.innerHeight}, root = document.documentElement.style;
+    for (const [name,value] of [['x',a.left + a.width*.04],['width',a.width*.92],['top',a.top + a.height*.04],['bottom',window.innerHeight - a.top - a.height*.96],['height',a.height*.46]]) root.setProperty('--megulit-aside-' + name, Math.round(value) + 'px');
+  };
+  bridge.gameAside = side => {
+    const list = document.body.classList, was = list.contains('megulit-game-aside');
+    if (side) placeAside();
+    list.toggle('megulit-game-aside', !!side); list.toggle('megulit-game-aside-low', side === 'bottom');
+    if (was !== !!side) bridge.textPlaceLayoutChanged?.();
+  };
   /* #1649 (two monitors: the tour card and 跳过教程 sat where no monitor shows): while bound the layer spans the whole desktop,
      whose bounding box can hold areas no monitor shows. This is the work area (taskbar excluded) of the monitor the game is
      on, in CSS px of this page, cut to the page; null without a bridge that reports it or before the surface has its size.
@@ -183,7 +195,7 @@
     // both match, the text would be drawn at the old place inside the new window for a frame (the flash): keep the
     // reading layer hidden until the viewport has the size these coordinates were computed for (600 ms at most).
     if (surfaceMismatch(layout)) { holdSurface(); return; }
-    releaseSurface(); placeLayers(); apply();bridge.islandPage?.refresh();
+    releaseSurface(); placeLayers(); if (document.body?.classList.contains('megulit-game-aside')) placeAside(); apply();bridge.islandPage?.refresh();
     /* RRFZ #1177: a resized game (no resize event on the layer) refits the one-line Japanese */
     if (preferences.japaneseOneLine === true) bridge.japaneseOneLineFit?.();
   };
@@ -314,8 +326,12 @@
     /* E578 (live beta38, ダストマニア: the game's line and MeguLit's copy a few px apart looked doubled and smeared): where the hook cannot hide the game's
        text (megulit-readonly-hook) the Japanese line stays laid out on the game's own text for lookups and ruby, but its glyphs are not painted.
        The same for a game that keeps its text although its layout is known (megulit-game-line-placed, core/hook-native.cjs layoutHold). */
-    body.megulit-gal-bound.megulit-game-line-placed .sentence-window:not(.megulit-island-page) .sentence-text .char-token,body.megulit-gal-bound.megulit-readonly-hook .sentence-window:not(.megulit-island-page) .sentence-text .char-token { -webkit-text-fill-color:transparent!important;background-image:none!important;filter:none!important;-webkit-text-stroke:0!important;text-shadow:none!important; }
-    body.megulit-gal-bound.megulit-game-line-placed .sentence-window:not(.megulit-island-page) .sentence-text .char-token.megulit-dash::after,body.megulit-gal-bound.megulit-readonly-hook .sentence-window:not(.megulit-island-page) .sentence-text .char-token.megulit-dash::after { background:none!important; }
+    body.megulit-gal-bound.megulit-game-line-placed .sentence-window:not(.megulit-island-page) .sentence-text .char-token,body.megulit-gal-bound.megulit-readonly-hook:not(.megulit-game-aside) .sentence-window:not(.megulit-island-page) .sentence-text .char-token { -webkit-text-fill-color:transparent!important;background-image:none!important;filter:none!important;-webkit-text-stroke:0!important;text-shadow:none!important; }
+    body.megulit-gal-bound.megulit-game-line-placed .sentence-window:not(.megulit-island-page) .sentence-text .char-token.megulit-dash::after,body.megulit-gal-bound.megulit-readonly-hook:not(.megulit-game-aside) .sentence-window:not(.megulit-island-page) .sentence-text .char-token.megulit-dash::after { background:none!important; }
+    /* the line of a game whose text has no known place (bridge.gameAside): away from it, all of it painted, no plate */
+    html body.megulit-gal-bound.megulit-game-aside:not(.megulit-cover-frame-on) .sentence-window:not(.megulit-island-page):not(.megulit-ocr-notice) { left:var(--megulit-aside-x)!important; top:var(--megulit-aside-top)!important; right:auto!important; bottom:auto!important; width:var(--megulit-aside-width)!important; max-height:var(--megulit-aside-height)!important; margin:0!important; translate:none!important; visibility:visible!important; background:none!important; border-color:transparent!important; box-shadow:none!important; }
+    html body.megulit-gal-bound.megulit-game-aside:not(.megulit-cover-frame-on).megulit-game-aside-low .sentence-window:not(.megulit-island-page):not(.megulit-ocr-notice) { top:auto!important; bottom:var(--megulit-aside-bottom)!important; }
+    html body.megulit-gal-bound.megulit-game-aside:not(.megulit-cover-frame-on) .sentence-window.megulit-hook-reader:not(.megulit-island-page) .sentence-text:not(.megulit-old-line),html body.megulit-gal-bound.megulit-game-aside:not(.megulit-cover-frame-on) .sentence-window.megulit-hook-reader:not(.megulit-island-page) .megulit-cn-row { visibility:visible!important; }
     .megulit-gal-fields { border:1px solid #505465; border-radius:8px; padding:10px 12px; margin:14px 0; }
     .megulit-gal-fields legend { padding:0 5px; }
     .megulit-gal-fields button { background:#343847; color:var(--megulit-picture-text,#eef1fa); border:1px solid #505465; border-radius:5px; padding:5px 8px; margin:6px 6px 0 0; cursor:pointer; }

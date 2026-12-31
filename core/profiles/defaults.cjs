@@ -241,6 +241,18 @@ module.exports={
      The layout is kept on this PC beside the calibration (data/config/auto-profiles/<exe key>.layout.json), never uploaded.
      false = the kernel: the hide is on from the first line and the reader places the line as before */
   calibrateThenHide:false,
+  /* 2026-12-31 (PSP games in PPSSPP: the reader showed nothing for the first twenty lines) while the game still draws the line itself and nobody
+     knows where that line stands (its layout is being learned, or was given up on), true = the reader shows the line at the far edge of the
+     game's picture, away from the game's text; false = the reader is not shown until the layout is known */
+  learnAside:false,
+  /* false = the learning does not ask how the glyph layer's characters are kept (core/layout-learn.cjs redraws): an emulator's process
+     rasterises its own menus there, never the game's text. true = the kernel */
+  learnGlyphs:true,
+  /* One program runs many games (an emulator): the layout is learned and kept for the text stream the lines come from, not for the program. */
+  layoutPerStream:false,
+  /* A line placed from the learned layout: true = its letters' middle is on the middle of the game's, a line the game keeps on one row is not broken
+     at the reader box's width, and it moves up only by what one row of the translation needs under it; false = the reader's usual anchoring. */
+  lineOnItsPlace:false,
   /* a line the engine gave no places for is drawn at the size of the lines that had them (web/reader/modules/text-place.js), and drawn at all
      when its original is hidden (core/overlay-placement.cjs lineCame); false = the reader's own size */
   unplacedKeepsSize:false,

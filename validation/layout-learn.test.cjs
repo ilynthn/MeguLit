@@ -36,7 +36,7 @@ const LINES = ['「昨日の夜、駅前の本屋で偶然先生に会ったん�
   '彼女はしばらく黙ったまま、手元の本の表紙を指でなぞっていた', '「それで、結局どうすることにしたの」', '返事を待つあいだ、時計の音だけが部屋に響いていた。それはとても長い時間のように思えた。'];
 const cellsOf = (text, g = GAME) => wrap(text, g).flatMap((row, k) => row.map((ch, i) => [g.x0 + i * g.em, g.y0 + k * g.pitch]));
 
-function rig({profile = {placement: {calibrateThenHide: true}}, threads = [{id: 'a', name: 'stream', selected: true, embeddable: true}], storage = null} = {}) {
+function rig({profile = {placement: {calibrateThenHide: true}}, threads = [{id: 'a', name: 'stream', selected: true, embeddable: true}], storage = null, exe = ''} = {}) {
   const sent = [], events = [], traces = [], reads = [];
   /* cells for the reader's unpainted copy of a line the game draws */
   const unpainted = new Set();
@@ -44,6 +44,7 @@ function rig({profile = {placement: {calibrateThenHide: true}}, threads = [{id: 
   clearInterval(hook.timer);
   hook.send = m => sent.push(m); hook.trace = t => traces.push(t);
   hook.setProfile(Profiles.profileFor({settings: profile}).layers ? {...Profiles.profileFor({}), placement: {...Profiles.profileFor({}).placement, ...profile.placement}} : Profiles.profileFor({}));
+  if (exe) hook.setProfile(Profiles.profileFor({exe}));
   hook.ownTextFn = () => true; hook.compositedFn = () => false;
   const state = {bound: true, gameProcessId: 123, gameStarted: '1', gameHwnd: '456', coverEnabled: true, layout: {clientWidth: GAME.client[0], clientHeight: GAME.client[1]}};
   const preferences = {hookProfile: 'embed', hookHide: true, hookAutoStart: true, bindEnabled: true, maskMode: 'hook'};
@@ -655,4 +656,75 @@ test('a game that does not draw the blank before a paragraph: seen on a line of 
   r.game(LINES[1]); r.game(LINES[2]); r.game(LINES[1]); assert.equal(stored?.flush, true);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'flush-')), key = 'b'.repeat(64);
   auto.layoutStore(root, key, stored); assert.equal(auto.layoutLoad(root, key)?.flush, true); fs.rmSync(root, {recursive: true, force: true});
+});
+
+/* 2026-12-31 (a PSP disc image in PPSSPP: the game ran on, the lines were read, and the reader was nowhere for the first twenty of them) */
+const EMULATORS = ['PPSSPPWindows64.exe', 'Vita3K.exe', 'pcsx2-qt.exe', 'eden.exe'];
+test('an emulator\'s game nobody calibrated: while its layout is learned the reader stands at the edge the game does not write at, and follows every line', () => {
+  for (const exe of EMULATORS) {
+    const r = rig({exe});
+    assert.equal(r.game(LINES[0], undefined, GAME, {type: 'layoutRows', source: LINES[0], rows: null, reason: 'no picture'}).hidden, false);
+    assert.equal(r.hook.state.hookGameDraws, true); assert.equal(r.hook.state.hookGameAside, 'top', exe + ': the reader is shown, off the text');
+    const top = {...GAME, y0: 60}; r.game(LINES[1], undefined, top);
+    assert.equal(r.hook.state.hookGameAside, 'bottom', exe + ': the game writes at the top');
+    /* a short line under a staff credit: the reading has the credit, not the line; where the game writes is known by then */
+    const c = rig({exe}); c.game(LINES[1], undefined, GAME); assert.equal(c.hook.state.hookGameAside, 'top');
+    c.game('……。', undefined, GAME, {...reading('スタッフ', top), source: '……。'}); assert.equal(c.hook.state.hookGameAside, 'top', exe + ': the reader does not go down onto the text');
+  }
+});
+
+test('an emulator says nothing about glyphs: two lines that agree and one that wrapped are enough, then the original is hidden and ours stands on its place', () => {
+  for (const exe of EMULATORS) {
+    const r = rig({exe}); r.game(LINES[0]); r.game(LINES[1]);
+    const {hidden, placed} = r.game(LINES[2]);
+    assert.equal(hidden, true, exe); assert.equal(placed.text, LINES[2]);
+    assert.equal(r.aside(), false); assert.equal(r.hook.state.hookGameAside || '', '', 'no longer beside it');
+  }
+});
+
+test('an emulator\'s text that stays although it was to be hidden: every later line is either the reader beside it or the unpainted copy on it, none is without the reader', () => {
+  const r = rig({exe: 'PPSSPPWindows64.exe'}), kept = text => reading(text);
+  for (let i = 0; i < 24; i++) {
+    const text = LINES[i % 5]; r.game(text, undefined, GAME, null, kept(text));
+    const s = r.hook.state; assert.ok(s.hookGameDraws !== true || s.hookGameLinePlaced === true || ['top', 'bottom'].includes(s.hookGameAside), 'line ' + i + ' ' + JSON.stringify([s.hookGameDraws, s.hookGameLinePlaced, s.hookGameAside]));
+  }
+  assert.equal(r.hook.layoutLearn.state, 'off'); assert.equal(r.hook.state.hookGameLinePlaced, true, 'given up on: the copy lies unpainted on the game\'s own line');
+});
+
+test('an emulator\'s window made full screen: the line whose hiding is taken back while it types is the game\'s, the reader beside it; two lines later ours are in place again', () => {
+  const r = rig({exe: 'PPSSPPWindows64.exe'}), big = {...GAME, x0: 255, y0: 817.5, em: 42, pitch: 66, client: [1920, 1080]};
+  for (const l of LINES) r.game(l); assert.equal(r.aside(), false);
+  r.resize(big.client); r.hook.layoutLine(LINES[0]);
+  assert.equal(r.switches().at(-1).type, 'disable'); assert.deepEqual([r.hook.state.hookGameDraws, r.hook.state.hookGameAside], [true, 'top'], 'not on top of the game\'s');
+  r.game(LINES[1], undefined, big); r.game(LINES[2], undefined, big);
+  assert.equal(r.switches().at(-1).type, 'enable'); assert.equal(r.game(LINES[3], undefined, big).hidden, true); assert.equal(r.aside(), false);
+});
+
+test('one emulator, two games: each keeps its own layout, and the next start has the right one from the first line', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-emu-layout-')), key = 'e'.repeat(64);
+  const storage = {load: game => auto.layoutLoad(root, key, game), save: (l, game) => auto.layoutStore(root, key, l, game)};
+  const threads = disc => [{id: disc, name: disc, code: 'EXBQXN0@880F240:JIT:PPSSPP', selected: true, embeddable: true}], exe = 'PPSSPPWindows64.exe';
+  const other = {...GAME, x0: 90, y0: 80, em: 34, pitch: 50, perRow: 20};
+  const a = rig({exe, storage, threads: threads('ULJM00001')}); for (const l of LINES) a.game(l);
+  const b = rig({exe, storage, threads: threads('ULJM00002')});
+  assert.equal(b.game(LINES[0], undefined, other).hidden, false, 'the other game: nothing known of it, its text is not hidden with the first one\'s layout');
+  for (const l of LINES.slice(1)) b.game(l, undefined, other);
+  const again = (disc, g) => { const r = rig({exe, storage, threads: threads(disc)}), x = r.game(LINES[2], undefined, g); assert.equal(x.hidden, true, disc); assert.ok(Math.abs(x.placed.rects[0][0] - g.x0) <= 2 && Math.abs(x.placed.rects[0][1] - g.y0) <= 2, disc + JSON.stringify(x.placed.rects[0])); return r; };
+  again('ULJM00001', GAME); const r = again('ULJM00002', other);
+  /* a start as it goes: the stream is found by the first line, and the game has drawn that one before the hide is on */
+  const s = rig({exe, storage, threads: []}); s.hook.state = {...s.hook.state, hookThreads: threads('ULJM00001')}; s.hook.layoutGameCheck();
+  s.hook.layoutLine(LINES[0]); assert.deepEqual([s.hook.state.hookGameDraws, s.hook.state.hookGameAside, s.placed().length], [true, 'top', 0], 'the first line: the reader beside it, no second copy on it');
+  const second = s.game(LINES[2]); assert.equal(second.hidden, true); assert.equal(second.placed.text, LINES[2], 'the second line on its place');
+  /* the game is changed while the emulator runs on */
+  r.hook.state = {...r.hook.state, hookThreads: threads('ULJM00001')}; r.hook.layoutGameCheck(); assert.equal(Math.round(r.hook.layoutLearn.layout.origin[0]), GAME.x0);
+  auto.clear(root, key); assert.deepEqual(fs.readdirSync(auto.dir(root)), [], 'clearing the program\'s record clears them all'); fs.rmSync(root, {recursive: true, force: true});
+});
+
+test('emulator profiles: the engine by the program, the write-back on before a stream comes; a calibrated Switch game and PC games as before', () => {
+  for (const [exe, engine] of [['PPSSPPWindows64.exe', 'ppsspp'], ['PPSSPPWindows.exe', 'ppsspp'], ['Vita3K.exe', 'vita3k'], ['pcsx2-qt.exe', 'pcsx2'], ['yuzu.exe', 'yuzu'], ['eden.exe', 'yuzu']]) {
+    const p = Profiles.profileFor({exe});
+    assert.equal(p.engine, engine, exe); assert.equal(p.source.emulatorGuestWrite, true, exe); assert.equal(p.placement.calibrateThenHide, true, exe); assert.equal(p.placement.learnAside, true, exe);
+  }
+  for (const input of [{}, {exe: 'Game.exe'}, {exe: 'ppss.exe'}]) { const p = Profiles.profileFor(input); assert.equal(p.placement.learnAside, false); assert.equal(p.placement.learnGlyphs, true); assert.equal(p.source.emulatorGuestWrite, false); }
+  const r = rig(); r.game(LINES[0]); assert.equal(r.hook.state.hookGameAside, undefined, 'a PC game: the original alone, as before');
 });
