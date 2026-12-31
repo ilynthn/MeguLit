@@ -1244,6 +1244,21 @@ test('an emulator\'s hidden line, laid out from the learned layout: on the heigh
  }
 });
 
+test('choices of an emulated game, one string with the game\'s own row breaks: every row stays by the game\'s row, where its bar shows which one is chosen',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),send=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),EM=36,PITCH=40,X=40,Y=590;
+ await profile(page,require('../core/profiles/index.cjs').profileFor({exe:'PPSSPPWindows64.exe'}).placement);await prefs(page,{x:20,y:76,width:60,height:24,sizeSource:''});
+ await send({type:'textPlaceMode',on:true,game:'test'});
+ for(const [i,rows] of [['上書きで何か吹き込む','やめておく'],['部屋に戻る','外へ出る','誰かを待つ']].entries()){
+  const text=rows.join('\n'),flat=rows.join(''),rects=rows.flatMap((r,k)=>[...r].map((_,i)=>[X+i*EM,Y+k*PITCH,EM,EM]));
+  await send({hookSource:text,hookSequence:90+i,hookSourceOrigin:'live',hookActive:true});await send({type:'hookStatus',hookGameDraws:false});
+  await send({type:'textPlace',id:'layout:'+(90+i),engine:'layout',listed:true,text:flat,client:[1280,720],rects});await page.evaluate(text=>window.__megulitChinese.deliverBackfill(text,'覆盖录一段\n还是算了','better',{source:'machine',target:'zh'}),text);await settle(page);
+  const mids=await page.evaluate(()=>[...new Set([...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')].map(e=>e.getBoundingClientRect()).filter(r=>r.width).map(r=>Math.round((r.top+r.bottom)/2)))]);
+  assert.equal(mids.length,rows.length,JSON.stringify(mids));
+  const nearest=mids.map(y=>rows.map((_,k)=>Math.abs(y-(Y+k*PITCH+EM/2))).reduce((b,d,k,a)=>d<a[b]?k:b,0));
+  assert.deepEqual(nearest,rows.map((_,k)=>k),'each row nearest to its own '+JSON.stringify(mids));assert.ok(Math.abs(mids[0]-(Y+EM/2))<=5,JSON.stringify(mids));
+ }
+});
+
 test('an emulator\'s line whose place is not known yet: the whole reader is painted away from the game\'s text, line by line; then it is on its place',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const page=await reader(t),send=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page));
  const at=()=>page.evaluate(()=>{const w=document.querySelector('.megulit-hook-reader'),r=w.getBoundingClientRect(),paint=q=>[...w.querySelectorAll(q)].some(e=>e.getBoundingClientRect().width&&e.checkVisibility({visibilityProperty:true,opacityProperty:true})&&getComputedStyle(e).webkitTextFillColor!=='rgba(0, 0, 0, 0)');

@@ -11,6 +11,7 @@ const { HookNative } = require('../core/hook-native.cjs');
 const Profiles = require('../core/profiles/index.cjs');
 const { LayoutLearn, GIVE_UP, UNPLACED } = require('../core/layout-learn.cjs');
 const auto = require('../core/auto-profile.cjs');
+const { EventEmitter } = require('node:events'), { PassThrough } = require('node:stream');
 const { OverlayPlacement } = require('../core/overlay-placement.cjs');
 
 const GAME = {x0: 170, y0: 545, em: 28, pitch: 44, perRow: 23, client: [1280, 720]};
@@ -712,12 +713,81 @@ test('one emulator, two games: each keeps its own layout, and the next start has
   const again = (disc, g) => { const r = rig({exe, storage, threads: threads(disc)}), x = r.game(LINES[2], undefined, g); assert.equal(x.hidden, true, disc); assert.ok(Math.abs(x.placed.rects[0][0] - g.x0) <= 2 && Math.abs(x.placed.rects[0][1] - g.y0) <= 2, disc + JSON.stringify(x.placed.rects[0])); return r; };
   again('ULJM00001', GAME); const r = again('ULJM00002', other);
   /* a start as it goes: the stream is found by the first line, and the game has drawn that one before the hide is on */
-  const s = rig({exe, storage, threads: []}); s.hook.state = {...s.hook.state, hookThreads: threads('ULJM00001')}; s.hook.layoutGameCheck();
+  for (const configureFirst of [false, true]) { /* the settings are applied again before the check (a remembered stream) */
+  const s = rig({exe, storage, threads: []}); s.hook.state = {...s.hook.state, hookThreads: threads('ULJM00001')}; if (configureFirst) s.hook.configure(s.hook.preferences, s.hook.windowState); s.hook.layoutGameCheck();
   s.hook.layoutLine(LINES[0]); assert.deepEqual([s.hook.state.hookGameDraws, s.hook.state.hookGameAside, s.placed().length], [true, 'top', 0], 'the first line: the reader beside it, no second copy on it');
-  const second = s.game(LINES[2]); assert.equal(second.hidden, true); assert.equal(second.placed.text, LINES[2], 'the second line on its place');
+  const second = s.game(LINES[2]); assert.equal(second.hidden, true); assert.equal(second.placed.text, LINES[2], 'the second line on its place'); }
   /* the game is changed while the emulator runs on */
   r.hook.state = {...r.hook.state, hookThreads: threads('ULJM00001')}; r.hook.layoutGameCheck(); assert.equal(Math.round(r.hook.layoutLearn.layout.origin[0]), GAME.x0);
   auto.clear(root, key); assert.deepEqual(fs.readdirSync(auto.dir(root)), [], 'clearing the program\'s record clears them all'); fs.rmSync(root, {recursive: true, force: true});
+});
+
+/* the real message path (HookNative.start), only the bridge process is a stand-in */
+const bridge = (t, r, root, exe = 'PPSSPPWindows64.exe') => {
+  t.mock.method(HookNative, 'syncShippedHook', () => {}); t.mock.method(HookNative, 'fetchRuntimeDump', () => {});
+  const child = new EventEmitter(); Object.assign(child, {stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), kill() {}});
+  for (const name of ['HookBridge.exe', 'LunaHost64.dll', 'LunaHook32.dll', 'LunaHook64.dll']) fs.writeFileSync(path.join(root, name), 'never executed');
+  Object.assign(r.hook, {folder: root, layout: {...r.hook.layout, hook: root}, process: null, spawn: () => child, drawSync() {}}); const known = r.hook.state.hookThreads;
+  r.hook.start({pid: 123, hwnd: '456', name: exe, started: '1796289433000'}); clearInterval(r.hook.timer); assert.ok(r.hook.bridgeLine, 'started');
+  t.after(() => { child.stdout.end(); r.hook.process = null; }); if (r.hook.layoutStorage) r.hook.layoutStorage.run = HookNative.runOf(123, '1796289433000'); r.hook.state = {...r.hook.state, hookThreads: known};
+  return (...hookThreads) => r.hook.bridgeLine(JSON.stringify({type: 'hookThreads', hookThreads}));
+};
+test('a savestate is loaded: the emulator compiles the text function again, and reading goes on with the new stream from its first line', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-emu-state-')), key = 'f'.repeat(64), exe = 'PPSSPPWindows64.exe';
+  const storage = {load: game => auto.layoutLoad(root, key, game), save: (l, game) => auto.layoutStore(root, key, l, game)};
+  const CODE = 'EXBQXN0@880F240:JIT:PPSSPP', T = (id, selected, more) => ({id, name: 'ULJM00001', code: CODE, selected, embeddable: true, ...more});
+  const r = rig({exe, storage, threads: [T('7ff1:0:0', true)]}); for (const l of LINES) r.game(l);
+  assert.equal(r.game(LINES[0]).hidden, true, 'learned: hidden, ours in its place');
+  let clock = 1e6; r.hook.now = () => clock;
+  const threads = bridge(t, r, root), read = (id, text) => (clock += 3000, r.hook.bridgeLine(JSON.stringify({type: 'hookSource', sourceName: 'ULJM00001', sourceCode: id, origin: 'live', hookActive: true, text}))), shown = () => r.hook.state.hookSource;
+  for (const l of LINES.slice(0, 3)) read('7ff1:0:0', l); assert.equal(shown(), LINES[2]);
+  const picked = () => r.sent.filter(m => m.type === 'select').map(m => m.id);
+  threads(T('7ff1:0:0', true), T('7ff1:0:4e', false), T('7ff5:0:0', false, {name: 'other'})); assert.deepEqual(picked(), [], 'another split or another name is no new copy of the stream');
+  threads(T('7ff1:0:0', true), T('7ff9:0:0', false)); assert.deepEqual(picked(), ['7ff9:0:0'], 'the new copy is read at once, not three lines later');
+  threads(T('7ff1:0:0', false), T('7ff9:0:0', true));
+  read('7ff9:0:0', LINES[1]); assert.equal(shown(), LINES[1], 'a line read before the load is the line now, no backlog and no page drawn again');
+  assert.deepEqual([r.hook.state.hookGameDraws, r.hook.state.hookGameAside], [true, 'top'], 'the game has drawn that first line: the reader stands beside it, not on it');
+  const n = r.placed().length, next = r.game(LINES[2]); assert.equal(next.hidden, true); assert.ok(r.placed().slice(n).every(p => p.text === LINES[2])); assert.equal(next.placed.text, LINES[2], 'the line after it is hidden and on its place, with the layout learned before');
+  assert.equal(r.hook.state.hookGameDraws, false); assert.equal(picked().length, 1);
+  /* a PC game with a second hook of the same name: as before */
+  const pc = rig({threads: [T('1:0:0', true, {code: 'HSX:JIT:UNITY'})]}), pcThreads = bridge(t, pc, root); pcThreads(T('1:0:0', true, {code: 'HSX:JIT:UNITY'}), T('2:0:0', false, {code: 'HSX:JIT:UNITY'}));
+  assert.deepEqual(pc.sent.filter(m => m.type === 'select'), []); fs.rmSync(root, {recursive: true, force: true});
+});
+
+test('the player switches the hide off in an emulator: the game\'s line stays alone on screen, readings and translation stand by it', () => {
+  const exe = 'PPSSPPWindows64.exe', r = rig({exe}); for (const l of LINES) r.game(l);
+  const off = {hookProfile: 'read', hookHide: false, hookAutoStart: true, bindEnabled: true, maskMode: 'hook'};
+  r.hook.configure(off, r.hook.windowState); const n = r.placed().length, own = r.over().length;
+  assert.equal(r.game(LINES[0]).hidden, false); assert.deepEqual([r.hook.state.hookGameDraws, r.hook.state.hookGameLinePlaced], [true, true], 'the reader\'s copy is not painted');
+  assert.equal(r.placed().length, n, 'nothing of ours painted on the game\'s line'); assert.ok(r.over().length > own && r.over().at(-1).text === LINES[0], 'its places are known: the readings and the translation go by them');
+  r.hook.configure({...off, hookProfile: 'embed', hookHide: true}, r.hook.windowState); const back = r.game(LINES[2]); assert.equal(back.hidden, true); assert.equal(back.placed.text, LINES[2]); assert.equal(r.hook.state.hookGameDraws, false);
+  /* nothing learned yet: beside it */
+  const fresh = rig({exe}); fresh.hook.configure(off, fresh.hook.windowState); fresh.game(LINES[0]); assert.deepEqual([fresh.hook.state.hookGameDraws, fresh.hook.state.hookGameAside], [true, 'top']);
+  /* a PC game: as before */
+  const pc = rig(); for (const l of LINES) pc.game(l); pc.hook.configure(off, pc.hook.windowState); pc.game(LINES[0]); assert.equal(pc.hook.state.hookGameDraws, false);
+});
+
+test('an emulated game goes back over its sentences in the box: the reader has the one that stands there', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-emu-back-')), r = rig({exe: 'PPSSPPWindows64.exe', threads: [{id: '7ff1:0:0', name: 'ULJM00001', code: 'EXBQXN0@880F240:JIT:PPSSPP', selected: true, embeddable: true}]});
+  let clock = 1e6; r.hook.now = () => clock; bridge(t, r, root); t.mock.timers.enable({apis: ['setTimeout']});
+  const read = (text, after = 3000) => { clock += after; r.hook.bridgeLine(JSON.stringify({type: 'hookSource', sourceName: 'ULJM00001', sourceCode: '7ff1:0:0', origin: 'live', hookActive: true, text})); }, wait = ms => { clock += ms; t.mock.timers.tick(ms); }, shown = () => r.hook.state.hookSource;
+  for (const l of LINES) read(l); assert.equal(shown(), LINES.at(-1));
+  read(LINES.at(-2)); wait(500); assert.equal(shown(), LINES.at(-2), 'one sentence back');
+  read(LINES.at(-3)); read(LINES.at(-4), 300); wait(2000); assert.equal(shown(), LINES.at(-4), 'two quick presses: the last one, not the line from before them'); assert.notEqual(r.hook.state.hookNativeLog, true);
+  read(LINES.at(-3)); wait(500); assert.equal(shown(), LINES.at(-3), 'and on again'); fs.rmSync(root, {recursive: true, force: true});
+});
+
+test('back from the emulated game\'s own save page the line is looked for again: nobody else would draw it before the next one', () => {
+  const { GalNative } = require('../core/gal-native.cjs');
+  const looks = (exe, line, profile) => {
+    const hook = rig(exe ? {exe} : {}).hook, sent = []; if (profile) hook.setProfile(profile); hook.state = {...hook.state, hookSource: line};
+    GalNative.prototype.visualEvent.call({hooks: hook, send: m => sent.push(m), artScan() {}}, {type: 'dialogScene', visible: false, page: false, box: false, reason: 'scene changed 93%, box 89%'});
+    return sent.filter(m => m.type === 'visualActivity').at(-1).lineStands === true;
+  };
+  assert.equal(looks('PPSSPPWindows64.exe', LINES[0]), true, 'the scene probe goes on looking for the picture of the line');
+  assert.equal(looks('PPSSPPWindows64.exe', ''), false, 'no line was read: nothing to come back to');
+  assert.equal(looks('', LINES[0]), false, 'a PC game: as before');
+  const seeded = Profiles.profileFor({exe: 'eden.exe'}); assert.equal(looks('', LINES[0], {...seeded, placement: {...seeded.placement, calibrateThenHide: false}}), false, 'a calibrated Switch game: as before');
 });
 
 test('emulator profiles: the engine by the program, the write-back on before a stream comes; a calibrated Switch game and PC games as before', () => {
@@ -727,4 +797,15 @@ test('emulator profiles: the engine by the program, the write-back on before a s
   }
   for (const input of [{}, {exe: 'Game.exe'}, {exe: 'ppss.exe'}]) { const p = Profiles.profileFor(input); assert.equal(p.placement.learnAside, false); assert.equal(p.placement.learnGlyphs, true); assert.equal(p.source.emulatorGuestWrite, false); }
   const r = rig(); r.game(LINES[0]); assert.equal(r.hook.state.hookGameAside, undefined, 'a PC game: the original alone, as before');
+});
+
+test('choices in one string are told from a sentence the game broke where its row was full', () => {
+  const { LayoutLearn } = require('../core/layout-learn.cjs');
+  const stored = { client: [960, 544], vertical: false, origin: [32, 436], em: 36, spacing: 0, linePitch: 41, width: [864, null], startRule: null, seen: 13, wrapped: 2, proved: true, looked: true };
+  const line = text => { const learn = new LayoutLearn({ stored: JSON.parse(JSON.stringify(stored)) }); return learn.line(text, { client: [960, 544], hidden: true }); };
+  const choice = line('上書きで何か吹き込む\nやめておく');
+  assert.equal(choice.listed, true); assert.equal(choice.cells.length, 15);
+  const wrapped = line('流れてきたのは、一昔前に流行った、歌謡ヒップホッ\nプ。');
+  assert.equal(wrapped.cells.length, 26); assert.equal(wrapped.listed, undefined);
+  assert.equal(line('朋也（ダッサ…）').listed, undefined);
 });

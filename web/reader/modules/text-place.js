@@ -46,6 +46,7 @@
     'html body.megulit-placed .sentence-window.megulit-place-window .sentence-text:not(#megulit-x){margin:0!important;top:0!important;left:0!important}',
     '.megulit-anchor-window.megulit-anchor-center .sentence-text,.megulit-anchor-window.megulit-anchor-center .megulit-cn-row,.megulit-anchor-window.megulit-anchor-center .megulit-cn-output,.megulit-anchor-window.megulit-anchor-center .megulit-page-lines{text-align:center!important;text-align-last:center!important}',
     '.megulit-anchor-window .sentence-text{position:relative;scale:var(--megulit-anchor-scale,none)}',
+    '.megulit-anchor-window .sentence-text.megulit-rows-listed .megulit-ruby-base::before{visibility:hidden!important}',
     'body.megulit-place-gone .sentence-window.megulit-hook-reader,body.megulit-place-gone .sentence-window.megulit-hook-reader *{opacity:0!important;visibility:hidden!important}', /* 2026-11-20 (CHAOS;CHILD: the game cleared its text at a scene change, the old line stayed): gone with the game's line until the next one */
     '.megulit-anchor-window .megulit-page-lines{opacity:.6;position:absolute;left:0;right:0;bottom:100%}',
     '.megulit-anchor-window.megulit-page-fresh .megulit-page-lines{display:none!important}',
@@ -301,9 +302,16 @@
     // A dialogue box with downward growth keeps its first glyph at the measured origin
     // even while the new Japanese wraps differently pending the engine's row breaks.
     const growsDown = window.MeguLitProfile?.get?.('placement.translationGrowsDown', false) === true;
-    if (!inlineTranslation && !growsDown && !anchor.estimated && !anchor.center && tr && tr.height) { const glyph = tr.height, kept = onItsPlace(), /* over the game's own line it does not move at all; else by no more than one row of the translation needs */
-        uiLimit = !kept ? cy0 + chc - glyph * 2 : document.body.classList.contains('megulit-game-line-placed') ? Infinity : cy0 + chc - (row ? b.translationRow(row) : 0);
-      sentence.style.removeProperty('line-height'); let sx = sentence.getBoundingClientRect();
+    if (!inlineTranslation && !growsDown && !anchor.estimated && !anchor.center && tr && tr.height) { const glyph = tr.height; let uiLimit = cy0 + chc - glyph * 2;
+      /* on its learned place (anchorFrom): over the game's own line it does not move at all; else by no more than one row of the translation needs */
+      if (anchor.kept) uiLimit = document.body.classList.contains('megulit-game-line-placed') ? Infinity : anchor.listed ? cy0 + chc : cy0 + chc - (row ? b.translationRow(row) : 0);
+      sentence.style.removeProperty('line-height'); if (anchor.kept) sentence.classList.remove('megulit-rows-listed'); let sx = sentence.getBoundingClientRect();
+      /* choices in one string (CLANNAD, PSP: the game's bar behind the chosen row): each stays by its own row.
+         The readings go before a row stands beside another row's bar */
+      if (anchor.kept && anchor.listed) {
+        const pitch = height => { set(sentence, 'line-height', height); set(win, 'top', (parseFloat(win.style.top) || 0) + atop + offY - tok.getBoundingClientRect().top + 'px'); sx = sentence.getBoundingClientRect(); };
+        pitch(closeRows(sentence)); if (sx.bottom > uiLimit) { sentence.classList.add('megulit-rows-listed'); pitch(anchor.listed + 'px'); }
+      }
       if (sx.bottom > uiLimit && sentence.querySelector('br.megulit-row-br')) { set(sentence, 'line-height', closeRows(sentence)); sx = sentence.getBoundingClientRect(); }
       if (sx.bottom > uiLimit) { const up = Math.min(sx.bottom - uiLimit, Math.max(0, win.getBoundingClientRect().top - cy0)); set(win, 'top', (parseFloat(win.style.top) || win.getBoundingClientRect().top) - up + 'px'); }
     }
@@ -1758,6 +1766,8 @@
     else if (anchor && Math.abs(a[1] - anchor[1]) <= Math.max(6, size * .6) && Math.abs(a[0] - anchor[0]) <= size * 1.6) a = [Math.min(a[0], anchor[0]), anchor[1]];
     a.mid = held && held[1] === a[1] && Number.isFinite(held.mid) && Number.isFinite(mid) ? held.mid : mid;
     anchor = a; anchor.estimated = false; anchor.center = Number.isFinite(center); anchor.size = size; anchor.gpu = line?.engine === 'gpu' && !line.fallback; anchorLine = lineKey;
+    /* what pin() asks of a learned place; listed: the game's row pitch, for choices in one string (core/layout-learn.cjs listed) */
+    anchor.kept = onItsPlace(); anchor.listed = anchor.kept && line.listed ? Math.min(...got.map(b => b[1] - top).filter(d => d > size * .5)) : 0; if (!Number.isFinite(anchor.listed)) anchor.listed = 0;
     anchorLimit = map.bounds[3] - (median(got.map(b => b[3])) || size) * 1.3;
   }
   /* 2026-12-25 (装甲悪鬼村正（装甲恶鬼村正）, Alt+H off and on): the reader came back 0.1 s before the engine had hidden its text again, and the
@@ -2104,7 +2114,7 @@
     document.body.classList.remove('megulit-place-gone'); if (m?.clear) line = null; else if (m?.text && (m.fallback || Array.isArray(m.rects))) {
       const text = String(m.text);
       if (!m.fallback && line && !line.currentOnly && !line.nativeCells && line.text !== text) noteReplaced(line);
-      line = { text, engine: m.engine, currentOnly: m.currentOnly === true && !m.fallback && Array.isArray(m.rects), frameLayout: m.frameLayout, previousCells: Array.isArray(m.previousCells) ? m.previousCells : null, nativeCells: Array.isArray(m.nativeCells) && m.nativeCells.length === [...text].length ? m.nativeCells : null, fallback: m.fallback === true, approx: m.approx === true, emBox: m.emBox > 0 ? m.emBox : 0, rects: m.rects, client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight] };
+      line = { text, engine: m.engine, currentOnly: m.currentOnly === true && !m.fallback && Array.isArray(m.rects), frameLayout: m.frameLayout, previousCells: Array.isArray(m.previousCells) ? m.previousCells : null, nativeCells: Array.isArray(m.nativeCells) && m.nativeCells.length === [...text].length ? m.nativeCells : null, fallback: m.fallback === true, approx: m.approx === true, listed: m.listed === true, emBox: m.emBox > 0 ? m.emBox : 0, rects: m.rects, client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight] };
       if (!m.fallback && !placesCome) { placesCome = true; if (profileOn('page.placesOverFlow')) b.islandPage?.placed?.(); }
     } schedule(); }
   const pageGone = () => { for (const n of document.querySelectorAll('.megulit-old-line')) n.remove(); clones.clear(); document.body.classList.remove('megulit-place-asleep'); };

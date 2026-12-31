@@ -45,6 +45,8 @@ function shape(text) {
   for (const ch of String(text || '').replace(/\r/g, '')) { if (ch === '\n' || ch === '\u001f') { if (chars.length) forced.push(chars.length); continue; } chars.push(ch); }
   return {text: chars.join(''), forced: forced.filter((v, i, a) => v < chars.length && a.indexOf(v) === i)};
 }
+/* the script starts each row well before the text box ends: a list (choices in one string), not a sentence broken where its row was full */
+const listed = (s, cells, l) => !l.vertical && s.forced.length > 0 && !!cells && s.forced.every(i => cells[i - 1].x + cells[i - 1].w + l.em * 3 <= l.origin[0] + (Number(l.width?.[0]) || 0));
 const usable = l => !!l && l.em > 0 && Array.isArray(l.origin) && l.seen >= NEED && (l.wrapped > 0 || l.seen >= ROWS_ENOUGH);
 
 class LayoutLearn {
@@ -118,7 +120,7 @@ class LayoutLearn {
       return this.hold(s, null, layout, rough) || (rough ? {cells: rough, text: s.text, em: layout.em, approx: true} : null);
     }
     this.unplaced = 0;
-    return this.hold(s, placed.cells, layout) || {cells: placed.cells, text: s.text, em: layout.em};
+    return this.hold(s, placed.cells, layout) || {cells: placed.cells, text: s.text, em: layout.em, ...(listed(s, placed.cells, layout) && {listed: true})};
   }
   /* the line of a game that keeps its text, on its own characters; null when its rows are not certain. through: also one line let through for a
      check while the layout is in use (placement.learnAside) */
@@ -130,7 +132,7 @@ class LayoutLearn {
   }
   hold({text, forced}, cells, layout, rough = null) {
     if (this.proof >= PROOF) return null;
-    this.held = {key: flat(text), text, forced, cells, rough, layout, reads: 0, failed: 0}; this.read(text);
+    this.held = {key: flat(text), text, forced, cells, rough, layout, listed: listed({forced}, cells, layout), reads: 0, failed: 0}; this.read(text);
     return this.sure && !this.doubt ? null : {hold: true};
   }
   /* the reading of a held line: {place} draws it there, {place: null} draws it as a line without a place, {kept: true} is the game's */
@@ -155,7 +157,7 @@ class LayoutLearn {
   /* the picture has not answered yet, and nobody's text is on the screen: the line is drawn after all, and the answer still counts when it comes.
      Not while the hide is off for a look (giving): the game may be drawing the line itself then, and the look ends within its few readings */
   overdue() { const h = this.held; return h ? this.placeOf(h) : null; }
-  placeOf(h) { return {place: h.cells ? {cells: h.cells, text: h.text, em: h.layout.em} : h.rough ? {cells: h.rough, text: h.text, em: h.layout.em, approx: true} : null}; }
+  placeOf(h) { return {place: h.cells ? {cells: h.cells, text: h.text, em: h.layout.em, ...(h.listed && {listed: true})} : h.rough ? {cells: h.rough, text: h.text, em: h.layout.em, approx: true} : null}; }
   /* the reading of a hidden line after the hide went off: is it the game's again? */
   returned(m) {
     const h = this.giving, none = !Array.isArray(m.rows), blind = none && (unseen(m) || m.reason === 'moving');
