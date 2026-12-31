@@ -20,7 +20,7 @@ const WORDS = {
       SPACE:['磁盘空间不足','腾出空间，或者把下载位置换到空间多的盘。'], PASSWORD:['解压密码不对','输入发布页写的解压密码再试。'], VOLUMES:['分卷不全','有的分卷没下到。重试，或者换一个来源。'],
       CORRUPT:['文件损坏','下载的文件和来源对不上。重试，或者换一个来源。'], NOEXE:['找不到游戏程序','压缩包已经解开，但认不出哪个是游戏程序。手动选一下就能加入库。'] },
     fix:{ retry:'重试', source:'换一个来源', space:'更改下载位置', password:'输入密码', exe:'手动选择启动程序', browser:'在浏览器里打开' }, passwordPh:'解压密码', passwordGo:'用这个密码继续',
-    unknown:['原因不明','请在「帮助」里点「提取日志」，把日志压缩包发到 QQ 群 1131267542，并 @lazydoll 说明「下载失败」。'], logs:'打开帮助 · 提取日志',
+    unknown:['原因不明','点顶栏的「遇到问题？点这里反馈」，再点「提取日志」，把日志压缩包发到 QQ 群 1131267542，并 @lazydoll 说明「下载失败」。'], logs:'打开反馈 · 提取日志',
     reviewNote:'日文数据下好了，看一眼要替换哪些文件再部署。',
     entry:'下载', running:n => `${n} 个下载进行中`, queuedN:n => `${n} 个下载在排队`, failedN:n => `${n} 个下载需要处理`, others:n => `等 ${n} 项`,
     groups:{ active:'同时在下载', attention:'需要你处理', queued:'排队中', paused:'已暂停', done:'已完成' }, now:'正在下载', clearDone:'清除已完成', pauseAll:'全部暂停', resumeAll:'全部继续',
@@ -35,7 +35,7 @@ const WORDS = {
       SPACE:['Not enough disk space','Free some space, or move the download folder to a larger drive.'], PASSWORD:['Wrong archive password','Enter the password from the release page and try again.'], VOLUMES:['Volumes missing','Some volumes did not arrive. Retry, or use another source.'],
       CORRUPT:['File damaged','The download does not match its source. Retry, or use another source.'], NOEXE:['Game program not found','The archive is unpacked, but which file starts the game is unclear. Pick it and the game joins the library.'] },
     fix:{ retry:'Retry', source:'Use another source', space:'Change download folder', password:'Enter password', exe:'Choose the game program', browser:'Open in browser' }, passwordPh:'Archive password', passwordGo:'Continue with this password',
-    unknown:['Unknown cause','In Help, click Export logs, send the log package to QQ group 1131267542 and @lazydoll with “download failed”.'], logs:'Open Help · Export logs',
+    unknown:['Unknown cause','Click “Having trouble? Send feedback” in the top bar, then Export logs, send the log package to QQ group 1131267542 and @lazydoll with “download failed”.'], logs:'Open feedback · Export logs',
     reviewNote:'The Japanese data is ready. Check which files it replaces, then install.',
     entry:'Downloads', running:n => n === 1 ? '1 download running' : `${n} downloads running`, queuedN:n => n === 1 ? '1 download queued' : `${n} downloads queued`, failedN:n => n === 1 ? '1 download needs you' : `${n} downloads need you`, others:n => `and ${n} more`,
     groups:{ active:'Also downloading', attention:'Needs you', queued:'Up next', paused:'Paused', done:'Completed' }, now:'Downloading', clearDone:'Clear completed', pauseAll:'Pause all', resumeAll:'Resume all',
@@ -50,7 +50,7 @@ const WORDS = {
       SPACE:['ディスクの空きが足りません','空きを作るか、保存先を空きの多いドライブに変えてください。'], PASSWORD:['展開パスワードが違います','配布ページのパスワードを入力して再試行してください。'], VOLUMES:['分割ファイルが足りません','一部の分割ファイルが届いていません。再試行するか、別の提供元を使ってください。'],
       CORRUPT:['ファイルが壊れています','ダウンロードしたファイルが提供元と一致しません。再試行するか、別の提供元を使ってください。'], NOEXE:['ゲームの実行ファイルが見つかりません','展開は済んでいますが、どれがゲームの実行ファイルか分かりません。選ぶとライブラリに追加されます。'] },
     fix:{ retry:'再試行', source:'別の提供元', space:'保存先を変更', password:'パスワードを入力', exe:'実行ファイルを選ぶ', browser:'ブラウザーで開く' }, passwordPh:'展開パスワード', passwordGo:'このパスワードで続ける',
-    unknown:['原因不明','「ヘルプ」で「ログを抽出」を押し、ログの圧縮ファイルを QQ グループ 1131267542 に送って @lazydoll に「ダウンロード失敗」と伝えてください。'], logs:'ヘルプを開く · ログを抽出',
+    unknown:['原因不明','画面上部の「困ったときはこちら」から「ログを抽出」を押し、ログの圧縮ファイルを QQ グループ 1131267542 に送って @lazydoll に「ダウンロード失敗」と伝えてください。'], logs:'報告画面を開く · ログを抽出',
     reviewNote:'日本語データの準備ができました。置き換えるファイルを確かめてから配置してください。',
     entry:'ダウンロード', running:n => `${n} 件ダウンロード中`, queuedN:n => `${n} 件が待機中`, failedN:n => `${n} 件の対応が必要`, others:n => `ほか ${n} 件`,
     groups:{ active:'同時にダウンロード中', attention:'対応が必要', queued:'待機中', paused:'一時停止中', done:'完了' }, now:'ダウンロード中', clearDone:'完了したものを消去', pauseAll:'すべて一時停止', resumeAll:'すべて再開',
@@ -176,7 +176,7 @@ function askPassword(box, w, use) {
   form.onsubmit = event => { event.preventDefault(); const value = form.querySelector('input').value; form.querySelector('input').value = ''; use(value); };
   box.append(form); form.querySelector('input').focus();
 }
-/* 帮助 → 提取日志: the top bar's 帮助 opens the feedback window; its 提取日志 button is brought into view and focused */
+/* 反馈 → 提取日志: the top bar's 遇到问题？点这里反馈 opens the feedback window; its 提取日志 button is brought into view and focused */
 export function openLogExport() {
   document.querySelector('[data-top-feedback]')?.click();
   let tries = 0;
