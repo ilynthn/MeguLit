@@ -20,9 +20,9 @@ export const ANKI_PLAIN={
  bad:T('没连上 Anki：Anki 没有打开，或者 Anki 里还没装 AnkiConnect 插件。先打开 Anki，再点「连接 Anki」。',
   'Not connected: Anki is not open, or the AnkiConnect add-on is not installed in it. Open Anki, then click Connect Anki.',
   '接続できません：Anki が開いていないか、AnkiConnect アドオンが入っていません。Anki を開いてから「Anki に接続」を押してください。'),
- editedBack:T('你在 Anki 里改过这个卡片模板的背面。MeguLit 会原样保留，这个开关改不到它。',
-  'You changed the back of this card template in Anki. MeguLit keeps it as it is, so this switch cannot change it.',
-  'このカードテンプレートの裏面は Anki で変更されています。MeguLit はそのまま残すので、このスイッチでは切り替わりません。'),
+ editedBack:T('你在 Anki 里改过这个卡片模板的背面。MeguLit 会原样保留，所以「在 Anki 里翻面后自动播放」对它不起作用。',
+  'You changed the back of this card template in Anki. MeguLit keeps it as it is, so “Play audio after turning a card in Anki” has no effect on it.',
+  'このカードテンプレートの裏面は Anki で変更されています。MeguLit はそのまま残すので、「Anki で裏面を表示したら自動再生」は効きません。'),
  checking:T('正在检查…','Checking…','確認中…')};
 const pick=(v,l)=>v[l]||v.zh;
 /* a text field shown as a picker of what Anki has; the text field stays the form's value, so autosave and undo see an ordinary edit */
