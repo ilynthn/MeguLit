@@ -67,6 +67,21 @@ test('start timeout: an engine that never answers ends with SPEECH_START_TIMEOUT
  assert.match(log(),/speech start failed: SPEECH_START_TIMEOUT/);
 });
 
+/* #2832, reduced from the reporter's speech-engine.log. Both used to end as "tried the GPU and the CPU", with the graphics card
+   marked unusable for good. */
+for(const [what,code,lines] of [
+ ['a computer without free memory','SPEECH_OUT_OF_MEMORY','OpenBLAS error: Memory allocation still failed after 10 retries, giving up.\n'],
+ ['an unfinished default voice','SPEECH_VOICE_UNFINISHED','[2026/12/27 23:20:17.588] INFO:     Downloading AIVMX file from https://api.aivis-project.com/v1/aivm-models/22e8ed77-94fe-4ef2-871f-a86f94e9a579/download?model_type=AIVMX (Attempt 1/3)...\n'],
+])test(what+' is named as the reason and is not blamed on the graphics card',{timeout:20000},async t=>{
+ const {services,starts,marker,log}=rig(t,(mode,env,write)=>{write(lines);return 'hang';});
+ await assert.rejects(services.ensureSpeech(),{code});
+ assert.deepEqual(starts,['--use_gpu']);
+ assert.equal(fs.existsSync(marker),false);
+ assert.match(log(),new RegExp('speech start failed: '+code));
+ const page=fs.readFileSync(path.join(__dirname,'../web/speech-settings.js'),'utf8');
+ assert.equal(page.split(code+':').length-1,3,'said in all three languages');
+});
+
 test('GPU failure falls back to the CPU and reports the CPU mode',async t=>{
  const {services,starts,marker,log}=rig(t,(mode,env,write)=>{if(mode==='--use_gpu'){write('onnxruntime CUDAExecutionProvider: CUDA failure 100: no CUDA-capable device\n');return 'exit';}return 'ready';});
  await services.ensureSpeech();

@@ -57,7 +57,7 @@ class VoicePack{
  // engine's folder is touched. The engine must not hold the file: the caller stops it first and restarts it after.
  remove(uuid){const voice=VOICES.find(v=>v.uuid===uuid);if(!voice)throw Error('未知的声音');if(this.jobs.get(uuid)?.running)throw Error(voice.name+' 正在下载，请先取消');
   const target=path.join(this.dir,voice.uuid+'.aivmx');if(path.dirname(target)!==path.resolve(this.dir))throw Error('路径无效');try{fs.unlinkSync(target);}catch(e){if(e.code!=='ENOENT')throw e;}this.jobs.delete(uuid);this.log('[ToMe] voice removed: '+voice.name);return this.status();}
- async download(voice,job=null,cancel=job?.controller.signal){
+ async download(voice,job=null,cancel=job?.controller.signal,onProgress=null){
   const progress=job||this.state,signal=cancel?AbortSignal.any([cancel,AbortSignal.timeout(1800000)]):AbortSignal.timeout(1800000);
   const metadata=await this.fetchVoice(API+voice.uuid,{signal:cancel?AbortSignal.any([cancel,AbortSignal.timeout(30000)]):AbortSignal.timeout(30000)});if(metadata.ok===false)throw Error(voice.name+' 下载失败 HTTP '+metadata.status);const meta=await metadata.json();const file=(meta.model_files||[]).find(f=>f.model_type==='AIVMX');
   if(!file||!/^[a-f0-9]{64}$/i.test(String(file.checksum||''))||!(file.file_size>0))throw Error('AivisHub 没有 '+voice.name+' 的 AIVMX 文件信息');
@@ -97,7 +97,7 @@ class VoicePack{
      }
      return response;
     },
-    signal,onProgress:p=>{progress.bytes=p.received;}
+    signal,onProgress:p=>{progress.bytes=p.received;onProgress?.(p.received);}
    });
    fs.renameSync(tmp,target);this.log('[ToMe] voice installed: '+voice.name);
   }catch(e){
@@ -113,32 +113,41 @@ class VoicePack{
  }
 }
 
-// Use the bundled defaults for an empty folder or a first-run publication we previously started.
-async function prepareDefaultVoices({fetch,signal,dir=modelsDir()}){
+/* AivisSpeech installs its default voices itself on every start until both are there, whatever else is installed, and opens
+   port 10101 only afterwards. Its download has no resume, so on a slow line each start timed out and began again from zero
+   (#2832). Whatever is missing is therefore fetched here first. The staging folder stays beside Models after a failure or a
+   closed app: finished voices and the byte ranges of an unfinished one (fast-download.cjs) are used by the next start. */
+const stageDir=dir=>path.join(path.dirname(dir),'.megulit-first-voices');
+async function prepareDefaultVoices({fetch,signal,dir=modelsDir(),onProgress}){
  signal.throwIfAborted();
  fs.mkdirSync(dir,{recursive:true});
- const marker=path.join(dir,'.megulit-default-voices-pending'),voices=VOICES.filter(voice=>voice.bundledDefault);
+ sweepOldStages(dir);
  const remaining=()=>{
-  const installed=new Set(fs.readdirSync(dir,{withFileTypes:true}).filter(entry=>/\.aivmx$/i.test(entry.name)&&!entry.isDirectory()).map(entry=>entry.name.toLowerCase()));
-  if(installed.size&&(!fs.existsSync(marker)||[...installed].some(file=>!voices.some(voice=>file===voice.uuid+'.aivmx'))))return [];
-  return voices.filter(voice=>!installed.has(voice.uuid+'.aivmx'));
+  const installed=new Set(fs.readdirSync(dir,{withFileTypes:true}).filter(entry=>!entry.isDirectory()).map(entry=>entry.name.toLowerCase()));
+  return VOICES.filter(voice=>voice.bundledDefault&&!installed.has(voice.uuid+'.aivmx'));
  };
- const missing=remaining();
- if(!missing.length){fs.rmSync(marker,{force:true});return;}
- const stage=fs.mkdtempSync(path.join(dir,'.megulit-first-voices-'));
- try{
+ const missing=remaining(),stage=stageDir(dir);
+ if(missing.length){
+  fs.mkdirSync(stage,{recursive:true});
   const pack=new VoicePack({dir:stage,fetch});
-  for(const voice of missing){signal.throwIfAborted();await pack.download(voice,null,signal);}
+  // A voice gets its final name in the staging folder only after its SHA-256 matched.
+  for(const voice of missing){signal.throwIfAborted();if(!pack.installed().includes(voice.uuid))await pack.download(voice,null,signal,onProgress);}
   signal.throwIfAborted();
-  if(!remaining().length){fs.rmSync(marker,{force:true});return;}
-  // Keep enough state to resume an incomplete publish without unlinking a possibly replaced model.
-  try{fs.writeFileSync(marker,'',{flag:'wx'});}catch(e){if(e.code!=='EEXIST')throw e;}
-  for(const voice of missing){
+  for(const voice of remaining()){
    const file=voice.uuid+'.aivmx';
    // Publish a complete model without replacing a file installed by another downloader.
    try{fs.linkSync(path.join(stage,file),path.join(dir,file));}catch(e){if(e.code!=='EEXIST')throw e;}
   }
-  if(!remaining().length)fs.rmSync(marker,{force:true});
- }finally{fs.rmSync(stage,{recursive:true,force:true});}
+ }
+ fs.rmSync(stage,{recursive:true,force:true});
+}
+// Up to 1.4.48 each attempt had its own folder inside Models, left behind when the app was killed, and a marker file.
+function sweepOldStages(dir){
+ fs.rmSync(path.join(dir,'.megulit-default-voices-pending'),{force:true});
+ for(const entry of fs.readdirSync(dir,{withFileTypes:true})){
+  if(!entry.isDirectory()||!entry.name.startsWith('.megulit-first-voices-'))continue;
+  const old=path.join(dir,entry.name);
+  try{if(Date.now()-fs.statSync(old).mtimeMs>3600000)fs.rmSync(old,{recursive:true,force:true});}catch{}
+ }
 }
 module.exports={VoicePack,VOICES,prepareDefaultVoices};
