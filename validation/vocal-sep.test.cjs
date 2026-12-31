@@ -1,6 +1,10 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 process.env.MEGULIT_VOCAL_NO_FETCH='1';
+/* the separation program, stood in for: it finishes when the test says so */
+const cp=require('node:child_process'),realExec=cp.execFile,realPriority=os.setPriority,runs=[],low=[];
+cp.execFile=(file,args,options,done)=>{const run={src:args[4],first:fs.readFileSync(args[4])[0],finish(){fs.writeFileSync(args[5],Buffer.alloc(100,run.first));done(null,'','');}};runs.push(run);return {pid:900000+runs.length};};
+os.setPriority=(pid,p)=>{low.push([pid,p]);};
 const v=require('../services/vocal-sep.cjs');
 test('E455 without the model a clip is left as it is and nothing is fetched',async()=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-vs-'));fs.mkdirSync(path.join(root,'logs'));
@@ -13,3 +17,20 @@ test('E455 the model is pinned by revision, size and SHA-256, and the mirror all
 test('E455 the setting exists, is on by default, and a recorded card clip is replaced in the background',()=>{
  const {cleanV4}=require('../core/v4-config.cjs');assert.equal(cleanV4({}).ankiVoiceIsolate,true);assert.equal(cleanV4({ankiVoiceIsolate:false}).ankiVoiceIsolate,false);
  const reader=fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8');assert.match(reader,/extra\.recorded&&config\.ankiVoiceIsolate!==false/);assert.match(reader,/'storeMediaFile',\{filename:name/);});
+
+/* #2893, #2810: skipping left one separation per line waiting, each on half the processor at the game's own priority */
+test('skipping through voiced lines leaves one separation waiting, a card goes before it, and the game keeps the processor',async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-vs-')),dir=path.join(root,'data','vocal-sep');t.after(()=>{cp.execFile=realExec;os.setPriority=realPriority;delete process.env.MEGULIT_VOCAL_PYTHON;fs.rmSync(root,{recursive:true,force:true});});
+ fs.mkdirSync(path.join(root,'logs'));for(const p of ['onnxruntime','numpy'])fs.mkdirSync(path.join(dir,'pylib',p),{recursive:true});
+ fs.closeSync(fs.openSync(path.join(dir,v.MODEL.name),'w'));fs.truncateSync(path.join(dir,v.MODEL.name),v.MODEL.size);process.env.MEGULIT_VOCAL_PYTHON='python-stand-in';
+ const clip=n=>Buffer.alloc(5000,n),tick=()=>new Promise(r=>setTimeout(r,20)),got={};
+ const lines=[1,2,3,4,5,6].map(n=>v.isolate(root,clip(n),{line:true}).then(out=>{got[n]=out&&out[0];}));
+ const card=v.isolate(root,clip(9)).then(out=>{got.card=out&&out[0];});
+ await tick();assert.equal(runs.length,1,'one at a time');
+ for(let i=0;i<runs.length;i++){runs[i].finish();await tick();}
+ await Promise.all([...lines,card]);
+ assert.deepEqual(runs.map(r=>r.first),[1,9,6],'the clip under way, the card, then only the newest line');
+ assert.deepEqual(got,{1:1,2:null,3:null,4:null,5:null,6:6,card:9},'a line pushed out keeps its recording');
+ assert.deepEqual(low.map(l=>l[1]),[1,2,3].map(()=>os.constants.priority.PRIORITY_LOW));
+ const py=fs.readFileSync(path.join(__dirname,'..','services','vocal-sep.py'),'utf8');assert.match(py,/intra_op_num_threads = min\(4, max\(1, /);
+ assert.match(fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8'),/isolate\(this\.root,wav,\{line:true\}\)/,'the reader marks the clips of lines');});

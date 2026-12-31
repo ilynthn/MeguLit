@@ -4,7 +4,7 @@
 // A local MDX-Net vocal model (UVR-MDX-NET-Voc_FT, MIT, 66.8 MB) runs in MeguLit's own Python with numpy and onnxruntime
 // (installed once into data/vocal-sep/pylib with pip). Everything is fetched the first time it is needed, in the
 // background; until then callers get null and keep the recording as it is. One clip at a time.
-const fs=require('node:fs'),path=require('node:path'),{createHash}=require('node:crypto'),{execFile}=require('node:child_process');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{createHash}=require('node:crypto'),{execFile}=require('node:child_process');
 const MODEL={repository:'LeeAeron/uvr_mdx-net',revision:'aec129801d2f6d8c44e27d1524991dddfb0988ab',name:'UVR-MDX-NET-Voc_FT.onnx',size:66762490,sha256:'534b2070fcc7df514b13ef660dc8cbb328679c2374d04354a5c42bb14ecce111'};
 const PACKAGES=['numpy==2.5.4','onnxruntime==1.31.1'];
 const HF=['https://huggingface.co','https://hf-mirror.com','https://dl.megulit.com/hf','https://cn-dl.megulit.com/hf'];
@@ -14,7 +14,8 @@ const pythonExe=()=>{if(process.env.MEGULIT_VOCAL_PYTHON)return process.env.MEGU
 const script=path.join(__dirname,'vocal-sep.py');
 let preparing=null,failedAt=0,lastError='';const log=(root,m)=>{try{fs.appendFileSync(path.join(root,'logs','vocal-sep.log'),new Date().toISOString()+' '+m+'\n');}catch{}};
 function ready(root){try{return fs.statSync(modelPath(root)).size===MODEL.size&&fs.existsSync(path.join(pylib(root),'onnxruntime'))&&fs.existsSync(path.join(pylib(root),'numpy'))&&!!pythonExe();}catch{return false;}}
-function run(file,args,timeout){return new Promise((resolve,reject)=>execFile(file,args,{windowsHide:true,timeout,maxBuffer:8<<20},(e,out,err)=>e?reject(Object.assign(e,{stderr:String(err||'')})):resolve(String(out||''))));}
+function run(file,args,timeout,low=false){return new Promise((resolve,reject)=>{const child=execFile(file,args,{windowsHide:true,timeout,maxBuffer:8<<20},(e,out,err)=>e?reject(Object.assign(e,{stderr:String(err||'')})):resolve(String(out||'')));
+ if(low)try{os.setPriority(child.pid,os.constants.priority.PRIORITY_LOW);}catch{}});}
 /* 2026-11-19: core/fast-download.cjs measures every source at once and pulls the fast ones in parallel Range pieces; a
    slow or silent connection moves to another source, finished pieces survive a retry. Size and SHA-256 still decide. */
 async function fetchHfModel(root,m,file,urls,log){
@@ -34,14 +35,18 @@ async function installPackages(root){
 // Fetch the model and packages once; a failure waits ten minutes before another try.
 function prepare(root){if(ready(root))return Promise.resolve(true);if(process.env.MEGULIT_VOCAL_NO_FETCH)return Promise.resolve(false);if(preparing)return preparing;if(Date.now()-failedAt<600000)return Promise.resolve(false);
  fs.mkdirSync(dir(root),{recursive:true});preparing=(async()=>{try{await Promise.all([fetchModel(root),installPackages(root)]);log(root,'ready');return ready(root);}catch(e){failedAt=Date.now();lastError=e.message;log(root,'prepare failed '+e.message);return false;}finally{preparing=null;}})();return preparing;}
-let queue=Promise.resolve();
-// Separate one WAV clip (Buffer or base64). Resolves to a WAV Buffer of the voice alone, or null when not ready or failed.
-function isolate(root,wav){const input=Buffer.isBuffer(wav)?wav:Buffer.from(String(wav||''),'base64');if(input.length<1000)return Promise.resolve(null);
+/* The game comes first (#2893, #2810: every line read started one of these, and skipping lined them up for minutes on half the processor).
+   One clip at a time, at low priority. A card's clip goes before the clips kept for lines (line:true); of those only the newest waits, and
+   one a newer line pushed out resolves to null at once, so its recording is kept as it is. */
+const cards=[];let line=null,busy=false;
+function next(){if(busy)return;const job=cards.shift()||line;if(!job)return;if(job===line)line=null;busy=true;job.work().then(job.resolve,()=>job.resolve(null)).finally(()=>{busy=false;next();});}
+function queued(work,forLine){return new Promise(resolve=>{const job={work,resolve};if(forLine){line?.resolve(null);line=job;}else cards.push(job);next();});}
+// Separate one WAV clip (Buffer or base64). Resolves to a WAV Buffer of the voice alone, or null when not ready, failed or pushed out.
+function isolate(root,wav,{line:forLine=false}={}){const input=Buffer.isBuffer(wav)?wav:Buffer.from(String(wav||''),'base64');if(input.length<1000)return Promise.resolve(null);
  if(!ready(root)){prepare(root);return Promise.resolve(null);}
- const job=queue.then(async()=>{const id=createHash('sha1').update(input).digest('hex').slice(0,12),src=path.join(dir(root),'in-'+id+'.wav'),dst=path.join(dir(root),'out-'+id+'.wav');
-  try{fs.writeFileSync(src,input);const started=Date.now();await run(pythonExe(),['-I',script,pylib(root),modelPath(root),src,dst],120000);const out=fs.readFileSync(dst);log(root,'isolated '+(input.length/48000).toFixed(1)+' s in '+(Date.now()-started)+' ms');return out.length>44?out:null;}
+ return queued(async()=>{const id=createHash('sha1').update(input).digest('hex').slice(0,12),src=path.join(dir(root),'in-'+id+'.wav'),dst=path.join(dir(root),'out-'+id+'.wav');
+  try{fs.writeFileSync(src,input);const started=Date.now();await run(pythonExe(),['-I',script,pylib(root),modelPath(root),src,dst],120000,true);const out=fs.readFileSync(dst);log(root,'isolated '+(input.length/48000).toFixed(1)+' s in '+(Date.now()-started)+' ms');return out.length>44?out:null;}
   catch(e){log(root,'isolate failed '+String(e.stderr||e.message).slice(-300));return null;}
-  finally{fs.rmSync(src,{force:true});fs.rmSync(dst,{force:true});}});
- queue=job.catch(()=>null);return job;}
+  finally{fs.rmSync(src,{force:true});fs.rmSync(dst,{force:true});}},forLine);}
 const status=root=>({ready:ready(root),preparing:!!preparing,error:lastError});
 module.exports={isolate,prepare,ready,status,MODEL,PACKAGES};
