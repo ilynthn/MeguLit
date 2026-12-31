@@ -12,7 +12,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const PROVIDERS=['./original-engines/npk.cjs','./original-engines/catsystem2.cjs','./original-engines/yuris.cjs','./original-engines/fvp.cjs','./original-engines/iga.cjs','./original-engines/paz.cjs','./original-engines/aquaplus.cjs','./original-engines/mages.cjs','./original-engines/aokana.cjs','./original-engines/ddsystem.cjs','./original-engines/arcg.cjs'];
 /* 2026-12-31 archives whose clips keep their folders. A reference with a folder is never answered by a file of the same name
    in another folder. */
-const PATH_PROVIDERS=['./original-engines/artemis.cjs','./original-engines/malie.cjs','./original-engines/majiro.cjs','./original-engines/nitro-npa.cjs','./original-engines/nitro-pak.cjs','./original-engines/luca.cjs'];
+const PATH_PROVIDERS=['./original-engines/artemis.cjs','./original-engines/malie.cjs','./original-engines/majiro.cjs','./original-engines/nitro-npa.cjs','./original-engines/nitro-pak.cjs','./original-engines/luca.cjs','./original-engines/hunex.cjs'];
 const DIR_PROVIDERS=['./original-engines/naninovel-voice.cjs'];
 // Clips listed for a whole folder under their own paths: {name, read}, one inside an app bundle or a Unity player.
 const BUNDLE_PROVIDERS=['./original-engines/tyrano.cjs','./original-engines/unity-audio.cjs'];
@@ -33,7 +33,7 @@ const index=require('./voice-index.cjs');
 /* 2026-11-15 saved-line voice (user: a CV line of 沙耶の唄 played an AI voice): an engine reader that learned to pair
    voices after its games were scanned raises its revision here; only those games are scanned again (on their next
    start, or when one of their saved lines is played). Hits of an older revision stay valid. */
-const ENGINE_REV={'nitroplus-n4':1,advhd:1,reallive:1,yuris:1,artemis:1,malie:1,majiro:1,tyrano:1,utage:1,arcg:1,'nitro-npa':1,'nitro-pak':1,fvp:1,luca:1};
+const ENGINE_REV={'nitroplus-n4':1,advhd:1,reallive:1,yuris:1,artemis:1,malie:1,majiro:1,tyrano:1,utage:1,arcg:1,'nitro-npa':1,'nitro-pak':1,fvp:1,luca:1,hunex:1};
 /* 2026-11-15 (user: 有的例句和原配音不一致) quiet keys: the lines a game's script plays no voice for, and the pieces of a
    voiced line that the game shows one at a time (沙耶の唄 sy010: 「俺だって解らない。…思う。<k>お前だって…わけないよ」 is one
    clip, 3/003002; the second piece arrived as its own line and a card cut the game sound after it, music and no voice).
@@ -124,7 +124,7 @@ function catalog(dir,exact=false){const map=new Map(),koe=new Map(),hashed=new M
    for(const e of audio)if(!e.encrypted||open||cx)add(e.name,()=>xp3.read(file,e,open?null:cx));continue;}
   if(low.endsWith('.arc')){const l=arcList(file);if(l){for(const e of l)if(AUDIO.test(e.name))add(e.name,()=>slice(file,e.offset,e.size));continue;}}
   /* archives an engine reader knows: each lists its clips as {name, read} */
-  if(/[.](?:npk|ypf|int|bin|pak|dat|pck|iga|mpk|paz|vpk|arc|npa|lib|pfs(?:[.]\d+)?)$/.test(low)){let l=null,m;for(m of [...PROVIDERS,...PATH_PROVIDERS]){try{l=require(m).audio?.(file);}catch{}if(l&&l.length)break;}if(l)for(const e of l)add(e.name,e.read,PATH_PROVIDERS.includes(m));continue;}
+  if(/[.](?:npk|ypf|int|bin|pak|dat|pck|iga|mpk|paz|vpk|arc|npa|lib|hfa|pfs(?:[.]\d+)?)$/.test(low)){let l=null,m;for(m of [...PROVIDERS,...PATH_PROVIDERS]){try{l=require(m).audio?.(file);}catch{}if(l&&l.length)break;}if(l)for(const e of l)add(e.name,e.read,PATH_PROVIDERS.includes(m));continue;}
   if(low.endsWith('.nwk')){
    try{for(const e of require('./original-engines/reallive-nwk.cjs').clips(file))if(!koe.has(e.id))koe.set(e.id,e.read);}catch{}
    continue;

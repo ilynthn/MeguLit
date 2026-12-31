@@ -26,6 +26,11 @@ function nitroPak(files){
  head.writeInt32LE(3,0);head.writeInt32LE(data.length,4);head.writeUInt32LE(index.length,12);
  return Buffer.concat([head,index,...data]);
 }
+function hfa(files){
+ const head=Buffer.concat([Buffer.from('HUNEXGGEFA10','latin1'),u32(Object.keys(files).length)]),index=[],data=[];let at=0;
+ for(const [n,b] of Object.entries(files)){const e=Buffer.alloc(0x80),hw=Buffer.concat([Buffer.alloc(64,7),b]);e.write(n);e.writeUInt32LE(at,0x60);e.writeUInt32LE(hw.length,0x64);index.push(e);data.push(hw);at+=hw.length;}
+ return Buffer.concat([head,...index,...data]);
+}
 function malieLib(files){
  const names=Object.keys(files),head=Buffer.alloc(16),index=Buffer.alloc(0x30*names.length);
  head.write('LIB\0','latin1');head.writeUInt16LE(names.length,8);
@@ -76,6 +81,7 @@ const archives={
  'Malie (.lib)':dir=>{put(dir,'voice.lib',malieLib({'v_daa0001.ogg':ogg(1),'v_daa0002.ogg':ogg(2)}));return 'v_daa0001';},
  'FVP (a voice.bin that stores eight digits)':dir=>{put(dir,'voice.bin',fvpBin({'02000030':ogg(1),'02000031':ogg(2)}));return '002000030';},
  'Luca System (member number + first id)':dir=>{const b=L.lucaPak({'0':ogg(2),'1':ogg(1)});b.writeUInt32LE(7,8);put(dir,'files/voice/VOICE0.PAK',b);return 'luca/8';},
+ 'HuneX (.hw members of a .hfa)':dir=>{put(dir,'data04000.hfa',hfa({'F60_1_0_0000.hw':ogg(1),'F60_1_0_0001.hw':ogg(2)}));return 'F60_1_0_0000';},
  'TyranoScript (app.asar)':dir=>{put(dir,'resources/app.asar',F.asar({'tyrano/libs.js':'x','data/scenario/first.ks':'「あ」[p]','data/sound/a/40.ogg':ogg(2),'data/sound/yadori/40.ogg':ogg(1)}));return 'yadori/40.ogg';},
  'Unity Resources (the path, not the clip name)':dir=>{unity(dir,[['sound/voice/a/0001',ogg(2)],['sound/voice/b/0001',ogg(1)]]);return 'b/0001';},
 };
