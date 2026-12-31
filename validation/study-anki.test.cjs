@@ -355,6 +355,23 @@ test('adding a Japanese dictionary card during English study links the chosen Ja
   assert.equal(result.wordMined,true);
 });
 
+test('看影视时 Anki 没开：卡连同原声和截图先存着，Anki 开了原样补发',async t=>{
+  const {reader,runtime,config}=readerRig(t),root=reader.root;t.after(()=>require('../services/card-queue.cjs').of(root).stop());
+  config.ankiAudio=false;
+  runtime.learning=()=>({word:async()=>({surface:'走る',base:'走る',reading:'はしる',pitch:[]}),request:async()=>({entries:[]})});
+  reader.prepareMiningModel=async()=>{};
+  let open=false;const sent=[];
+  t.mock.method(Anki.prototype,'sync',async(word,_,__,extra)=>{if(!open)throw Object.assign(Error('closed'),{code:'ANKI_UNREACHABLE'});sent.push([word.sentence,extra.sentenceAudio.data,extra.screenshot]);return {id:7001};});
+  const captured={audio:'UklGRg==',image:'data:image/jpeg;base64,/9j/'};
+  const make=()=>reader.v4('anki',{dictionary:true,text:'走る',start:0,end:2,sentence:'走るよ',captured,source:{kind:'video'}});
+  const kept=await make();
+  assert.ok(kept.queued);assert.equal(kept.waiting,1);assert.equal(kept.sentenceAudioSource,'video');
+  const card=JSON.parse(fs.readFileSync(path.join(root,'data','anki-queue',kept.queued+'.json'),'utf8'));
+  assert.deepEqual([card.word.sentence,card.extra.sentenceAudio.data,card.extra.screenshot],['走るよ',captured.audio,captured.image]);
+  open=true;await make();
+  assert.deepEqual(sent,[['走るよ',captured.audio,captured.image]]);
+});
+
 test('a lookup that remains open across a line advance mines exactly the captured upper text, lower language and recording',async t=>{
   const {reader,db,state,spoken,args,clip,calls,notes}=readerRig(t);
   const lookup=await reader.invoke('lookup_exact',args);

@@ -88,15 +88,17 @@ class LibraryReader {
     try { return require('./learning-books.cjs').cardSource(db, this.runtime.root, String(context.bookId)) || { kind: 'other' }; } finally { db.close(); }
   }
 
-  /* 看视频时做卡：出处写作品和这一集，带上播放页刚录下的这一句原声和截图（没录到就是 null，照旧用合成语音） */
+  /* 看视频时做卡：出处写播放页上显示的那个名字（还没名字的就空着），带上播放页刚录下的这一句原声和截图（没录到就是 null，照旧用合成语音） */
   async video(context) {
     if (!context?.videoId) return {};
     const video = require('./video/index.cjs'), db = openStore(this.runtime.root);
     let source;
     try { source = video.source(db, String(context.videoId), String(context.episode || ''), Number(context.time)); } finally { db.close(); }
     if (!source) return {};
+    /* 卡组和标签按作品名起、起了就一直用：「未命名视频」不当名字 */
+    if (context.name === '') source.title = '';
     const study = this.study(context) || 'ja';
-    return { source, language: study, assistLanguage: tagOf(context.assistLanguage), bookTitle: [...new Set([source.title, source.episodeTitle])].join(' · '), captured: context.clip ? await video.captured(this.runtime.root, context.clip) : null };
+    return { source, language: study, assistLanguage: tagOf(context.assistLanguage), bookTitle: typeof context.name === 'string' ? context.name.slice(0, 200) : source.title, captured: context.clip ? await video.captured(this.runtime.root, context.clip) : null };
   }
 
   /* 正在看的是哪种外语；日语是空的 */

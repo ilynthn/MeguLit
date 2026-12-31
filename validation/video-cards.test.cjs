@@ -24,15 +24,18 @@ const files = folder => Object.fromEntries(fs.readdirSync(folder).sort().map(nam
 test('做卡带着：在学哪种语言、哪部第几季第几集第几秒、这一句和它的译文', async t => {
   const { host, id, episode } = fixture(t), sent = [];
   host.reader.message = async message => { sent.push(message); return { replies: [] }; };
-  const context = { videoId: id, episode, time: 83.456, sentence: 'Is that an issue?', translation: '这有问题吗？', studyLanguage: 'en-US', assistLanguage: 'zh' };
+  const context = { videoId: id, episode, time: 83.456, sentence: 'Is that an issue?', translation: '这有问题吗？', studyLanguage: 'en-US', assistLanguage: 'zh', name: '長い旅 第二季 · 第 3 集' };
   await host.message({ type: 'v4', id: 1, action: 'anki', args: { text: 'Is that an issue?', start: 11, end: 16, captured: { image: '页面自己塞的' }, source: { kind: 'game' } } }, context);
   const { args } = sent[0];
   assert.deepEqual(args.source, { kind: 'video', workId: id, title: '長い旅 第二季', season: 2, episode: 3, episodeTitle: '出发', time: 83.46 });
   assert.equal(args.language.split('-')[0], 'en'); assert.equal(args.studyLanguage.split('-')[0], 'en');
   assert.equal(args.assistLanguage.split('-')[0], 'zh');
   assert.deepEqual([args.sentence, args.translation], ['Is that an issue?', '这有问题吗？']);
+  assert.equal(args.bookTitle, '長い旅 第二季 · 第 3 集', '卡片上的出处和播放页显示的一样，不带文件名');
   assert.equal(args.captured, null, '原声和截图只认播放页录下的，页面传来的不算');
   await host.message({ type: 'v4', id: 2, action: 'anki', args: { text: '行くよ', start: 0, end: 2 } }, { videoId: id, episode, time: 5, sentence: '行くよ' });
+  await host.message({ type: 'v4', id: 3, action: 'anki', args: { text: '行くよ', start: 0, end: 2 } }, { videoId: id, episode, time: 5, sentence: '行くよ', name: '' });
+  assert.equal(sent[2].args.bookTitle, '', '还没名字的视频，出处空着');
   assert.equal(sent[1].args.language, 'ja'); assert.equal(sent[1].args.studyLanguage, undefined);
 });
 

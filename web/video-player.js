@@ -263,7 +263,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
       void capture({ api, id: clip, video, start: next.start + offset, end: next.end + offset, signal, source: () => play.source.kind === 'convert' ? api('video_switch', { session, stream: streamIndex, audio }) : play.source }).catch(() => {});
     }
     const translation = automatic('assist') ? translations.get(next.text) || '' : next.rows[0] || '';
-    return { videoId: id, episode, clip, time: seconds, sentence: next.text, translation, title: detail.work.title, assistLanguage: native, ...(study === 'ja' ? {} : { studyLanguage: study }) };
+    return { videoId: id, episode, clip, time: seconds, sentence: next.text, translation, title: detail.work.title, name: detail.work.title === w.untitled ? '' : headline(), assistLanguage: native, ...(study === 'ja' ? {} : { studyLanguage: study }) };
   }
   function release() { setTimeout(() => { if (held && !looking && !getSelection()?.toString()) goOn(); }, 350); }
   function goOn() { held = false; if (!closed && prefs.goOn && video.paused) void video.play().catch(() => {}); }

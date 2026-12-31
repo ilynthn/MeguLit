@@ -1172,7 +1172,7 @@ class Reader{
    }
    const mined=await this.mine({entry,args:example,noteId:result.id,event,take});if(result.queued)cards.bind(result.queued,Number(entry?.id));if(mined)result.wordMined=true;if(mined?.sentenceSaved)result.sentenceSaved=true;
    if(config.ankiGameMedia!==false&&!args.dictionary&&!result.screenshotAttached)result.mediaWarning='SCREENSHOT_UNAVAILABLE';
-   result.sentenceAudioSource=extra.gameAudio?'game':extra.sentenceAudio?'synthesized':'';
+   result.sentenceAudioSource=args.dictionary&&extra.gameAudio?'video':extra.gameAudio?'game':extra.sentenceAudio?'synthesized':'';
    if(!result.queued){const voiceIsolation=require('./card-voice.cjs').isolate({root:this.root,runtime:this.runtime,config,extra,...context.voice});if(voiceIsolation)result.voiceIsolation=voiceIsolation;}
    return result;
   }
