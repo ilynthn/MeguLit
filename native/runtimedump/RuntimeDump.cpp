@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <string>
 #include <vector>
+#include <deque>
 #include <map>
 #include <set>
 #include "../shared/minhook/include/MinHook.h"
@@ -53,8 +54,8 @@ static void StopModules(const char *name) { LONG k = StopCount < 8 ? StopCount :
 // re-entry flag (cd35cbd4); HookBridge never loads a pack below 3 (contract 2 recursed into RtlAllocateHeap until the stack ran out).
 // HookBridge reads the string from the file (RuntimeDumpPack in native/HookTarget.cs, which also says what each number was for): keep the two numbers and
 // pack.ps1 / pack-manifest.cjs the same.
-extern "C" __declspec(dllexport) int MeguLitDumpVersion() { return 5; }
-extern "C" __declspec(dllexport) const char MeguLitDumpContract[] = "MeguLitDump contract=5";
+extern "C" __declspec(dllexport) int MeguLitDumpVersion() { return 6; }
+extern "C" __declspec(dllexport) const char MeguLitDumpContract[] = "MeguLitDump contract=6";
 
 namespace {
 HMODULE Self;
@@ -135,7 +136,8 @@ bool Common(unsigned c) {
  return false;
 }
 struct Run { DWORD total, kana, run, runKana, need; void Hit(bool k) { run++; if (k) runKana++; } void Break() { if (run >= need) { total += run; kana += runKana; } run = runKana = 0; } };
-Score Classify(const unsigned char *p, DWORD n) {
+// loose: every encoding counts as it is (Hopeless asks it about scattered pieces, too short to judge the kana in them).
+Score Classify(const unsigned char *p, DWORD n, bool loose = false) {
  Score best = { "", 0, 0, 0 };
  Run sj = { 0, 0, 0, 0, 4 }, gb = { 0, 0, 0, 0, 4 }, u8 = { 0, 0, 0, 0, 4 }, u16 = { 0, 0, 0, 0, 6 };
  for (DWORD i = 0; i + 1 < n; ) { // Shift-JIS: punctuation, kana, kanji
@@ -170,14 +172,25 @@ Score Classify(const unsigned char *p, DWORD n) {
  struct { const char *e; DWORD c, k, width; } all[] = { { "utf-16le", u16.total, u16.kana, 2 }, { "utf-8", u8.total, u8.kana, 3 }, { "shift_jis", sj.total, sj.kana, 2 }, { "gbk", gb.total, gb.kana, 2 } };
  for (auto &a : all) {
   double r = n ? (double)a.c * a.width / n : 0;
+  if (!loose) {
   // GBK reads almost any Shift-JIS kanji text too; a Shift-JIS buffer with kana is Japanese.
   if (!strcmp(a.e, "gbk") && (sj.kana * 8 > sj.total || a.k * 20 < a.c)) continue;
   if (!strcmp(a.e, "shift_jis") && a.k * 10 < a.c) continue; // Japanese prose is never kana-free
+  }
   if (r > best.ratio) { best.enc = a.e; best.cjk = a.c; best.kana = a.k; best.ratio = r; }
  }
  return best;
 }
 bool Texty(const Score &s) { return s.cjk >= 24 && s.ratio >= 0.08; }
+// A big buffer is looked at in 64 pieces spread over all of it first: Texty() wants 8 % of the whole to be text, and of that much
+// text at least five pieces are full. Pictures, films and cipher text end here instead of going through Classify whole.
+const DWORD Pieces = 64;
+bool Hopeless(const unsigned char *p, DWORD n) {
+ const DWORD piece = 512; if (n < Pieces * piece * 4) return false;
+ std::vector<unsigned char> some(Pieces * piece);
+ for (DWORD i = 0; i < Pieces; i++) memcpy(&some[i * piece], p + ((DWORD)((ULONGLONG)(n - piece) * i / (Pieces - 1)) & ~1u), piece);
+ return Classify(some.data(), (DWORD)some.size(), true).ratio < 0.02;
+}
 
 // ---- saving -------------------------------------------------------------------------------------------------------
 std::set<ULONG> Saved; // CRC of every saved buffer
@@ -221,7 +234,7 @@ bool Picture(const std::string &source) {
  return e == "png" || e == "jpg" || e == "jpeg" || e == "bmp" || e == "webp" || e == "tlg";
 }
 void SaveAs(const std::string &source, const char *how, const unsigned char *data, DWORD n, ULONGLONG offset, bool force) {
- if (!force && Picture(source)) return;
+ if (!force && (Picture(source) || Hopeless(data, n))) return;
  Score s = Classify(data, n);
  if (!force && !Texty(s)) return;
  if (!*s.enc) s.enc = "binary";
@@ -242,14 +255,67 @@ void SaveAs(const std::string &source, const char *how, const unsigned char *dat
 
 void Save(const std::string &source, const char *how, const unsigned char *data, DWORD n, ULONGLONG offset) { SaveAs(source, how, data, n, offset, false); }
 
+// ---- the game's thread hands over, ours looks ----------------------------------------------------------------------
+// 2026-12-31 (9-nine-ここのつここのかここのいろ, 5-7 frames a second whenever something moved, 60 while the picture stood still):
+// CRC and text detection of what was read ran inside the game's own ReadFile, about 20 ms a megabyte, and every canvas the game
+// allocated within 1.5 s of a read was summed up whole. A game that streams its pictures reads megabytes a frame. The hooks now only
+// copy; this thread, below the game's priority, does the rest. Copies waiting are bounded (a 32-bit game has little room): what does
+// not fit is not looked at.
+struct Job { std::string source; const char *how; unsigned char *data; DWORD n; ULONGLONG offset; bool save; };
+CRITICAL_SECTION JobGate; HANDLE JobWake; std::deque<Job> Jobs; SIZE_T JobBytes; DWORD JobsLost;
+const SIZE_T JobCap = 32u << 20;
+// Takes over data (malloc). A read bigger than the whole room goes in when nothing waits.
+void Later(const std::string &source, const char *how, unsigned char *data, DWORD n, ULONGLONG offset, bool save) {
+ bool in = false;
+ EnterCriticalSection(&JobGate);
+ if (!JobBytes || JobBytes + n <= JobCap) { try { Jobs.push_back(Job{ source, how, data, n, offset, save }); JobBytes += n; in = true; } catch (...) {} }
+ else JobsLost++;
+ LeaveCriticalSection(&JobGate);
+ if (in) SetEvent(JobWake); else free(data);
+}
+bool JobRoom(DWORD n) { EnterCriticalSection(&JobGate); bool room = !JobBytes || JobBytes + n <= JobCap; if (!room) JobsLost++; LeaveCriticalSection(&JobGate); return room; }
+DWORD WINAPI Look(void *) {
+ ThreadBusy.Raise(); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+ for (DWORD said = 0;;) {
+  Job j; bool any = false; DWORD lost;
+  EnterCriticalSection(&JobGate);
+  if (!Jobs.empty()) { j = Jobs.front(); Jobs.pop_front(); any = true; }
+  lost = JobsLost;
+  LeaveCriticalSection(&JobGate);
+  if (!any) { if (lost != said) { Log("reads not looked at, too many at once: " + std::to_string(lost)); said = lost; } WaitForSingleObject(JobWake, INFINITE); continue; }
+  try { if (j.save) Save(j.source, j.how, j.data, j.n, j.offset); Sinks(j.source, j.how, j.data, j.n); } catch (...) {}
+  free(j.data);
+  EnterCriticalSection(&JobGate); JobBytes -= j.n; LeaveCriticalSection(&JobGate);
+ }
+}
+
 // ---- watched regions -----------------------------------------------------------------------------------------------
-struct Region { const void *p; DWORD n; ULONG raw, last; DWORD born, seen; std::string source; ULONGLONG offset; const char *how; int stable; };
+// What a region held is remembered by its sum: of all of it when it is small, of 64 pieces spread over it when it is not. It is taken
+// on the game's thread. Decrypting or filling a buffer changes the pieces too.
+const DWORD MarkPiece = 64, MarkWhole = 16384;
+ULONG MarkSum(ULONG sum, const void *p, DWORD n) { return Crc32 ? Crc32(sum, p, n) : 0; }
+DWORD MarkAt(DWORD n, DWORD i) { return (DWORD)((ULONGLONG)(n - MarkPiece) * i / (Pieces - 1)); }
+ULONG Mark(const void *p, DWORD n) {
+ if (n <= MarkWhole) return MarkSum(0, p, n);
+ ULONG sum = 0; for (DWORD i = 0; i < Pieces; i++) sum = MarkSum(sum, (const char *)p + MarkAt(n, i), MarkPiece);
+ return sum;
+}
+// The same of memory the game may have freed since; false = gone.
+bool MarkNow(const void *p, DWORD n, ULONG &sum) {
+ if (!Readable(p, n)) return false;
+ unsigned char buf[MarkWhole]; SIZE_T got = 0; sum = 0;
+ if (n <= MarkWhole) { if (!ReadProcessMemory(GetCurrentProcess(), p, buf, n, &got) || got != n) return false; sum = MarkSum(0, buf, n); return true; }
+ for (DWORD i = 0; i < Pieces; i++) { if (!ReadProcessMemory(GetCurrentProcess(), (const char *)p + MarkAt(n, i), buf, MarkPiece, &got) || got != MarkPiece) return false; sum = MarkSum(sum, buf, MarkPiece); }
+ return true;
+}
+struct Region { const void *p; DWORD n; ULONG raw, last; DWORD born; std::string source; ULONGLONG offset; const char *how; };
 std::vector<Region> Regions;
-void Watch(const void *p, DWORD n, ULONG raw, const std::string &source, ULONGLONG offset, const char *how) {
+void Watch(const void *p, DWORD n, const std::string &source, ULONGLONG offset, const char *how) {
  if (n < MinRegion || n > MaxWatch) return;
+ ULONG raw = Mark(p, n);
  Lock l;
- for (auto &r : Regions) if (r.p == p) { r = Region{ p, n, raw, raw, GetTickCount(), 0, source, offset, how, 0 }; return; }
- if (Regions.size() < 128) Regions.push_back(Region{ p, n, raw, raw, GetTickCount(), 0, source, offset, how, 0 });
+ for (auto &r : Regions) if (r.p == p) { r = Region{ p, n, raw, raw, GetTickCount(), source, offset, how }; return; }
+ if (Regions.size() < 128) Regions.push_back(Region{ p, n, raw, raw, GetTickCount(), source, offset, how });
 }
 // One pass: each region that changed since it was read and then held still for a poll is checked as text.
 void Poll() {
@@ -259,14 +325,15 @@ void Poll() {
  std::vector<const void *> drop;
  for (auto &r : now) {
   if (spent > PollBudget) break; // the rest waits for the next poll
-  spent += r.n;
-  unsigned char *buf = Copy(r.p, r.n);
-  if (!buf) { drop.push_back(r.p); continue; }
-  ULONG crc = Crc32 ? Crc32(0, buf, r.n) : 0;
-  bool changed = crc != r.raw, still = crc == r.last;
-  if (changed && still) { Save(r.source, r.how, buf, r.n, r.offset); Sinks(r.source, r.how, buf, r.n); drop.push_back(r.p); }
-  free(buf);
-  { Lock l; for (auto &q : Regions) if (q.p == r.p) q.last = crc; }
+  ULONG sum = 0;
+  if (!MarkNow(r.p, r.n, sum)) { drop.push_back(r.p); continue; }
+  if (sum != r.raw && sum == r.last) {
+   spent += r.n;
+   unsigned char *buf = Copy(r.p, r.n);
+   if (buf) { Save(r.source, r.how, buf, r.n, r.offset); Sinks(r.source, r.how, buf, r.n); free(buf); }
+   drop.push_back(r.p); continue;
+  }
+  { Lock l; for (auto &q : Regions) if (q.p == r.p) q.last = sum; }
   if (tick - r.born > WatchMs) drop.push_back(r.p);
  }
  if (drop.empty()) return;
@@ -353,17 +420,15 @@ BOOL WINAPI HReadFile(HANDLE h, LPVOID buf, DWORD want, LPDWORD got, LPOVERLAPPE
  Guard g;
  std::string name; bool tracked = false;
  { Lock l; auto it = Files.find(h); if (it != Files.end()) { name = it->second; tracked = true; } }
- if (tracked && *got <= MaxRegion && Picture(name)) Sinks(name, "plain", (const unsigned char *)buf, *got); // loose pictures: Cg only, never Watch/Arm (keeps LastSource and Regions for scripts)
- else if (tracked && *got <= MaxRegion) { // a read of hundreds of MB is media or an archive, not a script: never copied on the game's thread
-  DWORD n = *got;
+ if (tracked && *got <= MaxRegion) { // a read of hundreds of MB is media or an archive, not a script: never copied on the game's thread
+  DWORD n = *got; bool picture = Picture(name); // loose pictures: Cg only, never Watch/Arm (keeps LastSource and Regions for scripts)
   LARGE_INTEGER zero, pos; zero.QuadPart = 0; pos.QuadPart = 0;
-  SetFilePointerEx(h, zero, &pos, FILE_CURRENT);
-  ULONGLONG offset = (ULONGLONG)pos.QuadPart - n;
-  ULONG raw = Crc32 ? Crc32(0, buf, n) : 0;
-  Save(name, "plain", (const unsigned char *)buf, n, offset); // loose text files that were never encrypted
-  Sinks(name, "plain", (const unsigned char *)buf, n);
-  Watch(buf, n, raw, name, offset, "inplace");
-  if (n >= ArmFrom) Arm(n, name);
+  if (!picture) SetFilePointerEx(h, zero, &pos, FILE_CURRENT);
+  ULONGLONG offset = picture ? 0 : (ULONGLONG)pos.QuadPart - n;
+  // loose text files that were never encrypted are saved as they are
+  unsigned char *copy = JobRoom(n) ? (unsigned char *)malloc(n) : NULL;
+  if (copy) { memcpy(copy, buf, n); Later(name, "plain", copy, n, offset, !picture); }
+  if (!picture) { Watch(buf, n, name, offset, "inplace"); if (n >= ArmFrom) Arm(n, name); }
  }
  } catch (...) {}
  SetLastError(e);
@@ -401,15 +466,11 @@ LPVOID WINAPI HMapView(HANDLE s, DWORD a, DWORD hi, DWORD lo, SIZE_T n) {
    unsigned char *copy = Copy(p, m);
    ULONGLONG offset = ((ULONGLONG)hi << 32) | lo;
    if (copy) {
-    Sinks(name, "plain", copy, m);
-    if (Picture(name)) { free(copy); copy = NULL; } // pictures: Cg only (see HReadFile)
-   }
-   if (copy) {
-    Save(name, "plain", copy, m, offset);
+    bool picture = Picture(name); // Cg only (see HReadFile)
+    Later(name, "plain", copy, m, offset, !picture);
     // A mapped view the game can write to (copy-on-write or read-write) may be decrypted in place.
-    if (a & (FILE_MAP_WRITE | FILE_MAP_COPY)) Watch(p, m, Crc32 ? Crc32(0, copy, m) : 0, name, offset, "inplace");
-    if (m >= ArmFrom) Arm(m, name);
-    free(copy);
+    if (!picture && (a & (FILE_MAP_WRITE | FILE_MAP_COPY))) Watch(p, m, name, offset, "inplace");
+    if (!picture && m >= ArmFrom) Arm(m, name);
    }
   }
   } catch (...) {}
@@ -429,7 +490,7 @@ PVOID NTAPI HAlloc(PVOID heap, ULONG flags, SIZE_T n) {
     Guard g;
     std::string source = LastSource;
     // The new buffer still holds whatever the heap left there; it is saved once it has changed and settled.
-    Watch(p, (DWORD)n, Crc32 ? Crc32(0, p, (ULONG)n) : 0, source, 0, "alloc");
+    Watch(p, (DWORD)n, source, 0, "alloc");
    } catch (...) {}
    LeaveCriticalSection(&Gate);
   }
@@ -440,8 +501,9 @@ PVOID NTAPI HAlloc(PVOID heap, ULONG flags, SIZE_T n) {
 void Output(const char *how, const unsigned char *p, DWORD n) {
  if (!p || n < MinRegion) return;
  std::string source; { Lock l; source = LastSource; }
- unsigned char *copy = Copy(p, n > MaxRegion ? MaxRegion : n);
- if (copy) { Save(source.empty() ? "memory" : source, how, copy, n > MaxRegion ? MaxRegion : n, 0); Sinks(source.empty() ? "memory" : source, how, copy, n > MaxRegion ? MaxRegion : n); free(copy); }
+ if (n > MaxRegion) n = MaxRegion;
+ unsigned char *copy = JobRoom(n) ? Copy(p, n) : NULL;
+ if (copy) Later(source.empty() ? "memory" : source, how, copy, n, 0, true);
 }
 LONG NTAPI HDecompress(USHORT f, PUCHAR out, ULONG outSize, PUCHAR in, ULONG inSize, PULONG done) {
  LONG r = ODecompress(f, out, outSize, in, inSize, done);
@@ -750,6 +812,8 @@ ThreadBusy.Raise(); // this thread's own file and heap use is never watched
  InitSkipped();
  Crc32 = (Crc32Fn)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlComputeCrc32");
  if (MH_Initialize() != MH_OK) { Log("MinHook did not start"); return 0; }
+ JobWake = CreateEventW(NULL, FALSE, FALSE, NULL);
+ { HANDLE t = JobWake ? CreateThread(NULL, 0, Look, NULL, 0, NULL) : NULL; if (!t) { Log("no thread to look with"); return 0; } CloseHandle(t); }
  bool any = false;
  const wchar_t *k32 = GetModuleHandleW(L"kernelbase.dll") ? L"kernelbase.dll" : L"kernel32.dll";
  any |= Hook(k32, "CreateFileW", (void *)HCreateFileW, (void **)&OCreateFileW);
@@ -823,7 +887,7 @@ void DumpQuietLeave(bool was) { ThreadBusy.Lower(was); }
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, void *) {
  if (reason == DLL_PROCESS_ATTACH) {
   Self = h; DisableThreadLibraryCalls(h);
-  InitializeCriticalSection(&Gate);
+  InitializeCriticalSection(&Gate); InitializeCriticalSection(&JobGate);
   HMODULE pin; GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)&DllMain, &pin);
   HANDLE t = CreateThread(NULL, 0, Run, NULL, 0, NULL);
   if (t) CloseHandle(t);
