@@ -29,7 +29,8 @@ test('draw.unityNameHide 打开时控制文件带 unityNameHide=1，DLL 才隐�
 
 test('没有这个键的游戏：内核默认关，控制文件逐字节不变', () => {
  assert.equal(require('../core/profiles/defaults.cjs').draw.unityNameHide,false);
- for(const profile of [require('./helpers/kirikiri-seeded.cjs').seededFor('unity',{exe:'Neutral.exe'}),require('./helpers/kirikiri-seeded.cjs').seeded({exe:'Neutral.exe'})]){
+ /* draw.krkrNameEdge is KiriKiri's own (validation/krkr-name-edge.test.cjs) */
+ for(const profile of [require('./helpers/kirikiri-seeded.cjs').seededFor('unity',{exe:'Neutral.exe'}),require('./helpers/kirikiri-seeded.cjs').seeded({exe:'Neutral.exe'})].map(p=>({...p,draw:{...p.draw,krkrNameEdge:false}}))){
   assert.equal(Profiles.get(profile,'draw.unityNameHide',false),false);
   assert.equal('unityNameHide' in ED.settings(profile),false);
   const t=recorder(),draw=new ED.EngineDraw({profile,transport:t});

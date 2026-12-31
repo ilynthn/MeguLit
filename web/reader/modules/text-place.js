@@ -325,7 +325,7 @@
         const pitch = height => { set(sentence, 'line-height', height); set(win, 'top', (parseFloat(win.style.top) || 0) + atop + offY - tok.getBoundingClientRect().top + 'px'); sx = sentence.getBoundingClientRect(); };
         pitch(closeRows(sentence)); if (sx.bottom > uiLimit) { sentence.classList.add('megulit-rows-listed'); pitch(anchor.listed + 'px'); }
       }
-      if (sx.bottom > uiLimit && (named || sentence.querySelector('br.megulit-row-br'))) { set(sentence, 'line-height', named ? '1.5' : closeRows(sentence)); sx = extent(); }
+      if (sx.bottom > uiLimit && (named || sentence.querySelector('br.megulit-row-br'))) { set(sentence, 'line-height', closeRows(sentence)); if (named) set(sentence, 'line-height', '1.5'); sx = extent(); }
       if (sx.bottom > uiLimit) { const up = Math.min(sx.bottom - uiLimit, Math.max(0, win.getBoundingClientRect().top - cy0)); set(win, 'top', (parseFloat(win.style.top) || win.getBoundingClientRect().top) - up + 'px'); }
     }
     if (row) {
