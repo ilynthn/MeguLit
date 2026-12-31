@@ -17,7 +17,7 @@ const names = require('./names.cjs');
 const { Gateway } = require('./gateway.cjs');
 const { Session } = require('./session.cjs');
 const { tongue } = require('./languages.cjs');
-const { Guard, signal } = require('./guard.cjs');
+const { Guard, signal, plain } = require('./guard.cjs');
 
 const gateways = new Map();
 const gatewayOf = root => { if (!gateways.has(root)) gateways.set(root, new Gateway()); return gateways.get(root); };
@@ -57,11 +57,12 @@ async function sources(ref, ctx, can, fresh) {
 
 /* 先真的连一次再收进库：过期的、不是视频的当场说清楚；是网页就请 yt-dlp 认 */
 async function look(href, root) {
-  const client = link.client(href), answer = await client.stream(href, { headers: { Accept: '*/*', Range: 'bytes=0-65535' }, signal: signal(20000) }).catch(error => { throw error?.name === 'TimeoutError' ? Error('VIDEO_LINK_OFFLINE') : error; });
+  const own = signal(20000), late = () => Error(own.aborted ? 'VIDEO_SOURCE_SLOW' : 'VIDEO_LINK_OFFLINE');
+  const client = link.client(href), answer = await client.stream(href, { headers: { Accept: '*/*', Range: 'bytes=0-65535' }, signal: own }).catch(error => { throw /^VIDEO_/.test(error?.message) ? error : late(); });
   const status = answer.status, good = status === 200 || status === 206, title = link.named(answer.headers.get('content-disposition'), href);
   let head = Buffer.alloc(0);
   /* 链接里没有文件名时多读一点：MKV 开头常写着片名 */
-  try { if (good) for await (const chunk of answer.body) { head = Buffer.concat([head, chunk]); if (head.length >= (title ? 1024 : 65536)) break; } } catch { throw Error('VIDEO_LINK_OFFLINE'); } finally { answer.body.destroy(); }
+  try { if (good) for await (const chunk of answer.body) { head = Buffer.concat([head, chunk]); if (head.length >= (title ? 1024 : 65536)) break; } } catch { throw late(); } finally { answer.body.destroy(); }
   const kind = good ? require('./media/inspect.cjs').sniff(head) : '';
   /* 有的网站不认识的程序一律拒绝：看着是网页地址就还是交给组件认 */
   const site = kind === 'page' || !kind && /^text\/html/i.test(answer.headers.get('content-type') || '') && !/\.(mkv|mp4|m4v|webm|ts|avi|m3u8)$/i.test(new URL(href).pathname);
@@ -124,10 +125,10 @@ async function play(request, ctx) {
   const work = store.row(db, request.id), episode = store.episode(db, work.id, request.episode), can = { hevc: request.can?.hevc === true, av1: request.can?.av1 === true };
   const kept = store.progress(db, work.id, episode.episode_id);
   return guard.run('play', { view: 'play', quiet: true, limit: 100000 }, async () => {
-    const media = await sources(episode.ref, ctx, can, request.again === true), gateway = await gatewayOf(root).start();
+    const media = await sources(episode.ref, ctx, can, request.again === true).catch(error => { throw plain(error); }), gateway = await gatewayOf(root).start();
     const one = new Session({ root, gateway, streams: media.streams, external: media.subtitles, saved: store.subtitles(db, work.id, episode.episode_id), native: nativeOf(root), wanted: work.study, usual: store.lastStudy(db), can, report: media.report, release: media.release, position: kept || media.position || 0, keep: (role, name, lines) => { try { store.saveSubtitle(db, work.id, episode.episode_id, role, name, '', lines); } catch { /* 存不下就下次再取 */ } } });
     let source;
-    try { await one.start(); source = await one.source(); if (mine !== turn) throw Error('VIDEO_CANCELLED'); } catch (error) { one.close(); throw error; }
+    try { await one.start(); source = await one.source(); if (mine !== turn) throw Error('VIDEO_CANCELLED'); } catch (error) { one.close(); throw plain(error); }
     const id = require('node:crypto').randomUUID();
     Object.assign(one, { work: work.id, episode: episode.episode_id });
     playing.set(id, one);
@@ -192,7 +193,7 @@ async function dispatch(request, ctx) {
     case 'video_rename': return store.rename(db, request.id, request.title);
     case 'video_play': return play(request, ctx);
     /* 换音轨、换清晰度：同一集重新给一个地址，页面从原来的位置接着放 */
-    case 'video_switch': return await session(request.session).source({ stream: Number(request.stream) || 0, audio: request.audio });
+    case 'video_switch': return await session(request.session).source({ stream: Number(request.stream) || 0, audio: request.audio }).catch(error => { throw plain(error); });
     case 'video_cues': return session(request.session).cues(Number(request.version));
     case 'video_stop': { const one = playing.get(String(request.session)); void one?.report?.('stop', Math.max(0, Number(request.seconds) || 0)); close(String(request.session)); return { stopped: true }; }
     case 'video_problem': return { problem: gatewayOf(root).problem(String(request.ticket)) };

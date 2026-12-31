@@ -130,12 +130,10 @@ class StudyLearning {
       const builtin=tool?tool.entries(token,this.dict,learner).map(entry):[];
       const imported=user([surface,word,surface.toLowerCase()]).map(fromUser);
       const entries=builtin.concat(imported).map(row=>({...row,...identity(tag,row)}));
-      /* 这种语言的词典还没下载：卡片照实说，不当成「没有这个词」 */
-      const missing=tool&&!entries.length&&!this.dict.open();
       const lemmaReading=token.baseReading||entries[0]?.readings[0]||'';
       const reading=token.reading||(surface===word?lemmaReading:'');
       const form=formLabel(token,tag,locale);
-      return {start,end,surface,entries,related_entries:[],studyLanguage:tag,...(missing?{dictionaryMissing:lang}:{}),reading,lemmaReading,
+      return {start,end,surface,entries,related_entries:[],studyLanguage:tag,reading,lemmaReading,
         inflection:token.kind||'',wordForms:token.forms||[],deconjugated_from:token.kind||null,
         morphology:{surface,base:word,reading,wordClass:token.pos,forms:form?[form]:[],rules:[],source:entries[0]?.dictionary||''}};
     };

@@ -3,6 +3,7 @@
 /* 看文件头认格式，不看扩展名和服务器报的类型：mkv / webm / mp4 / HLS，别的容器（ts、avi、flv）归 other，网页单独说。
    返回 { container, type, duration, audio, subtitles, patches(音轨编号), tap(onCue, aligned), info } */
 const fs = require('node:fs');
+const { wait } = require('../guard.cjs');
 const matroska = require('./matroska.cjs'), mp4 = require('./mp4.cjs');
 
 /* 浏览器放不出声音的编码 */
@@ -47,18 +48,18 @@ function fileReader(file) {
 }
 /* 远端：头几十 KB 一次取回来，后面的零碎读取都落在这一窗里 */
 function remoteReader(client, href, signal) {
-  const WINDOW = 256 * 1024;
+  const WINDOW = 256 * 1024, WAIT = 20000;
   let window = null, ranged = true;
   return { async read(offset, length) {
     if (window && offset >= window.at && offset + length <= window.at + window.data.length || window?.last && offset >= window.at) return window.data.subarray(offset - window.at, offset - window.at + length);
     if (!ranged) return Buffer.alloc(0);
-    const want = Math.max(WINDOW, length), answer = await client.stream(href, { headers: { Accept: '*/*', Range: `bytes=${offset}-${offset + want - 1}` }, signal });
+    const want = Math.max(WINDOW, length), late = AbortSignal.timeout(wait(WAIT)), answer = await client.stream(href, { headers: { Accept: '*/*', Range: `bytes=${offset}-${offset + want - 1}` }, signal: AbortSignal.any([late, ...(signal ? [signal] : [])]) });
     if (answer.status === 416) return Buffer.alloc(0);
     if (answer.status !== 200 && answer.status !== 206) { answer.body.destroy(); throw Error(client.refused?.(answer.status) || 'VIDEO_STREAM_REFUSED'); }
     ranged = answer.status === 206;
     if (!ranged && offset) { answer.body.destroy(); return Buffer.alloc(0); }
     const chunks = []; let size = 0;
-    for await (const chunk of answer.body) { chunks.push(chunk); size += chunk.length; if (size >= want) break; }
+    try { for await (const chunk of answer.body) { chunks.push(chunk); size += chunk.length; if (size >= want) break; } } catch (error) { throw late.aborted ? late.reason : error; }
     answer.body.destroy();
     window = { at: offset, data: Buffer.concat(chunks), last: size < want };
     return window.data.subarray(0, length);
@@ -75,7 +76,10 @@ function remoteIndex(client, href, indexAt, signal) {
   return { at, ready: (async () => {
     const answer = await client.stream(href, { headers: { Accept: '*/*', Range: `bytes=${at}-` }, signal }), size = Number(/\/(\d+)$/.exec(answer.headers.get('content-range') || '')?.[1]);
     if (answer.status !== 206 || !(size - at <= INDEX_BYTES)) { answer.body.destroy(); return null; }
-    const chunks = []; for await (const chunk of answer.body) chunks.push(chunk);
+    const chunks = []; let got = 0;
+    /* 说好多大就收多大，给不完的不收 */
+    for await (const chunk of answer.body) { chunks.push(chunk); got += chunk.length; if (got > size - at) break; }
+    answer.body.destroy();
     const data = Buffer.concat(chunks);
     return data.length === size - at ? { data, size } : null;
   })().catch(() => null) };

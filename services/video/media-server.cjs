@@ -19,8 +19,8 @@ const profile = can => ({
 });
 const sessions = new Map();
 const word = (value, size) => typeof value === 'string' ? value.replace(/[\x00-\x1f]+/g, ' ').trim().slice(0, size) : '';
-const code = error => /^VIDEO_/.test(error?.message) ? error : Error({ HOSTED_AUTH: 'VIDEO_SERVER_AUTH', HOSTED_INSECURE: 'VIDEO_SERVER_INSECURE', HOSTED_CERT: 'VIDEO_SERVER_CERT', HOSTED_NETWORK: 'VIDEO_SERVER_OFFLINE',
-  HOSTED_LIBRARY: 'VIDEO_SERVER_GONE', HOSTED_VAULT: 'VIDEO_SERVER_VAULT', HOSTED_ADDRESS: 'VIDEO_SERVER_ADDRESS' }[error?.message] || 'VIDEO_SERVER_RESPONSE');
+const code = error => /^VIDEO_/.test(error?.message) ? error : error?.name === 'TimeoutError' ? Error('VIDEO_SOURCE_SLOW') : Error({ HOSTED_AUTH: 'VIDEO_SERVER_AUTH', HOSTED_INSECURE: 'VIDEO_SERVER_INSECURE', HOSTED_CERT: 'VIDEO_SERVER_CERT', HOSTED_NETWORK: 'VIDEO_SERVER_OFFLINE',
+  HOSTED_LIBRARY: 'VIDEO_SERVER_GONE', HOSTED_VAULT: 'VIDEO_SERVER_VAULT', HOSTED_ADDRESS: 'VIDEO_SERVER_ADDRESS', HOSTED_ORIGIN: 'VIDEO_SERVER_MOVED', HOSTED_REDIRECT: 'VIDEO_SERVER_MOVED', HOSTED_SIZE: 'VIDEO_SERVER_SIZE' }[error?.message] || 'VIDEO_SERVER_RESPONSE');
 
 function open(config, { token = '', user = '', device }) {
   const product = `MediaBrowser Client="MeguLit", Device="MeguLit", DeviceId="${device}", Version="1.0"`, held = { token };
@@ -30,7 +30,7 @@ function open(config, { token = '', user = '', device }) {
   const link = remote.client({ protocol: config.protocol, address: base, auth: 'key', allowHttp: config.allowHttp, sessionHeaders: headers });
   /* 每个请求都有自己的时限，跟着页面翻走一起取消 */
   const { request } = link;
-  link.request = (href, options = {}) => request(href, { signal: signal(), ...options });
+  link.request = (href, options = {}) => { const own = options.signal || signal(); return request(href, { ...options, signal: own }).catch(error => { throw own.aborted ? Error('VIDEO_SOURCE_SLOW') : error; }); };
   link.json = async (href, body) => { const { bytes } = await link.request(href, { body, accept: 'application/json', max: 8 * 1024 * 1024 }); try { return JSON.parse(bytes); } catch { throw Error('HOSTED_RESPONSE'); } };
   /* 服务器给的地址有的以 / 开头，指的是服务器自己的根，前面可能还有反向代理的一段路径 */
   const at = (href, query) => {
@@ -44,7 +44,7 @@ async function login(config, username, password) {
   const opened = open(config, { device: deviceOf(config.address, username) });
   const answer = await opened.link.json(opened.at('Users/AuthenticateByName'), { Username: username, Pw: password });
   const token = word(answer?.AccessToken, 500), user = word(answer?.User?.Id, 100);
-  if (!token || !user) throw Error('VIDEO_SERVER_AUTH');
+  if (!token || !user) throw Error('VIDEO_SERVER_RESPONSE');
   return { token, user, device: opened.device };
 }
 function session(root, id, crypt) {

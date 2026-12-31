@@ -32,7 +32,8 @@ const seconds = value => {
   return match ? Number(match[1] || 0) * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number('0.' + (match[4] || 0)) : NaN;
 };
 const ENTITIES = { amp: '&', lt: '<', gt: '>', nbsp: ' ', quot: '"', apos: "'", lrm: '', rlm: '' };
-const plain = text => text.replace(/<rt>[\s\S]*?<\/rt>/gi, '').replace(/<\/?[a-z][^<>]*>|<\d[\d:.]*>/gi, '').replace(/\{\\[^{}]*\}/g, '')
+/* 字幕也是外来的：这些式子里可以重复的部分都不许越过换行或下一个开头，不然一份全是空行或括号没收尾的文件能让它算上几分钟 */
+const plain = text => text.replace(/<rt>(?:(?!<rt>)[\s\S])*?<\/rt>/gi, '').replace(/<\/?[a-z][^<>]*>|<\d[\d:.]*>/gi, '').replace(/\{\\[^{}]*\}/g, '')
   .replace(/&(amp|lt|gt|nbsp|quot|apos|lrm|rlm);/g, (_, name) => ENTITIES[name]);
 const tidy = text => text.replace(/[\u200b-\u200f\u202a-\u202e\ufeff\0]/g, '').split('\n').map(line => line.replace(/[ \t\u3000]+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, MAX_TEXT);
 
@@ -70,8 +71,8 @@ function ass(text) {
     const value = name => fields[names.indexOf(name)];
     const raw = parts.slice(names.length - 1).join(',');
     /* \p1 是用文字写的矢量图，不是台词 */
-    if (/\{[^}]*\\p[1-9]/.test(raw)) continue;
-    const placed = /\{[^}]*\\(pos|move|k[fo]?\d)/i.test(raw);
+    if (/\{[^{}]*\\p[1-9]/.test(raw)) continue;
+    const placed = /\{[^{}]*\\(pos|move|k[fo]?\d)/i.test(raw);
     cues.push({ start: seconds(value('start')), end: seconds(value('end')), placed: placed && sign(raw, styles[value('style')?.trim()] || {}, stage), text: tidy(raw.replace(/\{[^{}]*\}/g, '').replace(/\\N|\\n/g, '\n').replace(/\\h/g, ' ')) });
   }
   return cues;
@@ -152,7 +153,7 @@ function unroll(cues) {
    认不出是哪种就写成空串 */
 function open(bytes, { automatic = false, language = '' } = {}) {
   const text = Buffer.isBuffer(bytes) || bytes instanceof Uint8Array ? decode(bytes) : String(bytes);
-  let [cues, signs] = apart(/^\s*\[events\]/im.test(text) && /^\s*dialogue\s*:/im.test(text) ? ass(text) : timed(text));
+  let [cues, signs] = apart(/^[ \t]*\[events\]/im.test(text) && /^[ \t]*dialogue[ \t]*:/im.test(text) ? ass(text) : timed(text));
   cues = joined(clean(cues).map(({ start, end, text }) => ({ start, end, text }))); signs = clean(signs);
   if (automatic) cues = unroll(cues);
   if (!cues.length) throw Error('VIDEO_SUBTITLE_EMPTY');

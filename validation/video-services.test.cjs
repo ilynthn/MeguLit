@@ -42,6 +42,14 @@ test('字幕：srt / vtt / ass，UTF-8、Shift_JIS、GBK 都认得出来', () =>
   assert.throws(() => subtitles.read('not a subtitle'), /VIDEO_SUBTITLE_EMPTY/);
 });
 
+test('坏字幕读不死：全是空行、括号和注音没有收尾的，几百毫秒内有结果', () => {
+  const head = '1\n00:00:01,000 --> 00:00:02,000\n', events = '[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,,,0,0,0,,';
+  for (const text of ['\n'.repeat(4e6), ' \n'.repeat(2e6), head + '<rt>'.repeat(1e6), head + '<a'.repeat(1e6), events + '{'.repeat(4e6), events + '{\\'.repeat(2e6), '0'.repeat(4e6), '\t'.repeat(4e6), head.repeat(1e5)]) {
+    const from = performance.now(); try { subtitles.open(Buffer.from(text)); } catch (error) { assert.match(error.message, /^VIDEO_SUBTITLE_/); }
+    assert.ok(performance.now() - from < 3000, JSON.stringify(text.slice(0, 60)) + ' ' + (performance.now() - from));
+  }
+});
+
 test('粘贴的链接：没有扩展名、带口令、会跳转，照样能放、能拖，默认日语音轨和日文字幕', async () => {
   const seen = [];
   const home = await serve((req, res) => {

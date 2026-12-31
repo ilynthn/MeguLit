@@ -106,15 +106,10 @@ test('粘贴链接就播；三种语言同一句一起出；点词暂停，关�
   /* 换成学英语：上面那行换成英文，点词查的是英语词典 */
   await edge.evaluate("document.querySelector('[data-vp=subtitles]').click();[...document.querySelectorAll('.vp-menu .vp-columns>*')][1].querySelectorAll('[data-pick]')[2].click();if(!document.querySelector('.vp-menu').hidden)document.querySelector('[data-vp=subtitles]').click()");
   await until(`${ROWS}[0].startsWith('This is line')&&!!${ROWS}[1]`, '英文在上');
-  /* 英语词典要另外下载：没下载时照实说，点一下就下，下好当场查出来 */
-  await edge.evaluate("(()=>{const b=document.querySelector('iframe.mg-lookup-host').contentWindow.__megulitChinese;b.installStudyDictionary=lang=>{window.__wants=lang;return new Promise(done=>{window.__got=done})}})()");
+  /* 英语词典平时要另外下载（没下载时点词卡自己会说，见 study-dictionary）；没读到的文件过一秒才再找 */
+  dictionary(); await new Promise(done => setTimeout(done, 1200));
   await clickWord('line');
   await until(CARD, '查词卡');
-  await until(`${CARD.slice(2)}.innerText.includes('英语词典还没下载')`, '没装词典时说的是词典没下载');
-  assert.equal(await edge.evaluate(`${CARD.slice(2)}.innerText.includes('未找到完整词条')`), false);
-  await edge.evaluate(`${CARD.slice(2)}.querySelector('.megulit-dictionary-missing button').click()`);
-  await until("window.__wants==='en'", '点下载');
-  dictionary(); await edge.evaluate('window.__got()');
   await until(`${CARD.slice(2)}.innerText.includes('formation of people')`, '英语释义');
   assert.equal(await edge.evaluate(`${V}.paused`), true);
   await until('window.__T.posts.length===1', '录好这一句');

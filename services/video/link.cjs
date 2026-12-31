@@ -61,12 +61,12 @@ function client(address, { base = '' } = {}) {
   const resolve = (href, base = address) => { try { return clean(new URL(href, base).href); } catch { throw Error('VIDEO_LINK_REFUSED'); } };
   /* 边收边数，压缩过的按解开以后的大小算 */
   async function request(href, { max }) {
-    const answer = await stream(href, { signal: signal(30000) }), chunks = []; let size = 0;
+    const own = signal(30000), answer = await stream(href, { signal: own }).catch(error => { throw own.aborted ? Error('VIDEO_SOURCE_SLOW') : error; }), chunks = []; let size = 0;
     if (answer.status !== 200 && answer.status !== 206) { answer.body.destroy(); throw Error(refused(answer.status)); }
     const packed = String(answer.headers.get('content-encoding') || '').toLowerCase(), open = { gzip: zlib.createGunzip, 'x-gzip': zlib.createGunzip, deflate: zlib.createInflate, br: zlib.createBrotliDecompress }[packed];
     const body = open ? pipeline(answer.body, open(), () => {}) : answer.body;
     try { for await (const chunk of body) { size += chunk.length; if (size > max) throw Error('VIDEO_SUBTITLE_SIZE'); chunks.push(chunk); } }
-    catch (error) { throw /^VIDEO_/.test(error?.message) ? error : Error('VIDEO_LINK_OFFLINE'); } finally { answer.body.destroy(); }
+    catch (error) { throw /^VIDEO_/.test(error?.message) ? error : Error(own.aborted ? 'VIDEO_SOURCE_SLOW' : 'VIDEO_LINK_OFFLINE'); } finally { answer.body.destroy(); }
     return { bytes: Buffer.concat(chunks), headers: answer.headers };
   }
   return { address, stream, request, resolve, refused };

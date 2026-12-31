@@ -5,9 +5,11 @@
    清单里写到别的来源的地址不放行。做卡用的原声和截图也从这里交进来（太大，走不了服务的单行请求）。 */
 const http = require('node:http'), fs = require('node:fs'), crypto = require('node:crypto');
 const { pipeline, Transform } = require('node:stream');
-const convert = require('./media/convert.cjs');
+const convert = require('./media/convert.cjs'), { plain, wait } = require('./guard.cjs');
 
 const PLAYLIST_BYTES = 4 * 1024 * 1024, CLIP_BYTES = 6 * 1024 * 1024, CLIPS = 8, TICKETS = 12, PARTS = 40000;
+/* 播放器等着要、对方却半天只挤出这么一点：当断线处理。清单要在这段时间里给完 */
+const STALL = 30000, TRICKLE = 16 * 1024;
 const token = () => crypto.randomBytes(24).toString('hex');
 
 /* 转手的时候做两件小事：改掉选音轨要改的那几个字节，把经过的字节给字幕那一侧看一眼 */
@@ -21,6 +23,17 @@ function passing(ticket, start) {
     try { tap?.push(chunk); } catch { /* 字幕读坏了不影响画面 */ }
     at += chunk.length; done(null, chunk);
   } });
+}
+
+/* 只在播放器真的在等的时候算：暂停、缓冲够了的时候它不读，不算对方慢 */
+function watched(body, res, every, stalled) {
+  let got = 0, held = false;
+  body.on('data', chunk => { got += chunk.length; });
+  const free = () => { got = 0; held = true; };
+  res.on('drain', free);
+  const timer = setInterval(() => { if (!res.writableNeedDrain && !held && got < TRICKLE) { stop(); stalled(); } got = 0; held = false; }, every);
+  const stop = () => { clearInterval(timer); res.off('drain', free); };
+  body.once('end', stop); body.once('close', stop); res.once('close', stop);
 }
 
 class Gateway {
@@ -113,13 +126,15 @@ class Gateway {
   }
 
   async remote(req, res, ticket, part) {
-    const abort = new AbortController();
+    /* 已经断定对方不动了：播放器自己的重试不再各等一遍 */
+    if (ticket.stalls >= (ticket.kind === 'file' ? 1 : 3)) { res.writeHead(502); res.end(); return; }
+    const abort = new AbortController(), late = part.playlist ? AbortSignal.timeout(wait(STALL)) : null;
     res.on('close', () => abort.abort());
     let answer;
     try {
       const from = ticket.index && req.method === 'GET' && Number(/^bytes=(\d+)-$/.exec(req.headers.range || '')?.[1]), held = from >= ticket.index?.at && await ticket.index.ready;
       if (held && from < held.size) { if (!abort.signal.aborted) { res.writeHead(206, { 'Content-Type': ticket.type, 'Accept-Ranges': 'bytes', 'Content-Length': held.size - from, 'Content-Range': `bytes ${from}-${held.size - 1}/${held.size}` }); res.end(held.data.subarray(from - ticket.index.at)); } return; }
-      answer = await ticket.client.stream(part.href, { headers: { Accept: '*/*', ...(!part.playlist && req.headers.range ? { Range: req.headers.range } : {}) }, signal: abort.signal });
+      answer = await ticket.client.stream(part.href, { headers: { Accept: '*/*', ...(!part.playlist && req.headers.range ? { Range: req.headers.range } : {}) }, signal: late ? AbortSignal.any([abort.signal, late]) : abort.signal });
       if (![200, 206, 416].includes(answer.status)) throw Error(ticket.client.refused?.(answer.status) || 'VIDEO_STREAM_REFUSED');
       const type = String(answer.headers.get('content-type') || '').toLowerCase();
       if (!ticket.checked && /^text\/html|^application\/json/.test(type)) throw Error('VIDEO_STREAM_TYPE');
@@ -130,12 +145,16 @@ class Gateway {
       for (const name of ['content-length', 'content-range', 'accept-ranges']) if (answer.headers.get(name)) headers[name] = answer.headers.get(name);
       res.writeHead(answer.status, headers);
       if (req.method === 'HEAD') { answer.body.destroy(); res.end(); return; }
+      ticket.problem = '';
+      /* 说好的没给完就断了 */
+      answer.body.once('error', () => { if (!abort.signal.aborted) ticket.problem ||= 'VIDEO_STREAM_OFFLINE'; });
       const first = answer.status === 206 ? Number(/^bytes (\d+)-/.exec(answer.headers.get('content-range') || '')?.[1] ?? NaN) : 0;
+      watched(answer.body, res, wait(STALL), () => { ticket.stalls = (ticket.stalls || 0) + 1; ticket.problem = 'VIDEO_SOURCE_SLOW'; answer.body.destroy(); res.destroy(); });
       pipeline([answer.body, answer.status !== 416 && Number.isFinite(first) ? passing(ticket, first) : null, res].filter(Boolean), () => {});
     } catch (error) {
       answer?.body.destroy();
       if (abort.signal.aborted) return;
-      ticket.problem = /^VIDEO_/.test(error?.message) ? error.message : error?.message === 'HOSTED_ORIGIN' ? 'VIDEO_STREAM_ORIGIN' : 'VIDEO_STREAM_OFFLINE';
+      ticket.problem = late?.aborted ? 'VIDEO_SOURCE_SLOW' : plain(error).message;
       if (!res.headersSent) res.writeHead(502);
       res.end();
     }
