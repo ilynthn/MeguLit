@@ -262,11 +262,13 @@ class GalNative {
      picture of the line and the way back was the change that took the line away. A text the engine has not put in its window, after one that it has, waits
      for the engine's word (it can come 1.6 s after the text). Without one it is a line drawn another way, unless the scene has gone by then.
      2026-12-31 (the same game, the first settings page of every session): the page took longer to load than the probe looks after a click, so nobody
-     had said that the scene was gone. Where the game's script is known and has no such text, the probe is asked to look again (dialogSceneLook) */
+     had said that the scene was gone. Where the game's script has the line before and no such text, the probe is asked to look again (dialogSceneLook) */
   sceneLineRead(text,before){
     clearTimeout(this.lineWait);const placed=t=>this.placement?.placedText?.(t)===true;
     if(!placed(before)||placed(text)){this.send({type:'dialogSceneLine'});return;}
-    const foreign=()=>{const h=this.hooks;if(!h?.originalText)return false;try{return h.resolveSource(String(text).trim())?.status!=='exact';}catch{return false;}};
+    /* the line before it is in the script, which therefore is loaded, and this text is not. Asking moves the reading position: put back */
+    const foreign=()=>{const h=this.hooks,o=h?.originalText;if(!o)return false;const at=o.save?.(),of=t=>h.resolveSource(String(t).trim())?.status;
+      try{return of(before)==='exact'&&of(text)==='none';}catch{return false;}finally{if(at)o.load?.(at);}};
     let looks=0,last=LINE_LOOKS;const look=()=>{
       if(this.stopped)return;
       const away=this.visualFlags?.dialogScene===true;

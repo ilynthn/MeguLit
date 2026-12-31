@@ -75,7 +75,7 @@ test('the first settings page of a session loads slowly: back from it the line i
  execFileSync(csc,['/nologo','/target:exe','/platform:x64','/reference:System.Drawing.dll','/out:'+exe,...['../native/GameCapture.cs','../native/GameSceneProbe.cs','helpers/SceneFirstPageReplay.cs'].map(f=>path.join(__dirname,f))],{windowsHide:true});
  t.mock.timers.enable({apis:['setTimeout']});
  const told=(text,script)=>{const sent=[];const place=Object.assign(Object.create(OverlayPlacement.prototype),{current:{id:'krkr:33',engine:'krkr',text:'前の行。'},engineSeen:true,goneId:''});
-  const hooks={originalText:script&&{},resolveSource:s=>({status:script.includes(s)?'exact':'unresolved'}),emit(){}};
+  const hooks={originalText:script&&{},resolveSource:s=>({status:script.includes(s)?'exact':'none'}),emit(){}};
   const gal=Object.assign(Object.create(GalNative.prototype),{placement:place,visualFlags:{},hooks,send:m=>sent.push(m.type)});
   gal.sceneLineRead(text,'前の行。');for(let i=0;i<44;i++)t.mock.timers.tick(100);const first=sent[0];t.mock.timers.tick(100);return {first,sent};};
  const page=told('サンプルテキストです。',['前の行。','次の行。']);
@@ -83,5 +83,6 @@ test('the first settings page of a session loads slowly: back from it the line i
  assert.equal(run(page.first),'page:hidden click:True return:shown','the line leaves with the page and comes back with its own picture');
  assert.deepEqual(told('次の行。',['前の行。','次の行。']).sent,['dialogSceneLine'],'a line of the script drawn another way: as before');
  assert.deepEqual(told('次の行。',null).sent,['dialogSceneLine'],'no script to ask: as before');
+ assert.deepEqual(told('次の行。',[]).sent,['dialogSceneLine'],'a script that was not found answers none to every line: as before');
  assert.deepEqual(page.sent,['dialogSceneLook','dialogSceneLine'],'the line\'s own picture is still up: a line drawn another way after all');
 });
