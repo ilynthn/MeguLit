@@ -13,6 +13,8 @@ foreach ($s in $sources) { if (-not (Test-Path -LiteralPath $s)) { throw "Missin
 $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 if (-not (Test-Path -LiteralPath $fw)) { $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319' }
 $compilers = @()
+# the Roslyn compiler the other builds use (also a Visual Studio install), so the bytes are the same on every rebuild
+try { $compilers += & (Join-Path $native 'Build-HookBridge.ps1') -CompilerPathOnly } catch {}
 foreach ($c in @($(if ($env:MEGULIT_ROSLYN_CSC) { $env:MEGULIT_ROSLYN_CSC } else { Join-Path $(if ($env:MEGULIT_BUILD_TOOLS) { $env:MEGULIT_BUILD_TOOLS } else { Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'build-tools' }) 'vs2022\MSBuild\Current\Bin\Roslyn\csc.exe' }), (Join-Path $fw 'csc.exe'))) { if (Test-Path -LiteralPath $c) { $compilers += $c } }
 if (-not $compilers.Count) { throw 'No C# compiler found (neither VS Build Tools Roslyn nor the .NET Framework csc.exe).' }
 
@@ -42,6 +44,8 @@ $built = $false
   foreach ($winmd in $winmdSets) {
     $refs = $baseRefs + $winmd
     $cscArgs = @('/nologo','/langversion:5','/optimize+','/target:exe','/platform:x64','/codepage:65001','/utf8output',"/out:$out") + ($refs | ForEach-Object { "/reference:$_" }) + $sources
+    # Roslyn builds the same sources to the same bytes (#2496); the .NET Framework csc knows no /deterministic
+    if ($csc -ne (Join-Path $fw 'csc.exe')) { $cscArgs += '/deterministic+' }
     Write-Host ("Compiling with $csc (WinRT metadata: " + (Split-Path -Parent $winmd[0]) + ')')
     $log = & $csc @cscArgs 2>&1
     if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $out)) { $log | ForEach-Object { Write-Host $_ }; $built = $true; break outer }

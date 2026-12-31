@@ -61,9 +61,21 @@ if (Test-Path -LiteralPath $vswhere) { foreach ($vs in @(& $vswhere -products * 
 $taskMsvc = $taskMsvcRoots | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-ChildItem -LiteralPath $_ -Directory } | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'lib\x64\msvcrt.lib') } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
 if (-not $taskMsvc) { $taskProblems.Add('MSVC libraries not found (install Visual Studio 2022 or Build Tools with "Desktop development with C++")') }
 
-# .NET Framework C# compiler (part of Windows)
-$taskCsc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-if (-not (Test-Path -LiteralPath $taskCsc)) { $taskProblems.Add(".NET Framework 4.x C# compiler not found at $taskCsc") }
+# C# compiler: Roslyn (Visual Studio / Build Tools; native/Build-HookBridge.ps1 needs it anyway), run with /deterministic+.
+# #2496: the .NET Framework csc stamps the build time and a random module id into every exe, so each rebuild changed every
+# helper in native/ and Release.ps1 offered no hot package ("native/... changed"). Every C# build passes /deterministic+.
+$taskCsc = $null
+try { $taskCsc = & (Join-Path $taskRoot 'native/Build-HookBridge.ps1') -CompilerPathOnly } catch {}
+if (-not $taskCsc) { $taskProblems.Add('Roslyn C# compiler not found: install Visual Studio 2022 or Build Tools (MSBuild), or set MEGULIT_ROSLYN_CSC') }
+
+# Reproducible native builds (#2496): the same sources build to the same bytes, so a rebuild changes no file in native/.
+#  MSVC: cl prepends CL and link appends _LINK_ to every command line (the build.cmd scripts, the LunaHook CMake/Ninja
+#   build). /Brepro writes a hash of the content where the object and image time stamps and the PDB id would go.
+#  Rust (rust-lld, lld-link flavour): the same /Brepro, through the target's rustflags (RUSTFLAGS, when set, replaces them).
+foreach ($taskRepro in @(@('CL','/Brepro'),@('_LINK_','/Brepro'),@('CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS','-C link-arg=/Brepro'))) {
+ $taskNow = [Environment]::GetEnvironmentVariable($taskRepro[0])
+ if (-not $taskNow -or -not $taskNow.Contains($taskRepro[1])) { [Environment]::SetEnvironmentVariable($taskRepro[0], ((@($taskNow, $taskRepro[1]) | Where-Object { $_ }) -join ' ')) }
+}
 
 # Node.js: bundled runtime first, then PATH
 $taskNode = Resolve-First @((Join-Path $taskRoot 'runtime\node.exe'), (Get-Command node.exe -ErrorAction SilentlyContinue).Source)

@@ -19,6 +19,8 @@ validation/**/fixtures/**
 
 # Build output
 desktop/target/
+# what tools/Build.ps1 built last, per native component (tools/native-cache.cjs, #2496)
+/.build-cache/
 *.exe
 *.dll
 *.obj
