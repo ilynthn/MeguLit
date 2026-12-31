@@ -25,6 +25,7 @@ const {dialogueEdges,dialogueQuotes}=require('../../core/translation-format.cjs'
 //   capcom-msg Capcom Unity Ace Attorney scriptmessage bundles, Japanese + the Chinese bundle (capcom-msg.cjs)
 //   vgprompter Doki Doki Literature Club Plus! XOR'd language bundles, Japanese + Chinese by line hash (vgprompter.cjs)
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {isGameProgram}=require('../../core/launcher-language.cjs');
 const xp3=require('./xp3.cjs'),{choiceScan}=require('./ks-choice.cjs');
 const KANA=/[ぁ-ゖァ-ヺ]/g;
 /* E577 kit.decodeText: BOM, strict UTF-8, then Shift-JIS / GBK */
@@ -145,7 +146,11 @@ const kirikiri={
   for(const file of walk(dir,2,KS))addLayer(layers,{name:path.basename(file),read:()=>fs.readFileSync(file)});return layerOriginal(this.scenes(dir),layers,parseKs);},
 };
 // Archives next to the game, then those in arc/ (女王蜂の王房 keeps scenario.xp3 there), later ones overriding.
-function ksArchives(dir){const xp3=d=>{try{return fs.readdirSync(d).filter(f=>/\.xp3$/i.test(f)).sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b)).map(f=>path.join(d,f));}catch{return [];}};return [...xp3(path.join(dir,'arc')),...xp3(dir)];}
+// 1225 row 39B: a program that carries its archive (Releaser's single .exe, xp3.packedBase) is the project folder itself,
+// read first so that data.xp3 / patch.xp3 beside it still override it. Two such programs in one folder (a trial, a patched
+// copy) are two stories and nothing here says which one is played: neither is read.
+function ksArchives(dir){const xp3=d=>{try{return fs.readdirSync(d).filter(f=>/\.xp3$/i.test(f)).sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b)).map(f=>path.join(d,f));}catch{return [];}};return [...packedPrograms(dir),...xp3(path.join(dir,'arc')),...xp3(dir)];}
+function packedPrograms(dir){try{const found=fs.readdirSync(dir).filter(f=>/\.exe$/i.test(f)&&isGameProgram(f)).map(f=>path.join(dir,f)).filter(f=>xp3.packedBase(f)!==null);return found.length===1?found:[];}catch{return [];}}
 function rank(name){const m=name.toLowerCase().match(/^patch(\d*)\.xp3$/);return m?1+(+m[1]||0):0;}
 /* S9 (2026-11-19, 27 probes of Chinese builds): a translation laid over the Japanese release in the same folder (patch.xp3
    over data.xp3, root.pfs.010 over root.pfs.000) leaves the Japanese scene under the Chinese one. The game runs the patch's

@@ -63,7 +63,7 @@ test('real complete LSB117 commands yield the exact independent upstream TpWord1
 });
 test('unknown/truncated LSB commands and glyphs reject the entire script, never preserve early text',()=>{
  const b=fixture('00000001.lsb');for(let i=0;i<b.length;i++)assert.throws(()=>L.parse(b.subarray(0,i)));
- const version=Buffer.from(b);version.writeUInt32LE(116);throws(()=>L.parse(version),'UNSUPPORTED_LSB_VERSION');
+ const version=Buffer.from(b);version.writeUInt32LE(118);throws(()=>L.parse(version),'UNSUPPORTED_LSB_VERSION');version.writeUInt32LE(102);throws(()=>L.parse(version),'UNSUPPORTED_LSB_VERSION');
  const command=Buffer.from(b);command[4058]=0xfe;throws(()=>L.parse(command),'UNSUPPORTED_COMMAND');
  const table=Buffer.from(b);table.writeUInt32LE(0xffffffff,5);throws(()=>L.parse(table),'COUNT');
  const size=Buffer.from(b);size.writeUInt32LE(0xffffffff,1766);throws(()=>L.parse(size),'COUNT');
@@ -78,7 +78,7 @@ function word(chars,{tail=true,name=false,unknown=false}={}){
 }
 test('controlled glyph units preserve tail text and names while refusing unknown glyphs',()=>{
  assert.equal(L.tpword(word('abc',{tail:false})).blocks[0].text,'abc');assert.equal(L.tpword(word('abc',{name:true})).blocks[0].nameLabel,'Alice');
- throws(()=>L.tpword(word('abc',{unknown:true})),'UNSUPPORTED_GLYPH');const version=word('abc');version[8]=0x34;throws(()=>L.tpword(version),'UNSUPPORTED_TPWORD');
+ throws(()=>L.tpword(word('abc',{unknown:true})),'UNSUPPORTED_GLYPH');const version=word('abc');version[8]=0x39;throws(()=>L.tpword(version),'UNSUPPORTED_TPWORD');
  const condition=word('a');condition.writeInt32LE(0,26);throws(()=>L.tpword(condition),'CONDITION_INDEX');
  const decorator=word('a');decorator.writeInt32LE(0,40);throws(()=>L.tpword(decorator),'GLYPH_INDEX');
  const link=word('a');link.writeInt32LE(0,30);throws(()=>L.tpword(link),'GLYPH_INDEX');
@@ -106,7 +106,7 @@ test('LiveMaker refuses partial dialogue on a broken sibling, split volume or en
  const root=game(t),scenes=require('../services/original-engines/scenes.cjs');
  fs.writeFileSync(path.join(root,'story.lsb'),fixture('00000001.lsb'));
  assert.equal(scenes.detect(root),'livemaker');
- const data=fixture('gamemain.lsb');data[0]=115;
+ const data=fixture('gamemain.lsb');data[0]=102;
  for(const [options,code] of [[{data},'UNSUPPORTED_LSB_VERSION'],[{split:true},'UNSUPPORTED_SPLIT_ARCHIVE'],[{encrypt:1},'UNSUPPORTED_ENCRYPTION']]){
   fs.writeFileSync(path.join(root,'game.dat'),makeArchive(options));
   assert.equal(scenes.readable('livemaker',root),false);

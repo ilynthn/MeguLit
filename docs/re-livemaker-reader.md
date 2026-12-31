@@ -1,6 +1,6 @@
 # LiveMaker 有界离线解析核心
 
-解析核心只负责 VF、LSB117 和 TpWord102/105，livemaker-reader.cjs 负责主读取链的发现、全组校验和来源指纹，不改变 hook、seed 或 pack。用户 #729 只有脱敏 save.dat 摘要，缺 exe/footer/LSB 原始证据，本候选不能宣称该作已经适配
+解析核心只负责 VF、LSB103–117 和 TpWord100–105（2026-12-31 起，此前只有 LSB117 和 TpWord102/105），livemaker-reader.cjs 负责主读取链的发现、全组校验和来源指纹，不改变 hook、seed 或 pack。用户 #729 只有脱敏 save.dat 摘要，缺 exe/footer/LSB 原始证据，本候选不能宣称该作已经适配
 
 ## 来源与版本
 
@@ -33,9 +33,9 @@ archive 的文件形式只打开明确提供的单个文件，有限位置读，
 
 ## 严格脚本范围
 
-parse 只接受 LSB117、64×22参数表；逐条消费实际命令头和相应参数，最后必须刚好到文件末尾。支持 TextIns、条件与跳转、组件属性、转场和部分循环命令，按参数表置位数消费组件表达式；未知命令立即拒绝整段，不返回前面已经提取的半份 lines。表达式只验证已知序列化布局，不执行代码、函数、变量或外部脚本
+parse 接受 LSB103–117（LiveMaker 2 和 3），参数表大小从文件读，各版本多出的命令字段按 pylivemaker lsb/command.py 处理；版本外的报 UNSUPPORTED_LSB_VERSION 并带上版本号，探针的说明写出是哪个文件、缺什么。validation/fixtures/livemaker-versions 是 pylivemaker 自己的写入器按旧版本写出的样本（不是游戏）；逐条消费实际命令头和相应参数，最后必须刚好到文件末尾。支持 TextIns、条件与跳转、组件属性、转场和部分循环命令，按参数表置位数消费组件表达式；未知命令立即拒绝整段，不返回前面已经提取的半份 lines。表达式只验证已知序列化布局，不执行代码、函数、变量或外部脚本
 
-TextIns 按声明长度解析 TpWord102/105，并验证其后四个表达式。两版均支持 char、div、return、indent/undent、event；102 的变量 glyph 保留变量名并切断文本，不执行表达式。105 的变量、图片与其它未知 glyph 拒绝。CP932 字符逐 glyph 解码，校验 decorator/link/condition 索引，保留 decorator/ruby/condition/link/event 元数据。LINE 保持块内换行，PAGE/PAUSE/CLEAR 和已知结构边界结束文本块；末尾有效文字也会 flush，避免上游 no-final-break 的丢尾现象
+TextIns 按声明长度解析 TpWord100–105，并验证其后的表达式（LSB106 及更早少一个 StopEvent）。各版均支持 char、div、return、indent/undent、event、变量、只进回想的变量（类型 10）和行内图片；变量 glyph 保留变量名并切断文本，不执行表达式；只进回想的变量不显示在当前句里，不切断。条目数按剧本剩下的字节限制，一个剧本累计最多 1048576 个 glyph。其它未知 glyph 拒绝。CP932 字符逐 glyph 解码，校验 decorator/link/condition 索引，保留 decorator/ruby/condition/link/event 元数据。LINE 保持块内换行，PAGE/PAUSE/CLEAR 和已知结构边界结束文本块；末尾有效文字也会 flush，避免上游 no-final-break 的丢尾现象
 
 结果为静态文件顺序文本与 command/line/glyph provenance。它不计算路径条件、动态变量、当前 display、页面坐标、角色或翻译配对，不保证所有条件分支会在一次游戏中显示。只有 TextIns 自身的 mute 标记会排除该段输出，不模拟控制流或父层 mute。姓名事件仅保留为 nameLabel，不作原生角色识别承诺；图片菜单和动态菜单尚未支持
 
