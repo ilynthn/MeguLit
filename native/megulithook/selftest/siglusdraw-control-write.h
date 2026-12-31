@@ -12,7 +12,11 @@ static void WriteControlFixture(const std::wstring &file,const void *bytes,DWORD
  DWORD written=0;BOOL ok=WriteFile(h,bytes,size,&written,nullptr);DWORD error=GetLastError();
  if(ok&&written==size){ok=FlushFileBuffers(h);error=GetLastError();}CloseHandle(h);
  if(!ok||written!=size){printf("FAIL control fixture write: %lu %lu/%lu\n",error,written,size);ExitProcess(77);}
- if(!MoveFileExW(pending.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
+ /* MoveFileExW is refused (5) in the moment the watcher has the old file open, share-delete or not. The POSIX rename replaces it under the reader */
+ struct {DWORD flags;HANDLE root;DWORD bytes;wchar_t name[MAX_PATH*2];} to{0x1|0x2,nullptr,(DWORD)(file.size()*sizeof(wchar_t)),{}}; // FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS
+ wcscpy_s(to.name,file.c_str());h=CreateFileW(pending.c_str(),DELETE,7,nullptr,OPEN_EXISTING,0,nullptr);
+ if(h==INVALID_HANDLE_VALUE||!SetFileInformationByHandle(h,(FILE_INFO_BY_HANDLE_CLASS)22 /* FileRenameInfoEx */,&to,sizeof to)){
   printf("FAIL control fixture replace: %lu\n",GetLastError());ExitProcess(77);
  }
+ CloseHandle(h);
 }
