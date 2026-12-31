@@ -50,5 +50,5 @@ MeguLit 是 Windows 上用日文原版视觉小说学日语的工具：注入游
 ## 隐私、许可证与不得提交的文件
 
 - 代码、测试、提交信息、PR 和 issue 中不得出现本机路径、用户名、邮箱、即时通讯账号、令牌等个人或敏感信息。密钥不得写入设置、日志、诊断数据或仓库。
-- 新代码以 GPL-3.0-or-later 发布，源文件带 SPDX 头。参考或移植其他项目前须确认许可证并登记 [THIRD-PARTY.md](THIRD-PARTY.md)；没有许可证的只能参考格式知识。
+- 新代码以 GPL-3.0-or-later 发布，源文件带 SPDX 头；贡献的授权方式见 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [ADDITIONAL_TERMS.md](ADDITIONAL_TERMS.md)。参考或移植其他项目前须确认许可证并登记 [THIRD-PARTY.md](THIRD-PARTY.md)；没有许可证的只能参考格式知识。
 - 构建产物、用户数据与日志、测试输出、本机笔记不得提交。清单见 [docs/dev-rules.md](docs/dev-rules.md)。
