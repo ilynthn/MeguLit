@@ -258,6 +258,42 @@ test('网页：字幕轨和画在画面上的字幕都读得到，点词暂停�
   assert.deepEqual(await edge.evaluate(LIST), []); await edge.evaluate('window.__W.view.close()'); await until("!document.querySelector('.vw')", '关了');
 });
 
+test('网页里随便哪个框架冒充字幕：起点、时间写成什么都只当字，进不了 MeguLit 自己的页面', { skip, timeout: 120000 }, async () => {
+  /* 网页里的广告框架也能往最外层发消息；它自称画面最大，读到的就是它给的 */
+  const script = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'src', 'video_web_captions.js'), 'utf8');
+  await edge.evaluate(`(()=>{${script}
+    window.__X={calls:[]};const T=window.__X;
+    T.open=async body=>{T.view=await (await import('/video-web.js')).openWeb({locale:'zh',esc:s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),toast:()=>{},url:'https://page.invalid/',invoke:async(cmd,a)=>{T.calls.push(a.operation);
+      if(a.operation==='open'){const f=document.createElement('iframe');f.style.cssText='width:100%;height:100%;border:0';f.srcdoc=body;f.dataset.page='';document.querySelector('.vw-page').append(f)}
+      if(a.operation==='read')return JSON.parse(JSON.stringify(window.__megulitCaptions.read(a.value)));
+      return null}})}})()`);
+  const bad = '1"><img src=x onerror="top.__megulitHit=(top.__megulitHit||0)+1">';
+  const state = { area: 1e12, time: bad, duration: 0, paused: false, tracks: [], pick: '', version: 1, kind: 'track', line: '', cues: [{ start: bad, end: 2, text: 'あいうえお' }] };
+  const post = key => edge.evaluate(`window.__X.open(${JSON.stringify(`<body><script>setInterval(()=>parent.postMessage(${JSON.stringify({ 'megulit-captions': state, ...key })},'*'),100)</` + 'script></body>')})`);
+  /* 没有口令的，最外层看都不看；带口令的，网页自己的监听收不到 */
+  await post({}); await sleep(1500); assert.equal(await edge.evaluate("document.querySelectorAll('.vw ol li').length"), 0, '没有口令的不收');
+  await edge.evaluate('window.__X.view.close()'); await until("!document.querySelector('.vw')", '关了');
+  await edge.evaluate("window.__keys=0;addEventListener('message',e=>{if(e.data?.key)window.__keys++})");
+  /* 万一口令也被拿到：给的内容仍然只当字 */
+  await post({ key: '__MEGULIT_KEY__' });
+  await until("[...document.querySelectorAll('.vw ol li p')].some(x=>x.textContent==='あいうえお')", '冒充的那一句');
+  await sleep(500);
+  assert.equal(await edge.evaluate('window.__megulitHit ?? 0'), 0, '网页给的字插进了 MeguLit 的页面');
+  assert.equal(await edge.evaluate("document.querySelectorAll('.vw img').length"), 0); assert.equal(await edge.evaluate('window.__keys'), 0, '口令不给网页看');
+  await edge.evaluate('window.__X.view.close()'); await until("!document.querySelector('.vw')", '关了');
+});
+
+test('网页开着时页面换走了（顶栏、托盘、返回键）：网页的窗口跟着收掉，不盖在别的页面上', { skip, timeout: 120000 }, async () => {
+  const script = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'src', 'video_web_captions.js'), 'utf8');
+  await edge.evaluate(`(()=>{${script}
+    window.__Y={calls:[]};const T=window.__Y;
+    T.open=async()=>{T.view=await (await import('/video-web.js')).openWeb({locale:'zh',esc:s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),toast:()=>{},url:'https://page.invalid/',invoke:async(cmd,a)=>{T.calls.push(a.operation);return a.operation==='read'?{state:'none',title:''}:null}})}})()`);
+  await edge.evaluate('window.__Y.open()'); await until("!!document.querySelector('.vw')", '开了');
+  await edge.evaluate("dispatchEvent(new CustomEvent('megulit-route',{detail:{route:'library',tab:''}}))");
+  await until("!document.querySelector('.vw')", '页面换走以后收掉', 3000);
+  assert.equal(await edge.evaluate('window.__Y.calls.at(-1)'), 'close', '桌面那一侧的网页窗口也要关');
+});
+
 test('m3u8 也能放；库里有「影视」这一类，详情页接着看', { skip, timeout: 120000 }, async () => {
   await until("!document.querySelector('.vp')&&!!document.querySelector('.vh-paste input')", '入口页');
   await paste(home + '/hls/index.m3u8');

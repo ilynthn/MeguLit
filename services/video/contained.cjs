@@ -9,7 +9,10 @@ const helper = path.join(__dirname, '..', '..', 'native', 'JobRun.exe');
 const live = new Set();
 function start(program, args, { memory, env, stdio, time = 0 }) {
   const wrapped = process.platform === 'win32' && fs.existsSync(helper);
-  const child = spawn(wrapped ? helper : program, wrapped ? [String(memory), String(time ? Math.ceil(time / 1000) + 5 : 0), String(process.pid), program, ...args] : args, { windowsHide: true, shell: false, stdio, ...(env ? { env } : {}) });
+  /* 没有 job 收的地方（macOS、Linux）：起成一组，结束时整组一起结束，它自己再起的程序（yt-dlp 起的 ffmpeg）不留下 */
+  const group = !wrapped && process.platform !== 'win32';
+  const child = spawn(wrapped ? helper : program, wrapped ? [String(memory), String(time ? Math.ceil(time / 1000) + 5 : 0), String(process.pid), program, ...args] : args, { windowsHide: true, shell: false, stdio, detached: group, ...(env ? { env } : {}) });
+  if (group) { const own = child.kill.bind(child); child.kill = (signal = 'SIGTERM') => { try { process.kill(-child.pid, signal); return true; } catch { return own(signal); } }; }
   live.add(child);
   child.once('close', () => live.delete(child)); child.once('error', () => live.delete(child));
   return child;

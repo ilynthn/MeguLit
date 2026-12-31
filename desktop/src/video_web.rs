@@ -4,7 +4,7 @@
 //! profile 里，MeguLit 不读 cookie，也不下载东西。网页脚本（video_web_captions.js）只读页面上的字幕和播放进度。
 //! 网页碰不到 MeguLit 的命令：Tauri 不给外部网页权限，这里再拦住它跳到 MeguLit 自己的页面，service 也不认这个窗口。
 use serde_json::{json, Value};
-use std::{net::IpAddr, sync::{mpsc, Mutex}, time::Duration};
+use std::{collections::hash_map::RandomState, hash::{BuildHasher, Hasher}, net::{IpAddr, Ipv4Addr}, sync::{mpsc, Mutex}, time::Duration};
 use tauri::{Manager, WebviewWindow};
 
 pub const LABEL: &str = "video-web";
@@ -12,13 +12,19 @@ const CAPTIONS: &str = include_str!("video_web_captions.js");
 /// 一次最多收这么多字：字幕是网页给的，不可信
 const MOST: usize = 4 * 1024 * 1024;
 
+/// 100.64.0.0/10 是运营商和虚拟局域网自己用的地址，也算里面
+fn inside_v4(ip: Ipv4Addr) -> bool {
+    let [a, b, ..] = ip.octets();
+    ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified() || (a == 100 && b & 0xc0 == 64)
+}
+
 fn inside(url: &tauri::Url) -> bool {
     let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']).to_ascii_lowercase();
     if host == "localhost" || host.ends_with(".localhost") { return true; }
     match host.parse::<IpAddr>() {
-        Ok(IpAddr::V4(ip)) => ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified(),
+        Ok(IpAddr::V4(ip)) => inside_v4(ip),
         Ok(IpAddr::V6(ip)) => ip.is_loopback() || ip.is_unspecified() || (ip.segments()[0] & 0xfe00) == 0xfc00 || (ip.segments()[0] & 0xffc0) == 0xfe80
-            || ip.to_ipv4_mapped().is_some_and(|ip| ip.is_loopback() || ip.is_private() || ip.is_link_local()),
+            || ip.to_ipv4_mapped().is_some_and(inside_v4),
         Err(_) => false,
     }
 }
@@ -50,6 +56,12 @@ fn place(window: &WebviewWindow, view: &WebviewWindow, rect: [f64; 4]) -> Result
     view.set_size(size).and_then(|_| view.set_position(position)).and_then(|_| view.show()).map_err(|error| error.to_string())
 }
 
+/// 每个网页窗口一个口令，框架里的脚本凭它把字幕交给最外层；RandomState 的种子来自系统随机数
+fn captions() -> String {
+    let key: String = (0..4).map(|_| format!("{:016x}", RandomState::new().build_hasher().finish())).collect();
+    CAPTIONS.replace("__MEGULIT_KEY__", &key)
+}
+
 fn build(window: &WebviewWindow, url: tauri::Url) -> Result<WebviewWindow, String> {
     let app = window.app_handle();
     let root = app.state::<crate::DesktopState>().root.clone();
@@ -59,7 +71,7 @@ fn build(window: &WebviewWindow, url: tauri::Url) -> Result<WebviewWindow, Strin
         .decorations(false).resizable(false).skip_taskbar(true).shadow(false).visible(false).focused(false)
         .parent(window).map_err(|error| error.to_string())?
         .data_directory(crate::browser_profile(&root.join("cache"), "video-web-profile", crate::single_instance::elevated()))
-        .initialization_script_for_all_frames(CAPTIONS)
+        .initialization_script_for_all_frames(captions())
         .on_navigation(move |url| allowed(url, from_inside))
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
         .on_download(|_, _| false)
@@ -102,6 +114,8 @@ pub async fn video_web(window: WebviewWindow, operation: String, url: Option<Str
         "hide" => { if let Some(view) = current { view.hide().map_err(|error| error.to_string())?; } Ok(Value::Null) }
         "read" => {
             let Some(view) = current else { return Ok(json!({ "state": "closed" })) };
+            // 主窗口最小化时网页的窗口也看不见了，不在后台接着出声
+            if window.is_minimized().unwrap_or(false) { let _ = view.eval("window.__megulitCaptions?.tell('pause', null)"); }
             let version = value.and_then(|value| value.as_i64()).unwrap_or(-1);
             evaluate(&view, format!("window.__megulitCaptions?.read({version}) ?? null")).await
         }
@@ -129,9 +143,15 @@ mod tests {
     }
 
     #[test]
+    fn every_window_gets_its_own_key() {
+        let (one, two) = (captions(), captions());
+        assert!(!one.contains("__MEGULIT_KEY__") && one != two);
+    }
+
+    #[test]
     fn an_outside_page_cannot_lead_into_the_local_network() {
         for (url, from_outside, from_inside) in [("https://other.invalid/login", true, true), ("http://127.0.0.1:8765/", false, true), ("http://10.0.0.2/", false, true),
-            ("http://[::1]/", false, true), ("http://[::ffff:192.168.0.1]/", false, true), ("http://localhost/", false, true), ("http://tauri.localhost/", false, false),
+            ("http://[::1]/", false, true), ("http://[::ffff:192.168.0.1]/", false, true), ("http://localhost/", false, true), ("http://100.64.0.1/", false, true), ("http://100.127.9.9/", false, true), ("http://[::ffff:100.100.0.1]/", false, true), ("http://100.128.0.1/", true, true), ("http://tauri.localhost/", false, false),
             ("file:///c:/x", false, false), ("ms-settings:display", false, false), ("about:blank", true, true)] {
             let url = url.parse().unwrap();
             assert_eq!((allowed(&url, false), allowed(&url, true)), (from_outside, from_inside), "{url}");

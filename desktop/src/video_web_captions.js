@@ -6,6 +6,8 @@
   'use strict';
   if (window.__megulitCaptions) return;
   const TAG = 'megulit-captions', top = window.top === window, CUES = 5000, LONG = 500;
+  /* 每个网页窗口一个随机口令，由 video_web.rs 填进来，网页自己的代码看不到。框架之间传字幕靠它认人：没有口令的消息一律不看 */
+  const KEY = '__MEGULIT_KEY__';
   const NAMED = '[class*="caption" i],[class*="subtitle" i],[class*="cue" i],[id*="caption" i],[id*="subtitle" i],[data-testid*="caption" i],[data-testid*="subtitle" i]';
   const word = (value, size) => String(value ?? '').slice(0, size);
   const plain = text => word(text, LONG * 4).replace(/<[^<>]*>/g, '').replace(/&(amp|lt|gt|nbsp|lrm|rlm);/g, (_, name) => ({ amp: '&', lt: '<', gt: '>', nbsp: ' ' })[name] || '').replace(/[^\S\n]+/g, ' ').trim().slice(0, LONG);
@@ -70,14 +72,17 @@
   if (!top) {
     /* 视频常在内嵌的框架里：把读到的交给最外面那一层 */
     let sent = -1;
-    setInterval(() => { const state = read(); if (!state) return; window.top.postMessage({ [TAG]: { ...state, ...(state.version !== sent ? { cues } : {}) } }, '*'); sent = state.version; }, 250);
+    setInterval(() => { const state = read(); if (!state) return; window.top.postMessage({ [TAG]: { ...state, ...(state.version !== sent ? { cues } : {}) }, key: KEY }, '*'); sent = state.version; }, 250);
     addEventListener('message', event => { if (event.source === window.top && event.data?.[TAG + '-tell']) { const { name, value } = event.data[TAG + '-tell']; if (name === 'again') sent = -1; else act(name, value); } });
     return;
   }
   const frames = new Map();
   let from = null, told = '', serial = 0;
   addEventListener('message', event => {
-    const state = event.data?.[TAG];
+    if (event.data?.key !== KEY) return;
+    /* 这里比网页的代码先登记：带口令的消息到此为止，网页自己的监听收不到，口令不会漏出去 */
+    event.stopImmediatePropagation();
+    const state = event.data[TAG];
     if (!state || typeof state !== 'object' || !event.source || event.source === window) return;
     if (!frames.has(event.source) && frames.size >= 20) return;
     /* 整集字幕只在变了的时候送来：卡过一阵、被当成走了的框架再回来，要它重新送一遍 */

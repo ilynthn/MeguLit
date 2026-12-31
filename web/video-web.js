@@ -6,6 +6,9 @@ import { videoWords, videoError, clock, languageName } from './video-i18n.js';
 
 const POLL = 250, KEPT = 500, SILENT = 12000;
 const LETTER = /[\p{L}\p{N}]/u;
+/* 网页给的东西都不可信：网页里任何一个框架（广告也算）都能冒充字幕发过来。数只留有限的数，字只当字 */
+const seconds = value => { const n = Number(value); return Number.isFinite(n) && n >= 0 ? n : 0; };
+const cue = one => ({ start: seconds(one?.start), end: seconds(one?.end), text: String(one?.text ?? '').slice(0, 2000) });
 const languageOf = text => /[ぁ-ヺ]/.test(text) ? 'ja' : /\p{Script=Hangul}/u.test(text) ? 'ko' : /\p{Script=Han}/u.test(text) ? 'zh' : 'en';
 const X = '<svg viewBox="0 0 24 24" aria-hidden="true">', ICONS = { back: X + '<path d="m14 6-6 6 6 6"/></svg>', play: X + '<path d="M7.500 5v14l11.500-7z" fill="currentColor"/></svg>', pause: X + '<path d="M8 5.500v13M16 5.500v13" stroke-width="3.200"/></svg>', previous: X + '<path d="M18 6v12l-9-6zM6 6v12"/></svg>', next: X + '<path d="M6 6v12l9-6zM18 6v12"/></svg>', again: X + '<path d="M5 12a7 7 0 1 0 2.200-5.100M5 4v4h4"/></svg>' };
 let current = null;
@@ -26,7 +29,7 @@ export async function openWeb({ invoke, locale, esc, toast, url, onClose = () =>
 
   function draw(from = 0) {
     if (!from) rows.replaceChildren();
-    rows.insertAdjacentHTML('beforeend', lines.slice(from).map((one, index) => `<li data-at="${from + index}"><button type="button" data-seek="${one.start}" aria-label="${esc(clock(one.start))}">${esc(clock(one.start))}</button><p lang="${languageOf(one.text)}">${esc(one.text)}</p></li>`).join(''));
+    rows.insertAdjacentHTML('beforeend', lines.slice(from).map((one, index) => `<li data-at="${from + index}"><button type="button" data-seek="${esc(String(one.start))}" aria-label="${esc(clock(one.start))}">${esc(clock(one.start))}</button><p lang="${languageOf(one.text)}">${esc(one.text)}</p></li>`).join(''));
     while (rows.children.length > KEPT * 10) rows.firstChild.remove();
   }
   function mark() {
@@ -41,14 +44,15 @@ export async function openWeb({ invoke, locale, esc, toast, url, onClose = () =>
     state = next;
     $('header b').textContent = next.title || '';
     if (next.state !== 'video') { say.textContent = w.webWaiting; say.hidden = false; seen = 0; return; }
-    if (next.version !== version) { version = next.version; if (next.kind === 'track' || lines.length && !next.line) { lines = next.cues || []; at = -1; draw(); } }
+    if (next.version !== version) { version = next.version; if (next.kind === 'track' || lines.length && !next.line) { lines = (Array.isArray(next.cues) ? next.cues : []).slice(0, 5000).map(cue).filter(one => one.text); at = -1; draw(); } }
     /* 画在画面上的字幕只能一句一句记下来 */
-    if (next.kind === 'page' && next.line && lines.at(-1)?.text !== next.line) { lines.push({ start: next.time, end: next.time + 5, text: next.line }); draw(lines.length - 1); }
+    const fresh = next.kind === 'page' && next.line ? cue({ start: next.time, end: seconds(next.time) + 5, text: next.line }) : null;
+    if (fresh?.text && lines.at(-1)?.text !== fresh.text) { lines.push(fresh); draw(lines.length - 1); }
     if (!next.paused) seen += POLL;
     say.hidden = !!lines.length; say.textContent = seen > SILENT ? w.webSilent : w.webReading;
     const control = $('[data-vw=toggle]'), label = next.paused ? w.play : w.pause; if (control.title !== label) { control.innerHTML = next.paused ? ICONS.play : ICONS.pause; control.title = label; control.setAttribute('aria-label', label); }
-    const choices = next.tracks.map((one, index) => `<option value="${esc(one.id)}">${esc([one.language && languageName(one.language, locale), one.label].filter(Boolean).filter((text, n, all) => all.indexOf(text) === n).join(' · ') || String(index + 1))}</option>`).join('');
-    select.hidden = next.tracks.length < 2; if (select.dataset.html !== choices) { select.dataset.html = choices; select.innerHTML = choices; } if (document.activeElement !== select) select.value = next.pick;
+    const tracks = Array.isArray(next.tracks) ? next.tracks.slice(0, 60) : [], choices = tracks.map((one, index) => `<option value="${esc(one.id)}">${esc([one.language && languageName(one.language, locale), one.label].filter(Boolean).filter((text, n, all) => all.indexOf(text) === n).join(' · ') || String(index + 1))}</option>`).join('');
+    select.hidden = tracks.length < 2; if (select.dataset.html !== choices) { select.dataset.html = choices; select.innerHTML = choices; } if (document.activeElement !== select) select.value = next.pick;
     mark();
   }
   async function read() {
@@ -74,6 +78,8 @@ export async function openWeb({ invoke, locale, esc, toast, url, onClose = () =>
   select.addEventListener('change', () => { void tell('track', select.value); }, { signal });
   /* 主窗口的页面重新载入时，网页的窗口不能留在上面 */
   addEventListener('pagehide', () => close(), { signal });
+  /* 页面换走了（顶栏、托盘、返回键都会换）：网页的窗口是另一个窗口，留着就盖在别的页面上，和播放页一样跟着收掉 */
+  addEventListener('megulit-route', () => close(), { signal });
   /* 主窗口收进托盘：网页的窗口一起藏起来、停下，回来再摆上 */
   addEventListener('megulit-home-closed', () => { away = true; held = false; void tell('pause'); }, { signal });
   addEventListener('focus', () => { away = false; }, { signal });
