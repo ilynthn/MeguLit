@@ -24,6 +24,11 @@ function exePath(root=process.env.MEGULIT_ROOT){
 const run=(file,args,options={})=>new Promise(resolve=>execFile(file,args,{cwd:options.cwd,env:options.env,windowsHide:true,timeout:options.timeout||15000},(error,stdout,stderr)=>
  resolve({code:error?(typeof error.code==='number'?error.code:1):0,stdout:String(stdout||''),stderr:String(stderr||'')})));
 const encodePowerShell=text=>Buffer.from(text,'utf16le').toString('base64');
+/* The administrator scripts work on the folder they stand in, and Windows does not always start them in the one asked for: a program started
+   with RunAs begins in System32 whatever -WorkingDirectory says, and PowerShell cannot start in a folder with [ ] in its path and begins in
+   its own. Seen 2026-12-31: the settings switch, used without administrator rights, ran icacls on System32 and registered
+   C:\WINDOWS\system32\MeguLit.exe. So each script first goes to the installation; the path travels as base64, never as script text. */
+const inFolder=(root,script)=>`Set-Location -LiteralPath ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(root,'utf8').toString('base64')}'))) -ErrorAction Stop\n`+script;
 
 /* High (S-1-16-12288) or System (S-1-16-16384) mandatory label in this process's token */
 async function elevated(exec=run){
@@ -94,7 +99,7 @@ function enableScript({sid}){
   /* 维护者：锁了也不要影响用户自己调整东西。只放开纯数据（不会被执行）：设置和存档 data、日志 logs、适配配置 The Seed（只按 JSON 读）、
      secrets、根目录的 *.json 数据文件。会被执行的（exe、node、services、core、native、web、runtime、cache 里的更新包）保持只读 */
   // The reset above restored child inheritance; grant at each data directory once.
-  `foreach($name in @('data','logs','The Seed','secrets')){$dir=Join-Path $root $name;if(Test-Path $dir){& $icacls $dir /grant ${modify} /C /Q | Out-Null}}`,
+  `foreach($name in @('data','logs','The Seed','secrets')){$dir=Join-Path $root $name;if(Test-Path -LiteralPath $dir){& $icacls $dir /grant ${modify} /C /Q | Out-Null}}`,
   `Get-ChildItem -LiteralPath $root -File -Filter '*.json' | ForEach-Object {& $icacls $_.FullName /grant '*${sid}:M' /C /Q | Out-Null}`,
   /* 11-30 实测：WebView2 在管理员进程里会自动降回普通权限运行，浏览器数据目录必须该用户可写，否则「We couldn't create the data directory」。
      这些目录只放浏览器缓存和网页存储，不放会执行的东西。cache/webview-recovery 是首页打不开时的备用配置（desktop/src/webview_recovery.rs） */
@@ -117,27 +122,27 @@ function disableScript({sid}){
   "$root=(Get-Location).ProviderPath",
   "$parent=Split-Path $root -Parent",
   "Get-ScheduledTask | Where-Object {$_.TaskPath -eq '\\MeguLit\\' -and $_.TaskName -eq 'MeguLit-Elevated'} | Unregister-ScheduledTask -Confirm:$false",
-  "Remove-Item (Join-Path $root 'elevated-task.json') -Force -ErrorAction SilentlyContinue",
+  "Remove-Item -LiteralPath (Join-Path $root 'elevated-task.json') -Force -ErrorAction SilentlyContinue",
   ...unlinkGames,
   "$backup=Join-Path $root '.acl-backup'",
-  "if(Test-Path $backup){& $icacls $parent /restore $backup /C /Q | Out-Null}else{& $icacls $root /reset /T /C /Q | Out-Null}",
+  "if(Test-Path -LiteralPath $backup){& $icacls $parent /restore $backup /C /Q | Out-Null}else{& $icacls $root /reset /T /C /Q | Out-Null}",
   "if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
   `& $icacls $root /setowner '*${sid}' /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}`,
   // a last command that finds nothing to remove would end the script with exit code 1: "could not restore"
-  "if(Test-Path $backup){Remove-Item $backup -Force}",
+  "if(Test-Path -LiteralPath $backup){Remove-Item -LiteralPath $backup -Force}",
  ].join('\n');
 }
 // Pass the script itself so the administrator never reads code from a user-writable file.
 /* Runs a script once with administrator rights: Windows shows its confirmation; declined → {ok:false} and nothing changes */
 async function runElevated(root,script,exec=run){
- const encoded=encodePowerShell(script);
+ const encoded=encodePowerShell(inFolder(root,script));
  const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-Command',
-  `$p=Start-Process (Join-Path $PSHOME 'powershell.exe') -Verb RunAs -WindowStyle Hidden -Wait -PassThru -WorkingDirectory (Get-Location).ProviderPath -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${encoded}';exit $p.ExitCode`],{cwd:root,timeout:300000});
+  `$p=Start-Process (Join-Path $PSHOME 'powershell.exe') -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${encoded}';exit $p.ExitCode`],{cwd:root,timeout:300000});
  return {ok:result.code===0,code:result.code};
 }
 /* This process already has administrator rights: run the script directly, no second confirmation */
 async function runHere(root,script,exec=run){
- const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-EncodedCommand',encodePowerShell(script)],{cwd:root,timeout:300000});
+ const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-EncodedCommand',encodePowerShell(inFolder(root,script))],{cwd:root,timeout:300000});
  return {ok:result.code===0,code:result.code,hresult:/0x[0-9A-F]{8}/.exec(result.stderr)?.[0]};
 }
 /* 2026-12-26 (#2601): a Unity game started by an elevated MeguLit runs elevated, and so do the loader and plugins in its shadow folder
@@ -164,7 +169,7 @@ const weakFunction=[
    question itself failed. Reads only */
 const LOCK_CHECK=["$ErrorActionPreference='Stop'",...systemTools,...weakFunction,"if(Weak (Get-Location).ProviderPath){exit "+SHADOW_UNSAFE+"};exit 0"].join('\n');
 async function installationLock(root,exec=run){
- const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-EncodedCommand',encodePowerShell(LOCK_CHECK)],{cwd:root,timeout:60000});
+ const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-EncodedCommand',encodePowerShell(inFolder(root,LOCK_CHECK))],{cwd:root,timeout:60000});
  return result.code===0?'locked':result.code===SHADOW_UNSAFE?'open':'unknown';
 }
 function shadowLockScript(){
@@ -206,7 +211,7 @@ function sharedFile(p){
 /* Only for an elevated MeguLit in a locked installation (the caller checks): runs here, no confirmation. {ok:false} keeps the plugin off */
 async function lockShadow(root,shadow,exec=run){
  try{if(SHADOW_OURS.some(n=>sharedFile(path.join(shadow,n))))return {ok:false,code:4};}catch{return {ok:false,code:4};}
- const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-EncodedCommand',encodePowerShell(shadowLockScript())],
+ const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-EncodedCommand',encodePowerShell(inFolder(root,shadowLockScript()))],
   {cwd:root,env:{...process.env,MEGULIT_UNITY_SHADOW:shadow},timeout:60000});
  return {ok:result.code===0,code:result.code};
 }

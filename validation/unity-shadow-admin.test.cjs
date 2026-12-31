@@ -199,7 +199,8 @@ test('lockShadow runs the script here with the shadow in its environment; only e
   assert.equal(seen.length,1);assert.match(seen[0].file,/powershell\.exe$/i);
   assert.equal(seen[0].options.cwd,'C:\\Program Files\\MeguLit');
   assert.equal(seen[0].options.env.MEGULIT_UNITY_SHADOW,'C:\\Program Files\\MeguLit\\cache\\unity-shadow\\Game.exe-512');
-  assert.equal(Buffer.from(seen[0].args[seen[0].args.indexOf('-EncodedCommand')+1],'base64').toString('utf16le'),E.shadowLockScript());
+  /* after going to the installation (elevation-game-links.test.cjs) */
+  const script=Buffer.from(seen[0].args[seen[0].args.indexOf('-EncodedCommand')+1],'base64').toString('utf16le');assert.equal(script.slice(script.indexOf('\n')+1),E.shadowLockScript());
  }
 });
 
