@@ -2,66 +2,9 @@
 'use strict';
 /* The downloadable study dictionaries, over a real local server and the shipped download, unpack and lookup code. */
 const test=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http'),crypto=require('node:crypto');
-const {DatabaseSync}=require('node:sqlite');
-const root=fs.mkdtempSync(path.join(os.tmpdir(),'study-packs-'));
-process.env.MEGULIT_ROOT=process.env.MEGULIT_WORK=root;
-const study=require('../core/study-dictionary.cjs'),packsLib=require('../core/study-packs.cjs'),{RuntimePacks}=require('../core/runtime-packs.cjs');
-const {StudyLearning}=require('../services/study-learning.cjs'),tool=require('../tools/study-dictionary-pack.cjs'),{zip}=require('../services/diagnostics.cjs');
-const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');
-const keys=[{id:'m1',alg:'ed25519',publicKey:publicKey.export({format:'der',type:'spki'}).toString('base64')}];
-
-function pack(lang,version,fill) {
-  const dir=fs.mkdtempSync(path.join(root,'build-')),file=path.join(dir,study.filename),db=new DatabaseSync(file),rows=study.writer(db);
-  db.exec('BEGIN');fill(rows);rows.finish();db.exec('COMMIT');db.close();
-  const members=[[study.filename,fs.readFileSync(file)],['sources.json','{}'],['NOTICES.txt','CC BY-SA'],['pack.json',JSON.stringify({pack:'study-'+lang,version,contract:study.version})]]
-    .map(([name,data])=>({name,data:Buffer.from(data)}));
-  const data=zip(members,new Date(2000,0,1));
-  return {data,entry:{size:data.length,unpacked:members.reduce((n,m)=>n+m.data.length,0),contract:study.version,version,sha256:crypto.createHash('sha256').update(data).digest('hex').toUpperCase(),
-    onDemand:true,hidden:true,dest:'runtime/dictionaries/study/'+lang,files:packsLib.files}};
-}
-const english=(version='1.0.0',gloss='an important question')=>pack('en',version,rows=>{
-  rows.add('en','oewn',{word:'issue',pos:'n',definitions:[{gloss,ili:'i1'}]});rows.equivalent('i1',['问题']);
-  rows.add('en','oewn',{word:'run',pos:'v',definitions:[{gloss:'move fast'}]});
-  /* incompressible bulk, so that a transfer can be cut half way */
-  for(let i=0;i<9000;i++)rows.add('en','oewn',{word:'x'+i,pos:'n',definitions:[{gloss:crypto.randomBytes(400).toString('base64')}]});
-});
-const korean=()=>pack('ko','1.0.0',rows=>rows.add('ko','krdict',{word:'먹다',pos:'동사',grade:'초급',id:1,readings:['먹따'],forms:[],definitions:[{ko:'먹다',zh:'吃'}]}));
-const chinese=()=>pack('zh','1.0.0',rows=>rows.add('zh','cedict',{word:'银行',traditional:'銀行',pinyin:'yin2 hang2',definitions:['bank']},['銀行','银行']));
-
-/* one program folder and one server; serve.cut stops every answer after that many bytes of the file */
-async function rig(t,built) {
-  const home=fs.mkdtempSync(path.join(root,'app-')),serve={files:new Map(),cut:Infinity,ranges:[],slow:0};
-  const server=http.createServer((req,res)=>{
-    const data=serve.files.get(req.url),m=/bytes=(\d+)-(\d*)/.exec(req.headers.range||'');
-    if(!data){res.writeHead(404).end();return;}
-    const from=m?+m[1]:0,to=m&&m[2]?+m[2]+1:data.length;serve.ranges.push(from);
-    res.writeHead(m?206:200,{'content-length':to-from,...(m&&{'content-range':`bytes ${from}-${to-1}/${data.length}`})});
-    if(from>=serve.cut){res.destroy();return;}
-    if(serve.slow){res.write(data.subarray(from,Math.min(to,from+4096)));return;}
-    if(to>serve.cut){res.write(data.subarray(from,serve.cut),()=>setTimeout(()=>res.destroy(),20));return;}
-    res.end(data.subarray(from,to));
-  });
-  await new Promise(done=>server.listen(0,'127.0.0.1',done));
-  t.after(()=>{server.closeAllConnections();server.close();learning.close();});
-  const manifest=path.join(home,'setup','runtime.json');fs.mkdirSync(path.dirname(manifest));
-  const learning=new StudyLearning(home),packs=new RuntimePacks(home);packs.studyKeys=keys;
-  const publish=(all,{signed=true}={})=>{
-    const entries={};
-    for(const [lang,p] of Object.entries(all)){
-      const url='/'+lang+'-'+p.entry.version+'.zip';serve.files.set(url,p.data);
-      entries['study-'+lang]={...p.entry,urls:[`http://127.0.0.1:${server.address().port}${url}`]};
-      if(signed)entries['study-'+lang].signature=require('../services/adapter-packs.cjs').sign(packsLib.signed('study-'+lang,entries['study-'+lang]),privateKey,'m1').signature;
-    }
-    fs.writeFileSync(manifest,JSON.stringify({packs:entries,mirrors:[]}));return entries;
-  };
-  publish(built);
-  const state=lang=>packsLib.status(packs).dictionaries.find(d=>d.language===lang);
-  const settle=async()=>{while(packs.running)await packs.running;};
-  const word=(text,lang)=>learning.request('lookup_exact',{text,start:0,end:[...text].length},lang,'zh');
-  return {home,packs,publish,serve,state,settle,word,learning,manifest};
-}
-test.after(()=>fs.rmSync(root,{recursive:true,force:true,maxRetries:5}));
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {root,study,packsLib,RuntimePacks,privateKey,keys,english,korean,chinese,rig}=require('./helpers/study-packs.cjs');
+const tool=require('../tools/study-dictionary-pack.cjs');
 
 test('nothing downloads by itself; after one download issue, running, 먹었어요 and 銀行 are looked up without a restart',async t=>{
   const r=await rig(t,{en:english(),ko:korean(),zh:chinese()});

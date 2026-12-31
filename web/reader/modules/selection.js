@@ -312,7 +312,7 @@
    const none=body.querySelector('.megulit-local-entry>.megulit-muted'),alive=()=>current===mine&&card&&body.isConnected;
    offer.mount(none?.parentElement||body,{language:String(found.studyLanguage).split('-')[0],locale:window.__megulitI18n?.get?.()||'zh',
     request:(op,language)=>b.v4Request('studyDict',{op,studyLanguage:language},15000),
-    onState:d=>{if(none)none.hidden=d.state!=='unavailable';if(alive())place();},
+    onState:d=>{none?.style.setProperty('display',d.state==='unavailable'?'block':'none','important');if(alive())place();},
     onReady:async()=>{if(!alive())return;try{const next=await b.localLookup('lookup_exact',args);if(!alive())return;looked=next;renderLocal(next,body);b.decorateWordActions?.(card,args,next,{drag});userDict(next,args,body,mine);place();}catch(error){if(alive()){status.textContent=error.message;body.append(status);place();}}}});
   }
   async function askAI(mode){if(!card||current!==mine)return;ai.hidden=false;ai.textContent=mode==='summary'?'AI 正在归纳词典义项…':mode==='gloss'?say('AI 正在给出释义…','Asking the AI…','AI に問い合わせ中…'):'AI 正在结合台词解释…';place();try{const value=await explain(mine,
