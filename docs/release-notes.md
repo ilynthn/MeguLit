@@ -1,19 +1,35 @@
-**MeguLit 1.4.48 · Windows 10 / 11 · macOS（Apple 芯片 / Intel）**
+**MeguLit 1.4.49 · Windows 10 / 11 · macOS（Apple 芯片 / Intel）**
 
-这版是 1.4.47 的小修，从旧版本更新上来的用户建议都装
+这版修了一个比较严重的问题，建议都更新
 
-**1. 修好的**
-- 1.1 从旧版本更新上来的用户，千恋＊万花（千恋万花）等游戏里读着的台词会自己消失，游戏里的履历也是空的。原因是还在用旧的显示方式，更新后会自动换成现在的：藏起原文，在原来的位置显示日文、注音和译文
-- 1.2 设置里的「文字显示」去掉了，不用再选
-- 1.3 看完履历回到游戏，对话框里还是原来那句，不会换成履历里的另一句
-- 1.4 译文现在一直在日文下面，用你设的字号，不会再跑到日文上面。放不下的时候只露一行，下面有个小箭头，鼠标放上去滚滚轮就能往下看
-- 1.5 想让长译文自己缩小或者挪地方，去 Alt+T 的「文字」里打开「译文放不下时自动缩小」和「译文放不下时自动挪开」。这两个默认都是关的，更新后「自动缩小」也会变成关着
-- 1.6 点在译文上等于点游戏，不会再被译文挡住
+**1. 先看这条**
+- 1.1 1.4.27 到 1.4.48 有个错误：MeguLit 没有管理员权限时，如果你打开过「以管理员身份运行，不再询问」并在 Windows 里点了「是」，它会改到 Windows 的 System32 文件夹的权限。重启电脑后，Windows 的事件日志也可能起不来。这是我们的错，新版不会再这样
+- 1.2 更新后去「设置 → 通用」看一眼。多出一行「修复 Windows 系统文件夹的权限」，就是受影响了：点「修复」、确认，等几分钟，修完重启电脑。没有这一行，一般就不用管
+- 1.3 这个修复在 Windows 11 上试过，Windows 10 还没试过。少数文件的权限和原来会有一点不同
 
-**2. 还没修好的**
-- 2.1 千恋＊万花（千恋万花）：每次启动后第一次从设置页返回，对话框会空着，点到下一句就正常
+**2. 玩游戏**
+- 2.1 用 PPSSPP 直接打开 PSP 游戏镜像，能在原来的位置显示日文、注音和译文了。Vita3K 和 PCSX2 也能认出来，但我们还没拿游戏试过
+- 2.2 从光盘镜像、U 盘打开的 RPG Maker MV 游戏，恢复在原来的位置显示
+- 2.3 新的一句和上一句很像时，不再停在旧句上；推进时旧句不再闪一下；自动播放时对话框收起，旧句也跟着收起
+- 2.4 吉里吉里和 Siglus 的游戏播动画时不再明显掉帧
+- 2.5 魔法使いの夜（魔法使之夜）能重新藏起原文，在原来的位置显示
+- 2.6 千恋＊万花（千恋万花）：每次启动后第一次从设置页返回，台词会自己回来
+- 2.7 更多 LiveMaker 2、GSX 和装在程序里的吉里吉里剧本能读了
+- 2.8 蒼の彼方のフォーリズム（苍之彼方的四重奏）Unity 版提示不能隐藏原文，銀色、遥か（银色，遥远）一句只剩后半句，这两个照大家的反馈改了。我们手上没有这两部，没有亲自试过，还有问题请告诉我们
+- 2.9 「启动选项」里能开转区；自己选的启动程序不会再被换掉；关掉「隐藏游戏原文」后，下次打开这部游戏还是关着
 
-上一版的大更新（没适配过的游戏也能直接用）请看 1.4.47 的更新说明
+**3. Anki 和语音**
+- 3.1 可以打开「在 Anki 里翻面后自动播放」。Anki 藏在后台时不会出声
+- 3.2 你在 Anki 里改过的卡片模板，存新卡时不会再被盖掉。以前被盖掉的找不回来
+- 3.3 默认声音可以慢慢下，断了接着下
+- 3.4 内存不够时，本地翻译、语音和人声分离不再反复启动。人声分离占的内存少了一大半
+
+**4. 其他**
+- 4.1 启动或写文件失败一次，不再让 MeguLit 断开
+- 4.2 刚关掉 MeguLit 又马上打开，不会再没反应
+- 4.3 点「打开所在目录」，文件夹会出现在最前面；映射网络盘上的游戏不再显示不在了
+- 4.4 较旧的 Windows 10 上打开游戏不再退出
+- 4.5 翻译引擎回了英文时会重新问一次；游戏自带的英文剧本不再当成中文译文
 
 macOS 请按芯片选安装包，安装前核对 SHA256SUMS-macOS.txt，再看一眼随附的安装说明
 
@@ -21,22 +37,38 @@ macOS 请按芯片选安装包，安装前核对 SHA256SUMS-macOS.txt，再看�
 
 ---
 
-**MeguLit 1.4.48 · Windows 10 / 11 · macOS (Apple silicon / Intel)**
+**MeguLit 1.4.49 · Windows 10 / 11 · macOS (Apple silicon / Intel)**
 
-A small fix for 1.4.47. We recommend it to everyone who updated from an older version
+This version fixes a serious problem. We recommend it to everyone
 
-**1. Fixed**
-- 1.1 If you updated from an older version, lines could vanish while you were reading and the in-game backlog was blank in games such as 千恋＊万花 (Senren＊Banka). MeguLit was still using the old way of showing text. It now switches by itself to the current one, which hides the game's text and draws the Japanese, readings and translation in its place
-- 1.2 The Text display setting is gone, so there is nothing to choose
-- 1.3 After you close the backlog, the text box still shows the line you were on, not another one from the backlog
-- 1.4 The translation now always stays under the Japanese at the size you set. If it does not fit, one row shows with a small arrow, and the mouse wheel over it brings the rest
-- 1.5 If you want long translations to shrink or move, turn on Shrink translation and Move translation under Text in Alt+T. Both are off by default, and updating switches Shrink translation off once
-- 1.6 A click on the translation now goes to the game
+**1. Read this first**
+- 1.1 Versions 1.4.27 to 1.4.48 had a mistake. If you turned on Run as administrator without asking while MeguLit had no administrator rights, and chose Yes in Windows, it changed permissions in Windows' System32 folder. After a restart, the Windows event log may not start. This was our fault and it no longer happens
+- 1.2 After updating, open Settings → General. If you see Repair Windows system folder permissions, your PC was affected: click Repair, confirm, wait a few minutes and restart. If the row is not there, you normally have nothing to do
+- 1.3 We tested the repair on Windows 11, not yet on Windows 10. A few files may keep slightly different permissions
 
-**2. Not fixed yet**
-- 2.1 千恋＊万花 (Senren＊Banka): the first time you leave the settings page in each run, the text box stays empty until you advance one line
+**2. Playing**
+- 2.1 PSP games opened as disc images in PPSSPP now show the Japanese, readings and translation in place. Vita3K and PCSX2 are recognized too, but we have not tried a game in them
+- 2.2 RPG Maker MV games opened from a disc image or USB drive show text in place again
+- 2.3 A new line that looks like the last one no longer leaves the old line up, old lines no longer flash when you advance, and in auto mode the old line goes away with the text box
+- 2.4 KiriKiri and Siglus games no longer drop many frames during animations
+- 2.5 魔法使いの夜 (Witch on the Holy Night): the original is hidden and drawn in place again
+- 2.6 千恋＊万花 (Senren＊Banka): the line comes back by itself the first time you leave the settings page
+- 2.7 More LiveMaker 2, GSX and single-file KiriKiri scripts can be read
+- 2.8 We changed two things from your reports: the Unity version of 蒼の彼方のフォーリズム (Aokana) said the original could not be hidden, and 銀色、遥か (Gin'iro, Haruka) kept only the second half of some lines. We do not have these games and could not try them, so please tell us if anything is still wrong
+- 2.9 Launch options can switch the locale, the program you picked to start is kept, and turning off Hide original text is remembered for each game
 
-For the big update that made most games work without a profile, see the 1.4.47 notes
+**3. Anki and voice**
+- 3.1 You can turn on Play audio after turning a card in Anki. A hidden Anki stays silent
+- 3.2 Card templates you edited in Anki are no longer overwritten. Edits that were already overwritten cannot be recovered
+- 3.3 The default voice can finish on a slow connection and resumes after a break
+- 3.4 When memory runs out, local translation, speech and voice separation no longer start again and again. Voice separation uses less than half the memory it did
+
+**4. Other**
+- 4.1 One failed start or file write no longer disconnects MeguLit
+- 4.2 Opening MeguLit right after closing it works
+- 4.3 Open folder brings the folder to the front, and games on mapped network drives no longer show as missing
+- 4.4 Starting a game on older Windows 10 versions no longer closes MeguLit
+- 4.5 If a translator answers in English, MeguLit asks once more, and a game's own English script is no longer taken for the Chinese translation
 
 On macOS, choose the package for your chip, check SHA256SUMS-macOS.txt and read the included installation guide
 

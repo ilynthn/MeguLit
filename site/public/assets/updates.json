@@ -1,5 +1,11 @@
 [
  {
+  "date": "2026-12-31",
+  "text": "1.4.49：修了打开「以管理员身份运行」时会改坏 Windows 系统文件夹权限的问题，受影响的电脑能在设置里修复。PSP 模拟器能在原位显示，新句不再停在旧句上，Anki 卡片模板不再被盖掉",
+  "text_en": "1.4.49: Fixed a mistake where turning on Run as administrator changed Windows system folder permissions. Affected PCs can repair them in Settings. PPSSPP games show text in place, and edited Anki templates are kept",
+  "text_ja": "1.4.49：管理者として実行をオンにすると Windows のシステムフォルダーの権限が変わる問題を修正しました。影響を受けた PC は設定から修復できます。PPSSPP でも原文の位置に表示され、編集した Anki テンプレートも残ります"
+ },
+ {
   "date": "2026-12-27",
   "text": "1.4.48：从旧版本更新上来的用户，千恋＊万花（千恋万花）等游戏里读着的台词不再自己消失，游戏里的履历也不再是空的；译文一直在日文下面，放不下时露一行，用滚轮往下看，点译文等于点游戏",
   "text_en": "1.4.48: If you updated from an older version, lines no longer vanish while you read and the in-game backlog is no longer blank in games such as 千恋＊万花 (Senren＊Banka). The translation always stays under the Japanese, long ones scroll with the wheel, and a click on it goes to the game",

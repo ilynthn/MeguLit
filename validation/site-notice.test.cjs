@@ -62,7 +62,7 @@ test('the welcome notice: in development, follow and report through the QQ group
       assert.match(seen.ok, { zh: /适配成功/, ja: /目安/, en: /tell it works/ }[lang], `${lang}: how to tell a game works`);
       assert.equal(seen.okKeys, 0, `${lang}: one sentence, no shortcut steps`);
       assert.equal(seen.updates.length, 2, `${lang}: the two newest updates ${JSON.stringify(seen.updates)}`);
-      assert.match(seen.updates[0].text, { zh: /1\.4\.48：从旧/, ja: /1\.4\.48：以前/, en: /1\.4\.48: If/ }[lang], `${lang}: newest first, in this language`);
+      assert.match(seen.updates[0].text, { zh: /1\.4\.49：修了/, ja: /1\.4\.49：管理/, en: /1\.4\.49: Fixed/ }[lang], `${lang}: newest first, in this language`);
       assert.ok(seen.updates.every(u => u.lines >= 1 && u.lines <= 2), `${lang}: each update takes one or two lines ${JSON.stringify(seen.updates.map(u => u.lines))}`);
       assert.equal(seen.all, '/changelog.html', `${lang}: the rest is on the changelog page`);
       assert.ok(seen.buttonsShown, `${lang}: all three buttons are on screen`);
