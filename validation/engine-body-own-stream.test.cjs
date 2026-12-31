@@ -8,7 +8,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),B=require('../core/engine-body.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
 const {live,throughBridge}=require('./helpers/engine-body-live.cjs');
-const ENGINES=['wolf','livemaker','dxlib','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp','gdi','malie','nexas'];
+const ENGINES=['wolf','livemaker','dxlib','ddsystem','lightvn','horkeye','med','qlie','luca','hunex','silky','rugp','gdi','malie','nexas'];
 /* gdi：没人认得的引擎，引擎侧找到正文的位置以后才说出这个名字，那时它的文本流已经在了；控制行多带 glyphs=1，别的引擎的那层不会跟着动手 */
 const LATE=new Set(['gdi']);
 const row=(n,x,y)=>Array.from({length:n},(_,i)=>`${x+i*24},${y},24`).join(';');
@@ -121,7 +121,7 @@ for(const engine of ENGINES){
 }
 
 test('库里写的引擎名都认得出来',()=>{
- for(const [name,id] of [['Wolf RPG','wolf'],['Wolf RPG Editor','wolf'],['LiveMaker','livemaker'],['DxLib','dxlib'],['DDSystem','ddsystem'],['Bootup','ddsystem'],['Light.vn','lightvn'],['LightVN','lightvn'],['QLIE','qlie'],['Luca System','luca'],['MED','med'],['HorkEye','horkeye'],['rUGP (AGES 7.0)','rugp'],['rUGP (age)','rugp']])
+ for(const [name,id] of [['Wolf RPG','wolf'],['Wolf RPG Editor','wolf'],['LiveMaker','livemaker'],['DxLib','dxlib'],['DDSystem','ddsystem'],['Bootup','ddsystem'],['Light.vn','lightvn'],['LightVN','lightvn'],['QLIE','qlie'],['Luca System','luca'],['HuneX','hunex'],['MED','med'],['HorkEye','horkeye'],['rUGP (AGES 7.0)','rugp'],['rUGP (age)','rugp']])
   assert.equal(unseeded(name).engine,id,name);
  /* a family of programs: only the ones whose text the engine side finds become `silky` */
  for(const name of ["Silky's",'AI6WIN'])assert.notEqual(unseeded(name).engine,'silky',name);

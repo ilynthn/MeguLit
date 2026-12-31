@@ -25,6 +25,13 @@ test('WoH lines are placed only by the reader\'s flow page: no OCR page lookups,
  assert.deepEqual(f.sources().map(s=>s[1]),['nvl','nvl'],'each line once, as a flow line');
 });
 
+test('the engine side found the page of WoH: its lines stand where the engine says, no longer on the grid measured for the reader\'s own page',t=>{
+ const Profiles=require('../core/profiles/index.cjs'),f=fixture(t),run=ready=>{f.hook.profile=Profiles.profileFor({engine:'HuneX',exe:'WoH.exe',...(ready&&{layoutReady:'hunex'})});return f.hook.flowPage;};
+ assert.equal(run(false),true,'a build the engine side does not know: as before');
+ assert.equal(run(true),false);
+ assert.equal(f.hook.profile.placement.calibrateThenHide,false);assert.equal(f.hook.profile.hide.drawsHidden,true);
+});
+
 test('WoH title-screen help text is not read as a story line',t=>{
  const f=fixture(t);
  f.line("Change text display speed.Change auto-scroll speed.Change window opacity.Don't show text outline.");f.tick(500);
