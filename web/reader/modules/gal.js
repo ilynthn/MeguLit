@@ -940,6 +940,7 @@
     root.setProperty('--megulit-reveal-fade',/^\s*"(?:MS|ＭＳ)[ 　]/.test(root.getPropertyValue('--megulit-gal-jp-font'))?'0s':'70ms');
     root.setProperty('--megulit-gal-cn-font',appearance.chineseFonts[preferences.chineseFont]);
     root.setProperty('--megulit-ruby-font',appearance.japaneseFonts[preferences.rubyFont]|| (preferences.rubyFont==='round'?'Meiryo,\"Yu Gothic UI\",sans-serif':preferences.rubyFont==='inherit'?appearance.japaneseFonts[preferences.japaneseFont]:appearance.japaneseFonts[preferences.rubyFont==='mincho'?'originalMincho':'originalGothic']));
+    document.body.classList.toggle('megulit-user-wide', preferences.widthSource === 'user'); if (preferences.widthSource === 'user') bridge.softBreaks?.();
     document.body.classList.toggle('megulit-game-style', preferences.interfaceMode==='translation' && preferences.style !== 'custom');
     bridge.plainOutline?.();if(document.querySelector('.sentence-text [data-inline-color]'))bridge.lineColorRepaint?.();
     document.body.classList.toggle('megulit-gal-ja-only', preferences.interfaceMode==='translation' && display === 'japanese');
@@ -1577,10 +1578,14 @@
     let followed = null, lastFontPick = null;
     const followedFont = pick => { if (pick !== '@game') { if (lastFontPick === null && preferences.japaneseFontSource !== 'user') followed = preferences.japaneseFont; lastFontPick = pick; return {}; }
      if (lastFontPick === '@game' || lastFontPick === null || followed === null) followed = preferences.japaneseFont; lastFontPick = pick; return { japaneseFont: followed, japaneseFontSource: 'game' }; };
+    /* only 文字换行宽度 moved by hand, and to more than the saved width: a preset, a calibration or a filled form is not that */
+    let widthMoved = false;
+    f('galWidth').addEventListener('input', () => { if (!syncingForm) widthMoved = true; });
+    f('galPreset').addEventListener('change', () => { widthMoved = false; });
     const current = () => { const form = currentForm(); return colourTouched ? appearance.clean({ ...form, colorSource:'user' }) : form; };
     const currentForm = () => appearance.clean({ ...preferences, readTextColor: f('galReadTextColor').value.toLowerCase() === f('galTextColor').value.toLowerCase() ? '' : f('galReadTextColor').value,
      furigana: f('galFurigana').checked, japaneseSize: Number(f('galJapaneseSize').value), sizeSource: Number(f('galJapaneseSize').value)!==preferences.japaneseSize||Number(f('galChineseSize')?.value??preferences.translationSize)!==preferences.translationSize?'user':preferences.sizeSource,
-      ...(fieldsAreOffset ? { x: preferences.x, y: preferences.y, anchorDX: Number(f('galX').value) || 0, anchorDY: Number(f('galY').value) || 0 } : { x: Number(f('galX').value), y: Number(f('galY').value), anchorDX: Number(preferences.anchorDX) || 0, anchorDY: Number(preferences.anchorDY) || 0 }), width: Number(f('galWidth').value), height: Number(f('galHeight').value),
+      ...(fieldsAreOffset ? { x: preferences.x, y: preferences.y, anchorDX: Number(f('galX').value) || 0, anchorDY: Number(f('galY').value) || 0 } : { x: Number(f('galX').value), y: Number(f('galY').value), anchorDX: Number(preferences.anchorDX) || 0, anchorDY: Number(preferences.anchorDY) || 0 }), width: Number(f('galWidth').value), widthSource: !widthMoved ? preferences.widthSource : Number(f('galWidth').value) > committed.width ? 'user' : committed.widthSource, height: Number(f('galHeight').value),
       ...Object.fromEntries(Object.entries(additional).map(([key,name]) => [key, typeof defaults[key] === 'boolean' ? f(name).checked : f(name).dataset.sceneSize===f(name).value ? 0 : f(name).value])),
       /* 2026-12-22 the cover switch turned here, on or off, is the user's answer to how this work's dialogue is shown
          (services/launch-display.cjs): the next learning launch does not ask again */

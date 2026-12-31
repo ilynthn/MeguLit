@@ -18,7 +18,7 @@
     typewriter:true,typewriterSpeed:35,rubyFade:0, layoutVersion: 22, style: 'classic', display: 'bilingual', translationInline: false, japaneseOneLine: false, translationAutoShrink: false, translationAutoPlace: false, furigana: true, japaneseSize: 34,
     translationSize: 30, rubyScale: .55, rubyOffsetX:0, rubyOffsetY:3, rubyRowOffsets:'',rubyRowOffsetsX:'', lineHeight: null, lineHeightMode:'offset', translationLineHeight:0, japaneseSpacing:0, japaneseSpacingPx:0,chineseSpacingPx:0, gap: -2, translationWidth: 75,
     paddingX: 20, paddingY: 10, textColor: '#fffaf2', colorSource: '', readTextColor: '', speechTextColor: '', narrationTextColor: '', textGradient:false, textGradientTop:'#fffaf2', textGradientBottom:'#a8c8ff', readTextGradient:false, readTextGradientTop:'#b0e2ff', readTextGradientBottom:'#639bd1', textGradientStart:0, readTextGradientStart:0, shadow: 'outline', autoScale: true,
-    bindEnabled: false, interfaceMode:'normal', gameProcess: '', x: 4, y: 70, width: 92, height: 27, anchorDX: 0, anchorDY: 0,
+    bindEnabled: false, interfaceMode:'normal', gameProcess: '', x: 4, y: 70, width: 92, widthSource: '', height: 27, anchorDX: 0, anchorDY: 0,
     autoGameStyle:true, livePosition:false, hookProfile:'read', hookAutoStart:true, hookHide:true, hookHideNames:false, choiceTextToGame:true, hookFast:true, mask: false, maskMode: 'hook',
     scanAuto: true, scanX: 2, scanY: 60, scanWidth: 96, scanHeight: 38, blurRadius: 13, maskPadding: 6, fastMask:true,
     maskVersion:26, maskStyle:'blend', japaneseBold:false, chineseBold:false, translationBlur:false,
@@ -115,6 +115,8 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     result.mask = false;
     // 'user' once the user set a text size by hand: automatic calibration then keeps it (issue 119).
     result.sizeSource = value.sizeSource === 'user' ? 'user' : '';
+    // 'user' once the user dragged the text box wider by hand (文字换行宽度): a measured or default width is ''.
+    result.widthSource = value.widthSource === 'user' ? 'user' : '';
     /* 2026-11-29 (群友, 1.4.26: 「会设置的颜色跟原文颜色变来变去」) who chose the text colours: 'user' = picked in Alt+T or Settings,
        kept over the game's colour for every line; '' = measured or default, and with 同步原文样式 each line takes the game's colour. */
     result.colorSource = value.colorSource === 'user' ? 'user' : '';
