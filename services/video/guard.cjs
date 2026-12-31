@@ -11,7 +11,7 @@ const pace = { scale: 1 }, wait = ms => Math.ceil(ms * pace.scale);
 /* 每个请求自己的时限，加上整件事的取消信号 */
 const signal = (ms = 15000) => AbortSignal.any([AbortSignal.timeout(wait(ms)), ...(running.getStore() ? [running.getStore()] : [])]);
 /* 这几种不是来源坏了，是登录、东西不在或者用户自己取消 */
-const HARMLESS = /^VIDEO_(SERVER_(AUTH|GONE|VAULT|INSECURE|CERT|ADDRESS)|SERVICE_(OFF|ADDRESS|PRIVATE)|CANCELLED|SOURCE_PAUSED|NOT_FOUND|NO_EPISODES)$/;
+const HARMLESS = /^VIDEO_(SERVER_(AUTH|GONE|VAULT|INSECURE|CERT|ADDRESS)|SERVICE_(ADDRESS|PRIVATE)|LIST_(GONE|ADDRESS)|CANCELLED|SOURCE_PAUSED|NOT_FOUND|NO_EPISODES)$/;
 
 /* 取画面时出的错换成页面有说法的那几种，别的层的代码和 Node 的英文原话不往外带 */
 function plain(error) {

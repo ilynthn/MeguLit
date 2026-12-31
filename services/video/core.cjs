@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 视频服务的本体：video_* 动作。平时跑在自己的线程里（index.cjs 起），坏来源拖不住界面、查词和正在玩的游戏。
-   几种来源（贴的链接和网页、本地文件、媒体服务器、本地视频服务）都换成同一套：
+   几种来源（贴的链接和网页、本地文件、用户加的各种来源 places.cjs）都换成同一套：
    作品 { work, episodes } 进 store.cjs，播放 { streams, subtitles } 交给 session.cjs 认轨道、gateway.cjs 送给页面，字幕都过 subtitles.cjs。 */
 const store = require('./store.cjs');
 const local = require('./local.cjs');
-const server = require('./media-server.cjs');
-const service = require('./video-service.cjs');
+const places = require('./places.cjs');
 const subtitles = require('./subtitles.cjs');
 const link = require('./link.cjs');
 const page = require('./page.cjs');
@@ -27,15 +26,11 @@ let turn = 0;
 function close(id) { const one = playing.get(id); if (one) { playing.delete(id); one.close(); } }
 const session = id => { const one = playing.get(String(id)); if (!one) throw Error('VIDEO_SESSION_CLOSED'); return one; };
 
-const sourceOf = request => request.source === 'server' ? 'server:' + request.connection : 'service';
+const sourceOf = request => 'server:' + request.connection;
 const guarded = (request, work, options = {}) => guard.run(sourceOf(request), { view: String(request.view || ''), retry: request.retry === true, ...options }, work);
-const found = (request, ctx) => request.source === 'server' ? server.work(ctx.root, request, ctx.crypt) : service.work(ctx.root, request.id);
 const posterKey = request => [sourceOf(request), request.id || '', request.cover || ''].join('|');
 async function picture(request, ctx) {
-  try {
-    if (request.source === 'server') return request.id ? await server.image(ctx.root, request, ctx.crypt) : null;
-    return request.cover ? await service.image(ctx.root, request.cover) : null;
-  } catch (error) { if (error.message === 'VIDEO_CANCELLED') throw error; return null; }
+  try { return request.id || request.cover ? await places.of(ctx.root, request.connection).image(ctx.root, request, ctx.crypt) : null; } catch (error) { if (error.message === 'VIDEO_CANCELLED') throw error; return null; }
 }
 /* 封面拿不到不影响加进库 */
 async function saveCover(ctx, id, read) {
@@ -44,8 +39,7 @@ async function saveCover(ctx, id, read) {
 
 async function sources(ref, ctx, can, fresh) {
   if (ref.path) return local.play(ref);
-  if (ref.connection) return server.play(ctx.root, ref, ctx.crypt, can);
-  if (!ref.link) return service.play(ctx.root, ref);
+  if (ref.connection) return places.of(ctx.root, ref.connection).play(ctx.root, ref, ctx.crypt, can);
   const href = link.address(ctx.root, ref.link, ctx.crypt, ref.at);
   if (ref.page) {
     const one = await page.resolve(ctx.root, href, { signal: signal(80000), fresh });
@@ -69,6 +63,8 @@ async function look(href, root) {
   if (site) return { page: await page.resolve(root, href, { signal: signal(80000), fresh: true }) };
   if (!good) throw Error(link.refused(status));
   if (!kind) throw Error('VIDEO_LINK_UNKNOWN');
+  /* 写着许多视频的列表和一集的分段清单开头一样 */
+  if (kind === 'hls' && /#EXTINF/.test(head) && !/#EXT-X-/.test(head)) throw Error('VIDEO_LINK_M3U');
   return { title: title || kind === 'mkv' && (await require('./media/matroska.cjs').probe(async (at, size) => head.subarray(at, at + size)).catch(() => null))?.title || '' };
 }
 async function openLink(request, ctx) {
@@ -99,7 +95,7 @@ async function openLink(request, ctx) {
 const subjects = new Map();
 async function lookup(request, { db, root, fetcher }) {
   const work = store.row(db, request.id), typed = String(request.query || '').trim().slice(0, 100), title = typed || work.guess;
-  if (!title || request.auto && (work.info || work.source === 'service')) return { options: [] };
+  if (!title || request.auto && (work.info || ['service', 'list'].includes(work.source))) return { options: [] };
   const { match, options } = await guard.run('info', { view: String(request.view || ''), quiet: true }, () => anime.search(root, title, { season: typed ? null : names.parse(work.title).season, fetcher, signal: signal(20000) }));
   for (const one of [match, ...options].filter(Boolean)) subjects.set(one.id, one);
   while (subjects.size > 200) subjects.delete(subjects.keys().next().value);
@@ -158,19 +154,14 @@ async function dispatch(request, ctx) {
       return { id: store.save(db, described.work, described.episodes) };
     }
     case 'video_servers': {
-      if (request.operation === 'connect') return server.connect(root, request, ctx.crypt);
-      if (request.operation === 'remove') return server.disconnect(root, String(request.id));
-      return { servers: server.list(root) };
+      if (request.operation === 'connect') return guard.run('connect', { view: String(request.view || ''), quiet: true }, () => places.kind(request.protocol).connect(root, request, ctx.crypt));
+      if (request.operation === 'remove') return places.remove(root, String(request.id));
+      return { servers: places.list(root) };
     }
-    case 'video_service': {
-      if (request.operation === 'connect') { const info = await service.hello(request.address); service.save(root, { enabled: true, address: info.address }); return { ...service.settings(root), name: info.name }; }
-      if (request.operation === 'off') return service.save(root, { ...service.settings(root), enabled: false });
-      return service.settings(root);
-    }
-    case 'video_browse': return guarded(request, () => request.source === 'server' ? server.browse(root, request, ctx.crypt) : service.search(root, request));
+    case 'video_browse': return guarded(request, () => places.of(root, request.connection).browse(root, request, ctx.crypt));
     /* 服务器自己的「接着看」：只列出来，不写进库；已经从库里看过的不重复列 */
     case 'video_resume': {
-      const lists = await Promise.all(server.list(root).map(one => guard.run('server:' + one.id, { view: String(request.view || ''), quiet: true, limit: 12000 }, () => server.resume(root, one.id, ctx.crypt)).then(items => items.map(item => ({ ...item, connection: one.id, server: one.name })), () => [])));
+      const lists = await Promise.all(places.list(root).filter(one => places.kind(one.protocol).resume).map(one => guard.run('server:' + one.id, { view: String(request.view || ''), quiet: true, limit: 12000 }, () => places.kind(one.protocol).resume(root, one.id, ctx.crypt)).then(items => items.map(item => ({ ...item, connection: one.id, server: one.name })), () => [])));
       return { items: lists.flat().filter(one => !store.watched(db, one.id)) };
     }
     /* 海报先看缓存；新取的由页面缩小后用 video_poster 交回来存 */
@@ -183,7 +174,7 @@ async function dispatch(request, ctx) {
     case 'video_poster': pictures.writePoster(root, posterKey(request), pictures.fromPage(request.data)); return { saved: true };
     case 'video_cancel': guard.cancel(String(request.of || '')); return { cancelled: true };
     case 'video_add': {
-      const result = await guarded(request, () => found(request, ctx));
+      const result = await guarded(request, () => places.of(root, request.connection).work(root, request, ctx.crypt));
       /* 只是点开看看的不进库的列表；加入库或真的看过才算 */
       const id = store.save(db, result.work, result.episodes, { listed: request.keep === true });
       if (!store.row(db, id).cover) await saveCover(ctx, id, () => guarded(request, () => picture({ ...request, id: result.image, cover: result.cover }, ctx), { quiet: true }));

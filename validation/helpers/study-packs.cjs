@@ -82,4 +82,4 @@ async function openMain(t,answer,{locale='zh',width=1440,height=900,section=''}=
   const clean=()=>page.evaluate(()=>document.querySelectorAll('dialog,.lv-backdrop').forEach(d=>{try{d.close?.();}catch{}d.remove();}));await clean();
   return {page,errors,clean};
 }
-module.exports={openMain,root,study,packsLib,RuntimePacks,privateKey,keys,english,korean,chinese,rig};
+module.exports={openMain,pack,root,study,packsLib,RuntimePacks,privateKey,keys,english,korean,chinese,rig};

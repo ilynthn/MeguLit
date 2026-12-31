@@ -75,7 +75,7 @@ async function connect(root, input, crypt) {
     return remote.save(root, { ...config, auth: 'key', secret, name: before || (same ? label + ' ' + (same + 1) : label) }, crypt, known);
   } catch (error) { throw code(error); }
 }
-function disconnect(root, id) { sessions.delete(id); try { remote.remove(root, id); } catch (error) { throw code(error); } return { removed: true }; }
+const forget = id => sessions.delete(id);
 
 /* 动画还是真人：看服务器自己写的类型；电影就是电影 */
 const formOf = one => one.Type === 'Movie' ? 'film' : (one.Genres || []).some(name => /anime|アニメ|动画|動畫/i.test(name)) ? 'anime' : 'series';
@@ -156,4 +156,4 @@ function image(root, { connection, id }, crypt) {
   return use(root, connection, crypt, async ({ link, at }) => (await link.request(at(`Items/${encodeURIComponent(id)}/Images/Primary`, { maxHeight: '480', quality: '85' }), { max: 4 * 1024 * 1024 })).bytes);
 }
 
-module.exports = { PROTOCOLS, list, connect, disconnect, browse, work, resume, play, image };
+module.exports = { PROTOCOLS, code, connect, forget, browse, work, resume, play, image };

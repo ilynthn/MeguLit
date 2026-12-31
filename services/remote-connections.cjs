@@ -12,7 +12,7 @@ const { SecretStore } = require('../core/secrets.cjs');
 const books = ['opds', 'komga', 'lanraragi'];
 const games = ['alist', 'webdav', 'smb', 'http-index', 'site-index', 'website', 'aggregate'];
 /* 看视频用的媒体服务器（services/video/media-server.cjs）；登录后的令牌由它给（config.sessionHeaders），密码不随每个请求发 */
-const videos = ['jellyfin', 'emby'];
+const videos = ['jellyfin', 'emby', 'video-dav', 'video-list', 'video-service'];
 /* saved combined search connections carry this protocol name in profile.json and the vault; only list, save and load see it */
 const STORED_AGGREGATE = 'searchgal';
 const stored = protocol => protocol === 'aggregate' ? STORED_AGGREGATE : protocol;
@@ -32,6 +32,9 @@ function settings(value) {
     // A normal UNC share, using the user's Windows session. Exclude device namespaces and alternate streams.
     if (!/^\\\\[a-z\d_\-\u0080-\uffff][a-z\d._\-\u0080-\uffff]*\\[^\\]+(?:\\[^\\]+)*\\?$/i.test(address) ||
         address.slice(2).split('\\').some(segment => /[/:*?"<>|\x00-\x1f]|[. ]$/.test(segment))) throw error('ADDRESS');
+    if (auth !== 'none') throw error('AUTH');
+  } else if (protocol === 'video-list' && path.isAbsolute(address) && !/^[\\/]{2}/.test(address)) {
+    // An M3U file on this PC; the caller has read it already.
     if (auth !== 'none') throw error('AUTH');
   } else {
     let url;
@@ -205,7 +208,7 @@ function client(config, beforeRequest) {
       headers: { Accept: accept, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
       signal: signal || AbortSignal.timeout(max > 4 * 1024 * 1024 ? 180000 : 20000) });
     try {
-      if (!res.ok) throw error(refusal(res.status, config.publicOnly));
+      if (!res.ok) throw Object.assign(error(refusal(res.status, config.publicOnly)), { status: res.status });
       const total = Number(res.headers.get('content-length')) || 0;
       if (total > max) throw error('SIZE');
       onProgress?.(0, total);

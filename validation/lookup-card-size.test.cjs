@@ -178,3 +178,18 @@ test('lookup card: sentence feedback button sits in footer meta without inflatin
   assert.ok(multi.markTop>multi.pitchBottom,'feedback button never overlaps pitch chips');
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });
+test('卡片出来以后变长：书页、网页旁边的字幕上，上面放不下就改到下面，不压成一小块；游戏里不换边',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
+ const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-lookup-grow-'));let server,cdp;
+ try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
+  await openAppPage(cdp,'reader',`http://127.0.0.1:${server.address().port}/reader/index.html`);
+  await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');const s=document.createElement('div');s.id='line';s.innerHTML='その<span id=w>映画</span>はもう見ましたか';
+   s.style.cssText='position:fixed;left:360px;top:340px;font:18px/1.5 Meiryo;color:#fff';document.body.append(s);window.__megulitChinese.gameArea=()=>({left:0,top:0,width:1280,height:1000});return 1})()`);
+  const grown=bound=>cdp.evaluate(`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),b=window.__megulitChinese;b.isGalBound=()=>${bound};b.closeLocalSelection?.();await w(300);
+   b.localLookup=async()=>(${JSON.stringify(WORDS.short)});b.openLocalSelection({text:'x',start:0,end:1,selection:'x'},document.getElementById('w'));await w(700);
+   const c=document.querySelector('.megulit-selection-card'),line=document.getElementById('line').getBoundingClientRect(),first=c.getBoundingClientRect().bottom<=line.top;
+   const more=document.createElement('div');more.style.height='90px';c.append(more);await w(500);const r=c.getBoundingClientRect();
+   return {first,below:r.top>=line.bottom,above:r.bottom<=line.top,whole:c.scrollHeight<=c.clientHeight+1};})()`);
+  assert.deepEqual(await grown(false),{first:true,below:true,above:false,whole:true});
+  const game=await grown(true);assert.deepEqual([game.first,game.above],[true,true]);
+ }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
+});

@@ -24,7 +24,7 @@ function clean(value) {
 }
 
 /* base：网页视频返回的地址用贴进来的那个网页当起点，网页在外网，地址就也只许在外网 */
-function client(address, { base = '' } = {}) {
+function client(address, { base = '', refused: refuse = refused } = {}) {
   /* 第一次跳转以后记住落点，拖动时不用每次重新跳；落点失效了再从原地址走一遍 */
   const landed = new Map();
   let outside = null;
@@ -47,11 +47,13 @@ function client(address, { base = '' } = {}) {
       request.end();
     });
   }
+  /* 转到同一台主机上时账号照带，转到别处就不带 */
+  const beside = (next, from) => { const to = new URL(next), was = new URL(from); if (to.origin === was.origin && was.username && !to.username) { to.username = was.username; to.password = was.password; } return to.href; };
   async function stream(href, options = {}) {
     let at = landed.get(href) || href;
     for (let step = 0; step < 8; step++) {
       const answer = await once(at, options), next = answer.headers.get('location');
-      if ([301, 302, 303, 307, 308].includes(answer.status) && next) { answer.body.destroy(); at = resolve(next, at); continue; }
+      if ([301, 302, 303, 307, 308].includes(answer.status) && next) { answer.body.destroy(); at = beside(resolve(next, at), at); continue; }
       if (EXPIRED.includes(answer.status) && landed.has(href)) { answer.body.destroy(); landed.delete(href); at = href; continue; }
       if (at !== href && answer.status < 300) landed.set(href, at);
       return answer;
@@ -62,14 +64,14 @@ function client(address, { base = '' } = {}) {
   /* 边收边数，压缩过的按解开以后的大小算 */
   async function request(href, { max }) {
     const own = signal(30000), answer = await stream(href, { signal: own }).catch(error => { throw own.aborted ? Error('VIDEO_SOURCE_SLOW') : error; }), chunks = []; let size = 0;
-    if (answer.status !== 200 && answer.status !== 206) { answer.body.destroy(); throw Error(refused(answer.status)); }
+    if (answer.status !== 200 && answer.status !== 206) { answer.body.destroy(); throw Error(refuse(answer.status)); }
     const packed = String(answer.headers.get('content-encoding') || '').toLowerCase(), open = { gzip: zlib.createGunzip, 'x-gzip': zlib.createGunzip, deflate: zlib.createInflate, br: zlib.createBrotliDecompress }[packed];
     const body = open ? pipeline(answer.body, open(), () => {}) : answer.body;
     try { for await (const chunk of body) { size += chunk.length; if (size > max) throw Error('VIDEO_SUBTITLE_SIZE'); chunks.push(chunk); } }
     catch (error) { throw /^VIDEO_/.test(error?.message) ? error : Error(own.aborted ? 'VIDEO_SOURCE_SLOW' : 'VIDEO_LINK_OFFLINE'); } finally { answer.body.destroy(); }
     return { bytes: Buffer.concat(chunks), headers: answer.headers };
   }
-  return { address, stream, request, resolve, refused };
+  return { address, stream, request, resolve, refused: refuse };
 }
 
 /* 名字：服务器给的文件名，或地址里带视频扩展名的那一段；都没有就空着，由页面用「视频」加日期。口令样子的一长串不拿来当名字 */

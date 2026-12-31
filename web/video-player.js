@@ -99,8 +99,9 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     try { freeze.getContext('2d').drawImage(video, 0, 0); freeze.hidden = false; freeze.classList.remove('is-leaving'); } catch { /* 画不下来就算了 */ }
   }
   function unfreeze() { if (freeze.hidden || freeze.classList.contains('is-leaving')) return; freeze.classList.add('is-leaving'); setTimeout(() => { if (freeze.classList.contains('is-leaving')) freeze.hidden = true; }, 200); }
-  async function load(which, { from = null, again = false } = {}) {
+  async function load(which, { from = null, again = false, paused = false } = {}) {
     const turn = ++loading;
+    parked = null; opening = { which, from, paused };
     hold(); leave();
     root.classList.add('is-loading'); note.hidden = true; paint(null); paintSigns();
     try {
@@ -113,23 +114,33 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
       nameIt();
       $('[data-vp=nextEpisode]').hidden = !following(); $('[data-vp=episodes]').hidden = detail.episodes.length < 2;
       setTracks(play); place(); if (panelName) paintPanel();
-      await start(play.source, from ?? (fromStart ? 0 : play.position));
+      await start(play.source, from ?? (fromStart ? 0 : play.position), paused);
+      if (turn === loading) opening = null;
       fromStart = false;
       if (play.source.silent) say(w.silent, '');
       else if (!play.source.seekable) toast?.(w.noSeek);
       else if (!tracks.study && !tracks.assist && play.source.kind !== 'hls') toast?.(play.subtitles.length && play.subtitles.every(one => one.graphic) ? w.graphic : w.noSubtitles);
       else if (tracks.study && !speaks) toast?.(w.noLookup(languageName(study, locale)));
-    } catch (error) { if (turn === loading && !closed) { root.classList.remove('is-loading'); fail(error); } }
+    } catch (error) { if (turn === loading && !closed) { opening = null; root.classList.remove('is-loading'); fail(error); } }
   }
   const following = () => { const at = detail.episodes.findIndex(one => one.id === episode); return at >= 0 ? detail.episodes[at + 1] || null : null; };
-  async function start(source, from) {
+  async function start(source, from, paused = false) {
     hold(); media?.detach(); seconds = from;
     retried = retried && Date.now() - retried < 60000 ? retried : 0;
     media = await attach(video, source, { start: from, language: study, onError: () => void broken(), onText: hlsText, onAudio: list => { hlsAudio = list; } });
     if (closed) { media.detach(); return; }
     video.volume = prefs.volume; video.muted = prefs.muted; video.playbackRate = prefs.rate;
-    await video.play().catch(() => {});
+    if (!paused) await video.play().catch(() => {});
   }
+  /* 窗口直接关掉（收进托盘，或者整页走了）：服务里那一份马上收走，不在后台出声、占着连接。记住停在哪，回到这页再打开，停着等用户按播放 */
+  let parked = null, opening = null;
+  function park() {
+    if (closed || parked || !play && !opening) return;
+    const at = opening ? { ...opening, paused: true } : { which: episode, from: seconds || null, paused: true };
+    loading++; hold(); video.pause(); leave(); opening = null; held = false; lookupHost.close(); root.classList.remove('is-loading');
+    parked = at;
+  }
+  function unpark(now = false) { if (!parked || closed) return false; const at = parked; void load(at.which, { from: at.from, paused: !now }); return true; }
   let hlsAudio = null, hlsCues = [];
   function hlsText(cues, language) {
     if (!play || play.subtitles.length) return;
@@ -176,7 +187,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   /* 文件挪了地方就重新选，登录过期就重新登录；弄好接着放 */
   async function mend() {
     const at = seconds, page = await import('./video-page.js'), goOnFrom = () => void load(episode, { from: at || null });
-    if (detail.work.source === 'server') { page.connectServer({ api, locale, esc: escape }, { replace: detail.work.origin, onDone: goOnFrom }); return; }
+    if (['server', 'dav'].includes(detail.work.source)) { page.connectServer({ api, invoke, locale, esc: escape }, { replace: detail.work.origin, protocol: detail.work.source === 'dav' ? 'video-dav' : '', onDone: goOnFrom }); return; }
     if (await page.relocate({ api, invoke, locale, toast }, id)) goOnFrom();
   }
   function relink() {
@@ -275,7 +286,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   lookupHost.capsule(true, { right: 0, bottom: 0, dock: true });
 
   /* ── 操作 ── */
-  const toggle = () => { held = false; if (video.paused) void video.play().catch(() => {}); else video.pause(); };
+  const toggle = () => { held = false; if (unpark(true)) return; if (video.paused) void video.play().catch(() => {}); else video.pause(); };
   const jump = time => { if (!media) return; const end = media.duration(); seconds = Math.max(0, end ? Math.min(end - 0.1, time) : time); passed = null; media.seek(seconds); paint(); paintSigns(); paintTime(); };
   const sentence = move => { const target = step(spoken, seconds, offset, move); if (target) { jump(target.start + 0.01); if (!looking) void video.play().catch(() => {}); } };
   async function close() {
@@ -490,7 +501,8 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   }, { signal });
   /* 顶栏点去了别的页面 */
   addEventListener('megulit-route', () => void close(), { signal });
-  addEventListener('pagehide', () => save(true), { signal });
+  for (const name of ['pagehide', 'megulit-home-closed']) addEventListener(name, park, { signal });
+  for (const name of ['pageshow', 'focus']) addEventListener(name, () => unpark(), { signal });
 
   /* 字幕文件拖进来就用 */
   const dropListener = onDrop(invoke, paths => { const file = paths.find(one => SUBTITLE.test(one)); if (file && play) void subtitle({ path: file }); });
