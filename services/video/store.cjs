@@ -25,6 +25,12 @@ const clip = (value, size) => String(value ?? '').replace(/[\x00-\x1f]+/g, ' ').
 const now = () => Math.floor(Date.now() / 1000);
 
 function ensure(db) { db.exec(SCHEMA); return db; }
+/* 在视频线程里自己开一条连接，用完就关：恢复备份要换掉整个数据库文件，不能一直占着。
+   请求返回以后才有结果的（整集字幕）也走这里，那时请求自己的连接已经关了 */
+function open(root) {
+  const db = new (require('node:sqlite').DatabaseSync)(require('../brand-migration.cjs').databasePath(root));
+  try { db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;'); return db; } catch (error) { db.close(); throw error; }
+}
 function transaction(db, run) {
   db.exec('BEGIN IMMEDIATE');
   try { const value = run(); db.exec('COMMIT'); return value; } catch (error) { try { db.exec('ROLLBACK'); } catch {} throw error; }
@@ -245,4 +251,4 @@ function remove(db, id) {
 }
 const exists = (db, id) => !!ensure(db).prepare('SELECT 1 FROM video_works WHERE id=? AND removed_at IS NULL').get(id);
 
-module.exports = { called, join, suggestion, keepApart, relocate, usesLink, links, watched, saveInfo, saveStill, still, saveForm, saveLayout, layoutOf, saveStudy, lastStudy, list, episodeId, ensure, row, episode, save, shelf, detail, progress, saveProgress, saveOffset, saveCover, saveSubtitle, dropSubtitle, subtitles, relink, linked, rename, remove, exists, resume, workId };
+module.exports = { open, called, join, suggestion, keepApart, relocate, usesLink, links, watched, saveInfo, saveStill, still, saveForm, saveLayout, layoutOf, saveStudy, lastStudy, list, episodeId, ensure, row, episode, save, shelf, detail, progress, saveProgress, saveOffset, saveCover, saveSubtitle, dropSubtitle, subtitles, relink, linked, rename, remove, exists, resume, workId };

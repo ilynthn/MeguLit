@@ -57,11 +57,10 @@ function source(db, id, episode, time) {
 async function stop(root) { const host = hosts.get(root); hosts.delete(root); await host?.stop(); }
 
 if (!isMainThread && workerData?.video) {
-  const { root } = workerData, core = require('./core.cjs'), { DatabaseSync } = require('node:sqlite');
-  /* 每个请求开关一次：恢复备份要换掉整个数据库文件，这里不能一直占着 */
+  const { root } = workerData, core = require('./core.cjs'), store = require('./store.cjs');
   const run = async request => {
-    const db = new DatabaseSync(require('../brand-migration.cjs').databasePath(root));
-    try { db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;'); return await core.dispatch(request, { db, root }); } finally { db.close(); }
+    const db = store.open(root);
+    try { return await core.dispatch(request, { db, root }); } finally { db.close(); }
   };
   const jobs = { dispatch: run, captured: clip => core.captured(root, clip), stop: () => core.stop(root) };
   parentPort.on('message', async ({ id, job, value }) => {

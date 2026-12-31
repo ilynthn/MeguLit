@@ -73,6 +73,7 @@ async function look(href, root) {
 }
 async function openLink(request, ctx) {
   const { db, root, crypt } = ctx, href = link.clean(request.url), { page: site, title } = await look(href, root);
+  still();
   const known = names.parse(site ? site.title : title || '');
   if (request.id) {
     if (site?.entries) throw Error('VIDEO_LINK_LIST');
@@ -118,23 +119,30 @@ async function apply(work, one, { db, root, fetcher }, { locale = 'zh', chosen =
 
 /* 用户的母语：设置里译文和释义用的那种 */
 const nativeOf = root => { try { return new (require('../settings.cjs').Settings)(root).read('translation').learnerLanguage || 'zh'; } catch { return 'zh'; } };
+/* 这件事已经超时或被取消：请求返回了，数据库也关了，后面的不能再做 */
+const still = () => { if (signal().aborted) throw Error('VIDEO_CANCELLED'); };
+/* 整集字幕取完时请求早就返回了，自己开一次连接来存；这一集已经被移走的不存 */
+function keepLater(root, work, episode, ...rest) {
+  const db = store.open(root);
+  try { store.episode(db, work, episode); store.saveSubtitle(db, work, episode, ...rest); } finally { db.close(); }
+}
 async function play(request, ctx) {
   const { db, root } = ctx, mine = ++turn;
   guard.cancel('play');
   for (const id of [...playing.keys()]) close(id);
   const work = store.row(db, request.id), episode = store.episode(db, work.id, request.episode), can = { hevc: request.can?.hevc === true, av1: request.can?.av1 === true };
-  const kept = store.progress(db, work.id, episode.episode_id);
+  const kept = store.progress(db, work.id, episode.episode_id), saved = store.subtitles(db, work.id, episode.episode_id), usual = store.lastStudy(db), layout = store.layoutOf(db, work.id);
   return guard.run('play', { view: 'play', quiet: true, limit: 100000 }, async () => {
     const media = await sources(episode.ref, ctx, can, request.again === true).catch(error => { throw plain(error); }), gateway = await gatewayOf(root).start();
-    const one = new Session({ root, gateway, streams: media.streams, external: media.subtitles, saved: store.subtitles(db, work.id, episode.episode_id), native: nativeOf(root), wanted: work.study, usual: store.lastStudy(db), can, report: media.report, release: media.release, position: kept || media.position || 0, keep: (role, name, lines) => { try { store.saveSubtitle(db, work.id, episode.episode_id, role, name, '', lines); } catch { /* 存不下就下次再取 */ } } });
+    const one = new Session({ root, gateway, streams: media.streams, external: media.subtitles, saved, native: nativeOf(root), wanted: work.study, usual, can, report: media.report, release: media.release, position: kept || media.position || 0, keep: (role, name, lines) => { try { keepLater(root, work.id, episode.episode_id, role, name, '', lines); } catch { /* 存不下就下次再取 */ } } });
     let source;
-    try { await one.start(); source = await one.source(); if (mine !== turn) throw Error('VIDEO_CANCELLED'); } catch (error) { one.close(); throw plain(error); }
+    try { await one.start(); source = await one.source(); if (mine !== turn) throw Error('VIDEO_CANCELLED'); still(); } catch (error) { one.close(); throw plain(error); }
     const id = require('node:crypto').randomUUID();
     Object.assign(one, { work: work.id, episode: episode.episode_id });
     playing.set(id, one);
     const { position } = one;
     void media.report?.('start', position);
-    return { session: id, source, qualities: media.streams.map(stream => stream.label), title: work.title, episodeTitle: episode.title, position, offsetMs: work.offset_ms, layout: store.layoutOf(db, work.id), needsCover: !work.cover, renewable: !!episode.ref.page, subtitles: one.subtitles(), ...one.cues(-1) };
+    return { session: id, source, qualities: media.streams.map(stream => stream.label), title: work.title, episodeTitle: episode.title, position, offsetMs: work.offset_ms, layout, needsCover: !work.cover, renewable: !!episode.ref.page, subtitles: one.subtitles(), ...one.cues(-1) };
   });
 }
 

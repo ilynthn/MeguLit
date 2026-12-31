@@ -264,6 +264,29 @@ test('服务在自己的线程里跑，那边停了这边照常，再用会重�
   assert.equal((await host.dispatch({ action: 'video_detail', id }, ctx)).work.title, 'one');
 });
 
+test('整集字幕是播放开始以后才取完的：在真的线程里也记在本机，下次打开不再去取', async () => {
+  const say = Array.from({ length: 9 }, (_, at) => ({ start: 3 + at * 9, end: 5 + at * 9, text: 'これは台詞です' + at }));
+  const MKV = sample({ seconds: 90 }).mkv([{ language: 'ja', lines: say }], { indexed: true });
+  let sent = 0;
+  const home = await serve((req, res) => {
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''), start = Number(range?.[1] || 0), end = Math.min(MKV.length - 1, range?.[2] ? Number(range[2]) : Infinity);
+    sent += end - start + 1; res.writeHead(range ? 206 : 200, { 'Content-Length': end - start + 1, ...(range ? { 'Content-Range': `bytes ${start}-${end}/${MKV.length}` } : {}) }); res.end(MKV.subarray(start, end + 1));
+  });
+  /* 线程里没有假的加密可用，链接只留在它的内存里，这次能放就够 */
+  const inThread = (action, params) => host.dispatch({ action, ...params }, { db, root });
+  const { id, episode } = await inThread('video_open_link', { url: home + '/thread' });
+  const watch = async () => {
+    sent = 0; let now = await inThread('video_play', { id, episode, can: {} }); const { session } = now;
+    for (let turn = 0; turn < 60 && now.filling !== false; turn++) { await pause(100); now = { ...now, ...await inThread('video_cues', { session, version: now.version }) }; }
+    await inThread('video_stop', { session });
+    assert.deepEqual(now.tracks.study.cues.map(one => one.text), say.map(one => one.text)); return sent;
+  };
+  const first = await watch();
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM video_subtitles WHERE work_id=? AND role LIKE 'inside:%'").get(id).n, 1, '取全的字幕没有记下来');
+  assert.ok(await watch() < first, '第二次打开又去取了一遍');
+  await host.stop(root);
+});
+
 test('网页视频的直链没写编码也能放，只有画面或只有声音的不当成整片', () => {
   const link = (ext, more) => ({ ext, protocol: 'https', url: 'https://example.org/film.' + ext, height: 360, ...more });
   const found = page.understand({ title: '短片', formats: [link('ogv'), link('mp4'), link('avi', { height: 720 })] }, 'https://example.org/');
