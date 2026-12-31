@@ -51,7 +51,7 @@ test('设置 › 辞典与解释 lists the dictionaries that exist, downloads on
   const ui=await openMain(t,q=>q.action==='pack_status'?r.packs.status():act(r,q),{section:'dictionary'});if(!ui)return;const {page,errors,clean}=ui;
   await page.evaluate(()=>{window.__megulitTest.navigate('settings');});
   const row=language=>page.locator(`.study-dicts [data-language=${language}]`);
-  await row('en').waitFor();
+  /* 设置页第一次打开要现载十几个模块，慢的机器上不止 12 秒，和首页开机同一个上限 */await row('en').waitFor({timeout:30000});
   await clean();assert.equal(await page.locator('.study-dicts .rpk-row').count(),2,'Korean has no signed pack here, so it is not listed');
   assert.match(await row('en').innerText(),/没下载/);
   await row('en').locator('[data-sdict=download]').click();await row('en').locator('[data-sdict=remove]').waitFor({timeout:20000});

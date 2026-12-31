@@ -80,12 +80,12 @@ test('Settings → 运行组件 in the Chinese interface', {skip:!hasEdge && 'Ed
   assert.equal(await cdp.evaluate('document.documentElement.lang'), 'zh-CN');
   await waitFor('!!document.querySelector(\'[data-section="dictionary"]\')', 'settings navigation');
   await cdp.evaluate('document.querySelector(\'[data-section="dictionary"]\').click()');
-  await waitFor('document.querySelectorAll(".rpk-row").length >= 5', 'runtime component rows');
+  await waitFor('document.querySelectorAll(".rpk-row:not(.sdict-row)").length >= 5', 'runtime component rows');
   await cdp.evaluate('document.querySelector(".rpk-list").scrollIntoView({block:"center"})');
   await sleep(500);
 
   await t.test('every row has a name and a note (disc-mount included), in Chinese, English and Japanese', async () => {
-   const rows = await cdp.evaluate('[...document.querySelectorAll(".rpk-row")].map(r => [r.querySelector(".rpk-name").textContent, r.querySelector(".rpk-desc").textContent])');
+   const rows = await cdp.evaluate('[...document.querySelectorAll(".rpk-row:not(.sdict-row)")].map(r => [r.querySelector(".rpk-name").textContent, r.querySelector(".rpk-desc").textContent])');
    const disc = rows.find(([name]) => /光盘镜像/.test(name));
    assert.ok(disc, 'disc-mount row has a Chinese name: ' + JSON.stringify(rows));
    assert.ok(!rows.some(([name, note]) => /^[a-z-]+$/.test(name) || !note.trim()), 'no bare pack id, no empty note: ' + JSON.stringify(rows));
