@@ -7,12 +7,19 @@ pub fn hide_home_surface(window:&tauri::WebviewWindow)->Result<(),String>{
  #[cfg(windows)] unsafe{hide_native(window.hwnd().map_err(|e|e.to_string())?.0 as *mut std::ffi::c_void)?;}
  Ok(())
 }
+// The window bridge shows the reading layer with ShowWindow, which tao does not see: tao still has it as hidden, and its own
+// hide() would do nothing. The next bridge shows it again after 重新连接 (reader_restart).
+pub fn hide_reader_surface(window:&tauri::WebviewWindow)->Result<(),String>{
+ if window.label()!="reader"{return Err("INVALID_READER_WINDOW".into());}
+ #[cfg(windows)] unsafe{hide_native(window.hwnd().map_err(|e|e.to_string())?.0 as *mut std::ffi::c_void)?;}
+ Ok(())
+}
 #[cfg(windows)]unsafe fn hide_native(hwnd:*mut std::ffi::c_void)->Result<(),String>{
   use std::ffi::c_void;
   #[link(name="user32")] extern "system"{fn ShowWindow(hwnd:*mut c_void,command:i32)->i32;fn IsWindowVisible(hwnd:*mut c_void)->i32;fn SetWindowPos(hwnd:*mut c_void,after:*mut c_void,x:i32,y:i32,width:i32,height:i32,flags:u32)->i32;}
   ShowWindow(hwnd,0);
   SetWindowPos(hwnd,std::ptr::null_mut(),0,0,0,0,0x97);
-  if IsWindowVisible(hwnd)!=0{return Err(format!("HOME_STILL_VISIBLE hwnd={hwnd:p}"));}
+  if IsWindowVisible(hwnd)!=0{return Err(format!("WINDOW_STILL_VISIBLE hwnd={hwnd:p}"));}
  Ok(())
 }
 pub fn native_hide_self_test()->Result<(),String>{
@@ -233,6 +240,7 @@ pub fn ensure_home_opaque(window:&tauri::WebviewWindow){
 }
 #[cfg(test)] mod tests{
  use super::*;
+ #[cfg(windows)]#[test] fn a_window_shown_with_show_window_is_really_hidden(){native_hide_self_test().unwrap();}
  #[test] fn missing_or_invalid_preference_defaults_to_tray_without_service(){let folder=std::env::temp_dir().join(format!("tome-policy-{}",std::process::id()));std::fs::create_dir_all(folder.join("data")).unwrap();assert!(close_to_tray(&folder));std::fs::write(folder.join("data/preferences.json"),b"{invalid").unwrap();assert!(close_to_tray(&folder));std::fs::remove_dir_all(folder).unwrap();}
  #[test] fn close_preference_reads_saved_false_and_true_directly(){let folder=std::env::temp_dir().join(format!("tome-policy-values-{}",std::process::id()));std::fs::create_dir_all(folder.join("data")).unwrap();std::fs::write(folder.join("data/preferences.json"),b"{\"closeToTray\":false}").unwrap();assert!(!close_to_tray(&folder));std::fs::write(folder.join("data/preferences.json"),b"{\"closeToTray\":true}").unwrap();assert!(close_to_tray(&folder));std::fs::remove_dir_all(folder).unwrap();}
 }

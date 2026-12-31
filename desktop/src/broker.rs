@@ -38,6 +38,8 @@ impl Broker {
       if event=="macos-reader-source"{crate::macos_reader::deliver_source(app,&value["data"]);continue;}
       if event=="home-toggle"{let ui=app.clone();let _=app.run_on_main_thread(move||crate::toggle_home(&ui));continue;}
       if event=="reader-wanted"{crate::reader_wanted(app);continue;}
+      // the window bridge ended by itself (services/reader.cjs): nothing else hides the layer, which would keep the game's clicks
+      if event=="reader-hide"{if let Some(window)=app.get_webview_window("reader"){let _=app.run_on_main_thread(move||{let _=crate::window_policy::hide_reader_surface(&window);});}continue;}
       // the reader page stood still while loading (services/runtime.cjs watchPage)
       if event=="reader-reload"{if let Some(window)=app.get_webview_window("reader"){let _=window.eval("location.reload()");}continue;}
       // a page that was up is asked whether its main thread still answers, and replaced when it does not (services/page-watch.cjs)

@@ -87,7 +87,7 @@ class GalNative {
     /* the player's hotkeys (core/hotkeys.cjs) from the first moment, so a default key is never taken and given back */
     let hotkeyEnv='';try{hotkeyEnv=require('./hotkeys.cjs').nativeEnv(this.folder);}catch{}
     const env={...process.env,MEGULIT_HOTKEYS:hotkeyEnv};
-    this.process = spawnNative(exe, [String(overlayPid),...(layout.overlayHwnd?[String(layout.overlayHwnd)]:[])], { cwd: layout.native, windowsHide: true, stdio: ['pipe','pipe','ignore'], env });
+    this.process = spawnNative(exe, [String(overlayPid),...(layout.overlayHwnd?[String(layout.overlayHwnd)]:[])], { cwd: layout.native, windowsHide: true, stdio: ['pipe','pipe','pipe'], env });
     const child=this.process;
     const lost=(code,signal)=>{
       if(this.stopped||this.process!==child)return;
@@ -97,6 +97,9 @@ class GalNative {
       this.notify({type:'error',bound:false,hotkey:undefined,error:'READER_NATIVE_EXITED'},true);
     };
     child.once('exit',lost);
+    // An unhandled .NET exception is written to stderr; the exit code alone (0xE0434352) does not say which one it was.
+    let lastWords='';child.stderr?.setEncoding('utf8').on('data',text=>{lastWords=(lastWords+text).slice(-2000);});child.stderr?.on('error',()=>{});
+    child.once('close',()=>{if(lastWords.trim())this.hooks.trace?.('window bridge stderr: '+lastWords.replace(/\s+/g,' ').trim());});
     // Reader.attach reports spawn errors separately as a native launch failure.
     child.on('error',()=>this.notify({message:'窗口绑定组件无法启动，自动注音仍可使用'}));
     child.stdin.on('error', () => {});

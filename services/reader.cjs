@@ -161,6 +161,8 @@ class Reader{
    this.windowFault={gal:this.gal,ready:this.runtime.readerReady,error:message.error};
    this.runtime.readerReady=false;this.runtime.readerError=message.error;
    this.emit('reader-health',{ready:false,error:message.error});
+   /* #2835 only the window bridge hides and shows the reading layer. Without it the layer stayed over the game and took every click */
+   if(message.error==='READER_NATIVE_EXITED')this.emit('reader-hide',{});
   }else if(message.type==='bound'&&message.gameProcessId&&message.processName&&this.windowFault){
    // A named window confirms the bridge in both modes. In normal mode bound stays false.
    const fault=this.windowFault;this.windowFault=null;
