@@ -6,6 +6,8 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),'study-words-'));
 process.env.MEGULIT_ROOT=process.env.MEGULIT_WORK=root;
 const {Reader}=require('../services/reader.cjs');
 const {dispatch}=require('../services/bridge.cjs');
+const list=require('./helpers/study-common.cjs');
+const {common,commonWords,koreanEntry}=require('../tools/study-dictionary-import.cjs');
 const pathToDict=path.join(root,'runtime','dictionaries','study');
 const runtime={root,folder:path.join(root,'data','config'),libraryOnly:()=>false,emit(){},
   config:()=>({ankiGameMedia:false,aivisSpeed:1.2}),learning:()=>({request:async()=>[{source:'Japanese'}]})};
@@ -28,6 +30,27 @@ test.before(()=>{
     index.add('en','oewn',{word:'watch',pos:'v',definitions:[{gloss:'look attentively'}]});
     index.equivalent('i12345',['跑']);
     index.form('en','ran','run','','v');
+    const several=(word,pos,...glosses)=>index.add('en','oewn',{word,pos,definitions:glosses.map(gloss=>({gloss}))});
+    common(index,list.words,list.forms);
+    index.add('en','oewn',{word:'thing',pos:'n',definitions:[{gloss:'a special situation'},{gloss:'an object',ili:'i2'},{gloss:'a deed',ili:'i3'}]});
+    index.equivalent('i2',['东西','事物']);index.equivalent('i3',['行为']);
+    index.add('en','zhwiktionary',{word:'thing',pos:'noun',definitions:['在斯堪的纳维亚国家，指立法机关']});
+    several('build','v','make by combining parts');several('building','n','a structure with a roof');several('interest','v','excite the curiosity of');
+    several('interesting','a','arousing interest');several('back','v','support');several('mean','a','average');several('leave','v','go away');
+    index.form('en','left','leave','','v');index.add('en','cmudict',{word:'live',phones:'L AY1 V'});index.add('en','cmudict',{word:'live',phones:'L IH1 V'});
+    index.add('en','oewn',{word:'plain',pos:'a',definitions:[{gloss:'no Chinese here'},{gloss:'simple',ili:'i4'}]});index.equivalent('i4',['朴素']);
+    several('bare','a','only English');several('things','n','any movable possession');several('worst','n','the least favorable outcome');several('cock','n','obscene terms for penis','an adult male bird');index.form('en','lost','lose','','v');
+    for(const [word,pinyin,meaning] of [['得','de2','to obtain'],['得','de5','structural particle'],['着','zhao1','a move in chess'],['着','zhe5','aspect particle']])
+      index.add('zh','cedict',{word,pinyin,definitions:[meaning]});
+    several('numb','a','without feeling','stunned','indifferent');several('number','n','a quantity');
+    several('off','a','not operating');several('offer','n','something offered');several('offer','v','present for acceptance','propose');index.form('en','offer','off','','a');
+    several('new','a','not old','fresh');several('news','n','recent information');
+    several('cool','a','chilly','calm');several('cooler','n','a refrigerator');several('stranger','n','an unknown person');several('strange','a','odd','foreign');
+    several('want','n','a lack');several('want','v','wish for','need');
+    several('Book','n','the sacred writings');several('book','n','a written work','a bound volume');
+    several('China','n','a country in Asia','an island state');several('china','n','porcelain');
+    index.add('en','zhwiktionary',{word:'book',pos:'name',definitions:['姓氏']});
+    for(const [word,phones] of [['numb','N AH1 M'],['number','N AH1 M B ER0'],['gonna','G AA1 N AH0']])index.add('en','cmudict',{word,phones});
     index.add('en','oewn',{word:'life',pos:'n',definitions:[{gloss:'a lifetime'}]});
     index.add('en','oewn',{word:'live',pos:'v',definitions:[{gloss:'be alive'}]});
     index.form('en','lives','live','','v');
@@ -60,8 +83,8 @@ test.before(()=>{
     const zh=(word,traditional,pinyin,meaning)=>index.add('zh','cedict',{word,traditional,pinyin,
       definitions:[meaning]},[word,traditional]);
     zh('银行','銀行','yin2 hang2','bank');
-    zh('行','行','xing2','walk');
     zh('行','行','hang2','line');
+    zh('行','行','xing2','walk');
     zh('旅行','旅行','lu:3 xing2','travel');
     zh('喜欢','喜歡','xi3 huan5','enjoy');
     index.finish();
@@ -131,6 +154,80 @@ test('regular inflections require a known lemma, contractions do not return the 
   assert.equal(result.entries[0].source,'grammar');
   assert.match(result.entries[0].definitions[0],/否定/);
   await assert.rejects(reader.invoke('lookup_exact',{text:'run',start:-1,end:2}),/INVALID/);
+});
+test('a common word is not cut down to a shorter one, and its usual sense comes first',async()=>{
+  const reader=readerFor('en');
+  const look=async text=>reader.invoke('lookup_exact',{text,start:0,end:text.length});
+  for(const [text,base,sense] of [['number','number','数字；号码；数量'],['offer','offer','present for acceptance'],['news','news','recent information'],
+    ['stranger','stranger','an unknown person'],['cooler','cool','chilly'],['want','want','wish for'],['book','book','a written work'],
+    ['Book','book','a written work'],['China','china','a country in Asia'],['china','china','porcelain']]){
+    const result=await look(text);
+    assert.equal(result.morphology.base,base,text);
+    assert.equal(result.entries.find(e=>e.source!=='zhwiktionary').definitions[0],sense,text);
+    assert.notEqual(result.entries[0].definitions[0],'姓氏',text);
+  }
+  const spoken=await look('gonna');
+  assert.match(spoken.entries[0].definitions[0],/going to/);
+  assert.equal(spoken.reading,'ˈɡɑnə');
+});
+test('the common word list answers first, in the part of speech the sentence uses, and is not repeated by the big dictionary',async()=>{
+  const reader=readerFor('en'),listed=commonWords(list.words,'').words;
+  const at=async(text,word,lang)=>reader.invoke('lookup_at_position',{text,position:text.indexOf(word)},lang);
+  for(const [word,entries] of listed){
+    const result=await at(word,word),first=result.entries[0];
+    assert.equal(first.source,'common',word);assert.equal(first.dictionary,'MeguLit');
+    assert.equal(result.morphology.base,word.toLowerCase());assert.equal(first.spellings[0],word);assert.equal(first.pos[0],entries[0].pos,word);
+    assert.deepEqual(first.definitions,entries[0].definitions.map(d=>d.zh));
+  }
+  for(const [text,word,base,pos,said] of [['I live here','live','live','v','lɪv'],['a live show','live','live','a','laɪv'],['It is live','live','live','a','laɪv'],
+    ['my back hurts','back','back','n'],['the back door','back','back','a'],['They back me','back','back','v'],['come back','back','back','r'],
+    ['He is mean','mean','mean','a'],['you mean it','mean','mean','v'],['the old building','building','building','n'],
+    ['They are building a house','building','build','v'],['This is interesting','interesting','interesting','a'],
+    ['He went home','went','go','v'],['He left','left','leave','v'],['my left hand','left','left',''],['Tom left the room','left','leave','v'],['I am lost','lost','lost','a'],['We lost','lost','lose','v'],['I have lost it','lost','lose','v'],['He was shot','shot','shoot','v'],['a shot','shot','shot','n'],['the worst day','worst','bad','a'],['the things','things','thing','n'],['new things','things','thing','n'],['pretty good','pretty','pretty','r'],['like a dog','like','like','prep'],['I like a dog','like','like','v'],['blue eyes','eyes','eye','n'],['on monday','monday','Monday','n'],['to work','work','work','v'],['my work','work','work','n']]){
+    const result=await at(text,word);
+    assert.equal(result.morphology.base,base==='Monday'?'monday':base,text);assert.equal(result.entries[0].spellings[0],base,text);if(pos)assert.equal(result.morphology.wordClass,pos,text);if(said)assert.equal(result.reading,said,text);
+  }
+  assert.deepEqual((await at('I am lost','lost')).entries.slice(0,2).map(e=>e.spellings[0]),['lost','lose']);
+  assert.deepEqual((await at('cock','cock')).entries[0].definitions,['an adult male bird','obscene terms for penis'],'the coarse sense stays, after the ordinary one');
+  const thing=(await at('thing','thing')).entries;
+  assert.deepEqual(thing.map(e=>e.source),['common','zhwiktionary','oewn']);
+  assert.deepEqual(thing[2].definitions,['行为 · a deed','a special situation'],'东西 is already said, and the sense without Chinese comes last');
+  assert.deepEqual((await at('building','building')).entries.map(e=>e.spellings[0]),['building','build','building','build']);
+});
+test('the common word list is Japanese for Japanese readers and leaves the English glosses to English readers',()=>{
+  const {StudyLearning}=require('../services/study-learning.cjs'),learning=new StudyLearning(root);
+  const look=lang=>learning.request('lookup_exact',{text:'thing',start:0,end:5},'en',lang).entries;
+  try{
+    assert.deepEqual(look('ja')[0].definitions,['もの、こと']);
+    assert.deepEqual(look('en').map(e=>e.source).includes('common'),false);
+    assert.deepEqual(look('en')[0].definitions,['a special situation','an object','a deed']);
+    const sense=text=>learning.request('lookup_exact',{text,start:0,end:text.length},'en','zh').entries[0].definitions;
+    assert.deepEqual(sense('plain'),['朴素 · simple','no Chinese here']);assert.deepEqual(sense('bare'),['only English']);
+  }finally{learning.close();}
+});
+test('a mistake in the common word list names its line, and the shipped list has none',()=>{
+  const shipped=name=>fs.readFileSync(path.join(__dirname,'../tools',name),'utf8');
+  assert.ok(commonWords(shipped('study-common-en.jsonl'),shipped('study-common-en-forms.jsonl')).words.size>0);
+  const good='{"w":"thing","s":[{"p":"n","zh":"东西","ja":"もの"}]}';
+  assert.throws(()=>commonWords(good+'\n'+good,''),/words line 2.*twice/);
+  assert.throws(()=>commonWords('{"w":"a","s":[{"p":"x","zh":"一","ja":"一"}]}',''),/line 1.*part of speech/);
+  assert.throws(()=>commonWords('{"w":"a","s":[{"p":"n","zh":"一"}]}',''),/line 1.*no ja/);
+  assert.throws(()=>commonWords(good,'{"f":"went"}'),/forms line 1/);
+});
+test('Chinese glosses are stored in simplified characters, one script only',async()=>{
+  const {englishWiktionary}=require('../tools/study-dictionary-import.cjs'),added=[],file=path.join(root,'wiki.jsonl');
+  fs.writeFileSync(file,JSON.stringify({word:'issue',pos:'noun',lang_code:'en',translations:[{code:'cmn',word:'問題 /问题',sense:'problem'},{code:'cmn',word:'議題',sense:'problem'},{code:'cmn',word:'问题',sense:'problem'}]}));
+  await englishWiktionary(file,{add:(...row)=>added.push(row)});
+  assert.deepEqual(added[0][2].definitions,[{gloss:'problem',zh:['问题','议题']}]);
+  await koreanEntry({val:1,Lemma:{feat:{att:'writtenForm',val:'문제'}},Sense:{feat:{att:'definition',val:'질문'},Equivalent:{feat:[{att:'language',val:'중국어'},{att:'lemma',val:'問題'}]}}},{add:(...row)=>added.push(row),form(){}});
+  assert.equal(added[1][2].definitions[0].zh,'问题');
+});
+test('a single Chinese character is read its usual way first',async()=>{
+  const reader=readerFor('zh-CN');
+  for(const [text,reading] of [['行','xíng'],['得','de'],['着','zhe']]){
+    const result=await reader.invoke('lookup_exact',{text,start:0,end:1});
+    assert.equal(result.reading,reading);assert.equal(result.entries[0].readings[0],reading);
+  }
 });
 test('Korean readings and contextual conjugations stay bound to the clicked word across lookups',async()=>{
   const reader=readerFor('ko-KR');

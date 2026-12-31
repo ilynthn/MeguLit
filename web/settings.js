@@ -220,7 +220,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
    /* 2026-12-12 the result is said in plain words under the tools (web/anki-settings-plain.js) */button.onclick=async()=>{button.disabled=true;try{await checkAnkiPlain({api,form:content.querySelector('#advanced-settings-form'),locale});}finally{button.disabled=false;}};(form.querySelector('.anki-tools')||content).append(button);
  }
  if(section==='translation')stopTranslation=configureTranslation({content,form,data,locale,api,esc,toast});
- if(section==='dictionary'){configureDictionary({content,form,locale});/* #1099 我的辞典 */import('./user-dicts.js').then(m=>{if(content.isConnected)m.mountUserDictionaries({content,api,invoke,locale,esc,toast});}).catch(()=>{});}
+ if(section==='dictionary'){configureDictionary({content,form,locale});/* #1099 我的辞典 */import('./user-dicts.js').then(m=>{if(content.isConnected)m.mountUserDictionaries({content,api,invoke,locale,esc,toast});}).catch(()=>{}).then(()=>import('./study-dictionaries.js')).then(m=>{if(content.isConnected)m.mountStudyDictionaries({content,api,locale,esc,toast});}).catch(()=>{});}
  if(section==='speech')stopTranslation=configureSpeech({content,form,api,locale,esc,toast});
  stopPacks();stopPacks=['speech','dictionary'].includes(section)?mountRuntimePacks({content,api,locale,esc,toast}):()=>{};
  /* E383 built-in tutorial card at the top of the page; its buttons run the step for the reader */

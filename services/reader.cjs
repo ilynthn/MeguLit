@@ -1050,6 +1050,7 @@ class Reader{
   if(action==='weblio'){const W=require('./weblio-dictionary.cjs');try{return {rows:await W.lookupWeblio(String(args.word||'').slice(0,60),fetch,{root:this.root})};}catch(e){return {rows:[],error:W.message(e)};}}
   /* #1099 the lookup card asks the player's own dictionaries for the word (dictionary form first, then the selection) */
   if(action==='userDict')return require('./user-dictionaries.cjs').lookup(this.root,(Array.isArray(args.words)?args.words:[args.word]).slice(0,4).map(w=>String(w||'').slice(0,60)),{studyLanguage:learningTools.forReader(this)??'ja'});
+  if(action==='studyDict'&&['status','download','cancel','remove'].includes(args.op))return this.runtime.call({action:'study_dict_'+args.op,studyLanguage:args.studyLanguage});
   if(action==='mojiFacts')return await require('./moji-dictionary.cjs').cachedFacts(String(args.word||''),String(args.reading||''),{root:this.root}).catch(()=>null);
   if(action==='modelDelete')return this.runtime.models().remove(String(args.id));
   if(action==='runtimeDelete')return this.runtime.local().remove();

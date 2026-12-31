@@ -1604,6 +1604,18 @@ function dictionary(target){
   const names=new Intl.DisplayNames(locale,{type:'language'});
   for(const tag of ['ja','en','ko','zh'])studySelect.add(new Option(names.of(tag),tag));
   form.prepend(studySelect);
+  /* the chosen language's dictionary is a download of its own: say so here instead of answering every word with nothing */
+  let studyOffer=null;
+  const offerStudyDictionary=async(ready=()=>{})=>{
+    studyOffer?.stop();studyOffer=null;const language=studySelect.value,asked=ticket;
+    await import('./reader/modules/study-dictionary.js');
+    if(asked!==ticket||studySelect.value!==language||!results.isConnected)return;
+    const before=results.innerHTML,host=document.createElement('div');host.className='dict-study-offer';results.append(host);
+    studyOffer=window.__megulitStudyDictionary.mount(host,{language,locale,buttonClass:'secondary',
+      request:(op,studyLanguage)=>api('study_dict_'+op,{studyLanguage}),
+      onState:d=>{const shown=!['unavailable','installed'].includes(d.state);for(const node of results.children)if(node!==host)node.hidden=shown;},
+      onReady:fresh=>{host.remove();for(const node of results.children)node.hidden=false;if(fresh&&before)ready();}});
+  };
   studySelect.addEventListener('change',()=>{
     const japanese=studySelect.value==='ja';
     for(const button of form.querySelectorAll('button:not([value=local])')){
@@ -1612,6 +1624,7 @@ function dictionary(target){
     }
     account.hidden=!japanese||onlineSource==='jisho';
     stopAudio();unmountEntries();ticket++;lastItems=[];openWanted='';results.innerHTML='';
+    if(!japanese)offerStudyDictionary();
     form.querySelector('#lookup-input').focus();
   });
   if(pendingDictionaryQuery){const word=pendingDictionaryQuery,form=target.querySelector('#lookup-form');pendingDictionaryQuery='';target.querySelector('#lookup-input').value=word;
@@ -1658,7 +1671,7 @@ function dictionary(target){
   /* saved in the language it was looked up in: 行 saved from Chinese is not the Japanese word */
   const loadSaved=async language=>{const rows=await(savedSet||(savedSet=api('vocabulary').catch(()=>[])));return new Set(rows.filter(r=>(r.language||'ja')===language).map(r=>r.spelling||r.reading).filter(Boolean));};
   const renderList=async()=>{stopAudio();unmountEntries();unmountEntries=()=>{};
-    if(!lastItems.length){results.innerHTML=empty(text.noDefinition,'word');return;}
+    if(!lastItems.length){results.innerHTML=empty(text.noDefinition,'word');if(studySelect.value!=='ja')offerStudyDictionary(()=>form.requestSubmit(form.querySelector('button[value=local]')));return;}
     const request=ticket,[{mountEntries},saved]=await Promise.all([import('./detail-collect.js'),loadSaved(String(lastItems[0].studyLanguage||'ja').split('-')[0])]);if(request!==ticket||!results.isConnected)return;
     results.innerHTML='<div class="dict-entries"></div>';const box=results.firstElementChild,wanted=wantedEntry;wantedEntry='';
     /* local text goes through formatDefinition: clean senses, no →英和 or (n,vs) tags, one sense per line */

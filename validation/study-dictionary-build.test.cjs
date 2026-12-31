@@ -4,7 +4,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {build,verify}=require('../tools/build-study-dictionaries.cjs');
 const pins=require('../tools/study-dictionary-sources.json');
-const {Dictionary,filename}=require('../core/study-dictionary.cjs');
+const {Dictionary,filename,folder}=require('../core/study-dictionary.cjs');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'offline-dictionary-'));
 test.after(()=>fs.rmSync(root,{recursive:true,force:true,maxRetries:4}));
 test('offline dictionary builds reject changed inputs before staging or replacing a dictionary',async()=>{
@@ -34,25 +34,31 @@ test('every data and licence source is pinned with its publisher URL, length and
   }
 });
 test('an absent or incompatible index is read-only and does not prevent personal dictionary lookup',()=>{
-  const dict=new Dictionary(root);
-  assert.deepEqual(dict.entries('en','word'),[]);
-  assert.equal(fs.existsSync(dict.file),false);
-  fs.mkdirSync(path.dirname(dict.file),{recursive:true});
-  fs.writeFileSync(dict.file,'incompatible');
+  const dict=new Dictionary(root),file=path.join(folder(root,'ko'),filename);
+  assert.deepEqual(dict.entries('ko','하늘'),[]);
+  assert.equal(fs.existsSync(folder(root)),false);
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  fs.writeFileSync(file,'incompatible');
   const invalid=new Dictionary(root);
   assert.deepEqual(invalid.entries('ko','하늘'),[]);
-  assert.equal(fs.readFileSync(dict.file,'utf8'),'incompatible');
+  assert.equal(fs.readFileSync(file,'utf8'),'incompatible');
   invalid.close();
   dict.close();
 });
-test('the supplied offline pack retains its notices and real English, Korean and Chinese senses',
+test('the supplied offline packs each keep their own sources, notices and real English, Korean and Chinese senses',
   {skip:!process.env.MEGULIT_STUDY_TEST_PACK},t=>{
     const dict=new Dictionary(process.env.MEGULIT_STUDY_TEST_PACK);
     t.after(()=>dict.close());
-    const folder=path.dirname(dict.file);
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(folder,'sources.json'),'utf8')),pins);
-    const notices=fs.readFileSync(path.join(folder,'NOTICES.txt'),'utf8');
-    for(const name of ['Wordnet','CMUdict','Wiktionary','CC-CEDICT','Korean'])assert.ok(notices.includes(name),name);
+    const credits={en:['Open English Wordnet','CMUdict','Chinese Open Wordnet','Wiktionary','Princeton','creativecommons.org/licenses/by-sa/4.0'],
+      ko:['National Institute of Korean Language','creativecommons.org/licenses/by-sa/2.0/kr'],zh:['CC-CEDICT','creativecommons.org/licenses/by-sa/4.0']};
+    const seen={};
+    for(const [lang,names] of Object.entries(credits)){
+      const dir=folder(process.env.MEGULIT_STUDY_TEST_PACK,lang),notices=fs.readFileSync(path.join(dir,'NOTICES.txt'),'utf8');
+      for(const name of names)assert.ok(notices.includes(name),lang+' '+name);
+      Object.assign(seen,JSON.parse(fs.readFileSync(path.join(dir,'sources.json'),'utf8')));
+    }
+    assert.deepEqual(Object.keys(seen).sort(),Object.keys(pins).sort());
+    for(const [name,pin] of Object.entries(seen))assert.deepEqual(pin,pins[name]);
     assert.ok(dict.forms('en','went').some(r=>r.lemma==='go'));
     assert.ok(dict.entries('en','went').some(r=>r.phones));
     assert.ok(dict.entries('en','run').some(r=>r.definitions?.some(s=>dict.equivalents(s.ili).includes('奔跑'))));

@@ -334,6 +334,8 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    case 'pack_status':return this.packs().status();
    case 'pack_download':return this.packs().download(request.ids);
    case 'pack_cancel':return this.packs().cancel();
+   /* English, Korean and Chinese dictionaries: the word card, the dictionary page, Settings and video all read this one state */
+   case 'study_dict_status':case 'study_dict_download':case 'study_dict_cancel':case 'study_dict_remove':return require('../core/study-packs.cjs')[request.action.slice('study_dict_'.length)](this.packs(),request.studyLanguage);
    case 'pack_uninstall':return this.packs().uninstall(String(request.id||''));
    case 'model_cancel':return this.models().cancel(String(request.id));
    /* a downloaded model file, never the one the local server has loaded */
