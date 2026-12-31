@@ -43,21 +43,22 @@ test('录下来的原声是能放的 wav', async () => {
 });
 
 const LINES = Array.from({ length: 9 }, (_, at) => ({ start: 1 + at * 4, end: 4 + at * 4, text: ['今日はいい天気ですね', '一緒に散歩に行きませんか', '駅の前で待っています'][at % 3] + (at + 1) }));
-let dictionary, edge, service, page, media, temp, home, expired = false;
+let book, edge, service, page, media, temp, home, expired = false, asked = 0;
 before(async () => {
   if (!hasEdge) return;
   temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-video-player-'));
   const root = path.join(temp, 'root'); fs.mkdirSync(root);
   /* 加来源要把地址加密存下来：用真的密钥工具 */
   fs.mkdirSync(path.join(root, 'native')); require('node:child_process').execFileSync('C:/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe', ['/nologo', '/target:exe', '/optimize+', '/reference:System.Security.dll', '/out:' + path.join(root, 'native', 'KeyVault.exe'), path.join(__dirname, '..', 'native', 'KeyVault.cs')], { windowsHide: true });
-  /* 点词用当场做的一本只有一个词的英语词典；一开始没有，测试里点「下载」才放进去 */
-  const lib = require('../core/study-dictionary.cjs'), folder = path.join(root, 'runtime/dictionaries/study'); fs.mkdirSync(folder, { recursive: true });
-  dictionary = () => { const db = new (require('node:sqlite').DatabaseSync)(path.join(folder, lib.filename)), write = lib.writer(db);
-  write.add('en', 'oewn', { word: 'line', pos: 'n', definitions: [{ gloss: 'a formation of people one behind another', ili: 'i1' }] }); write.equivalent('i1', ['队伍']); write.finish(); db.close(); };
+  /* 点词用当场做的一本只有一个词的英语词典，一开始没有，在词卡里点「下载词典」才装上：下载、验签、解包都是正式的代码，
+     只有签名钥匙和下载地址是测试自己的 */
+  const was = { ...process.env }, kit = require('./helpers/study-packs.cjs'); for (const name of ['MEGULIT_ROOT', 'MEGULIT_WORK']) if (was[name] === undefined) delete process.env[name]; else process.env[name] = was[name];
+  book = kit.pack('en', '1.0.0', rows => { rows.add('en', 'oewn', { word: 'line', pos: 'n', definitions: [{ gloss: 'a formation of people one behind another', ili: 'i1' }] }); rows.equivalent('i1', ['队伍']); });
   const made = sample({ seconds: 40, tracks: [{ language: 'zh', name: '国语', pitch: 300 }, { language: 'ja', name: '日本語', pitch: 600 }] });
   const mkv = made.mkv([{ language: 'ja', name: '日本語', lines: LINES }, { language: 'zh', name: '简体', lines: LINES.map((one, at) => ({ ...one, text: '这是中文第' + (at + 1) + '句' })) }, { language: 'en', name: 'English', lines: LINES.map((one, at) => ({ ...one, text: 'This is line ' + (at + 1) })) }, { language: 'ja', codec: 'pgs', lines: LINES.slice(0, 1) }]), hls = made.hls();
   fs.writeFileSync(path.join(temp, '外挂.srt'), srt(LINES.map(one => ({ ...one, text: '中文' + one.text.at(-1) }))));
   media = http.createServer((req, res) => {
+    if (req.url === '/study-en.zip') { asked++; res.writeHead(200, { 'Content-Length': book.data.length }); res.end(book.data); return; }
     if (req.url === '/a?token=T1') { res.writeHead(302, { Location: '/b?sign=T2' }); res.end(); return; }
     if (expired) { res.writeHead(403); res.end(); return; }
     if (req.url === '/list') { res.end('#EXTM3U\n#EXTINF:-1 group-title="第一组",片子甲\n/b\n#EXTINF:-1 group-title="第二组",片子乙\n/b\n'); return; }
@@ -70,9 +71,15 @@ before(async () => {
   await new Promise(done => media.listen(0, '127.0.0.1', done));
   home = 'http://127.0.0.1:' + media.address().port;
   service = startService(root);
+  const packs = new kit.RuntimePacks(root), entry = { ...book.entry, urls: [home + '/study-en.zip'] }; packs.studyKeys = kit.keys;
+  entry.signature = require('../services/adapter-packs.cjs').sign(kit.packsLib.signed('study-en', entry), kit.privateKey, 'm1').signature;
+  fs.mkdirSync(path.join(root, 'setup'), { recursive: true }); fs.writeFileSync(path.join(root, 'setup', 'runtime.json'), JSON.stringify({ packs: { 'study-en': entry }, mirrors: [] }));
+  /* 装是在测试这边装的：服务是另一个进程，没读到的词典过一秒才再找，装好的消息晚一点给它 */
+  const studyDict = async ({ op, studyLanguage }) => { const now = kit.packsLib[op](packs, studyLanguage); if (now.dictionaries.some(one => one.language === 'en' && one.state === 'installed')) await sleep(1200); return now; };
   /* 测试目录里没有日语分词组件：服务会当场去下载安装，每句日语字幕的分词都等着它。桌面里不要紧；这里请求走 HTTP，浏览器对
      同一个地址最多开六条连接，占满以后英语查词、存设置都发不出去。日语分词在这里直接回「没有」，也不去下载 */
-  const ask = service.call; service.call = (request, ms) => request.message?.type === 'learningRequest' && request.message.command === 'tokenize_text' && !request.context?.studyLanguage
+  const ask = service.call; service.call = (request, ms) => request.message?.type === 'v4' && request.message.action === 'studyDict'
+    ? studyDict(request.message.args).then(value => ({ replies: [{ method: 'v4Deliver', args: [request.message.id, value, ''] }] })) : request.message?.type === 'learningRequest' && request.message.command === 'tokenize_text' && !request.context?.studyLanguage
     ? Promise.resolve({ replies: [{ method: 'learningDeliver', args: [request.message.id, []] }] }) : ask(request, ms);
   page = await startWeb(service); edge = await startEdge(path.join(temp, 'edge'));
   /* 阅读层那个 iframe 在桌面里走 Tauri，这里接到同一个服务上 */
@@ -118,11 +125,14 @@ test('粘贴链接就播；三种语言同一句一起出；点词暂停，关�
   /* 换成学英语：上面那行换成英文，点词查的是英语词典 */
   await edge.evaluate("document.querySelector('[data-vp=subtitles]').click();[...document.querySelectorAll('.vp-menu .vp-columns>*')][1].querySelectorAll('[data-pick]')[2].click();if(!document.querySelector('.vp-menu').hidden)document.querySelector('[data-vp=subtitles]').click()");
   await until(`${ROWS}[0].startsWith('This is line')&&!!${ROWS}[1]`, '英文在上');
-  /* 英语词典平时要另外下载（没下载时点词卡自己会说，见 study-dictionary）；没读到的文件过一秒才再找 */
-  dictionary(); await new Promise(done => setTimeout(done, 1200));
+  /* 还没下载英语词典：词卡里就有下载按钮，点了才下，下完在同一张卡里出释义，画面一直停着 */
   await clickWord('line');
   await until(CARD, '查词卡');
+  const OFFER = CARD.slice(2) + ".querySelector('.megulit-study-dict button')";
+  await until(`${OFFER}?.textContent==='下载词典'`, '词卡里的下载入口'); assert.equal(asked, 0, '没点不下载');
+  await edge.evaluate(`window.__card=${CARD.slice(2)};${OFFER}.click()`);
   await until(`${CARD.slice(2)}.innerText.includes('formation of people')`, '英语释义');
+  assert.deepEqual(await edge.evaluate(`[window.__card===${CARD.slice(2)},!!${OFFER}]`), [true, false], '还是那张卡，下载入口收走'); assert.ok(asked > 0);
   assert.equal(await edge.evaluate(`${V}.paused`), true);
   await until('window.__T.posts.length===1', '录好这一句');
   const clip = await edge.evaluate('window.__T.posts[0]');
