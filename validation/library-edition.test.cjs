@@ -99,6 +99,8 @@ test('库主题：旧的 old 偏好打开原创主题；默认标准且不显示
   const saved = () => edge.evaluate("localStorage.getItem('megulit-library-edition')");
   assert.equal(await selected(), 'standard', '默认选中当前的标准主题');
   const position = () => edge.evaluate(`(() => { const {x,y} = ${hint}.getBoundingClientRect(); return [x,y]; })()`);
+  // the chooser stands in the page and comes in with it: its place counts once that entrance is over
+  await until(`!document.getAnimations().some(a => a.playState === 'running' && a.effect?.target?.contains(${hint}))`, '页面进场动画结束');
   const original = await position();
   await preview('original');
   assert.deepEqual(await position(), original, '切换预览时按钮位置固定');
