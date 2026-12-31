@@ -13,6 +13,8 @@ test('复习 names the waiting cards and the refused ones, in three languages, w
  const root=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-queue-page-'));let browser;
  t.after(async()=>{await browser?.stop();server.close();await fs.promises.rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
  browser=await startEdge(path.join(root,'edge'));
+ /* the armed 删除 goes back to asking when it loses the focus; a page that is not the active window may lose it at any time */
+ await browser.send('Emulation.setFocusEmulationEnabled',{enabled:true});
  await browser.send('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
  const ev=expr=>browser.evaluate(expr),until=async(expr,label)=>{for(let i=0;i<300;i++){if(await ev(expr).catch(()=>false))return;await new Promise(r=>setTimeout(r,50));}throw Error('timed out: '+label);};
  let script=null;
