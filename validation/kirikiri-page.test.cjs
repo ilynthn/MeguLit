@@ -350,3 +350,16 @@ test('E426 a translation shown changed on the page grid (the grid sets the inden
  b.refreshPageTranslations();const r=b.islandPage.model.records[0];const again=sent.filter(m=>m.text===r.source).at(-1);b.deliverPageTranslation(again.id,'　另一个译文。');
  assert.equal(typed.length,once+1,'a new translation types out once');
 });
+
+/* 2026-12-31 吉原彼岸花（吉原彼岸花）, live: the picked stream said one character a sentence, 「（」 60 ms after the reader had the whole line and
+   「じ」 0.17 s after the engine had drawn the next one; both took the sentence's place, and 「じ」 was translated. */
+for(const pieces of [false,true])test('主流每句只给第一个字：台词仍是引擎画出的整句，不被那一个字顶掉'+(pieces?'（没校准过的游戏）':''),t=>{
+ const f=fixture(t),three='（……夜にはこの暑さも少しは引くかしら）',four='じっとしていても息があがり、汗ばんでしまうようなこの季節。';
+ f.hook.profile={...f.hook.profile,source:{...f.hook.profile.source,drawnPieces:pieces}};
+ f.begin(3,false,false);f.tick(300);f.end(3,false,three,false);f.tick(450);assert.deepEqual(f.sources(),[three]);
+ f.hookLine('（');f.tick(1000);assert.deepEqual(f.sources(),[three],'整句已经在了，晚到的一个字不算新的一句');
+ f.hook.advance();f.tick(50);f.begin(4,false,false);f.tick(300);f.end(4,false,four,false);f.tick(170);f.hookLine('じ');f.tick(2000);
+ assert.deepEqual(f.sources(),[three,four]);
+ /* the next sentence begins like this one: it is read before the engine has drawn it */
+ f.hook.advance();f.tick(50);f.hookLine('じっと');f.tick(2000);assert.equal(f.sources().at(-1),'じっと');
+});
