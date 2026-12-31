@@ -66,7 +66,12 @@ before(async () => {
   });
   await new Promise(done => media.listen(0, '127.0.0.1', done));
   home = 'http://127.0.0.1:' + media.address().port;
-  service = startService(root); page = await startWeb(service); edge = await startEdge(path.join(temp, 'edge'));
+  service = startService(root);
+  /* 测试目录里没有日语分词组件：服务会当场去下载安装，每句日语字幕的分词都等着它。桌面里不要紧；这里请求走 HTTP，浏览器对
+     同一个地址最多开六条连接，占满以后英语查词、存设置都发不出去。日语分词在这里直接回「没有」，也不去下载 */
+  const ask = service.call; service.call = (request, ms) => request.message?.type === 'learningRequest' && request.message.command === 'tokenize_text' && !request.context?.studyLanguage
+    ? Promise.resolve({ replies: [{ method: 'learningDeliver', args: [request.message.id, []] }] }) : ask(request, ms);
+  page = await startWeb(service); edge = await startEdge(path.join(temp, 'edge'));
   /* 阅读层那个 iframe 在桌面里走 Tauri，这里接到同一个服务上 */
   await edge.send('Page.addScriptToEvaluateOnNewDocument', { source: `if(location.pathname.includes('/reader/'))window.__TAURI_INTERNALS__={transformCallback:f=>{const i=Math.floor(Math.random()*1e9);window['_'+i]=f;return i},unregisterCallback(){},invoke:async(cmd,args)=>{if(cmd!=='service')return null;const r=await fetch('/svc',{method:'POST',body:JSON.stringify(args.request)}).then(x=>x.json());if(!r.ok)throw r.error;return r.data}};` });
   await openAppPage(edge, 'home', `http://127.0.0.1:${page.address().port}/#%7B%7D`);
