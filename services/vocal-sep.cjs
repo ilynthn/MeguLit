@@ -40,14 +40,20 @@ function prepare(root){if(ready(root))return Promise.resolve(true);if(process.en
    One clip at a time, at low priority. A card's clip goes before the clips kept for lines (line:true); of those only the newest waits, and
    one a newer line pushed out resolves to null at once, so its recording is kept as it is. */
 const cards=[];let line=null,busy=false;
+/* What one separation needs free (NEEDS_MB of vocal-sep.py, which looks once more itself). commitFree: asks what Windows can still promise,
+   from a program that runs anyway, so a computer without that memory starts no Python for each line. It is asked again for every clip: the
+   first one after the memory is back is separated. */
+const NEEDS_MB=3072;let tooFull=false;
+async function enough(root,commitFree){const free=await commitFree?.();if(!Number.isFinite(free))return true;
+ const full=free<NEEDS_MB;if(full!==tooFull){tooFull=full;log(root,full?'not started: '+free+' MB of memory free, '+NEEDS_MB+' needed; recordings are kept as they are':'memory is back: '+free+' MB free');}return !full;}
 function next(){if(busy)return;const job=cards.shift()||line;if(!job)return;if(job===line)line=null;busy=true;job.work().then(job.resolve,()=>job.resolve(null)).finally(()=>{busy=false;next();});}
 function queued(work,forLine){return new Promise(resolve=>{const job={work,resolve};if(forLine){line?.resolve(null);line=job;}else cards.push(job);next();});}
 // Separate one WAV clip (Buffer or base64). Resolves to a WAV Buffer of the voice alone, or null when not ready, failed or pushed out.
-function isolate(root,wav,{line:forLine=false}={}){const input=Buffer.isBuffer(wav)?wav:Buffer.from(String(wav||''),'base64');if(input.length<1000)return Promise.resolve(null);
+function isolate(root,wav,{line:forLine=false,commitFree}={}){const input=Buffer.isBuffer(wav)?wav:Buffer.from(String(wav||''),'base64');if(input.length<1000)return Promise.resolve(null);
  if(!ready(root)){prepare(root);return Promise.resolve(null);}
- return queued(async()=>{if(Memory.held())return null;const id=createHash('sha1').update(input).digest('hex').slice(0,12),src=path.join(dir(root),'in-'+id+'.wav'),dst=path.join(dir(root),'out-'+id+'.wav');
+ return queued(async()=>{if(Memory.held()||!await enough(root,commitFree))return null;const id=createHash('sha1').update(input).digest('hex').slice(0,12),src=path.join(dir(root),'in-'+id+'.wav'),dst=path.join(dir(root),'out-'+id+'.wav');
   try{fs.writeFileSync(src,input);const started=Date.now();await run(pythonExe(),['-I',script,pylib(root),modelPath(root),src,dst],120000,true);const out=fs.readFileSync(dst);log(root,'isolated '+(input.length/48000).toFixed(1)+' s in '+(Date.now()-started)+' ms');return out.length>44?out:null;}
   catch(e){if(Memory.short(e.stderr,{cpuOnly:true}))Memory.note();log(root,'isolate failed '+String(e.stderr||e.message).slice(-300));return null;}
   finally{fs.rmSync(src,{force:true});fs.rmSync(dst,{force:true});}},forLine);}
 const status=root=>({ready:ready(root),preparing:!!preparing,error:lastError});
-module.exports={isolate,prepare,ready,status,MODEL,PACKAGES};
+module.exports={isolate,prepare,ready,status,MODEL,PACKAGES,NEEDS_MB};

@@ -95,7 +95,7 @@ class GalNative {
     const child=this.process;
     const lost=(code,signal)=>{
       if(this.stopped||this.process!==child)return;
-      this.process=null;
+      this.process=null;this.memoryTold(null);
       this.cancelRebind();
       this.hooks.trace?.('window bridge exit code='+code+' signal='+signal);
       this.notify({type:'error',bound:false,hotkey:undefined,error:'READER_NATIVE_EXITED'},true);
@@ -110,6 +110,7 @@ class GalNative {
     createInterface({ input: child.stdout }).on('line', line => {
       if(this.stopped||this.process!==child)return;
       let message;try{message=JSON.parse(line);}catch{return;}
+      if(message?.type==='memory'){this.memoryTold(message.commitFreeMB);return;}/* about the computer, whatever the window */
       if(!message||!this.acceptWindowMessage(message))return;
       /* a program the one on record started (core/game-handoff.cjs): the game's settings are kept by the program on record */
       if(message.type==='bound'&&message.gameExecutable){const key=require('./game-handoff.cjs').recordHash(this.layout.root,message.gameExecutable);if(key)message.gameStyleKey=key;}
@@ -128,7 +129,7 @@ class GalNative {
       if(message.type==='sceneShot'){const pending=this.mediaPending?.get('s'+message.id);if(pending){this.mediaPending.delete('s'+message.id);pending(message);}return;}
       if(message.type==='rawFrame'){const pending=this.mediaPending?.get('r'+message.id);if(pending){this.mediaPending.delete('r'+message.id);pending(message);}return;}if(message.type==='sceneFrame'||message.type==='sceneProbe'){const key=(message.type==='sceneFrame'?'f':'p')+message.id,pending=this.mediaPending?.get(key);if(pending){this.mediaPending.delete(key);pending(message);}return;}
       if(message.type==='mediaClip'){const pending=this.mediaPending?.get(String(message.id));if(pending){this.mediaPending.delete(String(message.id));pending(message);}return;}
-      if (message.type === 'ready') { this.configureWindow(message); this.notify({ hotkey:message.hotkey, coverHotkey:message.coverHotkey, modeHotkey:message.modeHotkey, coverEnabled:message.coverEnabled, message:message.hotkey?'全局 Alt+T 已就绪，可选择并绑定游戏窗口':'全局 Alt+T 被占用，可在 ToMe 窗口内按 Alt+T' }); return; }
+      if (message.type === 'ready') { this.tellsMemory=message.memory===true;this.configureWindow(message); this.notify({ hotkey:message.hotkey, coverHotkey:message.coverHotkey, modeHotkey:message.modeHotkey, coverEnabled:message.coverEnabled, message:message.hotkey?'全局 Alt+T 已就绪，可选择并绑定游戏窗口':'全局 Alt+T 被占用，可在 ToMe 窗口内按 Alt+T' }); return; }
       if(['normal','translation'].includes(message.interfaceMode)){if(this.pending)this.pending.settings.interfaceMode=message.interfaceMode;this.save({...this.preferences,interfaceMode:message.interfaceMode},false);}
       if (message.type === 'bound' && message.processName) {this.artScanKey='';this.state={...this.state,...message}; /* 2026-11-19 the full program path is remembered with the name, so a game of another folder with the same program name (BGI.exe) is never auto-bound to this record; an old record learns its path at the first bind */const prev=this.pending?.settings||this.preferences;this.save({ ...prev, gameProcess: message.processName, gameExecutable: String(message.gameExecutable||(prev.gameProcess===message.processName?prev.gameExecutable||'':'')), bindEnabled: true }, false); this.pending=null; }
       if(message.type==='error')this.pending=null;
@@ -539,6 +540,10 @@ class GalNative {
    return new Promise(resolve=>{const map=this.mediaPending||(this.mediaPending=new Map());const timer=setTimeout(()=>{map.delete(id);resolve(null);},6000);timer.unref?.();
     map.set(id,m=>{clearTimeout(timer);/* E454 keep only the spoken run, not the music after it */let wav=i>=0&&m.voiced&&m.wav?m.wav:'';if(wav){try{const t=require('./voice-trim.cjs').trimWav(wav,lines[i].text,{carry:i>0});if(t)wav=t.data?t.data.toString('base64'):'';}catch{}}resolve({audio:wav?{data:wav}:null,screenshot:m.jpeg||null,matched:i>=0,recording:!!m.recording,error:m.audioError||''});});
     this.send({type:'mediaClip',id,from,to,screenshot});});}
+  /* the memory Windows can still promise to programs, in MB, asked of the bridge, which runs anyway; null when it cannot say
+     (an older bridge, or it has ended) */
+  commitFree(){if(!this.tellsMemory||!this.process||this.stopped)return Promise.resolve(null);return new Promise(resolve=>{(this.memoryAsks||=[]).push(resolve);this.send({type:'memory'});});}
+  memoryTold(mb){const asks=this.memoryAsks||[];this.memoryAsks=[];for(const resolve of asks)resolve(mb>=0&&mb!==null?mb:null);}
   // Frosted-glass panels: a single frame of the game window only (ToMe's overlay is a separate window, not captured).
   /* 2026-11-12 one clean capture of the game window with its looks score and difference hash (scene-shots.cjs) */
   /* 2026-11-21 runtime sample (owner's screenshot policy): the whole client area, at its own size (kept on this PC) and scaled to a
@@ -735,7 +740,7 @@ class GalNative {
    const key=JSON.stringify(s);if(!boundary&&key===this.artScanKey)return;this.artScanKey=key;this.send({type:'artScan',...s});}
   stop() {
     if(this.stopping)return this.stopping;
-    this.stopped=true;this.cancelRebind();clearTimeout(this.artScanTimer);clearTimeout(this.choiceWait);clearTimeout(this.controller?.styleTimer);
+    this.stopped=true;this.memoryTold(null);this.cancelRebind();clearTimeout(this.artScanTimer);clearTimeout(this.choiceWait);clearTimeout(this.controller?.styleTimer);
     const stops=[()=>this.compositor?.stop(),()=>this.locateHost?.stop(),()=>this.placement?.stop(),()=>this.styleSync?.stop(),()=>this.hooks.stop(),
       ()=>require('./owned-exit.cjs').trackStop(this,this.process,()=>{this.send({type:'quit'});this.process?.stdin.end();})];
     const result=Promise.allSettled(stops.map(async stop=>stop())).then(results=>{const failed=results.find(r=>r.status==='rejected');if(failed)throw failed.reason;this.stopError=null;});

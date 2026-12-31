@@ -33,7 +33,7 @@ test('skipping through voiced lines leaves one separation waiting, a card goes b
  assert.deepEqual(got,{1:1,2:null,3:null,4:null,5:null,6:6,card:9},'a line pushed out keeps its recording');
  assert.deepEqual(low.map(l=>l[1]),[1,2,3].map(()=>os.constants.priority.PRIORITY_LOW));
  const py=fs.readFileSync(path.join(__dirname,'..','services','vocal-sep.py'),'utf8');assert.match(py,/intra_op_num_threads = min\(4, max\(1, /);
- assert.match(fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8'),/isolate\(this\.root,wav,\{line:true\}\)/,'the reader marks the clips of lines');});
+ assert.match(fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8'),/isolate\(this\.root,wav,\{line:true,/,'the reader marks the clips of lines');});
 
 /* #2835: every voiced line took up to 5.2 GB; on a computer whose page file could not grow the window bridge died of it. The program itself runs, with
    stand-ins for numpy and onnxruntime that write down how the session was asked for. */

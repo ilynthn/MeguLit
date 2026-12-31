@@ -32,6 +32,12 @@ public sealed class GameAudio:IDisposable{
  static extern void ActivateAudioInterfaceAsync([MarshalAs(UnmanagedType.LPWStr)] string path,ref Guid iid,IntPtr activationParams,IActivateAudioInterfaceCompletionHandler handler,out IActivateAudioInterfaceAsyncOperation operation);
  sealed class Completion:IActivateAudioInterfaceCompletionHandler,IAgileObject{public readonly ManualResetEvent Done=new ManualResetEvent(false);public void ActivateCompleted(IActivateAudioInterfaceAsyncOperation operation){Done.Set();}}
 
+ /* What Windows can still promise to programs (memory and page file), in MB; -1 when it does not say. Asked before a recording is separated
+    (services/vocal-sep.cjs): Node cannot read it, and every other way starts a program. */
+ [StructLayout(LayoutKind.Sequential)]struct MemoryStatus{public uint Length,Load;public ulong TotalPhys,AvailPhys,TotalPageFile,AvailPageFile,TotalVirtual,AvailVirtual,AvailExtended;}
+ [DllImport("kernel32.dll")]static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+ public static long CommitFreeMB(){var s=new MemoryStatus();s.Length=(uint)Marshal.SizeOf(typeof(MemoryStatus));return GlobalMemoryStatusEx(ref s)?(long)(s.AvailPageFile>>20):-1;}
+
  public bool Active{get{return Running;}}
  public void Start(uint pid){if(Running&&pid==Pid)return;Stop();Pid=pid;Error="";lock(Gate){Written=0;LastAt=0;}Running=true;Worker=new Thread(Run){IsBackground=true,Name="MeguLit game audio"};Worker.SetApartmentState(ApartmentState.MTA);Worker.Start();}
  public void Stop(){Running=false;var w=Worker;Worker=null;if(w!=null)w.Join(1500);}
