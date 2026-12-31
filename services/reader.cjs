@@ -1225,7 +1225,7 @@ class Reader{
  /* 2026-12-15 (owner: the Alt+T header showed 「CLANNAD HD 4月14日(月)」, the window title with the game's own date): the header names the
     bound work by its library title, the name the library cards show (core/library-title.cjs owns it); '' when the program has
     no library row, and the page keeps the window title (gal.js paintBoundWindow). Sent again when the page asks for its profile. */
- sendWorkTitle(title=this.workTitle){this.workTitle=String(title||'').trim().slice(0,240);this.emit('reader-event',{type:'call',method:'galWorkTitle',args:[this.workTitle]});}
+ sendWorkTitle(title=this.workTitle){this.workTitle=String(title||'').trim().slice(0,240);this.gal?.styleSync?.setWorkName?.(this.workTitle);this.emit('reader-event',{type:'call',method:'galWorkTitle',args:[this.workTitle]});}
  /* the library row of the program now bound: its id, names, game profile, text source, work prompt (called again when an
     emulator switches games, services/emulator-games.cjs) */
  /* 2026-12-12 unified level (services/xp.cjs): checked at most once a minute while lines come in, off the line's own path; a rise shows the overlay's corner note (xp-note.js) unless reader|xp_level_note is off. The first check only takes the baseline. */

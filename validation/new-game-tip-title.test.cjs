@@ -28,7 +28,7 @@ function session(t){
  const sent=[],style=new GameStyleSync({native:dir,config:dir},m=>sent.push(m),()=>{throw new Error('no probe is started here');});
  let state={},preferences={autoGameStyle:true,bindEnabled:true,gameProcess:A.process};
  t.after(()=>style.stop?.());
- return {sent,notify(message){state={...state,...message};if(message.type==='bound'&&message.processName)preferences={...preferences,gameProcess:message.processName};style.configure(preferences,state);return sent.splice(0);}};
+ return {sent,style,notify(message){state={...state,...message};if(message.type==='bound'&&message.processName)preferences={...preferences,gameProcess:message.processName};style.configure(preferences,state);return sent.splice(0);}};
 }
 
 test('a game that closed is not announced as a new launch of its work',t=>{
@@ -43,6 +43,19 @@ test('a game that closed is not announced as a new launch of its work',t=>{
  s.notify(closed());
  const again=s.notify(bound({...B,pid:50000,started:'639318920000000000'})).filter(m=>m.gameStyleState==='profile');
  assert.equal(again.length,1);assert.equal(again[0].gameStyleKey,B.key);
+});
+
+/* 2026-12-31 a BGI game that opens on its serial number box: the window that is bound carries the engine's name */
+const ENGINE={key:'c'.repeat(64),pid:61000,started:'639320000000000000',hwnd:'778899',title:'Ethornell - BURIKO General Interpreter',process:'BGI'},WORK='素晴らしき日々';
+test('the settings of a work are kept under its library title, not the caption of the window that was bound',t=>{
+ const {Reader}=require('../services/reader.cjs'),s=session(t);
+ assert.equal(s.notify(bound(ENGINE))[0].gameStyleGameName,ENGINE.title,'no library title yet');
+ const reader={gal:{styleSync:s.style},emit(){}};
+ Reader.prototype.sendWorkTitle.call(reader,WORK);
+ s.style.replay();assert.equal(s.sent.splice(0).at(-1).gameStyleGameName,WORK);
+ assert.ok(s.style.saveProfile({fontSize:30},'text',ENGINE.key));assert.equal(s.style.profiles[ENGINE.key].name,WORK);
+ Reader.prototype.sendWorkTitle.call(reader,'');s.sent.length=0;
+ assert.equal(s.notify(bound(B))[0].gameStyleGameName,B.title,'a program that is not in the library keeps its window title');
 });
 
 const STUB=`<script>window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args&&args.request||{};
@@ -75,6 +88,11 @@ test('one session, game A then game B: the 新游戏提示 that comes up for B i
  assert.equal(await step(closed(),false),null,'game A closed: no tip while no game is open');
  assert.equal(await step(unbound(),false),null);
  assert.equal(await step(bound(B),false),'「星空列车与白的旅行」新游戏提示','game B started: the tip names game B');
+ await cdp.evaluate("document.querySelector('.megulit-first-run button').click()");await step(closed(),false);await step(unbound(),false);
+ /* the caption is the engine's, and the library title comes a moment after the profile (services/reader.cjs bindLibraryGame) */
+ await step(bound(ENGINE),false);
+ assert.equal(await cdp.evaluate(`__megulitChinese.galWorkTitle('${WORK}');document.querySelector('.megulit-first-run b').textContent`),'「'+WORK+'」新游戏提示','the tip names the work');
+ await cdp.evaluate("document.querySelector('.megulit-first-run button').click();__megulitChinese.galWorkTitle('')");
  const counts=await cdp.evaluate(`JSON.parse(localStorage.getItem('megulit-new-game-tip')||'{}')`);
  assert.equal(counts[A.key].count,1,'game A was started once and its tip counted once');assert.equal(counts[B.key].count,1);
 });
