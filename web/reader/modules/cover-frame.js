@@ -46,15 +46,16 @@
   zh:{blend:'原位换字',blur:'夜幕',panel:'玻璃',paper:'和纸',useDefault:'恢复默认',fromGame:'跟游戏框',
    blendDesc:'只抹掉游戏这一句的字，在原处换上 MeguLit 的字，对话框和按钮都不动',blurDesc:'没有边框，把对话框一带模糊、压暗，四周淡进画面',panelDesc:'圆角毛玻璃面板，底色跟游戏的对话框走，也可以自己选色',paperDesc:'乳白的纸面，墨色的字，暗的场景里也好认',
    noPlate:'还没取到空对话框的画面，这一页先不换',stale:'画面和取到的空框对不上，先不换，空框出现时再换',
-   cpuFill:'这个对话框有花纹，没有独立显卡精修，擦掉的地方可能看得出来',noRows:'没在对话框里找到这一句游戏的字，这一句没有换',fits:'这部游戏的字按原位摆放，悬浮框跟着字走，位置和大小不用调',away:'MeguLit 现在被 Alt+H 藏起来了，再按一次 Alt+H 就能看到悬浮框'},
+   cpuFill:'这个对话框有花纹，没有独立显卡精修，擦掉的地方可能看得出来',noRows:'没在对话框里找到这一句游戏的字，这一句没有换',fits:'这部游戏的字按原位摆放，悬浮框跟着字走，位置和大小不用调'},
   en:{blend:'Replace in place',blur:'Veil',panel:'Glass',paper:'Paper',useDefault:'Reset to default',fromGame:'Match the game',
    blendDesc:"Erases only this line's text from the game and draws MeguLit's in the same place; the box and its buttons stay as they are",blurDesc:'No edges: the area of the dialogue box is blurred and darkened, and fades into the picture',panelDesc:"Rounded frosted glass in the colour of the game's dialogue box, or a colour you pick",paperDesc:'Milky paper with ink-coloured text, easy to read in dark scenes too',
    noPlate:'No picture of the empty box yet, so this page is not replaced for now',stale:'The picture no longer matches the empty box, so nothing is replaced until the box is empty again',
-   cpuFill:'This box is patterned and there is no GPU to refine the fill, so the erased part may show',noRows:"The game's text for this line was not found in the box, so this line is not replaced",fits:"In this game the text stays where the game puts it, so the frame follows it and needs no position or size",away:'Alt+H has MeguLit hidden right now. Press Alt+H again to see the floating box'},
+   cpuFill:'This box is patterned and there is no GPU to refine the fill, so the erased part may show',noRows:"The game's text for this line was not found in the box, so this line is not replaced",fits:"In this game the text stays where the game puts it, so the frame follows it and needs no position or size"},
   ja:{blend:'その場で差し替え',blur:'ベール',panel:'ガラス',paper:'和紙',useDefault:'既定に戻す',fromGame:'枠の色に合わせる',
    blendDesc:'この台詞のゲームの文字だけを消し、同じ場所に MeguLit の文字を描きます。枠やボタンはそのままです',blurDesc:'枠なしで、台詞枠のあたりをすりガラスのように暗くぼかし、周りは画面に溶け込みます',panelDesc:'角の丸いすりガラス。色は台詞枠に合わせるか、好きな色を選べます',paperDesc:'乳白色の紙に墨色の文字。暗い場面でも読みやすい',
    noPlate:'空の会話枠をまだ取れていないので、このページはまだ差し替えていません',stale:'画面が空の枠と合わないので、枠が空になるまで差し替えません',
-   cpuFill:'模様のある枠で、GPU がないため仕上げができません。消した跡が見えることがあります',noRows:'この台詞のゲームの文字が枠の中に見つからないため、この台詞は差し替えていません',fits:'このゲームでは文字を元の位置に置くため、枠は文字に合わせて動き、位置や大きさの調整は不要です',away:'いまは Alt+H で MeguLit を隠しています。もう一度 Alt+H を押すとフローティング枠が見えます'}};
+   cpuFill:'模様のある枠で、GPU がないため仕上げができません。消した跡が見えることがあります',noRows:'この台詞のゲームの文字が枠の中に見つからないため、この台詞は差し替えていません',fits:'このゲームでは文字を元の位置に置くため、枠は文字に合わせて動き、位置や大きさの調整は不要です'}};
+ const boxOn=p=>window.MeguLitFloatingBox?.on(p)===true;
  /* one text with the main window's notice (web/cover-exclusive-notice.js, by bootstrap.js) */
  for(const l of Object.keys(T))T[l].exclusive=window.__megulitCoverExclusiveNotice?.[l]||'';
  const lang=()=>{const l=(document.documentElement.lang||'zh').slice(0,2);return T[l]?l:'zh';};
@@ -283,7 +284,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  /* Shown while there is a line of the reader's in the dialogue (the hook reader is visible and holds text); a short gap between two
     lines does not take it away, so it never flickers from line to line. */
  function wanted(){
-  const p=prefs();if(p.coverFrame!==true||p.display==='none')return false;
+  const p=prefs();if(!boxOn(p)||p.display==='none')return false;
   const body=document.body;
   if(!body.classList.contains('megulit-gal-bound')||!body.classList.contains('megulit-ui-translation'))return false;
   if(body.matches('.megulit-cover-hidden,.megulit-dialog-hidden,.megulit-choice-only,.megulit-place-gone,.megulit-place-garbled,.megulit-line-unreadable'))return false;
@@ -476,7 +477,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  }
  /* 原位换字 asks the bridge once and keeps asking while the user has it chosen: a line hidden with the game's text (a CG, the box
     hidden) does not turn the bridge's reads off, so the text check follows the text back and the models stay warm */
- const keepInPlace=()=>prefs().coverFrame===true&&chosen()==='blend'&&asked.startsWith('inplace ');
+ const keepInPlace=()=>boxOn(prefs())&&chosen()==='blend'&&asked.startsWith('inplace ');
  /* background.js glassReport: the area to read for the frame (device px); none while hidden or while the box's own picture shows */
  b.coverFrameGlass=()=>{
   if(drag)return drag.glass;
@@ -523,8 +524,8 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   if(performance.now()-leaving>=180){frame.hidden=true;rect=null;window.__megulitHitRegionsRefresh?.(true);}}
  function tick(){
   if(drag){if(!bound?.card?.closest('[open]'))drag.cancel();return;}
-  document.body.classList.toggle('megulit-cover-frame-on',prefs().coverFrame===true&&prefs().display!=='none');
-  const now=performance.now(),want=wanted();resized();if(want)lastWanted=now;else if(prefs().coverFrame!==true)lastWanted=0; /* turned off: at once, not after the gap between two lines */
+  document.body.classList.toggle('megulit-cover-frame-on',boxOn(prefs())&&prefs().display!=='none');
+  const now=performance.now(),want=wanted();resized();if(want)lastWanted=now;else if(!boxOn(prefs()))lastWanted=0; /* turned off: at once, not after the gap between two lines */
   watch();
   const shown=look==='inplace'&&!frame.hidden;
   const next=want||!frame.hidden&&!shown&&now-lastWanted<HIDE_MS?area():null;
@@ -532,7 +533,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const onPage=isPage(next),erase=!!next&&chosen()==='blend'&&!onPage&&!hidden(),answer=erase&&inplace&&inplace.for===line?inplace:null;
   const hold=!!next&&(next.perLine&&waiting&&!erase||erase&&!answer);
   document.body.classList.toggle('megulit-cover-wait',hold);
-  if(!want&&(frame.hidden||shown||now-lastWanted>=HIDE_MS)){moved(null);if(shown)hideNow();else hide();if(!keepInPlace())ask(false,false);plain(false);gameText(null);if(prefs().coverFrame!==true)follow(null);cardState();return;}
+  if(!want&&(frame.hidden||shown||now-lastWanted>=HIDE_MS)){moved(null);if(shown)hideNow();else hide();if(!keepInPlace())ask(false,false);plain(false);gameText(null);if(!boxOn(prefs()))follow(null);cardState();return;}
   if(!next){moved(null);hide();ask(false,false);plain(false);gameText(null);follow(null);cardState();return;}
   /* 原位换字 while MeguLit hides the game's text: nothing of the game's to erase, the reader's line is already in its place */
   if(chosen()==='blend'&&!onPage&&hidden()){rect=next;look='inplace';note='';ask(false,false);hideNow();plain(false);gameText(null);follow(null);data('look',look);data('wanted','blend');data('note',note);cardState();return;}
@@ -596,7 +597,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  function moved(s){lastShift=s;if(drag)s={x:(s?.x||0)+drag.dx,y:(s?.y||0)+drag.dy};const on=!!s&&(s.x!==0||s.y!==0);applied=on?s:{x:0,y:0};if(document.body.classList.contains('megulit-cover-moved')!==on)document.body.classList.toggle('megulit-cover-moved',on);
   css(document.body,'--megulit-cover-shift',on?s.x+'px '+s.y+'px':'');}
  /* the frame takes the pointer only while Alt+T is open (a drag moves it); otherwise a click on its blank part is the game's */
- function grab(){const on=!!bound?.card?.closest('[open]')&&prefs().coverFrame===true&&chosen()!=='blend'&&!frame.hidden&&!page()&&!fits();
+ function grab(){const on=!!bound?.card?.closest('[open]')&&boxOn(prefs())&&chosen()!=='blend'&&!frame.hidden&&!page()&&!fits();
   if(on!==('grab' in frame.dataset)){if(on)frame.dataset.grab='';else delete frame.dataset.grab;window.__megulitHitRegionsRefresh?.(true);}grip();}
  /* the edges lie on the frame's own box (without its fades), over the line */
  function grip(){if(drag?.size)return;const on='grab' in frame.dataset&&!frame.hidden&&!!rect;if(grips.hidden===on)grips.hidden=!on;if(!on)return;
@@ -722,7 +723,7 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
  }
  /* the card follows the frame only when what it shows changes; gal.js paints it when it fills the menu, and its own input repaints it */
  let shownState='';
- function cardState(){grab();const s=note+'|'+frame.hidden+'|'+fits()+'|'+away();if(s!==shownState){shownState=s;paintCard();}}
+ function cardState(){grab();const s=note+'|'+frame.hidden+'|'+fits();if(s!==shownState){shownState=s;paintCard();}}
  (window.__megulitReaderIntervals?.set||setInterval)(tick,120);
  /* 2026-12-18 live test (euphoria): on the next line the patch of the line before lay over the new line's text for up to a tick
     (about 180 ms seen). A patch is of its own line only: it goes the moment the line changes */
@@ -811,9 +812,6 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   addEventListener('megulit-language-change',paintCard,o);
   card.closest('dialog')?.addEventListener('close',()=>{controller.abort();if(bound?.card===card)bound=null;},o);
  }
- /* 2026-12-31 (#2947): the frame switched on here while Alt+H had MeguLit away changed nothing to be seen, and stood there at the next
-    Alt+H: it looked as if Alt+H had switched the display. The card says it */
- const away=()=>document.body.classList.contains('megulit-cover-hidden');
  function paintCard(){
   const card=bound?.card;if(!card||!card.isConnected||!card.closest('[open]'))return;
   const select=card.querySelector('[name=galCoverFrameLook]'),on=card.querySelector('[name=galCoverFrame]')?.checked===true;
@@ -826,11 +824,11 @@ body[data-cover-plain~=ruby] #reader-host .megulit-hook-reader .megulit-ruby-bas
   const back=card.querySelector('[data-cover-default]');if(back){back.hidden=!on||!changed(card);if(back.textContent!==t('useDefault'))back.textContent=t('useDefault');}
   const match=card.querySelector('[data-cover-tint-game]');if(match&&match.textContent!==t('fromGame'))match.textContent=t('fromGame');
   const desc=card.querySelector('[data-cover-look-desc]'),about=on?t(current+'Desc'):'';if(desc&&desc.textContent!==about)desc.textContent=about;
-  const state=card.querySelector('[data-cover-frame-state]'),text=on&&exclusive?t('exclusive'):on&&away()?t('away'):on&&note&&(!frame.hidden||current==='blend')?t(note):on&&fits()&&!frame.hidden?t('fits'):'';if(state&&state.textContent!==text)state.textContent=text;
+  const state=card.querySelector('[data-cover-frame-state]'),text=on&&exclusive?t('exclusive'):on&&note&&(!frame.hidden||current==='blend')?t(note):on&&fits()&&!frame.hidden?t('fits'):'';if(state&&state.textContent!==text)state.textContent=text;
  }
  addEventListener('megulit-menu-tab',onMenu);
  /* gal.js measureRuby: how far readings may reach sideways while the frame is on (its box, also before its first show) */
- b.coverFrameBounds=()=>{if(prefs().coverFrame!==true||!wanted())return null;const r=rect||area();return r?{left:r.left,right:r.left+r.width}:null;};
+ b.coverFrameBounds=()=>{if(!boxOn(prefs())||!wanted())return null;const r=rect||area();return r?{left:r.left,right:r.left+r.width}:null;};
  /* interaction.js: where the frame is painted (a pass region: a click there is the game's) and where the wheel is MeguLit's; on a
     page of full-screen text both are the frame's lines */
  b.coverFrameShapes=()=>{

@@ -6,6 +6,7 @@
    AliceDraw.h, core/alice-draw.cjs) now gives each character the box the engine gave it and keeps the game's characters
    unseen while MeguLit shows its own. Here: the library calls read from a game's .ain, the control file, and the records
    turned into the reader's lines. */
+require('./helpers/floating-box.cjs'); /* 悬浮框 offered */
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),zlib=require('node:zlib');
 const HLL=require('../services/original-engines/system4-hll.cjs');
