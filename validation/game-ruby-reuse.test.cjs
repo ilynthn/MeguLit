@@ -20,6 +20,8 @@ const readings = {
   上: ['うえ', 'うわ', 'かみ', 'じょう'],
   島: ['しま', 'とう'],
   日本人: ['にほんじん', 'にっぽんじん'],
+  出来事: ['できごと'],
+  運命: ['うんめい', 'さだめ'],
 };
 fs.writeFileSync(path.join(dictionaries, 'jmdict.json'), JSON.stringify([
   ...Object.entries(readings).map(([spelling, readings], id) => ({ id, spellings: [spelling], readings })),
@@ -109,6 +111,17 @@ test('emphasis dots stay on the line that prints them and never become how a wor
   const learned = new GameRuby(null).learn('b'.repeat(64), [dots]);
   assert.deepEqual(await readerRuby('武装/ブソウ', { learned }, learned), [[0, 2, 'ぶそう']]);
   assert.deepEqual(await readerRuby('武装/ブソウ', { line: [dots] }), [[0, 2, '・・']]);
+});
+
+/* 2027-01-01 魔法使いの夜（魔法使之夜）: one line glosses 出来事 as ばらえてぃー; every other 出来事 of the game showed it */
+test('a gloss on a compound the dictionary reads otherwise stays on its line', async () => {
+  const gloss = ['出来事', 'ばらえてぃー'], script = scriptReadings([null, [gloss], [['運命', 'さだめ']], [['草十郎', 'そうじゅうろう']]]);
+  assert.deepEqual(await readerRuby('出来事/デキゴト', { script }), [[0, 3, 'できごと']]);
+  const learned = new GameRuby(null).learn('c'.repeat(64), [gloss]);
+  assert.deepEqual(await readerRuby('出来事/デキゴト', { learned }, learned), [[0, 3, 'できごと']]);
+  assert.deepEqual(await readerRuby('出来事/デキゴト', { script, line: [gloss] }), [[0, 3, 'ばらえてぃー']]);
+  assert.deepEqual(await readerRuby('運命/ウンメイ', { script }), [[0, 2, 'さだめ']]);
+  assert.deepEqual(await readerRuby('草/クサ 十郎/ジュウロウ', { script }), [[0, 3, 'そうじゅうろう']]);
 });
 
 test('a single special gloss in the script does not rename a known character in dialogue or the log', async () => {

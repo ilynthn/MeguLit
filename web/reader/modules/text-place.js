@@ -577,8 +577,9 @@
      after the other, each a hidden line of its own; only the last one stayed current for ORPHAN_MS, the others never became orphans. Every
      unclaimed hidden line waits on its own (by text) and is drawn when its time is up, current or not, unless the reader drew it meanwhile */
   const waits = new Map(), drawnRecent = new Set(), readerDrawn = new Set(); /* readerDrawn: lines the engine-placed path drew (one render owner: never an orphan after) */
-  /* a placed line replaced before any frame drew it (options arrive within one frame) waits like the current one */
-  function noteReplaced(l) { if (!l || l.fallback || !Array.isArray(l.rects) || !l.text) return; const t = [...l.text].filter(c => !blank(c)).join(''); if (!t || t === goneText || readerDrawn.has(t) || drawnRecent.has(t) || waits.has(t) || orphans.some(o => o.text === t)) return; waits.set(t, { at: performance.now(), l }); setTimeout(schedule, ORPHAN_MS + 20); }
+  /* a placed line replaced before any frame drew it (options arrive within one frame) waits like the current one. One the game has cleared
+     does not (hasLeft; the next line's place has emptied goneText by now): 魔法使いの夜（魔法使之夜）, a skipped sentence stood under every later one */
+  function noteReplaced(l) { if (!l || l.fallback || !Array.isArray(l.rects) || !l.text) return; const t = [...l.text].filter(c => !blank(c)).join(''); if (!t || hasLeft(t) || readerDrawn.has(t) || drawnRecent.has(t) || waits.has(t) || orphans.some(o => o.text === t)) return; waits.set(t, { at: performance.now(), l }); setTimeout(schedule, ORPHAN_MS + 20); }
   function flushWaits() { const now = performance.now(); for (const [t, w] of [...waits]) if (now - w.at >= ORPHAN_MS) { waits.delete(t); if (t) { drawnRecent.add(t); if (drawnRecent.size > 40) drawnRecent.delete(drawnRecent.values().next().value); } orphanWait = { text: t, at: w.at }; orphan(w.l); } }
   /* 2026-11-21 (owner, ファタモルガーナの館: 「一直挂着一个文本」, an old line drawn after the player had moved on): the player's advance input
      (readerInput complete: a click, Space or Enter in the game, from GalWindowBridge) cancels every orphan still waiting from before it
@@ -1427,6 +1428,16 @@
       cancelAnimationFrame(frame); apply();
     });
   }
+  /* 2027-01-01 魔法使いの夜（魔法使之夜）, back from the settings: the engine tells its page again as one line, and the sentence above the reader's own is
+     what is left of that line. It lost its readings. A whole sentence is read like any other above; a few characters the reader's source lacks are not.
+     A ruby pass of the window takes the readings away: they are asked for again then */
+  const SENTENCE_ENDS = /[。！？!?…」』）―]/;
+  function readRest(node) {
+    if (node.querySelector('.megulit-ruby-base')) { node.__megulitRead = true; return; }
+    if (node.__megulitAsked && !node.__megulitRead || !b.prepareRuby || !b.galPreferences?.()?.furigana || !profileOn('page.oldLineRuby')) return;
+    node.__megulitAsked = true; node.__megulitRead = false;
+    b.prepareRuby(node, { past: true }).catch(() => false).then(done => { if (done && node.isConnected) { cancelAnimationFrame(frame); apply(); } });
+  }
   /* page.rowsAsTyped: how many of the reader's characters the newest row shows when it is the start of the reader's sentence: the
      engine told the whole sentence at once and the row is still being typed; 0 = it is no part of it (a sentence that stood whole on an
      earlier row is not started again by a new one with the same first character) */
@@ -1617,6 +1628,7 @@
       let node = [...win.querySelectorAll(':scope>.megulit-line-rest')].find(x => x.__megulitLine === l.id);
       if (!idx.length) { node?.remove(); return; }
       if (!node || node.__megulitKey !== key) { node?.remove(); node = plain(idx.map(i => all[i]).join('')); node.classList.add('megulit-old-line', 'megulit-line-rest'); node.__megulitKey = key; node.__megulitLine = l.id; win.append(node); }
+      if (idx.at(-1) - idx[0] === idx.length - 1 && SENTENCE_ENDS.test(all[idx.at(-1)])) readRest(node);
       if (clones.get(l.id)?.__megulitAhead) tint(node, l, i => idx[i]);
       keep.add(node); layout(node, idx.map(i => map(l.rects[i])), geom, undefined, idx.map(i => l.nativeCells?.[i]), l.vertical === true, l.emBox);
     };
