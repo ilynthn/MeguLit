@@ -184,9 +184,26 @@ public sealed class ArtemisIetPages{
 public sealed class EmbedSourceBatch{
  readonly List<string> Lines=new List<string>();readonly List<DateTime> Times=new List<DateTime>();
  DateTime LastAt;
- public void Clear(){Lines.Clear();Times.Clear();PageLines.Clear();PageTimes.Clear();Calls.Clear();Pieces.Clear();}
+ public void Clear(){Lines.Clear();Times.Clear();PageLines.Clear();PageTimes.Clear();Calls.Clear();Pieces.Clear();Whole.Clear();}
  /* every callback, lines and glyph pieces alike, for PartsOf (the joined line's write-back verdict) */
  readonly List<string> Calls=new List<string>();readonly HashSet<string> Pieces=new HashSet<string>();DateTime CallsAt;
+ /* 2026-12-31 (CLANNAD PSP, its L button goes back over several sentences at one press): LunaHost gave the sentences passed on the way as one line, and
+    the hook answers a string it asked about before from its own cache, so the callbacks of that moment name only the new ones (or none). Every call of an
+    emulated machine's text function is one whole string: an output made of nothing but strings it gave before is those calls, and the box shows the last. An
+    output that was itself one string (a line that grew) is left as it is. */
+ readonly HashSet<string> Whole=new HashSet<string>();
+ public void Known(string text){string s=(text??"").Trim();if(s.Length==0||s.Length>4000)return;if(Whole.Count>=4096)Whole.Clear();Whole.Add(s);}
+ public string LastWhole(string output){
+  string value=(output??"").Trim();if(value.Length<2||Whole.Contains(value))return output;
+  // which strings can end at each place, tried from the longest; a place nothing leads to is not tried twice
+  var longest=0;foreach(string s in Whole)if(s.Length>longest)longest=s.Length;
+  var dead=new HashSet<int>();string last=null;
+  Func<int,int,bool> back=null;back=(at,depth)=>{
+   while(at>0&&Char.IsWhiteSpace(value[at-1]))at--;if(at==0)return depth>=2;if(depth>=64||dead.Contains(at))return false;
+   for(int n=Math.Min(at,longest);n>0;n--){string part=value.Substring(at-n,n);if(part.Length!=part.Trim().Length||!Whole.Contains(part))continue;if(back(at-n,depth+1)){if(depth==0)last=part;return true;}}
+   dead.Add(at);return false;};
+  return back(value.Length,0)?last:output;
+ }
  void Call(string text,DateTime now){if((now-CallsAt).TotalMilliseconds>1500){Calls.Clear();Pieces.Clear();}CallsAt=now;Calls.Add(text.Trim());if(Calls.Count>256)Calls.RemoveAt(0);}
  /* 2026-12-15 (QQ, ハミダシクリエイティブ（常轨脱离Creative）with the original hidden: only 「い」 and its translation 「是的」
     were drawn). A glyph-piece stream (source.embedGlyphPieces) asks once per glyph and LunaHost then flushes the whole line
@@ -395,7 +412,14 @@ public sealed class EmbedSourceBatch{
   batch.Add("「うーい」",now);batch.Add("「うーい」",now);batch.Add("「あ、ナツく……」",now);
   return batch.LastLine("「うーい」「うーい」「あ、ナツく……」「あ、ナツく……」「あ、ナツく……」",now)=="「あ、ナツく……」";
  }
+ static bool WholeTest(){
+  var batch=new EmbedSourceBatch();string a="辺りに同校の生徒の姿はない。",b="計算しながら、歩く。",c="朋也（すると、一年でどれぐらい、\n　　　ことになるんだ…）";
+  if(batch.LastWhole(a+b)!=a+b)return false;batch.Known(a);batch.Known(b);batch.Known(c);
+  if(batch.LastWhole(a+b+c)!=c||batch.LastWhole(c+a)!=a||batch.LastWhole(a)!=a||batch.LastWhole(a+"知らない行。"+b)!=a+"知らない行。"+b)return false;
+  batch.Known(b+a);return batch.LastWhole(b+a)==b+a;
+ }
  public static bool SelfTest(){
+  if(!WholeTest())return false;
   var batch=new EmbedSourceBatch();var now=DateTime.UtcNow;
   batch.Add("One.",now);batch.Add("Two.",now);batch.Add("Three.",now);
   return batch.LastLine("One.Two.",now)=="Two."

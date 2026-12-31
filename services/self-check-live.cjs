@@ -153,7 +153,7 @@ function loadKey(s,key){const {reader}=s;s.key=key;s.user=require('./engine-opti
  return admission;}
 function bindKey(s,key){const {reader}=s;const admission=loadKey(s,key),script=s.script;
  /* calibrate, then hide: this exe's layout is kept on this PC only (core/auto-profile.cjs layoutStore) */
- {const hooks=reader.gal?.hooks;if(hooks){hooks.layoutStorage={run:runOfSession(s),load:()=>auto.layoutLoad(reader.root,key),save:l=>auto.layoutStore(reader.root,key,l)};
+ {const hooks=reader.gal?.hooks;if(hooks){hooks.layoutStorage={run:runOfSession(s),load:game=>auto.layoutLoad(reader.root,key,game),save:(l,game)=>auto.layoutStore(reader.root,key,l,game)};
    /* and how it paints its letters (core/glyph-look.cjs) */
    hooks.lookStorage={run:runOfSession(s),load:()=>auto.lookLoad(reader.root,key),save:l=>auto.lookStore(reader.root,key,l)};
    /* and what the native layers that know no engine learned about it (core/engine-learned.cjs) */

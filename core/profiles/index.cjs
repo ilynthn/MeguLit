@@ -201,7 +201,7 @@ const placesExpected=p=>{const on=String(p?.layers||'').split('+');return p?.pla
  (on.includes('engine-uncalibrated')&&!(on.some(l=>/^(auto|verified-local)$/.test(l))&&p?.calibrate?.hideMethod==='hide')||on.includes('seed-skeleton')&&!on.some(l=>/^(shared|auto|official|verified|seed$|seed-game|seed-version)/.test(l)));};
 const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],['officialGame','official-game'],['official','official'],['verifiedLocal','verified-local'],['user','user'],['stepDown','stepdown']];
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
- const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
+ const engine=engineId(input.engine)||engineId(game?.engine)||require('./emulators.cjs').emulatorEngine(input.exe)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
   let s=clone(DEFAULTS);const layers=['core'],rejected=[];if(eng?.settings){s=merge(s,clone(eng.settings));layers.push('engine');}
  /* built-in seeds (The Seed/) stand where the downloaded official diff of their layer stands; a downloaded one with a higher rev
     replaces them (input.officialGameRev / input.officialRev from services/self-check-live.cjs inputOf) */

@@ -207,6 +207,8 @@ static volatile bool ProfileEmulatorGuestWrite;
  static bool LiveGuestStream(string code){
   return EmulatorStream(code)&&!code.EndsWith(":JIT:PPSSPP",StringComparison.Ordinal);
  }
+ // Each output is a run of whole strings; the live guest streams have readers of their own that say what a call was.
+ static bool WholeCalls(string code){return EmulatorStream(code)&&!LiveGuestStream(code);}
  // A layout is registered by the active title's native reader. Neither a saved
  // stream nor a user layer can register a hook or turn a read-only row into one.
  sealed class GuestSite {
@@ -1362,7 +1364,7 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
    if(EmbedTextPolicy.UnityPluginHides(candidate.code,ProfileUnityPluginHides)){Luna_EmbedCallback(tp,text,"");return;}
    {string piece=GlyphPieceReply(candidate.name,text,SkipHeld||EngineDialogHidden||LineStays);if(piece!=null){EmbedBatch.AddPiece(text,DateTime.UtcNow);Luna_EmbedCallback(tp,text,piece);LastEmbedCovered=piece.Length>0;Diagnostic("glyph piece "+(piece.Length>0?"hidden ":"passthrough ")+candidate.name+" chars="+text.Length);return;}}
    if(ProfileNumberedOptions&&NumberedRow(text)){EmbedBatch.Add(text,DateTime.UtcNow);Luna_EmbedCallback(tp,text,"");Diagnostic("option left to the game "+Json.Serialize(text));return;}
-   EmbedBatch.Add(text,DateTime.UtcNow);
+   EmbedBatch.Add(text,DateTime.UtcNow);if(WholeCalls(candidate.code))EmbedBatch.Known(text);
    bool printer=Printer(candidate.code);
    bool veil=!printer&&UnitySetter(candidate.code);
    /* E560: the game handed our veil back (its typewriter reads Text.text and appends): it builds on what it reads, which froze
@@ -2007,7 +2009,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    in a game whose profile asks for it (source.labelRecheck) */
    if(ProfileLabelRecheck&&!wasSelected&&!chosenHere&&Enabled&&tp.Key()==Selected&&UnshownLabel(text)){Diagnostic("label not shown "+name+" "+Json.Serialize(text)+" (stream chosen while it was read)");return;}
    if(ProfileNumberedOptions&&Enabled&&tp.Key()==Selected){int optionsAt;List<string> options=NumberedList(text,out optionsAt);if(options!=null){Diagnostic("options on the line stream "+Json.Serialize(options));Emit(new{type="hookAuxText",text=String.Join("\n",options),sourceName=name+" batch",role=0});text=text.Substring(0,optionsAt).TrimEnd();if(text.Length==0)return;}}
-   if(Enabled&&tp.Key()==Selected){string latest=EmbedBatch.LastLine(text,DateTime.UtcNow);string final=ProfileArtemisQuoteSpans&&name=="Artemis64x"&&!SkipHeld?EmbedBatch.ArtemisQuoteLine(text,DateTime.UtcNow):latest;bool artemisJoined=final!=latest;
+   if(Enabled&&tp.Key()==Selected){if(WholeCalls(code)){string whole=EmbedBatch.LastWhole(text);if(whole!=text){Diagnostic("several strings of the game in one output chars="+text.Length+" last="+whole.Length);text=whole;}else EmbedBatch.Known(text);}string latest=EmbedBatch.LastLine(text,DateTime.UtcNow);string final=ProfileArtemisQuoteSpans&&name=="Artemis64x"&&!SkipHeld?EmbedBatch.ArtemisQuoteLine(text,DateTime.UtcNow):latest;bool artemisJoined=final!=latest;
     bool bgiJoined=bgiTail&&latest!=text&&EmbedBatch.ClosesQuotedTail(text,DateTime.UtcNow,ref final);
     if(ietPacket){final=text;artemisJoined=true;}if(final!=text){Diagnostic("coalesced source batch chars="+text.Length+" final="+final.Length);if(!artemisJoined)ChoiceBatch(name,EmbedBatch.Recent(DateTime.UtcNow));text=final;}string joined=text;var utage=TakeUtageRead(code,text);if(text.Length>4000)text=text.Substring(0,4000);text=StripCodes(text);{bool wasZh=HookTarget.ChineseText;HookTarget.ObserveLanguage(text);if(HookTarget.ChineseText!=wasZh){MarkAllEmbedDirty();ScheduleEmbedSync();}}ReceivedText=true;LastSourceAt=DateTime.UtcNow;LastLiveSourceAt=LastSourceAt;Diagnostic("source id="+tp.Key()+" chars="+text.Length);GlyphLine(text);ReportLineWriteback(tp,joined,text);
     if(utage!=null)EmitUtageSource(code,name,text,probe,utage);

@@ -391,7 +391,7 @@ class OverlayPlacement {
       if (id === this.goneId) { this.goneId = ''; this.lastKey = ''; }
       this.goneIds.delete(id);
       this.visibleKey = ''; this.why('placed:' + id + ':' + rects.length, 'placed: line ' + (Number(m.line) || 0) + ', ' + rects.length + ' characters, first box ' + (rects[0] ? [].concat(rects[0]).map(v => Math.round(Number(v) || 0)).join(',') : '-') + ' in client ' + this.client.join('x'));
-      this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...(m.approx === true && { approx: true }), ...style });
+      this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...(m.approx === true && { approx: true }), ...(m.listed === true && { listed: true }), ...style });
       if (m.nameRow && Array.isArray(m.nameRow.rects))
         this.rows({ id: id + '.name', text: m.nameRow.text, rects: rectsToClient({ ...m, rects: m.nameRow.rects }, this.client[0], this.client[1]) });
       if (m.page && this.current && !this.current.fallback && this.current.id === id) this.rows({ id, text, rects: this.current.rects, page: m.page, ...(this.lineColors() ? { color: style.color, look: style.look } : {}), ...(style.emBox ? { emBox: style.emBox } : {}) });
