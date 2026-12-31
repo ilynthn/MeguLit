@@ -171,7 +171,9 @@ async function refresh(root, { fetcher = globalThis.fetch, now = Date.now(), ope
 /* 打开游戏库时调用：有要问的就在后台问一次，问到了叫 onChange（页面据此重新取列表）。 */
 function refreshInBackground(db, root, onChange, options = {}) {
   if (busy.has(root) || !wanted(db, root, options.now).length) return null;
-  const job = refresh(root, options).then(changed => { if (changed) onChange?.(); }).finally(() => busy.delete(root));
+  const job = refresh(root, options).then(changed => { if (changed) onChange?.(); })
+    /* nobody waits for this one: a library that could not be opened (busy, disk full) ended the service. The next opening asks again */
+    .catch(error => { console.warn('game metadata', error.message); }).finally(() => busy.delete(root));
   busy.set(root, job);
   return job;
 }

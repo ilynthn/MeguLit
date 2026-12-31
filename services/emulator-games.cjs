@@ -150,9 +150,10 @@ function launchPlan(row,library,options={}){
 
 /* the emulator's window title (UTF-8 through PowerShell: Japanese titles stay readable) */
 function windowCaption(pid){
+ /* a PowerShell Windows cannot start right now throws here; the title is unknown then, as after any other failure */
  return new Promise(resolve=>require('node:child_process').execFile('powershell.exe',['-NoProfile','-NonInteractive','-Command',
   '[Console]::OutputEncoding=[Text.Encoding]::UTF8;(Get-Process -Id '+Number(pid)+' -ErrorAction SilentlyContinue).MainWindowTitle'],
-  {windowsHide:true,encoding:'utf8',timeout:8000},(error,out)=>resolve(error?null:String(out||'').trim())));
+  {windowsHide:true,encoding:'utf8',timeout:8000},(error,out)=>resolve(error?null:String(out||'').trim()))).catch(()=>null);
 }
 /* follow the running game while alive() holds: current() follows it and onGame(identity|null) runs when it changes. The game a
    launch named (setCurrent before the start) stands while the emulator still shows its idle title; once a game was shown,

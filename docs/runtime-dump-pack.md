@@ -16,15 +16,16 @@ MeguLitDump32/64.dll 是冷工具：用户看不到、也不用开。它在 Megu
 MeguLit-runtime-dump-v<ver>.zip
 ├─ MeguLitDump32.dll
 ├─ MeguLitDump64.dll
-└─ pack.json        {"pack":"runtime-dump","version":"<ver>","contract":5,"commit":"<sha>"}
+└─ pack.json        {"pack":"runtime-dump","version":"<ver>","contract":6,"commit":"<sha>"}
 ```
 
 发包步骤：`native\runtimedump\build.cmd` → `native\runtimedump\selftest\run.ps1` → `native\runtimedump\pack.ps1 -Version x.y.z`（会改 `setup/runtime.json`，约定号也在这时写进去；包还没上传就先别改，否则每次开游戏都会白下一遍旧包）→ 把 zip 上传到 release `runtime-dump-vx.y.z`。上传算发版，要先问用户。zip 每次打包的 sha 都会变，所以 runtime.json 必须和实际上传的那个 zip 是同一次打出来的
 
 ## DLL 导出
 
-- `int MeguLitDumpVersion()`：约定版本号，目前是 5。改了模块接口，或者旧版 DLL 会影响游戏、不能再用，就加 1。`MeguLitDumpContract`、`RuntimeDumpPack.Min`、`pack.ps1`、`pack-manifest.cjs` 一起改
+- `int MeguLitDumpVersion()`：约定版本号，目前是 6。改了模块接口，或者旧版 DLL 会影响游戏、不能再用，就加 1。`MeguLitDumpContract`、`RuntimeDumpPack.Min`、`pack.ps1`、`pack-manifest.cjs` 一起改
 - `MeguLitDumpContract`：同一个数字写成字符串，HookBridge 不加载 DLL 就能读到
+- 游戏自己的线程只复制，不看内容（约定 6）：钩子里只允许拷一份数据、记 64 小段的校验，认文字、算整块校验、写文件都交给 `Look` 线程（低于游戏的优先级，待看的副本最多 32 MB，放不下就不看）。约定 5 在游戏的 `ReadFile` 里直接认文字，每 MB 约 20 ms，边放动画边读图的游戏会掉到 5–7 帧
 - 没有别的导出（测试用的除外）：DllMain 起一个观察线程，所有东西都从这个线程里跑
 
 ## 加功能模块（mem-voice / mem-cg 等）

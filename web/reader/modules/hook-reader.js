@@ -69,24 +69,27 @@
  /* 2026-11-19 (千恋＊万花 / ISLAND settings page: the page's typed-out preview text went into the reader) by state, not by content.
     Only evidence that the dialogue box is gone (the text window hidden, the box not in the scene, the engine saying so) holds a
     line that arrives once the box has been gone 0.8 s; an inferred hide (a lost wait marker in auto mode, skipping) never does.
-    A held line is shown if the box comes back within 3 s (a CG scene whose box returns with its next line, #114); lines typed
-    out on a page while the box stays away (several different ones held) are dropped and never drawn later. */
- let hiddenAt=0,held=null,heldKeys=new Set(),replaying=false;
+    The newest held line is shown when the box comes back (a CG scene whose box returns with its next line, #114). Text typed out on a
+    page while the box stays away (one piece the beginning of another) is dropped and never drawn later.
+    2026-12-31 (a player: the game was on the next sentence, MeguLit on the one before): two sentences that came while the box was away,
+    or one more than 3 s before it was back, were dropped as well, and the line of before stood there. */
+ let hiddenAt=0,held=null,heldTexts=new Set(),replaying=false;
+ const typedOut=texts=>{const all=[...texts].map(flat).filter(Boolean);return all.some(a=>all.some(c=>c.length>a.length&&c.startsWith(a)));};
  /* 2026-11-19 (素晴らしき日々 BGI 「やっぱり……いい女には、」+「たばこと」+「屋上と」…: the source grows one open quotation piece by piece and
     sends each stage as a new line, sequence + 1). A new line whose text starts with the line on screen (spaces aside) is that line
     growing when the line on screen is an open quotation (a 「『 not closed yet; a ？ inside it does not end it), the box was not cleared in between and
     the speaker is the same: the shown characters stay on their nodes and places and only the new ones are typed. */
  let continued=null,boxCleared=false,speaker='',lineSpeaker='';const flat=v=>String(v||'').replace(/[\s　]+/g,'');
  const openLine=v=>{const t=String(v||'').replace(/\s+$/,'');if(!t)return false;return Math.max(t.lastIndexOf('「'),t.lastIndexOf('『'))>Math.max(t.lastIndexOf('」'),t.lastIndexOf('』'));};
- const grows=(old,next)=>{const a=flat(old),c=flat(next);return !!a&&c.length>a.length&&c.startsWith(a)&&openLine(old);};const HIDDEN_HOLD_MS=800,RELEASE_MS=3000,GONE=/^(?:window|scene|engine)$/;
+ const grows=(old,next)=>{const a=flat(old),c=flat(next);return !!a&&c.length>a.length&&c.startsWith(a)&&openLine(old);};const HIDDEN_HOLD_MS=800,GONE=/^(?:window|scene|engine)$/;
  const previous=b.galStatus;b.galStatus=m=>{
   const split=()=>m.studyLine?{name:m.hookSpeaker||'',text:m.hookSource,scriptReading:true}:typeof m.hookSource==='string'?b.splitDialogue(m.hookSource,m):null;let dialogue=split();
   // LOG can be notified synchronously by a page, or later by the rendered line.
   if(m.type==='gameClosed'||m.hookActive===false||m.hookSource===null||m.hookScriptReading===false)b.hookScriptDialogue=null;
   else if(dialogue)b.hookScriptDialogue=dialogue.scriptReading?dialogue:null;
-  if(!replaying)previous(m);if((m.dialogVisible===false&&GONE.test(String(m.reason||'')))||m.type==='gameClosed'||m.hookSource===null)boxCleared=true;if(typeof m.dialogVisible==='boolean'){if(m.dialogVisible){hiddenAt=0;const h=held,n=heldKeys.size;held=null;heldKeys=new Set();if(h&&n===1&&Date.now()-h.at<=RELEASE_MS){replaying=true;try{b.galStatus(h.m);}finally{replaying=false;}}}else hiddenAt=GONE.test(String(m.reason||''))?(hiddenAt||Date.now()):0;}if(typeof m.hookSourceRead==='boolean')document.body.classList.toggle('megulit-line-read',m.hookSourceRead);if(b.islandPage?.accept(m,dialogue)){active=recovering=false;text='';resetPage();root?.remove();root=null;return;}
+  if(!replaying)previous(m);if((m.dialogVisible===false&&GONE.test(String(m.reason||'')))||m.type==='gameClosed'||m.hookSource===null)boxCleared=true;if(typeof m.dialogVisible==='boolean'){if(m.dialogVisible){hiddenAt=0;const h=held,texts=heldTexts;held=null;heldTexts=new Set();if(h&&!typedOut(texts)){replaying=true;try{b.galStatus(h);}finally{replaying=false;}}}else hiddenAt=GONE.test(String(m.reason||''))?(hiddenAt||Date.now()):0;}if(typeof m.hookSourceRead==='boolean')document.body.classList.toggle('megulit-line-read',m.hookSourceRead);if(b.islandPage?.accept(m,dialogue)){active=recovering=false;text='';resetPage();root?.remove();root=null;return;}
   dialogue??=split();/* the page let go of its line: it is this reader's now */
-  if(m.type==='gameClosed'||m.hookSource===null){colorSpans=emptyColors;held=null;heldKeys=new Set();hiddenAt=0;speaker=lineSpeaker='';continued=null;document.body.classList.toggle('megulit-line-read',false);resetPage();text='';}
+  if(m.type==='gameClosed'||m.hookSource===null){colorSpans=emptyColors;held=null;heldTexts=new Set();hiddenAt=0;speaker=lineSpeaker='';continued=null;document.body.classList.toggle('megulit-line-read',false);resetPage();text='';}
   if(m.hookActive===false||m.hookSource===''){
    lineFields=null;
    for(const metadata of pageMetadata.values())delete metadata.fields;
@@ -95,7 +98,8 @@
   if(m.hookColorSequence===sequence&&Array.isArray(m.hookSourceColors))colorSpans=m.hookSourceColors;
   if(typeof m.hookActive==='boolean')active=m.hookActive;if(typeof m.hookRecovering==='boolean')recovering=m.hookRecovering;
   if(typeof m.hookSourceEngine==='string'&&m.hookSourceEngine!==engine){if(engine)resetPage();engine=m.hookSourceEngine;}
-  if(typeof m.hookSource==='string'&&hiddenAt&&Date.now()-hiddenAt>=HIDDEN_HOLD_MS&&m.hookSource!==text){held={m,at:Date.now()};heldKeys.add(m.hookSource);b.hookHiddenHeld=(b.hookHiddenHeld||0)+1;return;}
+  if(m.hookSource===text)held=null;/* the line on the page was said again after them: it is the newest */
+  if(typeof m.hookSource==='string'&&hiddenAt&&Date.now()-hiddenAt>=HIDDEN_HOLD_MS&&m.hookSource!==text){held=m;heldTexts.add(m.hookSource);b.hookHiddenHeld=(b.hookHiddenHeld||0)+1;return;}
   if(dialogue){const next=dialogue.scriptReading?dialogue.text:once(dialogue.text),old=text,oldSequence=sequence;let reopened=false;sequence=Number.isSafeInteger(m.hookSequence)?m.hookSequence:next===text?sequence:sequence+1;/* the same line redrawn from its start (a shorter piece of what is shown) keeps the whole line: nothing is cut, nothing typed again */{const k=window.MeguLitLineOnce?.key||(v=>String(v||'').replace(/[\s　]+/g,''));text=sequence===oldSequence&&old&&k(next)&&k(next).length<k(old).length&&k(old).startsWith(k(next))?old:next;}
    for(const key of pageMetadata.keys())if(!page.includes(key)&&key!==pending?.previous)pageMetadata.delete(key);
    const hasInk=colorSpans.length||lineSpeaker;

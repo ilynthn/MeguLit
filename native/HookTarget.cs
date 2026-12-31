@@ -100,8 +100,10 @@ internal static class RuntimeDumpPack {
     3 (2026-11-21): contract 2 recursed into RtlAllocateHeap until the game's stack ran out.
     4 (2026-11-28): contract 3 could freeze a game while it started (the heap hook waited for Gate inside the heap's own locks).
     5 (2026-12-26): contract 4 had the game paint itself about once a second for as long as a picture waited to be recognised, and a
-      Direct3D 9 game flashed black each time. The source had stopped that on 2026-11-30, but the pack was never built again. */
- internal const int Min=5;
+      Direct3D 9 game flashed black each time. The source had stopped that on 2026-11-30, but the pack was never built again.
+    6 (2026-12-31): contract 5 searched every read for text inside the game's own ReadFile, about 20 ms a megabyte: a game that streams its
+      pictures fell to 5-7 frames a second. */
+ internal const int Min=6;
  internal static int Contract(string dir){
   try{var m=Regex.Match(File.ReadAllText(Path.Combine(dir,"pack.json")),"\"contract\"\\s*:\\s*(\\d+)");return m.Success?Int32.Parse(m.Groups[1].Value):0;}catch{return 0;}
  }

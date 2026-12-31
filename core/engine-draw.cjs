@@ -205,8 +205,19 @@ function krkrControlText(cfg){
  for(const l of cfg.learned||[])lines.push(l);
  return lines.join('\r\n')+'\r\n';
 }
+/* 2026-12-31 (吉原彼岸花（吉原彼岸花）, live: MeguLit reconnected to the running game, and from then on a sentence with a reading over two characters came
+   without its place). KiriKiri keeps the answer when it looks for a file and does not find it: once the script (native/krkrtext/script.inc ctl) had
+   asked for a deleted control file, the next one was never seen in that run of the game. There the file stays, with everything off, while the game runs */
+const KEPT_OFF='#cfg roles=0 embed=0 zh=0\r\n';
+const running=pid=>{try{process.kill(pid,0);return true;}catch(error){return error.code==='EPERM';}};
+/* the file a session before this one left, KiriKiri's by the lines only its script reads: the engine is not known yet when the hook starts */
+const KRKR_LINES=/^#(?:typed|strings|giveback|linenowait|namelayer|krkrlinks|krkrhistory)\r?$/m;
+function clearLeft(pid,options){
+ const t=new KrkrTransport(pid,options);let left='';try{left=fs.readFileSync(t.file).toString('utf16le').slice(1);}catch{return;}
+ t.keep=left===KEPT_OFF||KRKR_LINES.test(left);t.stop();
+}
 class KrkrTransport{
- constructor(pid,{tmp=os.tmpdir(),delay=40}={}){this.file=krkrControlPath(pid,tmp);this.delay=delay;this.timer=null;this.last='';}
+ constructor(pid,{tmp=os.tmpdir(),delay=40}={}){this.pid=pid;this.keep=false;this.file=krkrControlPath(pid,tmp);this.delay=delay;this.timer=null;this.last='';}
  write(cfg){if(this.closed)return;clearTimeout(this.timer);this.timer=setTimeout(()=>this.flush(cfg),this.delay);this.timer.unref?.();}
  flush(cfg){
   if(this.closed)return;
@@ -234,6 +245,10 @@ class KrkrTransport{
   publish(Math.max(1,this.delay));
  }
  stop({terminal=false}={}){if(terminal)this.closed=true;clearTimeout(this.timer);this.timer=null;
+  if(this.keep&&running(this.pid))try{
+   fs.mkdirSync(path.dirname(this.file),{recursive:true});
+   fs.writeFileSync(this.file,Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from(KEPT_OFF,'utf16le')]));this.last='';return;
+  }catch{}
   try{fs.unlinkSync(this.file);}catch(error){if(error.code!=='ENOENT'){
    // A locked file may still allow writing. This confirms the control bytes, not a native drain ACK.
    const text='#cfg roles=0 embed=0 zh=0 advhdInput=0 cmvsInput=0 fvpInput=0 minoriInput=0\r\n',off=Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from(text,'utf16le')]);
@@ -309,7 +324,7 @@ class EngineDraw{
   ||(this.cfg.choiceFrames||[]).length>0
   ||this.cfg.yuzuUnity===true
   ||(this.cfg.yuzuMethods||[]).length>0);}
- sync(){if(this.closed)return;if(this.cfg.sourceHide>0)this.hidOnce=true;if(this.active)this.transport.write(this.cfg);else this.transport.stop();}
+ sync(){if(this.closed)return;this.transport.keep=this.profile?.engine==='kirikiri';if(this.cfg.sourceHide>0)this.hidOnce=true;if(this.active)this.transport.write(this.cfg);else this.transport.stop();}
  /* written now and not with the next change: the line that comes is out of the picture from its first letter (core/glyph-look.cjs) */
  hurry(){if(this.active)this.transport.flush?.(this.cfg);}
  stop(){this.closed=true;return this.transport.stop({terminal:true});}
@@ -360,4 +375,4 @@ class UiTracker{
 /* the kernel's routing of one parsed ToMe_CHARS record: 'ui' for every role but line */
 const routeOf=rec=>rec&&rec.role&&rec.role!=='line'?'ui':'line';
 
-module.exports={tableLine,EngineDraw,UiTracker,rowsOf,KrkrTransport,krkrControlPath,krkrControlText,keyOf,routeOf,settings,MAX};
+module.exports={tableLine,EngineDraw,UiTracker,rowsOf,KrkrTransport,clearLeft,krkrControlPath,krkrControlText,keyOf,routeOf,settings,MAX};

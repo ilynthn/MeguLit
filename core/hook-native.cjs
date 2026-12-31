@@ -180,7 +180,7 @@ class HookNative{
  /* 2026-12-26 (YU-RIS, cloud runs: a save loaded, its sentence never read) the game asks for a message before it draws any of it
     (native/HookBridge.cs HandWhole), so the box cannot speak for an earlier line yet when it comes. Its first character does */
  boxDrawn(){
-  this.nativeLog?.held?.turned?.();
+  this.nativeLog?.held?.turned?.();this.nativeLog?.glued?.();
   const u=this.underPage;if(!u)return;
   if(this.turnedBox(u.text)){this.underPage=null;this.source(u.m,u.name);}
   else if(this.yurisBody?.serial!==u.serial)this.underPage=null;
@@ -409,7 +409,7 @@ class HookNative{
   clearTimeout(this.nativeLog?.timer);
   this.nativeLog=null;
   clearTimeout(this.boxBlink?.timer);
-  this.boxBlink=null;
+  this.boxBlink=null;this.hiddenLine=null;
   this.engineDialog=undefined;this.scriptStopped=false;this.stoppedLines=[];
   this.sact2Paint=null;
   this.unityBox=null;
@@ -511,13 +511,15 @@ class HookNative{
     is a settings page's preview or a title, not a line. `ran`: the script went on for a second without a character on the message path; a
     game that draws its story another way spoke in that second, and those lines are taken now. A line already up is not touched */
  scriptState(stopped,ran){this.scriptStopped=stopped;const kept=this.stoppedLines||[];this.stoppedLines=[];if(stopped)return;if(ran)for(const x of kept)if(this.now()-x.at<=1300)this.source(x.m,x.name);}
- dialogState(visible){if(visible&&this.engineDialog!==true)this.engineOpenedAt=this.now();this.engineDialog=visible;this.engineDialogAt=this.now();if(visible&&this.boxBlink){const b=this.boxBlink;this.boxBlink=null;clearTimeout(b.timer);this.trace('line kept as dialogue: the text window was hidden only for a moment');for(const x of b.lines)this.source(x.m,x.name);}}
+ /* 2026-12-31: a line that came later than those 0.6 s went to the art text for good, also where the window then opened for it. The window back and
+    nobody has pressed since that line: it is the one in the box (after a press the box opens for the next one) */
+ dialogState(visible){const waited=visible?this.hiddenLine:null;if(visible)this.hiddenLine=null;if(visible&&this.engineDialog!==true)this.engineOpenedAt=this.now();this.engineDialog=visible;this.engineDialogAt=this.now();if(visible&&this.boxBlink){const b=this.boxBlink;this.boxBlink=null;clearTimeout(b.timer);this.trace('line kept as dialogue: the text window was hidden only for a moment');for(const x of b.lines)this.source(x.m,x.name);}else if(waited&&!(this.advanceTimes||[]).some(t=>t>waited.at)){this.trace('the text window is back with the line that came while it was away');this.source(waited.m,waited.name);}}
  // Keep learned page layout across a transport loss, but never join new text
  // to an unconfirmed line, or suppress a fresh redraw as an old duplicate.
  retireLine(){
   clearTimeout(this.skipBurst?.settle);clearTimeout(this.skipBurst?.cap);
   this.skipBurst=null;this.skipKey=false;
-  clearTimeout(this.advTextTimer);this.advBeginAt=this.advOwnAt=0;
+  clearTimeout(this.advTextTimer);this.advBeginAt=this.advOwnAt=0;this.advDrawn=null;
   clearTimeout(this.nameLateTimer);this.nameLateTimer=null;this.speaker=null;
   this.selectBatch?.stop();this.clearChoices('bridge disconnected');
   this.lastAuxText=null;this.auxRecent=[];this.writeback=null;
@@ -569,7 +571,7 @@ class HookNative{
  }
  start({pid,hwnd,name,started}){if(this.disposed||this.stopPending||this.stopError||this.state.hookPermissionNotice)return;if(!/^[A-Za-z0-9_\-. \u0080-\uffff]{1,100}$/.test(name)||!/^\d{10,20}$/.test(started))return;this.drawSync();
   /* MeguLit was killed while the game ran on: its control file still asks for the hide, and the game would lose its text to a reader that has nothing yet */
-  if(this.engineDraw?.pid!==pid)try{new(require('./engine-draw.cjs').KrkrTransport)(pid).stop();}catch(error){this.trace('left control file '+error.code);}
+  if(this.engineDraw?.pid!==pid)try{require('./engine-draw.cjs').clearLeft(pid);}catch(error){this.trace('left control file '+error.code);}
   // Do not keep re-attaching to a game process that has exited; wait for the window bridge to bind the new one.
   if(this.spawn===spawn)try{process.kill(pid,0);}catch(e){if(e.code==='ESRCH'){this.retryAt=this.now()+3000;this.notify({hookActive:false,processAttached:false,streamSelected:false,receivedText:false,hookMessage:'游戏进程已退出，等待游戏重新启动后自动绑定'});return;}}
   // A HookBridge built while ToMe ran is staged as HookBridge.updated.exe and installed here, before the bridge starts.
@@ -578,7 +580,11 @@ class HookNative{
   if(this.profile?.draw?.spikechunsoftInput===true&&require('./danganronpa-pc-source.cjs').allowed(this)){const draw=this.ensureEngineDraw(pid);draw.transport.flush(draw.cfg,draw.entries);}HookNative.syncShippedHook(this.folder);
   HookNative.fetchRuntimeDump(this.folder);
   const root=this.layout.hook,required=['LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'],missing=required.filter(n=>!fs.existsSync(path.join(root,n)));if(missing.length||!fs.existsSync(path.join(this.folder,'HookBridge.exe'))){require('./yui-journal.cjs').mark('hook-components-missing');this.retryAt=this.now()+30000;this.notify({hookMessage:'Hook 组件缺失：'+missing.join('、'),hookAvailable:false});return;}
-  this.flowPage=FLOW_PAGE_EXES.test(name);this.flowGridName=(FLOW_GRIDS.find(([re])=>re.test(name))||[])[1]||'';  const identity=pid+"|"+started;if(identity!==this.identity){/* 2026-11-16 (沙耶の唄 restarted: its first line was taken for a LOG replay of the previous run and dropped) the LOG detector's seen lines belong to one game process */if(this.nativeLog){clearTimeout(this.nativeLog.timer);this.nativeLog=null;}this.pageText=null;this.doubles=null;this.glyphColors=null;this.drawnProof=null;this.layoutLearn=null;this.layoutOther='';this.textPathActive=false;this.marksOn=false;this.noDotLines=0;this.lastSource="";this.lastSourceAt=0;this.preferredThread=null;this.remembered=null;this.identity=identity;this.state.hookFramework=null;this.state.hookEmbedPending=false;}this.pid=pid;this.started=started;this.enabled=this.preferences?.hookProfile!=='read'&&!this.preflight&&this.windowState?.bound===true&&this.windowState?.coverEnabled!==false&&this.readerPageReady?.()!==false;this.route=this.renderRoute(this.preferences,this.enabled);this.markerKey='';this.state={...this.state,processAttached:false};/* a new bridge has the attach grace until it reports the process attached */this.lastHeartbeat=this.now();const serial=++this.serial,child=this.process=this.spawn(path.join(this.folder,'HookBridge.exe'),[String(pid),hwnd,name,started,...(!this.enabled||this.route==='read'?['--read-only']:this.route==='embed'?['--official-embed']:[])],{cwd:this.folder,windowsHide:true,stdio:['pipe','pipe','ignore'],/* dot mode from the start: the bridge pre-selects the dialogue stream when its hook goes in */env:{...process.env,/* this launch's adapt component hook DLL (services/adapt-components.cjs hookEnv) */...require('../services/adapt-components.cjs').hookEnv(name),MEGULIT_PROFILE:JSON.stringify(this.bridgeProfile()),...(this.sourceLanguage?{MEGULIT_SOURCE_LANGUAGE:this.sourceLanguage}:{}),...require('./glyph-dots.cjs').bridgeEnv(path.join(this.folder,'..')),...(this.compositedFn?.()===true?{MEGULIT_GLYPH_MODE:'dot',MEGULIT_GLYPH_ALL:'1'}:{})}});child.stdin.on('error',()=>{});if(this.enabled)this.send({type:'enable'});
+  this.flowPage=FLOW_PAGE_EXES.test(name);this.flowGridName=(FLOW_GRIDS.find(([re])=>re.test(name))||[])[1]||'';  const identity=pid+"|"+started;if(identity!==this.identity){/* 2026-11-16 (沙耶の唄 restarted: its first line was taken for a LOG replay of the previous run and dropped) the LOG detector's seen lines belong to one game process */if(this.nativeLog){clearTimeout(this.nativeLog.timer);this.nativeLog=null;}this.pageText=null;this.doubles=null;this.glyphColors=null;this.drawnProof=null;this.layoutLearn=null;this.layoutOther='';this.textPathActive=false;this.marksOn=false;this.noDotLines=0;this.lastSource="";this.lastSourceAt=0;this.preferredThread=null;this.remembered=null;this.identity=identity;this.state.hookFramework=null;this.state.hookEmbedPending=false;}this.pid=pid;this.started=started;this.enabled=this.preferences?.hookProfile!=='read'&&!this.preflight&&this.windowState?.bound===true&&this.windowState?.coverEnabled!==false&&this.readerPageReady?.()!==false;this.route=this.renderRoute(this.preferences,this.enabled);this.markerKey='';this.state={...this.state,processAttached:false};/* a new bridge has the attach grace until it reports the process attached */this.lastHeartbeat=this.now();const serial=++this.serial;let child;try{child=this.process=this.spawn(path.join(this.folder,'HookBridge.exe'),[String(pid),hwnd,name,started,...(!this.enabled||this.route==='read'?['--read-only']:this.route==='embed'?['--official-embed']:[])],{cwd:this.folder,windowsHide:true,stdio:['pipe','pipe','ignore'],/* dot mode from the start: the bridge pre-selects the dialogue stream when its hook goes in */env:{...process.env,/* this launch's adapt component hook DLL (services/adapt-components.cjs hookEnv) */...require('../services/adapt-components.cjs').hookEnv(name),MEGULIT_PROFILE:JSON.stringify(this.bridgeProfile()),...(this.sourceLanguage?{MEGULIT_SOURCE_LANGUAGE:this.sourceLanguage}:{}),...require('./glyph-dots.cjs').bridgeEnv(path.join(this.folder,'..')),...(this.compositedFn?.()===true?{MEGULIT_GLYPH_MODE:'dot',MEGULIT_GLYPH_ALL:'1'}:{})}});}
+  /* Windows out of memory, or the bridge held back by security software: Node throws here instead of emitting 'error'. This runs from the
+     one-second timer, so it ended the service in the middle of a game (#2832, #2891); it is a bridge that did not start, like any other */
+  catch(error){if(error.syscall!=='spawn')throw error;this.trace('hook bridge did not start: '+error.message);this.retry('Hook 连接组件无法启动（'+error.code+'）');return;}
+  child.stdin.on('error',()=>{});if(this.enabled)this.send({type:'enable'});
   /* HookBridge does not take a MEGULIT_PROFILE longer than 8192 characters (ProfileFromEnv): such a profile goes as a message */
   {const now=this.bridgeProfile();if(JSON.stringify(now).length>8192)this.send({type:'profile',...now});}
   if(this.readerWheelMode)this.send({type:'wheelHold',mode:this.readerWheelMode});
@@ -1670,7 +1676,7 @@ class HookNative{
      window waits: the window back within that time makes it dialogue, otherwise it is art text as before */
   if(!picture&&!m[OCR_NOTICE]&&this.scriptStopped===true&&this.profile?.page?.scriptWindow===true&&typeof m.text==='string'&&m.text.trim()){(this.stoppedLines||(this.stoppedLines=[])).push({m,name,at:this.now()});if(this.stoppedLines.length>8)this.stoppedLines.shift();this.trace('not a line (the script stands) '+JSON.stringify(m.text.slice(0,40)));return;}
   if(!picture&&!m[OCR_NOTICE]&&this.engineDialog===false&&typeof m.text==='string'&&m.text.trim()&&this.now()-(this.engineDialogAt||0)<600&&!m.boxBlinkTimedOut){const b=this.boxBlink||(this.boxBlink={lines:[],timer:null});if(!b.lines.some(x=>x.m.text===m.text))b.lines.push({m,name});if(!b.timer){const wait=Math.max(1,600-(this.now()-(this.engineDialogAt||0)));b.timer=setTimeout(()=>{if(this.boxBlink!==b)return;this.boxBlink=null;for(const x of b.lines)this.source({...x.m,boxBlinkTimedOut:true},x.name);},wait);b.timer.unref?.();}return;}
-  if(!picture&&!m[OCR_NOTICE]&&this.engineDialog===false&&typeof m.text==='string'&&m.text.trim()){const text=this.stripHookAnnotations(m.text);this.trace('art text (text window hidden) '+JSON.stringify(text.slice(0,40)));this.artSeen?.delete(HookNative.flat(text.trim()));this.artCandidate(text);return;}
+  if(!picture&&!m[OCR_NOTICE]&&this.engineDialog===false&&typeof m.text==='string'&&m.text.trim()){const text=this.stripHookAnnotations(m.text);this.hiddenLine={m,name,at:this.now()};this.trace('art text (text window hidden) '+JSON.stringify(text.slice(0,40)));this.artSeen?.delete(HookNative.flat(text.trim()));this.artCandidate(text);return;}
   // The game's own ruby readings ride after the line as \x1d base \x1c reading pairs (ISLAND hook): split them off
   // before anything else sees the text, and attach them when this line is delivered (user, 2026-11-03).
   const sourceRuby=require('./source-ruby.cjs'),extracted=sourceRuby.extractSourceRuby(this.profile?.source?.bracketRuby===true?sourceRuby.bracketRuby(m.text):m.text);let ruby=extracted.ruby;m={...m,text:this.stripHookAnnotations(extracted.text)};
@@ -1833,10 +1839,13 @@ class HookNative{
    const nextBody=this.profile?.source?.scriptReading===true&&this.state.hookSourceOrigin==='live'&&
      selectedHook(m)&&m.origin!=='history'&&m.hookActive===true&&m.sourceCode&&m.sourceCode===this.lastSourceStream&&
      !L.active&&!L.held&&!this.engineLog?.open&&this.scriptSync?.nextLiteralBody(this.lastSource,text);
-   if(!nextBody&&!loaded&&!L.seen.has(key)&&key.length>=12&&quiet&&HookNative.gluedLines(key,recent)){
+   L.glued=null;
+   if(!nextBody&&!loaded&&!L.seen.has(key)&&key.length>=12&&quiet&&HookNative.gluedLines(key,recent)&&this.pageTurnedTo?.(text)!==true){
     L.progressAt=progressWas; /* a replay is no progress of the story */
     if(!L.active){L.active=true;L.held=null;L.under=require('./page-line.cjs').logOpened(this,key);this.trace('native log detected (earlier lines glued in one text); reading paused');this.notify({hookNativeLog:true});}
-    clearTimeout(L.timer);L.timer=setTimeout(()=>end(true),1500);L.timer.unref?.();return;}
+    clearTimeout(L.timer);L.timer=setTimeout(()=>end(true),1500);L.timer.unref?.();
+    /* 2026-12-31 「そうだったのか。」「なるほどね。」「そうだったのか。なるほどね。」: its place says that it stands in the message box, so it is a sentence */
+    L.glued=()=>{if(this.engineLog?.open||this.pageTurnedTo?.(text)!==true&&!this.turnedBox(text))return;L.glued=null;end(false);this.source(m,name);};return;}
    if(stash.length&&L.bypass!==key){const i=recent.lastIndexOf(stash[stash.length-1].key),j=recent.lastIndexOf(L.lastKey);
     /* lines from well before the last line read (not a LOG, which ends at it) followed by the line after them: the story started again */
     if(i>=0&&j>=0&&i<j-1&&recent[i+1]===key){const lines=stash.splice(0);this.trace('native log was a story restart; '+lines.length+' line(s) read');if(L.active)end(true);this.stashFlush=true;try{for(const x of lines){L.bypass=x.key;L.lastKey=x.key;this.source(x.m,x.name);}}finally{this.stashFlush=false;}L.lastKey=lines.length?lines[lines.length-1].key:L.lastKey;return this.source(m,name);}}
@@ -1910,8 +1919,8 @@ class HookNative{
       the hook picked (a name-entry label) said nothing for it, so the reader stayed on 「めのう輝夜」. When no hook source arrived
       while this line was drawn, its drawn text is the line (same-text dedupe in emitSource keeps a late hook copy out). */
    if(pieces&&m.phase==='end'&&pieces.end(m.text,m.same===true))return;
-   if(engine!=='ocr'&&!engineLines){if(m.phase==='begin')this.advBeginAt=now;else{const drawn=String(m.text||'').replace(/^\n+|\n+$/g,''),began=this.advBeginAt||now;
-    const heard=()=>this.lastSourceAt>=began&&this.lastSourceAt!==this.advOwnAt;if(drawn.trim()&&!heard()){clearTimeout(this.advTextTimer);this.advTextTimer=setTimeout(()=>{if(heard()||HookNative.flat(this.lastSource)===HookNative.flat(drawn))return;this.trace(engine+' adv line '+m.line+' from the engine draw (stream silent)');this.emitSource(this.originalTextFor(drawn),'live','',0,pieces?ENGINE_DRAW:undefined);this.advOwnAt=this.lastSourceAt;},400);this.advTextTimer.unref?.();}}}
+   if(engine!=='ocr'&&!engineLines){if(m.phase==='begin'){this.advBeginAt=now;this.advDrawn=null;}else{const drawn=String(m.text||'').replace(/^\n+|\n+$/g,''),began=this.advBeginAt||now;this.advDrawn={text:drawn,at:now};
+    const heard=()=>this.lastSourceAt>=began&&this.lastSourceAt!==this.advOwnAt&&!this.drawnBeyond(this.lastSource);if(drawn.trim()&&!heard()){clearTimeout(this.advTextTimer);this.advTextTimer=setTimeout(()=>{if(heard()||HookNative.flat(this.lastSource)===HookNative.flat(drawn))return;this.trace(engine+' adv line '+m.line+' from the engine draw (stream silent)');this.emitSource(this.originalTextFor(drawn),'live','',0,pieces?ENGINE_DRAW:undefined);this.advOwnAt=this.lastSourceAt;},400);this.advTextTimer.unref?.();}}}
    return;}
   if(this.pageMode?.mode!=='nvl')this.trace(engine+' page mode on');this.pageMode={mode:'nvl',engine,at:now};
   const filtered=this.filterHookRedraws(K);
@@ -2658,14 +2667,24 @@ class HookNative{
  readingOfLast(key){
   const last=String(this.lastSource||''),D=this.lastDrawn;if(!last)return false;
   if(D?.forms.has(key)||LineOnce.readingOf(last,key,this.sourceRuby?.get(last)))return true;
-  return key.length>=6&&this.now()-(D?.at??this.lastSourceAt??0)<=650&&LineOnce.variant(key,last);
+  return key.length>=6&&this.now()-(D?.at??this.lastSourceAt??0)<=650&&LineOnce.variant(key,last,(base,reading)=>this.wordReads(base,reading));
  }
+ /* 2026-12-31 「それじゃあ俺は東京に行くよ。」, the box drawn again at the end of its voice, 「それじゃあ俺はそこに行くよ。」 at once (autoplay): the second was the
+    first one's reading. The dictionary knows how a word is read; what it does not know (a name, one kanji of a verb, a reading in katakana,
+    which is the author's own) stays undecided */
+ wordReads(base,reading){
+  if([...base].length<2||!/^[ぁ-ゖー]+$/.test(reading))return true;
+  const same=s=>require('./furigana.js').kana(s).replace(/ぢ/g,'じ').replace(/づ/g,'ず'),known=this.wordReadings(base);
+  return !known?.length||known.some(r=>same(r).startsWith(same(reading)));
+ }
+ wordReadings(word){return require('./jmdict-index.cjs').open()?.readings.get(word);}
  /* 2026-12-25 (KiriKiri, cloud run: the line before last said again, or a save of it loaded, stayed away): the text can come a moment before its boxes. Once those say that the
     message box turned to it, a line that waits in case of a LOG, or was taken for its page drawn again, is read */
  linePlaced(){
-  this.nativeLog?.held?.turned?.();
+  require('./page-line.cjs').placed(this);
+  this.nativeLog?.held?.turned?.();this.nativeLog?.glued?.();
   const again=this.redrawn;if(!again||this.pageTurnedTo?.(again[0])!==true)return;
-  this.redrawn=null;this.trace('page text: the message box turned to it, read '+JSON.stringify(String(again[0]).slice(0,40)));this.emitSource(...again);
+  this.redrawn=null;if(this.redrawnLearned&&this.pageText)this.pageText.paging=false;this.trace('page text: the message box turned to it, read '+JSON.stringify(String(again[0]).slice(0,40)));this.emitSource(...again);
  }
  /* the last line was drawn again and not shown again */
  noteRedraw(text){
@@ -2746,7 +2765,22 @@ class HookNative{
  }
  /* a line known only from the engine's own layout record */
  deliverBody(line){try{this.originalTextFor(line);}catch{}this.deliverSource(line,'placement','',0,PAGE_BODY);}
+ /* 2026-12-31 (吉原彼岸花（吉原彼岸花）, KiriKiri): the picked stream said only the first character of each sentence, 「じ」 of 「じっとしていても…」, 0.2 s after
+    the engine had drawn it whole. That one character took the sentence's place and was translated. -> the sentence on the screen when this text is
+    only its beginning, '' otherwise. A click since then may have brought a new sentence that begins alike.
+    With 隐藏游戏原文 off the same stream gave the sentence with a pair of equal characters made one and one character twice (「もたれかった凛は、廓廓の」 for
+    「もたれかかった凛は、廓の」), 1.7 s after the right one: a text that differs from the drawn one in such repeats alone is that sentence too */
+ drawnBeyond(text){
+  const d=this.advDrawn,part=HookNative.flat(text);if(!d||!part||(this.advanceTimes||[]).some(t=>t>d.at))return '';
+  const whole=HookNative.flat(d.text),once=s=>s.replace(/(.)\1+/gu,'$1');
+  return whole.length>part.length&&whole.startsWith(part)||whole!==part&&once(whole)===once(part)?d.text:'';
+ }
  emitSource(text,origin,engine='',nativeLine=0,authority,preview=false){
+  if(!engine&&!nativeLine&&!preview&&(origin||'live')==='live'&&authority!==ENGINE_DRAW){
+   const drawn=this.drawnBeyond(text);
+   if(drawn){if(HookNative.flat(this.lastSource)===HookNative.flat(drawn))return;text=this.originalTextFor(drawn);}
+  }
+  if(require('./page-line.cjs').waits(this,[text,origin,engine,nativeLine,authority,preview]))return;
   if(!preview&&(origin||'live')==='live')GlyphLook.turn(this,text);
   if(!engine&&!nativeLine&&!preview&&(origin||'live')==='live')for(const line of require('./engine-body.cjs').before(this,text))this.deliverBody(line);
   if(require('./source-gates.cjs').blocks(this,authority,origin,require))return;
@@ -2825,11 +2859,11 @@ class HookNative{
    P.declared=Profiles.get(this.profile,'page.textPages',null)===true;
    if(!authored){
     const advance=EngineLines.own(authority)||require('./engine-body.cjs').putBack(this,text)?()=>true:!preview&&this.profile?.page?.recoverScriptAdvance===true?()=>this.confirmedScriptAdvance(text,origin,authority):null;
-    let r=P.take(text,this.now(),()=>!!advance?.()||!!require('./engine-body.cjs').current(this,text)||this.pageTurnedTo?.(text)===true,()=>this.turnedBox(text));
+    let r=P.take(text,this.now(),()=>!!advance?.()||!!require('./engine-body.cjs').current(this,text)||this.pageTurnedTo?.(text)===true,()=>this.turnedBox(text),()=>this.linePlacesTold?.()===true||require('./engine-body.cjs').tellsNew(this.profile));
     /* the engine's line comes back while the reader stands empty (cleared as a left screen while the game's menu lay over it): shown again */
     /* an emulated game's text function was called with it: the box shows it now (CLANNAD PSP, L goes one sentence back) */
     if(r.earlier&&this.guestLineStands)r={text};
-    this.redrawn=r.earlier?[text,origin,engine,nativeLine,authority,preview]:null;/* until another line comes */
+    this.redrawn=r.earlier?[text,origin,engine,nativeLine,authority,preview]:null;this.redrawnLearned=r.learned===true;/* until another line comes */
     if(r.drop&&!(EngineLines.own(authority)&&!this.lastSource)){this.noteRedraw(text);this.trace('page text: '+r.drop+' '+JSON.stringify(String(text).slice(0,40)));return;}
     if(r.page){this.trace('page text: new part after '+r.page+' shown lines');text=r.text;}
    }
@@ -3351,7 +3385,7 @@ class HookNative{
   return true;
  }
  stop(dispose=true){
-  clearTimeout(this.advTextTimer);this.advBeginAt=this.advOwnAt=0;
+  clearTimeout(this.advTextTimer);this.advBeginAt=this.advOwnAt=0;this.advDrawn=null;
   if(this.guestPage)require('./yuzu-placement.cjs').reset(this);
   if(this.readerWheelMode)this.wheelHold(0);
   if(this.naninovelMenuOpen){this.naninovelMenuOpen=false;this.menuVisibility(false);}

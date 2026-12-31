@@ -367,7 +367,7 @@ async fn service(request: Value, state: State<'_, DesktopState>, _window: tauri:
     #[cfg(windows)]
     let game_start = request.get("action").and_then(|v| v.as_str()) == Some("launch");
     #[cfg(windows)]
-    if game_start { game_front::allow(); }
+    if game_start || game_front::opens(&request) { game_front::allow(); }
     #[cfg(target_os = "macos")]
     let update_keys = matches!(request["action"].as_str(), Some("hotkeys_get" | "hotkeys_save" | "hotkeys_pause"));
     let mut result = tauri::async_runtime::spawn_blocking(move || run_service(root, request)).await.map_err(|e| e.to_string())??;

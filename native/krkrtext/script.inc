@@ -75,6 +75,8 @@ LR"MGLT((function(){
     } catch(e) {return '';}
    } incontextof st;
 )MGLT", LR"MGLT(
+   /* where the game drew the character that is being typed: [line layer, x, text] of its first draw */
+   st.pen=void;
    st.track=function(rec,ch,lm,p0,oy,nativeRuby){
     var L=rec.target;
     if(L.vertical) return;
@@ -92,7 +94,9 @@ LR"MGLT((function(){
     var cx,cy;
     if(lm) {
      var ll=L.lineLayer;
-     if(+L.lineLayerOriginY!=oy) p0=4;
+     /* the sentence ran on to a new row: this character stands where the game drew it (a game's own row indent moves the pen, not the
+        layer). 4 is where KAG itself starts a row, for a line layer whose drawText is not ours yet. */
+     if(+L.lineLayerOriginY!=oy) {var pen=this.pen;p0=(pen!==void && pen[0]===ll && pen[2]===''+ch)?pen[1]:4;}
      else if(+L.lineLayerPos==p0) return;
      cx=ll.left+p0;cy=ll.top+(+L.lineLayerBase)-size;
     } else {
@@ -249,7 +253,7 @@ LR"MGLT((function(){
    st.uiDraw=function(ll){
     try {var P=this.cfg.lineNoWait?this.ownerOf(ll):ll.parent;if(P===void || P===null || !isvalid P) return '';
      if(typeof P.inLink!='undefined' && +P.inLink>=0) return 'link';
-     /* 2026-11-21 (1.4.22 owner test, ファタモルガーナの館: the option box empty but for its lines, krkr link=0 hidden=all): the
+     /* 2026-11-21 (ファタモルガーナの館: an option box without its text): the
         options are plain message text on a choice page (no [link]), drawn as the game asks like link text */
      if(this.choicePage(P)) return 'choice';
      return this.nameLayer(P,this.screen()[1])?'name':'';} catch(e) {return '';}
@@ -263,7 +267,7 @@ LR"MGLT((function(){
      if(typeof st=='Object' && st!==void) {
       if(self.__mgKind=='msg') {
        st.calls++;if(st.cfg.window) st.goOn();
-       {var d=[];d.assign(args);st.drawArgs=d;var o=d.count>4?+d[4]:255;if(o>st.drawOp) st.drawOp=o;if(o<st.drawLo) st.drawLo=o;st.drawQuiet=0;}
+       {var d=[];d.assign(args);st.drawArgs=d;if(st.pen===void && d.count>2) st.pen=[self,+d[0],''+d[2]];var o=d.count>4?+d[4]:255;if(o>st.drawOp) st.drawOp=o;if(o<st.drawLo) st.drawLo=o;st.drawQuiet=0;}
        /* 2026-11-21 (ファタモルガーナの館 incr11 23:33:41Z: the option 「……おはよう………………」 was drawn at opacity 0 with the dialogue and
           nothing drew it back: link text has no click wait, so no sentence end, no box). Text drawn while the message layer is
           inside a link (KAG MessageLayer.inLink >= 0) is a choice button: the game draws it as it is (its text and its click area
@@ -289,7 +293,7 @@ LR"MGLT((function(){
    /* hide.giveBack (2026-12-22, TRUE REMEMBRANCE: Alt+H showed an empty box until the next click, because the glyphs drawn at opacity 0
       were never drawn). The hidden draws of the page are kept until the game clears it. When MeguLit stops asking, they are drawn as the
       game asked for them: on the line layer while it still stands on that row, on the message layer itself once KAG has laid the row down
-      there. The pictures from before are kept too and put back when MeguLit asks again. If the game drew in between, its text stays: the
+      there. The pictures from before are kept and put back when it asks again. If the game drew in between, its text stays: the
       sentences are reported once more as drawn by the game (hidden=0). */
    st.kept=[];st.wires=[];st.given=void;
    st.fontOf=function(f){return [''+f.face,+f.height,+f.bold,+f.italic,+f.strikeout,+f.underline,+f.angle];} incontextof st;
@@ -381,6 +385,7 @@ LR"MGLT((function(){
       if(typeof L.lineLayer=='Object' && L.lineLayer!==void && L.lineLayer!==null && (t=='Integer' || t=='Real')) {lm=true;p0=+L.lineLayerPos;oy=+L.lineLayerOriginY;}
       else {p0=+L.x;oy=+L.y;}
      } catch(e) {}
+     this.st.pen=void;
      if(typeof this.oldCh!='Object') return (global.MessageLayer.processCh incontextof this)(...);
      var result=(this.oldCh incontextof L)(...);
      try {this.st.track(this,ch,lm,p0,oy,nativeRuby);} catch(e) {}

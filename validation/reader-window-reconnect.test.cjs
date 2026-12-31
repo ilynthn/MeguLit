@@ -27,18 +27,22 @@ function fixture(t,{attached=true}={}){
  };
  const runtime={root,folder:dir,libraryOnly:()=>false,readerReady:true,readerError:'',config:()=>({}),
   services:()=>({gameEvent:async()=>{}}),emit:(kind,m)=>{if(kind==='reader-health')health.push(m);}};
- const reader=Object.assign(Object.create(Reader.prototype),{root,runtime,folder:dir,gamePid:process.pid,gameBirth:bound.gameStarted,
+ const blank=()=>Object.assign(Object.create(Reader.prototype),{root,runtime,folder:dir,gamePid:process.pid,gameBirth:bound.gameStarted,
   pendingLines:[],visualIdentity:process.pid+'|'+bound.gameStarted,immersion:{bind(){},choices(){},skip(){},input(){},resetLine(){},source(){}},logVisibility(){},runningScanDone:true});
- const g=reader.gal=new GalNative({native:dir,config:dir,logs:dir,hook:dir,overlayHwnd:'789'},88,m=>{
+ let reader=blank();
+ const open=()=>reader.gal=new GalNative({native:dir,config:dir,logs:dir,hook:dir,overlayHwnd:'789'},88,m=>{
   events.push(m);
   if(m.type!=='gameClosed'&&(!m.gameStarted||m.gameStarted===bound.gameStarted)&&(m.type==='hook'||m.bound!==undefined||m.type==='error'))reader.event(m);
  },spawn);
+ const g=open();
  clearInterval(g.hooks.timer);
  t.after(async()=>{if(!g.stopped)await g.stop();});
  // Only the window bridge runs. No native text reader, filesystem lookup or game launch.
  g.hooks.configure=()=>{};g.hooks.trace=()=>{};g.hooks.send=m=>writes.push(m);
  g.controller.apply=()=>events.push({type:'applyProfile'});g.controller.modeChanged=()=>{};g.styleSync.configure=()=>{};
- const result={g,reader,runtime,events,children,health,writes,old:children[0],tick:ms=>t.mock.timers.tick(ms),get current(){return children.at(-1);}};
+ /* 重新连接: the old bridge's side is closed and a new one starts, with a new Reader (services/runtime.cjs reader_detach, reader_attach) */
+ const restart=async()=>{await g.stop();reader=blank();const n=open();clearInterval(n.hooks.timer);n.hooks.configure=n.hooks.trace=()=>{};n.controller.apply=n.controller.modeChanged=()=>{};n.styleSync.configure=()=>{};t.after(async()=>{if(!n.stopped)await n.stop();});return n;};
+ const result={g,restart,reader,runtime,events,children,health,writes,old:children[0],tick:ms=>t.mock.timers.tick(ms),get current(){return children.at(-1);}};
  if(!attached)return result;
  g.preferences={...g.preferences,bindEnabled:true,gameProcess:'Fixture',interfaceMode:'translation',hookProfile:'embed',hookHide:true};
  g.hooks.target={pid:bound.gameProcessId,started:bound.gameStarted,hwnd:bound.gameHwnd};
@@ -428,6 +432,20 @@ test('a bridge that ends by itself has the host take the reading layer off the g
  assert.ok(traced.some(line=>/window bridge stderr: Unhandled Exception: OutOfMemoryException at GalWindowBridge/.test(line)),traced.join('\n'));
  const broker=fs.readFileSync(path.join(__dirname,'../desktop/src/broker.rs'),'utf8');
  assert.match(broker,/event=="reader-hide"\{if let Some\(window\)=app\.get_webview_window\("reader"\)[^\n]*hide_reader_surface\(&window\)/,'the desktop acts on it');
+});
+test('after 重新连接 the same run of the game has its reading layer again, without Alt+M',async t=>{
+ const normal={...bound,bound:false,interfaceMode:'normal'},toggles=r=>r.current.sent.filter(m=>m.type==='toggleMode').length;
+ const r=fixture(t);r.old.die();await r.restart();
+ r.current.say(ready);r.current.say(normal);assert.equal(toggles(r),1);
+ r.current.say(normal);assert.equal(toggles(r),1,'once: a player who goes back to the normal interface stays there');
+});
+test('after 重新连接 a game the player had in the normal interface stays in it',async t=>{
+ const n=fixture(t);n.g.preferences={...n.g.preferences,interfaceMode:'normal'};n.old.die();await n.restart();
+ n.current.say(ready);n.current.say({...bound,bound:false,interfaceMode:'normal'});assert.ok(!n.current.sent.some(m=>m.type==='toggleMode'));
+});
+test('after 重新连接 another run of the game is left as it starts',async t=>{
+ const normal={...bound,bound:false,interfaceMode:'normal'},toggles=r=>r.current.sent.filter(m=>m.type==='toggleMode').length;
+ const r=fixture(t);r.old.die();await r.restart();r.current.say(ready);r.current.say({...normal,gameStarted:'639000000000000222'});assert.equal(toggles(r),0);
 });
 test('a game whose window is lost for a moment, or a stop asked for, does not go through that',async t=>{
  const r=fixture(t),told=[],emit=r.runtime.emit;

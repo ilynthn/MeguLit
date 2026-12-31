@@ -10,4 +10,5 @@
  CASE(Krkr) \
  CASE(VoiceSafety) \
  CASE(Deadlock) \
- CASE(HeapGate)
+ CASE(HeapGate) \
+ CASE(Stream)

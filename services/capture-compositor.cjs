@@ -41,6 +41,7 @@ class CaptureCompositor {
     /* test aid: extra switches, e.g. "--shots <dir> --shot-every 120" */if (process.env.MEGULIT_COMPOSITOR_ARGS) args.push(...process.env.MEGULIT_COMPOSITOR_ARGS.split('|'));
     try { this.proc = this.spawnFn(this.exe, args, { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); }
     catch (e) { this.onEvent({ e: 'fallback', reason: 'spawn', message: String(e && e.message || e) }); return false; }
+    this.proc.stdin?.on?.('error', () => {}); // it can end while a line is on its way; 'exit' says so
     this.proc.stdout.setEncoding('utf8');
     this.proc.stdout.on('data', d => this.read(d));
     this.proc.on('exit', code => { this.proc = null; this.onEvent({ e: 'exit', code }); });

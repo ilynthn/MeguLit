@@ -46,7 +46,7 @@ function next(){
  // The player has the game open: its own hook reads the archives, nothing to start.
  if(isRunning(job.exe))return finish('running');
  const d=dump().captureDir(job.dir);try{fs.mkdirSync(d,{recursive:true});}catch{}
- runner(job,path.join(d,'cold-done.txt'),word=>finish(word==='done'&&prepared(job.dir)?'done':word==='done'?'empty':word||'failed'));
+ try{runner(job,path.join(d,'cold-done.txt'),word=>finish(word==='done'&&prepared(job.dir)?'done':word==='done'?'empty':word||'failed'));}catch{finish('failed');}/* the helper did not start */
 }
 // The helper process; tests replace it.
 let runner=(job,report,done)=>require('./background-games.cjs').capture(job,[job.exe,job.dll,report,'45'],done);

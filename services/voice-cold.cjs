@@ -93,7 +93,7 @@ function next(){
  }catch{return finish('failed');}
  // The player has the game open: the capture DLL already in it reads want.txt, nothing to start.
  if(isRunning(job.game.executable))return finish('running');
- runner(job,secondsFor(job.missing.length),word=>finish(word||'failed'));}
+ try{runner(job,secondsFor(job.missing.length),word=>finish(word||'failed'));}catch{finish('failed');}/* the helper did not start */}
 let isRunning=exe=>require('./game-process.cjs').imageRunning(exe);
 let runner=(job,seconds,done)=>require('./background-games.cjs').capture(job,[job.game.executable,job.dll,job.hook.report(job.game.dir),String(seconds)],done);
 function onDone(f){listeners.add(f);return ()=>listeners.delete(f);}

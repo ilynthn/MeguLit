@@ -32,10 +32,10 @@ impl Broker {
   for(_,sender)in self.pending.lock().unwrap_or_else(|e|e.into_inner()).drain(){let _=sender.send(Err("SERVICE_DISCONNECTED".into()));}
   let generation=self.generation.clone();let epoch=generation.fetch_add(1,Ordering::SeqCst)+1;let pending=self.pending.clone();
   let stopping=Arc::new(std::sync::atomic::AtomicBool::new(false));
-  let expected_stop=stopping.clone();
+  let expected_stop=stopping.clone();let log_root=self.root.clone();
   std::thread::spawn(move||{
    let mut first_reply=true;
-   for line in BufReader::new(output).lines(){let Ok(line)=line else{break};let Ok(value)=serde_json::from_str::<Value>(&line)else{continue};
+   for line in output_lines(BufReader::new(output),move|bytes|skipped_bytes(&log_root,bytes)){let Ok(value)=serde_json::from_str::<Value>(&line)else{continue};
     if let Some(event)=value["event"].as_str(){
      if let Some(app)=APP.get(){
       #[cfg(target_os = "macos")]
@@ -76,6 +76,21 @@ impl Broker {
   if unbounded{return rx.recv().unwrap_or_else(|_|Err("SERVICE_DISCONNECTED".into()));}
   match rx.recv_timeout(Duration::from_secs(240)){Ok(result)=>result,Err(_)=>{self.pending.lock().unwrap_or_else(|e|e.into_inner()).remove(&id);crate::yui::mark("service-timeout");Err("SERVICE_TIMEOUT".into())}}
  }
+}
+/* The service's answers, one per line. A line with bytes that are not UTF-8 (a program or native module writing to the same pipe) used to
+   end the reading for good: every later answer was lost while the service ran on (#2832, #2891). Its bad bytes are replaced and the
+   reading goes on: noise is no JSON and is dropped by the caller, an answer the noise ran into still reaches whoever asked. */
+fn output_lines(mut output:impl BufRead,mut unreadable:impl FnMut(usize))->impl Iterator<Item=String>{
+ std::iter::from_fn(move||{
+  let mut line=Vec::new();
+  if output.read_until(b'\n',&mut line).ok()?==0{return None;}
+  Some(String::from_utf8(line).unwrap_or_else(|error|{unreadable(error.as_bytes().len());String::from_utf8_lossy(error.as_bytes()).into_owned()}))
+ })
+}
+/* the length only: the line itself may hold the player's text */
+fn skipped_bytes(root:&std::path::Path,bytes:usize){
+ let at=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
+ if let Some(mut file)=service_stderr(root){let _=writeln!(file,"[MeguLit] {at} service output line of {bytes} bytes was not UTF-8");}
 }
 /* What the service last wrote before it ended by itself, and its exit code: neither was kept before, so a report said only
    service-disconnected (#2832, #2891). The feedback package takes this log. One older file is kept past 512 KB. */
@@ -135,6 +150,29 @@ require('readline').createInterface({input:process.stdin}).on('line',line=>{cons
   assert_eq!(first,Err("SERVICE_DISCONNECTED".into()));
   assert_eq!(second,Ok(json!("second")),"the next request gets a new service, as before");
   assert!(log.contains("fixture ran out of memory")&&log.contains("exit code 7"),"the log: {log}");
+ }
+ /* #2832, #2891: one line of Shift_JIS on the service's output, and no answer after it arrived. A real process again. */
+ #[cfg(windows)]
+ #[test]fn answers_after_a_line_that_is_not_utf8_still_arrive(){
+  let root=std::env::temp_dir().join(format!("megulit-service-bytes-{}",std::process::id()));
+  for dir in ["runtime","services"]{std::fs::create_dir_all(root.join(dir)).unwrap();}
+  let path=std::env::var_os("PATH").unwrap();
+  let node=std::env::split_paths(&path).map(|dir|dir.join("node.exe")).find(|file|file.is_file()).expect("node.exe on PATH");
+  if std::fs::hard_link(&node,root.join("runtime/node.exe")).is_err(){std::fs::copy(&node,root.join("runtime/node.exe")).unwrap();}
+  std::fs::write(root.join("services/server.cjs"),r#"
+const {writeSync}=require('fs');
+require('readline').createInterface({input:process.stdin}).on('line',line=>{const {id}=JSON.parse(line);
+ writeSync(1,Buffer.from([0x82,0xa0,0x0a]));writeSync(1,JSON.stringify({id,ok:true,data:'answer '+id})+'\n');});
+"#).unwrap();
+  let broker=Arc::new(Broker{root:root.clone(),process:Mutex::new(None),pending:Arc::new(Mutex::new(HashMap::new())),serial:AtomicU64::new(1),generation:Arc::new(AtomicU64::new(0))});
+  let (tx,rx)=mpsc::channel();let asking=broker.clone();
+  std::thread::spawn(move||{let _=tx.send([asking.request(json!({"action":"home"})),asking.request(json!({"action":"home"}))]);});
+  let answers=rx.recv_timeout(Duration::from_secs(20));
+  let log=std::fs::read_to_string(root.join("logs/service-stderr.log")).unwrap_or_default();
+  if let Some(mut process)=broker.process.lock().unwrap().take(){let _=process.child.kill();let _=process.child.wait();}
+  for _ in 0..50{if std::fs::remove_dir_all(&root).is_ok(){break;}std::thread::sleep(Duration::from_millis(100));}
+  assert_eq!(answers,Ok([Ok(json!("answer 1")),Ok(json!("answer 2"))]));
+  assert!(log.contains("3 bytes was not UTF-8"),"the log: {log}");
  }
  #[test]fn a_webview_that_never_takes_events_keeps_only_the_newest(){
   let mut queue=Vec::new();for i in 0..300{deliver(&mut queue,"reader-event",json!(i),|_,_|false);}

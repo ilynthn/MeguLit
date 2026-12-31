@@ -980,6 +980,14 @@
      line of a page stayed and MeguLit drew the same line under it): the page branch set megulit-place-game-drawn and took
      megulit-placed away in the same step, and the rule that hides the Japanese needs both. */
   function briefSync(lineBrief) { const brief = lineBrief === true || pageOwn; if (document.body.classList.contains('megulit-game-line-brief') !== brief) document.body.classList.toggle('megulit-game-line-brief', brief); }
+  /* 隐藏游戏原文 off: the game's line stands where core/overlay-placement.cjs says. The reader's Japanese is a second text for as long as its
+     box is elsewhere; lying on the game's own line neither can be read (吉原彼岸花 trial, started again with the original kept) */
+  let gameOwn = null;
+  function onGameLine(text) {
+    if (!gameOwn || gameOwn.text !== text) return false;
+    const sentence = target()?.querySelector('.sentence-text:not(.megulit-old-line)'), r = sentence?.getBoundingClientRect();
+    return !!r && r.width > 0 && gameOwn.rects.map(mapper(gameOwn.client)).some(g => g && g[0] < r.right && g[0] + g[2] > r.left && g[1] < r.bottom && g[1] + g[3] > r.top);
+  }
   function gameDrawn() {
     const text = on && drawnByGame ? readerLine() : '';
     /* nothing hides the game's text at all (core/overlay-placement.cjs `kept`): every line is the game's, whatever piece of it was told. The
@@ -989,6 +997,7 @@
     if (document.body.classList.contains('megulit-place-game-drawn') !== drawn) { document.body.classList.toggle('megulit-place-game-drawn', drawn); window.__megulitHitRegionsRefresh?.(true); }
     /* the same line while MeguLit is hiding the game's text (core/overlay-placement.cjs `hiding`): the game's own line is there until the hide is back, wherever the reader's line sits */
     briefSync(drawn && (drawnHiding || kept));
+    if (drawn && !drawnHiding && !kept && !document.body.classList.contains('megulit-cover-frame-on') && onGameLine(text)) briefSync(true);
     /* engine-draw (docs/engine-draw-protocol.md): emb=2, the game drew this line's ruby and Chinese itself; the reader adds nothing */
     const embedded = drawn && drawnEmbedded === 2; if (document.body.classList.contains('megulit-game-embedded') !== embedded) document.body.classList.toggle('megulit-game-embedded', embedded);
     return drawn;
@@ -1558,7 +1567,7 @@
       let boxes = [];
       /* a row the game types before the reader has its sentence (nothing says how long it gets): the same, while characters keep coming */
       const tail = asTyped && page.lines[page.lines.length - 1], tailKey = tail ? tail.id + ':' + tail.rects.length : '', nowT = performance.now();
-      if (tailRow.key !== tailKey) { tailRow = { key: tailKey, at: nowT }; if (tail) setTimeout(schedule, TAIL_MS + 20); }
+      if (tailRow.key !== tailKey) { tailRow = { key: tailKey, at: nowT }; if (tail) for (const ms of [TAIL_MS, STILL_MS]) setTimeout(schedule, ms + 20); }
       const tailLast = tail && tail !== cur && !tail.vertical && tail.rects.length && nowT - tailRow.at < TAIL_MS ? map(tail.rects[tail.rects.length - 1]) : null;
       if (tailLast && all.length) {
         const x0 = Math.min(...all.map(r => r[0])), x1 = Math.max(Math.max(...all.map(r => r[0] + r[2])), x0 + tailLast[3] * 20), h = tailLast[3], pitch = h * 1.3;
@@ -1593,8 +1602,10 @@
       keep.add(node); layout(node, idx.map(i => map(l.rects[i])), geom, undefined, idx.map(i => l.nativeCells?.[i]), l.vertical === true, l.emBox);
     };
     if (cur) rest(cur, typedOf ? 0 : [...cur.text.slice(0, cur.text.indexOf(readerText))].length, [...readerText].length);
-    /* the translation stands under the sentence's last row: until that row is there it would move down with every new one */
-    { const waits = asTyped && !!readerText && (!cur || growing || nextSentenceBelow(cur, readerText, map)); if (body.classList.contains('megulit-row-typing') !== waits) { body.classList.toggle('megulit-row-typing', waits); window.__megulitHitRegionsRefresh?.(true); } }
+    /* the translation stands under the sentence's last row: until that row is there it would move down with every new one. 2026-12-31 (a player:
+       Japanese and readings, never a translation): the reader's sentence can have a character the engine reports no place for, so a row
+       shorter than the sentence is being typed only while characters come */
+    { const typed = growing && performance.now() - tailRow.at < STILL_MS, waits = asTyped && !!readerText && (!cur || typed || nextSentenceBelow(cur, readerText, map)); if (body.classList.contains('megulit-row-typing') !== waits) { body.classList.toggle('megulit-row-typing', waits); window.__megulitHitRegionsRefresh?.(true); } }
     const ids = new Set(page.lines.map(l => l.id));
     for (const id of [...clones.keys()]) if (!ids.has(id)) clones.delete(id);
     for (const id of [...onScreen.keys()]) if (!ids.has(id)) onScreen.delete(id);
@@ -2225,6 +2236,7 @@
     } else if (had) pageGone();
     schedule();
   }
+  b.textPlaceGame = m => { gameOwn = Array.isArray(m?.rects) ? { text: [...String(m.text || '')].filter(c => !blank(c)).join(''), rects: m.rects.filter(Boolean), client: m.client } : null; schedule(); };
   b.textPlaceButtons = m => { buttons = { rects: Array.isArray(m?.rects) ? m.rects : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); window.__megulitHitRegionsRefresh?.(); };
   b.textPlaceDrawn = m => { written = { rects: Array.isArray(m?.rects) ? m.rects : null, over: Array.isArray(m?.over) ? m.over : [], plain: Number(m?.plain) || 0, frame: Number(m?.frame) || 0, left: Number(m?.left) || 0, aside: Number(m?.aside) || 0, client: Array.isArray(m?.client) ? m.client : null }; standing = null /* the readings are fitted under what stands over the line */; schedule(); };
   b.textPlaceExtra = m => { if (m?.items?.some?.(i => i?.kind === 'o')) turnOver(); extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; standing = null; schedule(); };

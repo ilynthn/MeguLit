@@ -77,3 +77,30 @@ test('阅读页：游戏自己的字在屏幕上时只有一份日文，译文�
  assert.ok(Math.abs(box.x-100)<30&&box.y>=488&&box.y<540,'译文从那一句的左边、下一行起：'+JSON.stringify(box));
  assert.equal((await show(SNOW,said('clear id=9'))).translation,false,'游戏清掉这一句：译文不留下');
 });
+
+/* 2026-12-31 吉原彼岸花（吉原彼岸花）体验版，亲手关了「隐藏游戏原文」再开游戏：阅读层自己的框正好在游戏那一行上，两份日文叠着，谁也看不清 */
+test('隐藏关着：阅读层的日文压在游戏那一行上时让开，框在别处时照旧两份都在',async t=>{
+ let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{t.skip('playwright-core unavailable');return;}
+ const c=core(t),web=path.join(__dirname,'..','web'),browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
+ t.after(()=>browser.close());c.configure({hookHide:false});
+ const page=await browser.newPage({viewport:{width:800,height:600}});
+ await page.route('http://reader.test/**',route=>{const f=path.join(web,new URL(route.request().url()).pathname);return fs.existsSync(f)?route.fulfill({path:f}):route.fulfill({status:404});});
+ await page.addInitScript(()=>{window.__TAURI_INTERNALS__={transformCallback:()=>1,async invoke(cmd,args){switch(args?.request?.action){case 'home':return {preferences:{language:'zh',themeMode:'dark'},games:[]};
+  case 'reader_bootstrap':return {engines:[],native:{}};case 'reader_message':return {replies:[]};default:return {};}}};});
+ await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
+ await page.evaluate(()=>{const b=window.__megulitChinese;window.__megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation',coverEnabled:true});
+  b.galLayout({clientX:0,clientY:0,clientWidth:800,clientHeight:600,readerX:64,readerY:484,readerWidth:683,readerHeight:92,surfaceWidth:800,surfaceHeight:600});
+  b.restoreGalSettings({display:'bilingual',translationBlur:false,furigana:false});b.textPlaceMode({on:true,game:'4242'});});
+ const show=async(text,top)=>{const from=c.sent.length;
+  c.p.hook({type:'hookCharRects',engine:'krkr',line:++line,hidden:false,sw:800,sh:600,viewport:[0,0,800,600],rects:[...text].map((ch,i)=>[100+i*24,460,24,24]),text});
+  await page.evaluate(({text,top,messages})=>{document.querySelector('.sentence-window.megulit-hook-reader')?.remove();const w=document.createElement('div');w.className='sentence-window megulit-hook-reader';w.id='own-box';
+   w.innerHTML='<div class="sentence-text">'+[...text].map((ch,i)=>'<span class="char-token" data-index="'+i+'">'+ch+'</span>').join('')+'</div><div class="megulit-cn-row"><span class="megulit-cn-output" data-state="ready">译文</span></div>';
+   const s=document.createElement('style');s.textContent='#own-box{position:fixed!important;left:100px!important;top:'+top+'px!important;transform:none!important}';w.append(s);document.body.append(w);
+   for(const m of messages)window.__megulitChinese[m.type]?.(m);},{text,top,messages:c.sent.slice(from).filter(m=>/^textPlace/.test(m.type))});
+  await page.waitForTimeout(300);
+  return page.evaluate(()=>{const seen=s=>document.querySelector('.sentence-window.megulit-hook-reader '+s).checkVisibility({visibilityProperty:true});return {japanese:seen('.sentence-text'),translation:seen('.megulit-cn-row')};});};
+ let line=0;
+ assert.deepEqual(await show(LINE,455),{japanese:false,translation:true},'压在游戏那一行上：只留译文');
+ assert.deepEqual(await show(NEXT,120),{japanese:true,translation:true},'框在别处：两份都看');
+ assert.deepEqual(await show(LINE,462),{japanese:false,translation:true});
+});
