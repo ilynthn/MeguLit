@@ -85,7 +85,9 @@ const ROWS = `(window.__rows=()=>{const d=document.querySelector('iframe.mg-look
 const rows = () => edge.evaluate(ROWS);
 const CARD = "!!document.querySelector('iframe.mg-lookup-host')?.contentDocument.querySelector('.megulit-selection-card')";
 const mode = name => edge.evaluate(`(()=>{const b=document.querySelector('[data-vp=subtitles]');if(document.querySelector('.vp-menu').hidden)b.click();document.querySelector('[data-mode=${name}]').click();if(!document.querySelector('.vp-menu').hidden)b.click()})()`);
+/* 两句之间有一秒空着：等到一句刚开始再点，慢的机器上也不会点到空处 */
 async function clickWord(word) {
+  await until(`(t=>t>1.1&&t<2.6)(${V}.currentTime%4)&&${ROWS}[0].includes('${word}')`, '这一句刚开始');
   await mouse(await edge.evaluate(`(()=>{const f=document.querySelector('iframe.mg-lookup-host'),o=f.getBoundingClientRect(),b=f.contentDocument.querySelectorAll('.megulit-hook-reader .sentence-text .char-token'),t=[...b].map(x=>x.dataset.char||x.textContent),at=t.findIndex((_,i)=>t.slice(i).join('').startsWith('${word}')),r=b[at].getBoundingClientRect();return {x:o.x+r.x+r.width/2,y:o.y+r.y+r.height/2}})()`));
 }
 const skip = !hasEdge && '没装 Edge';
