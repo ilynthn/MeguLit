@@ -8,6 +8,7 @@ const WORDS={
  zh:{search:'搜索牌组',none:'没有这个牌组',due:'待复习',fresh:'新卡',open:'展开',close:'收起',mine:'MeguLit 制卡用的牌组'},
  en:{search:'Search decks',none:'No deck by that name',due:'Due',fresh:'New',open:'Expand',close:'Collapse',mine:'The deck MeguLit adds its cards to'},
  ja:{search:'デッキを検索',none:'そのデッキはありません',due:'復習',fresh:'新規',open:'開く',close:'閉じる',mine:'MeguLit がカードを追加するデッキ'}};
+import {languageName} from './learning-language.js';
 const SEARCH_FROM=8,LOGO=new URL('./assets/megulit-logo.svg',import.meta.url).href;
 let openPop=null;
 export function closeDeckPopups(){openPop?.close(false);}
@@ -50,17 +51,20 @@ export function popMenu(anchor,items){
  const handle=openPopup(anchor,pop,{width:220});pop.querySelector('button')?.focus();
 }
 /* mounts the picker into host: a hidden [data-deck] input keeps the chosen full deck name for 开始复习 and the settings */
-export function mountDeckPicker(host,{decks,counts,mining,selected,locale,esc,label,onChange}){
+export function mountDeckPicker(host,{decks,counts,mining,languages={},selected,locale,esc,label,onChange}){
  const W=WORDS[locale]||WORDS.zh,tree=deckTree(decks),known=counts&&Object.keys(counts).length>0;
  const mine=mining&&tree.byPath.has(mining)&&decks.includes(mining)?mining:'';
  let value=decks.includes(selected)?selected:mine||decks[0]||'';
- const open=new Set();const reveal=path=>{let n=tree.byPath.get(path)?.parent;while(n){open.add(n.path);n=n.parent;}};reveal(value);
+ /* MeguLit's own decks, one language each: they come first, open on their sources, and say their language once there are several */
+ const own=[...(mine?[mine]:[]),...Object.keys(languages).filter(deck=>deck!==mine&&tree.byPath.has(deck))],several=new Set(own.map(deck=>languages[deck])).size>1;
+ const spoken=path=>several&&languages[path]?'<small class="adp-lang">'+esc(languageName(languages[path],locale))+'</small>':'';
+ const open=new Set(own);const reveal=path=>{let n=tree.byPath.get(path)?.parent;while(n){open.add(n.path);n=n.parent;}};reveal(value);
  host.classList.add('adp');
  host.innerHTML='<input type="hidden" data-deck><button type="button" class="adp-trigger" aria-haspopup="tree" aria-expanded="false" aria-label="'+esc(label)+'"><span class="adp-value"></span><i class="adp-chev" aria-hidden="true"></i></button>';
  const input=host.querySelector('[data-deck]'),trigger=host.querySelector('.adp-trigger'),shown=host.querySelector('.adp-value');
  const mark=()=>'<img class="adp-mark" data-mining src="'+LOGO+'" alt="'+esc(W.mine)+'" title="'+esc(W.mine)+'" width="33" height="14" draggable="false">';
  function paint(){input.value=value;input.setAttribute('value',value);const node=tree.byPath.get(value),trail=node?value.split('::').slice(0,-1):[];
-  shown.innerHTML=(trail.length?'<span class="adp-trail">'+trail.map(esc).join(' › ')+' › </span>':'')+(value===mine?mark():'')+'<b>'+esc(node?node.name:value)+'</b>';
+  shown.innerHTML=(trail.length?'<span class="adp-trail">'+trail.map(esc).join(' › ')+' › </span>':'')+(value===mine?mark():'')+'<b>'+esc(node?node.name:value)+'</b>'+spoken(value);
   trigger.title=value;}
  paint();
  function choose(path){if(!tree.byPath.has(path)||!decks.includes(path))return;value=path;paint();openPop?.close(true);onChange?.(value);}
@@ -71,7 +75,7 @@ export function mountDeckPicker(host,{decks,counts,mining,selected,locale,esc,la
   el.setAttribute('aria-level',String(depth+1));el.setAttribute('aria-selected',String(node.path===value));el.style.setProperty('--d',depth);
   if(filtered.length)el.setAttribute('aria-expanded',String(expanded));
   el.innerHTML=(filtered.length?'<button type="button" class="adp-twist" tabindex="-1" aria-label="'+esc(expanded?W.close:W.open)+'"></button>':'<span class="adp-twist" aria-hidden="true"></span>')+
-   '<span class="adp-name">'+(node.path===mine?mark():'')+esc(node.name)+'</span>'+(known?'<span class="adp-n adp-due'+(c?.due?'':' zero')+'">'+(c?Number(c.due)||0:'')+'</span><span class="adp-n adp-new'+(c?.new?'':' zero')+'">'+(c?Number(c.new)||0:'')+'</span>':'');
+   '<span class="adp-name">'+(node.path===mine?mark():'')+esc(node.name)+spoken(node.path)+'</span>'+(known?'<span class="adp-n adp-due'+(c?.due?'':' zero')+'">'+(c?Number(c.due)||0:'')+'</span><span class="adp-n adp-new'+(c?.new?'':' zero')+'">'+(c?Number(c.new)||0:'')+'</span>':'');
   const box=document.createDocumentFragment();box.append(el);
   if(expanded){const group=document.createElement('div');group.setAttribute('role','group');for(const k of filtered)group.append(row(k,depth+1,query));box.append(group);}
   return box;
@@ -79,8 +83,10 @@ export function mountDeckPicker(host,{decks,counts,mining,selected,locale,esc,la
  const visible=(node,q)=>node.path.toLowerCase().includes(q)||node.children.some(c=>visible(c,q));
  function list(pop,query){
   const q=query.trim().toLowerCase(),body=pop.querySelector('.adp-list');body.replaceChildren();
-  if(mine){const m=tree.byPath.get(mine);if(!q||visible(m,q)){const pin=document.createElement('div');pin.className='adp-pin';pin.setAttribute('role','group');pin.append(row(m,0,q));body.append(pin);}}
-  for(const r of tree.roots){if(r.path===mine||(q&&!visible(r,q)))continue;body.append(row(r,0,q));}
+  const pin=document.createElement('div');pin.className='adp-pin';pin.setAttribute('role','group');
+  for(const path of own){const m=tree.byPath.get(path);if(!q||visible(m,q))pin.append(row(m,0,q));}
+  if(pin.childElementCount)body.append(pin);
+  for(const r of tree.roots){if(own.includes(r.path)||(q&&!visible(r,q)))continue;body.append(row(r,0,q));}
   if(!body.querySelector('.adp-row')){const none=document.createElement('p');none.className='adp-none';none.textContent=W.none;body.append(none);}
  }
  trigger.onclick=()=>{

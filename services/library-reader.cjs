@@ -55,6 +55,13 @@ class LibraryReader {
     try { return require('./learning-books.cjs').source(db, String(context.bookId)); } finally { db.close(); }
   }
 
+  /* 做卡的出处：书架上的书；别的页面（日报、网文对照、看视频）自己在 context.source 里说 {kind,workId,title} */
+  cardSource(context) {
+    if (!context?.bookId) return context?.source || { kind: 'other' };
+    const db = openStore(this.runtime.root);
+    try { return require('./learning-books.cjs').cardSource(db, this.runtime.root, String(context.bookId)) || { kind: 'other' }; } finally { db.close(); }
+  }
+
   async message(message, context = {}) {
     if (!message || typeof message !== 'object' || !MESSAGES.has(message.type)) return { replies: [] };
     const sentence = String(context.sentence || '').slice(0, 1000), translation = String(context.translation || '').slice(0, 1000);
@@ -92,7 +99,7 @@ class LibraryReader {
         const db = openStore(this.runtime.root);
         try {
           const book = require('./learning-books.cjs').source(db, String(context.bookId || ''));
-          require('./unknown-words.cjs').recordLookupInStore(db, this.runtime.root, { ...book, surface, operationId: message.operationId, sentence: book.bookId ? sentence : '' });
+          require('./unknown-words.cjs').recordLookupInStore(db, this.runtime.root, { ...book, surface, studyLanguage: context.studyLanguage, operationId: message.operationId, sentence: book.bookId ? sentence : '' });
         } finally { db.close(); }
         return { replies: [] };
       }
@@ -101,7 +108,7 @@ class LibraryReader {
         const text = String(message.text || ''), lib = require('./saved-sentences.cjs'), db = openStore(this.runtime.root);
         try {
           const book = require('./learning-books.cjs').source(db, String(context.bookId || ''));
-          const args = { ...book, text, translation: this.translationOf(text, message.translation || translation), source: 'manual' };
+          const args = { ...book, studyLanguage: context.studyLanguage, text, translation: this.translationOf(text, message.translation || translation), source: 'manual' };
           /* 书里的句子连同位置记进这本书的摘录（阅读页的摘录抽屉读它），摘录自己会写句子表 */
           const excerpt = book.bookId && context.excerpt && typeof context.excerpt === 'object' ? context.excerpt : null;
           const result = message.type === 'sentenceSave'
@@ -119,7 +126,7 @@ class LibraryReader {
         const args = message.args || {};
         if (message.action === 'anki') {
           const line = String(args.text || sentence).slice(0, 1000);
-          message = { ...message, args: { ...args, dictionary: true, sentence: line, translation: this.translationOf(line, translation), ...this.book(context) } };
+          message = { ...message, args: { ...args, dictionary: true, sentence: line, translation: this.translationOf(line, translation), ...this.book(context), source: this.cardSource(context) } };
         } else if (['word', 'speak', 'prefetch'].includes(message.action)) {
           /* dictionary:true 在 Reader.v4 里的意思是「不是游戏台词」：读音不套游戏人名和游戏注音，和做卡用同一个读法 */
           message = { ...message, args: { ...args, dictionary: true, sentence: String(args.text || sentence).slice(0, 1000) } };

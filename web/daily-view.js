@@ -166,7 +166,7 @@ export function openReader(item,{api,locale,esc,toast,lookup,openSettings}){
  };
  text.addEventListener('click',e=>{if(e.target.closest('[data-rd-mt-x]')){mtHidden=true;e.target.closest('.rd-mt').remove();}else if(e.target.closest('[data-rd-mt-go]')){close();openSettings?.('translation');}});
  root.querySelectorAll('[data-rd-mode]').forEach(b=>b.onclick=()=>{if(b.dataset.rdMode===mode)return;setMode(b.dataset.rdMode);needTr();text.classList.add('rd-swap');setTimeout(()=>{paint();text.classList.remove('rd-swap');},140);});
- bindTextLookup({root:sheet,blockOf:node=>node?.closest?.('.rd-ja')||(heading.contains(node)?heading:null),contextOf:()=>({link:item.link,title:item.title}),signal:lookups.signal});lookupHost.capsule(true);
+ bindTextLookup({root:sheet,blockOf:node=>node?.closest?.('.rd-ja')||(heading.contains(node)?heading:null),contextOf:()=>({link:item.link,title:item.title,source:{kind:'news'}}),signal:lookups.signal});lookupHost.capsule(true);
  const failed=()=>{text.innerHTML=`<p class="rd-wait">${w.rdFail}</p><button type="button" class="dl-btn" data-rd-orig2>${w.rdOrig}</button>`;text.querySelector('[data-rd-orig2]').onclick=()=>api('daily_open',{url:item.link}).catch(()=>{});};
  api('daily_article',{link:item.link}).then(r=>{if(!root.isConnected)return;if(r?.state!=='ok'||!r.paragraphs?.length)return failed();data=r;
   if(r.heading?.text===item.title&&r.heading.tokens?.length)heading.innerHTML=paragraphHTML(r.heading,esc,false);

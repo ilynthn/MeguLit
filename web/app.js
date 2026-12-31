@@ -15,6 +15,7 @@ import './primary-buttons.js';
 import {embedStatus} from './embed-status.js';
 import {renderActivity} from './learning-activity.js';
 import {mountStatistics} from './statistics-grimoire.js';
+import {languageSwitch} from './learning-language.js';
 import {mountHistoryTranslations} from './history-translation.js';
 import {createHomeRefresh} from './home-refresh.js';
 import {recentGames} from './home-library.js';
@@ -174,7 +175,7 @@ import {stageFor,applyVeil,veilSettingsHTML,veilPrefsFromForm,bindVeilSettings,v
 import {mountAppearancePreview} from './appearance-preview.js';
 import {installExampleRuby,exAttr} from './example-ruby.js';
 if(typeof document!=='undefined' && typeof ResizeObserver==='function') smoothImages(document);
-const quickActions=new Set(['settings_get','vocabulary','unknown_words','home','preferences','ui_state','history','dialogue','sentences','word_trash','statistics',
+const quickActions=new Set(['settings_get','vocabulary','learning_languages','unknown_words','home','preferences','ui_state','history','dialogue','sentences','word_trash','statistics',
  'game_detail','study_words','reader_status']);
 /* E459: the learning pages' heavier reads get a longer limit, so a page never waits on them for good */
 const slowReads=new Set(['reading_insights','grammar_report','grammar_form_lines','grammar_bluebook','learning_rewards','xp_state','xp_growth','xp_works','xp_sessions','learning_level','learning_goal','learning_activity','sentences_page']);
@@ -1515,7 +1516,8 @@ async function learning(token){
   /* 2026-11-11 first visit: ask the Japanese level once (learning-level.js); the answer opens the tab to start from */
   import('./learning-level.js').then(m=>m.ensureLevel({api,esc,toast,openTab:t=>navigate('learning',t)})).then(()=>import('./learning-goal.js')).then(m=>m.ensureGoal({
    api,esc,toast,locale})).catch(()=>{});
- const commit=()=>{slot.closest('.main').classList.toggle('review-page',tab==='review');slot.replaceChildren(target);};
+ let languageBar=null;const commit=()=>{slot.closest('.main').classList.toggle('review-page',tab==='review');slot.replaceChildren(...(languageBar?[languageBar]:[]),target);};
+ const chooseLanguage=async()=>{const chosen=await languageSwitch({api,locale,onChange:()=>renderRoute()});languageBar=chosen.bar;return chosen.language;};
   /* E459: switching tabs shows the new tab's loading state at once, never the previous tab's content */
   if(slot.dataset.tab!==tab){slot.innerHTML=loading();slot.dataset.tab=tab;}
   if(subtab==='dictionary'){stopDetailPage=dictionary(target);commit();return;}
@@ -1533,14 +1535,14 @@ async function learning(token){
    if(token===pageToken){try{enhanceSelects(target);}catch(error){console.error('learning review selects',error);}commit();}return;}
   if(subtab==='sentences'){const scroll=pageNav.take()?.state?.shelfScroll||0;
    const rememberShelf=()=>pageNav.replace({shelfScroll:slot.closest('.main').scrollTop});
-   try{const {mountSentences}=await import('./sentences-page.js');if(token!==pageToken)return;await mountSentences(target,{api,locale,esc,
+   try{const {mountSentences}=await import('./sentences-page.js'),language=await chooseLanguage();if(token!==pageToken)return;await mountSentences(target,{api,language,locale,esc,
    toast,errorMessage,empty,emptyLabel:text.emptySentences,readTime,datetime,icon,isCurrent:()=>token===pageToken,rerender:()=>renderRoute(),lookup:word=>{pendingDictionaryQuery=word;
    navigate('learning','dictionary');},openGame:(id,opts)=>{rememberShelf();gameDetail(id,opts);},
    openBook:id=>{rememberShelf();openBookPage(id);},games:model.games,cover});}catch(error){learningFailed(target,error,token);
    }if(token===pageToken){commit();if(scroll)slot.closest('.main').scrollTop=scroll;}return;}
   /* 2026-11-15 单词 = the game page's 关联单词 layout (detail-collect.js mountWords) over every game; status picker and delete live in the
      detail column, 常查单词 is one of the filters */
-  if(subtab==='words'){let data;try{data=await api('study_words');}catch(error){learningFailed(target,error,token);if(token===pageToken)commit();return;}
+  if(subtab==='words'){let data;try{data=await api('study_words',{studyLanguage:await chooseLanguage()});}catch(error){learningFailed(target,error,token);if(token===pageToken)commit();return;}
    if(token!==pageToken)return;studyWordsUnmount();target.className='study-words';commit();
    try{const {mountWords}=await import('./detail-collect.js');if(token!==pageToken)return;
     studyWordsUnmount=mountWords(target,{scope:'all',words:data.words||[],lookupOnly:data.lookupOnly||[],counts:data.counts,locale,esc,state:studyWordsState,animate:true,
@@ -1653,10 +1655,11 @@ function dictionary(target){
      the right with its MOJi detail; click / ↑ ↓ switches, rows never move, the wheel scrolls the list */
   let unmountEntries=()=>{},savedSet=null,wantedEntry='',audio=null,audioTicket=0;
   const stopAudio=()=>{audioTicket++;if(audio){audio.pause();audio=null;}};
-  const loadSaved=()=>savedSet||(savedSet=api('vocabulary').then(rows=>new Set(rows.map(r=>r.spelling||r.reading).filter(Boolean))).catch(()=>new Set()));
+  /* saved in the language it was looked up in: 行 saved from Chinese is not the Japanese word */
+  const loadSaved=async language=>{const rows=await(savedSet||(savedSet=api('vocabulary').catch(()=>[])));return new Set(rows.filter(r=>(r.language||'ja')===language).map(r=>r.spelling||r.reading).filter(Boolean));};
   const renderList=async()=>{stopAudio();unmountEntries();unmountEntries=()=>{};
     if(!lastItems.length){results.innerHTML=empty(text.noDefinition,'word');return;}
-    const request=ticket,[{mountEntries},saved]=await Promise.all([import('./detail-collect.js'),loadSaved()]);if(request!==ticket||!results.isConnected)return;
+    const request=ticket,[{mountEntries},saved]=await Promise.all([import('./detail-collect.js'),loadSaved(String(lastItems[0].studyLanguage||'ja').split('-')[0])]);if(request!==ticket||!results.isConnected)return;
     results.innerHTML='<div class="dict-entries"></div>';const box=results.firstElementChild,wanted=wantedEntry;wantedEntry='';
     /* local text goes through formatDefinition: clean senses, no →英和 or (n,vs) tags, one sense per line */
     const items=lastOnline?lastItems:lastItems.map(w=>w.source==='user'?w:({...w,definition:formatDefinition(w.definition).map(g=>g.glosses.join('；')).join('\n')||w.definition}));
@@ -1718,8 +1721,9 @@ function dictionary(target){
    toast,quiet:true,cover:ankiCover,windowAction:ankiWindow});
 }
 async function localReview(token,target,isCurrent=()=>token===pageToken&&target.isConnected){
-  let words;try{words=await api('vocabulary');}catch(error){if(isCurrent())toast(errorMessage(error));return;}
+  const host=target;let words,chosen;try{[words,chosen]=await Promise.all([api('vocabulary'),languageSwitch({api,locale,onChange:()=>localReview(token,host,isCurrent)})]);}catch(error){if(isCurrent())toast(errorMessage(error));return;}
   if(!isCurrent())return;
+  if(chosen.bar){words=words.filter(word=>word.language===chosen.language);const page=document.createElement('div');target.replaceChildren(chosen.bar,page);target=page;}
   if(!words.length){target.innerHTML=empty(text.emptyWords,'learning');return;}
   let index=0,revealed=false,busy=false;
   function draw(){if(!isCurrent())return;const word=words[index];if(!word){target.innerHTML=empty(text.reviewDone,'check',String(words.length));return;}
@@ -1833,7 +1837,8 @@ async function statistics(token){
  subtab='statistics';const main=learningSlot();main.closest('.main').classList.remove('review-page');
  const env={locale,text,esc,icon,duration,number,cover,gameById:id=>(model.games||[]).find(g=>g.id===id)};
  if(main.dataset.tab!=='statistics'){main.innerHTML=loading();main.dataset.tab='statistics';}
- if(token!==pageToken)return;try{await mountStatistics(main,{api,env,selection:statisticsSelection,onSelection:selection=>{statisticsSelection=selection;}});}catch(error){
+ if(token!==pageToken)return;try{const {language,bar}=await languageSwitch({api,locale,onChange:()=>renderRoute()});if(token!==pageToken)return;let page=main;if(bar){page=document.createElement('div');main.replaceChildren(bar,page);}
+ await mountStatistics(page,{api:language?(action,body)=>api(action,action==='statistics'?{...body,studyLanguage:language}:body):api,env,selection:statisticsSelection,onSelection:selection=>{statisticsSelection=selection;}});}catch(error){
   learningFailed(main,error,token);}
 }
 /* E459 (user, v1.4.3: 单词 / 句子 / 读过的词 / 学习统计 stayed on 「…」): a learning page whose data did not arrive says
