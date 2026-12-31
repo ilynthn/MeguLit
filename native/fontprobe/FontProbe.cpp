@@ -56,6 +56,15 @@ extern "C" __declspec(dllexport) DWORD __cdecl MeguLitFontVersion() { return MEG
 namespace {
 HMODULE Self; CRITICAL_SECTION Gate; HANDLE Wake; std::deque<std::string> Out; wchar_t Dir[1024];
 
+// Measuring a line of the game is not the game reading it. A text hook sits at the entries gdi32.dll exports, and a call from here with the whole
+// line looked to it like the game's own: that became the dialogue stream, and once the line was hidden and no longer measured no line came any more
+// (2026-12-31, placement.placeFromOneLine). Windows 10 and later keep the functions themselves in gdi32full.dll, which nobody hooks.
+namespace Quiet {
+FARPROC Of(const char *name) { HMODULE full = GetModuleHandleW(L"gdi32full.dll"); FARPROC p = full ? GetProcAddress(full, name) : NULL; return p ? p : GetProcAddress(GetModuleHandleW(L"gdi32.dll"), name); }
+BOOL Steps(HDC dc, LPCWSTR s, int n, int max, LPINT fit, LPINT dx, LPSIZE size) { static const auto f = (decltype(&GetTextExtentExPointW))Of("GetTextExtentExPointW"); return f(dc, s, n, max, fit, dx, size); }
+BOOL Extent(HDC dc, LPCWSTR s, int n, LPSIZE size) { static const auto f = (decltype(&GetTextExtentPoint32W))Of("GetTextExtentPoint32W"); return f(dc, s, n, size); }
+DWORD Indices(HDC dc, LPCWSTR s, int n, LPWORD out, DWORD flags) { static const auto f = (decltype(&GetGlyphIndicesW))Of("GetGlyphIndicesW"); return f(dc, s, n, out, flags); }
+}
 std::string Utf8(const std::wstring &w) { if (w.empty()) return ""; int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), NULL, 0, NULL, NULL); std::string s(n, 0); WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), &s[0], n, NULL, NULL); return s; }
 std::wstring Wide(const std::string &s) { if (s.empty()) return L""; int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), NULL, 0); std::wstring w(n > 0 ? n : 0, 0); if (n > 0) MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n); return w; }
 void Send(const std::string &line, size_t cap = 256) { EnterCriticalSection(&Gate); if (Out.size() < cap) Out.push_back(line); LeaveCriticalSection(&Gate); SetEvent(Wake); }
@@ -182,7 +191,7 @@ wchar_t FromIndex(HDC dc, UINT g) {
  if (font != Indexes.font || seq != Indexes.seq) {
   Indexes.font = font; Indexes.seq = seq; Indexes.map.clear();
   std::wstring text = WatchOn ? Look.line : Hide.Current() + Hide.Previous(); std::vector<WORD> out(text.size() + 1);
-  if (!text.empty() && GetGlyphIndicesW(dc, text.c_str(), (int)text.size(), out.data(), GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR)
+  if (!text.empty() && Quiet::Indices(dc, text.c_str(), (int)text.size(), out.data(), GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR)
    for (size_t i = 0; i < text.size(); i++) if (out[i] != 0xffff) Indexes.map.emplace(out[i], text[i]);
  }
  auto it = Indexes.map.find((WORD)g); return it == Indexes.map.end() ? 0 : it->second;
@@ -464,7 +473,7 @@ HFONT WINAPI HCreateFontA(int h, int w, int e, int o, int wt, DWORD i, DWORD u, 
 // A string that is left out: the opaque background is still filled and TA_UPDATECP still moves the current position.
 BOOL Skipped(HDC dc, int x, int y, UINT o, const RECT *r, const std::wstring &text, const WORD *glyphs, UINT n) {
  if ((o & ETO_OPAQUE) && r) OExtTextOutW(dc, x, y, ETO_OPAQUE | (o & ETO_CLIPPED), r, L"", 0, NULL);
- if (GetTextAlign(dc) & TA_UPDATECP) { SIZE size{}; if (glyphs) GetTextExtentPointI(dc, (LPWORD)glyphs, (int)n, &size); else GetTextExtentPoint32W(dc, text.c_str(), (int)text.size(), &size); POINT p{}; GetCurrentPositionEx(dc, &p); MoveToEx(dc, p.x + size.cx, p.y, NULL); }
+ if (GetTextAlign(dc) & TA_UPDATECP) { SIZE size{}; if (glyphs) GetTextExtentPointI(dc, (LPWORD)glyphs, (int)n, &size); else Quiet::Extent(dc, text.c_str(), (int)text.size(), &size); POINT p{}; GetCurrentPositionEx(dc, &p); MoveToEx(dc, p.x + size.cx, p.y, NULL); }
  return TRUE;
 }
 // lpDx of an ANSI string has one entry per byte (pairs with ETO_PDY); summed per character (Shift-JIS lead bytes).
@@ -484,7 +493,7 @@ BOOL Dotted(HDC dc, int x, int y, UINT o, const RECT *r, const std::wstring &tex
  if (!see && (o & ETO_OPAQUE) && r) OExtTextOutW(dc, x, y, ETO_OPAQUE | (o & ETO_CLIPPED), r, L"", 0, NULL);
  std::vector<int> adv(count);
  if (!dx.empty()) { for (UINT i = 0; i < count; i++) adv[i] = dx[pdy ? 2 * i : i]; }
- else { std::vector<int> part(count); SIZE sz{}; BOOL ok = glyphs ? GetTextExtentExPointI(dc, (LPWORD)glyphs, (int)count, 0, NULL, part.data(), &sz) : GetTextExtentExPointW(dc, text.c_str(), (int)count, 0, NULL, part.data(), &sz);
+ else { std::vector<int> part(count); SIZE sz{}; BOOL ok = glyphs ? GetTextExtentExPointI(dc, (LPWORD)glyphs, (int)count, 0, NULL, part.data(), &sz) : Quiet::Steps(dc, text.c_str(), (int)count, 0, NULL, part.data(), &sz);
   if (!ok) return see ? TRUE : Skipped(dc, x, y, o, r, text, glyphs, n); for (UINT i = 0; i < count; i++) adv[i] = part[i] - (i ? part[i - 1] : 0); }
  int total = 0; for (int a : adv) total += a;
  UINT align = GetTextAlign(dc); bool update = (align & TA_UPDATECP) != 0; if (update) { POINT p{}; GetCurrentPositionEx(dc, &p); x = p.x; y = p.y; }

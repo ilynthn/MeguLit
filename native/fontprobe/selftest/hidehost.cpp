@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <string>
 #include <vector>
+#include "../../shared/minhook/include/MinHook.h"
 static std::string Got;
 static SRWLOCK ReportLock = SRWLOCK_INIT;
 static HANDLE D2dStatus;
@@ -38,6 +39,11 @@ DWORD WINAPI Listen(void *) {
  return 0;
 }
 static void Push(const char *utf8) { std::string l = std::string(utf8) + "\n"; DWORD done = 0; WriteFile(Ctl, l.data(), (DWORD)l.size(), &done, NULL); Sleep(150); }
+static volatile LONG Measured = 0;
+static decltype(&GetTextExtentExPointW) RealSteps; static BOOL WINAPI SeenSteps(HDC dc, LPCWSTR s, int n, int max, LPINT fit, LPINT dx, LPSIZE size) { InterlockedIncrement(&Measured); return RealSteps(dc, s, n, max, fit, dx, size); }
+static decltype(&GetTextExtentPoint32W) RealExtent; static BOOL WINAPI SeenExtent(HDC dc, LPCWSTR s, int n, LPSIZE size) { InterlockedIncrement(&Measured); return RealExtent(dc, s, n, size); }
+static decltype(&GetGlyphIndicesW) RealIndices; static DWORD WINAPI SeenIndices(HDC dc, LPCWSTR s, int n, LPWORD out, DWORD flags) { InterlockedIncrement(&Measured); return RealIndices(dc, s, n, out, flags); }
+static void HookEntry(const char *name, void *to, void **real) { void *at = (void *)GetProcAddress(GetModuleHandleW(L"gdi32.dll"), name); Check(at && MH_CreateHook(at, to, real) == MH_OK && MH_EnableHook(at) == MH_OK, name); }
 static const int W = 1000, H = 80;
 static HDC Dc; static DWORD *Bits; static HBITMAP Bmp; static const wchar_t *Face = L"MS Gothic";
 static void Clear() { for (int i = 0; i < W * H; i++) Bits[i] = 0xffffffff; GdiFlush(); }
@@ -191,6 +197,13 @@ int wmain(int argc, wchar_t **argv) {
  Push("WATCH 月と星と海。"); Check(Ink() > 50, "WATCH: characters drawn one by one are drawn");
  Push("WATCH 風の　音がする。"); { INT dx[8] = {30, 30, 30, 30, 30, 30, 30, 30}; ExtTextOutW(Dc, 20, 40, 0, NULL, L"風の　音がする。", 8, dx); }
  Push("WATCH 雨と犬。"); Glyph(L'犬', GGO_GRAY8_BITMAP); Push("OFF");
+ // a text hook at the entries the system exports sees the game's calls only, never the probe's own measuring: it took them for the dialogue
+ { MH_Initialize(); HookEntry("GetTextExtentExPointW", (void *)&SeenSteps, (void **)&RealSteps); HookEntry("GetTextExtentPoint32W", (void *)&SeenExtent, (void **)&RealExtent); HookEntry("GetGlyphIndicesW", (void *)&SeenIndices, (void **)&RealIndices);
+  const wchar_t *said = L"波の音が聞こえる。"; const UINT count = (UINT)wcslen(said); std::vector<WORD> glyphs(count); SIZE size{};
+  GetTextExtentPoint32W(Dc, said, (int)count, &size); GetGlyphIndicesW(Dc, said, (int)count, glyphs.data(), 0); Check(Measured == 2, "a text hook sees the game's own measuring"); Measured = 0;
+  Push("WATCH 波の音が聞こえる。"); Clear(); TextOutW(Dc, 20, 10, said, (int)count); ExtTextOutW(Dc, 20, 40, ETO_GLYPH_INDEX, NULL, (LPCWSTR)glyphs.data(), count, NULL); Check(Ink() > 50, "WATCH: the measured line is drawn");
+  Push("LINE 波の音が聞こえる。"); SetTextAlign(Dc, TA_UPDATECP); MoveToEx(Dc, 20, 10, NULL); Clear(); TextOutW(Dc, 0, 0, said, (int)count); SetTextAlign(Dc, 0); Check(Ink() == 0, "the measured line is left out");
+  Check(Measured == 0, "a text hook sees none of the probe's own measuring"); MH_DisableHook(MH_ALL_HOOKS); Push("OFF"); }
  Push("LINE どこで生れたかとんと見当がつかぬ。");
  { char seed[96]; sprintf_s(seed, "FONT 28 %ls", Face); Push(seed); }
  Push("LINE 何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。");
