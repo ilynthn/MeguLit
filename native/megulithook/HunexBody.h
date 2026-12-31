@@ -26,6 +26,7 @@ static std::vector<Letter> Laid;       // what the layout running now has handed
 static const u8 *Laying = nullptr;     // the list of the message being laid out, on the game's thread
 static bool Lost = false;              // a message of this page could not be taken down: the page stays the game's
 static bool Below = false;             // a menu or the log lies over the page; the game goes on typing under it
+static int Still = 0;                 // frames the game has drawn since a character came
 static size_t Corners = 0;             // where a sprite keeps its four corners
 static u8 *Scene = nullptr; static uint64_t Number = 0; static int Told = 0;
 template <class T> static T &In(void *p, size_t at) { return *(T *)((u8 *)p + at); }
@@ -73,11 +74,14 @@ static void *LayoutGate(void *message, void *chars, void *flag, void *d) {
   return r;
 }
 static bool OddPage() { if (Lost) return true; for (const Line &l : Lines) if (l.odd) return true; return false; }
+enum : long { Waits = 8, Never = 0x7fffffff };
 static void Show() {
   if (Below) return;
   BodyPage::Frame f; bool whole = true;
   for (const Line &l : Lines) if (l.begun) { if (l.page.width <= 0 || l.page.height <= 0 || l.page.size <= 0) return; HunexText::Place(l.letters, l.text, l.page, l.now, l.whole, &f); f.width = l.page.width; f.height = l.page.height; whole = l.whole; }
-  f.rest = whole ? 0 : 600; Page.show(f, GetTickCount());
+  // a wait inside the message is told by the frames as well: on a slow machine one frame alone may take longer than the rest
+  if (f.glyphs.size() > Page.size()) Still = 0;
+  f.rest = whole ? 0 : Still < Waits ? (unsigned long)Never : 600; Page.show(f, GetTickCount());
 }
 static void *TypeGate(void *message, void *b, void *c, void *d) {
   void *r = TypeAs(message, b, c, d); // 0: every character is on the page
@@ -109,6 +113,7 @@ static void *RenderGate(void *scene, void *b, void *c, void *d) {
     if (Below && Page.size()) Page.gone(); if (stands) Gone.here(GetTickCount());
     if (p && Page.size() && !In<uint64_t>(p, At.origin)) { Page.leave(); Lines.clear(); } // the game wiped its page
     if (stands && !Page.size() && !Lines.empty()) Show(); // back again
+    if (++Still == Waits && Page.open && Page.page.rest == (unsigned long)Never) Page.page.rest = 600;
     const bool leave = Hide && host_connected && !OddPage(); Page.setHide(leave); if (leave && stands) { paper = p; was = In<int>(p, At.covered); In<int>(p, At.covered) = 1; }
   });
   void *r = RenderAs(scene, b, c, d);

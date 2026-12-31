@@ -122,6 +122,9 @@ static void Gates() {
   next(L"\x4eca", {L(0x4eca, 0, 24, 170)}); Check(Logged("pen=275,306,50") && !Logged("cleared=") && Lines.size() == 3, "the same words once more are a message of their own");
   next(L"\x4eca", {L(0x4eca, 0, 30, 172)}); Check(Lines.size() == 3, "the last one laid out again in another font takes its own place");
   Logs.clear(); PageOne.set<uint64_t>(0x298, 0); Frame(); Check(Logged("cleared="), "the game wiped its page: the reader's goes");
+  Lay(L"\x4eca\x65e5\x65e5", {L(0x4eca, 0, 24), L(0x65e5, 40, 74, 10), L(0x65e5, 5000, 124)}); Logs.clear(); Type(0, false); Frame(); Sleep(650); HunexBody::Tick(GetTickCount());
+  Check(!Logged("engine=hunex body="), "a frame that takes long is no wait: the message is not cut in two"); Type(50, false); Check(!Logged("engine=hunex body=") && Logged("engine=hunex typing="), "it goes on");
+  for (int i = 0; i < 10; i++) { Frame(); Type(60, false); } Sleep(650); HunexBody::Tick(GetTickCount()); Check(Logged("engine=hunex body="), "a wait inside a message: what stands is told");
   Lay(L"\xe001", {L(0xe001, 0, 24)}); Type(0, true); Check(Frame() == 0, "a page with a letter of the game's own is the game's");
   Lay(L"\x4eca", {L(0x4eca, 0, 24)}); Type(0, true); Check(Frame() == 1, "the page after it is not");
   PageOne.set<int>(0x3c, 0); Frame(); Logs.clear(); for (int i = 0; i < 16; i++) { Frame(); Sleep(20); } HunexBody::Tick(GetTickCount()); Check(Logged("cleared="), "the page is no longer shown: the reader's goes");
