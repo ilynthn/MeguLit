@@ -240,10 +240,10 @@ test('a Japanese release paired with a Japanese folder stays readable with machi
       mountOriginalExecutable({ setAttribute() {}, isConnected: true, querySelector: () => line, querySelectorAll: () => buttons },
         { id, api, locale, toast: text => toasts.push(text), invoke: async () => [lines ? patch : path.dirname(executable)] });
       await buttons[2].onclick();
+      assert.equal(ahead(executable), ja[1], name + ': and it still is afterwards');
       assert.equal(toasts.length, 1);
       if (typeof said === 'string') assert.equal(toasts[0], said, name); else assert.match(toasts[0], said, name);
     }
-    assert.equal(ahead(executable), ja[1], name + ': and it still is afterwards');
     if (name !== 'same') continue;
     /* a game an earlier version left that way is put right the next time its page opens, and a Chinese release found later is used */
     const saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
@@ -262,6 +262,8 @@ test('a Japanese release paired with a Japanese folder stays readable with machi
 });
 
 test('Switch to Japanese on a Siglus release with no Chinese text says to just play, not to go and get a Chinese script', async () => {
+  const { launchReason } = await import(pathToFileURL(path.join(__dirname, '../web/launch-feedback.js')).href);
+  assert.doesNotMatch(launchReason('SIGLUS_CHINESE_STORY_MISSING', 'zh'), /另存|授权/);
   const { siglusStoryStatus } = await import(pathToFileURL(path.join(__dirname, '../web/game-language.js')).href);
   const none = { state: 'resources', chinese: { body: 0, bodyTotal: 9, choice: 0, choiceTotal: 1 } };
   assert.match(siglusStoryStatus('zh', '尚未验证', none), /^这个版本里没有中文剧本.*直接玩就行，译文用机器翻译$/);
