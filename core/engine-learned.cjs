@@ -27,12 +27,20 @@ function keep(h,layer,text){
  const s=storage(h);if(!s||!allowed(h,layer)||text!=='none'&&!valid(text))return false;
  h.trace?.('layer learned '+layer+(text==='none'?': dropped':''));
  try{return s.save(layer,text==='none'?null:text);}catch{return false;}}
+/* 2027-01-01 (Dark Blue): up to 1.4.48 the GPU layer could take the page-turn mark, one quad in the corner, for a line of one character and keep it
+   as the dialogue's place; every later start hid nothing. GlyphQuads.h Report starts the area at 0 and ends it eight glyph heights right of what it
+   learned on, or at the target's right edge if that is further. Past the edge the text therefore says how wide that was: one quad, and nothing seen
+   since began anywhere else. An area that ends at the edge does not say it, and is left alone */
+const ONE=/^v=1 rt=(\d+),\d+,\d+ bb=\d+,\d+ area=0,-?\d+,(\d+),(\d+) gh=([\d.]+) from=(-?\d+),(-?\d+),(-?\d+),(-?\d+) tex=/;
+function oneQuad(text){
+ const m=ONE.exec(text);if(!m)return false;const [rt,w,h,gh,left,right,high,low]=m.slice(1).map(Number),wide=w-8*gh-left;
+ return w>rt&&left===right&&high===low&&Math.abs(h-4*gh)<=2&&wide>0&&wide<=gh*1.25;}
 /* what the run started with: a layer reads it once, and saying something new must not rewrite the control file under it */
 function kept(h,layer){
  const s=storage(h);if(!s||!allowed(h,layer))return '';
  if(h.learnedAtStart?.storage!==s)h.learnedAtStart={storage:s,texts:{}};
  const texts=h.learnedAtStart.texts;
- if(!(layer in texts)){let v='';try{v=s.load(layer)||'';}catch{}texts[layer]=valid(v)?v:'';}
+ if(!(layer in texts)){let v='';try{v=s.load(layer)||'';if(layer==='gpu'&&oneQuad(v)){v='';h.trace?.('layer learned gpu: dropped, one quad');s.save(layer,null);}}catch{}texts[layer]=valid(v)?v:'';}
  return texts[layer];}
 /* the control file's lines */
 const lines=h=>NATIVE.map(l=>[l,kept(h,l)]).filter(([,t])=>t).map(([l,t])=>'#learned '+l+' '+t);
