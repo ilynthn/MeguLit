@@ -88,9 +88,10 @@ test('a work keeps the deck it first got: not renamed with the title, the interf
  for(const title of ['::','"','a::::b',' :x: ','\\*_','a\nb']){const name=workName(title);assert.doesNotMatch(name,/::|"|\\|\*|\n|^[\s:]|[\s:]$/);}
  assert.equal(deck({kind:'game',workId:'g2',title:' : '}),'日本語::游戏','a title with nothing left has no level of its own');
 });
-test('the video deck is named as the library names that section, in each language',()=>{
+test('the decks are named as the library names its sections, in each language',()=>{
  const {place}=require('../core/anki-deck.cjs');
- assert.deepEqual(['zh','en','ja'].map(locale=>place({config:{ankiDeck:'MeguLit'},language:'en',source:{kind:'video'},locale}).deck.split('::')[1]),['影视','Shows & films','アニメ・ドラマ']);
+ const names=kind=>['zh','en','ja'].map(locale=>place({config:{ankiDeck:'MeguLit'},source:{kind},locale}).deck.split('::')[1]);
+ for(const [kind,...want] of [['game','游戏','Games','ゲーム'],['novel','小说','Novels','小説'],['manga','漫画','Comics','漫画'],['video','影视','Shows & films','アニメ・ドラマ']])assert.deepEqual(names(kind),want);
 });
 test('no setting puts Japanese into the deck of another language',t=>{
  const {place}=require('../core/anki-deck.cjs');
