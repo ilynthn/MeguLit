@@ -48,7 +48,7 @@
  /* 2026-12-04 the same panel on a host without a game (books, comics, the daily paper: web/reader/library-bootstrap.js): there is no work to save for */
  if(window.__megulitReaderHost){lex.zh.save='保存设置';lex.en.save='Save settings';lex.ja.save='設定を保存';}
  const lang=()=>{const l=window.__megulitI18n?.get?.()||'zh';return l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh';};
- const t=(key,extra={})=>{let s=lex[lang()][key]||lex.zh[key]||key;for(const [k,v]of Object.entries({game:session.name||lex[lang()].unknown,...extra}))s=s.replaceAll('{'+k+'}',
+ const t=(key,extra={})=>{let s=lex[lang()][key]||lex.zh[key]||key;for(const [k,v]of Object.entries({game:b.galWorkName||session.name||lex[lang()].unknown,...extra}))s=s.replaceAll('{'+k+'}',
   v);return s;};
  const date=at=>at?new Intl.DateTimeFormat({zh:'zh-CN',en:'en-GB',ja:'ja-JP'}[lang()],{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',
   minute:'2-digit',second:'2-digit',hour12:false}).format(at):'';
@@ -183,7 +183,7 @@
   seen[key]={count:(Number(entry.count)||0)+1,last:launch};const keys=Object.keys(seen);if(keys.length>300)delete seen[keys[0]];
   try{localStorage.setItem('megulit-new-game-tip',JSON.stringify(seen));}catch{}
   const box=document.createElement('div');box.className='megulit-first-run';box.dataset.noI18n='';box.setAttribute('role','status');box.innerHTML='<b></b><p></p><small></small><button type="button"></button>';
-  const game=m.gameStyleGameName||t('unknown');box.querySelector('b').textContent=t('firstRunTitle').replace('{game}',game);box.querySelector('p').textContent=t('firstRun');
+  /* the library title can come after the profile: the reader finds the program's file first */const title=()=>{box.querySelector('b').textContent=t('firstRunTitle',{game:b.galWorkName||m.gameStyleGameName||t('unknown')});};title();b.paintFirstRunTip=()=>{if(box.isConnected&&b.galWorkName)title();};box.querySelector('p').textContent=t('firstRun');
   box.querySelector('small').textContent=t('firstRunCount').replace('{n}',String(seen[key].count));const ok=box.querySelector('button');ok.textContent=t('gotIt');
   const close=()=>{box.remove();window.__megulitHitRegionsRefresh?.(true);};ok.onclick=close;setTimeout(close,30000);document.body.append(box);window.__megulitHitRegionsRefresh?.(true);
    }
