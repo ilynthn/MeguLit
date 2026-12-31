@@ -1,6 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {Anki,fields,BACK}=require('../core/anki.cjs'),{removeManagedReading}=require('../services/anki-model.cjs');
-function fake(){const anki=new Anki(),calls=[],state={fields:[...fields,'Reading'],note:null};anki.call=async(c,action,params={})=>{calls.push({action,params});switch(action){case'modelNames':return ['MeguLit','ToMe'];case'modelFieldNames':return [...state.fields];case'modelTemplates':return {JP:{Front:'{{Word}}',Back:'{{Reading}}'}};case'modelStyling':return {css:'old'};case'modelFieldAdd':state.fields.push(params.fieldName);return null;case'modelFieldRemove':state.fields=state.fields.filter(f=>f!==params.fieldName);return null;case'findNotes':return params.query.startsWith('note:')?[123]:[];case'notesInfo':return [{noteId:123,fields:{Reading:{value:'オビエル'}}}];case'addNote':state.note=params.note;return 123;case'updateModelTemplates':case'updateModelStyling':case'createDeck':case'storeMediaFile':return null;default:throw Error('Unexpected '+action);}};return {anki,calls,state};}
+/* the back of v1.0.0, which showed the field Reading */
+const V1_BACK=BACK.replace(/\{\{#Game\}\}[^]*?\{\{\/Game\}\}/,'').replace(/<div class="tm-sec">\n\{\{#WordReading\}\}([^\n]*?)\{\{\/WordReading\}\}/,(_,row)=>'<div class="tm-sec">'+row.replace('{{WordReading}}','{{Reading}}'));
+function fake(){const anki=new Anki(),calls=[],state={fields:[...fields,'Reading'],note:null,back:V1_BACK};anki.call=async(c,action,params={})=>{calls.push({action,params});switch(action){case'modelNames':return ['MeguLit','ToMe'];case'modelFieldNames':return [...state.fields];case'modelTemplates':return {JP:{Front:'{{Word}}',Back:state.back}};case'modelStyling':return {css:'old'};case'modelFieldAdd':state.fields.push(params.fieldName);return null;case'modelFieldRemove':state.fields=state.fields.filter(f=>f!==params.fieldName);return null;case'findNotes':return params.query.startsWith('note:')?[123]:[];case'notesInfo':return [{noteId:123,fields:{Reading:{value:'オビエル'}}}];case'addNote':state.note=params.note;return 123;case'updateModelTemplates':state.back=params.model.templates.JP.Back;return null;case'updateModelStyling':case'createDeck':case'storeMediaFile':return null;default:throw Error('Unexpected '+action);}};return {anki,calls,state};}
 test('default mining creates a MeguLit deck, note and tags',async()=>{
  const {anki,calls,state}=fake();
  await anki.sync({surface:'言葉',reading:'ことば',sentence:'言葉を覚える',cardKey:'study:1'},{},null);
@@ -54,7 +56,7 @@ test('migrates legacy Reading values into empty WordReading fields before removi
   switch(action){
    case'modelNames':return ['MeguLit','ToMe'];
    case'modelFieldNames':return [...state.fields];
-   case'modelTemplates':return {JP:{Front:'{{Word}}',Back:'{{Reading}}'}};
+   case'modelTemplates':return {JP:{Front:'{{Word}}',Back:state.back??V1_BACK}};
    case'modelStyling':return {css:'old'};
    case'modelFieldAdd':
     state.fields.push(params.fieldName);
@@ -74,7 +76,8 @@ test('migrates legacy Reading values into empty WordReading fields before removi
     for(const [k,v] of Object.entries(params.note.fields))n.fields[k]={value:v};
     return null;
    }
-   case'updateModelTemplates':case'updateModelStyling':return null;
+   case'updateModelTemplates':state.back=params.model.templates.JP.Back;return null;
+   case'updateModelStyling':return null;
    default:throw Error('Unexpected '+action);
   }
  };
@@ -111,7 +114,7 @@ test('keeps Reading intact when migration update fails or WordReading is unavail
   switch(action){
    case'modelNames':return ['MeguLit','ToMe'];
    case'modelFieldNames':return [...state.fields];
-   case'modelTemplates':return {JP:{Front:'{{Word}}',Back:'{{Reading}}'}};
+   case'modelTemplates':return {JP:{Front:'{{Word}}',Back:state.back??V1_BACK}};
    case'modelStyling':return {css:'old'};
    case'modelFieldAdd':
     state.fields.push(params.fieldName);
@@ -124,7 +127,8 @@ test('keeps Reading intact when migration update fails or WordReading is unavail
     if(params.note.id===2)throw Error('AnkiConnect: failed to update note');
     state.notes.get(params.note.id).fields.WordReading={value:params.note.fields.WordReading};
     return null;
-   case'updateModelTemplates':case'updateModelStyling':return null;
+   case'updateModelTemplates':state.back=params.model.templates.JP.Back;return null;
+   case'updateModelStyling':return null;
    default:throw Error('Unexpected '+action);
   }
  };

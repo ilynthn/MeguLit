@@ -55,15 +55,16 @@ test('with Anki not reachable the word book and template pickers say so and offe
 
 test('with Anki running the word book and template pickers list what Anki has',async t=>{
  /* a stand-in AnkiConnect on a local port: the decks and note types the pickers should offer */
- const http=require('node:http');const asked=[];
+ const http=require('node:http');const asked=[];let back=require('../core/anki.cjs').BACK;
  const anki=http.createServer((req,res)=>{let body='';req.on('data',d=>body+=d).on('end',()=>{const {action}=JSON.parse(body||'{}');asked.push(action);
-  const result={version:6,deckNames:['MeguLit','日本語::N2'],modelNames:['MeguLit','Basic']}[action]??null;res.setHeader('content-type','application/json');res.end(JSON.stringify({result,error:null}));});});
+  const result={version:6,deckNames:['MeguLit','日本語::N2'],modelNames:['MeguLit','Basic'],modelTemplates:{'日本語':{Front:'',Back:back}}}[action]??null;res.setHeader('content-type','application/json');res.end(JSON.stringify({result,error:null}));});});
  await new Promise(r=>anki.listen(0,'127.0.0.1',r));
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megu-anki-plain-on-'));const root=path.join(temp,'root');fs.mkdirSync(root);
  const service=startService(root);let web,edge;
  t.after(async()=>{await edge?.stop();web?.close();await service.stop();anki.close();await sleep(300);fs.rmSync(temp,{recursive:true,force:true,maxRetries:3,retryDelay:200});});
  await service.call({action:'settings_save',scope:'anki',values:{ankiUrl:`http://127.0.0.1:${anki.address().port}/`,ankiAutoStart:false,ankiPath:'',ankiDeck:'日本語::N2'}});
  assert.deepEqual(await service.call({action:'anki_choices'}),{connected:true,decks:['MeguLit','日本語::N2'],models:['MeguLit','Basic']},'the service answers anki_choices');
+ back='{{Word}} <b>{{Meaning}}</b>';/* and then the user writes a back of their own in Anki */
  web=await startWeb(service);
  try{edge=await startEdge(path.join(temp,'edge'));}catch(error){if(error.message==='EDGE_NOT_FOUND')return t.skip('Edge unavailable');throw error;}
  const {evaluate}=edge;
@@ -78,4 +79,11 @@ test('with Anki running the word book and template pickers list what Anki has',a
  assert.equal(pickers.chosen,'日本語::N2','the saved word book is the one shown');
  assert.deepEqual(pickers.model.slice(0,2),['MeguLit','Basic']);
  assert.equal(pickers.offline,false,'no 「连接 Anki」 hint while Anki answers');
+ /* 2026-12-31: the switch cannot change a back the user wrote, and says so when it is turned on */
+ const note=`(()=>{const n=document.querySelector('.main .anki-edited-back');return n?{text:n.textContent,seen:n.getClientRects().length>0}:null;})()`;
+ assert.equal((await until('the note',note)).seen,false,'nothing to say while the switch is off');
+ await evaluate(`document.querySelector('.main #advanced-settings-form').elements.namedItem('ankiAutoplay').click()`);
+ const said=await until('the note is shown',`(()=>{const v=${note};return v?.seen&&v;})()`,15000);
+ assert.match(said.text,/改过这个卡片模板的背面。MeguLit 会原样保留/);
+ if(SHOTS){fs.mkdirSync(SHOTS,{recursive:true});await edge.send('Emulation.setFocusEmulationEnabled',{enabled:true});await evaluate(`document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});document.querySelector('.main .anki-edited-back').scrollIntoView({block:'center'})`);await sleep(1500);const r=await edge.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(SHOTS,'anki-edited-back.png'),Buffer.from(r.data,'base64'));}
 });

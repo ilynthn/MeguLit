@@ -18,7 +18,7 @@ async function handle(db,root,request,runtime,{require,path,store,findAnki}) {
       }
       case 'anki_find':return {path:await findAnki(runtime)};
       /* 2026-12-12 设置 → Anki 制卡: the word books (decks) and card templates (note types) Anki already has, for the two pickers */
-      case 'anki_choices':{const config=new(require('./settings.cjs').Settings)(root).read('anki'),anki=new(require('../core/anki.cjs').Anki)();try{const [decks,models]=await Promise.all([anki.call(config,'deckNames'),anki.call(config,'modelNames')]);return {connected:true,decks:Array.isArray(decks)?decks:[],models:Array.isArray(models)?models:[]};}catch(error){return {connected:false,reason:String(error?.message||error)};}}
+      case 'anki_choices':{const config=new(require('./settings.cjs').Settings)(root).read('anki'),anki=new(require('../core/anki.cjs').Anki)();try{const [decks,models]=await Promise.all([anki.call(config,'deckNames'),anki.call(config,'modelNames')]),editedBack=Array.isArray(models)&&models.includes(config.ankiModel)?await anki.editedBack(config).catch(()=>null):null;return {connected:true,decks:Array.isArray(decks)?decks:[],models:Array.isArray(models)?models:[],...(editedBack&&{editedBack})};}catch(error){return {connected:false,reason:String(error?.message||error)};}}
       /* 2026-11-12 one-click Anki: download the official installer, install it, add AnkiConnect, start and connect */
       case 'anki_install':return require('../core/anki-installer.cjs').start(root,{runtime});
       case 'anki_install_status':return require('../core/anki-installer.cjs').status();
