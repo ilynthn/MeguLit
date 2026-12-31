@@ -240,8 +240,7 @@ test('旧版库：新版设的发行年月照样生效，面板顶部列成能�
   const { edge, until } = await openLibrary(t, WORKS);
   const cards = "[...document.querySelectorAll('#library-results [data-member-id]')].map(card=>card.dataset.memberId).sort().join()";
   await edge.evaluate("localStorage.setItem('megulit-library-filters',JSON.stringify({releasedFrom:['2010-01'],releasedTo:['2015-12']}));localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');1");
-  await edge.send('Page.reload', { ignoreCache: true });
-  await until('!!window.__megulitTest && !!document.querySelector("#main")', '重载后页面就绪');
+  await openAppPage(edge, 'home'); // 不带网址就是重载；等新页面自己报就绪，不按秒数猜
   await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
   await until(`${cards}==='game-a'`, '2010 年到 2015 年只剩 2012 年那部');
   assert.equal(await edge.evaluate("document.querySelector('.lf-toggle small')?.textContent"), '2', '漏斗上计入两端');

@@ -298,7 +298,7 @@ test('库：右键分别标记游戏和书，批量失败不丢选择，重试�
   await edge.evaluate(`${pick('unplayed')}1`);
   await toast('已将 2 项标记为「想看」');
   assert.equal(await edge.evaluate(picked), '', '提交成功清除多选');
-  await edge.send('Page.reload', { ignoreCache: true });
+  await openAppPage(edge, 'home'); // 不带网址就是重载；等新页面自己报就绪，不按秒数猜
   await until('!!window.__megulitTest && !document.querySelector(".lm-main")', '重新载入主页');
   await edge.evaluate(`${calm}window.__megulitTest.navigate('library');1`);
   await until(ready, '重新载入库');
