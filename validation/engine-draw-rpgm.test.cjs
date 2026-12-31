@@ -294,6 +294,7 @@ test('engine profiles enable only their declared draw permissions, including Uta
   softpal:{...expected,sourceHide:1,engineBody:true,softpalMessage:true,placedRubyFit:true},
   advhd:{...expected,sourceHide:3,engineBody:true,placedRubyFit:true,inkIsText:true,bodySizeIsFont:true},
   fvp:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},
+  hunex:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true,inkIsText:true},
   /* Ren'Py nobody calibrated: the game's Python hides the sentence, the names and the options itself */
   unity:{...expected,...UNITY},utage:{...utage,...UNITY},naninovel:{...expected,...UNITY},
   /* KEMCO's component is found by the program, not by a name (validation/unity-kemco-profile.test.cjs): the name alone is Unity */
