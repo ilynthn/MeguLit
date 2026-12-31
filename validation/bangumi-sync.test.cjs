@@ -8,7 +8,7 @@ const path = require('node:path');
 const test = require('node:test');
 const bangumi = require('../core/bangumi.cjs');
 const { BangumiSync } = require('../services/bangumi-sync/index.cjs');
-const { BangumiApi, EPISODE } = require('../services/bangumi-sync/api.cjs');
+const { BangumiApi } = require('../services/bangumi-sync/api.cjs');
 const { GameReviews } = require('../services/game-reviews.cjs');
 const library = require('../services/novel/library.cjs');
 const { setStatus } = require('../services/library-item-actions.cjs');
@@ -155,6 +155,20 @@ test('逐条选：选了的按选的来，没选的不动', async t => {
   await kit.go('apply', { picks: { 10: 'bangumi', 11: 'megulit' } });
   assert.deepEqual([10, 11, 12].map(id => kit.status('game:g' + id)), ['finished', 'playing', 'playing']);
   assert.deepEqual([10, 11, 12].map(id => kit.state.collections.get(id).type), [2, 3, 2]);
+});
+
+test('选的那一边空着：另一边照旧留着，不再反复问；之后谁改了还是跟谁走', async t => {
+  const kit = await setup(t);
+  kit.subject({ id: 10, name: '物語' }); kit.collect(10, { type: 2, rate: 8 }); kit.game('g1', '物語', { entry: 10 }); kit.mark('game:g1', 'playing');
+  const rating = () => kit.db(db => db.prepare('SELECT rate FROM library_ratings').get()?.rate || null);
+  await kit.connect();
+  await kit.go('apply', { picks: { 10: 'megulit' } });
+  await kit.go('sync');
+  assert.deepEqual([kit.state.collections.get(10).type, kit.state.collections.get(10).rate, rating()], [3, 8, null]);
+  assert.deepEqual(kit.sync.handle({ action: 'bangumi_lists' }).different, []);
+  kit.collect(10, { type: 3, rate: 9 });
+  await kit.go('sync');
+  assert.equal(rating(), 9);
 });
 
 test('之后只有一边改就跟那一边走；短评、标签和可见性原样留着', async t => {
@@ -474,15 +488,83 @@ test('换了账号就从头来：先给预览，不拿上一个账号的记录�
   assert.equal(kit.state.writes.length, 0);
 });
 
-test('动画单集：分页取单集，把看过的一次标上（番剧分区接上时用）', async t => {
+/* 影视分区（services/video/store.cjs）的三张表里同步用到的列 */
+function watching(kit, id, entry, count, { finished = [], numbers = Array.from({ length: count }, (_, i) => i + 1) } = {}) {
+  kit.db(db => {
+    db.exec(`CREATE TABLE IF NOT EXISTS video_works (id TEXT PRIMARY KEY, title TEXT NOT NULL, removed_at INTEGER, listed INTEGER NOT NULL DEFAULT 1, info TEXT NOT NULL DEFAULT '');
+      CREATE TABLE IF NOT EXISTS video_episodes (work_id TEXT NOT NULL, episode_id TEXT NOT NULL, position INTEGER NOT NULL, title TEXT NOT NULL, ref TEXT NOT NULL, number REAL, PRIMARY KEY (work_id, episode_id));
+      CREATE TABLE IF NOT EXISTS video_progress (work_id TEXT NOT NULL, episode_id TEXT NOT NULL, seconds REAL NOT NULL, duration REAL NOT NULL, finished INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY (work_id, episode_id));`);
+    db.prepare('INSERT INTO video_works(id,title,info) VALUES (?,?,?)').run(id, id, entry ? JSON.stringify({ bangumi: entry }) : '');
+    numbers.forEach((number, at) => db.prepare("INSERT INTO video_episodes VALUES (?,?,?,'','{}',?)").run(id, 'ep-' + (at + 1), at, number));
+  });
+  for (const n of finished) finish(kit, id, n);
+}
+const finish = (kit, id, n) => kit.db(db => db.prepare('INSERT INTO video_progress VALUES (?,?,1400,1440,1,?)').run(id, 'ep-' + n, n));
+const seen = (kit, id) => kit.db(db => db.prepare('SELECT episode_id e FROM video_progress WHERE work_id=? AND finished=1 ORDER BY updated_at').all(id).map(row => row.e));
+const status = (kit, id, value) => kit.db(db => db.prepare('INSERT OR REPLACE INTO library_item_statuses(item_id,status) VALUES (?,?)').run('book:video:' + id, value));
+const air = (kit, id, type, count) => {
+  kit.subject({ id, type, name: '作品' + id, eps: count });
+  kit.state.episodes.set(id, Array.from({ length: count }, (_, i) => ({ id: id * 1000 + i + 1, sort: i + 1, ep: i + 1, type: 0 })));
+};
+
+for (const [name, type] of [['动画', 2], ['三次元（日剧、美剧、电影）', 6]]) {
+  test(name + '：状态和看到第几集双向同步，集数一集一集标，用户在那边标过的不重复写', async t => {
+    const kit = await setup(t);
+    air(kit, 70, type, 12); kit.collect(70, { type: 3 });
+    kit.state.watched.set(70, new Map([[70001, 2], [70002, 2]])); kit.collect(70, { ep_status: 2 });
+    watching(kit, 'video-a', 70, 12);
+    await kit.connect();
+    await kit.go('apply', { side: 'bangumi' });
+    assert.equal(kit.status('book:video:video-a'), 'playing');
+    assert.deepEqual(seen(kit, 'video-a'), ['ep-1', 'ep-2'], '最后看的是第 2 集');
+    await kit.later();
+    for (const n of [3, 4]) finish(kit, 'video-a', n);
+    status(kit, 'video-a', 'finished');
+    await kit.go('sync');
+    assert.equal(kit.sync.status().error, '');
+    assert.deepEqual(kit.state.writes, [{ id: 70, method: 'POST', body: { type: 2 } }, { id: 70, method: 'PATCH', body: { episode_id: [70003, 70004], type: 2 } }]);
+    assert.equal(kit.state.collections.get(70).ep_status, 4);
+    await kit.go('undo');
+    assert.deepEqual([kit.state.collections.get(70).type, kit.state.collections.get(70).ep_status], [3, 2]);
+    assert.deepEqual([...kit.state.watched.get(70)].filter(([, state]) => state === 2).map(([id]) => id), [70001, 70002]);
+    assert.deepEqual(kit.sync.handle({ action: 'bangumi_lists' }).undo.count, 1, '再往前还能撤回');
+  });
+}
+
+test('影视：撤回也把本机标的集数退回去；集数按整个系列编号、超出条目的不同步进度；库里没有的不列', async t => {
   const kit = await setup(t);
-  kit.subject({ id: 70, type: 2, name: 'アニメ' }); kit.collect(70, { type: 3 });
-  kit.state.episodes.set(70, Array.from({ length: 230 }, (_, i) => ({ id: 900 + i, sort: i + 1, ep: i + 1, name: 'E' + (i + 1), name_cn: '' })));
+  air(kit, 71, 2, 12); kit.collect(71, { type: 3, ep_status: 3 });
+  air(kit, 72, 2, 12); kit.collect(72, { type: 3, ep_status: 5 });
+  air(kit, 73, 6, 10); kit.collect(73, { type: 2 });
+  watching(kit, 'video-a', 71, 12, { finished: [1] });
+  watching(kit, 'video-b', 72, 2, { numbers: [13, 14], finished: [1] });
+  await kit.connect();
+  await kit.go('apply', { side: 'bangumi' });
+  assert.deepEqual(seen(kit, 'video-a').sort(), ['ep-1', 'ep-2', 'ep-3']);
+  assert.deepEqual(seen(kit, 'video-b'), ['ep-1']);
+  assert.equal(kit.sync.handle({ action: 'bangumi_missing' }).total, 0);
+  await kit.go('undo');
+  assert.deepEqual(seen(kit, 'video-a'), ['ep-1']);
+  assert.equal(kit.status('book:video:video-a'), null);
+  assert.equal(kit.state.writes.length, 0);
+});
+
+test('影视：还没收藏过的先收藏再标集数；详情页能换成三次元条目；没有影视分区时不拉动画和三次元', async t => {
+  const kit = await setup(t);
+  air(kit, 74, 6, 230);
+  await kit.connect();
+  assert.ok(!kit.state.requests.some(request => /subject_type=[26]/.test(request.path)));
+  await kit.go('apply');
+  watching(kit, 'video-a', 0, 3, { finished: [1, 2] });
+  await kit.later();
+  status(kit, 'video-a', 'playing');
+  await kit.sync.handle({ action: 'bangumi_bind', item: 'book:video:video-a', id: 74 });
+  await kit.sync.cancel();
+  await kit.go('sync'); await kit.go('sync');
+  assert.equal(kit.sync.status().error, '');
+  assert.deepEqual([kit.state.collections.get(74).type, kit.state.collections.get(74).ep_status], [3, 2]);
   const api = new BangumiApi({ root: kit.root, fetcher: kit.fetcher, gap: 0, token: () => kit.state.token });
-  const all = await api.episodes(70);
-  assert.deepEqual([all.length, all[229].id, all[229].sort], [230, 1129, 230]);
-  await api.saveEpisodes(70, all.slice(0, 2).map(entry => entry.id), EPISODE.done);
-  assert.deepEqual(kit.state.writes.at(-1), { id: 70, method: 'PATCH', body: { episode_id: [900, 901], type: 2 } });
+  assert.deepEqual([(await api.watchList(74, false)).length, (await api.watchList(74, true)).length], [230, 230]);
 });
 
 test('反馈包和诊断包里没有令牌、昵称和邮箱', async t => {
@@ -516,4 +598,14 @@ test('从收藏加进来的待玩条目，装上同名游戏后接在同一条�
   const rows = kit.db(db => db.prepare('SELECT id,executable FROM games').all());
   assert.deepEqual([rows.length, rows[0].id, path.normalize(rows[0].executable)], [1, id, exe]);
   assert.equal(kit.status('game:' + id), 'unplayed');
+});
+
+test('搜条目失败不耽误别的作品同步，下次再找', async t => {
+  const kit = await synced(t);
+  kit.game('g2', '見つからない作品');
+  kit.state.fail = (method, url) => url.startsWith('/search/') ? { status: 502 } : null;
+  kit.mark('game:g1', 'finished');
+  await kit.go('sync');
+  assert.equal(kit.sync.status().error, '');
+  assert.equal(kit.state.collections.get(10).type, 2);
 });

@@ -72,7 +72,7 @@ async function setup(t) {
 
 test('贴令牌连接 → 看两边的差别 → 逐条选 → 同步 → 撤回', async t => {
   const kit = await setup(t), { view } = kit;
-  kit.subject({ id: 10, name: '海の庭' }); kit.collect(10, { type: 2 });
+  kit.subject({ id: 10, name: '海の庭' }); kit.collect(10, { type: 2, rate: 8 });
   kit.subject({ id: 11, name: '空の庭' }); kit.collect(11, { type: 2 });
   kit.subject({ id: 12, name: '森の庭' }); kit.collect(12, { type: 1 });
   kit.game('g1', '海の庭', 10, 'playing'); kit.game('g2', '空の庭', 11, 'playing');
@@ -89,6 +89,9 @@ test('贴令牌连接 → 看两边的差别 → 逐条选 → 同步 → 撤回
   assert.equal(await view.getByText(kit.state.user.nickname).count(), 1);
   assert.ok(!(await view.content()).includes(kit.state.token));
   assert.equal(kit.state.writes.length, 0);
+  /* 只写有值的一项，不出现「在玩 · 没有」 */
+  assert.deepEqual([await view.textContent('[data-side=bangumi][data-id="10"] span'), await view.textContent('[data-side=megulit][data-id="10"] span')], ['玩过 · 8 分', '在玩']);
+  assert.equal(await view.getByText('刚刚同步过').count(), 1);
   await view.click('[data-side=megulit][data-id="10"]');
   assert.equal(await view.getAttribute('[data-side=megulit][data-id="10"]', 'aria-pressed'), 'true');
   await view.click('[data-act=apply]');

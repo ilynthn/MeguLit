@@ -10,7 +10,6 @@ const bangumi = require('../../core/bangumi.cjs');
 const ORIGIN = bangumi.API;
 const PAGE = 50; // 文档给的上限
 const TIMEOUT = 15000;
-const SUBJECT_TYPES = { book: 1, anime: 2, game: 4 };
 /* 单集：0 没收藏，1 想看，2 看过，3 抛弃 */
 const EPISODE = { none: 0, wish: 1, done: 2, dropped: 3 };
 
@@ -96,15 +95,25 @@ class BangumiApi {
       author: text((Array.isArray(raw.infobox) ? raw.infobox : []).find(row => ['作者', '原作', '著者'].includes(row?.key))?.value, 90) };
   }
 
-  /* 动画的单集。番剧分区接上时用：先按 sort 找到这一集的编号，再标看过。
-     标单集要先有这部的收藏；Bangumi 会自己重算看到第几集，所以动画不写 ep_status。 */
+  /* 动画和三次元看到第几集不能直接写，要一集一集标看过，Bangumi 自己重算。标单集要先有这部的收藏。
+     本篇按集数排好；state 是用户在那边标的，没收藏过的都当没看 */
+  async watchList(id, collected, signal) {
+    if (!collected) return (await this.episodes(id, signal)).map(row => ({ ...row, state: EPISODE.none }));
+    const all = [];
+    for (let offset = 0; ; offset += 1000) {
+      const page = await this.request('/v0/users/-/collections/' + whole(id) + '/episodes?' + new URLSearchParams({ episode_type: 0, limit: 1000, offset }), { signal });
+      const rows = Array.isArray(page?.data) ? page.data : [];
+      all.push(...rows.map(row => ({ id: whole(row.episode?.id), sort: Number(row.episode?.sort) || 0, state: whole(row.type) })));
+      if (!rows.length || offset + 1000 >= whole(page.total)) return all.sort((a, b) => a.sort - b.sort);
+    }
+  }
   async episodes(id, signal) {
     const all = [];
     for (let offset = 0; ; offset = all.length) {
       const page = await this.request('/v0/episodes?' + new URLSearchParams({ subject_id: whole(id), type: 0, limit: 200, offset }), { signal });
       const rows = Array.isArray(page?.data) ? page.data : [];
       all.push(...rows.map(row => ({ id: whole(row.id), sort: Number(row.sort) || 0, ep: Number(row.ep) || 0, name: text(row.name, 200), nameCn: text(row.name_cn, 200) })));
-      if (!rows.length || all.length >= whole(page.total)) return all;
+      if (!rows.length || all.length >= whole(page.total)) return all.sort((a, b) => a.sort - b.sort);
     }
   }
 
@@ -113,4 +122,4 @@ class BangumiApi {
   }
 }
 
-module.exports = { BangumiApi, SUBJECT_TYPES, EPISODE, PAGE, ORIGIN };
+module.exports = { BangumiApi, EPISODE, PAGE, ORIGIN };

@@ -11,15 +11,15 @@ const T = {
   zh: {
     title: 'Bangumi', intro: '连上你的 Bangumi 账号，库里的状态和那边的收藏就会一起更新。令牌加密存在这台电脑上，不经过 MeguLit 的服务器。',
     getToken: '去 Bangumi 生成令牌', token: '把生成的令牌贴到这里', connect: '连接', connecting: '正在连接…', disconnect: '断开', disconnected: '已断开，两边的内容都还在',
-    never: '还没有同步过', synced: '{at}同步过', sync: '现在同步', cancel: '停下', expired: '令牌过期了，去 Bangumi 重新生成一个贴进来就能接着用。',
+    never: '还没有同步过', synced: '{at}同步过', now: '刚刚', syncedNow: '刚刚同步过', sync: '现在同步', cancel: '停下', expired: '令牌过期了，去 Bangumi 重新生成一个贴进来就能接着用。',
     phase: { start: '准备中…', pull: '正在取你的收藏 {done} / {total}', match: '正在给库里的作品找对应的条目 {done} / {total}', write: '正在同步 {done} / {total}', undo: '正在撤回 {done} / {total}', add: '正在加入库 {done} / {total}' },
     firstNone: '两边没有不一样的地方，确认后就开始自动同步。', first: '有 {n} 部两边不一样。先选好听谁的，选之前两边都不会动。', later: '有 {n} 部两边不一样',
     allBangumi: '都以 Bangumi 为准', allMegulit: '都以 MeguLit 为准', start: '开始同步', startPicks: '按我选的开始同步', applyPicks: '按我选的同步', keep: '没选的两边都不动。',
-    none: '没有', here: 'MeguLit', rate: '{n} 分', ep: '看到第 {n} 话', vol: '看到第 {n} 卷',
+    none: '没有', here: 'MeguLit', rate: '{n} 分', ep: '看到第 {n} 话', watched: '看到第 {n} 集', vol: '看到第 {n} 卷',
     unsure: '有 {n} 部拿不准是不是同一部，先没同步', reason: { several: '几个版本对到了不同的条目', name: '名字不一样', kind: '一边是小说，一边是漫画' }, maybe: '可能是「{title}」', yes: '是这部', other: '换一个', skip: '不同步这部',
     missing: 'Bangumi 上有 {n} 部库里没有', look: '看看有哪些', fold: '收起', filter: '按名字找', add: '把选中的 {n} 部加入库', addNone: '加入库', more: '再看一些', nothing: '没有找到',
     privacy: '新加到 Bangumi 的收藏', privacyOptions: { adult: '成人作品只有自己能看到', all: '全部只有自己能看到', none: '全部公开' },
-    undo: '撤回最近一次同步', undoCount: '{at}，改了 {n} 部', left: '这些是同步时新加到 Bangumi 的，那边不让程序删，不想留的话点开自己删一下：',
+    undo: '撤回最近一次同步', undoGo: '撤回', undoCount: '{at}，改了 {n} 部', left: '这些是同步时新加到 Bangumi 的，那边不让程序删，不想留的话点开自己删一下：',
     search: '搜 Bangumi', searchGo: '搜索', err: { BANGUMI_TOKEN_INVALID: '这个令牌用不了，看看是不是没复制全', BANGUMI_TOKEN_EXPIRED: '令牌过期了，重新生成一个吧', BANGUMI_BUSY: 'Bangumi 让我们慢一点，过一会儿会自己接着同步',
       BANGUMI_OFFLINE: '连不上 Bangumi，本机的状态都还在，连上后会补上', BANGUMI_REFUSED: 'Bangumi 没有接受这次请求，晚点再试试', BANGUMI_WORKING: '正在同步，等它做完', BANGUMI_ENTRY_TYPE: '这个条目的类型不对，换一个', BANGUMI_ENTRY_MISSING: 'Bangumi 上找不到这个条目',
       NOVEL_ONLINE_NOT_BOOK: '这个条目不能用，换一个', VAULT_UNAVAILABLE: 'Windows 的加密存储用不了，没法保存令牌', other: '没成功，再试一次吧' }
@@ -27,15 +27,15 @@ const T = {
   en: {
     title: 'Bangumi', intro: 'Connect your Bangumi account and the statuses in your library stay in step with your collection there. The token is encrypted on this PC and never goes through MeguLit’s servers.',
     getToken: 'Create a token on Bangumi', token: 'Paste the token here', connect: 'Connect', connecting: 'Connecting…', disconnect: 'Disconnect', disconnected: 'Disconnected. Nothing was removed on either side',
-    never: 'Not synced yet', synced: 'Synced {at}', sync: 'Sync now', cancel: 'Stop', expired: 'The token has expired. Create a new one on Bangumi and paste it here to carry on.',
+    never: 'Not synced yet', synced: 'Synced {at}', now: 'just now', syncedNow: 'Synced just now', sync: 'Sync now', cancel: 'Stop', expired: 'The token has expired. Create a new one on Bangumi and paste it here to carry on.',
     phase: { start: 'Getting ready…', pull: 'Reading your collection {done} / {total}', match: 'Matching your library {done} / {total}', write: 'Syncing {done} / {total}', undo: 'Undoing {done} / {total}', add: 'Adding to your library {done} / {total}' },
     firstNone: 'Both sides already agree. Confirm and syncing starts.', first: '{n} works differ. Choose which side to follow first; nothing changes until you do.', later: '{n} works differ',
     allBangumi: 'Follow Bangumi', allMegulit: 'Follow MeguLit', start: 'Start syncing', startPicks: 'Start with my choices', applyPicks: 'Sync my choices', keep: 'Anything you leave alone stays as it is on both sides.',
-    none: 'None', here: 'MeguLit', rate: 'Rated {n}', ep: 'Chapter {n}', vol: 'Volume {n}',
+    none: 'None', here: 'MeguLit', rate: 'Rated {n}', ep: 'Chapter {n}', watched: 'Episode {n}', vol: 'Volume {n}',
     unsure: '{n} works might not be the same entry, so they are not synced yet', reason: { several: 'Its versions match different entries', name: 'The names differ', kind: 'One is a novel, the other a manga' }, maybe: 'Maybe “{title}”', yes: 'That’s it', other: 'Pick another', skip: 'Don’t sync this',
     missing: '{n} works on Bangumi are not in your library', look: 'Show them', fold: 'Hide', filter: 'Find by name', add: 'Add {n} to the library', addNone: 'Add to library', more: 'Show more', nothing: 'Nothing found',
     privacy: 'New entries on Bangumi', privacyOptions: { adult: 'Adult works are private', all: 'All private', none: 'All public' },
-    undo: 'Undo the last sync', undoCount: '{at}, {n} works changed', left: 'These were added to Bangumi by the sync. Apps can’t delete them there, so open the ones you don’t want and remove them yourself:',
+    undo: 'Undo the last sync', undoGo: 'Undo', undoCount: '{at}, {n} works changed', left: 'These were added to Bangumi by the sync. Apps can’t delete them there, so open the ones you don’t want and remove them yourself:',
     search: 'Search Bangumi', searchGo: 'Search', err: { BANGUMI_TOKEN_INVALID: 'That token doesn’t work. Was all of it copied?', BANGUMI_TOKEN_EXPIRED: 'The token has expired. Create a new one', BANGUMI_BUSY: 'Bangumi asked us to slow down. Syncing carries on by itself in a while',
       BANGUMI_OFFLINE: 'Can’t reach Bangumi. Your statuses are safe here and will be sent once it’s back', BANGUMI_REFUSED: 'Bangumi didn’t accept that. Try again later', BANGUMI_WORKING: 'A sync is running. Wait for it to finish', BANGUMI_ENTRY_TYPE: 'That entry is a different kind of work. Pick another', BANGUMI_ENTRY_MISSING: 'Bangumi has no such entry',
       NOVEL_ONLINE_NOT_BOOK: 'That entry can’t be used. Pick another', VAULT_UNAVAILABLE: 'Windows protected storage isn’t available, so the token can’t be saved', other: 'That didn’t work. Try again' }
@@ -43,15 +43,15 @@ const T = {
   ja: {
     title: 'Bangumi', intro: 'Bangumi のアカウントをつなぐと、ライブラリのステータスと向こうのコレクションが一緒に更新されます。トークンはこの PC に暗号化して保存し、MeguLit のサーバーは通りません。',
     getToken: 'Bangumi でトークンを作る', token: '作ったトークンをここに貼り付け', connect: 'つなぐ', connecting: '接続中…', disconnect: '切断', disconnected: '切断しました。どちらの内容もそのままです',
-    never: 'まだ同期していません', synced: '{at}に同期', sync: '今すぐ同期', cancel: '止める', expired: 'トークンの期限が切れました。Bangumi で新しく作って貼り付ければ続きから使えます。',
+    never: 'まだ同期していません', synced: '{at}に同期', now: 'たった今', syncedNow: 'たった今同期しました', sync: '今すぐ同期', cancel: '止める', expired: 'トークンの期限が切れました。Bangumi で新しく作って貼り付ければ続きから使えます。',
     phase: { start: '準備中…', pull: 'コレクションを読み込み中 {done} / {total}', match: 'ライブラリの作品と照合中 {done} / {total}', write: '同期中 {done} / {total}', undo: '元に戻しています {done} / {total}', add: 'ライブラリに追加中 {done} / {total}' },
     firstNone: '違いはありません。確認すると自動で同期が始まります。', first: '{n} 作品で内容が違います。どちらに合わせるか選んでください。選ぶまで何も変わりません。', later: '{n} 作品で内容が違います',
     allBangumi: 'Bangumi に合わせる', allMegulit: 'MeguLit に合わせる', start: '同期を始める', startPicks: '選んだとおりに始める', applyPicks: '選んだとおりに同期', keep: '選ばなかった作品はどちらも変わりません。',
-    none: 'なし', here: 'MeguLit', rate: '{n} 点', ep: '第 {n} 話まで', vol: '第 {n} 巻まで',
+    none: 'なし', here: 'MeguLit', rate: '{n} 点', ep: '第 {n} 話まで', watched: '第 {n} 話まで視聴', vol: '第 {n} 巻まで',
     unsure: '{n} 作品は同じ作品か確かめられないので、まだ同期していません', reason: { several: 'バージョンごとに違う項目になっています', name: '名前が違います', kind: '小説と漫画で種類が違います' }, maybe: '「{title}」かもしれません', yes: 'これで合ってる', other: '別のを選ぶ', skip: '同期しない',
     missing: 'ライブラリにない作品が Bangumi に {n} 件あります', look: '見てみる', fold: '閉じる', filter: '名前で探す', add: '選んだ {n} 件をライブラリに追加', addNone: 'ライブラリに追加', more: 'もっと見る', nothing: '見つかりません',
     privacy: 'Bangumi に新しく加える作品', privacyOptions: { adult: '成人向けは自分だけに表示', all: 'すべて自分だけに表示', none: 'すべて公開' },
-    undo: '最後の同期を元に戻す', undoCount: '{at}、{n} 作品を変更', left: '同期で Bangumi に新しく加わった作品です。アプリからは消せないので、いらないものは開いて自分で消してください：',
+    undo: '最後の同期を元に戻す', undoGo: '元に戻す', undoCount: '{at}、{n} 作品を変更', left: '同期で Bangumi に新しく加わった作品です。アプリからは消せないので、いらないものは開いて自分で消してください：',
     search: 'Bangumi を検索', searchGo: '検索', err: { BANGUMI_TOKEN_INVALID: 'このトークンは使えません。全部コピーできているか確かめてください', BANGUMI_TOKEN_EXPIRED: 'トークンの期限が切れました。作り直してください', BANGUMI_BUSY: 'Bangumi の制限にかかりました。しばらくすると自動で続きます',
       BANGUMI_OFFLINE: 'Bangumi につながりません。この PC のステータスは残っていて、つながったら送ります', BANGUMI_REFUSED: 'Bangumi が受け付けませんでした。あとで試してください', BANGUMI_WORKING: '同期中です。終わるまで待ってください', BANGUMI_ENTRY_TYPE: '種類の違う項目です。別のを選んでください', BANGUMI_ENTRY_MISSING: 'Bangumi にこの項目はありません',
       NOVEL_ONLINE_NOT_BOOK: 'この項目は使えません。別のを選んでください', VAULT_UNAVAILABLE: 'Windows の暗号化ストアが使えず、トークンを保存できません', other: 'うまくいきませんでした。もう一度試してください' }
@@ -65,7 +65,9 @@ export function bangumiError(t, error) {
 }
 export const openSubject = (api, id) => api('open_source', { url: SUBJECT + id });
 
+const justNow = at => Date.now() - at < 60000;
 function ago(at, locale) {
+  if (justNow(at)) return bangumiWords(locale).now;
   const seconds = Math.min(0, Math.round((at - Date.now()) / 1000));
   const format = new Intl.RelativeTimeFormat({ zh: 'zh-CN', ja: 'ja', en: 'en' }[locale], { numeric: 'auto' });
   return seconds > -3600 ? format.format(Math.round(seconds / 60), 'minute') : seconds > -86400 ? format.format(Math.round(seconds / 3600), 'hour') : format.format(Math.round(seconds / 86400), 'day');
@@ -111,7 +113,10 @@ export async function mountBangumiSettings({ target, api, locale, esc, toast }) 
   let status, lists, timer, shown = ROWS, open = false, missing = { items: [], total: 0, query: '' };
 
   const button = (action, label, kind = 'secondary', extra = '') => `<button type="button" class="${kind}" data-act="${action}" ${extra}>${esc(label)}</button>`;
-  const valueText = (row, { field }, value) => value == null ? t.none : field === 'status' ? libraryStatusName(value, locale, row.type) : fill(t[field], { n: value });
+  const valueText = (row, { field }, value) => field === 'status' ? statusName(value, row.type) : fill(t[field === 'ep' && row.type === 'video' ? 'watched' : field], { n: value });
+  /* 只写有值的，一项都没有才写「没有」 */
+  const sideText = (row, key) => row.fields.filter(field => field[key] != null).map(field => valueText(row, field, field[key])).join(' · ') || t.none;
+  const statusName = (value, type) => libraryStatusName(value, locale, type === 'video' ? 'mixed' : type);
   const busy = () => Boolean(status.job);
 
   function tokenForm() {
@@ -120,7 +125,7 @@ export async function mountBangumiSettings({ target, api, locale, esc, toast }) 
   function differentHTML() {
     const rows = lists.different;
     if (!rows.length && status.previewed) return '';
-    const side = (row, key, name) => `<button type="button" class="bgm-side" data-side="${key}" data-id="${row.id}" aria-pressed="${picks[row.id] === key}"><small>${esc(name)}</small><span>${esc(row.fields.map(field => valueText(row, field, field[key])).join(' · '))}</span></button>`;
+    const side = (row, key, name) => `<button type="button" class="bgm-side" data-side="${key}" data-id="${row.id}" aria-pressed="${picks[row.id] === key}"><small>${esc(name)}</small><span>${esc(sideText(row, key))}</span></button>`;
     const picked = rows.filter(row => picks[row.id]).length;
     return `<div class="bgm-part" data-part="different"><p class="settings-label">${esc(rows.length ? fill(status.previewed ? t.later : t.first, { n: rows.length }) : t.firstNone)}</p>${rows.length ? `<div class="review-controls">${button('all-bangumi', t.allBangumi)}${button('all-megulit', t.allMegulit)}</div>
       <ul class="bgm-list">${rows.slice(0, shown).map(row => `<li><span class="bgm-name" lang="ja">${esc(row.title)}</span><span class="bgm-sides" role="group" aria-label="${esc(row.title)}">${side(row, 'bangumi', 'Bangumi')}${side(row, 'megulit', t.here)}</span></li>`).join('')}</ul>${rows.length > shown ? button('more-different', t.more, 'text-button') : ''}` : ''}
@@ -133,16 +138,16 @@ export async function mountBangumiSettings({ target, api, locale, esc, toast }) 
   function missingHTML() {
     if (!lists.missing) return '';
     return `<div class="bgm-part" data-part="missing"><div class="settings-row"><span class="settings-label">${esc(fill(t.missing, { n: lists.missing }))}</span>${button('look', open ? t.fold : t.look, 'text-button', `aria-expanded="${open}"`)}</div>${open ? `<div class="review-controls"><input type="search" data-filter value="${esc(missing.query)}" aria-label="${esc(t.filter)}" placeholder="${esc(t.filter)}">${button('add', chosen.size ? fill(t.add, { n: chosen.size }) : t.addNone, 'primary', chosen.size ? '' : 'disabled')}</div>
-      <ul class="bgm-list">${missing.items.map(row => `<li><label class="bgm-check"><input type="checkbox" data-id="${row.id}" ${chosen.has(row.id) ? 'checked' : ''}><span class="bgm-name"><span lang="ja">${esc(row.name || row.title)}</span><small>${esc([row.title === row.name ? '' : row.title, row.year, libraryStatusName(row.status, locale, row.type), row.rate ? fill(t.rate, { n: row.rate }) : ''].filter(Boolean).join(' · '))}</small></span></label></li>`).join('')}</ul>${missing.items.length < missing.total ? button('more-missing', t.more, 'text-button') : missing.total ? '' : `<p class="settings-help">${esc(t.nothing)}</p>`}` : ''}</div>`;
+      <ul class="bgm-list">${missing.items.map(row => `<li><label class="bgm-check"><input type="checkbox" data-id="${row.id}" ${chosen.has(row.id) ? 'checked' : ''}><span class="bgm-name"><span lang="ja">${esc(row.name || row.title)}</span><small>${esc([row.title === row.name ? '' : row.title, row.year, statusName(row.status, row.type), row.rate ? fill(t.rate, { n: row.rate }) : ''].filter(Boolean).join(' · '))}</small></span></label></li>`).join('')}</ul>${missing.items.length < missing.total ? button('more-missing', t.more, 'text-button') : missing.total ? '' : `<p class="settings-help">${esc(t.nothing)}</p>`}` : ''}</div>`;
   }
   const phaseText = () => fill(t.phase[status.job.phase] || t.phase.start, status.job);
 
   function render() {
     const head = `<h3 class="panel-title">${esc(t.title)}</h3>`;
     if (!status.connected) { panel.innerHTML = `${head}<p class="settings-help">${esc(t.intro)}</p>${tokenForm()}<p class="settings-help" role="status"></p>`; return; }
-    const note = busy() ? phaseText() : status.error && !status.expired ? t.err[status.error] || t.err.other : status.syncedAt ? fill(t.synced, { at: ago(status.syncedAt, locale) }) : t.never;
+    const note = busy() ? phaseText() : status.error && !status.expired ? t.err[status.error] || t.err.other : status.syncedAt ? justNow(status.syncedAt) ? t.syncedNow : fill(t.synced, { at: ago(status.syncedAt, locale) }) : t.never;
     const left = status.left?.length ? `<div class="bgm-part"><p class="settings-help">${esc(t.left)}</p><p class="review-controls">${status.left.map(row => button('open', row.title, 'text-button', `data-id="${row.id}"`)).join('')}</p></div>` : '';
-    const undo = lists?.undo ? `<div class="settings-row"><span class="setting-description"><span class="settings-label">${esc(t.undo)}</span><small class="settings-help">${esc(fill(t.undoCount, { at: ago(lists.undo.at, locale), n: lists.undo.count }))}</small></span>${button('undo', t.undo)}</div>` : '';
+    const undo = lists?.undo ? `<div class="settings-row"><span class="setting-description"><span class="settings-label">${esc(t.undo)}</span><small class="settings-help">${esc(fill(t.undoCount, { at: ago(lists.undo.at, locale), n: lists.undo.count }))}</small></span>${button('undo', t.undoGo)}</div>` : '';
     panel.innerHTML = `${head}<div class="settings-row"><span class="setting-description"><span class="settings-label">${esc(status.name)}</span><small class="settings-help" role="status" data-note>${esc(note)}</small></span><span class="review-controls">${busy() ? button('cancel', t.cancel) : status.expired ? '' : button('sync', t.sync)}${button('disconnect', t.disconnect, 'text-button')}</span></div>
       ${status.expired ? `<p class="settings-help">${esc(t.expired)}</p>${tokenForm()}<p class="settings-help" role="status"></p>` : ''}${left}${busy() || status.expired || !lists || !status.syncedAt ? '' : differentHTML() + unsureHTML() + missingHTML()}
       <label class="settings-row"><span class="settings-label">${esc(t.privacy)}</span><select data-privacy>${Object.entries(t.privacyOptions).map(([key, label]) => `<option value="${key}" ${status.privacy === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>${busy() ? '' : undo}`;

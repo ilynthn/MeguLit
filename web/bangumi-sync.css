@@ -24,5 +24,6 @@ html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not
   & .bgm-found { display: grid; margin: 0; padding: 0; list-style: none; }
   & .bgm-pick { width: 100%; padding: 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: 500 14px/20px var(--nav-sans); text-align: left; cursor: pointer; }
   & .bgm-pick:hover, & .bgm-pick:focus-visible { background: var(--mgc-btn-fill-quiet); }
+  & [data-bangumi] select[data-rate] { min-height: 28px; height: 28px; padding: 0 8px; border: 1px solid var(--mgc-btn-line-quiet); border-radius: 8px; background-color: var(--mgc-btn-fill-quiet); font: 500 12px/20px var(--nav-sans); }
   & .bgm-entry .bgm-tools { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
 }

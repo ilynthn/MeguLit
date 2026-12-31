@@ -11,8 +11,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { setTimeout: sleep } = require('node:timers/promises');
-const { BangumiApi, PAGE: LIMIT } = require('./api.cjs');
-const { TYPES, typeOf, sources } = require('./types.cjs');
+const { BangumiApi, EPISODE, PAGE: LIMIT } = require('./api.cjs');
+const { TYPES, typeOf, typeName, sources } = require('./types.cjs');
 const { merge, choose, differs, values, body, TYPE_OF, STATUS_OF } = require('./merge.cjs');
 const store = require('./store.cjs');
 
@@ -185,7 +185,8 @@ class BangumiSync {
     job.phase = 'pull';
     const at = Date.now(), { username } = this.settings().user;
     let before = 0;
-    for (const { subjectType } of Object.values(TYPES)) {
+    const kinds = this.with(db => Object.values(TYPES).filter(type => type.ready?.(db) !== false).flatMap(type => type.subjectTypes));
+    for (const subjectType of kinds) {
       let offset = 0, total = 1;
       while (offset < total) {
         const page = await this.api.collectionPage(username, subjectType, offset, job.signal);
@@ -226,13 +227,12 @@ class BangumiSync {
     far.sort((a, b) => marked.has('game:' + b) - marked.has('game:' + a));
     job.done = 0;
     job.total = near.length + far.length;
+    let failed = 0;
     for (const id of [...near, ...far]) {
       job.signal.throwIfAborted();
-      try { await reviews.bangumiEntry(id, among, job.signal); }
-      catch (error) {
-        job.signal.throwIfAborted();
-        if (error.message !== 'GAME_NOT_FOUND') throw error;
-      }
+      /* 搜索很慢，偶尔超时：这一部下次再找，不耽误已经对上的同步。连着三次不行就是搜索那边有问题，这一轮先不找了 */
+      try { await reviews.bangumiEntry(id, among, job.signal); failed = 0; }
+      catch { job.signal.throwIfAborted(); if (++failed === 3) break; }
       job.done++;
     }
   }
@@ -319,7 +319,7 @@ class BangumiSync {
 
   /* 写本机。改之前的样子一起记下 */
   saveLocal(db, unit, { pull, collection }, run, job) {
-    const before = {}, items = unit.whole?.length ? unit.whole.map(part => part.item) : unit.items;
+    const before = { type: unit.type }, items = unit.whole?.length ? unit.whole.map(part => part.item) : unit.items;
     const actions = require('../library-item-actions.cjs');
     if (pull.status) {
       const read = db.prepare('SELECT status FROM library_item_statuses WHERE item_id=?');
@@ -332,7 +332,6 @@ class BangumiSync {
     }
     if (pull.ep) {
       before.ep = TYPES[unit.type].saveEpisode(db, unit, collection.eps, pull.ep);
-      for (const part of unit.whole) if (part.count === collection.eps) part.read = { chapter_idx: Math.min(pull.ep, part.count - 1), percent: pull.ep / part.count };
     }
     store.journal(db, run, { id: unit.id, side: 'local', title: unit.title, before, after: pull });
     job.changed = true;
@@ -355,27 +354,37 @@ class BangumiSync {
       if (Object.keys(next.pull).length) this.saveLocal(db, unit, next, run, job);
       return next;
     }));
-    const fields = body(plan.push), sent = JSON.stringify(fields);
-    if (!Object.keys(fields).length) return this.with(db => this.settle(db, unit));
+    const { byEpisode } = TYPES[unit.type], sent = JSON.stringify(plan.push);
+    const fields = this.writable(plan.push, byEpisode);
+    if (!Object.keys(plan.push).length) return this.with(db => this.settle(db, unit));
     if (this.refused.get(unit.id) === sent) return;
     if (!fresh && await this.hidden(unit, job.signal)) fields.private = true;
-    const before = fresh ? { ...plan.remote, comment: fresh.comment, tags: fresh.tags, private: fresh.private } : null;
+    const episodes = byEpisode && plan.push.ep ? (await this.api.watchList(unit.id, Boolean(fresh), job.signal)).slice(0, plan.push.ep).filter(one => one.state !== EPISODE.done).map(one => [one.id, one.state]) : [];
+    const before = fresh ? { ...plan.remote, episodes, comment: fresh.comment, tags: fresh.tags, private: fresh.private } : null;
     const key = this.with(db => store.journal(db, run, { id: unit.id, side: 'bangumi', title: unit.title, before, after: plan.push }));
-    try { await this.api.saveCollection(unit.id, fields, job.signal); }
-    catch (error) {
+    let wrote = false;
+    try {
+      if (Object.keys(fields).length) { await this.api.saveCollection(unit.id, fields, job.signal); wrote = true; }
+      if (episodes.length) await this.api.saveEpisodes(unit.id, episodes.map(([id]) => id), EPISODE.done, job.signal);
+    } catch (error) {
       /* Bangumi 明确拒绝了才算没写；超时的可能已经写上，记录留着，撤回时会先看那边是不是改后的样子 */
-      if (error.status) this.with(db => store.dropJournal(db, key));
+      if (error.status && !wrote) this.with(db => store.dropJournal(db, key));
       if (![400, 403, 404, 422].includes(error.status)) throw error;
       this.refused.set(unit.id, sent);
       return;
     }
     this.with(db => store.transaction(db, () => {
-      const blank = { id: unit.id, type: TYPES[unit.type].subjectType, collect: 0, rate: 0, ep: 0, vol: 0, private: fields.private === true, name: unit.title, nameCn: '', date: '', cover: '', eps: 0, volumes: 0 };
+      const blank = { id: unit.id, type: TYPES[unit.type].subjectTypes[0], collect: 0, rate: 0, ep: 0, vol: 0, private: fields.private === true, name: unit.title, nameCn: '', date: '', cover: '', eps: 0, volumes: 0 };
       this.saveRemote(db, fresh || blank, plan.push);
       const old = store.base(db, unit.id) || { local: {}, remote: {} };
       store.saveBase(db, unit.id, { ...old.local, ...plan.push }, { ...old.remote, ...plan.push });
       this.settle(db, unit);
     }));
+  }
+  /* 动画和三次元的集数另走单集接口 */
+  writable(change, byEpisode) {
+    const { ep, ...rest } = change;
+    return body(byEpisode ? rest : change);
   }
   saveRemote(db, collection, change) {
     const next = { ...collection, updatedAt: Date.now() };
@@ -412,7 +421,8 @@ class BangumiSync {
       const different = [];
       for (const unit of units) {
         const { local, remote } = this.plan(db, unit, 'megulit');
-        const fields = differs(unit.fields, local, remote);
+        const kept = store.base(db, unit.id)?.local.kept || {};
+        const fields = differs(unit.fields, local, remote).filter(field => kept[field]?.[0] !== local[field] || kept[field]?.[1] !== remote[field]);
         if (fields.length) different.push({ id: unit.id, type: unit.type, item: unit.items[0], title: unit.title, fields: fields.map(field => ({ field, megulit: local[field], bangumi: remote[field] })) });
       }
       const last = store.lastRun(db);
@@ -421,7 +431,8 @@ class BangumiSync {
     });
   }
   missingIds(db, covered) {
-    return db.prepare('SELECT subject_id id FROM bangumi_collections ORDER BY updated_at DESC, subject_id').all().map(row => row.id).filter(id => !covered.has(id));
+    return db.prepare('SELECT subject_id id, subject_type type FROM bangumi_collections ORDER BY updated_at DESC, subject_id').all()
+      .filter(row => !covered.has(row.id) && TYPES[typeName(row.type)]?.add).map(row => row.id);
   }
   missing({ offset = 0, query = '' } = {}) {
     return this.with(db => {
@@ -429,7 +440,7 @@ class BangumiSync {
       const rows = this.missingIds(db, this.collect(db).covered).map(id => store.row(read.get(id)))
         .filter(row => !word || (row.name + ' ' + row.nameCn).toLowerCase().includes(word));
       const from = Math.max(0, Math.trunc(Number(offset)) || 0);
-      return { total: rows.length, items: rows.slice(from, from + PAGE).map(row => ({ id: row.id, type: Object.keys(TYPES).find(key => TYPES[key].subjectType === row.type),
+      return { total: rows.length, items: rows.slice(from, from + PAGE).map(row => ({ id: row.id, type: typeName(row.type),
         title: row.nameCn || row.name, name: row.name, year: row.date.slice(0, 4), status: STATUS_OF[row.collect], rate: row.rate || null })) };
     });
   }
@@ -448,11 +459,15 @@ class BangumiSync {
             if (valid(want)) {
               chosen.push({ unit, side: want });
               /* 推到一半断网或取消，剩下的下次接着推：记成「本机后来改过」 */
-              if (want === 'megulit') {
-                const { push, remote } = this.plan(db, unit, want), old = store.base(db, unit.id) || { local: {}, remote: {} };
-                for (const field of Object.keys(push)) { old.local[field] = null; old.remote[field] = remote[field]; }
-                if (Object.keys(push).length) store.saveBase(db, unit.id, old.local, old.remote);
+              const { push, pull, local, remote } = this.plan(db, unit, want), old = store.base(db, unit.id) || { local: {}, remote: {} };
+              for (const field of Object.keys(push)) { old.local[field] = null; old.remote[field] = remote[field]; }
+              /* 选的那边空着：另一边照旧留着，也不再问，两边的值没变就一直算选过 */
+              const kept = differs(unit.fields, local, remote).filter(field => !(field in push) && !(field in pull));
+              for (const field of kept) {
+                old.local[field] = local[field]; old.remote[field] = remote[field];
+                old.local.kept = { ...old.local.kept, [field]: [local[field], remote[field]] };
               }
+              if (Object.keys(push).length || kept.length) store.saveBase(db, unit.id, old.local, old.remote);
             } else if (!this.settings().previewed) store.settle(db, unit.id, unit.fields, this.local(db, unit, store.collection(db, unit.id)).local, values(store.collection(db, unit.id)), { all: true });
           }
         });
@@ -494,10 +509,7 @@ class BangumiSync {
       require('../library-item-actions.cjs').restoreStatuses(db, before.status.filter(([item]) => read.get(item)?.status === after.status));
     }
     if (before.rate) this.writeRates(db, before.rate.filter(([item]) => this.readRates(db, [item])[0][1]?.rate === after.rate));
-    if (before.ep) TYPES.book.restoreEpisode(db, before.ep.filter(([id]) => {
-      const now = db.prepare('SELECT p.chapter_idx, p.char_offset, n.chapter_count FROM novel_progress p JOIN novels n ON n.id=p.novel_id WHERE p.novel_id=?').get(id);
-      return now && now.char_offset === 0 && now.chapter_idx === Math.min(after.ep, now.chapter_count - 1);
-    }));
+    if (before.ep) TYPES[before.type].restoreEpisode(db, before.ep, after.ep);
   }
   /* true：这一条是同步时新建的，接口没有删除，要用户自己去网页删 */
   async undoRemote({ id, before, after }, signal) {
@@ -506,7 +518,11 @@ class BangumiSync {
     if (!before) { this.with(db => store.saveCollections(db, [fresh], this.settings().pulledAt || 0)); return true; }
     const current = values(fresh), back = {};
     for (const field of Object.keys(after)) if (current[field] === after[field]) back[field] = before[field];
-    if (Object.keys(back).length) await this.api.saveCollection(id, body(back), signal);
+    const byEpisode = TYPES[typeName(fresh.type)]?.byEpisode, fields = this.writable(back, byEpisode);
+    if (Object.keys(fields).length) await this.api.saveCollection(id, fields, signal);
+    if (byEpisode && 'ep' in back) for (const state of new Set(before.episodes.map(([, old]) => old))) {
+      await this.api.saveEpisodes(id, before.episodes.filter(([, old]) => old === state).map(([episode]) => episode), state, signal);
+    }
     this.with(db => this.saveRemote(db, fresh, back));
     return false;
   }
@@ -528,7 +544,7 @@ class BangumiSync {
   async addOne(id, job) {
     const { collection, covered } = this.with(db => ({ collection: store.collection(db, id), covered: this.collect(db).covered.has(id) }));
     if (!collection || covered) return;
-    const type = Object.values(TYPES).find(entry => entry.subjectType === collection.type);
+    const type = TYPES[typeName(collection.type)];
     const subject = await this.api.subject(id, job.signal);
     if (!subject) return;
     await this.with(async db => {
@@ -571,7 +587,8 @@ class BangumiSync {
     if (!type || !word) return { items: [] };
     try {
       const { find } = require('../../core/bangumi.cjs');
-      const found = await find(word, type.subjectType, { fetcher: this.api.fetcher, timeout: 20000, ...(this.api.gap === undefined ? {} : { gap: this.api.gap }) });
+      const found = [];
+      for (const subjectType of type.subjectTypes) found.push(...await find(word, subjectType, { fetcher: this.api.fetcher, timeout: 20000, ...(this.api.gap === undefined ? {} : { gap: this.api.gap }) }));
       return { items: found.slice(0, 10).map(row => ({ id: Number(row.id), title: String(row.name_cn || row.name || '').slice(0, 200), name: String(row.name || '').slice(0, 200), year: String(row.air_date || '').slice(0, 4) })) };
     } catch (error) { throw Error(codeOf(error)); }
   }
@@ -581,7 +598,7 @@ class BangumiSync {
     let subject;
     try { subject = await this.api.subject(Number(id)); } catch (error) { throw Error(codeOf(error)); }
     if (!subject) throw Error('BANGUMI_ENTRY_MISSING');
-    if (subject.type !== type.subjectType) throw Error('BANGUMI_ENTRY_TYPE');
+    if (!type.subjectTypes.includes(subject.type)) throw Error('BANGUMI_ENTRY_TYPE');
     await this.with(async db => {
       const { units, off, unsure } = this.collect(db);
       const items = [...units, ...off, ...unsure].find(entry => entry.items.includes(item))?.items || [item];

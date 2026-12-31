@@ -3,8 +3,10 @@
 /* 本机的假 Bangumi：按 https://bangumi.github.io/api/ 的 v0 格式答，收藏写在内存里。测试从不连真的 api.bgm.tv。 */
 const http = require('node:http');
 
+const { listenWeb } = require('../library-views-perf.cjs');
+
 async function startBangumi({ token = 'test-token-0123456789', user = { id: 7, username: 'reader7', nickname: '读书人', email: 'private@example.invalid' } } = {}) {
-  const state = { token, user, collections: new Map(), subjects: new Map(), episodes: new Map(), requests: [], writes: [], offline: false, fail: null, clock: Date.now() };
+  const state = { token, user, collections: new Map(), subjects: new Map(), episodes: new Map(), watched: new Map(), requests: [], writes: [], offline: false, fail: null, clock: Date.now() };
   const subject = values => {
     const entry = { type: 4, name: '', name_cn: '', platform: '', date: '', summary: '', eps: 0, volumes: 0, nsfw: false, images: {}, infobox: [], ...values };
     state.subjects.set(entry.id, entry);
@@ -56,13 +58,26 @@ async function startBangumi({ token = 'test-token-0123456789', user = { id: 7, u
         if (limit > 50 || offset > all.length) return answer(400, { title: 'Bad Request' });
         return answer(200, { data: all.slice(offset, offset + limit).map(slim), total: all.length, limit, offset });
       }
+      const watching = /^\/v0\/users\/-\/collections\/(\d+)\/episodes$/.exec(url.pathname);
+      if (watching && req.method === 'GET') {
+        const id = Number(watching[1]), all = state.episodes.get(id) || [], offset = Number(url.searchParams.get('offset')), limit = Number(url.searchParams.get('limit'));
+        if (!state.collections.has(id)) return answer(404, { title: 'Not Found' });
+        return answer(200, { data: all.slice(offset, offset + limit).map(episode => ({ episode, type: state.watched.get(id)?.get(episode.id) || 0 })), total: all.length, limit, offset });
+      }
       const read = url.pathname.startsWith(mine + '/') && state.collections.get(Number(url.pathname.slice(mine.length + 1)));
       if (req.method === 'GET') return read ? answer(200, slim(read)) : answer(404, { title: 'Not Found' });
       const write = /^\/v0\/users\/-\/collections\/(\d+)(\/episodes)?$/.exec(url.pathname);
       if (!write) return answer(404, { title: 'Not Found' });
       const id = Number(write[1]);
+      const seen = state.watched.get(id) || new Map();
       state.writes.push({ id, method: req.method, body });
-      if (write[2]) return state.collections.has(id) ? answer(204) : answer(400, { title: 'Bad Request' });
+      if (write[2]) {
+        if (!state.collections.has(id)) return answer(400, { title: 'Bad Request' });
+        for (const episode of body.episode_id) seen.set(episode, body.type);
+        state.watched.set(id, seen);
+        state.collections.get(id).ep_status = [...seen.values()].filter(value => value === 2).length;
+        return answer(204);
+      }
       if (!state.subjects.has(id)) return answer(404, { title: 'Not Found' });
       if (state.subjects.get(id).type !== 1 && ('ep_status' in body || 'vol_status' in body)) return answer(400, { title: 'Bad Request' });
       state.clock = Math.max(state.clock + 1000, Date.now());
@@ -70,7 +85,8 @@ async function startBangumi({ token = 'test-token-0123456789', user = { id: 7, u
       answer(202);
     });
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  /* 避开 fetch 不肯连的端口（6000、6666 这些） */
+  await listenWeb(server);
   const origin = 'http://127.0.0.1:' + server.address().port;
   /* 只认 api.bgm.tv：同步去连别的地址（relay、我们的服务器）时测试直接失败 */
   const fetcher = (url, init) => {

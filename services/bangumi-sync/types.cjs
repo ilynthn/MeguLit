@@ -2,15 +2,15 @@
 'use strict';
 /* 库里的作品 → Bangumi 条目，一种作品一个适配器。对条目这件事仍归各自原来的模块（game-reviews.cjs、novel/online.cjs），
    这里只读它们存下的结果，按「一个条目一份」归好组。加一种作品 = 在 TYPES 里加一个适配器：
-     key          库条目编号的前缀（game:…、book:…）
-     subjectType  Bangumi 的条目类型
+     subjectTypes  Bangumi 的条目类型：1 书籍、2 动画、4 游戏、6 三次元
+     ready(db)     这一类在这个库里还没有时返回 false，不拉它的收藏（可以不写）
+     byEpisode     进度要一集一集标，不能直接写第几话（动画、三次元）
      collect(db, root) → { units, unsure, hidden }（hidden：用户藏起来的作品对着的条目，不同步，也不说库里没有）
      episode / volume / saveEpisode / restoreEpisode  有进度可同步的才写
      bind({ db, root, runtime, items, subject })  用户选定条目
-     add({ db, root, runtime, subject }) → 库条目编号
+     add({ db, root, runtime, subject }) → 库条目编号；不写就是库里放不了还没有内容的作品，收藏里多出来的也不列
    unit = { type, id: 条目编号, title, items: [库条目编号], fields, vndb?, chosen, progress? }
-   unsure = { type, item, title, items, reason, candidate? }，不参与同步，列出来让用户选
-   动画：番剧分区合进来后照样加一个（subjectType 2）。单集看过不走 ep_status，用 api.cjs 的 episodes / saveEpisodes。 */
+   unsure = { type, item, title, items, reason, candidate? }，不参与同步，列出来让用户选 */
 const crypto = require('node:crypto');
 const { within } = require('../../core/request-cache.cjs');
 
@@ -50,8 +50,7 @@ function gather(type, groups) {
 }
 
 const game = {
-  key: 'game',
-  subjectType: 4,
+  subjectTypes: [4],
 
   collect: (db, root) => within(() => {
     const { workId } = require('../game-metadata.cjs');
@@ -99,8 +98,7 @@ function sources(root) {
 }
 
 const book = {
-  key: 'book',
-  subjectType: 1,
+  subjectTypes: [1],
 
   collect: (db, root) => within(() => {
     const library = require('../novel/library.cjs');
@@ -149,17 +147,22 @@ const book = {
   /* 把进度往前挪到第 ep 话读完；返回改之前的样子，撤回用。上次打开的时间不动，「最近」不会被同步打乱 */
   saveEpisode(db, unit, eps, ep) {
     const library = require('../novel/library.cjs'), before = [];
-    for (const part of (unit.whole || []).filter(part => part.count === eps)) {
+    for (const part of unit.whole.filter(part => part.count === eps)) {
       const id = part.item.slice(5);
       before.push([id, db.prepare('SELECT chapter_idx,char_offset,page,percent,updated_at FROM novel_progress WHERE novel_id=?').get(id) || null]);
       const opened = db.prepare('SELECT last_opened_at at FROM novels WHERE id=?').get(id).at;
       library.saveProgress(db, id, { chapterIdx: Math.min(ep, eps - 1), charOffset: 0, page: 0, percent: Math.min(1, ep / eps) });
+      part.read = { chapter_idx: Math.min(ep, eps - 1), percent: ep / eps };
       db.prepare('UPDATE novels SET last_opened_at=? WHERE id=?').run(opened, id);
     }
     return before;
   },
-  restoreEpisode(db, before) {
+  /* 同步之后又读过的不动 */
+  restoreEpisode(db, before, ep) {
+    const read = db.prepare('SELECT p.chapter_idx, p.char_offset, n.chapter_count FROM novel_progress p JOIN novels n ON n.id=p.novel_id WHERE p.novel_id=?');
     for (const [id, old] of before) {
+      const now = read.get(id);
+      if (!now || now.char_offset || now.chapter_idx !== Math.min(ep, now.chapter_count - 1)) continue;
       if (old) db.prepare('UPDATE novel_progress SET chapter_idx=?,char_offset=?,page=?,percent=?,updated_at=? WHERE novel_id=?')
         .run(old.chapter_idx, old.char_offset, old.page, old.percent, old.updated_at, id);
       else db.prepare('DELETE FROM novel_progress WHERE novel_id=?').run(id);
@@ -181,7 +184,64 @@ const book = {
   }
 };
 
-const TYPES = { game, book };
-const typeOf = item => TYPES[String(item).split(':')[0]];
+/* 影视：动画、日剧、美剧、电影。表由影视分区（services/video/store.cjs）建，还没有这个分区的库里什么都不做。
+   对条目归它自己（video_works.info 里的 bangumi），这里只读 */
+const video = {
+  subjectTypes: [2, 6],
+  byEpisode: true,
+  ready: db => db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='video_works'").get() !== undefined,
 
-module.exports = { TYPES, typeOf, sources };
+  collect(db) {
+    if (!video.ready(db)) return { units: [], unsure: [], hidden: [] };
+    const episodes = db.prepare(`SELECT e.episode_id id, e.number, e.position, p.finished FROM video_episodes e
+      LEFT JOIN video_progress p ON p.work_id=e.work_id AND p.episode_id=e.episode_id WHERE e.work_id=? ORDER BY e.position`);
+    const groups = db.prepare('SELECT id,title,info FROM video_works WHERE removed_at IS NULL AND listed=1').all().map(work => {
+      const info = parse(work.info), rows = episodes.all(work.id);
+      /* 有一集认不出集数，就全按排列顺序数 */
+      const numbered = rows.every(row => Number.isInteger(row.number) && row.number > 0);
+      return { title: work.title, items: ['book:video:' + work.id], entries: info.bangumi ? [{ id: info.bangumi, title: work.title, manual: info.manual === true }] : [],
+        fields: ['status', 'rate', 'ep'], whole: [{ item: 'book:video:' + work.id, id: work.id, episodes: rows.map((row, at) => ({ id: row.id, number: numbered ? row.number : at + 1, finished: row.finished === 1 })) }] };
+    });
+    return { ...gather('video', groups), hidden: [] };
+  },
+
+  /* 集数超出条目的，多半是按整个系列编的号，对不上就不同步进度 */
+  matching: (unit, eps) => (unit.whole || []).filter(part => eps > 0 && part.episodes.every(one => one.number <= eps)),
+  episode: (unit, eps) => Math.max(0, ...video.matching(unit, eps).flatMap(part => part.episodes.filter(one => one.finished).map(one => one.number))) || null,
+  saveEpisode(db, unit, eps, ep) {
+    const before = [], read = db.prepare('SELECT seconds,duration,finished,updated_at FROM video_progress WHERE work_id=? AND episode_id=?');
+    const save = db.prepare(`INSERT INTO video_progress(work_id,episode_id,seconds,duration,finished,updated_at) VALUES(?,?,0,0,1,?)
+      ON CONFLICT(work_id,episode_id) DO UPDATE SET finished=1,updated_at=excluded.updated_at`);
+    for (const part of video.matching(unit, eps)) {
+      let at = Date.now();
+      /* 时间依次往后：最后看的是第 ep 集，「接着看」就是下一集 */
+      for (const one of [...part.episodes].sort((a, b) => a.number - b.number)) {
+        if (one.number > ep || one.finished) continue;
+        before.push([part.id, one.id, read.get(part.id, one.id) || null, ++at]);
+        save.run(part.id, one.id, at);
+        one.finished = true;
+      }
+    }
+    return before;
+  },
+  restoreEpisode(db, before) {
+    const put = db.prepare('UPDATE video_progress SET seconds=?,duration=?,finished=?,updated_at=? WHERE work_id=? AND episode_id=? AND updated_at=?');
+    const drop = db.prepare('DELETE FROM video_progress WHERE work_id=? AND episode_id=? AND updated_at=?');
+    for (const [work, id, old, at] of before) {
+      if (old) put.run(old.seconds, old.duration, old.finished, old.updated_at, work, id, at); else drop.run(work, id, at);
+    }
+  },
+
+  async bind({ db, items, subject }) {
+    for (const item of items) {
+      const id = item.slice(11), row = db.prepare('SELECT info FROM video_works WHERE id=?').get(id);
+      db.prepare('UPDATE video_works SET info=? WHERE id=?').run(JSON.stringify({ ...parse(row?.info), bangumi: subject.id, manual: true }), id);
+    }
+  }
+};
+
+const TYPES = { game, book, video };
+const typeOf = item => /^book:video:/.test(item) ? video : TYPES[String(item).split(':')[0]];
+const typeName = subjectType => Object.keys(TYPES).find(name => TYPES[name].subjectTypes.includes(subjectType));
+
+module.exports = { TYPES, typeOf, typeName, sources };
