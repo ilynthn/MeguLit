@@ -824,7 +824,7 @@ function oneLine(options = {}) {
   /* shown: the game draws the line itself; the layer has seen it do so before the picture is read. hidden: what the layer left out */
   const say = (text, {pens = drawn(text), late = false, rest = []} = {}) => {
     const hidden = r.hook.enabled === true, left = () => { r.hook.glyphDots({type: 'hookGlyphDots', state: 'line', seq: ++seq, text: pens.text}); r.hook.glyphDots({type: 'hookGlyphDots', state: 'dots', seq, path: 'text', dots: pens.dots}); };
-    if (pens && !hidden) r.hook.glyphSeen({type: 'hookGlyphSeen', path: 'text', ...pens});
+    if (pens && !hidden) r.hook.glyphSeen?.({type: 'hookGlyphSeen', path: 'text', ...pens});
     if (pens && hidden && !late) left();
     const out = r.game(text, ...rest); if (pens && hidden && late) left(); return {...out, placed: r.placed().at(-1)};
   };
@@ -840,7 +840,7 @@ test('one line the game drew is enough: the second is hidden and stands where th
   assert.equal(r.aside(), false);
 });
 test('without the key two lines are asked for, as before', () => {
-  const r = rig(); r.hook.glyphSeen({type: 'hookGlyphSeen', path: 'text', ...drawn(FIRST)}); r.game(FIRST);
+  const r = rig(); r.hook.glyphSeen?.({type: 'hookGlyphSeen', path: 'text', ...drawn(FIRST)}); r.game(FIRST);
   assert.equal(r.hook.enabled, false); assert.equal(Profiles.profileFor({}).placement.placeFromOneLine, false);
 });
 test('the place is kept: after a restart the first line is hidden and stands on its place', () => {
