@@ -33,19 +33,20 @@
 - 3.7 蒼の彼方のフォーリズム（苍之彼方的四重奏）Unity 版：不再说「这个游戏暂时不能隐藏原文」，会藏起原文在原来的位置显示，我们同样没有这部，没亲自试过
 - 3.8 点到下一句时，旧的一句不会再闪一下
 - 3.9 快进以后，旧的一句不会再留在画面上；从菜单回来，上一句的注音还在
-- 3.10 游戏自己写的特殊读法，不会再注到别的句子上
-- 3.11 游戏自动播放时把对话框收起来，上一句的译文也会跟着收，不再留在画面上
-- 3.12 有些游戏播动画时会掉到几帧，比如 9-nine-ここのつここのかここのいろ（9-nine-九次九日九重色），原因已经修掉，完整版还没亲自试过
-- 3.13 第一行的注音不再压到游戏自己的名字牌上，目前只在千恋＊万花（千恋万花）上看过
-- 3.14 从光盘镜像或 U 盘打开的 RPG Maker MV 游戏，又能在原来的位置显示了
-- 3.15 亲手关掉「隐藏游戏原文」后，这部游戏下次打开还是关着
-- 3.16 自己选的启动程序，重新打开以后不会再被换成别的
-- 3.17 有人遇到按 Alt+H 之后整个游戏盖着一片灰，我们按推断的原因修了，自己没能重现，还碰到请告诉我们
-- 3.18 把文字框拉宽以后，译文会按新的宽度换行
-- 3.19 「不能隐藏原文」这类提示不会再压在译文上
-- 3.20 开着对话记录玩，游戏掉帧会少一些
-- 3.21 显示文字的那部分意外退出时，不会再挡着游戏点不动，点「重新连接」就能接着读
-- 3.22 第一次打开新游戏时，提示里写的是作品名，不再是窗口标题
+- 3.10 Siglus 游戏换场景时，上一句不会再留在黑屏上
+- 3.11 游戏自己写的特殊读法，不会再注到别的句子上；Siglus 游戏给人名标的读音也不会再漏掉
+- 3.12 游戏自动播放时把对话框收起来，上一句的译文也会跟着收，不再留在画面上
+- 3.13 有些游戏播动画时会掉到几帧，比如 9-nine-ここのつここのかここのいろ（9-nine-九次九日九重色），原因已经修掉，完整版还没亲自试过
+- 3.14 第一行的注音不再压到游戏自己的名字牌上，目前只在千恋＊万花（千恋万花）上看过
+- 3.15 从光盘镜像或 U 盘打开的 RPG Maker MV 游戏，又能在原来的位置显示了
+- 3.16 亲手关掉「隐藏游戏原文」后，这部游戏下次打开还是关着
+- 3.17 自己选的启动程序，重新打开以后不会再被换成别的
+- 3.18 有人遇到按 Alt+H 之后整个游戏盖着一片灰，我们按推断的原因修了，自己没能重现，还碰到请告诉我们
+- 3.19 把文字框拉宽以后，译文会按新的宽度换行
+- 3.20 「不能隐藏原文」这类提示不会再压在译文上
+- 3.21 开着对话记录玩，游戏掉帧会少一些
+- 3.22 显示文字的那部分意外退出时，不会再挡着游戏点不动，点「重新连接」就能接着读
+- 3.23 第一次打开新游戏时，提示里写的是作品名，不再是窗口标题
 
 **4. 修好的：译文和语音**
 - 4.1 有些游戏的台词和译文会晚好几秒才出来，现在不用等了，读坏的乱码也不会再当成译文
@@ -123,19 +124,20 @@ This version adds a few new things and fixes a serious problem, so we recommend 
 - 3.7 蒼の彼方のフォーリズム (Aokana), Unity version: MeguLit no longer says the original can’t be hidden, and hides it and draws in place instead, but we don’t have this game either and couldn’t try it
 - 3.8 The old line no longer flashes when you move on to the next one
 - 3.9 After skipping, the old line no longer stays on the picture, and the readings of the last line are still there when you come back from a menu
-- 3.10 Special readings written by the game no longer end up on other lines
-- 3.11 When the game hides its text box in auto mode, the last translation goes with it instead of staying on the picture
-- 3.12 Some games dropped to a few frames per second during animations, such as 9-nine-ここのつここのかここのいろ (9-nine-:Episode 1), and we fixed the cause, but have not tried the full game ourselves
-- 3.13 Readings on the first row no longer cover the game’s own name plate; so far we have only checked this in 千恋＊万花 (Senren＊Banka)
-- 3.14 RPG Maker MV games opened from a disc image or a USB drive show text in place again
-- 3.15 If you turn off “Hide game source” in a game, it stays off the next time you open that game
-- 3.16 The program you picked to start a game is no longer swapped for another one after a restart
-- 3.17 Some of you saw plain grey over the whole game after pressing Alt+H; we fixed the likely cause but couldn’t reproduce it ourselves, so please tell us if you still see it
-- 3.18 After you widen the text box, the translation wraps to the new width
-- 3.19 Notices such as “the original can’t be hidden” no longer cover the translation
-- 3.20 The game drops fewer frames while the dialogue log is open
-- 3.21 If the part that shows the text quits unexpectedly, it no longer blocks clicks on the game, and Reconnect lets you carry on reading
-- 3.22 The tip for a new game now shows the title of the work, not the title of its window
+- 3.10 When a Siglus game changes scenes, the last line no longer stays on the black screen
+- 3.11 Special readings written by the game no longer end up on other lines, and readings Siglus games give to names are no longer lost
+- 3.12 When the game hides its text box in auto mode, the last translation goes with it instead of staying on the picture
+- 3.13 Some games dropped to a few frames per second during animations, such as 9-nine-ここのつここのかここのいろ (9-nine-:Episode 1), and we fixed the cause, but have not tried the full game ourselves
+- 3.14 Readings on the first row no longer cover the game’s own name plate; so far we have only checked this in 千恋＊万花 (Senren＊Banka)
+- 3.15 RPG Maker MV games opened from a disc image or a USB drive show text in place again
+- 3.16 If you turn off “Hide game source” in a game, it stays off the next time you open that game
+- 3.17 The program you picked to start a game is no longer swapped for another one after a restart
+- 3.18 Some of you saw plain grey over the whole game after pressing Alt+H; we fixed the likely cause but couldn’t reproduce it ourselves, so please tell us if you still see it
+- 3.19 After you widen the text box, the translation wraps to the new width
+- 3.20 Notices such as “the original can’t be hidden” no longer cover the translation
+- 3.21 The game drops fewer frames while the dialogue log is open
+- 3.22 If the part that shows the text quits unexpectedly, it no longer blocks clicks on the game, and Reconnect lets you carry on reading
+- 3.23 The tip for a new game now shows the title of the work, not the title of its window
 
 **4. Fixed: translation and voice**
 - 4.1 In some games lines and translations came seconds late, and now there is no wait, and garbled text is no longer shown as a translation
