@@ -39,7 +39,7 @@ test('127: a scene or skip hide is not lifted by the pointer',()=>{
 test('127: the page reports pointer activity over its text, the service passes it on, and cover toggles are logged',()=>{
  assert.match(read('web/reader/modules/gal.js'),/type:'readerReading'/);
  assert.match(read('services/reader.cjs'),/case 'readerReading':this\.immersion\?\.reading\?\.\(\);break;/);
- assert.match(read('services/reader.cjs'),/logVisibility\(\{type:'cover',enabled:message\.coverEnabled\}\)/);
+ assert.match(read('services/reader.cjs'),/logVisibility\(\{type:'cover',enabled:message\.coverEnabled,.*floatingBox:this\.gal\?\.preferences\?\.coverFrame===true\}\)/);
  assert.match(read('core/immersion.cjs'),/if\(this\.readingAt!=null&&this\.now\(\)-this\.readingAt<3000\)return;/);
 });
 

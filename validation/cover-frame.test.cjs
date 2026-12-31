@@ -1178,6 +1178,24 @@ test('悬浮框 in exclusive full screen: Alt+T says what to do in three languag
  await page.evaluate(()=>window.__megulitChinese.coverExclusive({type:'coverExclusive',on:false}));assert.equal(await state(),'');
 });
 
+/* 2026-12-31 (#2947: 内嵌 was picked, and 「按 Alt+H 之后变成悬浮框」): Alt+H puts MeguLit away and back, in the display the user has. The box
+   switched on in Alt+T while MeguLit was away showed nothing and came with the next Alt+H, so the card says that it is away. */
+test('Alt+H never changes the display, and Alt+T says when 悬浮框 cannot be seen because of it',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t);await answered(page,{located:null});
+ const cover=async on=>{await page.evaluate(v=>window.__megulitChinese.galStatus({type:'cover',coverEnabled:v}),on);await settle(page);};
+ const kept=()=>page.evaluate(()=>{const p=window.__megulitChinese.galPreferences();return [p.coverFrame,p.coverFrameSource,document.body.classList.contains('megulit-cover-frame-on')];});
+ const embed=await kept();assert.equal(embed[0],false);
+ for(let i=0;i<4;i++){await cover(i%2===1);assert.deepEqual(await kept(),embed,'原位显示 stays 原位显示');}
+ assert.equal((await seen(page)).visible,false,'no box over the game');
+ await prefs(page,{coverFrame:true,coverFrameLook:'panel'});await openOnMask(page);
+ const state=()=>page.evaluate(()=>document.querySelector('.megulit-cn-dialog[open] [data-cover-frame-state]').textContent);
+ assert.doesNotMatch(await state(),/Alt\+H/);
+ await cover(false);
+ for(const [lang,says] of [['zh',/Alt\+H.*悬浮框/],['en',/Alt\+H.*floating box/],['ja',/Alt\+H.*フローティング枠/]]){
+  await page.evaluate(l=>{document.documentElement.lang=l;dispatchEvent(new CustomEvent('megulit-language-change'));},lang);assert.match(await state(),says);}
+ await cover(true);assert.doesNotMatch(await state(),/Alt\+H/,'back on the game, nothing left to say');
+});
+
 test('悬浮框 keys: the place is kept with the work, and anything that is not one reads as none',()=>{
  for(const dir of ['core','web/reader/modules']){const style=require(path.join(ROOT,dir,'game-style.js')),profile=require(path.join(ROOT,dir,'game-profile.js'));
   assert.equal(style.clean({}).coverFramePlace,'');assert.equal(style.clean({coverFramePlace:'115,504,1050,194,1280,720'}).coverFramePlace,'115,504,1050,194,1280,720');
