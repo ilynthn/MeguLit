@@ -7,13 +7,15 @@ const kit=require('./kit.cjs');/* E577 shared engine kit */
    entries are zlib. */
 const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
 const sj=kit.SJIS;
-function list(file){let b;try{b=fs.readFileSync(file);}catch{return null;}if(b.length<0x118)return null;const version=b.readInt32LE(0),count=b.readInt32LE(4),isz=b.readUInt32LE(12);
- const at=version===2?0x114:0x118;if(version<1||version>3||count<=0||count>100000||isz<2||at+isz>b.length)return null;let idx;try{idx=zlib.inflateSync(b.subarray(at,at+isz));}catch{return null;}
+function list(file){const b=kit.head(file,0x118),total=kit.size(file);if(b.length<0x118)return null;const version=b.readInt32LE(0),count=b.readInt32LE(4),isz=b.readUInt32LE(12);
+ const at=version===2?0x114:0x118;if(version<1||version>3||count<=0||count>100000||isz<2||at+isz>total)return null;let idx;try{idx=zlib.inflateSync(kit.readAt(file,at,isz));}catch{return null;}
  const base=at+isz,out=[];let p=0;
  for(let i=0;i<count;i++){const n=idx.readInt32LE(p);p+=4;if(n<=0||p+n>idx.length)return null;const name=sj.decode(idx.subarray(p,p+n)).replace(/\0[\s\S]*$/,'');p+=n;
   const offset=idx.readUInt32LE(p)+base,unpacked=idx.readUInt32LE(p+4),packed=idx.readUInt32LE(p+12)!==0&&idx.readUInt32LE(p+16)!==0,size=packed?idx.readUInt32LE(p+16):unpacked;p+=20;
-  if(offset+size>b.length)return null;out.push({name,read:()=>packed?zlib.inflateSync(b.subarray(offset,offset+size)):b.subarray(offset,offset+size)});}
+  if(offset+size>total)return null;out.push({name,read:()=>packed?zlib.inflateSync(kit.readAt(file,offset,size)):kit.readAt(file,offset,size)});}
  return out;}
+// The clips of one .pak, for the voice catalog (game-voice.cjs).
+const audio=file=>/\.pak$/i.test(file)?(list(file)||[]).filter(e=>kit.AUDIO_FILE.test(e.name)):null;
 /* The scenario (script/<title>.txt in script.pak) is markup: <k> waits for a click, <clear> clears the box,
    <R TEXT="よみ">漢字</R> is ruby, <VOICE NAME="名前" ...> names the speaker. Text between waits is one line.
    (沙耶の唄 writes what the hero hears from the "monsters" as deliberately garbled katakana; it is kept as is.)
@@ -168,4 +170,4 @@ function scriptScene(buf,name){
 }
 /* core/hook-codepage.cjs: the Chinese build's script is GBK and so is what the game hands its ANSI text calls */
 function codepage(dir){const file=scriptPak(dir),entry=file&&scripts(file)[0];return entry?kit.codepage(entry.read()):'';}
-module.exports={...require('./scenario-events.cjs').semanticReader(engine,scriptScene),list,parse,engine,codepage,translationBody,choicePairs,paragraphs};
+module.exports={audio,...require('./scenario-events.cjs').semanticReader(engine,scriptScene),list,parse,engine,codepage,translationBody,choicePairs,paragraphs};

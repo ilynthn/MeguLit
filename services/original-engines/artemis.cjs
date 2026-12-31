@@ -2,7 +2,8 @@
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
 const {executable,extract} = require('./rust-reader.cjs');
-const {ENGINES,decode,artemisPlaceholderOnly,sceneLanguage} = require('./scenes.cjs');
+const {ENGINES,decode,artemisPlaceholderOnly,sceneLanguage,pfsList,pfsRead} = require('./scenes.cjs');
+const kit = require('./kit.cjs');
 const iet = require('./artemis-iet-rows.cjs');
 const commands = require('./artemis-commands.cjs');
 const windows = require('../../core/artemis-window.cjs');
@@ -98,4 +99,11 @@ function readAst(root,scenes,fields=false) {
   }
   return model;
 }
-module.exports = {semanticSources,semanticScenes,semanticVersion:'artemis-commands-3'};
+// The clips of one .pfs (or .pfs.NNN) archive, for the voice catalog (game-voice.cjs).
+function audio(file) {
+  if (!/\.pfs(?:\.\d+)?$/i.test(file)) return null;
+  const pack=pfsList(file);
+  return pack && pack.files.filter(e=>kit.AUDIO_FILE.test(e.name))
+    .map(e=>({name:e.name,read:()=>pfsRead(file,e,pack.key)}));
+}
+module.exports = {semanticSources,semanticScenes,audio,semanticVersion:'artemis-commands-3'};

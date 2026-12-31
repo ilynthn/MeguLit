@@ -100,4 +100,57 @@ function scriptScene(buf,name){
  }
  return scene.result().model;
 }
-module.exports={...require('./scenario-events.cjs').semanticReader(engine,scriptScene),engine,parse,list,codes};
+/* The clips of one voice\*.PAK, for the voice catalog (game-voice.cjs), named by the number a message plays them with:
+   member i answers to the header's first id + i (Fushi's luca_pak.h; checked on LOOPERS, whose 4568 clips are all plain Ogg).
+   An older member is "OGGPAK\0", then {u32 rate, u32 length, Ogg stream}: the same line at several rates, the best one is kept. */
+function audio(file){
+ if(!/(?:^|[\\/])voice[^\\/]*\.pak$/i.test(file))return null;
+ const l=list(file);
+ if(!l)return null;
+ const first=kit.readAt(file,8,4).readUInt32LE(0);
+ return l.map((e,i)=>({name:'luca/'+(first+i)+'.ogg',read:()=>stream(kit.readAt(file,e.offset,e.size))}));
+}
+function stream(b){
+ if(b.toString('latin1',0,7)!=='OGGPAK\0')return b;
+ let best=null,rate=0;
+ for(let p=7;p+8<=b.length;){
+  const r=b.readUInt32LE(p),n=b.readUInt32LE(p+4);
+  if(!n||p+8+n>b.length)break;
+  if(r>rate){rate=r;best=b.subarray(p+8,p+8+n);}
+  p+=8+n;
+ }
+ return best;
+}
+/* Opcode 0x24 of the 64-bit releases (LOOPERS): three u16 (code line, message number, voice number; 0 = none), then the text
+   once per language: a positive count is that many UTF-16 units and a NUL, a negative one that many UTF-8 bytes and a NUL.
+   A u8 and a u32 end the line, which must be used up exactly. */
+function voicedMessage(code){
+ if(code.op!==0x24||code.fixed!==3||code.raw.length<13)return null;
+ const r=code.raw,texts=[];
+ if(r.subarray(6,-5).every(x=>!x))return {text:'',voice:null};// a line that only clears the box
+ let p=6;
+ while(p+5<r.length){
+  const n=r.readInt16LE(p),bytes=n<0?-n+1:n*2+2;
+  p+=2;
+  if(p+bytes>r.length-5)return null;
+  texts.push(n<0?r.toString('utf8',p,p+bytes-1):r.toString('utf16le',p,p+bytes-2));
+  p+=bytes;
+ }
+ if(p!==r.length-5||!texts.length||BAD.test(texts[0]))return null;
+ const voice=r.readUInt16LE(4);
+ // @name@ goes to the name plate, $[base$/reading$] is ruby, any other $ code is timing or size.
+ const text=texts[0].replace(/\$\[(.*?)\$\/.*?\$\]/gs,'$1').replace(/\$(?:[A-Za-z]\d*|.)/gs,'').replace(/^\s*@[^@]*@/,'');
+ return {text:text.trim(),voice:voice?'luca/'+voice:null};
+}
+/* Every message a script shows with the clip it plays. Only a script whose every 0x24 line reads this way counts. */
+engine.voiceScenes=(dir,root,keyOf)=>{
+ const scenes=[];
+ for(const scene of engine.scenes(dir)){
+  const messages=(codes(scene.read())||[]).filter(c=>c.op===0x24).map(voicedMessage);
+  if(!messages.length||messages.some(m=>!m))continue;
+  scenes.push({records:messages.filter(m=>m.text).map(m=>({kind:'dialogue',text:m.text,voice:m.voice}))});
+ }
+ if(!scenes.length)return;
+ return require('./voice-ref.cjs').exactScenes(scenes,keyOf,voice=>voice);
+};
+module.exports={audio,voicedMessage,...require('./scenario-events.cjs').semanticReader(engine,scriptScene),engine,parse,list,codes};
