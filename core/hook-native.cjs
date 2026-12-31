@@ -474,7 +474,9 @@ class HookNative{
    // Every engine toggles hiding in place (E215): the bridge only flips its replacement switch. Detaching and
    // re-injecting the same game process on each mode change (calibration, preflight) made the overlay flicker and
    // crashed CLANNAD HD (Siglus) without an error; it also dropped the first line after calibration.
-   if(route!==this.route)this.trace('render mode switched in place '+this.route+' -> '+route);else this.trace('replacement '+(enabled?'resumed':'paused')+(this.preflight?' for baseline':''));this.enabled=enabled;this.route=route;this.verified=false;this.notify({hookSpeakerPlate:this.speakerPlate(this.state.hookSpeaker)});if(enabled){this.handedBack=null;this.layoutHideOn();if(this.gameLine)this.layoutHold(true);this.send({type:'enable'});}else{if(layoutWaits)this.handBack();this.send({type:'disable',reason:preferences.hookProfile==='read'?'reader-profile':layoutWaits?'layout-calibration':this.preflight?'reader-preflight':state.bound!==true?'reader-unbound':'cover-disabled'});}
+   if(route!==this.route)this.trace('render mode switched in place '+this.route+' -> '+route);else this.trace('replacement '+(enabled?'resumed':'paused')+(this.preflight?' for baseline':''));this.enabled=enabled;this.route=route;this.verified=false;this.notify({hookSpeakerPlate:this.speakerPlate(this.state.hookSpeaker)});if(enabled){this.handedBack=null;this.layoutHideOn();if(this.gameLine)this.layoutHold(true);
+    /* a line the hide takes back from the game (core/layout-learn.cjs take): the glyph layer is told of it again, then the picture is read */
+    const taken=this.layoutTaking;this.layoutTaking=null;this.send({type:'enable',...(taken&&{line:taken})});if(taken){this.layoutLearn.reading=true;try{this.layoutRead?.(taken,true);}catch{}}}else{if(layoutWaits)this.handBack();this.send({type:'disable',reason:preferences.hookProfile==='read'?'reader-profile':layoutWaits?'layout-calibration':this.preflight?'reader-preflight':state.bound!==true?'reader-unbound':'cover-disabled'});}
    }
   const needsRenderer=this.profile?.engine==='nscripter'||(this.profile?.engine==='majiro'&&Profiles.loadEngine('majiro').roleMask(this.profile.draw)>0)||
    (this.profile?.engine==='cmvs'&&this.profile.draw?.cmvsBacklog===true);
@@ -2460,11 +2462,15 @@ class HookNative{
   /* the hide goes off for the next line's check while a hidden one is up (the window was resized): a string blanked in an emulated machine is whole again at
      once, and a game that types it out draws the rest of it. The reader steps beside it */
   if(before===false&&this.lineHidden&&learn&&!learn.giving&&Profiles.get(this.profile,'placement.learnAside',false)===true){this.lineHidden=false;this.layoutHold(true);}
+  /* a game that has its line back at once (layout.returns): the reader steps aside, and this line already tells what the next one was to be asked */
+  else if(before===false&&this.lineHidden&&learn&&learn.waits&&!learn.giving&&learn.layout?.returns===true&&this.layoutText){
+   this.lineHidden=false;learn.gameDrew=true;this.layoutHold(true);this.configure(this.preferences,this.windowState);const client=this.layoutClient();if(client&&this.enabled!==true)learn.line(this.layoutText,{client,hidden:false});return;}
   this.configure(this.preferences,this.windowState);}
  /* the hide comes on: the next lines show whether it reaches the game's text; the line on screen is one the game drew itself, so the
     reader does not draw it over that. Not once the engine side reports the places (the profile no longer calibrates): it leaves out the line
     on screen as well, and nothing would let the reader back in (Light.vn: off and on again, and the line was nowhere) */
- layoutHideOn(){const learn=this.layoutLearn;if(!learn||learn.identity!==this.identity||!this.layoutFor())return;learn.hideOn();if(learn.gameDrew===true)this.layoutHold(true);}
+ layoutHideOn(){const learn=this.layoutLearn;if(!learn||learn.identity!==this.identity||!this.layoutFor())return;learn.hideOn();if(learn.gameDrew!==true)return;this.layoutHold(true);
+  const client=this.layoutClient();if(!this.gameLine&&client&&this.layoutText)this.layoutTaking=learn.take(this.layoutText,client)?.take||null;}
  /* hookGameDraws: the line on screen is the game's own; the reader does not draw it over that (the floating box, which covers it, does) */
  /* 2026-12-25: while nobody knows where that line stands (its place is being learned, or was given up on) its translation is not shown either.
     It used to stand alone at an edge of the picture: over a title card it was half a sentence in a corner */
@@ -2547,7 +2553,7 @@ class HookNative{
      hook that skips the game's own draws may go on skipping (KiriKiri 2 without KAG); there the reader waits until the game was seen drawing */
   if(!this.lineHidden&&this.handedBack&&!this.originalBlank(text)&&!this.skippedAtSource()){this.handedBack=null;this.trace('layout: a line came with the hide off: the game draws it');}
   const before=learn.waits||!!this.layoutResume,placed=learn.line(text,{client,hidden:this.lineHidden,bare:this.cameIndented===true&&!/^\s/.test(text)});
-  learn.gameDrew=!this.lineHidden;
+  learn.gameDrew=!this.lineHidden;this.layoutText=text;this.layoutTaking=null;
   if(learn.pending||learn.held)learn.reading=true;
   /* hookProfile is no choice of the player's: `read` is also what a stream that cannot be written back is given */
   /* the player switched the hide off: the game's lines stay the game's. Where the reader stands beside such a line (placement.learnAside) it does so for
@@ -2589,11 +2595,13 @@ class HookNative{
   /* the learner gave up (no reading fits): no reading will ever say that the game draws again, so nothing is waited for */
   if(learn.state==='off')this.handedBack=null;
   /* a held line: no text of the game in its place, so it is drawn; else it stays the game's */
+  if(r?.taken){this.lineHidden=true;learn.gameDrew=false;}
   if(r&&'place' in r)this.layoutDraw(r);
   if(r?.kept){learn.gameDrew=true;this.lineHidden=false;this.layoutHold(true);}
   /* the hide goes off first, then the picture is read: is the line the game's again */
   /* the reader may have drawn the held line already (overdue): it steps aside while the game may draw it again */
   if(r?.giveBack){this.layoutHold(true);this.layoutSync(before);learn.reading=true;try{this.layoutRead?.(r.giveBack,true);}catch{}return;}
+  if(r?.take){this.layoutHold(true);this.layoutTaking=r.take;this.layoutSync(before);return;}
   /* a line that fits is a line the game is drawing (source.drawnOnly, core/drawn-proof.cjs) */
   if(r?.seen){this.drawnSeen?.(r.seen,'layout');this.gameDrewAgain('picture');}
   if(this.state?.hookGameDraws===true)this.layoutHold(true);

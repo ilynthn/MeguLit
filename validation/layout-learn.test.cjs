@@ -56,12 +56,14 @@ function rig({profile = {placement: {calibrateThenHide: true}}, threads = [{id: 
   const resize = client => { hook.configure(preferences, {...state, layout: {clientWidth: client[0], clientHeight: client[1]}}); };
   /* left: what the picture still shows of a line that was hidden (none: the hide reaches the game's text) */
   /* back: what the picture shows once the hide went off for the line it hid (default: the game draws it again) */
-  const game = (text, shift, g = GAME, read = null, left = null, back = null) => {
+  const game = (text, shift, g = GAME, read = null, left = null, back = null, stays = false) => {
     /* the game gets the line, hidden or not; then the bridge reads what the game drew */
     const hidden = hook.enabled === true; hook.state = {...hook.state, hookSequence: (hook.state.hookSequence || 0) + 1}; hook.layoutLine(text);
     if (!hidden && reads.at(-1) === text.replace(/\n/g, '')) hook.layoutRows(read || reading(text, g, shift));
     if (hidden) for (let i = 0; i < 4 && reads.at(-1) === text.replace(/\n/g, '') && hook.layoutLearn?.held; i++) hook.layoutRows(left || {type: 'layoutRows', source: text, cw: g.client[0], ch: g.client[1], rows: null, reason: 'no text'});
     if (hidden) for (let i = 0; i < 4 && reads.at(-1) === text.replace(/\n/g, '') && hook.layoutLearn?.giving; i++) hook.layoutRows(back || reading(text, g, shift));
+    /* the hide is told of the line on the screen again and the picture is read once more */
+    for (let i = 0; i < 4 && reads.at(-1) === text.replace(/\n/g, '') && hook.layoutLearn?.held?.again; i++) hook.layoutRows(stays ? reading(text, g, shift) : {type: 'layoutRows', source: text, cw: g.client[0], ch: g.client[1], rows: null, reason: 'no text'});
     return {hidden, placed: events.filter(e => e && e.type === 'hookCharRects' && e.engine === 'layout' && !unpainted.has(e)).at(-1)};
   };
   /* does the reader keep off the line on screen (hookGameDraws) */
@@ -408,7 +410,8 @@ test('the reader keeps off the lines the game draws itself, and off the first hi
   assert.equal(r.aside(), true); assert.deepEqual(r.placed(), []); assert.equal(r.reads.at(-1), LINES[2]);
   const none = {type: 'layoutRows', source: LINES[2], cw: 1280, ch: 720, rows: null, reason: 'no text'};
   r.hook.layoutRows(none); assert.deepEqual(r.placed(), [], 'the game may not have begun to draw it');
-  r.hook.layoutRows(none); assert.equal(r.aside(), true, 'the hide goes off for a look'); r.hook.layoutRows(reading(LINES[2])); assert.equal(r.aside(), false); assert.equal(r.placed().at(-1).text, LINES[2]);
+  r.hook.layoutRows(none); assert.equal(r.aside(), true, 'the hide goes off for a look'); r.hook.layoutRows(reading(LINES[2])); assert.equal(r.aside(), true, 'and comes on over it again');
+  r.hook.layoutRows(none); r.hook.layoutRows(none); assert.equal(r.aside(), false); assert.equal(r.placed().at(-1).text, LINES[2]);
   r.game(LINES[3]); const n = r.reads.filter(Boolean).length;
   for (const text of LINES) { const g = r.game(text); assert.equal(g.hidden, true); assert.equal(g.placed.text, text); assert.equal(r.aside(), false); }
   assert.equal(r.reads.filter(Boolean).length, n, 'seen twice; no picture is read after that');
@@ -421,6 +424,33 @@ test('the line a hide took away is the game\'s again when the hide goes off, see
   assert.deepEqual(r.switches().slice(at).map(m => m.type), ['disable', 'enable']); assert.equal(saved.at(-1).returns, true);
   for (const text of LINES) { const g = r.game(text); assert.equal(g.hidden, true); assert.equal(g.placed.text, text); }
   assert.equal(r.switches().length, at + 2, 'not tried again');
+});
+
+/* 2026-12-31, a window that draws its sentence anew every frame (native/fontprobe/selftest/onelinegame.cpp), whole chain: after the look the hide came on
+   again, the glyph layer had forgotten the line, and the reader drew it over the game's. Two copies, a little apart */
+test('the line the game had back is taken from it again: the glyph layer is told of it, and the reader draws it once the picture is without it', () => {
+  const r = rig(); r.game(LINES[0]); r.game(LINES[1]); const g = r.game(LINES[2]);
+  assert.deepEqual(r.switches().at(-1), {type: 'enable', line: LINES[2]}); assert.equal(g.placed?.text, LINES[2]); assert.equal(r.aside(), false);
+  const s = rig(); s.game(LINES[0]); s.game(LINES[1]); const kept = s.game(LINES[2], undefined, GAME, null, null, null, true);
+  assert.equal(kept.placed, undefined, 'the game goes on showing it: one copy, its own'); assert.equal(s.aside(), true);
+  assert.equal(s.game(LINES[3]).placed?.text, LINES[3], 'and the next one is hidden all the same');
+});
+test('the window changes size while a line is hidden: the game shows it for the check, never under the reader\'s, and the same line is hidden again', () => {
+  const r = rig(), big = {x0: 255, y0: 817.5, em: 42, pitch: 66, perRow: 23, client: [1920, 1080]}; for (const l of LINES.slice(0, 3)) r.game(l);
+  r.resize(big.client); const n = r.placed().length; r.hook.state = {...r.hook.state, hookSequence: 40}; r.hook.layoutLine(LINES[3]);
+  assert.equal(r.hook.enabled, false); assert.equal(r.aside(), true, 'the hide is off and the game draws the line'); assert.equal(r.reads.at(-1), LINES[3], 'this line is the check');
+  r.hook.layoutRows(reading(LINES[3], big)); assert.deepEqual(r.switches().at(-1), {type: 'enable', line: LINES[3]}); assert.equal(r.aside(), true);
+  const none = {type: 'layoutRows', source: LINES[3], cw: 1920, ch: 1080, rows: null, reason: 'no text'}; r.hook.layoutRows(none); r.hook.layoutRows(none);
+  assert.equal(r.aside(), false); assert.ok(r.placed().length > n); const truth = cellsOf(LINES[3], big), at = r.placed().at(-1);
+  assert.equal(at.text, LINES[3]); at.rects.forEach((c, i) => assert.ok(Math.abs(c[0] - truth[i][0]) <= 3 && Math.abs(c[1] - truth[i][1]) <= 3, i + ': ' + c + ' for ' + truth[i]));
+});
+test('the next start: a first line that came before the hide was on is hidden as well', () => {
+  let stored = null; const storage = {load: () => stored, save: l => { stored = l && {...l}; }}, a = rig({storage}); for (const l of LINES.slice(0, 3)) a.game(l); assert.equal(stored.returns, true);
+  const r = rig({storage}), window = r.hook.windowState; r.hook.configure(r.hook.preferences, {...window, bound: false}); assert.equal(r.hook.enabled, false);
+  r.hook.state = {...r.hook.state, hookSequence: 1}; r.hook.layoutLine(LINES[4]); assert.deepEqual(r.placed(), [], 'the game draws it');
+  r.hook.configure(r.hook.preferences, window); assert.deepEqual(r.switches().at(-1), {type: 'enable', line: LINES[4]});
+  const none = {type: 'layoutRows', source: LINES[4], cw: 1280, ch: 720, rows: null, reason: 'no text'}; r.hook.layoutRows(none); r.hook.layoutRows(none);
+  assert.equal(r.aside(), false); assert.equal(r.placed().at(-1)?.text, LINES[4]);
 });
 
 /* 乙女理論とその周辺 -Bon Voyage-（少女理论及其周边）, サクラノ詩 -櫻の森の上を舞う-（樱之诗）: a line written back blank stays blank after the hide went off;

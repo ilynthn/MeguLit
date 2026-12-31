@@ -32,6 +32,10 @@
      with its next line. That says nothing against the hide: until 2026-12-25 it ended it, and was stored (サクラノ詩, BGI: every line of the
      game was lost to the hide for one line that could not come back). The reader keeps that one line, the hide stays in use, and
      nothing is stored; a `returns: false` stored before that day is dropped.
+     A game that has its line back at once draws it again every frame, so the line on the screen can also be taken from it (take, 2026-12-31):
+     after the look above, once the hide comes on over a line the game drew (the first line of the next start, a line read after the window
+     changed size). The picture decides: the game's text is gone and the reader draws the line, or it is still there and stays the game's.
+     Until then the reader drew over a line that was back: two copies of it.
      One line is enough where the game's draw calls say how it lays the line out (2026-12-31, placement.placeFromOneLine; core/one-line-place.cjs): the
      first line's picture then tells where the surface it draws into stands (layout.place), kept with the layout. A later line is put
      where its own draw calls put it (pens()), so its row breaks are the game's and not guessed; until they come it is not drawn. A line whose
@@ -149,7 +153,7 @@ class LayoutLearn {
     const text = wait?.text || held?.text; if (!text) return null;
     const cells = OneLine.cellsOf(text, OneLine.pensOf(line.text, line.dots), layout.place);
     if (!cells || !OneLine.inside(cells, client) || !this.starts(layout, cells)) return null;
-    this.await = null; if (held) { const was = held.cells; held.cells = cells; if (!this.sure || this.doubt || was) return null; }
+    this.await = null; if (held) { const was = held.cells; held.cells = cells; if (!this.sure || this.doubt || was || held.again) return null; }
     return {cells, text, em: layout.em};
   }
   /* a line starts where the lines seen start, up to a paragraph's indent: the same kind of surface shown somewhere else (a name, a menu, a second
@@ -191,8 +195,25 @@ class LayoutLearn {
   }
   /* the picture has not answered yet, and nobody's text is on the screen: the line is drawn after all, and the answer still counts when it comes.
      Not while the hide is off for a look (giving): the game may be drawing the line itself then, and the look ends within its few readings */
-  overdue() { const h = this.held; return h ? this.placeOf(h) : null; }
+  overdue() { const h = this.held; return h && !h.again ? this.placeOf(h) : null; }
   placeOf(h) { if (!h.cells && this.await?.key === flat(h.text)) return this.penless(); return {place: h.cells ? {cells: h.cells, text: h.text, em: h.layout.em, ...(h.listed && {listed: true})} : h.rough ? {cells: h.rough, text: h.text, em: h.layout.em, approx: true} : null}; }
+  /* The hide is on again (or for the first time) over a line the game draws: {take: text} when the hide is to be told of the line and the picture
+     read, null when it stays the game's. Only for a game seen to draw its line anew by itself (returns) */
+  take(raw, client) {
+    if (this.state !== 'ready' || this.waits || this.layout?.returns !== true) return null;
+    const s = shape(raw), layout = L.scaled(this.layout, client); if (!layout || !s.text.trim()) return null;
+    const put = guess => L.place(layout, s.text, L.estimateAdvances(s.text, layout.em, layout.blank), s.forced, guess).cells, cells = layout.place && !learned(layout) ? null : put(false);
+    this.pending = null; return this.again({key: flat(s.text), text: s.text, forced: s.forced, cells, rough: cells ? null : put(true), layout, listed: listed(s, cells, layout)});
+  }
+  again(h) { this.held = {...h, again: true, reads: 0, failed: 0, there: 0}; return {take: h.text}; }
+  /* the picture of such a line. A reading under way while the hide came on may still show the game's text: it takes two */
+  taken(m) {
+    const h = this.held, none = !Array.isArray(m.rows);
+    if (none && (unseen(m) || m.reason === 'moving' ? ++h.failed < FAILED_READS : ++h.reads < HOLD_READS)) { this.read(h.text); return null; }
+    if (none ? m.reason === 'no text' : !L.stillShown(h.layout, h.text, h.cells, m.rows, m.vertical === true)) { this.held = null; return {...this.placeOf(h), taken: true}; }
+    if (!none && ++h.there < HOLD_READS) { this.read(h.text); return null; }
+    this.held = null; this.trace('layout: the line on the screen stays the game\'s (' + (m.reason || 'rows ' + m.rows.length) + ')'); return {kept: true};
+  }
   /* the reading of a hidden line after the hide went off: is it the game's again? */
   returned(m) {
     const h = this.giving, none = !Array.isArray(m.rows), blind = none && (unseen(m) || m.reason === 'moving');
@@ -201,13 +222,13 @@ class LayoutLearn {
     this.giving = null; this.resume = true; this.layout.looked = true; if (!back) this.save(this.layout);
     if (back) { this.layout.returns = true; this.save(this.layout); this.trace('layout: with the hide off the line is the game\'s again at once; the hide stays in use'); }
     else this.trace('layout: with the hide off the line did not come back (' + (m.reason || 'rows ' + m.rows.length + ' at ' + m.rows.slice(0, 4).map(r => (r.box || []).join(',')).join(' ')) + '); the reader keeps it, the hide stays in use');
-    return this.placeOf(h);
+    return back ? this.again(h) : this.placeOf(h);
   }
   /* the bridge's reading of a line the game drew: {source, rows|null, reason, cw, ch, vertical}. context: {font, glyphs: the glyph layer counts}.
      Returns {seen: text} when the reading is proof that the game is drawing this line. */
   rows(m, context = {}) {
     this.wroteIn(m);
-    if (this.held && m && flat(m.source) === this.held.key) return this.checked(m);
+    if (this.held && m && flat(m.source) === this.held.key) return this.held.again ? this.taken(m) : this.checked(m);
     if (this.giving && m && flat(m.source) === flat(this.giving.text)) return this.returned(m);
     /* a reading that comes when the next line is up already is still one of a line the game drew: it is learned from */
     let p = this.pending; const late = !!m && flat(m.source) !== p?.key;
