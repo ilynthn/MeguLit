@@ -92,7 +92,7 @@ function newDeck(since,{dir=path.join(os.homedir(),'Downloads')}={}){
 }
 async function importDeck(file,{anki=null,config=null,open=null}={}){
   if(anki&&config){try{await anki.call(config,'importPackage',{path:file});return {imported:true,via:'ankiconnect'};}catch{}}
-  if(open){open(file);return {imported:false,via:'open'};}
+  if(open){await open(file);return {imported:false,via:'open'};}
   return {imported:false,via:'none'};
 }
 module.exports={examplesForAsync,newDeck,importDeck,read,readAll,fromFiles,fromAnkiConnect,cardOf,parse,profiles,examplesFor,noRuby,hitsOf};

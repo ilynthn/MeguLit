@@ -44,7 +44,7 @@ async function handle(db,root,request,runtime,{require,fs,path,spawn,importedExe
        const perform=async(report=()=>{},db=requestDb)=>{
        /* E525 Steam store languages (cached by the Chinese-build guide, fetched in the background when missing) */
        const steamApp=require('../core/game-language-switch.cjs')._internal.steamApp(dir),lsOptions={...require('./japanese-restore-options.cjs').forExecutable(row.executable),executable:row.executable};if(steamApp){try{const net=require('./cn-version-guide.cjs').online(root,{appid:steamApp.appid});if(net.state==='done'&&typeof net.steamJapanese==='boolean')lsOptions.steamJapanese=net.steamJapanese;}catch{}}
-       if(request.action==='jp_restore_steam'){if(!steamApp)throw Error('NOT_STEAM');const child=spawn('explorer.exe',['steam://nav/games/details/'+steamApp.appid],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {ok:true,appid:steamApp.appid};}
+       if(request.action==='jp_restore_steam'){if(!steamApp)throw Error('NOT_STEAM');const explorer=require('../core/explorer.cjs');await explorer.steam(explorer.steamPage(steamApp.appid),spawn);return {ok:true,appid:steamApp.appid};}
        /* E280 Chinese-only packages: say so, and import the script archives from a Japanese original the user points at */
        const imported=ji.detect(dir,row.executable),jio=require('../core/japanese-import-original.cjs'),generic=jio.readManifest(dir)?.adapter===jio.ADAPTER;
        /* E328 after the game is switched to Japanese, the files moved aside are the translation patch: build the
@@ -58,7 +58,7 @@ async function handle(db,root,request,runtime,{require,fs,path,spawn,importedExe
        }
        if(request.action==='jp_import_cancel'){jio.cleanup(dir);return {ok:true};}
        /* E339: show the .iso made from an installer disc in Explorer (selected, not opened) */
-       if(request.action==='jp_import_reveal'){const file=require('node:path').resolve(String(request.path||''));if(!/\.iso$/i.test(file)||!fs.existsSync(file))throw Error('IMPORT_SOURCE_MISSING');require('../core/explorer.cjs').reveal(file,spawn);return {ok:true};}
+       if(request.action==='jp_import_reveal'){const file=require('node:path').resolve(String(request.path||''));if(!/\.iso$/i.test(file)||!fs.existsSync(file))throw Error('IMPORT_SOURCE_MISSING');await require('../core/explorer.cjs').reveal(file,spawn);return {ok:true};}
        if(request.action==='jp_import_apply'&&(imported?.state!=='importable'||request.archiveToken||!/\.exe$/i.test(String(request.source||'')))){
         const beforeWrite=()=>{if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');};
         beforeWrite();

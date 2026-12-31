@@ -96,10 +96,10 @@ test('support is counted from MeguLit\'s own data: engine layer, detector, reade
  assert.deepEqual(wiki.forEngine('',{seeds}),{source:data.source,label:'',entry:null,support:null});
 });
 
-test('links open only when the data holds them',()=>{
+test('links open only when the data holds them',async()=>{
  const opened=[],start=(cmd,args)=>{opened.push(args);return {on(){},unref(){}};};
- assert.throws(()=>wiki.open('https://example.com/',start),/INVALID_SOURCE_URL/);
- assert.throws(()=>wiki.open('file:///C:/Windows/notepad.exe',start),/INVALID_SOURCE_URL/);
+ await assert.rejects(wiki.open('https://example.com/',start),/INVALID_SOURCE_URL/);
+ await assert.rejects(wiki.open('file:///C:/Windows/notepad.exe',start),/INVALID_SOURCE_URL/);
  assert.equal(opened.length,0);
  assert.ok(wiki.addresses().has('http://nscripter.insani.org/downloads/nsaout.zip'));
  assert.ok(wiki.addresses().has('https://github.com/2439905184/Galgame-Engine-Collect'));

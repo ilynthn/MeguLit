@@ -107,11 +107,12 @@ test('Bangumi unreachable: the next source at once, and a Bangumi text found bef
 /* the developer panel */
 const YUZU={results:[{name:'Yuzusoft',original:'ゆずソフト',aliases:[],description:'Yuzusoft is a Japanese visual novel developer. It was founded in 2006. More text follows here.',extlinks:[]}]};
 const producerFetch=({fail=false}={})=>{const b=bangumi({fail});return async(u,i)=>u.startsWith('https://api.vndb.org/')?json(YUZU):u.includes('moegirl')?json({query:{pages:{'-1':{ns:0,title:'x',missing:''}}}}):b(u,i);};
-test('a developer: Bangumi\'s introduction of the company with the same name, its page linked; VNDB when Bangumi is not asked or not reachable',async()=>{
+test('a developer: Bangumi\'s introduction of the company with the same name, its page linked; VNDB when Bangumi is not asked or not reachable',async t=>{
+ t.mock.method(require('../core/explorer.cjs'),'elevated',async()=>false);
  const root=tmp();
  let info=await P.producer(root,'p98',{fetch:producerFetch(),order:src.order('bangumi','zh')});
  assert.equal(info.source,'bangumi');assert.match(info.intro,/^ゆずソフト（Yuzu-Soft）は/);assert.ok(info.links.some(l=>l.kind==='bangumi'&&l.url==='https://bgm.tv/person/7175'));
- const opened=[];assert.deepEqual(P.open(root,'p98','bangumi',{spawnFn:(e,a)=>{opened.push(a[0]);return {on(){},unref(){}};}}),{opened:true});assert.deepEqual(opened,['"https://bgm.tv/person/7175"']);
+ const opened=[];assert.deepEqual(await P.open(root,'p98','bangumi',{spawnFn:(e,a)=>{opened.push(a[0]);return {on(name,go){if(name==='spawn')queueMicrotask(go);},unref(){}};}}),{opened:true});assert.deepEqual(opened,['"https://bgm.tv/person/7175"']);
  info=await P.producer(root,'p98',{fetch:producerFetch(),order:src.order('vndb','zh')});assert.equal(info.source,'VNDB');assert.match(info.intro,/^Yuzusoft is/);
  // auto in the Chinese UI: Bangumi's introduction is Japanese and Moegirlpedia has no page, so Bangumi's still comes before VNDB (2026-12-06)
  info=await P.producer(root,'p98',{fetch:producerFetch(),order:src.order('auto','zh')});assert.equal(info.source,'bangumi');

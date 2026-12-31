@@ -156,7 +156,7 @@ class Downloads {
     this.jobs.splice(k>i?at+1:at,0,j);
     this.save(); return this.state();
   }
-  openDirectory(id) {
+  async openDirectory(id) {
     const job=this.jobs.find(j=>j.id===id);
     if (!job) throw error('MISSING');
     const dir=jobDirectory(job);
@@ -171,9 +171,9 @@ class Downloads {
       }
       const stat=fs.lstatSync(dir),real=fs.realpathSync(dir);
       if (!stat.isDirectory()||stat.isSymbolicLink()||path.dirname(real)!==fs.realpathSync(base)) throw error('DESTINATION');
-      require('../../core/explorer.cjs').open(real);
+      await require('../../core/explorer.cjs').open(real);
       return {opened:true};
-    } catch(e) { throw error(e.code==='ENOENT'||e.message==='HOSTED_MISSING'?'MISSING':'DESTINATION'); }
+    } catch(e) { if (e.message==='OPEN_FAILED') throw e; throw error(e.code==='ENOENT'||e.message==='HOSTED_MISSING'?'MISSING':'DESTINATION'); }
   }
   setDestination(value) { this.destination = localDirectory(value); this.save(); return this.state(); }
   local(file,password,site) {

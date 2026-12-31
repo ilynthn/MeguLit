@@ -373,10 +373,12 @@ class Library{
   if(signal?.aborted)return;
   progress({done:found.length,total:found.length,title:''});
   // Games found earlier that are now gone are kept (their media entries stay), only marked missing.
-  const listed=new Set(games.map(g=>g.dir.toLowerCase()));
+  // A game on a network drive this process cannot see (core/mapped-drive.cjs) is not gone, also when an earlier scan said so.
+  const listed=new Set(games.map(g=>g.dir.toLowerCase())),hidden=require('./mapped-drive.cjs').finder();
   for(const old of state.games){
    const dir=String(old.dir||'').toLowerCase();
-   if(!listed.has(dir)){listed.add(dir);games.push({...old,missing:old.source==='manual'?!fs.existsSync(old.exe):true});}
+   if(!listed.has(dir)){listed.add(dir);games.push({...old,missing:old.source==='manual'?!fs.existsSync(old.exe):true});
+    const away=await hidden(old.dir||old.exe),last=games.at(-1);if(away)last.missing=false;if(away||last.networkDrive)last.networkDrive=away?.drive||'';}
   }
   const latest=this.read();for(const key of ['steamPath','folders','localeAutoJapanese','localePath','autoSeries'])if(latest[key]!==undefined)state[key]=latest[key];
   const verified=new Set(latest.games.filter(g=>g.exe&&g.hook==='verified').map(g=>g.exe.toLowerCase()));
@@ -414,7 +416,7 @@ class Library{
   const steamId=require('./steam-owned.cjs').launchAppid(exe,g);
   let localeResult={};if(!running&&!steamId&&options.localeJapanese!==false&&recommended(g,exe)){localeResult=await this.locale.launch(exe);if(localeResult.needLocaleEmulator){try{await this.locale.ensure();localeResult=await this.locale.launch(exe);}catch{}if(localeResult.needLocaleEmulator)return localeResult;}}
   if(!running&&!localeResult.localeJapanese){const {spawn}=require('node:child_process');
-   if(steamId)spawn('explorer.exe',['steam://rungameid/'+steamId],{detached:true,stdio:'ignore'}).unref();
+   if(steamId){const explorer=require('./explorer.cjs');await explorer.steam(explorer.steamGame(steamId));}
    else{/* E-DRM: a DRM-wrapped program is started through the launcher beside it (core/drm-wrap.cjs) */let start=exe;try{const p=require('./drm-wrap.cjs').plan(exe,{allowTranslated:isTranslated(path.dirname(exe)),source:g.source});if(p?.launchVia)start=p.launchVia;else if(p?.changed&&p.executable)start=p.executable;}catch{}
     spawn(start,[],{cwd:path.dirname(start),detached:true,stdio:'ignore'}).unref();}}
   return {name,mediaId:g.mediaId||null,running,title:g.title,...localeResult};

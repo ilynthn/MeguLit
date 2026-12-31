@@ -51,10 +51,10 @@ function addresses(){
  const walk=v=>{if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object'){if(typeof v.u==='string')out.add(v.u);Object.values(v).forEach(walk);}};
  walk(d.engines);walk(d.tools);return out;
 }
-function open(url,start){
+async function open(url,start){
  const href=String(url||'');let u;try{u=new URL(href);}catch{throw Error('INVALID_SOURCE_URL');}
  if(!/^https?:$/.test(u.protocol)||u.username||u.password||!addresses().has(href))throw Error('INVALID_SOURCE_URL');
- require('../core/explorer.cjs').browse(href,start);return {opened:true};
+ await require('../core/explorer.cjs').browse(href,start);return {opened:true};
 }
 
 module.exports={list,forEngine,engineIds,open,addresses,DATA};

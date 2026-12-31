@@ -83,6 +83,7 @@ test('play-only service launch stops existing reading first, never injects or st
  mock('core/steam-owned','installPrograms',()=>[]);
  mock('core/steam-owned','partOf',()=>null);
  mock('services/steam-companion','launchArgs',()=>null);
+ mock('core/explorer','elevated',async()=>false);
  let appid='';
  mock('core/steam-owned','launchAppid',()=>appid);
  for(const name of ['earlyStart','earlyLocale','wanted'])mock('core/glyph-dots',name,record(name));

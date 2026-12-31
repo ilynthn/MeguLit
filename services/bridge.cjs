@@ -144,6 +144,16 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   let componentGame, unityChild, preparedGeneration;
   let stage='launch-preflight',featureWatch=null,endStartHold=null,drmPlan=null;const launchBegan=Date.now();if(!retried)markLaunch(id,'prepare');
   let launcherRun=null,launchLease=null,textPath=null,ownerSteam=null,ownerPending=null,ownerAbort=null,ownerPreparation=null,ownerPublisher=null,ownerPublisherGrant=null;/* the DRM launcher this start runs (services/launcher-cleanup.cjs) */try{
+  if(game.executable&&!fs.existsSync(game.executable)){
+   /* on a network drive this administrator process does not see (core/mapped-drive.cjs). The network path starts the game; what the
+      library keeps about it (scripts, progress) is found by the drive's path, so only a start without reading takes that way */
+   const away=await require('../core/mapped-drive.cjs').finder()(game.executable);
+   if(away){
+    const reachable=disabled()&&await fs.promises.access(away.network).then(()=>true,()=>false);trace('mapped-drive-hidden',{drive:away.drive,reachable});
+    if(!reachable)throw Object.assign(Error('NETWORK_DRIVE_HIDDEN'),{detail:away.drive});
+    game.executable=away.network;
+   }
+  }
   if(!game.executable||!fs.existsSync(game.executable))throw Error('EXECUTABLE_MISSING');
   /* 2026-12-19 a file the program loads at start is gone (core/launcher-imports.cjs): say which one instead of starting a
      program Windows will stop at once (サノバウィッチ, patch4.xp3 moved aside by the Japanese restore: 0xC0000135) */
@@ -443,7 +453,10 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
       MeguLitFont while the game is still suspended (core/text-paths-launch.cjs fontDot: compositor mode, binaries, crash canary) */
    const fontDot=early&&!textPath?require('../core/text-paths-launch.cjs').fontDot(root,game.executable,early,trace):null;
    const spawnedAt=Date.now();
-   const child=textPath?await startProcess(textPath.exe,[...(companionArgs||[]),...textPath.args],textPath.cwd,'GAME_LAUNCH_FAILED',undefined,{...process.env,...textPath.env}):await startProcess(early?early.file:steam?'explorer.exe':launchExe,early?early.args:steam?['steam://rungameid/'+steamAppid]:companion?companionArgs:emulatorPlan?.args||[],steamDirect?steamDirect.cwd:path.dirname(game.executable),'GAME_LAUNCH_FAILED',undefined,early?early.env:directEnv);
+   /* as administrator the desktop's Explorer hands the address to Steam (core/explorer.cjs): no process of ours to watch */
+   let throughDesktop=false;
+   if(steam){const explorer=require('../core/explorer.cjs');throughDesktop=await explorer.elevated();if(throughDesktop)await explorer.steam(explorer.steamGame(steamAppid));}
+   const child=throughDesktop?{exit:null}:textPath?await startProcess(textPath.exe,[...(companionArgs||[]),...textPath.args],textPath.cwd,'GAME_LAUNCH_FAILED',undefined,{...process.env,...textPath.env}):await startProcess(early?early.file:steam?'explorer.exe':launchExe,early?early.args:steam?['steam://rungameid/'+steamAppid]:companion?companionArgs:emulatorPlan?.args||[],steamDirect?steamDirect.cwd:path.dirname(game.executable),'GAME_LAUNCH_FAILED',undefined,early?early.env:directEnv);
 
    textPath?.session.formStarted?.(child);
    if(componentGame?.snapshot&&textPath?.path==='unity')unityChild=child;
@@ -714,7 +727,7 @@ async function dispatch(request,runtime=null) {
       case 'review_full':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().full(String(request.platform),String(request.url||''));
       case 'game_reviews':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().page(String(request.id),String(request.platform),request.page,request.size,String(request.lang||'all'));
       case 'reviews_translate':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().translate(request.texts,String(request.target),String(request.source||'auto'));
-      case 'open_source':{const url=new URL(String(request.url));if(url.protocol!=='https:'||!['vndb.org','store.steampowered.com','steamcommunity.com','bgm.tv','2dfan.com','erogamescape.dyndns.org','erogamescape.org','github.com','plicy.net','megulit.com','platform.deepseek.com','cloud.siliconflow.cn','bailian.console.aliyun.com','aistudio.google.com','apps.ankiweb.net','zh.moegirl.org.cn','ndlsearch.ndl.go.jp','openlibrary.org','data1.library.sh.cn','book.douban.com','bookmeter.com','anilist.co','myanimelist.net','ncode.syosetu.com','novelcom.syosetu.com','manga.bilibili.com','weread.qq.com','qm.qq.com','ankiweb.net','platform.kimi.com','bigmodel.cn','ark.volcengine.com','platform.openai.com','platform.claude.com','console.x.ai','console.mistral.ai','openrouter.ai','www.deepl.com','portal.azure.com','fanyi-api.baidu.com','ai.youdao.com','console.cloud.tencent.com','ram.console.aliyun.com','platform.caiyunapp.com','niutrans.com','console.cloud.google.com','console.yandex.cloud','ollama.com','lmstudio.ai','huggingface.co'].includes(url.hostname)||url.username||url.password)throw Error('INVALID_SOURCE_URL');require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
+      case 'open_source':{const url=new URL(String(request.url));if(url.protocol!=='https:'||!['vndb.org','store.steampowered.com','steamcommunity.com','bgm.tv','2dfan.com','erogamescape.dyndns.org','erogamescape.org','github.com','plicy.net','megulit.com','platform.deepseek.com','cloud.siliconflow.cn','bailian.console.aliyun.com','aistudio.google.com','apps.ankiweb.net','zh.moegirl.org.cn','ndlsearch.ndl.go.jp','openlibrary.org','data1.library.sh.cn','book.douban.com','bookmeter.com','anilist.co','myanimelist.net','ncode.syosetu.com','novelcom.syosetu.com','manga.bilibili.com','weread.qq.com','qm.qq.com','ankiweb.net','platform.kimi.com','bigmodel.cn','ark.volcengine.com','platform.openai.com','platform.claude.com','console.x.ai','console.mistral.ai','openrouter.ai','www.deepl.com','portal.azure.com','fanyi-api.baidu.com','ai.youdao.com','console.cloud.tencent.com','ram.console.aliyun.com','platform.caiyunapp.com','niutrans.com','console.cloud.google.com','console.yandex.cloud','ollama.com','lmstudio.ai','huggingface.co'].includes(url.hostname)||url.username||url.password)throw Error('INVALID_SOURCE_URL');await require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
       case 'game_locale_mode':{
         const id=String(request.id),row=db.prepare('SELECT original FROM games WHERE id=? AND removed_at IS NULL').get(id);
         if(!row)throw Error('GAME_NOT_FOUND');
@@ -778,7 +791,7 @@ async function dispatch(request,runtime=null) {
       case 'cn_guide_fix':{const id=String(request.id),cg=require('./cn-version-guide.cjs'),row=db.prepare('SELECT executable,original FROM games WHERE id=? AND removed_at IS NULL').get(id);if(!row?.executable)throw Error('GAME_NOT_FOUND');const dir=require('./patch-swap.cjs').gameDirectory(root,id,row.executable,JSON.parse(row.original||'{}').library?.dir);
         if(request.kind==='swap'){const result=require('./game-language.cjs').select(db,id,'ja',undefined,root);
           return {...result,patch:result.changed?await pairRestoredTranslation(id,runtime):false};}
-        if(request.kind==='reveal'){const file=require('node:path').resolve(String(request.path||''));if(!cg.revealable(dir,file))throw Error('CN_GUIDE_PATH');require('../core/explorer.cjs').reveal(file,spawn);return {ok:true};}
+        if(request.kind==='reveal'){const file=require('node:path').resolve(String(request.path||''));if(!cg.revealable(dir,file))throw Error('CN_GUIDE_PATH');await require('../core/explorer.cjs').reveal(file,spawn);return {ok:true};}
         throw Error('CN_GUIDE_FIX');}
       case 'game_original_executable':{const id=String(request.id),result=require('./game-language.cjs').originalExecutable(db,id,root,request.mode,request.executable);
         if(request.mode)require('./torch-receive.cjs').enqueue(root,[id],{force:true,priority:'user'});
@@ -791,7 +804,7 @@ async function dispatch(request,runtime=null) {
       case 'diagnostics_build':return require('./diagnostics.cjs').build(root,db,String(request.id),{version:String(request.version||'').slice(0,40)});
       /* 2026-11-12 About > Uninstall MeguLit: the uninstaller window runs on its own (it closes MeguLit itself) */
       case 'uninstall_open':{const script=path.join(root,'setup','uninstall.ps1');if(!fs.existsSync(script))throw Error('UNINSTALLER_MISSING');const ps=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');const child=spawn(ps,['-NoProfile','-ExecutionPolicy','Bypass','-STA','-WindowStyle','Hidden','-File',script,'-Root',root],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {opened:true};}
-      case 'diagnostics_reveal':{const file=require('./diagnostics.cjs').ownPackage(root,request.path);require('../core/explorer.cjs').reveal(file,spawn);return {ok:true};}
+      case 'diagnostics_reveal':{const file=require('./diagnostics.cjs').ownPackage(root,request.path);await require('../core/explorer.cjs').reveal(file,spawn);return {ok:true};}
       case 'diagnostics_build_all':return require('./diagnostics.cjs').buildAll(root,db,{version:String(request.version||'').slice(0,40),images:require('./feedback.cjs').images(request.images)}); /* E394 whole-app package from About */
       /* Tools page cache cleaner (services/tools-cache.cjs): a game, an update or the Anki install in flight keeps its caches */
       /* 2026-12-14 引擎百科 (services/engine-wiki.cjs): the list, or the card of one game's engine label; links open only when the data holds them */
@@ -803,8 +816,7 @@ async function dispatch(request,runtime=null) {
       case 'logs_export_reveal':{
         const file=require('./log-export.cjs').ownExport(request.path);
         try {
-          const child=require('../core/explorer.cjs').reveal(file,spawn);
-          await require('node:events').once(child,'spawn');
+          await require('../core/explorer.cjs').reveal(file,spawn);
         } catch {throw Error('LOG_EXPORT_REVEAL_FAILED');}
         return {ok:true};
       }
@@ -874,12 +886,12 @@ async function dispatch(request,runtime=null) {
       case 'home_image':return await require('./home-feed.cjs').image(root,String(request.url||''));
       case 'home_subject':return await require('./home-feed.cjs').subject(root,String(request.id||''));
       case 'home_synopsis':return await require('./home-feed.cjs').synopsis(root,String(request.vndb||''),{title:String(request.title||''),latin:String(request.latin||''),locale:String(request.locale||'zh'),synopses:runtime?.metadata?.().synopses});
-      case 'charts_open':{const url=String(request.url||'');if(!require('./charts.cjs').canOpen(url))throw Error('URL_NOT_ALLOWED');require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
+      case 'charts_open':{const url=String(request.url||'');if(!require('./charts.cjs').canOpen(url))throw Error('URL_NOT_ALLOWED');await require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
       case 'daily_view':return await require('./daily.cjs').view(root,db,{runtime,force:request.force===true});
       case 'daily_article':return await require('./daily.cjs').article(root,String(request.link||''),{runtime});
       case 'daily_translate':return await require('./daily.cjs').translate(root,runtime,request.texts,String(request.target||'zh'),{withEngine:true,followSoftware:request.reader==='novel',source:request.reader==='novel'?request.source:undefined,mode:request.reader==='novel'?request.mode:undefined});
       case 'daily_anki':return await require('./daily.cjs').anki(root,runtime,request);
-      case 'daily_open':{const url=String(request.url||'');if(!require('./daily.cjs').canOpen(url))throw Error('URL_NOT_ALLOWED');require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
+      case 'daily_open':{const url=String(request.url||'');if(!require('./daily.cjs').canOpen(url))throw Error('URL_NOT_ALLOWED');await require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
       /* E377 opt-in leaderboard (services/leaderboard.cjs) */
       case 'profile_name_save':return await require('./leaderboard.cjs').saveProfileName(root,db,{name:request.name,joinBoard:request.joinBoard===true});
       case 'profile_chip':return require('./leaderboard.cjs').chip(root);

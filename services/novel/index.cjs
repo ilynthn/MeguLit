@@ -12,7 +12,6 @@ const websites = require('./source/websites.cjs');
 const downloads = require('./source/downloads.cjs');
 const storage = require('./source/storage.cjs');
 const explorer = require('../../core/explorer.cjs');
-const { once } = require('node:events');
 const annotate = require('./annotate.cjs');
 const bilingual = require('./bilingual.cjs');
 const webnovel = require('./webnovel/index.cjs');
@@ -99,7 +98,7 @@ async function invoke(request, ctx) {
       return library.image(root, String(request.id || ''), request.name);
     case 'novel_reveal_file': {
       const file = library.sourceFile(db, root, String(request.id || ''));
-      try { await once(explorer.reveal(file), 'spawn'); }
+      try { await explorer.reveal(file); }
       catch { throw Error('NOVEL_OPEN_LOCATION_FAILED'); }
       return { opened: true };
     }
@@ -107,7 +106,7 @@ async function invoke(request, ctx) {
       if (request.operation === 'save') return storage.saveSettings(root, request.directory);
       if (request.operation === 'open') {
         const directory = storage.directoryForDownload(root);
-        try { await once(explorer.open(directory), 'spawn'); }
+        try { await explorer.open(directory); }
         catch { throw Error('NOVEL_OPEN_LOCATION_FAILED'); }
         return { opened: true };
       }

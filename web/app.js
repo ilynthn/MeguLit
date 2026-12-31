@@ -177,7 +177,11 @@ const quickActions=new Set(['settings_get','vocabulary','unknown_words','home','
 const slowReads=new Set(['reading_insights','grammar_report','grammar_form_lines','grammar_bluebook','learning_rewards','xp_state','xp_growth','xp_works','xp_sessions','learning_level','learning_goal','learning_activity','sentences_page']);
 let appliedUiZoom=1;
 /* the limit is for what the page says, not for the request: that one goes on, and error.late is its answer (game-detail.js) */
-const api=(action,params={})=>{const request=invoke('service',{request:{action,...params}});if(!quickActions.has(action)&&!slowReads.has(action))return request;
+/* a folder, file or page that Windows did not open (core/explorer.cjs) is said here, for every button: some of them ignore their error.
+   A start says it in its own window.
+   After the caller's own handling, so its shorter message does not cover this one */
+const sayOpenFailed=error=>{if(['OPEN_FAILED','STEAM_MISSING'].includes(typeof error==='string'?error:error?.message))setTimeout(()=>toast(errorMessage(error)));};
+const api=(action,params={})=>{const request=invoke('service',{request:{action,...params}});if(action!=='launch')Promise.resolve(request).catch(sayOpenFailed);if(!quickActions.has(action)&&!slowReads.has(action))return request;
  let timer;return Promise.race([request,new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Object.assign(Error('SERVICE_TIMEOUT'),{late:request})),slowReads.has(action)?40000:12000);
  })]).finally(()=>clearTimeout(timer));};
 /* furigana on every example line from the user's own reading (example-ruby.js) */
@@ -213,7 +217,8 @@ function errorMessage(error){const code=typeof error==='string'?error:error?.mes
  LOCALE_EMULATOR_DOWNLOAD_FAILED:({zh:'日文转区组件（Locale Emulator）下载失败：检查网络后再点一次启动，会自动重试（含国内镜像）',en:'Locale Emulator could not be downloaded: check your connection and press Start again',
  ja:'Locale Emulator をダウンロードできませんでした。接続を確認してもう一度起動してください'}[locale]),LE_X86_ONLY:({zh:'Locale Emulator 仅支持 32 位程序，请关闭此游戏的日语环境选项',en:'Locale Emulator supports 32-bit programs only',
  ja:'Locale Emulator は32ビット専用です'}[locale]),INVALID_IMAGE:({zh:'无法读取图片，请重新选择 PNG、JPG、WebP、GIF 或 BMP 图片',en:'Cannot read this image. Choose a PNG, JPG, WebP, GIF or BMP file',
- ja:'画像を読み込めません。PNG・JPG・WebP・GIF・BMP を選び直してください'}[locale]),EXECUTABLE_MISSING:text.missingExe,LOCALE_ADAPTER_PENDING:text.localePending,GAME_WINDOW_NOT_READY:({
+ ja:'画像を読み込めません。PNG・JPG・WebP・GIF・BMP を選び直してください'}[locale]),EXECUTABLE_MISSING:text.missingExe,STEAM_MISSING:launchReason(code,locale),OPEN_FAILED:({zh:'没能打开：Windows 资源管理器没有响应。在任务管理器里重新启动「Windows 资源管理器」，再点一次试试',en:'Could not open it: Windows Explorer did not respond. Restart Windows Explorer in Task Manager, then try again',
+ ja:'開けませんでした。エクスプローラーが応答していません。タスク マネージャーで「エクスプローラー」を再起動してから、もう一度お試しください'}[locale]),LOCALE_ADAPTER_PENDING:text.localePending,GAME_WINDOW_NOT_READY:({
  zh:"未确认稳定的游戏窗口，主页已保留，请检查游戏启动方式或单独运行游戏",en:"No stable game window was confirmed. Home remains open; check the launch mode or run the game directly",ja:"安定したゲームウィンドウを確認できません。ホームは開いたままです。起動設定を確認してください"}[locale]),
  GAME_LAUNCH_FAILED:text.startFailed,INVALID_EXECUTABLE:text.invalidExe,TEST_COPY_NOT_ADDED:({zh:'这是开发用的测试副本，正式版不收进库，请选游戏本身的 exe',en:'This is a test copy made for development. The released app does not add it to the library; choose the game\'s own exe',ja:'開発用のテストコピーのため、正式版ではライブラリに追加しません。ゲーム本体の exe を選んでください'}[locale]),INVALID_VNDB_ID:({zh:'VNDB 编号格式不对，例如 v12345 或 https://vndb.org/v12345',en:'Enter a VNDB ID such as v12345 or https://vndb.org/v12345',
  ja:'VNDB の ID は v12345 や https://vndb.org/v12345 の形で入力してください'}[locale]),INVALID_TITLE:text.invalidTitle,READER_HOTKEY_IN_USE:({zh:'游戏已启动，但 Alt+T 被其他程序占用，请关闭其他 MeguLit 实例后重新打开',
