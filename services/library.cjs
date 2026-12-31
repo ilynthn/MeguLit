@@ -157,7 +157,7 @@ function* reconcileGames(db,root,items,{restoreRemoved=false,confirmedFolderMatc
  const preserve=existing&&(chosen&&(away||fs.existsSync(existing.executable))||selected&&canonical(saved.dir)===canonical(item.dir));
  const executable=preserve?existing.executable:item.exe||existing?.executable||'';
  if(preserve){original.library.dir=saved.dir;original.library.exe=executable;original.library.contentLanguage=saved.contentLanguage;}
- if(!item.missing&&executable&&item.source!=='steam'){
+ if(!item.missing&&executable&&item.source!=='steam'&&fs.existsSync(path.parse(executable).root)/* a network drive out of sight (core/mapped-drive.cjs): nothing to inspect */){
   const patch=require('./patch-swap.cjs'),dir=patch.gameDirectory(root,existing?.id||'',executable,item.dir);
   const check=patch.status(root,existing?.id||'',dir,executable,item.engine);
   if(check.issue&&check.issue!==saved.patchIssue)patch.diagnostic(root,existing?.id||item.key||'','patch-scan',check.issue);

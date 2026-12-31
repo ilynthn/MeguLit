@@ -18,10 +18,10 @@ test('a local official site or a non-wikipedia jawiki is not linked',()=>{const 
  assert.deepEqual(i.links.map(l=>l.kind),['vndb']);assert.equal(i.intro,'');});
 test('a bad id, an unknown producer and a failed ask: null, and a failed ask is not repeated at once',async()=>{const root=tmp();assert.equal(await P.producer(root,'x1',{fetch:ok(answer)}),null);assert.equal(await P.producer(root,'p5',{fetch:ok({results:[]})}),null);
  let n=0;const bad=async()=>{n++;throw Error('x');};assert.equal(await P.producer(root,'p6',{fetch:bad}),null);assert.equal(await P.producer(root,'p6',{fetch:bad}),null);assert.equal(n,1);});
-test('open: only a link of the cached answer, in the system browser; anything else is refused',async()=>{const root=tmp();await P.producer(root,'p24',{fetch:ok(answer)});const seen=[];const sp=(exe,args)=>{seen.push([exe,...args]);return {on(){},unref(){}};};
- assert.deepEqual(P.open(root,'p24','site',{spawnFn:sp}),{opened:true});assert.deepEqual(seen[0],['explorer.exe','"http://key.visualarts.gr.jp/"']);
- assert.throws(()=>P.open(root,'p24','moegirl',{spawnFn:sp}),/INVALID_LINK/,'no Moegirlpedia page was found: nothing to open');
- assert.throws(()=>P.open(root,'p24','twitter',{spawnFn:sp}),/INVALID_LINK/);assert.throws(()=>P.open(root,'p99','vndb',{spawnFn:sp}),/INVALID_LINK/);assert.throws(()=>P.open(root,'../x','vndb',{spawnFn:sp}),/INVALID_LINK/);assert.equal(seen.length,1);});
+test('open: only a link of the cached answer, in the system browser; anything else is refused',async t=>{t.mock.method(require('../core/explorer.cjs'),'elevated',async()=>false);const root=tmp();await P.producer(root,'p24',{fetch:ok(answer)});const seen=[];const sp=(exe,args)=>{seen.push([exe,...args]);return {on(name,go){if(name==='spawn')queueMicrotask(go);},unref(){}};};
+ assert.deepEqual(await P.open(root,'p24','site',{spawnFn:sp}),{opened:true});assert.deepEqual(seen[0],['explorer.exe','"http://key.visualarts.gr.jp/"']);
+ await assert.rejects(P.open(root,'p24','moegirl',{spawnFn:sp}),/INVALID_LINK/,'no Moegirlpedia page was found: nothing to open');
+ await assert.rejects(P.open(root,'p24','twitter',{spawnFn:sp}),/INVALID_LINK/);await assert.rejects(P.open(root,'p99','vndb',{spawnFn:sp}),/INVALID_LINK/);await assert.rejects(P.open(root,'../x','vndb',{spawnFn:sp}),/INVALID_LINK/);assert.equal(seen.length,1);});
 
 test('Chinese UI: the introduction is the Moegirlpedia page (CC BY-NC-SA, linked); other languages and developers without a page keep VNDB',async()=>{const root=tmp();const urls=[];
  const MG={query:{pages:{'17527':{ns:0,title:'Key',extract:'Key是位于日本大阪市北区的游戏制作公司VISUAL ARTS旗下的一个品牌，以制作感人的美少女游戏型视觉小说游戏而在业界闻名。中国大陆的粉丝长期将Key昵称为“Key社”。后面还有很长的一句话说明它的其他事情。',categories:[{ns:14,title:'Category:Galgame公司'}]},'-1':{ns:0,title:'Missing',missing:''}}}};

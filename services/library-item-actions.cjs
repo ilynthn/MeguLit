@@ -3,7 +3,6 @@
 /* 作品库的手动状态与游戏启用状态、小说上下架和实际阅读进度互相独立。沿用收藏夹的带类型成员键。 */
 const fs = require('node:fs');
 const path = require('node:path');
-const { once } = require('node:events');
 const explorer = require('../core/explorer.cjs');
 const { stat } = require('../core/request-cache.cjs');
 
@@ -63,7 +62,7 @@ async function openDirectory(db, root, { item }) {
   try {
     const real = fs.realpathSync(folder);
     if (!local(real) || !fs.statSync(real).isDirectory()) throw Error();
-    await once(explorer.open(real), 'spawn');
+    await explorer.open(real);
   } catch { throw Error('LIBRARY_DIRECTORY_OPEN_FAILED'); }
   return { opened: true };
 }

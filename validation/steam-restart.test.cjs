@@ -43,7 +43,7 @@ test('companion start goes through the steam_appid.txt shadow; game folder untou
 });
 test('Steam uses glyphs only when learning, but companion arguments and a selected part still use the shadow in either mode',async t=>{
  const f=require('./helpers/learning-launch.cjs')(t),shadow=path.join(f.root,'shadow'),target=path.join(shadow,'Game.exe');
- f.appid.mock.mockImplementation(()=>'412830');
+ f.appid.mock.mockImplementation(()=>'412830');f.mock('core/explorer','elevated',async()=>false);
  let companion=null,part=null;
  f.mock('services/steam-companion','launchArgs',()=>companion);
  f.mock('core/steam-owned','partOf',()=>part);

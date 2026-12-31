@@ -216,11 +216,8 @@ test('合并书卡的首版缺失时，仍能按本地版本筛选和打开该�
   assert.equal(passesFilters(item, { language: ['zh'], availability: ['local'] }), true);
   assert.equal(passesFilters(item, { language: ['ja'], availability: ['local'] }), false);
   const opened = [];
-  t.mock.method(require('../core/explorer.cjs'), 'open', folder => {
+  t.mock.method(require('../core/explorer.cjs'), 'open', async folder => {
     opened.push(folder);
-    const child = new (require('node:events').EventEmitter)();
-    process.nextTick(() => child.emit('spawn'));
-    return child;
   });
   const open = () => require('../services/library-item-actions.cjs').openDirectory(db, root, { item: item.directoryKey });
   await open();

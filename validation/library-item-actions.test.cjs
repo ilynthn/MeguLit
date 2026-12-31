@@ -2,7 +2,6 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { EventEmitter } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -93,11 +92,9 @@ test('作品库：只打开数据库里的本机目录，支持文件、漫画�
   const { root, db, exe, book, dispatch, file, games, books } = fixture(t);
   const opened = [];
   let fail = false;
-  t.mock.method(require('../core/explorer.cjs'), 'open', folder => {
+  t.mock.method(require('../core/explorer.cjs'), 'open', async folder => {
     opened.push(folder);
-    const child = new EventEmitter();
-    process.nextTick(() => fail ? child.emit('error', Error(folder)) : child.emit('spawn'));
-    return child;
+    if (fail) throw Error('OPEN_FAILED');
   });
   const open = item => dispatch({ action: 'library_open_directory', item, path: path.join(root, 'ignored') });
   const add = (id, local, source, format) => db.prepare('INSERT INTO novels(id,title,local_path,source,original,added_at) VALUES(?,?,?,?,?,1)').run(id, id, local, source, JSON.stringify({ format }));
