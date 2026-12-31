@@ -32,11 +32,11 @@ function client(address, { base = '' } = {}) {
   async function once(href, { method = 'GET', headers, signal }) {
     const url = new URL(href), host = url.hostname.replace(/^\[|\]$/g, '');
     let records;
-    try { records = await find(host); if (outside === null && base) outside = !(await find(new URL(base).hostname.replace(/^\[|\]$/g, ''))).some(record => here(record.address)); } catch { throw Error('VIDEO_LINK_OFFLINE'); }
-    const inside = records.some(record => here(record.address));
-    outside ??= !inside;
-    /* 外网的链接和清单不能把播放器引到本机或局域网里去 */
-    if (outside && inside) throw Error('VIDEO_LINK_REFUSED');
+    try { records = await find(host); if (outside === null && base) outside = !(await find(new URL(base).hostname.replace(/^\[|\]$/g, ''))).every(record => here(record.address)); } catch { throw Error('VIDEO_LINK_OFFLINE'); }
+    /* 名字只要有一个外网地址就算外网：一个外网名字顺带登记一个内网地址，不能就此把下面的检查关掉 */
+    outside ??= !records.every(record => here(record.address));
+    /* 外网的链接和清单不能把播放器引到本机或局域网里去：同时指着外网和内网的名字，只连外网那几个 */
+    if (outside) { records = records.filter(record => !here(record.address)); if (!records.length) throw Error('VIDEO_LINK_REFUSED'); }
     const auth = url.username ? 'Basic ' + Buffer.from(decodeURIComponent(url.username) + ':' + decodeURIComponent(url.password)).toString('base64') : '';
     url.username = ''; url.password = '';
     return new Promise((resolve, reject) => {

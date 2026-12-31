@@ -8,6 +8,8 @@ const { pipeline, Transform } = require('node:stream');
 const convert = require('./media/convert.cjs'), { plain, wait } = require('./guard.cjs');
 
 const PLAYLIST_BYTES = 4 * 1024 * 1024, CLIP_BYTES = 6 * 1024 * 1024, CLIPS = 8, TICKETS = 12, PARTS = 40000;
+/* 登记过的地址一共多少字：直播清单每次刷新都可以换一批很长的新地址，只数条数的话一张票能攒下几百 MB */
+const PART_TEXT = 16 * 1024 * 1024;
 /* 播放器等着要、对方却半天只挤出这么一点：当断线处理。清单要在这段时间里给完 */
 const STALL = 30000, TRICKLE = 16 * 1024;
 const token = () => crypto.randomBytes(24).toString('hex');
@@ -94,7 +96,11 @@ class Gateway {
     } catch (error) { ticket.problem = /^VIDEO_/.test(error?.message) ? error.message : 'VIDEO_STREAM_OFFLINE'; if (!res.headersSent) res.writeHead(502); res.end(); }
   }
   local(ticket, url, playlist) {
-    if (!ticket.known.has(url)) { if (ticket.parts.length >= PARTS) throw Error('VIDEO_STREAM_SIZE'); ticket.known.set(url, ticket.parts.length); ticket.parts.push({ href: url, playlist }); }
+    if (!ticket.known.has(url)) {
+      ticket.text = (ticket.text || 0) + url.length;
+      if (ticket.parts.length >= PARTS || ticket.text > PART_TEXT) throw Error('VIDEO_STREAM_SIZE');
+      ticket.known.set(url, ticket.parts.length); ticket.parts.push({ href: url, playlist });
+    }
     return `${this.base}/${ticket.id}/${ticket.known.get(url)}`;
   }
 
