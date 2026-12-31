@@ -59,10 +59,11 @@ async function routedFetch(root, fetcher, input, init = {}, { relaySearch = fals
   throw failure || Error('NOVEL_BANGUMI_OFFLINE');
 }
 
-function searchOptions(keyword, sort = 'match', limit = 12, offset = 0) {
+/* type：1 书籍，2 动画（services/video/anime.cjs） */
+function searchOptions(keyword, sort = 'match', limit = 12, offset = 0, type = 1) {
   return [api + '/search/subjects?' + new URLSearchParams({ limit, offset }), {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ keyword, sort, filter: { type: [1], nsfw: false } })
+    body: JSON.stringify({ keyword, sort, filter: { type: [type].flat(), nsfw: false } })
   }];
 }
 

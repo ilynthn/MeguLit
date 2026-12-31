@@ -46,7 +46,8 @@
    importPreview:'「{source}」の{part}をプレビュー中です。保存は現在の作品だけに書き込み、取り消しで元に戻します',partText:'文字の外観',partPosition:'位置と折り返し',importMissing:'その作品の設定が見つかりません',saveUnconfirmed:'保存結果を受信できませんでした。プレビューは保持しています。再試行できます'}
  };
  /* 2026-12-04 the same panel on a host without a game (books, comics, the daily paper: web/reader/library-bootstrap.js): there is no work to save for */
- if(window.__megulitReaderHost){lex.zh.save='保存设置';lex.en.save='Save settings';lex.ja.save='設定を保存';}
+ if(window.__megulitReaderHost&&window.__megulitReaderHost.kind!=='video'){lex.zh.save='保存设置';lex.en.save='Save settings';lex.ja.save='設定を保存';}
+ if(window.__megulitReaderHost?.kind==='video')for(const [key,value] of Object.entries(lex.en))if(typeof value==='string')lex.en[key]=value.replace(/\b(this|a) game\b/gi,(all,word)=>word+' title');
  const lang=()=>{const l=window.__megulitI18n?.get?.()||'zh';return l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh';};
  const t=(key,extra={})=>{let s=lex[lang()][key]||lex.zh[key]||key;for(const [k,v]of Object.entries({game:b.galWorkName||session.name||lex[lang()].unknown,...extra}))s=s.replaceAll('{'+k+'}',
   v);return s;};
@@ -174,7 +175,7 @@
  b.savedCapsule=()=>pick(session.base.prefs,'capsule');
  // First launch of a work (no saved settings yet): tell the user to start a new save and advance a few lines once.
  // Shown once per work key; dismissed with the button or after 30 s (user, 2026-11-02).
- function firstRunTip(m){const key=m.gameStyleKey||'';if(!key||window.__megulitNativePreferences?.new_game_tip===false)return;
+ function firstRunTip(m){const key=m.gameStyleKey||'';if(!key||window.__megulitReaderHost||window.__megulitNativePreferences?.new_game_tip===false)return;
   // Shown at each of a work's first five launches, so it is not missed after one glance (user, 2026-11-06); it can be
   // turned off in the home settings. A launch counts once, however many status updates it sends.
   let seen={};try{seen=JSON.parse(localStorage.getItem('megulit-new-game-tip')||'{}')||{};}catch{}if(!seen||typeof seen!=='object'||Array.isArray(seen))seen={};

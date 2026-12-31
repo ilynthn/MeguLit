@@ -120,7 +120,7 @@ test('统一库页面：书和游戏在同一个列表里；注册详情组件�
   /* 首次启动提示是模态的，先关闭，才能通过键盘操作库里的菜单。 */
   await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());1");
   await click('.lm-scope');
-  assert.deepEqual(await edge.evaluate(kinds), [['all','true','4'],['gal','false','2'],['otome','false','0'],['novel','false','1'],['comic','false','1']], '全部、四种类型及数量，默认选全部');
+  assert.deepEqual(await edge.evaluate(kinds), [['all','true','4'],['gal','false','2'],['otome','false','0'],['novel','false','1'],['comic','false','1'],['video','false','0']], '全部、四种类型及数量，默认选全部');
   await click('.lm-menu [data-menu=comic]');
   assert.equal(await edge.evaluate(`!document.querySelector('#library-results .lm-main .lm-grid') && ${kindView}.join()`), 'novel-bbbbbbbbbbbbbbbb', '只看漫画');
   await click('.lm-menu [data-menu=gal]');

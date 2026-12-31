@@ -49,13 +49,15 @@ const originals=require('./original-shown.cjs');
 class GameStyleSync{
  constructor(layout,emit,spawnHelper=spawn){this.layout=layout;this.emit=emit;this.spawn=spawnHelper;this.seq=0;this.source='';this.enabled=true;this.lastAt=0;this.generation=0;this.samples=[];this.profiles={};
   // Settings the user confirmed for a game (keyed by the game executable's hash), applied at every launch.
-  this.profileFile=layout.config?path.join(layout.config,'game-style-profiles.json'):null;
+  /* 影视按作品存样式用同一套，另放几个文件（services/library-reader.cjs），不和游戏混在一起；通用设置还是那一份 */
+  const own=layout.styles||'game';
+  this.profileFile=layout.config?path.join(layout.config,own+'-style-profiles.json'):null;
   this.reloadProfiles();
   // How engine draw-hook coordinates map to the screen for each game (text-position.js), from a position sync.
   /* 2026-11-28 per-speaker colours (web/reader/modules/speaker-colors.js): which colour the game drew each speaker with and the user's own
      colour for them, per work, keyed like the profiles. A file of its own: a work with only a speaker table keeps the new-work defaults. */
-  this.speakerFile=layout.config?path.join(layout.config,'speaker-colors.json'):null;this.speakers={};try{const v=JSON.parse(fs.readFileSync(this.speakerFile,'utf8'));if(v&&v.version===1&&v.entries&&typeof v.entries==='object')for(const [k,e]of Object.entries(v.entries))if(/^[a-f0-9]{64}$/.test(k))this.speakers[k]={name:String(e?.name||'').slice(0,180),table:speakerColors.normalize(e?.table)};}catch{}
-  this.mapFile=layout.config?path.join(layout.config,'game-position-maps.json'):null;this.maps={};try{const v=JSON.parse(fs.readFileSync(this.mapFile,'utf8'));if(v&&v.version===1&&v.entries&&typeof v.entries==='object')this.maps=v.entries;}catch{}for(const [key,entry]of Object.entries(this.profiles))if(Object.hasOwn(entry,'positionMap')){const m=profileTools.map(entry.positionMap);if(m)this.maps[key]=m;else if(m===null)delete this.maps[key];}}
+  this.speakerFile=layout.config?path.join(layout.config,own==='game'?'speaker-colors.json':own+'-speaker-colors.json'):null;this.speakers={};try{const v=JSON.parse(fs.readFileSync(this.speakerFile,'utf8'));if(v&&v.version===1&&v.entries&&typeof v.entries==='object')for(const [k,e]of Object.entries(v.entries))if(/^[a-f0-9]{64}$/.test(k))this.speakers[k]={name:String(e?.name||'').slice(0,180),table:speakerColors.normalize(e?.table)};}catch{}
+  this.mapFile=layout.config?path.join(layout.config,own+'-position-maps.json'):null;this.maps={};try{const v=JSON.parse(fs.readFileSync(this.mapFile,'utf8'));if(v&&v.version===1&&v.entries&&typeof v.entries==='object')this.maps=v.entries;}catch{}for(const [key,entry]of Object.entries(this.profiles))if(Object.hasOwn(entry,'positionMap')){const m=profileTools.map(entry.positionMap);if(m)this.maps[key]=m;else if(m===null)delete this.maps[key];}}
  /* The file is read again when someone else wrote it (Settings → 重置所有设置, a game's style edited in Settings): every
     save writes all entries from this.profiles, so a copy from the reader's start put the reset or edited styles back. */
  reloadProfiles(){if(!this.profileFile)return;try{const v=JSON.parse(fs.readFileSync(this.profileFile,'utf8'));if(v&&[1,2,3].includes(v.version)&&v.entries&&typeof v.entries==='object')this.profiles=Object.fromEntries(Object.entries(v.entries).map(([k,e])=>[k.toLowerCase(),profileTools.normalize(e)]).filter(([k,e])=>/^[a-f0-9]{64}$/.test(k)&&e));}catch{}}

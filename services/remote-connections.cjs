@@ -11,6 +11,8 @@ const { SecretStore } = require('../core/secrets.cjs');
 
 const books = ['opds', 'komga', 'lanraragi'];
 const games = ['alist', 'webdav', 'smb', 'http-index', 'site-index', 'website', 'aggregate'];
+/* 看视频用的媒体服务器（services/video/media-server.cjs）；登录后的令牌由它给（config.sessionHeaders），密码不随每个请求发 */
+const videos = ['jellyfin', 'emby'];
 /* saved combined search connections carry this protocol name in profile.json and the vault; only list, save and load see it */
 const STORED_AGGREGATE = 'searchgal';
 const stored = protocol => protocol === 'aggregate' ? STORED_AGGREGATE : protocol;
@@ -24,7 +26,7 @@ const validId = id => typeof id === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3
 
 function settings(value) {
   const { protocol, auth = 'none', username = '', secret = '' } = value;
-  if (![...books, ...games].includes(protocol)) throw error('ADDRESS');
+  if (![...books, ...games, ...videos].includes(protocol)) throw error('ADDRESS');
   let address = String(value.address || '').trim();
   if (protocol === 'smb') {
     // A normal UNC share, using the user's Windows session. Exclude device namespaces and alternate streams.
@@ -75,15 +77,17 @@ function list(root, protocols) {
     } catch { return []; }
   });
 }
-function save(root, input, crypt) {
-  const config = settings(input), id = randomUUID(), dir = folder(root, id);
+/* replace：重新登录同一个服务器时沿用原来的编号，写不进去也不删原来的 */
+function save(root, input, crypt, replace = '') {
+  const config = settings(input), id = replace || randomUUID(), dir = folder(root, id), known = fs.existsSync(dir);
   fs.mkdirSync(dir, { recursive: true });
   try {
     // Even the address may contain an access token. Only the user-chosen label and protocol are public locally.
     vault(dir, root, crypt).set('connection', JSON.stringify({ ...config, protocol: stored(config.protocol) }));
     fs.writeFileSync(path.join(dir, 'profile.json'), JSON.stringify({ name: config.name, protocol: stored(config.protocol) }));
   } catch {
-    fs.rmSync(dir, { recursive: true, force: true }); throw error('VAULT');
+    if (!known) fs.rmSync(dir, { recursive: true, force: true });
+    throw error('VAULT');
   }
   return { id, name: config.name, protocol: config.protocol };
 }
@@ -150,7 +154,8 @@ function client(config, beforeRequest) {
       await beforeRequest(signal);
       headers['User-Agent']='MeguLit/1.0 (website file index)';
     }
-    if (credentials && config.protocol !== 'alist') {
+    if (credentials && config.sessionHeaders) Object.assign(headers, config.sessionHeaders());
+    else if (credentials && config.protocol !== 'alist') {
       if (config.auth === 'basic') headers.Authorization = 'Basic ' + Buffer.from(config.username + ':' + config.secret).toString('base64');
       if (config.auth === 'key') {
         if (config.protocol === 'lanraragi') headers.Authorization = 'Bearer ' + Buffer.from(config.secret).toString('base64');
@@ -161,11 +166,13 @@ function client(config, beforeRequest) {
       (config.auth !== 'none' || hasUrlCredential(origin, config.protocol) || hasUrlCredential(url, config.protocol));
     const host = url.hostname.replace(/^\[|\]$/g, '');
     if (config.publicOnly && (url.protocol!=='https:' || net.isIP(host))) throw error('ORIGIN');
+    if (config.privateOnly && net.isIP(host) && !localIp(host)) throw error('PRIVATE');
     if (restricted && net.isIP(host) && !localIp(host)) throw error('INSECURE');
     // Check the records actually handed to the socket. DNS must not be resolved a second time.
     const lookup = (hostname, options, callback) => {
       dns.lookup(hostname, { all: true, family: options.family || 0 }).then(records => {
         if (config.publicOnly && records.some(r=>localIp(r.address)||/^0\.|^::$/.test(r.address))) { callback(error('ORIGIN')); return; }
+        if (config.privateOnly && records.some(record => !localIp(record.address))) { callback(error('PRIVATE')); return; }
         if (!records.length || (restricted && records.some(record => !localIp(record.address)))) {
           callback(error(restricted ? 'INSECURE' : 'NETWORK')); return;
         }
@@ -177,7 +184,7 @@ function client(config, beforeRequest) {
       const transport = url.protocol === 'https:' ? https : http;
       const req = transport.request(url, { agent: false, method, headers, lookup, signal }, resolve);
       req.setTimeout(30000, () => req.destroy(error('NETWORK')));
-      req.on('error', e => reject(signal?.aborted ? signal.reason : e.message === 'HOSTED_INSECURE' ? e :
+      req.on('error', e => reject(signal?.aborted ? signal.reason : ['HOSTED_INSECURE', 'HOSTED_PRIVATE'].includes(e.message) ? e :
         error(/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER/.test(e.code || '') ? 'CERT' : 'NETWORK')));
       req.end(payload);
     });
@@ -219,5 +226,5 @@ function client(config, beforeRequest) {
     try { return JSON.parse(bytes); } catch { throw error('RESPONSE'); }
   } };
 }
-module.exports = { siteSupported, client, refusal, settings, list, save, load, remove, allowHttp, sameOrigin, error, books, games };
+module.exports = { siteSupported, client, refusal, settings, list, save, load, remove, allowHttp, sameOrigin, localIp, error, books, games, videos };
 

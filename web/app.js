@@ -28,7 +28,7 @@ import {libraryFilter,mountLibraryFilters,restoreLibraryFilters,workTags} from '
 import {libraryTheme as savedLibraryTheme,findLibraryTheme,themeButton,showThemeChooser,useThemeStyle} from './library-themes.js';
 import {createManageView,canShowLibraryDetail,registerLibraryDetail} from './library-manage.js';
 import {projectLibraryEntries,versionChoices} from './library-entry-groups.js';
-import {bookItem,itemState,stateItem} from './library-items.js';
+import {bookItem,videoItem,VIDEO_PREFIX,itemState,stateItem} from './library-items.js';
 import {comicSeries} from './library-book-view.js';
 import {bookStacks,readShelfLayout} from './book-stacks.js';
 import {searchTerms,matchesBookSearch} from './book-search.js';
@@ -592,7 +592,7 @@ const loadLibraryMotion=()=>import('./library-switch-motion.js').then(m=>library
 function library(){
   const main=document.querySelector('#main');
   /* manage view: books are asked again on each visit; the right pane opens on the item ‹ › brought back, the one an old entry point asked for, or Home */
-  {const back=pageNav.take();manageUI.preset(back?stateItem(back.state):libraryPreset||null);libraryPreset=undefined;}
+  {const back=pageNav.take();manageUI.preset(back?stateItem(back.state):libraryPreset||null);libraryPreset=undefined;watchBack=back?.state?.video?back.state:null;}
   main.innerHTML=heading(text.library,`<span class="lib-left"></span><input id="game-search" type="search" placeholder="${librarySearchHint()}" aria-label="${librarySearchLabel()}" value="${esc(search)}"><button class="icon-button" id="refresh-library" aria-label="${libraryCopy().refresh}" title="${libraryCopy().refresh}" aria-busy="${libraryBusy}" ${libraryBusy?'disabled':''}>${icon('refresh')}</button><button class="icon-button" id="library-settings" aria-label="${libraryCopy().settings}" title="${libraryCopy().settings}">${icon('settings')}</button><button class="icon-button" id="adaptation-overview" aria-label="${esc(overviewLabel(locale))}" title="${esc(overviewLabel(locale))}">${icon('stats')}</button><button class="icon-button" id="torch-entry" aria-label="${torchLabel()}" title="${torchLabel()}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6c1.4 1.4 2 2.6 2 3.6a2 2 0 0 1-4 0c0-1 .6-2.2 2-3.6zM8.5 21v-9a3.5 3.5 0 0 1 7 0v9M6.5 21h11M10.5 14.5h3M10.5 17.5h3"/></svg></button><button class="icon-button" id="select-games" aria-label="${text.series.select}" title="${text.series.select}">${icon('multiselect')}</button><button class="icon-button" id="remote-storage" aria-label="${remoteStorageCopy().label}" title="${remoteStorageCopy().tip}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18.5H7a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8.6a4.5 4.5 0 0 1-.3 9.9h-1M12 11.5v8M9.2 16.8 12 19.6l2.8-2.8"/></svg></button><button class="icon-button" id="add-game" aria-label="${text.addGame}">${icon('plus')}</button>`)+`<div id="library-results"></div>`;
   const input=main.querySelector('#game-search');
   const wallToggle=document.createElement('button');
@@ -852,17 +852,41 @@ const librarySearchModel=()=>libraryView()==='manage'?projectLibraryEntries(mode
 const libraryContext={model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,books:()=>libraryBooks,
  filtered:(view=librarySearchModel())=>[...libraryEntries(view,search,true,libraryFilter).games,...libraryBooksMatching(true)],searched:(view=librarySearchModel())=>[...libraryEntries(view,search,true).games,...libraryBooksMatching(false)],labels:()=>({...model.workLabels,books:libraryBookLabels}),enhance:enhanceSelects,selected:()=>selectedGameId,
 
- onOpenGame:id=>gameDetail(id),onOpenBook:id=>navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>import('./downloads-panel.js').then(m=>m.showDownloads()),
+ onOpenGame:id=>gameDetail(id),onOpenBook:id=>id.startsWith(VIDEO_PREFIX)?navigate('video',id.slice(VIDEO_PREFIX.length)):navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='videoFile'?addVideoFile():kind==='videoLink'?openWatch(page=>page.watchPaste()):kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>import('./downloads-panel.js').then(m=>m.showDownloads()),
  onSelect:item=>pageNav.push(itemState(item)),onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot),
  collectionsReady:()=>libraryCollectionsReady,
  setStatus:(items,status)=>api('library_set_status',{items,status}),openDirectory:item=>api('library_open_directory',{item}),
  stacks:()=>libraryStacks,libraryCollections:()=>libraryCollections,collectionCall:libraryCollectionCall,toast,api,
  heroArt:id=>api('detail_banner',{id,format:'cg'}),
- kindView:kind=>activeLibraryTheme().kindViews?.[kind]||null,standalone:()=>readShelfLayout().standalone,
+ kindView:kind=>activeLibraryTheme().kindViews?.[kind]||null,
+ watch:()=>({api,invoke,locale,esc,toast,openDetail:id=>openBookPage(VIDEO_PREFIX+id),refresh:refreshVideos,hint:()=>videoHint}),standalone:()=>readShelfLayout().standalone,
  gameActions:id=>({start:{label:text.continue,run:()=>startGame(id)},edit:{label:text.editGame,run:()=>editGame(id)},remove:{label:text.removeGame,run:()=>removeGame(id)}}),
  seriesLabel:()=>messages[locale].series.addTo,addToSeries:ids=>seriesUI.chooseCollection(ids),
  hideGames:async ids=>{try{for(const id of ids)await api('set_game_hidden',{id,hidden:true});model=await api('home');renderRoute();toast(libraryActions[locale][5]);}catch(error){toast(errorMessage(error));}}};
 const manageUI=createManageView(libraryContext);
+/* 影视：库里只筛影视时右栏那一块（video-page.js）；「原创」主题的库只有游戏，影视在单独一页 */
+let videoHint=null,watchBack=null;
+const refreshVideos=()=>{libraryBooksAsked=false;prepareLibraryData();};
+async function openWatch(run){
+ if(libraryMerged()){
+  search='';manageUI.setScope('video');
+  const host=document.querySelector('#library-results.lib-manage');
+  if(route!=='library'||!host)await navigate('library');
+  else{const input=document.querySelector('#game-search');if(input)input.value='';if(manageUI.current())pageNav.push(null);manageUI.select(host,null,'history');}
+ }else if(route!=='video'||subtab)await navigate('video');
+ run(await import('./video-page.js'));
+}
+async function addVideoFile(){const file=await invoke('pick_patch_file',{title:({zh:'视频文件',en:'Video file',ja:'動画ファイル'})[locale],directory:''}).catch(()=>null);if(file)await openWatch(page=>page.watchOpen(file));}
+/* 视频文件、视频链接拖进库里就打开；正在看影视那一块时文件夹也收 */
+void import('./video-player.js').then(({onDrop})=>onDrop(invoke,async paths=>{
+ if(route!=='library'||document.querySelector('.vp,dialog[open]'))return;
+ const page=await import('./video-page.js');
+ if(page.watchDrop(paths))return;
+ const file=paths.find(one=>page.VIDEO_FILE.test(one));if(file)await openWatch(now=>now.watchOpen(file));
+}));
+const droppedLink=event=>route==='library'&&[...(event.dataTransfer?.types||[])].includes('text/uri-list')&&![...event.dataTransfer.types].includes('Files');
+document.addEventListener('dragover',event=>{if(droppedLink(event)&&!event.defaultPrevented){event.preventDefault();event.dataTransfer.dropEffect='link';}});
+document.addEventListener('drop',event=>{if(!droppedLink(event)||event.defaultPrevented)return;const url=event.dataTransfer.getData('text/uri-list').split(/\r?\n/).find(one=>/^https?:/i.test(one));if(url){event.preventDefault();void openWatch(page=>page.watchPaste(url));}});
 /* 2026-12-22 a background library refresh redrew the library and remounted the open game's detail, which blanked for a few frames
    (the unified-library CI flake: the detail's parts were null mid-check). The detail loads its own data, so it is remounted only
    when the refresh changed that game's own entry */
@@ -881,7 +905,9 @@ registerLibraryDetail({
    if(route==='library')renderGames();
   };
   box.innerHTML=loading();
-  const pending=item.type==='book'
+  const pending=item.type==='book'&&item.id.startsWith(VIDEO_PREFIX)
+   ? import('./video-detail.js').then(m=>m.mountVideoDetail(box,{api,invoke,locale,esc,toast,relativeTime,id:item.id.slice(VIDEO_PREFIX.length),isCurrent,onRemoved:()=>removed(item.id),openWork:id=>openBookPage(VIDEO_PREFIX+id),onChanged:refreshVideos}))
+   : item.type==='book'
    ? mountNovel(box,{api,invoke,locale,text,esc,toast,initialBookId:item.id,inLibrary:true,reading:!!item.reading,isCurrent,navigate,onRemoved:removed,
         /* 开着阅读器是 ‹ › 里的一步：点进别的页再返回，回到这本书读到的地方（读到哪由书架的进度记着） */
         onReading:(id,open)=>{if(!isCurrent())return;const state=itemState({type:'book',id,reading:open});if(open)pageNav.push(state);else pageNav.replace(state);},
@@ -900,7 +926,7 @@ function openInLibrary(item){
   if(route==='library'&&host){manageUI.select(host,item);return true;}
   libraryPreset=item;navigate('library').then(()=>pageNav.replace(itemState(item)));return true;
 }
-const openBookPage=id=>{if(!openInLibrary({type:'book',id}))navigate('novel','book:'+id);};
+const openBookPage=id=>{if(!openInLibrary({type:'book',id}))libraryContext.onOpenBook(id);};
 /* what every library theme reads besides the games (libraryContext): the shelf's books and the user's folders. Asked once per visit
    before any theme draws; when they arrive the library draws again, whichever theme it is */
 function prepareLibraryData(){
@@ -919,9 +945,9 @@ function prepareLibraryData(){
     waits.push(libraryCollectionsReady);
   }
   if(!libraryBooksAsked){libraryBooksAsked=true;const request=++libraryShelfRequest;
-   waits.push(api('novel_shelf',{locale}).then(shelf=>{
+   waits.push(Promise.all([api('novel_shelf',{locale}),api('video_shelf').catch(()=>null)]).then(([shelf,videos])=>{
     if(request!==libraryShelfRequest||visit!==pageToken)return;
-    libraryBooks=(shelf?.books||[]).map(bookItem);libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
+    libraryBooks=[...(shelf?.books||[]).map(bookItem),...(videos?.works||[]).map(videoItem)];videoHint=videos?.suggestion||null;libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
     repaint();}).catch(()=>{if(request===libraryShelfRequest)libraryBooksAsked=false;}));}
   libraryDataReady=Promise.allSettled(waits);
   return libraryDataReady;
@@ -931,7 +957,7 @@ let libraryDrawn='',libraryDataReady=Promise.resolve();
 const librarySignature=()=>JSON.stringify([libraryCollections,libraryBooks,libraryBookLabels,libraryStacks]);
 function renderManage(host,options){
   prepareLibraryData();
-  pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');return true;});
+  pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');void import('./video-page.js').then(page=>page.watchState(state));return true;});
   stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
   const main=host.closest('.main');
   const edition=main?.querySelector('#library-edition');
@@ -940,6 +966,7 @@ function renderManage(host,options){
   main?.classList.remove('field-single','field-selecting');main?.classList.add('field-list','field-manage');
   libraryDrawn=librarySignature();
   manageUI.render(host,options);
+  if(watchBack){const state=watchBack;watchBack=null;void import('./video-page.js').then(page=>page.watchState(state));}
 }
 /* a theme with its own render() (library-themes.js) draws the whole results area; leaving it, its cleanup runs first */
 let stopThemeView=()=>{};
@@ -1945,6 +1972,10 @@ async function renderRouteNow(){
       if(token===pageToken)stopDetailPage=novelCleanup;
       else novelCleanup?.();
      }
+    }else if(route==='video'){
+     const stop=subtab?await (await import('./video-detail.js')).mountVideoDetail(main,{api,invoke,locale,esc,toast,relativeTime,id:subtab,isCurrent:()=>token===pageToken,openWork:id=>openBookPage(VIDEO_PREFIX+id),onRemoved:()=>navigate(libraryMerged()?'library':'video')})
+      :(await import('./video-page.js')).mountVideoPage(main,{api,invoke,locale,esc,toast,isCurrent:()=>token===pageToken,openDetail:id=>openBookPage(VIDEO_PREFIX+id)});
+     if(token===pageToken)stopDetailPage=stop;else stop?.();
     }else if(route==='series')seriesUI.renderDetail(main,selectedSeriesId);else if(route==='game'){main.innerHTML=loading();
      const detailCleanup=await renderGameDetail(main,selectedGameId,(t=>(gameTab='',t))(gameTab),()=>token===pageToken,()=>navigate(gameOrigin),renderRoute,showFailure);if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token);
      else if(route==='leaderboard')await mountLeaderboard(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,openProfile,openGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},lookup:word=>{pendingLookup=word;navigate('learning',
@@ -1999,7 +2030,7 @@ async function navigate(next,tab='',replay=false,{direct=false}={}){if(next==='l
  navStack.push(navEntry());navIndex=0;}if(route==='settings'){rememberSettingsScroll();try{await leaveSettings();}catch{toast({zh:'设置保存失败，请稍后重试',en:'Could not save settings. Please retry',
  ja:'設定を保存できませんでした'}[locale]);return;}}await retractTabs(next==='statistics'?'learning':next);if(ticket!==navigationTicket)return;route=next;subtab=tab;if(!replay){pageState=null;pageNav.reset();
  const entry=navEntry();if(!sameEntry(navStack[navIndex],entry)){navStack.splice(navIndex+1);navStack.push(entry);if(navStack.length>60)navStack.shift();navIndex=navStack.length-1;
- }else navStack[navIndex]=entry;}updateNavButtons();document.querySelectorAll('[data-route]').forEach(button=>{if(button.dataset.route===route||(route==='game'||route==='series')&&button.dataset.route==='library'||route==='statistics'&&button.dataset.route==='learning'||route==='novel'&&button.dataset.route==='library'&&libraryMerged()||route==='torch'&&button.dataset.route==='library')button.setAttribute('aria-current',
+ }else navStack[navIndex]=entry;}updateNavButtons();document.querySelectorAll('[data-route]').forEach(button=>{if(button.dataset.route===route||(route==='game'||route==='series')&&button.dataset.route==='library'||route==='statistics'&&button.dataset.route==='learning'||route==='novel'&&button.dataset.route==='library'&&libraryMerged()||(route==='torch'||route==='video')&&button.dataset.route==='library')button.setAttribute('aria-current',
  'page');else button.removeAttribute('aria-current');});
  {const me=document.querySelector('[data-top-me]');if(me){if(route==='profile'&&!subtab)me.setAttribute('aria-current','page');else me.removeAttribute('aria-current');}}renderRoute();
  /* 2026-12-12 the tutorial's 「?」 and first-visit question follow the page (web/tutorial-help.js) */

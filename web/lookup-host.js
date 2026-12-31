@@ -11,6 +11,8 @@ const JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}々〆ヶ
 const SKIP = 'rt,rp,[data-reader-ruby],[data-lookup-skip]';
 
 let frame = null, ready = null, host = null;
+/* 这一层现在给谁用：书页（library）还是影视（video，字幕也由它画） */
+let kind = 'library';
 let capsule = { shown: false, inset: {} };
 /* 阅读器被停放（在书里直接点顶栏去了别的页面，回来接着读）时它要的胶囊状态 */
 let parked = null;
@@ -92,8 +94,8 @@ function mount() {
   if (ready) return ready;
   let page;
   /* 页面不是从文件或 http 来的（没有可相对的地址）就没有这一层 */
-  try { page = new URL('./reader/library.html', import.meta.url).href; } catch (error) { return Promise.reject(error); }
-  frame = document.createElement('iframe');
+  try { page = new URL('./reader/library.html' + (kind === 'video' ? '?video' : ''), import.meta.url).href; } catch (error) { return Promise.reject(error); }
+  const mine = frame = document.createElement('iframe');
   frame.className = 'mg-lookup-host';
   frame.setAttribute('tabindex', '-1');
   frame.setAttribute('aria-label', 'MeguLit lookup');
@@ -103,6 +105,7 @@ function mount() {
   frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;padding:0;background:transparent;pointer-events:none;z-index:2147483600;visibility:hidden';
   ready = new Promise((resolve, reject) => {
     addEventListener('megulit-lookup-host', event => {
+      if (frame !== mine) return;
       if (!event.detail?.ready) {
         frame.remove(); frame = null; ready = null;
         reject(Error(event.detail?.error || 'LOOKUP_HOST_FAILED'));
@@ -252,8 +255,9 @@ function mark(domRange) {
 }
 
 /* 一页由 DOM 文字组成的阅读视图（日报、日中对照）接点读：点字查词，拖选一段出选区翻译。
-   blockOf(node) 返回这个节点所在的那一段日文（没有就是 null），contextOf(block) 返回出处（书、文章）。 */
-export function bindTextLookup({ root, blockOf, contextOf = () => ({}), signal }) {
+   blockOf(node) 返回这个节点所在的那一段日文（没有就是 null），contextOf(block) 返回出处（书、文章）；
+   letters 是哪些字能点（默认日文），sentenceOf 是点到的字属于哪一句（默认按句号切）。 */
+export function bindTextLookup({ root, blockOf, contextOf = () => ({}), letters = () => JAPANESE, sentenceOf = sentenceAt, signal }) {
   let pressed = null;
   const context = (block, sentence) => ({ ...contextOf(block), sentence });
   /* 几像素以内的拖动算单击：手抖带出的一两个字的选区不查，交给 click 点读这个词 */
@@ -272,8 +276,8 @@ export function bindTextLookup({ root, blockOf, contextOf = () => ({}), signal }
     const block = blockOf(event.target);
     if (!block) return;
     const plain = textOf(block), position = charAt(block, event.clientX, event.clientY, plain);
-    if (position < 0 || !JAPANESE.test([...plain.text][position] || '')) return;
-    const sentence = sentenceAt(plain.text, position);
+    if (position < 0 || !letters().test([...plain.text][position] || '')) return;
+    const sentence = sentenceOf(plain.text, position);
     let hit = null;
     word({
       text: sentence.text, position: position - sentence.start, point: { x: event.clientX, y: event.clientY },
@@ -291,10 +295,10 @@ export function bindTextLookup({ root, blockOf, contextOf = () => ({}), signal }
     if (!block || !block.contains(picked.endContainer)) return;
     const plain = textOf(block);
     const start = plain.offset(picked.startContainer, picked.startOffset), end = plain.offset(picked.endContainer, picked.endOffset);
-    if (start < 0 || end <= start || !JAPANESE.test([...plain.text].slice(start, end).join(''))) return;
+    if (start < 0 || end <= start || !letters().test([...plain.text].slice(start, end).join(''))) return;
     /* 给整句作上下文：从选区所在句的句首到句尾 */
-    const first = sentenceAt(plain.text, start), last = sentenceAt(plain.text, end - 1);
-    const text = [...plain.text].slice(first.start, last.end).join('');
+    const first = sentenceOf(plain.text, start), last = sentenceOf(plain.text, end - 1);
+    const text = first.start === last.start ? first.text : [...plain.text].slice(first.start, last.end).join('');
     range({ text, start: start - first.start, end: end - first.start, rects: [...picked.getClientRects()],
       point: { x: event.clientX, y: event.clientY }, context: context(block, text) }).catch(error => console.error('lookup', error));
   }, { signal });
@@ -317,6 +321,14 @@ function backFromDock() {
   for (const fn of dockBack) { try { fn(); } catch { /* 页面已经关了 */ } }
 }
 
+/* 换用途：两种的页签、字幕和存样式的地方都不一样，重新起一层 */
+function use(next) {
+  if (next === kind) return;
+  kind = next;
+  if (!frame) return;
+  glass([]); frame.remove(); frame = null; ready = null; host = null;
+}
+
 function showCapsule(shown, inset = {}) {
   capsule = { shown: shown === true, inset };
   if (capsule.shown) mount().catch(error => console.error('lookup host', error));
@@ -334,6 +346,12 @@ export const lookupHost = {
   capsule: showCapsule,
   /* 打开点读设置面板的某一页（translate / learn / voice / misc）。书页把胶囊并进自己的阅读菜单时（capsule 的 inset.dock），从这里进 */
   async settings(tab) { (await mount()).openMenu?.(tab); },
+  /* 影视播放页：换成画字幕的那一层，拿到它（reader/video-host.js 的 host） */
+  async video() { use('video'); return (await mount()).video; },
+  videoOff() { use('library'); },
+  /* 播放页弹出菜单时把那一块让出来：字幕被菜单盖住，不叠在上面。rect 是窗口坐标，null 收回 */
+  hole(rect) { if (frame) frame.style.clipPath = rect ? `path(evenodd, "M0 0H${innerWidth}V${innerHeight}H0Z M${rect.left} ${rect.top}H${rect.right}V${rect.bottom}H${rect.left}Z")` : ''; },
+  menuOpen: () => !!host?.menuOpen(), closeMenu: () => host?.closeMenu(), isOpen: () => !!host?.isOpen(),
   /* 把设置面板的某一页嵌进阅读页自己的侧栏（rect 是侧栏里留给它的那一块，窗口坐标）：还是同一个面板、同一份设置和保存，
      只是不画标题栏和左边页签、不浮在书页上，换页和返回由侧栏管。侧栏挪动或变大小时再调一次。 */
   async dock(tab, rect, options = {}) {

@@ -102,6 +102,7 @@
 
 ### 服务器与官网
 
+- [video-source.md](video-source.md) **[权威]** 本地视频服务的 HTTP 协议。写自己的视频服务、改 `services/video/video-service.cjs` 时读。
 - [ADAPTER-PACKS.md](ADAPTER-PACKS.md) **[权威]** 探针、脱敏结构、适配包的上传规则。动任何上传或 relay 适配相关代码前读。
 - [seed-admin-api.md](seed-admin-api.md)、[seed-admin-dashboard.md](seed-admin-dashboard.md) Seed 管理 API 与 relay 仪表盘。
 - [enhanced-seed-queue.md](enhanced-seed-queue.md) Seed 审核队列与可信主机。

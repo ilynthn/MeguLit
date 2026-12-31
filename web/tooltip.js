@@ -53,7 +53,9 @@ function place(el){
  const r=el.getBoundingClientRect(),vw=document.documentElement.clientWidth,vh=document.documentElement.clientHeight,w=tip.offsetWidth,h=tip.offsetHeight;
  const anchor=r.width>240&&pointerX!=null&&pointerX>=r.left&&pointerX<=r.right?pointerX:r.left+r.width/2;
  const left=Math.max(EDGE,Math.min(anchor-w/2,vw-EDGE-w));
- let top=r.bottom+GAP,above=false;if(top+h>vh-EDGE&&r.top-GAP-h>=EDGE){top=r.top-GAP-h;above=true;}
+ /* a player's control bar: its hints stand above the whole bar, not on the progress line */
+ const over=el.closest('[data-tip-over]')?.firstElementChild.getBoundingClientRect().top;
+ let top=r.bottom+GAP,above=false;if(over!==undefined){top=over-GAP-h;above=true;}else if(top+h>vh-EDGE&&r.top-GAP-h>=EDGE){top=r.top-GAP-h;above=true;}
  top=Math.max(EDGE,Math.min(top,vh-EDGE-h));
  tip.style.left=Math.round(left)+'px';tip.style.top=Math.round(top)+'px';tip.classList.toggle('megu-tip-above',above);
 }

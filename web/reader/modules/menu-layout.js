@@ -3,10 +3,10 @@
  if(!document.documentElement||!window.__megulitChinese?.openSettings){document.addEventListener('DOMContentLoaded',installMenuLayout,{once:true});return;}
  const bridge=window.__megulitChinese;if(bridge.menuLayoutInstalled)return;bridge.menuLayoutInstalled=true;
  const ABOUT_HTML='';
- const categories=[['translate','翻译'],['text','文字'],['calibrate','校准'],['mask','内嵌'],['learn','学习'],['voice','语音'],['log','记录'],['misc','外观'],['hotkeys','热键'],['about','关于']];
+ const categories=[['translate','翻译'],['text','文字'],['calibrate','校准'],['mask','内嵌'],['video','影视'],['learn','学习'],['voice','语音'],['log','记录'],['misc','外观'],['hotkeys','热键'],['about','关于']];
  /* 没有游戏的宿主（书架、漫画、日报）只有其中几页，并且记住自己上次停在哪一页：游戏里默认的「校准」在那里不存在，
     拿它当默认页面板就是空的（2026-12-04）。有哪几页由宿主说（web/reader/library-bootstrap.js），这里只照办。 */
- const hostMenu=window.__megulitReaderHost?.menu||null,TAB_KEY=hostMenu?.key||'megulit-menu-tab',offered=key=>!hostMenu?.tabs||hostMenu.tabs.includes(key);
+ const hostMenu=window.__megulitReaderHost?.menu||null,TAB_KEY=hostMenu?.key||'megulit-menu-tab',offered=key=>hostMenu?.tabs?hostMenu.tabs.includes(key):key!=='video'/* 看影视时才有（web/reader/video-host.js） */;
  const style=document.createElement('style');style.textContent=`
  .megulit-cn-dialog { --menu-bg:var(--theme-surface,#18181b);--menu-border:var(--theme-border,#34343a);--menu-accent:var(--theme-primary,#e0495a); background:var(--menu-bg)!important;color:var(--theme-text,#e8e9ec)!important;border:1px solid var(--menu-border)!important;border-radius:16px!important;box-shadow:0 16px 60px #0005!important;padding:0!important;width:520px!important;max-width:calc(100vw - 24px)!important;max-height:calc(var(--megulit-screen-height,100vh) - 24px)!important;overflow:hidden!important;font:14px/1.55 'Microsoft YaHei',sans-serif!important; }
  .megulit-cn-dialog form { display:flex;flex-direction:column;height:min(730px,calc(var(--megulit-screen-height,100vh) - 26px));margin:0; }
@@ -245,7 +245,7 @@
    if(n.classList.contains('megulit-learning-panel')||n.querySelector('.megulit-learning-panel'))panels.learn.append(n);
    else if(n.querySelector('[name=font]')){n.style.display='none';general.append(n);}else panels.translate.append(n);
   }
-  content.append(panels.translate,group,panels.learn,panels.voice,panels.log,panels.misc,panels.hotkeys,panels.about);form.prepend(header,nav,content);if(footer)form.append(footer);
+  content.append(panels.video,panels.translate,group,panels.learn,panels.voice,panels.log,panels.misc,panels.hotkeys,panels.about);form.prepend(header,nav,content);if(footer)form.append(footer);
   bridge.calibrationMenuOpened?.(dialog);
   // Resizable like a normal window: drag any edge or corner. Size is remembered; double-click an edge to reset.
   // Normal window and translation overlay have very different sizes, so each mode remembers its own menu size.

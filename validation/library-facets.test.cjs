@@ -144,7 +144,7 @@ test('作品库筛选：四种作品各维度的值和计数，类型决定可�
     const { total, facets } = libraryFilterOptions(items, state, { labels, now: NOW });
     assert.equal(total, kind === 'novel' ? 2 : 1);
     assert.equal(facets[0].key, 'kind');
-    assert.deepEqual(Object.fromEntries(facets[0].options.map(o => [o.key, o.count])), { gal: 1, otome: 1, comic: 1, novel: 2 });
+    assert.deepEqual(Object.fromEntries(facets[0].options.map(o => [o.key, o.count])), { gal: 1, otome: 1, comic: 1, novel: 2, video: 0 });
     assert.deepEqual(facets.slice(1).map(f => f.key).sort(), Object.keys(expected).sort(), kind);
     assert.deepEqual(facets.find(f => f.key === 'libraryStatus').options.map(o => o.key), ['unplayed', 'playing', 'finished', 'onhold', 'dropped', 'unmarked']);
     for (const [facet, value] of Object.entries(expected)) {
@@ -162,9 +162,9 @@ test('作品库类型多选仍能取得四类选中状态和计数，旧收藏�
   const kinds = state => libraryFilterOptions(items, state, { labels, now: NOW }).facets.find(f => f.key === 'kind')
     .options.map(o => [o.key, o.count, o.selected]);
   assert.deepEqual(kinds({ kind: ['comic'], sub: ['shoujo'] }),
-    [['gal', 0, false], ['otome', 0, false], ['novel', 0, false], ['comic', 1, true]]);
+    [['gal', 0, false], ['otome', 0, false], ['novel', 0, false], ['comic', 1, true], ['video', 0, false]]);
   assert.deepEqual(kinds({ kind: ['gal', 'otome'] }),
-    [['gal', 1, true], ['otome', 1, true], ['novel', 2, false], ['comic', 1, false]]);
+    [['gal', 1, true], ['otome', 1, true], ['novel', 2, false], ['comic', 1, false], ['video', 0, false]]);
   const saved = { genres: ['otome'] };
   assert.deepEqual(items.filter(item => passesFilters(item, saved, NOW)).map(item => item.id), ['o']);
   const genres = libraryFilterOptions(items, saved, { labels, now: NOW }).facets.find(f => f.key === 'genres');

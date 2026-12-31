@@ -7,6 +7,9 @@ import {modules} from './module-list.js';
 import {sendable,withOldNames,restoreState,onStateChange} from './storage-names.js';
 import {installLearningNotice} from './learning-notice.js';
 import {installHostTransport} from './host-transport.js';
+import {installVideo} from './video-host.js';
+/* 影视（web/video-player.js）用的是同一个宿主，多了字幕那几行：字幕由阅读层的模块画，排版在 video-host.js */
+const watching=new URLSearchParams(location.search).has('video');let video=null;if(watching)document.body.classList.add('megulit-video-host');
 const internal=window.__TAURI_INTERNALS__,native=internal.invoke.bind(internal),api=(action,params={})=>native('service',{request:{action,...params}});
 /* 设置面板里 Anki 路径旁的「浏览…」（modules/v4.js）：和游戏宿主一样接原生的选文件 */
 window.__megulitPickExecutable=()=>native('pick_executable');
@@ -27,16 +30,20 @@ function dockPlace(){const d=document.querySelector('.megulit-cn-dialog[open]:no
 let pageControls=()=>[];
 /* 胶囊：文库有自己的位置（右下角起，可拖走），不动游戏里那一个；只在阅读页打开时出现 */
 /* 设置面板：这里只有和书页有关的几页（校准、内嵌、对话记录、热键是游戏画面上的事），停在哪一页单独记，不动游戏里那一份 */
-window.__megulitReaderHost={kind:'library',view:()=>area,menu:{key:'megulit-menu-tab-library',tabs:['translate','learn','voice','misc']},capsule:{key:'megulit-capsule-library',home:{out:{on:true,x:1e5,y:1e5}},visible:()=>capsule.shown&&!capsule.docked,
+window.__megulitReaderHost={kind:watching?'video':'library',view:()=>area,menu:watching?{key:'megulit-menu-tab-video',tabs:['video','text','translate','learn','voice','misc']}:{key:'megulit-menu-tab-library',tabs:['translate','learn','voice','misc']},capsule:{key:'megulit-capsule-library',home:{out:{on:true,x:1e5,y:1e5}},visible:()=>capsule.shown&&!capsule.docked,
  area:()=>({w:innerWidth-capsule.right,h:innerHeight-capsule.bottom}),obstacles:()=>{try{return pageControls()||[];}catch{return [];}}}};
 function deliver(result){for(const reply of result?.replies||[]){const fn=window.__megulitChinese?.[reply.method];if(typeof fn==='function')fn(...reply.args);}}
-function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i),value=localStorage.getItem(key);if(sendable(key,value))values[key]=value;}return withOldNames(values);}
+function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i),value=localStorage.getItem(key);if(sendable(key,value))values[key]=value;}
+ /* 影视里按作品改的字幕样式已经单独存了（videoStyle）：通用的那一份照原来的，不带进游戏 */
+ if(watching&&uiState[STYLE]!=null)values[STYLE]=uiState[STYLE];return withOldNames(values);}
+const STYLE='megulit-gal-settings';
 const preserve=()=>{uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});};
 window.__megulitTranslateRequest=payload=>{let message;try{message=JSON.parse(payload);}catch{return;}
  if(message.type==='uiState'){preserve();return;}
  /* 毛玻璃面板的位置（background.js）：游戏里交给桥去读游戏画面，这里面板背后就是主窗口的书页，交给 lookup-host.js 在这一层下面垫模糊 */
  if(message.type==='galGlass'){window.parent.dispatchEvent(new window.parent.CustomEvent('megulit-lookup-glass',{detail:{rects:message.rects}}));return;
 }
+ if(video&&!message.type){video.translate(message);return;}
  /* 没有 type 的是整句翻译请求，galHitRegions 是游戏窗口的点击区：这里都没有对应的东西 */
  if(!message.type||message.type==='galHitRegions')return;
  api('reader_message',{scope:'library',message,context}).then(deliver).catch(error=>{status.textContent=String(error);});
@@ -68,7 +75,7 @@ function event(message){const b=window.__megulitChinese;if(!message||!b)return;
  if(message.learningMessage||message.learningRecovered||message.learningRubyError)b.learningStatus?.(message);
 }
 /* 鼠标落在卡片、面板、胶囊上时这一层才接事件，其余位置让给下面的书页（lookup-host.js 同一条规则） */
-const solid=(x,y)=>{const hit=document.elementFromPoint(x,y);return !!hit&&hit!==document.documentElement&&hit!==document.body&&!hit.closest('#reader-host');};
+const solid=(x,y)=>{const hit=document.elementFromPoint(x,y);return !!hit&&hit!==document.documentElement&&hit!==document.body&&(!hit.closest('#reader-host')||!!video?.solid(hit));};
 try{
  const home=await api('home',{preferencesOnly:true}),saved=await api('ui_state'),bootstrap=await api('reader_bootstrap');
  uiState=saved;window.__megulitEngines=bootstrap.engines;window.__megulitModelLists=bootstrap.models||{};window.__megulitNativePreferences=bootstrap.native;window.__megulitReaderLayout=bootstrap.readerLayout;
@@ -78,10 +85,13 @@ try{
  for(const name of modules){
   /* 游戏字体：阅读层给游戏台词用的 */
   if(name==='local-font')continue;
+  /* 游戏里译文放不下就只露一行、滚轮往下看；影视的字幕自己缩字号（video-host.js），不走这条 */
+  if(watching&&name==='game-fit')continue;
   const script=document.createElement('script');script.src='modules/'+name+'.js';
   await new Promise((resolve,reject)=>{const failed=error=>{removeEventListener('error',failed);reject(Error(name+': '+(error.message||'Script load failed')));};addEventListener('error',failed);script.onload=()=>{removeEventListener('error',failed);resolve();};script.onerror=failed;document.head.append(script);});
  }
  const b=window.__megulitChinese;
+ if(watching)video=installVideo({b,use:value=>{context=value;}});
  /* 和游戏里一样记一次「看过这个词」，出处是这本书、这一句 */
  const viewed=new WeakSet();new MutationObserver(()=>{for(const card of document.querySelectorAll('.megulit-selection-card')){if(viewed.has(card))continue;const surface=card.querySelector('.megulit-word-heading strong')?.textContent?.trim();if(surface){viewed.add(card);api('reader_message',{scope:'library',context,message:{type:'lookupViewed',surface,operationId:crypto.randomUUID()}}).catch(()=>{});}}}).observe(document.body,{childList:true,subtree:true});
  await import('./word-status.js');installLearningNotice(b);
@@ -98,8 +108,10 @@ try{
    if(HOST_ICONS[action.icon]){button.innerHTML=HOST_ICONS[action.icon];button.title=action.label;button.setAttribute('aria-label',action.label);}else button.textContent=action.label;
    home.insertBefore(button,bar?before:null);}};
  window.__megulitLibraryHost={
-  solid,
-  setContext:value=>{context=value&&typeof value==='object'?value:{};},
+  solid,video:video?.host||null,
+  /* 影视里的外语字幕：和学习模式同一个标记，点读框按这种语言查（Weblio 这些日语专用的收起来） */
+  setContext:value=>{context=value&&typeof value==='object'?value:{};const tag=context.studyLanguage;
+   b.studyLine=tag&&!/^ja(-|$)/.test(tag)?{languages:[tag,context.assistLanguage||'zh'],text:context.sentence||'',original:context.sentence||'',hookSequence:null}:null;},
   /* 点读框可以用的范围（主窗口顶栏以下） */
   setArea:value=>{area=value&&typeof value==='object'?value:{};},
   word:async request=>{const found=await b.lookupAt(request);if(found)hostActions(request.actions);return found;},
@@ -143,7 +155,7 @@ try{
  document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.cancelBubble||e.defaultPrevented||!listeners.back.size)return;const d=dockedDialog();if(!d||d.hasAttribute('data-dock-parked'))return;
   e.preventDefault();e.stopImmediatePropagation();for(const fn of listeners.back)try{fn();}catch{}},true);
  const READING_KEYS=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' ']);
- addEventListener('keydown',e=>{if(e.defaultPrevented||!READING_KEYS.has(e.key)||e.ctrlKey||e.altKey||e.metaKey||e.target?.closest?.('input,textarea,select,[contenteditable],[role=slider],[role=tab],.megulit-cn-dialog'))return;
+ addEventListener('keydown',e=>{if(watching||e.defaultPrevented||!READING_KEYS.has(e.key)||e.ctrlKey||e.altKey||e.metaKey||e.target?.closest?.('input,textarea,select,[contenteditable],[role=slider],[role=tab],.megulit-cn-dialog'))return;
   e.preventDefault();const page=window.parent;window.frameElement?.blur();page.focus();page.dispatchEvent(new page.KeyboardEvent('keydown',{key:e.key,code:e.code,shiftKey:e.shiftKey,bubbles:true,cancelable:true}));});
  /* 指针离开卡片 / 面板 / 胶囊（且没有按着拖动）就把事件还给书页 */
  addEventListener('pointermove',e=>{if(!e.buttons&&!solid(e.clientX,e.clientY)&&window.frameElement)window.frameElement.style.pointerEvents='none';},true);

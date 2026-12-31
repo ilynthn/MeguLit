@@ -153,11 +153,11 @@ Invoke-NativeStep 'gamestyleprobe' -Sources @('native/Build-GameStyleProbe.ps1',
 Invoke-NativeStep 'startupisland' -Sources @('native/Build-StartupIsland.ps1','native/*.cs','native/splash-logo-cape.png','native/splash-logo-rest.png') -Outputs @('native/StartupIsland.exe') {
 & (Join-Path $taskRoot 'native/Build-StartupIsland.ps1') -OutputPath (Join-Path $taskRoot 'native/StartupIsland.exe')
 }
-Invoke-NativeStep 'csharp-helpers' -Sources @('native/*.cs') -Outputs @('native/GameProcess.exe','native/HookInjector32.exe','native/HookInjector64.exe','native/ColdCapture32.exe','native/ColdCapture64.exe','native/KeyVault.exe','native/RuntimeHarvest.exe','native/ColdDesk.exe') {
+Invoke-NativeStep 'csharp-helpers' -Sources @('native/*.cs') -Outputs @('native/GameProcess.exe','native/HookInjector32.exe','native/HookInjector64.exe','native/ColdCapture32.exe','native/ColdCapture64.exe','native/KeyVault.exe','native/RuntimeHarvest.exe','native/ColdDesk.exe','native/JobRun.exe') {
 & $taskCsc /nologo /deterministic+ /target:exe /optimize+ ("/out:" + (Join-Path $taskRoot 'native\GameProcess.exe')) (Join-Path $taskRoot 'native\GameProcess.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Native game process helper build failed' }
 # The hook injectors (one per game bitness) and the API key vault were only shipped as prebuilt binaries; build them here.
-foreach ($taskHelper in @(@('HookInjector32.exe','/platform:x86','HookInjector.cs','HookTarget.cs'),@('HookInjector64.exe','/platform:x64','HookInjector.cs','HookTarget.cs'),@('ColdCapture32.exe','/platform:x86','ColdCapture.cs'),@('ColdCapture64.exe','/platform:x64','ColdCapture.cs'),@('KeyVault.exe','/reference:System.Security.dll','KeyVault.cs'),@('RuntimeHarvest.exe','/platform:x64','RuntimeHarvest.cs'))) {
+foreach ($taskHelper in @(@('HookInjector32.exe','/platform:x86','HookInjector.cs','HookTarget.cs'),@('HookInjector64.exe','/platform:x64','HookInjector.cs','HookTarget.cs'),@('ColdCapture32.exe','/platform:x86','ColdCapture.cs'),@('ColdCapture64.exe','/platform:x64','ColdCapture.cs'),@('KeyVault.exe','/reference:System.Security.dll','KeyVault.cs'),@('RuntimeHarvest.exe','/platform:x64','RuntimeHarvest.cs'),@('JobRun.exe','/platform:x64','JobRun.cs'))) {
  & $taskCsc /nologo /deterministic+ /target:exe /optimize+ $taskHelper[1] ('/out:' + (Join-Path $taskRoot ('native\' + $taskHelper[0]))) @($taskHelper[2..($taskHelper.Count-1)] | ForEach-Object { Join-Path $taskRoot ('native\' + $_) })
  if ($LASTEXITCODE -ne 0) { throw "Native helper build failed: $($taskHelper[0])" }
 }

@@ -11,7 +11,7 @@ import { KINDS, STATUS_KEYS, libraryStatusName } from './library-items.js';
 const messages = {
   zh: {
     filter: '筛选', clear: '清空', total: count => `${count} 部`, pending: '作品资料更新中', hint: '选几个条件来筛选库', find: facet => `在「${facet}」里找`, remove: name => `移除「${name}」`,
-    kind: { gal: 'Galgame', otome: '乙女游戏', novel: '小说', comic: '漫画' },
+    kind: { gal: 'Galgame', otome: '乙女游戏', novel: '小说', comic: '漫画', video: '影视' },
     facets: { kind: '作品类型', sub: '细分类别', genres: '类型', themes: '题材', brand: '品牌 / 社团', length: '时长', year: '年代', play: '打开记录', adapt: '适配', engine: '引擎', chinese: '中文', installed: '安装', source: '来源', time: '阅读时长',
       libraryStatus: '标记状态', releasedFrom: '发行年月', releasedTo: '发行年月', releaseYear: '发行 / 出版年份', language: '语言', author: '作者', publication: '连载状态', format: '文件格式', availability: '文件可用性' },
     range: { from: month => `${month} 起`, to: month => `至 ${month}` },
@@ -26,7 +26,7 @@ const messages = {
   },
   en: {
     filter: 'Filter', clear: 'Clear all', total: count => count === 1 ? '1 game' : `${count} games`, pending: 'Updating work details', hint: 'Pick a few conditions to filter the library', find: facet => `Find in ${facet}`, remove: name => `Remove ${name}`,
-    kind: { gal: 'Galgame', otome: 'Otome', novel: 'Novels', comic: 'Comics' },
+    kind: { gal: 'Galgame', otome: 'Otome', novel: 'Novels', comic: 'Comics', video: 'Shows & films' },
     facets: { kind: 'Type', sub: 'Subcategory', genres: 'Genre', themes: 'Theme', brand: 'Brand / studio', length: 'Length', year: 'Release period', play: 'Last opened', adapt: 'Support', engine: 'Engine', chinese: 'Chinese', installed: 'Installed', source: 'Source', time: 'Reading time',
       libraryStatus: 'Status', releasedFrom: 'Released', releasedTo: 'Released', releaseYear: 'Release or publication year', language: 'Language', author: 'Author', publication: 'Publication status', format: 'File format', availability: 'File availability' },
     range: { from: month => `From ${month}`, to: month => `Until ${month}` },
@@ -41,7 +41,7 @@ const messages = {
   },
   ja: {
     filter: '絞り込み', clear: 'すべて解除', total: count => `${count} 本`, pending: '作品情報を更新中', hint: '条件を選んでライブラリを絞り込みます', find: facet => `「${facet}」内を検索`, remove: name => `「${name}」を外す`,
-    kind: { gal: 'ギャルゲー', otome: '乙女ゲーム', novel: '小説', comic: '漫画' },
+    kind: { gal: 'ギャルゲー', otome: '乙女ゲーム', novel: '小説', comic: '漫画', video: 'アニメ・ドラマ' },
     facets: { kind: '作品の種類', sub: 'サブカテゴリ', genres: 'ジャンル', themes: '題材', brand: 'ブランド・サークル', length: '長さ', year: '年代', play: '開いた履歴', adapt: '対応', engine: 'エンジン', chinese: '中国語', installed: 'インストール', source: '入手元', time: '読書時間',
       libraryStatus: 'ステータス', releasedFrom: '発売年月', releasedTo: '発売年月', releaseYear: '発売年・出版年', language: '言語', author: '著者', publication: '連載状況', format: 'ファイル形式', availability: 'ファイルの保存状況' },
     range: { from: month => `${month} から`, to: month => `${month} まで` },
@@ -244,15 +244,16 @@ export const libraryFilter = {
 
 /* 一个条件的显示名：类型、题材、时长取 model.workLabels，品牌取作品资料里的名字，其余取上面的三语文案 */
 const languageNames = new Map();
+const VIDEO_FORMS = { anime: { zh: '动画', en: 'Animation', ja: 'アニメ' }, series: { zh: '电视剧', en: 'TV series', ja: 'ドラマ' }, film: { zh: '电影', en: 'Films', ja: '映画' } };
 export function filterValueName(facet, key, list, labels, locale, kinds = state.kind) {
   const text = filterMessages(locale);
   const books = labels?.books;
   const localized = entry => entry?.[locale] || entry?.zh || key;
   if (facet === 'genres' || facet === 'themes' || facet === 'length') return localized(labels?.[facet]?.[key] || books?.[facet]?.[key]);
-  if (facet === 'sub') return localized(books?.sub?.novel?.[key] || books?.sub?.comic?.[key]);
+  if (facet === 'sub') return VIDEO_FORMS[key] ? localized(VIDEO_FORMS[key]) : localized(books?.sub?.novel?.[key] || books?.sub?.comic?.[key]);
   if (facet === 'publication') return localized(books?.status?.[key]);
   if (facet === 'libraryStatus') {
-    const types = new Set((kinds || []).map(kind => kind === 'comic' || kind === 'novel' ? 'book' : 'game'));
+    const types = new Set((kinds || []).map(kind => kind === 'comic' || kind === 'novel' ? 'book' : kind === 'video' ? 'mixed' : 'game'));
     return libraryStatusName(key, locale, types.size === 1 ? [...types][0] : 'mixed');
   }
   if (facet === 'language') {

@@ -12,6 +12,12 @@ function lookup(db, files = false) {
   return key => {
     const match = typeof key === 'string' && /^(game|book):([^\x00-\x1f]{1,300})$/.exec(key);
     if (!match) throw Error('LIBRARY_ITEM_INVALID');
+    /* 视频和小说、漫画一样是 book: 开头，编号自己带 video-（services/video/store.cjs） */
+    const video = match[1] === 'book' && /^video:(.+)$/.exec(match[2]);
+    if (video) {
+      if (!require('./video/store.cjs').exists(db, video[1])) throw Error('LIBRARY_ITEM_MISSING');
+      return { source: 'video', local_path: '' };
+    }
     const row = (match[1] === 'game' ? game : book).get(match[2]);
     if (!row) throw Error('LIBRARY_ITEM_MISSING');
     return row;

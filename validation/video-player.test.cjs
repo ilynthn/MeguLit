@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 播放页：真实的服务和 web/ 在无头 Edge 里放当场生成的片子（tools/video-sample.cjs），视频从本机临时起的 HTTP 服务来，
+   链接没有扩展名、带口令、会跳转。字幕和查词卡是真的阅读层（reader/library.html?video）。没装 Edge 时跳过。 */
+const { test, before, after } = require('node:test'), assert = require('node:assert/strict');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
+const { pathToFileURL } = require('node:url');
+const { openAppPage } = require('./helpers/edge-page-ready.cjs');
+const { startService, startWeb, startEdge } = require('./library-views-perf.cjs');
+const { sample, srt } = require('../tools/video-sample.cjs');
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const web = file => import(pathToFileURL(path.join(__dirname, '..', 'web', file)).href);
+const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file => file && fs.existsSync(file));
+
+test('三种语言的文字和错误说法一条不缺', async () => {
+  const { videoTexts: { WORDS, ERRORS }, videoError } = await web('video-i18n.js');
+  const shape = value => Object.fromEntries(Object.entries(value).map(([key, one]) => [key, typeof one === 'object' ? shape(one) : typeof one]));
+  assert.deepEqual(shape(WORDS.en), shape(WORDS.zh)); assert.deepEqual(shape(WORDS.ja), shape(WORDS.zh));
+  for (const [code, list] of Object.entries(ERRORS)) assert.ok(list.length === 3 && list.every(Boolean), code);
+  /* 服务会报的每个代码页面都有说法 */
+  const folder = path.join(__dirname, '..', 'services', 'video'), files = fs.readdirSync(folder, { recursive: true }).filter(name => name.endsWith('.cjs'));
+  const codes = new Set(files.flatMap(name => fs.readFileSync(path.join(folder, name), 'utf8').match(/'VIDEO_[A-Z_]+'/g) || []).map(one => one.slice(1, -1)));
+  const generic = new Set(['VIDEO_CANCELLED', 'VIDEO_CLIP_INVALID', 'VIDEO_COVER_INVALID', 'VIDEO_OFFSET_INVALID', 'VIDEO_PROGRESS_INVALID', 'VIDEO_SESSION_CLOSED', 'VIDEO_SUBTITLE_ROLE', 'VIDEO_STREAM_REFUSED', 'VIDEO_STREAM_OFFLINE', 'VIDEO_STREAM_ORIGIN', 'VIDEO_STREAM_SIZE', 'VIDEO_STREAM_TYPE']);
+  assert.deepEqual([...codes].filter(code => !ERRORS[code] && !generic.has(code)), []);
+  assert.equal(videoError('VIDEO_LINK_EXPIRED', 'zh'), '链接过期了，重新复制一条');
+});
+
+test('字幕按时间取、按句跳，偏移两头都算进去', async () => {
+  const { textAt, sentences, step, formatOffset } = await web('video-cues.js');
+  const cues = [{ start: 1, end: 3, text: 'a' }, { start: 2, end: 4, text: 'b' }, { start: 10, end: 12, text: 'c' }];
+  assert.deepEqual(textAt(cues, 2.5).map(one => one.text), ['a', 'b']);
+  assert.deepEqual(textAt(cues, 2.5, 2).map(one => one.text), []);
+  assert.deepEqual(textAt(cues, 12.5, 2).map(one => one.text), ['c']);
+  const list = sentences(cues);
+  assert.equal(step(list, 0, 0, 1).start, 1); assert.equal(step(list, 6, 0, 0).start, 2); assert.equal(step(list, 6, 0, 1).start, 10); assert.equal(step(list, 11, 0, 1), null);
+  assert.equal(step(list, 6, 1, 1).start, 11);
+  assert.deepEqual([formatOffset(1500), formatOffset(-100), formatOffset(0)], ['+1.5', '−0.1', '0.0']);
+});
+
+test('录下来的原声是能放的 wav', async () => {
+  const { wav } = await web('video-capture.js'), bytes = Buffer.from(wav([new Float32Array([0, 0.5, -1])], 24000));
+  assert.equal(bytes.toString('latin1', 0, 4) + bytes.toString('latin1', 8, 12), 'RIFFWAVE'); assert.equal(bytes.length, 50); assert.equal(bytes.readInt16LE(48), -32767);
+});
+
+const LINES = Array.from({ length: 9 }, (_, at) => ({ start: 1 + at * 4, end: 4 + at * 4, text: ['今日はいい天気ですね', '一緒に散歩に行きませんか', '駅の前で待っています'][at % 3] + (at + 1) }));
+let edge, service, page, media, temp, home, expired = false;
+before(async () => {
+  if (!hasEdge) return;
+  temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-video-player-'));
+  const root = path.join(temp, 'root'); fs.mkdirSync(root);
+  /* 日语词典太大，不进仓库；点词用当场做的一本三个词的英语词典 */
+  const lib = require('../core/study-dictionary.cjs'), folder = path.join(root, 'runtime/dictionaries/study'); fs.mkdirSync(folder, { recursive: true });
+  const db = new (require('node:sqlite').DatabaseSync)(path.join(folder, lib.filename)), write = lib.writer(db);
+  write.add('en', 'oewn', { word: 'line', pos: 'n', definitions: [{ gloss: 'a formation of people one behind another', ili: 'i1' }] }); write.equivalent('i1', ['队伍']); write.finish(); db.close();
+  const made = sample({ seconds: 40, tracks: [{ language: 'zh', name: '国语', pitch: 300 }, { language: 'ja', name: '日本語', pitch: 600 }] });
+  const mkv = made.mkv([{ language: 'ja', name: '日本語', lines: LINES }, { language: 'zh', name: '简体', lines: LINES.map((one, at) => ({ ...one, text: '这是中文第' + (at + 1) + '句' })) }, { language: 'en', name: 'English', lines: LINES.map((one, at) => ({ ...one, text: 'This is line ' + (at + 1) })) }, { language: 'ja', codec: 'pgs', lines: LINES.slice(0, 1) }]), hls = made.hls();
+  fs.writeFileSync(path.join(temp, '外挂.srt'), srt(LINES.map(one => ({ ...one, text: '中文' + one.text.at(-1) }))));
+  media = http.createServer((req, res) => {
+    if (req.url === '/a?token=T1') { res.writeHead(302, { Location: '/b?sign=T2' }); res.end(); return; }
+    if (expired) { res.writeHead(403); res.end(); return; }
+    const data = req.url.startsWith('/b') ? mkv : hls[req.url.slice(5)];
+    if (!data) { res.writeHead(404); res.end(); return; }
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''), start = range ? Number(range[1]) : 0, end = Math.min(data.length - 1, range?.[2] ? Number(range[2]) : Infinity);
+    res.writeHead(range ? 206 : 200, { 'Content-Type': 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, ...(range ? { 'Content-Range': `bytes ${start}-${end}/${data.length}` } : {}) });
+    res.end(data.subarray(start, end + 1));
+  });
+  await new Promise(done => media.listen(0, '127.0.0.1', done));
+  home = 'http://127.0.0.1:' + media.address().port;
+  service = startService(root); page = await startWeb(service); edge = await startEdge(path.join(temp, 'edge'));
+  /* 阅读层那个 iframe 在桌面里走 Tauri，这里接到同一个服务上 */
+  await edge.send('Page.addScriptToEvaluateOnNewDocument', { source: `if(location.pathname.includes('/reader/'))window.__TAURI_INTERNALS__={transformCallback:f=>{const i=Math.floor(Math.random()*1e9);window['_'+i]=f;return i},unregisterCallback(){},invoke:async(cmd,args)=>{if(cmd!=='service')return null;const r=await fetch('/svc',{method:'POST',body:JSON.stringify(args.request)}).then(x=>x.json());if(!r.ok)throw r.error;return r.data}};` });
+  await openAppPage(edge, 'home', `http://127.0.0.1:${page.address().port}/#%7B%7D`);
+  await until('!!window.__megulitTest', '页面就绪');
+  await edge.evaluate(`(()=>{document.querySelectorAll('dialog').forEach(d=>d.remove());const T=window.__T={posts:[]},real=window.fetch;
+    window.fetch=async(u,o)=>{if(String(u).includes('/clip/')){const b=new Uint8Array(await o.body.arrayBuffer());const n=new DataView(b.buffer).getUint32(0,true);T.posts.push({image:n,wav:String.fromCharCode(...b.slice(4+n,8+n)),audio:b.length-4-n,loud:b.slice(4+n+44).some(x=>x)})}return real(u,o)}})()`);
+});
+after(async () => { await edge?.stop(); page?.close(); media?.closeAllConnections(); media?.close(); await service?.stop().catch(() => {}); await sleep(300); try { if (temp) fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
+async function until(js, what, ms = 20000) { for (let at = 0; at < ms / 100; at++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(100); } assert.fail(`没有等到：${what} ` + await edge.evaluate(`JSON.stringify({text:document.querySelector('.vp-note:not([hidden])')?.innerText||document.querySelector('.vh-error')?.textContent||'',at:document.querySelector('.vp-video')?.currentTime,paused:document.querySelector('.vp-video')?.paused,rows:window.__rows?.(),code:document.querySelector('.vp-video')?.error?.message})`)); }
+const paste = url => edge.evaluate(`(()=>{const i=document.querySelector('.vh-paste input'),d=new DataTransfer();d.setData('text',${JSON.stringify(url)});i.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}))})()`);
+const key = value => edge.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(value)},bubbles:true,cancelable:true}))`);
+async function mouse(at) { await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at }); await sleep(80); for (const type of ['mousePressed', 'mouseReleased']) await edge.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 }); }
+const V = "document.querySelector('.vp-video')";
+/* 字幕在阅读层那个 iframe 里：[原文, 第二行, 第三行]，看不见的给空 */
+const ROWS = `(window.__rows=()=>{const d=document.querySelector('iframe.mg-lookup-host')?.contentDocument;if(!d)return ['','',''];const g=n=>{if(!n||!n.textContent.trim())return '';const c=d.defaultView.getComputedStyle(n);return c.display==='none'||c.visibility==='hidden'||Number(c.opacity)<.05?'':n.dataset.row||n.matches('.megulit-cn-row')?n.textContent.trim():[...n.querySelectorAll('.char-token')].map(x=>x.dataset.char||x.textContent).join('')||n.textContent.trim()};return [g(d.querySelector('.megulit-hook-reader .sentence-text')),g(d.querySelector('.megulit-hook-reader .megulit-cn-row')),g(d.querySelector('[data-row=third]'))]})()`;
+const rows = () => edge.evaluate(ROWS);
+const CARD = "!!document.querySelector('iframe.mg-lookup-host')?.contentDocument.querySelector('.megulit-selection-card')";
+const mode = name => edge.evaluate(`(()=>{const b=document.querySelector('[data-vp=subtitles]');if(document.querySelector('.vp-menu').hidden)b.click();document.querySelector('[data-mode=${name}]').click();if(!document.querySelector('.vp-menu').hidden)b.click()})()`);
+async function clickWord(word) {
+  await mouse(await edge.evaluate(`(()=>{const f=document.querySelector('iframe.mg-lookup-host'),o=f.getBoundingClientRect(),b=f.contentDocument.querySelectorAll('.megulit-hook-reader .sentence-text .char-token'),t=[...b].map(x=>x.dataset.char||x.textContent),at=t.findIndex((_,i)=>t.slice(i).join('').startsWith('${word}')),r=b[at].getBoundingClientRect();return {x:o.x+r.x+r.width/2,y:o.y+r.y+r.height/2}})()`));
+}
+const skip = !hasEdge && '没装 Edge';
+
+test('粘贴链接就播；三种语言同一句一起出；点词暂停，关掉接着放；做卡的原声和截图是这一句的', { skip, timeout: 120000 }, async () => {
+  await edge.evaluate("window.__megulitTest.navigate('video')");
+  await until("!!document.querySelector('.vh-paste input')", '入口页');
+  /* 真的点一下输入框：没有用户操作过的页面，浏览器不让自动放 */
+  await mouse(await edge.evaluate("(()=>{const b=document.querySelector('.vh-paste input').getBoundingClientRect();return {x:b.x+40,y:b.y+b.height/2}})()"));
+  await paste(home + '/a?token=T1');
+  await until(`${V}?.currentTime>1.2&&${ROWS}[0].includes('天気')`, '放起来并且有内嵌日文字幕');
+  assert.equal(await edge.evaluate('document.documentElement.outerHTML.includes("T1")||document.documentElement.outerHTML.includes("T2")||JSON.stringify(localStorage).includes("T1")'), false, '页面和本地存储里没有口令');
+  assert.deepEqual(await rows(), [LINES[0].text, '这是中文第1句', ''], '默认双语：学的在上，母语在下');
+  await mode('triple'); await until(`(r=>r[1]&&r[2].startsWith('This is line'))(${ROWS})`, '三语');
+  const three = await rows(), at = three[0].at(-1); assert.deepEqual([three[1].match(/\d/)[0], three[2].at(-1)], [at, at], '三行是同一句');
+  await mode('main'); await until(`!${ROWS}[1]&&!${ROWS}[2]&&!!${ROWS}[0]`, '只看原文');
+  await mode('dual'); await until(`!!${ROWS}[0]&&!!${ROWS}[1]`, '又是双语');
+  /* 换成学英语：上面那行换成英文，点词查的是英语词典 */
+  await edge.evaluate("document.querySelector('[data-vp=subtitles]').click();[...document.querySelectorAll('.vp-menu .vp-columns>*')][1].querySelectorAll('[data-pick]')[2].click();if(!document.querySelector('.vp-menu').hidden)document.querySelector('[data-vp=subtitles]').click()");
+  await until(`${ROWS}[0].startsWith('This is line')&&!!${ROWS}[1]`, '英文在上');
+  await clickWord('line');
+  await until(CARD, '查词卡');
+  await until(`${CARD.slice(2)}.innerText.includes('formation of people')`, '英语释义');
+  assert.equal(await edge.evaluate(`${V}.paused`), true);
+  await until('window.__T.posts.length===1', '录好这一句');
+  const clip = await edge.evaluate('window.__T.posts[0]');
+  assert.ok(clip.image > 500 && clip.wav === 'RIFF' && clip.loud, JSON.stringify(clip));
+  const seconds = (clip.audio - 44) / 48000; assert.ok(seconds > 2.4 && seconds < 5, '约三秒：' + seconds);
+  await key('Escape');
+  await until(`!(${CARD})&&!${V}.paused`, '关掉查词卡接着放');
+  /* 查词慢的时候：卡片出来以前画面一直停着，不会先走掉 */
+  await edge.evaluate("(()=>{const w=document.querySelector('iframe.mg-lookup-host').contentWindow,go=w.fetch;w.fetch=async(...a)=>{await new Promise(r=>setTimeout(r,1200));return go.apply(w,a)};window.__fast=()=>{w.fetch=go}})()");
+  await until(`${ROWS}[0].startsWith('This is line')`, '还有一句');
+  await clickWord('This');
+  await edge.evaluate(`window.__moved=false;${V}.addEventListener('play',()=>{window.__moved=true})`);
+  await until(CARD, '慢一点的查词卡');
+  await until(`${CARD.slice(2)}.innerText.includes('未找到完整词条')`, '词典里没有的词要说一声');
+  assert.deepEqual(await edge.evaluate(`[${V}.paused,window.__moved]`), [true, false]);
+  await edge.evaluate('window.__fast()'); await key('Escape');
+  await until(`!(${CARD})&&!${V}.paused`, '关掉以后接着放');
+});
+
+test('上一句、下一句、换音轨、用户改过的热键；图形字幕照实说', { skip, timeout: 120000 }, async () => {
+  await key('d'); const first = await edge.evaluate(`${V}.currentTime`);
+  await key('d'); await until(`Math.abs(${V}.currentTime-${first}-4)<1.5`, '下一句');
+  await key('s'); await until(`Math.abs(${V}.currentTime-${first}-4)<1.5`, '这一句再来一遍');
+  await key('a'); await until(`Math.abs(${V}.currentTime-${first})<1.5`, '上一句');
+  await key('c');
+  assert.match(await edge.evaluate("document.querySelector('.vp-menu').textContent"), /图形字幕/);
+  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.vp-menu [data-pick]')].slice(0,2).map(b=>[b.textContent.replace(/\\s+/g,''),b.ariaChecked])"), [['中文', 'false'], ['日语', 'true']], '默认日语');
+  const at = await edge.evaluate(`${V}.currentTime`);
+  await edge.evaluate("document.querySelector('.vp-menu .vp-columns [data-pick]').click()"); await key('Escape');
+  await until(`${V}.readyState>2&&Math.abs(${V}.currentTime-${at})<3`, '换了音轨还在原来的位置');
+  /* Alt+H 轮着换显示方式，和游戏里切原文是同一个键 */
+  await edge.evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'h',code:'KeyH',altKey:true,bubbles:true,cancelable:true}))");
+  await until("document.querySelector('.vp-toast')?.textContent==='三语'", '换成三语');
+  await mode('dual');
+  /* 字幕列表：点一句跳过去 */
+  await key('l'); await until("document.querySelectorAll('.vp-panel [data-line]').length===9", '字幕列表');
+  await edge.evaluate("document.querySelectorAll('.vp-panel [data-line]')[6].click()"); await until(`Math.abs(${V}.currentTime-25)<2`, '跳到第七句'); await key('l');
+});
+
+test('Alt+T 里多一页影视，改的样式只存在这部影视上', { skip, timeout: 120000 }, async () => {
+  await edge.evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'t',code:'KeyT',altKey:true,bubbles:true,cancelable:true}))");
+  const D = "document.querySelector('iframe.mg-lookup-host').contentDocument";
+  await until(`!!${D}.querySelector('[data-menu-category=video] select')`, '影视那一页');
+  const tabs = await edge.evaluate(`[...${D}.querySelectorAll('.megulit-menu-tabs button')].filter(b=>b.offsetParent).map(b=>b.textContent.trim())`);
+  assert.ok(tabs.includes('影视') && tabs.includes('文字') && !tabs.some(name => /校准|内嵌/.test(name)), tabs.join());
+  await edge.evaluate(`(()=>{const i=${D}.querySelector('[data-menu-category=video] input[type=number]');i.value='1.5';i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+  await key('Escape'); await until(`!${D}.querySelector('.megulit-cn-dialog[open]')`, '面板关了');
+  await sleep(800);
+  const { works } = await service.call({ action: 'video_shelf' }); assert.equal((await service.call({ action: 'video_detail', id: works[0].id })).work.offsetMs, 1500);
+  await service.call({ action: 'video_offset', id: works[0].id, offsetMs: 0 });
+});
+
+test('关掉再打开接着原来的地方；过期了说过期，换一条接着播', { skip, timeout: 120000 }, async () => {
+  await edge.evaluate(`document.querySelector('.vp-seek').value=500;document.querySelector('.vp-seek').dispatchEvent(new Event('change'))`);
+  await until(`${V}.currentTime>19`, '拖到一半');
+  await key('Escape'); await until("!document.querySelector('.vp')&&!!document.querySelector('.vh-still .vh-card')", '回到入口页');
+  expired = true;
+  await edge.evaluate("document.querySelector('.vh-still .vh-card').click()");
+  await until("document.querySelector('.vp-note p')?.textContent==='链接过期了，重新复制一条'", '说过期了');
+  expired = false;
+  await edge.evaluate(`(()=>{const f=document.querySelector('.vp-link');f.querySelector('input').value=${JSON.stringify(home + '/b?sign=new')};f.requestSubmit()})()`);
+  await until(`${V}.currentTime>19&&document.querySelector('.vp-note').hidden`, '接着原来的地方');
+  await key('Escape');
+});
+
+test('m3u8 也能放；库里有「影视」这一类，详情页接着看', { skip, timeout: 120000 }, async () => {
+  await until("!document.querySelector('.vp')&&!!document.querySelector('.vh-paste input')", '入口页');
+  await paste(home + '/hls/index.m3u8');
+  await until(`${V}?.currentTime>1`, 'm3u8 放起来');
+  await key('ArrowRight'); await key('ArrowRight'); await until(`${V}.currentTime>10`, '往后跳'); await key('Escape');
+  await until("!document.querySelector('.vp')", '关了');
+  await edge.evaluate("window.__megulitTest.navigate('library')");
+  await until("document.querySelectorAll('.lm-card [data-open-book^=\"video:\"]').length===2", '库里两部');
+  assert.match(await edge.evaluate("document.querySelector('.lm-card.is-book .lm-meta').textContent"), /影视.*看到/);
+  await edge.evaluate("document.querySelector('.lm-card [data-open-book^=\"video:\"]').click()");
+  await until("!!document.querySelector('.lm-detail .vd .dh-primary')", '详情页');
+  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('[data-vd-tab]')].map(b=>b.textContent)"), ['作品资料', '关联单词', '收录句子']);
+  await edge.evaluate("document.querySelector('.vd .dh-primary').click()");
+  await until(`${V}?.currentTime>1`, '从详情页接着看');
+  await edge.evaluate("window.__megulitTest.navigate('library')"); await until("!document.querySelector('.vp')", '去别的页面播放器就关');
+});

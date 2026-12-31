@@ -258,7 +258,7 @@
     const words=el('div','megulit-word-rows');for(const part of chunk.parts)if(!/記号/.test(posOf(part)))words.append(row(part));block.append(words);list.append(block);
      });
    host.append(list);}
-  else{const entry=result.entries?.[0],sub=el('div','megulit-local-entry');wordHeader(result,entry,sub);if(entry){senses(entry,sub);spellings(result,entry,sub);}else sub.append(el('div','megulit-muted',
+  else{const entry=result.entries?.[0],sub=el('div','megulit-local-entry');wordHeader(result,entry,sub);if(entry){senses(entry,sub);spellings(result,entry,sub);}else sub.append(result.dictionaryMissing?missingDictionary(result.dictionaryMissing):el('div','megulit-muted',
    '未找到完整词条；可调整选区或查看上下文解释'));host.append(sub);if((result.entries?.length||0)>1){const label=el('label','megulit-alternative',result.entries.some(e=>e.match==='reading')?'其他词条 ':'其他同形词条 '),select=el('select');
    /* #1111: other entries of the same spelling, and apart from them the words that only read the same (match 'reading', core/learning-native.cjs entries) */
    const groups=[['同形词条',result.entries.map((e,i)=>[e,i]).filter(([e])=>e.match!=='reading')],['同音词（只是读音相同）',result.entries.map((e,i)=>[e,i]).filter(([e])=>e.match==='reading')]];
@@ -267,6 +267,16 @@
    const replacement={...result,entries:[result.entries[Number(select.value)]]};sub.replaceChildren();wordHeader(replacement,replacement.entries[0],sub);senses(replacement.entries[0],
    sub);spellings(replacement,replacement.entries[0],sub);b.decorateWordActions?.(host.closest('.megulit-selection-card'),current,replacement);place();};label.append(select);host.append(label);}}
  }
+ /* A study language whose dictionary is not on this computer yet: say that, and offer it. b.installStudyDictionary(lang) downloads it and resolves
+    once it can be read; the word is then looked up again. Without it (nothing to download from) only the sentence stands here. */
+ function missingDictionary(lang){const box=el('div','megulit-dictionary-missing'),state=el('p','',({en:say('英语词典还没下载','The English dictionary is not downloaded yet','英語の辞書はまだダウンロードされていません'),
+   ko:say('韩语词典还没下载','The Korean dictionary is not downloaded yet','韓国語の辞書はまだダウンロードされていません')})[lang]||say('中文词典还没下载','The Chinese dictionary is not downloaded yet','中国語の辞書はまだダウンロードされていません'));
+  state.setAttribute('role','status');box.append(state);
+  if(typeof b.installStudyDictionary!=='function')return box;
+  const mine=current,fetchIt=button(say('下载','Download','ダウンロード'),async()=>{fetchIt.disabled=true;state.textContent=say('正在下载词典…','Downloading the dictionary…','辞書をダウンロード中…');place();
+   try{await b.installStudyDictionary(lang);if(current!==mine||!card)return;const where=anchor;close(true);void show(mine,where);}
+   catch{state.textContent=say('没下载成，再试一次','That did not work. Try again.','ダウンロードできませんでした。もう一度お試しください');fetchIt.disabled=false;place();}});
+  box.append(fetchIt);return box;}
  /* #1099 the player's own dictionaries (Settings › 辞典与解释): their entries for this word under the local entry, each labelled with its dictionary */
  function userDict(result,args,host,mine){if(result?.studyLanguage)return;const request=b.v4Request;if(!request)return;const selection=[...String(args.text||'')].slice(args.start,args.end).join('').trim(),m=result?.morphology||{},
   words=[...new Set([m.base,result?.entries?.[0]?.spellings?.[0],selection].filter(Boolean))].slice(0,4);if(!words.length)return;

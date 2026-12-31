@@ -4,7 +4,7 @@
    2026-12-14 (owner: 我们现在的这个gal管理界面实在是太丑了 根本不好用 我觉得是时候默认用steam的形式来管理游戏了):
    左侧常驻侧栏 + 右侧最近货架和统一尺寸的封面网格成为默认视图。 */
 import { gameFacets } from './library-filters.js';
-import { KINDS, STATUS_KEYS, libraryStatusName } from './library-items.js';
+import { KINDS, STATUS_KEYS, libraryStatusName, statusTypeOf } from './library-items.js';
 
 export const LIBRARY_WALL_KEY = 'megulit-library-wall';
 export const LIBRARY_VIEW_KEY = 'megulit-library-view';
@@ -80,11 +80,11 @@ export const nearestSpan = (px, frameWidth) => snapSpan(px, frameWidth > 0 ? fra
 /* 侧栏顶部的下拉：先是条目类型（统一库：Galgame / 乙女 / 小说 / 漫画），再是范围；单选，和筛选浮层（library-filters.js）叠加。
    值都取自 gameFacets，解释只有一处。书没有安装、适配，范围选这些时不在结果里。 */
 /* games / books 是两大类（顶栏合并后旧的「书架」入口跳进来就是 books） */
-export const SCOPES = ['all', 'games', 'gal', 'otome', 'books', 'novel', 'comic', 'installed', 'verified', 'playing', 'collections'];
+export const SCOPES = ['all', 'games', 'gal', 'otome', 'books', 'novel', 'comic', 'video', 'installed', 'verified', 'playing', 'collections'];
 export function scopePasses(game, scope, collected, now = Date.now() / 1000) {
   if (!scope || scope === 'all') return true;
   if (scope === 'games') return !game.isBook;
-  if (scope === 'books') return !!game.isBook;
+  if (scope === 'books') return !!game.isBook && !game.isVideo;
   if (KINDS.includes(scope)) return gameFacets(game, now).kind.includes(scope);
   if (game.isBook) return scope === 'playing' && gameFacets(game, now).play.includes('recent');
   if (game.versions?.length > 1 && ['installed', 'verified', 'collections'].includes(scope)) return game.versions.some(version => scopePasses(version, scope, collected, now));
@@ -149,7 +149,7 @@ export function groupEntries(entries, grouping, { now = Date.now() / 1000, local
     const at = new Map(), statusOf = entry => (entry.games || [entry.game]).find(game => STATUS_KEYS.includes(game?.libraryStatus))?.libraryStatus || 'unmarked';
     for (const entry of entries) { const key = statusOf(entry); if (!at.has(key)) at.set(key, []); at.get(key).push(entry); }
     /* 名字跟着这一组是游戏还是书：全是游戏写「在玩」，全是书写「在读」，混着写「进行中」 */
-    const types = new Set(entries.map(entry => entry.type === 'book' ? 'book' : 'game')), type = types.size === 1 ? [...types][0] : 'mixed';
+    const type = statusTypeOf(entries.flatMap(entry => entry.games || [entry.game]));
     return [...STATUS_KEYS, 'unmarked'].filter(key => at.has(key)).map(key => ({ key: 'status:' + key, label: libraryStatusName(key, locale, type), entries: at.get(key) }));
   }
   if (grouping === 'play') {

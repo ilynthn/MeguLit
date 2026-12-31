@@ -6,6 +6,7 @@
    译文显示、注音这类 gal 设置在游戏里是按游戏存的，文库没有游戏，单独存一份（library-reader-preferences.json）。 */
 const fs = require('node:fs'), path = require('node:path');
 const { readJSON, openStore } = require('./store.cjs');
+const learning = require('./study-learning.cjs'), { base, language: tagOf } = require('../core/study-languages.cjs');
 
 /* 放行的消息：只读或只写学习数据与用户自己的设置 */
 const MESSAGES = new Set(['learningRequest', 'learningSettings', 'learningInstall', 'lookupExplain', 'lookupTranslate', 'lookupCancel',
@@ -16,6 +17,9 @@ const MESSAGES = new Set(['learningRequest', 'learningSettings', 'learningInstal
 const LOOKUPS = new Set(['tokenize_text', 'lookup_exact', 'lookup_at_position', 'scan_sentence']);
 const GAME_ACTIONS = new Set(['markSentence', 'gameFrame', 'ankiScreenshot', 'ankiVoice', 'calibrate',
   'localeStatus', 'localeInstall']);
+
+/* 看影视时按作品存的字幕样式：和游戏里「保存本作品设置」同一套（core/game-style-sync.cjs），键由作品编号算出 */
+const STYLES = new Set(['videoStyle', 'gameStyleConfirm', 'gameStyleUpdate', 'gameStyleImportList', 'gameStyleImportPreview']);
 
 const atomic = (file, value) => { const tmp = file + '.' + process.pid + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(value, null, 2)); fs.renameSync(tmp, file); };
 
@@ -29,14 +33,35 @@ class LibraryReader {
        查词、分词都带 names:false 走同一个实例（learning-native 的 request / tokenize 默认就不带游戏上下文）。
        Reader 自己的 invoke 对这几条命令固定带 names:true（上下文解释也经过它），在这个实例上换掉。 */
     const invoke = this.reader.invoke.bind(this.reader);
-    this.reader.invoke = (command, args = {}) => LOOKUPS.has(command) ? this.lookup(command, args) : invoke(command, args);
+    this.reader.invoke = (command, args = {}) => LOOKUPS.has(command) ? this.lookup(command, args, '', args.studyLanguage) : invoke(command, args);
     this.file = path.join(runtime.folder, 'library-reader-preferences.json');
     /* 点读框刚给出的选区翻译：整句被选中时，收藏句子和做卡用它当这一句的译文 */
     this.translated = null;
+    this.styles = null;
   }
 
-  lookup(command, args, language) {
+  /* 影视的一部作品的样式：没单独存过就是用户的通用设置（text-defaults.json，和游戏同一份） */
+  style(message, context) {
+    const replies = [], { GameStyleSync } = require('../core/game-style-sync.cjs');
+    this.styles ??= new GameStyleSync({ config: this.runtime.folder, styles: 'video' }, () => {});
+    const sync = this.styles, key = require('node:crypto').createHash('sha256').update('video:' + String(context.videoId)).digest('hex');
+    sync.emit = status => replies.push({ method: 'gameStyleStatus', args: [status] });
+    /* 设置页里改过通用设置：每次都从文件重新读 */
+    sync.reloadProfiles();
+    if (message.type === 'videoStyle') sync.profileKey = null;
+    sync.configure({}, { gameStyleKey: key, gameTitle: String(message.title || context.title || sync.gameName || '').slice(0, 180) });
+    const part = ['text', 'position', 'capsule'].includes(message.part) ? message.part : 'all';
+    if (message.type === 'gameStyleConfirm') sync.saveProfile(message.prefs, part, message.key, undefined, message.saveId);
+    if (message.type === 'gameStyleUpdate') sync.updateProfile(message.prefs || {});
+    if (message.type === 'gameStyleImportList') sync.status('importList', { gameStyleImportList: sync.savedWorks() });
+    if (message.type === 'gameStyleImportPreview') { const found = sync.importFrom(String(message.source || ''), 'text'); sync.status('importPreview', { gameStyleImportPart: 'text', gameStyleImportSource: String(message.source || ''), gameStyleImportPrefs: found?.prefs || null, gameStyleImportMap: null }); }
+    return { replies };
+  }
+
+  /* study：这句是什么语言（看外语影视时播放页给的）。英语、韩语、中文走学习模式同一套分词和词典，日语照旧 */
+  lookup(command, args, language, study) {
     if (typeof args?.text !== 'string' || args.text.length > 4000) throw Error('INVALID_READER_TEXT');
+    if (study) return learning.service(this.runtime, this.runtime.root).request(command, args, study, language || this.reader.prefs().learnerLanguage || 'zh', command === 'tokenize_text' ? undefined : this.reader.uiLanguage());
     return this.runtime.learning().request(command, args, language || this.reader.prefs().learnerLanguage || 'zh', { names: false });
   }
 
@@ -48,11 +73,12 @@ class LibraryReader {
 
   preferences() { return require('../core/game-style.js').clean(readJSON(this.file) || {}); }
 
-  /* 这本书（或这篇文章）和这句话：记查词、做卡时的出处 */
+  /* 这本书（或这篇文章、这部视频）和这句话：记查词、做卡时的出处 */
   book(context) {
-    if (!context?.bookId) return {};
+    const id = context?.bookId || context?.videoId;
+    if (!id) return {};
     const db = openStore(this.runtime.root);
-    try { return require('./learning-books.cjs').source(db, String(context.bookId)); } finally { db.close(); }
+    try { return require('./learning-books.cjs').source(db, String(id)); } finally { db.close(); }
   }
 
   /* 做卡的出处：书架上的书；别的页面（日报、网文对照、看视频）自己在 context.source 里说 {kind,workId,title} */
@@ -62,14 +88,29 @@ class LibraryReader {
     try { return require('./learning-books.cjs').cardSource(db, this.runtime.root, String(context.bookId)) || { kind: 'other' }; } finally { db.close(); }
   }
 
+  /* 看视频时做卡：出处写作品和这一集，带上播放页刚录下的这一句原声和截图（没录到就是 null，照旧用合成语音） */
+  async video(context) {
+    if (!context?.videoId) return {};
+    const video = require('./video/index.cjs'), db = openStore(this.runtime.root);
+    let source;
+    try { source = video.source(db, String(context.videoId), String(context.episode || ''), Number(context.time)); } finally { db.close(); }
+    if (!source) return {};
+    const study = this.study(context) || 'ja';
+    return { source, language: study, assistLanguage: tagOf(context.assistLanguage), bookTitle: [...new Set([source.title, source.episodeTitle])].join(' · '), captured: context.clip ? await video.captured(this.runtime.root, context.clip) : null };
+  }
+
+  /* 正在看的是哪种外语；日语是空的 */
+  study(context) { const tag = tagOf(context?.studyLanguage); return tag && base(tag) !== 'ja' ? tag : ''; }
+
   async message(message, context = {}) {
+    if (message && STYLES.has(message.type)) return context?.videoId ? this.style(message, context) : { replies: [] };
     if (!message || typeof message !== 'object' || !MESSAGES.has(message.type)) return { replies: [] };
     const sentence = String(context.sentence || '').slice(0, 1000), translation = String(context.translation || '').slice(0, 1000);
     switch (message.type) {
       case 'learningRequest': {
         /* Reader 里这条消息带 names:true；UniDic 的后处理（r.result）不涉及游戏人名，照旧交给 Reader */
-        if (message.engine === 'unidic' && message.result) break;
-        try { return { replies: [{ method: 'learningDeliver', args: [message.id, await this.lookup(message.command, message.args, message.language), ''] }] }; }
+        if (message.engine === 'unidic' && message.result && !this.study(context)) break;
+        try { return { replies: [{ method: 'learningDeliver', args: [message.id, await this.lookup(message.command, message.args, message.language, this.study(context)), ''] }] }; }
         catch (error) { return { replies: [{ method: 'learningDeliver', args: [message.id, null, error.message] }] }; }
       }
       case 'lookupTranslate': {
@@ -89,6 +130,8 @@ class LibraryReader {
         return { replies: [{ method: 'restoreGalSettings', args: [{ ...this.preferences(), translationPrompt: '' }] },
           { method: 'learningStatus', args: [this.runtime.learning().status()] }] };
       case 'galConfigure':
+        /* 影视里字的样子按作品存（上面 style），这里只收别的几项 */
+        if (context?.videoId) for (const key of Object.keys(require('../core/game-profile.js').pick(message.settings))) delete message.settings[key];
         atomic(this.file, require('../core/game-style.js').clean({ ...this.preferences(), ...message.settings }));
         return { replies: [] };
       case 'galPreview':
@@ -98,7 +141,7 @@ class LibraryReader {
         if (!surface || surface.length > 100 || typeof message.operationId !== 'string' || !/^[a-z0-9-]{8,100}$/i.test(message.operationId)) throw Error('INVALID_LOOKUP');
         const db = openStore(this.runtime.root);
         try {
-          const book = require('./learning-books.cjs').source(db, String(context.bookId || ''));
+          const book = require('./learning-books.cjs').source(db, String(context.bookId || context.videoId || ''));
           require('./unknown-words.cjs').recordLookupInStore(db, this.runtime.root, { ...book, surface, studyLanguage: context.studyLanguage, operationId: message.operationId, sentence: book.bookId ? sentence : '' });
         } finally { db.close(); }
         return { replies: [] };
@@ -107,7 +150,7 @@ class LibraryReader {
       case 'sentenceSave': case 'sentenceDelete': case 'sentenceState': {
         const text = String(message.text || ''), lib = require('./saved-sentences.cjs'), db = openStore(this.runtime.root);
         try {
-          const book = require('./learning-books.cjs').source(db, String(context.bookId || ''));
+          const book = require('./learning-books.cjs').source(db, String(context.bookId || context.videoId || ''));
           const args = { ...book, studyLanguage: context.studyLanguage, text, translation: this.translationOf(text, message.translation || translation), source: 'manual' };
           /* 书里的句子连同位置记进这本书的摘录（阅读页的摘录抽屉读它），摘录自己会写句子表 */
           const excerpt = book.bookId && context.excerpt && typeof context.excerpt === 'object' ? context.excerpt : null;
@@ -123,10 +166,11 @@ class LibraryReader {
       case 'v4': {
         if (GAME_ACTIONS.has(message.action)) return { replies: [{ method: 'v4Deliver', args: [message.id, null, 'LIBRARY_HOST'] }] };
         /* 做卡走词典页同一条路（Reader.v4 的 args.dictionary）：例句是书里这一句，不取游戏画面和游戏语音 */
-        const args = message.args || {};
+        const args = { ...message.args, ...(this.study(context) ? { studyLanguage: this.study(context) } : {}) };
         if (message.action === 'anki') {
           const line = String(args.text || sentence).slice(0, 1000);
-          message = { ...message, args: { ...args, dictionary: true, sentence: line, translation: this.translationOf(line, translation), ...this.book(context), source: this.cardSource(context) } };
+          const { captured: _, ...safe } = args;
+          message = { ...message, args: { ...safe, dictionary: true, sentence: line, translation: this.translationOf(line, translation), ...this.book(context), ...(context.videoId ? await this.video(context) : { source: this.cardSource(context) }) } };
         } else if (['word', 'speak', 'prefetch'].includes(message.action)) {
           /* dictionary:true 在 Reader.v4 里的意思是「不是游戏台词」：读音不套游戏人名和游戏注音，和做卡用同一个读法 */
           message = { ...message, args: { ...args, dictionary: true, sentence: String(args.text || sentence).slice(0, 1000) } };
