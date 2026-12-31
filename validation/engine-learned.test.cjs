@@ -31,6 +31,18 @@ test('这次启动学会的，下次启动一开始就交回去：控制文件�
  assert.deepEqual(two.said(),[{type:'learned',layer:'gpu',text:GPU}]);
  two.h.setProfile(two.h.profile);assert.equal(two.said().length,1,'一个桥只说一次');
 });
+/* Dark Blue 实机 2027-01-01：显卡层把右下角的翻页图标（一个方块）当成正文存了下来，以后每次启动都照用，原文再也藏不掉 */
+test('显卡层以前只靠一个方块学来的：启动时只丢这一份，重新学；别的层的、正常学到的都原样带着',async t=>{
+ const BAD='v=1 rt=800,600,1 bb=800,600 area=0,535,922,132 gh=33.0 from=634,634,568,568 tex=800x600',FONT='v=1 src=gdi size=80 weight=700 face=efbcad';
+ const root=folder(t);for(const [layer,text] of [['gpu',BAD],['font',FONT],['gdi',GDI]])assert.equal(auto.learnedStore(root,KEY,layer,text),true);
+ const g=await start(t,root);assert.deepEqual(g.said(),[],'不交给显卡层');assert.match(g.control(),/#learned gdi /);
+ assert.equal(auto.learnedLoad(root,KEY,'gpu'),null);assert.equal(auto.learnedLoad(root,KEY,'font'),FONT);assert.equal(auto.learnedLoad(root,KEY,'gdi'),GDI);
+ /* 重新学到的照常存、照常用。依次：一行没写满（native/gpuhide/selftest/remember.cpp 的那份）、一行写到右边、从右半边起的两个字、几处起笔 */
+ for(const good of ['v=1 rt=1280,720,1 bb=1280,720 area=0,518,1280,128 gh=32.0 from=340,340,550,550 tex=1792x1504','v=1 rt=800,600,1 bb=800,600 area=0,466,952,96 gh=24.0 from=40,40,490,490 tex=1024x1024',
+  'v=1 rt=800,600,1 bb=800,600 area=0,535,948,132 gh=33.0 from=620,620,568,568 tex=800x600','v=1 rt=800,600,1 bb=800,600 area=0,535,922,132 gh=33.0 from=40,634,568,568 tex=800x600']){
+  await (await start(t,root)).says({type:'hookLearned',layer:'gpu',text:good});
+  assert.deepEqual((await start(t,root)).said(),[{type:'learned',layer:'gpu',text:good}]);assert.equal(auto.learnedLoad(root,KEY,'gpu'),good);}
+});
 test('原生层说对不上了：删掉，再下次重新学；别的层的留着',async t=>{
  const root=folder(t),one=await start(t,root);await one.says(from('gdi',GDI));await one.says(from('keptglyphs','v=1 paste=1f00'));await one.says(from('gdi','none'));
  const text=(await start(t,root)).control();assert.doesNotMatch(text,/#learned gdi/);assert.match(text,/#learned keptglyphs v=1 paste=1f00\r\n$/);
