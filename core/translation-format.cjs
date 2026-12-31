@@ -94,6 +94,18 @@ function englishAnswer(translation, source) {
  const words = latinWords(output).filter(w => !own.has(w.toLowerCase()));
  return words.length >= 2 && words.some(w => /^\p{Ll}{2,}/u.test(w));
 }
+/* a line in another language than Chinese: English words, or two letters running of a script Chinese never uses */
+const otherScript = /[\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Thai}\p{Script=Arabic}]{2}/u;
+const foreignSentence = (translation, source) => englishAnswer(translation, source) || !han.test(String(translation || '')) && otherScript.test(String(translation || ''));
+/* A script that comes with the game (its own languages, a patch, a restored Japanese edition) is Chinese only if its lines are: an English
+   edition paired with the Japanese was shown as the Chinese translation. One word alone (a name, OK) says nothing about its language,
+   so such a line goes with what the script's sentences were so far. seen: that script's own {chinese, foreign}. */
+function scriptForeign(translation, source, seen) {
+ const text = String(translation || '');
+ if (han.test(text)) { seen.chinese++; return false; }
+ if (foreignSentence(text, source)) { seen.foreign++; return true; }
+ return seen.foreign > seen.chinese && latinWords(text).some(w => /\p{Ll}/u.test(w));
+}
 // Kana gives a reliable signal for an echo. Identical kanji-only names and words can be valid in Chinese.
 function untranslatedJapanese(translation, source, target = 'zh') {
  if (/^zh/.test(target) && englishAnswer(translation, source)) return true;
@@ -126,4 +138,4 @@ function joinWraps(text,ended=null){
   out=wrapped?out.trimEnd()+next:out+'\n'+next;}
  return out;
 }
-module.exports={joinWraps,normalizeTranslation,modelTranslation,hasModelCommentary,dialogueEdges,dialogueQuotes,sentenceKey,sameSentence,untranslatedJapanese,englishAnswer,singleResult};
+module.exports={joinWraps,normalizeTranslation,modelTranslation,hasModelCommentary,dialogueEdges,dialogueQuotes,sentenceKey,sameSentence,untranslatedJapanese,englishAnswer,foreignSentence,scriptForeign,singleResult};

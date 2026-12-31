@@ -28,6 +28,7 @@ async function ahead(reader,{count=AHEAD}={}){
  try{
   const {resolveOptions,localEngine}=require('../core/providers.cjs');
   const options=resolveOptions({...prefs,translationPrompt:reader.workPrompt||'',gameMemory:reader.gameMemoryView?.()||null});
+  if(options.learnerLanguage==='en')return 0;/* the store holds Chinese */
   let cancelled=false,inProgress;
   if(localEngine(options.provider,options.baseUrl)){
    t.cancelLocal=()=>{

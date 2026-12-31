@@ -997,7 +997,8 @@ const fillFile=(root,id,sha)=>path.join(indexDir(root,id),'fill-'+String(sha).sl
 const fillStores=new Map();
 function fillStore(root,id,sha){const file=fillFile(root,id,sha);if(!fillStores.has(file))fillStores.set(file,openFill(file));return fillStores.get(file);}
 function openFill(file){let map=new Map(),timer=null;
- const {invalidGeneration}=require('../core/local-generation.cjs');
+ /* a machine answer in English kept by an earlier version (#2834) is dropped, so the line is translated again */
+ const local=require('../core/local-generation.cjs'),{foreignSentence}=require('../core/translation-format.cjs'),invalidGeneration=(value,source)=>local.invalidGeneration(value,source)||foreignSentence(value,source);
  const clean=v=>v==null?v:require('../core/language-tracks.cjs').engineMarkup(v);
  try{const v=JSON.parse(fs.readFileSync(file,'utf8'));if(v.schema===SCHEMA&&v.lines)map=new Map(Object.entries(v.lines).filter(([source,value])=>!invalidGeneration(clean(value),source)));}catch{}
  const save=()=>{timer=null;try{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify({schema:SCHEMA,lines:Object.fromEntries(map)}));fs.renameSync(file+'.tmp',file);}catch{}};
@@ -1207,10 +1208,11 @@ function displayMetadata(runtime,values,missing){
    rebuild). ja[i] is the Japanese line, tr[i] its human translation or '' (a patch line left in Japanese is none);
    source is 'official' for a Chinese release with its Japanese original, 'group' for a translation group's patch. */
 function scriptPairs(root,executable){
+ const {foreignSentence}=require('../core/translation-format.cjs');
  const entry=providerEntry(root,executable,undefined,{runtimeOnly:true});if(!entry)return null;const state=entry[1];
  try{
   const runtime=readIndex(state.runtime.index);
-  if(state.status==='ready'&&state.original?.index){const [tr,ja]=displayPair(runtime,readIndex(state.original.index));return {source:'official',ja,tr:ja.map((_,i)=>typeof tr[i]==='string'&&!japaneseLine(tr[i])?tr[i]:'')};}
+  if(state.status==='ready'&&state.original?.index){const [tr,ja]=displayPair(runtime,readIndex(state.original.index));return {source:'official',ja,tr:ja.map((_,i)=>typeof tr[i]==='string'&&!japaneseLine(tr[i])&&!foreignSentence(tr[i],ja[i])?tr[i]:'')};}
   if(state.status!=='native-japanese')return null;
   const patched=state.patchStatus==='ready'&&state.patch?.index&&patchCurrent(state);
   const [ja,og]=displayPair(runtime,patched?readIndex(state.patch.index):runtime);
@@ -1429,7 +1431,7 @@ async function discover(root,db,id,options={}){
  writeState(root,id,{status:state.original?.index?(state.alignment?.reliable?'ready':'unreliable'):status,lastSearch:{at:Date.now(),found:search.found.length,complete:search.complete,searched:search.searched,checked}});
  return {notFound:true,search:{found:search.found.length,complete:search.complete,searched:search.searched,checked}};
 }
-const localTranslation=text=>typeof text==='string'&&prose(text)&&!japaneseLine(text);
+const localTranslation=text=>typeof text==='string'&&prose(text)&&!japaneseLine(text)&&/[\u3400-\u9fff]/.test(text);
 function localPairs(root,db,id){
  const {executable}=gameRow(db,id);
  if(!executable||!fs.existsSync(executable))return {hasPairs:false,embedded:false};
