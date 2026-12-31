@@ -37,15 +37,15 @@ test(label+' leaves the owner and permissions of the games in its shadow folders
  fs.chmodSync(path.join(game,'read-only.dat'),0o444);
  const install=name=>{const root=path.join(base,name);
   for(const file of ['MeguLit.exe','settings.json','services/a.cjs','runtime/node.exe','data/words.json','cache/update/x.bin'])write(path.join(root,file));
-  for(const dir of ['data/unity-shadow','cache/unity-shadow','data/rgss-shadow/rgss-1','data/steam-shadow/session-1','cache/game-launch'])fs.mkdirSync(path.join(root,dir),{recursive:true});
+  for(const dir of ['data/unity-shadow','cache/unity-shadow','data/nw-shadow','cache/nw-shadow','data/rgss-shadow/rgss-1','data/steam-shadow/session-1','cache/game-launch'])fs.mkdirSync(path.join(root,dir),{recursive:true});
   return root;};
  const root=install('MeguLit'),plain=install('plain');
- const links=['data/unity-shadow/game','cache/unity-shadow/game'].map(name=>path.join(root,name));
+ const links=['data/unity-shadow/game','cache/unity-shadow/game','data/nw-shadow/game','cache/nw-shadow/game'].map(name=>path.join(root,name));
  for(const shadow of links){U.mirror(game,shadow);write(path.join(shadow,'BepInEx','config','mod.cfg'));write(path.join(shadow,'own-save.dat'));}
  fs.copyFileSync(exe,path.join(root,'data/rgss-shadow/rgss-1/game.exe'));
  fs.symlinkSync(path.join(game,'game_Data'),path.join(root,'data/steam-shadow/session-1/game_Data'),'junction');
  const alias=require('../services/launch-path.cjs').compatiblePath(root,exe);assert.notEqual(alias,exe);
- assert.equal(fs.statSync(exe).nlink,3);
+ assert.equal(fs.statSync(exe).nlink,5);
 
  /* without administrator rights nothing can be given to Administrators: this account stands in for them */
  const text=NO_TASKS+(admin?script({sid}):script({sid}).replaceAll(ADMINS,sid)),before=acls(game);
