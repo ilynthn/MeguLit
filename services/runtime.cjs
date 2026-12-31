@@ -336,7 +336,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    case 'model_cancel':return this.models().cancel(String(request.id));
    /* a downloaded model file, never the one the local server has loaded */
    case 'model_remove':{const id=String(request.id),server=this.local().server;if(server&&!server.exited&&server.modelId===id)throw Error('MODEL_IN_USE');return this.models().remove(id);}
-   case 'local_start':{const options=require('../core/providers.cjs').resolveOptions(require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))));if(!this.local().local(options))throw Error('LOCAL_ENGINE_REQUIRED');await this.local().ensure(options);return this.local().status();}
+   case 'local_start':{const options=require('../core/providers.cjs').resolveOptions(require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))));if(!this.local().local(options))throw Error('LOCAL_ENGINE_REQUIRED');await this.local().ensure(options,{manual:true});return this.local().status();}
    case 'local_stop':await this.local().stop();return this.local().status();
    case 'runtime_download':return this.local().download();
    case 'runtime_cancel':return this.local().cancel();
@@ -377,7 +377,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
     const options=resolveOptions({...preferences,...(pair&&{sourceLanguage:pair.sourceLanguage,targetLanguage:pair.targets[0],detached:true,contextEnabled:false})});
     if(options.provider!=='google'&&!require('../core/engines.cjs').ENGINES[options.provider]?.keyless){const {SecretStore}=require('../core/secrets.cjs');for(const[base,key]of new SecretStore(this.folder,undefined,path.join(this.root,'native','KeyVault.exe')).entries())this.translator.setKey(base,key);}
     /* 2026-12-07 the 试译 of the translation page says what went wrong: the engine's Chinese messages become codes the page can name (the service passes codes only) */
-    try{await this.local().ensure(options);return {text:await this.translator.translate(text,options)};}catch(error){throw Error(previewError(error));}
+    try{await this.local().ensure(options,{manual:true});return {text:await this.translator.translate(text,options)};}catch(error){throw Error(previewError(error));}
    }
    default:throw Error('UNKNOWN_RUNTIME_ACTION');
   }
