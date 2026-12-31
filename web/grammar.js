@@ -6,6 +6,7 @@
    - real galgame lines: tap or hover the highlighted grammar for an explanation, 朗读 reads the line aloud
    - exercises: instant feedback; a wrong answer shows how it attaches and gives another line of the same kind
    Every line from a game says the game and the minute it was read. */
+import {keptText} from './anki-queue.js';
 import {N5,LEVELS,GROUPS,blankOf,choicesFor} from './grammar-n5.js';
 import {LEVEL_LIST,LEVEL_GROUPS,levelPoints,findHit} from './grammar-levels.js';
 /* N4 → N0 (2026-11-11): every level is a list of points; N5 keeps its own file, the others are in grammar-levels.js */
@@ -634,8 +635,8 @@ export async function mountGrammar(target,{api,locale,esc,toast,isCurrent=()=>tr
     /* a stage is cleared once: its level and group, not the lesson that finished it (xp.cjs) */{ref:cleared?`${lv}:${point.group}`:point.id});const name=loc(point.title,locale).split(/\s*——\s*/)[0];stamp({kind:cleared?'clear':'praise',title:cleared?`${lv} · ${same.length} / ${same.length}`:`${name} · 掌握`,
     sub:n?`下一课：${loc(n.title,locale).split(/\s*——\s*/)[0]}`:'',r:rr,esc,locale});}
    if(on)keepStep(point.id,step,STEPS.length);if(n){memo.groupOf={...(memo.groupOf||{}),[lv]:n.group};openPoint(n.id);}else renderLesson();}catch(error){toast?.(String(error?.message||error));}};
-  root.querySelectorAll('[data-anki]').forEach(b=>b.onclick=async()=>{const e=real[Number(b.dataset.anki)];b.disabled=true;try{await api('grammar_anki',{point:point.id,
-   level:levelOf(point),title:loc(point.title,'zh'),gist:loc(point.gist,'zh'),example:e});b.textContent=w.ankiDone;}catch{b.disabled=false;toast?.(w.ankiFail);}});
+  root.querySelectorAll('[data-anki]').forEach(b=>b.onclick=async()=>{const e=real[Number(b.dataset.anki)];b.disabled=true;try{const made=await api('grammar_anki',{point:point.id,
+   level:levelOf(point),title:loc(point.title,'zh'),gist:loc(point.gist,'zh'),example:e});if(made?.queued)toast?.(keptText(locale));b.textContent=w.ankiDone;}catch{b.disabled=false;toast?.(w.ankiFail);}});
   root.querySelectorAll('[data-speak]').forEach(b=>b.onclick=()=>speak(b.dataset.speak,b));labelSpeak(root);
   root.querySelectorAll('[data-explain]').forEach(m=>{m.onclick=e=>{e.stopPropagation();explain(m);};m.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();
    explain(m);}};m.onmouseenter=()=>explain(m);});

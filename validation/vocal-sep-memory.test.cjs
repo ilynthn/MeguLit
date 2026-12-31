@@ -48,7 +48,8 @@ test('a bridge that cannot tell, or that ends while it is asked, holds nothing u
 
 test('the reader hands the question on for lines and for cards, and both programs ask for the same amount',()=>{
  const reader=fs.readFileSync(path.join(ROOT,'services','reader.cjs'),'utf8');
- assert.equal(reader.match(/isolate\(this\.root,[^)]*commitFree:\(\)=>this\.gal\?\.commitFree/g)?.length,2);
+ assert.equal(reader.match(/isolate\(this\.root,[^)]*commitFree:\(\)=>this\.gal\?\.commitFree/g)?.length,1,'lines');
+ assert.match(fs.readFileSync(path.join(ROOT,'services','card-voice.cjs'),'utf8'),/isolate\(root,data,\{commitFree:\(\)=>runtime\?\.reader\?\.gal\?\.commitFree/,'cards');
  const py=fs.readFileSync(path.join(ROOT,'services','vocal-sep.py'),'utf8');
  assert.equal(Number(/^NEEDS_MB = (\d+)/m.exec(py)[1]),require('../services/vocal-sep.cjs').NEEDS_MB);
 });
