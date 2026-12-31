@@ -107,8 +107,8 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
   const active=value?.active===true,label=zeroActivityLabel(locale,value);
   led.dataset.active=String(active);led.title=label;
   led.setAttribute('aria-label',zeroLatencyLabel(locale)+'. '+label);
-  const short=({zh:['已开启','未开启'],en:['On','Off'],ja:['オン','オフ']})[locale]||['On','Off'];
-  led.querySelector('[data-zero-label]').textContent=inLibrary?(value?short[active?0:1]:'—'):zeroLatencyLabel(locale)+(value?' · '+short[active?0:1]:'');
+  const short=({zh:['已开启','未开启','用机器翻译'],en:['On','Off','Machine translation'],ja:['オン','オフ','機械翻訳']})[locale]||['On','Off','Machine translation'],word=short[active?0:value?.japaneseOnly&&value.enabled&&!value.english?2:1];
+  led.querySelector('[data-zero-label]').textContent=inLibrary?(value?word:'—'):zeroLatencyLabel(locale)+(value?' · '+word:'');
   const row=main.querySelector('[data-detail-zero-status] span:last-child');
   if(row)row.textContent=label;
  }

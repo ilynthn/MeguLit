@@ -176,12 +176,12 @@ test('a removal recorded against an older script prompts a new check and reports
   const query = await openDialog(t, id, async () => [path.dirname(executable)]);
   const message = query('[data-ts-status]').textContent;
   assert.doesNotMatch(message, /已移除/);
-  assert.equal(query('[data-ts-activity]').textContent, '全局已开启，本作暂无可用的正文配对');
+  assert.equal(query('[data-ts-activity]').textContent, '这个版本只有日文，译文用机器翻译');
   assert.match(query('[data-ts-example]').textContent, /JapanesePatch[/\\]backup/);
-  assert.match(message, /正文/);
+  assert.match(message, /只有日文.*机器翻译/);
   fs.unlinkSync(path.join(backup, 'first.ks'));
   await query('[data-ts="folder"]').onclick();
-  assert.match(query('[data-ts-error]').textContent, /所选目录的可读资源.*日文正文/);
+  assert.match(query('[data-ts-error]').textContent, /没找到能和日文正文对上的中文译文.*机器翻译/);
 });
 
 test('Chinese runtime paired with an imported Japanese original survives installing that original in place', async () => {
@@ -219,4 +219,54 @@ test('an existing verified index from before sentence-keyed caches migrates on r
   assert.equal((await discover()).active, false, 'an explicit removal remains in effect');
   assert.equal((await api('text_source_toggle', { id, enabled: true })).active, true);
   assert.equal(provider().resolve(ja[1]).translation, zh[1]);
+});
+
+/* 2026-12-31 (QQ group, 1.4.48: a Japanese release, "switched, and then it says there is no Chinese script"): 「从日文目录配对剧本」 on a game
+   that is Japanese itself left it without machine translation ahead of the reader, for good */
+test('a Japanese release paired with a Japanese folder stays readable with machine translation, and says so', async t => {
+  const { mountOriginalExecutable } = await import(pathToFileURL(path.join(__dirname, '../web/game-language.js')).href);
+  const ot = require('../services/original-text.cjs');
+  const ahead = executable => { const p = ot.provider(root, executable); p?.resolve(ja[0]); return !!p?.fill && p.upcoming(2, 0).map(row => row.text).join('|'); };
+  const folders = { same: ja, edited: [ja[0], 'うん、散歩に行きましょう。'], longer: [...ja, 'また明日。'], own: null };
+  for (const [name, lines] of Object.entries(folders)) {
+    const id = 'japanese-' + name;
+    const { executable, patch } = fixture(id);
+    const chinese = fs.readFileSync(path.join(patch, 'first.ks'));
+    if (lines) script(path.join(patch, 'first.ks'), lines); else fs.rmSync(patch, { recursive: true });
+    await api('text_source_activity', { id, discover: true });
+    assert.equal(ahead(executable), ja[1], name + ': the next line is translated ahead');
+    for (const [locale, said] of [['zh', '这个版本只有日文，译文用机器翻译'], ['en', /Japanese only.*machine-translated/], ['ja', /日本語だけ.*機械翻訳/]]) {
+      const toasts = [], buttons = [{}, {}, {}], line = {};
+      mountOriginalExecutable({ setAttribute() {}, isConnected: true, querySelector: () => line, querySelectorAll: () => buttons },
+        { id, api, locale, toast: text => toasts.push(text), invoke: async () => [lines ? patch : path.dirname(executable)] });
+      await buttons[2].onclick();
+      assert.equal(toasts.length, 1);
+      if (typeof said === 'string') assert.equal(toasts[0], said, name); else assert.match(toasts[0], said, name);
+    }
+    assert.equal(ahead(executable), ja[1], name + ': and it still is afterwards');
+    if (name !== 'same') continue;
+    /* a game an earlier version left that way is put right the next time its page opens, and a Chinese release found later is used */
+    const saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    Object.assign(saved[id], { status: 'ready', mode: 'original' });
+    fs.writeFileSync(stateFile, JSON.stringify(saved));
+    const activity = await api('text_source_activity', { id, discover: true });
+    assert.equal(activity.japaneseOnly, true);
+    assert.equal(ahead(executable), ja[1]);
+    fs.writeFileSync(path.join(patch, 'first.ks'), chinese);
+    await api('text_source_import', { id, kind: 'patch', dir: patch });
+    const paired = await api('text_source_activity', { id });
+    assert.equal(paired.active, true);
+    assert.equal('japaneseOnly' in paired, false);
+    assert.equal(ot.provider(root, executable).resolve(ja[0]).translation, zh[0]);
+  }
+});
+
+test('Switch to Japanese on a Siglus release with no Chinese text says to just play, not to go and get a Chinese script', async () => {
+  const { siglusStoryStatus } = await import(pathToFileURL(path.join(__dirname, '../web/game-language.js')).href);
+  const none = { state: 'resources', chinese: { body: 0, bodyTotal: 9, choice: 0, choiceTotal: 1 } };
+  assert.match(siglusStoryStatus('zh', '尚未验证', none), /^这个版本里没有中文剧本.*直接玩就行，译文用机器翻译$/);
+  assert.match(siglusStoryStatus('en', 'unverified', none), /^There is no Chinese script.*machine-translated$/);
+  assert.match(siglusStoryStatus('ja', '未確認', none), /^この版には中国語.*機械翻訳で表示します$/);
+  assert.equal(siglusStoryStatus('zh', '可以恢复', { state: 'restorable', chinese: { body: 8, bodyTotal: 9, choice: 1, choiceTotal: 1 } }), '可以恢复 已核实中文正文 8/9，选项 1/1');
+  assert.match(siglusStoryStatus('zh', '找到日文数据', { state: 'resources', chinese: { conflict: true } }), /^找到日文数据 .*备份/);
 });

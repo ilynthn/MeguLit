@@ -282,9 +282,15 @@ const fingerprint=loc=>loc.archiveFile?sha256(loc.target):ADAPTERS[loc.engine].f
 function gameRow(db,id){const row=db.prepare('SELECT * FROM games WHERE id=? AND removed_at IS NULL').get(String(id));if(!row)throw Error('GAME_NOT_FOUND');return row;}
 
 // ---- Running build: what the installed (patched) game still contains ---------------------------
+/* A Japanese release needs no Japanese original. Pairing one with it (「从日文目录配对剧本」) left the game as 'ready', 'unreliable' or 'failed': its
+   coming lines were no longer translated ahead and no Chinese script was looked for again. The script itself says what the game is. */
+function keepsJapanese(root,id,state){
+ const r=state.runtime;if(state.status==='native-japanese'||!r.lines||r.japaneseLines<r.lines*.5||chineseOnly(readIndex(r.index).lines))return state;
+ return writeState(root,id,{status:'native-japanese',error:''});
+}
 function scanRunning(root,id,executable,opts={}){
  const dir=path.dirname(executable),loc=locate(dir,path.parse(executable).name,executable);if(!loc){const waiting=scenes.preparing(dir);return writeState(root,id,waiting?{status:'preparing',error:'SCRIPT_PREPARING',preparing:waiting,runtime:null,gameDir:dir}:(()=>{const why=scenes.unsupportedReason(dir);return why?{status:'unsupported',error:why.code,detail:why.detail,engine:why.engine,preparing:null,runtime:null,gameDir:dir}:{status:'unsupported',error:'NO_SUPPORTED_SCRIPT',detail:'',preparing:null,runtime:null,gameDir:dir};})());}const file=loc.target;
- const hash=fingerprint(loc),current=readState(root)[id];if(current?.runtime?.sha256===hash&&(current.runtime.reader||'')===READER&&!projectedIndexStale(current)&&runtimeMatchesExecutable(current.runtime,executable)&&current.runtime.index&&fs.existsSync(current.runtime.index))return current;
+ const hash=fingerprint(loc),current=readState(root)[id];if(current?.runtime?.sha256===hash&&(current.runtime.reader||'')===READER&&!projectedIndexStale(current)&&runtimeMatchesExecutable(current.runtime,executable)&&current.runtime.index&&fs.existsSync(current.runtime.index))return keepsJapanese(root,id,current);
  try{rememberPreviousPair(root,id,current);}catch{}
  const ain=readScript(loc),japanese=ain.lines.filter(t=>prose(t)&&japaneseLine(t)).length,nonEmpty=ain.lines.filter(prose).length,zhOnly=chineseOnly(ain.lines);
  // An English (or other) original read by a scene engine is neither the Japanese game nor a Chinese build: nothing to do.
@@ -408,10 +414,11 @@ function pairCheck(zh,ja,{into='zh',zhSizes,jaSizes,ruby,keyed,structureOk=true}
 }
 function importOriginal(root,db,id,dir,{activate=false}={}){
  const row=gameRow(db,id);if(typeof dir!=='string'||!path.isAbsolute(dir)||!fs.statSync(dir,{throwIfNoEntry:false})?.isDirectory())throw Error('INVALID_ORIGINAL_DIRECTORY');
- if(path.resolve(dir).toLowerCase()===path.dirname(row.executable).toLowerCase())throw Error('ORIGINAL_IS_RUNNING_COPY');
+ if(readState(root)[id]?.status!=='native-japanese'&&path.resolve(dir).toLowerCase()===path.dirname(row.executable).toLowerCase())throw Error('ORIGINAL_IS_RUNNING_COPY');
  writeState(root,id,{status:'scanning',error:''});
  try{
   const state=scanRunning(root,id,row.executable,{noBackup:true});if(!state.runtime)throw Error(state.error||'NO_SUPPORTED_SCRIPT');
+  if(state.status==='native-japanese')return state;
   const result=importInto(root,id,state,dir,path.parse(row.executable).name,false);
   return activate&&result.status==='ready'?setMode(root,id,'original'):result;
  }catch(error){writeState(root,id,{status:'failed',error:String(error.message||error)});throw error;}
@@ -893,6 +900,8 @@ function brief(root,id){const s=readState(root)[String(id)];if(!s)return 'unknow
  if(s.status==='native-japanese')return s.patchStatus==='ready'&&patchCurrent(s)?'patch':s.patch&&s.patchStatus==='unreliable'?'patch-unreliable':patchDeclined(s)?'patch-removed':'machine';
  if(s.status==='ready')return 'patch';if(s.status==='awaiting-original'||s.status==='chinese-only'||s.status==='needs-recheck')return 'needs-japanese';
  if(s.status==='preparing')return 'preparing';return 'none';}
+/* the script is Japanese and the search for a Chinese one has ended without any: a Japanese release, read with machine translation */
+function japaneseOnly(root,id){const search=readState(root)[String(id)]?.patchSearch;return !!search?.at&&!search.running&&brief(root,id)==='machine';}
 function status(root,db,id){
  const row=gameRow(db,id),saved=readState(root)[id];let state=saved;
  const runtimeMatches=saved?.runtime&&runtimeMatchesExecutable(saved.runtime,row.executable);
@@ -1493,4 +1502,4 @@ function localPairs(root,db,id){
  if(embedded.manifest(dir))return {hasPairs:embedded.provider(dir)?.hasLocalPairs?.()===true,embedded:true};
  return {hasPairs:staticProvider(root,executable,{id:String(id)})?.hasLocalPairs?.()===true,embedded:false};
 }
-module.exports={scriptRuby,scriptIndexFile,readIndex,SCHEMA,contributionScript,backupOriginal,locateBackup,_fillStore:fillStore,providerKey,foreignKey,foreignNear,foreignSeq,scriptPairs,brief,autoPatchLater,autoPatch,buildPatch,collect,nearbyPatchSources,patchHint,importPatch,importPatchSource,clearPatch,locate,readScript,ADAPTERS,readAin,_ain:{mtXor,inflateAin},align,Matcher,importOriginal,status,setMode,provider,localPairs,scanRunning,japaneseLine,chineseOnly,norm,discover,findCandidates};
+module.exports={scriptRuby,scriptIndexFile,readIndex,SCHEMA,contributionScript,backupOriginal,locateBackup,_fillStore:fillStore,providerKey,foreignKey,foreignNear,foreignSeq,scriptPairs,brief,japaneseOnly,autoPatchLater,autoPatch,buildPatch,collect,nearbyPatchSources,patchHint,importPatch,importPatchSource,clearPatch,locate,readScript,ADAPTERS,readAin,_ain:{mtXor,inflateAin},align,Matcher,importOriginal,status,setMode,provider,localPairs,scanRunning,japaneseLine,chineseOnly,norm,discover,findCandidates};

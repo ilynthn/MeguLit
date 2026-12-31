@@ -6,7 +6,7 @@ import {mountTitlebarQQ} from './qq-group.js';
 import {MARK,sendable,withOldNames,restoreState} from './reader/storage-names.js';
 import './idle-gate.js';
 import {mountOriginalScan,originalScanPresentation,originalScanWords,restoreEstimate} from './original-scan.js';
-import {mountOriginalExecutable,originalLabel} from './game-language.js';
+import {mountOriginalExecutable,originalLabel,siglusStoryStatus} from './game-language.js';
 import {openDiscInstall,discImagePaths,bindDiscDrop} from './disc-install.js';
 import {fitLibraryGrid} from './library-grid-fit.js';
 import {formatDefinition} from './dictionary-format.js';
@@ -1136,12 +1136,7 @@ const uninstallerWords={
       Japanese script (#2301 review): the folder is checked for them too */
    if(['none','translated-only','importable'].includes(r.state)&&r.reason!=='NO_JAPANESE_TEXT')void checkFolder(r,expected,status);
    else if(['translated-only','importable','none'].includes(r.state))offerJapanese(r,expected,status);
-   if(r.chinese){
-    const c=r.chinese;
-    const note=c.conflict?launchReason('SIGLUS_BACKUP_CONFLICT',locale):!c.body?launchReason('SIGLUS_CHINESE_STORY_MISSING',locale):
-     ({zh:`已核实中文正文 ${c.body}/${c.bodyTotal}，选项 ${c.choice}/${c.choiceTotal}`,en:`Verified Chinese dialogue ${c.body}/${c.bodyTotal}, choices ${c.choice}/${c.choiceTotal}`,ja:`確認済みの中国語本文 ${c.body}/${c.bodyTotal}、選択肢 ${c.choice}/${c.choiceTotal}`})[locale];
-    status.textContent+=' '+note;
-   }
+   if(r.chinese)status.textContent=siglusStoryStatus(locale,status.textContent,r);
    applyBtn.hidden=r.state!=='restorable';steamBtn.hidden=!(r.adapter==='language-switch'&&r.appid&&(r.state==='steam-guide'||r.mode==='steam'));
    const canUndo=['imported','applied','applied-unverified'].includes(r.state);
    undoBtn.hidden=!canUndo;jpAutoLine(status,id,show,restoreApi,()=>d.open&&id===expected,refreshLocks);
