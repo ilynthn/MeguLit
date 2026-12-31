@@ -120,6 +120,13 @@ for(const engine of ENGINES){
  });
 }
 
+/* 2026-12-31：HuneX 接好以后，正文在引擎侧藏掉了，桥却没登记这个名字，位置全丢，字画在默认的框里 */
+test('桥认得每个自己交出正文的引擎：位置和读音不会在半路丢掉',()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../native/HookBridge.cs'),'utf8');
+ const passes=new RegExp(/Regex\.Match\(s\?\?"","(\^ToMe_DRAWRUN engine=\((?:\w+\|)*wolf\|[^"]+)"/.exec(source)[1]);
+ for(const engine of ENGINES)for(const kind of ['body','typing','ruby','cleared'])assert.match(`ToMe_DRAWRUN engine=${engine} ${kind}=1 at=0`,passes,engine);
+});
+
 test('库里写的引擎名都认得出来',()=>{
  for(const [name,id] of [['Wolf RPG','wolf'],['Wolf RPG Editor','wolf'],['LiveMaker','livemaker'],['DxLib','dxlib'],['DDSystem','ddsystem'],['Bootup','ddsystem'],['Light.vn','lightvn'],['LightVN','lightvn'],['QLIE','qlie'],['Luca System','luca'],['HuneX','hunex'],['MED','med'],['HorkEye','horkeye'],['rUGP (AGES 7.0)','rugp'],['rUGP (age)','rugp']])
   assert.equal(unseeded(name).engine,id,name);
