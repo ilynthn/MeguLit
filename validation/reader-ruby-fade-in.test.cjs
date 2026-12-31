@@ -83,11 +83,13 @@ async function sample(browser, prefs) {
 }
 
 // For each reading: when it first shows, when it is fully shown, and what its kanji were doing then.
+// hiddenAt: the last frame without it. The fade began between that frame and firstAt, and on a busy PC those can be far apart.
 function rubies(frames) {
   const out = new Map();
   for (const f of frames) for (const b of f.bases) {
-    const r = out.get(b.word) || {word:b.word, reading:b.reading, early:[], firstAt:null, fullAt:null, lastAt:null, ramp:0};
+    const r = out.get(b.word) || {word:b.word, reading:b.reading, early:[], hiddenAt:0, firstAt:null, fullAt:null, lastAt:null, ramp:0};
     if (b.ruby > 0 && b.first === 0) r.early.push(`${Math.round(f.t)}ms ruby ${b.ruby.toFixed(2)} (${b.state})`);
+    if (b.ruby === 0 && r.firstAt === null) r.hiddenAt = f.t;
     if (b.ruby > 0 && r.firstAt === null) r.firstAt = f.t;
     if (b.ruby >= .99 && r.fullAt === null) r.fullAt = f.t;
     if (b.last > 0 && r.lastAt === null) r.lastAt = f.t;
@@ -161,7 +163,7 @@ test('furigana fades in with its kanji, typewriter on and off', {skip:!chromium,
     assert.deepEqual(typed.map(r => r.reading), ruby.map(([, reading]) => reading), 'every reading is drawn');
     for (const r of typed) {
       assert.deepEqual(r.early, [], `${r.word}: reading shown before its kanji`);
-      assert.ok(r.fullAt - r.firstAt >= 120, `${r.word}: the reading fades in (${Math.round(r.fullAt - r.firstAt)} ms from first show to full)`);
+      assert.ok(r.fullAt - r.hiddenAt >= 120, `${r.word}: the reading fades in (${Math.round(r.fullAt - r.hiddenAt)} ms from hidden to full)`);
       assert.ok(r.ramp >= 4, `${r.word}: the reading passes through in-between opacities (${r.ramp} frames)`);
       assert.ok(r.fullAt >= r.lastAt, `${r.word}: the reading is not complete before its last kanji is typed`);
     }
@@ -171,7 +173,8 @@ test('furigana fades in with its kanji, typewriter on and off', {skip:!chromium,
     assert.ok(firstShown && firstShown.chars.every(o => o < .9), 'with the typewriter off the line does not pop in at full opacity');
     for (const r of rubies(whole)) {
       assert.deepEqual(r.early, [], `${r.word}: reading shown before its kanji (typewriter off)`);
-      assert.ok(r.fullAt - r.firstAt >= 120, `${r.word}: the reading fades in with the line (${Math.round(r.fullAt - r.firstAt)} ms)`);
+      assert.ok(r.fullAt - r.hiddenAt >= 120, `${r.word}: the reading fades in with the line (${Math.round(r.fullAt - r.hiddenAt)} ms)`);
+      assert.ok(r.ramp >= 2, `${r.word}: the reading passes through in-between opacities (${r.ramp} frames)`);
     }
     for (const f of whole) for (const b of f.bases)
       assert.ok(Math.abs(b.ruby - b.first) <= .25, `${b.word} at ${Math.round(f.t)} ms: reading ${b.ruby} and kanji ${b.first} fade together`);

@@ -39,6 +39,14 @@ test('复习 names the waiting cards and the refused ones, in three languages, w
  assert.match(await ev("document.querySelector('[data-card=b] span').textContent"),/odd/,'an unknown reason is told in Anki\'s words');
  await ev("document.querySelector('[data-card=b] [data-remove]').focus(),document.querySelector('[data-card=b] [data-remove]').click(),1");
  assert.deepEqual(await ev('asked'),[],'one press deletes nothing');
+ const label=()=>ev("document.querySelector('.anki-queue:last-of-type [data-card=b] [data-remove]').textContent");
+ assert.equal(await label(),'确定删除');
+ await ev("document.activeElement.blur(),window.dispatchEvent(new Event('blur')),1");
+ assert.equal(await label(),'确定删除','losing the focus is not a change of mind');
+ assert.deepEqual(await ev("import('/anki-queue.js').then(({mountQueue})=>{const again=document.createElement('div');again.className='anki-queue';mountQueue(again,{api:async()=>null,esc:String,locale:'zh'}).update({queue});return [again.querySelector('details').open,again.querySelector('[data-card=b] [data-remove]').textContent,again.querySelector('[data-card=a] [data-remove]').textContent];})"),[true,'确定删除','删除'],'the page drawn again keeps the list open and the question asked');
+ await ev("document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})),1");
+ assert.equal(await label(),'删除','pressing something else takes the question back');
+ await ev("document.querySelector('[data-card=b] [data-remove]').click(),1");assert.deepEqual(await ev('asked'),[]);
  await ev("document.querySelector('[data-card=b] [data-remove]').click(),1");await until("!document.querySelector('[data-card=b]')",'deleted');
  await ev("document.querySelector('[data-card=a] [data-retry]').click(),1");await until("!document.querySelector('.anki-queue details')",'sent again');
  assert.deepEqual(await ev('asked'),[['delete','b'],['retry','a']]);

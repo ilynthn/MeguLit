@@ -3,14 +3,17 @@
    另外给详情页的 bangumi-detail.js 提供同一套找条目的面板和报错文字。 */
 import { libraryStatusName } from './library-items.js';
 
-const TOKEN_PAGE = 'https://next.bgm.tv/demo/access-token';
+const TOKEN_PAGE = 'https://next.bgm.tv/demo/access-token/create';
 const SUBJECT = 'https://bgm.tv/subject/';
 const ROWS = 60;
 
 const T = {
   zh: {
     title: 'Bangumi', intro: '连上你的 Bangumi 账号，库里的状态和那边的收藏就会一起更新。令牌加密存在这台电脑上，不经过 MeguLit 的服务器。',
-    getToken: '去 Bangumi 生成令牌', token: '把生成的令牌贴到这里', connect: '连接', connecting: '正在连接…', disconnect: '断开', disconnected: '已断开，两边的内容都还在',
+    getToken: '去 Bangumi 生成令牌', token: '把生成的令牌贴到这里',
+    guide: ['先登录 Bangumi，登录后会看到这样的表单。', '名称随便填，比如 MeguLit。', '有效期改成 365 天。默认只有 7 天，不改的话一周就要重来。', '权限范围只勾最上面两项，「获取用户收藏」和「修改用户收藏」。别全勾，那样令牌还能发帖、改账号设置。', '点最下面的 Submit。页面顶上绿色条里那串 40 位的字母数字就是令牌，马上复制，它只显示这一次。没复制到就再生成一个。', '回来贴到下面，点「连接」。'],
+    notPasskey: '令牌不是 Bangumi 的密码，也不是设置里的 Passkey。', guideImage: 'Bangumi 生成令牌的表单：名称填了 megulit，有效期选了 365 天，权限范围只勾了最上面两项',
+    csrf: '网页上报 Invalid CSRF token 怎么办', csrfDo: ['开一个无痕窗口。Chrome 和 Edge 按 Ctrl+Shift+N，Firefox 按 Ctrl+Shift+P。', '在里面打开这个网址，登录后照上面再做一次。'], csrfWhy: '这是 Bangumi 网站的 bug。这个浏览器以前登录过另一个 Bangumi 账号就会这样，刷新和重新登录都没用。', copy: '复制网址', copied: '已复制', connect: '连接', connecting: '正在连接…', disconnect: '断开', disconnected: '已断开，两边的内容都还在',
     never: '还没有同步过', synced: '{at}同步过', now: '刚刚', syncedNow: '刚刚同步过', sync: '现在同步', cancel: '停下', expired: '令牌过期了，去 Bangumi 重新生成一个贴进来就能接着用。',
     phase: { start: '准备中…', pull: '正在取你的收藏 {done} / {total}', match: '正在给库里的作品找对应的条目 {done} / {total}', write: '正在同步 {done} / {total}', undo: '正在撤回 {done} / {total}', add: '正在加入库 {done} / {total}' },
     firstNone: '两边没有不一样的地方，确认后就开始自动同步。', first: '有 {n} 部两边不一样。先选好听谁的，选之前两边都不会动。', later: '有 {n} 部两边不一样',
@@ -20,13 +23,16 @@ const T = {
     missing: 'Bangumi 上有 {n} 部库里没有', look: '看看有哪些', fold: '收起', filter: '按名字找', add: '把选中的 {n} 部加入库', addNone: '加入库', more: '再看一些', nothing: '没有找到',
     privacy: '新加到 Bangumi 的收藏', privacyOptions: { adult: '成人作品只有自己能看到', all: '全部只有自己能看到', none: '全部公开' },
     undo: '撤回最近一次同步', undoGo: '撤回', undoCount: '{at}，改了 {n} 部', left: '这些是同步时新加到 Bangumi 的，那边不让程序删，不想留的话点开自己删一下：',
-    search: '搜 Bangumi', searchGo: '搜索', err: { BANGUMI_TOKEN_INVALID: '这个令牌用不了，看看是不是没复制全', BANGUMI_TOKEN_EXPIRED: '令牌过期了，重新生成一个吧', BANGUMI_BUSY: 'Bangumi 让我们慢一点，过一会儿会自己接着同步',
+    search: '搜 Bangumi', searchGo: '搜索', err: { BANGUMI_TOKEN_SHAPE: '这不像是令牌。令牌是一串 40 位的字母数字，中间没有空格和冒号，在网页顶上的绿色条里', BANGUMI_TOKEN_INVALID: '这个令牌用不了，看看是不是没复制全', BANGUMI_TOKEN_EXPIRED: '令牌过期了，重新生成一个吧', BANGUMI_BUSY: 'Bangumi 让我们慢一点，过一会儿会自己接着同步',
       BANGUMI_OFFLINE: '连不上 Bangumi，本机的状态都还在，连上后会补上', BANGUMI_REFUSED: 'Bangumi 没有接受这次请求，晚点再试试', BANGUMI_WORKING: '正在同步，等它做完', BANGUMI_ENTRY_TYPE: '这个条目的类型不对，换一个', BANGUMI_ENTRY_MISSING: 'Bangumi 上找不到这个条目',
       NOVEL_ONLINE_NOT_BOOK: '这个条目不能用，换一个', VAULT_UNAVAILABLE: 'Windows 的加密存储用不了，没法保存令牌', other: '没成功，再试一次吧' }
   },
   en: {
     title: 'Bangumi', intro: 'Connect your Bangumi account and the statuses in your library stay in step with your collection there. The token is encrypted on this PC and never goes through MeguLit’s servers.',
-    getToken: 'Create a token on Bangumi', token: 'Paste the token here', connect: 'Connect', connecting: 'Connecting…', disconnect: 'Disconnect', disconnected: 'Disconnected. Nothing was removed on either side',
+    getToken: 'Create a token on Bangumi', token: 'Paste the token here',
+    guide: ['Sign in to Bangumi. You will then see the form shown here.', '名称 (name) can be anything, such as MeguLit.', 'Set 有效期 (valid for) to 365天 (365 days). It starts at 7 days, so leaving it means doing this again next week.', 'Under 权限范围 (permissions), tick only the top two: 获取用户收藏 (read your collection) and 修改用户收藏 (change your collection). With everything ticked, the token could also post and change your account settings.', 'Press Submit at the bottom. The 40 letters and digits in the green bar at the top are your token. Copy it right away, because it is shown only once. If you missed it, create another.', 'Come back, paste it below and press Connect.'],
+    notPasskey: 'The token is not your Bangumi password, and not the Passkey in Bangumi’s settings.', guideImage: 'Bangumi’s token form: the name is megulit, 365 days is selected and only the top two permissions are ticked',
+    csrf: 'The page says Invalid CSRF token', csrfDo: ['Open a private window. Press Ctrl+Shift+N in Chrome or Edge, Ctrl+Shift+P in Firefox.', 'Open this address there, sign in and go through the steps again.'], csrfWhy: 'This is a bug on Bangumi’s site. It happens when this browser has been signed in to another Bangumi account before. Refreshing or signing in again does not help.', copy: 'Copy address', copied: 'Copied', connect: 'Connect', connecting: 'Connecting…', disconnect: 'Disconnect', disconnected: 'Disconnected. Nothing was removed on either side',
     never: 'Not synced yet', synced: 'Synced {at}', now: 'just now', syncedNow: 'Synced just now', sync: 'Sync now', cancel: 'Stop', expired: 'The token has expired. Create a new one on Bangumi and paste it here to carry on.',
     phase: { start: 'Getting ready…', pull: 'Reading your collection {done} / {total}', match: 'Matching your library {done} / {total}', write: 'Syncing {done} / {total}', undo: 'Undoing {done} / {total}', add: 'Adding to your library {done} / {total}' },
     firstNone: 'Both sides already agree. Confirm and syncing starts.', first: '{n} works differ. Choose which side to follow first; nothing changes until you do.', later: '{n} works differ',
@@ -36,13 +42,16 @@ const T = {
     missing: '{n} works on Bangumi are not in your library', look: 'Show them', fold: 'Hide', filter: 'Find by name', add: 'Add {n} to the library', addNone: 'Add to library', more: 'Show more', nothing: 'Nothing found',
     privacy: 'New entries on Bangumi', privacyOptions: { adult: 'Adult works are private', all: 'All private', none: 'All public' },
     undo: 'Undo the last sync', undoGo: 'Undo', undoCount: '{at}, {n} works changed', left: 'These were added to Bangumi by the sync. Apps can’t delete them there, so open the ones you don’t want and remove them yourself:',
-    search: 'Search Bangumi', searchGo: 'Search', err: { BANGUMI_TOKEN_INVALID: 'That token doesn’t work. Was all of it copied?', BANGUMI_TOKEN_EXPIRED: 'The token has expired. Create a new one', BANGUMI_BUSY: 'Bangumi asked us to slow down. Syncing carries on by itself in a while',
+    search: 'Search Bangumi', searchGo: 'Search', err: { BANGUMI_TOKEN_SHAPE: 'That doesn’t look like a token. It is 40 letters and digits with no spaces or colons, in the green bar at the top of the page', BANGUMI_TOKEN_INVALID: 'That token doesn’t work. Was all of it copied?', BANGUMI_TOKEN_EXPIRED: 'The token has expired. Create a new one', BANGUMI_BUSY: 'Bangumi asked us to slow down. Syncing carries on by itself in a while',
       BANGUMI_OFFLINE: 'Can’t reach Bangumi. Your statuses are safe here and will be sent once it’s back', BANGUMI_REFUSED: 'Bangumi didn’t accept that. Try again later', BANGUMI_WORKING: 'A sync is running. Wait for it to finish', BANGUMI_ENTRY_TYPE: 'That entry is a different kind of work. Pick another', BANGUMI_ENTRY_MISSING: 'Bangumi has no such entry',
       NOVEL_ONLINE_NOT_BOOK: 'That entry can’t be used. Pick another', VAULT_UNAVAILABLE: 'Windows protected storage isn’t available, so the token can’t be saved', other: 'That didn’t work. Try again' }
   },
   ja: {
     title: 'Bangumi', intro: 'Bangumi のアカウントをつなぐと、ライブラリのステータスと向こうのコレクションが一緒に更新されます。トークンはこの PC に暗号化して保存し、MeguLit のサーバーは通りません。',
-    getToken: 'Bangumi でトークンを作る', token: '作ったトークンをここに貼り付け', connect: 'つなぐ', connecting: '接続中…', disconnect: '切断', disconnected: '切断しました。どちらの内容もそのままです',
+    getToken: 'Bangumi でトークンを作る', token: '作ったトークンをここに貼り付け',
+    guide: ['Bangumi にログインすると、ここにあるようなフォームが開きます。', '「名称」（名前）は何でもかまいません。MeguLit などと入れてください。', '「有效期」（有効期限）を「365天」（365 日）に変えます。最初は 7 日なので、そのままだと一週間で使えなくなります。', '「权限范围」（権限）は上の 2 つ、「获取用户收藏」（コレクションの読み取り）と「修改用户收藏」（コレクションの変更）だけにチェックを入れます。全部に入れると、投稿やアカウント設定の変更までできるトークンになります。', '一番下の Submit を押します。ページ上部の緑の帯に出る 40 文字の英数字がトークンです。一度しか表示されないので、すぐコピーしてください。コピーしそびれたら、もう一度作れば大丈夫です。', 'ここに戻って下に貼り付け、「つなぐ」を押します。'],
+    notPasskey: 'トークンは Bangumi のパスワードでも、設定にある Passkey でもありません。', guideImage: 'Bangumi のトークン作成フォーム。名前は megulit、有効期限は 365 日、権限は上の 2 つだけにチェックが入っている',
+    csrf: 'Invalid CSRF token と表示されたら', csrfDo: ['シークレットウィンドウを開きます。Chrome と Edge は Ctrl+Shift+N、Firefox は Ctrl+Shift+P です。', 'そこで次のアドレスを開き、ログインして同じ手順をもう一度行います。'], csrfWhy: 'Bangumi のサイトの不具合です。このブラウザで以前に別の Bangumi アカウントへログインしていると起こります。再読み込みやログインし直しでは直りません。', copy: 'アドレスをコピー', copied: 'コピーしました', connect: 'つなぐ', connecting: '接続中…', disconnect: '切断', disconnected: '切断しました。どちらの内容もそのままです',
     never: 'まだ同期していません', synced: '{at}に同期', now: 'たった今', syncedNow: 'たった今同期しました', sync: '今すぐ同期', cancel: '止める', expired: 'トークンの期限が切れました。Bangumi で新しく作って貼り付ければ続きから使えます。',
     phase: { start: '準備中…', pull: 'コレクションを読み込み中 {done} / {total}', match: 'ライブラリの作品と照合中 {done} / {total}', write: '同期中 {done} / {total}', undo: '元に戻しています {done} / {total}', add: 'ライブラリに追加中 {done} / {total}' },
     firstNone: '違いはありません。確認すると自動で同期が始まります。', first: '{n} 作品で内容が違います。どちらに合わせるか選んでください。選ぶまで何も変わりません。', later: '{n} 作品で内容が違います',
@@ -52,7 +61,7 @@ const T = {
     missing: 'ライブラリにない作品が Bangumi に {n} 件あります', look: '見てみる', fold: '閉じる', filter: '名前で探す', add: '選んだ {n} 件をライブラリに追加', addNone: 'ライブラリに追加', more: 'もっと見る', nothing: '見つかりません',
     privacy: 'Bangumi に新しく加える作品', privacyOptions: { adult: '成人向けは自分だけに表示', all: 'すべて自分だけに表示', none: 'すべて公開' },
     undo: '最後の同期を元に戻す', undoGo: '元に戻す', undoCount: '{at}、{n} 作品を変更', left: '同期で Bangumi に新しく加わった作品です。アプリからは消せないので、いらないものは開いて自分で消してください：',
-    search: 'Bangumi を検索', searchGo: '検索', err: { BANGUMI_TOKEN_INVALID: 'このトークンは使えません。全部コピーできているか確かめてください', BANGUMI_TOKEN_EXPIRED: 'トークンの期限が切れました。作り直してください', BANGUMI_BUSY: 'Bangumi の制限にかかりました。しばらくすると自動で続きます',
+    search: 'Bangumi を検索', searchGo: '検索', err: { BANGUMI_TOKEN_SHAPE: 'トークンではないようです。トークンは空白やコロンのない 40 文字の英数字で、ページ上部の緑の帯に表示されます', BANGUMI_TOKEN_INVALID: 'このトークンは使えません。全部コピーできているか確かめてください', BANGUMI_TOKEN_EXPIRED: 'トークンの期限が切れました。作り直してください', BANGUMI_BUSY: 'Bangumi の制限にかかりました。しばらくすると自動で続きます',
       BANGUMI_OFFLINE: 'Bangumi につながりません。この PC のステータスは残っていて、つながったら送ります', BANGUMI_REFUSED: 'Bangumi が受け付けませんでした。あとで試してください', BANGUMI_WORKING: '同期中です。終わるまで待ってください', BANGUMI_ENTRY_TYPE: '種類の違う項目です。別のを選んでください', BANGUMI_ENTRY_MISSING: 'Bangumi にこの項目はありません',
       NOVEL_ONLINE_NOT_BOOK: 'この項目は使えません。別のを選んでください', VAULT_UNAVAILABLE: 'Windows の暗号化ストアが使えず、トークンを保存できません', other: 'うまくいきませんでした。もう一度試してください' }
   }
@@ -119,8 +128,12 @@ export async function mountBangumiSettings({ target, api, locale, esc, toast }) 
   const statusName = (value, type) => libraryStatusName(value, locale, type === 'video' ? 'mixed' : type);
   const busy = () => Boolean(status.job);
 
+  /* 步骤、报错时的办法和输入框放在一起：没连接和令牌过期时出现，连上就没有了 */
   function tokenForm() {
-    return `<div class="review-controls bgm-connect">${button('page', t.getToken)}<input type="password" name="bangumi-token" autocomplete="off" spellcheck="false" aria-label="${esc(t.token)}" placeholder="${esc(t.token)}">${button('connect', t.connect, 'primary')}</div>`;
+    const list = steps => steps.map(step => `<li>${esc(step)}</li>`).join('');
+    return `<div class="bgm-guide"><div class="bgm-how">${button('page', t.getToken)}<ol>${list(t.guide)}</ol><p>${esc(t.notPasskey)}</p></div><img src="assets/bangumi-token-form.webp" width="320" height="376" alt="${esc(t.guideImage)}"></div>
+      <details class="settings-more bgm-csrf"><summary><span class="settings-label">${esc(t.csrf)}</span></summary><ol>${list(t.csrfDo)}</ol><p class="review-controls"><code>${esc(TOKEN_PAGE)}</code>${button('copy', t.copy)}</p><p>${esc(t.csrfWhy)}</p></details>
+      <div class="review-controls bgm-connect"><input type="password" name="bangumi-token" autocomplete="off" spellcheck="false" aria-label="${esc(t.token)}" placeholder="${esc(t.token)}">${button('connect', t.connect, 'primary')}</div>`;
   }
   function differentHTML() {
     const rows = lists.different;
@@ -185,6 +198,10 @@ export async function mountBangumiSettings({ target, api, locale, esc, toast }) 
 
   const act = {
     page: () => api('open_source', { url: TOKEN_PAGE }),
+    async copy(control) {
+      try { await navigator.clipboard.writeText(TOKEN_PAGE); control.textContent = t.copied; }
+      catch { getSelection().selectAllChildren(panel.querySelector('.bgm-csrf code')); }
+    },
     async connect(control) {
       const input = panel.querySelector('[name=bangumi-token]');
       if (!input.value.trim()) return input.focus();
