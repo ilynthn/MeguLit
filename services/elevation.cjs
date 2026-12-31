@@ -56,11 +56,11 @@ const PRIORITY=4;
 /* Exit code of the script when everything before the task worked but Task Scheduler refused it */
 const TASK_FAILED=3;
 /* Folders in the installation whose folders are junctions to a game and whose files share their data and permissions with the
-   game's (hard links): core/text-paths-unity.cjs, core/text-paths-launch.cjs, core/owner-steam-direct.cjs, services/launch-path.cjs.
+   game's (hard links): core/text-paths-unity.cjs, core/nw-link.cjs, core/text-paths-launch.cjs, core/owner-steam-direct.cjs, services/launch-path.cjs.
    icacls /T goes through the junctions (/L does not stop it), and permissions inherited from the installation reach a
    hard-linked file without /T too, so an ACL change here would rewrite the game's own permissions. The links are taken away
    first; the next start of the game makes them again. Files that exist only here (saves, BepInEx) stay. */
-const GAME_LINKS=['data/unity-shadow','cache/unity-shadow','data/rgss-shadow','data/steam-shadow','cache/game-launch'];
+const GAME_LINKS=['data/unity-shadow','cache/unity-shadow','data/nw-shadow','cache/nw-shadow','data/rgss-shadow','data/steam-shadow','cache/game-launch'];
 const unlinkGames=[
  /* removes the link, never what it leads to. The read-only flag belongs to the file, not to the name: the game's gets it back */
  "function Remove-GameLink($item){",

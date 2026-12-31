@@ -58,3 +58,37 @@ test('the page reports through the link, a stranger does not get in, and the gam
   real.calls.length = 0; for (const c of p.session.connections) c.close(); /* MeguLit killed: only the connection ends */
   await until(() => real.calls.some(c => c[0] === 'hide' && c[1] === false) && real.calls.some(c => c[0] === 'config' && c[1] === false));
 });
+
+/* 2026-12-31 (user, 1.4.48: 「iso 文件不能识别了吗，更新后打开游戏就不能内嵌字幕了」). Measured on a mounted image: a new folder on it and a hard
+   link from it both fail with EPERM, a junction to its folders works. The game was then started as it is and none of its lines was read. */
+const refuse = (t, place, names) => { for (const name of names) { const real = fs[name]; t.mock.method(fs, name, (...a) => { if (a.some(p => String(p).startsWith(place))) throw Object.assign(Error('EPERM: operation not permitted'), { code: 'EPERM' }); return real(...a); }); } };
+const plain = { elevated: async () => false };
+for (const [what, calls] of [['a mounted disc image (no new folder, no link)', ['mkdirSync', 'linkSync']], ['an exFAT drive (no link)', ['linkSync']]])
+  test('a game on ' + what + ' still starts with the script that reads its lines', async t => {
+    const g = game(t, { ...MV, 'Game.exe': 'MZ the game' }), before = tree(g.dir); if (calls.includes('mkdirSync')) refuse(t, g.shadowRoot, ['mkdirSync']);
+    refuse(t, g.dir, ['linkSync']);
+    const p = await Launch.prepare({ root: g.root, exe: g.exe, enabled: true, shadowRoot: g.shadowRoot, elevation: plain });
+    assert.ok(p, 'the game starts with the link, not as it is'); t.after(() => p.session.stop().catch(() => {}));
+    assert.equal(path.dirname(p.cwd), path.join(g.root, 'data', 'nw-shadow'));
+    assert.equal(fs.readFileSync(p.exe, 'utf8'), 'MZ the game');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(p.cwd, 'package.json'), 'utf8')).inject_js_start, L.SCRIPT);
+    assert.equal(fs.readFileSync(path.join(p.cwd, 'www', 'index.html'), 'utf8'), '<html>');
+    assert.deepEqual(tree(g.dir), before);
+    assert.equal(fs.existsSync(g.shadowRoot) && fs.readdirSync(g.shadowRoot).length > 0, false, 'nothing half made is left on the drive');
+    assert.deepEqual(L.existingShadows(g.exe, g.root), [p.exe], 'an open copy of it is found by the next start');
+  });
+
+test('an elevated MeguLit keeps that copy where only administrators can change it, or starts the game as it is', async t => {
+  const g = game(t, MV); refuse(t, g.dir, ['linkSync']);
+  const as = lock => Launch.prepare({ root: g.root, exe: g.exe, enabled: true, shadowRoot: g.shadowRoot, elevation: { elevated: async () => true, installationLock: async () => lock } });
+  assert.equal(await as('unknown'), null);
+  const p = await as('locked'); t.after(() => p.session.stop().catch(() => {}));
+  assert.equal(path.dirname(p.cwd), path.join(g.root, 'cache', 'nw-shadow'));
+});
+
+test('a game whose folders cannot be reached through a junction (a network drive) starts as it is and leaves no copy', async t => {
+  const g = game(t, MV), own = L.ownRoot(g.root); refuse(t, g.dir, ['linkSync']); const read = fs.readdirSync;
+  t.mock.method(fs, 'readdirSync', (dir, ...a) => { if (path.basename(String(dir)) === 'www' && String(dir).startsWith(own)) throw Object.assign(Error('UNKNOWN'), { code: 'UNKNOWN' }); return read(dir, ...a); });
+  assert.equal(await Launch.prepare({ root: g.root, exe: g.exe, enabled: true, shadowRoot: g.shadowRoot, elevation: plain }), null);
+  assert.deepEqual(read(own), []); assert.equal(read(path.join(g.dir, 'www')).length, 2);
+});

@@ -34,13 +34,37 @@ function shadowDir(exe,shadowRoot=null){
  const real=fs.realpathSync.native(exe),key=crypto.createHash('sha256').update(real.toLowerCase()).digest('hex').slice(0,16);
  return path.join(shadowRoot||path.join(path.parse(real).root,'MeguLit-Shadow'),path.basename(exe).replace(/[^A-Za-z0-9._-]/g,'_')+'-nw-'+key);
 }
-function existingShadow(exe,shadowRoot=null){try{const file=path.join(shadowDir(exe,shadowRoot),path.basename(exe));return fs.existsSync(file)?file:null;}catch{return null;}}
-function makeShadow({exe,pkg,port,token,shadowRoot=null}){
- const dir=path.dirname(exe),shadow=shadowDir(exe,shadowRoot),marker=path.join(shadow,MARKER);
+/* 2026-12-31 (user, 1.4.48: 「iso 文件不能识别了吗，更新后打开游戏就不能内嵌字幕了」): a mounted disc image takes no folder and no hard link, an
+   exFAT drive no link. The game then started without the script while its profile waits for the page's lines, so nothing was read. The
+   shadow of such a game is in MeguLit's own folder: the files beside the program are copied, its folders stay junctions. An elevated
+   MeguLit in a locked installation uses cache/, which only administrators can change (as text-paths-unity.cjs shadowRoot). */
+const ownRoot=(root,locked=false)=>path.join(root,locked?'cache':'data','nw-shadow');
+/* the program of every shadow this game has: where it runs when it is already open */
+function existingShadows(exe,root){return [null,ownRoot(root,false),ownRoot(root,true)].flatMap(base=>{try{const file=path.join(shadowDir(exe,base),path.basename(exe));return fs.existsSync(file)?[file]:[];}catch{return [];}});}
+/* copy: the files may be copied where they cannot be linked (the shadow is on another drive) */
+function makeShadow(options){
+ const shadow=shadowDir(options.exe,options.shadowRoot),there=fs.existsSync(shadow);
+ try{return build(options,shadow);}catch(error){if(!there)discard(shadow);throw error;}
+}
+/* a shadow that was not finished: its links and files go, never what a link leads to */
+function discard(shadow){
+ try{for(const n of fs.readdirSync(shadow)){const p=path.join(shadow,n);if(fs.lstatSync(p).isSymbolicLink())fs.rmdirSync(p);else fs.unlinkSync(p);}fs.rmdirSync(shadow);}catch{}
+}
+/* room for the copies and 1 GB more: a full system drive stops more than this game */
+function roomFor(dir,shadow){
+ fs.mkdirSync(shadow,{recursive:true});
+ const bytes=fs.readdirSync(dir,{withFileTypes:true}).reduce((sum,e)=>sum+(e.isFile()?fs.statSync(path.join(dir,e.name)).size:0),0),space=fs.statfsSync(shadow);
+ if(Number(space.bavail)*Number(space.bsize)<bytes+1024**3)throw Error('NW_SHADOW_DISK_FULL');
+}
+function build({exe,pkg,port,token,copy=false},shadow){
+ const dir=path.dirname(exe),marker=path.join(shadow,MARKER);
+ if(copy)roomFor(dir,shadow);
  /* what the game itself wrote here in an earlier run is not ours to remove: only names linked before may go */
  let linked=null;try{linked=JSON.parse(fs.readFileSync(marker,'utf8')).names;}catch{}
  const made=fs.existsSync(shadow)?fs.readdirSync(shadow).filter(n=>!OWN.includes(n.toLowerCase())&&!(Array.isArray(linked)&&linked.includes(n.toLowerCase()))):[];
- const ours=new Set([...OWN,...made.map(n=>n.toLowerCase())]),stats=require('./text-paths-unity.cjs').mirror(dir,shadow,{linkOnly:true,ours});
+ const ours=new Set([...OWN,...made.map(n=>n.toLowerCase())]),stats=require('./text-paths-unity.cjs').mirror(dir,shadow,{linkOnly:!copy,ours});
+ /* a junction to a network drive is made and leads nowhere */
+ for(const e of fs.readdirSync(dir,{withFileTypes:true}))if(e.isDirectory())fs.readdirSync(path.join(shadow,e.name));
  fs.writeFileSync(path.join(shadow,'package.json'),JSON.stringify({...pkg,inject_js_start:SCRIPT}));
  fs.writeFileSync(path.join(shadow,SCRIPT),pageLink(port,token));
  fs.writeFileSync(marker,JSON.stringify({game:dir,exe:path.basename(exe),at:Date.now(),names:fs.readdirSync(dir).map(n=>n.toLowerCase()).filter(n=>!ours.has(n)),...stats}));
@@ -97,4 +121,4 @@ function listen(onPage){
  });
  return new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',()=>{server.unref();resolve({port:server.address().port,token,close(){server.close();for(const s of sockets)s.destroy();}});});});
 }
-module.exports={hasDebugServer,linkable,makeShadow,existingShadow,shadowDir,listen,pageLink,SCRIPT};
+module.exports={hasDebugServer,linkable,makeShadow,ownRoot,existingShadows,shadowDir,listen,pageLink,SCRIPT};
