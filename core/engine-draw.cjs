@@ -316,7 +316,7 @@ class EngineDraw{
   ||this.cfg.hideNames===true
   ||this.cfg.cs2Plane===true
   ||this.cfg.yurisMessage===true||this.cfg.yurisName===true||this.cfg.yurisChoice===true||this.cfg.yurisBacklog===true
-  ||this.cfg.krkrLinkHide===true||this.cfg.lineWithoutWait===true
+  ||this.cfg.krkrLinkHide===true||this.cfg.lineWithoutWait===true||this.cfg.nameEdge===true
   ||this.cfg.backlogSignal===true
   ||this.cfg.embedAll===true||RENPY_ROLES.some(k=>this.cfg[k]===true)
   ||this.cfg.realliveBacklog===true||this.cfg.sourceHide>0||this.cfg.engineBodyWaits===true||this.cfg.glyphWatch===true
