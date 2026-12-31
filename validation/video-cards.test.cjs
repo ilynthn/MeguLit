@@ -22,7 +22,7 @@ function fixture(t) {
 const files = folder => Object.fromEntries(fs.readdirSync(folder).sort().map(name => [name, fs.readFileSync(path.join(folder, name), 'utf8')]));
 
 test('做卡带着：在学哪种语言、哪部第几季第几集第几秒、这一句和它的译文', async t => {
-  const { host, id, episode } = fixture(t), sent = [];
+  const { host, id, episode, root } = fixture(t), sent = [];
   host.reader.message = async message => { sent.push(message); return { replies: [] }; };
   const context = { videoId: id, episode, time: 83.456, sentence: 'Is that an issue?', translation: '这有问题吗？', studyLanguage: 'en-US', assistLanguage: 'zh', name: '長い旅 第二季 · 第 3 集' };
   await host.message({ type: 'v4', id: 1, action: 'anki', args: { text: 'Is that an issue?', start: 11, end: 16, captured: { image: '页面自己塞的' }, source: { kind: 'game' } } }, context);
@@ -36,6 +36,9 @@ test('做卡带着：在学哪种语言、哪部第几季第几集第几秒、�
   await host.message({ type: 'v4', id: 2, action: 'anki', args: { text: '行くよ', start: 0, end: 2 } }, { videoId: id, episode, time: 5, sentence: '行くよ' });
   await host.message({ type: 'v4', id: 3, action: 'anki', args: { text: '行くよ', start: 0, end: 2 } }, { videoId: id, episode, time: 5, sentence: '行くよ', name: '' });
   assert.equal(sent[2].args.bookTitle, '', '还没名字的视频，出处空着');
+  const { place } = require('../core/anki-deck.cjs'), at = one => place({ root, config: { ankiDeck: 'MeguLit', ankiDeckSplit: 'work' }, language: one.args.studyLanguage, source: one.args.source }).deck;
+  assert.equal(at(sent[2]), 'MeguLit::影视', '「未命名视频」不当卡组名');
+  assert.equal(at(sent[0]), 'MeguLit · English::影视::長い旅 第二季');
   assert.equal(sent[1].args.language, 'ja'); assert.equal(sent[1].args.studyLanguage, undefined);
 });
 
