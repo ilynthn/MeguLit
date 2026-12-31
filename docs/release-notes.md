@@ -25,6 +25,7 @@
 - 3.2 你在 Anki 里改过的卡片模板，存新卡时不会再被盖掉。以前被盖掉的找不回来
 - 3.3 默认声音可以慢慢下，断了接着下
 - 3.4 内存不够时，本地翻译、语音和人声分离不再反复启动。人声分离占的内存少了一大半，快速跳过的台词也不再去分离
+- 3.5 自己打开 Anki 时，MeguLit 会让开：窗口正常显示，MeguLit 里正在背的先停下，关掉 MeguLit 也不会关掉它。想接着在 MeguLit 里背，点「继续」
 
 **4. 其他**
 - 4.1 启动或写文件失败一次，不再让 MeguLit 断开
@@ -68,6 +69,7 @@ This version fixes a serious problem. We recommend it to everyone
 - 3.2 Card templates you edited in Anki are no longer overwritten. Edits that were already overwritten cannot be recovered
 - 3.3 The default voice can finish on a slow connection and resumes after a break
 - 3.4 When memory runs out, local translation, speech and voice separation no longer start again and again. Voice separation uses less than half the memory it did and leaves out lines you skip through
+- 3.5 Open Anki yourself and MeguLit steps aside: the window shows as usual, the review in MeguLit pauses, and closing MeguLit leaves Anki open. Press Continue to go on reviewing in MeguLit
 
 **4. Other**
 - 4.1 One failed start or file write no longer disconnects MeguLit
