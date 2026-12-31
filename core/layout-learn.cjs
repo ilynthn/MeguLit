@@ -88,8 +88,9 @@ class LayoutLearn {
   get half() { const l = this.layout; return l && l.vertical !== true && l.client?.[1] > 0 ? l.origin[1] < l.client[1] / 2 ? 'top' : 'bottom' : this.wrote || ''; }
   wroteIn(m) { const b = Array.isArray(m?.rows) && m.vertical !== true && m.ch > 0 && m.rows[0]?.box; if (b) this.wrote = b[1] + b[3] / 2 < m.ch / 2 ? 'top' : 'bottom'; }
   get waits() { return this.state !== 'ready' || this.through || !!this.giving; }
-  /* what the glyph layer does: 'watch' counts, 'blank' blanks, 'keep' leaves the glyphs alone */
-  get glyphUse() { return this.state === 'learning' ? 'watch' : this.state === 'ready' && this.blank ? 'blank' : 'keep'; }
+  /* what the glyph layer does: 'watch' counts, 'blank' blanks, 'keep' leaves the glyphs alone. The check after a change of window size or font is
+     watched too where the line's draw calls are known to say where it stands */
+  get glyphUse() { return this.state === 'learning' || this.state === 'ready' && this.doubt && this.through && !this.giving && !!this.layout?.place ? 'watch' : this.state === 'ready' && this.blank ? 'blank' : 'keep'; }
   /* a line the game drew: {repeat: its characters earlier lines had, kept: those the engine did not rasterise again} */
   glyphs(m) { if (Number.isInteger(m?.repeat) && Number.isInteger(m?.kept)) { this.counts.repeat += m.repeat; this.counts.kept += m.kept; } }
   /* the engine rasterises a character again every time; null: not seen often enough to tell */
@@ -108,14 +109,14 @@ class LayoutLearn {
      Returns {cells:[{x,y,w,h}], text, approx?} for a line to draw in place, {hold: true} for one not to be drawn before rows() says so, else null. */
   line(raw, context = {}) {
     if (this.state === 'off') return null;
-    const s = shape(raw), client = context.client; this.held = this.giving = null;
+    const s = shape(raw), client = context.client; this.held = this.giving = this.await = null;
     if (!s.text.trim()) return null;
     if (!context.hidden) {
       /* the game drew it: read it */
       this.pending = {key: flat(s.text), text: s.text, forced: s.forced, client, bare: context.bare === true}; this.shown = [...(this.shown || []).filter(p => p.key !== this.pending.key), this.pending].slice(-3); this.read(s.text);
       return null;
     }
-    this.pending = this.await = null;
+    this.pending = null;
     if (this.state !== 'ready') return null;
     const layout = L.scaled(this.layout, client);
     if (layout !== this.layout && !this.resizeNoted) { this.resizeNoted = true; this.through = this.doubt = true; this.trace('layout: the window is ' + client.join('x') + ', calibrated at ' + this.layout.client.join('x') + '; scaled, and the next line is checked'); }
@@ -247,14 +248,18 @@ class LayoutLearn {
        well as its own step, and would be taken for another layout (LOOPERS, 2026-12-24); it is also the quick way */
     const same = known && Array.isArray(m.rows) ? L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true, forced: p.forced, em: known.em, spacing: known.spacing, blank: known.blank}) : null;
     /* the draw calls say how the line is laid out: only where is asked of the picture */
-    const one = context.pens && !this.noPlace && !m.vertical && Array.isArray(m.rows) && flat(context.pens.text) === p.key ? OneLine.solve({text: p.text, dots: context.pens.dots, rows: m.rows, client}) : null;
+    const one = context.pens && !this.noPlace && !m.vertical && Array.isArray(m.rows) && flat(context.pens.text) === p.key ? OneLine.solve({text: p.text, dots: context.pens.dots, rows: m.rows, client, scale: known?.place?.kx}) : null;
     if (one && !one.ok && one.reason !== 'no coordinates') this.trace('layout: one line does not say where its surface stands (' + one.reason + ') chars=' + p.text.length);
-    if (same?.ok && L.agrees(known, same, 0, p.text)) fit = same;
+    /* its surface stands where it is known to: the layout holds, whatever steps this line has of its own */
+    const stands = !!(one?.ok && known?.place && this.atPlace(known.place, one));
+    if (stands) fit = one.fit;
+    else if (same?.ok && L.agrees(known, same, 0, p.text)) fit = same;
     else if (one?.ok && (!known || L.agrees(known, one.fit, 0, p.text))) fit = one.fit;
     else if (Array.isArray(m.rows)) { fit = context.font > 0 ? L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true, forced: p.forced, em: context.font}) : fit; if (!fit.ok) fit = L.fitLine({text: p.text, rows: m.rows, vertical: m.vertical === true, forced: p.forced}); }
     if (!fit.ok) return this.missed(fit.reason, p);
     const checking = this.state === 'ready';
-    if (known && !L.agrees(known, fit, 0, p.text)) {
+    const agrees = !known || L.agrees(known, fit, 0, p.text);
+    if (known && !agrees && !stands) {
       /* a page that puts each line under the last, a second text box, or a layout that changed: none of them is one origin */
       if (checking || ++this.streak >= 2) { this.trace('layout: a line the game drew is not where the layout puts it (origin ' + Math.round(fit.lines[0].origin) + ' em ' + fit.em + '); learning again'); this.forget(); }
       else return {seen: p.text};
@@ -262,8 +267,8 @@ class LayoutLearn {
       return {seen: p.text};
     }
     this.streak = 0; this.misses = 0; this.unread = 0;
-    if (checking && this.doubt && L.unsettled(known, fit)) { this.trace('layout: the line agrees but is too short to tell the letter spacing; the next line is checked too'); return {seen: p.text}; }
-    this.layout = L.observe(known && known !== this.layout ? known : this.layout, fit, {text: p.text, advances: fit.advances, client, forced: p.forced});
+    if (checking && this.doubt && !stands && L.unsettled(known, fit)) { this.trace('layout: the line agrees but is too short to tell the letter spacing; the next line is checked too'); return {seen: p.text}; }
+    this.layout = !agrees ? {...known} : L.observe(known && known !== this.layout ? known : this.layout, fit, {text: p.text, advances: fit.advances, client, forced: p.forced});
     this.resizeNoted = false; this.inkOf(fit); this.placeIs(one);
     /* flush: the text came with a blank before it, the line was handed on without, and it stands right above its second row: this game does
        not draw the blank, and a line that still has it starts there too (hook-native.cjs) */
@@ -287,10 +292,11 @@ class LayoutLearn {
     const was = this.layout.place; if (!one?.ok) return;
     const chars = one.pens.chars, before = this.drawnBefore ||= new Set(), again = one.redrawn || one.place.space === 'c' || chars.some(c => before.has(c)); for (const c of chars) before.add(c);
     if (!was && !again) return;
-    const p = one.place, c = one.fit.cells[0];
-    if (was && was.space === p.space) { const old = OneLine.cellsOf(one.pens.text, one.pens, was); if (old && Math.hypot(old[0].x - c.x, old[0].y - c.y) > this.layout.em * .35) { delete this.layout.place; this.noPlace = true; this.trace('layout: the surface the game draws into moves; its draw calls are not used'); return; } }
+    const p = one.place;
+    if (was && was.space === p.space) { if (!this.atPlace(was, one)) { delete this.layout.place; this.noPlace = true; this.trace('layout: the surface the game draws into moves; its draw calls are not used'); return; } }
     this.layout.place = p;
   }
+  atPlace(was, one) { const c = one.fit.cells[0], old = was.space === one.place.space && OneLine.cellsOf(one.pens.text, one.pens, was); return !!old && Math.hypot(old[0].x - c.x, old[0].y - c.y) <= this.layout.em * .35; }
   /* the learning goes on, a picture may come yet; the player is told once that nothing is shown until then */
   unpictured() { if (this.state === 'learning' && ++this.blind === GIVE_UP && !this.told) { this.told = true; this.hint('layoutOff'); } }
   missed(reason, p) {

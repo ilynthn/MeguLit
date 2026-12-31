@@ -904,3 +904,23 @@ test('the window has another size: the next line is the game\'s and is read, the
   const pens = drawn(LINES[4]); r.say(LINES[4], {pens, rest: [[0, 0], g]}); r.say(LINES[2], {rest: [[0, 0], g]});
   const {hidden, placed} = r.say(LINES[0], {rest: [[0, 0], g]}); assert.equal(hidden, true, r.traces.slice(-5).join(' | ')); const truth = cellsOf(LINES[0], g); placed.rects.forEach((c, i) => assert.ok(Math.abs(c[0] - truth[i][0]) <= 3, i + ': ' + c[0] + ' ' + truth[i][0]));
 });
+/* a window of the project's own, played at three sizes (2026-12-31): the wait for the hidden line's draw calls went on after that line was handed to the game for the
+   check, ran out and dropped the place; and a line with steps of its own (widths given with the call) was read as another layout. Both began the learning again */
+test('the window has another size while a line is hidden: the place is kept, the check goes by that line\'s own draw calls, and it is hidden again', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const r = oneLine(); r.say(FIRST); r.say(LINES[0]); r.say(LINES[1]); assert.equal(r.hook.layoutLearn.layout.returns, true); r.resize([1920, 1080]);
+  const line = LINES[2], own = {...GAME, em: GAME.em + 1}, big = {...GAME, x0: 255, y0: 817.5, em: own.em * 1.5, pitch: 66, client: [1920, 1080]}, n = r.placed().length;
+  r.hook.state = {...r.hook.state, hookSequence: 90}; r.hook.layoutLine(line); assert.equal(r.hook.enabled, false);
+  assert.deepEqual(r.sent.filter(m => m.type === 'glyphUse').at(-1), {type: 'glyphUse', use: 'watch', waits: true, line}, 'the glyph layer is told which line to watch');
+  t.mock.timers.tick(5000); assert.ok(r.hook.layoutLearn.layout.place, 'nobody waits for draw calls of a line the game draws'); assert.equal(r.placed().length, n); assert.equal(r.aside(), true);
+  r.hook.glyphSeen({type: 'hookGlyphSeen', path: 'text', ...drawn(line, {g: own})}); r.hook.layoutRows(reading(line, big));
+  assert.deepEqual(r.switches().at(-1), {type: 'enable', line}, r.traces.slice(-3).join(' | ')); assert.equal(r.sent.filter(m => m.type === 'glyphUse').at(-1).use, 'blank');
+  const seq = 91; r.hook.glyphDots({type: 'hookGlyphDots', state: 'line', seq, text: line}); r.hook.glyphDots({type: 'hookGlyphDots', state: 'dots', seq, path: 'text', dots: drawn(line, {g: own}).dots});
+  const none = {type: 'layoutRows', source: line, cw: 1920, ch: 1080, rows: null, reason: 'no text'}; r.hook.layoutRows(none); r.hook.layoutRows(none);
+  const at = r.placed().at(-1), truth = cellsOf(line, big); assert.equal(at.text, line); assert.equal(r.aside(), false); assert.notEqual(at.approx, true); at.rects.forEach((c, i) => assert.ok(Math.abs(c[0] - truth[i][0]) <= 3, i + ': ' + c[0] + ' ' + truth[i][0]));
+});
+/* the name of our own event ("MeguLitHold-%lu") went through a call every text hook reads, and stood as the game's text for fifteen seconds */
+test('what is put into the game formats no text of its own through user32', () => {
+  const native = path.join(__dirname, '../native'), files = [...fs.readdirSync(path.join(native, 'fontprobe')).filter(f => /\.(cpp|h)$/.test(f) && f !== 'Launch.cpp').map(f => 'fontprobe/' + f), 'megulithook/LateModules.h'];
+  for (const f of files) assert.doesNotMatch(fs.readFileSync(path.join(native, f), 'utf8'), /\bw?v?wv?sprintf[AW]\s*\(/, f);
+});

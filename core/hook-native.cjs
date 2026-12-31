@@ -2456,7 +2456,7 @@ class HookNative{
  get layoutWaits(){const learn=this.layoutFor();return !!learn&&learn.waits===true;}
  layoutClient(){const w=this.windowState,size=w?.layout?.clientWidth?w.layout:w;return size?.clientWidth>0&&size?.clientHeight>0?[size.clientWidth,size.clientHeight]:null;}
  /* before the switch of the hide: what the glyph layer may do with this game's glyphs (HookBridge GlyphUseSet) */
- syncGlyphUse(){if(!this.process)return;const learn=this.layoutFor(),use=learn?.glyphUse||'',waits=!!use&&learn.waits===true,key=this.serial+'|'+use+'|'+waits;if(this.glyphUseSent===key||!use&&!this.glyphUseSent)return;this.glyphUseSent=key;this.send({type:'glyphUse',use,waits});}
+ syncGlyphUse(line=''){if(!this.process)return;const learn=this.layoutFor(),use=learn?.glyphUse||'',waits=!!use&&learn.waits===true,key=this.serial+'|'+use+'|'+waits;if(this.glyphUseSent===key&&!line||!use&&!this.glyphUseSent)return;this.glyphUseSent=key;this.send({type:'glyphUse',use,waits,...(line&&{line})});}
  layoutSync(before){const learn=this.layoutLearn;this.syncGlyphUse();if(learn&&!learn.waits&&!learn.proving&&learn.reading){learn.reading=false;try{this.layoutRead?.(null);}catch{}}
   const turns=this.layoutWaits!==before&&this.preferences&&this.windowState;if(!turns)return;
   /* the hide goes off for the next line's check while a hidden one is up (the window was resized): a string blanked in an emulated machine is whole again at
@@ -2464,7 +2464,7 @@ class HookNative{
   if(before===false&&this.lineHidden&&learn&&!learn.giving&&Profiles.get(this.profile,'placement.learnAside',false)===true){this.lineHidden=false;this.layoutHold(true);}
   /* a game that has its line back at once (layout.returns): the reader steps aside, and this line already tells what the next one was to be asked */
   else if(before===false&&this.lineHidden&&learn&&learn.waits&&!learn.giving&&learn.layout?.returns===true&&this.layoutText){
-   this.lineHidden=false;learn.gameDrew=true;this.layoutHold(true);this.configure(this.preferences,this.windowState);const client=this.layoutClient();if(client&&this.enabled!==true)learn.line(this.layoutText,{client,hidden:false});return;}
+   this.lineHidden=false;learn.gameDrew=true;this.layoutHold(true);this.configure(this.preferences,this.windowState);const client=this.layoutClient();if(client&&this.enabled!==true){learn.line(this.layoutText,{client,hidden:false});clearTimeout(this.layoutHeldTimer);if(learn.glyphUse==='watch')this.syncGlyphUse(this.layoutText);}return;}
   this.configure(this.preferences,this.windowState);}
  /* the hide comes on: the next lines show whether it reaches the game's text; the line on screen is one the game drew itself, so the
     reader does not draw it over that. Not once the engine side reports the places (the profile no longer calibrates): it leaves out the line

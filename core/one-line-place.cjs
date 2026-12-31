@@ -63,14 +63,14 @@ function fitAt(rows, ink, k, dx) {
   return {hit: gaps ? hit / gaps : 0, filled: full ? has / full : 1};
 }
 
-/* input: {text, dots, rows (the bridge's), client:[w,h]}
+/* input: {text, dots, rows (the bridge's), client:[w,h], scale: the stretch known from an earlier line}
    -> {ok:true, place:{space,kx,ky,dx,dy}, redrawn, fit (as core/layout-calibrate.cjs fitLine answers), hit} | {ok:false, reason} */
 function solve(input) {
   const pens = pensOf(input.text, input.dots); if (!pens) return {ok: false, reason: 'no coordinates'};
   const rows = pens.rows, n = pens.chars.length, client = input.client; if (n < MIN_CHARS) return {ok: false, reason: 'short'};
   const list = (input.rows || []).filter(r => r && Array.isArray(r.ink) && typeof r.cols === 'string').sort((a, b) => a.ink[1] - b.ink[1]);
   if (list.length < rows.length) return {ok: false, reason: 'rows'};
-  const frame = scaleOf(pens.space, client), known = pens.space === 'c' ? [1] : [1, ...(frame && Math.abs(frame[0] - frame[1]) < .02 * frame[0] ? [frame[0]] : [])];
+  const frame = scaleOf(pens.space, client), known = pens.space === 'c' ? [1] : [1, ...(frame && Math.abs(frame[0] - frame[1]) < .02 * frame[0] ? [frame[0]] : []), ...(input.scale > 0 ? [input.scale] : [])];
   const longest = rows.reduce((a, r) => { const e = extent(r); return e[1] - e[0] > a.w ? {w: e[1] - e[0], r: rows.indexOf(r)} : a; }, {w: 0, r: 0});
   const found = [], colours = Math.max(0, ...list.map(r => (r.cores || []).length));
   for (let s = 0; s + rows.length <= list.length; s++) for (let v = -2; v < colours; v++) {
