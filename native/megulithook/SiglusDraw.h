@@ -17,6 +17,10 @@
 // glyph / GPU positions, as for YU-RIS. color = the engine's colour number (-1 = the window's default), not RGB. A text
 // area cleared for a new page (msg::clear):
 //   ToMe_DRAWRUN engine=siglus clear id=<text area>
+// The window of the page MeguLit draws was put away with the text in it, or is back:
+//   ToMe_DRAWRUN engine=siglus window=0|1
+// With body=1 a row goes out on its first frame, and a ruby the engine sets after that follows it:
+//   ToMe_DRAWRUN engine=siglus late run=<the row's run> ruby=s:l:よみ
 // Where a text area sits on the game's screen (msg::frame, when the build has it; Gameexe #SCREEN_SIZE pixels, guessed
 // from the engine using the same sum for its mouse hit rects): once it has held for 3 frames and changed,
 //   ToMe_DRAWRUN engine=siglus origin id=<text area> ox= oy=
@@ -57,6 +61,7 @@
 #include "MinHook.h"
 #include "SiglusDrawSig.h"
 #include "EngineBodyControl.h"
+#include "BodyAway.h"
 namespace SiglusDraw {
 static void *OrigPush = nullptr, *OrigClear = nullptr, *OrigFrame = nullptr, *OrigNameFrame = nullptr, *OrigSelFrame = nullptr;
 static SiglusDrawSig::Result Sig;
@@ -81,6 +86,14 @@ static const char *const RoleName[] = {"line", "name", "choice", "system"};
 // the current run (under Lock)
 static uintptr_t RunVec = 0; static int RunRole = -1, RunSrc = -1, RunColor = 0; static long RunRgb = -1; static unsigned Run = 0, RunNo = 0; static LONG RunMsg = 0; static bool RunHid = false;
 static std::vector<Glyph> RunG; static std::string RunRuby; static DWORD LastTick = 0;
+// body=1: the row told last. The engine sets a ruby once its base is on the screen, and by then a frame has sent the row
+// out (OnFrameUnsafe): the reading then goes after it in a record of its own
+// body=1: is the page MeguLit draws on the screen? The engine paints a text area every frame while its window is up, and stops when
+// the script puts the window away with the text still in it (a black screen between two scenes): window=0, and window=1 once
+// it is painted again. Only the time the game goes on without it counts (BodyAway.h)
+static uintptr_t PageArea = 0; static bool PageAway = false; static BodyAway::Absence PageGone; enum : DWORD { PageUnseen = 200 };
+static void PageBack() { if (PageAway) { PageAway = false; Msg::Log("ToMe_DRAWRUN engine=siglus window=1"); } }
+static std::vector<Glyph> SentG; static uintptr_t SentVec = 0; static unsigned SentNo = 0; static LONG SentMsg = 0;
 // the ruby being laid out: the glyphs of one ruby call come one after another
 static bool InRuby = false;
 // text areas that drew since their last clear (a clear of any other is not news)
@@ -97,6 +110,8 @@ static uintptr_t NameArea = 0; static DWORD NameSeen = 0;
 static void ResetPending(){
  RunVec=0;RunRole=RunSrc=-1;RunColor=0;RunRgb=-1;RunNo=0;RunMsg=0;RunHid=false;
  RunG.clear();RunRuby.clear();LastTick=0;InRuby=false;
+ SentG.clear();SentVec=0;SentNo=0;SentMsg=0;
+ PageBack();PageArea=0;
  NDrawn=NOrigins=0;memset(Drawn,0,sizeof Drawn);memset(Origins,0,sizeof Origins);
  NSels=0;memset(Sels,0,sizeof Sels);NameArea=0;NameSeen=0;
 }
@@ -153,6 +168,7 @@ static void Flush() {
            number,RoleName[role],SiglusDrawSig::PushName[src],(unsigned)vec,(int)count,
            x0,y0,x1,y1,size,color,msg,extra,ruby.empty()?"":" ruby=",ruby.c_str(),t.c_str());
   if(!Observing||epoch!=Epoch)return;
+  if(*msg&&RunHid){SentG.swap(RunG);SentVec=vec;SentNo=number;SentMsg=RunMsg;}else SentVec=0;
   RunG.clear();RunRuby.clear();
 }
 static void MarkDrawn(uintptr_t msg) {
@@ -175,17 +191,20 @@ static RubyInfo ReadRuby(uintptr_t msg) {
   return r;
 }
 static void OnRubyStart(uintptr_t vec) {
-  if(!Observing||vec!=RunVec||RunG.empty())return;
+  if(!Observing||vec!=RunVec)return;
+  const bool late=RunG.empty();if(late&&(!Body||SentG.empty()||vec!=SentVec||SentMsg!=Message))return;
+  const std::vector<Glyph> &row=late?SentG:RunG;
   LONG epoch=Epoch;RubyInfo r=ReadRuby(vec-(uintptr_t)Sig.vec);if(!r.ok)return;
-  long y=RunG.back().y;int start=-1,len=0;
-  for(int i=0;i<(int)RunG.size();i++){
-    long px=RunG[i].x-r.penAdd;
-    if(RunG[i].y==y&&px>=r.startX&&px<r.penX){if(start<0)start=i;len=i-start+1;}
+  long y=row.back().y;int start=-1,len=0;
+  for(int i=0;i<(int)row.size();i++){
+    long px=row[i].x-r.penAdd;
+    if(row[i].y==y&&px>=r.startX&&px<r.penX){if(start<0)start=i;len=i-start+1;}
   }
   if(start<0)return;
   char head[32];sprintf_s(head,"%d:%d:",start,len);
   std::string reading=Utf8(r.text,r.n);for(char &c:reading)if(c=='|'||c==' ')c='_';
   if(!Observing||epoch!=Epoch)return;
+  if(late){Msg::Log("ToMe_DRAWRUN engine=siglus late run=%u ruby=%s%s",SentNo,head,reading.c_str());return;}
   if(!RunRuby.empty())RunRuby+='|';RunRuby+=head;RunRuby+=reading;
 }
 static int HideRole(int src,int addSrc);
@@ -205,6 +224,7 @@ static void HandleUnsafe(int src, int addSrc, uintptr_t vec, const Moji &m) {
   // body=1: every character of the hidden dialogue has to arrive, so a row longer than a record goes on in the next one
   if (same && Body && role == R_LINE && RunHid && (RunG.size() >= 32 || RunMsg != Message)) same = false;
   if (!same) { Flush();if(!Observing||epoch!=Epoch)return;RunNo = ++Run; RunVec = vec; RunRole = role; RunSrc = src; RunColor = m.color; RunRgb = m.rgb; RunMsg = Message; int hideRole = HideRole(src, addSrc); RunHid = hideRole >= 0 && (HideMask >> hideRole & 1) != 0 && Tellable(hideRole) && !(hideRole == R_LINE && ReplyArea && vec == ReplyArea); }
+  if (Body && role == R_LINE && RunHid && PageArea != vec) { PageArea = vec; PageGone.here(LastTick); }
   Glyph g; g.x = m.x; g.y = m.y; g.size = m.size; g.c = m.type == 0 ? (wchar_t)m.code : (wchar_t)0xfffc; RunG.push_back(g);
   if (src == SiglusDrawSig::P_PRINT || src == SiglusDrawSig::P_NAME) MarkDrawn(vec - (uintptr_t)Sig.vec);
   if (RunG.size() > 400) Flush();
@@ -229,6 +249,8 @@ static void OnPushUnsafe(DWORD ret, const unsigned char *moji, uintptr_t vec, co
 static void OnClearUnsafe(uintptr_t msg) {
   LONG epoch=Epoch;bool news=false;
   for(int i=0;i<NDrawn;i++)if(Drawn[i]==msg){news=true;Drawn[i]=Drawn[--NDrawn];break;}
+  if(SentVec-(uintptr_t)Sig.vec==msg)SentVec=0;
+  if(PageArea-(uintptr_t)Sig.vec==msg&&!PageAway)PageArea=0; // an emptied area has no page to follow
   if(news){
     if(RunVec-(uintptr_t)Sig.vec==msg){Flush();if(!Observing||epoch!=Epoch)return;}
     InRuby=false;Msg::Log("ToMe_DRAWRUN engine=siglus clear id=%x",(unsigned)(msg+(uintptr_t)Sig.vec));
@@ -243,6 +265,7 @@ static void OnFrameUnsafe(uintptr_t msg, const unsigned char *esp) {
     oy = (long)*(const float *)(param + Sig.frameY) + *(const long *)(esp + Sig.frameArgY - 4);
   } __except (EXCEPTION_EXECUTE_HANDLER) { ResetPending();return; }
   uintptr_t vec = msg + (uintptr_t)Sig.vec;
+  if (vec == PageArea) { PageGone.here(GetTickCount()); PageBack(); if(!Observing||epoch!=Epoch)return; }
   // body=1: the message is on its first frame, so its layout is done: its last row goes out now, not after the idle wait
   if (Body && vec == RunVec && RunHid && RunRole == R_LINE && !RunG.empty()) Flush();
   if(!Observing||epoch!=Epoch)return;
@@ -304,6 +327,12 @@ static void OnSelFrameUnsafe(uintptr_t item, const unsigned char *esp) {
 }
 static void DropLeft(uintptr_t vec, bool choices);
 // a choice item without a frame for 400 ms is off the screen; so is the name window (its message window was closed)
+// the game's main loop goes on. It may stand still while another program is in front, and the page stands with it
+static void PageTurn(DWORD now, bool front) {
+  if (!front) { PageGone.turned = now; return; }
+  PageGone.turn(now);
+  if (Body && PageArea && !PageAway && PageGone.without > PageUnseen) { PageAway = true; Msg::Log("ToMe_DRAWRUN engine=siglus window=0"); }
+}
 static void SelIdle() {
   DWORD now = GetTickCount();
   if (NameArea && now - NameSeen > 400) {
@@ -582,6 +611,11 @@ static bool FindInImage(uintptr_t base) {
 // a run nobody continued for 150 ms is complete (Siglus lays out a whole print at once)
 static void IdleSafe(){__try{if(!RunG.empty()&&GetTickCount()-LastTick>150)Flush();SelIdle();}__except(ObservationException(GetExceptionCode())){ResetPending();}}
 static void FlushIdle(){EnterCriticalSection(&Lock);try{if(Observing)IdleSafe();}catch(...){ResetPending();}LeaveCriticalSection(&Lock);}
+static void Turn() {
+  static DWORD last = 0; const DWORD now = GetTickCount(); if (!Observing || now - last < 10) return; last = now;
+  DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+  EnterCriticalSection(&Lock); try { if (Observing) PageTurn(now, pid == GetCurrentProcessId()); } catch (...) { ResetPending(); } LeaveCriticalSection(&Lock);
+}
 static bool Install() {
   if(Installed)return true;if(Blocked)return false;
   if(HideTls==TLS_OUT_OF_INDEXES)HideTls=TlsAlloc();
@@ -595,6 +629,7 @@ static bool Install() {
   InterlockedExchange(&FrameHooked,frame?1:0);
   bool nameFrame=Sig.nameFrame&&MH_CreateHook((void *)(uintptr_t)Sig.nameFrame,(void *)NameFrameGate,&OrigNameFrame)==MH_OK&&MH_EnableHook((void *)(uintptr_t)Sig.nameFrame)==MH_OK;
   bool selFrame=Sig.selFrame&&MH_CreateHook((void *)(uintptr_t)Sig.selFrame,(void *)SelFrameGate,&OrigSelFrame)==MH_OK&&MH_EnableHook((void *)(uintptr_t)Sig.selFrame)==MH_OK;
+  if(frame)BodyAway::InstallPump(Turn);
   InterlockedExchange(&Installed,1);
   Msg::Log("ToMe_DRAWRUN engine=siglus on: push %x add_msg %x clear %x frame %x colors %x vec=%x sites=%d adds=%d name %x sel %x",Sig.push,Sig.addMsg,Sig.clear,frame?Sig.frame:0,Sig.colors,Sig.vec,Sig.nSites,Sig.nAdds,nameFrame?Sig.nameFrame:0,selFrame?Sig.selFrame:0);
   return true;
