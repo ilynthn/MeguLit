@@ -31,7 +31,7 @@ function split(parts,dict){
       const next=parts[++k];result.push({...part,surface:text+next.surface,end:next.end});continue;
     }
     const chars=[...text];
-    if(chars.length<2||dict.has('zh',text)||!dict.open()){result.push(part);continue;}
+    if(chars.length<2||dict.has('zh',text)||!dict.open('zh')){result.push(part);continue;}
     for(let i=0;i<chars.length;){
       let n=Math.min(8,chars.length-i);
       while(n>1&&!dict.has('zh',chars.slice(i,i+n).join('')))n--;

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* Usage: node tools/build-study-dictionaries.cjs <pinned sources> <new study folder>
-   A local pack build. The installed reader never contacts any of the publishers.
-   Place the resulting folder, including its notices, under runtime/dictionaries/. */
+/* Usage: node tools/build-study-dictionaries.cjs <pinned sources> <new study folder> [version]
+   Builds one pack per language: <new study folder>/<en|ko|zh>/ with the index, the sources and licences it was made
+   from, and pack.json. Runs in the cloud (docs/study-dictionaries.md); the installed reader never contacts any of the
+   publishers. The result can be placed as it is under runtime/dictionaries/study/. */
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {DatabaseSync} = require('node:sqlite');
 const sources = require('./study-dictionary-sources.json');
 const adapters = require('./study-dictionary-import.cjs');
-const {writer,filename} = require('../core/study-dictionary.cjs');
+const {writer,filename,version:contract} = require('../core/study-dictionary.cjs');
 
 async function verify(folder,manifest=sources) {
   for (const [name,pin] of Object.entries(manifest)) {
@@ -20,46 +21,71 @@ async function verify(folder,manifest=sources) {
     if (hash.digest('hex')!==pin.sha256) throw Error('Unexpected SHA-256 for '+name);
   }
 }
-function notices(input,output) {
-  const text=fs.readFileSync(path.resolve(__dirname,'../THIRD-PARTY.md'),'utf8');
-  const from=text.indexOf('- Open English Wordnet 2026'), to=text.indexOf('- JMdict-derived data:',from);
-  if (from<0||to<0) throw Error('Missing attribution');
-  fs.copyFileSync(path.join(__dirname,'study-dictionary-sources.json'),path.join(output,'sources.json'));
+/* What goes into each pack: its inputs, the THIRD-PARTY.md entries it needs, its licence texts, and the fewest
+   words per source that still make a complete index. */
+const packs = {
+  en:{name:'English',load:[['oewn.zip','englishNet'],['cow.tar.xz','chineseNet'],['enwiktionary.jsonl','englishWiktionary'],
+      ['en-zh.jsonl','wiktionary'],['cmudict.dict','cmu']],
+    credits:['Open English Wordnet','CMUdict','Chinese Open Wordnet','Chinese Wiktionary'],
+    licenses:['oewn.md','princeton.txt','cow-license.txt','cmu-license.txt'],
+    least:{oewn:100000,cmudict:100000,zhwiktionary:8000,enwiktionary:8000,cow:10000}},
+  ko:{name:'Korean',load:[['krdict.zip','korean']],credits:['Korean Basic Dictionary'],licenses:[],least:{krdict:40000}},
+  zh:{name:'Chinese',load:[['cedict.gz','cedict']],credits:['CC-CEDICT'],licenses:[],least:{cedict:120000}}
+};
+function credit(text,name) {
+  const line=text.split(/\r?\n/).find(row=>row.startsWith('- '+name));
+  if (!line) throw Error('Missing attribution for '+name);
+  return line;
+}
+/* CC BY-SA asks for the licence itself or its address with every copy, so each pack is complete on its own. */
+function notices(lang,input,output) {
+  const text=fs.readFileSync(path.resolve(__dirname,'../THIRD-PARTY.md'),'utf8'),pack=packs[lang];
+  const own=[...pack.load.map(([name])=>name),...pack.licenses];
+  fs.writeFileSync(path.join(output,'sources.json'),
+    JSON.stringify(Object.fromEntries(own.map(name=>[name,sources[name]])),null,2)+'\n');
   fs.writeFileSync(path.join(output,'NOTICES.txt'),[
-    'MeguLit offline dictionaries · indexed text, modified for lookup and pronunciation',
+    'MeguLit '+pack.name+' dictionary · indexed text, modified for lookup and pronunciation',
     'Data retains the licenses of its respective contributors. Source URLs and SHA-256 digests are in sources.json.',
-    text.slice(from,to).trim(),
-    'Wiktionary contributors · use language en for enwiktionary and zh for zhwiktionary. For each entry see https://{language}.wiktionary.org/wiki/{word} and https://{language}.wiktionary.org/w/index.php?title={word}&action=history for its authors.',
-    'CMUdict, Open English Wordnet, Princeton WordNet, Chinese Open Wordnet',
-    ...['cmu-license.txt','oewn.md','princeton.txt','cow-license.txt'].map(name=>fs.readFileSync(path.join(input,name),'utf8'))
+    'The index is adapted material: headwords, senses and readings were selected, converted and joined by MeguLit. '+
+      'Parts taken from CC BY-SA sources stay under CC BY-SA, and so does any adaptation of them. '+
+      'The data comes without any warranty from its contributors or from MeguLit.',
+    ...pack.credits.map(name=>credit(text,name)),
+    ...(lang==='en'?['Wiktionary contributors · use language en for enwiktionary and zh for zhwiktionary. For each entry see https://{language}.wiktionary.org/wiki/{word} and https://{language}.wiktionary.org/w/index.php?title={word}&action=history for its authors.']:[]),
+    ...pack.licenses.map(name=>'==== '+name+' ====\n\n'+fs.readFileSync(path.join(input,name),'utf8').trim())
   ].join('\n\n')+'\n');
 }
-async function build(input,output) {
+async function index(lang,input,output) {
+  const pack=packs[lang],db=new DatabaseSync(path.join(output,filename));
+  try {
+    db.exec('PRAGMA page_size=4096; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA temp_store=MEMORY; BEGIN');
+    const rows=writer(db);
+    for (const [name,adapter] of pack.load) await adapters[adapter](path.join(input,name),rows);
+    rows.finish();
+    db.exec('COMMIT; VACUUM');
+    if (db.prepare('PRAGMA quick_check').get().quick_check!=='ok') throw Error('Incomplete index');
+    const counts=Object.fromEntries(db.prepare('SELECT source,count(DISTINCT term) AS words FROM terms JOIN entries ON entries.id=terms.entry GROUP BY source').all().map(r=>[r.source,r.words]));
+    if (lang==='en') counts.cow=db.prepare('SELECT count(*) AS n FROM equivalents').get().n;
+    for (const [name,min] of Object.entries(pack.least))
+      if (!(counts[name]>=min)) throw Error('Incomplete '+name+' index ('+(counts[name]||0)+')');
+    return counts;
+  } finally { db.close(); }
+}
+async function build(input,output,version='1.0.0') {
   if (fs.existsSync(output)) throw Error('Choose an empty destination name. Existing dictionaries are not replaced.');
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Version is x.y.z');
   await verify(input);
   fs.mkdirSync(path.dirname(output),{recursive:true});
   const staging=fs.mkdtempSync(output+'.building-');
   let complete=false;
   try {
-    notices(input,staging);
-    const db=new DatabaseSync(path.join(staging,filename));
-    let counts;
-    try {
-      db.exec('PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA temp_store=MEMORY; BEGIN');
-      const index=writer(db);
-      for (const [name,load] of [
-        ['oewn.zip',adapters.englishNet],['cow.tar.xz',adapters.chineseNet],
-        ['enwiktionary.jsonl',adapters.englishWiktionary],['en-zh.jsonl',adapters.wiktionary],['cmudict.dict',adapters.cmu],
-        ['krdict.zip',adapters.korean],['cedict.gz',adapters.cedict]
-      ]) await load(path.join(input,name),index);
-      index.finish();
-      db.exec('COMMIT');
-      if (db.prepare('PRAGMA quick_check').get().quick_check!=='ok') throw Error('Incomplete index');
-      counts=Object.fromEntries(db.prepare('SELECT source,count(DISTINCT term) AS words FROM entries GROUP BY source').all().map(r=>[r.source,r.words]));
-      counts.cow=db.prepare('SELECT count(*) AS n FROM equivalents').get().n;
-      for (const [name,min] of Object.entries({oewn:100000,cmudict:100000,zhwiktionary:8000,enwiktionary:8000,cedict:120000,krdict:40000,cow:10000}))
-        if (!(counts[name]>=min)) throw Error('Incomplete '+name+' index ('+(counts[name]||0)+')');
-    } finally { db.close(); }
+    const counts={};
+    for (const lang of Object.keys(packs)) {
+      const folder=path.join(staging,lang);
+      fs.mkdirSync(folder);
+      notices(lang,input,folder);
+      counts[lang]=await index(lang,input,folder);
+      fs.writeFileSync(path.join(folder,'pack.json'),JSON.stringify({pack:'study-'+lang,version,contract,words:counts[lang]})+'\n');
+    }
     fs.renameSync(staging,output);
     complete=true;
     return counts;
@@ -68,11 +94,11 @@ async function build(input,output) {
   }
 }
 if (require.main===module) {
-  const [, ,input,output]=process.argv;
-  if (!input||!output) throw Error('Usage: node tools/build-study-dictionaries.cjs <sources> <new study folder>');
-  build(path.resolve(input),path.resolve(output)).then(counts=>console.log(JSON.stringify(counts)),error=>{
+  const [, ,input,output,version]=process.argv;
+  if (!input||!output) throw Error('Usage: node tools/build-study-dictionaries.cjs <sources> <new study folder> [version]');
+  build(path.resolve(input),path.resolve(output),version).then(counts=>console.log(JSON.stringify(counts)),error=>{
     console.error(error.message);
     process.exitCode=1;
   });
 }
-module.exports={build,verify};
+module.exports={build,verify,packs};

@@ -21,8 +21,7 @@ async function englishNet(file,index) {
     for (const [id,row] of Object.entries(rows)) {
       const gloss = array(row.definition).filter(x=>typeof x==='string').join(' ');
       if (!gloss) continue;
-      const example = array(row.example).find(x=>typeof x==='string');
-      senses.set(id,{gloss,example,ili:/^i\d+$/.test(row.ili)?row.ili:undefined});
+      senses.set(id,{gloss,ili:/^i\d+$/.test(row.ili)?row.ili:undefined});
     }
   }
   for await (const entries of jsonMembers(file,/\/entries-[^/]+\.json$/)) {
