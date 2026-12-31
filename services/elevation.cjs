@@ -55,6 +55,30 @@ const SID=/^S-1-\d+(-\d+)+$/;
 const PRIORITY=4;
 /* Exit code of the script when everything before the task worked but Task Scheduler refused it */
 const TASK_FAILED=3;
+/* Folders in the installation whose folders are junctions to a game and whose files share their data and permissions with the
+   game's (hard links): core/text-paths-unity.cjs, core/text-paths-launch.cjs, core/owner-steam-direct.cjs, services/launch-path.cjs.
+   icacls /T goes through the junctions (/L does not stop it), and permissions inherited from the installation reach a
+   hard-linked file without /T too, so an ACL change here would rewrite the game's own permissions. The links are taken away
+   first; the next start of the game makes them again. Files that exist only here (saves, BepInEx) stay. */
+const GAME_LINKS=['data/unity-shadow','cache/unity-shadow','data/rgss-shadow','data/steam-shadow','cache/game-launch'];
+const unlinkGames=[
+ /* removes the link, never what it leads to. The read-only flag belongs to the file, not to the name: the game's gets it back */
+ "function Remove-GameLink($item){",
+ " if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){if($item.PSIsContainer){[IO.Directory]::Delete($item.FullName,$false)}else{[IO.File]::Delete($item.FullName)};return}",
+ " if($item.PSIsContainer -or $item.LinkType -ne 'HardLink'){return}",
+ " $other=if($item.IsReadOnly){@($item.Target)[0]}else{$null}",
+ " if($other){[IO.File]::SetAttributes($item.FullName,($item.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly)))}",
+ " try{[IO.File]::Delete($item.FullName)}finally{if($other){[IO.File]::SetAttributes($other,$item.Attributes)}}",
+ "}",
+ `foreach($name in @(${GAME_LINKS.map(name=>`'${name}'`).join(',')})){`,
+ " $dir=Get-Item -LiteralPath (Join-Path $root $name) -Force -ErrorAction SilentlyContinue;if(-not $dir){continue}",
+ " Remove-GameLink $dir;if(-not (Test-Path -LiteralPath $dir.FullName)){continue}",
+ " foreach($game in @(Get-ChildItem -LiteralPath $dir.FullName -Force)){",
+ "  Remove-GameLink $game",
+ "  if($game.PSIsContainer -and (Test-Path -LiteralPath $game.FullName)){foreach($entry in @(Get-ChildItem -LiteralPath $game.FullName -Force)){Remove-GameLink $entry}}",
+ " }",
+ "}",
+];
 function enableScript({sid}){
  if(!SID.test(String(sid||'')))throw Error('USER_UNKNOWN');
  const modify=`'*${sid}:(OI)(CI)M'`;
@@ -62,6 +86,7 @@ function enableScript({sid}){
   "$ErrorActionPreference='Stop'",
   ...systemTools,
   "$root=(Get-Location).ProviderPath;$exe=Join-Path $root 'MeguLit.exe'",
+  ...unlinkGames,
   "& $icacls $root /setowner '*S-1-5-32-544' /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
   "& $icacls (Join-Path $root '*') /reset /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
   "& $icacls $root /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
@@ -92,11 +117,13 @@ function disableScript({sid}){
   "$parent=Split-Path $root -Parent",
   "Get-ScheduledTask | Where-Object {$_.TaskPath -eq '\\MeguLit\\' -and $_.TaskName -eq 'MeguLit-Elevated'} | Unregister-ScheduledTask -Confirm:$false",
   "Remove-Item (Join-Path $root 'elevated-task.json') -Force -ErrorAction SilentlyContinue",
+  ...unlinkGames,
   "$backup=Join-Path $root '.acl-backup'",
   "if(Test-Path $backup){& $icacls $parent /restore $backup /C /Q | Out-Null}else{& $icacls $root /reset /T /C /Q | Out-Null}",
   "if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
   `& $icacls $root /setowner '*${sid}' /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}`,
-  "Remove-Item $backup -Force -ErrorAction SilentlyContinue",
+  // a last command that finds nothing to remove would end the script with exit code 1: "could not restore"
+  "if(Test-Path $backup){Remove-Item $backup -Force}",
  ].join('\n');
 }
 // Pass the script itself so the administrator never reads code from a user-writable file.
