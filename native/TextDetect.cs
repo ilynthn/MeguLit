@@ -7,6 +7,16 @@ using Windows.AI.MachineLearning;
 // runs on Windows ML: the GPU through DirectML when there is one, else the CPU. It runs when the box has to be found again (the
 // first line, another scene, another window size) and for the empty-box check of 像游戏原框, never per frame. Every run is timed
 // into logs/text-detect.log. No model, or a model Windows ML cannot run: Lines() is null and the caller keeps Windows OCR.
+// Windows ML came with Windows 10 1809. On an older one its types do not exist, and a method that names them throws the moment it is
+// called, before any try of its own: on a thread of its own that ended the whole bridge (2026-12-30, Windows 10 1607, #2901). So what
+// other files call in TextDetect, TextRead and TextErase asks Here first and names none of those types itself: there is no model there.
+public static class WindowsMl{
+    static readonly bool here=Look();
+    public static bool Here{get{return here;}}
+    static bool Look(){try{Touch();return true;}catch(Exception){return false;}}
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void Touch(){GC.KeepAlive(typeof(LearningModel));GC.KeepAlive(typeof(LearningModelSession));}
+}
 public static class TextDetect{
     public const string ModelName="ch_PP-OCRv4_det_infer.onnx";
     static readonly object Gate=new object();
@@ -16,13 +26,13 @@ public static class TextDetect{
     // gpu (DirectML), cpu, or why there is no detector (missing / failed: ...)
     public static string Device="";public static double LastMs;
     // Tests and timing: open another model file, or the CPU only. Takes effect on the next run.
-    public static void Open(string path,bool cpuOnly){lock(Gate){Close();ModelPath=path;Gpu=!cpuOnly;}}
+    public static void Open(string path,bool cpuOnly){lock(Gate){if(WindowsMl.Here)Close();ModelPath=path;Gpu=!cpuOnly;}}
     // The GPU is for cover mode, which has a line waiting. A look at the options (at most one a line, on a thread of its own) runs on the CPU:
     // it takes nothing from the game's GPU, loads in a third of the time and gives its memory back when let go (measured 2026-12-25: 180 to
     // 50 MB; DirectML kept 290 of 330).
     static bool Gpu;
     static void Close(){if(Session!=null)Session.Dispose();if(Model!=null)Model.Dispose();Session=null;Model=null;Tried=false;Device="";}
-    public static bool Available{get{lock(Gate){bool there=Load();Used();return there;}}}
+    public static bool Available{get{if(!WindowsMl.Here){Device="missing";return false;}lock(Gate){bool there=Load();Used();return there;}}}
     // Not used for a while (the options are looked for now and then, core/choice-look.cjs): the model is let go, the next use loads it again.
     // Cover mode keeps its own: its next line must not wait for the load. TextRead lets its own go the same way.
     public static int IdleMs=120000;
@@ -33,7 +43,9 @@ public static class TextDetect{
     // the game is read at, when the user turns it on, so the first line does not wait for it (RTX 4080: 2447 ms for the first line,
     // load and session included, about 90 ms each after). The run is what DirectML pays once per input size (993 ms there).
     // wanted is asked under the lock: cover turned off before this ran, nothing is loaded.
-    public static void Warm(int width,int height,Func<bool> wanted){
+    public static void Warm(int width,int height,Func<bool> wanted){if(WindowsMl.Here)WarmUp(width,height,wanted);else Device="missing";}
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void WarmUp(int width,int height,Func<bool> wanted){
         lock(Gate){
             if(!wanted())return;if(!Gpu)Close();Gpu=true;if(!Load()||width<32||height<32)return;
             var clock=Stopwatch.StartNew();int w,h;Shape(width,height,out w,out h);
@@ -45,7 +57,7 @@ public static class TextDetect{
     // Off the caller's thread, which is the bridge's own: a warm-up or a run holds Gate for as long as it takes (2026-12-23 live
     // test: 14 s on a busy PC), and the bridge waited there with its click regions, layout and layer not moving. wanted is asked
     // under the lock as for Warm: cover turned on again before this ran, the model stays.
-    public static void Release(Func<bool> wanted){new System.Threading.Thread(delegate(){lock(Gate)if(!wanted()){Close();Gpu=false;}}){IsBackground=true}.Start();}
+    public static void Release(Func<bool> wanted){if(WindowsMl.Here)new System.Threading.Thread(delegate(){lock(Gate)if(!wanted()){Close();Gpu=false;}}){IsBackground=true}.Start();}
     static void Shape(int width,int height,out int w,out int h){Shape(width,height,0,out w,out h);}
     static void Shape(int width,int height,int side,out int w,out int h){
         double scale=side>0?(double)side/Math.Max(width,height):Math.Min(1.0,(double)Side/Math.Max(width,height));
@@ -99,7 +111,9 @@ public static class TextDetect{
     // The text on a picture: one rectangle per line (a column for vertical text), in the picture's pixels. Null when there is no detector.
     // side: how long the longer side is when it is read (0: at most 960, never enlarged)
     public static List<Rectangle> Lines(Bitmap image){return Lines(image,0);}
-    public static List<Rectangle> Lines(Bitmap image,int side){
+    public static List<Rectangle> Lines(Bitmap image,int side){if(WindowsMl.Here)return Look(image,side);Device="missing";return null;}
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static List<Rectangle> Look(Bitmap image,int side){
         lock(Gate){
             if(!Load())return null;
             var clock=Stopwatch.StartNew();
