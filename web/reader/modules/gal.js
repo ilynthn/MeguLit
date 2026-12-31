@@ -519,7 +519,9 @@
       /* 2026-12-26 (ファタモルガーナの館（海市蜃楼之馆）, 22 px text on 29 px rows, calibrated long before the key): without it the row the page tells
          above this one is still there. A reading whose letters would stand in that row's gives way as well; any other stays where the player has it */
       let gives=fitted||!placed&&!!sentence.closest('.megulit-island-rows');
-      if (gives || placed) {
+      /* 2026-12-31 (千恋＊万花（千恋万花）): the reader lays the line out itself, and the game's name stands right over its first row */
+      const name=!placed&&rowIndex===0?bridge.lineNameAbove?.(glyph.top,glyph.height)??null:null;
+      if (gives || placed || name!==null) {
         /* 2026-12-25 (cloud runs: 12.7 px readings on a sentence of one row, 6 px on the next one of two rows; one row without room made every
            reading of its sentence small, and a second half that came on the next row shrank the first half's): a reading has the size the player
            chose on every sentence. Only the words of a row without that much room above them give way, and they stay as wide as they can: they
@@ -527,7 +529,7 @@
            (the characters on the screen are asked only without them) */
         kanji??=inkOf(style.fontWeight,style.fontFamily,'国花見鬱');kana??=inkOf(400,family,'がじりょぱ');
         const em=baseFont*scaleY,middle=(glyph.top+glyph.bottom)/2,high=middle-kanji.up*em,edge=placed?Math.max(0,bridge.gameArea?.()?.top||0):-Infinity;
-        let row=placed?bridge.placedRowAbove?.(glyph.top,glyph.height,2*kanji.down*em/glyph.height,rect.left,rect.right):null;
+        let row=placed?bridge.placedRowAbove?.(glyph.top,glyph.height,2*kanji.down*em/glyph.height,rect.left,rect.right):name;
         /* 2026-12-25 (BGI, Unity): what the picture shows round the next sentence comes while this one stands. Its name is gone there, and the reading
            under the name grew for the last moment. A reading may give way while its sentence stands, it does not grow again */
         if(placed&&window.MeguLitProfile?.get?.('page.rowsAsTyped',false)===true){

@@ -53,7 +53,7 @@ test('bundled KAG choice reporting requires the exact executable and leaves dial
  const otherGame=Profiles.profileFor({exe:'D:/Games/SenrenBanka.exe',engine:'kirikiri',exeSha256:senren});
  assert.equal(exact.layers,'core+engine+seed-game+seed');
  assert.equal(draw.settings(exact).roles,true);
- assert.match(draw.krkrControlText(draw.settings(exact),new Map()),/^#cfg roles=1 embed=0 zh=1\r\n#clearline\r\n#choiceframe \^選択肢\$\r\n$/);
+ assert.match(draw.krkrControlText(draw.settings(exact),new Map()),/^#cfg roles=1 embed=0 zh=1\r\n#clearline\r\n#choiceframe \^選択肢\$\r\n#nameedge\r\n$/);
  assert.equal(sameName.layers,'core+engine+seed-game');
  assert.equal(draw.settings(sameName).roles,false);
  assert.equal(draw.settings(otherGame).roles,false);

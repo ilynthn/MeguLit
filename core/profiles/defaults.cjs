@@ -700,6 +700,9 @@ module.exports={
      however tall that layer is; it stays the game's own like every name plate (draw.hideNames hides it with them).
      false = the kernel: only a layer under a fifth of the screen's height is a name plate */
   krkrNameLayers:false,
+  /* 2026-12-31 KiriKiri Z with TextRender (千恋＊万花（千恋万花）: the reading of the first row lay on the name plate right over it): the lower edge of
+     the name the game draws goes with the sentence, and a reading that would reach it takes the room below. false = the kernel: nothing is said */
+  krkrNameEdge:false,
   /* 2026-12-23 the fill the engine's draw call used is the text's colour even when it is black over a light text setting.
      false = the kernel: near black over a light setting is taken for an outline or an unset field */
   ownFill:false,

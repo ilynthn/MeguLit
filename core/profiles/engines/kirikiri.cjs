@@ -7,7 +7,7 @@ module.exports={
  engine:'kirikiri',
  /* 2026-12-19 a release may ship one .xp3 set per language beside one launcher per language (core/language-file-sets.cjs) */
  languageFiles:['xp3'],
- settings:{source:{scriptSemantics:true},input:{keepPhysicalWheelOutsideLookup:true}},
+ settings:{source:{scriptSemantics:true},input:{keepPhysicalWheelOutsideLookup:true},draw:{krkrNameEdge:true}},
  /* 2026-12-25 (cloud runs of every game of this engine): a line that was left out does not come back while it stands, so none is let through to see how
     the game writes (core/glyph-look.cjs) */
  letsThrough:false,

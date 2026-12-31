@@ -509,10 +509,11 @@ LR"MGLT((function(){
      if(cs.count>4000) {this.trClear(L);this.trNote('limit');return;}
      var a=this.abs(L),ox=a[0]+(+L.marginL),oy=a[1]+(+L.marginT),pad=0;
      try {var pf=L.textLayer._preRenderFontEx;if(typeof pf=='Object' && pf!==void && typeof pf.resizePadding=='Integer') pad=pf.resizePadding;} catch(e) {}
-     var rs='',n=0,t='',ly=void,all=[],pts=[];
+     var rs='',n=0,t='',ly=void,all=[],pts=[],top=0;
      for(var i=0;i<cs.count;i++) {
       var c=cs[i],ch=''+c.text;if(ch=='' || ch==' ' || ch=='　' || ch=="\t" || ch=="\n") continue;
       var y=+c.y;if(ly!==void && y!=ly) t+="\n";ly=y;t+=ch;
+      if(n==0) top=[oy+y+pad,+c.size];
       rs+=(n>0?';':'')+int(ox+(+c.x))+','+int(oy+y+pad)+','+int(+c.cw)+','+int(+c.size);n++;
       if(all.count<4000) all.add([ox+(+c.x),oy+y+pad,+c.cw,+c.size,ch]);
      }
@@ -528,8 +529,9 @@ LR"MGLT((function(){
      else if(flat.length>this.trText.length+1 && flat.indexOf(this.trText)==0) {from=this.trText.length;this.trCol=void;this.trTry=0;}
      for(var i=from;i<all.count && pts.count<6;i++) pts.add(all[i]);
      var T=L.textLayer,h=(this.hideOn() && T.opacity==0)?1:0,scr=this.screen();
+     var over=this.cfg.nameEdge?this.trOver(L,top[0],top[1]):0;if(over>0) t=' over='+over+' text='+t;else t=' text='+t;
      var key=this.trLine+'|'+h+'|'+rs+'|'+t;if(key==this.trKey) return;this.trKey=key;this.trText=flat;this.charsSent++;if(this.cfg.window) this.goOn();
-     this.trPts=pts;this.trAbsL=a;this.trTailA=' sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 n='+n+' rects='+rs;this.trTailB=' text='+t;
+     this.trPts=pts;this.trAbsL=a;this.trTailA=' sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 n='+n+' rects='+rs;this.trTailB=t;
      var tail=this.trTailA+(this.trCol!==void?' color='+this.trCol:'')+this.trTailB;
       var record='ToMe_CHARS engine=krkr line='+(100000+this.trLine)+' hidden='+h+tail;
       /* The native report function drops records at 28000 UTF-16 units. Never hide a snapshot it cannot forward. */
@@ -706,6 +708,7 @@ LR"MGLT((function(){
       else if(t=='#typed') c.typed=1;
       else if(t=='#strings') c.strings=1;
       else if(t=='#namelayer') c.nameRows=1;
+      else if(t=='#nameedge') c.nameEdge=1;
       else if(t=='#window') c.window=1;
       else if(t=='#hidename') c.hideName=1;
       else if(t=='#krkrlinks') c.hideLinks=1;
@@ -934,6 +937,22 @@ LR"MGLT((function(){
     if(x1<0) return void;
     /* the ink reaches at most one step less than a whole step past the outermost samples */
     return [x0>=sx?x0-sx+1:0,y0>=sy?y0-sy+1:0,x1+sx<w?x1+sx:w,y1+sy<h?y1+sy:h,best!=''?+best:-1];
+   } incontextof st;
+   /* #nameedge: the lower edge of the name the game draws itself over the first row of a sentence (over=; the plate is a layer of its own, whose
+      box is taller than its writing: the ink counts). 0: no name, not shown, away from the row, or taken off by us. Read once for a line, a
+      plate found empty is looked at again (every 12th pixel of every 6th row) */
+   st.trOver=function(L,y,size){
+    try {
+     var nl=L.nameLayer;if(typeof nl!='Object' || nl===void || nl===null || !isvalid nl || !nl.visible) return 0;
+     if(typeof L.__mgNm=='Object' && L.__mgNm!==void) return 0;
+     if(this.overLine!=this.trLine || this.overOf!==nl) {this.overLine=this.trLine;this.overOf=nl;this.overAt=0;}
+     if(!(this.overAt>0)) {
+      if(this.nameInk(nl,12,6,true)===void) return 0;
+      var ink=this.nameInk(nl,3,2,false);if(ink===void) return 0;
+      this.overAt=this.nameAbs(nl,L)[1]+ink[3];
+     }
+     return this.overAt<=y+size*0.4 && this.overAt>y-size*2?int(this.overAt):0;
+    } catch(e) {return 0;}
    } incontextof st;
    /* the string on the plate: what the game handed over, the plate's own currentName, or the name in the plate's brackets (千恋＊万花 draws
       【 将臣 】 for 将臣): the candidate the plate's font measures closest to the ink. A bracket's ink fills only its inner half, so half an

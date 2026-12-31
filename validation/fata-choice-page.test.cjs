@@ -59,7 +59,7 @@ test('wiring: the key, the seed, the control file, the script',()=>{
  assert.deepEqual(SEED,['^選択肢$']);
  const fata=P.profileFor({exe:'E:/GAL/海市蜃楼之馆/fata_jp.exe',engine:'KiriKiri'}),senren=P.profileFor({exe:'D:/Games/SenrenBanka/SenrenBanka.exe',engine:'KiriKiri'});
  assert.deepEqual(E.settings(fata).choiceFrames,['^選択肢$']);assert.deepEqual(E.settings(senren).choiceFrames,[]);
- assert.equal(E.krkrControlText(E.settings(fata),new Map()),'#cfg roles=0 embed=0 zh=1\r\n#clearline\r\n#choiceframe ^選択肢$\r\n');
+ assert.equal(E.krkrControlText(E.settings(fata),new Map()),'#cfg roles=0 embed=0 zh=1\r\n#clearline\r\n#choiceframe ^選択肢$\r\n#nameedge\r\n');
  const t=require('../core/engine-draw.cjs');const ed=new t.EngineDraw({profile:fata,transport:{write(){},stop(){}}});assert.equal(ed.active,true,'the control file is written for ファタ');
  const replay=require('./helpers/krkr-control-replay.cjs').controlReplay();
  const cfg=replay.read(E.krkrControlText(E.settings(fata),new Map()));
