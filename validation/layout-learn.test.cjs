@@ -449,8 +449,9 @@ test('the next start: a first line that came before the hide was on is hidden as
   const r = rig({storage}), window = r.hook.windowState; r.hook.configure(r.hook.preferences, {...window, bound: false}); assert.equal(r.hook.enabled, false);
   r.hook.state = {...r.hook.state, hookSequence: 1}; r.hook.layoutLine(LINES[4]); assert.deepEqual(r.placed(), [], 'the game draws it');
   r.hook.configure(r.hook.preferences, window); assert.deepEqual(r.switches().at(-1), {type: 'enable', line: LINES[4]});
-  const none = {type: 'layoutRows', source: LINES[4], cw: 1280, ch: 720, rows: null, reason: 'no text'}; r.hook.layoutRows(none); r.hook.layoutRows(none);
+  const none = {type: 'layoutRows', source: LINES[4], cw: 1280, ch: 720, rows: null, reason: 'no text'}; r.hook.layoutRows(none);
   assert.equal(r.aside(), false); assert.equal(r.placed().at(-1)?.text, LINES[4]);
+  assert.ok(r.events.some(m => m?.type === 'hookPageLine'), 'what went with the game\'s text does not count as its waiting mark');
 });
 
 /* 乙女理論とその周辺 -Bon Voyage-（少女理论及其周边）, サクラノ詩 -櫻の森の上を舞う-（樱之诗）: a line written back blank stays blank after the hide went off;

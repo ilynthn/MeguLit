@@ -22,6 +22,16 @@ int main()
   const Key D{L"ＭＳ 明朝", 28}, Ui{L"ＭＳ 明朝", 16}, Other{L"ＭＳ ゴシック", 28}, Ruby{L"ＭＳ 明朝", 14};
   std::vector<std::string> reports;
   {
+    // a game that draws its line every frame, and a player who stays on it
+    Matcher still;
+    still.SetLine(L"吾輩は猫である。", 1000);
+    bool kept = true;
+    for (uint32_t t = 1000; t < 200000; t += 500)
+      kept = kept && still.Text(L"吾輩は猫である。", D, t, "text");
+    Check(kept, "a line drawn again every frame stays hidden however long it is up");
+    Check(!still.Text(L"吾輩は猫である。", D, 300000, "text"), "a line nothing drew for a minute expires");
+  }
+  {
     Matcher m;
     m.Report = [&](const std::string &r) { reports.push_back(r); };
     Check(!m.Glyph(L'吾', D, 1000, true, "ggo"), "nothing is hidden before a line was pushed");

@@ -207,10 +207,11 @@ class LayoutLearn {
     this.pending = null; return this.again({key: flat(s.text), text: s.text, forced: s.forced, cells, rough: cells ? null : put(true), layout, listed: listed(s, cells, layout)});
   }
   again(h) { this.held = {...h, again: true, reads: 0, failed: 0, there: 0}; return {take: h.text}; }
-  /* the picture of such a line. A reading under way while the hide came on may still show the game's text: it takes two */
+  /* the picture of such a line. A reading under way while the hide came on may still show the game's text: it takes two. No text at all says it at
+     once: the line stood there a moment ago */
   taken(m) {
     const h = this.held, none = !Array.isArray(m.rows);
-    if (none && (unseen(m) || m.reason === 'moving' ? ++h.failed < FAILED_READS : ++h.reads < HOLD_READS)) { this.read(h.text); return null; }
+    if (none && m.reason !== 'no text' && (unseen(m) || m.reason === 'moving' ? ++h.failed < FAILED_READS : ++h.reads < HOLD_READS)) { this.read(h.text); return null; }
     if (none ? m.reason === 'no text' : !L.stillShown(h.layout, h.text, h.cells, m.rows, m.vertical === true)) { this.held = null; return {...this.placeOf(h), taken: true}; }
     if (!none && ++h.there < HOLD_READS) { this.read(h.text); return null; }
     this.held = null; this.trace('layout: the line on the screen stays the game\'s (' + (m.reason || 'rows ' + m.rows.length) + ')'); return {kept: true};

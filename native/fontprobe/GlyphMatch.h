@@ -174,7 +174,7 @@ public:
       return;
     if (line == current && now - lineAt < ArmedFor)
     {
-      lineAt = now; // the same line again (redraw, coalesced batch): keep the cursor
+      lineAt = shownAt = now; // the same line again (redraw, coalesced batch): keep the cursor
       return;
     }
     FlushAfterText();
@@ -185,7 +185,7 @@ public:
     previous = current;
     previousHidden = hidden;
     current = line;
-    lineAt = now;
+    lineAt = shownAt = now;
     seq++;
     cursor = 0;
     lastPlacedAt = 0;
@@ -204,7 +204,7 @@ public:
     previous.clear();
     hidden.clear();
     previousHidden.clear();
-    lineAt = 0;
+    lineAt = shownAt = 0;
   }
   void Seed(const Key &k)
   {
@@ -212,7 +212,7 @@ public:
       seeded = k;
   }
   void Leader(const Key &k) { leader = k; }
-  bool Active(uint32_t now) const { return !cached && !current.empty() && now - lineAt < ArmedFor; }
+  bool Active(uint32_t now) const { return !cached && !current.empty() && now - shownAt < ArmedFor; }
   bool Cached() const { return cached; }
   long Sequence() const { return seq; }
   const std::wstring &Current() const { return current; }
@@ -358,6 +358,8 @@ public:
       chain = false;
       return false;
     }
+    if (drawn.size() >= 4 && PartOf(current, drawn))
+      shownAt = now; // drawn again every frame: it is still the line on the screen, however long the player stays on it
     if (!dk && drawn.size() >= 4 && learned.size() < 2 && !k.Empty())
       Adopt(k);
     for (wchar_t c : drawn)
@@ -428,7 +430,7 @@ private:
   std::wstring current, previous;
   std::set<wchar_t> hidden, previousHidden, oldHidden, requested;
   std::set<int> positions;
-  uint32_t lineAt = 0, lastHideAt = 0;
+  uint32_t lineAt = 0, shownAt = 0, lastHideAt = 0; // shownAt: the line came, or was drawn again as a string
   long seq = 0, lines = 0, hits = 0;
   int cursor = 0, suspect = 0, hiddenSize = 0;
   bool reported = false, cached = false, chain = false; // chain: the last draw was hidden (ruby follows it)

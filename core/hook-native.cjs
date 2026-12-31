@@ -2597,6 +2597,8 @@ class HookNative{
   /* a held line: no text of the game in its place, so it is drawn; else it stays the game's */
   if(r?.taken){this.lineHidden=true;learn.gameDrew=false;}
   if(r&&'place' in r)this.layoutDraw(r);
+  /* a letter of the game's (」) may have passed for its waiting mark, and has just gone with its text: that is no text window closing (immersion.cjs lineDrawn) */
+  if(r?.taken)this.emit({type:'hookPageLine'});
   if(r?.kept){learn.gameDrew=true;this.lineHidden=false;this.layoutHold(true);}
   /* the hide goes off first, then the picture is read: is the line the game's again */
   /* the reader may have drawn the held line already (overdue): it steps aside while the game may draw it again */
