@@ -88,6 +88,10 @@ test('a work keeps the deck it first got: not renamed with the title, the interf
  for(const title of ['::','"','a::::b',' :x: ','\\*_','a\nb']){const name=workName(title);assert.doesNotMatch(name,/::|"|\\|\*|\n|^[\s:]|[\s:]$/);}
  assert.equal(deck({kind:'game',workId:'g2',title:' : '}),'日本語::游戏','a title with nothing left has no level of its own');
 });
+test('the video deck is named as the library names that section, in each language',()=>{
+ const {place}=require('../core/anki-deck.cjs');
+ assert.deepEqual(['zh','en','ja'].map(locale=>place({config:{ankiDeck:'MeguLit'},language:'en',source:{kind:'video'},locale}).deck.split('::')[1]),['影视','Shows & films','アニメ・ドラマ']);
+});
 test('no setting puts Japanese into the deck of another language',t=>{
  const {place}=require('../core/anki-deck.cjs');
  for(const ankiDeck of ['MeguLit · English','megulit · english::影视'])assert.equal(place({config:{ankiDeck},source:{kind:'video'}}).deck,'MeguLit::影视');

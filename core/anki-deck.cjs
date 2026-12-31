@@ -12,7 +12,7 @@ const {base,language}=require('./study-languages.cjs');
 const {cleanV4}=require('./v4-config.cjs');
 const {read}=require('./json-file.cjs');
 
-const KINDS={game:['游戏','Games','ゲーム'],novel:['小说','Novels','小説'],manga:['漫画','Manga','マンガ'],video:['影视','Videos','映像'],
+const KINDS={game:['游戏','Games','ゲーム'],novel:['小说','Novels','小説'],manga:['漫画','Manga','マンガ'],video:['影视','Shows & films','アニメ・ドラマ'],
  news:['新闻','News','ニュース'],other:['其他','Other','その他']};
 const LANGUAGES={en:'English',ko:'한국어',zh:'中文'};
 /* the deck news cards had before 2026-12-31; whoever has it keeps it */
