@@ -1327,7 +1327,9 @@
     if (right > left) for (const n of extras.items.filter(i => i.kind === 'n').flatMap(i => i.rects.map(mapper(i.client || extras.client)))
       /* read off the picture under one speaker's line, it stands for the next one's, whose name may be longer (2026-12-25, a Majiro game: a reading
          on the last character of the name). over: what is known before this line's own picture */
-      .concat((drawnRound()?.boxes || written.over.map(mapper(written.client)).filter(Boolean)).filter(r => r[3] >= height * .6 && r[2] <= height * 12).map(r => [r[0], r[1], Math.max(r[2], height * 5), r[3]]))) {
+      /* 2027-01-01 (3days, a Lass game): the end of the box's frame at the window's edge was taken for such a name, and the reading of every line's
+         first word was 8 px set flat. No name begins on the edge itself: what stands there reaches as far as it is seen */
+      .concat((drawnRound()?.boxes || written.over.map(mapper(written.client)).filter(Boolean)).filter(r => r[3] >= height * .6 && r[2] <= height * 12).map(r => [r[0], r[1], r[0] <= map.bounds[0] + 1 ? r[2] : Math.max(r[2], height * 5), r[3]]))) {
       const low = n && n[1] + n[3]; /* a box read off a picture is a pixel or two larger than the writing */
       if (n && n[0] < right && n[0] + n[2] > left && n[1] + n[3] / 2 < top && low < top + height * .2 && (bottom === null || low > bottom)) bottom = low;
     }
