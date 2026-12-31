@@ -209,8 +209,15 @@ function entries(token,dict,language) {
     for (const e of [...list.filter(e=>e.pos===want),...list.filter(e=>e.pos!==want)])
       mine.push({word:e.word,readings:e.ipa?unique([e.ipa,...said]):readingsFor(e),pos:e.pos,source:'common',
         senses:e.definitions.map(s=>({...s,gloss:s.zh||s.ja})),definitions:unique(e.definitions.map(s=>s[language]))});
-    const known=new Set(list.flatMap(e=>e.definitions.flatMap(s=>glossWords(s.zh||'').map(w=>e.pos+w))));
-    const repeated=(e,zh)=>{ const own=unique(glossWords(zh)); return own.length>0&&own.filter(w=>known.has(kindOf(e)+w)).length*3>=own.length; };
+    // A sense repeats the list when a third of its words are there. For the leading sense of an entry one word is enough:
+    // "爱、喜好、钟爱" adds nothing to 爱, while "跑、逃走、逃生" further down is another meaning than 跑.
+    const known=new Map();
+    for (const e of list) known.set(e.pos,[...(known.get(e.pos)||[]),...e.definitions.flatMap(s=>glossWords(s.zh||''))]);
+    const repeated=(e,zh,leading)=>{
+      const words=unique(glossWords(zh)),listed=known.get(kindOf(e))||[];
+      const same=words.filter(w=>listed.some(k=>k===w||k.length>1&&w.includes(k))).length;
+      return same>0 && (leading||same*3>=words.length);
+    };
     const rows=all.filter(e=>e.definitions?.length&&e.source!=='common');
     // Surnames and names such as Book (the Bible) or Friend (a Quaker) come after the ordinary word, unless the
     // text is capitalised and the name is the bigger entry (China, not china).
@@ -226,8 +233,9 @@ function entries(token,dict,language) {
       const wiki=e.source==='zhwiktionary',english=e.source==='enwiktionary';
       const senses=e.definitions.map(s=>wiki?{gloss:s,zh:[s]}:english?s:{...s,zh:dict.equivalents(s.ili)});
       // What the list already says is not said again, and a sense without Chinese waits behind those that have it.
-      const shown=senses.filter(s=>language==='en'||!s.zh?.length||!repeated(e,s.zh.join('、')));
-      if (!shown.length) continue;
+      const leading=senses.find(s=>s.zh?.length);
+      const shown=senses.filter(s=>language==='en'||!s.zh?.length||!repeated(e,s.zh.join('、'),s===leading));
+      if (!shown.length||list.length&&e.pos==='intj'&&!shown.some(s=>s.zh?.length)) continue;
       const chinese=shown.filter(s=>s.zh?.length),sorted=language==='zh'?[...chinese,...shown.filter(s=>!s.zh?.length)]:shown;
       const group=language==='zh'&&(named(e)&&!nameFirst||!chinese.length)?3:word!==token.word?1:kindOf(e)===want?0:2;
       order[group].push({word:e.word,readings:readingsFor(e),pos:e.pos,source:e.source,senses,named:named(e)&&!nameFirst,

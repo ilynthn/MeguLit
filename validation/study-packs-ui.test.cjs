@@ -20,6 +20,7 @@ test(`word card (${locale}): says the dictionary is missing, downloads on the cl
   const card=page.locator('.megulit-selection-card'),offer=card.locator('.megulit-study-dict'),button=offer.locator('button');
   await button.waitFor();assert.match(await offer.innerText(),said);assert.equal(await button.innerText(),go);
   assert.equal(await card.locator('.megulit-local-entry>.megulit-muted').isVisible(),false,'not both sentences at once');
+  assert.equal(new Set(await card.evaluate(c=>[...c.querySelectorAll('.megulit-study-dict p,.megulit-study-dict button,.megulit-translation-origin')].map(e=>getComputedStyle(e).fontFamily))).size,1,'same typeface as the rest of the card');
   assert.equal(r.serve.ranges.length,0,'nothing is fetched before the click');
   r.serve.slow=1;await button.click();await page.waitForFunction(label=>document.querySelector('.megulit-study-dict button')?.textContent===label,cancel);
   assert.equal(await offer.locator('.megulit-study-dict-bar').isVisible(),true);
