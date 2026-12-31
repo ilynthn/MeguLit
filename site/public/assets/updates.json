@@ -1,9 +1,9 @@
 [
  {
-  "date": "2026-12-31",
-  "text": "1.4.49：修了打开「以管理员身份运行」时会改坏 Windows 系统文件夹权限的问题，受影响的电脑能在设置里修复。PSP 模拟器能在原位显示，新句不再停在旧句上，Anki 卡片模板不再被盖掉",
-  "text_en": "1.4.49: Fixed a mistake where turning on Run as administrator changed Windows system folder permissions. Affected PCs can repair them in Settings. PPSSPP games show text in place, and edited Anki templates are kept",
-  "text_ja": "1.4.49：管理者として実行をオンにすると Windows のシステムフォルダーの権限が変わる問題を修正しました。影響を受けた PC は設定から修復できます。PPSSPP でも原文の位置に表示され、編集した Anki テンプレートも残ります"
+  "date": "2027-01-01",
+  "text": "1.4.49：库里多了「影视」，看动画、电视剧和电影时点字幕里的词就能查、能做卡。能和 Bangumi 收藏同步，多了英语、韩语和中文词典。还修了打开「以管理员身份运行」时会改坏 Windows 系统文件夹权限的问题，受影响的电脑能在设置里修复",
+  "text_en": "1.4.49: A new Shows & films section lets you click words in subtitles to look them up and make cards. Sync with your Bangumi collection, and download English, Korean and Chinese dictionaries. Fixed a mistake where turning on Run as administrator changed Windows system folder permissions. Affected PCs can repair them in Settings",
+  "text_ja": "1.4.49：ライブラリに「アニメ・ドラマ」が加わり、字幕の単語をクリックして調べたりカードにしたりできます。Bangumi のコレクションと同期でき、英語・韓国語・中国語の辞書も追加しました。管理者として実行をオンにすると Windows のシステムフォルダーの権限が変わる問題も修正し、影響を受けた PC は設定から修復できます"
  },
  {
   "date": "2026-12-27",
