@@ -43,6 +43,7 @@
 .megulit-study-dict-bar{justify-self:stretch;height:2px;margin:4px 0;border-radius:1px;overflow:hidden;background:color-mix(in srgb,currentColor 16%,transparent)}
 .megulit-study-dict-bar i{display:block;height:100%;width:0;background:var(--mgc-gold,var(--lm-gold,#d6a434));transition:width .4s linear}
 .megulit-selection-card .megulit-study-dict button{box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;height:28px!important;min-height:28px!important;margin:8px 0 0!important;padding:0 12px!important;border:1px solid var(--mgc-glass-line)!important;border-radius:999px!important;background:var(--mgc-glass)!important;box-shadow:var(--mgc-glass-shadow)!important;color:var(--mgc-ink)!important;font:500 12px/1 var(--mgc-ui)!important;cursor:pointer!important}
+.megulit-selection-card .megulit-study-dict button[hidden]{display:none!important}
 .megulit-selection-card .megulit-study-dict button.go{border-color:var(--mgc-glass-line-hot)!important;background:var(--mgc-glass-hot)!important}
 .megulit-selection-card .megulit-study-dict button:hover:not(:disabled){border-color:var(--mgc-glass-line-hot)!important}
 .megulit-selection-card .megulit-study-dict button:disabled{opacity:.55!important;cursor:default!important}

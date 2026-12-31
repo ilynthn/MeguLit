@@ -2,7 +2,7 @@
 'use strict';
 /* The offer to download a study dictionary, on the shipped pages: the word card, 学习 › 词典 and 设置 › 辞典与解释.
    Before: the word card answered 未找到完整词条 to every English word, with no way to get the dictionary. */
-const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),test=require('node:test'),assert=require('node:assert/strict');
 const {packsLib,english,chinese,rig,openMain}=require('./helpers/study-packs.cjs');
 const act=(r,q)=>q.action?.startsWith('study_dict_')?packsLib[q.action.slice(11)](r.packs,q.studyLanguage):null;
 
@@ -59,4 +59,20 @@ test('设置 › 辞典与解释 lists the dictionaries that exist, downloads on
   await row('en').locator('[data-sdict=remove]').click();assert.equal(r.state('en').state,'installed','one click only asks');
   await row('en').getByText('确认删除').click();await row('en').locator('[data-sdict=download]').waitFor();
   assert.equal(r.state('en').state,'missing');assert.deepEqual(errors,[]);
+});
+
+test('word card: a dictionary that fails the signature check says so and offers no pointless retry',async t=>{
+  const r=await rig(t,{en:english()}),{Reader}=require('../services/reader.cjs');
+  const manifest=JSON.parse(fs.readFileSync(r.manifest,'utf8'));manifest.packs['study-en'].size++;fs.writeFileSync(r.manifest,JSON.stringify(manifest));
+  const runtime={root:r.home,folder:r.home,libraryOnly:()=>false,emit(){},config:()=>({ankiGameMedia:false}),studyLearning:r.learning,launchChoice:{id:'book',mode:'learn',languages:['en','zh']},call:async q=>act(r,q)};
+  const reader=new Reader(runtime);reader.gameId='book';
+  const ui=await require('./helpers/study-reader.cjs').openReader(t,m=>m.type==='learningRequest'||m.type==='v4'&&['word','studyDict'].includes(m.action)?reader.message(m):{replies:[]});
+  if(!ui)return;const {page,send}=ui,text='The issue.';
+  const studyLine=reader.studyLine={original:text,text,languages:['en','zh'],displayLanguage:'en',hookSequence:1,assist:{text:'问题。',source:'script'}};
+  await send({hookSource:text,hookActive:true,hookSequence:1,hookSourceOrigin:'hook',hookRecovering:true,studyLine});
+  await page.waitForFunction(()=>window.__megulitChinese.studyLine?.hookSequence===1);
+  await page.locator('.megulit-hook-reader .sentence-text .char-token').nth(5).click();
+  const offer=page.locator('.megulit-selection-card .megulit-study-dict'),button=offer.locator('button');
+  await button.waitFor();await button.click();
+  await offer.getByText('这份词典没通过检查').waitFor();assert.equal(await button.isVisible(),false);
 });

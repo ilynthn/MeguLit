@@ -123,7 +123,10 @@ function chosen(own,dict,{previous='',next=''}) {
     if (has('a') && after && common(dict.entries('en',after))[0]?.pos==='n') return 'a';
     return has('n')?'n':has('a')?'a':'';
   }
+  if (has('r') && after && common(dict.entries('en',after))[0]?.pos==='a') return 'r';
   if (be.test(before)) return own.find(e=>e.pos!=='v')?.pos||'';
+  // "Like a dog", "looks like a dog": a comparison, not liking one.
+  if (has('prep') && has('v') && (/^(?:(?:look|sound|feel|smell|act|taste)(?:s|ed)?|felt|smelt|something|someone|just|exactly)$/i.test(before) || !before&&determiner.test(after))) return 'prep';
   return has('v') && (subject.test(before)||object.test(after)) ? 'v' : '';
 }
 function resolve(text,dict,context={}) {
@@ -136,16 +139,19 @@ function resolve(text,dict,context={}) {
   const literal=dict.entries('en',text).filter(e=>e.pos),own=common(literal);
   const noun=/^(?:an?|the|this|that|my|your|his|her|their|our)$/i.test(context.previous||'');
   if (noun && own.length) return {lemma:text,pos:chosen(own,dict,context)};
-  if (noun && literal.some(e=>e.pos==='n')) return {lemma:text,pos:'n'};
+  const listed=f=>common(dict.entries('en',f.lemma)).some(e=>e.forms?.includes(text));
+  if (noun && literal.some(e=>e.pos==='n') && !dict.forms('en',text).some(listed) &&
+    !regular(text).some(c=>c.pos.includes('n')&&common(dict.entries('en',c.lemma)).some(e=>e.pos==='n'))) return {lemma:text,pos:'n'};
   const verb=/^(?:to|i|you|he|she|it|we|they|can|could|may|might|must|shall|should|will|would|let|please|do|did|does|don't|didn't|doesn't)$/i.test(context.previous||'');
   if (Object.hasOwn(modals,text)) return {lemma:text,pos:'v'};
   if (/^(?:the|his|this|us|as|yes|its|is|was|has)$/.test(text) && !dict.forms('en',text).length)
     return {lemma:text};
   const doer=subject.test((context.previous||'').replace(/’/g,"'"));
-  const listed=f=>common(dict.entries('en',f.lemma)).some(e=>e.forms?.includes(text));
   const forms=dict.forms('en',text).filter(f=>own.length?listed(f):!literal.length||f.pos!=='a'||text!==f.lemma+'er'||derived(text,{lemma:f.lemma,kind:'-er'},literal,dict));
   // "lost" and "broken" are words of their own as well as forms: the listed word first, the verb it comes from after it.
-  if (forms.length && own.length && !doer && !determiner.test(context.next||'') && !object.test(context.next||''))
+  const before=(context.previous||'').replace(/’/g,"'"),participle=forms.some(f=>f.pos==='v') &&
+    (/(?:^(?:have|has|had|having)|'ve)$/i.test(before) || be.test(before) && !own.some(e=>e.pos==='a'));
+  if (forms.length && own.length && !doer && !participle && !determiner.test(context.next||'') && !object.test(context.next||''))
     return {lemma:text,pos:chosen(own,dict,context),also:forms.find(listed).lemma};
   // "he lives", "she leaves": after a subject this is the verb, not the plural of life or leaf.
   if (forms.length && !(doer && /s$/.test(text) && forms.every(f=>f.pos==='n'))) {
@@ -154,17 +160,23 @@ function resolve(text,dict,context={}) {
   }
   // "They are building a house" is the verb. Anywhere else a listed word such as "building" or "interesting" is itself.
   const doing=be.test((context.previous||'').replace(/’/g,"'")) && (determiner.test(context.next||'')||object.test(context.next||''));
-  let also;
+  let also,plural;
   for (const candidate of regular(text)) {
     const matches=dict.entries('en',candidate.lemma).filter(e=>e.pos && (!candidate.pos||candidate.pos.includes(e.pos)||e.pos==='s'&&candidate.pos==='a'));
-    const match=matches.find(e=>e.pos==='v'&&!noun)||matches[0];
+    // "eyes" and "letters" are nouns first and "looks" a verb first, as the list has them, unless the sentence says so.
+    const acts=doer||determiner.test(context.next||'')||object.test(context.next||''),usually=common(matches)[0];
+    const match=noun?matches.find(e=>e.pos==='n')||matches[0]:candidate.kind==='-s'&&!acts&&usually||matches.find(e=>e.pos==='v')||matches[0];
     if (!match) continue;
     if (own.length && !(doing && candidate.kind==='-ing')) {
       if (!also && derived(text,candidate,literal,dict)) also=candidate.lemma;
       continue;
     }
+    if (doer && match.pos!=='v') { plural||={...candidate,pos:match.pos}; continue; }
+    // "things" has an entry of its own (chattels), but a listed word behind the form is what people mean.
+    if (common(matches).length && derived(text,candidate,literal,dict)) return {...candidate,pos:match.pos};
     if (!literal.length || own.length || !literal.some(e=>e.pos===match.pos) && derived(text,candidate,literal,dict)) return {...candidate,pos:match.pos};
   }
+  if (plural && !literal.length) return plural;
   if (own.length) return {lemma:text,pos:chosen(own,dict,context),also};
   if (verb && literal.some(e=>e.pos==='v')) return {lemma:text,pos:'v'};
   return {lemma:text};

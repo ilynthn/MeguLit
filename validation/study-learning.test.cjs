@@ -39,7 +39,7 @@ test.before(()=>{
     several('interesting','a','arousing interest');several('back','v','support');several('mean','a','average');several('leave','v','go away');
     index.form('en','left','leave','','v');index.add('en','cmudict',{word:'live',phones:'L AY1 V'});index.add('en','cmudict',{word:'live',phones:'L IH1 V'});
     index.add('en','oewn',{word:'plain',pos:'a',definitions:[{gloss:'no Chinese here'},{gloss:'simple',ili:'i4'}]});index.equivalent('i4',['朴素']);
-    several('bare','a','only English');several('cock','n','obscene terms for penis','an adult male bird');index.form('en','lost','lose','','v');
+    several('bare','a','only English');several('things','n','any movable possession');several('worst','n','the least favorable outcome');several('cock','n','obscene terms for penis','an adult male bird');index.form('en','lost','lose','','v');
     for(const [word,pinyin,meaning] of [['得','de2','to obtain'],['得','de5','structural particle'],['着','zhao1','a move in chess'],['着','zhe5','aspect particle']])
       index.add('zh','cedict',{word,pinyin,definitions:[meaning]});
     several('numb','a','without feeling','stunned','indifferent');several('number','n','a quantity');
@@ -183,7 +183,7 @@ test('the common word list answers first, in the part of speech the sentence use
     ['my back hurts','back','back','n'],['the back door','back','back','a'],['They back me','back','back','v'],['come back','back','back','r'],
     ['He is mean','mean','mean','a'],['you mean it','mean','mean','v'],['the old building','building','building','n'],
     ['They are building a house','building','build','v'],['This is interesting','interesting','interesting','a'],
-    ['He went home','went','go','v'],['He left','left','leave','v'],['my left hand','left','left',''],['Tom left the room','left','leave','v'],['I am lost','lost','lost','a'],['We lost','lost','lose','v'],['on monday','monday','Monday','n'],['to work','work','work','v'],['my work','work','work','n']]){
+    ['He went home','went','go','v'],['He left','left','leave','v'],['my left hand','left','left',''],['Tom left the room','left','leave','v'],['I am lost','lost','lost','a'],['We lost','lost','lose','v'],['I have lost it','lost','lose','v'],['He was shot','shot','shoot','v'],['a shot','shot','shot','n'],['the worst day','worst','bad','a'],['the things','things','thing','n'],['new things','things','thing','n'],['pretty good','pretty','pretty','r'],['like a dog','like','like','prep'],['I like a dog','like','like','v'],['blue eyes','eyes','eye','n'],['on monday','monday','Monday','n'],['to work','work','work','v'],['my work','work','work','n']]){
     const result=await at(text,word);
     assert.equal(result.morphology.base,base==='Monday'?'monday':base,text);assert.equal(result.entries[0].spellings[0],base,text);if(pos)assert.equal(result.morphology.wordClass,pos,text);if(said)assert.equal(result.reading,said,text);
   }
