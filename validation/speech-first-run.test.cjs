@@ -9,14 +9,14 @@ const checksum=createHash('sha256').update(data).digest('hex');
 const meta=()=>Response.json({model_files:[{model_type:'AIVMX',license_type:'ACML 1.0',file_size:data.length,checksum}]});
 const model=(bytes=data)=>new Response(bytes,{status:206,headers:{'Content-Range':`bytes 0-${data.length-1}/${data.length}`}});
 
-function rig(t,answer=()=>{},ready=false){
+function rig(t,answer=()=>{},ready=false,options={}){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-speech-first-'));
  const appData=process.env.APPDATA;
  process.env.APPDATA=root;
  const dir=path.join(root,'AivisSpeech-Engine','Models'),exe=path.join(root,'aivis-engine.exe');
  const calls=[],starts=[];
  fs.mkdirSync(dir,{recursive:true});fs.mkdirSync(path.join(root,'logs'));fs.writeFileSync(exe,'');
- const services=new Services(root,{exe,prepare:async()=>{},killTree:async()=>{},portOpen:async()=>false,
+ const services=new Services(root,{exe,prepare:async()=>{},killTree:async()=>{},portOpen:async()=>false,...options,
   fetch:async(url,opts)=>{
    if(url.endsWith('/version'))return {ok:ready||starts.length>0};
    const [,id,download]=/^https:\/\/api\.aivis-project\.com\/v1\/aivm-models\/([a-f\d-]+)(\/download\?model_type=AIVMX)?$/.exec(url)||[];
@@ -31,7 +31,7 @@ function rig(t,answer=()=>{},ready=false){
   if(appData===undefined)delete process.env.APPDATA;else process.env.APPDATA=appData;
   fs.rmSync(root,{recursive:true,force:true});
  });
- return {dir,calls,starts,services,log:()=>fs.readFileSync(path.join(root,'logs','speech-engine.log'),'utf8')};
+ return {dir,stage:path.join(path.dirname(dir),'.megulit-first-voices'),calls,starts,services,log:()=>fs.readFileSync(path.join(root,'logs','speech-engine.log'),'utf8')};
 }
 
 test('the local engine sees both verified defaults at its first spawn',async t=>{
@@ -53,22 +53,65 @@ test('one bad checksum leaves neither default and starts the engine fallback',as
  assert.match(log(),/default voice preparation failed.*校验失败/);
 });
 
-test('an installed user model skips preparation',async t=>{
- const {dir,calls,starts,services}=rig(t);
+/* #2832: two voices were installed, the engine's own default コハク was not. AivisSpeech downloads a missing default on every
+   start before it opens its port, so preparation has to bring it whatever else is there. */
+test('a user model does not stop the missing defaults from being prepared, and stays as it was',async t=>{
+ const {dir,starts,services}=rig(t);
  fs.writeFileSync(path.join(dir,'user.AIVMX'),'my voice');
  await services.ensureSpeech(undefined,false);
- assert.deepEqual(starts,[['user.AIVMX']]);
- assert.deepEqual(calls,[]);
+ assert.deepEqual(starts,[[...files,'user.AIVMX'].sort()]);
  assert.equal(fs.readFileSync(path.join(dir,'user.AIVMX'),'utf8'),'my voice');
 });
 
-test('a manually chosen default does not trigger installation of the other voice',async t=>{
+test('with one default installed only the other is downloaded',async t=>{
  const {dir,calls,starts,services}=rig(t),file=ids[0]+'.aivmx';
  fs.writeFileSync(path.join(dir,file),'manual model');
  await services.ensureSpeech(undefined,false);
- assert.deepEqual(starts,[[file]]);
- assert.deepEqual(calls,[]);
+ assert.deepEqual(starts,[files]);
+ assert.deepEqual([...new Set(calls)],[ids[1]]);
  assert.equal(fs.readFileSync(path.join(dir,file),'utf8'),'manual model');
+});
+
+test('a slow download that keeps sending bytes is waited for, past the stall limit',async t=>{
+ const {starts,services}=rig(t,({download})=>{
+  if(!download)return;
+  let at=0;const step=3;
+  return model(new ReadableStream({async pull(c){
+   await new Promise(done=>setTimeout(done,60));
+   if(at>=data.length)return c.close();
+   c.enqueue(data.subarray(at,at+=step));
+  }}));
+ },false,{voiceIdleMs:400});
+ const began=Date.now();
+ await services.ensureSpeech(undefined,false);
+ assert.deepEqual(starts,[files]);
+ assert.ok(Date.now()-began>800,'longer than the stall limit in all');
+});
+
+test('an interrupted start keeps the finished voice; the next one downloads only the other',async t=>{
+ let cut=true;
+ const {dir,stage,calls,starts,services}=rig(t,({id,download})=>{
+  if(cut&&id===ids[1]&&!download)throw Error('connection lost');
+ });
+ await services.ensureSpeech(undefined,false);
+ assert.deepEqual(starts,[[]]);
+ assert.deepEqual(fs.readdirSync(stage),[ids[0]+'.aivmx']);
+ await services.stopSpeech();
+ cut=false;starts.length=calls.length=0;
+ await services.ensureSpeech(undefined,false);
+ assert.deepEqual(starts,[files]);
+ assert.deepEqual([...new Set(calls)],[ids[1]]);
+ assert.deepEqual(fs.readdirSync(dir).sort(),files);
+ assert.equal(fs.existsSync(stage),false);
+});
+
+test('staging folders and the marker left inside Models by earlier versions are removed, a user folder is not',async t=>{
+ const {dir,services}=rig(t),old=path.join(dir,'.megulit-first-voices-AbC123');
+ fs.mkdirSync(old);fs.writeFileSync(path.join(old,'x.part'),'half');fs.mkdirSync(path.join(dir,'mine'));
+ fs.writeFileSync(path.join(dir,'.megulit-default-voices-pending'),'');
+ const before=new Date(Date.now()-2*3600000);fs.utimesSync(old,before,before);
+ await services.ensureSpeech(undefined,false);
+ assert.deepEqual(fs.readdirSync(dir).sort(),[...files,'mine'].sort());
 });
 
 test('an already running remote engine leaves the local models alone',async t=>{
@@ -78,19 +121,12 @@ test('an already running remote engine leaves the local models alone',async t=>{
  assert.deepEqual(calls,[]);
 });
 
-test('the default-model time budget leaves the original engine fallback available',async t=>{
- const deadline=new AbortController(),timeout=AbortSignal.timeout;
- t.mock.method(AbortSignal,'timeout',milliseconds=>milliseconds===45000?deadline.signal:timeout(milliseconds));
- const waiting=Promise.withResolvers();
+test('a voice host that sends nothing leaves the original engine fallback available',async t=>{
  const {dir,starts,services,log}=rig(t,({download,opts})=>{
   if(!download)return;
-  waiting.resolve();
   return new Promise((_,reject)=>opts.signal.addEventListener('abort',()=>reject(opts.signal.reason),{once:true}));
- });
- const job=services.ensureSpeech(undefined,false);
- await Promise.race([waiting.promise,job]);
- deadline.abort(Error('voice preparation timed out'));
- await job;
+ },false,{voiceIdleMs:200});
+ await services.ensureSpeech(undefined,false);
  assert.deepEqual(starts,[[]]);
  assert.deepEqual(fs.readdirSync(dir),[]);
  assert.match(log(),/default voice preparation failed/);
@@ -104,29 +140,18 @@ test('an expired preparation budget leaves an absent model folder untouched',asy
  assert.equal(fs.existsSync(dir),false);
 });
 
-test('a budget that expires after validation stops publication and starts the fallback',async t=>{
- const deadline=new AbortController(),timeout=AbortSignal.timeout,rename=fs.renameSync;
- t.mock.method(AbortSignal,'timeout',milliseconds=>milliseconds===45000?deadline.signal:timeout(milliseconds));
- const {dir,starts,services,log}=rig(t);
+test('closing after validation stops publication and keeps both checked voices for the next start',async t=>{
+ const rename=fs.renameSync,{dir,stage,starts,services}=rig(t);
+ let stopping;
  t.mock.method(fs,'renameSync',(source,target)=>{
   rename(source,target);
-  if(path.basename(target)===ids[1]+'.aivmx'&&path.basename(path.dirname(target)).startsWith('.megulit-first-voices-')){
-   deadline.abort(new Error('voice preparation timed out'));
-  }
+  if(target===path.join(stage,ids[1]+'.aivmx'))stopping=services.stop();
  });
- await services.ensureSpeech(undefined,false);
- assert.deepEqual(starts,[[]]);
+ await assert.rejects(services.ensureSpeech(undefined,false),/语音启动已取消/);
+ await stopping;
+ assert.deepEqual(starts,[]);
  assert.deepEqual(fs.readdirSync(dir),[]);
- assert.match(log(),/voice preparation timed out/);
-});
-
-test('a user model installed during download skips publication of the defaults',async t=>{
- const {dir,starts,services}=rig(t,({id,download})=>{
-  if(id===ids[1]&&download)fs.writeFileSync(path.join(dir,'user.aivmx'),'my voice');
- });
- await services.ensureSpeech(undefined,false);
- assert.deepEqual(starts,[['user.aivmx']]);
- assert.equal(fs.readFileSync(path.join(dir,'user.aivmx'),'utf8'),'my voice');
+ assert.deepEqual(fs.readdirSync(stage).sort(),files);
 });
 
 test('a model installed at publication keeps its original bytes',async t=>{
@@ -152,7 +177,7 @@ test('failed publication retries only the missing default and preserves the inst
  });
  await services.ensureSpeech(undefined,false);
  assert.deepEqual(starts,[[installed]]);
- assert.deepEqual(fs.readdirSync(dir).sort(),['.megulit-default-voices-pending',installed]);
+ assert.deepEqual(fs.readdirSync(dir),[installed]);
  assert.match(log(),/could not publish defaults/);
  const manual=path.join(dir,'manual.tmp');
  fs.writeFileSync(manual,'manually replaced default');
@@ -163,14 +188,14 @@ test('failed publication retries only the missing default and preserves the inst
  fail=false;
  await services.ensureSpeech(undefined,false);
  assert.deepEqual(starts,[files]);
- assert.deepEqual([...new Set(calls)],[ids[1]]);
+ assert.deepEqual(calls,[],'the checked copy is still in the staging folder');
  assert.deepEqual(fs.readdirSync(dir),files);
  assert.equal(fs.readFileSync(path.join(dir,installed),'utf8'),'manually replaced default');
 });
 
-test('closing during a download waits for staging cleanup and never spawns the engine',async t=>{
+test('closing during a download waits for it to stop and never spawns the engine',async t=>{
  const opaque=Promise.withResolvers();
- const {dir,starts,services}=rig(t,({id,download,opts})=>{
+ const {dir,stage,starts,services}=rig(t,({id,download,opts})=>{
   if(id!==ids[1]||!download)return;
   opaque.resolve();
   return new Promise((_,reject)=>opts.signal.addEventListener('abort',()=>reject(opts.signal.reason),{once:true}));
@@ -178,12 +203,10 @@ test('closing during a download waits for staging cleanup and never spawns the e
  const job=services.ensureSpeech(undefined,false);
  const stopped=assert.rejects(job,/语音启动已取消/);
  await Promise.race([opaque.promise,job]);
- const staging=fs.readdirSync(dir).find(name=>name.startsWith('.megulit-first-voices-'));
- assert.ok(staging);
- assert.deepEqual(fs.readdirSync(path.join(dir,staging)),[ids[0]+'.aivmx']);
  await services.stop();
  assert.deepEqual(starts,[]);
  assert.deepEqual(fs.readdirSync(dir),[]);
+ assert.ok(fs.existsSync(path.join(stage,ids[0]+'.aivmx')));
  await stopped;
 });
 

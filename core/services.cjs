@@ -22,13 +22,18 @@ function defaultVoiceRateLimited(file,attemptStart){
    start ends, so the settings page can say what happened instead of 操作失败. */
 function hubUnreachable(file,attemptStart){return engineLogSince(file,attemptStart).split('\n').some(line=>/huggingface\.co/i.test(line)&&/timed out|Max retries exceeded|ConnectTimeout|ConnectionError|Failed to resolve|getaddrinfo/i.test(line));}
 function portInUse(file,attemptStart){return /address already in use|error while attempting to bind|Errno 10048|WinError 10048/i.test(engineLogSince(file,attemptStart));}
+/* The computer had no memory left (#2832: every OpenBLAS allocation failed, then MemoryError). The CPU needs as much. A full
+   graphics card is reported in other words and still falls back to the CPU. */
+function outOfMemory(file,attemptStart){return /OpenBLAS error: Memory allocation still failed|^MemoryError\b/m.test(engineLogSince(file,attemptStart));}
+/* The engine downloads a missing default voice before it opens its port, and was still at it when it was stopped */
+function voiceUnfinished(file,attemptStart){const parts=engineLogSince(file,attemptStart).split('Downloading AIVMX file from ');return parts.length>1&&!parts.at(-1).includes('INFO: ');}
 function engineLogSince(file,attemptStart){let fd;try{fd=fs.openSync(file,'r');const end=fs.fstatSync(fd).size,start=Math.max(attemptStart,end-64*1024);if(end<=start)return '';const buffer=Buffer.alloc(end-start);return buffer.toString('utf8',0,fs.readSync(fd,buffer,0,buffer.length,start));}catch{return '';}finally{if(fd!==undefined)fs.closeSync(fd);}}
 /* An error the service bridge passes to the page as its code (services/server.cjs), with the Chinese text kept for the reader */
 function speechError(code,message){return Object.assign(Error(message),{code});}
 function tcpOpen(port,host='127.0.0.1'){return new Promise(resolve=>{const socket=require('node:net').connect({port,host});const done=open=>{socket.destroy();resolve(open);};socket.setTimeout(800,()=>done(false));socket.once('connect',()=>done(true));socket.once('error',()=>done(false));});}
-const DEFAULT_VOICE_PREP_MS=45000,START_WAIT_MS=180000;
+const DEFAULT_VOICE_IDLE_MS=45000,START_WAIT_MS=180000;
 class Services{
- constructor(root,options={}){this.root=root;this.children=[];this.starting=null;this.preparingDefaultVoices=null;this.epoch=0;this.controller=new AbortController();this.fetch=options.fetch||fetch;this.prepare=options.prepare||require('./speech-setup.cjs').prepareSpeechModel;this.spawn=options.spawn||spawn;this.exe=options.exe||require('./layout.cjs').aivis;this.killTree=options.killTree||killTree;this.portOpen=options.portOpen||tcpOpen;this.startWaitMs=options.startWaitMs||START_WAIT_MS;this.lastError=null;this.releasing=Promise.resolve();this.game='';this.log=message=>fs.appendFileSync(path.join(this.root,'logs','speech-engine.log'),message+'\n');}
+ constructor(root,options={}){this.root=root;this.children=[];this.starting=null;this.preparingDefaultVoices=null;this.epoch=0;this.controller=new AbortController();this.fetch=options.fetch||fetch;this.prepare=options.prepare||require('./speech-setup.cjs').prepareSpeechModel;this.spawn=options.spawn||spawn;this.exe=options.exe||require('./layout.cjs').aivis;this.killTree=options.killTree||killTree;this.portOpen=options.portOpen||tcpOpen;this.startWaitMs=options.startWaitMs||START_WAIT_MS;this.voiceIdleMs=options.voiceIdleMs||DEFAULT_VOICE_IDLE_MS;this.lastError=null;this.releasing=Promise.resolve();this.game='';this.log=message=>fs.appendFileSync(path.join(this.root,'logs','speech-engine.log'),message+'\n');}
  async gameEvent(message,config){
   if(message.type==='gameClosed'){this.game='';await this.stopSpeech();this.log('[MeguLit] game closed; owned speech process tree released');return;}
   if(!['bound','snapshot'].includes(message.type)||!message.gameProcessId)return;
@@ -60,13 +65,14 @@ class Services{
    const exe=this.exe;if(!fs.existsSync(exe))throw speechError('SPEECH_ENGINE_MISSING','缺少 AivisSpeech 引擎，请完整解压语音组件');
    // Something holds 10101: an engine busy with a long synthesis gets more time to answer; anything else blocks a new engine from binding.
    if(await this.portOpen(10101)){check();if(await probe(8000)){check();return;}throw speechError('SPEECH_PORT_BUSY','端口 10101 被其他程序占用，AivisSpeech 无法启动；请关闭占用它的程序（或另一个 AivisSpeech）后重试');}check();
-   // Keep time for the engine's ordinary startup when the model host is slow or unreachable.
-   const voicePrepSignal=AbortSignal.any([signal,AbortSignal.timeout(DEFAULT_VOICE_PREP_MS)]);
    await this.prepare(this.log);check();
-   let voices;
-   try{voices=require('./voice-pack.cjs').prepareDefaultVoices({fetch:this.fetch,signal:voicePrepSignal});this.preparingDefaultVoices=voices;await voices;}
+   // A slow download goes on for as long as bytes arrive; a host that sends nothing leaves the setup to the engine.
+   const idle=new AbortController(),stalled=()=>idle.abort(Error('no data from the voice host for '+Math.round(this.voiceIdleMs/1000)+' s'));
+   let voices,received=0,idleTimer=setTimeout(stalled,this.voiceIdleMs);
+   const onProgress=bytes=>{if(bytes===received)return;received=bytes;clearTimeout(idleTimer);idleTimer=setTimeout(stalled,this.voiceIdleMs);};
+   try{voices=require('./voice-pack.cjs').prepareDefaultVoices({fetch:this.fetch,signal:AbortSignal.any([signal,idle.signal]),onProgress});this.preparingDefaultVoices=voices;await voices;}
    catch(e){check();this.log('[MeguLit] default voice preparation failed; AivisSpeech will handle first-run setup: '+e.message);}
-   finally{if(this.preparingDefaultVoices===voices)this.preparingDefaultVoices=null;}
+   finally{clearTimeout(idleTimer);if(this.preparingDefaultVoices===voices)this.preparingDefaultVoices=null;}
    const marker=path.join(this.root,'cache','speech-gpu-unavailable'),modes=gpu&&!fs.existsSync(marker)?['--use_gpu','--no-use_gpu']:['--no-use_gpu'];
    const logFile=path.join(this.root,'logs','speech-engine.log');
    for(const mode of modes){check();this.log('[MeguLit] starting AivisSpeech with '+mode);const log=fs.openSync(logFile,'a');let child,attemptStart;try{attemptStart=fs.fstatSync(log).size;
@@ -82,6 +88,8 @@ class Services{
     // A network or port failure is not the graphics card's fault: do not mark the GPU unusable or try the CPU, which would hang the same way.
     if(hubUnreachable(logFile,attemptStart))throw speechError('SPEECH_HUB_UNREACHABLE','AivisSpeech 启动时连不上 huggingface.co，卡在加载断句模型；请检查网络或代理后重试（详情见 speech-engine.log）');
     if(portInUse(logFile,attemptStart))throw speechError('SPEECH_PORT_BUSY','端口 10101 被其他程序占用，AivisSpeech 无法启动；请关闭占用它的程序（或另一个 AivisSpeech）后重试');
+    if(outOfMemory(logFile,attemptStart))throw speechError('SPEECH_OUT_OF_MEMORY','电脑可用内存不足，AivisSpeech 无法启动；请关闭一些程序后重试');
+    if(voiceUnfinished(logFile,attemptStart))throw speechError('SPEECH_VOICE_UNFINISHED','AivisSpeech 默认声音还没下载完；重试会接着下载');
     if(mode==='--use_gpu')this.log('[MeguLit] AivisSpeech did not start on the GPU; retrying on the CPU');
     if(mode==='--use_gpu')try{fs.writeFileSync(marker,new Date().toISOString());}catch{}
    }throw speechError('SPEECH_START_TIMEOUT','AivisSpeech 尚未就绪，首次启动可能需要下载模型，请查看 speech-engine.log');
