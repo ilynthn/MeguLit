@@ -19,19 +19,24 @@ test('E455 the setting exists, is on by default, and a recorded card clip is rep
  const reader=fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8');assert.match(reader,/extra\.recorded&&config\.ankiVoiceIsolate!==false/);assert.match(reader,/'storeMediaFile',\{filename:name/);});
 
 /* #2893, #2810: skipping left one separation per line waiting, each on half the processor at the game's own priority */
-test('skipping through voiced lines leaves one separation waiting, a card goes before it, and the game keeps the processor',async t=>{
+test('skipping through voiced lines starts no separation, a card goes at once, and the line the reader stops at is separated',async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-vs-')),dir=path.join(root,'data','vocal-sep');t.after(()=>{cp.execFile=realExec;os.setPriority=realPriority;delete process.env.MEGULIT_VOCAL_PYTHON;fs.rmSync(root,{recursive:true,force:true});});
  fs.mkdirSync(path.join(root,'logs'));for(const p of ['onnxruntime','numpy'])fs.mkdirSync(path.join(dir,'pylib',p),{recursive:true});
  fs.closeSync(fs.openSync(path.join(dir,v.MODEL.name),'w'));fs.truncateSync(path.join(dir,v.MODEL.name),v.MODEL.size);process.env.MEGULIT_VOCAL_PYTHON='python-stand-in';
  const clip=n=>Buffer.alloc(5000,n),tick=()=>new Promise(r=>setTimeout(r,20)),got={};
- const lines=[1,2,3,4,5,6].map(n=>v.isolate(root,clip(n),{line:true}).then(out=>{got[n]=out&&out[0];}));
- const card=v.isolate(root,clip(9)).then(out=>{got.card=out&&out[0];});
- await tick();assert.equal(runs.length,1,'one at a time');
- for(let i=0;i<runs.length;i++){runs[i].finish();await tick();}
- await Promise.all([...lines,card]);
- assert.deepEqual(runs.map(r=>r.first),[1,9,6],'the clip under way, the card, then only the newest line');
- assert.deepEqual(got,{1:1,2:null,3:null,4:null,5:null,6:6,card:9},'a line pushed out keeps its recording');
- assert.deepEqual(low.map(l=>l[1]),[1,2,3].map(()=>os.constants.priority.PRIORITY_LOW));
+ const read=n=>v.isolate(root,clip(n),{line:true}).then(out=>{got[n]=out&&out[0];}),until=async n=>{for(const end=Date.now()+10000;runs.length<n&&Date.now()<end;)await tick();assert.equal(runs.length,n);};
+ /* the reader skips for two seconds, a line every 200 to 500 ms */
+ const lines=[];for(const [n,ms] of [[1,200],[2,500],[3,300],[4,500],[5,500]]){lines.push(read(n));await new Promise(r=>setTimeout(r,ms));}
+ assert.equal(runs.length,0,'no program runs while lines are skipped');
+ lines.push(read(6));const card=v.isolate(root,clip(9)).then(out=>{got.card=out&&out[0];});
+ await tick();assert.deepEqual(runs.map(r=>r.first),[9],'a card waits for nothing');
+ await new Promise(r=>setTimeout(r,1700));assert.equal(runs.length,1,'one at a time');
+ runs[0].finish();await until(2);runs[1].finish();await Promise.all([...lines,card]);
+ assert.deepEqual(runs.map(r=>r.first),[9,6],'then the line the reader stopped at');
+ assert.deepEqual(got,{1:null,2:null,3:null,4:null,5:null,6:6,card:9},'a line skipped keeps its recording');
+ /* reading on at an ordinary pace, every line is separated as before */
+ for(const n of [7,8]){const done=read(n);await until(n-4);runs.at(-1).finish();await done;assert.equal(got[n],n);}
+ assert.deepEqual(low.map(l=>l[1]),[1,2,3,4].map(()=>os.constants.priority.PRIORITY_LOW));
  const py=fs.readFileSync(path.join(__dirname,'..','services','vocal-sep.py'),'utf8');assert.match(py,/intra_op_num_threads = min\(4, max\(1, /);
  assert.match(fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8'),/isolate\(this\.root,wav,\{line:true,/,'the reader marks the clips of lines');});
 
