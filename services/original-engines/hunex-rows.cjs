@@ -153,6 +153,7 @@ function parse(data,name,tables,field){
      const id=Number(parts[j][2]),fields=lookup(id);
      const controls=fields.controls||[];
      if(!j&&voice){fields.voice=voice.voice;fields.voiceTracks=[voice];}
+     else if(voice)fields.voice='unknown'; // the same clip may go on into this line
      if(!j&&fresh)fields.page=true;
      if(/^@x/.test(parts[j][1]))controls.push({type:'continue',at:0});
      if(j<parts.length-1)controls.push({type:'break',at:fields.text.length});

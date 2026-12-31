@@ -160,4 +160,13 @@ function semanticScenes(dir){
  }
  return models;
 }
-module.exports={hfaList,hfaRead,lenzu,clean,rubyOf,tables,tableLines,ccit,glyphs,pages,scriptPages,semanticSources,semanticScenes};
+/* The clips of one .hfa, for the voice catalog (game-voice.cjs): a .hw member is a 64-byte header and an Ogg stream
+   (Fushi's hunex_hfa.h; checked on 魔法使いの夜). */
+function audio(file){
+ if(!/\.hfa$/i.test(file))return null;
+ return (hfaList(file)||[]).filter(e=>/\.hw$/i.test(e.name)).map(e=>({name:e.name.replace(/\.hw$/i,'.ogg'),read:()=>{
+  const b=hfaRead(file,e);
+  return b.toString('latin1',64,68)==='OggS'?b.subarray(64):b;
+ }}));
+}
+module.exports={audio,hfaList,hfaRead,lenzu,clean,rubyOf,tables,tableLines,ccit,glyphs,pages,scriptPages,semanticSources,semanticScenes};
