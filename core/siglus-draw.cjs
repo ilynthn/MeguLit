@@ -12,6 +12,8 @@
      ToMe_DRAWRUN engine=siglus origin gone id=<text area>              the name window left the screen with its name still in it
      ToMe_DRAWRUN engine=siglus sel id=<item> n= box=l,t,r,b ox= oy=    a choice item on screen (its click rect, its glyph origin)
      ToMe_DRAWRUN engine=siglus sel gone id=<item>
+     ToMe_DRAWRUN engine=siglus late run=N ruby=…                       the reading of a run already told: the engine sets it once its base is typed
+     ToMe_DRAWRUN engine=siglus window=0|1                              the window of the hidden dialogue was put away with its text in it, or is back
    A run the engine was told to leave undrawn (hid=1, draw.sourceHide) is MeguLit's to draw: this module turns such runs
    into rows on the game's screen (the canvas is Gameexe #SCREEN_SIZE) and hands them to the channels every engine shares:
      name     the name window, or a name written inside the message (one at a time; it goes with the page)
@@ -32,6 +34,8 @@ function parse(line){
  const b=s.slice(HEAD.length);let m;
  if((m=/^clear id=([0-9a-f]{1,8})$/.exec(b)))return {ev:'clear',area:m[1]};
  if((m=/^restored id=([0-9a-f]{1,8})$/.exec(b)))return {ev:'restored',area:m[1]};
+ if((m=/^window=([01])$/.exec(b)))return {ev:'window',shown:m[1]==='1'};
+ if((m=/^late run=(\d{1,10}) (ruby=[^ ]+)$/.exec(b)))return {ev:'ruby',run:Number(m[1]),ruby:readings(m[2])};
  if((m=/^origin id=([0-9a-f]{1,8}) ox=(-?\d{1,6}) oy=(-?\d{1,6})$/.exec(b)))return {ev:'origin',area:m[1],ox:Number(m[2]),oy:Number(m[3])};
  if((m=/^origin gone id=([0-9a-f]{1,8})$/.exec(b)))return {ev:'origingone',area:m[1]};
  if((m=/^sel gone id=([0-9a-f]{1,8})$/.exec(b)))return {ev:'selgone',item:m[1]};
@@ -174,6 +178,11 @@ function body(h,s,m){
   one.runs.push(m);
   const o=s.tracker.origins.get(m.area)||(m.ox!==undefined?m:null);
   if(o)put(m,o);else one.waits=true;
+ }else if(m.ev==='ruby'){
+  /* a reading set over a row that was told already */
+  const one=s.bodyRuns?.at(-1),at=one?one.runs.findIndex(r=>r.run===m.run):-1;if(at<0)return;
+  one.runs[at].ruby.push(...m.ruby);
+  if(!one.waits)Body.readings(h,one.msg,one.runs.slice(0,at).reduce((n,r)=>n+[...r.text].slice(0,r.n).length,0),m.ruby);
  }else if(m.ev==='origin')for(const b of s.bodyRuns||[]){
   if(b.area!==m.area)continue;
   if(b.waits){b.waits=false;for(const r of b.runs)put(r,m);}
@@ -182,6 +191,8 @@ function body(h,s,m){
 }
 function receive(h,line){
  const m=parse(line);if(!m)return;
+ /* the window went with the page still in it: the reader's page goes and comes back with it */
+ if(m.ev==='window'){Body.textWindow(h,'siglus',m.shown);return;}
  const s=state(h);
  // A replayed save can show the penultimate displayed line immediately
  // after a skip. Only a clear of the actual message buffer ends that page.

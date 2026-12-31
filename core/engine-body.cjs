@@ -144,6 +144,8 @@ function knownEm(s,cells,exact=false){
 }
 /* the message's places are said again (its text window moved) */
 function move(h,cells){const m=h.engineBody?.message;if(!m||!allowed(h)||cells.length!==m.from+m.cells.length)return;m.cells=cells.slice(m.from);publish(h);}
+/* readings the engine sets over a message it has told already. at = where in the message they are counted from */
+function readings(h,key,at,list){const m=h.engineBody?.message;if(m?.key!==key||!allowed(h)||at<m.from)return;m.ruby.push(...list.map(([i,n,reading])=>[at-m.from+i,n,reading]));publish(h);}
 /* a message the page has already, said once more: its window shook or slid and rests somewhere else now. It moves, nothing is taken away */
 function said(h,m){
  const s=state(h);if(!m.at)s.again={key:m.body,cells:[]};
@@ -164,7 +166,7 @@ function publish(h){
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;
- m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(cells[0]),low:box(cells.at(-1))};if(row)Object.assign(row,at,{text});else{const typed=!m.from&&s.typing?.key===m.key&&!s.typing.gone?s.typing.row:null;page.push(Object.assign(typed||{key:m.key,from:m.from,given:false,came:h.now?.()||Date.now()},{text,over:h.pageOver===true,...at}));}if(page.length>64)page.shift();}
+ m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(cells[0]),low:box(cells.at(-1))};if(row)Object.assign(row,at,{text,ruby:m.ruby});else{const typed=!m.from&&s.typing?.key===m.key&&!s.typing.gone?s.typing.row:null;page.push(Object.assign(typed||{key:m.key,from:m.from,given:false,came:h.now?.()||Date.now()},{text,ruby:m.ruby,over:h.pageOver===true,...at}));}if(page.length>64)page.shift();}
  s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);returned(h,text);
 }
 /* a message the game draws itself (nothing is hidden now): the reader leaves the Japanese to it, and takes its readings and translation
@@ -229,6 +231,12 @@ function below(h,a,b){
  if(!a.low||!b.top||h.profile?.page?.breakRunsOn!==true||h.skipKey||!(b.came-a.came<=typedOut(a))||(h.advanceTimes||[]).some(t=>t>a.came&&t<=b.came))return false;
  return b.top[1]>a.low[1]&&b.top[1]-a.low[1]<=a.low[3]*2.2;
 }
+/* the readings of the pieces belong to the sentence they make (services/reader.cjs looks them up under its text) */
+function keepReadings(h,line,rows){
+ const pairs=[],size=t=>[...t].filter(c=>c.trim()).length;let before=0;
+ for(const {text,ruby=[]} of rows){const chars=[...text];for(const [i,n,reading] of ruby)pairs.push([chars.slice(i,i+n).join(''),reading,before+size(chars.slice(0,i).join(''))]);before+=size(text);}
+ if(!pairs.length)return;const map=h.sourceRuby||(h.sourceRuby=new Map());map.set(line,pairs);while(map.size>64)map.delete(map.keys().next().value);
+}
 const sameLine=(h,a,b)=>beside(h,a,b)||below(h,a,b);
 function whole(h,text){
  const page=written(h.engineBody);if(!page?.length||!allowed(h))return text;
@@ -249,7 +257,7 @@ function whole(h,text){
  while(from>0&&(sameLine(h,page[from-1],page[from])?row=true:runsOn(page[from-1],page[from]))&&(n+=page[from-1].text.length)<=JOIN_MAX)from--;
  if(own&&from===at+1)return text;
  const rows=page.slice(from);for(const p of rows)p.given=true;
- const line=rows.map(p=>p.text).join('');h.engineBody.besideLine=row?line:null;return line;
+ const line=rows.map(p=>p.text).join('');h.engineBody.besideLine=row?line:null;keepReadings(h,line,rows);return line;
 }
 /* the line that goes to the reader now begins with the very row the last one began with, and says more: that line went on (a Majiro game nobody
    calibrated, cloud run: the script sets the second half a pause later, and the reader took the whole for a new line, emptied it and typed it again) */
@@ -490,4 +498,4 @@ const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=i
 /* the text window came up around that click and the engine began a new line in it after: the picture shows the window still coming up, no page over it.
    2026-12-26 (Majiro, cloud run: back at the title and a new game; the click fell 0.1 s after the window, and the first line stayed away until the next) */
 const RISE=600,openedWith=(h,input)=>standingSince(h,input)&&h.engineBodyAway===undefined&&h.engineBodyAwayAt>=input-RISE;
-module.exports={loaded,tellsNew,characters,undrawn,openedWith,judges,mute,offPage,onRow,windowTold,dated,slots,backlog,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,stands,reset};
+module.exports={loaded,tellsNew,characters,undrawn,openedWith,judges,mute,offPage,onRow,windowTold,dated,slots,backlog,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,readings,textWindow,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,stands,reset};
