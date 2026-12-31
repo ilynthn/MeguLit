@@ -43,6 +43,7 @@ test('save, exit and bind a new process: the first hook configuration uses the s
   const configs=[];h.hooks.configure=p=>{configs.push({warmup:h.hooks.preflight,size:p.japaneseSize});h.hooks.enabled=!h.hooks.preflight;};
   h.styleSync=new GameStyleSync({config:dir},m=>{if(m.gameStyleEffectivePrefs)Object.assign(h.preferences,m.gameStyleEffectivePrefs);});
   h.controller=new HookControl(h);h.controller.running=true;h.controller.plan='embed';
+  h.startHide=GalNative.prototype.startHide;
   GalNative.prototype.notify.call(h,{type:'bound',bound:true,coverEnabled:true,gameProcessId:62341,gameStarted:'2',gameHwnd:'1',gameStyleKey:hash});
   assert.equal(configs[0].warmup,expectWarmup);
   if(hash===key)assert.equal(configs[0].size,34);

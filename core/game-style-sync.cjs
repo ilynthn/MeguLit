@@ -80,7 +80,7 @@ class GameStyleSync{
   const pos=saved.length>=3?{x:median(saved.map(p=>Number(p.x))),y:median(saved.map(p=>Number(p.y))),width:median(saved.map(p=>Number(p.width)))}:{x:20,y:76,width:60};
   pos.x=Math.max(0,Math.min(95,pos.x));pos.y=Math.max(0,Math.min(95,pos.y));pos.width=Math.max(20,Math.min(100-pos.x,pos.width));pos.height=Math.max(5,Math.min(Number(gameStyle.defaults.height)||27,100-pos.y));return pos;}
  effective(entry){const positioned=entry?.prefs&&(entry.savedAt||Object.keys(entry.prefs).length&&!profileTools.capsuleOnly(entry));
-  return {...this.base(),...(positioned?{}:this.newWorkPosition()),...entry?.prefs};}
+  return {...this.base(),...(positioned?{}:this.newWorkPosition()),...entry?.prefs,hookHide:entry?.originalShown!==true};}
  base(){return this.profileFile?require('./text-defaults.cjs').workBase(path.dirname(this.profileFile)):profileTools.pick(gameStyle.defaults,'base');}
  replay(){this.status('profile',{gameStyleProfile:this.profile?.prefs||{},gameStyleEffectivePrefs:this.effective(this.profile),gameStylePositionMap:this.positionMap()});}
  // Measuring only runs during a calibration (the original is shown for it); between calibrations nothing is scanned.
@@ -122,6 +122,15 @@ class GameStyleSync{
   if(kind!=='text'&&map!==undefined&&!this.savePositionMap(map,key)){this.writeProfiles(this.profiles);this.status('saveFailed',{gameStyleSavedPart:kind,gameStyleSaveId:saveId});return false;}
   this.profiles=entries;if(next.textSavedAt||next.positionSavedAt)this.latest={profile:true};
   this.status('saved',{gameStyleSavedAt:now,gameStyleSavedPart:kind,gameStyleSaveId:saveId,gameStyleProfile:next.prefs,gameStyleEffectivePrefs:{...this.base(),...next.prefs},gameStylePositionMap:currentMap||null});return true;
+ }
+ /* 2026-12-31 (#2893): the player switched 隐藏游戏原文 off by hand in this work, so it starts with its original shown every time, until they
+    switch it on again. A key of the entry, not one of its prefs: prefs.hookHide is a copy of whatever was on when the style was saved */
+ originalShown(key=this.profileKey){return !!key&&this.profiles[key]?.originalShown===true;}
+ keepOriginal(shown,key=this.profileKey){
+  if(!key)return false;this.reloadProfiles();if(this.originalShown(key)===shown)return true;
+  const {originalShown,...entry}=this.profiles[key]||{name:this.gameName||'',prefs:{},sizes:1,savedAt:0,textSavedAt:0,positionSavedAt:0};
+  const entries={...this.profiles,[key]:shown?{...entry,originalShown:true}:entry};
+  if(!this.writeProfiles(entries))return false;this.profiles=entries;return true;
  }
  updateProfile(prefs){const entry=this.profile;if(!entry)return;const values={};for(const k of Object.keys(entry.prefs))if(prefs[k]!==undefined)values[k]=prefs[k];return this.saveProfile(values,'all');}
  positionMap(){return this.profileKey?this.maps[this.profileKey]||null:null;}

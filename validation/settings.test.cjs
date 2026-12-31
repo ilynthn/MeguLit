@@ -40,7 +40,7 @@ test('text renderer follows the global setting even when an active profile conta
 
  const {Runtime}=require('../services/runtime.cjs');
  let preview;
- const gal={preferences:{gameProcess:'Game',gameExecutable:'Game.exe',bindEnabled:true},styleSync:{profileKey:key},preview:p=>{preview=p;},setGameAudio(){}};
+ const gal={preferences:{hookHide:false/* off in the running game: another setting leaves it */,gameProcess:'Game',gameExecutable:'Game.exe',bindEnabled:true},styleSync:{profileKey:key},preview:p=>{preview=p;},setGameAudio(){}};
  const runtime=Object.assign(Object.create(Runtime.prototype),{root,folder:path.dirname(settings.file('gal-preferences.json')),reader:{gal,prefs:()=>({})},emit(){}});
  await runtime.settingsSaved({scope:'embedding',values:{textRenderer:'overlay'}});
  assert.equal(preview.textRenderer,'overlay');
