@@ -171,10 +171,12 @@ export function siteResults(host, { locale, query, onChoose, preview, byWork = f
   }
   function row(item, line) {
     const li = element('li'), b = element('button', 'ag-item');
-    b.type = 'button'; b.dataset.direct = String(!!(item.direct || item.fetch || item.libraryId)); b.title = item.name;
+    b.type = 'button'; b.dataset.direct = String(!!(item.direct || item.fetch || item.libraryId)); b.title = item.hint || item.name;
     if (preview) b.append(preview(item));
-    const main = element('span', 'ag-source-main');
-    main.append(element('span', 'ag-name', item.name), labelsOf(item.release));
+    const main = element('span', 'ag-source-main'), labels = labelsOf(item.release);
+    /* a row that is not a release brings its own labels (the price in a store, official-stores.js) */
+    for (const { kind, text } of item.labels || []) { const tag = element('span', 'ag-label', text); tag.dataset.kind = kind; labels.append(tag); }
+    main.append(element('span', 'ag-name', item.name), labels);
     b.append(main, ...downloadMark(item));
     choose(b, item, line);
     li.append(b); return li;
@@ -210,7 +212,7 @@ export function siteResults(host, { locale, query, onChoose, preview, byWork = f
     box.dataset.result = 'found'; box.dataset.site = group.name; line.setAttribute('role', 'status'); line.textContent = lines.get(group.name) || '';
     new MutationObserver(() => lines.set(group.name, line.textContent)).observe(line, { childList:true, characterData:true, subtree:true });
     if (!shown.has(group.name)) { shown.add(group.name); box.classList.add('ag-new'); }
-    head.append(element('strong', 'ag-site', group.name), element('small', 'ag-count', w.count(group.items.length)), tagsOf(group));
+    head.append(element('strong', 'ag-site', group.name), ...(group.link ? [] : [element('small', 'ag-count', w.count(group.items.length))]), tagsOf(group));
     /* a card is one module of the grid: three results; the rest wait in a drawer, and an open drawer makes the card two modules
        tall and scrolls inside it, so no card ever pushes its row apart */
     const body = element('div', 'ag-body'), first = element('ul', 'ag-items');
