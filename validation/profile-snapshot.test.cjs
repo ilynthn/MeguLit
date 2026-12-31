@@ -30,7 +30,9 @@ test('every seed, seed version and engine default resolves to main\'s profile, k
   if(!main.cases[label])continue;/* a seed added after this fixture */
   const p=Profiles.profileFor(input);
   if(label.startsWith('engine:')){assert.match(p.layers,/engine-uncalibrated/,label);same(label,seededFor(label.slice(7),input));continue;}
-  assert.doesNotMatch(p.layers,/engine-uncalibrated/,label);
+  /* 2026-12-31 the one seed that asks for its engine's own layout where that needs no word from the engine side (Unity) */
+  if(p.gameKey==='aokana')assert.match(p.layers,/seed-engine-layout\+engine-uncalibrated/,label);
+  else assert.doesNotMatch(p.layers,/engine-uncalibrated/,label);
   same(label,p);
   if(label.startsWith('game:')){seeds++;if(p.seedStatus==='skeleton')skeletons++;}
  }
