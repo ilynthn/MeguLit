@@ -164,6 +164,8 @@ function cedict(file,index) {
    pronunciation, in the order of the list. A mistake in the list stops the build with its line number. */
 const parts={n:'n',noun:'n',v:'v',verb:'v',a:'a',adj:'a',s:'a',r:'r',adv:'r',prep:'prep',pron:'pron',conj:'conj',det:'det',
   article:'det',art:'det',num:'num',intj:'intj',int:'intj',interj:'intj',aux:'aux',modal:'aux',particle:'particle',phrase:'phrase'};
+// The same way of writing American sounds as the CMUdict readings: /prɪˈzɛnt/ and /ɪnˈkriːs/ become pɹɪˈzɛnt and ɪnˈkɹis.
+const american=ipa=>ipa.replace(/^[/[]|[/\]]$/g,'').replace(/ː/g,'').replace(/r/g,'ɹ').replace(/e(?!ɪ)/g,'ɛ').replace(/g/g,'ɡ');
 function commonWords(text,formsText) {
   const lines=(value,name)=>value.replace(/^\uFEFF/,'').split(/\r?\n/).map((line,i)=>{
     if (!line.trim()) return null;
@@ -178,7 +180,7 @@ function commonWords(text,formsText) {
     if (!Array.isArray(row.s)||!row.s.length) fail('"'+w+'" has no senses');
     const entries=new Map();
     for (const s of row.s) {
-      const pos=Object.hasOwn(parts,s.p)?parts[s.p]:fail('unknown part of speech '+s.p),ipa=s.ipa?String(s.ipa).replace(/^[/[]|[/\]]$/g,''):'';
+      const pos=Object.hasOwn(parts,s.p)?parts[s.p]:fail('unknown part of speech '+s.p),ipa=s.ipa?american(String(s.ipa)):'';
       for (const lang of ['zh','ja']) if (typeof s[lang]!=='string'||!s[lang].trim()) fail('"'+w+'" has no '+lang);
       const id=pos+' '+ipa;
       if (!entries.has(id)) entries.set(id,{word:w,pos,...(ipa&&{ipa}),definitions:[]});

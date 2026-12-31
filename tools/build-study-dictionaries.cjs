@@ -28,7 +28,7 @@ const packs = {
       ['en-zh.jsonl','wiktionary'],['cmudict.dict','cmu']],
     credits:['Open English Wordnet','CMUdict','Chinese Open Wordnet','Chinese Wiktionary'],
     licenses:['oewn.md','princeton.txt','cow-license.txt','cmu-license.txt'],
-    least:{common:1,oewn:100000,cmudict:100000,zhwiktionary:8000,enwiktionary:8000,cow:10000}},
+    least:{common:2500,oewn:100000,cmudict:100000,zhwiktionary:8000,enwiktionary:8000,cow:10000}},
   ko:{name:'Korean',load:[['krdict.zip','korean']],credits:['Korean Basic Dictionary'],licenses:[],least:{krdict:40000}},
   zh:{name:'Chinese',load:[['cedict.gz','cedict']],credits:['CC-CEDICT'],licenses:[],least:{cedict:120000}}
 };
@@ -50,7 +50,7 @@ function notices(lang,input,output) {
       'Parts taken from CC BY-SA sources stay under CC BY-SA, and so does any adaptation of them. '+
       'The data comes without any warranty from its contributors or from MeguLit.',
     ...pack.credits.map(name=>credit(text,name)),
-    ...(lang==='en'?['MeguLit common word list · short Chinese and Japanese glosses written by the MeguLit contributors, GPL-3.0-or-later. Lookup source "common".']:[]),
+    ...(lang==='en'?['MeguLit common word list · short Chinese and Japanese glosses written by the MeguLit contributors, GPL-3.0-or-later. Lookup source "common". Which words count as common was read from FrequencyWords by Hermit Dave (https://github.com/hermitdave/FrequencyWords, CC BY-SA 4.0, counted from OpenSubtitles 2018); none of its text or numbers are included.']:[]),
     ...(lang==='zh'?[]:['Chinese glosses were converted to simplified characters with '+credit(text,'[opencc-js').slice(2)]),
     ...(lang==='en'?['Wiktionary contributors · use language en for enwiktionary and zh for zhwiktionary. For each entry see https://{language}.wiktionary.org/wiki/{word} and https://{language}.wiktionary.org/w/index.php?title={word}&action=history for its authors.']:[]),
     ...pack.licenses.map(name=>'==== '+name+' ====\n\n'+fs.readFileSync(path.join(input,name),'utf8').trim())

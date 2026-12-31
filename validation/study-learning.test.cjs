@@ -39,7 +39,7 @@ test.before(()=>{
     several('interesting','a','arousing interest');several('back','v','support');several('mean','a','average');several('leave','v','go away');
     index.form('en','left','leave','','v');index.add('en','cmudict',{word:'live',phones:'L AY1 V'});index.add('en','cmudict',{word:'live',phones:'L IH1 V'});
     index.add('en','oewn',{word:'plain',pos:'a',definitions:[{gloss:'no Chinese here'},{gloss:'simple',ili:'i4'}]});index.equivalent('i4',['朴素']);
-    several('bare','a','only English');
+    several('bare','a','only English');several('cock','n','obscene terms for penis','an adult male bird');index.form('en','lost','lose','','v');
     for(const [word,pinyin,meaning] of [['得','de2','to obtain'],['得','de5','structural particle'],['着','zhao1','a move in chess'],['着','zhe5','aspect particle']])
       index.add('zh','cedict',{word,pinyin,definitions:[meaning]});
     several('numb','a','without feeling','stunned','indifferent');several('number','n','a quantity');
@@ -174,20 +174,21 @@ test('the common word list answers first, in the part of speech the sentence use
   const reader=readerFor('en'),listed=commonWords(list.words,'').words;
   const at=async(text,word,lang)=>reader.invoke('lookup_at_position',{text,position:text.indexOf(word)},lang);
   for(const [word,entries] of listed){
-    if(word==='left')continue;
     const result=await at(word,word),first=result.entries[0];
     assert.equal(first.source,'common',word);assert.equal(first.dictionary,'MeguLit');
-    assert.equal(result.morphology.base,word);assert.equal(first.pos[0],entries[0].pos,word);
+    assert.equal(result.morphology.base,word.toLowerCase());assert.equal(first.spellings[0],word);assert.equal(first.pos[0],entries[0].pos,word);
     assert.deepEqual(first.definitions,entries[0].definitions.map(d=>d.zh));
   }
   for(const [text,word,base,pos,said] of [['I live here','live','live','v','lɪv'],['a live show','live','live','a','laɪv'],['It is live','live','live','a','laɪv'],
     ['my back hurts','back','back','n'],['the back door','back','back','a'],['They back me','back','back','v'],['come back','back','back','r'],
     ['He is mean','mean','mean','a'],['you mean it','mean','mean','v'],['the old building','building','building','n'],
     ['They are building a house','building','build','v'],['This is interesting','interesting','interesting','a'],
-    ['He went home','went','go','v'],['He left','left','leave','v'],['my left hand','left','left',''],['to work','work','work','v'],['my work','work','work','n']]){
+    ['He went home','went','go','v'],['He left','left','leave','v'],['my left hand','left','left',''],['Tom left the room','left','leave','v'],['I am lost','lost','lost','a'],['We lost','lost','lose','v'],['on monday','monday','Monday','n'],['to work','work','work','v'],['my work','work','work','n']]){
     const result=await at(text,word);
-    assert.equal(result.morphology.base,base,text);if(pos)assert.equal(result.morphology.wordClass,pos,text);if(said)assert.equal(result.reading,said,text);
+    assert.equal(result.morphology.base,base==='Monday'?'monday':base,text);assert.equal(result.entries[0].spellings[0],base,text);if(pos)assert.equal(result.morphology.wordClass,pos,text);if(said)assert.equal(result.reading,said,text);
   }
+  assert.deepEqual((await at('I am lost','lost')).entries.slice(0,2).map(e=>e.spellings[0]),['lost','lose']);
+  assert.deepEqual((await at('cock','cock')).entries[0].definitions,['an adult male bird','obscene terms for penis'],'the coarse sense stays, after the ordinary one');
   const thing=(await at('thing','thing')).entries;
   assert.deepEqual(thing.map(e=>e.source),['common','zhwiktionary','oewn']);
   assert.deepEqual(thing[2].definitions,['行为 · a deed','a special situation'],'东西 is already said, and the sense without Chinese comes last');

@@ -128,6 +128,7 @@ function chosen(own,dict,{previous='',next=''}) {
 }
 function resolve(text,dict,context={}) {
   const short=contraction(text);
+  if (short && common(dict.entries('en',text)).length) return {lemma:text,also:short};
   if (short) {
     const base=dict.forms('en',short)[0]?.lemma||short;
     return {lemma:base,kind:text.endsWith("n't")?'negative':'contraction',pos:'v'};
@@ -140,9 +141,14 @@ function resolve(text,dict,context={}) {
   if (Object.hasOwn(modals,text)) return {lemma:text,pos:'v'};
   if (/^(?:the|his|this|us|as|yes|its|is|was|has)$/.test(text) && !dict.forms('en',text).length)
     return {lemma:text};
+  const doer=subject.test((context.previous||'').replace(/’/g,"'"));
   const listed=f=>common(dict.entries('en',f.lemma)).some(e=>e.forms?.includes(text));
   const forms=dict.forms('en',text).filter(f=>own.length?listed(f):!literal.length||f.pos!=='a'||text!==f.lemma+'er'||derived(text,{lemma:f.lemma,kind:'-er'},literal,dict));
-  if (forms.length) {
+  // "lost" and "broken" are words of their own as well as forms: the listed word first, the verb it comes from after it.
+  if (forms.length && own.length && !doer && !determiner.test(context.next||'') && !object.test(context.next||''))
+    return {lemma:text,pos:chosen(own,dict,context),also:forms.find(listed).lemma};
+  // "he lives", "she leaves": after a subject this is the verb, not the plural of life or leaf.
+  if (forms.length && !(doer && /s$/.test(text) && forms.every(f=>f.pos==='n'))) {
     const hit=forms.find(f=>f.pos===(noun?'n':'v'))||forms.find(listed)||forms[0];
     return {...hit,kind:'inflection'};
   }
@@ -182,6 +188,8 @@ function analyze(surface,dict,context) {
     kind:resolved.kind||'',pos,...(resolved.also&&{also:resolved.also}),
     forms:unique(rows.flatMap(r=>r.forms||[]))};
 }
+// Coarse senses are kept, after the ordinary ones.
+const coarse=/\b(?:obscene|vulgar)\b|粗俗|鄙俗/i;
 const kindOf=e=>({noun:'n',verb:'v',adj:'a',adv:'r',s:'a'})[e.pos]||e.pos||'';
 // The separate Chinese words of a gloss, without notes in brackets or a closing 的/地.
 const glossWords=text=>text.replace(/[（(［[][^）)］\]]*[）)］\]]/gu,'').split(/[、，；;,/。]/u).map(w=>w.trim().replace(/(?<=..)[的地]$/u,'')).filter(Boolean);
@@ -207,7 +215,7 @@ function entries(token,dict,language) {
     const readingsFor=e=>unique([common(all).find(c=>c.pos===kindOf(e)&&c.ipa)?.ipa,...said]);
     // The list comes first: the part of speech the sentence asks for, then the others in the list's own order.
     for (const e of [...list.filter(e=>e.pos===want),...list.filter(e=>e.pos!==want)])
-      mine.push({word:e.word,readings:e.ipa?unique([e.ipa,...said]):readingsFor(e),pos:e.pos,source:'common',
+      (word===token.word||lists.get(token.word).length?mine:order[1]).push({word:e.word,readings:e.ipa?unique([e.ipa,...said]):readingsFor(e),pos:e.pos,source:'common',
         senses:e.definitions.map(s=>({...s,gloss:s.zh||s.ja})),definitions:unique(e.definitions.map(s=>s[language]))});
     // A sense repeats the list when a third of its words are there. For the leading sense of an entry one word is enough:
     // "爱、喜好、钟爱" adds nothing to 爱, while "跑、逃走、逃生" further down is another meaning than 跑.
@@ -236,7 +244,8 @@ function entries(token,dict,language) {
       const leading=senses.find(s=>s.zh?.length);
       const shown=senses.filter(s=>language==='en'||!s.zh?.length||!repeated(e,s.zh.join('、'),s===leading));
       if (!shown.length||list.length&&e.pos==='intj'&&!shown.some(s=>s.zh?.length)) continue;
-      const chinese=shown.filter(s=>s.zh?.length),sorted=language==='zh'?[...chinese,...shown.filter(s=>!s.zh?.length)]:shown;
+      const chinese=shown.filter(s=>s.zh?.length),decent=[...shown.filter(s=>!coarse.test(s.gloss)),...shown.filter(s=>coarse.test(s.gloss))],
+        sorted=language==='zh'?[...decent.filter(s=>s.zh?.length),...decent.filter(s=>!s.zh?.length)]:decent;
       const group=language==='zh'&&(named(e)&&!nameFirst||!chinese.length)?3:word!==token.word?1:kindOf(e)===want?0:2;
       order[group].push({word:e.word,readings:readingsFor(e),pos:e.pos,source:e.source,senses,named:named(e)&&!nameFirst,
         sourcePage:wiki||english?'https://'+(wiki?'zh':'en')+'.wiktionary.org/wiki/'+encodeURIComponent(e.word):'https://en-word.net/',

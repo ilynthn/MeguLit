@@ -57,7 +57,7 @@ node --test validation/study-dictionary-build.test.cjs validation/study-learning
 ## 数据和限制
 
 - 英语用 Open English Wordnet 的词形和义项。中文释义来自有相同跨语义项编号的 Chinese Open Wordnet 词、中文维基词典的英语词条和英文维基词典中带普通话译词的义项。没有可靠中文对应词时保留英文释义。CMUdict 的美式读音转换为音标，句中词形与原形分别查询。
-- 英语常用词另有一张 MeguLit 自己写的释义表，中文和日文界面先显示它，英文界面不显示。`tools/study-common-en.jsonl` 每行一个词：`{"w":"live","s":[{"p":"v","zh":"住；活着","ja":"住む","ipa":"lɪv"}]}`，`p` 是词性（n v a r prep pron conj det num intj aux particle phrase），`ipa` 只在同一个词有两种读音时写。`tools/study-common-en-forms.jsonl` 写不规则变化：`{"f":"went","w":"go"}`。词性按句子判断，判断不出就按表里的先后。原来的义项排在后面，中文意思重复的不再出现。表里写错时构建会停下来并报出行号。
+- 英语常用词另有一张 MeguLit 自己写的释义表，中文和日文界面先显示它，英文界面不显示。`tools/study-common-en.jsonl` 每行一个词：`{"w":"live","s":[{"p":"v","zh":"住；活着","ja":"住む","ipa":"lɪv"}]}`，`p` 是词性（n v a r prep pron conj det num intj aux particle phrase），`ipa` 只在同一个词有两种读音时写。`tools/study-common-en-forms.jsonl` 写不规则变化：`{"f":"went","w":"go"}`。专有名词按平时的大小写写（Monday、China），查的时候不分大小写。粗口照实标「粗俗」「卑語」，有普通义的词先写普通义。词性按句子判断，判断不出就按表里的先后。原来的义项排在后面，中文意思重复的不再出现。表里写错时构建会停下来并报出行号。
 - 英语和韩语包里的中文释义在编译时统一转成简体（OpenCC）。中文界面先列有中文的义项，一个词完全没有中文时才先出英文。中文词典的繁简两种写法照原样保留。
 - 韩语保留韩国国立国语院《韩国语基础词典》的词类、等级、活用、读音及所选语言的释义。辞典收录的活用优先，其他形式按词尾和缩约规则提出候选并回查词头。未单列的读音按连音、音节末辅音及同化规则推导。语境歧义和专名仍可能需要手动选择。
 - 中文按完整词条取 CC-CEDICT 的拼音、简体、繁体及释义。保留原句中的字形，声调数字转为调号。多音字单独查时先出常用读音（行 xíng、得 de、着 zhe），在词里按整词的读音。
