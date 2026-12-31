@@ -203,6 +203,7 @@ pub fn relaunch_elevated(root:&Path)->Option<i32>{
  let exe=std::env::current_exe().ok()?;
  let off=root.join("data").join("elevation-off.json");
  if off.exists()||!default_elevation_for(root,&exe,install_location().as_deref(),false){return None;}
+ if after_closing(root,true)==Closing::Shown{return Some(0);}
  let started=match through_task(root,&exe){Some(started)=>started,None=>Started::Waitable(elevated_default(root,&exe,&off)?)};
  Some(match started{
   Started::Waitable(handle)=>{let code=wait_exit(handle);log(root,"elevated-exit",json!({"code":code}));code},
@@ -265,6 +266,28 @@ fn show_running(root:&Path)->bool{unsafe{
  if let Some(pid)=owner_pid(root){AllowSetForegroundWindow(pid);}
  let ok=SetEvent(h)!=0;CloseHandle(h);log(root,"show-running",json!({"ok":ok}));ok
 }}
+/* #2835: MeguLit was closed and opened again within a second. The closing administrator instance no longer had its show
+   channel but still held the mutex, which a normal process may not open, and the task runs once at a time: the new start
+   ended without a window. It now waits for that process to end (stop_process in broker.rs gives the service up to 10 s),
+   then starts as usual. An instance that is still opening gets its show channel meanwhile and is brought forward. */
+#[cfg(windows)]
+#[derive(Debug,PartialEq)]
+enum Closing{Closed,Shown,Unanswered}
+#[cfg(windows)]
+fn after_closing(root:&Path,show:bool)->Closing{
+ let own=std::env::current_exe().ok();
+ let owner=||own.as_deref().and_then(|exe|recorded_host(root,exe));
+ if !mutex_held(root)&&owner().is_none(){return Closing::Closed;}
+ let started=Instant::now();
+ let result=loop{
+  if show&&show_running(root){break Closing::Shown;}
+  if !mutex_held(root)&&owner().is_none(){break Closing::Closed;}
+  if started.elapsed()>=Duration::from_secs(15){break Closing::Unanswered;}
+  std::thread::sleep(Duration::from_millis(100));
+ };
+ log(root,"waited-for-closing",json!({"result":format!("{result:?}"),"ms":started.elapsed().as_millis() as u64}));
+ result
+}
 /* --side-by-side / --test-build=<label>: a test build or copy reopened as administrator (services/elevation.cjs relaunch)
    gets back the environment runas does not carry, so it still leaves the other MeguLit alone */
 pub fn copy_environment(args:&[String])->Vec<(&'static str,String)>{
@@ -390,8 +413,13 @@ fn end_stale(pid:u32)->Result<(),String>{unsafe{
 fn end_stale(_pid:u32)->Result<(),String>{Err("UNSUPPORTED".into())}
 fn try_acquire(root:&Path,command:Option<&str>)->Result<Option<Acquisition>,String>{
  #[cfg(windows)]unsafe{
-  let name=mutex_name(root);let handle=CreateMutexW(std::ptr::null(),0,name.as_ptr());if handle.is_null(){return Err(std::io::Error::last_os_error().to_string());}
-  let exists=GetLastError()==183;if exists{CloseHandle(handle);
+  let name=mutex_name(root);let mut handle=CreateMutexW(std::ptr::null(),0,name.as_ptr());let mut error=GetLastError();
+  if handle.is_null()&&error==5{ // held by an administrator instance
+   if after_closing(root,command.is_none())==Closing::Shown{return Ok(Some(Acquisition::Forwarded));}
+   handle=CreateMutexW(std::ptr::null(),0,name.as_ptr());error=GetLastError();
+  }
+  if handle.is_null(){return Err(std::io::Error::from_raw_os_error(error as i32).to_string());}
+  let exists=error==183;if exists{CloseHandle(handle);
    if command.is_none() && std::env::current_exe().ok().and_then(|exe|recorded_host(root,&exe)).is_none()
        && show_running(root){return Ok(Some(Acquisition::Forwarded));}
    if let Err(e)=send(root,command.unwrap_or("show")){
@@ -509,6 +537,53 @@ mod elevation_tests{
   drop(requests);
   assert!(!show_running(&root),"the channel closes with the owner");
   std::fs::remove_dir_all(root).unwrap();
+ }
+ /* #2835: closed and opened again at once. The administrator instance still held the installation, its show channel was
+    already gone, and the new start ended without a window */
+ #[cfg(windows)]
+ fn refused_mutex(root:&Path)->Lease{unsafe{
+  let sddl:Vec<u16>="D:(A;;GA;;;SY)".encode_utf16().chain(Some(0)).collect();let mut sd=std::ptr::null_mut();
+  assert!(ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(),1,&mut sd,std::ptr::null_mut())!=0);
+  let attrs=SecurityAttributes{length:std::mem::size_of::<SecurityAttributes>() as u32,descriptor:sd,inherit:0};
+  let h=CreateMutexW((&attrs as *const SecurityAttributes).cast(),0,mutex_name(root).as_ptr());LocalFree(sd);assert!(!h.is_null());Lease(h)
+ }}
+ #[cfg(windows)]
+ #[test]
+ fn opening_while_the_administrator_instance_closes_starts_once_it_has_closed(){
+  let root=std::env::temp_dir().join(format!("megulit-closing-{}",std::process::id()));std::fs::create_dir_all(&root).unwrap();
+  let closing=refused_mutex(&root);let raw=closing.0 as usize;std::mem::forget(closing);
+  assert!(mutex_held(&root),"seen, but not to be opened");
+  let release=std::thread::spawn(move||{std::thread::sleep(Duration::from_millis(1000));drop(Lease(raw as Handle));});
+  let taken=acquire(&root,None);
+  release.join().unwrap();
+  match taken{Ok(Acquisition::Owner(lease))=>drop(lease),Ok(_)=>panic!("forwarded to an instance that is gone"),Err(e)=>panic!("ended without a window: {e}")}
+  std::fs::remove_dir_all(root).unwrap();
+ }
+ /* Task Scheduler ignores a run while the task's last process is still there, so the mutex alone is not enough */
+ #[cfg(windows)]
+ #[test]
+ fn a_closing_instance_counts_as_closed_only_when_its_process_has_ended(){
+  let _spawn=SPAWN_LOCK.lock().unwrap_or_else(|e|e.into_inner());
+  let root=std::env::temp_dir().join(format!("megulit-ending-{}",std::process::id()));std::fs::create_dir_all(root.join("cache")).unwrap();
+  let own=std::env::current_exe().unwrap();
+  let mut child=std::process::Command::new(&own).args(["--exact","single_instance::elevation_tests::exit_seven_after_a_while","--ignored"]).env("MEGULIT_EXIT_SEVEN","1").stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
+  std::fs::write(root.join("cache/desktop-instance.json"),json!({"pid":child.id()}).to_string()).unwrap();
+  assert!(!mutex_held(&root));
+  assert_eq!(after_closing(&root,true),Closing::Closed);
+  assert!(child.try_wait().unwrap().is_some(),"returned only after the process ended");
+  std::fs::remove_dir_all(root).unwrap();
+ }
+ #[cfg(windows)]
+ #[test]
+ fn opening_while_the_administrator_instance_is_still_starting_brings_it_forward(){
+  let root=std::env::temp_dir().join(format!("megulit-starting-{}",std::process::id()));std::fs::create_dir_all(&root).unwrap();
+  let running=refused_mutex(&root);let owner=root.clone();
+  let opens=std::thread::spawn(move||{std::thread::sleep(Duration::from_millis(500));show_requests(&owner).unwrap()});
+  let taken=acquire(&root,None);
+  let requests=opens.join().unwrap();
+  assert!(matches!(taken,Ok(Acquisition::Forwarded)));
+  assert!(requests.taken(),"asked to show its window");
+  drop(running);std::fs::remove_dir_all(root).unwrap();
  }
  #[test]
  fn a_reopened_test_build_keeps_its_side_by_side_environment(){

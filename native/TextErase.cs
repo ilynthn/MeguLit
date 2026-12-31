@@ -264,12 +264,12 @@ public static class TextErase{
     static LearningModel Model;static LearningModelSession Session;static bool Tried;
     // gpu, or why there is no refinement (missing / no gpu / failed: ...)
     public static string Device="";public static double LastMs;
-    public static void Open(string path){lock(Gate){Close();ModelPath=path;}}
+    public static void Open(string path){lock(Gate){if(WindowsMl.Here)Close();ModelPath=path;}}
     static void Close(){if(Session!=null)Session.Dispose();if(Model!=null)Model.Dispose();Session=null;Model=null;Tried=false;Device="";}
     // off the caller's thread, as TextDetect.Release
-    public static void Release(Func<bool> wanted){new System.Threading.Thread(delegate(){lock(Gate)if(!wanted())Close();}){IsBackground=true}.Start();}
+    public static void Release(Func<bool> wanted){if(WindowsMl.Here)new System.Threading.Thread(delegate(){lock(Gate)if(!wanted())Close();}){IsBackground=true}.Start();}
     // Whether a line's textured patch can be refined here: the model and a hardware GPU (DirectML) to run it on.
-    public static bool Available{get{lock(Gate)return Load();}}
+    public static bool Available{get{if(!WindowsMl.Here){Device="missing";return false;}lock(Gate)return Load();}}
     static bool Load(){
         if(Tried)return Session!=null;Tried=true;
         if(!File.Exists(ModelPath)){Device="missing";return false;}
@@ -281,7 +281,9 @@ public static class TextErase{
         catch(Exception error){if(Model!=null)Model.Dispose();Model=null;Device="failed: "+error.Message;Log("erase "+Device);return false;}
     }
     // Every fixed size run once, so a line's refinement does not wait for DirectML to compile it (300-900 ms a size on an RTX 4060).
-    public static void Warm(Func<bool> wanted){
+    public static void Warm(Func<bool> wanted){if(WindowsMl.Here)WarmUp(wanted);else Device="missing";}
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void WarmUp(Func<bool> wanted){
         foreach(var size in Sizes)lock(Gate){
             if(!wanted()||!Load())return;var clock=Stopwatch.StartNew();
             try{Run(Session,new float[3*size.Width*size.Height],new float[size.Width*size.Height],size.Width,size.Height);Log("erase warm "+size.Width+"x"+size.Height+" ms="+clock.Elapsed.TotalMilliseconds.ToString("0.0"));}
@@ -299,7 +301,9 @@ public static class TextErase{
         output.Dispose();binding.Clear();return o;
     }
     // The patch's masked pixels from the model, on the picture px (BGRA, W x H) the patch was made from. False: not refined.
-    public static bool Refine(Patch patch,byte[] px,int W,int H){
+    public static bool Refine(Patch patch,byte[] px,int W,int H){if(WindowsMl.Here)return Paint(patch,px,W,H);Device="missing";return false;}
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static bool Paint(Patch patch,byte[] px,int W,int H){
         lock(Gate){
             if(!Load())return false;var clock=Stopwatch.StartNew();
             var a=patch.Area;int margin=24;var crop=Rectangle.Intersect(new Rectangle(0,0,W,H),Rectangle.Inflate(a,margin,margin));

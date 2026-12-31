@@ -125,6 +125,20 @@ test('the main window: the spotlight lights the real control and waits for it, g
       for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', {type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1}); };
     const until = async (fn, what) => { let v; for (let i = 0; i < 40; i++) { v = await fn(); if (v) return v; await sleep(150); } assert.fail(what); };
 
+    /* A page slides in over its first moments: a control measured on the way is no longer there when the click arrives. Its place
+       counts once nothing it sits in is still moving, two looks agree and the pointer would hit it. */
+    const settled = async (selector, what) => {
+      const read = () => cdp.evaluate(`(() => {
+        const control = document.querySelector(${JSON.stringify(selector)});
+        if (!control) return null;
+        if (document.getAnimations().some(a => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity && a.effect?.target?.contains(control))) return null;
+        const r = control.getBoundingClientRect();
+        return r.width && control.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) ? JSON.stringify(r) : null;
+      })()`);
+      let last = await read();
+      return JSON.parse(await until(async () => { const now = await read(), same = now && now === last; last = now; return same && now; }, what));
+    };
+
     /* 教程 → 添加本地游戏 → 带我做一遍 */
     await cdp.evaluate(`document.querySelector('[data-top-guide]').click()`); await sleep(900);
     await cdp.evaluate(`document.querySelector('dialog[open] .tut-card[data-topic="add-local"]').click()`); await sleep(500);
@@ -188,6 +202,12 @@ test('the main window: the spotlight lights the real control and waits for it, g
     await click(s.button);
     s = await until(async () => { const x = await tour(); return x?.step === 0 && x.target ? x : null; }, '上一步 over the modal dialog goes back');
     assert.equal(await cdp.evaluate(`document.querySelectorAll('dialog[open]').length`), 0, 'back on the library, the dialog it opened is closed');
+    /* ＋ and the menu item clicked before the tour has looked again (a quick hand, a busy machine): the step still counts as done */
+    await still(addSelector);
+    await cdp.evaluate(`(()=>{document.querySelector('.lm-statusbar [data-add]').click();document.querySelector('.lm-menu [data-menu="game"]').click();return 1;})()`);
+    await until(async () => (await tour())?.step === 1, '连点 ＋ 和「添加游戏」，引导跟到添加游戏窗口');
+    await click((await still('dialog:modal #pick-exe', 'prev')).button);
+    await until(async () => { const x = await tour(); return x?.step === 0 && x.target; }, '上一步 goes back again');
     await click((await still(addSelector, 'skip')).button);
     await until(async () => (await tour()) === null, '跳过 ends the tour');
     assert.equal(await cdp.evaluate(`(t=>!t||!t.matches(':popover-open'))(document.querySelector('.tut-tour'))`), true, 'nothing of it stays on screen');
@@ -195,7 +215,7 @@ test('the main window: the spotlight lights the real control and waits for it, g
     /* a 「?」 beside a settings page title opens that page's topic, and a learning tab's on that tab's topic */
     await cdp.evaluate(`window.__megulitGo('settings')`); await sleep(1500); await closeAll();
     await cdp.evaluate(`document.querySelector('[data-section="translation"]').click()`);
-    const help = await until(() => rect('main .sc-page-title .tut-help'), 'settings 翻译 has its 「?」');
+    const help = await settled('main .sc-page-title .tut-help', 'settings 翻译 has its 「?」');
     assert.equal(await cdp.evaluate(`document.querySelector('main .sc-page-title .tut-help').dataset.tutHelp`), 'cloud-translate:0');
     await click(help);
     const opened = () => cdp.evaluate(`(()=>{const c=document.querySelector('dialog[open] .tut-center');if(!c||c.dataset.view!=='topic')return null;const cur=c.querySelector('[data-tut-step][aria-current="step"],[data-tut-step][aria-current="true"]');return JSON.stringify({topic:c.dataset.topic,step:cur?.dataset.tutStep,title:c.querySelector('[data-tut-topic] h3')?.textContent})})()`).then(x => x && JSON.parse(x));
@@ -205,7 +225,7 @@ test('the main window: the spotlight lights the real control and waits for it, g
     await cdp.evaluate(`window.__megulitGo('learning','grammar')`); await sleep(1200);
     /* the first visit to 学习 asks for the level and the goal first */
     for (let i = 0; i < 4; i++) { await cdp.evaluate(`(()=>{document.querySelector('.lv-backdrop:not(.out) [data-lv-later],.lv-backdrop:not(.out) [data-lg-later]')?.click();return 1;})()`); await sleep(600); }
-    const tabHelp = await until(() => rect('main .tabs .tut-help'), 'the learning tabs have their 「?」');
+    const tabHelp = await settled('main .tabs .tut-help', 'the learning tabs have their 「?」');
     assert.equal(await cdp.evaluate(`document.querySelector('main .tabs .tut-help').dataset.tutHelp`), 'grammar:0', 'the 「?」 follows the open tab');
     await click(tabHelp);
     o = await until(opened, 'the learning 「?」 opens its topic'); assert.equal(o.topic, 'grammar');

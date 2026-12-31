@@ -12,9 +12,9 @@ public static class TextRead{
     static LearningModel Model;static LearningModelSession Session;static string InputName,OutputName;static string[] Letters;static bool Tried;
     public static string ModelPath=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"text-detect",ModelName);
     // Tests: open another model file. Takes effect on the next run.
-    public static void Open(string path){lock(Gate){Close();ModelPath=path;}}
+    public static void Open(string path){lock(Gate){if(WindowsMl.Here)Close();ModelPath=path;}}
     static void Close(){if(Session!=null)Session.Dispose();if(Model!=null)Model.Dispose();Session=null;Model=null;Letters=null;Tried=false;}
-    public static bool Available{get{lock(Gate){bool there=Load();Used();return there;}}}
+    public static bool Available{get{if(!WindowsMl.Here)return false;lock(Gate){bool there=Load();Used();return there;}}}
     // as TextDetect: let go when no line was read for a while
     static readonly System.Threading.Timer Idle=new System.Threading.Timer(delegate{lock(Gate)if(Session!=null&&Environment.TickCount-LastUse>=TextDetect.IdleMs-50){Close();Note("reader released, not used");}});
     static int LastUse;static void Used(){if(Session==null)return;LastUse=Environment.TickCount;Idle.Change(TextDetect.IdleMs,System.Threading.Timeout.Infinite);}
@@ -45,7 +45,9 @@ public static class TextRead{
     // One line of horizontal text cut from a picture; score: how sure the model is of its letters (0..1). Null when there is no reader.
     public static string Line(Bitmap line,out double score){double weakest;return Line(line,out score,out weakest);}
     // weakest: the letter the model is least sure of. A wrong letter among ten right ones hardly shows in the score
-    public static string Line(Bitmap line,out double score,out double weakest){
+    public static string Line(Bitmap line,out double score,out double weakest){score=0;weakest=0;return WindowsMl.Here?Read(line,out score,out weakest):null;}
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static string Read(Bitmap line,out double score,out double weakest){
         score=0;weakest=0;
         lock(Gate){
             if(!Load())return null;

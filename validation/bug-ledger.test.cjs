@@ -5,26 +5,36 @@
      (the ledger was regenerated after the test was added; CI checks out two commits, so this reads the ledger, not git);
    - the fix classification and the id of a commit subject;
    - the helper is reproducible (same seed, same values) and shrinks a counterexample to the smallest input. */
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {isFix,idOf,modulesOf}=require('../tools/bug-ledger.cjs');
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {isFix,idOf,modulesOf,testIndex,propIssues}=require('../tools/bug-ledger.cjs');
 const {check,gen,rng}=require('./helpers/prop.cjs');
 const ROOT=path.join(__dirname,'..');
 
 test('every bug a property test names is in the ledger, marked as having a property test', () => {
- const rows=new Map();
- for(const line of fs.readFileSync(path.join(ROOT,'docs','bug-ledger.md'),'utf8').split(/\r?\n/)){
-  const cells=line.split(/(?<!\\)\|/).map(c=>c.trim());if(cells.length<8||!/^(E\d+|#\d+|[0-9a-f]{9}|HANDOFF)$/.test(cells[1]))continue;
-  /* a row answers to its id, its commit and every E / # number its subject names (the issue a PR fixed) */
-  const aliases=[cells[1],cells[5],...[...cells[3].matchAll(/\b(E\d{2,4})\b|(#\d{2,5})\b/g)].map(m=>m[1]||m[2])];
-  for(const id of aliases)if(!rows.has(id)||cells[6].startsWith('属性'))rows.set(id,cells[6]);}
+ const {rows,missing,stale}=propIssues(fs.readFileSync(path.join(ROOT,'docs','bug-ledger.md'),'utf8'));
  assert.ok(rows.size>100,'the ledger has its rows');
- const missing=[],stale=[];
- for(const f of fs.readdirSync(__dirname).filter(f=>/^prop-.*\.test\.cjs$/.test(f))){
-  const text=fs.readFileSync(path.join(__dirname,f),'utf8');
-  for(const m of text.matchAll(/\b(E\d{2,4})\b|(#\d{2,5})\b|\bbug:([0-9a-f]{9})\b/g)){const id=m[1]||m[2]||m[3];
-   if(!rows.has(id))missing.push(`${f}: ${id}`);else if(!rows.get(id).startsWith('属性'))stale.push(`${f}: ${id}`);}}
  assert.deepEqual(missing,[],'ids not in docs/bug-ledger.md (a typo, or a fix the ledger does not count)');
  assert.deepEqual(stale,[],'rows not marked 属性: run node tools/bug-ledger.cjs');
+});
+
+test('tests in subfolders count: their ids, a mistyped id and a row not marked 属性; fixtures, helpers and generated folders do not', () => {
+ const root=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-ledger-'));
+ const put=(file,text)=>{const to=path.join(root,'validation',file);fs.mkdirSync(path.dirname(to),{recursive:true});fs.writeFileSync(to,'// '+text);};
+ try{
+  put('prop-a.test.cjs','E301');put('plain.test.cjs','#4001');
+  put('reader/prop-a.test.cjs','E302 #4999 #4003');put('reader/deep/plain.test.cjs','#4002');
+  for(const dir of ['fixtures','helpers','reader/fixtures','results','x-profile-1'])put(dir+'/prop-no.test.cjs','E303');
+  put('reader/prop-helper.cjs','E303');
+  const {prop,example}=testIndex(root),names=(map,id)=>[...map.get(id)||[]];
+  assert.deepEqual(names(prop,'E301'),['prop-a.test.cjs']);assert.deepEqual(names(example,'#4001'),['plain.test.cjs'],'the top level as before');
+  assert.deepEqual(names(prop,'E302'),['reader/prop-a.test.cjs'],'a property test in a folder, told from its namesake');
+  assert.deepEqual(names(example,'#4002'),['reader/deep/plain.test.cjs']);
+  assert.deepEqual([names(prop,'E303'),names(example,'E303')],[[],[]],'fixtures, helpers and generated folders are not tests');
+  const row=(id,tested)=>`| ${id} | 2026-12-01 | 现象 | core/x | 0123456ab | ${tested} |`;
+  const {missing,stale}=propIssues([row('E301','属性 prop-a.test.cjs'),row('E302','属性 reader/prop-a.test.cjs'),row('#4003','无')].join('\n'),root);
+  assert.deepEqual(missing,['reader/prop-a.test.cjs: #4999'],'an id without a row');
+  assert.deepEqual(stale,['reader/prop-a.test.cjs: #4003'],'a row that does not know its property test');
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 
 test('a fix is told from bookkeeping by its subject, and gets its E number, PR or issue as id', () => {

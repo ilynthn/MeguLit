@@ -5,6 +5,8 @@
    A topic learned for the first time ever (taking 我学会了 back and learning it again does not count) raises window event 'megulit-tutorial-done' {id, first:true, at}: the hook for the level system's
    「首次」 rewards (no experience is counted here). */
 
+/* changes: how many were made here; saving: the last save, the next one waits for it so the service applies them in the order they were made */
+let changes = 0, saving = Promise.resolve();
 let api = null, state = { v: 1, done: {}, ever: {}, step: {}, asked: {}, quiet: false }, loading = null;
 const listeners = new Set();
 const tell = () => listeners.forEach(fn => { try { fn(state); } catch {} });
@@ -16,7 +18,9 @@ export const onTutorialState = fn => { listeners.add(fn); return () => listeners
 
 export function loadTutorialState(force = false) {
   if (loading && !force) return loading;
-  loading = Promise.resolve(api?.('tutorial_state')).then(s => { if (s && typeof s === 'object' && s.done) { state = s; tell(); } return state; }).catch(() => state);
+  const at = changes;
+  /* an answer read before a change made here does not know of that change */
+  loading = Promise.resolve(api?.('tutorial_state')).then(s => { if (at === changes && s && typeof s === 'object' && s.done) { state = s; tell(); } return state; }).catch(() => state);
   return loading;
 }
 
@@ -34,13 +38,18 @@ function local(change) {
 }
 
 export async function changeTutorial(change) {
-  const guess = local(change);
+  const guess = local(change), mine = ++changes, before = saving;
+  let saved;
+  saving = new Promise(resolve => { saved = resolve; });
   tell();
   let first = guess;
   try {
+    await before;
     const r = await api?.('tutorial_save', { change });
-    if (r?.state?.done) { state = r.state; first = r.first === true; tell(); }
+    /* the answer to an earlier click must not undo a later one on screen: only the last change's answer is shown */
+    if (r?.state?.done) { first = r.first === true; if (mine === changes) { state = r.state; tell(); } }
   } catch { /* offline service: the copy in memory stays for this session */ }
+  finally { saved(); }
   if (change.op === 'done' && first) globalThis.dispatchEvent?.(new CustomEvent('megulit-tutorial-done', { detail: { id: change.id, first: true, at: state.ever?.[change.id] || Date.now() } }));
   return { state, first };
 }
