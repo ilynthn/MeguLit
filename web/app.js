@@ -67,6 +67,7 @@ import {showSharingNotice} from './sharing-notice.js';
 import {avatarHTML} from './leaderboard-view.js';
 import {openBackgroundCrop,backgroundGeometry} from './background-crop.js';
 import {mountNovel} from './novel-page.js';
+import {keptText} from './anki-queue.js';
 
 const app=document.querySelector('#app');
 let model={games:[],stats:{readingSeconds:0,words:0,lookups:0},preferences:{language:'zh',accent:'#ad1539'}};
@@ -1681,8 +1682,8 @@ function dictionary(target){
        a=new Audio(r.audio);audio=a;a.addEventListener('ended',clear,{once:true});a.addEventListener('error',clear,{once:true});
        await a.play();
       }catch{clear();if(req===audioTicket&&results.isConnected)toast(L.audioFail);}},
-     onAnki:async(item,example)=>{try{await api('dictionary_anki',{word:item.surface||item.spelling||item.reading,studyLanguage:item.studyLanguage,...(item.studyLanguage&&{entryId:item.entryId}),...example});
-      toast(`${{zh:'已加入 Anki',ja:'Anki に追加しました',en:'Added to Anki'}[locale]} · ${item.spelling||item.reading}`);
+     onAnki:async(item,example)=>{try{const made=await api('dictionary_anki',{word:item.surface||item.spelling||item.reading,studyLanguage:item.studyLanguage,...(item.studyLanguage&&{entryId:item.entryId}),...example});
+      toast(made?.queued?keptText(locale):`${{zh:'已加入 Anki',ja:'Anki に追加しました',en:'Added to Anki'}[locale]} · ${item.spelling||item.reading}`);
       savedSet=null;}catch(error){toast(errorMessage(error));throw error;}},
      onSave:async item=>{try{const r=await api('reading_save_word',{key:item.spelling||item.reading,base:item.spelling||item.reading});
       toast(`${{zh:'已加入单词本',ja:'単語帳に追加しました',en:'Added to your words'}[locale]} · ${r?.spelling||item.spelling||item.reading}`);savedSet=null;}catch(error){toast(errorMessage(error));throw error;}}});

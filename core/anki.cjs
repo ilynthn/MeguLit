@@ -101,9 +101,15 @@ const plainText=v=>String(v?.value??v??'').replace(/<br\s*\/?>/gi,'\n').replace(
 const audioField=(name,manual)=>manual?'<audio controls preload="none" src="'+name+'"></audio>':'[sound:'+name+']';
 const sentenceDigest=(data,language='')=>createHash('sha256').update(language?language+'\0'+data:data).digest('hex').slice(0,16);
 const meaningField=(word,extra)=>html(word.meaning)+(extra.aiNote?.text?'<div class="megulit-ai-note"><br><b>'+(extra.aiNote.kind==='summary'?'AI 归纳义项':'AI 上下文解释')+'</b><br>'+html(extra.aiNote.text)+'</div>':'');
+/* What a failure means for a card on its way (services/card-queue.cjs). ANKI_UNREACHABLE: nothing is known to be wrong with the card, it can
+   go again later as it is (busy: Anki answers but has no collection open: starting, syncing, choosing a profile). ANKI_REFUSED: Anki, or
+   what is set up in it, says no to it. */
+const failed=(code,message,more)=>Object.assign(Error(message),{code,...more});
+const unreachable=(message,more)=>failed('ANKI_UNREACHABLE',message,more),refused=(message,kind)=>failed('ANKI_REFUSED',message,{kind});
+const NO_COLLECTION=/\b(?:collection|decks|models|scheduler|database|media) (?:is|are) not available|CollectionNotOpen|collection (?:is )?not open/i;
 class Anki{
  constructor(fetcher=fetch,{mediaDir=''}={}){this.fetch=fetcher;this.pending=new Map();this.mediaDir=mediaDir;this.upgradedModels=new Set();this.fixedModels=new Set();}
- async call(config,action,params={}){const c=cleanV4(config);let response;try{response=await this.fetch(c.ankiUrl,{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json'},body:JSON.stringify({action,version:6,params})});}catch(e){const code=e?.cause?.code||e?.name||'';if(code==='ECONNREFUSED'){/* tell the two causes apart when the add-on folder can be read */const installed=require('./anki-process.cjs').ankiConnectInstalled?.();if(installed===false)throw Error('没装 AnkiConnect 插件：在 Anki 里点 工具 → 插件 → 获取插件，输入代码 2055492159，装完重启 Anki');throw Error('连不上 '+c.ankiUrl+'：Anki 没打开，或没装 AnkiConnect 插件（插件代码 2055492159，装完要重启 Anki）');}if(code==='TimeoutError')throw Error('AnkiConnect 超时：Anki 可能卡在弹窗或同步中');throw Error('连接 AnkiConnect 失败（'+(code||e.message)+'）：检查地址 '+c.ankiUrl);}if(!response.ok)throw Error('AnkiConnect HTTP '+response.status);const b=await response.json();if(b.error)throw Error('AnkiConnect：'+String(b.error).slice(0,200));if(!Object.hasOwn(b,'result'))throw Error('无效的 AnkiConnect 响应');/* keep MeguLit's own copy of the clips it stores, so cards play them without Anki */if(action==='storeMediaFile'&&this.mediaDir)require('./anki-media-cache.cjs').write(this.mediaDir,params.filename,params.data);return b.result;}
+ async call(config,action,params={}){const c=cleanV4(config);let response;try{response=await this.fetch(c.ankiUrl,{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json'},body:JSON.stringify({action,version:6,params})});}catch(e){const code=e?.cause?.code||e?.name||'';if(code==='ECONNREFUSED'){/* tell the two causes apart when the add-on folder can be read */const installed=require('./anki-process.cjs').ankiConnectInstalled?.();if(installed===false)throw unreachable('没装 AnkiConnect 插件：在 Anki 里点 工具 → 插件 → 获取插件，输入代码 2055492159，装完重启 Anki');throw unreachable('连不上 '+c.ankiUrl+'：Anki 没打开，或没装 AnkiConnect 插件（插件代码 2055492159，装完要重启 Anki）');}if(code==='TimeoutError')throw unreachable('AnkiConnect 超时：Anki 可能卡在弹窗或同步中');throw unreachable('连接 AnkiConnect 失败（'+(code||e.message)+'）：检查地址 '+c.ankiUrl);}if(!response.ok)throw unreachable('AnkiConnect HTTP '+response.status);let b;try{b=await response.json();}catch{}if(b?.error){const text='AnkiConnect：'+String(b.error).slice(0,200);throw NO_COLLECTION.test(b.error)?unreachable(text,{busy:true}):refused(text,/duplicate/i.test(b.error)?'DUPLICATE':'');}if(!b||!Object.hasOwn(b,'result'))throw unreachable('无效的 AnkiConnect 响应');/* keep MeguLit's own copy of the clips it stores, so cards play them without Anki */if(action==='storeMediaFile'&&this.mediaDir)require('./anki-media-cache.cjs').write(this.mediaDir,params.filename,params.data);return b.result;}
  // Card state + review history for every note in the word book, for the statistics page.
  async stats(config){const c=cleanV4(config),quote=v=>'"'+v.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';
   const ids=await this.call(c,'findNotes',{query:'deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)}),notes=[];
@@ -128,9 +134,9 @@ class Anki{
  }
  async prepareModel(config,{fixReadings=true}={}){const c=cleanV4(config),models=await this.call(c,'modelNames'),own=ownModel(c.ankiModel);
   const model=JSON.stringify([c.ankiUrl,c.ankiModel,c.ankiAutoplay]);
-  if(!models.includes(c.ankiModel)){if(!own)throw Error('所选笔记类型不存在，请先在 Anki 中创建');await this.call(c,'createModel',{modelName:c.ankiModel,inOrderFields:[...fields,...extraFields],css:CSS,cardTemplates:[{Name:'日本語',Front:FRONT,Back:backOf(c)}]});this.upgradedModels.add(model);}
+  if(!models.includes(c.ankiModel)){if(!own)throw refused('所选笔记类型不存在，请先在 Anki 中创建','MODEL');await this.call(c,'createModel',{modelName:c.ankiModel,inOrderFields:[...fields,...extraFields],css:CSS,cardTemplates:[{Name:'日本語',Front:FRONT,Back:backOf(c)}]});this.upgradedModels.add(model);}
   let available=await this.call(c,'modelFieldNames',{modelName:c.ankiModel});
-  if(fields.some(f=>!available.includes(f)))throw Error('笔记类型缺少需要字段：'+fields.join(', '));
+  if(fields.some(f=>!available.includes(f)))throw refused('笔记类型缺少需要字段：'+fields.join(', '),'FIELDS');
   if(own&&!this.upgradedModels.has(model)){for(const f of extraFields)if(!available.includes(f)){await this.call(c,'modelFieldAdd',{modelName:c.ankiModel,fieldName:f,index:available.length});available=[...available,f];}if(await this.refreshTemplate(c).then(()=>true,()=>false))this.upgradedModels.add(model);}
   if(fixReadings&&own&&available.includes('WordReading')&&!this.fixedModels.has(model)){this.fixedModels.add(model);this.fixReadings(c).catch(()=>{});}
   return {available,owned:own};
@@ -194,7 +200,7 @@ class Anki{
     if(altFound.length){found=altFound;renamed=true;break;}
    }
   }
-  if(found.length>1)throw Error('找到多个同步词条，请先在 Anki 中消除重复笔记');
+  if(found.length>1)throw refused('找到多个同步词条，请先在 Anki 中消除重复笔记','REPEATED');
   let allowDuplicate=false;
   if(!found.length){
    if(word.cardKey)allowDuplicate=true;
@@ -243,7 +249,7 @@ class Anki{
    if(renamed)await this.call(c,'addTags',{notes:found,tags:tag}).catch(()=>{}); // found under the reading it used to have; the card itself is saved
    return {id:found[0],updated:true,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};}
   const tags=word.cardKey?['megulit_megumin',tag,'megulit::cardkey']:['megulit_megumin',tag];
-  const note=await this.call(c,'addNote',{note:{deckName:c.ankiDeck,modelName:c.ankiModel,fields:values,options:{allowDuplicate},tags}});if(!note)throw Error('Anki 未创建笔记');return {id:note,updated:false,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};
+  const note=await this.call(c,'addNote',{note:{deckName:c.ankiDeck,modelName:c.ankiModel,fields:values,options:{allowDuplicate},tags}});if(!note)throw refused('Anki 未创建笔记');return {id:note,updated:false,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};
  }
 }
-module.exports={Anki,ownModel,meaningField,sentenceDigest,answerReading,hiragana,fields,extraFields,html,circled,FRONT,BACK,PLAY,CSS,isReleased};
+module.exports={Anki,noteKey,ownModel,meaningField,sentenceDigest,answerReading,hiragana,fields,extraFields,html,circled,FRONT,BACK,PLAY,CSS,isReleased};

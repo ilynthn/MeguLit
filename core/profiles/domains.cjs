@@ -66,6 +66,7 @@ const DOMAINS={
  'draw.krkrStdcall':{bool:true,layer:'game'},
  'draw.krkrStrings':{bool:true,layer:'game'},
  'draw.krkrNameLayers':{bool:true,layer:'game'},
+ 'draw.krkrNameEdge':{bool:true},
  'draw.ownFill':{bool:true,layer:'game'},
  'page.scriptWindow':{bool:true,layer:'game'},
  'source.scriptReading':{bool:true,layer:'game'},

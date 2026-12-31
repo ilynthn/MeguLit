@@ -135,6 +135,9 @@ ${K} .mg-ai-btn{flex:0 1 auto!important;min-width:28px!important;overflow:hidden
 ${K} .mg-ai-btn>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 @container mgk-bar (max-width:379px){${KEN} .mg-ai-btn>span{display:none!important}${KEN} .mg-ai-btn{flex:none!important;width:28px!important;padding:0!important;border-radius:50%!important}}
 ${K} .megulit-card-bar .megulit-save-sentence-button~.megulit-anki-button{margin-left:0!important}
+/* with the voice button in the row there is no room for the label either: the icon with its tooltip, not half a word */
+@container mgk-bar (max-width:379px){${K}.megulit-card-voiced .mg-ai-btn>span{display:none!important}${K}.megulit-card-voiced .mg-ai-btn{flex:none!important;width:28px!important;padding:0!important;border-radius:50%!important}}
+${K} .megulit-card-bar .megulit-voice-cut-button{width:28px!important;padding:0!important;border-radius:50%!important}
 /* one control: a 28 px glass capsule; icon-only ones are circles */
 ${K} :where(.megulit-card-bar>button,header>button,.megulit-speak-button,.megulit-pitch-choices button,.megulit-selection-body .megulit-local-entry>button,.megulit-selection-body>button,footer button){box-sizing:border-box!important;display:inline-flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;gap:6px!important;
  flex:none!important;height:28px!important;min-height:28px!important;max-height:28px!important;width:auto!important;min-width:0!important;margin:0!important;padding:0 10px!important;
