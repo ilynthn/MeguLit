@@ -47,6 +47,25 @@ test('the yuzu window title names the loaded game; the idle title and other prog
  assert.equal(E.emulatorOf('D:/emu/Yuzu.exe'),'yuzu');assert.equal(E.emulatorOf('D:/emu/suyu.exe'),'suyu');assert.equal(E.emulatorOf('D:/game/game.exe'),null);
 });
 
+test('the 64-bit mark is read in the language of the emulator, so the name, the title ID and the game file are found (#2822)',t=>{
+ for(const mark of ['(64 位)','(64 位元)','(64位)','（64 位）','(64-бит)','(64-Bit)','(64비트)'])
+  assert.deepEqual(E.gameFromCaption('Eden | v0.2.1 | Clang 22.1.4 | サクラノ詩 '+mark+' | 1.0.0 | NVIDIA','eden'),{name:'サクラノ詩'},mark);
+ assert.deepEqual(E.gameFromCaption('yuzu 1734 | サクラノ詩 (体験版) | 1.0.0','yuzu'),{name:'サクラノ詩 (体験版)'});
+ const f=fixture(t),now=E.identify(f.exe,'yuzu 1734 | サクラノ詩 (64 位) | 1.0.0 | NVIDIA',{env:f.env});
+ assert.deepEqual([now.name,now.titleId,now.file],['サクラノ詩',TID,f.game]);
+ // the row saved with the mark in its name is found again and gets the game's name
+ const db=library(),marked={emulator:'yuzu',name:'サクラノ詩 (64 位)',titleId:'',file:'',key:'nx:サクラノ詩64位'};
+ const old=E.ensureEntry(db,f.exe,marked),again=E.ensureEntry(db,f.exe,now);
+ assert.equal(again.added,false);assert.equal(again.row.id,old.row.id);assert.equal(again.row.title,'サクラノ詩');
+ // a title the player typed stays
+ db.prepare('UPDATE games SET title=? WHERE id=?').run('My title',old.row.id);
+ assert.equal(E.ensureEntry(db,f.exe,{...now,file:''}).row.title,'My title');
+});
+test('the probe leaves an emulator row alone: its folder holds the emulator, not the game',()=>{
+ const rows=[{id:'1',title:'サクラノ詩',executable:'D:\\yuzu\\yuzu.exe'},{id:'2',title:'x',executable:'D:\\game\\game.exe'}];
+ assert.deepEqual(require('../services/adapter-probe.cjs').libraryGames({prepare:()=>({all:()=>rows})}).map(g=>g.id),['2']);
+});
+
 test('a loaded game gets its title ID from the game list cache and its file from yuzu\'s game folders',t=>{
  const f=fixture(t);
  const id=E.identify(f.exe,'yuzu 1734 | サクラノ詩 | 1.0.0 | 64-bit',{env:f.env});

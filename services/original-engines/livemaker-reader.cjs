@@ -74,15 +74,28 @@ function semanticScript(bytes,name){
 function semanticScenes(dir){
  return entries(dir,Infinity,semanticScript).filter(m=>m.records.length);
 }
-function unsupported(dir){
- try{scenes(dir);}catch(e){return refusal(e)?e.message:'';}
- return '';
+/* 2026-12-31 (#2878): a fan translation keeps the LiveMaker layout and stores its text in GBK, which stops CP932 at the first
+   character. Read again as GBK, Chinese shows in its commonest characters: about one in seven of a real text, while damaged
+   or Japanese bytes read as GBK hardly hold one. */
+const COMMON=/[的我你是了不在有这他]/g,HAN=/[一-鿿]/g;
+function chineseText(dir){
+ const gbk=new TextDecoder('gbk');let han=0,common=0;
+ try{entries(dir,Infinity,bytes=>{for(const line of vf.parse(bytes,undefined,false,gbk).lines){han+=line.match(HAN)?.length||0;common+=line.match(COMMON)?.length||0;}return null;});}
+ catch(e){if(refusal(e))return false;throw e;}
+ return han>=20&&common>=han*.05;
 }
+function refused(dir){
+ try{scenes(dir);return null;}catch(e){
+  if(!refusal(e))return null;
+  if(e.message==='LIVEMAKER_INVALID_CP932'&&chineseText(dir))e.message=e.code='LIVEMAKER_CHINESE_ONLY';
+  return e;
+ }
+}
+const unsupported=dir=>refused(dir)?.message||'';
 /* 2026-12-31 (1225 row 39 A): which script stopped the reading and what it lacks, so a probe says more than the code. It is
    uploaded with the probe: file names, numbers and the code only, never a folder or a word of the script */
 function unsupportedDetail(dir){
- let error;try{scenes(dir);return '';}catch(e){error=e;}
- if(!refusal(error))return '';
+ const error=refused(dir);if(!error)return '';
  const code=error.message,where=(error.file?`${error.file}：`:'')+(Number.isSafeInteger(error.at)?`第 ${error.at} 字节，`:'');
  const {min,max}=vf.LSB_VERSIONS;
  if(code==='LIVEMAKER_UNSUPPORTED_LSB_VERSION'){
@@ -90,6 +103,7 @@ function unsupportedDetail(dir){
   if(head.toString('latin1')==='Live')return `${where}这是 LiveMaker 编辑器存的文本剧本，不是编译后的 .lsb，原文读取只读编译后的剧本`;
   return `${where}LSB 版本 ${error.version}。能读的是 ${min} 到 ${max}（LiveMaker 2 和 3）；${error.version<min?'更老':'更新'}的版本没有公开的格式资料`;
  }
+ if(code==='LIVEMAKER_CHINESE_ONLY')return `${where}剧本是中文（GBK 编码）的汉化版，日文原文已经被换掉，需要日文原版的文件`;
  if(code==='LIVEMAKER_INVALID_CP932')return `${where}这里的文字不是日文 Shift-JIS（CP932）编码。原文读取只认日文原版剧本，改过编码的剧本（例如别的语言的版本）读不了`;
  if(code==='LIVEMAKER_COUNT')return `${where}一个数量是 ${error.count}，超过上限 ${error.limit} 或比剩下的字节还多，剧本可能损坏或不是这个格式`;
  return `${where}${code}`;

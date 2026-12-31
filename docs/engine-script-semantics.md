@@ -128,6 +128,7 @@
 |FW-EDITOR (Frontwing) `fweditor`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|已能读出部分包内资源，尚未验证显示指令|
 |F&C (ADVWin32 / ADVWIN / AGSI) `fc01`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|已能读出部分包内资源，尚未验证显示指令|
 |GSD `gsd`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|已能读出部分包内资源，尚未验证显示指令|
+|GSX (Mirai) `gsx`|△|—|△|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|GSCE 的 3/0x20 传字符串、4/0x25 调用，按参数位置里日文的比例认正文，同一次调用里反复出现的短串认作说话人；函数编号随版本变，没有逐条指令核对。engine-gsx 自造夹具与官方体验版 1407 句|
 |Godot `godot-dialogic`|✓|△|✓|✓|△|✓|—|✓|✓|—|△|—|△|△|✓|✓|✓|—|✓|.dtl、.dch、voice、history、BBCode、jump 与缩进选项，godot-dialogic-rows、Dialogic2FantasyTemplate，PCK 限合成|
 |Unreal Engine `ue-locres`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|locres 为本地化表，未见剧情调用关系|
 |Adobe AIR / Flash `air-was`|✓|△|✓|—|△|✓|—|—|—|—|△|—|—|△|—|✓|✓|—|—|@@message、wait、if、selectlabel.call、ctrl_ 与 SYS 标签，air-was-rows，实包 224 个选项目标全匹配，不从音频猜角色|

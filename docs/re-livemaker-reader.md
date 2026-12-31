@@ -27,9 +27,9 @@ archive 的文件形式只打开明确提供的单个文件，有限位置读，
 
 默认最大单文件2GiB、索引1MiB、4096 entries、单名称1024 bytes、单条压缩8MiB、解压16MiB，整个 archive 实例累计读取64MiB、返回解压64MiB。重复 read 计入累计预算，失败解压占用其输出配额；传入 limits 只能收紧这些值。解压使用 maxOutputLength 并要求消费完整压缩条目，拒绝 zlib 尾部多余数据。它们是同步计算/字节上限，不声称任意 OS 文件 I/O 都有墙钟超时
 
-支持 VF100/101/102 目录、单文件或 MZ 尾部 archiveOffset+lv 附加包、NONE/ZLIB 与原始压缩字节 CRC32。Pro ENCRYPTED/ENCRYPTED_ZLIB、非零 encrypt flag、跨卷高偏移明确返回 unsupported，未实现猜 key 或泛化 unscramble。未知版本、ZIP/其它 magic、坏 footer、重叠/逆序/越界 offset、路径穿越/绝对路径/保留设备名/大小写重复、非法 CP932、校验失败都抛出带 LIVEMAKER_ 前缀 code 的错误，不落盘解包
+支持 VF100/101/102 目录、单文件或 MZ 尾部 archiveOffset+lv 附加包、NONE/ZLIB 与原始压缩字节 CRC32。LiveMaker 3 Pro 打乱过的条目（压缩方式 2、3）按 pylivemaker scramble.py 用条目自带的种子还原，方式 3 再解 zlib；带 encrypt 标志的条目 CRC 算在解开后的内容上（archive.py），对不上就拒绝。跨卷高偏移明确返回 unsupported。未知版本、ZIP/其它 magic、坏 footer、重叠/逆序/越界 offset、路径穿越/绝对路径/保留设备名/大小写重复、非法 CP932、校验失败都抛出带 LIVEMAKER_ 前缀 code 的错误，不落盘解包
 
-索引可列出未支持的加密条目，其 read 必须拒绝，调用方不能把这些条目省略后声称全游戏完整读取。dat 可以没有末尾 footer，上游 test.dat 的完整 payload 恰在62 bytes结束，最后6 bytes 为可省略的 lv footer；测试明确保留这一合法前缀
+索引里读不了的条目，其 read 必须拒绝，调用方不能把这些条目省略后声称全游戏完整读取。文字不是 CP932 的剧本按 GBK 再读一遍，常用汉字够多就报 LIVEMAKER_CHINESE_ONLY（汉化版，日文原文已被换掉），探针归到 chinese-build；其它编码仍报 INVALID_CP932。dat 可以没有末尾 footer，上游 test.dat 的完整 payload 恰在62 bytes结束，最后6 bytes 为可省略的 lv footer；测试明确保留这一合法前缀
 
 ## 严格脚本范围
 

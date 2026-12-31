@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const path=require('node:path');
-const absentReasons=new Set(['NO_JAPANESE_TEXT','chinese-only','steam-language-pack','PAZ_CHINESE_ONLY',
+const absentReasons=new Set(['NO_JAPANESE_TEXT','chinese-only','steam-language-pack','PAZ_CHINESE_ONLY','LIVEMAKER_CHINESE_ONLY',
   'PAZ_ENGLISH_ONLY','PAZ_NO_JAPANESE','WAD_NO_JAPANESE']);
 function summarize({script={},restore={},presence={},engine='',release=''}) {
   const evidence=[script.status,script.error,script.reason,restore.state,restore.reason].filter(x=>absentReasons.has(x));

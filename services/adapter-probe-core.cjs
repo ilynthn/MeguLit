@@ -18,7 +18,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {maskString}=require('./desensitize.cjs');
 
 /* Known archive magics (format names only; the bytes that follow are never kept). */
-const MAGICS=[['xp3','58503333'.slice(0,6)],['xp3','5850330d0a'],['pfs-pf8','706638'],['pfs-pf6','706636'],['bgi-arc20','4255524b4f20415243'],['bgi-packfile','5061636b46696c6520'],['ypf','59504600'],['kcap','4b434150'],['npk2','4e504b32'],['npa','4e504101'],['npk3','4e504b33'],
+const MAGICS=[['sqlite','53514c69746520666f726d6174'],['xp3','58503333'.slice(0,6)],['xp3','5850330d0a'],['pfs-pf8','706638'],['pfs-pf6','706636'],['bgi-arc20','4255524b4f20415243'],['bgi-packfile','5061636b46696c6520'],['ypf','59504600'],['kcap','4b434150'],['npk2','4e504b32'],['npa','4e504101'],['npk3','4e504b33'],
  ['iga','49474130'],['mpk','4d504b00'],['cpk','43504b20'],['afs','41465300'],['psb','50534200'],['mdf','6d646600'],['zip','504b0304'],['rar','52617221'],['7z','377abcaf'],['unityfs','556e69747946532000'],['wolf','574f4c46'],
  ['ain','56455253'],['aar','41415200'],['afa','41464148'],['alk','414c4b30'],['qnt','514e5400'],['ai2','41493200'],['gpk','47504b'],['lpk','4c504b'],['ykc','594b433030'],['dxa','4458'],['pac-nep','5041430000'],['arc-advhd','41524332'],['cat2-int','4b494600'],['ogg','4f676753'],['png','89504e47'],['riff','52494646']];
 const ARCHIVE=/\.(xp3|pfs|pf8|arc|pac|pak|dat|ypf|int|mpk|nsa|sar|ns2|gpk|ykc|lpk|mrg|fpk|afs|vfs|dxa|bin|cpz|hxp|lib|lac|pck|epk|vff|isa|nnk|ar2|psb|npk|npa|iga|cpk|wolf|ain|dbs|wad|assets|bundle)$/i;
@@ -44,7 +44,9 @@ function inventory(dir,{depth=2,limit=6000,deadline=Infinity}={}){
    let size=0;try{size=fs.statSync(full).size;}catch{}inv.files++;inv.bytes+=size;const ext=(path.extname(e.name).toLowerCase()||'(none)').slice(0,12);inv.ext[ext]=(inv.ext[ext]||0)+1;
    if(fp.DOCUMENT.test(e.name))continue;
    if(SCRIPTISH.test(e.name))inv.scripts++;
-   if((ARCHIVE.test(e.name)&&size>=4096||!NOT_ARCHIVE.test(e.name)&&size>=512&&level<=1)&&inv.archives.length<48){const h=head(full);inv.archives.push({name:maskString(path.relative(dir,full).replace(/\\/g,'/')).slice(0,120),size,magic:magicHex(h),format:format(h)||fp.archiveInfo(e.name,magicHex(h)).format,_path:full});}
+   if((ARCHIVE.test(e.name)&&size>=4096||!NOT_ARCHIVE.test(e.name)&&size>=512&&level<=1)&&inv.archives.length<48){const h=head(full),kind=format(h)||fp.archiveInfo(e.name,magicHex(h)).format;
+    /* a database holds the player's own data (a translator's cache): listed, but without a _path no sample is cut from it */
+    inv.archives.push({name:maskString(path.relative(dir,full).replace(/\\/g,'/')).slice(0,120),size,magic:magicHex(h),format:kind,...kind==='sqlite'?{}:{_path:full}});}
    /* 1225 row 39B: a KiriKiri program built by Releaser carries its XP3 archive after its sections (xp3.packedBase); the
       archive counts like a data.xp3 beside it. The .cf next to it is the engine's settings file, not an archive. No _path:
       the samplers read an archive from its first byte, which here is the program's */
@@ -129,7 +131,7 @@ function classify({engines,inventory:inv,unsupported,preparing,title,garbroNeed=
  if(unsupported){
   // Engine evidence is more specific than guessing from words in an error code.
   const step=({
-   PAZ_CHINESE_ONLY:'chinese-build',PAZ_ENGLISH_ONLY:'not-japanese',PAZ_NO_JAPANESE:'not-japanese',
+   PAZ_CHINESE_ONLY:'chinese-build',LIVEMAKER_CHINESE_ONLY:'chinese-build',PAZ_ENGLISH_ONLY:'not-japanese',PAZ_NO_JAPANESE:'not-japanese',
    SCRIPT_NOT_JAPANESE:'not-japanese',MAGES_UNMAPPED_GLYPHS:'decode-suspect',
    CS2_MISSING_SCENE:'no-script',NEXAS_MISSING_SCRIPT:'no-script',PAZ_MISSING_SCRIPT:'no-script',
   })[unsupported.code];

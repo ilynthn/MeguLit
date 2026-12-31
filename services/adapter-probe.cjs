@@ -26,7 +26,8 @@ function libraryRows(db){try{
  const rows=db.prepare("SELECT id,title,executable FROM games WHERE removed_at IS NULL AND executable<>''").all();
  return rows.map(r=>({id:String(r.id),title:String(r.title||''),executable:String(r.executable)}));
 }catch{return [];}}
-const eligible=g=>!require('./adapter-probe-core.cjs').isWindowsDirectory(path.dirname(g.executable));
+/* an emulator's row runs the emulator: its folder holds the emulator's own files, not the game (#2822) */
+const eligible=g=>!require('./emulator-games.cjs').emulatorOf(g.executable)&&!require('./adapter-probe-core.cjs').isWindowsDirectory(path.dirname(g.executable));
 const libraryGames=db=>libraryRows(db).filter(eligible);
 /* the zero-latency side of a game: pairing of the Chinese script against the Japanese one (counts only) */
 function pairingOf(root,id){try{const s=readJSON(path.join(root,'data','config','original-text.json'))?.[id];const p=s?.patchAlignment?.pairing;
