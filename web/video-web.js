@@ -21,7 +21,7 @@ export async function openWeb({ invoke, locale, esc, toast, url, onClose = () =>
     <p class="vw-say" role="status">${esc(w.webWaiting)}</p><ol></ol></aside>`;
   document.body.append(root);
   const $ = selector => root.querySelector(selector), page = $('.vw-page'), rows = $('ol'), say = $('.vw-say'), select = $('select');
-  let lines = [], version = -1, state = null, at = -1, held = false, looking = false, closed = false, reading = false, place = '', placing = false, seen = 0;
+  let lines = [], version = -1, state = null, at = -1, held = false, looking = false, closed = false, reading = false, place = '', placing = false, seen = 0, away = false;
   const tell = (name, value = null) => invoke('video_web', { operation: 'tell', name, value }).catch(() => {});
 
   function draw(from = 0) {
@@ -59,7 +59,7 @@ export async function openWeb({ invoke, locale, esc, toast, url, onClose = () =>
   /* 网页的窗口跟着左边那一块走：主窗口移动、缩放、最小化都要跟 */
   function follow() {
     if (closed || placing) return;
-    const box = page.getBoundingClientRect(), visible = document.visibilityState === 'visible' && !document.querySelector('dialog[open]');
+    const box = page.getBoundingClientRect(), visible = !away && document.visibilityState === 'visible' && !document.querySelector('dialog[open]');
     const key = visible ? [box.x, box.y, box.width, box.height, screenX, screenY, devicePixelRatio].join('|') : '';
     if (key === place) return;
     placing = true;
@@ -74,6 +74,9 @@ export async function openWeb({ invoke, locale, esc, toast, url, onClose = () =>
   select.addEventListener('change', () => { void tell('track', select.value); }, { signal });
   /* 主窗口的页面重新载入时，网页的窗口不能留在上面 */
   addEventListener('pagehide', () => close(), { signal });
+  /* 主窗口收进托盘：网页的窗口一起藏起来、停下，回来再摆上 */
+  addEventListener('megulit-home-closed', () => { away = true; held = false; void tell('pause'); }, { signal });
+  addEventListener('focus', () => { away = false; }, { signal });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close(); } }, { signal });
   /* 按在句子上就停；关掉查词卡接着放。卡片出来以前一直停着，没查成就接着放 */
   rows.addEventListener('pointerdown', event => { if (event.button === 0 && event.target.closest('p') && state && !state.paused) { held = true; void tell('pause'); } }, { signal });

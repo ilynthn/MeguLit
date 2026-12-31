@@ -600,6 +600,8 @@ fn fill_monitor(window:&tauri::WebviewWindow,on:bool)->Result<(),String>{
 // closing home now goes through here: hide to the tray, or end MeguLit.
 fn close_home(window:&tauri::Window,state:&DesktopState)->tauri::Result<()>{
     state.window_memory.capture(window);state.window_memory.flush();
+    // Hidden to the tray the page lives on: whatever it is playing stops here (web/video-player.js, web/video-web.js).
+    if let Some(home)=window.app_handle().get_webview_window("main"){let _=home.eval("dispatchEvent(new Event('megulit-home-closed'))");}
     window.hide()?;
     if !window_policy::close_to_tray(&state.root){state.exiting.store(true,Ordering::SeqCst);window.app_handle().exit(0);}
     Ok(())

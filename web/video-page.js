@@ -41,7 +41,7 @@ export function connectServer({ api, invoke, locale, esc }, { replace = '', prot
   const kinds = replace ? protocol === 'video-dav' ? dav : servers : [...servers, ...dav, ['video-list', 'M3U'], ['video-service', w.service], ['page', w.webPage]];
   const HINTS = { 'video-dav': w.davHint, 'video-list': w.listHint, 'video-service': w.serviceHint, page: w.pageHint }, NOTES = { 'video-list': w.listNote, 'video-service': w.serviceNote, page: w.pageNote };
   const dialog = dialogOf(title, `<div class="mg-seg" role="radiogroup" aria-label="${esc(title)}"${kinds.length > 1 ? '' : ' hidden'}>${kinds.map(([key, name], at) => `<button type="button" role="radio" data-protocol="${key}" aria-checked="${!at}">${esc(name)}</button>`).join('')}</div>
-    <p data-note hidden></p><label><span>${esc(w.address)}</span><span class="vh-address"><input name="address" autocomplete="off" spellcheck="false" required><button type="button" class="mg-btn" data-choose hidden>${esc(w.choose)}</button></span></label><p class="vh-warn" hidden>${esc(w.insecure)}</p>
+    <p data-note hidden></p><label><span data-label>${esc(w.address)}</span><span class="vh-address"><input name="address" autocomplete="off" spellcheck="false" required><button type="button" class="mg-btn" data-choose hidden>${esc(w.choose)}</button></span></label><p class="vh-warn" hidden>${esc(w.insecure)}</p>
     <div class="vh-login"><label><span>${esc(w.username)}</span><input name="username" autocomplete="off" spellcheck="false"></label><label><span>${esc(w.password)}</span><input name="password" type="password" autocomplete="off"></label><p data-kept></p></div>`,
   `<button type="button" class="mg-btn" data-cancel>${esc(w.cancel)}</button><button class="mg-btn-primary"></button>`, esc);
   const form = dialog.querySelector('form'), submit = form.querySelector('.mg-btn-primary'), warn = form.querySelector('.vh-warn'), kind = () => form.querySelector('[data-protocol][aria-checked=true]').dataset.protocol;
@@ -49,7 +49,7 @@ export function connectServer({ api, invoke, locale, esc }, { replace = '', prot
     const now = kind(), login = ['jellyfin', 'emby', 'video-dav'].includes(now), address = form.address.value.trim(), note = form.querySelector('[data-note]');
     form.querySelector('.vh-login').hidden = !login; form.username.required = login && now !== 'video-dav'; form.username.placeholder = now === 'video-dav' ? w.optional : '';
     form.querySelector('[data-kept]').textContent = now === 'video-dav' ? w.keptHere : w.kept; note.textContent = NOTES[now] || ''; note.hidden = !NOTES[now];
-    form.address.placeholder = HINTS[now] || w.addressHint; form.querySelector('[data-choose]').hidden = now !== 'video-list' || !invoke;
+    form.querySelector('[data-label]').textContent = login ? w.address : w.link; form.address.placeholder = HINTS[now] || w.addressHint; form.querySelector('[data-choose]').hidden = now !== 'video-list' || !invoke;
     submit.textContent = now === 'page' ? w.openPage : w.connect; warn.hidden = !login || !address || /^https:/i.test(address);
   };
   paint();

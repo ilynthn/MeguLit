@@ -194,6 +194,23 @@ test('关掉再打开接着原来的地方；过期了说过期，换一条接�
   await key('Escape');
 });
 
+test('窗口直接关掉：服务里那一份马上收走，不在后台出声；回到这页停在原来的地方，按播放接着看', { skip, timeout: 120000 }, async () => {
+  await key('Escape'); await until("!document.querySelector('.vp')&&!!document.querySelector('.vh-paste input')", '入口页');
+  await edge.evaluate("window.__sent=[];(()=>{const go=window.fetch;window.fetch=(u,o)=>{try{const r=JSON.parse(o.body);if(/^video_(stop|play)$/.test(r.action))__sent.push(r)}catch{}return go(u,o)}})()");
+  await paste(home + '/b?sign=away'); await until(`${V}?.currentTime>1.2&&!${V}.paused`, '放起来');
+  for (const [away, back] of [["new Event('pagehide')", "new PageTransitionEvent('pageshow',{persisted:true})"], ["new Event('megulit-home-closed')", "new Event('focus')"]]) {
+    await edge.evaluate(`window.__sent.length=0;window.__at=${V}.currentTime;dispatchEvent(${away})`);
+    await until("window.__sent.some(x=>x.action==='video_stop')", '关掉窗口就告诉服务', 4000);
+    const { session, seconds } = await edge.evaluate("window.__sent.find(x=>x.action==='video_stop')"), at = await edge.evaluate('window.__at');
+    assert.ok(Math.abs(seconds - at) < 1); assert.equal(await edge.evaluate(`${V}.paused`), true, '不在后台接着出声');
+    await assert.rejects(service.call({ action: 'video_cues', session, version: -1 }), /VIDEO_SESSION_CLOSED/);
+    await edge.evaluate(`dispatchEvent(${back})`); await until(`Math.abs(${V}.currentTime-${at})<1&&${V}.readyState>=2&&${V}.paused`, '停在原来的地方');
+    assert.equal(await edge.evaluate("window.__sent.filter(x=>x.action==='video_play').length"), 1, '只重新打开一次');
+    await key(' '); await until(`${V}.currentTime>${at}+1`, '按播放接着看');
+  }
+  await key('Escape'); await until("!document.querySelector('.vp')", '关了');
+});
+
 test('添加来源：每一种要填什么各不一样；M3U 列表连上就翻，点开能看', { skip, timeout: 120000 }, async () => {
   await key('Escape'); await until("!document.querySelector('.vp')&&!!document.querySelector('[data-way=server]')", '入口页');
   await edge.evaluate("document.querySelector('[data-way=server]').click()"); await until("!!document.querySelector('.vh-dialog[open]')", '弹窗');
