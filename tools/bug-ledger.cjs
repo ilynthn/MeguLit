@@ -12,6 +12,7 @@
      例子 <file>  the fixing commit touched a validation/*.test.cjs, or a test names the id (fixed inputs);
      无           neither. */
 const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
+const {discover,isTest}=require('./test-discovery.cjs');
 const ROOT=path.join(__dirname,'..');
 
 /* a subject that reports a symptom or a repair (Chinese and English wording of this repository) */
@@ -47,12 +48,30 @@ function modulesOf(files){
 /* the ids a test names: E215, #1128, a 9-hex commit (bare in a property test, bug:<hash> elsewhere) */
 const REF=/\b(E\d{2,4})\b|(#\d{2,5})\b|\bbug:([0-9a-f]{9})\b|\b([0-9a-f]{9})\b/g;
 function refs(text,bare){const out=new Set();for(const m of text.matchAll(REF)){const id=m[1]||m[2]||m[3]||(bare&&/\d/.test(m[4])&&/[a-f]/.test(m[4])?m[4]:'');if(id)out.add(id);}return out;}
-/* which validation tests name which ids: {id -> Set(file)} for prop-* and for the rest */
-function testIndex(){
- const dir=path.join(ROOT,'validation');const prop=new Map(),example=new Map();
- for(const f of fs.readdirSync(dir)){if(!/\.test\.cjs$/.test(f))continue;const text=fs.readFileSync(path.join(dir,f),'utf8');const isProp=/^prop-/.test(f);const into=isProp?prop:example;
+/* a test's name in the ledger: its path below validation/, so two files of the same name in different folders stay apart */
+const testName=file=>file.slice('validation/'.length);
+const isPropTest=file=>/^prop-/.test(path.posix.basename(file));
+/* which validation tests name which ids: {id -> Set(file)} for prop-* and for the rest, subfolders included */
+function testIndex(root=ROOT){
+ const prop=new Map(),example=new Map();
+ for(const file of discover(root)){const f=testName(file),text=fs.readFileSync(path.join(root,file),'utf8');const isProp=isPropTest(file);const into=isProp?prop:example;
   for(const id of refs(text,isProp)){if(!into.has(id))into.set(id,new Set());into.get(id).add(f);}}
  return {prop,example};
+}
+/* the ids the property tests name against a written ledger: missing = no row, stale = a row not marked 属性 */
+function propIssues(markdown,root=ROOT){
+ const rows=new Map();
+ for(const line of markdown.split(/\r?\n/)){
+  const cells=line.split(/(?<!\\)\|/).map(c=>c.trim());if(cells.length<8||!/^(E\d+|#\d+|[0-9a-f]{9}|HANDOFF)$/.test(cells[1]))continue;
+  /* a row answers to its id, its commit and every E / # number its subject names (the issue a PR fixed) */
+  const aliases=[cells[1],cells[5],...[...cells[3].matchAll(/\b(E\d{2,4})\b|(#\d{2,5})\b/g)].map(m=>m[1]||m[2])];
+  for(const id of aliases)if(!rows.has(id)||cells[6].startsWith('属性'))rows.set(id,cells[6]);}
+ const missing=[],stale=[];
+ for(const file of discover(root).filter(isPropTest)){
+  const text=fs.readFileSync(path.join(root,file),'utf8');
+  for(const m of text.matchAll(/\b(E\d{2,4})\b|(#\d{2,5})\b|\bbug:([0-9a-f]{9})\b/g)){const id=m[1]||m[2]||m[3];
+   if(!rows.has(id))missing.push(`${testName(file)}: ${id}`);else if(!rows.get(id).startsWith('属性'))stale.push(`${testName(file)}: ${id}`);}}
+ return {rows,missing,stale};
 }
 /* E ids the source comments name that no commit subject has: fixes from before the history (the v1.0.0 import) or recorded
    only in the code. One row per id, from its first mention: the comment text after it, the files that name it. */
@@ -90,7 +109,7 @@ function build(ref){
   if(!cited&&(!isFix(c.subject)||bookkeeping(c.files)))continue;
   const id=idOf(c);const key=id+'|'+short9;if(seen.has(key))continue;seen.add(key);
   const {list,more}=modulesOf(c.files);
-  const touched=c.files.filter(f=>/^validation\/[^/]+\.test\.cjs$/.test(f)).map(f=>f.slice(11));
+  const touched=c.files.filter(isTest).map(testName);
   rows.push({id,aliases,date:c.date,what:c.subject.replace(/\s*\(#\d+\)\s*$/,''),module:list.join(', ')+(more?` +${more}`:'')||'—',commit:short9,...testColumn(aliases,touched,tests)});}
  const known=new Set(rows.flatMap(r=>r.aliases));
  for(const c of all)for(const m of c.subject.matchAll(/\b(E\d{2,4})\b/g))known.add(m[1]);
@@ -148,4 +167,4 @@ function main(){
  console.log(`${ledger.rows.length} 条，写入 ${path.relative(ROOT,o.out)}`);
 }
 if(require.main===module)main();
-module.exports={isFix,idOf,modulesOf,build,render,commentIds};
+module.exports={isFix,idOf,modulesOf,testIndex,propIssues,build,render,commentIds};

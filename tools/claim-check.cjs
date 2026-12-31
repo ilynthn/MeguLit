@@ -17,7 +17,8 @@
    状态 says neither 在做 nor 暂停, is stale: it is not reported as a collision, only counted.
      node tools/claim-check.cjs --sweep
    moves the stale rows from HANDOFF.md to the top of docs/HANDOFF-done.md in the working tree (rule 3 of HANDOFF.md); commit
-   the two files and push them to main. */
+   the two files and push them to main. A PR closed unmerged is looked up in its own comments: 「已随 #N 合入 main」 with #N
+   merged to main is written as such, 「放弃」 as given up; a row with any other closed PR stays and is listed for a person. */
 const fs = require('node:fs'), path = require('node:path');
 const { execFile, execFileSync } = require('node:child_process');
 
@@ -94,14 +95,65 @@ function staleRow(cells, prs) {
   return refs;
 }
 
-/* HANDOFF-done.md line for a stale row: "- MM-DD · 谁 · 做什么 · issue · PR". Closed unmerged PRs only -> 放弃. */
-function doneLine(cells, refs) {
+/* What became of a PR closed unmerged, from its comments ([{authorAssociation, body}], null when they could not be read):
+   {mark} for the done line, or {review: why} when a person has to look. Only people who can close PRs here are believed, and
+   only one plain statement: 「已随 #N 合入 main」 with #N merged to main, or 「放弃」. */
+const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+const INTO = /(?:包含在|并入|合进|随)\s*(?:PR\s*)?#(\d+)/g;
+const UNSURE = /未|没|尚|等|待|若|如果|部分|将|计划|不|再|[?？]/;
+function closedFate(comments, prs) {
+  if (!Array.isArray(comments)) return { review: '评论读不到' };
+  const said = comments.filter((c) => TRUSTED.has(c.authorAssociation))
+    .flatMap((c) => String(c.body || '').replace(/```[\s\S]*?```|^\s*>.*$/gm, '').split(/[。；;\r\n]+/));
+  const into = new Set();
+  let unsure = false, dropped = false;
+  for (const s of said) {
+    const named = [...s.matchAll(INTO)].map((m) => Number(m[1]));
+    if (named.length) {
+      if (UNSURE.test(s) || !/合入|合并/.test(s) || !/main|主线/.test(s)) unsure = true;
+      else named.forEach((n) => into.add(n));
+    } else if (/放弃|废弃|不做了/.test(s)) {
+      if (/#\d+|[不没未别]放弃|[?？]|如果|若/.test(s)) unsure = true;
+      else dropped = true;
+    }
+  }
+  if (unsure || into.size > 1 || (into.size && dropped)) return { review: '评论说法不一或不明确' };
+  if (into.size) {
+    const [n] = into, target = prs.get(n);
+    if (target?.state !== 'MERGED' || target.baseRefName !== 'main') return { review: `评论说随 #${n} 合入，但 #${n} 没有合入 main` };
+    return { mark: `随 #${n} 合入` };
+  }
+  return dropped ? { mark: '放弃：PR 已关闭未合并' } : { review: '评论没说去向' };
+}
+
+/* HANDOFF-done.md line for a stale row: "- MM-DD · 谁 · 做什么 · issue · PR". marks: PR number -> what became of a closed
+   one (closedFate); one mark shared by every PR of the row is written once, at the end. */
+function doneLine(cells, refs, marks = new Map()) {
   const [who, what, issue] = cells;
   const last = refs.map((p) => p.at).filter(Boolean).sort().pop();
   const day = last ? new Date(Date.parse(last) + 8 * 3600e3).toISOString().slice(5, 10) : '--';
-  const merged = refs.filter((p) => p.state === 'MERGED');
-  const pr = refs.map((p) => `#${p.number}`).join('、') + (merged.length ? '' : '（放弃：PR 已关闭未合并）');
+  const mark = (p) => (marks.has(p.number) ? `（${marks.get(p.number)}）` : '');
+  const shared = refs.every((p) => mark(p) === mark(refs[0]));
+  const pr = shared ? refs.map((p) => `#${p.number}`).join('、') + mark(refs[0]) : refs.map((p) => `#${p.number}${mark(p)}`).join('、');
   return `- ${day} · ${who} · ${what} · ${issue || '—'} · ${pr}`;
+}
+
+/* The rows --sweep moves (stale: line + done line) and those a person has to look at (review: what + why). comments(n)
+   resolves to the comments of PR n, or null when they cannot be read. */
+async function sweepRows(rows, prs, comments) {
+  const stale = [], review = [];
+  for (const row of rows) {
+    const refs = staleRow(row.cells, prs);
+    if (!refs) continue;
+    const marks = new Map(), why = [];
+    for (const p of refs.filter((x) => x.state !== 'MERGED')) {
+      const fate = closedFate(await comments(p.number), prs);
+      if (fate.mark) marks.set(p.number, fate.mark); else why.push(`#${p.number} ${fate.review}`);
+    }
+    if (why.length) review.push({ what: row.cells[1], why });
+    else stale.push({ line: row.line, done: doneLine(row.cells, refs, marks) });
+  }
+  return { stale, review };
 }
 
 /* Remove the stale rows from HANDOFF.md and put their done lines on top of HANDOFF-done.md's list. */
@@ -154,7 +206,7 @@ async function main() {
     opt.sweep ? '[]' : run('gh', ['pr', 'list', '-R', slug, '--state', 'open', '--limit', '200',
       '--json', 'number,title,headRefName,author,files']),
     run('gh', ['pr', 'list', '-R', slug, '--state', 'all', '--limit', '3000',
-      '--json', 'number,state,headRefName,mergedAt,closedAt'])]);
+      '--json', 'number,state,headRefName,baseRefName,mergedAt,closedAt'])]);
   const prs = new Map();
   for (const p of allJson ? JSON.parse(allJson) : []) prs.set(p.number, { ...p, at: p.mergedAt || p.closedAt });
   const staleOf = (cells) => (allJson ? staleRow(cells, prs) : null);
@@ -166,12 +218,15 @@ async function main() {
     if (norm(read('HANDOFF.md')) !== norm(handoff) || norm(read(DONE)) !== norm(done)) {
       console.error('工作区的 HANDOFF.md / docs/HANDOFF-done.md 和 origin/main 不一样：先更新到 origin/main 再挪'); return 2;
     }
-    const stale = [];
-    for (const row of tableLines(handoff, '进行中')) {
-      const refs = staleOf(row.cells);
-      if (refs) stale.push({ line: row.line, done: doneLine(row.cells, refs) });
+    const { stale, review } = await sweepRows(tableLines(handoff, '进行中'), prs, async (n) => {
+      const out = await run('gh', ['pr', 'view', String(n), '-R', slug, '--json', 'comments']);
+      return out && JSON.parse(out).comments;
+    });
+    if (review.length) {
+      console.log(`要人看的（${review.length} 行，没挪）：在 PR 里评论「已随 #N 合入 main」或「放弃」后重跑，或手动归档`);
+      review.forEach((x) => console.log(`  ${clip(x.what)}：${x.why.join('；')}`));
     }
-    if (!stale.length) { console.log('没有过期的行'); return 0; }
+    if (!stale.length) { console.log(review.length ? '没有可以自动挪的行' : '没有过期的行'); return 0; }
     const out = sweep(read('HANDOFF.md'), read(DONE), stale);
     fs.writeFileSync(path.join(ROOT, 'HANDOFF.md'), out.handoff);
     fs.writeFileSync(path.join(ROOT, DONE), out.done);
@@ -254,5 +309,5 @@ async function main() {
   return collide ? 1 : 0;
 }
 
-module.exports = { classifyArgs, overlap, tableRows, tableLines, branchesIn, matchesAny, prRefs, staleRow, doneLine, sweep };
+module.exports = { classifyArgs, overlap, tableRows, tableLines, branchesIn, matchesAny, prRefs, staleRow, closedFate, doneLine, sweepRows, sweep };
 if (require.main === module) main().then((code) => { process.exitCode = code; });
