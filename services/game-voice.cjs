@@ -256,9 +256,10 @@ function scan(root,dir,{engine,scenes}={}){const sc=require('./original-engines/
  const id=engine||voiceEngine(dir);if(!id)return {engine:null,lines:0,voiced:0,found:0};
  let list=scenes||(id==='bgi'?bgiVoice.scenes(dir,root):sc.ENGINES[id]?.voiceScenes?.(dir,root,keyOf)||sc.read(id,dir));
  let extra=[];try{extra=sc.ENGINES[id]?.voiceLines?.(dir,{includeSilent:true})||[];}catch{}
- // The text-only reader of an engine may leave out the voices that its instruction reader names.
+ // The text-only reader of an engine may leave out the voices that its instruction reader names. An engine with its own
+ // voiceScenes has read that model already: when it named no voice, it had a reason to (AdvHD, two tracks on one line).
  let shown=null;
- if(!scenes&&!extra.length&&!list.some(s=>s.voices?.some(Boolean))){
+ if(!scenes&&!sc.ENGINES[id]?.voiceScenes&&!extra.length&&!list.some(s=>s.voices?.some(Boolean))){
   const rows=instructionVoices(root,dir,id);
   if(rows){shown=list.reduce((n,s)=>n+(s.lines?.length||0),0);list=rows;}
  }
