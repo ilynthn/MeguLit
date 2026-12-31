@@ -162,7 +162,10 @@ class Reader{
    this.runtime.readerReady=false;this.runtime.readerError=message.error;
    this.emit('reader-health',{ready:false,error:message.error});
    /* #2835 only the window bridge hides and shows the reading layer. Without it the layer stayed over the game and took every click */
-   if(message.error==='READER_NATIVE_EXITED')this.emit('reader-hide',{});
+   if(message.error==='READER_NATIVE_EXITED'){this.emit('reader-hide',{});
+    /* 2026-12-31 (吉原彼岸花（吉原彼岸花）, live: the bridge ended, 重新连接, the game was bound again and the reading layer stayed away until Alt+M):
+       every start is in the normal interface. The same run of the game goes back to the one it was in (kept by the runtime: the next start has a new Reader) */
+    this.runtime.backTo=this.gal?.preferences?.interfaceMode==='translation'&&this.gamePid?{pid:this.gamePid,birth:this.gameBirth}:null;}
   }else if(message.type==='bound'&&message.gameProcessId&&message.processName&&this.windowFault){
    // A named window confirms the bridge in both modes. In normal mode bound stays false.
    const fault=this.windowFault;this.windowFault=null;
@@ -170,6 +173,10 @@ class Reader{
     this.runtime.readerReady=fault.ready&&!this.runtime.pageStuck;this.runtime.readerError='';this.gal?.hooks?.reapplyConfig?.();
     this.emit('reader-health',this.runtime.readerStatus?.()||{ready:fault.ready,error:''});
    }
+  }
+  if(message.type==='bound'&&message.gameProcessId&&this.runtime.backTo){
+   const back=this.runtime.backTo;this.runtime.backTo=null;
+   if(back.pid===message.gameProcessId&&back.birth===String(message.gameStarted||'')&&message.interfaceMode==='normal')this.gal?.send({type:'toggleMode'});
   }
   if(message.type==='hookTextEffects'){/* 2026-11-21 core counted the lines the game's text effect broke (hook-native textEffectsJudge): read mode for this exe, remembered, as galTextEffects */const g=this.gal;if(this.gameExe&&g&&!g.textEffectsHold&&!this.seedKeepsHide(this.gameExe,'core',message)){require('./text-effects.cjs').set(this.root,this.gameExe,{paired:Number(message.paired)||0,orphan:Number(message.orphan)||0,by:'core'});this.logVisibility({type:'readModeHint',reason:'text-effects',by:'core',paired:Number(message.paired)||0,orphan:Number(message.orphan)||0});g.textEffects(true);}return;}
   if(message.type==='gameClosed'){

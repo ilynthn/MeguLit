@@ -363,3 +363,12 @@ for(const pieces of [false,true])test('主流每句只给第一个字：台词�
  /* the next sentence begins like this one: it is read before the engine has drawn it */
  f.hook.advance();f.tick(50);f.hookLine('じっと');f.tick(2000);assert.equal(f.sources().at(-1),'じっと');
 });
+
+/* the same game with 隐藏游戏原文 off: the stream's own wrong copy came 1.7 s after the sentence, was read and translated, and lay on the game's line */
+test('主流把叠字弄错的同一句：台词仍是引擎画出的那句，不被错的顶掉；真的另一句照常读',t=>{
+ const f=fixture(t),said='自室の窓辺にもたれかかった凛は、廓の中庭から響く蝉しぐれの音に耳を傾けていた。',wrong='自室の窓辺にもたれかった凛は、廓廓の中庭から響く蝉しぐれの音に耳を傾けていた。';
+ f.begin(2,false,false);f.tick(300);f.end(2,false,said,false);f.tick(100);f.hookLine(wrong);f.tick(1700);f.hookLine(wrong);f.tick(2000);
+ assert.deepEqual(f.sources(),[said]);
+ f.hook.advance();f.tick(50);f.begin(3,false,false);f.tick(300);f.end(3,false,'「ああ、そうだな」',false);f.tick(100);f.hookLine('「ああ、そうかな」');f.tick(2000);
+ assert.equal(f.sources().at(-1),'「ああ、そうかな」');
+});

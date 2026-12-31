@@ -569,7 +569,7 @@ class HookNative{
  }
  start({pid,hwnd,name,started}){if(this.disposed||this.stopPending||this.stopError||this.state.hookPermissionNotice)return;if(!/^[A-Za-z0-9_\-. \u0080-\uffff]{1,100}$/.test(name)||!/^\d{10,20}$/.test(started))return;this.drawSync();
   /* MeguLit was killed while the game ran on: its control file still asks for the hide, and the game would lose its text to a reader that has nothing yet */
-  if(this.engineDraw?.pid!==pid)try{new(require('./engine-draw.cjs').KrkrTransport)(pid).stop();}catch(error){this.trace('left control file '+error.code);}
+  if(this.engineDraw?.pid!==pid)try{require('./engine-draw.cjs').clearLeft(pid);}catch(error){this.trace('left control file '+error.code);}
   // Do not keep re-attaching to a game process that has exited; wait for the window bridge to bind the new one.
   if(this.spawn===spawn)try{process.kill(pid,0);}catch(e){if(e.code==='ESRCH'){this.retryAt=this.now()+3000;this.notify({hookActive:false,processAttached:false,streamSelected:false,receivedText:false,hookMessage:'游戏进程已退出，等待游戏重新启动后自动绑定'});return;}}
   // A HookBridge built while ToMe ran is staged as HookBridge.updated.exe and installed here, before the bridge starts.
@@ -2698,10 +2698,13 @@ class HookNative{
  deliverBody(line){try{this.originalTextFor(line);}catch{}this.deliverSource(line,'placement','',0,PAGE_BODY);}
  /* 2026-12-31 (吉原彼岸花（吉原彼岸花）, KiriKiri): the picked stream said only the first character of each sentence, 「じ」 of 「じっとしていても…」, 0.2 s after
     the engine had drawn it whole. That one character took the sentence's place and was translated. -> the sentence on the screen when this text is
-    only its beginning, '' otherwise. A click since then may have brought a new sentence that begins alike */
+    only its beginning, '' otherwise. A click since then may have brought a new sentence that begins alike.
+    With 隐藏游戏原文 off the same stream gave the sentence with a pair of equal characters made one and one character twice (「もたれかった凛は、廓廓の」 for
+    「もたれかかった凛は、廓の」), 1.7 s after the right one: a text that differs from the drawn one in such repeats alone is that sentence too */
  drawnBeyond(text){
   const d=this.advDrawn,part=HookNative.flat(text);if(!d||!part||(this.advanceTimes||[]).some(t=>t>d.at))return '';
-  const whole=HookNative.flat(d.text);return whole.length>part.length&&whole.startsWith(part)?d.text:'';
+  const whole=HookNative.flat(d.text),once=s=>s.replace(/(.)\1+/gu,'$1');
+  return whole.length>part.length&&whole.startsWith(part)||whole!==part&&once(whole)===once(part)?d.text:'';
  }
  emitSource(text,origin,engine='',nativeLine=0,authority,preview=false){
   if(!engine&&!nativeLine&&!preview&&(origin||'live')==='live'&&authority!==ENGINE_DRAW){
