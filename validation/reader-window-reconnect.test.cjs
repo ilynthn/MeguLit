@@ -17,7 +17,7 @@ function fixture(t,{attached=true}={}){
  fs.writeFileSync(path.join(dir,'GalWindowBridge.exe'),'');
  const spawn=(_exe,args,options)=>{
   assert.equal(options.windowsHide,true);assert.deepEqual(args,['88','789']);
-  const c=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),exitCode:null,sent:[],
+  const c=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),exitCode:null,sent:[],
    say(m){c.stdout.write(JSON.stringify(m)+'\n');},
    die(code=1){c.exitCode=code;c.emit('exit',code,null);c.emit('close',code,null);}
   });
@@ -412,6 +412,28 @@ test('an unexpected exit reports the disconnected reader once and never starts a
  assert.equal(r.g.state.hookSource,null);
  assert.equal(r.runtime.readerError,'READER_NATIVE_EXITED');
  assert.equal(r.health.filter(m=>m.error).length,1);
+});
+
+/* #2835: the bridge ended with an unhandled exception (0xE0434352) while the reading layer was over the game. For over four
+   minutes every click landed on the layer, until the player closed MeguLit. */
+test('a bridge that ends by itself has the host take the reading layer off the game, and says why it ended',async t=>{
+ const r=fixture(t),told=[],traced=[],emit=r.runtime.emit;
+ r.runtime.emit=(kind,m)=>{told.push(kind);emit(kind,m);};r.g.hooks.trace=line=>traced.push(line);
+ r.old.stderr.write('Unhandled Exception: OutOfMemoryException\r\n   at GalWindowBridge.Tick()');
+ await new Promise(setImmediate);
+ assert.ok(!told.includes('reader-hide'));
+ r.old.die(3762504530);
+ assert.equal(told.filter(kind=>kind==='reader-hide').length,1);
+ assert.equal(r.children.length,1,'no second bridge by itself');
+ assert.ok(traced.some(line=>/window bridge stderr: Unhandled Exception: OutOfMemoryException at GalWindowBridge/.test(line)),traced.join('\n'));
+ const broker=fs.readFileSync(path.join(__dirname,'../desktop/src/broker.rs'),'utf8');
+ assert.match(broker,/event=="reader-hide"\{if let Some\(window\)=app\.get_webview_window\("reader"\)[^\n]*hide_reader_surface\(&window\)/,'the desktop acts on it');
+});
+test('a game whose window is lost for a moment, or a stop asked for, does not go through that',async t=>{
+ const r=fixture(t),told=[],emit=r.runtime.emit;
+ r.runtime.emit=(kind,m)=>{told.push(kind);emit(kind,m);};
+ r.old.say(lost);r.tick(900);await r.g.stop();
+ assert.ok(!told.includes('reader-hide'));
 });
 
 test('P2: discovery timeout, then hook panel start (embed) binds the same game',t=>{
