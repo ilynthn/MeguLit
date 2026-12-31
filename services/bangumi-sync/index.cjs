@@ -80,8 +80,9 @@ class BangumiSync {
   }
 
   async connect(raw) {
-    const token = String(raw || '').trim().replace(/^Bearer\s+/i, '');
-    if (!/^[\w.-]{16,400}$/.test(token)) throw Error('BANGUMI_TOKEN_INVALID');
+    /* 复制时常带上两头的空白和引号；网址、整句话这些不是令牌的，不发出去 */
+    const token = String(raw || '').replace(/^[\s"'`“”‘’「」]+|[\s"'`“”‘’「」]+$/g, '').replace(/^Bearer\s+/i, '');
+    if (!/^[\w.-]{16,400}$/.test(token)) throw Error('BANGUMI_TOKEN_SHAPE');
     let user;
     const probe = new BangumiApi({ root: this.root, fetcher: this.api.fetcher, gap: this.api.gap, token: () => token });
     try { user = await probe.me(); }

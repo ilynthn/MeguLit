@@ -36,9 +36,9 @@ async function setup(t) {
       try { return res.end(JSON.stringify({ value: await sync.handle(request) })); }
       catch (error) { return res.end(JSON.stringify({ error: error.message })); }
     }
-    const file = path.join(web, path.basename(new URL(req.url, 'http://x').pathname));
+    const file = path.join(web, new URL(req.url, 'http://x').pathname);
     if (!fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
-    res.setHeader('content-type', file.endsWith('.css') ? 'text/css' : 'text/javascript');
+    res.setHeader('content-type', { '.css': 'text/css', '.webp': 'image/webp' }[path.extname(file)] || 'text/javascript');
     res.end(fs.readFileSync(file));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -78,7 +78,7 @@ test('贴令牌连接 → 看两边的差别 → 逐条选 → 同步 → 撤回
   kit.game('g1', '海の庭', 10, 'playing'); kit.game('g2', '空の庭', 11, 'playing');
   await kit.mount('bangumi-sync.js', 'mountBangumiSettings');
   await view.click('[data-act=page]');
-  assert.deepEqual(kit.opened, ['https://next.bgm.tv/demo/access-token']);
+  assert.deepEqual(kit.opened, ['https://next.bgm.tv/demo/access-token/create']);
   await view.fill('[name=bangumi-token]', 'wrong-token-0123456789');
   await view.click('[data-act=connect]');
   await view.getByText('这个令牌用不了').waitFor();
@@ -111,6 +111,39 @@ test('贴令牌连接 → 看两边的差别 → 逐条选 → 同步 → 撤回
   await view.locator('[name=bangumi-token]').waitFor();
 });
 
+test('生成令牌的步骤：没连接和过期时在，连上就收起；不像令牌的不发出去', async t => {
+  const kit = await setup(t), { view } = kit;
+  const guide = view.locator('.bgm-guide'), csrf = view.locator('.bgm-csrf');
+  for (const [locale, words] of Object.entries({ zh: ['365 天', '「获取用户收藏」', '「修改用户收藏」', 'Submit', 'Passkey'], en: ['365天 (365 days)', '获取用户收藏 (', '修改用户收藏 (', 'Submit', 'Passkey'], ja: ['「365天」（365 日）', '「获取用户收藏」（', '「修改用户收藏」（', 'Submit', 'Passkey'] })) {
+    await kit.mount('bangumi-sync.js', 'mountBangumiSettings', { locale });
+    const text = await guide.innerText();
+    for (const word of words) assert.ok(text.includes(word), locale + ' ' + word);
+    /* 报错的原文收着时就看得到，办法点开才占地方 */
+    assert.equal(await csrf.locator('summary').getByText('Invalid CSRF token').isVisible(), true);
+    assert.equal(await csrf.locator('ol').isVisible(), false);
+    await csrf.locator('summary').click();
+    assert.match(await csrf.innerText(), /Ctrl\+Shift\+N[^]*Ctrl\+Shift\+P[^]*https:\/\/next\.bgm\.tv\/demo\/access-token\/create/);
+  }
+  assert.equal(await guide.locator('img').evaluate(async image => { await image.decode(); return image.naturalWidth; }), 320);
+  await kit.mount('bangumi-sync.js', 'mountBangumiSettings');
+  for (const wrong of ['https://next.bgm.tv/demo/access-token/create', 'token: ' + kit.state.token, '令牌已生成，请复制保存，离开后不再显示', 'Your new token is shown only once']) {
+    await view.fill('[name=bangumi-token]', wrong);
+    await view.click('[data-act=connect]');
+    await view.getByText('这不像是令牌').waitFor();
+    /* 换个样子再试，确认这句话是这一次的 */
+    await view.evaluate(() => { [...document.querySelectorAll('.bgm-sync [role=status]')].at(-1).textContent = ''; });
+  }
+  assert.equal(kit.state.requests.length, 0);
+  await view.fill('[name=bangumi-token]', ' “' + kit.state.token + '”  ');
+  await view.click('[data-act=connect]');
+  await view.locator('[data-act=disconnect]').waitFor();
+  assert.deepEqual([await guide.count(), await csrf.count()], [0, 0]);
+  await kit.sync.idle();
+  kit.sync.save({ expired: true });
+  await kit.mount('bangumi-sync.js', 'mountBangumiSettings');
+  assert.deepEqual([await guide.count(), await csrf.count(), await view.locator('[name=bangumi-token]').count()], [1, 1, 1]);
+});
+
 test('详情页：没连接时不显示；连接后能看到对应的条目，能换、能打分、能设成不同步', async t => {
   const kit = await setup(t), { view } = kit;
   kit.subject({ id: 10, name: '海の庭' }); kit.subject({ id: 20, name: '星の庭', name_cn: '星之庭' });
@@ -138,7 +171,7 @@ test('详情页：没连接时不显示；连接后能看到对应的条目，�
 
 test('三种语言的文字一样全', async () => {
   const { bangumiWords } = await import('../web/bangumi-sync.js');
-  const shape = value => typeof value === 'string' ? value.match(/\{\w+\}/g)?.sort().join() || '' : Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shape(inner)]));
+  const shape = value => typeof value === 'string' ? (value ? value.match(/\{\w+\}/g)?.sort().join() || '' : 'empty') : Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shape(inner)]));
   assert.deepEqual(shape(bangumiWords('en')), shape(bangumiWords('zh')));
   assert.deepEqual(shape(bangumiWords('ja')), shape(bangumiWords('zh')));
 });

@@ -14,16 +14,29 @@ const T={
 };
 const words=locale=>T[locale]||T.zh;
 export const keptText=locale=>words(locale).kept;
+/* The page is drawn again when Anki's state changes, and the focus can move without the user doing it (another window, a notice).
+   Neither folds the list up or takes back the first press on 删除; pressing anything else does. */
+let open=false,armed='',listening=false;
+function listen(){
+ if(listening)return;listening=true;
+ addEventListener('pointerdown',event=>release(event.target),true);
+ addEventListener('keydown',event=>{if(event.key==='Tab'||event.key==='Escape')release(null);},true);
+}
+function release(target){
+ if(!armed||target?.closest?.('.anki-queue [data-armed]'))return;
+ armed='';document.querySelectorAll('.anki-queue [data-armed]').forEach(button=>{delete button.dataset.armed;button.textContent=button.dataset.remove;});
+}
 /* host: an element this module fills; draws nothing while no card is kept */
 export function mountQueue(host,{api,esc,locale,toast}){
- const w=words(locale);let queue=null,connected=false,open=false;
+ listen();
+ const w=words(locale);let queue=null,connected=false;
  const why=card=>w.why[card.code]||w.said+card.reason.replace(/^AnkiConnect：/,'');
  function paint(){
   const waiting=queue?.waiting||0,refused=queue?.refused||[];
   host.hidden=!waiting&&!refused.length;
   if(host.hidden){host.replaceChildren();return;}
   host.innerHTML=(waiting?`<p class="aq-line" data-queue-waiting>${esc((connected?w.sending:w.waiting)(waiting))}</p>`:'')+
-   (refused.length?`<details class="aq-refused"${open?' open':''}><summary>${esc(w.refused(refused.length))}</summary><ul>${refused.map(card=>`<li data-card="${esc(card.id)}"><b lang="ja">${esc(card.word)}</b><span>${esc(why(card))}</span><button type="button" data-retry>${esc(w.retry)}</button><button type="button" data-remove>${esc(w.remove)}</button></li>`).join('')}</ul>${refused.length>1?`<button type="button" data-retry-all>${esc(w.retryAll)}</button>`:''}</details>`:'');
+   (refused.length?`<details class="aq-refused"${open?' open':''}><summary>${esc(w.refused(refused.length))}</summary><ul>${refused.map(card=>`<li data-card="${esc(card.id)}"><b lang="ja">${esc(card.word)}</b><span>${esc(why(card))}</span><button type="button" data-retry>${esc(w.retry)}</button><button type="button" data-remove="${esc(w.remove)}"${card.id===armed?' data-armed':''}>${esc(card.id===armed?w.sure:w.remove)}</button></li>`).join('')}</ul>${refused.length>1?`<button type="button" data-retry-all>${esc(w.retryAll)}</button>`:''}</details>`:'');
   host.querySelector('details')?.addEventListener('toggle',event=>{open=event.currentTarget.open;});
  }
  async function run(button,action,id){
@@ -36,8 +49,8 @@ export function mountQueue(host,{api,esc,locale,toast}){
   const id=button.closest('[data-card]')?.dataset.card;
   if(button.matches('[data-retry-all]'))run(button,'anki_queue_retry');
   else if(button.matches('[data-retry]'))run(button,'anki_queue_retry',id);
-  else if(button.dataset.armed)run(button,'anki_queue_delete',id);
-  else{button.dataset.armed='1';button.textContent=w.sure;button.addEventListener('blur',()=>{delete button.dataset.armed;button.textContent=w.remove;},{once:true});}
+  else if(armed===id){armed='';run(button,'anki_queue_delete',id);}
+  else{release(null);armed=id;button.dataset.armed='';button.textContent=w.sure;}
  };
  return {update(status){
   const next=status?.queue||null;

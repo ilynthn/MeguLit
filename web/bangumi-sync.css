@@ -6,6 +6,14 @@ html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not
   & .bgm-sync .review-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
   & .bgm-sync .bgm-connect { margin: 12px 0; }
   & .bgm-sync .bgm-connect input { flex: 1 1 240px; min-width: 0; }
+  & .bgm-sync .bgm-guide { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px 48px; margin: 16px 0; }
+  & .bgm-sync .bgm-how { flex: 0 1 600px; min-width: 0; }
+  & .bgm-sync .bgm-guide img { box-sizing: content-box; flex: none; width: 320px; max-width: 100%; height: auto; padding: 4px 0; background: #fff; border: 1px solid var(--mgc-btn-line-quiet); border-radius: 12px; }
+  & .bgm-sync :is(.bgm-how, .bgm-csrf) :is(ol, li, p) { font: 400 14px/24px var(--nav-sans); color: var(--mgc-ink); }
+  & .bgm-sync :is(.bgm-how, .bgm-csrf) ol { display: grid; gap: 8px; margin: 16px 0; padding-left: 24px; list-style: decimal; }
+  & .bgm-sync :is(.bgm-how, .bgm-csrf) p { margin: 0; }
+  & .bgm-sync .bgm-csrf p + p { margin: 16px 0; }
+  & .bgm-sync .bgm-csrf code { font: 400 14px/24px var(--nav-sans); overflow-wrap: anywhere; user-select: text; }
   & .bgm-sync .bgm-part { display: grid; gap: 12px; margin: 24px 0; }
   & .bgm-sync .bgm-part > p { margin: 0; }
   & .bgm-sync .bgm-part > .text-button { justify-self: start; }

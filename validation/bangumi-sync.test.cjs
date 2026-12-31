@@ -86,7 +86,7 @@ test('令牌加密存在本机，只发给 api.bgm.tv；设置、状态和诊断
 test('填错的令牌不保存；用着的令牌过期后停下来，换一个新的接着用原来的对照记录', async t => {
   const kit = await synced(t);
   await assert.rejects(kit.sync.connect('wrong-token-0123456789'), /BANGUMI_TOKEN_INVALID/);
-  await assert.rejects(kit.sync.connect('短'), /BANGUMI_TOKEN_INVALID/);
+  await assert.rejects(kit.sync.connect('短'), /BANGUMI_TOKEN_SHAPE/);
   assert.equal(kit.sync.token(), kit.state.token);
   kit.state.token = 'renewed-token-0123456789';
   await kit.go('sync');
