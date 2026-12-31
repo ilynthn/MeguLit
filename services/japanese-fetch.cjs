@@ -222,7 +222,8 @@ class FetchJobs {
       job.running=prepare(root,row,job,ac.signal).catch(async e=>{
         if (ac.signal.aborted) { job.state={status:'paused'}; return; }
         job.state={status:'error',...failure(root,e)};
-        await fsp.rm(dir,{recursive:true,force:true,maxRetries:3});
+        /* a file still held (a virus scan) stays for the next try; the failure above is what the player is told, and nobody waits here */
+        await fsp.rm(dir,{recursive:true,force:true,maxRetries:3}).catch(error=>console.warn('japanese fetch cleanup',error.code));
       }).finally(()=>{job.running=null; job.ac=null;});
       return state(job);
     }

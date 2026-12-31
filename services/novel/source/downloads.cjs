@@ -305,9 +305,10 @@ function run(queue, task) {
   save(queue);
   const ctx = queue.ctx;
   setImmediate(async () => {
-    const db = openStore(ctx.root);
-    const own = { ...ctx, db, signal: controller.signal };
+    let db;
     try {
+      db = openStore(ctx.root);
+      const own = { ...ctx, db, signal: controller.signal };
       if (task.request.kind === 'preset') {
         await queue.pruning;
         controller.signal.throwIfAborted();
@@ -335,7 +336,7 @@ function run(queue, task) {
       if (TERMINAL.has(task.phase)) {
         try { settlePairing(queue, task, db); } catch { /* 配对失败不影响下载结果 */ }
       }
-      db.close();
+      db?.close();
       delete task.sample;
       if (queue.running.get(task.id) === controller) queue.running.delete(task.id);
       if (TERMINAL.has(task.phase)) task.finishedAt ||= Date.now();

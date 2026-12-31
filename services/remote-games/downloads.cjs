@@ -252,7 +252,10 @@ class Downloads {
       j.reason = ac.signal.aborted ? '' : code || (e.code === 'ENOSPC' ? 'HOSTED_SPACE' : 'HOSTED_TRANSFER');
       // Yui's fault journal: the reason, the step it stopped at, the source and the raw error, for the log package (services/yui.cjs)
       if (!ac.signal.aborted) { let site = ''; try { site = this.siteOf(j.source); } catch {} require('../yui.cjs').downloadFailure(this.root, { reasonCode:j.failure?.reasonCode, stage:step, site, rawError:[j.reason,e.code,e.last?.message,e.message].filter(Boolean).join(' '), game:{ title:j.name } }); }
-    }).finally(() => { this.passwords.delete(j.id); this.running = null; this.save(); this.pump(); });
+    }).finally(() => { this.passwords.delete(j.id); this.running = null;
+      /* the drive the download filled is often this one too: the queue goes on in memory and is written at its next change */
+      try { this.save(); } catch (e) { console.warn('download queue not saved', e.code); }
+      this.pump(); });
     this.running = { j, ac, done };
   }
   async action(id, op, password) {
