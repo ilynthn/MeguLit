@@ -33,6 +33,8 @@
   if(document.getElementById('megulit-study-dict-style'))return;
   const s=document.createElement('style');s.id='megulit-study-dict-style';
   s.textContent=`.megulit-study-dict{display:grid;justify-items:start;gap:4px;margin-top:12px;font-size:13px;line-height:20px;color:var(--mgc-ink,inherit)}
+.megulit-study-dict button{margin-top:8px}
+#lookup-results .megulit-study-dict{margin-bottom:24px}
 .megulit-study-dict[hidden]{display:none}
 .megulit-study-dict p{margin:0}
 .megulit-study-dict .megulit-study-dict-hint{font-size:12px;line-height:20px;color:var(--mgc-ink-3,var(--muted,inherit))}

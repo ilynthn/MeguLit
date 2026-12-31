@@ -74,7 +74,7 @@ async function openMain(t,answer,{locale='zh',width=1440,height=900,section=''}=
   page.setDefaultTimeout(12000);
   await page.addInitScript(([locale,section])=>{
     try{if(section)localStorage.setItem('megulit-settings-section',section);localStorage.setItem('megulit-settings-open-categories',JSON.stringify([]));localStorage.setItem('megulit-first-run-folders','1');localStorage.setItem('megulit-onboarding',JSON.stringify({seen:true}));sessionStorage.setItem('megulit.startupNoticeShown','1');}catch{}
-    const fixed={home:{games:[],stats:{readingSeconds:0,words:0,lookups:0},preferences:{language:locale,themeMode:'dark',accent:'#ad1539'}},anki_status:{connected:false},update_required_status:null,jp_auto_notices:[]};
+    const fixed={home:{games:[],stats:{readingSeconds:0,words:0,lookups:0},preferences:{language:locale,themeMode:'dark',accent:'#ad1539'}},anki_status:{connected:false},update_required_status:null,update_take_failure:'',jp_auto_notices:[]};
     window.__MEGULIT_TEST_TRANSPORT__=async(command,args)=>{if(command!=='service')return {};const q=args?.request||{},mine=await window.studyAnswer(q);if(mine!==null)return mine;
       return q.action in fixed?structuredClone(fixed[q.action]):/^(vocabulary|unknown_words|learning_activity|sentences|user_dict_list)/.test(q.action)?[]:{};};
   },[locale,section]);

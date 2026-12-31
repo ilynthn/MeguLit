@@ -175,7 +175,10 @@ function entries(token,dict,language) {
     const names=rows.filter(named),plain=rows.filter(e=>!named(e)),size=list=>list.reduce((n,e)=>n+e.definitions.length,0);
     const nameFirst=token.surface!==key(token.surface)&&size(names)>size(plain);
     const kindOf=e=>({adv:'r',adj:'a'})[e.pos]||(e.pos==='s'?'a':/^(?:n|v|a|r|noun|verb)$/.test(e.pos)?e.pos[0]:'');
-    const rank=e=>(named(e)===nameFirst?0:8)+(kindOf(e)===(token.pos==='s'?'a':token.pos)?0:e.pos==='intj'?4:2)+(e.source===(language==='zh'?'zhwiktionary':'oewn')?0:1);
+    // The Chinese Wiktionary entry reads best but is often a stub: two senses of "run" must not hide the other forty.
+    const zhSenses=(source,kind)=>rows.filter(e=>e.source===source&&kindOf(e)===kind&&!named(e)).flatMap(e=>e.definitions).filter(s=>source==='zhwiktionary'||dict.equivalents(s.ili)?.length).length;
+    const first=kind=>language==='zh'&&zhSenses('zhwiktionary',kind)*2>=zhSenses('oewn',kind)?'zhwiktionary':'oewn';
+    const rank=e=>(named(e)===nameFirst?0:8)+(kindOf(e)===(token.pos==='s'?'a':token.pos)?0:e.pos==='intj'?4:2)+(e.source===first(kindOf(e))?0:1);
     rows.sort((a,b)=>rank(a)-rank(b));
     for (const e of rows) {
       const wiki=e.source==='zhwiktionary',english=e.source==='enwiktionary';
