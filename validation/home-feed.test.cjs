@@ -58,6 +58,17 @@ test('首页内容：刚装好第一次没取到，几秒后再问就有；取�
  assert.equal(log.length,asked,'有旧的时失败后 10 分钟内不再问');
 });
 
+test('首页内容：点「再试一次」马上问，不受歇几秒影响；漫画单独取，VNDB 连不上也有；空的不存成 12 小时',async t=>{
+ const root=tempRoot(),relay=process.env.MEGULIT_RELAY_BASE;process.env.MEGULIT_RELAY_BASE='https://relay.invalid';
+ t.after(()=>{if(relay===undefined)delete process.env.MEGULIT_RELAY_BASE;else process.env.MEGULIT_RELAY_BASE=relay;fs.rmSync(root,{recursive:true,force:true});});
+ const at=Date.parse('2027-01-01T00:00:00Z'),down=async()=>{throw Error('ENOTFOUND');};
+ assert.equal((await feed(root,{fetch:down,now:at})).offline,true);
+ assert.equal((await feed(root,{fetch:fakeFetch([],[]),now:at+100,retry:true})).offline,true,'连上了但一部都没有，不算取到');
+ const noVndb=async(url,init)=>{if(String(url).includes('vndb'))throw Error('ETIMEDOUT');return fakeFetch([],[])(url,init);};
+ assert.deepEqual((await feed(root,{fetch:noVndb,now:at+200,onlyManga:true})).manga?.map(m=>m.zh),['漫画中文'],'VNDB 连不上，漫画照样有');
+ assert.deepEqual((await feed(root,{fetch:fakeFetch([vn('v1')],[]),now:at+300,retry:true})).hot.map(w=>w.vndb),['v1'],'刚失败就点，也马上取到');
+});
+
 test('联网：服务进程给每个地址的连接时间够连到海外（Node 默认 250 毫秒，国内连 VNDB 全部超时）',()=>{
  const root=tempRoot();
  try{const r=require('node:child_process').spawnSync(process.execPath,['-e',`require(${JSON.stringify(path.join(__dirname,'..','services','bridge.cjs'))});process.stdout.write('ms='+require('node:net').getDefaultAutoSelectFamilyAttemptTimeout());process.exit(0)`],{env:{...process.env,MEGULIT_ROOT:root,MEGULIT_OFFLINE:'1'},encoding:'utf8',windowsHide:true,timeout:30000});

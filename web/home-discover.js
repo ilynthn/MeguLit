@@ -28,7 +28,9 @@ const W={
   bscore:(r,v)=>`Bangumi ${r}${v?`，${v} 人评分`:''}`,bgenres:{romance:'恋爱',fantasy:'奇幻',school:'校园',scifi:'科幻',mystery:'推理',action:'热血',daily:'日常'},
   feat:'精选推荐',lists:'新作与热门',hot:'热门新作',fresh:'新近发行',top:'好评如潮',because:t=>`因为你玩过 ${t}`,genres:'按类型浏览',more:'全部',
   ok:'已适配',okTip:'MeguLit 已经适配这部',score:(r,v)=>`VNDB ${r}，${v>=1e4?`${Math.round(v/1e3)/10} 万`:v}人评分`,list:'、',join:'，',
-  loadingGames:'正在加载游戏推荐…',offline:'连不上 VNDB，过一会儿再打开首页试试',local:'库里',seed:'The Seed 是什么',downloading:p=>`下载中 ${p}%`,queued:'排队中',done:'下载完成',failed:'下载失败',
+  loadingGames:'正在加载游戏推荐…',offline:'推荐暂时连不上，网络通了会自己换回来',again:'再试一次',trying:'正在重试…',
+  resume:{game:'接着玩',novel:'接着读',manga:'接着看'},added:'最近加的',detail:'详情',openBook:'打开',lastPlay:x=>`上次玩：${x}`,lastRead:x=>`上次打开：${x}`,readTo:n=>`读到 ${n}%`,
+  empty:{game:'库里还没有游戏',novel:'库里还没有小说',manga:'库里还没有漫画'},emptyHint:{game:'电脑上已经装好的游戏，加进来就能玩',novel:'电脑上有小说文件的话，导入就能读',manga:'电脑上有漫画文件的话，导入就能看'},addGame:'添加游戏',addBook:'导入小说和漫画',local:'库里',seed:'The Seed 是什么',downloading:p=>`下载中 ${p}%`,queued:'排队中',done:'下载完成',failed:'下载失败',
   finding:'正在找来源…',progress:(a,b)=>`正在找来源，${a} / ${b} 个站`,found:n=>`找到 ${n} 个`,none:'清单入口里没找到这部',japanese:'日文原版',chineseEd:'中文版',
   get:'下载',open:'查看文件',sites:'去清单入口找',close:'关闭'},
  en:{parts:'Sections',part:{game:'Games',novel:'Novels',manga:'Manga'},search:{game:'Search games',novel:'Search novels',manga:'Search manga'},play:'Play',download:'Download',
@@ -36,7 +38,9 @@ const W={
   bscore:(r,v)=>`Bangumi ${r}${v?` from ${v.toLocaleString('en')} ratings`:''}`,bgenres:{romance:'Romance',fantasy:'Fantasy',school:'School',scifi:'Sci-fi',mystery:'Mystery',action:'Action',daily:'Slice of life'},
   feat:'Featured & Recommended',lists:'New & Trending',hot:'Popular new releases',fresh:'New releases',top:'Top rated',because:t=>`Because you played ${t}`,genres:'Browse by genre',more:'See all',
   ok:'Supported',okTip:'MeguLit supports this game',score:(r,v)=>`VNDB ${r} from ${v.toLocaleString('en')} ratings`,list:', ',join:'. ',
-  loadingGames:'Loading game recommendations…',offline:'Could not reach VNDB. Open the home page again in a moment.',local:'In your library',seed:'What is The Seed',downloading:p=>`Downloading ${p}%`,queued:'Queued',done:'Downloaded',failed:'Download failed',
+  loadingGames:'Loading game recommendations…',offline:"Can't load recommendations right now. They'll come back once you're connected.",again:'Try again',trying:'Trying…',
+  resume:{game:'Keep playing',novel:'Keep reading',manga:'Keep reading'},added:'Recently added',detail:'Details',openBook:'Open',lastPlay:x=>`Last played: ${x}`,lastRead:x=>`Last opened: ${x}`,readTo:n=>`${n}% read`,
+  empty:{game:'No games in your library yet',novel:'No novels in your library yet',manga:'No manga in your library yet'},emptyHint:{game:'Add a game already on your PC and start playing',novel:'Import a novel file from your PC and start reading',manga:'Import manga files from your PC and start reading'},addGame:'Add a game',addBook:'Import novels and manga',local:'In your library',seed:'What is The Seed',downloading:p=>`Downloading ${p}%`,queued:'Queued',done:'Downloaded',failed:'Download failed',
   finding:'Looking for downloads…',progress:(a,b)=>`Looking for downloads, ${a} of ${b} sites`,found:n=>`${n} found`,none:'None of your list entries has this one',japanese:'Japanese original',chineseEd:'Chinese',
   get:'Download',open:'Browse files',sites:'Look in list entries',close:'Close'},
  ja:{parts:'カテゴリ',part:{game:'ゲーム',novel:'小説',manga:'漫画'},search:{game:'ゲームを検索',novel:'小説を検索',manga:'漫画を検索'},play:'プレイ',download:'ダウンロード',
@@ -44,13 +48,16 @@ const W={
   bscore:(r,v)=>`Bangumi ${r}${v?`（${v}人）`:''}`,bgenres:{romance:'恋愛',fantasy:'ファンタジー',school:'学園',scifi:'SF',mystery:'ミステリー',action:'バトル',daily:'日常'},
   feat:'注目のおすすめ',lists:'新作と人気作',hot:'人気の新作',fresh:'新着',top:'高評価',because:t=>`${t} をプレイしたあなたに`,genres:'ジャンルから探す',more:'すべて',
   ok:'対応済み',okTip:'MeguLit が対応しています',score:(r,v)=>`VNDB ${r}（${v>=1e4?`${Math.round(v/1e3)/10}万`:v}人）`,list:'・',join:'、',
-  loadingGames:'おすすめのゲームを読み込み中…',offline:'VNDB につながりません。しばらくしてからもう一度開いてください',local:'ライブラリ',seed:'The Seed とは',downloading:p=>`ダウンロード中 ${p}%`,queued:'待機中',done:'ダウンロード完了',failed:'ダウンロード失敗',
+  loadingGames:'おすすめのゲームを読み込み中…',offline:'おすすめを読み込めません。つながったら自動で元に戻ります',again:'もう一度試す',trying:'読み込み中…',
+  resume:{game:'続きをプレイ',novel:'続きを読む',manga:'続きを読む'},added:'最近追加した作品',detail:'詳細',openBook:'開く',lastPlay:x=>`前回のプレイ：${x}`,lastRead:x=>`前回開いた日時：${x}`,readTo:n=>`${n}% まで読みました`,
+  empty:{game:'ライブラリにゲームがまだありません',novel:'ライブラリに小説がまだありません',manga:'ライブラリに漫画がまだありません'},emptyHint:{game:'パソコンにあるゲームを追加すれば、すぐに遊べます',novel:'パソコンにある小説ファイルを取り込めば、すぐに読めます',manga:'パソコンにある漫画ファイルを取り込めば、すぐに読めます'},addGame:'ゲームを追加',addBook:'小説や漫画を取り込む',local:'ライブラリ',seed:'The Seed とは',downloading:p=>`ダウンロード中 ${p}%`,queued:'待機中',done:'ダウンロード完了',failed:'ダウンロード失敗',
   finding:'ダウンロード先を探しています…',progress:(a,b)=>`ダウンロード先を探しています（${a} / ${b} サイト）`,found:n=>`${n} 件`,none:'どのサイトにも見つかりません',japanese:'日本語版',chineseEd:'中国語版',
   get:'ダウンロード',open:'ファイルを見る',sites:'リストの入口で探す',close:'閉じる'}
 };
 export const homeWords=locale=>W[locale]||W.zh;
-/* 小说、漫画分区发牌前最多等前七部的作者、简介多久（毫秒）；测试把它调短，不用真等两秒半 */
-export const homeTiming={dealWait:2500,feedRetry:[3000,8000,20000,40000,60000,60000]};
+/* dealWait：小说、漫画分区发牌前最多等前七部的作者、简介多久（毫秒）；测试把它调短，不用真等两秒半。
+   feedRetry：没取到时隔多久自己再问，问完最后一个就一直按最后一个的间隔问；localWait：第一次问了这么久还没回答，先摆出库里的 */
+export const homeTiming={dealWait:2500,feedRetry:[3000,8000,20000,40000,60000,60000,300000],localWait:4000};
 
 /* 文字比对：去掉空白和常见标点，全角半角统一 */
 const fold=text=>String(text||'').normalize('NFKC').toLowerCase().replace(/[\s　・·～〜~\-_:：!！?？「」『』()（）[\]【】]/g,'');
@@ -118,9 +125,10 @@ export function renderHomeDiscover(main,ctx){
   </div></div></header>
   <div class="hd-body"><div class="hd-in">
    <p class="hd-pending" role="status" hidden>${esc(t.loadingGames)}</p>
-   <p class="hd-offline" hidden>${esc(t.offline)}</p>
+   <div class="hd-offline" hidden><p role="status">${esc(t.offline)}</p><button type="button" class="hd-all" data-feed-again>${esc(t.again)}</button></div>
    <section class="hd-sec hd-feat" data-sec="feat" hidden><div class="hd-feat-in"><div class="hd-head"><h2 class="hd-h">${esc(t.feat)}</h2></div><div class="hc-stage"></div></div></section>
    <div class="hd-lower"><div class="hd-lower-in"><div class="hd-part" data-part="game"${part==='game'?'':' hidden'}>
+   <div class="hd-local" hidden></div>
    <section class="hd-sec hd-genres" data-sec="genres" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.genres)}</h2><div class="hd-switch" data-genres></div></div><div class="hd-spot" hidden></div><div class="hd-row" hidden></div></section>
    <section class="hd-sec hd-because" hidden><div class="hd-head"><h2 class="hd-h"></h2></div><div class="hd-caps"></div></section>
    <section class="hd-sec hd-lists" data-sec="lists" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.lists)}</h2><div class="hd-switch" role="tablist" aria-label="${esc(t.lists)}">${[['hot',t.hot],['fresh',t.fresh],['top',t.top]].map(([k,l])=>
@@ -128,6 +136,7 @@ export function renderHomeDiscover(main,ctx){
     <div class="hd-items"></div></section>
    </div>
 ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':' hidden'}>
+    <div class="hd-local" hidden></div>
     <section class="hd-sec hd-genres" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.genres)}</h2><div class="hd-switch" data-bgenres></div></div><div class="hd-spot is-book" hidden></div><div class="hd-row" hidden></div></section>
     <section class="hd-sec hd-lists" hidden><div class="hd-head"><h2 class="hd-h">${esc(t.lists)}</h2><div class="hd-switch" role="tablist" aria-label="${esc(t.lists)}">${[['hot',t.bhot],['fresh',t.bfresh],['top',t.btop]].map(([b,l])=>
      `<button type="button" class="hd-sw" role="tab" data-btab="${b}" aria-selected="${b==='hot'}">${esc(l)}</button>`).join('')}</div>${k==='novel'?`<button type="button" class="hd-all" data-charts="ln">${esc(t.more)}</button>`:''}</div>
@@ -180,7 +189,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
  cleanups.push(()=>{for(const stop of tilts.values())stop();tilts.clear();});
  const face=img=>`<span class="tv-face"><img alt="" ${img}></span>`;
  /* 竖版牌：封面，下面作品名和一行小字 */
- const pcard=(attrs,img,title,small='',cls='')=>`<div class="hd-pc ${cls}"><button type="button" class="hd-pc-card tv-card tv-holo" ${attrs} aria-label="${esc(title)}">${face(img)}</button><b>${esc(title)}</b>${small?`<small>${esc(small)}</small>`:''}</div>`;
+ const pcard=(attrs,img,title,small='',cls='',art=face(img))=>`<div class="hd-pc ${cls}"><button type="button" class="hd-pc-card tv-card tv-holo" ${attrs} aria-label="${esc(title)}">${art}</button><b>${esc(title)}</b>${small?`<small>${esc(small)}</small>`:''}</div>`;
 
  /* 新作与热门：两列紧凑列表（先排满左列），按钮在指着那一行时才露出来 */
  function paintList(){
@@ -228,19 +237,71 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
  }
 
  /* 游戏分区：推荐位和热门（首屏的牌），下面的榜、因为你玩过、按类型浏览；第一次进这个分区时才取 */
- /* 没取到（刚装好、网络还没通）就先说连不上，隔几秒自己再问，取到了接着往下排 */
- let feedOnce=null,feedTimer=0;cleanups.push(()=>clearTimeout(feedTimer));const feedMissed=()=>{gameSettled=true;$('.hd-pending').hidden=true;$('.hd-offline').hidden=false;};
- const feed=()=>feedOnce??=(async()=>{for(let i=0;;i++){
-  const r=await api('home_feed').catch(()=>null);
-  if(r&&!r.offline){if(alive())$('.hd-offline').hidden=true;return r;}
-  if(!alive()||i>=homeTiming.feedRetry.length)return r;
-  feedMissed();await new Promise(done=>{feedTimer=setTimeout(done,homeTiming.feedRetry[i]);});if(!alive())return r;}})();
- let gameRequest=null,gameSettled=false;
- const gameDeal=()=>gameRequest??=(because(),feed()).then(r=>{
+ /* 没取到（刚装好、网络还没通）：说一句连不上，先摆出库里的作品（showLocal）；隔一阵自己再问，点「再试一次」、系统说网络恢复了、
+    切回窗口时马上问，取到了收掉这些、接着往下排。三个分区各问各的，每个分区一个循环 */
+ const loops={},missing=new Set();
+ const wake=(kind,asked=false)=>{const l=loops[kind];if(!l)return;l.again=true;l.asked||=asked;l.go?.();notice();};
+ const wakeAll=()=>{for(const kind of PARTS)wake(kind);},seen=()=>{if(!document.hidden)wakeAll();};
+ window.addEventListener('online',wakeAll);document.addEventListener('visibilitychange',seen);
+ cleanups.push(()=>{window.removeEventListener('online',wakeAll);document.removeEventListener('visibilitychange',seen);});
+ function notice(){const b=$('[data-feed-again]'),busy=!!loops[part]?.asked;$('.hd-offline').hidden=!missing.has(part);b.disabled=busy;b.textContent=busy?t.trying:t.again;}
+ async function untilReached(kind,ask){
+  const l=loops[kind]={again:false,asked:false,go:null},slow=setTimeout(()=>showLocal(kind),homeTiming.localWait);
+  cleanups.push(()=>{clearTimeout(slow);l.go?.();});
+  for(let i=0;;i++){
+   /* 点的那次至少转半秒：断网时马上就失败，按钮一闪看不出试过 */
+   const asked=l.asked;l.again=false;
+   const [r]=await Promise.all([ask(i>0).catch(()=>null),asked&&new Promise(done=>setTimeout(done,500))]);
+   clearTimeout(slow);if(!alive())return null;
+   if(r){delete loops[kind];missing.delete(kind);notice();const box=localBox(kind);box.hidden=true;box.innerHTML='';wakeAll();return r;}
+   /* 问的途中又点了：那一次可能是断网时发出去的，接着再问一次 */
+   if(!l.again)l.asked=false;
+   if(kind==='game')gameSettled=true;
+   missing.add(kind);notice();showLocal(kind);
+   if(!l.again)await new Promise(done=>{const timer=setTimeout(done,homeTiming.feedRetry[Math.min(i,homeTiming.feedRetry.length-1)]);l.go=()=>{clearTimeout(timer);done();};});
+   l.go=null;if(!alive())return null;
+  }
+ }
+
+ /* 连不上时先给他自己库里的：最近打开的一部是横幅（和小说漫画的类型横幅同一个样子），其余的和最近加的是竖版牌，点了去详情；
+    库里没有这一类时给添加的入口 */
+ const localBox=kind=>root.querySelector(`.hd-part[data-part="${kind}"]>.hd-local`);
+ async function localItems(kind){
+  if(kind==='game')return games().filter(g=>g.available!==false&&!g.hidden).map(g=>({id:g.id,work:g.workId||g.id,title:g.title,sub:zhName(g),cover:g.cover,at:g.lastPlayedAt||g.lastLaunchedAt||0,added:g.addedOrder||0,
+   small:kinds(g.work||{},2).join(t.list),game:g}));
+  const books=await api('novel_shelf',{locale,peek:true}).then(r=>r?.books||[],()=>[]);
+  return books.filter(b=>(b.classification?.kind==='comic')===(kind==='manga')).map(b=>({id:b.id,work:b.id,title:b.title,sub:'',cover:b.cover,at:b.lastOpenedAt||0,added:b.addedAt||0,small:b.author||'',percent:Math.round((b.progress?.percent||0)*100)}));
+ }
+ async function showLocal(kind){
+  const box=localBox(kind);if(!alive()||!loops[kind]||box.childElementCount)return settle(kind);
+  const seenWorks=new Set(),items=(await localItems(kind)).sort((a,b)=>b.at-a.at||b.added-a.added).filter(x=>!seenWorks.has(x.work)&&seenWorks.add(x.work));
+  /* 没有封面的用库里那套布面封面（novel-shelf.js 的 plainCover，样式在 novel-plain-cover.css） */
+  const plain=items.some(x=>!x.cover)?(await import('./novel-shelf.js').catch(()=>null))?.plainCover:null;
+  if(plain&&!document.querySelector('link[href$="novel-plain-cover.css"]'))document.head.append(Object.assign(document.createElement('link'),{rel:'stylesheet',href:'novel-plain-cover.css'}));
+  if(!alive()||!loops[kind]||box.childElementCount)return;
+  const open=x=>`${kind==='game'?'data-detail':'data-book'}="${esc(x.id)}"`,art=x=>x.cover||!plain?face(x.cover?`src="${esc(x.cover)}"`:'hidden'):`<span class="tv-face">${plain({title:x.title,author:kind==='game'?'':x.small},esc,kind==='manga'?'is-comic':'')}</span>`,row=list=>`<div class="hd-row">${list.map(x=>pcard(open(x),'',x.title,x.small,'',art(x))).join('')}</div>`;
+  const played=items.filter(x=>x.at),[lead,...rest]=played,again=rest.slice(0,6),shown=new Set([lead,...again]),added=items.filter(x=>!shown.has(x)).sort((a,b)=>b.added-a.added).slice(0,played.length?6:12);
+  const section=(title,html)=>`<section class="hd-sec"><div class="hd-head"><h2 class="hd-h">${esc(title)}</h2></div>${html}</section>`;
+  const when=x=>ctx.relativeTime?(kind==='game'?t.lastPlay:t.lastRead)(ctx.relativeTime(x.at)):'';
+  const banner=x=>`<div class="hd-spot is-book"><div class="hd-spot-text"><h3 class="hd-spot-title" lang="ja">${esc(x.title)}</h3>${x.sub?`<p class="hd-sub">${esc(x.sub)}</p>`:''}
+    <p class="hd-spot-syn"></p><p class="hd-line">${esc([x.small,when(x),x.percent?t.readTo(x.percent):''].filter(Boolean).join(' · '))}</p>
+    <div class="hd-acts">${kind==='game'?primary({gameId:x.id},'hd-mid')+`<button type="button" class="dh-secondary hd-wish" ${open(x)}>${esc(t.detail)}</button>`
+     :`<div class="dh-primary-group hd-primary hd-mid"><button type="button" class="dh-primary" ${open(x)}>${STAR_MARK}<span class="dh-label">${esc(t.openBook)}</span></button></div>`}</div></div>
+    <span class="hd-spot-card tv-card tv-holo">${art(x)}</span></div>`;
+  box.innerHTML=items.length?(lead?section(t.resume[kind],banner(lead)+(again.length?row(again):'')):'')+(added.length?section(t.added,row(added)):'')
+   :`<section class="hd-sec hd-empty"><h2 class="hd-h">${esc(t.empty[kind])}</h2><p>${esc(t.emptyHint[kind])}</p><div class="dh-primary-group hd-primary hd-mid"><button type="button" class="dh-primary" data-local-add="${kind}">${STAR_MARK}<span class="dh-label">${esc(kind==='game'?t.addGame:t.addBook)}</span></button></div></section>`;
+  box.hidden=false;holo(box);settle(kind);
+  if(lead?.game)synopsisOf(lead.game).then(s=>{const p=box.querySelector('.hd-spot-syn');if(p&&s){p.textContent=s.text;p.lang=s.lang;}});
+ }
+ /* 牌桌空着：收起来，放开换分区时钉住的高度 */
+ function settle(kind){if(!alive()||kind!==part||!loops[kind])return;if(missing.has(kind))$('.hd-pending').hidden=true;if(cards)return;$('.hd-feat').hidden=true;glides.forEach(g=>g.release());}
+
+ let gameRequest=null,gameSettled=false,missedOnce=false;
+ const gameDeal=()=>gameRequest??=(because(),untilReached('game',retry=>{missedOnce=retry;return api('home_feed',retry?{retry}:undefined).then(r=>r&&!r.offline&&(r.hot?.length||r.spotlight?.length)?r:null);})).then(r=>{
   if(!alive())return [];
+  if(missedOnce)because(true);
   for(const k of ['hot','fresh','top'])pools[k]=known(r?.[k]);
   const feat=known(r?.spotlight).filter(w=>w.shots.length);
-  if(!feat.length&&!pools.hot.length){$('.hd-offline').hidden=!!r&&!r.offline;return [];}
   if(pools.hot.length){G('.hd-lists').hidden=false;paintList();}
   paintGenres();watchDownloads();
   /* 首屏卡牌（精选推荐）：推荐位、热门、好评、新作里有封面和截图的，按本地游玩记录排（home-recommend.js）。
@@ -249,12 +310,12 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   const taste=tasteOf(played.map(g=>({tags:[...(g.work?.genres||[]),...(g.work?.themes||[])],weight:1+Math.log1p((g.readingSeconds||0)/3600)+Math.log1p((g.characters||0)/1e4)})));
   const pool=[...new Set([...feat,...pools.hot,...pools.top,...pools.fresh])].filter(w=>w.cover&&w.shots.length);
   return recommend(pool,{key:w=>w.vndb,tags:w=>[...(w.genres||[]),...(w.themes||[])],score:w=>w.rating,votes:w=>w.votes,owned:w=>!!w.gameId,taste,done:new Set(played.map(g=>g.vndbId).filter(Boolean))});
- }).catch(()=>{$('.hd-offline').hidden=false;return [];}).finally(()=>{gameSettled=true;});
+ }).catch(error=>{console.warn('home feed',error);return [];}).finally(()=>{gameSettled=true;});
  const gameCards=works=>({works,api,locale,esc,fetchImage,sub,kinds,ok,primary,date,scoreLine:w=>scoreLine(w,locale),paintStates});
 
  /* 因为你玩过 X：最近玩的那部的前两种类型 */
- function because(){const keys=(last?.work?.genres||[]).slice(0,2);
-  if(keys.length)api('home_feed',{genres:keys}).then(r=>{if(!alive())return;const list=known(r?.genre).filter(w=>w.shots.length&&!w.gameId).slice(0,4);if(list.length<4)return;
+ function because(retry=false){const keys=(last?.work?.genres||[]).slice(0,2);
+  if(keys.length)api('home_feed',{genres:keys,...(retry?{retry}:{})}).then(r=>{if(!alive())return;const list=known(r?.genre).filter(w=>w.shots.length&&!w.gameId).slice(0,4);if(list.length<4)return;
    G('.hd-because .hd-h').textContent=t.because(last.title);fillCaps(G('.hd-because .hd-caps'),list);G('.hd-because').hidden=false;
    const ids=new Set(list.map(w=>w.vndb));root.querySelectorAll('.hd-genres [data-spot]').forEach(c=>{if(ids.has(c.dataset.spot))c.closest('.hd-pc').remove();});}).catch(()=>{});}
 
@@ -269,9 +330,9 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   tags:d.tags||[],big:d.cover||'',year:it.year||d.year||0,score:it.score||d.score||0,votes:it.votes||d.votes||0,publisher:d.publisher||'',isbn:d.isbn||'',comic:d.comic});done(it);},()=>done(it)));askNext();});
  /* 漫画去掉同一部的不同版本（「灌篮高手」和「灌篮高手 完全版」） */
  const distinct=list=>{const seen=[];return list.filter(x=>{const k=fold(x.zh||x.title);if(seen.some(s=>k.startsWith(s)||s.startsWith(k)))return false;seen.push(k);return true;});};
- const loadShelf=kind=>shelves[kind]??=(kind==='novel'
+ const loadShelf=kind=>shelves[kind]??=untilReached(kind,retry=>(kind==='novel'
   ?api('charts_view',{board:'ln',source:'bangumi'}).then(r=>(r?.items||[]).filter(x=>x.cover&&/^bgm:\d+$/.test(x.id)).map(x=>({kind:'novel',key:'bgm'+x.id.slice(4),sid:x.id.slice(4),title:x.title,zh:x.zh,cover:x.cover,score:x.score,votes:x.votes,year:x.year})))
-  :feed().then(r=>distinct(r?.manga||[]).filter(x=>/^bgm\d+$/.test(x.id)).map(x=>({kind:'manga',key:x.id,sid:x.id.slice(3),title:x.title,zh:x.zh,cover:x.cover,score:x.score,votes:0,year:0})))).catch(()=>[]);
+  :api('home_feed',{manga:true,...(retry?{retry}:{})}).then(r=>distinct(r?.manga||[]).filter(x=>/^bgm\d+$/.test(x.id)).map(x=>({kind:'manga',key:x.id,sid:x.id.slice(3),title:x.title,zh:x.zh,cover:x.cover,score:x.score,votes:0,year:0})))).then(list=>list.length?list:null)).then(list=>list||[]);
  const bsub=w=>locale==='zh'&&w.zh&&w.zh!==w.title?w.zh:'';
  /* Bangumi 的标签换成类型的键（和书架分类、按类型浏览同一套：romance、fantasy…），精选推荐拿它和阅读记录比口味 */
  const bookKeys=w=>BOOK_GENRES.filter(([,re])=>(w.tags||[]).some(x=>re.test(x))).map(([k])=>k);
@@ -363,9 +424,10 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   if(!first&&motion())$(`.hd-part[data-part="${next}"]`).animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.7,.2,1)'});
   input.placeholder=t.search[next];input.setAttribute('aria-label',t.search[next]);
   if(input.value.trim())searchFor(input.value);
-  $('.hd-pending').hidden=next!=='game'||gameSettled;
+  $('.hd-pending').hidden=next!=='game'||gameSettled;notice();
   const mine=++dealing,works=next==='game'?gameDeal():partsOf[next].deal();
   if(cards){await cards.gather();if(mine!==dealing||!alive())return;cards.stop();cards=null;$('.hc-stage').innerHTML='';}
+  if(!localBox(next).hidden)settle(next);
   const list=await works;if(mine!==dealing||!alive())return;
   $('.hd-pending').hidden=true;
   cards=list.length>=3?mountHomeCards($('.hc-stage'),next==='game'?gameCards(list):partsOf[next].cards(list)):null;$('.hd-feat').hidden=!cards;
@@ -495,6 +557,8 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   if(b.dataset.genre)return pickGenre(b.dataset.genre);
   if(b.dataset.find){input.value=b.dataset.find;searchFor(input.value);main.scrollTo({top:0});return;}
   if(b.dataset.charts)return ctx.openCharts?.(b.dataset.charts);
+  if('feedAgain' in b.dataset)return wake(part,true);
+  if(b.dataset.localAdd)return b.dataset.localAdd==='game'?ctx.onAdd?.():ctx.navigate?.('novel','local');
   if('seedAbout' in b.dataset)return openSeedDialog({api,locale,esc,toast});
  });
 
