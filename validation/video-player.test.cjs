@@ -158,8 +158,10 @@ test('Alt+T 里多一页影视，改的样式只存在这部影视上', { skip, 
   assert.ok(tabs.includes('影视') && tabs.includes('文字') && !tabs.some(name => /校准|内嵌/.test(name)), tabs.join());
   await edge.evaluate(`(()=>{const i=${D}.querySelector('[data-menu-category=video] input[type=number]');i.value='1.5';i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
   await key('Escape'); await until(`!${D}.querySelector('.megulit-cn-dialog[open]')`, '面板关了');
-  await sleep(800);
-  const { works } = await service.call({ action: 'video_shelf' }); assert.equal((await service.call({ action: 'video_detail', id: works[0].id })).work.offsetMs, 1500);
+  const { works } = await service.call({ action: 'video_shelf' });
+  /* 停手 0.3 秒后才存；云端机器忙的时候会更晚 */
+  let saved; for (let at = 0; at < 100 && saved !== 1500; at++) { await sleep(100); saved = (await service.call({ action: 'video_detail', id: works[0].id })).work.offsetMs; }
+  assert.equal(saved, 1500);
   await service.call({ action: 'video_offset', id: works[0].id, offsetMs: 0 });
 });
 
