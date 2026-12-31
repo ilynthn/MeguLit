@@ -92,3 +92,31 @@ test('a log with more than six untranslated lines asks for all of them in batche
   assert.equal(out.all,9,'then every untranslated line but the newest');
  }finally{server.close();await cdp.stop();}
 });
+/* User report 2026-12-31: with the log open (500 lines) the game drops frames whenever a translation arrives. */
+test('a translation or a new line redraws only its own rows of the open log',{skip:!hasEdge&&'Edge not installed',timeout:60000},async()=>{
+ const many=Array.from({length:120},(_,i)=>({src:'これは'+(i+1)+'番目の台詞である。',tr:i===100?'':'第'+(i+1)+'句',at:now-(120-i)*1000}));
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-log-rows-')),cdp=await startEdge(temp),server=await serve();
+ try{
+  await openReader(cdp,server,many);
+  const out=await cdp.evaluate(`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),b=window.__megulitChinese;window.__megulitMode.set('translation');window.__megulitTranslateRequest=()=>{};
+   let asked=0;b.rubyAnnotations=async()=>{asked++;return [{start:0,end:1,reading:'よみ'}];};
+   b.openBacklog();await w(300);const list=document.querySelector('.megulit-log-list');
+   for(let i=0;i<4;i++){list.querySelector(':scope>button')?.click();await w(60);}
+   list.scrollTop=list.scrollHeight;await w(200);
+   const items=()=>[...list.querySelectorAll('.megulit-log-item')],text=r=>r.querySelector('.megulit-log-src').textContent,before=items(),asks=asked;
+   b.deliverBackfill('これは101番目の台詞である。','补上的译文','guard',null);await w(200);
+   const filled=items(),answer={count:filled.length,redrawn:filled.filter(r=>!before.includes(r)).map(text),tr:filled[100].querySelector('.megulit-log-tr').textContent,readings:asked-asks};
+   b.onSourceText('新しい台詞が来た。');await w(200);
+   const after=items();
+   const search=document.querySelector('.megulit-log-search input');search.value='補上'.replace('補','补');search.dispatchEvent(new Event('input'));await w(300);
+   const found=items().map(text);search.value='';search.dispatchEvent(new Event('input'));await w(300);
+   return {before:before.length,answer,line:{redrawn:after.filter(r=>!filled.includes(r)).map(text),last:text(after.at(-1)),end:list.scrollHeight-list.scrollTop-list.clientHeight},found,order:items().map(text)};})()`);
+  assert.equal(out.before,120);
+  assert.deepEqual([out.answer.count,out.answer.redrawn,out.answer.tr],[120,['これは101番目の台詞である。'],'补上的译文']);
+  assert.ok(out.answer.readings<=1,'the other rows keep their furigana: '+out.answer.readings);
+  assert.deepEqual(out.line.redrawn,['これは120番目の台詞である。','新しい台詞が来た。'],'the former newest row and the new one');
+  assert.equal(out.line.last,'新しい台詞が来た。');assert.ok(out.line.end<40,'the log stays at its end');
+  assert.deepEqual(out.found,['これは101番目の台詞である。'],'search still works');
+  assert.deepEqual(out.order.slice(-2),['これは120番目の台詞である。','新しい台詞が来た。']);
+ }finally{server.close();await cdp.stop();}
+});
