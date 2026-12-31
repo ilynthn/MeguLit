@@ -74,6 +74,8 @@ function matchGame(db,item,{manual=false}={}){
   if(item.appid&&lib.appid)return String(item.appid)===String(lib.appid);
   if(item.vndbId&&lib.vndbId)return item.vndbId===lib.vndbId;
   if(![row.title,...lib.names||[]].some(name=>names.has(normalize(name))))return false;
+  /* 从 Bangumi 收藏加进库、还没有程序的条目：同名的游戏装上后就接在它上面 */
+  if(row.source==='wish'&&!row.executable&&row.removed_at==null)return true;
   const dir=item.dir||path.dirname(item.exe),oldDir=lib.dir||(row.executable&&path.dirname(row.executable));
   if(oldDir&&canonical(oldDir)===canonical(dir)&&(manual||item.engine&&item.engine===lib.engine))return true;
   if(!lib.executableSignature?.hash)return false;

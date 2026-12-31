@@ -126,6 +126,8 @@ class Runtime {
   const list=chain.candidates(options,{hasKey:base=>translator.hasKey(base,''),localInstalled,apiFirst:strict,profiles});
   return (await chain.translate(text,list,async o=>{if(chain.isLocal(o.provider))await this.local().ensure(o);return translator.translate(text,o);})).text;
  });}
+ /* the user's own Bangumi collection and the library, both ways (services/bangumi-sync/index.cjs) */
+ bangumi(){return this.bangumiSync??=new(require('./bangumi-sync/index.cjs').BangumiSync)(this.root,{runtime:this});}
  reviews({daily=false}={}){
   const preferences=()=>require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json')));
   if(daily){const p=preferences();if(!p.reviewEngine||p.reviewEngine==='machine'||(p.reviewEngine==='follow'&&(!p.provider||p.provider==='google')))return null;}
@@ -389,7 +391,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
   this.stopping=(async()=>{
    let first,failed=false;
    const settle=async tasks=>{const results=await Promise.allSettled(tasks.map(run=>Promise.resolve().then(run)));for(const r of results)if(r.status==='rejected'&&!failed){failed=true;first=r.reason;}};
-   await settle([()=>this.remoteGames?.downloads.stop(),()=>this.jpFetch?.stop(),()=>this.languageSource?.stop(),()=>this.studyModel?.stop()]);
+   await settle([()=>this.bangumiSync?.stop(),()=>this.remoteGames?.downloads.stop(),()=>this.jpFetch?.stop(),()=>this.languageSource?.stop(),()=>this.studyModel?.stop()]);
    await settle([()=>this.remoteGames?.browser?.close()]);
    await settle([()=>require('./novel/import-folders.cjs').stop(this),()=>this.libraryScans?.pending?.catch(()=>{}),()=>this.libraryNetwork,()=>this.stopSeedLive?.(),()=>require('./torch-receive.cjs').stop(this.root),()=>require('./story-analysis.cjs').stop(),()=>this.stopReading(),()=>this.ankiRunner?.stop(),()=>this.gameEnrichment?.stop(),()=>this.gameReviews?.stop()]);
    await settle([()=>this.studyLearning?.close(),()=>this.localLearning?.stop(),...Object.keys(this.modelStore?.jobs||{}).map(id=>()=>this.modelStore.cancel(id)),()=>this.localEngine?.cancel()]);

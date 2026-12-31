@@ -50,6 +50,7 @@ class GameReviews{
  // whatever was remembered for VNDB.
   async identity(game,key){
    const saved=this.readSources()[game.id]?.[key];
+   if(saved?.manual)return saved;
    const steamMatches=key!=='vndb'||!game.appid||saved?.appid===game.appid&&(!game.vndb||saved.id===game.vndb);
    const product = JSON.stringify([game.appid,game.vndbManual||game.vndb,game.releaseId,game.title]);
    const staleMiss=key==='steam'&&saved&&saved.product!==product;
@@ -60,8 +61,15 @@ class GameReviews{
  /* Bangumi hides R18 works (most galgames, 月姫 among them) from anonymous v0 search and v0 subject requests; core/bangumi.cjs owns the
     lookup through the legacy search, which still lists them with their score. That search can take 10-15 s for a common
     name (CLANNAD, 2026-12-19); the 5 s default suits pages that fall back to another source, and reviews have none. */
- async find_bangumi(game){if(this.closed)throw Error('RUNTIME_STOPPED');const hit=await require('../core/bangumi.cjs').work(game.titles,{fetcher:this.fetcher,signal:this.abort.signal,raise:true,timeout:20000});
-   return hit?{id:hit.id,title:hit.nameCn||hit.name,score:hit.score||null,votes:hit.votes||0}:null;}
+ async find_bangumi(game,signal=null){if(this.closed)throw Error('RUNTIME_STOPPED');const hit=await require('../core/bangumi.cjs').work(game.titles,{fetcher:this.fetcher,signal:signal?AbortSignal.any([signal,this.abort.signal]):this.abort.signal,raise:true,timeout:20000});
+   return hit?{id:hit.id,title:hit.nameCn||hit.name,score:hit.score||null,votes:hit.votes||0,exact:true}:null;}
+ /* which Bangumi entry a game is, for the collection sync (services/bangumi-sync): the entry the user chose, else one whose name equals
+    the game's. An identity saved before the strict lookup (no `exact`) is looked up once more. null: no entry; a miss is asked again after a day.
+    among: entries already in hand (the user's own collection), compared first by the same rule, so those need no request. */
+ async bangumiEntry(id,among=[],signal=null){const saved=this.readSources()[id]?.bangumi;if(saved?.manual||saved?.exact&&saved.id)return saved;const game=this.game(id),own=among.length?require('../core/bangumi.cjs').pick(among,game.titles):null;
+   if(!own&&saved&&!saved.id&&Date.now()-saved.at<86400000)return null;
+   const found=own?{id:String(own.id),title:own.name_cn||own.name,score:null,votes:0,exact:true}:await this.find_bangumi(game,signal);this.saveSource(id,'bangumi',{...(found||{id:null}),at:Date.now()});return found;}
+ chooseBangumi(id,entry){this.saveSource(id,'bangumi',{id:String(entry.id),title:entry.title,score:null,votes:0,manual:true,at:Date.now()});for(const key of this.cache.keys())if(key==='summary:'+id)this.cache.delete(key);}
  async find_twodfan(game){for(const title of game.titles.slice(0,4)){const html=await this.request('https://2dfan.com/subjects/search?keyword='+encodeURIComponent(title));const cards=[...html.matchAll(/<div class="subject-card" id="subject_card_(\d+)">([\s\S]*?)(?=<div class="subject-card" id=|<\/div>\s*<\/div>\s*<\/div>\s*<div id="subject-list-pagination"|$)/g)].map(m=>({id:m[1],title:htmlText(between(m[2],'class="subject-card-title">','</h3>')),score:Number(htmlText(between(m[2],'subject-card-score-value">','</span>'))),votes:Number((htmlText(between(m[2],'subject-card-score-count">','</span>')).match(/\d+/)||[0])[0])}));const hit=bestMatch(cards,game.titles,c=>[c.title]);if(hit)return hit;}return null;}
  async find_egs(game){const list=game.titles.slice(0,8).map(sqlString).join(',');let rows=await this.egs(`select id,gamename,median,count2 from gamelist where gamename in (${list}) order by count2 desc nulls last limit 5`);if(!rows.length)for(const title of game.titles.slice(0,3)){rows=await this.egs(`select id,gamename,median,count2 from gamelist where gamename ilike ${sqlString('%'+title.replace(/[%_]/g,'')+'%')} order by count2 desc nulls last limit 8`);const hit=bestMatch(rows,game.titles,r=>[r.gamename]);if(hit){rows=[hit];break;}rows=[];}const hit=rows[0];return hit?{id:hit.id,title:hit.gamename}:null;}
   async find_vndb(game){

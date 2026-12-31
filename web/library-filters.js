@@ -19,7 +19,7 @@ const messages = {
     play: { recent: '近 30 天打开过', earlier: '更早打开过', never: '没开过' },
     chinese: { yes: '有中文版', no: '没有中文版' },
     installed: { yes: '已安装', no: '未安装' },
-    source: { steam: 'Steam', folder: '游戏文件夹', scan: '自动发现', manual: '手动添加', local: '本地导入', hosted: '我的书库', wish: '待读书', syosetu: '成为小说家吧', aozora: '青空文库', 'jump-plus': '少年 Jump+', 'book-site': '自定义来源', website: '自定义网站' },
+    source: { steam: 'Steam', folder: '游戏文件夹', scan: '自动发现', manual: '手动添加', planned: '还没装', local: '本地导入', hosted: '我的书库', wish: '待读书', syosetu: '成为小说家吧', aozora: '青空文库', 'jump-plus': '少年 Jump+', 'book-site': '自定义来源', website: '自定义网站' },
     format: { epub: 'EPUB', pdf: 'PDF', txt: 'TXT', comic: '图片漫画', web: '网页版', wish: '仅书目' },
     availability: { local: '本地文件可用', missing: '本地文件缺失', web: '在线阅读', wish: '仅书目' },
     time: { 0: '还没读过', 1: '1 小时内', 2: '1–5 小时', 3: '5–20 小时', 4: '20 小时以上' }
@@ -34,7 +34,7 @@ const messages = {
     play: { recent: 'In the last 30 days', earlier: 'More than 30 days ago', never: 'Never opened' },
     chinese: { yes: 'Has a Chinese release', no: 'No Chinese release' },
     installed: { yes: 'Installed', no: 'Not installed' },
-    source: { steam: 'Steam', folder: 'Game folder', scan: 'Found by scan', manual: 'Added by hand', local: 'Local import', hosted: 'My library', wish: 'Reading list', syosetu: 'Syosetu', aozora: 'Aozora Bunko', 'jump-plus': 'Shōnen Jump+', 'book-site': 'Custom book site', website: 'Custom website' },
+    source: { steam: 'Steam', folder: 'Game folder', scan: 'Found by scan', manual: 'Added by hand', planned: 'Not installed yet', local: 'Local import', hosted: 'My library', wish: 'Reading list', syosetu: 'Syosetu', aozora: 'Aozora Bunko', 'jump-plus': 'Shōnen Jump+', 'book-site': 'Custom book site', website: 'Custom website' },
     format: { epub: 'EPUB', pdf: 'PDF', txt: 'TXT', comic: 'Image comic', web: 'Web book', wish: 'Catalog entry' },
     availability: { local: 'Local file available', missing: 'Local file missing', web: 'Read online', wish: 'Catalog only' },
     time: { 0: 'Not read yet', 1: 'Under 1 hour', 2: '1–5 hours', 3: '5–20 hours', 4: 'Over 20 hours' }
@@ -49,7 +49,7 @@ const messages = {
     play: { recent: '過去30日以内', earlier: '30日より前', never: '未開封' },
     chinese: { yes: '中国語版あり', no: '中国語版なし' },
     installed: { yes: 'インストール済み', no: '未インストール' },
-    source: { steam: 'Steam', folder: 'ゲームフォルダー', scan: '自動検出', manual: '手動で追加', local: 'ローカル取込', hosted: 'マイライブラリ', wish: '読みたい本', syosetu: '小説家になろう', aozora: '青空文庫', 'jump-plus': '少年ジャンプ＋', 'book-site': 'カスタム書籍サイト', website: 'カスタムサイト' },
+    source: { steam: 'Steam', folder: 'ゲームフォルダー', scan: '自動検出', manual: '手動で追加', planned: 'まだ入れていない', local: 'ローカル取込', hosted: 'マイライブラリ', wish: '読みたい本', syosetu: '小説家になろう', aozora: '青空文庫', 'jump-plus': '少年ジャンプ＋', 'book-site': 'カスタム書籍サイト', website: 'カスタムサイト' },
     format: { epub: 'EPUB', pdf: 'PDF', txt: 'TXT', comic: '画像漫画', web: 'Web 版', wish: '書誌のみ' },
     availability: { local: 'ローカルファイルあり', missing: 'ファイルが見つからない', web: 'オンラインで読む', wish: '書誌のみ' },
     time: { 0: 'まだ読んでいない', 1: '1 時間未満', 2: '1–5 時間', 3: '5–20 時間', 4: '20 時間以上' }
@@ -64,7 +64,7 @@ const FACETS = [
   { key: 'releaseYear' }, { key: 'language' }, { key: 'brand' }, { key: 'author' },
   { key: 'libraryStatus', ordered: [...STATUS_KEYS, 'unmarked'], fixed: true },
   { key: 'installed', ordered: ['yes', 'no'], fixed: true },
-  { key: 'source', ordered: ['steam', 'folder', 'scan', 'manual', 'local', 'hosted', 'syosetu', 'wish'] },
+  { key: 'source', ordered: ['steam', 'folder', 'scan', 'manual', 'planned', 'local', 'hosted', 'syosetu', 'wish'] },
   { key: 'availability', ordered: ['local', 'web', 'wish', 'missing'] },
   { key: 'format' }, { key: 'publication', ordered: ['releasing', 'finished', 'hiatus', 'cancelled', 'upcoming'] },
   { key: 'length', ordered: ['1', '2', '3', '4', '5'] },
@@ -141,7 +141,7 @@ function gameValues(game, play, libraryStatus) {
     language: [...new Set((work?.languages || []).map(languageOf).filter(Boolean))],
     play, libraryStatus, adapt: [embedStatus(game, 'en').kind], engine: one(game.engine),
     chinese: work ? [work.chinese ? 'yes' : 'no'] : [],
-    installed: [game.available ? 'yes' : 'no'], source: game.librarySources || [game.source || 'manual'], time: [timeBucket(game.readingSeconds)]
+    installed: [game.available ? 'yes' : 'no'], source: game.executable === '' ? ['planned'] : game.librarySources || [game.source || 'manual'], time: [timeBucket(game.readingSeconds)]
   };
 }
 
