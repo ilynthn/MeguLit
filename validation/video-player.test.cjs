@@ -209,6 +209,8 @@ test('窗口直接关掉：服务里那一份马上收走，不在后台出声�
     await key(' '); await until(`${V}.currentTime>${at}+1`, '按播放接着看');
   }
   await key('Escape'); await until("!document.querySelector('.vp')", '关了');
+  /* 这里另开的一部收走，后面数库里几部时不算它 */
+  await service.call({ action: 'video_remove', id: (await service.call({ action: 'video_shelf' })).works[0].id });
 });
 
 test('添加来源：每一种要填什么各不一样；M3U 列表连上就翻，点开能看', { skip, timeout: 120000 }, async () => {
