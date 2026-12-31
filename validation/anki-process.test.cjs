@@ -23,20 +23,20 @@ assert.equal(cleanV4({ankiPath:'C:\\x\\evil.exe'}).ankiPath,'');
  win.length=0;const q=new AnkiProcess({config:()=>cleanV4({ankiAutoClose:false,ankiHidden:true}),anki,windowControl,running:()=>procAlive,wait:async()=>{}});q.started=true;assert.deepEqual(await q.stop(),{closed:false});assert.deepEqual(win,['show']);
  assert.deepEqual(await new AnkiProcess({config:()=>cleanV4({ankiAutoStart:false}),anki,windowControl,running:()=>procAlive,wait:async()=>{}}).auto(),{skipped:true});
 
- // #11: open() cancels an active hide watcher before showing Anki
+ // #11: open() ends the hiding before showing Anki
  {
   const {EventEmitter}=require('node:events');
-  let killed=0;const modes=[];
+  let killed=0;const modes=[],orders=[];
   const r=new AnkiProcess({
    config:()=>cleanV4({ankiDeck:'MeguLit'}),
    anki:{call:async()=>6},
    windowControl:async m=>{modes.push(m);return 1;},
-   watcher:()=>({kill:()=>{killed++;}})
+   watcher:()=>({kill:()=>{killed++;},stdin:{write:order=>{orders.push(order);}}})
   });
   r.watchOwned(12345);
   await r.open('addons');
-  assert.equal(killed,1,'open() must stop the hide watcher');
-  assert.equal(r.watcher,null);
+  assert.deepEqual(orders,['show\n'],'open() must stop the hiding');
+  assert.equal(killed,0,'and the watch goes on, to notice the user opening Anki themselves');
   assert.deepEqual(modes,['show']);
 
   // #10: user-owned running Anki is not re-spawned or marked started, so stop() will not close it

@@ -291,12 +291,13 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-online .lo-body[data-books] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px 32px; }
 .lm-online .lo-panel:not([data-open]) .lo-body { display: none; }
 .lm-online .lo-body[data-books]:not([data-games]) .ag-results { grid-column: 1 / -1; order: 1; }
-.lm-online .lo-body:not([data-games]) .nv-usearch, .lm-online .lo-credit, .lm-online .lo-fails { grid-column: 1 / -1; }
+.lm-online .lo-body:not([data-games]) .nv-usearch, .lm-online .lo-stores, .lm-online .lo-credit, .lm-online .lo-fails { grid-column: 1 / -1; }
 .lm-online .lo-credit { order: 2; }
 .lm-online .nv-usearch { max-width: none; padding: 0; margin: 0; gap: 8px; align-content: start; }
 .lm-online .nv-usearch[hidden] { display: none; }
 .lm-online .nv-usearch::before, .lm-online .lo-body[data-games] .ag-results::before { content: attr(data-label); display: block; font: 600 17px/24px var(--nav-sans); color: var(--mgc-ink); }
 .lm-online .ag-results { min-width: 0; align-content: start; }
+.lm-online .lo-body .lo-stores .ag-results::before { content: none; }
 .lm-online .nv-us-groups { display: grid; gap: 0; min-width: 0; }
 .lm-online .lo-work { border-bottom: 1px solid var(--mgc-line-soft); min-width: 0; }
 .lm-online .lo-work summary { display: flex; align-items: center; gap: 12px; padding: 8px 0; cursor: pointer; }
@@ -315,6 +316,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 @container (max-width: 720px) {
   .lm-online .lo-body[data-books] { grid-template-columns: minmax(0,1fr); }
   .lm-online .lo-body[data-books] .ag-results { max-height: 300px; overflow-y: auto; }
+  .lm-online .lo-body[data-books] .lo-stores .ag-results { max-height: none; overflow-y: visible; }
 }
 .lm-online .lo-panel .ag-more { margin: 0 -8px !important; padding: 0 8px !important; }
 .lm-online .ag-line { right: 0; bottom: 0; }
@@ -452,6 +454,10 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
   .main.field-manage { --lm-side-w: clamp(200px, 32%, 240px); }
   .main.field-manage.lm-side-off { --lm-side-w: 0px; }
   .lm-resize { display: none; }
+  /* 2026-12-31 the 200px column: the type's own name before its icon and count (「全部」 was cut to 「全.」) */
+  .lm-side-scope { padding-inline: 8px; }
+  .lm-scope { gap: 4px; padding-left: 8px; }
+  .lm-scope > svg:first-child, .lm-scope small { display: none; }
   .lm-row { grid-template-columns: 28px minmax(0, 1fr) repeat(2, minmax(64px, auto)); }
   .lm-row .lm-col-adapt, .lm-row .lm-num:nth-last-child(-n+2) { display: none; }
 }

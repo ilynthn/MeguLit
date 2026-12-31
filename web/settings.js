@@ -146,7 +146,10 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
  /* 学习目标 (web/learning-goal.js) follows the two kinds of review; its holder is placed now, so a page switch before the import lands leaves it detached */
  if(section==='study'){const goal=document.createElement('section');goal.className='sc-block';goal.dataset.block='learning-goal';form.after(goal);import('./learning-goal.js').then(m=>m.mountGoalSettings({target:goal,api,esc,toast,locale})).catch(()=>{});}
  if(section==='online'){mountAdaptComponents({form,api,locale,toast,failed:text.serviceFailed});mountYuiSetting({form,api,locale,esc,toast});const box=document.createElement('section');box.className='sc-block';box.dataset.block='account';form.before(box);
-  renderAccount({target:box,api,locale,esc,toast}).then(()=>{if(block==='account')showBlock(content,block);}).catch(()=>toast(text.serviceFailed));}
+  renderAccount({target:box,api,locale,esc,toast}).then(()=>{if(block==='account')showBlock(content,block);}).catch(()=>toast(text.serviceFailed));
+  /* the user's Bangumi collection and the library (web/bangumi-sync.js) */
+  const bangumi=document.createElement('section');bangumi.className='sc-block';bangumi.dataset.block='bangumi';form.before(bangumi);
+  import('./bangumi-sync.js').then(m=>m.mountBangumiSettings({target:bangumi,api,locale,esc,toast})).then(()=>{if(block==='bangumi')showBlock(content,block);}).catch(()=>{});}
  mountPathPickers({form,fields,invoke,locale,toast,macHost:data.macHost});
  const showPage=()=>{form.querySelectorAll('[data-page-panel]').forEach(panel=>panel.hidden=panel.dataset.pagePanel!==activePage);form.querySelectorAll('[data-page]').forEach(button=>button.setAttribute('aria-selected',
   String(button.dataset.page===activePage)));};
@@ -217,7 +220,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
    /* 2026-12-12 the result is said in plain words under the tools (web/anki-settings-plain.js) */button.onclick=async()=>{button.disabled=true;try{await checkAnkiPlain({api,form:content.querySelector('#advanced-settings-form'),locale});}finally{button.disabled=false;}};(form.querySelector('.anki-tools')||content).append(button);
  }
  if(section==='translation')stopTranslation=configureTranslation({content,form,data,locale,api,esc,toast});
- if(section==='dictionary'){configureDictionary({content,form,locale});/* #1099 我的辞典 */import('./user-dicts.js').then(m=>{if(content.isConnected)m.mountUserDictionaries({content,api,invoke,locale,esc,toast});}).catch(()=>{});}
+ if(section==='dictionary'){configureDictionary({content,form,locale});/* #1099 我的辞典 */import('./user-dicts.js').then(m=>{if(content.isConnected)m.mountUserDictionaries({content,api,invoke,locale,esc,toast});}).catch(()=>{}).then(()=>import('./study-dictionaries.js')).then(m=>{if(content.isConnected)m.mountStudyDictionaries({content,api,locale,esc,toast});}).catch(()=>{});}
  if(section==='speech')stopTranslation=configureSpeech({content,form,api,locale,esc,toast});
  stopPacks();stopPacks=['speech','dictionary'].includes(section)?mountRuntimePacks({content,api,locale,esc,toast}):()=>{};
  /* E383 built-in tutorial card at the top of the page; its buttons run the step for the reader */

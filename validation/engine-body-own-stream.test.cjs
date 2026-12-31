@@ -3,11 +3,12 @@
 /* 2026-12-23 没有种子、没人校准过的 Wolf RPG Editor、LiveMaker、DxLib、Malie、NeXAS 游戏：以前只有悬浮框，原文一直留在游戏窗口里。
    引擎侧（native/megulithook/WolfBody.h、LiveMakerBody.h、DxLibBody.h）认出这一版画正文的地方后说 ready，把正文按自己的文本流
    MeguLitBody 交出来，每个字的位置随记录行上报；这里走真实的 HookNative → OverlayPlacement。 */
+require('./helpers/floating-box.cjs'); /* 悬浮框 offered */
 const test=require('node:test'),assert=require('node:assert/strict');
 const Profiles=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs'),B=require('../core/engine-body.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
 const {live,throughBridge}=require('./helpers/engine-body-live.cjs');
-const ENGINES=['wolf','livemaker','dxlib','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp','gdi','malie','nexas'];
+const ENGINES=['wolf','livemaker','dxlib','ddsystem','lightvn','horkeye','med','qlie','luca','hunex','silky','rugp','gdi','malie','nexas'];
 /* gdi：没人认得的引擎，引擎侧找到正文的位置以后才说出这个名字，那时它的文本流已经在了；控制行多带 glyphs=1，别的引擎的那层不会跟着动手 */
 const LATE=new Set(['gdi']);
 const row=(n,x,y)=>Array.from({length:n},(_,i)=>`${x+i*24},${y},24`).join(';');
@@ -119,8 +120,15 @@ for(const engine of ENGINES){
  });
 }
 
+/* 2026-12-31：HuneX 接好以后，正文在引擎侧藏掉了，桥却没登记这个名字，位置全丢，字画在默认的框里 */
+test('桥认得每个自己交出正文的引擎：位置和读音不会在半路丢掉',()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../native/HookBridge.cs'),'utf8');
+ const passes=new RegExp(/Regex\.Match\(s\?\?"","(\^ToMe_DRAWRUN engine=\((?:\w+\|)*wolf\|[^"]+)"/.exec(source)[1]);
+ for(const engine of ENGINES)for(const kind of ['body','typing','ruby','cleared'])assert.match(`ToMe_DRAWRUN engine=${engine} ${kind}=1 at=0`,passes,engine);
+});
+
 test('库里写的引擎名都认得出来',()=>{
- for(const [name,id] of [['Wolf RPG','wolf'],['Wolf RPG Editor','wolf'],['LiveMaker','livemaker'],['DxLib','dxlib'],['DDSystem','ddsystem'],['Bootup','ddsystem'],['Light.vn','lightvn'],['LightVN','lightvn'],['QLIE','qlie'],['Luca System','luca'],['MED','med'],['HorkEye','horkeye'],['rUGP (AGES 7.0)','rugp'],['rUGP (age)','rugp']])
+ for(const [name,id] of [['Wolf RPG','wolf'],['Wolf RPG Editor','wolf'],['LiveMaker','livemaker'],['DxLib','dxlib'],['DDSystem','ddsystem'],['Bootup','ddsystem'],['Light.vn','lightvn'],['LightVN','lightvn'],['QLIE','qlie'],['Luca System','luca'],['HuneX','hunex'],['MED','med'],['HorkEye','horkeye'],['rUGP (AGES 7.0)','rugp'],['rUGP (age)','rugp']])
   assert.equal(unseeded(name).engine,id,name);
  /* a family of programs: only the ones whose text the engine side finds become `silky` */
  for(const name of ["Silky's",'AI6WIN'])assert.notEqual(unseeded(name).engine,'silky',name);

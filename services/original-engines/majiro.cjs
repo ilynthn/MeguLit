@@ -25,18 +25,18 @@ function hash32(bytes){let r=0xffffffff;for(const b of bytes)r=(r>>>8)^CRC[(r^b)
 
 /* ---- archive --------------------------------------------------------------------------------------------------- */
 const sj=kit.SJIS;
-function arcList(b){
+function arcList(b,total=b?.length){
  if(!b||b.length<0x1c||b.toString('latin1',0,10)!=='MajiroArcV'||b.toString('latin1',11,16)!=='.000\0')return null;
  const version=b[10]-0x30;if(version<1||version>3)return null;
  const count=b.readInt32LE(16),namesAt=b.readUInt32LE(20),dataAt=b.readUInt32LE(24);
- if(count<=0||count>200000||dataAt<=namesAt||dataAt>b.length)return null;
+ if(count<=0||count>200000||dataAt<=namesAt||dataAt>b.length||dataAt>total)return null;
  const entry=4*(version+1),hashSize=version<3?4:8;
  if((count+(version===1?1:0))*entry+0x1c!==namesAt)return null;
  const out=[];let np=namesAt;
  for(let i=0;i<count;i++){const z=b.indexOf(0,np);if(z<0||z>=dataAt)return null;const name=sj.decode(b.subarray(np,z));np=z+1;
   const at=0x1c+i*entry,offset=b.readUInt32LE(at+hashSize);
   const size=version===1?b.readUInt32LE(at+entry+hashSize)-offset:b.readUInt32LE(at+hashSize+4);
-  if(offset<dataAt||size<0||offset+size>b.length)return null;out.push({name,offset,size});}
+  if(offset<dataAt||size<0||offset+size>total)return null;out.push({name,offset,size});}
  return out;}
 
 /* ---- script ---------------------------------------------------------------------------------------------------- */
@@ -112,4 +112,14 @@ function semanticScenes(dir,root,options){
  const fields=options?.fields===true&&!options.live;
  return bridge.framed(root,fields?'majiro-fields':'majiro',programs());
 }
-module.exports={semanticSources,semanticScenes,engine,parse,arcList,objHeader,strings,crypt,hash32,KEY,ENC,OP};
+// The clips of one MajiroArc, for the voice catalog. Its index is read alone: a voice archive holds hundreds of megabytes.
+function audio(file){
+ if(!/\.arc$/i.test(file))return null;
+ const h=head(file,0x1c);
+ if(h.length<0x1c||h.toString('latin1',0,10)!=='MajiroArcV')return null;
+ const dataAt=h.readUInt32LE(24);
+ if(dataAt>64<<20)return null;
+ return (arcList(kit.head(file,dataAt),kit.size(file))||[]).filter(e=>kit.AUDIO_FILE.test(e.name))
+  .map(e=>({name:e.name,read:()=>kit.readAt(file,e.offset,e.size)}));
+}
+module.exports={audio,semanticSources,semanticScenes,engine,parse,arcList,objHeader,strings,crypt,hash32,KEY,ENC,OP};

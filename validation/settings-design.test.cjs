@@ -56,7 +56,7 @@ test('the folded pages still open from their old ids, at the block that moved',{
  const {browser,load}=await openSettings(t,'account');
  const read=()=>browser.evaluate(`(async()=>{await __sleep(800);return {active:document.querySelector('.settings-nav [data-section].active')?.dataset.section,
   saved:localStorage.getItem('megulit-settings-section'),blocks:[...document.querySelectorAll('.settings-content [data-block]')].map(b=>b.dataset.block),flashes:[...new Set(__flashes)]};})()`);
- assert.deepEqual(await read(),{active:'online',saved:'online',blocks:['account'],flashes:['account']});
+ assert.deepEqual(await read(),{active:'online',saved:'online',blocks:['account','bangumi'],flashes:['account']});
  await load('remote-connections');
  const books=await read();
  assert.deepEqual(books,{active:'novel-sources',saved:'novel-sources',blocks:['remote-connections'],flashes:['remote-connections']});

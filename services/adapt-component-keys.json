@@ -1,5 +1,5 @@
 {
-  "note": "Maintainer key m1 signs adapt component packages; its private key stays on the maintainer signing PC, never in the repository. c1 was the development key and is revoked.",
+  "note": "Maintainer key m1 signs adapt component packages and the study dictionary entries of setup/runtime.json (core/study-packs.cjs); its private key stays on the maintainer signing PC, never in the repository. c1 was the development key and is revoked.",
   "keys": [
     {
       "id": "m1",

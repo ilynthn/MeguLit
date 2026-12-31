@@ -46,7 +46,7 @@ test('with Anki not reachable the word book and template pickers say so and offe
  assert.equal(page.introFirst,true,'the note on what Anki is comes before the settings');
  assert.equal(page.guideAfterIntro,true,'the 连上 Anki guide follows it');
  assert.equal(page.text,false,'no 制卡牌组 / 笔记类型 jargon on the page');
- assert.equal(page.gold,'存进单词本「MeguLit」');
+ assert.equal(page.gold,'存进单词本「MeguLit › 游戏」');
  /* 检查 Anki 连接 answers in plain words */
  await evaluate(`(()=>{[...document.querySelectorAll('.anki-tools button')].find(b=>/检查 Anki 连接/.test(b.textContent)).click();return 1;})()`);
  const said=await until('the check result',`document.querySelector('.anki-check-result[data-state=bad]')?.textContent||''`);

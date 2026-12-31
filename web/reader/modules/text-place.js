@@ -264,6 +264,15 @@
       if (bounds && bounds[1] - bounds[0] > room + .5) set(win, 'min-width', Math.ceil(parseFloat(cs.width) + bounds[1] - bounds[0] - room) + 'px'); }
     const tok = sentence.querySelector('.char-token:not([data-megulit-leading-space])'), wr = win.getBoundingClientRect(), tr = tok?.getBoundingClientRect();
     const atop = tr?.height && Number.isFinite(anchor.mid) ? anchor.mid - letterMiddle(tok, tr) : anchor[1];
+    /* 2026-12-31 (千恋＊万花（千恋万花）, 42 px letters where the game's have 32): the game's name ends right over the first row, and a reading laid between
+       the two had 3 px. Text the reader lays out itself stands lower by what a readable reading lacks there, never by more than half a letter.
+       Every line under a name moves alike, with readings or without, so the text does not jump from sentence to sentence */
+    let under = 0, named = false;
+    if (tr?.height && b.lineNameAbove) {
+      const middle = atop + offY + letterMiddle(tok, tr), em = parseFloat(getComputedStyle(tok).fontSize) || tr.height, edge = b.lineNameAbove(middle - tr.height / 2, tr.height);
+      named = edge !== null;
+      if (named && sentence.classList.contains('megulit-furigana')) under = Math.max(0, Math.min(em * .5, edge + em * .8 - middle));
+    }
     let left = anchor[0] - wr.width / 2;
     if (tr?.width && fitRow && !inlineTranslation) {
       const bounds = tokenBounds();
@@ -276,8 +285,8 @@
         left = wr.left + (fitRow.l + fitRow.r - jpLeft - jpRight) / 2;
       }
     }
-    if (tr && tr.width && anchor.center) { set(win, 'left', (left + offX) + 'px'); set(win, 'top', (wr.top + atop + offY - tr.top) + 'px'); set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0'); }
-    else if (tr && tr.width) { set(win, 'left', (wr.left + anchor[0] + offX - tr.left) + 'px'); set(win, 'top', (wr.top + atop + offY - tr.top) + 'px'); set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0'); }
+    if (tr && tr.width && anchor.center) { set(win, 'left', (left + offX) + 'px'); set(win, 'top', (wr.top + atop + offY + under - tr.top) + 'px'); set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0'); }
+    else if (tr && tr.width) { set(win, 'left', (wr.left + anchor[0] + offX - tr.left) + 'px'); set(win, 'top', (wr.top + atop + offY + under - tr.top) + 'px'); set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0'); }
     const glyph = anchor.size > 0 ? anchor.size : tr?.height || 0;
     const limit = b.translationLimit(cy0 + chc, glyph);
     const parts = row ? [...row.querySelectorAll('*')] : [];
@@ -305,14 +314,18 @@
     if (!inlineTranslation && !growsDown && !anchor.estimated && !anchor.center && tr && tr.height) { const glyph = tr.height; let uiLimit = cy0 + chc - glyph * 2;
       /* on its learned place (anchorFrom): over the game's own line it does not move at all; else by no more than one row of the translation needs */
       if (anchor.kept) uiLimit = document.body.classList.contains('megulit-game-line-placed') ? Infinity : anchor.listed ? cy0 + chc : cy0 + chc - (row ? b.translationRow(row) : 0);
-      sentence.style.removeProperty('line-height'); if (anchor.kept) sentence.classList.remove('megulit-rows-listed'); let sx = sentence.getBoundingClientRect();
+      /* the game's name stands over the line (千恋＊万花（千恋万花）: two rows went up over it). Only the letters and one row of the translation right
+         under them count, not the empty part of the line boxes */
+      else if (named) uiLimit = cy0 + chc - (row ? rowMetrics(row).line : 0);
+      const extent = () => { const box = sentence.getBoundingClientRect(); return named ? { bottom: Math.max(...[...sentence.querySelectorAll('.char-token')].map(t => t.getBoundingClientRect().bottom)) } : box; };
+      sentence.style.removeProperty('line-height'); if (anchor.kept) sentence.classList.remove('megulit-rows-listed'); let sx = extent();
       /* choices in one string (CLANNAD, PSP: the game's bar behind the chosen row): each stays by its own row.
          The readings go before a row stands beside another row's bar */
       if (anchor.kept && anchor.listed) {
         const pitch = height => { set(sentence, 'line-height', height); set(win, 'top', (parseFloat(win.style.top) || 0) + atop + offY - tok.getBoundingClientRect().top + 'px'); sx = sentence.getBoundingClientRect(); };
         pitch(closeRows(sentence)); if (sx.bottom > uiLimit) { sentence.classList.add('megulit-rows-listed'); pitch(anchor.listed + 'px'); }
       }
-      if (sx.bottom > uiLimit && sentence.querySelector('br.megulit-row-br')) { set(sentence, 'line-height', closeRows(sentence)); sx = sentence.getBoundingClientRect(); }
+      if (sx.bottom > uiLimit && (named || sentence.querySelector('br.megulit-row-br'))) { set(sentence, 'line-height', closeRows(sentence)); if (named) set(sentence, 'line-height', '1.5'); sx = extent(); }
       if (sx.bottom > uiLimit) { const up = Math.min(sx.bottom - uiLimit, Math.max(0, win.getBoundingClientRect().top - cy0)); set(win, 'top', (parseFloat(win.style.top) || win.getBoundingClientRect().top) - up + 'px'); }
     }
     if (row) {
@@ -1288,11 +1301,17 @@
     const ends = extras.items.filter(i => i.kind === 'n').flatMap(i => i.rects.map(mapper(i.client || extras.client))).filter(r => r && r[1] + r[3] / 2 < top).map(r => r[1] + r[3]);
     return ends.length ? Math.max(...ends) : null;
   };
+  /* the same as the engine told it with a line that stands on its own, also where the reader lays that line out itself */
+  b.lineNameAbove = (top, height) => {
+    const edge = !page?.lines?.length && line && !line.fallback && line.over > 0 && mapper(line.client)([0, line.over - 1, 1, 1]), low = edge && edge[1] + edge[3];
+    return low && low < top + height / 2 && low > top - height * 2 ? low : null;
+  };
   /* bottom of the game's row right above a glyph on a page, or null: gal.js fits a reading between the two rows; fill: the part of
      a box its font takes (a box taller than its font leaves room the reading can take) */
   /* left, right: where the reading stands. A name over it that nobody told the page of (one MeguLit draws, one read off the picture) is a row too */
   b.placedRowAbove = (top, height, fill = 1, left, right) => {
-    if (!page?.lines?.length) return null;
+    /* a line on its own, not one of a page: the name the game draws over it is all that is known (千恋＊万花（千恋万花）, 2026-12-31) */
+    if (!page?.lines?.length) return b.lineNameAbove(top, height);
     const map = pageMap();
     let bottom = null;
     /* over: the lower edge of the row the game draws itself right above the line (a name on a layer of its own) */
@@ -1966,6 +1985,8 @@
       /* the projected row on the line's place (a projected middle is kept within the box's slack, anchorFrom) */
       const fit = oneRow ? { l: anchor[0] - (rows.single.r - rows.single.l) / 2, r: anchor[0] + (rows.single.r - rows.single.l) / 2 } : first;
       pin(win, sentence, bottomRow ? fit : null);
+      /* the readings were measured before the name over the line was told */
+      if ((sentence.__megulitOver || 0) !== line.over) { sentence.__megulitOver = line.over; b.measurePlacedRuby?.(sentence); }
       return;
     }
     document.body.classList.remove('megulit-place-fallback');
@@ -2125,7 +2146,7 @@
     document.body.classList.remove('megulit-place-gone'); if (m?.clear) line = null; else if (m?.text && (m.fallback || Array.isArray(m.rects))) {
       const text = String(m.text);
       if (!m.fallback && line && !line.currentOnly && !line.nativeCells && line.text !== text) noteReplaced(line);
-      line = { text, engine: m.engine, currentOnly: m.currentOnly === true && !m.fallback && Array.isArray(m.rects), frameLayout: m.frameLayout, previousCells: Array.isArray(m.previousCells) ? m.previousCells : null, nativeCells: Array.isArray(m.nativeCells) && m.nativeCells.length === [...text].length ? m.nativeCells : null, fallback: m.fallback === true, approx: m.approx === true, listed: m.listed === true, emBox: m.emBox > 0 ? m.emBox : 0, rects: m.rects, client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight] };
+      line = { text, engine: m.engine, currentOnly: m.currentOnly === true && !m.fallback && Array.isArray(m.rects), frameLayout: m.frameLayout, previousCells: Array.isArray(m.previousCells) ? m.previousCells : null, nativeCells: Array.isArray(m.nativeCells) && m.nativeCells.length === [...text].length ? m.nativeCells : null, fallback: m.fallback === true, approx: m.approx === true, listed: m.listed === true, over: m.over > 0 ? m.over : 0, emBox: m.emBox > 0 ? m.emBox : 0, rects: m.rects, client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight] };
       if (!m.fallback && !placesCome) { placesCome = true; if (profileOn('page.placesOverFlow')) b.islandPage?.placed?.(); }
     } schedule(); }
   const pageGone = () => { for (const n of document.querySelectorAll('.megulit-old-line')) n.remove(); clones.clear(); document.body.classList.remove('megulit-place-asleep'); };

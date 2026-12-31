@@ -60,6 +60,7 @@
   - MED：[engine-med-embed.md](engine-med-embed.md) 正文是每帧重画的字表，用全透明画就藏住了
   - QLIE：[engine-qlie-embed.md](engine-qlie-embed.md) 正文写在一张图上，不把图贴到画面就藏住了；按程序自带的类名找函数
   - Luca System：[engine-luca-embed.md](engine-luca-embed.md) 64 位，每帧重画的行，消息窗里最后画的那段是正文，跳过不画
+  - HuneX GGE：[engine-hunex-embed.md](engine-hunex-embed.md) 64 位，正文在一张单独的页面精灵上，合成时跳过
   - 不分引擎，字只画一次、存成字图反复贴的老游戏：[engine-kept-glyphs-embed.md](engine-kept-glyphs-embed.md) 从画字函数往上找到贴字的那一步，贴完把当前句的点从画布上取下来，字图不碰
   - Silky's（Unicode 剧本）：[engine-silky-embed.md](engine-silky-embed.md) 图片字库、只画一次，正文逐字跳过，关隐藏时补画
   - 认不出引擎、逐字向 GDI 要字形：[engine-gdi-glyph.md](engine-gdi-glyph.md) 从调用者手里找笔的位置，拿字形对画面定偏移
@@ -102,6 +103,7 @@
 
 ### 服务器与官网
 
+- [video-source.md](video-source.md) **[权威]** 本地视频服务的 HTTP 协议。写自己的视频服务、改 `services/video/video-service.cjs` 时读。
 - [ADAPTER-PACKS.md](ADAPTER-PACKS.md) **[权威]** 探针、脱敏结构、适配包的上传规则。动任何上传或 relay 适配相关代码前读。
 - [seed-admin-api.md](seed-admin-api.md)、[seed-admin-dashboard.md](seed-admin-dashboard.md) Seed 管理 API 与 relay 仪表盘。
 - [enhanced-seed-queue.md](enhanced-seed-queue.md) Seed 审核队列与可信主机。

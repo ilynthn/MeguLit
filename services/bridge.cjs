@@ -573,10 +573,10 @@ function importedExecutable(db,id,file,language){
   db.prepare('UPDATE games SET original=? WHERE id=?').run(JSON.stringify(original),id);
 }
 function scriptSettings(){return new(require('./settings.cjs').Settings)(root);}
-function scriptActivity({hasPairs,embedded=false,perGame=false}){
+function scriptActivity({hasPairs,embedded=false,perGame=false,japaneseOnly=false}){
  const prefs=scriptSettings().read('translation');
  const enabled=prefs.scriptTranslation!==false,english=prefs.learnerLanguage==='en';
- return {hasPairs,enabled,english,embedded,...(perGame?{perGame:true}:{}),active:hasPairs&&(enabled||perGame)&&!english};
+ return {hasPairs,enabled,english,embedded,...(perGame?{perGame:true}:{}),...(japaneseOnly&&!hasPairs?{japaneseOnly:true}:{}),active:hasPairs&&(enabled||perGame)&&!english};
 }
 function enableRestoredTranslation(pairing,runtime){
  try{
@@ -653,6 +653,7 @@ async function dispatch(request,runtime=null) {
       await runtime.reader.stop();
       runtime.reader=null;
     }
+    await runtime?.bangumiSync?.stop();if(runtime)runtime.bangumiSync=null;
     const imports=require('./novel/import-folders.cjs');
     await imports.stop(runtime);
     try{
@@ -666,11 +667,13 @@ async function dispatch(request,runtime=null) {
       }
       require('./novel/hosted/index.cjs').invalidate(runtime,root);
       return restored;
-    }finally{imports.resume(root,runtime);}
+    }finally{imports.resume(root,runtime);runtime?.bangumi?.().start();}
   }
   if(request.action==='history_translate'){if(!runtime)throw Error('RUNTIME_REQUIRED');return runtime.history().ensure(Number(request.id),request.kind==='example');}
   /* E378 account + cloud sync (services/account.cjs); opens the store itself */
   if(String(request.action).startsWith('account_'))return await require('./account.cjs').handle(root,request);
+  /* the user's Bangumi collection (services/bangumi-sync); opens the store itself, its long work runs in the background */
+  if(String(request.action).startsWith('bangumi_')){if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return await runtime.bangumi().handle(request);}
   // Both reader hosts only use home.preferences. A normal home still loads the library below.
   if(request.action==='preferences'||(request.action==='home'&&request.preferencesOnly===true)){
     store.initializeForSettings(root);
@@ -708,10 +711,13 @@ async function dispatch(request,runtime=null) {
         /* 2026-12-12 a word moving up a step is experience (services/xp.cjs, each step once) */
         let xp=null;if(status>(from??0)){try{xp=require('./xp.cjs').award(db,root,'wordStatus',{id,from,to:status});}catch(error){console.warn('xp word status',error.message);}}return {id,status,xp};}
       case 'library_scan':case 'library_find_steam':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.call(request);
-      case 'reader_detach':case 'reader_attach':case 'reader_standby':case 'model_status':case 'study_model':case 'game_memory_get':case 'game_memory_edit':case 'model_advice':case 'local_models':case 'model_download':case 'model_cancel':case 'model_remove':case 'pack_status':case 'pack_download':case 'pack_cancel':case 'local_start':case 'local_stop':case 'runtime_download':case 'runtime_cancel':case 'speakers':case 'speakers_cached':case 'speech_status':case 'speech_preview':case 'sentence_voice':case 'sentence_voice_has':case 'kana_speak':case 'tokenize':case 'translate_preview':
+      case 'reader_detach':case 'reader_attach':case 'reader_standby':case 'model_status':case 'study_model':case 'game_memory_get':case 'game_memory_edit':case 'model_advice':case 'local_models':case 'model_download':case 'model_cancel':case 'model_remove':case 'study_dict_status':case 'study_dict_download':case 'study_dict_cancel':case 'study_dict_remove':case 'pack_status':case 'pack_download':case 'pack_cancel':case 'local_start':case 'local_stop':case 'runtime_download':case 'runtime_cancel':case 'speakers':case 'speakers_cached':case 'speech_status':case 'speech_preview':case 'sentence_voice':case 'sentence_voice_has':case 'kana_speak':case 'tokenize':case 'translate_preview':
         if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return await runtime.call(request);
       /* one scope for the home request: refreshInBackground's check and the model judge each game's work once (core/request-cache.cjs) */
       case 'home': return require('../core/request-cache.cjs').within(()=>{try{require('./import-source.cjs').backfill(db);}catch{}try{require('./game-metadata.cjs').refreshInBackground(db,root,()=>runtime?.emit('library-updated',{}));}catch{}return {...store.home(db,root),launchDefaults:require('./launch-options.cjs').defaults(root)};});
+      /* 看视频（services/video/）：库里的视频、三种来源、播放和字幕 */
+      case 'video_shelf':case 'video_open_local':case 'video_servers':case 'video_service':case 'video_browse':case 'video_resume':case 'video_picture':case 'video_poster':case 'video_cancel':case 'video_add':case 'video_keep':case 'video_detail':case 'video_open_link':case 'video_component':case 'video_join':case 'video_apart':case 'video_lookup':case 'video_match':case 'video_form':case 'video_rename':case 'video_play':case 'video_switch':case 'video_cues':case 'video_stop':case 'video_problem':case 'video_subtitle':case 'video_progress':case 'video_offset':case 'video_layout':case 'video_still':case 'video_cover':case 'video_clip':case 'video_remove':
+        if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');{const done=await (runtime.videoHost??=require('./video/index.cjs')).dispatch(request,{db,root});/* 看完一集：Bangumi 那边的进度跟着走 */if(request.action==='video_progress'&&done?.finished)runtime.bangumi?.().poke();return done;}
       case 'novel_edition_candidates':case 'novel_edition_pair':case 'novel_language_link':
       case 'novel_presets':
       case 'novel_hosted_library':case 'novel_import_folders':case 'novel_picture_page':
@@ -727,7 +733,7 @@ async function dispatch(request,runtime=null) {
       case 'review_full':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().full(String(request.platform),String(request.url||''));
       case 'game_reviews':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().page(String(request.id),String(request.platform),request.page,request.size,String(request.lang||'all'));
       case 'reviews_translate':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().translate(request.texts,String(request.target),String(request.source||'auto'));
-      case 'open_source':{const url=new URL(String(request.url));if(url.protocol!=='https:'||!['vndb.org','store.steampowered.com','steamcommunity.com','bgm.tv','2dfan.com','erogamescape.dyndns.org','erogamescape.org','github.com','plicy.net','megulit.com','platform.deepseek.com','cloud.siliconflow.cn','bailian.console.aliyun.com','aistudio.google.com','apps.ankiweb.net','zh.moegirl.org.cn','ndlsearch.ndl.go.jp','openlibrary.org','data1.library.sh.cn','book.douban.com','bookmeter.com','anilist.co','myanimelist.net','ncode.syosetu.com','novelcom.syosetu.com','manga.bilibili.com','weread.qq.com','qm.qq.com','ankiweb.net','platform.kimi.com','bigmodel.cn','ark.volcengine.com','platform.openai.com','platform.claude.com','console.x.ai','console.mistral.ai','openrouter.ai','www.deepl.com','portal.azure.com','fanyi-api.baidu.com','ai.youdao.com','console.cloud.tencent.com','ram.console.aliyun.com','platform.caiyunapp.com','niutrans.com','console.cloud.google.com','console.yandex.cloud','ollama.com','lmstudio.ai','huggingface.co'].includes(url.hostname)||url.username||url.password)throw Error('INVALID_SOURCE_URL');await require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
+      case 'open_source':{const url=new URL(String(request.url));if(url.protocol!=='https:'||!['vndb.org','store.steampowered.com','steamcommunity.com','bgm.tv','next.bgm.tv','2dfan.com','erogamescape.dyndns.org','erogamescape.org','github.com','plicy.net','megulit.com','platform.deepseek.com','cloud.siliconflow.cn','bailian.console.aliyun.com','aistudio.google.com','apps.ankiweb.net','zh.moegirl.org.cn','ndlsearch.ndl.go.jp','openlibrary.org','data1.library.sh.cn','book.douban.com','bookmeter.com','anilist.co','myanimelist.net','ncode.syosetu.com','novelcom.syosetu.com','manga.bilibili.com','weread.qq.com','qm.qq.com','ankiweb.net','platform.kimi.com','bigmodel.cn','ark.volcengine.com','platform.openai.com','platform.claude.com','console.x.ai','console.mistral.ai','openrouter.ai','www.deepl.com','portal.azure.com','fanyi-api.baidu.com','ai.youdao.com','console.cloud.tencent.com','ram.console.aliyun.com','platform.caiyunapp.com','niutrans.com','console.cloud.google.com','console.yandex.cloud','ollama.com','lmstudio.ai','huggingface.co'].includes(url.hostname)||url.username||url.password)throw Error('INVALID_SOURCE_URL');await require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
       case 'game_locale_mode':{
         const id=String(request.id),row=db.prepare('SELECT original FROM games WHERE id=? AND removed_at IS NULL').get(id);
         if(!row)throw Error('GAME_NOT_FOUND');
@@ -748,7 +754,7 @@ async function dispatch(request,runtime=null) {
         const discover=request.discover===true&&prefs.scriptTranslation!==false&&prefs.learnerLanguage!=='en';
         const pairing=await (discover?worker.findLocalPairs(root,id):worker.run(root,'localPairs',[id]));
         if(discover&&pairing.hasPairs)runtime?.reader?.refreshTextSource?.({force:false});
-        return scriptActivity(pairing);}
+        return scriptActivity({...pairing,japaneseOnly:require('./original-text.cjs').japaneseOnly(root,id)});}
       case 'text_source_toggle':{
         if(typeof request.enabled!=='boolean')throw Error('INVALID_TEXT_SOURCE');
         const id=String(request.id),worker=require('./text-source-worker.cjs'),settings=scriptSettings();
@@ -759,7 +765,7 @@ async function dispatch(request,runtime=null) {
           pairing=await worker.findLocalPairs(root,id,{force:true}).catch(()=>pairing);
           if(pairing.hasPairs)runtime?.reader?.refreshTextSource?.({force:false});
         }
-        return scriptActivity(pairing);}
+        return scriptActivity({...pairing,japaneseOnly:require('./original-text.cjs').japaneseOnly(root,id)});}
       case 'text_source_status':{const ot=require('./original-text.cjs'),id=String(request.id);
         if(request.passive!==true)ot.autoPatchLater(root,id,()=>runtime?.reader?.refreshTextSource?.(),{force:!!request.search});
         else if(request.search){
@@ -836,8 +842,10 @@ async function dispatch(request,runtime=null) {
       /* 2026-11-15 学习 › 词典 「加入 Anki」: the in-game card path (reader v4 'anki') with a dictionary entry and no game context */
       case 'dictionary_anki':{if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');const word=String(request.word||'').trim().slice(0,40);if(!word)throw Error('WORD_NOT_FOUND');
         const reader=runtime.reader??=new(require('./reader.cjs').Reader)(runtime);
-        return await reader.v4('anki',{dictionary:true,studyLanguage:request.studyLanguage,...(request.studyLanguage&&{entryId:request.entryId}),text:word,start:0,end:[...word].length,sentence:String(request.sentence||'').slice(0,1000),translation:String(request.translation||'').slice(0,1000),...require('./learning-books.cjs').source(db,request.bookId)});}
-      case 'study_words':return require('./game-detail.cjs').studyWords(db,root);
+        return await reader.v4('anki',{dictionary:true,studyLanguage:request.studyLanguage,...(request.studyLanguage&&{entryId:request.entryId}),text:word,start:0,end:[...word].length,sentence:String(request.sentence||'').slice(0,1000),translation:String(request.translation||'').slice(0,1000),...require('./learning-books.cjs').source(db,request.bookId),source:require('./learning-books.cjs').cardSource(db,root,request.bookId)||{kind:'other'}});}
+      case 'study_words':return require('./game-detail.cjs').studyWords(db,root,{language:request.studyLanguage});
+      /* the languages of the learning pages' switch (web/learning-language.js), most words first */
+      case 'learning_languages':return require('./learning-language.cjs').languages(db);
       /* 2026-12-11 游戏详情 → 引擎开关: the switches this game's engine layer reads, stored as this exe's user layer (services/engine-options.cjs) */
       case 'game_engine_options':case 'game_engine_options_save':{const game=store.game(db,root,request.id);if(!game)throw Error('GAME_NOT_FOUND');
         const options=require('./engine-options.cjs'),target=require('./emulator-games.cjs').forOptions(db,game);
@@ -885,7 +893,7 @@ async function dispatch(request,runtime=null) {
       /* 2026-11-28 排行榜 · 作品榜: Galgame / light novel / otome rankings from the relay (services/charts.cjs) */
       case 'charts_view':return await require('./charts.cjs').view(root,db,{board:String(request.board||''),source:String(request.source||'')});
       /* 首页（web/home-discover.js）的内容：VNDB 和 Bangumi 的公开数据（services/home-feed.cjs） */
-      case 'home_feed':return await require('./home-feed.cjs').feed(root,{db,genres:Array.isArray(request.genres)?request.genres.map(String).slice(0,4):[]});
+      case 'home_feed':return await require('./home-feed.cjs').feed(root,{db,genres:Array.isArray(request.genres)?request.genres.map(String).slice(0,4):[],onlyManga:request.manga===true,retry:request.retry===true});
       case 'home_image':return await require('./home-feed.cjs').image(root,String(request.url||''));
       case 'home_subject':return await require('./home-feed.cjs').subject(root,String(request.id||''));
       case 'home_synopsis':return await require('./home-feed.cjs').synopsis(root,String(request.vndb||''),{title:String(request.title||''),latin:String(request.latin||''),locale:String(request.locale||'zh'),synopses:runtime?.metadata?.().synopses});
@@ -1020,7 +1028,7 @@ async function dispatch(request,runtime=null) {
       /* the add dialog's name for a picked program: the seed's work name, else VNDB's, else the folder name (core/library-title.cjs) */
       case 'game_title_lookup':{const file=String(request.executable||'').trim();return await require('./game-enrichment.cjs').lookupTitle(root,require('./launch-script.cjs').gameExecutable(file)||file);}
       case 'hidden_games':return db.prepare('SELECT id,title FROM games WHERE hidden_at IS NOT NULL AND removed_at IS NULL ORDER BY title').all();
-      case 'library_set_status':return require('./library-item-actions.cjs').setStatus(db,request);
+      case 'library_set_status':{const saved=require('./library-item-actions.cjs').setStatus(db,request);runtime?.bangumi?.().poke();return saved;}
       case 'library_open_directory':return await require('./library-item-actions.cjs').openDirectory(db,root,request);
       case 'set_game_hidden':{
         const result=db.prepare('UPDATE games SET hidden_at=? WHERE id=? AND removed_at IS NULL').run(request.hidden===true?Math.floor(Date.now()/1000):null,String(request.id));
@@ -1110,8 +1118,8 @@ async function dispatch(request,runtime=null) {
       case 'learning_level':return require('./learning-level.cjs').get(root);
       case 'learning_level_set':return require('./learning-level.cjs').set(db,root,{level:String(request.level||''),kana:request.kana});
       case 'kana_game_words':return require('./kana.cjs').gameWords(db,request.words);
-      case 'vocabulary':{/* 2026-11-12 each saved word carries its JLPT level (N5–N1) when the open JLPT list has it */const rows=db.prepare('SELECT v.id,v.spelling,v.reading,v.definitions,v.status,v.created_at,e.text AS example_text,e.game_id AS example_game_id,g.title AS example_title FROM visible_vocabulary v LEFT JOIN visible_examples e ON e.id=(SELECT id FROM visible_examples WHERE word_id=v.id ORDER BY id DESC LIMIT 1) LEFT JOIN games g ON g.id=e.game_id ORDER BY v.created_at DESC,v.id DESC LIMIT 1000').all();let jlpt=null;try{jlpt=require('./learning-insights.cjs').loadJlpt();}catch{}return jlpt?rows.map(r=>({...r,jlpt:(jlpt.byForm.get(r.spelling)||jlpt.byForm.get(r.reading)||null)?.level||null})):rows;}
-      case 'sentences':return require('./saved-sentences.cjs').list(db,{source:request.source});
+      case 'vocabulary':{require('./learning-language.cjs').install(db);/* 2026-11-12 each saved word carries its JLPT level (N5–N1) when the open JLPT list has it */const rows=db.prepare('SELECT v.id,v.spelling,v.reading,v.definitions,v.status,v.created_at,learning_word(v.original) AS language,e.text AS example_text,e.game_id AS example_game_id,g.title AS example_title FROM visible_vocabulary v LEFT JOIN visible_examples e ON e.id=(SELECT id FROM visible_examples WHERE word_id=v.id ORDER BY id DESC LIMIT 1) LEFT JOIN games g ON g.id=e.game_id ORDER BY v.created_at DESC,v.id DESC LIMIT 1000').all();let jlpt=null;try{jlpt=require('./learning-insights.cjs').loadJlpt();}catch{}return jlpt?rows.map(r=>({...r,jlpt:r.language==='ja'&&(jlpt.byForm.get(r.spelling)||jlpt.byForm.get(r.reading)||null)?.level||null})):rows;}
+      case 'sentences':return require('./saved-sentences.cjs').list(db,{source:request.source,language:request.studyLanguage});
       case 'sentence_save':{const r=require('./saved-sentences.cjs').save(db,{gameId:request.gameId,text:request.text,translation:request.translation,source:request.source});/* a new sentence of the game being read: its clean picture when one matches (async) */if(r.created&&r.game_id&&runtime?.reader?.gameId===r.game_id)require('./sentence-scenes.cjs').attach(runtime.reader,r.id);/* 2026-11-15 its game voice (async) */if(r.id)require('./saved-line-voice.cjs').attach({root,reader:runtime?.reader?.gameId===r.game_id?runtime.reader:null},r.id,r.text);runtime?.emit?.('reader-event',{type:'sentence-saved'});return r;}
       case 'sentence_delete':{const r=require('./saved-sentences.cjs').remove(db,{id:request.id,gameId:request.gameId,text:request.text},{root});runtime?.emit?.('reader-event',{type:'sentence-saved'});return r;}
       case 'sentence_state':return require('./saved-sentences.cjs').state(db,{gameId:request.gameId,text:request.text});
@@ -1165,6 +1173,11 @@ async function dispatch(request,runtime=null) {
       case 'detail_banner':return require('./detail-banner.cjs').banner(db,root,request);
       /* 人气 of the works the online results name (web/result-rank.js) */
       case 'work_popularity':return require('./work-store.cjs').popularity(request.titles);
+      /* the official stores' results beside them (web/official-stores.js) */
+      case 'store_list':return require('./official-stores.cjs').shared.list(root);
+      case 'store_search':return require('./official-stores.cjs').shared.search(root,request);
+      case 'store_cover':return require('./official-stores.cjs').shared.cover(String(request.url||''));
+      case 'store_open':return require('./official-stores.cjs').shared.open(String(request.url||''),spawn);
       case 'library_favorite':return require('./library-marks.cjs').favorite(db,request);
       case 'library_favorite_set':return require('./library-marks.cjs').setFavorite(db,request);
       case 'library_marks':return require('./library-marks.cjs').marks(db,request);
@@ -1183,7 +1196,7 @@ async function dispatch(request,runtime=null) {
         try{const learning=runtime?.learning?.();if(learning?.installed?.())extra.sentenceHtml=require('../core/example-ruby.cjs').exampleCardHtml(text,learning.readings.resolve(await learning.tokenize(text)),{pairs:Array.isArray(e.ruby)&&e.ruby.length?e.ruby:require('./example-ruby.cjs').gameRubyOf(db,text),start,end});}catch{}
         if(!extra.sentenceHtml){const chars=[...text],h=v=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));extra.sentenceHtml=h(chars.slice(0,start).join(''))+'<b class="tm-hl">'+h(chars.slice(start,end).join(''))+'</b>'+h(chars.slice(end).join(''));}
         const config=runtime?.config?.()||store.readJSON(path.join(root,'data','config','v4-preferences.json'));
-        return await new(require('../core/anki.cjs').Anki)().sync(grammar.ankiWord(String(request.point||''),String(request.title||''),String(request.gist||''),{text},request.level),config,null,extra);
+        return await require('./card-queue.cjs').of(root).save(grammar.ankiWord(String(request.point||''),String(request.title||''),String(request.gist||''),{text},request.level),config,null,extra,{client:new(require('../core/anki.cjs').Anki)()});
       }
       /* 2026-11-14 读过的词 › JLPT 覆盖: one level's words (optionally one game's), and meanings for the rows on screen */
       case 'jlpt_words':return require('./learning-insights.cjs').jlptWords(db,{level:String(request.level||''),gameId:typeof request.gameId==='string'&&request.gameId?request.gameId:null});

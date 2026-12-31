@@ -7,6 +7,7 @@
    turned on in Alt+T counts as answered too, and turning the switch there, on or off, marks it answered (gal.js currentForm).
    A display-only entry is not a placed one: the work still starts at the new-work place (game-profile.js capsuleOnly). The program never picks: nothing here runs without the user's click. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const floatingBox=require('../web/reader/modules/floating-box.js');
 const DISPLAYS=['embed','cover'];
 const file=root=>path.join(root,'data','config','game-style-profiles.json');
 /* the whole document, untouched except for the one entry: an unreadable file is never overwritten */
@@ -40,6 +41,8 @@ function displayOf(prefs){
 }
 /* available: the work can hold the setting (its program file is there); ask: it has not been answered yet; value: '' until it is */
 async function state(db,root,id){
+ /* one way to show it: nothing to ask or to choose, whatever was answered before */
+ if(!floatingBox.shown)return {available:false,ask:false,value:''};
  const key=await keyOf(root,game(db,id));
  if(!key)return {available:false,ask:false,value:''};
  const value=displayOf(readDocument(root).entries?.[key]?.prefs);

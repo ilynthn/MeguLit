@@ -187,7 +187,7 @@ html:not(#t1):not(#t2):not(#t3) body .td-scene,html:not(#t1):not(#t2):not(#t3) b
 .td-bare{background:radial-gradient(90% 80% at 50% 0,#2a1f24 0,#151012 70%)}
 .td-top{display:flex;align-items:center;gap:14px;height:34px;padding:0 14px;border-bottom:1px solid rgba(237,181,110,.1);font-size:11px;color:#b49c8e;flex:none}
 .td-top span[aria-current]{color:#f1e0d2;font-weight:600;box-shadow:inset 0 -2px 0 #c8323c;padding:9px 0}
-.td-top em{flex:1}
+.td-top em{flex:1}.td-top .td-feedback{color:#edb56e;font-weight:600}
 .td-logo{width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,#c8323c,#7a1f2b)}
 .td-me{width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,#edb56e,#b22730)}
 .td-body{position:relative;flex:1;min-height:0;padding:14px 18px;display:flex;flex-direction:column;gap:12px}

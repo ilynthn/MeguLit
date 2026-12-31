@@ -60,9 +60,11 @@ function gameActivity(db, id) {
 
   let jlpt = null;
   try { jlpt = require('./learning-insights.cjs').loadJlpt(); } catch { /* no level table: the hard-word count is left out */ }
-  const level = w => jlpt ? (jlpt.byForm.get(w.spelling) || jlpt.byForm.get(w.reading) || null)?.level || '' : '';
+  /* JLPT levels are for Japanese words: an English one never counts as hard */
+  const { recorded } = require('./learning-language.cjs');
+  const level = w => jlpt && (recorded(w.original) || 'ja') === 'ja' ? (jlpt.byForm.get(w.spelling) || jlpt.byForm.get(w.reading) || null)?.level || '' : '';
   const firstLine = db.prepare('SELECT text,translation FROM examples WHERE word_id=? AND game_id=? AND length(trim(text))>0 ORDER BY created_at,id LIMIT 1');
-  const words = db.prepare(`SELECT v.id,v.spelling,v.reading,v.definitions,MIN(e.created_at) first_at FROM examples e JOIN vocabulary v ON v.id=e.word_id
+  const words = db.prepare(`SELECT v.id,v.spelling,v.reading,v.definitions,v.original,MIN(e.created_at) first_at FROM examples e JOIN vocabulary v ON v.id=e.word_id
     WHERE e.game_id=? GROUP BY v.id ORDER BY first_at,v.id`).all(id);
   for (const w of words) {
     const event = slot(w.first_at, 'words', () => ({ count: 0, hard: jlpt ? 0 : null, words: [] }));

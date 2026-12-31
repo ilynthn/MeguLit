@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import {keptText} from './anki-queue.js';
 import { applyType, bindType, cleanType, typePanel, typeStyle, typeDefaults } from './novel-reader-type.js';
 import { pageTurns, readerIcon, readerLabels, readerMenu, lookupTools, bindReaderLookupSettings, readerSettings, readerCustomSettings, translationModes, showReadingProgress, syncReaderRange, requestReaderFullscreen, settleReaderViewport, createNovelHistory, historySentences, createPassageSampler, createReadingClock } from './novel-reader-controls.js';
 import { createReaderCurl, stopReaderTurn, turnReaderPage } from './novel-reader-turn.js';
@@ -2236,8 +2237,8 @@ export async function openReader(host, ctx) {
           if (!row) return;
           event.currentTarget.disabled = true;
           try {
-            await api('dictionary_anki', { bookId: id, word: row.word || String(row.text || '').slice(0, 20), sentence: row.text, translation: row.translation || '' });
-            toast(w.cardDone);
+            const made = await api('dictionary_anki', { bookId: id, word: row.word || String(row.text || '').slice(0, 20), sentence: row.text, translation: row.translation || '' });
+            toast(made?.queued ? keptText(locale) : w.cardDone);
             event.currentTarget.textContent = w.cardDone;
           } catch (error) {
             event.currentTarget.disabled = false;

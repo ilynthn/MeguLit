@@ -88,6 +88,7 @@ html:not(#ah1):not(#ah2):not(#ah3):not(#ah4):not(#ah5):not(#ah6):not(#ah7):not(#
 & .adp-row[aria-selected=true] .adp-name{font-weight:700}
 & .adp-row:focus-visible{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mgc-red) 60%,transparent)}
 & .adp-name{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+& .adp-lang{flex:none;color:var(--mgc-ink-3);font:400 12px/20px var(--mgc-ui)}
 & .adp-twist{all:unset;box-sizing:border-box;width:24px;height:24px;display:grid;place-items:center;border-radius:6px;color:var(--mgc-ink-2);cursor:pointer}
 & button.adp-twist::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform var(--mgc-t)}
 & .adp-row[aria-expanded=true]>button.adp-twist::before{transform:rotate(45deg)}
@@ -163,6 +164,28 @@ html:not(#ah1):not(#ah2):not(#ah3):not(#ah4):not(#ah5):not(#ah6):not(#ah7):not(#
 & .review-card.anki-off .ao-link{appearance:none;height:auto!important;min-height:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;
  color:var(--mgc-ink-2)!important;font:400 14px/20px var(--nav-sans)!important;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--mgc-ink-2) 40%,transparent);text-underline-offset:4px;cursor:pointer}
 & .review-card.anki-off .ao-link:hover{color:var(--mgc-ink)!important;text-decoration-color:currentColor}
+/* cards kept until Anki takes them (anki-queue.js) */
+& .review-card>.anki-queue{grid-column:1/-1;width:100%;margin-top:24px!important;font:400 14px/20px var(--nav-sans);color:var(--mgc-ink-2)}
+& .review-card>.anki-queue[hidden]{display:none}
+& .anki-queue .aq-line{margin:0!important;padding:0!important;font:inherit!important;color:inherit!important;font-variant-numeric:tabular-nums}
+& .anki-queue .aq-refused{margin:0;padding:0;border:0;background:none}
+& .anki-queue .aq-line+.aq-refused{margin-top:8px}
+& .anki-queue summary{display:inline-flex;align-items:center;gap:8px;list-style:none;cursor:pointer;color:var(--ao-warn,#e0a458);font:inherit}
+& .anki-queue summary::-webkit-details-marker{display:none}
+& .anki-queue summary::after{content:"";width:6px;height:6px;margin-top:-4px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
+& .anki-queue details[open]>summary::after{margin-top:4px;transform:rotate(-135deg)}
+& .anki-queue ul{list-style:none;margin:8px 0 0;padding:0;max-height:240px;overflow:auto;scrollbar-width:thin}
+& .anki-queue li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:0 8px;margin:0;padding:8px 0;border:0;border-radius:0;background:none;box-shadow:none}
+& .anki-queue li b{grid-column:1;font:600 14px/20px var(--nav-sans);color:var(--mgc-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& .anki-queue li span{grid-column:1;grid-row:2;font-size:12px;line-height:16px;overflow-wrap:anywhere}
+& .anki-queue li button{grid-row:1/3}
+& .anki-queue button{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;height:32px;padding:0 12px;border:1px solid color-mix(in srgb,var(--mgc-ink) 18%,transparent);border-radius:999px;
+ background:linear-gradient(180deg,color-mix(in srgb,var(--mgc-ink) 12%,transparent),color-mix(in srgb,var(--mgc-ink) 4%,transparent));color:var(--mgc-ink);font:500 12px/16px var(--nav-sans);cursor:pointer}
+& .anki-queue [data-retry-all]{margin-top:8px}
+& .anki-queue button:hover:not(:disabled){border-color:color-mix(in srgb,var(--mgc-red) 70%,transparent)}
+& .anki-queue button:focus-visible,& .anki-queue summary:focus-visible{outline:2px solid var(--mgc-red-ink);outline-offset:2px}
+& .anki-queue button:disabled{opacity:.5;cursor:progress}
+& .anki-queue button[data-armed]{border-color:color-mix(in srgb,var(--mgc-red) 70%,transparent);color:var(--mgc-red-ink)}
 }
 @media (max-width:900px){
  html:not(#ah1):not(#ah2):not(#ah3):not(#ah4):not(#ah5):not(#ah6):not(#ah7):not(#ah8):not(#ah9):not(#ah10) body{

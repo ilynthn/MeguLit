@@ -141,7 +141,7 @@ export function mountWords(target,{words=[],lookupOnly=[],counts,locale='zh',esc
 
  const row=w=>{const len=[...String(w.spelling||'')].length,sel=w.id===state.cur;
   return `<li class="esr-row${sel?' is-cur':''}" role="option" id="esr-o-${esc(String(w.id))}" data-id="${esc(String(w.id))}" aria-selected="${sel}" tabindex="${sel?0:-1}" style="--len:${Math.max(3,len)}">`+
-   `<span class="esr-w" lang="ja">${rubyHTML(w.spelling,w.reading,esc)}</span><span class="esr-g"><span class="esr-gm">${meansFit(w.means,3,15).map(esc).join('<i class="sep">·</i>')||'—'}</span>${w.lookupOnly?`<span class="esr-mt">${esc(t.notSaved)}</span>`:meter(w.status,t,esc)}`+
+   `<span class="esr-w" lang="${w.language||'ja'}">${rubyHTML(w.spelling,w.reading,esc)}</span><span class="esr-g"><span class="esr-gm">${meansFit(w.means,3,15).map(esc).join('<i class="sep">·</i>')||'—'}</span>${w.lookupOnly?`<span class="esr-mt">${esc(t.notSaved)}</span>`:meter(w.status,t,esc)}`+
    (state.filter==='often'?`<span class="cnt" title="${esc(t.oftenTitle(w.lookups))}">${w.lookups}</span>`:`<span class="cnt" title="${esc(t.metTitle(w.met))}">×${w.met}</span>`)+`</span></li>`;};
 
  /* the met-by-day strip: the last six days this word turned up here, its first day marked when it is among them */
@@ -165,7 +165,7 @@ export function mountWords(target,{words=[],lookupOnly=[],counts,locale='zh',esc
   const manage=!w.lookupOnly&&(onStatus||onDelete)?`<div class="esr-manage">${onStatus?`<div class="esr-status" data-select-center><span aria-hidden="true">${esc(t.status)}</span><select data-status aria-label="${esc(t.mastery)}">${t.levels.map((name,i)=>`<option value="${i}"${level(w.status)===i?' selected':''}>${esc(name)}</option>`).join('')}</select></div>`:''}${onDelete?`<button type="button" class="secondary esr-del" data-del title="${esc(t.delTitle)}" aria-label="${esc(t.delTitle)}">${IC.trash}${esc(t.del)}</button>`:''}</div>`:'';
   const cap=w.lookupOnly?t.lookupOnly:w.inAnki?t.inAnki:t.notAnki;
   return `<div class="esr-cap"><span>${esc(t.current)}</span><span${w.inAnki?' class="on"':''}>${esc(cap)}</span></div>
-   <div class="esr-th"><h3 class="esr-t" lang="ja" style="--len:${Math.max(2,[...String(w.spelling||'')].length)}">${rubyHTML(w.spelling,w.reading,esc)}</h3>${w.lookupOnly?`<span class="esr-n" title="${esc(t.oftenTitle(w.lookups))}">${esc(t.often)}<b>${w.lookups}</b></span>`:`<span class="esr-n" title="${esc(t.metTitle(w.met))}">${esc(t.met)}<b>×${w.met}</b></span>`}</div>
+   <div class="esr-th"><h3 class="esr-t" lang="${w.language||'ja'}" style="--len:${Math.max(2,[...String(w.spelling||'')].length)}">${rubyHTML(w.spelling,w.reading,esc)}</h3>${w.lookupOnly?`<span class="esr-n" title="${esc(t.oftenTitle(w.lookups))}">${esc(t.often)}<b>${w.lookups}</b></span>`:`<span class="esr-n" title="${esc(t.metTitle(w.met))}">${esc(t.met)}<b>×${w.met}</b></span>`}</div>
    <i class="esr-bar" aria-hidden="true"></i>
    <div class="esr-mid${plate?'':' no-plate'}">${plate}<div class="esr-ms"><ol class="esr-mean">${meanList(w)}</ol>${more}</div></div>
    ${onLookup||manage?`<div class="esr-act">${onLookup?`<button type="button" class="secondary" data-dict>${IC.book}${esc(t.dict)}</button>`:''}${manage}</div>`:''}

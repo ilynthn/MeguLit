@@ -219,7 +219,9 @@ img{-webkit-user-drag:none}
 
 .main .page-header:has(.page-tools:empty){display:none}
 /* page transition */
-.main.g-enter>:not(.tabs,#library-results,.field-search){animation:g-enter 280ms var(--g-ease) both}
+/* 2026-12-31 backwards, not both: kept after the end, translateY(8px)→none leaves transform:translateY(0) on every part of the page, and a
+   fixed menu inside one (the work page's 启动选项) was placed and stacked inside that part, under the parts below it */
+.main.g-enter>:not(.tabs,#library-results,.field-search){animation:g-enter 280ms var(--g-ease) backwards}
 @keyframes g-enter{from{opacity:0;transform:translateY(8px)}}
 @media (prefers-reduced-motion:reduce){.main.g-enter>:not(.tabs,#library-results,.field-search){animation:none}}
 /* shelf: covers scale continuously with the window, extra ones slide off the right edge */
@@ -278,7 +280,7 @@ img{-webkit-user-drag:none}
 .main .settings-content{scroll-behavior:smooth}
 .main .settings-nav{scroll-behavior:smooth}
 .main .settings-content .settings-row input[type=range]{width:min(280px,46%)!important;flex:none}
-.main .settings-content.g-enter>:not(.settings-search,.settings-search-results){animation:g-enter 240ms var(--g-ease) both}
+.main .settings-content.g-enter>:not(.settings-search,.settings-search-results){animation:g-enter 240ms var(--g-ease) backwards}
 @media(prefers-reduced-motion:reduce){.main .settings-content.g-enter>:not(.settings-search,.settings-search-results){animation:none}}
 
 /* ===== E216.4 ===== */

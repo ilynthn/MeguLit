@@ -11,7 +11,7 @@ import { KINDS, STATUS_KEYS, libraryStatusName } from './library-items.js';
 const messages = {
   zh: {
     filter: '筛选', clear: '清空', total: count => `${count} 部`, pending: '作品资料更新中', hint: '选几个条件来筛选库', find: facet => `在「${facet}」里找`, remove: name => `移除「${name}」`,
-    kind: { gal: 'Galgame', otome: '乙女游戏', novel: '小说', comic: '漫画' },
+    kind: { gal: 'Galgame', otome: '乙女游戏', novel: '小说', comic: '漫画', video: '影视' },
     facets: { kind: '作品类型', sub: '细分类别', genres: '类型', themes: '题材', brand: '品牌 / 社团', length: '时长', year: '年代', play: '打开记录', adapt: '适配', engine: '引擎', chinese: '中文', installed: '安装', source: '来源', time: '阅读时长',
       libraryStatus: '标记状态', releasedFrom: '发行年月', releasedTo: '发行年月', releaseYear: '发行 / 出版年份', language: '语言', author: '作者', publication: '连载状态', format: '文件格式', availability: '文件可用性' },
     range: { from: month => `${month} 起`, to: month => `至 ${month}` },
@@ -19,14 +19,14 @@ const messages = {
     play: { recent: '近 30 天打开过', earlier: '更早打开过', never: '没开过' },
     chinese: { yes: '有中文版', no: '没有中文版' },
     installed: { yes: '已安装', no: '未安装' },
-    source: { steam: 'Steam', folder: '游戏文件夹', scan: '自动发现', manual: '手动添加', local: '本地导入', hosted: '我的书库', wish: '待读书', syosetu: '成为小说家吧', aozora: '青空文库', 'jump-plus': '少年 Jump+', 'book-site': '自定义来源', website: '自定义网站' },
+    source: { steam: 'Steam', folder: '游戏文件夹', scan: '自动发现', manual: '手动添加', planned: '还没装', local: '本地导入', hosted: '我的书库', wish: '待读书', syosetu: '成为小说家吧', aozora: '青空文库', 'jump-plus': '少年 Jump+', 'book-site': '自定义来源', website: '自定义网站' },
     format: { epub: 'EPUB', pdf: 'PDF', txt: 'TXT', comic: '图片漫画', web: '网页版', wish: '仅书目' },
     availability: { local: '本地文件可用', missing: '本地文件缺失', web: '在线阅读', wish: '仅书目' },
     time: { 0: '还没读过', 1: '1 小时内', 2: '1–5 小时', 3: '5–20 小时', 4: '20 小时以上' }
   },
   en: {
     filter: 'Filter', clear: 'Clear all', total: count => count === 1 ? '1 game' : `${count} games`, pending: 'Updating work details', hint: 'Pick a few conditions to filter the library', find: facet => `Find in ${facet}`, remove: name => `Remove ${name}`,
-    kind: { gal: 'Galgame', otome: 'Otome', novel: 'Novels', comic: 'Comics' },
+    kind: { gal: 'Galgame', otome: 'Otome', novel: 'Novels', comic: 'Comics', video: 'Shows & films' },
     facets: { kind: 'Type', sub: 'Subcategory', genres: 'Genre', themes: 'Theme', brand: 'Brand / studio', length: 'Length', year: 'Release period', play: 'Last opened', adapt: 'Support', engine: 'Engine', chinese: 'Chinese', installed: 'Installed', source: 'Source', time: 'Reading time',
       libraryStatus: 'Status', releasedFrom: 'Released', releasedTo: 'Released', releaseYear: 'Release or publication year', language: 'Language', author: 'Author', publication: 'Publication status', format: 'File format', availability: 'File availability' },
     range: { from: month => `From ${month}`, to: month => `Until ${month}` },
@@ -34,14 +34,14 @@ const messages = {
     play: { recent: 'In the last 30 days', earlier: 'More than 30 days ago', never: 'Never opened' },
     chinese: { yes: 'Has a Chinese release', no: 'No Chinese release' },
     installed: { yes: 'Installed', no: 'Not installed' },
-    source: { steam: 'Steam', folder: 'Game folder', scan: 'Found by scan', manual: 'Added by hand', local: 'Local import', hosted: 'My library', wish: 'Reading list', syosetu: 'Syosetu', aozora: 'Aozora Bunko', 'jump-plus': 'Shōnen Jump+', 'book-site': 'Custom book site', website: 'Custom website' },
+    source: { steam: 'Steam', folder: 'Game folder', scan: 'Found by scan', manual: 'Added by hand', planned: 'Not installed yet', local: 'Local import', hosted: 'My library', wish: 'Reading list', syosetu: 'Syosetu', aozora: 'Aozora Bunko', 'jump-plus': 'Shōnen Jump+', 'book-site': 'Custom book site', website: 'Custom website' },
     format: { epub: 'EPUB', pdf: 'PDF', txt: 'TXT', comic: 'Image comic', web: 'Web book', wish: 'Catalog entry' },
     availability: { local: 'Local file available', missing: 'Local file missing', web: 'Read online', wish: 'Catalog only' },
     time: { 0: 'Not read yet', 1: 'Under 1 hour', 2: '1–5 hours', 3: '5–20 hours', 4: 'Over 20 hours' }
   },
   ja: {
     filter: '絞り込み', clear: 'すべて解除', total: count => `${count} 本`, pending: '作品情報を更新中', hint: '条件を選んでライブラリを絞り込みます', find: facet => `「${facet}」内を検索`, remove: name => `「${name}」を外す`,
-    kind: { gal: 'ギャルゲー', otome: '乙女ゲーム', novel: '小説', comic: '漫画' },
+    kind: { gal: 'ギャルゲー', otome: '乙女ゲーム', novel: '小説', comic: '漫画', video: 'アニメ・ドラマ' },
     facets: { kind: '作品の種類', sub: 'サブカテゴリ', genres: 'ジャンル', themes: '題材', brand: 'ブランド・サークル', length: '長さ', year: '年代', play: '開いた履歴', adapt: '対応', engine: 'エンジン', chinese: '中国語', installed: 'インストール', source: '入手元', time: '読書時間',
       libraryStatus: 'ステータス', releasedFrom: '発売年月', releasedTo: '発売年月', releaseYear: '発売年・出版年', language: '言語', author: '著者', publication: '連載状況', format: 'ファイル形式', availability: 'ファイルの保存状況' },
     range: { from: month => `${month} から`, to: month => `${month} まで` },
@@ -49,7 +49,7 @@ const messages = {
     play: { recent: '過去30日以内', earlier: '30日より前', never: '未開封' },
     chinese: { yes: '中国語版あり', no: '中国語版なし' },
     installed: { yes: 'インストール済み', no: '未インストール' },
-    source: { steam: 'Steam', folder: 'ゲームフォルダー', scan: '自動検出', manual: '手動で追加', local: 'ローカル取込', hosted: 'マイライブラリ', wish: '読みたい本', syosetu: '小説家になろう', aozora: '青空文庫', 'jump-plus': '少年ジャンプ＋', 'book-site': 'カスタム書籍サイト', website: 'カスタムサイト' },
+    source: { steam: 'Steam', folder: 'ゲームフォルダー', scan: '自動検出', manual: '手動で追加', planned: 'まだ入れていない', local: 'ローカル取込', hosted: 'マイライブラリ', wish: '読みたい本', syosetu: '小説家になろう', aozora: '青空文庫', 'jump-plus': '少年ジャンプ＋', 'book-site': 'カスタム書籍サイト', website: 'カスタムサイト' },
     format: { epub: 'EPUB', pdf: 'PDF', txt: 'TXT', comic: '画像漫画', web: 'Web 版', wish: '書誌のみ' },
     availability: { local: 'ローカルファイルあり', missing: 'ファイルが見つからない', web: 'オンラインで読む', wish: '書誌のみ' },
     time: { 0: 'まだ読んでいない', 1: '1 時間未満', 2: '1–5 時間', 3: '5–20 時間', 4: '20 時間以上' }
@@ -64,7 +64,7 @@ const FACETS = [
   { key: 'releaseYear' }, { key: 'language' }, { key: 'brand' }, { key: 'author' },
   { key: 'libraryStatus', ordered: [...STATUS_KEYS, 'unmarked'], fixed: true },
   { key: 'installed', ordered: ['yes', 'no'], fixed: true },
-  { key: 'source', ordered: ['steam', 'folder', 'scan', 'manual', 'local', 'hosted', 'syosetu', 'wish'] },
+  { key: 'source', ordered: ['steam', 'folder', 'scan', 'manual', 'planned', 'local', 'hosted', 'syosetu', 'wish'] },
   { key: 'availability', ordered: ['local', 'web', 'wish', 'missing'] },
   { key: 'format' }, { key: 'publication', ordered: ['releasing', 'finished', 'hiatus', 'cancelled', 'upcoming'] },
   { key: 'length', ordered: ['1', '2', '3', '4', '5'] },
@@ -141,7 +141,7 @@ function gameValues(game, play, libraryStatus) {
     language: [...new Set((work?.languages || []).map(languageOf).filter(Boolean))],
     play, libraryStatus, adapt: [embedStatus(game, 'en').kind], engine: one(game.engine),
     chinese: work ? [work.chinese ? 'yes' : 'no'] : [],
-    installed: [game.available ? 'yes' : 'no'], source: game.librarySources || [game.source || 'manual'], time: [timeBucket(game.readingSeconds)]
+    installed: [game.available ? 'yes' : 'no'], source: game.executable === '' ? ['planned'] : game.librarySources || [game.source || 'manual'], time: [timeBucket(game.readingSeconds)]
   };
 }
 
@@ -244,15 +244,16 @@ export const libraryFilter = {
 
 /* 一个条件的显示名：类型、题材、时长取 model.workLabels，品牌取作品资料里的名字，其余取上面的三语文案 */
 const languageNames = new Map();
+const VIDEO_FORMS = { anime: { zh: '动画', en: 'Animation', ja: 'アニメ' }, series: { zh: '电视剧', en: 'TV series', ja: 'ドラマ' }, film: { zh: '电影', en: 'Films', ja: '映画' } };
 export function filterValueName(facet, key, list, labels, locale, kinds = state.kind) {
   const text = filterMessages(locale);
   const books = labels?.books;
   const localized = entry => entry?.[locale] || entry?.zh || key;
   if (facet === 'genres' || facet === 'themes' || facet === 'length') return localized(labels?.[facet]?.[key] || books?.[facet]?.[key]);
-  if (facet === 'sub') return localized(books?.sub?.novel?.[key] || books?.sub?.comic?.[key]);
+  if (facet === 'sub') return VIDEO_FORMS[key] ? localized(VIDEO_FORMS[key]) : localized(books?.sub?.novel?.[key] || books?.sub?.comic?.[key]);
   if (facet === 'publication') return localized(books?.status?.[key]);
   if (facet === 'libraryStatus') {
-    const types = new Set((kinds || []).map(kind => kind === 'comic' || kind === 'novel' ? 'book' : 'game'));
+    const types = new Set((kinds || []).map(kind => kind === 'comic' || kind === 'novel' ? 'book' : kind === 'video' ? 'mixed' : 'game'));
     return libraryStatusName(key, locale, types.size === 1 ? [...types][0] : 'mixed');
   }
   if (facet === 'language') {

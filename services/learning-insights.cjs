@@ -187,7 +187,8 @@ async function describe(db,words,lookup,{deadline=Date.now()+4000}={}){
     if(info){w.entryId=info.entry_id;w.reading=info.reading;w.meaning=info.meaning;}}
   return words;
 }
-function vocabularyRows(db){return db.prepare('SELECT spelling,reading FROM visible_vocabulary').all();}
+/* Japanese only, like everything on these pages: 行 saved while studying Chinese is not the Japanese word */
+function vocabularyRows(db){return require('./learning-language.cjs').install(db).prepare("SELECT id,spelling,reading,status FROM visible_vocabulary WHERE learning_word(original)='ja'").all();}
 /* The whole learning-from-reading report. */
 function report(db,{now=new Date(),gameId=null,limit=40,jlpt=loadJlpt()}={}){
   const rows=lineRows(db),saved=savedForms(vocabularyRows(db)),since=weekStart(now);
@@ -221,7 +222,7 @@ function jlptWords(db,{level,gameId=null,jlpt=loadJlpt()}={}){
   for(const row of rows){if(gameId&&row.gameId!==gameId)continue;const inLine=new Set();
     for(const [key,base] of row.words||[]){const w=jlptWordOf(jlpt,key,base);if(!w||w.level!==level||inLine.has(w))continue;inLine.add(w);
       let m=met.get(w);if(!m){m={key,count:0,games:new Map(),lastAt:0};met.set(w,m);}m.count++;m.games.set(row.gameId,(m.games.get(row.gameId)||0)+1);if(row.readAt>m.lastAt)m.lastAt=row.readAt;}}
-  const vocab=new Map();for(const v of db.prepare('SELECT id,spelling,reading,status FROM visible_vocabulary').all()){const put=f=>{const o=vocab.get(f);if(!o||(v.status||0)>(o.status||0))vocab.set(f,{id:v.id,status:v.status||0});};
+  const vocab=new Map();for(const v of vocabularyRows(db)){const put=f=>{const o=vocab.get(f);if(!o||(v.status||0)>(o.status||0))vocab.set(f,{id:v.id,status:v.status||0});};
     if(v.spelling)put(String(v.spelling));if(v.reading&&(!v.spelling||!/[㐀-鿿]/.test(v.spelling)))put(hira(v.reading));}
   const info=db.prepare('SELECT reading,meaning FROM word_info WHERE key=?');
   const words=jlpt.levels[level].map(w=>{const m=met.get(w),kanaOnly=!w.forms.some(f=>/[㐀-鿿]/.test(f)),v=w.forms.map(f=>vocab.get(f)).find(Boolean)||(kanaOnly?vocab.get(w.reading):null)||null;

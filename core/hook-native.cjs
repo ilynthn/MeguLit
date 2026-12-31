@@ -2,6 +2,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process'),{createInterface}=require('node:readline');
 const cardinalTape=require('./cardinal/tape.cjs');
+const floatingBox=require('../web/reader/modules/floating-box.js');
 const Profiles=require('./profiles/index.cjs');
 const {spansForLine}=require('./source-color-spans.cjs');
 const {dialogueQuotes}=require('./translation-format.cjs');
@@ -666,7 +667,7 @@ class HookNative{
    if(m.type==='hookEngineDraw'&&m.engine==='spikechunsoft'){require('./spike-draw.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='reallive'&&!require('./engine-body.cjs').asked(this.profile)){require('./reallive-draw.cjs').receive(this,m.line);return;}
    /* draw.engineBody (native/megulithook/*Body.h): the hidden dialogue's characters at the engine's own places (core/engine-body.cjs) */
-   if(m.type==='hookEngineDraw'&&['bgi','majiro','malie','nexas','reallive','softpal','advhd','fvp','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','silky','rugp','gdi','keptglyphs','leaf'].includes(m.engine)){require('./engine-body.cjs').receive(this,m.line);return;}
+   if(m.type==='hookEngineDraw'&&['bgi','majiro','malie','nexas','reallive','softpal','advhd','fvp','nscripter','wolf','livemaker','dxlib','cmvs','ddsystem','lightvn','horkeye','med','qlie','luca','hunex','silky','rugp','gdi','keptglyphs','leaf'].includes(m.engine)){require('./engine-body.cjs').receive(this,m.line);return;}
    /* engine-draw YU-RIS (native/megulithook/YurisBody.h): the hidden message's characters at the engine's own pens (core/yuris-draw.cjs) */
    if(m.type==='hookEngineDraw'&&m.engine==='cs2'){require('./cs2-plane.cjs').receive(this,m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='yuris'){require('./yuris-draw.cjs').receive(this,m.line);return;}
@@ -2440,7 +2441,7 @@ class HookNative{
   const {LayoutLearn}=require('./layout-learn.cjs');let stored=null;try{stored=store?.load?.(game)||null;}catch{}
   const learn=this.layoutLearn=new LayoutLearn({stored,glyphs:Profiles.get(this.profile,'placement.learnGlyphs',true),counts:old?.counts||null,save:l=>{try{const now=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;if(now&&learn.game!==null)now.save?.(l,learn.game);}catch{}},read:t=>{try{this.layoutRead?.(t,!!(this.layoutLearn?.held||this.layoutLearn?.giving));}catch{}},trace:t=>this.trace(t),
    /* said once in the reader (hookNotice) and kept in the settings panel (hookMessage); the display mode stays the player's choice */
-   hint:code=>{const text=code==='layoutKept'?'这部游戏的原文藏不住，照常显示；可以在设置里改用悬浮框':'这部游戏认不出文字位置，原文照常显示；可以在设置里改用悬浮框';this.notify({hookMessage:text,hookNotice:text,hookNoticeFor:'layout',hookNoticeAt:this.now()});}});
+   hint:code=>{const text=code==='layoutKept'?'这部游戏的原文藏不住，照常显示；可以点主界面顶栏的「遇到问题？点这里反馈」告诉我们':'这部游戏认不出文字位置，原文照常显示；可以点主界面顶栏的「遇到问题？点这里反馈」告诉我们';this.notify({hookMessage:text,hookNotice:text,hookNoticeFor:'layout',hookNoticeAt:this.now()});}});
   learn.serial=this.serial;learn.identity=this.identity;learn.store=!!store;learn.game=game;if(old?.font)learn.fontIs(...old.font.split('|'));return learn;
  }
  /* a game in an emulator nobody calibrated: its line is blank in the game's own memory and stays so until the next one is drawn, and nothing says that the game
@@ -3207,8 +3208,8 @@ class HookNative{
  /* the player wants the game's text hidden, the stream can only be read and nothing hides the text either: the game draws every line */
  get gameKeepsText(){const p=this.preferences;return p?.hookProfile==='read'&&p.hookHide===true&&p.hookAutoStart===true&&this.enabled!==true&&
   this.hidingWanted!==true&&this.preflight!==true&&this.n2systemHide!==true&&!(this.sourceHideWanted()>0);}
- get n2systemPlaced(){return this.ownTextFn?.()===true&&this.preferences?.coverFrame!==true;}
- get n2systemFramed(){return this.n2systemOwnsText&&this.ownTextFn?.()===true&&this.preferences?.coverFrame===true;}
+ get n2systemPlaced(){return this.ownTextFn?.()===true&&!floatingBox.on(this.preferences);}
+ get n2systemFramed(){return this.n2systemOwnsText&&this.ownTextFn?.()===true&&floatingBox.on(this.preferences);}
  get n2systemHide(){return Profiles.get(this.profile,'draw.n2systemText',false)===true&&this.n2systemPlaced&&this.n2system?.skipping!==true;}
  syncEngineHide(){if(this.n2system)require('./n2system-draw.cjs').framed(this);this.engineDraw?.setHiding?.(this.hidingWanted&&this.lookThrough!==true,this.nscripterBodyOnly,this.n2systemHide&&this.lookThrough!==true);}
  /* the engine itself says when its dialogue is on the screen (hookDialog), so the picture is not asked (core/gal-native.cjs dialogScene) */
@@ -3275,7 +3276,7 @@ class HookNative{
  /* the observer of the game's own text calls is at work in this process: it alone says what the sentence is (the text streams of these
     engines carry script names and resource strings). Until it says so, or when it says it cannot, the streams are the source as ever */
  get aliceOwnsText(){const now=this.aliceNow;return now?.on===true&&!now.off&&Profiles.get(this.profile,'draw.aliceText',false)===true;}
- static inPlace(preferences){return preferences?.textRenderer!=='overlay'&&preferences?.coverFrame!==true;}
+ static inPlace(preferences){return preferences?.textRenderer!=='overlay'&&!floatingBox.on(preferences);}
  /* and the reader draws its sentences in the text's own place: every character comes with its box, so nothing is measured on the game's own
     text first (the picture check, the automatic calibration). In a game started again that look fell on its first sentence */
  get aliceDrawn(){return this.aliceOwnsText&&HookNative.inPlace(this.preferences);}

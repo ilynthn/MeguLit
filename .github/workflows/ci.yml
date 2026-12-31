@@ -53,8 +53,9 @@ jobs:
           else
             echo cargo=true >> "$GITHUB_OUTPUT"
           fi
-          # engine/ (megulit-engine) also compiles in the cx key tables of services/original-engines.
-          if [ '${{ github.event_name }}' = pull_request ] && git diff --quiet HEAD^1 HEAD -- engine services/original-engines/cx-schemes.json services/original-engines/cx-hx-schemes.json .github/workflows/ci.yml; then
+          # engine/ (megulit-engine) also compiles in the cx key tables of services/original-engines, and its runtime tests go
+          # through the services, the hook and the profiles: a change to those alone turned main red (#2956).
+          if [ '${{ github.event_name }}' = pull_request ] && git diff --quiet HEAD^1 HEAD -- engine services core/hook-native.cjs core/profiles validation/helpers .github/workflows/ci.yml; then
             echo engine=false >> "$GITHUB_OUTPUT"
           else
             echo engine=true >> "$GITHUB_OUTPUT"
@@ -137,6 +138,7 @@ jobs:
           & $csc /nologo /target:exe /optimize+ /platform:x86 /out:native\HookInjector32.exe native\HookInjector.cs native\HookTarget.cs; if ($LASTEXITCODE) { throw 'HookInjector32' }
           & $csc /nologo /target:exe /optimize+ /platform:x64 /out:native\HookInjector64.exe native\HookInjector.cs native\HookTarget.cs; if ($LASTEXITCODE) { throw 'HookInjector64' }
           & $csc /nologo /target:exe /optimize+ /reference:System.Security.dll /out:native\KeyVault.exe native\KeyVault.cs; if ($LASTEXITCODE) { throw 'KeyVault' }
+          & $csc /nologo /target:exe /optimize+ /platform:x64 /out:native\JobRun.exe native\JobRun.cs; if ($LASTEXITCODE) { throw 'JobRun' }
 
       - name: Native DLLs from native/native-builds.json (MSVC) with self-tests and staleness check
         if: steps.cache.outputs.cache-hit != 'true'

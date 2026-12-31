@@ -56,9 +56,9 @@ const SPEC={
   where:{new_game_tip:'game',xp_level_note:'game'}}},
  anki:{all:{groups:[
   {title:T('连接 Anki','Connecting to Anki','Anki との接続'),parts:[['rows',['ankiPath']],['tiles',['ankiAutoStart','ankiAutoClose','ankiHidden'],3]]},
-  {title:T('存进哪个单词本','Which word book','どの単語帳に入れるか'),parts:[['rows',['ankiDeck']]]},
+  {title:T('存进哪个单词本','Which word book','どの単語帳に入れるか'),parts:[['rows',['ankiDeck','ankiDeckSplit']]]},
   {title:T('卡片带什么','What each card carries','カードの中身'),parts:[['tiles',['ankiAudio','ankiGameMedia','ankiVoiceIsolate','ankiAutoplay'],2]]}],
-  more:['ankiModel','ankiUrl']}},
+  more:['ankiModel','ankiUrl'],seg:['ankiDeckSplit']}},
  library:{all:{groups:[
   {title:T('去哪找游戏','Where games are found','ゲームの場所'),parts:[['rows',['steamPath','folders']]]},
   {title:T('库里显示什么','What the library shows','ライブラリの表示'),parts:[['tiles',['nsfw','spoilerTags','autoSeries','sceneShots','libraryOnly'],3],['rows',['infoSource']]]},

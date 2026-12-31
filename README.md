@@ -129,7 +129,7 @@ KiriKiri、YU-RIS、Artemis、BGI、Siglus、Ren'Py、Unity 这些常见引擎�
 
 <a id="support"></a><a id="-support-megulit"></a>
 
-MeguLit 是免费的，代码按 [GPL-3.0-or-later](LICENSE) 开源，觉得好用可以[赞助一点](docs/support.md)
+MeguLit 是免费的，代码按 [GPL-3.0-or-later](LICENSE) 开源，另有几条[附加条款](ADDITIONAL_TERMS.md)，觉得好用可以[赞助一点](docs/support.md)
 
 <a id="致谢"></a>
 

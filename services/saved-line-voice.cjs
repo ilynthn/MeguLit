@@ -104,6 +104,15 @@ async function play(root,{id,text,db:open,reader}={}){
  if(!v&&row&&exe&&await gv().ensureScanned(root,exe).catch(()=>false))v=found();
  if(v&&row){try{const rec=fromIndex(root,row.id,text,game());if(rec){const db=openDb();try{write(db,row.id,rec);}finally{db.close();}}}catch{}}
  return v;}
+/* The game's script already names this line's clip (its kept record, or the index even of an older scan: those hits stay
+   valid). A rescan after an update cannot change what play() gives, so nobody waits for it. */
+function scripted(root,{id,text,db:open}={}){
+ let row=null;const n=savedId(id);
+ if(Number.isSafeInteger(n)){const db=(open||(()=>require('./store.cjs').openStore(root)))();try{row=db.prepare('SELECT s.game_id,s.text,s.original,g.executable FROM saved_sentences s LEFT JOIN games g ON g.id=s.game_id WHERE s.id=?').get(n)||null;}finally{db.close();}if(!row)return false;}
+ const voice=voiceOf(row?.original);if(voice?.kind==='scan')return true;
+ const line=String(voice?.original||row?.text||text||'').trim();
+ return !!line&&gv().verdict(root,line,scope(root,row,row?.executable))==='script';
+}
 /* Which texts have a game voice (button labels, no audio read): saved rows by their record, any text by the index; a
    recorded clip of a quiet line does not count. */
 function has(root,items,options){return states(root,items,options).map(s=>s==='ok');}
@@ -129,4 +138,4 @@ function states(root,items,{db:open,reader}={}){
 function why(root,{id,text,db,reader}={}){const s=states(root,[{id:id??null,text:String(text||'')}],{db,reader})[0];return s==='ok'?'GAME_VOICE_UNREADABLE':s;}
 // A removed saved line takes its kept clip with it.
 function release(root,original){const v=voiceOf(original);if(v?.kind==='file'&&FILE.test(String(v.file||'')))try{fs.unlinkSync(path.join(DIR(root),v.file));}catch{}}
-module.exports={attach,play,has,states,why,read,release,voiceOf};
+module.exports={attach,play,scripted,has,states,why,read,release,voiceOf};

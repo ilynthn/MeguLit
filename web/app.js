@@ -3,10 +3,11 @@ import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps}
 import {openPlayReader,standbyPlayReader} from './library-mode.js';
 import {chooseLaunch,mountLearningMode,showLearningMode} from './launch-options.js';
 import {mountTitlebarQQ} from './qq-group.js';
+import {topbarFeedbackHTML,fitTopbarFeedback} from './topbar-feedback.js';
 import {MARK,sendable,withOldNames,restoreState} from './reader/storage-names.js';
 import './idle-gate.js';
 import {mountOriginalScan,originalScanPresentation,originalScanWords,restoreEstimate} from './original-scan.js';
-import {mountOriginalExecutable,originalLabel} from './game-language.js';
+import {mountOriginalExecutable,originalLabel,siglusStoryStatus} from './game-language.js';
 import {openDiscInstall,discImagePaths,bindDiscDrop} from './disc-install.js';
 import {fitLibraryGrid} from './library-grid-fit.js';
 import {formatDefinition} from './dictionary-format.js';
@@ -14,6 +15,7 @@ import './primary-buttons.js';
 import {embedStatus} from './embed-status.js';
 import {renderActivity} from './learning-activity.js';
 import {mountStatistics} from './statistics-grimoire.js';
+import {languageSwitch} from './learning-language.js';
 import {mountHistoryTranslations} from './history-translation.js';
 import {createHomeRefresh} from './home-refresh.js';
 import {recentGames} from './home-library.js';
@@ -26,7 +28,7 @@ import {libraryFilter,mountLibraryFilters,restoreLibraryFilters,workTags} from '
 import {libraryTheme as savedLibraryTheme,findLibraryTheme,themeButton,showThemeChooser,useThemeStyle} from './library-themes.js';
 import {createManageView,canShowLibraryDetail,registerLibraryDetail} from './library-manage.js';
 import {projectLibraryEntries,versionChoices} from './library-entry-groups.js';
-import {bookItem,itemState,stateItem} from './library-items.js';
+import {bookItem,videoItem,VIDEO_PREFIX,itemState,stateItem} from './library-items.js';
 import {comicSeries} from './library-book-view.js';
 import {bookStacks,readShelfLayout} from './book-stacks.js';
 import {searchTerms,matchesBookSearch} from './book-search.js';
@@ -66,6 +68,7 @@ import {showSharingNotice} from './sharing-notice.js';
 import {avatarHTML} from './leaderboard-view.js';
 import {openBackgroundCrop,backgroundGeometry} from './background-crop.js';
 import {mountNovel} from './novel-page.js';
+import {keptText} from './anki-queue.js';
 
 const app=document.querySelector('#app');
 let model={games:[],stats:{readingSeconds:0,words:0,lookups:0},preferences:{language:'zh',accent:'#ad1539'}};
@@ -172,7 +175,7 @@ import {stageFor,applyVeil,veilSettingsHTML,veilPrefsFromForm,bindVeilSettings,v
 import {mountAppearancePreview} from './appearance-preview.js';
 import {installExampleRuby,exAttr} from './example-ruby.js';
 if(typeof document!=='undefined' && typeof ResizeObserver==='function') smoothImages(document);
-const quickActions=new Set(['settings_get','vocabulary','unknown_words','home','preferences','ui_state','history','dialogue','sentences','word_trash','statistics',
+const quickActions=new Set(['settings_get','vocabulary','learning_languages','unknown_words','home','preferences','ui_state','history','dialogue','sentences','word_trash','statistics',
  'game_detail','study_words','reader_status']);
 /* E459: the learning pages' heavier reads get a longer limit, so a page never waits on them for good */
 const slowReads=new Set(['reading_insights','grammar_report','grammar_form_lines','grammar_bluebook','learning_rewards','xp_state','xp_growth','xp_works','xp_sessions','learning_level','learning_goal','learning_activity','sentences_page']);
@@ -335,15 +338,15 @@ async function changeLearningMode(enabled){
   try{model=await api('home');showLearningMode(model.launchDefaults,locale);}catch{}
  }
 }
-let titlebarQQ;
+let titlebarQQ,stopFeedbackFit;
 function shell(){
-  titlebarQQ?.stop();
+  titlebarQQ?.stop();stopFeedbackFit?.();
   app.setAttribute('aria-busy','false');
   app.innerHTML=`${["nw","ne","sw","se"].map(c=>`<div class="window-corner corner-${c}" data-resize="${c}" aria-hidden="true"></div>`).join('')}<div class="app-backdrop" aria-hidden="true"></div><div class="app-frame">
     <header class="titlebar"><div class="grimoire-glow" aria-hidden="true"></div>
     <img class="brand-logo" src="assets/megulit-logo.svg" alt="MeguLit" width="3424" height="1452" draggable="false">
     <nav class="nav-history" aria-label="${({zh:'页面历史',ja:'ページ履歴',en:'Page history'})[locale]}"><button type="button" class="nav-step" data-nav-step="-1" disabled aria-label="${({zh:'返回上一页',ja:'前のページへ',en:'Back'})[locale]}" title="${({zh:'返回上一页',ja:'前のページへ',en:'Back'})[locale]} (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><button type="button" class="nav-step" data-nav-step="1" disabled aria-label="${({zh:'前往下一页',ja:'次のページへ',en:'Forward'})[locale]}" title="${({zh:'前往下一页',ja:'次のページへ',en:'Forward'})[locale]} (Alt+→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></nav>
-    <span class="tab-ink" aria-hidden="true"></span>${(tabButton=>`<nav class="top-tabs top-tabs-main" aria-label="MeguLit">${['home','library','novel','history','learning'].map(tabButton).join('')}<span class="top-sep" aria-hidden="true"></span>${['leaderboard','daily'].map(tabButton).join('')}</nav>`)(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='torch'?({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]:item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`)}<div class="bar-tools" id="bar-tools"></div><div class="titlebar-end"><div class="reader-notice" id="reader-notice" hidden role="status"><button type="button" class="reader-notice-pill" popovertarget="reader-notice-pop" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg><span class="reader-notice-title"></span></button><div class="reader-notice-pop" id="reader-notice-pop" popover role="dialog" aria-label="${{zh:'游戏内功能未就绪',en:'In-game features not ready',ja:'ゲーム内機能が未準備'}[locale]}"><p class="reader-notice-detail"></p><div class="reader-notice-actions"><button type="button" data-reader-retry>${{zh:'重新连接',en:'Reconnect',ja:'再接続'}[locale]}</button></div><button type="button" class="reader-notice-close" data-reader-dismiss aria-label="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}" title="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}">${icon('close')}</button></div></div><nav class="top-tabs top-tabs-util" aria-label="MeguLit"><button type="button" class="top-tab" data-top-feedback>${({zh:'帮助',ja:'ヘルプ',en:'Help'})[locale]||'反馈'}</button><button type="button" class="top-tab top-tab-tour" data-top-guide><span>${({zh:'教程',ja:'チュートリアル',en:'Tutorial'})[locale]||'教程'}</span></button>${['tools','settings','about'].map(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`).join('')}</nav><button type="button" class="top-me" data-top-me aria-label="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}" title="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}"><span class="leaderboard-avatar is-default" aria-hidden="true"></span><span class="top-me-name">${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}</span></button><div class="window-actions">${[['minimize','minus'],['maximize','maximize'],['close','close']].map(([action,symbol])=>`<button class="window-action" data-window="${action}" aria-label="${text[action]}" title="${text[action]}">${icon(symbol)}</button>`).join('')}</div></div></header>
+    <span class="tab-ink" aria-hidden="true"></span>${(tabButton=>`<nav class="top-tabs top-tabs-main" aria-label="MeguLit">${['home','library','novel','history','learning'].map(tabButton).join('')}<span class="top-sep" aria-hidden="true"></span>${['leaderboard','daily'].map(tabButton).join('')}</nav>`)(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='torch'?({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]:item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`)}<div class="bar-tools" id="bar-tools"></div><div class="titlebar-end"><div class="reader-notice" id="reader-notice" hidden role="status"><button type="button" class="reader-notice-pill" popovertarget="reader-notice-pop" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg><span class="reader-notice-title"></span></button><div class="reader-notice-pop" id="reader-notice-pop" popover role="dialog" aria-label="${{zh:'游戏内功能未就绪',en:'In-game features not ready',ja:'ゲーム内機能が未準備'}[locale]}"><p class="reader-notice-detail"></p><div class="reader-notice-actions"><button type="button" data-reader-retry>${{zh:'重新连接',en:'Reconnect',ja:'再接続'}[locale]}</button></div><button type="button" class="reader-notice-close" data-reader-dismiss aria-label="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}" title="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}">${icon('close')}</button></div></div><nav class="top-tabs top-tabs-util" aria-label="MeguLit"><button type="button" class="top-tab top-tab-tour" data-top-guide><span>${({zh:'教程',ja:'チュートリアル',en:'Tutorial'})[locale]||'教程'}</span></button>${['tools','settings','about'].map(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`).join('')}${topbarFeedbackHTML(locale)}</nav><button type="button" class="top-me" data-top-me aria-label="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}" title="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}"><span class="leaderboard-avatar is-default" aria-hidden="true"></span><span class="top-me-name">${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}</span></button><div class="window-actions">${[['minimize','minus'],['maximize','maximize'],['close','close']].map(([action,symbol])=>`<button class="window-action" data-window="${action}" aria-label="${text[action]}" title="${text[action]}">${icon(symbol)}</button>`).join('')}</div></div></header>
     <div class="workspace"><div class="stage-cover" aria-hidden="true" hidden><div class="grimoire-glow" aria-hidden="true"></div><i class="dtv-glyph"></i><span class="stage-marks"><i></i><i></i><i></i><i></i></span></div><main class="main" id="main" tabindex="-1"></main></div></div>`;
   mountLearningMode({host:document.querySelector('.titlebar-end'),state:model.launchDefaults,locale,change:changeLearningMode});
   document.querySelectorAll('[data-window]').forEach(button=>button.addEventListener('click',async()=>{try{if(route==='settings')await flushSettings().catch(()=>{
@@ -377,6 +380,7 @@ function shell(){
    panel.querySelector('[data-reader-retry]').onclick=event=>retryReader(event.currentTarget);
    panel.querySelector('[data-reader-dismiss]').onclick=()=>{readerDismissed=readerError;placeReaderNotice();};}
   titlebarQQ=mountTitlebarQQ(document.querySelector('.titlebar-end .learning-mode'),{api,locale,esc,toast});
+  stopFeedbackFit=fitTopbarFeedback(document.querySelector('.titlebar'),locale);
   /* shell() runs again on a language change and leaves an empty strip: an error that is still open is written again, in the new language */
   if(readerError)readerNotice(readerError);
   /* E273 (user: the close button did nothing when maximized): the invisible top-right resize corner sat over the close
@@ -588,7 +592,7 @@ const loadLibraryMotion=()=>import('./library-switch-motion.js').then(m=>library
 function library(){
   const main=document.querySelector('#main');
   /* manage view: books are asked again on each visit; the right pane opens on the item ‹ › brought back, the one an old entry point asked for, or Home */
-  {const back=pageNav.take();manageUI.preset(back?stateItem(back.state):libraryPreset||null);libraryPreset=undefined;}
+  {const back=pageNav.take();manageUI.preset(back?stateItem(back.state):libraryPreset||null);libraryPreset=undefined;watchBack=back?.state?.video?back.state:null;}
   main.innerHTML=heading(text.library,`<span class="lib-left"></span><input id="game-search" type="search" placeholder="${librarySearchHint()}" aria-label="${librarySearchLabel()}" value="${esc(search)}"><button class="icon-button" id="refresh-library" aria-label="${libraryCopy().refresh}" title="${libraryCopy().refresh}" aria-busy="${libraryBusy}" ${libraryBusy?'disabled':''}>${icon('refresh')}</button><button class="icon-button" id="library-settings" aria-label="${libraryCopy().settings}" title="${libraryCopy().settings}">${icon('settings')}</button><button class="icon-button" id="adaptation-overview" aria-label="${esc(overviewLabel(locale))}" title="${esc(overviewLabel(locale))}">${icon('stats')}</button><button class="icon-button" id="torch-entry" aria-label="${torchLabel()}" title="${torchLabel()}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6c1.4 1.4 2 2.6 2 3.6a2 2 0 0 1-4 0c0-1 .6-2.2 2-3.6zM8.5 21v-9a3.5 3.5 0 0 1 7 0v9M6.5 21h11M10.5 14.5h3M10.5 17.5h3"/></svg></button><button class="icon-button" id="select-games" aria-label="${text.series.select}" title="${text.series.select}">${icon('multiselect')}</button><button class="icon-button" id="remote-storage" aria-label="${remoteStorageCopy().label}" title="${remoteStorageCopy().tip}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18.5H7a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8.6a4.5 4.5 0 0 1-.3 9.9h-1M12 11.5v8M9.2 16.8 12 19.6l2.8-2.8"/></svg></button><button class="icon-button" id="add-game" aria-label="${text.addGame}">${icon('plus')}</button>`)+`<div id="library-results"></div>`;
   const input=main.querySelector('#game-search');
   const wallToggle=document.createElement('button');
@@ -848,17 +852,41 @@ const librarySearchModel=()=>libraryView()==='manage'?projectLibraryEntries(mode
 const libraryContext={model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,books:()=>libraryBooks,
  filtered:(view=librarySearchModel())=>[...libraryEntries(view,search,true,libraryFilter).games,...libraryBooksMatching(true)],searched:(view=librarySearchModel())=>[...libraryEntries(view,search,true).games,...libraryBooksMatching(false)],labels:()=>({...model.workLabels,books:libraryBookLabels}),enhance:enhanceSelects,selected:()=>selectedGameId,
 
- onOpenGame:id=>gameDetail(id),onOpenBook:id=>navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>import('./downloads-panel.js').then(m=>m.showDownloads()),
+ onOpenGame:id=>gameDetail(id),onOpenBook:id=>id.startsWith(VIDEO_PREFIX)?navigate('video',id.slice(VIDEO_PREFIX.length)):navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='videoFile'?addVideoFile():kind==='videoLink'?openWatch(page=>page.watchPaste()):kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>import('./downloads-panel.js').then(m=>m.showDownloads()),
  onSelect:item=>pageNav.push(itemState(item)),onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot),
  collectionsReady:()=>libraryCollectionsReady,
  setStatus:(items,status)=>api('library_set_status',{items,status}),openDirectory:item=>api('library_open_directory',{item}),
  stacks:()=>libraryStacks,libraryCollections:()=>libraryCollections,collectionCall:libraryCollectionCall,toast,api,
  heroArt:id=>api('detail_banner',{id,format:'cg'}),
- kindView:kind=>activeLibraryTheme().kindViews?.[kind]||null,standalone:()=>readShelfLayout().standalone,
+ kindView:kind=>activeLibraryTheme().kindViews?.[kind]||null,
+ watch:()=>({api,invoke,locale,esc,toast,openDetail:id=>openBookPage(VIDEO_PREFIX+id),refresh:refreshVideos,hint:()=>videoHint}),standalone:()=>readShelfLayout().standalone,
  gameActions:id=>({start:{label:text.continue,run:()=>startGame(id)},edit:{label:text.editGame,run:()=>editGame(id)},remove:{label:text.removeGame,run:()=>removeGame(id)}}),
  seriesLabel:()=>messages[locale].series.addTo,addToSeries:ids=>seriesUI.chooseCollection(ids),
  hideGames:async ids=>{try{for(const id of ids)await api('set_game_hidden',{id,hidden:true});model=await api('home');renderRoute();toast(libraryActions[locale][5]);}catch(error){toast(errorMessage(error));}}};
 const manageUI=createManageView(libraryContext);
+/* 影视：库里只筛影视时右栏那一块（video-page.js）；「原创」主题的库只有游戏，影视在单独一页 */
+let videoHint=null,watchBack=null;
+const refreshVideos=()=>{libraryBooksAsked=false;prepareLibraryData();};
+async function openWatch(run){
+ if(libraryMerged()){
+  search='';manageUI.setScope('video');
+  const host=document.querySelector('#library-results.lib-manage');
+  if(route!=='library'||!host)await navigate('library');
+  else{const input=document.querySelector('#game-search');if(input)input.value='';if(manageUI.current())pageNav.push(null);manageUI.select(host,null,'history');}
+ }else if(route!=='video'||subtab)await navigate('video');
+ run(await import('./video-page.js'));
+}
+async function addVideoFile(){const file=await invoke('pick_patch_file',{title:({zh:'视频文件',en:'Video file',ja:'動画ファイル'})[locale],directory:''}).catch(()=>null);if(file)await openWatch(page=>page.watchOpen(file));}
+/* 视频文件、视频链接拖进库里就打开；正在看影视那一块时文件夹也收 */
+void import('./video-player.js').then(({onDrop})=>onDrop(invoke,async paths=>{
+ if(route!=='library'||document.querySelector('.vp,dialog[open]'))return;
+ const page=await import('./video-page.js');
+ if(page.watchDrop(paths))return;
+ const file=paths.find(one=>page.VIDEO_FILE.test(one));if(file)await openWatch(now=>now.watchOpen(file));
+}));
+const droppedLink=event=>route==='library'&&[...(event.dataTransfer?.types||[])].includes('text/uri-list')&&![...event.dataTransfer.types].includes('Files');
+document.addEventListener('dragover',event=>{if(droppedLink(event)&&!event.defaultPrevented){event.preventDefault();event.dataTransfer.dropEffect='link';}});
+document.addEventListener('drop',event=>{if(!droppedLink(event)||event.defaultPrevented)return;const url=event.dataTransfer.getData('text/uri-list').split(/\r?\n/).find(one=>/^https?:/i.test(one));if(url){event.preventDefault();void openWatch(page=>page.watchPaste(url));}});
 /* 2026-12-22 a background library refresh redrew the library and remounted the open game's detail, which blanked for a few frames
    (the unified-library CI flake: the detail's parts were null mid-check). The detail loads its own data, so it is remounted only
    when the refresh changed that game's own entry */
@@ -877,7 +905,9 @@ registerLibraryDetail({
    if(route==='library')renderGames();
   };
   box.innerHTML=loading();
-  const pending=item.type==='book'
+  const pending=item.type==='book'&&item.id.startsWith(VIDEO_PREFIX)
+   ? import('./video-detail.js').then(m=>m.mountVideoDetail(box,{api,invoke,locale,esc,toast,relativeTime,id:item.id.slice(VIDEO_PREFIX.length),isCurrent,onRemoved:()=>removed(item.id),openWork:id=>openBookPage(VIDEO_PREFIX+id),onChanged:refreshVideos}))
+   : item.type==='book'
    ? mountNovel(box,{api,invoke,locale,text,esc,toast,initialBookId:item.id,inLibrary:true,reading:!!item.reading,isCurrent,navigate,onRemoved:removed,
         /* 开着阅读器是 ‹ › 里的一步：点进别的页再返回，回到这本书读到的地方（读到哪由书架的进度记着） */
         onReading:(id,open)=>{if(!isCurrent())return;const state=itemState({type:'book',id,reading:open});if(open)pageNav.push(state);else pageNav.replace(state);},
@@ -896,7 +926,7 @@ function openInLibrary(item){
   if(route==='library'&&host){manageUI.select(host,item);return true;}
   libraryPreset=item;navigate('library').then(()=>pageNav.replace(itemState(item)));return true;
 }
-const openBookPage=id=>{if(!openInLibrary({type:'book',id}))navigate('novel','book:'+id);};
+const openBookPage=id=>{if(!openInLibrary({type:'book',id}))libraryContext.onOpenBook(id);};
 /* what every library theme reads besides the games (libraryContext): the shelf's books and the user's folders. Asked once per visit
    before any theme draws; when they arrive the library draws again, whichever theme it is */
 function prepareLibraryData(){
@@ -915,9 +945,9 @@ function prepareLibraryData(){
     waits.push(libraryCollectionsReady);
   }
   if(!libraryBooksAsked){libraryBooksAsked=true;const request=++libraryShelfRequest;
-   waits.push(api('novel_shelf',{locale}).then(shelf=>{
+   waits.push(Promise.all([api('novel_shelf',{locale}),api('video_shelf').catch(()=>null)]).then(([shelf,videos])=>{
     if(request!==libraryShelfRequest||visit!==pageToken)return;
-    libraryBooks=(shelf?.books||[]).map(bookItem);libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
+    libraryBooks=[...(shelf?.books||[]).map(bookItem),...(videos?.works||[]).map(videoItem)];videoHint=videos?.suggestion||null;libraryBookLabels=shelf?.categoryLabels||{};libraryStacks=bookStacks(shelf,readShelfLayout());
     repaint();}).catch(()=>{if(request===libraryShelfRequest)libraryBooksAsked=false;}));}
   libraryDataReady=Promise.allSettled(waits);
   return libraryDataReady;
@@ -927,7 +957,7 @@ let libraryDrawn='',libraryDataReady=Promise.resolve();
 const librarySignature=()=>JSON.stringify([libraryCollections,libraryBooks,libraryBookLabels,libraryStacks]);
 function renderManage(host,options){
   prepareLibraryData();
-  pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');return true;});
+  pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');void import('./video-page.js').then(page=>page.watchState(state));return true;});
   stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
   const main=host.closest('.main');
   const edition=main?.querySelector('#library-edition');
@@ -936,6 +966,7 @@ function renderManage(host,options){
   main?.classList.remove('field-single','field-selecting');main?.classList.add('field-list','field-manage');
   libraryDrawn=librarySignature();
   manageUI.render(host,options);
+  if(watchBack){const state=watchBack;watchBack=null;void import('./video-page.js').then(page=>page.watchState(state));}
 }
 /* a theme with its own render() (library-themes.js) draws the whole results area; leaving it, its cleanup runs first */
 let stopThemeView=()=>{};
@@ -1136,12 +1167,7 @@ const uninstallerWords={
       Japanese script (#2301 review): the folder is checked for them too */
    if(['none','translated-only','importable'].includes(r.state)&&r.reason!=='NO_JAPANESE_TEXT')void checkFolder(r,expected,status);
    else if(['translated-only','importable','none'].includes(r.state))offerJapanese(r,expected,status);
-   if(r.chinese){
-    const c=r.chinese;
-    const note=c.conflict?launchReason('SIGLUS_BACKUP_CONFLICT',locale):!c.body?launchReason('SIGLUS_CHINESE_STORY_MISSING',locale):
-     ({zh:`已核实中文正文 ${c.body}/${c.bodyTotal}，选项 ${c.choice}/${c.choiceTotal}`,en:`Verified Chinese dialogue ${c.body}/${c.bodyTotal}, choices ${c.choice}/${c.choiceTotal}`,ja:`確認済みの中国語本文 ${c.body}/${c.bodyTotal}、選択肢 ${c.choice}/${c.choiceTotal}`})[locale];
-    status.textContent+=' '+note;
-   }
+   if(r.chinese)status.textContent=siglusStoryStatus(locale,status.textContent,r);
    applyBtn.hidden=r.state!=='restorable';steamBtn.hidden=!(r.adapter==='language-switch'&&r.appid&&(r.state==='steam-guide'||r.mode==='steam'));
    const canUndo=['imported','applied','applied-unverified'].includes(r.state);
    undoBtn.hidden=!canUndo;jpAutoLine(status,id,show,restoreApi,()=>d.open&&id===expected,refreshLocks);
@@ -1517,7 +1543,8 @@ async function learning(token){
   /* 2026-11-11 first visit: ask the Japanese level once (learning-level.js); the answer opens the tab to start from */
   import('./learning-level.js').then(m=>m.ensureLevel({api,esc,toast,openTab:t=>navigate('learning',t)})).then(()=>import('./learning-goal.js')).then(m=>m.ensureGoal({
    api,esc,toast,locale})).catch(()=>{});
- const commit=()=>{slot.closest('.main').classList.toggle('review-page',tab==='review');slot.replaceChildren(target);};
+ let languageBar=null;const commit=()=>{slot.closest('.main').classList.toggle('review-page',tab==='review');slot.replaceChildren(...(languageBar?[languageBar]:[]),target);};
+ const chooseLanguage=async()=>{const chosen=await languageSwitch({api,locale,onChange:()=>renderRoute()});languageBar=chosen.bar;return chosen.language;};
   /* E459: switching tabs shows the new tab's loading state at once, never the previous tab's content */
   if(slot.dataset.tab!==tab){slot.innerHTML=loading();slot.dataset.tab=tab;}
   if(subtab==='dictionary'){stopDetailPage=dictionary(target);commit();return;}
@@ -1535,14 +1562,14 @@ async function learning(token){
    if(token===pageToken){try{enhanceSelects(target);}catch(error){console.error('learning review selects',error);}commit();}return;}
   if(subtab==='sentences'){const scroll=pageNav.take()?.state?.shelfScroll||0;
    const rememberShelf=()=>pageNav.replace({shelfScroll:slot.closest('.main').scrollTop});
-   try{const {mountSentences}=await import('./sentences-page.js');if(token!==pageToken)return;await mountSentences(target,{api,locale,esc,
+   try{const {mountSentences}=await import('./sentences-page.js'),language=await chooseLanguage();if(token!==pageToken)return;await mountSentences(target,{api,language,locale,esc,
    toast,errorMessage,empty,emptyLabel:text.emptySentences,readTime,datetime,icon,isCurrent:()=>token===pageToken,rerender:()=>renderRoute(),lookup:word=>{pendingDictionaryQuery=word;
    navigate('learning','dictionary');},openGame:(id,opts)=>{rememberShelf();gameDetail(id,opts);},
    openBook:id=>{rememberShelf();openBookPage(id);},games:model.games,cover});}catch(error){learningFailed(target,error,token);
    }if(token===pageToken){commit();if(scroll)slot.closest('.main').scrollTop=scroll;}return;}
   /* 2026-11-15 单词 = the game page's 关联单词 layout (detail-collect.js mountWords) over every game; status picker and delete live in the
      detail column, 常查单词 is one of the filters */
-  if(subtab==='words'){let data;try{data=await api('study_words');}catch(error){learningFailed(target,error,token);if(token===pageToken)commit();return;}
+  if(subtab==='words'){let data;try{data=await api('study_words',{studyLanguage:await chooseLanguage()});}catch(error){learningFailed(target,error,token);if(token===pageToken)commit();return;}
    if(token!==pageToken)return;studyWordsUnmount();target.className='study-words';commit();
    try{const {mountWords}=await import('./detail-collect.js');if(token!==pageToken)return;
     studyWordsUnmount=mountWords(target,{scope:'all',words:data.words||[],lookupOnly:data.lookupOnly||[],counts:data.counts,locale,esc,state:studyWordsState,animate:true,
@@ -1604,6 +1631,18 @@ function dictionary(target){
   const names=new Intl.DisplayNames(locale,{type:'language'});
   for(const tag of ['ja','en','ko','zh'])studySelect.add(new Option(names.of(tag),tag));
   form.prepend(studySelect);
+  /* the chosen language's dictionary is a download of its own: say so here instead of answering every word with nothing */
+  let studyOffer=null;
+  const offerStudyDictionary=async(ready=()=>{})=>{
+    studyOffer?.stop();studyOffer=null;const language=studySelect.value,asked=ticket;
+    await import('./reader/modules/study-dictionary.js');
+    if(asked!==ticket||studySelect.value!==language||!results.isConnected)return;
+    const before=results.innerHTML,host=document.createElement('div');host.className='dict-study-offer';results.append(host);
+    studyOffer=window.__megulitStudyDictionary.mount(host,{language,locale,buttonClass:'secondary',
+      request:(op,studyLanguage)=>api('study_dict_'+op,{studyLanguage}),
+      onState:d=>{const shown=!['unavailable','installed'].includes(d.state);for(const node of results.children)if(node!==host)node.hidden=shown;},
+      onReady:fresh=>{host.remove();for(const node of results.children)node.hidden=false;if(fresh&&before)ready();}});
+  };
   studySelect.addEventListener('change',()=>{
     const japanese=studySelect.value==='ja';
     for(const button of form.querySelectorAll('button:not([value=local])')){
@@ -1612,6 +1651,7 @@ function dictionary(target){
     }
     account.hidden=!japanese||onlineSource==='jisho';
     stopAudio();unmountEntries();ticket++;lastItems=[];openWanted='';results.innerHTML='';
+    if(!japanese)offerStudyDictionary();
     form.querySelector('#lookup-input').focus();
   });
   if(pendingDictionaryQuery){const word=pendingDictionaryQuery,form=target.querySelector('#lookup-form');pendingDictionaryQuery='';target.querySelector('#lookup-input').value=word;
@@ -1655,10 +1695,11 @@ function dictionary(target){
      the right with its MOJi detail; click / ↑ ↓ switches, rows never move, the wheel scrolls the list */
   let unmountEntries=()=>{},savedSet=null,wantedEntry='',audio=null,audioTicket=0;
   const stopAudio=()=>{audioTicket++;if(audio){audio.pause();audio=null;}};
-  const loadSaved=()=>savedSet||(savedSet=api('vocabulary').then(rows=>new Set(rows.map(r=>r.spelling||r.reading).filter(Boolean))).catch(()=>new Set()));
+  /* saved in the language it was looked up in: 行 saved from Chinese is not the Japanese word */
+  const loadSaved=async language=>{const rows=await(savedSet||(savedSet=api('vocabulary').catch(()=>[])));return new Set(rows.filter(r=>(r.language||'ja')===language).map(r=>r.spelling||r.reading).filter(Boolean));};
   const renderList=async()=>{stopAudio();unmountEntries();unmountEntries=()=>{};
-    if(!lastItems.length){results.innerHTML=empty(text.noDefinition,'word');return;}
-    const request=ticket,[{mountEntries},saved]=await Promise.all([import('./detail-collect.js'),loadSaved()]);if(request!==ticket||!results.isConnected)return;
+    if(!lastItems.length){results.innerHTML=empty(text.noDefinition,'word');if(studySelect.value!=='ja')offerStudyDictionary(()=>form.requestSubmit(form.querySelector('button[value=local]')));return;}
+    const request=ticket,[{mountEntries},saved]=await Promise.all([import('./detail-collect.js'),loadSaved(String(lastItems[0].studyLanguage||'ja').split('-')[0])]);if(request!==ticket||!results.isConnected)return;
     results.innerHTML='<div class="dict-entries"></div>';const box=results.firstElementChild,wanted=wantedEntry;wantedEntry='';
     /* local text goes through formatDefinition: clean senses, no →英和 or (n,vs) tags, one sense per line */
     const items=lastOnline?lastItems:lastItems.map(w=>w.source==='user'?w:({...w,definition:formatDefinition(w.definition).map(g=>g.glosses.join('；')).join('\n')||w.definition}));
@@ -1671,8 +1712,8 @@ function dictionary(target){
        a=new Audio(r.audio);audio=a;a.addEventListener('ended',clear,{once:true});a.addEventListener('error',clear,{once:true});
        await a.play();
       }catch{clear();if(req===audioTicket&&results.isConnected)toast(L.audioFail);}},
-     onAnki:async(item,example)=>{try{await api('dictionary_anki',{word:item.surface||item.spelling||item.reading,studyLanguage:item.studyLanguage,...(item.studyLanguage&&{entryId:item.entryId}),...example});
-      toast(`${{zh:'已加入 Anki',ja:'Anki に追加しました',en:'Added to Anki'}[locale]} · ${item.spelling||item.reading}`);
+     onAnki:async(item,example)=>{try{const made=await api('dictionary_anki',{word:item.surface||item.spelling||item.reading,studyLanguage:item.studyLanguage,...(item.studyLanguage&&{entryId:item.entryId}),...example});
+      toast(made?.queued?keptText(locale):`${{zh:'已加入 Anki',ja:'Anki に追加しました',en:'Added to Anki'}[locale]} · ${item.spelling||item.reading}`);
       savedSet=null;}catch(error){toast(errorMessage(error));throw error;}},
      onSave:async item=>{try{const r=await api('reading_save_word',{key:item.spelling||item.reading,base:item.spelling||item.reading});
       toast(`${{zh:'已加入单词本',ja:'単語帳に追加しました',en:'Added to your words'}[locale]} · ${r?.spelling||item.spelling||item.reading}`);savedSet=null;}catch(error){toast(errorMessage(error));throw error;}}});
@@ -1720,8 +1761,9 @@ function dictionary(target){
    toast,quiet:true,cover:ankiCover,windowAction:ankiWindow});
 }
 async function localReview(token,target,isCurrent=()=>token===pageToken&&target.isConnected){
-  let words;try{words=await api('vocabulary');}catch(error){if(isCurrent())toast(errorMessage(error));return;}
+  const host=target;let words,chosen;try{[words,chosen]=await Promise.all([api('vocabulary'),languageSwitch({api,locale,onChange:()=>localReview(token,host,isCurrent)})]);}catch(error){if(isCurrent())toast(errorMessage(error));return;}
   if(!isCurrent())return;
+  if(chosen.bar){words=words.filter(word=>word.language===chosen.language);const page=document.createElement('div');target.replaceChildren(chosen.bar,page);target=page;}
   if(!words.length){target.innerHTML=empty(text.emptyWords,'learning');return;}
   let index=0,revealed=false,busy=false;
   function draw(){if(!isCurrent())return;const word=words[index];if(!word){target.innerHTML=empty(text.reviewDone,'check',String(words.length));return;}
@@ -1835,7 +1877,8 @@ async function statistics(token){
  subtab='statistics';const main=learningSlot();main.closest('.main').classList.remove('review-page');
  const env={locale,text,esc,icon,duration,number,cover,gameById:id=>(model.games||[]).find(g=>g.id===id)};
  if(main.dataset.tab!=='statistics'){main.innerHTML=loading();main.dataset.tab='statistics';}
- if(token!==pageToken)return;try{await mountStatistics(main,{api,env,selection:statisticsSelection,onSelection:selection=>{statisticsSelection=selection;}});}catch(error){
+ if(token!==pageToken)return;try{const {language,bar}=await languageSwitch({api,locale,onChange:()=>renderRoute()});if(token!==pageToken)return;let page=main;if(bar){page=document.createElement('div');main.replaceChildren(bar,page);}
+ await mountStatistics(page,{api:language?(action,body)=>api(action,action==='statistics'?{...body,studyLanguage:language}:body):api,env,selection:statisticsSelection,onSelection:selection=>{statisticsSelection=selection;}});}catch(error){
   learningFailed(main,error,token);}
 }
 /* E459 (user, v1.4.3: 单词 / 句子 / 读过的词 / 学习统计 stayed on 「…」): a learning page whose data did not arrive says
@@ -1942,6 +1985,10 @@ async function renderRouteNow(){
       if(token===pageToken)stopDetailPage=novelCleanup;
       else novelCleanup?.();
      }
+    }else if(route==='video'){
+     const stop=subtab?await (await import('./video-detail.js')).mountVideoDetail(main,{api,invoke,locale,esc,toast,relativeTime,id:subtab,isCurrent:()=>token===pageToken,openWork:id=>openBookPage(VIDEO_PREFIX+id),onRemoved:()=>navigate(libraryMerged()?'library':'video')})
+      :(await import('./video-page.js')).mountVideoPage(main,{api,invoke,locale,esc,toast,isCurrent:()=>token===pageToken,openDetail:id=>openBookPage(VIDEO_PREFIX+id)});
+     if(token===pageToken)stopDetailPage=stop;else stop?.();
     }else if(route==='series')seriesUI.renderDetail(main,selectedSeriesId);else if(route==='game'){main.innerHTML=loading();
      const detailCleanup=await renderGameDetail(main,selectedGameId,(t=>(gameTab='',t))(gameTab),()=>token===pageToken,()=>navigate(gameOrigin),renderRoute,showFailure);if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token);
      else if(route==='leaderboard')await mountLeaderboard(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,openProfile,openGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},lookup:word=>{pendingLookup=word;navigate('learning',
@@ -1996,7 +2043,7 @@ async function navigate(next,tab='',replay=false,{direct=false}={}){if(next==='l
  navStack.push(navEntry());navIndex=0;}if(route==='settings'){rememberSettingsScroll();try{await leaveSettings();}catch{toast({zh:'设置保存失败，请稍后重试',en:'Could not save settings. Please retry',
  ja:'設定を保存できませんでした'}[locale]);return;}}await retractTabs(next==='statistics'?'learning':next);if(ticket!==navigationTicket)return;route=next;subtab=tab;if(!replay){pageState=null;pageNav.reset();
  const entry=navEntry();if(!sameEntry(navStack[navIndex],entry)){navStack.splice(navIndex+1);navStack.push(entry);if(navStack.length>60)navStack.shift();navIndex=navStack.length-1;
- }else navStack[navIndex]=entry;}updateNavButtons();document.querySelectorAll('[data-route]').forEach(button=>{if(button.dataset.route===route||(route==='game'||route==='series')&&button.dataset.route==='library'||route==='statistics'&&button.dataset.route==='learning'||route==='novel'&&button.dataset.route==='library'&&libraryMerged()||route==='torch'&&button.dataset.route==='library')button.setAttribute('aria-current',
+ }else navStack[navIndex]=entry;}updateNavButtons();document.querySelectorAll('[data-route]').forEach(button=>{if(button.dataset.route===route||(route==='game'||route==='series')&&button.dataset.route==='library'||route==='statistics'&&button.dataset.route==='learning'||route==='novel'&&button.dataset.route==='library'&&libraryMerged()||(route==='torch'||route==='video')&&button.dataset.route==='library')button.setAttribute('aria-current',
  'page');else button.removeAttribute('aria-current');});
  {const me=document.querySelector('[data-top-me]');if(me){if(route==='profile'&&!subtab)me.setAttribute('aria-current','page');else me.removeAttribute('aria-current');}}renderRoute();
  /* 2026-12-12 the tutorial's 「?」 and first-visit question follow the page (web/tutorial-help.js) */
@@ -2043,7 +2090,7 @@ async function start(){
      target:{kind:'Any'},handler:callback});const healthCallback=window.__TAURI_INTERNALS__?.transformCallback(response=>{const state=response.payload;if(state.ready)readerNotice('');
      else if(state.error)readerNotice(state.error);});if(healthCallback)await invoke('plugin:event|listen',{event:'reader-health',target:{kind:'Any'},handler:healthCallback});
      api('hotkeys_get').then(state=>window.MeguHotkeys?.set(state?.bindings,state?.taken)).catch(()=>{});
-     const pendingCallback=window.__TAURI_INTERNALS__?.transformCallback(response=>{const event=response.payload;if(event&&('hookPermissionNotice' in event||event.type==='activeGame'||event.type==='gameClosed'))window.dispatchEvent(new Event('megulit:hook-permission'));/* a game an emulator loaded joined the library (services/emulator-games.cjs) */if(response.payload?.type==='libraryChanged'){api('home').then(next=>{model=next;if(route==='library')renderGames();else if(route==='home')home();}).catch(()=>{});return;}if(response.payload?.type==='hotkeys'){window.MeguHotkeys?.set(response.payload.bindings,response.payload.taken);return;}/* Alt+M binds the window in front: the result also shows here when the home window is up */if(response.payload?.type==='bindHotkeyResult'||response.payload?.type==='runningGameHint'){if(!document.hidden&&response.payload.message)toast(String(response.payload.message));return;}if(response.payload?.type==='sentence-saved'&&route==='learning'&&subtab==='sentences'){
+     const pendingCallback=window.__TAURI_INTERNALS__?.transformCallback(response=>{const event=response.payload;if(event&&('hookPermissionNotice' in event||event.type==='activeGame'||event.type==='gameClosed'))window.dispatchEvent(new Event('megulit:hook-permission'));/* a game an emulator loaded joined the library (services/emulator-games.cjs) */if(response.payload?.type==='libraryChanged'){api('home').then(next=>{model=next;if(route==='library')renderGames();else if(route==='home')home();}).catch(()=>{});return;}if(response.payload?.type==='ankiHandedOver'){window.dispatchEvent(new Event('megulit-anki-handed-over'));return;}if(response.payload?.type==='hotkeys'){window.MeguHotkeys?.set(response.payload.bindings,response.payload.taken);return;}/* Alt+M binds the window in front: the result also shows here when the home window is up */if(response.payload?.type==='bindHotkeyResult'||response.payload?.type==='runningGameHint'){if(!document.hidden&&response.payload.message)toast(String(response.payload.message));return;}if(response.payload?.type==='sentence-saved'&&route==='learning'&&subtab==='sentences'){
      renderRoute();return;}if(response.payload.type==='bindPending'&&document.hasFocus())toast(({zh:'等待游戏窗口。游戏已打开时，也可以用 Alt+T 手动绑定窗口',en:'Waiting for a game window. Use Alt+T to select a game window manually.',
      ja:'ゲームウィンドウを待機中です。Alt+T で手動選択できます'})[locale]);});if(pendingCallback)await invoke('plugin:event|listen',{event:'reader-event',target:{kind:'Any'},handler:pendingCallback});
      await invoke('window_action',{action:'ready'});const metadataCallback=window.__TAURI_INTERNALS__?.transformCallback(async()=>{try{model=await api('home');if(route==='library')renderGames();

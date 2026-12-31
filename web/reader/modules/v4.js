@@ -21,7 +21,10 @@
   svg.append(line);for(const [x,y]of pts){const c=document.createElementNS(ns,'circle');c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r','2.2');
   svg.append(c);}return svg;}
  /* E270 (user: one word could be sent to Anki again and again): words already sent from a sentence, this session */
- let autoSpoken={key:'',at:0};const minedKeys=new Set();
+ const say=(zh,en,ja)=>({en,ja})[document.documentElement.lang?.slice(0,2)]||zh;
+ const KEPT=()=>say('Anki 现在连不上，这张先替你存着，连上后自动放进去','Anki cannot be reached right now. This card is kept and goes in once it can','いま Anki につながらないので、このカードは預かっておきます。つながったら自動で入れます');
+ const EXPIRED=()=>say('这段语音已经放开了，重新点一下这个词再裁','This voice is no longer held. Look the word up again to trim it','この音声はもう保持していません。もう一度単語を選んでください');
+ let autoSpoken={key:'',at:0};const minedKeys=new Set(),keptKeys=new Set();
  // Available before the very first lookup. A delayed card must not capture the
  // next line when its dictionary reply arrives or when the player presses Anki.
  b.precaptureReader=()=>{if(config.ankiGameMedia===false||window.__megulitReaderHost)return null;const at=Date.now();return captureReader().then(id=>id?{id,at}:null).catch(()=>null);};
@@ -32,7 +35,7 @@
  }
  b.decorateWordActions=(card,args,result,opts={})=>{if(!card||!args)return;card.querySelector('.megulit-v4-actions')?.remove();const box=el('div'),status=el('small'),
   pitch=el('div'),audio=button('🔊',()=>act('speak')),anki=button('＋ Anki',()=>{if(!ankiBusy&&!minedKeys.has(minedKey()))act('anki');});box.className='megulit-v4-actions';
-  let ankiBusy=false,speaking=false;const minedKey=()=>[args.studyLanguage||'',args.text,args.start,args.end,result?.entries?.[0]?.id||args.entryId||''].join('|'),markMined=()=>{anki.dataset.state='done';anki.dataset.mgIcon='1';anki.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>已加入</span>';anki.title='这个词已从这句加入 Anki';
+  let ankiBusy=false,speaking=false;const minedKey=()=>[args.studyLanguage||'',args.text,args.start,args.end,result?.entries?.[0]?.id||args.entryId||''].join('|'),markMined=()=>{anki.dataset.state='done';anki.dataset.mgIcon='1';anki.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>'+(keptKeys.has(minedKey())?say('先存着','Kept','預かり中'):'已加入')+'</span>';anki.title=keptKeys.has(minedKey())?KEPT():'这个词已从这句加入 Anki';
   };if(minedKeys.has(minedKey())){anki.disabled=true;markMined();}audio.setAttribute('aria-label','朗读当前词');audio.title='使用 AivisSpeech 朗读当前词';pitch.hidden=true;
   pitch.className='megulit-pitch-choices';pitch.setAttribute('role','radiogroup');pitch.setAttribute('aria-label','选择音调');let pitchValue;anki.className='megulit-anki-button';
   audio.className='megulit-speak-button';box.append(audio,pitch,anki);const keep=b.savedSentences;let keepButton=null;if(keep){/* 收藏句子 on every lookup card (user 2026-11-13: a click-lookup card had no button): the whole line the word sits in */keepButton=button('',
@@ -60,6 +63,8 @@
    bar.querySelector('.megulit-anki-button')?.remove();bar.querySelector('.megulit-save-sentence-button')?.remove();/* 收藏句子 sits beside + Anki (user 2026-11-13: same level) */if(keepButton)bar.append(keepButton);bar.append(anki);const meta=card.querySelector('.megulit-card-meta');meta?.querySelector('.megulit-mark-sentence')?.remove();
     if(mark&&meta){const origin=meta.querySelector('.megulit-translation-origin');origin?origin.after(mark):meta.prepend(mark);}else if(mark)box.append(mark);meta?.querySelector('.megulit-v4-status')?.remove();
     status.classList.add('megulit-v4-status');const existingHint=meta?.querySelector('.megulit-autospeak-hint');existingHint?existingHint.before(status):meta?.append(status);}else if(mark)box.append(mark);}
+  /* the line's own voice can be cut by hand first (voice-cut.js); only a game line has one */
+  const cut=config.ankiGameMedia===false||window.__megulitReaderHost||anki.disabled?null:b.voiceCut?.(card,{args,anki,request,shot:()=>card.__megulitShot,volume:()=>config.aivisVolume});
   const phraseTitle=card.querySelector('.megulit-selected-phrase'),headWord=card.querySelector('.megulit-word-heading strong');
   if(phraseTitle){phraseTitle.classList.add('megulit-speak-row');phraseTitle.prepend(audio);}
   else if(headWord){const row=el('span');row.className='megulit-speak-row';headWord.replaceWith(row);row.append(audio,headWord);}const entryId=result?.entries?.[0]?.id,
@@ -71,8 +76,8 @@
   audio.title='朗读当前词（Alt+T → 语音 可开启「点读或选中后自动朗读」）';
   if(config.aivisAutoSpeak){const key=[args.studyLanguage||'',args.text,args.start,args.end].join('|'),now=Date.now();if(key!==autoSpoken.key||now-autoSpoken.at>1500){autoSpoken={key,
    at:now};setTimeout(()=>{if(alive()&&!audio.disabled)act('speak');},0);}}
-  else{let seen=0;try{seen=Number(localStorage.getItem('megulit-autospeak-hint'))||0;}catch{}if(seen<3){try{localStorage.setItem('megulit-autospeak-hint',String(seen+1));
-   }catch{}const hint=el('small','Alt+T → 语音 可开启自动朗读');hint.className='megulit-autospeak-hint';card.querySelector('.megulit-card-meta')?.append(hint);}}
+  else if(!card.querySelector('.megulit-autospeak-hint')){let seen=0;try{seen=Number(localStorage.getItem('megulit-autospeak-hint'))||0;}catch{}if(seen<3){try{localStorage.setItem('megulit-autospeak-hint',String(seen+1));
+   }catch{}const hint=el('small',({en:'Alt+T → Voice can read words aloud by itself',ja:'Alt+T → 音声 で自動読み上げにできます'})[String(window.__megulitI18n?.get?.()||'zh').slice(0,2)]||'Alt+T → 语音 可开启自动朗读');hint.className='megulit-autospeak-hint';card.querySelector('.megulit-card-meta')?.append(hint);}}
   async function act(action){
    if(speaking||ankiBusy)return;
    const turn=action==='speak'?++speechTurn:0;
@@ -83,8 +88,9 @@
    },1000):0;try{
    // Expiry and game ownership of the original handle belong to the service.
    const shot=action==='anki'?await card.__megulitShot:null;
+   const voiceCut=action==='anki'?await cut?.value():undefined;
    if(!alive())return;
-   const value=await request(action,{...scope,pitchChoice:pitch.hidden?undefined:pitchValue,...(action==='anki'?{aiNote:card.__megulitAi||undefined,
+   const value=await request(action,{...scope,pitchChoice:pitch.hidden?undefined:pitchValue,...(action==='anki'?{aiNote:card.__megulitAi||undefined,voiceCut,
    translation:currentTranslation(scope.text),screenshotId:config.ankiGameMedia===false?undefined:shot?.id}:{})});if(!current())return;if(action==='speak'){currentAudio?.pause();const bytes=Uint8Array.from(atob(value.data),
    c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'})),player=currentAudio=new Audio(url);player.volume=Number.isFinite(config.aivisVolume)?config.aivisVolume:.9;
    clearInterval(ticker);
@@ -105,11 +111,11 @@
     const lang=document.documentElement.lang;
     if(current())status.textContent=lang.startsWith('ja')?'音声を再生できませんでした':lang.startsWith('en')?'Could not play audio':'读音播放失败';
    }
-   }else{minedKeys.add(minedKey());status.textContent=value.updated?'已更新 Anki 词条':'已加入 Anki';/* the service keeps every Anki card's line in 学习 → 句子 (auto) */if(value.sentenceSaved&&keep){
+   }else{minedKeys.add(minedKey());if(value.queued)keptKeys.add(minedKey());cut?.done();status.textContent=value.queued?KEPT():value.updated?'已更新 Anki 词条':'已加入 Anki';/* the service keeps every Anki card's line in 学习 → 句子 (auto) */if(value.sentenceSaved&&keep){
    keep.markSaved(args.text);status.textContent+=' · '+keep.t().also;paintKeep();}if(value.mediaWarning==='SCREENSHOT_UNAVAILABLE')status.textContent+=' · '+(document.documentElement.lang.startsWith('ja')?'ゲーム画像を取得できませんでした':document.documentElement.lang.startsWith('en')?'Game screenshot unavailable':'未获取到游戏截图');
-   if(value.sentenceAudioSource){const labels={game:['例句：游戏原声','Example: game voice','例文：ゲーム音声'],synthesized:['例句：合成语音','Example: synthesized voice','例文：合成音声']};
+   if(value.sentenceAudioSource){const labels={game:['例句：游戏原声','Example: game voice','例文：ゲーム音声'],video:['例句：影视原声','Example: original audio','例文：動画の音声'],synthesized:['例句：合成语音','Example: synthesized voice','例文：合成音声']};
    const lang=document.documentElement.lang;status.textContent+=' · '+labels[value.sentenceAudioSource][lang.startsWith('ja')?2:lang.startsWith('en')?1:0];}try{
-   window.__megulitAnkiMined?.({entry:result?.entries?.find(e=>e.id===entryId)||result?.entries?.[0],args,noteId:value.id,word,wordMined:value.wordMined});}catch{}}}catch(e){if(current())status.textContent=e.message;
+   window.__megulitAnkiMined?.({entry:result?.entries?.find(e=>e.id===entryId)||result?.entries?.[0],args,noteId:value.id,word,wordMined:value.wordMined});}catch{}}}catch(e){if(current())status.textContent=e.message==='VOICE_CUT_EXPIRED'?EXPIRED():e.message;
    }finally{clearInterval(ticker);if(speaking&&!current()&&alive())status.textContent='';speaking=false;if(action==='anki'){ankiBusy=false;if(anki.dataset.state==='busy')delete anki.dataset.state;}if(alive()){audio.disabled=!!word&&!word.reading&&!word.surface;anki.disabled=minedKeys.has(minedKey());if(anki.disabled)markMined();
    }}}
   request('word',scope).then(value=>{if(!alive())return;word=value;if(!speaking&&!ankiBusy)status.textContent=(value.pronunciationForm==='lemma'?'原形朗读：':'')+(value.reading||value.surface)+(value.pitch?.length?' · 音调 '+value.pitch.join(' / '):'')+' · '+value.pitchSource;
@@ -118,7 +124,7 @@
    'radio');chip.title=p+' 型';chip.append(pitchCurve(morae,p),el('span',p+' · '+pitchName(p,morae.length)));chip.onclick=()=>{pick(p);/* #1114: a chip is heard at once, not only on the next 🔊 */if(!audio.disabled)act('speak');};pitch.append(chip);}pick(value.pitch[0]);
    }audio.disabled=speaking||ankiBusy||(!value.reading&&!value.surface);audio.title=!value.reading&&!value.surface?'没有可朗读的读音':'朗读 '+(value.reading||value.surface);
    // Prepare the audio while the reader looks at the card; it only plays on click.
-   if(!audio.disabled&&(value.pitch?.length||0)<=1)request('prefetch',scope).catch(()=>{});}).catch(e=>{if(alive()&&!speaking&&!ankiBusy)status.textContent=e.message;});
+   if(!audio.disabled&&(value.pitch?.length||0)<=1)request('prefetch',scope).catch(()=>{});}).catch(e=>{if(alive()&&!speaking&&!ankiBusy)status.textContent=e.message;}).finally(()=>{if(alive())requestAnimationFrame(()=>setTimeout(()=>{if(alive())cut?.look();}));});
  };
  const oldStatus=b.galStatus;b.galStatus=m=>{oldStatus?.(m);if(m.hookSource!==undefined&&typeof m.hookSource==='string'){b.hookSourceText=m.hookSource;/* 2026-11-20 core/page-text.cjs: characters of the shown sentence the game drew before this line */b.hookSourceContinues=Number(m.hookSourceContinues)||0;}if(m.type==='dialogCalibration')for(const node of document.querySelectorAll('[data-v4-calibration]'))node.textContent=m.message;
   if(typeof m.hookSequence==='number')b.hookSequence=m.hookSequence;for(const k of ['processAttached','streamSelected','receivedText','replacementState','hookRecovering'])if(m[k]!==undefined)b[k]=m[k];
@@ -139,7 +145,7 @@
    why:{closed:'Anki 没打开。点「连接 Anki」会在后台把它打开。',addon:'Anki 里还没装 AnkiConnect 插件：在 Anki 里点 工具 → 插件 → 获取插件，填代码 2055492159，装完重启 Anki。',
     silent:'Anki 打开了，但 AnkiConnect 没有回应。确认插件已装好、装完重启过 Anki，再点「连接 Anki」。',timeout:'Anki 没有回应，可能卡在弹窗或正在同步。处理完再点「连接 Anki」。',
     missing:'没找到 Anki。还没装的话先到 apps.ankiweb.net 下载安装；装在别的地方就在下面「高级设置」里选 anki.exe。'},
-   connect:'连接 Anki',recheck:'重新检查',copy:'复制插件代码',copied:'已复制',deck:'卡片存进哪个单词本',deckHint:'就是 Anki 里的「牌组」。新词都放这里，没有的话做第一张卡时自动建好。',
+   connect:'连接 Anki',recheck:'重新检查',copy:'复制插件代码',copied:'已复制',deck:'卡片存进哪个单词本',deckHint:'就是 Anki 里的「牌组」。日语的卡都在它下面，没有的话做第一张卡时自动建好；其他语言各有各的。',
    carry:'卡片上带什么',audio:'朗读语音',audioHint:'能听到单词的读音；没有游戏原声的句子也读给你听。',media:'游戏原声和截图',mediaHint:'有配音的句子用角色原声，卡片背面附上当时的游戏画面。',
    isolate:'去掉原声里的背景音乐',isolateHint:'只留角色的声音。第一次用时会在后台下载约 170 MB。',more:'高级设置',url:'AnkiConnect 地址',urlHint:'MeguLit 通过这个地址和 Anki 通信。没改过 AnkiConnect 的设置就不用动。',
    model:'卡片模板（笔记类型）',modelHint:'决定卡片正反面显示什么。用默认的 MeguLit 就行，它会自己建好并保持更新。',path:'Anki 程序位置',pathHint:'一般会自动找到。连接时提示找不到 Anki，才需要在这里选 anki.exe。',
@@ -149,7 +155,7 @@
    why:{closed:'Anki is not open. Connect Anki opens it in the background.',addon:'The AnkiConnect add-on is not installed: in Anki choose Tools → Add-ons → Get Add-ons, enter code 2055492159, then restart Anki.',
     silent:'Anki is open but AnkiConnect does not answer. Check that the add-on is installed and Anki was restarted after it, then click Connect Anki.',timeout:'Anki does not answer; it may be stuck on a dialog or syncing. Click Connect Anki once that is done.',
     missing:'Anki was not found. Install it from apps.ankiweb.net; if it is installed somewhere else, choose anki.exe under Advanced below.'},
-   connect:'Connect Anki',recheck:'Check again',copy:'Copy add-on code',copied:'Copied',deck:'Word book for new cards',deckHint:'Anki calls it a “deck”. New words go here; it is created with the first card if it does not exist yet.',
+   connect:'Connect Anki',recheck:'Check again',copy:'Copy add-on code',copied:'Copied',deck:'Word book for new cards',deckHint:'Anki calls it a “deck”. Japanese cards go under it; it is created with the first card if it does not exist yet. Other languages have decks of their own.',
    carry:'What a card includes',audio:'Spoken audio',audioHint:'Hear the word read aloud; lines without the game’s voice are read too.',media:'Game voice and screenshot',mediaHint:'Voiced lines use the character’s own voice, and the back of the card shows the game screen at that moment.',
    isolate:'Remove the music from the game voice',isolateHint:'Keeps only the voice. About 170 MB downloads in the background the first time.',more:'Advanced',url:'AnkiConnect address',urlHint:'MeguLit talks to Anki through this address. Leave it unless you changed AnkiConnect’s settings.',
    model:'Card template (note type)',modelHint:'Decides what the front and back of a card show. The default MeguLit template is fine; MeguLit creates it and keeps it up to date.',path:'Anki program',pathHint:'Usually found by itself. Choose anki.exe here only if connecting says Anki was not found.',
@@ -159,7 +165,7 @@
    why:{closed:'Anki が開いていません。「Anki に接続」で裏で起動します。',addon:'AnkiConnect アドオンが入っていません。Anki で ツール → アドオン → アドオンを取得 を開き、コード 2055492159 を入力して Anki を再起動してください。',
     silent:'Anki は開きましたが AnkiConnect が応答しません。アドオンを入れて Anki を再起動したか確認してから「Anki に接続」を押してください。',timeout:'Anki が応答しません。ダイアログや同期で止まっているかもしれません。終わってから「Anki に接続」を押してください。',
     missing:'Anki が見つかりません。apps.ankiweb.net からインストールしてください。別の場所に入れた場合は下の「詳細設定」で anki.exe を選んでください。'},
-   connect:'Anki に接続',recheck:'再確認',copy:'アドオンのコードをコピー',copied:'コピーしました',deck:'カードを入れる単語帳',deckHint:'Anki の「デッキ」のことです。新しい単語はここに入ります。なければ最初のカードで自動で作られます。',
+   connect:'Anki に接続',recheck:'再確認',copy:'アドオンのコードをコピー',copied:'コピーしました',deck:'カードを入れる単語帳',deckHint:'Anki の「デッキ」のことです。日本語のカードはこの下に入ります。なければ最初のカードで自動で作られます。ほかの言語は別のデッキです。',
    carry:'カードに入れるもの',audio:'読み上げ音声',audioHint:'単語の読みを聞けます。ゲーム音声のない文も読み上げます。',media:'ゲーム音声とスクリーンショット',mediaHint:'ボイス付きの文はキャラクター本人の声を使い、カードの裏にそのときのゲーム画面を付けます。',
    isolate:'ゲーム音声から BGM を除く',isolateHint:'声だけを残します。初回は約 170 MB を裏でダウンロードします。',more:'詳細設定',url:'AnkiConnect アドレス',urlHint:'MeguLit はこのアドレスで Anki とやり取りします。AnkiConnect の設定を変えていなければそのままで。',
    model:'カードのテンプレート（ノートタイプ）',modelHint:'カードの表と裏に何を出すかを決めます。既定の MeguLit で十分です。MeguLit が作成し、最新に保ちます。',path:'Anki のプログラム',pathHint:'通常は自動で見つかります。接続時に Anki が見つからないと出たときだけ、ここで anki.exe を選んでください。',

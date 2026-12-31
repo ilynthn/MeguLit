@@ -47,7 +47,7 @@ test('要游戏画面的动作被拒绝；做卡走词典那条路，例句是�
     { bookId: 'novel-1', translation: '从小就吃亏。' });
   assert.equal(passed.length, 1);
   assert.deepEqual(passed[0].args, { text: '親譲りの無鉄砲で損ばかりしている。', start: 4, end: 7, dictionary: true,
-    sentence: '親譲りの無鉄砲で損ばかりしている。', translation: '从小就吃亏。', bookId: 'novel-1', bookTitle: '坊っちゃん' });
+    sentence: '親譲りの無鉄砲で損ばかりしている。', translation: '从小就吃亏。', bookId: 'novel-1', bookTitle: '坊っちゃん', source: { kind: 'novel', workId: 'novel-1', title: '坊っちゃん' } });
   await host.message({ type: 'v4', id: 10, action: 'speak', args: { text: '無鉄砲', start: 0, end: 3 } }, { bookId: 'novel-1' });
   assert.deepEqual(passed[1].args, { text: '無鉄砲', start: 0, end: 3, dictionary: true, sentence: '無鉄砲' }, '发音和做卡用同一个读法：不套游戏人名和游戏注音');
 });

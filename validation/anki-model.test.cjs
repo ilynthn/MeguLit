@@ -35,7 +35,7 @@ test('new media are written under the megulit_ names: picture, synthesized sente
  assert.match(state.note.fields.SentenceAudio,/src="megulit_s_[0-9a-f]{16}\.wav"/);
  assert.ok(state.note.tags.every(t=>t.startsWith('megulit')));
  const fs=require('node:fs'),path=require('node:path');
- assert.match(fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8'),/name='megulit_g_'\+/,'the isolated voice clip is named like a game clip');
+ assert.match(fs.readFileSync(path.join(__dirname,'..','services','card-voice.cjs'),'utf8'),/name='megulit_g_'\+/,'the isolated voice clip is named like a game clip');
 });
 test('migrates legacy Reading values into empty WordReading fields before removing Reading',async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-anki-migrate-'));

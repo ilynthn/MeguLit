@@ -44,7 +44,7 @@ test('Anki processes are recognised by name or by Anki 25 venv path; the port co
 });
 
 test('repair never force-kills Anki when WM_CLOSE leaves it open; it restores windows and reports ANKI_CLOSE_REQUIRED',async()=>{
- const killed=[],calls=[];let watchKilled=0;
+ const killed=[],calls=[],orders=[];
  const runner=new AnkiProcess({
   config:()=>({ankiUrl:'http://127.0.0.1:8765'}),
   anki:{call:async()=>{throw Error('ANKI_OFFLINE');}},
@@ -54,14 +54,14 @@ test('repair never force-kills Anki when WM_CLOSE leaves it open; it restores wi
   running:()=>true,
   ankiPids:()=>[35056],
   wait:async()=>{},
-  watcher:()=>({kill:()=>{watchKilled++;}})
+  watcher:()=>({kill:()=>{},stdin:{write:order=>{orders.push(order);}}})
  });
  runner.started=true;runner.watchOwned(12345);
  runner.start=async()=>{calls.push('start');return {running:true,started:true};};
  await assert.rejects(runner.repair({hide:true}),/ANKI_CLOSE_REQUIRED/);
  assert.deepEqual(killed,[],'Anki processes must never be force-killed');
  assert.deepEqual(calls,['close','show']);
- assert.equal(watchKilled,1,'hide watcher is stopped before showing Anki');
+ assert.deepEqual(orders,['show\n'],'the hiding stops before Anki is shown');
  assert.equal(runner.hidden,false);
 });
 

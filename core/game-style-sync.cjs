@@ -49,22 +49,27 @@ const originals=require('./original-shown.cjs');
 class GameStyleSync{
  constructor(layout,emit,spawnHelper=spawn){this.layout=layout;this.emit=emit;this.spawn=spawnHelper;this.seq=0;this.source='';this.enabled=true;this.lastAt=0;this.generation=0;this.samples=[];this.profiles={};
   // Settings the user confirmed for a game (keyed by the game executable's hash), applied at every launch.
-  this.profileFile=layout.config?path.join(layout.config,'game-style-profiles.json'):null;
+  /* 影视按作品存样式用同一套，另放几个文件（services/library-reader.cjs），不和游戏混在一起；通用设置还是那一份 */
+  const own=layout.styles||'game';
+  this.profileFile=layout.config?path.join(layout.config,own+'-style-profiles.json'):null;
   this.reloadProfiles();
   // How engine draw-hook coordinates map to the screen for each game (text-position.js), from a position sync.
   /* 2026-11-28 per-speaker colours (web/reader/modules/speaker-colors.js): which colour the game drew each speaker with and the user's own
      colour for them, per work, keyed like the profiles. A file of its own: a work with only a speaker table keeps the new-work defaults. */
-  this.speakerFile=layout.config?path.join(layout.config,'speaker-colors.json'):null;this.speakers={};try{const v=JSON.parse(fs.readFileSync(this.speakerFile,'utf8'));if(v&&v.version===1&&v.entries&&typeof v.entries==='object')for(const [k,e]of Object.entries(v.entries))if(/^[a-f0-9]{64}$/.test(k))this.speakers[k]={name:String(e?.name||'').slice(0,180),table:speakerColors.normalize(e?.table)};}catch{}
-  this.mapFile=layout.config?path.join(layout.config,'game-position-maps.json'):null;this.maps={};try{const v=JSON.parse(fs.readFileSync(this.mapFile,'utf8'));if(v&&v.version===1&&v.entries&&typeof v.entries==='object')this.maps=v.entries;}catch{}for(const [key,entry]of Object.entries(this.profiles))if(Object.hasOwn(entry,'positionMap')){const m=profileTools.map(entry.positionMap);if(m)this.maps[key]=m;else if(m===null)delete this.maps[key];}}
+  this.speakerFile=layout.config?path.join(layout.config,own==='game'?'speaker-colors.json':own+'-speaker-colors.json'):null;this.speakers={};try{const v=JSON.parse(fs.readFileSync(this.speakerFile,'utf8'));if(v&&v.version===1&&v.entries&&typeof v.entries==='object')for(const [k,e]of Object.entries(v.entries))if(/^[a-f0-9]{64}$/.test(k))this.speakers[k]={name:String(e?.name||'').slice(0,180),table:speakerColors.normalize(e?.table)};}catch{}
+  this.mapFile=layout.config?path.join(layout.config,own+'-position-maps.json'):null;this.maps={};try{const v=JSON.parse(fs.readFileSync(this.mapFile,'utf8'));if(v&&v.version===1&&v.entries&&typeof v.entries==='object')this.maps=v.entries;}catch{}for(const [key,entry]of Object.entries(this.profiles))if(Object.hasOwn(entry,'positionMap')){const m=profileTools.map(entry.positionMap);if(m)this.maps[key]=m;else if(m===null)delete this.maps[key];}}
  /* The file is read again when someone else wrote it (Settings → 重置所有设置, a game's style edited in Settings): every
     save writes all entries from this.profiles, so a copy from the reader's start put the reset or edited styles back. */
  reloadProfiles(){if(!this.profileFile)return;try{const v=JSON.parse(fs.readFileSync(this.profileFile,'utf8'));if(v&&[1,2,3].includes(v.version)&&v.entries&&typeof v.entries==='object')this.profiles=Object.fromEntries(Object.entries(v.entries).map(([k,e])=>[k.toLowerCase(),profileTools.normalize(e)]).filter(([k,e])=>/^[a-f0-9]{64}$/.test(k)&&e));}catch{}}
+ /* 2026-12-31 the work is called what its library card says; the window's caption stands in for a program that is not in the library. A BGI game that opens on its serial number box has the engine's name there (Ethornell - BURIKO General Interpreter) */
+ get gameName(){return this.workName||this.windowName||'';}
+ setWorkName(name){this.workName=String(name||'').trim().slice(0,180);}
  get profile(){return this.profileKey?this.profiles[this.profileKey]||null:null;}
  configure(p,s){const identity=String(s.gameProcessId||'')+'|'+String(s.gameStarted||'');
   if(identity!==this.identity||s.gameHwnd!==this.s?.gameHwnd||!s.bound||p.autoGameStyle===false||this.p?.hookHide===false&&p.hookHide===true)this.endWindowCapture();
   if(identity!==this.identity){this.identity=identity;this.textBackground=null;this.lineBackground=null;this.generation++;this.source='';this.latest=null;/* 2026-12-03 a work's profile is announced once per game process. The bridge's gameClosed clears the process and leaves the closed game's executable hash in the state: taken for a new launch, the closed game was announced again, and the reader showed its 新游戏提示 when the next game was started */if(Number(s.gameProcessId)>0)this.profileKey=null;this.samples=[];this.lastAt=0;this.calibrating=false;clearTimeout(this.timer);}this.p=p;this.s=s;
   const key=/^[a-f0-9]{64}$/i.test(String(s.gameStyleKey||''))?String(s.gameStyleKey).toLowerCase():null;
-  this.gameName=String(s.gameTitle||s.processName||p.gameProcess||'').trim().slice(0,180);
+  this.windowName=String(s.gameTitle||s.processName||p.gameProcess||'').trim().slice(0,180);
   if(key&&key!==this.profileKey){this.profileKey=key;const entry=this.profile;if(entry?.textSavedAt||entry?.positionSavedAt)this.latest={profile:true};this.status('profile',{gameStyleProfile:entry?.prefs||{},gameStyleEffectivePrefs:this.effective(entry),gameStylePositionMap:this.maps[key]||null});}
   this.enabled=p.autoGameStyle!==false;if(!this.enabled&&!this.calibrating){clearTimeout(this.timer);this.generation++;}}
  /* 2026-12-03 gameStyleIdentity names the game process a status belongs to. Without a game process it is empty: the pair of an empty state ("|", and "0|" after the game closed) was sent as if it named one, and the reader page, asking for the profile when it starts, counted a game launch with no game and began the 新手引导 before the game's 新游戏提示 came up */

@@ -129,7 +129,7 @@ class Reader{
   /* 2026-12-23: a game in exclusive full screen draws over the frame, so what is said there may not be seen: the main window says it too */
   /* 2026-12-26 (穢翼のユースティア（秽翼的尤斯蒂娅）, Alt+Enter: not one character on screen): the reader cannot be seen over such a game, so the
      game keeps its own text as while the page is not up, for every engine; out of full screen it is hidden again */
-  if(message.type==='coverExclusive'){this.logVisibility(message);const covers=message.on===true,frame=this.gal?.preferences?.coverFrame===true;
+  if(message.type==='coverExclusive'){this.logVisibility(message);const covers=message.on===true,frame=require('../web/reader/modules/floating-box.js').on(this.gal?.preferences);
    if(this.gameCovers!==covers){this.gameCovers=covers;hooks?.reapplyConfig?.();}
    const run=this.gamePid+'|'+(this.gameBirth||'');
    if(covers&&(frame||this.gal?.state?.coverEnabled!==false)&&this.exclusiveTold!==run){this.exclusiveTold=run;this.emit('cover-exclusive',{frame,run});}}
@@ -236,10 +236,10 @@ class Reader{
   if(message.type==='fontGiven')this.fontGiven(message);
   if(message.gameProfile||message.type==='lookKept')this.fontGiven();
   if(message.type==='markerPresence')this.immersion.marker(message.present===true);
-  if(message.hookSequence!==undefined)require('./self-check-live.cjs').seedBoundary(this,message);
+  if(message.hookSequence!==undefined){require('./self-check-live.cjs').seedBoundary(this,message);require('./line-voice.cjs').next(this,message.hookSequence);}
   if(message.type==='waitMarkerDrawn'){this.immersion.markerDrawn();this.gal?.send({type:'markerHookDrawn'});}
   /* 2026-11-16 why the bridge hid or moved the reading layer (menu / cover / dialogue / foreground), once per change: a report of MeguLit's text vanishing is matched against it */if(message.type==='coverDebug'&&typeof message.text==='string'&&message.text!==this.lastCoverDebug){/* every change is kept: the 250 ms limit dropped the hide that followed a z-order move right after the menu closed */this.lastCoverDebug=message.text;this.lastCoverDebugAt=Date.now();this.logVisibility({type:'coverDebug',text:message.text.slice(0,240)});}
-  /* Issue 127: Alt+H and its hotkey registration reach the log, so a report shows whether the cover was really switched */if(message.type==='ready')this.logVisibility({type:'readerHotkeys',menu:message.hotkey,cover:message.coverHotkey,mode:message.modeHotkey});if(message.type==='cover'&&typeof message.coverEnabled==='boolean')this.logVisibility({type:'cover',enabled:message.coverEnabled});
+  /* Issue 127: Alt+H and its hotkey registration reach the log, so a report shows whether the cover was really switched */if(message.type==='ready')this.logVisibility({type:'readerHotkeys',menu:message.hotkey,cover:message.coverHotkey,mode:message.modeHotkey});if(message.type==='cover'&&typeof message.coverEnabled==='boolean')this.logVisibility({type:'cover',enabled:message.coverEnabled,/* which display Alt+H brings back or puts away: it never changes it (#2947) */floatingBox:require('../web/reader/modules/floating-box.js').on(this.gal?.preferences)});
   if(message.type==='ready'){this.sendDialogConfig(config);this.gal?.setGameAudio(config.ankiGameMedia!==false);}
   if(message.type==='gameClosed'||message.bound===false)this.immersion.bind('');else if(message.gameHwnd)this.immersion.bind(message.gameHwnd+'|'+message.gameProcessId+'|'+message.gameStarted);
   /* 2026-11-13 (ATRI: the choice overlay was drawn in a reader window hidden as "scene changed"): while choices are on screen the reader stays shown */{const has=k=>Object.prototype.hasOwnProperty.call(message,k);if(has('hookChoices'))this.choicesFound=!!message.hookChoices;/* 2026-12-08 and while an engine has options placed on its canvas (core/hook-native.cjs glyphExtra) */if(has('hookPlacedChoices'))this.choicesPlaced=message.hookPlacedChoices===true;if(has('hookChoices')||has('hookPlacedChoices'))this.immersion.choices(Reader.prototype.choicesUp.call(this));}
@@ -265,7 +265,7 @@ class Reader{
   }if(!message.hookRecovering&&message.hookSourceOrigin!=='history'&&message.hookSource){this.lastLine=message.hookSource;
    /* E598 text from the game after an automatic switch: it works */
    if(this.yuiBound)this.yuiBound.text=true;
-   if(this.gameId&&this.jpAutoSeen!==this.gameId){this.jpAutoSeen=this.gameId;try{require('../core/japanese-auto.cjs').textSeen(this.root,this.gameId);}catch{}}}const line={gameId:this.gameId,text:message.hookSource,sequence:message.hookSequence,active:message.hookActive,recovering:message.hookRecovering,origin:message.hookSourceOrigin};if(this.pendingLines){if(this.pendingLines.length<40)this.pendingLines.push(line);}else{this.stats.line(line);this.xpCheck();}}
+   if(this.gameId&&this.jpAutoSeen!==this.gameId){this.jpAutoSeen=this.gameId;try{require('../core/japanese-auto.cjs').textSeen(this.root,this.gameId);}catch{}}}const line={gameId:this.gameId,text:message.hookSource,sequence:message.hookSequence,active:message.hookActive,recovering:message.hookRecovering,origin:message.hookSourceOrigin,studyLanguage:learningTools.forReader(this)||''};if(this.pendingLines){if(this.pendingLines.length<40)this.pendingLines.push(line);}else{this.stats.line(line);this.xpCheck();}}
   study.present(this,message,study.choice(this));
   }finally{this.visibilityAfterLine=null;for(const told of shown)this.emit('reader-event',told);}
   if(typeof message.hotkey==='boolean')this.emit('reader-health',this.runtime.readerStatus?.()||{});
@@ -386,7 +386,7 @@ class Reader{
   const layout={...require('../core/layout.cjs'),overlayHwnd:hwnd};
   this.immersion=new(require('../core/immersion.cjs').Immersion)(message=>{if(message.dialogVisible===false){require('./scene-shots.cjs').maybe(this,{hidden:true});require('./sentence-scenes.cjs').remember(this,{hidden:true});}else if(message.dialogVisible===true){this.sceneDialogHidden=false;require('./sentence-scenes.cjs').remember(this);}/* 2026-11-19 choices are not looked for while the dialogue box is gone for a known reason (settings page typing its preview) */if(this.gal?.hooks&&typeof message.dialogVisible==='boolean')this.gal.hooks.dialogGoneAt=message.dialogVisible?0:/^(?:window|scene|engine)$/.test(String(message.reason||''))?(this.gal.hooks.dialogGoneAt||Date.now()):0;this.logVisibility({type:'dialogVisibility',visible:message.dialogVisible,reason:message.reason});this.tellVisibility(message);clearTimeout(this.hideTimer);if(message.dialogVisible===false)this.hideTimer=setTimeout(()=>this.syncDialogSurface(),140);else this.syncDialogSurface();});this.immersion.onDecision=d=>this.logVisibility({type:'visibilityDecision',...d});/* the hook bridge keeps the game's text hidden while the layer is away only because the game's text window is (core/immersion.cjs awayByDialog) */this.syncDialogAway=()=>{const away=this.immersion.awayByDialog(),changed=away!==this.dialogAway;/* said again every two seconds while it lasts: a bridge that was started in between knows it too */if(!changed&&!(away&&Date.now()-(this.dialogAwayAt||0)>=2000))return;this.dialogAway=away;this.dialogAwayAt=Date.now();if(changed)this.logVisibility({type:'dialogAway',away});this.gal?.hooks?.send?.({type:'dialogAway',away});};this.immersion.configure(this.runtime.config());/* E422: a page game is known before its first line */this.immersion.flowGame=()=>this.gal?.hooks?.flowPage===true;this.immersion.boxKnown=()=>this.gal?.hooks?.textBoxKnown===true;this.immersion.undrawn=()=>require('../core/engine-body.cjs').undrawn(this.gal?.hooks);this.immersion.enginePage=()=>this.gal?.placement?.enginePage?.()??null;this.immersion.enginePlaced=text=>this.gal?.placement?.placedText?.(text)===true;this.immersion.engineDrew=()=>!!this.gal?.hooks&&(require('../core/engine-body.cjs').standing(this.gal.hooks)||require('../core/engine-lines.cjs').placed(this.gal.hooks));this.immersion.awayWithoutLine=()=>require('../core/profiles/index.cjs').get(this.gal?.hooks?.profile,'hide.awayWithoutLine',false)===true;this.tick=setInterval(()=>{this.immersion.tick();this.syncDialogAway();},100);this.tick.unref();
   this.fonts=new(require('../core/game-fonts.cjs').GameFonts)(layout,()=>{this.emit('reader-event',{type:'fonts',fonts:this.fonts.payload()});});
-  this.gal=new(require('../core/gal-native.cjs').GalNative)(layout,pid,message=>this.event(message),this.runtime.spawnReaderNative);if(this.gal.hooks)this.gal.hooks.readerPageReady=()=>this.runtime.readerReady===true&&!this.gameCovers;this.gameCovers=false;this.gal.onLineVoice=(text,wav)=>{/* E455 a kept clip loses its music first when separation is on and ready */const gv=require('./game-voice.cjs'),game=gv.readerScope(this.root,this);const keep=v=>{try{if(game)gv.remember(this.root,text,v,{game});}catch{}};if(this.runtime.config().ankiVoiceIsolate===false)return keep(wav);require('./vocal-sep.cjs').isolate(this.root,wav,{line:true,commitFree:()=>this.gal?.commitFree?.()}).then(clean=>keep(clean||wav),()=>keep(wav));};
+  this.gal=new(require('../core/gal-native.cjs').GalNative)(layout,pid,message=>this.event(message),this.runtime.spawnReaderNative);if(this.gal.hooks)this.gal.hooks.readerPageReady=()=>this.runtime.readerReady===true&&!this.gameCovers;this.gameCovers=false;this.gal.voiceSettled=text=>{const gv=require('./game-voice.cjs'),settled=gv.settled(this.root,this,text);try{const cue=gv.lookup(this.root,text,this);logSink.append(path.join(this.root,'logs','reader-host.log'),JSON.stringify({at:new Date().toISOString(),type:'lineVoice',settled,ref:cue===null?null:cue?.ref})+'\n');}catch{}return settled;};this.gal.voicesDirect=()=>require('./game-voice.cjs').gameDirect(this.root,this.textExe||this.gameExe);this.gal.onLineVoice=(text,wav)=>{/* E455 a kept clip loses its music first when separation is on and ready */const gv=require('./game-voice.cjs'),game=gv.readerScope(this.root,this);const keep=v=>{try{if(game)gv.remember(this.root,text,v,{game});}catch{}};if(this.runtime.config().ankiVoiceIsolate===false)return keep(wav);require('./vocal-sep.cjs').isolate(this.root,wav,{line:true,commitFree:()=>this.gal?.commitFree?.()}).then(clean=>keep(clean||wav),()=>keep(wav));};
   try{this.gal.onLine=require('./voice-harvest.cjs').recorder(this.root,()=>this.textExe||this.gameExe);}catch{}/* the game's own CV, recorded as it plays (MeguLitDump voice harvest) */
   if(!this.gal.process){this.stop();throw Error('READER_NATIVE_MISSING');}
   const launched=this.gal.process;
@@ -794,7 +794,7 @@ class Reader{
  fillTranslation(text,r,{gameId,options}={}){if(!this.active())return;this.embedCached(text,r.text,{language:this.targetLanguage(options),source:r.source,provider:r.provider});this.compositorText(text,r.text,this.targetLanguage(options));if(gameId)try{const source=r.source==='official'?'official':['patch','script','group'].includes(r.source)?'group':'machine';this.stats.translation(gameId,text,r.text,source);}catch{}this.emit('reader-event',{type:'call',method:'deliverBackfill',args:[text,r.text,r.source,{target:this.targetLanguage(options),source:r.source,provider:r.provider}]});}
  async invoke(command,args={},studyLanguage){if(!this.active())throw Error('READER_DISABLED');
   if(command.startsWith('plugin:sql|'))return require('./legacy-reader-sql.cjs').request(this.root,command,args,{sentenceTranslation:text=>this.sentenceTranslation(text,this.embedCached(text)||'')});
-  if(command==='word_states'){const forms=Array.isArray(args.forms)?[...new Set(args.forms.filter(v=>typeof v==='string'&&v.length<=100))].slice(0,200):[];if(!forms.length)return [];const db=openStore(this.root);try{return db.prepare('SELECT id,spelling,reading,status FROM vocabulary WHERE spelling IN ('+forms.map(()=>'?').join(',')+')').all(...forms);}finally{db.close();}}
+  if(command==='word_states'){const forms=Array.isArray(args.forms)?[...new Set(args.forms.filter(v=>typeof v==='string'&&v.length<=100))].slice(0,200):[];if(!forms.length)return [];const db=openStore(this.root);try{return require('./learning-language.cjs').install(db).prepare('SELECT id,spelling,reading,status FROM vocabulary WHERE learning_word(original)=? AND spelling IN ('+forms.map(()=>'?').join(',')+')').all(require('../core/study-languages.cjs').base(learningTools.forReader(this)||'ja'),...forms);}finally{db.close();}}
   if(['tokenize_text','lookup_exact','lookup_at_position','scan_sentence'].includes(command)){
    if(typeof args.text!=='string'||args.text.length>4000)throw Error('INVALID_READER_TEXT');
    // null selects Japanese. An Anki save must keep the language chosen before the asynchronous note write.
@@ -818,7 +818,7 @@ class Reader{
      if(game)this.emit('adaptation-request',{gameId:this.gameId,title:game.title});
     }finally{db.close();}
     break;}
-   case 'lookupViewed':{const surface=typeof r.surface==='string'?r.surface.trim():'';if(!surface||surface.length>100||typeof r.operationId!=='string'||!/^[a-z0-9-]{8,100}$/i.test(r.operationId))throw Error('INVALID_LOOKUP');require('./torch-local-trial.cjs').feedback(this,r);const now=Date.now();if(this.lastLookup?.surface!==surface||now-this.lastLookup.time>2000){this.lastLookup={surface,time:now};const line=typeof this.lastLine==='string'&&this.lastLine.replace(/\s+/g,'').includes(surface)?this.lastLine.replace(/\s+/g,''):'';const t=line?this.sentenceTranslation(line,this.embedCached(line)||''):{};require('./unknown-words.cjs').recordLookup(this.root,{surface,gameId:this.gameId,operationId:r.operationId,sentence:line,translation:t.translation||'',translationSource:t.translationSource||''});}break;}
+   case 'lookupViewed':{const surface=typeof r.surface==='string'?r.surface.trim():'';if(!surface||surface.length>100||typeof r.operationId!=='string'||!/^[a-z0-9-]{8,100}$/i.test(r.operationId))throw Error('INVALID_LOOKUP');require('./torch-local-trial.cjs').feedback(this,r);const now=Date.now();if(this.lastLookup?.surface!==surface||now-this.lastLookup.time>2000){this.lastLookup={surface,time:now};const line=typeof this.lastLine==='string'&&this.lastLine.replace(/\s+/g,'').includes(surface)?this.lastLine.replace(/\s+/g,''):'';const t=line?this.sentenceTranslation(line,this.embedCached(line)||''):{};require('./unknown-words.cjs').recordLookup(this.root,{surface,gameId:this.gameId,studyLanguage:learningTools.forReader(this)||'',operationId:r.operationId,sentence:line,translation:t.translation||'',translationSource:t.translationSource||''});}break;}
    case 'loadPreferences':reply('restoreSettings',this.prefs());break;
    case 'xpReveal':this.xpReveal();break;
    case 'saveWorkPrompt':
@@ -833,7 +833,7 @@ class Reader{
    case 'galReadings':reply('deliverReadings',r.id,learningTools.forReader(this)!==null?[]:this.runtime.learning().readings.resolve(r.tokens||[]));break;
    /* Alt+T 外观 → 危险区: the same reset and undo as Settings → 数据与备份 (services/settings-reset.cjs) */
    case 'settingsReset':case 'settingsResetUndo':{try{const lib=require('./settings-reset.cjs'),result=r.type==='settingsReset'?lib.reset(this.root):lib.undo(this.root,String(r.id||''));for(const scope of ['text','panels'])try{await this.runtime.settingsSaved?.({scope});}catch{}reply('restoreSettings',this.prefs());reply(r.type==='settingsReset'?'settingsResetDone':'settingsResetUndone',result.id);this.runtime.emit?.('reader-event',{type:'settings-reset'});}catch(e){reply('settingsResetFailed',String(e.message||e));}break;}
-   case 'sentenceSave':case 'sentenceDelete':case 'sentenceState':{/* 收藏这一句: the reader sends the line it shows; the game is the one this reader is attached to */const text=String(r.text||''),lib=require('./saved-sentences.cjs'),db=openStore(this.root);try{const args={gameId:this.gameId,text,translation:String(r.translation||''),source:'manual'};const result=r.type==='sentenceSave'?lib.save(db,args):r.type==='sentenceDelete'?lib.remove(db,args,{root:this.root}):lib.state(db,args);/* 2026-11-13 the clean game picture of this moment, when one matches (sentence-scenes.cjs; async, never blocks the save) */if(r.type==='sentenceSave'&&result.id){require('./sentence-scenes.cjs').attach(this,result.id);/* 2026-11-15 its game voice (saved-line-voice.cjs; async) */require('./saved-line-voice.cjs').attach({root:this.root,reader:this,studyLine:r.studyLine},result.id,text);}reply('sentenceState',text,!!result.saved,'',!!result.created);if(r.type!=='sentenceState')this.runtime.emit?.('reader-event',{type:'sentence-saved'});}catch(e){reply('sentenceState',text,false,e.message);}finally{db.close();}break;}
+   case 'sentenceSave':case 'sentenceDelete':case 'sentenceState':{/* 收藏这一句: the reader sends the line it shows; the game is the one this reader is attached to */const text=String(r.text||''),lib=require('./saved-sentences.cjs'),db=openStore(this.root);try{const args={gameId:this.gameId,text,translation:String(r.translation||''),source:'manual',studyLanguage:learningTools.forReader(this)||''};const result=r.type==='sentenceSave'?lib.save(db,args):r.type==='sentenceDelete'?lib.remove(db,args,{root:this.root}):lib.state(db,args);/* 2026-11-13 the clean game picture of this moment, when one matches (sentence-scenes.cjs; async, never blocks the save) */if(r.type==='sentenceSave'&&result.id){require('./sentence-scenes.cjs').attach(this,result.id);/* 2026-11-15 its game voice (saved-line-voice.cjs; async) */require('./saved-line-voice.cjs').attach({root:this.root,reader:this,studyLine:r.studyLine},result.id,text);}reply('sentenceState',text,!!result.saved,'',!!result.created);if(r.type!=='sentenceState')this.runtime.emit?.('reader-event',{type:'sentence-saved'});}catch(e){reply('sentenceState',text,false,e.message);}finally{db.close();}break;}
    case 'sentenceDisplayObservation':this.sentenceMarks?.displayed(this.gameId,r);break;
    case 'cardinalPairPolicy':{const result=require('../core/cardinal/tape.cjs').pairPolicy(r,this.cardinalTarget());if(result)reply('cardinalPairScope',result);break;}
    case 'cardinalPair':{const accepted=require('../core/cardinal/tape.cjs').pairObserved(r,this.cardinalTarget());if(accepted)require('./torch-local-trial.cjs').feedback(this,r);this.logVisibility({type:'layoutDiagnostic',kind:'cardinalPair',episode:String(r.episode||'').slice(0,80),scope:String(r.scope||'').slice(0,80),target:String(r.target||'').slice(0,35),observed:r.observed===true,paired:r.paired===true,accepted});break;}
@@ -1050,6 +1050,7 @@ class Reader{
   if(action==='weblio'){const W=require('./weblio-dictionary.cjs');try{return {rows:await W.lookupWeblio(String(args.word||'').slice(0,60),fetch,{root:this.root})};}catch(e){return {rows:[],error:W.message(e)};}}
   /* #1099 the lookup card asks the player's own dictionaries for the word (dictionary form first, then the selection) */
   if(action==='userDict')return require('./user-dictionaries.cjs').lookup(this.root,(Array.isArray(args.words)?args.words:[args.word]).slice(0,4).map(w=>String(w||'').slice(0,60)),{studyLanguage:learningTools.forReader(this)??'ja'});
+  if(action==='studyDict'&&['status','download','cancel','remove'].includes(args.op))return this.runtime.call({action:'study_dict_'+args.op,studyLanguage:args.studyLanguage});
   if(action==='mojiFacts')return await require('./moji-dictionary.cjs').cachedFacts(String(args.word||''),String(args.reading||''),{root:this.root}).catch(()=>null);
   if(action==='modelDelete')return this.runtime.models().remove(String(args.id));
   if(action==='runtimeDelete')return this.runtime.local().remove();
@@ -1079,6 +1080,7 @@ class Reader{
    const anki=new(require('../core/anki.cjs').Anki)(),runner=this.runtime.ankiProcess();
    const r=await runner.start({source:'reader'});return {...(r.started?{launched:true}:{running:true}),...await anki.status(config)};
   }
+  if(action==='ankiVoice')return require('./card-voice.cjs').open(this,args,learningTools.cardLine(this,args,null));
   if(['word','speak','prefetch','anki'].includes(action)){
    const captured=action==='anki'&&typeof args.screenshotId==='string'&&this.cardScreenshots?.get(args.screenshotId);
    const sameWindow=process.platform!=='darwin'||(macWindow&&macWindow.id===captured?.macWindow?.id&&macWindow.owner===captured?.macWindow?.owner);
@@ -1103,7 +1105,9 @@ class Reader{
    const snapshot=matchedShot?captured.event:args.screenshotId?{cue:null}:null;
    const event=action==='anki'&&!args.dictionary?voice.capture(this.root,this,args.text,line||args.studyLine,snapshot):null;
    const gameTitle=event?this.gameTitle(event.gameId):'';
-   const pending=event&&config.ankiGameMedia!==false?voice.resolve(this.root,event,this).catch(()=>({})):null;
+   const byHand=event&&config.ankiGameMedia!==false?require('./card-voice.cjs').chosen(this,args,event):null;
+   if(args.voiceCut&&!byHand)throw Error('VOICE_CUT_EXPIRED');
+   const pending=byHand||(event&&config.ankiGameMedia!==false?voice.taken(event,this)||voice.resolve(this.root,event,this).catch(()=>({})):null);
    // The dictionary page's Anki button comes here too (args.dictionary): it is no game text, so no game names.
    const word=selection?selection.word:await this.runtime.learning().word(args,args.entryId,{names:!args.dictionary});
    const reading=!selection&&(!line||line.original===line.text)&&this.gal?.gameRuby?.dict(this.gal?.styleSync?.profileKey)?.[word.surface];if(reading){word.reading=reading;word.ambiguous=false;word.pitch=[];delete word.baseReading;}
@@ -1118,15 +1122,21 @@ class Reader{
    const picked=args.dictionary?{translation:String(args.translation||'').slice(0,1000),translationSource:args.translation?'dictionary':''}:
     line?{translation:line.assist?.text||'',translationSource:line.assist?.source||''}:this.sentenceTranslation(args.text,String(args.translation||'').slice(0,1000));
    args={...args,translation:picked.translation};args.translationSource=picked.translationSource;const extra={aiNote:args.aiNote&&typeof args.aiNote.text==='string'?{kind:args.aiNote.kind==='summary'?'summary':'explain',text:args.aiNote.text.slice(0,2000)}:null,translation:picked.translation.slice(0,1000),translationSource:picked.translationSource,gameTitle:args.dictionary?(args.bookTitle||''):gameTitle};
-   if(selection){extra.studyLanguage=studyLanguage;extra.assistLanguage=line?.languages[1]||'';extra.locale=this.uiLanguage();}
+   if(selection){extra.studyLanguage=studyLanguage;extra.assistLanguage=line?.languages[1]||args.assistLanguage||'';extra.locale=this.uiLanguage();}
    if(!args.dictionary&&!selection)try{const insights=require('./learning-insights.cjs'),learning=this.runtime.learning(),resolved=learning.readings.resolve(await learning.tokenize(args.text));let pairs=[];try{pairs=this.gal?.hooks?.resolveSource?.(args.text)?.ruby||[];}catch{}/* one rule for every example line (core/example-ruby.cjs): game ruby → dictionary reading, names and guesses bare */extra.sentenceHtml=require('../core/example-ruby.cjs').exampleCardHtml(args.text,resolved,{pairs,gameRuby:this.gal?.gameRuby?.dict(this.gal?.styleSync?.profileKey)||{},start:args.start,end:args.end});void insights;}catch{}
+   /* 出处（哪部影视、第几季第几集、几秒）和学习语言，给牌组分组用（services/library-reader.cjs） */
+   if(args.dictionary&&args.source){extra.source=args.source;extra.language=args.language;}
+   /* 看视频时做卡：播放页录下的这一句原声和截图（services/library-reader.cjs 填的，页面传来的不算） */
+   if(args.dictionary&&args.captured&&config.ankiGameMedia!==false){if(args.captured.image)extra.screenshot=args.captured.image;if(args.captured.audio){extra.sentenceAudio={data:args.captured.audio,ext:'.wav'};extra.gameAudio=true;}}
    const take=await pending;
    if(take){
     extra.screenshot=screenshot;
     if(take.clip){
      extra.sentenceAudio={data:take.clip.data.toString('base64'),ext:require('./game-voice.cjs').kind(take.clip.data).ext};
      extra.gameAudio=true;
-     extra.scriptVoice=take.clip.source==='scan'&&!take.voice?.estimated;
+     /* a piece cut by hand is the user's choice: like a script's own clip, the review never replaces it */
+     extra.byHand=take.clip.byHand===true;
+     extra.scriptVoice=extra.byHand||take.clip.source==='scan'&&!take.voice?.estimated;
      extra.recorded=take.clip.source==='capture';
     }else if(take.voice?.kind==='none')extra.clearSentenceAudio=true;
     try{logSink.append(path.join(this.root,'logs','reader-host.log'),JSON.stringify({at:new Date().toISOString(),type:'ankiGameAudio',voiced:!!take.clip,origin:take.clip?.source||''})+'\n');}catch{}
@@ -1143,10 +1153,13 @@ class Reader{
      if(!extra.sentenceAudio&&(!args.dictionary||word.sentence))try{extra.sentenceAudio=await this.runtime.speech().synthesize({surface:args.dictionary?word.sentence:args.text,reading:'',pitch:[]},config);}catch{}
     }
    }
-   if(!selection)await this.prepareMiningModel(config);
    const client=()=>new(require('../core/anki.cjs').Anki)(fetch,{mediaDir:require('../core/anki-media-cache.cjs').dirFor(this.root)});
    const anki=selection?(this.runtime.studyAnki??=client()):client();
-   const result=await anki.sync(card,config,audio,extra);
+   const cards=require('./card-queue.cjs').of(this.root),context={voice:{text:args.text,studyLanguage:selection?studyLanguage:'',locale:extra.locale||''}};
+   const result=await cards.save(card,config,audio,extra,{client:anki,source:args.dictionary?args.source:this.cardSource(event?.gameId),before:()=>selection?null:this.prepareMiningModel(config),context}).catch(e=>{
+    if(e.kept)e.message+=' · '+({ja:'カードは 学習 → 復習 に残しました',en:'The card is kept in Learning → Review'}[this.uiLanguage()]||'卡先留在 学习 → 复习 里了');
+    throw e;
+   });
    let entry=selection?.entry;
    if(!selection){
     const entries=(await this.invoke('lookup_exact',args,studyLanguage)).entries||[];
@@ -1158,17 +1171,10 @@ class Reader{
     const start=match?[...text.slice(0,text.indexOf(match))].length:0;
     example={...args,text,start,end:match?start+[...match].length:0};
    }
-   const mined=await this.mine({entry,args:example,noteId:result.id,event,take});if(mined)result.wordMined=true;if(mined?.sentenceSaved)result.sentenceSaved=true;
+   const mined=await this.mine({entry,args:example,noteId:result.id,event,take});if(result.queued)cards.bind(result.queued,Number(entry?.id));if(mined)result.wordMined=true;if(mined?.sentenceSaved)result.sentenceSaved=true;
    if(config.ankiGameMedia!==false&&!args.dictionary&&!result.screenshotAttached)result.mediaWarning='SCREENSHOT_UNAVAILABLE';
-   result.sentenceAudioSource=extra.gameAudio?'game':extra.sentenceAudio?'synthesized':'';
-   /* E455 a recorded clip on the card is replaced by its voice alone once separated (same media file name, so the
-      card keeps pointing at it); the card is not held up while the model runs */
-   if(extra.recorded&&config.ankiVoiceIsolate!==false&&extra.sentenceAudio?.data){const data=extra.sentenceAudio.data,name='megulit_g_'+require('../core/anki.cjs').sentenceDigest(data,extra.studyLanguage)+(extra.sentenceAudio.ext||'.wav');
-    require('./vocal-sep.cjs').isolate(this.root,data,{commitFree:()=>this.gal?.commitFree?.()}).then(async clean=>{if(!clean)return;let out=clean.toString('base64');/* (user 2026-11-12) no voice left once the music is gone: the line is unvoiced, so the card speaks it */if(require('../core/voice-trim.cjs').quiet(clean)){try{
-      let s;
-      if(selection)s=await (this.studySpeech??=new(require('./study-speech.cjs').StudySpeech)()).synthesize(args.text,studyLanguage,config,extra.locale);
-      else{await this.runtime.services().ensureSpeech(config.aivisUrl,config.aivisGpu);s=await this.runtime.speech().synthesize({surface:args.text,reading:'',pitch:[]},config);}if(s?.data){out=s.data;/* plays on the synthesized-sentence channel */const mc=require('../core/anki-media-cache.cjs');mc.markSynth(mc.dirFor(this.root),name);}}catch{}}return new(require('../core/anki.cjs').Anki)(fetch,{mediaDir:require('../core/anki-media-cache.cjs').dirFor(this.root)}).call(config,'storeMediaFile',{filename:name,data:out});}).then(done=>{if(done!==undefined)try{logSink.append(path.join(this.root,'logs','reader-host.log'),JSON.stringify({at:new Date().toISOString(),type:'ankiVoiceIsolated',file:name})+'\n');}catch{}}).catch(()=>{});
-    result.voiceIsolation=require('./vocal-sep.cjs').ready(this.root)?'pending':'preparing';}
+   result.sentenceAudioSource=args.dictionary&&extra.gameAudio?'video':extra.gameAudio?'game':extra.sentenceAudio?'synthesized':'';
+   if(!result.queued){const voiceIsolation=require('./card-voice.cjs').isolate({root:this.root,runtime:this.runtime,config,extra,...context.voice});if(voiceIsolation)result.voiceIsolation=voiceIsolation;}
    return result;
   }
   throw Error('UNKNOWN_LEARNING_ACTION');
@@ -1180,6 +1186,8 @@ class Reader{
   if(models.includes(config.ankiModel))await require('./anki-model.cjs').removeManagedReading(this.root,config,anki);else await anki.prepareModel(config);
   this.miningModelReady=key;
  }
+ /* where a card made in a game comes from (core/anki-deck.cjs) */
+ cardSource(gameId){const workId=gameId||this.gameId;return {kind:'game',workId:workId||'',title:this.gameTitle(workId)};}
  gameTitle(gameId=this.gameId){if(!gameId)return '';const db=openStore(this.root);try{return db.prepare('SELECT title FROM games WHERE id=?').get(gameId)?.title||'';}catch{return '';}finally{db.close();}}
  findAnki(){return this.runtime.ankiProcess().find();}
  findAnkiLegacy(){const env=process.env;for(const file of [this.runtime.config().ankiPath,...[env.LOCALAPPDATA&&path.join(env.LOCALAPPDATA,'Programs'),env.ProgramFiles,env['ProgramFiles(x86)']].filter(Boolean).map(folder=>path.join(folder,'Anki','anki.exe'))])if(file&&fs.existsSync(file)&&fs.statSync(file).isFile())return file;return '';}
@@ -1196,7 +1204,7 @@ class Reader{
     if(prior&&JSON.parse(prior.original)?.entry?.studyKey!==entry.studyKey)throw Error('STUDY_WORD_CONFLICT');
     const links=require('./anki-sync.cjs');
     links.schema(db);
-    const linked=db.prepare('SELECT word_id FROM anki_links WHERE note_id=?').get(noteId);
+    const linked=noteId&&db.prepare('SELECT word_id FROM anki_links WHERE note_id=?').get(noteId);
     if(linked&&linked.word_id!==entry.id)throw Error('STUDY_WORD_CONFLICT');
    }
    db.prepare('INSERT OR IGNORE INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,0,?,?)')
@@ -1212,7 +1220,7 @@ class Reader{
       JSON.stringify({...origin,...(take?.voice&&{voice:take.voice}),translationSource:args.translationSource||(args.translation?'machine':''),readAt:Math.floor(Date.now()/1000)}));
    }
    require('./anki-sync.cjs').link(db,Number(entry.id),Number(noteId));
-   if(args?.text)try{kept=sentences.save(db,{...origin,gameId,text:args.text,translation:args.translation||'',source:'auto'});}catch{}
+   if(args?.text)try{kept=sentences.save(db,{...origin,gameId,studyLanguage:entry.studyLanguage,text:args.text,translation:args.translation||'',source:'auto'});}catch{}
    db.exec('COMMIT');
   }catch(e){db.exec('ROLLBACK');throw e;}finally{db.close();}
   if(kept?.id&&!origin.bookId){
@@ -1225,7 +1233,7 @@ class Reader{
  /* 2026-12-15 (owner: the Alt+T header showed 「CLANNAD HD 4月14日(月)」, the window title with the game's own date): the header names the
     bound work by its library title, the name the library cards show (core/library-title.cjs owns it); '' when the program has
     no library row, and the page keeps the window title (gal.js paintBoundWindow). Sent again when the page asks for its profile. */
- sendWorkTitle(title=this.workTitle){this.workTitle=String(title||'').trim().slice(0,240);this.emit('reader-event',{type:'call',method:'galWorkTitle',args:[this.workTitle]});}
+ sendWorkTitle(title=this.workTitle){this.workTitle=String(title||'').trim().slice(0,240);this.gal?.styleSync?.setWorkName?.(this.workTitle);this.emit('reader-event',{type:'call',method:'galWorkTitle',args:[this.workTitle]});}
  /* the library row of the program now bound: its id, names, game profile, text source, work prompt (called again when an
     emulator switches games, services/emulator-games.cjs) */
  /* 2026-12-12 unified level (services/xp.cjs): checked at most once a minute while lines come in, off the line's own path; a rise shows the overlay's corner note (xp-note.js) unless reader|xp_level_note is off. The first check only takes the baseline. */

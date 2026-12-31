@@ -22,7 +22,7 @@ function computer(t,{old=false}={}){
  const gal=new GalNative({native:root,hook:root,config:root,logs:root,root},0,()=>{},()=>bridge);
  say({type:'ready',hotkey:true,coverEnabled:true,interfaceMode:'normal',...(!old&&{memory:true})});
  t.after(async()=>{await gal.stop();if(kept===undefined)delete process.env.MEGULIT_VOCAL_PYTHON;else process.env.MEGULIT_VOCAL_PYTHON=kept;fs.rmSync(root,{recursive:true,force:true});});
- let n=0;const clip=line=>v.isolate(root,Buffer.alloc(5000,++n),{line,commitFree:()=>gal.commitFree?.()});
+ let n=0;const clip=line=>v.isolate(root,Buffer.alloc(5000,++n),{line,calmMs:0,commitFree:()=>gal.commitFree?.()});
  return {pc,bridge,gal,v,line:()=>clip(true),card:()=>clip(false),log:()=>{try{return fs.readFileSync(path.join(root,'logs','vocal-sep.log'),'utf8');}catch{return '';}},settle:()=>new Promise(r=>setTimeout(r,30))};
 }
 
@@ -48,7 +48,8 @@ test('a bridge that cannot tell, or that ends while it is asked, holds nothing u
 
 test('the reader hands the question on for lines and for cards, and both programs ask for the same amount',()=>{
  const reader=fs.readFileSync(path.join(ROOT,'services','reader.cjs'),'utf8');
- assert.equal(reader.match(/isolate\(this\.root,[^)]*commitFree:\(\)=>this\.gal\?\.commitFree/g)?.length,2);
+ assert.equal(reader.match(/isolate\(this\.root,[^)]*commitFree:\(\)=>this\.gal\?\.commitFree/g)?.length,1,'lines');
+ assert.match(fs.readFileSync(path.join(ROOT,'services','card-voice.cjs'),'utf8'),/isolate\(root,data,\{commitFree:\(\)=>runtime\?\.reader\?\.gal\?\.commitFree/,'cards');
  const py=fs.readFileSync(path.join(ROOT,'services','vocal-sep.py'),'utf8');
  assert.equal(Number(/^NEEDS_MB = (\d+)/m.exec(py)[1]),require('../services/vocal-sep.cjs').NEEDS_MB);
 });

@@ -184,7 +184,8 @@ function entries(token,dict,learner){
     const rows=wordRows(dict,word);
     if(token.pos)rows.sort((a,b)=>Number(b.pos===token.pos)-Number(a.pos===token.pos));
     for(const r of rows){
-      const definitions=unique(r.definitions.map(s=>s[learner]||s.en||s.ko));
+      const translated=r.definitions.filter(s=>s[learner]);
+      const definitions=unique([...translated,...r.definitions.filter(s=>!s[learner])].map(s=>s[learner]||s.en||s.ko));
       if(!definitions.length)continue;
       out.push({word,readings:r.readings?.length?r.readings:[pronunciation(word)],pos:r.pos,
         source:'krdict',sourcePage:'https://krdict.korean.go.kr/kor/dicSearch/SearchView?ParaWordNo='+r.id,

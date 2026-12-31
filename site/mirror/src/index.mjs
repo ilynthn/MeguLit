@@ -88,7 +88,7 @@ const MINILM_FILES = new Set([
   'files/2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8/tokenizer.json',
 ]);
 const SETUP_EXE = /^files\/[0-9a-f]{64}\/MeguLit-v\d+\.\d+\.\d+-win-x64-setup\.exe$/;
-const RUNTIME_FILE = /^files\/(runtime-v[\d.]+\/MeguLit-runtime-(base|reading|voice)-v[\d.]+\.zip|runtime-dump-v[\d.]+\/MeguLit-runtime-dump-v[\d.]+\.zip|b\d+\/llama-b\d+-bin-win-vulkan-x64\.zip|anki\/anki-[\d.]+-win-x64\.msi)$/; // anki: the official installer (ankitects/anki, GitHub release digest checked), for one-click install
+const RUNTIME_FILE = /^files\/(runtime-v[\d.]+\/MeguLit-runtime-(base|reading|voice)-v[\d.]+\.zip|runtime-dump-v[\d.]+\/MeguLit-runtime-dump-v[\d.]+\.zip|study-dictionaries-v[\d.]+\/MeguLit-study-(en|ko|zh)-v[\d.]+\.zip|b\d+\/llama-b\d+-bin-win-vulkan-x64\.zip|anki\/anki-[\d.]+-win-x64\.msi)$/; // anki: the official installer (ankitects/anki, GitHub release digest checked), for one-click install
 
 function isMacFile(key) {
   const name = /^files\/[0-9a-f]{64}\/([^/]+)$/.exec(key)?.[1];

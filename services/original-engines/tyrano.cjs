@@ -166,4 +166,16 @@ function semanticScenes(dir,root,options){
 }
 /* the files of an archive whose name fits, as [name, read] (core/own-title.cjs) */
 function texts(c,wanted){return (archiveList(c)||[]).filter(e=>wanted.test(e.name.replace(/\\/g,'/'))).slice(0,2).map(e=>[e.name,()=>c.kind==='asar'?readAt(c.file,e.offset,e.size):zipRead(c.file,e)]);}
-module.exports={texts,semanticSources,semanticScenes,engine,parse,asarList,zipList,zipRead,containers,isTyrano,isTyranoAsar,looseInInventory,scenes,exeBundles};
+// The clips inside app.asar / package.nw / the game exe, for the voice catalog; loose files are found by its own walk.
+function audioDir(dir){
+ const out=[];
+ for(const c of containers(dir)){
+  if(c.kind==='loose')continue;
+  for(const e of archiveList(c)||[]){
+   if(e.encrypted||!kit.AUDIO_FILE.test(e.name))continue;
+   out.push({name:e.name,read:()=>c.kind==='asar'?readAt(c.file,e.offset,e.size):zipRead(c.file,e)});
+  }
+ }
+ return out;
+}
+module.exports={audioDir,texts,semanticSources,semanticScenes,engine,parse,asarList,zipList,zipRead,containers,isTyrano,isTyranoAsar,looseInInventory,scenes,exeBundles};

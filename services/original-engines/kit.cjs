@@ -350,4 +350,4 @@ const TEXT_RUN=/[ぁ-ゖァ-ヺー一-鿿々〆〜～！？。、，；：“”
 function textRuns(text){const kana=hasKana(text),out=[];let last='';
  for(const raw of String(text).split(/[\r\n\0]+/))for(const m of raw.matchAll(TEXT_RUN)){const s=trimBoth(m[0]);if(s.length<2||(kana?!hasKana(s):!/[一-鿿]/.test(s)))continue;if(s!==last)out.push(s);last=s;}
  return out;}
-module.exports.peOverlay=peOverlay;module.exports.scan=scan;module.exports.poolLines=poolLines;module.exports.textRuns=textRuns;
+module.exports.AUDIO_FILE=/\.(?:ogg|opus|wav|mp3|m4a)$/i;/* what a browser can play, as the voice catalog looks for it */module.exports.peOverlay=peOverlay;module.exports.scan=scan;module.exports.poolLines=poolLines;module.exports.textRuns=textRuns;

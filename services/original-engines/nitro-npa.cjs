@@ -83,4 +83,6 @@ function scriptScene(buf,name){
  }
  return require('./nitro-script-rows.cjs').markupScene(name,blocks,{n2Speaker:speaker});
 }
-module.exports={...require('./scenario-events.cjs').semanticReader(engine,scriptScene),list,parse,nsbText,importLayout,engine};
+// The clips of one .npa, for the voice catalog (game-voice.cjs).
+const audio=file=>/\.npa$/i.test(file)?(list(file)||[]).filter(e=>kit.AUDIO_FILE.test(e.name)):null;
+module.exports={audio,...require('./scenario-events.cjs').semanticReader(engine,scriptScene),list,parse,nsbText,importLayout,engine};

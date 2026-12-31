@@ -12,6 +12,12 @@ function lookup(db, files = false) {
   return key => {
     const match = typeof key === 'string' && /^(game|book):([^\x00-\x1f]{1,300})$/.exec(key);
     if (!match) throw Error('LIBRARY_ITEM_INVALID');
+    /* 视频和小说、漫画一样是 book: 开头，编号自己带 video-（services/video/store.cjs） */
+    const video = match[1] === 'book' && /^video:(.+)$/.exec(match[2]);
+    if (video) {
+      if (!require('./video/store.cjs').exists(db, video[1])) throw Error('LIBRARY_ITEM_MISSING');
+      return { source: 'video', local_path: '' };
+    }
     const row = (match[1] === 'game' ? game : book).get(match[2]);
     if (!row) throw Error('LIBRARY_ITEM_MISSING');
     return row;
@@ -35,6 +41,13 @@ function setStatus(db, { items, status }) {
     try { db.exec('ROLLBACK'); } catch {}
     throw error;
   }
+}
+
+/* 撤回一次同步时按原样放回：原来没标过的删掉那一行 */
+function restoreStatuses(db, rows) {
+  const save = db.prepare('INSERT INTO library_item_statuses(item_id,status) VALUES(?,?) ON CONFLICT(item_id) DO UPDATE SET status=excluded.status');
+  const clear = db.prepare('DELETE FROM library_item_statuses WHERE item_id=?');
+  for (const [item, status] of rows) if (status) save.run(item, status); else clear.run(item);
 }
 
 /* 不从请求收取文件名。只认本机绝对路径，排除 UNC、设备路径、网址和相对路径。 */
@@ -67,4 +80,4 @@ async function openDirectory(db, root, { item }) {
   return { opened: true };
 }
 
-module.exports = { setStatus, openDirectory, directory };
+module.exports = { setStatus, restoreStatuses, openDirectory, directory };

@@ -8,7 +8,7 @@
    「著」是 tw→cn 唯一一个读音分两路的字，词典分不出时按后面的词改回来：「所著」「著有」是写书的「著」，「著名為」「著名叫」是「培育着 / 名为」。
    日文（有假名）的不转。 */
 const path=require('node:path'),{pathToFileURL}=require('node:url');
-const ZHU=[['所着','所著'],['着有','著有'],['著名为','着名为'],['著名叫','着名叫']];
+const ZHU=[['所着','所著'],['着有','著有'],['著名为','着名为'],['著名叫','着名叫'],['编着','编著']];
 const KANA=/[\p{Script=Hiragana}\p{Script=Katakana}]/u,HAN=/\p{Script=Han}/u;
 let ready;
 const converter=()=>ready??=import(pathToFileURL(path.join(__dirname,'..','web','vendor','opencc-js','opencc.js')).href)

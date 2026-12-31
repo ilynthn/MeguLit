@@ -64,6 +64,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'page.rowsAsTyped',false)===true?{typedRows:true}:{}),
  ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'draw.krkrStrings',false)===true?{stringDraws:true}:{}),
  ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'draw.krkrNameLayers',false)===true?{nameLayers:true}:{}),
+ ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'draw.krkrNameEdge',false)===true?{nameEdge:true}:{}),
  ...(profile?.engine==='kirikiri'&&Profiles.get(profile,'page.scriptWindow',false)===true?{scriptWindow:true}:{}),
  choiceFrames:Array.isArray(frames)?frames.filter(f=>typeof f==='string'&&f&&!/[\r\n]/.test(f)).slice(0,20):[],
  roles:Profiles.get(profile,'draw.roles',false)===true,
@@ -183,6 +184,7 @@ function krkrControlText(cfg){
  if(cfg.typedRows===true)lines.push('#typed');
  if(cfg.stringDraws===true)lines.push('#strings');
  if(cfg.nameLayers===true)lines.push('#namelayer');
+ if(cfg.nameEdge===true)lines.push('#nameedge');
  if(cfg.scriptWindow===true)lines.push('#window');
  if(cfg.krkrLinkHide===true)lines.push('#krkrlinks');
  /* draw.backlogSignal: KiriKiri reads every '#' line; the BGI and MAGES readers stop at the first one they do not know, so it
@@ -211,7 +213,7 @@ function krkrControlText(cfg){
 const KEPT_OFF='#cfg roles=0 embed=0 zh=0\r\n';
 const running=pid=>{try{process.kill(pid,0);return true;}catch(error){return error.code==='EPERM';}};
 /* the file a session before this one left, KiriKiri's by the lines only its script reads: the engine is not known yet when the hook starts */
-const KRKR_LINES=/^#(?:typed|strings|giveback|linenowait|namelayer|krkrlinks|krkrhistory)\r?$/m;
+const KRKR_LINES=/^#(?:typed|strings|giveback|linenowait|namelayer|nameedge|krkrlinks|krkrhistory)\r?$/m;
 function clearLeft(pid,options){
  const t=new KrkrTransport(pid,options);let left='';try{left=fs.readFileSync(t.file).toString('utf16le').slice(1);}catch{return;}
  t.keep=left===KEPT_OFF||KRKR_LINES.test(left);t.stop();
@@ -314,7 +316,7 @@ class EngineDraw{
   ||this.cfg.hideNames===true
   ||this.cfg.cs2Plane===true
   ||this.cfg.yurisMessage===true||this.cfg.yurisName===true||this.cfg.yurisChoice===true||this.cfg.yurisBacklog===true
-  ||this.cfg.krkrLinkHide===true||this.cfg.lineWithoutWait===true
+  ||this.cfg.krkrLinkHide===true||this.cfg.lineWithoutWait===true||this.cfg.nameEdge===true
   ||this.cfg.backlogSignal===true
   ||this.cfg.embedAll===true||RENPY_ROLES.some(k=>this.cfg[k]===true)
   ||this.cfg.realliveBacklog===true||this.cfg.sourceHide>0||this.cfg.engineBodyWaits===true||this.cfg.glyphWatch===true

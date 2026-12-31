@@ -36,7 +36,7 @@ test('study_words covers every game: ×N summed, lines name their game, unsaved 
 
 test('学习 › 单词 mounts the shared 关联单词 component, not a copy',()=>{
  const app=web('app.js');
- assert.match(app,/if\(subtab==='words'\)\{let data;try\{data=await api\('study_words'\)/);
+ assert.match(app,/if\(subtab==='words'\)\{let data;try\{data=await api\('study_words',\{studyLanguage:await chooseLanguage\(\)\}\)/);
  assert.match(app,/mountWords\(target,\{scope:'all'/);
  assert.match(app,/onStatus:/);assert.match(app,/onDelete:\(word,done\)=>confirmDelete\(word,\{onDone:done\}\)/);
  assert.match(app,/'game_detail','study_words'/,'quick action');

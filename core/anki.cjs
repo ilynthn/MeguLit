@@ -101,9 +101,15 @@ const plainText=v=>String(v?.value??v??'').replace(/<br\s*\/?>/gi,'\n').replace(
 const audioField=(name,manual)=>manual?'<audio controls preload="none" src="'+name+'"></audio>':'[sound:'+name+']';
 const sentenceDigest=(data,language='')=>createHash('sha256').update(language?language+'\0'+data:data).digest('hex').slice(0,16);
 const meaningField=(word,extra)=>html(word.meaning)+(extra.aiNote?.text?'<div class="megulit-ai-note"><br><b>'+(extra.aiNote.kind==='summary'?'AI 归纳义项':'AI 上下文解释')+'</b><br>'+html(extra.aiNote.text)+'</div>':'');
+/* What a failure means for a card on its way (services/card-queue.cjs). ANKI_UNREACHABLE: nothing is known to be wrong with the card, it can
+   go again later as it is (busy: Anki answers but has no collection open: starting, syncing, choosing a profile). ANKI_REFUSED: Anki, or
+   what is set up in it, says no to it. */
+const failed=(code,message,more)=>Object.assign(Error(message),{code,...more});
+const unreachable=(message,more)=>failed('ANKI_UNREACHABLE',message,more),refused=(message,kind)=>failed('ANKI_REFUSED',message,{kind});
+const NO_COLLECTION=/\b(?:collection|decks|models|scheduler|database|media) (?:is|are) not available|CollectionNotOpen|collection (?:is )?not open/i;
 class Anki{
  constructor(fetcher=fetch,{mediaDir=''}={}){this.fetch=fetcher;this.pending=new Map();this.mediaDir=mediaDir;this.upgradedModels=new Set();this.fixedModels=new Set();}
- async call(config,action,params={}){const c=cleanV4(config);let response;try{response=await this.fetch(c.ankiUrl,{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json'},body:JSON.stringify({action,version:6,params})});}catch(e){const code=e?.cause?.code||e?.name||'';if(code==='ECONNREFUSED'){/* tell the two causes apart when the add-on folder can be read */const installed=require('./anki-process.cjs').ankiConnectInstalled?.();if(installed===false)throw Error('没装 AnkiConnect 插件：在 Anki 里点 工具 → 插件 → 获取插件，输入代码 2055492159，装完重启 Anki');throw Error('连不上 '+c.ankiUrl+'：Anki 没打开，或没装 AnkiConnect 插件（插件代码 2055492159，装完要重启 Anki）');}if(code==='TimeoutError')throw Error('AnkiConnect 超时：Anki 可能卡在弹窗或同步中');throw Error('连接 AnkiConnect 失败（'+(code||e.message)+'）：检查地址 '+c.ankiUrl);}if(!response.ok)throw Error('AnkiConnect HTTP '+response.status);const b=await response.json();if(b.error)throw Error('AnkiConnect：'+String(b.error).slice(0,200));if(!Object.hasOwn(b,'result'))throw Error('无效的 AnkiConnect 响应');/* keep MeguLit's own copy of the clips it stores, so cards play them without Anki */if(action==='storeMediaFile'&&this.mediaDir)require('./anki-media-cache.cjs').write(this.mediaDir,params.filename,params.data);return b.result;}
+ async call(config,action,params={}){const c=cleanV4(config);let response;try{response=await this.fetch(c.ankiUrl,{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json'},body:JSON.stringify({action,version:6,params})});}catch(e){const code=e?.cause?.code||e?.name||'';if(code==='ECONNREFUSED'){/* tell the two causes apart when the add-on folder can be read */const installed=require('./anki-process.cjs').ankiConnectInstalled?.();if(installed===false)throw unreachable('没装 AnkiConnect 插件：在 Anki 里点 工具 → 插件 → 获取插件，输入代码 2055492159，装完重启 Anki');throw unreachable('连不上 '+c.ankiUrl+'：Anki 没打开，或没装 AnkiConnect 插件（插件代码 2055492159，装完要重启 Anki）');}if(code==='TimeoutError')throw unreachable('AnkiConnect 超时：Anki 可能卡在弹窗或同步中');throw unreachable('连接 AnkiConnect 失败（'+(code||e.message)+'）：检查地址 '+c.ankiUrl);}if(!response.ok)throw unreachable('AnkiConnect HTTP '+response.status);let b;try{b=await response.json();}catch{}if(b?.error){const text='AnkiConnect：'+String(b.error).slice(0,200);throw NO_COLLECTION.test(b.error)?unreachable(text,{busy:true}):refused(text,/duplicate/i.test(b.error)?'DUPLICATE':'');}if(!b||!Object.hasOwn(b,'result'))throw unreachable('无效的 AnkiConnect 响应');/* keep MeguLit's own copy of the clips it stores, so cards play them without Anki */if(action==='storeMediaFile'&&this.mediaDir)require('./anki-media-cache.cjs').write(this.mediaDir,params.filename,params.data);return b.result;}
  // Card state + review history for every note in the word book, for the statistics page.
  async stats(config){const c=cleanV4(config),quote=v=>'"'+v.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';
   const ids=await this.call(c,'findNotes',{query:'deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)}),notes=[];
@@ -122,15 +128,34 @@ class Anki{
  async sync(word,config,audio,extra={}){
   if(word?.studyLanguage&&require('./study-languages.cjs').base(word.studyLanguage)!=='ja')return require('./study-anki.cjs').sync(this,word,config,audio,extra);
   const c=cleanV4(config);if(!word?.surface||!word?.reading)throw Error('当前词没有确定读音，无法制卡');const id=noteKey(word),lock=JSON.stringify([c.ankiUrl,c.ankiDeck,c.ankiModel,id]);if(this.pending.has(lock))return this.pending.get(lock);const job=this.save(word,c,audio,id,extra).finally(()=>this.pending.delete(lock));this.pending.set(lock,job);return job;}
- findScopedNotes(word,config,id=noteKey(word)){
-  const c=cleanV4(config);
-  return this.call(c,'findNotes',{query:tagQuery(id)+' deck:'+noteQuote(c.ankiDeck)+' note:'+noteQuote(c.ankiModel)});
+ /* The word's own note: in the language's deck and the ones below it, otherwise wherever the user has moved it (the newest, when an earlier
+    choice of deck left several). */
+ async findScopedNotes(word,config,id=noteKey(word)){
+  const c=cleanV4(config),model=' note:'+noteQuote(c.ankiModel);
+  const here=await this.call(c,'findNotes',{query:tagQuery(id)+' deck:'+noteQuote(c.ankiDeck)+model});
+  if(!Array.isArray(here)||here.length)return here;
+  const moved=await this.call(c,'findNotes',{query:tagQuery(id)+model});
+  return Array.isArray(moved)&&moved.length>1?[Math.max(...moved)]:moved;
+ }
+ /* The deck a new note goes to. Anki gives a deck it makes its Default preset (new cards a day, steps, FSRS); the levels made here below the
+    user's own deck (core/anki-deck.cjs: 「…::游戏」) take that deck's preset instead, as cards put straight into it had before. A deck that is
+    there already keeps whatever preset it has. */
+ async ensureDeck(config,deck,parent){
+  const c=cleanV4(config),fold=name=>String(name).normalize('NFKC').toLowerCase();
+  let known=null;try{known=await this.call(c,'deckNames');}catch{}
+  const have=new Set((Array.isArray(known)?known:[]).map(fold));if(have.has(fold(deck)))return;
+  await this.call(c,'createDeck',{deck});if(!Array.isArray(known))return; // which decks are new is not known: Anki's own choice stays
+  const top=String(parent||'').split('::'),levels=deck.split('::');
+  if(!parent||levels.length<=top.length||fold(levels.slice(0,top.length).join('::'))!==fold(parent))return;
+  const made=levels.map((_,i)=>levels.slice(0,i+1).join('::')).slice(top.length).filter(name=>!have.has(fold(name)));
+  try{const preset=await this.call(c,'getDeckConfig',{deck:parent});if(made.length&&Number.isSafeInteger(preset?.id))await this.call(c,'setDeckConfigId',{decks:made,configId:preset.id});}
+  catch{} // an AnkiConnect without these leaves Anki's own choice: the card is saved all the same
  }
  async prepareModel(config,{fixReadings=true}={}){const c=cleanV4(config),models=await this.call(c,'modelNames'),own=ownModel(c.ankiModel);
   const model=JSON.stringify([c.ankiUrl,c.ankiModel,c.ankiAutoplay]);
-  if(!models.includes(c.ankiModel)){if(!own)throw Error('所选笔记类型不存在，请先在 Anki 中创建');await this.call(c,'createModel',{modelName:c.ankiModel,inOrderFields:[...fields,...extraFields],css:CSS,cardTemplates:[{Name:'日本語',Front:FRONT,Back:backOf(c)}]});this.upgradedModels.add(model);}
+  if(!models.includes(c.ankiModel)){if(!own)throw refused('所选笔记类型不存在，请先在 Anki 中创建','MODEL');await this.call(c,'createModel',{modelName:c.ankiModel,inOrderFields:[...fields,...extraFields],css:CSS,cardTemplates:[{Name:'日本語',Front:FRONT,Back:backOf(c)}]});this.upgradedModels.add(model);}
   let available=await this.call(c,'modelFieldNames',{modelName:c.ankiModel});
-  if(fields.some(f=>!available.includes(f)))throw Error('笔记类型缺少需要字段：'+fields.join(', '));
+  if(fields.some(f=>!available.includes(f)))throw refused('笔记类型缺少需要字段：'+fields.join(', '),'FIELDS');
   if(own&&!this.upgradedModels.has(model)){for(const f of extraFields)if(!available.includes(f)){await this.call(c,'modelFieldAdd',{modelName:c.ankiModel,fieldName:f,index:available.length});available=[...available,f];}if(await this.refreshTemplate(c).then(()=>true,()=>false))this.upgradedModels.add(model);}
   if(fixReadings&&own&&available.includes('WordReading')&&!this.fixedModels.has(model)){this.fixedModels.add(model);this.fixReadings(c).catch(()=>{});}
   return {available,owned:own};
@@ -181,7 +206,7 @@ class Anki{
    values.SentenceAudio=audioField(name,owned);}
   if(audio){const filename='megulit_'+id+'_'+createHash('sha256').update(audio.data).digest('hex').slice(0,12)+'.wav';await this.call(c,'storeMediaFile',{filename,data:audio.data});values.Audio=audioField(filename,owned);}
  }
- async save(word,c,audio,id,extra={}){const {available,owned}=await this.prepareModel(c);await this.call(c,'createDeck',{deck:c.ankiDeck});
+ async save(word,c,audio,id,extra={}){const {available,owned}=await this.prepareModel(c);
   const quote=noteQuote,tag='megulit::'+id;
   let found=await this.findScopedNotes(word,c,id),renamed=false;
   const rawWord=String(word.base||word.surface||'').trim();
@@ -190,11 +215,11 @@ class Anki{
    for(const altReading of new Set([trimmed,hiragana(trimmed),katakana(trimmed),said,hiragana(said),katakana(said)])){
     if(!altReading||altReading===rawReading)continue;
     const altId=createHash('sha256').update(JSON.stringify([rawWord,altReading])).digest('hex');
-    const altFound=await this.call(c,'findNotes',{query:tagQuery(altId)+' deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)});
+    const altFound=await this.findScopedNotes(word,c,altId);
     if(altFound.length){found=altFound;renamed=true;break;}
    }
   }
-  if(found.length>1)throw Error('找到多个同步词条，请先在 Anki 中消除重复笔记');
+  if(found.length>1)throw refused('找到多个同步词条，请先在 Anki 中消除重复笔记','REPEATED');
   let allowDuplicate=false;
   if(!found.length){
    if(word.cardKey)allowDuplicate=true;
@@ -242,8 +267,11 @@ class Anki{
    else for(const k of ['SentenceAudio','Screenshot','SentenceTranslation','TranslationSource','Game'])if(available.includes(k)&&!(k in values))values[k]='';await this.call(c,'updateNoteFields',{note:{id:found[0],fields:values}});
    if(renamed)await this.call(c,'addTags',{notes:found,tags:tag}).catch(()=>{}); // found under the reading it used to have; the card itself is saved
    return {id:found[0],updated:true,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};}
-  const tags=word.cardKey?['megulit_megumin',tag,'megulit::cardkey']:['megulit_megumin',tag];
-  const note=await this.call(c,'addNote',{note:{deckName:c.ankiDeck,modelName:c.ankiModel,fields:values,options:{allowDuplicate},tags}});if(!note)throw Error('Anki 未创建笔记');return {id:note,updated:false,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};
+  /* extra.place: the deck and tags core/anki-deck.cjs chose when the card was made */
+  const at=extra.place,deckName=at?.keep?require('./anki-deck.cjs').settle(at,await this.call(c,'deckNames')):at?.deck||c.ankiDeck;
+  await this.ensureDeck(c,deckName,at?.parent||c.ankiDeck);
+  const tags=['megulit_megumin',tag,...(word.cardKey?['megulit::cardkey']:[]),...(at?.tags||[])];
+  const note=await this.call(c,'addNote',{note:{deckName,modelName:c.ankiModel,fields:values,options:{allowDuplicate},tags}});if(!note)throw refused('Anki 未创建笔记');return {id:note,updated:false,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};
  }
 }
-module.exports={Anki,ownModel,meaningField,sentenceDigest,answerReading,hiragana,fields,extraFields,html,circled,FRONT,BACK,PLAY,CSS,isReleased};
+module.exports={Anki,noteKey,ownModel,meaningField,sentenceDigest,answerReading,hiragana,fields,extraFields,html,circled,FRONT,BACK,PLAY,CSS,isReleased};

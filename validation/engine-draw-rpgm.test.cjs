@@ -4,7 +4,7 @@
    rpg_core.js / rpg_windows.js it touches (Bitmap, Window_Base, Window_Message's text loop, command windows, a scene). No
    game, no browser. */
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
-const defaultDraw={lookFromPicture:false,inkIsText:false,plainOutline:false,bodySizeIsFont:false,glyphWatch:false,fontRemember:true,webLook:false,roles:false,engineBody:false,unityLines:false,rgssLines:false,advhdInput:false,cmvsInput:false,majiroMessage:false,majiroName:false,majiroChoice:false,majiroBacklog:false,cmvsMessage:false,cmvsName:false,cmvsChoice:false,cmvsBacklog:false,cmvsChoiceText:null,softpalMessage:false,fvpInput:false,aliceText:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,unityNameHide:false,unityChoiceHide:false,unityBacklog:false,unityComponents:[],nscripterText:false,nscripterBody:false,nscripterChoice:false,nscripterBacklog:false,n2systemText:false,hideNames:false,krkrLinkHide:false,krkrBacklog:false,backlogSignal:false,engineWeight:false,placedRubyFit:false,krkrAnyPackage:false,krkrStdcall:false,krkrStrings:false,krkrNameLayers:false,ownFill:false,webUiHide:false,webNameHide:false,webChoiceHide:false,rpgmBacklog:false,rpgmMessageOnly:false,rpgmUiSize:false,tyranoBacklog:false,embedAll:false,renpyNameHide:false,renpyChoiceHide:false,renpyBacklog:false,yurisMessage:false,yurisBody:false,cs2Plane:false,yurisName:false,yurisChoice:false,yurisBacklog:false,realliveBacklog:false,yuzuTextTitles:[],yuzuNameTitles:[],yuzuChoiceTitles:[],yuzuGuestMethods:[],sourceHide:0,sourceHideProbe:false,engineTable:null,viaRoles:[],layerRoles:[],artemisBacklog:false,artemisLayerHide:false,artemisLines:false,artRows:[],artPages:[],catalogFacingPages:false};
+const defaultDraw={lookFromPicture:false,inkIsText:false,plainOutline:false,bodySizeIsFont:false,glyphWatch:false,fontRemember:true,webLook:false,roles:false,engineBody:false,unityLines:false,rgssLines:false,advhdInput:false,cmvsInput:false,majiroMessage:false,majiroName:false,majiroChoice:false,majiroBacklog:false,cmvsMessage:false,cmvsName:false,cmvsChoice:false,cmvsBacklog:false,cmvsChoiceText:null,softpalMessage:false,fvpInput:false,aliceText:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,unityNameHide:false,unityChoiceHide:false,unityBacklog:false,unityComponents:[],nscripterText:false,nscripterBody:false,nscripterChoice:false,nscripterBacklog:false,n2systemText:false,hideNames:false,krkrLinkHide:false,krkrBacklog:false,backlogSignal:false,engineWeight:false,placedRubyFit:false,krkrAnyPackage:false,krkrStdcall:false,krkrStrings:false,krkrNameLayers:false,krkrNameEdge:false,ownFill:false,webUiHide:false,webNameHide:false,webChoiceHide:false,rpgmBacklog:false,rpgmMessageOnly:false,rpgmUiSize:false,tyranoBacklog:false,embedAll:false,renpyNameHide:false,renpyChoiceHide:false,renpyBacklog:false,yurisMessage:false,yurisBody:false,cs2Plane:false,yurisName:false,yurisChoice:false,yurisBacklog:false,realliveBacklog:false,yuzuTextTitles:[],yuzuNameTitles:[],yuzuChoiceTitles:[],yuzuGuestMethods:[],sourceHide:0,sourceHideProbe:false,engineTable:null,viaRoles:[],layerRoles:[],artemisBacklog:false,artemisLayerHide:false,artemisLines:false,artRows:[],artPages:[],catalogFacingPages:false};
 const {RPGM_SCRIPT}=require('../core/text-paths-rpgm.cjs'),W=require('../core/text-paths-web.cjs'),TP=require('../core/text-paths.cjs');
 
 const STANDIN=String.raw`
@@ -161,7 +161,7 @@ test('web path wiring: the RPG Maker reader rides along; an old draw.embed never
  assert.equal(p.drawEmbed,undefined);
  const prof=require('../core/profiles/index.cjs');assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'RPG Maker MV/MZ'}).draw,defaultDraw,'RPG Maker canvas detection does not grant wrapper or embed permission');
  assert.deepEqual(prof.profileFor({engine:'RPG Maker MV/MZ'}).draw,{...defaultDraw,roles:true,webChoiceHide:true,webNameHide:true,rpgmMessageOnly:true,rpgmUiSize:true,placedRubyFit:true,fontRemember:true,plainOutline:true},'a game nobody calibrated: the engine file grants the message reader and in-place choices, no other window; readings fit between the window\'s rows');
- assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,defaultDraw);
+ assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,{...defaultDraw,krkrNameEdge:true});
 });
 
 test('MZ: text drawn in buffered runs (flushTextState) still gives one box per character; rows use the window line height',()=>{
@@ -276,7 +276,7 @@ test('engine profiles enable only their declared draw permissions, including Uta
  /* KiriKiri: what the engine file advises for a game no seed knows (layer engine-uncalibrated); a game with a seed gets none of it */
  /* Unity nobody calibrated: the hook follows the dialogue component; options and the log in place */
  const UNITY={unityLines:true,unityNameHide:true,unityChoiceHide:true,placedRubyFit:true,inkIsText:true};
- const declared={/* AliceSoft: the engine's own reader of its text calls (core/alice-draw.cjs) */system3:{...expected,aliceText:true,placedRubyFit:true,inkIsText:true},system4:{...expected,aliceText:true,placedRubyFit:true,inkIsText:true},kirikiri:{...expected,backlogSignal:true,engineWeight:true,placedRubyFit:true,krkrAnyPackage:true,krkrStdcall:true,krkrStrings:true,krkrNameLayers:true,ownFill:true},nscripter:{...expected,nscripterBody:true,nscripterChoice:true,engineBody:true,placedRubyFit:true},
+ const declared={/* AliceSoft: the engine's own reader of its text calls (core/alice-draw.cjs) */system3:{...expected,aliceText:true,placedRubyFit:true,inkIsText:true},system4:{...expected,aliceText:true,placedRubyFit:true,inkIsText:true},kirikiri:{...expected,backlogSignal:true,engineWeight:true,placedRubyFit:true,krkrAnyPackage:true,krkrStdcall:true,krkrStrings:true,krkrNameLayers:true,krkrNameEdge:true,ownFill:true},nscripter:{...expected,nscripterBody:true,nscripterChoice:true,engineBody:true,placedRubyFit:true},
   /* the engine's own text layout leaves the dialogue undrawn and says where each character goes (core/engine-body.cjs) */
   siglus:{...expected,sourceHide:7,engineBody:true,placedRubyFit:true,inkIsText:true},bgi:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true,inkIsText:true},
   majiro:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true,inkIsText:true},mages:{...expected,roles:true,sourceHide:1,engineBody:true,placedRubyFit:true,inkIsText:true},
@@ -294,6 +294,7 @@ test('engine profiles enable only their declared draw permissions, including Uta
   softpal:{...expected,sourceHide:1,engineBody:true,softpalMessage:true,placedRubyFit:true},
   advhd:{...expected,sourceHide:3,engineBody:true,placedRubyFit:true,inkIsText:true,bodySizeIsFont:true},
   fvp:{...expected,sourceHide:1,engineBody:true,placedRubyFit:true},
+  hunex:{...expected,sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true,inkIsText:true},
   /* Ren'Py nobody calibrated: the game's Python hides the sentence, the names and the options itself */
   unity:{...expected,...UNITY},utage:{...utage,...UNITY},naninovel:{...expected,...UNITY},
   /* KEMCO's component is found by the program, not by a name (validation/unity-kemco-profile.test.cjs): the name alone is Unity */
@@ -306,7 +307,7 @@ test('engine profiles enable only their declared draw permissions, including Uta
  for(const engine of ['rpgmaker','tyrano','siglus','bgi','majiro','mages','malie','nexas','reallive','softpal','advhd','fvp'])assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine}).draw,expected,engine+' under a seed');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'renpy'}).draw,expected,'renpy under a seed');
  assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seededInput({engine:'rgss'}).draw,expected,'rgss under a seed');
- assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,expected,'KiriKiri under a seed');
+ assert.deepEqual(require('./helpers/kirikiri-seeded.cjs').seeded().draw,{...expected,krkrNameEdge:true},'KiriKiri under a seed');
  /* the game's picture is measured only in the engines whose own file says so (core/profiles/uncalibrated.cjs) */
  for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,{...(declared[engine]||expected),fontRemember:true,plainOutline:true,lookFromPicture:false},engine);
  const {seededInput}=require('./helpers/kirikiri-seeded.cjs');

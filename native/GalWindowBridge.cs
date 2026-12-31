@@ -192,6 +192,7 @@ public class GalWindowBridge {
         return new ReaderPointerGate.LookupGrip(area,controls.ToArray());
     }
     [DllImport("user32.dll")]static extern int SetWindowRgn(IntPtr window,IntPtr region,bool redraw);
+    [DllImport("user32.dll")]static extern int GetWindowRgnBox(IntPtr window,out Rect box);
     [DllImport("gdi32.dll")]static extern IntPtr CreateRectRgn(int left,int top,int right,int bottom);
     [DllImport("gdi32.dll")]static extern int CombineRgn(IntPtr result,IntPtr a,IntPtr b,int mode);
     [DllImport("gdi32.dll")]static extern int GetRgnBox(IntPtr region,out Rect box);
@@ -264,6 +265,32 @@ public class GalWindowBridge {
     static string WantedProcess="";static bool EnterGamePending;static string WantedExecutable="";static DateTime ManualBindUntil;
     static uint OldLayerColor,OldLayerFlags; static byte OldLayerAlpha; static bool HadLayerAttributes;
     static readonly Dictionary<int,int> OriginalDwm=new Dictionary<int,int>();
+    /* 2026-12-31 (千恋＊万花（千恋万花） and CLANNAD, #2947: one plain grey over the whole game after Alt+H, only MeguLit's line and capsule on
+       it). Windows paints two things under a window over its whole rectangle, whatever its region is: the system backdrop
+       (DWMWA_SYSTEMBACKDROP_TYPE: Mica, acrylic; one flat grey under a window that is not active) and the accent policy (blur or a
+       plain colour). Any program may put either on any window, and tools that restyle windows do so when one is shown, as at every
+       Alt+H. They were taken off once, when the window was made. The reader is transparent for good: they are taken off whenever it
+       is put up and looked for while it is up. The accent policy cannot be read, so it is written as none each time. */
+    [StructLayout(LayoutKind.Sequential)]struct AccentPolicy{public int State,Flags;public uint Colour;public int Animation;}
+    [StructLayout(LayoutKind.Sequential)]struct CompositionData{public int Attribute;public IntPtr Data;public int Size;}
+    [DllImport("user32.dll")]static extern int SetWindowCompositionAttribute(IntPtr window,ref CompositionData data);
+    static DateTime LayerClearedAt,LayerPutUpAt;static int BackdropsTaken;
+    /* 1: none; -1: this Windows has no such setting (before Windows 11 22H2) */
+    static int BackdropOf(IntPtr window){int kind;try{return DwmGetWindowAttribute(window,38,out kind,4)==0?kind:-1;}catch{return -1;}}
+    static void ClearLayer(bool now){
+        /* a tool that restyles a window does it as the window comes up: every pass looks in that first second, later four a second */
+        var at=DateTime.UtcNow;if(now)LayerPutUpAt=at;else if((at-LayerPutUpAt).TotalMilliseconds>=1000&&(at-LayerClearedAt).TotalMilliseconds<250)return;
+        LayerClearedAt=at;
+        int kind=BackdropOf(Overlay);
+        if(kind>=0&&kind!=1){
+            int none=1;DwmSetWindowAttribute(Overlay,38,ref none,4);
+            if(++BackdropsTaken<=50)Emit(new{type="coverDebug",text="别的程序或系统给阅读层窗口铺了背景（类型 "+kind+"），可能盖住整个游戏，已去掉（第 "+BackdropsTaken+" 次）"});
+        }
+        IntPtr policy=Marshal.AllocHGlobal(16);
+        try{Marshal.StructureToPtr(new AccentPolicy(),policy,false);var data=new CompositionData{Attribute=19,Data=policy,Size=16};SetWindowCompositionAttribute(Overlay,ref data);}
+        catch(EntryPointNotFoundException){}
+        finally{Marshal.FreeHGlobal(policy);}
+    }
     static void PlainFrame(){
         OriginalDwm.Clear();
         foreach(var pair in new[]{new[]{38,1},new[]{33,1},new[]{34,unchecked((int)0xfffffffe)}}){
@@ -540,7 +567,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
        showed it again, so no surface was reported and the game's text was not hidden until the reader went down and up once. The
        window itself is asked, like its place above. */
     static void PlaceReader(Rect box,bool strayed){
-        if(strayed||!HasLastRect||!IsShown||!IsWindowVisible(Overlay)||box.Left!=LastRect.Left||box.Top!=LastRect.Top||box.Right!=LastRect.Right||box.Bottom!=LastRect.Bottom){SetWindowPos(Overlay,Layer.Float?new IntPtr(-1):TopmostGuard.Slot(Overlay,GetAncestor(Target,2)),box.Left,box.Top,box.Right-box.Left,box.Bottom-box.Top,(uint)(0x0010|0x0040|(!HasLastRect?0x0020:0)));LastRect=box;HasLastRect=true;}
+        if(strayed||!HasLastRect||!IsShown||!IsWindowVisible(Overlay)||box.Left!=LastRect.Left||box.Top!=LastRect.Top||box.Right!=LastRect.Right||box.Bottom!=LastRect.Bottom){ClearLayer(true);SetWindowPos(Overlay,Layer.Float?new IntPtr(-1):TopmostGuard.Slot(Overlay,GetAncestor(Target,2)),box.Left,box.Top,box.Right-box.Left,box.Bottom-box.Top,(uint)(0x0010|0x0040|(!HasLastRect?0x0020:0)));LastRect=box;HasLastRect=true;}
     }
     static bool SurfaceVisible(ReaderLayerPolicy.State layer,bool above,bool shown,bool cover){
         // A non-topmost reader can still be visible directly above the game.
@@ -734,11 +761,55 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(h==hotkey&&c==coverHotkey&&m==modeHotkey)return;hotkey=h;coverHotkey=c;modeHotkey=m;Emit(new{type="hotkeyState",hotkey=h,coverHotkey=c,modeHotkey=m});}
     /* a mouse key works only while the bound game, or MeguLit's own layer over it, is the window in front (called on the hook thread) */
     static bool MouseKeysInFront(){IntPtr front=GetForegroundWindow();if(front==IntPtr.Zero)return false;front=GetAncestor(front,3);IntPtr t=Target,o=Overlay;return t!=IntPtr.Zero&&(front==GetAncestor(t,3)||o!=IntPtr.Zero&&front==GetAncestor(o,3));}
+    /* 2026-12-31 (#2947): after Alt+H one plain grey stood over the whole game, and no log told of it. A look at the screen while the
+       layer is away (Alt+H off) and one after it is back: where MeguLit draws nothing, a picture that has become one single colour
+       is written down with the window's state. Only a line in the log: nothing is switched or repaired by it. */
+    const int CoverGridX=8,CoverGridY=6;
+    static DateTime CoverLookAt=DateTime.MaxValue;static volatile int[] CoverAway;
+    /* the colour that took the place of the picture, or -1; a point under MeguLit's own drawing is -1 in after */
+    public static int OneColour(int[] before,int[] after){
+        if(before==null||after==null||before.Length!=after.Length)return -1;
+        int colour=-1,points=0;var was=new HashSet<int>();
+        for(int i=0;i<after.Length;i++){
+            if(after[i]<0)continue;
+            if(colour<0)colour=after[i];else if(after[i]!=colour)return -1;
+            points++;was.Add(before[i]);
+        }
+        return points>=12&&was.Count>=4?colour:-1;
+    }
+    static int[] LookAtGame(Rect area,bool[] ours){
+        int w=area.Right-area.Left,h=area.Bottom-area.Top;var seen=new int[CoverGridX*CoverGridY];
+        using(var one=new System.Drawing.Bitmap(w,h))using(var g=System.Drawing.Graphics.FromImage(one)){
+            g.CopyFromScreen(area.Left,area.Top,0,0,one.Size);
+            for(int i=0;i<seen.Length;i++)seen[i]=ours!=null&&ours[i]?-1:one.GetPixel((i%CoverGridX*2+1)*w/(CoverGridX*2),(i/CoverGridX*2+1)*h/(CoverGridY*2)).ToArgb()&0xffffff;
+        }
+        return seen;
+    }
+    static void CoverLookTick(){
+        if(DateTime.UtcNow<CoverLookAt)return;
+        CoverLookAt=DateTime.MaxValue;
+        Rect client;Point o=new Point(),c=new Point();
+        if(Target==IntPtr.Zero||Overlay==IntPtr.Zero||!Layer.Float||MenuOpen||!GetClientRect(Target,out client)||client.Right<160||client.Bottom<120||!ClientToScreen(Target,ref o)||!ClientToScreen(Overlay,ref c))return;
+        var area=new Rect(o.X,o.Y,o.X+client.Right,o.Y+client.Bottom);
+        if(!CoverEnabled){CoverAway=null;MediaWork(delegate{try{CoverAway=LookAtGame(area,null);}catch{}});return;}
+        var before=CoverAway;if(before==null||!IsShown)return;
+        var ours=new bool[CoverGridX*CoverGridY];
+        for(int i=0;i<ours.Length;i++){
+            int x=area.Left+(i%CoverGridX*2+1)*client.Right/(CoverGridX*2)-c.X,y=area.Top+(i/CoverGridX*2+1)*client.Bottom/(CoverGridY*2)-c.Y;
+            ours[i]=HitRegions.Exists(r=>!r.Empty&&x>=r.Bounds.Left&&x<r.Bounds.Right&&y>=r.Bounds.Top&&y<r.Bounds.Bottom);
+        }
+        Rect box;int kind=GetWindowRgnBox(Overlay,out box);IntPtr window=Overlay;
+        MediaWork(delegate{try{
+            int colour=OneColour(before,LookAtGame(area,ours));if(colour<0)return;
+            int cloaked=0;DwmGetWindowAttribute(window,14,out cloaked,4);
+            Emit(new{type="coverDebug",text="Alt+H 显示后，MeguLit 没画东西的地方整片变成一种颜色 #"+colour.ToString("x6")+"；窗口区域 "+kind+" ["+box.Left+","+box.Top+","+box.Right+","+box.Bottom+"] style="+GetWindowLong(window,-16).ToString("x")+" ex="+GetWindowLong(window,-20).ToString("x")+" cloaked="+cloaked+" 背景="+BackdropOf(window)+" "+DateTime.UtcNow.ToString("HH:mm:ss")});
+        }catch{}});
+    }
     /* pressed: when the key went down (Msg.time, GetTickCount). 2026-12-24 (a slow machine: Alt+H off and, 1.7 s later, on again; both waited in
        the queue and were handled together, so the second counted as a bounce of the first and the layer stayed hidden). */
     static void ToggleCover(uint pressed){
         if(CoverToggled&&unchecked(pressed-LastCoverToggle)<180)return;
-        LastCoverToggle=pressed;CoverToggled=true;CoverEnabled=!CoverEnabled;
+        LastCoverToggle=pressed;CoverToggled=true;CoverEnabled=!CoverEnabled;CoverLookAt=DateTime.UtcNow.AddMilliseconds(CoverEnabled?700:300);
         if(!CoverEnabled)LookupOpen=false;
         Emit(new{type="cover",coverEnabled=CoverEnabled,message=CoverEnabled?"MeguLit 覆盖已显示；Alt+H 可隐藏":"MeguLit 覆盖已隐藏；Alt+H 可恢复"});
     }
@@ -1305,6 +1376,8 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         /* standby (OverlayLater, no reader window yet): the remembered game is still looked for, its Bind asks for the window */
         FindOverlay();if(Overlay==IntPtr.Zero){if(OverlayLater&&Target==IntPtr.Zero)AutoBindTick();return;}
         if(CheckGameExit())return;
+        CoverLookTick();
+        if(IsShown&&(Captured||Hosted()))ClearLayer(false);
         {IntPtr front=GetAncestor(GetForegroundWindow(),3);FreeCursorForMenu(MenuOpen||LookupOpen,TranslationMode&&Target!=IntPtr.Zero&&front!=IntPtr.Zero&&(front==GetAncestor(Target,3)||front==GetAncestor(Overlay,3)));}
         // Demote inherited/older topmost state in every mode, including minimised or foreign-application states.
         bool foregroundGame=TranslationMode&&Target!=IntPtr.Zero&&IsWindow(Target)&&!IsIconic(Overlay)&&GetAncestor(GetForegroundWindow(),3)==GetAncestor(Target,3);
@@ -1470,8 +1543,19 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                 if(!IsWindowVisible(Overlay))failure="the reader window was not shown";
                 ShowWindow(Overlay,0);PlaceReader(spot,false);
                 if(!IsWindowVisible(Overlay))failure="a reader window hidden from outside stayed hidden";
+                /* a backdrop put on the reader window from outside is off again with the next look, and when the window is put up */
+                if(BackdropOf(Overlay)>=0){
+                    foreach(bool put in new[]{false,true}){
+                        int mica=2;DwmSetWindowAttribute(Overlay,38,ref mica,4);
+                        if(put){ShowWindow(Overlay,0);PlaceReader(spot,false);}else ClearLayer(true);
+                        if(BackdropOf(Overlay)!=1)failure="a system backdrop stayed on the reader window: one colour over the whole game";
+                    }
+                }
                 Overlay=IntPtr.Zero;HasLastRect=false;
             }
+            {var picture=new int[24];var grey=new int[24];var same=new int[24];for(int i=0;i<24;i++){picture[i]=i*1000;grey[i]=i<6?-1:0x232323;same[i]=0;}
+                if(OneColour(picture,grey)!=0x232323)failure="a grey layer over the game was not noticed";
+                if(OneColour(picture,picture)!=-1||OneColour(same,grey)!=-1)failure="a game's own picture was taken for a covered one";}
             {bool cover=CoverEnabled;ToggleCover(5000);ToggleCover(6700);if(CoverEnabled!=cover)failure="Alt+H pressed again while the first press waited in the queue was dropped";
                 ToggleCover(9000);ToggleCover(9100);if(CoverEnabled==cover)failure="one bouncing Alt+H toggled the layer twice";}
             Emit(new{type="layer-policy-selftest",passed=failure=="",failure=failure});return failure==""?0:1;}

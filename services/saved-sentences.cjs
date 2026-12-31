@@ -63,7 +63,7 @@ function find(db,gameId,text,bookId){
  text=clean(text);if(!text)return null;
  return db.prepare(`SELECT id,game_id,text,translation,created_at,source FROM saved_sentences WHERE text=? AND ${scope(bookId)} ORDER BY id LIMIT 1`).get(text,bookId||gameId||null)||null;
 }
-function save(db,{gameId,bookId,bookTitle,text,translation,source}={},now=Date.now()){
+function save(db,{gameId,bookId,bookTitle,text,translation,source,studyLanguage}={},now=Date.now()){
  text=clean(text);translation=clean(translation);source=SOURCES.includes(source)?source:'manual';
  if(!text||text.length>3000||translation.length>3000)throw Error('INVALID_SENTENCE');
  gameId=!bookId&&gameId?String(gameId):null;
@@ -74,7 +74,7 @@ function save(db,{gameId,bookId,bookTitle,text,translation,source}={},now=Date.n
   return {...found,saved:true,created:false};
  }
  const created_at=Math.floor(now/1000);
- const id=Number(db.prepare('INSERT INTO saved_sentences(game_id,text,translation,created_at,original,source) VALUES(?,?,?,?,?,?)').run(gameId,text,translation,created_at,JSON.stringify({source:'reader',...(bookId?{bookId,bookTitle}:{})}),source).lastInsertRowid);
+ const id=Number(db.prepare('INSERT INTO saved_sentences(game_id,text,translation,created_at,original,source) VALUES(?,?,?,?,?,?)').run(gameId,text,translation,created_at,JSON.stringify({source:'reader',...(bookId?{bookId,bookTitle}:{}),...(studyLanguage&&{studyLanguage})}),source).lastInsertRowid);
  return {id,game_id:gameId,text,translation,created_at,source,saved:true,created:true};
 }
 /* root given: the sentence's scene picture (sentence-scenes.cjs) goes too once no other sentence uses it */
@@ -116,11 +116,12 @@ function sentenceSpelling(text,word,start,end,entryFor){
 }
 
 /* 学习 → 句子: newest first, each with the words sent to Anki / the word list from that line (examples.text) */
-function list(db,{source}={}){
- const filter=SOURCES.includes(source)?' WHERE s.source=?':'';
+function list(db,{source,language}={}){
+ const lib=require('./learning-language.cjs');language=lib.valid(language);if(language)lib.install(db);
+ const filter=[SOURCES.includes(source)&&'s.source=?',language&&`learning_text(s.original,s.text)='${language}'`].filter(Boolean).map((one,i)=>(i?' AND ':' WHERE ')+one).join('');
  const rows=db.prepare(`SELECT s.id,s.game_id,s.text,s.translation,s.created_at,s.source,s.original,
    ${bookIdOf('s.')} book_id,COALESCE(n.title,${bookTitleOf('s.')},g.title) title,COALESCE(n.status='active',0) book_available,n.languages
-   FROM visible_saved_sentences s LEFT JOIN games g ON s.game_id=g.id LEFT JOIN novels n ON n.id=${bookIdOf('s.')}`+filter+' ORDER BY s.created_at DESC,s.id DESC LIMIT 1000').all(...(filter?[source]:[]));
+   FROM visible_saved_sentences s LEFT JOIN games g ON s.game_id=g.id LEFT JOIN novels n ON n.id=${bookIdOf('s.')}`+filter+' ORDER BY s.created_at DESC,s.id DESC LIMIT 1000').all(...(SOURCES.includes(source)?[source]:[]));
  const words=db.prepare(`SELECT v.id,v.spelling,v.reading,e.title,e.highlight_start,e.highlight_end FROM
   (SELECT id,word_id,highlight_start,highlight_end,${pendingTitle} title FROM visible_examples WHERE text=? AND game_id IS ? AND ${bookIdOf('')} IS ?) e
   JOIN visible_vocabulary v ON v.id=e.word_id ORDER BY e.id`);

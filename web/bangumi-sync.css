@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Bangumi 同步（web/bangumi-sync.js、web/bangumi-detail.js）：设置里的一块和详情页资料栏里的两行。
+   行、按钮、输入框用设置页现成的；这里只排列表。 */
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11):not(#c12) body {
+  & .bgm-sync { font-family: var(--nav-sans); }
+  & .bgm-sync .review-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+  & .bgm-sync .bgm-connect { margin: 12px 0; }
+  & .bgm-sync .bgm-connect input { flex: 1 1 240px; min-width: 0; }
+  & .bgm-sync .bgm-guide { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px 48px; margin: 16px 0; }
+  & .bgm-sync .bgm-how { flex: 0 1 600px; min-width: 0; }
+  & .bgm-sync .bgm-guide img { box-sizing: content-box; flex: none; width: 320px; max-width: 100%; height: auto; padding: 4px 0; background: #fff; border: 1px solid var(--mgc-btn-line-quiet); border-radius: 12px; }
+  & .bgm-sync :is(.bgm-how, .bgm-csrf) :is(ol, li, p) { font: 400 14px/24px var(--nav-sans); color: var(--mgc-ink); }
+  & .bgm-sync :is(.bgm-how, .bgm-csrf) ol { display: grid; gap: 8px; margin: 16px 0; padding-left: 24px; list-style: decimal; }
+  & .bgm-sync :is(.bgm-how, .bgm-csrf) p { margin: 0; }
+  & .bgm-sync .bgm-csrf p + p { margin: 16px 0; }
+  & .bgm-sync .bgm-csrf code { font: 400 14px/24px var(--nav-sans); overflow-wrap: anywhere; user-select: text; }
+  & .bgm-sync .bgm-part { display: grid; gap: 12px; margin: 24px 0; }
+  & .bgm-sync .bgm-part > p { margin: 0; }
+  & .bgm-sync .bgm-part > .text-button { justify-self: start; }
+  & .bgm-sync .bgm-list { max-height: 480px; margin: 0; padding: 0; overflow: auto; list-style: none; scrollbar-width: thin; }
+  & .bgm-sync .bgm-list > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 0; border-bottom: 1px solid var(--mgc-line, var(--g-rule)); }
+  & .bgm-sync .bgm-name { flex: 1 1 200px; min-width: 0; font: 500 14px/20px var(--nav-sans); color: var(--mgc-ink); overflow-wrap: anywhere; }
+  & .bgm-sync :is(.bgm-name, .bgm-side) small, & .bgm-found small, & .bgm-entry small { display: block; font: 400 12px/16px var(--nav-sans); color: var(--mgc-ink-2); }
+  & .bgm-sync .bgm-sides { display: grid; grid-template-columns: repeat(2, minmax(132px, 1fr)); gap: 8px; }
+  & .bgm-sync .bgm-side { padding: 8px 12px; border: 1px solid var(--mgc-btn-line-quiet); border-radius: 12px; background: var(--mgc-btn-fill-quiet); color: var(--mgc-ink); font: 500 14px/20px var(--nav-sans); text-align: left; cursor: pointer; }
+  & .bgm-sync .bgm-side[aria-pressed="true"] { border-color: var(--lm-gold, var(--mgc-gold)); background: color-mix(in srgb, var(--mgc-gold) 16%, transparent); }
+  & .bgm-sync .bgm-check { display: flex; flex: 1; align-items: center; gap: 12px; cursor: pointer; }
+  & .bgm-finder { flex: 1 0 100%; display: grid; gap: 8px; padding: 8px 0; }
+  & .bgm-finder[hidden] { display: none; }
+  & .bgm-search { display: flex; gap: 8px; margin: 0; }
+  & .bgm-search input { flex: 1; min-width: 0; }
+  & .bgm-found { display: grid; margin: 0; padding: 0; list-style: none; }
+  & .bgm-pick { width: 100%; padding: 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: 500 14px/20px var(--nav-sans); text-align: left; cursor: pointer; }
+  & .bgm-pick:hover, & .bgm-pick:focus-visible { background: var(--mgc-btn-fill-quiet); }
+  & [data-bangumi] select[data-rate] { min-height: 28px; height: 28px; padding: 0 8px; border: 1px solid var(--mgc-btn-line-quiet); border-radius: 8px; background-color: var(--mgc-btn-fill-quiet); font: 500 12px/20px var(--nav-sans); }
+  & .bgm-entry .bgm-tools { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
+}
