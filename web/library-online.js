@@ -5,6 +5,7 @@
    search capsule, in the site cards the 外部网站 window uses (remote-aggregate.js siteResults). With games in the library the
    online part starts folded to one line; with none it opens by itself. A provider that fails says so in one line and the others
    carry on. Clicking a result runs the window's own flow (notice, download queue or web window).
+   The official stores (official-stores.js) come first, in a section of their own.
    Providers: the combined search service and the connected list entries (site file index) are built in; another module adds its own with
    registerLibraryProvider({ id, name, search(query, { api, signal, emit }) }), emit(groups) taking the same site groups
    ({ name, tags, items:[{ name, url, direct } | { name, libraryId, path }], error }). */
@@ -15,6 +16,7 @@ import { createUnifiedSearch, searchBookSource } from './novel-search.js';
 import { createDownloadStore } from './novel-downloads.js';
 import { ensureNovelStyle } from './novel-page.js';
 import { registerSearchProvider, createSearchAll } from './search-all.js';
+import { STORE_PROVIDER, storeWords, openStorePage } from './official-stores.js';
 
 const WORDS = {
   zh:{ online:'在线', searching:'正在在线搜…', none:'在线也没有找到', found:n => `${n} 个站有结果`, seeAll:'在聚合搜索里看全部', show:'展开在线结果', hide:'收起在线结果',
@@ -63,6 +65,12 @@ function gamePreviews(api, games) {
         };
         image.src = src;
       };
+      /* a store's own picture of its own row, never one looked up by name */
+      if ('storeCover' in target.dataset) {
+        const none = () => { if (target.isConnected) target.dataset.none = ''; };
+        if (target.dataset.storeCover) api('store_cover', { url:target.dataset.storeCover }).then(answer => answer?.src ? show(answer.src) : none(), none); else none();
+        continue;
+      }
       const cached = game?.cover || target.dataset.cover;
       if (cached) show(cached);
       /* 找不到图就不占图位，也不拿首字顶替 */
@@ -76,6 +84,7 @@ function gamePreviews(api, games) {
       box.className = 'lo-thumb';
       box.setAttribute('aria-hidden', 'true');
       box.dataset.title = item.title || item.name;
+      if (item.store) box.dataset.storeCover = item.cover || '';
       if (/^data:image\/(?:jpeg|png|webp|gif);base64,/.test(item.cover)) box.dataset.cover = item.cover;
       observer.observe(box);
       return box;
@@ -90,7 +99,7 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
   panel.innerHTML = `<header class="lo-head"><button type="button" class="lo-toggle" data-lo-toggle aria-expanded="false">${aggregateIcon('globe')}<strong>${w.online}</strong>
       <span class="lo-status" data-lo-status role="status" aria-live="polite"></span>${aggregateIcon('chevron')}</button>
       <button type="button" class="lo-all" data-lo-all>${w.seeAll}</button></header>
-    <div class="lo-body" data-lo-body><p class="lo-fails" data-lo-fails hidden></p><div data-lo-results></div><p class="lo-credit">${w.credit}</p></div>`;
+    <div class="lo-body" data-lo-body><p class="lo-fails" data-lo-fails hidden></p><section class="lo-stores" data-lo-stores hidden><h3></h3><div data-lo-store-results></div><p class="lo-credit"></p></section><div data-lo-results></div><p class="lo-credit">${w.credit}</p></div>`;
   main.append(panel);
   const $ = selector => panel.querySelector(selector), status = $('[data-lo-status]'), fails = $('[data-lo-fails]'), toggle = $('[data-lo-toggle]');
   let words = '', chosen = null, pending = 0, progress = null, docked = null;
@@ -106,7 +115,12 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
     gameHost.after(bookHost);
     bookHost.hidden = true;
   }
-  function reset() { previews.reset(); books?.stop(); bookSites = 0; results.reset(); }
+  /* 2026-12-25 正版商店：自己一段，在下面那些结果的前面；一家商店一张卡 (official-stores.js) */
+  const storeHost = $('[data-lo-stores]'), storePreviews = gamePreviews(api, games);
+  storeHost.querySelector('h3').textContent = storeWords(locale).title; storeHost.querySelector('.lo-credit').textContent = storeWords(locale).credit;
+  const stores = siteResults($('[data-lo-store-results]'), { locale, preview:storePreviews.thumb, query:() => words, onChoose:(item, line) => openStorePage(item, { api, locale, line }) });
+  let storeSites = 0;
+  function reset() { previews.reset(); storePreviews.reset(); books?.stop(); bookSites = storeSites = 0; results.reset(); stores.reset(); storeHost.hidden = true; }
   /* 2026-12-18: one block per work, its download sources under it (remote-aggregate.js) */
   const results = siteResults($('[data-lo-results]'), { locale, preview:previews.thumb, byWork:true, query:() => words, popularity:titles => api('work_popularity', { titles }), onChoose:(item, line) => openResult(item, { api, invoke, locale, line,
     askConsent:async () => (await import('./downloads-panel.js')).ensureConsent({ api, locale }),
@@ -119,7 +133,7 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
   function paintState() {
     const expanded = open();
     panel.toggleAttribute('data-open', expanded); toggle.setAttribute('aria-expanded', String(expanded)); toggle.title = expanded ? w.hide : w.show;
-    const gameSites = results.found(), found = gameSites + bookSites;
+    const gameSites = results.found(), found = gameSites + bookSites + storeSites;
     resultBody.toggleAttribute('data-games', gameSites > 0);
     // Login and retry actions also need a column when no source returned items.
     resultBody.toggleAttribute('data-books', unified && !bookHost.hidden);
@@ -148,7 +162,12 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
     onStart:(next, count) => { words = next; chosen = null; panel.hidden = false; main.classList.add('lo-on');
       reset(); pending = count; progress = null; fails.hidden = true; fails.textContent = ''; paintState(); settle(); },
     onGroups:(groups, provider) => {
-      if (provider.id === 'novel-sources') {
+      if (provider.id === STORE_PROVIDER) {
+        storePreviews.reset();
+        stores.add(groups);
+        storeHost.hidden = false;
+        storeSites += groups.filter(group => group.items.length && !group.link).length;
+      } else if (provider.id === 'novel-sources') {
         void ensureNovelStyle();
         if (!books) {
           const downloads = createDownloadStore(api);
