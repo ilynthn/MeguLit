@@ -66,7 +66,7 @@ def separate(session, mono):
 def main():
     model, src, dst = sys.argv[2:5]
     import onnxruntime as ort
-    opts = ort.SessionOptions(); import os; opts.intra_op_num_threads = min(4, max(1, (os.cpu_count() or 4) // 4))  # a game runs next to this; opts.log_severity_level = 3
+    opts = ort.SessionOptions(); import os; opts.intra_op_num_threads = min(4, max(1, (os.cpu_count() or 4) // 4)); opts.log_severity_level = 3  # few threads: a game runs next to this
     session = ort.InferenceSession(model, opts, providers=['CPUExecutionProvider'])
     mono, rate = read_wav(src)
     voice = resample(separate(session, resample(mono, rate, SR).astype(np.float32)), SR, rate)
