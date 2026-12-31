@@ -19,8 +19,8 @@ test('one name for switching to Japanese, in three languages, everywhere it is o
 test('the pairing import and the locale launch have their own names; the LE helper hint points at the current switch', () => {
   const lang = web('game-language.js');
   assert.match(lang, /original:'用日文原版的文本做对照（不改游戏）'/);
-  assert.match(lang, /localeWords=\{zh:\['日文区域启动'/);
-  assert.match(web('launch-feedback.js'), /在作品页顶部关掉「日文区域启动」试试/);
+  assert.match(lang, /localeWords=\{zh:\['日文区域启动（转区）'/);
+  assert.match(web('launch-feedback.js'), /在作品页的「启动选项」里关掉「日文区域启动（转区）」试试/);
   assert.doesNotMatch(web('launch-feedback.js'), /以日文系统环境启动/);
 });
 

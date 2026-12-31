@@ -294,6 +294,8 @@ function scanRunning(root,id,executable,opts={}){
  if(isSiaExecutable(executable))runtime.siaExecutable=true;
  // A changed game build invalidates the earlier alignment; the original index itself stays.
  const state=writeState(root,id,{engine:loc.engine,runtime,status:zhOnly&&!original?.index?'chinese-only':!zhOnly&&japanese>=nonEmpty*.5?'native-japanese':original?.index&&current?.runtime?.sha256===hash?current.status:original?.index?'needs-recheck':'awaiting-original'});
+ /* The player changed this game's language: the script read just before is the other half of the pair. */
+ if(!opts.noBackup)try{const rejoined=rejoinCounterpart(root,id,current,state);if(rejoined)return rejoined;}catch{}
  /* A scene engine that reads the Japanese lines behind the running ones from this same folder (CMVS official Chinese:
     FileHook\ over the archives) adopts them as the original, as the live engines do while the game runs. A copy the
     user imported stays theirs. */
@@ -309,6 +311,39 @@ function scanRunning(root,id,executable,opts={}){
  if(repair&&state.status==='unreliable'&&!opts.noBackup)writeState(root,id,{mode:''});
  if(!opts.noBackup&&((state.status==='chinese-only'||state.status==='awaiting-original')&&!original?.index||repair))try{const b=backupOriginal(dir,loc.engine,path.parse(executable).name);if(b)return importInto(root,id,state,b,path.parse(executable).name,true);}catch{}
  return state;
+}
+/* 2026-12-31 (user: "on Japanese there is no Chinese script, on the Chinese build there is no Japanese one"). A language switch
+   changes the running script of the same game, and only the running side was read again: the script of the other language had
+   been read a moment before, but nothing paired the two. An original already imported is paired with the new files first, then
+   the script that ran before the switch. Only a pairing that passes the usual checks is used; otherwise the state is left as is. */
+function rejoinCounterpart(root,id,previous,state){
+ const ran=previous?.runtime,now=state.runtime,known=file=>!!file&&fs.existsSync(file);
+ const switched=ran&&ran.engine===now.engine&&ran.sha256!==now.sha256;
+ if(state.status==='native-japanese'){
+  if(!switched||previous.status==='native-japanese'||state.patch||patchDeclined(state)||!known(ran.index))return null;
+  const zh=readIndex(ran.index),kept={patch:null,patchAlignment:null,patchStatus:state.patchStatus||'none',patchSearch:state.patchSearch,error:state.error||''};
+  const paired=storePatch(root,id,state,readIndex(now.index),{script:zh,sources:[],patched:0},{auto:true,source:'',file:'',dir:'',sha256:ran.sha256});
+  if(paired.patchStatus==='ready')return paired;
+  writeState(root,id,kept);return null;
+ }
+ if(!['chinese-only','awaiting-original','needs-recheck'].includes(state.status))return null;
+ const runtime=readIndex(now.index),own=state.original;
+ const candidates=[known(own?.index)&&own,switched&&previous.status==='native-japanese'&&known(ran.index)&&
+  {dir:runningDirOf(ran),file:ran.file,sha256:ran.sha256,index:ran.index,codepage:ran.codepage,executable:'',auto:true,backup:true}];
+ for(const original of candidates.filter(Boolean)){
+  let ja=readIndex(original.index),alignment=align(runtime,ja);
+  const pc=pairCheck(runtime.lines,ja.lines,{zhSizes:runtime.sizes,jaSizes:ja.sizes,ruby:ja.ruby,structureOk:alignment.sameStructure});
+  if(pc.verdict.lines){
+   const {schema,engine,version,codepage,source}=ja;
+   ja={schema,engine,version,codepage,source,lines:pc.verdict.lines,structure:runtime.structure,...(pc.verdict.ruby?.some(Boolean)?{ruby:pc.verdict.ruby}:{})};
+   alignment=align(runtime,ja);
+  }
+  if(!alignment.reliable||!pc.verdict.ok)continue;
+  const index=writeIndex(root,id,'original-'+original.sha256.slice(0,16)+'.json',{...ja,role:'original'});
+  rememberPairs(root,id,now.engine,ja.lines,runtime.lines,runtime.roles);
+  return writeState(root,id,{original:{...original,index,lines:ja.lines.length},alignment:{...alignment,reliable:true,pairing:pc.report},status:'ready',mode:state.mode||'original',error:''});
+ }
+ return null;
 }
 // ---- Original import and alignment -------------------------------------------------------------
 function sharedKanaAside(translated,original){

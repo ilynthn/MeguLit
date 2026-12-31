@@ -71,7 +71,7 @@ function launchersFor(list,target,allowTranslated){
 function replacementFor(list,target,allowTranslated){return list.filter(e=>usable(e,allowTranslated)&&e.size>=target.size*.5).sort((a,b)=>b.size-a.size)[0]||null;}
 /* The program to record and the one to start for `exe`. Returns null when nothing about it is wrapped.
    {kind, name:{zh,en,ja}, executable, launchVia, original, wrapped, changed, launcherNames, alternatives} */
-function plan(exe,{allowTranslated=true,source='',savedDrm}={}){
+function plan(exe,{allowTranslated=true,source='',savedDrm,savedLaunchVia=''}={}){
  exe=String(exe||'');if(!/\.exe$/i.test(exe)||!stat(exe))return null;
  const dir=path.dirname(exe),selected=path.basename(exe);
  // Repair an old automatic correction only while its original launcher and wrapper still match.
@@ -97,9 +97,14 @@ function plan(exe,{allowTranslated=true,source='',savedDrm}={}){
  // A Steam game is started through Steam, which handles its own DRM.
  if(target.kind==='steam'&&source==='steam')return null;
  const replacement=replacementFor(list,target,allowTranslated),launchers=launchersFor(list,target,allowTranslated);
+ /* The launcher this game was started through last time stays its launcher. The record holds the engine program, so the next
+    start came here with that program and took the best-looking launcher again instead of the one the player picked. */
+ const same=(a,b)=>!!a&&!!b&&path.resolve(String(a)).toLowerCase()===path.resolve(String(b)).toLowerCase();
+ const kept=list.find(e=>same(e.file,savedLaunchVia)&&usable(e,true)&&e.size<target.size*.5),picked=!!kept&&same(savedDrm?.from,kept.file);
  const base={kind:target.kind,name:RULE[target.kind]?.name,original:exe,wrapped:target.file,launcherNames:launchers.map(e=>e.name),alternatives:[replacement,...launchers].filter(Boolean).map(e=>e.name),ignoredUpdaters};
+ if(picked)return {...base,executable:target.file,launchVia:kept.file,changed:true};
  if(replacement)return {...base,executable:replacement.file,launchVia:'',changed:true};
- if(launchers.length)return {...base,executable:target.file,launchVia:launchers[0].file,changed:true};
+ if(launchers.length)return {...base,executable:target.file,launchVia:(kept||launchers[0]).file,changed:true};
  return {...base,executable:exe,launchVia:'',changed:false};
 }
 /* Is this program DRM-wrapped (stub or protected)? Used by the library scan to rank candidates. */

@@ -190,7 +190,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     if(!disabled()&&require('./game-language.cjs').originalExecutable(db,id,root).blocked)throw Error('JAPANESE_EXECUTABLE_REQUIRED');}
    launchVia=scriptPlan.file;}
   if(privatePublisherPolicy){ownerPreparation=(async()=>{const token=await Owner.resolve(root,{exe:game.executable,engine:ownerEngine,signal:ownerAbort.signal});ownerPublisherGrant=token;if(ownerAbort.signal.aborted){if(token)Owner.revoke(token);throw Error('OWNER_PUBLISHER_CANCELLED');}const p=Owner.publisherLaunch(token,{exe:game.executable,engine:ownerEngine});if(!p)throw Error('OWNER_PUBLISHER_IDENTITY_UNVERIFIED');return p;})();ownerPublisher=await ownerPreparation;launchVia=ownerPublisher.launcher;}
-  if(!privateLaunchPolicy&&!scriptPlan){let plan=null;try{plan=require('../core/drm-wrap.cjs').plan(game.executable,{allowTranslated:require('../core/library.cjs').isTranslated(path.dirname(game.executable))||profile.contentLanguage==='zh',source:steamAppid?'steam':profile.source,savedDrm:profile.drm});}catch(error){trace('drm-check-failed',{error:String(error?.message||error).slice(0,160)});}
+  if(!privateLaunchPolicy&&!scriptPlan&&profile.drmKept!==true){let plan=null;try{plan=require('../core/drm-wrap.cjs').plan(game.executable,{allowTranslated:require('../core/library.cjs').isTranslated(path.dirname(game.executable))||profile.contentLanguage==='zh',source:steamAppid?'steam':profile.source,savedDrm:profile.drm,savedLaunchVia:profile.launchVia});}catch(error){trace('drm-check-failed',{error:String(error?.message||error).slice(0,160)});}
    if(plan){drmPlan=plan;trace('drm-wrapped',{kind:plan.kind,wrapped:path.basename(plan.wrapped||''),executable:path.basename(plan.executable||''),launcher:path.basename(plan.launchVia||''),changed:plan.changed});
     if(plan.ignoredUpdaters?.length)trace('drm-updaters-ignored',{files:plan.ignoredUpdaters,restoredPreviousLauncher:plan.restoredFromUpdater===true});
     if(plan.changed&&plan.executable&&fs.existsSync(plan.executable)){
@@ -965,7 +965,7 @@ async function dispatch(request,runtime=null) {
         if(!path.isAbsolute(executable)||!(launchScript||executable.toLowerCase().endsWith('.exe'))||!fs.existsSync(executable)||!fs.statSync(executable).isFile())throw Error('INVALID_EXECUTABLE');
         const withScript=library=>{const next={...library};if(launchScript){next.launchScript=launchScript;next.executableChosen=true;}else delete next.launchScript;return next;};
         if(request.id){
-          const existing=db.prepare('SELECT id,title,original FROM games WHERE id=?').get(String(request.id));if(!existing)throw Error('GAME_NOT_FOUND');
+          const existing=db.prepare('SELECT id,title,executable,original FROM games WHERE id=?').get(String(request.id));if(!existing)throw Error('GAME_NOT_FOUND');
           const original=JSON.parse(existing.original);if(original.library)original.library.exe=executable;
           /* a name the user changed is theirs: seed and VNDB matches no longer replace it (core/library-title.cjs) */
           if(title!==existing.title)original.titleSource='user';
@@ -977,7 +977,7 @@ async function dispatch(request,runtime=null) {
               lib.appid=null;lib.vndbSteamAppid=null;
             }}
           /* executableChosen: the user picked this program; a folder scan that still finds the old folder keeps it (services/library.cjs) */
-          original.library=withScript({...original.library,exe:executable,executableChosen:true,executableSignature:require('./library.cjs').signature(executable)});
+          original.library=withScript({...require('./library.cjs').choose(original.library,existing.executable,executable),exe:executable,executableSignature:require('./library.cjs').signature(executable)});
           db.prepare('UPDATE games SET title=?,executable=?,original=? WHERE id=?').run(title,executable,JSON.stringify(original),existing.id);
           require('./series.cjs').autoGroup(db,root);runtime?.metadata().enqueue([existing.id],vndbChanged);require('./torch-receive.cjs').enqueue(root,[existing.id],{force:true,priority:'user'});return {id:existing.id,vndbChanged};
         }
@@ -989,7 +989,7 @@ async function dispatch(request,runtime=null) {
            stopped at Steam's CODE 00013): the same program of a Steam entry stays a Steam game, so it keeps starting through Steam */
         const sameSteam=match&&!match.removed_at&&original.library?.source==='steam'&&!original.library?.steamRejected&&/^\d+$/.test(String(original.library?.appid||''))&&String(match.executable||'').toLowerCase()===executable.toLowerCase();
         const source=sameSteam?'steam':'manual';
-        original.library=withScript({...original.library,source,steamRejected:false,dir:path.dirname(executable),exe:executable,executableSignature:library.signature(executable)});
+        original.library=withScript({...(sameSteam?original.library:library.choose(original.library,match?.executable,executable)),source,steamRejected:false,dir:path.dirname(executable),exe:executable,executableSignature:library.signature(executable)});
         /* titleAuto: the add dialog filled the name itself (the work's name it looked up, or the folder name); false: the user typed
            it. A folder or program name is replaced by the work's name once the seed or VNDB match is known (core/library-title.cjs) */
         {const T=require('../core/library-title.cjs');original.titleSource=T.isFallback(title,executable)?'folder':request.titleAuto===true?'work':request.titleAuto===false?'user':'scan';}

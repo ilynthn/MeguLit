@@ -44,6 +44,7 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
     // branch. When the learning service is present, its real response wins.
     case 'launch_options':return {studyTools:['ja','en','ko','zh'],...choices.get(db,root,r.id),...(r.includeScripts&&{inventory:{current:'ja',scriptLanguages:['ja','en','fr','zh-Hans','zh-Hant'],languages:[]}})};
     case 'launch_options_save':return choices.save(db,root,r.id,r);
+    case 'game_locale_mode':return {japanese:r.japanese};
     case 'learning_mode':return choices.setDefault(root,null,r.enabled);
     case 'launch_prepare':return choices.resolve(db,root,r.id,r);
     case 'launch':return {action:'launched'};
@@ -218,8 +219,14 @@ test('launch choices on the real detail page, cancellation, remembering, resetti
   await primary('保存');
   assert.equal(await options.locator('.launch-hint').innerText(),'改成「每次询问」后，下次启动会再问');
   await shot('settings');
+  /* 2026-12-31 (user: 「游戏不能转日区启动了吗，找不到这个选项」): 启动选项 has the switch too, under the name players use */
+  const region=options.locator('.launch-row').filter({hasText:'日文区域启动（转区）'}).locator('[name=japanese]');
+  assert.equal(await region.isChecked(),false);
+  await region.check();
   await options.locator('[value=ask]').check();
   await options.locator('[type=submit]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-locale]')?.checked);
+  assert.deepEqual(calls.filter(r=>r.action==='game_locale_mode').map(r=>[r.id,r.japanese]),[['moon',true]]);
   await page.waitForFunction(()=>document.querySelector('[data-launch-settings] small')?.textContent==='每次询问');
   assert.equal(choices.get(db,root,'moon').saved.mode,'ask');
   await play.click();
