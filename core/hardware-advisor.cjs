@@ -20,7 +20,7 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const MB=1024*1024;
 /* GUESS (to be measured): llama-server's compute buffer; what a running game may still add (it already counts in "used" while
    it runs), and what one started later takes; what Windows and other programs need of the memory */
-const COMPUTE_MB=600,GAME_RUNNING_MB=512,GAME_LATER_MB=1536,RAM_RESERVE_MB=3072,RAM_RESERVE_SMALL_MB=2048,UNKNOWN_FREE_MARGIN_MB=2048;
+const COMPUTE_MB=600,GAME_RUNNING_MB=512,GAME_LATER_MB=1536,RAM_RESERVE_MB=3072,RAM_RESERVE_SMALL_MB=2048,COMMIT_RESERVE_MB=1024,UNKNOWN_FREE_MARGIN_MB=2048;
 const WINDOWS=[16384,8192,4096],SPLIT_WINDOWS=[8192,4096],MIN_SPLIT=0.25,CACHE_MS=10*60*1000;
 /* translation needs no more than 8k (40 previous lines and the game profile come to about 4k): a larger window would take video
    memory from the game for nothing (游戏优先). 16k only when chosen by hand, or for filling in a profile. */
@@ -174,15 +174,17 @@ function ggufShape(file){
 /* ---------- placement ---------- */
 
 const kvMB=(shape,ctx)=>2*shape.layers*shape.kvHeads*shape.headDim*ctx*2/MB;
-/* what one model needs at its best placement within the given free video memory and memory (both MB, after the margins) */
-function place(shape,weightsMB,{vram,ram,windows=WINDOWS}){
+/* what one model needs at its best placement within the given free video memory and memory (both MB, after the margins). commit: what
+   Windows can still promise to programs; what is put on the card counts against it as well (#2832: 'fits the card', then every start
+   failed to load the model, with the page file used up) */
+function place(shape,weightsMB,{vram,ram,commit=Infinity,windows=WINDOWS}){
  const fit=w=>w.filter(c=>!shape.trainCtx||c<=shape.trainCtx);
- for(const ctx of fit(windows)){const need=weightsMB+kvMB(shape,ctx)+COMPUTE_MB;if(need<=vram)return {fits:'gpu',ctx,ngl:99,layersOnGpu:shape.layers,needMB:Math.ceil(need)};}
+ for(const ctx of fit(windows)){const need=weightsMB+kvMB(shape,ctx)+COMPUTE_MB;if(need<=vram&&need<=commit)return {fits:'gpu',ctx,ngl:99,layersOnGpu:shape.layers,needMB:Math.ceil(need)};}
  const perLayer=weightsMB/shape.layers;
  for(const ctx of fit(windows.filter(w=>SPLIT_WINDOWS.includes(w)).length?windows.filter(w=>SPLIT_WINDOWS.includes(w)):windows)){
   /* llama.cpp keeps each layer's KV cache with the layer: the layers left on the CPU keep theirs in memory */
   const kvLayer=kvMB(shape,ctx)/shape.layers,n=Math.min(shape.layers-1,Math.floor((vram-COMPUTE_MB)/(perLayer+kvLayer))),rest=(shape.layers-n)*(perLayer+kvLayer);
-  if(n>=Math.ceil(shape.layers*MIN_SPLIT)&&rest<=ram)return {fits:'partial',ctx,ngl:n,layersOnGpu:n,needMB:Math.ceil(n*(perLayer+kvLayer)+COMPUTE_MB),ramMB:Math.ceil(rest)};
+  if(n>=Math.ceil(shape.layers*MIN_SPLIT)&&rest<=ram&&weightsMB+kvMB(shape,ctx)+COMPUTE_MB<=commit)return {fits:'partial',ctx,ngl:n,layersOnGpu:n,needMB:Math.ceil(n*(perLayer+kvLayer)+COMPUTE_MB),ramMB:Math.ceil(rest)};
  }
  for(const ctx of fit(windows.filter(w=>SPLIT_WINDOWS.includes(w)).length?windows.filter(w=>SPLIT_WINDOWS.includes(w)):windows)){
   const need=weightsMB+kvMB(shape,ctx)+COMPUTE_MB;if(need<=ram)return {fits:'cpu',ctx,ngl:0,layersOnGpu:0,needMB:0,ramMB:Math.ceil(need)};
@@ -201,7 +203,8 @@ function available(profile,{gameRunning=false,ownServerMB=0}={}){
  let ram=Math.max(0,(profile?.freeRamMB||0)-reserve);
  /* with the page file nearly used up, memory that looks free cannot all be committed */
  if(Number.isFinite(profile?.commitFreeMB))ram=Math.min(ram,Math.max(0,profile.commitFreeMB-reserve));
- return {gpu,vram,ram,freeKnown:!!gpu&&gpu.freeVramMB!==null&&gpu.freeVramMB!==undefined};
+ const commit=Number.isFinite(profile?.commitFreeMB)?Math.max(0,profile.commitFreeMB+(Number(ownServerMB)||0)-COMMIT_RESERVE_MB):Infinity;
+ return {gpu,vram,ram,commit,freeKnown:!!gpu&&gpu.freeVramMB!==null&&gpu.freeVramMB!==undefined};
 }
 /* the tier is named after card sizes but follows the video memory available now (an 8 GB card with a game open can be '4g') */
 function tierOf(gpu,{vram,ram}){
@@ -319,7 +322,9 @@ async function serverArgs(modelId,{file,sizeMB,manualCtx,ownServerMB=0,gameRunni
  let p=place(shape,weights,{...a,windows}),manual=windows.length===1;
  /* a manual window that would push the model further off the card (onto the CPU, say) than the automatic choice gives way to it */
  if(manual){const auto=place(shape,weights,{...a,windows:TRANSLATE_WINDOWS});if(RANK[auto.fits]<RANK[p.fits]){p=auto;manual=false;}}
- if(p.fits==='no')return {ctx:4096,ngl:0,fits:'no',layers:shape.layers,available:a};
+ /* commitShort: not even the CPU's cache and buffer can be promised (the weights are read from the file there): no start can work.
+    cardShort: the card alone would have had the room */
+ if(p.fits==='no'){const cache=kvMB(shape,4096)+COMPUTE_MB;return {ctx:4096,ngl:0,fits:'no',layers:shape.layers,available:a,commitShort:cache>a.commit,cardShort:weights+cache>a.commit};}
  return {ctx:p.ctx,ngl:p.fits==='gpu'?99:p.ngl,fits:p.fits,layers:shape.layers,layersOnGpu:p.layersOnGpu,manual,available:a};
 }
 
