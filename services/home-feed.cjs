@@ -11,7 +11,8 @@
    推荐位要横版图：只用 VNDB 截图里色情和暴力评分都是 0 的，封面也一样；没有合格图的作品不进推荐位。
    哪部在 The Seed 里（MeguLit 已适配）、哪部已经在库里，在这里标上。
    结果存在 data/cache/home-feed.json，12 小时内直接用，旧的先给、后台再问；问失败了 10 分钟内不再问，
-   一次都没问到过的（刚装好）只歇几秒，页面自己再来问。
+   一次都没问到过的（刚装好）只歇几秒，页面自己再来问；带 retry 来问的（页面的「再试一次」、网络恢复）不歇，马上问。
+   漫画分区只问漫画（manga）：Bangumi 连得上就有，不受 VNDB 连不连得上影响；和 VNDB 一起取时漫画没取到，也在这里单独补。
    联网功能关着（没有中转地址，MEGULIT_RELAY_BASE=off 或 MEGULIT_OFFLINE=1，测试就是这样）时不联网，只用存下来的。
    图片走 image()：只取 VNDB 和 Bangumi 的图床，存进 data/cache/home-feed-img，给页面 data: 地址（应用的 CSP 只许本地和 data:）。 */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -94,7 +95,7 @@ function spotlight(hot,top){
 const online=root=>process.env.MEGULIT_OFFLINE!=='1'&&!!relayBase(root);
 let pending=new Map();
 function refreshing(key,job){if(pending.has(key))return pending.get(key);const p=job().finally(()=>pending.delete(key));pending.set(key,p);return p;}
-async function cached(root,key,now,job,{wait=false}={}){
+async function cached(root,key,now,job,{wait=false,retry=false}={}){
  const cache=readCache(root),entry=plain(cache[key])?cache[key]:null;
  const resting=entry?.failedAt>0&&now-entry.failedAt<(entry.data?RETRY:RETRY_EMPTY);
  const run=()=>refreshing(key,async()=>{try{const data=await job();const c=readCache(root);c[key]={at:now,data};writeCache(root,c);return data;}
@@ -102,12 +103,12 @@ async function cached(root,key,now,job,{wait=false}={}){
  if(entry?.data&&(now-entry.at<FRESH||!online(root)))return {data:entry.data,offline:false};
  if(!online(root))return {data:null,offline:true};
  if(entry?.data){if(!resting){const p=run();if(wait)await p;else p.catch(()=>{});}return {data:readCache(root)[key]?.data||entry.data,offline:false};}
- if(resting)return {data:null,offline:true};
+ if(resting&&!retry)return {data:null,offline:true};
  const data=await run();return {data,offline:!data};
 }
 
-/* {spotlight, hot, fresh, top, manga, offline}；genres 给了时只答 {genre:[作品], offline}（因为你玩过 X / 按类型浏览） */
-async function feed(root,{db=null,genres=[],fetch:fetcher,timeout,now=Date.now(),wait=false}={}){
+/* {spotlight, hot, fresh, top, manga, offline}；genres 给了时只答 {genre:[作品], offline}（因为你玩过 X / 按类型浏览）；onlyManga 只答 {manga, offline}（漫画分区） */
+async function feed(root,{db=null,genres=[],onlyManga=false,retry=false,fetch:fetcher,timeout,now=Date.now(),wait=false}={}){
  const adultOk=require('./nsfw.cjs').enabled(root),opts={fetch:fetcher,timeout,adultOk};
  const keys=[...new Set(genres)].filter(k=>tagFilter(k)).slice(0,2);
  if(genres.length){
@@ -117,22 +118,32 @@ async function feed(root,{db=null,genres=[],fetch:fetcher,timeout,now=Date.now()
    const base=['and',['olang','=','ja'],['votecount','>=',150]];
    let list=await vndb([...base,...keys.map(tagFilter)],'rating',opts);
    if(list.length<8&&keys.length>1)list=await vndb([...base,tagFilter(keys[0])],'rating',opts);
-   return list.slice(0,24);},{wait});
+   return list.slice(0,24);},{wait,retry});
   return {genre:mark(r.data||[],db),offline:r.offline};
  }
- const r=await cached(root,'main'+(adultOk?':all':''),now,async()=>{
+ const main='main'+(adultOk?':all':'');
+ if(onlyManga&&!readCache(root)[main]?.data?.manga?.length){
+  const r=await cached(root,'manga',now,async()=>{
+   const books=await relayJson(root,'/api/home/manga',opts).then(mangaList).catch(()=>[]);
+   const list=books.length?books:await manga({fetch:fetcher,timeout});if(!list.length)throw Error('NO_CONTENT');return list;},{wait,retry});
+  return {manga:r.data||[],offline:r.offline};
+ }
+ const r=await cached(root,main,now,async()=>{
   if(!adultOk){
    const [r,b]=await Promise.all([relayJson(root,'/api/home/feed',opts).catch(()=>null),relayJson(root,'/api/home/manga',opts).then(mangaList).catch(()=>null)]);
-   if(r){const hot=works(r.hot),fresh=works(r.fresh),top=works(r.top);
-    return {spotlight:spotlight(hot,top),hot:hot.slice(0,30),fresh:fresh.slice(0,30),top:top.slice(0,30),manga:b||await manga({fetch:fetcher,timeout}).catch(()=>[])};}
+   const hot=works(r?.hot),fresh=works(r?.fresh),top=works(r?.top);
+   if(hot.length||top.length)
+    return {spotlight:spotlight(hot,top),hot:hot.slice(0,30),fresh:fresh.slice(0,30),top:top.slice(0,30),manga:b||await manga({fetch:fetcher,timeout}).catch(()=>[])};
   }
   const ja=['olang','=','ja'],today=day(now);
   const hot=await vndb(['and',ja,['released','>=',day(now-540*DAY)],['released','<=',today],['votecount','>=',30]],'votecount',opts);
   const fresh=await vndb(['and',ja,['released','>=',day(now-180*DAY)],['released','<=',today],['votecount','>=',3]],'released',opts);
   const top=await vndb(['and',ja,['votecount','>=',1000]],'rating',opts);
+  /* 连上了但一部都没有的不算取到，不存（存了首页 12 小时都是空的） */
+  if(!hot.length&&!top.length)throw Error('NO_CONTENT');
   const books=await manga({fetch:fetcher,timeout}).catch(()=>[]);
-  return {spotlight:spotlight(hot,top),hot:hot.slice(0,30),fresh:fresh.slice(0,30),top:top.slice(0,30),manga:books};},{wait});
- const d=r.data||{};
+  return {spotlight:spotlight(hot,top),hot:hot.slice(0,30),fresh:fresh.slice(0,30),top:top.slice(0,30),manga:books};},{wait,retry});
+ const d=r.data||{};if(onlyManga)return {manga:d.manga||[],offline:r.offline};
  return {spotlight:mark(d.spotlight||[],db),hot:mark(d.hot||[],db),fresh:mark(d.fresh||[],db),top:mark(d.top||[],db),manga:d.manga||[],offline:r.offline};
 }
 

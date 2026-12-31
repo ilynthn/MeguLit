@@ -60,13 +60,17 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 .hd-feat.is-gliding,.hd-lower.is-gliding{transition:height .52s cubic-bezier(.3,.7,.2,1)}
 .hd-lower.is-gliding{overflow:clip;overflow-clip-margin:24px}
 .hd-sec:first-of-type,.hd-offline+.hd-sec{margin-top:16px}
+/* 连不上时那一行贴着上面留 16，下面是库里的作品 */
+.hd-offline{margin-top:16px}
 /* 主角牌下面第一个区块：台面下沿就是两边扇形牌的下沿，再空一个区块间距的一大半 */
 .hd-part>.hd-sec:first-of-type{margin-top:24px}
-.hd-offline{padding:16px 20px;border-radius:8px;border:1px solid var(--hd-line);background:var(--hd-glass);font-size:14px;line-height:20px;color:var(--hd-ink-2)}
+.hd-offline{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px;border-radius:8px;border:1px solid var(--hd-line);background:var(--hd-glass);font-size:14px;line-height:20px;color:var(--hd-ink-2)}
 /* 区块标题贴着下面的内容（下面 8，上面隔区块 48）：靠远近看出标题属于哪一块（Steam 的区块标题也是这样落在内容上） */
 .hd-head{display:flex;align-items:center;gap:16px;min-height:40px;margin-bottom:8px}
 .hd .hd-h{font-size:22px;line-height:28px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hd-all{margin-left:auto;height:32px;padding:0 16px;border-radius:999px;border:1px solid var(--dh-line);background:var(--dh-glass);font-size:14px;line-height:20px;color:var(--hd-ink-2)!important;cursor:pointer;transition:color .16s ease,border-color .16s ease}
+.hd-offline .hd-all{margin-left:0}
+.hd-offline .hd-all:disabled{opacity:.6;cursor:default}
 .hd-all:hover{color:var(--hd-ink)!important;border-color:color-mix(in srgb,var(--hd-gold) 45%,transparent)}
 .hd-link{padding:0;border:0;background:none;font-size:14px;line-height:20px;color:var(--hd-ink-3)!important;cursor:pointer;transition:color .16s ease}
 .hd-link:hover{color:var(--hd-ink)!important}
@@ -266,6 +270,8 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 .hd-spot-card .tv-face{display:block;background:var(--hd-plate-hi)}
 .hd-spot-card img{width:100%;height:100%;object-fit:cover}
 
+.hd-empty{display:grid;justify-items:start;padding:32px;border-radius:12px;background:var(--hd-plate);box-shadow:var(--hd-shadow),0 0 0 1px var(--hd-line)}
+.hd .hd-empty p{margin:8px 0 24px;font-size:14px;line-height:20px;color:var(--hd-ink-2)}
 .hd-foot{display:flex;align-items:center;gap:24px;margin-top:40px}
 
 /* 搜索结果（2026-12-18 店主：窄条太丑）：库里的每部一行，中等大小的竖版封面、名字、中文名、几行简介和开始游玩，宽的时候两列；
