@@ -58,12 +58,16 @@ HMODULE Self; CRITICAL_SECTION Gate; HANDLE Wake; std::deque<std::string> Out; w
 
 // Measuring a line of the game is not the game reading it. A text hook sits at the entries gdi32.dll exports, and a call from here with the whole
 // line looked to it like the game's own: that became the dialogue stream, and once the line was hidden and no longer measured no line came any more
-// (2026-12-31, placement.placeFromOneLine). Windows 10 and later keep the functions themselves in gdi32full.dll, which nobody hooks.
+// (2026-12-31, placement.placeFromOneLine). Windows 10 and later keep the functions themselves in gdi32full.dll, which nobody hooks. Elsewhere
+// (Wine, older Windows) a copy of each entry is kept from before the text hook changes it: MinHook's, never switched on.
 namespace Quiet {
-FARPROC Of(const char *name) { HMODULE full = GetModuleHandleW(L"gdi32full.dll"); FARPROC p = full ? GetProcAddress(full, name) : NULL; return p ? p : GetProcAddress(GetModuleHandleW(L"gdi32.dll"), name); }
-BOOL Steps(HDC dc, LPCWSTR s, int n, int max, LPINT fit, LPINT dx, LPSIZE size) { static const auto f = (decltype(&GetTextExtentExPointW))Of("GetTextExtentExPointW"); return f(dc, s, n, max, fit, dx, size); }
-BOOL Extent(HDC dc, LPCWSTR s, int n, LPSIZE size) { static const auto f = (decltype(&GetTextExtentPoint32W))Of("GetTextExtentPoint32W"); return f(dc, s, n, size); }
-DWORD Indices(HDC dc, LPCWSTR s, int n, LPWORD out, DWORD flags) { static const auto f = (decltype(&GetGlyphIndicesW))Of("GetGlyphIndicesW"); return f(dc, s, n, out, flags); }
+const char *const Names[] = {"GetTextExtentExPointW", "GetTextExtentPoint32W", "GetGlyphIndicesW"}; void *Kept[3];
+void Nothing() {}
+void Keep() { HMODULE gdi = GetModuleHandleW(L"gdi32.dll"); if (GetModuleHandleW(L"gdi32full.dll") || !gdi) return; for (int i = 0; i < 3; i++) { void *at = (void *)GetProcAddress(gdi, Names[i]); if (at && MH_CreateHook(at, (void *)&Nothing, &Kept[i]) != MH_OK) Kept[i] = NULL; } }
+FARPROC Of(int i) { HMODULE full = GetModuleHandleW(L"gdi32full.dll"); FARPROC p = full ? GetProcAddress(full, Names[i]) : (FARPROC)Kept[i]; return p ? p : GetProcAddress(GetModuleHandleW(L"gdi32.dll"), Names[i]); }
+BOOL Steps(HDC dc, LPCWSTR s, int n, int max, LPINT fit, LPINT dx, LPSIZE size) { static const auto f = (decltype(&GetTextExtentExPointW))Of(0); return f(dc, s, n, max, fit, dx, size); }
+BOOL Extent(HDC dc, LPCWSTR s, int n, LPSIZE size) { static const auto f = (decltype(&GetTextExtentPoint32W))Of(1); return f(dc, s, n, size); }
+DWORD Indices(HDC dc, LPCWSTR s, int n, LPWORD out, DWORD flags) { static const auto f = (decltype(&GetGlyphIndicesW))Of(2); return f(dc, s, n, out, flags); }
 }
 std::string Utf8(const std::wstring &w) { if (w.empty()) return ""; int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), NULL, 0, NULL, NULL); std::string s(n, 0); WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), &s[0], n, NULL, NULL); return s; }
 std::wstring Wide(const std::string &s) { if (s.empty()) return L""; int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), NULL, 0); std::wstring w(n > 0 ? n : 0, 0); if (n > 0) MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n); return w; }
@@ -899,6 +903,7 @@ DWORD WINAPI Run(void *) {
  StartHold::Install(Hook); if (StartHold::Go) Apply(); // at once: the game's window may come any moment
  bool japanese = wcscmp(japan, L"1") != 0 || JapaneseWindows::Install(Hook);
  HMODULE gdi = GetModuleHandleW(L"gdi32.dll"); if (!gdi) gdi = LoadLibraryW(L"gdi32.dll");
+ Quiet::Keep();
  int n = 0;
  n += Hook(gdi, "CreateFontIndirectA", (void *)&HCreateFontIndirectA, (void **)&OCreateFontIndirectA);
  n += Hook(gdi, "CreateFontA", (void *)&HCreateFontA, (void **)&OCreateFontA);
