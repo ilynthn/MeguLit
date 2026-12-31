@@ -219,8 +219,16 @@ export async function report({ api, reason, note: given = null, contact = '', lo
   try {
     /* no preview (the guide's report tab): the parts are scrubbed by the service here, the same way the window's preview does */
     if (note === null) note = joinNote((await api('feedback_scrub', { texts: [reason, gameNote(game), faultNote(fault)] })).texts);
-    const pack = await api('diagnostics_build_all', { version, images: images.map(i => ({ data: i.data })) });
-    const result = await api('diagnostics_upload', { path: pack.path, meta: { version, game: { id: String(game?.id || ''), title: String(game?.title || 'MeguLit'), engine: String(game?.engine || '') }, note, contact } });
+    const send = async shots => {
+      const pack = await api('diagnostics_build_all', { version, images: shots.map(i => ({ data: i.data })) });
+      return api('diagnostics_upload', { path: pack.path, meta: { version, game: { id: String(game?.id || ''), title: String(game?.title || 'MeguLit'), engine: String(game?.engine || '') }, note, contact } });
+    };
+    /* #2841: the logs matter more than the screenshots. A package that cannot be built with them, or is too large with them, goes
+       without, and the note says so */
+    let result, dropped = '';
+    try { result = await send(images); if (images.length && result?.state === 'failed' && /TOO_LARGE|HTTP_413/.test(String(result.error || ''))) dropped = 'upload ' + result.error; }
+    catch (error) { if (!images.length) throw error; dropped = 'build ' + String(error?.message || error || '').slice(0, 120); }
+    if (dropped) { const said = `\n\n[截图未带上：${dropped.trim()}]`; note = note.slice(0, 2000 - said.length) + said; result = await send([]); }
     if (result?.state === 'uploaded') return { outcome: 'full', ticket: ticketOf(result), url: String(result.issueUrl || '') };
     why = 'upload ' + String(result?.state || '') + ' ' + String(result?.error || '');
   } catch (error) { why = 'build ' + String(error?.message || error || '').slice(0, 120); /* fall through to the text-only report */ }
@@ -230,8 +238,9 @@ export async function report({ api, reason, note: given = null, contact = '', lo
   return text?.ok ? { outcome: 'text', ticket: ticketOf(text), url: String(text.url || '') } : { outcome: '', ticket: '', url: '' };
 }
 
-/* a pasted or dropped picture → a data: URL the service accepts (PNG / JPEG / WebP, at most 2.5 MB, longest side 2560) */
-const IMAGE_BYTES = 2.5 * 1024 * 1024, MAX_IMAGES = 3, MAX_SIDE = 2560;
+/* a pasted or dropped picture → a data: URL the service accepts (PNG / JPEG / WebP, at most 2 MB so that three stay
+   within the 6 MB services/feedback.cjs takes together, longest side 2560) */
+const IMAGE_BYTES = 2 * 1024 * 1024, MAX_IMAGES = 3, MAX_SIDE = 2560;
 async function imageData(file) {
   const read = blob => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(blob); });
   if (/^image\/(png|jpeg|webp)$/.test(file.type) && file.size <= IMAGE_BYTES) return read(file);
