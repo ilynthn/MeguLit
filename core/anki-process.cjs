@@ -147,7 +147,8 @@ public static class MeguLitAnkiWindows{
  [DllImport("user32.dll")]static extern void SwitchToThisWindow(IntPtr h,bool alt);
  [DllImport("user32.dll")]static extern void keybd_event(byte k,byte s,uint f,UIntPtr e);
  // Bring Anki's main window to the front (the Alt tap lets a background process take the foreground).
- public static bool Focus(){IntPtr found=IntPtr.Zero;EnumWindows((h,l)=>{if(GetWindow(h,4)!=IntPtr.Zero||!IsWindowVisible(h))return true;var t=new StringBuilder(256);GetWindowText(h,t,256);var c=new StringBuilder(128);GetClassName(h,c,128);string title=t.ToString();if(c.ToString().StartsWith("Qt")&&(title=="Anki"||title.EndsWith(" - Anki"))){found=h;return false;}return true;},IntPtr.Zero);if(found==IntPtr.Zero)return false;SetWindowPos(found,IntPtr.Zero,0,0,0,0,0x0001|0x0002|0x0004|0x0040);keybd_event(0x12,0,0,UIntPtr.Zero);keybd_event(0x12,0,2,UIntPtr.Zero);if(!SetForegroundWindow(found)){uint pid;uint fg=GetWindowThreadProcessId(GetForegroundWindow(),out pid),me=GetCurrentThreadId();AttachThreadInput(me,fg,true);BringWindowToTop(found);SetForegroundWindow(found);AttachThreadInput(me,fg,false);if(GetForegroundWindow()!=found)SwitchToThisWindow(found,true);System.Threading.Thread.Sleep(150);}return GetForegroundWindow()==found;}
+ public static bool Focus(){IntPtr found=IntPtr.Zero;EnumWindows((h,l)=>{if(GetWindow(h,4)!=IntPtr.Zero||!IsWindowVisible(h))return true;var t=new StringBuilder(256);GetWindowText(h,t,256);var c=new StringBuilder(128);GetClassName(h,c,128);string title=t.ToString();if(c.ToString().StartsWith("Qt")&&(title=="Anki"||title.EndsWith(" - Anki"))){found=h;return false;}return true;},IntPtr.Zero);return found!=IntPtr.Zero&&Front(found);}
+ static bool Front(IntPtr found){SetWindowPos(found,IntPtr.Zero,0,0,0,0,0x0001|0x0002|0x0004|0x0040);keybd_event(0x12,0,0,UIntPtr.Zero);keybd_event(0x12,0,2,UIntPtr.Zero);if(!SetForegroundWindow(found)){uint pid;uint fg=GetWindowThreadProcessId(GetForegroundWindow(),out pid),me=GetCurrentThreadId();AttachThreadInput(me,fg,true);BringWindowToTop(found);SetForegroundWindow(found);AttachThreadInput(me,fg,false);if(GetForegroundWindow()!=found)SwitchToThisWindow(found,true);System.Threading.Thread.Sleep(150);}return GetForegroundWindow()==found;}
  // E451 (user, 2026-11-12: after closing MeguLit an Anki window came back that could not be clicked): every window
  // hidden here is recorded, because a modal dialog (sync progress, a prompt) hidden with Anki kept the main window
  // disabled once only the main window was shown again. Show restores the recorded dialog when Anki is blocked.
@@ -185,6 +186,57 @@ public static class MeguLitAnkiWindows{
   }
   var ids=new int[known.Count];known.CopyTo(ids);return ids;
  }
+ // An Anki the user opens while MeguLit's is running: Anki is single-instance, so the new process only asks the first one
+ // to come forward and exits. EnumProcesses (PIDs alone) is cheap to ask again and again; the process list and paths are
+ // read only when a PID appeared. "ours" keeps the PIDs of exited launchers, so what they started is never the user's.
+ [DllImport("psapi.dll")] static extern bool EnumProcesses([Out] int[] ids,int bytes,out int needed);
+ [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access,bool inherit,int pid);
+ [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr p,out long created,out long exited,out long kernel,out long user);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p,uint flags,StringBuilder path,ref int size);
+ [DllImport("kernel32.dll")] static extern bool ProcessIdToSessionId(int pid,out int session);
+ static System.Collections.Generic.HashSet<int> last=new System.Collections.Generic.HashSet<int>(),ours=new System.Collections.Generic.HashSet<int>();
+ static int[] pidBuffer=new int[4096];static long bornAt;static int session;
+ public static void Ours(int[] pids,long born){ours.UnionWith(pids);bornAt=born;ProcessIdToSessionId(System.Diagnostics.Process.GetCurrentProcess().Id,out session);}
+ static long Created(int pid,out string path){path="";var p=OpenProcess(0x1000,false,pid);if(p==IntPtr.Zero)return 0;try{long c,e,k,u;if(!GetProcessTimes(p,out c,out e,out k,out u))return 0;var s=new StringBuilder(1024);int n=s.Capacity;if(QueryFullProcessImageName(p,0,s,ref n))path=s.ToString();return c;}finally{CloseHandle(p);}}
+ public static bool UserOpened(){
+  int bytes;if(!EnumProcesses(pidBuffer,pidBuffer.Length*4,out bytes))return false;
+  if(bytes==pidBuffer.Length*4){pidBuffer=new int[pidBuffer.Length*2];return UserOpened();}
+  var now=new System.Collections.Generic.HashSet<int>();var fresh=new System.Collections.Generic.HashSet<int>();
+  for(int i=0;i<bytes/4;i++){now.Add(pidBuffer[i]);if(!last.Contains(pidBuffer[i]))fresh.Add(pidBuffer[i]);}
+  bool first=last.Count==0;last=now;if(fresh.Count==0)return false;
+  if(!first)ours.ExceptWith(fresh); // a PID used again is another program
+  var parents=new System.Collections.Generic.Dictionary<int,int>();var names=new System.Collections.Generic.Dictionary<int,string>();
+  var snap=CreateToolhelp32Snapshot(2,0);if(snap==new IntPtr(-1))return false;
+  try{var entry=new ProcessEntry();entry.size=(uint)Marshal.SizeOf(typeof(ProcessEntry));if(Process32First(snap,ref entry))do{parents[(int)entry.pid]=(int)entry.parent;names[(int)entry.pid]=entry.name;}while(Process32Next(snap,ref entry));}finally{CloseHandle(snap);}
+  int before;do{before=ours.Count;foreach(var pid in fresh){int up;if(parents.TryGetValue(pid,out up)&&ours.Contains(up))ours.Add(pid);}}while(before!=ours.Count);
+  foreach(var pid in fresh){
+   int up,where;string name,path,none;if(ours.Contains(pid)||!names.TryGetValue(pid,out name)||!parents.TryGetValue(pid,out up))continue;
+   bool anki=name.Equals("anki.exe",StringComparison.OrdinalIgnoreCase)||name.Equals("ankiw.exe",StringComparison.OrdinalIgnoreCase),python=name.StartsWith("python",StringComparison.OrdinalIgnoreCase);
+   if(!anki&&!python||!ProcessIdToSessionId(pid,out where)||where!=session)continue;
+   long created=Created(pid,out path);if(created<bornAt||!anki&&path.IndexOf("\\\\AnkiProgramFiles\\\\",StringComparison.OrdinalIgnoreCase)<0)continue;
+   // Started by something already gone: it may be a step of MeguLit's own Anki that lived between two looks, not the user.
+   if(!parents.ContainsKey(up)||Created(up,out none)>created)continue;
+   return true;
+  }
+  return false;
+ }
+ // Give the user the Anki that was hidden: its main window, or, before a profile is open, the window Anki was showing.
+ // False while Anki has no window yet; Anki then shows its own, as nothing hides it any more.
+ public static bool Reveal(int[] ids,bool front){
+  var set=new System.Collections.Generic.HashSet<uint>();foreach(var i in ids)set.Add((uint)i);
+  var rec=new System.Collections.Generic.HashSet<long>();try{foreach(var s in System.IO.File.ReadAllLines(Rec())){long v;if(long.TryParse(s,out v))rec.Add(v);}}catch{}
+  IntPtr shown=IntPtr.Zero,main=IntPtr.Zero,other=IntPtr.Zero;
+  EnumWindows((h,l)=>{
+   if(GetWindow(h,4)!=IntPtr.Zero)return true;uint p;GetWindowThreadProcessId(h,out p);if(!set.Contains(p))return true;
+   var t=new StringBuilder(256);GetWindowText(h,t,256);var c=new StringBuilder(128);GetClassName(h,c,128);string title=t.ToString();if(!c.ToString().StartsWith("Qt")||title=="")return true;
+   bool was=rec.Contains(h.ToInt64());
+   if(title=="Anki"||title.EndsWith(" - Anki")){if(IsWindowVisible(h))shown=h;else if(was||title!="Anki")main=h;}
+   else if(was&&!IsWindowVisible(h)&&IsWindowEnabled(h))other=h;
+   return true;},IntPtr.Zero);
+  var found=shown!=IntPtr.Zero?shown:main!=IntPtr.Zero?main:other;if(found==IntPtr.Zero)return false;
+  if(IsIconic(found)){ShowWindow(found,9);if(IsIconic(found))ShowWindow(found,9);}
+  SetWindowPos(found,IntPtr.Zero,0,0,0,0,0x0001|0x0002|0x0004|0x0010|0x0040);RestoreBlocked();if(front)Front(found);return true;
+ }
  public static int HidePids(int[] ids){var set=new System.Collections.Generic.HashSet<uint>();foreach(var i in ids)set.Add((uint)i);int k=0;var hid=new System.Collections.Generic.List<IntPtr>();EnumWindows((h,l)=>{if(!IsWindowVisible(h))return true;uint p;GetWindowThreadProcessId(h,out p);if(set.Contains(p)){ShowWindow(h,0);hid.Add(h);k++;}return true;},IntPtr.Zero);Save(hid);return k;}
  public static int Apply(string mode){if(mode=="hideall"){var pids=new System.Collections.Generic.HashSet<uint>();EnumWindows((h,l)=>{var t=new StringBuilder(256);GetWindowText(h,t,256);var c=new StringBuilder(128);GetClassName(h,c,128);string title=t.ToString();if(c.ToString().StartsWith("Qt")&&(title=="Anki"||title.EndsWith(" - Anki"))){uint p;GetWindowThreadProcessId(h,out p);pids.Add(p);}return true;},IntPtr.Zero);int k=0;var hid=new System.Collections.Generic.List<IntPtr>();EnumWindows((h,l)=>{if(!IsWindowVisible(h))return true;uint p;GetWindowThreadProcessId(h,out p);if(pids.Contains(p)){ShowWindow(h,0);hid.Add(h);k++;}return true;},IntPtr.Zero);Save(hid);return k;}bool mini=mode=="mini",show=mode=="show"||mini,close=mode=="close";if(!show&&!close&&mode!="hide")return 0;int n=0;EnumWindows((h,l)=>{if(GetWindow(h,4)!=IntPtr.Zero)return true;if(!close&&IsWindowVisible(h)==show)return true;var t=new StringBuilder(256);GetWindowText(h,t,256);var c=new StringBuilder(128);GetClassName(h,c,128);string title=t.ToString();if(!c.ToString().StartsWith("Qt"))return true;if(title!="Anki"&&!title.EndsWith(" - Anki"))return true;if(close)PostMessage(h,0x0010,IntPtr.Zero,IntPtr.Zero);else if(mini){ShowWindow(h,7);if(!IsIconic(h))ShowWindow(h,7);}else if(show)SetWindowPos(h,IntPtr.Zero,0,0,0,0,0x0001|0x0002|0x0004|0x0010|0x0040);else ShowWindow(h,0);n++;return true;},IntPtr.Zero);if(show)RestoreBlocked();return n;}
 }
@@ -196,8 +248,22 @@ if($mode -like 'owned:*'){
  $tracked=@{}
  if($launcher){$tracked[$rootId]=$launcher}
  $tick=0
+ # MeguLit says show / hide on stdin; the watch itself goes on, so an Anki the user opens later is still noticed.
+ $orders=New-Object IO.StreamReader([Console]::OpenStandardInput())
+ $order=$orders.ReadLineAsync()
+ $shown=$false;$taken=$false
+ [MeguLitAnkiWindows]::Ours([int[]]@($rootId,[int]$parts[2]),$born.ToFileTimeUtc())
  do{
-  if(!$hostProcess -or $hostProcess.HasExited){break}
+  if(!$taken -and (!$hostProcess -or $hostProcess.HasExited)){break}
+  $reveal=$false
+  while($order -and $order.IsCompleted){
+   $line=$null;try{$line=$order.Result}catch{}
+   if($null -eq $line){$order=$null;break}
+   $shown=$line -eq 'show';$reveal=$shown
+   $order=$orders.ReadLineAsync()
+  }
+  # Python and Qt take a second Anki far longer to start than the 150 ms between these looks.
+  if(!$taken -and $tick % 3 -eq 0 -and [MeguLitAnkiWindows]::UserOpened()){$taken=$true;[Console]::Out.WriteLine('taken')}
   if($tick % 20 -eq 0 -or !@($tracked.Values | Where-Object {!$_.HasExited}).Count){
    # A short-lived launcher may have exited before Add-Type finished. Its surviving
    # child still records that parent PID. Retained process handles prevent PID reuse.
@@ -216,7 +282,11 @@ if($mode -like 'owned:*'){
    }
    foreach($id in @($tracked.Keys)){if($tracked[$id].HasExited){$tracked.Remove($id)}}
   }
-  if($tracked.Count){[void][MeguLitAnkiWindows]::HidePids([int[]]@($tracked.Keys))}
+  if($tracked.Count){
+   if($taken){if([MeguLitAnkiWindows]::Reveal([int[]]@($tracked.Keys),$true)){break}}
+   elseif($reveal){[void][MeguLitAnkiWindows]::Reveal([int[]]@($tracked.Keys),$false)}
+   elseif(!$shown){[void][MeguLitAnkiWindows]::HidePids([int[]]@($tracked.Keys))}
+  }
   Start-Sleep -Milliseconds 50
   $tick++
  }while($tracked.Count)
@@ -236,10 +306,22 @@ function windows(mode){
  return new Promise(resolve=>{execFile('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command','& {'+WINDOWS+'} '+"'"+String(mode).replace(/'/g,"''")+"'"],{windowsHide:true,timeout:20000},(error,stdout)=>resolve(error?0:Number(String(stdout).trim())||0));});
 }
 class AnkiProcess{
- constructor({root='',config,log=()=>{},anki=new Anki(),windowControl=windows,portOwners=listeners,killer=kill,running=ankiRunning,ankiPids=ankiProcesses,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),spawner=spawn,watcher=null,now=Date.now}={}){this.portOwners=portOwners;this.killer=killer;this.running=running;this.ankiPids=ankiPids;this.wait=wait;this.windows=windowControl;this.spawner=spawner;this.watcherFactory=watcher;this.now=now;this.root=root;this.config=config;this.log=log;this.anki=anki;this.started=false;this.hidden=false;this.starting=null;this.startGen=0;}
+ constructor({root='',config,log=()=>{},anki=new Anki(),windowControl=windows,portOwners=listeners,killer=kill,running=ankiRunning,ankiPids=ankiProcesses,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),spawner=spawn,watcher=null,now=Date.now,onHandedOver=()=>{}}={}){this.portOwners=portOwners;this.killer=killer;this.running=running;this.ankiPids=ankiPids;this.wait=wait;this.windows=windowControl;this.spawner=spawner;this.watcherFactory=watcher;this.now=now;this.root=root;this.config=config;this.log=log;this.anki=anki;this.started=false;this.hidden=false;this.starting=null;this.startGen=0;
+  /* handedOver: the user opened Anki themselves and it is theirs now. review: the Anki review going on in MeguLit ({deck}), or null */
+  this.handedOver=false;this.review=null;this.onHandedOver=onHandedOver;}
  async online(){try{await this.anki.call(this.config(),'version');return true;}catch{return false;}}
  find(){return locate(this.config().ankiPath,process.env,this.root);}
  stopWatch(){this.watcher?.kill?.();this.watcher=null;}
+ tellWatch(order){try{this.watcher?.stdin?.write?.(order+'\n');}catch{}}
+ /* The user opened Anki while MeguLit's was running in the background. The window watch shows it; from here on it is an Anki the
+    user opened: never hidden again, never closed when MeguLit ends. hidden stays set until the watch has shown the window, so a
+    MeguLit that ends in between still shows it. */
+ handOver(){
+  if(this.handedOver)return;
+  this.started=false;this.handedOver=true;
+  this.log('[MeguLit] the user opened Anki; it is no longer hidden or closed by MeguLit');
+  try{this.onHandedOver();}catch{}
+ }
  async start({source='launch'}={}){
   // A service start is always hidden, including callers with pre-existing preferences.
   const pending=this.starting;
@@ -259,7 +341,7 @@ class AnkiProcess{
    if(gen!==this.startGen)throw Error('ANKI_OFFLINE');
    if(!alreadyRunning&&!exe)throw Error('ANKI_EXECUTABLE_MISSING');
    if(!alreadyRunning){
-    hideStarted=true;this.hidden=true;
+    hideStarted=true;this.hidden=true;this.handedOver=false;this.review=null;
     await new Promise((resolve,reject)=>{
      let child;
      const born=Date.now()-1;
@@ -319,7 +401,7 @@ class AnkiProcess{
   if(this.watcher&&this.windows===windows)return;
   if(this.started&&this.hidden)return this.hide();
  }
- async hide(){const n=await this.windows('hideall');if(n)this.hidden=true;return n;}
+ async hide(){const n=await this.windows('hideall');if(n){this.hidden=true;if(this.started)this.tellWatch('hide');}return n;}
  /* AnkiConnect's review actions can bring a hidden Anki's main window back; MeguLit's own hidden Anki is hidden again */
  rehide(){if(!this.started||!this.hidden)return Promise.resolve(0);return this.hideOwned().catch(()=>0);}
  /* 重新连接 (owner, 2026-11-28): start Anki in the background when it is not running, wait about 10 s for AnkiConnect and
@@ -335,10 +417,10 @@ class AnkiProcess{
   while(this.now()<deadline){await this.wait(500);if(await this.online())return {connected:true,started:!running};}
   throw Error('ANKI_RECONNECT_TIMEOUT');
  }
- // Track the Qt process tree until it exits or the user explicitly opens the native UI.
+ // Track the Qt process tree until it exits or the user opens Anki themselves.
  watchOwned(pid,born=Date.now()-1){
   this.stopWatch();
-  if(this.watcherFactory){this.watcher=this.watcherFactory(null,pid);return;}
+  if(this.watcherFactory){this.watcher=this.watcherFactory(null,pid,()=>this.handOver());return;}
   if(!Number.isInteger(pid)||pid<=0)return;
   const watcher=execFile('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',
    '& {'+WINDOWS+'} '+ "'owned:"+pid+":"+process.pid+":"+born+":"+(Date.now()+1)+"'"],{windowsHide:true},error=>{
@@ -348,8 +430,13 @@ class AnkiProcess{
    this.started=false;this.hidden=false;
   });
   this.watcher=watcher;
+  watcher.stdin?.on('error',()=>{});
+  let text='';watcher.stdout?.on('data',chunk=>{
+   const lines=(text+chunk).split(/\r?\n/);text=lines.pop();
+   if(this.watcher===watcher&&lines.includes('taken'))this.handOver();
+  });
  }
- async show(){this.stopWatch();this.hidden=false;return this.windows('show');}
+ async show(){this.tellWatch('show');this.hidden=false;return this.windows('show');}
  // E215.7 (user): open Anki's own add-on manager / deck options / custom study in its native window. AnkiConnect has
  // no action for those dialogs, so Anki is shown, focused and sent its own shortcut (Ctrl+Shift+A add-ons; on a deck's
  // overview O options, C custom study). If focusing fails, Anki is still shown on that deck for a click.
