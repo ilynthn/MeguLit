@@ -45,6 +45,7 @@ function combine(samples){
 
  return {valid:true,method:'visual-measurement',samples:valid.length,width,height,inkHeight:median(n('inkHeight')),advance:median(n('advance')),lineStep:median(n('lineStep').filter(v=>v>0)),wrapWidth:Math.max(0,...n('wrapWidth').filter(Number.isFinite)),inkLeft:Math.min(...n('inkLeft').filter(Number.isFinite)),inkTop:Math.min(...n('inkTop').filter(Number.isFinite)),rows:Math.max(...n('rows').filter(Number.isFinite)),positionSamples:valid.filter(s=>Number.isSafeInteger(s.sourceToken)).map(s=>({token:s.sourceToken,inkLeft:s.inkLeft,inkTop:s.inkTop,textWidth:Number(s.style.width)*s.width/100})),style};
 }
+const originals=require('./original-shown.cjs');
 class GameStyleSync{
  constructor(layout,emit,spawnHelper=spawn){this.layout=layout;this.emit=emit;this.spawn=spawnHelper;this.seq=0;this.source='';this.enabled=true;this.lastAt=0;this.generation=0;this.samples=[];this.profiles={};
   // Settings the user confirmed for a game (keyed by the game executable's hash), applied at every launch.
@@ -80,7 +81,7 @@ class GameStyleSync{
   const pos=saved.length>=3?{x:median(saved.map(p=>Number(p.x))),y:median(saved.map(p=>Number(p.y))),width:median(saved.map(p=>Number(p.width)))}:{x:20,y:76,width:60};
   pos.x=Math.max(0,Math.min(95,pos.x));pos.y=Math.max(0,Math.min(95,pos.y));pos.width=Math.max(20,Math.min(100-pos.x,pos.width));pos.height=Math.max(5,Math.min(Number(gameStyle.defaults.height)||27,100-pos.y));return pos;}
  effective(entry){const positioned=entry?.prefs&&(entry.savedAt||Object.keys(entry.prefs).length&&!profileTools.capsuleOnly(entry));
-  return {...this.base(),...(positioned?{}:this.newWorkPosition()),...entry?.prefs,hookHide:entry?.originalShown!==true};}
+  return {...this.base(),...(positioned?{}:this.newWorkPosition()),...entry?.prefs,hookHide:!originals.shown(entry,this.globalPrefs())};}
  base(){return this.profileFile?require('./text-defaults.cjs').workBase(path.dirname(this.profileFile)):profileTools.pick(gameStyle.defaults,'base');}
  replay(){this.status('profile',{gameStyleProfile:this.profile?.prefs||{},gameStyleEffectivePrefs:this.effective(this.profile),gameStylePositionMap:this.positionMap()});}
  // Measuring only runs during a calibration (the original is shown for it); between calibrations nothing is scanned.
@@ -125,11 +126,12 @@ class GameStyleSync{
  }
  /* 2026-12-31 (#2893): the player switched 隐藏游戏原文 off by hand in this work, so it starts with its original shown every time, until they
     switch it on again. A key of the entry, not one of its prefs: prefs.hookHide is a copy of whatever was on when the style was saved */
- originalShown(key=this.profileKey){return !!key&&this.profiles[key]?.originalShown===true;}
+ globalPrefs(){return this.profileFile?originals.stored(path.dirname(this.profileFile)):{};}
+ originalShown(key=this.profileKey){return originals.shown(key&&this.profiles[key],this.globalPrefs());}
  keepOriginal(shown,key=this.profileKey){
-  if(!key)return false;this.reloadProfiles();if(this.originalShown(key)===shown)return true;
-  const {originalShown,...entry}=this.profiles[key]||{name:this.gameName||'',prefs:{},sizes:1,savedAt:0,textSavedAt:0,positionSavedAt:0};
-  const entries={...this.profiles,[key]:shown?{...entry,originalShown:true}:entry};
+  if(!key)return false;this.reloadProfiles();if(this.profiles[key]?.originalShown===shown)return true;
+  const entry=this.profiles[key]||{name:this.gameName||'',prefs:{},sizes:1,savedAt:0,textSavedAt:0,positionSavedAt:0};
+  const entries={...this.profiles,[key]:originals.choose(entry,shown,this.globalPrefs())};
   if(!this.writeProfiles(entries))return false;this.profiles=entries;return true;
  }
  updateProfile(prefs){const entry=this.profile;if(!entry)return;const values={};for(const k of Object.keys(entry.prefs))if(prefs[k]!==undefined)values[k]=prefs[k];return this.saveProfile(values,'all');}
