@@ -16,15 +16,19 @@ const words=locale=>T[locale]||T.zh;
 export const keptText=locale=>words(locale).kept;
 /* The page is drawn again when Anki's state changes, and the focus can move without the user doing it (another window, a notice).
    Neither folds the list up or takes back the first press on 删除; pressing anything else does. */
-let open=false,armed='';
-addEventListener('pointerdown',event=>release(event.target),true);
-addEventListener('keydown',event=>{if(event.key==='Tab'||event.key==='Escape')release(null);},true);
+let open=false,armed='',listening=false;
+function listen(){
+ if(listening)return;listening=true;
+ addEventListener('pointerdown',event=>release(event.target),true);
+ addEventListener('keydown',event=>{if(event.key==='Tab'||event.key==='Escape')release(null);},true);
+}
 function release(target){
  if(!armed||target?.closest?.('.anki-queue [data-armed]'))return;
  armed='';document.querySelectorAll('.anki-queue [data-armed]').forEach(button=>{delete button.dataset.armed;button.textContent=button.dataset.remove;});
 }
 /* host: an element this module fills; draws nothing while no card is kept */
 export function mountQueue(host,{api,esc,locale,toast}){
+ listen();
  const w=words(locale);let queue=null,connected=false;
  const why=card=>w.why[card.code]||w.said+card.reason.replace(/^AnkiConnect：/,'');
  function paint(){
