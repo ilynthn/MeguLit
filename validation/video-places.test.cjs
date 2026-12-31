@@ -123,3 +123,21 @@ test('WebDAV 的回答是乱的或故意做得很难读：一两秒内就停，�
     unique: head + '<D:a' + Array.from({ length: 4e5 }, (_, at) => ` n${at}="u"`).join('') + '>', attribute: head + '<D:a b="' + 'x'.repeat(N), open: head + '<'.repeat(N), cdata: head + '<![CDATA[' + ']'.repeat(N), comment: head + '<!--' + '-'.repeat(N) };
   for (const [name, text] of Object.entries(bad)) { const from = performance.now(); assert.throws(() => webdav(Buffer.from(text), new URL('http://x.invalid/'), '/'), /HOSTED_FORMAT/, name); const took = performance.now() - from; assert.ok(took < 4000, `${name} ${Math.round(took)} 毫秒`); }
 });
+
+test('旁边的字幕慢：先开播，到了自己补上；用户这时去选也不重下一遍；取坏了的不反复取', async t => {
+  const { pace } = require('../services/video/guard.cjs'); pace.scale = 0.05; t.after(() => { pace.scale = 1; core.stop(root); });
+  let wanted = 0, broken = 0;
+  const home = await serve((req, res) => {
+    if (req.method === 'PROPFIND') { const one = (name, dir) => `<response><href>/${name}</href><propstat><prop><resourcetype>${dir ? '<collection/>' : ''}</resourcetype></prop><status>HTTP/1.1 200 OK</status></propstat></response>`; res.writeHead(207); res.end(`<multistatus xmlns="DAV:">${one('', 1)}${['a.mp4', 'a.ja.srt', 'b.mp4', 'b.ja.srt'].map(name => one(name)).join('')}</multistatus>`); return; }
+    if (req.url === '/a.ja.srt') { wanted++; setTimeout(() => res.end(srt(LINES)), 900); return; }
+    if (req.url === '/b.ja.srt') { broken++; res.writeHead(500); res.end(); return; }
+    film(req, res);
+  });
+  const { id: connection } = await ask('video_servers', { operation: 'connect', protocol: 'video-dav', address: home });
+  const watch = async name => { const { id } = await ask('video_add', { connection, id: name }); return ask('video_play', { id, episode: (await ask('video_detail', { id })).episodes[0].id }); };
+  const from = Date.now(), play = await watch('a.mp4'); assert.ok(Date.now() - from < 850, `开播等了 ${Date.now() - from} 毫秒`); assert.equal(play.tracks.study?.cues?.length || 0, 0);
+  let later; for (let at = 0; at < 40 && !later?.tracks?.study?.cues?.length; at++) { await new Promise(done => setTimeout(done, 50)); later = await ask('video_cues', { session: play.session, version: play.version }); }
+  assert.deepEqual(later.tracks.study.cues.map(one => one.text), LINES.map(one => one.text));
+  await ask('video_subtitle', { session: play.session, role: 'study', subtitle: 'x0' }); assert.equal(wanted, 1);
+  const bad = await watch('b.mp4'); assert.equal(broken, 1); await assert.rejects(ask('video_subtitle', { session: bad.session, role: 'study', subtitle: 'x0' }), /VIDEO_/); assert.equal(broken, 2, '手动选时再试一次');
+});

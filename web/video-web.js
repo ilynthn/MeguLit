@@ -72,6 +72,8 @@ export async function openWeb({ invoke, locale, esc, toast, url, onClose = () =>
     if (pressed.dataset.vw) void actions[pressed.dataset.vw](); else if (pressed.dataset.seek) { void tell('seek', Number(pressed.dataset.seek)); void tell('play'); }
   }, { signal });
   select.addEventListener('change', () => { void tell('track', select.value); }, { signal });
+  /* 主窗口的页面重新载入时，网页的窗口不能留在上面 */
+  addEventListener('pagehide', () => close(), { signal });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close(); } }, { signal });
   /* 按在句子上就停；关掉查词卡接着放 */
   rows.addEventListener('pointerdown', event => { if (event.button === 0 && event.target.closest('p') && state && !state.paused) { held = true; void tell('pause'); } }, { signal });

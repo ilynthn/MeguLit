@@ -195,7 +195,7 @@ class Watch {
   /* 加好了一个来源就进去翻；网页是打开来看 */
   added({ page, id, connection = id, protocol, name }) { if (page) { void this.web(page); return; } void this.load(); this.browse({ connection, protocol }, name); }
   list(address) { return this.ctx.api('video_servers', { operation: 'connect', protocol: 'video-list', address: address.trim() }); }
-  async web(url) { const { openWeb } = await import('./video-web.js'); await openWeb({ ...this.ctx, url }); }
+  async web(url) { const { openWeb } = await import('./video-web.js'); if (this.dead) return; this.page = await openWeb({ ...this.ctx, url, onClose: () => { this.page = null; } }); if (this.dead) this.page?.close(); }
   async path(path) {
     try {
       if (/\.m3u8?$/i.test(path)) { this.added(await this.list(path)); return; }
@@ -340,7 +340,7 @@ class Watch {
       if (data.component === 'install' && await installComponent({ api, locale, esc })) { this.component = await api('video_component'); this.ctx.toast(this.component.job?.current ? w.latest : w.updated); this.paint(); }
     } catch (error) { this.oops(error); }
   }
-  close() { if (this.dead) return; this.dead = true; this.stop(); this.near.disconnect(); this.life.abort(); void this.ctx.api('video_cancel', { of: 'resume' }).catch(() => {}); void this.player?.close(); this.root.remove(); }
+  close() { if (this.dead) return; this.dead = true; this.stop(); this.near.disconnect(); this.life.abort(); void this.ctx.api('video_cancel', { of: 'resume' }).catch(() => {}); void this.player?.close(); this.page?.close(); this.root.remove(); }
 }
 
 let watch = null;
@@ -350,7 +350,7 @@ function place(slot, items, ctx) {
   const mine = watch, typing = mine.root.contains(document.activeElement) ? document.activeElement : null;
   slot.replaceChildren(mine.root); mine.update(items, ctx); typing?.focus({ preventScroll: true });
   /* 重画会马上再放回来；过了这一拍还没人放就是离开了。正在播的时候留到播完 */
-  return () => { const gone = () => { if (mine.dead || mine.root.isConnected) return; if (mine.player) setTimeout(gone, 1000); else mine.close(); }; setTimeout(gone, 0); };
+  return () => { const gone = () => { if (mine.dead || mine.root.isConnected) return; if (mine.player || mine.page) setTimeout(gone, 1000); else mine.close(); }; setTimeout(gone, 0); };
 }
 /* 库的「按类型的视图」：一部都没有时也用它，只有那几个入口 */
 export const videoView = { kind: 'video', always: true, html: () => '<div class="vh-slot"></div>', mount: (root, ctx) => place(root.querySelector('.vh-slot'), ctx.items, ctx.watch) };
