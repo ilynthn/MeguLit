@@ -49,6 +49,21 @@ function pronunciations(rows) {
   const american=unique(rows.filter(r=>r.phones).map(r=>ipa(r.phones)));
   return american.length ? american : unique(rows.flatMap(r=>r.ipa||[]));
 }
+// Words the sources have no sense for but every film uses.
+const spokenForms = {
+  gonna:['即 going to，要，打算','going to','going to のくだけた形、〜するつもり'],
+  wanna:['即 want to，想要','want to','want to のくだけた形、〜したい'],
+  gotta:['即 have got to，得，必须','have got to, must','have got to のくだけた形、〜しなきゃ'],
+  gimme:['即 give me，给我','give me','give me のくだけた形、ちょうだい'],
+  lemme:['即 let me，让我','let me','let me のくだけた形、〜させて'],
+  dunno:['即 don’t know，不知道','do not know','don’t know のくだけた形、知らない'],
+  sorta:['即 sort of，有点，算是','sort of, somewhat','sort of のくだけた形、ちょっと'],
+  outta:['即 out of，从……出来','out of','out of のくだけた形、〜から'],
+  cuz:['即 because，因为','because','because のくだけた形、だって'],
+  "'cause":['即 because，因为','because','because のくだけた形、だって'],
+  these:['这些','plural of this','this の複数形、これら'],
+  those:['那些','plural of that','that の複数形、それら、あれら']
+};
 const shortForms=new Map([
   ["can't",'can'],["won't",'will'],["shan't",'shall'],["let's",'let'],["ain't",'be']
 ]);
@@ -65,11 +80,12 @@ function regular(text) {
   const rules=[];
   const rule=(re,to,kind,pos)=>{if (re.test(text)) rules.push({lemma:text.replace(re,to),kind,pos});};
   rule(/'s$/,'','possessive','n');
-  rule(/ies$/,'y','-s');
+  // An adjective never takes -s: news is not new, politics is not politic.
+  rule(/ies$/,'y','-s','nv');
   rule(/ves$/,'f','plural','n');
   rule(/ves$/,'fe','plural','n');
-  rule(/(ch|sh|ss|zz|[xos])es$/,'$1','-s');
-  rule(/([^s])s$/,'$1','-s');
+  rule(/(ch|sh|ss|zz|[xos])es$/,'$1','-s','nv');
+  rule(/([^s])s$/,'$1','-s','nv');
   rule(/ied$/,'y','-ed','v');
   rule(/ying$/,'ie','-ing','v');
   for (const suffix of ['ing','ed','er','est']) {
@@ -80,6 +96,19 @@ function regular(text) {
       rules.push({lemma:candidate,kind:'-'+suffix,pos});
   }
   return rules;
+}
+const count=(rows,pos)=>rows.filter(e=>e.pos&&pos.includes(e.pos)).reduce((n,e)=>n+(e.definitions?.length||0),0);
+// "number" is spelled like numb + er and "evening" like even + ing. The dictionary's own headword wins when the
+// pronunciation does not continue the shorter word, or when -er cannot be a comparative of it.
+const phones=rows=>rows.filter(r=>r.phones).map(r=>r.phones.replace(/\d/g,''));
+const endings=/^(?:G )?(?:ER|[AI]H S T|I[HY] N(?:G)?|(?:[AI]H )?[DTSZ])$/;
+function derived(text,candidate,literal,dict) {
+  const base=dict.entries('en',candidate.lemma),whole=phones(dict.entries('en',text));
+  const starts=phones(base).flatMap(p=>[p,p.replace(/ AH L$/,' L')]);
+  if (whole.length && starts.length && !whole.some(w=>starts.some(p=>w.startsWith(p+' ')&&endings.test(w.slice(p.length+1))))) return false;
+  if (!/^-e(?:r|st)$/.test(candidate.kind) || !count(literal,'nv')) return true;
+  const short=(candidate.lemma.replace(/e$/,'').match(/[aeiouy]+/g)||[]).length<2 || /(?:y|le|ow|er)$/.test(candidate.lemma);
+  return short && text!=='stranger' && count(base,'as')>count(literal,'nv');
 }
 function resolve(text,dict,context={}) {
   const short=contraction(text);
@@ -94,18 +123,23 @@ function resolve(text,dict,context={}) {
   if (Object.hasOwn(modals,text)) return {lemma:text,pos:'v'};
   if (/^(?:the|his|this|us|as|yes|its|is|was|has)$/.test(text) && !dict.forms('en',text).length)
     return {lemma:text};
-  const forms=dict.forms('en',text);
+  const forms=dict.forms('en',text).filter(f=>!literal.length||f.pos!=='a'||text!==f.lemma+'er'||derived(text,{lemma:f.lemma,kind:'-er'},literal,dict));
   if (forms.length) {
     const hit=forms.find(f=>f.pos===(noun?'n':'v'))||forms[0];
     return {...hit,kind:'inflection'};
   }
   for (const candidate of regular(text)) {
-    const matches=dict.entries('en',candidate.lemma).filter(e=>e.pos && (!candidate.pos||candidate.pos===e.pos||e.pos==='s'&&candidate.pos==='a'));
+    const matches=dict.entries('en',candidate.lemma).filter(e=>e.pos && (!candidate.pos||candidate.pos.includes(e.pos)||e.pos==='s'&&candidate.pos==='a'));
     const match=matches.find(e=>e.pos==='v'&&!noun)||matches[0];
-    if (match && (!literal.length || !literal.some(e=>e.pos===match.pos))) return {...candidate,pos:match.pos};
+    if (match && (!literal.length || !literal.some(e=>e.pos===match.pos) && derived(text,candidate,literal,dict))) return {...candidate,pos:match.pos};
   }
   if (verb && literal.some(e=>e.pos==='v')) return {lemma:text,pos:'v'};
   return {lemma:text};
+}
+// Without a clue from the sentence, the part of speech with the most senses comes first: "want" is a verb, "minute" a noun.
+function usual(rows) {
+  const own=rows.filter(r=>r.source==='oewn');
+  return ['n','v','a','s','r'].filter(p=>count(own,p)).sort((a,b)=>count(own,b)-count(own,a))[0]||rows.find(r=>r.pos)?.pos||'';
 }
 function analyze(surface,dict,context) {
   const text=key(surface), resolved=resolve(text,dict,context);
@@ -114,7 +148,7 @@ function analyze(surface,dict,context) {
   const readings=pronunciations(dict.entries('en',text));
   const baseReadings=pronunciations(rows);
   return {word,reading:readings[0]||'',readings,baseReading:baseReadings[0]||'',
-    kind:resolved.kind||'',pos:resolved.pos||rows.find(r=>r.pos)?.pos||'',
+    kind:resolved.kind||'',pos:resolved.pos||usual(rows.filter(r=>r.word===word||r.source!=='oewn')),
     forms:unique(rows.flatMap(r=>r.forms||[]))};
 }
 function entries(token,dict,language) {
@@ -126,20 +160,31 @@ function entries(token,dict,language) {
     out.push({word:token.word,readings:pronunciations(dict.entries('en',token.word)),pos:'modal',source:'grammar',
       definitions:[note+gloss]});
   }
+  const spokenForm=Object.hasOwn(spokenForms,key(token.surface))&&spokenForms[key(token.surface)];
+  if (spokenForm) out.push({word:key(token.surface),readings:token.readings||[],pos:/^th/.test(key(token.surface))?'pron':'phrase',source:'grammar',
+    definitions:[spokenForm[language==='ja'?2:language==='en'?1:0]]});
+  // "building": the verb the form belongs to, then the word's own entry, then the rest of the base word.
+  const order=[[],[],[]];
   for (const word of unique([token.word,key(token.surface)])) {
     const all=dict.entries('en',word);
     const readings=pronunciations(all);
     const rows=all.filter(e=>e.definitions?.length);
-    const rank=e=>(e.pos?.[0]===token.pos?0:2)+(e.source===(language==='zh'?'zhwiktionary':'oewn')?0:1);
+    // Surnames and names such as Book (the Bible) or Friend (a Quaker) come after the ordinary word, unless the
+    // text is capitalised and the name is the bigger entry (China, not china).
+    const named=e=>e.pos==='name'||e.word!==key(e.word);
+    const names=rows.filter(named),plain=rows.filter(e=>!named(e)),size=list=>list.reduce((n,e)=>n+e.definitions.length,0);
+    const nameFirst=token.surface!==key(token.surface)&&size(names)>size(plain);
+    const kindOf=e=>({adv:'r',adj:'a'})[e.pos]||(e.pos==='s'?'a':/^(?:n|v|a|r|noun|verb)$/.test(e.pos)?e.pos[0]:'');
+    const rank=e=>(named(e)===nameFirst?0:8)+(kindOf(e)===(token.pos==='s'?'a':token.pos)?0:e.pos==='intj'?4:2)+(e.source===(language==='zh'?'zhwiktionary':'oewn')?0:1);
     rows.sort((a,b)=>rank(a)-rank(b));
     for (const e of rows) {
       const wiki=e.source==='zhwiktionary',english=e.source==='enwiktionary';
       const senses=e.definitions.map(s=>wiki?{gloss:s}:english?s:{...s,zh:dict.equivalents(s.ili)});
-      out.push({word:e.word,readings,pos:e.pos,source:e.source,senses,
+      order[word!==token.word?1:kindOf(e)===(token.pos==='s'?'a':token.pos)?0:2].push({word:e.word,readings,pos:e.pos,source:e.source,senses,
         sourcePage:wiki||english?'https://'+(wiki?'zh':'en')+'.wiktionary.org/wiki/'+encodeURIComponent(e.word):'https://en-word.net/',
         definitions:senses.map(s=>language==='zh'&&s.zh?.length?s.zh.join('、')+' · '+s.gloss:s.gloss)});
     }
   }
-  return out;
+  return out.concat(...order);
 }
 module.exports={ipa,analyze,entries};

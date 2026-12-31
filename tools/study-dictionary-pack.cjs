@@ -67,7 +67,7 @@ if (require.main===module) {
   const all=read(file);
   for (const lang of languages) {
     const id=packs.idOf(lang);let state='signed';
-    try { packs.check(id,all[id]); } catch (error) { state=error.message; if (command!=='entries') process.exitCode=1; }
+    try { if (all[id]&&!all[id].signature) throw Error('还没签名'); packs.check(id,all[id]); } catch (error) { state=error.message; if (command!=='entries') process.exitCode=1; }
     console.log(id,all[id]?.version,all[id]?.size,state);
   }
 }

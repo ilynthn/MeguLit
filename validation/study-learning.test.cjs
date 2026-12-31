@@ -28,6 +28,16 @@ test.before(()=>{
     index.add('en','oewn',{word:'watch',pos:'v',definitions:[{gloss:'look attentively'}]});
     index.equivalent('i12345',['跑']);
     index.form('en','ran','run','','v');
+    const several=(word,pos,...glosses)=>index.add('en','oewn',{word,pos,definitions:glosses.map(gloss=>({gloss}))});
+    several('numb','a','without feeling','stunned','indifferent');several('number','n','a quantity');
+    several('off','a','not operating');several('offer','n','something offered');several('offer','v','present for acceptance','propose');index.form('en','offer','off','','a');
+    several('new','a','not old','fresh');several('news','n','recent information');
+    several('cool','a','chilly','calm');several('cooler','n','a refrigerator');several('stranger','n','an unknown person');several('strange','a','odd','foreign');
+    several('want','n','a lack');several('want','v','wish for','need');
+    several('Book','n','the sacred writings');several('book','n','a written work','a bound volume');
+    several('China','n','a country in Asia','an island state');several('china','n','porcelain');
+    index.add('en','zhwiktionary',{word:'book',pos:'name',definitions:['姓氏']});
+    for(const [word,phones] of [['numb','N AH1 M'],['number','N AH1 M B ER0'],['gonna','G AA1 N AH0']])index.add('en','cmudict',{word,phones});
     index.add('en','oewn',{word:'life',pos:'n',definitions:[{gloss:'a lifetime'}]});
     index.add('en','oewn',{word:'live',pos:'v',definitions:[{gloss:'be alive'}]});
     index.form('en','lives','live','','v');
@@ -131,6 +141,21 @@ test('regular inflections require a known lemma, contractions do not return the 
   assert.equal(result.entries[0].source,'grammar');
   assert.match(result.entries[0].definitions[0],/否定/);
   await assert.rejects(reader.invoke('lookup_exact',{text:'run',start:-1,end:2}),/INVALID/);
+});
+test('a common word is not cut down to a shorter one, and its usual sense comes first',async()=>{
+  const reader=readerFor('en');
+  const look=async text=>reader.invoke('lookup_exact',{text,start:0,end:text.length});
+  for(const [text,base,sense] of [['number','number','a quantity'],['offer','offer','present for acceptance'],['news','news','recent information'],
+    ['stranger','stranger','an unknown person'],['cooler','cool','chilly'],['want','want','wish for'],['book','book','a written work'],
+    ['Book','book','a written work'],['China','china','a country in Asia'],['china','china','porcelain']]){
+    const result=await look(text);
+    assert.equal(result.morphology.base,base,text);
+    assert.equal(result.entries.find(e=>e.source!=='zhwiktionary').definitions[0],sense,text);
+    assert.notEqual(result.entries[0].definitions[0],'姓氏',text);
+  }
+  const spoken=await look('gonna');
+  assert.match(spoken.entries[0].definitions[0],/going to/);
+  assert.equal(spoken.reading,'ˈɡɑnə');
 });
 test('Korean readings and contextual conjugations stay bound to the clicked word across lookups',async()=>{
   const reader=readerFor('ko-KR');
