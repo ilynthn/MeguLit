@@ -76,8 +76,8 @@
   audio.title='朗读当前词（Alt+T → 语音 可开启「点读或选中后自动朗读」）';
   if(config.aivisAutoSpeak){const key=[args.studyLanguage||'',args.text,args.start,args.end].join('|'),now=Date.now();if(key!==autoSpoken.key||now-autoSpoken.at>1500){autoSpoken={key,
    at:now};setTimeout(()=>{if(alive()&&!audio.disabled)act('speak');},0);}}
-  else{let seen=0;try{seen=Number(localStorage.getItem('megulit-autospeak-hint'))||0;}catch{}if(seen<3){try{localStorage.setItem('megulit-autospeak-hint',String(seen+1));
-   }catch{}const hint=el('small','Alt+T → 语音 可开启自动朗读');hint.className='megulit-autospeak-hint';card.querySelector('.megulit-card-meta')?.append(hint);}}
+  else if(!card.querySelector('.megulit-autospeak-hint')){let seen=0;try{seen=Number(localStorage.getItem('megulit-autospeak-hint'))||0;}catch{}if(seen<3){try{localStorage.setItem('megulit-autospeak-hint',String(seen+1));
+   }catch{}const hint=el('small',({en:'Alt+T → Voice can read words aloud by itself',ja:'Alt+T → 音声 で自動読み上げにできます'})[String(window.__megulitI18n?.get?.()||'zh').slice(0,2)]||'Alt+T → 语音 可开启自动朗读');hint.className='megulit-autospeak-hint';card.querySelector('.megulit-card-meta')?.append(hint);}}
   async function act(action){
    if(speaking||ankiBusy)return;
    const turn=action==='speak'?++speechTurn:0;

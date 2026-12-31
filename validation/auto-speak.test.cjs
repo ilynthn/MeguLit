@@ -50,6 +50,13 @@ test('the voice page has the switch, the card speaks once and hints where the sw
  };
  assert.deepEqual(await lookup('ja'),[]);
  assert.equal(await page.locator('.megulit-autospeak-hint').innerText(),'Alt+T → 语音 可开启自动朗读');
+ /* the card is filled a second time once a study dictionary arrives */
+ await page.evaluate(()=>{const card=document.querySelector('.megulit-selection-card');window.__megulitChinese.decorateWordActions(card,{text:'行行',start:0,end:1,studyLanguage:'ja'},{entries:[{id:1}]});});
+ assert.equal(await page.locator('.megulit-autospeak-hint').count(),1,'said once in a card');
+ await page.evaluate(()=>{window.__heldI18n=window.__megulitI18n;window.__megulitI18n={...window.__heldI18n,get:()=>'en'};});
+ await lookup('ja');
+ assert.match(await page.locator('.megulit-autospeak-hint').innerText(),/^Alt\+T → Voice/);
+ await page.evaluate(()=>{window.__megulitI18n=window.__heldI18n;});
  await toggle.check();
  const first=['ja','行行',0,1];
  assert.deepEqual(await lookup('ja'),[first]);
