@@ -40,5 +40,11 @@ int main() {
   { Game g(two, true, known); g.h = 24; g.play(L"字の大きさが違う。", 9, 80); ok(g.seen > 0, "another font size: not taken over"); g.play(L"学び直した後。", 7, 120); ok(g.seen == 0, "learned again"); }
   { Game g(two, true, known); g.play(L"数が合わない。", 5, 80, 200); ok(g.last == 5 && g.known() == "none", "as many glyphs as the line has characters are not there: it is dropped, the game's text is back in the frame"); g.play(L"学び直した後。", 7, 120); g.play(L"もう隠れる。", 6, 160); ok(g.seen == 0 && g.known().find("v=1 ") == 0, "learned again, and kept again"); }
   { for (const char *t : { "v=1", "v=1 rt=1280,720,1", "v=1 rt=0,0,1 bb=1280,720 area=0,1,2,3 gh=32.0 from=1,1,1,1 tex=1x1", "v=1 rt=1280,720,1 bb=1280,720 area=0,518,1280,128 gh=32.0 from=340,340,550,550 tex=x" }) { Game g(two, true, t); ok(!g.G.kept, "a text that says too little is nothing"); } }
+  { // Dark Blue 2027-01-01: the game pastes its letters on a picture of its own, the one glyph-like quad on the screen is the page-turn mark
+    for (const bool batches : { false, true }) { GlyphLearner G; std::vector<std::string> said; unsigned now = 1000; int lost = 0; G.drawBatches = batches; G.remember = true; G.emit = [&](const std::string &s) { said.push_back(s); };
+      auto line = [&](const wchar_t *t) { G.Line(t, now); for (int f = 0; f < 60; f++, now += 16) { lost += (int)G.Draw(one, 512, 512, nullptr, 800, 600, 800, 600, Game::quads(634, 568, 24, 1, 5), now).size(); G.Frame(now, 800, 600); } };
+      line(L"そ"); line(L"の男は、革張りの椅子に腰掛けた。"); line(L"「なんですか？」");
+      ok(!G.learned && !lost && std::none_of(said.begin(), said.end(), [](const std::string &s) { return s.find("ToMe_CHARS") == 0 || s.find("ToMe_GPUHIDE") == 0; }), "a line of one character: the page-turn mark is not taken for the dialogue"); }
+    for (const bool remember : { false, true }) { Game g(two, remember); g.play(L"そ", 1, 0); g.play(L"の次は一行ある。", 8, 40); g.play(L"だから隠れる。", 7, 80); ok(g.seen == 0, "a game that begins with a line of one character: learned on the next one"); } }
   std::printf("%d failure(s)\n", fail); return fail;
 }
