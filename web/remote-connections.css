@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* 2026-12-05 the shared connection form (books and games): type cards, a segmented authentication row, a result line that
+/* 2026-12-05 the small dialogs around connections (notices, page view, import): head, body, a result line that
    names the cause and the fix. Colours come from the control tokens, so dark and light follow the theme. */
 dialog.remote-connections-dialog { width: min(640px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 48px); padding: 0; overflow: auto;
   border-radius: 18px; border: 1px solid var(--mgc-line-soft); background: linear-gradient(180deg, var(--mgc-plate-2), var(--mgc-plate)); color: var(--mgc-ink); box-shadow: var(--mgc-shadow); }
@@ -8,60 +8,10 @@ dialog.remote-connections-dialog { width: min(640px, calc(100vw - 32px)); max-wi
 .rc-kicker, .rc-label { display: block; font-size: 11px; letter-spacing: .2em; color: var(--mgc-red-ink); margin-bottom: 6px; }
 .rc-label { letter-spacing: .08em; color: var(--mgc-ink-2); margin-bottom: 8px; }
 .remote-connections-dialog .rc-body { padding: 18px 28px 0; }
-.rc-existing { margin-bottom: 18px; }
-/* 2026-12-14 the connections as a compact list: a quiet remove icon per row that asks on the row itself */
-.rc-list { list-style: none; display: grid; gap: 4px; margin: 0; padding: 0; }
-.rc-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; margin: 0; padding: 8px 8px 8px 8px; border-radius: 12px; overflow-wrap: anywhere;
-  transition: background-color var(--mgc-t); }
-.rc-row:hover { background: color-mix(in srgb, var(--mgc-ink) 4%, transparent); }
-.rc-row-text { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
-.rc-row-text .rc-type-icon { width: 32px; height: 32px; }
-.rc-row strong, .rc-row small { display: block; }
-.rc-row strong { font-size: 14px; font-weight: 600; }
-.rc-row small { color: var(--mgc-ink-3); font-size: 12px; }
-.rc-row-remove { display: grid !important; place-items: center; flex: none; width: 32px !important; height: 32px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important;
-  border: 0 !important; border-radius: 9px !important; background: transparent !important; box-shadow: none !important; color: var(--mgc-ink-3) !important; cursor: pointer; opacity: .7;
-  transition: opacity var(--mgc-t), background-color var(--mgc-t), color var(--mgc-t); }
-.rc-row:hover .rc-row-remove, .rc-row-remove:focus-visible { opacity: 1; }
-.rc-row-remove:hover { background: color-mix(in srgb, var(--mgc-red) 12%, transparent) !important; color: var(--mgc-red-ink) !important; }
-.rc-row-ask { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-radius: 12px;
-  background: color-mix(in srgb, var(--mgc-red) 10%, var(--mgc-plate-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mgc-red) 35%, transparent); animation: rc-ask .16s ease both; }
-.rc-row-ask > span { display: grid; flex: 1; min-width: 0; }
-.rc-row-ask strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rc-row-ask small { font-size: 12px; }
-.rc-row-ask button { flex: none; height: 32px !important; min-height: 32px !important; margin: 0 !important; padding: 0 16px !important; border-radius: 999px !important; font: 600 12px/1 var(--mgc-ui) !important; cursor: pointer; box-shadow: none !important; }
-.rc-row-confirm { border: 1px solid color-mix(in srgb, var(--mgc-red) 55%, transparent) !important; background: color-mix(in srgb, var(--mgc-red) 30%, transparent) !important; color: var(--mgc-ink) !important; }
-.rc-row-keep { border: 1px solid var(--mgc-line-soft) !important; background: transparent !important; color: var(--mgc-ink-2) !important; }
-@keyframes rc-ask { from { opacity: 0; transform: translateX(6px); } }
-
-.rc-form { display: flex; flex-direction: column; gap: 14px; }
-.rc-form [hidden] { display: none !important; }
-.rc-field { display: grid; gap: 6px; font-size: 12.5px; color: var(--mgc-ink-2); min-width: 0; }
-.rc-field input.form-input { width: 100%; box-sizing: border-box; }
 .rc-hint { font-size: 12px; color: var(--mgc-ink-3); }
 .rc-hint code { font: 12px/1.4 var(--mgc-mono); color: var(--mgc-ink-2); user-select: all; }
 .rc-note { margin: -4px 0 0; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.6; color: var(--mgc-ink-2); background: color-mix(in srgb, var(--mgc-ink) 5%, transparent); }
-.rc-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-
-.rc-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
-.rc-type { display: grid !important; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 64px; padding: 10px 12px !important; margin: 0 !important;
-  border: 1px solid var(--mgc-line-soft) !important; border-radius: 12px !important; background: color-mix(in srgb, var(--mgc-ink) 3%, transparent) !important; color: var(--mgc-ink) !important;
-  text-align: start; cursor: pointer; box-shadow: none !important; font: inherit !important; transition: border-color var(--mgc-t), background-color var(--mgc-t); }
-.rc-type:hover { border-color: var(--mgc-line) !important; background: color-mix(in srgb, var(--mgc-ink) 6%, transparent) !important; }
-.rc-type[aria-checked=true] { border-color: color-mix(in srgb, var(--mgc-red) 70%, transparent) !important; background: color-mix(in srgb, var(--mgc-red) 10%, transparent) !important; }
-.rc-type:focus-visible, .rc-seg > button:focus-visible { outline: var(--mgc-focus) !important; outline-offset: 2px; }
-.rc-type-text { display: grid; gap: 2px; min-width: 0; }
-.rc-type-text strong { font-size: 14px; font-weight: 600; }
-.rc-type-text small { font-size: 11.5px; line-height: 1.45; color: var(--mgc-ink-3); }
 .rc-type-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--mgc-red) 14%, transparent); color: var(--mgc-red-ink); }
-.rc-type[aria-checked=true] .rc-type-icon { background: var(--mgc-red); color: #fff; }
-
-.rc-seg { display: inline-flex; flex-wrap: wrap; width: fit-content; max-width: 100%; border: 1px solid var(--mgc-line); border-radius: 10px; overflow: hidden; }
-.rc-seg > button { min-height: 34px; padding: 0 14px !important; margin: 0 !important; border: 0 !important; border-left: 1px solid var(--mgc-line) !important; border-radius: 0 !important;
-  background: transparent !important; color: var(--mgc-ink-2) !important; font: 500 13px/1 var(--mgc-ui) !important; box-shadow: none !important; cursor: pointer; transition: background-color var(--mgc-t), color var(--mgc-t); }
-.rc-seg > button:first-child { border-left: 0 !important; }
-.rc-seg > button:hover { background: var(--mgc-tint) !important; color: var(--mgc-ink) !important; }
-.rc-seg > button[aria-checked=true] { background: var(--mgc-red) !important; color: #fff !important; font-weight: 600 !important; }
 
 .rc-result { display: grid; gap: 3px; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.55; }
 .rc-result:not([data-state]), .rc-result[data-state=""] { display: none; }
@@ -71,37 +21,5 @@ dialog.remote-connections-dialog { width: min(640px, calc(100vw - 32px)); max-wi
 .rc-result[data-state=ok] { background: color-mix(in srgb, var(--mgc-green) 14%, transparent); color: var(--mgc-green); }
 .rc-result[data-state=bad] { background: color-mix(in srgb, var(--mgc-red) 12%, transparent); color: var(--mgc-red-ink); box-shadow: inset 3px 0 0 var(--mgc-red); }
 .remote-connections-dialog .rc-actions { margin: 6px -28px 0; padding: 16px 28px; border-top: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-ink) 3%, transparent); flex-wrap: wrap; }
-/* 2026-12-12 the games form: one paste box, the type cards folded under 高级, a quiet help link, the detected type, next-step buttons */
-.rc-advanced, .rc-help-link { align-self: flex-start; margin: 0 !important; padding: 2px 0 !important; min-height: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important;
-  color: var(--mgc-ink-2) !important; font: 12.5px/1.5 var(--mgc-ui) !important; text-decoration: underline; text-decoration-color: var(--mgc-line); text-underline-offset: 3px; cursor: pointer; }
-.rc-advanced:hover, .rc-help-link:hover { color: var(--mgc-ink) !important; text-decoration-color: currentColor; }
 .rc-hint { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
-.rc-help { display: grid; gap: 8px; margin: -8px 0 0; padding: 12px 16px; border-radius: 12px; font-size: 13px; line-height: 1.65; color: var(--mgc-ink-2);
-  background: color-mix(in srgb, var(--mgc-gold) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mgc-gold) 22%, transparent); }
-.rc-help p { margin: 0; }
-.rc-detected { margin: -6px 0 0; font-size: 13px; color: var(--mgc-green); }
-.rc-result-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-.rc-result-actions:empty { display: none; }
-.rc-result-actions .rc-next { min-height: 32px !important; height: 32px !important; padding: 0 14px !important; font-size: 13px !important; }
-/* 2026-12-14 (owner screenshot): fields are the same rounded glass as the buttons; help and 高级 are one disclosure; the name waits for
-   an address; 添加连接 leads, 测试连接 is secondary, 关闭 / 取消 is quiet on the left */
-:is(.remote-connections-dialog, .remote-games-dialog) .rc-form input.form-input { min-height: 40px !important; padding: 0 16px !important; border-radius: 12px !important;
-  border: 1px solid color-mix(in srgb, var(--mgc-ink) 14%, transparent) !important; background: color-mix(in srgb, var(--mgc-ink) 6%, transparent) !important;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent) !important; color: var(--mgc-ink) !important; font: 14px/1.3 var(--mgc-ui) !important; transition: border-color var(--mgc-t), box-shadow var(--mgc-t) !important; }
-:is(.remote-connections-dialog, .remote-games-dialog) .rc-form input.form-input:focus { outline: none !important; border-color: color-mix(in srgb, var(--mgc-gold) 60%, transparent) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mgc-gold) 14%, transparent) !important; }
-:is(.remote-connections-dialog, .remote-games-dialog) .rc-form input.form-input::placeholder { color: var(--mgc-ink-3); }
-:is(.remote-connections-dialog, .remote-games-dialog) .rc-form input.form-input:hover:not(:focus) { border-color: color-mix(in srgb, var(--mgc-ink) 28%, transparent) !important; }
-.rc-field { font-size: 12px; font-weight: 600; letter-spacing: .03em; }
-.rc-form .rc-help-link { display: inline-flex !important; align-items: center; gap: 4px; padding: 4px 12px 4px 0 !important; text-decoration: none; color: var(--mgc-ink-3) !important; }
-.rc-form .rc-help-link:hover { color: var(--mgc-ink) !important; }
-.rc-help-link svg { transition: transform .2s; }
-.rc-help-link[aria-expanded=true] svg { transform: rotate(180deg); }
-.rc-form .rc-help { margin: -8px 0 0; }
-.rc-help .rc-advanced { justify-self: start; margin-top: 4px !important; color: var(--mgc-ink) !important; font-weight: 600 !important; }
 .rc-actions { display: flex; align-items: center; gap: 12px; }
-.rc-actions-gap { flex: 1; }
-.rc-actions .rc-quiet { border-color: transparent !important; background: transparent !important; box-shadow: none !important; color: var(--mgc-ink-3) !important; padding-inline: 12px !important; }
-.rc-actions .rc-quiet:hover { color: var(--mgc-ink) !important; background: var(--mgc-tint) !important; }
-.remote-connections-dialog .rc-actions [type=submit].primary { min-width: 132px; border-radius: 999px !important; }
-@media (prefers-reduced-motion: reduce) { .rc-type, .rc-seg > button, .rc-row, .rc-row-remove { transition: none; } .rc-row-ask { animation: none; } }

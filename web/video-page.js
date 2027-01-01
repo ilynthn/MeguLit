@@ -382,3 +382,5 @@ export function watchDrop(paths) {
 /* 添加菜单里的「视频链接」：光标放进贴链接的框 */
 export function watchPaste(url = '') { if (!watch || watch.dead) return; if (watch.from) watch.leave(); if (url) void watch.link(url); else watch.root.querySelector('.vh-paste input').focus(); }
 export const watchOpen = path => watch?.path(path);
+/* 从「添加资源」的列表点进来：直接翻这个服务器 */
+export const watchFrom = (connection, name, protocol) => watch?.browse({ connection, protocol }, name);

@@ -2,6 +2,7 @@
 'use strict';
 const { randomUUID } = require('node:crypto');
 const connections = require('../remote-connections.cjs');
+const notes = require('../resources/notes.cjs');
 const { provider, browse } = require('./providers.cjs');
 const volumes=require('./volumes.cjs');
 const { Downloads } = require('./downloads.cjs');
@@ -27,7 +28,10 @@ class RemoteGames {
     return config;
   }
   config(id) {
+    if (!notes.active(notes.view(this.root).of(id))) throw connections.error('LIBRARY');
     const config = connections.load(this.root,id,this.crypt);
+    /* 影视那边加的 WebDAV，用户说里面也有游戏 */
+    if (config.protocol === 'video-dav') config.protocol = 'webdav';
     if (!connections.games.includes(config.protocol)) throw connections.error('LIBRARY');
     return this.authorize(config);
   }
@@ -81,6 +85,13 @@ class RemoteGames {
     if (this.aggregate) for (const id of this.aggregate.sessions.keys()) this.aggregate.cancel(id);
     this.aggregate = null;
   }
+  /* 这条连接要删、停用或改地址了：停下它的下载，丢掉翻到一半的目录 */
+  async release(libraryId) {
+    for (const job of this.downloads.jobs.filter(j => j.source === libraryId && !['done','unrecognized'].includes(j.status))) {
+      if (this.downloads.running?.j === job || job.status === 'queued') await this.downloads.action(job.id,'pause');
+    }
+    for (const [id,page] of this.pages) if (page.libraryId === libraryId) this.pages.delete(id);
+  }
   libraries() {
     const libraries = connections.list(this.root,connections.games);
     for (const entry of libraries) {
@@ -131,7 +142,7 @@ class RemoteGames {
       if (['pause','resume','dismiss'].includes(operation)) return await this.downloads.action(request.id,operation,request.password);
       if (operation === 'test' || operation === 'save') {
         const config=await require('./detect.cjs').detect(this,request);
-        if (operation==='save' && config.protocol==='aggregate' && connections.list(this.root,['aggregate']).length) throw connections.error('DUPLICATE');
+        if (operation==='save' && config.protocol==='aggregate' && connections.list(this.root,['aggregate'],{every:true}).length) throw connections.error('DUPLICATE');
         return operation==='save'?connections.save(this.root,config,this.crypt):{connected:true,protocol:config.protocol};
       }
       if (operation==='search') return await require('./search.cjs').search(this,request);
@@ -154,10 +165,7 @@ class RemoteGames {
       }
       if (operation === 'download'||operation==='install') return this.downloads.start(libraryId,request.path,{password:request.password,install:operation==='install'||config.protocol==='site-index',cover:request.cover,work:request.work});
       if (operation === 'remove') {
-        for (const job of this.downloads.jobs.filter(j => j.source === libraryId && !['done','unrecognized'].includes(j.status))) {
-          if (this.downloads.running?.j === job || job.status === 'queued') await this.downloads.action(job.id,'pause');
-        }
-        for (const [id,page] of this.pages) if (page.libraryId === libraryId) this.pages.delete(id);
+        await this.release(libraryId);
         connections.remove(this.root,libraryId);
         if (config.protocol==='aggregate') this.resetAggregate(); return { removed:true };
       }

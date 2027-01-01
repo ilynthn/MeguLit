@@ -59,7 +59,8 @@ async function use(root, id, crypt, run) {
   try { return await run(await session(root, id, crypt)); } catch (error) { throw code(error); }
 }
 
-const list = root => remote.list(root, PROTOCOLS);
+/* 停用的、还没登录的也算同一个：再登一次还是原来那条 */
+const list = root => remote.list(root, PROTOCOLS, { every: true });
 /* 名字只写是哪种服务器：服务器地址和用户名不留在明文文件里 */
 async function connect(root, input, crypt) {
   const username = String(input.username || '').trim(), password = String(input.password || '');

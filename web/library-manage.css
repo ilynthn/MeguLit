@@ -280,6 +280,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-online .lo-toggle strong { font-size: 14px; letter-spacing: inherit; }
 .lm-online .lo-status { font: 500 12px/16px var(--mgc-ui, inherit); color: var(--mgc-ink-3); letter-spacing: 0; }
 .lm-online .lo-panel .lo-all { height: 28px !important; margin-inline-start: auto !important; }
+.lm-online .lo-panel .lo-all + .lo-all { margin-inline-start: 0 !important; }
 .lm-online .lo-body { gap: 16px; padding: 0; }
 .lm-online .lo-panel .ag-groups { grid-template-columns: repeat(auto-fit, minmax(min(100%, 296px), 1fr)); grid-auto-rows: auto; gap: 24px 32px; }
 .lm-online .ag-group { align-self: start; align-content: start; grid-template-rows: auto; gap: 4px; padding: 0; border: 0; border-radius: 0; background: none; overflow: visible; }
@@ -291,11 +292,12 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-online .lo-body[data-books] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px 32px; }
 .lm-online .lo-panel:not([data-open]) .lo-body { display: none; }
 .lm-online .lo-body[data-books]:not([data-games]) .ag-results { grid-column: 1 / -1; order: 1; }
-.lm-online .lo-body:not([data-games]) .nv-usearch, .lm-online .lo-stores, .lm-online .lo-credit, .lm-online .lo-fails { grid-column: 1 / -1; }
+.lm-online .lo-body:not([data-games]) .nv-usearch, .lm-online .lo-stores, .lm-online .lo-credit, .lm-online .lo-fails, .lm-online .lo-body .lo-media { grid-column: 1 / -1; }
+.lm-online .lo-body .lo-media { order: -1; max-height: none; }
 .lm-online .lo-credit { order: 2; }
 .lm-online .nv-usearch { max-width: none; padding: 0; margin: 0; gap: 8px; align-content: start; }
 .lm-online .nv-usearch[hidden] { display: none; }
-.lm-online .nv-usearch::before, .lm-online .lo-body[data-games] .ag-results::before { content: attr(data-label); display: block; font: 600 17px/24px var(--nav-sans); color: var(--mgc-ink); }
+.lm-online .nv-usearch::before, .lm-online .lo-body .lo-media.ag-results::before, .lm-online .lo-body[data-games] .ag-results::before { content: attr(data-label); display: block; font: 600 17px/24px var(--nav-sans); color: var(--mgc-ink); }
 .lm-online .ag-results { min-width: 0; align-content: start; }
 .lm-online .lo-body .lo-stores .ag-results::before { content: none; }
 .lm-online .nv-us-groups { display: grid; gap: 0; min-width: 0; }

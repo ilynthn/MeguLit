@@ -470,7 +470,7 @@ let stopShelf=()=>{},homeSignature='';
 function homeContext(){
   return {model,games:()=>model.games,api,locale,esc,icon,number,duration,relativeTime,navigate,toast,onLaunch:(id,button)=>startGame(id,button),onDetail:id=>gameDetail(id),
    onAdd:()=>editGame(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error))),
-   invoke,openBookPage,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},openRemoteStorage:words=>openRemoteStorage(words),
+   invoke,openBookPage,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},openRemoteStorage:words=>openRemoteStorage(words),addResource:()=>openResourceWindow(),openVideo:id=>navigate('video',id),
    openCharts:board=>{setLeaderboardView({tab:board});navigate('leaderboard');}};}
 function home(){
   const main=document.querySelector('#main'),ctx=homeContext();
@@ -639,7 +639,7 @@ function library(){
    libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,esc,toast,onOpenBook:openBookPage,
    onShelfChange:()=>{libraryBooksAsked=false;if(route==='library'&&input.isConnected)renderGames();},
    openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},games:()=>model.games,kinds:libraryView()==='manage'?['games','books']:'games',localCount:()=>{const manage=libraryView()==='manage',e=libraryEntries(librarySearchModel(),search,manage,libraryFilter);return e.games.length+e.series.length+(manage?libraryBooksMatching(true).length:0);},
-   onSeeAll:words=>openRemoteStorage(words),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});if(libraryView()==='manage')libraryOnline.dock(document.querySelector('#library-results .lm-online'));libraryOnline.query(input.value);}).catch(error=>console.warn('library online',error));
+   onSeeAll:words=>openRemoteStorage(words),onAddResource:()=>openResourceWindow(),onOpenVideo:id=>navigate('video',id),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});if(libraryView()==='manage')libraryOnline.dock(document.querySelector('#library-results .lm-online'));libraryOnline.query(input.value);}).catch(error=>console.warn('library online',error));
   };
   mountOnline();
   libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(librarySearchModel(),search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames(),
@@ -856,7 +856,7 @@ const librarySearchModel=()=>libraryView()==='manage'?projectLibraryEntries(mode
 const libraryContext={model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,books:()=>libraryBooks,
  filtered:(view=librarySearchModel())=>[...libraryEntries(view,search,true,libraryFilter).games,...libraryBooksMatching(true)],searched:(view=librarySearchModel())=>[...libraryEntries(view,search,true).games,...libraryBooksMatching(false)],labels:()=>({...model.workLabels,books:libraryBookLabels}),enhance:enhanceSelects,selected:()=>selectedGameId,
 
- onOpenGame:id=>gameDetail(id),onOpenBook:id=>id.startsWith(VIDEO_PREFIX)?navigate('video',id.slice(VIDEO_PREFIX.length)):navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='videoFile'?addVideoFile():kind==='videoLink'?openWatch(page=>page.watchPaste()):kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>import('./downloads-panel.js').then(m=>m.showDownloads()),
+ onOpenGame:id=>gameDetail(id),onOpenBook:id=>id.startsWith(VIDEO_PREFIX)?navigate('video',id.slice(VIDEO_PREFIX.length)):navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='resource'?openResourceWindow():kind==='videoFile'?addVideoFile():kind==='videoLink'?openWatch(page=>page.watchPaste()):kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>import('./downloads-panel.js').then(m=>m.showDownloads()),
  onSelect:item=>pageNav.push(itemState(item)),onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot),
  collectionsReady:()=>libraryCollectionsReady,
  setStatus:(items,status)=>api('library_set_status',{items,status}),openDirectory:item=>api('library_open_directory',{item}),
@@ -1413,7 +1413,17 @@ const torchLabel=()=>({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]|
 const remoteStorageCopy=()=>{const all={zh:{label:'外部网站 / NAS / 网盘',tip:'外部网站 / NAS / 网盘：管理正版商店和自己的存储连接',sub:'正版商店、网页目录、AList / OpenList、WebDAV、Windows 共享',open:'打开'},
  en:{label:'Websites / NAS / Cloud drive',tip:'Websites / NAS / Cloud drive: manage store links and your storage connections',sub:'Official stores, web directories, AList / OpenList, WebDAV, Windows share',open:'Open'},
  ja:{label:'外部サイト / NAS / クラウド',tip:'外部サイト / NAS / クラウド：公式ストアと自分のストレージの接続を管理',sub:'公式ストア、Web ディレクトリ、AList / OpenList、WebDAV、Windows 共有',open:'開く'}};return all[locale]||all.zh;};
-async function openRemoteStorage(aggregateQuery){const {openRemoteGames}=await import('./remote-games.js');return openRemoteGames({api,invoke,locale,aggregateQuery,onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});}
+/* 「添加资源」：一份列表，点一条就去能翻它的那一页 */
+async function openResourceWindow(options={}){
+ const m=await import('./resources.js');
+ return m.openResources({api,invoke,locale,esc,toast,...options,onOpen:async(item,result)=>{
+  if(result?.site){const page=await import('./novel-page-view.js');page.openPageView({esc,locale,url:result.site.url,pages:page.websitePages(api,result.site),toast});return;}
+  if(['jellyfin','emby','video-list','video-service'].includes(item.type)||item.type==='webdav'&&item.kinds.every(kind=>kind==='video')){await openWatch(page=>page.watchFrom(item.id,item.name,item.type==='webdav'?'video-dav':item.type));return;}
+  if(['opds','komga','lanraragi'].includes(item.type)||item.kinds.every(kind=>['novel','comic'].includes(kind))){try{localStorage.setItem('megulit-novel-hub','hosted');}catch{}await navigate('novel','discover');return;}
+  await openRemoteStorage(undefined,item.id);
+ }});
+}
+async function openRemoteStorage(aggregateQuery,library){const {openRemoteGames}=await import('./remote-games.js');return openRemoteGames({api,invoke,locale,aggregateQuery,library,addResource:options=>openResourceWindow(options),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});}
 function editGame(id){
   const game=model.games.find(g=>g.id===id);
   /* E281 (user: polish the add game dialog): the program comes first as one large card that shows the file name and its

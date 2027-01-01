@@ -156,6 +156,7 @@ async function dispatch(request, ctx) {
     case 'video_servers': {
       if (request.operation === 'connect') return guard.run('connect', { view: String(request.view || ''), quiet: true }, () => places.kind(request.protocol).connect(root, request, ctx.crypt));
       if (request.operation === 'remove') return places.remove(root, String(request.id));
+      if (request.operation === 'forget') return places.forget(String(request.id));
       return { servers: places.list(root) };
     }
     case 'video_browse': return guarded(request, () => places.of(root, request.connection).browse(root, request, ctx.crypt));
