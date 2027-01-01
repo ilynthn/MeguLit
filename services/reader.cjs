@@ -292,7 +292,7 @@ class Reader{
  fontRead(message){if(typeof message.hookSource!=='string'||!message.hookSource.trim()||message.hookSourceOrigin==='history')return;
   let r=this.fontReadSoFar;if(!r||r.pid!==this.gamePid)r=this.fontReadSoFar={pid:this.gamePid,sequence:message.hookSequence,before:0,now:0};
   if(r.sequence!==message.hookSequence){r.before+=r.now;r.now=0;r.sequence=message.hookSequence;}r.now=Math.max(r.now,message.hookSource.length);
-  const later=this.engineFontLater;if(later?.pid===this.gamePid&&this.fontOutread(later.message))this.engineFont(later.message);}
+  const later=this.engineFontLater;if(later&&later.pid===this.gamePid&&this.fontOutread(later.message))this.engineFont(later.message);}
  /* the face the probe named in an earlier start of this exe, until something says one in this start (here and services/self-check-live.cjs applyLayer) */
  recallFont(){try{const h=this.gal?.hooks;if(!h||!this.gamePid||this.engineFontSeen?.pid===this.gamePid)return;const m=require('../core/engine-learned.cjs').font(h);if(m)this.engineFont(m);}catch{}}
  /* E503 Unity / MAGES / Ren'Py draw without Windows, so the probe never names their dialogue font: the game's files are read
