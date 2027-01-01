@@ -22,7 +22,7 @@ static class SceneWindowReplay {
    var probe=new GameSceneProbe{Full=full,ClickPages=pages};
    Action click=()=>{probe.Line(t);Show(probe,line,2400);probe.Input(t);};
    click();string away=Show(probe,bare,1000),back=Show(probe,line,600);
-   click();Show(probe,bare,340);string blink=Show(probe,line,1200);
+   click();string blink=Show(probe,bare,340);if(blink=="shown")blink=Show(probe,line,1200);
    click();string behind=Show(probe,other,3000);
    Console.WriteLine("away "+away+", back "+back+", blink "+blink+", scene behind it "+behind);
    probe.Dispose();
