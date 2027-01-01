@@ -493,7 +493,7 @@ class HookNative{
   this.aliceHoldFirst(coverOn&&!(this.manualStyleWindow>0)&&inPlace&&state.bound===true&&preferences.hookHide===true&&preferences.hookAutoStart===true&&!this.streamProbe);
   this.syncEngineHide();
   if(this.process&&this.profile?.engine==='spikechunsoft')require('./spike-draw.cjs').sync(this);
-  require('./yuzu-placement.cjs').sync(this);if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncGlyphMode();GlyphLook.ready(this);this.syncSourceHide();this.syncLayerRoles();}
+  require('./yuzu-placement.cjs').sync(this);if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncGlyphMode();GlyphLook.ready(this);this.syncSourceHide();this.syncLayerRoles();if(this.engineBodyMissed)require('./engine-body.cjs').missed(this);}
  renderRoute(p,enabled){
   if(!this.configuredTextTarget&&!(this.noJapaneseSource&&this.noJapanesePid===this.pid))return enabled?(p?.hookProfile==='embed'?'embed':'custom'):'read';
   return p?.hookProfile==='read'||p?.hookProfile==='off'?'read':p?.hookProfile==='embed'?'embed':'custom';}
@@ -3213,7 +3213,7 @@ class HookNative{
   if(want>0){const mask=this.sourceHideWanted(p),was=this.sourceHideSent;this.sourceHideSent=mask;
    /* the engine stops leaving the dialogue undrawn: a message it is typing is the game's from here on (core/engine-body.cjs untype) */
    if(was&1&&!(mask&1))require('./engine-body.cjs').untype(this);
-   if(!(was&1)&&mask&1)require('./engine-body.cjs').hidesAgain(this);
+   if(!(was&1)&&mask&1){require('./engine-body.cjs').hidesAgain(this);if(this.engineBodyMissed)setImmediate(()=>{if(!this.disposed)require('./engine-body.cjs').missed(this);});}
    if(mask!==want)p=Profiles.apply(p,{draw:{sourceHide:mask}},'source-hide-limited');
    /* the first line after the skip key can reach the engine before the engine has read that the hide is on again: it is then the game's to draw,
       never written back blank (素晴らしき日々: an empty box until the next click) */
