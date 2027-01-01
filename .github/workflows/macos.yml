@@ -327,7 +327,7 @@ jobs:
           # Every program inside must start on the oldest system Info.plist names.
           test "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" = 12.0
           for file in MacOS/MeguLit Resources/MeguLit/{native/KeyVault,runtime/{megulit-capture,node,python/bin/python3}}; do
-            vtool -show-build "$app/Contents/$file" | awk -v file="$file" '/minos/ {seen=1; print file, $2; if ($2+0 > 12) exit 1} END {if (!seen) exit 1}'
+            vtool -show-build "$app/Contents/$file" | awk -v file="$file" '$1 == "cmd" {old=($2 == "LC_VERSION_MIN_MACOSX")} $1 == "minos" || (old && $1 == "version") {seen=1; print file, $2; if ($2+0 > 12) exit 1} END {if (!seen) exit 1}'
           done
           test -x "$app/Contents/MacOS/MeguLit"
           test -s "$app/Contents/Resources/MeguLit/runtime/NODE-LICENSE.txt"
