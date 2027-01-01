@@ -130,8 +130,8 @@ async function main(lang){
   const hub=async source=>{await shelfPage();await run('document.querySelector(".nv-toolbar [data-nv-discover]").click()');await until('document.querySelector(".nv-hub-sources")');
    if(source){await run(`document.querySelector('.nv-hub-sources input[value="${source}"]').click()`);await sleep(600);}};
   /* 添加资源：书库、网盘 */
-  await run(`window.cd=resources('novel',${L},'https://books.example.com/opds')`);await shot('cloud-connect','.rs-dialog .rs-form');await run('window.cd.close()');
-  await run(`window.cd=resources('game',${L},'https://nas.example.com/dav')`);await shot('cloud-nas','.rs-dialog .rs-form');await run('window.cd.close()');
+  await run(`window.cd=resources('novel',${L},'https://books.example.com/opds')`);await shot('cloud-connect');await run('window.cd.close()');
+  await run(`window.cd=resources('game',${L},'https://nas.example.com/dav')`);await shot('cloud-nas');await run('window.cd.close()');
   if(ONLY==='resources')return;
   /* 书架：加书、监视文件夹 */
   await shelfPage();await run('document.querySelector(".nv-toolbar [data-nv-add]").click()');await until('document.querySelector("[data-nv-import]")');
