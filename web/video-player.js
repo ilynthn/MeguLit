@@ -116,7 +116,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
       play = opened; streamIndex = 0; offset = play.offsetMs / 1000; look = { ...LAYOUT, ...play.layout }; passed = null;
       nameIt();
       $('[data-vp=nextEpisode]').hidden = !following(); $('[data-vp=episodes]').hidden = detail.episodes.length < 2;
-      setTracks(play); place(); if (panelName) paintPanel();
+      setTracks(play); ahead(from ?? (fromStart ? 0 : play.position)); place(); if (panelName) paintPanel();
       await start(play.source, from ?? (fromStart ? 0 : play.position), paused);
       if (turn === loading) opening = null;
       fromStart = false;
@@ -220,9 +220,9 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   function arrange() {
     const main = tracks.study?.cues.length ? tracks.study : null;
     aligned = align([main?.cues, ...['assist', 'third'].map(role => look[role] ? null : tracks[role]?.cues)]);
-    place();
+    starts = aligned.list().map(one => one.start); place();
     spoken = sentences((main || tracks.assist || tracks.third || { cues: [] }).cues);
-    shown = null; paint(); if (panelName === 'lines') paintPanel();
+    shown = null; readied = -2; refused = false; paint(); if (panelName === 'lines') paintPanel();
   }
   const poll = setInterval(async () => {
     if (!play || document.hidden || !play.subtitles.length && !version) return;
@@ -232,6 +232,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   const automatic = role => !!tracks.study && (role === 'assist' ? look.assist === 'auto' || !look.assist && !tracks.assist : look.third === 'auto');
   const wants = role => look.mode !== 'main' && look.mode !== 'none' && (role === 'assist' || look.mode === 'triple' || look.mode === 'peek' && !!(tracks.third || look.third === 'auto') && !look.third.startsWith('off'));
   function paint(force) {
+    if (force !== null) ahead();
     const next = force === null ? null : aligned.at(seconds, offset), key = next && next.text + '\0' + next.rows.join('\0') + '\0' + next.start;
     if (shown && shown.key === key || !shown && !next && force !== null) { if (next) shown.next = next; return; }
     shown = next && { key, next, text: next.text };
@@ -242,25 +243,38 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     const rowsNow = [...next.rows], sources = ['subtitle', 'subtitle'];
     ['assist', 'third'].forEach((role, at) => { if (next.text && automatic(role)) { rowsNow[at] = translations.get(next.text) || ''; sources[at] = 'machine'; } });
     host.show({ text: next.text, rows: rowsNow, sources, language: study, native, thirdLanguage: look.third === 'auto' ? native : tracks.third?.language || '', speaker: speakerOf(next.text) });
-    if (next.text && ['assist', 'third'].some(role => automatic(role) && wants(role))) void translate(next.text);
+    if (next.text && ['assist', 'third'].some(role => automatic(role) && wants(role))) translate();
   }
-  /* 没有母语字幕就用机器翻译；顺手把下一句也翻好 */
-  async function translate(text) {
-    const next = aligned.list()[aligned.index(seconds, offset) + 1]?.text, from = study;
-    for (const one of [text, next]) {
-      if (!one || translations.get(one) !== undefined) continue;
-      translations.set(one, '');
-      try { translations.set(one, (await api('translate_preview', { text: one, ...(from === 'ja' ? {} : { sourceLanguage: from, targetLanguage: native }) })).text || ''); offer(false); }
-      catch (error) { if (error?.message === 'MODEL_PROVIDER') { translations.delete(one); offer(true); return; } setTimeout(() => translations.get(one) || translations.delete(one), 15000); }
-      if (shown?.text === one && translations.get(one)) ['assist', 'third'].forEach((role, at) => { if (automatic(role)) host?.late(one, at, translations.get(one), 'machine'); });
-    }
+  /* 整条字幕早就在手里：眼下这一句和后面三句的注音、译文先做好，到点一次显示齐 */
+  const AHEAD = 3;
+  let starts = [], readied = -2, refused = false, translating = 0;
+  /* 到时候显示成什么样就按什么样准备（换行、两个人同时说的） */
+  const coming = (at = seconds) => { const from = Math.max(0, aligned.index(at, offset)); return [...new Set(starts.slice(from, from + 1 + AHEAD).map(start => aligned.at(start + 0.01 + offset, offset)?.text).filter(Boolean))]; };
+  function ahead(at = seconds) {
+    const now = aligned.index(at, offset);
+    if (now === readied || !host || !styled) return;
+    readied = now; refused = false; host.prepare(coming(at), study, native); translate(at);
+  }
+  /* 没有母语字幕就用机器翻译，离得最近的先翻，同时最多两句。没选过翻译服务的（MODEL_PROVIDER），一句都没发出去，到下一句再问 */
+  function translate(at = seconds) {
+    if (refused || !['assist', 'third'].some(role => automatic(role) && wants(role))) return;
+    for (const one of coming(at)) { if (translating >= 2) return; if (translations.get(one) === undefined) void fetchOne(one, study); }
+  }
+  async function fetchOne(one, from) {
+    translations.set(one, ''); translating += 1;
+    try { translations.set(one, (await api('translate_preview', { text: one, ...(from === 'ja' ? {} : { sourceLanguage: from, targetLanguage: native }) })).text || ''); offer(false); }
+    catch (error) { if (error?.message === 'MODEL_PROVIDER') { translations.delete(one); refused = true; offer(true); } else setTimeout(() => translations.get(one) || translations.delete(one), 15000); }
+    translating -= 1;
+    if (closed) return;
+    if (shown?.text === one && translations.get(one)) ['assist', 'third'].forEach((role, at) => { if (automatic(role)) host?.late(one, at, translations.get(one), 'machine'); });
+    translate();
   }
   /* 原文不是日文时，没亲自选过翻译服务就不把字幕发出去（services/runtime.cjs translate_preview）：说一声，点一下就选好 */
   let declined = false;
   function offer(on) { $('.vp-offer').hidden = !on || declined; }
   async function useGoogle() {
     try { await api('settings_save', { scope: 'translation', values: { provider: 'google' } }); } catch (error) { toast?.(videoError(error, locale)); return; }
-    offer(false); if (shown?.text) void translate(shown.text);
+    offer(false); refused = false; translate();
   }
   /* 招牌、歌词：ASS 自己写了摆在哪里，照放在原处，不进对话那几行 */
   let signKey = '';

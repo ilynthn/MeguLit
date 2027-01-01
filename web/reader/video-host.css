@@ -32,6 +32,16 @@ html:not(#v0):not(#v1) body.megulit-video-host.soft-shadow .megulit-hook-reader 
 html:not(#v0):not(#v1) body.megulit-video-host.soft-shadow:not(.is-shade) .megulit-hook-reader .sentence-text { filter: drop-shadow(0 calc(var(--megulit-ruby-unit, 1px) * .67) calc(var(--megulit-ruby-unit, 1px) * 1.67) rgb(0 0 0 / .65)); }
 html:not(#v0):not(#v1) body.megulit-video-host .sentence-text .megulit-ruby-base[data-megulit-reading]::before { font-weight: 500 !important; }
 
+/* 等注音的那一下整块一起不见，一起出来；没等到的，放着的时候不再补 */
+html:not(#v0):not(#v1) body.megulit-video-host.is-waiting :is(.megulit-hook-reader, .megulit-video-rows) { opacity: 0 !important; }
+html:not(#v0):not(#v1) body.megulit-video-host.is-unread:not(.is-revealed) .sentence-text .megulit-ruby-base::before { opacity: 0 !important; }
+html:not(#v0):not(#v1) body.megulit-video-host .sentence-text .megulit-ruby-base::before { transition: none !important; animation: none !important; }
+
+/* 译文和原文一起到的直接在，只有晚到的才淡入 */
+html:not(#v0):not(#v1) body.megulit-video-host:not(.late-assist) .megulit-cn-output { animation: none !important; }
+body.megulit-video-host.late-third [data-row=third] { animation: vs-late 160ms ease-out; }
+@keyframes vs-late { from { opacity: 0; } }
+
 /* 位置从不做动画，只有译文露出来时淡一下 */
 html:not(#v0):not(#v1) body.megulit-video-host :is(.sentence-text, .megulit-cn-row, [data-row]) { transition: opacity 120ms ease; }
 

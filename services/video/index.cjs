@@ -35,6 +35,16 @@ class Host {
     await worker.terminate();
   }
 }
+/* 要放日语片了：片子还在打开，先把分词组件叫醒（冷启动要小半秒），第一句出来时注音已经好了。
+   没装组件的不叫，叫了会去下载；也不等它，叫不醒不耽误播放 */
+function wake(db, id, learning) {
+  try {
+    const store = require('./store.cjs');
+    if (!/^ja\b/.test(store.row(db, id).study || store.lastStudy(db) || 'ja')) return;
+    const words = learning();
+    if (words.installed()) words.ready().catch(() => {});
+  } catch { /* 作品已经删了之类的，播放那边会说 */ }
+}
 const hosts = new Map();
 const hostOf = root => { if (!hosts.has(root)) hosts.set(root, new Host(root)); return hosts.get(root); };
 
@@ -68,4 +78,4 @@ if (!isMainThread && workerData?.video) {
     catch (error) { parentPort.postMessage({ id, error: /^[A-Z_]+$/.test(error?.message || '') ? error.message : 'VIDEO_SOURCE_BROKEN' }); }
   });
 }
-module.exports = { dispatch, captured, source, stop, shelf };
+module.exports = { dispatch, wake, captured, source, stop, shelf };
