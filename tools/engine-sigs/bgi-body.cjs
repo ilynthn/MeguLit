@@ -94,6 +94,26 @@ function screen(b,update){
  }
  return 0x54;
 }
+/* the engine's list of the words the script gave a reading: the layout's walk over it (a build each), and the callers that name the list
+   themselves -> its address in memory, 0 when not found or named in two ways (WordsAt in BgiBodySig.h) */
+const WORDS_WALK=['8b 70 24 33 db 85 f6 74 1e 8b ff 8b 06 50 57 e8 ?? ?? ?? ?? 83 c4 08 3b c7 75 05 39 5e 20 74',
+ '8b 76 24 85 f6 74 1e 8b 16 8b cf 53 e8 ?? ?? ?? ?? 83 c4 04 3b c7 75 06 83 7e 20 00 74',
+ '8b 70 24 57 85 f6 74 22 8b 7c 24 14 8b 0e 51 57 e8 ?? ?? ?? ?? 83 c4 08 3b c7 75 07 8b 46 20 85 c0 74'];
+function words(b,low,high){
+ const found=WORDS_WALK.map(p=>only(b,bytes(p))).filter(at=>at>=0);if(found.length!==1)return 0;
+ const walk=found[0];let list=0;
+ for(let i=16;i+5<=b.length;i++){
+  if(b[i]!==0xe8)continue;
+  const t=i+5+b.readInt32LE(i+1);if(t>walk||t<walk-0x28)continue;
+  for(let k=i-5;k>=i-16;k--){
+   if(b[k]!==0xb8&&b[k]!==0x68)continue;
+   const v=b.readUInt32LE(k+1);if(v&3||v<low||v>=high)continue;
+   if(list&&list!==v)return 0;
+   list=v;break;
+  }
+ }
+ return list;
+}
 /* code: Buffer of the code section, va: its address -> {draw, layer, display, clears:[va], calls:[va] of the typewriters' calls of Draw, update, plane, shown: va or null, seen, screen}; null unless one Draw serves every typewriter */
 function find(code,va){
  let hit=null;const calls=[];
@@ -105,5 +125,5 @@ function find(code,va){
  const layer=hit?layerOf(code,hit.draw):-1,window=shown(code);
  return layer<0?null:{draw:va+hit.draw,layer,display:hit.display,clears:clears(code,layer).map(o=>va+o),calls:calls.map(o=>va+o),update:va+hit.update,plane:hit.plane,shown:window?va+window.at:null,seen:window?.seen||null,screen:screen(code,hit.update)};
 }
-module.exports={find,glyphAt,layerOf,clears,shown,screen};
+module.exports={find,glyphAt,layerOf,clears,shown,screen,words,WORDS_WALK};
 if(require.main===module)for(const f of process.argv.slice(2)){const t=require('./bgi-draw.cjs').textOf(require('node:fs').readFileSync(f)),r=find(t.code,t.va);console.log(f,JSON.stringify(r,(k,v)=>typeof v==='number'?v.toString(16):v));}
