@@ -153,6 +153,8 @@
  // Settings page "关于" tab: title, version and the same credits.
  window.__megulitAboutPanel=()=>{const lang=window.__megulitI18n?.get?.()||'zh',t=T[lang]||T.zh;let ver='1.4.0',date='2026年 10月 18日';try{const v=JSON.parse(localStorage.getItem('megulit-version')||'null');if(v){ver=v[0]||ver;date=v[1]||date;}}catch{}
   const wrap=document.createElement('div');wrap.className='megulit-about-page';wrap.dataset.noI18n='';const h=document.createElement('h2');h.textContent=t.title;const vl=document.createElement('div');vl.className='megulit-about-version';const lab=document.createElement('span');lab.textContent=t.version;const val=document.createElement('b');val.textContent='';const dt=document.createElement('span');dt.className='date';dt.textContent=t.date;vl.append(lab,val,dt);wrap.append(h,credits(t));return wrap;};
+ /* the language is picked on this very page: it is written again in the new one */
+ addEventListener('megulit-language-change',()=>{for(const page of document.querySelectorAll('.megulit-about-page'))page.replaceWith(window.__megulitAboutPanel());});
  const scan=()=>{for(const m of document.querySelectorAll('.about-modal'))decorate(m);};
  new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true});
  const prev=window.__megulitI18n?.set;if(prev)window.__megulitI18n.set=v=>{prev(v);for(const m of document.querySelectorAll('.about-modal'))delete m.dataset.megulitAboutLang;scan();};

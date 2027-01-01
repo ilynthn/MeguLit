@@ -27,15 +27,19 @@
   if(label?.closest('.megulit-cn-dialog .megulit-menu-content :is(.megulit-ac-switches,.mg-switches,.megulit-emb-rows,.megulit-log-toggles,.mg-anki-group)'))return;
   if(input?.type==='checkbox'&&target!==input&&!label.matches('.switch')&&!target.closest('button,a,select,textarea,input'))e.preventDefault();
  },true);
+ /* a switch is named after its label, and again when the label's words change (the language, a note added later) */
+ const named=new WeakSet();
+ function name(input){const label=input.closest('label');if(!label||input.hasAttribute('aria-label')&&!named.has(input))return;
+  named.add(input);const words=label.textContent.trim();if(input.getAttribute('aria-label')!==words)input.setAttribute('aria-label',words);}
  function apply(){
   for(const [selector,key]of [['[name=galRelocateWaitMarker]','move'],['[name=galHideWaitMarker]','hide'],['[data-hook-pref=hookHide]','hook'],['[data-hook-pref=hookAutoStart]','auto']]){
-   for(const input of document.querySelectorAll(selector)){const label=input.closest('label');if(label){const tip=text(key);if(label.title!==tip)label.title=tip;input.setAttribute('aria-description',tip);if(!input.hasAttribute('aria-label'))input.setAttribute('aria-label',label.textContent.trim());}}
+   for(const input of document.querySelectorAll(selector)){const label=input.closest('label');if(label){const tip=text(key);if(label.title!==tip)label.title=tip;input.setAttribute('aria-description',tip);name(input);}}
   }
   // Apply the settings switch to the original inputs, including late-mounted menu sections.
   for(const input of document.querySelectorAll('.megulit-cn-dialog input[type=checkbox]')){
    if(!input.classList.contains('switch'))input.classList.add('switch');
    if(!input.hasAttribute('role'))input.setAttribute('role','switch');
-   const label=input.closest('label');if(label&&!input.hasAttribute('aria-label'))input.setAttribute('aria-label',label.textContent.trim());
+   name(input);
   }
   for(const scan of document.querySelectorAll('.megulit-cn-dialog details:has([name=galScanX])')){const summary=scan.querySelector(':scope>summary');if(summary){summary.dataset.noI18n='';if(summary.textContent!==text('scan'))summary.textContent=text('scan');summary.title=text('scanTip');}}
   for(const mode of document.querySelectorAll('[data-hook-mode]')){const summary=mode.closest('.megulit-hook-main')?.querySelector('[data-hook-summary]');if(summary&&summary.title!==mode.textContent)summary.title=mode.textContent;}

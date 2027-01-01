@@ -450,8 +450,8 @@
     if(action==='remove')setTimeout(()=>loadSpeakers(false),4000);else setTimeout(refreshPack,400);}catch(e){busy.delete(v.uuid);if(lastPack)renderPack(lastPack);
     voiceStatus.textContent=voiceError(e);act.disabled=false;}};
   refreshPack();
-  voice.append(button('保存语音设置',()=>saveAll(voiceStatus)),Object.assign(button('刷新声音列表',()=>loadSpeakers(true)),{title:{en:'Starts the speech engine if needed and re-reads the installed voices. Downloads and deletions refresh the list by themselves, so this is rarely needed',
-   ja:'必要なら音声エンジンを起動し、インストール済みの声を読み直します。ダウンロードや削除のあとは自動で更新されるので、普段は押す必要はありません'}[(window.__megulitI18n?.get?.()||'zh').slice(0,2)]||'需要时启动语音引擎，重新读取已安装的声音。下载或删除声音后会自动刷新，平时一般不用点'}),
+  const packLanguage=()=>{if(lastPack)renderPack(lastPack);};addEventListener('megulit-language-change',packLanguage);dialog?.addEventListener('close',()=>removeEventListener('megulit-language-change',packLanguage),{once:true});
+  voice.append(button('保存语音设置',()=>saveAll(voiceStatus)),Object.assign(button('刷新声音列表',()=>loadSpeakers(true)),{title:'需要时启动语音引擎，重新读取已安装的声音。下载或删除声音后会自动刷新，平时一般不用点'}),
    voiceStatus,pack);
   const hookBox=el('section');hookBox.className='megulit-v4-hook';
    const hookStatus=el('small');hookBox.append(el('h4','Hook 诊断'));const hook=el('small');hook.dataset.v4Hook='';hookBox.append(hook,button('重新枚举／恢复文本',()=>send({
