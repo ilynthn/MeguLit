@@ -2264,7 +2264,8 @@
   b.textPlaceTurnOver = turnOver;
   const turn = () => { const m = next; unhold(turning); turning = null; next = null; if (m) pagePlaced(m); };
   /* the first characters of the very page that is up, taken down and drawn again: the rest comes a few ms later (records of 16 characters) */
-  const partial = m => { if (!turning || pressAt >= placedAt || !redrawn()) return false; const now = solidText(m.lines.map(l => l?.text).join('')); return now.length >= 4 && now.length < turned.length && turned.startsWith(now); };
+  /* after a press too when they are the very rows of it (core/engine-body.cjs keeps their numbers) */
+  const partial = m => { if (!turning || !redrawn() || pressAt >= placedAt && !m.lines.every(l => page.lines.some(x => x.id === l?.id))) return false; const now = solidText(m.lines.map(l => l?.text).join('')); return now.length >= 4 && now.length < turned.length && turned.startsWith(now); };
   /* page.newestWaits: a page of one new row shows nothing before its sentence is here */
   const unread = m => profileOn('page.newestWaits') && m.lines.length === 1 && !page.lines.some(l => l.id === m.lines[0].id) && !readNow(m);
   /* 2026-12-25 (RealLive, cloud run: the last sentence stood after its speaker's name, the next one began left of it): the window is painted only inside its
