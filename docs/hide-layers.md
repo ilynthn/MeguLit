@@ -281,7 +281,7 @@ blurred under a menu, or shows other text than the line, and is back; HookBridge
 text area, glyph height and where lines begin; kept per exe on this PC by `core/engine-learned.cjs` and sent back as `KNOWN v=1 ...`, so the next
 start hides its first line. A line whose glyphs do not add up there: `known none`, and it learns again), `holdKnown` (sent only while the
 original is to be hidden: before the first `LINE` of a start, what stands at the kept place is left out while it is being typed and for 0.6 s
-after its last new character, three times; the core
+after its last new character, three times, and from `COMING 1`, a text hook has the first sentence but not its end, to `COMING 0`, 6 s at most; the core
 starts such a game with the hide on, `core/gpu-known.cjs`), `ink` (` color=rrggbb` in `ToMe_CHARS`: the vertex colour of the letters, Direct3D 9
 and 11; nothing where they are drawn white or the DLL came after the input layout).
 

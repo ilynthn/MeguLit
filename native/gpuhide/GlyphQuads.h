@@ -170,7 +170,9 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
     draw it, and until then it stood there. Before the first LINE of a start, what Adopt would take for the text is kept out for HoldMs at
     most; the sentence comes and it stays out, or it does not and it is the game's. Three times in a start, no more: a title may look like the text.
     2027-01-02 (うたわれるもの, from the beginning: on the screen for 0.3 s): a sentence that is typed is handed over when it is complete, so the moment
-    counts from its last new character (heldMost: as many as any frame had) */
+    counts from its last new character (heldMost: as many as any frame had). COMING 1: a text hook has the first sentence and has not handed it over
+    (it waits for the end of it, 0.5 s; 3 s on a busy PC): kept out until COMING 0 and the moment after, ComingMs at most */
+ static const unsigned ComingMs = 6000; unsigned comingAt = 0; void Coming(bool on, unsigned now) { comingAt = on ? (now ? now : 1) : 0; }
  bool holdKnown = false; unsigned heldAt = 0, heldLast = 0, heldTimes = 0, heldFrame = 0; size_t heldNow = 0, heldMost = 0;
  void HoldKnown(const std::vector<Quad> &q, unsigned tw, unsigned th, void *rt, unsigned rtW, unsigned rtH, unsigned now, std::vector<int> &drop) {
   if (!holdKnown || !remember || !kept || learned || lineAt || readOnly || bodyRecheck || texRt) return;
@@ -181,8 +183,8 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   auto inside = [&](const Quad &x) { return x.x0 >= mem.left - mem.gh && (anyRow || (x.y0 >= mem.y && x.y1 <= mem.y1)); };
   typename Adds::Call c; const bool read = adds.on && adds.Read(q, tw, th, c); std::vector<int> mine;
   for (size_t i = 0; i < q.size(); i++) if (inside(q[i]) && (tall(q[i]) || (read && c.part[i] >= 0))) mine.push_back((int)i);
-  if (mine.empty()) return; if (!up) { if (heldTimes >= 3) return; heldTimes++; heldAt = now; heldNow = heldMost = 0; } heldLast = now;
-  if (heldFrame != frameNo) { heldFrame = frameNo; heldNow = 0; } heldNow += mine.size(); if (heldNow > heldMost) { heldMost = heldNow; heldAt = now; }
+  if (mine.empty()) return; const bool coming = comingAt && now - comingAt < ComingMs; if (!up) { if (heldTimes >= 3 && !coming) return; heldTimes++; heldAt = now; heldNow = heldMost = 0; } heldLast = now;
+  if (heldFrame != frameNo) { heldFrame = frameNo; heldNow = 0; } heldNow += mine.size(); if (heldNow > heldMost) { heldMost = heldNow; heldAt = now; } if (coming) heldAt = now;
   if (now - heldAt < Adds::HoldMs) drop = mine;
  }
  /* OPT ink (2027-01-01, dark letters in a near-white box drawn white by the reader): the colour the game gives its letters with the draw itself. A letter is drawn
@@ -209,10 +211,10 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
  void Adopt(void *tex, unsigned tw, unsigned th, void *rt, unsigned rtW, unsigned rtH, const std::vector<Quad> &q, unsigned now) {
   if (!remember || bodyRecheck || readOnly || texRt || !(learned || kept) || !Armed(now) || LearnedAtlas(tex) || labelTex.count(tex)) return;
   if (rtW != mem.rtW || rtH != mem.rtH || bbW != mem.bbW || bbH != mem.bbH || mem.direct != !rt || !mem.sheets.count({ tw, th })) return;
-  auto g = groups.find(GroupKey(rt, tex)); bool ours = false, begins = false; const bool anyRow = adds.on && mem.grows;
+  auto g = groups.find(GroupKey(rt, tex)); bool ours = false, begins = false; const bool anyRow = adds.on && mem.grows, held = !learned && heldAt && (int)(lineAt - heldLast) < 200 && heldLast - heldAt < Adds::HoldMs; // the one that was being held
   for (auto &x : q) {
    if (!GlyphLike(x, tw, th) || std::fabs((x.y1 - x.y0) - mem.gh) > (std::max)(1.5f, mem.gh * 0.08f)) continue;
-   if (g != groups.end()) { auto it = g->second.keys.find(CellKey(x)); if (it != g->second.keys.end() && (int)(it->second.firstAt - (lineAt - 3000)) < 0) continue; }
+   if (!held && g != groups.end()) { auto it = g->second.keys.find(CellKey(x)); if (it != g->second.keys.end() && (int)(it->second.firstAt - (lineAt - 3000)) < 0) continue; }
    if (x.x0 >= mem.left - mem.gh * 0.6f && x.x0 <= mem.right + mem.gh * 0.6f && (anyRow || (x.y0 >= mem.high - 2 && x.y0 <= mem.low + 2))) { ours = begins = true; break; }
    if (learned && rt == areaRt) for (const std::vector<Rect> *v : { &rowsNow, &rowsBefore }) for (auto &r : *v) if (std::fabs(r.y0 - x.y0) <= 1 && std::fabs(r.y1 - x.y1) <= 1 && x.x0 > r.x0 - mem.gh * 2 && x.x0 < r.x1 + mem.gh * 2) ours = true;
   }
