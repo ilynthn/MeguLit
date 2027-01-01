@@ -195,7 +195,7 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 /* 没翻开的牌左下角写着具体类型；牌缩到三分之一大小，所以这里的字很大 */
 .hc-tag{position:absolute;left:22px;bottom:22px;z-index:2;padding:4px 20px;border-radius:12px;background:rgb(14 9 9 / .82);color:#fff;font:600 36px/52px var(--nav-sans)}
 /* 长的类型名（ドキュメンタリー）小一号，不被旁边的牌压住 */
-.hc-tag.is-long{padding:4px 10px;font-size:30px}
+.hc-tag.is-long{padding:4px 8px;font-size:30px}
 .hd-kind{position:absolute;left:8px;bottom:8px;z-index:2;padding:0 8px;border-radius:4px;background:rgb(14 9 9 / .82);color:#fff;font:600 12px/20px var(--nav-sans)}
 /* 下载 / 开始游玩 / 详情这组按钮在任何宽度、三个分区、装没装都钉在信息栏右下角：右边对齐信息栏的内边距，底边和小图条底边齐（2026-12-18 店主）。
    下载状态那行出现时贴在按钮上面 */
