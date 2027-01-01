@@ -3,7 +3,7 @@
 /* 播放页的操作：进度条上的小图和台词、字幕菜单、台词列表、一句一句地听、收藏一句。真实页面在无头 Edge 里点。 */
 const assert = require('node:assert/strict'), { test, before, after } = require('node:test'), path = require('node:path'), { pathToFileURL } = require('node:url');
 const { stage, hasEdge, V, LAYER } = require('./helpers/video-stage.cjs');
-const skip = hasEdge ? false : '没有 Edge', SAY = { start: 2, end: 4 };
+const skip = hasEdge ? false : '没有 Edge';
 /* 三句话：前两句挨着，第二句后面空十几秒 */
 const say = list => [[2, 4], [5, 7], [20, 22]].map(([start, end], at) => ({ start, end, text: list[at] }));
 const FILM = { '/film.mkv': [['ja', say(['王都が見えてきたね', '現金なもんだ', '人生のほうが長いんだ'])], ['zh', say(['看得到王都了呢', '真是够现实的', '今后的人生还很长'])], ['en', say(['I can see the capital.', 'How mercenary.', 'Life is longer.'])]] };
@@ -43,6 +43,8 @@ test('字幕菜单：一种语言一组，名字不重复，选的时候不盖�
   await key('c'); await video.until("!document.querySelector('.vp-menu').hidden", '菜单'); await video.sleep(300);
   const menu = await ev(BOX('.vp-menu')), line = await ev(`(b=>({top:b.top,right:b.right}))(${LAYER}.querySelector('.sentence-text').getBoundingClientRect())`);
   assert.ok(menu.bottom <= line.top || menu.left >= line.right, `菜单 ${JSON.stringify(menu)} 压在字幕 ${JSON.stringify(line)} 上`);
+  await at(5.2); await video.until(`!${LAYER}.querySelector('.sentence-text')?.textContent.trim()`, '说完了'); await video.sleep(200);
+  assert.deepEqual(await ev(BOX('.vp-menu')), menu, '换句时菜单不跟着挪'); await ev(`${V}.pause()`);
   await ev("document.querySelector('[data-page=assist]').click()");
   const names = await ev("[...document.querySelectorAll('.vp-menu [data-pick]')].map(b=>b.textContent)");
   assert.equal(new Set(names).size, names.length, names.join()); assert.equal(names[0], '中文', '自己的语言排第一');
@@ -50,6 +52,7 @@ test('字幕菜单：一种语言一组，名字不重复，选的时候不盖�
 });
 
 test('台词列表：画面不缩，能搜，一点就收藏，还能撤销', { skip, timeout: 60000 }, async () => {
+  await at(5.5); await ev(`${V}.pause()`); await video.sleep(300);
   const wide = (await ev(BOX('.vp-video'))).width, size = () => ev(`getComputedStyle(${LAYER}.querySelector('.sentence-text')).fontSize`), font = await size();
   await key('l'); await video.until("document.querySelectorAll('.vp-panel [data-line]').length===3", '三句'); await video.sleep(400);
   assert.equal((await ev(BOX('.vp-video'))).width, wide); assert.equal(await size(), font, '字号不变');
@@ -57,9 +60,9 @@ test('台词列表：画面不缩，能搜，一点就收藏，还能撤销', { 
   assert.ok(line <= panel.left && bar.right <= panel.left + 1, '字幕和操作条都让开列表');
   const find = text => ev(`(()=>{const i=document.querySelector('.vp-find input');i.value=${JSON.stringify(text)};i.dispatchEvent(new Event('input',{bubbles:true}));return [...document.querySelectorAll('.vp-panel li:not([hidden]) b')].map(b=>b.textContent)})()`);
   assert.deepEqual(await find('人生'), ['人生のほうが長いんだ']); assert.deepEqual(await find('够现实'), ['現金なもんだ'], '译文也搜得到'); assert.equal((await find('没有这句')).length, 0); assert.equal((await find('')).length, 3);
-  const kept = async () => (await video.service.call({ action: 'saved_sentences' }).catch(() => null)), star = "document.querySelector('.vp-panel [data-star=\"1\"]')";
+  const star = "document.querySelector('.vp-panel [data-star=\"1\"]')";
   await ev(`${star}.click()`); await video.until(`${star}.ariaPressed==='true'&&!!document.querySelector('.vp-toast button')`, '收藏了');
-  await ev("document.querySelector('.vp-toast button').click()"); await video.until(`${star}.ariaPressed==='false'`, '撤销了'); void kept;
+  await ev("document.querySelector('.vp-toast button').click()"); await video.until(`${star}.ariaPressed==='false'`, '撤销了');
   await key('l');
 });
 

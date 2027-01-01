@@ -92,10 +92,10 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     const box = root.getBoundingClientRect(), side = panelName ? wideOf(panel) : 0, middle = box.width - 2 * (side + 24), clear = !side ? null : middle >= box.width * 0.5 ? { left: box.left + side + 24, width: middle } : { left: box.left + 24, width: box.width - side - 48 };
     host.layout({ stage: { left: box.left, top: box.top, width: box.width, height: box.height }, clear, floor: $('.vp-bar').getBoundingClientRect().height + 8, under: wants('third') ? 2 : 1, up: look.lift, mode: look.mode, place: look.place, back: look.back, assistSize: look.assistSize, thirdSize: look.thirdSize, assistFade: look.assistFade, thirdFade: look.thirdFade, swapped: look.swapped, reveal: video.paused });
   }
-  new ResizeObserver(place).observe(root);
+  new ResizeObserver(() => { textTop = textRight = 0; place(); }).observe(root);
   /* 毛玻璃底：字幕那一层模糊不到画面，由这里垫在它下面 */
   function plates(boxes) {
-    const below = boxes.filter(box => box.top > innerHeight / 2); textTop = below.length ? Math.min(...below.map(box => box.top)) : 0; textRight = Math.max(0, ...below.map(box => box.left + box.width)); if (!menu.hidden) putMenu();
+    const below = boxes.filter(box => box.top > innerHeight / 2); for (const box of below) { textTop = Math.min(textTop || Infinity, box.top); textRight = Math.max(textRight, box.left + box.width); }
     const home = $('.vp-plates'), list = look.back === 'glass' ? boxes : [], edge = root.getBoundingClientRect();
     while (home.children.length > list.length) home.lastChild.remove();
     while (home.children.length < list.length) home.append(document.createElement('i'));
@@ -504,19 +504,21 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
       <div class="vp-more"><button type="button" data-tool="file">${escape(w.loadFile)}</button><button type="button" data-tool="link">${escape(w.loadLink)}</button><button type="button" data-tool="more">${escape(w.settings)}</button></div>
       <form class="vp-link" data-subtitle hidden><input type="url" autocomplete="off" spellcheck="false" placeholder="${escape(w.subtitleLink)}" aria-label="${escape(w.subtitleLink)}" required><button class="mg-btn">${escape(w.loadLink)}</button></form>`;
   }
-  /* 菜单停在字幕上面，选的时候看得见字幕跟着变；窗口太矮放不下就照旧贴着操作条 */
-  function putMenu() {
-    const anchor = $(`[data-vp=${menuName}]`).getBoundingClientRect(), edge = stage.getBoundingClientRect(), by = zoom(), side = panelName ? wideOf(panel) : 0, floor = 116 * by, above = textTop ? edge.bottom - textTop + 16 : floor, room = edge.height - 56;
+  /* 菜单停在字幕上面，选的时候看得见字幕跟着变；窗口太矮放不下就照旧贴着操作条。
+     字幕最高到过哪里按这个窗口大小里见过的算，打开以后就不再挪：换句时菜单不跟着跳，鼠标点得准 */
+  let raised = 0;
+  function putMenu(opening = false) {
+    const anchor = $(`[data-vp=${menuName}]`).getBoundingClientRect(), edge = stage.getBoundingClientRect(), by = zoom(), side = panelName ? wideOf(panel) : 0, floor = 116 * by, above = edge.bottom - (textTop || edge.top + edge.height * 0.72) + 16, room = edge.height - 56;
     menu.style.right = Math.max(side + 24, Math.min(edge.right - anchor.right - 8, edge.width - wideOf(menu) - 24)) / by + 'px';
     /* 列表太长就在字幕上面这一段里滚 */
-    const raise = above > floor && room - above >= 240 && (menuName === 'subtitles' || textRight > menu.getBoundingClientRect().left - 16);
-    menu.style.bottom = (raise ? above : floor) / by + 'px'; menu.style.maxHeight = raise ? (room - above) / by + 'px' : '';
+    if (opening) raised = above > floor && room - above >= 240 && (menuName === 'subtitles' || textRight > menu.getBoundingClientRect().left - 16) ? above : 0;
+    menu.style.bottom = (raised || floor) / by + 'px'; menu.style.maxHeight = raised ? (room - raised) / by + 'px' : '';
     lookupHost.hole(menu.getBoundingClientRect());
   }
   function openMenu(name) {
     if (menuName === name && !menu.hidden) { shut(); return; }
     if (!play) return;
-    menuName = name; menuPage = ''; menu.dataset.menu = name; menu.innerHTML = menuHTML(name); menu.hidden = false; putMenu();
+    menuName = name; menuPage = ''; menu.dataset.menu = name; menu.innerHTML = menuHTML(name); menu.hidden = false; putMenu(true);
     (menu.querySelector('[aria-checked=true]') || menu.querySelector('button'))?.focus({ preventScroll: true });
     wake();
   }
