@@ -77,7 +77,8 @@ test('主窗口切页后释放旧页面、监听器和淡出的光晕', { timeou
         samples.push(await listeners(target, type));
       }
       t.diagnostic(`${type} ${samples.join('/')}`);
-      assert.ok(samples.at(-1) <= samples[0], `${label}退出后仍在增加监听器`);
+      // 有的模块第一次用到才载入，只加一次监听器，机器忙时会晚一两轮；漏掉的是每轮都涨
+      assert.ok(samples.at(-1) <= samples[3], `${label}退出后仍在增加监听器`);
     });
   }
   // 详情的异步请求也会暂时引用页面，直接在常驻滚动容器上数退出后留下的监听器

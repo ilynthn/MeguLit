@@ -59,8 +59,10 @@ test('a long start stays on the button and can be cancelled there',async t=>{
   const open=id=>page.evaluate(id=>{window.__megulitTest.navigate('library');window.__megulitTest.navigate('game',id);},id);
   const play=page.locator('.dh-bar .dh-primary'),label=play.locator('.dh-label');
   const says=text=>page.waitForFunction(text=>document.querySelector('.dh-bar .dh-primary .dh-label')?.textContent===text,text);
+  /* real time must not go on between two steps: on a busy machine the words have already changed when they are looked at */
+  const hold=async()=>page.clock.pauseAt(await page.evaluate(()=>Date.now())+1000);
   await page.evaluate(()=>window.__megulitTest.navigate('game'));
-  await play.waitFor();const idle=await label.textContent();
+  await play.waitFor();const idle=await label.textContent();await hold();
   await play.click();await says(words[language][0]);
   assert.equal(await play.isDisabled(),true,'a second click of a double click does nothing');
   await page.clock.fastForward(30000);await page.clock.fastForward(30000);await page.clock.runFor(1000);
@@ -78,7 +80,7 @@ test('a long start stays on the button and can be cancelled there',async t=>{
   assert.equal(await play.isDisabled(),false);
   assert.equal(await page.locator('dialog[open]').count(),0,'cancelling is not reported as a failure');
   /* the window loaded again while the service still waits for the game */
-  const again=async()=>{await play.click();await says(words[language][0]);await page.reload();await page.waitForFunction(()=>window.__MEGULIT_READY__);
+  const again=async()=>{await play.click();await says(words[language][0]);await page.clock.resume();await page.reload();await page.waitForFunction(()=>window.__MEGULIT_READY__);await hold();
    await page.evaluate(()=>window.__megulitTest.navigate('game'));await page.clock.runFor(500);await says(words[language][0]);};
   await again();await page.clock.runFor(5000);await says(words[language][1]);
   await play.click();await page.clock.runFor(1000);await says(idle);
