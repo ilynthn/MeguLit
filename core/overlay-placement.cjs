@@ -186,7 +186,6 @@ class OverlayPlacement {
       if (known.size >= 12) known.delete(known.keys().next().value);
       const note = { at: Date.now(), top, foot, message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), ...this.tagsOf(found.tags, kx, ky), client: this.client.slice() } };
       const icons = found ? note.message.rects[found.boxes.findIndex(b => b.icons)] : null;
-      if (found?.tags?.length) this.tagged = true;
       if (!vertical && found) this.doubted(note, had, text);
       if (!vertical && found) this.keepIcons(note, icons ? note.message.rects.indexOf(icons) : -1, known);
       if (!vertical) this.sceneryOut(note, known, had);
@@ -240,17 +239,16 @@ class OverlayPlacement {
   }
   /* 2027-01-02 (うたわれるもの 散りゆく者への子守唄（传颂之物）): the rows of a told line and of a spoken one stand at the same place and nothing in the text says
      which it is; the picture of the place, taken under the one, stood for the other, and the readings were printed on the name's tag. The tag alone is
-     looked for under every line, from the first one seen on; until then under the first lines of the game */
+     looked for under every line. A skip passes its lines faster than that: none is taken */
   lookTag(note, rects, key, text) {
     const line = key + '|' + text;
-    if (this.tagLine === line || !this.tagged && (this.tagLooks = (this.tagLooks || 0) + 1) > 40) return;
+    if (this.tagLine === line) return;
     this.tagLine = line; clearTimeout(this.tagTimer);
     this.tagTimer = setTimeout(async () => {
       let image = null; try { image = await this.picture(); } catch {}
       if (this.tagLine !== line || !this.on || !(image?.width > 0) || !this.client[0]) return;
       const kx = image.width / this.client[0], ky = image.height / this.client[1], heights = rects.map(r => r[3]).sort((a, z) => a - z);
       const found = require('./drawn-text.cjs').nameTags(image, Math.min(...rects.map(r => r[1])) * ky, Math.max(...rects.map(r => r[1] + r[3])) * ky, Math.min(...rects.map(r => r[0])) * kx, heights[heights.length >> 1] * ky);
-      if (found.length) this.tagged = true;
       const tags = this.tagsOf(found, kx, ky);
       if (JSON.stringify(tags.tags) === JSON.stringify(note.message?.tags)) return;
       note.message = { ...(note.message || { type: 'textPlaceDrawn', rects: null, client: this.client.slice() }), tags: undefined, ...tags };
