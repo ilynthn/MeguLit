@@ -17,6 +17,8 @@
 // The game takes its text window off the screen by hiding the window's sprites (PalSpriteViewCtrl; the script's "text off" before a
 // transition, a right click) and leaves the line in them until the next one is drawn, which can be seconds later. The dialogue's sprite is
 // followed: ToMe_DRAWRUN engine=softpal window=0|1. The next line is drawn while the window is still away and shown right after.
+// 2027-01-02 (S22 of the cloud runs, back to the title screen): the sprite went without that call, and the last line stood on the title screen until
+// the next one was drawn. So the game is also asked at every look whether the sprite is on the screen (PalSpriteViewIs, seen below).
 // A build whose dialogue call was not found never gets here: the write-back hides its line as before.
 #pragma once
 #include <cstdint>
@@ -43,7 +45,7 @@ struct Page {
   bool on = false, drawing = false, shown = false, waiting = false, sure = false, hidden = false;
   Call call; std::vector<Reading> markup;
   uintptr_t sprite = 0; unsigned long thread = 0; // of the dialogue
-  uintptr_t window = 0; bool away = false; // the sprite of the last line taken, whatever became of the line, and what was said of it
+  uintptr_t window = 0; bool away = false; int unlike = 0; // the sprite of the last line taken, whatever became of the line, and what was said of it
   long px = 0, py = 0, canvasW = 0, canvasH = 0; unsigned message = 0;
   std::vector<Glyph> glyphs;
   Pixel *pixels = nullptr; long width = 0, height = 0; std::vector<Pixel> empty, full, before; // the sprite without the line and with it
@@ -52,9 +54,11 @@ struct Page {
   void clear(bool restored = false) { if (shown) (restored ? EngineBody::Restored : EngineBody::Cleared)("softpal", message); shown = false; }
   void forget() { clear(); call = Call(); drawing = waiting = sure = hidden = false; sprite = 0; glyphs.clear(); empty.clear(); full.clear(); }
   static void Window(bool shown_) { Msg::Log("ToMe_DRAWRUN engine=softpal window=%d", (int)shown_); }
-  void leave(bool gone) { if (gone != away) { away = gone; Window(!gone); } }
+  void leave(bool gone) { unlike = 0; if (gone != away) { away = gone; Window(!gone); } }
   // the game shows or hides a sprite; followed while the hide is off too, or the window would come back unseen
   void view(uintptr_t of, bool visible) { if (window && of == window) leave(!visible); }
+  // whether the game has the sprite on the screen (-1: it does not say), asked from outside: twice the same answer, or a picture change in between counts
+  void seen(uintptr_t of, int visible) { if (!window || of != window || visible < 0 || away == !visible) { unlike = 0; return; } if (++unlike > 1) leave(!visible); }
   // the game gave a sprite back: the line went with it, and its number can be another sprite's next
   void released(uintptr_t of) { if (!window || of != window) return; if (of == sprite) forget(); window = 0; }
   // -> the picture on the screen is not the one asked for: repaint() on the game's thread. Asked at every look, not only when the hide

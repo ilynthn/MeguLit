@@ -255,7 +255,15 @@ namespace PalPos
       AcquireSRWLockExclusive(&Lock);
       bool owed = Body.enable(on);
       DWORD thread = Body.thread;
+      const uintptr_t window = on ? Body.window : 0;
       ReleaseSRWLockExclusive(&Lock);
+      if (window)
+      {
+        const int visible = Visible(window); // the game's own export: nothing of ours locked
+        AcquireSRWLockExclusive(&Lock);
+        Body.seen(window, visible);
+        ReleaseSRWLockExclusive(&Lock);
+      }
       if (owed)
         EngineBody::OnGameThread(thread, Repaint);
     }
