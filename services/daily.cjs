@@ -29,14 +29,19 @@ const DROPPED_SOURCES=new Set(['inside']);
 const blocked=n=>DROPPED_SOURCES.has(String(n?.sourceId||''))||String(n?.source||'')==='インサイド'||REAL_PEOPLE.test([n?.title,n?.summary,...(Array.isArray(n?.tags)?n.tags:[])].map(x=>String(x||'')).join(' '))||BLOCKED.test([n?.title,n?.summary,...(Array.isArray(n?.tags)?n.tags:[])].map(x=>String(x||'')).join(' '));
 const sensitive=n=>SENSITIVE.test(String(n.title||'')+' '+String(n.summary||''));
 /* 类型：一条新闻可以算几类（小说改编漫画的消息，小说和漫画都算）。cat 是中转给的栏目，来源自己分好类的（types）直接用 */
-const TYPES_OF=['game','novel','manga','anime','live'];
+const TYPES_OF=['game','novel','manga','anime','jdrama','usdrama','film'];
 const LIVE=/実写(?!群像)|(?<!ボイス|サウンド|音声)ドラマ(?!CD|ティック|チック)|連ドラ|大河|日曜劇場|朝ドラ|(?<!アニメ)映画[『「]|live-action/i,COMIC=/漫画|マンガ|コミック|コミカライズ|連載|単行本|読切|読み切り/,NOVEL=/小説|ラノベ|ライトノベル|文庫/,ANIME=/アニメ|放送|声優|主題歌/,GAME=/ゲーム|Steam|Switch|PS5|プレイアブル/i;
+/* 真人影视分成日剧、美剧、电影；只说「真人化」、看不出是哪种的，日剧和电影里都列 */
+function liveTypes(t){
+ const list=[...(/海外ドラマ|米(?:国)?ドラマ|アメリカのドラマ/.test(t)?['usdrama']:/ドラマ|大河|日曜劇場|朝ドラ|\bseries\b/i.test(t)?['jdrama']:[]),...(/映画|劇場版|\b(?:movie|film)\b/i.test(t)?['film']:[])];
+ return list.length?list:['jdrama','film'];
+}
 function newsTypes(n){
- const given=(Array.isArray(n?.types)?n.types:[]).filter(t=>TYPES_OF.includes(t));if(given.length)return [...new Set(given)];
- const t=String(n?.title||''),has=(re,type)=>re.test(t)?[type]:[];
- if(n?.cat==='ln')return ['novel',...has(COMIC,'manga'),...has(/アニメ/,'anime'),...has(LIVE,'live')];
- if(n?.cat==='acg'){const own=String(n?.sourceId||'')==='natalie'?'manga':'anime';const list=[...has(LIVE,'live'),...has(COMIC,'manga'),...has(NOVEL,'novel'),...has(GAME,'game'),...has(ANIME,'anime')];return [...new Set(list.length?list:[own])];}
- return ['game',...has(/アニメ化|TVアニメ/,'anime'),...has(/実写(?:映画|ドラマ|版|化)/,'live')];
+ const given=(Array.isArray(n?.types)?n.types:[]).flatMap(t=>t==='live'?liveTypes(String(n?.title||'')):[t]).filter(t=>TYPES_OF.includes(t));if(given.length)return [...new Set(given)];
+ const t=String(n?.title||''),has=(re,type)=>re.test(t)?[type]:[],live=re=>re.test(t)?liveTypes(t):[];
+ if(n?.cat==='ln')return ['novel',...has(COMIC,'manga'),...has(/アニメ/,'anime'),...live(LIVE)];
+ if(n?.cat==='acg'){const own=String(n?.sourceId||'')==='natalie'?'manga':'anime';const list=[...live(LIVE),...has(COMIC,'manga'),...has(NOVEL,'novel'),...has(GAME,'game'),...has(ANIME,'anime')];return [...new Set(list.length?list:[own])];}
+ return ['game',...has(/アニメ化|TVアニメ/,'anime'),...live(/実写(?:映画|ドラマ|版|化)/)];
 }
 function cleanNews(d){
  /* extra：新来源的新闻（relay/src/daily.js EXTRA_FEEDS），旧版应用看不到这一栏 */

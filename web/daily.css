@@ -36,7 +36,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & .cf{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:0 48px;align-items:start;margin-top:-24px}
 & .cf.cf-solo{display:block;margin-top:0}
 & .cf-head{display:flex;align-items:center;justify-content:space-between;gap:16px;height:32px;margin-bottom:24px}
-& .cf-news{min-width:0}
+& .cf-news{min-width:0;container-type:inline-size}
 & .cf.is-alone{grid-template-columns:minmax(0,1fr)}
 & .cf-main{display:grid;grid-template-columns:minmax(0,1fr);gap:32px;min-width:0}
 & .cf.is-swap :is([data-cf=top],[data-cf=works],[data-cf=list]){opacity:0}
@@ -52,11 +52,19 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & .cf .dl-fig.is-whole img,& .cf .dl-fig.is-cover img{object-fit:contain;object-position:50% 50%}
 & .cf .dl-fig-fail{display:none}
 & .cf-item.is-plain>a{grid-template-columns:minmax(0,1fr)!important}
-& .cf-lead.has-cover>a{grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:24px;align-items:start}
+/* 竖封面按右边三条的高度定宽，两边一样高；文字下面的空处是两条新闻标题 */
+& .cf-lead.has-cover{display:grid;grid-template:1fr auto/calc(25.3cqw + 18px) minmax(0,1fr);gap:16px 24px}
+& .cf-lead.has-cover>a{display:grid;grid-area:1/1/3/3;grid-template:subgrid/subgrid;gap:inherit;align-items:start}
+& .cf-lead.has-cover .dl-fig{grid-area:1/1/3/2}
+& .cf-lead.has-cover .cf-copy{grid-area:1/2}
+& .cf-under{z-index:1;display:grid;grid-area:2/2;gap:12px;padding-top:16px;border-top:1px solid var(--cm-row-line)}
+& .cf-under .cf-item h3{-webkit-line-clamp:2}
+& .cf-under .cf-copy{gap:4px}
 & .cf-lead.has-cover h2{-webkit-line-clamp:4}
-& .cf-lead.has-cover p{-webkit-line-clamp:6}
+& .cf-lead.has-cover p{-webkit-line-clamp:4}
 & .cf-lead.has-cover .dl-fig{aspect-ratio:3/4;max-height:none;background:none}
 & .cf-item.has-cover .dl-fig{background:none}
+& .cf .cf-lead .dl-fig.is-cover img{object-position:0 0}
 & .cf-meta{display:flex;flex-wrap:wrap;gap:0 12px;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
 & .cf-meta b{font-weight:600}
 & .cf .cf-mine{color:var(--mgc-gold)}
@@ -69,7 +77,8 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & .cf-lead .dl-fig{width:100%;max-height:520px}
 & .cf-lead h2{margin:0;color:var(--mgc-ink);font:700 var(--fs-title)/var(--lh-title) var(--mgc-ui);-webkit-line-clamp:2}
 & .cf-lead p{display:-webkit-box;overflow:hidden;margin:0;color:var(--mgc-ink-2);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui);-webkit-box-orient:vertical;-webkit-line-clamp:2}
-& .cf-next{display:grid;gap:24px;align-content:start}
+@container (max-width:1000px){& .cf-lead.has-cover p{display:none}}
+& .cf-next{display:grid;gap:24px;align-content:space-between}
 & .cf-item h3{font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui);-webkit-line-clamp:3}
 & .cf-next .cf-item>a{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
 & .cf-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
@@ -80,7 +89,8 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & .cf-works li{scroll-snap-align:start}
 & .cf-works button{display:grid;gap:4px;width:100%;align-content:start}
 & .cf-cover{position:relative;display:grid;place-items:center;overflow:hidden;width:128px;aspect-ratio:2/3;margin-bottom:4px;border-radius:6px;background:var(--cm-card);color:var(--mgc-ink-2);font:600 var(--fs-title)/var(--lh-title) var(--mgc-ui)}
-& .cf-cover i{font-style:normal}
+/* 没有封面的作品 */
+& .cf-plate{position:absolute;inset:0;display:-webkit-box;overflow:hidden;box-sizing:border-box;padding:16px 12px;background:linear-gradient(155deg,#3a2424,#1a1314 78%);box-shadow:inset 0 0 0 1px rgba(237,181,110,.2);color:#f0e4d6;font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui);text-align:left;overflow-wrap:anywhere;-webkit-box-orient:vertical}
 & .cf-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 & .cf-name{display:-webkit-box;overflow:hidden;color:var(--mgc-ink);font:500 var(--fs-body)/var(--lh-body) var(--mgc-ui);-webkit-box-orient:vertical;-webkit-line-clamp:2;transition:color .16s}
 & .cf small{color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
@@ -88,6 +98,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & .cf-top-reader{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 & .cf :is(.cf-side,.cf-reading) header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:8px}
 & .cf .cf-reading header{width:100%;max-width:none;margin-bottom:0}
+& .cf .cf-reading header button{width:auto}
 & .cf header h3{white-space:nowrap}
 & .cf-reading .cf-name{-webkit-line-clamp:1}
 & .cf .cf-all{color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}

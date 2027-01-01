@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 社区「今日」（web/community-front.js）：
-   - releases()：今天更新的动画（Bangumi 每日放送），和最近出的小说、漫画、日剧／电影（Bangumi 搜索）、游戏（首页同一份 VNDB 新作，home-feed.cjs）。
+   - releases()：今天更新的动画（Bangumi 每日放送），和最近出的小说、漫画、日剧、美剧、电影（Bangumi 搜索）、游戏（首页同一份 VNDB 新作，home-feed.cjs）。
      都是应用已经在用的公开接口，只问「某一类最近出了什么」，不带库里的任何东西。结果存 data/cache/front-releases.json，
      FRESH 内直接用，连不上时用上次的。
    - libraryIndex()：库里在看在玩的作品，只在本机拿来和新闻标题、上面的作品名比对，不发出去。 */
 const fs=require('node:fs'),path=require('node:path');
 const {relayBase}=require('./relay-config.cjs');
-const KINDS=['anime','live','novel','manga','game'];
+const KINDS=['anime','jdrama','usdrama','film','novel','manga','game'];
 const FRESH=6*36e5,RETRY=6e4,DAY=864e5,BACK=60,AHEAD=10;
-const SEARCH={live:{type:6,tag:['日本']},novel:{type:1,tag:['轻小说']},manga:{type:1,tag:['漫画']}};
+/* back：往回看几天。美剧一季只有几部，多看一阵 */
+const SEARCH={jdrama:{type:6,meta_tags:['日本','电视剧'],platform:'日剧'},usdrama:{type:6,meta_tags:['美国','电视剧'],platform:'欧美剧',back:180},film:{type:6,meta_tags:['电影'],platform:'电影'},novel:{type:1,tag:['轻小说']},manga:{type:1,tag:['漫画']}};
 /* Bangumi 的 nsfw 标记漏得不少：书名、标签像成人向的也不要 */
 const ADULT=/R-?18|18禁|成人|アダルト|デリヘル|エロ|H漫|工口|官能|凌辱|不倫|NTR|寝取|セフレ|ソープ/i;
 const file=root=>path.join(root,'data','cache','front-releases.json');
@@ -32,11 +33,11 @@ const calendar=j=>(Array.isArray(j)?j:[]).flatMap(d=>(Array.isArray(d?.items)?d.
 
 async function ask(root,kind,now,fetcher){
  const {routedFetch}=require('./novel/bangumi-network.cjs');
- const json=async(url,init)=>{const r=await routedFetch(root,fetcher,url,init);if(!r.ok)throw Error('BANGUMI_HTTP_'+r.status);return r.json();};
+ const json=async(url,init)=>{const r=await routedFetch(root,fetcher,url,init,init?{wait:15000}:{});if(!r.ok)throw Error('BANGUMI_HTTP_'+r.status);return r.json();};
  if(kind==='anime')return calendar(await json('https://api.bgm.tv/calendar'));
- const q=SEARCH[kind],body=JSON.stringify({keyword:'',sort:'heat',filter:{type:[q.type],tag:q.tag,air_date:['>='+day(now-BACK*DAY),'<='+day(now+AHEAD*DAY)],nsfw:false}});
+ const q=SEARCH[kind],body=JSON.stringify({keyword:'',sort:'heat',filter:{type:[q.type],...(q.tag?{tag:q.tag}:{meta_tags:q.meta_tags}),air_date:['>='+day(now-(q.back||BACK)*DAY),'<='+day(now+AHEAD*DAY)],nsfw:false}});
  const list=(await json('https://api.bgm.tv/v0/search/subjects?limit=40',{method:'POST',headers:{'content-type':'application/json'},body})).data;
- return (Array.isArray(list)?list:[]).filter(x=>kind!=='live'||!/演出/.test(String(x?.platform||''))).map(x=>work(x,kind)).filter(Boolean).slice(0,24);
+ return (Array.isArray(list)?list:[]).filter(x=>!q.platform||x?.platform===q.platform).map(x=>work(x,kind)).filter(Boolean).slice(0,24);
 }
 function read(root){try{const v=JSON.parse(fs.readFileSync(file(root),'utf8'));return v&&typeof v==='object'&&!Array.isArray(v)?v:{};}catch{return {};}}
 function write(root,kind,entry){const f=file(root);try{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f+'.tmp',JSON.stringify({...read(root),[kind]:entry}));fs.renameSync(f+'.tmp',f);}catch{}}

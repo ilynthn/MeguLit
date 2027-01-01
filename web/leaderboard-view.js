@@ -17,7 +17,7 @@ import {mountForum,forumWords,forumSubRow,forumTools,openForumThread,openForumCo
 import {mountFront,mountWords,frontSkeleton,readingHTML} from './community-front.js';
 import {pageNav} from './page-nav.js';
 /* 2026-11-28 作品榜: Galgame / 轻小说 / 乙游 rankings from VNDB, Bangumi and AniList */
-import {CHART_BOARDS,CHART_SOURCES,chartWords,chartsHTML,sourceSwitch,basisOf,rankRow,workName} from './charts-view.js';
+import {CHART_BOARDS,CHART_SOURCES,chartWords,chartsHTML,sourceSwitch,basisHTML,BLANK_COVER,rankRow,workName} from './charts-view.js';
 /* 2026-11-28 (user: 排行榜可以改名成社区相关的名词了 / 广场叫社区吧) shown as 社区; the route id and keys stay `leaderboard` */
 export const leaderboardLabel={zh:'社区',ja:'コミュニティ',en:'Community'};
 const W={
@@ -136,9 +136,9 @@ function headHTML(entries,metric,w,locale,esc,board){
  return `<header class="cm-hero">${sum}${side}</header>`;
 }
 /* 大家在读, beside the board: the works with the most readers (the same answer as 按游戏), the featured one above left out */
-function worksRail(data,metric,w,esc){
- const skip=metric==='seconds'||metric==='characters'?data?.board?.feature?.title:'',list=(data?.works||[]).filter(g=>g.title!==skip).slice(0,5);if(!list.length)return '';
- return `<section class="cm-works"><header><h3>${w.worksTitle}</h3><button type="button" class="cm-all" data-lb-metric="games">${w.worksAll}</button></header><ol>${list.map(g=>`<li><button type="button" ${g.gameId?`data-lb-game-id="${esc(g.gameId)}"`:`data-lb-game="${esc(g.title)}"`}><span class="lb-chart-cover">${/^data:image\//.test(g.cover||'')?`<img src="${esc(g.cover)}" alt="">`:`<span class="lb-chart-blank" aria-hidden="true">${esc([...g.title][0]||'?')}</span>`}</span><span class="cm-works-text"><strong lang="ja">${esc(workName(g))}</strong><small>${esc(fill(w.worksReaders,{n:g.readers||0}))}</small></span></button></li>`).join('')}</ol></section>`;
+function worksRail(data,metric,w,esc,limit=5){
+ const skip=metric==='seconds'||metric==='characters'?data?.board?.feature?.title:'',list=(data?.works||[]).filter(g=>g.title!==skip&&!g.adult).slice(0,limit);if(!list.length)return '';
+ return `<section class="cm-works"><header><h3>${w.worksTitle}</h3><button type="button" class="cm-all" data-lb-metric="games">${w.worksAll}</button></header><ol>${list.map(g=>`<li><button type="button" ${g.gameId?`data-lb-game-id="${esc(g.gameId)}"`:`data-lb-game="${esc(g.title)}"`}><span class="lb-chart-cover">${/^data:image\//.test(g.cover||'')?`<img src="${esc(g.cover)}" alt="">`:BLANK_COVER}</span><span class="cm-works-text"><strong lang="ja">${esc(workName(g))}</strong><small>${esc(fill(w.worksReaders,{n:g.readers||0}))}</small></span></button></li>`).join('')}</ol></section>`;
 }
 /* 2026-11-15 学习练习: hovering (or focusing) a reader's card swaps the avatar, name and level for their parts, inside
    the card itself (user: no big pop-up card, only the numbers) — Anki words, grammar, kana, other practice, study time
@@ -229,7 +229,7 @@ function topRow(w,tab,tools=''){return `<div class="lb-toprow mg-subnav">${segme
 function subRow(inner){return `<div class="lb-subrow mg-subnav is-minor">${inner}</div>`;}
 function hotControls(hot,w,esc,locale){const weeks=hot?.weeks||[];const picker=weeks.length>1?`<label class="lb-week"><select data-lb-week aria-label="${esc(w.pastWeeks)}">${weeks.map(k=>`<option value="${esc(k)}" ${k===hot.week?'selected':''}>${esc(weekRange(k,locale))}</option>`).join('')}</select></label>`:'';return `${segmented('category',HOT,view.category,w)}${picker}`;}
 function boardControls(w){return `${underline('metric',METRICS,view.metric,w)}${segmented('period',PERIODS,view.period,w)}`;}
-function chartControls(board,source,data,w,esc,locale){const date=data?.state==='ok'&&Date.parse(data?.updatedAt||'')?new Date(Date.parse(data.updatedAt)).toISOString().slice(0,10):'';return `${underline('chart',CHART_BOARDS,board,w)}<div class="cm-chart-tools"><small class="cm-subrow-note">${esc([basisOf(source,locale),date&&fill(w.updated,{date})].filter(Boolean).join(' · '))}</small>${sourceSwitch(board,source,esc,locale)}</div>`;}
+function chartControls(board,source,data,w,esc,locale){const date=data?.state==='ok'&&Date.parse(data?.updatedAt||'')?new Date(Date.parse(data.updatedAt)).toISOString().slice(0,10):'';return `${underline('chart',CHART_BOARDS,board,w)}<div class="cm-chart-tools">${basisHTML(source,date,locale,esc)}${sourceSwitch(board,source,esc,locale)}</div>`;}
 /* E457 the stage of the home / game detail: blurred cover of the most-read work behind everything, a big outline glyph,
    crop marks at the window corners (styles in web/detail-tv.css, layout in web/leaderboard.css); the home's moving glow
    takes its colours from the same cover (mountLeaderboard) */
@@ -325,6 +325,9 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
  /* #117 交流 owns the sub row and body; the top row (and its switch) stay the same */
  const forum=async()=>{const visit=seq,w2=words(locale),html=page(topRow(w2,'forum',forumTools(locale)),forumSubRow(locale,esc),'<div class="lb-loading"><span class="spinner"></span></div>');if(!soft(html))main.innerHTML=html;main.dataset.lbTab='forum';main.classList.add('lb-instant');painted=true;bind();
   await mountForum(main.querySelector('.leaderboard-page'),{api,locale,esc,toast,isCurrent:()=>visit===seq&&isCurrent()&&view.tab==='forum',avatarHTML,person:personButton,emptyState,
+   /* beside the list: what people read, the same answer as 阅读榜 › 按游戏 */
+   side:async()=>{const gv={...view,tab:'board',period:'week',metric:'games',game:''},k=keyOf(gv);if(!cache.has(k))cache.set(k,JSON.stringify(await load(gv)));return worksRail({works:JSON.parse(cache.get(k)).board?.games},'',w2,esc,8);},
+   bindSide:el=>{el.querySelectorAll('[data-lb-game-id]').forEach(b=>b.onclick=()=>openGame?.(b.dataset.lbGameId));el.querySelectorAll('[data-lb-game]').forEach(b=>b.onclick=()=>go('board',{metric:'games',game:b.dataset.lbGame}));el.querySelectorAll('[data-lb-metric]').forEach(b=>b.onclick=()=>go('board',{metric:'games',game:''}));},
    bindPeople:(el,images)=>bindSocial(el,{api,locale,esc,toast,images:()=>images,openProfile,rerender:()=>{}})});};
  /* 今日 and 热词 › 今日 fetch their own parts (community-front.js); only the frame is drawn here */
  const own=mount=>{const visit=seq,tab=view.tab,html=leaderboardHTML(null,locale,esc);if(!soft(html))main.innerHTML=html;main.dataset.lbTab=tab;main.classList.add('lb-instant');painted=true;bind();

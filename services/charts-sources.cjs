@@ -23,6 +23,7 @@ const str=(v,n)=>typeof v==='string'?v.replace(/[\x00-\x1f]+/g,' ').trim().slice
 const num=v=>Number.isFinite(Number(v))&&Number(v)>0?Number(v):0;
 const image=(v,host)=>{try{const u=new URL(String(v||'').replace(/^http:/,'https:'));return u.protocol==='https:'&&(u.hostname===host||u.hostname.endsWith('.'+host))?u.href:'';}catch{return '';}};
 const places=[['ja',/日本/],['en',/美国|英国|加拿大|澳大利亚/],['ko',/韩国/],['zh',/中国|香港|台湾/],['fr',/法国/]];
+const REGIONS=[['JP',/日本/],['US',/美国/],['GB',/英国/],['FR',/法国/],['DE',/德国/],['IT',/意大利/],['KR',/韩国/],['CN',/^中国(?:大陆)?$/],['HK',/香港/],['TW',/台湾/],['CA',/加拿大/],['AU',/澳大利亚/]];
 /* 作品的语言：首页的语言分区合并后按它筛（chartsHTML 的 lang）；看不出来就空着，不猜 */
 const langOf=(board,tags)=>board==='film'?(places.filter(([,re])=>tags.some(t=>re.test(t))).map(([k])=>k)[0]||''):board==='usdrama'?'en':'ja';
 const ranked=list=>list.slice(0,LIMIT).map((x,i)=>({rank:i+1,...x}));
@@ -31,7 +32,7 @@ function bangumiItem(x,board){
  const title=str(x?.name,160);if(!title||!Number.isSafeInteger(x?.id)||x.platform!==BANGUMI[board].platform)return null;
  const tags=[...(Array.isArray(x.meta_tags)?x.meta_tags:[]),...(Array.isArray(x.tags)?x.tags.map(t=>t?.name):[])].map(String);
  return {id:'bgm:'+x.id,title,zh:str(x.name_cn,160),score:num(x.rating?.score),votes:num(x.rating?.total),fans:Object.values(x.collection||{}).reduce((n,v)=>n+num(v),0),
-  year:Number(/^\d{4}/.exec(x.date||'')?.[0])||0,lang:langOf(board,tags),img:image(x.images?.common,'lain.bgm.tv'),url:'https://bgm.tv/subject/'+x.id,...(x.nsfw===true||ADULT.test([title,...tags].join(' '))?{adult:true}:{})};
+  year:Number(/^\d{4}/.exec(x.date||'')?.[0])||0,lang:langOf(board,tags),...(BANGUMI[board].type===1?{volumes:num(x.volumes)}:board==='film'?{regions:REGIONS.filter(([,re])=>(x.meta_tags||[]).some(t=>re.test(t))).map(([k])=>k).slice(0,2)}:{eps:num(x.total_episodes)||num(x.eps)}),img:image(x.images?.common,'lain.bgm.tv'),url:'https://bgm.tv/subject/'+x.id,...(x.nsfw===true||ADULT.test([title,...tags].join(' '))?{adult:true}:{})};
 }
 async function bangumi(root,board,recent,{fetcher,now}){
  const {routedFetch}=require('./novel/bangumi-network.cjs'),q=BANGUMI[board],day=ms=>new Date(ms+9*36e5).toISOString().slice(0,10),out=new Map();
@@ -48,13 +49,13 @@ async function bangumi(root,board,recent,{fetcher,now}){
  for(let offset=3*PAGE;more&&offset<6*PAGE&&out.size<LIMIT;offset+=PAGE)more=take(await page(offset));
  return ranked([...out.values()]);
 }
-const ANILIST_QUERY=`query($n:Int,$type:MediaType,$format:MediaFormat,$least:Int){Page(page:1,perPage:$n){media(type:$type,format:$format,countryOfOrigin:"JP",isAdult:false,sort:SCORE_DESC,popularity_greater:$least){id title{native romaji} averageScore startDate{year} coverImage{large medium} stats{scoreDistribution{amount}}}}}`;
+const ANILIST_QUERY=`query($n:Int,$type:MediaType,$format:MediaFormat,$least:Int){Page(page:1,perPage:$n){media(type:$type,format:$format,countryOfOrigin:"JP",isAdult:false,sort:SCORE_DESC,popularity_greater:$least){id title{native romaji} averageScore episodes volumes startDate{year} coverImage{large medium} stats{scoreDistribution{amount}}}}}`;
 async function anilist(board,{fetcher}){
  const r=await fetcher('https://graphql.anilist.co',{method:'POST',redirect:'error',headers:{'content-type':'application/json',accept:'application/json','user-agent':'MeguLit'},body:JSON.stringify({query:ANILIST_QUERY,variables:{n:LIMIT,...ANILIST[board]}}),signal:AbortSignal.timeout(TIMEOUT)});
  if(!r.ok)throw Error('HTTP_'+r.status);
  const j=await r.json();if(Array.isArray(j?.errors)&&j.errors.length)throw Error('SOURCE_ERROR');
  return ranked((Array.isArray(j?.data?.Page?.media)?j.data.Page.media:[]).map(m=>({id:Number.isSafeInteger(m?.id)?'al:'+m.id:'',title:str(m?.title?.native||m?.title?.romaji,160),zh:'',score:Math.min(10,Math.round(num(m?.averageScore))/10),
-  votes:(Array.isArray(m?.stats?.scoreDistribution)?m.stats.scoreDistribution:[]).reduce((n,d)=>n+num(d?.amount),0),year:Number.isInteger(m?.startDate?.year)?m.startDate.year:0,lang:'ja',img:image(m?.coverImage?.large,'anilist.co')||image(m?.coverImage?.medium,'anilist.co'),url:`https://anilist.co/${board==='anime'?'anime':'manga'}/${m?.id}`})).filter(x=>x.id&&x.title&&x.score>0));
+  votes:(Array.isArray(m?.stats?.scoreDistribution)?m.stats.scoreDistribution:[]).reduce((n,d)=>n+num(d?.amount),0),year:Number.isInteger(m?.startDate?.year)?m.startDate.year:0,eps:num(m?.episodes),volumes:num(m?.volumes),lang:'ja',img:image(m?.coverImage?.large,'anilist.co')||image(m?.coverImage?.medium,'anilist.co'),url:`https://anilist.co/${board==='anime'?'anime':'manga'}/${m?.id}`})).filter(x=>x.id&&x.title&&x.score>0));
 }
 async function mangaupdates({fetcher}){
  const r=await fetcher('https://api.mangaupdates.com/v1/series/search',{method:'POST',redirect:'error',headers:{'content-type':'application/json',accept:'application/json','user-agent':AGENT},body:JSON.stringify({orderby:'rating',perpage:LIMIT,type:['Manga']}),signal:AbortSignal.timeout(TIMEOUT)});
