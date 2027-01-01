@@ -588,7 +588,7 @@
      text style, click-through (a click on an option reaches the game's own blank button underneath) */
   let extras = { items: [], client: null }, extraKey = '';
   /* the game's buttons beside its message (core/overlay-placement.cjs gameButtons) */
-  let buttons = { rects: [], client: null }, written = { rects: null, over: [], plain: 0, frame: 0, left: 0, aside: 0, client: null };
+  let buttons = { rects: [], client: null }, written = { rects: null, over: [], tags: [], plain: 0, frame: 0, left: 0, aside: 0, client: null };
   /* 2026-11-21 (owner, ファタモルガーナの館 (KiriKiri): 「选项直接没了，而且对话一直少很多很多」): once the engine hide is proven the game draws
      every message-layer line invisible, choices included, while the reader drew only the lines it could align with a hooked
      sentence (this game's hook text is garbled by its text effects: 「いき、い、き」). A line the game drew hidden that the reader
@@ -1409,6 +1409,11 @@
       .concat((drawnRound()?.boxes || written.over.map(mapper(written.client)).filter(Boolean)).filter(r => r[3] >= height * .6 && r[2] <= height * 12).map(r => [r[0], r[1], r[0] <= map.bounds[0] + 1 ? r[2] : Math.max(r[2], height * 5), r[3]]))) {
       const low = n && n[1] + n[3]; /* a box read off a picture is a pixel or two larger than the writing */
       if (n && n[0] < right && n[0] + n[2] > left && n[1] + n[3] / 2 < top && low < top + height * .2 && (bottom === null || low > bottom)) bottom = low;
+    }
+    /* the tag a name stands on is exactly as long as it is seen, and ends lower than the name's characters (うたわれるもの 散りゆく者への子守唄（传颂之物）, 2027-01-02) */
+    if (right > left) for (const n of written.tags.map(mapper(written.client))) {
+      const low = n && n[1] + n[3];
+      if (n && n[0] < right && n[0] + n[2] > left && low < top + height * .2 && (bottom === null || low > bottom)) bottom = low;
     }
     return bottom;
   };
@@ -2440,7 +2445,7 @@
   }
   b.textPlaceGame = m => { gameOwn = Array.isArray(m?.rects) ? { text: [...String(m.text || '')].filter(c => !blank(c)).join(''), rects: m.rects.filter(Boolean), client: m.client } : null; schedule(); };
   b.textPlaceButtons = m => { buttons = { rects: Array.isArray(m?.rects) ? m.rects : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); window.__megulitHitRegionsRefresh?.(); };
-  b.textPlaceDrawn = m => { written = { rects: Array.isArray(m?.rects) ? m.rects : null, over: Array.isArray(m?.over) ? m.over : [], plain: Number(m?.plain) || 0, frame: Number(m?.frame) || 0, left: Number(m?.left) || 0, aside: Number(m?.aside) || 0, client: Array.isArray(m?.client) ? m.client : null }; standing = null /* the readings are fitted under what stands over the line */; schedule(); };
+  b.textPlaceDrawn = m => { written = { rects: Array.isArray(m?.rects) ? m.rects : null, over: Array.isArray(m?.over) ? m.over : [], tags: Array.isArray(m?.tags) ? m.tags : [], plain: Number(m?.plain) || 0, frame: Number(m?.frame) || 0, left: Number(m?.left) || 0, aside: Number(m?.aside) || 0, client: Array.isArray(m?.client) ? m.client : null }; standing = null /* the readings are fitted under what stands over the line */; schedule(); };
   b.textPlaceExtra = m => { if (m?.items?.some?.(i => i?.kind === 'o')) turnOver(); extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; standing = null; schedule(); };
   let modeGame = null;
   b.textPlaceMode = m => { on = m?.on === true; if (!on) document.body.classList.remove('megulit-look-aside'); window.__megulitRegion?.keepRooms?.(on); if (!on) { unhold(turning); turning = null; next = null; if (arriving) { clearTimeout(arriving.timer); arriving = null; } if (clearing) { unhold(clearing.timer); clearing = null; } } if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) placesCome = false; if (g !== modeGame) inkTall = null; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };

@@ -125,6 +125,9 @@ class OverlayPlacement {
     /* the engine's observer gave the game its text back (draw.engineBody): the rows of the page in hand are no longer hidden either, and as
        long as the reader has a page it goes by that, not by the note below (a Chinese-only game: every line stood there twice) */
     if (require('./profiles/index.cjs').get(this.profile, 'draw.engineBody', false) === true) { this.rowPage = []; this.rowsUnpage(); this.clear(); }
+    /* the same for the page the GPU layer told (Fate/stay night（命运之夜）, Alt+H and on again): with the hide off all of it is the game's own. Kept, it was a page
+       the new line was not on, and the reader drew that line in its own box: the hide came back to it in the first row. The layer tells the page again */
+    if (this.gpuPaged) { this.gpuPaged = false; this.rowPage = []; this.rowsUnpage(); this.clear(); }
     this.shownSent = this.shownLine;
     this.shownHiding = this.hiding;
     this.why('source:' + this.shownLine + '|' + this.hiding, 'game draws the current line itself (the hide was not on when it came)');
@@ -156,9 +159,9 @@ class OverlayPlacement {
       /* 2026-12-25 (Artemis, its box has no edge): what is over the line is the same however many rows it has. Told only with the line's own picture, the
          reading under the name changed its size while the sentence stood */
       const said = key.endsWith(',said'), over = [...known].reverse().find(([k, n]) => n.message && Math.abs(n.top - top) <= 2 && n.message.client.join() === this.client.join() && k.endsWith(',said') === said)?.[1];
-      const names = (over || same)?.message.rects.filter(r => r[1] + r[3] <= top + 2) || [];
-      if (same) this.tellDrawn({ at: 0, top, message: { ...same.message, rects: names, plain: same.message.frame, aside: 0 } });
-      else if (names.length) this.tellDrawn({ at: 0, top, message: { type: 'textPlaceDrawn', rects: null, over: names, client: this.client.slice() } });
+      const names = (over || same)?.message.rects.filter(r => r[1] + r[3] <= top + 2) || [], tags = over?.message.tags && { tags: over.message.tags };
+      if (same) this.tellDrawn({ at: 0, top, message: { ...same.message, tags: undefined, ...tags, rects: names, plain: same.message.frame, aside: 0 } });
+      else if (names.length || tags) this.tellDrawn({ at: 0, top, message: { type: 'textPlaceDrawn', rects: null, over: names, ...tags, client: this.client.slice() } });
     }
     /* 2026-12-25 (AdvHD): the line went on into a second row, a place known already, and the picture asked for its first row was taken all the
        same: the second row stood in it as something the game wrote there, and every one-row line had its translation far below for a minute */
@@ -180,7 +183,7 @@ class OverlayPlacement {
       /* 2026-12-25 (an AliceSoft game): under a line that fills the box there is no picture left to tell its edge by; a shorter line in the same box told it */
       if (found && !vertical && !found.frame) { const same = [...known].filter(([k, n]) => n.message?.frame > foot - rects[0][3] * .5 && n.message.frame < foot + rects[0][3] * 1.5 && k.includes(this.client.join(','))).map(([, n]) => n.message.frame); if (same.length) found.frame = Math.max(foot + 1, ...same.slice(0, 1)) * ky; }
       if (known.size >= 12) known.delete(known.keys().next().value);
-      const note = { at: Date.now(), top, foot, message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
+      const note = { at: Date.now(), top, foot, message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), ...(found.tags?.length && { tags: found.tags.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)) }), client: this.client.slice() } };
       const icons = found ? note.message.rects[found.boxes.findIndex(b => b.icons)] : null;
       if (!vertical && found) this.doubted(note, had, text);
       if (!vertical && found) this.keepIcons(note, icons ? note.message.rects.indexOf(icons) : -1, known);

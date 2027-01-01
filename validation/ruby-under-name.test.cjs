@@ -17,9 +17,26 @@ async function readerPage(browser){
 const TOP=560,NAME=[60,522,90,28],CELL=28;
 /* 2027-01-01 3days: the ornament at the left end of the box touches the window's edge and ends before the line begins; it is no name */
 const FRAME='a piece of the frame at the edge of the window';
-/* the last three: the picture was read under a line whose speaker has a shorter name; the line has no picture of its own yet; the next sentence's
+/* 2027-01-02 うたわれるもの 散りゆく者への子守唄（传颂之物）: a dark tag with a light rim lies over the upper edge of a light box. The name's characters end
+   well over the line, the tag right over it. The picture is the game's: box, tag, rim, upright strokes for the name */
+const TAG='the tag the name stands on, read off the picture',RIM=549;
+function tagPicture({tag=true,name=true}={}){
+ const width=1280,height=720,data=Buffer.alloc(width*height*4,90),fill=(x0,y0,x1,y1,v)=>{for(let y=y0;y<y1;y++)data.fill(v,(y*width+x0)*4,(y*width+x1)*4);};
+ fill(0,525,900,715,212);
+ if(tag){fill(37,495,183,RIM,160);fill(40,498,180,RIM-3,36);if(name)for(let x=NAME[0];x<NAME[0]+NAME[2];x+=7)fill(x,505,x+3,528,255);}
+ return {width,height,data};
+}
+const firstRow=[...Array(9)].map((_,i)=>[60+i*CELL,TOP,CELL,CELL]);
+test('the tag of a name is told by its colour and the writing on it',()=>{
+ const {around}=require('../core/drawn-text.cjs'),tags=o=>around(tagPicture(o),firstRow).tags;
+ const found=tags();assert.ok(found.length,'a tag');
+ for(const [x,y,w,h] of found){assert.ok(x>=36&&x+w<=184,JSON.stringify(found));assert.ok(Math.abs(y+h-RIM)<=1,JSON.stringify(found));}
+ assert.deepEqual(tags({tag:false}),[],'the upper edge of the box alone');
+ assert.deepEqual(tags({name:false}),[],'a dark piece of the scene with nothing written on it');
+});
+/* the last four: the picture was read under a line whose speaker has a shorter name; the line has no picture of its own yet; the next sentence's
    picture came while this one stood */
-for(const way of ['drawn by MeguLit','read off the picture','read off the picture under a shorter name','known before its own picture','read off the picture, and gone from the next one while the sentence stands',FRAME])test((way===FRAME?'the readings of the first row are as they were beside ':'the readings of the first row stay under the name over it, ')+way,{timeout:90000},async t=>{
+for(const way of ['drawn by MeguLit','read off the picture','read off the picture under a shorter name','known before its own picture','read off the picture, and gone from the next one while the sentence stands',TAG,FRAME])test((way===FRAME?'the readings of the first row are as they were beside ':'the readings of the first row stay under the name over it, ')+way,{timeout:90000},async t=>{
  let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
  const profile=Profiles.profileFor({engine:'bgi',exe:'D:/g/Unknown.exe'});
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
@@ -28,7 +45,7 @@ for(const way of ['drawn by MeguLit','read off the picture','read off the pictur
   const sent=[],placement=new OverlayPlacement({send:m=>{if(/^textPlace/.test(m.type))sent.push(m);}});
   placement.profile=profile;placement.configure({},{bound:true,clientWidth:1280,clientHeight:720});placement.on=placement.hiding=true;
   placement.hook({type:'hookCharRects',engine:'bgi',line:1,hidden:true,sw:1280,sh:720,viewport:[0,0,0,0],text:TEXT,rects:[...TEXT].map((c,i)=>i<9?[60+i*CELL,TOP,CELL,CELL]:[60+(i-9)*CELL,TOP+48,CELL,CELL])});
-  const after=!named?null:way==='drawn by MeguLit'?{type:'textPlaceExtra',items:[{kind:'n',text:'水上由',rects:[0,1,2].map(i=>[NAME[0]+i*30,NAME[1],30,NAME[3]])}],client:[1280,720]}:way==='known before its own picture'?{type:'textPlaceDrawn',rects:null,over:[NAME],client:[1280,720]}:{type:'textPlaceDrawn',rects:[way===FRAME?[0,NAME[1],36,26]:way!=='read off the picture under a shorter name'?NAME:[4,NAME[1],46,NAME[3]]],plain:720,frame:0,client:[1280,720]};
+  const after=!named?null:way==='drawn by MeguLit'?{type:'textPlaceExtra',items:[{kind:'n',text:'水上由',rects:[0,1,2].map(i=>[NAME[0]+i*30,NAME[1],30,NAME[3]])}],client:[1280,720]}:way===TAG?(({boxes,tags})=>({type:'textPlaceDrawn',rects:boxes,tags,plain:720,frame:0,client:[1280,720]}))(require('../core/drawn-text.cjs').around(tagPicture(),firstRow)):way==='known before its own picture'?{type:'textPlaceDrawn',rects:null,over:[NAME],client:[1280,720]}:{type:'textPlaceDrawn',rects:[way===FRAME?[0,NAME[1],36,26]:way!=='read off the picture under a shorter name'?NAME:[4,NAME[1],46,NAME[3]]],plain:720,frame:0,client:[1280,720]};
   const page=await readerPage(browser);
   const seen=await page.evaluate(async({profile,sent,after,gone,TEXT,WORDS})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
    const cut=new RegExp(Object.keys(WORDS).join('|')+'|.','gsu');
@@ -50,11 +67,11 @@ for(const way of ['drawn by MeguLit','read off the picture','read off the pictur
   },{profile,sent,after,gone:/gone/.test(way),TEXT,WORDS});
   await page.close();return seen;
  };
- const plain=await look(false),seen=await look(true),told=JSON.stringify({plain,seen});t.diagnostic(told);
+ const plain=await look(false),seen=await look(true),told=JSON.stringify({plain,seen});t.diagnostic(told);const over=way===TAG?RIM:NAME[1]+NAME[3];
  assert.deepEqual(Object.keys(seen),['行','誰','知'],told);
  if(way===FRAME)return assert.deepEqual(seen,plain,told);
- assert.ok(plain.行.top<NAME[1]+NAME[3]-1,'without the fit it would lie on the name '+told);
- assert.ok(seen.行.top>=NAME[1]+NAME[3]-1,'under the name '+told);assert.ok(seen.行.size>=8&&seen.行.bottom<=seen.行.glyph+3,'over its own character '+told);
+ assert.ok(plain.行.top<over-1,'without the fit it would lie on the name '+told);
+ assert.ok(seen.行.top>=over-1,'under the name '+told);assert.ok(seen.行.size>=8&&seen.行.bottom<=seen.行.glyph+3,'over its own character '+told);
  for(const w of ['行','誰','知']){assert.equal(seen[w].glyph,plain[w].glyph,'the Japanese stays '+told);assert.equal(seen[w].cell,plain[w].cell,told);}
  for(const w of ['誰','知'])assert.equal(seen[w].top,plain[w].top,'the second row is as it was '+told);
 });
