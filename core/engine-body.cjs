@@ -45,7 +45,7 @@ function add(h,{engine,message,canvas,cells,color,look,ruby=[]}){
  if(!allowed(h)||engine!==h.profile.engine||!Array.isArray(canvas)||!cells.length)return;
  const s=state(h);s.placed=true;
  const last=s.message?.key===message?s.message:null;
- if(!last||last.cells.length+cells.length>MAX_CELLS)s.message={key:message,line:++s.line,from:last?last.from+last.cells.length:0,cells:[],ruby:[],at:h.now?.()||0};
+ if(!last||last.cells.length+cells.length>MAX_CELLS){const was=last?null:sameRow(h,s,cells);s.message={key:message,line:was?.line??++s.line,from:last?last.from+last.cells.length:0,cells:[],ruby:[],at:h.now?.()||0,...(was&&{was})};}
  const m=s.message;
  m.ruby.push(...ruby.map(([at,n,reading])=>[at+m.cells.length,n,reading]));
  m.cells.push(...cells);m.canvas=canvas;m.color=color||m.color;m.look=look||m.look;s.last=m;
@@ -60,7 +60,7 @@ function typing(h,m){
  if(!m.at)s.typing={key:m.typing,cells:[]};
  const t=s.typing;
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
- t.cells.push(...m.cells);t.last=m;
+ t.cells.push(...m.cells);t.last=m;t.at=h.now?.()||0;
  /* 2026-12-25 (徒花異譚（徒花异谭）, skipped into its opening movie): each character sent the whole line again, this process fell behind the game, and the lines went on over
     the movie for 2.6 s. Behind (HookNative.keepsUp), the characters that wait are told together */
  if(h.behind){if(!t.late){t.late=true;setImmediate(()=>tellTyped(h,s,t));}return;}
@@ -109,8 +109,17 @@ function lets(h,text){
 /* The page the engine cleared last is being put on the screen again: its backlog or a menu was over it and is closed. The scene probe, which hid
    the layer for that picture, stopped looking when the page was cleared, so it is told (Dark Blue, a game that empties its window for the
    backlog: back from it, the game's text stayed hidden and nobody drew the line) */
+/* 2027-01-01 (魔法使いの夜（魔法使之夜）: 「データ無し」 and 「セーブしますか？」 of the save page were taken for options, and their translations stayed on the sentence
+   until the next one): what was found on the picture after this page had been cleared stood on whatever lay over it, and that is gone now. Options that
+   were up before it (a right click hid both) stay, and so does what the engine or the script named itself */
+function strayChoices(h,left,t){
+ if(!(t.length>=4||t===left)||!left.startsWith(t)&&!(left.length>=4&&t.startsWith(left))||h.naninovelOptions||h.engineOptions)return;
+ const since=h.pageClearedAt||0,shown=h.state?.hookChoices,asked=h.choice?.items||[];
+ if(shown?!shown.scriptGroup&&!shown.buttonGeometry&&shown.at>=since:asked.length&&asked.every(x=>x.at>=since))h.clearChoices('the page they were not on is back');
+}
 function returned(h,text,typed=false){
  const s=state(h),left=s.left,t=text.trim();if(!left||!t)return;
+ strayChoices(h,left,t);
  if(!left.startsWith(t)){if(!typed)s.left='';return;}/* the backlog may have been taken for a page being typed for a moment */
  if(t.length<4&&t!==left)return;
  s.left='';s.back={from:s.leftAt?.at,at:h.now?.()||0,same:s.leftAt?.top?.every((v,i)=>v===s.page?.[0]?.top?.[i])===true};h.emit({type:'dialogScene',visible:true,box:false,reason:'page put back'});
@@ -156,7 +165,8 @@ function said(h,m){
 /* a whole message comes in several records (NScripter: ten characters each) after its characters were typed one by one: the ones already typed
    stay until the records have caught up, or the first of them took the rest off the screen for a frame or two */
 function typed(s,m){
- const t=s.typing;
+ const t=s.typing,w=m.was?.cells;
+ if(w&&w.length>m.cells.length&&m.cells.every((c,i)=>c.ch===w[i].ch))return [...m.cells,...w.slice(m.cells.length)];/* a row said again (redraw) */
  return !m.from&&t?.key===m.key&&t.cells.length>m.cells.length&&m.cells.every((c,i)=>c.ch===t.cells[i].ch)?[...m.cells,...t.cells.slice(m.cells.length)]:m.cells;
 }
 function publish(h){
@@ -166,7 +176,7 @@ function publish(h){
  let record;
  try{record=formatChars({...line,ruby:m.ruby});}catch{record=formatChars(line);}/* a reading the record cannot carry: the line goes without */
  if(m.sent===record)return;
- m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(cells[0]),low:box(cells.at(-1))};if(row)Object.assign(row,at,{text,ruby:m.ruby});else{const typed=!m.from&&s.typing?.key===m.key&&!s.typing.gone?s.typing.row:null;page.push(Object.assign(typed||{key:m.key,from:m.from,given:false,came:h.now?.()||Date.now()},{text,ruby:m.ruby,over:h.pageOver===true,...at}));}if(page.length>64)page.shift();}
+ m.sent=record;{h.emptiedAt=0;const page=s.page??=[],row=page.find(p=>p.key===m.key&&p.from===m.from);const box=c=>c.rect,at={top:box(cells[0]),low:box(cells.at(-1))};if(row)Object.assign(row,at,{text,ruby:m.ruby});else{const typed=!m.from&&s.typing?.key===m.key&&!s.typing.gone?s.typing.row:null;page.push(Object.assign(typed||{key:m.key,from:m.from,given:m.was?.given===true,came:h.now?.()||Date.now()},{text,line:m.line,cells,ruby:m.ruby,over:h.pageOver===true,...at}));}if(page.length>64)page.shift();}
  s.shown={engine:line.engine,line:m.line,hidden:false,sw:line.sw,sh:line.sh,rects:[],text:''};h.charRects(record);returned(h,text);
 }
 /* a message the game draws itself (nothing is hidden now): the reader leaves the Japanese to it, and takes its readings and translation
@@ -361,6 +371,33 @@ function putBack(h,text){
  const bare=t=>String(t||'').replace(/[\s\u3000]+/g,''),want=bare(text);
  return !!want&&allowed(h)&&bare((h.engineBody?.page||[]).filter(p=>p.over).map(p=>p.text).join('')).includes(want);
 }
+/* 2027-01-01 (魔法使いの夜（魔法使之夜）, HuneX; native/megulithook/BodyPage.h setHide, EngineBodyStanding.h): while an engine lays out its next sentence the hide
+   can be off for one frame. The page is cleared, said as drawn by the game, and 12 ms later said once more as left out. Taken one by one the reader let its page go
+   at the second and had new rows at the third: nothing for 0.1 s, each reading faded in again. It is one page that stands: what the game is said to draw
+   waits REDRAW_MS for the page to be said again, and a row said again keeps its line number and all its characters */
+const REDRAW_MS=50;
+const inked=cells=>cells.map(c=>c.ch).join('').replace(/\s/g,'');
+const redrawing=(h,s)=>s?.redraw&&(h.now?.()||Date.now())-s.redraw.at<=REDRAW_MS*4?s.redraw:null;
+function sameRow(h,s,cells){
+ const r=redrawing(h,s);if(!r)return null;
+ const text=inked(cells),[x,y]=cells[0].rect,at=r.rows.findIndex(p=>text&&inked(p.cells).startsWith(text)&&p.cells[0].rect[0]===x&&p.cells[0].rect[1]===y);
+ if(at<0){s.redraw=null;return null;}
+ return r.rows.splice(at,1)[0];
+}
+/* the game draws one of the rows it had just cleared. -> true: told later, if the page is not said again by then */
+function waits(h,m){
+ const s=h.engineBody,r=allowed(h)&&redrawing(h,s);if(!r)return false;
+ const text=inked(m.cells);if(!r.held&&!r.rows.some(p=>inked(p.cells).includes(text)))return false;
+ if(!r.held){r.held=[];r.timer=setTimeout(()=>{if(h.engineBody===s&&s.redraw===r)release(h);},REDRAW_MS);r.timer.unref?.();}
+ r.held.push(m);return true;
+}
+function release(h){const s=h.engineBody,r=s?.redraw;if(!r?.held)return;s.redraw=null;clearTimeout(r.timer);for(const m of r.held)shown(h,m);}
+/* the page is said again: what the game drew for that frame is over */
+function hiddenAgain(h){const r=h.engineBody?.redraw;if(r?.held){clearTimeout(r.timer);r.held=null;}}
+function pageTaken(h){
+ const s=h.engineBody;if(!s)return;hiddenAgain(h);
+ if(s.page?.some(p=>p.cells))s.redraw={at:h.now?.()||Date.now(),rows:s.page.filter(p=>p.cells)};else if(!redrawing(h,s))s.redraw=null;
+}
 /* the engine cleared the page */
 function clear(h){
  const s=h.engineBody;if(!s)return;
@@ -468,12 +505,13 @@ function receive(h,line){
  const m=parse(line);if(!m||m.engine!==h.profile?.engine||m.ready)return;
  if(m.body!==undefined)speaks(h,m);
  if(m.typing===undefined&&h.engineBody)tellTyped(h,h.engineBody,h.engineBody.typing);
- if(m.cleared!==undefined){clear(h);h.pageClearedAt=h.now?.()||0;h.pageEmptied();return;}
+ if(m.cleared!==undefined){pageTaken(h);clear(h);h.pageClearedAt=h.now?.()||0;h.pageEmptied();return;}
  if(m.restored!==undefined){restored(h);return;}
- if(m.shown!==undefined){shown(h,m);return;}
+ if(m.shown!==undefined){if(!waits(h,m))shown(h,m);return;}
  if(m.loaded!==undefined){h.engineLoadedAt=h.now?.()||0;return;}
  if(m.window!==undefined){textWindow(h,m.engine,m.window===1);return;}
- if(!allowed(h))return;
+ if(!allowed(h)){release(h);return;}
+ if(m.typing!==undefined||m.body!==undefined)hiddenAgain(h);
  if(m.typing!==undefined){typing(h,m);return;}
  const s=state(h);
  if(m.ruby!==undefined){if(s.readings?.message!==m.ruby)s.readings={message:m.ruby,list:[]};if(s.readings.list.length<200)s.readings.list.push([m.at,m.n,m.text]);return;}
@@ -495,7 +533,10 @@ const characters=h=>!!h?.engineCharacters&&h.engineCharacters===(h.gamePid?.()||
    return). The bridge looks at the button some 100 ms after the game had it. A backlog writes the line at a place of its own */
 const EARLY=250,backSince=(h,input)=>{const b=h?.engineBody?.back;return input>0&&standing(h)&&b?.same===true&&b.from<input-EARLY&&b.at>=input-EARLY;};
 const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=input;
+/* 2027-01-01 (魔法使いの夜（魔法使之夜）, a new background while the sentence was typed: the picture looked like a page over the line, and the whole page was gone for 0.35 s):
+   characters the engine puts on its page at this moment are on the screen. A menu stops them */
+const TYPED_MS=150,typingSince=(h,input)=>{const t=h&&allowed(h)&&!['keptglyphs','gdi'].includes(h.profile.engine)?h.engineBody?.typing:null;return input>0&&!!t&&!t.gone&&t.key!==h.engineBody.message?.key&&t.at>=input&&(h.now?.()||0)-t.at<=TYPED_MS;};
 /* the text window came up around that click and the engine began a new line in it after: the picture shows the window still coming up, no page over it.
    2026-12-26 (Majiro, cloud run: back at the title and a new game; the click fell 0.1 s after the window, and the first line stayed away until the next) */
 const RISE=600,openedWith=(h,input)=>standingSince(h,input)&&h.engineBodyAway===undefined&&h.engineBodyAwayAt>=input-RISE;
-module.exports={loaded,tellsNew,characters,undrawn,openedWith,judges,mute,offPage,onRow,windowTold,dated,slots,backlog,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,readings,textWindow,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,stands,reset};
+module.exports={loaded,tellsNew,characters,undrawn,openedWith,judges,mute,offPage,onRow,windowTold,dated,slots,backlog,keeps,standingSince,typingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,readings,textWindow,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,stands,reset};
