@@ -1402,7 +1402,7 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
 static volatile bool ProbeWanted;
 static void ConvertedOff(){if(ProfileConvertedGpu&&!ReplacementEnabled&&!ProbeWanted&&!GpuWanted())GpuDisarm();}
 static void Probe(){if(HookTarget.ChineseText)return;bool on;string name;lock(Gate){Candidate c;if(!Connected||!Enabled||Selected==""||!Candidates.TryGetValue(Selected,out c)||!c.gdiProbe)return;on=(ReplacementEnabled||ProbeWanted)&&(!DotsOwn(c)||YurisGdiOwn(Selected));name=c.name;MarkEmbedDirty(Selected);}FlushEmbedSync();Diagnostic("hide probe "+(on?"on ":"off ")+name);}
-static void Deactivate(string reason){CoverOff=reason=="cover-disabled";if(WaitHook!=null)WaitHook.Disable();lock(Gate){ReplacementEnabled=false;ReplacementCallback=false;if(Selected!="")MarkEmbedDirty(Selected);foreach(var k in JaTwins)MarkEmbedDirty(k);foreach(var k in TwinEmbed)MarkEmbedDirty(k);}FlushEmbedSync();Diagnostic("replacement disabled; reason="+reason+"; selected="+Selected);GlyphOff();LayersGiveWay(reason);Status("原文清空已关闭；所选文本流仍可读取");}
+static void Deactivate(string reason){CoverOff=reason=="cover-disabled";if(WaitHook!=null)WaitHook.Disable();lock(Gate){ReplacementEnabled=false;ReplacementCallback=false;if(Selected!="")MarkEmbedDirty(Selected);foreach(var k in JaTwins)MarkEmbedDirty(k);foreach(var k in TwinEmbed)MarkEmbedDirty(k);}FlushEmbedSync();Diagnostic("replacement disabled; reason="+reason+"; selected="+Selected);GlyphOff();SyncGpuHoldKnown();LayersGiveWay(reason);Status("原文清空已关闭；所选文本流仍可读取");}
  /* GDI hide (MeguLitHook MeguLitGdiHide.h): a selected dialogue stream that cannot write back is still switched on in the game,
     so the hook DLL can leave out the GDI text calls (TextOut/ExtTextOut/DrawText) that draw that line (BRUNS: libscr.dll TextOutW).
     Engine-agnostic. The stream becomes hide-only only after the DLL reports a hidden string ("MeguLit_GDIHIDE hit"),
@@ -3254,6 +3254,8 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   SetGpuOption(ref GpuFollowText,"followText",d!=null&&d.TryGetValue("gpuFollowText",out av)&&true.Equals(av));
   SetGpuOption(ref GpuPageAdds,"pageAdds",d!=null&&d.TryGetValue("gpuPageAdds",out av)&&true.Equals(av));
   SetGpuOption(ref GpuTargetMap,"targetMap",d!=null&&d.TryGetValue("gpuTargetMap",out av)&&true.Equals(av));
+  SetGpuOption(ref GpuInk,"ink",d!=null&&d.TryGetValue("gpuInk",out av)&&true.Equals(av));
+  ProfileGpuHoldKnown=d!=null&&d.TryGetValue("gpuHoldKnown",out av)&&true.Equals(av);SyncGpuHoldKnown();
   ProfileGpuHold=d!=null&&d.TryGetValue("gpuHoldLine",out av)&&true.Equals(av);
   SetGpuBodyRecheck(d!=null&&d.TryGetValue("gpuBodyRecheck",out av)&&av is bool&&(bool)av);
   SetNameBrackets(d!=null&&d.TryGetValue("nameBrackets",out av)?av as string:null);

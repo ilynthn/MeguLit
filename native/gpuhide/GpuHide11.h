@@ -11,7 +11,7 @@
 #include <d3d11.h>
 #include <dxgi.h>
 
-struct Layout11 { int pos = -1, uv = -1; DXGI_FORMAT posFmt = DXGI_FORMAT_UNKNOWN, uvFmt = DXGI_FORMAT_UNKNOWN; };
+struct Layout11 { int pos = -1, uv = -1; DXGI_FORMAT posFmt = DXGI_FORMAT_UNKNOWN, uvFmt = DXGI_FORMAT_UNKNOWN; int col = -1; DXGI_FORMAT colFmt = DXGI_FORMAT_UNKNOWN; }; // col: COLOR0, -1 = the vertices have none
 static std::map<void *, Layout11> Layouts11;      // input layout -> where position and uv are
 struct Ctx11 {
  void *layout, *vb; UINT vbStride, vbOff;
@@ -35,6 +35,13 @@ static TexInfo Tex11(void *res) {
  if (dim == D3D11_RESOURCE_DIMENSION_TEXTURE2D) { D3D11_TEXTURE2D_DESC d; ((ID3D11Texture2D *)r)->GetDesc(&d); i.w = d.Width; i.h = d.Height; i.rt = (d.BindFlags & D3D11_BIND_RENDER_TARGET) && (d.BindFlags & D3D11_BIND_SHADER_RESOURCE); }
  return i;
 }
+// a vertex's colour as 0xAARRGGBB
+static bool Colour11(const unsigned char *p, DXGI_FORMAT f, unsigned &out) {
+ if (f == DXGI_FORMAT_R8G8B8A8_UNORM || f == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB) { out = (unsigned)p[3] << 24 | (unsigned)p[0] << 16 | (unsigned)p[1] << 8 | p[2]; return true; }
+ if (f == DXGI_FORMAT_B8G8R8A8_UNORM || f == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB) { memcpy(&out, p, 4); return true; }
+ if (f != DXGI_FORMAT_R32G32B32A32_FLOAT && f != DXGI_FORMAT_R32G32B32_FLOAT) return false; float v[4] = { 0, 0, 0, 1 }; memcpy(v, p, f == DXGI_FORMAT_R32G32B32_FLOAT ? 12 : 16); unsigned b[4];
+ for (int i = 0; i < 4; i++) { if (!std::isfinite(v[i])) return false; b[i] = (unsigned)((std::min)(1.f, (std::max)(0.f, v[i])) * 255 + 0.5f); } out = b[3] << 24 | b[0] << 16 | b[1] << 8 | b[2]; return true;
+}
 // Quads of one draw; vtx(i) = pointer to vertex i (already through the index buffer).
 static bool QuadTopology11(D3D11_PRIMITIVE_TOPOLOGY topo, UINT count) {
  return (topo == D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP && count == 4) ||
@@ -48,7 +55,7 @@ template <class F> static bool Quads11(const Ctx11 &Ctx, UINT count, F vtx, std:
  if (L.pos < 0 || L.uv < 0) return false; std::vector<float> c(count * 4); bool ndc = true;
  for (UINT i = 0; i < count; i++) { const unsigned char *p = vtx(i); if (!p) return false; if (!Float2(p + L.pos, L.posFmt, c[i * 4], c[i * 4 + 1]) || !Float2(p + L.uv, L.uvFmt, c[i * 4 + 2], c[i * 4 + 3])) return false; if (std::fabs(c[i * 4]) > 1.01f || std::fabs(c[i * 4 + 1]) > 1.01f) ndc = false; }
  for (UINT q = 0; q < count; q += strip ? 4 : 6) {
-  Quad x; x.x0 = x.y0 = x.u0 = x.v0 = 1e30f; x.x1 = x.y1 = x.u1 = x.v1 = -1e30f; x.first = strip ? 0 : q / 6;
+  Quad x; x.x0 = x.y0 = x.u0 = x.v0 = 1e30f; x.x1 = x.y1 = x.u1 = x.v1 = -1e30f; x.first = strip ? 0 : q / 6; if (L.col >= 0) x.hasCol = Colour11(vtx(q) + L.col, L.colFmt, x.col);
  for (UINT i = q; i < q + (strip ? 4 : 6); i++) { float px = c[i * 4], py = c[i * 4 + 1]; if (ndc) { px = Ctx.vp.TopLeftX + (px + 1) * 0.5f * Ctx.vp.Width; py = Ctx.vp.TopLeftY + (1 - py) * 0.5f * Ctx.vp.Height; }
    x.x0 = (std::min)(x.x0, px); x.y0 = (std::min)(x.y0, py); x.x1 = (std::max)(x.x1, px); x.y1 = (std::max)(x.y1, py); x.u0 = (std::min)(x.u0, c[i * 4 + 2]); x.v0 = (std::min)(x.v0, c[i * 4 + 3]); x.u1 = (std::max)(x.u1, c[i * 4 + 2]); x.v1 = (std::max)(x.v1, c[i * 4 + 3]); }
   out.push_back(x); }
@@ -183,7 +190,8 @@ static HRESULT STDMETHODCALLTYPE HCreateInputLayout(ID3D11Device *dev, const D3D
  if (SUCCEEDED(hr) && out && *out && e) { Layout11 L; UINT at = 0;
   for (UINT i = 0; i < n; i++) { UINT off = e[i].AlignedByteOffset == D3D11_APPEND_ALIGNED_ELEMENT ? at : e[i].AlignedByteOffset; UINT sz = e[i].Format == DXGI_FORMAT_R32G32_FLOAT ? 8 : e[i].Format == DXGI_FORMAT_R32G32B32_FLOAT ? 12 : e[i].Format == DXGI_FORMAT_R32G32B32A32_FLOAT ? 16 : 4; if (e[i].InputSlot == 0) at = off + sz; if (e[i].InputSlot != 0) continue;
    if ((!_stricmp(e[i].SemanticName, "POSITION") || !_stricmp(e[i].SemanticName, "SV_Position")) && e[i].SemanticIndex == 0) { L.pos = (int)off; L.posFmt = e[i].Format; }
-   if (!_stricmp(e[i].SemanticName, "TEXCOORD") && e[i].SemanticIndex == 0) { L.uv = (int)off; L.uvFmt = e[i].Format; } }
+   if (!_stricmp(e[i].SemanticName, "TEXCOORD") && e[i].SemanticIndex == 0) { L.uv = (int)off; L.uvFmt = e[i].Format; }
+   if (!_stricmp(e[i].SemanticName, "COLOR") && e[i].SemanticIndex == 0) { L.col = (int)off; L.colFmt = e[i].Format; } }
   Guard g; Layouts11[*out] = L; }
  return hr;
 }

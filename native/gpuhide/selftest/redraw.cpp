@@ -152,6 +152,21 @@ int main() {
       fresh(kept); frames(20, {}); line(a + a + b + b + c); frames(200, page({ a, b, c }, 358, 210)); ok(at(L"それは、稲妻のような切っ先だった。心臓を串刺しにせんと繰り出される槍の穂先。躱そうとする試みは、無意味だろう。").n == 55 && !shown && known.find("v=1 ") == 0, "page said twice: every sentence but the newest of three");
       /* the same save: its page stands lower than every page seen before, and the original stayed until the next page */
       ok(kept.find(" pg=1") != std::string::npos, "a page that grows is known as one"); fresh(kept); frames(20, {}); line(a + a + b + b + c); flash = 0; frames(60, page({ a, b, c }, 358, 520)); ok(at(L"それは、稲妻のような切っ先だった。心臓を串刺しにせんと繰り出される槍の穂先。躱そうとする試みは、無意味だろう。").n == 55 && !shown && !flash, "the first page after a new start is left out on whatever row it begins, from its first frame");
+      /* 2027-01-01 another game of that engine, continued where it was left: the page of six sentences came in three texts, cut in the middle of them */
+      { const std::wstring s1 = L"\x3000しゃらん、という華麗な音。\n", s2 = L"\x3000否。目前に降り立った音は、真実鉄よりも重い。\n", s3 = L"\x3000およそ華やかさとは無縁であり、纏った鎧の無骨さは凍てついた夜気そのものだ。\n", s4 = L"\x3000華美な響きなど有る筈がない。\n", s5 = L"\x3000本来響いた音は鋼。\n", s6 = L"\x3000ただ、それを鈴の音に変えるだけの美しさを、その騎士が持っていただけ。\n";
+        auto bare = [](const std::wstring &t) { std::wstring o; for (wchar_t k : t) if (!Blank(k)) o += k; return o; }; const auto six = page({ s1, s2, s3, s4, s5, s6 }, 358, 210);
+        fresh(kept); frames(20, {}); flash = 0; line(s1); frames(38, six); line(s1 + s2 + s2 + s3 + s3 + s4 + s4 + s5); frames(18, six); line(s5 + s6); frames(200, six);
+        const std::wstring above = bare(s2 + s3 + s4), newest = bare(s5 + s6); ok(!shown && known.find("v=1 ") == 0, "a page handed over in three texts: it is left out, and what was known holds");
+        ok(told[utf(newest)].n == (int)newest.size() && told[utf(newest)].tail.find(" old") == std::string::npos, "a page handed over in three texts: the newest is placed on its own characters");
+        int placed = 0; for (auto &t : told) placed += t.second.n; ok(placed == (int)bare(s1 + s2 + s3 + s4 + s5 + s6).size(), "a page handed over in three texts: every character of the page is told once");
+        line(c); frames(60, page({ c }, 358, 210)); ok(!shown && at(L"躱そうとする試みは、無意味だろう。").n == 17, "the sentence after it goes on as ever");
+        // three texts that do not add up: nothing is hidden, and it is the next sentence by itself that decides
+        fresh(kept); line(s1); frames(20, page({ a, b }, 358, 210)); line(s3); line(s4); frames(200, page({ a, b }, 358, 210)); ok(shown == chars && known.find("none") == std::string::npos, "texts that came together and do not fit: the page is the game's, what was known is not given up yet");
+        frames(6, {}); line(c); frames(60, page({ c }, 358, 210)); ok(!shown && at(L"躱そうとする試みは、無意味だろう。").n == 17, "the next one holds: left out and placed"); }
+      // learning mode switched on over a page that stands already: the sentence that comes is placed and told as hidden, the ones above stay the game's
+      { const std::wstring m = L"\x3000躱そうとする試みは無意味だろう。\n"; fresh(""); frames(260, page({ a, b }, 358, 210)); line(m); frames(60, page({ a, b, m }, 358, 210)); const int above = (int)page({ a, b }, 358, 210).size() - 1; const auto t = at(L"躱そうとする試みは無意味だろう。");
+        ok(shown == above && t.n == 16 && t.head.find("hidden=1") != std::string::npos, "switched on in the middle of a page: its newest sentence is taken over whole, those above stay the game's");
+        line(d); frames(60, page({ a, b, m, d }, 358, 210)); ok(shown == above && at(L"それが稲妻である以上、").n == 11, "switched on in the middle of a page: so is the sentence after it"); }
       fresh(kept); line(c); frames(200, page({ a, b }, 358, 520)); ok(shown == chars && known == "none", "one that is not the sentence stays, and what was known is given up"); known = "";
       /* back to the title and on from there: the page opens on the very sentence it was left on, the letters of the sheet put elsewhere */
       fresh(kept); line(c); frames(60, page({ c }, 358, 210)); ok(!shown, "written anew: the sentence is left out"); frames(60, {}); ok(box.back() == "0", "written anew: the box is away on the title");

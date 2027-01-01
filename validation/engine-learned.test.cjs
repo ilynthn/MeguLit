@@ -47,6 +47,12 @@ test('原生层说对不上了：删掉，再下次重新学；别的层的留�
  const root=folder(t),one=await start(t,root);await one.says(from('gdi',GDI));await one.says(from('keptglyphs','v=1 paste=1f00'));await one.says(from('gdi','none'));
  const text=(await start(t,root)).control();assert.doesNotMatch(text,/#learned gdi/);assert.match(text,/#learned keptglyphs v=1 paste=1f00\r\n$/);
 });
+test('显卡层的位置上次学过：桥一说对不上，这一局就不再当作已经知道，重新看着画面学；新学会的留给下次',async t=>{
+ const root=folder(t),again='v=1 rt=1280,720,0 bb=1280,720 area=0,500,1280,200 gh=26.0 tex=1024x1024';auto.learnedStore(root,KEY,'gpu',GPU);
+ const g=await start(t,root);assert.equal(g.h.gpuKnown(),true);assert.equal(g.h.layoutWaits,false,'不用先看清楚');
+ await g.says({type:'hookLearned',layer:'gpu',text:'none'});assert.equal(g.h.gpuKnown(),false);assert.equal(g.h.layoutWaits,true);assert.equal(auto.learnedLoad(root,KEY,'gpu'),null);
+ await g.says({type:'hookLearned',layer:'gpu',text:again});assert.equal(g.h.gpuKnown(),false);assert.equal((await start(t,root)).h.gpuKnown(),true);
+});
 test('换了 exe（换版本）、清除校准：都不带；清一份剧本的记录不动它；它不算一份校准',async t=>{
  const root=folder(t);await (await start(t,root)).says(from('gdi',GDI));
  assert.doesNotMatch((await start(t,root,{key:OTHER})).control(),/#learned/);
