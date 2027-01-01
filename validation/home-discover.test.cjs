@@ -5,7 +5,7 @@
    牌桌上方只有一个搜索胶囊（问候、等级和继续玩那一行，还有板块导航的横栏，2026-12-17 都删了）；「因为你玩过」认最近玩的那部（不在了的不算）；首页自己不画铺满整页的底（滚动条槽在 .hd 外，画了右边会露缝）；首屏是「今日之牌」：作品竖版牌发到桌上，第一张翻面同时展成横版信息牌（占满首页的内容栏，其余的牌是它下面的一手牌；左边 16:9 大图和四张小图，右边作品名、简介、评分、主按钮），首屏背景是它清楚的横版截图（不模糊），点另一张牌换过去；
    已适配只是一个小字；每个区块一行标题，没有「能直接玩」；横版卡片 16:9、放在不透明的板上，竖版图都是牌（首屏、已适配、类型、小说漫画）；
    下半部分（2026-12-17 v7）：没有最近七天的阅读那一行，也没有已适配的游戏那一排（店主看了都删了），也不去问它们的数据；新作与热门两列，按钮在行里；今天的一句 2026-12-18 整块删了；类型大横幅点下面的牌换过去；
-   在库里的是「开始游玩」，不在的是「下载」；连点两下下载只开一个弹窗，下载源按发行版分开；开始下载后按任务 id 显示进度
+   在库里的是「开始游玩」（玩过的是「接着玩」），不在的是「下载」；连点两下下载只开一个弹窗，下载源按发行版分开；开始下载后按任务 id 显示进度
    （文件名和显示的名字不一样也认得出）；没有宽字距小标签，也没有和标签同名的「首页」标题；搜索时先列库里的。
    截图：MEGULIT_SHOTS=<dir> node --test validation/home-discover.test.cjs */
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),test=require('node:test');
@@ -135,7 +135,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.ok(!asked.has('sentences')&&!/今天的一句/.test(page.text),'今天的一句整块删掉，也不去取收藏的句子');
  assert.equal(page.spotTitle,'似ている作品 5','类型横幅是「因为你玩过」之外的第一部');
  assert.deepEqual(page.spotRow,['似ている作品 5','似ている作品 6','似ている作品 7','似ている作品 8','似ている作品 9'],'横幅下面一排竖版牌，横幅那部也在里面');
- assert.equal(page.rowButton,'开始游玩','新作与热门的行里，库里的那部是开始游玩');
+ assert.equal(page.rowButton,'接着玩','新作与热门的行里，库里的那部一小时前玩过，是接着玩');
  assert.deepEqual(page.tabs,['热门新作','新近发行','好评如潮']);
  assert.ok(!/能直接玩/.test(page.text),'没有「能直接玩」');
  assert.ok(!page.heads.some(h=>['首页','游戏','小说','漫画'].includes(h)),'没有和导航、分区标签同名的标题');
@@ -237,7 +237,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  const fit=await evaluate(`(()=>{const c=document.querySelector('.hc-card.is-info'),t=document.querySelector('.hc-table'),r=c.getBoundingClientRect(),b=t.getBoundingClientRect();return {share:Math.round(c.offsetWidth/t.clientWidth*100)/100,off:Math.round(Math.abs(r.left+r.width/2-(b.left+b.width/2)))};})()`);
  assert.ok(fit.share>=.99&&fit.off<=4,'翻牌途中改了窗口大小，翻完横牌按新的宽度占满内容栏：'+JSON.stringify(fit));
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});await sleep(300);
- assert.deepEqual(await evaluate(`[document.querySelector('.hc-card.is-info .hc-title').textContent,document.querySelector('.hc-card.is-info .dh-primary').textContent,document.querySelector('.hc-card.is-info .hc-more').textContent]`),['在库里的那部','开始游玩','详情'],'库里的那部是开始游玩和详情');
+ assert.deepEqual(await evaluate(`[document.querySelector('.hc-card.is-info .hc-title').textContent,document.querySelector('.hc-card.is-info .dh-primary').textContent,document.querySelector('.hc-card.is-info .hc-more').textContent]`),['在库里的那部','接着玩','详情'],'库里玩过的那部是接着玩和详情');
  /* 主角牌两边的箭头翻上一部、下一部，下面的小圆点跟着走，点哪个点翻哪部（2026-12-18 店主：照 Steam 商店的精选推荐） */
  const dots=()=>evaluate(`[document.querySelector('.hc-card.is-info')?.dataset.hc,[...document.querySelectorAll('.hc-dot')].map(d=>d.getAttribute('aria-current')==='true'?d.dataset.hcDot:'').filter(Boolean)]`);
  assert.deepEqual(await dots(),['v3',['v3']],'小圆点标着翻开的那部');
