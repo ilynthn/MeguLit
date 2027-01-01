@@ -72,3 +72,35 @@ test('the sentence above keeps its readings when the page is told again as one l
     assert.equal((await run(piece, own)).read, 0, 'a piece is not read');
   } finally { await browser.close(); }
 });
+
+/* 2027-01-02 マブラヴ（Muv-Luv）, a full page after a fast-forward: the game told its page again as one line while 「心臓止まったよ。」 was still the
+   reader's sentence, then the reader went on. The rows above had their readings, this one never got any */
+test('the sentence the reader just left is read too when the rows above it have their readings', { skip: !chromium }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.setContent(html); await page.addScriptTag({ content: code });
+    const read = await page.evaluate(async () => {
+      const b = window.__megulitChinese, sleep = ms => new Promise(r => setTimeout(r, ms));
+      const on = new Set(['page.engineRows', 'page.oldLineRuby', 'page.rowsAsTyped', 'page.pageVerdict']);
+      window.MeguLitProfile = { get: (key, other) => on.has(key) ? true : other };
+      b.galLayoutInfo = () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720, workBottom: 900 }); b.galPreferences = () => ({ furigana: true });
+      /* gal.js: every kanji without a reading gets one */
+      b.prepareRuby = async node => {
+        for (const t of node.querySelectorAll('.char-token')) if (/[一-龯]/.test(t.textContent) && !t.closest('.megulit-ruby-base')) {
+          const base = document.createElement('span'); base.className = 'megulit-ruby-base'; base.dataset.megulitReading = 'よみ'; t.replaceWith(base); base.append(t);
+        }
+        return true;
+      };
+      b.textPlaceAnchor(true); b.textPlaceMode({ on: true, game: '1' });
+      const say = text => document.querySelector('.sentence-text').replaceChildren(...[...text].map(c => { const s = document.createElement('span'); s.className = 'char-token'; s.textContent = c; return s; }));
+      const rows = ['番号見れなかった。', '心臓止まったよ。', '本気で、まじで。'], text = rows.join(''), rects = rows.flatMap((r, y) => [...r].map((c, i) => [100 + i * 30, 200 + y * 40, 30, 30]));
+      const kanji = () => { const line = document.querySelector('.megulit-line-rest'); return [...line?.querySelectorAll('.megulit-ruby-base') || []].map(n => n.textContent).join(''); };
+      say(rows[1]); b.textPlacePage({ awake: true, armed: true, engineRows: true, client: [1280, 720], lines: [{ id: 'rugp:38', text, rects }] });
+      await sleep(400); const before = kanji();
+      say(rows[2]); b.textPlacePage({ awake: true, armed: true, engineRows: true, client: [1280, 720], lines: [{ id: 'rugp:38', text, rects: rects.map(r => [...r]) }] });
+      await sleep(1000); return [before, kanji()];
+    });
+    assert.deepEqual(read, ['番号見', '番号見心臓止']);
+  } finally { await browser.close(); }
+});
