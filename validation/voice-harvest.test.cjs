@@ -73,7 +73,7 @@ test('a read file pairs only with a sound of about its length, music reads never
  assert.equal(by['三行目'].enc?.file,'c.ogg','a cut-off sound may be shorter than its file');
  // api "file" lines over FILE_MAX (music) are not read at all.
  const dir=vh.voiceDir(game);fs.mkdirSync(dir,{recursive:true});
- const ogg=n=>{const b=Buffer.alloc(n);b.write('OggS');return b;};fs.writeFileSync(path.join(dir,'f00001.ogg'),ogg(5000));fs.writeFileSync(path.join(dir,'f00002.ogg'),ogg(4096));
+ const {ogg}=require('./helpers/recordings.cjs');fs.writeFileSync(path.join(dir,'f00001.ogg'),ogg());fs.writeFileSync(path.join(dir,'f00002.ogg'),ogg({fill:1}));
  fs.writeFileSync(path.join(dir,'events.jsonl'),[{file:'f00001.ogg',api:'file',start:1000,ms:0,bytes:5000,crc:'x1',name:'voice\\v1.ogg'},{file:'f00002.ogg',api:'file',start:2000,ms:0,bytes:6<<20,crc:'x2',name:'bgm\\title.ogg'}].map(e=>JSON.stringify(e)).join('\n')+'\n');
  assert.deepEqual(vh.events(game).map(e=>e.file),['f00001.ogg']);
  vh.noteLine(game,'一行目',950);vh.build(game);

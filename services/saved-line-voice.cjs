@@ -12,7 +12,7 @@
    play() gives the game voice of a saved line or of any sentence text, else null (the caller synthesizes). */
 const fs=require('node:fs'),path=require('node:path');
 const gv=()=>require('./game-voice.cjs');
-const lineVoice=require('./line-voice.cjs');
+const lineVoice=require('./line-voice.cjs'),recording=require('./recording.cjs');
 const DIR=root=>path.join(root,'data','saved-voice');
 const FILE=/^\d{1,12}\.(?:ogg|wav|mp3|m4a)$/;
 const savedId=id=>id===undefined||id===null||id===''?NaN:Number(id);
@@ -20,7 +20,7 @@ const parse=o=>{try{const v=JSON.parse(o||'{}');return v&&typeof v==='object'&&!
 const voiceOf=original=>{const v=(typeof original==='string'?parse(original):original||{}).voice;return v&&typeof v==='object'?v:null;};
 // Re-read the row and merge voice into its original JSON (sentence-scenes.cjs writes scene into the same JSON).
 function write(db,id,voice){const row=db.prepare('SELECT original FROM saved_sentences WHERE id=?').get(id);if(!row)return false;db.prepare('UPDATE saved_sentences SET original=? WHERE id=?').run(JSON.stringify({...parse(row.original),voice}),id);return true;}
-function keepFile(root,id,data){const t=gv().kind(data);if(!t)return null;const file=id+t.ext;fs.mkdirSync(DIR(root),{recursive:true});fs.writeFileSync(path.join(DIR(root),file+'.tmp'),data);fs.renameSync(path.join(DIR(root),file+'.tmp'),path.join(DIR(root),file));return file;}
+function keepFile(root,id,data){const t=gv().kind(data);if(!t||!recording.whole(data))return null;const file=id+t.ext;fs.mkdirSync(DIR(root),{recursive:true});fs.writeFileSync(path.join(DIR(root),file+'.tmp'),data);fs.renameSync(path.join(DIR(root),file+'.tmp'),path.join(DIR(root),file));return file;}
 // An old saved row is scoped to its own game, even with another reader active.
 function scope(root,row,exe){return row?.game_id?gv().scope(root,exe):undefined;}
 function fromIndex(root,id,text,game){
@@ -82,7 +82,7 @@ async function attach({root,db:open,reader,event,take,studyLine},id,text){
 // whose length does not fit the text, is not played (text given).
 function read(root,voice,text,game){if(!voice)return null;
  if(voice.kind==='scan'&&voice.g&&voice.ref){const c=gv().clip(root,String(voice.g),String(voice.ref),!!voice.estimated);return c?{...c,source:'game',origin:'scan'}:null;}
- if(voice.kind==='file'&&FILE.test(String(voice.file||''))){try{const data=fs.readFileSync(path.join(DIR(root),voice.file));const t=gv().kind(data);if(t&&text&&!gv().recordedFits(root,voice.original||text,data,game))return null;return t?{data,mime:t.mime,source:'game',origin:voice.from||'file'}:null;}catch{return null;}}
+ if(voice.kind==='file'&&FILE.test(String(voice.file||''))){try{const data=fs.readFileSync(path.join(DIR(root),voice.file));const t=recording.whole(data)&&gv().kind(data);if(t&&text&&!gv().recordedFits(root,voice.original||text,data,game))return null;return t?{data,mime:t.mime,source:'game',origin:voice.from||'file'}:null;}catch{return null;}}
  return null;}
 /* The game voice for a sentence: a saved line (id) by its kept record, then the line index by text; a saved line whose
    game index is stale is scanned first. A found voice is written back into the saved row (older saved lines). */
@@ -130,7 +130,7 @@ function states(root,items,{db:open,reader}={}){
   if(voice?.kind==='scan'&&voice.g&&voice.ref)return gv().clipState(root,String(voice.g),String(voice.ref));
   if(voice?.bound)return null;
   const game=scope(root,row,row?.executable);
-  if(voice?.kind==='file'&&typeof voice.file==='string'&&FILE.test(voice.file)&&gv().recordingExists(path.join(DIR(root),voice.file))&&(!text||gv().verdict(root,text,game)==='unknown'))return 'ok';
+  if(voice?.kind==='file'&&typeof voice.file==='string'&&FILE.test(voice.file)&&recording.wholeFile(path.join(DIR(root),voice.file))&&(!text||gv().verdict(root,text,game)==='unknown'))return 'ok';
   return text?gv().voiceState(root,text,item?.id==null?reader:null,game):null;
  });}
 /* After play() gave nothing: why the game voice this line has could not play, or null when it has none. A clip the index

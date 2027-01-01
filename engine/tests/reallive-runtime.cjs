@@ -39,7 +39,7 @@ function checkUncertainVoice(root,dir) {
     Buffer.concat([branch,voice]),
   ];
   const texts=['ああ','いい','うう','ええ','おお','がが'];
-  const recording=Buffer.concat([Buffer.from('OggS'),Buffer.alloc(40,7)]);
+  const recording=require('../../validation/helpers/recordings.cjs').ogg({fill:7});
   try {
     engine.scenes=()=>cues.map((cue,i)=>({
       name:'SEEN000'+i,read:()=>Buffer.concat([cue,Buffer.from([130,160+2*i,130,160+2*i])])

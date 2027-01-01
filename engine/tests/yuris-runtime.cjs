@@ -214,7 +214,7 @@ function verifyRecordedLines(root) {
   const gv=require('../../services/game-voice.cjs'),dir=erisGame(root,'voices');
   const data=Buffer.from('OggS-sample-recording');
   for(const index of [1,2,3,4,5])fs.writeFileSync(path.join(dir,'cv_scene_main001_1x_00'+index+'0.ogg'),data);
-  const recorded=Buffer.from('OggS-original-recording');
+  const recorded=require('../../validation/helpers/recordings.cjs').ogg();
   const uncertain=['条件の後。','合流した。','変数の音。','行き先も変わる。'];
   for(const text of uncertain)assert.ok(gv.remember(root,text,recorded));
   gv.scan(root,dir,{engine:'yuris'});

@@ -6,7 +6,7 @@ const gv=require('../services/game-voice.cjs'),saved=require('../services/saved-
 const sentences=require('../services/saved-sentences.cjs'),store=require('../services/store.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
 const text='「また会えたね」';
-const clip=n=>Buffer.concat([Buffer.from('OggS'),Buffer.alloc(32,n)]);
+const clip=n=>require('./helpers/recordings.cjs').ogg({fill:n});
 function rig(t){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'line-voice-'));
  t.after(()=>{db.close();gv._reset();fs.rmSync(root,{recursive:true,force:true});});

@@ -9,6 +9,11 @@
 // Which clip is a line's voice:
 //  - its start falls in the line's window: from LEAD ms before the line was hooked until the next line (at most LAG ms
 //    after): engines start the voice together with the text, a little before or after the hook sees it;
+//  - it is a whole recording (recording.cjs). A game that streams its archive reads a voice in blocks, and a block that opens
+//    with a file's first page was saved as that file: a few bytes, or a start without its end. It plays nothing, and it stood
+//    for a line because nothing was known of its length;
+//  - a voice file that was only read is not a voice that was heard: once this run shows files and the sounds made from them
+//    side by side, a file without its sound was loaded ahead, and the line on screen then (often narration) is not its line;
 //  - it is not music (longer than MAX_MS) nor a sound effect: shorter than MIN_MS, or the same clip (CRC) heard on 3+ different lines (click, page turn);
 //  - several candidates: the one starting closest to the line;
 //  - a clip the DLL saw cut off (stopped before it could play out) near the next line (the user clicked on) is partial: a full hearing of the
@@ -20,7 +25,7 @@
 // Cue-only lines have no clip to play yet (lookup() stays null, cueFor() gives the cue for later extraction).
 const fs=require('node:fs'),path=require('node:path');
 const dump=require('./runtime-dump.cjs');
-const gameVoice=require('./game-voice.cjs');
+const gameVoice=require('./game-voice.cjs'),recording=require('./recording.cjs');
 const LEAD=350,LAG=1600,MIN_MS=350,MAX_MS=30000,SE_REPEAT=3,CUT_GAP=1500,PAIR_BEFORE=1500;
 
 const voiceDir=gameDir=>path.join(dump.dirFor(gameDir),'voice');
@@ -45,7 +50,9 @@ const events=gameDir=>{const d=voiceDir(gameDir),at=e=>({...e,path:path.join(d,e
  // api "file" (modules/VoiceFile.cpp): a voice file the game read; over FILE_MAX it is music, not a voice (review item 6).
  const played=readJsonl(path.join(d,'events.jsonl')).filter(e=>e&&e.file&&Number.isFinite(e.start)&&!(e.api==='file'&&(e.bytes>FILE_MAX||ours(e.name)))).map(e=>e.api==='file'?{...at(e),raw:true,read:true,source:e.name}:at(e));
  const read=readJsonl(path.join(d,'files.jsonl')).filter(e=>e&&e.file&&Number.isFinite(e.start)&&e.bytes<=FILE_MAX&&!ours(e.source)).map(e=>({...at(e),raw:true,read:true,ms:e.ms||0}));
- return [...played,...read];};
+ // A read counts when it got the whole file; its length is the one its pages give.
+ const whole=e=>{if(!e.read)return [e];const clip=recording.wholeFile(e.path);return clip?[{...e,ms:e.ms||Math.round((clip.seconds||0)*1000)}]:[];};
+ return [...played,...read].flatMap(whole);};
 // Cue-only events (CRI / Wwise): {start, name, api}, shaped as raw clips so match() treats them like sounds.
 const CUE_APIS=new Set(['cri','wwise']);
 const cues=gameDir=>readJsonl(path.join(voiceDir(gameDir),'events.jsonl')).filter(e=>e&&!e.file&&CUE_APIS.has(e.api)&&e.name&&Number.isFinite(e.start))
@@ -54,7 +61,7 @@ const lines=gameDir=>readJsonl(path.join(voiceDir(gameDir),'lines.jsonl')).filte
 
 // Pure matcher: lines [{text,t}] and clips [{start,ms,crc,stopped,...}] -> [{text, clip, partial, gap}].
 function match(lineList,clipList){
- const ls=[...lineList].sort((a,b)=>a.t-b.t);let cs=[...clipList].filter(c=>c.raw||(c.ms>=MIN_MS&&c.ms<=MAX_MS)).sort((a,b)=>a.start-b.start);
+ const ls=[...lineList].sort((a,b)=>a.t-b.t);let cs=[...clipList].filter(c=>c.raw&&!c.ms||(c.ms>=MIN_MS&&c.ms<=MAX_MS)).sort((a,b)=>a.start-b.start);
  // A voice file read just before a sound starts is that sound's file (read, decode, play): the pair counts once, and
  // the original file is kept rather than the decoded PCM.
  // Each sound takes the latest unpaired read from PAIR_BEFORE before it to 150 ms after, if their lengths agree (the
@@ -65,7 +72,7 @@ function match(lineList,clipList){
  for(const c of cs){if(c.read||seen.get(c.crc||c.file)>1)continue;
   while(j<reads.length&&reads[j].start<=c.start+150)j++;
   for(let k=j-1;k>=0&&reads[k].start>=c.start-PAIR_BEFORE;k--){const r=reads[k];if(paired.has(r)||!fits(r,c))continue;enc.set(c,r);paired.add(r);break;}}
- cs=cs.filter(c=>!paired.has(c)).map(c=>enc.has(c)?{...c,enc:enc.get(c)}:c);
+ cs=cs.filter(c=>c.read?!paired.size:true).map(c=>enc.has(c)?{...c,enc:enc.get(c)}:c);
  // Sound effects: the same clip near 3+ different lines.
  const near=new Map();
  for(const c of cs){const i=lineAt(ls,c.start);if(i<0)continue;const k=c.crc||c.file;if(!near.has(k))near.set(k,new Set());near.get(k).add(norm(ls[i].text));}
@@ -107,6 +114,9 @@ function putCue(map,text,cue,api,src){const k=norm(text);if(!k)return false;cons
 
 // Reads everything recorded so far for this game and updates voice-map.json. Returns {lines, voiced, added}.
 function build(gameDir,{script}={}){const map=loadMap(gameDir),ls=lines(gameDir),cs=events(gameDir);let added=0;
+ // Pieces an older version bound to a line give their place back.
+ for(const [k,e] of Object.entries(map.lines)){if(!e.file)continue;const file=path.join(voiceDir(gameDir),e.file);if(recording.wholeFile(file)||!fs.existsSync(file))continue;
+  if(e.cue)for(const f of ['file','fmt','ms','partial','gap','published'])delete e[f];else delete map.lines[k];}
  for(const m of match(ls,cs)){const c=m.clip,f=c.enc||c;/* the read file is whole even when its playback was cut */
   if(!fs.existsSync(f.path))continue;
   if(put(map,m.text,{file:f.file,fmt:f.fmt||'wav',ms:c.ms,partial:c.enc?false:m.partial,src:c.enc?'time+file':c.read?'file':'time',gap:m.gap}))added++;}

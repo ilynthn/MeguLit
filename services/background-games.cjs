@@ -7,6 +7,8 @@ function configure(fn){playing=fn;}
 function pause(ms=300000){blockedUntil=Math.max(blockedUntil,Date.now()+ms);}
 function blocked(){return Date.now()<blockedUntil||playing();}
 const occupiedByOther=ignore=>[...running].some(entry=>entry.release!==ignore);
+/* Light work (one core at the lowest priority, with pauses) needs no player away from the PC: only no game, nothing full screen, no battery. */
+async function free(root,{reading=require('./cold-test.cjs').reading}={}){if(blocked()||running.size)return false;const r=await reading(root);return !blocked()&&!running.size&&r?.ac!==false&&!r?.fullscreen;}
 async function idle(root,{reading=require('./cold-test.cjs').reading,ignore}={}){if(blocked()||occupiedByOther(ignore))return false;const r=await reading(root);return !blocked()&&!occupiedByOther(ignore)&&!!r&&r.idleMs>=300000&&r.ac!==false&&!r.fullscreen&&Number.isFinite(r.cpu)&&r.cpu<.2;}
 function track(exe,stop){const entry={exe,stop};entry.release=()=>running.delete(entry);running.add(entry);return entry.release;}
 async function foreground(){pause();await Promise.all([...running].map(e=>e.stop()));}
@@ -16,4 +18,4 @@ function capture(job,args,done,{execute=require('node:child_process').execFile,s
  child.stdin?.on?.('error',()=>{});/* it can end while 'stop' is on its way */
  const stop=async()=>{const fail=()=>Object.assign(Error('COLD_CLEANUP_UNCONFIRMED'),{code:'COLD_CLEANUP_UNCONFIRMED'});if(ended){if(unsafe)throw fail();return;}try{child.stdin.end('stop\n');}catch{}let timer;try{await Promise.race([exited,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(Error('COLD_STOP_TIMEOUT'),{code:'COLD_STOP_TIMEOUT'})),stopTimeoutMs);})]);if(unsafe)throw fail();}finally{clearTimeout(timer);}};
  const off=track(job.exe||job.game.executable,stop),watch=setTimeout(()=>{stop().catch(()=>{});},(Number(args[3])+10)*1000);watch.unref?.();return child;}
-module.exports={configure,pause,blocked,idle,track,foreground,unmute,capture,occupied:()=>running.size>0};
+module.exports={configure,pause,blocked,idle,free,track,foreground,unmute,capture,occupied:()=>running.size>0};
