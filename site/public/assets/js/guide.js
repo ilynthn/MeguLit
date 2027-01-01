@@ -58,9 +58,9 @@ export const STEPS = [
   {
     t: T('遇到问题', '困ったときは', 'Something wrong?'),
     d: T(
-      ['软件里「关于 → 一键上传问题反馈」，写一句原因，日志会一起发过来', '也可以在官网顶部点「问题反馈」', '本版本仅在开发者本地运行测试过，有问题请告诉我们，会持续跟进修复'],
-      ['アプリの「について → 不具合をまとめて送る」。一言書けばログも一緒に届きます', 'サイト上部の「フィードバック」からも送れます', 'このバージョンは開発者の手元でのみ確認しています。問題があれば知らせてください。引き続き修正します'],
-      ['In the app: About → Report a problem; write a line and the logs come along', 'Or use Feedback at the top of this site', 'This version has only been tested on the developer\'s machine; tell us what goes wrong and we\'ll keep fixing it'],
+      ['点软件顶栏的「遇到问题？点这里反馈」，写一句原因，日志会一起发过来', '也可以在官网顶部点「问题反馈」', '本版本仅在开发者本地运行测试过，有问题请告诉我们，会持续跟进修复'],
+      ['アプリ上部の「困ったときはこちら」から。一言書けばログも一緒に届きます', 'サイト上部の「フィードバック」からも送れます', 'このバージョンは開発者の手元でのみ確認しています。問題があれば知らせてください。引き続き修正します'],
+      ['In the app, press “Having trouble? Send feedback” in the top bar; write a line and the logs come along', 'Or use Feedback at the top of this site', 'This version has only been tested on the developer\'s machine; tell us what goes wrong and we\'ll keep fixing it'],
     ),
   },
 ];
