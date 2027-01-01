@@ -11,6 +11,7 @@ static class Program {
  [DllImport("advapi32.dll",SetLastError=true)] static extern bool SetKernelObjectSecurity(IntPtr handle,int what,IntPtr descriptor);
  static int Main(string[] args){
   bool locked=args[0]=="locked";
+  Process.LeaveDebugMode(); // an administrator who may debug anything may end anything, whatever its own list says (the CI machines)
   var own=Process.Start(new ProcessStartInfo("ping.exe","-n 30 127.0.0.1"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true});
   try{
    var handle=own.Handle;
