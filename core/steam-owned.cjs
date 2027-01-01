@@ -50,4 +50,10 @@ function installPrograms(exe,{limit=12}={}){const root=installRoot(exe)||path.di
  const add=dir=>{let names=[];try{names=fs.readdirSync(dir);}catch{return;}for(const f of names){if(out.length>=limit)return;const file=path.join(dir,f);if(!/\.exe$/i.test(f)||NOT_GAME.test(f)||file.toLowerCase()===own)continue;try{if(fs.statSync(file).size>200000)out.push(file);}catch{}}};
  add(root);let subs=[];try{subs=fs.readdirSync(root,{withFileTypes:true}).filter(d=>d.isDirectory()&&!NOT_DIR.test(d.name)).map(d=>path.join(root,d.name));}catch{}for(const d of subs)add(d);
  return out;}
-module.exports={steamOf,launchAppid,launcherExes,launchersRunning,installRoot,partOf,installPrograms,notGame:name=>NOT_GAME.test(name),_internal:{cache}};
+/* 2026-11-27 (MeguLit-Adapter, a 千恋＊万花 copy skipped steam-not-running): a steam_api that is a Steam emulator (a SteamEmu /
+   steam_settings folder beside it, or a DLL without Valve's name in it) never talks to the Steam client, so it is run like any
+   other game: no Steam check, no steam_appid.txt */
+function emulated(dir){let names=[];try{names=fs.readdirSync(dir).map(n=>n.toLowerCase());}catch{}
+ if(names.includes('steamemu')||names.includes('steam_settings')||names.includes('steam_emu.ini'))return true;
+ for(const n of ['steam_api.dll','steam_api64.dll']){if(!names.includes(n))continue;try{const b=fs.readFileSync(path.join(dir,n));if(b.indexOf('Valve')<0&&b.indexOf(Buffer.from('Valve','utf16le'))<0)return true;}catch{}}return false;}
+module.exports={emulated,steamOf,launchAppid,launcherExes,launchersRunning,installRoot,partOf,installPrograms,notGame:name=>NOT_GAME.test(name),_internal:{cache}};

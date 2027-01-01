@@ -1100,13 +1100,20 @@ class HookNative{
   const seen=this.chineseSamples||(this.chineseSamples=new Map());
   for(const t of threads){const x=String(t.sample||'').trim();if(!HookNative.chineseProse(x))continue;let set=seen.get(t.id);if(!set){if(seen.size>50)seen.delete(seen.keys().next().value);set=new Set();seen.set(t.id,set);}set.add(x);
    if(set.size>=3){this.trace('unselected stream '+t.id+' carries Chinese prose');for(const line of [...set].slice(-3))this.languageCheck(line);return;}}}catch{}}
+ /* words only Chinese has (language-tracks.cjs foreignLine) and two characters no Japanese code page holds: no name, no short line, no old
+    character form of a Japanese text passes for it */
+ static surelyChinese(text){const t=String(text||'');return HookNative.chineseProse(t)&&require('./language-tracks.cjs').foreignLine(t)&&
+  new Set((t.match(/[一-鿿]/g)||[]).filter(c=>!HookNative.sjis.has(c))).size>=2;}
  static chineseProse(text){const t=String(text||'');if(!t||t.length>400||/[぀-ヿ｡-ﾟ]/.test(t))return false;const han=t.match(/[一-鿿]/g)||[];if(han.length<6)return false;
   if(!HookNative.sjis){const dec=new TextDecoder('shift_jis'),set=new Set();for(let a=0x81;a<=0xfc;a++)for(let b=0x40;b<=0xfc;b++){const c=dec.decode(Buffer.from([a,b]));if(c.length===1&&c!=='�')set.add(c);}HookNative.sjis=set;}
   return han.filter(c=>!HookNative.sjis.has(c)).length>=1&&!HookNative.sjisAsGbk(t);}
  /* never "game hidden, nothing drawn" (2026-11-16): three story-length lines in a row on the selected stream without kana that the script cannot map back to Japanese → stop hiding; the first kana line turns hiding back on */
  japaneseGuard(text,verifiedBody=false){try{const t=String(text||'').replace(/%l[^;%]*;[^%]*%l;/g,'');const letters=(t.match(/[一-鿿㐀-䶿A-Za-zÀ-ɏ가-힯]/g)||[]).length;const kana=/[ぁ-ヺｦ-ﾝ]/.test(t);if(!verifiedBody&&!kana&&letters<6)return;const before=this.noJapaneseSource===true&&this.noJapanesePid===this.pid;
-  if(verifiedBody||kana||this.foreignJapanese(t)){this.kanalessRun=0;if(before){this.noJapaneseSource=false;this.trace(verifiedBody?'verified study dialogue: hiding allowed':'japanese line again: hiding allowed');this.reapplyConfig();}return;}
-  this.kanalessRun=(this.kanalessRun||0)+1;if(this.kanalessRun>=3&&!before){this.noJapaneseSource=true;this.noJapanesePid=this.pid;this.trace('selected stream has no Japanese: the game keeps its own text');this.reapplyConfig();/* #307/#311: say why, once, with the existing notice (a Chinese patch or a non-Japanese language), when the language checks did not raise one */if(!this.state?.sourceChinese&&!this.state?.sourceForeign){const han=(t.match(/[一-鿿]/g)||[]).length;this.notify(han>=4?{sourceChinese:true,hookMessage:'检测到游戏剧本目前没有日文原文（可能装了汉化补丁），MeguLit 不会隐藏游戏原字。请用「工具 → 汉化版换回日文」切回日文后再开隐藏'}:{sourceForeign:true,hookMessage:'检测到游戏目前显示的不是日文，MeguLit 不会隐藏游戏原字。请在游戏设置或 Steam（游戏属性 → 语言）里切换成日文后继续'});}}}catch{}}
+  if(verifiedBody||kana||this.foreignJapanese(t)){this.kanaPid=this.pid;this.kanalessRun=0;if(before){this.noJapaneseSource=false;this.trace(verifiedBody?'verified study dialogue: hiding allowed':'japanese line again: hiding allowed');this.reapplyConfig();}return;}
+  /* 2027-01-01 (この青空に約束を― Refine（青空下的约定 Refine）, a release in Chinese only): three lines were hidden, given readings and translated from Chinese to
+     Chinese first. A line that is Chinese beyond doubt needs no second one, as long as this game has shown no Japanese: in a Japanese script it is a
+     character speaking Chinese, and the count of three holds */
+  this.kanalessRun=(this.kanalessRun||0)+1;if((this.kanalessRun>=3||this.kanaPid!==this.pid&&HookNative.surelyChinese(t))&&!before){this.noJapaneseSource=true;this.noJapanesePid=this.pid;this.trace('selected stream has no Japanese: the game keeps its own text');this.reapplyConfig();/* #307/#311: say why, once, with the existing notice (a Chinese patch or a non-Japanese language), when the language checks did not raise one */if(!this.state?.sourceChinese&&!this.state?.sourceForeign){const han=(t.match(/[一-鿿]/g)||[]).length;this.notify(han>=4?{sourceChinese:true,hookMessage:'检测到游戏剧本目前没有日文原文（可能装了汉化补丁），MeguLit 不会隐藏游戏原字。请用「工具 → 汉化版换回日文」切回日文后再开隐藏'}:{sourceForeign:true,hookMessage:'检测到游戏目前显示的不是日文，MeguLit 不会隐藏游戏原字。请在游戏设置或 Steam（游戏属性 → 语言）里切换成日文后继续'});}}}catch{}}
  reapplyConfig(){try{if(this.preferences&&this.windowState)this.configure(this.preferences,this.windowState);}catch{}}
  languageCheck(text){try{const t=String(text||'').replace(/%l[^;%]*;[^%]*%l;/g,'');if(!t.trim())return;
   /* 2026-11-13 (user: DDLC Plus in English showed nothing and said nothing): three story-length lines in a row with no
@@ -1731,6 +1738,7 @@ class HookNative{
      and code-page mojibake stay unreadable there. */
   /* user: 「按照剧本来上遮罩防止误杀」 - a line the game's own script holds exactly is its text, whatever it looks like */
   if(m.sourceName===require('./engine-body.cjs').OWN_STREAM&&typeof m.text==='string')m={...m,text:require('./engine-body.cjs').unfolded(this,m.text)};
+  if(typeof m.text==='string'&&m.origin!=='history'&&m.origin!=='ocr'){const text=require('./engine-body.cjs').standingOnly(this,m.text);if(text!==m.text)m={...m,text};}
   let scripted=false;if(typeof m.text==='string'&&this.originalText){try{const r=this.resolveSource(String(m.text).trim());scripted=!!r&&r.status==='exact';}catch{}}
   const pageParts=this.filterHookRedraws()?this.pageScriptParts(m.text):[];
   const authored=semanticBody||pageParts.length===1||pageParts.length>1&&this.pageNvl();
@@ -1851,7 +1859,7 @@ class HookNative{
      selectedHook(m)&&m.origin!=='history'&&m.hookActive===true&&m.sourceCode&&m.sourceCode===this.lastSourceStream&&
      !L.active&&!L.held&&!this.engineLog?.open&&this.scriptSync?.nextLiteralBody(this.lastSource,text);
    L.glued=null;
-   if(!nextBody&&!loaded&&!L.seen.has(key)&&key.length>=12&&quiet&&HookNative.gluedLines(key,recent)&&this.pageTurnedTo?.(text)!==true){
+   if(!nextBody&&!loaded&&!L.seen.has(key)&&key.length>=12&&quiet&&HookNative.gluedLines(key,recent,true)&&this.pageTurnedTo?.(text)!==true){
     L.progressAt=progressWas; /* a replay is no progress of the story */
     if(!L.active){L.active=true;L.held=null;L.under=require('./page-line.cjs').logOpened(this,key);this.trace('native log detected (earlier lines glued in one text); reading paused');this.notify({hookNativeLog:true});}
     clearTimeout(L.timer);L.timer=setTimeout(()=>end(true),1500);L.timer.unref?.();
@@ -3015,9 +3023,12 @@ class HookNative{
   if(late&&!this.nameLateTimer){this.nameLateTimer=setTimeout(()=>{this.nameLateTimer=null;this.resolveLateName();},60);this.nameLateTimer.unref?.();}}
  static pickAuxName(A){const count=new Map();for(const x of A)count.set(x.text,(count.get(x.text)||0)+1);let best=null;for(const x of A)if(!best||count.get(x.text)>=count.get(best.text))best=x;return best;}
  /* the text is exactly some of these lines, one after the other (their keys: no white space), and at least two of them are sentences of
-    GLUED_SENTENCE characters or more. `lines` is the short list of lines read lately, so the walk is a few string compares */
- static gluedLines(key,lines){const n=key.length,own=[...new Set(lines)].filter(l=>typeof l==='string'&&l.length>=2&&l.length<=n),long=new Int32Array(n+1).fill(-1);long[0]=0;
-  for(let p=0;p<n;p++){if(long[p]<0)continue;for(const line of own){const l=line.length;if(p+l>n||!key.startsWith(line,p))continue;const v=long[p]+(l>=GLUED_SENTENCE?1:0);if(v>long[p+l])long[p+l]=v;}}
+    GLUED_SENTENCE characters or more. `lines` is the short list of lines read lately, so the walk is a few string compares.
+    2027-01-01 (うたわれるもの 散りゆく者への子守唄（传颂之物 致逝者的摇篮曲）): 34 「‥」 after lines of 10, 8 and 6 of them were taken for those lines glued
+    together, and the box stood empty. Dots and marks alone are no sentence (spoken): any row of them is made of
+    shorter ones. With a page of the game known to be up they still count */
+ static gluedLines(key,lines,spoken=false){const n=key.length,own=[...new Set(lines)].filter(l=>typeof l==='string'&&l.length>=2&&l.length<=n),long=new Int32Array(n+1).fill(-1);long[0]=0;
+  for(let p=0;p<n;p++){if(long[p]<0)continue;for(const line of own){const l=line.length;if(p+l>n||!key.startsWith(line,p))continue;const v=long[p]+(l>=GLUED_SENTENCE&&(!spoken||/[\p{L}\p{N}]/u.test(line))?1:0);if(v>long[p+l])long[p+l]=v;}}
   return long[n]>=2;}
  // A speaker is metadata even while the dialogue is hidden. Only replace
  // a plate by request or when the message hook also blanks the speaker.
