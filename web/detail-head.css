@@ -304,6 +304,10 @@ html:not(#u):not(#v):not(#w) body .dh-guide > .dh-guide-text { flex: 0 1 auto; m
 .dh-stats dd { margin: 0; font: 500 22px/32px var(--nav-sans, sans-serif); font-variant-numeric: tabular-nums lining-nums; color: var(--g-t1, #f3eee9); overflow-wrap: anywhere; }
 .dh-stats dd small { margin-left: 4px; font: 500 12px/16px var(--mgc-ui, inherit); color: var(--dh-muted); }
 .dh-stats:empty { display: none; }
+/* 难度：点它看来源，平时和旁边的数字一个样 */
+html body :is(.dh, .dh-stats) .dh-stat-link.dh-stat-link { all: unset; cursor: pointer; }
+html body :is(.dh, .dh-stats) .dh-stat-link.dh-stat-link:hover { color: var(--lm-gold, #d9a441); }
+html body :is(.dh, .dh-stats) .dh-stat-link.dh-stat-link:focus-visible { outline: 2px solid var(--lm-gold, #d9a441); outline-offset: 4px; border-radius: 4px; }
 .dh-progress { display: block; width: 100%; height: 4px; margin-top: 4px; border-radius: 2px; background: color-mix(in srgb, #fff 12%, transparent); overflow: hidden; }
 .dh-progress > i { display: block; height: 100%; background: linear-gradient(90deg, var(--dh-red), var(--g-gold, #edb56e)); }
 

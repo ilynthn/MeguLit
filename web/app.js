@@ -1,4 +1,5 @@
 import {smoothImages} from './cover-smooth.js';
+import {setDifficulties,knownDifficulties} from './difficulty.js';
 import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps} from './elevation-prompt.js';
 import {openPlayReader,standbyPlayReader} from './library-mode.js';
 import {chooseLaunch,mountLearningMode,showLearningMode} from './launch-options.js';
@@ -939,6 +940,11 @@ function prepareLibraryData(){
      page last drew (libraryDrawn), and navigate() waits a moment for both replies before the first draw, so a visit draws once */
   const repaint=()=>{if(route==='library'&&document.querySelector('#library-results:is(.lib-manage,.lib-theme)')&&librarySignature()!==libraryDrawn)renderGames({keepGame:true});};
   const waits=[];
+  /* 难度存在本机，缺的后台慢慢补：补到新的就更新筛选，正在填筛选框时等下一次 */
+  const levels=async()=>{const known=await api('library_difficulties').catch(()=>null);if(!known||visit!==pageToken)return;
+    setDifficulties(known.items);if(!document.activeElement?.closest('.lm-filters input'))repaint();
+    if(known.more)setTimeout(()=>{if(visit===pageToken)void levels();},8000);};
+  waits.push(levels());
   if(!libraryCollectionsReady){
     libraryCollectionsReady=loadLibraryCollections().then(state=>{
       if(visit!==pageToken)return;
@@ -958,7 +964,7 @@ function prepareLibraryData(){
 }
 /* what the library's books and folders were when it was last drawn */
 let libraryDrawn='',libraryDataReady=Promise.resolve();
-const librarySignature=()=>JSON.stringify([libraryCollections,libraryBooks,libraryBookLabels,libraryStacks]);
+const librarySignature=()=>JSON.stringify([libraryCollections,libraryBooks,libraryBookLabels,libraryStacks,knownDifficulties()]);
 function renderManage(host,options){
   prepareLibraryData();
   pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');void import('./video-page.js').then(page=>page.watchState(state));return true;});
