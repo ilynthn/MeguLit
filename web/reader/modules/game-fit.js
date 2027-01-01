@@ -175,14 +175,14 @@
   /* stay: the translation keeps its place under the line (cover mode in place, cover-frame.js): never moved above it. The same for every
      game unless 「译文放不下时自动挪开」 is on; one that does not fit then shows one row, the wheel brings the rest (2026-12-27, maintainer) */
   function fitTranslation(cn,limit,win,client,engineBox,stay=false,icons=null){
-   let next=1,cap=0,offset=0;
+   let next=1,cap=0,offset=0;const above=b.translationAbove?.()===true;
    const cnRow=cn?.closest('.megulit-cn-row');
    const scrolledTo=cn?.scrollTop||0;
    clearBlock();relax(false,false);d.body.classList.remove('megulit-fit-beside');
    if(cn?.dataset.state==='ready'&&!cn.hidden&&cn.textContent.trim()&&cn.getClientRects().length){
     const current=cn.getBoundingClientRect();
     const left=Math.max(0,client.left),right=Math.min(w.innerWidth,client.right),top=Math.max(0,client.top);
-    if(fit===1&&cnOffset===0&&shift===0&&room===0&&current.bottom<=limit&&current.top>=top&&current.left>=left&&current.right<=right)return;
+    if(!above&&fit===1&&cnOffset===0&&shift===0&&room===0&&current.bottom<=limit&&current.top>=top&&current.left>=left&&current.right<=right)return;
     const base=parseFloat(w.getComputedStyle(cn).getPropertyValue('--megulit-gal-cn-size'));
     if(!(base>0))return;
     const inline=cn.style;
@@ -208,6 +208,24 @@
      // A span in a block row (TMP) moves with the row even before it becomes
      // scrollable. A genuinely inline row ignores translate until it is a block.
      const rowOffset=()=>cnRow&&w.getComputedStyle(cnRow).display!=='inline'?cnOffset:0;
+     /* 「译文位置」 on 日文上面: right over the first row, at the user's size; what does not fit there shows one row (自动挪开 on: the rows that
+        fit), the wheel brings the rest. Without room for a row it goes under the line as ever */
+     const overLine=()=>{
+      const chars=[...jp.querySelectorAll('.char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.height&&q.width);
+      if(!chars.length)return false;
+      if(inlineFlow&&!blockRow){blockRow=cnRow;blockRow.classList.add('megulit-fit-block');}
+      const head=Math.min(...chars.map(q=>q.top)),foot=Math.max(...chars.map(q=>q.bottom)),row=oneRow(cn),lead=Math.max(0,(row-base)/2);
+      let rect=measureAt(1);const previous=rowOffset();
+      const edge=b.translationEdgeOver(head,b.readingTop(jp,head),rect.top-previous-foot,jpSize*.2,lead);
+      const found=b.roomOver(rect,top,head,edge,row-lead,jpSize);if(!found)return false;
+      const space=found.to-found.from+lead;next=1;
+      if(rect.height>space&&adaptive){let low=min*1000,high=1000;next=min;
+       if(measureAt(min).height<=space)while(high-low>1){const mid=Math.floor((low+high)/2);if(measureAt(mid/1000).height<=space)low=mid;else high=mid;next=low/1000;}
+       rect=measureAt(next);}
+      if(rect.height>space){cap=b.translationRows(cn,space);if(!moves)cap=Math.min(cap,b.translationRows(cn,oneRow(cn)));if(!cap)return false;}
+      offset=found.to-(cap||rect.height)-(rect.top-previous);return true;
+     };
+     if(!above||!overLine()){
      if(inlineFlow){
       const r=measureAt(min);
       if(r.bottom>limit+rowOffset()||r.top<top+rowOffset()||r.left<left||r.right>right){
@@ -294,6 +312,7 @@
         offset=first-(rect.top-previous);
        }else offset=upper-(rect.top-previous)-(cap||rect.height);
       }
+     }
      }
     }finally{for(const [k,v,p] of saved){if(v)inline.setProperty(k,v,p);else inline.removeProperty(k);}}
    }

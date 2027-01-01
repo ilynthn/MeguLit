@@ -228,7 +228,7 @@
   const names=['galTranslationInline','galJapaneseOneLine','galTranslationAutoShrink','galTranslationAutoPlace','galAutoScale','galTypewriter','galTranslationBlur'],sws=names.map(L1);
   let twHint=general.querySelector('small[data-ac-tw-hint]');if(!twHint&&speed?.nextElementSibling?.tagName==='SMALL'){twHint=speed.nextElementSibling;twHint.dataset.acTwHint='';}
   const gDisp=box(general,'display','megulit-ac-group'),gSw=box(general,'switches','megulit-ac-group megulit-ac-switches'),gFol=box(general,'follow','megulit-ac-group megulit-ac-switch-slider');
-  seq(gDisp,[disp]);seq(gSw,[...sws,...general.querySelectorAll(':scope>label:has(>input[type=checkbox])')]);organizeLayers(dialog,gFol,speed);
+  seq(gDisp,[disp,L1('galTranslationPlace')]);seq(gSw,[...sws,...general.querySelectorAll(':scope>label:has(>input[type=checkbox])')]);organizeLayers(dialog,gFol,speed);
   names.forEach((n,i)=>note(sws[i],NOTE[n]));
   seq(general,[gDisp,gSw,gFol,twHint],general.querySelector(':scope>details')||null);
   /* Alt+H turns 内嵌 off and on: its note goes to the 内嵌 page, under 隐藏原文 */

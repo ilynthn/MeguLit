@@ -46,7 +46,7 @@ html:not(#v0):not(#v1) body.megulit-video-host.is-shade :is(.sentence-text, .meg
 /* 面板：只有游戏才有的收起来 */
 html:root:root:root:root body.megulit-video-host :is([data-text-game-font], [data-text-menu-text], [data-megulit-choice-fields], [data-text-choice-colours]) { display: none !important; }
 /* 文字页：排版由影视自己管（位置、行数、行距、放不下怎么办、先藏译文），这几项在这里不起作用 */
-html:not(#a#b#c#d#e#f#g#h#i#j#k#l) body.megulit-video-host [data-menu-category=text] label:has(input:is([name=galTranslationInline], [name=galJapaneseOneLine], [name=galTranslationAutoShrink], [name=galTranslationAutoPlace], [name=galAutoScale], [name=galTypewriter], [name=galTranslationBlur], [name=galTypewriterSpeed], [name=galTranslationBlurRadius], [name=galChineseSize])),
+html:not(#a#b#c#d#e#f#g#h#i#j#k#l) body.megulit-video-host [data-menu-category=text] label:has(:is(input, select):is([name=galTranslationPlace], [name=galTranslationInline], [name=galJapaneseOneLine], [name=galTranslationAutoShrink], [name=galTranslationAutoPlace], [name=galAutoScale], [name=galTypewriter], [name=galTranslationBlur], [name=galTypewriterSpeed], [name=galTranslationBlurRadius], [name=galChineseSize])),
 html:not(#a#b#c#d#e#f#g#h#i#j#k#l) body.megulit-video-host [data-menu-category=text] :is([data-ac-tw-hint], details > small, [data-ac-key=menu], [data-ac-key=spacing]) { display: none !important; }
 html:root:root:root:root body.megulit-video-host [data-menu-category=video] section + section { margin-top: 24px !important; }
 html:root:root:root:root body.megulit-video-host [data-menu-category=video] h4 { margin: 24px 0 4px !important; }
