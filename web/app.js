@@ -528,7 +528,7 @@ async function followLaunch(id){
  for(;;){const now=await api('launch_running');if(now?.id!==id)return {action:''};if(!now.running){if(now.error)throw Error(now.error);return now;}await new Promise(resolve=>setTimeout(resolve,350));}
 }
 async function resumeLaunch(){const now=await api('launch_running').catch(()=>null);if(now?.running&&!launchInFlight)startGame(now.id,null,false,{mode:now.mode},true);}
-const discContext=id=>({id,engine:model.games.find(g=>g.id===id)?.engine,api,invoke,modal,locale,esc,toast});
+const discContext=id=>({id,api,invoke,modal,locale,esc,toast});
 async function startGame(id,button,force=false,retryChoice=null,resumed=false){
  if(launchInFlight){if(runningLaunch?.id===id){if(button)runningLaunch.press(button);}else if(runningLaunch)toast(launchReason('LAUNCH_BUSY',locale));return;}
  let choice=retryChoice;

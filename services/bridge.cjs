@@ -1224,6 +1224,7 @@ async function dispatch(request,runtime=null) {
       /* the game's disc image (services/launch-disc.cjs): look at a picked file, keep it ('' forgets it), install the mounting tool */
       case 'launch_disc_check':return {image:require('./launch-disc.cjs').check(String(request.image||''))};
       case 'launch_disc_save':{const id=String(request.id);if(!db.prepare('SELECT 1 FROM games WHERE id=? AND removed_at IS NULL').get(id))throw Error('GAME_NOT_FOUND');return {disc:require('./launch-disc.cjs').save(root,id,String(request.image||''))};}
+      case 'launch_disc_support':return {support:require('./launch-disc.cjs').support(db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(String(request.id))?.executable)};
       case 'launch_disc_install':return await require('./launch-disc.cjs').install(root);
       /* 2026-12-22 how the dialogue is shown (replace the game text or the cover frame): asked once per work, services/launch-display.cjs */
       case 'launch_display':return await require('./launch-display.cjs').state(db,root,String(request.id));

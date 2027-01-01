@@ -43,11 +43,11 @@ export function bindDiscRow({host,disc,api,invoke,locale}){
 }
 export const discProblem=code=>/^(?:DISC_LAUNCH_(?:IMAGE|TOOL|MOUNT)|GAME_DISC_(?:REQUIRED|REJECTED))$/.test(code||'');
 /* the next step under a message: pick the image, or install the tool. done(saved|ready) runs after it worked.
-   VisualArt's games (RealLive, SiglusEngine): the publisher's own page on discs that are not accepted */
-export function discActions({dialog,code,id,engine='',api,invoke,locale,done}){
+   A disc that is not accepted: the publisher's own page, where there is one (launch-disc.cjs support) */
+export function discActions({dialog,code,id,api,invoke,locale,done}){
  const w=copy(locale),actions=dialog.querySelector('.dialog-actions'),line=dialog.querySelector('p'),add=(label,kind,run)=>{
   const b=document.createElement('button');b.type='button';b.className=kind;b.textContent=label;b.onclick=()=>run(b);actions.append(b);return b;};
- if(code==='GAME_DISC_REJECTED'&&/reallive|siglus/i.test(engine))add(w.support,'secondary',()=>api('open_source',{url:'https://visual-arts.jp/avg-support/top2.html'}).catch(()=>{}));
+ if(code==='GAME_DISC_REJECTED')void api('launch_disc_support',{id}).then(r=>{if(r?.support)actions.lastElementChild.before(add(w.support,'secondary',()=>api('open_source',{url:'https://visual-arts.jp/avg-support/top2.html'}).catch(()=>{})));}).catch(()=>{});
  if(code==='DISC_LAUNCH_TOOL')add(w.install,'primary',async b=>{
   b.disabled=true;b.textContent=w.installing;
   try{await api('launch_disc_install');dialog.close();done(w.ready);}

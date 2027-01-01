@@ -14,8 +14,9 @@ test('a disc image is chosen in the launch options, and a start without its disc
  t.after(()=>{db.close();fs.rmSync(root,{recursive:true,force:true,maxRetries:6});});
  db.prepare('INSERT INTO games(id,title) VALUES(?,?)').run('moon','月光邮局');choices.save(db,root,'moon',{mode:'play'});
  const images=['月光邮局 DISC1.iso','月光邮局 修正版.iso','封面.txt'].map(name=>{const file=path.join(root,name);fs.writeFileSync(file,'fixture');return file;});
+ fs.mkdirSync(path.join(root,'game'));for(const f of ['REALLIVE.EXE','SEEN.TXT'])fs.writeFileSync(path.join(root,'game',f),'fixture');
  const home=store.home(db,root);
- home.games=[{id:'moon',title:'月光邮局',engine:'RealLive',available:true,readingSeconds:60,learnedWords:0,characters:0,lastPlayedAt:1}];
+ home.games=[{id:'moon',title:'月光邮局',/* not known before the first line is read */engine:'',available:true,readingSeconds:60,learnedWords:0,characters:0,lastPlayedAt:1}];
  const browser=await chromium.launch({channel:'msedge',headless:true});
  try{
   const page=await browser.newPage({viewport:{width:1480,height:900},reducedMotion:'reduce'});page.setDefaultTimeout(20000);
@@ -37,6 +38,7 @@ test('a disc image is chosen in the launch options, and a start without its disc
     case 'launch_options_save':return choices.save(db,root,r.id,r);
     case 'launch_disc_check':return {image:discs.check(r.image)};
     case 'launch_disc_save':return {disc:discs.save(root,r.id,r.image)};
+    case 'launch_disc_support':return {support:discs.support(path.join(root,'game','REALLIVE.EXE'))};
     case 'launch_disc_install':if(!installed){installed=true;throw Error('DISC_DRIVER_INSTALL_FAILED');}return {ready:true};
     case 'launch':return outcome();
     case 'reader_status':return {ready:true,libraryOnly:false};

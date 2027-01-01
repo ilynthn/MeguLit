@@ -109,6 +109,9 @@ async function question(exe,pid,inserted,{steam=false,read:text=boxText,sleep=pa
  await sleep(1500);if(!alive(pid))return '';
  return asksForDisc(await text(pid))?inserted?'GAME_DISC_REJECTED':'GAME_DISC_REQUIRED':'';
 }
+/* VisualArt's games (RealLive, SiglusEngine) have the publisher's own page on discs that are not accepted. From the folder: a game that
+   never got past its disc has no engine in the library yet. */
+const support=exe=>/^(?:RealLive|SiglusEngine)$/.test(exe&&require('../core/library.cjs').engineOf(path.dirname(exe))?.name||'');
 /* 「安装挂载工具」 */
 async function install(root){
  const provider=tools(root);await provider.ensureTools();
@@ -116,4 +119,4 @@ async function install(root){
  const status=await provider.status();if(!status.driverReady)throw Error(status.reason||'DISC_STANDARD_DRIVER_REQUIRED');
  return {ready:true};
 }
-module.exports={read,state,save,check:selectImage,insert,release,resume,question,asksForDisc,boxed,boxText,install,held};
+module.exports={read,state,save,check:selectImage,insert,release,resume,question,asksForDisc,boxed,boxText,support,install,held};
