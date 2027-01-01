@@ -325,12 +325,22 @@ class Reader{
   let learning;try{learning=this.runtime.learning?.();}catch{}if(typeof learning?.useNames!=='function')return;
   // A game without a VNDB id is found on VNDB by its titles (name-reading.cjs vnForTitles).
   const {vndbId,titles}=require('../core/name-reading.cjs').gameVndb(game);
-  const gameId=game?.id||null;learning.useNames(null);this.bindReadings(learning,game);this.warmReading(learning);if(!vndbId&&!titles.some(Boolean))return;
+  const gameId=game?.id||null;learning.useNames(null);this.bindReadings(learning,game);this.warmReading(learning);if(this.gal?.hooks)this.gal.hooks.lineComing=text=>this.readAhead(text);if(!vndbId&&!titles.some(Boolean))return;
   require('../core/name-reading.cjs').gameNames(vndbId,{titles,folder:path.join(this.root,'cache','vndb-names'),lookup:s=>learning.readings.lookup(s)})
    .then(names=>{if(this.gameId===gameId)learning.useNames(names);}).catch(()=>{});
  }
  /* The first line of a game waited for the word splitter to start (its own process and dictionary) and for the stored script's
     readings, while the game's text was already hidden. Both start when the game is bound; nothing is installed for it. */
+ /* 2027-01-01 (Fate/stay night REMASTERED): a sentence read for the first time had its readings 0.2 to 0.9 s after its characters. The page asked for
+    them once it had the sentence; now they are made when the text is known and sent to the page, which has them when it draws the sentence.
+    (gal.js lineTokens; what the page's sentence does not match, it asks for as before) */
+ readAhead(text){
+  const line=text.trim();let learning;try{learning=this.runtime.learning?.();}catch{}
+  if(!line||[...line].length>600||this.gal?.preferences?.furigana===false||typeof learning?.request!=='function'||learningTools.forReader(this)!==null)return;
+  try{if(!learning.installed?.())return;}catch{return;}
+  Promise.resolve().then(()=>learning.request('tokenize_text',{text:line},this.prefs().learnerLanguage||'zh',{names:true}))
+   .then(tokens=>this.emit('reader-event',{type:'lineTokens',text:line,tokens})).catch(()=>{});
+ }
  warmReading(learning){
   if(typeof learning?.tokenize!=='function'||learningTools.forReader(this)!==null)return;
   try{if(!learning.installed?.())return;}catch{return;}
