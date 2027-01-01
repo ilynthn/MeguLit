@@ -97,7 +97,7 @@ public class GalWindowBridge {
         Schedule=CaptureSchedule.For(target);Schedule.Bind();Glass.Scheduler=Schedule;ProbeFrames.Reset();Recovering=false;
     }
     static GameHookVerifier HookVerifier;
-    static bool DialogVisible=true,DialogWaiting,VisualDetection,SceneDetection,ReaderMenuDown;static readonly GameSceneProbe Scene=new GameSceneProbe();static readonly CoverTextWatch CoverText=new CoverTextWatch{Detect=CoverDetect};static List<System.Drawing.Rectangle> CoverDetect(System.Drawing.Bitmap picture){var mask=TextMask;return mask==null?null:mask.CoverDetect(picture);}static readonly GameUiLayer GameUi=new GameUiLayer();static DialogDetector Dialog=new DialogDetector();
+    static bool DialogVisible=true,DialogWaiting,VisualDetection,SceneDetection,ReaderMenuDown;static readonly GameSceneProbe Scene=new GameSceneProbe();static string SceneSaid="";static readonly CoverTextWatch CoverText=new CoverTextWatch{Detect=CoverDetect};static List<System.Drawing.Rectangle> CoverDetect(System.Drawing.Bitmap picture){var mask=TextMask;return mask==null?null:mask.CoverDetect(picture);}static readonly GameUiLayer GameUi=new GameUiLayer();static DialogDetector Dialog=new DialogDetector();
     static bool Captured,MenuOpen,MenuRegionReady,MenuFocusPending,LookupOpen,IsShown=true,CoverEnabled=true,TranslationMode,FloatingPlaced,ModeConfigured;
     // Translation mode without a game: the main window shrinks to a dialogue strip along its own bottom edge. Dragging
     // the strip moves it by (FloatDX,FloatDY); leaving translation mode moves the main window by the same amount, so
@@ -1272,11 +1272,12 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                         Emit(new{type="firstGameFrame",pid=framePid,started=started.ToString(),width=width,height=height,at=DateTime.UtcNow.ToString("o")});
                     bool confirm;
                     using(new LoopLock(Scene)){
-                        string old=Scene.Reason;if(ScenePages)Scene.Seen(GameCapture.Freezes(window));
+                        if(ScenePages)Scene.Seen(GameCapture.Freezes(window));
                         bool? visible=Scene.Step(frame,DateTime.UtcNow);
                         if(visible.HasValue)Emit(new{type="dialogScene",visible=visible.Value,page=Scene.Page,reason=Scene.Reason,box=Scene.Box,inputAt=Scene.InputMillis});
                         else if(Scene.Ask){Scene.Ask=false;Emit(new{type="scenePage",inputAt=Scene.InputMillis,over=Scene.Over});}
-                        else if(Scene.Reason!=old&&Scene.Reason.StartsWith("kept"))Emit(new{type="dialogSceneKept",reason=Scene.Reason});
+                        else if(Scene.Reason!=SceneSaid&&Scene.Reason.StartsWith("kept"))Emit(new{type="dialogSceneKept",reason=Scene.Reason});
+                        SceneSaid=Scene.Reason;
                         if(!Scene.AwaitingChange){Recovering=false;schedule.Search(false);}
                         confirm=Scene.AwaitingChange&&!visible.HasValue;
                     }
