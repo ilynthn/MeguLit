@@ -40,6 +40,13 @@ class PageState{
   /* parts of the hook's and the bridge's own messages that the page reads apart from the status (web/reader/bootstrap.js event) */
   if(typeof m.dialogVisible==='boolean')this.put('dialogVisible',{dialogVisible:m.dialogVisible,...(typeof m.choiceOnly==='boolean'&&{choiceOnly:m.choiceOnly})});
   if(typeof m.bound==='boolean')this.put('bound',{bound:m.bound});
+  /* which window that is: bound:false is also said of a game read in the normal interface, so the window itself decides
+     (2027-01-01 サクラノ刻（樱之刻）: the page came back with the game's keys, size and text, and Alt+T said 「未绑定游戏」) */
+  if(m.type==='bound'||m.gameAttached===false){
+   const window=m.type==='bound'&&typeof m.gameTitle==='string'&&(m.bound!==false||m.gameAttached===true||/^[1-9]\d*$/.test(String(m.gameHwnd||'')));
+   if(window)this.put('window',Object.fromEntries(['type','bound','gameAttached','gameTitle','gameHwnd','gameProcessId','gameStarted'].filter(k=>k in m).map(k=>[k,m[k]])));
+   else if(m.gameAttached!==true)this.drop('window');
+  }
   if(m.gameProfile&&typeof m.gameProfile==='object')this.put('gameProfile',{gameProfile:m.gameProfile});
   if(typeof m.hotkey==='boolean'&&m.type!=='hotkey')this.put('hotkey',{hotkey:m.hotkey,coverHotkey:m.coverHotkey===true});
   for(const key of ['hookNativeLog','hookLineUnreadable'])if(typeof m[key]==='boolean')this.put(key,{[key]:m[key]});

@@ -225,9 +225,11 @@
     when the engine's own draw call or the user's colour for its speaker said it (the page's record knows of neither) */
  b.linePainted=text=>painted?.text&&painted.text===compact(text)?painted.paint:null;
  const OLD_LOOK=['--megulit-gal-color','--megulit-gal-gradient','--megulit-gal-fill','--megulit-gal-text-shadow','--megulit-jp-stroke-color','--megulit-ruby-stroke-color'];
- b.oldLineLook=(node,l,dim,mine)=>{const gs=window.MeguLitGameStyle,p=b.galPreferences?.()||{},key=[l.color,l.look,dim,mine&&JSON.stringify(mine),p.colorSource,p.autoGameStyle].join('|');
-  if(node.__megulitLook===key)return;node.__megulitLook=key;for(const name of OLD_LOOK)node.style.removeProperty(name);
-  if(!mine&&!l.color||p.colorSource==='user'||p.autoGameStyle===false)return;
+ b.oldLineLook=(node,l,dim,mine)=>{const gs=window.MeguLitGameStyle,p=b.galPreferences?.()||{},key=[l.color,l.look,l.solid,dim,mine&&JSON.stringify(mine),p.colorSource,p.autoGameStyle].join('|');
+  if(node.__megulitLook===key)return;node.__megulitLook=key;for(const name of OLD_LOOK)node.style.removeProperty(name);node.style.removeProperty('opacity');
+  if(p.colorSource==='user'||p.autoGameStyle===false)return;
+  /* the game lets the picture show through what has been read (ToMe_CHARS solid): so does the copy */if(l.solid>0)node.style.setProperty('opacity',String(l.solid/100));
+  if(!mine&&!l.color)return;
   const paint=mine||gs?.linePaint?.(p,l.text||'',l.color,l.look?{fill:l.color,look:l.look}:null);if(!paint)return;
   const dark=css=>dim>0?String(css).replace(/#([0-9a-f]{6})/gi,(_,c)=>'#'+c.match(/../g).map(v=>Math.round(parseInt(v,16)*dim).toString(16).padStart(2,'0')).join('')):css,set=(name,value)=>node.style.setProperty(name,value);
   set('--megulit-gal-color',dark(paint.color));set('--megulit-gal-gradient','none');set('--megulit-gal-fill','currentColor');

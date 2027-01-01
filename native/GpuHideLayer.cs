@@ -48,6 +48,10 @@ public static partial class HookBridge {
     come, and only while the original is to be hidden */
  static volatile bool ProfileGpuHoldKnown;static bool GpuHoldKnown;
  static void SyncGpuHoldKnown(){SetGpuOption(ref GpuHoldKnown,"holdKnown",ProfileGpuHoldKnown&&ReplacementEnabled);}
+ /* a stream is made with its first characters, and what it says comes once the hook saw the end of it: the DLL is told that a first sentence is on its way
+    (COMING 1) and when every such stream has spoken (COMING 0), so the sentence is not let onto the screen in between */
+ static readonly HashSet<string> GpuComing=new HashSet<string>();
+ static void GpuLineComing(string key,bool coming){lock(GpuGate){bool was=GpuComing.Count>0;if(coming){if(!GpuHoldKnown||GpuSent)return;GpuComing.Add(key);}else if(!GpuComing.Remove(key))return;if(was!=GpuComing.Count>0)GpuSend("COMING "+(was?"0":"1"));}}
  static void SetGpuOption(ref bool option,string name,bool on){lock(GpuGate){if(option==on)return;option=on;GpuSend("OPT "+name+(on?" 1":" 0"));}}
  /* hide.gpuHoldLine: the DLL lets go of a line 60 s after the last push (its guard against a MeguLit that stopped answering). While the line
     is still armed here it is pushed again every 30 s, so a line read for longer than a minute stays hidden. */
@@ -68,6 +72,7 @@ public static partial class HookBridge {
    if(GpuInk)GpuSend("OPT ink 1");
    if(GpuHoldKnown)GpuSend("OPT holdKnown 1");
    if(GpuKnown!="")GpuSend("KNOWN "+GpuKnown);
+   if(GpuComing.Count>0)GpuSend("COMING 1");
   }
  }
  static bool GpuBodyRecheckSelfTest(){
@@ -94,9 +99,10 @@ public static partial class HookBridge {
     GpuControlConnected(writer);GpuReport("ToMe_GPUHIDE known none");GpuControlConnected(writer);
     bool asked=ReplacementRequested,chinese=HookTarget.ChineseText;HookTarget.ChineseText=false;ReplacementEnabled=true; /* hidden: kept out before the first line; shown by the reader: not */
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuHoldKnown\":true,\"gpuInk\":true}"));GpuControlConnected(writer);
-    ReplacementEnabled=false;GpuHold(DateTime.UtcNow);GpuControlConnected(writer);ReplacementRequested=asked;HookTarget.ChineseText=chinese;
+    GpuLineComing("a",true);GpuLineComing("b",true);GpuLineComing("a",false);GpuLineComing("a",false);GpuLineComing("b",false);
+    ReplacementEnabled=false;GpuHold(DateTime.UtcNow);GpuLineComing("c",true);GpuControlConnected(writer);ReplacementRequested=asked;HookTarget.ChineseText=chinese;
     return System.Text.Encoding.UTF8.GetString(commands.ToArray())==
-     "OPT bodyRecheck 1\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT pageAdds 1\nOPT targetMap 1\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT pageAdds 1\nOPT targetMap 1\nOPT indexRead 0\nOPT drawBatches 0\nOPT followText 0\nOPT pageAdds 0\nOPT targetMap 0\nOPT remember 1\nKNOWN v=1 rt=800,600\nOPT remember 1\nKNOWN v=1 rt=800,600\nOPT remember 1\nOPT remember 0\nOPT ink 1\nOPT holdKnown 1\nOPT ink 1\nOPT holdKnown 1\nOPT holdKnown 0\nOPT ink 1\n";
+     "OPT bodyRecheck 1\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT pageAdds 1\nOPT targetMap 1\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT pageAdds 1\nOPT targetMap 1\nOPT indexRead 0\nOPT drawBatches 0\nOPT followText 0\nOPT pageAdds 0\nOPT targetMap 0\nOPT remember 1\nKNOWN v=1 rt=800,600\nOPT remember 1\nKNOWN v=1 rt=800,600\nOPT remember 1\nOPT remember 0\nOPT ink 1\nOPT holdKnown 1\nOPT ink 1\nOPT holdKnown 1\nCOMING 1\nCOMING 0\nOPT holdKnown 0\nOPT ink 1\n";
    }finally{
     lock(GpuGate){GpuCtlPipe=null;GpuKnown="";}
     ApplyProfile(null);
@@ -145,8 +151,11 @@ public static partial class HookBridge {
   }
  }
  // The same streams the glyph hide (E667) serves: the selected stream without write-back, with replacement on or probing.
- static volatile bool CoverOff; /* the user switched hiding off (Alt+H): glyph mode blank alone hides nothing any more, the next line is the game's own again */
- static bool GpuWanted(){lock(Gate){Candidate c;bool blank=GlyphMode=="blank";return !GpuSact2Ready&&!HookTarget.ChineseText&&Enabled&&(ReplacementEnabled||ProbeWanted||blank&&!(ProfileGpuHold&&CoverOff))&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||RememberedHide(c)||blank&&GdiProbeable(c)||ConvertedLine(c)||GlyphMode=="dot"&&GlyphAll);}} /* 2026-11-15 (沙耶の唄 with in-place drawing on: nothing was hidden): 文字显示 in place sends glyph mode blank, which means the line must vanish;
+ static volatile bool CoverOff=Environment.GetEnvironmentVariable("MEGULIT_COVER_OFF")=="1"; /* MeguLit's layer is not on the screen (Alt+H, no window bound, its page not up): glyph mode blank alone hides nothing any more, the next line is the game's own again */
+ /* The reader says so itself, and a bridge is started with it. It used to be read off the reason the hide was switched off for: after Alt+H and a
+    restart of the game the new bridge never had a hide to switch off, so it heard nothing, and neither the game nor MeguLit showed the line (2027-01-01). */
+ static void SetCover(bool on){CoverOff=!on;if(!on){if(!GpuWanted())GpuDisarm();return;}string last=GpuLastText;if(!GpuSent&&!SkipHeld&&!String.IsNullOrEmpty(last)&&GpuWanted())GpuLine(last);}
+ static bool GpuWanted(){lock(Gate){Candidate c;bool blank=GlyphMode=="blank";return !GpuSact2Ready&&!HookTarget.ChineseText&&Enabled&&(ReplacementEnabled||ProbeWanted||blank&&!CoverOff)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||RememberedHide(c)||blank&&GdiProbeable(c)||ConvertedLine(c)||GlyphMode=="dot"&&GlyphAll);}} /* 2026-11-15 (沙耶の唄 with in-place drawing on: nothing was hidden): 文字显示 in place sends glyph mode blank, which means the line must vanish;
     a game whose glyphs the font layer cannot blank (rasterised once and reused) is hidden here instead, also without replacement or probe. */ /* text-arch: in ①'s dot mode (compositor) the GDI probe is never switched on, the stream is still the dialogue */
  static int GpuWantLog=-1;static string GpuPageLog="";static volatile bool GpuPageOn;
  /* hide.gpuPageAdds: a page keeps its sentences. Those that came while the original was shown stand on it when it is hidden again (Alt+H, two

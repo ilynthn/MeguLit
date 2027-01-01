@@ -78,6 +78,10 @@ internal static class EmbedTextPolicy {
        quotes, or a word that ends with a full stop are sentence punctuation too. A short line that opens with a block or
        marker symbol and has no sentence punctuation (千恋＊万花 「■自動車（車内／走行）」, a sound-effect caption) is a label. */
     static readonly Regex Sentence = new Regex(@"[、。，．！？!?…‥「」『』（）()―—\s""“”]|\.\.|\p{L}\.$");
+    /* marks the game keeps in one cell of its own font come as a letter Japanese text has no use for, Cyrillic (an AQUAPLUS game,
+       2027-01-01: 「グアッ!!?」 was read as 「グアッЩ」, taken for a label, and the line stayed the game's): right behind kana or kanji at the
+       end they close a sentence, whichever marks they are */
+    static readonly Regex MarkCell = new Regex(@"[\u3040-\u30FF\u4E00-\u9FFF][\u0400-\u04FF]{1,3}$");
     /* the name plate of someone not named yet: 「？？？」 (WHITE ALBUM2（白色相簿2）: it was taken for a line, so the plate was hidden
        and the name stood in front of the sentence) */
     static readonly Regex Nameless = new Regex(@"^[？?]{2,5}$");
@@ -91,7 +95,7 @@ internal static class EmbedTextPolicy {
     public static bool ConfirmBox(string value) { return Confirm.IsMatch(value ?? ""); }
     public static bool Label(string value) {
         string plain = Ruby.Replace(Construct.Replace(value ?? "", ""), m => m.Groups[2].Value).Trim();
-        return plain.Length > 0 && (Caption.IsMatch(plain) || Nameless.IsMatch(plain) || plain.Length <= 12 && !Sentence.IsMatch(plain));
+        return plain.Length > 0 && (Caption.IsMatch(plain) || Nameless.IsMatch(plain) || plain.Length <= 12 && !Sentence.IsMatch(plain) && !MarkCell.IsMatch(plain));
     }
     /* E500 auxiliary text (choices) that is never shown: a typewriter frame where several characters repeat in place
        (千恋＊万花 「『『『『おお客客…」), script constructs (CLANNAD 「＊Ａ＊Ｂタイトルメニュー」), a caption, or the game window's own
@@ -302,6 +306,7 @@ internal static class EmbedTextPolicy {
     public static bool SelfTest() {
         const string mixed = "そう、雪だ。♪【$名前＿渚】【$名前＿渚】%A";
         return Role(true, 3) == 3 && Role(true, 1) == 1 && Role(false, 3) == 0 && Role(true, 0xe9a0f05) == 0 &&
+            !Label("グアッ\u0429") && Label("セーブ") && Label("Меню") && Label("\u0429") &&
             !Writable(2) && !Writable(3) && Writable(1) && Writable(0) &&
             Hide(mixed) == "" && Hide("そう、雪だ。♪【＄名前＿渚】％Ａ") == "　　　　　　　【＄名前＿渚】％Ａ" &&
             Hide("％Ａ《渚の名前》％Ｂ《秋生の名前》％Ｃ《＊Ｂから渚への呼称》プロローグ") == "" &&
