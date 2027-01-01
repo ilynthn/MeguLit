@@ -65,6 +65,9 @@ class Reader{
   this.scriptPrefetch?.cancelLocal?.();
   if(this.namedPageVisible){this.namedPageVisible=false;this.syncDialogSurface();}
   this.engineOptions?.clear();this.artTurns?.clear();this.artTurns=new Map();this.drawUi?.items?.clear();this.drawUi?.groups?.clear();this.drawUi=null;this.gameUiPreview=null;
+  /* 2027-01-02 (a game closed at its options, another one started): the options go here without a word of their own, and the reader, still there for
+     them alone, drew no line of the next game */
+  this.choicesFound=this.choicesPlaced=false;this.immersion?.choices?.(false);
   this.emit('reader-event',{type:'artText',clear:true});this.emit('reader-event',{hookSource:null,hookChoices:null,receivedText:false});
  }
  uiLanguage(){try{return require('./store.cjs').publicPreferences(this.root)?.language||'zh';}catch{return 'zh';}}
@@ -604,9 +607,11 @@ class Reader{
  /* 2026-12-26 (ファタモルガーナの館（海市蜃楼之馆）: the game puts its text window away for its options, and the reader was hidden with it: no translation
     on them) options an engine reports as items of its picture are options on the screen like the others */
  engineOption(message){
-  if(message.source!=='engine'||message.role!=='choice'||message.id==null)return;
+  if(message?.id==null)return;
   const up=this.engineOptions||(this.engineOptions=new Set()),was=up.size>0;
-  if(message.visible===true)up.add(message.id);else up.delete(message.id);
+  /* an item taken away is named by its id alone (core/engine-draw.cjs UiTracker). 2027-01-02 (陰キャラブコメ, a Ren'Py game nobody calibrated): asked
+     for its role, the options never left, and every line after a choice stayed away with the put-away text window */
+  if(message.visible!==true)up.delete(message.id);else if(message.source==='engine'&&message.role==='choice')up.add(message.id);
   if(was!==up.size>0)this.immersion?.choices(Reader.prototype.choicesUp.call(this),true);
  }
  async artText(message){
