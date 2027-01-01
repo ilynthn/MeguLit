@@ -43,7 +43,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   const button = (name, label, icon, key = '') => `<button type="button" class="vp-btn" data-vp="${name}" aria-label="${escape(label)}" title="${escape(label + (key ? `（${key}）` : ''))}">${svg(icon)}</button>`;
   const root = document.createElement('section');
   root.className = 'vp is-awake';
-  root.innerHTML = `<div class="vp-stage"><video class="vp-video" playsinline></video><canvas class="vp-freeze" hidden></canvas><div class="vp-signs" aria-hidden="true"></div><div class="vp-shade" aria-hidden="true"></div><div class="vp-plates" aria-hidden="true"></div><p class="vp-opening" aria-hidden="true"></p>
+  root.innerHTML = `<div class="vp-stage"><video class="vp-video" playsinline></video><canvas class="vp-freeze" hidden></canvas><div class="vp-signs" aria-hidden="true"></div><div class="vp-shade" aria-hidden="true"></div><div class="vp-plates" aria-hidden="true"></div><p class="vp-opening" aria-hidden="true"><b></b><span></span></p>
     <header class="vp-top">${button('close', w.back, 'back', 'Esc')}</header>
     <button type="button" class="vp-skip" data-vp="skip" hidden>${escape(w.skipIntro)}</button><button type="button" class="vp-skip vp-following" data-vp="nextEpisode" hidden></button>
     <footer class="vp-bar" data-tip-over><div class="vp-line"><canvas class="vp-track" aria-hidden="true"></canvas><input type="range" class="vp-seek" min="0" max="1000" step="1" value="0" aria-label="${escape(w.progress)}"><div class="vp-at" aria-hidden="true" hidden><span class="vp-thumb" hidden><canvas></canvas></span><p></p><small><time></time><span></span></small></div><span class="vp-time"></span></div>
@@ -84,7 +84,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   /* 正在看的是哪一集：作品名 · 第 N 集 */
   const part = (one = detail?.episodes.find(row => row.id === episode)) => !one ? '' : Number.isFinite(one.number) ? w.episodeNumber(one.number) : detail.episodes.length > 1 ? episodeName(one, detail.work, locale) : '';
   const headline = () => [detail.work.title, part()].filter(Boolean).join(' · ');
-  function nameIt() { root.setAttribute('aria-label', headline()); $('.vp-name b').textContent = detail.work.title; $('.vp-name span').textContent = part() ? '· ' + part() : ''; $('.vp-opening').textContent = headline(); host?.title(headline()); }
+  function nameIt() { root.setAttribute('aria-label', headline()); for (const where of ['.vp-name', '.vp-opening']) { const name = $(where + ' b'); name.textContent = detail.work.title; name.lang = /[\u3041-\u30ff]/.test(detail.work.title) ? 'ja' : ''; $(where + ' span').textContent = part() ? ' · ' + part() : ''; } host?.title(headline()); }
   /* 画面占哪一块、操作条占多高，字幕按它排：停在操作条上面，操作条出没都不挪 */
   function place() {
     if (!host) return;
@@ -125,6 +125,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
       detail = await api('video_detail', { id });
       if (host) void style();
       episode = which || detail.resume.episode;
+      if (turn === loading && !closed) nameIt();
       const opened = await api('video_play', { id, episode, can: abilities(), ...(again ? { again } : {}) });
       if (turn !== loading || closed) { void api('video_stop', { session: opened.session }).catch(() => {}); return; }
       play = opened; streamIndex = 0; offset = play.offsetMs / 1000; look = { ...LAYOUT, ...play.layout }; passed = null;

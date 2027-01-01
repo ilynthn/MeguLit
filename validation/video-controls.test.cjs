@@ -26,6 +26,15 @@ test('小图的仓库：不超过给定的字节，满了先丢离得远的', as
   assert.deepEqual(speech([{ start: 1, end: 2 }, { start: 2.5, end: 4 }, { start: 9, end: 10 }]), [{ start: 1, end: 4 }, { start: 9, end: 10 }]);
 });
 
+test('打开要等的时候写着是哪一部', { skip, timeout: 60000 }, async () => {
+  const call = video.service.call; let go; const wait = new Promise(done => { go = done; });
+  video.service.call = async (request, ms) => { if (request.action === 'video_play') await wait; return call(request, ms); };
+  const opened = video.open('/film.mkv');
+  try { await video.until("getComputedStyle(document.querySelector('.vp-opening')).visibility==='visible'&&document.querySelector('.vp-opening b').textContent==='film'", '还没开始放就有片名', 8000); }
+  finally { go(); video.service.call = call; await opened; }
+  await video.until("getComputedStyle(document.querySelector('.vp-opening')).visibility==='hidden'", '放起来就收掉'); await video.close();
+});
+
 test('停在进度条上：写着那一刻的台词；网上的片子不为小图多取数据', { skip, timeout: 90000 }, async () => {
   await video.open('/film.mkv'); await video.until(`${LAYER}?.querySelector('.megulit-hook-reader')`, '字幕层');
   await at(5.5); await ev(`${V}.pause()`); await video.sleep(1500);

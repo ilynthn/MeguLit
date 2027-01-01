@@ -169,6 +169,7 @@
 .vp.has-panel .vp-skip { right: calc(var(--vp-panel) + 32px); }
 /* 还没有画面的时候写着正在打开哪一集 */
 .vp-opening { position: absolute; top: calc(50% + 40px); left: 50%; max-width: 72%; margin: 0; color: var(--vp-ink2); font: 500 17px/24px var(--nav-sans); text-align: center; text-wrap: balance; transform: translateX(-50%); visibility: hidden; }
+.vp-opening b { font: 600 17px/24px var(--nav-sans); }
 .vp.is-opening .vp-opening { visibility: visible; }
 .vp.is-opening .vp-name { visibility: hidden; }
 /* 没人说话、正在快放 */
