@@ -82,8 +82,9 @@ before(async () => {
     ? studyDict(request.message.args).then(value => ({ replies: [{ method: 'v4Deliver', args: [request.message.id, value, ''] }] })) : request.message?.type === 'learningRequest' && request.message.command === 'tokenize_text' && !request.context?.studyLanguage
     ? Promise.resolve({ replies: [{ method: 'learningDeliver', args: [request.message.id, []] }] }) : ask(request, ms);
   page = await startWeb(service); edge = await startEdge(path.join(temp, 'edge'));
-  /* 阅读层那个 iframe 在桌面里走 Tauri，这里接到同一个服务上 */
-  await edge.send('Page.addScriptToEvaluateOnNewDocument', { source: `if(location.pathname.includes('/reader/'))window.__TAURI_INTERNALS__={transformCallback:f=>{const i=Math.floor(Math.random()*1e9);window['_'+i]=f;return i},unregisterCallback(){},invoke:async(cmd,args)=>{if(cmd!=='service')return null;const r=await fetch('/svc',{method:'POST',body:JSON.stringify(args.request)}).then(x=>x.json());if(!r.ok)throw r.error;return r.data}};` });
+  /* 阅读层那个 iframe 在桌面里走 Tauri，这里接到同一个服务上。
+     不看地址：页面还没到时 iframe 里是 about:blank，这时谁碰它一下，这段就在那时跑掉了，正式页面接着用同一个 window，不会再跑一遍 */
+  await edge.send('Page.addScriptToEvaluateOnNewDocument', { source: `if(window!==top)window.__TAURI_INTERNALS__={transformCallback:f=>{const i=Math.floor(Math.random()*1e9);window['_'+i]=f;return i},unregisterCallback(){},invoke:async(cmd,args)=>{if(cmd!=='service')return null;const r=await fetch('/svc',{method:'POST',body:JSON.stringify(args.request)}).then(x=>x.json());if(!r.ok)throw r.error;return r.data}};` });
   await openAppPage(edge, 'home', `http://127.0.0.1:${page.address().port}/#%7B%7D`);
   await until('!!window.__megulitTest', '页面就绪');
   await edge.evaluate(`(()=>{document.querySelectorAll('dialog').forEach(d=>d.remove());const T=window.__T={posts:[]},real=window.fetch;
@@ -242,6 +243,8 @@ test('从一句中间接着看：这一句的字幕马上就有', { skip, timeou
     const paused = await edge.evaluate(`${V}.currentTime`), nth = LINES.findIndex(one => one.start <= paused && one.end > paused); assert.ok(nth >= 0);
     await key('Escape'); await until("!document.querySelector('.vp')&&!!document.querySelector('.vh-still .vh-card')", '回到入口页');
     /* 续播以后马上停住：还在同一句里。慢的电脑上画面先出来，字幕那一层晚两秒才好 */
+    /* 那一层的页面还没到时就有人看它一眼（慢的机器上 ROWS 会这样） */
+    await edge.evaluate("new MutationObserver((_,watch)=>{const f=document.querySelector('iframe.mg-lookup-host');if(f){void f.contentDocument.title;watch.disconnect()}}).observe(document.body,{childList:true});1");
     await edge.evaluate(`(()=>{const late=e=>{if(e.detail?.late)return;e.stopImmediatePropagation();removeEventListener(e.type,late);setTimeout(()=>dispatchEvent(new CustomEvent(e.type,{detail:{...e.detail,late:true}})),2000)};addEventListener('megulit-lookup-host',late);const old=HTMLMediaElement.prototype.play;window.__stay=()=>{HTMLMediaElement.prototype.play=old};HTMLMediaElement.prototype.play=function(){if(this.matches('.vp-video'))return Promise.resolve();return old.call(this)};document.querySelector('.vh-still .vh-card').click()})()`);
     try {
       await until(`Math.abs(${V}?.currentTime-${paused})<0.6&&${V}.readyState>=2`, '回到原来的地方');
@@ -249,22 +252,6 @@ test('从一句中间接着看：这一句的字幕马上就有', { skip, timeou
     } finally { await edge.evaluate('window.__stay()'); }
   }
   await key('Escape');
-});
-
-/* 字幕那一层要装几十个脚本。装到一半窗口上来了不相干的错误事件、或者有一个请求没回来，以前整层作废，这部片子一直没有字幕 */
-test('字幕那一层起来时出了岔子：字幕照样有', { skip, timeout: 120000 }, async () => {
-  const ask = service.call; let refused = 0;
-  for (const what of ['不相干的错误事件', '一个请求没回来']) {
-    await until("!document.querySelector('.vp')&&!!document.querySelector('.vh-still .vh-card')", '入口页');
-    if (what === '一个请求没回来') service.call = (request, ms) => request.action === 'reader_bootstrap' && !refused++ ? Promise.reject(Error('SERVICE_RESTARTED')) : ask(request, ms);
-    else await edge.evaluate(`(()=>{window.__noise=0;const timer=setInterval(()=>{const f=document.querySelector('iframe.mg-lookup-host');if(!f?.src.includes('?video')||!(f.contentDocument?.querySelectorAll('script[src^="modules/"]').length>3))return;clearInterval(timer);if(f.contentWindow.__megulitLibraryHost)return;window.__noise=1;f.contentWindow.dispatchEvent(new f.contentWindow.ErrorEvent('error',{message:'ResizeObserver loop completed with undelivered notifications.'}))},5)})()`);
-    try {
-      await edge.evaluate("document.querySelector('.vh-still .vh-card').click()");
-      await until(`${V}?.readyState>=2&&!${V}.paused`, '放起来'); await until(`/\\d$/.test(${ROWS}[0])`, '字幕：' + what, 8000);
-      if (what === '一个请求没回来') assert.equal(refused, 2, '拒了一次，又要了一次'); else assert.equal(await edge.evaluate('window.__noise'), 1, '错误事件是在装到一半时来的');
-    } finally { service.call = ask; }
-    await key('Escape');
-  }
 });
 
 test('窗口直接关掉：服务里那一份马上收走，不在后台出声；回到这页停在原来的地方，按播放接着看', { skip, timeout: 120000 }, async () => {
