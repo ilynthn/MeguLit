@@ -109,7 +109,8 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     root.classList.add('is-loading'); note.hidden = true; paint(null); paintSigns();
     try {
       detail = await api('video_detail', { id });
-      if (host) void style();
+      /* 字幕那一层比作品信息先好：样式这时才去拿，拿到以前算过的那一句没有画出去，停着的话也不会再算，重新画 */
+      if (host) { const first = !styled; void style().then(() => { if (first) { shown = null; paint(); } }); }
       episode = which || detail.resume.episode;
       const opened = await api('video_play', { id, episode, can: abilities(), ...(again ? { again } : {}) });
       if (turn !== loading || closed) { void api('video_stop', { session: opened.session }).catch(() => {}); return; }
