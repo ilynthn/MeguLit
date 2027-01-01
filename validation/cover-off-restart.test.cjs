@@ -58,6 +58,10 @@ for(const [name,profile] of [['a game nobody calibrated',unknown],['a calibrated
   p.say('五つ目。');assert.deepEqual(p.seen().at(-1),['五つ目。','hidden']);
  });
 }
+test('a run that starts with the layer already away: the first sentence is the game\'s, and Alt+H brings MeguLit\'s back',{skip},t=>{
+ const p=player(t,unknown(),{coverEnabled:false});p.start();p.say('一つ目。');assert.deepEqual(p.seen(),[['一つ目。','game']]);
+ p.cover(true);assert.deepEqual(p.seen().at(-1),['now','hidden']);
+});
 test('the reader page is not up when the game starts: the game shows its sentences until it is',{skip},t=>{
  const p=player(t,unknown());p.pageGone();p.start();p.say('一つ目。');assert.deepEqual(p.seen(),[['一つ目。','game']]);
  p.page(true);p.say('二つ目。');assert.deepEqual(p.seen().at(-1),['二つ目。','hidden']);
