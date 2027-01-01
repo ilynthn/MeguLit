@@ -144,12 +144,16 @@ class Collector {
 class SubtitleTap extends Collector {
   /* aligned：这段字节从元素边界开始（整个文件从头读）。
      at：这段从文件哪里开始。spans：同一个文件看到过哪几段，[{ from, next, time, rest }]，next 是下一个元素的开头，rest 是它已经到了的那一截。
-     连接断了、播放器从一个 Cluster 中间接着要时，从上次看到的地方接着认；不然要等到下一个 Cluster，中间那几句就没了 */
+     连接断了、播放器从一个 Cluster 中间接着要时，从上次看到的地方接着认；不然要等到下一个 Cluster，中间那几句就没了。
+     同一时刻开始的几句（原文和各种译文）攒齐了一起交：播放器正好在它们中间来问，会先出原文，译文过一会儿才蹦出来 */
   constructor(info, onCue, { aligned = false, at = 0, spans = [] } = {}) {
-    super(info, onCue); this.rest = Buffer.alloc(0); this.skip = 0; this.synced = aligned; this.at = at; this.spans = spans; this.span = null;
+    super(info, cue => { if (this.held.length && this.held[0].start !== cue.start) this.end(); this.held.push(cue); }); this.give = onCue; this.held = []; this.rest = Buffer.alloc(0); this.skip = 0; this.synced = aligned; this.at = at; this.spans = spans; this.span = null;
     const known = spans.filter(one => one.from <= at && at <= one.next + one.rest.length).sort((a, b) => b.next - a.next)[0];
     if (known) { this.span = known; this.synced = true; this.time = known.time; this.skip = Math.max(0, known.next - at); this.rest = known.rest.subarray(0, Math.max(0, at - known.next)); }
   }
+  /* 攒着的交出去：已经读到更晚的画面或声音，或者这段字节到头了 */
+  end() { for (const cue of this.held.splice(0)) this.give(cue); }
+  passed(time) { if (this.held.length && time * this.scale > this.held[0].start) this.end(); }
   push(chunk) {
     const before = this.at - this.rest.length + this.skip; this.at += chunk.length;
     if (this.skip >= chunk.length) { this.skip -= chunk.length; return; }
@@ -184,8 +188,9 @@ class SubtitleTap extends Collector {
       if (keep) {
         if (body + one.size > data.length) break;
         const value = data.subarray(body, body + one.size);
-        if (one.id === 0xe7) this.time = uint(value); else this.group(value);
+        if (one.id === 0xe7) this.passed(this.time = uint(value)); else this.group(value);
       } else if (!Number.isFinite(one.size)) { this.synced = false; at = body; continue; }
+      if (one.id === 0xa3 && this.held.length) { const track = vint(data, body), from = track && body + track.length; if (track && from + 2 <= data.length) this.passed(this.time + data.readInt16BE(from)); }
       if (body + one.size > data.length) { this.skip = body + one.size - data.length; at = data.length; break; }
       at = body + one.size;
     }

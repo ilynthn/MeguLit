@@ -265,7 +265,7 @@ test('画面断线重连：断的那一处字幕一句不少', async () => {
   const film = sample({ seconds: 40, tracks: [{ language: 'ja', pitch: 300 }] }).mkv([{ language: 'ja', lines: LINES }]), { info } = await inspect(async (offset, length) => film.subarray(offset, offset + length));
   const fourth = film.indexOf(Buffer.from(LINES[3].text)), cuts = [-9000, -300, -12, 0, 7, 20, 5000].map(by => fourth + by);
   for (const cut of cuts) for (const back of [0, 1, 500, 40000]) {
-    const found = new Set(), spans = [], take = cue => found.add(cue.line.match(/([1-9])\s*$/)?.[1]), feed = (from, to) => { const tap = new SubtitleTap(info, take, { aligned: from === 0, at: from, spans }); for (let at = from; at < to; at += 7000) tap.push(film.subarray(at, Math.min(to, at + 7000))); };
+    const found = new Set(), spans = [], take = cue => found.add(cue.line.match(/([1-9])\s*$/)?.[1]), feed = (from, to) => { const tap = new SubtitleTap(info, take, { aligned: from === 0, at: from, spans }); for (let at = from; at < to; at += 7000) tap.push(film.subarray(at, Math.min(to, at + 7000))); tap.end?.(); };
     feed(0, cut); feed(cut - back, cut + 3000); feed(cut + 3000 - back, film.length);
     assert.equal([...found].sort().join(''), '123456789', `断在 ${cut}，退回 ${back}`);
   }

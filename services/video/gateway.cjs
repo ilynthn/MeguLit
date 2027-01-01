@@ -19,7 +19,8 @@ function passing(ticket, start) {
   if (!ticket.patches?.length && !ticket.tap) return null;
   const tap = ticket.tap?.(start);
   let at = start;
-  return new Transform({ transform(chunk, _, done) {
+  const end = () => { try { tap?.end(); } catch { /* 同上 */ } };
+  return new Transform({ flush(done) { end(); done(); }, destroy(error, done) { end(); done(error); }, transform(chunk, _, done) {
     const hits = (ticket.patches || []).filter(one => one.offset >= at && one.offset < at + chunk.length);
     if (hits.length) { chunk = Buffer.from(chunk); for (const one of hits) chunk[one.offset - at] = one.byte; }
     try { tap?.push(chunk); } catch { /* 字幕读坏了不影响画面 */ }
