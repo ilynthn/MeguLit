@@ -106,7 +106,8 @@ test('想显示几种语言就勾几种：拖着排顺序，能学的每一行�
   try {
     for (const [lang, want] of [['en', ['en', 'How mercenary.', '真是够现实的']], ['ko', ['ko', '계산적이네', '真是够现实的']], ['ja', ['ja', '現金なもんだ', '真是够现实的']]]) {
       const box = (await ev(LINES)).find(one => one.lang === lang); await video.click(box.left + 30, (box.top + box.bottom) / 2);
-      await video.until(`!!${LAYER}.querySelector('.megulit-selection-card')`, lang + ' 的点词卡'); assert.deepEqual(asked.at(-1), want); assert.equal(await ev(`${V}.paused`), true);
+      await video.until(`!!${LAYER}.querySelector('.megulit-selection-card')`, lang + ' 的点词卡'); await video.sleep(500); assert.deepEqual(asked.at(-1), want);
+      const card = await ev(`(b=>({top:b.top,bottom:b.bottom}))(${LAYER}.querySelector('.megulit-selection-card').getBoundingClientRect())`), all = await ev(`[...${LAYER}.querySelectorAll('.sentence-text .char-token,[data-row]')].filter(n=>n.textContent.trim()).map(n=>n.getBoundingClientRect().top)`); assert.ok(card.top >= 0 && card.bottom <= Math.min(...all), `${lang}：点词卡不盖住任何一行 ${JSON.stringify({ card, all })}`); assert.equal(await ev(`${V}.paused`), true);
       await key('Escape'); await video.until(`!${LAYER}.querySelector('.megulit-selection-card')`, '关了'); await video.sleep(300); await ev(`${V}.pause()`);
     }
     const count = asked.length, own = (await ev(LINES)).find(one => one.lang === 'zh-Hans'); await video.click(own.left + 30, (own.top + own.bottom) / 2); await video.sleep(500); assert.equal(asked.length, count); await ev(`${V}.pause()`);

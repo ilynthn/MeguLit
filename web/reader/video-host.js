@@ -74,6 +74,8 @@ export function installVideo({ b, use }) {
   body.append(extra);
   /* 阅读层那一行以外的每一行：key → 节点 */
   const nodes = new Map(), sentence = () => document.querySelector('.megulit-hook-reader .sentence-text');
+  /* 点词卡让开画面上的每一行字幕，不只是点中的那一行 */
+  b.lookupBlock = () => look.place === 'split' ? [] : [sentence(), ...nodes.values()].filter(node => node?.textContent.trim());
   function build() {
     const wanted = look.rows.filter(one => !one.main).map(one => one.key);
     for (const [key, node] of nodes) if (!wanted.includes(key)) { node.remove(); nodes.delete(key); }
@@ -191,7 +193,8 @@ export function installVideo({ b, use }) {
     };
     set('--vs-small', 1);
     if (below.length) pile(below, 0, 'top', room + GAP * 2);
-    if (above.length) { let at = start; for (const one of above) { const node = nodes.get(one.key); put(node, { bottom: at }); at += Math.max(tall(one, scale), seen(node)?.height || 0) + GAP; } }
+    /* 注音上面再空一点，上一行 g、y 的尾巴不碰到它 */
+    if (above.length) { let at = start + (head.main && body.classList.contains('has-ruby') ? base * scale * head.size / 800 : 0); for (const one of above) { const node = nodes.get(one.key); put(node, { bottom: at }); at += Math.max(tall(one, scale), seen(node)?.height || 0) + GAP; } }
     /* 译文放上面：按顺序从画面顶上往下排 */
     if (split) { let at = look.stage.top + Math.max(look.stage.height * 0.05, 64); list.forEach((one, index) => { if (index === anchor) return; const node = nodes.get(one.key); put(node, { top: at, fixed: true }); at += Math.max(tall(one, 1), seen(node)?.height || 0) + GAP; }); }
     tell('boxes', look.view === 'none' || body.classList.contains('is-waiting') ? [] : boxes(false).map(({ left, top, width, height }) => ({ left, top, width, height })));

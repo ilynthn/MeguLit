@@ -157,7 +157,7 @@
 .vp .vp-btn svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .4)); }
 .vp .vp-btn:hover { background: rgba(255, 255, 255, .16); }
 .vp .vp-btn:active { scale: .94; }
-.vp .vp-btn[aria-pressed=true] { color: var(--vp-gold); }
+.vp .vp-btn:is([aria-pressed=true], [aria-expanded=true]) { color: var(--vp-gold); }
 .vp :is(.vp-btn, .vp-item, .vp-skip, .vp-entry, .vp-more button, .vp-rates button, .vp-panel li button, .vp-episodes button):focus-visible { outline: 2px solid var(--vp-gold); outline-offset: 2px; }
 .vp .vp-play svg { width: 34px; height: 34px; }
 .vp-sound { display: flex; align-items: center; }
@@ -202,6 +202,7 @@
 .vp-episodes { margin: 0; padding: 0; list-style: none; }
 .vp-episodes b { font-size: 14px; line-height: 20px; }
 .vp-episodes time { line-height: 20px; }
+.vp-episodes button > span:only-child { grid-column: 1 / -1; }
 .vp .vp-episodes [data-episode] { padding: 8px 12px; grid-template-columns: 32px 1fr; }
 .vp-panel [data-line] b:lang(ja) { font-family: 'Yu Gothic', 'Meiryo', sans-serif; font-weight: 500; }
 :is(.vp-panel, .vp-episodes) button[aria-current] b { color: #fff; }

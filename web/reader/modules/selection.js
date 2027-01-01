@@ -49,7 +49,8 @@
  const drawn=()=>parseFloat(getComputedStyle(card).scale)||1,cardMax=px=>card.style.setProperty('max-height',Math.round(px/drawn())+'px','important');
  const cardWidth=()=>Math.round(Math.min(innerWidth-24,Math.max(360,Math.min(440,.21*Math.max(screen.width||0,innerWidth)))));
  const cardCap=()=>{const area=b.gameArea?.();return Math.max(160,Math.round((area?area.height:innerHeight)/2));};
- const sentenceRect=()=>{const node=anchor&&typeof anchor.closest==='function'?anchor:(anchor?.startContainer?.nodeType===1?anchor.startContainer:anchor?.startContainer?.parentElement);const block=node?.closest?.('.sentence-text,.megulit-page-lines>div,.megulit-cn-output,.sentence-window');
+ const sentenceRect=()=>{const node=anchor&&typeof anchor.closest==='function'?anchor:(anchor?.startContainer?.nodeType===1?anchor.startContainer:anchor?.startContainer?.parentElement);return blockRect(node?.closest?.('.sentence-text,.megulit-page-lines>div,.megulit-cn-output,.sentence-window'));};
+ const blockRect=block=>{
   if(!block)return null;
   /* 2026-11-16 (user: 我点读窗口呢？, The Song of Saya): in overlay placement the sentence block is a full-window box (0,0,1920,1079) with the
      glyphs placed inside it, so the "whole sentence" swallowed the window and the card went above the top edge. The sentence is the
@@ -103,7 +104,8 @@
   const rects=hitRects(),u=rects.length?{left:Math.min(...rects.map(r=>r.left)),right:Math.max(...rects.map(r=>r.right)),top:Math.min(...rects.map(r=>r.top)),bottom:Math.max(...rects.map(r=>r.bottom))}:{
    left:innerWidth/2,right:innerWidth/2,top:innerHeight/2,bottom:innerHeight/2};
   // A page of text can leave no room for a card over or under it: then only the word itself is kept clear.
-  {const line=sentenceRect();if(line&&line.top<=u.bottom&&line.bottom>=u.top&&Math.max(line.top-V.top,V.bottom-line.bottom)>=120+22){u.top=Math.min(u.top,line.top);u.bottom=Math.max(u.bottom,line.bottom);}}
+  // Subtitles hand over every line on screen (lookupBlock): the card keeps clear of all of them when there is room, else of the clicked one.
+  for(const line of [sentenceRect(),b.lookupBlock?.().map(blockRect).filter(Boolean).reduce((all,r)=>all?{top:Math.min(all.top,r.top),bottom:Math.max(all.bottom,r.bottom)}:r,null)])if(line&&line.top<=u.bottom&&line.bottom>=u.top&&Math.max(line.top-V.top,V.bottom-line.bottom)>=120+22){u.top=Math.min(u.top,line.top);u.bottom=Math.max(u.bottom,line.bottom);}
   const keep=anchor?.__megulitKeep||null;if(keep){u.left=Math.min(u.left,keep.left);u.right=Math.max(u.right,keep.right);u.top=Math.min(u.top,keep.top);u.bottom=Math.max(u.bottom,keep.bottom);}
   card.style.removeProperty('max-height');const cap=keep?Math.max(160,Math.round(V.bottom-V.top-24)):cardCap();
   const point=anchorPoint,size=card.getBoundingClientRect(),gap=10,margin=12;
