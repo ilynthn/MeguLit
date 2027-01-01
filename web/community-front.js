@@ -160,6 +160,8 @@ export async function mountFront(page,{api,locale,esc,toast,isCurrent=()=>true,l
  function news(){
   if(!data)return;
   const items=data.news?.items||[],list=arrange(items,type,{locale,focus});
+  /* 连上了、只是今天一条新闻都没有（有 news，items 是空的）：说没有新闻，不说连不上 */
+  if(!items.length&&data.news){put('top',`<p class="cf-none">${w.none}</p>`);put('list','');return;}
   if(!items.length){
    const el=put('top',`<div class="cf-none"><p>${w.offline}</p><small>${w.offlineHint}</small><button type="button" class="secondary" data-cf-retry>${w.retry}</button></div>`);put('list','');
    el?.querySelector('[data-cf-retry]')?.addEventListener('click',()=>load(true));return;}
