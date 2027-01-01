@@ -221,6 +221,13 @@ test('Alt+T 里多一页影视，改的样式只存在这部影视上', { skip, 
   await service.call({ action: 'video_offset', id: works[0].id, offsetMs: 0 });
 });
 
+test('设置面板刚打开就按 Esc 也会关，播放页还在', { skip, timeout: 120000 }, async () => {
+  const D = "document.querySelector('iframe.mg-lookup-host').contentDocument", press = (name, code, altKey) => `document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'${name}',code:'${code}',altKey:${altKey},bubbles:true,cancelable:true}))`;
+  const took = await edge.evaluate(`(async()=>{const began=performance.now(),open=()=>${D}.querySelector('.megulit-cn-dialog[open]');${press('t', 'KeyT', true)};while(!open()&&performance.now()-began<20000)await new Promise(next=>setTimeout(next));const shown=performance.now();${press('Escape', 'Escape', false)};return performance.now()-shown})()`);
+  assert.ok(took >= 0); await until(`!${D}.querySelector('.megulit-cn-dialog[open]')`, '面板关了', 3000);
+  assert.equal(await edge.evaluate("!!document.querySelector('.vp')"), true);
+});
+
 test('关掉再打开接着原来的地方；过期了说过期，换一条接着播', { skip, timeout: 120000 }, async () => {
   await edge.evaluate(`document.querySelector('.vp-seek').value=500;document.querySelector('.vp-seek').dispatchEvent(new Event('change'))`);
   await until(`${V}.currentTime>19`, '拖到一半');
