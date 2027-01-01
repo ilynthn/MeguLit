@@ -233,7 +233,7 @@ class Reader{
      else the installed face by name. A font the user picked by hand is kept. */
   /* 2026-11-13 card wall: an engine hook reports a picture on the game's screen (card-wall.cjs 'seen') */
   if(message.type==='imageShown'&&typeof message.name==='string'&&this.gameExe)try{require('./card-wall.cjs').noteSeen(this.root,this.gameExe,message.name);}catch{}
-  if(message.type==='hookFont')this.engineFont(message);
+  if(message.type==='hookFont')this.engineFont(message);Reader.prototype.fontRead.call(this,message);
   if(message.type==='hookFontFile')this.engineFontFile(message);
   if(message.type==='fontGiven')this.fontGiven(message);
   if(message.gameProfile||message.type==='lookKept')this.fontGiven();
@@ -279,9 +279,19 @@ class Reader{
     back to 'game'. An engine's own report (KiriKiri) outranks the probe's draw counts for the same game. */
  engineFont(message){try{const g=this.gal;if(!g||!message)return;const ef=require('../core/engine-font.cjs');if(message.probe&&ef.uiFace(message.face))return;if(ef.engineDefault?.(message)){this.gal?.hooks?.trace?.('engine font ignored: '+message.face+' '+message.size+'px is the engine default (no font set on that layer)');return;}const rank=ef.rank(message);
   if(this.engineFontSeen&&this.engineFontSeen.pid===this.gamePid&&this.engineFontSeen.rank>rank)return;
+  /* 2027-01-02 (ほたるゆき: the kept face, then the title menu's for 20 s, then the kept one again): the probe names the face with the most
+     characters so far, a menu's while little of the story was drawn, and says another one once that has a third more. So a kept face stays until so much
+     of the story was read that it would have been named again (fontRead) */
+  this.engineFontLater=null;const held=this.engineFontSeen;
+  if(message.probe&&!message.remembered&&held?.message?.remembered&&held.pid===this.gamePid&&message.face!==held.message.face&&!this.fontOutread(message)){this.engineFontLater={pid:this.gamePid,message};return;}
   this.engineFontSeen={pid:this.gamePid,rank,message};if(!message.scanned)this.fonts?.note?.(message.probe?'probe':'engine',{face:String(message.face||''),engine:String(message.engine||''),size:message.size||0});
   if(message.probe&&!message.remembered&&g.hooks)require('../core/engine-learned.cjs').keepFont(g.hooks,message);
   if(g.preferences?.japaneseFontSource==='user')return;this.applyEngineFont(message);}catch{}}
+ fontOutread(message){const r=this.fontReadSoFar;return !!r&&r.pid===this.gamePid&&(r.before+r.now)*3>=(Number(message.chars)||0)*4;}
+ fontRead(message){if(typeof message.hookSource!=='string'||!message.hookSource.trim()||message.hookSourceOrigin==='history')return;
+  let r=this.fontReadSoFar;if(!r||r.pid!==this.gamePid)r=this.fontReadSoFar={pid:this.gamePid,sequence:message.hookSequence,before:0,now:0};
+  if(r.sequence!==message.hookSequence){r.before+=r.now;r.now=0;r.sequence=message.hookSequence;}r.now=Math.max(r.now,message.hookSource.length);
+  const later=this.engineFontLater;if(later?.pid===this.gamePid&&this.fontOutread(later.message))this.engineFont(later.message);}
  /* the face the probe named in an earlier start of this exe, until something says one in this start (here and services/self-check-live.cjs applyLayer) */
  recallFont(){try{const h=this.gal?.hooks;if(!h||!this.gamePid||this.engineFontSeen?.pid===this.gamePid)return;const m=require('../core/engine-learned.cjs').font(h);if(m)this.engineFont(m);}catch{}}
  /* E503 Unity / MAGES / Ren'Py draw without Windows, so the probe never names their dialogue font: the game's files are read
