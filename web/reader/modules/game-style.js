@@ -189,7 +189,8 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
      text-shadow (the engine told every copy it draws under them; none: 'none'), so the reader adds no stroke. bare: no outline and no glow at all. null: nothing to override. */
   function linePaint(settings, text='', engineColor='', style=null) {
     const hex = c => /^#[0-9a-f]{6}$/i.test(String(c || '')), drawn = style && hex(style.fill) ? String(style.fill).toLowerCase() : '';
-    const certain = !!drawn && style.own === true, fill = lineColor(settings, text, drawn || engineColor, certain);
+    /* a line whose outline is told apart from its letters (style.look): the fill is the letters', near black too */
+    const certain = !!drawn && style.own === true, fill = lineColor(settings, text, drawn || engineColor, certain || !!drawn && typeof style.look === 'string' && !!style.look);
     if (!fill) return null;
     const aa = a => Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
     const own = !!drawn && fill === drawn, sampled = own || hex(engineColor) && fill === String(engineColor).toLowerCase();

@@ -183,15 +183,24 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
  }
  /* OPT ink (2027-01-01, dark letters in a near-white box drawn white by the reader): the colour the game gives its letters with the draw itself. A letter is drawn
     several times (shadow, outline, the letter on top): the last one counts. White says nothing: the sheet or a shader may hold the colour then */
- struct Inked { Rect r; unsigned col; void *rt; }; bool ink = false; std::vector<Inked> inks; unsigned inkFrame = 0;
+ struct Inked { Rect r; unsigned col; void *rt; unsigned a; }; bool ink = false; std::vector<Inked> inks; unsigned inkFrame = 0;
  void Ink(const std::vector<Quad> &q, unsigned tw, unsigned th, void *rt) {
   if (!ink) return; if (inkFrame != frameNo) { inks.clear(); inkFrame = frameNo; }
-  for (auto &x : q) if (x.hasCol && (x.col >> 24) >= 16 && inks.size() < 8192 && GlyphLike(x, tw, th)) inks.push_back(Inked{ Rect{ x.x0, x.y0, x.x1, x.y1 }, x.col & 0xffffff, rt }); }
- bool InkOf(void *rt, const std::vector<Rect> &at, unsigned &out) const {
-  if (!ink || inkFrame + 1 < frameNo) return false; std::map<unsigned, int> count; int of = 0;
-  for (auto &r : at) { const float cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2, w = r.x1 - r.x0, h = r.y1 - r.y0; for (size_t i = inks.size(); i-- > 0;) { const Rect &k = inks[i].r; if (inks[i].rt != rt || std::fabs((k.x0 + k.x1) / 2 - cx) > w * 0.35f || std::fabs((k.y0 + k.y1) / 2 - cy) > h * 0.35f) continue; count[inks[i].col]++; of++; break; } }
-  for (auto &c : count) if (c.second * 2 > of && of * 2 >= (int)at.size()) { const unsigned v = c.first; if ((v & 255) >= 0xf0 && (v >> 8 & 255) >= 0xf0 && (v >> 16) >= 0xf0) return false; out = v; return true; }
+  for (auto &x : q) if (x.hasCol && (x.col >> 24) >= 16 && inks.size() < 8192 && GlyphLike(x, tw, th)) inks.push_back(Inked{ Rect{ x.x0, x.y0, x.x1, x.y1 }, x.col & 0xffffff, rt, x.col >> 24 }); }
+ // white: the letters were found, and they are white
+ bool InkOf(void *rt, const std::vector<Rect> &at, unsigned &out, bool *white = nullptr, unsigned *solid = nullptr) const {
+  if (!ink || inkFrame + 1 < frameNo) return false; std::map<unsigned, int> count, alpha; int of = 0;
+  for (auto &r : at) { const float cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2, w = r.x1 - r.x0, h = r.y1 - r.y0; for (size_t i = inks.size(); i-- > 0;) { const Rect &k = inks[i].r; if (inks[i].rt != rt || std::fabs((k.x0 + k.x1) / 2 - cx) > w * 0.35f || std::fabs((k.y0 + k.y1) / 2 - cy) > h * 0.35f) continue; count[inks[i].col]++; alpha[inks[i].a]++; of++; break; } }
+  if (solid) { *solid = 0; for (auto &a : alpha) if (a.second * 2 > of) *solid = (a.first * 100 + 127) / 255; }
+  for (auto &c : count) if (c.second * 2 > of && of * 2 >= (int)at.size()) { const unsigned v = c.first; if ((v & 255) >= 0xf0 && (v >> 8 & 255) >= 0xf0 && (v >> 16) >= 0xf0) { if (white) *white = true; return false; } out = v; return true; }
   return false; }
+ /* A game that fades its sentence in draws it all but clear at first, and that is when it is told. Its colour comes a few frames later:
+    the same report is said once more with it, and a sentence told again while it is clear keeps the colour it had. */
+ struct LateInk { unsigned line; unsigned at; void *rt; std::vector<Rect> cells; std::string head, tail; } late = {}; struct { unsigned line = 0, col = 0; } inked;
+ void TellLateInk(unsigned now) {
+  if (!late.line) return; if (!ink || late.line != seq || readOnly || now - late.at > 2000) { late.line = 0; return; }
+  unsigned col = 0; bool white = false; if (!InkOf(late.rt, late.cells, col, &white)) { if (white) late.line = 0; return; } late.line = 0; inked.line = seq; inked.col = col;
+  char x[32]; snprintf(x, sizeof x, " color=%06x", col); if (emit) emit(late.head + x + late.tail); }
  // is this draw the text's, from a sheet not known yet
  void Adopt(void *tex, unsigned tw, unsigned th, void *rt, unsigned rtW, unsigned rtH, const std::vector<Quad> &q, unsigned now) {
   if (!remember || bodyRecheck || readOnly || texRt || !(learned || kept) || !Armed(now) || LearnedAtlas(tex) || labelTex.count(tex)) return;
@@ -236,12 +245,19 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   else if (adds.uneven || adds.joined) { verdict.assign(q.size(), 0); for (size_t i = 0; i < q.size(); i++) if (c.part[i] >= 0) verdict[i] = adds.Own(c, c.part[i]) ? 1 : adds.uneven ? 3 : 0; }
   if (pageCallFrame != frameNo || c.chars.size() >= pageCall.chars.size()) { pageCall = std::move(c); pageCallFrame = frameNo; pageCallKey = gk; }
  }
+ /* 2027-01-02 (a visual novel that dims what has been read): the next sentence comes and the game gives the ones above another colour, or lets
+    the picture show through them, by and by. The same report once more when that has stood still for a moment */
+ unsigned LookOf(void *rt, const std::vector<Rect> &at) const { unsigned col = 0, solid = 0; bool white = false; if (!InkOf(rt, at, col, &white, &solid) && !white) return 0; return !solid ? 0 : solid << 24 | (white ? 0xffffff : col); }
+ template <class SaidT> void Dimmed(const Group &g, SaidT &s) {
+  if (!ink || readOnly || s.seq == seq || frameNo % 6) return; float em = 0; const std::vector<Rect> cells = adds.Cells(s, em); const unsigned look = LookOf(g.rt, cells);
+  if (!look || look == s.look) { s.next = 0; return; } if (look != s.next) { s.next = look; s.nextAt = frameNow; return; } if (frameNow - s.nextAt < 150) return;
+  if (Say(g, s.seq, s.text, true, cells, em, true)) { s.look = look; s.next = 0; } }
  // the sentences of the page, each told once and again when the hide went on or off
  void PageTell() {
   auto at = groups.find(adds.key); if (at == groups.end()) return; const int hidden = readOnly ? 0 : 1;
-  for (auto &s : adds.said) { if (s.hidden == hidden) continue;
+  for (auto &s : adds.said) { if (s.hidden == hidden) { Dimmed(at->second, s); continue; }
    if (s.seq == seq) { if (hidden) Hit(s.text.size()); std::vector<Rect> cs; for (size_t i = 0; i < s.count; i++) if (adds.page[s.from + i].line > 0) cs.push_back(adds.page[s.from + i].r); reported = false; Report(at->second, cs); if (reported) s.hidden = hidden; }
-   else { float em = 0; if (Say(at->second, s.seq, s.text, hidden != 0, adds.Cells(s, em), em, true)) s.hidden = hidden; } }
+   else { float em = 0; const std::vector<Rect> cells = adds.Cells(s, em); const unsigned look = LookOf(at->second.rt, cells); if (Say(at->second, s.seq, s.text, hidden != 0, cells, em, true)) { s.hidden = hidden; s.look = look ? look : 0x64ffffff; } } }
  }
  /* what the rules above did not find on a page that has not grown yet: the first sentence of a session, one whose small letters are not as
     tall as the others */
@@ -688,7 +704,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
  void Frame(unsigned now, unsigned backW, unsigned backH) {
   bbW = backW; bbH = backH; frameNow = now; PageFrame(now); frameNo++; if (pageOn) return; FollowText(now);
   if (adds.on && !bodyRecheck && learned && pageCallFrame == frameNo - 1 && !pageCall.chars.empty()) { const size_t had = adds.page.size(); const unsigned no = adds.pageNo; adds.Sync(pageCall, pageCallKey, now); if (log && (had != adds.page.size() || no != adds.pageNo)) LogPage(no != adds.pageNo ? 0 : had); }
-  if (!Armed(now)) return; Refuted(now);
+  TellLateInk(now); if (!Armed(now)) return; Refuted(now);
   if (adds.on && learned) { const size_t open = adds.Open(); adds.Claim(now); Once(); if (log && open != adds.Open()) log("page %u: %u characters placed, %u left, sentences %u, waiting %u", adds.pageNo, (unsigned)(adds.Open() - open), (unsigned)(adds.page.size() - adds.Open()), (unsigned)adds.said.size(), (unsigned)adds.want.size()); if (adds.grows) { PageTell(); return; } }
   FrameLine(now); if (adds.on && !adds.grows) PageFirst(now);
  }
@@ -882,16 +898,41 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   for (auto &kv : groups) { if (kv.second.rt != g.rt) continue; for (auto &s : kv.second.keys) { if (frameNo - s.second.lastFrame > 2) continue; for (auto &c : cs) { float w = (std::min)(c.x1 - c.x0, s.second.r.x1 - s.second.r.x0), h = c.y1 - c.y0; if (std::fabs(c.x0 - s.second.r.x0) < 0.4f * w && std::fabs(c.y0 - s.second.r.y0) < 0.4f * h) { lastKeys.insert({ kv.first, s.first }); break; } } } }
   if (!startup) Remember(cs[0]);
  }
+ /* 2027-01-02 (a visual novel whose letters have room for their outline): a letter's quad can be larger than the letter and not around its middle.
+    Cells of 54 with 37 of ink in the upper left corner put the reader's letters 8 pixels too low. lean: from the middle of a sheet's quads to the
+    middle of their ink, measured on the sheet's own pixels; nothing where the letters stand in the middle of their cells. */
+ struct Lean { unsigned tw, th; float dx, dy; bool known; unsigned tries, frame; }; std::map<void *, Lean> leans;
+ bool WantsLean(void *tex, unsigned tw, unsigned th, const std::vector<Quad> &q, unsigned now) {
+  if (!adds.on || !Armed(now) || tw > 2048 || th > 2048) return false; int n = 0; for (auto &x : q) if (GlyphLike(x, tw, th)) n++; if (n < 4) return false;
+  auto it = leans.find(tex); if (it != leans.end() && (it->second.tw != tw || it->second.th != th)) { leans.erase(it); it = leans.end(); }
+  if (it == leans.end()) { if (leans.size() >= 32) return false; leans[tex] = Lean{ tw, th, 0, 0, false, 1, frameNo }; return true; }
+  Lean &l = it->second; if (l.known || l.tries >= 6 || frameNo - l.frame < 20) return false; l.tries++; l.frame = frameNo; return true; }
+ // px: the sheet, four bytes a pixel, its first row at v = 0
+ void Measure(void *tex, unsigned tw, unsigned th, const std::vector<Quad> &q, const unsigned char *px) {
+  struct Box { float dx, dy, size; }; std::vector<Box> v; bool clear = false; for (size_t i = 3; i < (size_t)tw * th * 4 && !clear; i += 4) clear = px[i] < 16;
+  for (auto &x : q) { if (!GlyphLike(x, tw, th)) continue; const int u0 = (std::max)(0, (int)(x.u0 * tw + 0.5f)), v0 = (std::max)(0, (int)(x.v0 * th + 0.5f)), u1 = (std::min)((int)tw, (int)(x.u1 * tw + 0.5f)), v1 = (std::min)((int)th, (int)(x.v1 * th + 0.5f));
+   int a0 = u1, b0 = v1, a1 = -1, b1 = -1; for (int b = v0; b < v1; b++) for (int a = u0; a < u1; a++) { const unsigned char *p = px + ((size_t)b * tw + a) * 4; if ((clear ? p[3] : (std::max)(p[0], (std::max)(p[1], p[2]))) < 96) continue; a0 = (std::min)(a0, a); a1 = (std::max)(a1, a); b0 = (std::min)(b0, b); b1 = b; }
+   if (a1 < 0) continue; const float sx = (x.x1 - x.x0) / (u1 - u0), sy = (x.y1 - x.y0) / (v1 - v0);
+   v.push_back(Box{ ((a0 + a1 + 1) / 2.0f - (u0 + u1) / 2.0f) * sx, ((b0 + b1 + 1) / 2.0f - (v0 + v1) / 2.0f) * sy * (x.vUp ? -1 : 1), (std::min)(x.x1 - x.x0, x.y1 - x.y0) }); }
+  float top = 0; for (auto &b : v) top = (std::max)(top, b.size); v.erase(std::remove_if(v.begin(), v.end(), [&](const Box &b) { return b.size < top * 0.75f; }), v.end()); if (v.size() < 4) return; // 、っ。 stand low or left in any font
+  auto mid = [&](float Box::*m) { std::sort(v.begin(), v.end(), [&](const Box &a, const Box &b) { return a.*m < b.*m; }); return v[v.size() / 2].*m; };
+  Lean &l = leans[tex]; l.dx = mid(&Box::dx); l.dy = mid(&Box::dy); l.known = true; if (std::fabs(l.dx) < top * 0.1f) l.dx = 0; if (std::fabs(l.dy) < top * 0.1f) l.dy = 0;
+  if (log) log("sheet %p: ink stands %.1f,%.1f from the middle of its quads (%u letters)", tex, l.dx, l.dy, (unsigned)v.size()); }
  // One sentence and the places of its characters. older: a sentence that stands on the page above the newest one.
  bool Say(const Group &g, unsigned line, const std::wstring &t, bool hidden, const std::vector<Rect> &placement, float em, bool older) {
-  std::string rects;
-  for (auto r : placement) { const float h = r.y1 - r.y0; if (!ToScreen(g.rt, g.rtW, g.rtH, r)) { if (log && frameNo % 60 == 0) log("rects not mapped yet: render target %p not composited", g.rt); return false; } if (em > 0 && rects.empty() && h > 0) em *= (r.y1 - r.y0) / h;
+  std::string rects; const auto lean = leans.find(g.tex); const float dx = adds.on && lean != leans.end() ? lean->second.dx : 0, dy = adds.on && lean != leans.end() ? lean->second.dy : 0;
+  for (auto r : placement) { r.x0 += dx; r.x1 += dx; r.y0 += dy; r.y1 += dy; const float h = r.y1 - r.y0; if (!ToScreen(g.rt, g.rtW, g.rtH, r)) { if (log && frameNo % 60 == 0) log("rects not mapped yet: render target %p not composited", g.rt); return false; } if (em > 0 && rects.empty() && h > 0) em *= (r.y1 - r.y0) / h;
    char x[64]; snprintf(x, sizeof x, "%s%.0f,%.0f,%.0f,%.0f", rects.empty() ? "" : ";", r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0); rects += x; }
   std::string out = "ToMe_CHARS engine=gpu line=" + std::to_string(line) + " hidden=" + (hidden ? "1" : "0") + " sw=" + std::to_string(bbW) + " sh=" + std::to_string(bbH) + " vx=0 vy=0 vw=" + std::to_string(bbW) + " vh=" + std::to_string(bbH) + " n=" + std::to_string(placement.size()) + " rects=" + rects;
-  unsigned col = 0; if (InkOf(g.rt, placement, col)) { char x[32]; snprintf(x, sizeof x, " color=%06x", col); out += x; }
-  if (em > 0) { char x[32]; snprintf(x, sizeof x, " em=%.1f", em); out += x; }
-  if (adds.grows) out += " page=" + std::to_string(adds.pageNo) + (older ? " old=1" : "");
-  if (emit) emit(out + " text=" + Utf8(t)); return true;
+  unsigned col = 0; bool white = false, has = InkOf(g.rt, placement, col, &white); std::string tail, ink;
+  if (!older && has) inked.line = line, inked.col = col; else if (!older && !has && !white && this->ink && line && inked.line == line) has = true, col = inked.col;
+  if (has) { char x[32]; snprintf(x, sizeof x, " color=%06x", col); ink = x; }
+  if (em > 0) { char x[32]; snprintf(x, sizeof x, " em=%.1f", em); tail += x; }
+  if (adds.grows) tail += " page=" + std::to_string(adds.pageNo) + (older ? " old=1" : "");
+  if (adds.grows && older) { const unsigned solid = LookOf(g.rt, placement) >> 24; if (solid && solid <= 94) tail += " solid=" + std::to_string(solid); }
+  tail += " text=" + Utf8(t); if (emit) emit(out + ink + tail);
+  if (!older) late = LateInk{ this->ink && hidden && !has && !white ? line : 0, frameNow, g.rt, placement, out, tail };
+  return true;
  }
 };
 

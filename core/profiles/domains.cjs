@@ -88,6 +88,7 @@ const DOMAINS={
  'source.uiTextRoute':{enum:[null,'naninovel'],layer:'game'},
  'source.keepStream':{regexList:{max:8,chars:100},layer:'game'},
  'source.stripCodes':{regexList:{max:16,chars:100}},
+ 'source.glyphLetters':{glyphLetters:true,nullable:true},
  'source.embedGlyphPieces':{regexList:{max:8,chars:100},layer:'game'},
  'source.firstGlyphSiblings':{bool:true},
  'source.firstSentence':{bool:true,layer:'game'},
@@ -331,6 +332,7 @@ function okValue(d,v){
  if(d.partLabels)return plain(v)&&Object.keys(v).length>=1&&Object.keys(v).length<=16&&Object.entries(v).every(([k,x])=>(k==='.'||/^[^\/:*?"<>|]{1,64}$/.test(k)&&k!=='..')&&typeof x==='string'&&x.trim()&&x.length<=40);
  /* draw.engineTable: one exe's engine data, such as module offsets and managed method names. */
  if(d.engineTable)return plain(v)&&/^[a-z0-9]{1,16}$/.test(String(v.engine||''))&&Object.keys(v).length<=32&&Object.entries(v).every(([k,x])=>/^[A-Za-z][A-Za-z0-9]{0,31}$/.test(k)&&((k==='catalogLabels'&&v.engine==='naninovel'&&catalogLabels(x))||(k==='assemblySha256'&&typeof x==='string'&&/^[0-9a-f]{64}$/.test(x))||tableValue(x)||Array.isArray(x)&&x.length<=8&&x.every(tableValue)));
+ if(d.glyphLetters)return plain(v)&&Object.keys(v).length<=64&&Object.entries(v).every(([k,x])=>[...k].length===1&&typeof x==='string'&&/^[^\s\u0000-\u001f]{1,4}$/u.test(x));
  if(d.titleIds)return Array.isArray(v)&&v.length<=64&&v.every(s=>typeof s==='string'&&/^[A-F0-9]{16}$/.test(s));
  /* "<title ID>:<namespace>.<class>.<method>@<x register>", the namespace may be empty (".Class.Method@1") */
  if(d.guestMethods)return Array.isArray(v)&&v.length<=8&&new Set(v).size===v.length&&v.every(s=>typeof s==='string'&&s.length<=200&&/^[0-9A-F]{16}:(?:[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)?\.[A-Za-z_]\w*\.[A-Za-z_]\w*@[0-7](?:\/center)?$/.test(s));

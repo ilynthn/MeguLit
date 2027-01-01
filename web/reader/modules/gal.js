@@ -497,6 +497,9 @@
     const standing=placed&&chars.find(c=>!c.classList.contains('megulit-unplaced'));
     /* a word the game has given no place yet stands in the text flow, where its room says nothing: it is measured when it has one */
     /* the GPU layer tells every row of the page (hide.gpuPageAdds): the readings take the room between them */
+    /* the line stands as far apart as the game's rows (text-place.js pin): a word takes the room there is between the two, the first row keeps the
+       player's size (7 px for the whole sentence before) */
+    const gameRows=!placed&&sentence.classList.contains('megulit-game-pitch');
     const fitted=placed&&(window.MeguLitProfile?.get?.('draw.placedRubyFit',false)===true||bridge.placedOwnRows?.()===true);
     /* how far a character's ink reaches above and below the middle of its line, as a part of the font size: the same characters every time */
     const inkOf=(weight,name,text)=>{canvas.font=weight+' 100px '+name;const m=canvas.measureText(text),base=(m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2;return {up:(m.actualBoundingBoxAscent-base)/100,down:(m.actualBoundingBoxDescent+base)/100};};
@@ -527,7 +530,7 @@
       const rest=bridge.subtitleRubyRest?bridge.subtitleRubyRest(baseFont):Math.min(Math.max(minGap+travel,baseFont*.22),maxLift);
       const rowOffset=(Number(String(preferences.rubyRowOffsets||'').split(',')[rowIndex])||0)*(parseFloat(root.getPropertyValue('--megulit-ruby-unit'))||1);
       let lift=rest-yOffset-rowOffset; /* E255 free ±100; E264 plus this row's own offset */
-      if (compact && previous) {
+      if (compact && previous && !gameRows) {
         // At the compact default fit the default-size ruby between the two rows' painted text.
         const gap = Math.max(1, strokeGap) * scaleY;
         const low = previous.inkBottom + gap, high = rows[rowIndex].inkTop - gap;
@@ -541,7 +544,7 @@
       /* 2026-12-23: a page line stands on the game's rows too (island-page.js settle); there the readings always take that room */
       /* 2026-12-26 (ファタモルガーナの館（海市蜃楼之馆）, 22 px text on 29 px rows, calibrated long before the key): without it the row the page tells
          above this one is still there. A reading whose letters would stand in that row's gives way as well; any other stays where the player has it */
-      let gives=fitted||!placed&&!!sentence.closest('.megulit-island-rows');
+      let gives=fitted||gameRows||!placed&&!!sentence.closest('.megulit-island-rows');
       /* 2026-12-31 (千恋＊万花（千恋万花）): the reader lays the line out itself, and the game's name stands right over its first row */
       const name=!placed&&rowIndex===0?bridge.lineNameAbove?.(glyph.top,glyph.height)??null:null;
       if (gives || placed || name!==null) {

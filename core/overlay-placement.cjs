@@ -19,6 +19,10 @@ function edges(m, client) {
   const to = (x, y) => rectsToClient({ ...m, rects: [[x, y, 0, 0]] }, client[0], client[1])[0];
   return { ...Object.fromEntries(['over', 'foot'].filter(k => m[k] > 0).map(k => [k, to(0, m[k])[1]])), ...(m.box?.[2] > 0 && { side: to(m.box[0] + m.box[2], 0)[0] }) };
 }
+/* The GPU layer reads the colour off the last pass the game draws over each letter: that is the letter itself, never the outline under it,
+   so a dark one is the text (dark brown letters on light paper stood in the reader's white). Pure black stays what it was: also a field
+   nobody set. */
+const gpuInk = m => { const c = m.engine === 'gpu' && /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(m.color || ''); if (!c) return ''; const [r, g, b] = c.slice(1).map(v => parseInt(v, 16)), l = r * .2126 + g * .7152 + b * .0722; return l > 0 && l < 48 ? 'none' : ''; };
 const UNPLACED_MS = 600;
 class OverlayPlacement {
   constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, kept = () => false, picture = null, dim = () => 0, placed = () => {}, typedWhole = () => null } = {}) {
@@ -270,7 +274,7 @@ class OverlayPlacement {
       const blankStream = this.profile.placement?.drawWhileBlanking === true;
       const readerDraw = m.engine === 'krkr' && blankStream;
       const style = { ...(readerDraw && text ? { sourceToken: require('./island-source.js').token(text) } : {}),
-        ...(m.color ? { color: m.color } : {}), ...(m.color && m.look ? { look: m.look } : {}), ...(typeof m.read === 'boolean' ? { read: m.read } : {}), ...(require('./text-paths.cjs').emBox(m) ? { emBox: require('./text-paths.cjs').emBox(m) } : {}),
+        ...(m.color ? { color: m.color } : {}), ...(m.color && (m.look || gpuInk(m)) ? { look: m.look || gpuInk(m) } : {}), ...(typeof m.read === 'boolean' ? { read: m.read } : {}), ...(require('./text-paths.cjs').emBox(m) ? { emBox: require('./text-paths.cjs').emBox(m) } : {}),
         ...(m.inks ? { inks: m.inks } : {}),
         /* the line stands in columns (ToMe_CHARS dir=v): the reader sets it top to bottom on the same boxes */
         ...(m.vertical === true ? { vertical: true } : {}) };
@@ -369,7 +373,7 @@ class OverlayPlacement {
         return;
       }
       /* a sentence above the newest one on a page the GPU layer follows (native/gpuhide/GlyphPageAdds.h): it stands on the page and is never the line */
-      if (m.page && m.old === true) { const cells = m.hidden === true && OverlayPlacement.sane(rects, this.client); if (cells) this.rows({ id, text, rects: cells, page: m.page, ...(style.emBox ? { emBox: style.emBox } : {}) }); return; }
+      if (m.page && m.old === true) { const cells = m.hidden === true && OverlayPlacement.sane(rects, this.client); if (cells) this.rows({ id, text, rects: cells, page: m.page, ...(style.color ? { color: style.color, look: style.look } : {}), ...(m.solid > 0 ? { solid: m.solid } : {}), ...(style.emBox ? { emBox: style.emBox } : {}) }); return; }
       if (m.engine === 'gpu' && this.gpuPaged && (!m.page || m.hidden !== true)) { this.gpuPaged = false; this.rowPage = []; this.rowsUnpage(); }
       if (m.hidden !== true) { this.why('shown:' + id, 'not placed: line ' + (Number(m.line) || 0) + ' is drawn by the game itself (hidden=0)'); if (this.current?.id === id) this.clear(); const vis = flat.join(''); this.gameLine = vis ? { id, text: vis } : null; const vkey = vis + (m.emb ? '|emb' + m.emb : ''); if (vis && vkey !== this.visibleKey) { this.visibleKey = vkey; this.gameBoxKey = ''; this.send({ type: 'textPlace', visible: true, text: vis, ...(this.hiding === true ? { hiding: true } : {}), ...(m.emb === 1 || m.emb === 2 ? { embedded: m.emb } : {}) }); }
         /* 隐藏游戏原文 off: both lines may be read, side by side. Where the game's stands is told, so that the reader's never lies on it */
@@ -382,7 +386,7 @@ class OverlayPlacement {
            lay across the game's buttons */
         if (m.vertical === true || m.beside === true) this.rows({ id, text, rects: OverlayPlacement.sane(rects, this.client), nativeCells: flat.map(() => true), canvas: m, ...(m.vertical === true && { vertical: true }) }, true);
         return; }
-      if (m.engine === 'gpu') this.gpuHiding = Date.now();
+      if (m.engine === 'gpu') { this.gpuHiding = Date.now(); this.gpuSilent = false; }
       else if (m.engine !== 'layout') this.engineHidden = true;
       /* 2026-12-23 source.engineLines: the engine follows its sentences on screen, so one it reports hidden again after it was gone is back
          (the player closed the game menu) and is placed anew, also on exactly the same boxes.
@@ -414,7 +418,7 @@ class OverlayPlacement {
       E.delete(l.id); E.set(l.id, right); if (E.size > 60) E.delete(E.keys().next().value); }
     const bitmap = told || retainedBitmap && Number.isSafeInteger(l.bitmapPage), pageOf = told ? 'gpu:' + l.page : l.bitmapPage;
     if (bitmap && this.bitmapPage !== pageOf) { P.length = 0; this.bitmapPage = pageOf; }
-    const entry = { id: l.id, text: l.text, rects: l.rects, ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.canvas && { canvas: l.canvas }), ...(l.vertical === true && { vertical: true }), ...(l.emBox > 0 && { emBox: l.emBox }), ...(l.over > 0 && { over: l.over }), ...(l.foot > 0 && { foot: l.foot }), ...(l.side > 0 && { side: l.side }) };
+    const entry = { id: l.id, text: l.text, rects: l.rects, ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.canvas && { canvas: l.canvas }), ...(l.vertical === true && { vertical: true }), ...(l.emBox > 0 && { emBox: l.emBox }), ...(l.over > 0 && { over: l.over }), ...(l.foot > 0 && { foot: l.foot }), ...(l.side > 0 && { side: l.side }), ...(l.solid > 0 && { solid: l.solid }) };
     const at = P.findIndex(x => x.id === l.id), ink = l.color ? l : P[at];
     if (ink?.color) { entry.color = ink.color; if (ink.look) entry.look = ink.look; } /* said while the row is typed; the whole row is still in it */
     if (l.inks) entry.inks = l.inks;
@@ -624,7 +628,7 @@ class OverlayPlacement {
      origin per character. Spaces: c = client px, m<W>x<H> / t<W>x<H> = a surface of that size (scaled to the client),
      g / - = no device position (not placeable). A character the engine drew from its glyph cache has no record: it sits
      right after the previous placed one on the same row (advance), as long as a later character of the line was drawn. */
-  glyph(table, scriptLayout) {
+  glyph(table, scriptLayout, waited = false) {
     this.keptEnd();
     if (table && typeof table.text === 'string' && table.text && !this.on) this.why('goff:' + (Number(table.seq) || 0), 'off: glyph line ' + (Number(table.seq) || 0) + ' not placed (文字显示 is not 画进游戏画面, or no window bound)');
     if (!this.on || !table || typeof table.text !== 'string' || !table.text) return;
@@ -654,6 +658,15 @@ class OverlayPlacement {
        (the reader keeps the translation and never draws its Japanese over the game's). Every engine. */
     /* 2026-11-20 (user, CHAOS;CHILD: 「对话框的字咋没了」): the GPU layer hides this game's lines (it placed one as hidden), so a line the
        glyph path never saw hidden is still not the game's own drawing: the reader draws its Japanese where the last line was */
+    /* 2027-01-01 (Fate/stay night: the second sentence stood for half a second where the first had been, then went to its own row): a page the GPU
+       layer follows (hide.gpuPageAdds) tells the sentence with its place once the game draws it, about 0.1 s after the glyphs. That is waited for; a
+       sentence it says nothing of comes where the last one was, as before. One wait for nothing is enough: the sentences after it are not held up
+       until the layer tells a place again */
+    if (!this.hideSeen && this.gpuHiding && !waited && !this.gpuSilent && this.hiding && require('./profiles/index.cjs').get(this.profile, 'hide.gpuPageAdds', false) === true && Date.now() - this.gpuHiding < 30 * 60 * 1000) {
+      if (this.gpuWait?.id === id) return;
+      clearTimeout(this.gpuWait?.timer); this.why('gwait:' + id, 'glyph line ' + (Number(table.seq) || 0) + ' waits for its place from the GPU layer');
+      const from = Date.now(), wait = this.gpuWait = { id, timer: setTimeout(() => { if (this.gpuWait !== wait || this.gpuHiding >= from) return; this.gpuSilent = true; if (this.on) this.glyph(table, scriptLayout, true); }, UNPLACED_MS) };
+      wait.timer.unref?.(); return; }
     if (!this.hideSeen && this.gpuHiding && Date.now() - this.gpuHiding < 30 * 60 * 1000) { this.why('gfall:' + id, 'fallback: glyph line ' + (Number(table.seq) || 0) + ' unplaced while the GPU layer hides the game lines'); return this.emitLine({ id, engine: 'glyph', text: table.text, fallback: true, client: this.client.slice() }); }
     /* 2026-11-21 (owner, STEINS;GATE: 「每次校准才出来一下日文」): the write-back (embed) has replaced and verified the game's original, so a glyph line
        the glyph layer never saw hidden is not the game drawing the original: the reader keeps its Japanese (it was hidden as the game's own line
@@ -696,7 +709,7 @@ class OverlayPlacement {
      came for DoneAfter ms (the timer lays the line out again then) or the line has no record at all */
   typed(table, n, recorded) {
     const key = (Number(table.seq) || 0) + '|' + table.text, count = recorded.size, last = count ? Math.max(...recorded) + 1 : 0;
-    clearTimeout(this.doneTimer); clearTimeout(this.unplacedTimer);
+    clearTimeout(this.doneTimer); clearTimeout(this.unplacedTimer); clearTimeout(this.gpuWait?.timer); this.gpuWait = null;
     if (this.typing?.key !== key || this.typing.count !== count) this.typing = { key, count, done: false };
     if (!count || this.typing.done || last >= n) return n;
     this.doneTimer = setTimeout(() => { if (this.typing?.key !== key) return; this.typing.done = true; this.glyph(table); }, OverlayPlacement.DoneAfter);
@@ -874,7 +887,7 @@ class OverlayPlacement {
     if (m.type === 'hookGpuPage' && !m.awake && this.engineSeen && this.engineAlone()) return;
     const [cw, ch] = this.client, kx = m.sw > 0 && cw ? cw / m.sw : 1, ky = m.sh > 0 && ch ? ch / m.sh : kx;
     const elsewhere = !m.armed && !!m.awake && o.replaced === true;
-    const lines = m.awake && (m.armed || o.retainedBitmap) ? m.lines.map(l => ({ id: l.id, text: l.text, rects: l.rects.slice(0, [...l.text].length).map(r => r ? [Math.round(r[0] * kx), Math.round(r[1] * ky), Math.round(r[2] * kx), Math.round(r[3] * ky)] : null), ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.vertical === true ? { vertical: true } : {}), ...(l.inks ? { inks: l.inks } : {}), ...(l.whole ? { whole: l.whole } : {}), ...(l.color ? { color: l.color, ...(l.look ? { look: l.look } : {}) } : {}), ...(l.emBox > 0 ? { emBox: l.emBox } : {}), ...(l.over > 0 ? { over: Math.round(l.over * ky) } : {}), ...(l.foot > 0 ? { foot: Math.round(l.foot * ky) } : {}), ...(l.side > 0 ? { side: Math.round(l.side * kx) } : {}) })) : [];
+    const lines = m.awake && (m.armed || o.retainedBitmap) ? m.lines.map(l => ({ id: l.id, text: l.text, rects: l.rects.slice(0, [...l.text].length).map(r => r ? [Math.round(r[0] * kx), Math.round(r[1] * ky), Math.round(r[2] * kx), Math.round(r[3] * ky)] : null), ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.vertical === true ? { vertical: true } : {}), ...(l.inks ? { inks: l.inks } : {}), ...(l.whole ? { whole: l.whole } : {}), ...(l.solid ? { solid: l.solid } : {}), ...(l.color ? { color: l.color, ...(l.look ? { look: l.look } : {}) } : {}), ...(l.emBox > 0 ? { emBox: l.emBox } : {}), ...(l.over > 0 ? { over: Math.round(l.over * ky) } : {}), ...(l.foot > 0 ? { foot: Math.round(l.foot * ky) } : {}), ...(l.side > 0 ? { side: Math.round(l.side * kx) } : {}) })) : [];
     const out = elsewhere ? { type: 'textPlacePage', awake: true, armed: false, elsewhere: true, lines: [], client: this.client.slice() }
       : { type: 'textPlacePage', awake: m.awake, armed: m.armed, ...(o.engineRows ? { engineRows: true } : {}), ...(o.ownRows ? { ownRows: true } : {}), ...(o.retainedBitmap ? { retainedBitmap: true } : {}), own: m.own, ownRects: m.ownRects, ...(o.engineRows && lines.length > 1 && this.lineColors() && this.earlierDim() > 0 ? { dim: this.earlierDim() } : {}), lines, client: this.client.slice() };
     const key = JSON.stringify(out);
@@ -909,7 +922,7 @@ class OverlayPlacement {
     this.endScriptRow();
     this.forgetDrawn();
     this.on = false;
-    clearTimeout(this.doneTimer); clearTimeout(this.unplacedTimer);
+    clearTimeout(this.doneTimer); clearTimeout(this.unplacedTimer); clearTimeout(this.gpuWait?.timer); this.gpuWait = null;
     this.typing = null;
     this.clear();
     if (this.paged) this.send({ type: 'textPlacePage', lines: null });
@@ -930,7 +943,7 @@ class OverlayPlacement {
     this.goneId = ''; this.goneIds = new Map(); this.clears = this.emptied = false; this.pageAt = 0; this.left = null;
     this.whyKey = '';
     this.anchorBox = null;
-    this.gpuHiding = 0;
+    this.gpuHiding = 0; this.gpuSilent = false;
     this.hideSeen = false;
     this.engineSeen = false; this.rowEnds = null;
     this.engineHidden = false;
