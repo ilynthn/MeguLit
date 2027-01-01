@@ -56,6 +56,19 @@ extern "C" __declspec(dllexport) DWORD __cdecl MeguLitFontVersion() { return MEG
 namespace {
 HMODULE Self; CRITICAL_SECTION Gate; HANDLE Wake; std::deque<std::string> Out; wchar_t Dir[1024];
 
+// Measuring a line of the game is not the game reading it. A text hook sits at the entries gdi32.dll exports, and a call from here with the whole
+// line looked to it like the game's own: that became the dialogue stream, and once the line was hidden and no longer measured no line came any more
+// (2026-12-31, placement.placeFromOneLine). Windows 10 and later keep the functions themselves in gdi32full.dll, which nobody hooks. Elsewhere
+// (Wine, older Windows) a copy of each entry is kept from before the text hook changes it: MinHook's, never switched on.
+namespace Quiet {
+const char *const Names[] = {"GetTextExtentExPointW", "GetTextExtentPoint32W", "GetGlyphIndicesW"}; void *Kept[3];
+void Nothing() {}
+void Keep() { HMODULE gdi = GetModuleHandleW(L"gdi32.dll"); if (GetModuleHandleW(L"gdi32full.dll") || !gdi) return; for (int i = 0; i < 3; i++) { void *at = (void *)GetProcAddress(gdi, Names[i]); if (at && MH_CreateHook(at, (void *)&Nothing, &Kept[i]) != MH_OK) Kept[i] = NULL; } }
+FARPROC Of(int i) { HMODULE full = GetModuleHandleW(L"gdi32full.dll"); FARPROC p = full ? GetProcAddress(full, Names[i]) : (FARPROC)Kept[i]; return p ? p : GetProcAddress(GetModuleHandleW(L"gdi32.dll"), Names[i]); }
+BOOL Steps(HDC dc, LPCWSTR s, int n, int max, LPINT fit, LPINT dx, LPSIZE size) { static const auto f = (decltype(&GetTextExtentExPointW))Of(0); return f(dc, s, n, max, fit, dx, size); }
+BOOL Extent(HDC dc, LPCWSTR s, int n, LPSIZE size) { static const auto f = (decltype(&GetTextExtentPoint32W))Of(1); return f(dc, s, n, size); }
+DWORD Indices(HDC dc, LPCWSTR s, int n, LPWORD out, DWORD flags) { static const auto f = (decltype(&GetGlyphIndicesW))Of(2); return f(dc, s, n, out, flags); }
+}
 std::string Utf8(const std::wstring &w) { if (w.empty()) return ""; int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), NULL, 0, NULL, NULL); std::string s(n, 0); WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), &s[0], n, NULL, NULL); return s; }
 std::wstring Wide(const std::string &s) { if (s.empty()) return L""; int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), NULL, 0); std::wstring w(n > 0 ? n : 0, 0); if (n > 0) MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n); return w; }
 void Send(const std::string &line, size_t cap = 256) { EnterCriticalSection(&Gate); if (Out.size() < cap) Out.push_back(line); LeaveCriticalSection(&Gate); SetEvent(Wake); }
@@ -116,6 +129,7 @@ GlyphHide::Key KeyOf(const Face &f) { GlyphHide::Key k; k.face = f.name; k.size 
 // cached stay blank).
 GlyphHide::Key FontBlankKey; volatile LONG FontBlankOn = 0, FontBlankHits = 0;
 void AnnounceLine(long seq, const std::wstring &text);
+void SeeLine(const std::wstring &line); void SeeOff();
 // Extra lines (spec 3, records 4): the name plate (EXTRA n) and the choices on screen (EXTRA o, one per item), pushed by
 // HookBridge when the front end asks for them. Only whole-string draws (TextOut/ExtTextOut/DrawText, GDI+, Direct2D)
 // are matched against them: those report a position, so the reader overlay can draw what was blanked. A glyph-by-glyph
@@ -138,11 +152,11 @@ bool ExtraMatch(const std::wstring &s, std::vector<GlyphHide::Served> *sv, long 
 void Command(std::string l) {
  while (!l.empty() && (l.back() == '\r' || l.back() == '\n')) l.pop_back();
  AcquireSRWLockExclusive(&HideLock);
- long announce = -1; std::wstring text; std::string extra;
+ long announce = -1; std::wstring text, see; std::string extra; int seen = 0; // seen: 1 a watched line, -1 no more
  // WATCH: the game draws this line itself, nothing is blanked; what it rasterises for the line is counted (GlyphMatch.h RasterWatch)
- if (l.rfind("WATCH ", 0) == 0) { extra = Look.Next(Wide(l.substr(6))); InterlockedExchange(&WatchOn, 1); InterlockedExchange(&HideOn, 1); }
- else if (l.rfind("LINE ", 0) == 0) { InterlockedExchange(&WatchOn, 0); long before = Hide.Sequence(); Hide.SetLine(Wide(l.substr(5)), GetTickCount()); if (Hide.Sequence() != before) Raster.NextLine(Hide.Current()); InterlockedExchange(&HideOn, Hide.Cached() ? 0 : 1); if (DotMode && Hide.Sequence() != before) { announce = Hide.Sequence(); text = Hide.Current(); } }
- else if (l == "OFF") { if (WatchOn) { extra = Look.Next(L""); InterlockedExchange(&WatchOn, 0); } Hide.Off(); Extras.clear(); InterlockedExchange(&HideOn, 0); }
+ if (l.rfind("WATCH ", 0) == 0) { see = Wide(l.substr(6)); seen = 1; extra = Look.Next(see); InterlockedExchange(&WatchOn, 1); InterlockedExchange(&HideOn, 1); }
+ else if (l.rfind("LINE ", 0) == 0) { seen = -1; InterlockedExchange(&WatchOn, 0); long before = Hide.Sequence(); Hide.SetLine(Wide(l.substr(5)), GetTickCount()); if (Hide.Sequence() != before) Raster.NextLine(Hide.Current()); InterlockedExchange(&HideOn, Hide.Cached() ? 0 : 1); if (DotMode && Hide.Sequence() != before) { announce = Hide.Sequence(); text = Hide.Current(); } }
+ else if (l == "OFF") { seen = -1; if (WatchOn) { extra = Look.Next(L""); InterlockedExchange(&WatchOn, 0); } Hide.Off(); Extras.clear(); InterlockedExchange(&HideOn, 0); }
  else if (l == "MODE dot" || l == "MODE blank" || l == "MODE dot-blind" || l == "MODE blank-blind" || l == "MODE place" || l == "MODE place-blind") {
   bool report = true, paint = l.rfind("MODE dot", 0) == 0;
   Hide.StopOnCache = !report; InterlockedExchange(&PaintDots, paint ? 1 : 0); InterlockedExchange(&DotMode, report ? 1 : 0); }
@@ -158,6 +172,7 @@ void Command(std::string l) {
  else if (l.rfind("FONT ", 0) == 0) { size_t sp = l.find(' ', 5); if (sp != std::string::npos) { GlyphHide::Key k; k.size = atoi(l.substr(5, sp - 5).c_str()); k.face = Clean(Wide(l.substr(sp + 1))); Hide.Seed(k); } }
  ReleaseSRWLockExclusive(&HideLock);
  if (!extra.empty()) Send(extra);
+ if (seen > 0) SeeLine(see); else if (seen < 0) SeeOff();
  if (announce >= 0) AnnounceLine(announce, text); // dot mode: the line (and how many dots to expect) before the game draws it
 }
 // The two pipes connect independently. Ready describes the current control connection,
@@ -180,7 +195,7 @@ wchar_t FromIndex(HDC dc, UINT g) {
  if (font != Indexes.font || seq != Indexes.seq) {
   Indexes.font = font; Indexes.seq = seq; Indexes.map.clear();
   std::wstring text = WatchOn ? Look.line : Hide.Current() + Hide.Previous(); std::vector<WORD> out(text.size() + 1);
-  if (!text.empty() && GetGlyphIndicesW(dc, text.c_str(), (int)text.size(), out.data(), GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR)
+  if (!text.empty() && Quiet::Indices(dc, text.c_str(), (int)text.size(), out.data(), GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR)
    for (size_t i = 0; i < text.size(); i++) if (out[i] != 0xffff) Indexes.map.emplace(out[i], text[i]);
  }
  auto it = Indexes.map.find((WORD)g); return it == Indexes.map.end() ? 0 : it->second;
@@ -252,8 +267,10 @@ void XFlushLocked() { if (!XBuf.empty()) Send("ToMe_GLYPHDOT xdots id=" + std::t
 void DotFlushLocked() { if (!DotBuf.empty()) Send("ToMe_GLYPHDOT dots seq=" + std::to_string(DotSeq) + " path=" + DotPath + " list=" + DotBuf); DotBuf.clear(); DotCount = 0; }
 // One served dot glyph; reported once per line and (index, kind) (ruby: per character and height). Never called under HideLock.
 volatile LONG DotsServedCount;
+void SeeDot(const char *path, const Dot &d);
 void ServeDot(long seq, const char *path, const Dot &d) {
  if (!d.k) return;
+ if (d.k == 'w') { SeeDot(path, d); return; }
  InterlockedIncrement(&DotsServedCount);
  AcquireSRWLockExclusive(&DotLock);
  if (d.k == 'n' || d.k == 'o') { // extra line: seq is the extra's id; each (id, index) once
@@ -271,6 +288,38 @@ void ServeDot(long seq, const char *path, const Dot &d) {
   if (++DotCount >= 48) DotFlushLocked(); }
  ReleaseSRWLockExclusive(&DotLock);
 }
+// 2026-12-31 (placement.placeFromOneLine): a line the game still draws itself (WATCH). Its string calls say where each character goes on
+// the surface they draw into; one picture of the line then tells where that surface stands in the window (core/one-line-place.cjs), so
+// one line is enough to find the game's text. Nothing is changed in what the game draws. Only calls made once the text of the line is known
+// count: a game that types a line out and never draws it again is done with it when the text hook delivers it, so leaving the line's
+// characters out would always come too late, and the reader's line would stand beside the game's (seen in a game made with HSP, 2027-01-01). Reported once per
+// line, when every character of it was drawn: ToMe_GLYPHDOT seen path=<path> list=<records> text=<line without blanks>.
+struct SeenDraw { Dot d; char path[8]; DWORD at; };
+std::vector<SeenDraw> Seens; std::wstring SeenLine; volatile bool SeenSaid = true; DWORD SeenDue = 0; // guarded by DotLock; due: the last character was drawn, its body may follow its shadow
+const size_t SeenMax = 1024; const DWORD SeenFor = 20000;
+void SeenMatchLocked() {
+ if (SeenSaid || SeenLine.empty()) return; const size_t n = SeenLine.size(), have = Seens.size(); const DWORD now = GetTickCount();
+ for (size_t s = have; s-- > 0;) {
+  if (now - Seens[s].at > SeenFor) return; if (Seens[s].d.ch != SeenLine[0]) continue;
+  std::vector<size_t> at(1, s); int skipped = 0;
+  for (size_t j = s + 1; j < have && at.size() <= n && skipped <= 6; j++) {
+   const Dot &d = Seens[j].d, &last = Seens[at.back()].d; bool twice = d.ch == last.ch && abs(d.at.x - last.at.x) <= 4 && abs(d.at.y - last.at.y) <= 4; // shadow, then body: the one on top
+   if (twice) at.back() = j; else if (at.size() == n) break; else if (d.ch == SeenLine[at.size()] && !strcmp(d.at.sp, last.at.sp)) at.push_back(j), skipped = 0; else skipped++; }
+  if (at.size() < n) continue;
+  std::string list; for (size_t i = 0; i < n; i++) { const Dot &d = Seens[at[i]].d; char e[160]; sprintf_s(e, "%s%d:%04x:%d:%d:%d:0:0:0:d:%d:%d:%s", i ? ";" : "", (int)i, (unsigned)d.ch, d.h, d.b, d.a, d.at.x, d.at.y, d.at.sp); list += e; }
+  SeenSaid = true; Send(std::string("ToMe_GLYPHDOT seen path=") + Seens[s].path + " list=" + list + " text=" + Utf8(SeenLine)); return; }
+}
+void SeeDot(const char *path, const Dot &d) {
+ if (GlyphHide::Blank(d.ch) || SeenSaid) return; SeenDraw v; v.d = d; strcpy_s(v.path, path); v.at = GetTickCount();
+ AcquireSRWLockExclusive(&DotLock); if (Seens.size() >= SeenMax) Seens.erase(Seens.begin(), Seens.begin() + SeenMax / 2); Seens.push_back(v);
+ if (!SeenDue && !SeenLine.empty() && d.ch == SeenLine.back()) SeenDue = v.at | 1; ReleaseSRWLockExclusive(&DotLock);
+}
+void SeeLine(const std::wstring &line) { std::wstring t = GlyphHide::Squeeze(line); AcquireSRWLockExclusive(&DotLock); if (t != SeenLine) { Seens.clear(); SeenDue = 0; SeenLine = t; SeenSaid = t.empty() || t.size() > 400; } ReleaseSRWLockExclusive(&DotLock); }
+void SeeOff() { AcquireSRWLockExclusive(&DotLock); Seens.clear(); SeenDue = 0; SeenLine.clear(); SeenSaid = true; ReleaseSRWLockExclusive(&DotLock); }
+// Every character of a drawn string, for the report above; a string without Japanese in it is no line,
+// unless it is a character or two: a game that draws character by character draws an ellipsis or a digit of the line alone.
+bool Seeing(const std::wstring &s) { return WatchOn && !SeenSaid && (s.size() <= 2 || CountW(s.c_str(), (int)s.size()) > 0); }
+std::vector<GlyphHide::Served> SeenAll(size_t n) { std::vector<GlyphHide::Served> sv(n); for (size_t i = 0; i < n; i++) sv[i] = GlyphHide::Served{(int)i, 'w'}; return sv; }
 // The colour the game hands the text API for the current line (read / unread colours, dimming), reported per line because the
 // blank glyphs leave nothing of it on screen: ToMe_GLYPHDOT color seq=<n> rgb=<rrggbb> a=<aa> src=<text|gdip|d2d|run>.
 // Taken from the draw call itself (DC text colour, GDI+ / Direct2D solid brush); GetGlyphOutline has no colour (the engine
@@ -302,7 +351,7 @@ void AnnounceLine(long seq, const std::wstring &text) {
  if (seq != DotAnnounced) { DotAnnounced = seq; Send("ToMe_GLYPHDOT line seq=" + std::to_string(seq) + " text=" + Utf8(text)); }
  ReleaseSRWLockExclusive(&DotLock);
 }
-DWORD WINAPI DotFlusher(void *) { for (;;) { Sleep(25); AcquireSRWLockExclusive(&DotLock); if (!DotBuf.empty() && GetTickCount() - DotFirst >= 25) DotFlushLocked(); if (!XBuf.empty() && GetTickCount() - XFirst >= 25) XFlushLocked(); ReleaseSRWLockExclusive(&DotLock); } }
+DWORD WINAPI DotFlusher(void *) { for (;;) { Sleep(25); AcquireSRWLockExclusive(&DotLock); if (!DotBuf.empty() && GetTickCount() - DotFirst >= 25) DotFlushLocked(); if (!XBuf.empty() && GetTickCount() - XFirst >= 25) XFlushLocked(); if (SeenDue && (int)(GetTickCount() - SeenDue) >= 25) { SeenDue = 0; SeenMatchLocked(); } ReleaseSRWLockExclusive(&DotLock); } }
 
 // ---- compositor heartbeat (docs/text-architecture.md, "Owner rule: the player never sees marks") ----------------------
 // Dots are only served while MeguLit's capture compositor is presenting this game: shared memory
@@ -430,7 +479,7 @@ HFONT WINAPI HCreateFontA(int h, int w, int e, int o, int wt, DWORD i, DWORD u, 
 // A string that is left out: the opaque background is still filled and TA_UPDATECP still moves the current position.
 BOOL Skipped(HDC dc, int x, int y, UINT o, const RECT *r, const std::wstring &text, const WORD *glyphs, UINT n) {
  if ((o & ETO_OPAQUE) && r) OExtTextOutW(dc, x, y, ETO_OPAQUE | (o & ETO_CLIPPED), r, L"", 0, NULL);
- if (GetTextAlign(dc) & TA_UPDATECP) { SIZE size{}; if (glyphs) GetTextExtentPointI(dc, (LPWORD)glyphs, (int)n, &size); else GetTextExtentPoint32W(dc, text.c_str(), (int)text.size(), &size); POINT p{}; GetCurrentPositionEx(dc, &p); MoveToEx(dc, p.x + size.cx, p.y, NULL); }
+ if (GetTextAlign(dc) & TA_UPDATECP) { SIZE size{}; if (glyphs) GetTextExtentPointI(dc, (LPWORD)glyphs, (int)n, &size); else Quiet::Extent(dc, text.c_str(), (int)text.size(), &size); POINT p{}; GetCurrentPositionEx(dc, &p); MoveToEx(dc, p.x + size.cx, p.y, NULL); }
  return TRUE;
 }
 // lpDx of an ANSI string has one entry per byte (pairs with ETO_PDY); summed per character (Shift-JIS lead bytes).
@@ -443,19 +492,20 @@ std::vector<int> WideDx(const char *s, UINT n, const INT *dx, bool pdy, size_t c
 // then one square per matched character in the text colour at the character's black box top-left (where the game's
 // own glyph would start), and the current position moved as by the real call. Vertical or rotated fonts fall back to
 // the blank behaviour.
-BOOL Dotted(HDC dc, int x, int y, UINT o, const RECT *r, const std::wstring &text, const WORD *glyphs, UINT n, const std::vector<int> &dx, const std::vector<GlyphHide::Served> &sv, long seq) {
+BOOL Dotted(HDC dc, int x, int y, UINT o, const RECT *r, const std::wstring &text, const WORD *glyphs, UINT n, const std::vector<int> &dx, const std::vector<GlyphHide::Served> &sv, long seq, bool see = false) {
  LOGFONTW lf{}; GetObjectW(GetCurrentObject(dc, OBJ_FONT), sizeof lf, &lf); TEXTMETRICW tm{}; UINT count = (UINT)text.size(); bool pdy = (o & ETO_PDY) != 0;
  if (lf.lfEscapement || lf.lfOrientation || lf.lfFaceName[0] == L'@' || !Cell(dc, tm) || !count || sv.size() != count || (glyphs && n != count) || (!dx.empty() && dx.size() != count * (pdy ? 2 : 1)))
-  return Skipped(dc, x, y, o, r, text, glyphs, n);
- if ((o & ETO_OPAQUE) && r) OExtTextOutW(dc, x, y, ETO_OPAQUE | (o & ETO_CLIPPED), r, L"", 0, NULL);
+  return see ? TRUE : Skipped(dc, x, y, o, r, text, glyphs, n);
+ if (!see && (o & ETO_OPAQUE) && r) OExtTextOutW(dc, x, y, ETO_OPAQUE | (o & ETO_CLIPPED), r, L"", 0, NULL);
  std::vector<int> adv(count);
  if (!dx.empty()) { for (UINT i = 0; i < count; i++) adv[i] = dx[pdy ? 2 * i : i]; }
- else { std::vector<int> part(count); SIZE sz{}; BOOL ok = glyphs ? GetTextExtentExPointI(dc, (LPWORD)glyphs, (int)count, 0, NULL, part.data(), &sz) : GetTextExtentExPointW(dc, text.c_str(), (int)count, 0, NULL, part.data(), &sz);
-  if (!ok) return Skipped(dc, x, y, o, r, text, glyphs, n); for (UINT i = 0; i < count; i++) adv[i] = part[i] - (i ? part[i - 1] : 0); }
+ else { std::vector<int> part(count); SIZE sz{}; BOOL ok = glyphs ? GetTextExtentExPointI(dc, (LPWORD)glyphs, (int)count, 0, NULL, part.data(), &sz) : Quiet::Steps(dc, text.c_str(), (int)count, 0, NULL, part.data(), &sz);
+  if (!ok) return see ? TRUE : Skipped(dc, x, y, o, r, text, glyphs, n); for (UINT i = 0; i < count; i++) adv[i] = part[i] - (i ? part[i - 1] : 0); }
  int total = 0; for (int a : adv) total += a;
  UINT align = GetTextAlign(dc); bool update = (align & TA_UPDATECP) != 0; if (update) { POINT p{}; GetCurrentPositionEx(dc, &p); x = p.x; y = p.y; }
  int left = x; if ((align & TA_CENTER) == TA_CENTER) left = x - total / 2; else if ((align & TA_CENTER) == TA_RIGHT) left = x - total;
  int top = y; if ((align & TA_BASELINE) == TA_BASELINE) top = y - tm.tmAscent; else if ((align & TA_BASELINE) == TA_BOTTOM) top = y - tm.tmHeight;
+ if (see) { int pen = left, rise = 0; for (UINT i = 0; i < count; i++) { ServeDot(0, "text", Dot{(int)i, text[i], (int)tm.tmHeight, (int)tm.tmAscent, adv[i], 0, 0, 0, 'w', PlaceLogical(dc, pen, top - rise)}); pen += adv[i]; if (pdy) rise += dx[2 * i + 1]; } return TRUE; }
  bool paint = PaintDots != 0; int side = paint ? DotSide(tm.tmHeight) : 0; COLORREF old = SetBkColor(dc, GetTextColor(dc)); MAT2 id = {{0, 1}, {0, 0}, {0, 0}, {0, 1}}; int pen = left, rise = 0;
  for (UINT i = 0; i < count; i++) {
   if (sv[i].kind) {
@@ -475,31 +525,33 @@ BOOL Dotted(HDC dc, int x, int y, UINT o, const RECT *r, const std::wstring &tex
 BOOL Matched(HDC dc, int x, int y, UINT o, const RECT *r, const std::wstring &text, const WORD *glyphs, UINT n, const std::vector<int> &dx, const std::vector<GlyphHide::Served> &sv, long seq) {
  return DotMode ? Dotted(dc, x, y, o, r, text, glyphs, n, dx, sv, seq) : Skipped(dc, x, y, o, r, text, glyphs, n);
 }
+// The same string while the game draws it itself: only where its characters go. Called before the real call, which moves the pen.
+void See(HDC dc, int x, int y, UINT o, const std::wstring &text, const WORD *glyphs, UINT n, const std::vector<int> &dx) { if (Seeing(text)) Dotted(dc, x, y, o, NULL, text, glyphs, n, dx, SeenAll(text.size()), 0, true); }
 std::vector<int> DxOf(const INT *dx, UINT n, UINT o) { return dx ? std::vector<int>(dx, dx + n * ((o & ETO_PDY) ? 2 : 1)) : std::vector<int>(); }
 BOOL WINAPI HExtTextOutW(HDC dc, int x, int y, UINT o, const RECT *r, LPCWSTR s, UINT n, const INT *dx) {
  StartHold::Text();
  if (!(o & ETO_GLYPH_INDEX)) { int k = CountW(s, (int)n); if (k) Count("gdi", FaceOf(dc), k, dc); }
  if (HideOn && s && n && n <= 4096) { const WORD *g = (o & ETO_GLYPH_INDEX) ? (const WORD *)s : NULL; std::wstring text = g ? FromIndices(dc, g, n) : std::wstring(s, n); std::vector<GlyphHide::Served> sv; long seq = 0;
-  if (HideText(text, FaceOf(dc), "text", &sv, &seq)) return Matched(dc, x, y, o, r, text, g, n, DxOf(dx, n, o), sv, seq); }
+  if (HideText(text, FaceOf(dc), "text", &sv, &seq)) return Matched(dc, x, y, o, r, text, g, n, DxOf(dx, n, o), sv, seq); See(dc, x, y, o, text, g, n, DxOf(dx, n, o)); }
  return OExtTextOutW(dc, x, y, o, r, s, n, dx);
 }
 BOOL WINAPI HExtTextOutA(HDC dc, int x, int y, UINT o, const RECT *r, LPCSTR s, UINT n, const INT *dx) {
  StartHold::Text();
  if (!(o & ETO_GLYPH_INDEX)) { int k = CountA(s, (int)n); if (k) Count("gdi", FaceOf(dc), k, dc); }
  if (HideOn && s && n && n <= 8192) { const WORD *g = (o & ETO_GLYPH_INDEX) ? (const WORD *)s : NULL; std::wstring text = g ? FromIndices(dc, g, n) : GameText(s, (int)n); std::vector<GlyphHide::Served> sv; long seq = 0;
-  if (HideText(text, FaceOf(dc), "text", &sv, &seq)) return Matched(dc, x, y, o, r, text, g, n, g ? DxOf(dx, n, o) : WideDx(s, n, dx, (o & ETO_PDY) != 0, text.size()), sv, seq); }
+  if (HideText(text, FaceOf(dc), "text", &sv, &seq)) return Matched(dc, x, y, o, r, text, g, n, g ? DxOf(dx, n, o) : WideDx(s, n, dx, (o & ETO_PDY) != 0, text.size()), sv, seq); See(dc, x, y, o, text, g, n, g ? DxOf(dx, n, o) : WideDx(s, n, dx, (o & ETO_PDY) != 0, text.size())); }
  return OExtTextOutA(dc, x, y, o, r, s, n, dx);
 }
 BOOL WINAPI HTextOutW(HDC dc, int x, int y, LPCWSTR s, int n) {
  StartHold::Text();
  int k = CountW(s, n); if (k) Count("gdi", FaceOf(dc), k, dc);
- if (HideOn && s && n > 0 && n <= 4096) { std::wstring text(s, n); std::vector<GlyphHide::Served> sv; long seq = 0; if (HideText(text, FaceOf(dc), "text", &sv, &seq)) return Matched(dc, x, y, 0, NULL, text, NULL, 0, std::vector<int>(), sv, seq); }
+ if (HideOn && s && n > 0 && n <= 4096) { std::wstring text(s, n); std::vector<GlyphHide::Served> sv; long seq = 0; if (HideText(text, FaceOf(dc), "text", &sv, &seq)) return Matched(dc, x, y, 0, NULL, text, NULL, 0, std::vector<int>(), sv, seq); See(dc, x, y, 0, text, NULL, 0, std::vector<int>()); }
  return OTextOutW(dc, x, y, s, n);
 }
 BOOL WINAPI HTextOutA(HDC dc, int x, int y, LPCSTR s, int n) {
  StartHold::Text();
  int k = CountA(s, n); if (k) Count("gdi", FaceOf(dc), k, dc);
- if (HideOn && s && n > 0 && n <= 8192) { std::wstring text = GameText(s, n); std::vector<GlyphHide::Served> sv; long seq = 0; if (HideText(text, FaceOf(dc), "text", &sv, &seq)) return Matched(dc, x, y, 0, NULL, text, NULL, 0, std::vector<int>(), sv, seq); }
+ if (HideOn && s && n > 0 && n <= 8192) { std::wstring text = GameText(s, n); std::vector<GlyphHide::Served> sv; long seq = 0; if (HideText(text, FaceOf(dc), "text", &sv, &seq)) return Matched(dc, x, y, 0, NULL, text, NULL, 0, std::vector<int>(), sv, seq); See(dc, x, y, 0, text, NULL, 0, std::vector<int>()); }
  return OTextOutA(dc, x, y, s, n);
 }
 // A matched glyph: MODE blank zeroes its pixels (outlines collapse to a point); MODE dot serves the dot glyph and
@@ -649,6 +701,7 @@ int WINAPI HGdipDrawString(void *g, const WCHAR *s, INT n, void *font, const voi
  if (k && known) Count("gdip", face, k);
  std::vector<GlyphHide::Served> sv; long seq = 0;
  if (HideOn && known && s && len > 0 && len <= 4096 && HideText(std::wstring(s, len), face, "gdip", &sv, &seq)) { if (DotMode) GdipDots(g, s, len, font, (const GpRectF *)rc, fmt, br, sv, seq); return 0; }
+ if (HideOn && known && s && len > 0 && len <= 4096 && !PaintDots && Seeing(std::wstring(s, len))) GdipDots(g, s, len, font, (const GpRectF *)rc, fmt, br, SeenAll(len), 0);
  return OGdipDrawString(g, s, n, font, rc, fmt, br);
 }
 // flags & 1 (DriverStringOptionsCmapLookup): text holds characters; otherwise glyph indices, left alone. Dots need one
@@ -663,7 +716,9 @@ int WINAPI HGdipDrawDriverString(void *g, const UINT16 *s, INT n, const void *fo
      if (sv[i].kind == 'd') ColorOfGdipBrush(seq, br);
      ServeDot(seq, "gdip", Dot{sv[i].index, (wchar_t)s[i], h, b, i + 1 < len ? (int)(p[2 * i + 2] - p[2 * i] + .5f) : 0, 0, 0, side, sv[i].kind, at}); }
     if (paint) Gp.SetSmoothing(g, smoothing); }
-   return 0; } }
+   return 0; }
+  if (len > 0 && len <= 4096 && pos && !(flags & 12) && Seeing(std::wstring((const wchar_t *)s, len))) { const float *p = (const float *)pos; int h = 0, b = 0; GdipCell(g, font, h, b);
+   for (int i = 0; i < len; i++) { Where at; at.x = (int)(p[2 * i] + .5f); at.y = (int)(p[2 * i + 1] - b + .5f); strcpy_s(at.sp, "g"); ServeDot(0, "gdip", Dot{i, (wchar_t)s[i], h, b, i + 1 < len && p[2 * i + 2] > p[2 * i] ? (int)(p[2 * i + 2] - p[2 * i] + .5f) : h, 0, 0, 0, 'w', at}); } } }
  return OGdipDrawDriverString(g, s, n, font, br, pos, flags, m);
 }
 
@@ -730,12 +785,15 @@ void STDMETHODCALLTYPE HDrawText(ID2D1RenderTarget *rt, const WCHAR *s, UINT32 n
   if (f && SUCCEEDED(f->CreateTextLayout(s, n, format, (std::max)(0.f, rc->right - rc->left), (std::max)(0.f, rc->bottom - rc->top), &layout)) && layout) {
    KeepLayout(layout, NULL, 0, NULL); LayoutDots(rt, D2D1::Point2F(rc->left, rc->top), layout, brush, std::wstring(s, n), sv, seq); layout->Release(); }
   return; }
+ if (HideOn && s && n > 0 && n <= 4096 && rc && !PaintDots && Seeing(std::wstring(s, n))) { IDWriteFactory *f = Factory(); IDWriteTextLayout *layout = NULL;
+  if (f && SUCCEEDED(f->CreateTextLayout(s, n, format, (std::max)(0.f, rc->right - rc->left), (std::max)(0.f, rc->bottom - rc->top), &layout)) && layout) { KeepLayout(layout, NULL, 0, NULL); LayoutDots(rt, D2D1::Point2F(rc->left, rc->top), layout, brush, std::wstring(s, n), SeenAll(n), 0); layout->Release(); } }
  ODrawText(rt, s, n, format, rc, brush, o, mm);
 }
 void STDMETHODCALLTYPE HDrawTextLayout(ID2D1RenderTarget *rt, D2D1_POINT_2F at, IDWriteTextLayout *layout, ID2D1Brush *brush, D2D1_DRAW_TEXT_OPTIONS o) {
  if (HideOn && layout) { std::pair<std::wstring, Face> v; bool found = false; AcquireSRWLockShared(&LayoutLock); auto it = Layouts.find(layout); if (it != Layouts.end()) { v = it->second; found = true; } ReleaseSRWLockShared(&LayoutLock);
   std::vector<GlyphHide::Served> sv; long seq = 0;
-  if (found && HideText(v.first, v.second, "d2d", &sv, &seq)) { if (DotMode) LayoutDots(rt, at, layout, brush, v.first, sv, seq); return; } }
+  if (found && HideText(v.first, v.second, "d2d", &sv, &seq)) { if (DotMode) LayoutDots(rt, at, layout, brush, v.first, sv, seq); return; }
+  if (found && !PaintDots && Seeing(v.first)) LayoutDots(rt, at, layout, brush, v.first, SeenAll(v.first.size()), 0); }
  ODrawTextLayout(rt, at, layout, brush, o);
 }
 // Glyph runs carry glyph indices: they are mapped back through the run's font face to the characters of the current
@@ -847,6 +905,7 @@ DWORD WINAPI Run(void *) {
  StartHold::Install(Hook); if (StartHold::Go) Apply(); // at once: the game's window may come any moment
  bool japanese = wcscmp(japan, L"1") != 0 || JapaneseWindows::Install(Hook);
  HMODULE gdi = GetModuleHandleW(L"gdi32.dll"); if (!gdi) gdi = LoadLibraryW(L"gdi32.dll");
+ Quiet::Keep();
  int n = 0;
  n += Hook(gdi, "CreateFontIndirectA", (void *)&HCreateFontIndirectA, (void **)&OCreateFontIndirectA);
  n += Hook(gdi, "CreateFontA", (void *)&HCreateFontA, (void **)&OCreateFontA);

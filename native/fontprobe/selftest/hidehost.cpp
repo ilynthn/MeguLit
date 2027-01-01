@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <string>
 #include <vector>
+#include "../../shared/minhook/include/MinHook.h"
 static std::string Got;
 static SRWLOCK ReportLock = SRWLOCK_INIT;
 static HANDLE D2dStatus;
@@ -38,6 +39,11 @@ DWORD WINAPI Listen(void *) {
  return 0;
 }
 static void Push(const char *utf8) { std::string l = std::string(utf8) + "\n"; DWORD done = 0; WriteFile(Ctl, l.data(), (DWORD)l.size(), &done, NULL); Sleep(150); }
+static volatile LONG Measured = 0;
+static decltype(&GetTextExtentExPointW) RealSteps; static BOOL WINAPI SeenSteps(HDC dc, LPCWSTR s, int n, int max, LPINT fit, LPINT dx, LPSIZE size) { InterlockedIncrement(&Measured); return RealSteps(dc, s, n, max, fit, dx, size); }
+static decltype(&GetTextExtentPoint32W) RealExtent; static BOOL WINAPI SeenExtent(HDC dc, LPCWSTR s, int n, LPSIZE size) { InterlockedIncrement(&Measured); return RealExtent(dc, s, n, size); }
+static decltype(&GetGlyphIndicesW) RealIndices; static DWORD WINAPI SeenIndices(HDC dc, LPCWSTR s, int n, LPWORD out, DWORD flags) { InterlockedIncrement(&Measured); return RealIndices(dc, s, n, out, flags); }
+static void HookEntry(const char *name, void *to, void **real) { void *at = (void *)GetProcAddress(GetModuleHandleW(L"gdi32.dll"), name); Check(at && MH_CreateHook(at, to, real) == MH_OK && MH_EnableHook(at) == MH_OK, name); }
 static const int W = 1000, H = 80;
 static HDC Dc; static DWORD *Bits; static HBITMAP Bmp; static const wchar_t *Face = L"MS Gothic";
 static void Clear() { for (int i = 0; i < W * H; i++) Bits[i] = 0xffffffff; GdiFlush(); }
@@ -185,7 +191,21 @@ int wmain(int argc, wchar_t **argv) {
  // WATCH (a game whose text is not hidden yet): nothing is blanked, not even in the known dialogue font; what the line rasterises is counted
  Push("WATCH 雨と猫。"); Check(AnyBits(Glyph(L'雨', GGO_GRAY8_BITMAP)) && AnyBits(Glyph(L'猫', GGO_GRAY8_BITMAP)) && AnyBits(Glyph(L'と', GGO_GRAY8_BITMAP)), "WATCH: the line's glyphs keep their pixels");
  Clear(); TextOutW(Dc, 0, 10, L"。", 1); TextOutW(Dc, 0, 10, L"雨と猫。", 4); Check(Ink() > 20, "WATCH: the line drawn as a string is drawn");
- Push("WATCH 雨と犬。"); Glyph(L'犬', GGO_GRAY8_BITMAP); Push("OFF");
+ // where the game's own calls put the line's characters on their surface: the line is drawn again after its text came, a shadow under each character
+ auto typed = [&](const wchar_t *s, int y) { for (int i = 0; s[i]; i++) { TextOutW(Dc, 41 + i * 30, y + 1, s + i, 1); TextOutW(Dc, 40 + i * 30, y, s + i, 1); } };
+ Push("WATCH "); Clear(); typed(L"月と星…3つ。", 50);
+ Push("WATCH 月と星…3つ。"); typed(L"月と星…3つ。", 11); Sleep(90); Check(Ink() > 50, "WATCH: characters drawn one by one are drawn");
+ // typed out before its text came and never drawn again: leaving its characters out would come too late for every line
+ Push("WATCH "); typed(L"丘に鐘が鳴る。", 11); Push("WATCH 丘に鐘が鳴る。"); Sleep(90);
+ Sleep(90); Push("WATCH 風の　音がする。"); { INT dx[8] = {30, 30, 30, 30, 30, 30, 30, 30}; ExtTextOutW(Dc, 20, 40, 0, NULL, L"風の　音がする。", 8, dx); }
+ Sleep(90); Push("WATCH 雨と犬。"); Glyph(L'犬', GGO_GRAY8_BITMAP); Push("OFF");
+ // a text hook at the entries the system exports sees the game's calls only, never the probe's own measuring: it took them for the dialogue
+ { MH_Initialize(); HookEntry("GetTextExtentExPointW", (void *)&SeenSteps, (void **)&RealSteps); HookEntry("GetTextExtentPoint32W", (void *)&SeenExtent, (void **)&RealExtent); HookEntry("GetGlyphIndicesW", (void *)&SeenIndices, (void **)&RealIndices);
+  const wchar_t *said = L"波の音が聞こえる。"; const UINT count = (UINT)wcslen(said); std::vector<WORD> glyphs(count); SIZE size{};
+  GetTextExtentPoint32W(Dc, said, (int)count, &size); GetGlyphIndicesW(Dc, said, (int)count, glyphs.data(), 0); Check(Measured == 2, "a text hook sees the game's own measuring"); Measured = 0;
+  Push("WATCH 波の音が聞こえる。"); Clear(); TextOutW(Dc, 20, 10, said, (int)count); ExtTextOutW(Dc, 20, 40, ETO_GLYPH_INDEX, NULL, (LPCWSTR)glyphs.data(), count, NULL); Check(Ink() > 50, "WATCH: the measured line is drawn");
+  Push("LINE 波の音が聞こえる。"); SetTextAlign(Dc, TA_UPDATECP); MoveToEx(Dc, 20, 10, NULL); Clear(); TextOutW(Dc, 0, 0, said, (int)count); SetTextAlign(Dc, 0); Check(Ink() == 0, "the measured line is left out");
+  Check(Measured == 0, "a text hook sees none of the probe's own measuring"); MH_DisableHook(MH_ALL_HOOKS); Push("OFF"); }
  Push("LINE どこで生れたかとんと見当がつかぬ。");
  { char seed[96]; sprintf_s(seed, "FONT 28 %ls", Face); Push(seed); }
  Push("LINE 何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。");
@@ -212,6 +232,9 @@ int wmain(int argc, wchar_t **argv) {
  printf("%s", reports.c_str());
  Check(reports.find("ToMe_GLYPHHIDE hit path=ggo size=28") != std::string::npos, "first hidden glyph reported");
  Check(reports.find("fresh=4 late=0 repeat=0 kept=0") != std::string::npos && reports.find("fresh=1 late=0 repeat=3 kept=3") != std::string::npos, "WATCH: characters the line rasterised and those it did not are reported");
+ Check(reports.find("ToMe_GLYPHDOT seen path=text list=0:6708:") != std::string::npos && reports.find(":0:0:0:d:40:11:m1000x80;1:3068:") != std::string::npos && reports.find(":d:220:11:m1000x80 text=月と星…3つ。") != std::string::npos, "WATCH: a line drawn again once its text came is reported with its places");
+ Check(reports.find("text=丘に鐘が鳴る。") == std::string::npos, "WATCH: a line only drawn before its text came is not: hiding it would come too late");
+ Check(reports.find(":d:20:40:m1000x80;1:306e:") != std::string::npos && reports.find(";2:97f3:") != std::string::npos && reports.find(":d:230:40:m1000x80 text=風の音がする。") != std::string::npos, "WATCH: a string with its own steps and a blank");
  Check(reports.find("ToMe_GLYPHHIDE ready version=") != std::string::npos, "control connection answered with the version");
  Check(reports.find("ToMe_GLYPHHIDE fontblank hit size=28") != std::string::npos, "FONTBLANK: first blanked glyph reported");
  if (d2dHooked) Check(reports.find("layout") != std::string::npos, "Direct2D and DirectWrite layout hooks installed");

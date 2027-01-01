@@ -241,6 +241,11 @@ module.exports={
      The layout is kept on this PC beside the calibration (data/config/auto-profiles/<exe key>.layout.json), never uploaded.
      false = the kernel: the hide is on from the first line and the reader places the line as before */
   calibrateThenHide:false,
+  /* 2026-12-31 (with calibrateThenHide) a game that draws its line with string calls says where each character goes on the surface it draws into,
+     only not where that surface stands in the window. true = one line the game drew itself is compared with one picture of it, and the
+     difference is the place (core/one-line-place.cjs): the second line is hidden and stands where the game would draw it. A line that fits
+     two places, or none, teaches as before. false = the layout is read off at least two lines */
+  placeFromOneLine:false,
   /* 2026-12-31 (PSP games in PPSSPP: the reader showed nothing for the first twenty lines) while the game still draws the line itself and nobody
      knows where that line stands (its layout is being learned, or was given up on), true = the reader shows the line at the far edge of the
      game's picture, away from the game's text; false = the reader is not shown until the layout is known */

@@ -90,6 +90,9 @@ validation/fixtures/*
 !validation/fixtures/livemaker-versions/*.lsb
 !validation/fixtures/livemaker-versions/*.py
 !validation/fixtures/livemaker-versions/manifest.json
+# placement.placeFromOneLine: synthetic pictures read by native/LayoutInk.cs, with the place each surface had (no game, made-up text)
+!validation/fixtures/one-line-place/
+!validation/fixtures/one-line-place/*.jsonl
 validation/**/results*/
 validation/**/*-profile-*/
 

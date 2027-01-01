@@ -13,5 +13,5 @@ for %%T in (embedwait drawskip gdihide) do (
 )
 set "mh=%native%\shared\minhook\src"
 cl /nologo /O2 /MT /EHsc /LD /utf-8 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN "%native%\fontprobe\FontProbe.cpp" "%mh%\hook.c" "%mh%\buffer.c" "%mh%\trampoline.c" "%mh%\hde\hde32.c" "%mh%\hde\hde64.c" /Fe:font.dll /link user32.lib gdi32.lib || exit /b 1
-cl /nologo /O2 /MT /EHsc /utf-8 /DUNICODE /D_UNICODE "%native%\fontprobe\selftest\hidehost.cpp" /Fe:glyph.exe /link user32.lib gdi32.lib gdiplus.lib d2d1.lib dwrite.lib ole32.lib || exit /b 1
+cl /nologo /O2 /MT /EHsc /utf-8 /DUNICODE /D_UNICODE "%native%\fontprobe\selftest\hidehost.cpp" "%mh%\hook.c" "%mh%\buffer.c" "%mh%\trampoline.c" "%mh%\hde\hde32.c" "%mh%\hde\hde64.c" /Fe:glyph.exe /link user32.lib gdi32.lib gdiplus.lib d2d1.lib dwrite.lib ole32.lib || exit /b 1
 popd

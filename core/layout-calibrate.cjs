@@ -416,6 +416,7 @@ function scaled(layout, client) {
   if (Math.abs(kx - 1) < 1e-6 && Math.abs(ky - 1) < 1e-6) return layout;
   const along = layout.vertical ? ky : kx, across = layout.vertical ? kx : ky;
   return Object.assign({}, layout, {client: client.slice(0, 2), origin: [layout.origin[0] * along, layout.origin[1] * across], em: layout.em * across, spacing: layout.spacing * along, ...(layout.indent ? {indent: layout.indent * along} : {}), ...(layout.hang ? {hang: layout.hang * along} : {}), ...(layout.out ? {out: layout.out * along} : {}),
+    ...(layout.place ? {place: require('./one-line-place.cjs').scaledPlace(layout.place, kx, ky)} : {}),
     linePitch: layout.linePitch === null ? null : layout.linePitch * across, width: [layout.width[0] * along, layout.width[1] === null ? null : layout.width[1] * along]});
 }
 
@@ -462,4 +463,7 @@ function stillShown(layout, text, cells, rows, vertical) {
   return seen >= Math.min(2, drawn);
 }
 
-module.exports = {calibrate, stillShown, fitLine, observe, place, scaled, agrees, unsettled, estimateAdvances, MIN_CHARS, MIN_HIT};
+/* what core/one-line-place.cjs shares */
+const parts = {BLANK, LOOSE, inkExtent, unmarked, wide};
+
+module.exports = {parts, calibrate, stillShown, fitLine, observe, place, scaled, agrees, unsettled, estimateAdvances, MIN_CHARS, MIN_HIT};

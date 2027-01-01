@@ -5,6 +5,7 @@
 // and once the ones that came have been in for a moment, detection looks again. A game that was not held is left as it was.
 #pragma once
 #include <windows.h>
+#include <wchar.h>
 #include <tlhelp32.h>
 #include <set>
 #include <string>
@@ -18,7 +19,8 @@ namespace LateModules
 	inline bool Held()
 	{
 		wchar_t name[48];
-		wsprintfW(name, L"MeguLitHold-%lu", GetCurrentProcessId());
+		// not wsprintfW: this DLL hooks it, and the event's name became the game's text
+		swprintf_s(name, L"MeguLitHold-%lu", GetCurrentProcessId());
 		HANDLE hold = OpenEventW(SYNCHRONIZE, FALSE, name);
 		if (hold)
 			CloseHandle(hold);

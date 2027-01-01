@@ -56,12 +56,14 @@ function rig({profile = {placement: {calibrateThenHide: true}}, threads = [{id: 
   const resize = client => { hook.configure(preferences, {...state, layout: {clientWidth: client[0], clientHeight: client[1]}}); };
   /* left: what the picture still shows of a line that was hidden (none: the hide reaches the game's text) */
   /* back: what the picture shows once the hide went off for the line it hid (default: the game draws it again) */
-  const game = (text, shift, g = GAME, read = null, left = null, back = null) => {
+  const game = (text, shift, g = GAME, read = null, left = null, back = null, stays = false) => {
     /* the game gets the line, hidden or not; then the bridge reads what the game drew */
     const hidden = hook.enabled === true; hook.state = {...hook.state, hookSequence: (hook.state.hookSequence || 0) + 1}; hook.layoutLine(text);
     if (!hidden && reads.at(-1) === text.replace(/\n/g, '')) hook.layoutRows(read || reading(text, g, shift));
     if (hidden) for (let i = 0; i < 4 && reads.at(-1) === text.replace(/\n/g, '') && hook.layoutLearn?.held; i++) hook.layoutRows(left || {type: 'layoutRows', source: text, cw: g.client[0], ch: g.client[1], rows: null, reason: 'no text'});
     if (hidden) for (let i = 0; i < 4 && reads.at(-1) === text.replace(/\n/g, '') && hook.layoutLearn?.giving; i++) hook.layoutRows(back || reading(text, g, shift));
+    /* the hide is told of the line on the screen again and the picture is read once more */
+    for (let i = 0; i < 4 && reads.at(-1) === text.replace(/\n/g, '') && hook.layoutLearn?.held?.again; i++) hook.layoutRows(stays ? reading(text, g, shift) : {type: 'layoutRows', source: text, cw: g.client[0], ch: g.client[1], rows: null, reason: 'no text'});
     return {hidden, placed: events.filter(e => e && e.type === 'hookCharRects' && e.engine === 'layout' && !unpainted.has(e)).at(-1)};
   };
   /* does the reader keep off the line on screen (hookGameDraws) */
@@ -408,7 +410,8 @@ test('the reader keeps off the lines the game draws itself, and off the first hi
   assert.equal(r.aside(), true); assert.deepEqual(r.placed(), []); assert.equal(r.reads.at(-1), LINES[2]);
   const none = {type: 'layoutRows', source: LINES[2], cw: 1280, ch: 720, rows: null, reason: 'no text'};
   r.hook.layoutRows(none); assert.deepEqual(r.placed(), [], 'the game may not have begun to draw it');
-  r.hook.layoutRows(none); assert.equal(r.aside(), true, 'the hide goes off for a look'); r.hook.layoutRows(reading(LINES[2])); assert.equal(r.aside(), false); assert.equal(r.placed().at(-1).text, LINES[2]);
+  r.hook.layoutRows(none); assert.equal(r.aside(), true, 'the hide goes off for a look'); r.hook.layoutRows(reading(LINES[2])); assert.equal(r.aside(), true, 'and comes on over it again');
+  r.hook.layoutRows(none); r.hook.layoutRows(none); assert.equal(r.aside(), false); assert.equal(r.placed().at(-1).text, LINES[2]);
   r.game(LINES[3]); const n = r.reads.filter(Boolean).length;
   for (const text of LINES) { const g = r.game(text); assert.equal(g.hidden, true); assert.equal(g.placed.text, text); assert.equal(r.aside(), false); }
   assert.equal(r.reads.filter(Boolean).length, n, 'seen twice; no picture is read after that');
@@ -421,6 +424,34 @@ test('the line a hide took away is the game\'s again when the hide goes off, see
   assert.deepEqual(r.switches().slice(at).map(m => m.type), ['disable', 'enable']); assert.equal(saved.at(-1).returns, true);
   for (const text of LINES) { const g = r.game(text); assert.equal(g.hidden, true); assert.equal(g.placed.text, text); }
   assert.equal(r.switches().length, at + 2, 'not tried again');
+});
+
+/* 2026-12-31, a window that draws its sentence anew every frame (native/fontprobe/selftest/onelinegame.cpp), whole chain: after the look the hide came on
+   again, the glyph layer had forgotten the line, and the reader drew it over the game's. Two copies, a little apart */
+test('the line the game had back is taken from it again: the glyph layer is told of it, and the reader draws it once the picture is without it', () => {
+  const r = rig(); r.game(LINES[0]); r.game(LINES[1]); const g = r.game(LINES[2]);
+  assert.deepEqual(r.switches().at(-1), {type: 'enable', line: LINES[2]}); assert.equal(g.placed?.text, LINES[2]); assert.equal(r.aside(), false);
+  const s = rig(); s.game(LINES[0]); s.game(LINES[1]); const kept = s.game(LINES[2], undefined, GAME, null, null, null, true);
+  assert.equal(kept.placed, undefined, 'the game goes on showing it: one copy, its own'); assert.equal(s.aside(), true);
+  assert.equal(s.game(LINES[3]).placed?.text, LINES[3], 'and the next one is hidden all the same');
+});
+test('the window changes size while a line is hidden: the game shows it for the check, never under the reader\'s, and the same line is hidden again', () => {
+  const r = rig(), big = {x0: 255, y0: 817.5, em: 42, pitch: 66, perRow: 23, client: [1920, 1080]}; for (const l of LINES.slice(0, 3)) r.game(l);
+  r.resize(big.client); const n = r.placed().length; r.hook.state = {...r.hook.state, hookSequence: 40}; r.hook.layoutLine(LINES[3]);
+  assert.equal(r.hook.enabled, false); assert.equal(r.aside(), true, 'the hide is off and the game draws the line'); assert.equal(r.reads.at(-1), LINES[3], 'this line is the check');
+  r.hook.layoutRows(reading(LINES[3], big)); assert.deepEqual(r.switches().at(-1), {type: 'enable', line: LINES[3]}); assert.equal(r.aside(), true);
+  const none = {type: 'layoutRows', source: LINES[3], cw: 1920, ch: 1080, rows: null, reason: 'no text'}; r.hook.layoutRows(none); r.hook.layoutRows(none);
+  assert.equal(r.aside(), false); assert.ok(r.placed().length > n); const truth = cellsOf(LINES[3], big), at = r.placed().at(-1);
+  assert.equal(at.text, LINES[3]); at.rects.forEach((c, i) => assert.ok(Math.abs(c[0] - truth[i][0]) <= 3 && Math.abs(c[1] - truth[i][1]) <= 3, i + ': ' + c + ' for ' + truth[i]));
+});
+test('the next start: a first line that came before the hide was on is hidden as well', () => {
+  let stored = null; const storage = {load: () => stored, save: l => { stored = l && {...l}; }}, a = rig({storage}); for (const l of LINES.slice(0, 3)) a.game(l); assert.equal(stored.returns, true);
+  const r = rig({storage}), window = r.hook.windowState; r.hook.configure(r.hook.preferences, {...window, bound: false}); assert.equal(r.hook.enabled, false);
+  r.hook.state = {...r.hook.state, hookSequence: 1}; r.hook.layoutLine(LINES[4]); assert.deepEqual(r.placed(), [], 'the game draws it');
+  r.hook.configure(r.hook.preferences, window); assert.deepEqual(r.switches().at(-1), {type: 'enable', line: LINES[4]});
+  const none = {type: 'layoutRows', source: LINES[4], cw: 1280, ch: 720, rows: null, reason: 'no text'}; r.hook.layoutRows(none);
+  assert.equal(r.aside(), false); assert.equal(r.placed().at(-1)?.text, LINES[4]);
+  assert.ok(r.events.some(m => m?.type === 'hookPageLine'), 'what went with the game\'s text does not count as its waiting mark');
 });
 
 /* 乙女理論とその周辺 -Bon Voyage-（少女理论及其周边）, サクラノ詩 -櫻の森の上を舞う-（樱之诗）: a line written back blank stays blank after the hide went off;
@@ -808,4 +839,89 @@ test('choices in one string are told from a sentence the game broke where its ro
   const wrapped = line('流れてきたのは、一昔前に流行った、歌謡ヒップホッ\nプ。');
   assert.equal(wrapped.cells.length, 26); assert.equal(wrapped.listed, undefined);
   assert.equal(line('朋也（ダッサ…）').listed, undefined);
+});
+
+/* ---- placement.placeFromOneLine (core/one-line-place.cjs): the game's own draw calls and one picture ---- */
+const FIRST = '「そうか、それならそうするしかない」';
+const ONE = {placement: {calibrateThenHide: true, placeFromOneLine: true}};
+/* the game draws its rows into a surface that stands at [100,520] in the window; what the glyph layer reports of a line drawn on it */
+const drawn = (text, {at = [100, 520], space = 'm1000x200', g = GAME} = {}) => {
+  const cells = cellsOf(text, g), chars = [...text], dots = []; let i = 0;
+  chars.forEach((ch, j) => { if (!/\s/.test(ch)) dots.push({i: i++, ch, h: g.em, b: Math.round(g.em * .86), a: g.em, x: 0, y: 0, s: 0, k: 'd', at: {x: cells[j][0] - at[0], y: cells[j][1] - at[1], space}}); });
+  return {text: text.replace(/\s/g, ''), dots};
+};
+function oneLine(options = {}) {
+  const r = rig({profile: ONE, ...options}); let seq = 0;
+  /* shown: the game draws the line itself; the layer has seen it do so before the picture is read. hidden: what the layer left out */
+  const say = (text, {pens = drawn(text), late = false, rest = []} = {}) => {
+    const hidden = r.hook.enabled === true, left = () => { r.hook.glyphDots({type: 'hookGlyphDots', state: 'line', seq: ++seq, text: pens.text}); r.hook.glyphDots({type: 'hookGlyphDots', state: 'dots', seq, path: 'text', dots: pens.dots}); };
+    if (pens && !hidden) r.hook.glyphSeen?.({type: 'hookGlyphSeen', path: 'text', ...pens});
+    if (pens && hidden && !late) left();
+    const out = r.game(text, ...rest); if (pens && hidden && late) left(); return {...out, placed: r.placed().at(-1)};
+  };
+  return {...r, say};
+}
+const exact = (placed, text, px = 1) => { assert.equal(placed?.text, text); const truth = cellsOf(text); placed.rects.forEach((c, i) => { if (/\s/.test([...text][i])) return; assert.ok(Math.abs(c[0] - truth[i][0]) <= px && Math.abs(c[1] + c[3] / 2 - truth[i][1] - GAME.em / 2) <= 3, text + ' ' + i + ': ' + c.map(Math.round) + ' for ' + truth[i]); }); };
+
+test('one line the game drew is enough: the second is hidden and stands where the game would draw it, rows and all', () => {
+  /* one row, so nothing on the picture says where a row breaks */
+  const r = oneLine(), first = r.say(FIRST); assert.equal(first.hidden, false); assert.deepEqual(r.placed(), []);
+  assert.equal(r.switches().at(-1).type, 'enable', r.traces.filter(t => t.startsWith('layout')).join(' | '));
+  for (const text of [LINES[0], LINES[4], LINES[1]]) { const {hidden, placed} = r.say(text); assert.equal(hidden, true); exact(placed, text); assert.notEqual(placed.approx, true); }
+  assert.equal(r.aside(), false);
+});
+test('without the key two lines are asked for, as before', () => {
+  const r = rig(); r.hook.glyphSeen?.({type: 'hookGlyphSeen', path: 'text', ...drawn(FIRST)}); r.game(FIRST);
+  assert.equal(r.hook.enabled, false); assert.equal(Profiles.profileFor({}).placement.placeFromOneLine, false);
+});
+test('the place is kept: after a restart the first line is hidden and stands on its place', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'one-line-')), key = 'a'.repeat(64); try {
+    const storage = {load: () => auto.layoutLoad(root, key), save: l => auto.layoutStore(root, key, l)};
+    oneLine({storage}).say(FIRST); const kept = auto.layoutLoad(root, key); assert.equal(kept.place.space, 'm1000x200'); assert.ok(Math.abs(kept.place.dx - 100) <= 1);
+    const again = oneLine({storage}), {hidden, placed} = again.say(LINES[4]); assert.equal(hidden, true); exact(placed, LINES[4]);
+    assert.equal(auto.layoutStore(root, key, {...kept, place: {...kept.place, dx: 1e9}}), false, 'a broken place is not kept');
+  } finally { fs.rmSync(root, {recursive: true, force: true}); }
+});
+test('draw calls that come after the line are waited for; a line without them is learned from more lines', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const r = oneLine(); r.say(FIRST); r.say(LINES[0]); r.say(LINES[1]);
+  const before = r.placed().length, late = r.say(LINES[4], {late: true}); exact(late.placed, LINES[4]); assert.equal(r.placed().length, before + 1, 'drawn once');
+  /* whatever leaves this game's text out, the glyph layer does not see it: back to learning, the line itself is drawn once the wait is over */
+  const n = oneLine(); n.say(FIRST); n.say(LINES[0]); n.say(LINES[1]); n.hook.layoutLearn.layout.seen = 1; const shown = n.placed().length;
+  n.say(LINES[4], {pens: null}); assert.equal(n.placed().length, shown); t.mock.timers.tick(500); assert.equal(n.placed().length, shown + 1); assert.equal(n.hook.layoutLearn.layout.place, undefined); assert.equal(n.hook.enabled, false);
+});
+test('a line that fits two rows, or has no character twice, teaches as before', () => {
+  const same = FIRST, r = oneLine(), m = reading(same), row = m.rows[0]; m.rows = [{...row, ink: [row.ink[0], row.ink[1] - 100, row.ink[2], row.ink[3]], box: [row.box[0], row.box[1] - 100, row.box[2], row.box[3]]}, row];
+  r.say(same, {rest: [[0, 0], GAME, m]}); assert.equal(r.hook.enabled, false);
+  const single = '窓の外では雨が降り続いた', s = oneLine(); s.say(single); assert.equal(s.hook.enabled, false, 'it may be a sheet of characters being filled');
+});
+test('another surface of the same size shown elsewhere is not drawn at the line\'s place', () => {
+  const r = oneLine(); r.say(FIRST); r.say(LINES[0]); r.say(LINES[1]); const before = r.placed().filter(e => e.approx !== true).length;
+  r.say(LINES[4], {pens: drawn(LINES[4], {at: [100, 320]})}); assert.ok(r.placed().slice(before).every(e => { const y = e.rects[0][1]; return Math.abs(y - GAME.y0) < 10; }));
+});
+test('the window has another size: the next line is the game\'s and is read, then its draw calls count again', () => {
+  const r = oneLine(); r.say(FIRST); r.say(LINES[0]); r.say(LINES[1]); r.resize([1920, 1080]);
+  const g = {...GAME, x0: 255, y0: 817.5, em: 42, pitch: 66, client: [1920, 1080]};
+  const pens = drawn(LINES[4]); r.say(LINES[4], {pens, rest: [[0, 0], g]}); r.say(LINES[2], {rest: [[0, 0], g]});
+  const {hidden, placed} = r.say(LINES[0], {rest: [[0, 0], g]}); assert.equal(hidden, true, r.traces.slice(-5).join(' | ')); const truth = cellsOf(LINES[0], g); placed.rects.forEach((c, i) => assert.ok(Math.abs(c[0] - truth[i][0]) <= 3, i + ': ' + c[0] + ' ' + truth[i][0]));
+});
+/* a window of the project's own, played at three sizes (2026-12-31): the wait for the hidden line's draw calls went on after that line was handed to the game for the
+   check, ran out and dropped the place; and a line with steps of its own (widths given with the call) was read as another layout. Both began the learning again */
+test('the window has another size while a line is hidden: the place is kept, the check goes by that line\'s own draw calls, and it is hidden again', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const r = oneLine(); r.say(FIRST); r.say(LINES[0]); r.say(LINES[1]); assert.equal(r.hook.layoutLearn.layout.returns, true); r.resize([1920, 1080]);
+  const line = LINES[2], own = {...GAME, em: GAME.em + 1}, big = {...GAME, x0: 255, y0: 817.5, em: own.em * 1.5, pitch: 66, client: [1920, 1080]}, n = r.placed().length;
+  r.hook.state = {...r.hook.state, hookSequence: 90}; r.hook.layoutLine(line); assert.equal(r.hook.enabled, false);
+  assert.deepEqual(r.sent.filter(m => m.type === 'glyphUse').at(-1), {type: 'glyphUse', use: 'watch', waits: true, line}, 'the glyph layer is told which line to watch');
+  t.mock.timers.tick(5000); assert.ok(r.hook.layoutLearn.layout.place, 'nobody waits for draw calls of a line the game draws'); assert.equal(r.placed().length, n); assert.equal(r.aside(), true);
+  r.hook.glyphSeen({type: 'hookGlyphSeen', path: 'text', ...drawn(line, {g: own})}); r.hook.layoutRows(reading(line, big));
+  assert.deepEqual(r.switches().at(-1), {type: 'enable', line}, r.traces.slice(-3).join(' | ')); assert.equal(r.sent.filter(m => m.type === 'glyphUse').at(-1).use, 'blank');
+  const seq = 91; r.hook.glyphDots({type: 'hookGlyphDots', state: 'line', seq, text: line}); r.hook.glyphDots({type: 'hookGlyphDots', state: 'dots', seq, path: 'text', dots: drawn(line, {g: own}).dots});
+  const none = {type: 'layoutRows', source: line, cw: 1920, ch: 1080, rows: null, reason: 'no text'}; r.hook.layoutRows(none); r.hook.layoutRows(none);
+  const at = r.placed().at(-1), truth = cellsOf(line, big); assert.equal(at.text, line); assert.equal(r.aside(), false); assert.notEqual(at.approx, true); at.rects.forEach((c, i) => assert.ok(Math.abs(c[0] - truth[i][0]) <= 3, i + ': ' + c[0] + ' ' + truth[i][0]));
+});
+/* the name of our own event ("MeguLitHold-%lu") went through a call every text hook reads, and stood as the game's text for fifteen seconds */
+test('what is put into the game formats no text of its own through user32', () => {
+  const native = path.join(__dirname, '../native'), files = [...fs.readdirSync(path.join(native, 'fontprobe')).filter(f => /\.(cpp|h)$/.test(f) && f !== 'Launch.cpp').map(f => 'fontprobe/' + f), 'megulithook/LateModules.h'];
+  for (const f of files) assert.doesNotMatch(fs.readFileSync(path.join(native, f), 'utf8'), /\bw?v?wv?sprintf[AW]\s*\(/, f);
 });

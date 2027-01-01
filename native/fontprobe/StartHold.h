@@ -10,6 +10,7 @@
 //   - Meanwhile the thread answers what other programs send its window, as a thread inside SendMessage does; its own queue stays as it is.
 #pragma once
 #include <windows.h>
+#include <wchar.h>
 
 namespace StartHold {
 const DWORD Most = 4000; // under the 5 s after which Windows calls a window hung
@@ -17,7 +18,8 @@ static HANDLE Go;
 static volatile LONG Taken;
 static void (*Said)(DWORD ms, bool released);
 
-inline void Ask() { wchar_t name[48]; wsprintfW(name, L"MeguLitHold-%lu", GetCurrentProcessId()); Go = OpenEventW(SYNCHRONIZE, FALSE, name); }
+// not wsprintfW: a text hook reads that one, and the event's name became the game's text
+inline void Ask() { wchar_t name[48]; swprintf_s(name, L"MeguLitHold-%lu", GetCurrentProcessId()); Go = OpenEventW(SYNCHRONIZE, FALSE, name); }
 // this thread is inside the loader (a DLL of the game shows a window or writes while it is being loaded): nobody can load anything while
 // it stands there, so MeguLit could not come in at all. It goes on, and waits at the next window or text
 inline bool Loading() {
