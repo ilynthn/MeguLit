@@ -168,7 +168,7 @@ test('首页小说和漫画分区：Bangumi 条目给作者、简介、标签和
   images:{common:`https://lain.bgm.tv/pic/cover/c/${id}.jpg`},rating:{score:8.4,total:900},...extra});
  const fetcher=async url=>{asked.push(String(url));const id=Number(String(url).split('/').pop());return new Response(JSON.stringify(raw(id,id===902?{nsfw:true}:{})),{status:200,headers:{'content-type':'application/json'}});};
  assert.deepEqual(await subject(root,'bgm901',{fetch:fetcher}),{id:'901',title:'小説 901',zh:'小说 901',author:'作者 901',artist:'',publisher:'電撃文庫',isbn:'',year:2013,
-  summary:'故事 901',tags:['轻小说','恋爱'],cover:'https://lain.bgm.tv/pic/cover/c/901.jpg',score:8.4,votes:900,comic:false});
+  summary:'故事 901',tags:['轻小说','恋爱'],cover:'https://lain.bgm.tv/pic/cover/c/901.jpg',score:8.4,votes:900,comic:false,lang:'ja',count:0});
  assert.deepEqual(asked,['https://api.bgm.tv/v0/subjects/901']);
  await subject(root,'901',{fetch:fetcher});assert.equal(asked.length,1,'问过的半小时内不再问');
  await assert.rejects(subject(root,'bgm902',{fetch:fetcher}),/NOT_A_BOOK/,'成人条目不给');

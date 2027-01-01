@@ -51,7 +51,7 @@ function work(x,{adultOk=false}={}){
  return {vndb:x.id,title:String(x.alttitle||x.title||''),latin:String(x.title||''),zh:String(zh),dev:String(dev.original||dev.name||''),devLatin:String(dev.name||dev.original||''),
   year:Number(String(x.released||'').slice(0,4))||0,released:String(x.released||''),rating:Number.isFinite(x.rating)?Math.round(x.rating*10)/100:0,votes:Number(x.votecount)||0,
   chinese:(Array.isArray(x.languages)?x.languages:[]).some(l=>/^zh/.test(l)),genres:kinds.genres,themes:kinds.themes,
-  cover:clean0(x.image)&&x.image.url?x.image.url:'',shots};
+  cover:clean0(x.image)&&x.image.url?x.image.url:'',shots,...(x.olang?{lang:String(x.olang).split('-')[0]}:{}),...(x.length_minutes>0?{minutes:Number(x.length_minutes)}:{})};
 }
 const ALL_AGES=['release','=',['minage','<',18]];
 async function vndb(filters,sort,{fetch:fetcher,timeout=TIMEOUT,adultOk}={}){
@@ -107,21 +107,24 @@ async function cached(root,key,now,job,{wait=false,retry=false}={}){
  const data=await run();return {data,offline:!data};
 }
 
-/* {spotlight, hot, fresh, top, manga, offline}；genres 给了时只答 {genre:[作品], offline}（因为你玩过 X / 按类型浏览）；onlyManga 只答 {manga, offline}（漫画分区） */
-async function feed(root,{db=null,genres=[],onlyManga=false,retry=false,fetch:fetcher,timeout,now=Date.now(),wait=false}={}){
+/* {spotlight, hot, fresh, top, manga, offline}；lang 是原文语言（默认日语）；genres 给了时只答 {genre:[作品], offline}（因为你玩过 X / 按类型浏览）；onlyManga 只答 {manga, offline}（漫画分区） */
+async function feed(root,{db=null,lang='ja',genres=[],onlyManga=false,retry=false,fetch:fetcher,timeout,now=Date.now(),wait=false}={}){
  const adultOk=require('./nsfw.cjs').enabled(root),opts={fetch:fetcher,timeout,adultOk};
  const keys=[...new Set(genres)].filter(k=>tagFilter(k)).slice(0,2);
+ /* 首页的语言分区：日语以外的直接问 VNDB（中转只有日文原作），人少的语言门槛放低；缓存各存各的 */
+ const other=/^[a-z]{2}$/.test(lang)&&lang!=='ja'?lang:'',olang=other==='zh'?['or',['olang','=','zh'],['olang','=','zh-Hans'],['olang','=','zh-Hant']]:['olang','=',other||'ja'],own=other?':'+other:'',few=n=>other?Math.ceil(n/5):n;
+ if(other&&onlyManga)return {manga:[],offline:false};
  if(genres.length){
   if(!keys.length)return {genre:[],offline:false};
-  const r=await cached(root,'genre:'+keys.join('+')+(adultOk?':all':''),now,async()=>{
-   if(!adultOk){const r=await relayJson(root,'/api/home/feed?tags='+keys.map(k=>genreTags(k).join('.')).join(','),opts).catch(()=>null);if(r)return works(r.genre).slice(0,24);}
-   const base=['and',['olang','=','ja'],['votecount','>=',150]];
+  const r=await cached(root,'genre:'+keys.join('+')+own+(adultOk?':all':''),now,async()=>{
+   if(!adultOk&&!other){const r=await relayJson(root,'/api/home/feed?tags='+keys.map(k=>genreTags(k).join('.')).join(','),opts).catch(()=>null);if(r)return works(r.genre).slice(0,24);}
+   const base=['and',olang,['votecount','>=',few(150)]];
    let list=await vndb([...base,...keys.map(tagFilter)],'rating',opts);
    if(list.length<8&&keys.length>1)list=await vndb([...base,tagFilter(keys[0])],'rating',opts);
    return list.slice(0,24);},{wait,retry});
   return {genre:mark(r.data||[],db),offline:r.offline};
  }
- const main='main'+(adultOk?':all':'');
+ const main='main'+own+(adultOk?':all':'');
  if(onlyManga&&!readCache(root)[main]?.data?.manga?.length){
   const r=await cached(root,'manga',now,async()=>{
    const books=await relayJson(root,'/api/home/manga',opts).then(mangaList).catch(()=>[]);
@@ -129,19 +132,19 @@ async function feed(root,{db=null,genres=[],onlyManga=false,retry=false,fetch:fe
   return {manga:r.data||[],offline:r.offline};
  }
  const r=await cached(root,main,now,async()=>{
-  if(!adultOk){
+  if(!adultOk&&!other){
    const [r,b]=await Promise.all([relayJson(root,'/api/home/feed',opts).catch(()=>null),relayJson(root,'/api/home/manga',opts).then(mangaList).catch(()=>null)]);
    const hot=works(r?.hot),fresh=works(r?.fresh),top=works(r?.top);
    if(hot.length||top.length)
     return {spotlight:spotlight(hot,top),hot:hot.slice(0,30),fresh:fresh.slice(0,30),top:top.slice(0,30),manga:b||await manga({fetch:fetcher,timeout}).catch(()=>[])};
   }
-  const ja=['olang','=','ja'],today=day(now);
-  const hot=await vndb(['and',ja,['released','>=',day(now-540*DAY)],['released','<=',today],['votecount','>=',30]],'votecount',opts);
+  const ja=olang,today=day(now);
+  const hot=await vndb(['and',ja,['released','>=',day(now-540*DAY)],['released','<=',today],['votecount','>=',few(30)]],'votecount',opts);
   const fresh=await vndb(['and',ja,['released','>=',day(now-180*DAY)],['released','<=',today],['votecount','>=',3]],'released',opts);
-  const top=await vndb(['and',ja,['votecount','>=',1000]],'rating',opts);
+  const top=await vndb(['and',ja,['votecount','>=',few(1000)]],'rating',opts);
   /* 连上了但一部都没有的不算取到，不存（存了首页 12 小时都是空的） */
   if(!hot.length&&!top.length)throw Error('NO_CONTENT');
-  const books=await manga({fetch:fetcher,timeout}).catch(()=>[]);
+  const books=other?[]:await manga({fetch:fetcher,timeout}).catch(()=>[]);
   return {spotlight:spotlight(hot,top),hot:hot.slice(0,30),fresh:fresh.slice(0,30),top:top.slice(0,30),manga:books};},{wait,retry});
  const d=r.data||{};if(onlyManga)return {manga:d.manga||[],offline:r.offline};
  return {spotlight:mark(d.spotlight||[],db),hot:mark(d.hot||[],db),fresh:mark(d.fresh||[],db),top:mark(d.top||[],db),manga:d.manga||[],offline:r.offline};
@@ -185,12 +188,12 @@ async function subject(root,id,{fetch:fetcher=fetch}={}){
  if(!online(root))throw Error('OFFLINE');
  const {routedFetch}=require('./novel/bangumi-network.cjs'),{subjectFrom}=require('./novel/online.cjs');
  const get=async url=>{const r=await routedFetch(root,fetcher,url);if(!r.ok)throw Error('BANGUMI_HTTP_'+r.status);return r.json();};
- const s=await subjectFrom(await get(BGM+'/'+n));if(!s)throw Error('NOT_A_BOOK');
+ const raw=await get(BGM+'/'+n),s=await subjectFrom(raw);if(!s)throw Error('NOT_A_BOOK');
  /* 找不同版本时连不上就不记这次的日文简介，下次打开再找 */
  let lasting=true;
  if(KANA.test(s.summary))s.summary=await chineseEdition(get,n).catch(()=>{lasting=false;return '';})||s.summary;
  const value={id:n,title:s.title,zh:s.alternate,author:s.author,artist:s.artist,publisher:s.publisher,isbn:s.isbn,year:Number(s.date.slice(0,4))||0,
-  summary:s.summary.slice(0,1200),tags:s.tags,cover:s.coverUrl,score:s.score||0,votes:s.votes,comic:s.platform==='漫画'||!!s.artist};
+  summary:s.summary.slice(0,1200),tags:s.tags,cover:s.coverUrl,score:s.score||0,votes:s.votes,comic:s.platform==='漫画'||!!s.artist,lang:require('../web/work-kind.js').workLanguage(raw),count:Number.parseInt(s.volumes,10)||0};
  subjects.delete(n);if(lasting)subjects.set(n,{at:Date.now(),value});while(subjects.size>200)subjects.delete(subjects.keys().next().value);
  return value;
 }
@@ -201,4 +204,4 @@ async function chineseEdition(get,n){
  }
  return '';
 }
-module.exports={feed,image,synopsis,subject,work,spotlight,cacheFile,imageDir};
+module.exports={cached,online,FIELDS,feed,image,synopsis,subject,work,spotlight,cacheFile,imageDir};

@@ -470,7 +470,7 @@ let stopShelf=()=>{},homeSignature='';
 function homeContext(){
   return {model,games:()=>model.games,api,locale,esc,icon,number,duration,relativeTime,navigate,toast,onLaunch:(id,button)=>startGame(id,button),onDetail:id=>gameDetail(id),
    onAdd:()=>editGame(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error))),
-   invoke,openBookPage,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},openRemoteStorage:words=>openRemoteStorage(words),
+   invoke,openBookPage,playVideo:(id,episode='')=>void Promise.all([import('./video-player.js'),import('./video-page.js')]).then(([{openPlayer}])=>openPlayer({api,invoke,locale,toast,id,episode,onClose:()=>{homeSignature='';if(route==='home')home();}})),openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},openRemoteStorage:words=>openRemoteStorage(words),
    openCharts:board=>{setLeaderboardView({tab:board});navigate('leaderboard');}};}
 function home(){
   const main=document.querySelector('#main'),ctx=homeContext();
@@ -930,7 +930,8 @@ function openInLibrary(item){
   if(route==='library'&&host){manageUI.select(host,item);return true;}
   libraryPreset=item;navigate('library').then(()=>pageNav.replace(itemState(item)));return true;
 }
-const openBookPage=id=>{if(!openInLibrary({type:'book',id}))libraryContext.onOpenBook(id);};
+/* reading：直接翻到上次读的地方（首页的「接着读」） */
+const openBookPage=(id,reading=false)=>{if(!openInLibrary({type:'book',id,...(reading?{reading:true}:{})}))libraryContext.onOpenBook(id);};
 /* what every library theme reads besides the games (libraryContext): the shelf's books and the user's folders. Asked once per visit
    before any theme draws; when they arrive the library draws again, whichever theme it is */
 function prepareLibraryData(){
