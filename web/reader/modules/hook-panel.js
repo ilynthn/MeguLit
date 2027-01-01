@@ -161,6 +161,7 @@
    row.append(title,sample,actions);list.append(row);
   }}
  }
+ window.addEventListener?.('megulit-language-change',()=>{for(const p of panels)if(p.isConnected)paint(p);});
  function mount(){for(const container of document.querySelectorAll('[data-gal-hook-options]')){
   if(container.querySelector('.megulit-hooks'))continue;
   const p=document.createElement('section');p.className='megulit-hooks';p.setAttribute('aria-label','Hook 引擎启动与效果检查');

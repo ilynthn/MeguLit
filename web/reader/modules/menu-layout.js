@@ -203,7 +203,7 @@
     const reset=[...choiceBox.querySelectorAll(':scope>button')].pop();if(reset){reset.classList.add('megulit-cm-link');c.head.append(reset);}
     if(font){font.classList.add('megulit-cm-font');c.box.insertBefore(font,c.grid);}choiceBox.append(c.box);}
    /* flat: the two old folds go, their contents sit straight in the colour page */
-   palette.append(d.box,rest);palette.append(choiceBox||c.box);colours.remove();choiceColours.remove();/* 2026-11-28 分角色 (speaker-colors.js fills it): a third group of the colour page, after lines and choices (owner: 「把分角色放进颜色里」) */{const s=block(C.spk,[]);s.grid.remove();s.box.dataset.textSpeakerColors='';palette.append(s.box);}palette.dataset.colourMatrix='';
+   palette.append(d.box,rest);palette.append(choiceBox||c.box);colours.remove();choiceColours.remove();/* 2026-11-28 分角色 (speaker-colors.js fills it): a third group of the colour page, after lines and choices (owner: 「把分角色放进颜色里」) */{const s=block(C.spk,[]);s.grid.remove();s.box.dataset.textSpeakerColors='';palette.append(s.box);}palette.dataset.colourMatrix='';/* the choice block moves to another tab: each block is followed on its own */for(const box of [palette,c.box])window.__megulitI18n?.follow?.(box,copy);
    const dim=()=>{for(const [i,name] of ['galTextGradient','galReadTextGradient'].entries()){const on=!!field(name)?.checked;for(const cell of d.grid.querySelectorAll('.megulit-cm-cell[data-cm-row=g][data-cm-col="'+i+'"]'))cell.classList.toggle('megulit-cm-off',!on);}
     /* The choice grid moves to 选项与菜单 after the two colour grids have been built. */
     for(const grid of [d.grid,c.grid])for(const cell of grid.querySelectorAll('.megulit-cm-cell')){const v=cell.querySelector('input[type=color]');if(v&&cell.title!==v.value)cell.title=v.value;}};

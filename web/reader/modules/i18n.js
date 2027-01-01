@@ -161,7 +161,7 @@
   '启用翻译':['Enable translation','翻訳を有効化'],'背景全透明（绑定游戏后固定开启）':['Fully transparent background (always on when bound to a game)','背景を完全透過（ゲーム連携中は常にオン）'],'翻译引擎':['Translation engine',
    '翻訳エンジン'],'API 地址':['API URL','API アドレス'],'模型名':['Model','モデル名'],'Azure 区域':['Azure region','Azure リージョン'],'DeepL 接口':['DeepL plan','DeepL プラン'],'结合前文翻译':['Use previous lines as context',
    '前の文を文脈として使う'],'参考前几句':['Context lines','参照する前文の数'],'上下文已加长到 40 句，可在这里调':['Context is now 40 lines; adjust it here','文脈を 40 文に増やしました。ここで調整できます'],'免费':['Free','無料'],'翻译 API':['Translation APIs','翻訳 API'],'大模型':['LLMs','大規模言語モデル'],'本地 / 离线':['Local / offline',
-   'ローカル / オフライン'],'Google 免费':['Google (free)','Google（無料）'],'GPT / OpenAI 兼容接口（自定义地址）':['GPT / OpenAI-compatible (custom URL)','GPT / OpenAI 互換（任意のURL）'],'ID:密钥':['ID:Secret',
+   'ローカル / オフライン'],'Google 免费':['Google (free)','Google（無料）'],'GPT / OpenAI 兼容接口（自定义地址）':['GPT / OpenAI-compatible (own URL)','GPT / OpenAI 互換（任意のURL）'],'ID:密钥':['ID:Secret',
    'ID:シークレット'],
   '普通窗口译文外观（高级）':['Normal-window translation style (advanced)','通常ウィンドウの訳文スタイル（詳細）'],'自定义译文字体与颜色':['Custom translation font & color','訳文のフォントと色'],'颜色跟随 MeguLit 主题':['Follow MeguLit theme color',
    'MeguLit テーマの色に合わせる'],'加粗译文':['Bold translation','訳文を太字'],'字体':['Font','フォント'],'字号（px）':['Size (px)','文字サイズ（px）'],'文字颜色':['Text color','文字色'],'原文设置':['Original text',
@@ -339,10 +339,175 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
   'AI 归纳（可对照上方词典原义项）':['AI summary (compare with the dictionary senses above)','AI の要約（上の辞書の語義と比べてください）'],'AI 正在结合台词解释…':['The AI is reading the line…','AI が台詞を読んで解説中…'],
   'AI 正在归纳词典义项…':['The AI is summarizing the senses…','AI が語義をまとめています…'],'AI 正在给出释义…':['The AI is writing a gloss…','AI が語釈を作成中…'],'正在查询 Weblio…':['Looking up Weblio…','Weblio を検索中…'],
   'Weblio 查询失败':['Weblio lookup failed','Weblio の検索に失敗しました'],'选区翻译失败':['Selection translation failed','選択範囲の翻訳に失敗しました']});
- /* Chinese-source labels that carry a value: [pattern, English, 日本語]; a captured part is translated too when it is a known label */
+ /* 2027-01-01 Alt+T: labels, tips, placeholders and status lines that had no entry and stayed in Chinese */
+Object.assign(ZH,{
+ '例如 eastasia；全局资源留空':['e.g. eastasia; blank for global','例：eastasia（グローバルは空欄）'],
+ 'API Pro / 付费接口':['API Pro / paid','API Pro / 有料'],
+ '已配置可留空；密钥由 Windows 加密保存':['Blank keeps the saved key','空欄なら保存済みのキーを使用'],
+ '本机地址无需密钥，可留空':['Local address: no key needed','ローカルはキー不要'],
+ '✓ 已保存密钥（Windows 加密），留空即继续使用':['✓ Key saved; blank keeps it','✓ 保存済み。空欄で継続使用'],
+ '尚未保存此服务的密钥，请填写后保存':['No key saved yet; enter and save','キー未保存。入力して保存'],
+ 'GPT / OpenAI 兼容接口':['GPT / OpenAI-compatible API','GPT / OpenAI 互換 API'],
+ 'DeepSeek / GPT 参考前文和已有译文；DeepL 参考前文原文；Google / Bing 按当前句翻译':['DeepSeek / GPT use earlier lines and their translations; DeepL uses the earlier original text; Google / Bing translate the current line only','DeepSeek / GPT は前の文とその訳文を、DeepL は前の原文を参考にします。Google / Bing は現在の文だけを翻訳します'],
+ '填写 Azure Translator 资源的 Key 和区域；使用微软官方 API':['Enter the key and region of your Azure Translator resource (official Microsoft API)','Azure Translator リソースのキーとリージョンを入力します（Microsoft 公式 API）'],
+ '使用 api.deepseek.com；默认 deepseek-flash，可修改模型名':['Uses api.deepseek.com; the default model is deepseek-flash and can be changed','api.deepseek.com を使用します。既定のモデルは deepseek-flash で、変更できます'],
+ '填写 DeepL API Key，按账户选择 Free 或付费接口':['Enter your DeepL API key and choose Free or paid to match your account','DeepL の API キーを入力し、契約に合わせて Free か有料を選びます'],
+ '台词发送到填写的 API 地址；ChatGPT Plus 不包含 API 额度':['Lines are sent to the API address you enter; ChatGPT Plus does not include API credit','台詞は入力した API アドレスに送信されます。ChatGPT Plus に API の利用枠は含まれません'],
+ '；密钥使用当前 Windows 账户加密保存，重启无需重填':['The key is encrypted for your Windows account and kept after a restart','キーは現在の Windows アカウントで暗号化して保存され、再起動後も入力不要です'],
+ '；不需要密钥':['No key needed','キーは不要です'],
+ '翻译组件未连接，请使用中文启动器重开':['The translation component is not connected. Restart MeguLit','翻訳コンポーネントに接続できません。MeguLit を再起動してください'],
+ '颜色格式应为 #rrggbb':['The colour must be in #rrggbb form','色は #rrggbb の形式で入力してください'],
+ 'Alt+H 一键开关内嵌和全部 MeguLit 覆盖':['Alt+H turns embedding and every MeguLit overlay on or off','Alt+H で埋め込みと MeguLit の表示をまとめて切り替えます'],
+ '在「游戏风格」中选自定义后生效':['Applies when the game style is set to Custom','「ゲームスタイル」でカスタムを選ぶと有効になります'],
+ '等线':['DengXian','DengXian'],
+ '思源黑体（需已安装）':['Noto Sans SC (must be installed)','Noto Sans SC（要インストール）'],
+ '跟随主题字体':['Use the theme font','テーマのフォントに合わせる'],
+ '微软 Edge 翻译（免费）':['Microsoft Edge Translate (free)','Microsoft Edge 翻訳（無料）'],
+ '百度翻译 API':['Baidu Translate API','百度翻訳 API'],
+ '填「APP ID:密钥」，在百度翻译开放平台申请，标准版免费额度':['Enter "APP ID:key" from the Baidu Translate open platform; the standard plan has a free quota','「APP ID:キー」を入力します。百度翻訳オープンプラットフォームで取得でき、標準版には無料枠があります'],
+ '有道智云 API':['Youdao AI Cloud API','Youdao AI Cloud API'],
+ '填「应用ID:应用密钥」，在有道智云控制台创建应用':['Enter "app ID:app secret"; create the app in the Youdao AI Cloud console','「アプリ ID:アプリシークレット」を入力します。Youdao AI Cloud のコンソールでアプリを作成してください'],
+ '腾讯云机器翻译 API':['Tencent Cloud Translation API','Tencent Cloud 機械翻訳 API'],
+ '填「SecretId:SecretKey」，在腾讯云「API 密钥管理」新建，需开通机器翻译':['Enter "SecretId:SecretKey", created under API key management in Tencent Cloud; machine translation must be enabled','「SecretId:SecretKey」を入力します。Tencent Cloud の API キー管理で作成し、機械翻訳を有効にしてください'],
+ '阿里云机器翻译 API':['Alibaba Cloud Translation API','Alibaba Cloud 機械翻訳 API'],
+ '填「AccessKey ID:AccessKey Secret」，需开通机器翻译服务':['Enter "AccessKey ID:AccessKey Secret"; the machine translation service must be enabled','「AccessKey ID:AccessKey Secret」を入力します。機械翻訳サービスを有効にしてください'],
+ '彩云小译 API':['Caiyun Interpreter API','Caiyun Interpreter API'],
+ '填彩云小译开放平台的 Token':['Enter a token from the Caiyun open platform','Caiyun オープンプラットフォームのトークンを入力します'],
+ '小牛翻译 API':['NiuTrans API','NiuTrans API'],
+ '填小牛翻译开放平台的 API-KEY':['Enter an API key from the NiuTrans open platform','NiuTrans オープンプラットフォームの API キーを入力します'],
+ 'Google Cloud 翻译 API':['Google Cloud Translation API','Google Cloud Translation API'],
+ '填 Google Cloud 控制台里启用了 Cloud Translation 的 API Key':['Enter a Google Cloud API key with Cloud Translation enabled','Cloud Translation を有効にした Google Cloud の API キーを入力します'],
+ 'Yandex 翻译 API':['Yandex Translate API','Yandex Translate API'],
+ '填 Yandex Cloud 服务账号的 API Key':['Enter the API key of a Yandex Cloud service account','Yandex Cloud サービスアカウントの API キーを入力します'],
+ '填 Google AI Studio 的 API Key':['Enter a Google AI Studio API key','Google AI Studio の API キーを入力します'],
+ '填 Claude Console 的 API Key（使用官方 OpenAI 兼容接口）':['Enter a Claude Console API key (uses the official OpenAI-compatible API)','Claude Console の API キーを入力します（公式の OpenAI 互換 API を使用）'],
+ '通义千问（阿里云百炼）':['Qwen (Alibaba Cloud Model Studio)','Qwen（Alibaba Cloud Model Studio）'],
+ '填阿里云百炼的 API Key':['Enter an Alibaba Cloud Model Studio API key','Alibaba Cloud Model Studio の API キーを入力します'],
+ 'Kimi（月之暗面）':['Kimi (Moonshot AI)','Kimi（Moonshot AI）'],
+ '填 Moonshot 开放平台的 API Key':['Enter a Moonshot open platform API key','Moonshot オープンプラットフォームの API キーを入力します'],
+ '智谱 GLM':['Zhipu GLM','Zhipu GLM'],
+ '填智谱开放平台的 API Key':['Enter a Zhipu open platform API key','Zhipu オープンプラットフォームの API キーを入力します'],
+ '硅基流动 SiliconFlow':['SiliconFlow','SiliconFlow'],
+ '填硅基流动的 API Key，可用多种开源模型':['Enter a SiliconFlow API key; many open models are available','SiliconFlow の API キーを入力します。さまざまなオープンモデルを使えます'],
+ '填火山方舟控制台的 API Key；模型名可换成你开通的豆包模型或接入点 ID':['Enter a Volcengine Ark API key; the model name can be any Doubao model or endpoint ID you have enabled','Volcengine Ark の API キーを入力します。モデル名は有効にした Doubao モデルかエンドポイント ID に変更できます'],
+ '填 xAI Console 的 API Key':['Enter an xAI Console API key','xAI Console の API キーを入力します'],
+ '填 Mistral La Plateforme 的 API Key':['Enter a Mistral La Plateforme API key','Mistral La Plateforme の API キーを入力します'],
+ '填 OpenRouter 的 API Key，模型名写 厂商/模型':['Enter an OpenRouter API key; write the model as vendor/model','OpenRouter の API キーを入力します。モデル名は「提供元/モデル」の形で書きます'],
+ 'Sakura 本地翻译模型':['Sakura local translation model','Sakura ローカル翻訳モデル'],
+ '在下方「离线模型下载」下载运行库和一个模型后，MeguLit 会自动在 127.0.0.1:8080 启动本地服务；专为日文轻小说、Galgame 翻译成中文训练':['Download the runtime and one model under Offline model downloads below; MeguLit then starts the local server on 127.0.0.1:8080. Trained to translate Japanese light novels and visual novels into Chinese','下の「オフラインモデルのダウンロード」で実行環境とモデルを 1 つ入れると、MeguLit が 127.0.0.1:8080 でローカルサーバーを起動します。日本語のライトノベルやノベルゲームを中国語に訳すためのモデルです'],
+ '下载运行库后，MeguLit 会用已下载的模型自动启动 llama-server；也可以填你自己启动的服务地址。日译中专用模型请选上面的 Sakura':['After the runtime is downloaded, MeguLit starts llama-server with your downloaded model; you can also enter the address of a server you run. For Japanese to Chinese, choose Sakura above','実行環境を入れると、ダウンロード済みのモデルで llama-server を自動で起動します。自分で起動したサーバーのアドレスも使えます。日本語から中国語への翻訳には上の Sakura を選んでください'],
+ 'Ollama 本地模型':['Ollama local models','Ollama ローカルモデル'],
+ '先运行 Ollama 并拉取模型，模型名与 ollama list 一致':['Start Ollama and pull a model first; use the name shown by ollama list','先に Ollama を起動してモデルを取得します。モデル名は ollama list の表示に合わせてください'],
+ 'LM Studio 本地模型':['LM Studio local models','LM Studio ローカルモデル'],
+ '在 LM Studio 里加载模型并开启本地服务，模型名填加载的模型':['Load a model in LM Studio and start its local server; enter the loaded model\'s name','LM Studio でモデルを読み込んでローカルサーバーを起動し、そのモデル名を入力します'],
+ 'llama.cpp 本地服务（通用模型）':['llama.cpp local server (general models)','llama.cpp ローカルサーバー（汎用モデル）'],
+ '自定义本地服务（OpenAI 兼容）':['Custom local (OpenAI-compatible)','ローカルサーバー（OpenAI 互換）'],
+ '填你自己启动的 OpenAI 兼容服务地址（以 /v1 结尾）和它加载的模型名':['Enter the address of your OpenAI-compatible server (ending in /v1) and the model it loaded','自分で起動した OpenAI 互換サーバーのアドレス（末尾は /v1）と、読み込んだモデル名を入力します'],
+ '画面与排版':['Display & layout','画面とレイアウト'],
+ '字体搭配':['Font pairing','フォントの組み合わせ'],
+ 'MS Mincho（日文明朝）／素晴汉化字体':['MS Mincho / Subahibi patch font','MS Mincho／素晴日々の翻訳パッチ用フォント'],
+ 'MS Gothic（日文黑体）／素晴汉化字体':['MS Gothic / Subahibi patch font','MS Gothic／素晴日々の翻訳パッチ用フォント'],
+ '自定义 · 沿用下方译文设置':['Custom (uses the translation settings below)','カスタム（下の訳文設定を使用）'],
+ '原文不换行；一行放不下时整行缩小字号':['Keeps the original on one line; the whole line shrinks when it does not fit','原文を折り返しません。1 行に収まらないときは行全体を縮小します'],
+ '相对正文字号的比例':['Relative to the text size','本文の文字サイズに対する比率'],
+ '向右为正，单位 px':['Positive moves right, in px','正の値で右へ（px）'],
+ '向下为正，单位 px':['Positive moves down, in px','正の値で下へ（px）'],
+ '所选行的假名垂直位置':['Vertical furigana position of the selected line','選択した行のふりがなの縦位置'],
+ '所选行的假名水平位置':['Horizontal furigana position of the selected line','選択した行のふりがなの横位置'],
+ '正文跟随游戏原字位置时不生效':['No effect while the text follows the game\'s own position','本文がゲームの文字位置に追従している間は無効です'],
+ '先刷新并选择游戏窗口':['Refresh and choose a game window first','先に更新してゲームウィンドウを選んでください'],
+ '自动同步游戏原文样式':['Sync the game\'s text style automatically','ゲームの原文スタイルを自動で同期'],
+ '从游戏同步':['Sync from the game','ゲームから同期'],
+ '原文替换方式':['How the original is replaced','原文の置き換え方'],
+ 'Hook 引擎与原文替换内嵌':['Hook engine with embedded replacement','フックエンジンと埋め込み置換'],
+ '极速预遮（先沿用原文位置，随后识别校正）':['Cover at once, then correct by recognition','先に隠し、認識後に位置を補正'],
+ '融合对话框背景（推荐）':['Blend into the box (recommended)','会話枠の背景になじませる（推奨）'],
+ '模糊遮字':['Blur the text','文字をぼかす'],
+ '扫描的是游戏原文字位置，与上方新文字位置分开；百分比相对游戏画面':['This is where the game draws its own text, separate from the new text position above; percentages are of the game picture','ゲームが原文を表示する位置です。上の新しい文字の位置とは別で、値はゲーム画面に対する割合です'],
+ '只遮挡 OCR 匹配到的原文词块；未识别的字可能漏遮，不会自动铺整块底板':['Only text matched by OCR is covered. Unrecognised characters may stay visible; no full panel is drawn','OCR で一致した原文だけを隠します。認識できない文字は残ることがあり、全面を覆うことはありません'],
+ '局部遮字会在绑定游戏并收到原文后启动':['Text covering starts once a game is bound and a line is received','ゲームを連携して原文を受信すると、文字隠しを開始します'],
+ '阅读层无法加载遮罩图像，请把此状态发给助手':['The cover image could not be loaded. Include this status in your feedback','カバー画像を読み込めませんでした。この状態を添えて報告してください'],
+ '进程：已附加':['Process: attached','プロセス：接続済み'],
+ '进程：未附加':['Process: not attached','プロセス：未接続'],
+ '文本流：已选中':['Stream: selected','ストリーム：選択済み'],
+ '文本流：未选中':['Stream: not selected','ストリーム：未選択'],
+ '文本：已接收':['Text: received','テキスト：受信済み'],
+ '文本：等待实际文本':['Text: waiting','テキスト：待機中'],
+ '替换：用户已确认原文隐藏':['Replacement: hidden, confirmed by you','置換：非表示を確認済み'],
+ '替换：已应答，画面待验证':['Replacement: answered, picture not checked','置換：応答あり、画面は未確認'],
+ '替换：已请求清空，画面待验证':['Replacement: requested, picture not checked','置換：消去を要求、画面は未確認'],
+ '替换：尚未验证':['Replacement: not checked','置換：未確認'],
+ '请先推进一句并确认原文确已隐藏，再记录结果':['Advance one line and check that the original is hidden before recording the result','1 文進めて原文が隠れたことを確かめてから記録してください'],
+ '已停止':['Stopped','停止しました'],
+ '切读模式':['Switch to read mode','読み取りモードに切り替え'],
+ 'YU-RIS 0.474 · 绘制隐藏':['YU-RIS 0.474 · draw hiding','YU-RIS 0.474 · 描画を非表示'],
+ '当前文本流读到的是乱码或不是台词时，换一条文本流':['Pick another stream when the text is garbled or not dialogue','文字化けや台詞以外が読まれるときに、別のストリームを選びます'],
+ '推进一句以查看内容':['Advance one line to see its content','1 文進めると内容が表示されます'],
+ '画面读取失败':['the picture could not be read','画面を読み取れませんでした'],
+ '扫描区未识别到原文，但缺少原文基线，暂不判定隐藏成功':['No original text was found in the scan area, but there is no earlier reference, so hiding is not confirmed','スキャン範囲に原文はありませんが、比較の基準がないため、非表示はまだ確定できません'],
+ '扫描区未识别到原文，但缺少本句绘制记录，暂不判定隐藏成功':['No original text was found in the scan area, but this line has no draw record, so hiding is not confirmed','スキャン範囲に原文はありませんが、この文の描画記録がないため、非表示はまだ確定できません'],
+ 'Hook 未启用':['Hook is off','フックは無効です'],
+ 'Hook 通信无响应':['The hook is not responding','フックが応答しません'],
+ 'Hook 连接停止':['The hook connection stopped','フックの接続が停止しました'],
+ '游戏进程已退出，等待游戏重新启动后自动绑定':['The game has closed. It is bound again when it restarts','ゲームが終了しました。再起動すると自動で連携します'],
+ '已收到真实游戏台词':['Received a line from the game','ゲームの台詞を受信しました'],
+ '已收到真实游戏台词；原文隐藏已由用户确认':['Received a line from the game; you confirmed the original is hidden','ゲームの台詞を受信しました。原文の非表示は確認済みです'],
+ '已收到真实游戏台词；原文替换状态请见分阶段诊断':['Received a line from the game; see the diagnostics for the replacement state','ゲームの台詞を受信しました。置換の状態は診断で確認できます'],
+ '正在连接 LunaHook；等待实际文本流':['Connecting to LunaHook; waiting for a text stream','LunaHook に接続中です。テキストストリームを待っています'],
+ '画面文字已匹配原版剧本':['The text on screen matches the original script','画面の文字が原版の台本と一致しました'],
+ '已读取画面文字':['Read the text on screen','画面の文字を読み取りました'],
+ '收到空文本信号':['Received an empty line','空のテキストを受信しました'],
+ '文本流尚未就绪，请重新扫描后选择':['The stream is not ready. Scan again, then choose it','ストリームの準備ができていません。再スキャンしてから選んでください'],
+ '模型':['Model','モデル'],
+ '安装 / 修复 Full 本地组件':['Install / repair the Full local components','Full ローカルコンポーネントをインストール／修復'],
+ '本地辞书尚未就绪，请在设置中查看组件安装状态':['The local dictionary is not ready. Check its installation status in Settings','ローカル辞書の準備ができていません。設定でインストール状態を確認してください'],
+ '点读或选中单词后自动朗读':['Read a word aloud when it is clicked or selected','単語をクリック・選択すると自動で読み上げる'],
+ '需要时启动语音引擎，重新读取已安装的声音。下载或删除声音后会自动刷新，平时一般不用点':['Starts the speech engine if needed and re-reads the installed voices. Downloads and deletions refresh the list by themselves, so this is rarely needed','必要なら音声エンジンを起動し、インストール済みの声を読み直します。ダウンロードや削除のあとは自動で更新されるので、普段は押す必要はありません'],
+ '没读到 AivisSpeech 的话者列表（可能还没启动），暂时可直接填 ID；启动 AivisSpeech 后点「刷新声音列表」即可按名字选择。':['The AivisSpeech voice list could not be read (it may not be running). You can enter an ID for now; start AivisSpeech and click Refresh voice list to choose by name.','AivisSpeech の話者一覧を読み込めませんでした（未起動の可能性があります）。今は ID を直接入力できます。AivisSpeech を起動して「声の一覧を更新」を押すと、名前で選べます。'],
+ '正在下载本地翻译服务程序，下载完自动开始翻译':['Downloading the local translation server; translation starts when it is done','ローカル翻訳サーバーをダウンロード中です。完了すると翻訳を始めます'],
+ '服务程序已就绪，正在启动本地模型…':['The server is ready; starting the local model…','サーバーの準備ができました。ローカルモデルを起動中…'],
+ '本地翻译服务程序下载失败 · 检查网络后翻到下一句会重试':['Could not download the local translation server. Check the network; the next line tries again','ローカル翻訳サーバーをダウンロードできませんでした。ネットワークを確認してください。次の文で再試行します'],
+ '本地模型没能启动（可能是显存不够）· 可以换小一点的模型或改用在线翻译':['The local model did not start (perhaps not enough video memory). Try a smaller model or an online engine','ローカルモデルを起動できませんでした（VRAM 不足の可能性があります）。小さいモデルかオンライン翻訳に変更してください'],
+ '缺少本地翻译服务程序 · Alt+T 打开设置安装':['The local translation server is missing. Install it from Alt+T','ローカル翻訳サーバーがありません。Alt+T からインストールしてください'],
+ '暂时无法翻译，请检查网络':['Cannot translate right now. Check the network','現在翻訳できません。ネットワークを確認してください'],
+ 'SudachiDict Full 已安装，离线词典可用':['SudachiDict Full is installed; offline dictionaries are ready','SudachiDict Full をインストール済みです。オフライン辞書を使えます'],
+ 'SudachiDict Full 已安装，分词／注音／点读全部就绪':['SudachiDict Full is installed; word splitting, furigana and lookup are ready','SudachiDict Full をインストール済みです。単語の区切り・ふりがな・辞書引きを使えます'],
+ '正在安装 SudachiDict Full 本地组件，首次需要下载较大的词典；完成后分词、注音、查词均离线':['Installing SudachiDict Full. The first download is large; afterwards word splitting, furigana and lookup all work offline','SudachiDict Full をインストール中です。初回は大きな辞書をダウンロードします。完了後はすべてオフラインで使えます'],
+ '分词组件无法启动，正在自动修复（重新下载 Sudachi 组件）…':['The word splitter could not start. Repairing it by downloading Sudachi again…','単語解析を起動できません。Sudachi を再ダウンロードして修復しています…'],
+ '无法启动本地 Python，请安装 Python 3.13 并重启新版启动器':['Local Python could not start. Install Python 3.13 and restart MeguLit','ローカルの Python を起動できません。Python 3.13 をインストールして MeguLit を再起動してください'],
+ '阅读层无法解码遮罩图片，请查看状态诊断':['The cover image could not be decoded. See the diagnostics','カバー画像を読み込めませんでした。診断を確認してください'],
+ '检测到游戏剧本目前没有日文原文（可能装了汉化补丁），MeguLit 不会隐藏游戏原字。请用「工具 → 汉化版换回日文」切回日文后再开隐藏':['The game script has no Japanese original (perhaps a Chinese patch is installed), so its text is not hidden. Switch it back to Japanese with the Tools menu, then turn hiding on','ゲームの台本に日本語の原文がありません（中国語化パッチの可能性があります）。そのため文字は隠しません。「ツール」で日本語に戻してから非表示をオンにしてください'],
+ '检测到游戏目前显示的不是日文，MeguLit 不会隐藏游戏原字。请在游戏设置或 Steam（游戏属性 → 语言）里切换成日文后继续':['The game is not showing Japanese, so its text is not hidden. Switch it to Japanese in its settings or in Steam (Properties → Language)','ゲームの表示が日本語ではないため、文字は隠しません。ゲームの設定か Steam（プロパティ → 言語）で日本語に切り替えてください'],
+ '画面上的文字已消失，已清空阅读器':['The text left the screen; the reader was cleared','画面の文字が消えたため、表示を消しました'],
+ '游戏离开对话界面，已清空阅读器':['The game left the dialogue screen; the reader was cleared','ゲームが会話画面を離れたため、表示を消しました']
+});
+/* Chinese-source labels that carry a value: [pattern, English, 日本語]; a captured part is translated too when it is a known label */
  const ZH_PATTERNS=[[/^句中：(.+)$/,'In this line: $1','文中：$1'],[/^展开其余 (\d+) 个义项$/,'Show $1 more senses','ほか $1 件の語義を表示'],
   [/^被查 ([\d,]+) 次$/,'Looked up $1×','検索 $1 回'],[/^在 MOJi 辞書被查过 ([\d,]+) 次，越多说明越常碰到$/,'Looked up $1 times on MOJi: the more, the more often you will meet it','MOJi 辞書で $1 回検索された語。多いほどよく出会います'],
-  [/^音调 (\d+(?: \/ \d+)?)$/,'Pitch $1','アクセント $1'],[/^朗读 (.+)$/,'Read aloud: $1','読み上げ：$1']];
+  [/^音调 (\d+(?: \/ \d+)?)$/,'Pitch $1','アクセント $1'],[/^朗读 (.+)$/,'Read aloud: $1','読み上げ：$1'],
+ [/^(\d+) 句$/,'$1 lines','$1 文'],
+ [/^第 (\d+) 行(.*)$/,'Line $1$2','$1 行目$2'],
+ [/^(.+)；密钥使用当前 Windows 账户加密保存，重启无需重填$/,'$1. The key is encrypted for your Windows account and kept after a restart','$1。キーは現在の Windows アカウントで暗号化して保存され、再起動後も入力不要です'],
+ [/^(.+)；不需要密钥$/,'$1. No key needed','$1。キーは不要です'],
+ [/^(?:极速预遮|遮罩图像|遮罩预览|遮罩图片)已加载：(\d+) [个块]原文小区域$/,'Cover loaded: $1 text areas','カバーを読み込みました：原文 $1 か所'],
+ [/^文本流 (.+)$/,'Stream $1','ストリーム $1'],
+ [/^已捕捉 (\d+) 字$/,'$1 characters captured','$1 文字を取得'],
+ [/^这部游戏可能有显示问题，可以手动切读模式$/,'This game may have display problems; you can switch to read mode','このゲームは表示に問題が出ることがあります。読み取りモードに切り替えられます'],
+ [/^这部游戏可能有显示问题，可以手动切读模式（(.+)）$/,'This game may have display problems; you can switch to read mode ($1)','このゲームは表示に問題が出ることがあります。読み取りモードに切り替えられます（$1）'],
+ [/^画面未确认：(.+)$/,'Picture not confirmed: $1','画面を確認できません：$1'],
+ [/^(.+) \[隐藏原文\]$/,'$1 [original hidden]','$1 [原文は非表示]'],
+ [/^(.+) \[可清空\]$/,'$1 [can hide]','$1 [非表示可]'],
+ [/^(.+) \[仅读取 · 尝试隐藏原文\] · (.+)$/,'$1 [trying to hide] · $2','$1 [非表示を試行中] · $2'],
+ [/^(.+) \[仅读取\]$/,'$1 [read only]','$1 [読み取りのみ]'],
+ [/^Hook 组件缺失：(.+)$/,'Missing hook components: $1','フックのコンポーネントがありません：$1'],
+ [/^Hook 连接组件无法启动（(.+)）$/,'The hook component could not start ($1)','フックの接続コンポーネントを起動できません（$1）'],
+ [/^(.+)；正在自动重连$/,'$1. Reconnecting','$1。再接続しています'],
+ [/^钩子连续 (\d+) 次没能接上这局游戏，已停止重连，可手动重新选取文本流或关闭隐藏游戏原文$/,'Could not connect to this game after $1 tries. Re-pick the text stream, or stop hiding the original','このゲームに $1 回続けて接続できず、再接続を止めました。ストリームを選び直すか、原文の非表示をオフにしてください'],
+ [/^实际运行：(.+?) ＋本机 JMdict$/,'Running: $1 + local JMdict','実行中：$1 ＋ローカル JMdict'],
+ [/^正在下载本地翻译服务程序 (\d+)%，下载完自动开始翻译$/,'Downloading the local translation server, $1%; translation starts when it is done','ローカル翻訳サーバーをダウンロード中（$1%）。完了すると翻訳を始めます'],
+ [/^实际运行：(.+)$/,'Running: $1','実行中：$1'],
+ [/^最近一次注音失败：(.+)$/,'The last furigana lookup failed: $1','直前のふりがな取得に失敗しました：$1'],
+ [/^已读取 (\d+) 个声音风格；选好后点「保存语音设置」$/,'$1 voice styles loaded. Choose one, then click Save voice settings','$1 個のスタイルを読み込みました。選んだら「音声設定を保存」を押してください']];
  const PATTERNS=[
   [/^([\d,]+) characters read$/,'已读 $1 字','$1 文字を読了'],[/^([\d,.]+) chars?\/h$/,'$1 字/小时','$1 文字/時'],[/^([\d,]+) characters?$/,'$1 字','$1 文字'],[/^([\d,]+) sessions?$/,
    '$1 次阅读','$1 セッション'],
@@ -396,10 +561,13 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
   if(src===undefined||cur!==shown.get(n)){src=cur;source.set(n,src);}  // app changed the text: new source
   const out=lookup(src);const next=out===null?src:out;if(next!==cur)n.nodeValue=next;shown.set(n,next);
  }
- const ATTRS=['placeholder','title','aria-label','label','data-placeholder'];
+ /* data-mg-tip: tip.js moves every title there */
+const ATTRS=['placeholder','title','data-mg-tip','aria-label','label','data-placeholder'];
+/* a title this file had already translated when tip.js moved it: its source is the title's own */
+const movedFrom=(el,a,cur)=>(a==='data-mg-tip'||a==='aria-label')?['title','data-mg-tip'].map(k=>k!==a&&el.__i18nShown?.[k]===cur&&el.getAttribute('data-i18n-'+k)).find(Boolean)||cur:cur;
  // Editable boxes keep their content untouched, but their empty-state hint (data-placeholder) is still UI text.
  function attrs(el){const skipped=skippedAt(el);for(const a of ATTRS){if(skipped&&a!=='data-placeholder'&&!(el.matches('input,textarea')&&a==='placeholder'))continue;
-  if(!el.hasAttribute(a))continue;const k='data-i18n-'+a,cur=el.getAttribute(a);let src=el.getAttribute(k);if(src===null||cur!==el.__i18nShown?.[a]){src=cur;el.setAttribute(k,
+  if(!el.hasAttribute(a))continue;const k='data-i18n-'+a,cur=el.getAttribute(a);let src=el.getAttribute(k);if(src===null||cur!==el.__i18nShown?.[a]){src=movedFrom(el,a,cur);el.setAttribute(k,
   src);}const out=lookup(src);const next=out===null?src:out;if(next!==cur)el.setAttribute(a,next);(el.__i18nShown||(el.__i18nShown={}))[a]=next;}}
  /* the labels inside a skipped region: their own text nodes and titles */
  function labels(root){for(const e of [...(root.matches(UI_IN_SKIP)?[root]:[]),...root.querySelectorAll(UI_IN_SKIP)]){if(!e.closest(SKIP))continue;attrs(e);for(const t of e.childNodes)if(t.nodeType===3)textNode(t);}}
@@ -425,8 +593,21 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
  }finally{busy=false;}});
  function start(){walk(document.body);observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:ATTRS});document.documentElement.lang=lang==='zh'?'zh-CN':lang;
   placePicker();}
- function setLang(v){if(!LANGS.some(([k])=>k===v))return;lang=v;try{localStorage.setItem(KEY,v);}catch{}document.documentElement.lang=v==='zh'?'zh-CN':v;busy=true;
-  try{walk(document.body);}finally{busy=false;}for(const b of document.querySelectorAll('.megulit-pick'))syncPick(b);for(const l of document.querySelectorAll('[data-megulit-lang-label]'))l.textContent=LABEL[v];
+ /* 2027-01-01 a module that words its own labels (data-no-i18n) from a {zh,en,ja} table when it builds them: they follow the picker while
+   the menu stays open. The three tables have the same shape; only text and attributes equal to one of their strings are changed. */
+const own=[],flat=v=>typeof v==='string'?[v]:v&&typeof v==='object'?Object.values(v).flatMap(flat):[];
+function follow(root,table){own.push([new WeakRef(root),LANGS.map(([k])=>flat(table[k]))]);}
+function reword(){
+ const to=LANGS.findIndex(([k])=>k===lang);
+ for(let i=own.length-1;i>=0;i--){const root=own[i][0].deref(),lists=own[i][1];if(!root){own.splice(i,1);continue;}
+  const next=s=>{const t=s.trim();for(const list of lists){const n=t?list.indexOf(t):-1;if(n>=0)return s.replace(t,()=>lists[to][n]);}return s;};
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);
+  for(let n=root;n;n=w.nextNode()){if(!(n.nodeType===3?n.parentElement:n)?.closest('[data-no-i18n]'))continue;
+   if(n.nodeType===3){const v=next(n.data);if(v!==n.data)n.data=v;}
+   else for(const a of ATTRS)if(n.hasAttribute(a)){const cur=n.getAttribute(a),v=next(cur);if(v!==cur)n.setAttribute(a,v);}}}
+}
+function setLang(v){if(!LANGS.some(([k])=>k===v))return;lang=v;try{localStorage.setItem(KEY,v);}catch{}document.documentElement.lang=v==='zh'?'zh-CN':v;busy=true;
+  try{walk(document.body);reword();}finally{busy=false;}for(const b of document.querySelectorAll('.megulit-pick'))syncPick(b);for(const l of document.querySelectorAll('[data-megulit-lang-label]'))l.textContent=LABEL[v];
   dispatchEvent(new Event('megulit-language-change'));}
  const LABEL={zh:'界面语言',en:'Language',ja:'表示言語'};
  // Custom dropdown that matches MeguLit's own select (the native one renders a grey system list).
@@ -500,6 +681,6 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
  // Original (untranslated) text of an element, so other scripts can find UI by its source wording.
  const srcText=el=>{let t='';const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode()))t+=source.get(n)??n.nodeValue;return t.trim();
   };
- window.__megulitI18n={set:setLang,get:()=>lang,src:srcText,EN,ZH};
+ window.__megulitI18n={set:setLang,get:()=>lang,src:srcText,follow,EN,ZH};
  if(document.body)start();else document.addEventListener('DOMContentLoaded',start,{once:true});
 })();

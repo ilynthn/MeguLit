@@ -33,7 +33,7 @@
    notSaved:'Preview does not replace saved settings. Save when ready',importText:'Import text appearance',importPosition:'Import position and wrapping',importPick:'Choose a saved work on this PC…',
    importSave:'Save',importNone:'No other saved works on this PC yet',importPreview:'Previewing {part} imported from “{source}”. Saving writes only the current work; Cancel restores',
    partText:'text appearance',partPosition:'position and wrapping',importMissing:'Settings for that work were not found',saveUnconfirmed:'Save confirmation did not arrive. The preview is still available. Retry'},
-  ja:{saved:'保存済み · {time}',preview:'プレビュー中 · 未保存',unsaved:'この作品の設定はまだ保存されていません',unbound:'ゲームを連携すると作品ごとに保存できます',firstRunTitle:'「{game}」ニューゲームの案内',firstRunCount:'この作品の起動 {n}/5 回目に表示 · 設定の「読書記録」でオフにできます',
+  ja:{saved:'保存済み · {time}',preview:'プレビュー中 · 未保存',unsaved:'この作品の設定はまだ保存されていません',unbound:'連携すると作品ごとに保存できます',firstRunTitle:'「{game}」ニューゲームの案内',firstRunCount:'この作品の起動 {n}/5 回目に表示 · 設定の「読書記録」でオフにできます',
    firstRun:'まずタイトル画面から新しいセーブ（Start / New Game）を始めて、会話を何行か進めてください。MeguLit がテキストを自動で取得して埋め込みを合わせます。結果はこの作品の設定に自動で保存されるので、次回からはセーブをロードするだけで自動的に埋め込まれます',gotIt:'わかった',
    unknown:'この作品',cancel:'現在の変更を取り消す',save:'この作品の設定を保存',saving:'保存中…',failed:'保存に失敗しました。プレビューは保持しています。再試行できます',history:'設定履歴（最近7回の保存）',empty:'保存履歴はありません',current:'現在の保存設定',
    restore:'この設定をプレビュー',historyPreview:'履歴をプレビュー中です。保存で適用し、取り消すと元に戻ります',automatic:'新しい作品は自動調整し、登録済み作品は保存設定を復元',sync:'現在の文を調整',textSync:'文字のみ',positionSync:'位置のみ',

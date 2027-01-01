@@ -512,7 +512,7 @@
   for(const [p,c] of LOOK_PANELS){const group=el('section','megulit-look-group');group.dataset.lookGroup=p;group.setAttribute('role','tabpanel');
    const row=el('div','setting-row megulit-look-row megulit-look-surface'),chips=el('div','mg-subtabs megulit-look-chips'),select=el('select');chips.setAttribute('role','tablist');
    select.dataset.gameSurface=p;select.hidden=true;select.tabIndex=-1;select.setAttribute('aria-hidden','true');
-   for(const [v,cc] of LOOK_MODES){select.add(new Option(t(cc),v));const chip=copy('button','',cc);chip.type='button';chip.dataset.surfacePick=v;chip.setAttribute('role','tab');
+   for(const [v,cc] of LOOK_MODES){const option=new Option(t(cc),v);option.dataset.bgCopy=cc;select.add(option);const chip=copy('button','',cc);chip.type='button';chip.dataset.surfacePick=v;chip.setAttribute('role','tab');
     chip.onclick=()=>{select.value=v;select.dispatchEvent(new Event('change'));};chips.append(chip);}
    select.onchange=()=>{gcfg.surfaces={...gameDefaults.surfaces,...gcfg.surfaces,[p]:select.value};saveGame();};
    chips.append(select);row.append(shared('span','megulit-look-label',P?.WORDS.style),chips);
