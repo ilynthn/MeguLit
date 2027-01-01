@@ -171,6 +171,8 @@
         always with it off, size and row distance are the user's, one row is shown (the whole rows that fit with 自动挪开 on) and the
         wheel brings the rest
         (game-fit.js data-scroll, interaction.js).
+     4. With 「译文位置」 on 日文上面 the first place is the room over the line's first row, down from the row of another line above it (or the
+        top of the game), one row of it at least; without that much it goes on with 2.
      Everything is measured along two axes, block (from row to row) and inline (along a row), so a page of columns (a position with
      vertical:true, rows running from right to left) is the same page turned: block = distance leftwards. */
   const KANJI=/[\u3400-\u9fff\uf900-\ufaff々〆ヶ]/;
@@ -205,7 +207,7 @@
    const current=model.current(),taken=[];
    for(const l of [...lines].sort((a,c)=>(c.r===current)-(a.r===current)||a.b-c.b)){
     const {node}=l,cn=node.querySelector('.megulit-cn-output'),row=node.querySelector('.megulit-cn-row'),scroller=l.vertical?row:cn,shown=cn.textContent.trim();
-    const paint=f=>{node.classList.toggle('megulit-island-tail',f.tail===true);node.classList.toggle('megulit-island-cn-none',f.none===true);row.classList.toggle('megulit-cn-plate',f.plate===true);
+    const paint=f=>{node.classList.toggle('megulit-island-tail',f.tail===true);node.classList.toggle('megulit-island-over',f.over===true);node.classList.toggle('megulit-island-cn-none',f.none===true);row.classList.toggle('megulit-cn-plate',f.plate===true);
      for(const [k,v]of Object.entries({'--megulit-island-cn-size':f.size+'px','--megulit-island-cn-line':String(f.line),'--megulit-island-cn-width':f.length+'px','--megulit-island-tail-i':(f.tail?f.i-l.i:0)+'px','--megulit-island-tail-b':(f.tail?f.start-l.b:0)+'px'}))node.style.setProperty(k,v);
      if(!(f.max>0||node.__megulitFit?.fit.max>0))return;
      const max=l.vertical?'max-width':'max-height',flow=l.vertical?'overflow-x':'overflow-y';if(f.max>0){scroller.style.setProperty(max,f.max+'px','important');scroller.style.setProperty(flow,'auto','important');}else{scroller.style.removeProperty(max);scroller.style.removeProperty(flow);}
@@ -215,6 +217,9 @@
     const last=l.at.at(-1),others=[...all.filter(q=>q.l!==l),...taken],floor=l.cnSize*(shrink?.8:1);
     const end=(start,i0,i1,limit)=>Math.min(limit,...others.filter(q=>q.i1>i0+1&&q.i0<i1-1&&q.b1>start+1).map(q=>q.top)),box=l.box,foot=box.foot(l.size);
     const under=only?l.b:l.under??last.b1+Math.max(0,parseFloat(rootStyle.getPropertyValue('--megulit-gal-gap'))||0),places=[{start:under,i:l.i,length:l.cnLength,room:end(under,l.i,l.i+l.cnLength,foot)-under}],over=depth=>{const pinned=Math.min(last.b1,(box.end??foot)-depth);return p.translationAutoPlace!==true&&last.b1-pinned<=l.cnSize*.5?Math.max(box.start,pinned):b.translationRowOver(l.at[0].top,box.start,foot,depth);};
+    if(!only&&b.translationAbove?.()){/* the grid clears the node's style before each layout: measured like that, the scrolled translation would go back to its first row */if(node.__megulitFit)paint(node.__megulitFit.fit);
+     const head=l.at[0],far=l.i+l.cnLength,top=l.under===undefined?head.top:Math.min(head.top,b.readingTop(node.querySelector('.sentence-text'),head.b0)),edge=top-Math.max(0,parseFloat(rootStyle.getPropertyValue('--megulit-gal-gap'))||0);
+     places.unshift({tail:true,over:true,edge,start:edge,i:l.i,length:l.cnLength,room:edge-Math.max(box.start,...others.filter(q=>q.b0<head.b0-1&&q.i1>l.i+1&&q.i0<far-1).map(q=>q.b1))});}
     if(!only){/* the blank leading of its rows may reach into the space above and below the row; its characters stay beside the Japanese */
      const i=last.i1+l.size*.5,deepest=Math.max(foot,last.b1);let to=Math.min(box.inline,Math.max(l.i+l.cnLength,...all.map(q=>q.i1)));
      for(const q of others)if(q.b1>last.b0+1&&q.b0<last.b1-1&&q.i0>=last.i1-1)to=Math.min(to,q.i0-l.size*.5);
@@ -225,8 +230,8 @@
     if(d.fonts?.status==='loading'&&!node.__megulitFit){paint({...natural,none:true});continue;}
     if(node.__megulitFit?.key!==key){const at=[scroller.scrollTop,scroller.scrollLeft],same=node.__megulitFit?.text===shown;let fit=null;
      for(const f of places){const tight=Math.min(ratio,1.15);let room=0,deep=0;if(f.room<floor)continue;
-      const tryAt=(size,line)=>{paint({...natural,...f,size,line});deep=l.vertical?cn.offsetWidth:cn.offsetHeight;room=f.plate?size*line:f.room+(f.tail?(line-1)*size:0);return deep<=room+.75;};
-      const placed=(size,line,max=0)=>{if(f.plate)f.start=over(max||deep);else if(f.tail){const lead=(line-1)*size/2;f.start=last.b0-lead+Math.max(0,(l.size+2*lead-(max||deep))/2);}return {...f,size,line,max};};
+      const tryAt=(size,line)=>{paint({...natural,...f,size,line});deep=l.vertical?cn.offsetWidth:cn.offsetHeight;room=f.plate?size*line:f.room+(f.over?(line-1)*size/2:f.tail?(line-1)*size:0);return deep<=room+.75;};
+      const placed=(size,line,max=0)=>{if(f.over)f.start=f.edge-(max||deep);else if(f.plate)f.start=over(max||deep);else if(f.tail){const lead=(line-1)*size/2;f.start=last.b0-lead+Math.max(0,(l.size+2*lead-(max||deep))/2);}return {...f,size,line,max};};
       if(tryAt(l.cnSize,ratio)){fit=placed(l.cnSize,ratio);break;}
       if(shrink){if(tryAt(l.cnSize,tight)){fit=placed(l.cnSize,tight);break;}
        if(tryAt(floor,tight)){let lo=floor,hi=l.cnSize;while(hi-lo>.5){const mid=(lo+hi)/2;if(tryAt(mid,tight))lo=mid;else hi=mid;}tryAt(lo,tight);fit=placed(lo,tight);break;}}
@@ -321,7 +326,7 @@ body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-rows
 body.megulit-gal-bound.megulit-gal-zh-only .sentence-window .megulit-island-pair.megulit-island-rows .megulit-cn-row{margin-block-start:0!important}
 body.megulit-gal-bound .sentence-window .megulit-island-pair:is(.megulit-island-rows,.megulit-flow-grid).megulit-island-tail .megulit-cn-row{position:absolute!important;margin:0!important;inset:auto!important;inset-inline-start:var(--megulit-island-tail-i)!important;inset-block-start:var(--megulit-island-tail-b)!important}
 body.megulit-gal-bound .sentence-window .megulit-island-pair:is(.megulit-island-rows,.megulit-flow-grid) .megulit-cn-output{font-size:var(--megulit-island-cn-size,24px)!important;line-height:var(--megulit-island-cn-line,1.3)!important;background-size:100% calc(var(--megulit-island-cn-line,1.3) * 1em)!important}
-body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-tail .megulit-cn-output{text-align:start!important}
+body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-tail:not(.megulit-island-over) .megulit-cn-output{text-align:start!important}
 .megulit-island-pair.megulit-island-cn-none .megulit-cn-row{display:none!important}
 .megulit-island-pair.megulit-island-vertical,.megulit-island-pair.megulit-island-vertical .megulit-cn-row.megulit-vertical-row{writing-mode:vertical-rl!important}
 body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-vertical .sentence-text{width:auto!important;height:100%!important}

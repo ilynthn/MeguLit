@@ -316,3 +316,17 @@ test('the game hides the paragraphs of a page one after another: none of them st
     assert.deepEqual(seen.sort(), LINES.map(l => [l.text, '1']).sort());
   } finally { await browser.close(); }
 });
+
+/* 2027-01-01 (maintainer): over the Japanese is right of it on a page of columns */
+test('译文位置 日文上面: the translation stands right of the columns, where a column of it fits', { skip: !chromium }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', args: ['--mute-audio'] });
+  try {
+    const page = await open(browser), right = Math.max(...LINES[0].rects.map(r => r[0] + r[2]));
+    await page.evaluate(() => window.__megulitChinese.applyGalPreferences({ translationPlace: 'above' }, { persist: false }));
+    const over = await show(page, LINES, '说到底，那不过是——消极的选择罢了。');
+    assert.ok(over.row.visible && over.row.rect[0] >= right && over.row.rect[0] + over.row.rect[2] <= W, JSON.stringify(over.row));
+    const shift = W - right - 10, full = LINES.map(l => ({ ...l, id: l.id + 'b', rects: l.rects.map(r => [r[0] + shift, r[1], r[2], r[3]]) }));
+    const left = await show(page, full, '说到底，那不过是——消极的选择罢了。');
+    assert.ok(left.row.visible && left.row.rect[0] + left.row.rect[2] <= Math.min(...full[2].rects.map(r => r[0])) + .5, JSON.stringify(left.row));
+  } finally { await browser.close(); }
+});
