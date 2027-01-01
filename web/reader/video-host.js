@@ -129,10 +129,11 @@ export function installVideo({ b, use }) {
     const page = window.parent, copy = new page.KeyboardEvent('keydown', { key: event.key, code: event.code, altKey: event.altKey, ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, metaKey: event.metaKey, bubbles: true, cancelable: true });
     if (!page.document.dispatchEvent(copy)) event.preventDefault();
   });
-  let open = false;
+  /* 开着一张卡点下一个词，旧卡和新卡是同一下换掉的，中间没有「没有卡」的时候：换成另一张也要说一声，不然播放页以为没查到，自己放起来 */
+  let open = null;
   new MutationObserver(() => {
-    const now = !!document.querySelector('.megulit-selection-card');
-    if (now !== open) { open = now; body.classList.toggle('is-looking', now); if (now) tell('open'); }
+    const now = document.querySelector('.megulit-selection-card');
+    if (now !== open) { open = now; body.classList.toggle('is-looking', !!now); if (now) tell('open'); }
     for (const page of document.querySelectorAll('[data-menu-category=video]')) if (!page.dataset.ready) { page.dataset.ready = '1'; draw(page); }
   }).observe(body, { childList: true, subtree: true });
 

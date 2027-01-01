@@ -63,7 +63,8 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     host.on('press', press); host.on('release', release); host.on('open', () => { looking = true; });
     host.on('move', wake); host.on('boxes', plates); host.on('moved', up => remember({ lift: Math.round(up * 10) / 10 }));
     host.panel(settings); host.phonetics(prefs.phonetics);
-    place(); if (detail) style(); paint();
+    /* 画面可能先放起来了：那时算过的这一句没有画出去，重新画 */
+    place(); if (detail) style(); shown = null; paint();
   }).catch(error => console.error('video subtitles', error));
   const style = () => api('reader_message', { scope: 'library', message: { type: 'videoStyle', title: detail.work.title }, context: { videoId: id } }).then(result => { for (const reply of result?.replies || []) if (reply.method === 'gameStyleStatus') host?.style(reply.args[0]); host?.title(headline()); }).catch(() => {});
   /* 正在看的是哪一集：作品名 · 第 N 集 */
@@ -276,12 +277,13 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     const translation = automatic('assist') ? translations.get(next.text) || '' : next.rows[0] || '';
     return { videoId: id, episode, clip, time: seconds, sentence: next.text, translation, title: detail.work.title, name: detail.work.title === w.untitled ? '' : headline(), assistLanguage: native, ...(study === 'ja' ? {} : { studyLanguage: study }) };
   }
-  function release() { setTimeout(() => { if (held && !looking && !getSelection()?.toString()) goOn(); }, 350); }
+  function release() { setTimeout(() => { if (held && !looking && !lookupHost.isOpen() && !getSelection()?.toString()) goOn(); }, 350); }
   function goOn() { held = false; if (!closed && prefs.goOn && video.paused) void video.play().catch(() => {}); }
   const stopClosed = lookupHost.onClosed(() => {
     if (!looking) return;
     looking = false; closedAt = Date.now();
-    if (held) resuming = setTimeout(goOn, 160);
+    /* 和网页那边（video-web.js）一样过一小会儿才放，这期间又开了一张卡就不放 */
+    if (held) resuming = setTimeout(() => { if (!looking && !lookupHost.isOpen()) goOn(); }, 160);
   });
   lookupHost.capsule(true, { right: 0, bottom: 0, dock: true });
 
