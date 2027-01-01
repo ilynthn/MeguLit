@@ -67,7 +67,7 @@ test('登录 / 注册弹窗',{skip:!hasEdge&&'Edge not installed',timeout:240000
   await start();assert.equal(await ev("document.querySelector('[data-top-me]').innerText.trim()"),'登录 / 注册');
   await signup();await closed();await until("document.querySelector('.pp-next [data-step]')",'现在可以');
   assert.equal(await route(),'profile');
-  const page=JSON.parse(await ev("JSON.stringify({steps:[...document.querySelectorAll('.pp-next [data-step]')].map(s=>s.dataset.step),first:document.querySelector('.pp-body').firstElementChild.contains(document.querySelector('.pp-next')),name:document.querySelector('[data-hero-name-text]').textContent})"));
+  await until("document.querySelector('.pp-next [data-step]')&&document.querySelector('[data-hero-name-text]')&&(window.__page=JSON.stringify({steps:[...document.querySelectorAll('.pp-next [data-step]')].map(s=>s.dataset.step),first:document.querySelector('.pp-body').firstElementChild.contains(document.querySelector('.pp-next')),name:document.querySelector('[data-hero-name-text]').textContent}))",'列表和名字都画好');const page=JSON.parse(await ev('window.__page'));
   assert.deepEqual(page,{steps:['avatar','talk','board','game','anki'],first:true,name:'小满'});
   await until("!document.querySelector('[data-top-me]').classList.contains('is-out')",'顶栏换成头像');
   assert.equal(S.account.password,PASSWORD);
@@ -91,6 +91,14 @@ test('登录 / 注册弹窗',{skip:!hasEdge&&'Edge not installed',timeout:240000
   await until("!document.querySelector('[data-top-me]').classList.contains('is-out')",'顶栏换成头像');
   await ev("window.__megulitTest.navigate('profile').then(()=>1)");await until("document.querySelector('.pp-body')?.children.length>1",'主页画好');await new Promise(r=>setTimeout(r,800));
   assert.equal(await ev("!!document.querySelector('.pp-next')"),false,'老账号的主页照旧从资料卡开始，不冒出列表');
+ });
+ await t.test('在网页注册、七天内头一回到桌面登录：也有「现在可以」；收起后再登录不会又展开',async()=>{
+  const login=async()=>{await press('[data-ac-tab=login]');await fill({id:MAIL,password:PASSWORD});await go();await closed();},day=86400,now=Math.floor(Date.now()/1000);
+  await start({createdAt:now-6*day,password:PASSWORD});await login();await until("document.querySelector('.pp-next [data-step]')",'现在可以');assert.equal(await route(),'profile');
+  await ev("document.querySelector('[data-next-fold]').click(),1");S.in=false;await ev("dispatchEvent(new Event('megulit-profile-changed')),1");
+  await ev("window.__megulitTest.navigate('home').then(()=>1)");await until("document.querySelector('[data-top-me]').classList.contains('is-out')",'退出了');await ev("document.querySelector('[data-top-me]').click(),1");await until(D,'弹窗打开');await login();
+  assert.equal(await route(),'home','不是头一回，登录后留在原来的页面');assert.equal(await ev("JSON.parse(localStorage.getItem('megulit.accountNext')).folded"),true,'收起的还收着');
+  await start({createdAt:now-8*day,password:PASSWORD});await login();assert.equal(await route(),'home');assert.equal(await ev("localStorage.getItem('megulit.accountNext')"),null,'过了七天按老账号');
  });
  await t.test('忘记密码：一个弹窗里设好新密码',async()=>{
   await start(old());await press('[data-ac-tab=login]');await press('[data-ac-go=forgot]');await fill({email:MAIL,password:'another-pass'});await go();await at('code');await fill({code:'402816'});await closed();

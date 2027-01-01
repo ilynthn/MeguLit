@@ -7,7 +7,7 @@
 import {accountErrorText} from './account-ui.js';
 import {showSharingNotice} from './sharing-notice.js';
 import {leaderboardWords} from './leaderboard-view.js';
-import {unfoldNextSteps} from './account-next.js';
+import {unfoldNextSteps,nextStepsKnown} from './account-next.js';
 const T={
  zh:{login:'登录',signup:'注册',close:'关闭',email:'邮箱',emailPh:'you@example.com',id:'邮箱或登录 ID',password:'密码',passwordPh:'至少 8 位',newPassword:'新密码',nickname:'昵称',nicknamePh:'2–16 个字，以后随时能改',show:'显示',hide:'隐藏',
   forgot:'忘记密码？',byCode:'用验证码登录',byPassword:'用密码登录',send:'发送验证码',
@@ -34,7 +34,7 @@ const T={
 const X='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>';
 const remembered=()=>{try{return localStorage.getItem('megulit.loginId')||'';}catch{return '';}};
 const remember=id=>{try{localStorage.setItem('megulit.loginId',id);}catch{}};
-const CODE_GAP=60,NEW_ACCOUNT_MS=10*60000;
+const CODE_GAP=60,NEW_ACCOUNT_MS=10*60000,NEWCOMER_MS=7*86400000;
 
 /* tab: 'login' | 'signup'；省略时，这台电脑登录过就先给「登录」，没有就给「注册」。reason：从哪件事进来的（T.reason 的键）。
    kinds：设置页里选的同步内容，登录时一起存。onDone({created,left}) 在弹窗关掉之后运行；left：已经登录，但没填完就关了窗，
@@ -118,8 +118,11 @@ export function openAccountDialog({api,locale,esc,toast,tab='',reason='',kinds=(
  };
  const finish=async()=>{
   finished=true;form.password='';remember(form.email||form.id);
-  if(created)unfoldNextSteps();else await showSharingNotice({api,locale,esc}).catch(()=>{});
-  d.close();changed();if(created)toast(fill(t.done,{name:form.nickname}));await onDone({created});
+  /* 在网页注册、刚来桌面端的人：七天内头一回在这台电脑登录，也当新用户带一程。问不到注册时间就按老账号 */
+  const newcomer=!created&&!nextStepsKnown()&&Date.now()-(Number((await api('account_me',{}).catch(()=>null))?.createdAt)||0)*1000<NEWCOMER_MS;
+  if(created||newcomer)unfoldNextSteps();
+  if(!created)await showSharingNotice({api,locale,esc}).catch(()=>{});
+  d.close();changed();if(created)toast(fill(t.done,{name:form.nickname}));await onDone({created,newcomer});
  };
  /* 验证码已经用掉：从这里开始失败都不再碰验证码 */
  const afterCode=async()=>{

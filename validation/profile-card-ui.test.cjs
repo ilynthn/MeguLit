@@ -123,7 +123,7 @@ test('signing in from any entry applies sharing and shows the notice',{skip:!has
   });
   return {calls,noticeBeforeRepaint,items:document.querySelectorAll('.sharing-notice li').length};
  })()`));
- assert.deepEqual(result,{calls:['account_password_login','sharing_defaults','sharing_notice_seen'],noticeBeforeRepaint:true,items:3});
+ assert.deepEqual(result,{calls:['account_password_login','account_me','sharing_defaults','sharing_notice_seen'],noticeBeforeRepaint:true,items:3});
 });
 
 test('a favourite whose library cover is adult keeps the tag on a card and is veiled while adult content is off',{skip:!hasEdge&&'Edge not installed',timeout:60000},async t=>{

@@ -1913,7 +1913,7 @@ window.addEventListener('megulit-profile-changed',paintTopProfile);
 let profilePerson=null;
 function openProfile(person=null,images={}){profilePerson=person&&!person.me&&person.pid?{...person,images}:null;navigate('profile',profilePerson?.pid||'');}
 /* 唯一的登录入口；注册完去个人主页，「现在可以」列在最上面。accountStep 带人去做其中一件：打开那一页，能直接点开的就点开 */
-function signIn(tab=''){openAccountDialog({api,locale,esc,toast,tab,onDone:({created})=>{if(created&&route!=='profile')openProfile();else if(route==='profile')renderRoute();}});}
+function signIn(tab=''){openAccountDialog({api,locale,esc,toast,tab,onDone:({created,newcomer})=>{if((created||newcomer)&&route!=='profile')openProfile();else if(route==='profile')renderRoute();}});}
 const ACCOUNT_STEP_SECTION={password:'account',anki:'anki'};
 async function accountStep(id){
  if(['talk','board','sync'].includes(id))markStep(id);
