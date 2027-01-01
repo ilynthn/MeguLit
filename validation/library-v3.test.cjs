@@ -68,13 +68,13 @@ async function openLibrary(t, { cg = true, before = null, extra = 0 } = {}) {
 const sideNames = "[...document.querySelectorAll('.lm-side .lm-items:not([hidden]) .lm-item .lm-name')].map(n=>n.textContent)";
 const groupNames = "[...document.querySelectorAll('.lm-side .lm-group')].map(g=>g.querySelector('.lm-group-head span').textContent+(g.hasAttribute('data-closed')?':closed':''))";
 
-test('库 v3 左栏：主页一行，类型下拉旁是「最近」「已安装」两颗开关；分组折叠有动画，重启后还折着', { skip: !hasEdge, timeout: 180000 }, async t => {
+test('库 v3 左栏：主页一行，右边是「最近」「已安装」两颗开关和收起，下面一行切分区；分组折叠有动画，重启后还折着', { skip: !hasEdge, timeout: 180000 }, async t => {
   const { evaluate, until, open } = await openLibrary(t);
-  /* 结构：主页一行（右边收起左栏），下一行类型下拉 + 时钟 + 播放键 */
+  /* 结构：主页一行（右边时钟、播放键、收起左栏），下一行五个分区 */
   const top = await evaluate(`(()=>{const home=document.querySelector('.lm-side-top [data-library-home]'),fold=document.querySelector('.lm-side-top [data-side-toggle]'),
-    scope=document.querySelector('.lm-side-scope'),btns=[...scope.children].map(b=>b.matches('.lm-scope')?'kind':b.hasAttribute('data-side-recent')?'recent':b.hasAttribute('data-side-installed')?'installed':'?');
-    return { home:home.textContent.trim(), fold:!!fold, row:btns, count:scope.querySelector('.lm-scope small').textContent, below:home.getBoundingClientRect().bottom<=scope.getBoundingClientRect().top };})()`);
-  assert.deepEqual(top, { home: '主页', fold: true, row: ['kind', 'recent', 'installed'], count: '3', below: true });
+    scope=document.querySelector('.lm-side-scope'),btns=[...document.querySelectorAll('.lm-side-end button')].map(b=>b.hasAttribute('data-side-recent')?'recent':b.hasAttribute('data-side-installed')?'installed':b.hasAttribute('data-side-toggle')?'fold':'?');
+    return { home:home.textContent.trim(), fold:!!fold, row:btns, sections:[...scope.querySelectorAll('[data-section]')].map(b=>b.textContent).join(), below:home.getBoundingClientRect().bottom<=scope.getBoundingClientRect().top };})()`);
+  assert.deepEqual(top, { home: '主页', fold: true, row: ['recent', 'installed', 'fold'], sections: '全部,游戏,小说,漫画,影视', below: true });
   assert.deepEqual(await evaluate(groupNames), ['状态', '收藏夹', '全部作品']);
 
   /* 播放键：只看已安装的，左栏和主区一起收窄；再点一次回来 */

@@ -78,7 +78,7 @@ before(async () => {
   const studyDict = async ({ op, studyLanguage }) => { const now = kit.packsLib[op](packs, studyLanguage); if (now.dictionaries.some(one => one.language === 'en' && one.state === 'installed')) await sleep(1200); return now; };
   /* 测试目录里没有日语分词组件：服务会当场去下载安装，每句日语字幕的分词都等着它。桌面里不要紧；这里请求走 HTTP，浏览器对
      同一个地址最多开六条连接，占满以后英语查词、存设置都发不出去。日语分词在这里直接回「没有」，也不去下载 */
-  const ask = service.call; service.call = (request, ms) => request.message?.type === 'v4' && request.message.action === 'studyDict'
+  const ask = service.call; service.call = (request, ms) => /^(video_recommend|charts_view)$/.test(request.action) ? Promise.resolve({ items: [] }) : request.message?.type === 'v4' && request.message.action === 'studyDict'
     ? studyDict(request.message.args).then(value => ({ replies: [{ method: 'v4Deliver', args: [request.message.id, value, ''] }] })) : request.message?.type === 'learningRequest' && request.message.command === 'tokenize_text' && !request.context?.studyLanguage
     ? Promise.resolve({ replies: [{ method: 'learningDeliver', args: [request.message.id, []] }] }) : ask(request, ms);
   page = await startWeb(service); edge = await startEdge(path.join(temp, 'edge'));
@@ -227,9 +227,9 @@ test('Alt+T 里多一页影视，改的样式只存在这部影视上', { skip, 
 test('关掉再打开接着原来的地方；过期了说过期，换一条接着播', { skip, timeout: 120000 }, async () => {
   await edge.evaluate(`document.querySelector('.vp-seek').value=500;document.querySelector('.vp-seek').dispatchEvent(new Event('change'))`);
   await until(`${V}.currentTime>19`, '拖到一半');
-  await key('Escape'); await until("!document.querySelector('.vp')&&!!document.querySelector('.vh-still .vh-card')", '回到入口页');
+  await key('Escape'); await until("!document.querySelector('.vp')&&!!document.querySelector('.lm-hero [data-watch]')", '回到入口页');
   expired = true;
-  await edge.evaluate("document.querySelector('.vh-still .vh-card').click()");
+  await edge.evaluate("document.querySelector('.lm-hero [data-watch]').click()");
   await until("document.querySelector('.vp-note p')?.textContent==='链接过期了，重新复制一条'", '说过期了');
   expired = false;
   await edge.evaluate(`(()=>{const f=document.querySelector('.vp-link');f.querySelector('input').value=${JSON.stringify(home + '/b?sign=new')};f.requestSubmit()})()`);
@@ -238,17 +238,17 @@ test('关掉再打开接着原来的地方；过期了说过期，换一条接�
 });
 
 test('从一句中间接着看：这一句的字幕马上就有', { skip, timeout: 120000 }, async () => {
-  await until("!document.querySelector('.vp')&&!!document.querySelector('.vh-still .vh-card')", '入口页');
-  await edge.evaluate("document.querySelector('.vh-still .vh-card').click()"); await until(`${V}?.readyState>=2&&!${V}.paused`, '放起来');
+  await until("!document.querySelector('.vp')&&!!document.querySelector('.lm-hero [data-watch]')", '入口页');
+  await edge.evaluate("document.querySelector('.lm-hero [data-watch]').click()"); await until(`${V}?.readyState>=2&&!${V}.paused`, '放起来');
   for (const at of [2.6, 14.6]) {
     await edge.evaluate(`${V}.pause();(()=>{const s=document.querySelector('.vp-seek');s.value=${at}/${V}.duration*Number(s.max||1000);s.dispatchEvent(new Event('change'))})()`);
     await until(`Math.abs(${V}.currentTime-${at})<0.4`, '停在句子中间'); await sleep(300);
     const paused = await edge.evaluate(`${V}.currentTime`), nth = LINES.findIndex(one => one.start <= paused && one.end > paused); assert.ok(nth >= 0);
-    await key('Escape'); await until("!document.querySelector('.vp')&&!!document.querySelector('.vh-still .vh-card')", '回到入口页');
+    await key('Escape'); await until("!document.querySelector('.vp')&&!!document.querySelector('.lm-hero [data-watch]')", '回到入口页');
     /* 续播以后马上停住：还在同一句里。慢的电脑上画面先出来，字幕那一层晚两秒才好 */
     /* 那一层的页面还没到时就有人看它一眼（慢的机器上 ROWS 会这样） */
     await edge.evaluate("new MutationObserver((_,watch)=>{const f=document.querySelector('iframe.mg-lookup-host');if(f){void f.contentDocument.title;watch.disconnect()}}).observe(document.body,{childList:true});1");
-    await edge.evaluate(`(()=>{const late=e=>{if(e.detail?.late)return;e.stopImmediatePropagation();removeEventListener(e.type,late);setTimeout(()=>dispatchEvent(new CustomEvent(e.type,{detail:{...e.detail,late:true}})),2000)};addEventListener('megulit-lookup-host',late);const old=HTMLMediaElement.prototype.play;window.__stay=()=>{HTMLMediaElement.prototype.play=old};HTMLMediaElement.prototype.play=function(){if(this.matches('.vp-video'))return Promise.resolve();return old.call(this)};document.querySelector('.vh-still .vh-card').click()})()`);
+    await edge.evaluate(`(()=>{const late=e=>{if(e.detail?.late)return;e.stopImmediatePropagation();removeEventListener(e.type,late);setTimeout(()=>dispatchEvent(new CustomEvent(e.type,{detail:{...e.detail,late:true}})),2000)};addEventListener('megulit-lookup-host',late);const old=HTMLMediaElement.prototype.play;window.__stay=()=>{HTMLMediaElement.prototype.play=old};HTMLMediaElement.prototype.play=function(){if(this.matches('.vp-video'))return Promise.resolve();return old.call(this)};document.querySelector('.lm-hero [data-watch]').click()})()`);
     try {
       await until(`Math.abs(${V}?.currentTime-${paused})<0.6&&${V}.readyState>=2`, '回到原来的地方');
       await until(`${ROWS}[0].endsWith('${nth + 1}')`, `第 ${nth + 1} 句的字幕`, 6000);

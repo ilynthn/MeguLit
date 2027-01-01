@@ -12,6 +12,7 @@ const page = require('./page.cjs');
 const component = require('./component.cjs');
 const pictures = require('./pictures.cjs');
 const anime = require('./anime.cjs');
+const recommend = require('./recommend.cjs');
 const names = require('./names.cjs');
 const { Gateway } = require('./gateway.cjs');
 const { Session } = require('./session.cjs');
@@ -104,7 +105,7 @@ async function lookup(request, { db, root, fetcher }) {
 }
 /* chosen：用户自己点的条目，同步收藏时以它为准 */
 async function apply(work, one, { db, root, fetcher }, { locale = 'zh', chosen = false } = {}) {
-  const { id } = work, info = { bangumi: one.id, ...(chosen ? { manual: true } : {}), summary: one.summary, episodes: await guard.run('info', { quiet: true }, () => anime.episodes(root, one.id, { fetcher, signal: signal(20000) })).catch(() => []) };
+  const { id } = work, info = { bangumi: one.id, ...(one.language ? { language: one.language } : {}), ...(one.film ? { film: true } : {}), ...(chosen ? { manual: true } : {}), summary: one.summary, episodes: await guard.run('info', { quiet: true }, () => anime.episodes(root, one.id, { fetcher, signal: signal(20000) })).catch(() => []) };
   /* 服务器上的作品标题、封面用它自己的，只借来各集的中文名和简介 */
   if (work.source === 'server' && !chosen) { store.saveInfo(db, id, info); return; }
   /* Bangumi 没有英文名：英文界面里文件名写的就是英文片名时留着它 */
@@ -220,10 +221,11 @@ async function dispatch(request, ctx) {
     }
     case 'video_layout': return store.saveLayout(db, request.id, request.layout);
     case 'video_offset': return store.saveOffset(db, request.id, request.offsetMs);
+    case 'video_recommend': return recommend.dispatch(request, { db, root, guard });
     case 'video_still': {
       const work = store.row(db, request.id), episode = store.episode(db, work.id, request.episode).episode_id;
       if (!request.data) return { data: pictures.readCover(root, store.still(db, work.id, episode)) };
-      store.saveStill(db, work.id, episode, pictures.writeCover(root, work.id + '-' + episode, pictures.fromPage(request.data, 200000)));
+      store.saveStill(db, work.id, episode, pictures.writeCover(root, work.id + '-' + episode, pictures.fromPage(request.data, 200000)), { line: request.line, meaning: request.meaning });
       return { saved: true };
     }
     case 'video_cover': {
