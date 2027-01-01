@@ -74,6 +74,16 @@ test('大卡：满屏文字的截图不当大图，玩过的写「接着玩」�
   await t.test('全是满屏文字时用封面', async () => assert.deepEqual(seen(await open('もじだけのゲーム')), ['cover', '封面', []]));
   await t.test('只有带对话框的官方截图时照用，不退到封面；没玩过的还是「开始游玩」', async () => { const one = await open('せりふのゲーム'); assert.deepEqual([...seen(one).slice(0, 2), one.button], ['shots', '带台词', '开始游玩']); });
   const played = await open('あそんだゲーム');
+  await t.test('大图来得慢、先露出来的那张认出有字时，换成没有字的', async () => {
+    const one = picture([60]);
+    await evaluate(`(async()=>{const {mountHomeCards,cleanFirst}=await import('/home-cards.js'),stage=document.createElement('div');stage.id='slow';stage.style.width='1200px';document.querySelector('.hd').prepend(stage);
+      const big={a:${JSON.stringify(one)},b:${JSON.stringify(clean)}},gate=new Promise(done=>{window.__arrive=done;}),fetchImage=url=>url in big?gate.then(()=>big[url]):Promise.resolve(${JSON.stringify(cover)});
+      const w={key:'slow',kind:'game',title:'おそいゲーム',cover:'c',shots:[{url:'a',thumb:'ta'},{url:'b',thumb:'tb'}]};
+      mountHomeCards(stage,{works:[w],locale:'zh',esc:x=>x,fetchImage,info:()=>({html:'',synopsis:''}),more(){},media:x=>cleanFirst(x,fetchImage,'zh').then(shots=>({mode:'shots',shots})),paintStates(){}});})()`);
+    await until(`document.querySelector('#slow .hc-shot')?.dataset.url==='a'`, '大图没到，先露缩略图');
+    await evaluate('window.__arrive();1');
+    await until(`document.querySelector('#slow .hc-shot')?.dataset.url==='b'`, '换成没有字的那张');
+  });
   await t.test('自己玩时留下的没有台词的画面放在最前', () => assert.deepEqual([played.mode, name[played.src]], ['shots', '自己玩时留下的']));
   await t.test('有自己玩时留下的画面，带对话框的官方截图就不跟在后面', async () => assert.deepEqual(await evaluate(`import('/home-cards.js').then(m=>m.cleanFirst({shots:[{url:${JSON.stringify(line)}},{url:${JSON.stringify(clean)}}]},async url=>url,'zh',6,[{url:${JSON.stringify(kept)}}])).then(list=>list.map(s=>s.url))`).then(list => list.map(url => name[url])), ['自己玩时留下的', '没有字']));
   await t.test('玩过的写「接着玩」', () => assert.equal(played.button, '接着玩'));

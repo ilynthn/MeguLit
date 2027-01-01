@@ -48,7 +48,7 @@ const pathFrames=path=>path.map(p=>({transform:`translate3d(${(p.x-CARD.w/2).toF
 const HAND_TOP=32,HAND_ROOM=24,HAND_MAX=17;
 
 /* 截图排序：没有字的在前，说不准和取不到的其次，同一档里按界面语言。字在大图上认（textbox-detect.js），结果记住 */
-const levels=new Map(),CHECK_MS=4000;
+const levels=new Map(),written=new Set(),CHECK_MS=4000;
 const language=tag=>String(tag||'').toLowerCase().split(/[-_]/)[0];
 function shotRank(shot,locale){
  const lang=language(shot.lang);
@@ -58,7 +58,7 @@ export const localizedShots=(shots,locale)=>[...shots].sort((a,b)=>shotRank(a,lo
 function levelOf(shot,fetchImage){
  const url=shot.url||shot.thumb;
  if(!levels.has(url)){const p=fetchImage(url).then(async src=>{if(!src)return null;const img=new Image();img.src=src;try{await img.decode();return imageTextLevel(img);}catch{return null;}},()=>null);
-  levels.set(url,p);p.then(level=>{if(level===null)levels.delete(url);});}
+  levels.set(url,p);p.then(level=>{if(level===null)levels.delete(url);else if(level)written.add(url);});}
  return Promise.race([levels.get(url),new Promise(done=>setTimeout(done,CHECK_MS,null))]).then(level=>level??1);
 }
 /* 能当门面的官方截图：满屏文字的一张也不要；有别的可用时，带对话框的也不放（2027-01-01 店主）；全都不合适就是空的，用封面。
@@ -127,11 +127,11 @@ export function mountHomeCards(stage,o){
   if(box.dataset.for===k&&box.dataset.full){if(box._shots)pick(box,box._k||0);else backdrop(w.big||w.cover);return;}
   if(!settled.has(k))await Promise.race([prepare(w),new Promise(r=>setTimeout(r,MEDIA_WAIT))]);if(!alive())return;
   const m=settled.get(k),now=m||(w.shots?.length?{mode:'shots',shots:w.shots}:{mode:'cover'});
-  box.dataset.for=k;if(m)box.dataset.full='1';box.innerHTML='<div class="hc-media"></div><div class="hc-text"></div>';putMedia(card,w,now);
-  /* 晚到的那份：正在看的那张还在就留着，被认出满是字就换掉；张数变了或改用封面时，左边重摆 */
+  box.dataset.for=k;if(m)box.dataset.full='1';box._picked=false;box.innerHTML='<div class="hc-media"></div><div class="hc-text"></div>';putMedia(card,w,now);
+  /* 晚到的那份：他自己点的那张、没有字的那张留着，先露出来的认出有字就换成最好的一张；张数变了或改用封面时，左边重摆 */
   if(!m)prepare(w).then(late=>{if(!alive()||box.dataset.for!==k||!box._shots)return;box.dataset.full='1';
    if(late.mode!=='shots')return putMedia(card,w,late);
-   const shown=box._shots[box._k||0],at=Math.max(0,late.shots.findIndex(s=>s.url===shown?.url));
+   const shown=box._shots[box._k||0],at=!box._picked&&written.has(shown?.url)?0:Math.max(0,late.shots.findIndex(s=>s.url===shown?.url));
    if(Math.min(4,late.shots.length)===Math.min(4,now.shots.length))showShots(box,late.shots,at);else putMedia(card,w,late,at);});
   paintText(box,w);}
  function putMedia(card,w,now,at=0){const box=card.querySelector('.hc-info'),k=box.dataset.for,media=box.querySelector('.hc-media');
@@ -162,7 +162,7 @@ export function mountHomeCards(stage,o){
  const onStage=e=>{const b=e.target.closest?.('button');if(!b||!stage.contains(b))return;
   if(b.dataset.hcStep){e.stopPropagation();choose(((busy&&want>=0?want:current)+Number(b.dataset.hcStep)+cards.length)%cards.length);return;}
   if(b.dataset.hcDot){e.stopPropagation();choose(cards.findIndex(c=>c.dataset.hc===b.dataset.hcDot));return;}
-  if(b.dataset.hcShot){e.stopPropagation();pick(b.closest('.hc-info'),Number(b.dataset.hcShot));}};
+  if(b.dataset.hcShot){e.stopPropagation();b.closest('.hc-info')._picked=true;pick(b.closest('.hc-info'),Number(b.dataset.hcShot));}};
  stage.addEventListener('click',onStage);cleanups.push(()=>stage.removeEventListener('click',onStage));
 
  /* 背景大图两层交替淡入 */
