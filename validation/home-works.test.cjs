@@ -20,6 +20,14 @@ test('具体类型按条目资料判断：番剧、日剧、美剧、电影…�
   assert.deepEqual(['zh', 'en', 'ja'].map(l => K.kindName('anime', l)), ['番剧', 'Anime', 'アニメ']);
 });
 
+test('条目资料还没取到时不猜：一集的动画可能是电影，先写「影视」', () => {
+  const kind = one => K.kindName(S.roughForm(one, one.title), 'zh');
+  assert.equal(kind({ title: '君の名は。', form: 'anime', count: 1 }), '影视', '君の名は。（你的名字。）是电影，不能先写成番剧');
+  assert.equal(kind({ title: '葬送のフリーレン', form: 'anime', count: 3 }), '番剧');
+  assert.equal(kind({ title: 'SPY×FAMILY', form: 'anime', count: 12 }), '影视');
+  assert.equal(kind({ title: '半沢直樹', form: 'series', count: 10 }), '影视');
+});
+
 test('原文语言看条目和名字；判断不了的是空，不冒充日语', () => {
   assert.equal(K.workLanguage(subject(2, '葬送のフリーレン', { meta_tags: ['日本'] })), 'ja');
   assert.equal(K.workLanguage(subject(6, 'Breaking Bad', { platform: '欧美剧', meta_tags: ['美国'] })), 'en');

@@ -129,14 +129,15 @@ async function subjects(root, ids, { now = Date.now(), patience = 1500, ...optio
   return had;
 }
 /* 库里的影视：库给的原样字段，加上 work（Bangumi 条目整理出来的资料，认不出来的没有）、form 和 lang */
+/* 条目资料还没取到时：名字是日文、又不止一集的动画才写番剧。只有一集的可能是动画电影，别的看不出来，都先写「影视」 */
+const roughForm = (one, title) => one.form === 'film' ? 'film' : one.form === 'anime' && one.count > 1 && titleLanguage(title) === 'ja' ? 'anime' : 'video';
 async function videos(root, db, options = {}) {
   const store = require('./video/store.cjs'), { works: shelf } = require('./video/index.cjs').shelf(db, root);
   const infoOf = one => { try { return store.detail(db, one.id).work.info || {}; } catch { return {}; } };
   const rows = shelf.map(one => { const info = infoOf(one); return { one, id: String(Number(info.bangumi) || ''), origin: /^[a-z]{2}$/.test(info.titles?.origin || '') ? info.titles.origin : '' }; }), facts = await subjects(root, [...new Set(rows.map(row => row.id).filter(Boolean))], options);
   return { works: rows.map(({ one, id, origin }) => {
     const work = facts[id]?.value || null, title = one.original || one.title;
-    /* 没有条目资料时：Bangumi 归在动画、名字又是日文的才是番剧 */
-    const form = work?.form || (one.form === 'film' ? 'film' : one.form === 'anime' ? titleLanguage(title) === 'ja' ? 'anime' : 'animation' : 'video');
+    const form = work?.form || roughForm(one, title);
     return { ...one, work, kindForm: form, lang: work?.lang || origin || titleLanguage(title) };
   }) };
 }
@@ -173,4 +174,4 @@ function scenes(root, db, id) {
   return { files: require('./sentence-scenes.cjs').list(root, id).slice(0, 4) };
 }
 
-module.exports = { works, games, scenes, videos, books, volumes, subjectWork, minutesOf };
+module.exports = { roughForm, works, games, scenes, videos, books, volumes, subjectWork, minutesOf };
