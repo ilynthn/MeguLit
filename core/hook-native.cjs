@@ -493,7 +493,7 @@ class HookNative{
   this.aliceHoldFirst(coverOn&&!(this.manualStyleWindow>0)&&inPlace&&state.bound===true&&preferences.hookHide===true&&preferences.hookAutoStart===true&&!this.streamProbe);
   this.syncEngineHide();
   if(this.process&&this.profile?.engine==='spikechunsoft')require('./spike-draw.cjs').sync(this);
-  require('./yuzu-placement.cjs').sync(this);if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncGlyphMode();GlyphLook.ready(this);this.syncSourceHide();this.syncLayerRoles();}
+  require('./yuzu-placement.cjs').sync(this);if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncGlyphMode();GlyphLook.ready(this);this.syncSourceHide();this.syncLayerRoles();if(this.engineBodyMissed)require('./engine-body.cjs').missed(this);}
  renderRoute(p,enabled){
   if(!this.configuredTextTarget&&!(this.noJapaneseSource&&this.noJapanesePid===this.pid))return enabled?(p?.hookProfile==='embed'?'embed':'custom'):'read';
   return p?.hookProfile==='read'||p?.hookProfile==='off'?'read':p?.hookProfile==='embed'?'embed':'custom';}
@@ -658,7 +658,7 @@ class HookNative{
    /* Text architecture ③ (core/text-paths.cjs): a char-rect record from an engine path; hidden only once the game side confirmed it */
    if(m.type==='hookGuestPlace'){require('./yuzu-placement.cjs').receive(this,m);return;}
    if(m.type==='hookChars'){this.charRects(m.line);return;}
-   {const Learned=require('./engine-learned.cjs'),text=m.type==='hookLearned'?String(m.text||''):m.type==='hookEngineDraw'?Learned.said(m.line):'';if(text){Learned.keep(this,m.type==='hookLearned'?m.layer:m.engine,text);if(m.type==='hookLearned'&&m.layer==='gpu'&&text==='none')GpuKnown.refuse(this,'the game does not draw there');return;}}
+   {const Learned=require('./engine-learned.cjs'),text=m.type==='hookLearned'?String(m.text||''):m.type==='hookEngineDraw'?Learned.said(m.line):'';if(text){Learned.keep(this,m.type==='hookLearned'?m.layer:m.engine,text);if(m.type==='hookEngineDraw')require('./engine-body-row.cjs').learned(this,m.engine,text);if(m.type==='hookLearned'&&m.layer==='gpu'&&text==='none')GpuKnown.refuse(this,'the game does not draw there');return;}}
    if(m.type==='hookGpuHide'&&m.state==='hit')GpuKnown.heard(this);
    {const ready=m.type==='hookEngineDraw'&&/ ready(?: stream=(own))?$/.exec(m.line);if(ready){require('./engine-body.cjs').ready(this,m.engine,!!ready[1]);return;}}
    if(m.type==='hookEngineDraw'&&/^ToMe_DRAWRUN engine=[a-z]+ lost$/.test(m.line)){require('./engine-body.cjs').lost(this,m.engine);return;}
@@ -1638,7 +1638,7 @@ class HookNative{
   const next=q.rest.shift();if(!q.rest.length)this.pageQueue=null;
   this.trace('page part advance '+JSON.stringify(next.slice(0,20)));this.source({...q.base,text:next},q.name);return true;
  }
- source(m,name){if(require('./source-gates.cjs').blocks(this,m,undefined,require))return;/* the script went on to a line of its own: the video is over */if(m?.origin!=='ocr')this.movies?.stop('the script went on');m=this.utageMarkup(m);if(m&&/textrender/i.test(String(m.sourceName||'')))this.trSeen=this.gamePid();
+ source(m,name){if(require('./source-gates.cjs').blocks(this,m,undefined,require))return;/* words of another window of the game */if(require('./engine-body-row.cjs').aside(this,m,()=>this.source(m,name)))return;/* the script went on to a line of its own: the video is over */if(m?.origin!=='ocr')this.movies?.stop('the script went on');m=this.utageMarkup(m);if(m&&/textrender/i.test(String(m.sourceName||'')))this.trSeen=this.gamePid();
   const picture=m.origin==='ocr'&&m.ocrRect&&(this.textPath?.legacyDialogue||this.higurashiSourceActive());
   /* E560 Unity setter streams: typewriter steps and whole NVL pages become the one paragraph the game is on (core/unity-source.cjs) */
   const code=String(m.sourceCode||'');
@@ -3213,7 +3213,7 @@ class HookNative{
   if(want>0){const mask=this.sourceHideWanted(p),was=this.sourceHideSent;this.sourceHideSent=mask;
    /* the engine stops leaving the dialogue undrawn: a message it is typing is the game's from here on (core/engine-body.cjs untype) */
    if(was&1&&!(mask&1))require('./engine-body.cjs').untype(this);
-   if(!(was&1)&&mask&1)require('./engine-body.cjs').hidesAgain(this);
+   if(!(was&1)&&mask&1){require('./engine-body.cjs').hidesAgain(this);if(this.engineBodyMissed)setImmediate(()=>{if(!this.disposed)require('./engine-body.cjs').missed(this);});}
    if(mask!==want)p=Profiles.apply(p,{draw:{sourceHide:mask}},'source-hide-limited');
    /* the first line after the skip key can reach the engine before the engine has read that the hide is on again: it is then the game's to draw,
       never written back blank (素晴らしき日々: an empty box until the next click) */

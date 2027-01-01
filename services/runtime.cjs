@@ -47,6 +47,7 @@ class Runtime {
   },200);this.resumeTimer.unref?.();
  }
  stopReading(){
+  clearTimeout(this.bridgeTimer);this.bridgeTimer=null;
   if(this.readingStopPending)return this.readingStopPending;
   if(this.macWine)require('./macos/wine-session.cjs').stop(this);
   this.macTextSession?.close();
@@ -205,6 +206,21 @@ class Runtime {
    return {saved:log.pending(file).dropped===0};
   }
   return {saved:true};
+ }
+ /* The window bridge had come up and ended by itself: the same as 重新连接, without the button (the game goes back to its reading layer by
+    backTo). At most twice in ten minutes, and never one that did not come up: what an antivirus program stops is not started over and over.
+    Anything the player does in between (重新连接, the reader closed, learning mode off) takes its place. */
+ bridgeEnded({pid,standby}){
+  if(this.stopped||this.libraryOnly()||process.platform==='darwin')return;
+  const now=Date.now();this.bridgeEnds=(this.bridgeEnds||[]).filter(at=>now-at<600000);
+  if(this.bridgeEnds.length>=2){this.healthLog('bridge','ended a third time within ten minutes: 重新连接 is left to the player');return;}
+  this.bridgeEnds.push(now);clearTimeout(this.bridgeTimer);
+  this.bridgeTimer=setTimeout(async()=>{
+   this.bridgeTimer=null;if(this.stopped||this.libraryOnly())return;
+   this.healthLog('bridge','ended by itself: started again');
+   try{await this.stopReading();if(this.stopped||this.libraryOnly())return;if(standby)await this.call({action:'reader_standby',pid});else this.emit('reader-reload',{phase:'bridge'});}
+   catch(error){this.healthLog('bridge',String(error?.message||error));}
+  },1500);this.bridgeTimer.unref?.();
  }
  /* A page that stands at one module (its script or an answer was lost on the way to the webview) never goes on by itself. After 25 s
     without a step the host loads it again; the bridge, the hooks and the game stay as they are (a page that loads again attaches

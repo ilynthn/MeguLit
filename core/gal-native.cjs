@@ -288,10 +288,13 @@ class GalNative {
   linePutBack(){const flags=this.visualFlags;if((flags?.dialogScene||flags?.dialogBox)&&this.putSince(this.hooks?.state?.hookSource))this.hooks.emit({type:'dialogScene',visible:true,box:false,reason:'page typed'});}
   lineOnPage(){return require('./engine-body.cjs').standing(this.hooks)||this.placement?.lineOnPage?.()===true;}
   /* the answer to the probe's question about a click: a line put on its page after it is what changed the picture (openedScene) */
-  scenePage(message){if(this.lineSince(message.inputAt))return {type:'dialogSceneLine'};/* a small box the game put into its picture: only where the text is */if(message.over&&this.placement?.textUnder?.(message.over)!==true)return null;
+  scenePage(message){if(this.lineSince(message.inputAt))return {type:'dialogSceneLine'};/* a small box the game put into its picture: only where the text is */if(message.over&&(this.placement?.textUnder?.(message.over)!==true||this.optionsIn(message.over,message.inputAt)))return null;
     if(this.lineOnPage())return {type:'scenePage',inputAt:message.inputAt};
     /* 2026-12-25 (YU-RIS): an engine that places its lines and never says that one left. The line it placed last stands until the next one */
     const placed=this.placement?.placedAlone?.();return !placed?null:placed>=message.inputAt?{type:'dialogSceneLine'}:{type:'scenePage',inputAt:message.inputAt};}
+  /* the small box is the options that click brought (or nobody knows where those are): they stand beside the line, no page over it */
+  optionsIn(over,inputAt){const c=this.hooks?.state?.hookChoices,w=c?.sw||this.placement?.client?.[0],h=c?.sh||this.placement?.client?.[1];
+    return !!c?.items?.length&&!(c.at<inputAt)&&c.items.some(i=>!(i.x1>i.x0&&i.y1>i.y0&&w>0&&h>0)||i.x0<(over[0]+over[2])*w&&i.x1>over[0]*w&&i.y0<(over[1]+over[3])*h&&i.y1>over[1]*h);}
   staleScene(message){return message.type==='dialogScene'&&(this.hooks?.windowKnown===true&&message.page!==true||message.visible===false&&message.box===true&&message.page!==true&&this.hooks?.textBoxKnown===true||this.openedScene(message)||this.backlogObserver?.staleScene?.(message)===true);}
   preview(value) { if(this.stopped)return; /* 2026-11-16 Alt+T (user video, 死に逝く君、館に芽吹く憎悪): the route (hookProfile) belongs to HookControl; a page snapshot taken before the embed was restored sent 'read' back and switched embedding off */this.previewPreferences=cleanGal({...value,...this.hookPrefs(),hookProfile:this.preferences.hookProfile,hookHideNames:this.preferences.hookHideNames===true});this.send({type:'configure',...this.previewPreferences});this.hooks.configure(this.previewPreferences,this.state);this.compositor?.configure(this.previewPreferences,this.state);this.placement?.configure(this.previewPreferences,this.state);this.styleSync.configure(this.previewPreferences,this.state); }
   /* the Alt+T menu closed: its unsaved values are dropped, the saved preferences (the host's own state) apply again */
