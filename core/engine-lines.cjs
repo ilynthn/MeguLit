@@ -25,6 +25,20 @@ const { spansForLine } = require('./source-color-spans.cjs');
 const OWN = Symbol('a sentence the engine laid out'), WAITED = Symbol('the engine had its time to report these words');
 const SOLE = 'rgss', WATCHED = /^(?:TMP_Text|TextMeshPro(?:UGUI)?|Text):/;
 const KEPT = 64, RECENT = 8, HOLD_MS = 400, EARLY = 3, LONGEST = 300, PLAIN = 24;
+/* the sentence as a stream has it that leaves the words out the game sets a reading over, or says the reading in their place. 2027-01-01 (an Artemis
+   game nobody calibrated, cloud run: 「…沖縄が誇る美ら海。」 with チュラ over three characters came as 「…沖縄が誇る。」 0.4 s later and took its place) */
+const withoutReadings = ({ text, ruby }) => {
+  if (!ruby?.length) return [];
+  const chars = [...text].filter(c => c !== '\n'), cut = put => {
+    const out = [...chars];
+    for (const [start, count, reading] of ruby) out.fill('', start, start + count)[start] = put ? reading : '';
+    return out.join('');
+  };
+  /* of a sentence that is nearly all such words too little is left to know it by */
+  return [cut(false), cut(true)].filter(line => flat(line).length * 2 >= flat(text).length);
+};
+/* what the engine writes to its own log, in a game whose sentences are Japanese */
+const LATIN = /[a-z]{3}/i, plain = (state, text) => LATIN.test(text) && !JAPANESE.test(text) && [...state.said.values()].some(line => JAPANESE.test(line));
 const KANA = /[ぁ-ヺｦ-ﾝ]/, JAPANESE = /[ぁ-ヺｦ-ﾝ一-鿿]/;
 const flat = text => String(text || '').replace(/[\s\u200b\ufeff]/gu, '');
 /* the words of a stream's text without its tags, the readings Ren'Py sets over a word ({rt}, {art}) and the places a script fills in */
@@ -78,6 +92,7 @@ function receive(hooks, record) {
   }
   if (hooks.engineLineRun?.pid !== pid) hooks.engineLineRun = { pid, said: new Map() };
   const { said } = hooks.engineLineRun, key = record.engine + ':' + record.line, before = said.get(key);
+  (hooks.engineLineRun.cut ||= new Map()).set(key, withoutReadings(record));
   hooks.engineLineRun.quiet = false; hooks.engineLineRun.sole = record.engine === SOLE; hooks.engineLineRun.watched = record.engine === 'unity'; hooks.engineLineRun.undrawn = record.hidden === true;
   if (hooks.engineLineRun.lost !== 'run') hooks.engineLineRun.lost = '';
   const away = hooks.engineLineRun.away; hooks.engineLineRun.away = null;
@@ -101,10 +116,10 @@ function receive(hooks, record) {
      hidden, and the sentences the engine told after it never said otherwise: only the streams' lines were asked */
   if (KANA.test(record.text)) { hooks.languageCheck?.(record.text); hooks.japaneseGuard?.(record.text); }
   said.delete(key); said.set(key, record.text);
-  if (said.size > KEPT) said.delete(said.keys().next().value);
+  if (said.size > KEPT) { const oldest = said.keys().next().value; said.delete(oldest); hooks.engineLineRun.cut.delete(oldest); }
   const { held } = hooks.engineLineRun;
-  if (held && repeats(held.message.text, record.text)) drop(hooks.engineLineRun);
   if (held && runsOn(hooks.engineLineRun, held.message.text)) drop(hooks.engineLineRun);
+  if (held && says(hooks.engineLineRun, held.message.text, key)) drop(hooks.engineLineRun);
   const grew = before && record.text.startsWith(before) ? before.length : 0;
   hooks.deliverSource(hooks.originalTextFor(record.text), 'live', '', 0, { [OWN]: true, ...colored(hooks, record), ...(grew ? { continues: grew } : {}) });
 }
@@ -148,6 +163,7 @@ function repeats(text, sentence) {
 /* 2027-01-01 (逆転裁判123 成歩堂セレクション（逆转裁判123）): a typewriter's stream runs on from one page of the window into the next, so a piece of it is
    the end of one told sentence and the start of another. Where the hook watches the component itself such a piece is no line */
 const runsOn = (state, text) => state.watched && flat(text) !== '' && [...state.said.values()].slice(-RECENT).map(flat).join('').includes(flat(text));
+const says = (state, text, key) => [state.said.get(key), ...state.cut?.get(key) || []].some(sentence => repeats(text, sentence));
 
 function drop(state) {
   clearTimeout(state.held?.timer); state.held = null;
@@ -184,12 +200,14 @@ function shouldBlock(hooks, message, origin) {
   const state = run(hooks);
   if (!state?.said.size) return waits(hooks, message, origin);
   if (typeof message?.text !== 'string') return false;
-  if ([...state.said.values()].slice(-RECENT).some(sentence => repeats(message.text, sentence))) return true;
+  if ([...state.said.keys()].slice(-RECENT).some(key => says(state, message.text, key))) return true;
   if ((state.sole || state.watched && WATCHED.test(message.sourceName || message.name || '')) && !state.lost) return true;
   if (!state.lost && runsOn(state, message.text)) return true;
   if (origin || message[WAITED] || state.lost) return false;
   if (ahead(hooks, flat(message.text))) return true;
   if (state.quiet) return false;
+  /* 2027-01-01 (a Ren'Py game started over, cloud run): "Cleaning stores took 0.00s / Init translation took …", 190 characters, was drawn and translated as the line */
+  if (plain(state, message.text)) return true;
   drop(state);
   const held = state.held = { message, timer: null };
   held.timer = setTimeout(() => {
