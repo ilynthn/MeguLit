@@ -117,7 +117,7 @@ press("社区", ["阅读榜", "每周热词"])
 press("日报", ["星期"])
 press("首页", ["精选推荐"])
 press("历史", ["今天还没有", "阅读会话"])
-press("教程", ["使用教程"])
+press("教程", ["使用教程", "带我做一遍"])
 press("工具", ["修复游戏", "重新扫描"])
 press("设置", ["界面与常规"])
 press("关于", ["检查更新"])
@@ -161,7 +161,7 @@ if let icon = window(layer: 25)?.frame {
     click(center(icon)); pause(1)
     click(CGPoint(x: icon.minX + 20, y: icon.maxY + 16))
     check("the status icon brings it back", wait(8) { window(layer: 0) != nil })
-    press("教程", ["使用教程"], "教程 after coming back", settle: { pause(1) })
+    press("教程", ["使用教程", "带我做一遍"], "教程 after coming back", settle: { pause(1) })
 }
 
 try? FileManager.default.removeItem(at: shots.appendingPathComponent("now.png"))
