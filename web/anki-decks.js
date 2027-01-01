@@ -8,21 +8,21 @@ const WORDS = {
     some: '{t} 等 {n} 部', mixed: '{t} 等 {n} 副', works: '共 {n} 部', decks: '共 {n} 副', on: '勾了 {n}', all: '整类一起勾', open: '展开', fold: '收起', search: '搜索牌组', missing: '没有这个牌组', mine: 'MeguLit 制卡用的牌组',
     row: { decks: '我的 Anki 卡组', game: '游戏', manga: '漫画', novel: '小说', video: '影视', news: '新闻', other: '其他', loose: '没分作品的卡' },
     day: '今天', next: '明天', pace: { none: '只复习', review: '复习为主', even: '均衡', more: '多学新词', own: '自定义' }, newStep: '每天新词', revStep: '每天最多复习', less: '减少', plus: '增加', saving: '正在存到 Anki', saved: '已保存到 Anki', shared: '用「{p}」选项的牌组会一起变',
-    curve: '记忆曲线', curveOn: '按你记得多牢来排', curveOff: '按默认间隔来排', curveAsk: '点「好」后开启', curveWait: '重启 Anki 后生效', curveFailed: '没能打开，Anki 里没有变', curveDisabled: '在 Anki 的插件里停用了', curveNote: '记忆曲线会一起影响你自己的卡组，到期日不变，随时能关', curveOk: '好',
+    curve: '记忆曲线', curveOn: '默认曲线', curveOwn: '按你自己的记录', curveOff: '按默认间隔来排', curveAsk: '点「好」后开启', curveWait: '重启 Anki 后生效', curveFailed: '没能打开，Anki 里没有变', curveDisabled: '在 Anki 的插件里停用了', curveNote: '记忆曲线也会用在你自己的卡组上。到期日不变。随时能关。', curveOk: '好',
     tidy: '整理旧卡', tidyGo: '搬过去', tidyWill: '搬 {n} 张，只换牌组，排期不变', tidyStay: '{n} 张认不出作品，留在原处', tidyNone: '没有要搬的卡', tidyDone: '搬好了，共 {n} 张', tidyBack: '放回去', tidyReturned: '{n} 张放回原处了', tidyKept: '{n} 张你后来挪过，没动', tidyLast: '上次搬了 {n} 张', tidyChanged: '刚才有变化，再看一眼', cards: '{n} 张',
     errors: { ANKI_REVIEWING: '正在背词，结束这一轮再整理', ANKI_TIDY_PROFILE: 'Anki 现在开着的是另一个用户，换回来再放回去', ANKI_TIDY_UNDONE: '这次已经放回去了', ANKI_TIDY_RECORD: '上次搬动的记录读不出来，这次先不动' } },
   en: { start: 'Start studying', due: 'due', fresh: 'new words', clear: 'Clear', today: '{n} done today', none: 'Nothing left today', done: 'All done for today', later: '{n} back in {m} min', empty: 'No cards in Anki yet. Start with this one', failed: 'The counts could not be read; try once more',
     some: '{t} and others, {n} in all', mixed: '{t} and others, {n} in all', works: '{n} in all', decks: '{n} in all', on: '{n} ticked', all: 'Tick the whole group', open: 'Expand', fold: 'Collapse', search: 'Search decks', missing: 'No deck by that name', mine: 'The deck MeguLit adds its cards to',
     row: { decks: 'My Anki decks', game: 'Games', manga: 'Comics', novel: 'Novels', video: 'Shows & films', news: 'News', other: 'Other', loose: 'Cards without a title' },
     day: 'Today', next: 'Tomorrow', pace: { none: 'Reviews only', review: 'Mostly reviews', even: 'Balanced', more: 'More new words', own: 'Custom' }, newStep: 'New words a day', revStep: 'Reviews a day, at most', less: 'Fewer', plus: 'More', saving: 'Saving to Anki', saved: 'Saved to Anki', shared: 'Every deck using the “{p}” options changes too',
-    curve: 'Memory curve', curveOn: 'Fits how well you remember', curveOff: 'Default intervals', curveAsk: 'On once you press OK', curveWait: 'On after Anki restarts', curveFailed: 'Could not turn it on; Anki is unchanged', curveDisabled: 'Disabled among Anki’s add-ons', curveNote: 'The memory curve also applies to your own decks. Due dates stay as they are, and you can turn it off any time', curveOk: 'OK',
+    curve: 'Memory curve', curveOn: 'Default curve', curveOwn: 'From your own reviews', curveOff: 'Default intervals', curveAsk: 'On once you press OK', curveWait: 'On after Anki restarts', curveFailed: 'Could not turn it on; Anki is unchanged', curveDisabled: 'Disabled among Anki’s add-ons', curveNote: 'The memory curve also applies to your own decks. Due dates stay as they are. You can turn it off any time.', curveOk: 'OK',
     tidy: 'Sort older cards', tidyGo: 'Move them', tidyWill: 'Moves {n} cards to another deck; their schedule stays', tidyStay: '{n} stay: their title is not known', tidyNone: 'No cards to move', tidyDone: 'Done, {n} cards moved', tidyBack: 'Put them back', tidyReturned: '{n} cards are back where they were', tidyKept: '{n} you moved since then were left alone', tidyLast: 'Last time {n} cards were moved', tidyChanged: 'Something changed just now; please look again', cards: '{n} cards',
     errors: { ANKI_REVIEWING: 'You are in a review; finish it first', ANKI_TIDY_PROFILE: 'Anki is open with another profile; switch back first', ANKI_TIDY_UNDONE: 'These cards are already back', ANKI_TIDY_RECORD: 'The record of the last move cannot be read, so nothing was changed' } },
   ja: { start: '暗記を始める', due: '復習', fresh: '新しい単語', clear: 'すべて外す', today: '今日 {n} 枚', none: '今日の分は終わり', done: '今日の分はすべて終わりました', later: '{n} 枚は {m} 分後', empty: 'Anki にまだカードがありません。まずはこのデッキから', failed: '枚数を読めませんでした。もう一度押してください',
     some: '{t} など {n} 作', mixed: '{t} など {n} 件', works: '全 {n} 作', decks: '全 {n} 件', on: '{n} 件選択', all: 'まとめて選ぶ', open: '開く', fold: '閉じる', search: 'デッキを検索', missing: 'そのデッキはありません', mine: 'MeguLit がカードを追加するデッキ',
     row: { decks: '自分の Anki デッキ', game: 'ゲーム', manga: '漫画', novel: '小説', video: 'アニメ・ドラマ', news: 'ニュース', other: 'その他', loose: '作品に分けていないカード' },
     day: '今日', next: '明日', pace: { none: '復習だけ', review: '復習中心', even: 'バランス', more: '新しい単語多め', own: 'カスタム' }, newStep: '1日の新しい単語', revStep: '1日の最大復習', less: '減らす', plus: '増やす', saving: 'Anki に保存しています', saved: 'Anki に保存しました', shared: '「{p}」を使うデッキも一緒に変わります',
-    curve: '記憶曲線', curveOn: '覚え具合に合わせて出題', curveOff: '標準の間隔で出題', curveAsk: '「OK」を押すとオン', curveWait: 'Anki の再起動後に有効', curveFailed: 'オンにできませんでした。Anki はそのままです', curveDisabled: 'Anki のアドオンで無効になっています', curveNote: '記憶曲線は自分のデッキにも一緒に効きます。期限は変わらず、いつでもオフにできます', curveOk: 'OK',
+    curve: '記憶曲線', curveOn: '標準の曲線', curveOwn: '自分の記録から計算', curveOff: '標準の間隔で出題', curveAsk: '「OK」を押すとオン', curveWait: 'Anki の再起動後に有効', curveFailed: 'オンにできませんでした。Anki はそのままです', curveDisabled: 'Anki のアドオンで無効になっています', curveNote: '記憶曲線は自分のデッキにも一緒に効きます。期限は変わりません。いつでもオフにできます。', curveOk: 'OK',
     tidy: '前のカードを整理', tidyGo: '移動する', tidyWill: '{n} 枚を移動。変わるのはデッキだけで、予定はそのまま', tidyStay: '{n} 枚は作品が分からないのでそのまま', tidyNone: '移動するカードはありません', tidyDone: '{n} 枚を移動しました', tidyBack: '元に戻す', tidyReturned: '{n} 枚を元に戻しました', tidyKept: '{n} 枚はあとで移動されていたので、そのままです', tidyLast: '前回は {n} 枚を移動', tidyChanged: '内容が変わりました。もう一度ご確認ください', cards: '{n} 枚',
     errors: { ANKI_REVIEWING: '暗記の途中です。終えてから整理してください', ANKI_TIDY_PROFILE: 'Anki で別のユーザーが開いています。戻してからもう一度', ANKI_TIDY_UNDONE: 'もう元に戻してあります', ANKI_TIDY_RECORD: '前回の記録を読めないため、何も変更していません' } }
 };
@@ -249,7 +249,7 @@ export function drawDeckList(host, { api, esc, locale, status, view, play, press
     const button = place.querySelector('button');
     button.setAttribute('aria-checked', String(!!now.on)); button.disabled = !!view.turning || !!now.disabled;
     place.classList.toggle('is-waiting', !!now.on && !now.live);
-    place.querySelector('p').textContent = now.disabled ? w.curveDisabled : now.failed ? w.curveFailed : now.ask ? w.curveAsk : now.waiting ? w.curveWait : now.live ? w.curveOn : w.curveOff;
+    place.querySelector('p').textContent = now.disabled ? w.curveDisabled : now.failed ? w.curveFailed : now.ask ? w.curveAsk : now.waiting ? w.curveWait : now.live ? now.personal ? w.curveOwn : w.curveOn : w.curveOff;
   }
   async function turn(on) {
     view.turning = true; paintCurve();
@@ -259,7 +259,10 @@ export function drawDeckList(host, { api, esc, locale, status, view, play, press
   }
   async function loadCurve() {
     try { view.curve = await api('anki_curve'); } catch { view.curve = null; }
-    if (!old()) paintCurve();
+    if (old()) return;
+    paintCurve();
+    /* Anki 在另一个线程里算，还停在这一页就过几秒再问 */
+    if (view.curve?.working) setTimeout(() => old() || view.turning || loadCurve(), 3000);
   }
 
   /* ---- 展开收起：版面一次换好，下面的内容滑过去 ---- */

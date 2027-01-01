@@ -8,7 +8,18 @@ function rig(t, { on = false } = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-anki-curve-')), db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT)'); fs.mkdirSync(path.join(base, 'addons21'));
   t.after(() => { db.close(); fs.rmSync(base, { recursive: true, force: true }); });
-  const folder = path.join(base, 'addons21', NAME), anki = { on, profile: 'Anna', loaded: false, supported: true, fail: false, writes: [] };
+  const folder = path.join(base, 'addons21', NAME), anki = { on, profile: 'Anna', loaded: false, supported: true, fail: false, writes: [], reviews: 0, work: null, reviewing: false, personal: false, fits: [],
+    decks: { 1: { name: 'Default', conf: 1 }, 5: { name: '我的日语', conf: 7 }, 8: { name: 'MeguLit', conf: 1 }, 9: { name: 'MeguLit::游戏::甲', conf: 7 }, 10: { name: 'MeguLit::我也放了', conf: 1, foreign: true } } };
+  /* 和 core/anki-curve-addon.py 的 _own 同样的一问一答；100 以上是 MeguLit 复制出来的选项 */
+  const own = ({ tops = [], known = [], move, back, fit }) => {
+    if (anki.reviewing) return { busy: true };
+    if (back) { for (const [id, conf] of Object.entries(back)) if (anki.decks[id]?.conf > 100) anki.decks[id].conf = conf; return {}; }
+    for (const [id, conf] of Object.entries(move || {})) anki.decks[id].conf = 100 + conf;
+    const answer = { found: Object.fromEntries(Object.entries(anki.decks).filter(([id, one]) => id !== '1' && !known.includes(id) && !one.foreign && tops.some(top => one.name === top || one.name.startsWith(top + '::'))).map(([id, one]) => [id, one.conf > 100 ? one.conf - 100 : one.conf])) };
+    if (anki.work === 'done') { anki.work = null; anki.personal = true; answer.fitted = anki.reviews; }
+    else if (!anki.work && Object.values(anki.decks).some(one => one.conf > 100) && anki.reviews >= fit) { anki.work = 'working'; anki.fits.push(anki.reviews); }
+    return { ...answer, working: anki.work === 'working', personal: anki.personal };
+  };
   const fetcher = async (_url, options) => {
     const { action, params } = JSON.parse(options.body); let result = null, error = null;
     if (action === 'getActiveProfile') result = anki.profile;
@@ -16,7 +27,9 @@ function rig(t, { on = false } = {}) {
     else if (action === 'megulitCurve' && anki.loaded) {
       if (params.on !== undefined) { anki.writes.push(params.on); if (anki.fail) error = 'database is locked'; else anki.on = params.on; }
       result = { supported: anki.supported, on: anki.on };
-    } else error = 'unsupported action';
+    } else if (action === 'deckNames') result = Object.values(anki.decks).map(one => one.name);
+    else if (action === 'megulitCurveOwn' && anki.loaded) { if (anki.cut && params.move) { own(params); error = 'cut off'; } else result = own(params); }
+    else error = 'unsupported action';
     return { ok: true, headers: { get: () => 'application/json' }, json: async () => ({ result, error }) };
   };
   const curve = () => new AnkiCurve({ db, config: {}, anki: new Anki(fetcher) });
@@ -52,6 +65,37 @@ test('本来就开着的直接显示开，不重写；换一个 Anki 用户各�
   assert.deepEqual(curve().get().profiles.Ben, { original: false, done: true });
 });
 
+const confs = anki => Object.values(anki.decks).map(one => one.conf).join();
+
+test('MeguLit 自己的牌组另用一份选项，用户的牌组和放了自己卡的那副不动；关掉放回原来的', async t => {
+  const { anki, curve, restart } = rig(t);
+  await curve().set(true); assert.equal(confs(anki), '1,7,1,7,1', '重启之前什么都不动');
+  restart(); await curve().status(); assert.equal(confs(anki), '1,7,101,107,1');
+  assert.deepEqual(curve().ours('Anna').decks, { 8: 1, 9: 7 }, '原来用哪份记下了');
+  anki.decks[11] = { name: 'MeguLit::小说::乙', conf: 1 }; anki.decks[9].conf = 3; await curve().status();
+  assert.equal(confs(anki), '1,7,101,3,1,101', '新作品的牌组跟上，用户在 Anki 里另外换过的不抢回来');
+  await curve().set(false); assert.equal(confs(anki), '1,7,1,3,1,1');
+  await curve().status(); assert.equal(confs(anki), '1,7,1,3,1,1');
+});
+
+test('换牌组选项时断了线：原来的已经记下，下次接着换，关掉也放得回去', async t => {
+  const { anki, curve, restart } = rig(t), { error } = console; t.after(() => { console.error = error; }); console.error = () => {};
+  await curve().set(true); restart(); anki.cut = true;
+  assert.equal((await curve().status()).live, true, '曲线本身照常'); assert.deepEqual(curve().ours('Anna').decks, { 8: 1, 9: 7 }); assert.deepEqual(curve().ours('Anna').moving, ['8', '9']);
+  anki.cut = false; await curve().status(); assert.deepEqual(curve().ours('Anna').moving, []); assert.deepEqual(curve().ours('Anna').decks, { 8: 1, 9: 7 });
+  await curve().set(false); assert.equal(confs(anki), '1,7,1,7,1');
+});
+
+test('记录满 400 次才按用户自己的算，翻一倍再算一次；正在背卡时不动', async t => {
+  const { anki, curve, restart } = rig(t), look = async () => { const { personal, working } = await curve().status(); return [personal && '自己的', working && '在算'].filter(Boolean).join() || '默认'; };
+  anki.reviews = 399; await curve().set(true); restart(); assert.equal(await look(), '默认'); assert.deepEqual(anki.fits, []);
+  anki.reviews = 400; anki.reviewing = true; assert.equal(await look(), '默认'); assert.deepEqual(anki.fits, []);
+  anki.reviewing = false; assert.equal(await look(), '在算'); assert.equal(await look(), '在算'); anki.work = 'done'; assert.equal(await look(), '自己的');
+  anki.reviews = 799; assert.equal(await look(), '自己的'); assert.deepEqual(anki.fits, [400]);
+  anki.reviews = 800; assert.equal(await look(), '自己的,在算'); assert.deepEqual(anki.fits, [400, 800]);
+  anki.reviewing = true; assert.equal(await look(), '自己的', '背卡时照上次说的显示');
+});
+
 test('写失败、关失败、Anki 太旧：不假装成功', async t => {
   const { anki, curve, look, restart } = rig(t);
   await curve().set(true); restart(); anki.fail = true;
@@ -63,7 +107,7 @@ test('写失败、关失败、Anki 太旧：不假装成功', async t => {
 
 test('插件只换开关，不重新安排卡片；文件有变化才重写；在 Anki 里停用了照实说', async t => {
   const { folder, curve } = rig(t), source = fs.readFileSync(path.join(__dirname, '..', 'core', 'anki-curve-addon.py'), 'utf8');
-  assert.match(source, /"fsrs_reschedule": False/); assert.doesNotMatch(source, /fsrs_reschedule": (?!False)|set_due_date|set_config/);
+  assert.match(source, /"fsrs_reschedule": False/); assert.doesNotMatch(source, /fsrs_reschedule": (?!False)|set_due_date|(?<!copy)\.set_config/);
   await curve().set(true); assert.equal(fs.readFileSync(path.join(folder, '__init__.py'), 'utf8'), source); assert.equal(JSON.parse(fs.readFileSync(path.join(folder, 'manifest.json'), 'utf8')).package, NAME);
   fs.writeFileSync(path.join(folder, '__init__.py'), 'old'); await curve().set(true); assert.equal(fs.readFileSync(path.join(folder, '__init__.py'), 'utf8'), source);
   fs.writeFileSync(path.join(folder, 'meta.json'), '{"disabled":true}');

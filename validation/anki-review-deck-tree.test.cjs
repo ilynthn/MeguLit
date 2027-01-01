@@ -209,13 +209,15 @@ test('背词: 记忆曲线默认开，说明过、点了「好」或者开始背
  const reopen=async curve=>{await ev('__ctrl.curve='+JSON.stringify(curve)+';1');await click('#main>.tabs [data-tab="grammar"]');await until("!!document.querySelector('.gm-page')",'another tab');const n=(await calls('anki_curve')).length;await click('#main>.tabs [data-tab="review"]');await until(`!!document.querySelector('.ad-kinds')&&__ctrl.calls.filter(c=>c.action==='anki_curve').length>${n}`,'back');await new Promise(r=>setTimeout(r,200));};
  await until("!document.querySelector('[data-curve]').hidden",'the switch');
  assert.deepEqual(await look(),['true','点「好」后开启',true]);
- assert.equal(await ev("document.querySelector('[data-curve-note] p').textContent"),'记忆曲线会一起影响你自己的卡组，到期日不变，随时能关');
+ assert.equal(await ev("document.querySelector('[data-curve-note] p').textContent"),'记忆曲线也会用在你自己的卡组上。到期日不变。随时能关。');
  assert.deepEqual(await sets(),[],'说明之前什么都不写');
  await click('[data-do=curve-ok]');await until("document.querySelector('[data-curve-note]').hidden",'agreed');
  assert.deepEqual([await look(),await sets()],[['true','重启 Anki 后生效',false],[true]]);
  await click('[data-do=curve]');await until("document.querySelector('[data-curve] [role=switch]').getAttribute('aria-checked')==='false'",'off');
  assert.deepEqual([await look(),await sets()],[['false','按默认间隔来排',false],[true,false]]);
- await reopen({available:true,on:true,live:true});assert.deepEqual(await look(),['true','按你记得多牢来排',false]);
+ await reopen({available:true,on:true,live:true,working:true});assert.deepEqual(await look(),['true','默认曲线',false]);
+ /* Anki 算好以后，停在这一页也会换过来 */
+ await ev('__ctrl.curve={available:true,on:true,live:true,personal:true};1');await until("document.querySelector('[data-curve] p').textContent==='按你自己的记录'",'their own curve');
  await ev('__ctrl.curveFails=true;1');await click('[data-do=curve]');await until("!document.querySelector('[data-do=curve]').disabled",'refused');
  assert.equal((await look())[0],'true','没关成就还是开');await ev('__ctrl.curveFails=false;1');
  await reopen({available:false});assert.equal(await look(),null,'Anki 不支持时不放假开关');
