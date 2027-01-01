@@ -273,6 +273,21 @@ test('窗口直接关掉：服务里那一份马上收走，不在后台出声�
   await service.call({ action: 'video_remove', id: (await service.call({ action: 'video_shelf' })).works[0].id });
 });
 
+test('放完以后拖回去、重新播放：「从头再看」马上收起', { skip, timeout: 120000 }, async () => {
+  await until("!document.querySelector('.vp')&&!!document.querySelector('.vh-paste input')", '入口页');
+  await paste(home + '/b?sign=over'); await until(`${V}?.currentTime>0.3&&!${V}.paused`, '放起来');
+  const go = at => edge.evaluate(`(()=>{const s=document.querySelector('.vp-seek');s.value=${at}/${V}.duration*Number(s.max||1000);s.dispatchEvent(new Event('change'))})()`);
+  const asks = "!!document.querySelector('.vp-note:not([hidden]) [data-vp=replay]')";
+  const finish = async () => { await go(39.2); await until(`${V}.ended&&${asks}`, '放完了问要不要从头再看'); };
+  await finish(); await go(14);
+  await until(`Math.abs(${V}.currentTime-14)<1&&!${asks}`, '拖回去就收起', 3000);
+  await key(' '); await until(`!${V}.paused&&!${asks}`, '接着放也不再出来', 3000);
+  await finish(); await key(' ');
+  await until(`!${V}.paused&&${V}.currentTime<5&&!${asks}`, '按播放重新放就收起', 3000);
+  await key('Escape'); await until("!document.querySelector('.vp')", '关了');
+  await service.call({ action: 'video_remove', id: (await service.call({ action: 'video_shelf' })).works[0].id });
+});
+
 test('添加来源：每一种要填什么各不一样；M3U 列表连上就翻，点开能看', { skip, timeout: 120000 }, async () => {
   await key('Escape'); await until("!document.querySelector('.vp')&&!!document.querySelector('[data-way=server]')", '入口页');
   await edge.evaluate("document.querySelector('[data-way=server]').click()"); await until("!!document.querySelector('.vh-dialog[open]')", '弹窗');

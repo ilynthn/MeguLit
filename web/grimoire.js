@@ -186,6 +186,9 @@ export function closeDialog(locale){
  const w=words[locale]||words.zh;
  return new Promise(resolve=>{
   const wrap=document.createElement('div');wrap.className='grimoire-scrim';
+  /* shown by a modal dialog, so it opens above any window already open and takes the clicks (no z-index gets above one). The dialog
+     is in a shadow root: the page's own `dialog` styles are for other windows and must not reach this one */
+  const veil=document.createElement('dialog');veil.part='veil';veil.setAttribute('role','presentation');veil.append(document.createElement('slot'));wrap.attachShadow({mode:'open'}).append(veil);
   wrap.innerHTML=`<div class="grimoire-modal" role="dialog" aria-modal="true" aria-labelledby="close-title">
    <h2 id="close-title">${w.closeTitle}</h2><p class="modal-sub">${w.closeSub}</p>
    <div class="choice" role="radiogroup">
@@ -196,9 +199,9 @@ export function closeDialog(locale){
    <p class="modal-hint">${w.rememberHint}</p>
    <div class="modal-actions"><button type="button" class="g-btn quiet" data-x="cancel">${w.cancel}</button><button type="button" class="g-btn primary" data-x="ok">${w.ok}</button></div>
   </div>`;
-  document.body.append(wrap);requestUiFrame(()=>wrap.classList.add('on'));
-  const finish=value=>{removeEventListener('keydown',esc);wrap.classList.remove('on');setTimeout(()=>wrap.remove(),180);resolve(value);};
-  const esc=e=>{if(e.key==='Escape')finish(null);};addEventListener('keydown',esc);
+  document.body.append(wrap);veil.showModal();requestUiFrame(()=>wrap.classList.add('on'));
+  const finish=value=>{wrap.classList.remove('on');setTimeout(()=>wrap.remove(),180);resolve(value);};
+  veil.addEventListener('cancel',e=>{e.preventDefault();finish(null);});veil.addEventListener('close',()=>finish(null));
   wrap.addEventListener('mousedown',e=>{if(e.target===wrap)finish(null);});
   wrap.querySelector('[data-x=cancel]').onclick=()=>finish(null);
   wrap.querySelector('[data-x=ok]').onclick=()=>finish({tray:wrap.querySelector('input[name=close-choice]:checked').value==='tray',remember:wrap.querySelector('[data-remember]').checked});
