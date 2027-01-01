@@ -21,8 +21,6 @@ const EXTRA_WRAPPERS={'card-maker.js':['call']};
 const NOT_SERVICE={
  /* profile-page.js coverApi: hands the game cards cached covers; it only ever asks the service for profile_covers */
  'profile-page.js':['game_covers'],
- /* home-discover.js: asked only when web/difficulty.js is there; that file and the action both arrive with #3013, which then drops this line */
- 'home-discover.js':['work_difficulty'],
 };
 function webFiles(dir=web,out=[]){
  for(const entry of fs.readdirSync(dir,{withFileTypes:true})){

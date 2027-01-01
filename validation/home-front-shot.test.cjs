@@ -49,7 +49,7 @@ test('大卡：满屏文字的截图不当大图，玩过的写「接着玩」�
     home_works: () => ({ items: [], pending: false, offline: false }), home_books: () => ({}), home_videos: () => ({ works: [] }), home_volumes: () => ({ covers: [] }), charts_view: () => ({ state: 'ok', items: [] }),
     home_image: r => { const hit = /s[ft]\/(v\d+)-(\d)\.jpg/.exec(r.url); return hit ? SHOTS[hit[1]][hit[2] - 1] : cover; }, home_synopsis: () => ({ text: '', lang: 'zh' }), home_subject: () => null,
     home_scenes: r => ({ files: r.id === ids['あそんだゲーム'] ? ['00000000ffffffff-100.jpg'] : [] }), sentence_scene: () => ({ mime: 'image/png', data: kept.split(',')[1] }),
-    learning_languages: () => [{ language: 'ja' }], novel_wish_find: () => ({}), work_difficulty: () => null, detail_banner: () => null
+    learning_languages: () => [{ language: 'ja' }], novel_wish_find: () => ({}), detail_banner: () => null
   };
   service.call = (r, ms) => { const a = r?.action || '';
     if (a === 'home') return call(r, ms).then(m => { for (const g of m.games || []) Object.assign(g, { cover }, g.title === 'あそんだゲーム' ? { vndbId: 'v97', lastPlayedAt: Date.now() - 6e4, readingSeconds: 2160, characters: 4731 } : { vndbId: 'v3' }); return m; });
@@ -67,7 +67,7 @@ test('大卡：满屏文字的截图不当大图，玩过的写「接着玩」�
   await evaluate(`document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});1`);
   const open = async title => { await evaluate(`[...document.querySelectorAll('.hc-card')].find(c=>c.getAttribute('aria-label').startsWith(${JSON.stringify(title)}))?.click(),1`);
     await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent===${JSON.stringify(title)}&&` + OPEN + `&&!!document.querySelector('.hc-card.is-info .hc-shot.in')`, '翻开 ' + title); await sleep(700);
-    return evaluate(`(()=>{const c=document.querySelector('.hc-card.is-info'),i=c.querySelector('.hc-shot');return {mode:c.dataset.mode,src:i.src,small:[...c.querySelectorAll('.hc-thumb:not([hidden]) img')].map(n=>n.src),button:c.querySelector('.dh-primary').textContent,by:[...c.querySelectorAll('.hc-by>span')].map(n=>n.textContent)};})()`); };
+    return evaluate(`(()=>{const c=document.querySelector('.hc-card.is-info'),i=c.querySelector('.hc-shot');return {mode:c.dataset.mode,src:i.src,small:[...c.querySelectorAll('.hc-thumb:not([hidden]) img')].map(n=>n.src),button:c.querySelector('.dh-primary').textContent,by:[...c.querySelectorAll('.hc-by .meta-line>span')].map(n=>n.textContent)};})()`); };
   const name = { [page]: '满屏文字', [line]: '带台词', [clean]: '没有字', [kept]: '自己玩时留下的', [cover]: '封面' }, seen = one => [one.mode, name[one.src], one.small.map(src => name[src])];
 
   await t.test('有没有字的截图时，满屏文字的哪儿都不放', async () => assert.deepEqual(seen(await open('もじのおおいゲーム')), ['shots', '没有字', ['没有字', '没有字']]));

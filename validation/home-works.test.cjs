@@ -40,12 +40,12 @@ test('进度：四种类型都是一个主数字加一句说明；游戏写真�
 
 test('长度：没有资料就是空，那一行不出现；库里的小说写手头这本有多长', () => {
   const length = (work, locale = 'zh') => W.lengthOf(work, locale);
-  assert.equal(length({ kind: 'video', count: 11, minutes: 46 }), '11 集，每集 46 分钟');
-  assert.equal(length({ kind: 'video', count: 1, minutes: 124 }), '124 分钟');
-  assert.equal(length({ kind: 'game', minutes: 372 }), '约 6 小时');
-  assert.equal(length({ kind: 'novel', count: 26, own: { chars: 0, chapterCount: 286 } }), '286 话');
-  assert.equal(length({ kind: 'manga', count: 15 }), '15 卷');
-  for (const kind of ['game', 'video', 'manga', 'novel']) assert.equal(length({ kind }), '', kind);
+  assert.deepEqual(length({ kind: 'video', count: 11, minutes: 46 }), ['11 集', '每集 46 分钟']);
+  assert.deepEqual(length({ kind: 'video', count: 1, minutes: 124 }), ['124 分钟']);
+  assert.deepEqual(length({ kind: 'game', minutes: 372 }), ['约 6 小时']);
+  assert.deepEqual(length({ kind: 'novel', count: 26, own: { chars: 0, chapterCount: 286 } }), ['286 话']);
+  assert.deepEqual(length({ kind: 'manga', count: 15 }), ['15 卷']);
+  for (const kind of ['game', 'video', 'manga', 'novel']) assert.deepEqual(length({ kind }), [], kind);
 });
 
 test('库里的书用本机存着的在线信息补齐；没有信息的照样能用，不编', () => {

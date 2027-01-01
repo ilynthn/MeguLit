@@ -40,7 +40,7 @@ test('首页把四种类型混着推荐：只有正在学的语言、类型写�
     novel_shelf: () => ({ books: [book('n1', 'よんでいるしょうせつ', 'novel'), book('c1', 'よんでいるまんが', 'comic')], collections: [], totals: {}, categoryLabels: {} }),
     novel_progress_excerpt: () => ({ chapterIdx: 2, chapterTitle: '第三話', paragraphs: [{ text: 'これは本文です。', ruby: [] }] }),
     charts_view: () => ({ state: 'ok', items: [] }), home_image: r => /vndb\.org\/s/.test(r.url) ? wide : cover, home_synopsis: () => ({ text: LONG, lang: 'zh' }), home_subject: () => null, home_scenes: () => ({ files: [] }),
-    learning_languages: () => [{ language: 'ja' }], novel_wish_find: () => ({}), video_detail: () => null, work_difficulty: () => null, detail_banner: () => null
+    learning_languages: () => [{ language: 'ja' }], novel_wish_find: () => ({}), video_detail: () => null, detail_banner: () => null
   };
   service.call = (r, ms) => { const a = r?.action || ''; asked.push(r);
     if (a === 'home') return call(r, ms).then(m => { for (const g of m.games || []) Object.assign(g, { cover, vndbId: 'v50', lastPlayedAt: now - 120, readingSeconds: 2160, characters: 4731 }); return m; });
@@ -57,21 +57,27 @@ test('首页把四种类型混着推荐：只有正在学的语言、类型写�
   await until(OPEN + `&&document.querySelectorAll('.hd-langs button').length>1`, '首页发牌，语言分区列出来');
   await evaluate(`document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});localStorage.setItem('megulit-learning-language','ja');1`);
 
+  /* 作品下面的小字：拿出每一项、两项之间隔多远、有没有串起来的标点 */
+  const check = `window.metaCheck=()=>{const lines=[...document.querySelectorAll('.hc-card.is-info :is(.hc-by,.hc-facts dd,.hc-now dd),.hd-item em,.hd-cap-sub,.hd-line,.hd-pc small,.hd-go-card small')].filter(n=>n.getClientRects().length&&n.textContent.trim());
+    return {many:lines.filter(n=>n.querySelectorAll('.meta-line>span').length>1).length,joined:lines.map(n=>n.textContent).filter(x=>/[，、·・|]|, /.test(x)),
+      gaps:[...new Set(lines.flatMap(n=>{const all=[...n.querySelectorAll('.meta-line>span')].map(x=>x.getBoundingClientRect());return all.slice(1).filter((r,i)=>Math.abs(r.top-all[i].top)<2).map((r,i)=>Math.round(r.left-all[i].right));}))]};};1`; await evaluate(check);
+  const spaced = (small, where) => { assert.deepEqual(small.joined, [], where + '小字不用逗号、点号串起来'); assert.ok(small.many > 3, where + '有几项的小字：' + JSON.stringify(small)); assert.ok(small.gaps.length && small.gaps.every(gap => gap >= 10 && gap <= 14), where + '每项隔开约 12px：' + small.gaps); };
   const state = () => evaluate(`(()=>{const all=s=>[...document.querySelectorAll(s)].filter(n=>n.getClientRects().length),txt=s=>all(s).map(n=>n.textContent.trim());
     return {part:txt('.hd-parts [aria-selected="true"]')[0],langs:txt('.hd-langs button'),lang:txt('.hd-langs [aria-selected="true"]')[0],forms:txt('.hd-forms button'),
-      cards:[...document.querySelectorAll('.hc-card')].map(c=>c.getAttribute('aria-label').split('，')),tags:[...document.querySelectorAll('.hc-card .hc-tag')].map(n=>n.textContent),items:txt('.hd-item b'),lines:txt('.hd-item em'),go:txt('.hd-go-card small')};})()`);
+      cards:[...document.querySelectorAll('.hc-card')].map(c=>c.getAttribute('aria-label').split('，')),tags:[...document.querySelectorAll('.hc-card .hc-tag')].map(n=>n.textContent),items:txt('.hd-item b'),lines:txt('.hd-item em'),go:txt('.hd-go-card small'),small:window.metaCheck()};})()`);
   const first = await state();
   assert.deepEqual([first.part, first.lang, first.langs], ['全部', '日语', ['日语', '英语']], '默认混着推荐，停在正在学的语言；只列有内容的语言');
   assert.ok(first.cards.every(([title]) => /[ぁ-ヿ]/.test(title)), '只推荐日语的；看不出原文语言的「三体」不冒充：' + JSON.stringify(first.cards));
   assert.deepEqual(first.cards.slice(0, 4).map(([, kind]) => kind).sort(), ['小说', '漫画', '游戏', '番剧'].sort(), '前四张四种类型各一张');
   assert.deepEqual([...new Set(first.tags)].sort(), ['小说', '日剧', '漫画', '游戏', '电影', '番剧'].sort(), '牌上写清楚具体是什么，不笼统写影视');
   assert.ok(first.lines.every(line => /^(游戏|番剧|日剧|电影|漫画|小说)/.test(line)), '下面的列表也写具体类型：' + first.lines);
-  assert.ok(first.go.some(line => /^番剧，第 2 集，还剩 14:40$/.test(line)), '接着上次的写着看到哪了：' + first.go);
+  assert.ok(first.go.some(line => /^番剧 第 2 集 还剩 14:40$/.test(line)), '接着上次的写着看到哪了：' + first.go);
+  spaced(first.small, '中文');
 
   const open = async title => { await evaluate(`[...document.querySelectorAll('.hc-card')].find(c=>c.getAttribute('aria-label').startsWith(${JSON.stringify(title)}))?.click(),1`);
     await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent===${JSON.stringify(title)}&&` + OPEN, '翻开 ' + title); await sleep(300);
     return evaluate(`(()=>{const c=document.querySelector('.hc-card.is-info'),t=c.querySelector('.hc-text'),b=t.getBoundingClientRect(),now=c.querySelector('.hc-now'),syn=c.querySelector('.hc-syn'),strong=now?.querySelector('strong'),s=strong&&getComputedStyle(strong);
-      return {blocks:[...t.children].map(n=>n.classList[0]),ruby:!!t.querySelector('ruby,rt'),by:[...c.querySelectorAll('.hc-by>span')].map(n=>n.textContent),facts:[...c.querySelectorAll('.hc-facts>div')].map(n=>n.dataset.fact),
+      return {blocks:[...t.children].map(n=>n.classList[0]),ruby:!!t.querySelector('ruby,rt'),by:[...c.querySelectorAll('.hc-by .meta-line>span')].map(n=>n.textContent),facts:[...c.querySelectorAll('.hc-facts>div')].map(n=>n.dataset.fact),
         syn:syn.hidden?'':syn.textContent,lines:syn.hidden?0:Math.round(syn.offsetHeight/parseFloat(getComputedStyle(syn).lineHeight)),mask:getComputedStyle(syn).maskImage,fits:t.scrollHeight<=t.clientHeight+1,
         now:now?{text:[strong.textContent,now.querySelector('dd').textContent.slice(strong.textContent.length)],at:[Math.round(strong.getBoundingClientRect().left-b.left),Math.round(b.bottom-now.getBoundingClientRect().bottom)],look:[s.fontSize,s.fontWeight,s.color].join(' '),bar:!!now.querySelector('progress,[role=progressbar],i')}:null};})()`); };
 
@@ -92,6 +98,7 @@ test('首页把四种类型混着推荐：只有正在学的语言、类型写�
   assert.deepEqual([empty.by, empty.facts, empty.syn, empty.now], [['漫画'], [], '', null], '几乎没资料时，没有的行都不出现');
   for (const one of [...Object.values(started), plain, drama, empty]) { assert.equal(one.ruby, false, '右栏没有例句'); assert.ok(one.fits, '放得下：' + JSON.stringify(one)); assert.ok(one.blocks.every(name => ['hc-head', 'hc-facts', 'hc-syn', 'hc-foot'].includes(name)), '没有多出来的块：' + one.blocks); }
   assert.ok(!asked.some(r => r.action === 'sentences'), '也不去取例句');
+  assert.ok(!asked.some(r => r.action === 'work_difficulty') && !await evaluate(`/难度/.test(document.querySelector('.hd').textContent)`), '首页不问、也不写难度');
 
   /* 影视分区：番剧、日剧、电影直接点，只列有内容的 */
   await evaluate(`document.querySelector('.hd-parts [data-part="video"]').click()`);
@@ -117,4 +124,11 @@ test('首页把四种类型混着推荐：只有正在学的语言、类型写�
   assert.equal(await evaluate(`localStorage.getItem('megulit-learning-language')`), 'ja', '不改用户的学习语言');
   await evaluate('location.reload()'); await sleep(500);
   await until(english, '重新打开还停在英语');
+  /* 英文、日文界面的小字也一样 */
+  await evaluate(`document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});localStorage.setItem('megulit.homeLanguage','ja');1`);
+  for (const [language, tag] of [['en', 'en'], ['ja', 'ja']]) {
+    await service.call({ action: 'save_preferences', values: { language } }); await evaluate('location.reload()'); await sleep(500);
+    await until(`document.documentElement.lang.startsWith('${tag}')&&document.querySelectorAll('.hd-item em .meta-line').length>1&&` + OPEN, '界面换成 ' + language);
+    await evaluate(check); spaced((await state()).small, language);
+  }
 });

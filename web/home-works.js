@@ -45,13 +45,14 @@ export function progressOf(work, locale) {
   if (work.kind === 'manga') { const main = o.volume?.number ? p.volume(o.volume.number) : o.chapterCount > 1 ? p.chapter((b.chapterIdx || 0) + 1) : ''; const rest = b.page > 0 ? p.page(b.page + 1) : percent ? p.percent(percent) : ''; return main || rest ? { main: main || rest, rest: main ? rest : '' } : null; }
   return { main: percent ? p.percent(percent) : p.chapter((b.chapterIdx || 0) + 1), rest: percent ? work.chapterTitle || (o.chapterCount > 1 ? p.chapter((b.chapterIdx || 0) + 1) : '') : work.chapterTitle || '' };
 }
-/* 右栏「长度」 */
+/* 右栏「长度」：一项或几项，没有就是空的 */
 const LENGTH = {
-  zh: { episodes: (n, m) => m ? `${n} 集，每集 ${m} 分钟` : `${n} 集`, minutes: m => `${m} 分钟`, hours: h => `约 ${h} 小时`, volumes: n => `${n} 卷`, chapters: n => `${n} 话`, chars: n => n >= 1e4 ? `${Math.round(n / 1e3) / 10} 万字` : `${n} 字` },
-  en: { episodes: (n, m) => m ? `${n} episodes, ${m} min each` : `${n} episodes`, minutes: m => `${m} min`, hours: h => `About ${h} hours`, volumes: n => n === 1 ? '1 volume' : `${n} volumes`, chapters: n => `${n} chapters`, chars: n => `${n.toLocaleString('en')} characters` },
-  ja: { episodes: (n, m) => m ? `全${n}話、1話${m}分` : `全${n}話`, minutes: m => `${m}分`, hours: h => `約${h}時間`, volumes: n => `${n}巻`, chapters: n => `全${n}話`, chars: n => n >= 1e4 ? `${Math.round(n / 1e3) / 10}万字` : `${n}字` }
+  zh: { episodes: (n, m) => [`${n} 集`, m && `每集 ${m} 分钟`], minutes: m => `${m} 分钟`, hours: h => `约 ${h} 小时`, volumes: n => `${n} 卷`, chapters: n => `${n} 话`, chars: n => n >= 1e4 ? `${Math.round(n / 1e3) / 10} 万字` : `${n} 字` },
+  en: { episodes: (n, m) => [`${n} episodes`, m && `${m} min each`], minutes: m => `${m} min`, hours: h => `About ${h} hours`, volumes: n => n === 1 ? '1 volume' : `${n} volumes`, chapters: n => `${n} chapters`, chars: n => `${n.toLocaleString('en')} characters` },
+  ja: { episodes: (n, m) => [`全${n}話`, m && `1話${m}分`], minutes: m => `${m}分`, hours: h => `約${h}時間`, volumes: n => `${n}巻`, chapters: n => `全${n}話`, chars: n => n >= 1e4 ? `${Math.round(n / 1e3) / 10}万字` : `${n}字` }
 };
-export function lengthOf(work, locale) {
+export function lengthOf(work, locale) { return [lengthParts(work, locale)].flat().filter(Boolean); }
+function lengthParts(work, locale) {
   const l = LENGTH[locale] || LENGTH.zh;
   if (work.kind === 'game') return work.minutes >= 60 ? l.hours(Math.round(work.minutes / 60)) : work.minutes > 0 ? l.minutes(work.minutes) : '';
   if (work.kind === 'video') return work.count > 1 ? l.episodes(work.count, work.minutes) : work.minutes > 0 ? l.minutes(work.minutes) : '';

@@ -174,18 +174,15 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 .hd .is-long .hc-title{font-size:var(--hc-long);line-height:var(--hc-long-lh)}
 .hc-sub,.hc-by{font-size:var(--hc-sub);line-height:var(--hc-sub-lh);color:var(--hd-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hc-sub,.hc-by{margin-top:4px!important}
-.hc-by{display:flex;gap:4px 16px}
 .hd .hc-text dl,.hd .hc-text dd,.hd .hc-text dt{margin:0}
 .hc-facts{display:grid;gap:calc(var(--hc-facts) + var(--hc-row,0px))}
 :is(.hc-facts,.hc-now)>div{display:grid;grid-template-columns:3em minmax(0,1fr);gap:20px;align-items:baseline;font-size:var(--hc-sub);line-height:var(--hc-sub-lh)}
 :root[lang^=en] :is(.hc-facts,.hc-now)>div{grid-template-columns:4.5em minmax(0,1fr)}:root[lang^=ja] :is(.hc-facts,.hc-now)>div{grid-template-columns:5em minmax(0,1fr)}
 .hc-text dt{color:var(--hd-ink-2);white-space:nowrap}
 .hc-text dd{min-width:0;color:var(--hd-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hc-facts dd>span:not(.hc-level){margin-right:16px}
 .hc-text dd strong{margin-right:12px;font-weight:700;color:var(--hc-gold);font-variant-numeric:tabular-nums}
 .hc-facts dd strong{font-size:var(--hc-score);line-height:var(--hc-score-lh)}
 .hc-table{--hc-gold:#edb56e}
-.hc-level{display:inline-flex;gap:4px;margin-left:12px;vertical-align:2px}.hc-level i{width:12px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--hd-ink) 20%,transparent)}.hc-level i.on{background:var(--hc-gold)}
 /* 封面那种牌右栏很宽：简介一行最多约 40 字 */
 .hc-syn{max-width:40em;font-size:var(--hc-syn);line-height:var(--hc-syn-lh);color:color-mix(in srgb,var(--hd-ink) 86%,transparent);text-wrap:pretty}
 .hc-syn:empty{display:none}
