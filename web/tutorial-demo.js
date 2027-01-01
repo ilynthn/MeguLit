@@ -7,7 +7,7 @@
 
 const T = {
   zh: { game: '桜の約束', name: '春香', menuTabs: { translate: '翻译', text: '文字', calibrate: '校准', embed: '内嵌', study: '学习', voice: '语音', log: '记录', hotkeys: '热键' },
-    sync: '校准当前句', drag: '拖动文本框', save: '保存本作品设置', back: '回到原字位置', jpSize: '日文字号', shrink: '译文放不下时自动缩小', sub: ['日文', '中文', '注音', '颜色', '间距'],
+    sync: '校准当前句', drag: '拖动文本框', save: '保存本作品设置', back: '回到原字位置', jpSize: '原文字号', shrink: '译文放不下时自动缩小', sub: ['原文', '译文', '注音', '颜色', '间距'],
     engine: '翻译引擎', zero: '零延迟翻译（汉化脚本）', prompt: '自定义提示词', hotkeyRows: ['开关菜单', '隐藏 / 显示', '绑定窗口'], tour: '教程',
     pos: '名词', mean: '天气', saveWord: '收藏', saveLine: '整句', anki: 'Anki', added: '已加入', cn: '今天天气真好呢。', human: '✦ 汉化', start: 'はじめから', cont: 'つづきから',
     tabs: ['首页', '库', '小说', '学习'], util: ['教程', '设置', '遇到问题？点这里反馈'], search: '搜索游戏', add: '添加游戏', exe: '选择游戏程序', exeSub: '游戏文件夹里的 .exe', remote: '外部网站 / NAS / 网盘', remoteSub: '正版商店、网页目录、网盘',
@@ -21,7 +21,7 @@ const T = {
     comicMode: '原图点读', report: '问题反馈', extract: '提取日志', upload: '上传', problem: '遇到什么问题了？', zip: 'MeguLit日志.zip', chat: ['魔女之旅 第二章 没有字', '[截图]', 'MeguLit日志.zip'], want: '想玩的游戏', submit: '提交',
     ankiDl: '下载 Anki', addon: '获取插件', code: '代码', restart: '重启 Anki', study: '学习', tool: '换成日文', blackHint: '画面黑了，声音还在', mojibake: '縺薙ｓ縺ｫ縺｡縺ｯ', backTitle: 'タイトルに戻りますか？', ime: '输入法：全屏下不能组字，可以粘贴' },
   en: { game: 'Sakura no Yakusoku', name: 'Haruka', menuTabs: { translate: 'Translate', text: 'Text', calibrate: 'Calibration', embed: 'Embedding', study: 'Study', voice: 'Voice', log: 'Log', hotkeys: 'Hotkeys' },
-    sync: 'Calibrate current line', drag: 'Drag text box', save: 'Save for this game', back: 'Back to game position', jpSize: 'Japanese size', shrink: 'Shrink translation to fit', sub: ['Japanese', 'Translation', 'Furigana', 'Colours', 'Spacing'],
+    sync: 'Calibrate current line', drag: 'Drag text box', save: 'Save for this game', back: 'Back to game position', jpSize: 'Original text size', shrink: 'Shrink translation to fit', sub: ['Original', 'Translation', 'Furigana', 'Colours', 'Spacing'],
     engine: 'Translator', zero: 'Zero-latency translation', prompt: 'Custom prompt', hotkeyRows: ['Menu', 'Hide / show', 'Bind window'], tour: 'Tutorial',
     pos: 'noun', mean: 'weather', saveWord: 'Save', saveLine: 'Line', anki: 'Anki', added: 'Added', cn: 'Nice weather today, isn’t it?', human: '✦ Fan translation', start: 'はじめから', cont: 'つづきから',
     tabs: ['Home', 'Library', 'Novels', 'Learn'], util: ['Tutorial', 'Settings', 'Send feedback'], search: 'Search games', add: 'Add game', exe: 'Choose the game program', exeSub: 'The .exe in the game folder', remote: 'Websites / NAS / Cloud drive', remoteSub: 'Official stores, web folders, drives',
@@ -35,7 +35,7 @@ const T = {
     comicMode: 'Look up on image', report: 'Report a problem', extract: 'Extract logs', upload: 'Upload', problem: 'What went wrong?', zip: 'MeguLit-logs.zip', chat: ['No text in chapter 2', '[screenshot]', 'MeguLit-logs.zip'], want: 'Request a game', submit: 'Submit',
     ankiDl: 'Download Anki', addon: 'Get Add-ons', code: 'Code', restart: 'Restart Anki', study: 'Study now', tool: 'Switch to Japanese', blackHint: 'Black picture, the sound still plays', mojibake: '縺薙ｓ縺ｫ縺｡縺ｯ', backTitle: 'タイトルに戻りますか？', ime: 'Full screen: no IME composing, paste works' },
   ja: { game: '桜の約束', name: '春香', menuTabs: { translate: '翻訳', text: '文字', calibrate: '調整', embed: '埋め込み', study: '学習', voice: '音声', log: 'ログ', hotkeys: 'ホットキー' },
-    sync: '現在の文を調整', drag: 'テキスト枠をドラッグ', save: 'この作品の設定を保存', back: '元の位置に戻す', jpSize: '日本語の文字サイズ', shrink: '収まらない訳文を自動で縮小', sub: ['日本語', '中国語', 'ふりがな', '色', '間隔'],
+    sync: '現在の文を調整', drag: 'テキスト枠をドラッグ', save: 'この作品の設定を保存', back: '元の位置に戻す', jpSize: '原文の文字サイズ', shrink: '収まらない訳文を自動で縮小', sub: ['原文', '訳文', 'ふりがな', '色', '間隔'],
     engine: '翻訳エンジン', zero: 'ゼロ遅延翻訳', prompt: 'カスタムプロンプト', hotkeyRows: ['メニュー', '隠す / 出す', 'ウィンドウを紐付け'], tour: 'チュートリアル',
     pos: '名詞', mean: 'weather', saveWord: '保存', saveLine: '文', anki: 'Anki', added: '追加済み', cn: 'Nice weather today, isn’t it?', human: '✦ 翻訳パッチ', start: 'はじめから', cont: 'つづきから',
     tabs: ['ホーム', 'ライブラリ', '小説', '学習'], util: ['チュートリアル', '設定', '困ったときはこちら'], search: 'ゲームを検索', add: 'ゲームを追加', exe: 'ゲームのプログラムを選ぶ', exeSub: 'ゲームフォルダーの .exe', remote: '外部サイト / NAS / クラウド', remoteSub: '公式ストア・Web フォルダー・クラウド',

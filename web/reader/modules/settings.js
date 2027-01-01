@@ -124,14 +124,14 @@
     dialog.innerHTML = `<form>
       <h3>阅读设置</h3>
       <small>Alt+M 绑定当前游戏窗口，Alt+T 开关菜单<br>Alt+H 一键开关内嵌和全部 MeguLit 覆盖</small>
-      <label><input name="enabled" type="checkbox">启用中文翻译</label>
+      <label><input name="enabled" type="checkbox">启用翻译</label>
       <label><input name="transparent" type="checkbox">背景全透明（绑定游戏后固定开启）</label>
       <details><summary>自定义译文字体与颜色</summary>
       <small>在「游戏风格」中选自定义后生效</small>
       <label>字体<select name="font"><option value="Microsoft YaHei">微软雅黑</option><option value="DengXian">等线</option><option value="SimSun">宋体</option><option value="KaiTi">楷体</option><option value="Noto Sans SC">思源黑体（需已安装）</option><option value="inherit">跟随主题字体</option></select></label>
       <div class="megulit-cn-grid"><label>字号（px）<input name="size" type="number" min="10" max="60" required></label><label>文字颜色<input name="color" type="color"></label></div>
       <label><input name="themeColor" type="checkbox">颜色跟随 MeguLit 主题</label>
-      <label style="display:none"><input name="bold" type="checkbox">加粗中文</label>
+      <label style="display:none"><input name="bold" type="checkbox">加粗译文</label>
       </details>
       <label class="megulit-script-toggle"><input name="scriptTranslation" type="checkbox">零延迟翻译（汉化脚本）</label><p class="hint megulit-script-hint">当前作品已用汉化脚本：能对上的句子直接用汉化组译文（零延迟），翻译引擎只翻对不上的句子</p><label>翻译引擎<select name="provider"><option value="google">Google 免费</option><option value="bing">Bing / Microsoft Translator API</option><option value="deepseek">DeepSeek API</option><option value="deepl">DeepL API</option><option value="gpt">GPT / OpenAI 兼容接口</option></select></label>
       <div class="megulit-cn-gpt">
