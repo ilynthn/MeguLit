@@ -15,6 +15,8 @@ module.exports={
     is the line, and the lines still on screen are drawn together, each on its own rows */
  uncalibrated:{/* the engine layer reports the places */placement:{calibrateThenHide:false},page:{engineRows:true,reportClear:true,rowContinues:true,lineWithoutWait:true,engineRowsFit:true,pageVerdict:true,scriptWindow:true},
   source:{drawnPieces:true,labelRecheck:true,joinWraps:true},
+  /* 2027-01-02 options that are buttons of a plugin: named by the script, looked for on the picture (core/krkr-choice-page.cjs) */
+  choice:{afterClear:true},
   /* 2026-12-25 (KAG3, cloud run): the first line of every start was shown by the game itself for 2 s, to be looked at before the hide. The message layer
      draws it invisible and says where it stands, from the first line on; one that never says so gives way after three lines (core/hook-native.cjs placesMissing) */
   hide:{preflight:false,giveBack:true,engineAlone:true,awayWithoutLine:true,engineResync:true,engineOpenLine:true},

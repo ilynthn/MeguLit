@@ -8,7 +8,8 @@
 //!   (`[hisout txt="- name -"]`, `[name text=…]`): macros are read from every script of the game first.
 //! - Colour: `[font color=0xRRGGBB]` until `[resetfont]` or the next page, also from macros.
 //! - Ruby: `[ruby text="よみ"]漢`, and `[漢字'よみ]` macros; a tag named in Japanese prints its name.
-//! - Choices: `[link …]text[endlink]` and `[seladd text=…]`, grouped until `[s]`.
+//! - Choices: `[link …]text[endlink]`, `[seladd text=…]` and a macro of the game called with the words and the label
+//!   they jump to (`[select_button text=… target=*…]`), grouped until `[s]` or a macro that stops there.
 //! - TJS between `[iscript]` and `[endscript]`, macro bodies and comments are not text.
 
 use crate::model::{Choice, ChoiceOption, Line, Script};
@@ -24,6 +25,8 @@ pub struct MacroInfo {
     pub sets_color: bool,
     /// The macro only marks narration (sets a speaker slot but shows no name).
     pub narration: bool,
+    /// The macro stops the script (`[s]`): it ends a menu.
+    pub stops: bool,
 }
 
 /// One tag: name and attributes (values unquoted).
@@ -201,6 +204,7 @@ pub fn collect_macros(text: &str, into: &mut HashMap<String, MacroInfo>) {
                     !v.is_empty() && !v.starts_with(['&','%'])).cloned();
                 info.narration = true;
             }
+            "s" => info.stops = true,
             _ => {}
         }
     }
@@ -681,6 +685,16 @@ impl<'m> State<'m> {
                         if info.sets_color {
                             self.color = info.color.clone();
                         }
+                        // SelectPlugin, ButtonLinkPlugin and the like draw the option on a layer of their own; every one of their
+                        // macros is called with the words and a label of this script
+                        let given = |key: &str| tag.attrs.get(key).map(|v| v.trim()).filter(|v| !v.is_empty() && !v.starts_with(['&', '%']));
+                        if let (Some(t), Some(label)) = (given("text"), given("target").filter(|v| v.starts_with('*'))) {
+                            let target = format!("{}{}", given("storage").unwrap_or(""), label);
+                            self.pending_options.push(ChoiceOption { text: t.to_string(), target: Some(target), conditional: tag.attrs.contains_key("cond"), ..Default::default() });
+                        }
+                        if info.stops {
+                            self.flush_choice();
+                        }
                     } else if tag.attrs.is_empty() && tag.name.chars().next().map_or(false, is_japanese) {
                         // only a bare Japanese tag prints (a sprite command such as [女中 storage=…] does not)
                         // [輝夜] prints the word; [漢字'よみ] prints 漢字 with its reading
@@ -956,6 +970,33 @@ mod tests {
         assert_eq!(s.choices[0].after, 0);
         let o: Vec<(&str, Option<&str>)> = s.choices[0].options.iter().map(|o| (o.text.as_str(), o.target.as_deref())).collect();
         assert_eq!(o, vec![("右へ行く", Some("*a")), ("左へ行く", Some("b.ks"))]);
+    }
+
+    #[test]
+    fn options_given_to_a_macro_of_the_game() {
+        let mut m = HashMap::new();
+        collect_macros(
+            "@macro name=select_start\n@eval exp=\"open(mp)\"\n@endmacro\n\
+             @macro name=select_button\n@eval exp=\"button(mp)\"\n@endmacro\n\
+             @macro name=select_end\n@eval exp=\"show()\"\n@s cond=\"mp.stop === void || mp.stop\"\n@endmacro\n\
+             [macro name=blink][eval exp=\"links.addLink(mp)\"][endmacro]\n\
+             [macro name=say][voice storage=%storage][endmacro]\n",
+            &mut m,
+        );
+        let s = parse(
+            "どちらへ行こうか。[p][cm]\n\
+             [select_start]\n\t[select_button text=海へ行く！ target=*sea top=100 graphic=\"枠\"]\n\
+             \t[select_button text=\"山へ行く\" storage=b.ks target=*hill cond=\"f.a\"]\n[select_end]\n\
+             *sea\n[say text=\"波の音\" storage=\"v01\"]海だ。[p][cm]\n\
+             [blink text=\"泳ぐ\" target=\"*swim\"][blink text=\"帰る\" target=\"*home\"]\n[s]\n",
+            &m,
+        );
+        assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), vec!["どちらへ行こうか。", "海だ。"]);
+        let got: Vec<_> = s.choices.iter().map(|c| (c.after, c.options.iter().map(|o| (o.text.as_str(), o.target.as_deref().unwrap(), o.conditional)).collect::<Vec<_>>())).collect();
+        assert_eq!(got, vec![
+            (0, vec![("海へ行く！", "*sea", false), ("山へ行く", "b.ks*hill", true)]),
+            (1, vec![("泳ぐ", "*swim", false), ("帰る", "*home", false)]),
+        ]);
     }
 
     #[test]

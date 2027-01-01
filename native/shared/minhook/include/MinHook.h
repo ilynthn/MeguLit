@@ -177,6 +177,14 @@ extern "C" {
     // Applies all queued changes in one go.
     MH_STATUS WINAPI MH_ApplyQueued(VOID);
 
+    // MeguLit local patch (2027-01-02): a module of the process was unloaded, and one was loaded. Hooks in the first are
+    // kept as they are without touching its memory; if the same module (`module`: any number that tells it from others, 0:
+    // unknown) is loaded again, they stand in it again, wherever it is, under the address and the "original" the caller has.
+    // Both are made for the loader's notification (LdrRegisterDllNotification).
+    // Return value: how many hooks went / stand again; pFailed: how many could not.
+    UINT WINAPI MH_ModuleOut(LPVOID pBase, SIZE_T size, UINT64 module);
+    UINT WINAPI MH_ModuleIn(LPVOID pBase, SIZE_T size, UINT64 module, UINT *pFailed);
+
     // Translates the MH_STATUS to its name as a string.
     const char *WINAPI MH_StatusToString(MH_STATUS status);
 

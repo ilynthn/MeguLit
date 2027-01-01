@@ -885,6 +885,7 @@ int main()
     {
       auto setText = (int(__cdecl *)(int, void *))GetProcAddress(lib, "SP_SetTextSprite");
       MH_Initialize();
+      ModuleReturn::Start([](const ModuleReturn::Said &) {});
       TextHookAt = (FARPROC)setText;
       MH_CreateHook((void *)setText, (void *)&TextHookGate, (void **)&TextHookNext); MH_EnableHook((void *)setText);
       Control c = {}; c.lib[K_SPRITE].set = true; strcpy_s(c.lib[K_SPRITE].name, "StoatSpriteEngine");
@@ -896,6 +897,22 @@ int main()
       InterlockedExchange(&AliceDraw::On, 1); AliceDraw::Drain(); Logs.clear();
       MeguLitVmMessage(line, 5); setText(5000, &t); AliceDraw::Drain();
       Check(Logged("on: the script machine") && Logged("ev=msg"), "a character the game sets is seen through the library's own export");
+      // S49: on its way to the title the game unloads its libraries and loads them again, at another address
+      for (int round = 0; round < 2; round++)
+      {
+        void *was = (void *)lib; FreeLibrary(lib);
+        void *taken = round ? VirtualAlloc(was, 0x1000, MEM_RESERVE, PAGE_NOACCESS) : nullptr;
+        lib = LoadLibraryA("StoatSpriteEngine.dll");
+        Check(lib && (round ? taken && (void *)lib != was : true), round ? "the library is loaded again somewhere else" : "the library is loaded again");
+        setText = (int(__cdecl *)(int, void *))GetProcAddress(lib, "SP_SetTextSprite");
+        auto frame = (int(__cdecl *)())GetProcAddress(lib, "Update");
+        auto rate = (int(__cdecl *)(int))GetProcAddress(lib, "SP_GetBlendRate");
+        Logs.clear(); frame(); AliceDraw::Drain();
+        Check(Logged("ev=gone") && AliceDraw::NP == 0, "the characters of before went with it");
+        AliceDraw::Hide = 1; Logs.clear(); MeguLitVmMessage(line, 5); setText(5000, &t); for (int n = 0; n < 4; n++) { Sleep(20); frame(); } AliceDraw::Drain();
+        Check(Logged("ev=msg") && Logged("5000:0:1:") && S::Rate(5000) == 0 && rate(5000) == 255, "the first message after that is read and hidden as before");
+        AliceDraw::Hide = 0; frame();
+      }
       InterlockedExchange(&AliceDraw::On, 0);
     }
   }

@@ -393,8 +393,6 @@ html:not(#u):not(#v) body .main .record .word-source .link-button{box-shadow:non
 html:not(#u):not(#v) body dialog.game-dialog :is(button,input,textarea):focus-visible{outline:0!important}
 html:not(#u):not(#v) body dialog.game-dialog :is(.dev-notice-form>input,.feedback-text,.feedback-contact):focus{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--g-gold) 55%,transparent)!important}
 html:not(#u):not(#v) body dialog.game-dialog .dev-notice-updates li{line-height:1.7;padding-block:2px}
-/* scrolled content fades out under the top bar instead of being cut */
-html:not(#u):not(#v) body .workspace>.main:not(.home-page):not(.field-page):not([data-kids~="tabs"]):not([data-kids~="dtv-bg"]){-webkit-mask:linear-gradient(transparent 0,#000 14px);mask:linear-gradient(transparent 0,#000 14px)}
 /* library: titles end in an ellipsis while still; the list fades under its head band */
 html:not(#u):not(#v) body .main .mq-box:not(:hover) .mq{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transform:none!important;animation:none!important}
 html:not(#u):not(#v) body .lib-list .library-grid{-webkit-mask:linear-gradient(transparent 0,#000 18px);mask:linear-gradient(transparent 0,#000 18px)}
@@ -1292,11 +1290,8 @@ html:not(#u):not(#v):not(#w):not(#x) body .settings-content .setting-slider inpu
 
 /* settings: label and control close together — the content column is at most 960px */
 
-/* hard faults: the grammar step bar is solid down to the window edge; the scroller fades at its top edge so headings
-   are not cut; the library's floating bar is frosted so it reads above the wall */
-
-html:not(#u):not(#v):not(#w):not(#x) body .workspace>.main:not(.home-page):not([data-page=learning]){-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 22px);mask-image:linear-gradient(to bottom,transparent 0,#000 22px)}
-
+/* hard faults: the grammar step bar is solid down to the window edge; the library's floating bar is frosted so it reads
+   above the wall. .workspace>.main has no mask: a faded top edge lets the custom background through as a bright strip */
 
 /* numbers: lining and tabular everywhere numbers are shown; zero values step back */
 html:not(#u):not(#v):not(#w):not(#x) body :is(.ri-figure,.stat-value,.lb-score,.history-metrics dd,.grimoire-kpi b,.detail-figs dd){font-variant-numeric:lining-nums tabular-nums!important;font-feature-settings:"lnum" 1,"tnum" 1!important}

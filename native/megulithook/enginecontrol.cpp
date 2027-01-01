@@ -110,6 +110,7 @@ bool safeattach(ENGINE *m, const char *enginename)
 #include "NitroDraw.h" /* Nitroplus system.dll glyph routine: run records and the dialogue left undrawn, opt-in (draw.roles / draw.sourceHide) */
 #include "N2Text.h" /* Nitroplus N2System text blocks: paragraph records and the block left out of the frame, opt-in (draw.n2systemText) */
 #include "AliceDraw.h" /* AliceSoft System4 library calls: the message window's characters placed and kept unseen, opt-in (draw.aliceText) */
+#include "ModuleReturn.h" /* a DLL of the game that is unloaded and loaded again gets its hooks back */
 #include "LateModules.h" /* a game held at its first window loads its engine's DLLs after it: detection looks again */
 extern volatile LONG MeguLitVmHooked;                /* texthook.cc: AliceSoft's script machine is hooked */
 LONG MeguLitHookSlot();                              /* main.cc */
@@ -247,6 +248,10 @@ void HIJACK()
     DetectFirst();
     ReleaseSRWLockExclusive(&DetectLock);
 }
+static void ModuleBack(const ModuleReturn::Said &s)
+{
+    Msg::Log("ToMe_MODULE %S was loaded again at %p: %u hooks stand in it again, %u could not", s.name, (void *)s.base, s.back, s.failed);
+}
 static void DetectFirst()
 {
     static bool once = false;
@@ -254,6 +259,7 @@ static void DetectFirst()
         return;
     MeguLitRehijack = false;
     once = true;
+    ModuleReturn::Start(ModuleBack);
     GetModuleFileNameW(nullptr, processPath, MAX_PATH);
     processName = wcsrchr(processPath, L'\\') + 1;
 
