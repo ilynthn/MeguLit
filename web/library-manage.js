@@ -209,7 +209,9 @@ function settleSection() {
   if (prefs.section) return;
   const old = sectionFromKinds(filterSnapshot().kind);
   prefs.section = old.section;
-  if (old.section !== 'all') applyFilters({ ...filterSnapshot(), kind: old.kind });
+  /* 没有旧条件要换的不存：只是打开库，不该改写存着的偏好 */
+  if (old.section === 'all') return;
+  applyFilters({ ...filterSnapshot(), kind: old.kind });
   remember();
 }
 /* 在一个分区里存动态收藏夹：分区也是条件，换到「全部」打开还是这几类 */
