@@ -193,7 +193,7 @@ public sealed class GameSceneProbe : IDisposable {
   last=linePicture??baseline;lastBox=linePicture!=null?lineBox:baseBox;lastView=prior=priorBox=null;own=true;Settle();lineAt=at;fresh=0;
  }
  public void Line(){Line(DateTime.UtcNow);}
- public void Line(DateTime at){if(asked&&look&&!hidden)return;linePicture=lineBox=stood=stoodBox=null;alone=!touched&&(alone||(at-lineAt).TotalMilliseconds>=FreshMs[0]);own=touched=false;Settle();lineAt=at;fresh=0;}
+ public void Line(DateTime at){if(asked&&look&&!hidden)return;linePicture=lineBox=stood=stoodBox=beside=besideBox=null;alone=!touched&&(alone||(at-lineAt).TotalMilliseconds>=FreshMs[0]);own=touched=false;Settle();lineAt=at;fresh=0;}
  // The picture a page is compared with has to be this line's own: the last one read can be the line before it, on another scene, with
  // another face or name on the text window. Two pictures a line, once it stands and once a slow change of scene is over.
  static readonly int[] FreshMs={700,2000};
@@ -247,9 +247,14 @@ public sealed class GameSceneProbe : IDisposable {
   if(ClickPages&&!hidden&&baseline!=null&&inputAt!=DateTime.MinValue&&(at-inputAt).TotalMilliseconds<1900){optioned=true;candidateAt=boxAt=pageAt=DateTime.MinValue;changed=0;return;}
   Gave("options came",at);Beside(at);
  }
- // The options that came after the click are gone again.
- public void OptionsGone(){}
- void Beside(DateTime at){Settle();linePicture=lineBox=null;lineAt=at;fresh=0;}
+ // 2027-01-02 (S22, two of twelve cloud runs): the game's question was read as options before it was asked about, and once more as it faded after the
+ // answer. They were gone 0.3 s later, but the look at that click had ended with them, and the last line stood on the title screen for 50 s. What the click
+ // brought is not what is gone again: the look goes on.
+ public void OptionsGone(){optioned=false;}
+ // The line's own picture from before options came up beside it. With them gone (the question answered with no) it is back, and no page.
+ int[] beside,besideBox;
+ bool Home(int[] pixels,int[] box){return beside!=null&&Difference(beside,pixels)<=Returned&&Difference(besideBox,box,BandCell)<=Returned;}
+ void Beside(DateTime at){if(beside==null&&linePicture!=null){beside=linePicture;besideBox=lineBox;}Settle();linePicture=lineBox=null;lineAt=at;fresh=0;}
  // Whatever else hid the line (the engine names its backlog itself) shows it again: the page looked for has been and gone.
  public void Uncovered(){if(look&&!hidden)Settle();}
  // What the reader says of its own state. The captures start again as the engine's window comes back: the look Cover just began is not the old one that
@@ -399,17 +404,17 @@ public sealed class GameSceneProbe : IDisposable {
   }
   double bandDelta=Difference(baseBox,box,BandCell);
   // the page that was up before this input is closed: the line's own picture is no page
-  bool over=(look||ClickPages)&&Difference(baseline,pixels,BandCell)>=Changed&&
+  bool home=Home(pixels,box),over=(look||ClickPages)&&!home&&Difference(baseline,pixels,BandCell)>=Changed&&
    !(Difference(linePicture,pixels)<=Returned&&Difference(lineBox,box,BandCell)<=Returned);
   bool page=over&&bandDelta>=PageBox;
   seenMost=Math.Max(delta,Math.Max(Difference(baseline,pixels,SlightCell),Difference(baseBox,box,SlightCell)));
   seenLast="picture "+Math.Round(delta*100)+"/"+Math.Round(Difference(baseline,pixels,BandCell)*100)+"/"+Math.Round(Difference(baseline,pixels,SlightCell)*100)+"% box "+Math.Round(bandDelta*100)+"/"+Math.Round(Difference(baseBox,box,SlightCell)*100)+"%";
   double slightDelta=Difference(baseBox,box,SlightCell);
   slight=over&&bandDelta<BoxOnly&&slightDelta>=SlightBox;
-  put=ClickPages&&!page&&!slight&&PutIn(baseline,pixels,out putBox);
-  bool fading=look&&still&&!page&&Difference(baseline,pixels,SlightCell)>=Changed&&slightDelta>=PageBox&&
+  put=ClickPages&&!home&&!page&&!slight&&PutIn(baseline,pixels,out putBox);
+  bool fading=look&&still&&!home&&!page&&Difference(baseline,pixels,SlightCell)>=Changed&&slightDelta>=PageBox&&
    !(Difference(linePicture,pixels,SlightCell)<=Returned&&Difference(lineBox,box,SlightCell)<=Returned);
-  stir=(look||ClickPages&&Strewn(pixels,box))&&still&&!page&&!fading&&!slight&&!put&&Stir(pixels,box);
+  stir=(look||ClickPages&&Strewn(pixels,box))&&still&&!home&&!page&&!fading&&!slight&&!put&&Stir(pixels,box);
   if(optioned)page=slight=stir=false;
   // nobody opened a page over a line the game leaves by itself
   if(Alone||!(slight||put||stir||page&&!look)){askAt=DateTime.MinValue;Ask=wondering=false;}
@@ -429,10 +434,10 @@ public sealed class GameSceneProbe : IDisposable {
     }
     pageAt=DateTime.MinValue;
    }
-   if(delta<=StillPicture&&bandDelta>=BoxOnly){if(boxAt==DateTime.MinValue)boxAt=now;else if((now-boxAt).TotalMilliseconds>=BoxSettleMs){hidden=boxHidden=true;Box=true;Page=false;returned=0;Reason="text window hidden: box "+Math.Round(bandDelta*100)+"%, picture "+Math.Round(delta*100)+"%";return false;}return null;}
+   if(!home&&delta<=StillPicture&&bandDelta>=BoxOnly){if(boxAt==DateTime.MinValue)boxAt=now;else if((now-boxAt).TotalMilliseconds>=BoxSettleMs){hidden=boxHidden=true;Box=true;Page=false;returned=0;Reason="text window hidden: box "+Math.Round(bandDelta*100)+"%, picture "+Math.Round(delta*100)+"%";return false;}return null;}
    boxAt=DateTime.MinValue;
    if(Full){
-    if(delta>=Changed){if(changed==0)changedAt=now;changed++;}else changed=0;
+    if(delta>=Changed&&!home){if(changed==0)changedAt=now;changed++;}else changed=0;
     /* held over three pictures (340 ms at the usual pace), or over two pictures that far apart; the settle time then counts
        from where the third picture would have been */
     if(changed>=2&&(now-changedAt).TotalMilliseconds>=340)candidateAt=changedAt.AddMilliseconds(340);
@@ -447,7 +452,7 @@ public sealed class GameSceneProbe : IDisposable {
    }
   }
   // A flash, shake or quick fade that settles back is not a scene change.
-  if(delta<Changed){candidateAt=DateTime.MinValue;changed=0;return null;}
+  if(delta<Changed||home){candidateAt=DateTime.MinValue;changed=0;return null;}
   if((now-candidateAt).TotalMilliseconds<SettleMs)return null;
   double boxDelta=Difference(baseBox,box);
   if(boxDelta>=BoxGone){hidden=true;Box=Page=false;Reason="scene changed "+Math.Round(delta*100)+"%, box "+Math.Round(boxDelta*100)+"%";return false;}
