@@ -188,7 +188,10 @@ public sealed class GameSceneProbe : IDisposable {
  // inputAt) is over here too. Left at hidden, it dropped the next input: a right click put the text window away beside the options and back, and the
  // backlog opened after that had the line, the options and their translations over it (2026-12-25, Light.vn). The line is held against its own picture
  // until there is a new one. A hide the host had not heard of yet stays.
+ // Said while the engine's window is away: the line is set on the page again, so what stood there before says nothing of its return (2027-01-02, S22: the
+ // title, and the same line once more over another scene).
  public void Back(long told,DateTime at){
+  if(covered)stood=stoodBox=null;
   if(!hidden||InputMillis!=told)return;
   last=linePicture??baseline;lastBox=linePicture!=null?lineBox:baseBox;lastView=prior=priorBox=null;own=true;Settle();lineAt=at;fresh=0;
  }
