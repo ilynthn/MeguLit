@@ -55,9 +55,10 @@ const SPEC={
   {title:T('对话记录的样子','How the dialogue log looks','会話ログの見た目'),parts:[['rows',['history_font_family']],['cells',['history_font_size','history_line_height'],2],['tiles',['sentence_window_inverted'],2,'help']]}],
   where:{new_game_tip:'game',xp_level_note:'game'}}},
  anki:{all:{groups:[
-  {title:T('连接 Anki','Connecting to Anki','Anki との接続'),parts:[['rows',['ankiPath']],['tiles',['ankiAutoStart','ankiAutoClose','ankiHidden'],3]]},
+  {title:T('连接 Anki','Connecting to Anki','Anki との接続'),parts:[['rows',['ankiPath']],['tiles',['ankiAutoStart','ankiAutoClose','ankiHidden','ankiWebAutoSync'],4]]},
   {title:T('存进哪个单词本','Which word book','どの単語帳に入れるか'),parts:[['rows',['ankiDeck','ankiDeckSplit']]]},
-  {title:T('卡片带什么','What each card carries','カードの中身'),parts:[['tiles',['ankiAudio','ankiGameMedia','ankiVoiceIsolate','ankiAutoplay'],2]]}],
+  {title:T('卡片带什么','What each card carries','カードの中身'),parts:[['tiles',['ankiAudio','ankiGameMedia','ankiVoiceIsolate'],3]]},
+  {title:T('背词时','While studying','暗記中'),parts:[['tiles',['ankiTenRecap','ankiAutoplay'],2]]}],
   more:['ankiModel','ankiUrl'],seg:['ankiDeckSplit']}},
  library:{all:{groups:[
   {title:T('去哪找游戏','Where games are found','ゲームの場所'),parts:[['rows',['steamPath','folders']]]},

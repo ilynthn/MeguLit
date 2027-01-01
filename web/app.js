@@ -1757,12 +1757,12 @@ function dictionary(target){
   target.querySelectorAll('[data-review-source]').forEach(button=>button.onclick=()=>{const ticket=++sourceTicket;target.querySelectorAll('[data-review-source]').forEach(b=>b.classList.toggle('active',
    b===button));const isCurrent=()=>token===pageToken&&ticket===sourceTicket&&button.classList.contains('active')&&content.isConnected;
    if(button.dataset.reviewSource==='anki')renderAnkiReview({target:content,api,text,esc,isCurrent,
-   toast,cover:ankiCover,windowAction:ankiWindow}).catch(error=>toast(errorMessage(error)));else localReview(token,content,isCurrent);});
+   toast,cover:ankiCover,windowAction:ankiWindow,invoke}).catch(error=>toast(errorMessage(error)));else localReview(token,content,isCurrent);});
   const ankiTicket=++sourceTicket;
   /* 1.4.26 P0 (复习 tab blank): this first render runs before learning() commits target into the page, so content is not
      connected yet and must not be required to be; the page token and the source ticket already drop a stale render */
   await renderAnkiReview({target:content,api,text,esc,isCurrent:()=>token===pageToken&&ankiTicket===sourceTicket&&!!target.querySelector('[data-review-source="anki"]')?.classList.contains('active'),
-   toast,quiet:true,cover:ankiCover,windowAction:ankiWindow});
+   toast,quiet:true,cover:ankiCover,windowAction:ankiWindow,invoke});
 }
 async function localReview(token,target,isCurrent=()=>token===pageToken&&target.isConnected){
   const host=target;let words,chosen;try{[words,chosen]=await Promise.all([api('vocabulary'),languageSwitch({api,locale,onChange:()=>localReview(token,host,isCurrent)})]);}catch(error){if(isCurrent())toast(errorMessage(error));return;}

@@ -54,5 +54,5 @@ test('the learning pages show an error with retry instead of the previous tab, a
  assert.match(app,/catch\(error\)\{learningFailed\(main,error,token\);\}/,'学习统计');
  assert.match(app,/if\(slot\.dataset\.tab!==tab\)\{slot\.innerHTML=loading\(\);slot\.dataset\.tab=tab;\}/,'a new tab shows its own loading state at once');
  assert.match(app,/slowReads=new Set\(\['reading_insights','grammar_report'/);
- assert.match(fs.readFileSync(path.join(__dirname,'..','core','anki.cjs'),'utf8'),/AbortSignal\.timeout\(15000\)/,'AnkiConnect calls have a time limit');
+ assert.match(fs.readFileSync(path.join(__dirname,'..','core','anki.cjs'),'utf8'),/timeout=15000[\s\S]*AbortSignal\.timeout\(timeout\)/,'AnkiConnect calls have a time limit');
 });

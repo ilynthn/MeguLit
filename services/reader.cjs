@@ -1173,7 +1173,7 @@ class Reader{
    const anki=selection?(this.runtime.studyAnki??=client()):client();
    const cards=require('./card-queue.cjs').of(this.root),context={voice:{text:args.text,studyLanguage:selection?studyLanguage:'',locale:extra.locale||''}};
    const result=await cards.save(card,config,audio,extra,{client:anki,source:args.dictionary?args.source:this.cardSource(event?.gameId),before:()=>selection?null:this.prepareMiningModel(config),context}).catch(e=>{
-    if(e.kept)e.message+=' · '+({ja:'カードは 学習 → 復習 に残しました',en:'The card is kept in Learning → Review'}[this.uiLanguage()]||'卡先留在 学习 → 复习 里了');
+    if(e.kept)e.message+=' · '+({ja:'カードは 学習 → 暗記 に残しました',en:'The card is kept in Learning → Flashcards'}[this.uiLanguage()]||'卡先留在 学习 → 背词 里了');
     throw e;
    });
    let entry=selection?.entry;

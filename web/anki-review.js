@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {clipChannel} from './legacy-data.js';
+import {mountRecommended} from './recommended-decks.js';
+import {mountAccount} from './anki-account.js';
 import {enhanceSelects} from './select-control.js';
-import {mountDeckPicker,popMenu,closeDeckPopups} from './anki-deck-picker.js';
+import {drawDeckList,rememberDeck} from './anki-decks.js';
 import {mountQueue} from './anki-queue.js';
 import {reviewRest} from './empty-states.js';
 import {refreshXp,spot,roundSummaryHTML,lastXp} from './xp.js';
@@ -61,6 +63,11 @@ const HANDED={
  zh:{title:'Anki 已经交给你了',text:'想在这里接着背就点继续。',go:'继续'},
  en:{title:'Anki is all yours now',text:'Want to keep reviewing here? Press Continue.',go:'Continue'},
  ja:{title:'Anki をお渡ししました',text:'ここで続きを復習するときは「続ける」を押してください。',go:'続ける'}};
+/* 每 10 张看一眼刚背过的词：只是看，不评分。设置 → Anki 制卡 里能关 */
+const RECAP={
+ zh:{title:'刚背的 {n} 个',go:'继续',marks:['','重来','困难','良好','简单']},
+ en:{title:'The last {n}',go:'Continue',marks:['','Again','Hard','Good','Easy']},
+ ja:{title:'いまの {n} 枚',go:'続ける',marks:['','もう一度','難しい','正解','簡単']}};
 const mixKey='megulit-anki-audio-mix',mixChannels=['master','word','sentence','game'];
 const mixLabels={
  zh:['音量混音器','总音量','单词读音','合成例句','游戏原声','控制 MeguLit 卡片内播放的声音'],
@@ -70,20 +77,16 @@ const mixLabels={
 /* (user 2026-11-12) what plays by itself: after the card turns to its answer, and when the next card comes up */
 const autoKey='megulit-anki-autoplay',autoModes=['off','word','sentence','both'];
 const autoLabels={
- zh:['Anki 设置','翻面后自动播放','下一张自动播放',['不播放','读音','例句','读音和例句'],'只在 MeguLit 里复习时生效'],
- en:['Anki settings','Play after turning the card','Play when the next card comes',['Nothing','Word','Example','Word and example'],'Applies when reviewing in MeguLit'],
- ja:['Anki 設定','裏面を表示したら自動再生','次のカードで自動再生',['再生しない','読み','例文','読みと例文'],'MeguLit で復習するときのみ']
+ zh:['Anki 设置','翻面后播放','下一张播放',['不播','读音','例句','都播'],'只在 MeguLit 里复习时生效'],
+ en:['Anki settings','Play after turning','Play on the next card',['Off','Word','Example','Both'],'Applies when reviewing in MeguLit'],
+ ja:['Anki 設定','裏面で再生','次のカードで再生',['なし','読み','例文','両方'],'MeguLit で復習するときのみ']
 };
-export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quiet=false,cover=()=>'',windowAction=null}){
+export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quiet=false,cover=()=>'',windowAction=null,invoke=async()=>null}){
  stopMessages();
- let round={cards:0,good:0,gained:0};const xpLocale=()=>{const l=document.documentElement.lang||'zh';return l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh';};
- const landing=target.firstElementChild?.matches('.review-card')?target.firstElementChild:document.createElement('section');
- if(!quiet&&!target.firstElementChild){
-  target.replaceChildren(landing);
-  landing.className='panel review-card anki-loading';landing.setAttribute('aria-busy','true');
-  landing.innerHTML='<div class="eyebrow">'+text.loading+'</div><h2>'+text.ankiReview+'</h2><p class="muted">'+text.ankiStartHint+'</p><div class="review-controls"><span class="spinner"></span></div>';
- }
- landing.classList.add('panel','review-card');
+ let round={cards:0,good:0,gained:0,words:[]};const xpLocale=()=>{const l=document.documentElement.lang||'zh';return l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh';};
+ const landing=target.firstElementChild?.matches('.anki-desk')?target.firstElementChild:document.createElement('section');
+ if(!quiet&&!target.firstElementChild){target.replaceChildren(landing);landing.setAttribute('aria-busy','true');landing.innerHTML='<p class="ad-wait"><span class="spinner" aria-label="'+esc(text.loading)+'"></span></p>';}
+ landing.classList.add('anki-desk');
  /* a status read that fails (service busy, AnkiConnect refused) still draws the deck view as 未连接 with its retry, never an empty tab */
  let status=await api('anki_status').catch(error=>({connected:false,reason:String(error?.message||error||'')}));if(!isCurrent())return;
  const reason=error=>({ANKI_CARD_CHANGED:text.ankiChanged,ANKI_ANSWER_REQUIRED:text.ankiRequiresAnswer,ANKI_UNSUPPORTED:text.ankiUnsupported,ANKI_AUTH:text.ankiAuth,
@@ -106,14 +109,14 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   play:'音声を再生',fit:'全体を表示',original:'元のサイズ',failed:'音声を再生できませんでした',stop:'学習を中断',settings:'学習設定',addons:'アドオン',openAnki:'Anki で開く',custom:'カスタム学習（Anki）',practice:'もう一度練習（スケジュールは変わりません）',
   practiceTag:'練習',next:'次のカード',endPractice:'練習を終了',practiceDone:'デッキを一通り練習しました',saved:'Anki に保存しました',
   focusHint:'Anki で開きました。表示されない場合は Anki のボタンを使ってください',total:'全 {n} 枚'}}[locale];
- /* 2026-12-14 owner: the deck view is one deck picker and one 开始复习; the rest folds into 学习设置 and 「更多」 */
- const home={zh:{start:'开始复习',left:'今天还有 {n} 张',more:'更多',sync:'同步单词和复习记录',limitsNote:'这两项存在 Anki 的「{preset}」选项里，用这套选项的牌组会一起变。',saving:'正在存到 Anki…',newStep:'每天新卡数',revStep:'每天最多复习数',less:'减少',plus:'增加',today:'今天复习了 {n} 张'},
-  en:{start:'Start review',left:'{n} cards left today',more:'More',sync:'Sync words and review history',limitsNote:'Saved in Anki’s “{preset}” options; every deck using them changes too.',saving:'Saving to Anki…',newStep:'New cards per day',revStep:'Maximum reviews per day',less:'Fewer',plus:'More',today:'{n} reviewed today'},
-  ja:{start:'復習を始める',left:'今日の残り {n} 枚',more:'その他',sync:'単語と復習履歴を同期',limitsNote:'Anki のオプション「{preset}」に保存され、同じオプションのデッキも一緒に変わります。',saving:'Anki に保存しています…',newStep:'1日の新規カード数',revStep:'1日の最大復習数',less:'減らす',plus:'増やす',today:'今日 {n} 枚復習'}}[locale];
- let chosen='';
+ const home={zh:{later:'还有 {n} 张，{m} 分钟后再来',sync:'同步单词和复习记录',off:'Anki 没开',connect:'连接 Anki',play:'复习时',done:'已同步，新增 {n} 个词'},
+  en:{later:'{n} more in {m} min',sync:'Sync words and review history',off:'Anki is not open',connect:'Connect to Anki',play:'While reviewing',done:'Synced, {n} new words'},
+  ja:{later:'あと {n} 枚は {m} 分後',sync:'単語と復習履歴を同期',off:'Anki が起動していません',connect:'Anki に接続',play:'復習中',done:'同期しました。新しい単語 {n} 語'}}[locale];
  const autoSync=force=>{if(syncRun||(!force&&Date.now()-syncAt<300000))return;syncAt=Date.now();
-  syncRun=Promise.resolve().then(()=>api('anki_sync')).then(()=>{try{window.dispatchEvent(new Event('megulit-word-status-changed'));}catch{}}).catch(()=>{}).finally(()=>{syncRun=null;});};
- async function backToDecks(opts){try{const next=await api('anki_status');if(next)status=next;}catch{}if(isCurrent())drawDecks(opts);}
+  syncRun=Promise.resolve().then(()=>api('anki_sync',{round:force===true})).then(()=>{try{window.dispatchEvent(new Event('megulit-word-status-changed'));}catch{}}).catch(()=>{}).finally(()=>{syncRun=null;});};
+ async function backToDecks(){try{const next=await api('anki_status');if(next)status=next;}catch{}await placesOf();if(isCurrent())drawDecks();}
+ /* which deck is which work of the library (services/anki-works.cjs); without it the decks are still there, by their names in Anki */
+ async function placesOf(){if(!status.connected)return;try{view.places=await api('anki_works',{decks:status.decks})||{};}catch{}}
  let currentFrame=null,currentCard=null,fit=true,handedOver=false;
  let mix={};
  try{mix=JSON.parse(localStorage.getItem(mixKey))||{};}catch{}
@@ -160,8 +163,8 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
    go:'Install Anki',downloading:'Downloading Anki',installing:'Installing (Windows may ask for permission)',connecting:'Starting Anki and connecting…',done:'Installed, connecting',
    failed:'The installation did not complete',targetFailed:'Could not install to {folder}. Check that the folder is empty and writable, or install Anki manually.',running:'Anki is running; close Anki first and try again so AnkiConnect can be installed',addonFailed:'Could not download or install AnkiConnect; check your connection and try again, or install it from Settings → Anki',retry:'Try again',cancelled:'Cancelled: choose Yes when Windows asks for permission'}}[locale]||null;
  const inst=()=>INST||{ask:'',title:'',text:'',tips:[],go:'',downloading:'',installing:'',connecting:'',done:'',failed:'',targetFailed:'',running:'',addonFailed:'',retry:'',cancelled:''};
- function showInstall(){if(status.macHost){toast(macSetup);return;}const t=inst();if(landing.parentElement!==target)target.replaceChildren(landing);
-  landing.innerHTML='<h2>'+esc(t.title)+'</h2><p class="muted">'+esc(t.text)+'</p><ol class="anki-install-tips">'+t.tips.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol><div class="anki-install-bar" hidden><i></i></div><p class="muted u-status" data-install-state hidden></p><div class="review-controls"><button class="primary" data-install-go>'+esc(t.go)+'</button></div>';
+ function showInstall(){if(status.macHost){toast(macSetup);return;}const t=inst();if(landing.parentElement!==target)target.replaceChildren(landing);desk||=buildDesk();
+  region().innerHTML='<div class="ad-off"><h2>'+esc(t.title)+'</h2><p>'+esc(t.text)+'</p><ol class="anki-install-tips">'+t.tips.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol><div class="anki-install-bar" hidden><i></i></div><p data-install-state hidden></p><div class="ad-actions"><button type="button" class="ad-button is-main" data-install-go>'+esc(t.go)+'</button></div></div>';
   const go=landing.querySelector('[data-install-go]'),bar=landing.querySelector('.anki-install-bar'),fill=bar.querySelector('i'),line=landing.querySelector('[data-install-state]');
   const installError=error=>{
    error=String(error??'');
@@ -179,11 +182,11 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
    let busy=false;const tick=setInterval(async()=>{if(busy)return;if(!isCurrent()){clearInterval(tick);return;}let r;busy=true;try{r=await api('anki_install_status');
     }catch{busy=false;return;}busy=false;paint(r);
     if(r.phase==='done'){clearInterval(tick);for(let i=0;i<40&&isCurrent();i++){status=await api('anki_status').catch(()=>status);if(status.connected)break;await new Promise(z=>setTimeout(z,
-     3000));}if(isCurrent())drawDecks();}
+     3000));}await placesOf();if(isCurrent())drawDecks();}
     else if(r.phase==='error'){clearInterval(tick);go.textContent=t.retry;go.disabled=false;go.hidden=false;}},700);};}
  function failed(error){const code=typeof error==='string'?error:error?.message;if(code==='ANKI_MAC_SETUP'){toast(macSetup);return;}if(code==='ANKI_EXECUTABLE_MISSING'){if(INST&&isCurrent())showInstall();else toast(copy.missing);
   return;}toast(reason(error));if(code==='ANKI_OFFLINE'&&isCurrent()){status={connected:false,reason:code};drawDecks();}}
- const poll=setInterval(async()=>{if(!isCurrent()){clearInterval(poll);return;}if(currentCard)return;try{const next=await api('anki_status',{counts:false});if(!isCurrent()||currentCard)return;queue?.update(next);
+ const poll=setInterval(async()=>{if(!isCurrent()){clearInterval(poll);desk?.recommended?.stop();return;}if(currentCard)return;try{const next=await api('anki_status',{counts:false});if(!isCurrent()||currentCard)return;queue?.update(next);
   if(next.connected!==status.connected||!!next.canReveal!==!!status.canReveal){if(next.connected)await backToDecks();else{status=next;drawDecks();}}}catch{}},4000);
  /* (user 2026-11-14) the service sends the card's own clips (MeguLit's copy first); they play here, Anki's player only when none came back */
  let replaying=null;
@@ -454,7 +457,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   mountMixer();mountLook(bar);return bar;
  }
  function key(k){
-  const s=stage();if(!s||!isCurrent())return;const controls=s.querySelector('[data-controls]'),ratings=[...controls.querySelectorAll('.anki-rating')].map(b=>Number(b.dataset.ease));
+  const s=stage();if(!s||!isCurrent())return;const recap=s.querySelector('.anki-recap button');if(recap){if(k!==' '&&k!=='Enter')return false;recap.click();return true;}const controls=s.querySelector('[data-controls]'),ratings=[...controls.querySelectorAll('.anki-rating')].map(b=>Number(b.dataset.ease));
   const action=ankiKeyAction(k,{answerShown:ratings.length>0,ratings,editing,immersive});if(!action)return false;
   if(action==='fullscreen')setImmersive(!immersive);else if(action==='layout')setEditing(!editing);else if(action==='replay'){const b=s.querySelector('[data-replay]');if(b&&!b.hidden)b.click();}
   else if(action==='primary')controls.querySelector('button.hud-primary:not(:disabled),button.primary:not(:disabled)')?.click();else controls.querySelector('.rating-'+action.slice(5)+':not(:disabled)')?.click();
@@ -485,7 +488,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   target.querySelector('[data-stop]').onclick=stopStudy;
   /* the card Anki is on now, never the one shown before; when Anki has left its review, the same deck again */
   target.querySelector('[data-resume]').onclick=async event=>{const button=event.currentTarget;button.disabled=true;
-   try{let next=await api('anki_current',{resume:true});if(next.done&&deck)next=await api('anki_start',{deck});handedOver=false;drawCard(next);}
+   try{let next=await api('anki_current',{resume:true});if(next.done&&deck&&!next.mix)next=await api('anki_start',{deck});handedOver=false;drawCard(next);}
    catch(error){button.disabled=false;failed(error);}};
  }
  function drawCard(card){
@@ -515,89 +518,94 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
     /* 2026-12-12 经验: each card's experience rises quietly from its button; the round's total waits for the summary.
        The card is counted before the next one is drawn, and the last card's experience is in before the summary */
     round.cards++;if(ease>1)round.good++;const xpIn=refreshXp(api,{section:'review',locale:xpLocale(),anchor:at}).then(r=>{if(r)round.gained+=r.gained||0;},()=>{});
-    if(next?.done)await xpIn;drawCard(next);
+    if(next?.done)await xpIn;if(card.word)round.words.push({word:card.word,reading:card.reading||'',ease});
+    if(status.tenRecap&&!next?.done&&!next?.handedOver&&round.words.length>=10)drawRecap(next);else drawCard(next);
     }catch(error){failed(error);target.querySelector('[data-reload]')?.focus();}};controls.append(button);
   }
  }
- /* cards made while Anki was closed (anki-queue.js), under what the page says and offers */
+ /* over the card just answered, so a full screen stays one; the next card (and its sound) waits for 继续 */
+ function drawRecap(next){const s=stage(),r=RECAP[locale],words=round.words.sort((a,b)=>(a.ease>1)-(b.ease>1));round.words=[];if(!s){drawCard(next);return;}
+  const box=document.createElement('section');box.className='anki-recap';box.setAttribute('aria-label',r.title.replace('{n}',words.length));
+  box.innerHTML='<h2>'+esc(r.title.replace('{n}',words.length))+'</h2><ul>'+words.map(one=>'<li data-ease="'+one.ease+'"><b lang="ja">'+esc(one.word)+'</b><span lang="ja">'+esc(one.reading)+'</span><small>'+esc(r.marks[one.ease])+'</small></li>').join('')+'</ul><button type="button">'+esc(r.go)+'</button>';
+  const go=box.querySelector('button');go.onclick=()=>{box.remove();s.classList.remove('has-recap');if(isCurrent())drawCard(next);};s.append(box);s.classList.add('has-recap');go.focus({preventScroll:true});}
+ /* cards made while Anki was closed (anki-queue.js), under the decks */
  let queue=null;
- function showQueue(){let line=null;queue={update(next){const kept=next?.queue;if(!line){if(!kept?.waiting&&!kept?.refused?.length)return;const host=document.createElement('div');host.className='anki-queue';landing.append(host);line=mountQueue(host,{api,esc,locale,toast});}line.update(next);}};queue.update(status);}
- function drawDecks(opts={}){
+ function showQueue(){let line=null;queue={update(next){const kept=next?.queue;if(!line){if(!kept?.waiting&&!kept?.refused?.length)return;const host=document.createElement('div');host.className='anki-queue';region().append(host);line=mountQueue(host,{api,esc,locale,toast});}line.update(next);}};queue.update(status);}
+ /* 2027-01-01 owner (「不要做成这样的二级菜单…我需要可以来了就直接点啊」): one page, nothing behind a link. The decks (a press starts that
+    deck) and the recommended decks in the main column, the AnkiWeb line and the rest of Anki under them.
+    2027-01-02 owner: the user's own decks are what the page is about; the recommended ones are lighter and come after them.
+    The frame is made once; connecting, adding a deck and coming back from a review only redraw the decks. */
+ const region=()=>landing.querySelector('[data-decks-region]')||landing;
+ const view={open:new Set(),query:'',failed,places:{}};
+ let desk=null;
+ function buildDesk(){
+  const L=autoLabels[locale]||autoLabels.zh;
+  const seg=(k,label)=>'<div class="ad-play"><span>'+esc(label)+'</span><div class="ad-seg mg-subnav-track is-minor is-fill" role="radiogroup" aria-label="'+esc(label)+'">'+autoModes.map((m,i)=>'<button type="button" role="radio" data-auto="'+k+'" data-mode="'+m+'" aria-checked="'+(auto[k]===m)+'">'+esc(L[3][i])+'</button>').join('')+'</div></div>';
+  landing.innerHTML='<div class="ad-region" data-decks-region></div><div data-play-home><section class="ad-play-set" data-play>'+seg('flip',L[1])+seg('next',L[2])+'</section></div><section class="ad-recommended" data-recommended></section><div class="ad-anki"><section data-account></section><section class="ad-tools" data-tools>'+
+   [['open',copy.openAnki],['addons',copy.addons],...(status.macHost?[]:[['hide',copy.hideAnki]]),['sync',home.sync]].map(([key,label])=>'<button type="button" class="ad-link" data-tool="'+key+'">'+esc(label)+'</button>').join('')+'</section></div>';
+  const part=name=>landing.querySelector('[data-'+name+']'),recommended=part('recommended'),changed=()=>isCurrent()&&!currentCard?backToDecks():null;
+  if(!recommended)return {};
+  const play=part('play');play.addEventListener('click',event=>{const a=event.target.closest('[data-auto]');if(!a)return;auto[a.dataset.auto]=a.dataset.mode;play.querySelectorAll('[data-auto="'+a.dataset.auto+'"]').forEach(x=>x.setAttribute('aria-checked',String(x===a)));try{localStorage.setItem(autoKey,JSON.stringify(auto));}catch{}});
+  const tools={open:b=>openAnki('overview',landing.querySelector('[data-start]')?.dataset.value||'',b),addons:b=>openAnki('addons','',b),hide:hideAnki,sync:syncNow};
+  part('tools').addEventListener('click',event=>{const b=event.target.closest('[data-tool]');if(b&&!b.disabled)tools[b.dataset.tool](b);});
+  return {play,account:mountAccount(part('account'),{api,esc,locale,openAnki:name=>openAnki(name,''),onChanged:changed}),
+   recommended:mountRecommended(recommended,{api,invoke,esc,locale,page:target,openAnki:name=>openAnki(name,''),onAdded:changed,start:(deck,button)=>startDeck({deck},button),decks:()=>status.decks||[],first:()=>landing.querySelector('[data-first]')})};
+ }
+ async function startDeck(request,button){if(button)button.disabled=true;
+  try{const card=await api('anki_start',request);if(request.deck)rememberDeck(request.deck);drawCard(card);}catch(error){failed(error);if(isCurrent()&&status.connected)await backToDecks();}}
+ function drawDecks(){
   if(!isCurrent())return;
   stopReplay();currentCard=null;currentFrame=null;handedOver=false;leaveHud();
-  if(landing.parentElement!==target)target.replaceChildren(landing);
-  landing.classList.remove('anki-loading');landing.removeAttribute('aria-busy');
-  queue=null;
-  if(!status.connected){const rc=RECONNECT[locale]||RECONNECT.zh;closeDeckPopups();landing.classList.remove('anki-home');landing.classList.add('anki-off');
-   /* 12-19 owner (「标题巨大，框里大片空白，状态点和文字很弱，两个按钮层级混乱」): a quiet status card — the state on one line with a clear dot, a 22px title,
-      what to do next, one primary button and the install offer as a link beside it (anki-home.css .anki-off) */
-   landing.innerHTML='<p class="u-status ao-state" data-state="off"><span>'+esc(({zh:'未连接',en:'Not connected',ja:'未接続'})[locale]||'未连接')+'</span><small>AnkiConnect'+(status.url?' · '+esc(status.url):'')+'</small></p><h2>'+text.ankiOffline+'</h2><p class="muted" data-anki-reason>'+esc(reason(status.reason))+'</p><div class="review-controls"><button class="primary" data-reconnect>'+esc(rc.button)+'</button>'+(status.canReveal?'<button class="secondary" data-reveal-anki>'+esc(copy.openAnki)+'</button>':'')+(status.reason==='ANKI_PORT_TAKEN'?'<button class="secondary" data-connect>'+esc(rc.fixPort)+'</button>':'')+(INST?'<button type="button" class="ao-link" data-install-ask>'+esc(status.macHost?'AnkiConnect':inst().ask)+'</button>':'')+'</div>';
-   showQueue();
-   target.querySelector('[data-reveal-anki]')?.addEventListener('click',event=>openAnki('overview','',event.currentTarget));
-   target.querySelector('[data-install-ask]')?.addEventListener('click',showInstall);
-   /* 重新连接 (owner, 2026-11-28): starts Anki in the background when it is not running (hidden, or minimized without taking
-      the foreground), waits about 10 s for AnkiConnect, then loads the review here; on failure only this block says why */
-   target.querySelector('[data-reconnect]').onclick=async event=>{const button=event.currentTarget;target.querySelectorAll('.review-controls button').forEach(b=>b.disabled=true);
-    button.setAttribute('aria-busy','true');button.innerHTML='<span class="spinner" aria-hidden="true"></span> '+esc(rc.busy);
-    let code='';try{await api('anki_reconnect');}catch(error){code=String(error?.message||error||'ANKI_RECONNECT_TIMEOUT').replace(/^Error:\s*/,'');}
-    if(!isCurrent())return;
-    if(!code){renderAnkiReview({target,api,text,esc,isCurrent,toast,cover,windowAction});return;}
-    // Reconnecting can have started Anki since this offline panel was rendered.
-    if(code==='ANKI_RECONNECT_TIMEOUT'){
-     try{status=await api('anki_status');}catch{}
-     if(!isCurrent())return;
-    }
-    if(!status.connected)status={...status,reason:code};
-    drawDecks();};
-   /* the port fix (only offered when another program holds AnkiConnect's port) closes that program and cold-starts Anki */
-   const fix=target.querySelector('[data-connect]');if(fix)fix.onclick=async event=>{const button=event.currentTarget;target.querySelectorAll('.review-controls button').forEach(b=>b.disabled=true);
-    button.setAttribute('aria-busy','true');button.textContent=copy.repairing;try{await api('anki_repair');}catch(error){failed(error);if(String(error?.message||error)==='ANKI_EXECUTABLE_MISSING'&&INST)return;}if(isCurrent())renderAnkiReview({
-    target,api,text,esc,isCurrent,toast,cover,windowAction});};return;}
-  closeDeckPopups();landing.classList.remove('anki-off');landing.classList.add('anki-home');
-  const L=autoLabels[locale]||autoLabels.zh;
-  const step=(k,label,max)=>'<label class="ah-label" for="ah-'+k+'">'+esc(label)+'</label><div class="ah-step"><button type="button" data-step="'+k+'" data-d="-1" aria-label="'+esc(home.less)+'">−</button><input id="ah-'+k+'" type="number" min="0" max="'+max+'" step="1" inputmode="numeric" data-'+k+' disabled><button type="button" data-step="'+k+'" data-d="1" aria-label="'+esc(home.plus)+'">+</button></div>';
-  const seg=(k,label)=>'<span class="ah-label">'+esc(label)+'</span><div class="ah-seg mg-subnav-track is-minor" role="radiogroup" aria-label="'+esc(label)+'">'+autoModes.map((m,i)=>'<button type="button" role="radio" data-auto="'+k+'" data-mode="'+m+'" aria-checked="'+(auto[k]===m)+'">'+esc(L[3][i])+'</button>').join('')+'</div>';
-  landing.innerHTML='<div class="eyebrow">'+text.ankiConnected+(Number.isFinite(status.reviewedToday)?'<span class="ah-today" data-reviewed-today>'+esc(home.today.replace("{n}",status.reviewedToday))+'</span>':'')+'</div><h2>'+text.ankiReview+'</h2><p class="muted">'+text.ankiStartHint+'</p><div class="ah-row"><div class="ah-deck" data-deck-picker></div><button type="button" class="ah-start" data-start><span>'+esc(home.start)+'</span><span class="ah-count" hidden></span></button><button type="button" class="ah-more" data-more aria-haspopup="menu" aria-expanded="false" aria-label="'+esc(home.more)+'" title="'+esc(home.more)+'"><i aria-hidden="true"></i></button></div><details class="ah-settings" data-study-settings><summary>'+esc(copy.settings)+'</summary><div class="ah-grid">'+step('new',home.newStep,9999)+step('rev',home.revStep,99999)+'<p class="ah-note" data-limits-note aria-live="polite"></p><i class="ah-break" aria-hidden="true"></i>'+seg('flip',L[1])+seg('next',L[2])+'</div></details>';
-  showQueue();
-  const drawer=target.querySelector('[data-study-settings]'),note=drawer.querySelector('[data-limits-note]'),inputs={new:drawer.querySelector('[data-new]'),rev:drawer.querySelector('[data-rev]')};
-  const picker=mountDeckPicker(target.querySelector('[data-deck-picker]'),{decks:status.decks||[],counts:status.counts,mining:status.mining,languages:status.languages,selected:chosen||status.defaultDeck,locale,esc,label:text.chooseDeck,onChange:deck=>{chosen=deck;paintCount();if(drawer.open)loadLimits();}});
-  const startButton=target.querySelector('[data-start]'),badge=startButton.querySelector('.ah-count');
-  function paintCount(){const n=picker.count();badge.hidden=!picker.known;badge.textContent=String(n);startButton.title=picker.known?home.left.replace('{n}',n):'';}
-  paintCount();
-  startButton.onclick=async event=>{event.currentTarget.disabled=true;chosen=picker.value;try{drawCard(await api('anki_start',{deck:picker.value}));}catch(error){failed(error);drawDecks();}};
-  target.querySelector('[data-more]').onclick=event=>popMenu(event.currentTarget,[[copy.openAnki,b=>openAnki('overview',picker.value,b)],[copy.addons,b=>openAnki('addons',picker.value,b)],[copy.hideAnki,hideAnki,!!status.macHost],[home.sync,syncNow]]);
-  /* 2026-12-14 owner (每日上限…可以设置 我是吐槽这个设置本身): the daily limits stay, written back to the deck's options in
-     Anki, but in this drawer with the autoplay choices instead of a page of their own */
-  let loadedFor='',saveTimer=0,preset='';
-  const presetNote=()=>home.limitsNote.replace('{preset}',preset);
-  async function loadLimits(){const deck=picker.value;if(!deck||loadedFor===deck)return;loadedFor=deck;Object.values(inputs).forEach(i=>i.disabled=true);
-   let config;try{config=await api('anki_deck_config',{deck});}catch(error){loadedFor='';failed(error);return;}if(!isCurrent()||picker.value!==deck||!drawer.isConnected)return;
-   preset=config.preset||'';inputs.new.value=config.newPerDay;inputs.rev.value=config.revPerDay;Object.values(inputs).forEach(i=>i.disabled=false);note.textContent=presetNote();}
-  function saveLimits(){clearTimeout(saveTimer);saveTimer=setTimeout(async()=>{const deck=picker.value,n=Number(inputs.new.value),r=Number(inputs.rev.value);if(!Number.isInteger(n)||n<0||!Number.isInteger(r)||r<0)return;note.textContent=home.saving;
-   try{await api('anki_deck_limits',{deck,newPerDay:n,revPerDay:r});if(isCurrent()&&drawer.isConnected)note.textContent=copy.saved+' · '+presetNote();}catch(error){failed(error);if(drawer.isConnected)note.textContent=presetNote();}},500);}
-  drawer.addEventListener('toggle',()=>{if(drawer.open)loadLimits();});
-  drawer.addEventListener('click',event=>{const b=event.target.closest('[data-step]');if(b){const i=inputs[b.dataset.step];if(i.disabled)return;const by=b.dataset.step==='new'?5:50;i.value=Math.max(0,Math.min(Number(i.max),(Number(i.value)||0)+Number(b.dataset.d)*by));saveLimits();return;}
-   const a=event.target.closest('[data-auto]');if(a){auto[a.dataset.auto]=a.dataset.mode;drawer.querySelectorAll('[data-auto="'+a.dataset.auto+'"]').forEach(x=>x.setAttribute('aria-checked',String(x===a)));try{localStorage.setItem(autoKey,JSON.stringify(auto));}catch{}}});
-  Object.values(inputs).forEach(i=>i.addEventListener('change',saveLimits));
-  if(opts.settings){drawer.open=true;loadLimits();}
-  autoSync(false);
+  const back=landing.parentElement!==target;if(back)target.replaceChildren(landing);
+  landing.removeAttribute('aria-busy');
+  desk||=buildDesk();queue=null;
+  const at=target.scrollTop,tools=landing.querySelector('[data-tools]');if(tools)tools.hidden=!status.connected;
+  if(status.connected)drawDeckList(region(),{api,esc,locale,status,view,play:desk.play,press:event=>desk.recommended.press(event),start:startDeck,changed:backToDecks});else drawOffline();
+  /* 没有牌组、没连上时，复习时的两项设置留在牌组下面 */
+  if(desk.play&&!region().querySelector('[data-play]'))landing.querySelector('[data-play-home]')?.append(desk.play);
+  /* 一副牌组都没有时推荐卡组才顶上来，平时它比自己的牌组轻 */
+  landing.classList[region().querySelector('.ad-first')?'add':'remove']('is-first');
+  showQueue();target.scrollTop=at;
+  desk.account?.refresh();desk.recommended?.refresh();
+  if(status.connected)autoSync(false);
+ }
+ function drawOffline(){const rc=RECONNECT[locale]||RECONNECT.zh,none=status.reason==='ANKI_EXECUTABLE_MISSING'&&INST&&!status.macHost,host=region();
+  /* one press is enough: connect starts Anki in the background; with no Anki on this PC the same place installs it */
+  host.innerHTML='<div class="ad-off"><h2>'+esc(none?inst().title:home.off)+'</h2><p data-anki-reason'+(status.reason==='ANKI_OFFLINE'?' hidden':'')+'>'+esc(reason(status.reason))+'</p><div class="ad-actions">'+(none?'<button type="button" class="ad-button is-main" data-install-ask>'+esc(inst().go)+'</button>':'')+'<button type="button" class="ad-button'+(none?' is-quiet':' is-main')+'" data-reconnect>'+esc(none?rc.button:home.connect)+'</button>'+(status.canReveal?'<button type="button" class="ad-button is-quiet" data-reveal-anki>'+esc(copy.openAnki)+'</button>':'')+(status.reason==='ANKI_PORT_TAKEN'?'<button type="button" class="ad-button is-quiet" data-connect>'+esc(rc.fixPort)+'</button>':'')+(INST&&!none?'<button type="button" class="ad-link" data-install-ask>'+esc(status.macHost?'AnkiConnect':inst().ask)+'</button>':'')+'</div></div>';
+  const all=()=>host.querySelectorAll('.ad-actions button').forEach(b=>b.disabled=true);
+  target.querySelector('[data-reveal-anki]')?.addEventListener('click',event=>openAnki('overview','',event.currentTarget));
+  target.querySelector('[data-install-ask]')?.addEventListener('click',showInstall);
+  /* 重新连接 (owner, 2026-11-28): starts Anki in the background when it is not running (hidden, or minimized without taking
+     the foreground), waits about 10 s for AnkiConnect, then loads the review here; on failure only this block says why */
+  target.querySelector('[data-reconnect]').onclick=async event=>{const button=event.currentTarget;all();
+   button.setAttribute('aria-busy','true');button.innerHTML='<span class="spinner" aria-hidden="true"></span> '+esc(rc.busy);
+   let code='';try{await api('anki_reconnect');}catch(error){code=String(error?.message||error||'ANKI_RECONNECT_TIMEOUT').replace(/^Error:\s*/,'');}
+   if(!isCurrent())return;
+   // Reconnecting can have started Anki since this offline panel was rendered.
+   if(!code||code==='ANKI_RECONNECT_TIMEOUT')try{status=await api('anki_status');}catch{}
+   if(!isCurrent())return;
+   if(!status.connected&&code)status={...status,reason:code};
+   if(!await resume()){await placesOf();if(isCurrent())drawDecks();}};
+  /* the port fix (only offered when another program holds AnkiConnect's port) closes that program and cold-starts Anki */
+  const fix=target.querySelector('[data-connect]');if(fix)fix.onclick=async event=>{const button=event.currentTarget;all();
+   button.setAttribute('aria-busy','true');button.textContent=copy.repairing;try{await api('anki_repair');}catch(error){failed(error);if(String(error?.message||error)==='ANKI_EXECUTABLE_MISSING'&&INST)return;}if(isCurrent())await backToDecks();};
  }
  async function hideAnki(button){button.disabled=true;try{const r=await api('anki_hide');toast(r?.hidden?copy.hidden:copy.hideNone);}catch(error){failed(error);}finally{button.disabled=false;}}
- async function syncNow(button){button.disabled=true;syncAt=Date.now();try{const result=await api('anki_sync');toast(home.sync+' · +'+result.imported+' / '+result.reviews);try{window.dispatchEvent(new Event('megulit-word-status-changed'));}catch{}}catch(error){failed(error);}finally{button.disabled=false;}}
- async function stopStudy(){try{await api('anki_stop');}catch{}const summary=round.cards?roundSummaryHTML(round,lastXp(),{locale:xpLocale(),esc}):'';round={cards:0,good:0,gained:0};autoSync(true);await backToDecks();if(!isCurrent())return;if(summary)target.insertAdjacentHTML('afterbegin',summary);}
+ async function syncNow(button){button.disabled=true;syncAt=Date.now();try{const result=await api('anki_sync');toast(home.done.replace('{n}',result.imported));try{window.dispatchEvent(new Event('megulit-word-status-changed'));}catch{}}catch(error){failed(error);}finally{button.disabled=false;}}
+ async function stopStudy(){try{await api('anki_stop');}catch{}const summary=round.cards?roundSummaryHTML(round,lastXp(),{locale:xpLocale(),esc}):'';round={cards:0,good:0,gained:0,words:[]};autoSync(true);await backToDecks();if(!isCurrent())return;if(summary)target.insertAdjacentHTML('afterbegin',summary);}
  async function openAnki(targetName,deck,button){if(button)button.disabled=true;try{const r=await api('anki_open',{target:targetName,deck});if(!r?.focused)toast(copy.focusHint);
   }catch(error){failed(error);}finally{if(button)button.disabled=false;}}
  function drawDone(card){
-  stopReplay();currentCard=card;currentFrame=null;handedOver=false;leaveHud();const summary=round.cards?roundSummaryHTML(round,lastXp(),{locale:xpLocale(),esc}):'';round={cards:0,good:0,gained:0};
+  stopReplay();currentCard=card;currentFrame=null;handedOver=false;leaveHud();const summary=round.cards?roundSummaryHTML(round,lastXp(),{locale:xpLocale(),esc}):'';round={cards:0,good:0,gained:0,words:[]};
   /* 2026-11-13 (AI-feel review): the finished state says what was done today, when cards come back, and offers new words */
   const lang=document.documentElement.lang||'zh',loc=lang.startsWith('ja')?'ja':lang.startsWith('en')?'en':'zh';
   target.innerHTML=reviewRest({locale:loc,esc,kind:card.practiceDone?'practice':card.finished?'rest':'empty',deck:card.deck||'',reviewed:card.reviewedToday??null,nextDue:card.finished?card.nextDue:undefined,total:card.total??null,
-   extra:(card.deck&&card.total!==0?'<button class="secondary" data-practice>'+copy.practice+'</button>':'')+'<span class="es-quiet">'+(card.deck?'<button class="text-button" data-custom>'+copy.custom+'</button><button class="text-button" data-limits>'+copy.settings+'</button>':'')+'<button class="text-button" data-decks>'+text.chooseDeck+'</button></span>'});
+   extra:(card.deck&&card.total!==0?'<button class="secondary" data-practice>'+copy.practice+'</button>':'')+(card.later?'<span class="es-quiet">'+esc(home.later.replace('{n}',card.later.count).replace('{m}',Math.max(1,Math.round((card.later.at-Date.now())/60000))))+'</span>':'')+'<span class="es-quiet">'+(card.deck?'<button class="text-button" data-custom>'+copy.custom+'</button><button class="text-button" data-limits>'+copy.settings+'</button>':'')+'<button class="text-button" data-decks>'+text.chooseDeck+'</button></span>'});
   if(summary)target.insertAdjacentHTML('afterbegin',summary);
   target.querySelector('[data-decks]').onclick=()=>backToDecks();autoSync(true);
   target.querySelector('[data-practice]')?.addEventListener('click',()=>practice(card.deck,false));
   target.querySelector('[data-custom]')?.addEventListener('click',event=>openAnki('custom',card.deck,event.currentTarget));
-  target.querySelector('[data-limits]')?.addEventListener('click',()=>{chosen=card.deck;backToDecks({settings:true});});
+  target.querySelector('[data-limits]')?.addEventListener('click',()=>backToDecks());
  }
  async function practice(deck,advance){try{const card=await api('anki_practice',{deck,advance});if(isCurrent())card.done?drawDone(card):drawPractice(card);return true;}catch(error){
   failed(error);return false;}}
@@ -612,7 +620,9 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   s.querySelector('[data-stop]').onclick=async()=>{try{await api('anki_practice',{end:true});}catch{}drawDecks();};show();
  }
  // E215.7 (user): leaving Learning mid-review and coming back continues the card Anki is on.
- if(status.connected){try{const card=await api('anki_current');if(!isCurrent())return;if(!card.done){drawCard(card);return;}}catch{}
-  try{const card=await api('anki_practice',{resume:true});if(!isCurrent())return;if(!card.done){drawPractice(card);return;}}catch{}}
- drawDecks();
+ async function resume(){if(!status.connected)return false;
+  try{const card=await api('anki_current');if(!isCurrent())return true;if(!card.done){drawCard(card);return true;}}catch{}
+  try{const card=await api('anki_practice',{resume:true});if(!isCurrent())return true;if(!card.done){drawPractice(card);return true;}}catch{}
+  return false;}
+ if(!await resume()&&isCurrent()){await placesOf();if(isCurrent())drawDecks();}
 }

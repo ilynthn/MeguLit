@@ -70,10 +70,6 @@ html[data-theme=light]:not(#l1):not(#l2):not(#l3):not(#l4):not(#l5):not(#l6):not
 & body .nv-book-detail .nv-detail-actions>.nv-ghost[data-armed="1"]{border-color:#a8232f!important;color:#9a1f2a!important}
 & body .nv-file-row :is(.nv-file-label,.nv-file-path){color:var(--ink-2)!important}
 
-/* ---------- Anki review: the offline note ---------- */
-& body .review-page #review-content>.review-card:has([data-reconnect]){background:linear-gradient(165deg,rgba(255,252,248,.92),rgba(250,243,236,.86))!important;box-shadow:inset 0 0 0 1px rgba(60,30,30,.1),0 18px 40px -26px rgba(60,30,20,.4)!important}
-& body .review-page #review-content>.review-card:has([data-reconnect]) :is(p.muted,[data-anki-reason]){color:var(--ink-2)!important}
-
 /* ---------- dialogs: the goal / level picker is a light sheet with dark ink ---------- */
 & body .lv-dialog{background:var(--mgc-dlg-glow),var(--mgc-dlg-fill)!important;border-color:var(--mgc-dlg-line)!important;color:var(--ink-1)!important}
 & body .lv-dialog :is(.lv-kicker,.lv-lead,small){color:var(--ink-2)!important}
@@ -98,5 +94,4 @@ html[data-theme=light]:not(#l1):not(#l2):not(#l3):not(#l4):not(#l5):not(#l6):not
  & body .main .settings-content .sp-preview .sp-focus{color:var(--ink-gold)!important}
 }
 
-/* the Anki offline note's size and layout: anki-home.css .anki-off (12-19) */
 /* 云端额度小标（app.js 内联的是深色配色）：浅色标题栏上换成深字、浅纸底，保证读得清 */

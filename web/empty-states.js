@@ -11,7 +11,7 @@ const T={
   demoLine:['星が降る夜には、','願い','をひとつだけ'],demoWord:'願い',demoKana:'ねがい',demoDef:'愿望；心愿',demoAnki:'加入 Anki',demoSave:'收藏句子',demoCap:'游戏里的查词卡',
   trash:'回收站是空的。从单词本删掉的词会先放在这里，可以恢复。',back:'回到单词本',
   rest:'今天的复习做完了',restPractice:'这一轮练习结束了',restEmpty:'这个牌组现在没有要复习的卡片',reviewed:'今日已复习',next:'下次到期',deckSize:'牌组共',
-  card:'张',none:'一个月内没有',tomorrow:'明天',days:'{n} 天后',later:'一周以后',reviewedUnit:'张 · 今天复习过的卡',dueUnit:'有 {c} 到期',note:'还想多学一点：去单词本挑几个新词，或者回到游戏里接着读。',learn:'去学新词',localDeck:'本地单词本'},
+  card:'张',none:'一个月内没有',tomorrow:'明天',days:'{n} 天后',later:'一周以后',reviewedUnit:'张今天背过的卡',dueUnit:'有 {c} 到期',note:'还想多学一点：去单词本挑几个新词，或者回到游戏里接着读。',learn:'去学新词',localDeck:'本地单词本'},
  ja:{lang:'ja-JP',today:'今日はまだ読んでいません',sessionsLead:'作品を開いて少し読むと、読書時間・文字数・文数がこの日の下に記録されます。同じ作品を続けて読むと 1 行にまとまります。',
   dialogueLead:'ゲームを読むと、原文が時間順にここへ並び、訳文がその下に付きます。あとから見返せます。',
   pick:'ライブラリから続きを読む',never:'まだ読んでいません',last:'前回 ',noGames:'ライブラリはまだ空です。まずゲームを追加してください。',addGame:'最初のゲームを追加',library:'ライブラリを開く',
@@ -59,6 +59,6 @@ export function reviewRest({locale,esc,kind='rest',deck='',reviewed=null,nextDue
  const due=nextDue===undefined?null:!nextDue||!nextDue.count?[s.none,'']:[nextDue.days===1?s.tomorrow:nextDue.days>7?s.later:s.days.replace('{n}',nextDue.days),n(nextDue.count)+' '+s.card];
  /* one number leads: today's count when there is one, otherwise when cards come back; the rest is a plain line */
  const did=reviewed>0,hero=did?[n(reviewed),s.reviewedUnit]:due?[due[0],due[1]?s.dueUnit.replace('{c}',due[1]):'']:null;
- const line=[did&&due&&`${s.next} ${due[0]}${due[1]?' · '+due[1]:''}`,(local?s.localDeck:deck)+(total?` · ${s.deckSize} ${n(total)} ${s.card}`:'')].filter(Boolean);
- return `<section class="es-rest"><h2>${esc(kind==='practice'?s.restPractice:kind==='empty'?s.restEmpty:s.rest)}</h2>${hero?`<p class="es-hero${did?' is-done':''}"><b>${esc(hero[0])}</b><span>${esc(hero[1])}</span></p>`:''}<p class="es-meta">${line.map(esc).join('<i aria-hidden="true"></i>')}</p><p class="es-lead">${esc(s.note)}</p><div class="es-acts"><button type="button" class="primary" data-blank-go="words">${esc(s.learn)}</button>${extra}</div></section>`;
+ const line=[did&&due&&`${s.next} ${due[0]}`,did&&due&&due[1],local?s.localDeck:deck,total&&`${s.deckSize} ${n(total)} ${s.card}`].filter(Boolean);
+ return `<section class="es-rest"><h2>${esc(kind==='practice'?s.restPractice:kind==='empty'?s.restEmpty:s.rest)}</h2>${hero?`<p class="es-hero${did?' is-done':''}"><b>${esc(hero[0])}</b><span>${esc(hero[1])}</span></p>`:''}<p class="es-meta">${line.map(one=>`<span>${esc(one)}</span>`).join('')}</p><p class="es-lead">${esc(s.note)}</p><div class="es-acts"><button type="button" class="primary" data-blank-go="words">${esc(s.learn)}</button>${extra}</div></section>`;
 }
