@@ -57,3 +57,14 @@ test('英语打开音标：原文、音标、译文同一帧出现', { skip, tim
   await video.evaluate("localStorage.setItem('megulit-video',JSON.stringify({...JSON.parse(localStorage.getItem('megulit-video')||'{}'),phonetics:true}))");
   const list = await play('/en', 6); assert.equal(list.length, 6); whole(list); await video.close();
 });
+
+test('一点开日语片就叫醒分词组件；看外语片的、没装组件的不叫（叫了会去下载）', () => {
+  const { DatabaseSync } = require('node:sqlite'), host = require('../services/video/index.cjs'), store = require('../services/video/store.cjs'), db = store.ensure(new DatabaseSync(':memory:'));
+  const add = (id, study) => db.prepare("INSERT INTO video_works(id,source,ref,title,study,added_at) VALUES(?,'local','{}',?,?,1)").run(id, id, study), calls = [];
+  const words = installed => () => ({ installed: () => installed, ready: async () => { calls.push('醒'); throw Error('起不来也不影响播放'); } });
+  add('new', ''); host.wake(db, 'new', words(true)); assert.equal(calls.length, 1, '没看过别的：当日语');
+  host.wake(db, 'new', words(false)); assert.equal(calls.length, 1, '没装');
+  add('en', 'en'); host.wake(db, 'en', words(true)); assert.equal(calls.length, 1, '英语片');
+  add('ja', 'ja'); host.wake(db, 'ja', words(true)); assert.equal(calls.length, 2, '日语片');
+  host.wake(db, '没有这部', words(true)); assert.equal(calls.length, 2); db.close();
+});

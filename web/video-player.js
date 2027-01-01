@@ -116,7 +116,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
       play = opened; streamIndex = 0; offset = play.offsetMs / 1000; look = { ...LAYOUT, ...play.layout }; passed = null;
       nameIt();
       $('[data-vp=nextEpisode]').hidden = !following(); $('[data-vp=episodes]').hidden = detail.episodes.length < 2;
-      setTracks(play); place(); if (panelName) paintPanel();
+      setTracks(play); ahead(from ?? (fromStart ? 0 : play.position)); place(); if (panelName) paintPanel();
       await start(play.source, from ?? (fromStart ? 0 : play.position), paused);
       if (turn === loading) opening = null;
       fromStart = false;
@@ -243,24 +243,22 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     const rowsNow = [...next.rows], sources = ['subtitle', 'subtitle'];
     ['assist', 'third'].forEach((role, at) => { if (next.text && automatic(role)) { rowsNow[at] = translations.get(next.text) || ''; sources[at] = 'machine'; } });
     host.show({ text: next.text, rows: rowsNow, sources, language: study, native, thirdLanguage: look.third === 'auto' ? native : tracks.third?.language || '', speaker: speakerOf(next.text) });
-    /* 外语要等阅读层知道了这是哪种语言，后面几句的读音才问得出来 */
-    if (next.text) host.prepare(coming(), study);
     if (next.text && ['assist', 'third'].some(role => automatic(role) && wants(role))) translate();
   }
   /* 整条字幕早就在手里：眼下这一句和后面三句的注音、译文先做好，到点一次显示齐 */
   const AHEAD = 3;
   let starts = [], readied = -2, refused = false, translating = 0;
   /* 到时候显示成什么样就按什么样准备（换行、两个人同时说的） */
-  const coming = () => { const from = Math.max(0, aligned.index(seconds, offset)); return [...new Set(starts.slice(from, from + 1 + AHEAD).map(start => aligned.at(start + 0.01 + offset, offset)?.text).filter(Boolean))]; };
-  function ahead() {
-    const now = aligned.index(seconds, offset);
+  const coming = (at = seconds) => { const from = Math.max(0, aligned.index(at, offset)); return [...new Set(starts.slice(from, from + 1 + AHEAD).map(start => aligned.at(start + 0.01 + offset, offset)?.text).filter(Boolean))]; };
+  function ahead(at = seconds) {
+    const now = aligned.index(at, offset);
     if (now === readied || !host || !styled) return;
-    readied = now; refused = false; host.prepare(coming(), study); translate();
+    readied = now; refused = false; host.prepare(coming(at), study, native); translate(at);
   }
   /* 没有母语字幕就用机器翻译，离得最近的先翻，同时最多两句。没选过翻译服务的（MODEL_PROVIDER），一句都没发出去，到下一句再问 */
-  function translate() {
+  function translate(at = seconds) {
     if (refused || !['assist', 'third'].some(role => automatic(role) && wants(role))) return;
-    for (const one of coming()) { if (translating >= 2) return; if (translations.get(one) === undefined) void fetchOne(one, study); }
+    for (const one of coming(at)) { if (translating >= 2) return; if (translations.get(one) === undefined) void fetchOne(one, study); }
   }
   async function fetchOne(one, from) {
     translations.set(one, ''); translating += 1;

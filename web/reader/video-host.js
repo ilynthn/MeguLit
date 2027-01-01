@@ -115,10 +115,12 @@ export function installVideo({ b, use }) {
       body.classList.toggle('is-unread', !inTime); fit(); body.classList.remove('is-waiting'); fit();
     });
   }
-  function prepare(list, language) {
-    /* 分词认的是眼下这一句的语言：外语要等第一句出来以后才能替后面的先做 */
-    const now = b.studyToolLanguage?.() ?? 'ja';
-    if (!readings(!/^ja(-|$)/.test(language)) || now.split('-')[0] !== language.split('-')[0]) return;
+  function prepare(list, language, mother) {
+    const foreign = !/^ja(-|$)/.test(language);
+    if (!readings(foreign)) return;
+    /* 分词认的是眼下这一句的语言：还没有字幕的时候先说清是哪一种 */
+    if (!line) { use(foreign ? { studyLanguage: language, assistLanguage: mother, sentence: '' } : {}); b.studyLine = foreign ? { languages: [language, mother], text: '', original: '', hookSequence: null } : null; told = ''; }
+    if ((b.studyToolLanguage?.() ?? 'ja').split('-')[0] !== language.split('-')[0]) return;
     for (const text of list) b.prefetchRuby?.(text);
   }
   /* 机翻回来得晚：还是这一句才写上去 */
