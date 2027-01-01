@@ -1787,7 +1787,7 @@
          (a new sentence's ruby pass clears every base in the window) took its ruby away */
       const bases = src.querySelectorAll('.megulit-ruby-base').length;
       let node = src.__megulitShown;
-      if (!node || node.parentElement !== win || node.querySelectorAll('.megulit-ruby-base').length !== bases) {
+      if (!node || node.parentElement !== win || node.querySelectorAll('.megulit-ruby-base').length < bases /* more: standingReadings below, made again on every pass they would never come to rest */) {
         node?.remove(); node = copyLine(src); node.__megulitText = src.__megulitText; node.__megulitAt = src.__megulitAt; src.__megulitShown = node;
         node.classList.add('megulit-old-line'); node.removeAttribute('data-sequence'); for (const t of node.querySelectorAll('.megulit-typewriter-pending')) t.classList.remove('megulit-typewriter-pending'); for (const t of node.querySelectorAll('.megulit-page-lines,.megulit-inline-wait')) t.remove();
         win.append(node); if (asTyped) b.standingReadings?.(node, stood(l.id, node.__megulitAt));
@@ -2002,6 +2002,7 @@
   function apply() {
     frame = 0;
     appliedOffset = null;
+    rowsGoOn();
     if (next?.lines.length && readNow(next) && !partial(next) && opened(next)) turn();
     if (passed && passed.text !== onPage()) passedOver();
     if (waits.size) flushWaits();
@@ -2391,7 +2392,33 @@
     return window.__megulitRegion.open({ x: x - em, y: y - em, w: Math.max(...rects.map(r => r[0] + r[2])) - x + em * 2, h: Math.max(...rects.map(r => r[1] + r[3])) - y + em * 2 }, done);
   }
   function readNow(m) { const row = flatRow(m.lines.at(-1)?.text), reader = readerLine(); return !!row && !!reader && (row.includes(reader) || reader.includes(row)); }
-  b.textPlacePage = m => {
+  /* page.rowsAsTyped: the characters of the row being typed come as they are told, each with its reading: one whose word is not read yet waits for that, and
+     is shown all the same once it is as old as a reading may take (gal.js rowReadings) */
+  let rowAges = null, rowsTimer = 0;
+  /* the second half of a sentence whose first half stands on the page: once the reader has the whole of it, it reveals the rest itself (typewriter.js) */
+  const goesOn = l => { const row = flatRow(l.text), reader = readerLine(); return !!row && reader.length > row.length && reader.includes(row) && !reader.startsWith(row); };
+  const rowsGoOn = () => { const m = rowAges?.waits; if (m && goesOn(m.lines.at(-1))) { rowAges.waits = null; b.textPlacePage(m); } };
+  function rowsWait(m) {
+    clearTimeout(rowsTimer); const l = m?.lines?.at?.(-1);
+    if (!b.rowReadings || m?.awake !== true || m.armed !== true || !l || l.vertical || !Array.isArray(l.rects) || !profileOn('page.rowsAsTyped') || !profileOn('page.oldLineRuby')) return m;
+    const chars = [...String(l.text || '')], now = performance.now(); if (chars.length !== l.rects.length) return m;
+    if (goesOn(l)) { rowAges = null; return m; }
+    if (rowAges?.id !== l.id || !chars.join('').startsWith(rowAges.text) && !rowAges.text.startsWith(chars.join(''))) {
+      const flat = flatRow(l.text), stood = page?.lines.filter(x => x.id === l.id || flatRow(x.text) && flat.startsWith(flatRow(x.text))).map(x => [...flatRow(x.text)].length) || [], n = Math.max(0, ...stood);
+      rowAges = { id: l.id, text: '', at: [] }; for (let i = 0, ink = 0; i < chars.length && ink < n; i++) { rowAges.at.push(-Infinity); if (!blank(chars[i])) ink++; }
+    }
+    rowAges.text = chars.join(''); while (rowAges.at.length < chars.length) rowAges.at.push(now);
+    const again = () => { if (rowAges?.waits === m) b.textPlacePage(m); }, { known, wait } = b.rowReadings(rowAges.text, wholeOf(l) || (readerLine() === flatRow(l.text) ? rowAges.text : ''), again);
+    let n = Math.max(known, Math.min(rowAges.shown || 0, chars.length)); while (n < chars.length && now - rowAges.at[n] >= wait) n++;
+    rowAges.shown = n; /* what was shown stays */
+    rowAges.waits = n < chars.length ? m : null; if (n >= chars.length) return m;
+    rowsTimer = setTimeout(again, Math.max(1, rowAges.at[n] + wait - now));
+    opened(m); /* the window opens for all of it meanwhile */
+    const cut = a => Array.isArray(a) ? a.slice(0, n) : a;
+    return n ? { ...m, lines: [...m.lines.slice(0, -1), { ...l, text: chars.slice(0, n).join(''), rects: cut(l.rects), ...(l.nativeCells ? { nativeCells: cut(l.nativeCells) } : {}) }] } : false;
+  }
+  b.textPlacePage = m => { const now = rowsWait(m); if (now !== false) placePage(now); };
+  const placePage = m => {
     for (const l of m?.lines || []) learnTall(l?.look);
     arrived();
     if (page?.lines.length && page.awake && page.armed && m?.awake === true && m.armed === true && m.elsewhere !== true && Array.isArray(m.lines) && (!m.lines.length || partial(m) || !opened(m) || unread(m))) {

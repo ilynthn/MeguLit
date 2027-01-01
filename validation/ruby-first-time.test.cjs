@@ -36,6 +36,11 @@ for(const rows of [true,false])test(`words sent ahead of the sentence: no frame 
  const r=await read(t,true,rows);if(!r)return;
  for(const line of r)assert.deepEqual([line.bare,line.both>0],[0,true],JSON.stringify(r));
 });
+/* 2027-01-02 (うたわれるもの, マブラヴ（Muv-Luv）): and when the words are not split yet: the characters wait for that, 0.1 s at the most */
+for(const rows of [true,false])test(`words split after the sentence came: no frame shows its kanji without readings (${rows?'a page of rows':'one line'})`,{timeout:60000},async t=>{
+ const r=await read(t,false,rows);if(!r)return;
+ for(const line of r)assert.deepEqual([line.bare,line.both>0],[0,true],JSON.stringify(r));
+});
 test('the service splits a line as soon as its text is known, also one that waits for its draw',async()=>{
  const {HookNative}=require('../core/hook-native.cjs'),{Reader}=require('../services/reader.cjs');
  const coming=[],hooks={profile:{},lineComing:t=>coming.push(t),undrawn:()=>true,state:{},trace(){},now:()=>0};

@@ -686,6 +686,31 @@
     if (key!==rubyKey(text) || !preferences.furigana || !sentence.isConnected || sourceText(sentence) !== text) return false;
     sentence.__megulitRubyText = text; sentence.__megulitRubyKey = key; paint(tokens, sentence, false); bridge.islandPage?.refresh?.(); return true;
   };
+  /* 2027-01-02 (うたわれるもの, マブラヴ（Muv-Luv）): a reading is there together with its characters, never after them. Splitting a sentence takes 10 to 45 ms; the
+     characters wait for that, and never longer than READINGS_MS: a sentence nobody can read is shown as it is */
+  const READINGS_MS=70,asked=new Map();
+  function readingsDue(key,ask) { let a=asked.get(key); if(!a){a={done:false};asked.set(key,a);if(asked.size>64)asked.delete(asked.keys().next().value);a.ready=Promise.resolve(ask()).catch(()=>{}).then(()=>{a.done=true;});} return a; }
+  bridge.readingsReady = (sentence, since, nodes, want) => {
+    if (!preferences.furigana || performance.now() - since >= READINGS_MS || !sentence?.classList?.contains('sentence-text')) return want;
+    const at = nodes.findIndex((n, i) => i < want && HAN.test(n.textContent)); if (at < 0) return want;
+    const text = sourceText(sentence), key = rubyKey(text); return tokenCache.has(key) || readingsDue(key, () => rubyTokens(text)).done ? want : at;
+  };
+  /* rows of the game's page (text-place.js rowsWait): how many of the characters told so far have their readings, or need none. whole: the sentence the
+     script says it will be. ready() is called when more of them are known. Without the script a word is known once the characters after it say where it ends */
+  const typedWords=[],endOfWords=chars=>{let end=0;for(let i=0;i<chars.length;i++)if(HAN.test(chars[i])&&!HAN.test(chars[i+1]||'')&&wordEnds(chars,i+1))end=i+1;return end;};
+  const typedOf=text=>typedWords.findLast(w=>w.text.startsWith(text))||typedWords.findLast(w=>text.startsWith(w.text));
+  bridge.rowReadings = (text, whole, ready) => {
+    const chars=[...text],firstHan=from=>{const i=chars.findIndex((c,i)=>i>=from&&HAN.test(c));return i<0?chars.length:i;};
+    if (!preferences.furigana || firstHan(0) === chars.length) return { known: chars.length, wait: 0 };
+    if (whole) { const key=rubyKey(whole); if(tokenCache.has(key))return {known:chars.length,wait:0};
+      const due=readingsDue(key,()=>rubyTokens(whole)); if(due.done)return {known:chars.length,wait:0}; due.ready.then(ready); return {known:firstHan(0),wait:READINGS_MS}; }
+    const had=typedOf(text),end=had?Math.min(had.end,chars.length):0;
+    if (endOfWords(chars) > end) {
+      const due=readingsDue('typed\0'+rubyKey(text),async()=>{const tokens=await tokenize(text,rubyKey(text),false);typedWords.push({text,tokens,end:endOfWords(chars)});if(typedWords.length>16)typedWords.shift();});
+      if (!due.done) due.ready.then(ready);
+    }
+    return { known: firstHan(end), wait: READINGS_MS };
+  };
   /* 2027-01-01 (魔法使いの夜（魔法使之夜）): a row being typed in a game whose script nobody can say: a word gets its reading once the characters after it
      say where it ends (ランス03（兰斯03）: 降 alone is こう, 降って is ふ). One question at a time, and only when another word ended */
   const HAN=/[\p{Script=Han}々〆ヶ]/u,STOP=/[\p{P}\p{S}]/u;
@@ -693,6 +718,12 @@
   bridge.readSettled = async sentence => {
     if (!preferences.furigana || sentence.__megulitSettling) return false;
     const nodes=[...sentence.querySelectorAll('.char-token')],chars=nodes.map(n=>n.textContent),text=chars.join('');
+    /* read with the characters after these, which were told and not shown yet */
+    const told=typedOf(text);if(told?.text.startsWith(text)){
+      const all=[...told.text],list=lineAnnotations(told.text,told.tokens,true).filter(a=>a.end<=chars.length&&wordEnds(all,a.end));
+      if(list.length<=sentence.querySelectorAll('.megulit-ruby-base').length)return false;
+      sentence.__megulitPast=true;sentence.__megulitSettled=Math.max(sentence.__megulitSettled||0,list.at(-1).end);paintReadings(sentence,nodes,sourceText(sentence),list);return true;
+    }
     let end=-1;for(let i=0;i<chars.length;i++)if(HAN.test(chars[i])&&!nodes[i].closest('.megulit-ruby-base')&&!HAN.test(chars[i+1]||'')&&wordEnds(chars,i+1))end=i+1;
     if (end <= (sentence.__megulitSettled || 0)) return false;
     sentence.__megulitSettling = true; sentence.__megulitPast = true; sentence.__megulitSettled = end;

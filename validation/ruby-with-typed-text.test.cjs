@@ -40,12 +40,12 @@ test('the row goes to the page with its whole sentence; asked once, and again wh
 const CUT=6;
 function script(engine,mode){
  const profile=Profiles.profileFor({engine}),steps=[];let now=[];
- const placement=new OverlayPlacement({send:m=>now.push(m),typedWhole:t=>mode==='bare'?null:(text=>text?{text,ruby:text===ROWS[1]?[['灯','ひ']]:[],next:text===ROWS[0]?ROWS[1]:''}:null)((mode==='pieces'?[ROWS[0].slice(0,CUT),ROWS[0].slice(CUT),ROWS[1]]:ROWS).find(r=>r.startsWith(t)))});
+ const placement=new OverlayPlacement({send:m=>now.push(m),typedWhole:t=>mode==='bare'||mode==='burst'?null:(text=>text?{text,ruby:text===ROWS[1]?[['灯','ひ']]:[],next:text===ROWS[0]?ROWS[1]:''}:null)((mode==='pieces'?[ROWS[0].slice(0,CUT),ROWS[0].slice(CUT),ROWS[1]]:ROWS).find(r=>r.startsWith(t)))});
  placement.profile=profile;placement.configure({hookProfile:'embed'},{bound:true,clientWidth:1280,clientHeight:720});
  const spoken=engine==='kirikiri'?'krkr':engine/* the name its reports go by */;
  const say=(line,text,y,typing,x=200)=>placement.hook({type:'hookCharRects',engine:spoken,line,hidden:true,...(typing&&{typing}),sw:1280,sh:720,viewport:[0,0,0,0],text,rects:[...text].map((_,i)=>[x+i*G,y,G,G])});
  const step=(after,run)=>{now=[];run();steps.push({after,messages:now.filter(m=>/^textPlace/.test(m.type)||m.hookSource)});};
- const sentence=(seq,text,more)=>now.push({...more,hookActive:true,hookSource:text,hookSequence:seq,hookSourceOrigin:'live',hookSourceEngine:spoken,hookSourceLine:seq,...(mode!=='bare'&&text===ROWS[1]&&{hookSourceRuby:[['灯','ひ']]})});
+ const sentence=(seq,text,more)=>now.push({...more,hookActive:true,hookSource:text,hookSequence:seq,hookSourceOrigin:'live',hookSourceEngine:spoken,hookSourceLine:seq,...(mode!=='bare'&&mode!=='burst'&&text===ROWS[1]&&{hookSourceRuby:[['灯','ひ']]})});
  step(0,()=>{say(1,LAST,300,false);sentence(1,LAST);});
  step(700,()=>placement.hook({type:'hookCharRects',engine:spoken,line:1,hidden:false,rects:[],text:'',sw:1280,sh:720,viewport:[0,0,0,0]}));
  /* two paragraphs of one page: the second is typed under the first once that one was read */
@@ -58,6 +58,8 @@ function script(engine,mode){
    }
    return;
   }
+  /* the engine draws the row at once and tells its characters one by one, within a few ms */
+  if(mode==='burst'){step(i?900:400,()=>{for(let n=1;n<=text.length;n++)say(22+i,[...text].slice(0,n).join(''),300+i*60,true);});return step(400,()=>{say(22+i,text,300+i*60,false);sentence(22+i,text);});}
   for(let n=1;n<=text.length;n++)step(n===1?400:60,()=>say(22+i,[...text].slice(0,n).join(''),300+i*60,true));
   step(60,()=>{say(22+i,text,300+i*60,false);sentence(22+i,text);});
  });
@@ -74,7 +76,7 @@ async function play(engine,mode){
   await require('./helpers/edge-page-ready.cjs').openAppPage(page,'reader','http://reader.test/reader/index.html');
   return await page.evaluate(async({profile,steps,RUBY,FADE,mode})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
    const kata=s=>s.replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));let asked=0;
-   b.localTokenize=async text=>{if(/readSettled/.test(Error().stack))asked++;await wait(mode==='late'?700:25);const out=[];for(let i=0;i<text.length;){const hit=RUBY.find(([w])=>text.startsWith(w,i));if(hit){out.push({surface:hit[0],reading:kata(hit[1]),pos:'名詞',source:'SudachiDict Full'});i+=hit[0].length;continue;}const c=text[i++];out.push({surface:c,reading:/[ぁ-ヿ]/.test(c)?kata(c):'',pos:'助詞',source:'SudachiDict Full'});}return out;};
+   b.localTokenize=async text=>{if(/readSettled|rowReadings/.test(Error().stack))asked++;await wait(mode==='late'?700:25);const out=[];for(let i=0;i<text.length;){const hit=RUBY.find(([w])=>text.startsWith(w,i));if(hit){out.push({surface:hit[0],reading:kata(hit[1]),pos:'名詞',source:'SudachiDict Full'});i+=hit[0].length;continue;}const c=text[i++];out.push({surface:c,reading:/[ぁ-ヿ]/.test(c)?kata(c):'',pos:'助詞',source:'SudachiDict Full'});}return out;};
    window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
    b.galLayout({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,readerX:50,readerY:500,readerWidth:1180,readerHeight:190});
    b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
@@ -136,4 +138,13 @@ test('readings that come late keep no character waiting',{skip:!chromium&&'playw
  const {frames}=await play('hunex','late'),own=checkTyping(frames);
  ROWS.forEach((text,i)=>{for(let k=0;k<text.length;k++){const at=(315+i*60)+':'+k,told=2+(i?ROWS[0].length+1:0)+k,step=own.find(f=>f.step>=told),seen=own.find(f=>f.chars[at]);assert.ok(seen.t-step.t<=100,text[k]+' waited '+(seen.t-step.t)+' ms');}});
  for(const [at,,reading] of WORDS)once(own,at,reading);
+});
+/* 2027-01-02, マブラヴ（Muv-Luv） (rUGP): a row drawn at once stood there for 0.2 s as its first few characters, and its readings came later still */
+test('no script, a row drawn at once: it comes whole, with its readings, within 0.1 s',{skip:!chromium&&'playwright-core unavailable',timeout:90000},async()=>{
+ const {frames}=await play('hunex','burst'),own=checkTyping(frames);
+ ROWS.forEach((text,i)=>{
+  const mine=f=>Object.keys(f.chars).filter(at=>at.startsWith((315+i*60)+':')).length,told=own.find(f=>f.step>=2+i*2),first=own.find(mine);
+  assert.equal(mine(first),text.length,'the first frame shows all of '+text);assert.ok(first.t-told.t<=100,text+' waited '+(first.t-told.t)+' ms');
+  for(const [at,word] of WORDS.filter(w=>w[0].startsWith((315+i*60)+':')))assert.ok(first.ruby[at],word+' has its reading in that frame');
+ });
 });
