@@ -70,14 +70,14 @@ const SPEC={
     spacing grouped as 日文 / 译文 / 两者之间; every slider says in one line what it changes (hints) and the preview marks it */
  text:{
   display:{hints:true,groups:[
-   {title:T('显示','Display','表示'),parts:[['rows',['display']],['tiles',['translationInline','japaneseOneLine','autoScale'],3]]},
+   {title:T('显示','Display','表示'),parts:[['rows',['display','translationPlace']],['tiles',['translationInline','japaneseOneLine','autoScale'],3]]},
    {title:T('字号与换行宽度','Size and line width','文字サイズと折り返し幅'),parts:[['cells',['japaneseSize','translationSize','translationWidth'],3]]},
    {fold:T('文字透明度与模糊','Text opacity and blur','文字の不透明度とぼかし'),parts:[
     ['tiles',['translationBlur'],3],['cells',['translationBlurRadius','translationOpacity','japaneseOpacity','nameOpacity'],2],
     ['cells',['choiceJpOpacity','choiceRubyOpacity','choiceCnOpacity','menuJpOpacity','menuRubyOpacity','menuCnOpacity'],3]]},
    {title:T('字体','Fonts','フォント'),parts:[['cells',['japaneseFont','chineseFont'],2],['tiles',['japaneseBold','chineseBold'],3]]}],
    more:['englishEnabled','englishFont','englishBold','englishSize','englishSpacingPx'],moreTitle:T('英文单独样式','Separate English style','英語の個別スタイル'),
-   seg:['display'],dep:{englishFont:'englishEnabled',englishBold:'englishEnabled',englishSize:'englishEnabled',englishSpacingPx:'englishEnabled'}},
+   seg:['display','translationPlace'],dep:{englishFont:'englishEnabled',englishBold:'englishEnabled',englishSize:'englishEnabled',englishSpacingPx:'englishEnabled'}},
   spacing:{hints:true,groups:[
    {id:'ja',pair:3,title:T('日文','Japanese','日本語'),parts:[['cells',['lineHeight','japaneseSpacingPx'],1]]},
    {id:'zh',pair:3,title:T('译文','Translation','翻訳'),parts:[['cells',['translationLineHeight','chineseSpacingPx'],1]]},

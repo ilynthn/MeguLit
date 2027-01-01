@@ -469,3 +469,55 @@ test('as it comes: a line down to the edge of the window keeps its translation u
     assert.ok(m.height < m.pitch * 1.9, 'one row ' + at);
   }
 });
+
+/* 2027-01-01 (maintainer): under the Japanese as it comes, over it for who asks for it: Alt+T 译文位置. The reader's own box */
+const stays = {...defaults, translationAutoShrink: false, translationAutoPlace: false};
+test('译文位置 日文上面: over the first row at the user\'s size, by the gap set; 日文下面 as before', {skip: !findBrowser()}, async t => {
+  const {page, show} = await reader(t, kernel, anyLayout, stays);
+  const set = prefs => page.evaluate(prefs => window.__megulitChinese.applyGalPreferences(prefs, {persist: false}), prefs);
+  const lead = m => (m.pitch - m.size) / 2;
+  await show(generic[0]);
+  const under = await view(page);
+  await set({translationPlace: 'above'});
+  const over = await view(page), at = JSON.stringify(over);
+  t.diagnostic(at);
+  assert.deepEqual(over.errors, []);
+  assert.ok(over.size === 30 && over.jpTop === under.jpTop && !over.more, at);
+  assert.ok(over.bottom - lead(over) <= over.tokensTop + 1 && over.bottom >= over.jpTop - 30 && over.inkTop >= 0, 'right over the line ' + at);
+  await set({gap: 18});
+  const wide = await view(page);
+  assert.ok(Math.abs(over.bottom - wide.bottom - 20) < .2, 'the gap moves it up ' + JSON.stringify([over.bottom, wide.bottom]));
+  await set({gap: defaults.gap, translationInline: true});
+  const inline = await view(page);
+  assert.ok(inline.bottom - lead(inline) <= inline.tokensTop + 1, 'over the line also with 中文紧随日文 on ' + JSON.stringify(inline));
+  await set({translationInline: false, translationPlace: 'below'});
+  const back = await view(page);
+  assert.deepEqual([back.top, back.bottom, back.left, back.size], [under.top, under.bottom, under.left, under.size]);
+  /* a translation alone has no Japanese to stand over */
+  await set({translationPlace: 'above', display: 'chinese'});
+  const alone = await view(page);
+  await set({translationPlace: 'below'});
+  assert.equal(alone.top, (await view(page)).top);
+});
+
+for (const moves of [false, true]) test('译文位置 日文上面, more than fits over the line: ' + (moves ? 'whole rows' : 'one row') + ' right over it, the wheel brings the rest', {skip: !findBrowser()}, async t => {
+  const {page, show} = await reader(t, kernel, {...anyLayout, readerY: 200}, {...stays, translationAutoPlace: moves, translationPlace: 'above'});
+  await show([generic[1][0], generic[1][1].repeat(3)]);
+  const m = await view(page), at = JSON.stringify(m), rows = (m.height - m.padding) / m.pitch;
+  t.diagnostic(at);
+  assert.ok(m.size === 30 && m.top + (m.pitch - m.size) / 2 >= 0 && m.bottom - (m.pitch - m.size) / 2 <= m.tokensTop + 1, at);
+  assert.ok(Math.abs(rows - Math.round(rows)) < .05 && (moves ? rows > 1.5 : rows < 1.5), at);
+  await scrollBothWays(page, output, m);
+});
+
+test('译文位置 日文上面, 自动缩小 on: smaller before it scrolls; no row over the line: under it', {skip: !findBrowser()}, async t => {
+  const {page, show} = await reader(t, kernel, {...anyLayout, readerY: 110}, {...stays, translationAutoShrink: true, translationPlace: 'above'});
+  await show(generic[1]);
+  const small = await view(page), at = JSON.stringify(small);
+  t.diagnostic(at);
+  assert.ok(small.size < 30 && small.size >= 18 && small.max <= 1 && small.inkTop >= -1 && small.bottom <= small.tokensTop + 10, at);
+  await page.evaluate(layout => window.__megulitChinese.galLayout(layout), {...anyLayout, readerY: 0});
+  await show(generic[0]);
+  const under = await view(page);
+  assert.ok(under.top >= under.jpBottom - 3 && under.size === 30, JSON.stringify(under));
+});

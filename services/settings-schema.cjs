@@ -75,6 +75,7 @@ for(const[key,zh,en,ja]of [['textColor','未读文字颜色','Unread text color'
  '译文描边颜色','Translation outline color','翻訳の縁取り色'],['rubyOutlineColor','注音描边颜色','Furigana outline color','ふりがなの縁取り色']])field('text',key,zh,en,ja,'color');
 choice('text','display','显示内容','Displayed text','表示内容',[option('bilingual','日文与译文','Japanese and translation','日本語と翻訳'),option('japanese','仅日文','Japanese only',
  '日本語のみ'),option('chinese','仅译文','Translation only','翻訳のみ')]);
+choice('text','translationPlace','译文位置','Translation position','訳文の位置',[option('below','日文下面','Below the Japanese','日本語の下'),option('above','日文上面','Above the Japanese','日本語の上')]);
 bool('text','translationInline','中文紧随日文','Continue Chinese after Japanese','中国語訳を日本語の後に続ける');
 bool('text','japaneseOneLine','日文原文只占一行（放不下时整行缩小）','Keep the Japanese on one line (shrink to fit)','日本語原文を1行に収める（収まらない場合は縮小）');
 choice('text','japaneseFont','日文字体','Japanese font','日本語フォント',['originalGothic','originalMincho','yuMincho','yuGothic','meiryo'].map(v=>option(v,...({originalGothic:['游戏原字体（黑体）',

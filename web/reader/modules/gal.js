@@ -881,7 +881,7 @@
     root.setProperty('--megulit-anchor-offset', (Number(preferences.anchorDX) || 0) + ' ' + (Number(preferences.anchorDY) || 0));
     root.setProperty('--megulit-gal-cn-size', scaled(preferences.translationSize));
     const display = bridge.studyLine ? 'bilingual' : preferences.display;
-    const inlineTranslation = !bridge.studyLine && display === 'bilingual' && preferences.translationInline;
+    const inlineTranslation = !bridge.studyLine && display === 'bilingual' && preferences.translationInline && preferences.translationPlace !== 'above';
     if (document.body.classList.contains('megulit-inline-translation') !== inlineTranslation) {
       document.body.classList.toggle('megulit-inline-translation', inlineTranslation);
       bridge.textPlaceLayoutChanged?.();
@@ -897,6 +897,12 @@
     if (document.body.classList.contains('megulit-no-translation-shrink') === autoShrink) {
       document.body.classList.toggle('megulit-no-translation-shrink', !autoShrink);
       bridge.textPlaceLayoutChanged?.(); bridge.gameFit?.schedule();
+    }
+    /* Alt+T 「译文位置」: the line on the screen moves at once */
+    const above = preferences.translationPlace === 'above';
+    if (document.body.classList.contains('megulit-translation-above') !== above) {
+      document.body.classList.toggle('megulit-translation-above', above);
+      bridge.textPlaceLayoutChanged?.(); bridge.islandPage?.refresh?.();
     }
     bridge.gameFit?.schedule(); /* 译文换行宽度 changes no text the fit observers see: the reader's own box takes it at once */
     const insets=appearance.insets(preferences);
@@ -1331,6 +1337,7 @@
       <small>点游戏或按空格补全当前句；按住 Ctrl 快速显示</small>
       <label title="假名注音随底字渐入的时长；0 为直接出现，关闭逐字显示时整句一起渐入">注音渐入（ms）<input name="galRubyFade" type="number" min="0" max="1000" step="10"></label>
       <label>显示内容<select name="galDisplay"><option value="bilingual">日文＋假名／中文</option><option value="japanese">仅日文＋假名</option><option value="chinese">仅中文 · 接近汉化版</option><option value="bilingual-en">日文＋假名／英文</option><option value="english">仅英文</option><option value="none">不显示（只看游戏文本框）</option></select></label>
+      <label>译文位置<select name="galTranslationPlace"><option value="below">日文下面</option><option value="above">日文上面</option></select></label>
       <label><input name="galTranslationInline" type="checkbox"> 中文紧随日文</label>
       <label title="日文不换行；一行放不下时整行缩小字号"><input name="galJapaneseOneLine" type="checkbox"> 日文原文只占一行</label>
       <div class="megulit-cn-grid megulit-type-sizes"><label>中文字号<input name="galChineseSize" type="number" min="12" max="60"></label></div>
@@ -1461,7 +1468,7 @@
      typewriterSpeed:'galTypewriterSpeed', rubyFade:'galRubyFade', japaneseFont:'galJapaneseFont', chineseFont:'galChineseFont', rubyFont:'galRubyFont', japaneseOutline:'galJapaneseOutline',
      chineseOutline:'galChineseOutline', japaneseOutlineColor:'galJapaneseOutlineColor', chineseOutlineColor:'galChineseOutlineColor', japaneseOutlineWidth:'galJapaneseOutlineWidth',
      rubyOutline:'galRubyOutline', rubyOutlineColor:'galRubyOutlineColor', rubyOutlineWidth:'galRubyOutlineWidth', chineseOutlineWidth:'galChineseOutlineWidth',
-     style:'galStyle', display:'galDisplay', translationInline:'galTranslationInline', japaneseOneLine:'galJapaneseOneLine', translationAutoShrink:'galTranslationAutoShrink', translationAutoPlace:'galTranslationAutoPlace', translationSize:'galChineseSize', textColor:'galTextColor', shadow:'galShadow', autoScale:'galAutoScale',
+     style:'galStyle', display:'galDisplay', translationPlace:'galTranslationPlace', translationInline:'galTranslationInline', japaneseOneLine:'galJapaneseOneLine', translationAutoShrink:'galTranslationAutoShrink', translationAutoPlace:'galTranslationAutoPlace', translationSize:'galChineseSize', textColor:'galTextColor', shadow:'galShadow', autoScale:'galAutoScale',
      translationLineHeight:'galTranslationLineHeight', japaneseSpacingPx:'galJapaneseSpacingPx', chineseSpacingPx:'galChineseSpacingPx', rubyScale:'galRubyScale',
      rubyOffsetX:'galRubyOffsetX',rubyOffsetY:'galRubyOffsetY',rubyRowOffsets:'galRubyRowOffsets',rubyRowOffsetsX:'galRubyRowOffsetsX',
      gap:'galGap', translationWidth:'galTranslationWidth', paddingX:'galPaddingX', paddingY:'galPaddingY', autoGameStyle:'galAutoGameStyle',

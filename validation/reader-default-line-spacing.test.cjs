@@ -232,7 +232,8 @@ test('Alt+T Japanese line spacing uses a slider and resets to the current defaul
   await spacingMenuShot(page,'menu-default');
 
   const drag=await page.evaluate(()=>{
-   const line=document.querySelector('.megulit-cn-dialog[open] [name=galLineHeight]'),r=line.getBoundingClientRect();
+   const line=document.querySelector('.megulit-cn-dialog[open] [name=galLineHeight]');
+   line.scrollIntoView({block:'center',behavior:'instant'});const r=line.getBoundingClientRect();
    return {from:r.left+r.width*.25,to:r.left+r.width*.53,y:r.top+r.height/2};
   });
   await page.c.send('Input.dispatchMouseEvent',{type:'mousePressed',x:drag.from,y:drag.y,button:'left',buttons:1,clickCount:1});
