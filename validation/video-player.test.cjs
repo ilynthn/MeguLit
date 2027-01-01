@@ -117,6 +117,8 @@ test('粘贴链接就播；三种语言同一句一起出；点词暂停，关�
   await mouse(await edge.evaluate("(()=>{const b=document.querySelector('.vh-paste input').getBoundingClientRect();return {x:b.x+40,y:b.y+b.height/2}})()"));
   await paste(home + '/a?token=T1');
   await until(`${V}?.currentTime>1.2&&${ROWS}[0].includes('天気')`, '放起来并且有内嵌日文字幕');
+  /* 字幕边读片子边到，中文那条可能比日文晚一拍：两行都有了再核对是不是同一句 */
+  await until(`(r=>!!r[0]&&!!r[1])(${ROWS})`, '中文字幕也到了');
   assert.equal(await edge.evaluate('document.documentElement.outerHTML.includes("T1")||document.documentElement.outerHTML.includes("T2")||JSON.stringify(localStorage).includes("T1")'), false, '页面和本地存储里没有口令');
   /* 慢的机器上字幕层出来时可能已经放到后面的句子：正在放的是哪一句，两行就都得是那一句 */
   const two = await rows(), nth = LINES.findIndex(line => line.text === two[0]); assert.ok(nth >= 0, JSON.stringify(two)); assert.deepEqual(two, [LINES[nth].text, `这是中文第${nth + 1}句`, ''], '默认双语：学的在上，母语在下');
