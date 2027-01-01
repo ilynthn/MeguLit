@@ -81,7 +81,7 @@ func frame(_ e: AXUIElement) -> CGRect {
 }
 func button(_ label: String, in e: AXUIElement? = nil, depth: Int = 0) -> CGRect? {
     let e = e ?? app
-    if value(e, kAXRoleAttribute) as? String == kAXButtonRole {
+    if [kAXButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole].contains(value(e, kAXRoleAttribute) as? String ?? "") {
         let names = [kAXTitleAttribute, kAXDescriptionAttribute].compactMap { value(e, $0) as? String }
         let r = frame(e), top = home()
         if names.contains(label), r.width > 0, r.midY < top.minY + 75 { return r }
@@ -121,12 +121,18 @@ press("教程", ["使用教程"])
 press("工具", ["修复游戏", "重新扫描"])
 press("设置", ["界面与常规"])
 press("关于", ["检查更新"])
+press("MeguLit 菜单", ["数据与备份", "账号与登录"])
+press("遇到问题？点这里反馈", ["写一下原因", "简短或详细"])
+press("个人主页", ["累计阅读", "最喜欢的游戏", "别人看到的", "读得最多"])
 press("关闭到托盘", ["最小化到托盘"])
 
 escape(); escape()
 press("首页", ["精选推荐"], "back to the home page")
-NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
-check("Finder is in front", wait(5) { NSWorkspace.shared.frontmostApplication?.processIdentifier != pid })
+let finder = Process()
+finder.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+finder.arguments = ["-a", "Finder"]
+try? finder.run()
+check("another app is in front", wait(8) { value(app, kAXFrontmostAttribute) as? Bool == false })
 press("库", ["库里还空着", "添加游戏"], "first click after another app was in front", settle: {})
 
 // The strip right of the page tabs is empty: a press there moves the window.
