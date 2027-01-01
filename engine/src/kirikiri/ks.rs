@@ -959,6 +959,33 @@ mod tests {
     }
 
     #[test]
+    fn options_given_to_a_macro_of_the_game() {
+        let mut m = HashMap::new();
+        collect_macros(
+            "@macro name=select_start\n@eval exp=\"open(mp)\"\n@endmacro\n\
+             @macro name=select_button\n@eval exp=\"button(mp)\"\n@endmacro\n\
+             @macro name=select_end\n@eval exp=\"show()\"\n@s cond=\"mp.stop === void || mp.stop\"\n@endmacro\n\
+             [macro name=blink][eval exp=\"links.addLink(mp)\"][endmacro]\n\
+             [macro name=say][voice storage=%storage][endmacro]\n",
+            &mut m,
+        );
+        let s = parse(
+            "どちらへ行こうか。[p][cm]\n\
+             [select_start]\n\t[select_button text=海へ行く！ target=*sea top=100 graphic=\"枠\"]\n\
+             \t[select_button text=\"山へ行く\" storage=b.ks target=*hill cond=\"f.a\"]\n[select_end]\n\
+             *sea\n[say text=\"波の音\" storage=\"v01\"]海だ。[p][cm]\n\
+             [blink text=\"泳ぐ\" target=\"*swim\"][blink text=\"帰る\" target=\"*home\"]\n[s]\n",
+            &m,
+        );
+        assert_eq!(s.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), vec!["どちらへ行こうか。", "海だ。"]);
+        let got: Vec<_> = s.choices.iter().map(|c| (c.after, c.options.iter().map(|o| (o.text.as_str(), o.target.as_deref().unwrap(), o.conditional)).collect::<Vec<_>>())).collect();
+        assert_eq!(got, vec![
+            (0, vec![("海へ行く！", "*sea", false), ("山へ行く", "b.ks*hill", true)]),
+            (1, vec![("泳ぐ", "*swim", false), ("帰る", "*home", false)]),
+        ]);
+    }
+
+    #[test]
     fn translation_pairs_by_label() {
         let m = HashMap::new();
         let p = KsParser { macros: &m };
