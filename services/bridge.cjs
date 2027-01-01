@@ -202,7 +202,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     if(!disabled()&&require('./game-language.cjs').originalExecutable(db,id,root).blocked)throw Error('JAPANESE_EXECUTABLE_REQUIRED');}
    launchVia=scriptPlan.file;}
   if(privatePublisherPolicy){ownerPreparation=(async()=>{const token=await Owner.resolve(root,{exe:game.executable,engine:ownerEngine,signal:ownerAbort.signal});ownerPublisherGrant=token;if(ownerAbort.signal.aborted){if(token)Owner.revoke(token);throw Error('OWNER_PUBLISHER_CANCELLED');}const p=Owner.publisherLaunch(token,{exe:game.executable,engine:ownerEngine});if(!p)throw Error('OWNER_PUBLISHER_IDENTITY_UNVERIFIED');return p;})();ownerPublisher=await ownerPreparation;launchVia=ownerPublisher.launcher;}
-  if(!privateLaunchPolicy&&!scriptPlan&&profile.drmKept!==true){let plan=null;try{plan=require('../core/drm-wrap.cjs').plan(game.executable,{allowTranslated:require('../core/library.cjs').isTranslated(path.dirname(game.executable))||profile.contentLanguage==='zh',source:steamAppid?'steam':profile.source,savedDrm:profile.drm,savedLaunchVia:profile.launchVia});}catch(error){trace('drm-check-failed',{error:String(error?.message||error).slice(0,160)});}
+  if(!privateLaunchPolicy&&!scriptPlan&&profile.drmKept!==true){let plan=null;try{plan=require('../core/drm-wrap.cjs').plan(game.executable,{allowTranslated:require('../core/library.cjs').isTranslated(path.dirname(game.executable))||profile.contentLanguage==='zh',source:steamAppid?'steam':profile.source,chosen:profile.executableChosen===true,savedDrm:profile.drm,savedLaunchVia:profile.launchVia});}catch(error){trace('drm-check-failed',{error:String(error?.message||error).slice(0,160)});}
    if(plan){drmPlan=plan;trace('drm-wrapped',{kind:plan.kind,wrapped:path.basename(plan.wrapped||''),executable:path.basename(plan.executable||''),launcher:path.basename(plan.launchVia||''),changed:plan.changed});
     if(plan.ignoredUpdaters?.length)trace('drm-updaters-ignored',{files:plan.ignoredUpdaters,restoredPreviousLauncher:plan.restoredFromUpdater===true});
     if(plan.changed&&plan.executable&&fs.existsSync(plan.executable)){
@@ -691,7 +691,7 @@ async function dispatch(request,runtime=null) {
       if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');
       return runtime.call(request);
   }
-  const db=store.openStore(root);
+  const db=store.openStore(root);try{require('./library.cjs').readPicked(db);}catch{}
   /* E456 (2026-11-11): every action is awaited before the database closes; a handler that returned its promise unawaited (learning_level_set) ran on a closed database ("database is not open") */
   try {return await (async()=>{
     if(String(request.action).startsWith('series_'))return require('./series.cjs').handle(db,root,request);
@@ -733,7 +733,7 @@ async function dispatch(request,runtime=null) {
       case 'review_full':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().full(String(request.platform),String(request.url||''));
       case 'game_reviews':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().page(String(request.id),String(request.platform),request.page,request.size,String(request.lang||'all'));
       case 'reviews_translate':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().translate(request.texts,String(request.target),String(request.source||'auto'));
-      case 'open_source':{const url=new URL(String(request.url));if(url.protocol!=='https:'||!['vndb.org','store.steampowered.com','steamcommunity.com','bgm.tv','next.bgm.tv','2dfan.com','erogamescape.dyndns.org','erogamescape.org','github.com','plicy.net','megulit.com','platform.deepseek.com','cloud.siliconflow.cn','bailian.console.aliyun.com','aistudio.google.com','apps.ankiweb.net','zh.moegirl.org.cn','ndlsearch.ndl.go.jp','openlibrary.org','data1.library.sh.cn','book.douban.com','bookmeter.com','anilist.co','myanimelist.net','ncode.syosetu.com','novelcom.syosetu.com','manga.bilibili.com','weread.qq.com','qm.qq.com','ankiweb.net','platform.kimi.com','bigmodel.cn','ark.volcengine.com','platform.openai.com','platform.claude.com','console.x.ai','console.mistral.ai','openrouter.ai','www.deepl.com','portal.azure.com','fanyi-api.baidu.com','ai.youdao.com','console.cloud.tencent.com','ram.console.aliyun.com','platform.caiyunapp.com','niutrans.com','console.cloud.google.com','console.yandex.cloud','ollama.com','lmstudio.ai','huggingface.co'].includes(url.hostname)||url.username||url.password)throw Error('INVALID_SOURCE_URL');await require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
+      case 'open_source':{const url=new URL(String(request.url));if(url.protocol!=='https:'||!['vndb.org','store.steampowered.com','steamcommunity.com','bgm.tv','next.bgm.tv','2dfan.com','erogamescape.dyndns.org','erogamescape.org','github.com','plicy.net','megulit.com','visual-arts.jp','platform.deepseek.com','cloud.siliconflow.cn','bailian.console.aliyun.com','aistudio.google.com','apps.ankiweb.net','zh.moegirl.org.cn','ndlsearch.ndl.go.jp','openlibrary.org','data1.library.sh.cn','book.douban.com','bookmeter.com','anilist.co','myanimelist.net','ncode.syosetu.com','novelcom.syosetu.com','manga.bilibili.com','weread.qq.com','qm.qq.com','ankiweb.net','platform.kimi.com','bigmodel.cn','ark.volcengine.com','platform.openai.com','platform.claude.com','console.x.ai','console.mistral.ai','openrouter.ai','www.deepl.com','portal.azure.com','fanyi-api.baidu.com','ai.youdao.com','console.cloud.tencent.com','ram.console.aliyun.com','platform.caiyunapp.com','niutrans.com','console.cloud.google.com','console.yandex.cloud','ollama.com','lmstudio.ai','huggingface.co'].includes(url.hostname)||url.username||url.password)throw Error('INVALID_SOURCE_URL');await require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
       case 'game_locale_mode':{
         const id=String(request.id),row=db.prepare('SELECT original FROM games WHERE id=? AND removed_at IS NULL').get(id);
         if(!row)throw Error('GAME_NOT_FOUND');
@@ -1221,6 +1221,11 @@ async function dispatch(request,runtime=null) {
         await require('./launch-options.cjs').details(db,root,runtime,String(request.id)):
         require('./launch-options.cjs').get(db,root,String(request.id));
       case 'launch_options_save':return require('./launch-options.cjs').save(db,root,String(request.id),request,runtime);
+      /* the game's disc image (services/launch-disc.cjs): look at a picked file, keep it ('' forgets it), install the mounting tool */
+      case 'launch_disc_check':return {image:require('./launch-disc.cjs').check(String(request.image||''))};
+      case 'launch_disc_save':{const id=String(request.id);if(!db.prepare('SELECT 1 FROM games WHERE id=? AND removed_at IS NULL').get(id))throw Error('GAME_NOT_FOUND');return {disc:require('./launch-disc.cjs').save(root,id,String(request.image||''))};}
+      case 'launch_disc_support':return {support:require('./launch-disc.cjs').support(db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(String(request.id))?.executable)};
+      case 'launch_disc_install':return await require('./launch-disc.cjs').install(root);
       /* 2026-12-22 how the dialogue is shown (replace the game text or the cover frame): asked once per work, services/launch-display.cjs */
       case 'launch_display':return await require('./launch-display.cjs').state(db,root,String(request.id));
       case 'launch_display_save':return await require('./launch-display.cjs').save(db,root,String(request.id),request.display,runtime);
@@ -1239,7 +1244,7 @@ async function dispatch(request,runtime=null) {
          en:moved?exe+' loads '+files+' when it starts, but Switch to Japanese moved it into a backup folder, so the game quits at once. Choose Undo in Tools › Switch to Japanese to put it back (this release cannot switch to Japanese by moving the patch aside; import the Japanese release instead)':exe+' loads '+files+' when it starts, but the file is not in the game folder, so the game quits at once. Put it back from the game or patch archive',
          ja:moved?exe+' は起動時に '+files+' を読み込みますが、「日本語版へ」でバックアップに移されたため、すぐ終了します。「ツール › 日本語版へ」の「元に戻す」で戻すと起動できます（この版はパッチを外すだけでは日本語にできません。日本語版から取り込んでください）':exe+' は起動時に '+files+' を読み込みますが、ゲームフォルダーにないため、すぐ終了します。ゲームかパッチの元のアーカイブから戻してください'};
         return {text:words[locale]||words.zh};}}let lib={};try{lib=JSON.parse(row.original||'{}').library||{};}catch{}
-       const drm=require('../core/drm-wrap.cjs');let plan=null;try{plan=drm.plan(row.executable,{allowTranslated:true,source:require('../core/steam-owned.cjs').launchAppid(row.executable,lib)?'steam':lib.source});}catch{}return {text:drm.hint(plan,String(request.locale||'zh'))};}
+       const drm=require('../core/drm-wrap.cjs');let plan=null;try{plan=drm.plan(row.executable,{allowTranslated:true,chosen:lib.executableChosen===true&&!lib.drm,source:require('../core/steam-owned.cjs').launchAppid(row.executable,lib)?'steam':lib.source});}catch{}return {text:drm.hint(plan,String(request.locale||'zh'))};}
       case 'migration_status':return store.readJSON(path.join(root,'migration','migration-report.json'));
       default:throw Error('UNKNOWN_ACTION');
     }

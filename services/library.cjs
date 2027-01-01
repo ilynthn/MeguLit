@@ -103,12 +103,19 @@ function activeGameForProgram(db,exe){
    program put in place of a protected one) no longer applies. Picking the protected program again after it was replaced means
    it runs on this computer: it is started as it is (drmKept). */
 function choose(library,before,executable){
+ require('../core/launcher-language.cjs').pickProgram(executable);
  const next={...library,executableChosen:true};
  if(before&&canonical(before)===canonical(executable))return next;
  const again=!!next.drm?.wrapped&&!next.launchVia&&canonical(next.drm.wrapped)===canonical(executable);
  delete next.drm;delete next.launchVia;delete next.drmKept;
  if(again)next.drmKept=true;
  return next;
+}
+/* the programs picked in earlier runs, once per run of MeguLit */
+let pickedRead=false;
+function readPicked(db){
+ if(pickedRead)return;pickedRead=true;const {pickProgram}=require('../core/launcher-language.cjs');
+ for(const row of db.prepare("SELECT executable FROM games WHERE original LIKE '%\"executableChosen\":true%'").all())pickProgram(row.executable);
 }
 function* reconcileGames(db,root,items,{restoreRemoved=false,confirmedFolderMatches},importedLocales){
  let added=0,updated=0;
@@ -253,4 +260,4 @@ function reconcile(root,items,options={}){
  if(options.responsive)return scan().then(async result=>finish(result,await require('./series.cjs').gameWorks(root,db))).finally(()=>db.close());
  try{return finish(transaction(()=>batch(reconcileGames(db,root,items,options),Infinity,new Map()).value));}finally{db.close();}
 }
-module.exports={reconcile,choose,matchGame,activeGameForProgram,signature};
+module.exports={reconcile,choose,readPicked,matchGame,activeGameForProgram,signature};

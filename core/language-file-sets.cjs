@@ -8,7 +8,7 @@
    language each with `languageFiles` (file extensions); engines that declare none take no part. A folder is such a release
    only when it holds those files tagged with a language (_jp, _zh, dtcn ...) and launchers of one family tagged the same way. */
 const fs=require('node:fs'),path=require('node:path');
-const {launcherLanguage,isGameProgram,family}=require('./launcher-language.cjs');
+const {launcherLanguage,gamePrograms,family}=require('./launcher-language.cjs');
 const ADAPTER='language-file-set';
 /* every extension some engine file declares in languageFiles, lower case without the dot */
 function declaredExtensions(){
@@ -29,7 +29,7 @@ function detect(gameDir,executable){
  const archives={};
  for(const n of names){const l=archiveLanguage(n,extensions);if(l)(archives[l]??=[]).push(n);}
  if(!archives.ja||Object.keys(archives).length<2)return null;
- const programs=names.filter(isGameProgram).map(n=>path.join(gameDir,n));
+ const programs=gamePrograms(names,gameDir).map(n=>path.join(gameDir,n));
  const selected=programs.find(p=>p.toLowerCase()===path.join(gameDir,path.basename(executable)).toLowerCase());
  if(!selected)return null;
  const stem=family(selected,programs),launchers={};

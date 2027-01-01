@@ -65,4 +65,6 @@ const IMAGE=/\.(iso|bin|cue|img)$/i;
 async function toIso(file,out){const r=reader(file),size=fs.fstatSync(r.fd).size,count=Math.floor(size/r.g.sector),tmp=out+'.part',fd=fs.openSync(tmp,'w');
  try{for(let lba=0;lba<count;lba+=512){const n=Math.min(512,count-lba);fs.writeSync(fd,r.read(lba,n));}}finally{fs.closeSync(fd);r.close();}
  await fsp.rename(tmp,out);return out;}
-module.exports={extract,imageOf,toIso,IMAGE};
+/* the disc's own label block (ISO 9660 primary volume descriptor: names, size, the second it was made), null when the file has none */
+function volumeId(file){let r;try{r=reader(file);const d=r.read(16);return d[0]===1&&d.toString('latin1',1,6)==='CD001'?d:null;}catch{return null;}finally{r?.close();}}
+module.exports={extract,imageOf,toIso,volumeId,IMAGE};

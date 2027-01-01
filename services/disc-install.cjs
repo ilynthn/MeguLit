@@ -25,9 +25,12 @@ function manager(root,runtime,save){
    }
    return found;
   },
-  async importGame(game){
+  async importGame(game,disc){
    local(game.executable);if(!require('../core/launcher-language.cjs').isLauncher(game.executable))throw error('GAME_INVALID');
-   try{return await save({title:game.title,executable:game.executable});}catch{throw error('IMPORT_FAILED');}
+   let saved;try{saved=await save({title:game.title,executable:game.executable});}catch{throw error('IMPORT_FAILED');}
+   /* the next start puts this disc back in (launch-disc.cjs); the game is in the library even when this cannot be written */
+   try{require('./launch-disc.cjs').save(root,saved.id,disc.image,disc.mountRoot);}catch{}
+   return saved;
   }
  });sessions.set(runtime,m);return m;
 }

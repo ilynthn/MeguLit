@@ -171,6 +171,9 @@ function apply(profile,layer,name){const meta={application:profile.application,v
    whole (profile.rejected names it). input.exeSha256: the program's SHA-256, shown in the trace. */
 /* the prints of the running copy that can name its build (core/game-print.cjs), read once per exe file state; {} without an exe */
 const printMemo=new Map();
+const peMemo=new Map();
+function copyPe(input){const exe=String(input.exe||'');if(!path.isAbsolute(exe))return '';let st;try{st=fs.statSync(exe);}catch{return '';}const k=exe.toLowerCase()+'|'+st.size+'|'+st.mtimeMs;
+ if(!peMemo.has(k)){if(peMemo.size>=memoLimit)peMemo.clear();peMemo.set(k,require('../game-print.cjs').peVersion(exe));}return peMemo.get(k);}
 function copyPrints(input){const exe=String(input.exe||'');if(!exe||!path.isAbsolute(exe))return {};let st;try{st=fs.statSync(exe);}catch{return {};}const k=exe.toLowerCase()+'|'+st.size+'|'+st.mtimeMs;if(printMemo.has(k))return printMemo.get(k);
  const GP=require('../game-print.cjs'),dir=String(input.folder||path.dirname(exe)),out={};try{out.head=GP.headTail(exe,64<<10);}catch{}const pe=GP.peVersion(exe);if(pe)out.pe=pe;
  const pack=GP.mainPack(dir);if(pack)try{out.pack=GP.headTail(pack,1<<20);}catch{}
@@ -224,7 +227,10 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
     new release): once the engine side says it found this build's own text layout (input.layoutReady), nothing measured on the other
     build decides, and the seed's values go in under the advice.
     2026-12-25: not where an archive or script print says this copy holds the data the seed was made from (only its program is another file). */
- const named=game?.seed&&!seedVersion&&(game.settings?.source?.versionMatch??s.source.versionMatch)==='prints'?require('./seed.cjs').versionFor({exeSha256:input.exeSha256,gameKey:game.key,prints:input.versionPrints||copyPrints(input),fallback:true}):null;
+ const anyPrint=(game?.settings?.source?.versionMatch??s.source.versionMatch)==='prints';
+ const named=!game?.seed||seedVersion?null:anyPrint?require('./seed.cjs').versionFor({exeSha256:input.exeSha256,gameKey:game.key,prints:input.versionPrints||copyPrints(input),fallback:true}):
+  /* 2027-01-01 a program the player edited (another hash) keeps its version and link stamp: the same build, the same version layer */
+  Object.values(game.ext?.versionPrints||{}).some(p=>p?.pe)?require('./seed.cjs').versionFor({exeSha256:input.exeSha256,gameKey:game.key,prints:{pe:input.versionPrints?.pe||copyPe(input)},fallback:true,kinds:['pe']}):null;
  /* ext.engineLayout: a seed that measured nothing of where the game's text stands, or in what colour, because the engine itself says it (素晴らしき日々,
     2026-12-25: its seed kept the game off the layer that knows, and the line stood 60 px below the game's, white for black). It says so for
     every build it names: found by the engine side, the layout decides, and the seed's values go in under the advice. */
@@ -263,8 +269,7 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
  /* this run hid several lines and no layer said where one character is (HookNative placesDue): calibrated from the game's picture. A
     skeleton names a game, it does not say its places were ever seen */
  if(input.noPlaces===true&&!seedVersion&&!relayDiff&&(advice.length||game?.seed&&game.status==='skeleton'&&!plain(input.auto))){s=merge(s,{placement:{calibrateThenHide:true}});layers.push('no-places');}
- /* 2026-11-27 MeguLit-Adapter: the exe hash missed, and this game's seed says source.versionMatch 'prints': the version layer its
-    recorded prints name (a no-DVD / updated / renamed exe of the same build) is a candidate only, so it goes in low, where a skeleton
+ /* 2026-11-27 MeguLit-Adapter: the exe hash missed: the version layer the seed's recorded prints name (a no-DVD / updated / renamed exe of the same build) is a candidate only, so it goes in low, where a skeleton
     seed goes (under this PC's calibration; the self-check gate decides), never in the official slot */
  let candidate=null;
  if(named&&named.match!=='exe'){candidate=named;s=merge(s,clone(known(named.doc.settings||{})));layers.push('seed-version~'+named.match);}

@@ -8,6 +8,7 @@ import {MARK,sendable,withOldNames,restoreState} from './reader/storage-names.js
 import './idle-gate.js';
 import {mountOriginalScan,originalScanPresentation,originalScanWords,restoreEstimate} from './original-scan.js';
 import {mountOriginalExecutable,originalLabel,siglusStoryStatus} from './game-language.js';
+import {discProblem,discActions,discNotice} from './launch-disc.js';
 import {openDiscInstall,discImagePaths,bindDiscDrop} from './disc-install.js';
 import {fitLibraryGrid} from './library-grid-fit.js';
 import {formatDefinition} from './dictionary-format.js';
@@ -527,12 +528,13 @@ async function followLaunch(id){
  for(;;){const now=await api('launch_running');if(now?.id!==id)return {action:''};if(!now.running){if(now.error)throw Error(now.error);return now;}await new Promise(resolve=>setTimeout(resolve,350));}
 }
 async function resumeLaunch(){const now=await api('launch_running').catch(()=>null);if(now?.running&&!launchInFlight)startGame(now.id,null,false,{mode:now.mode},true);}
+const discContext=id=>({id,api,invoke,modal,locale,esc,toast});
 async function startGame(id,button,force=false,retryChoice=null,resumed=false){
  if(launchInFlight){if(runningLaunch?.id===id){if(button)runningLaunch.press(button);}else if(runningLaunch)toast(launchReason('LAUNCH_BUSY',locale));return;}
  let choice=retryChoice;
  if(!choice){
   launchInFlight=true;
-  try{const game=model.games.find(g=>g.id===id);choice=await chooseLaunch({id,api,modal,locale,esc,force,embed:game?embedStatus(game,locale).kind:''});}
+  try{const game=model.games.find(g=>g.id===id);choice=await chooseLaunch({id,api,invoke,modal,locale,esc,force,embed:game?embedStatus(game,locale).kind:''});}
   catch(error){toast(launchReason(error.message||error,locale)||errorMessage(error));return;}
   finally{launchInFlight=false;}
  }
@@ -550,6 +552,7 @@ async function startGame(id,button,force=false,retryChoice=null,resumed=false){
   else readerNotice('');
   /* #2601: started, but without the Unity plugin (launch-feedback.js UNITY_SHADOW_UNSAFE) */
   toast(result.notice?launchReason(result.notice,locale):result.action==='focused'?text.focusDone:result.action==='running'?text.runningDone:text.launchDone);
+  if(result.disc)discNotice({code:result.disc,...discContext(id)});
   /* v1.1.6 (user): launching a game no longer hides the home window; the game is just brought to the front */
   api('focus_game',{id}).catch(()=>{});model=await api('home');if(route==='home')home();
  }catch(error){
@@ -564,6 +567,7 @@ async function startGame(id,button,force=false,retryChoice=null,resumed=false){
   dialog.querySelector('[data-launch-close]').onclick=()=>dialog.close();
   /* E-DRM: name the wrapped program, its licence check and the launcher used or to choose */
   if(code==='GAME_DRM_WRAPPED'||code==='GAME_DRM_LAUNCHER_FAILED'||code==='GAME_STEAM_REQUIRED'||code==='LAUNCHER_FILE_IN_BACKUP'||code==='LAUNCHER_FILE_MISSING')api('launch_hint',{id,locale}).then(h=>{const p=dialog.querySelector('p');if(p&&h?.text)p.textContent=h.text+(code==='GAME_DRM_LAUNCHER_FAILED'?(({zh:'（90 秒内没等到游戏窗口）',ja:'（90 秒以内にゲーム画面が出ませんでした）',en:' (no game window within 90 seconds)'})[locale]||''):'');}).catch(()=>{});
+  if(discProblem(code)&&dialog.open)discActions({dialog,code,...discContext(id),done:()=>startGame(id,button,false,choice)});
   /* 2026-11-12 the game imports DirectPlay and Windows has none: install it here (no restart), then launch again */
   if((code==='DIRECTPLAY_REQUIRED'||code==='WINDOWS_FEATURE_REQUIRED')&&dialog.open){const dp=code==='DIRECTPLAY_REQUIRED',words=({zh:[dp?'安装 DirectPlay':'安装所需组件',
    '正在安装…','没有装上（权限请求被取消，或安装失败）'],ja:[dp?'DirectPlay をインストール':'必要なコンポーネントをインストール','インストール中…','インストールできませんでした（許可が取り消されたか、失敗しました）'],en:[dp?'Install DirectPlay':'Install the component',
@@ -2085,6 +2089,9 @@ async function start(){
      window.addEventListener('pagehide',()=>clearInterval(quotaTimer),{once:true});
     }
     await renderRoute();bootEntrance();void resumeLaunch();
+    /* the started game stands at its own 「ディスクを入れてください」 (services/launch-disc.cjs question) */
+    const discCallback=window.__TAURI_INTERNALS__?.transformCallback(({payload})=>{if(discProblem(payload?.code))discNotice({code:payload.code,...discContext(payload.id)});});
+    if(discCallback)await invoke('plugin:event|listen',{event:'launch-disc',target:{kind:'Any'},handler:discCallback});
     const callback=window.__TAURI_INTERNALS__?.transformCallback(response=>{playHomeMotion(response.payload);if(response.payload==='hidden'&&pendingHomeGame){const id=pendingHomeGame;
      pendingHomeGame='';api('focus_game',{id}).catch(error=>toast(errorMessage(error)));}});if(callback)await invoke('plugin:event|listen',{event:'overlay-home',
      target:{kind:'Any'},handler:callback});const healthCallback=window.__TAURI_INTERNALS__?.transformCallback(response=>{const state=response.payload;if(state.ready)readerNotice('');
