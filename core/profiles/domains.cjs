@@ -132,6 +132,7 @@ const DOMAINS={
  'choice.dropEffectFrames':{bool:true},
  'choice.selectRecords':{bool:true},
  'choice.scriptOptionsAfterLine':{bool:true},
+ 'choice.afterClear':{bool:true},
  'safeMode.effectJudge':{bool:true},
  'choice.filters':{regexList:{max:20,chars:200}},
  'choice.pageFrames':{regexList:{max:20,chars:200}},
