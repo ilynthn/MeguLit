@@ -52,39 +52,39 @@ for(const name of Object.keys(require('../core/lookup-models.cjs').presets)){fie
  `${name} · AI 解説 API`);field('dictionary',`lookupProfiles.${name}.model`,`${name} · AI 释义模型`,`${name} · AI explanation model`,`${name} · AI 解説モデル`);}
 
 for(const[key,zh,en,ja]of [
- ['typewriter','逐字显示','Typewriter','文字送り'],['furigana','假名注音','Furigana','ふりがな'],['japaneseBold','日文粗体','Bold Japanese','日本語を太字'],['chineseBold','译文粗体','Bold translation',
-  '翻訳を太字'],['japaneseOutline','日文描边','Japanese outline','日本語の縁取り'],['chineseOutline','译文描边','Translation outline','翻訳の縁取り'],['rubyOutline','注音描边','Furigana outline',
+ ['typewriter','逐字显示','Typewriter','文字送り'],['furigana','假名注音','Furigana','ふりがな'],['japaneseBold','原文粗体','Bold original','原文を太字'],['chineseBold','译文粗体','Bold translation',
+  '訳文を太字'],['japaneseOutline','原文描边','Original outline','原文の縁取り'],['chineseOutline','译文描边','Translation outline','訳文の縁取り'],['rubyOutline','注音描边','Furigana outline',
   'ふりがなの縁取り'],['autoScale','随游戏窗口缩放','Scale with game window','ゲーム画面に合わせて拡縮'],['textGradient','未读文字渐变','Unread text gradient','未読文字のグラデーション'],['readTextGradient',
   '已读文字渐变','Read text gradient','既読文字のグラデーション']])bool('text',key,zh,en,ja);
 bool('text','translationBlur','译文模糊（悬停显示）','Blur translations until hovered','訳文をぼかす（マウスを重ねて表示）');
 for(const [key,labels] of Object.entries(require('../core/game-profile.js').textLayerLabels))
  num('text',key,...labels,...require('../core/profiles/domains.cjs').localTextRanges[key],.01);
 for(const[key,zh,en,ja,min,max,step]of [
- ['typewriterSpeed','逐字显示速度','Typewriter speed','文字送り速度',5,120,1],['rubyFade','注音渐入（毫秒）','Furigana fade-in (ms)','ふりがなのフェードイン（ミリ秒）',0,1000,10],['japaneseSize','日文字号','Japanese size','日本語のサイズ',14,60,1],['translationSize','译文字号','Translation size',
-  '翻訳のサイズ',12,60,1],['rubyScale','注音大小','Furigana size','ふりがなのサイズ',.2,.85,.01],['rubyOffsetX','注音横向偏移','Furigana horizontal offset','ふりがなの左右位置',-40,40,1],['rubyOffsetY',
-  '注音纵向偏移','Furigana vertical offset','ふりがなの上下位置',-100,100,1],['lineHeight','日文行距调整','Japanese line spacing','日本語の行間',-1.9,4.6,.05],['japaneseSpacingPx','日文字距','Japanese letter spacing',
-  '日本語の字間',-15,25,.5],['chineseSpacingPx','译文字距','Translation letter spacing','翻訳の字間',-15,25,.5],['translationLineHeight','译文行距','Translation line spacing','訳文の行間',
-  -.8,3,.05],['gap','原文与译文间距','Gap between original and translation','原文と訳文の間隔',-28,40,1],['translationWidth','译文换行宽度（0 跟随日文）','Translation wrap width (0 follows Japanese)',
-  '翻訳の折返し幅（0 は日本語に合わせる）',0,100,1],['paddingX','文字左右边距','Horizontal text padding','文字の左右余白',-200,200,1],['paddingY','文字上下边距','Vertical text padding','文字の上下余白',-40,
-  60,1],['japaneseOutlineWidth','日文描边宽度','Japanese outline width','日本語の縁取り幅',0,4,.1],['chineseOutlineWidth','译文描边宽度','Translation outline width','翻訳の縁取り幅',0,4,.1],
+ ['typewriterSpeed','逐字显示速度','Typewriter speed','文字送り速度',5,120,1],['rubyFade','注音渐入（毫秒）','Furigana fade-in (ms)','ふりがなのフェードイン（ミリ秒）',0,1000,10],['japaneseSize','原文字号','Original text size','原文の文字サイズ',14,60,1],['translationSize','译文字号','Translation size',
+  '訳文の文字サイズ',12,60,1],['rubyScale','注音大小','Furigana size','ふりがなのサイズ',.2,.85,.01],['rubyOffsetX','注音横向偏移','Furigana horizontal offset','ふりがなの左右位置',-40,40,1],['rubyOffsetY',
+  '注音纵向偏移','Furigana vertical offset','ふりがなの上下位置',-100,100,1],['lineHeight','原文行距调整','Original line spacing','原文の行間',-1.9,4.6,.05],['japaneseSpacingPx','原文字距','Original letter spacing',
+  '原文の字間',-15,25,.5],['chineseSpacingPx','译文字距','Translation letter spacing','訳文の字間',-15,25,.5],['translationLineHeight','译文行距','Translation line spacing','訳文の行間',
+  -.8,3,.05],['gap','原文与译文间距','Gap between original and translation','原文と訳文の間隔',-28,40,1],['translationWidth','译文换行宽度（0 跟随原文）','Translation width (0 = original)',
+  '訳文の折返し幅（0 は原文に合わせる）',0,100,1],['paddingX','文字左右边距','Horizontal text padding','文字の左右余白',-200,200,1],['paddingY','文字上下边距','Vertical text padding','文字の上下余白',-40,
+  60,1],['japaneseOutlineWidth','原文描边宽度','Original outline width','原文の縁取り幅',0,4,.1],['chineseOutlineWidth','译文描边宽度','Translation outline width','訳文の縁取り幅',0,4,.1],
   ['rubyOutlineWidth','注音描边宽度','Furigana outline width','ふりがなの縁取り幅',0,2,.05],['textGradientStart','未读渐变起点','Unread gradient start','未読グラデーションの開始',0,95,1],['readTextGradientStart',
   '已读渐变起点','Read gradient start','既読グラデーションの開始',0,95,1]])num('text',key,zh,en,ja,min,max,step);
 for(const[key,zh,en,ja]of [['textColor','未读文字颜色','Unread text color','未読文字の色'],['readTextColor','已读文字颜色','Read text color','既読文字の色'],['textGradientTop','未读渐变上色',
  'Unread gradient top','未読グラデーション上色'],['textGradientBottom','未读渐变下色','Unread gradient bottom','未読グラデーション下色'],['readTextGradientTop','已读渐变上色','Read gradient top',
- '既読グラデーション上色'],['readTextGradientBottom','已读渐变下色','Read gradient bottom','既読グラデーション下色'],['japaneseOutlineColor','日文描边颜色','Japanese outline color','日本語の縁取り色'],['chineseOutlineColor',
- '译文描边颜色','Translation outline color','翻訳の縁取り色'],['rubyOutlineColor','注音描边颜色','Furigana outline color','ふりがなの縁取り色']])field('text',key,zh,en,ja,'color');
-choice('text','display','显示内容','Displayed text','表示内容',[option('bilingual','日文与译文','Japanese and translation','日本語と翻訳'),option('japanese','仅日文','Japanese only',
- '日本語のみ'),option('chinese','仅译文','Translation only','翻訳のみ')]);
-choice('text','translationPlace','译文位置','Translation position','訳文の位置',[option('below','日文下面','Below the Japanese','日本語の下'),option('above','日文上面','Above the Japanese','日本語の上')]);
-bool('text','translationInline','中文紧随日文','Continue Chinese after Japanese','中国語訳を日本語の後に続ける');
-bool('text','japaneseOneLine','日文原文只占一行（放不下时整行缩小）','Keep the Japanese on one line (shrink to fit)','日本語原文を1行に収める（収まらない場合は縮小）');
-choice('text','japaneseFont','日文字体','Japanese font','日本語フォント',['originalGothic','originalMincho','yuMincho','yuGothic','meiryo'].map(v=>option(v,...({originalGothic:['游戏原字体（黑体）',
+ '既読グラデーション上色'],['readTextGradientBottom','已读渐变下色','Read gradient bottom','既読グラデーション下色'],['japaneseOutlineColor','原文描边颜色','Original outline color','原文の縁取り色'],['chineseOutlineColor',
+ '译文描边颜色','Translation outline color','訳文の縁取り色'],['rubyOutlineColor','注音描边颜色','Furigana outline color','ふりがなの縁取り色']])field('text',key,zh,en,ja,'color');
+choice('text','display','显示内容','Displayed text','表示内容',[option('bilingual','原文与译文','Original and translation','原文と訳文'),option('japanese','仅原文','Original only',
+ '原文のみ'),option('chinese','仅译文','Translation only','訳文のみ')]);
+choice('text','translationPlace','译文位置','Translation position','訳文の位置',[option('below','原文下面','Below the original','原文の下'),option('above','原文上面','Above the original','原文の上')]);
+bool('text','translationInline','译文紧随原文','Translation inline','訳文を続けて表示');
+bool('text','japaneseOneLine','原文只占一行','One-line original','原文を1行に収める');
+choice('text','japaneseFont','原文字体','Original text font','原文フォント',['originalGothic','originalMincho','yuMincho','yuGothic','meiryo'].map(v=>option(v,...({originalGothic:['游戏原字体（黑体）',
  'Original game sans','ゲームのゴシック体'],originalMincho:['游戏原字体（明朝）','Original game serif','ゲームの明朝体'],yuMincho:['游明朝','Yu Mincho','游明朝'],yuGothic:['游ゴシック','Yu Gothic',
  '游ゴシック'],meiryo:['メイリオ','Meiryo','メイリオ']}[v]))));
-choice('text','chineseFont','译文字体','Translation font','翻訳フォント',['patch','simhei','yahei','simsun','kaiti'].map(v=>option(v,...({patch:['游戏译文字体','Game translation font',
+choice('text','chineseFont','译文字体','Translation font','訳文フォント',['patch','simhei','yahei','simsun','kaiti'].map(v=>option(v,...({patch:['游戏译文字体','Game translation font',
  'ゲームの翻訳フォント'],simhei:['黑体','SimHei','SimHei'],yahei:['微软雅黑','Microsoft YaHei','Microsoft YaHei'],simsun:['宋体','SimSun','SimSun'],kaiti:['楷体','KaiTi','KaiTi']}[v]))));
 choice('text','rubyFont','注音字体','Furigana font','ふりがなフォント',['round','gothic','mincho','inherit'].map(v=>option(v,...({round:['圆体','Rounded','丸ゴシック'],gothic:['黑体',
- 'Sans','ゴシック'],mincho:['明朝','Serif','明朝'],inherit:['跟随日文','Follow Japanese','日本語に合わせる']}[v]))));
+ 'Sans','ゴシック'],mincho:['明朝','Serif','明朝'],inherit:['跟随原文','Follow the original','原文に合わせる']}[v]))));
 choice('text','shadow','文字阴影','Text shadow','文字の影',['outline','soft','none'].map(v=>option(v,...({outline:['描边','Outline','縁取り'],soft:['柔和阴影','Soft shadow','柔らかい影'],
  none:['关闭','Off','なし']}[v]))));
 

@@ -79,8 +79,8 @@ const SPEC={
    more:['englishEnabled','englishFont','englishBold','englishSize','englishSpacingPx'],moreTitle:T('英文单独样式','Separate English style','英語の個別スタイル'),
    seg:['display','translationPlace'],dep:{englishFont:'englishEnabled',englishBold:'englishEnabled',englishSize:'englishEnabled',englishSpacingPx:'englishEnabled'}},
   spacing:{hints:true,groups:[
-   {id:'ja',pair:3,title:T('日文','Japanese','日本語'),parts:[['cells',['lineHeight','japaneseSpacingPx'],1]]},
-   {id:'zh',pair:3,title:T('译文','Translation','翻訳'),parts:[['cells',['translationLineHeight','chineseSpacingPx'],1]]},
+   {id:'ja',pair:3,title:T('原文','Original','原文'),parts:[['cells',['lineHeight','japaneseSpacingPx'],1]]},
+   {id:'zh',pair:3,title:T('译文','Translation','訳文'),parts:[['cells',['translationLineHeight','chineseSpacingPx'],1]]},
    {id:'both',pair:3,title:T('两者之间与边距','Between them and padding','間隔と余白'),parts:[['cells',['gap','paddingX','paddingY'],1]]}]},
   ruby:{hints:true,groups:[
    {parts:[['tiles',['furigana'],3],['cells',['rubyScale','rubyOffsetX','rubyOffsetY'],3],['cells',['rubyFont','rubyOpacity'],2]]},

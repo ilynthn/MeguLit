@@ -259,21 +259,21 @@ export const TOPICS = [
   ], {
     zh: ['字号、注音和颜色', '台词的大小、假名、颜色和行距，都能按自己的习惯改。', [
       '按 {menu} 打开菜单，点「文字」。',
-      '拖「日文字号」，台词马上跟着变。译文的字号在旁边「中文」小页签里，两边分开调。',
+      '拖「原文字号」，台词马上跟着变。译文的字号在旁边「译文」小页签里，两边分开调。',
       '「注音」小页签管假名：开关、大小、上下位置。',
       '「颜色」小页签点色块换颜色，未读和已读分开设；打开「渐变」可以做上下两色。「间距」调行距。',
       '译文太长放不下时只露一行，鼠标放上去用滚轮往下看。想一次看全，就打开「译文放不下时自动缩小」。',
       '主界面「设置 → 文字与注音」改所有游戏的默认样式。']],
     en: ['Size, furigana and colours', 'The size of the lines, their furigana, colours and spacing are yours to set.', [
       'Press {menu} and click Text.',
-      'Drag Japanese size and the line follows at once. The translation has its own size under the Translation text sub-tab next to it.',
+      'Drag Original text size and the line follows at once. The translation has its own size under the Translation sub-tab next to it.',
       'The Furigana sub-tab handles the readings: on or off, size and vertical position.',
       'In Colours click a swatch to change a colour, unread and read lines apart; Gradient gives a top and a bottom colour. Spacing sets the line spacing.',
       'Translation reaching the window edge: turn on shrinking the translation when it does not fit.',
       'Settings → Text and furigana in the main window sets the default look for every game.']],
     ja: ['文字サイズ・ふりがな・色', '台詞の大きさ、ふりがな、色、行間を好みに合わせて変えられます。', [
       '{menu} でメニューを開き、「文字」をクリック。',
-      '「日本語の文字サイズ」を動かすと台詞がすぐ変わります。訳文のサイズは隣の「中国語」小タブで別々に調整します。',
+      '「原文の文字サイズ」を動かすと台詞がすぐ変わります。訳文のサイズは隣の「訳文」小タブで別々に調整します。',
       '「ふりがな」小タブで、表示・大きさ・上下の位置を変えます。',
       '「色」小タブで色の四角を押すと色が変わり、未読と既読は別々に設定できます。「グラデーション」で上下 2 色に。行間は「間隔」で。',
       '訳文がウィンドウの端に届くなら「収まらない訳文を自動で縮小」をオンに。',

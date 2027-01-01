@@ -1292,7 +1292,7 @@
     group.className = 'megulit-gal-fields';
     group.innerHTML = `<legend>Gal 通用阅读</legend>
       <label><input type="checkbox" name="galFurigana">汉字上方自动注音（本地）</label>
-      <label>日文字号<input type="number" name="galJapaneseSize" min="14" max="60"></label>
+      <label>原文字号<input type="number" name="galJapaneseSize" min="14" max="60"></label>
       <label>版式预设<select name="galPreset"><option value="custom">自定义位置</option><option value="bottom">底部对话框（ADV）</option><option value="full">全屏文本（NVL）</option><option value="top">画面上方字幕</option></select></label>
       <div class="megulit-window-bind" data-gal-window-bind><div class="megulit-window-bind-row" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button type="button" data-gal-pick>绑定游戏窗口</button><small data-gal-bound-window data-no-i18n>未绑定</small></div>
        <small class="megulit-hotkey-hint" data-gal-bind-hint>先开游戏后开 MeguLit，或 MeguLit 重开后，用这里或 Alt+M 重新连接</small>
@@ -1331,26 +1331,26 @@
     group.querySelector('legend').textContent = '画面与排版';
     group.querySelector('legend').insertAdjacentHTML('afterend', `
       <label>字体搭配<select name="galStyle"><option value="classic">MS Mincho（日文明朝）／素晴汉化字体</option><option value="clean">MS Gothic（日文黑体）／素晴汉化字体</option><option value="custom">自定义 · 沿用下方译文设置</option></select></label>
-      <div class="megulit-cn-grid"><label><input name="galJapaneseBold" type="checkbox">日文加粗</label><label><input name="galChineseBold" type="checkbox">中文加粗</label><label title="译文默认模糊，鼠标移上去才显示"><input name="galTranslationBlur" type="checkbox">译文模糊（悬停显示）</label></div>
+      <div class="megulit-cn-grid"><label><input name="galJapaneseBold" type="checkbox">原文加粗</label><label><input name="galChineseBold" type="checkbox">译文加粗</label><label title="译文默认模糊，鼠标移上去才显示"><input name="galTranslationBlur" type="checkbox">译文模糊（悬停显示）</label></div>
       <label><input name="galTypewriter" type="checkbox">文字逐字显示</label>
       <label>速度（字/秒）<input name="galTypewriterSpeed" type="number" min="5" max="120" step="1"></label>
       <small>点游戏或按空格补全当前句；按住 Ctrl 快速显示</small>
       <label title="假名注音随底字渐入的时长；0 为直接出现，关闭逐字显示时整句一起渐入">注音渐入（ms）<input name="galRubyFade" type="number" min="0" max="1000" step="10"></label>
-      <label>显示内容<select name="galDisplay"><option value="bilingual">日文＋假名／中文</option><option value="japanese">仅日文＋假名</option><option value="chinese">仅中文 · 接近汉化版</option><option value="bilingual-en">日文＋假名／英文</option><option value="english">仅英文</option><option value="none">不显示（只看游戏文本框）</option></select></label>
-      <label>译文位置<select name="galTranslationPlace"><option value="below">日文下面</option><option value="above">日文上面</option></select></label>
-      <label><input name="galTranslationInline" type="checkbox"> 中文紧随日文</label>
-      <label title="日文不换行；一行放不下时整行缩小字号"><input name="galJapaneseOneLine" type="checkbox"> 日文原文只占一行</label>
-      <div class="megulit-cn-grid megulit-type-sizes"><label>中文字号<input name="galChineseSize" type="number" min="12" max="60"></label></div>
+      <label>显示内容<select name="galDisplay"><option value="bilingual">原文＋注音／译文</option><option value="japanese">仅原文</option><option value="chinese">仅译文 · 接近汉化版</option><option value="bilingual-en">原文＋注音／英文译文</option><option value="english">仅英文译文</option><option value="none">不显示（只看游戏文本框）</option></select></label>
+      <label>译文位置<select name="galTranslationPlace"><option value="below">原文下面</option><option value="above">原文上面</option></select></label>
+      <label><input name="galTranslationInline" type="checkbox"> 译文紧随原文</label>
+      <label title="原文不换行；一行放不下时整行缩小字号"><input name="galJapaneseOneLine" type="checkbox"> 原文只占一行</label>
+      <div class="megulit-cn-grid megulit-type-sizes"><label>译文字号<input name="galChineseSize" type="number" min="12" max="60"></label></div>
       <div class="megulit-cn-grid"><label>未读渐变<input name="galTextGradient" type="checkbox"></label><label>已读渐变<input name="galReadTextGradient" type="checkbox"></label><label>未读渐变上色<input name="galTextGradientTop" type="color"></label><label>未读渐变下色<input name="galTextGradientBottom" type="color"></label><label>已读渐变上色<input name="galReadTextGradientTop" type="color"></label><label>已读渐变下色<input name="galReadTextGradientBottom" type="color"></label><label>未读渐变起点（%）<input name="galTextGradientStart" type="number" min="0" max="95" step="1"></label><label>已读渐变起点（%）<input name="galReadTextGradientStart" type="number" min="0" max="95" step="1"></label></div>
       <div class="megulit-cn-grid"><label>文字颜色<input name="galTextColor" type="color"></label><label>已读文字颜色<input name="galReadTextColor" type="color"></label><label>文字阴影<select name="galShadow"><option value="outline">细描边 · 适合复杂背景</option><option value="soft">柔和阴影</option><option value="none">无阴影</option></select></label></div>
       <label><input name="galAutoScale" type="checkbox">字号跟随游戏窗口缩放</label>
       <label><input name="galTranslationAutoShrink" type="checkbox">译文放不下时自动缩小</label>
       <label><input name="galTranslationAutoPlace" type="checkbox">译文放不下时自动挪开</label>
       <details class="megulit-gal-spacing"><summary>行距与留白</summary><div class="megulit-cn-grid">
-        <label for="megulit-gal-line-height">日文行距调整<input id="megulit-gal-line-height" name="galLineHeight" type="range" min="-1.9" max="4.6" step="0.05"></label>
-        <label>译文行距<input name="galTranslationLineHeight" type="number" min="-0.8" max="3" step="0.05"></label><label>原文与译文间距<input name="galGap" type="number" min="-28" max="40"></label><label>译文换行宽度（0 = 跟随日文）<input name="galTranslationWidth" type="number" min="0" max="100"></label><label>左右留白<input name="galPaddingX" type="number" min="-200" max="200"></label><label>上下留白<input name="galPaddingY" type="number" min="-40" max="60"></label>
+        <label for="megulit-gal-line-height">原文行距调整<input id="megulit-gal-line-height" name="galLineHeight" type="range" min="-1.9" max="4.6" step="0.05"></label>
+        <label>译文行距<input name="galTranslationLineHeight" type="number" min="-0.8" max="3" step="0.05"></label><label>原文与译文间距<input name="galGap" type="number" min="-28" max="40"></label><label>译文换行宽度（0 = 跟随原文）<input name="galTranslationWidth" type="number" min="0" max="100"></label><label>左右留白<input name="galPaddingX" type="number" min="-200" max="200"></label><label>上下留白<input name="galPaddingY" type="number" min="-40" max="60"></label>
       </div></details>
-      <small>绑定游戏后，MeguLit 会自动到游戏根目录查找原版日文字体和汉化中文字体并导入；导入的字体会以「字体名（游戏名原版／汉化）」出现在下面的日文、中文字体选项里，上方的指示灯变绿表示已经在用游戏原版字体。找不到时可点「重新查找游戏字体」<br>仅中文模式仍需在翻译页开启中文翻译</small>`);
+      <small>绑定游戏后，MeguLit 会自动到游戏根目录查找原版字体和汉化字体并导入；导入的字体会以「字体名（游戏名原版／汉化）」出现在下面的原文、译文字体选项里，上方的指示灯变绿表示已经在用游戏原版字体。找不到时可点「重新查找游戏字体」<br>只显示译文时，仍需在翻译页开启翻译</small>`);
     group.querySelector('.megulit-type-sizes').prepend(group.querySelector('[name=galJapaneseSize]').closest('label'));
     // Furigana position sliders sit directly under the furigana switch instead of inside a collapsed section.
     const rubyBlock=document.createElement('div');rubyBlock.className='megulit-ruby-position';
@@ -1368,16 +1368,16 @@
     group.insertBefore(layout, group.querySelector('.megulit-gal-state'));
     form.insertBefore(group, form.querySelector('[name=enabled]').closest('label'));
     group.insertAdjacentHTML('beforeend', `
-      <details><summary>日文字体与描边</summary>
-      <label>日文字体<select name="galJapaneseFont"><option value="originalGothic">MS Gothic（原版字体·黑体）</option><option value="originalMincho">MS Mincho（原版字体·明朝）</option><option value="yuMincho">游明朝</option><option value="yuGothic">游黑体</option><option value="meiryo">Meiryo</option></select></label><label>日文字距（px）<input name="galJapaneseSpacingPx" type="number" min="-15" max="25" step="0.25"></label>
-      <label>注音字体<select name="galRubyFont"><option value="round">Meiryo（圆滑清晰假名）</option><option value="gothic">MS Gothic（原版字体·清晰假名）</option><option value="mincho">MS Mincho（原版字体·明朝）</option><option value="inherit">跟随日文字体</option></select></label>
-      <label><input name="galJapaneseOutline" type="checkbox">开启日文描边</label>
-      <div class="megulit-cn-grid"><label>日文描边颜色<input name="galJapaneseOutlineColor" type="color"></label><label>日文描边粗细<input name="galJapaneseOutlineWidth" type="number" min="0" max="4" step="0.1"></label></div>
+      <details><summary>原文字体与描边</summary>
+      <label>原文字体<select name="galJapaneseFont"><option value="originalGothic">MS Gothic（原版字体·黑体）</option><option value="originalMincho">MS Mincho（原版字体·明朝）</option><option value="yuMincho">游明朝</option><option value="yuGothic">游黑体</option><option value="meiryo">Meiryo</option></select></label><label>原文字距（px）<input name="galJapaneseSpacingPx" type="number" min="-15" max="25" step="0.25"></label>
+      <label>注音字体<select name="galRubyFont"><option value="round">Meiryo（圆滑清晰假名）</option><option value="gothic">MS Gothic（原版字体·清晰假名）</option><option value="mincho">MS Mincho（原版字体·明朝）</option><option value="inherit">跟随原文字体</option></select></label>
+      <label><input name="galJapaneseOutline" type="checkbox">开启原文描边</label>
+      <div class="megulit-cn-grid"><label>原文描边颜色<input name="galJapaneseOutlineColor" type="color"></label><label>原文描边粗细<input name="galJapaneseOutlineWidth" type="number" min="0" max="4" step="0.1"></label></div>
       <small>带「原版」字样的是当前游戏自带或引擎默认的字体；MS Gothic / MS Mincho 是 BGI、YU-RIS 等引擎的默认字体，游戏里用哪套以游戏设置为准</small></details>
-      <details><summary>中文字体与描边</summary>
-      <label>中文字体<select name="galChineseFont"><option value="patch">素晴日汉化 font.ttf（原版字体·汉化）</option><option value="simhei">系统黑体</option><option value="yahei">微软雅黑</option><option value="simsun">宋体</option><option value="kaiti">楷体</option></select></label><label>中文字距（px）<input name="galChineseSpacingPx" type="number" min="-15" max="25" step="0.25"></label>
-      <label><input name="galChineseOutline" type="checkbox">开启中文描边</label>
-      <div class="megulit-cn-grid"><label>中文描边颜色<input name="galChineseOutlineColor" type="color"></label><label>中文描边粗细<input name="galChineseOutlineWidth" type="number" min="0" max="4" step="0.1"></label></div>
+      <details><summary>译文字体与描边</summary>
+      <label>译文字体<select name="galChineseFont"><option value="patch">素晴日汉化 font.ttf（原版字体·汉化）</option><option value="simhei">系统黑体</option><option value="yahei">微软雅黑</option><option value="simsun">宋体</option><option value="kaiti">楷体</option></select></label><label>译文字距（px）<input name="galChineseSpacingPx" type="number" min="-15" max="25" step="0.25"></label>
+      <label><input name="galChineseOutline" type="checkbox">开启译文描边</label>
+      <div class="megulit-cn-grid"><label>译文描边颜色<input name="galChineseOutlineColor" type="color"></label><label>译文描边粗细<input name="galChineseOutlineWidth" type="number" min="0" max="4" step="0.1"></label></div>
       <small>汉化字体按本机原始字形校正 Unicode 映射，缺字使用黑体补齐</small></details>`);
     // Same shape as the Japanese and translation sections: font first, then size, X | Y, colour | width; no hint line.
     rubyMenu.querySelector('summary').after(group.querySelector('[name=galRubyFont]').closest('label'));

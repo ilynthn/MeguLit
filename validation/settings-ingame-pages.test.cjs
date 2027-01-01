@@ -243,10 +243,10 @@ test('文字与注音: the most used settings come first and the preview marks w
   __form().dispatchEvent(new PointerEvent('pointerleave'));await __sleep(250);res.cleared=!document.querySelector('.sp-guides');
   return res;})()`);
  assert.equal(out.tabs,6,'six tabs as before');assert.ok(out.first,'显示内容, both sizes and the line width are on the first tab');
- assert.deepEqual(out.groups,['日文','译文','两者之间与边距']);
- assert.match(out.help,/日文最后一行和译文第一行之间/,'each slider says what it changes');
+ assert.deepEqual(out.groups,['原文','译文','两者之间与边距']);
+ assert.match(out.help,/原文最后一行和译文第一行之间/,'each slider says what it changes');
  assert.deepEqual({kind:out.lines.kind,label:out.lines.label},{kind:'lines',label:'行距'});assert.ok(out.lines.marks>=1);
- assert.deepEqual(out.gap,{kind:'gap',marks:1,label:'日文与译文的间距'});
+ assert.deepEqual(out.gap,{kind:'gap',marks:1,label:'原文与译文的间距'});
  assert.deepEqual(out.pad,{kind:'padX',marks:2,label:'左右边距'});
  assert.equal(out.letters.kind,'letters');assert.ok(out.letters.marks>=6);
  assert.equal(out.width.kind,'width');assert.equal(out.width.label,'换行宽度');
