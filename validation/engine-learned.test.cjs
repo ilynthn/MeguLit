@@ -132,7 +132,7 @@ test('重开游戏，还没画满 30 个字就用上次认出的字体；这一�
  const root=folder(t),one=await play(t,root);assert.deepEqual(one.font(),['engine:ＭＳ 明朝',false],'第一次：没人知道');
  one.reader.engineFont(PROBE);assert.deepEqual(one.font(),['engine:ＭＳ ゴシック',true]);
  const two=await play(t,root);assert.deepEqual(two.font(),['engine:ＭＳ ゴシック',true],'第一句之前就是这部游戏的字体');
- two.reader.engineFont({...PROBE,face:'メイリオ',weight:400,bold:false});two.reader.fontRead({hookSource:'あ'.repeat(46),hookSequence:1});assert.deepEqual(two.font(),['engine:メイリオ',false],'玩家在游戏里换了字体');
+ two.reader.engineFont({...PROBE,face:'メイリオ',weight:400,bold:false});two.reader.fontRead({hookSource:'あ'.repeat(68),hookSequence:1});two.reader.fontRead({hookSource:'い',hookSequence:2});assert.deepEqual(two.font(),['engine:メイリオ',false],'玩家在游戏里换了字体');
  assert.deepEqual((await play(t,root)).font(),['engine:メイリオ',false]);
 });
 /* 2027-01-02 实机，ほたるゆき -SnowSky Edition-：标题菜单用明朝画了 78 个字，正文才 9 个字，字体先换成菜单的，20 秒后又换回来 */
@@ -140,8 +140,9 @@ test('重开游戏，菜单的字比正文多：上次认出的正文字体一�
  const root=folder(t);(await play(t,root)).reader.engineFont(PROBE);
  const {reader,font}=await play(t,root),MENU={...PROBE,face:'ＭＳ 明朝',size:45,weight:400,bold:false,chars:78},read=(text,n)=>reader.fontRead({hookSource:text,hookSequence:n});
  read('「４年振りか……」',1);reader.engineFont(MENU);assert.equal(font()[0],'engine:ＭＳ ゴシック','第一句');
- read('あ'.repeat(30),2);read('あ'.repeat(54),2);assert.equal(font()[0],'engine:ＭＳ ゴシック','第二句，逐字出现的同一句只算一次');
- reader.engineFont({...PROBE,chars:104});read('あ'.repeat(90),3);assert.equal(font()[0],'engine:ＭＳ ゴシック','正文追上来以后');
+ read('あ'.repeat(30),2);read('あ'.repeat(54),2);read('い'.repeat(37),3);assert.equal(font()[0],'engine:ＭＳ ゴシック','第三句，逐字出现的同一句只算一次');
+ read('う'.repeat(46),4);assert.equal(font()[0],'engine:ＭＳ ゴシック','第四句整句交上来了，字还没画完');
+ reader.engineFont({...PROBE,chars:82});read('え'.repeat(90),5);assert.equal(font()[0],'engine:ＭＳ ゴシック','正文追上来以后');
  assert.equal((await play(t,root)).font()[0],'engine:ＭＳ ゴシック','存着的也没被菜单的换掉');
 });
 test('没人报字体，但画面上量出来是明朝体：用明朝体；黑体、玩家自己挑的都不动',async t=>{

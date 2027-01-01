@@ -287,7 +287,8 @@ class Reader{
   this.engineFontSeen={pid:this.gamePid,rank,message};if(!message.scanned)this.fonts?.note?.(message.probe?'probe':'engine',{face:String(message.face||''),engine:String(message.engine||''),size:message.size||0});
   if(message.probe&&!message.remembered&&g.hooks)require('../core/engine-learned.cjs').keepFont(g.hooks,message);
   if(g.preferences?.japaneseFontSource==='user')return;this.applyEngineFont(message);}catch{}}
- fontOutread(message){const r=this.fontReadSoFar;return !!r&&r.pid===this.gamePid&&(r.before+r.now)*3>=(Number(message.chars)||0)*4;}
+ /* the sentences before this one only: it is handed over whole while its first letters are drawn, and the probe counted 82 letters where 100 were read */
+ fontOutread(message){const r=this.fontReadSoFar;return !!r&&r.pid===this.gamePid&&r.before>=(Number(message.chars)||0)*2;}
  fontRead(message){if(typeof message.hookSource!=='string'||!message.hookSource.trim()||message.hookSourceOrigin==='history')return;
   let r=this.fontReadSoFar;if(!r||r.pid!==this.gamePid)r=this.fontReadSoFar={pid:this.gamePid,sequence:message.hookSequence,before:0,now:0};
   if(r.sequence!==message.hookSequence){r.before+=r.now;r.now=0;r.sequence=message.hookSequence;}r.now=Math.max(r.now,message.hookSource.length);
