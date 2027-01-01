@@ -69,6 +69,23 @@ test('dark text the engine drew without an outline gets neither the reader\'s ou
  assert.deepEqual([f.color(),f.edge(),f.glow()],['#3c4a6a',undefined,undefined]);
 });
 
+/* うたわれるもの 散りゆくものへの子守唄（受赞颂者 致逝者的摇篮曲）: dark brown letters on light paper, drawn on the GPU. The colour arrived and the
+   reader took it for an outline: its own white letters stood on the paper */
+test('the colour the GPU layer reads off the letters is theirs, near black too: late, and on the sentences above; white and pure black stay as they were',t=>{
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs'),{parseChars}=require('../core/text-paths.cjs');
+ const f=fixture(t),placed=[],placement=new OverlayPlacement({send:m=>{placed.push(m);if(m.type==='textPlace'&&m.color)f.b.lineColorDrawn(m.text,m.color,undefined,m.look);}});
+ placement.on=placement.hiding=true;placement.client=[1280,720];placement.profile={page:{lineColors:true}};
+ const say=(line,text,color,extra='')=>placement.hook(parseChars('ToMe_CHARS engine=gpu line='+line+' hidden=1 sw=1280 sh=720 vx=0 vy=0 vw=1280 vh=720 n='+[...text].length+' rects='+[...text].map((c,i)=>[300+i*30,100+line*40,32,32].join()).join(';')+(color?' color='+color:'')+' em=28.0'+extra+' text='+text));
+ f.source('明るい紙の上の茶色い文章です。');say(1,'明るい紙の上の茶色い文章です。','');assert.equal(f.color(),undefined);
+ say(1,'明るい紙の上の茶色い文章です。','250f18');assert.deepEqual([f.color(),f.edge()],['#250f18','transparent'],'told again with its colour');
+ f.source('暗い窓の上の白い文章です。');say(2,'暗い窓の上の白い文章です。','');assert.equal(f.color(),undefined,'white letters: the reader\'s own');
+ f.source('色の欄が空の文章です。');say(3,'色の欄が空の文章です。','000000');assert.equal(f.color(),undefined,'a field nobody set is no colour');
+ f.source('窓の上の緑色の文章です。');say(4,'窓の上の緑色の文章です。','80e0a0');assert.deepEqual([f.color(),f.edge()],['#80e0a0',undefined]);
+ say(5,'読んだ文章。','250f18',' page=7 old=1');say(6,'次の文章。','80e0a0',' page=7');
+ const old=placed.filter(m=>m.type==='textPlacePage').at(-1).lines[0];assert.deepEqual([old.text,old.color,old.look],['読んだ文章。','#250f18','none']);
+ assert.equal(f.window.MeguLitGameStyle.linePaint(f.preferences,old.text,old.color,{fill:old.color,look:old.look}).color,'#250f18');
+});
+
 test('begin-before-source and source-before-begin both pair their own colour',t=>{
  const f=fixture(t);
  f.draw(1,'#ffff00');f.source('描画の後から届いた既読の文章です。');assert.equal(f.color(),undefined,'an early begin alone does not identify its source');

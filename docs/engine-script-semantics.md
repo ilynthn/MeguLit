@@ -197,6 +197,7 @@
 |Innocent Grey (IGA) `iga`|✓|△|✓|—|△|△|—|—|—|✓|△|—|—|✓|—|✓|✓|—|✓|IGA0 的 00、＃、＄、嵌套尖括号注音、27/2A、3F、54/0E/4C、B6、1C→1D→1B 与绝对地址，iga-fields 及 start.s 反汇编的两组目标，PACKDAT 限共用子集|
 |Leaf / AQUAPLUS `aquaplus`|✓|△|✓|✓|△|✓|✓|✓|✓|✓|✓|—|—|△|△|✓|✓|—|✓|LSCR v20 的 VI 与双 fnc、130/131/133、142/144、138/139、220、B/A/F/R/W、208/209→0.7/0.16，aquaplus-fields，静态参数与直选分派。窗口背景与姓名独立，配音角色限数字槽|
 |AQUAPLUS PCK `aquaplus-pck`|✓|△|—|△|—|—|—|△|—|✓|—|—|—|△|—|✓|—|—|—|MES.BIN 连续 0F、角色槽、序号、R/c、n/k/m、FFFF FF 菜单，aquaplus-fields。c 限调色板，未知操作即停，发言类别未定|
+|AQUAPLUS SDAT `aquaplus-sdat`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|只按 Data/JPN/ScriptEvent.sdat 的文件头识别，脚本没有解读，台词取自画面。双叹号和问号是字体里的合字，存成西里尔字母，见 core/profiles/engines/aquaplussdat.cjs|
 |Leaf PAK `leaf-pak`|✓|△|—|△|—|—|—|—|—|—|—|—|—|△|—|—|—|—|—|WAMES 的 #name 槽、%N0000、k/kr、ko，aquaplus-fields，显示名与配音归属未证|
 |RE Engine (Capcom) `re-pak`|✓|△|—|—|—|—|—|△|△|—|△|—|✓|△|—|—|—|—|—|USER.2 的 RSZ 类型与主题顺序、AA4 E01E/E00F 消息、E003 色号、E007 全屏、AA5/6 MSG、CENTER、PAGE、ICN。re-pak-fields，其余具名片段只作资源，角色和语种未证|
 |Spike Chunsoft (WAD) `spike-wad`|✓|△|—|✓|△|✓|✓|△|△|—|—|—|—|△|—|✓|✓|—|—|spike-script-fields，AGAR 中 DR1/2 LIN 02、21、08、CLT、3A/4B、25/2B、35/36 与 34，合成。角色表只确认编号、旁白与隐名，不填显示名，未识别指令时仅保留资源|

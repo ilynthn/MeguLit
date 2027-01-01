@@ -19,7 +19,7 @@ const W={
   rules:'大家友善交流就好～请别发违法内容，也别透露自己或别人的个人隐私；发布前会自动审核',
   UNAUTHORIZED:'请先登录',RATE_LIMITED:'发得太快了，过一会儿再试',TITLE_REQUIRED:'请填写标题',TITLE_LENGTH:'标题需要 2–60 字',BODY_REQUIRED:'请填写内容',BODY_LENGTH:'内容太长了',
   TEXT_INVALID:'内容里有不可见的特殊字符',TEXT_LINK:'不能包含网址、邮箱或联系方式',TEXT_BLOCKED:'内容里有不能使用的词',INVALID_TAG:'请选择分类',INVALID_GAME:'作品名有误',INVALID_ENGINE:'引擎名只能用字母、数字和常见符号',
-  MODERATION_ADULT:'审核未通过：疑似成人内容',MODERATION_ABUSE:'审核未通过：疑似辱骂或攻击他人',MODERATION_SPAM:'审核未通过：疑似广告或引流',THREAD_FULL:'这个帖子的回复已满',NOT_FOUND:'帖子不存在或已删除',FORBIDDEN:'只能删除自己发的内容'},
+  MODERATION_ADULT:'审核未通过：疑似成人内容',MODERATION_ABUSE:'审核未通过：疑似辱骂或攻击他人',MODERATION_SPAM:'审核未通过：疑似广告或引流',MODERATION_UNAVAILABLE:'审核暂时连不上，这条先发不出去，过一会儿再试',THREAD_FULL:'这个帖子的回复已满',NOT_FOUND:'帖子不存在或已删除',FORBIDDEN:'只能删除自己发的内容'},
  ja:{forum:'交流',all:'すべて',question:'質問',hook:'対応リクエスト',hookBodyHint:'ゲーム名、エンジン、困っている問題を書いてください（4000 文字まで）',guide:'解説',share:'共有',other:'雑談',newPost:'投稿する',mine:'自分の投稿',
   sub:'プレイヤー同士で助け合う場所です。誰でも読めます。書き込みにはログインが必要です',empty:'まだ投稿がありません',emptyHint:'最初の質問や共有をどうぞ',
   replies:'返信 {n} 件',noReplies:'まだ返信がありません',back:'一覧に戻る',more:'さらに読み込む',reply:'返信',replyHint:'回答を書く…',send:'送信',sending:'送信中…',
@@ -30,7 +30,7 @@ const W={
   rules:'みんなで仲良く話しましょう。違法な内容や、自分・他人の個人情報は書かないでね。投稿前に自動で確認します',
   UNAUTHORIZED:'先にログインしてください',RATE_LIMITED:'投稿が速すぎます。少し待ってください',TITLE_REQUIRED:'タイトルを入力してください',TITLE_LENGTH:'タイトルは 2〜60 文字です',BODY_REQUIRED:'本文を入力してください',BODY_LENGTH:'本文が長すぎます',
   TEXT_INVALID:'見えない特殊文字が含まれています',TEXT_LINK:'URL・メールアドレス・連絡先は書けません',TEXT_BLOCKED:'使えない語が含まれています',INVALID_TAG:'カテゴリーを選んでください',INVALID_GAME:'作品名が正しくありません',INVALID_ENGINE:'エンジン名は英数字と一般的な記号だけです',
-  MODERATION_ADULT:'審査で不可：成人向けの内容の疑い',MODERATION_ABUSE:'審査で不可：暴言・攻撃の疑い',MODERATION_SPAM:'審査で不可：宣伝・誘導の疑い',THREAD_FULL:'この投稿は返信の上限に達しました',NOT_FOUND:'投稿が見つからないか削除されました',FORBIDDEN:'自分の書き込みだけ削除できます'},
+  MODERATION_ADULT:'審査で不可：成人向けの内容の疑い',MODERATION_ABUSE:'審査で不可：暴言・攻撃の疑い',MODERATION_SPAM:'審査で不可：宣伝・誘導の疑い',MODERATION_UNAVAILABLE:'いま審査につながらず、投稿できません。少ししてからもう一度どうぞ',THREAD_FULL:'この投稿は返信の上限に達しました',NOT_FOUND:'投稿が見つからないか削除されました',FORBIDDEN:'自分の書き込みだけ削除できます'},
  en:{forum:'Forum',all:'All',question:'Help',hook:'Adaptation requests',hookBodyHint:'Write the game name, the engine, and the problem you hit (up to 4000 characters)',guide:'Guides',share:'Sharing',other:'Chat',newPost:'New post',mine:'My posts',
   sub:'Players helping players. Anyone can read; sign in to post',empty:'No posts here yet',emptyHint:'Be the first to ask or share',
   replies:'{n} replies',noReplies:'No replies yet',back:'Back to the list',more:'Load more',reply:'Reply',replyHint:'Write your answer…',send:'Send',sending:'Sending…',
@@ -41,7 +41,7 @@ const W={
   rules:'Be kind to each other. Nothing illegal, and keep your own and others’ personal details private; posts are checked automatically',
   UNAUTHORIZED:'Sign in first',RATE_LIMITED:'Too fast; try again in a while',TITLE_REQUIRED:'Enter a title',TITLE_LENGTH:'Titles are 2–60 characters',BODY_REQUIRED:'Write something',BODY_LENGTH:'That is too long',
   TEXT_INVALID:'It contains invisible special characters',TEXT_LINK:'No links, email addresses or contact handles',TEXT_BLOCKED:'It contains words that are not allowed',INVALID_TAG:'Pick a category',INVALID_GAME:'That game name is not valid',INVALID_ENGINE:'Engine names use letters, digits and common symbols only',
-  MODERATION_ADULT:'Rejected by the check: looks like adult content',MODERATION_ABUSE:'Rejected by the check: looks abusive',MODERATION_SPAM:'Rejected by the check: looks like advertising',THREAD_FULL:'This thread is full',NOT_FOUND:'This post does not exist or was deleted',FORBIDDEN:'You can only delete your own posts'}
+  MODERATION_ADULT:'Rejected by the check: looks like adult content',MODERATION_ABUSE:'Rejected by the check: looks abusive',MODERATION_SPAM:'Rejected by the check: looks like advertising',MODERATION_UNAVAILABLE:'The check can’t be reached, so this can’t be posted yet. Try again in a while',THREAD_FULL:'This thread is full',NOT_FOUND:'This post does not exist or was deleted',FORBIDDEN:'You can only delete your own posts'}
 };
 export const TAGS=['question','hook','guide','share','other'];
 /* 2026-12-16 redesign: the list's reply column, the 楼主 mark, the one-line sign-in prompts and the compose sidebar */

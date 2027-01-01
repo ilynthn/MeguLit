@@ -20,7 +20,7 @@ template <class Rect> struct PageAdds {
  struct Char { Rect r; float row; long long cell; unsigned at; int line; wchar_t c; }; // row: the middle of its row; line: the LINE it belongs to, 0 = nobody's yet, -1 = the game's own
  struct Call { std::vector<Rect> chars; std::vector<float> rows; std::vector<long long> cells; std::vector<int> part; std::vector<bool> body; float height = 0, pitch = 0; bool uneven = false; }; // part: each quad's character, -1 = none; body: that quad has the letters' height
  struct Want { std::wstring text; unsigned seq, at; std::wstring once; }; // once: the text without what it says twice (Once)
- struct Said { std::wstring text; unsigned seq; size_t from, count; int hidden; }; // count: its places on the page, strokes the game adds included; hidden: what the last report said, -1 = none yet
+ struct Said { std::wstring text; unsigned seq; size_t from, count; int hidden; unsigned look = 0x64ffffff, next = 0, nextAt = 0; }; // count: its places on the page, strokes the game adds included; hidden: what the last report said, -1 = none yet; look: the colour it was told in and how solid it is (percent, high byte); next, nextAt: another one it has now, and since when
  static const unsigned HoldMs = 600, WantMs = 30000;
 
  bool on = false;     // the option
