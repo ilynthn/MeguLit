@@ -71,7 +71,7 @@ const picture = type => ART[type] ? svg(ART[type]).replace(/"16"/g, '"20"') : pr
 let current = null;
 /* kinds：从哪一页进来就先选上哪一类；onOpen(item)：把这条资源打开；onChange：列表变了 */
 export function openResources({ api, locale, esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]), toast = () => {}, kinds = [], type = 'auto', onOpen, onChange, onClose, invoke }) {
-  if (current?.isConnected) { current.querySelector('[name=address]').focus(); return current; }
+  if (current?.open) { current.querySelector('[name=address]').focus(); return current; }
   const w = resourceWords(locale), call = (operation, values) => api('resource_library', { operation, locale, ...values });
   const d = current = document.createElement('dialog');
   d.className = 'remote-games-dialog rs-dialog'; d.setAttribute('aria-labelledby', 'rs-title');

@@ -1256,8 +1256,8 @@ export function createManageView(env) {
     const pod = document.querySelector('.main > .field-search'), words = manageWords(env.locale());
     const buttons = TUCKED.map(pick => pod?.querySelector(pick)).filter(Boolean);
     return openLibraryMenu({ anchor, label: words.more, esc: env.esc, icon: index => buttons[index]?.querySelector('svg')?.outerHTML || '',
-      items: buttons.map((button, index) => ({ id: String(index), label: button.getAttribute('aria-label') || button.title, icon: index })),
-      onPick: id => buttons[Number(id)]?.click() });
+      items: buttons.map((button, index) => ({ id: button.id || String(index), label: button.getAttribute('aria-label') || button.title, icon: index })),
+      onPick: id => buttons.find((button, index) => (button.id || String(index)) === id)?.click() });
   }
 
   /* 胶囊里的筛选按钮：在管理视图里开关多栏浮层 */

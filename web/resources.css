@@ -9,6 +9,7 @@ dialog.remote-games-dialog.rs-dialog[open] { grid-template-rows: auto auto minma
 .rs-dialog input.form-input { padding: 0 16px !important; }
 .rs-line .form-input { flex: 1; min-width: 0; height: 44px; }
 .rs-line .rg-cta { flex: none; min-width: 96px; min-height: 44px; }
+.rs-dialog .rg-cta:hover { box-shadow: var(--mgc-glass-shadow-hot) !important; }
 .rs-options { flex-wrap: wrap; min-height: 32px; gap: 8px; }
 .rs-label { color: var(--mgc-ink-2); margin-inline-end: 4px; }
 .rs-gap { flex: 1; }

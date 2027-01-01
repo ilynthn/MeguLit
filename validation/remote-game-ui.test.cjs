@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 外部网站 / NAS / 网盘（原「我的网盘 / NAS」）：游戏库工具栏和「添加游戏」都能打开；没有连接时是引导页，点类型直接进添加表单（选类型、填地址、测试、保存）；
+/* 外部网站 / NAS / 网盘（原「我的网盘 / NAS」）：游戏库工具栏和「添加游戏」都能打开；没有连接时是引导页，点类型去「添加资源」；
    有连接时左边列连接和状态，右边面包屑能回上级，条目分文件夹 / 压缩包 / 程序并带大小和日期，下载队列能暂停、继续、取消，
    连接失败时说出原因和改法。第一个测试只加载模块（假数据，三种语言），第二个让真实服务和 web/ 在无头 Edge 里跑（临时数据目录）。 */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
@@ -9,7 +9,7 @@ const { openAppPage } = require('./helpers/edge-page-ready.cjs');
 const edge = [process.env.MEGULIT_EDGE,...['ProgramFiles(x86)','ProgramFiles'].map(v => path.join(process.env[v] || '','Microsoft/Edge/Application/msedge.exe'))].some(p=>p && fs.existsSync(p));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-test('storage browser: empty guide leads to the add form, breadcrumbs go back up, rows download, the queue pauses and cancels, failures say why', { skip:!edge }, async t => {
+test('storage browser: empty guide leads to 添加资源, breadcrumbs go back up, rows download, the queue pauses and cancels, failures say why', { skip:!edge }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'remote-game-ui-'));
   let browser, web;
   t.after(async () => { await browser?.stop(); web?.close(); await fs.promises.rm(root,{ recursive:true,force:true,maxRetries:10,retryDelay:100 }); });
@@ -22,18 +22,14 @@ test('storage browser: empty guide leads to the add form, breadcrumbs go back up
     const visible = el => !!el && !el.closest('[hidden]');
     for (const locale of ['zh','en','ja']) {
       document.body.replaceChildren();
-      const operations = [], approvals = [], paths = [];
+      const operations = [], paths = [];
       let linked=false, job=null, destination='Games', signed=false, fail='';
       const api = async (action,req) => {
+        if (action==='resource_library') return { items:[] };
         operations.push(req.operation);
         switch (req.operation) {
           case 'groups': return { groups:['books','games'] };
           case 'list': return { libraries:linked ? [{ id:'drive', protocol:'webdav', name:'Fixture NAS' }] : [] };
-          case 'test': case 'save':
-            approvals.push(req.allowHttp);
-            if (!req.allowHttp) throw Error('HOSTED_INSECURE');
-            if (req.operation==='save') { linked=true; return { id:'drive', name:'Fixture NAS', protocol:'webdav' }; }
-            return { connected:true };
           case 'http_origin': return { origin:'http://example.invalid' };
           case 'allow_http': signed=req.origin==='http://example.invalid'; return { allowed:signed };
           case 'browse':
@@ -53,29 +49,17 @@ test('storage browser: empty guide leads to the add form, breadcrumbs go back up
           case 'dismiss': job=null; return {};
         }
       };
-      const ctx={ api,locale,invoke:async () => ['Chosen'] };
-      const d=await openRemoteGames(ctx), r={ locale };
+      const asked=[], ctx={ api,locale,invoke:async () => ['Chosen'],addResource:options=>asked.push(options) }, r={ locale };
+      let d=await openRemoteGames(ctx);
       await until(()=>d.dataset.mode==='empty','empty guide');
       const empty=d.querySelector('[data-pane=empty]');
       r.emptyGuide=visible(empty) && visible(d.querySelector('[data-start]')) && !visible(d.querySelector('.rg-side'));
       r.guideKinds=[...empty.querySelectorAll('[data-kind-start]')].map(b=>b.dataset.kindStart);
+      /* 加连接在「添加资源」里做：带着选好的连接方式过去，这个窗口先关掉 */
       d.querySelector('[data-kind-start=webdav]').click();
-      await until(()=>visible(d.querySelector('[data-pane=add] form')),'add form');
-      const form=d.querySelector('[data-pane=add] form'), f=form.elements;
-      r.formType=f.protocol.value; r.checked=form.querySelector('[data-protocol][aria-checked=true]')?.dataset.protocol;
-      r.example=form.querySelector('[data-example]').textContent; r.typeCards=[...form.querySelectorAll('.rc-types [data-protocol]')].map(b=>b.dataset.protocol);
-      r.nativeSelects=d.querySelectorAll('select').length;
-      form.querySelector('[data-protocol=smb]').click(); r.smbAuthHidden=!visible(form.querySelector('[data-auth-row]')); r.smbExample=form.querySelector('[data-example]').textContent;
-      form.querySelector('[data-protocol=webdav]').click();
-      f.address.value='http://example.invalid/'; form.querySelector('.rc-seg [data-value=basic]').click();
-      f.username.value='reader'; f.secret.value='fixture';
-      form.querySelector('[data-test]').click(); await until(()=>!form.querySelector('[data-consent]').hidden,'test consent');
-      r.insecureShown=form.querySelector('.rc-result').dataset.state==='bad';
-      form.querySelector('[data-consent]').click(); await until(()=>form.querySelector('.rc-result').dataset.state==='ok','test ok');
-      f.address.value='http://another.invalid/'; f.address.dispatchEvent(new Event('input',{bubbles:true}));
-      form.requestSubmit(); await until(()=>!form.querySelector('[data-consent]').hidden,'save consent');
-      form.querySelector('[data-consent]').click();
-      await until(()=>d.dataset.mode==='browse' && d.querySelector('.remote-entries li'),'browse after save');
+      await until(()=>asked.length===1,'asks to add'); r.asked=asked[0]; r.closedFirst=!document.querySelector('.remote-games-dialog[open]');
+      linked=true; d=await openRemoteGames({ ...ctx, library:'drive' });
+      await until(()=>d.dataset.mode==='browse' && d.querySelector('.remote-entries li'),'browse after adding');
       const source=d.querySelector('[data-source=drive]');
       r.source=[source?.getAttribute('aria-pressed'), source?.dataset.state, visible(d.querySelector('.rg-side'))];
       r.folderRow=[...d.querySelectorAll('.remote-entries li')].map(li=>[li.dataset.kind,!!li.querySelector('.rg-dl')]);
@@ -109,11 +93,11 @@ test('storage browser: empty guide leads to the add form, breadcrumbs go back up
       fail=''; d.querySelector('.rg-problem-actions button').click(); await until(()=>d.querySelector('.remote-entries li') && d.querySelector('[data-source=drive]').dataset.state==='ok','retry');
       d.querySelector('[data-close]').click(); await until(()=>!document.querySelector('.remote-games-dialog'),'closed');
       await mountRemoteSettings(document.body,ctx);
-      /* 2026-12-07 the settings show one entry row per kind of connection; the first is 我的书库 */document.querySelector('.sc-nav-row').click(); await until(()=>document.querySelector('.remote-connections-dialog form'),'books form');
-      r.bookProtocols=[...document.querySelectorAll('.remote-connections-dialog .rc-types [data-protocol]')].map(b=>b.dataset.protocol);
-      document.querySelector('.remote-connections-dialog').close();
-      await until(()=>!document.querySelector('.remote-connections-dialog'),'books closed');
-      r.approvals=approvals; r.operations=operations;
+      /* 2026-12-07 the settings show one entry row per kind of connection; the first is 我的书库 */document.querySelector('.sc-nav-row').click(); await until(()=>document.querySelector('.rs-dialog[open]'),'resources window');
+      r.settingsKinds=[...document.querySelectorAll('.rs-form [data-kind][aria-pressed=true]')].map(b=>b.dataset.kind);
+      document.querySelector('.rs-dialog').close();
+      await until(()=>!document.querySelector('.rs-dialog'),'resources closed');
+      r.operations=operations;
       out.push(r);
     }
     return out;
@@ -123,11 +107,7 @@ test('storage browser: empty guide leads to the add form, breadcrumbs go back up
   for (const r of records) {
     assert.equal(r.emptyGuide,true,'no connection: the guide shows, without an empty side list');
     assert.deepEqual(r.guideKinds,['alist','webdav','smb','http-index','website','aggregate']);
-    assert.deepEqual([r.formType,r.checked],['webdav','webdav'],'a type card opens the form with that type');
-    assert.equal(r.example,'http://192.168.1.10:5005'); assert.equal(r.smbExample,'\\\\NAS\\Games'); assert.equal(r.smbAuthHidden,true);
-    assert.deepEqual(r.typeCards,['alist','webdav','smb','http-index','website','aggregate']); assert.equal(r.nativeSelects,0,'no native drop-down');
-    assert.equal(r.insecureShown,true);
-    assert.deepEqual(r.approvals,[false,true,false,true]);
+    assert.deepEqual([r.asked,r.closedFirst],[{ kinds:['game'],type:'webdav' },true],'a type card opens 添加资源 with that type, never on top of this window');
     assert.deepEqual(r.source,['true','ok',true],'the saved connection is listed, selected and marked connected');
     assert.deepEqual(r.crumbs,[['Fixture NAS','BUTTON',false],['Games','SPAN',true]]);
     // 2026-12-14 owner: files-a's top folders (files-a, pub0) each had a 下载 button; a folder is opened, not downloaded
@@ -140,12 +120,12 @@ test('storage browser: empty guide leads to the add form, breadcrumbs go back up
     assert.equal(r.activeButtons,2,'running: pause and cancel'); assert.equal(r.pausedButtons,2,'paused: resume and cancel');
     assert.equal(r.doneNote,true,'finishing says the game was added');
     assert.deepEqual(r.problem,[auth[r.locale],true,'bad'],'a failed connection names the cause and the fix');
-    assert.deepEqual(r.bookProtocols,['opds','komga','lanraragi']);
-    for (const op of ['save','test','browse','download','pause','resume','dismiss','destination','http_origin','allow_http']) assert(r.operations.includes(op), op);
+    assert.deepEqual(r.settingsKinds,['novel'],'the settings row opens the same window');
+    for (const op of ['browse','download','pause','resume','dismiss','destination','http_origin','allow_http']) assert(r.operations.includes(op), op);
   }
 });
 
-test('connection manager: inline view, remove asks in the row and shows errors, a removed connection falls back to the next one at its root, extraction offers only cancel', { skip:!edge }, async t => {
+test('storage browser: 管理连接 hands over to 添加资源, a connection that is gone falls back to the next one at its root, extraction offers only cancel', { skip:!edge }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'remote-game-fixes-'));
   let browser, web;
   t.after(async () => { await browser?.stop(); web?.close(); await fs.promises.rm(root,{ recursive:true,force:true,maxRetries:10,retryDelay:100 }); });
@@ -153,33 +133,11 @@ test('connection manager: inline view, remove asks in the row and shows errors, 
   await browser.send('Page.navigate',{ url:'http://127.0.0.1:'+web.address().port+'/remote-games.js' });
   const r = await browser.evaluate(`(async () => {
     const { openRemoteGames } = await import('/remote-games.js');
-    const { openConnections } = await import('/remote-connections.js');
     const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/remote-connections.css';
     await new Promise(done => { css.onload = css.onerror = done; document.head.append(css); });
     const until = async (fn, what) => { for (let i=0;i<300;i++) { if (fn()) return; await new Promise(r=>setTimeout(r,10)); } throw Error('UI wait timed out: '+what); };
     const out = {};
-    /* 1. removing a connection fails before the form was ever used */
-    {
-      const api = async (action,req) => {
-        if (req.operation==='list') return { libraries:[{ id:'drive', protocol:'webdav', name:'Fixture NAS' }] };
-        if (req.operation==='remove') throw Error('HOSTED_NETWORK');
-      };
-      const dialog = await openConnections('games',null,{ api,locale:'zh' });
-      await until(()=>dialog.querySelector('.rc-row [data-remove]'),'connection row');
-      /* removing asks first, in the row itself; 保留 backs out without a call */
-      dialog.querySelector('.rc-row [data-remove]').click();
-      await until(()=>dialog.querySelector('.rc-row [data-confirm-remove]'),'remove asks');
-      out.ask = [dialog.querySelector('.rc-row-ask strong').textContent, !!document.querySelector('dialog .remote-connections-dialog, dialog dialog')];
-      dialog.querySelector('.rc-row-keep').click();
-      out.kept = [!!dialog.querySelector('.rc-row-ask'), document.activeElement === dialog.querySelector('.rc-row [data-remove]')];
-      dialog.querySelector('.rc-row [data-remove]').click();
-      dialog.querySelector('.rc-row [data-confirm-remove]').click();
-      const result = dialog.querySelector('.rc-result');
-      await until(()=>result.querySelector('strong').textContent,'remove error');
-      out.removeError = [getComputedStyle(result).display!=='none', result.dataset.state, result.querySelector('strong').textContent, result.querySelector('span').textContent.length>0];
-      dialog.close();
-    }
-    /* 2. browse a subfolder of A, remove A through Manage connections, B takes over */
+    /* 1. browse a subfolder of A, manage and remove A in 添加资源, B takes over */
     {
       document.body.replaceChildren();
       let libraries = [{ id:'a', protocol:'webdav', name:'A' },{ id:'b', protocol:'webdav', name:'B' }];
@@ -196,23 +154,21 @@ test('connection manager: inline view, remove asks in the row and shows errors, 
         }
         return {};
       };
-      const d = await openRemoteGames({ api,locale:'zh',invoke:async () => [] });
+      const asked = [], ctx = { api,locale:'zh',invoke:async () => [],addResource:options => asked.push(options) };
+      let d = await openRemoteGames(ctx);
       await until(()=>d.querySelector('.remote-entries .remote-folder'),'root of A');
       d.querySelector('.remote-entries .remote-folder').click();
       await until(()=>browsed.at(-1)==='a:/Deep' && d.querySelector('.remote-entries li[data-kind=archive]'),'subfolder of A');
-      /* 管理连接 is a view inside the same window, not a second dialog on top */
       d.querySelector('[data-manage]').click();
-      await until(()=>d.dataset.mode==='manage' && d.querySelector('[data-pane=manage] .rc-row [data-remove]'),'manager');
-      out.manage = [document.querySelectorAll('dialog').length, d.querySelector('[data-manage]').getAttribute('aria-pressed'), [...d.querySelectorAll('[data-pane=manage] .rc-row strong')].map(n=>n.textContent)];
-      d.querySelector('[data-pane=manage] .rc-row [data-remove]').click();
-      d.querySelector('[data-pane=manage] [data-confirm-remove]').click();
-      await until(()=>[...d.querySelectorAll('[data-pane=manage] .rc-row strong')].map(n=>n.textContent).join()==='B','A removed from the list');
-      d.querySelector('[data-manage-done]').click();
+      await until(()=>asked.length===1,'manager');
+      out.manage = [asked[0], document.querySelectorAll('dialog[open]').length];
+      libraries = libraries.filter(l => l.id!=='a');
+      d = await openRemoteGames({ ...ctx, library:'a' });
       await until(()=>browsed.some(b=>b.startsWith('b:')) && d.querySelector('.remote-entries li'),'fallback to B');
       out.fallback = [browsed.filter(b=>b.startsWith('b:')), d.querySelector('[data-source=b]')?.getAttribute('aria-pressed'), d.querySelectorAll('[data-path] .rg-crumb').length];
       d.querySelector('[data-close]').click();
     }
-    /* 3. a job that is extracting */
+    /* 2. a job that is extracting */
     {
       document.body.replaceChildren();
       let job = { id:'job',name:'Game.zip',status:'extracting',received:5,total:5 };
@@ -238,16 +194,13 @@ test('connection manager: inline view, remove asks in the row and shows errors, 
     }
     return out;
   })()`);
-  assert.deepEqual(r.ask,['移除「Fixture NAS」？',false],'remove asks inside the row, no second dialog');
-  assert.deepEqual(r.kept,[false,true],'保留 backs out and returns the focus');
-  assert.deepEqual(r.removeError,[true,'bad','连不上服务器',true],'a failed remove is shown with its cause and fix');
-  assert.deepEqual(r.manage,[1,'true',['A','B']],'管理连接 is a view in the same window listing every connection');
+  assert.deepEqual(r.manage,[{ kinds:['game'],type:'auto' },0],'管理连接 closes this window and opens 添加资源');
   assert.deepEqual(r.fallback,[['b:/'],'true',1],'the remaining connection opens at its root, not the removed one\'s folder');
   assert.deepEqual(r.extractingButtons,['取消'],'extracting: no pause, only cancel');
   assert.deepEqual(r.cancelOps,['pause','dismiss'],'cancel stops extraction, then removes the job');
 });
 
-test('library toolbar and the add game dialog open the storage browser, which guides to adding a connection', { skip:!edge, timeout:240000 }, async t => {
+test('library toolbar and the add game dialog open the storage browser, which guides to 添加资源', { skip:!edge, timeout:240000 }, async t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(),'remote-game-entry-')), root = path.join(temp,'root');
   fs.mkdirSync(root);
   const service = startService(root);
@@ -264,20 +217,11 @@ test('library toolbar and the add game dialog open the storage browser, which gu
   await browser.evaluate("document.querySelector('#remote-storage').click();1");
   await until("document.querySelector('.remote-games-dialog')?.open && document.querySelector('.remote-games-dialog').dataset.mode==='empty'",'browser opens on the guide');
   await browser.evaluate("document.querySelector('.remote-games-dialog [data-start]').click();1");
-  await until("!!document.querySelector('.remote-games-dialog [data-pane=add]:not([hidden]) form [name=address]')",'add form');
-  /* 表单变长（错误提示、认证字段）时，取消 / 测试 / 添加三个按钮仍在可见区域内，不被底部「下载到」栏压住；提交按钮是毛玻璃样式 */
-  const actions = JSON.parse(await browser.evaluate(`(() => {
-    const d = document.querySelector('.remote-games-dialog'), pane = d.querySelector('[data-pane=add]'), bar = pane.querySelector('.rc-actions');
-    bar.before(Object.assign(document.createElement('div'), { style:'height:900px' }));
-    pane.scrollTop = 0;
-    const view = pane.getBoundingClientRect(), foot = d.querySelector('.rg-foot').getBoundingClientRect();
-    const buttons = [...bar.querySelectorAll('button')].map(b => b.getBoundingClientRect());
-    return JSON.stringify({ visible: buttons.every(r => r.top >= view.top && r.bottom <= Math.min(view.bottom, foot.top) + 0.5),
-      glass: bar.querySelector('[type=submit]').classList.contains('rg-cta') });
-  })()`));
-  assert.deepEqual(actions, { visible:true, glass:true }, 'long add form keeps its action buttons visible above the footer');
-  await browser.evaluate("document.querySelector('.remote-games-dialog [data-close]').click();1");
-  await until("!document.querySelector('.remote-games-dialog')",'closed');
+  await until("document.querySelector('.rs-dialog')?.open && document.activeElement?.matches('.rs-dialog [name=address]')",'添加资源 opens, ready to type the address');
+  assert.equal(await browser.evaluate("document.querySelectorAll('dialog[open]').length"),1,'one window at a time');
+  assert.deepEqual(JSON.parse(await browser.evaluate("JSON.stringify([...document.querySelectorAll('.rs-form [data-kind][aria-pressed=true]')].map(b=>b.dataset.kind))")),['game']);
+  await browser.evaluate("document.querySelector('.rs-dialog [data-close]').click();1");
+  await until("!document.querySelector('.rs-dialog')",'closed');
   await browser.evaluate("document.querySelector('#add-game').click();1");
   await until("!!document.querySelector('dialog.game-dialog #remote-game-storage')",'add game card');
   assert.match(await browser.evaluate("document.querySelector('#remote-game-storage').textContent"),/WebDAV/);

@@ -142,6 +142,6 @@ test('shelf accepts a dropped directory, offers a private library beside local m
   await browser.evaluate('document.querySelector(".nv-hub-sources input[value=hosted]").click()');
   await waitForReader(browser, '!!document.querySelector("[data-hub-body] [data-manage]")');
   await browser.evaluate('document.querySelector("[data-manage]").click()');
-  await waitForReader(browser, 'document.querySelector(".remote-connections-dialog")?.open === true');
-  assert.deepEqual(await browser.evaluate('Array.from(document.querySelectorAll("dialog .rc-types [data-protocol]"),b=>b.dataset.protocol)'), ['opds', 'komga', 'lanraragi']);
+  await waitForReader(browser, 'document.querySelector(".rs-dialog")?.open === true');
+  assert.deepEqual(await browser.evaluate('Array.from(document.querySelectorAll(".rs-form [data-kind][aria-pressed=true]"),b=>b.dataset.kind)'), ['novel'], '从小说这边进去，已经选好小说');
 });

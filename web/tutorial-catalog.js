@@ -45,9 +45,9 @@ const SET = section => ({ route: 'settings', section, at: [`[data-section="${sec
 const LEARN = tab => ({ route: 'learning', tab, at: [`main [data-tab="${tab}"]`] });
 
 /* 旧版工具栏直接点按钮，新版先点左下角的「添加」再点菜单项。两次点击仍属同一步。 */
-const ADD_MENU = '.lm-statusbar [data-add]';
-const libraryAction = (button, item) => ({
-  route: 'library', at: [button, `.lm-menu [data-menu="${item}"]`, ADD_MENU], via: ADD_MENU, act: 'click'
+const ADD_MENU = '.lm-statusbar [data-add]', MORE_MENU = '.lm-statusbar [data-more]';
+const libraryAction = (button, item, menu = ADD_MENU) => ({
+  route: 'library', at: [button, `.lm-menu [data-menu="${item}"]`, menu], via: menu, act: 'click'
 });
 
 /* topic(id, group, meta, steps, text): steps[i] goes with text.*[2][i] */
@@ -82,45 +82,45 @@ export const TOPICS = [
       'ゲームが多いときは「設定 → ライブラリ」でゲームを置いたフォルダーを選び、「スキャン開始」でまとめて追加できます。']],
   }),
   topic('add-remote', 'start', { seconds: 40, keys: '网盘 NAS 外部网站 网站 AList OpenList WebDAV SMB 远程 云 cloud drive website remote クラウド サイト' }, [
-    { ...libraryAction('#remote-storage', 'remote'), demo: { scene: 'main', page: 'library', focus: 'remote' } },
-    { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'paste' } },
-    { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'connections', state: 'browse' } },
+    { ...libraryAction('#remote-storage', 'resource'), demo: { scene: 'main', page: 'library', focus: 'add' } },
+    { at: ['.rs-dialog .rs-form', 'dialog[open]'], demo: { scene: 'main', page: 'resources', focus: 'paste' } },
+    { at: ['.rs-dialog .rs-body', 'dialog[open]'], demo: { scene: 'main', page: 'resources', focus: 'connections', state: 'added' } },
     { demo: { scene: 'main', page: 'library', focus: 'card', state: 'added' } },
   ], {
     zh: ['连接自己的文件库', '用个人连接浏览自己保存在 NAS 或网盘里的文件。', [
-      '在「库」左下角点「＋ 添加」，选择「外部网站 / NAS / 网盘」。旧版库点工具栏的云朵图标。',
-      '点「添加连接」，把网址、网盘分享链接或 NAS 地址粘贴进去，点「测试连接」，通过后点「添加连接」。要登录的填用户名和密码。',
-      '打开刚添加的连接，检查能否看到自己的文件夹。',
+      '在「库」左下角点「＋ 添加」，选「添加资源」。',
+      '粘贴网址或 NAS 地址，选好里面有什么，点「添加」。要登录的点「要登录」，填上账号。',
+      '加好的都在下面这张列表里，点名字就能打开，看看能不能看到自己的文件夹。',
       '回到库，点作品封面打开详情。']],
     en: ['Connect your storage', 'Use a personal connection to browse your own files on a NAS or cloud drive.', [
-      'In Library, choose + Add → Websites / NAS / Cloud drive at the bottom left. In the old library, click the cloud icon on the toolbar.',
-      'Click Add connection, paste the address, the share link or the NAS address, click Test connection and, once it passes, Add connection. Fill in user name and password if it asks you to sign in.',
-      'Open the new connection and check that you can see your folders.',
+      'In Library, choose + Add at the bottom left, then Add a resource.',
+      'Paste a web or NAS address, pick what is inside and click Add. If it needs a login, fill in your account there too.',
+      'Everything you added is in the list below. Click a name to open it and check that you can see your folders.',
       'Return to the library and select a cover to see its details.']],
     ja: ['自分のストレージに接続', '自分の接続を設定して、NAS やクラウドに保存したファイルを確認します。', [
-      '「ライブラリ」の左下で「＋ 追加」→「外部サイト / NAS / クラウド」を選びます。旧版ではツールバーの雲のアイコンを押します。',
-      '「接続を追加」でアドレス、共有リンク、NAS のアドレスを貼り付け、「接続テスト」が通ったら「接続を追加」。ログインが必要ならユーザー名とパスワードを入れます。',
-      '追加した接続を開き、自分のフォルダーが表示されるか確認します。',
+      '「ライブラリ」の左下で「＋ 追加」→「リソースを追加」を選びます。',
+      'URL か NAS のアドレスを貼り付け、中身の種類を選んで「追加」。ログインが必要なら、そこでアカウントも入れます。',
+      '追加したものは下の一覧に並びます。名前を押すと開くので、自分のフォルダーが見えるか確認します。',
       'ライブラリに戻り、表紙を選んで作品の詳細を開きます。']],
   }),
   topic('add-sites', 'start', { seconds: 30, keys: '正版商店 购买 网站 official stores store links 公式ストア 購入' }, [
-    { ...libraryAction('#remote-storage', 'remote'), demo: { scene: 'main', page: 'library', focus: 'remote' } },
+    { ...libraryAction('#remote-storage', 'remote-storage', MORE_MENU), demo: { scene: 'main', page: 'library', focus: 'remote' } },
     { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'sites' } },
     { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'sites' } },
     { demo: { scene: 'main', page: 'detail', focus: 'japanese' } },
   ], {
     zh: ['浏览正版商店', '在库里打开商店。', [
-      '在「库」左下角点「＋ 添加」，打开「外部网站 / NAS / 网盘」。',
+      '在「库」左下角点「更多」，打开「外部网站 / NAS / 网盘」。旧版库点工具栏的云朵图标。',
       '在「正版商店」里选择商店，第一次打开时请先阅读提示。',
       '确认商店地址后，在商店里搜索作品，查看支持的语言和发行版本。',
       '安装后将本机游戏添加到库，在详情页检查启动程序。']],
     en: ['Browse official stores', 'Open a store from your library.', [
-      'Select + Add in Library, then Websites / NAS / Cloud drive.',
+      'Select More at the bottom left of Library, then Websites / NAS / Cloud drive. In the old library, click the cloud icon on the toolbar.',
       'Choose a store under Official stores and review the notice on first use.',
       'Check the store address, search for the title and confirm the available languages and editions.',
       'After installation, add the local game to your library and check the executable on its details page.']],
     ja: ['公式ストアを見る', 'ライブラリからストアを開きます。', [
-      '「ライブラリ」左下の「＋ 追加」から「外部サイト / NAS / クラウド」を開きます。',
+      '「ライブラリ」左下の「その他」から「外部サイト / NAS / クラウド」を開きます。旧版ではツールバーの雲のアイコンを押します。',
       '「公式ストア」からストアを選び、初回は案内を確認します。',
       'ストアのアドレスを確認して作品を検索し、対応言語とエディションを確認します。',
       'インストール後に PC のゲームを追加し、作品ページで起動プログラムを確認します。']],
