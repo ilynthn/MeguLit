@@ -12,7 +12,7 @@ import { videoWords, videoError, clock, trackName, languageName, episodeName } f
 const STORE = 'megulit-video', SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const PREFS = { volume: 1, muted: false, rate: 1, goOn: true, eachLine: false, phonetics: false };
 /* 字幕怎么显示，按作品记着；没记过的跟着上一部 */
-const LAYOUT = { mode: 'dual', place: 'bottom', back: 'none', assist: '', third: '', lift: 0, assistSize: 60, thirdSize: 50, assistFade: 88, thirdFade: 70, swapped: false };
+const LAYOUT = { mode: 'dual', place: 'bottom', back: 'none', assist: '', third: '', lift: 0, assistSize: 64, thirdSize: 64, assistFade: 100, thirdFade: 87, swapped: false };
 const MODES = ['main', 'dual', 'triple', 'peek', 'none'], ROLES = ['study', 'assist', 'third'];
 const SUBTITLE = /\.(srt|vtt|ass|ssa)$/i, INTRO = /^(op|opening|intro|片头|片頭|オープニング|主題歌)\b|^(片头|片頭|オープニング)/i;
 const ICONS = {
@@ -46,7 +46,8 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
       <div class="vp-row"><span class="vp-side"><button type="button" class="vp-btn vp-play" data-vp="play"></button>${button('previous', w.previous, 'previous', 'A')}${button('again', w.again, 'again', 'S')}${button('next', w.next, 'next', 'D')}<span class="vp-sound">${button('mute', w.mute, 'volume', 'M')}<input type="range" class="vp-volume" min="0" max="100" aria-label="${escape(w.volume)}"></span></span>
         <span class="vp-name"><b></b><span></span></span>
         <span class="vp-side vp-end">${button('nextEpisode', w.nextEpisode, 'following')}${button('episodes', w.episodes, 'episodes')}${button('lines', w.lines, 'lines', 'L')}${button('subtitles', w.tracks, 'subtitles', 'C')}${button('speed', w.speed, 'speed')}${button('full', w.fullscreen, 'full', 'F')}</span></div></footer>
-    <div class="vp-menu" role="menu" hidden></div><div class="vp-note" role="status" hidden></div><div class="vp-toast" role="status" hidden></div></div>
+    <div class="vp-menu" role="menu" hidden></div><div class="vp-note" role="status" hidden></div><div class="vp-toast" role="status" hidden></div>
+    <div class="vp-offer" role="status" hidden><span>${escape(w.noTranslator)}</span><button type="button" class="mg-btn-primary" data-vp="useGoogle">${escape(w.useGoogle)}</button><button type="button" class="mg-btn" data-vp="otherTranslator">${escape(w.otherTranslator)}</button>${button('noOffer', w.close, 'close')}</div></div>
     <aside class="vp-panel" aria-hidden="true"><header><h2></h2><button type="button" class="vp-btn" data-vp="panel" aria-label="${escape(w.close)}" title="${escape(w.close)}">${svg('close')}</button></header><ol></ol></aside><span class="vp-window">${['minimize', 'maximize', 'close'].map(one => `<button type="button" class="vp-btn" data-frame="${one}" aria-label="${escape(w.frame[one])}">${svg(one)}</button>`).join('')}</span>`;
   const $ = selector => root.querySelector(selector);
   const video = $('.vp-video'), stage = $('.vp-stage'), seek = $('.vp-seek'), menu = $('.vp-menu'), note = $('.vp-note'), panel = $('.vp-panel'), rows = panel.querySelector('ol'), freeze = $('.vp-freeze');
@@ -57,25 +58,26 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   const translations = new Map();
 
   /* ── 字幕那一层 ── */
-  const ready = lookupHost.video().then(one => {
+  const ready = lookupHost.video().then(async one => {
     if (closed || !one) return;
     host = one;
     host.on('press', press); host.on('release', release); host.on('open', () => { looking = true; });
     host.on('move', wake); host.on('boxes', plates); host.on('moved', up => remember({ lift: Math.round(up * 10) / 10 }));
     host.panel(settings); host.phonetics(prefs.phonetics);
     /* 画面可能先放起来了：那时算过的这一句没有画出去，重新画 */
-    place(); if (detail) style(); shown = null; paint();
+    place(); if (detail) await style(); await Promise.race([host.faces, new Promise(done => setTimeout(done, 1500))]); shown = null; paint();
   }).catch(error => console.error('video subtitles', error));
-  const style = () => api('reader_message', { scope: 'library', message: { type: 'videoStyle', title: detail.work.title }, context: { videoId: id } }).then(result => { for (const reply of result?.replies || []) if (reply.method === 'gameStyleStatus') host?.style(reply.args[0]); host?.title(headline()); }).catch(() => {});
+  let styled = false;
+  const style = () => api('reader_message', { scope: 'library', message: { type: 'videoStyle', title: detail.work.title }, context: { videoId: id } }).then(result => { for (const reply of result?.replies || []) if (reply.method === 'gameStyleStatus') host?.style(reply.args[0]); host?.title(headline()); }).catch(() => {}).finally(() => { styled = true; });
   /* 正在看的是哪一集：作品名 · 第 N 集 */
   const part = (one = detail?.episodes.find(row => row.id === episode)) => !one ? '' : Number.isFinite(one.number) ? w.episodeNumber(one.number) : detail.episodes.length > 1 ? episodeName(one, detail.work, locale) : '';
   const headline = () => [detail.work.title, part()].filter(Boolean).join(' · ');
   function nameIt() { root.setAttribute('aria-label', headline()); $('.vp-name b').textContent = detail.work.title; $('.vp-name span').textContent = part() ? '· ' + part() : ''; host?.title(headline()); }
-  /* 画面占哪一块、操作条占多高，字幕按它排 */
+  /* 画面占哪一块、操作条占多高，字幕按它排：停在操作条上面，操作条出没都不挪 */
   function place() {
     if (!host) return;
-    const box = root.getBoundingClientRect(), width = box.width - (panelName ? panel.offsetWidth : 0), awake = root.classList.contains('is-awake'), bar = $('.vp-bar').offsetHeight;
-    host.layout({ stage: { left: box.left, top: box.top, width, height: box.height }, lift: awake ? Math.max(0, bar + 8 - box.height * 0.05) : 0, up: look.lift, mode: look.mode, place: look.place, back: look.back, assistSize: look.assistSize, thirdSize: look.thirdSize, assistFade: look.assistFade, thirdFade: look.thirdFade, swapped: look.swapped, reveal: video.paused });
+    const box = root.getBoundingClientRect(), width = box.width - (panelName ? panel.offsetWidth : 0);
+    host.layout({ stage: { left: box.left, top: box.top, width, height: box.height }, floor: $('.vp-bar').offsetHeight + 8, under: wants('third') ? 2 : 1, up: look.lift, mode: look.mode, place: look.place, back: look.back, assistSize: look.assistSize, thirdSize: look.thirdSize, assistFade: look.assistFade, thirdFade: look.thirdFade, swapped: look.swapped, reveal: video.paused });
   }
   new ResizeObserver(place).observe(root);
   /* 毛玻璃底：字幕那一层模糊不到画面，由这里垫在它下面 */
@@ -218,6 +220,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   function arrange() {
     const main = tracks.study?.cues.length ? tracks.study : null;
     aligned = align([main?.cues, ...['assist', 'third'].map(role => look[role] ? null : tracks[role]?.cues)]);
+    place();
     spoken = sentences((main || tracks.assist || tracks.third || { cues: [] }).cues);
     shown = null; paint(); if (panelName === 'lines') paintPanel();
   }
@@ -233,7 +236,8 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     if (shown && shown.key === key || !shown && !next && force !== null) { if (next) shown.next = next; return; }
     shown = next && { key, next, text: next.text };
     if (panelName === 'lines') follow();
-    if (!host) return;
+    /* 这部的字号、注音还没到：等它，不先用别的大小画一下 */
+    if (!host || !styled) return;
     if (!next) { host.show(null); return; }
     const rowsNow = [...next.rows], sources = ['subtitle', 'subtitle'];
     ['assist', 'third'].forEach((role, at) => { if (next.text && automatic(role)) { rowsNow[at] = translations.get(next.text) || ''; sources[at] = 'machine'; } });
@@ -246,9 +250,17 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     for (const one of [text, next]) {
       if (!one || translations.get(one) !== undefined) continue;
       translations.set(one, '');
-      try { translations.set(one, (await api('translate_preview', { text: one, ...(from === 'ja' ? {} : { sourceLanguage: from, targetLanguage: native }) })).text || ''); } catch { setTimeout(() => translations.get(one) || translations.delete(one), 15000); }
+      try { translations.set(one, (await api('translate_preview', { text: one, ...(from === 'ja' ? {} : { sourceLanguage: from, targetLanguage: native }) })).text || ''); offer(false); }
+      catch (error) { if (error?.message === 'MODEL_PROVIDER') { translations.delete(one); offer(true); return; } setTimeout(() => translations.get(one) || translations.delete(one), 15000); }
       if (shown?.text === one && translations.get(one)) ['assist', 'third'].forEach((role, at) => { if (automatic(role)) host?.late(one, at, translations.get(one), 'machine'); });
     }
+  }
+  /* 原文不是日文时，没亲自选过翻译服务就不把字幕发出去（services/runtime.cjs translate_preview）：说一声，点一下就选好 */
+  let declined = false;
+  function offer(on) { $('.vp-offer').hidden = !on || declined; }
+  async function useGoogle() {
+    try { await api('settings_save', { scope: 'translation', values: { provider: 'google' } }); } catch (error) { toast?.(videoError(error, locale)); return; }
+    offer(false); if (shown?.text) void translate(shown.text);
   }
   /* 招牌、歌词：ASS 自己写了摆在哪里，照放在原处，不进对话那几行 */
   let signKey = '';
@@ -310,6 +322,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     close, mend, play: toggle, previous: () => sentence(-1), again: () => sentence(0), next: () => sentence(1), full: () => fullscreen(!full), retry: () => load(episode, { from: seconds || null }),
     nextEpisode: () => { const one = following(); if (one) void load(one.id); }, replay: () => { note.hidden = true; jump(0); void video.play(); }, skip: () => { const one = intro(); if (one) jump(one.end); },
     mute: () => { prefs.muted = !prefs.muted; video.muted = prefs.muted; keep(); paintVolume(); }, speed: () => openMenu('speed'), subtitles: () => openMenu('subtitles'),
+    useGoogle, otherTranslator: () => lookupHost.settings('translate'), noOffer: () => { declined = true; offer(false); },
     lines: () => openPanel('lines'), episodes: () => openPanel('episodes'), panel: () => openPanel('')
   };
   root.addEventListener('click', event => {
@@ -483,7 +496,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   seek.addEventListener('pointerleave', () => { $('.vp-at').hidden = true; }, { signal });
   $('.vp-volume').addEventListener('input', event => { prefs.volume = event.target.value / 100; prefs.muted = false; video.volume = prefs.volume; video.muted = false; keep(); paintVolume(); }, { signal });
   /* 操作条：动一下鼠标、按一下键就出来，放着不动三秒收起；停着的时候一直在，查词时让开 */
-  function awake(on) { if (root.classList.contains('is-awake') === on) return; root.classList.toggle('is-awake', on); place(); }
+  function awake(on) { root.classList.toggle('is-awake', on); }
   function wake() { awake(true); clearTimeout(waking); waking = setTimeout(() => { if (!video.paused && menu.hidden && !dragging) awake(false); }, 3000); }
   root.addEventListener('pointermove', event => { host?.hover(event.clientX, event.clientY); wake(); }, { signal });
   root.addEventListener('pointerleave', () => { if (!video.paused && menu.hidden && !dragging) { clearTimeout(waking); waking = setTimeout(() => awake(false), 600); } }, { signal });

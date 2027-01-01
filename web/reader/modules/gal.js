@@ -523,7 +523,8 @@
       const space=previous?(boxTop-previous.bottom)/scaleY:Infinity;
       let font=Math.max(6,baseFont*preferences.rubyScale),flat=1;
       const maxLift=Math.max(minGap,space-minGap-font);
-      const rest=Math.min(Math.max(minGap+travel,baseFont*.22),maxLift);
+      /* 影视字幕（video-host.js）：注音贴着字，行距由字幕自己定；用户调过的高低照样加在上面 */
+      const rest=bridge.subtitleRubyRest?bridge.subtitleRubyRest(baseFont):Math.min(Math.max(minGap+travel,baseFont*.22),maxLift);
       const rowOffset=(Number(String(preferences.rubyRowOffsets||'').split(',')[rowIndex])||0)*(parseFloat(root.getPropertyValue('--megulit-ruby-unit'))||1);
       let lift=rest-yOffset-rowOffset; /* E255 free ±100; E264 plus this row's own offset */
       if (compact && previous) {
@@ -1027,7 +1028,7 @@
     markReader();
     alignText();
     bridge.applyTransparency?.();
-    updateRuby();bridge.islandPage?.refresh();
+    bridge.subtitleLook?.();updateRuby();bridge.islandPage?.refresh();
   }
   // Interface for automatic/manual game-style measurement. The sampler reports supported measured values and
   // calls this to apply them. Every field is optional; units follow game-style.js: x / y in percent of the game

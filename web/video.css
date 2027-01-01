@@ -196,6 +196,12 @@
 .vp-toast { position: absolute; top: 72px; left: 50%; translate: -50% 0; padding: 8px 20px; border-radius: 999px; background: rgba(20, 16, 16, .8); font: 600 14px/20px var(--nav-sans); pointer-events: none; }
 .vp-toast[hidden] { display: none; }
 .vp-toast.is-shown { animation: vp-flash 1600ms ease both; }
+.vp-offer { position: absolute; top: 72px; left: 50%; z-index: 1; display: flex; align-items: center; gap: 8px; box-sizing: border-box; max-width: calc(100% - 48px); padding: 8px 8px 8px 20px; border-radius: 28px; background: rgba(20, 16, 16, .88); font: 500 14px/20px var(--nav-sans); transform: translateX(-50%); animation: vp-show 200ms ease both; }
+.vp-offer[hidden] { display: none; }
+.vp-offer span { margin-inline-end: 8px; }
+.vp .vp-offer :is(.mg-btn, .mg-btn-primary) { flex: none; min-height: 36px; margin: 0; padding: 0 16px; font: 600 14px/20px var(--nav-sans); letter-spacing: 0; white-space: nowrap; }
+.vp .vp-offer .vp-btn { width: 36px; height: 36px; }
+.vp-offer .vp-btn svg { width: 18px; height: 18px; }
 .vp-note { position: absolute; top: 50%; left: 50%; z-index: 1; display: grid; justify-items: center; gap: 20px; box-sizing: border-box; width: min(560px, calc(100% - 48px)); padding: 32px; border-radius: 20px; background: rgba(20, 16, 16, .88); transform: translate(-50%, -50%); text-align: center; }
 .vp-note[hidden] { display: none; }
 .vp-note.is-small { top: 80px; width: auto; padding: 12px 20px; transform: translateX(-50%); }
@@ -210,7 +216,7 @@
 /* 等画面：中间一圈，半秒内好了就不出现 */
 .vp.is-loading .vp-stage::after { content: ''; position: absolute; top: calc(50% - 20px); left: calc(50% - 20px); width: 36px; height: 36px; border: 3px solid rgba(255, 255, 255, .24); border-top-color: #fff; border-radius: 50%; opacity: 0; animation: vp-spin 900ms linear infinite, vp-show 200ms 500ms ease forwards; pointer-events: none; }
 @keyframes vp-spin { to { transform: rotate(1turn); } }
-@keyframes vp-show { to { opacity: 1; } }
+@keyframes vp-show { from { opacity: 0; } to { opacity: 1; } }
 @keyframes vp-rise { from { opacity: 0; translate: 0 8px; } }
 @keyframes vp-flash { 0%, 100% { opacity: 0; } 8%, 80% { opacity: 1; } }
 

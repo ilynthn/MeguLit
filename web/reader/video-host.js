@@ -6,7 +6,9 @@
 const WORDS = {
   zh: { drag: '上下拖动字幕' }, en: { drag: 'Drag the subtitles up or down' }, ja: { drag: '字幕を上下に動かす' }
 };
-const FALLBACK = { stage: { left: 0, top: 0, width: 1280, height: 720 }, lift: 0, up: 0, mode: 'dual', place: 'bottom', back: 'none', assistSize: 60, thirdSize: 50, assistFade: 88, thirdFade: 70, swapped: false, reveal: false };
+/* 影视原文的默认字号（services/library-reader.cjs SUBTITLE），按画面宽 1280 算；1080p 下是 48 像素 */
+const SIZE = 32;
+const FALLBACK = { stage: { left: 0, top: 0, width: 1280, height: 720 }, floor: 0, under: 1, up: 0, mode: 'dual', place: 'bottom', back: 'none', assistSize: 64, thirdSize: 64, assistFade: 100, thirdFade: 87, swapped: false, reveal: false };
 
 export function installVideo({ b, use }) {
   const root = document.documentElement, body = document.body, listeners = {}, tell = (name, value) => listeners[name]?.(value);
@@ -18,6 +20,48 @@ export function installVideo({ b, use }) {
   /* 英语音标默认不标在词上：几乎每个词都有，会把整句盖住；点开卡片照样看得到 */
   let phonetics = false;
   b.quietReadings = tag => !phonetics && /^en\b/.test(tag);
+  /* 注音的底边离字面上沿多远：几乎贴着，又碰不到。3 是「上下偏移」的默认值，用户往上往下调的照样算 */
+  b.subtitleRubyRest = font => 3 * (parseFloat(getComputedStyle(root).getPropertyValue('--megulit-ruby-unit')) || 1) - font * 0.04;
+  /* 有没有注音是看这种字幕会不会标，不看这一句标了几个：换句时行距不变 */
+  const readings = foreign => foreign ? phonetics || body.classList.contains('has-readings') : b.galPreferences?.().furigana !== false;
+
+  /* ── 字体 ──
+     跟着这一行写的是什么语言走，不跟它排第几行走。用户在面板里挑过的字体用挑的：日文、中文、英文各看各的那一项 */
+  const script = tag => /^ja\b/i.test(tag) ? 'ja' : /^ko\b/i.test(tag) ? 'ko' : /^zh\b.*\b(hant|tw|hk|mo)\b/i.test(tag) ? 'hant' : /^zh\b/i.test(tag) ? 'hans' : 'latin';
+  const LANG = { hans: 'zh-Hans', hant: 'zh-Hant' };
+  const named = name => root.style.getPropertyValue(name).trim();
+  function face(tag, main) {
+    const p = b.galPreferences?.() || {}, kind = script(tag);
+    if (kind === 'ja') return p.japaneseFont && p.japaneseFont !== 'bizUDPGothic' ? [named('--megulit-gal-jp-font'), p.japaneseBold ? 700 : 400] : ['"BIZ UDPGothic","Noto Sans JP","Yu Gothic",sans-serif', 700];
+    if (kind === 'ko') return ['"Malgun Gothic","Noto Sans KR",sans-serif', main ? 700 : 400];
+    if (kind === 'latin') return p.englishFont && p.englishFont !== 'inherit' ? [named('--megulit-en-font'), p.englishBold ? 700 : 400] : ['Inter,"Segoe UI",sans-serif', main ? 600 : 500];
+    if (p.chineseFont && p.chineseFont !== 'notoSansSC') return [named('--megulit-gal-cn-font'), p.chineseBold ? 700 : 400];
+    return [kind === 'hant' ? '"Microsoft JhengHei","Noto Sans TC","Noto Sans SC",sans-serif' : '"Noto Sans SC","Microsoft YaHei",sans-serif', p.chineseBold ? 700 : 500];
+  }
+  const tags = { main: 'ja', assist: 'zh', third: '' };
+  /* 拉丁字母的字面比方块字大：同样的字号看着更大，原文、译文各收一点。用户自己定过字号的原文不收 */
+  const narrow = tag => script(tag) === 'latin' ? 0.9 : 1;
+  function dress() {
+    const p = b.galPreferences?.() || {}, set = (node, name, value, strong = '') => node?.style.setProperty(name, value, strong), dark = color => /^#0{6}$/.test(color || '');
+    const [main, heavy] = face(tags.main, true), [second, weight] = face(tags.assist), [third, light] = face(tags.third);
+    set(body, '--megulit-gal-jp-font', main); set(body, '--megulit-jp-weight', heavy);
+    set(body, '--megulit-gal-cn-font', second); set(body, '--megulit-cn-weight', weight);
+    /* 阅读层把译文的粗细直接写在那一行上，这里也写在同一处 */
+    set(output()?.querySelector('.megulit-cn-output'), 'font-weight', weight, 'important');
+    set(rows.third, 'font-family', third); set(rows.third, 'font-weight', light);
+    set(root, '--vs-main', script(tags.main) === 'latin' && p.japaneseSize === SIZE ? 46 / 48 : 1);
+    set(root, '--vs-assist-size', look.assistSize / 100 * narrow(tags.assist)); set(root, '--vs-third-size', look.thirdSize / 100 * narrow(tags.third));
+    body.classList.toggle('soft-jp', !!p.japaneseOutline && dark(p.japaneseOutlineColor) && p.japaneseOutlineWidth === 1 && !p.textGradient);
+    body.classList.toggle('soft-cn', !!p.chineseOutline && dark(p.chineseOutlineColor) && p.chineseOutlineWidth === 1 && !p.textGradient);
+    body.classList.toggle('soft-ruby', !!p.rubyOutline && dark(p.rubyOutlineColor) && p.rubyOutlineWidth === 0.45);
+    body.classList.toggle('soft-shadow', p.shadow === 'outline' && !p.textGradient);
+    const main0 = sentence(), row = output(), tag = name => LANG[script(tags[name])] || tags[name];
+    if (main0) main0.lang = tag('main'); if (row) row.lang = tag('assist'); rows.assist.lang = tag('assist'); rows.third.lang = tag('third');
+  }
+  /* 设置变了、阅读层重新排过字以后，再穿回影视这一身 */
+  b.subtitleLook = () => { dress(); settle(); };
+  /* 第一句出来以前先把字体读进来，不会先用别的字体画一下再换 */
+  const faces = Promise.all([['700 32px "BIZ UDPGothic"', 'あ漢'], ['500 32px "Noto Sans JP"', 'あ'], ['600 32px Inter', 'Aa'], ['500 32px "Noto Sans SC"', '汉字']].map(([font, text]) => document.fonts.load(font, text).catch(() => {})));
 
   const extra = document.createElement('div');
   extra.className = 'megulit-video-rows';
@@ -31,32 +75,36 @@ export function installVideo({ b, use }) {
     if (!message.text || !line || b.studyLine) return;
     if (line.rows[0]) b.deliver(message.id, line.rows[0], false, '', { source: line.sources[0], provider: '', target: b.translationTarget() });
   }
+  const oneLine = text => String(text || '').replace(/\s*\n\s*/g, '\u2003');
   function show(next) {
+    /* 译文尽量排成一行：两个人的话隔开一点接着写，不往下多占一行 */
+    if (next) next = { ...next, rows: next.rows.map(oneLine) };
     line = next;
     const text = next?.text || '', foreign = !!next && !/^ja(-|$)/.test(next.language), id = ++serial;
     native = next?.native || native;
     if (!bound) { bound = true; b.galStatus({ bound: true, hookActive: true }); layout(); }
     /* 分词在字幕出来时就开始：先说清这句是哪种语言，外语不会去问日语分词 */
     if (text !== told) { told = text; use(foreign ? { studyLanguage: next.language, assistLanguage: native, sentence: text } : { sentence: text }); }
+    if (next) { Object.assign(tags, { main: next.language, assist: native, third: next.thirdLanguage || '' }); dress(); }
     const message = { hookActive: true, hookSource: text, hookSequence: id, hookSpeaker: next?.speaker || '', hookScriptReading: true, hookScriptFields: { text } };
     if (text && foreign) message.studyLine = { languages: [next.language, native], text, original: text, hookSequence: id, state: 'ready', assist: { text: next.rows[0] || '', state: 'ready', source: next.sources[0] } };
     if (text) b.linePlaced?.(String(id), text);
     b.galStatus(message);
     /* 外语见过音标以后，每一行都留出音标的位置，行距不会等音标出来再跳一下 */
     if (body.classList.contains('is-foreign') && document.querySelector('.megulit-hook-reader [data-megulit-reading]')) body.classList.add('has-readings');
-    body.classList.toggle('is-foreign', foreign);
+    body.classList.toggle('is-foreign', foreign); if (next) body.classList.toggle('has-ruby', !!text && readings(foreign));
     /* 有原文时第二行是阅读层的译文行；没有原文时这里自己画 */
     rows.assist.textContent = text ? '' : next?.rows[0] || ''; rows.third.textContent = next?.rows[1] || '';
     /* 有原文时三行在同一个框里，先后由样式定 */
     const frame = text && sentence()?.closest('.sentence-window') || extra;
     if (rows.third.parentNode !== frame) frame.append(rows.third);
-    if (next) { const main = sentence(); if (main) main.lang = next.language; rows.assist.lang = native; rows.third.lang = next.thirdLanguage || ''; if (output()) output().lang = native; }
+    if (next) dress();
     settle();
   }
   /* 机翻回来得晚：还是这一句才写上去 */
   function late(text, row, value, source) {
     if (!line || line.text !== text) return;
-    line.rows[row] = value; line.sources[row] = source;
+    value = oneLine(value); line.rows[row] = value; line.sources[row] = source;
     if (row === 1) rows.third.textContent = value;
     else if (b.studyLine) b.studyAssist(serial, text, { text: value, state: 'ready', source });
     else b.deliver(b.serial, value, false, '', { source, provider: '', target: b.translationTarget() });
@@ -71,25 +119,36 @@ export function installVideo({ b, use }) {
     /* 字号跟着画面走，和游戏里一样按画面宽 1280 时的大小算；竖着的画面、窄窗口按 16:9 那一块算，不会大得离谱 */
     b.galLayout({ clientX: (stage.left + (stage.width - wide) / 2) * dpr, clientY: stage.top * dpr, clientWidth: wide * dpr, clientHeight: stage.height * dpr, readerX: stage.left * dpr, readerY: stage.top * dpr, readerWidth: stage.width * dpr, readerHeight: stage.height * dpr });
     set('--vs-left', px(stage.left + stage.width * 0.05)); set('--vs-width', px(stage.width * 0.9));
-    set('--vs-bottom', px(innerHeight - stage.top - stage.height * 0.95)); set('--vs-top', px(stage.top + stage.height * 0.05));
-    set('--vs-lift', px(-(look.lift + stage.height * look.up / 100))); set('--vs-drop', px(look.lift ? 48 : 0));
-    set('--vs-assist-size', look.assistSize / 100); set('--vs-third-size', look.thirdSize / 100); set('--vs-assist-fade', look.assistFade / 100); set('--vs-third-fade', look.thirdFade / 100);
+    /* 整块的下沿停在操作条够不着的地方，操作条出来、收起都不用让。放在上面的译文同样躲开顶上的按钮 */
+    set('--vs-top', px(stage.top + Math.max(stage.height * 0.05, 64)));
+    set('--vs-assist-fade', look.assistFade + '%'); set('--vs-third-fade', look.thirdFade + '%'); dress();
     for (const name of ['main', 'dual', 'triple', 'peek', 'none']) body.classList.toggle('is-' + name, look.mode === name);
     body.classList.toggle('is-split', look.place === 'split'); body.classList.toggle('is-swapped', look.swapped === true);
     body.classList.toggle('is-shade', look.back === 'shade'); body.classList.toggle('is-revealed', look.reveal === true);
     settle();
   }
+  /* 用户拖过的位置（up，画面高的百分之几，从离底 5% 的地方算起，0 是没拖过）照旧，只是不能低到操作条里 */
+  const edge = () => Math.max(look.floor, look.up ? look.stage.height * (5 + look.up) / 100 : 0);
+  const rowHeight = (size, tag) => parseFloat(getComputedStyle(body).getPropertyValue('--megulit-gal-jp-size') || 34) * (parseFloat(root.style.getPropertyValue('--vs-main')) || 1) * size / 100 * narrow(tag) * 1.36;
   const seen = node => node && node.isConnected && node.textContent.trim() && getComputedStyle(node).display !== 'none' && getComputedStyle(node).visibility !== 'hidden' ? node.getBoundingClientRect() : null;
   const boxes = () => [sentence(), output(), rows.assist, rows.third].map(seen).filter(box => box && box.width && box.height);
-  /* 三行都折行时也不盖住半个画面：先缩副字幕，还放不下再缩主字幕 */
+  /* 译文长到折行时缩副字幕，原文有三四行时缩原文；平常都是原来的大小。原文最后一行永远在同一条线上，多出来的往上长 */
+  const GAP = 4;
   let settling = 0;
   function settle() { cancelAnimationFrame(settling); settling = requestAnimationFrame(fit); }
   function fit() {
-    const most = look.stage.height * 0.4;
-    for (const [small, large] of [[1, 1], [0.85, 1], [0.72, 1], [0.72, 0.85], [0.72, 0.7]]) {
-      root.style.setProperty('--vs-small', small); root.style.setProperty('--vs-large', large);
-      const own = boxes(); if (!own.length || own.reduce((sum, box) => sum + box.height, 0) <= most) break;
+    const set = (name, value) => root.style.setProperty(name, value), split = look.place === 'split', assist = () => output() || rows.assist;
+    /* 原文下面给译文留好位置：第二行总是留着，第三行要显示时才留。留多少只看设置，不看这一句有没有译文、有几行 */
+    const upside = look.swapped && look.under > 1, first = upside ? rowHeight(look.thirdSize, tags.third) : rowHeight(look.assistSize, tags.assist), second = look.swapped ? rowHeight(look.assistSize, tags.assist) : rowHeight(look.thirdSize, tags.third);
+    const room = split ? 0 : first + (look.under > 1 ? GAP + second : 0);
+    set('--vs-bottom', px(innerHeight - look.stage.top - look.stage.height + edge() + room));
+    for (const small of [1, 0.85, 0.72]) {
+      set('--vs-small', small);
+      const [upper, lower] = look.swapped ? [rows.third, assist()] : [assist(), rows.third], over = Math.max(first, seen(upper)?.height || 0) + GAP;
+      set('--vs-assist-top', px(look.swapped && look.under > 1 ? over : 0)); set('--vs-third-top', px(look.swapped ? 0 : over));
+      if (split || (seen(lower) ? over + seen(lower).height : seen(upper)?.height || 0) <= room + GAP * 2) break;
     }
+    for (const large of [1, 0.85, 0.7]) { set('--vs-large', large); if ((seen(sentence())?.height || 0) <= look.stage.height * 0.3) break; }
     /* 副字幕放在上面时两行各自定位：后一行让开前一行的高度 */
     const [upper, lower] = look.swapped ? [rows.third, output() || rows.assist] : [output() || rows.assist, rows.third];
     root.style.setProperty('--vs-upper', px((seen(upper)?.height || 0) + (seen(lower) ? 4 : 0)));
@@ -111,9 +170,9 @@ export function installVideo({ b, use }) {
   }
   grip.addEventListener('pointerdown', down => {
     down.preventDefault(); down.stopPropagation(); grip.setPointerCapture(down.pointerId); grip.dataset.held = '';
-    const from = look.up, top = parseFloat(grip.style.top); body.classList.add('is-dragging');
-    const move = event => { const up = Math.max(-4, Math.min(75, from + (down.clientY - event.clientY) / look.stage.height * 100)); grip.style.top = px(top - (up - from) * look.stage.height / 100); layout({ up }); };
-    const end = () => { grip.removeEventListener('pointermove', move); delete grip.dataset.held; body.classList.remove('is-dragging'); tell('moved', look.up); };
+    const from = edge() / look.stage.height * 100 - 5, top = parseFloat(grip.style.top);
+    const move = event => { const up = Math.max(look.floor / look.stage.height * 100 - 5, Math.min(75, from + (down.clientY - event.clientY) / look.stage.height * 100)); grip.style.top = px(top - (up - from) * look.stage.height / 100); layout({ up: up * look.stage.height / 100 + look.stage.height * 0.05 <= look.floor + 1 ? 0 : up || 0.1 }); };
+    const end = () => { grip.removeEventListener('pointermove', move); delete grip.dataset.held; tell('moved', look.up); };
     grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', end, { once: true }); grip.addEventListener('pointercancel', end, { once: true });
   });
   /* 按在原文上：播放页停下来，把这一句的出处（时间、原声、画面）交过来，再由阅读层照常查词 */
@@ -172,7 +231,7 @@ export function installVideo({ b, use }) {
   return {
     translate, solid: hit => !!hit.closest('.megulit-video-grip') || look.mode !== 'none' && !!hit.closest('.megulit-hook-reader .sentence-text'),
     host: {
-      show, late, layout, hover, on: (name, run) => { listeners[name] = run; },
+      faces, show, late, layout, hover, on: (name, run) => { listeners[name] = run; },
       hotkey: event => { const keys = window.MeguHotkeys, pressed = keys?.fromKeyboard(event); return pressed ? keys.ACTIONS.find(action => keys.get(action) === pressed) || '' : ''; },
       phonetics: value => { phonetics = value; if (line) { const now = line; told = ''; show(null); show(now); } },
       hotkeyName: action => window.MeguHotkeys?.display?.(action) || '',
