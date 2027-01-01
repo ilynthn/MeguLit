@@ -24,6 +24,7 @@ const rubyFold=s=>String(s||'').replace(/[｜|]([^《｜|\n]+)《[^》\n]*》/g,
 const matchKey=s=>norm(rubyFold(inlineTags(s))).replace(/≪([^≪≫／]*)／[^≪≫]*≫/g,'$1').replace(SPEAKER,'').replace(/[●○◯〇＊*■□]/g,'●');
 const japaneseLine=t=>{const k=(t.match(KANA)||[]).length,h=(t.match(HAN)||[]).length;return k>=2&&k>=h*.2;};
 // Lines that carry language at all (not file names, labels or numbers): what the Japanese / translated share is measured on.
+const bare=t=>String(t||'').replace(/[\s\u3000]+/g,'');
 const prose=t=>/[^\x00-\x7f]/.test(t)&&!!String(t).trim();
 /* OZMAFIA!! (夜鸮汉化) keeps the speaker's katakana name in front of the translated line, フーカ「天气真好……」, as the
    running line has it: whether the patch left a line in Japanese is judged on what follows a name both lines share. */
@@ -996,6 +997,19 @@ class Matcher{
    return ['exact','high'].includes(r.status)&&r.method!=='guess'&&r.method!=='same-text'&&r.indices?.length>0&&plainKey(this.rt[r.indices.at(-1)+1])===tail;
   }finally{this.load(before);}
  }
+ /* The sentence of the script that characters still being typed begin: -> {text, rows, next: the row after it} without blanks, null when
+    nothing says which. The rows after the reading position are asked first, only the next few for a character or two; anywhere else the beginning has to be of one sentence only. A
+    message can hold several rows. The reading position stays. */
+ begins(typed){
+  const want=bare(typed);if(!want)return null;
+  this.plain??=new Map();
+  const row=i=>{let t=this.plain.get(i);if(t===undefined){const r=this.rt[i];t=r&&prose(r)?bare(require('../core/language-tracks.cjs').engineMarkup(inlineTags(r))):'';this.plain.set(i,t);if(this.plain.size>2000)this.plain.delete(this.plain.keys().next().value);}return t;};
+  const from=i=>{let text='';const rows=[];for(let k=i;k<this.rt.length&&k<i+12&&rows.length<4;k++){const t=row(k);if(!t)continue;text+=t;rows.push(k);if(text.startsWith(want))return {text,rows,next:row(k+1)||row(k+2)||''};if(!want.startsWith(text))return null;}return null;};
+  if(this.last>=0)for(let i=this.last+1;i<this.rt.length&&i<=this.last+([...want].length<3?6:40);i++){const hit=row(i)&&from(i);if(hit)return hit;}
+  const key=matchKey(want);if([...want].length<4||key.length<4)return null;
+  let one=null;for(const i of this.heads.get(key.slice(0,4))||[]){const hit=from(i);if(hit&&one&&one.text!==hit.text)return null;one??=hit;}
+  return one;
+ }
  // A packet bounded by two drawn rows proves that its entries took place between them.
  pageBetween(previous,packet,next){
   previous=this.prepare(previous);packet=this.prepare(packet);next=this.prepare(next);
@@ -1123,6 +1137,7 @@ function liveProvider(root,id,executable){
   ocrSuffix(text){return inner?.ocrSuffix?.(text)===true;},
   pageParts(text){return inner?.pageParts?.(text)||[];},
   pageNext(previous,text){return inner?.pageNext?.(previous,text)===true;},
+  begins(text){return inner?.begins?.(text)||null;},
   pageBetween(previous,packet,next){return inner?.pageBetween?.(previous,packet,next)||[];},
   position(){return inner?.position?inner.position():-1;},
   save(){return inner?.save?{inner,v:inner.save()}:null;},
@@ -1401,6 +1416,8 @@ function staticProvider(root,executable,opts={}){
   const roles=displayMetadata(rtIndex,rtIndex.roles,'?');
   const readings=Array.isArray(rtIndex.ruby)?displayMetadata(rtIndex,rtIndex.ruby,null):null,withRuby=r=>{if(!readings||!Array.isArray(r.indices))return r;const pairs=r.indices.flatMap(i=>Array.isArray(readings[i])?readings[i]:[]);return pairs.length?{...r,ruby:pairs}:r;};
   const who=displaySpeakers(rtIndex),colors=displayColors(rtIndex);
+  /* and the ruby the script writes on it */
+  const withScriptRuby=r=>r&&{text:r.text,next:r.next,ruby:r.rows.flatMap(i=>Array.isArray(readings?.[i])?readings[i]:[]).map(([base,reading])=>[base,reading])};
   const untranslated=i=>!patched||roles?.[i]==='i'||!sampler.translated(inlineTags(m.og[i]),inlineTags(rt[i]));
   /* E358: an engine that draws from a fixed glyph set (HuneX bitmap fonts) says which characters it has. drawable(text) is
      null when unknown; tableDrawable() is false when the game cannot draw its own translation table (WoH in Japanese draws
@@ -1440,6 +1457,7 @@ function staticProvider(root,executable,opts={}){
     const live=new Set(options.map(prepare));
     return group.length===options.length&&new Set(group).size===group.length&&group.every(text=>live.has(text))?group:null;
    },
+   begins:text=>withScriptRuby(m.begins(text)),
    matchedBody:text=>roles?.[m.last]==='b'&&norm(rt[m.last])===norm(prepare(text)),
    resolveChoice:choice(rt,patched?m.og:[],roles,rtIndex.roles,aliases),pageParts:text=>m.pageParts(text),pageNext:(previous,text)=>m.pageNext(previous,text),pageBetween:(previous,packet,next)=>m.pageBetween(previous,packet,next),resolve:(text,options)=>withColor(withSpeaker(withRuby(resolveLine(text,options)),who),colors)};
   withScriptLines(api,rt,rt,state,executable,pair);

@@ -63,6 +63,9 @@ test('Japanese game: each line gets the release\'s own Chinese at once',t=>{
  const r=p.resolve(hooked.text);
  assert.strictEqual(r.translation,'　她的家在山腰上。');
  assert.deepStrictEqual(r.ruby,[['中腹','ちゅうふく']]);
+ /* and while the game still types it */
+ const typed=ot.provider(root,exe).begins('彼女の家');
+ assert.strictEqual(typed.text,'彼女の家は山の中腹にあった。');assert.deepStrictEqual(typed.ruby,[['中腹','ちゅうふく']]);
 });
 
 test('hook text: HuneX <r reading>base</r> ruby becomes the game reading and leaves no markup',()=>{
