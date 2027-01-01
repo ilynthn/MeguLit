@@ -84,7 +84,7 @@ test('a clip kept for a quiet line before the fix is dropped when the game is sc
 
 test('length check: a recorded clip far too long or too short for its text is refused',()=>{
  const {root,gv}=fresh();const clip=s=>{const b=wav(),n=Math.round(24000*s)*2,out=Buffer.alloc(44+n);b.copy(out,0,0,44);out.writeUInt32LE(36+n,4);out.writeUInt32LE(n,40);return out;};
- assert.equal(gv.seconds(clip(2)),2);const text='「知らない台詞を十文字」';
+ assert.equal(require('../services/recording.cjs').whole(clip(2)).seconds,2);const text='「知らない台詞を十文字」';
  assert.equal(gv.recordedFits(root,text,clip(2)),true);assert.equal(gv.recordedFits(root,text,clip(30)),false);assert.equal(gv.recordedFits(root,text,clip(0.1)),false);});
 
 test('a saved line that is a piece of a voiced line plays the whole line clip, not its recorded clip',{skip:!have&&'Saya not installed'},async()=>{

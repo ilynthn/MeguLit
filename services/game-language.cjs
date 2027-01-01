@@ -101,7 +101,7 @@ function originalExecutable(db,id,root,mode,executable){
  const patch=require('./patch-swap.cjs');
  const dir=patch.gameDirectory(root,id,row.executable,lib.dir);
  let embeddedRestored=false;try{const e=require('./embedded-japanese.cjs'),ownDir=path.dirname(row.executable);embeddedRestored=e._internal.snapshotValid(ownDir,e.manifest(ownDir));}catch{}
- const valid=file=>typeof file==='string'&&path.isAbsolute(file)&&isFile(file)&&isLauncher(file)&&(languageHint(file)!=='zh'||embeddedRestored&&key(file)===key(row.executable));
+ const valid=file=>typeof file==='string'&&path.isAbsolute(file)&&isFile(file)&&(isLauncher(file)||lib.executableChosen===true&&/\.exe$/i.test(file)&&key(file)===key(row.executable))&&(languageHint(file)!=='zh'||embeddedRestored&&key(file)===key(row.executable));
  const validOriginal=file=>valid(file)&&launcherLanguage(file)!=='en';
  const candidates=[];
  function scan(folder,depth){

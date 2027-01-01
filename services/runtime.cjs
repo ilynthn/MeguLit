@@ -5,7 +5,7 @@ const {readJSON}=require('./store.cjs');
 // Text sizes changed on the home settings page also apply to the work that is running: its saved settings would hide them (issue 119).
 const SIZE_KEYS=['japaneseSize','translationSize','englishSize'];
 class Runtime {
- constructor(root,emit=()=>{}){require('./torch-receive.cjs').resume(root);this.root=root;this.folder=path.join(root,'data','config');/* 2026-11-29 the old default of 4 context lines becomes 40, once */try{require('../core/context-budget.cjs').migrate(this.folder);}catch{}this.emit=(event,data)=>{if(event==='reader-event'&&data?.type!=='libraryOnly'&&this.libraryOnly())return;emit(event,data);};this.stopped=false;
+ constructor(root,emit=()=>{}){require('./torch-receive.cjs').resume(root);require('./launch-disc.cjs').resume(root);this.root=root;this.folder=path.join(root,'data','config');/* 2026-11-29 the old default of 4 context lines becomes 40, once */try{require('../core/context-budget.cjs').migrate(this.folder);}catch{}this.emit=(event,data)=>{if(event==='reader-event'&&data?.type!=='libraryOnly'&&this.libraryOnly())return;emit(event,data);};this.stopped=false;
    require('./novel/import-folders.cjs').resume(root,this); }
  libraryOnly(){
   const locked=this.libraryOnlyState??=require('../core/library-mode.cjs').libraryOnly(this.root);
@@ -284,7 +284,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
        if(this.stopped)throw Error('RUNTIME_STOPPED');
        /* E590 localized builds with Japanese data in the folder switch to Japanese by themselves, one game at a time */
        try{require('./japanese-auto-run.cjs').considerLibrary(this.root,candidates,{disabled:()=>!this.backgroundLearning(),onDone:(id,r)=>this.emit('japanese-auto',{id,mode:r.mode})});}catch{}
-       /* E450 the game's own voices for every game in the library, a game every 20 s, off the start-up path */
+       /* E450 the game's own voices for every game in the library, one at a time in the background */
        try{const coldOn=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))).scriptColdRun!==false,gv=require('./game-voice.cjs');candidates.forEach((g,i)=>gv.scanLater(this.root,g.executable,30000+i*20000,{cold:coldOn}));}catch{}
       }
      }

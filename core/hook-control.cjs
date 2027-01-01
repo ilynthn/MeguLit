@@ -5,7 +5,7 @@ const naninovelStream=t=>/Naninovel.*RevealableText|:Naninovel\.UI:RevealableTex
 const streamRank=t=>naninovelStream(t)?300:/^Embed/.test(t.name||'')||t.embeddable===true?200:/TMP_Text|TextMeshPro|TextElement|TextField/.test(t.name||'')?10:100;
 const HIDDEN_REDRAWN='原文已隐藏：游戏的字由 MeguLit 在原位重画';
 const READ_ON_PURPOSE=why=>why?'自检未过线，已自动改为只显示译文：'+why:'这部游戏的文字特效和隐藏原文冲突，已自动改为只显示译文';
-const EMBED_FEEDBACK='这个游戏暂时不能隐藏原文：请在「关于」里提交反馈，附上游戏名和截图，一般一天内就能适配';
+const EMBED_FEEDBACK='这个游戏暂时不能隐藏原文：请点主界面顶栏的「遇到问题？点这里反馈」，附上游戏名和截图，一般一天内就能适配';
 const MANUAL_SAMPLE_MS=25000,MANUAL_ADVANCE_MS=90000;
 class HookControl{
  /* the original is kept off screen another way than write-back (or shown on purpose): the status line for it, else '' */

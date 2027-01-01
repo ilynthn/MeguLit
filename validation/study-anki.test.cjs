@@ -310,7 +310,7 @@ function readerRig(t,root=fs.mkdtempSync(path.join(sandbox,'reader-'))){
   const {Reader}=require('../services/reader.cjs');
   const game=path.join(root,'game'),gameExe=path.join(game,'game.exe');
   fs.mkdirSync(game);
-  const clip=Buffer.concat([Buffer.from('OggS'),Buffer.alloc(40,9)]);
+  const clip=require('./helpers/recordings.cjs').ogg({fill:9});
   fs.writeFileSync(path.join(game,'first.ogg'),clip);
   db.prepare('INSERT INTO games(id,title,executable) VALUES(?,?,?)').run('sample','Sample',gameExe);
   const fake=recorder(),spoken=[];

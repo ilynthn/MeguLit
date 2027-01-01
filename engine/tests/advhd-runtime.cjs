@@ -102,7 +102,7 @@ function checkCommands(game){
   fs.writeFileSync(path.join(game,'Rio.arc'),arc({'multi.ws2':samples(data),'scene.ws2':samples(spoken),
     'back.ws2':samples(back),'ruby.ws2':samples(ruby),'partial.ws2':samples(partial)}));
   fs.writeFileSync(path.join(game,'Voice.arc'),arc({'y1.ogg':samples(clip),'a1.ogg':samples(clip),'y2.ogg':samples(clip)}));
-  const recorded=Buffer.concat([Buffer.from('OggS'),Buffer.alloc(16,2)]);
+  const recorded=require('../../validation/helpers/recordings.cjs').ogg({fill:2});
   for(const s of ['そうだね！一緒に行こう','そうだね'])assert.ok(voice.remember(root,s,recorded));
   // Older readers return only the last clip. It cannot certify one track.
   const bridge=require('../../services/original-engines/rust-reader.cjs'),framed=bridge.framed;

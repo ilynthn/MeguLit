@@ -928,6 +928,15 @@ class HookNative{
   const on=this.gpuStands,said=HookNative.flat(this.lastSource);
   return !!on&&!!said&&on.pid===(this.gamePid?.()||0)&&Profiles.get(this.profile,'hide.gpuPageAdds',false)===true&&(on.text.includes(said)||said.includes(on.text));
  }
+ /* the whole sentence the characters typed so far begin, from the game's script (services/original-text.cjs begins): its readings are known before its
+    characters come. null: no script, or it does not say */
+ typedWhole(text){
+  const p=this.originalText;if(typeof p?.begins!=='function')return null;
+  const typed=HookNative.flat(text),was=this.typedOf;if(!typed)return null;
+  if(was?.provider===p&&was.at===p.position?.()&&typed.startsWith(was.from)&&was.hit.text.startsWith(typed))return was.hit;
+  let hit=null;try{hit=p.begins(typed);}catch{}
+  this.typedOf=hit&&{provider:p,at:p.position?.(),from:typed,hit};return hit;
+ }
  /* that line is the one the reader shows */
  lineStands(){
   const on=this.standsOnPage;if(!on||on.pid!==(this.gamePid?.()||0)||Profiles.get(this.profile,'page.reportClear',false)!==true)return false;

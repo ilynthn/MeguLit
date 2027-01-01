@@ -135,7 +135,7 @@ test('ERIS saved voices require a literal VO immediately before the message',t=>
   '\\VO(clip)','\\FACE(顔)','顔を変えた。','\\VO(clip)','\\AC(0)','待ち時間。',
   '\\VO(clip)','\\GO(end)','別の場面。','\\VO(clip)','確かな声。']);
  // This text-only archive has no YSCM and needs no native reader.
- const recorded=Buffer.from('OggS-original-recording'),clip=Buffer.from('OggS-script-recording');
+ const recorded=require('./helpers/recordings.cjs').ogg(),clip=Buffer.from('OggS-script-recording');
  fs.writeFileSync(path.join(dir,'clip.ogg'),clip);
  const uncertain=['変数の声。','式の声。','未確定の声。','式の続き。','顔を変えた。','待ち時間。','別の場面。'];
  for(const text of uncertain)assert.ok(gv.remember(dir,text,recorded));
@@ -153,7 +153,7 @@ test('ERIS saved voices do not use a partial scenario when a compiled reader is 
  const table=Buffer.concat([Buffer.alloc(16),ascii('WORD\0\0RETURNCODE\0\0')]);
  table.write('YSCM');table.writeUInt32LE(2,8);
  archive(dir,'ysbin',{'ysbin\\yst00000.ybn':emptyYstb(),'ysbin\\ysc.ybn':table});
- const recorded=Buffer.from('OggS-original-recording');
+ const recorded=require('./helpers/recordings.cjs').ogg();
  fs.writeFileSync(path.join(dir,'clip.ogg'),Buffer.from('OggS-script-recording'));
  assert.ok(gv.remember(dir,text,recorded));
  gv.scan(dir,dir,{engine:'yuris'});

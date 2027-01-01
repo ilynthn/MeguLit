@@ -82,15 +82,16 @@ before(async () => {
     ? studyDict(request.message.args).then(value => ({ replies: [{ method: 'v4Deliver', args: [request.message.id, value, ''] }] })) : request.message?.type === 'learningRequest' && request.message.command === 'tokenize_text' && !request.context?.studyLanguage
     ? Promise.resolve({ replies: [{ method: 'learningDeliver', args: [request.message.id, []] }] }) : ask(request, ms);
   page = await startWeb(service); edge = await startEdge(path.join(temp, 'edge'));
-  /* 阅读层那个 iframe 在桌面里走 Tauri，这里接到同一个服务上 */
-  await edge.send('Page.addScriptToEvaluateOnNewDocument', { source: `if(location.pathname.includes('/reader/'))window.__TAURI_INTERNALS__={transformCallback:f=>{const i=Math.floor(Math.random()*1e9);window['_'+i]=f;return i},unregisterCallback(){},invoke:async(cmd,args)=>{if(cmd!=='service')return null;const r=await fetch('/svc',{method:'POST',body:JSON.stringify(args.request)}).then(x=>x.json());if(!r.ok)throw r.error;return r.data}};` });
+  /* 阅读层那个 iframe 在桌面里走 Tauri，这里接到同一个服务上。
+     不看地址：页面还没到时 iframe 里是 about:blank，这时谁碰它一下，这段就在那时跑掉了，正式页面接着用同一个 window，不会再跑一遍 */
+  await edge.send('Page.addScriptToEvaluateOnNewDocument', { source: `if(window!==top)window.__TAURI_INTERNALS__={transformCallback:f=>{const i=Math.floor(Math.random()*1e9);window['_'+i]=f;return i},unregisterCallback(){},invoke:async(cmd,args)=>{if(cmd!=='service')return null;const r=await fetch('/svc',{method:'POST',body:JSON.stringify(args.request)}).then(x=>x.json());if(!r.ok)throw r.error;return r.data}};` });
   await openAppPage(edge, 'home', `http://127.0.0.1:${page.address().port}/#%7B%7D`);
   await until('!!window.__megulitTest', '页面就绪');
   await edge.evaluate(`(()=>{document.querySelectorAll('dialog').forEach(d=>d.remove());const T=window.__T={posts:[]},real=window.fetch;
     window.fetch=async(u,o)=>{if(String(u).includes('/clip/')){const b=new Uint8Array(await o.body.arrayBuffer());const n=new DataView(b.buffer).getUint32(0,true);T.posts.push({image:n,wav:String.fromCharCode(...b.slice(4+n,8+n)),audio:b.length-4-n,loud:b.slice(4+n+44).some(x=>x)})}return real(u,o)}})()`);
 });
 after(async () => { await edge?.stop(); page?.close(); media?.closeAllConnections(); media?.close(); await service?.stop().catch(() => {}); await sleep(300); try { if (temp) fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
-async function until(js, what, ms = 20000) { for (let at = 0; at < ms / 100; at++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(100); } assert.fail(`没有等到：${what} ` + await edge.evaluate(`JSON.stringify({text:document.querySelector('.vp-note:not([hidden])')?.innerText||document.querySelector('.vh-error')?.textContent||'',at:document.querySelector('.vp-video')?.currentTime,paused:document.querySelector('.vp-video')?.paused,rows:window.__rows?.(),code:document.querySelector('.vp-video')?.error?.message})`)); }
+async function until(js, what, ms = 20000) { for (let at = 0; at < ms / 100; at++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(100); } assert.fail(`没有等到：${what} ` + await edge.evaluate(`JSON.stringify({text:document.querySelector('.vp-note:not([hidden])')?.innerText||document.querySelector('.vh-error')?.textContent||'',at:document.querySelector('.vp-video')?.currentTime,paused:document.querySelector('.vp-video')?.paused,layer:document.querySelector('iframe.mg-lookup-host')?!!document.querySelector('iframe.mg-lookup-host').contentWindow.__megulitLibraryHost:'没有',rows:window.__rows?.(),code:document.querySelector('.vp-video')?.error?.message})`)); }
 const paste = url => edge.evaluate(`(()=>{const i=document.querySelector('.vh-paste input'),d=new DataTransfer();d.setData('text',${JSON.stringify(url)});i.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}))})()`);
 const key = value => edge.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(value)},bubbles:true,cancelable:true}))`);
 async function mouse(at) { await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at }); await sleep(80); for (const type of ['mousePressed', 'mouseReleased']) await edge.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 }); }
@@ -153,6 +154,34 @@ test('粘贴链接就播；三种语言同一句一起出；点词暂停，关�
   await until(`!(${CARD})&&!${V}.paused`, '关掉以后接着放');
 });
 
+/* 量一个词在哪。lift：控制条收起时鼠标一动它就出来，字幕跟着往上让，先等它让好 */
+async function wordAt(word) {
+  await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 900 + Math.random() * 90, y: 300 }); await sleep(400);
+  return edge.evaluate(`(()=>{const f=document.querySelector('iframe.mg-lookup-host'),o=f.getBoundingClientRect(),b=[...f.contentDocument.querySelectorAll('.megulit-hook-reader .sentence-text .char-token')],s=b.map(x=>x.dataset.char||x.textContent).join(''),r=b[s.indexOf(${JSON.stringify(word)})].getBoundingClientRect(),x=o.x+r.x+r.width/2,y=o.y+r.y+r.height/2;return {x,y,covered:!!f.contentDocument.elementFromPoint(x-o.x,y-o.y)?.closest('.megulit-selection-card')}})()`);
+}
+async function press(at, held) {
+  await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }); await sleep(80);
+  await edge.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button: 'left', clickCount: 1 }); await sleep(held);
+  await edge.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button: 'left', clickCount: 1 });
+}
+
+test('开着一张查词卡点下一个词：按得长、查得慢都一直停着，关掉才接着放', { skip, timeout: 120000 }, async () => {
+  await until(`${ROWS}[0].startsWith('This is line')`, '有一句');
+  await edge.evaluate(`window.__plays=0;${V}.addEventListener('play',()=>{window.__plays++})`);
+  for (const [held, slow] of [[30, 0], [300, 0], [30, 900], [300, 900]]) {
+    const how = `按 ${held} 毫秒，查词 ${slow} 毫秒`;
+    await clickWord('This'); await until(CARD, '第一张卡 ' + how); await until(`${V}.paused`, '停下 ' + how); await sleep(500);
+    await edge.evaluate(`(()=>{const w=document.querySelector('iframe.mg-lookup-host').contentWindow,go=w.fetch;w.fetch=async(...a)=>{await new Promise(r=>setTimeout(r,${slow}));return go.apply(w,a)};window.__fast=()=>{w.fetch=go};window.__plays=0})()`);
+    const at = await wordAt('line'); assert.equal(at.covered, false, '第一张卡不压着这一句');
+    await press(at, held); await until(`${CARD.slice(2)}?.innerText.includes('formation of people')`, '第二张卡 ' + how); await sleep(900);
+    assert.deepEqual(await edge.evaluate(`[window.__plays,${V}.paused,${CARD}]`), [0, true, true], '第二张卡开着时没有自己放：' + how);
+    await edge.evaluate('window.__fast()'); await key('Escape'); await until(`!(${CARD})&&!${V}.paused`, '关掉接着放 ' + how);
+  }
+  /* 点了没查成（点到两行中间的空处）：旧卡关掉，接着放 */
+  await clickWord('This'); await until(CARD, '再开一张'); await sleep(500);
+  await press({ x: 990, y: 200 }, 300); await until(`!(${CARD})&&!${V}.paused`, '点到别处，关掉接着放');
+});
+
 test('上一句、下一句、换音轨、用户改过的热键；图形字幕照实说', { skip, timeout: 120000 }, async () => {
   await key('d'); const first = await edge.evaluate(`${V}.currentTime`);
   await key('d'); await until(`Math.abs(${V}.currentTime-${first}-4)<1.5`, '下一句');
@@ -202,6 +231,26 @@ test('关掉再打开接着原来的地方；过期了说过期，换一条接�
   expired = false;
   await edge.evaluate(`(()=>{const f=document.querySelector('.vp-link');f.querySelector('input').value=${JSON.stringify(home + '/b?sign=new')};f.requestSubmit()})()`);
   await until(`${V}.currentTime>19&&document.querySelector('.vp-note').hidden`, '接着原来的地方');
+  await key('Escape');
+});
+
+test('从一句中间接着看：这一句的字幕马上就有', { skip, timeout: 120000 }, async () => {
+  await until("!document.querySelector('.vp')&&!!document.querySelector('.vh-still .vh-card')", '入口页');
+  await edge.evaluate("document.querySelector('.vh-still .vh-card').click()"); await until(`${V}?.readyState>=2&&!${V}.paused`, '放起来');
+  for (const at of [2.6, 14.6]) {
+    await edge.evaluate(`${V}.pause();(()=>{const s=document.querySelector('.vp-seek');s.value=${at}/${V}.duration*Number(s.max||1000);s.dispatchEvent(new Event('change'))})()`);
+    await until(`Math.abs(${V}.currentTime-${at})<0.4`, '停在句子中间'); await sleep(300);
+    const paused = await edge.evaluate(`${V}.currentTime`), nth = LINES.findIndex(one => one.start <= paused && one.end > paused); assert.ok(nth >= 0);
+    await key('Escape'); await until("!document.querySelector('.vp')&&!!document.querySelector('.vh-still .vh-card')", '回到入口页');
+    /* 续播以后马上停住：还在同一句里。慢的电脑上画面先出来，字幕那一层晚两秒才好 */
+    /* 那一层的页面还没到时就有人看它一眼（慢的机器上 ROWS 会这样） */
+    await edge.evaluate("new MutationObserver((_,watch)=>{const f=document.querySelector('iframe.mg-lookup-host');if(f){void f.contentDocument.title;watch.disconnect()}}).observe(document.body,{childList:true});1");
+    await edge.evaluate(`(()=>{const late=e=>{if(e.detail?.late)return;e.stopImmediatePropagation();removeEventListener(e.type,late);setTimeout(()=>dispatchEvent(new CustomEvent(e.type,{detail:{...e.detail,late:true}})),2000)};addEventListener('megulit-lookup-host',late);const old=HTMLMediaElement.prototype.play;window.__stay=()=>{HTMLMediaElement.prototype.play=old};HTMLMediaElement.prototype.play=function(){if(this.matches('.vp-video'))return Promise.resolve();return old.call(this)};document.querySelector('.vh-still .vh-card').click()})()`);
+    try {
+      await until(`Math.abs(${V}?.currentTime-${paused})<0.6&&${V}.readyState>=2`, '回到原来的地方');
+      await until(`${ROWS}[0].endsWith('${nth + 1}')`, `第 ${nth + 1} 句的字幕`, 6000);
+    } finally { await edge.evaluate('window.__stay()'); }
+  }
   await key('Escape');
 });
 

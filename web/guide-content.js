@@ -20,7 +20,7 @@ export const GUIDE = {
     { h: '每周一次', steps: ['「语法」页学一两课：例句就是你读过的台词，下次在游戏里遇到会一眼认出', '「学习统计」看这周读了多少字、学了多少词', '回收站里有误删的词可以找回'] },
     { h: '按水平怎么用', level: true },
     { h: '常用快捷键', keys: [['Alt+T', '开关菜单（校准、翻译、外观）'], ['Alt+H', '一键开关内嵌和全部 MeguLit 覆盖'], ['Alt+M', '把当前在前面的游戏窗口绑定给 MeguLit（自动没接上时用）'], ['Alt+L', '打开对话记录（LOG）']], note: '这些键都可以在「设置 → 热键」或 Alt+T 菜单的「热键」页改，也能绑到鼠标侧键' },
-    { h: '遇到问题', steps: ['去「关于」页点「一键上传问题反馈」，写一句原因，日志会一起发过来'] },
+    { h: '遇到问题', steps: ['点顶栏的「遇到问题？点这里反馈」，写一句原因，日志会一起发过来'] },
   ] },
   ja: { title: '使い方', sections: [
     { h: 'はじめて遊ぶとき', steps: ['「ライブラリ」からゲームを起動（なければ先に追加）', 'セーブをロードせず「はじめから」で始める', '数行進めて、MeguLit にテキストを拾わせる'] },
@@ -32,7 +32,7 @@ export const GUIDE = {
     { h: '週に一度', steps: ['「文法」で一、二課：例文は読んだセリフなので、次にゲームで出たらすぐわかる', '「学習統計」で今週の文字数と覚えた単語を確認', '間違えて消した単語はゴミ箱から戻せます'] },
     { h: 'レベル別の使い方', level: true },
     { h: 'よく使うショートカット', keys: [['Alt+T', 'メニューの開閉（校正・翻訳・外観）'], ['Alt+H', '埋め込みと MeguLit の表示をまとめてオン／オフ'], ['Alt+M', '前面のゲームウィンドウを MeguLit に割り当て（自動でつながらないとき）'], ['Alt+L', 'バックログ（LOG）を開く']], note: 'どのキーも「設定 → ホットキー」か Alt+T メニューの「ホットキー」ページで変えられます。マウスのサイドボタンにも割り当てられます' },
-    { h: '困ったときは', steps: ['「について」ページの「不具合をまとめて送る」から、原因をひとこと。ログも一緒に届きます'] },
+    { h: '困ったときは', steps: ['画面上部の「困ったときはこちら」から、原因をひとこと。ログも一緒に届きます'] },
   ] },
   en: { title: 'How to use', sections: [
     { h: 'First time', steps: ['Start the game from the Library (add it first if needed)', 'Begin with New Game rather than loading a save', 'Advance a few lines so MeguLit can pick up the text'] },
@@ -44,7 +44,7 @@ export const GUIDE = {
     { h: 'Once a week', steps: ['One or two Grammar lessons: the examples are lines you have read, so you will spot them next time in the game', 'Statistics shows how much you read and learned this week', 'Words deleted by mistake can be restored from Trash'] },
     { h: 'By level', level: true },
     { h: 'Shortcuts', keys: [['Alt+T', 'Open or close the menu (calibrate, translation, look)'], ['Alt+H', 'Turn embedding and every MeguLit overlay on or off'], ['Alt+M', 'Bind the game window in front to MeguLit (when it did not attach by itself)'], ['Alt+L', 'Open the backlog (LOG)']], note: 'Every key can be changed in Settings → Hotkeys or on the Hotkeys page of the Alt+T menu, and can go on a mouse side button too' },
-    { h: 'Something wrong?', steps: ['Open About and use Report a problem: one sentence is fine, the logs come along'] },
+    { h: 'Something wrong?', steps: ['Click “Having trouble? Send feedback” at the top of the window: one sentence is fine, the logs come along'] },
   ] },
 };
 

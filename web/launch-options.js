@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {mountLearningLanguages,learningSummary} from './learning-languages.js';
 import {localeChoice} from './game-language.js';
+import {discRow,bindDiscRow} from './launch-disc.js';
 const words={
  zh:{toggle:'学习模式',on:'开着：启动游戏时读取台词，在原文旁显示注音和译文；单独设置过启动方式的作品按它自己的设置',off:'关着：所有游戏按原样启动，不读取台词，也不显示注音和译文',locked:'请先在设置中关闭「仅使用库」',
  options:'启动选项',choose:'选择启动方式',learn:'带学习启动',play:'只玩游戏',ask:'每次询问',current:'跟随学习模式',default:'当前默认',
@@ -89,7 +90,7 @@ function localeRow(locale,on){
  const {label,hint}=localeChoice(locale);
  return `<label class="launch-row"><input type="checkbox" name="japanese" ${on?'checked':''}><span><strong>${label}</strong><span>${hint}</span></span></label>`;
 }
-function dialogChoice({modal,state,locale,esc,api,id,settings=false,display=null,embed=''}){
+function dialogChoice({modal,state,locale,esc,api,invoke,id,settings=false,display=null,embed=''}){
  const w=words[locale],selected=settings?state.saved?.mode||'ask':state.mode;
  const row=mode=>`<label class="launch-row">
   <input type="radio" name="mode" value="${mode}" ${mode===selected?'checked':''} ${mode==='learn'&&(state.locked||!settings&&!state.learningMode)?'disabled':''}>
@@ -100,6 +101,7 @@ function dialogChoice({modal,state,locale,esc,api,id,settings=false,display=null
   <fieldset aria-labelledby="launch-title">${settings?row('ask'):''}${row('learn')}${row('play')}</fieldset>
   ${display&&(settings?display.available:display.ask)?displayRows(w,display,embed,display.value||(settings?'':'embed')):''}
   ${settings?localeRow(locale,state.japanese):''}
+  ${settings&&invoke?discRow(locale):''}
   <div data-launch-languages hidden></div>
   ${settings?`<p class="launch-hint">${w.reset}</p>`:`<div class="launch-memory">
    <label><input type="checkbox" name="remember">${w.remember}</label><p class="launch-hint">${w.edit}</p></div>`}
@@ -109,6 +111,7 @@ function dialogChoice({modal,state,locale,esc,api,id,settings=false,display=null
  dialog.classList.add('launch-options');
  dialog.setAttribute('aria-labelledby','launch-title');
  const form=dialog.querySelector('form'),host=form.querySelector('[data-launch-languages]');
+ const discHost=form.querySelector('[data-launch-disc]'),disc=discHost&&bindDiscRow({host:discHost,disc:state.disc,api,invoke,locale});
  let controls;
  function mountLanguages(){
   controls?.dispose();
@@ -129,13 +132,13 @@ function dialogChoice({modal,state,locale,esc,api,id,settings=false,display=null
   dialog.addEventListener('close',()=>{controls?.dispose();resolve(value);},{once:true});
   form.onsubmit=event=>{
    event.preventDefault();
-   value={mode:form.elements.mode.value,...controls?.read(),remember:settings||form.elements.remember.checked,...(settings?{japanese:form.elements.japanese.checked}:{}),display:pick&&!pick.hidden&&form.elements.display.value||''};
+   value={mode:form.elements.mode.value,...controls?.read(),remember:settings||form.elements.remember.checked,...(settings?{japanese:form.elements.japanese.checked,disc:disc?.read()}:{}),display:pick&&!pick.hidden&&form.elements.display.value||''};
    dialog.close();
   };
  });
 }
 /* embed: this game's embed-status kind (verified, supported, pending, …), '' when the caller does not know it */
-export async function chooseLaunch({id,api,modal,locale,esc,force=false,settings=false,embed=''}){
+export async function chooseLaunch({id,api,invoke,modal,locale,esc,force=false,settings=false,embed=''}){
  /* an unreadable answer stops the launch with its reason (launch-feedback.js): a first learning launch never goes on unasked */
  const displayState=()=>api('launch_display',{id});
  if(!settings&&!force){
@@ -153,22 +156,23 @@ export async function chooseLaunch({id,api,modal,locale,esc,force=false,settings
  }
  /* only learning needs the display: an unreadable answer stops a learning start once the user picks it, never a play-only one */
  const [state,display]=await Promise.all([api('launch_options',{id,includeScripts:true}),displayState().then(value=>({value}),error=>({error}))]);
- const result=await dialogChoice({modal,state,locale,esc,api,id,settings,display:display.value,embed});
+ const result=await dialogChoice({modal,state,locale,esc,api,invoke,id,settings,display:display.value,embed});
  if(!result)return null;
- const {remember,display:picked,japanese,...choice}=result;
+ const {remember,display:picked,japanese,disc,...choice}=result;
  if(display.error&&!settings&&choice.mode==='learn')throw display.error;
  if(picked&&picked!==display.value?.value)await api('launch_display_save',{id,display:picked});
  if(settings&&japanese!==!!state.japanese){
   const on=(await api('game_locale_mode',{id,japanese})).japanese===true;
   for(const box of document.querySelectorAll('[data-locale]'))box.checked=on;
  }
+ if(disc!==undefined)await api('launch_disc_save',{id,image:disc});
  if(remember){
   const saved=await api('launch_options_save',{id,...choice});
   document.dispatchEvent(new CustomEvent('megulit-launch-options',{detail:{id,saved}}));
  }
  return choice;
 }
-export function mountLaunchSettings({host,id,api,modal,locale,esc,icon,toast,embed=''}){
+export function mountLaunchSettings({host,id,api,invoke,modal,locale,esc,icon,toast,embed=''}){
  const w=words[locale],b=document.createElement('button');
  b.type='button';b.dataset.launchSettings='';b.setAttribute('aria-haspopup','dialog');
  b.innerHTML=`${icon('settings')}<span>${w.options}</span><small></small>`;
@@ -180,7 +184,7 @@ export function mountLaunchSettings({host,id,api,modal,locale,esc,icon,toast,emb
  };
  api('launch_options',{id}).then(state=>{if(!revision)paint(state);}).catch(()=>{});
  b.onclick=async()=>{
-  try{await chooseLaunch({id,api,modal,locale,esc,settings:true,embed});}
+  try{await chooseLaunch({id,api,invoke,modal,locale,esc,settings:true,embed});}
   catch{toast(w.failed);}
  };
  const changed=e=>{if(e.detail.id===id){revision++;paint(e.detail.saved);}};

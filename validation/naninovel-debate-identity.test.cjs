@@ -58,7 +58,7 @@ for(const reading of [false,true])test('Naninovel only assigns unique debate nei
 
 test('an unidentified debate statement cannot borrow a recording even when the text index has one',t=>{
  const {root,h,reader,send}=rig(t);
- const ogg=Buffer.concat([Buffer.from('OggS'),Buffer.alloc(40,1)]);
+ const ogg=require('./helpers/recordings.cjs').ogg();
  assert.ok(voice.remember(root,same,ogg,{game:voice.gameKey(root)}));
  assert.ok(voice.find(root,same,reader));
  send(same);

@@ -19,10 +19,33 @@ function discText(data){
  for(const encoding of ['utf-8','shift_jis'])try{return new TextDecoder(encoding,{fatal:true}).decode(data).replace(/^\ufeff/,'');}catch{}
  fail('PAIR_MISSING');
 }
+/* The data files an .mds names (Alcohol writes "*.mdf"; some dumps name the file itself, like LB.ISO). [] when it is not readable as one. */
+function mdsFiles(file){
+ try{
+  if(fs.statSync(file).size>4*1024*1024)return [];const b=fs.readFileSync(file);if(b.toString('latin1',0,16)!=='MEDIA DESCRIPTOR')return [];
+  const names=new Set();
+  for(let s=0;s<b.readUInt16LE(20);s++){const session=b.readUInt32LE(80)+s*24,tracks=b.readUInt32LE(session+20);
+   for(let t=0;t<b[session+10];t++){const footer=b.readUInt32LE(tracks+t*80+52);if(!footer)continue;
+    const at=b.readUInt32LE(footer),wide=b.readUInt32LE(footer+4)===1;let end=at;
+    if(wide){while(end+1<b.length&&b.readUInt16LE(end))end+=2;}else while(end<b.length&&b[end])end++;
+    if(at)names.add(new TextDecoder(wide?'utf-16le':'shift_jis').decode(b.subarray(at,end)));}}
+  return [...names];
+ }catch{return [];}
+}
+/* An .mds whose data is a plain .iso beside it. WinCDEmu follows only "*.ext" and cannot open such a descriptor, and it reads nothing
+   else from it than where the data is: the .iso is the same disc. */
+function mdsIso(file){
+ const names=mdsFiles(file);if(names.length!==1)return '';
+ const name=names[0].startsWith('*.')?path.basename(file,path.extname(file))+names[0].slice(1):names[0];
+ if(!/\.iso$/i.test(name)||/[\\/:*?"<>|\0\r\n]/.test(name))return '';
+ const dir=path.dirname(file),found=fs.readdirSync(dir).find(n=>n.toLowerCase()===name.toLowerCase());
+ return found?local(path.join(dir,found),{within:dir}):'';
+}
 function selectImage(paths){
  if(!Array.isArray(paths)||!paths.length||paths.length>32)fail('IMAGE_TYPE');const selected=new Map();
  for(const input of paths){const original=local(input);if(!IMAGE.test(original))fail('IMAGE_TYPE');let image=original;const ext=path.extname(image).toLowerCase();
   if(['.mdf','.bin','.img'].includes(ext)){image=companion(image,{'.mdf':'.mds','.bin':'.cue','.img':'.ccd'}[ext]);if(!image)fail('PAIR_MISSING');}
+  if(path.extname(image).toLowerCase()==='.mds'&&!companion(image,'.mdf'))image=mdsIso(image)||image;
   const descriptor=path.extname(image).toLowerCase();
   if(descriptor==='.mds'&&!companion(image,'.mdf')||descriptor==='.ccd'&&!companion(image,'.img'))fail('PAIR_MISSING');
   if(descriptor==='.cue'){
@@ -98,11 +121,11 @@ class DiscInstall{
    const manual=typeof request.folder==='string'&&request.folder.length>0;if(!['installing','choose_game',...(manual?['error']:[])].includes(s.state)||request.installed!==true||!manual&&!s.before)fail('STATE');
    return this.job(s,'scanning',async()=>{const roots=manual?rootsOf([request.folder]):s.installRoots,after=(this.deps.snapshot||snapshot)(roots);const changed=[];for(const [file,now]of after){const old=manual?null:s.before.get(file);if(!old||old.size!==now.size||old.mtime!==now.mtime||old.ctime!==now.ctime)changed.push(file);}
     s.candidates=(await this.deps.games(changed,roots)).map(g=>({...g,manualSelection:manual}));if(!s.candidates.length){s.warnings.push('DISC_NO_NEW_GAME');s.state='choose_game';return;}
-    if(s.candidates.length===1&&!manual){const g=s.candidates[0],saved=await this.deps.importGame(g);s.imported.push({...g,id:saved.id});s.state='awaiting_unmount';}else s.state='choose_game';});
+    if(s.candidates.length===1&&!manual){const g=s.candidates[0],saved=await this.deps.importGame(g,{image:s.image,mountRoot:s.mount?.mountRoot||''});s.imported.push({...g,id:saved.id});s.state='awaiting_unmount';}else s.state='choose_game';});
   }
   if(request.action==='disc_import'){
    if(s.state!=='choose_game')fail('STATE');const g=s.candidates.find(g=>g.executable===request.executable);if(!g)fail('GAME_INVALID');
-   return this.job(s,'importing',async()=>{local(g.executable);const saved=await this.deps.importGame(g);s.imported.push({...g,id:saved.id});s.state='awaiting_unmount';});
+   return this.job(s,'importing',async()=>{local(g.executable);const saved=await this.deps.importGame(g,{image:s.image,mountRoot:s.mount?.mountRoot||''});s.imported.push({...g,id:saved.id});s.state='awaiting_unmount';});
   }
   if(request.action==='disc_finish'){
    if(!s.mount||typeof request.keepMounted!=='boolean')fail('STATE');

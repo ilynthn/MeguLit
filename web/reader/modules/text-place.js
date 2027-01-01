@@ -1345,9 +1345,15 @@
   }
   /* page.rowContinues: the reader's line may be a sentence the game added to its page piece by piece (core/sentence-pieces.cjs). The page's
      lines it runs over are one line of the page from then on; joined: id of the first -> ids of all of them */
+  const joinWhole = part => { const last = part.at(-1).whole; return last ? { ...last, text: part.slice(0, -1).map(l => l.text).join('') + last.text } : undefined; };
+  function joinRuby(part) {
+    let from = 0; const all = [];
+    for (const l of part) { for (const r of rowRuby.get(l.id) || []) all.push({ ...r, start: r.start + from, end: r.end + from }); from += [...l.text].length; }
+    if (all.length) rowRuby.set(part[0].id, all);
+  }
   function joinRows(text) {
     const L = page.lines, ids = l => l.ids || [l.id];
-    const join = (at, n) => { const part = L.slice(at, at + n); L.splice(at, n, { ...part[0], ids: part.flatMap(ids), text: part.map(l => l.text).join(''), rects: part.flatMap((l, k) => k === n - 1 ? l.rects : [...l.text].map((c, i) => l.rects[i] || null)) }); return L[at]; };
+    const join = (at, n) => { const part = L.slice(at, at + n); joinRuby(part); L.splice(at, n, { ...part[0], whole: joinWhole(part), ids: part.flatMap(ids), text: part.map(l => l.text).join(''), rects: part.flatMap((l, k) => k === n - 1 ? l.rects : [...l.text].map((c, i) => l.rects[i] || null)) }); return L[at]; };
     for (const [id, all] of joined) {
       const at = L.findIndex(l => l.id === id); if (at < 0) { joined.delete(id); continue; }
       if (!L[at].ids && all.every((x, k) => L[at + k]?.id === x)) join(at, all.length);
@@ -1420,12 +1426,38 @@
     line.querySelectorAll('.megulit-ruby-base').forEach((base, i) => { to[i].__megulitReading = base.__megulitReading || base.dataset.megulitReading; });
     return copy;
   }
-  function readOldLine(id, src, node) {
+  /* page.rowsAsTyped, 2027-01-01 (魔法使いの夜（魔法使之夜）: a sentence was typed out bare, and all its readings came at once when it was finished).
+     The readings that stand on each row of the page, and since when: a node that takes the row over goes on with them (gal.js standingReadings) */
+  const rowRuby = new Map(), flatTokens = n => [...n.querySelectorAll('.char-token')].filter(t => !blank(t.textContent) && !t.closest('.megulit-page-lines'));
+  const stood = (id, from, to = Infinity) => (rowRuby.get(id) || []).filter(r => r.start >= from && r.end <= to).map(r => ({ ...r, start: r.start - from, end: r.end - from }));
+  function noteRuby(l, parts) {
+    const was = rowRuby.get(l.id) || [], now = performance.now(), all = [];
+    for (const [node, from] of parts) {
+      const tokens = flatTokens(node);
+      for (const base of node.querySelectorAll('.megulit-ruby-base')) {
+        const reading = base.__megulitReading || base.dataset.megulitReading, first = base.firstElementChild, i = tokens.indexOf(first); if (!reading || i < 0 || first.classList.contains('megulit-unplaced')) continue;
+        const start = from + i; all.push({ start, end: start + base.children.length, reading, at: was.find(r => r.start === start && r.reading === reading)?.at ?? now });
+      }
+    }
+    rowRuby.set(l.id, all);
+  }
+  /* the sentence a row being typed will be, when the game's script says it (HookNative.typedWhole) */
+  const wholeOf = l => { const t = l.whole ? solidText(l.whole.text) : ''; return t && t.startsWith(l.text) ? t : ''; };
+  const extend = (node, text) => { [...text].slice(node.querySelectorAll('.char-token').length).forEach(c => { const span = document.createElement('span'); span.className = 'char-token'; span.dataset.index = String(node.querySelectorAll('.char-token').length); span.textContent = c; node.append(span); }); node.__megulitAsked = false; };
+  const KEPT = ['Text', 'At', 'Ink', 'Ahead' /* still a row the reader has not read: read later, it is not typed a second time (takeShownAhead) */, 'Begun', 'Whole', 'Partly'];
+  function keepCopy(id, src, node, partly = false) {
+    const kept = copyLine(node); for (const k of KEPT) kept['__megulit' + k] = src['__megulit' + k]; kept.__megulitPartly = partly; kept.__megulitShown = node; clones.set(id, kept);
+  }
+  function readTyped(id, src, node) {
+    if (!b.readSettled || !profileOn('page.oldLineRuby')) return;
+    b.readSettled(node).then(done => { if (done && node.isConnected && (!src || clones.get(id) === src && src.__megulitShown === node)) { if (src) keepCopy(id, src, node, true); cancelAnimationFrame(frame); apply(); } });
+  }
+  function readOldLine(id, src, node, ruby = null) {
     if (node.__megulitAsked || !b.prepareRuby || !b.galPreferences?.()?.furigana || !profileOn('page.oldLineRuby')) return;
     node.__megulitAsked = true;
-    b.prepareRuby(node, { past: true }).catch(() => false).then(done => {
+    b.prepareRuby(node, { past: true, ruby }).catch(() => false).then(done => {
       if (!done || clones.get(id) !== src || src.__megulitShown !== node) return;
-      const kept = copyLine(node); kept.__megulitText = src.__megulitText; kept.__megulitAt = src.__megulitAt; kept.__megulitInk = src.__megulitInk; kept.__megulitAhead = src.__megulitAhead /* still a row the reader has not read: read later, it is not typed a second time (takeShownAhead) */; kept.__megulitShown = node; clones.set(id, kept);
+      keepCopy(id, src, node);
       /* in this frame: until they are placed the new readings stand at the window's corner (装甲悪鬼村正（装甲恶鬼村正）, Alt+H on again) */
       cancelAnimationFrame(frame); apply();
     });
@@ -1493,7 +1525,7 @@
     /* E610 (DDLC Plus live: the layer never armed for a Unity write-back stream, said awake=0, and the reader was hidden for good) only an armed layer's "no page" hides the reader */const asleep = on && page.armed === true && page.awake === false, live = on && page.awake && page.armed && page.lines.length > 0;
     if (page.lines.length) queueMicrotask(() => { emptyAt = 0; }); else emptyAt ||= performance.now();
     if (body.classList.contains('megulit-place-asleep') !== asleep) { body.classList.toggle('megulit-place-asleep', asleep); window.__megulitHitRegionsRefresh?.(true); }
-    if (!live || !sentence) { rooms(on && page.awake && page.armed && !page.lines.length && profileOn('page.rowsAsTyped') ? pageRoom : []); dropOld(null); clones.clear(); const p = page; page = null; release(); page = p; body.classList.remove('megulit-placed'); /* a page the layer does not hide (not armed, or no line has places yet): the game's own text is on screen, the reader's Japanese is never drawn at its own place over it; the translation stays */ const own = on && page.awake; if (body.classList.contains('megulit-place-game-drawn') !== own) { body.classList.toggle('megulit-place-game-drawn', own); window.__megulitHitRegionsRefresh?.(true); } /* only where the reader's line follows the game's place (anchor mode): in its own box elsewhere it stays, Japanese on top */ pageOwn = own === true && anchorMode === true; briefSync(false); /* page.pageVerdict: a page that is not awake says nothing about this line: the engine's own report does (it drew the line itself) */ if (!own && profileOn('page.pageVerdict')) gameDrawn(); if (own && sentence) underGameLine(win, sentence); return; }
+    if (!live || !sentence) { rooms(on && page.awake && page.armed && !page.lines.length && profileOn('page.rowsAsTyped') ? pageRoom : []); dropOld(null); clones.clear(); rowRuby.clear(); const p = page; page = null; release(); page = p; body.classList.remove('megulit-placed'); /* a page the layer does not hide (not armed, or no line has places yet): the game's own text is on screen, the reader's Japanese is never drawn at its own place over it; the translation stays */ const own = on && page.awake; if (body.classList.contains('megulit-place-game-drawn') !== own) { body.classList.toggle('megulit-place-game-drawn', own); window.__megulitHitRegionsRefresh?.(true); } /* only where the reader's line follows the game's place (anchor mode): in its own box elsewhere it stays, Japanese on top */ pageOwn = own === true && anchorMode === true; briefSync(false); /* page.pageVerdict: a page that is not awake says nothing about this line: the engine's own report does (it drew the line itself) */ if (!own && profileOn('page.pageVerdict')) gameDrawn(); if (own && sentence) underGameLine(win, sentence); return; }
     if (pageOwn) { pageOwn = false; briefSync(false); }
     /* page.pageVerdict: the page has places of its own, a verdict on the line model's broken copy ends here (Alt+H off, a line, Alt+H on left the reader blank) */
     if (profileOn('page.pageVerdict')) body.classList.remove('megulit-place-garbled');
@@ -1554,6 +1586,7 @@
       growing = have < n;
       if (asTyped) { onScreen.set(cur.id, cur.rects.length > at + n ? cur.rects.length /* the rest of the row, drawn plain below */ : at + visible); if (!growing) wholeRow = sentenceKey(sentence, readerText); lastShown = { seq: sentence.dataset.sequence || '', text: readerText, chars: [...readerText], rects: cur.rects.slice(at, at + visible), n: visible }; }
       const boxes = cur.rects.slice(at, at + (page.engineRows ? have : visible)).map(map);
+      if (asTyped && sentence.__megulitStoodFor !== revealing + at) { sentence.__megulitStoodFor = revealing + at; b.standingReadings?.(sentence, stood(cur.id, at, at + n)); }
       const revealed = layout(sentence, boxes, geom, visible, cur.nativeCells?.slice(at), cur.vertical === true, cur.emBox);
       const row = win.querySelector('.megulit-cn-row');
       // Anchor and size a native row's translation from its report, including the still-unrevealed glyphs.
@@ -1625,14 +1658,26 @@
     /* characters of a line that the reader's own text lacks (its source was shortened on the way: a repeated syllable
        dropped, a name cut off): the game does not draw them either, so they are drawn plain on their places; the line
        keeps them when it is no longer the reader's own */
-    const rest = (l, at, n) => {
-      const all = [...l.text], idx = all.map((c, i) => i).filter(i => (i < at || i >= at + n) && l.rects[i]), key = l.id + ':' + idx.join(',');
-      let node = [...win.querySelectorAll(':scope>.megulit-line-rest')].find(x => x.__megulitLine === l.id);
+    const rest = (l, at, n) => { const whole = asTyped ? wholeOf(l) : ''; restOf(l, 0, at, ''); restOf(l, at + n, Infinity, whole); };
+    /* the part before the reader's sentence and the one after it: the first stands as it is while the second is typed on */
+    const restOf = (l, from, to, whole) => {
+      const all = [...l.text], idx = all.map((c, i) => i).filter(i => i >= from && i < to && l.rects[i]), side = from ? 'after' : 'before';
+      let node = [...win.querySelectorAll(':scope>.megulit-line-rest')].find(x => x.__megulitLine === l.id && x.__megulitSide === side);
       if (!idx.length) { node?.remove(); return; }
-      if (!node || node.__megulitKey !== key) { node?.remove(); node = plain(idx.map(i => all[i]).join('')); node.classList.add('megulit-old-line', 'megulit-line-rest'); node.__megulitKey = key; node.__megulitLine = l.id; win.append(node); }
-      if (idx.at(-1) - idx[0] === idx.length - 1 && SENTENCE_ENDS.test(all[idx.at(-1)])) readRest(node);
-      if (clones.get(l.id)?.__megulitAhead) tint(node, l, i => idx[i]);
-      keep.add(node); layout(node, idx.map(i => map(l.rects[i])), geom, undefined, idx.map(i => l.nativeCells?.[i]), l.vertical === true, l.emBox);
+      const end = idx.at(-1) + 1, text = (whole ? [...whole].slice(from) : all.slice(from, end)).join('');
+      if (node && asTyped && node.__megulitFrom === from && text !== node.__megulitKey && text.startsWith(node.__megulitKey)) extend(node, text);
+      else if (!node || node.__megulitFrom !== from || node.__megulitKey !== text && !(asTyped && node.__megulitWhole && node.__megulitKey.startsWith(text))) {
+        node?.remove(); node = plain(text); node.classList.add('megulit-old-line', 'megulit-line-rest'); node.__megulitLine = l.id; node.__megulitSide = side; node.__megulitFrom = from; win.append(node);
+        if (asTyped) b.standingReadings?.(node, stood(l.id, from, end));
+      }
+      if (node.__megulitKey === undefined || text.length > node.__megulitKey.length) { node.__megulitKey = text; node.__megulitWhole = !!whole; }
+      if (whole) { if (node.__megulitAskedFor !== text) { node.__megulitAskedFor = text; if (b.prepareRuby && b.galPreferences?.()?.furigana && profileOn('page.oldLineRuby')) b.prepareRuby(node, { past: true, ruby: l.whole.ruby }).catch(() => false).then(done => { if (done && node.isConnected) { cancelAnimationFrame(frame); apply(); } }); } }
+      else {
+        if (idx.length === end - from && SENTENCE_ENDS.test(all[end - 1])) readRest(node);
+        if (asTyped && side === 'after' && !node.__megulitWhole && !node.__megulitAsked) readTyped(l.id, null, node);
+      }
+      if (clones.get(l.id)?.__megulitAhead) tint(node, l, i => from + i);
+      keep.add(node); layout(node, all.slice(from, end).map((c, i) => map(l.rects[from + i])), geom, undefined, all.slice(from, end).map((c, i) => l.nativeCells?.[from + i]), l.vertical === true, l.emBox);
     };
     if (cur) rest(cur, typedOf ? 0 : [...cur.text.slice(0, cur.text.indexOf(readerText))].length, [...readerText].length);
     /* the translation stands under the sentence's last row: until that row is there it would move down with every new one. 2026-12-31 (a player:
@@ -1647,12 +1692,16 @@
       const begun = waitsForSource(l, clones.get(l.id)?.__megulitBegun > 0);
       if (begun === true) continue;
       let src = clones.get(l.id);
-      if (src && asTyped && !l.text.slice([...l.text].slice(0, src.__megulitAt).join('').length).startsWith(src.__megulitText)) src = null; /* the row went on as another sentence */
+      const tail = src ? [...l.text].slice(src.__megulitAt).join('') : '', whole = asTyped ? wholeOf(l) : '', want = whole || l.text;
+      if (src && asTyped && !tail.startsWith(src.__megulitText) && !(src.__megulitWhole && src.__megulitText.startsWith(tail))) src = null; /* the row went on as another sentence */
       /* page.rowsAsTyped, 2026-12-25 (ランス03（兰斯03）: 降 got its own reading こう while the game typed 降って): a row still being typed has no
-         readings, its first characters are no word yet. One no sentence came for is read as it stands in the end */
+         readings of its first characters alone, they are no word yet: they are read in the sentence the script says the row will be, or once their
+         word has ended (gal.js readSettled). One no sentence came for is read as it stands in the end */
       const typed = asTyped && l === page.lines[page.lines.length - 1] && performance.now() - tailRow.at < TAIL_MS;
-      if (asTyped && !typed && src?.__megulitAhead && src.__megulitText !== l.text && !src.querySelector('.megulit-ruby-base')) src = null;
-      if (!src) { src = plain(l.text); src.__megulitText = l.text; src.__megulitAt = 0; src.__megulitAhead = true; clones.set(l.id, src); }
+      if (asTyped && !typed && src?.__megulitAhead && !src.__megulitWhole && src.__megulitText !== l.text && !src.querySelector('.megulit-ruby-base')) src = null;
+      /* the row typed on: what stands there stays, the new characters go after it */
+      if (src?.__megulitAhead && asTyped && src.__megulitText !== want && want.startsWith(src.__megulitText)) { for (const n of [src, src.__megulitShown]) if (n) { extend(n, want); n.__megulitText = want; } src.__megulitWhole = !!whole; }
+      if (!src) { src = plain(want); src.__megulitText = want; src.__megulitAt = 0; src.__megulitAhead = true; src.__megulitWhole = !!whole; clones.set(l.id, src); }
       src.__megulitBegun = begun || 0;
       /* the kept copy stays out of the document; what is shown is a copy of it, made again when the reader's own passes
          (a new sentence's ruby pass clears every base in the window) took its ruby away */
@@ -1661,18 +1710,28 @@
       if (!node || node.parentElement !== win || node.querySelectorAll('.megulit-ruby-base').length !== bases) {
         node?.remove(); node = copyLine(src); node.__megulitText = src.__megulitText; node.__megulitAt = src.__megulitAt; src.__megulitShown = node;
         node.classList.add('megulit-old-line'); node.removeAttribute('data-sequence'); for (const t of node.querySelectorAll('.megulit-typewriter-pending')) t.classList.remove('megulit-typewriter-pending'); for (const t of node.querySelectorAll('.megulit-page-lines,.megulit-inline-wait')) t.remove();
-        win.append(node);
+        win.append(node); if (asTyped) b.standingReadings?.(node, stood(l.id, node.__megulitAt));
       }
       keep.add(node);
       const start = node.__megulitAt, end = start + [...node.__megulitText].length;
       if (src.__megulitAhead) tint(node, l, i => start + i, profileOn('page.lineColors') /* the row's own colour: oldLineLook below */);
       layout(node, l.rects.slice(start, end).map(map), geom, begun || undefined, l.nativeCells?.slice(start, end), l.vertical === true, l.emBox);
       if (profileOn('page.lineColors')) b.oldLineLook?.(node, l, page.dim, src.__megulitInk);
-      if (!bases && !begun && !typed) readOldLine(l.id, src, node);
+      if (src.__megulitWhole) { if (!node.__megulitAsked) { readOldLine(l.id, src, node, l.whole?.ruby); if (l.whole?.next) b.prefetchRuby?.(solidText(l.whole.next)); /* its first word has no character before it to wait behind */ } }
+      else if (typed && src.__megulitAhead) readTyped(l.id, src, node);
+      else if ((!bases || src.__megulitPartly) && !begun && !typed) readOldLine(l.id, src, node);
       if (asTyped) onScreen.set(l.id, Math.min(l.rects.length, begun || Infinity));
       rest(l, node.__megulitAt, [...node.__megulitText].length);
     }
     dropOld(win, keep);
+    if (asTyped) {
+      for (const id of [...rowRuby.keys()]) if (!ids.has(id)) rowRuby.delete(id);
+      const rests = [...win.querySelectorAll(':scope>.megulit-line-rest')];
+      for (const l of page.lines) {
+        const node = l !== cur && clones.get(l.id)?.__megulitShown, own = l === cur ? [[sentence, typedOf ? 0 : [...cur.text.slice(0, cur.text.indexOf(readerText))].length]] : node?.isConnected ? [[node, node.__megulitAt]] : [];
+        noteRuby(l, own.concat(rests.filter(r => r.__megulitLine === l.id).map(r => [r, r.__megulitFrom])));
+      }
+    }
     const key = geom.join(';');
     /* a sentence that comes to its place has its readings there in the same frame: known ones are put on it, and ones measured while it
        had no place (Alt+H off) are measured again (2026-12-25, CHAOS;HEAD（混沌之脑）: 8 px for one frame, then 6) */

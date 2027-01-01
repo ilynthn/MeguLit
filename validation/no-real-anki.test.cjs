@@ -66,7 +66,8 @@ test('AnkiProcess, as a test would use it without its own spawner, fails on the 
   running:()=>false,windowControl:async()=>0,watcher:()=>({kill(){}}),wait:async()=>{up=true;},log:()=>{}});p.find=()=>exe;return p;};
  let refused;const caught=await uncaught(async()=>{refused=await make('C:\\Program Files\\Anki\\anki.exe').auto();});
  assert.match(String(refused?.error),/tests must not start the Anki of this PC/,'the start is refused');
- assert.deepEqual(caught,['MEGULIT_REAL_ANKI_IN_TEST'],'and the test fails');
+ /* as administrator (GitHub's PCs) AnkiProcess has two ways to start it, as the desktop user and as itself: each is refused */
+ assert.ok(caught.length,'and the test fails');assert.deepEqual([...new Set(caught)],['MEGULIT_REAL_ANKI_IN_TEST']);
  const {exe}=fakeAnki(t),prev=process.env.MEGULIT_TEST_FAKE_ANKI;process.env.MEGULIT_TEST_FAKE_ANKI=exe;
  t.after(()=>{if(prev===undefined)delete process.env.MEGULIT_TEST_FAKE_ANKI;else process.env.MEGULIT_TEST_FAKE_ANKI=prev;});
  assert.deepEqual(await make(exe).auto(),{running:true,started:true},'the named fake is started');

@@ -40,9 +40,9 @@
   else node.onclick=close;
   item.timer=setTimeout(close,ms);notices.set(key,item);placeNotices();
  }
- const feedbackCopy=()=>({zh:['这个游戏暂时不能隐藏原文：请在「关于」里提交反馈，附上游戏名和截图，一般一天内就能适配','去反馈'],ja:['このゲームはまだ原文を隠せません：「について」からゲーム名とスクリーンショットを添えて報告してください。通常 1 日以内に対応します','報告する'],
-  en:['This game cannot hide its original text yet. Send feedback from About with the game name and a screenshot; it is usually supported within a day','Send feedback']})[(document.documentElement.lang||'zh').slice(0,
-  2)]||['这个游戏暂时不能隐藏原文：请在「关于」里提交反馈，附上游戏名和截图，一般一天内就能适配','去反馈'];
+ const feedbackCopy=()=>({zh:['这个游戏暂时不能隐藏原文：请点主界面顶栏的「遇到问题？点这里反馈」，附上游戏名和截图，一般一天内就能适配','去反馈'],ja:['このゲームはまだ原文を隠せません：メイン画面上部の「困ったときはこちら」からゲーム名とスクリーンショットを添えて報告してください。通常 1 日以内に対応します','報告する'],
+  en:['This game cannot hide its original text yet. Use “Having trouble? Send feedback” at the top of the main window, with the game name and a screenshot; it is usually supported within a day','Send feedback']})[(document.documentElement.lang||'zh').slice(0,
+  2)]||['这个游戏暂时不能隐藏原文：请点主界面顶栏的「遇到问题？点这里反馈」，附上游戏名和截图，一般一天内就能适配','去反馈'];
  const captureMessage=message=>{
   const lang=(document.documentElement.lang||'zh').slice(0,2);
   if(message==='隐藏检查通过：绘制已拦截，本句扫描区未识别到日文')

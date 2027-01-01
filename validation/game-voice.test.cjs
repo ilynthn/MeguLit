@@ -4,7 +4,7 @@
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const ref=require('../services/original-engines/voice-ref.cjs'),scenes=require('../services/original-engines/scenes.cjs'),paz=require('../services/original-engines/paz.cjs');
 const gv=require('../services/game-voice.cjs');
-const OGG=Buffer.concat([Buffer.from('OggS','latin1'),Buffer.alloc(40,1)]);
+const OGG=require('./helpers/recordings.cjs').ogg();
 const tmp=()=>fs.mkdtempSync(path.join(os.tmpdir(),'megulit-voice-'));
 test('RealLive saves only confirmed references, keeping recordings on unvoiced or uncertain lines',t=>{
  const root=tmp(),dir=path.join(root,'game');
@@ -67,7 +67,7 @@ test('scan and find: a voice in a folder is copied out once, a runtime clip neve
  assert.ok(gv.find(root,'こんにちは、'));fs.rmSync(path.join(dir,'voice'),{recursive:true});gv._reset();
  assert.equal(gv.find(root,'こんにちは、').source,'scan');
  assert.equal(gv.remember(root,'こんにちは、',OGG),false);
- const wav=Buffer.concat([Buffer.from('RIFF\0\0\0\0WAVE','latin1'),Buffer.alloc(32)]);assert.equal(gv.remember(root,'ひとり言です',wav.toString('base64')),true);
+ const wav=require('./helpers/recordings.cjs').wav();assert.equal(gv.remember(root,'ひとり言です',wav.toString('base64')),true);
  const rt=gv.find(root,'ひとり言です');assert.equal(rt.source,'runtime');assert.equal(rt.mime,'audio/wav');assert.equal(gv.find(root,'知らない台詞'),null);});
 test('catalog: RealLive/Siglus .ovk clips are numbered file*100000+id',()=>{
  const dir=tmp();const h=Buffer.alloc(4+16);h.writeUInt32LE(1,0);h.writeUInt32LE(OGG.length,4);h.writeUInt32LE(20,8);h.writeUInt32LE(7,12);

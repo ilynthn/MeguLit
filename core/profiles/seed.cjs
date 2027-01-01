@@ -91,8 +91,8 @@ function parse(dir,p){const games=[],versions=new Map(),errors=[];
  /* a version file filed under one game may serve others (builds): its game is the one that lists it */
  for(const g of games)for(const b of g.match.exeSha256){const v=versions.get(b);if(v&&!v.game)v.game=g.key;}
  /* 2026-11-27 MeguLit-Adapter: game.json ext.versionPrints {<exe sha>: {head, pe, data, pack}} records what else names that build, so
-    a patched or renamed exe of the same build still finds its version layer (versionFor; used only when the game's profile says
-    source.versionMatch 'prints'). An entry of a version this game does not list, or a malformed print, is left out */
+    a patched or renamed exe of the same build still finds its version layer (versionFor: by the program's own version and link
+    stamp, and by every print when the game's profile says source.versionMatch 'prints'). An entry of a version this game does not list, or a malformed print, is left out */
  const byPrint=new Map();
  for(const g of games){const vp=g.ext?.versionPrints;if(!plain(vp))continue;
   for(const [sha,pr] of Object.entries(vp)){if(!HEX.test(sha)||!versions.has(sha)||!g.match.exeSha256.includes(sha)||!plain(pr))continue;
@@ -126,12 +126,14 @@ function fromIndex(dir,p){let x;try{x=JSON.parse(fs.readFileSync(path.join(dir,I
   for(const h of x.holes)at(h.slice(0,-1))[h.at(-1)]=undefined;
   for(const [to,from] of x.aliases)at(to.slice(0,-1))[to.at(-1)]=at(from);
   return {games:data.games,versions:new Map(data.versions),errors:[],dir,byPrint:new Map(data.byPrint)};}catch{return null;}}
-/* the version layer of this copy: the exe hash first, then (only for a game whose profile asks for it) the recorded prints, most
-   exact first. -> {doc, match:'exe'|'head'|'pe'|'data'|'pack'} | null. prints: {head, pe, data, pack} of the running copy */
+/* a program without a version whose link stamp is empty or the constant old Delphi writes: names no build */
+const UNSTAMPED=/^0\.0\.0\.0@(?:00000000|2a425e19)$/;
+/* the version layer of this copy: the exe hash first, then the recorded prints, most exact first: all of them for a game whose
+   profile asks for it, else `pe` alone (the same program, edited or renamed by the player: another hash, the same build). -> {doc, match:'exe'|'head'|'pe'|'data'|'pack'} | null. prints: {head, pe, data, pack} of the running copy */
 const PRINT_KINDS=['head','pe','data','pack'],PRINT_RULES={head:HEX,pe:/^\d{1,5}\.\d{1,5}\.\d{1,5}\.\d{1,5}@[0-9a-f]{8}$/,data:HEX,pack:HEX};
-function versionFor({exeSha256='',gameKey='',prints={},fallback=false}={},s=seeds()){const exact=s.versions.get(String(exeSha256||''));if(exact)return {doc:exact,match:'exe'};
+function versionFor({exeSha256='',gameKey='',prints={},fallback=false,kinds=PRINT_KINDS}={},s=seeds()){const exact=s.versions.get(String(exeSha256||''));if(exact)return {doc:exact,match:'exe'};
  if(!fallback||!gameKey)return null;
- for(const kind of PRINT_KINDS){const v=String(prints?.[kind]||'').toLowerCase();if(!v)continue;const sha=s.byPrint?.get(gameKey+'|'+kind+'|'+v);if(sha&&s.versions.has(sha))return {doc:s.versions.get(sha),match:kind};}
+ for(const kind of kinds){const v=String(prints?.[kind]||'').toLowerCase();if(!v||kind==='pe'&&UNSTAMPED.test(v))continue;const sha=s.byPrint?.get(gameKey+'|'+kind+'|'+v);if(sha&&s.versions.has(sha))return {doc:s.versions.get(sha),match:kind};}
  return null;}
 /* MEGULIT_SEED_DIR: another The Seed folder (tests of the matching rules run against their own seeds, never the repository's) */
 function seeds(){return cache||(cache=load(process.env.MEGULIT_SEED_DIR||SEED_DIR));}

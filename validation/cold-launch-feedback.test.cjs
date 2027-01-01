@@ -8,7 +8,7 @@ test('a cold shutdown failure has an actionable localized launch reason and cann
   for(const locale of ['zh','en','ja']){const full=launchReason(error,locale);assert.ok(full.length>20);assert.ok(!full.includes(code));assert.equal(launchReason(code,locale),full);assert.ok(launchShort(error,locale).length>0);}
  }
  assert.match(launchReason('COLD_STOP_TIMEOUT','zh'),/尚未启动.*稍后重试/);
- assert.match(launchReason('COLD_CLEANUP_UNCONFIRMED','zh'),/无法确认.*保留存档备份.*上传问题反馈/);
+ assert.match(launchReason('COLD_CLEANUP_UNCONFIRMED','zh'),/无法确认.*保留存档备份.*顶栏.*点这里反馈/);
  assert.match(launchReason('CARDINAL_TREE_EXIT_UNCONFIRMED','zh'),/后台阅读回放.*暂停.*诊断日志/);
  assert.doesNotMatch(launchReason('CARDINAL_TREE_EXIT_UNCONFIRMED','zh'),/存档备份/);
 });

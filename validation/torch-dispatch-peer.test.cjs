@@ -63,7 +63,7 @@ function runtime(fail=''){
  }};
  const deps={'./story-analysis.cjs':{stop(){events.push('story-stop');return new Promise(resolve=>{releaseStory=()=>{events.push('story-ended');resolve();};});}},'./torch-receive.cjs':receiver,'./store.cjs':store,'./library-scan.cjs':require(path.join(sourceRoot,'services/library-scan.cjs')),'./library.cjs':{reconcile(){events.push('reconcile');if(fail==='reconcile')throw Error('DB_RECONCILE_FAILED');return {};}}};
  deps['./novel/import-folders.cjs']=idleImportFolders;
- deps['./launch-options.cjs']={read:()=>({games:{}})};
+ deps['./launch-options.cjs']={read:()=>({games:{}})};deps['./launch-disc.cjs']={resume(){}};
  /* the scan's thread (services/library-scan-thread.cjs) runs the fixture library's own scan here */deps['./library-scan-thread.cjs']={scanLibrary:(library,...args)=>library.scan(...args)};
  const {Runtime}=cjs('services/runtime.cjs',deps),r=new Runtime(fixtureRoot);
  r.config=()=>({});r.libraryOnly=()=>false;r.library=()=>({scan:async()=>events.push('scan'),scanGames:async()=>[],read:()=>({folders:[]})});r.metadata=()=>({enqueue(){events.push('metadata');}});
@@ -82,7 +82,7 @@ test('actual Runtime.stop awaits receiver, keeps first failure and still complet
 test('actual receiver-stop rejection still awaits delayed reader and runs later cleanup before returning its error',async()=>{
  const events=[],error=Error('TORCH_STOP_FAILED');let releaseReader;
  // Replace only the external receiver dependency by loading the same full Runtime source again
- const {Runtime}=cjs('services/runtime.cjs',{'./novel/import-folders.cjs':idleImportFolders,'./story-analysis.cjs':{stop:async()=>events.push('story-after-failure')},'./store.cjs':{readJSON:()=>({})},'./torch-receive.cjs':{resume(){},stop:async()=>{throw error;}}});
+ const {Runtime}=cjs('services/runtime.cjs',{'./novel/import-folders.cjs':idleImportFolders,'./story-analysis.cjs':{stop:async()=>events.push('story-after-failure')},'./store.cjs':{readJSON:()=>({})},'./launch-disc.cjs':{resume(){}},'./torch-receive.cjs':{resume(){},stop:async()=>{throw error;}}});
  const subject=new Runtime(fixtureRoot);subject.stopReading=()=>new Promise(resolve=>{releaseReader=resolve;});subject.localLearning={stop:async()=>events.push('learning-after-failure')};subject.serviceManager={stop:async()=>{events.push('service-after-failure');throw Error('SERVICE_STOP_FAILED');}};
  let returned=false;const result=subject.stop().then(()=>{throw Error('UNEXPECTED_SUCCESS');},e=>{returned=true;assert.equal(e,error);});await new Promise(resolve=>setImmediate(resolve));assert.equal(returned,false);assert(!events.includes('learning-after-failure'));releaseReader();await result;assert(events.includes('learning-after-failure'));assert(events.includes('service-after-failure'));
 });

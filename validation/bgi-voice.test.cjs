@@ -37,7 +37,7 @@ function fixture(t){
  fs.writeFileSync(path.join(dir,'data01000.arc'),arc([['scene',Buffer.from('script')]]));
  fs.writeFileSync(path.join(dir,'data04000.arc'),arc([['a',first],['b',clip(4)],['other',clip(5,48000)],['bad',broken],['cut',cut]]));
  const scan=(text,ref)=>gv.scan(root,dir,{engine:'bgi',scenes:[{lines:[text],voices:[ref]}]});
- return {root,dir,scan,recording:first.subarray(64)};
+ return {root,dir,scan,recording:require('./helpers/recordings.cjs').ogg()};
 }
 
 test('BGI exposes a compatible composite as one playable saved sentence',t=>{

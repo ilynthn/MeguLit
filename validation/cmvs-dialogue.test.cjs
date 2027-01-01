@@ -427,7 +427,7 @@ test('CMVS keeps the Japanese scene when its FileHook translation is unaligned o
 
 test('CMVS voice references in a CPZ and unknown calls leave existing runtime recordings playable', t => {
   const {root, game} = makeGame(t);
-  const clip = Buffer.from('OggS test audio');
+  const clip = require('./helpers/recordings.cjs').ogg();
   const piece = 'ひとつ目です。', incomplete = 'こちらも音声つきです。';
   const scene = script(F.sjis, ({emit, message, push}) => {
     message(['「' + piece + '次の言葉です。」', 'clip.ogg', ja[0]]);

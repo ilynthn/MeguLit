@@ -8,11 +8,11 @@
    Moved verbatim from core/library.cjs (the tests and listing() are unchanged). */
 const fs=require('node:fs'),path=require('node:path');
 const tyrano=require('./tyrano.cjs');
-const {isGameProgram}=require('../../core/launcher-language.cjs');
+const {gamePrograms}=require('../../core/launcher-language.cjs');
 
 // Runtime names and archive extensions overlap. Only promote a family to a more
 // specific engine when the game program and its companion resources are present.
-const program=f=>f.names.some(name=>/\.exe$/i.test(name)&&isGameProgram(name)&&f.isFile(name));
+const program=f=>gamePrograms(f.names,f.dir).some(name=>f.isFile(name));
 // The readers also probe unpacked scripts with no executable. A directory with
 // only installer/patch programs is a different case.
 const gameOrScripts=f=>!f.has(/\.exe$/i)||program(f);
@@ -34,7 +34,7 @@ function pencil(name){
  const fields=['','\0'].map(padding=>Buffer.from('ProductName\0'+padding+name+'\0','utf16le'));
  return {name,hook:null,test:f=>f.has(/^movietexture\.dll$/i)&&f.magic(/^archive\.dat$/i,'GAMEDAT PAC2')&&
   f.probe(/\.exe$/i,p=>{
-   if(!isGameProgram(path.basename(p)))return false;
+   if(!gamePrograms([path.basename(p)],f.dir).length)return false;
    const tail=require('./kit.cjs').tail(p,65536);
    return fields.some(field=>tail.includes(field));
   })};
@@ -409,7 +409,7 @@ function listing(dir){let names=[];try{names=fs.readdirSync(dir);}catch{}const c
 const kiriFamily=ENGINES.find(e=>e.name==='KiriKiri');
 function packedKiri(f){
  if(!f.has(/\.exe$/i))return null;
- const programs=f.names.filter(n=>isGameProgram(n)&&f.isFile(n));
+ const programs=gamePrograms(f.names,f.dir).filter(n=>f.isFile(n));
  if(programs.length!==1)return null;
  return f.inspect(dir=>{
   try{
