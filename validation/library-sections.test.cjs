@@ -169,6 +169,25 @@ test('影视分区：大卡接着看，第一排就有写着依据的推荐、�
   assert.deepEqual(await evaluate('window.__errors'), []);
 });
 
+test('影视的大卡也有封面：左边封面，右边停下的那一帧，字和按钮夹在中间不互相压', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const { evaluate } = await openLibrary(t, { videos: false, books: false });
+  const boxes = JSON.parse(await evaluate(`(async () => {
+    const { createVideoSection } = await import('/video-library.js'), esc = value => String(value ?? '');
+    const pixel = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+    const shelf = createVideoSection({ env: { esc, locale: () => 'zh', api: async () => ({}) }, prefs: { video: { form: 'all', language: '' } }, remember() {}, redraw() {} });
+    const item = { title: '朝の街', video: { id: 'v', still: pixel, line: '朝だ', language: 'ja', seconds: 60, left: 60, number: 1, episodes: 2 } };
+    const host = document.createElement('div'); host.className = 'lm-shelf';
+    host.innerHTML = shelf.shelfHTML([item], { esc, opener: () => '', picture: () => '<img class="t-cover" src="' + pixel + '">', svg: () => '', icons: {}, names: { continueWatching: '接着看', heroDetails: '详情' } });
+    document.querySelector('.lm-main').prepend(host);
+    const box = pick => { const b = host.querySelector(pick)?.getBoundingClientRect(); return b && [b.left, b.right, b.width, b.height].map(Math.round); };
+    return JSON.stringify({ cover: box('.lm-hero .lm-cover'), img: !!host.querySelector('.lm-hero .lm-cover .t-cover'), frame: box('.lm-hero-frame'), acts: box('.lm-hero-acts'), title: box('.lm-recent-body strong') });
+  })()`));
+  assert.ok(boxes.img && boxes.cover, '有封面');
+  assert.ok(Math.abs(boxes.cover[2] / boxes.cover[3] - 5 / 7) < .02, '和别的分区同一个比例：' + boxes.cover);
+  assert.ok(boxes.acts[3] <= 40, '中文的两颗按钮在一行：' + boxes.acts);
+  for (const part of ['acts', 'title']) assert.ok(boxes[part][0] >= boxes.cover[1] && boxes[part][1] <= boxes.frame[0], part + ' 在封面和画面中间：' + JSON.stringify(boxes));
+});
+
 test('没看过片子：大卡就是推荐的第一部，下面接着推荐', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
   const { evaluate, until, go } = await openLibrary(t, { videos: false });
   await go('video');

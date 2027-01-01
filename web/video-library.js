@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 库的影视分区（library-manage.js 画版式，这里给影视自己的几块）：
-   「最近」那一排第一张是上次停下的那一帧，带当时那句原文和译文，旁边是推荐；往下一排切种类和语言、打开视频；
+   「最近」那一排第一张是封面和上次停下的那一帧，带当时那句原文和译文，旁边是推荐；往下一排切种类和语言、打开视频；
    再往下是库原来的作品墙，最后是公开榜单（作品榜里有影视的榜才有）。
    推荐每一部都写着依据（services/video/recommend.cjs），只问片名和条目编号；没看过片子时大卡就是推荐的第一部。 */
 import { videoWords, clock } from './video-i18n.js';
@@ -63,7 +63,7 @@ export function createVideoSection({ env, prefs, remember, redraw }) {
     const { esc, opener, picture, svg, icons, names } = ui, one = item.video, w = videoWords(env.locale()), total = one.seconds + one.left;
     const line = one.still && one.line ? `<span class="lm-hero-line"><b lang="${esc(one.language || 'ja')}">${esc(one.line)}</b>${one.meaning ? `<small>${esc(one.meaning)}</small>` : ''}</span>` : '';
     return `<div class="lm-hero is-book is-video${one.still ? ' has-still' : ''}"><button type="button" class="lm-recent is-featured is-book" ${opener(item)} aria-label="${esc(item.title)}">`
-      + (one.still ? `<span class="lm-hero-frame" aria-hidden="true"><img src="${esc(one.still)}" alt="" draggable="false">${line}</span>` : `<span class="lm-cover" data-initial="">${picture(item)}</span>`)
+      + (one.still ? `<span class="lm-hero-frame" aria-hidden="true"><img src="${esc(one.still)}" alt="" draggable="false">${line}</span>` : '') + `<span class="lm-cover" data-initial="">${picture(item)}</span>`
       + `<span class="lm-recent-body"><strong>${esc(item.title)}</strong><span class="lm-hero-at">${metaLine([number(one), one.left ? w.left(clock(one.left)) : ''], esc)}</span>${total ? `<span class="lm-meter" aria-hidden="true"><i style="width:${Math.round(one.seconds / total * 100)}%"></i></span>` : ''}</span></button>`
       + `<span class="lm-hero-acts"><button type="button" class="mg-btn-primary lm-hero-btn" data-watch="${esc(one.id)}">${svg(icons.play, 16)}<span>${esc(names.continueWatching)}</span></button><button type="button" class="mg-btn lm-hero-btn" ${opener(item)}>${esc(names.heroDetails)}</button></span></div>`;
   }

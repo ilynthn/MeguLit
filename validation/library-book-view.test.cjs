@@ -218,6 +218,24 @@ test('库里只看小说、只看漫画、小说漫画详情页头部；浅色�
   })()`));
   assert.deepEqual(race, { calls: 1, text: '朝の競走が始まった。' }, '取摘录途中重画，新的纸等同一个请求画出字，不重复取');
 
+  /* 网文停在哪一段记在阅读页那边：问原文时带上，记的是别的话就不带；一张纸放不下的往左淡出去 */
+  const web = JSON.parse(await edge.evaluate(`(async () => {
+    const { pageHTML, mountPages } = await import('/library-book-view.js'), esc = s => String(s).replace(/"/g, '&quot;');
+    localStorage.setItem('megulit-novel-web-place', JSON.stringify({ n1: { chapter: 3, ord: 5, text: '港の「朝」', nth: 1 } }));
+    const asked = [], cut = [];
+    for (const [chapterIdx, count] of [[3, 30], [4, 1]]) {
+      const node = document.createElement('div');
+      node.innerHTML = pageHTML({ bookId: 'web-' + chapterIdx, kind: 'novel', webId: 'n1', chapterIdx }, esc);
+      node.firstChild.style.cssText = 'width:300px;height:248px'; document.body.append(node);
+      const stop = mountPages(node, { esc, api: async (action, args) => { asked.push(args.place || null); return { paragraphs: Array.from({ length: count }, () => ({ text: '朝の港に船が入った。', ruby: [] })) }; } });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      cut.push(node.firstChild.classList.contains('is-cut')); stop(); node.remove();
+    }
+    localStorage.removeItem('megulit-novel-web-place');
+    return JSON.stringify({ asked, cut });
+  })()`));
+  assert.deepEqual(web, { asked: [{ text: '港の「朝」', nth: 1 }, null], cut: [true, false] });
+
   /* 读到别处以后回到库：纸上换成新位置；没有缓存正文时是那一章的标题页 */
   await service.call({ action: 'novel_progress_save', id: ID.letter, chapterIdx: 0, charOffset: 0, percent: 0.1 });
   await edge.evaluate("window.__megulitTest.navigate('home')");

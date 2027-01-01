@@ -251,16 +251,16 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-hero-at { display: block; margin-top: 12px; color: var(--mgc-ink-2, #b8a69a); font: 400 14px/20px var(--nav-sans); font-variant-numeric: tabular-nums; }
 .lm-hero.is-reading .lm-meter, .lm-hero.is-video .lm-meter { flex: none; }
 .lm-meter.is-rtl { direction: rtl; }
-.lm-hero.is-video.has-still .lm-recent.is-featured { width: max(640px, calc(var(--lm-shelf-h) * 2.9)); background: #120d0f; }
+.lm-hero.is-video.has-still .lm-recent.is-featured { width: max(640px, calc(var(--lm-shelf-h) * 3.5)); background: #120d0f; }
 .lm-hero-frame { position: absolute; inset: 0 0 0 auto; z-index: 1; width: calc(var(--lm-shelf-h) * 16 / 9); overflow: hidden; }
 .lm-hero-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .lm-hero-line { position: absolute; inset: auto 0 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 40px 16px 12px; background: linear-gradient(to top, rgb(0 0 0 / .72), transparent); color: #fff; text-align: center; }
 .lm-hero-line b { font: 600 17px/24px var(--nav-sans); text-wrap: balance; }
 .lm-hero-line small { font: 400 14px/20px var(--nav-sans); color: rgb(255 255 255 / .84); }
-.lm-hero.has-still .lm-recent-body { max-width: calc(100% - var(--lm-shelf-h) * 16 / 9); box-sizing: border-box; padding: 24px 16px 72px 24px; }
+.lm-hero.has-still .lm-recent-body { max-width: calc(100% - var(--lm-shelf-h) * (16 / 9 + 5 / 7)); box-sizing: border-box; padding: 24px 16px 72px 28px; }
 .lm-hero.has-still .lm-recent-body strong { color: #fff; -webkit-line-clamp: 3; }
 .lm-hero.has-still .lm-hero-at { color: rgb(255 255 255 / .72); }
-.lm-hero.has-still .lm-hero-acts { left: 24px; flex-wrap: wrap; max-width: calc(100% - var(--lm-shelf-h) * 16 / 9 - 40px); }
+.lm-hero.has-still .lm-hero-acts { flex-wrap: wrap; max-width: calc(100% - var(--lm-shelf-h) * (16 / 9 + 5 / 7) - 36px); }
 .lm-hero.has-still .lm-hero-btn { padding: 0 12px; }
 .lm-hero-why { margin-top: 8px; color: var(--mgc-ink-2, #b8a69a); font: 400 14px/20px var(--nav-sans); }
 

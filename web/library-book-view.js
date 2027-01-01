@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* 读到的那一页长什么样：小说是一张纸，印着读到的那一段（novel_progress_excerpt；网文正文不缓存时是这一话的标题页），
+/* 读到的那一页长什么样：小说是一张纸，印着读到的那一段（novel_progress_excerpt；取不到正文时是这一话的标题页），
    漫画是上次读到的跨页（pdf.js 渲染，清晰，不垫模糊）。库的小说、漫画分区里「最近」那张大卡用它（library-sections.js）。
    漫画怎么凑成系列也在这里，库的详情页「这个系列」用。 */
+
+import { webPlaces } from './novel-web-place.js';
 
 /* 样式随模块进来（和 library-manage.css 一样，不改 index.html） */
 if (typeof document !== 'undefined' && !document.querySelector('link[data-library-book-view]')) {
@@ -47,11 +49,19 @@ export function comicSeries(books, stacks = [], standalone = new Set()) {
   return { series, singles: comics.filter(book => !taken.has(book.bookId)) };
 }
 
+/* 网文在这一话里停在哪一段；记的是别的话就不算 */
+const webPlace = book => {
+  const at = book.webId ? webPlaces()[book.webId] : null;
+  return at?.text && at.chapter === book.chapterIdx ? { text: at.text, nth: at.nth || 0 } : null;
+};
 /* 读到的位置：变了就重新取纸上那一段 */
-const stampOf = book => [book.chapterIdx ?? '', book.charOffset ?? '', book.progressAt ?? ''].join(':');
+const stampOf = (book, place) => [book.chapterIdx ?? '', book.charOffset ?? '', book.progressAt ?? '', place ? place.nth + place.text : ''].join(':');
 /* 这一本读到的那一页的位置；没有页号的漫画（旧数据、不是 PDF）没有跨页，返回空 */
 export function pageHTML(book, esc) {
-  if (book.kind !== 'comic') return `<span class="lbv-paper" data-lbv-excerpt="${esc(book.bookId)}" data-lbv-at="${esc(stampOf(book))}" aria-hidden="true"></span>`;
+  if (book.kind !== 'comic') {
+    const place = webPlace(book);
+    return `<span class="lbv-paper" data-lbv-excerpt="${esc(book.bookId)}" data-lbv-at="${esc(stampOf(book, place))}"${place ? ` data-lbv-place="${esc(JSON.stringify(place))}"` : ''} aria-hidden="true"></span>`;
+  }
   return book.format === 'pdf' && book.page != null ? `<span class="lbv-spread" data-lbv-spread="${esc(book.bookId)}" data-page="${book.page}" aria-hidden="true"></span>` : '';
 }
 
@@ -85,12 +95,14 @@ export function mountPages(root, { api, esc }) {
     const show = data => {
       paper.innerHTML = excerptHTML(data, esc);
       paper.classList.toggle('is-chapter', !data.paragraphs?.length);
+      /* 一张纸放不下：往左淡出去 */
+      paper.classList.toggle('is-cut', !!data.paragraphs?.length && paper.scrollWidth > paper.clientWidth);
     };
     if (known?.data) show(known.data);
     /* 刚取过：有结果就不再取；还在路上（上一次挂上去时发的，那张纸已被重画换掉）就等同一个请求，画到现在这张纸上 */
     const fresh = known && known.stamp === stamp && Date.now() - known.time < EXCERPT_FRESH;
     if (fresh && !known.request) continue;
-    const request = fresh ? known.request : api('novel_progress_excerpt', { id }).catch(() => null);
+    const request = fresh ? known.request : api('novel_progress_excerpt', { id, ...(paper.dataset.lbvPlace ? { place: JSON.parse(paper.dataset.lbvPlace) } : {}) }).catch(() => null);
     if (!fresh) excerpts.set(id, { ...known, stamp, time: Date.now(), request });
     request.then(data => {
       if (!data) return;
