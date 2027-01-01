@@ -426,7 +426,7 @@
   const inkTokens=sentence=>[...sentence.querySelectorAll('.char-token')].filter(n=>n.textContent.trim()&&!n.closest('.megulit-page-lines'));
   bridge.standingReadings=(sentence,list)=>{
     const ink=inkTokens(sentence);for(const r of list)if(ink[r.start])ink[r.start].__megulitStood=r;
-    for(const base of sentence.querySelectorAll('.megulit-ruby-base'))if(base.firstElementChild)goesOnFading(base,base.firstElementChild,base.__megulitReading);
+    for(const base of sentence.querySelectorAll('.megulit-ruby-base'))if(base.firstElementChild&&base.classList.contains('megulit-ruby-late'))goesOnFading(base,base.firstElementChild,base.__megulitReading);
     if(!preferences.furigana)return;
     const chars=[...sentence.querySelectorAll('.char-token')],free=list.filter(r=>ink[r.end-1]&&!ink.slice(r.start,r.end).some(n=>n.closest('.megulit-ruby-base')));if(!free.length)return;
     const has=[...sentence.querySelectorAll('.megulit-ruby-base')].filter(x=>x.__megulitReading).map(x=>({start:chars.indexOf(x.firstElementChild),end:chars.indexOf(x.firstElementChild)+x.children.length,reading:x.__megulitReading}));
