@@ -410,6 +410,10 @@ jobs:
         id: bundle-open
         if: ${{ !cancelled() && steps.bundle-launch.outcome == 'success' }}
         run: bash tools/macos/test-open-download.sh "$RUNNER_TEMP/$ARCHIVE.zip" "$APP_NAME"
+      - name: 'bundle: click every button of the top bar with a real mouse'
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        timeout-minutes: 12
+        run: bash tools/macos/test-top-bar.sh "$RUNNER_TEMP/$APP_NAME.app" "$RUNNER_TEMP/top-bar"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.bundle-open.outcome == 'success' }}
         with:

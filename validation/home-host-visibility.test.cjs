@@ -44,6 +44,19 @@ test('home window that starts hidden (tray, startup island) sleeps from the star
   followHostVisibility(gate,h.tauri);h.send(true);await h.answer();assert.equal(gate.state,'active','the later show stands');gate.stop();}
 });
 
+test('on a Mac the window starts hidden and nothing ever says it was shown: dialogs must still be drawn',async()=>{
+ const {createUiGate,createUiFrames,followHostVisibility}=await import('../web/idle-gate.js');
+ const {doc,win}=page(),gate=createUiGate({document:doc,window:win}),h=host('main',{visible:false});
+ const frames=createUiFrames(gate,{request:fn=>{fn(16);return 1;},cancel(){}});
+ followHostVisibility(gate,h.tauri,true);await h.answer();
+ let drawn=false;frames.request(()=>{drawn=true;});
+ assert.equal(drawn,true,'the close dialog fades in on this frame');
+ assert.notEqual(doc.documentElement.dataset.ui,'idle','web/app.css pauses every fade-in while idle');
+ doc.hidden=true;doc.dispatchEvent(new Event('visibilitychange'));assert.equal(gate.state,'hidden','WKWebView reports a hidden window itself');
+ doc.hidden=false;doc.dispatchEvent(new Event('visibilitychange'));assert.equal(gate.state,'active');
+ frames.stop();gate.stop();
+});
+
 test('other windows (the reader) do not follow the home window',async()=>{
  const {createUiGate,followHostVisibility}=await import('../web/idle-gate.js');
  const {doc,win}=page(),gate=createUiGate({document:doc,window:win}),h=host('reader');

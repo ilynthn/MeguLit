@@ -29,7 +29,8 @@ cp "$zip" "$work/download.zip"
 xattr -w com.apple.quarantine "0081;$mark" "$work/download.zip"
 open "$work/download.zip"
 until_seen 90 test -d "$app"
-until_seen 30 codesign --verify --deep --strict "$app"
+# The folder is there long before its last file. The Intel runner needed over 30 s more.
+until_seen 180 codesign --verify --deep --strict "$app" 2>/dev/null || { not_ok 'Archive Utility finishes unpacking an intact app'; exit 1; }
 xattr -p com.apple.quarantine "$app/Contents/MacOS/MeguLit" | grep -q '^0081;' && ok 'Archive Utility unpacks an intact app and keeps the download mark'
 
 # An ad hoc signature is stopped once. It has to be the alert the install guide describes, never "damaged".
