@@ -386,7 +386,7 @@ class OverlayPlacement {
            lay across the game's buttons */
         if (m.vertical === true || m.beside === true) this.rows({ id, text, rects: OverlayPlacement.sane(rects, this.client), nativeCells: flat.map(() => true), canvas: m, ...(m.vertical === true && { vertical: true }) }, true);
         return; }
-      if (m.engine === 'gpu') this.gpuHiding = Date.now();
+      if (m.engine === 'gpu') { this.gpuHiding = Date.now(); this.gpuSilent = false; }
       else if (m.engine !== 'layout') this.engineHidden = true;
       /* 2026-12-23 source.engineLines: the engine follows its sentences on screen, so one it reports hidden again after it was gone is back
          (the player closed the game menu) and is placed anew, also on exactly the same boxes.
@@ -660,11 +660,12 @@ class OverlayPlacement {
        glyph path never saw hidden is still not the game's own drawing: the reader draws its Japanese where the last line was */
     /* 2027-01-01 (Fate/stay night: the second sentence stood for half a second where the first had been, then went to its own row): a page the GPU
        layer follows (hide.gpuPageAdds) tells the sentence with its place once the game draws it, about 0.1 s after the glyphs. That is waited for; a
-       sentence it says nothing of comes where the last one was, as before */
-    if (!this.hideSeen && this.gpuHiding && !waited && this.hiding && require('./profiles/index.cjs').get(this.profile, 'hide.gpuPageAdds', false) === true && Date.now() - this.gpuHiding < 30 * 60 * 1000) {
+       sentence it says nothing of comes where the last one was, as before. One wait for nothing is enough: the sentences after it are not held up
+       until the layer tells a place again */
+    if (!this.hideSeen && this.gpuHiding && !waited && !this.gpuSilent && this.hiding && require('./profiles/index.cjs').get(this.profile, 'hide.gpuPageAdds', false) === true && Date.now() - this.gpuHiding < 30 * 60 * 1000) {
       if (this.gpuWait?.id === id) return;
       clearTimeout(this.gpuWait?.timer); this.why('gwait:' + id, 'glyph line ' + (Number(table.seq) || 0) + ' waits for its place from the GPU layer');
-      const from = Date.now(), wait = this.gpuWait = { id, timer: setTimeout(() => { if (this.gpuWait === wait && this.on && this.gpuHiding < from) this.glyph(table, scriptLayout, true); }, UNPLACED_MS) };
+      const from = Date.now(), wait = this.gpuWait = { id, timer: setTimeout(() => { if (this.gpuWait !== wait || this.gpuHiding >= from) return; this.gpuSilent = true; if (this.on) this.glyph(table, scriptLayout, true); }, UNPLACED_MS) };
       wait.timer.unref?.(); return; }
     if (!this.hideSeen && this.gpuHiding && Date.now() - this.gpuHiding < 30 * 60 * 1000) { this.why('gfall:' + id, 'fallback: glyph line ' + (Number(table.seq) || 0) + ' unplaced while the GPU layer hides the game lines'); return this.emitLine({ id, engine: 'glyph', text: table.text, fallback: true, client: this.client.slice() }); }
     /* 2026-11-21 (owner, STEINS;GATE: 「每次校准才出来一下日文」): the write-back (embed) has replaced and verified the game's original, so a glyph line
@@ -942,7 +943,7 @@ class OverlayPlacement {
     this.goneId = ''; this.goneIds = new Map(); this.clears = this.emptied = false; this.pageAt = 0; this.left = null;
     this.whyKey = '';
     this.anchorBox = null;
-    this.gpuHiding = 0;
+    this.gpuHiding = 0; this.gpuSilent = false;
     this.hideSeen = false;
     this.engineSeen = false; this.rowEnds = null;
     this.engineHidden = false;

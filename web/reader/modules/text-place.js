@@ -2063,7 +2063,10 @@
       if (anchorMode && anchor) pin(win, sentence);
       return;
     }
-    const idx = readerText ? align([...readerText], [...placeText]) : null;
+    let idx = readerText ? align([...readerText], [...placeText]) : null;
+    /* 2027-01-02: the next sentence is here and its place is not. A short one finds most of its characters somewhere in the three rows of the last
+       one (「そうか。」: う, か, 。) and was laid out on two of them: characters strewn over the line are no copy of it */
+    if (idx && matched && placeText === matched.place && readerText !== matched.reader) { const at = idx.filter(k => k != null).map(Math.floor); if (at.length < .6 * (at.at(-1) - at[0] + 1)) idx = null; }
     // A blank-stream placement supplies geometry only for its matching source. The reader may already be one line ahead.
     if (!idx && line.fallback) { release(true); return; }
     // Estimated glyph rows describe the host's guess. Use their origin with the reader's own wrap width.
@@ -2097,7 +2100,8 @@
          shown where the last one stood (not in a game whose text came broken before) */
       if (got0.length && readerText && matched && (readerText === matched.reader || placeText === matched.place && brokenIn !== modeGame)) {
         const pair = readerText + '|' + placeText; if (apart.pair !== pair) { apart = { pair, at: performance.now() }; setTimeout(schedule, TURN_MS + 10); }
-        if (performance.now() - apart.at < TURN_MS) { orphan(line); return; }
+        /* the breaks are the last sentence's rows: a short one after it was cut in two until its own place came (2027-01-02) */
+        if (performance.now() - apart.at < TURN_MS) { if (readerText !== matched.reader) { for (const br of win.querySelectorAll('br.megulit-row-br')) br.remove(); win.classList.remove('megulit-game-rows', 'megulit-rows-predicted'); } orphan(line); return; }
       }
       if (got0.length && readerText && /[぀-ヿ]/.test(placeText)) { orphan(line); release(); brokenIn = modeGame; document.body.classList.add('megulit-place-garbled'); return; }
       document.body.classList.remove('megulit-place-garbled');
