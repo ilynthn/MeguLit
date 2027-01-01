@@ -1527,10 +1527,13 @@
      what is left of that line. It lost its readings. A whole sentence is read like any other above; a few characters the reader's source lacks are not.
      A ruby pass of the window takes the readings away: they are asked for again then */
   const SENTENCE_ENDS = /[。！？!?…」』）―]/;
+  /* 2027-01-02 (マブラヴ（Muv-Luv）, a full page after a fast-forward: one row had no reading and never got one): the sentence above the reader's own
+     joined this part once the reader went on, and the readings of the rows before it passed for its own. Read is what was asked for, not what shows some */
   function readRest(node) {
-    if (node.querySelector('.megulit-ruby-base')) { node.__megulitRead = true; return; }
-    if (node.__megulitAsked && !node.__megulitRead || !b.prepareRuby || !b.galPreferences?.()?.furigana || !profileOn('page.oldLineRuby')) return;
-    node.__megulitAsked = true; node.__megulitRead = false;
+    const text = node.__megulitKey, same = node.__megulitReadOf === text;
+    if (same && node.querySelector('.megulit-ruby-base')) { node.__megulitRead = true; return; }
+    if (same && !node.__megulitRead || !b.prepareRuby || !b.galPreferences?.()?.furigana || !profileOn('page.oldLineRuby')) return;
+    node.__megulitAsked = true; node.__megulitRead = false; node.__megulitReadOf = text;
     b.prepareRuby(node, { past: true }).catch(() => false).then(done => { if (done && node.isConnected) { cancelAnimationFrame(frame); apply(); } });
   }
   /* page.rowsAsTyped: how many of the reader's characters the newest row shows when it is the start of the reader's sentence: the
