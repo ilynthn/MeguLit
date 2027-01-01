@@ -1729,7 +1729,7 @@
       let node = [...win.querySelectorAll(':scope>.megulit-line-rest')].find(x => x.__megulitLine === l.id && x.__megulitSide === side);
       if (!idx.length) { node?.remove(); return; }
       const end = idx.at(-1) + 1, text = (whole ? [...whole].slice(from) : all.slice(from, end)).join('');
-      if (node && asTyped && node.__megulitFrom === from && text !== node.__megulitKey && text.startsWith(node.__megulitKey)) extend(node, text);
+      if (node && asTyped && node.__megulitFrom === from && text !== node.__megulitKey && text.startsWith(node.__megulitKey)) { extend(node, text); b.standingReadings?.(node, stood(l.id, from, end)); }
       else if (!node || node.__megulitFrom !== from || node.__megulitKey !== text && !(asTyped && node.__megulitWhole && node.__megulitKey.startsWith(text))) {
         node?.remove(); node = plain(text); node.classList.add('megulit-old-line', 'megulit-line-rest'); node.__megulitLine = l.id; node.__megulitSide = side; node.__megulitFrom = from; win.append(node);
         if (asTyped) b.standingReadings?.(node, stood(l.id, from, end));
