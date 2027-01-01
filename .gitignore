@@ -65,6 +65,9 @@ validation/fixtures/*
 # engine-draw signature fixtures: a few hundred bytes of code around each matched call + the exe SHA-256 (no script text)
 !validation/fixtures/engine-sigs/
 !validation/fixtures/engine-sigs/**
+# logs cut for core/reading-rules.cjs, every letter of the script replaced (docs/reading-rules.md)
+!validation/fixtures/reading-rules/
+!validation/fixtures/reading-rules/*.json
 # KiriKiri draw.hideNames: the script's records with the key off, recorded from main (no game text, no script)
 !validation/fixtures/krkr-hide-names/
 !validation/fixtures/krkr-hide-names/*.json
