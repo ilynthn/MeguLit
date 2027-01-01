@@ -19,6 +19,7 @@
      ToMe_DRAWRUN engine=<e> window=0|1                 the game took its text window away with the page still on it (a menu, its backlog,
                                                         save and load) or put it back: the reader's page goes and comes with it. BGI also says 1
                                                         for the window its first line is typed into (windowTold)
+     ToMe_DRAWRUN engine=<e> font=<weight> size=<px> face=<name>  the font the undrawn dialogue has (draw.engineWeight), before its first character
      ToMe_DRAWRUN engine=<e> loaded=<message>           the text stream's next line is the message of a save that was just loaded, not one drawn
                                                         again: it is read even if it was said before (Leaf, which says nothing else but window)
      ToMe_DRAWRUN engine=<e> ready [stream=own]         the text layout of this build was found, said once a connection; own: its line comes
@@ -495,6 +496,7 @@ function parse(line){
  const s=String(line||'');let m;
  if(s.length>1000)return null;
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) (cleared|restored|loaded)=(\d{1,10})$/.exec(s)))return {engine:m[1],[m[2]]:Number(m[3])};
+ if((m=/^ToMe_DRAWRUN engine=([a-z]+) font=(\d{1,4}) size=(\d{1,4}) face=([^\t]{1,64})$/u.exec(s)))return {engine:m[1],font:{weight:Number(m[2]),size:Number(m[3]),face:m[4]}};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) window=([01])$/.exec(s)))return {engine:m[1],window:Number(m[2])};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ruby=(\d{1,10}) at=(\d{1,4}) n=(\d{1,2}) text=(.+)$/u.exec(s)))return {engine:m[1],ruby:Number(m[2]),at:Number(m[3]),n:Number(m[4]),text:m[5]};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ready(?: stream=own)?$/.exec(s)))return {engine:m[1],ready:true};
@@ -548,6 +550,8 @@ function missed(h){
 }
 function receive(h,line){
  const m=parse(line);if(!m||m.ready)return;
+ /* the engine's own word about its dialogue: over what the font probe counted, and kept for the next start (services/reader.cjs engineFont) */
+ if(m.font){if(m.engine===h.profile?.engine&&Profiles.get(h.profile,'draw.engineWeight',false)===true)h.emit({type:'hookFont',engine:m.engine,own:true,...m.font,bold:m.font.weight>=600,prerendered:''});return;}
  if(!allowed(h)||m.engine!==h.profile.engine)keepMissed(h,m,line);else if(h.engineBodyMissed){if(m.body!==undefined||m.ruby!==undefined||m.typing!==undefined)missed(h);else h.engineBodyMissed=null;}
  if(m.engine!==h.profile?.engine)return;
  if(m.body!==undefined)speaks(h,m);
