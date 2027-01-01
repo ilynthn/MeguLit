@@ -488,9 +488,7 @@ test('three rows told by the graphics layer stand as far apart as the game has t
   assert.equal(jp.length, 3, at); for (const [i, r] of jp.entries()) assert.ok(Math.abs(r.y - (566 + i * 40)) <= 3, 'row ' + (i + 1) + ' where the game has it ' + at);
   assert.ok((m.top + m.bottom) / 2 - m.size / 2 >= jp[2].y + 11, 'the translation under the last row ' + at); assert.ok(m.height < m.pitch * 1.9, at);
   await show(['そうか。', '这样啊。']); await place('そうか。', placedAt(340, 550, 30, 32, 40).slice(0, 4));
-  const state = () => page.evaluate(() => { const win = document.querySelector('.megulit-hook-reader'), s = win.querySelector('.sentence-text:not(.megulit-old-line)'), cs = getComputedStyle(s);
-    return { win: win.className, style: win.getAttribute('style'), width: win.getBoundingClientRect().width, sentence: s.className, space: cs.whiteSpace, own: s.getAttribute('style'), html: s.innerHTML.slice(0, 900) }; });
-  const at0 = { jp: await rowsOf(page), ...await state() }; m = await view(page, row); t.diagnostic(JSON.stringify({ at0, settled: await state() }));
+  m = await view(page, row); /* the last sentence's row break goes with the next placing */
   jp = await rowsOf(page); assert.ok(jp.length === 1 && Math.abs(jp[0].y - 566) <= 3, 'the next one on the same first row ' + JSON.stringify(jp));
 });
 
