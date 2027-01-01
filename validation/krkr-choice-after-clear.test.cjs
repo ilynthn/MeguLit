@@ -25,6 +25,17 @@ test('台词收走、剧本接着就是选项：按剧本的原话去画面上�
  assert.deepEqual(g.hook.state.hookChoices.items.map(i=>[i.text,i.y0]),[[OPTIONS[0],100],[OPTIONS[1],200]]);
 });
 
+test('游戏为了选项把对话框收起来：找选项这段时间照样能取画面，台词回来就停',async t=>{
+ const {GalNative}=require('../core/gal-native.cjs');
+ const g=game(t),sent=[],gal=Object.assign(Object.create(GalNative.prototype),{hooks:g.hook,send:m=>sent.push(m),artScan(){}}),last=()=>sent.filter(m=>m.type==='visualActivity').at(-1);
+ g.say(1,BODY);gal.visualEvent({type:'hookDialog',engine:'krkr',visible:false});
+ assert.deepEqual([last().paused,!!last().looks],[true,false]);
+ g.say(1,'');await wait(450);gal.visualEvent({choiceGroup:true});gal.visualEvent({type:'hookDialog',engine:'krkr',visible:false});
+ assert.deepEqual([last().paused,last().looks],[true,true]);
+ g.say(2,NEXT);gal.visualEvent({type:'hookDialog',engine:'krkr',visible:true});
+ assert.equal(!!last().looks,false);
+});
+
 test('后面接着来了下一句、剧本这里没有选项、引擎自己报了选项：都不去找',async t=>{
  const next=game(t);next.say(1,BODY);next.say(1,'');next.say(2,NEXT);await wait(450);
  assert.deepEqual(next.asked,[]);

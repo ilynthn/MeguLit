@@ -29,4 +29,6 @@ function receive(h,rec,ui){
  if(rec.text){forget(h,'a line is on the page');return;}
  forget(h,'the page was cleared again');look(h,h.krkrChoicePage={timer:null,asked:false});
 }
-module.exports={receive,forget,WAIT};
+/* its options are being looked for: the picture is wanted although the dialogue box is away (core/gal-native.cjs visualActivity looks) */
+const looking=h=>h.krkrChoicePage?.asked===true&&h.state?.hookChoices?.scriptGroup===true;
+module.exports={receive,forget,looking,WAIT};

@@ -709,8 +709,10 @@ class GalNative {
     /* the scene or the text window went, and options may be what came: the look for them keeps getting pictures (core/choice-look.cjs), except
        under a page of the game the player opened. 2026-12-25 (素晴らしき日々, a save loaded right at its options from the title screen): the way
        from the title to the load page was a new scene, no line ever ended it, and the options were never looked at */
-    const looks=!!(flags.dialogScene||flags.dialogBox)&&!flags.skip&&!flags.burst&&!flags.hookDialog&&!flags.fullscreenMenu&&this.hooks.pageOver!==true&&require('./engine-body.cjs').asked(this.hooks.profile);
-    this.hooks.lineAway=looks;
+    const lineAway=!!(flags.dialogScene||flags.dialogBox)&&!flags.skip&&!flags.burst&&!flags.hookDialog&&!flags.fullscreenMenu&&this.hooks.pageOver!==true&&require('./engine-body.cjs').asked(this.hooks.profile);
+    this.hooks.lineAway=lineAway;
+    /* 2027-01-02 (KiriKiri, options that are buttons of a plugin): the game puts its message layer away for them, and the engine says so */
+    const looks=lineAway||!flags.skip&&!flags.burst&&!flags.fullscreenMenu&&this.hooks.pageOver!==true&&require('./krkr-choice-page.cjs').looking(this.hooks);
     if(looks!==!!this.visualLooks||covered!==!!this.visualCovered||paused!==!!this.visualPaused||skip!==!!this.visualSkip||lineStands!==!!this.visualLineStands||hiddenBox!==!!this.visualHiddenBox||pictureScene!==!!this.visualPictureScene||readScene!==!!this.visualReadScene){
       this.visualPictureScene=pictureScene;
       this.visualReadScene=readScene;
