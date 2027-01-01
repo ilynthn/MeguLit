@@ -23,18 +23,22 @@ const wide=async cdp=>{await cdp.send('Emulation.setFocusEmulationEnabled',{enab
 test('Alt+T text page names the original and the translation, not one language',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  await withReader(async(cdp,load)=>{
   await load();await wide(cdp);await openMenu(cdp,'text');
-  const found={};
+  const found={},untranslated={};let chinese;
   for(const lang of LANGS){
    await cdp.evaluate(`(async()=>{window.__megulitI18n.set('${lang}');await new Promise(r=>setTimeout(r,500));})()`);
    const texts=await cdp.evaluate(`(${READ})(document.querySelector('${menu} [data-menu-category=text]:not(button)'))`);
    assert.ok(texts.length>150,lang+': the page was read');
    found[lang]=named(texts);
+   /* the hints under the fonts: none may stay the same Chinese sentence in the other languages */
+   const hints=await cdp.evaluate(`[...document.querySelectorAll('${menu} [data-menu-category=text]:not(button) :is([data-text-japanese],[data-text-chinese],[data-text-game-font]) small')].flatMap(n=>[...n.childNodes]).filter(n=>n.nodeType===3&&n.data.trim()).map(n=>n.data.trim())`);
+   if(lang==='zh'){chinese=hints;assert.ok(hints.some(text=>text.startsWith('带「原版」字样的')),'the hint under the font is on the page');}else untranslated[lang]=hints.filter(text=>chinese.includes(text));
    if(shots)for(const key of ['japanese','chinese','spacing']){
     await cdp.evaluate(`(async()=>{[...document.querySelectorAll('${menu} .mg-subtabs[data-ac-id=text] button')].at(${['japanese','chinese','ruby','colours','spacing'].indexOf(key)}).click();await new Promise(r=>setTimeout(r,400));})()`);
     for(const at of ['top','bottom']){await cdp.evaluate(`(async()=>{document.querySelector('${menu} .megulit-menu-content').scrollTo({top:${at==='top'?0:99999},behavior:'instant'});await new Promise(r=>setTimeout(r,300));})()`);await shot(cdp,`altt-${lang}-${key}-${at}`);}
    }
   }
   assert.deepEqual(found,{zh:[],en:[],ja:[]});
+  assert.deepEqual(untranslated,{en:[],ja:[]},'every hint is translated, 带「原版」字样的… under the fonts included');
  });
 });
 
@@ -75,6 +79,19 @@ test('the values of 显示内容 and 译文位置 keep names of their own, and n
   const names=text.find(field=>field.key===key).options.map(option=>option.label[lang]);
   assert.equal(new Set(names).size,names.length,key+' '+lang);
  }
+});
+
+test('the novel reader, the Anki review look and the usage estimate say original and translation too',async()=>{
+ const load=file=>import(pathToFileURL(path.join(__dirname,'../web',file)).href);
+ const {typePanel}=await load('novel-reader-type.js');
+ for(const [lang,own,translated]of [['zh','原文','译文'],['en','Original','Translation'],['ja','原文','訳文']])for(const book of ['ja','zh']){
+  const tabs=[...typePanel({type:{ja:{},zh:{}}},book,lang,String).matchAll(/data-type-tab="(\w+)"[^>]*>(.*?)<\/button>/g)].map(m=>[m[1],m[2]]);
+  assert.deepEqual(tabs,[[book,own],[book==='ja'?'zh':'ja',translated]],lang+', a '+book+' book: the text first, then its translation');
+ }
+ const source=file=>fs.readFileSync(path.join(__dirname,'../web',file),'utf8');
+ const fonts=[...source('anki-review.js').matchAll(/\b(?:jaFont|zhFont):'([^']+)'/g)].map(m=>m[1]);
+ assert.equal(fonts.length,6);assert.deepEqual(named(fonts),[]);
+ assert.doesNotMatch(source('translation-settings.js'),/个日文字/);
 });
 
 test('the former names still find the settings',async()=>{
