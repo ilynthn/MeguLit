@@ -19,7 +19,7 @@ class SentencePieces{
  /* The line to deliver for this piece: the grown sentence, or the piece itself. speaker: the name the engine gave with it. fresh: the engine
     says that it is a new message, so it is no redraw of the last piece even when it says the same (「…」 one click after 「…」). page: the
     engine puts it on the page of the piece before, on a row of its own (BGI \x05, sent as a message of its own 0.4 s later: サクラノ詩). */
- take(stream,piece,speaker='',speakerAt=Infinity,fresh=false,page=false){const now=this.now(),L=page&&this.shown||this.last,p=String(piece??''),who=String(speaker||'');let out=p;
+ take(stream,piece,speaker='',speakerAt=Infinity,fresh=false,page=false){const now=this.now(),L=this.shown||this.last,p=String(piece??''),who=String(speaker||'');let out=p;
   /* 2026-11-19 (installed 1.4.17, 素晴らしき日々, pieces 1.8 s apart): the name of the previous piece came after that piece and was still
      recent, so it read as a new speaker and the line did not grow. Only a name that came after the previous piece is a new one. */
   const newName=who&&L&&speakerAt>L.at&&who!==L.speaker;
@@ -34,8 +34,10 @@ class SentencePieces{
  onPage(stream,text){if(flat(text))this.shown={stream,text:String(text),at:this.now(),speaker:'',pieces:[String(text)]};}
  /* The pieces the current grown line was made of (for a translation pieced together when the whole line has none), or null. */
  piecesOf(text){const L=this.last;return L&&L.pieces.length>1&&flat(L.text)===flat(text)?L.pieces.slice():null;}
+ /* The script may hold every piece as a line of its own: an open quotation goes on in it all the same (素晴らしき日々, each piece with its own voice). */
+ open(stream,piece){const L=this.shown||this.last;return !!L&&L.stream===stream&&unfinished(L.text)&&continues(piece);}
  /* A name given just after a line (a name stream flushed later than the text) belongs to that line. */
- nameAfter(name,at=this.now()){const L=this.last;if(L&&!L.speaker&&name&&at-L.at>=0&&at-L.at<=1000)L.speaker=String(name);}
+ nameAfter(name,at=this.now()){const L=this.shown||this.last;if(L&&!L.speaker&&name&&at-L.at>=0&&at-L.at<=1000)L.speaker=String(name);}
  reset(){this.last=this.shown=null;}
 }
 module.exports={SentencePieces,unfinished,continues};

@@ -158,3 +158,13 @@ test('a line the script holds is handed on without its blank: the picture is rea
  h.layoutClient=()=>[1280,720];const seen=[],learn=h.layoutFor(),line=learn.line.bind(learn);learn.line=(t,c)=>{seen.push([t,c.bare]);return line(t,c);};feed(text,4000);
  assert.deepEqual(seen,[[text.trim(),true]]);
 });
+
+/* 2027-01-01, the same scene with the game's own script read: it holds 「たばこと」 and 「屋上と」 as lines of their own, each with its voice, and the
+   reader was back to four sentences that took each other's place, each translated alone */
+test('the pieces grow one line also where the script holds each of them as a line',()=>{
+ const {ScriptLineSync}=require('../core/script-line-sync.cjs'),{h,shown,feed}=rig();
+ const script=['「ふぅ……」','「やっぱり……いい女には、','たばこと','屋上と','……そして','ヒラヒラ服だわね……」','　たばこの銘柄はマイナーなもの……','「あら、','「ごきげんよう」'];
+ h.originalText=null;h.scriptSync=new ScriptLineSync([{records:script.map((text,index)=>({index,kind:/^　/.test(text)?'narration':'dialogue',text,voice:'yuki_'+index})),choices:[]}]);
+ for(const t of script)feed(t);
+ assert.deepEqual(shown.map(flat),[script[0],script[1],script[1]+'たばこと',script[1]+'たばこと屋上と',script[1]+'たばこと屋上と……そして',script[1]+'たばこと屋上と……そしてヒラヒラ服だわね……」',script[6],script[7],script[8]].map(flat));
+});
