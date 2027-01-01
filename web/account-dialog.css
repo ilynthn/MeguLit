@@ -51,7 +51,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
  & .pp-next-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 16px;
   & h2{margin:0;color:var(--mgc-ink);font:700 22px/32px var(--nav-sans);letter-spacing:0}}
  & .an-steps{display:flex;gap:24px}
- & .an-group{display:grid;align-content:start;min-width:0}
+ & .an-group{display:grid;grid-template-rows:auto 1fr;min-width:0}
  & .an-group[data-group=account]{flex:4}& .an-group[data-group=local]{flex:1;padding-left:24px;border-left:1px solid color-mix(in srgb,var(--mgc-ink) 12%,transparent)}
  & .an-group ul{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:24px}
  & .an-step{display:grid;align-content:space-between;justify-items:start;gap:12px;padding:0;border:0}}
