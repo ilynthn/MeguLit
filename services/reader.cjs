@@ -158,12 +158,13 @@ class Reader{
   if(message.gameProcessId&&(message.gameProcessId!==this.gamePid||reportedBirth&&reportedBirth!==this.gameBirth)){this.gamePid=message.gameProcessId;this.gameBirth=reportedBirth;require('./background-games.cjs').foreground().then(()=>require('./background-games.cjs').unmute(this.root,message.gameProcessId)).catch(()=>{});/* card wall: the save-CG worker yields to the open game */try{require('./card-wall.cjs').noteGame(this.root,this.gamePid);}catch{}this.gameId=null;this.runtime.localLearning?.useNames(null);this.runtime.localLearning?.useGameReadings?.(null);this.pendingLines=[];this.translation?.clearContext();this.setWorkPrompt('');this.stats.reset();const pid=this.gamePid,birth=this.gameBirth;
    require('../core/game-fonts.cjs').exePath(pid).then(exe=>{if(!this.active()||this.gamePid!==pid||this.gameBirth!==birth||this.gal?.state?.gameStarted&&String(this.gal.state.gameStarted)!==birth)return;exe=require('./launch-path.cjs').canonical(exe||String(message.gameExecutable||''),{root:this.root,pid,birth});exe=require('../core/owner-tests.cjs').sourceFor(this.root,exe,{pid,birth})||exe;this.gameExe=exe;try{require('./card-wall.cjs').noteGame(this.root,pid,exe);}catch{}this.componentGame=require('./adapt-components.cjs').forGame(exe);this.componentRead=false;try{if(require('./text-effects.cjs').has(this.root,exe)&&this.gal&&!this.gal.textEffectsHold&&!this.seedKeepsHide(exe,'remembered')){this.logVisibility({type:'readModeHint',reason:'text-effects',remembered:true});this.gal.textEffects(true);}}catch{}this.adoptTextSource(exe,pid);this.translation?.clearContext();this.bindLibraryGame(exe,pid);this.followEmulator(exe,pid,birth);}).catch(()=>{});this.confirmGameFont('bind').catch(()=>{});
   }
+  if(typeof message.hotkey==='boolean')this.bridgeUp=true;/* it ran: one that ends is not one that could not start */
   if(message.type==='error'&&message.bound===false&&message.error&&!this.gal?.stopped){
    this.windowFault={gal:this.gal,ready:this.runtime.readerReady,error:message.error};
    this.runtime.readerReady=false;this.runtime.readerError=message.error;
    this.emit('reader-health',{ready:false,error:message.error});
    /* #2835 only the window bridge hides and shows the reading layer. Without it the layer stayed over the game and took every click */
-   if(message.error==='READER_NATIVE_EXITED'){this.emit('reader-hide',{});
+   if(message.error==='READER_NATIVE_EXITED'){this.emit('reader-hide',{});if(this.bridgeUp)this.runtime.bridgeEnded?.({pid:this.overlayPid,standby:this.overlayLater===true});
     /* 2026-12-31 (吉原彼岸花（吉原彼岸花）, live: the bridge ended, 重新连接, the game was bound again and the reading layer stayed away until Alt+M):
        every start is in the normal interface. The same run of the game goes back to the one it was in (kept by the runtime: the next start has a new Reader) */
     this.runtime.backTo=this.gal?.preferences?.interfaceMode==='translation'&&this.gamePid?{pid:this.gamePid,birth:this.gameBirth}:null;}
@@ -242,7 +243,9 @@ class Reader{
   /* 2026-11-16 why the bridge hid or moved the reading layer (menu / cover / dialogue / foreground), once per change: a report of MeguLit's text vanishing is matched against it */if(message.type==='coverDebug'&&typeof message.text==='string'&&message.text!==this.lastCoverDebug){/* every change is kept: the 250 ms limit dropped the hide that followed a z-order move right after the menu closed */this.lastCoverDebug=message.text;this.lastCoverDebugAt=Date.now();this.logVisibility({type:'coverDebug',text:message.text.slice(0,240)});}
   /* Issue 127: Alt+H and its hotkey registration reach the log, so a report shows whether the cover was really switched */if(message.type==='ready')this.logVisibility({type:'readerHotkeys',menu:message.hotkey,cover:message.coverHotkey,mode:message.modeHotkey});if(message.type==='cover'&&typeof message.coverEnabled==='boolean')this.logVisibility({type:'cover',enabled:message.coverEnabled,/* which display Alt+H brings back or puts away: it never changes it (#2947) */floatingBox:require('../web/reader/modules/floating-box.js').on(this.gal?.preferences)});
   if(message.type==='ready'){this.sendDialogConfig(config);this.gal?.setGameAudio(config.ankiGameMedia!==false);}
-  if(message.type==='gameClosed'||message.bound===false)this.immersion.bind('');else if(message.gameHwnd)this.immersion.bind(message.gameHwnd+'|'+message.gameProcessId+'|'+message.gameStarted);
+  /* 2027-01-01: a game is bound in the normal interface, its window named and bound=false; bound=true comes after that and names nothing. Read as a
+     game let go, no run was ever told from the one before */
+  if(message.type==='gameClosed'||message.bound===false&&!message.gameHwnd)this.immersion.bind('');else if(message.gameHwnd)this.immersion.bind(message.gameHwnd+'|'+message.gameProcessId+'|'+message.gameStarted);
   /* 2026-11-13 (ATRI: the choice overlay was drawn in a reader window hidden as "scene changed"): while choices are on screen the reader stays shown */{const has=k=>Object.prototype.hasOwnProperty.call(message,k);if(has('hookChoices'))this.choicesFound=!!message.hookChoices;/* 2026-12-08 and while an engine has options placed on its canvas (core/hook-native.cjs glyphExtra) */if(has('hookPlacedChoices'))this.choicesPlaced=message.hookPlacedChoices===true;if(has('hookChoices')||has('hookPlacedChoices'))this.immersion.choices(Reader.prototype.choicesUp.call(this));}
   if(typeof message.hookSource==='string'&&message.hookSource.trim()&&message.hookActive===true&&message.processAttached===true&&!message.hookRecovering&&!message.recovering&&!['history','ocr'].includes(message.hookSourceOrigin)&&!['history','ocr'].includes(message.origin))try{this.componentRead=true;require('./seed-usage.cjs').note(this);}catch{}
   if(typeof message.hookSource==='string'&&message.hookSource&&!message.hookRecovering&&message.hookSourceOrigin!=='history')try{const target=this.cardinalTarget(),cardinalPair=require('../core/cardinal/tape.cjs').liveSource(message.hookSource,{target,sequence:message.hookSequence});if(!this.zeroLatencyEnabled(target))this.embedCached(message.hookSource);message={...message,cardinalPair};
@@ -324,12 +327,22 @@ class Reader{
   let learning;try{learning=this.runtime.learning?.();}catch{}if(typeof learning?.useNames!=='function')return;
   // A game without a VNDB id is found on VNDB by its titles (name-reading.cjs vnForTitles).
   const {vndbId,titles}=require('../core/name-reading.cjs').gameVndb(game);
-  const gameId=game?.id||null;learning.useNames(null);this.bindReadings(learning,game);this.warmReading(learning);if(!vndbId&&!titles.some(Boolean))return;
+  const gameId=game?.id||null;learning.useNames(null);this.bindReadings(learning,game);this.warmReading(learning);if(this.gal?.hooks)this.gal.hooks.lineComing=text=>this.readAhead(text);if(!vndbId&&!titles.some(Boolean))return;
   require('../core/name-reading.cjs').gameNames(vndbId,{titles,folder:path.join(this.root,'cache','vndb-names'),lookup:s=>learning.readings.lookup(s)})
    .then(names=>{if(this.gameId===gameId)learning.useNames(names);}).catch(()=>{});
  }
  /* The first line of a game waited for the word splitter to start (its own process and dictionary) and for the stored script's
     readings, while the game's text was already hidden. Both start when the game is bound; nothing is installed for it. */
+ /* 2027-01-01 (Fate/stay night REMASTERED): a sentence read for the first time had its readings 0.2 to 0.9 s after its characters. The page asked for
+    them once it had the sentence; now they are made when the text is known and sent to the page, which has them when it draws the sentence.
+    (gal.js lineTokens; what the page's sentence does not match, it asks for as before) */
+ readAhead(text){
+  const line=text.trim();let learning;try{learning=this.runtime.learning?.();}catch{}
+  if(!line||[...line].length>600||this.gal?.preferences?.furigana===false||typeof learning?.request!=='function'||learningTools.forReader(this)!==null)return;
+  try{if(!learning.installed?.())return;}catch{return;}
+  Promise.resolve().then(()=>learning.request('tokenize_text',{text:line},this.prefs().learnerLanguage||'zh',{names:true}))
+   .then(tokens=>this.emit('reader-event',{type:'lineTokens',text:line,tokens})).catch(()=>{});
+ }
  warmReading(learning){
   if(typeof learning?.tokenize!=='function'||learningTools.forReader(this)!==null)return;
   try{if(!learning.installed?.())return;}catch{return;}

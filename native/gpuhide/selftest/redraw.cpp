@@ -121,6 +121,10 @@ int main() {
     if (!on) { ok(!told.count(utf(L"心臓を串刺しにせんと繰り出される槍の穂先。")), "without page adds the second sentence of the page has no place (the kernel)"); continue; }
     ok(at(L"心臓を串刺しにせんと繰り出される槍の穂先。").n == 21 && !shown, "page adds: the sentence at the page's end is placed on its own characters");
     ok(at(L"それは、稲妻のような切っ先だった。").tail.find(" old=1") != std::string::npos && at(L"心臓を串刺しにせんと繰り出される槍の穂先。").tail.find(" old") == std::string::npos, "page adds: the sentence above is told as an older one of the page");
+    { // what has been read fades to 41 %: told once more when it has settled, the newest sentence is left alone
+      auto seen = [&](unsigned alpha) { auto q = page({ a, b }, 358, 210); for (size_t i = 1; i < q.size(); i++) q[i].hasCol = true, q[i].col = (i <= 17 ? alpha : 255u) << 24 | 0xffffff; return q; }; const int before = (int)order.size();
+      G.ink = true; for (unsigned k = 255; k > 105; k -= 10) frames(1, seen(k)); frames(40, seen(105)); G.ink = false;
+      ok(at(L"それは、稲妻のような切っ先だった。").tail.find(" solid=41") != std::string::npos && at(L"心臓を串刺しにせんと繰り出される槍の穂先。").tail.find(" solid=") == std::string::npos && (int)order.size() == before + 1, "page adds: a sentence the game dims once it is read is told once more, as solid as it is now"); }
     ok(at(L"心臓を串刺しにせんと繰り出される槍の穂先。").rects.find("419,268,51,51;470,268,51,51") == 0, "page adds: through two pictures into the window, a cell as wide as the letters stand apart");
     flash = 0; line(c); frames(40, page({ a, b, c }, 358, 210)); ok(at(L"躱そうとする試みは、無意味だろう。").n == 17 && !shown && !flash, "page adds: the readings over a word are no letters of the sentence and go with it, no frame shows a new one");
     // the readings from a sheet of their own, in a draw call of their own; the same small letters elsewhere are not the sentence's

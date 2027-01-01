@@ -4,7 +4,8 @@
    says where each one goes (native/megulithook/RugpBody.h, core/engine-body.cjs, docs/engine-rugp-embed.md); choices and the game's log stay
    the game's. The text comes from the same place, as its own stream. */
 module.exports={engine:'rugp',bodyStream:'MeguLitBody',settings:{},
- uncalibrated:{draw:{sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true},
+ uncalibrated:{/* a proportional font: 24 px letters take 13 to 25 px, and the size the engine side reports is the font's */
+  draw:{sourceHide:1,sourceHideProbe:true,engineBody:true,placedRubyFit:true,bodySizeIsFont:true},
   hide:{awayWithoutLine:true},
   page:{engineRows:true,reportClear:true,rowContinues:true,engineRowsFit:true,pageVerdict:true},
   source:{labelRecheck:true,joinWraps:true}},

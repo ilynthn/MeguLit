@@ -39,7 +39,7 @@ test('dialogue that moved to a new context, paced like reading, is still followe
    context drew every speaker twice, 「児童１児童１」 and 3 s later 「児童２児童２」, and the follow took it for the dialogue: the reader showed
    the name as the sentence. With source.labelRecheck a label does not count. */
 test('a name plate drawn at the pace of the sentences is not followed; the sentences are',()=>{
- const rule=/static bool SameHookLine\(string text\)\{return System\.Text\.RegularExpressions\.Regex\.Matches\(text,"(.*?)"\)\.Count>=4&&!\(ProfileLabelRecheck&&UnshownLabel\(text\)\);\}/.exec(cs);
+ const rule=/static bool SameHookLine\(string text\)\{return !EmbedTextPolicy\.Misdecoded\(text\)&&System\.Text\.RegularExpressions\.Regex\.Matches\(text,"(.*?)"\)\.Count>=4&&!\(ProfileLabelRecheck&&UnshownLabel\(text\)\);\}/.exec(cs);
  const counts=/TotalSeconds>8&&SameHookLine\(text\)\)\{/.test(cs)&&rule;
  const policy=fs.readFileSync(path.join(__dirname,'../native/EmbedTextPolicy.cs'),'utf8'),stop=/Sentence = new Regex\(@"(.*?)"\);/.exec(policy)[1].replaceAll('""','"');
  const label=t=>t.length<=12&&!new RegExp(stop,'u').test(t);

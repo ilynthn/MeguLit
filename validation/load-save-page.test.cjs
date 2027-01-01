@@ -118,6 +118,20 @@ test('阅读页重新载入：这一句的位置、大小、颜色和载入前�
  assert.deepEqual(after,before);
 });
 
+/* サクラノ刻（樱之刻）, blind test: the game was bound and read, and Alt+T said 「未绑定游戏」 once the page had been loaded again. The bridge names the window
+   once, when it binds it (native/GalWindowBridge.cs Bind), and says bound:false with it in the normal interface */
+test('阅读页重新载入：Alt+T 顶上仍写着绑定的那个游戏，解除绑定或关掉游戏后才写未绑定',{timeout:120000},async t=>{
+ const g=await game(t),say=m=>g.gal.process.stdout.write(JSON.stringify(m)+'\n'),open=await openReader(t,()=>({replies:[]}));
+ const again=async()=>{await wait(60);g.told.length=0;await g.runtime.call({action:'reader_attach',pid:process.pid,hwnd:'4242'});await wait(60);return [...g.told];};
+ const title=async told=>{await open.page.reload();await open.page.waitForFunction(()=>window.__MEGULIT_READER_READY__);
+  return open.page.evaluate(async messages=>{const wait=()=>new Promise(r=>setTimeout(r,80));await wait();for(const m of messages)window.playLine(m);await wait();const bar=document.querySelector('[data-menu-game]')||document.body.appendChild(Object.assign(document.createElement('b'),{}));bar.dataset.menuGame='';window.__megulitChinese.paintBoundWindow();return bar.textContent;},told);};
+ say({type:'bound',bound:false,gameProcessId:424243,gameStarted:'1797256526000',gameHwnd:'123',gameTitle:'サクラノ刻'});
+ const bound=await again();if(open)assert.equal(await title(bound),'サクラノ刻');
+ say({type:'bound',bound:false});const off=await again();if(open)assert.equal(await title(off),'未绑定游戏');
+ say({type:'bound',bound:true,gameProcessId:424243,gameStarted:'1797256526000',gameHwnd:'123',gameTitle:'サクラノ刻'});await wait(60);say({type:'gameClosed'});
+ const closed=await again();if(open)assert.equal(await title(closed),'未绑定游戏');
+});
+
 test('重新载入的阅读页拿到每一项还有效的状态；收掉的、一瞬间的、上一局的不再给',()=>{
  const {PageState}=require('../services/page-state.cjs'),s=new PageState(),say=(...m)=>m.forEach(x=>s.note(x)),all=()=>s.all();
  say({type:'ready',hotkey:true,coverHotkey:true},{type:'fonts',fonts:[1]},{type:'bound',bound:true},{type:'hook',gameProfile:{engine:'bgi'}},{type:'call',method:'galWorkTitle',args:['x']},

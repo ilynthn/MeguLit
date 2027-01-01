@@ -76,6 +76,11 @@ const SUITES = {
   bundle: [
     ...DESKTOP_MAC, ...STAGE_SHELL,
     'tools/macos/package-dev-app.sh',
+    // the top bar clicked with a real mouse, and what decides whether its dialogs are drawn:
+    'tools/macos/test-top-bar.sh',
+    'web/idle-gate.js',
+    'web/grimoire.js',
+    'web/feedback-ui.js',
     'tools/macos/MeguLit-macOS-Install.md',
     'tools/macos/stage-dev-runtime.sh',
     'tools/macos/test-open-download.sh',

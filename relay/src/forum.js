@@ -2,13 +2,15 @@
 /* #117 交流 board: players help each other. Schema: migrations/0010_forum.sql.
    - Reading is open to everyone (no token needed). Posting, replying and deleting need a signed-in account.
    - Abuse: per-account and per-IP limits (worker RATE forum-*), length caps, a local filter (links, e-mail, invisible
-     characters, the shared BLOCKED list) and then a Workers AI text check (FORUM_MODEL). The AI must answer SAFE or
+     characters, the short list of forum-words.js) and then a Workers AI text check (FORUM_MODEL). The AI must answer SAFE or
      name a reason (ADULT / ABUSE / SPAM); a named reason rejects the text and is returned to the writer. If the AI is
-     missing or fails, the local filter alone decides (text boards should not go dark when the model is down).
+     missing, fails or answers something else, ordinary text still goes out (text boards should not go dark when the
+     model is down), and text with a word worth a look waits (MODERATION_UNAVAILABLE): nobody has read it.
    - An author deletes their own post or reply; the maintainer deletes anything with the admin key
      (header x-megulit-admin: ADMIN_TOKEN, or LINK_SECRET when ADMIN_TOKEN is not set).
    ctx carries the worker helpers (json, fail, readJSON, hit, sha256, authenticate, avatarsFor). */
-import {BLOCKED,NAME_ONLY,gameKey} from './validate.js';
+import {gameKey} from './validate.js';
+import {refused,needsReview} from './forum-words.js';
 
 export const FORUM={title:[2,60],body:[1,4000],reply:[1,2000],engine:24,game:120,page:20,replies:200,images:16,imageBytes:700*1024,imageSide:4096};
 export const TAGS=['question','hook','guide','share','other'];
@@ -27,10 +29,8 @@ export function cleanText(value,[min,max],multiline,prefix){
  if(!text)return {ok:false,error:prefix+'_REQUIRED'};
  const n=[...text].length;if(n<min||n>max)return {ok:false,error:prefix+'_LENGTH'};
  if([...text].some(invisible))return {ok:false,error:'TEXT_INVALID'};
- const folded=text.normalize('NFKC');
  /* 2026-11-12 (user: fewer rules, just be kind; nothing illegal, nothing private): links are allowed, the automatic review still turns away ads and spam */
- const lower=folded.toLowerCase(),flat=lower.replace(/[\s._\-*·・]/g,''),tokens=lower.split(/[^a-z]+/).filter(Boolean);
- if(BLOCKED.some(w=>!NAME_ONLY.includes(w)&&!(/^[a-z]{1,2}$/.test(w))&&(/^[a-z]+$/.test(w)?tokens.some(t=>t.startsWith(w)):flat.includes(w))))return {ok:false,error:'TEXT_BLOCKED'};
+ if(refused(text))return {ok:false,error:'TEXT_BLOCKED'};
  return {ok:true,text};
 }
 export function validatePost(body){
@@ -111,15 +111,19 @@ export async function cleanupForumImages(env,now=new Date()){
 /* ---- AI text moderation --------------------------------------------------------------------------------------- */
 export const TEXT_PROMPT='You moderate posts on a help forum for a Japanese-learning app used by visual novel players, some of them teenagers. Discussing games, Japanese, hooks, bugs and plot is fine, even of adult-rated games, as long as the text itself is not sexual. Answer with exactly one word: SAFE, ADULT (sexual or pornographic text, sexual content involving minors), ABUSE (insults, harassment, hate, threats, self-harm encouragement) or SPAM (advertising, selling, piracy or cheat sellers, contact handles, repeated junk). If none applies answer SAFE.';
 const VERDICTS={ADULT:'MODERATION_ADULT',ABUSE:'MODERATION_ABUSE',SPAM:'MODERATION_SPAM'};
-/* → {approved, reason}. Only a named reason rejects; no binding or an error lets the local filter decide. */
+/* the AI gave no verdict: only text without a word worth a look goes out */
+const unread=text=>needsReview(text)?{approved:false,reason:'MODERATION_UNAVAILABLE',checked:false}:{approved:true,reason:'',checked:false};
+const refuse=(ctx,verdict)=>ctx.fail(verdict.reason,verdict.checked?422:503);
+/* → {approved, reason, checked}. A named reason rejects; no binding, an error or an unclear answer is unread(). The whole text is
+   sent (title and body are capped above): a tail cut off here would be published unread. */
 export async function moderateText(env,text){
- if(!env.AI||typeof env.AI.run!=='function')return {approved:true,reason:'',checked:false};
+ if(!env.AI||typeof env.AI.run!=='function')return unread(text);
  let answer='';
- try{const out=await env.AI.run(env.FORUM_MODEL||FORUM_MODEL,{messages:[{role:'system',content:TEXT_PROMPT+' /no_think'},{role:'user',content:text.slice(0,4200)}],max_tokens:8,temperature:0});answer=String(out?.response??out?.choices?.[0]?.message?.content??'');}
- catch{return {approved:true,reason:'',checked:false};}
+ try{const out=await env.AI.run(env.FORUM_MODEL||FORUM_MODEL,{messages:[{role:'system',content:TEXT_PROMPT+' /no_think'},{role:'user',content:text}],max_tokens:8,temperature:0});answer=String(out?.response??out?.choices?.[0]?.message?.content??'');}
+ catch{return unread(text);}
  const word=answer.replace(/<think>[\s\S]*?<\/think>/g,'').trim().toUpperCase().replace(/[^A-Z]/g,'');
  for(const[k,v]of Object.entries(VERDICTS))if(word.startsWith(k))return {approved:false,reason:v,checked:true};
- return {approved:true,reason:'',checked:word==='SAFE'};
+ return word==='SAFE'?{approved:true,reason:'',checked:true}:unread(text);
 }
 
 /* ---- helpers -------------------------------------------------------------------------------------------------- */
@@ -171,7 +175,7 @@ async function writeGuard(request,env,ip,now,ctx,kind){
 export async function forumPost(request,env,ip,now,ctx){
  const g=await writeGuard(request,env,ip,now,ctx,'forum-post');if(g.error)return g.error;
  const checked=validatePost(g.value);if(!checked.ok)return ctx.fail(checked.error);const v=checked.value;
- const verdict=await moderateText(env,v.title+'\n\n'+v.body);if(!verdict.approved)return ctx.fail(verdict.reason,422);
+ const verdict=await moderateText(env,v.title+'\n\n'+v.body);if(!verdict.approved)return refuse(ctx,verdict);
  if(!await claimImages(env,g.me,v.images))return ctx.fail('INVALID_IMAGES');
  const id=newId(),t=sec(now),name=await nameOf(env,g.me);
  await env.DB.batch([env.DB.prepare('INSERT INTO forum_posts(id,author,name,title,body,tag,game_key,game_title,engine,replies,created_at,active_at,deleted,ip_hash,images) VALUES(?,?,?,?,?,?,?,?,?,0,?,?,0,?,?)').bind(id,g.me,name,v.title,v.body,v.tag,v.gameKey,v.game,v.engine,t,t,ip,v.images.length?JSON.stringify(v.images):''),...attach(env,v.images,id)]);
@@ -184,7 +188,7 @@ export async function forumReply(request,env,ip,now,ctx,id){
  const checked=validateReply(g.value);if(!checked.ok)return ctx.fail(checked.error);
  const post=await env.DB.prepare('SELECT id,replies FROM forum_posts WHERE id=? AND deleted=0').bind(id).first();if(!post)return ctx.fail('NOT_FOUND',404);
  if(post.replies>=FORUM.replies)return ctx.fail('THREAD_FULL',409);
- const verdict=await moderateText(env,checked.value.body);if(!verdict.approved)return ctx.fail(verdict.reason,422);
+ const verdict=await moderateText(env,checked.value.body);if(!verdict.approved)return refuse(ctx,verdict);
  if(!await claimImages(env,g.me,checked.value.images))return ctx.fail('INVALID_IMAGES');
  const rid=newId(),t=sec(now),pics=checked.value.images;
  await env.DB.batch([env.DB.prepare('INSERT INTO forum_replies(id,post_id,author,name,body,created_at,deleted,ip_hash,images) VALUES(?,?,?,?,?,?,0,?,?)').bind(rid,id,g.me,await nameOf(env,g.me),checked.value.body,t,ip,pics.length?JSON.stringify(pics):''),...attach(env,pics,rid),

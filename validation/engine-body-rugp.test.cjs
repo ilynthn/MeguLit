@@ -17,6 +17,17 @@ test('满屏日记：一页好几句，后一句来了前面的都还在原位�
  B.receive(g.hook,'ToMe_DRAWRUN engine=rugp cleared=3');
  assert.deepEqual(g.page().lines,[]);
 });
+/* マブラヴ（Muv-Luv）的日记页：24 px 的比例字体，汉字占 25 px，假名 15 到 25 px，数字 17 px。下面的字宽是实机记录里的 */
+const WIDE={ど:22,う:18,し:19,よ:21,'～':25,'、':17,'。':17,死:25,ぬ:25,気:25,で:22,勉:25,強:25,て:22,や:25,る:21,ん:24,だ:23,か:25,ら:20,'！':25,寝:25,'２':17,'５':17,月:25,日:25,'（':13,雨:25,'）':13};
+test('比例字体：一页上每一行都按引擎报的字号画，不跟着这一行碰巧有哪些字变大变小',t=>{
+ const g=live(t,unseeded(),{client:[1024,600]}),rows=['２月２５日（雨）','どうしよ～、どうしよ～。','死ぬ気で勉強してやるんだから！','寝る！！'];
+ rows.forEach((text,i)=>{
+  let x=88;const pen=[...text].map(c=>{const at=`${x},${24+i*28},${WIDE[c]}`;x+=WIDE[c];return at;}).join(';');
+  B.receive(g.hook,`ToMe_DRAWRUN engine=rugp body=${i+1} at=0 canvas=1024,600 size=24 color=ffffffff pen=${pen} text=${text}`);
+ });
+ /* emBox: the size the letters are drawn at, as a part of the game's 24 px box */
+ assert.deepEqual(g.page().lines.map(l=>[l.text,l.emBox]),rows.map(text=>[text,1]));
+});
 test('有种子的两部照旧：不向引擎侧要求藏正文',()=>{
  for(const id of ['muv-luv','muv-luv-alternative']){
   const seed=JSON.parse(read(`The Seed/rugp/${id}/game.json`)),p=Profiles.profileFor({engine:'rugp',exe:'D:/g/Known.exe',officialGame:seed.settings});

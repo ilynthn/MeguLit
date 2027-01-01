@@ -145,8 +145,11 @@ public static partial class HookBridge {
   }
  }
  // The same streams the glyph hide (E667) serves: the selected stream without write-back, with replacement on or probing.
- static volatile bool CoverOff; /* the user switched hiding off (Alt+H): glyph mode blank alone hides nothing any more, the next line is the game's own again */
- static bool GpuWanted(){lock(Gate){Candidate c;bool blank=GlyphMode=="blank";return !GpuSact2Ready&&!HookTarget.ChineseText&&Enabled&&(ReplacementEnabled||ProbeWanted||blank&&!(ProfileGpuHold&&CoverOff))&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||RememberedHide(c)||blank&&GdiProbeable(c)||ConvertedLine(c)||GlyphMode=="dot"&&GlyphAll);}} /* 2026-11-15 (沙耶の唄 with in-place drawing on: nothing was hidden): 文字显示 in place sends glyph mode blank, which means the line must vanish;
+ static volatile bool CoverOff=Environment.GetEnvironmentVariable("MEGULIT_COVER_OFF")=="1"; /* MeguLit's layer is not on the screen (Alt+H, no window bound, its page not up): glyph mode blank alone hides nothing any more, the next line is the game's own again */
+ /* The reader says so itself, and a bridge is started with it. It used to be read off the reason the hide was switched off for: after Alt+H and a
+    restart of the game the new bridge never had a hide to switch off, so it heard nothing, and neither the game nor MeguLit showed the line (2027-01-01). */
+ static void SetCover(bool on){CoverOff=!on;if(!on){if(!GpuWanted())GpuDisarm();return;}string last=GpuLastText;if(!GpuSent&&!SkipHeld&&!String.IsNullOrEmpty(last)&&GpuWanted())GpuLine(last);}
+ static bool GpuWanted(){lock(Gate){Candidate c;bool blank=GlyphMode=="blank";return !GpuSact2Ready&&!HookTarget.ChineseText&&Enabled&&(ReplacementEnabled||ProbeWanted||blank&&!CoverOff)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||RememberedHide(c)||blank&&GdiProbeable(c)||ConvertedLine(c)||GlyphMode=="dot"&&GlyphAll);}} /* 2026-11-15 (沙耶の唄 with in-place drawing on: nothing was hidden): 文字显示 in place sends glyph mode blank, which means the line must vanish;
     a game whose glyphs the font layer cannot blank (rasterised once and reused) is hidden here instead, also without replacement or probe. */ /* text-arch: in ①'s dot mode (compositor) the GDI probe is never switched on, the stream is still the dialogue */
  static int GpuWantLog=-1;static string GpuPageLog="";static volatile bool GpuPageOn;
  /* hide.gpuPageAdds: a page keeps its sentences. Those that came while the original was shown stand on it when it is hidden again (Alt+H, two
