@@ -1962,11 +1962,13 @@
        margin gave two anchors one character apart, and the line jumped sideways at every change between them. On the same row a
        start up to about one and a half characters off is the same text box: the anchor keeps the leftmost (one move at most) */
     else if (anchor && Math.abs(a[1] - anchor[1]) <= Math.max(6, size * .6) && Math.abs(a[0] - anchor[0]) <= size * 1.6) a = [Math.min(a[0], anchor[0]), anchor[1]];
-    const pitch = line?.engine === 'gpu' && !line.fallback ? rowPitch(got, size) : 0, wide = clientWide(), before = gpuPitch * wide;
+    /* placement.gameRowPitch: the game's row pitch and foot only where the profile asks for them (a calibrated game keeps the reader's rows) */
+    const gameRows = line?.engine === 'gpu' && !line.fallback && profileOn('placement.gameRowPitch');
+    const pitch = gameRows ? rowPitch(got, size) : 0, wide = clientWide(), before = gameRows ? gpuPitch * wide : 0;
     if (pitch) gpuPitch = pitch / wide;
     a.mid = held && held[1] === a[1] && Number.isFinite(held.mid) && Number.isFinite(mid) ? held.mid : mid;
     anchor = a; anchor.estimated = false; anchor.center = Number.isFinite(center); anchor.size = size; anchor.gpu = line?.engine === 'gpu' && !line.fallback; anchorLine = lineKey;
-    anchor.pitch = anchor.gpu ? pitch || before : 0; anchor.foot = anchor.gpu ? Math.max(...got.map(b => b[1] + b[3])) : 0;
+    anchor.pitch = gameRows ? pitch || before : 0; anchor.foot = gameRows ? Math.max(...got.map(b => b[1] + b[3])) : 0;
     /* what pin() asks of a learned place; listed: the game's row pitch, for choices in one string (core/layout-learn.cjs listed) */
     anchor.kept = onItsPlace(); anchor.listed = anchor.kept && line.listed ? Math.min(...got.map(b => b[1] - top).filter(d => d > size * .5)) : 0; if (!Number.isFinite(anchor.listed)) anchor.listed = 0;
     anchorLimit = map.bounds[3] - (median(got.map(b => b[3])) || size) * 1.3;
