@@ -386,7 +386,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   const old=items.get(m.id),hadCn=!!old?.querySelector('.megulit-art-cn');if(old){items.delete(m.id);old.remove();}
   const rows=Array.isArray(m.rows)?m.rows.filter(r=>r&&typeof r.text==='string'&&r.text.trim()&&Number.isFinite(r.x)&&Number.isFinite(r.y)):[];
   if(!rows.length)return;
-  const g=geo(m),item=document.createElement('div');item.className='megulit-art-item';item.dataset.artId=String(m.id);item.artMessage=m;if(m.speech===true)item.dataset.speech='';
+  const g=geo(m),item=document.createElement('div');item.className='megulit-art-item';item.dataset.artId=String(m.id);item.artMessage=m;if(m.speech===true)item.dataset.speech='';if(m.role==='choice')item.dataset.choice='';/* the game's to pick (interaction.js) */
   const l=look();
   if(m.controlLabel){showControlLabel(m,rows[0],g,item);return;}
   const menu=m.source==='engine'&&m.role==='menu';

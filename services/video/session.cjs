@@ -91,7 +91,7 @@ class Session {
       if (!drawn || this.facts.container === 'other') throw Error(HEVC.test(codec) ? 'VIDEO_HEVC_UNSUPPORTED' : 'VIDEO_FORMAT_UNSUPPORTED');
       facts.silent = true;
     }
-    const tap = !stream.file && this.embedded.some(one => one.text) ? aligned => new SubtitleTap(this.facts.info, cue => this.take(cue), { aligned }) : null;
+    const tap = !stream.file && this.embedded.some(one => one.text) ? at => new SubtitleTap(this.facts.info, cue => this.take(cue), { aligned: at === 0, at, spans: stream.spans ??= [] }) : null;
     if (!stream.file && this.facts.info?.indexAt && this.seekable !== false) { this.index ??= remoteIndex(stream.client, stream.href, this.facts.info.indexAt, this.abort.signal); this.origin = stream; if (tap) void this.complete(); }
     return this.opened({ ...stream, type: this.facts.type || stream.type, checked: true, patches: chosen ? this.facts.patches(chosen.id) : [], tap, index: this.index }, facts);
   }

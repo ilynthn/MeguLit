@@ -1,6 +1,6 @@
 @echo off
 rem Self-test of hide layer 4 (MeguLitGpu32/64.dll): x86 and x64 hosts, Direct3D 9 (DrawPrimitiveUP, vertex buffer with
-rem transforms, indexed, vertex declaration + vertex shader with one triangle fan per glyph), Direct3D 11 (NDC positions, guessed input layout), OpenGL (GLSL + vertex buffer; fixed function + client arrays)
+rem transforms, indexed, vertex declaration + vertex shader with one triangle fan per glyph), Direct3D 11 (NDC positions, guessed input layout), OpenGL (GLSL + vertex buffer, letters off the middle of their cells; fixed function + client arrays)
 rem and GDI blits; font dots at the source (fontdotshost: EENZ / BMP glyph sheets served dotted through the file APIs). Usage: run.cmd [dll folder]   (default native\). Exit code 0 = all passed.
 setlocal
 cd /d "%~dp0"
@@ -41,7 +41,7 @@ set FAIL=0
 call "%~dp0run-scope.cmd" || set FAIL=1
 "%OUT%\replay32.exe" --check "%~dp0replay-fixtures" || set FAIL=1
 "%OUT%\replay.exe" --check "%~dp0replay-fixtures" || set FAIL=1
-for %%m in (d3d9-up d3d9-vb d3d9-ivb d3d9-quad4 d3d9-decl d3d11 d3d11-index gl gl-ff gl-batch gdi) do (
+for %%m in (d3d9-up d3d9-vb d3d9-ivb d3d9-quad4 d3d9-decl d3d11 d3d11-index d3d11-bytes d3d11-floats d3d11-plain gl gl-lean gl-ff gl-batch gdi) do (
  "%OUT%\host32.exe" "%DLLS%\MeguLitGpu32.dll" %%m || set FAIL=1
  "%OUT%\host64.exe" "%DLLS%\MeguLitGpu64.dll" %%m || set FAIL=1
 )

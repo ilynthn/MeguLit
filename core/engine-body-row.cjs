@@ -53,9 +53,34 @@ function layout(h,text,canvas){
  if(!client||r.x<0||r.y<0||r.x*2>=client[0]||r.y+r.size>client[1])return null;
  return {client:client.slice(),x:r.x,y:r.y,w:client[0]-2*r.x,h:client[1]-r.y,size:r.size};
 }
+/* 2027-01-01 (S25, Artemis: 「クイックロードしますか？」 of the game's own box stood in the message window as the line for half a second): the engine
+   has said which layer its message window writes in (the native hook's `learned ... line=<layer>`), and the words that came as a line stand,
+   whole, in a layer of another window. They wait for the scene probe, which takes as long to see a page over the line. A page came, or the words
+   left with their window: they were the game's own and are not read. Neither: this game has a second message window, the line is given and
+   that window is not asked about again. Nothing is held before the message window is known. */
+const ASIDE_MS=1500,rootOf=id=>String(id).split('.')[0];
+function learned(h,engine,text){
+ if(!on(h))return;
+ const id=/(?:^| )line=([0-9A-Za-z._-]{1,23})(?: |$)/.exec(String(text))?.[1];state(h).home=id&&id!=='-'?{engine,root:rootOf(id)}:null;
+}
+const stands=(S,engine,line)=>[...S.rows.values()].find(r=>r.engine===engine&&r.shown&&!r.hidden&&flat(r.text)===line);
+function aside(h,m,give){
+ const S=on(h)?h.engineBodyRows:null;if(!S?.home||(m?.origin||'live')!=='live'||typeof m.text!=='string')return false;
+ const held=S.aside,line=flat(m.text);if(held?.line===line)return true;
+ const row=line?stands(S,S.home.engine,line):null,root=row&&rootOf(row.id);
+ clearTimeout(held?.timer);S.aside=null;
+ if(!row||root===S.home.root||S.windows?.has(root))return false;
+ const mine=S.aside={line};h.trace?.('not the message window: '+row.id+' holds the words, they wait');
+ mine.timer=setTimeout(()=>{
+  if(h.engineBodyRows!==S||S.aside!==mine)return;S.aside=null;
+  if(h.pageOver===true||h.sceneAway===true||!stands(S,row.engine,line)){h.trace?.('not the message window: a page of the game, not read');return;}
+  (S.windows??=new Set()).add(root);give();
+ },ASIDE_MS);mine.timer.unref?.();
+ return true;
+}
 function reset(h){
  const S=h.engineBodyRows;h.engineBodyRows=null;if(!S)return;
- clearTimeout(S.timer);
+ clearTimeout(S.timer);clearTimeout(S.aside?.timer);
  if(!S.said)h.emit({type:'hookDialog',engine:'engine-body',visible:true,settled:true});
 }
-module.exports={receive,layout,reset,SETTLE_MS};
+module.exports={receive,layout,learned,aside,reset,SETTLE_MS,ASIDE_MS};

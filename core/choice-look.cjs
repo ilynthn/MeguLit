@@ -67,6 +67,8 @@ function found(h,m){
  let items=Array.isArray(m.items)?m.items:[];
  h.trace?.('choice look '+String(m.status||'')+' '+JSON.stringify(items.map(i=>i.text))+(Array.isArray(m.ms)?' ms='+m.ms.join('/'):''));
  if(m.id>0&&m.id!==h.choiceLookId)return;
+ /* KiriKiri, a save loaded right at its options: only the script's own options count, and a menu of the game is none of them */
+ if(h.krkrChoicePage?.watching){const own=items.length<2||items.some(i=>MENU.test(String(i.text).replace(/\s/g,'')))?null:scripted(h,items);require('./krkr-choice-page.cjs').seen(h,m,own);return;}
  /* under a page of the game the options are out of sight, not gone: they come back with the line when it closes */
  if(items.length<2){if(h.pageOver!==true&&h.choiceLooked&&h.state?.hookChoices)h.clearChoices('choices no longer on screen');return;}
  if(!wanted(h))return;

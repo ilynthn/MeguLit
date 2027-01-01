@@ -223,6 +223,32 @@ test('what the text setters say beside the followed component is no line, until 
   assert.equal(r.said().at(-1), '影の付いた文字です。');
 });
 
+/* 2027-01-01 (player, 逆転裁判123 成歩堂セレクション（逆转裁判123）): every row of the window is a component of its own, and the game's typewriter
+   (MessageText.Append, one letter at a time) gives a stream that runs on over rows and pages. Its pieces took the place of the sentence and were
+   drawn at the reader's own width and size */
+test('a window of one component per row is one sentence, each row in its place; the typewriter\'s stream does not take its place', t => {
+  const r = reader(t, bare), typed = text => r.stream(text, 'MessageText:Append');
+  const first = ['駅前で地図を買った。'], second = ['大通りの人に見られない', 'ように、裏の道を通った。'];
+  r.tell(cells('line', 1, first));
+  r.tell(gone('line', 1), cells('line', 2, second));
+  assert.deepEqual([r.said().at(-1), r.page(), r.boxes()], [second.join(''), [second.join('')], [[160, 500]]]);
+  typed(first[0] + second[0]);
+  assert.deepEqual([r.said(), r.page()], [[first[0], second.join('')], [second.join('')]], 'the end of one page and the start of the next');
+  typed('地図を買った。' + second.join(''));
+  assert.deepEqual([r.said().length, r.page()], [2, [second.join('')]]);
+  typed('遠くで鐘が鳴った。');
+  assert.equal(r.said().at(-1), '遠くで鐘が鳴った。', 'other words still come from a stream');
+});
+
+test('a piece of the typewriter that came before its second page was told is dropped with it', t => {
+  const r = reader(t, bare), first = '駅前で地図を買った。', second = '大通りの人に見られない';
+  r.tell(cells('line', 1, [first]));
+  r.hook.sourcePage({ sourceName: 'MessageText:Append', origin: 'live', text: first + second }, 'game');
+  t.mock.timers.tick(200);
+  r.tell(gone('line', 1), cells('line', 2, [second, 'ように、裏の道を通った。']));
+  assert.deepEqual(r.said(), [first, second + 'ように、裏の道を通った。']);
+});
+
 /* 2026-12-24 (live): the game's script commands ("ui.menu", "flg") passed for the labels of another screen, and a line read for 12 s went */
 test('a line that stands is not taken for a screen that was left; one gone with the menu is back whole after it', async t => {
   const r = reader(t, bare), line = 'こちらのメニューでは記録を見られる。';

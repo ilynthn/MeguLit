@@ -37,6 +37,9 @@
 // GL 1.1 entry points from the game's own opengl32.dll (never imported: a Direct3D game must not load OpenGL).
 static void(WINAPI *pglGetIntegerv)(GLenum, GLint *); static GLboolean(WINAPI *pglIsEnabled)(GLenum); static void(WINAPI *pglGetPointerv)(GLenum, void **);
 static void(WINAPI *pglGetFloatv)(GLenum, GLfloat *); static void(WINAPI *pglGetTexLevelParameteriv)(GLenum, GLint, GLenum, GLint *);
+static void(WINAPI *pglGetTexImage)(GLenum, GLint, GLenum, GLenum, GLvoid *); static void(WINAPI *pglPixelStorei)(GLenum, GLint);
+#define glGetTexImage pglGetTexImage
+#define glPixelStorei pglPixelStorei
 #define glGetIntegerv pglGetIntegerv
 #define glIsEnabled pglIsEnabled
 #define glGetPointerv pglGetPointerv
@@ -59,7 +62,7 @@ static PFGetVertexAttribiv GlGetVertexAttribiv; static PFGetVertexAttribPointerv
 typedef void(WINAPI *PFGetAttachment)(GLenum, GLenum, GLenum, GLint *); static PFGetAttachment GlGetAttachment;
 typedef void(WINAPI *PFActiveTexture)(GLenum); static PFActiveTexture GlActiveTexture;
 static volatile LONG GlResolved; static unsigned GlBackW, GlBackH;
-struct GlProg { int pos = -1, uv = -1, pick = -1; }; // pick: which of the textures at hand a vertex takes (a batch of pictures)
+struct GlProg { int pos = -1, uv = -1, pick = -1, col = -1; }; // pick: which of the textures at hand a vertex takes (a batch of pictures)
 static std::map<GLuint, GlProg> GlProgs;
 struct GlMap { GLuint buf; void *ptr; size_t off, len; };
 static std::vector<GlMap> GlMaps;
@@ -101,7 +104,7 @@ static GlProg ProgOf(GLuint p) {
  GlProg r; if (!GlGetActiveAttrib || !GlGetProgramiv || !GlGetAttribLocation) return r; GLint n = 0; GlGetProgramiv(p, GL_ACTIVE_ATTRIBUTES, &n);
  for (GLint i = 0; i < n && i < 32; i++) { char name[128] = {}; GLsizei len = 0; GLint size = 0; GLenum type = 0; GlGetActiveAttrib(p, (GLuint)i, sizeof name - 1, &len, &size, &type, name); std::string s(name); for (auto &c : s) c = (char)tolower((unsigned char)c);
   GLint loc = GlGetAttribLocation(p, name); if (loc < 0) continue; bool f2 = type == 0x8B50 /* VEC2 */ || type == 0x8B51 || type == 0x8B52;
-  if (r.pos < 0 && f2 && s.find("pos") != std::string::npos) r.pos = loc; else if (r.uv < 0 && type == 0x8B50 && (s.find("tex") != std::string::npos || s.find("uv") != std::string::npos || s.find("coord") != std::string::npos)) r.uv = loc; else if (r.pick < 0 && type == GL_FLOAT && s.find("tex") != std::string::npos) r.pick = loc; }
+  if (r.pos < 0 && f2 && s.find("pos") != std::string::npos) r.pos = loc; else if (r.uv < 0 && type == 0x8B50 && (s.find("tex") != std::string::npos || s.find("uv") != std::string::npos || s.find("coord") != std::string::npos)) r.uv = loc; else if (r.pick < 0 && type == GL_FLOAT && s.find("tex") != std::string::npos) r.pick = loc; else if (r.col < 0 && type == 0x8B52 && (s.find("color") != std::string::npos || s.find("colour") != std::string::npos)) r.col = loc; }
  Guard g; GlProgs[p] = r; return r;
 }
 struct GlAttr { const unsigned char *base; size_t avail; unsigned stride, size; };
@@ -113,6 +116,16 @@ static bool GlAttrib(GLuint idx, GlAttr &a, GLint least = 2) {
  else { if (!ptr) return false; a.base = (const unsigned char *)ptr; a.avail = (size_t)-1; }
  return true;
 }
+// the colour a vertex brings along (OPT ink): four floats or four bytes, red first
+struct GlColour { GlAttr a = {}; bool bytes = false, on = false;
+ void Of(int loc) { if (loc < 0) return; if (GlAttrib((GLuint)loc, a, 4)) { on = a.size == 4; return; }
+  GLint en = 0, sz = 0, ty = 0, st = 0, buf = 0, norm = 0; void *ptr = NULL; const GLuint i = (GLuint)loc; GlGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_ENABLED, &en); GlGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_SIZE, &sz); GlGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_TYPE, &ty); GlGetVertexAttribiv(i, 0x886A /* NORMALIZED */, &norm);
+  if (!en || sz != 4 || ty != GL_UNSIGNED_BYTE || !norm) return; GlGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_STRIDE, &st); GlGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &buf); GlGetVertexAttribPointerv(i, GL_VERTEX_ATTRIB_ARRAY_POINTER, &ptr);
+  a.size = 4; a.stride = st ? (unsigned)st : 4; if (buf) { auto it = Buffers.find(GlKey((GLuint)buf)); const size_t off = (size_t)ptr; if (it == Buffers.end() || off >= it->second.data.size()) return; a.base = &it->second.data[off]; a.avail = it->second.data.size() - off; } else { if (!ptr) return; a.base = (const unsigned char *)ptr; a.avail = (size_t)-1; }
+  bytes = on = true; }
+ bool At(size_t v, unsigned &out) const { const size_t o = v * a.stride; if (!on || (a.avail != (size_t)-1 && o + (bytes ? 4 : 16) > a.avail)) return false; unsigned c[4];
+  if (bytes) for (int i = 0; i < 4; i++) c[i] = a.base[o + i]; else { float f[4]; memcpy(f, a.base + o, 16); for (int i = 0; i < 4; i++) { if (!(f[i] >= 0 && f[i] <= 1.001f)) return false; c[i] = (unsigned)((std::min)(f[i], 1.0f) * 255 + 0.5f); } }
+  out = c[3] << 24 | c[0] << 16 | c[1] << 8 | c[2]; return true; } };
 static bool GlFixed(GLenum arr, GLenum sizeQ, GLenum typeQ, GLenum strideQ, GLenum ptrQ, GLenum bufQ, GlAttr &a) {
  if (!glIsEnabled(arr)) return false; GLint sz = 0, ty = 0, st = 0, buf = 0; void *ptr = NULL; glGetIntegerv(sizeQ, &sz); glGetIntegerv(typeQ, &ty); glGetIntegerv(strideQ, &st); glGetIntegerv(bufQ, &buf); glGetPointerv(ptrQ, &ptr);
  if (ty != GL_FLOAT || sz < 2) return false; a.size = (unsigned)sz; a.stride = st ? (unsigned)st : (unsigned)sz * 4;
@@ -123,9 +136,9 @@ static bool GlFixed(GLenum arr, GLenum sizeQ, GLenum typeQ, GLenum strideQ, GLen
 // Quads of one draw (vertex i through idx(i)); out-of-range or unknown layout = not decoded.
 template <class F> static bool QuadsGL(GLenum mode, GLsizei count, F idx, std::vector<Quad> &out, void *&tex, unsigned &tw, unsigned &th, void *&rt, unsigned &rw, unsigned &rh) {
  unsigned per = mode == GL_TRIANGLES ? 6 : mode == GL_QUADS ? 4 : (mode == GL_TRIANGLE_STRIP || mode == GL_TRIANGLE_FAN) && count == 4 ? 4 : 0; if (!per || count <= 0 || count % per) return false;
- GLint prog = 0; glGetIntegerv(GL_CURRENT_PROGRAM, &prog); GlAttr P = {}, U = {}; bool fixed = prog == 0;
+ GLint prog = 0; glGetIntegerv(GL_CURRENT_PROGRAM, &prog); GlAttr P = {}, U = {}; GlColour C; bool fixed = prog == 0;
  { Guard g;
-  if (!fixed) { if (!GlGetVertexAttribiv || !GlGetVertexAttribPointerv) return false; GlProg pr = ProgOf((GLuint)prog); if (pr.pos < 0 || pr.uv < 0 || !GlAttrib((GLuint)pr.pos, P) || !GlAttrib((GLuint)pr.uv, U)) return false; }
+  if (!fixed) { if (!GlGetVertexAttribiv || !GlGetVertexAttribPointerv) return false; GlProg pr = ProgOf((GLuint)prog); if (pr.pos < 0 || pr.uv < 0 || !GlAttrib((GLuint)pr.pos, P) || !GlAttrib((GLuint)pr.uv, U)) return false; if (Learner.ink) C.Of(pr.col); }
   else { if (!GlFixed(GL_VERTEX_ARRAY, GL_VERTEX_ARRAY_SIZE, GL_VERTEX_ARRAY_TYPE, GL_VERTEX_ARRAY_STRIDE, GL_VERTEX_ARRAY_POINTER, GL_VERTEX_ARRAY_BUFFER_BINDING, P) || !GlFixed(GL_TEXTURE_COORD_ARRAY, GL_TEXTURE_COORD_ARRAY_SIZE, GL_TEXTURE_COORD_ARRAY_TYPE, GL_TEXTURE_COORD_ARRAY_STRIDE, GL_TEXTURE_COORD_ARRAY_POINTER, GL_TEXTURE_COORD_ARRAY_BUFFER_BINDING, U)) return false; }
  }
  GLint vp[4] = {}; glGetIntegerv(GL_VIEWPORT, vp); GLint fbo = 0; glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
@@ -140,7 +153,7 @@ template <class F> static bool QuadsGL(GLenum mode, GLsizei count, F idx, std::v
   if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(u[0]) || !std::isfinite(u[1])) return false; if (std::fabs(x) > 1.01f || std::fabs(y) > 1.01f) ndc = false;
   c[i * 4] = x; c[i * 4 + 1] = y; c[i * 4 + 2] = u[0]; c[i * 4 + 3] = u[1]; }
  if (haveM || ndc) { float fh = fbo ? (float)vp[3] + vp[1] : (float)GlBackH; for (GLsizei i = 0; i < count; i++) { float sx = vp[0] + (c[i * 4] + 1) * 0.5f * vp[2], sy = vp[1] + (c[i * 4 + 1] + 1) * 0.5f * vp[3]; c[i * 4] = sx; c[i * 4 + 1] = fh - sy; } }
- for (GLsizei q = 0; q < count; q += per) { Quad x; x.x0 = x.y0 = x.u0 = x.v0 = 1e30f; x.x1 = x.y1 = x.u1 = x.v1 = -1e30f; x.first = (unsigned)(q / per);
+ for (GLsizei q = 0; q < count; q += per) { Quad x; x.x0 = x.y0 = x.u0 = x.v0 = 1e30f; x.x1 = x.y1 = x.u1 = x.v1 = -1e30f; x.first = (unsigned)(q / per); if (C.on) x.hasCol = C.At(idx(q), x.col);
   for (GLsizei i = q; i < q + (GLsizei)per; i++) { x.x0 = (std::min)(x.x0, c[i * 4]); x.y0 = (std::min)(x.y0, c[i * 4 + 1]); x.x1 = (std::max)(x.x1, c[i * 4]); x.y1 = (std::max)(x.y1, c[i * 4 + 1]); x.u0 = (std::min)(x.u0, c[i * 4 + 2]); x.v0 = (std::min)(x.v0, c[i * 4 + 3]); x.u1 = (std::max)(x.u1, c[i * 4 + 2]); x.v1 = (std::max)(x.v1, c[i * 4 + 3]); }
   float lean = 0; for (GLsizei i = q; i < q + (GLsizei)per; i++) lean += (c[i * 4 + 1] - (x.y0 + x.y1) / 2) * (c[i * 4 + 3] - (x.v0 + x.v1) / 2); x.vUp = lean < 0;
   out.push_back(x); }
@@ -186,6 +199,15 @@ template <class F> static void GlPictures(GLenum mode, GLsizei count, F idx) {
   if (tex) { Guard g; GlFollow(tex, tw, th, rt, rh, { q[i] }); } }
  if (named) GlActiveTexture((GLenum)own);
 }
+// Where the letters stand in the cells of the sheet at hand (Learner.Measure). Read only; how the game reads pixels back is set again.
+static void GlSheet(void *tex, unsigned tw, unsigned th, const std::vector<Quad> &q) {
+ if (!pglGetTexImage || !pglPixelStorei || Learner.texRt || !Learner.WantsLean(tex, tw, th, q, GetTickCount())) return;
+ GLint pack = 0; glGetIntegerv(0x88ED /* PIXEL_PACK_BUFFER_BINDING */, &pack); if (pack) return; // it would be written into the game's buffer
+ const GLenum how[4] = { GL_PACK_ROW_LENGTH, GL_PACK_SKIP_ROWS, GL_PACK_SKIP_PIXELS, GL_PACK_SWAP_BYTES }; GLint was[4] = {}; for (int i = 0; i < 4; i++) { glGetIntegerv(how[i], &was[i]); if (was[i]) glPixelStorei(how[i], 0); }
+ std::vector<unsigned char> px((size_t)tw * th * 4); glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+ for (int i = 0; i < 4; i++) if (was[i]) glPixelStorei(how[i], was[i]);
+ Learner.Measure(tex, tw, th, q, px.data());
+}
 static std::vector<int> DecideGL(std::vector<Quad> &q, void *tex, unsigned tw, unsigned th, void *rt, unsigned rw, unsigned rh, const char *kind, GLsizei count) {
  std::vector<int> drop; void *target = GlTargetTexture(rt); Guard g;
  if (Diag) { int gl = 0; for (auto &x : q) if (GlyphLike(x, tw, th)) gl++; if (Frame % 300 == 0 || (gl && Frame % 10 == 0)) Log("F%u %s rt=%p(%ux%u) tex=%p(%ux%u) n=%d q=%u g=%d [%.0f,%.0f %.0fx%.0f uv %.3f,%.3f %.3fx%.3f]", Frame, kind, rt, rw, rh, tex, tw, th, (int)count, (unsigned)q.size(), gl, q.empty() ? 0 : q[0].x0, q.empty() ? 0 : q[0].y0, q.empty() ? 0 : q[0].x1 - q[0].x0, q.empty() ? 0 : q[0].y1 - q[0].y0, q.empty() ? 0 : q[0].u0, q.empty() ? 0 : q[0].v0, q.empty() ? 0 : q[0].u1 - q[0].u0, q.empty() ? 0 : q[0].v1 - q[0].v0); }
@@ -194,6 +216,7 @@ static std::vector<int> DecideGL(std::vector<Quad> &q, void *tex, unsigned tw, u
  if (!rt) { auto it = Textures.find(tex); if (it != Textures.end() && it->second.rt) { LearnComposite(tex, q); return drop; } }
  if (rt) { TexInfo ti = { rw, rh, D3DFMT_UNKNOWN, true }; Textures[rt] = ti; }
  if (GlTargetMap && count != 4) { GlDrawnInto(target, rt, rh); GlFollow(tex, tw, th, rt, rh, q); }
+ GlSheet(tex, tw, th, q);
  return LearnDraw(tex, tw, th, rt, rw, rh, GlBackW, GlBackH, q, GetTickCount());
 }
 typedef void(WINAPI *DrawArraysF)(GLenum, GLint, GLsizei);
@@ -229,6 +252,7 @@ static BOOL WINAPI HSwapBuffers(HDC dc) {
 static int InstallGL(HMODULE gl) {
  *(FARPROC *)&pglGetIntegerv = GetProcAddress(gl, "glGetIntegerv"); *(FARPROC *)&pglIsEnabled = GetProcAddress(gl, "glIsEnabled"); *(FARPROC *)&pglGetPointerv = GetProcAddress(gl, "glGetPointerv");
  *(FARPROC *)&pglGetFloatv = GetProcAddress(gl, "glGetFloatv"); *(FARPROC *)&pglGetTexLevelParameteriv = GetProcAddress(gl, "glGetTexLevelParameteriv");
+ *(FARPROC *)&pglGetTexImage = GetProcAddress(gl, "glGetTexImage"); *(FARPROC *)&pglPixelStorei = GetProcAddress(gl, "glPixelStorei");
  if (!pglGetIntegerv || !pglIsEnabled || !pglGetPointerv || !pglGetFloatv || !pglGetTexLevelParameteriv) return 0;
  int n = 0; auto h = [&](HMODULE m, const char *name, void *hook, void **orig) { void *t = m ? (void *)GetProcAddress(m, name) : NULL; if (t && MH_CreateHook(t, hook, orig) == MH_OK && MH_QueueEnableHook(t) == MH_OK) n++; };
  h(gl, "glDrawArrays", (void *)HglDrawArrays, (void **)&OglDrawArrays); h(gl, "glDrawElements", (void *)HglDrawElements, (void **)&OglDrawElements);

@@ -111,13 +111,14 @@ function receive(hooks, record) {
     });
     return;
   }
-  hooks.engineLineRun.back = null;
+  hooks.engineLineRun.back = null; hooks.engineLineRun.choice = null;
   /* 2026-12-26 (a Ren'Py game started again): what the engine writes to its own log had passed for three lines without Japanese, so nothing was
      hidden, and the sentences the engine told after it never said otherwise: only the streams' lines were asked */
   if (KANA.test(record.text)) { hooks.languageCheck?.(record.text); hooks.japaneseGuard?.(record.text); }
   said.delete(key); said.set(key, record.text);
   if (said.size > KEPT) { const oldest = said.keys().next().value; said.delete(oldest); hooks.engineLineRun.cut.delete(oldest); }
   const { held } = hooks.engineLineRun;
+  if (held && runsOn(hooks.engineLineRun, held.message.text)) drop(hooks.engineLineRun);
   if (held && says(hooks.engineLineRun, held.message.text, key)) drop(hooks.engineLineRun);
   const grew = before && record.text.startsWith(before) ? before.length : 0;
   hooks.deliverSource(hooks.originalTextFor(record.text), 'live', '', 0, { [OWN]: true, ...colored(hooks, record), ...(grew ? { continues: grew } : {}) });
@@ -129,6 +130,21 @@ function standing(hooks) { const state = run(hooks); return !!state && state.wat
 /* the engine gives this game's lines, from its first sentence until its reader loses them: what the bridge says of its own idle streams
    in the meantime is no word about the line */
 function speaks(hooks) { const state = run(hooks); return !!state && !state.lost && !state.quiet && state.said.size > 0; }
+
+/* The captions of a choice, as the engine reports them (role=choice). Their stream comes up to 1.3 s after them, in one piece or one by one. 2027-01-02
+   (陰キャラブコメ, a Ren'Py game nobody calibrated): it was read as a sentence and drawn a second time in the text window, where it stayed after the answer.
+   They are known until the engine tells its next sentence. */
+function caption(hooks, record) {
+  const state = run(hooks);
+  if (!state || record.role !== 'choice' || !record.text?.trim()) return;
+  if (state.choice?.line !== record.line) state.choice = { line: record.line, texts: new Map() };
+  state.choice.texts.set(record.id, flat(record.text));
+}
+function captioned(state, text) {
+  if (!state.choice) return false;
+  const all = words(text).join(''), texts = [...state.choice.texts.values()];
+  return all !== '' && (texts.includes(all) || texts.join('') === all);
+}
 
 /* the game took its sentence off the screen (a menu, the log): a line is not there until the engine tells one again */
 function away(hooks) { const state = run(hooks); return !!state?.away; }
@@ -159,6 +175,9 @@ function repeats(text, sentence) {
   return at >= 0 || all.includes(whole) && whole.length * 2 >= all.length;
 }
 
+/* 2027-01-01 (逆転裁判123 成歩堂セレクション（逆转裁判123）): a typewriter's stream runs on from one page of the window into the next, so a piece of it is
+   the end of one told sentence and the start of another. Where the hook watches the component itself such a piece is no line */
+const runsOn = (state, text) => state.watched && flat(text) !== '' && [...state.said.values()].slice(-RECENT).map(flat).join('').includes(flat(text));
 const says = (state, text, key) => [state.said.get(key), ...state.cut?.get(key) || []].some(sentence => repeats(text, sentence));
 
 function drop(state) {
@@ -197,7 +216,9 @@ function shouldBlock(hooks, message, origin) {
   if (!state?.said.size) return waits(hooks, message, origin);
   if (typeof message?.text !== 'string') return false;
   if ([...state.said.keys()].slice(-RECENT).some(key => says(state, message.text, key))) return true;
+  if (captioned(state, message.text)) return true;
   if ((state.sole || state.watched && WATCHED.test(message.sourceName || message.name || '')) && !state.lost) return true;
+  if (!state.lost && runsOn(state, message.text)) return true;
   if (origin || message[WAITED] || state.lost) return false;
   if (ahead(hooks, flat(message.text))) return true;
   if (state.quiet) return false;
@@ -216,4 +237,4 @@ function shouldBlock(hooks, message, origin) {
 }
 
 const own = message => message?.[OWN] === true;
-module.exports = { standing, speaks, away, placed, note, past, own, spoken, receive, lost, shouldBlock, enabled, active, HOLD_MS };
+module.exports = { standing, speaks, away, placed, note, past, own, spoken, receive, caption, lost, shouldBlock, enabled, active, HOLD_MS };

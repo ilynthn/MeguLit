@@ -43,7 +43,7 @@ test('录下来的原声是能放的 wav', async () => {
 });
 
 const LINES = Array.from({ length: 9 }, (_, at) => ({ start: 1 + at * 4, end: 4 + at * 4, text: ['今日はいい天気ですね', '一緒に散歩に行きませんか', '駅の前で待っています'][at % 3] + (at + 1) }));
-let book, edge, service, page, media, temp, home, expired = false, asked = 0;
+let book, edge, service, page, media, temp, home, expired = false, asked = 0, cutAt = 0, fourthAt = 0;
 before(async () => {
   if (!hasEdge) return;
   temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-video-player-'));
@@ -56,6 +56,7 @@ before(async () => {
   book = kit.pack('en', '1.0.0', rows => { rows.add('en', 'oewn', { word: 'line', pos: 'n', definitions: [{ gloss: 'a formation of people one behind another', ili: 'i1' }] }); rows.equivalent('i1', ['队伍']); });
   const made = sample({ seconds: 40, tracks: [{ language: 'zh', name: '国语', pitch: 300 }, { language: 'ja', name: '日本語', pitch: 600 }] });
   const mkv = made.mkv([{ language: 'ja', name: '日本語', lines: LINES }, { language: 'zh', name: '简体', lines: LINES.map((one, at) => ({ ...one, text: '这是中文第' + (at + 1) + '句' })) }, { language: 'en', name: 'English', lines: LINES.map((one, at) => ({ ...one, text: 'This is line ' + (at + 1) })) }, { language: 'ja', codec: 'pgs', lines: LINES.slice(0, 1) }]), hls = made.hls();
+  fourthAt = mkv.indexOf(Buffer.from(LINES[3].text)) - 2000;
   fs.writeFileSync(path.join(temp, '外挂.srt'), srt(LINES.map(one => ({ ...one, text: '中文' + one.text.at(-1) }))));
   media = http.createServer((req, res) => {
     if (req.url === '/study-en.zip') { asked++; res.writeHead(200, { 'Content-Length': book.data.length }); res.end(book.data); return; }
@@ -66,6 +67,8 @@ before(async () => {
     if (!data) { res.writeHead(404); res.end(); return; }
     const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''), start = range ? Number(range[1]) : 0, end = Math.min(data.length - 1, range?.[2] ? Number(range[2]) : Infinity);
     res.writeHead(range ? 206 : 200, { 'Content-Type': 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, ...(range ? { 'Content-Range': `bytes ${start}-${end}/${data.length}` } : {}) });
+    /* 画面放到第 4 句中间时断一次线：播放器自己从断的地方接着要 */
+    if (cutAt && range && start < cutAt && end > cutAt + 300000) { res.write(data.subarray(start, cutAt)); cutAt = 0; setTimeout(() => res.destroy(), 60); return; }
     res.end(data.subarray(start, end + 1));
   });
   await new Promise(done => media.listen(0, '127.0.0.1', done));
@@ -121,7 +124,10 @@ test('粘贴链接就播；三种语言同一句一起出；点词暂停，关�
   await until(`${V}?.currentTime>1.2&&${ROWS}[0].includes('天気')`, '放起来并且有内嵌日文字幕');
   assert.equal(await edge.evaluate('document.documentElement.outerHTML.includes("T1")||document.documentElement.outerHTML.includes("T2")||JSON.stringify(localStorage).includes("T1")'), false, '页面和本地存储里没有口令');
   /* 慢的机器上字幕层出来时可能已经放到后面的句子：正在放的是哪一句，两行就都得是那一句 */
-  const two = await rows(), nth = LINES.findIndex(line => line.text === two[0]); assert.ok(nth >= 0, JSON.stringify(two)); assert.deepEqual(two, [LINES[nth].text, `这是中文第${nth + 1}句`, ''], '默认双语：学的在上，母语在下');
+  /* 片头第 1 秒那句，慢的机器上它出来时页面还没拿到中文那条（字幕边放边读）：等到有一句两行都在，再对是不是同一句。
+     两行同一帧出现由 video-line-together 管 */
+  let two; for (let n = 0; n < 200 && !(two = await rows()).slice(0, 2).every(Boolean); n++) await sleep(50);
+  const nth = LINES.findIndex(line => line.text === two[0]); assert.ok(nth >= 0, JSON.stringify(two)); assert.deepEqual(two, [LINES[nth].text, `这是中文第${nth + 1}句`, ''], '默认双语：学的在上，母语在下');
   await tick('英语'); await until(`(r=>r[1]&&r[2].startsWith('This is line'))(${ROWS})`, '三种语言');
   const three = await rows(), at = three[0].at(-1); assert.deepEqual([three[1].match(/\d/)[0], three[2].at(-1)], [at, at], '三行是同一句');
   await turn('first'); await until(`!${ROWS}[1]&&!${ROWS}[2]&&!!${ROWS}[0]`, '只看第一行');
@@ -255,6 +261,32 @@ test('从一句中间接着看：这一句的字幕马上就有', { skip, timeou
     } finally { await edge.evaluate('window.__stay()'); }
   }
   await key('Escape');
+});
+
+test('画面断线重连：断的那一处字幕一句不少', async () => {
+  const { inspect } = require('../services/video/media/inspect.cjs'), { SubtitleTap } = require('../services/video/media/matroska.cjs');
+  const film = sample({ seconds: 40, tracks: [{ language: 'ja', pitch: 300 }] }).mkv([{ language: 'ja', lines: LINES }]), { info } = await inspect(async (offset, length) => film.subarray(offset, offset + length));
+  const fourth = film.indexOf(Buffer.from(LINES[3].text)), cuts = [-9000, -300, -12, 0, 7, 20, 5000].map(by => fourth + by);
+  for (const cut of cuts) for (const back of [0, 1, 500, 40000]) {
+    const found = new Set(), spans = [], take = cue => found.add(cue.line.match(/([1-9])\s*$/)?.[1]), feed = (from, to) => { const tap = new SubtitleTap(info, take, { aligned: from === 0, at: from, spans }); for (let at = from; at < to; at += 7000) tap.push(film.subarray(at, Math.min(to, at + 7000))); tap.end?.(); };
+    feed(0, cut); feed(cut - back, cut + 3000); feed(cut + 3000 - back, film.length);
+    assert.equal([...found].sort().join(''), '123456789', `断在 ${cut}，退回 ${back}`);
+  }
+});
+
+test('停着接着看：画面中途断过一次线，或者作品信息和样式来得比字幕层晚，这一句都要出来', { skip, timeout: 60000 }, async () => {
+  const entry = "!document.querySelector('.vp')&&!!document.querySelector('.vh-still .vh-card')";
+  await until(entry, '入口页'); await edge.evaluate("document.querySelector('.vh-still .vh-card').click()"); await until(`${V}?.readyState>=2&&!${V}.paused`, '放起来');
+  await edge.evaluate(`${V}.pause();${V}.currentTime=14.6`); await until(`!${V}.seeking&&Math.abs(${V}.currentTime-14.6)<0.3`, '停在第 4 句'); await sleep(300); await key('Escape'); await until(entry, '回到入口页');
+  await edge.evaluate("(()=>{const go=window.fetch,play=HTMLMediaElement.prototype.play;window.__late={};window.fetch=async(u,o)=>{let wait=0;try{const r=JSON.parse(o.body);wait=window.__late[r.message?.type||r.action]||0}catch{}if(wait)await new Promise(done=>setTimeout(done,wait));return go(u,o)};HTMLMediaElement.prototype.play=function(){return this.matches('.vp-video')?Promise.resolve():play.call(this)};window.__restore=()=>{window.fetch=go;HTMLMediaElement.prototype.play=play}})()");
+  try {
+    for (const [what, cut, late] of [['断线重连', true, {}], ['作品信息和样式晚到', false, { video_detail: 3000, videoStyle: 1000 }]]) {
+      cutAt = cut ? fourthAt : 0; await edge.evaluate(`window.__late=${JSON.stringify(late)};document.querySelector('.vh-still .vh-card').click()`);
+      await until(`${V}?.readyState>=2&&Math.abs(${V}.currentTime-14.6)<0.6&&${V}.paused`, '停在原来的地方'); if (cut) assert.equal(cutAt, 0, '真的断过一次');
+      await until(`${ROWS}[0].endsWith('4')`, what + '：第 4 句的字幕', 10000);
+      await key('Escape'); await until(entry, '回到入口页');
+    }
+  } finally { cutAt = 0; await edge.evaluate('window.__restore()'); }
 });
 
 test('窗口直接关掉：服务里那一份马上收走，不在后台出声；回到这页停在原来的地方，按播放接着看', { skip, timeout: 120000 }, async () => {

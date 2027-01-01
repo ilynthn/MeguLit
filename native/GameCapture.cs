@@ -755,7 +755,7 @@ internal sealed class WgcFrames : IDisposable {
   if(child==null)return;
   try{
    try{if(output!=null)output.Close();}catch(IOException){}
-   if(!child.WaitForExit(500)){try{child.Kill();child.WaitForExit(500);}catch(InvalidOperationException){}}
+   if(!child.WaitForExit(500)){try{child.Kill();child.WaitForExit(500);}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){/* it is on its way out already: access denied, seen in a cloud run 2027-01-01; on a pool thread it ended the whole bridge */}}
   }finally{if(input!=null)input.Close();child.Dispose();input=null;output=null;}
  }
 }

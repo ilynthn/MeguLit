@@ -62,7 +62,8 @@ async function replayMenu(menu) {
   let browser;
   try {
     hooks.windowState = {gameProcessId: process.pid};
-    hooks.setProfile(profileFor({engine: 'renpy', exe: 'inlovedx.exe'}));
+    // advice off: with it the engine side hides these menus and the page draws them (renpy-uncalibrated.test.cjs)
+    hooks.setProfile(profileFor({engine: 'renpy', exe: 'inlovedx.exe', advice: false}));
     const fixture = path.join(dir, 'menu.json');
     const control = krkrControlPath(process.pid);
     assert.equal(hooks.engineDraw, undefined, 'standard menus need no opt-in draw control');

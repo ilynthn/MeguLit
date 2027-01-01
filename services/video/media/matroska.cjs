@@ -3,7 +3,7 @@
 /* MKV / WebM 的头和内嵌字幕，照 Matroska 规范（RFC 9559）自己读，不解码画面。
    - tracks()：轨道表。选音轨时不转封装：把不要的那几条音轨在文件头里标成字幕类（各改一个字节，长度不变），
      浏览器就只放选中的那条，进度条照样按字节跳。整条标成 Void 不行：后面的数据块找不到主人，浏览器会一段一段跳过去。
-   - SubtitleTap：转给浏览器的字节从这里过一遍，顺手把文字字幕取出来，不为字幕另外下载一份。从中间开始的（拖动以后）先找到下一个 Cluster 再读。
+   - SubtitleTap：转给浏览器的字节从这里过一遍，顺手把文字字幕取出来，不为字幕另外下载一份。从没看过的中间开始的（拖动以后）先找到下一个 Cluster 再读。
    - scan()：本地文件跳着读完整条字幕轨，画面和声音的数据只跨过去。 */
 const zlib = require('node:zlib');
 
@@ -142,13 +142,32 @@ class Collector {
 }
 
 class SubtitleTap extends Collector {
-  /* aligned：这段字节从元素边界开始（整个文件从头读） */
-  constructor(info, onCue, { aligned = false } = {}) { super(info, onCue); this.rest = Buffer.alloc(0); this.skip = 0; this.synced = aligned; }
+  /* aligned：这段字节从元素边界开始（整个文件从头读）。
+     at：这段从文件哪里开始。spans：同一个文件看到过哪几段，[{ from, next, time, rest }]，next 是下一个元素的开头，rest 是它已经到了的那一截。
+     连接断了、播放器从一个 Cluster 中间接着要时，从上次看到的地方接着认；不然要等到下一个 Cluster，中间那几句就没了。
+     同一时刻开始的几句（原文和各种译文）攒齐了一起交：播放器正好在它们中间来问，会先出原文，译文过一会儿才蹦出来 */
+  constructor(info, onCue, { aligned = false, at = 0, spans = [] } = {}) {
+    super(info, cue => { if (this.held.length && this.held[0].start !== cue.start) this.end(); this.held.push(cue); }); this.give = onCue; this.held = []; this.rest = Buffer.alloc(0); this.skip = 0; this.synced = aligned; this.at = at; this.spans = spans; this.span = null;
+    const known = spans.filter(one => one.from <= at && at <= one.next + one.rest.length).sort((a, b) => b.next - a.next)[0];
+    if (known) { this.span = known; this.synced = true; this.time = known.time; this.skip = Math.max(0, known.next - at); this.rest = known.rest.subarray(0, Math.max(0, at - known.next)); }
+  }
+  /* 攒着的交出去：已经读到更晚的画面或声音，或者这段字节到头了 */
+  end() { for (const cue of this.held.splice(0)) this.give(cue); }
+  passed(time) { if (this.held.length && time * this.scale > this.held[0].start) this.end(); }
   push(chunk) {
+    const before = this.at - this.rest.length + this.skip; this.at += chunk.length;
     if (this.skip >= chunk.length) { this.skip -= chunk.length; return; }
+    this.read(chunk);
+    if (!this.synced) { this.span = null; return; }
+    if (!this.span) this.spans.push(this.span = { from: this.from ?? before, next: 0, time: 0, rest: this.rest });
+    const next = this.at - this.rest.length + this.skip;
+    if (next > this.span.next || next === this.span.next && this.rest.length > this.span.rest.length) Object.assign(this.span, { next, time: this.time, rest: this.rest });
+  }
+  read(chunk) {
     let data = this.skip ? chunk.subarray(this.skip) : chunk;
     this.skip = 0;
     if (this.rest.length) data = Buffer.concat([this.rest, data]);
+    const base = this.at - data.length;
     let at = 0;
     while (at < data.length) {
       if (!this.synced) {
@@ -159,7 +178,7 @@ class SubtitleTap extends Collector {
         if (data.length - at < 32) break;
         const cluster = header(data, at), first = cluster && header(data, at + cluster.head);
         if (!first || ![0xe7, ID.crc].includes(first.id)) { at += 4; continue; }
-        this.synced = true;
+        this.synced = true; this.span = null; this.from = base + at;
       }
       const one = header(data, at);
       if (!one) { if (data.length - at < 12) break; this.synced = false; at++; continue; }
@@ -169,8 +188,9 @@ class SubtitleTap extends Collector {
       if (keep) {
         if (body + one.size > data.length) break;
         const value = data.subarray(body, body + one.size);
-        if (one.id === 0xe7) this.time = uint(value); else this.group(value);
+        if (one.id === 0xe7) this.passed(this.time = uint(value)); else this.group(value);
       } else if (!Number.isFinite(one.size)) { this.synced = false; at = body; continue; }
+      if (one.id === 0xa3 && this.held.length) { const track = vint(data, body), from = track && body + track.length; if (track && from + 2 <= data.length) this.passed(this.time + data.readInt16BE(from)); }
       if (body + one.size > data.length) { this.skip = body + one.size - data.length; at = data.length; break; }
       at = body + one.size;
     }

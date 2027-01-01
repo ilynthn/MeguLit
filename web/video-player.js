@@ -86,10 +86,11 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     host.on('press', press); host.on('release', release); host.on('open', () => { looking = true; });
     host.on('move', wake); host.on('boxes', plates); host.on('moved', up => remember({ lift: Math.round(up * 10) / 10 }));
     host.panel(settings); host.phonetics(prefs.phonetics);
-    /* 画面可能先放起来了：那时算过的这一句没有画出去，重新画 */
-    place(); if (detail) await style(); await Promise.race([host.faces, new Promise(done => setTimeout(done, 1500))]); shown = null; paint();
+    place(); if (detail) await style(); await Promise.race([host.faces, new Promise(done => setTimeout(done, 1500))]); settled = true; reveal();
   }).catch(error => console.error('video subtitles', error));
-  let styled = false, captions = [];
+  /* 样式和字体都到了才画第一句，只画一次：先画再重画，译文会闪一下、挪一点。在那之前算过的这一句没有画出去，这时补上 */
+  let styled = false, settled = false, revealed = false, captions = [];
+  const reveal = () => { if (revealed || !host || !styled || !settled) return; revealed = true; shown = null; paint(); };
   const style = () => api('reader_message', { scope: 'library', message: { type: 'videoStyle', title: detail.work.title }, context: { videoId: id } }).then(result => { for (const reply of result?.replies || []) if (reply.method === 'gameStyleStatus') host?.style(reply.args[0]); host?.title(headline()); }).catch(() => {}).finally(() => { styled = true; });
   /* 正在看的是哪一集：作品名 · 第 N 集 */
   const part = (one = detail?.episodes.find(row => row.id === episode)) => !one ? '' : Number.isFinite(one.number) ? w.episodeNumber(one.number) : detail.episodes.length > 1 ? episodeName(one, detail.work, locale) : '';
@@ -135,7 +136,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     root.classList.add('is-loading'); root.classList.toggle('is-opening', freeze.hidden); note.hidden = true; paint(null); paintSigns();
     try {
       detail = await api('video_detail', { id });
-      if (host) void style();
+      if (host) void style().then(reveal);
       episode = which || detail.resume.episode;
       if (turn === loading && !closed) nameIt();
       const opened = await api('video_play', { id, episode, can: abilities(), ...(again ? { again } : {}) });
@@ -263,11 +264,24 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     spoken = sentences(axis?.cues || []); bar.draw();
     shown = null; readied = -2; refused.clear(); place(); paint(); if (panelName === 'lines') paintPanel();
   }
-  const poll = setInterval(async () => {
-    if (!play || document.hidden || !play.subtitles.length && !version) return;
-    const current = play, data = await api('video_cues', { session: current.session, version }).catch(() => null);
-    if (data && play === current) setTracks(data);
-  }, 1500);
+  /* 边放边取的字幕要来问。平常一秒半问一次；刚打开、刚跳过去、卡住以后刚接上的几秒里，眼前这一句可能才取到，
+     隔一秒半再问，短的句子已经过去了，所以问得勤，问到后面还有句子就恢复平常 */
+  let poll = 0, asking = false, eager = 0;
+  const behind = () => performance.now() < eager && !axis?.cues.some(one => one.start + offset > video.currentTime + 1);
+  async function ask() {
+    clearTimeout(poll);
+    if (closed || asking) return;
+    asking = true;
+    if (play && !document.hidden && (play.subtitles.length || version)) {
+      const current = play, data = await api('video_cues', { session: current.session, version }).catch(() => null);
+      if (data && play === current && !closed) setTracks(data);
+    }
+    asking = false;
+    if (!closed) poll = setTimeout(ask, behind() ? 150 : 1500);
+  }
+  const hurry = () => { eager = performance.now() + 5000; void ask(); };
+  for (const name of ['seeking', 'seeked', 'playing']) video.addEventListener(name, hurry, { signal });
+  poll = setTimeout(ask, 1500);
   /* 这一句每一行写什么。自动翻译照着和它不同语言的那条翻 */
   const wordsOf = (next, one) => one.key === axis?.key ? next.text : next.rows[others.findIndex(other => other.key === one.key)] || '';
   const sourceOf = one => [axis, ...others].find(item => item && baseOf(item.language) !== baseOf(one.language)) || null;
@@ -283,8 +297,8 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     if (shown && shown.key === key || !shown && !next && force !== null) { if (next) shown.next = next; return; }
     shown = next && { key, next, text: next.text };
     if (panelName === 'lines') follow();
-    /* 这部的字号、注音还没到：等它，不先用别的大小画一下 */
-    if (!host || !styled) return;
+    /* 这部的字号、注音、字体还没到：等它，不先用别的大小画一下 */
+    if (!revealed) return;
     if (!next) { host.show(null); return; }
     const list = visible(), own = list.some(drawn), rows = Object.fromEntries(list.filter(one => !drawn(one)).map(one => [one.key, textOf(next, one)]));
     host.show({ text: own ? next.text : '', basis: next.text, rows, language: axis && !mother(axis) ? baseOf(axis.language) : study, native, translation: meaning(next), speaker: speakerOf(next.text) });
@@ -406,7 +420,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   const sentence = move => { const target = step(spoken, seconds, offset, move); if (target) { if (loop) loop = target; slowly = move === 0 && prefs.slow ? target : null; jump(target.start + 0.01); if (!looking) void video.play().catch(() => {}); } };
   async function close() {
     if (closed) return;
-    leave(); closed = true; life.abort(); clearInterval(poll); clearTimeout(waking); clearTimeout(resuming); stopClosed(); dropListener();
+    leave(); closed = true; life.abort(); clearTimeout(poll); clearTimeout(waking); clearTimeout(resuming); stopClosed(); dropListener();
     lookupHost.hole(null); lookupHost.close(); lookupHost.capsule(false); lookupHost.videoOff();
     if (full) await fullscreen(false);
     root.remove(); onClose();

@@ -4,11 +4,12 @@
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { stage, hasEdge, LAYER } = require('./helpers/video-stage.cjs');
 const skip = !hasEdge && '没装 Edge';
-const line = text => [{ start: 0.2, end: 19, text }];
+/* 片子要比用例长：慢的机器上开菜单、等第三行就要十几秒，20 秒的片子先播完，字幕就没了 */
+const line = text => [{ start: 0.2, end: 89, text }];
 /* 游戏那边设过的一套：渐变、粗体、大字、大注音 */
 const GAME = { japaneseFont: 'notoSansJP', japaneseBold: true, japaneseSize: 36, sizeSource: 'user', textGradient: true, textGradientTop: '#fffaf2', textGradientBottom: '#a8c8ff', rubyScale: 0.6, rubyOffsetY: 0, spacingDefaults: 1 };
 let video;
-before(async () => { if (hasEdge) video = await stage({ seconds: 20, films: { '/three': [['ja', line('今日はいい天気ですね')], ['zh', line('今天天气真好')], ['en', line('Lovely weather today')]], '/en': [['en', line('We should be going now')], ['zh', line('我们该走了')]] },
+before(async () => { if (hasEdge) video = await stage({ seconds: 90, films: { '/three': [['ja', line('今日はいい天気ですね')], ['zh', line('今天天气真好')], ['en', line('Lovely weather today')]], '/en': [['en', line('We should be going now')], ['zh', line('我们该走了')]] },
   translate: async () => '', settings: { 'text-defaults.json': GAME } }); });
 after(() => video?.stop());
 /* 每一行真正用的字体（浏览器报的字体文件名）、粗细、字号、颜色 */

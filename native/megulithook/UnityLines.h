@@ -12,6 +12,7 @@
 //   TextMeshPro       TMP_Text.textInfo.characterInfo (origin, xAdvance, baseLine, pointSize)
 //   uGUI Text         TextGenerator.verts (the glyph quads)
 //   Utage novel text  UguiNovelTextGenerator: lines -> characters -> verts, the readings apart
+// A window may give each of its rows a text component of its own, one under the other: together they are one line (RowsOf).
 // A component whose layout cannot be read is not hidden: the game goes on showing it, and "lost" tells the kernel to read the
 // text streams. A text that is typed letter by letter stays the game's until it is told: at no moment both sides are empty.
 //
@@ -49,7 +50,8 @@ namespace Il2cppUiHide
      bridge moves on to another stream (a game with an ADV and an NVL window). words: what it said when last set, without the tags;
      order goes up with new words only, so a component that is given the same text every frame (a typewriter that recolours it) is not
      the newest for ever. set: the order of the last set_text looked at. */
-  struct Body { void *component; uintptr_t handle; UnityLineCells::Pace pace; int sentences; unsigned order; std::wstring words; unsigned set; std::wstring name; UnityLineCells::TintPace tints; };
+  struct Body { void *component; uintptr_t handle; UnityLineCells::Pace pace; int sentences; unsigned order; std::wstring words; unsigned set; std::wstring name; UnityLineCells::TintPace tints;
+    std::vector<void *> rows, copies; bool alone = false; }; // rows: the components of its window's rows, top first, itself among them (empty: it is the only one); copies: their shadows
   static std::vector<Body> Bodies;
   static std::vector<Hidden> LineMesh, LineText; // what is undrawn for the line and its name: the renderer, the TextMeshPro alpha
   static UnityLineCells::Pace NamePace;
@@ -409,6 +411,15 @@ namespace Il2cppUiHide
     }
     return false;
   }
+  static bool Has(const std::vector<void *> &list, void *component) { return std::find(list.begin(), list.end(), component) != list.end(); }
+  static std::vector<void *> Parts(const Body &b) { return b.rows.empty() ? std::vector<void *>{b.component} : b.rows; }
+  // the component is a body, a row of one or the shadow of a row
+  static bool Taken(void *component)
+  {
+    for (auto &b : Bodies) if (b.component == component || Has(b.rows, component) || Has(b.copies, component)) return true;
+    return false;
+  }
+  static bool OnScreen(const Body &b) { for (void *c : Parts(b)) if (Seeable(c)) return true; return false; }
   static Body *BodyOf(void *component) { for (auto &b : Bodies) if (b.component == component) return &b; return nullptr; }
   // What the component's string says without its tags and blanks. TextMeshPro has far more tags than uGUI (line-height, alpha, #ff0000)
   static std::vector<bool> TagsOf(void *component, const std::wstring &text) { return IsTmp(component) ? UnityLineCells::TmpTags(text) : UnityLineCells::Tags(text); }
@@ -419,6 +430,90 @@ namespace Il2cppUiHide
     std::wstring out;
     for (size_t i = 0; i < text.size(); i++) if (!tag[i]) out += text[i];
     return Flat(out);
+  }
+  static std::wstring WordsOf(const Body &b) { std::wstring out; for (void *c : Parts(b)) if (b.rows.empty() || Seeable(c)) out += Words(c); return out; }
+  /* 2027-01-01 (player, 逆転裁判123 成歩堂セレクション): a message window whose rows are text components of their own. Only the first was followed:
+     the game's second row stayed on the screen in the reader's text, and the sentence was read and translated by halves.
+     The rows of one window are made alike: same class and font size, boxes of one size, one exactly under the other at an even distance
+     of about a line. A name plate, a list of choices or a second language has a box of its own size or something to press. What the
+     components say does not count, a row that is still empty belongs to them as well. */
+  struct Box { float x, y, w, h; };
+  struct Spot { UnityChoiceText::Matrix at; Box box; float em; };
+  static bool SpotOf(void *component, Spot &out)
+  {
+    int points = 0;
+    void *transform = Call(component, "get_transform");
+    if (IsTmp(component)) { if (!FieldValue(component, "m_fontSize", out.em)) return false; out.em *= TmpScale(component); }
+    else { if (!Read(component, "get_fontSize", points)) return false; out.em = (float)points; }
+    return out.em > 0 && transform && Read(transform, "get_rect", out.box) && Read(transform, "get_localToWorldMatrix", out.at);
+  }
+  static bool Near(float a, float b) { return std::fabs(a - b) <= (std::max)(.5f, std::fabs(b) * .02f); }
+  // something to press is made of this text alone, not of the window it shares with the line
+  static bool Button(void *component, void *line)
+  {
+    void *type = TypeOf(ClickClass);
+    if (!type) return false;
+    const auto window = Above(line, 12);
+    for (void *t = Call(component, "get_transform"); t && !Has(window, t); t = Call(t, "get_parent"))
+    {
+      bool all = false;
+      void *args[] = {type, &all}, *box = Call(t, "get_gameObject");
+      if (Call(box, "GetComponentInChildren", args, 2) || Call(box, "GetComponentInChildren", args, 1)) return true;
+    }
+    return false;
+  }
+  static void RowsOf(Body &b)
+  {
+    b.rows.clear(); b.copies.clear();
+    Spot own;
+    if (b.alone || UnityRoles::RoleOf(b.component).role == UnityRoles::Line || !SpotOf(b.component, own)) return;
+    const float *m = own.at.m, across = m[0] * m[0] + m[1] * m[1] + m[2] * m[2], up = m[4] * m[4] + m[5] * m[5] + m[6] * m[6];
+    if (!(across > 0) || !(up > 0)) return;
+    std::vector<std::pair<float, void *>> column; // how far above the body
+    for (auto &p : Seen)
+    {
+      Spot s;
+      if (p.name || p.component == b.component || UnityRoles::M.class_of(p.component) != UnityRoles::M.class_of(b.component) || !SpotOf(p.component, s)) continue;
+      if (!Near(s.box.w, own.box.w) || !Near(s.box.h, own.box.h) || !Near(s.em, own.em)) continue;
+      const float d[3] = {s.at.m[12] - m[12], s.at.m[13] - m[13], s.at.m[14] - m[14]};
+      const float x = (d[0] * m[0] + d[1] * m[1] + d[2] * m[2]) / across, y = (d[0] * m[4] + d[1] * m[5] + d[2] * m[6]) / up;
+      if (std::fabs(x) < own.em * .25f && SameWindow(b.component, p.component) && !Button(p.component, b.component)) column.push_back({y, p.component});
+    }
+    std::sort(column.begin(), column.end(), [](auto &l, auto &r) { return std::fabs(l.first) < std::fabs(r.first); });
+    float pitch = 0;
+    std::vector<std::pair<float, void *>> rows{{0.f, b.component}};
+    for (int way : {1, -1})
+    {
+      float last = 0;
+      for (auto &c : column)
+      {
+        const float gap = c.first * way - last;
+        if (gap < own.em * .8f || gap > own.em * 2.5f || (pitch > 0 && std::fabs(gap - pitch) > pitch * .15f)) continue;
+        if (!(pitch > 0)) pitch = gap;
+        rows.push_back(c); last = c.first * way;
+      }
+    }
+    if (rows.size() < 2) return;
+    std::sort(rows.begin(), rows.end(), [](auto &l, auto &r) { return l.first > r.first; });
+    for (auto &r : rows) b.rows.push_back(r.second);
+    for (auto &c : column)
+      if (!Has(b.rows, c.second)) for (auto &r : rows) if (std::fabs(c.first - r.first) < own.em * .5f) { b.copies.push_back(c.second); break; }
+  }
+  /* looked up again when the game set a text on a new component (Seen), and now and then: a window is laid out after its first text */
+  static ULONGLONG RowsNext = 0;
+  static uintptr_t RowsSeen = 0;
+  static void Regroup(bool now = false)
+  {
+    uintptr_t seen = Seen.size();
+    for (auto &p : Seen) seen = seen * 31 + (uintptr_t)p.component;
+    if (!now && seen == RowsSeen && GetTickCount64() < RowsNext) return;
+    RowsSeen = seen; RowsNext = GetTickCount64() + 500;
+    for (size_t i = 0; i < Bodies.size(); i++)
+    {
+      RowsOf(Bodies[i]);
+      for (size_t k = Bodies.size(); k-- > i + 1;)
+        if (Has(Bodies[i].rows, Bodies[k].component) || Has(Bodies[i].copies, Bodies[k].component)) { A.gc_free(Bodies[k].handle); Bodies.erase(Bodies.begin() + k); }
+    }
   }
   /* what a proven dialogue component is called: a game that builds its window anew for every line has a new component under the old name */
   static std::vector<std::wstring> Named, Speakers; // said one line, said two
@@ -448,8 +543,9 @@ namespace Il2cppUiHide
   static void Learn(const Plate &p)
   {
     for (size_t i = Bodies.size(); i-- > 0;)
-      if ((Bodies[i].sentences < 2 && !Seeable(Bodies[i].component)) || (Bodies.size() >= 4 && !i)) { A.gc_free(Bodies[i].handle); Bodies.erase(Bodies.begin() + i); }
+      if ((Bodies[i].sentences < 2 && !OnScreen(Bodies[i])) || (Bodies.size() >= 4 && !i)) { A.gc_free(Bodies[i].handle); Bodies.erase(Bodies.begin() + i); }
     Bodies.push_back({p.component, Keep(p.component), {}, 0, p.order, Words(p.component), p.order, PlaceName(p.component)});
+    Regroup(true);
     Msg::Log(L"ToMe_UIHIDE dialogue component %p%ls %ls", p.component, p.owner ? L" (framework)" : L"", PlaceName(p.component).substr(0, 60).c_str());
   }
   /* The text calls the bridge chose. It chooses one caller of the call (the context), and not always the window's: 2026-12-24 (live)
@@ -462,24 +558,27 @@ namespace Il2cppUiHide
       if (p.known && std::find(Setters.begin(), Setters.end(), p.tp.addr) == Setters.end() && check_embed_able(p.tp)) Setters.push_back(p.tp.addr);
     unsigned newest = 0;
     const Body *standing = nullptr; // a line on screen in a component that has said lines before
-    for (auto &p : Seen)
+    Regroup();
+    for (auto &b : Bodies)
     {
-      Body *b = BodyOf(p.component);
-      if (!b) continue;
-      if (b->set != p.order)
+      const auto parts = Parts(b);
+      unsigned set = 0;
+      for (auto &p : Seen) if (Has(parts, p.component)) set = (std::max)(set, p.order);
+      if (!set) continue;
+      if (b.set != set)
       {
-        b->set = p.order;
-        const std::wstring words = Words(p.component);
-        if (words != b->words) { b->words = words; b->order = p.order; }
+        b.set = set;
+        const std::wstring words = WordsOf(b);
+        if (words != b.words) { b.words = words; b.order = set; }
       }
-      if (!Seeable(b->component)) continue;
-      newest = (std::max)(newest, b->order);
-      if (Spoken(*b) && !b->words.empty() && (!standing || b->order > standing->order)) standing = b;
+      if (!OnScreen(b)) continue;
+      newest = (std::max)(newest, b.order);
+      if (Spoken(b) && !b.words.empty() && (!standing || b.order > standing->order)) standing = &b;
     }
     const Plate *found = nullptr;
     for (auto &p : Seen)
     {
-      if (p.name || p.order <= newest || (found && p.order < found->order) || BodyOf(p.component)) continue;
+      if (p.name || p.order <= newest || (found && p.order < found->order) || Taken(p.component)) continue;
       const bool framework = UnityRoles::RoleOf(p.component).role == UnityRoles::Line;
       if (!framework && !(p.known && std::find(Setters.begin(), Setters.end(), p.tp.addr) != Setters.end())) continue;
       if (!Seeable(p.component) || !Dialogue(TextOf(p.component)) || (!framework && Aside(p))) continue;
@@ -634,7 +733,7 @@ namespace Il2cppUiHide
       bool culled = false;
       float colour[4] = {0, 0, 0, 1};
       if (p.component == line || !Seeable(p.component) || Words(p.component).empty() || Words(p.component) == words || !Over(p.component, line, sw, sh)) continue;
-      if (BodyOf(p.component) || (Read(Call(p.component, "get_canvasRenderer"), "get_cull", culled) && culled)) continue; // scrolled out of its list
+      if (Taken(p.component) || (Read(Call(p.component, "get_canvasRenderer"), "get_cull", culled) && culled)) continue; // scrolled out of its list
       if (void *boxed = Call(p.component, "get_color")) memcpy(colour, A.unbox(boxed), sizeof colour);
       Layout layout;
       std::vector<std::wstring> other;
@@ -652,6 +751,35 @@ namespace Il2cppUiHide
     }
     return false;
   }
+  /* The rows of the line on screen, measured, placed and put together: their components, and the shadows of each. false: one of them
+     cannot be placed */
+  static bool LayRows(Body &b, int sw, int sh, Layout &layout, std::vector<std::wstring> &cells, int &em, std::vector<void *> &rows, std::vector<void *> &shadows)
+  {
+    layout = {}; cells.clear(); rows.clear(); shadows.clear(); em = 0;
+    for (void *c : b.rows) if (Seeable(c) && !Words(c).empty()) rows.push_back(c);
+    if (rows.empty()) rows.push_back(b.component);
+    for (void *row : rows)
+    {
+      Layout own;
+      std::vector<std::wstring> placed;
+      int size = 0;
+      if (!Measure(row, own) || !Place(row, own, sw, sh, placed, size)) return false;
+      if (b.rows.size() > 1)
+      {
+        /* a component that wraps its text is no row of a window made of rows */
+        float top = -1e30f, bottom = 1e30f;
+        for (auto &c : own.cells) if (!c.reading && c.c != L'\n') { top = (std::max)(top, c.y0); bottom = (std::min)(bottom, c.y0); }
+        if (top - bottom > own.em * .5f) { b.alone = true; b.rows.clear(); b.copies.clear(); return LayRows(b, sw, sh, layout, cells, em, rows, shadows); }
+      }
+      for (void *twin : TwinsOf(row, own, placed, sw, sh, size)) shadows.push_back(twin);
+      if (!cells.empty()) { layout.cells.push_back({0, 0, 0, 0, L'\n', false}); cells.push_back(L"0,0,0,0,a;"); }
+      layout.cells.insert(layout.cells.end(), own.cells.begin(), own.cells.end());
+      cells.insert(cells.end(), placed.begin(), placed.end());
+      if (layout.colour < 0) layout.colour = own.colour;
+      em = (std::max)(em, size);
+    }
+    return true;
+  }
   static bool LineUnder = false;
   static ULONGLONG UnderNext = 0;
   static void LinesLook(ULONGLONG now)
@@ -662,22 +790,22 @@ namespace Il2cppUiHide
       if (Seen[i].weak && !UnityRoles::M.target(Seen[i].weak)) { Unwatch(Seen[i]); Seen.erase(Seen.begin() + i); }
     FindBodies();
     Body *body = nullptr; // the newest dialogue text on screen
-    for (auto &b : Bodies) if ((!body || b.order >= body->order) && Seeable(b.component)) body = &b;
+    for (auto &b : Bodies) if ((!body || b.order >= body->order) && OnScreen(b)) body = &b;
     int sw = 0, sh = 0, em = 0;
     Layout layout;
     std::vector<std::wstring> cells;
-    std::vector<void *> kept;
-    if (!body || !ScreenSize(sw, sh) || !Measure(body->component, layout) || !Place(body->component, layout, sw, sh, cells, em))
+    std::vector<void *> kept, rows, shadows;
+    if (!body || !ScreenSize(sw, sh) || !LayRows(*body, sw, sh, layout, cells, em, rows, shadows))
     {
       Gone(L"line", ToldLine); Gone(L"name", ToldName);
       Uncover(kept);
       /* an emptied box is between two lines, not a line that cannot be placed */
-      if (body && !LineLost && !Words(body->component).empty()) { LineLost = true; Msg::Log("ToMe_UNITYLINE lost"); }
+      if (body && !LineLost && !WordsOf(*body).empty()) { LineLost = true; Msg::Log("ToMe_UNITYLINE lost"); }
       return;
     }
     LineLost = false;
-    const auto twins = TwinsOf(body->component, layout, cells, sw, sh, em);
-    if (LineUnder || now >= UnderNext) { UnderNext = now + 90; LineUnder = Under(body->component, cells, sw, sh); }
+    void *first = rows[0];
+    if (LineUnder || now >= UnderNext) { UnderNext = now + 90; LineUnder = Under(first, cells, sw, sh); }
     if (LineUnder) { Gone(L"line", ToldLine); Gone(L"name", ToldName); Uncover(kept); return; }
     std::wstring shown, signature;
     for (auto &c : layout.cells) if (!c.reading) shown += c.c;
@@ -690,15 +818,16 @@ namespace Il2cppUiHide
       if (std::find(Named.begin(), Named.end(), body->name) == Named.end()) { Named.push_back(body->name); if (Named.size() > 16) Named.erase(Named.begin()); }
       else if (!Speaker(body->name)) { Speakers.push_back(body->name); if (Speakers.size() > 16) Speakers.erase(Speakers.begin()); }
     }
-    const bool hidden = LinesHide && body->pace.Hides() && CoverText(body->component);
+    bool hidden = LinesHide && body->pace.Hides();
+    for (void *row : rows) hidden = hidden && CoverText(row);
     if (hidden)
     {
-      kept.push_back(body->component);
-      for (void *twin : twins) if (CoverText(twin)) kept.push_back(twin);
+      kept = rows;
+      for (void *twin : shadows) if (CoverText(twin)) kept.push_back(twin);
     }
     else if (!body->pace.Hides()) Gone(L"line", ToldLine); // more of the page is being typed: the game shows all of it
     if (ready) Remember(shown);
-    if (ready && body->pace.page != WhoPage) { WhoPage = body->pace.page; Who(body->component); }
+    if (ready && body->pace.page != WhoPage) { WhoPage = body->pace.page; Who(first); }
     if (ready)
     {
       const auto &tints = body->tints.Look(shown, UnityLineCells::Tints(layout.cells, layout.colour), now);
@@ -711,7 +840,7 @@ namespace Il2cppUiHide
       }
       Tell(L"line", ToldLine, body->pace.page, hidden, sw, sh, em, tints[0], cells);
     }
-    NamePlates(body->component, sw, sh, kept);
+    NamePlates(first, sw, sh, kept);
     Uncover(kept);
   }
   static void LinesFrame()

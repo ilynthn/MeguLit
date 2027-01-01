@@ -18,9 +18,12 @@ export function createUiFrames(gate,{request=globalThis.requestAnimationFrame?.b
 }
 const gate=typeof document!=='undefined'&&typeof window!=='undefined'?createUiGate({document,window}):null;
 /* the home window: hears its window being shown and hidden; asks once whether it is visible now (it starts hidden behind the
-   startup island, or in the tray). An event that arrives first wins over that answer. */
-export function followHostVisibility(gate,tauri){
- if(!gate||tauri?.metadata?.currentWindow?.label!=='main')return false;
+   startup island, or in the tray). An event that arrives first wins over that answer.
+   Not on a Mac: nothing there sends home-visibility, so the answer from before the first show would stand for good, and every
+   dialog and menu that fades in would stay transparent over the page, taking its clicks. WKWebView needs no help: it reports a
+   hidden window through document.hidden. */
+export function followHostVisibility(gate,tauri,mac=/^Mac/.test(globalThis.navigator?.platform||'')){
+ if(mac||!gate||tauri?.metadata?.currentWindow?.label!=='main')return false;
  let heard=false;
  const handler=tauri.transformCallback(response=>{heard=true;gate.setHostVisible(response?.payload!==false);});
  tauri.invoke('plugin:event|listen',{event:'home-visibility',target:{kind:'Any'},handler}).catch(()=>{});
