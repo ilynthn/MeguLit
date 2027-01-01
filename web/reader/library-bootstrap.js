@@ -88,7 +88,8 @@ try{
   /* 游戏里译文放不下就只露一行、滚轮往下看；影视的字幕自己缩字号（video-host.js），不走这条 */
   if(watching&&name==='game-fit')continue;
   const script=document.createElement('script');script.src='modules/'+name+'.js';
-  await new Promise((resolve,reject)=>{const failed=error=>{removeEventListener('error',failed);reject(Error(name+': '+(error.message||'Script load failed')));};addEventListener('error',failed);script.onload=()=>{removeEventListener('error',failed);resolve();};script.onerror=failed;document.head.append(script);});
+  /* 只认这个脚本自己的错：窗口上还会来不相干的（ResizeObserver 一轮没派完的提示），拿它当加载失败，这一层就整个没了 */
+  await new Promise((resolve,reject)=>{const failed=error=>{if(error.target===window&&error.filename!==script.src)return;removeEventListener('error',failed);reject(Error(name+': '+(error.message||'Script load failed')));};addEventListener('error',failed);script.onload=()=>{removeEventListener('error',failed);resolve();};script.onerror=failed;document.head.append(script);});
  }
  const b=window.__megulitChinese;
  if(watching)video=installVideo({b,use:value=>{context=value;}});

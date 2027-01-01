@@ -233,7 +233,7 @@ public static class MeguLitAnkiWindows{
    if(title=="Anki"||title.EndsWith(" - Anki")){if(IsWindowVisible(h))shown=h;else if(was||title!="Anki")main=h;}
    else if(was&&!IsWindowVisible(h)&&IsWindowEnabled(h))other=h;
    return true;},IntPtr.Zero);
-  var found=shown!=IntPtr.Zero?shown:main!=IntPtr.Zero?main:other;if(found==IntPtr.Zero)return false;
+  var found=shown!=IntPtr.Zero?shown:main!=IntPtr.Zero?main:other;if(found==IntPtr.Zero)return false;Mend(found);
   if(IsIconic(found)){ShowWindow(found,9);if(IsIconic(found))ShowWindow(found,9);}
   SetWindowPos(found,IntPtr.Zero,0,0,0,0,0x0001|0x0002|0x0004|0x0010|0x0040);RestoreBlocked();if(front)Front(found);return true;
  }
@@ -248,7 +248,23 @@ public static class MeguLitAnkiWindows{
  static WinEvent onWindow;static bool hiding=true;static readonly object gate=new object();static long rootBorn;
  static System.Collections.Generic.Dictionary<int,long> tree=new System.Collections.Generic.Dictionary<int,long>(),others=new System.Collections.Generic.Dictionary<int,long>();
  // After this returns no window is hidden any more (false), or every new one is (true).
- public static void Hiding(bool on){lock(gate)hiding=on;}
+ public static void Hiding(bool on){lock(gate)hiding=on;if(on)return;IntPtr[] all;lock(veiled){all=new IntPtr[veiled.Count];veiled.CopyTo(all);}foreach(var h in all)Unveil(h);}
+ // Hiding has to wait for Anki's thread, and that one is busy for 100 ms and more right after it shows the main window. But it makes
+ // the window about half a second earlier, and answers in between: until the window is hidden it is fully transparent and has no
+ // taskbar button. Both are taken back as soon as it is hidden, so what the user opens later is an ordinary window.
+ [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h,int i);
+ [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h,int i,int v);
+ [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h,uint key,byte alpha,uint flags);
+ [DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(IntPtr h,out uint key,out byte alpha,out uint flags);
+ const int VEIL=0x80000|0x80; // WS_EX_LAYERED, WS_EX_TOOLWINDOW
+ static System.Collections.Generic.HashSet<IntPtr> veiled=new System.Collections.Generic.HashSet<IntPtr>();
+ static readonly object veil=new object();
+ static void Veil(IntPtr h){lock(veil){lock(veiled)if(!veiled.Contains(h))return;SetWindowLong(h,-20,GetWindowLong(h,-20)|VEIL);SetLayeredWindowAttributes(h,0,0,2);}}
+ static void Unveil(IntPtr h){lock(veiled)if(!veiled.Remove(h))return;lock(veil)Clear(h);}
+ static void Clear(IntPtr h){int ex=GetWindowLong(h,-20);if((ex&VEIL)!=VEIL)return;SetLayeredWindowAttributes(h,0,255,2);SetWindowLong(h,-20,ex&~VEIL);}
+ // A watch that was ended by force in that half second left the window transparent.
+ static void Mend(IntPtr h){uint key,flags;byte alpha;if((GetWindowLong(h,-20)&VEIL)==VEIL&&GetLayeredWindowAttributes(h,out key,out alpha,out flags)&&(flags&2)!=0&&alpha==0)Clear(h);}
+ static bool Framed(IntPtr h){var c=new StringBuilder(128);GetClassName(h,c,128);string name=c.ToString();int style=GetWindowLong(h,-16);return name.StartsWith("Qt")&&name.Contains("QWindow")&&(style&0x00C00000)==0x00C00000&&(style&0x50000000)==0&&(GetWindowLong(h,-20)&VEIL)==0;}
  // Processes the slower look found: a launcher that is gone by now may be the only link to them.
  public static void Known(int[] ids){string path;lock(gate)foreach(var id in ids){long created=Created(id,out path);if(created!=0)tree[id]=created;}}
  static bool Belongs(int pid){
@@ -269,9 +285,9 @@ public static class MeguLitAnkiWindows{
  static void OnWindow(IntPtr hook,uint what,IntPtr h,int obj,int child,uint thread,uint time){
   if(obj!=0||child!=0||what==0x8001||h==IntPtr.Zero)return;
   try{lock(gate){
-   if(!hiding)return;uint pid;if(GetWindowThreadProcessId(h,out pid)==0||!Belongs((int)pid)||what!=0x8002||GetAncestor(h,2)!=h)return;
-   // Windows has Anki's own thread carry this out: while that thread is busy and reads no messages, every way to hide waits for it
-   ShowWindow(h,0);
+   if(!hiding)return;uint pid;if(GetWindowThreadProcessId(h,out pid)==0||!Belongs((int)pid)||GetAncestor(h,2)!=h)return;
+   if(what==0x8000){if(Framed(h)){lock(veiled)veiled.Add(h);System.Threading.ThreadPool.QueueUserWorkItem(_=>Veil(h));}return;}
+   ShowWindow(h,0);System.Threading.ThreadPool.QueueUserWorkItem(_=>Unveil(h));
    Save(new System.Collections.Generic.List<IntPtr>{h});
   }}catch{}
  }
@@ -284,7 +300,7 @@ public static class MeguLitAnkiWindows{
   thread.IsBackground=true;thread.Priority=System.Threading.ThreadPriority.Highest;thread.Start();ready.WaitOne();return on;
  }
  public static int HidePids(int[] ids){var set=new System.Collections.Generic.HashSet<uint>();foreach(var i in ids)set.Add((uint)i);int k=0;var hid=new System.Collections.Generic.List<IntPtr>();EnumWindows((h,l)=>{if(!IsWindowVisible(h))return true;uint p;GetWindowThreadProcessId(h,out p);if(set.Contains(p)){ShowWindow(h,0);hid.Add(h);k++;}return true;},IntPtr.Zero);Save(hid);return k;}
- public static int Apply(string mode){if(mode=="hideall"){var pids=new System.Collections.Generic.HashSet<uint>();EnumWindows((h,l)=>{var t=new StringBuilder(256);GetWindowText(h,t,256);var c=new StringBuilder(128);GetClassName(h,c,128);string title=t.ToString();if(c.ToString().StartsWith("Qt")&&(title=="Anki"||title.EndsWith(" - Anki"))){uint p;GetWindowThreadProcessId(h,out p);pids.Add(p);}return true;},IntPtr.Zero);int k=0;var hid=new System.Collections.Generic.List<IntPtr>();EnumWindows((h,l)=>{if(!IsWindowVisible(h))return true;uint p;GetWindowThreadProcessId(h,out p);if(pids.Contains(p)){ShowWindow(h,0);hid.Add(h);k++;}return true;},IntPtr.Zero);Save(hid);return k;}bool mini=mode=="mini",show=mode=="show"||mini,close=mode=="close";if(!show&&!close&&mode!="hide")return 0;int n=0;EnumWindows((h,l)=>{if(GetWindow(h,4)!=IntPtr.Zero)return true;if(!close&&IsWindowVisible(h)==show)return true;var t=new StringBuilder(256);GetWindowText(h,t,256);var c=new StringBuilder(128);GetClassName(h,c,128);string title=t.ToString();if(!c.ToString().StartsWith("Qt"))return true;if(title!="Anki"&&!title.EndsWith(" - Anki"))return true;if(close)PostMessage(h,0x0010,IntPtr.Zero,IntPtr.Zero);else if(mini){ShowWindow(h,7);if(!IsIconic(h))ShowWindow(h,7);}else if(show)SetWindowPos(h,IntPtr.Zero,0,0,0,0,0x0001|0x0002|0x0004|0x0010|0x0040);else ShowWindow(h,0);n++;return true;},IntPtr.Zero);if(show)RestoreBlocked();return n;}
+ public static int Apply(string mode){if(mode=="hideall"){var pids=new System.Collections.Generic.HashSet<uint>();EnumWindows((h,l)=>{var t=new StringBuilder(256);GetWindowText(h,t,256);var c=new StringBuilder(128);GetClassName(h,c,128);string title=t.ToString();if(c.ToString().StartsWith("Qt")&&(title=="Anki"||title.EndsWith(" - Anki"))){uint p;GetWindowThreadProcessId(h,out p);pids.Add(p);}return true;},IntPtr.Zero);int k=0;var hid=new System.Collections.Generic.List<IntPtr>();EnumWindows((h,l)=>{if(!IsWindowVisible(h))return true;uint p;GetWindowThreadProcessId(h,out p);if(pids.Contains(p)){ShowWindow(h,0);hid.Add(h);k++;}return true;},IntPtr.Zero);Save(hid);return k;}bool mini=mode=="mini",show=mode=="show"||mini,close=mode=="close";if(!show&&!close&&mode!="hide")return 0;int n=0;EnumWindows((h,l)=>{if(GetWindow(h,4)!=IntPtr.Zero)return true;if(!close&&IsWindowVisible(h)==show)return true;var t=new StringBuilder(256);GetWindowText(h,t,256);var c=new StringBuilder(128);GetClassName(h,c,128);string title=t.ToString();if(!c.ToString().StartsWith("Qt"))return true;if(title!="Anki"&&!title.EndsWith(" - Anki"))return true;if(show)Mend(h);if(close)PostMessage(h,0x0010,IntPtr.Zero,IntPtr.Zero);else if(mini){ShowWindow(h,7);if(!IsIconic(h))ShowWindow(h,7);}else if(show)SetWindowPos(h,IntPtr.Zero,0,0,0,0,0x0001|0x0002|0x0004|0x0010|0x0040);else ShowWindow(h,0);n++;return true;},IntPtr.Zero);if(show)RestoreBlocked();return n;}
 }
 '@
 if($mode -like 'owned:*'){
@@ -339,6 +355,7 @@ if($mode -like 'owned:*'){
   Start-Sleep -Milliseconds 50
   $tick++
  }while($tracked.Count)
+ [MeguLitAnkiWindows]::Hiding($false)
 }elseif($mode -like 'keys:*'){[void][MeguLitAnkiWindows]::Apply('show');if([MeguLitAnkiWindows]::Focus()){Start-Sleep -Milliseconds 350;Add-Type -AssemblyName System.Windows.Forms;$k=$mode.Substring(5);if($k){[System.Windows.Forms.SendKeys]::SendWait($k)};1}else{0}}else{[MeguLitAnkiWindows]::Apply($mode)}`;
 // Who listens on AnkiConnect's port (user, 2026-11-09: another program on 8765 answered instead of AnkiConnect and
 // "reconnect" could never succeed). Returns [{pid,name,path}] from the OS; read-only.

@@ -90,7 +90,7 @@ before(async () => {
     window.fetch=async(u,o)=>{if(String(u).includes('/clip/')){const b=new Uint8Array(await o.body.arrayBuffer());const n=new DataView(b.buffer).getUint32(0,true);T.posts.push({image:n,wav:String.fromCharCode(...b.slice(4+n,8+n)),audio:b.length-4-n,loud:b.slice(4+n+44).some(x=>x)})}return real(u,o)}})()`);
 });
 after(async () => { await edge?.stop(); page?.close(); media?.closeAllConnections(); media?.close(); await service?.stop().catch(() => {}); await sleep(300); try { if (temp) fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
-async function until(js, what, ms = 20000) { for (let at = 0; at < ms / 100; at++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(100); } assert.fail(`没有等到：${what} ` + await edge.evaluate(`JSON.stringify({text:document.querySelector('.vp-note:not([hidden])')?.innerText||document.querySelector('.vh-error')?.textContent||'',at:document.querySelector('.vp-video')?.currentTime,paused:document.querySelector('.vp-video')?.paused,rows:window.__rows?.(),code:document.querySelector('.vp-video')?.error?.message})`)); }
+async function until(js, what, ms = 20000) { for (let at = 0; at < ms / 100; at++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(100); } assert.fail(`没有等到：${what} ` + await edge.evaluate(`JSON.stringify({text:document.querySelector('.vp-note:not([hidden])')?.innerText||document.querySelector('.vh-error')?.textContent||'',at:document.querySelector('.vp-video')?.currentTime,paused:document.querySelector('.vp-video')?.paused,layer:document.querySelector('iframe.mg-lookup-host')?!!document.querySelector('iframe.mg-lookup-host').contentWindow.__megulitLibraryHost:'没有',rows:window.__rows?.(),code:document.querySelector('.vp-video')?.error?.message})`)); }
 const paste = url => edge.evaluate(`(()=>{const i=document.querySelector('.vh-paste input'),d=new DataTransfer();d.setData('text',${JSON.stringify(url)});i.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}))})()`);
 const key = value => edge.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(value)},bubbles:true,cancelable:true}))`);
 async function mouse(at) { await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at }); await sleep(80); for (const type of ['mousePressed', 'mouseReleased']) await edge.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 }); }
@@ -249,6 +249,22 @@ test('从一句中间接着看：这一句的字幕马上就有', { skip, timeou
     } finally { await edge.evaluate('window.__stay()'); }
   }
   await key('Escape');
+});
+
+/* 字幕那一层要装几十个脚本。装到一半窗口上来了不相干的错误事件、或者有一个请求没回来，以前整层作废，这部片子一直没有字幕 */
+test('字幕那一层起来时出了岔子：字幕照样有', { skip, timeout: 120000 }, async () => {
+  const ask = service.call; let refused = 0;
+  for (const what of ['不相干的错误事件', '一个请求没回来']) {
+    await until("!document.querySelector('.vp')&&!!document.querySelector('.vh-still .vh-card')", '入口页');
+    if (what === '一个请求没回来') service.call = (request, ms) => request.action === 'reader_bootstrap' && !refused++ ? Promise.reject(Error('SERVICE_RESTARTED')) : ask(request, ms);
+    else await edge.evaluate(`(()=>{window.__noise=0;const timer=setInterval(()=>{const f=document.querySelector('iframe.mg-lookup-host');if(!f?.src.includes('?video')||!(f.contentDocument?.querySelectorAll('script[src^="modules/"]').length>3))return;clearInterval(timer);if(f.contentWindow.__megulitLibraryHost)return;window.__noise=1;f.contentWindow.dispatchEvent(new f.contentWindow.ErrorEvent('error',{message:'ResizeObserver loop completed with undelivered notifications.'}))},5)})()`);
+    try {
+      await edge.evaluate("document.querySelector('.vh-still .vh-card').click()");
+      await until(`${V}?.readyState>=2&&!${V}.paused`, '放起来'); await until(`/\\d$/.test(${ROWS}[0])`, '字幕：' + what, 8000);
+      if (what === '一个请求没回来') assert.equal(refused, 2, '拒了一次，又要了一次'); else assert.equal(await edge.evaluate('window.__noise'), 1, '错误事件是在装到一半时来的');
+    } finally { service.call = ask; }
+    await key('Escape');
+  }
 });
 
 test('窗口直接关掉：服务里那一份马上收走，不在后台出声；回到这页停在原来的地方，按播放接着看', { skip, timeout: 120000 }, async () => {

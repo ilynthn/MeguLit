@@ -6,7 +6,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {execFileSync,spawnSync}=require('node:child_process');
 const {AnkiProcess}=require('../core/anki-process.cjs');
 
-test('Anki 的窗口一出来就藏掉，哪怕它在刚开的子进程里',{skip:process.platform!=='win32'&&'Windows windows',timeout:180000},t=>{
+test('Anki 的窗口从头到尾看不见，哪怕它在刚开的子进程里、显示以后正忙着不理消息；藏好以后窗口还是原样',{skip:process.platform!=='win32'&&'Windows windows',timeout:180000},t=>{
  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-flash-'));t.after(()=>fs.rmSync(folder,{recursive:true,force:true,maxRetries:20,retryDelay:250}));
  const csc=path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),app=path.join(folder,'app'),exe=path.join(app,'quiet.exe'),desk=path.join(folder,'desk.exe');
  fs.mkdirSync(app);
@@ -14,11 +14,12 @@ test('Anki 的窗口一出来就藏掉，哪怕它在刚开的子进程里',{ski
  execFileSync(csc,['/nologo','/out:'+desk,path.join(__dirname,'..','tools','RunOnTestDesktop.cs')],{windowsHide:true});
  const run=spawnSync(desk,[String(process.pid),process.execPath,path.join(__dirname,'helpers','anki-window-scene.cjs'),exe],{windowsHide:true,encoding:'utf8',timeout:150000,env:{...process.env,TEMP:folder,TMP:folder}});
  assert.equal(run.status,0,'the scene ran: '+run.stderr);
- const seen=fs.readFileSync(path.join(app,'seen.txt'),'utf8').trim().split('\n').map(Number);
- t.diagnostic('visible ms: '+seen.join(', '));
+ const seen=fs.readFileSync(path.join(app,'seen.txt'),'utf8').trim().split('\n').map(line=>line.trim());
+ t.diagnostic('seen ms: '+seen.join(', '));
  assert.equal(seen.length,5);
- /* the middle one of five: a busy PC may hold one of them up. A look at the process tree once a second leaves it up for hundreds */
- assert.ok([...seen].sort((a,b)=>a-b)[2]<50,'visible ms: '+seen.join(', '));
+ assert.ok(seen.every(line=>/ hidden ordinary$/.test(line)),seen.join(', '));
+ /* the middle one of five: a busy PC may hold one of them up */
+ const ms=seen.map(line=>parseInt(line,10)).sort((a,b)=>a-b);assert.equal(ms[2],0,'seen ms: '+seen.join(', '));
 });
 
 function rig(ready){

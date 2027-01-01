@@ -57,7 +57,13 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   const translations = new Map();
 
   /* ── 字幕那一层 ── */
-  const ready = lookupHost.video().then(one => {
+  /* 起来的路上一个请求没回来就整层没有了：再要几次，不让整部片子没有字幕 */
+  async function layer() {
+    for (let tries = 0; !closed; tries++) {
+      try { return await lookupHost.video(); } catch (error) { console.error('video subtitles', error); if (tries === 3) return null; await new Promise(done => setTimeout(done, 500)); }
+    }
+  }
+  const ready = layer().then(one => {
     if (closed || !one) return;
     host = one;
     host.on('press', press); host.on('release', release); host.on('open', () => { looking = true; });
