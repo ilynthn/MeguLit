@@ -168,8 +168,10 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
  static long long CellKey(const Quad &x) { return ((long long)(int)(x.x0 * 0.5f) << 44) ^ ((long long)(int)(x.y0 * 0.5f) << 30) ^ ((long long)(int)(x.u0 * 4096) << 15) ^ (long long)(int)(x.v0 * 4096); }
  /* OPT holdKnown (2027-01-01, a start of a game whose text was found before): the text hooks hand the first sentence over a moment after the game began to
     draw it, and until then it stood there. Before the first LINE of a start, what Adopt would take for the text is kept out for HoldMs at
-    most; the sentence comes and it stays out, or it does not and it is the game's. Three times in a start, no more: a title may look like the text */
- bool holdKnown = false; unsigned heldAt = 0, heldLast = 0, heldTimes = 0;
+    most; the sentence comes and it stays out, or it does not and it is the game's. Three times in a start, no more: a title may look like the text.
+    2027-01-02 (うたわれるもの, from the beginning: on the screen for 0.3 s): a sentence that is typed is handed over when it is complete, so the moment
+    counts from its last new character (heldMost: as many as any frame had) */
+ bool holdKnown = false; unsigned heldAt = 0, heldLast = 0, heldTimes = 0, heldFrame = 0; size_t heldNow = 0, heldMost = 0;
  void HoldKnown(const std::vector<Quad> &q, unsigned tw, unsigned th, void *rt, unsigned rtW, unsigned rtH, unsigned now, std::vector<int> &drop) {
   if (!holdKnown || !remember || !kept || learned || lineAt || readOnly || bodyRecheck || texRt) return;
   if (rtW != mem.rtW || rtH != mem.rtH || bbW != mem.bbW || bbH != mem.bbH || mem.direct != !rt || !mem.sheets.count({ tw, th })) return;
@@ -179,7 +181,9 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   auto inside = [&](const Quad &x) { return x.x0 >= mem.left - mem.gh && (anyRow || (x.y0 >= mem.y && x.y1 <= mem.y1)); };
   typename Adds::Call c; const bool read = adds.on && adds.Read(q, tw, th, c); std::vector<int> mine;
   for (size_t i = 0; i < q.size(); i++) if (inside(q[i]) && (tall(q[i]) || (read && c.part[i] >= 0))) mine.push_back((int)i);
-  if (mine.empty()) return; if (!up) { if (heldTimes >= 3) return; heldTimes++; heldAt = now; } heldLast = now; if (now - heldAt < Adds::HoldMs) drop = mine;
+  if (mine.empty()) return; if (!up) { if (heldTimes >= 3) return; heldTimes++; heldAt = now; heldNow = heldMost = 0; } heldLast = now;
+  if (heldFrame != frameNo) { heldFrame = frameNo; heldNow = 0; } heldNow += mine.size(); if (heldNow > heldMost) { heldMost = heldNow; heldAt = now; }
+  if (now - heldAt < Adds::HoldMs) drop = mine;
  }
  /* OPT ink (2027-01-01, dark letters in a near-white box drawn white by the reader): the colour the game gives its letters with the draw itself. A letter is drawn
     several times (shadow, outline, the letter on top): the last one counts. White says nothing: the sheet or a shader may hold the colour then */
