@@ -5,7 +5,7 @@
    with its replies, and the new-post form. A post can name a work; the game detail page opens this tab filtered to that
    work (这部作品的讨论). Data: bridge forum_* (services/forum.cjs → relay/src/forum.js). */
 import {busyText,isRateLimited,retrySeconds,autoRetry} from './rate-limit.js';
-import {openLoginDialog} from './account-ui.js';
+import {openAccountDialog} from './account-dialog.js';
 import {trayHTML,mountTray,galleryHTML,bindGallery,pictureWords} from './forum-pictures.js';
 
 const W={
@@ -178,19 +178,19 @@ export async function mountForum(page,{api,locale,esc,toast,isCurrent=()=>true,a
   sub.querySelectorAll('[data-forum-clear]').forEach(b=>b.onclick=()=>{filter[b.dataset.forumClear]='';go('list');});
   /* 我的帖子 and 发帖 sit at the right of the top row; signed out they open the login dialog (account-ui.js) */
   const tools=page.querySelector('.lb-toprow-end');if(tools){tools.innerHTML=forumTools(locale);
-   tools.querySelector('[data-forum-mine]').onclick=()=>{if(filter.mine){filter.mine=false;go('list');return;}needLogin(()=>{filter.mine=true;go('list');});};
+   tools.querySelector('[data-forum-mine]').onclick=()=>{if(filter.mine){filter.mine=false;go('list');return;}needLogin(()=>{filter.mine=true;go('list');},'mine');};
    tools.querySelector('[data-forum-new]').onclick=()=>needLogin(()=>go('compose'));}};
  /* forum_status is a local check of the saved sign-in (services/forum.cjs); an error lets the click through and the relay answers UNAUTHORIZED */
  const signedIn=async()=>{try{return (await api('forum_status')).signedIn!==false;}catch{return true;}};
- const needLogin=async next=>{
+ const needLogin=async(next,reason='post')=>{
   const mine=seq,active=()=>mine===seq&&isCurrent();
   const ready=await signedIn();
   if(!active())return;
   if(ready){next();return;}
-  openLoginDialog({api,locale,esc,toast,onDone:()=>{if(active())next();}});
+  openAccountDialog({api,locale,esc,toast,reason,onDone:()=>{if(active())next();}});
  };
  const go=(name,id='',kind)=>{const prev=screen;nav={kind:kind||(name==='thread'&&prev.name==='list'?'open':name==='list'&&prev.name==='thread'?'back':name==='list'&&prev.name==='list'?'tab':'enter'),id:name==='list'?prev.id:id};screen={name,id};paintSub();show();};
- const login=()=>{body.querySelectorAll('[data-forum-signin]').forEach(b=>b.onclick=()=>openLoginDialog({api,locale,esc,toast,onDone:()=>{if(isCurrent())show();}}));};
+ const login=()=>{body.querySelectorAll('[data-forum-signin]').forEach(b=>b.onclick=()=>openAccountDialog({api,locale,esc,toast,reason:'reply',onDone:()=>{if(isCurrent())show();}}));};
  const common=()=>{
   body.querySelectorAll('[data-forum-open]').forEach(b=>b.onclick=()=>go('thread',b.dataset.forumOpen));
   body.querySelectorAll('[data-forum-game]').forEach(b=>b.onclick=()=>{filter.game=b.dataset.forumGame;filter.mine=false;go('list');});

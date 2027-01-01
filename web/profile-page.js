@@ -8,20 +8,20 @@
    web/leaderboard-social.js). 2026-12-07 (店主: 能配和确实需要真实可互动可视化即时反馈更好的地方就都加上): every sharing
    switch shows at once what others see: the parts of your card it hides are veiled and tagged 仅你可见, the row says
    公开 or 仅自己, hovering a row lights up the parts it governs, and 别人看到的 shows the card exactly as a visitor gets it. */
-import {mountEmailLogin} from './account-ui.js';
+import {loadNextSteps,nextStepsHTML,bindNextSteps} from './account-next.js';
 import {mountProfileSettings,createProfileStore,profileErrorText,profileLockText} from './profile-settings.js';
 import {avatarCropWords,cropAvatarFile,cropBannerFile,pickImageFile} from './avatar-crop.js';
 import {bannerHTML,figuresHTML,favoritesHTML,gamesHTML,fillCovers,safePicture,cardWords} from './profile-card.js';
 import {readerLevel,rankTitle,SCHOOLS,SCHOOL_LEVEL,classWords,openRite,elementName} from './reader-class.js';
 import {mountProfileCard,socialWords,ago} from './leaderboard-social.js';
 const T={
- zh:{title:'个人主页',view:'预览',self:'我看到的',visitor:'别人看到的',onlyYou:'仅你可见',seen:'公开',unseen:'仅自己',hiddenBoard:'没有参加排行榜，别人看不到你的主页',hiddenCard:'资料卡没有公开，别人只看到你的头像和昵称',hiddenGames:'读过的游戏没有公开',joinTitle:'注册 / 登录 MeguLit 账号',joinText:'用邮箱收一个 6 位验证码就能登录，第一次登录就是注册，不用密码',
+ zh:{title:'个人主页',onlyHere:'这张卡只有你看得到',afterJoin:'有了账号以后',signup:'注册',login:'登录',stillWorks:'不登录，软件也照常用',noName:'还没起名字',joinSync:'单词本 {w} 个词、{s} 条句子，换台电脑也在',joinSyncEmpty:'单词和句子，换台电脑也在',joinCard:'别人能看到你的资料卡，也能关注你',joinTalk:'可以发帖、回帖、上排行榜',next:'现在可以',fold:'收起',unfold:'展开',view:'预览',self:'我看到的',visitor:'别人看到的',onlyYou:'仅你可见',seen:'公开',unseen:'仅自己',hiddenBoard:'没有参加排行榜，别人看不到你的主页',hiddenCard:'资料卡没有公开，别人只看到你的头像和昵称',hiddenGames:'读过的游戏没有公开',joinTitle:'注册 / 登录 MeguLit 账号',joinText:'用邮箱收一个 6 位验证码就能登录，第一次登录就是注册，不用密码',
   perks:['公开个人主页：头像、签名、最喜欢的游戏','关注别的读者，看他们最近在玩什么，找到同好','参加排行榜，几台电脑合并成一行','云同步单词、收藏的句子和阅读记录'],
   privacy:'邮箱只用来登录，不会显示在任何地方',growth:'成长',notReady:'联网服务还在准备中，暂时不能登录',offline:'暂时连不上联网服务',welcome:'已登录，欢迎'},
- ja:{title:'プロフィール',view:'プレビュー',self:'自分の表示',visitor:'ほかの人の表示',onlyYou:'自分だけ',seen:'公開',unseen:'自分だけ',hiddenBoard:'ランキングに参加していないため、ほかの人にはプロフィールが見えません',hiddenCard:'プロフィールカードは非公開です。ほかの人にはアイコンとニックネームだけが見えます',hiddenGames:'読んだゲームは非公開です',joinTitle:'MeguLit アカウントに登録 / ログイン',joinText:'メールに届く 6 桁のコードでログインします。初回のログインがそのまま登録になり、パスワードは不要です',
+ ja:{title:'プロフィール',onlyHere:'このカードは自分にしか見えません',afterJoin:'アカウントがあれば',signup:'新規登録',login:'ログイン',stillWorks:'ログインしなくても、いつもどおり使えます',noName:'名前はまだありません',joinSync:'単語帳の {w} 語と文 {s} 件を、別の PC でも',joinSyncEmpty:'単語と文を、別の PC でも',joinCard:'カードを見てもらえて、フォローもされます',joinTalk:'投稿、返信、ランキングに参加できます',next:'いまできること',fold:'たたむ',unfold:'開く',view:'プレビュー',self:'自分の表示',visitor:'ほかの人の表示',onlyYou:'自分だけ',seen:'公開',unseen:'自分だけ',hiddenBoard:'ランキングに参加していないため、ほかの人にはプロフィールが見えません',hiddenCard:'プロフィールカードは非公開です。ほかの人にはアイコンとニックネームだけが見えます',hiddenGames:'読んだゲームは非公開です',joinTitle:'MeguLit アカウントに登録 / ログイン',joinText:'メールに届く 6 桁のコードでログインします。初回のログインがそのまま登録になり、パスワードは不要です',
   perks:['プロフィールを公開：アイコン・ひとこと・好きなゲーム','ほかの読者をフォローして最近読んでいるゲームを見たり、同好を探したり','ランキングに参加（複数の PC を 1 行にまとめます）','単語・保存した文・読書記録をクラウド同期'],
   privacy:'メールアドレスはログインにのみ使い、どこにも表示されません',growth:'成長',notReady:'オンラインサービスは準備中のため、まだログインできません',offline:'オンラインサービスに接続できません',welcome:'ログインしました'},
- en:{title:'Profile',view:'Preview',self:'As you see it',visitor:'As others see it',onlyYou:'Only you',seen:'Public',unseen:'Only you',hiddenBoard:'You have not joined the leaderboard, so nobody else can see your profile',hiddenCard:'Your card is not public; others see only your picture and nickname',hiddenGames:'The games you read are not shared',joinTitle:'Sign up / sign in to MeguLit',joinText:'Sign in with a 6-digit code sent to your e-mail; the first sign-in creates your account. No password',
+ en:{title:'Profile',onlyHere:'Only you can see this card',afterJoin:'With an account',signup:'Sign up',login:'Sign in',stillWorks:'Everything else works without an account',noName:'No name yet',joinSync:'{w} words and {s} sentences, on your other PCs too',joinSyncEmpty:'Your words and sentences, on your other PCs too',joinCard:'Others can see your card and follow you',joinTalk:'Post, reply and join the leaderboard',next:'What you can do now',fold:'Hide',unfold:'Show',view:'Preview',self:'As you see it',visitor:'As others see it',onlyYou:'Only you',seen:'Public',unseen:'Only you',hiddenBoard:'You have not joined the leaderboard, so nobody else can see your profile',hiddenCard:'Your card is not public; others see only your picture and nickname',hiddenGames:'The games you read are not shared',joinTitle:'Sign up / sign in to MeguLit',joinText:'Sign in with a 6-digit code sent to your e-mail; the first sign-in creates your account. No password',
   perks:['A public profile: picture, signature, favourite games','Follow readers, see what they read lately, find kindred ones','Join the leaderboard, all your PCs as one row',
    'Cloud sync for words, saved sentences and reading records'],
   privacy:'Your e-mail is only used to sign in and is never shown',growth:'Growth',notReady:'Online services are not ready yet, so signing in is unavailable',offline:'Cannot reach the online service right now',
@@ -73,7 +73,7 @@ export const panelWords=locale=>T[locale]||T.zh;
 const SWITCHES={leaderboardEnabled:'board',profilePublic:'card',leaderboardShareGames:'games'};
 /* draws the page into main; resolves, once it is drawn, to the function that saves an open signature on leaving.
    person = another reader ({pid,name,avatar}) for their card, read-only; none for your own. */
-export async function mountProfilePage(main,{api,locale,esc,toast,person=null,images={},avatarHTML=()=>'',openSettings=()=>{},openProfile=()=>{},onChanged=()=>{},focus=''}){
+export async function mountProfilePage(main,{api,locale,esc,toast,person=null,images={},avatarHTML=()=>'',openSettings=()=>{},openProfile=()=>{},signIn=()=>{},accountStep=()=>{},onChanged=()=>{},focus=''}){
  const t=panelWords(locale);
  main.innerHTML=`<div class="profile-page${person?' is-other':''}" data-profile-page style="--pp-only-you:'${t.onlyYou}'"><h1 class="pp-title">${person?esc(person.name||t.title):t.title}</h1><div class="pp-body" data-body></div>${person?'':`<section class="pp-growth" id="pp-growth" data-pp-growth aria-label="${esc(t.growth)}"></section>`}</div>`;
  const page=main.querySelector('[data-profile-page]'),body=page.querySelector('[data-body]');
@@ -93,9 +93,13 @@ export async function mountProfilePage(main,{api,locale,esc,toast,person=null,im
  const swap=html=>{body.classList.remove('is-in');body.innerHTML=html;void body.offsetWidth;body.classList.add('is-in');};
  const paintLogin=state=>{
   if(!state.configured){swap(`<div class="profile-page-intro"><p class="settings-help">${t.notReady}</p></div>`);return;}
-  swap(`<section class="profile-page-intro"><h3>${t.joinTitle}</h3><p class="settings-help">${t.joinText}</p><ul class="profile-perks">${t.perks.map(p=>`<li>${p}</li>`).join('')}</ul><div class="profile-page-login" data-login-box></div><p class="profile-privacy">${t.privacy}</p></section>`);
-  /* 1.4.32 the sign-in form applies sharing on by default itself (account-ui.js), before this repaints */
-  mountEmailLogin(body.querySelector('[data-login-box]'),{api,locale,esc,toast,onDone:async()=>{toast(t.welcome);await paint();}});
+  /* 这台电脑上已经有等级、字数和读过的作品：没登录也把这张卡给他看，点卡上任何一处都是去登录 */
+  swap(`<div class="pp-grid"><section class="profile-hero pp-main" data-hero></section><aside class="pp-side pp-join"><h2>${t.onlyHere}</h2><p>${t.afterJoin}</p><ul data-join-list></ul><div class="pp-join-go"><button type="button" class="primary ac-go" data-join="signup">${t.signup}</button><button type="button" class="ac-tone" data-join="login">${t.login}</button></div><p>${t.stillWorks}</p></aside></div>`);
+  body.querySelectorAll('[data-join]').forEach(b=>b.onclick=()=>signIn(b.dataset.join));
+  const hero=body.querySelector('[data-hero]');hero.addEventListener('click',e=>{if(e.target.closest('button')){e.preventDefault();e.stopPropagation();signIn('');}},true);
+  Promise.all([localHero(api),api('sentences',{}).catch(()=>[]),api('vocabulary',{}).catch(()=>[])]).then(([d,s,v])=>{if(!hero.isConnected)return;renderHero(hero,d);if(!d.name)hero.querySelector('[data-hero-name-text]').textContent=t.noName;const bio=hero.querySelector('.pcard-bio');if(bio)bio.textContent=(HERO[locale]||HERO.zh).bioAdd;
+   const words=v?.length||0,n=Array.isArray(s)?s.length:s?.items?.length||0;
+   body.querySelector('[data-join-list]').innerHTML=[words||n?t.joinSync.replace('{w}',words).replace('{s}',n):t.joinSyncEmpty,t.joinCard,t.joinTalk].map(x=>`<li>${x}</li>`).join('');});
  };
  /* what others see, read off the switches beside the card as they are now (a switch is drawn again after each save,
     so the side is watched rather than each switch) */
@@ -128,8 +132,9 @@ export async function mountProfilePage(main,{api,locale,esc,toast,person=null,im
  const store=createProfileStore(api);{const load=store.load;let loading=null;store.load=()=>loading||=load().finally(()=>{loading=null;});}
  let hero=null,flushBio=async()=>true;
  const paintEditor=async()=>{
-  swap(`<div class="pp-grid"><section class="profile-hero pp-main" data-hero aria-live="polite"></section><aside class="pp-side"><div class="pp-view"><span class="pp-view-label" id="pp-view-label">${t.view}</span><div class="pp-view-switch" role="radiogroup" aria-labelledby="pp-view-label"><button type="button" role="radio" data-pp-view="self" aria-checked="true">${t.self}</button><button type="button" role="radio" data-pp-view="visitor" aria-checked="false">${t.visitor}</button></div></div><div data-editor class="profile-page-editor"></div></aside></div>`);
+  swap(`<div data-next-box></div><div class="pp-grid"><section class="profile-hero pp-main" data-hero aria-live="polite"></section><aside class="pp-side"><div class="pp-view"><span class="pp-view-label" id="pp-view-label">${t.view}</span><div class="pp-view-switch" role="radiogroup" aria-labelledby="pp-view-label"><button type="button" role="radio" data-pp-view="self" aria-checked="true">${t.self}</button><button type="button" role="radio" data-pp-view="visitor" aria-checked="false">${t.visitor}</button></div></div><div data-editor class="profile-page-editor"></div></aside></div>`);
   page.dataset.visitor='';
+  loadNextSteps(api).then(s=>{const box=body.querySelector('[data-next-box]');if(!box||!s.ids.length)return;box.innerHTML=`<section class="pp-next"><div class="pp-next-head"><h2>${t.next}</h2><button type="button" class="ac-link">${t.fold}</button></div>${nextStepsHTML(s,{locale,esc})}</section>`;bindNextSteps(box,{act:accountStep});}).catch(()=>{});
   body.querySelectorAll('[data-pp-view]').forEach(b=>b.onclick=()=>{const visitor=b.dataset.ppView==='visitor';if(visitor)flushBio().catch(()=>{});page.dataset.visitor=visitor?'1':'';
    body.querySelectorAll('[data-pp-view]').forEach(x=>x.setAttribute('aria-checked',String(x===b)));});
   hero=null;const drawn=paintHero(body.querySelector('[data-hero]')).catch(()=>{});

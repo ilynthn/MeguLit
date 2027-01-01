@@ -4,7 +4,7 @@
    numbers computed on this PC.
    E379: avatars (moderated on the relay; default = initial on a preset colour) with a report button, and a second
    view 每周热词: 词汇 / 短语 / 短句, podium for 1–3, cards with the AI guess for 4–10, a plain list for 11–50. */
-import {openLoginDialog} from './account-ui.js';
+import {openAccountDialog} from './account-dialog.js';
 import {changeAvatar} from './avatar-crop.js';
 import {busyText,isRateLimited,retrySeconds,autoRetry} from './rate-limit.js';
 import {personButton,socialHTML,bindSocial} from './leaderboard-social.js';
@@ -344,7 +344,7 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
   {const wait=main.querySelector('[data-rate-wait]');if(wait)autoRetry(wait,Number(wait.dataset.rateWait),()=>render());}
   /* 参加阅读榜 / 关注's sign-in: signed out, the login dialog (a sign-in shares by default, 1.4.32); signed in but not
      on the board, nickname + consent in a glass dialog. E394 leaving, nickname and sharing live in 个人主页. */
-  main.querySelectorAll('[data-lb-join-open],[data-lb-signin]').forEach(b=>b.onclick=()=>{if(!last?.account){openLoginDialog({api,locale,esc,toast,onDone:()=>{cache.clear();if(isCurrent())render();}});return;}joinDialog();});
+  main.querySelectorAll('[data-lb-join-open],[data-lb-signin]').forEach(b=>b.onclick=()=>{if(!last?.account){openAccountDialog({api,locale,esc,toast,reason:'board',onDone:()=>{cache.clear();if(isCurrent())render();}});return;}joinDialog();});
   main.querySelectorAll('[data-lb-lookup]').forEach(b=>b.addEventListener('click',()=>lookup?.(b.dataset.lbLookup)));
   bindSocial(main,{api,locale,esc,toast,images:()=>({...(last?.avatars||{}),...(last?.social?.avatars||{})}),openProfile,rerender:()=>{if(isCurrent())render();}});
  };

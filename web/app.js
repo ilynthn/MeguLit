@@ -65,6 +65,7 @@ let startupDialogsReady=false;
 let gameTab='';
 import {renderSettings,stopSettings} from './settings.js';
 import {mountProfilePage} from './profile-page.js';
+import {openAccountDialog} from './account-dialog.js';
 import {showSharingNotice} from './sharing-notice.js';
 import {avatarHTML} from './leaderboard-view.js';
 import {openBackgroundCrop,backgroundGeometry} from './background-crop.js';
@@ -1897,9 +1898,9 @@ let topProfileRevision=0;
 async function paintTopProfile(){
  const revision=++topProfileRevision,me=document.querySelector('[data-top-me]');if(!me)return;
  try{
-  const data=await api('profile_chip',{});
+  const [data,account]=await Promise.all([api('profile_chip',{}),api('account_status',{autoSync:false}).catch(()=>null)]);
   if(revision!==topProfileRevision||!me.isConnected)return;
-  const name=data.name||me.getAttribute('aria-label');
+  const out=account?.configured===true&&!account.loggedIn,name=out?({zh:'登录 / 注册',ja:'ログイン / 登録',en:'Sign in / Sign up'})[locale]:data.name||me.getAttribute('aria-label');me.classList.toggle('is-out',out);
   me.querySelector('.leaderboard-avatar')?.replaceWith(document.createRange().createContextualFragment(
    avatarHTML({name,avatar:data.self?.avatar},data.avatars||{},esc)));
   me.querySelector('.top-me-name').textContent=name;me.title=name;
@@ -1910,9 +1911,12 @@ window.addEventListener('megulit-profile-changed',paintTopProfile);
    name and picture of the reader clicked on the 社区 page, so their page has them before their card arrives. */
 let profilePerson=null;
 function openProfile(person=null,images={}){profilePerson=person&&!person.me&&person.pid?{...person,images}:null;navigate('profile',profilePerson?.pid||'');}
+/* 唯一的登录入口；注册完没有别的事要接着办时，落点上的每一件由 accountStep 带过去 */
+function signIn(tab=''){openAccountDialog({api,locale,esc,toast,tab,act:accountStep,onDone:()=>{if(route==='profile')renderRoute();}});}
+function accountStep(id){if(id==='talk'||id==='board')navigate('leaderboard',id==='talk'?'forum':'');else if(id==='anki')navigate('settings');else if(id==='deck')navigate('learning','review');else if(id==='game')navigate('library');else openProfile();}
 function bindTopProfile(){
  const me=document.querySelector('[data-top-me]');if(!me)return;
- me.addEventListener('click',()=>openProfile());
+ me.addEventListener('click',()=>me.classList.contains('is-out')?signIn():openProfile());
  paintTopProfile();
 }
 function syncStage(){const main=document.querySelector('#main'),layer=document.querySelector('.stage-cover');if(!main||!layer)return;const stage=document.documentElement.dataset.stage||'',
@@ -2000,7 +2004,7 @@ async function renderRouteNow(){
      }});else if(route==='daily')await mountDaily(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,lookup:word=>{pendingLookup=word;navigate('learning',
      'dictionary');},openSettings:section=>{settingsSection=section;settingsProfile='';try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');
      }});else if(route==='profile'){const person=subtab?(profilePerson?.pid===subtab?profilePerson:{pid:subtab,name:''}):null;
-     const focus=profileFocus;profileFocus='';const stop=await mountProfilePage(main,{api,locale,esc,toast,person,focus,images:person?.images||{},avatarHTML,openProfile,openSettings:section=>{settingsSection=section;settingsProfile='';
+     const focus=profileFocus;profileFocus='';const stop=await mountProfilePage(main,{api,locale,esc,toast,person,focus,images:person?.images||{},avatarHTML,openProfile,signIn,accountStep,openSettings:section=>{settingsSection=section;settingsProfile='';
      try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');}});if(token===pageToken)stopDetailPage=stop;else stop();
      }else if(route==='about'){main.innerHTML=aboutHTML(locale,esc);stopDetailPage=mountAbout(main,api,toast,model);}else if(route==='tools'){main.innerHTML=toolsPageHTML(locale,esc);
      mountTools(main,{api,locale,esc,toast,version:VERSION,hooks:{japaneseRestore:()=>japaneseRestore(),rescan:()=>refreshLibrary(),openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},

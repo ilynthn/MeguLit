@@ -81,6 +81,7 @@ const KINDS=['words','sentences','reading','settings'];
 export const accountLabel={zh:T.zh.title,ja:T.ja.title,en:T.en.title};
 function errorText(t,error){const raw=String(error?.code||error?.message||error||'');const code=Object.keys(t.err).find(k=>raw.includes(k));return t.err[code]||t.err.other;
  }
+export const accountErrorText=(locale,error)=>errorText(T[locale]||T.zh,error);
 /* E385 the sign-in form on its own, shared by Settings → 账号, the profile panel, the forum and the leaderboard join
    card. Two modes: e-mail + code, or e-mail/user name + password. kinds() gives the sync choice to save at sign-in (null
    keeps the saved/default one); onDone({method,suggestPassword}) runs after a successful sign-in. */
