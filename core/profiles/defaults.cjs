@@ -140,6 +140,10 @@ module.exports={
      selected stream's line before anything uses it (native/HookBridge.cs StripCodes: glyph hide, reader, translation); a pattern
      with a capture group keeps the group (ruby base). [] = the kernel: the line as the hook gives it */
   stripCodes:[],
+  /* 2027-01-01 (うたわれるもの 散りゆくものへの子守唄（受赞颂者 致逝者的摇篮曲）: 「グアッ!!?」 was read as 「グアッЩ」): the engine keeps several marks in
+     one cell of its font under a letter Japanese text never uses. {letter: what the cell shows}: the reader gets those marks, side by side in
+     the cell (core/glyph-letters.cjs). null = the kernel: the text as the hook gives it */
+  glyphLetters:null,
   /* 2026-11-27 (ハミダシクリエイティブ, Artemis2) HookBridge streams (RegExp sources on the stream name) that are the engine's per-glyph
      layout call (one glyph or one ruby base per call, the line joined afterwards): every short piece is blanked while the line is hidden.
      [] = the kernel: a short piece follows the label rule (kanji / katakana pieces go back unchanged) */
