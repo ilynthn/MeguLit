@@ -118,6 +118,7 @@ function receive(hooks, record) {
   said.delete(key); said.set(key, record.text);
   if (said.size > KEPT) { const oldest = said.keys().next().value; said.delete(oldest); hooks.engineLineRun.cut.delete(oldest); }
   const { held } = hooks.engineLineRun;
+  if (held && runsOn(hooks.engineLineRun, held.message.text)) drop(hooks.engineLineRun);
   if (held && says(hooks.engineLineRun, held.message.text, key)) drop(hooks.engineLineRun);
   const grew = before && record.text.startsWith(before) ? before.length : 0;
   hooks.deliverSource(hooks.originalTextFor(record.text), 'live', '', 0, { [OWN]: true, ...colored(hooks, record), ...(grew ? { continues: grew } : {}) });
@@ -159,6 +160,9 @@ function repeats(text, sentence) {
   return at >= 0 || all.includes(whole) && whole.length * 2 >= all.length;
 }
 
+/* 2027-01-01 (逆転裁判123 成歩堂セレクション（逆转裁判123）): a typewriter's stream runs on from one page of the window into the next, so a piece of it is
+   the end of one told sentence and the start of another. Where the hook watches the component itself such a piece is no line */
+const runsOn = (state, text) => state.watched && flat(text) !== '' && [...state.said.values()].slice(-RECENT).map(flat).join('').includes(flat(text));
 const says = (state, text, key) => [state.said.get(key), ...state.cut?.get(key) || []].some(sentence => repeats(text, sentence));
 
 function drop(state) {
@@ -198,6 +202,7 @@ function shouldBlock(hooks, message, origin) {
   if (typeof message?.text !== 'string') return false;
   if ([...state.said.keys()].slice(-RECENT).some(key => says(state, message.text, key))) return true;
   if ((state.sole || state.watched && WATCHED.test(message.sourceName || message.name || '')) && !state.lost) return true;
+  if (!state.lost && runsOn(state, message.text)) return true;
   if (origin || message[WAITED] || state.lost) return false;
   if (ahead(hooks, flat(message.text))) return true;
   if (state.quiet) return false;

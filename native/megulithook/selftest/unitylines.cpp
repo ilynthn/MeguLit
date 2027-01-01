@@ -56,15 +56,15 @@ static Klass ListClass{"System.Collections.Generic", "List`1", nullptr, {{"_item
 static List *MakeList(Array *items, int size) { auto l = Block<List>(&ListClass); l->items = items; l->size = size; return l; }
 
 struct Group : Head { float alpha; bool alone; struct Transform *at; };
-struct Transform : Head { float matrix[16]; Transform *parent; int place; MonoString name; Group *group; bool pressed; };
+struct Transform : Head { float matrix[16]; Transform *parent; int place; MonoString name; Group *group; bool pressed; float rect[4]; };
 struct Renderer : Head { float alpha, inherited; };
 struct Canvas : Head { int mode; bool shown; int order; };
 struct Text : Head {
-  Renderer *renderer; Transform *transform; Canvas *canvas; bool active; int points; MonoString text; float alpha, pixels;
+  Renderer *renderer; Transform *transform; Canvas *canvas; bool active; int points; MonoString text; float alpha, pixels, m_fontSize;
   void *m_textInfo, *m_TextCache, *textGenerator; };
 static Klass TextClass{"UnityEngine.UI", "Text", nullptr, {F(Text, m_TextCache)}};
 static Klass NovelTextClass{"Utage", "UguiNovelText", &TextClass, {F(Text, textGenerator)}};
-static Klass TmpBase{"TMPro", "TMP_Text", nullptr, {F(Text, m_textInfo)}}, TmpClass{"TMPro", "TextMeshProUGUI", &TmpBase};
+static Klass TmpBase{"TMPro", "TMP_Text", nullptr, {F(Text, m_textInfo), F(Text, m_fontSize)}}, TmpClass{"TMPro", "TextMeshProUGUI", &TmpBase};
 // value types: the runtime's field offsets count the boxed header
 static const int Boxed = 2 * sizeof(void *);
 struct CharInfo { wchar_t character; float pointSize, origin, xAdvance, baseLine; unsigned char color[4]; };
@@ -111,7 +111,7 @@ static void *Method(void *k, const char *name, int)
   static const std::map<std::string, std::vector<std::string>> has = {
     {"Text", {"get_canvasRenderer", "get_transform", "get_canvas", "get_isActiveAndEnabled", "get_fontSize", "get_text", "get_gameObject", "get_pixelsPerUnit", "SetVerticesDirty"}},
     {"TMP_Text", {"get_canvasRenderer", "get_transform", "get_canvas", "get_isActiveAndEnabled", "get_text", "get_gameObject", "get_alpha", "set_alpha"}},
-    {"Transform", {"get_parent", "get_localToWorldMatrix", "get_gameObject", "get_name", "GetSiblingIndex", "GetComponentInParent", "GetComponentInChildren"}},
+    {"Transform", {"get_parent", "get_localToWorldMatrix", "get_gameObject", "get_name", "GetSiblingIndex", "GetComponentInParent", "GetComponentInChildren", "get_rect"}},
     {"CanvasGroup", {"get_alpha", "get_ignoreParentGroups", "get_transform"}},
     {"Canvas", {"get_rootCanvas", "get_renderMode", "get_isActiveAndEnabled", "get_sortingOrder"}},
     {"CanvasRenderer", {"GetAlpha", "SetAlpha", "GetInheritedAlpha"}},
@@ -150,6 +150,7 @@ static void *Invoke(const void *method, void *obj, void **args, void **exc)
   if (m == "get_alpha") { f = t->alpha; return &f; }
   if (m == "set_alpha") { t->alpha = *(float *)args[0]; return nullptr; }
   if (m == "get_parent") return tr->parent;
+  if (m == "get_rect") return tr->rect;
   if (m == "get_localToWorldMatrix") return tr->matrix;
   if (m == "get_name") return &tr->name;
   if (m == "GetSiblingIndex") return &tr->place;
@@ -179,7 +180,7 @@ static Text *Label(Klass *klass, const wchar_t *name, Transform *window, float x
 {
   auto t = Block<Text>(klass);
   t->renderer = Block<Renderer>(&RendererClass); t->renderer->alpha = t->renderer->inherited = 1;
-  t->transform = Node(name, window, x, y); t->canvas = canvas; t->active = true; t->points = 30; t->alpha = 1; t->pixels = 1;
+  t->transform = Node(name, window, x, y); t->transform->rect[2] = 600; t->transform->rect[3] = 40; t->canvas = canvas; t->active = true; t->points = 30; t->m_fontSize = 30; t->alpha = 1; t->pixels = 1;
   return t;
 }
 static void Put(Text *t, const std::wstring &s) { t->text.length = (int)s.size(); wcscpy_s(t->text.chars, s.c_str()); }
@@ -555,6 +556,64 @@ int main()
     Check(told && pages == 1, "a line in a window that never stands still is told all the same");
     pace.Look(L"揺れる窓の台詞。▼", L"m", 6000, pages); pace.Look(L"揺れる窓の台詞。", L"n", 6500, pages);
     Check(pages == 1, "a blinking wait mark starts no page");
+  }
+
+  /* 2027-01-01 (player, 逆転裁判123 成歩堂セレクション): a window whose rows are text components of their own, one under the other. The reader's text
+     stood on the game's own second row */
+  for (int kind = 0; kind < 3; kind++)
+  {
+    printf("rows: %s\n", kind == 0 ? "uGUI up to 2018" : kind == 1 ? "uGUI from 2019" : "TextMeshPro");
+    auto lay = [&](Text *t, const std::wstring &s) { if (kind == 2) LayTmp(t, s); else LayText(t, s, kind == 0); Set(t, say); };
+    auto label = [&](const wchar_t *name, Transform *in, float y) { return Label(kind == 2 ? &TmpClass : &TextClass, name, in, 100, y); };
+    auto drawn = [](Text *t) { return t->renderer->alpha == 1 && t->alpha == 1; };
+    auto board = Node(L"Board", nullptr);
+    on = {say}; LinesForget(); wire.clear();
+    Text *row[3] = {label(L"line0", board, 300), label(L"line1", board, 255), label(L"line2", board, 210)};
+    const std::wstring page[3] = {L"駅前で地図を買って、", L"通りの人に見られない", L"ように裏道を通った。"};
+    auto type = [&](int r, const std::wstring &s) { for (size_t n = 1; n <= s.size(); n++) { lay(row[r], s.substr(0, n)); Frames(2); } };
+    // the first page with one row: the component is known
+    for (auto r : row) lay(r, L"");
+    type(0, L"ここは静かな町だ。"); Frames(30);
+    Check(Now(L"line").text == L"ここは静かな町だ。" && !drawn(row[0]), "a page of one row");
+    for (auto r : row) lay(r, L"");
+    for (int r = 0; r < 3; r++) type(r, page[r]);
+    Check(drawn(row[0]) && drawn(row[1]) && drawn(row[2]), "typing the third row: the game shows all of them");
+    Frames(30);
+    auto now = Now(L"line");
+    Check(now.text == page[0] + L"\n" + page[1] + L"\n" + page[2] && now.hidden == 1, "three rows: one line");
+    Check(!drawn(row[0]) && !drawn(row[1]) && !drawn(row[2]), "and none of them is left to the game");
+    const size_t second = page[0].size() + 1, third = second + page[1].size() + 1;
+    Check(now.cells.size() > third && now.cells[0].rfind(L"100,", 0) == 0 && _wtoi(now.cells[second].c_str() + 4) - _wtoi(now.cells[0].c_str() + 4) == 45 &&
+      _wtoi(now.cells[third].c_str() + 4) - _wtoi(now.cells[0].c_str() + 4) == 90 && now.cells[third].rfind(L"100,", 0) == 0, "each row in the place the game gave it");
+    const unsigned three = now.page;
+    // the next page is set whole, its first row too short to know a line by
+    lay(row[0], L"え"); lay(row[1], L"「誰かいるの？」"); lay(row[2], L""); Frames(40);
+    now = Now(L"line");
+    Check(now.page != three && now.text == L"え\n「誰かいるの？」" && !drawn(row[0]) && !drawn(row[1]), "the next page: two rows, a new line");
+    // what else stands in such a window
+    auto name = label(L"caption", board, 345); name->transform->rect[2] = 200; lay(name, L"駅員"); Frames(40);
+    Check(Now(L"line").text == now.text && drawn(name), "a caption right above the rows is none of them");
+    auto pick = label(L"pick", Node(L"Button", board), 210); pick->transform->matrix[13] = 165; pick->transform->parent->pressed = true;
+    static Klass Press{"UnityEngine.EventSystems", "IPointerClickHandler"};
+    ClickClass = &Press; LM.type = [](void *k) { return k; }; LM.object = [](void *k) { return k; };
+    lay(pick, L"話を聞く"); Frames(40);
+    Check(Now(L"line").text == now.text && drawn(pick), "nor is an option under them");
+    ClickClass = nullptr; name->active = pick->active = false; lay(pick, L""); pick->transform->rect[2] = 200;
+    // a shadow under every row
+    Text *dark[2] = {label(L"dark0", board, 298), label(L"dark1", board, 253)};
+    lay(dark[0], L"え"); lay(dark[1], L"「誰かいるの？」"); Frames(40);
+    Check(Now(L"line").text == now.text && !drawn(dark[0]) && !drawn(dark[1]), "the shadow of each row goes with it");
+    dark[0]->active = dark[1]->active = false;
+    LinesHide = 0; Frames();
+    Check(drawn(row[0]) && drawn(row[1]) && drawn(dark[1]), "hide off: every row is the game's again");
+    LinesHide = 1; Frames();
+    Check(!drawn(row[0]) && !drawn(row[1]), "hide on: every row is hidden again");
+    for (auto r : row) r->active = false; Frames();
+    Check(Now(L"line").text.empty(), "the window closed: the line goes");
+    for (auto r : row) { r->active = true; lay(r, L""); }
+    lay(row[0], L"窓の外を見ていた。\n雨が降る。"); lay(row[2], L"別の文字"); Frames(40);
+    Check(Now(L"line").text == L"窓の外を見ていた。\n雨が降る。" && drawn(row[2]), "a component that wraps its text is a whole window, what stands under it is not its row");
+    for (auto r : row) r->active = false;
   }
 
   // 11. off, and the host goes away

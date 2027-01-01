@@ -91,6 +91,8 @@ Utage 的 Mono 插件可通过 `draw.unityBacklog` 接管回想行。它读取�
 3. 藏。CanvasRenderer 透明度和 TMP 透明度设为 0，每帧核对。同位置同文字的影子组件一起藏。关闭隐藏或钩子退出时还原游戏最后设的值。
 4. 报。`ToMe_UNITYLINE cells / gone`，格式见 `core/unity-lines.cjs` 文件头。逐字显示等停下来再报，停下以前由游戏画。整句一次写出的组件换到只有一两个字的一句（「私…」）时当场就藏，60 毫秒没有再长就报。同一组件里换行接着写的新句子算下一句，NVL 整页因此逐句对应；滚走的句子离开页面，留下的不重读。
 
+一行一个组件的窗口（逆転裁判123 成歩堂セレクション（逆转裁判123）这一类）：同一个窗口里，和正文组件同类、同字号、同尺寸，正好排在它上方或下方、间距均匀且在 0.8 到 2.5 个字高之间的组件，算同一句的各行（`RowsOf`）。各行按从上到下连成一句，中间换行，每个字仍报自己的位置；整页打完才一起藏，任何一行藏不了就都不藏。名牌、选项（带点击件）、尺寸不同的组件不算；自己会折行的组件也不算。Utage、Naninovel 等框架登记的正文组件不走这条。各行物体同名、又总是整页一次写出的游戏，要等到一页里只有一行像台词时才认得出正文。
+
 桥收到 `ToMe_UNITYLINE on` 后，uGUI、TextMeshPro 和 Naninovel 打印机的写回请求一律原样放行。名字框只在用户打开「名字牌也换成 MeguLit 的字」时才藏。
 
 未覆盖：NGUI、FairyGUI、UI Toolkit、`TextMesh` 仍用原来的写回；没有框架的选项按钮由游戏画；实机未验证。原生自测 `native/megulithook/selftest/run-unitylines.cmd`，回放 `validation/unity-uncalibrated.test.cjs`。
