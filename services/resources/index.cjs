@@ -3,6 +3,9 @@
 /* 「添加资源」：游戏、小说、漫画、影视、有声书共用的一份列表。
    连接本身还在原来三处存着（remote-connections.cjs、novel-websites.json、本机清单），读它们、连它们、搜它们也都用原来的代码；
    这里只做四件事：认出地址是什么、交给对应的那一处存、把三处合成一份列表、记住用户给每条定的名字和开关（notes.cjs）。 */
+const fs = require('node:fs');
+const path = require('node:path');
+const { SecretStore } = require('../../core/secrets.cjs');
 const connections = require('../remote-connections.cjs');
 const websites = require('../novel/source/websites.cjs');
 const notes = require('./notes.cjs');
@@ -13,6 +16,9 @@ const { fail } = address;
 
 const LIST = 'list:', MEDIA = ['jellyfin', 'emby', 'video-list', 'video-service'];
 const where = id => id.startsWith(LIST) ? 'list' : /^[a-f\d]{16}$/.test(id) ? 'site' : 'saved';
+/* 自己没有账号这回事的 */
+const OPEN = ['website', 'link', 'video-list', 'video-service', 'smb'];
+const originOf = at => /^https?:/i.test(at) ? new URL(at).origin : at.toLowerCase();
 const books = kinds => kinds.some(kind => ['novel', 'comic'].includes(kind));
 const told = error => /^(?:HOSTED|RESOURCE|VIDEO|BOOK_SITE|NOVEL)_[A-Z_]+$|^OPEN_FAILED$/.test(error?.message) ? error : connections.error('NETWORK');
 const TYPED = { HOSTED_FORMAT: 1, HOSTED_RESPONSE: 1, HOSTED_ADDRESS: 1, HOSTED_WEBSITE: 1, VIDEO_SERVER_RESPONSE: 1, VIDEO_SERVICE_RESPONSE: 1, VIDEO_SERVICE_ADDRESS: 1, VIDEO_LIST_FORMAT: 1, VIDEO_SERVER_GONE: 1 };
@@ -22,6 +28,7 @@ class Resources {
   constructor(root, { crypt, games, video, novel, openSystem } = {}) {
     Object.assign(this, { root, crypt, games, video, novel, openSystem: openSystem || (url => require('../../core/explorer.cjs').browse(url)) });
     this.queue = Promise.resolve();
+    this.known = new Map();
   }
   /* 改东西的一件一件来：同时点两次也不会存出两条 */
   alone(work) { const done = this.queue.then(work); this.queue = done.catch(() => {}); return done; }
@@ -48,7 +55,7 @@ class Resources {
     const rows = this.rows(), { salt } = notes.view(this.root), fresh = new Map();
     for (const row of rows) {
       if (row.note.key) continue;
-      try { fresh.set(row.id, this.marks(salt, row.type, row.url ? { address: row.url } : this.load(row.id))); } catch { /* 解不开的照样列，能改名能删 */ }
+      try { const config = row.url ? { address: row.url } : this.load(row.id); fresh.set(row.id, this.marks(salt, row.type, config)); this.known.set(row.id, config.address); this.stale = true; } catch { /* 解不开的照样列，能改名能删 */ }
     }
     const rank = row => ({ manual: 0, import: 1, earlier: 2, config: 3 })[this.origin(row)], first = new Map(), copies = new Map();
     for (const row of [...rows].sort((a, b) => rank(a) - rank(b) || a.note.added - b.note.added)) {
@@ -66,6 +73,7 @@ class Resources {
         if (copyOf) note.copyOf = copyOf; else delete note.copyOf;
       }
     });
+    if (this.stale) this.addresses(rows);
     return this.rows().filter(row => !row.note.copyOf);
   }
   marks(salt, type, config) {
@@ -74,11 +82,31 @@ class Resources {
     return { key: address.keyOf(salt, type, config.address), account: address.accountOf(salt, account) };
   }
   load(id) { return connections.load(this.root, id, this.crypt); }
+  /* 列表上要写地址。地址里可能有口令，所以和连接一样加密存：合在一份里，列一次只解一次密 */
+  addresses(rows) {
+    const mine = rows.filter(row => !row.url), dir = path.join(this.root, 'data', 'config', 'resources'), store = () => new SecretStore(dir, this.crypt, path.join(this.root, 'native', 'KeyVault.exe'));
+    if (!this.opened) {
+      this.opened = true;
+      try { for (const [id, at] of Object.entries(JSON.parse(Object.fromEntries(store().entries()).addresses))) if (!this.known.has(id)) this.known.set(id, String(at)); } catch { /* 还没有，或者换了 Windows 账户 */ }
+    }
+    for (const row of mine) if (!this.known.has(row.id)) { try { this.known.set(row.id, this.load(row.id).address); this.stale = true; } catch { /* 解不开的不写地址 */ } }
+    for (const id of this.known.keys()) if (!mine.some(row => row.id === id)) { this.known.delete(id); this.stale = true; }
+    if (!this.stale) return;
+    this.stale = false;
+    try { fs.mkdirSync(dir, { recursive: true }); store().set('addresses', JSON.stringify(Object.fromEntries(this.known))); } catch { /* 下次再存 */ }
+  }
+  /* 写在列表上的：带口令的那一截不露出来 */
+  place(row) {
+    const at = row.url || this.known.get(row.id) || '';
+    if (!/^https?:/i.test(at)) return at;
+    const url = new URL(at);
+    return connections.hasUrlCredential(url, row.type) ? url.origin + '/…' : url.pathname === '/' && !url.search ? url.origin : url.href;
+  }
   shown(row) {
     return { id: row.id, name: row.note.name || row.name, type: row.type, kinds: this.kinds(row), origin: this.origin(row), disabled: row.note.disabled, login: row.note.login,
-      open: row.type === 'website' ? row.note.open : '', fixed: row.protocol === 'list' };
+      open: row.type === 'website' ? row.note.open : '', fixed: row.protocol === 'list', address: this.place(row) };
   }
-  list() { return { items: this.settle().sort((a, b) => b.note.added - a.note.added).map(row => this.shown(row)) }; }
+  list() { const rows = this.settle(); this.addresses(this.rows()); return { items: rows.sort((a, b) => b.note.added - a.note.added).map(row => this.shown(row)) }; }
   row(id) {
     const row = this.rows().find(one => one.id === id);
     if (!row) throw fail('GONE');
@@ -123,6 +151,7 @@ class Resources {
     }
     const id = await this.store(type, { ...input, name: String(request.name || '').trim().slice(0, 100) || found.name || '', locale: request.locale, config: found.config, chosen: found.chosen }, chosen, replace || twin?.id || '');
     const open = request.open === 'app' ? 'app' : 'system';
+    this.known.delete(id);
     notes.added(this.root, id, { kinds: chosen, ...(twin || replace ? {} : { open }), key: '', account: '' });
     search.drop(this.root, id);
     this.settle();
@@ -156,40 +185,54 @@ class Resources {
 
   /* ---------- 改一条 ---------- */
   async update(request) {
-    const row = this.row(request.id), patch = {};
+    let row = this.row(request.id);
+    const patch = {}, kinds = Array.isArray(request.kinds) ? notes.KINDS.filter(kind => request.kinds.includes(kind)) : null;
+    if (kinds && !kinds.length) throw fail('KIND');
+    /* 地址和连接方式先换，换不成就什么都不改 */
+    const type = request.type && request.type !== 'auto' ? request.type : row.type, at = typeof request.address === 'string' ? address.typed(request.address) : '';
+    if (type !== row.type || at) row = this.row(await this.move(row, type, at, kinds || this.kinds(row), request.allowHttp === true));
     if (typeof request.name === 'string' && request.name.trim()) {
       const name = request.name.trim().slice(0, 100);
       if (where(row.id) === 'saved' && row.type !== 'site-index') connections.rename(this.root, row.id, name);
       else if (where(row.id) === 'site') websites.rename(this.root, row.id, name);
       patch.name = name;
     }
-    if (Array.isArray(request.kinds)) {
-      patch.kinds = notes.KINDS.filter(kind => request.kinds.includes(kind));
-      if (!patch.kinds.length) throw fail('KIND');
-    }
+    if (kinds) patch.kinds = kinds;
     if (['system', 'app'].includes(request.open)) patch.open = request.open;
     if (typeof request.disabled === 'boolean') patch.disabled = request.disabled;
     if (Object.keys(patch).length) {
       notes.update(this.root, row.id, { origin: this.origin(row), open: row.note.open, ...patch });
       if (patch.disabled || patch.kinds) await this.release(row);
     }
-    if (request.type && request.type !== 'auto' && request.type !== row.type) return this.retype(row.id, request.type);
     return { item: this.shown(this.row(row.id)) };
   }
-  /* 换连接方式：先按新的连上，连不上原来那条不动 */
-  async retype(id, type) {
-    const row = this.row(id);
-    if (row.protocol === 'list' || row.type === 'aggregate') throw fail('FIXED');
-    const old = row.url ? { address: row.url } : this.load(id), media = ['jellyfin', 'emby'];
-    if (media.includes(type) || media.includes(row.type)) throw fail('LOGIN');
-    const stays = where(id) === 'saved' && !(type === 'website' && books(this.kinds(row)));
-    const saved = await this.save({ type, address: old.address, username: old.username, secret: old.secret, allowHttp: old.allowHttp, kinds: this.kinds(row), name: this.shown(row).name }, { replace: stays ? id : '' });
-    if (saved.id !== id) {
-      notes.update(this.root, saved.id, { name: row.note.name, origin: row.note.origin, open: row.note.open, disabled: row.note.disabled });
-      await this.remove(id);
-    } else if (stays) await this.release(this.row(id));
+  /* 换地址或连接方式：先按新的连上，连不上原来那条不动。返回编号（可能换了） */
+  async move(row, type, at, kinds, allowHttp) {
+    if (row.protocol === 'list' || row.type === 'aggregate') { if (type === row.type && at === address.typed(row.url || this.load(row.id).address)) return row.id; throw fail('FIXED'); }
+    const old = row.url ? { address: row.url } : this.load(row.id), to = at || old.address, same = type === row.type, media = ['jellyfin', 'emby'];
+    if (same && to === address.typed(old.address)) return row.id;
+    if (![...address.TYPES, 'site-index'].includes(type)) throw fail('TYPE');
+    if (!same && (media.includes(type) || media.includes(row.type))) throw fail('LOGIN');
+    const key = address.keyOf(notes.view(this.root).salt, type, to), { account, name, origin, open, disabled } = row.note;
+    if (this.settle().some(one => one.id !== row.id && one.note.key === key && (!one.note.account || !account || one.note.account === account))) throw fail('HAVE');
+    const away = originOf(to) !== originOf(old.address), stays = where(row.id) === 'saved' && !(type === 'website' && books(kinds));
+    let id;
+    if (stays && (media.includes(type) || away && old.secret && !OPEN.includes(type))) {
+      /* 换了服务器，原来的账号不发过去，等用户重新登录 */
+      id = connections.save(this.root, { protocol: type, address: to, auth: 'none', name: row.name }, this.crypt, row.id).id;
+      notes.added(this.root, id, { kinds, login: true });
+    } else if (where(row.id) === 'site' && type === 'website' && books(kinds) && /^https:/.test(to)) {
+      id = websites.save(this.root, { id: row.id, url: to, name: row.name, mode: websites.own(this.root).find(one => one.id === row.id)?.mode, open }).site.id;
+    } else {
+      const login = away ? {} : { username: old.username, secret: old.secret, allowHttp: old.allowHttp };
+      ({ id } = await this.save({ type: type === 'site-index' ? 'website' : type, address: to, ...login, ...(allowHttp ? { allowHttp } : {}), kinds, name: this.shown(row).name }, { replace: stays ? row.id : '' }));
+      if (id !== row.id) await this.remove(row.id);
+    }
+    this.known.delete(id);
+    notes.update(this.root, id, { name, origin, open, disabled, kinds, key: '', account: '' });
+    if (id === row.id) await this.release(this.row(id));
     this.settle();
-    return { item: this.shown(this.row(saved.id)) };
+    return id;
   }
   /* 导入的要登录、或者密码改了 */
   async login(request) {
@@ -274,7 +317,9 @@ class Resources {
   /* 要搜的资源。小说漫画和本机清单那两边各有自己的搜索，这里不重复搜 */
   sources() {
     const asks = row => MEDIA.includes(row.type) || ['alist', 'webdav', 'smb', 'http-index', 'link'].includes(row.type) && this.kinds(row).some(kind => !['novel', 'comic'].includes(kind));
-    return { sources: this.settle().filter(row => notes.active(row.note) && asks(row)).map(row => ({ id: row.id, name: this.shown(row).name, type: row.type, kinds: this.kinds(row) })) };
+    const rows = this.settle();
+    this.addresses(this.rows());
+    return { sources: rows.filter(row => notes.active(row.note) && asks(row)).map(row => ({ id: row.id, name: this.shown(row).name, type: row.type, kinds: this.kinds(row) })) };
   }
   async search({ id, query, cursor = 0 }) {
     const row = this.row(id), words = search.wordsOf(query), kinds = this.kinds(row);
@@ -295,7 +340,7 @@ class Resources {
       return hit(name) || under.includes(kind) && hit(at.split('/').slice(-2).join('')) ? { kind, name, path: at, dir: !!dir } : null;
     };
     if (row.type === 'link') {
-      const { address: at } = this.load(id), title = this.shown(row).name, kind = kinds[0];
+      const at = this.known.get(id) || this.load(id).address, title = this.shown(row).name, kind = kinds[0];
       const source = await this.games.open({ protocol: 'link', address: at, auth: 'none' });
       for await (const file of source.list('/')) return { items: hit(title + file.name) ? [{ kind, name: title, path: file.path, dir: false }] : [], next: null };
     }
@@ -361,6 +406,7 @@ class Resources {
         case 'save': return await this.alone(() => this.save(request));
         case 'update': return await this.alone(() => this.update(request));
         case 'login': return await this.alone(() => this.login(request));
+        case 'address': { const row = this.row(request.id); return { address: row.url || this.load(row.id).address }; }
         case 'bulk': return await this.alone(() => this.bulk(request));
         case 'open': return await this.open(request);
         case 'sources': return this.sources();

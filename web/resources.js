@@ -13,11 +13,11 @@ const WORDS = {
     added: name => `加好了：${name}`, already: name => `「${name}」之前就加过了`, tryType: type => `换成「${type}」试试`, tryAuto: '让 MeguLit 自动认',
     empty: '还没有资源', origins: { manual: '自己加的', import: '导入的', config: '配置文件写入的', earlier: '以前加的' }, signInFirst: '还没登录',
     open: { system: '默认浏览器', app: 'MeguLit 里' }, openIn: '用什么打开', go: '打开', on: name => `启用「${name}」`, more: name => `「${name}」的操作`, pick: name => `选中「${name}」`, all: '全选',
-    edit: '修改', again: '重新登录', remove: '删除', save: '保存', cancel: '取消', name: '名字',
+    edit: '修改', again: '重新登录', remove: '删除', save: '保存', cancel: '取消', name: '名字', where: '地址',
     picked: n => `选了 ${n} 条`, disable: '停用', enable: '启用', removeAsk: n => n === 1 ? '删掉这一条？' : `删掉这 ${n} 条？`, removeNote: '下载好的东西都还在', keep: '不删',
     import: '导入', export: '导出', reading: '正在读文件…', preview: (add, have, bad) => [`会添加 ${add} 条`, have ? `${have} 条已经有了` : '', bad ? `${bad} 条用不了` : ''].filter(Boolean).join('，'), does: { add: '会添加', have: '已经有了', bad: '用不了' }, doImport: n => `添加这 ${n} 条`, imported: n => `加好了 ${n} 条`, failedSome: n => `，有 ${n} 条没存上`,
     exported: n => `导出了 ${n} 条，账号和密码没有写进去`, leftLocal: n => `，${n} 条只在你家里能用的没导出`, leftSecret: n => `，${n} 条地址里带着密钥的没导出`, leftUnread: n => `，${n} 条读不出来`,
-    errors: { RESOURCE_ADDRESS: '这个地址不完整，再检查一下', RESOURCE_ACCOUNT_IN_ADDRESS: '账号密码别写在地址里，填到下面', RESOURCE_LOGIN: '要登录才能连，填一下账号', RESOURCE_KIND: '选一下里面有什么', RESOURCE_NOT_MATCHED: '按这种方式连不上', RESOURCE_TYPE: '不认识这种连接方式',
+    errors: { RESOURCE_ADDRESS: '这个地址不完整，再检查一下', RESOURCE_ACCOUNT_IN_ADDRESS: '账号密码别写在地址里，填到下面', RESOURCE_LOGIN: '要登录才能连，填一下账号', RESOURCE_KIND: '选一下里面有什么', RESOURCE_NOT_MATCHED: '按这种方式连不上', RESOURCE_TYPE: '不认识这种连接方式', RESOURCE_SCHEME: '只能导入网址', RESOURCE_HAVE: '这个地址已经在列表里了',
       HOSTED_DUPLICATE: '聚合搜索只能有一个，先把原来的删掉', RESOURCE_GONE: '这一条已经不在了', RESOURCE_OFF: '这一条停用着', RESOURCE_FIXED: '这一条写在配置文件里，要到那边改', RESOURCE_SAVE: '没存上，看看磁盘是不是满了', RESOURCE_FILE: '这不是资源列表文件', RESOURCE_FILE_SIZE: '这个文件太大了', HOSTED_NETWORK: '连不上，看看地址对不对、网络通不通', HOSTED_AUTH: '账号或密码不对', HOSTED_INSECURE: '这个地址没有加密，账号会明文发出去', OPEN_FAILED: '没能打开浏览器' }, failed: '没成功，再试一次'
   },
   en: {
@@ -28,11 +28,11 @@ const WORDS = {
     added: name => `Added ${name}`, already: name => `You already have ${name}`, tryType: type => `Try “${type}”`, tryAuto: 'Let MeguLit detect it',
     empty: 'No resources yet', origins: { manual: 'Added by you', import: 'Imported', config: 'From a config file', earlier: 'Added earlier' }, signInFirst: 'Not signed in',
     open: { system: 'Default browser', app: 'In MeguLit' }, openIn: 'Open with', go: 'Open', on: name => `Use ${name}`, more: name => `Actions for ${name}`, pick: name => `Select ${name}`, all: 'Select all',
-    edit: 'Edit', again: 'Sign in again', remove: 'Delete', save: 'Save', cancel: 'Cancel', name: 'Name',
+    edit: 'Edit', again: 'Sign in again', remove: 'Delete', save: 'Save', cancel: 'Cancel', name: 'Name', where: 'Address',
     picked: n => `${n} selected`, disable: 'Turn off', enable: 'Turn on', removeAsk: n => n === 1 ? 'Delete this one?' : `Delete these ${n}?`, removeNote: 'Everything you downloaded stays', keep: 'Keep',
     import: 'Import', export: 'Export', reading: 'Reading the file…', preview: (add, have, bad) => [`${add} to add`, have ? `${have} you already have` : '', bad ? `${bad} can’t be used` : ''].filter(Boolean).join(', '), does: { add: 'Will be added', have: 'Already here', bad: 'Can’t be used' }, doImport: n => `Add ${n}`, imported: n => `Added ${n}`, failedSome: n => `; ${n} could not be saved`,
     exported: n => `Exported ${n}. Accounts and passwords are not in the file`, leftLocal: n => `; ${n} that only work at home were left out`, leftSecret: n => `; ${n} with a key in the address were left out`, leftUnread: n => `; ${n} could not be read`,
-    errors: { RESOURCE_ADDRESS: 'That address looks incomplete', RESOURCE_ACCOUNT_IN_ADDRESS: 'Keep the login out of the address and enter it below', RESOURCE_LOGIN: 'It needs a login. Enter your account', RESOURCE_KIND: 'Pick what it has', RESOURCE_NOT_MATCHED: 'It can’t be reached this way', RESOURCE_TYPE: 'Unknown connection type',
+    errors: { RESOURCE_ADDRESS: 'That address looks incomplete', RESOURCE_ACCOUNT_IN_ADDRESS: 'Keep the login out of the address and enter it below', RESOURCE_LOGIN: 'It needs a login. Enter your account', RESOURCE_KIND: 'Pick what it has', RESOURCE_NOT_MATCHED: 'It can’t be reached this way', RESOURCE_TYPE: 'Unknown connection type', RESOURCE_SCHEME: 'Only web addresses can be imported', RESOURCE_HAVE: 'This address is already in the list',
       HOSTED_DUPLICATE: 'There can be one combined search. Delete the old one first', RESOURCE_GONE: 'This one is gone', RESOURCE_OFF: 'This one is turned off', RESOURCE_FIXED: 'This one lives in a config file. Change it there', RESOURCE_SAVE: 'Could not save. Is the disk full?', RESOURCE_FILE: 'This is not a resource list', RESOURCE_FILE_SIZE: 'This file is too large', HOSTED_NETWORK: 'No answer. Check the address and your network', HOSTED_AUTH: 'Wrong username or password', HOSTED_INSECURE: 'This address is not encrypted, so your login would be sent in the clear', OPEN_FAILED: 'The browser did not open' }, failed: 'That didn’t work. Try again'
   },
   ja: {
@@ -43,11 +43,11 @@ const WORDS = {
     added: name => `追加しました：${name}`, already: name => `「${name}」はもう追加してあります`, tryType: type => `「${type}」で試す`, tryAuto: 'MeguLit に判別させる',
     empty: 'まだリソースがありません', origins: { manual: '自分で追加', import: '読み込み', config: '設定ファイルから', earlier: '以前に追加' }, signInFirst: '未ログイン',
     open: { system: '既定のブラウザー', app: 'MeguLit の中' }, openIn: '開く場所', go: '開く', on: name => `「${name}」を使う`, more: name => `「${name}」の操作`, pick: name => `「${name}」を選ぶ`, all: 'すべて選ぶ',
-    edit: '変更', again: 'ログインし直す', remove: '削除', save: '保存', cancel: 'キャンセル', name: '名前',
+    edit: '変更', again: 'ログインし直す', remove: '削除', save: '保存', cancel: 'キャンセル', name: '名前', where: 'アドレス',
     picked: n => `${n} 件を選択`, disable: '使わない', enable: '使う', removeAsk: n => n === 1 ? 'これを削除しますか？' : `この ${n} 件を削除しますか？`, removeNote: 'ダウンロードしたものは残ります', keep: '残す',
     import: '読み込む', export: '書き出す', reading: 'ファイルを読んでいます…', preview: (add, have, bad) => [`${add} 件を追加`, have ? `${have} 件は追加済み` : '', bad ? `${bad} 件は使えません` : ''].filter(Boolean).join('、'), does: { add: '追加します', have: '追加済み', bad: '使えません' }, doImport: n => `${n} 件を追加`, imported: n => `${n} 件を追加しました`, failedSome: n => `。${n} 件は保存できませんでした`,
     exported: n => `${n} 件を書き出しました。アカウントとパスワードは入っていません`, leftLocal: n => `。家の中だけで使える ${n} 件は除きました`, leftSecret: n => `。アドレスにキーが入っている ${n} 件は除きました`, leftUnread: n => `。${n} 件は読めませんでした`,
-    errors: { RESOURCE_ADDRESS: 'アドレスが途中で切れていないか確かめてください', RESOURCE_ACCOUNT_IN_ADDRESS: 'アカウントはアドレスに書かず、下に入れてください', RESOURCE_LOGIN: 'ログインが必要です。アカウントを入れてください', RESOURCE_KIND: '中身を選んでください', RESOURCE_NOT_MATCHED: 'この方法ではつながりません', RESOURCE_TYPE: 'この接続方法はわかりません',
+    errors: { RESOURCE_ADDRESS: 'アドレスが途中で切れていないか確かめてください', RESOURCE_ACCOUNT_IN_ADDRESS: 'アカウントはアドレスに書かず、下に入れてください', RESOURCE_LOGIN: 'ログインが必要です。アカウントを入れてください', RESOURCE_KIND: '中身を選んでください', RESOURCE_NOT_MATCHED: 'この方法ではつながりません', RESOURCE_TYPE: 'この接続方法はわかりません', RESOURCE_SCHEME: '読み込めるのは URL だけです', RESOURCE_HAVE: 'このアドレスはもう一覧にあります',
       HOSTED_DUPLICATE: '横断検索は一つだけです。先に前のものを削除してください', RESOURCE_GONE: 'これはもうありません', RESOURCE_OFF: 'これは使わない設定です', RESOURCE_FIXED: '設定ファイルにあるものです。そちらで変えてください', RESOURCE_SAVE: '保存できません。ディスクの空きを確かめてください', RESOURCE_FILE: 'リソースの一覧ファイルではありません', RESOURCE_FILE_SIZE: 'ファイルが大きすぎます', HOSTED_NETWORK: 'つながりません。アドレスとネットワークを確かめてください', HOSTED_AUTH: 'ユーザー名かパスワードが違います', HOSTED_INSECURE: '暗号化されていないアドレスです。アカウントがそのまま送られます', OPEN_FAILED: 'ブラウザーを開けませんでした' }, failed: 'うまくいきませんでした。もう一度試してください'
   }
 };
@@ -108,7 +108,7 @@ export function openResources({ api, locale, esc = text => String(text ?? '').re
       const open = !form.querySelector('[data-account]').hidden;
       const saved = await call('save', { address, type: chosenType, kinds: chosen, allowHttp, ...(open ? { username: form.elements.username.value, secret: form.elements.secret.value } : {}) });
       say(saved.already ? w.already(saved.item.name) : w.added(saved.item.name), 'good');
-      form.elements.address.value = form.elements.username.value = form.elements.secret.value = ''; allowHttp = false; showLogin(false); setType('auto');
+      form.elements.address.value = form.elements.username.value = form.elements.secret.value = ''; allowHttp = false; showLogin(false); setType('auto'); for (const chip of form.querySelectorAll('[data-kind]')) chip.setAttribute('aria-pressed', 'false');
       fresh = saved.id; await load(); list.querySelector(`[data-id="${CSS.escape(saved.id)}"]`)?.scrollIntoView({ block: 'nearest' });
       onChange?.();
     } catch (error) { problem(error); }
@@ -134,16 +134,18 @@ export function openResources({ api, locale, esc = text => String(text ?? '').re
 
   /* ---------- 列表 ---------- */
   const meta = item => [item.kinds.map(kind => w.kinds[kind]).join('、'), w.types[item.type] || item.type, item.login ? w.signInFirst : w.origins[item.origin]].filter(Boolean);
+  /* 长地址中间省略：开头是哪台机器，结尾是哪个文件夹，都看得见 */
+  const place = at => at ? `<span class="rs-place" title="${esc(at)}"><span>${esc(at.slice(0, -16))}</span><span>${esc(at.slice(-16))}</span></span>` : '';
   const row = item => {
     const name = esc(item.name), edit = editing?.id === item.id ? editing : null;
     return `<li class="rs-row" data-id="${esc(item.id)}"${item.disabled ? ' data-off' : ''}${fresh === item.id ? ' data-fresh' : ''}><div class="rs-main"><input type="checkbox" data-pick aria-label="${esc(w.pick(item.name))}" ${picked.has(item.id) ? 'checked' : ''}>
-      <span class="rs-art">${picture(item.type)}</span><span class="rs-text"><button type="button" class="rs-name" data-go ${item.disabled || item.login ? 'disabled' : ''}>${name}</button><span class="rs-meta">${meta(item).map(part => `<span>${esc(part)}</span>`).join('')}</span></span>
+      <span class="rs-art">${picture(item.type)}</span><span class="rs-text"><button type="button" class="rs-name" data-go ${item.disabled ? 'disabled' : ''}>${name}</button><span class="rs-meta">${meta(item).map(part => `<span>${esc(part)}</span>`).join('')}${place(item.address)}</span></span>
       ${item.login ? `<button type="button" class="rs-quiet" data-sign>${esc(w.signIn)}</button>` : item.open ? `<button type="button" class="rs-quiet" data-open aria-haspopup="menu" aria-expanded="false" aria-label="${esc(w.openIn)}">${esc(w.open[item.open])}${svg(ICON.down)}</button>` : ''}
       <input type="checkbox" class="switch" data-on aria-label="${esc(w.on(item.name))}" ${item.disabled ? '' : 'checked'}><button type="button" class="rs-icon" data-more aria-haspopup="menu" aria-expanded="false" aria-label="${esc(w.more(item.name))}">${svg(ICON.more)}</button></div>${edit ? editor(item, edit) : ''}</li>`;
   };
   const editor = (item, edit) => edit.mode === 'login'
     ? `<form class="rs-edit" data-edit>${account(false)}<div class="rs-actions"><button type="button" class="secondary" data-cancel>${esc(w.cancel)}</button><button type="submit" class="rg-cta">${esc(w.signIn)}</button></div><p class="rs-said" data-tone="bad" hidden></p></form>`
-    : `<form class="rs-edit" data-edit><div class="rs-options"><input class="form-input" name="name" maxlength="100" value="${esc(item.name)}" aria-label="${esc(w.name)}">${item.fixed || item.type === 'aggregate' ? '' : `${chips(item.kinds, w.put)}<button type="button" class="rs-quiet" data-edit-type aria-haspopup="menu" aria-expanded="false" aria-label="${esc(w.how)}">${esc(typeLabel(edit.type))}${svg(ICON.down)}</button>`}</div><div class="rs-actions"><button type="button" class="secondary" data-cancel>${esc(w.cancel)}</button><button type="submit" class="rg-cta">${esc(w.save)}</button></div><p class="rs-said" data-tone="bad" hidden></p></form>`;
+    : `<form class="rs-edit" data-edit><div class="rs-options"><input class="form-input" name="name" maxlength="100" value="${esc(item.name)}" aria-label="${esc(w.name)}">${item.fixed || item.type === 'aggregate' ? '' : `<input class="form-input" name="address" spellcheck="false" maxlength="2048" value="${esc(edit.address)}" aria-label="${esc(w.where)}">${chips(item.kinds, w.put)}<button type="button" class="rs-quiet" data-edit-type aria-haspopup="menu" aria-expanded="false" aria-label="${esc(w.how)}">${esc(typeLabel(edit.type))}${svg(ICON.down)}</button>`}</div><div class="rs-actions"><button type="button" class="secondary" data-cancel>${esc(w.cancel)}</button><button type="submit" class="rg-cta">${esc(w.save)}</button></div><p class="rs-said" data-tone="bad" hidden></p></form>`;
   function paint() {
     closeLibraryMenu(d);
     d.toggleAttribute('data-preview', !!preview);
@@ -162,13 +164,18 @@ export function openResources({ api, locale, esc = text => String(text ?? '').re
   const note = (text, tone = '') => { foot.textContent = text; foot.dataset.tone = tone; };
   async function act(work) { try { await work(); note(''); onChange?.(); } catch (error) { note(resourceError(error, locale), 'bad'); } await load().catch(() => {}); }
   const itemOf = node => items.find(item => item.id === node.closest('[data-id]')?.dataset.id);
-  function edit(item, mode) { editing = { id: item.id, mode, type: item.type }; paint(); list.querySelector('[data-edit] input')?.focus(); list.querySelector('[data-edit]')?.scrollIntoView({ block: 'nearest' }); }
+  async function edit(item, mode) {
+    let address = '';
+    if (mode === 'edit' && !item.fixed && item.type !== 'aggregate') { try { ({ address } = await call('address', { id: item.id })); } catch (error) { note(resourceError(error, locale), 'bad'); return; } }
+    editing = { id: item.id, mode, type: item.type, address }; paint(); list.querySelector('[data-edit] input')?.focus(); list.querySelector('[data-edit]')?.scrollIntoView({ block: 'nearest' });
+  }
   list.onclick = event => {
-    const button = event.target.closest('button'), item = button && itemOf(button);
+    /* 名字和下面那行都能点，不用对准字 */
+    const button = event.target.closest('button') || event.target.closest('.rs-text, .rs-art')?.closest('.rs-main').querySelector('[data-go]:enabled'), item = button && itemOf(button);
     if (!item) return;
     const { dataset } = button;
     if ('kind' in dataset) button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
-    else if ('go' in dataset) void go(item);
+    else if ('go' in dataset) { if (item.login) void edit(item, 'login'); else void go(item); }
     else if ('sign' in dataset) edit(item, 'login');
     else if ('cancel' in dataset) { editing = null; paint(); }
     else if ('editType' in dataset) typeMenu(button, editing.type, value => { editing.type = value; button.innerHTML = esc(typeLabel(value)) + svg(ICON.down); }, { auto: false, only: TYPES.filter(one => one === item.type || !['jellyfin', 'emby'].includes(one)) });
@@ -189,7 +196,7 @@ export function openResources({ api, locale, esc = text => String(text ?? '').re
     button.disabled = true;
     try {
       if (editing.mode === 'login') await call('login', { id: item.id, username: box.elements.username.value, secret: box.elements.secret.value, allowHttp: editing.allowHttp === true });
-      else await call('update', { id: item.id, name: box.elements.name.value, ...(box.querySelector('.rs-chips') ? { kinds: pressed(box) } : {}), ...(editing.type !== item.type ? { type: editing.type } : {}) });
+      else await call('update', { id: item.id, name: box.elements.name.value, ...(box.elements.address && box.elements.address.value.trim() !== editing.address ? { address: box.elements.address.value, allowHttp: editing.allowHttp === true } : {}), ...(box.querySelector('.rs-chips') ? { kinds: pressed(box) } : {}), ...(editing.type !== item.type ? { type: editing.type } : {}) });
       editing = null; await load(); onChange?.();
     } catch (error) {
       if (!box.isConnected) return;
@@ -218,7 +225,7 @@ export function openResources({ api, locale, esc = text => String(text ?? '').re
     const count = does => preview.items.filter(item => item.does === does).length, add = count('add');
     $('[data-bulk]').hidden = false; $('[data-bulk]').toggleAttribute('data-on', true);
     $('[data-bulk]').innerHTML = `<strong>${esc(w.preview(add, count('have'), count('bad')))}</strong><span class="rs-gap"></span><button type="button" class="secondary" data-stop>${esc(w.cancel)}</button><button type="button" class="rg-cta" data-write ${add ? '' : 'disabled'}>${esc(w.doImport(add))}</button>`;
-    list.innerHTML = preview.items.map(item => `<li class="rs-row" data-does="${item.does}"><div class="rs-main"><span class="rs-art">${picture(item.type || 'website')}</span><span class="rs-text"><span class="rs-name">${esc(item.name || '—')}</span><span class="rs-meta">${item.problem ? `<span>${esc(w.errors[item.problem] || w.failed)}</span>` : [item.kinds.map(kind => w.kinds[kind]).join('、'), w.types[item.type], item.address].filter(Boolean).map(part => `<span>${esc(part)}</span>`).join('')}</span></span><span class="rs-does">${esc(w.does[item.does])}</span></div></li>`).join('');
+    list.innerHTML = preview.items.map(item => `<li class="rs-row" data-does="${item.does}"><div class="rs-main"><span class="rs-art">${picture(item.type || 'website')}</span><span class="rs-text"><span class="rs-name">${esc(item.name || item.address || '—')}</span><span class="rs-meta">${item.problem ? `<span>${esc(w.errors[item.problem] || w.failed)}</span>${item.name ? place(item.address) : ''}` : [item.kinds.map(kind => w.kinds[kind]).join('、'), w.types[item.type]].filter(Boolean).map(part => `<span>${esc(part)}</span>`).join('') + place(item.address)}</span></span><span class="rs-does">${esc(w.does[item.does])}</span></div></li>`).join('');
     $('[data-stop]').onclick = event => { event.stopPropagation(); preview = null; paint(); };
     $('[data-write]').onclick = async event => {
       event.stopPropagation(); const button = event.currentTarget; button.disabled = true;

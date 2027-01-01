@@ -46,6 +46,12 @@ dialog.remote-games-dialog.rs-dialog[open] { grid-template-rows: auto auto minma
 .rs-dialog button.rs-name:not(:disabled):hover { color: var(--g-gold, #e6c27a); }
 .rs-meta { display: flex; gap: 12px; min-width: 0; color: var(--mgc-ink-2); font-size: 12px; line-height: 16px; }
 .rs-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-meta > span { flex: none; }
+.rs-meta .rs-place { display: flex; flex: 0 1 auto; white-space: pre; }
+.rs-place span:first-child { flex: 0 1 auto; min-width: 0; }
+.rs-place span:last-child { flex: none; }
+.rs-list .rs-main:has([data-go]:enabled) :is(.rs-art, .rs-text) { cursor: pointer; }
+.rs-main:has([data-go]:enabled) .rs-text:hover .rs-name { color: var(--g-gold, #e6c27a); }
 .rs-row[data-off] :is(.rs-art, .rs-text), .rs-row[data-does=have], .rs-row[data-does=bad] { opacity: .6; }
 .rs-does { flex: none; color: var(--mgc-ink-2); font-size: 12px; line-height: 16px; }
 .rs-edit { display: grid; gap: 12px; margin: 0; padding: 4px 0 16px 72px; }

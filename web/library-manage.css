@@ -293,7 +293,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-online .lo-panel:not([data-open]) .lo-body { display: none; }
 .lm-online .lo-body[data-books]:not([data-games]) .ag-results { grid-column: 1 / -1; order: 1; }
 .lm-online .lo-body:not([data-games]) .nv-usearch, .lm-online .lo-stores, .lm-online .lo-credit, .lm-online .lo-fails, .lm-online .lo-body .lo-media { grid-column: 1 / -1; }
-.lm-online .lo-body .lo-media { order: -1; max-height: none; }
+.lm-online .lo-body .lo-media, .lm-online .lo-body[data-books] .lo-media.ag-results { order: -1; }
 .lm-online .lo-credit { order: 2; }
 .lm-online .nv-usearch { max-width: none; padding: 0; margin: 0; gap: 8px; align-content: start; }
 .lm-online .nv-usearch[hidden] { display: none; }

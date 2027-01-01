@@ -76,7 +76,7 @@ test('用户选的总是算数：网页不联网也能加，类型和内容都�
   const { ask, root } = setup(t);
   await rejects(ask('save', { address: 'https://example.com/a', type: 'website' }), 'RESOURCE_KIND');
   const { item, id } = await ask('save', { address: 'https://example.com/a', type: 'website', kinds: ['audiobook', 'game'], name: '我的网页' });
-  assert.deepEqual(item, { id, name: '我的网页', type: 'website', kinds: ['game', 'audiobook'], origin: 'manual', disabled: false, login: false, open: 'system', fixed: false });
+  assert.deepEqual(item, { id, name: '我的网页', type: 'website', kinds: ['game', 'audiobook'], origin: 'manual', disabled: false, login: false, open: 'system', fixed: false, address: 'https://example.com/a' });
   const base = await server(t, (req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<html>x</html>'); });
   await rejects(ask('save', { address: base, type: 'opds', kinds: ['novel'] }), 'RESOURCE_NOT_MATCHED');
   const added = await ask('save', { address: base, type: 'website', kinds: ['game'] });
@@ -166,6 +166,8 @@ test('导出没有账号密码，也说清哪些没导出；导入先预览，�
     { address: 'https://www.example.com/read/' }, { name: '书', address: 'https://example.com/book.epub', command: 'ignored' });
   const file = JSON.stringify({ megulitResources: 1, items: rows });
   const { items } = await two.ask('preview', { text: file });
+  assert.deepEqual(items.slice(2, 5).map(row => row.address), ['https://…@example.com/', 'javascript:alert(1)', 'file:///C:/Windows/'], '用不了的写出文件里的原地址，账号遮掉');
+  assert.ok(address.parse(JSON.stringify([{ address: 'x'.repeat(5000) + '\u202e' }]))[0].address.length < 130);
   assert.deepEqual(items.map(row => row.does), ['add', 'add', 'bad', 'bad', 'bad', 'bad', 'bad', 'bad', 'have', 'add']);
   assert.deepEqual((await two.ask('list')).items, [], '看预览时什么都没写');
   const done = await two.ask('import', { text: file });
@@ -176,6 +178,59 @@ test('导出没有账号密码，也说清哪些没导出；导入先预览，�
   assert.equal((await two.ask('import', { text: file })).added, 0, '再导一次不会多出来');
   for (const bad of ['', 'nope', '{}', '{"items":[]}', '[1']) await rejects(two.ask('preview', { text: bad }), 'RESOURCE_FILE');
   await rejects(two.ask('preview', { text: JSON.stringify(Array(1001).fill({})) }), 'RESOURCE_FILE_SIZE');
+});
+
+test('改地址：按新的连上才换，和别的重了不换，换了服务器不把旧密码发过去；名字、停用状态都留着', async t => {
+  const { ask, root } = setup(t), sent = [];
+  const dav = () => server(t, (req, res) => {
+    sent.push(req.headers.authorization || ''); if (req.url.startsWith('/gone')) { res.writeHead(404); return res.end(); }
+    res.writeHead(207, { 'content-type': 'application/xml' }); res.end('<D:multistatus xmlns:D="DAV:"><D:response><D:href>' + req.url + '</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:propstat></D:response></D:multistatus>');
+  });
+  const one = await dav(), two = await dav();
+  const { id } = await ask('save', { address: one + '/a', type: 'webdav', kinds: ['game'], name: '我的', username: 'me', secret: 'hidden' });
+  const other = await ask('save', { address: 'https://example.com/b', type: 'website', kinds: ['game'] });
+  const item = async which => (await ask('list')).items.find(row => row.id === which);
+  assert.equal((await item(id)).address, one + '/a');
+  assert.equal((await ask('address', { id })).address, one + '/a');
+  await assert.rejects(ask('update', { id, address: one + '/gone', name: '不该改' }));
+  assert.deepEqual([(await item(id)).address, (await item(id)).name], [one + '/a', '我的'], '连不上就什么都没改');
+  await ask('update', { id, address: one + '/c' });
+  assert.equal((await item(id)).address, one + '/c');
+  assert.equal(connections.load(root, id, crypt).secret, 'hidden', '同一台服务器，不用再登录');
+  sent.length = 0;
+  await ask('update', { id, address: two + '/c' });
+  assert.deepEqual(sent, [], '换了服务器，没有带着旧账号去连');
+  assert.deepEqual([(await item(id)).login, (await item(id)).name, connections.load(root, id, crypt).secret || ''], [true, '我的', '']);
+  /* 网页：在哪一处存着都能改 */
+  await ask('update', { id: other.id, disabled: true, name: '页面' });
+  await rejects(ask('update', { id: other.id, address: 'javascript:alert(1)' }), 'RESOURCE_ADDRESS');
+  const novel = await ask('save', { address: 'https://example.com/n', type: 'website', kinds: ['novel'], name: '小说' });
+  await rejects(ask('update', { id: novel.id, address: 'https://www.example.com/b/' }), 'RESOURCE_HAVE');
+  const moved = await ask('update', { id: novel.id, address: 'https://books.example.com/n' });
+  assert.deepEqual([moved.item.address, moved.item.name, moved.item.origin], ['https://books.example.com/n', '小说', 'manual']);
+  const page = await ask('update', { id: other.id, address: 'https://example.com/b2' });
+  assert.deepEqual([page.item.address, page.item.disabled, page.item.name], ['https://example.com/b2', true, '页面']);
+  assert.equal((await ask('list')).items.length, 3);
+});
+
+test('列表上写着地址，带口令的那一截不露；明文配置里没有地址', async t => {
+  const { ask, root } = setup(t);
+  connections.save(root, { protocol: 'opds', address: 'https://example.com/opds?apikey=hidden-key', auth: 'none', name: 'a' }, crypt);
+  connections.save(root, { protocol: 'webdav', address: 'https://private.example.com/dav/', auth: 'none', name: 'b' }, crypt);
+  const places = (await ask('list')).items.map(one => one.address).sort();
+  assert.deepEqual(places, ['https://example.com/…', 'https://private.example.com/dav/']);
+  assert.deepEqual((await ask('list')).items.map(one => one.address).sort(), places, '重开以后也一样');
+  const config = path.join(root, 'data', 'config');
+  for (const file of fs.readdirSync(config, { recursive: true }).map(name => path.join(config, name)).filter(file => fs.statSync(file).isFile())) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /private\.example|hidden-key/, file);
+});
+
+test('设成默认浏览器打开的网页，小说搜索不去搜它，也不提示在 MeguLit 里登录', async t => {
+  const { ask, root } = setup(t);
+  const { id } = await ask('save', { address: 'https://example.com/n', type: 'website', kinds: ['novel'] });
+  const listed = () => websites.resume(root, null).some(one => one.id === id);
+  assert.equal(listed(), false);
+  await ask('update', { id, open: 'app' });
+  assert.equal(listed(), true);
 });
 
 test('导入的要登录：填了账号才连，连不上还是原来那条', async t => {

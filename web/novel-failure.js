@@ -93,6 +93,12 @@ export function failureHtml({ reason, locale, esc, sources = [], skip = [], comp
   </div>`;
 }
 
+/* 搜索结果上方：一个来源一行，只有出了什么错是红的；怎么办写在悬停里 */
+export function failureLine({ reason, locale, esc, name, id }) {
+  const copy = failureCopy(reason, locale);
+  return `<p class="nv-fail-line" data-nv-fail="${copy.reason}" data-nv-fail-source="${esc(id)}" role="status"><span class="nv-fail-who">${esc(name)}</span><span class="nv-fail-why" title="${esc(copy.text)}">${esc(copy.title)}</span><button type="button" data-nv-fail-action="retry">${esc(words(locale).actions.retry)}</button></p>`;
+}
+
 /* 「提取日志」：直接打开反馈里同一个提取流程（先问一句遇到了什么，预填「书架导入失败」），存到桌面后提示 */
 export async function extractLogs({ api, locale, esc, toast, version = '' }) {
   /* 反馈模块很大，只在真要提取日志时才加载 */

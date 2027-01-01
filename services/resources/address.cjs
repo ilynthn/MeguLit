@@ -51,6 +51,8 @@ const digest = text => createHash('sha256').update(text).digest('hex').slice(0, 
 const keyOf = (salt, type, address) => digest([salt, family(type), plain(address)].join('\n'));
 const accountOf = (salt, account) => account ? digest([salt, 'account', account].join('\n')) : '';
 
+/* 用不了的那条照文件里写的给人看：去掉控制符和账号，太长就截断 */
+const raw = value => { const text = (typeof value === 'string' ? value : '').replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]+/g, ' ').replace(/\/\/[^/@\s]*@/, '//…@').trim(); return text.length > 120 ? text.slice(0, 80) + '…' + text.slice(-30) : text; };
 /* 导入文件是别人给的：每一条都重新核对，不认识的字段不理，不合格的那条跳过并说明为什么 */
 function parse(text) {
   if (typeof text !== 'string' || Buffer.byteLength(text) > LIMITS.bytes) throw fail('FILE_SIZE');
@@ -63,12 +65,13 @@ function parse(text) {
     const name = typeof row?.name === 'string' ? row.name.replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim().slice(0, LIMITS.name) : '';
     try {
       if (!row || typeof row !== 'object' || typeof row.address !== 'string') throw fail('ADDRESS');
+      if (/^\\\\|^(?!https?:)[a-z][a-z\d+.-]*:/i.test(row.address.trim())) throw fail('SCHEME');
       const address = web(row.address.trim()), guess = fromName(address);
       if (row.type !== undefined && (!TYPES.includes(row.type) || row.type === 'smb')) throw fail('TYPE');
       const type = row.type || guess?.type || 'website', kinds = Array.isArray(row.kinds) ? KINDS.filter(kind => row.kinds.includes(kind)) : [];
       return { name: name || guess?.name || new URL(address).hostname, address, type, kinds: kinds.length ? kinds : guess?.kinds || usual(type),
         open: row.open === 'app' ? 'app' : 'system', disabled: row.disabled === true, login: row.account === true || ['jellyfin', 'emby'].includes(type) };
-    } catch (error) { return { name, problem: /^RESOURCE_/.test(error.message) ? error.message : 'RESOURCE_ADDRESS' }; }
+    } catch (error) { return { name, address: raw(row?.address), problem: /^RESOURCE_/.test(error.message) ? error.message : 'RESOURCE_ADDRESS' }; }
   });
 }
 /* 连接方式本身就说明了放的是什么；文件服务器和网页看不出，留空由用户选 */
