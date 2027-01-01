@@ -65,6 +65,9 @@ class Reader{
   this.scriptPrefetch?.cancelLocal?.();
   if(this.namedPageVisible){this.namedPageVisible=false;this.syncDialogSurface();}
   this.engineOptions?.clear();this.artTurns?.clear();this.artTurns=new Map();this.drawUi?.items?.clear();this.drawUi?.groups?.clear();this.drawUi=null;this.gameUiPreview=null;
+  /* 2027-01-02 (a game closed at its options, another one started): the options go here without a word of their own, and the reader, still there for
+     them alone, drew no line of the next game */
+  this.choicesFound=this.choicesPlaced=false;this.immersion?.choices?.(false);
   this.emit('reader-event',{type:'artText',clear:true});this.emit('reader-event',{hookSource:null,hookChoices:null,receivedText:false});
  }
  uiLanguage(){try{return require('./store.cjs').publicPreferences(this.root)?.language||'zh';}catch{return 'zh';}}
