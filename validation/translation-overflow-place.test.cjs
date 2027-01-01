@@ -424,7 +424,8 @@ test('client placement across pinned, GPU, page and individual glyph paths', {sk
       /* at the foot of the game: with its line, under it or right of it, never above (2026-12-23) */
       const above = await place(664);
       t.diagnostic(JSON.stringify({kind, above}));
-      const pinned = kind === 'anchor' || kind === 'gpu', jpRight = layout.clientX + 160 + 32 * [...jp].length;
+      /* rows the graphics layer measured stay on the game's own (2027-01-01) */
+      const pinned = kind === 'anchor', jpRight = layout.clientX + 160 + 32 * [...jp].length;
       assert.ok(above.top >= (pinned ? above.jpBottom : layout.clientY + 664) - 8 && above.bottom <= layout.clientY + layout.clientHeight + .1 && above.height >= above.pitch - .1, JSON.stringify(above));
       assert.ok(pinned || above.left >= jpRight, JSON.stringify(above));
       assert.equal(above.size, 24);
@@ -468,6 +469,26 @@ test('as it comes: a line down to the edge of the window keeps its translation u
     assert.ok(middle + m.size / 2 <= Math.max(721, m.tokensBottom + 1), 'inside the window ' + at);
     assert.ok(m.height < m.pitch * 1.9, 'one row ' + at);
   }
+});
+
+/* 2027-01-01 うたわれるもの 散りゆく者への子守唄（传颂之物 致逝者的摇篮曲）: three rows 40 px apart were laid out 50 px apart and moved up for it, over the name. */
+const rowsOf = (page, selector = '.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token') => page.evaluate(selector => {
+  const rows = [];
+  for (const n of document.querySelectorAll(selector)) { const r = n.getBoundingClientRect(); if (!r.width) continue; const y = (r.top + r.bottom) / 2, row = rows.find(o => Math.abs(o.y - y) < 12);
+    if (row) row.right = Math.max(row.right, r.right); else rows.push({ y, left: r.left, right: r.right }); }
+  return rows.sort((a, z) => a.y - z.y);
+}, selector);
+const three = ['でも、気がついてよかった。', 'もう三日間も目を覚まさなくて、', '本当に危なかったんですよ。'], placedAt = (x, y, step, cell, down) => three.flatMap((row, r) => [...row].map((_, i) => [x + i * step, y + r * down, cell, cell]));
+test('three rows told by the graphics layer stand as far apart as the game has them, not moved for the translation', {skip: !findBrowser()}, async t => {
+  const {page, show} = await reader(t, uncalibrated, anyLayout, {...stays, sizeSource: 'game', lineHeight: null});
+  await show([three.join('\n'), generic[1][1]]);
+  const place = (text, rects) => page.evaluate(([text, rects]) => { const b = window.__megulitChinese; b.textPlaceMode({on: true}); b.textPlaceAnchor(true); b.textPlace({text, engine: 'gpu', client: [1280, 720], rects}); }, [text, rects]);
+  await place(three.join(''), placedAt(340, 550, 30, 32, 40));
+  let m = await view(page, row), jp = await rowsOf(page), at = JSON.stringify({m, jp});
+  assert.equal(jp.length, 3, at); for (const [i, r] of jp.entries()) assert.ok(Math.abs(r.y - (566 + i * 40)) <= 3, 'row ' + (i + 1) + ' where the game has it ' + at);
+  assert.ok((m.top + m.bottom) / 2 - m.size / 2 >= jp[2].y + 11, 'the translation under the last row ' + at); assert.ok(m.height < m.pitch * 1.9, at);
+  await show(['そうか。', '这样啊。']); await place('そうか。', placedAt(340, 550, 30, 32, 40).slice(0, 4));
+  jp = await rowsOf(page); assert.ok(jp.length === 1 && Math.abs(jp[0].y - 566) <= 3, 'the next one on the same first row ' + JSON.stringify(jp));
 });
 
 /* 2027-01-01 (maintainer): under the Japanese as it comes, over it for who asks for it: Alt+T 译文位置. The reader's own box */
@@ -522,4 +543,20 @@ test('译文位置 日文上面, 自动缩小 on: smaller before it scrolls; no 
   await show(generic[0]);
   const under = await view(page);
   assert.ok(under.top >= under.jpBottom - 3 && under.size === 30, JSON.stringify(under));
+});
+
+/* Fate/stay night, 2027-01-01: the first sentence of a page moved 4 px when the second one came */
+test('a sentence the graphics layer placed stands where it stood when the next one comes on its page', {skip: !findBrowser()}, async t => {
+  const full = {readerX: 384, readerY: 756, readerWidth: 1152, readerHeight: 260, clientX: 0, clientY: 0, clientWidth: 1920, clientHeight: 1080, workBottom: 1080};
+  const {page, show} = await reader(t, uncalibrated, full, {...stays, sizeSource: 'game', lineHeight: null}), sent = [];
+  const placement = new (require('../core/overlay-placement.cjs').OverlayPlacement)({send: m => sent.push(m)}); placement.on = placement.hiding = true; placement.client = [1920, 1080]; placement.profile = uncalibrated;
+  const say = async (line, y, text, extra = '') => { sent.length = 0; placement.hook(require('../core/text-paths.cjs').parseChars('ToMe_CHARS engine=gpu line=' + line + ' hidden=1 sw=1920 sh=1080 vx=0 vy=0 vw=1920 vh=1080 n=' + text.length + ' rects=' + [...text].map((c, i) => [400 + Math.round(i * 43.1), y, 43, 43].join()).join(';') + ' em=43.2' + extra + ' text=' + text));
+    await page.evaluate(all => { const b = window.__megulitChinese; for (const m of all) ({textPlace: b.textPlace, textPlacePage: b.textPlacePage})[m.type]?.(m); }, sent); };
+  const first = 'それは、稲妻のような切っ先だった。', second = '心臓を串刺しにせんと繰り出される槍の穂先。';
+  await page.evaluate(() => { const b = window.__megulitChinese; b.textPlaceMode({on: true}); b.textPlaceAnchor(true); });
+  await show([first, '那是闪电般的剑锋。']); await say(1, 173, first); await view(page); const alone = await rowsOf(page);
+  await show([second, '枪尖要刺穿心脏。']); await say(1, 173, first, ' page=2 old=1'); await say(2, 237, second, ' page=2'); await view(page);
+  const above = await rowsOf(page, '.megulit-old-line .char-token'), now = await rowsOf(page), at = JSON.stringify({alone, above, now});
+  assert.equal(alone.length, 1, at); assert.equal(above.length, 1, at); assert.ok(Math.abs(above[0].y - alone[0].y) <= 1 && Math.abs(above[0].left - alone[0].left) <= 1, 'it does not move ' + at);
+  assert.ok(Math.abs(now.at(-1).y - above[0].y - 64) <= 1, 'the next one as far below as the game has it ' + at);
 });

@@ -16,6 +16,7 @@ test('the record says which page a sentence stands on', () => {
   assert.equal(parseChars(row(2, 100, 'それは。', ' page=3')).old, undefined);
   assert.equal(parseChars(row(2, 100, 'それは。', ' page=3').replace('engine=gpu', 'engine=krkr')).page, undefined, 'only the GPU layer says so');
   assert.deepEqual(parseChars(formatChars(r)), r);
+  const dim = parseChars(row(2, 100, 'それは。', ' page=3 old=1 solid=41')); assert.equal(dim.solid, 41); assert.equal(dim.text, 'それは。'); assert.deepEqual(parseChars(formatChars(dim)), dim);
 });
 
 const reader = () => {
@@ -48,6 +49,20 @@ test('while the GPU layer tells the page, the next sentence is not announced wit
   assert.equal(sent.some(m => m.type === 'textPlace' && m.fallback), true, 'no page: as before');
 });
 
+/* Fate/stay night, 2027-01-01: the second sentence of a page stood for 0.45 s in the row of the first, then went to its own */
+test('the second sentence of a page is never drawn where the first one stands; one the GPU layer says nothing of still comes', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1e6 });
+  const { sent, placement, say, page } = reader(); placement.profile = { hide: { gpuPageAdds: true } };
+  const dots = (seq, text) => placement.glyph({ seq, text, dots: {} }), moved = () => sent.filter(m => m.type === 'textPlace' && m.fallback).map(m => m.text);
+  say(1, 100, 'それは。'); t.mock.timers.tick(3000); sent.length = 0;
+  dots(2, '　心臓を。'); t.mock.timers.tick(100); assert.deepEqual(moved(), [], 'its place is on the way');
+  say(1, 100, 'それは。', ' page=1 old=1'); say(2, 140, '心臓を。', ' page=1'); t.mock.timers.tick(2000);
+  assert.deepEqual(moved(), []); assert.deepEqual(page().lines.map(l => [l.text, l.rects[0][1]]), [['それは。', 100], ['心臓を。', 140]]);
+  say(3, 300, '台詞だけ'); t.mock.timers.tick(3000); sent.length = 0;
+  dots(4, '隠れたままの台詞'); dots(4, '隠れたままの台詞'); t.mock.timers.tick(700); assert.deepEqual(moved(), ['隠れたままの台詞'], 'the game draws nothing: the reader does');
+  dots(5, '次の台詞'); placement.stop(); t.mock.timers.tick(2000); assert.equal(moved().length, 1);
+});
+
 test('the skip key ends the page: its sentences do not come back over the game\'s own text when the key is let go', () => {
   const { say, page, placement } = reader();
   say(1, 100, 'それは。', ' page=1 old=1'); say(2, 140, '心臓を。', ' page=1');
@@ -73,6 +88,21 @@ test('a wait mark that changes on the last sentence does not take the page away;
 });
 
 let chromium; try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
+/* Fate/stay night（命运之夜）: what has been read is drawn at 41 %, the newest sentence whole. The reader's copies stood in full white beside it */
+test('a sentence the game dims once it is read is dimmed by the reader, told again with the same places', { skip: !chromium }, async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    await page.setContent('<meta charset="utf-8"><main><div class="sentence-window megulit-hook-reader"><div class="sentence-text">' + [...'心臓を。'].map(c => '<span class="char-token">' + c + '</span>').join('') + '</div></div></main>');
+    await page.evaluate(() => { window.__megulitChinese = {}; });
+    for (const name of ['text-place', 'text-position']) await page.addScriptTag({ path: path.join(__dirname, '../web/reader/modules/' + name + '.js') });
+    const { say, page: told } = reader(); say(1, 100, 'それは。', ' page=1 old=1'); say(2, 140, '心臓を。', ' page=1');
+    const draw = m => page.evaluate(async m => { const b = window.__megulitChinese; b.textPlaceMode({ on: true }); b.textPlacePage(m); await new Promise(r => setTimeout(r, 400)); const at = q => getComputedStyle(document.querySelector(q)).opacity; return [at('.megulit-old-line'), at('.sentence-text:not(.megulit-old-line)')]; }, m);
+    assert.deepEqual(await draw(told()), ['1', '1']); say(1, 100, 'それは。', ' page=1 old=1 solid=41');
+    assert.deepEqual(await draw(told()), ['0.41', '1']);
+  } finally { await browser.close(); }
+});
+
 test('the reader draws the sentences above on their places and keeps the translation off them', { skip: !chromium }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -89,8 +119,10 @@ test('the reader draws the sentences above on their places and keeps the transla
       return { before, rows: b.textPlaceEngineRowsActive(), old: [...document.querySelectorAll('.megulit-old-line .char-token')].map(n => n.textContent + box(n)), now: [...document.querySelectorAll('.sentence-text:not(.megulit-old-line) .char-token')].map(n => n.textContent + box(n)) };
     }, told());
     assert.equal(seen.before, false); assert.equal(seen.rows, true);
-    assert.deepEqual(seen.old, ['そ100,100', 'れ130,100', 'は160,100', '。190,100']);
-    assert.deepEqual(seen.now, ['心100,140', '臓130,140', 'を160,140', '。190,140']);
+    /* the middle of the letters, not of the font's line, is in the middle of the game's cell: both rows by the same pixel or two */
+    const y = Number(seen.old[0].split(',')[1]); assert.ok(Math.abs(y - 100) <= 2, String(seen.old));
+    assert.deepEqual(seen.old, ['そ100,' + y, 'れ130,' + y, 'は160,' + y, '。190,' + y]);
+    assert.deepEqual(seen.now, ['心100,' + (y + 40), '臓130,' + (y + 40), 'を160,' + (y + 40), '。190,' + (y + 40)]);
   } finally { await browser.close(); }
 });
 

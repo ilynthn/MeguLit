@@ -7,7 +7,7 @@ const Profiles=require('./profiles/index.cjs');
 const {spansForLine}=require('./source-color-spans.cjs');
 const {dialogueQuotes}=require('./translation-format.cjs');
 const RenpyAdvSource=require('./renpy-adv-source.cjs');
-const EngineLines=require('./engine-lines.cjs'),GlyphLook=require('./glyph-look.cjs'),GpuKnown=require('./gpu-known.cjs');
+const EngineLines=require('./engine-lines.cjs'),GlyphLook=require('./glyph-look.cjs'),GpuKnown=require('./gpu-known.cjs'),GlyphLetters=require('./glyph-letters.cjs');
 const {parseGlyphPos,fillPlaces}=require('./gpu-glyph-pos.cjs');const {identifierNoise}=require('./text-noise.cjs');const {ChoiceCapture,placeChoices,SYMBOL_OPTION}=require('./choice-capture.cjs');const {DoubleLine}=require('./double-line.cjs');
 /* #148 (WHITE ALBUM2, AQUAPLUS: phone lines came as 「<F16「やぁ…」>」): inline engine tags of one ASCII letter (+ up to 3
    digits) wrapped straight around Japanese text are unwrapped for every engine; <R漢字|かな> keeps its base. HTML-like tags
@@ -943,7 +943,7 @@ class HookNative{
   const on=this.standsOnPage;if(!on||on.pid!==(this.gamePid?.()||0)||Profiles.get(this.profile,'page.reportClear',false)!==true)return false;
   const said=HookNative.flat(this.lastSource);return !!said&&(on.text.includes(said)||said.includes(on.text));
  }
- charRects(raw){const tp=require('./text-paths.cjs'),said=tp.parseChars(raw);if(!said)return;if(require('./engine-draw.cjs').routeOf(said)!=='ui')GlyphLook.comes(this,said);const rec=GlyphLook.dress(this,said);
+ charRects(raw){const tp=require('./text-paths.cjs'),said=GlyphLetters.record(tp.parseChars(raw),this.profile);if(!said)return;if(require('./engine-draw.cjs').routeOf(said)!=='ui')GlyphLook.comes(this,said);const rec=GlyphLook.dress(this,said);
   /* the characters drawn so far of a sentence still being typed: painted, never read as a line */
   if(rec.engine==='alicesoft')this.aliceLine(rec);
   if(rec.typing){if(rec.hidden&&rec.rects.length){this.lineOnPage(rec);this.emit({...rec,at:this.now()});this.aliceTyped(rec);}return;}
@@ -1638,7 +1638,7 @@ class HookNative{
   const next=q.rest.shift();if(!q.rest.length)this.pageQueue=null;
   this.trace('page part advance '+JSON.stringify(next.slice(0,20)));this.source({...q.base,text:next},q.name);return true;
  }
- source(m,name){if(require('./source-gates.cjs').blocks(this,m,undefined,require))return;/* words of another window of the game */if(require('./engine-body-row.cjs').aside(this,m,()=>this.source(m,name)))return;/* the script went on to a line of its own: the video is over */if(m?.origin!=='ocr')this.movies?.stop('the script went on');m=this.utageMarkup(m);if(m&&/textrender/i.test(String(m.sourceName||'')))this.trSeen=this.gamePid();
+ source(m,name){m=GlyphLetters.source(m,this.profile);if(require('./source-gates.cjs').blocks(this,m,undefined,require))return;/* words of another window of the game */if(require('./engine-body-row.cjs').aside(this,m,()=>this.source(m,name)))return;/* the script went on to a line of its own: the video is over */if(m?.origin!=='ocr')this.movies?.stop('the script went on');m=this.utageMarkup(m);if(m&&/textrender/i.test(String(m.sourceName||'')))this.trSeen=this.gamePid();
   const picture=m.origin==='ocr'&&m.ocrRect&&(this.textPath?.legacyDialogue||this.higurashiSourceActive());
   /* E560 Unity setter streams: typewriter steps and whole NVL pages become the one paragraph the game is on (core/unity-source.cjs) */
   const code=String(m.sourceCode||'');

@@ -253,12 +253,16 @@
      and .12 below it. */
   let ruler = null;
   function letterMiddle(tok, box) {
-    const cs = getComputedStyle(tok), size = parseFloat(cs.fontSize) || 0;
-    ruler ||= document.createElement('canvas').getContext('2d'); if (!ruler || !size) return box.height / 2;
+    const size = parseFloat(getComputedStyle(tok).fontSize) || 0, low = lowBy(tok, size);
+    return box.height / 2 + low * (tok.offsetHeight ? box.height / tok.offsetHeight : 1);
+  }
+  /* how far the middle of this font's letters lies under the middle of their line */
+  function lowBy(tok, size) {
+    const cs = getComputedStyle(tok);
+    ruler ||= document.createElement('canvas').getContext('2d'); if (!ruler || !size) return 0;
     ruler.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + size + 'px ' + cs.fontFamily;
     const m = ruler.measureText(tok.textContent || 'あ'), tall = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
-    const scale = tok.offsetHeight ? box.height / tok.offsetHeight : 1;
-    return box.height / 2 + ((m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 - size * .38) * (tall > 0 ? scale : 0);
+    return tall > 0 ? (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 - size * .38 : 0;
   }
   /* placement.lineOnItsPlace: a line whose places come from the game's learned layout (core/layout-learn.cjs) stands exactly there */
   const onItsPlace = () => line?.engine === 'layout' && line.approx !== true && profileOn('placement.lineOnItsPlace');
@@ -289,6 +293,12 @@
        the box ends; the box takes its widest row, so the box's centring and the translation's auto margins stay centred with it */
     if (anchor.center && win.classList.contains('megulit-game-rows')) { const bounds = tokenBounds(), cs = getComputedStyle(win), room = win.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       if (bounds && bounds[1] - bounds[0] > room + .5) set(win, 'min-width', Math.ceil(parseFloat(cs.width) + bounds[1] - bounds[0] - room) + 'px'); }
+    /* 2027-01-01 (うたわれるもの 散りゆく者への子守唄（传颂之物 致逝者的摇篮曲）, three rows 40 px apart laid out 50 px apart: the line was moved up for it, its first
+       row over the speaker's name): rows the graphics layer measured stand as far apart as the game has them, where the letters have room for it.
+       A row distance the user set is the user's */
+    const gameRow = anchor.pitch > 0 && pr.lineHeight == null && anchor.pitch >= (parseFloat(getComputedStyle(sentence).fontSize) || Infinity) * 1.1 ? anchor.pitch + 'px' : '';
+    if (gameRow) set(sentence, 'line-height', gameRow);
+    if (sentence.classList.contains('megulit-game-pitch') !== !!gameRow) { sentence.classList.toggle('megulit-game-pitch', !!gameRow); b.measurePlacedRuby?.(sentence); }
     const tok = sentence.querySelector('.char-token:not([data-megulit-leading-space])'), wr = win.getBoundingClientRect(), tr = tok?.getBoundingClientRect();
     const atop = tr?.height && Number.isFinite(anchor.mid) ? anchor.mid - letterMiddle(tok, tr) : anchor[1];
     /* 2026-12-31 (千恋＊万花（千恋万花）, 42 px letters where the game's have 32): the game's name ends right over the first row, and a reading laid between
@@ -344,8 +354,10 @@
       /* the game's name stands over the line (千恋＊万花（千恋万花）: two rows went up over it). Only the letters and one row of the translation right
          under them count, not the empty part of the line boxes */
       else if (named) uiLimit = cy0 + chc - (row ? rowMetrics(row).line : 0);
-      const extent = () => { const box = sentence.getBoundingClientRect(); return named ? { bottom: Math.max(...[...sentence.querySelectorAll('.char-token')].map(t => t.getBoundingClientRect().bottom)) } : box; };
-      sentence.style.removeProperty('line-height'); if (anchor.kept) sentence.classList.remove('megulit-rows-listed'); let sx = extent();
+      /* rows that stand where the game has its own are not moved for the translation */
+      const letters = named || !anchor.kept && anchor.foot > 0; if (!anchor.kept && anchor.foot > 0) uiLimit = Math.max(uiLimit, anchor.foot + offY + anchor.size * .5);
+      const extent = () => { const box = sentence.getBoundingClientRect(); return letters ? { bottom: Math.max(...[...sentence.querySelectorAll('.char-token')].map(t => t.getBoundingClientRect().bottom)) } : box; };
+      if (gameRow) set(sentence, 'line-height', gameRow); else sentence.style.removeProperty('line-height'); if (anchor.kept) sentence.classList.remove('megulit-rows-listed'); let sx = extent();
       /* choices in one string (CLANNAD, PSP: the game's bar behind the chosen row): each stays by its own row.
          The readings go before a row stands beside another row's bar */
       if (anchor.kept && anchor.listed) {
@@ -1234,6 +1246,10 @@
     const tokens = [...sentence.querySelectorAll('.char-token')].filter(t => !t.closest('.megulit-page-lines'));
     const shown = tokens.filter(t => !t.hasAttribute('data-megulit-leading-space') && !blank(t.textContent));
     const size = glyphSize(shown, boxes, emBox);
+    /* the graphics layer's boxes have the letters in their middle: a sentence stands in them as it did alone (pin), not 3 or 4 px lower once the
+       next one came (Fate/stay night, 2027-01-01) */
+    const low = page?.ownRows && !vertical && shown.length ? lowBy(shown[0], size) : 0;
+    if (low) boxes = boxes.map(r => r && [r[0], r[1] - low, ...r.slice(2)]);
     for (const t of tokens) if (!shown.includes(t)) t.classList.add('megulit-unplaced');
     const place = new Map(), reported = new Map();
     shown.forEach((t, j) => {
@@ -1780,7 +1796,7 @@
       const start = node.__megulitAt, end = start + [...node.__megulitText].length;
       if (src.__megulitAhead) tint(node, l, i => start + i, profileOn('page.lineColors') /* the row's own colour: oldLineLook below */);
       layout(node, l.rects.slice(start, end).map(map), geom, begun || undefined, l.nativeCells?.slice(start, end), l.vertical === true, l.emBox);
-      if (profileOn('page.lineColors')) b.oldLineLook?.(node, l, page.dim, src.__megulitInk);
+      if (profileOn('page.lineColors') || page.ownRows && (l.color || l.solid)) b.oldLineLook?.(node, l, page.dim, src.__megulitInk);
       if (src.__megulitWhole) { if (!node.__megulitAsked) { readOldLine(l.id, src, node, l.whole?.ruby); if (l.whole?.next) b.prefetchRuby?.(solidText(l.whole.next)); /* its first word has no character before it to wait behind */ } }
       else if (typed && src.__megulitAhead) readTyped(l.id, src, node);
       else if ((!bases || src.__megulitPartly) && !begun && !typed) readOldLine(l.id, src, node);
@@ -1921,6 +1937,12 @@
     set(win, '--megulit-gal-jp-size', em.toFixed(2) + 'px'); set(win, '--megulit-gal-cn-size', (em * (ratio > 0 ? ratio : .9)).toFixed(2) + 'px');
     measuredWindow = win;
   }
+  /* the distance between the rows of a sentence, as the graphics layer saw them (gpuPitch: a share of the client, for the next one, still on its first row) */
+  let gpuPitch = 0;
+  function rowPitch(got, size) {
+    const tops = []; for (const y of got.map(b => b[1] + b[3] / 2).sort((x, z) => x - z)) if (!tops.length || y - tops.at(-1) > size * .5) tops.push(y);
+    return median(tops.slice(1).map((y, i) => y - tops[i]));
+  }
   function anchorFrom(got, size, map, lineKey, center = null, projected = false) {
     const top = Math.min(...got.map(b => b[1]));
     let a = [Number.isFinite(center) ? center : Math.min(...got.filter(b => b[1] < top + size * .5).map(b => b[0])), top];
@@ -1940,8 +1962,11 @@
        margin gave two anchors one character apart, and the line jumped sideways at every change between them. On the same row a
        start up to about one and a half characters off is the same text box: the anchor keeps the leftmost (one move at most) */
     else if (anchor && Math.abs(a[1] - anchor[1]) <= Math.max(6, size * .6) && Math.abs(a[0] - anchor[0]) <= size * 1.6) a = [Math.min(a[0], anchor[0]), anchor[1]];
+    const pitch = line?.engine === 'gpu' && !line.fallback ? rowPitch(got, size) : 0, wide = clientWide(), before = gpuPitch * wide;
+    if (pitch) gpuPitch = pitch / wide;
     a.mid = held && held[1] === a[1] && Number.isFinite(held.mid) && Number.isFinite(mid) ? held.mid : mid;
     anchor = a; anchor.estimated = false; anchor.center = Number.isFinite(center); anchor.size = size; anchor.gpu = line?.engine === 'gpu' && !line.fallback; anchorLine = lineKey;
+    anchor.pitch = anchor.gpu ? pitch || before : 0; anchor.foot = anchor.gpu ? Math.max(...got.map(b => b[1] + b[3])) : 0;
     /* what pin() asks of a learned place; listed: the game's row pitch, for choices in one string (core/layout-learn.cjs listed) */
     anchor.kept = onItsPlace(); anchor.listed = anchor.kept && line.listed ? Math.min(...got.map(b => b[1] - top).filter(d => d > size * .5)) : 0; if (!Number.isFinite(anchor.listed)) anchor.listed = 0;
     anchorLimit = map.bounds[3] - (median(got.map(b => b[3])) || size) * 1.3;
