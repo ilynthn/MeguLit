@@ -703,6 +703,8 @@ fn build_home(app: &tauri::App, profile: &std::path::Path) -> tauri::Result<taur
         state.window_memory.prepare(saved);
     }
     tauri::WebviewWindowBuilder::from_config(app,&config)?.data_directory(profile.to_path_buf()).visible(false).shadow(false)
+        // macOS otherwise spends the click that brings the window forward on that alone: the button under it does nothing
+        .accept_first_mouse(true)
         .initialization_script(include_str!("yui-init.js"))
         .initialization_script("document.addEventListener('contextmenu',function(event){event.preventDefault();},true);")
         .build()
