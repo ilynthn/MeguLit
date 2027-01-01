@@ -76,14 +76,14 @@ const readAt=kit.readAt,{asarList,zipList,zipRead}=kit;
 
 function names(dir){try{return fs.readdirSync(dir);}catch{return [];}}
 const walk=(dir,depth)=>kit.walk(dir,depth,n=>/\.ks$/i.test(n),[],null);/* E577 kit.walk, every folder */
-const {isGameProgram:gameExe}=require('../../core/launcher-language.cjs');
+const {gamePrograms}=require('../../core/launcher-language.cjs');
 const tyranoArchive=list=>list?.some(e=>/(^|\/)tyrano\/(tyrano|libs)/i.test(e.name))&&list.some(e=>KS(e.name));
 /* NW.js ships nw.pak or nw.dll. Only the game exe, not an installer or patch beside it,
    carries both the Tyrano runtime and the scenario. Read just its ZIP directory to identify it. */
 function exeBundles(dir,files){
  if(!files.some(n=>/^nw\.(pak|dll)$/i.test(n)))return [];
  const out=[];
- for(const n of files.filter(gameExe)){
+ for(const n of gamePrograms(files,dir)){
   const file=path.join(dir,n);
   try{const entries=zipList(file);if(tyranoArchive(entries))out.push({kind:'zip',file,exe:true,entries});}catch{}
  }

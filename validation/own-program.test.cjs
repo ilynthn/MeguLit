@@ -50,3 +50,14 @@ test('an edited and renamed program is still the same game and the same build: e
  const version=seeds().versions.get(build).settings;for(const domain of Object.keys(version))for(const key of Object.keys(version[domain]))assert.deepEqual(mine[domain][key],original[domain][key],domain+'.'+key);
  program(exe,{stamp:0x50000000});P.reload();assert.equal(P.profileFor({...input,exeSha256:'f'.repeat(64)}).versionMatch,'','another build keeps the game layer alone');
 });
+test('a picked program keeps its engine whatever it is called, in later runs and in the script reader’s own thread too',async t=>{
+ const root=tmp(t),dir=path.join(root,'game'),exe=path.join(dir,'my_patch.exe');fs.mkdirSync(dir);
+ const F=require('./helpers/engine-fixtures.cjs');
+ fs.writeFileSync(exe,F.zip({'tyrano/tyrano.base.js':'x','data/scenario/first.ks':'おはようございます。[p]'},{prefix:Buffer.from('MZ')}));fs.writeFileSync(path.join(dir,'nw.pak'),'x');
+ const run=code=>JSON.parse(require('node:child_process').execFileSync(process.execPath,['-e',code],{encoding:'utf8',windowsHide:true,cwd:path.join(__dirname,'..'),env:{...process.env,MEGULIT_ROOT:root,MEGULIT_WORK:root,MEGULIT_RELAY_BASE:'off',MEGULIT_OFFLINE:'1',DIR:dir,EXE:exe},stdio:['ignore','pipe','ignore']}).trim().split('\n').at(-1));
+ const look="const look=()=>require('./core/library.cjs').engineOf(process.env.DIR)?.name||'';";
+ const first=run(look+"(async()=>{const before=look();await require('./services/bridge.cjs').dispatch({action:'save_game',title:'箱',executable:process.env.EXE});console.log(JSON.stringify([before,look()]));process.exit()})()");
+ assert.deepEqual(first,['','TyranoScript'],'a patch nobody picked is still no game');
+ const later=run(look+"(async()=>{await require('./services/bridge.cjs').dispatch({action:'launch_running'});const {Worker}=require('node:worker_threads');const w=new Worker(\"const s=require('./services/original-engines/tyrano.cjs');require('node:worker_threads').parentPort.postMessage([...s.scenes(process.env.DIR).keys()])\",{eval:true});const scenes=await new Promise((r,j)=>{w.once('message',r);w.once('error',j);});console.log(JSON.stringify([look(),scenes]));process.exit()})()");
+ assert.equal(later[0],'TyranoScript');assert.ok(later[1].length,'the thread reads its script');
+});

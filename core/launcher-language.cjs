@@ -23,6 +23,15 @@ function isLauncher(name){
 // Only a game's own executable is evidence for an engine or an appended game bundle.
 const isGameProgram=name=>isLauncher(name)&&!/[汉漢]化[_. -]*(?:启动器|啟動器|啓動器|launcher)/i.test(name)&&
  !/^(?:syscfg|nwjc|notification_helper|chromedriver|payload)\.exe$|(?:installer|セットアップ|インストール|修正パッチ)(?:[._ -]*\d+)*\.exe$/i.test(name);
+/* Programs the player picked for a game (services/library.cjs choose) whose name says patch, update or the like: an edited copy is often
+   called that, and the folder's engine is still read from it. In the environment, so the reader's threads and child processes know them too. */
+const PICKED='MEGULIT_PICKED_PROGRAMS',pickedKey=file=>nativePath.resolve(String(file)).toLowerCase();
+const picked=()=>{try{const list=JSON.parse(process.env[PICKED]||'[]');return Array.isArray(list)?list:[];}catch{return [];}};
+function pickProgram(file){
+ if(!/\.exe$/i.test(String(file||''))||isGameProgram(nativePath.basename(file)))return;
+ const list=picked(),key=pickedKey(file);if(!list.includes(key))process.env[PICKED]=JSON.stringify([...list,key].slice(-200));
+}
+const gamePrograms=(names,dir)=>{const own=process.env[PICKED]?picked():[];return names.filter(n=>isGameProgram(n)||!!dir&&own.includes(pickedKey(nativePath.join(dir,n))));};
 const executableStem=file=>path.basename(String(file||'')).replace(/\.exe$/i,'');
 const directory=file=>path.dirname(path.normalize(file)).toLowerCase();
 const untaggedFamily=stem=>stem.replace(chineseSuffix,'').replace(japaneseSuffix,'').replace(/[_. -]+$/,'').toLowerCase();
@@ -52,4 +61,4 @@ function preferJapaneseLauncher(launchers,programs=launchers){
  if(!siblings.some(file=>launcherLanguage(file,programs)==='en'))return first;
  return siblings.find(file=>languageHint(file)==='ja')||siblings.find(file=>!languageHint(file)&&executableStem(file).toLowerCase()===stem)||first;
 }
-module.exports={languageHint,isLauncher,isGameProgram,isVersionedUpdater,versionedUpdaterStem,family,launcherLanguage,localLaunchers,preferJapaneseLauncher};
+module.exports={languageHint,isLauncher,isGameProgram,gamePrograms,pickProgram,isVersionedUpdater,versionedUpdaterStem,family,launcherLanguage,localLaunchers,preferJapaneseLauncher};

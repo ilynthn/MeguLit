@@ -691,7 +691,7 @@ async function dispatch(request,runtime=null) {
       if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');
       return runtime.call(request);
   }
-  const db=store.openStore(root);
+  const db=store.openStore(root);try{require('./library.cjs').readPicked(db);}catch{}
   /* E456 (2026-11-11): every action is awaited before the database closes; a handler that returned its promise unawaited (learning_level_set) ran on a closed database ("database is not open") */
   try {return await (async()=>{
     if(String(request.action).startsWith('series_'))return require('./series.cjs').handle(db,root,request);
