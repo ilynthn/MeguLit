@@ -296,7 +296,7 @@ class OverlayPlacement {
         const last = this.ownsEngineRows() && this.rowPage?.at(-1), pageRow = last && (m.retire === true || last.id === id && this.current?.id !== id) ? last : null;
         const retiring = pageRow || this.current;
         if (retiring?.id === id && !retiring.fallback && this.goneId !== id) {
-          this.goneId = id; this.clears = true;
+          this.goneId = id; this.clears = this.emptied = true;
           this.goneIds.set(id, { text: String(retiring.text || '').replace(/\s/g, ''), at: Date.now() }); if (this.goneIds.size > 256) this.goneIds.delete(this.goneIds.keys().next().value);
           /* 2026-12-25 (a LightVN game, a save list opened over the line): the picture asked for this line came 3 s after it had gone, and what stood in it was
              taken for things written under the line: the next lines there had their translation up on the name, with a free row under them */
@@ -534,6 +534,8 @@ class OverlayPlacement {
     const line = this.standingLine(), flat = s => String(s || '').replace(/\s+/g, '');
     return !!line && !!flat(text) && flat(line.text) === flat(text);
   }
+  /* the engine laid this sentence out on a new page after `at` (ms). One it only draws again over and over, as KiriKiri does under its title screen, stands on the page it was on */
+  putSince(text, at) { return at > 0 && this.pageAt >= at && this.placedText(text); }
   /* the line the engine itself put in its text window last, unless it has said that it cleared it; null: none */
   standingLine() {
     const line = this.current;
@@ -897,6 +899,8 @@ class OverlayPlacement {
     }
     const key = JSON.stringify(line);
     if (this.current && key === this.lastKey) return; this.lastKey = key; this.current = line; this.visibleKey = '';
+    /* the first line on a page the engine had emptied, or the first of all: when it came (putSince) */
+    if (!line.fallback && (!this.pageAt || this.emptied)) { this.pageAt = Date.now(); this.emptied = false; }
     if (!line.fallback && line.id !== this.placedId) { this.placedId = line.id; this.placedAt = Date.now(); }
     this.send({ type: 'textPlace', ...line });
     if (!line.fallback) this.placed();
@@ -923,7 +927,7 @@ class OverlayPlacement {
     this.lastKey = '';
     this.visibleKey = '';
     this.nativeEmbed = null;
-    this.goneId = ''; this.goneIds = new Map(); this.clears = false; this.left = null;
+    this.goneId = ''; this.goneIds = new Map(); this.clears = this.emptied = false; this.pageAt = 0; this.left = null;
     this.whyKey = '';
     this.anchorBox = null;
     this.gpuHiding = 0;
