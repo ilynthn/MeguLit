@@ -58,6 +58,8 @@ const fill=(t,v)=>t.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
 /* the filter survives tab switches; the game detail page sets it before opening the tab */
 let filter={tag:'',game:'',engine:'',mine:false},screen={name:'list',id:''};
 export function setForumFilter(patch){filter={...filter,...patch};screen={name:'list',id:''};}
+/* 社区「今日」的帖子点开就是那一帖 */
+export function openForumThread(id){filter={tag:'',game:'',engine:'',mine:false};screen={name:'thread',id:String(id)};}
 export const forumFilter=()=>({...filter});
 export function errorText(error,locale){const w=forumWords(locale),code=String(error?.message||error||'').replace(/^FORUM_/,'');return w[code]||pictureWords(locale)[code]||w.offline;}
 function when(t,locale){if(!t)return '';const d=new Date(t*1000),diff=(Date.now()-d.getTime())/1000,rtf=new Intl.RelativeTimeFormat(locale==='zh'?'zh-CN':locale==='ja'?'ja-JP':'en',{numeric:'auto'});

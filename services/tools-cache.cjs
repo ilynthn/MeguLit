@@ -24,7 +24,7 @@ const WEBVIEW_SHARED=new Set(['grshadercache','shadercache','graphitedawncache']
 /* kind: dirs are emptied (the folder itself stays), files are deleted; when: a busy check that skips the kind */
 const KINDS=[
  {id:'online',dirs:['data/cache/avatars','data/cache/banners','data/cache/forum-images','data/cache/charts-img','data/cache/charts','data/cache/daily-img','data/cache/daily-article',
-  'cache/vndb-names','cache/bangumi-names'],files:['data/cache/daily-translate.json']},
+  'cache/vndb-names','cache/bangumi-names'],files:['data/cache/daily-translate.json','data/cache/daily-last.json','data/cache/front-releases.json']},
  {id:'cg',dirs:['data/cg-cache']},
  {id:'voice',dirs:['data/voice-cache'],when:'game'},
  {id:'script',dirs:['cache/script-model','cache/kirikiri-scn','cache/garbro','cache/adapt-original-text','cache/engine-font-scan','cache/font-probe','cache/novel-folder-index'],when:'game'},

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* E415 每日 page (web/daily-view.js): Galgame news and today's hot Japanese words, read only from the relay
+/* The news and today's hot Japanese words of 社区 (web/community-front.js; the reader is web/daily-view.js), read only from the relay
    (GET /api/news, GET /api/hotwords/daily; relay/src/daily.js fetches the source sites on a cron).
    Readings: the relay gives one only for kana words; otherwise the local dictionary's reading when its headword is
    exactly the term (never a tokenizer guess). No relay / no data → {state:'not-configured'|'error'|'empty'}. */
@@ -28,8 +28,19 @@ const REAL_PEOPLE=/コスプレ|コスプレイヤー|コスプレ衣装|cosplay
 const DROPPED_SOURCES=new Set(['inside']);
 const blocked=n=>DROPPED_SOURCES.has(String(n?.sourceId||''))||String(n?.source||'')==='インサイド'||REAL_PEOPLE.test([n?.title,n?.summary,...(Array.isArray(n?.tags)?n.tags:[])].map(x=>String(x||'')).join(' '))||BLOCKED.test([n?.title,n?.summary,...(Array.isArray(n?.tags)?n.tags:[])].map(x=>String(x||'')).join(' '));
 const sensitive=n=>SENSITIVE.test(String(n.title||'')+' '+String(n.summary||''));
+/* 类型：一条新闻可以算几类（小说改编漫画的消息，小说和漫画都算）。cat 是中转给的栏目，来源自己分好类的（types）直接用 */
+const TYPES_OF=['game','novel','manga','anime','live'];
+const LIVE=/実写(?!群像)|(?<!ボイス|サウンド|音声)ドラマ(?!CD|ティック|チック)|連ドラ|大河|日曜劇場|朝ドラ|(?<!アニメ)映画[『「]|live-action/i,COMIC=/漫画|マンガ|コミック|コミカライズ|連載|単行本|読切|読み切り/,NOVEL=/小説|ラノベ|ライトノベル|文庫/,ANIME=/アニメ|放送|声優|主題歌/,GAME=/ゲーム|Steam|Switch|PS5|プレイアブル/i;
+function newsTypes(n){
+ const given=(Array.isArray(n?.types)?n.types:[]).filter(t=>TYPES_OF.includes(t));if(given.length)return [...new Set(given)];
+ const t=String(n?.title||''),has=(re,type)=>re.test(t)?[type]:[];
+ if(n?.cat==='ln')return ['novel',...has(COMIC,'manga'),...has(/アニメ/,'anime'),...has(LIVE,'live')];
+ if(n?.cat==='acg'){const own=String(n?.sourceId||'')==='natalie'?'manga':'anime';const list=[...has(LIVE,'live'),...has(COMIC,'manga'),...has(NOVEL,'novel'),...has(GAME,'game'),...has(ANIME,'anime')];return [...new Set(list.length?list:[own])];}
+ return ['game',...has(/アニメ化|TVアニメ/,'anime'),...has(/実写(?:映画|ドラマ|版|化)/,'live')];
+}
 function cleanNews(d){
- const items=(Array.isArray(d?.items)?d.items:[]).filter(n=>!blocked(n)).slice(0,120).map(n=>({sensitive:sensitive({title:n?.title,summary:n?.summary}),fulltext:n?.fulltext===true,cat:['acg','ln'].includes(n?.cat)?n.cat:'gal',title:str(n?.title,160),link:link(n?.link),date:str(n?.date,30),source:str(n?.source,40),sourceId:str(n?.sourceId,20),summary:str(n?.summary,160),image:/^\/api\/news\/img\/[0-9a-f]{32}$/.test(String(n?.image||''))?n.image:'',...(PUBLIC_IMG.test(String(n?.imageUrl||''))&&String(n.imageUrl).includes('/'+String(n?.image||'').slice(14)+'.')?{imageUrl:n.imageUrl}:{})})).filter(n=>n.title&&n.link);
+ /* extra：新来源的新闻（relay/src/daily.js EXTRA_FEEDS），旧版应用看不到这一栏 */
+ const items=[...(Array.isArray(d?.items)?d.items:[]),...(Array.isArray(d?.extra)?d.extra:[])].filter(n=>!blocked(n)).slice(0,240).map(n=>({types:newsTypes(n),...(n?.lang==='en'?{lang:'en'}:{}),sensitive:sensitive({title:n?.title,summary:n?.summary}),fulltext:n?.fulltext===true,cat:['acg','ln'].includes(n?.cat)?n.cat:'gal',title:str(n?.title,160),link:link(n?.link),date:str(n?.date,30),source:str(n?.source,40),sourceId:str(n?.sourceId,20),summary:str(n?.summary,160),image:/^\/api\/news\/img\/[0-9a-f]{32}$/.test(String(n?.image||''))?n.image:'',...(PUBLIC_IMG.test(String(n?.imageUrl||''))&&String(n.imageUrl).includes('/'+String(n?.image||'').slice(14)+'.')?{imageUrl:n.imageUrl}:{})})).filter(n=>n.title&&n.link);
  return {items,sources:(Array.isArray(d?.sources)?d.sources:[]).filter(s=>!DROPPED_SOURCES.has(String(s?.id||''))).slice(0,10).map(s=>({id:str(s?.id,20),name:str(s?.name,40)})),updatedAt:str(d?.updatedAt,30)||null};
 }
 /* the local dictionary is Chinese: its first line, first two senses, make the short gloss beside a hot word.
@@ -109,25 +120,36 @@ async function translateList(root,runtime,list,goal,options={}){
  if(!out.some(Boolean)&&list.some(t=>t.trim())){const e=Error('TRANSLATION_FAILED:'+(reason||'UNKNOWN'));throw e;}
  return {texts:out,engine,...(reason&&list.some((t,i)=>t.trim()&&!out[i])?{error:reason}:{})};
 }
+/* 上一次拿到的新闻和热词：断网时照样有得看（图片有自己的缓存） */
+const lastFile=root=>root?path.join(root,'data','cache','daily-last.json'):'';
+const lastGood=root=>{try{return JSON.parse(fs.readFileSync(lastFile(root),'utf8'))||{};}catch{return {};}};
+function keepLast(root,part){const f=lastFile(root);if(!f)return;try{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f+'.tmp',JSON.stringify({...lastGood(root),...part}));fs.renameSync(f+'.tmp',f);}catch{}}
 async function view(root,db,options={}){
  const base=relay.relayBase(root,options.env||process.env);if(!base)return {state:'not-configured',news:null,words:null};
- const fetcher=options.fetch||fetch;
+ /* cached：只读上次存下的，不联网，页面一打开先画它（第一次联网取新闻、缩略图和释义要十来秒） */
+ const fetcher=options.cached?async()=>{throw Error('CACHED_ONLY');}:options.fetch||fetch;
  /* force: the page's refresh button asks the relay to fetch the sources again */
- const q=options.force?'?refresh=1':'',[n,w]=await Promise.all([get(base+'/api/news'+q,fetcher),get(base+'/api/hotwords/daily'+q,fetcher)]);
- const news=n.state==='ok'?cleanNews(n.data):null,/* thumbnails come from the relay's R2 copy and reach the page as data: URLs (the app CSP allows no remote images) */
-words=w.state==='ok'?cleanWords(w.data,db):null;
+ const q=options.force?'?refresh=1':'',[n,w]=options.cached?[{state:'error'},{state:'error'}]:await Promise.all([get(base+'/api/news'+q,fetcher),get(base+'/api/hotwords/daily'+q,fetcher)]);
+ const last=n.state==='ok'&&w.state==='ok'?{}:lastGood(root),fresh={...(n.state==='ok'&&n.data?.items?.length?{news:n.data}:{}),...(w.state==='ok'&&w.data?.words?.length?{words:w.data}:{})};
+ if(Object.keys(fresh).length)keepLast(root,fresh);
+ const news=n.state==='ok'?cleanNews(n.data):last.news?cleanNews(last.news):null,/* thumbnails come from the relay's R2 copy and reach the page as data: URLs (the app CSP allows no remote images) */
+words=w.state==='ok'?cleanWords(w.data,db):last.words?cleanWords(last.words,db):null;
+ const stale=n.state!=='ok'&&!!news||w.state!=='ok'&&!!words;
  const state=!news&&!words?'error':!(news?.items.length)&&!(words?.words.length)?'empty':'ok';
- if(news)await thumbnails(root,base,news.items,fetcher);
+ if(news){const index=require('./community-front.cjs').libraryIndex(db);if(index.size)for(const item of news.items){const mine=index.news(item.title);if(mine)item.mine=mine;}}
+ /* lazy：一百多张配图有近 30 MB，一次塞进回答要等十几秒；社区今日页只拿地址，滚到哪张再用 image() 取哪张 */
+ if(news&&options.lazy)for(const x of news.items){if(x.image&&x.imageUrl)publicThumb.set(x.image,x.imageUrl);delete x.imageUrl;}
+ else if(news)await thumbnails(root,base,news.items,fetcher);
  /* machine translation of a proper noun only repeats the name, so it fills ordinary words only */
  const bare=(words?.words||[]).filter(w=>!w.gloss&&(!w.kind||w.kind==='word'));
  /* Issue 129: glosses are a nicety. Offline or with the translator unreachable, one call per word waited out its own
     timeout and the page sat on its loading card for minutes. They get GLOSS_BUDGET; whatever is not back by then is left
     out (the calls go on and fill the cache for the next visit). */
- if(bare.length){const glossing=translateList(root,options.runtime,bare.map(w=>w.term),'zh-CN',options).then(r=>{bare.forEach((w,i)=>{const t=String(r.texts[i]||'').trim();if(t&&t!==w.term){w.gloss=t.slice(0,30);w.glossFrom='mt';}});}).catch(()=>{});let timer;await Promise.race([glossing,new Promise(r=>{timer=setTimeout(r,options.glossBudget??GLOSS_BUDGET);})]);clearTimeout(timer);}
+ if(bare.length&&!options.cached){const glossing=translateList(root,options.runtime,bare.map(w=>w.term),'zh-CN',options).then(r=>{bare.forEach((w,i)=>{const t=String(r.texts[i]||'').trim();if(t&&t!==w.term){w.gloss=t.slice(0,30);w.glossFrom='mt';}});}).catch(()=>{});let timer;await Promise.race([glossing,new Promise(r=>{timer=setTimeout(r,options.glossBudget??GLOSS_BUDGET);})]);clearTimeout(timer);}
  for(const n of news?.items||[])if(n.fulltext)fulltext.add(n.link);
- for(const n of news?.items||[])if(n.link.startsWith('https:'))shown.set(n.link,n.title);
+ for(const n of news?.items||[])if(n.link.startsWith('https:')){shown.set(n.link,n.title);if(n.lang)foreign.add(n.link);}
  for(const w of words?.words||[])if(w.url?.startsWith('https:')&&!shown.has(w.url))shown.set(w.url,'');
- return {state,error:state==='error'?n.error||w.error:undefined,news,words};
+ return {state,...(options.cached?{cached:true}:stale?{stale:true}:{}),error:state==='error'?n.error||w.error:undefined,news,words};
 }
 /* E415 thumbnails: cached in data/cache/daily-img for KEEP_DAYS, then fetched again from the relay.
    2026-11-29 (the relay's free daily quota ran out; 72% of its requests were these thumbnails) kept 7 days instead of 2
@@ -157,7 +179,9 @@ async function thumbnails(root,base,items,fetcher){pruneImages(root);const want=
  const jobs=items.map(async(n,i)=>{if(!want[i])return;const url=n.imageUrl;delete n.imageUrl;const img=await thumbnail(root,base,want[i],fetcher,url).catch(()=>'');n.image=img;});
  let timer;await Promise.race([Promise.all(jobs),new Promise(r=>{timer=setTimeout(r,THUMB_BUDGET);timer.unref?.();})]);clearTimeout(timer);}
 /* only links the page was just given (news articles and hot-word headlines) open in the browser */
-const shown=new Map();
+async function image(root,ref,options={}){const base=relay.relayBase(root,options.env||process.env);if(!/^\/api\/news\/img\/[0-9a-f]{32}$/.test(ref))throw Error('INVALID_IMAGE');return base?await thumbnail(root,base,ref,options.fetch||fetch,publicThumb.get(ref)):'';}
+const publicThumb=new Map();
+const shown=new Map(),foreign=new Set();/* foreign：英文来源的文章，不分词、不注音，翻译从英文译 */
 function canOpen(url){return shown.has(String(url||''));}
 
 /* ---- E415 reader: article text, translation, Anki ------------------------------------------------------------- */
@@ -207,7 +231,7 @@ async function article(root,link,options={}){
   if(!body)return {state:'error',link};
   if(file)try{fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(file,JSON.stringify(body));for(const n of fs.readdirSync(dir)){const f=path.join(dir,n);if(Date.now()-fs.statSync(f).mtimeMs>KEEP_DAYS*864e5)fs.rmSync(f,{force:true});}}catch{}
  }
- const [heading,...paragraphs]=await paragraphTokens(options.runtime,[headingText||body.title||'',...body.paragraphs]);
+ const [heading,...paragraphs]=await paragraphTokens(foreign.has(link)?null:options.runtime,[headingText||body.title||'',...body.paragraphs]);
  return {state:'ok',link,title:body.title,heading,via:body.via,paragraphs};
 }
 function splitParagraph(text,limit){
@@ -252,4 +276,4 @@ async function anki(root,runtime,{term,reading,meaning,sentence,link,title,check
  const at=word.sentence.indexOf(term),html=at<0?h(word.sentence):h(word.sentence.slice(0,at))+'<b class="tm-hl">'+h(term)+'</b>'+h(word.sentence.slice(at+term.length));
  return await require('./card-queue.cjs').of(root).save(word,config,null,{sentenceHtml:html,gameTitle:str(title,200)},{client,source:{kind:'news'}});
 }
-module.exports={sensitive,view,canOpen,article,paragraphTokens,translate,translateList,dictFor,anki,cleanNews,cleanWords};
+module.exports={sensitive,newsTypes,view,image,canOpen,article,paragraphTokens,translate,translateList,dictFor,anki,cleanNews,cleanWords};

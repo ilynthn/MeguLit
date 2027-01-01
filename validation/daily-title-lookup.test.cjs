@@ -14,7 +14,7 @@ const title = '新作が登場';
 const paragraph = '作品を紹介する。';
 const link = 'https://www.4gamer.net/games/1/';
 const web = path.join(__dirname, '../web');
-const assets = new Set(['/lookup-host.js', '/daily-view.js', '/daily.css', '/grimoire.css', '/reader/modules/furigana.js']);
+const assets = new Set(['/lookup-host.js', '/daily-view.js', '/community-front.js', '/daily.css', '/grimoire.css', '/reader/modules/furigana.js']);
 
 test('daily list opens the article and the reader looks up title words with the title as the example', { skip: !hasEdge }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-daily-title-'));
@@ -67,7 +67,7 @@ test('daily list opens the article and the reader looks up title words with the 
   const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
   assert.ok(!errorText, '测试页没有打开：' + errorText);
   const result = await browser.evaluate(`(async () => {
-    const { mountDaily } = await import('/daily-view.js');
+    const { mountFront, frontSkeleton } = await import('/community-front.js');
     /* 点读框是游戏阅读层那一张（web/lookup-host.js）；这里用假的宿主接住日报交过去的请求 */
     const { useLookupHost } = await import('/lookup-host.js');
     const title = ${JSON.stringify(title)};
@@ -82,10 +82,12 @@ test('daily list opens the article and the reader looks up title words with the 
     const api = async name => {
       if (name === 'daily_view') return ${JSON.stringify(dailyView)};
       if (name === 'daily_article') return article;
+      return null;
     };
     const main = document.querySelector('main');
-    await mountDaily(main, { api, locale: 'zh', esc: String });
-    const listTitle = main.querySelector('.dl-lead h2');
+    main.innerHTML = '<div class="leaderboard-page"><div class="lb-subrow"></div><div class="lb-body">' + frontSkeleton() + '</div></div>';
+    await mountFront(main.firstElementChild, { api, locale: 'zh', esc: String });
+    const listTitle = main.querySelector('.cf-lead h2');
     const openArticle = async () => {
       listTitle.click();
       await new Promise(resolve => setTimeout(resolve, 0));

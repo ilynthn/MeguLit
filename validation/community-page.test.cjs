@@ -41,7 +41,7 @@ test('社区: no tab name repeated on its page, no profile chip, and signed out 
 
  /* every tab: the label only in the tab capsule; no title, eyebrow or plain text that is just the tab name; no profile chip */
  let hotWidths;
- for(const tab of ['board','hot','gal','ln','otome','forum','follow']){
+ for(const tab of ['front','board','hot','gal','ln','otome','forum','follow']){
   await ev(`document.querySelector('.leaderboard-page [data-lb-tab="${tab}"]').click()`);
   await until(`document.querySelector('#main')?.dataset.lbTab===${JSON.stringify(tab)}&&(b=>b&&b.children.length&&!b.querySelector('.lb-loading,.spinner')&&!b.classList.contains('is-loading'))(document.querySelector('.leaderboard-page .lb-body'))`,tab);
   const r=JSON.parse(await ev(`JSON.stringify((()=>{const page=document.querySelector('.leaderboard-page'),track=page.querySelector('[data-lb-group="tab"]');
@@ -50,6 +50,9 @@ test('社区: no tab name repeated on its page, no profile chip, and signed out 
    const chip=[...page.querySelectorAll('.lb-mychip,[data-lb-me],[data-lb-login]')].length+(/我的主页|注册 \\/ 登录/.test(page.innerText)?1:0);
    return {label,pressed,repeats,chip,end:page.querySelector('.lb-toprow-end')?.innerText.trim()||''};})())`));
   if(tab==='hot'){
+   /* 热词 opens on 今日 (the words of the day); the weekly list is a click away */
+   assert.equal(await ev("document.querySelector('[data-lb-category][aria-pressed=\"true\"]').dataset.lbCategory"),'today');
+   await ev("document.querySelector('[data-lb-category=\"word\"]').click()");await until("!!document.querySelector('.cm-trend-mini')",'the weekly list');
    const widths=JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.cm-trend-mini')].map(b=>[b.clientWidth,b.parentElement.clientWidth,b.scrollWidth]))"));
    assert.equal(widths.length,4);
    hotWidths=widths;

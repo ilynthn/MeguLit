@@ -113,8 +113,7 @@ for _ in 0..<3 { escape() }
 
 press("库", ["库里还空着", "添加游戏"])
 press("学习", ["日语水平", "未连接", "五十音"])
-press("社区", ["阅读榜", "每周热词"])
-press("日报", ["星期"])
+press("社区", ["阅读榜", "热词"])
 press("首页", ["精选推荐"])
 press("历史", ["今天还没有", "阅读会话"])
 press("教程", ["使用教程", "带我做一遍"])
@@ -136,7 +135,7 @@ check("another app is in front", wait(8) { value(app, kAXFrontmostAttribute) as?
 press("库", ["库里还空着", "添加游戏"], "first click after another app was in front", settle: {})
 
 // The strip right of the page tabs is empty: a press there moves the window.
-if let tab = button("日报") {
+if let tab = button("社区") {
     let old = home(), from = CGPoint(x: old.midX + old.width * 0.2, y: tab.midY)
     post(.mouseMoved, from); post(.leftMouseDown, from); pause(0.4)
     for step in 1...10 { post(.leftMouseDragged, CGPoint(x: from.x + Double(step) * 6, y: from.y + Double(step) * 4)) }

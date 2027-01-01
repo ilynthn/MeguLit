@@ -12,7 +12,10 @@ import {rankTitle,SCHOOLS,elementName} from './reader-class.js';
 /* 2026-11-12 转职: each reader's level, element and rank under the name, as the relay reports them */
 const rankTag=(e,esc)=>{if(!(e?.level>0))return '';const l=String(document.documentElement.lang||'zh'),loc=l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh',el=SCHOOLS[e.element]?e.element:'';return `<small class="lb-rank-tag"${el?` style="--c:${SCHOOLS[el].color}"`:''}>Lv.${e.level} · ${el?esc(elementName(el,loc))+' · ':''}${esc(rankTitle(e.level,loc,el))}</small>`;};
 /* #117 交流 tab */
-import {mountForum,forumWords,forumSubRow,forumTools} from './forum-view.js';
+import {mountForum,forumWords,forumSubRow,forumTools,openForumThread} from './forum-view.js';
+/* 2027-01-01 今日: the page the community opens on; 日报 lives here now */
+import {mountFront,mountWords,frontSubRow,frontSkeleton} from './community-front.js';
+import {pageNav} from './page-nav.js';
 /* 2026-11-28 作品榜: Galgame / 轻小说 / 乙游 rankings from VNDB, Bangumi and AniList */
 import {CHART_BOARDS,chartWords,chartsHTML,sourceSwitch,rankRow,workName} from './charts-view.js';
 /* 2026-11-28 (user: 排行榜可以改名成社区相关的名词了 / 广场叫社区吧) shown as 社区; the route id and keys stay `leaderboard` */
@@ -26,7 +29,7 @@ const W={
   joinedAs:'以 {name} 参加',leave:'退出排行榜',leaveConfirm:'再点一次确认退出（会删除服务器上的记录）',left:'已退出排行榜',
   me:'我的排名',rank:'第 {n} 名',empty:'还没有人上榜',offline:'暂时连不上联网服务',retry:'重试',readers:'{n} 人在读',top:'榜首',back:'返回游戏列表',
   report:'举报头像',reported:'已举报，谢谢',reportHidden:'已举报，这个头像已隐藏',
-  board:'阅读榜',hot:'每周热词',word:'词汇',phrase:'短语',sentence:'短句',weekOf:'{week} 周',pastWeeks:'往期',
+  board:'阅读榜',front:'今日',hot:'热词',today:'今日',word:'词汇',phrase:'短语',sentence:'短句',weekOf:'{week} 周',pastWeeks:'往期',
   hotPending:'本周热词会在周一 00:00（北京时间）揭晓',hotEmpty:'这一周还没有人查词',hotEmptyOf:'这一周还没有人查过{cat}',hotRule:'查过的读者多的排在前面，参与的人少时 2 人查过就上榜，名额没满时按查询次数补上「本周候选」；只统计参加排行榜的读者',candidate:'本周候选',
   lookedUp:'{users} 人查过 · {n} 次',times:'{n} 次',aiGuess:'AI 推测',participants:'{n} 位读者参与',
   NAME_REQUIRED:'请填写昵称',NAME_LENGTH:'昵称需要 2–16 个字',NAME_INVALID:'昵称不能包含网址、引号或特殊字符',NAME_BLOCKED:'这个昵称不能使用，换一个吧',NAME_TAKEN:'这个昵称已经有人在用了，换一个吧',CONSENT_REQUIRED:'请先勾选同意',BIO_LENGTH:'签名最多 60 字',BIO_INVALID:'签名不能包含网址或特殊字符',BIO_BLOCKED:'签名里有不能使用的内容',NOT_JOINED:'请先参加排行榜',INVALID_FAVORITES:'最喜欢的游戏有误'},
@@ -38,7 +41,7 @@ const W={
   joinedAs:'{name} として参加中',leave:'ランキングから退出',leaveConfirm:'もう一度押すと退出します（サーバーの記録を削除）',left:'ランキングから退出しました',
   me:'自分の順位',rank:'{n} 位',empty:'まだ誰も載っていません',offline:'オンラインサービスに接続できません',retry:'再試行',readers:'{n} 人が読書中',top:'1 位',back:'ゲーム一覧に戻る',
   report:'アイコンを通報',reported:'通報しました',reportHidden:'通報しました。このアイコンは非表示になりました',
-  board:'読書ランキング',hot:'今週の注目語',word:'単語',phrase:'フレーズ',sentence:'短文',weekOf:'{week} 週',pastWeeks:'過去の週',
+  board:'読書ランキング',front:'今日',hot:'注目ワード',today:'今日',word:'単語',phrase:'フレーズ',sentence:'短文',weekOf:'{week} 週',pastWeeks:'過去の週',
   hotPending:'今週の注目語は月曜 0:00（UTC+8）に発表されます',hotEmpty:'この週はまだ誰も語を調べていません',hotEmptyOf:'この週はまだ誰も{cat}を調べていません',hotRule:'調べた人が多い順です。参加者が少ない週は 2 人から掲載し、枠が余れば検索回数の多い語を「今週の候補」として載せます。ランキング参加者のみ集計',candidate:'今週の候補',
   lookedUp:'{users} 人が {n} 回調べました',times:'{n} 回',aiGuess:'AI の推測',participants:'{n} 人が参加',
   NAME_REQUIRED:'ニックネームを入力してください',NAME_LENGTH:'ニックネームは 2〜16 文字です',NAME_INVALID:'URL・引用符・特殊文字は使えません',NAME_BLOCKED:'このニックネームは使えません',NAME_TAKEN:'このニックネームはすでに使われています。別の名前にしてください',CONSENT_REQUIRED:'同意にチェックしてください',BIO_LENGTH:'ひとことは 60 文字までです',BIO_INVALID:'URL や特殊文字は使えません',BIO_BLOCKED:'使えない内容が含まれています',NOT_JOINED:'先にランキングに参加してください',INVALID_FAVORITES:'好きなゲームの指定が正しくありません'},
@@ -50,14 +53,14 @@ const W={
   joinedAs:'Joined as {name}',leave:'Leave the leaderboard',leaveConfirm:'Click again to leave (deletes your entry on the server)',left:'You left the leaderboard',
   me:'My rank',rank:'#{n}',empty:'Nobody here yet',offline:'Cannot reach the online service right now',retry:'Retry',readers:'{n} readers',top:'Top',back:'Back to games',
   report:'Report picture',reported:'Reported, thank you',reportHidden:'Reported; this picture is now hidden',
-  board:'Reading',hot:'Weekly hot words',word:'Words',phrase:'Phrases',sentence:'Sentences',weekOf:'Week {week}',pastWeeks:'Past weeks',
+  board:'Reading',front:'Today',hot:'Hot words',today:'Today',word:'Words',phrase:'Phrases',sentence:'Sentences',weekOf:'Week {week}',pastWeeks:'Past weeks',
   hotPending:'This week\'s hot words are announced Monday 00:00 (UTC+8)',hotEmpty:'Nobody looked anything up this week',hotEmptyOf:'Nobody looked up any {cat} this week',hotRule:'Ranked by how many readers looked a term up; in a quiet week two readers are enough, and free places go to the most looked-up terms as candidates for the week. Only people who joined the leaderboard count',candidate:'Candidate',
   lookedUp:'{users} readers · {n} lookups',times:'{n}×',aiGuess:'AI guess',participants:'{n} readers took part',
   NAME_REQUIRED:'Enter a nickname',NAME_LENGTH:'Nicknames are 2–16 characters',NAME_INVALID:'No links, quotes or special characters',NAME_BLOCKED:'That nickname is not allowed',NAME_TAKEN:'Someone already uses this name; pick another',CONSENT_REQUIRED:'Please tick the agreement first',BIO_LENGTH:'Signatures are up to 60 characters',BIO_INVALID:'No links or special characters',BIO_BLOCKED:'That signature is not allowed',NOT_JOINED:'Join the leaderboard first',INVALID_FAVORITES:'Those favourite games are not valid'}
 };
 /* 2026-11-15 (user) 假名练习 became 学习练习, renamed 学习 (Study): every study practice in one board, ranked by questions */
-const PERIODS=['week','month','all'],METRICS=['seconds','characters','words','reviews','study','streak','games'],CATS=['word','phrase','sentence'];
-let view={tab:'board',period:'week',metric:'seconds',game:'',category:'word',week:'',sources:{gal:'vndb',ln:'bangumi',otome:'vndb'}};
+const PERIODS=['week','month','all'],METRICS=['seconds','characters','words','reviews','study','streak','games'],CATS=['word','phrase','sentence'],HOT=['today',...CATS];
+let view={tab:'front',period:'week',metric:'seconds',game:'',category:'today',week:'',sources:{gal:'vndb',ln:'bangumi',otome:'vndb'}};
 export const setView=patch=>{view={...view,...patch};};
 export function leaderboardWords(locale){return W[locale]||W.zh;}
 function fill(template,values){return template.replace(/\{(\w+)\}/g,(_,k)=>values[k]??'');}
@@ -98,7 +101,7 @@ const words=locale=>{const c=chartWords(locale);return {...leaderboardWords(loca
 /* the category switch and the second-level rows are the shared sub-navigation (subtabs.css .mg-subnav) */
 const NAV_CLASS={tab:' mg-subnav-track',category:' mg-subnav-track is-minor',period:' mg-subnav-track is-minor'};
 /* tabs grouped by purpose: 榜单 | 作品榜 | 人 (a short hairline inside the capsule, subtabs.css [data-group-start]) */
-const GROUP_START=new Set(['gal','forum']);
+const GROUP_START=new Set(['board','gal','forum']);
 function segmented(name,items,current,w){return `<div class="lb-seg${NAV_CLASS[name]||''}" role="group" data-lb-group="${name}">${items.map(item=>`<button type="button" data-lb-${name}="${item}" aria-pressed="${item===current}"${name==='tab'&&GROUP_START.has(item)?' data-group-start':''}>${w[item]}</button>`).join('')}</div>`;}
 function underline(name,items,current,w){return `<div class="lb-tabs mg-subnav-track is-minor" role="group" data-lb-group="${name}">${items.map(item=>`<button type="button" data-lb-${name}="${item}" aria-pressed="${item===current}">${w[item]}</button>`).join('')}</div>`;}
 /* E402 one empty-state look for every tab: small emblem, a line, an optional hint, centred */
@@ -208,9 +211,10 @@ function joinHTML(data,w,esc){
    1. top row: the tab capsule; at its right only the tools of the open tab (交流: 我的帖子 / 发帖);
    2. sub row: 阅读榜 = metric tabs + period, 每周热词 = category + week, 作品榜 = source + date, 关注 = a caption, 交流 = categories.
    The body below fades in. */
-function topRow(w,tab,tools=''){return `<div class="lb-toprow mg-subnav">${segmented('tab',['board','hot',...CHART_BOARDS,'forum','follow'],tab,w)}<div class="lb-toprow-end">${tools}</div></div>`;}
+const TABS=['front','board','hot',...CHART_BOARDS,'forum','follow'];
+function topRow(w,tab,tools=''){return `<div class="lb-toprow mg-subnav">${segmented('tab',TABS,tab,w)}<div class="lb-toprow-end">${tools}</div></div>`;}
 function subRow(inner){return `<div class="lb-subrow mg-subnav is-minor">${inner}</div>`;}
-function hotControls(hot,w,esc,locale){const weeks=hot?.weeks||[];const picker=weeks.length>1?`<label class="lb-week"><select data-lb-week aria-label="${esc(w.pastWeeks)}">${weeks.map(k=>`<option value="${esc(k)}" ${k===hot.week?'selected':''}>${esc(weekRange(k,locale))}</option>`).join('')}</select></label>`:'';return `${segmented('category',CATS,view.category,w)}${picker}`;}
+function hotControls(hot,w,esc,locale){const weeks=hot?.weeks||[];const picker=weeks.length>1?`<label class="lb-week"><select data-lb-week aria-label="${esc(w.pastWeeks)}">${weeks.map(k=>`<option value="${esc(k)}" ${k===hot.week?'selected':''}>${esc(weekRange(k,locale))}</option>`).join('')}</select></label>`:'';return `${segmented('category',HOT,view.category,w)}${picker}`;}
 function boardControls(w){return `${underline('metric',METRICS,view.metric,w)}${segmented('period',PERIODS,view.period,w)}`;}
 function chartControls(board,source,data,w,esc){const date=data?.state==='ok'&&Date.parse(data?.updatedAt||'')?new Date(Date.parse(data.updatedAt)).toISOString().slice(0,10):'';return `${sourceSwitch(board,source,esc)}${date?`<small class="cm-subrow-note">${esc(fill(w.updated,{date}))}</small>`:''}`;}
 /* E457 the stage of the home / game detail: blurred cover of the most-read work behind everything, a big outline glyph,
@@ -224,7 +228,7 @@ export function leaderboardHTML(data,locale,esc){
  /* 作品榜: own sub row (the source switch) and body; no account needed */
  if(CHART_BOARDS.includes(view.tab)){const board=view.tab,source=view.sources[board];return page(topRow(w,board),chartControls(board,source,data,w,esc),data?chartsHTML({...data,board,source},locale,esc):'<div class="lb-loading"><span class="spinner"></span></div>');}
  /* E393/E402 loading: the same rows as the tab being loaded, with a spinner in the body */
- if(!data){const tab=view.tab||'board';return page(topRow(w,tab,tab==='forum'?forumTools(locale):''),tab==='board'?boardControls(w):tab==='hot'?hotControls(null,w,esc,locale):tab==='forum'?forumSubRow(locale,esc):`<p class="lb-subrow-caption">${w.followSub}</p>`,'<div class="lb-loading"><span class="spinner"></span></div>');}
+ if(!data){const tab=view.tab||'front';if(tab==='front')return page(topRow(w,tab),frontSubRow(locale,esc),frontSkeleton());return page(topRow(w,tab,tab==='forum'?forumTools(locale):''),tab==='board'?boardControls(w):tab==='hot'?hotControls(null,w,esc,locale):tab==='forum'?forumSubRow(locale,esc):`<p class="lb-subrow-caption">${w.followSub}</p>`,'<div class="lb-loading"><span class="spinner"></span></div>');}
  if(!data.configured)return page(topRow(w,'board'),segmented('period',PERIODS,view.period,w),`<section class="cm-notice leaderboard-notice"><p class="cm-notice-title">${w.notReady}</p><p class="cm-notice-text">${w.notReadyText}</p></section>${localHTML(data,w,locale,esc)}`);
  const tab=['hot','follow'].includes(data.tab)?data.tab:'board';
  /* E397 关注: people you follow, then 同好 */
@@ -241,7 +245,7 @@ export function leaderboardHTML(data,locale,esc){
 /* 2026-11-28 (user: 切时长/字数/次数一直跳「请求太频繁」) views stay fresh 3 minutes; the service also keeps every metric of a
    period from one relay request, so switching tabs asks the relay nothing */
 const viewCache=new Map(),inflight=new Map(),FRESH_MS=180000;
-export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>true,openSettings=()=>{},openProfile=()=>{},lookup=null,openGame=null}){
+export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>true,openSettings=()=>{},openProfile=()=>{},lookup=null,openGame=null,openWork=()=>{}}){
  const w=leaderboardWords(locale);
  let last=null;
  /* E457 switching was slow: every click waited for the relay (and the local stats, avatars, cover) before
@@ -251,7 +255,7 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
  const cache={get:key=>viewCache.get(key)?.json,set:(key,json)=>viewCache.set(key,{json,at:Date.now()}),has:key=>Date.now()-(viewCache.get(key)?.at||0)<FRESH_MS,clear:()=>viewCache.clear()};
  /* 每周热词 does not depend on the period or metric, 关注 on nothing: one cache entry each */
  const keyOf=(v=view)=>(CHART_BOARDS.includes(v.tab)?['charts',v.tab,v.sources[v.tab]]:v.tab==='hot'?[v.tab,v.category,v.week]:v.tab==='follow'?[v.tab]:[v.tab,v.period,v.metric,v.game]).join('|');
- const args=(v=view)=>({tab:v.tab,period:v.period,metric:v.metric,game:v.game,category:v.category,week:v.week});
+ const args=(v=view)=>({tab:v.tab,period:v.period,metric:v.metric,game:v.game,category:v.category==='today'?'word':v.category,week:v.week});
  let seq=0,painted=false;
  const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
  /* repaint in place: the top row stays, the sub row is swapped only when it changed, the body crossfades */
@@ -294,7 +298,7 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
  const load=(v=view)=>{const k=keyOf(v);let p=inflight.get(k);if(!p){p=(CHART_BOARDS.includes(v.tab)?api('charts_view',{board:v.tab,source:v.sources[v.tab]}):api('leaderboard_view',args(v))).finally(()=>inflight.delete(k));inflight.set(k,p);}return p;};
  let prefetching=0;
  const prefetch=()=>{if(view.game)return;const base={...view,game:''},token=++prefetching;
-  const views=[{...base,tab:'board'},{...base,tab:'hot'},{...base,tab:'follow'},...CHART_BOARDS.map(b=>({...base,tab:b})),...METRICS.map(m=>({...base,tab:'board',metric:m})),...PERIODS.map(p=>({...base,tab:'board',period:p}))];
+  const views=[{...base,tab:'board'},{...base,tab:'hot',category:base.category==='today'?'word':base.category},{...base,tab:'follow'},...CHART_BOARDS.map(b=>({...base,tab:b})),...METRICS.map(m=>({...base,tab:'board',metric:m})),...PERIODS.map(p=>({...base,tab:'board',period:p}))];
   const seen=new Set([keyOf()]),queue=views.filter(v=>{const k=keyOf(v);if(seen.has(k)||cache.has(k))return false;seen.add(k);return true;});
   const next=()=>{const v=queue.shift();if(!v||token!==prefetching||!isCurrent())return;load(v).then(d=>{if(!cache.has(keyOf(v)))cache.set(keyOf(v),JSON.stringify(d));}).catch(()=>{}).finally(()=>setTimeout(next,120));};
   setTimeout(next,300);setTimeout(next,450);};
@@ -302,7 +306,15 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
  const forum=async()=>{const visit=seq,w2=words(locale),html=page(topRow(w2,'forum',forumTools(locale)),forumSubRow(locale,esc),'<div class="lb-loading"><span class="spinner"></span></div>');if(!soft(html))main.innerHTML=html;main.dataset.lbTab='forum';main.classList.add('lb-instant');painted=true;bind();
   await mountForum(main.querySelector('.leaderboard-page'),{api,locale,esc,toast,isCurrent:()=>visit===seq&&isCurrent()&&view.tab==='forum',avatarHTML,person:personButton,emptyState,
    bindPeople:(el,images)=>bindSocial(el,{api,locale,esc,toast,images:()=>images,openProfile,rerender:()=>{}})});};
+ /* 今日 and 热词 › 今日 fetch their own parts (community-front.js); only the frame is drawn here */
+ const own=mount=>{const visit=seq,tab=view.tab,html=leaderboardHTML(null,locale,esc);if(!soft(html))main.innerHTML=html;main.dataset.lbTab=tab;main.classList.add('lb-instant');painted=true;bind();
+  return mount(main.querySelector(':scope>.leaderboard-page'),{api,locale,esc,toast,lookup,openSettings,openWork,isCurrent:()=>visit===seq&&isCurrent()&&view.tab===tab,
+   openTab:to=>go(to,to==='hot'?{category:'today'}:{}),openPost:id=>{openForumThread(id);go('forum');},
+   readers:{avatarHTML,formatValue,person:personButton,load:()=>api('leaderboard_view',{...args(),tab:'board',period:'week',metric:'seconds',game:''})},
+   bindPeople:(el,images)=>bindSocial(el,{api,locale,esc,toast,images:()=>images,openProfile,rerender:()=>{}})});};
  const render=async(action='leaderboard_view',extra={})=>{
+  if(view.tab==='front'&&action==='leaderboard_view'){seq++;return own(mountFront);}
+  if(view.tab==='hot'&&view.category==='today'&&action==='leaderboard_view'){seq++;return own(mountWords);}
   if(view.tab==='forum'&&action==='leaderboard_view'){seq++;return forum();}
   const plain=action==='leaderboard_view'&&!Object.keys(extra).length,key=keyOf(),mine=++seq,hit=plain?cache.get(key):null;
   if(hit)paint(JSON.parse(hit));
@@ -325,8 +337,10 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
   go.onclick=async()=>{box.hidden=true;if(!d.querySelector('[data-lb-consent]').checked){box.textContent=w2.CONSENT_REQUIRED;box.hidden=false;return;}go.disabled=true;
    try{await api('leaderboard_join',{name:d.querySelector('[data-lb-name]').value,shareGames:d.querySelector('[data-lb-share]').checked,consent:true});d.close();cache.clear();if(isCurrent())render();}
    catch(error){go.disabled=false;const code=String(error?.message||error).replace(/^LEADERBOARD_/,'');box.textContent=w2[code]||w2.offline;box.hidden=false;}};};
+ /* a tab is a step in the title bar's ‹ › history */
+ const go=(tab,patch={})=>{if(tab!==view.tab)pageNav.push({tab});view={...view,...patch,tab};press('tab',tab);main.scrollTop=0;return render();};
  const bind=()=>{
-  main.querySelectorAll('[data-lb-tab]').forEach(b=>b.onclick=()=>{view.tab=b.dataset.lbTab;press('tab',view.tab);render();});
+  main.querySelectorAll('[data-lb-tab]').forEach(b=>b.onclick=()=>go(b.dataset.lbTab));
   main.querySelectorAll('[data-lb-period]').forEach(b=>b.onclick=()=>{view.period=b.dataset.lbPeriod;press('period',view.period);render();});
   main.querySelectorAll('[data-lb-metric]').forEach(b=>b.onclick=()=>{view.metric=b.dataset.lbMetric;view.game='';press('metric',view.metric);render();});
   main.querySelectorAll('[data-lb-source]').forEach(b=>b.onclick=()=>{if(!CHART_BOARDS.includes(view.tab))return;view.sources={...view.sources,[view.tab]:b.dataset.lbSource};press('source',b.dataset.lbSource);render();});
@@ -348,6 +362,9 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
   main.querySelectorAll('[data-lb-lookup]').forEach(b=>b.addEventListener('click',()=>lookup?.(b.dataset.lbLookup)));
   bindSocial(main,{api,locale,esc,toast,images:()=>({...(last?.avatars||{}),...(last?.social?.avatars||{})}),openProfile,rerender:()=>{if(isCurrent())render();}});
  };
+ {const back=pageNav.take()?.state?.tab;if(back&&TABS.includes(back))view.tab=back;}
+ pageNav.replace({tab:view.tab});
+ pageNav.listen(state=>{if(!isCurrent()||!TABS.includes(state?.tab))return false;view.tab=state.tab;press('tab',view.tab);render();return true;});
  main.innerHTML=leaderboardHTML(null,locale,esc);
  await render();
 }

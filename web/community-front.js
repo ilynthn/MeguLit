@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* 社区「今日」：打开社区先看到的一页，日报也在这里（原来顶栏单独的一页）。
+   上面一行直接点类型（游戏 / 小说 / 漫画 / 动画 / 日剧·电影），左边是头条、今天更新或最近出的作品、新闻；右边是今日热词、
+   交流里的新帖、这周读得最多的人，点一下就进那一页。每一块各取各的数据，先到先画，取不到的那块不出现。
+   数据：daily_view（services/daily.cjs）、front_releases（services/community-front.cjs）、forum_list、leaderboard_view。
+   文章阅读、热词的画法在 daily-view.js；每日热词的整页在「热词 › 今日」（mountWords）。 */
+import {ago,figure,openReader,wordsHTML,rubyHTML,dailyWords} from './daily-view.js';
+
+export const TYPES=['all','game','novel','manga','anime','live'];
+/* 沿用日报记住分类的存储键；日报的三个旧值照样认 */
+const TYPE_KEY='megulit-daily-cat',OLD={gal:'game',acg:'anime',ln:'novel'};
+const W={
+ zh:{all:'全部',game:'游戏',novel:'小说',manga:'漫画',anime:'动画',live:'日剧／电影',today:'今天更新的动画',recent:{game:'新出的游戏',novel:'新出的小说',manga:'新出的漫画',live:'新的日剧和电影'},
+  words:'今日热词',posts:'交流新帖',readers:'这周读得最多',seeAll:'全部',more:'再看一些',updated:'{t}更新',lastSeen:'没连上，这是 {t}的内容',refresh:'刷新',mine:'库里有《{t}》',mineTag:'在库中',
+  offline:'暂时连不上联网服务',offlineHint:'连上网后会自动刷新',retry:'重试',none:'这一类今天没有新闻',replies:'{n} 条回复',read:'新闻',loadingNews:'正在取新闻'},
+ ja:{all:'すべて',game:'ゲーム',novel:'小説',manga:'マンガ',anime:'アニメ',live:'ドラマ・映画',today:'今日更新のアニメ',recent:{game:'新作ゲーム',novel:'新刊の小説',manga:'新刊のマンガ',live:'新作ドラマ・映画'},
+  words:'今日の注目ワード',posts:'交流の新着',readers:'今週よく読んだ人',seeAll:'すべて',more:'もっと見る',updated:'{t}に更新',lastSeen:'接続できないため、{t}の内容です',refresh:'更新',mine:'ライブラリにある「{t}」',mineTag:'ライブラリ',
+  offline:'オンラインサービスに接続できません',offlineHint:'接続が戻ると自動で更新します',retry:'再試行',none:'この分類のニュースは今日はまだありません',replies:'返信 {n} 件',read:'ニュース',loadingNews:'ニュースを取得中'},
+ en:{all:'All',game:'Games',novel:'Novels',manga:'Manga',anime:'Anime',live:'Drama & film',today:'Anime airing today',recent:{game:'New games',novel:'New novels',manga:'New manga',live:'New dramas and films'},
+  words:'Words of the day',posts:'New in the forum',readers:'Read most this week',seeAll:'See all',more:'Show more',updated:'Updated {t}',lastSeen:'Offline, showing what came {t}',refresh:'Refresh',mine:'In your library: {t}',mineTag:'In library',
+  offline:'Cannot reach the online service right now',offlineHint:'This page refreshes when the connection is back',retry:'Retry',none:'No news of this kind today',replies:'{n} replies',read:'News',loadingNews:'Loading news'}
+};
+export const frontWords=locale=>W[locale]||W.zh;
+const fill=(t,v)=>t.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
+export function savedType(storage=globalThis.localStorage){let v='';try{v=storage?.getItem(TYPE_KEY)||'';}catch{}v=OLD[v]||v;return TYPES.includes(v)?v:'all';}
+
+/* ---- 新闻的排法 ------------------------------------------------------------------------------------------------ */
+const DROPPED=n=>n.sourceId==='inside'||n.source==='インサイド';
+/* 进游戏这一类先看 4Gamer */
+const DEFAULT_SOURCE='4Gamer.net';
+/* 看得懂的语言：英文来源只给英文界面排在前面，中文、日文界面放在后面 */
+const LATE=(n,locale)=>n.lang==='en'&&locale!=='en'?1:0;
+const typesOf=n=>n.types?.length?n.types:[{acg:'anime',ln:'novel'}[n.cat]||'game'];
+/* 一类里按时间；「全部」各栏目轮流出，一个站一天几十条也不会占满整页。你在看在玩的作品永远在最前 */
+export function arrange(items,type='all',{locale='zh',focus=''}={}){
+ const list=(items||[]).filter(n=>!DROPPED(n)&&(type==='all'||typesOf(n).includes(type)));
+ const first=list.filter(n=>n.mine),rest=list.filter(n=>!n.mine);let out;
+ if(type==='all'){
+  const lanes=new Map();for(const n of rest){const k=LATE(n,locale)?'z':n.cat||'gal';lanes.set(k,[...(lanes.get(k)||[]),n]);}
+  const order=['gal','acg','ln',...[...lanes.keys()].filter(k=>!['gal','acg','ln','z'].includes(k)),'z'].map(k=>lanes.get(k)||[]);out=[];
+  for(let i=0;out.length<rest.length;i++)for(const lane of order)if(lane[i])out.push(lane[i]);
+ }else out=[...rest].sort((a,b)=>LATE(a,locale)-LATE(b,locale)||String(b.date||'').localeCompare(String(a.date||'')));
+ if(type==='game'&&!first.length){const at=out.findIndex(n=>n.source===DEFAULT_SOURCE);if(at>0)out.unshift(...out.splice(at,1));}
+ const all=[...first,...out];
+ /* 头条要有图；成人内容不当头条。从首页点过来的那一条直接当头条 */
+ let lead=focus?all.findIndex(n=>n.link===focus):-1;
+ if(lead<0)lead=all.slice(0,8).findIndex(n=>n.image&&!n.sensitive);
+ if(lead>0)all.unshift(...all.splice(lead,1));
+ /* 头条旁边三条先放有图的；库里作品的消息不挪 */
+ const pinned=all.findIndex((n,i)=>i>0&&!n.mine),from=pinned<0?all.length:pinned,near=all.slice(from,12);
+ if(from<4)all.splice(from,near.length,...near.filter(n=>n.image),...near.filter(n=>!n.image));
+ return all;
+}
+const mineLine=(n,w,esc)=>n.mine?`<span class="cf-mine">${esc(fill(w.mine,{t:n.mine.name}))}</span>`:'';
+const meta=(n,w,locale,esc)=>`<span class="cf-meta"><b>${esc(n.source)}</b>${n.date?`<time datetime="${esc(n.date)}">${esc(ago(n.date,locale))}</time>`:''}${mineLine(n,w,esc)}</span>`;
+const langOf=n=>n.lang==='en'?'en':'ja';
+const story=(n,cls,w,locale,esc,tag='h3')=>`<article class="${cls}"><a href="#" data-dl-open="${esc(n.link)}">${figure(n,esc)}<span class="cf-copy"><${tag} lang="${langOf(n)}">${esc(n.title)}</${tag}>${n.summary&&tag==='h2'?`<p lang="${langOf(n)}">${esc(n.summary)}</p>`:''}${meta(n,w,locale,esc)}</span></a></article>`;
+const PAGE=12;
+export function topHTML(list,{locale,esc}){const w=frontWords(locale);return list.length?`<div class="cf-top">${story(list[0],'cf-lead',w,locale,esc,'h2')}${list.length>1?`<div class="cf-next">${list.slice(1,4).map(n=>story(n,'cf-item',w,locale,esc)).join('')}</div>`:''}</div>`:'';}
+export function listHTML(list,shown,{locale,esc}){const w=frontWords(locale),rest=list.slice(4);if(!rest.length)return '';
+ return `<section class="cf-list" aria-label="${w.read}">${rest.slice(0,shown).map(n=>story(n,'cf-item',w,locale,esc)).join('')}</section>${rest.length>shown?`<button type="button" class="secondary cf-more" data-cf-more>${w.more}</button>`:''}`;}
+/* 一排作品：今天更新的动画，或这一类最近出的。在库里的排在前面，点开就是库里那部；别的去 Bangumi / VNDB */
+const NAMES={zh:x=>x.zh||x.title,ja:x=>x.title,en:x=>x.title};
+export function releasesHTML(data,{locale,esc}){const w=frontWords(locale);if(!data?.items?.length)return '';
+ return `<section class="cf-works"><h3>${data.kind==='anime'?w.today:w.recent[data.kind]}</h3><ol>${data.items.map((x,i)=>{const name=(NAMES[locale]||NAMES.zh)(x),tag=x.mine?w.mineTag:'';
+  return `<li><button type="button" ${x.mine?`data-cf-own="${i}"`:`data-cf-site="${esc(x.url)}"`} title="${esc(name)}"><span class="cf-cover" data-cf-cover="${esc(x.cover)}"><i>${esc([...name][0]||'')}</i></span><span class="cf-name"${name===x.title?' lang="ja"':''}>${esc(name)}</span>${tag?`<small class="cf-mine">${tag}</small>`:x.date&&data.kind!=='anime'?`<small>${esc(x.date.slice(5).replace('-','/'))}</small>`:''}</button></li>`;}).join('')}</ol></section>`;}
+/* 右栏 */
+const sideHead=(title,to,w)=>`<header><h3>${title}</h3><button type="button" class="cf-all" data-cf-tab="${to}">${w.seeAll}</button></header>`;
+export function sideWordsHTML(words,{locale,esc}){const w=frontWords(locale);if(!words?.length)return '';
+ return `<section class="cf-words">${sideHead(w.words,'hot',w)}<ol>${words.slice(0,10).map(x=>`<li><button type="button" data-dl-lookup="${esc(x.term)}"><span class="cf-term" lang="ja">${rubyHTML(x.term,x.reading,esc)}</span><small>${esc(x.gloss||dailyWords(locale).kinds[x.kind]||'')}</small></button></li>`).join('')}</ol></section>`;}
+export function sidePostsHTML(posts,{locale,esc}){const w=frontWords(locale);if(!posts?.length)return '';
+ return `<section class="cf-posts">${sideHead(w.posts,'forum',w)}<ol>${posts.slice(0,5).map(p=>`<li><button type="button" data-cf-post="${esc(p.id)}"><strong>${esc(p.title)}</strong><small>${esc([p.author?.name,ago(new Date((p.active||p.created)*1000).toISOString(),locale),p.replies?fill(w.replies,{n:p.replies}):''].filter(Boolean).join(' · '))}</small></button></li>`).join('')}</ol></section>`;}
+export function sideReadersHTML(data,{locale,esc,avatarHTML,formatValue,person}){const w=frontWords(locale),list=data?.board?.entries;if(!list?.length)return '';
+ return `<section class="cf-readers">${sideHead(w.readers,'board',w)}<ol>${list.slice(0,5).map(e=>`<li>${person(e,`${avatarHTML(e,data.avatars||{},esc)}<span class="leaderboard-name">${esc(e.name)}</span>`,esc)}<small>${esc(formatValue('seconds',e.value,locale))}</small></li>`).join('')}</ol></section>`;}
+
+const REFRESH='<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+export function frontSubRow(locale,esc,{type=savedType(),data=null}={}){
+ const w=frontWords(locale),at=data?.news?.updatedAt||data?.words?.updatedAt,when=at?ago(at,locale):'';
+ return `<div class="lb-seg mg-subnav-track is-minor" role="group" data-cf-types>${TYPES.map(t=>`<button type="button" data-cf-type="${t}" aria-pressed="${t===type}">${w[t]}</button>`).join('')}</div>`
+  +`<div class="forum-subrow-end cf-state"><small>${when?esc(fill(data.stale?w.lastSeen:w.updated,{t:when})):''}</small><button type="button" class="cf-refresh" data-cf-refresh title="${w.refresh}" aria-label="${w.refresh}">${REFRESH}</button></div>`;
+}
+const SKELETON='<div class="cf-top is-wait" aria-hidden="true"><span class="cf-lead"></span><span class="cf-next"><i></i><i></i><i></i></span></div>';
+export const frontSkeleton=()=>`<div class="cf"><div class="cf-main"><div data-cf="top">${SKELETON}</div><div data-cf="works"></div><div data-cf="list"></div></div><aside class="cf-side"><div data-cf="words"></div><div data-cf="posts"></div><div data-cf="readers"></div></aside></div>`;
+
+/* ---- 数据 ------------------------------------------------------------------------------------------------------ */
+/* 再进来先画上次的，超过 FRESH 才再问 */
+const FRESH=5*6e4,LOAD_LIMIT=25000,memo=new Map();
+export function clearFront(){memo.clear();}
+/* 新闻配图：滚到附近才向本机要，要过的记着，换类型不再闪 */
+const thumbs=new Map();
+const asked=new Map();
+function fetchPart(key,job,force){
+ const hit=memo.get(key);if(!force&&hit&&Date.now()-hit.at<FRESH)return Promise.resolve(hit.value);
+ if(!force&&asked.has(key))return asked.get(key);
+ const p=Promise.resolve().then(job).then(value=>{if(value&&!['error','not-configured'].includes(value.state))memo.set(key,{at:value.stale||value.state==='stale'?0:Date.now(),value});return value;}).finally(()=>{if(asked.get(key)===p)asked.delete(key);});
+ asked.set(key,p);return p;
+}
+const last=key=>memo.get(key)?.value||null;
+/* Issue 129: never sit on the loading view. The service answers within ~12 s (8 s per relay request, 4 s for glosses); past LOAD_LIMIT the
+   page says it cannot connect, and it loads again by itself when the connection comes back */
+async function loadDaily(api,force){
+ let timer;
+ try{return await fetchPart('daily',()=>Promise.race([api('daily_view',{lazy:true,...(force?{force:true}:{})}),new Promise((_,no)=>{timer=setTimeout(()=>no(Error('DAILY_TIMEOUT')),LOAD_LIMIT);})]),force);}
+ catch(e){return {state:'error',error:/TIMEOUT/.test(String(e?.message||''))?'TIMEOUT':'NETWORK'};}finally{clearTimeout(timer);}
+}
+/* one recovery listener at a time: a visit replaces the previous visit's listener instead of piling up */
+let onlineBack=null;
+function whenOnline(isCurrent,job){
+ if(onlineBack)window.removeEventListener('online',onlineBack);
+ onlineBack=function back(){if(!isCurrent()){window.removeEventListener('online',back);if(onlineBack===back)onlineBack=null;return;}job();};
+ window.addEventListener('online',onlineBack);
+}
+
+/* page: the .leaderboard-page element; its .lb-subrow and .lb-body are ours while 今日 is open */
+export async function mountFront(page,{api,locale,esc,toast,isCurrent=()=>true,lookup,openSettings,openWork=()=>{},openTab=()=>{},openPost=()=>{},readers=null,bindPeople=()=>{}}){
+ const w=frontWords(locale),body=page.querySelector('.lb-body'),at={locale,esc};
+ let type=savedType(),data=last('daily'),shown=PAGE,swap=0,focus='';
+ try{focus=sessionStorage.getItem('megulit-daily-focus')||'';sessionStorage.removeItem('megulit-daily-focus');}catch{}
+ const part=name=>body.querySelector(`[data-cf="${name}"]`);
+ const drawn=new WeakMap();
+ /* 右栏什么都没有、又没有新闻时，提示放在整页正中 */
+ const alone=()=>body.querySelector('.cf')?.classList.toggle('is-alone',!!part('top')?.querySelector('.cf-none')&&!body.querySelector('.cf-side')?.textContent.trim());
+ const put=(name,html)=>{const el=part(name);if(!el||drawn.get(el)===html)return null;drawn.set(el,html);el.innerHTML=html;alone();return el;};
+ const openSite=url=>api('charts_open',{url}).catch(()=>toast?.(w.offline));
+ const sub=()=>{const row=page.querySelector('.lb-subrow');if(!row)return;row.innerHTML=frontSubRow(locale,esc,{type,data});
+  row.querySelectorAll('[data-cf-type]').forEach(b=>b.onclick=()=>{if(b.dataset.cfType===type)return;type=b.dataset.cfType;shown=PAGE;focus='';try{localStorage.setItem(TYPE_KEY,type);}catch{}
+   row.querySelectorAll('[data-cf-type]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+   const main=body.querySelector('.cf-main'),n=++swap;main?.classList.add('is-swap');setTimeout(()=>{if(n!==swap||!isCurrent())return;news();works();main?.classList.remove('is-swap');},140);});
+  row.querySelector('[data-cf-refresh]').onclick=()=>load(true);};
+ /* 图片到一张放一张 */
+ const covers=root=>root.querySelectorAll('[data-cf-cover]').forEach(el=>{const url=el.dataset.cfCover;api('home_image',{url}).then(src=>{if(!src||!el.isConnected)return;const img=new Image();img.alt='';img.src=src;img.decode().then(()=>{if(el.isConnected)el.replaceChildren(img);}).catch(()=>{});}).catch(()=>{});});
+ const pictures=new IntersectionObserver(list=>{for(const e of list)if(e.isIntersecting){pictures.unobserve(e.target);const box=e.target,img=box.querySelector('[data-dl-thumb]'),ref=img.dataset.dlThumb;
+   if(!thumbs.has(ref))thumbs.set(ref,api('daily_image',{ref}).catch(()=>{thumbs.delete(ref);return '';}));
+   thumbs.get(ref).then(src=>{if(src)img.src=src;else{box.classList.add('dl-fig-fail');thumbs.delete(ref);}});}},{rootMargin:'400px'});
+ const bindOpen=root=>{root?.querySelectorAll('.dl-fig:has(>[data-dl-thumb])').forEach(box=>pictures.observe(box));root?.querySelectorAll('[data-dl-open]').forEach(a=>a.onclick=e=>{e.preventDefault();const item=data?.news?.items.find(n=>n.link===a.dataset.dlOpen);if(item)openReader(item,{api,locale,esc,toast,lookup,openSettings});});};
+ function news(){
+  if(!data)return;
+  const items=data.news?.items||[],list=arrange(items,type,{locale,focus});
+  if(!items.length){
+   const el=put('top',`<div class="cf-none"><p>${w.offline}</p><small>${w.offlineHint}</small><button type="button" class="secondary" data-cf-retry>${w.retry}</button></div>`);put('list','');
+   el?.querySelector('[data-cf-retry]')?.addEventListener('click',()=>load(true));return;}
+  bindOpen(put('top',topHTML(list,at)));if(list.length)more(list);else put('list',`<p class="cf-none">${w.none}</p>`);
+  if(focus){const el=part('top')?.querySelector('.cf-lead');el?.classList.add('dl-focus');setTimeout(()=>el?.classList.remove('dl-focus'),2200);}
+ }
+ function more(list){const el=put('list',listHTML(list,shown,at));if(!el)return;bindOpen(el);el.querySelector('[data-cf-more]')?.addEventListener('click',()=>{shown+=PAGE*2;more(list);});}
+ async function works(force=false){
+  const kind=type==='all'?'anime':type,draw=value=>{const el=put('works',releasesHTML(value,at));if(!el)return;covers(el);
+   el.querySelectorAll('[data-cf-site]').forEach(b=>b.onclick=()=>openSite(b.dataset.cfSite));
+   el.querySelectorAll('[data-cf-own]').forEach(b=>b.onclick=()=>openWork(value.items[Number(b.dataset.cfOwn)].mine));};
+  const here=()=>isCurrent()&&kind===(type==='all'?'anime':type);
+  draw(last('works:'+kind));
+  const value=await fetchPart('works:'+kind,()=>api('front_releases',{kind,...(force?{force:true}:{})}),force).catch(()=>null);
+  if(here()&&value?.items?.length)draw(value);
+ }
+ function words(){const el=put('words',sideWordsHTML(data?.words?.words,at));el?.querySelectorAll('[data-dl-lookup]').forEach(b=>b.onclick=()=>lookup?.(b.dataset.dlLookup));tabs(el);}
+ const tabs=el=>el?.querySelectorAll('[data-cf-tab]').forEach(b=>b.onclick=()=>openTab(b.dataset.cfTab));
+ async function posts(force){const draw=v=>{const el=put('posts',sidePostsHTML(v?.posts,at));tabs(el);el?.querySelectorAll('[data-cf-post]').forEach(b=>b.onclick=()=>openPost(b.dataset.cfPost));};
+  draw(last('posts'));const v=await fetchPart('posts',()=>api('forum_list',{}),force).catch(()=>null);if(isCurrent()&&v?.posts)draw(v);}
+ async function board(force){if(!readers)return;const draw=v=>{const el=put('readers',sideReadersHTML(v,{...at,...readers}));if(el){tabs(el);bindPeople(el,v?.avatars||{});}};
+  draw(last('readers'));const v=await fetchPart('readers',readers.load,force).catch(()=>null);if(isCurrent()&&v?.board?.entries)draw(v);}
+ async function load(force=false){
+  page.querySelector('[data-cf-refresh]')?.classList.add('is-busy');
+  /* 本机存着上次的：先画出来，新的到了再换 */
+  if(!data)api('daily_view',{lazy:true,cached:true}).then(v=>{if(!data&&v?.news?.items?.length&&isCurrent()){data=v;sub();page.querySelector('[data-cf-refresh]')?.classList.add('is-busy');news();words();}}).catch(()=>{});
+  const daily=loadDaily(api,force).then(v=>{if(!isCurrent())return;if(v.news||!data?.news)data=v;else data={...data,stale:true};sub();news();words();});
+  works(force);posts(force);board(force);await daily;
+ }
+ if(!body.querySelector('.cf'))body.innerHTML=frontSkeleton();
+ sub();if(data){news();words();}
+ whenOnline(isCurrent,()=>{if(!data?.news||data.stale)load(true);});
+ await load();
+}
+
+/* 热词 › 今日：二十个词一整页，每个词能展开看读音、释义和出处 */
+export async function mountWords(page,{api,locale,esc,toast,isCurrent=()=>true,lookup}){
+ const w=frontWords(locale),body=page.querySelector('.lb-body');
+ const draw=v=>{const list=v?.words?.words;
+  if(!list?.length){body.innerHTML=`<div class="cf-none"><p>${v?.state==='ok'||v?.state==='empty'?dailyWords(locale).noWords:w.offline}</p><button type="button" class="secondary" data-cf-retry>${w.retry}</button></div>`;body.querySelector('[data-cf-retry]').onclick=()=>run(true);return;}
+  body.innerHTML=`<section class="cf-wordpage">${wordsHTML(list,{esc,w:dailyWords(locale),locale})}${v.words.source?`<p class="cm-footnote">${esc(v.words.source)}</p>`:''}</section>`;
+  body.querySelectorAll('[data-dl-word]').forEach(b=>b.onclick=()=>{const li=b.closest('.dl-word'),open=!li.classList.contains('open');body.querySelectorAll('.dl-word.open').forEach(x=>{x.classList.remove('open');x.querySelector('[aria-expanded]').setAttribute('aria-expanded','false');});if(open){li.classList.add('open');b.setAttribute('aria-expanded','true');}});
+  body.querySelectorAll('[data-dl-lookup]').forEach(b=>b.onclick=()=>lookup?.(b.dataset.dlLookup));
+  body.querySelectorAll('[data-dl-open]').forEach(a=>a.onclick=e=>{e.preventDefault();api('daily_open',{url:a.dataset.dlOpen}).catch(()=>toast?.(w.offline));});};
+ async function run(force=false){const hit=last('daily');if(hit&&!force)draw(hit);const v=await loadDaily(api,force);if(isCurrent()&&(v.words||!hit))draw(v);}
+ whenOnline(isCurrent,()=>run(true));
+ await run();
+}
