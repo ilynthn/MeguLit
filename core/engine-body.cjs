@@ -493,8 +493,16 @@ const judges=h=>allowed(h)&&h.engineLayout?.engine===h.profile.engine&&h.engineL
 const mute=(h,text)=>!KANA.test(String(text||''))&&judges(h);
 /* text of a stream that carries every glyph of the game (glyphStreams of the engine file), and it is not in the window: a row of a page, the backlog */
 const holds=(line,want)=>!!line&&(line.includes(want)||want.includes(line));
+/* 2027-01-01 (サクラノ詩（樱之诗）, the save page from the title): the same hook carries the message under one number and everything else the game writes
+   under another (bodyStream of the engine file, 'name:number'). The bridge had taken the other one, and the dates and first words in the
+   save slots were read as a line of the game */
+function besideBody(h,engine,name){
+ const own=String(engine?.bodyStream||'').split('|').filter(s=>s===name||s.startsWith(name+':'));if(!own.length||own.includes(name))return false;
+ const id=String((h.state?.hookThreads||[]).find(t=>t.selected)?.id||h.streamTo||''),[,,role]=id.split(':');
+ return role!==undefined&&!own.includes(name+':'+parseInt(role,16));
+}
 function offPage(h,name,text){
- const every=Profiles.loadEngine(h.profile?.engine)?.glyphStreams;if(!every?.test(String(name||''))||!judges(h))return false;
+ const engine=Profiles.loadEngine(h.profile?.engine);if(!engine?.glyphStreams?.test(String(name||''))&&!besideBody(h,engine,String(name||''))||!judges(h))return false;
  const s=h.engineBody,bare=t=>[...String(t||'').replace(/[\s　]+/g,'')],raw=bare(text),twice=raw.length%2===0&&raw.every((c,i)=>i%2===0||c===raw[i-1]);
  const want=(twice?raw.filter((c,i)=>i%2===0):raw).join('');if(!want||s?.pid!==(h.gamePid?.()||0))return true;
  return ![s.message,s.typing].some(m=>m?.cells&&holds(bare(m.cells.map(c=>c.ch).join('')).join(''),want))&&!(s.page||[]).some(p=>holds(bare(p.text).join(''),want));

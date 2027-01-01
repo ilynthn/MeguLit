@@ -635,7 +635,7 @@ class HookNative{
    /* E520: the bridge found this game's remembered dialogue stream (it embedded before): no warm-up, replace from the first line */
    /* signature memory: the remembered hook was relocated by its byte signature (game updated/other build) and inserted before the first line, always on, no switch; a miss is silent and falls back to the existing search */
    if(m.type==='hookSignature'){this.state.hookSignature={found:!!m.found,moved:!!m.moved,module:String(m.module||'').slice(0,100)};this.trace('stream signature '+(m.found?(m.moved?'relocated ':'same place ')+String(m.code||'').slice(0,200):'not found in '+String(m.module||'')));return;}
-   /* E610 the bridge left a stream that never carried dialogue: neither the foreign picker nor the stream ranking takes that hook again this run */if(m.type==='hookStreamLeft'){const code=String(m.code||'');/* the text layers of one hook share its code: one left for another of the same hook does not rule that hook out (2026-12-24, every stream of an Artemis game was, and its text stayed) */if(String(m.id||'').split(':')[0]!==String(m.to||'').split(':')[0])(this.leftCodes||(this.leftCodes=new Set())).add(code);if(this.foreignPicked===m.id)this.foreignPicked=null;this.preferredThread=null;this.trace('stream left '+String(m.id||'')+' '+code.slice(0,120));
+   /* E610 the bridge left a stream that never carried dialogue: neither the foreign picker nor the stream ranking takes that hook again this run */if(m.type==='hookStreamLeft'){this.streamTo=String(m.to||'');const code=String(m.code||'');/* the text layers of one hook share its code: one left for another of the same hook does not rule that hook out (2026-12-24, every stream of an Artemis game was, and its text stayed) */if(String(m.id||'').split(':')[0]!==String(m.to||'').split(':')[0])(this.leftCodes||(this.leftCodes=new Set())).add(code);if(this.foreignPicked===m.id)this.foreignPicked=null;this.preferredThread=null;this.trace('stream left '+String(m.id||'')+' '+code.slice(0,120));
     // A late profile can withdraw a selection while its text is still waiting on the script or the Unity setter.
     const selection=streamSelections.get(code);
     if((m.reason==='autoSelectSkip'||m.reason==='logStream')&&selection){
@@ -1670,7 +1670,8 @@ class HookNative{
      Big5, Korean, Western, UTF-8) becomes the Japanese it was (core/text-sanity.cjs).
      The hook gets this text already as UTF-16 (the game converted it with the system code page), so the hook's own code page
      setting cannot help: each stream is judged by its text and locked once it is clearly one or the other. */
-  if(m.origin!=='history'&&m.origin!=='ocr'&&require('./engine-body.cjs').offPage(this,m.sourceName,m.text)){this.trace('text of the glyph stream that is not in the message window: not read '+JSON.stringify(String(m.text).slice(0,24)));return;}
+  if(m.origin!=='history'&&m.origin!=='ocr'&&require('./engine-body.cjs').offPage(this,m.sourceName,m.text)){this.trace('text of the glyph stream that is not in the message window: not read '+JSON.stringify(String(m.text).slice(0,24)));this.besideWindow={m,name,at:this.now()};return;}
+  this.besideWindow=null;
   if(m.sourceName&&m.origin!=='history'){this.dialogueHook=String(m.sourceName);this.dialogueCode=String(m.sourceCode||'');}
   if(m.sourceName==='PyUnicode_Format'){m=RenpyAdvSource.source(this,m,name);if(!m)return;}
   const semanticBody=this.scriptSync && require('./script-line-sync.cjs').isBody(this.scriptSync.find(m.text)?.row);
@@ -2692,6 +2693,8 @@ class HookNative{
     message box turned to it, a line that waits in case of a LOG, or was taken for its page drawn again, is read */
  linePlaced(){
   require('./page-line.cjs').placed(this);
+  /* text that came before the engine had said where it stands: it is in the message window after all */
+  const beside=this.besideWindow;if(beside&&this.now()-beside.at<300&&!require('./engine-body.cjs').offPage(this,beside.m.sourceName,beside.m.text)){this.besideWindow=null;this.source(beside.m,beside.name);}
   this.nativeLog?.held?.turned?.();this.nativeLog?.glued?.();
   const again=this.redrawn;if(!again||this.pageTurnedTo?.(again[0])!==true)return;
   this.redrawn=null;if(this.redrawnLearned&&this.pageText)this.pageText.paging=false;this.trace('page text: the message box turned to it, read '+JSON.stringify(String(again[0]).slice(0,40)));this.emitSource(...again);
