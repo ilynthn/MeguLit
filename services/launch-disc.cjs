@@ -97,10 +97,11 @@ public static class MeguLitGameBox{public delegate bool P(IntPtr h,IntPtr l);
 public static string Read(uint pid){var all=new StringBuilder();EnumWindows((h,l)=>{uint p;GetWindowThreadProcessId(h,out p);if(p!=pid||!IsWindowVisible(h))return true;var s=new StringBuilder(512);GetClassName(h,s,64);if(s.ToString()!="#32770")return true;
 EnumChildWindows(h,(c,m)=>{s.Clear();GetWindowText(c,s,512);all.AppendLine(s.ToString());return true;},IntPtr.Zero);return true;},IntPtr.Zero);return all.ToString();}}
 '@
-[MeguLitGameBox]::Read([uint32]$env:MEGULIT_GAME_PID)`;
+$id=[int]$env:MEGULIT_GAME_PID
+for($i=0;$i -lt 30;$i++){$text=[MeguLitGameBox]::Read([uint32]$id);if($text){$text;break};if(-not(Get-Process -Id $id -ErrorAction SilentlyContinue)){break};Start-Sleep -Milliseconds 500}`;/* a slow start: the box may come up to 15 s after the window */
 function boxText(pid){
  return new Promise(resolve=>require('node:child_process').execFile(path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe'),
-  ['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(BOX,'utf16le').toString('base64')],{windowsHide:true,timeout:15000,encoding:'utf8',env:{...process.env,MEGULIT_GAME_PID:String(pid)}},(error,out)=>resolve(error?'':out)));
+  ['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(BOX,'utf16le').toString('base64')],{windowsHide:true,timeout:30000,encoding:'utf8',env:{...process.env,MEGULIT_GAME_PID:String(pid)}},(error,out)=>resolve(error?'':out)));
 }
 /* the game's own question for its disc: '' or what to tell the player */
 async function question(exe,pid,inserted,{steam=false,read:text=boxText,sleep=pause}={}){
@@ -115,4 +116,4 @@ async function install(root){
  const status=await provider.status();if(!status.driverReady)throw Error(status.reason||'DISC_STANDARD_DRIVER_REQUIRED');
  return {ready:true};
 }
-module.exports={read,state,save,check:selectImage,insert,release,resume,question,asksForDisc,boxed,install,held};
+module.exports={read,state,save,check:selectImage,insert,release,resume,question,asksForDisc,boxed,boxText,install,held};

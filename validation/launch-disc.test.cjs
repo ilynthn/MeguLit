@@ -117,3 +117,9 @@ test('「insert the disc」 in a game’s own message is recognised, garbled too
  assert.equal(await ask(false),'GAME_DISC_REQUIRED');assert.equal(await ask(true),'GAME_DISC_REJECTED');
  assert.equal(await ask(false,{steam:true,read:()=>assert.fail('a Steam game is not looked at')}),'');assert.equal(await ask(false,{read:async()=>'ようこそ'}),'');
 });
+test('looking for the game’s message waits for a late one and stops when the game is gone',{skip:process.platform!=='win32'},async()=>{
+ const {boxText}=require('../services/launch-disc.cjs'),{spawn}=require('node:child_process');
+ const game=spawn(process.execPath,['-e','setTimeout(()=>{},4000)'],{windowsHide:true,stdio:'ignore'});
+ let gone=false;game.once('exit',()=>{gone=true;});
+ assert.equal((await boxText(game.pid)).trim(),'');assert.equal(gone,true,'it looked only once, while the game was still starting');
+});
