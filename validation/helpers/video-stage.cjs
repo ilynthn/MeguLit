@@ -10,7 +10,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file => file && fs.existsSync(file));
 const V = "document.querySelector('.vp-video')", LAYER = "document.querySelector('iframe.mg-lookup-host')?.contentDocument";
 
-/* films：{ 地址: [语言, [{ start, end, text }]] }，几条字幕轨就给几个这样的；settings：{ 文件名: 内容 } 是用户已有的设置；translate(原文, 选项) 是假的翻译引擎；tokens(句子) 给分词 */
+/* films：{ 地址: [语言, [{ start, end, text }]] }，几条字幕轨就给几个这样的；settings：{ 文件名: 内容 } 是用户已有的设置；translate(原文, 选项) 是假的翻译引擎；tokens(句子) 给分词，可以慢慢给 */
 async function stage({ films, settings = {}, seconds = 40, translate, tokens = () => [] }) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-video-stage-')), root = path.join(temp, 'root'); fs.mkdirSync(root);
   const made = Object.fromEntries(Object.entries(films).map(([name, given]) => { const all = Array.isArray(given[0]) ? given : [given]; return [name, sample({ seconds, tracks: [{ language: all[0][0], pitch: 400 }] }).mkv(all.map(([language, lines]) => ({ language, name: language === 'en' ? 'English' : '', lines })))]; }));
@@ -32,7 +32,7 @@ async function stage({ films, settings = {}, seconds = 40, translate, tokens = (
   runtime.local = () => ({ ensure: async () => {} });
   const ask = service.call;
   service.call = (request, ms) => request.action === 'translate_preview' ? runtime.call(request)
-    : request.message?.type === 'learningRequest' && request.message.command === 'tokenize_text' ? Promise.resolve({ replies: [{ method: 'learningDeliver', args: [request.message.id, tokens(request.message.args.text).map(one => ({ source: 'SudachiDict Full', ...one }))] }] }) : ask(request, ms);
+    : request.message?.type === 'learningRequest' && request.message.command === 'tokenize_text' ? Promise.resolve(tokens(request.message.args.text, request.message)).then(list => ({ replies: [{ method: 'learningDeliver', args: [request.message.id, list.map(one => ({ source: 'SudachiDict Full', ...one }))] }] })) : ask(request, ms);
   const page = await startWeb(service), edge = await startEdge(path.join(temp, 'edge'));
   await edge.send('Page.addScriptToEvaluateOnNewDocument', { source: `if(window!==top)window.__TAURI_INTERNALS__={transformCallback:f=>{const i=Math.floor(Math.random()*1e9);window['_'+i]=f;return i},unregisterCallback(){},invoke:async(cmd,args)=>{if(cmd!=='service')return null;const r=await fetch('/svc',{method:'POST',body:JSON.stringify(args.request)}).then(x=>x.json());if(!r.ok)throw r.error;return r.data}};` });
   await openAppPage(edge, 'home', `http://127.0.0.1:${page.address().port}/#%7B%7D`);

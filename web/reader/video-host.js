@@ -79,7 +79,7 @@ export function installVideo({ b, use }) {
   function show(next) {
     /* 译文尽量排成一行：两个人的话隔开一点接着写，不往下多占一行 */
     if (next) next = { ...next, rows: next.rows.map(oneLine) };
-    line = next;
+    line = next; body.classList.remove('is-waiting', 'is-unread', 'late-assist', 'late-third');
     const text = next?.text || '', foreign = !!next && !/^ja(-|$)/.test(next.language), id = ++serial;
     native = next?.native || native;
     if (!bound) { bound = true; b.galStatus({ bound: true, hookActive: true }); layout(); }
@@ -99,12 +99,33 @@ export function installVideo({ b, use }) {
     const frame = text && sentence()?.closest('.sentence-window') || extra;
     if (rows.third.parentNode !== frame) frame.append(rows.third);
     if (next) dress();
-    settle();
+    fit();
+    if (text && readings(foreign)) together(id);
+  }
+  /* 原文和注音同一帧出现。后面几句的分词先做好（prepare），到点当场排上。没来得及的（跳到别处、刚换字幕）整句一起等一下；
+     等不到就先出字，注音留到停下来或下一次放到这里再出，不在放着的时候蹦出来 */
+  const WAIT = 400;
+  function together(id) {
+    const node = sentence();
+    if (!node || b.knownReadings?.(node)) return;
+    body.classList.add('is-waiting');
+    const ready = Promise.resolve(b.prepareRuby?.(node)).then(() => true, () => true), late = new Promise(done => setTimeout(done, WAIT, false));
+    void Promise.race([ready, late]).then(inTime => {
+      if (serial !== id) return;
+      body.classList.toggle('is-unread', !inTime); fit(); body.classList.remove('is-waiting'); fit();
+    });
+  }
+  function prepare(list, language) {
+    /* 分词认的是眼下这一句的语言：外语要等第一句出来以后才能替后面的先做 */
+    const now = b.studyToolLanguage?.() ?? 'ja';
+    if (!readings(!/^ja(-|$)/.test(language)) || now.split('-')[0] !== language.split('-')[0]) return;
+    for (const text of list) b.prefetchRuby?.(text);
   }
   /* 机翻回来得晚：还是这一句才写上去 */
   function late(text, row, value, source) {
     if (!line || line.text !== text) return;
     value = oneLine(value); line.rows[row] = value; line.sources[row] = source;
+    body.classList.add(row ? 'late-third' : 'late-assist');
     if (row === 1) rows.third.textContent = value;
     else if (b.studyLine) b.studyAssist(serial, text, { text: value, state: 'ready', source });
     else b.deliver(b.serial, value, false, '', { source, provider: '', target: b.translationTarget() });
@@ -152,7 +173,7 @@ export function installVideo({ b, use }) {
     /* 副字幕放在上面时两行各自定位：后一行让开前一行的高度 */
     const [upper, lower] = look.swapped ? [rows.third, output() || rows.assist] : [output() || rows.assist, rows.third];
     root.style.setProperty('--vs-upper', px((seen(upper)?.height || 0) + (seen(lower) ? 4 : 0)));
-    tell('boxes', look.mode === 'none' ? [] : boxes().map(({ left, top, width, height: tall }) => ({ left, top, width, height: tall })));
+    tell('boxes', look.mode === 'none' || body.classList.contains('is-waiting') ? [] : boxes().map(({ left, top, width, height: tall }) => ({ left, top, width, height: tall })));
   }
   document.fonts?.ready.then(settle);
 
@@ -231,7 +252,7 @@ export function installVideo({ b, use }) {
   return {
     translate, solid: hit => !!hit.closest('.megulit-video-grip') || look.mode !== 'none' && !!hit.closest('.megulit-hook-reader .sentence-text'),
     host: {
-      faces, show, late, layout, hover, on: (name, run) => { listeners[name] = run; },
+      faces, show, prepare, late, layout, hover, on: (name, run) => { listeners[name] = run; },
       hotkey: event => { const keys = window.MeguHotkeys, pressed = keys?.fromKeyboard(event); return pressed ? keys.ACTIONS.find(action => keys.get(action) === pressed) || '' : ''; },
       phonetics: value => { phonetics = value; if (line) { const now = line; told = ''; show(null); show(now); } },
       hotkeyName: action => window.MeguHotkeys?.display?.(action) || '',
