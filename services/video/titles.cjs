@@ -9,7 +9,7 @@ const anime = require('./anime.cjs'), names = require('./names.cjs');
 const { signal: limited } = require('./guard.cjs');
 const { hans } = require('../chinese-script.cjs');
 
-const TVMAZE = 'https://api.tvmaze.com', WIKIDATA = 'https://query.wikidata.org/sparql', AGENT = 'video-titles/1.0';
+const TVMAZE = 'https://api.tvmaze.com', WIKIDATA = 'https://query.wikidata.org/sparql';
 const HOUR = 3600, DAY = 86400, MAX = 8 * 1024 * 1024, SUBJECTS = 10;
 const { fold } = names;
 const now = () => Math.floor(Date.now() / 1000);
@@ -26,11 +26,11 @@ const shift = (date, by) => new Date(Date.parse(date + 'T00:00:00Z') + by * DAY 
 
 /* 一家一家慢慢问，同一家两次之间隔开；被拒绝、连不上就整次算没取全 */
 const last = new Map(), pace = { gap: 600 };
-async function ask(ctx, url, { init = {}, agent, timeout } = {}) {
+async function ask(ctx, url, { init = {}, timeout } = {}) {
   const { host } = new URL(url), wait = (last.get(host) || 0) + pace.gap - Date.now();
   last.set(host, Date.now() + Math.max(0, wait));
   if (wait > 0) await new Promise(done => setTimeout(done, wait));
-  const go = () => routedFetch(ctx.root, ctx.fetcher, url, { ...init, redirect: 'manual', headers: { Accept: 'application/json', ...init.headers }, signal: limited(timeout || 15000) }, { direct: true, agent, timeout });
+  const go = () => routedFetch(ctx.root, ctx.fetcher, url, { ...init, redirect: 'manual', headers: { Accept: 'application/json', ...init.headers }, signal: limited(timeout || 15000) }, { direct: true, timeout });
   /* 偶尔断一下的再问一次；对方明说不行的（4xx）不再问 */
   const answer = await go().catch(async error => { if (limited().aborted || /_HTTP_4/.test(error?.message)) throw error; await new Promise(done => setTimeout(done, pace.gap * 2)); return go(); });
   if (answer.status === 404) { await answer.body?.cancel().catch(() => {}); return null; }
@@ -59,7 +59,7 @@ function byDate(left, right, { part = 0.6, least = 2, sure = false } = {}) {
 /* ── Bangumi ── */
 async function subjectOf(ctx, id) {
   const one = await ask(ctx, `${api}/subjects/${id}`);
-  return one?.id ? { id, type: Number(one.type), name: text(one.name), platform: text(one.platform, 40), country: (Array.isArray(one.meta_tags) ? one.meta_tags : []).join(' '), names: anime.aliases(one).map(name => text(name)).filter(Boolean) } : null;
+  return one?.id ? { id, entry: anime.subject(one), type: Number(one.type), name: text(one.name), platform: text(one.platform, 40), country: (Array.isArray(one.meta_tags) ? one.meta_tags : []).join(' '), names: anime.aliases(one).map(name => text(name)).filter(Boolean) } : null;
 }
 async function partsOf(ctx, id) {
   const out = [];
@@ -149,7 +149,7 @@ async function fromBangumi(ctx, group) {
 }
 
 /* ── TVmaze ── */
-const tv = (ctx, path) => ask(ctx, TVMAZE + path, { agent: AGENT });
+const tv = (ctx, path) => ask(ctx, TVMAZE + path);
 const showOf = one => ({ id: Number(one.id), name: text(one.name), language: text(one.language, 40), year: day(one.premiered).slice(0, 4), imdb: /^tt\d+$/.test(one.externals?.imdb || '') ? one.externals.imdb : '', tvdb: Number(one.externals?.thetvdb) || 0 });
 async function showById(ctx, { imdb, tvdb }) {
   for (const query of [tvdb ? 'thetvdb=' + tvdb : '', imdb ? 'imdb=' + imdb : ''].filter(Boolean)) {
@@ -163,7 +163,7 @@ const SEASON = /\s*[(（]?(?:season|series)\s*\d+[)）]?\s*$|\s*\d+(?:st|nd|rd|t
 /* ladder：要认的那一季完整的各集（Bangumi 有就用它的，比手里的几集全） */
 /* TVmaze 只认英文名和少数别名：拿原名在 Wikidata 里找完全同名的剧，只有一部才用它记着的编号 */
 async function byName(ctx, title, language) {
-  const said = title.replace(/["\\\r\n]/g, ''), answer = await ask(ctx, WIKIDATA + '?' + new URLSearchParams({ format: 'json', query: `SELECT ?s ?i ?t WHERE { ?s rdfs:label "${said}"@${language}; wdt:P31/wdt:P279* wd:Q5398426. OPTIONAL { ?s wdt:P345 ?i } OPTIONAL { ?s wdt:P4835 ?t } } LIMIT 20` }), { agent: AGENT, timeout: 25000, init: { headers: { Accept: 'application/sparql-results+json' } } });
+  const said = title.replace(/["\\\r\n]/g, ''), answer = await ask(ctx, WIKIDATA + '?' + new URLSearchParams({ format: 'json', query: `SELECT ?s ?i ?t WHERE { ?s rdfs:label "${said}"@${language}; wdt:P31/wdt:P279* wd:Q5398426. OPTIONAL { ?s wdt:P345 ?i } OPTIONAL { ?s wdt:P4835 ?t } } LIMIT 20` }), { timeout: 25000, init: { headers: { Accept: 'application/sparql-results+json' } } });
   const list = Array.isArray(answer?.results?.bindings) ? answer.results.bindings : [];
   return new Set(list.map(one => one.s?.value)).size === 1 ? { imdb: /^tt\d+$/.test(list[0].i?.value || '') ? list[0].i.value : '', tvdb: Number(list[0].t?.value) || 0 } : {};
 }
@@ -205,7 +205,7 @@ const bare = value => value.replace(/\s*[(（][^()（）]*(?:エピソード|ド
 async function fromWikidata(ctx, ids) {
   const claim = ids.imdb ? `wdt:P345 "${ids.imdb}"` : ids.tvdb ? `wdt:P4835 "${ids.tvdb}"` : ids.tvmaze ? `wdt:P8600 "${ids.tvmaze}"` : '';
   if (!claim) return [];
-  const answer = await ask(ctx, WIKIDATA + '?' + new URLSearchParams({ format: 'json', query: QUERY(claim) }), { agent: AGENT, timeout: 25000, init: { headers: { Accept: 'application/sparql-results+json' } } }), out = new Map();
+  const answer = await ask(ctx, WIKIDATA + '?' + new URLSearchParams({ format: 'json', query: QUERY(claim) }), { timeout: 25000, init: { headers: { Accept: 'application/sparql-results+json' } } }), out = new Map();
   for (const row of Array.isArray(answer?.results?.bindings) ? answer.results.bindings : []) {
     const key = row.e?.value; if (!key) continue;
     if (!out.has(key)) out.set(key, { dates: [], said: {}, season: Number(row.sn?.value) || 0, number: Number(row.n?.value) || 0 });
@@ -245,7 +245,9 @@ async function season(ctx, group) {
     if (own && fits) { row.own = own; if (source) row[source] = own; } else if (source && row[source]) row.own = row[source];
     rows[mine.id] = Object.fromEntries(Object.entries(row).filter(([, value]) => value));
   }
-  return { rows, failed, origin: source, subject: book.id || 0 };
+  /* 正片全落在同一个条目里，才说得上「就是这一部」：接着数到下一季、分割放送两个条目的都不算 */
+  const main = group.list.filter(one => !one.special && book.found.has(one));
+  return { rows, failed, origin: source, entry: main.length && main.every(one => book.all.includes(book.found.get(one))) ? book.subject?.entry || null : null };
 }
 
 const SPECIAL = /(?:^|[\s[(._-])(?:SP|OVA|OAD|NC(?:OP|ED)|PV|CM|Menu|Extras?|Bonus)\s*\d*(?=$|[\s\])._-])|特[别別]篇|特別編|番外|特典|スペシャル/i;
@@ -275,6 +277,7 @@ function due(work, episodes) {
   if (!kept || (info.bangumi || 0) !== kept.bangumi || episodes.some(one => !Object.hasOwn(kept.rows, one.episode_id))) return !kept?.fails || kept.next <= now();
   return kept.next <= now();
 }
+/* 返回 { titles, entry }：entry 是认准了的 Bangumi 条目，没查过资料的作品拿它补封面和简介 */
 async function collect(ctx, work, episodes, facts = null) {
   const info = work.info ? JSON.parse(work.info) : {}, before = info.titles && (info.bangumi || 0) === info.titles.bangumi ? info.titles : null, parts = [];
   for (const group of groups(work, episodes, info, facts)) parts.push(await season(ctx, group));
@@ -282,7 +285,8 @@ async function collect(ctx, work, episodes, facts = null) {
   /* 有一家没连上：它上次给的先留着 */
   for (const { episode_id: id } of episodes) { const fresh = parts.find(one => one.rows[id])?.rows[id] || {}; const row = failed.length ? { ...before?.rows[id], ...fresh } : fresh; if (!failed.length || Object.keys(row).length) rows[id] = row; }
   const fails = failed.length ? Math.min(8, (before?.fails || 0) + 1) : 0, full = Object.keys(rows).length === episodes.length && Object.values(rows).every(one => one.own && one.zh && one.en && one.ja);
-  return { bangumi: info.bangumi || 0, origin: parts.find(one => one.origin)?.origin || before?.origin || '', rows, fails, next: now() + (fails ? Math.min(DAY, HOUR / 2 * 2 ** (fails - 1)) : full ? 90 * DAY : Object.values(rows).some(one => !one.own) ? DAY : 7 * DAY) };
+  const entry = !info.bangumi && parts.length === 1 && parts[0].entry || null;
+  return { entry, titles: { bangumi: info.bangumi || 0, origin: parts.find(one => one.origin)?.origin || before?.origin || '', rows, fails, next: now() + (fails ? Math.min(DAY, HOUR / 2 * 2 ** (fails - 1)) : full ? 90 * DAY : Object.values(rows).some(one => !one.own) ? DAY : 7 * DAY) } };
 }
 /* 整次都没成（超时、服务器连不上）也记一笔，别每次打开都去撞 */
 const missed = work => { const info = work.info ? JSON.parse(work.info) : {}, kept = info.titles, fails = Math.min(8, (kept?.fails || 0) + 1); return { bangumi: kept?.bangumi ?? (info.bangumi || 0), origin: kept?.origin || '', rows: kept?.rows || {}, fails, next: now() + Math.min(DAY, HOUR / 2 * 2 ** (fails - 1)) }; };

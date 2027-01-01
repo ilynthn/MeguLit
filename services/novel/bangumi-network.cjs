@@ -24,12 +24,12 @@ function backupPath(url, init, relaySearch) {
   return '';
 }
 
-async function routedFetch(root, fetcher, input, init = {}, { relaySearch = false, direct = false, agent = userAgent, timeout = 0 } = {}) {
+async function routedFetch(root, fetcher, input, init = {}, { relaySearch = false, direct = false, timeout = 0 } = {}) {
   const url = new URL(input);
   // Resolve lazily because the source imports the novel metadata service.
   const bookSite = require('./source/book-site.cjs');
   const proxies = bookSite.connectionRoutes(bookSite.readConfig(root), url.origin);
-  const headers = { ...init.headers, 'User-Agent': agent };
+  const headers = { ...init.headers, 'User-Agent': userAgent };
   const signal = ms => AbortSignal.any([AbortSignal.timeout(ms), ...(init.signal ? [init.signal] : [])]);
   let failure;
   async function attempt(load, terminal = false) {

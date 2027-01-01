@@ -97,9 +97,10 @@ const subjects = new Map();
 /* 已经查过是哪部了：对上了，或者查过没对上。只有标题的不算 */
 const looked = work => { const info = work.info ? JSON.parse(work.info) : {}; return !!(info.bangumi || info.asked); };
 async function lookup(request, { db, root, fetcher }) {
-  const work = store.row(db, request.id), typed = String(request.query || '').trim().slice(0, 100), title = typed || work.guess;
+  /* 认出的片名里可能还带着「第2期」：季数另外加，片名里先去掉 */
+  const work = store.row(db, request.id), typed = String(request.query || '').trim().slice(0, 100), { season } = names.parse(work.title), title = typed || names.bare(work.guess, season);
   if (!title || request.auto && (looked(work) || ['service', 'list'].includes(work.source))) return { options: [] };
-  const { match, options } = await guard.run('info', { view: String(request.view || ''), quiet: true }, () => anime.search(root, title, { season: typed ? null : names.parse(work.title).season, fetcher, signal: signal(20000) }));
+  const { match, options } = await guard.run('info', { view: String(request.view || ''), quiet: true }, () => anime.search(root, title, { season: typed ? null : season, fetcher, signal: signal(20000) }));
   for (const one of [match, ...options].filter(Boolean)) subjects.set(one.id, one);
   while (subjects.size > 200) subjects.delete(subjects.keys().next().value);
   if (request.auto) { if (match) await apply(work, match, { db, root, fetcher }, request); else store.saveInfo(db, work.id, { asked: true }); return { matched: !!match, options: match ? [] : options.length }; }
@@ -131,7 +132,10 @@ async function titlesFor(request, ctx) {
       trying = work;
       try {
         const facts = work.source === 'server' ? await places.of(root, work.ref.connection).facts(root, work.ref, ctx.crypt) : null;
-        const found = await titles.collect({ root, fetcher }, work, episodes, facts); still();
+        const { titles: found, entry } = await titles.collect({ root, fetcher }, work, episodes, facts); still();
+        /* 标题已经认准是哪个条目：封面、简介用同一个结论。取的这一会儿用户自己选了的不动 */
+        const fresh = store.row(db, work.id);
+        if (entry && !JSON.parse(fresh.info || '{}').bangumi) { await apply(fresh, entry, ctx, { locale: request.locale }); still(); found.bangumi = entry.id; changed = true; }
         changed = store.saveTitles(db, work.id, found) || changed;
       } catch (error) { if (signal().aborted) throw error; try { store.saveTitles(db, work.id, titles.missed(work)); } catch { /* 作品刚被移走 */ } }
     }

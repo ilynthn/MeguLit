@@ -38,4 +38,4 @@ async function cover(root, one, { fetcher = fetch, signal } = {}) {
   }
   return null;
 }
-module.exports = { search, find, exact, aliases, limited, cover };
+module.exports = { subject, search, find, exact, aliases, limited, cover };

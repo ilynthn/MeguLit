@@ -35,6 +35,7 @@ async function answer(href, init = {}) {
     const id = /\/shows\/(\d+)/.exec(at)?.[1];
     return /episodes$/.test(at) ? json(world.sections[id] || []) : json(world.shows.find(one => String(one.id) === id));
   }
+  if (url.hostname === 'lain.bgm.tv') return world.cover ? new Response(world.cover) : json();
   if (url.hostname === 'query.wikidata.org') return json({ results: { bindings: world.wiki } });
   return offline();
 }
@@ -183,6 +184,34 @@ test('只发片名和编号：文件名、路径、季集写法都不出去，�
   const id = add('星の旅', ['[Grp] 星の旅 - 01 [1080p][ABCD1234]', '[Grp] 星の旅 - 02 [1080p]']); down.add('api.tvmaze.com'); await open(id);
   assert.ok(sent.length > 3);
   for (const one of sent) { assert.doesNotMatch(decodeURIComponent(one), /Grp|1080p|ABCD|\\|megulit/i); assert.match(new URL(one.split('{')[0]).hostname, /^(api\.bgm\.tv|api\.tvmaze\.com|query\.wikidata\.org)$/); }
+});
+
+/* 详情页上看得到的：标题、原名、年份、简介、对着哪个条目 */
+const about = async id => { const { work } = await ask('video_detail', { id }); return [work.title, work.original, work.year, work.summary, work.info?.bangumi || 0]; };
+test('文件夹叫「第2期」的自动对上第二季的条目，封面和简介不空着', async () => {
+  subject(100, '星の旅', { summary: '第一季' }); weekly(100, '2022-01-01', [['一期の一']]); subject(101, '星の旅 第2期', { name_cn: '星之旅 第二季', date: '2023-01-01', summary: '第二季', images: { common: 'https://lain.bgm.tv/pic/cover/c/1.jpg' } }); weekly(101, '2023-01-01', [['二期の一']]);
+  world.cover = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0, 16, 0, 16, ...Buffer.alloc(64)]);
+  const id = add('星の旅 第2期', ['星の旅 第2期 - 01']); await ask('video_lookup', { id, auto: true });
+  assert.deepEqual(await about(id), ['星之旅 第二季', '星の旅 第2期', '2023', '第二季', 101]);
+  assert.match((await ask('video_detail', { id })).work.cover, /^data:image\/jpeg/);
+});
+test('两季同名：标题认准是哪一季，封面、简介就用那一条；用户改过的名字、选过的条目不动', async () => {
+  subject(201, '銀行の人', { type: 6, platform: '日剧', name_cn: '银行的人', date: '2013-07-07', summary: '第一部' }); weekly(201, '2013-07-07', [['倍返し'], ['土下座する']]); subject(202, '銀行の人', { type: 6, platform: '日剧', name_cn: '银行的人2', date: '2020-07-19', summary: '第二部' }); weekly(202, '2020-07-19', [['新たな敵'], ['決着の日']]);
+  world.next = { 201: [[202, '续集']], 202: [[201, '前传']] };
+  const files = ['銀行の人 S01E01', '銀行の人 S01E02'], id = add('銀行の人', files); await open(id);
+  assert.deepEqual(await about(id), ['银行的人', '銀行の人', '2013', '第一部', 201]);
+  assert.deepEqual((await lines(id)).map(one => one[0]), ['倍返し', '土下座する']);
+  const asked = sent.length; await ask('video_titles', { id }); assert.equal(sent.length, asked, '补上资料以后不再从头取一遍');
+  const named = add('銀行の人', files); await ask('video_rename', { id: named, title: '我起的名字' }); await open(named);
+  assert.deepEqual((await about(named)).slice(0, 2), ['我起的名字', '銀行の人']);
+  const chosen = add('銀行の人', files, { info: '{"bangumi":202,"manual":true}' }); await open(chosen);
+  assert.equal((await about(chosen))[4], 202); assert.deepEqual((await lines(chosen))[0][0], '新たな敵');
+  const vague = add('銀行の人', ['銀行の人 - 01', '銀行の人 - 02']); await open(vague);
+  assert.deepEqual(await about(vague), ['銀行の人', '', '', '', 0], '没写第几季的拿不准，不填');
+});
+test('从头数下来跨到下一季的、一个文件夹两季的：标题有，封面和简介不拿其中一季的充数', async () => {
+  subject(100, '星の旅', { summary: '第一季' }); weekly(100, '2022-01-01', [['一期の一']]); subject(101, '星の旅 第2期', { summary: '第二季' }); weekly(101, '2023-01-01', [['二期の一']], { sort: 2 }); world.next = { 100: [[101, '续集']], 101: [[100, '前传']] };
+  for (const files of [['星の旅 - 02'], ['Season 1 / 星の旅 S01E01', 'Season 2 / 星の旅 S02E01']]) { const id = add('星の旅', files); await ask('video_titles', { id }); assert.equal((await lines(id)).at(-1)[0], '二期の一'); assert.equal((await about(id))[4], 0); }
 });
 
 test('库的「接着看」也拿得到那一集的标题；没给作品就把最近动过的补上；电影不去取', async () => {

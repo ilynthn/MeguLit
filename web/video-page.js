@@ -178,7 +178,7 @@ class Watch {
   }
   /* 新加进来的本地文件和链接：认出了片名就去查一次资料，查到了刷新 */
   /* 各集的标题在后面慢慢补：最近动过的几部，补到了才重画 */
-  async names(id = '') { const { changed } = await this.ctx.api('video_titles', id ? { id } : {}).catch(() => ({})); if (changed && !this.dead) this.ctx.refresh(); }
+  async names(id = '') { const { changed } = await this.ctx.api('video_titles', { ...(id ? { id } : {}), locale: this.ctx.locale }).catch(() => ({})); if (changed && !this.dead) this.ctx.refresh(); }
   learn(id) { void this.ctx.api('video_lookup', { id, auto: true, locale: this.ctx.locale }).then(({ matched }) => { if (matched) { this.ctx.refresh(); this.player?.renamed(); } return this.names(id); }).catch(() => {}); }
   async link(url) {
     const form = this.root.querySelector('.vh-paste'), button = form.querySelector('button'), error = this.root.querySelector('.vh-error');

@@ -98,7 +98,7 @@ export async function mountVideoDetail(box, { api, invoke, locale, esc, toast, i
     await names();
   }
   /* 各集的标题在后面补，补到了才重画；正开着播放器就等它关了再说 */
-  async function names() { const { changed } = await api('video_titles', { id, view }).catch(() => ({})); if (changed && !dead() && !player) await draw(); }
+  async function names() { const { changed } = await api('video_titles', { id, view, locale }).catch(() => ({})); if (changed && !dead() && !player) { await draw(); onChanged(); } }
   function play(episode, fromStart = false) { if (player) return; player = openPlayer({ api, invoke, locale, toast, id, episode, fromStart, onClose: () => { player = null; if (!signal.aborted) { void draw().catch(() => {}); onChanged(); } } }); }
 
   /* 一个输入框的小弹窗；save 返回要接着画的事 */
