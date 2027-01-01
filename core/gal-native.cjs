@@ -635,10 +635,7 @@ class GalNative {
     /* the line is shown again on another word than the scene probe's own (its messages carry inputAt): the engine put the page back.
        The probe is told, or it waits on for the picture and drops the player's next input: the backlog then opened under the line and the
        options (2026-12-25, Light.vn; every engine that says when its page is back) */
-    /* 2027-01-02 (S22, Softpal, back to the title and on): and when it was the engine's word that hid the line, or the probe compares the line that is set
-       again with the picture from before */
-    const engineAway=this.hooks?.engineBodyAway!==undefined||this.engineWindow===false||this.gpuBoxAway===true;
-    if(m.visible===true&&m.type==='dialogScene'&&m.inputAt===undefined&&(flags.dialogScene||flags.dialogBox||engineAway&&m.reason==='page put back'))this.send({type:'dialogSceneBack',scene:this.sceneTold||0});
+    if(m.visible===true&&m.type==='dialogScene'&&m.inputAt===undefined&&(flags.dialogScene||flags.dialogBox))this.send({type:'dialogSceneBack',scene:this.sceneTold||0});
     if(m.type==='hookDialog'||m.type==='dialogScene'){
       if(typeof m.visible==='boolean'){
         boundary=m.visible&&(flags[m.type]===true||m.type==='dialogScene'&&flags.dialogBox);

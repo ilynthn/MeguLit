@@ -220,19 +220,6 @@ test('停在选项时右键收起又放回台词框，再打开历史：引擎�
  assert.match(read('native/GalWindowBridge.cs'),/type=="dialogSceneBack"\)\{lock\(Scene\)Scene\.Back\(/);
 });
 
-/* 2027-01-02 cloud run (S22, Softpal): at the title the engine said its window was away, and the game went on with the very same line over another picture.
-   The probe held that against the picture from before the title and hid the line 0.47 s after it had come, until the next one */
-test('回到标题再接着玩，第一句和离开前是同一句：引擎把它重新画上了，画面探头不再拿离开前的画面去比',t=>{
- const {GalNative}=require('../core/gal-native.cjs'),Body=require('../core/engine-body.cjs'),{live}=require('./helpers/engine-body-live.cjs'),{profileFor}=require('../core/profiles/index.cjs');
- const {hook}=live(t,profileFor({engine:'softpal',exe:'Z:/no/game.exe'})),sent=[],gal=Object.assign(Object.create(GalNative.prototype),{hooks:hook,send:m=>sent.push(m),artScan(){}});
- const emit=hook.emit.bind(hook);hook.emit=m=>{emit(m);if(m.type==='dialogScene'||m.type==='hookDialog')gal.visualEvent(m);};
- const say=s=>Body.receive(hook,'ToMe_DRAWRUN engine=softpal '+s),line=n=>say(`body=${n} at=0 canvas=1280,720 size=30 color=- pen=${[...'「お誕生っすか」'].map((_,i)=>`${123+i*30},601,30`).join(';')} text=「お誕生っすか」`);
- line(1);say('window=0');assert.equal(sent.at(-1).covered,true,'the probe knows that the window is away');
- say('cleared=1');line(2);
- assert.equal(sent.filter(m=>m.type==='dialogSceneBack').length,1,'and that the line is set again, before the window is back');
- say('window=1');assert.ok(!sent.at(-1).covered);
-});
-
 /* 2026-12-26 cloud runs (Light.vn): the same right clicks, and in every other run the text box came back empty beside its options */
 test('停在选项时收起又放回台词框：引擎说台词回来了，台词和选项一起显示；沉浸开关关着也一样',()=>{
  for(const immersion of [true,false])for(const page of [true,false]){

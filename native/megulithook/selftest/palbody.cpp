@@ -86,12 +86,6 @@ int main() {
     Logs.clear(); line.visible = 0; Line(line, {{0, 14, 26, "海"}}); Check(Logs.size() == 2 && Logs[0] == "ToMe_DRAWRUN engine=softpal cleared=" + m && Logs[1] == "ToMe_DRAWRUN engine=softpal body=" + next + " at=0" ROW "200,534,26 text=海", "the next line is drawn into the hidden window");
     Logs.clear(); P.view(21, true); line.visible = 1; Check(Logs.size() == 1 && Logs[0] == "ToMe_DRAWRUN engine=softpal window=1", "and is on the screen when the window is");
     // while the hide is off
-    // 2027-01-02 back to the title screen: no call hid the window, and the line stood on the title until the next one
-    Logs.clear(); P.seen(21, 1); P.seen(21, -1); P.seen(9, 0); P.seen(9, 0); P.seen(21, 0); P.seen(21, 1); P.seen(21, 0); Check(Logs.empty(), "on the screen, not told, another sprite, a moment in between: the window stands");
-    P.seen(21, 0); P.seen(21, 0); Check(Logs.size() == 1 && Logs[0] == "ToMe_DRAWRUN engine=softpal window=0", "gone at two looks in a row: the line leaves the screen with it");
-    Logs.clear(); P.seen(21, 1); P.seen(21, 1); P.seen(21, 1); Check(Logs.empty(), "the title screen has the sprite shown again: the old line stays away");
-    P.view(21, true); Check(Logs.size() == 1 && Logs[0] == "ToMe_DRAWRUN engine=softpal window=1", "it comes back on the game's own call");
-    P.seen(21, 0); P.seen(21, 0); Logs.clear(); line.visible = 1; Line(line, {{0, 14, 26, "風"}}); Check(Said("ToMe_DRAWRUN engine=softpal window=1"), "and with the next line");
     P.view(21, false); P.enable(false); P.repaint(line.px.data(), Sprite::W, Sprite::H); Logs.clear(); P.view(21, true); Check(Said("ToMe_DRAWRUN engine=softpal window=1"), "a window that comes back while the hide is off is not lost");
     P.view(21, false); Logs.clear(); P.enable(true); P.repaint(line.px.data(), Sprite::W, Sprite::H); Check(Logs.size() == 2 && Logs[1] == "ToMe_DRAWRUN engine=softpal window=0", "the hide goes on again under a window that is away: the line is not on the screen");
     // the game gives the sprite back, the number is another one's later

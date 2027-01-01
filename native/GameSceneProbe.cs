@@ -188,10 +188,7 @@ public sealed class GameSceneProbe : IDisposable {
  // inputAt) is over here too. Left at hidden, it dropped the next input: a right click put the text window away beside the options and back, and the
  // backlog opened after that had the line, the options and their translations over it (2026-12-25, Light.vn). The line is held against its own picture
  // until there is a new one. A hide the host had not heard of yet stays.
- // Said while the engine's window is away: the line is set on the page again, so what stood there before says nothing of its return (2027-01-02, S22: the
- // title, and the same line once more over another scene).
  public void Back(long told,DateTime at){
-  if(covered)stood=stoodBox=null;
   if(!hidden||InputMillis!=told)return;
   last=linePicture??baseline;lastBox=linePicture!=null?lineBox:baseBox;lastView=prior=priorBox=null;own=true;Settle();lineAt=at;fresh=0;
  }
@@ -641,12 +638,7 @@ public sealed class GameSceneProbe : IDisposable {
     // a page of the game hid it before the engine's window went
     p.Line(t);run(day,2400);p.Input(t,true);if(run(cg,700)!=false)return false;p.Cover(true,t);run(cg,170);p.Cover(false,t);if(run(cg,700)!=false||run(day,600)!=true)return false;
     p.Line(t);run(day,2400);p.Activity(true,false,t);run(night,170);p.Activity(false,true,t);if(run(cg,700)!=false||run(day,600)!=true)return false;
-    p.Cover(true,t);p.Cover(false,t);p.Line(t);if(run(cg,1000)==false)return false;
-    // the engine set the same line again while its window was away, over another scene (the title, and a save loaded from there): the line stays. Also when the
-    // probe had hidden it before the engine said a word
-    p.Line(t);run(day,2400);p.Cover(true,t);run(night,170);p.Back(0,t);p.Cover(false,t);if(run(cg,2600)==false||p.Hidden)return false;
-    p.Line(t);run(day,2400);p.Input(t,true);if(run(night,700)!=false)return false;p.Cover(true,t);run(night,170);p.Back(p.InputMillis,t);p.Cover(false,t);if(run(cg,2600)==false||p.Hidden)return false;
-    p.ClickPages=false;p.Full=false;
+    p.Cover(true,t);p.Cover(false,t);p.Line(t);if(run(cg,1000)==false)return false;p.ClickPages=false;p.Full=false;
     p.Line();run(day,170);p.Input(t,true);if(run(dark,700)!=false||run(dark,2000)==true||run(day,600)!=true)return false;}
    // the picture before the page was the line before this one: another speaker's face and name on the text window. The page gone, the
    // line is back. And each line gets pictures of its own, so that this is rare.
