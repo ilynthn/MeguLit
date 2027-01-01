@@ -449,6 +449,12 @@ module.exports={
   /* 2026-12-25: where the GPU layer found the line's glyphs is kept for this exe on this PC (core/engine-learned.cjs), and the next start of
      the game hides its first sentence with it. false = the kernel: it learns on the first sentence of every start */
   gpuRemember:false,
+  /* 2027-01-01: a place kept from an earlier start is used before the first sentence's text has come (it comes a moment after the game began to
+     draw it): what stands there is kept out for 0.6 s at most, three times a start. false = the kernel: hidden from the first text on */
+  gpuHoldKnown:false,
+  /* 2027-01-01 (dark letters in a light box were drawn white): the colour the game gives its letters with the draw goes to the reader with the
+     line's place. false = the kernel: the GPU layer names no colour */
+  gpuInk:false,
   /* 2026-12-25 (an OpenGL novel that draws its whole page again on every frame, all sentences in one draw call, each new one at the page's
      end): the GPU layer finds every sentence on the characters that came up for it, counts 、っ。 and dashes as its letters however small
      their quads are, tells the reader the sentences of the page, and leaves on the screen what no sentence fits

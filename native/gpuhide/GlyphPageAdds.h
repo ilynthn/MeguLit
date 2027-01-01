@@ -82,7 +82,7 @@ template <class Rect> struct PageAdds {
   key = group; if (!Stands(page, c)) {
    if (Stands(kept, c)) { page.swap(kept); said.swap(keptSaid); kept.clear(); keptSaid.clear(); for (auto &s : said) s.hidden = -1; openAt = 0; }
    else { if (!said.empty()) { page.resize(said.back().from + said.back().count, Char{}); kept.swap(page); keptSaid.swap(said); openAt = 0; } page.clear(); said.clear(); }
-   pageNo++; }
+   pageNo++; joined = false; }
   if (c.chars.size() > page.size()) { if (!openAt) openAt = now ? now : 1; grownAt = now; }
   for (size_t i = page.size(); i < c.chars.size(); i++) page.push_back(Char{ c.chars[i], c.rows[i], c.cells[i], now, 0, 0 });
   height = c.height; if (c.pitch > 0) pitch = c.pitch;
@@ -128,6 +128,29 @@ template <class Rect> struct PageAdds {
   for (size_t i = 0; i < at.size(); i++) { Char &p = page[at[i]]; p.line = (int)w.seq; p.c = w.once[i]; if (std::fabs(p.r.y1 - p.r.y0 - height) > height * 0.25f) uneven = true; }
   said.push_back(Said{ w.once, w.seq, 0, page.size(), -1 }); want.clear(); }
 
+ /* 2027-01-01 (a 3D novel continued where it was left): the engine hands its page over in several texts, cut where it likes: A, then AABBCCD, then DE.
+    Put together they say every sentence twice, and no text by itself is the page. Left: each text keeps what it says last of a sentence; one of
+    which nothing is left has no place. triedPage, triedSeq: what was looked at already */
+ size_t triedPage = 0; unsigned triedNo = 0, triedSeq = 0;
+ void Several() {
+  if (want.empty() || Open() == page.size()) return; const unsigned newest = want.back().seq; if (triedPage == page.size() && triedNo == pageNo && triedSeq == newest) return; triedPage = page.size(); triedNo = pageNo; triedSeq = newest;
+  struct Part { std::wstring text; unsigned seq; }; std::vector<Part> parts; for (auto &s : said) parts.push_back(Part{ s.text, s.seq }); const size_t old = parts.size(); for (auto &w : want) parts.push_back(Part{ w.text, w.seq });
+  for (size_t a = 0; a + 1 < parts.size(); a = a < old ? old : a + 1) { std::wstring t; for (size_t i = a; i < parts.size(); i++) t += parts[i].text;
+   const std::vector<bool> keep = Once(t); if (keep.empty()) continue; std::vector<size_t> at, no; const std::wstring left = Left(t, keep); if (!Page(left, true, at) || Page(t, false, no)) continue;
+   std::vector<Said> now; size_t k = 0, used = 0;
+   for (size_t i = a; i < parts.size(); i++) { std::wstring mine; for (size_t c = 0; c < parts[i].text.size(); c++, k++) if (keep[k]) mine += parts[i].text[c];
+    if (!mine.empty()) { now.push_back(Said{ mine, parts[i].seq, used ? at[used] : 0, 0, -1 }); used += mine.size(); } }
+   if (now.back().seq != newest || (now.back().text != want.back().text && now.back().text != want.back().once)) continue;
+   for (auto &p : page) p.line = -1; home = true; homeX = page[0].r.x0; homeY = page[0].row; used = 0;
+   for (size_t s = 0; s < now.size(); s++) { now[s].count = (s + 1 < now.size() ? now[s + 1].from : page.size()) - now[s].from;
+    for (wchar_t c : now[s].text) { Char &p = page[at[used++]]; p.line = (int)now[s].seq; p.c = c; if (std::fabs(p.r.y1 - p.r.y0 - height) > height * 0.25f) uneven = true; } }
+   if (now.size() > 1) grows = true; said.swap(now); want.clear(); return; } }
+
+ // the page was there before its newest sentence was asked for (learning mode switched on in the middle of it): what stands above is the game's own
+ bool joined = false;
+ void Join(size_t count, unsigned now) { if (count >= page.size() || Open() || !said.empty()) return; const size_t from = page.size() - count; for (size_t i = 0; i < from; i++) page[i].line = -1; joined = true; Claim(now);
+  if (said.empty()) { joined = false; for (size_t i = 0; i < from; i++) page[i].line = 0; } }
+
  // redone: the box was put away and the game has written the same sentence once more
  void Line(const std::wstring &t, unsigned seq, unsigned now, bool redone = false) {
   if (!on) return;
@@ -156,7 +179,7 @@ template <class Rect> struct PageAdds {
    // it is the beginning, told by its letters: the rest of a sentence in two parts is still on its way
    if (!again) for (size_t a = 0; a <= last; a++) if (want[a].text.size() < left && Pass(a, a, open, proof) && proof >= 3) { Take(a, a, open); again = true; break; }
   }
-  const size_t open = Open(), left = page.size() - open; if (!left) { openAt = 0; return; } unsigned proof = 0;
+  Several(); const size_t open = Open(), left = page.size() - open; if (!left) { openAt = 0; return; } unsigned proof = 0;
   for (auto &w : want) if (left < w.text.size() && Fits(w.text, open, left, proof)) openAt = grownAt ? grownAt : 1; // still being typed out
  }
 

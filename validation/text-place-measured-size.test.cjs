@@ -57,3 +57,28 @@ test('a long calibrated line stays inside the game\'s text box, its rows guessed
   }
   assert.equal((await show(false, { japaneseSize: 34, translationSize: 30, sizeSource: 'user' })).size, 49.17, 'the size the user set');
 });
+
+/* 2027-01-01 うたわれるもの 散りゆく者への子守唄（传颂之物 致逝者的摇篮曲）, the graphics layer: characters 30 px apart, drawn 34 px wide by the reader, the row ran
+   over the mark that waits for a click; a line whose places came late was drawn at the general size as well */
+test('a line the graphics layer placed is drawn at the distance its characters stand at, and so is the next one before its places come', { skip: !chromium }, async t => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true }); t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await page.setContent(`<!doctype html><html style="--megulit-gal-jp-size:34px;--megulit-gal-cn-size:30px"><head><meta charset="utf-8"><style>
+.sentence-window{position:fixed;left:100px;bottom:20px;width:1100px}.sentence-text{font-size:var(--megulit-gal-jp-size)!important;line-height:1.4}.char-token{display:inline-block;width:1em}</style></head><body>
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div><div class="megulit-cn-row">译文</div></div></main><script>window.__megulitChinese={};window.keys=new Set();window.MeguLitProfile={get:(k,d)=>window.keys.has(k)||d};</script></body></html>`);
+  await page.addScriptTag({ content: code });
+  const show = (on, prefs, placed = true, text = '深い森の中を、馬車が進む') => page.evaluate(async ([on, prefs, placed, text]) => {
+    const b = window.__megulitChinese, s = document.querySelector('.sentence-text'); s.dataset.sequence = String(Math.random()); window.keys = new Set(on ? ['placement.unplacedKeepsSize'] : []);
+    b.galPreferences = () => prefs; b.textPlaceAnchor(true); b.textPlaceMode({ on: true, game: '1' });
+    s.replaceChildren(...[...text].map(c => { const n = document.createElement('span'); n.className = 'char-token'; n.textContent = c; return n; }));
+    b.textPlace(placed ? { text, engine: 'gpu', client: [1280, 720], emBox: 1, rects: [...text].map((_, i) => [200 + i * 30, 560, 29, 29]) } : { text, engine: 'glyph', fallback: true, client: [1280, 720] });
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const at = [...document.querySelectorAll('.char-token')].map(n => n.getBoundingClientRect());
+    return { size: parseFloat(getComputedStyle(s).fontSize), width: Math.round(at.at(-1).right - at[0].left) };
+  }, [on, prefs, placed, text]);
+  const prefs = { japaneseSize: 34, translationSize: 30 }, placed = await show(true, prefs);
+  assert.equal(placed.size, 30); assert.equal(placed.width, 12 * 30, 'the row ends where the game\'s does');
+  assert.equal((await show(true, prefs, false, '「見えてきました」')).size, 30, 'its places are still to come');
+  assert.equal((await show(true, { ...prefs, sizeSource: 'user' })).size, 34, 'the size the user set');
+  assert.equal((await show(false, prefs)).size, 34, 'a game somebody calibrated keeps the reader\'s size');
+});

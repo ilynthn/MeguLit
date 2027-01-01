@@ -744,6 +744,8 @@ static void Command(const std::string &line) {
  else if (line == "OPT indexRead 1" || line == "OPT indexRead 0") IndexRead = line.back() == '1';
  else if (line == "OPT followText 1" || line == "OPT followText 0") { Guard g; Learner.followText = line.back() == '1'; }
  else if (line == "OPT remember 1" || line == "OPT remember 0") { Guard g; Learner.remember = line.back() == '1'; }
+ else if (line == "OPT holdKnown 1" || line == "OPT holdKnown 0") { Guard g; Learner.holdKnown = line.back() == '1'; }
+ else if (line == "OPT ink 1" || line == "OPT ink 0") { Guard g; Learner.ink = line.back() == '1'; }
  else if (line.compare(0, 6, "KNOWN ") == 0) { Guard g; Learner.Known(line.substr(6)); }
  else if (line == "OPT targetMap 1" || line == "OPT targetMap 0") GlTargetMap = line.back() == '1';
  else if (line == "OPT pageAdds 1" || line == "OPT pageAdds 0") {
@@ -770,7 +772,7 @@ static DWORD WINAPI Control(void *) {
   std::string buf; char b[4096]; DWORD got;
   while (ReadFile(p, b, sizeof b, &got, NULL) && got) { buf.append(b, got); size_t at; while ((at = buf.find('\n')) != std::string::npos) { std::string l = buf.substr(0, at); buf.erase(0, at + 1); if (!l.empty() && l.back() == '\r') l.pop_back(); if (l == "QUIT") { Command("LCGDI 0"); Command("SACT2 0"); { Guard g; FinishGpuReplay(false); } CloseHandle(p); return 0; } Command(l); } }
   CloseHandle(p);
-  { Guard g; Learner.Off(); Trace.Off(); Learner.bodyRecheck = Learner.drawBatches = Learner.followText = false; Learner.SetPageAdds(false); IndexRead = GlTargetMap = false;
+  { Guard g; Learner.Off(); Trace.Off(); Learner.bodyRecheck = Learner.drawBatches = Learner.followText = Learner.holdKnown = Learner.ink = false; Learner.SetPageAdds(false); IndexRead = GlTargetMap = false;
    RecordGpu([](GpuReplay::Tape &t) { return t.Off(); });
    FinishGpuReplay(false);
 #ifdef _M_IX86
