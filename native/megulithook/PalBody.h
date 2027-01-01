@@ -57,8 +57,10 @@ struct Page {
   void leave(bool gone) { unlike = 0; if (gone != away) { away = gone; Window(!gone); } }
   // the game shows or hides a sprite; followed while the hide is off too, or the window would come back unseen
   void view(uintptr_t of, bool visible) { if (window && of == window) leave(!visible); }
-  // whether the game has the sprite on the screen (-1: it does not say), asked from outside: twice the same answer, or a picture change in between counts
-  void seen(uintptr_t of, int visible) { if (!window || of != window || visible < 0 || away == !visible) { unlike = 0; return; } if (++unlike > 1) leave(!visible); }
+  // whether the game has the sprite on the screen (-1: it does not say), asked from outside: twice no in a row, or a picture change in between counts. A yes
+  // brings nothing back: the title screen sets the sprite to shown again under its own picture, and the old line flashed up there (a cloud run of S22). The
+  // window returns on the game's own call, or with the next line
+  void seen(uintptr_t of, int visible) { if (!window || of != window || visible || away) { unlike = 0; return; } if (++unlike > 1) leave(true); }
   // the game gave a sprite back: the line went with it, and its number can be another sprite's next
   void released(uintptr_t of) { if (!window || of != window) return; if (of == sprite) forget(); window = 0; }
   // -> the picture on the screen is not the one asked for: repaint() on the game's thread. Asked at every look, not only when the hide
