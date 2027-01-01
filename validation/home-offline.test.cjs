@@ -55,7 +55,7 @@ test('首页连不上：摆出自己库里的游戏、小说、漫画，「再�
  {const all=await p.shown();assert.deepEqual([all.heads,all.lead,all.cards.slice(0,3)],[['接着上次的','最近加的'],['最近玩的'],['上次玩的','看过的漫画','读到一半的小说']]);}
  await p.part('game');
  await p.until("document.querySelectorAll('.hd-part[data-part=game] .hd-pc').length===3",'游戏分区摆出库里的作品');
- assert.deepEqual(await p.shown(),{heads:['接着玩','最近加的'],lead:['最近玩的'],cards:['上次玩的','早加的','刚加的'],buttons:['开始游玩']});
+ assert.deepEqual(await p.shown(),{heads:['接着玩','最近加的'],lead:['最近玩的'],cards:['上次玩的','早加的','刚加的'],buttons:['接着玩']});
  const gap=await p.evaluate("Math.round(document.querySelector('.hd-offline').getBoundingClientRect().top-document.querySelector('.hd-search').getBoundingClientRect().bottom)");
  assert.ok(gap>=16,'提示条不贴着搜索栏：'+gap);
  await p.part('novel');await p.until("document.querySelector('.hd-part[data-part=novel] .hd-pc')?.getClientRects().length>0&&!document.querySelector('.hd-offline').hidden",'小说分区摆出库里的小说');

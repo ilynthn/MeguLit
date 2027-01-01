@@ -35,11 +35,11 @@ test('首页把四种类型混着推荐：只有正在学的语言、类型写�
     home_works: r => ({ items: WORKS[r.kind] || [], pending: false, offline: false }),
     home_feed: r => r.manga ? { manga: [] } : r.genres?.length ? { genre: [] } : r.lang === 'en' ? { spotlight: [], hot: [game('v90', 'English Game', { lang: 'en' })], fresh: [], top: [], offline: false }
       : { spotlight: [game('v1', 'てきおうずみゲーム', { seed: true }), game('v2', 'ふつうのゲーム')], hot: [game('v2', 'ふつうのゲーム')], fresh: [], top: [], manga: [], offline: false },
-    home_games: () => ({ v50: game('v50', 'あそんでいるゲーム', { lang: 'ja', minutes: 600, seed: true }) }), home_books: () => ({}), home_volumes: () => ({ covers: [] }),
+    home_games: () => ({ facts: { v50: game('v50', 'あそんでいるゲーム', { lang: 'ja', minutes: 600 }) }, seeds: ['v50'] }), home_books: () => ({}), home_volumes: () => ({ covers: [] }),
     home_videos: () => ({ works: [{ id: 'video-1', title: 'みているばんぐみ', original: 'みているばんぐみ', cover, started: true, openedAt: now - 60, progress: .3, left: 880, episodes: 12, number: 2, at: 2, kindForm: 'anime', lang: 'ja', work: null }] }),
     novel_shelf: () => ({ books: [book('n1', 'よんでいるしょうせつ', 'novel'), book('c1', 'よんでいるまんが', 'comic')], collections: [], totals: {}, categoryLabels: {} }),
     novel_progress_excerpt: () => ({ chapterIdx: 2, chapterTitle: '第三話', paragraphs: [{ text: 'これは本文です。', ruby: [] }] }),
-    charts_view: () => ({ state: 'ok', items: [] }), home_image: r => /vndb\.org\/s/.test(r.url) ? wide : cover, home_synopsis: () => ({ text: LONG, lang: 'zh' }), home_subject: () => null,
+    charts_view: () => ({ state: 'ok', items: [] }), home_image: r => /vndb\.org\/s/.test(r.url) ? wide : cover, home_synopsis: () => ({ text: LONG, lang: 'zh' }), home_subject: () => null, home_scenes: () => ({ files: [] }),
     learning_languages: () => [{ language: 'ja' }], novel_wish_find: () => ({}), video_detail: () => null, work_difficulty: () => null, detail_banner: () => null
   };
   service.call = (r, ms) => { const a = r?.action || ''; asked.push(r);
