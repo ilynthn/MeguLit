@@ -409,6 +409,7 @@ public sealed class GameSceneProbe : IDisposable {
   bool page=over&&bandDelta>=PageBox;
   seenMost=Math.Max(delta,Math.Max(Difference(baseline,pixels,SlightCell),Difference(baseBox,box,SlightCell)));
   seenLast="picture "+Math.Round(delta*100)+"/"+Math.Round(Difference(baseline,pixels,BandCell)*100)+"/"+Math.Round(Difference(baseline,pixels,SlightCell)*100)+"% box "+Math.Round(bandDelta*100)+"/"+Math.Round(Difference(baseBox,box,SlightCell)*100)+"%";
+  if(home)bandDelta=0;
   double slightDelta=Difference(baseBox,box,SlightCell);
   slight=over&&bandDelta<BoxOnly&&slightDelta>=SlightBox;
   put=ClickPages&&!home&&!page&&!slight&&PutIn(baseline,pixels,out putBox);
@@ -434,7 +435,7 @@ public sealed class GameSceneProbe : IDisposable {
     }
     pageAt=DateTime.MinValue;
    }
-   if(!home&&delta<=StillPicture&&bandDelta>=BoxOnly){if(boxAt==DateTime.MinValue)boxAt=now;else if((now-boxAt).TotalMilliseconds>=BoxSettleMs){hidden=boxHidden=true;Box=true;Page=false;returned=0;Reason="text window hidden: box "+Math.Round(bandDelta*100)+"%, picture "+Math.Round(delta*100)+"%";return false;}return null;}
+   if(delta<=StillPicture&&bandDelta>=BoxOnly){if(boxAt==DateTime.MinValue)boxAt=now;else if((now-boxAt).TotalMilliseconds>=BoxSettleMs){hidden=boxHidden=true;Box=true;Page=false;returned=0;Reason="text window hidden: box "+Math.Round(bandDelta*100)+"%, picture "+Math.Round(delta*100)+"%";return false;}return null;}
    boxAt=DateTime.MinValue;
    if(Full){
     if(delta>=Changed&&!home){if(changed==0)changedAt=now;changed++;}else changed=0;
