@@ -47,7 +47,8 @@ const lines=h=>NATIVE.map(l=>[l,kept(h,l)]).filter(([,t])=>t).map(([l,t])=>'#lea
 /* the graphics layer has no control file: the bridge gets its text once per bridge process, after the profile */
 function offer(h){
  if(!h.process?.stdin?.writable||h.learnedOffer?.process===h.process)return;const text=kept(h,'gpu');if(!text)return;
- h.learnedOffer={process:h.process};h.send({type:'learned',layer:'gpu',text});}
+ h.learnedOffer={process:h.process};h.send({type:'learned',layer:'gpu',text});
+ queueMicrotask(()=>{if(h.gpuKnown?.())try{h.onGpuKnown?.();}catch(e){h.trace?.('graphics layer known: '+(e?.message||e));}});}
 const LINE=/^#learned (?:gdi|keptglyphs|lightvn|bgi|qlie|artemis) (v=1 .+)$/;
 const isLine=l=>typeof l==='string'&&valid(LINE.exec(l)?.[1]);
 /* the face the font probe named (native/fontprobe: only after 30 characters, so the first sentences of every start were in another face, the one

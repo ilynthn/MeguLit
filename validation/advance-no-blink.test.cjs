@@ -245,6 +245,19 @@ for(const [what,adapted,closed] of [['换场景以后文字框回来：点过的
  assert.ok(r.frames.slice(gone).filter(f=>f.t<840).every(f=>!f.chars.length&&!f.tr),'新句的位置还没来就有字 '+say);
  assert.ok(after(920,1500).every(f=>f.chars.length===[...FOUR].length),'新句到了就出 '+say);
 });
+/* 2027-01-01 Fate/stay night REMASTERED（命运之夜 重制版）的日志：点了以后 0.38 秒文本框收起，再过 0.49 秒新页的文字、位置、文本框依次在 40 毫秒里
+   到齐，可是窗口在新页那里还没开。等它开的这 0.15 秒，淡出的旧页整页又亮了回来。没有新页的时候（打开菜单又关上）旧页照常回来 */
+for(const typewriter of [true,false])for(const late of [LATE,120])test(`翻页时文本框回来了，新页的窗口还没开：旧页不再亮回来（窗口晚 ${late} 毫秒，打字机${typewriter?'开':'关'}）`,{timeout:60000},async t=>{
+ const r=await record(t,{profile:profiles.gpu(),typewriter,late,before:START,steps:[PRESS,...box(393,false),[886,source(FOUR,3)],[903,line('g:7',FOUR,100)],[904,page(row('g:7',FOUR,100))],...box(924,true)],run:1700});if(!r)return;
+ const say=summary(r.frames),[first]=r.frames,old=new Set(first.chars),gone=r.frames.find(f=>f.t>393&&!f.chars.length);
+ assert.ok(old.size>=16&&first.tr,say);assert.ok(gone&&gone.t<886,'文本框收起时旧页走了 '+say);
+ assert.deepEqual(r.frames.filter(f=>f.t>gone.t&&(f.chars.some(c=>old.has(c))||f.tr===first.tr)).map(f=>f.t),[],'旧页又亮回来 '+say);
+ assert.ok(r.frames.at(-1).chars.length===[...FOUR].length&&r.frames.at(-1).tr,'新页画出来了 '+say);
+});
+test('打开菜单又关上，没有新页：原来的一页照常回来',{timeout:60000},async t=>{
+ const r=await record(t,{profile:profiles.gpu(),typewriter:false,before:START,steps:[...box(30,false),...box(400,true)],run:1000});if(!r)return;
+ const say=summary(r.frames);assert.ok(r.frames.some(f=>f.t<400&&!f.chars.length),say);assert.deepEqual(r.frames.at(-1).chars,r.frames[0].chars,say);
+});
 test('文字框收起又回来，没有新句：上一句稍后照样回来',{timeout:60000},async t=>{
  const r=await record(t,{profile:Profiles.profileFor({engine:'yuris',exe:'game.exe'}),typewriter:false,before:[[0,line('g:7',THREE,200)],[0,page(row('g:7',THREE,200))],[5,source(THREE,2)]],run:1500,
   steps:[[20,{type:'gamePress'}],...box(300,false),...box(700,true)]});if(!r)return;

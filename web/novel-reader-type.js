@@ -125,15 +125,15 @@ export function applyType(root, prefs, bookLang, system = []) {
 }
 
 const text = {
-  zh: { title: '字体与排版', back: '主题与设置', ja: '日文', zh: '中文', main: '正文', translation: '译文', font: '字体', size: '字号', weight: '字重', lh: '行距', track: '字距',
+  zh: { title: '字体与排版', back: '主题与设置', main: '原文', translation: '译文', font: '字体', size: '字号', weight: '字重', lh: '行距', track: '字距',
     auto: '自动', reset: '恢复默认', search: '找字体', bundled: 'MeguLit 自带', system: '系统字体', preview: '实时预览',
     ja1: '放課後の図書館は、昼間とはまるで別の場所のようだった。', zh1: '放学后的图书馆，仿佛与白天截然不同的另一个地方。',
     ja2: '「また来たんだ。今日は貸出カードを持ってきた？」', zh2: '“你又来了啊。今天带借阅卡了吗？”', none: '没有找到' },
-  en: { title: 'Fonts and typesetting', back: 'Theme and settings', ja: 'Japanese', zh: 'Chinese', main: 'Text', translation: 'Translation', font: 'Font', size: 'Size', weight: 'Weight', lh: 'Line height', track: 'Spacing',
+  en: { title: 'Fonts and typesetting', back: 'Theme and settings', main: 'Original', translation: 'Translation', font: 'Font', size: 'Size', weight: 'Weight', lh: 'Line height', track: 'Spacing',
     auto: 'Auto', reset: 'Reset', search: 'Find a font', bundled: 'Bundled with MeguLit', system: 'System fonts', preview: 'Live preview',
     ja1: '放課後の図書館は、昼間とはまるで別の場所のようだった。', zh1: '放学后的图书馆，仿佛与白天截然不同的另一个地方。',
     ja2: '「また来たんだ。今日は貸出カードを持ってきた？」', zh2: '“你又来了啊。今天带借阅卡了吗？”', none: 'No match' },
-  ja: { title: 'フォントと組版', back: 'テーマと設定', ja: '日本語', zh: '中国語', main: '本文', translation: '訳文', font: 'フォント', size: '文字サイズ', weight: '太さ', lh: '行間', track: '字間',
+  ja: { title: 'フォントと組版', back: 'テーマと設定', main: '原文', translation: '訳文', font: 'フォント', size: '文字サイズ', weight: '太さ', lh: '行間', track: '字間',
     auto: '自動', reset: '初期値に戻す', search: 'フォントを探す', bundled: 'MeguLit 同梱', system: 'システムフォント', preview: 'ライブプレビュー',
     ja1: '放課後の図書館は、昼間とはまるで別の場所のようだった。', zh1: '放学后的图书馆，仿佛与白天截然不同的另一个地方。',
     ja2: '「また来たんだ。今日は貸出カードを持ってきた？」', zh2: '“你又来了啊。今天带借阅卡了吗？”', none: '見つかりません' }
@@ -157,7 +157,7 @@ export function typeStyle() {
 .nr-type-preview p{margin:0;overflow-wrap:anywhere}
 .nr-type-preview small{font-size:12px;line-height:16px;opacity:.7}
 .nr-type-tabs{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:12px;background:var(--nr-chip)}
-.nr-type-tabs button{min-height:34px;border-radius:9px;font-size:13px}.nr-type-tabs button small{display:block;font-size:10px;opacity:.6}
+.nr-type-tabs button{min-height:34px;border-radius:9px;font-size:13px}
 .nr-type-tabs button[aria-pressed="true"]{background:var(--nr-pressed)}
 .nr-type-find{width:100%;box-sizing:border-box;padding:8px 12px;border-radius:10px;border:1px solid color-mix(in srgb,currentColor 45%,transparent);background:var(--nr-chip);color:inherit;font-size:14px}
 .nr-type-find::placeholder{color:inherit;opacity:.72}
@@ -179,12 +179,12 @@ export function typeStyle() {
 
 export function typePanel(prefs, bookLang, locale, esc) {
   const t = typeText(locale);
-  const { main } = roles(bookLang);
+  const { main, translation } = roles(bookLang);
   return `<div class="nr-panel-head"><b>${esc(t.title)}</b></div>
     <div class="nr-settings nr-panel-body nr-type" data-type-panel>
       <div class="nr-type-preview" data-type-preview aria-label="${esc(t.preview)}"><small>${esc(t.preview)}</small>
         <p data-tp="ja1" lang="ja">${esc(t.ja2)}</p><p data-tp="zh1" lang="zh">${esc(t.zh2)}</p></div>
-      <div class="nr-type-tabs" role="group">${TYPE_KEYS.map(key => `<button type="button" data-type-tab="${key}" aria-pressed="${key === main}">${esc(t[key])}<small>${esc(key === main ? t.main : t.translation)}</small></button>`).join('')}</div>
+      <div class="nr-type-tabs" role="group">${[main, translation].map(key => `<button type="button" data-type-tab="${key}" aria-pressed="${key === main}">${esc(key === main ? t.main : t.translation)}</button>`).join('')}</div>
       <input class="nr-type-find" type="search" data-type-find placeholder="${esc(t.search)}" aria-label="${esc(t.search)}" spellcheck="false">
       <div class="nr-type-fonts" data-type-fonts></div>
       ${FIELDS.map(field => `<div class="nr-type-field" data-type-field="${field.key}"><span>${esc(t[field.key])}</span>

@@ -523,8 +523,21 @@
  addEventListener('resize',place);
  const source=b.onSourceText,status=b.galStatus;
  let owner;
+ /* 2027-01-01 (うたわれるもの 散りゆく者への子守唄（传颂之物 致逝者的摇篮曲）): Enter went on with the card open, and the card stood over the next sentence.
+    The player's own press (gamePress) and a new sentence after it close the card. A sentence that comes by itself (auto mode) leaves it, for it is being
+    read; so does a card at work: an Anki card on its way, a list or a field of it in use */
+ let heard=null,wentOn=false;
+ const atWork=()=>!!card&&(!!card.querySelector('.megulit-anki-button[data-state=busy]')||card.contains(document.activeElement)&&document.activeElement.matches('input,select,textarea')||!!document.querySelector('.mg-select-pop'));
+ function newSentence(m){
+  const text=m.hookSource.replace(/\s+/g,''),sequence=m.hookSequence,was=heard;if(!text)return;heard={text,sequence};
+  if(!was||was.text===text&&was.sequence===sequence)return;
+  /* the same sentence, longer or told again whole */
+  if(was.text!==text&&(text.startsWith(was.text)||was.text.startsWith(text)))return;
+  if(wentOn&&gameCard&&card&&!atWork())close();wentOn=false;
+ }
  b.onSourceText=text=>{if(current&&!gameCard&&!gameTicket&&text.trim()!==current.text.trim())close();source?.(text);};
  b.galStatus=m=>{
+  if(m.type==='gamePress')wentOn=!!card;else if(typeof m.hookSource==='string')newSentence(m);
   const next=m.type==='bound'&&m.gameProcessId?[m.gameProcessId,m.gameStarted,m.gameHwnd].join(':'):null;
   const reset=m.bound===false||m.type==='gameClosed'||m.gameAttached===false||m.hookActive===false||
    m.hookRecovering===true||(next&&owner&&next!==owner);

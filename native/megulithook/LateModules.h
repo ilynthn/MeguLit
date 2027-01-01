@@ -17,9 +17,9 @@ namespace LateModules
 
 	inline bool Held()
 	{
-		wchar_t name[48];
-		wsprintfW(name, L"MeguLitHold-%lu", GetCurrentProcessId());
-		HANDLE hold = OpenEventW(SYNCHRONIZE, FALSE, name);
+		// not through user32's formatting: the text hooks listen to it, and the name was read as a line of the game
+		const std::wstring name = L"MeguLitHold-" + std::to_wstring(GetCurrentProcessId());
+		HANDLE hold = OpenEventW(SYNCHRONIZE, FALSE, name.c_str());
 		if (hold)
 			CloseHandle(hold);
 		return hold != nullptr;

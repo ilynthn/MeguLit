@@ -24,9 +24,9 @@ class HookControl{
   if(!['read','euphoria474','embed','off'].includes(profile))return;
   const h=this.host;
   if(profile==='euphoria474'&&h.state.hookExact474!==true){this.status({hookCheckState:'unsupported',hookCheckMessage:'此游戏版本不匹配，YU-RIS 0.474 隐藏没有启动'});return;}
-  if(profile==='embed'&&!h.hooks.kemcoOwnsText&&!h.hooks.state.hookThreads.some(t=>t.embeddable)){this.status({hookCheckState:'unsupported',hookCheckMessage:'还没有支持内嵌的文本流，先启动通用读取并推进一句'});return;}
+  const known=h.hooks.gpuKnown?.()===true;if(profile==='embed'&&!h.hooks.kemcoOwnsText&&!known&&!h.hooks.state.hookThreads.some(t=>t.embeddable)){this.status({hookCheckState:'unsupported',hookCheckMessage:'还没有支持内嵌的文本流，先启动通用读取并推进一句'});return;}
   if(this.styleCalibration&&this.styleTimer)this.finishStyleSync(false,true);
-  this.lastVisualLine=null;this.running=profile!=='off';this.plan=profile;this.baseline=false;this.baselineMisses=0;this.missSequence=null;this.seq=0;const styleIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');this.styleCalibration=!!(force&&!h.hooks.remembered/* E520 */&&this.autoStyleNeedsReveal()&&h.styleSync&&!h.styleSync.latest&&this.styleCalibrationIdentity!==styleIdentity);if(this.styleCalibration)force=false;h.hooks.onGiveWayCapped=()=>this.giveWayCapped();h.hooks.preflight=this.running&&profile!=='read'&&!force&&!h.hooks.remembered;
+  this.lastVisualLine=null;this.running=profile!=='off';this.plan=profile;this.baseline=false;this.baselineMisses=0;this.missSequence=null;this.seq=0;const styleIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');this.styleCalibration=!!(force&&!h.hooks.remembered/* E520 */&&!known&&this.autoStyleNeedsReveal()&&h.styleSync&&!h.styleSync.latest&&this.styleCalibrationIdentity!==styleIdentity);if(this.styleCalibration)force=false;h.hooks.onGiveWayCapped=()=>this.giveWayCapped();h.hooks.preflight=this.running&&profile!=='read'&&!force&&!h.hooks.remembered&&!known;
   h.send({type:'hookVerifyCancel'});
   this.autoOcr=false;const userOcr=false;/* 2026-11-12 (user) OCR never covers the original */
   h.save({...h.preferences,bindEnabled:true,maskMode:userOcr?'local':'hook',maskModeSource:userOcr?'user':'',hookProfile:profile});
@@ -208,8 +208,11 @@ class HookControl{
   // A hiding plan carried over from another game (the plan is saved) stays only while this game offers a stream
   // that can be embedded; once its streams carry text and none can, fall back below instead of leaving the
   // original visible.
-  if(hiding&&(t||!threads.some(x=>x.selected&&x.sample))){const selected=threads.find(x=>x.selected);if(t&&t.id!==selected?.id&&(separate||selected&&(streamRank(t)>streamRank(selected)||t===foreignPicked))){h.hooks.preferredThread=t.id;h.hooks.select?.(t.id);}return;}
+  /* the graphics layer hides from a place it knows, whatever the stream can do (core/gpu-known.cjs) */
+  const known=h.hooks.gpuKnown?.()===true;
+  if(hiding&&(t||known||!threads.some(x=>x.selected&&x.sample))){const selected=threads.find(x=>x.selected);if(t&&t.id!==selected?.id&&(separate||selected&&(streamRank(t)>streamRank(selected)||t===foreignPicked))){h.hooks.preferredThread=t.id;h.hooks.select?.(t.id);}return;}
   if(hiding&&separate&&!t)return;
+  if(!t&&known){if(explicit||h.state.bound&&h.state.coverEnabled!==false){h.hooks.probeHide?.(true);this.start('embed',p.hookFast!==false);}return;}
   if(hiding)this.start('read');
   if(!t){if(this.plan==='off')this.start('read');
    // Streams carry text but none can be embedded: this game is covered by OCR instead.
@@ -244,10 +247,12 @@ class HookControl{
   this.styleCalibrationIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');if(this.styleCalibration)this.finishStyleSync(false,true);
   if(!h.hooks.preflight&&this.baseline)return true;this.baseline=true;h.hooks.preflight=false;this.stage='switching';h.hooks.configure(h.preferences,h.state);
   this.status({hookBaselineVerified:true,hookCheckState:'switching',hookCheckMessage:h.hooks.remembered?.origin==='seed'?'作品配置已给出剧情台词流，从第一句开始替换':'上次内嵌成功的设置已恢复，从第一句开始替换'});return true;}
+ /* where the text stands is known from an earlier start: the hide comes on before the first sentence */
+ gpuKnown(){const p=this.host.preferences;if(!this.running||p.hookHide===false||!p.hookAutoStart)return false;if(['embed','euphoria474'].includes(this.plan))return this.remembered();this.apply();return true;}
  modeChanged(){const h=this.host,active=h.state.bound&&h.state.coverEnabled!==false;if(!active)h.hooks.probeHide?.(false);if(!active&&this.styleCalibration)this.finishStyleSync(false,true);if(this.running&&this.plan!=='read'&&!active){this.baseline=false;this.status({hookBaselineVerified:false,hookVisualVerified:false,hookCheckState:'reading',hookCheckMessage:'隐藏已关闭，约 3 秒后换下一句恢复原文'});}else if(this.running&&this.plan!=='read'&&active&&!this.baseline){
    // Style sampling already ran (or timed out) for this game process: do not gate hiding on the visual baseline
    // again, or games whose text OCR never matches would stay unhidden after every mode switch.
    const sampled=this.styleCalibrationIdentity===String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');
-   const fast=!!h.hooks.remembered||h.preferences.hookFast!==false&&(!this.autoStyleNeedsReveal()||!h.styleSync||!!h.styleSync.latest||sampled);h.hooks.preflight=!fast;h.hooks.configure(h.preferences,h.state);this.status(fast?{hookCheckState:'switching',hookCheckMessage:'隐藏已恢复，约 3 秒后从下一句开始生效'}:{hookCheckState:'baseline',hookCheckMessage:'准备隐藏，先推进一句检查原文位置'});}}
+   const fast=!!h.hooks.remembered||h.hooks.gpuKnown?.()===true||h.preferences.hookFast!==false&&(!this.autoStyleNeedsReveal()||!h.styleSync||!!h.styleSync.latest||sampled);h.hooks.preflight=!fast;h.hooks.configure(h.preferences,h.state);this.status(fast?{hookCheckState:'switching',hookCheckMessage:'隐藏已恢复，约 3 秒后从下一句开始生效'}:{hookCheckState:'baseline',hookCheckMessage:'准备隐藏，先推进一句检查原文位置'});}}
 }
 module.exports={HookControl};

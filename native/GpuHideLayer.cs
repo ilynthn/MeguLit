@@ -12,7 +12,7 @@ using System.IO;
 using System.Threading;
 public static partial class HookBridge {
  static readonly object GpuGate=new object();static StreamWriter GpuCtlPipe;static bool GpuSent,GpuLoaded;static string GpuApis="";static string GpuStream="";
- static bool GpuBodyRecheck,GpuIndexRead,GpuDrawBatches,GpuFollowText,GpuPageAdds,GpuTargetMap,GpuRemember;
+ static bool GpuBodyRecheck,GpuIndexRead,GpuDrawBatches,GpuFollowText,GpuPageAdds,GpuTargetMap,GpuRemember,GpuInk;
  /* hide.gpuRemember: where the DLL found the line's glyphs in an earlier start of this exe (core/engine-learned.cjs keeps it), told to it once a connection,
     so the first line of this one is left out too. The DLL checks it against what the game draws and says `known none` where it does not hold. */
  static string GpuKnown="";
@@ -44,13 +44,17 @@ public static partial class HookBridge {
    GpuSend(on?"OPT bodyRecheck 1":"OPT bodyRecheck 0");
   }
  }
+ /* hide.gpuHoldKnown: with a place known from an earlier start the DLL keeps the text there out for a moment before the first line of this start has
+    come, and only while the original is to be hidden */
+ static volatile bool ProfileGpuHoldKnown;static bool GpuHoldKnown;
+ static void SyncGpuHoldKnown(){SetGpuOption(ref GpuHoldKnown,"holdKnown",ProfileGpuHoldKnown&&ReplacementEnabled);}
  static void SetGpuOption(ref bool option,string name,bool on){lock(GpuGate){if(option==on)return;option=on;GpuSend("OPT "+name+(on?" 1":" 0"));}}
  /* hide.gpuHoldLine: the DLL lets go of a line 60 s after the last push (its guard against a MeguLit that stopped answering). While the line
     is still armed here it is pushed again every 30 s, so a line read for longer than a minute stays hidden. */
  static volatile bool ProfileGpuHold;static string GpuArmedLine="";static DateTime GpuArmedAt;
  /* the line on screen, armed again as soon as the original is to be hidden again (Alt+H back): the game sends no new line for it. */
  static volatile string GpuLastText="";
- static void GpuHold(DateTime now){string last=GpuLastText;if(ProfileGpuHold&&!GpuSent&&!SkipHeld&&!String.IsNullOrEmpty(last)&&GpuWanted())GpuLine(last);lock(GpuGate){if(ProfileGpuHold&&GpuSent&&GpuArmedLine!=""&&(now-GpuArmedAt).TotalSeconds>=30){GpuArmedAt=now;GpuSend(GpuArmedLine);}}}
+ static void GpuHold(DateTime now){SyncGpuHoldKnown();string last=GpuLastText;if(ProfileGpuHold&&!GpuSent&&!SkipHeld&&!String.IsNullOrEmpty(last)&&GpuWanted())GpuLine(last);lock(GpuGate){if(ProfileGpuHold&&GpuSent&&GpuArmedLine!=""&&(now-GpuArmedAt).TotalSeconds>=30){GpuArmedAt=now;GpuSend(GpuArmedLine);}}}
  static void GpuControlConnected(StreamWriter writer){
   lock(GpuGate){
    GpuCtlPipe=writer;GpuSent=false;GpuLittlecheeseMode=-1;GpuSact2Mode=null;
@@ -61,6 +65,8 @@ public static partial class HookBridge {
    if(GpuPageAdds)GpuSend("OPT pageAdds 1");
    if(GpuTargetMap)GpuSend("OPT targetMap 1");
    if(GpuRemember)GpuSend("OPT remember 1");
+   if(GpuInk)GpuSend("OPT ink 1");
+   if(GpuHoldKnown)GpuSend("OPT holdKnown 1");
    if(GpuKnown!="")GpuSend("KNOWN "+GpuKnown);
   }
  }
@@ -86,8 +92,11 @@ public static partial class HookBridge {
     ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuRemember\":true}"));
     SetGpuKnown("v=1 a=\"");SetGpuKnown("v=1 rt=800,600");SetGpuKnown("v=1 rt=800,600");
     GpuControlConnected(writer);GpuReport("ToMe_GPUHIDE known none");GpuControlConnected(writer);
+    bool asked=ReplacementRequested,chinese=HookTarget.ChineseText;HookTarget.ChineseText=false;ReplacementEnabled=true; /* hidden: kept out before the first line; shown by the reader: not */
+    ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"gpuHoldKnown\":true,\"gpuInk\":true}"));GpuControlConnected(writer);
+    ReplacementEnabled=false;GpuHold(DateTime.UtcNow);GpuControlConnected(writer);ReplacementRequested=asked;HookTarget.ChineseText=chinese;
     return System.Text.Encoding.UTF8.GetString(commands.ToArray())==
-     "OPT bodyRecheck 1\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT pageAdds 1\nOPT targetMap 1\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT pageAdds 1\nOPT targetMap 1\nOPT indexRead 0\nOPT drawBatches 0\nOPT followText 0\nOPT pageAdds 0\nOPT targetMap 0\nOPT remember 1\nKNOWN v=1 rt=800,600\nOPT remember 1\nKNOWN v=1 rt=800,600\nOPT remember 1\n";
+     "OPT bodyRecheck 1\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT bodyRecheck 1\nOPT bodyRecheck 0\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT pageAdds 1\nOPT targetMap 1\nOPT indexRead 1\nOPT drawBatches 1\nOPT followText 1\nOPT pageAdds 1\nOPT targetMap 1\nOPT indexRead 0\nOPT drawBatches 0\nOPT followText 0\nOPT pageAdds 0\nOPT targetMap 0\nOPT remember 1\nKNOWN v=1 rt=800,600\nOPT remember 1\nKNOWN v=1 rt=800,600\nOPT remember 1\nOPT remember 0\nOPT ink 1\nOPT holdKnown 1\nOPT ink 1\nOPT holdKnown 1\nOPT holdKnown 0\nOPT ink 1\n";
    }finally{
     lock(GpuGate){GpuCtlPipe=null;GpuKnown="";}
     ApplyProfile(null);

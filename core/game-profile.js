@@ -5,7 +5,7 @@
  const textLayerLabels={
   translationBlurRadius:['译文模糊程度（px）','Translation blur (px)','訳文のぼかし（px）'],
   translationOpacity:['译文透明度','Translation opacity','訳文の不透明度'],
-  japaneseOpacity:['日文原文透明度','Japanese opacity','日本語原文の不透明度'],
+  japaneseOpacity:['原文透明度','Original text opacity','原文の不透明度'],
   nameOpacity:['人名透明度','Speaker name opacity','話者名の不透明度'],
   rubyOpacity:['注音透明度','Furigana opacity','ふりがなの不透明度'],
   choiceJpOpacity:['选项原文透明度','Choice text opacity','選択肢原文の不透明度'],

@@ -71,7 +71,7 @@ export function estimateLines(values,locale,meter=EMPTY){
   const lead=e.context?({zh:'前文只作为参考发给这个引擎，不计入用量。',en:'The previous lines go to this engine as reference only and are not billed. ',ja:'文脈は参考として送るだけで、利用量には数えません。'})[locale]
    :({zh:'这个引擎不参考前文，句数和字数上限对它不起作用。',en:'This engine is not sent previous lines, so the line count and character budget do not apply. ',ja:'このエンジンには文脈を送らないため、文数と文字数上限は影響しません。'})[locale];
   const how=e.measured?({zh:`机器翻译按字数计量，不按 token（按你最近 ${e.measured} 句实测）`,en:`Machine translation counts characters, not tokens (measured on your last ${e.measured} lines)`,ja:`機械翻訳はトークンではなく文字数で数えます（最近の ${e.measured} 文の実測）`})[locale]
-   :({zh:`机器翻译按字数计量，不按 token（估算：按一句 ${e.chars} 个日文字）`,en:`Machine translation counts characters, not tokens (an estimate for a ${e.chars}-character line)`,ja:`機械翻訳はトークンではなく文字数で数えます（見積もり：1 文 ${e.chars} 文字として）`})[locale];
+   :({zh:`机器翻译按字数计量，不按 token（估算：按一句 ${e.chars} 个原文字）`,en:`Machine translation counts characters, not tokens (an estimate for a line of ${e.chars} original characters)`,ja:`機械翻訳はトークンではなく文字数で数えます（見積もり：原文 1 文 ${e.chars} 文字として）`})[locale];
   return [numbers,lead+how];
  }
  if(!e.context)return [({zh:'当前引擎不参考前文（或已关闭上下文翻译），句数和字数上限对它不起作用',en:'This engine is not sent previous lines (or context translation is off); the line count and character budget do not apply',ja:'このエンジンには文脈を送りません（または文脈翻訳がオフ）。文数と文字数上限は影響しません'})[locale]||''];

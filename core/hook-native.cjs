@@ -7,7 +7,7 @@ const Profiles=require('./profiles/index.cjs');
 const {spansForLine}=require('./source-color-spans.cjs');
 const {dialogueQuotes}=require('./translation-format.cjs');
 const RenpyAdvSource=require('./renpy-adv-source.cjs');
-const EngineLines=require('./engine-lines.cjs'),GlyphLook=require('./glyph-look.cjs');
+const EngineLines=require('./engine-lines.cjs'),GlyphLook=require('./glyph-look.cjs'),GpuKnown=require('./gpu-known.cjs');
 const {parseGlyphPos,fillPlaces}=require('./gpu-glyph-pos.cjs');const {identifierNoise}=require('./text-noise.cjs');const {ChoiceCapture,placeChoices,SYMBOL_OPTION}=require('./choice-capture.cjs');const {DoubleLine}=require('./double-line.cjs');
 /* #148 (WHITE ALBUM2, AQUAPLUS: phone lines came as 「<F16「やぁ…」>」): inline engine tags of one ASCII letter (+ up to 3
    digits) wrapped straight around Japanese text are unwrapped for every engine; <R漢字|かな> keeps its base. HTML-like tags
@@ -239,7 +239,7 @@ class HookNative{
   /* 2026-12-22 the bridge's own switches for a game nobody calibrated (core/profiles/defaults.cjs): off unless the profile turns them on */
   if(this.profile?.hide?.engineResync===true)profile.engineResync=true;
   if(this.profile?.hide?.gpuByConvertedText===true)profile.gpuByConvertedText=true;
-  for(const key of ['gpuIndexRead','gpuDrawBatches','gpuHoldLine','gpuFollowText','gpuRemember','gpuPageAdds','gpuTargetMap','twoDotLine'])if(this.profile?.hide?.[key]===true)profile[key]=true;
+  for(const key of ['gpuIndexRead','gpuDrawBatches','gpuHoldLine','gpuFollowText','gpuRemember','gpuHoldKnown','gpuInk','gpuPageAdds','gpuTargetMap','twoDotLine'])if(this.profile?.hide?.[key]===true)profile[key]=true;
   if(this.profile?.source?.labelRecheck===true)profile.labelRecheck=true;
   if(this.profile?.choice?.numbered===true)profile.numberedOptions=true;
   if(this.profile?.source?.typedStream===true)profile.typedStream=true;
@@ -658,7 +658,8 @@ class HookNative{
    /* Text architecture ③ (core/text-paths.cjs): a char-rect record from an engine path; hidden only once the game side confirmed it */
    if(m.type==='hookGuestPlace'){require('./yuzu-placement.cjs').receive(this,m);return;}
    if(m.type==='hookChars'){this.charRects(m.line);return;}
-   {const Learned=require('./engine-learned.cjs'),text=m.type==='hookLearned'?String(m.text||''):m.type==='hookEngineDraw'?Learned.said(m.line):'';if(text){Learned.keep(this,m.type==='hookLearned'?m.layer:m.engine,text);return;}}
+   {const Learned=require('./engine-learned.cjs'),text=m.type==='hookLearned'?String(m.text||''):m.type==='hookEngineDraw'?Learned.said(m.line):'';if(text){Learned.keep(this,m.type==='hookLearned'?m.layer:m.engine,text);if(m.type==='hookLearned'&&m.layer==='gpu'&&text==='none')GpuKnown.refuse(this,'the game does not draw there');return;}}
+   if(m.type==='hookGpuHide'&&m.state==='hit')GpuKnown.heard(this);
    {const ready=m.type==='hookEngineDraw'&&/ ready(?: stream=(own))?$/.exec(m.line);if(ready){require('./engine-body.cjs').ready(this,m.engine,!!ready[1]);return;}}
    if(m.type==='hookEngineDraw'&&/^ToMe_DRAWRUN engine=[a-z]+ lost$/.test(m.line)){require('./engine-body.cjs').lost(this,m.engine);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='unity'){require('./unity-lines.cjs').receive(this,m.line);return;}
@@ -947,6 +948,7 @@ class HookNative{
   if(rec.engine==='alicesoft')this.aliceLine(rec);
   if(rec.typing){if(rec.hidden&&rec.rects.length){this.lineOnPage(rec);this.emit({...rec,at:this.now()});this.aliceTyped(rec);}return;}
   /* before drawnSeen: that hands over a line held until it is drawn */
+  if(rec.engine==='gpu'&&rec.hidden&&rec.text)GpuKnown.heard(this);
   if(rec.engine==='gpu'&&rec.old!==true)this.gpuStands=rec.hidden&&rec.text?{pid:this.gamePid?.()||0,text:HookNative.flat(rec.text)}:null;
   this.drawLog(raw);if(require('./engine-draw.cjs').routeOf(rec)!=='ui'){if(rec.text){if(rec.engine!=='gpu')require('./page-line.cjs').drew(this,rec.text);this.drawnSeen(rec.text,rec.engine==='gpu'?'gpu':'engine',rec);if(rec.hidden!==true)this.gameDrewAgain(rec.engine);}else this.drawnProof?.cleared(rec.engine,rec.line);}/* engine-draw (docs/engine-draw-protocol.md): a UI item (name, choice, button, menu, system) is annotated beside its box, never hidden or replaced; a dialogue line may ask for its in-game replacement */if(require('./engine-draw.cjs').routeOf(rec)==='ui'){/* a web name / choice the engine layer hid with the line (draw.webUiHide): drawn in place by the reader (core/web-ui-text.cjs) *//* page.lineWithoutWait without draw.roles: the options are the game's own text; the page keeps its translations off them, and each whole one gets its translation beside it */if(rec.engine==='krkr'&&rec.role==='choice'&&Profiles.get(this.profile,'page.lineWithoutWait',false)===true&&Profiles.get(this.profile,'draw.roles',false)!==true){const id=String(rec.id||'').replace(/\.$/,'');this.emit({...rec,id,type:'hookOptionRow'});if(id===String(rec.id||''))this.emit({...rec,type:'hookDrawUi',beside:true});return;}if(!require('./web-ui-text.cjs').receive(this,rec))this.emit({...rec,type:'hookDrawUi'});return;}/* a dialogue line with its boxes; a name plate or a choice says nothing about where the text is *//* the GPU layer matches quads by their number: of a character or two (the first of a typewriter, flushed on its own) any button fits, and that says nothing about the lines */if(rec.rects?.length&&(rec.engine!=='gpu'||[...String(rec.text||'').replace(/\s/g,'')].length>=GPU_TELLS))this.layoutNotNeeded(rec.engine==='gpu'?'gpu':'engine');if(rec.engine==='krkr')this.krkrLine(rec);this.nativeLineRuby(rec);this.engineDrawLine(rec);const gate=this.charGates||(this.charGates=new Map());if(!gate.has(rec.engine))gate.set(rec.engine,new tp.HiddenGate());rec.hidden=gate.get(rec.engine).report(rec)&&rec.hidden;rec.at=this.now();if(!this.textPathActive&&(rec.engine==='unity'||rec.engine==='web')){this.textPathActive=true;this.syncGlyphMode?.();}this.emit(rec);
   this.lineOnPage(rec);this.pageStands(rec);
@@ -1100,13 +1102,20 @@ class HookNative{
   const seen=this.chineseSamples||(this.chineseSamples=new Map());
   for(const t of threads){const x=String(t.sample||'').trim();if(!HookNative.chineseProse(x))continue;let set=seen.get(t.id);if(!set){if(seen.size>50)seen.delete(seen.keys().next().value);set=new Set();seen.set(t.id,set);}set.add(x);
    if(set.size>=3){this.trace('unselected stream '+t.id+' carries Chinese prose');for(const line of [...set].slice(-3))this.languageCheck(line);return;}}}catch{}}
+ /* words only Chinese has (language-tracks.cjs foreignLine) and two characters no Japanese code page holds: no name, no short line, no old
+    character form of a Japanese text passes for it */
+ static surelyChinese(text){const t=String(text||'');return HookNative.chineseProse(t)&&require('./language-tracks.cjs').foreignLine(t)&&
+  new Set((t.match(/[一-鿿]/g)||[]).filter(c=>!HookNative.sjis.has(c))).size>=2;}
  static chineseProse(text){const t=String(text||'');if(!t||t.length>400||/[぀-ヿ｡-ﾟ]/.test(t))return false;const han=t.match(/[一-鿿]/g)||[];if(han.length<6)return false;
   if(!HookNative.sjis){const dec=new TextDecoder('shift_jis'),set=new Set();for(let a=0x81;a<=0xfc;a++)for(let b=0x40;b<=0xfc;b++){const c=dec.decode(Buffer.from([a,b]));if(c.length===1&&c!=='�')set.add(c);}HookNative.sjis=set;}
   return han.filter(c=>!HookNative.sjis.has(c)).length>=1&&!HookNative.sjisAsGbk(t);}
  /* never "game hidden, nothing drawn" (2026-11-16): three story-length lines in a row on the selected stream without kana that the script cannot map back to Japanese → stop hiding; the first kana line turns hiding back on */
  japaneseGuard(text,verifiedBody=false){try{const t=String(text||'').replace(/%l[^;%]*;[^%]*%l;/g,'');const letters=(t.match(/[一-鿿㐀-䶿A-Za-zÀ-ɏ가-힯]/g)||[]).length;const kana=/[ぁ-ヺｦ-ﾝ]/.test(t);if(!verifiedBody&&!kana&&letters<6)return;const before=this.noJapaneseSource===true&&this.noJapanesePid===this.pid;
-  if(verifiedBody||kana||this.foreignJapanese(t)){this.kanalessRun=0;if(before){this.noJapaneseSource=false;this.trace(verifiedBody?'verified study dialogue: hiding allowed':'japanese line again: hiding allowed');this.reapplyConfig();}return;}
-  this.kanalessRun=(this.kanalessRun||0)+1;if(this.kanalessRun>=3&&!before){this.noJapaneseSource=true;this.noJapanesePid=this.pid;this.trace('selected stream has no Japanese: the game keeps its own text');this.reapplyConfig();/* #307/#311: say why, once, with the existing notice (a Chinese patch or a non-Japanese language), when the language checks did not raise one */if(!this.state?.sourceChinese&&!this.state?.sourceForeign){const han=(t.match(/[一-鿿]/g)||[]).length;this.notify(han>=4?{sourceChinese:true,hookMessage:'检测到游戏剧本目前没有日文原文（可能装了汉化补丁），MeguLit 不会隐藏游戏原字。请用「工具 → 汉化版换回日文」切回日文后再开隐藏'}:{sourceForeign:true,hookMessage:'检测到游戏目前显示的不是日文，MeguLit 不会隐藏游戏原字。请在游戏设置或 Steam（游戏属性 → 语言）里切换成日文后继续'});}}}catch{}}
+  if(verifiedBody||kana||this.foreignJapanese(t)){this.kanaPid=this.pid;this.kanalessRun=0;if(before){this.noJapaneseSource=false;this.trace(verifiedBody?'verified study dialogue: hiding allowed':'japanese line again: hiding allowed');this.reapplyConfig();}return;}
+  /* 2027-01-01 (この青空に約束を― Refine（青空下的约定 Refine）, a release in Chinese only): three lines were hidden, given readings and translated from Chinese to
+     Chinese first. A line that is Chinese beyond doubt needs no second one, as long as this game has shown no Japanese: in a Japanese script it is a
+     character speaking Chinese, and the count of three holds */
+  this.kanalessRun=(this.kanalessRun||0)+1;if((this.kanalessRun>=3||this.kanaPid!==this.pid&&HookNative.surelyChinese(t))&&!before){this.noJapaneseSource=true;this.noJapanesePid=this.pid;this.trace('selected stream has no Japanese: the game keeps its own text');this.reapplyConfig();/* #307/#311: say why, once, with the existing notice (a Chinese patch or a non-Japanese language), when the language checks did not raise one */if(!this.state?.sourceChinese&&!this.state?.sourceForeign){const han=(t.match(/[一-鿿]/g)||[]).length;this.notify(han>=4?{sourceChinese:true,hookMessage:'检测到游戏剧本目前没有日文原文（可能装了汉化补丁），MeguLit 不会隐藏游戏原字。请用「工具 → 汉化版换回日文」切回日文后再开隐藏'}:{sourceForeign:true,hookMessage:'检测到游戏目前显示的不是日文，MeguLit 不会隐藏游戏原字。请在游戏设置或 Steam（游戏属性 → 语言）里切换成日文后继续'});}}}catch{}}
  reapplyConfig(){try{if(this.preferences&&this.windowState)this.configure(this.preferences,this.windowState);}catch{}}
  languageCheck(text){try{const t=String(text||'').replace(/%l[^;%]*;[^%]*%l;/g,'');if(!t.trim())return;
   /* 2026-11-13 (user: DDLC Plus in English showed nothing and said nothing): three story-length lines in a row with no
@@ -1248,7 +1257,7 @@ class HookNative{
  }
  publishOcrLine(text,items,ocrRect,notice=false,movie=false){
   const O=this.ocr,before=this.state?.hookSequence;
-  this.trace((movie?'movie track line ':'ocr line ')+JSON.stringify(text.slice(0,40)));O.lastText=text;
+  this.trace((movie?'movie track line ':'ocr line ')+JSON.stringify(text.slice(0,40)));O.lastText=text;this.ocrMovie=movie;
   this.source({type:'hookSource',text,origin:'ocr',hookActive:true,...(notice?{[OCR_NOTICE]:true}:{}),...(ocrRect?{ocrRect}:{})},'ocr');
   const groups=new Set(items.filter(it=>!it.once).map(it=>it.id));
   O.current=this.state?.hookSequence!==before&&this.state?.hookSourceOrigin==='ocr'?{groups,sequence:this.state.hookSequence,shownAt:this.now(),notice,movie}:null;
@@ -1731,6 +1740,7 @@ class HookNative{
      and code-page mojibake stay unreadable there. */
   /* user: 「按照剧本来上遮罩防止误杀」 - a line the game's own script holds exactly is its text, whatever it looks like */
   if(m.sourceName===require('./engine-body.cjs').OWN_STREAM&&typeof m.text==='string')m={...m,text:require('./engine-body.cjs').unfolded(this,m.text)};
+  if(typeof m.text==='string'&&m.origin!=='history'&&m.origin!=='ocr'){const text=require('./engine-body.cjs').standingOnly(this,m.text);if(text!==m.text)m={...m,text};}
   let scripted=false;if(typeof m.text==='string'&&this.originalText){try{const r=this.resolveSource(String(m.text).trim());scripted=!!r&&r.status==='exact';}catch{}}
   const pageParts=this.filterHookRedraws()?this.pageScriptParts(m.text):[];
   const authored=semanticBody||pageParts.length===1||pageParts.length>1&&this.pageNvl();
@@ -1851,7 +1861,7 @@ class HookNative{
      selectedHook(m)&&m.origin!=='history'&&m.hookActive===true&&m.sourceCode&&m.sourceCode===this.lastSourceStream&&
      !L.active&&!L.held&&!this.engineLog?.open&&this.scriptSync?.nextLiteralBody(this.lastSource,text);
    L.glued=null;
-   if(!nextBody&&!loaded&&!L.seen.has(key)&&key.length>=12&&quiet&&HookNative.gluedLines(key,recent)&&this.pageTurnedTo?.(text)!==true){
+   if(!nextBody&&!loaded&&!L.seen.has(key)&&key.length>=12&&quiet&&HookNative.gluedLines(key,recent,true)&&this.pageTurnedTo?.(text)!==true){
     L.progressAt=progressWas; /* a replay is no progress of the story */
     if(!L.active){L.active=true;L.held=null;L.under=require('./page-line.cjs').logOpened(this,key);this.trace('native log detected (earlier lines glued in one text); reading paused');this.notify({hookNativeLog:true});}
     clearTimeout(L.timer);L.timer=setTimeout(()=>end(true),1500);L.timer.unref?.();
@@ -2239,6 +2249,8 @@ class HookNative{
     until the next line even when the hide comes on meanwhile. Write-back engines report no per-character draw (hookCharRects) and no
     glyph dots that could say so; this flag goes with the line (hookSourceShownByGame) and core/overlay-placement.cjs tells the reader. */
  sourceShownByGame(origin,preview){
+  /* 2027-01-01 (Fate/stay night REMASTERED, first start): a line read off the picture stands on the picture. The reader drew a second one next to it */
+  if(origin==='ocr'&&!preview&&this.ocrMovie!==true&&this.profile?.placement?.calibrateThenHide===true)return true;
   if(preview||origin&&origin!=='live')return false;
   if(this.enabled===true&&this.preferences?.hookHide!==false)return false;
   return this.hidingWanted!==true&&!(this.sourceHideWanted()>0);
@@ -2431,6 +2443,8 @@ class HookNative{
   this.pageText?.reset();this.hookRecent=[];this.recentSources=[];this.loopGuard=null;this.lastSource='';this.lastSourceAt=0;
   this.select(id);this.layoutLate=this.identity;
  }
+ /* the graphics layer knows from an earlier start where this exe's text stands: nothing is to be learned first (core/gpu-known.cjs) */
+ gpuKnown(){return GpuKnown.known(this);}
  layoutFor(){
   /* a page the engine itself reports; what the screen locator took a page or a line for (ocr) is no place to draw at */
   const page=this.pageMode?.mode==='nvl'&&this.pageMode.engine!=='ocr'||this.profile?.page?.flowPage===true
@@ -2438,7 +2452,7 @@ class HookNative{
       place to learn, and the sentences above are still there with the hide on, which read as a hide that does not work (魔法使いの夜: the original
       came back and the reader's lines went). VNDB's word and the script's page guess (flowPage without _flowPage) say too little for this */
    ||this._flowPage===true&&this.flowPage===true;
-  if(this.profile?.placement?.calibrateThenHide!==true||this.layoutOther||this.engineOwnsText||page||this.textPathActive)return null;
+  if(this.profile?.placement?.calibrateThenHide!==true||this.layoutOther||this.engineOwnsText||page||this.textPathActive||this.gpuKnown())return null;
   /* the layout file is this exe's (services/self-check-live.cjs binds it once the program's hash is known, for this run of the game) */
   const game=this.layoutGame(),bound=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;
   let old=this.layoutLearn&&this.layoutLearn.identity===this.identity?this.layoutLearn:null;
@@ -2547,7 +2561,7 @@ class HookNative{
  layoutLine(text){
   const late=this.layoutLate===this.identity;this.layoutLate=null;
   this.lineHidden=this.enabled===true&&!this.preflight&&!late;if(this.lineHidden)this.gameLine=false;
-  this.placesDue(text);
+  this.placesDue(text);GpuKnown.line(this);
   const learn=this.layoutFor(),client=this.layoutClient();if(!learn||!client){this.layoutHold(!learn&&require('./engine-body.cjs').notYet(this));return;}
   /* what the hide left undone on the line before is no matter of this one: it came while the hide was off, so the game draws it. Only a
      hook that skips the game's own draws may go on skipping (KiriKiri 2 without KAG); there the reader waits until the game was seen drawing */
@@ -3015,9 +3029,12 @@ class HookNative{
   if(late&&!this.nameLateTimer){this.nameLateTimer=setTimeout(()=>{this.nameLateTimer=null;this.resolveLateName();},60);this.nameLateTimer.unref?.();}}
  static pickAuxName(A){const count=new Map();for(const x of A)count.set(x.text,(count.get(x.text)||0)+1);let best=null;for(const x of A)if(!best||count.get(x.text)>=count.get(best.text))best=x;return best;}
  /* the text is exactly some of these lines, one after the other (their keys: no white space), and at least two of them are sentences of
-    GLUED_SENTENCE characters or more. `lines` is the short list of lines read lately, so the walk is a few string compares */
- static gluedLines(key,lines){const n=key.length,own=[...new Set(lines)].filter(l=>typeof l==='string'&&l.length>=2&&l.length<=n),long=new Int32Array(n+1).fill(-1);long[0]=0;
-  for(let p=0;p<n;p++){if(long[p]<0)continue;for(const line of own){const l=line.length;if(p+l>n||!key.startsWith(line,p))continue;const v=long[p]+(l>=GLUED_SENTENCE?1:0);if(v>long[p+l])long[p+l]=v;}}
+    GLUED_SENTENCE characters or more. `lines` is the short list of lines read lately, so the walk is a few string compares.
+    2027-01-01 (うたわれるもの 散りゆく者への子守唄（传颂之物 致逝者的摇篮曲）): 34 「‥」 after lines of 10, 8 and 6 of them were taken for those lines glued
+    together, and the box stood empty. Dots and marks alone are no sentence (spoken): any row of them is made of
+    shorter ones. With a page of the game known to be up they still count */
+ static gluedLines(key,lines,spoken=false){const n=key.length,own=[...new Set(lines)].filter(l=>typeof l==='string'&&l.length>=2&&l.length<=n),long=new Int32Array(n+1).fill(-1);long[0]=0;
+  for(let p=0;p<n;p++){if(long[p]<0)continue;for(const line of own){const l=line.length;if(p+l>n||!key.startsWith(line,p))continue;const v=long[p]+(l>=GLUED_SENTENCE&&(!spoken||/[\p{L}\p{N}]/u.test(line))?1:0);if(v>long[p+l])long[p+l]=v;}}
   return long[n]>=2;}
  // A speaker is metadata even while the dialogue is hidden. Only replace
  // a plate by request or when the message hook also blanks the speaker.

@@ -66,6 +66,9 @@ class PageText {
       if (acc.length >= 6 && ENDED.test(k.slice(0, -acc.length)) && (this.pages || from === 0) && !confirmedAdvance?.()) return this.pageAgain('page drawn again (earlier part unseen)');
       return { text: raw };
     }
+    /* 2027-01-01 (うたわれるもの 散りゆく者への子守唄（传颂之物 致逝者的摇篮曲）): 34 「‥」 lost their first 10 to the line of 10 before them. A row of dots or marks
+       starts with every shorter one: that says nothing of a page */
+    if ((best < k.length || parts >= 2) && !/[\p{L}\p{N}]/u.test(k)) return { text: raw };
     const newest = lastPart === this.recent.length - 1;
     if (best === k.length) {
       /* not when the engine has just put these very words on a new page: a loaded save, and a sentence that was read in two pieces before */

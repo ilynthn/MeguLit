@@ -13,7 +13,7 @@ let stopMessages=()=>{};
 let syncAt=0,syncRun=null;
 /* 2026-11-13 (user: anki界面要大改…放大 去掉背景 实现全屏 排版字体背景可自定义 像游戏 HUD 一样拖动) */
 const hudCopy={
- zh:{look:'外观',layout:'调整布局',done:'完成',reset:'恢复默认',full:'全屏',exitFull:'退出全屏',jaFont:'日文字体',zhFont:'中文字体',systemFonts:'读取系统字体',
+ zh:{look:'外观',layout:'调整布局',done:'完成',reset:'恢复默认',full:'全屏',exitFull:'退出全屏',jaFont:'原文字体',zhFont:'译文字体',systemFonts:'读取系统字体',
   sizes:'字号',size:{word:'单词',reading:'读音',info:'释义',example:'例句',card:'整卡模式',controls:'按钮'},colors:'颜色',color:{word:'单词',text:'正文',dim:'次要',accent:'高亮'},
   bg:'背景',bgModes:['无','纯色','游戏背景','卡片截图','自选图片'],pick:'选择图片…',blur:'模糊',dim:'暗度',shadow:'文字阴影',
   labels:{progress:'进度',word:'单词',reading:'读音',info:'释义',example:'例句 · 译文',shot:'截图',card:'整张卡片',controls:'按钮'},
@@ -21,7 +21,7 @@ const hudCopy={
   hint:'拖动方块移动，拖边角缩放 · 方向键微调，Shift+方向键改大小',shotHint:'截图：拉边改比例，拉角缩放（Shift 保持比例）· 双击或按住 Alt 拖动取景，滚轮缩放',dockTitle:'布局',collapse:'折叠',expand:'展开布局工具',help:'操作说明',
   nudged:'已自动让位',space:'空格',reviewed:'已复习 {n}',noResult:'词典里没有找到',close:'关闭',
   keys:'空格 翻面/良好 · 1–4 评分 · F 全屏 · L 布局 · Esc 退出',fontsFailed:'没能读取系统字体，可直接输入字体名'},
- en:{look:'Appearance',layout:'Edit layout',done:'Done',reset:'Restore defaults',full:'Full screen',exitFull:'Exit full screen',jaFont:'Japanese font',zhFont:'Chinese font',systemFonts:'Load installed fonts',
+ en:{look:'Appearance',layout:'Edit layout',done:'Done',reset:'Restore defaults',full:'Full screen',exitFull:'Exit full screen',jaFont:'Original text font',zhFont:'Translation font',systemFonts:'Load installed fonts',
   sizes:'Text size',size:{word:'Word',reading:'Reading',info:'Meaning',example:'Example',card:'Whole card',controls:'Buttons'},colors:'Colours',color:{word:'Word',text:'Text',dim:'Secondary',accent:'Highlight'},
   bg:'Background',bgModes:['None','Colour','Game art','Card screenshot','Own picture'],pick:'Choose picture…',blur:'Blur',dim:'Darken',shadow:'Text shadow',
   labels:{progress:'Progress',word:'Word',reading:'Reading',info:'Meaning',example:'Example · translation',shot:'Screenshot',card:'Whole card',controls:'Buttons'},
@@ -29,7 +29,7 @@ const hudCopy={
   hint:'Drag a block to move it, drag its edges to resize · arrows nudge, Shift+arrows resize',shotHint:'Screenshot: edges change the shape, corners scale (Shift keeps it) · double-click or Alt-drag to frame, wheel to zoom',dockTitle:'Layout',collapse:'Collapse',expand:'Open layout tools',help:'How it works',
   nudged:'moved to avoid overlap',space:'Space',reviewed:'{n} reviewed',noResult:'Not in the dictionary',close:'Close',
   keys:'Space flip/Good · 1–4 rate · F full screen · L layout · Esc leave',fontsFailed:'Could not read installed fonts; type a font name instead'},
- ja:{look:'外観',layout:'レイアウト調整',done:'完了',reset:'既定に戻す',full:'全画面',exitFull:'全画面を終了',jaFont:'日本語フォント',zhFont:'中国語フォント',systemFonts:'インストール済みフォントを読む',
+ ja:{look:'外観',layout:'レイアウト調整',done:'完了',reset:'既定に戻す',full:'全画面',exitFull:'全画面を終了',jaFont:'原文フォント',zhFont:'訳文フォント',systemFonts:'インストール済みフォントを読む',
   sizes:'文字サイズ',size:{word:'単語',reading:'読み',info:'意味',example:'例文',card:'カード全体',controls:'ボタン'},colors:'色',color:{word:'単語',text:'本文',dim:'補助',accent:'強調'},
   bg:'背景',bgModes:['なし','単色','ゲーム画像','カードのスクショ','画像を選ぶ'],pick:'画像を選ぶ…',blur:'ぼかし',dim:'暗さ',shadow:'文字の影',
   labels:{progress:'進捗',word:'単語',reading:'読み',info:'意味',example:'例文 · 訳',shot:'スクリーンショット',card:'カード全体',controls:'ボタン'},

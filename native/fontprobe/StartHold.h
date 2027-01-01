@@ -17,7 +17,8 @@ static HANDLE Go;
 static volatile LONG Taken;
 static void (*Said)(DWORD ms, bool released);
 
-inline void Ask() { wchar_t name[48]; wsprintfW(name, L"MeguLitHold-%lu", GetCurrentProcessId()); Go = OpenEventW(SYNCHRONIZE, FALSE, name); }
+// put together by hand: the text hooks listen to user32's formatting, and the name of the event was read as a line of the game
+inline void Ask() { wchar_t name[48] = L"MeguLitHold-", digits[12]; int n = 0, at = 12; for (DWORD id = GetCurrentProcessId(); id; id /= 10) digits[n++] = (wchar_t)(L'0' + id % 10); while (n) name[at++] = digits[--n]; name[at] = 0; Go = OpenEventW(SYNCHRONIZE, FALSE, name); }
 // this thread is inside the loader (a DLL of the game shows a window or writes while it is being loaded): nobody can load anything while
 // it stands there, so MeguLit could not come in at all. It goes on, and waits at the next window or text
 inline bool Loading() {

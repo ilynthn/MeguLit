@@ -36,8 +36,14 @@ pinyinMap.set('惠','hui');pinyinMap.set('咏','yong');pinyinMap.set('唱','chan
 export function searchTerms(label){const tokens=[];for(let i=0;i<label.length;i++){const special=Object.entries({'角色':['jue','se'],'重定位':['chong','ding','wei'],
  '重新':['chong','xin']}).find(([word])=>label.startsWith(word,i));if(special){tokens.push(...special[1]);i+=special[0].length-1;}else tokens.push(pinyinMap.get(label[i])||label[i].toLowerCase());
  }return[normalize(label),normalize(tokens.join('')),normalize(tokens.map(token=>token[0]).join(''))];}
+/* 2027-01-01 文字与注音 says 原文 / 译文 instead of one language: the names these settings had (日文字号, 中文紧随日文, Japanese size) still find them */
+const FORMER=[['原文','日文'],['原文','日文原文'],['译文','中文'],['original text','Japanese'],['original','Japanese'],['translation','Chinese'],['原文','日本語'],['原文','日本語原文'],['訳文','中国語'],['訳文','翻訳']];
+export function formerNames(item){if(item.scope!=='text')return[];
+ return Object.values(item.label||{}).flatMap(label=>{const out=FORMER.map(([now,was])=>label.replace(new RegExp(now,'gi'),was));
+  out.push(label.replace(/原文/g,'日文').replace(/译文/g,'中文'),label.replace(/原文/g,'日本語').replace(/訳文/g,'中国語'),label.replace(/original( text)?/gi,'Japanese').replace(/translation/gi,'Chinese'));
+  return out.filter(name=>name!==label);});}
 export function matchesSetting(item,query){const words=query.trim().split(/\s+/).map(normalize).filter(Boolean),haystack=[...Object.values(item.label||{}),item.key||'',
- ...(item.aliases||[])].flatMap(searchTerms);return words.every(word=>haystack.some(term=>term.includes(word)));}
+ ...(item.aliases||[]),...formerNames(item)].flatMap(searchTerms);return words.every(word=>haystack.some(term=>term.includes(word)));}
 export function globalSearchEntries(data,text){return [
  ...data.fields.filter(field=>!(field.scope==='background'&&field.key.startsWith('crop.'))).map(field=>field.scope==='online'&&/^leaderboard/.test(field.key)?{...field,
   scope:'personal'}:field),

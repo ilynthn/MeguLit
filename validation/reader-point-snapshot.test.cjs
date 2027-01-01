@@ -28,7 +28,7 @@ function replay(name,run){
    };
    window.__megulitTranslateRequest=raw=>{
     const m=JSON.parse(raw);sent.push(m);
-    if(m.type!=='v4')return;
+    if(m.type!=='v4'||m.action==='anki'&&window.ankiSlow)return;
     const value=m.action==='ankiScreenshot'?(window.failShot?{}:{id:'frame-'+window.frame}):
      m.action==='word'?{surface:'月',pitch:[]}:m.action==='userDict'?[]:{};
     b.v4Deliver(m.id,value,'');
@@ -235,4 +235,22 @@ replay('a cancelled pointer cannot open a word on the compatibility release',asy
  await page.evaluate(()=>document.dispatchEvent(new PointerEvent('pointercancel',{pointerId:1})));
  await page.mouse.up();
  assert.deepEqual(await page.evaluate(()=>lookups()),[]);
+});
+
+/* 2027-01-01 (うたわれるもの 散りゆく者への子守唄（传颂之物 致逝者的摇篮曲）): Enter went on with the card open and the card stood over the next sentence */
+const press=page=>page.evaluate(()=>window.__megulitChinese.galStatus({type:'gamePress'}));
+replay('the player goes on with a card open: the next sentence closes it, the same one told again does not',async(page,{click})=>{
+ await click();await page.evaluate(()=>reply());assert.equal(await page.evaluate(()=>word()),'月');
+ await press(page);await page.evaluate(()=>line('今月も',1));await page.evaluate(()=>line('今月も晴れ',1));
+ assert.equal(await page.evaluate(()=>word()),'月','the sentence being typed out is still the same one');
+ await page.evaluate(()=>line('明日も',2));assert.equal(await page.evaluate(()=>word()),null);
+ await click();await page.evaluate(()=>reply(1));assert.equal(await page.evaluate(()=>word()),'日','the next word opens as ever');
+ await page.evaluate(()=>line('昨日も',3));assert.equal(await page.evaluate(()=>word()),'日','one press closes once: a sentence that comes by itself leaves the card');
+});
+replay('a card being made into an Anki card stays when the player goes on',async(page,{click})=>{
+ await page.evaluate(()=>{window.ankiSlow=true;});
+ await click();await page.evaluate(()=>reply());await page.locator('.megulit-anki-button').click();
+ assert.equal(await page.locator('.megulit-anki-button').getAttribute('data-state'),'busy');
+ await press(page);await page.evaluate(()=>line('明日も',2));
+ assert.equal(await page.evaluate(()=>word()),'月');
 });

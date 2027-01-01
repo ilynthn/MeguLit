@@ -166,6 +166,32 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   if (s != memSaid) { memSaid = s; if (emit) emit("ToMe_GPUHIDE known " + s); }
  }
  static long long CellKey(const Quad &x) { return ((long long)(int)(x.x0 * 0.5f) << 44) ^ ((long long)(int)(x.y0 * 0.5f) << 30) ^ ((long long)(int)(x.u0 * 4096) << 15) ^ (long long)(int)(x.v0 * 4096); }
+ /* OPT holdKnown (2027-01-01, a start of a game whose text was found before): the text hooks hand the first sentence over a moment after the game began to
+    draw it, and until then it stood there. Before the first LINE of a start, what Adopt would take for the text is kept out for HoldMs at
+    most; the sentence comes and it stays out, or it does not and it is the game's. Three times in a start, no more: a title may look like the text */
+ bool holdKnown = false; unsigned heldAt = 0, heldLast = 0, heldTimes = 0;
+ void HoldKnown(const std::vector<Quad> &q, unsigned tw, unsigned th, void *rt, unsigned rtW, unsigned rtH, unsigned now, std::vector<int> &drop) {
+  if (!holdKnown || !remember || !kept || learned || lineAt || readOnly || bodyRecheck || texRt) return;
+  if (rtW != mem.rtW || rtH != mem.rtH || bbW != mem.bbW || bbH != mem.bbH || mem.direct != !rt || !mem.sheets.count({ tw, th })) return;
+  auto tall = [&](const Quad &x) { return GlyphLike(x, tw, th) && std::fabs((x.y1 - x.y0) - mem.gh) <= (std::max)(1.5f, mem.gh * 0.08f); };
+  const bool up = heldAt && now - heldLast < 200, anyRow = adds.on && mem.grows; // a letter of a text that is being held already need not be its first
+  if (!up && std::none_of(q.begin(), q.end(), [&](const Quad &x) { return tall(x) && x.x0 >= mem.left - mem.gh * 0.6f && x.x0 <= mem.right + mem.gh * 0.6f && (anyRow || (x.y0 >= mem.high - 2 && x.y0 <= mem.low + 2)); })) return;
+  auto inside = [&](const Quad &x) { return x.x0 >= mem.left - mem.gh && (anyRow || (x.y0 >= mem.y && x.y1 <= mem.y1)); };
+  typename Adds::Call c; const bool read = adds.on && adds.Read(q, tw, th, c); std::vector<int> mine;
+  for (size_t i = 0; i < q.size(); i++) if (inside(q[i]) && (tall(q[i]) || (read && c.part[i] >= 0))) mine.push_back((int)i);
+  if (mine.empty()) return; if (!up) { if (heldTimes >= 3) return; heldTimes++; heldAt = now; } heldLast = now; if (now - heldAt < Adds::HoldMs) drop = mine;
+ }
+ /* OPT ink (2027-01-01, dark letters in a near-white box drawn white by the reader): the colour the game gives its letters with the draw itself. A letter is drawn
+    several times (shadow, outline, the letter on top): the last one counts. White says nothing: the sheet or a shader may hold the colour then */
+ struct Inked { Rect r; unsigned col; void *rt; }; bool ink = false; std::vector<Inked> inks; unsigned inkFrame = 0;
+ void Ink(const std::vector<Quad> &q, unsigned tw, unsigned th, void *rt) {
+  if (!ink) return; if (inkFrame != frameNo) { inks.clear(); inkFrame = frameNo; }
+  for (auto &x : q) if (x.hasCol && (x.col >> 24) >= 16 && inks.size() < 8192 && GlyphLike(x, tw, th)) inks.push_back(Inked{ Rect{ x.x0, x.y0, x.x1, x.y1 }, x.col & 0xffffff, rt }); }
+ bool InkOf(void *rt, const std::vector<Rect> &at, unsigned &out) const {
+  if (!ink || inkFrame + 1 < frameNo) return false; std::map<unsigned, int> count; int of = 0;
+  for (auto &r : at) { const float cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2, w = r.x1 - r.x0, h = r.y1 - r.y0; for (size_t i = inks.size(); i-- > 0;) { const Rect &k = inks[i].r; if (inks[i].rt != rt || std::fabs((k.x0 + k.x1) / 2 - cx) > w * 0.35f || std::fabs((k.y0 + k.y1) / 2 - cy) > h * 0.35f) continue; count[inks[i].col]++; of++; break; } }
+  for (auto &c : count) if (c.second * 2 > of && of * 2 >= (int)at.size()) { const unsigned v = c.first; if ((v & 255) >= 0xf0 && (v >> 8 & 255) >= 0xf0 && (v >> 16) >= 0xf0) return false; out = v; return true; }
+  return false; }
  // is this draw the text's, from a sheet not known yet
  void Adopt(void *tex, unsigned tw, unsigned th, void *rt, unsigned rtW, unsigned rtH, const std::vector<Quad> &q, unsigned now) {
   if (!remember || bodyRecheck || readOnly || texRt || !(learned || kept) || !Armed(now) || LearnedAtlas(tex) || labelTex.count(tex)) return;
@@ -186,6 +212,9 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
  bool Refuted(unsigned now) {
   if (!adopted) return false; if (reported) { adopted = false; return false; }
   if (now - lineAt < 1500 || now - grewAt < 1000) return false;
+  /* a save being loaded hands its page over in several texts; that they did not add up to the page says nothing about where the text stands. The
+     sentences after it do: one of them by itself has to hold */
+  if (adds.on && mem.grows && adds.want.size() > 1 && seq - learnedSeq < 6) return false;
   adopted = learned = batched = false; adds.grows = false; adds.page.clear(); adds.said.clear(); atlases.clear(); hitSent = hiddenSent = false; areaRt = nullptr; areaW = areaH = 0; mem = Memory(); memSaid.clear(); if (emit) emit("ToMe_GPUHIDE known none"); return true;
  }
  /* OPT pageAdds (GlyphPageAdds.h): a page drawn whole on every frame whose sentences stay while the next one is added at its end. Every
@@ -204,7 +233,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    const unsigned born = k.call.cells == c.cells ? k.bornAt : now; k = Candidate{ std::move(c), frameNo, born, batchNo }; return; }
   if (!adds.grows && std::none_of(c.chars.begin(), c.chars.end(), [&](const Rect &r) { return BodyInBand(r); })) return;
   if (adds.grows) { const auto out = adds.Verdict(c, now); verdict.assign(q.size(), 1); for (size_t i = 0; i < q.size(); i++) if (c.part[i] >= 0 && out[c.part[i]]) verdict[i] = 2; }
-  else if (adds.uneven) { verdict.assign(q.size(), 0); for (size_t i = 0; i < q.size(); i++) if (c.part[i] >= 0) verdict[i] = adds.Own(c, c.part[i]) ? 1 : 3; }
+  else if (adds.uneven || adds.joined) { verdict.assign(q.size(), 0); for (size_t i = 0; i < q.size(); i++) if (c.part[i] >= 0) verdict[i] = adds.Own(c, c.part[i]) ? 1 : adds.uneven ? 3 : 0; }
   if (pageCallFrame != frameNo || c.chars.size() >= pageCall.chars.size()) { pageCall = std::move(c); pageCallFrame = frameNo; pageCallKey = gk; }
  }
  // the sentences of the page, each told once and again when the hide went on or off
@@ -499,7 +528,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   std::vector<int> drop; bbW = backW; bbH = backH;
   long long gk = GroupKey(rt, tex); Group *g = nullptr; bool armed = Armed(now);
   bool startupDrop = false; batchNo++;
-  Adopt(tex, tw, th, rt, rtW, rtH, q, now);
+  Adopt(tex, tw, th, rt, rtW, rtH, q, now); Ink(q, tw, th, rt);
   if (!adds.grows && LearnedAtlas(tex) && rtW == areaW && rtH == areaH && AboveText(q, tw, th)) {
    if (upFrame != frameNo) { upFrame = frameNo; up.clear(); }
    for (auto &x : q) if (GlyphLike(x, tw, th)) up.push_back(Rect{ x.x0, x.y0, x.x1, x.y1, x.glyph != 0, batchNo });
@@ -560,6 +589,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    }
   }
   if (!drop.empty() && !startupDrop && !adds.grows) Hit(drop.size()); // on a page that grows the older sentences are left out too: the hit is the new one's (PageTell)
+  if (drop.empty()) HoldKnown(q, tw, th, rt, rtW, rtH, now, drop);
   return drop;
  }
 
@@ -842,7 +872,9 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   const size_t count = startup ? std::count_if(text.begin(), text.end(), [](wchar_t c) { return c < 0xdc00 || c > 0xdfff; }) : cs.size();
   const auto projected = cs.size() > count ? BodyStrategy::StartupPlacement(box, count) : std::vector<Rect>{};
   // the first sentence of a session, found by the rules above: read as a page, too, so its first report already has the letters' size
-  if (adds.on && adds.said.empty()) for (auto &k : firstCalls) { auto at = groups.find(k.first); if (at == groups.end() || &at->second != &g || k.second.frame + 1 < frameNo || k.second.call.chars.size() != cs.size()) continue; adds.Sync(k.second.call, k.first, frameNow); adds.Claim(frameNow); break; }
+  if (adds.on && adds.said.empty()) for (auto &k : firstCalls) { auto at = groups.find(k.first); if (at == groups.end() || &at->second != &g || k.second.frame + 1 < frameNo || k.second.call.chars.size() < cs.size()) continue; const auto &all = k.second.call.chars; const size_t from = all.size() - cs.size();
+   if (from) { bool end = true; for (size_t i = 0; i < cs.size() && end; i++) end = adds.Near(all[from + i], cs[i]); if (!end) continue; }
+   adds.Sync(k.second.call, k.first, frameNow); adds.Claim(frameNow); if (from && adds.said.empty()) adds.Join(cs.size(), frameNow); break; }
   float em = 0; std::vector<Rect> cells; if (adds.uneven && !adds.said.empty() && adds.said.back().seq == seq && adds.said.back().text.size() == cs.size()) cells = adds.Cells(adds.said.back(), em);
   if (!Say(g, seq, text, hidden, !cells.empty() ? cells : projected.empty() ? cs : projected, em, false)) return; // try again next frame
   reported = true; hiddenSent = hidden; lastRects = cs; lastKeys.clear();
@@ -856,6 +888,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   for (auto r : placement) { const float h = r.y1 - r.y0; if (!ToScreen(g.rt, g.rtW, g.rtH, r)) { if (log && frameNo % 60 == 0) log("rects not mapped yet: render target %p not composited", g.rt); return false; } if (em > 0 && rects.empty() && h > 0) em *= (r.y1 - r.y0) / h;
    char x[64]; snprintf(x, sizeof x, "%s%.0f,%.0f,%.0f,%.0f", rects.empty() ? "" : ";", r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0); rects += x; }
   std::string out = "ToMe_CHARS engine=gpu line=" + std::to_string(line) + " hidden=" + (hidden ? "1" : "0") + " sw=" + std::to_string(bbW) + " sh=" + std::to_string(bbH) + " vx=0 vy=0 vw=" + std::to_string(bbW) + " vh=" + std::to_string(bbH) + " n=" + std::to_string(placement.size()) + " rects=" + rects;
+  unsigned col = 0; if (InkOf(g.rt, placement, col)) { char x[32]; snprintf(x, sizeof x, " color=%06x", col); out += x; }
   if (em > 0) { char x[32]; snprintf(x, sizeof x, " em=%.1f", em); out += x; }
   if (adds.grows) out += " page=" + std::to_string(adds.pageNo) + (older ? " old=1" : "");
   if (emit) emit(out + " text=" + Utf8(t)); return true;

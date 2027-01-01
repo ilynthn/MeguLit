@@ -1897,8 +1897,17 @@
      text box and its translation cut): the size measured there is the game's letter size, and the hidden line is drawn at it, the
      translation in the user's own proportion to the Japanese. A size the user set, or the game's style not followed, stays theirs. */
   let measuredWindow = null;
-  function measuredSize(win, boxes) {
-    const prefs = b.galPreferences?.() || {}, em = line?.engine === 'layout' ? median(boxes.filter(Boolean).map(r => r[3])) : 0;
+  /* 2027-01-01 (うたわれるもの 散りゆく者への子守唄（传颂之物 致逝者的摇篮曲）, its characters 30 px apart and the reader's 34, over the mark that waits for a
+     click): a game nobody calibrated whose graphics layer says where its characters are is drawn at the distance they stand at, a line whose
+     places are still to come as well (placedEm) */
+  function stepOf(boxes, size) {
+    const step = median(boxes.map((r, j) => { const n = boxes[j + 1]; return r && n && Math.abs(n[1] - r[1]) < r[3] / 2 ? n[0] - r[0] : 0; }));
+    const em = step > size * .75 && step < size * 1.25 ? step : size, was = placedEm * clientWide();
+    return Math.abs(em - was) < 1 ? was : em; /* half a pixel between two lines is no other size */
+  }
+  function measuredSize(win, boxes, size = 0) {
+    const prefs = b.galPreferences?.() || {}, known = boxes.filter(Boolean), gpu = line?.engine === 'gpu' && !line.fallback && known.length > 3 && profileOn('placement.unplacedKeepsSize');
+    const em = line?.engine === 'layout' ? median(known.map(r => r[3])) : gpu ? stepOf(boxes, size) : 0; if (gpu) placedEm = em / clientWide();
     const follow = em > 4 && prefs.sizeSource !== 'user' && prefs.autoGameStyle !== false;
     if (measuredWindow && (!follow || measuredWindow !== win)) {
       for (const p of ['--megulit-gal-jp-size', '--megulit-gal-cn-size']) measuredWindow.style.removeProperty(p);
@@ -1952,7 +1961,11 @@
   b.textPlaceWindow = visible => {
     if (!visible) { awayAt ||= performance.now(); return; }
     const at = awayAt; awayAt = 0;
-    if (!at || !on || !redrawn() || !page?.engineRows || !page.lines.length || next?.lines.length || !(pressAt > placedAt && pressAt < at)) return;
+    if (!at || !on || !redrawn() || !page?.engineRows || !page.lines.length) return;
+    /* 2027-01-01 (Fate/stay night REMASTERED, a page turned: the window came back with the new page on it, whose text was 0.15 s behind, and the
+       whole page that had faded out stood there again for that time): with the next page here and nothing of this one on it, this one is over */
+    const over = next?.lines.length ? !page.lines.some(l => next.lines.some(n => n.text === l.text)) : pressAt > placedAt && pressAt < at;
+    if (!over) return;
     passed = { text: onPage(), timer: setTimeout(passedOver, PASSED_MS) }; document.body.classList.add('megulit-line-passed');
   };
   let matched = null /* the sentence and the place that were last put together */, apart = { pair: '', at: 0 }, brokenIn = null;
@@ -2095,7 +2108,7 @@
       /* the page's earlier lines stay above only when the game drew this line under them; a line that starts at or above
          where the last one ended is a new page (a title card, a cleared box), whatever the text stream said */
       { const k = String(line.text || ''), first = rows.rows[0], seq = Number(sentence.dataset.sequence) || 0; if (k !== rowsLine) { /* only the line placed just before counts (lines skipped through were never placed) */ rowsFresh = !(rowsPrev && rowsSeq && seq - rowsSeq <= 1 && first && first.t >= rowsPrev - size * .3 && Number.isFinite(rows.center) === rowsCentred); /* a centred page and a text box are never one page */ rowsCentred = Number.isFinite(rows.center); rowsPrev = rows.rows.length ? rows.rows[rows.rows.length - 1].t + size : null; rowsLine = k; rowsSeq = seq; } }
-      measuredSize(win, boxes);
+      measuredSize(win, boxes, size);
       release(true, false); /* pinned once below, after the row breaks: a pin from the unbroken layout here decided the translation's place from a different block every other frame */
       win.classList.toggle('megulit-page-fresh', rowsFresh); if (rowsFresh) b.hookPageReset?.();
       const oneRow = rowBreaks(win, shown, rows, map.bounds[2] - map.bounds[0]);
@@ -2377,8 +2390,9 @@
       if (page.engineRows && !page.lines.length && goneNow) {
         const reader = readerLine();
         /* 2026-12-26 (S57, an old Majiro game, two rows drawn one after the other): the row named here is the last one drawn. The sentence of both was
-           not taken for gone, and its translation stood beside the empty box until the next one came */
-        if (goneNow.includes(reader) || reader && (reader === retiredLine || stood.includes(reader))) page.retiredReader = retiredLine = reader;
+           not taken for gone, and its translation stood beside the empty box until the next one came
+           2027-01-01 (マブラヴ（Muv-Luv）): nor was a sentence with a few characters more than the row that went; its Japanese left and its translation stayed 1 s */
+        if (goneNow.includes(reader) || reader && (reader === retiredLine || stood.includes(reader) || [goneNow, stood].some(t => reader.includes(t) && t.length >= reader.length * .6))) page.retiredReader = retiredLine = reader;
       } else if (page.engineRows && page.lines.length) {
         const reader = readerLine(), shown = page.lines.map(l => [...l.text].filter(c => !blank(c)).join('')).join('');
         retiredLine = reader && !shown.includes(reader) && !reader.includes(shown) ? reader : '';
