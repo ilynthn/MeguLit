@@ -112,6 +112,9 @@ const COUNTERS = {
   '周': { base: 'しゅう', gem: [ST, 'しゅう'], late: true }, '着': { base: 'ちゃく', gem: [ST, 'ちゃく'], late: true },
   '種類': { base: 'しゅるい', gem: [ST, 'しゅるい'], late: true }, '羽': { base: 'わ', late: true },
   '票': { base: 'ひょう', gem: [H, 'ぴょう'], nasal: 'びょう', late: true },
+  /* rooms are counted with the native ひと, ふた: 一部屋 ひとへや, 二部屋 ふたへや. From three on the number is the plain one (三部屋 is said みへや
+     as well, and さんへや more often) */
+  '部屋': { base: 'へや', exact: { 1: 'ひとへや', 2: 'ふたへや' }, late: true },
   // The native count: SudachiDict reads 六つ むいつ.
   'つ': { base: 'つ', only: n => n >= 1 && n <= 9, exact: { 1: 'ひとつ', 2: 'ふたつ', 3: 'みっつ', 4: 'よっつ', 5: 'いつつ', 6: 'むっつ', 7: 'ななつ', 8: 'やっつ', 9: 'ここのつ' } },
   /* 一日 is いちにち or ついたち by meaning: ついたち only right after a month (numberTokens). */
@@ -237,7 +240,12 @@ function wholeCount(tokens, i) {
   /* SudachiDict cuts 二十分待つ as 二 + 十分, enough; not FF7十分面白い, 選択肢二十分な */
   if (next?.surface === '十分' && !(after?.surface === 'な' && !/^[のん]/.test(at(i + 3)?.surface || '')) && isNumeral(token) && !/[0-9０-９]/.test(token.surface)) {
     const minutes = counterReading(token.surface + '十', '分');
-    if (minutes) return [minutes, 2, 1];
+    if (minutes) return [minutes, 2, recut];
+  }
+  /* SudachiDict has 一部 and 二部 as words and cuts 二部屋 as 二部 + 屋 (にぶや). 第二部屋 is the second room, だいに */
+  if (next?.surface === '屋' && /部$/.test(token?.surface || '') && (!token.readingSource || token.readingSource === 'dictionary') && prev?.surface !== '第') {
+    const said = counterReading(token.surface.slice(0, -1), '部屋');
+    if (said) return [said, 2, rooms];
   }
   if (!token || token.readingSource) return null;
   if (token.surface === '八十' && next?.surface === '分') return ['はちじゅっぷん', 2]; // the name やそ in 八十分で終わる
@@ -262,6 +270,12 @@ function wholeCount(tokens, i) {
   return form && form !== kana(next.reading) ? ['なん' + form, 2] : null;
 }
 
+/* 二部 + 屋 as 二 + 部屋: two rooms, not a shop of two parts */
+function rooms(token, next) {
+  const at = Number.isInteger(next.start) ? next.start - 1 : next.start, count = token.surface.slice(0, -1), part = { pitch: [], lexeme: null, reading_ambiguous: false };
+  return [{ ...token, ...part, surface: count, reading: readNumber(parseNumber(count)), base_form: count, normalized: count, pos: '名詞', grammar: ['名詞', '数詞', '*', '*', '*', '*'], end: at },
+    { ...next, ...part, surface: '部屋', reading: 'ヘヤ', base_form: '部屋', normalized: '部屋', pos: '名詞', grammar: ['名詞', '普通名詞', '一般', '*', '*', '*'], start: at }];
+}
 /* 二 + 十分 as 二十 + 分, so that a click finds the number and the minutes, not 十分 enough */
 function recut(token, next) {
   const at = Number.isInteger(next.start) ? next.start + 1 : next.start, tens = token.surface + '十', part = { pitch: [], lexeme: null, reading_ambiguous: false };
@@ -293,7 +307,7 @@ function numberTokens(tokens, late = false) {
     const joins = typeof next?.surface === 'string' && next.readingSource !== 'game' && (!Number.isInteger(token?.end) || token.end === next.start);
     const whole = late && wholeCount(tokens, i);
     if (whole) {
-      if (whole[2]) out.push(join(...recut(token, tokens[++i]), whole[0]));
+      if (whole[2]) out.push(join(...whole[2](token, tokens[++i]), whole[0]));
       else if (whole[1] === 2) out.push(join(token, tokens[++i], whole[0]));
       else out.push({ ...token, reading: whole[0], pitch: [], lexeme: null, readingSource: 'number' });
       continue;
@@ -310,6 +324,7 @@ function numberTokens(tokens, late = false) {
     if (joins && token.surface + next.surface === '十分間' && (/^[違合]/.test(after?.surface || '') || after?.surface === 'に' && /^[合あ]/.test(tokens[i + 3]?.surface || '') && tokens[i + 3].grammar?.[0] === '動詞' && !/^(?:[こそあ]?の|わずか|たった)$/.test(last?.surface || ''))) {
       out.push({ ...token, reading: 'じゅう', readingSource: 'number' }, { ...next, reading: 'ぶんま', pitch: [], lexeme: null, readingSource: 'number' }); i++; continue;
     }
+    if (joined && next.surface === '部屋' && last?.surface === '第' && (!Number.isInteger(last.end) || last.end === token.start)) joined = ''; /* the second room, だいに */
     if (joined && COUNTERS[next.surface]?.late && (!late || joined === kana(token.reading) + kana(next.reading))) joined = '';
     if (!joined && !(plain && /[0-9０-９〇零]/.test(token.surface))) { out.push(token); continue; }
     if (joined) {

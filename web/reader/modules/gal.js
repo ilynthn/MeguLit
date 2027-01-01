@@ -259,7 +259,9 @@
        kanji (its own 70 ms transition). A positive delay keeps the reading hidden for that frame, then shows it without interpolation. */
     .sentence-text .megulit-ruby-base::before { transition:opacity calc(var(--megulit-ruby-fade,0ms) + (var(--megulit-ruby-chars,1) - 1) * var(--megulit-ruby-step,0ms)) ease-out var(--megulit-ruby-wait,0ms); }
     .sentence-text .megulit-ruby-base:has(> .megulit-typewriter-pending:first-child)::before { opacity:0;transition:none; }
-    .sentence-text .megulit-ruby-base:has(> .megulit-reveal-fade:first-child)::before, .sentence-text .megulit-ruby-base.megulit-ruby-late::before { animation:megulit-reveal-fade var(--megulit-ruby-fade,0ms) ease-out; }
+    .sentence-text .megulit-ruby-base:has(> .megulit-reveal-fade:first-child)::before, .sentence-text .megulit-ruby-base.megulit-ruby-late::before { animation:megulit-reveal-fade var(--megulit-ruby-fade,0ms) ease-out var(--megulit-ruby-begun,0ms); }
+    /* 2027-01-01 (魔法使いの夜（魔法使之夜）): a word whose first character the game has not typed yet: its reading comes in with that character */
+    .sentence-text .megulit-ruby-base:has(> .megulit-unplaced:first-child)::before { opacity:0;transition:none;animation:none; }
     @media (prefers-reduced-motion:reduce) { .sentence-text .megulit-ruby-base::before { transition:none;animation:none; } }
     body.megulit-line-read .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-read-color); --megulit-gal-gradient:var(--megulit-gal-read-gradient); --megulit-gal-fill:var(--megulit-gal-read-fill); --megulit-gal-text-shadow:var(--megulit-gal-read-text-shadow); --megulit-gal-jp-stroke:var(--megulit-gal-read-jp-stroke); --megulit-gal-cn-stroke:var(--megulit-gal-read-cn-stroke); --megulit-gal-jp-filter:var(--megulit-gal-read-jp-filter); --megulit-gal-cn-filter:var(--megulit-gal-read-cn-filter); }
     body.megulit-line-color .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-line-color); --megulit-gal-gradient:none; --megulit-gal-fill:currentColor; } /* E550 per-line colour (text-position.js paintLine) */
@@ -385,6 +387,9 @@
     if(!preferences.furigana){clearRuby(all?document:sentence);return;}
     const annotations=lineAnnotations(text,tokens,sentence.__megulitPast===true)
       .filter(({start,end})=>chars[start]&&chars[end-1]&&!chars.slice(start,end).some(n=>n.textContent.includes('\n')));
+    paintReadings(sentence,chars,text,annotations);
+  }
+  function paintReadings(sentence,chars,text,annotations) {
     const key=JSON.stringify(annotations),bases=()=>[...sentence.querySelectorAll('.megulit-ruby-base')];
     if(sentence.__megulitRubyBases!==key||bases().length!==annotations.length){
       /* a reading that is there already and stays the same is not made again: it would fade in once more */
@@ -404,12 +409,29 @@
         base.className='megulit-ruby-base';base.__megulitReading=annotation.reading;base.style.setProperty('--megulit-ruby-chars',String(nodes.length));
         /* readings that arrive after their kanji is already shown (tokenizing finished after the first glyphs were typed) fade in too */
         if(!first.classList.contains('megulit-typewriter-pending')&&!first.classList.contains('megulit-reveal-fade'))base.classList.add('megulit-ruby-late');
+        goesOnFading(base,first,annotation.reading);
         first.before(base);base.append(...nodes);
       }
     }
     sentence.__megulitRubyLine=text;
     measureRuby(sentence, chars, bases());
   }
+  /* 2027-01-01 (魔法使いの夜（魔法使之夜）): a row of the game's page is drawn by one node after another (the characters typed so far, the reader's sentence, its
+     copy once it is an earlier line). A reading that stood on the row already goes on where its fade was, whichever node draws it now.
+     list: [{start,end,reading,at}] counted without blanks, at: when it came (text-place.js rowRuby) */
+  function goesOnFading(base,first,reading) {
+    const stood=first.__megulitStood;if(stood?.reading!==reading)return;
+    base.classList.add('megulit-ruby-late');base.style.setProperty('--megulit-ruby-begun',-Math.round(performance.now()-stood.at)+'ms');
+  }
+  const inkTokens=sentence=>[...sentence.querySelectorAll('.char-token')].filter(n=>n.textContent.trim()&&!n.closest('.megulit-page-lines'));
+  bridge.standingReadings=(sentence,list)=>{
+    const ink=inkTokens(sentence);for(const r of list)if(ink[r.start])ink[r.start].__megulitStood=r;
+    for(const base of sentence.querySelectorAll('.megulit-ruby-base'))if(base.firstElementChild&&base.classList.contains('megulit-ruby-late'))goesOnFading(base,base.firstElementChild,base.__megulitReading);
+    if(!preferences.furigana)return;
+    const chars=[...sentence.querySelectorAll('.char-token')],free=list.filter(r=>ink[r.end-1]&&!ink.slice(r.start,r.end).some(n=>n.closest('.megulit-ruby-base')));if(!free.length)return;
+    const has=[...sentence.querySelectorAll('.megulit-ruby-base')].filter(x=>x.__megulitReading).map(x=>({start:chars.indexOf(x.firstElementChild),end:chars.indexOf(x.firstElementChild)+x.children.length,reading:x.__megulitReading}));
+    paintReadings(sentence,chars,sourceText(sentence),has.concat(free.map(r=>({start:chars.indexOf(ink[r.start]),end:chars.indexOf(ink[r.end-1])+1,reading:r.reading}))).sort((a,b)=>a.start-b.start));
+  };
   bridge.measurePlacedRuby = sentence => measureRuby(sentence, [...sentence.querySelectorAll('.char-token')], sentence.querySelectorAll('.megulit-ruby-base'));
   function measureRuby(sentence, chars, bases) {
     /* a line placed in columns (text-place.js megulit-vertical): its readings stand right of the words, measured there */
@@ -651,12 +673,32 @@
     return rubyInflight.get(key);
   }
   bridge.prefetchRuby = text => { if (preferences.furigana && typeof text === 'string' && text.trim()) rubyTokens(text).catch(() => {}); };
-  bridge.prepareRuby = async (sentence, { past = false } = {}) => {
+  bridge.prepareRuby = async (sentence, { past = false, ruby = null } = {}) => {
     if (past) sentence.__megulitPast = true;
     const text = sourceText(sentence);if (!preferences.furigana || !text) return false;
+    /* ruby: what the game's script writes on a sentence that is still being typed */
+    if (ruby?.length && !pastRuby.has(rubyText(text))) { pastRuby.set(rubyText(text), { ruby: Object.fromEntries(ruby), readings: [] }); if (pastRuby.size > 64) pastRuby.delete(pastRuby.keys().next().value); }
     const key = rubyKey(text), tokens = await rubyTokens(text);
     if (key!==rubyKey(text) || !preferences.furigana || !sentence.isConnected || sourceText(sentence) !== text) return false;
     sentence.__megulitRubyText = text; sentence.__megulitRubyKey = key; paint(tokens, sentence, false); bridge.islandPage?.refresh?.(); return true;
+  };
+  /* 2027-01-01 (魔法使いの夜（魔法使之夜）): a row being typed in a game whose script nobody can say: a word gets its reading once the characters after it
+     say where it ends (ランス03（兰斯03）: 降 alone is こう, 降って is ふ). One question at a time, and only when another word ended */
+  const HAN=/[\p{Script=Han}々〆ヶ]/u,STOP=/[\p{P}\p{S}]/u;
+  const wordEnds=(chars,at)=>at<chars.length&&!HAN.test(chars[at])&&(STOP.test(chars[at])||at+2<=chars.length);
+  bridge.readSettled = async sentence => {
+    if (!preferences.furigana || sentence.__megulitSettling) return false;
+    const nodes=[...sentence.querySelectorAll('.char-token')],chars=nodes.map(n=>n.textContent),text=chars.join('');
+    let end=-1;for(let i=0;i<chars.length;i++)if(HAN.test(chars[i])&&!nodes[i].closest('.megulit-ruby-base')&&!HAN.test(chars[i+1]||'')&&wordEnds(chars,i+1))end=i+1;
+    if (end <= (sentence.__megulitSettled || 0)) return false;
+    sentence.__megulitSettling = true; sentence.__megulitPast = true; sentence.__megulitSettled = end;
+    try {
+      const key=rubyKey(text),tokens=await (rubyInflight.get(key)||tokenCache.get(key)||tokenize(text,key,false));
+      if (!preferences.furigana || key!==rubyKey(text) || !sentence.isConnected || !sourceText(sentence).startsWith(text)) return false;
+      const now=[...sentence.querySelectorAll('.char-token')],list=lineAnnotations(text,tokens,true).filter(a=>wordEnds(chars,a.end));
+      if (!list.length) return false;
+      paintReadings(sentence,now,sourceText(sentence),list); return true;
+    } catch { return false; } finally { sentence.__megulitSettling = false; }
   };
   /* 2026-12-25 (装甲悪鬼村正（装甲恶鬼村正）, the menu closed again): the page came back with its readings, then its sentence came back to the reader
      as a new one and stood two frames without them. A sentence whose readings are known has them in the frame it is placed in */
@@ -674,7 +716,7 @@
     const tokens = await rubyTokens(text);
     return lineAnnotations(text, tokens);
   };
-  async function tokenize(text, cacheKey) {
+  async function tokenize(text, cacheKey, keep = true) {
     const tag=bridge.studyToolLanguage?.();
     const full=tag==null&&(bridge.options?.().readingEngine||'sudachi')==='sudachi';
     const raw = full||tag!=null?await bridge.localTokenize(text):await window.__TAURI_INTERNALS__.invoke('tokenize_text', { text });
@@ -685,6 +727,7 @@
     if(cacheKey!==rubyKey(text))return [];
     const tokens = tag!=null ? raw.filter(t=>t.studyLanguage===tag) : window.MeguLitFurigana.contextual(text, full?raw:await spellingReadings(Array.isArray(raw)?raw:[]));
     const result = Array.isArray(tokens) ? tokens : [];
+    if (!keep) return result;
     tokenCache.set(cacheKey, result);
     if (tokenCache.size > 400) tokenCache.delete(tokenCache.keys().next().value);
     return result;

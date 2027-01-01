@@ -48,6 +48,11 @@ const CALLED = /^(?:さん|ちゃん|くん|君|様|さま|氏|殿|先生|先輩
 const CASTLE = { surface: '城内', from: 'きうち', to: 'じょうない', pitch: [1], alone: true, when: (prev, next) => !CALLED.test(surf(next)) && next?.grammar?.[2] !== '人名',
   as: { pos: '名詞', grammar: ['名詞', '普通名詞', '一般', '*', '*', '*'] } };
 
+/* 西館, the west building: SudachiDict has it only as the surname にしだて (and 北館 as きただて), beside 東館 ひがしかん and 南館 みなみかん. It is the surname
+   where a person is plainly meant, like 城内 */
+const WINGS = [['東館', 'ひがしだて', 'ひがしかん'], ['西館', 'にしだて', 'にしかん'], ['南館', 'みなみだて', 'みなみかん'], ['北館', 'きただて', 'きたかん']]
+  .map(([surface, from, to]) => ({ ...CASTLE, surface, from, to, pitch: [] }));
+
 /* 何 stays なん:
    - before a counter or a noun (何匹, 何種類; 何色 is a word of its own), also where SudachiDict takes the counter for a verb (何｜回し｜た,
      何｜発し｜た) or an adjective (何クール), and in 何か国語;
@@ -435,7 +440,7 @@ const RULES = [
   { surface: '家中', from: 'うちじゅう', to: 'かちゅう', alone: true, when: (...at) => retainers(...at) },
   { surface: '言う', from: 'ゆう', to: 'いう', alone: true, when: () => true },
   ...SAID,
-  CASTLE,
+  CASTLE, ...WINGS,
 ];
 
 const DAYS = new Set(['何日', '明日', '今日', '昨日', '明後日', '今夜', '今晩']);

@@ -21,8 +21,8 @@ function edges(m, client) {
 }
 const UNPLACED_MS = 600;
 class OverlayPlacement {
-  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, kept = () => false, picture = null, dim = () => 0, placed = () => {} } = {}) {
-    this.earlierDim = dim; this.placed = placed; /* a line's own boxes were told */
+  constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false, kept = () => false, picture = null, dim = () => 0, placed = () => {}, typedWhole = () => null } = {}) {
+    this.earlierDim = dim; this.placed = placed; /* a line's own boxes were told */ this.typedWhole = typedWhole; /* characters still being typed -> the script's whole sentence or null (HookNative.typedWhole) */
     this.picture = picture; /* one picture of the game's own window: {width, height, data: BGRA} or null */
     this.goneIds = new Map(); this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.kept = kept; this.keptSent = ''; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
     /* the running game's layered profile (core/profiles), set by gal-native setGameProfile; branches read this.profile.placement.* */
@@ -259,7 +259,8 @@ class OverlayPlacement {
             (rects.length < flat.length || rects.length === flat.length && (this.profile.draw?.engineBody === true || m.engine === 'krkr' || m.engine === 'alicesoft' ||
               /* 2026-12-25 (YU-RIS, cloud run): its page took a sentence only once it was typed out, up to 0.5 s after its first character */ m.engine === 'yuris' && this.profile.page.rowsAsTyped === true))) {
           const cells = OverlayPlacement.sane(rects, this.client), emBox = require('./text-paths.cjs').emBox(m);
-          if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells, canvas: m.reproject && m, ...(emBox ? { emBox } : {}), ...(m.inks && { inks: m.inks }), ...(m.color && { color: m.color, ...(m.look && { look: m.look }) }) });
+          const whole = this.profile.page.rowsAsTyped === true && this.typedWhole(text);
+          if (cells && cells.every(Boolean)) this.rows({ id, text, rects: cells, ...(whole && { whole }), canvas: m.reproject && m, ...(emBox ? { emBox } : {}), ...(m.inks && { inks: m.inks }), ...(m.color && { color: m.color, ...(m.look && { look: m.look }) }) });
           return;
         }
         const cells = hiding && m.hidden === true && text && flat.length === rects.length && OverlayPlacement.sane(rects, this.client);
@@ -417,6 +418,7 @@ class OverlayPlacement {
     const at = P.findIndex(x => x.id === l.id), ink = l.color ? l : P[at];
     if (ink?.color) { entry.color = ink.color; if (ink.look) entry.look = ink.look; } /* said while the row is typed; the whole row is still in it */
     if (l.inks) entry.inks = l.inks;
+    if (l.whole) entry.whole = l.whole; /* the sentence the row will be (HookNative.typedWhole): its readings come with its characters */
     if (at >= 0) P[at] = entry;
     else { const bottom = P.length ? Math.max(...P.flatMap(x => x.rects.filter(ok).map(r => r[1] + r[3]))) : -Infinity;
       /* page.rowContinues: a click wait inside a row (KAG [l]) ends one line and the next one goes on in the same row, right of it: its
@@ -870,7 +872,7 @@ class OverlayPlacement {
     if (m.type === 'hookGpuPage' && !m.awake && this.engineSeen && this.engineAlone()) return;
     const [cw, ch] = this.client, kx = m.sw > 0 && cw ? cw / m.sw : 1, ky = m.sh > 0 && ch ? ch / m.sh : kx;
     const elsewhere = !m.armed && !!m.awake && o.replaced === true;
-    const lines = m.awake && (m.armed || o.retainedBitmap) ? m.lines.map(l => ({ id: l.id, text: l.text, rects: l.rects.slice(0, [...l.text].length).map(r => r ? [Math.round(r[0] * kx), Math.round(r[1] * ky), Math.round(r[2] * kx), Math.round(r[3] * ky)] : null), ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.vertical === true ? { vertical: true } : {}), ...(l.inks ? { inks: l.inks } : {}), ...(l.color ? { color: l.color, ...(l.look ? { look: l.look } : {}) } : {}), ...(l.emBox > 0 ? { emBox: l.emBox } : {}), ...(l.over > 0 ? { over: Math.round(l.over * ky) } : {}), ...(l.foot > 0 ? { foot: Math.round(l.foot * ky) } : {}), ...(l.side > 0 ? { side: Math.round(l.side * kx) } : {}) })) : [];
+    const lines = m.awake && (m.armed || o.retainedBitmap) ? m.lines.map(l => ({ id: l.id, text: l.text, rects: l.rects.slice(0, [...l.text].length).map(r => r ? [Math.round(r[0] * kx), Math.round(r[1] * ky), Math.round(r[2] * kx), Math.round(r[3] * ky)] : null), ...(l.nativeCells ? { nativeCells: l.nativeCells } : {}), ...(l.vertical === true ? { vertical: true } : {}), ...(l.inks ? { inks: l.inks } : {}), ...(l.whole ? { whole: l.whole } : {}), ...(l.color ? { color: l.color, ...(l.look ? { look: l.look } : {}) } : {}), ...(l.emBox > 0 ? { emBox: l.emBox } : {}), ...(l.over > 0 ? { over: Math.round(l.over * ky) } : {}), ...(l.foot > 0 ? { foot: Math.round(l.foot * ky) } : {}), ...(l.side > 0 ? { side: Math.round(l.side * kx) } : {}) })) : [];
     const out = elsewhere ? { type: 'textPlacePage', awake: true, armed: false, elsewhere: true, lines: [], client: this.client.slice() }
       : { type: 'textPlacePage', awake: m.awake, armed: m.armed, ...(o.engineRows ? { engineRows: true } : {}), ...(o.ownRows ? { ownRows: true } : {}), ...(o.retainedBitmap ? { retainedBitmap: true } : {}), own: m.own, ownRects: m.ownRects, ...(o.engineRows && lines.length > 1 && this.lineColors() && this.earlierDim() > 0 ? { dim: this.earlierDim() } : {}), lines, client: this.client.slice() };
     const key = JSON.stringify(out);
