@@ -235,7 +235,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 @container (max-width: 260px) { .lm-sections button { font-size: 12px; } }
 /* 换分区时主区淡进来 */
 .lm-main.is-entering { animation: lm-section 200ms ease both; }
-@keyframes lm-section { from { opacity: 0; } }
+@keyframes lm-section { from { opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { .lm-main.is-entering { animation: none; } .lm-sections button { transition: none; } }
 
 /* ── 大卡的几种内容：小说的一张纸、漫画的跨页、影视停下的那一帧。高度和原来的大卡一样 ── */
