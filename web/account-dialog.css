@@ -10,7 +10,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & body dialog.mg-account-dialog .ac-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 20px;padding:0;border:0;
  & h2{margin:0;color:var(--mgc-ink);font:700 22px/32px var(--nav-sans);letter-spacing:0}}
 & body .ac-tabs{display:grid;grid-template-columns:1fr 1fr;flex:1;padding:4px;border-radius:999px;background:color-mix(in srgb,var(--mgc-ink) 7%,transparent);
- & button{height:36px;min-height:0;padding:0;border:0!important;border-radius:999px;background:none;color:var(--mgc-ink-2);font:600 15px/20px var(--nav-sans);cursor:pointer;transition:background-color .16s ease,color .16s ease}
+ & button{height:36px;min-height:0;padding:0;border:0!important;border-radius:999px;background:none;color:var(--mgc-ink-2);font:600 14px/20px var(--nav-sans);cursor:pointer;transition:background-color .16s ease,color .16s ease}
  & button:hover{color:var(--mgc-ink)}
  & button[aria-selected=true]{background:color-mix(in srgb,var(--mgc-ink) 15%,transparent);color:var(--mgc-ink);box-shadow:inset 0 0 0 1px var(--mgc-glass-line)}}
 & body .ac-close{display:grid;place-items:center;flex:none;width:36px;height:36px;min-height:0;padding:0;border:0;border-radius:999px;background:none;color:var(--mgc-ink-2);cursor:pointer;
@@ -21,7 +21,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & body .ac-field{display:grid;grid-template-columns:1fr auto;gap:8px;
  & label{margin:0;color:var(--mgc-ink);font:500 14px/20px var(--nav-sans)}
  & .ac-input{position:relative;grid-column:1/-1}}
-& body dialog.mg-account-dialog :is(.ac-input input,.ac-code){box-sizing:border-box;width:100%;height:44px;min-height:0;margin:0;padding:0 16px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 16%,transparent)!important;border-radius:12px!important;background:color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;color:var(--mgc-ink)!important;font:400 15px/20px var(--nav-sans)!important;text-align:left;box-shadow:none!important;
+& body dialog.mg-account-dialog :is(.ac-input input,.ac-code){box-sizing:border-box;width:100%;height:44px;min-height:0;margin:0;padding:0 16px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 16%,transparent)!important;border-radius:12px!important;background:color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;color:var(--mgc-ink)!important;font:400 14px/20px var(--nav-sans)!important;text-align:left;box-shadow:none!important;
  &::placeholder{color:color-mix(in srgb,var(--mgc-ink) 42%,transparent);opacity:1}
  &:focus{outline:none!important;border-color:color-mix(in srgb,var(--ink-gold,#edb56e) 75%,transparent)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--ink-gold,#edb56e) 16%,transparent)!important}}
 & body dialog.mg-account-dialog .ac-input:has(.ac-eye) input{padding-right:64px!important}
@@ -31,7 +31,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
  &:hover{text-decoration:underline;text-underline-offset:4px}&:disabled{color:var(--mgc-ink-2);cursor:default;text-decoration:none;opacity:1}}
 & body .ac-public{margin:0;color:var(--mgc-ink-2);font:400 12px/20px var(--nav-sans)}
 & body .ac-error{margin:0;color:var(--mgc-red-hi,#ff9a92);font:400 14px/20px var(--nav-sans);&[hidden]{display:none}}
-& body .ac-go{width:100%;margin:0!important;height:44px!important;min-height:44px!important;border-radius:999px!important;color:var(--mgc-ink)!important;font:600 15px/20px var(--nav-sans)!important;border-color:color-mix(in srgb,var(--accent,#ad1539) 70%,var(--mgc-glass-line))!important;background:linear-gradient(180deg,color-mix(in srgb,var(--accent,#ad1539) 62%,transparent),color-mix(in srgb,var(--accent,#ad1539) 38%,transparent))!important}
+& body .ac-go{width:100%;margin:0!important;height:44px!important;min-height:44px!important;border-radius:999px!important;color:var(--mgc-ink)!important;font:600 14px/20px var(--nav-sans)!important;border-color:color-mix(in srgb,var(--accent,#ad1539) 70%,var(--mgc-glass-line))!important;background:linear-gradient(180deg,color-mix(in srgb,var(--accent,#ad1539) 62%,transparent),color-mix(in srgb,var(--accent,#ad1539) 38%,transparent))!important}
 & body .ac-foot{display:flex;justify-content:center;gap:12px;margin:16px 0 0;color:var(--mgc-ink-2);font:400 14px/20px var(--nav-sans)}
 & body dialog.mg-account-dialog[data-view=code] .ac-foot{justify-content:space-between;font-size:12px;& .ac-link{font-size:12px}}
 
@@ -41,9 +41,9 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
  & ul{display:grid;margin:0;padding:0;list-style:none}
  & .an-step{display:flex;align-items:center;gap:16px;margin:0;padding:12px 0;border:0;border-top:1px solid color-mix(in srgb,var(--mgc-ink) 9%,transparent)}
  & .an-text{display:grid;flex:1;min-width:0;
-  & b{color:var(--mgc-ink);font:600 15px/24px var(--nav-sans)}
+  & b{color:var(--mgc-ink);font:600 14px/24px var(--nav-sans)}
   & small{color:var(--mgc-ink-2);font:400 12px/20px var(--nav-sans)}}
- & button.secondary{flex:none;height:32px!important;min-height:32px!important;padding:0 16px!important;border:1px solid var(--mgc-glass-line)!important;border-radius:999px!important;background:var(--mgc-btn-fill)!important;color:var(--mgc-ink)!important;font:500 13px/20px var(--nav-sans)!important;letter-spacing:0!important}}
+ & button.secondary{flex:none;height:32px!important;min-height:32px!important;padding:0 16px!important;border:1px solid var(--mgc-glass-line)!important;border-radius:999px!important;background:var(--mgc-btn-fill)!important;color:var(--mgc-ink)!important;font:500 14px/20px var(--nav-sans)!important;letter-spacing:0!important}}
 /* 个人主页顶上：横着排开，一件一栏 */
 & body .pp-next{margin:0 0 24px;padding:20px 24px;border-radius:18px;background:color-mix(in srgb,var(--t-panel,#1d1415) 72%,transparent);box-shadow:inset 0 0 0 1px var(--mgc-glass-line);
  & .pp-next-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 16px;
@@ -69,10 +69,10 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & body .pp-join{display:grid;gap:16px;padding:8px 0;font-family:var(--nav-sans);
  & h2{margin:0;color:var(--mgc-ink);font:700 22px/32px var(--nav-sans);letter-spacing:0}
  & ul{display:grid;gap:12px;margin:0;padding:0;list-style:none}
- & li{margin:0;padding:0 0 0 20px;border:0;background:none;position:relative;color:var(--mgc-ink);font:400 15px/24px var(--nav-sans);&::before{content:"";position:absolute;left:0;top:10px;width:6px;height:6px;border-radius:50%;background:var(--ink-gold,#edb56e)}}
+ & li{margin:0;padding:0 0 0 20px;border:0;background:none;position:relative;color:var(--mgc-ink);font:400 14px/24px var(--nav-sans);&::before{content:"";position:absolute;left:0;top:10px;width:6px;height:6px;border-radius:50%;background:var(--ink-gold,#edb56e)}}
  & .pp-join-go{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
- & .pp-join-go button{width:100%;height:44px!important;min-height:44px!important;border-radius:999px!important;font:600 15px/20px var(--nav-sans)!important;letter-spacing:0!important}
- & .pp-join-go .ac-tone{border:1px solid var(--mgc-glass-line)!important;background:transparent!important;color:var(--mgc-ink)!important;font:600 15px/20px var(--nav-sans)!important;cursor:pointer;&:hover{background:color-mix(in srgb,var(--mgc-ink) 8%,transparent)!important}}
+ & .pp-join-go button{width:100%;height:44px!important;min-height:44px!important;border-radius:999px!important;font:600 14px/20px var(--nav-sans)!important;letter-spacing:0!important}
+ & .pp-join-go .ac-tone{border:1px solid var(--mgc-glass-line)!important;background:transparent!important;color:var(--mgc-ink)!important;font:600 14px/20px var(--nav-sans)!important;cursor:pointer;&:hover{background:color-mix(in srgb,var(--mgc-ink) 8%,transparent)!important}}
  & .pp-join-have{display:flex;gap:16px;color:var(--mgc-ink-2);font:400 12px/20px var(--nav-sans)}
  & p{margin:0;color:var(--mgc-ink-2);font:400 14px/24px var(--nav-sans)}& p+ul{margin-top:-8px}}
 @media (max-width:1120px){& body .pp-next .an-steps{display:grid}& body .pp-next .an-group ul{grid-auto-flow:row;gap:16px}& body .pp-next .an-group+.an-group{padding:0;border-left:0}& body .pp-next .an-step{display:flex;gap:16px}}
