@@ -60,7 +60,7 @@ function typing(h,m){
  if(!m.at)s.typing={key:m.typing,cells:[]};
  const t=s.typing;
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
- t.cells.push(...m.cells);t.last=m;
+ t.cells.push(...m.cells);t.last=m;t.at=h.now?.()||0;
  /* 2026-12-25 (徒花異譚（徒花异谭）, skipped into its opening movie): each character sent the whole line again, this process fell behind the game, and the lines went on over
     the movie for 2.6 s. Behind (HookNative.keepsUp), the characters that wait are told together */
  if(h.behind){if(!t.late){t.late=true;setImmediate(()=>tellTyped(h,s,t));}return;}
@@ -533,7 +533,10 @@ const characters=h=>!!h?.engineCharacters&&h.engineCharacters===(h.gamePid?.()||
    return). The bridge looks at the button some 100 ms after the game had it. A backlog writes the line at a place of its own */
 const EARLY=250,backSince=(h,input)=>{const b=h?.engineBody?.back;return input>0&&standing(h)&&b?.same===true&&b.from<input-EARLY&&b.at>=input-EARLY;};
 const standingSince=(h,input)=>input>0&&standing(h)&&h.engineBody.message?.at>=input;
+/* 2027-01-01 (魔法使いの夜（魔法使之夜）, a new background while the sentence was typed: the picture looked like a page over the line, and the whole page was gone for 0.35 s):
+   characters the engine puts on its page at this moment are on the screen. A menu stops them */
+const TYPED_MS=150,typingSince=(h,input)=>{const t=h&&allowed(h)&&!['keptglyphs','gdi'].includes(h.profile.engine)?h.engineBody?.typing:null;return input>0&&!!t&&!t.gone&&t.key!==h.engineBody.message?.key&&t.at>=input&&(h.now?.()||0)-t.at<=TYPED_MS;};
 /* the text window came up around that click and the engine began a new line in it after: the picture shows the window still coming up, no page over it.
    2026-12-26 (Majiro, cloud run: back at the title and a new game; the click fell 0.1 s after the window, and the first line stayed away until the next) */
 const RISE=600,openedWith=(h,input)=>standingSince(h,input)&&h.engineBodyAway===undefined&&h.engineBodyAwayAt>=input-RISE;
-module.exports={loaded,tellsNew,characters,undrawn,openedWith,judges,mute,offPage,onRow,windowTold,dated,slots,backlog,keeps,standingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,readings,textWindow,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,stands,reset};
+module.exports={loaded,tellsNew,characters,undrawn,openedWith,judges,mute,offPage,onRow,windowTold,dated,slots,backlog,keeps,standingSince,typingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,readings,textWindow,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,stands,reset};

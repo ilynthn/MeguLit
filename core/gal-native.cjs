@@ -258,7 +258,7 @@ class GalNative {
      changed since the click is that line's own scene, not a menu over it, so the picture is looked at afresh from here */
   openedScene(message){return message.type==='dialogScene'&&message.visible===false&&(this.hooks?.textBoxOpenedSince?.(message.inputAt)===true||(message.page===true?require('./engine-body.cjs').backSince(this.hooks,message.inputAt)===true||require('./engine-body.cjs').openedWith(this.hooks,message.inputAt)||require('./engine-log.cjs').closedBy(this.hooks,message.inputAt):this.lineSince(message.inputAt)));}
   /* the engine began the line after that click */
-  lineSince(inputAt){return require('./engine-body.cjs').standingSince(this.hooks,inputAt)===true||this.hooks?.aliceSince?.(inputAt)===true;}
+  lineSince(inputAt){const B=require('./engine-body.cjs');return B.standingSince(this.hooks,inputAt)===true||B.typingSince(this.hooks,inputAt)===true||this.hooks?.aliceSince?.(inputAt)===true;}
   /* a line was read (before: the one before it): the scene probe takes the picture as this line's own from here on.
      2026-12-26 (千恋＊万花（千恋万花）, live, one time in three): the settings page's sample text came before the probe had seen the page, so the page became the
      picture of the line and the way back was the change that took the line away. A text the engine has not put in its window, after one that it has, waits

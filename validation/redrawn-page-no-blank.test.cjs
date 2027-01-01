@@ -103,3 +103,14 @@ test('页上本来就有的选项：右键藏起来又回来，照样留着；�
  assert.deepEqual(choices(g),SAVE);
  const other=await told(t,[page(0,1,[[ONE,124]]),[30,({feed})=>feed(cleared(1))],[60,found]]);assert.deepEqual(choices(other.g),SAVE);
 });
+
+/* the same game, 04:35:52.83 - 54.18: the background changed while the sentence of that click was still typed, and the picture was taken for a menu over the line: the
+   whole page went for 0.35 s */
+test('新句还在打字时换背景：不当成菜单盖住正文；打字停了以后点开的菜单照样收',t=>{
+ const {GalNative}=require('../core/gal-native.cjs'),g=live(t,PROFILE,{client:CLIENT});let now=1000;g.hook.now=()=>now;
+ const gal=Object.assign(Object.create(GalNative.prototype),{hooks:g.hook,placement:g.place}),feed=(...l)=>l.flat().forEach(x=>B.receive(g.hook,x));
+ feed(say('body',1,ONE,124));now=5000;feed(say('typing',2,TWO,251,0,9));now=5060;
+ assert.deepEqual(gal.scenePage({inputAt:4990}),{type:'dialogSceneLine'});
+ now=5600;assert.deepEqual(gal.scenePage({inputAt:5300}),{type:'scenePage',inputAt:5300},'打到一半点开的菜单');
+ feed(say('body',2,TWO,251));now=9000;assert.deepEqual(gal.scenePage({inputAt:8000}),{type:'scenePage',inputAt:8000});
+});
