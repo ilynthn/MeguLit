@@ -643,10 +643,12 @@ test('左栏宽度：收起、展开、方向键这些程序改宽度时两栏�
   /* 点一下后同步取正在跑的过渡：库两栏的 grid-template-columns 和搜索框的 width */
   const moving = "(() => { const host = document.querySelector('#library-results'), search = document.querySelector('.field-search'); return [...host.getAnimations(), ...search.getAnimations()].map(a => a.transitionProperty).filter(p => p === 'grid-template-columns' || p === 'width').sort().join(','); })()";
   const clickThen = sel => edge.evaluate(`(() => { document.querySelector('#library-results ${sel}').click(); return ${moving}; })()`);
-  await sleep(400);
+  /* 机器忙时画面不走，固定等一会儿过渡还停在起点，反着点一下就没有东西可过渡：等到真的走完 */
+  const still = `!${moving}`;
+  await until(still, '打开时的过渡走完');
   assert.match(await clickThen('.lm-side-top [data-side-toggle]'), /grid-template-columns/, '收起左栏：两栏平滑过渡');
   await until("!!document.querySelector('#library-results .lm-show-side')", '左栏收起');
-  await sleep(400);
+  await until(still, '收起的过渡走完');
   assert.match(await clickThen('.lm-show-side'), /grid-template-columns/, '展开左栏：两栏平滑过渡');
   await until("!!document.querySelector('#library-results .lm-resize') && !document.querySelector('#library-results').getAnimations().length", '展开完');
   const sideWidth = "Math.round(document.querySelector('#library-results .lm-side').getBoundingClientRect().width)";

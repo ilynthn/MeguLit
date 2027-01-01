@@ -89,7 +89,9 @@ if(![J]::Enter()){exit 9}
 & $env:MEGULIT_TEST_NODE -e $env:MEGULIT_TEST_CODE
 exit $LASTEXITCODE`;
 test('MeguLit 退出以后，它开的 Anki 还在：用户已经接过去的 Anki 不会被一起结束',{skip:!elevated()&&'only an administrator hands a program to the desktop user',timeout:180000},async t=>{
- const folder=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-outlive-'));t.after(()=>fs.rmSync(folder,{recursive:true,force:true,maxRetries:20,retryDelay:250}));
+ const folder=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-outlive-'));
+ /* rmSync does not try again when the folder itself is still held by the program that just ended */
+ t.after(()=>fs.promises.rm(folder,{recursive:true,force:true,maxRetries:20,retryDelay:50}));
  const exe=path.join(folder,'who.exe'),source=path.join(folder,'who.cs');fs.writeFileSync(source,WHO);
  execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),['/nologo','/target:winexe','/out:'+exe,source],{windowsHide:true});
  const code='require(process.env.MEGULIT_TEST_MODULE).create(process.env.MEGULIT_TEST_EXE).then(async p=>{await p.begin();console.log(p.pid)},e=>console.log(e.message))';
@@ -99,4 +101,5 @@ test('MeguLit 退出以后，它开的 Anki 还在：用户已经接过去的 An
  assert.match(out,/^\d+$/);await new Promise(resolve=>setTimeout(resolve,1000));
  const alive=()=>{try{process.kill(Number(out),0);return true;}catch(error){return error.code==='EPERM';}};
  assert.equal(alive(),true,'job 关掉以后它还在运行');process.kill(Number(out));
+ for(let i=0;i<100&&alive();i++)await new Promise(resolve=>setTimeout(resolve,50));
 });
