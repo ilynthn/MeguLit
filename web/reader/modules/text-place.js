@@ -1380,16 +1380,26 @@
     return ends.length ? Math.max(...ends) : null;
   };
   /* the same as the engine told it with a line that stands on its own, also where the reader lays that line out itself */
-  b.lineNameAbove = (top, height) => {
+  /* the tag a name stands on is exactly as long as it is seen, and ends lower than the name's characters (うたわれるもの 散りゆく者への子守唄（传颂之物）, 2027-01-02) */
+  const tagAbove = (top, height, left, right) => {
+    let bottom = null;
+    if (right > left) for (const n of written.tags.map(mapper(written.client))) {
+      const low = n && n[1] + n[3];
+      if (n && n[0] < right && n[0] + n[2] > left && low < top + height * .2 && low > top - height * 2 && !(low <= bottom)) bottom = low;
+    }
+    return bottom;
+  };
+  b.lineNameAbove = (top, height, left, right) => {
     const edge = !page?.lines?.length && line && !line.fallback && line.over > 0 && mapper(line.client)([0, line.over - 1, 1, 1]), low = edge && edge[1] + edge[3];
-    return low && low < top + height / 2 && low > top - height * 2 ? low : null;
+    const tag = tagAbove(top, height, left, right);
+    return low && low < top + height / 2 && low > top - height * 2 && !(tag > low) ? low : tag;
   };
   /* bottom of the game's row right above a glyph on a page, or null: gal.js fits a reading between the two rows; fill: the part of
      a box its font takes (a box taller than its font leaves room the reading can take) */
   /* left, right: where the reading stands. A name over it that nobody told the page of (one MeguLit draws, one read off the picture) is a row too */
   b.placedRowAbove = (top, height, fill = 1, left, right) => {
     /* a line on its own, not one of a page: the name the game draws over it is all that is known (千恋＊万花（千恋万花）, 2026-12-31) */
-    if (!page?.lines?.length) return b.lineNameAbove(top, height);
+    if (!page?.lines?.length) return b.lineNameAbove(top, height, left, right);
     const map = pageMap();
     let bottom = null;
     /* over: the lower edge of the row the game draws itself right above the line (a name on a layer of its own) */
@@ -1410,12 +1420,8 @@
       const low = n && n[1] + n[3]; /* a box read off a picture is a pixel or two larger than the writing */
       if (n && n[0] < right && n[0] + n[2] > left && n[1] + n[3] / 2 < top && low < top + height * .2 && (bottom === null || low > bottom)) bottom = low;
     }
-    /* the tag a name stands on is exactly as long as it is seen, and ends lower than the name's characters (うたわれるもの 散りゆく者への子守唄（传颂之物）, 2027-01-02) */
-    if (right > left) for (const n of written.tags.map(mapper(written.client))) {
-      const low = n && n[1] + n[3];
-      if (n && n[0] < right && n[0] + n[2] > left && low < top + height * .2 && (bottom === null || low > bottom)) bottom = low;
-    }
-    return bottom;
+    const tag = tagAbove(top, height, left, right);
+    return tag !== null && !(tag <= bottom) ? tag : bottom;
   };
   /* the engine gives a place to every character, the blanks too; the reader's line and its tokens are matched without them: a line that
      starts with an ideographic space stood one cell to the left until its source came (素晴らしき日々, 2026-12-23), and one with a space

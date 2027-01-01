@@ -546,7 +546,7 @@
          above this one is still there. A reading whose letters would stand in that row's gives way as well; any other stays where the player has it */
       let gives=fitted||gameRows||!placed&&!!sentence.closest('.megulit-island-rows');
       /* 2026-12-31 (千恋＊万花（千恋万花）): the reader lays the line out itself, and the game's name stands right over its first row */
-      const name=!placed&&rowIndex===0?bridge.lineNameAbove?.(glyph.top,glyph.height)??null:null;
+      const name=!placed&&rowIndex===0?bridge.lineNameAbove?.(glyph.top,glyph.height,rect.left,rect.right)??null:null;
       if (gives || placed || name!==null) {
         /* 2026-12-25 (cloud runs: 12.7 px readings on a sentence of one row, 6 px on the next one of two rows; one row without room made every
            reading of its sentence small, and a second half that came on the next row shrank the first half's): a reading has the size the player
