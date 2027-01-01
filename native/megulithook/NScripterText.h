@@ -163,16 +163,14 @@ namespace NScripterText
   // knew the title menu's weight, or nothing, until the game drew its backlog, and the reader's letters turned bold in the middle of a game
   inline void TellFont(HDC dc)
   {
-    static LOGFONTA said = {}; // under PageLock
-    LOGFONTA lf = {};
-    if (!GetObjectA(GetCurrentObject(dc, OBJ_FONT), sizeof lf, &lf)) return;
-    if (!lf.lfFaceName[0] || (lf.lfWeight == said.lfWeight && lf.lfHeight == said.lfHeight && !strncmp(lf.lfFaceName, said.lfFaceName, LF_FACESIZE))) return;
-    said = lf;
-    wchar_t w[LF_FACESIZE + 1];
-    const int n = NScripterBody::Wide(lf.lfFaceName, (int)strnlen(lf.lfFaceName, LF_FACESIZE), w, LF_FACESIZE);
-    if (!n) return;
+    static wchar_t face[LF_FACESIZE + 1] = {}; static LONG weight = 0, height = 0; // what was said, under PageLock
+    LOGFONTA lf = {}; wchar_t now[LF_FACESIZE + 1] = {};
+    // the face Windows took, not the one the script names: that one may not be on this PC (S03), or be no name at all (S04: "/")
+    if (!GetObjectA(GetCurrentObject(dc, OBJ_FONT), sizeof lf, &lf) || GetTextFaceW(dc, LF_FACESIZE, now) <= 0 || !now[0]) return;
+    if (lf.lfWeight == weight && lf.lfHeight == height && !wcscmp(now, face)) return;
+    wcscpy_s(face, now); weight = lf.lfWeight; height = lf.lfHeight;
     char s[300];
-    sprintf_s(s, "ToMe_DRAWRUN engine=nscripter font=%ld size=%ld face=%s", lf.lfWeight ? lf.lfWeight : 400, labs(lf.lfHeight), NScripterBody::Utf8(w, n).c_str());
+    sprintf_s(s, "ToMe_DRAWRUN engine=nscripter font=%ld size=%ld face=%s", weight ? weight : 400, labs(height), NScripterBody::Utf8(face, (int)wcslen(face)).c_str());
     Say(s);
   }
   // one character of a hidden piece the game would have drawn now, at the pen
