@@ -4,23 +4,27 @@
    认轨道、转手画面、存进度都在服务那侧（services/video/），这里管放、操作条、字幕列表和选集。 */
 import { lookupHost } from './lookup-host.js';
 import { attach, abilities } from './video-source.js';
-import { sentences, step, formatOffset } from './video-cues.js';
+import { sentences, step, formatOffset, firstAfter } from './video-cues.js';
 import { lines as align } from './video-lines.js';
 import { capture, frame } from './video-capture.js';
+import { progress } from './video-progress.js';
 import { videoWords, videoError, clock, trackName, languageName, episodeName } from './video-i18n.js';
 
 const STORE = 'megulit-video', SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
-const PREFS = { volume: 1, muted: false, rate: 1, goOn: true, eachLine: false, phonetics: false };
+const PREFS = { volume: 1, muted: false, rate: 1, goOn: true, eachLine: false, phonetics: false, gaps: false, slow: false };
+/* 没人说话时放多快；前后各留一点，不切到话头话尾；空得太短的不动 */
+const FAST = 3, LEAD = 0.6, EMPTY = 2.4, SLOW = 0.75;
 /* 字幕怎么显示，按作品记着；没记过的跟着上一部 */
 const LAYOUT = { mode: 'dual', place: 'bottom', back: 'none', assist: '', third: '', lift: 0, assistSize: 64, thirdSize: 64, assistFade: 100, thirdFade: 87, swapped: false };
 const MODES = ['main', 'dual', 'triple', 'peek', 'none'], ROLES = ['study', 'assist', 'third'];
-const SUBTITLE = /\.(srt|vtt|ass|ssa)$/i, INTRO = /^(op|opening|intro|片头|片頭|オープニング|主題歌)\b|^(片头|片頭|オープニング)/i;
+const NONE = [], SUBTITLE = /\.(srt|vtt|ass|ssa)$/i, INTRO = /^(op|opening|intro|片头|片頭|オープニング|主題歌)\b|^(片头|片頭|オープニング)/i, OUTRO = /^(ed|ending|credits|outro|片尾|エンディング)\b|^(片尾|エンディング)/i;
 const ICONS = {
   back: '<path d="m14 6-6 6 6 6"/>', play: '<path d="M7.500 5v14l11.500-7z" fill="currentColor"/>', pause: '<path d="M8 5.500v13M16 5.500v13" stroke-width="3.200"/>',
   previous: '<path d="M18 6v12l-9-6zM6 6v12"/>', next: '<path d="M6 6v12l9-6zM18 6v12"/>', again: '<path d="M5 12a7 7 0 1 0 2.200-5.100M5 4v4h4"/>',
   volume: '<path d="M5 9.500v5h3.500L13 18.500v-13L8.500 9.500zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/>', muted: '<path d="M5 9.500v5h3.500L13 18.500v-13L8.500 9.500zM17 9.500l5 5M22 9.500l-5 5"/>',
   subtitles: '<rect x="3.500" y="5.500" width="17" height="13" rx="2.500"/><path d="M7 14.500h6M15.500 14.500h1.500M7 11h2M11.500 11h5.500"/>', lines: '<path d="M4 6.500h11M4 12h11M4 17.500h7M19 5v14M16.500 16.500 19 19l2.500-2.500"/>',
   episodes: '<rect x="3.500" y="9" width="13" height="10" rx="2"/><path d="M7 5.500h11.500a2 2 0 0 1 2 2V15"/>', speed: '<path d="M4.600 17a8.500 8.500 0 1 1 14.800 0M12 13l3.500-4.500"/>', following: '<path d="M6 5.500v13l9-6.500zM18 5.500v13"/>',
+  star: '<path d="m12 4.500 2.300 4.900 5.200.7-3.800 3.700.9 5.300L12 16.600l-4.600 2.500.9-5.300-3.800-3.700 5.200-.7z"/>', search: '<circle cx="11" cy="11" r="6"/><path d="m15.500 15.500 4 4"/>', open: '<path d="m10 7 5 5-5 5"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', window: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>', close: '<path d="m7 7 10 10M17 7 7 17"/>', minimize: '<path d="M6 12h12"/>', maximize: '<path d="M6.500 6.500h11v11h-11z"/>'
 };
 const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -39,23 +43,31 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   const button = (name, label, icon, key = '') => `<button type="button" class="vp-btn" data-vp="${name}" aria-label="${escape(label)}" title="${escape(label + (key ? `（${key}）` : ''))}">${svg(icon)}</button>`;
   const root = document.createElement('section');
   root.className = 'vp is-awake';
-  root.innerHTML = `<div class="vp-stage"><video class="vp-video" playsinline></video><canvas class="vp-freeze" hidden></canvas><div class="vp-signs" aria-hidden="true"></div><div class="vp-shade" aria-hidden="true"></div><div class="vp-plates" aria-hidden="true"></div>
+  root.innerHTML = `<div class="vp-stage"><video class="vp-video" playsinline></video><canvas class="vp-freeze" hidden></canvas><div class="vp-signs" aria-hidden="true"></div><div class="vp-shade" aria-hidden="true"></div><div class="vp-plates" aria-hidden="true"></div><p class="vp-opening" aria-hidden="true"></p>
     <header class="vp-top">${button('close', w.back, 'back', 'Esc')}</header>
-    <button type="button" class="vp-skip" data-vp="skip" hidden>${escape(w.skipIntro)}</button>
-    <footer class="vp-bar" data-tip-over><div class="vp-line"><input type="range" class="vp-seek" min="0" max="1000" step="1" value="0" aria-label="${escape(w.progress)}"><output class="vp-at" hidden></output><span class="vp-time"></span></div>
+    <button type="button" class="vp-skip" data-vp="skip" hidden>${escape(w.skipIntro)}</button><button type="button" class="vp-skip vp-following" data-vp="nextEpisode" hidden></button>
+    <footer class="vp-bar" data-tip-over><div class="vp-line"><canvas class="vp-track" aria-hidden="true"></canvas><input type="range" class="vp-seek" min="0" max="1000" step="1" value="0" aria-label="${escape(w.progress)}"><div class="vp-at" aria-hidden="true" hidden><span class="vp-thumb" hidden><canvas></canvas></span><p></p><small><time></time><span></span></small></div><span class="vp-time"></span></div>
       <div class="vp-row"><span class="vp-side"><button type="button" class="vp-btn vp-play" data-vp="play"></button>${button('previous', w.previous, 'previous', 'A')}${button('again', w.again, 'again', 'S')}${button('next', w.next, 'next', 'D')}<span class="vp-sound">${button('mute', w.mute, 'volume', 'M')}<input type="range" class="vp-volume" min="0" max="100" aria-label="${escape(w.volume)}"></span></span>
         <span class="vp-name"><b></b><span></span></span>
-        <span class="vp-side vp-end">${button('nextEpisode', w.nextEpisode, 'following')}${button('episodes', w.episodes, 'episodes')}${button('lines', w.lines, 'lines', 'L')}${button('subtitles', w.tracks, 'subtitles', 'C')}${button('speed', w.speed, 'speed')}${button('full', w.fullscreen, 'full', 'F')}</span></div></footer>
+        <span class="vp-side vp-end">${button('nextEpisode', w.nextEpisode, 'following')}${button('episodes', w.episodes, 'episodes')}${button('lines', w.lines, 'lines', 'L')}${button('subtitles', w.tracks, 'subtitles', 'C')}${button('speed', w.playing, 'speed')}${button('full', w.fullscreen, 'full', 'F')}</span></div></footer>
     <div class="vp-menu" role="menu" hidden></div><div class="vp-note" role="status" hidden></div><div class="vp-toast" role="status" hidden></div>
     <div class="vp-offer" role="status" hidden><span>${escape(w.noTranslator)}</span><button type="button" class="mg-btn-primary" data-vp="useGoogle">${escape(w.useGoogle)}</button><button type="button" class="mg-btn" data-vp="otherTranslator">${escape(w.otherTranslator)}</button>${button('noOffer', w.close, 'close')}</div></div>
-    <aside class="vp-panel" aria-hidden="true"><header><h2></h2><button type="button" class="vp-btn" data-vp="panel" aria-label="${escape(w.close)}" title="${escape(w.close)}">${svg('close')}</button></header><ol></ol></aside><span class="vp-window">${['minimize', 'maximize', 'close'].map(one => `<button type="button" class="vp-btn" data-frame="${one}" aria-label="${escape(w.frame[one])}">${svg(one)}</button>`).join('')}</span>`;
+    <aside class="vp-panel" aria-hidden="true"><header><h2></h2><button type="button" class="vp-btn" data-vp="panel" aria-label="${escape(w.close)}" title="${escape(w.close)}">${svg('close')}</button></header><label class="vp-find" hidden>${svg('search')}<input type="search" autocomplete="off" spellcheck="false" placeholder="${escape(w.findLine)}" aria-label="${escape(w.findLine)}"></label><ol></ol></aside><span class="vp-window">${['minimize', 'maximize', 'close'].map(one => `<button type="button" class="vp-btn" data-frame="${one}" aria-label="${escape(w.frame[one])}">${svg(one)}</button>`).join('')}</span>`;
   const $ = selector => root.querySelector(selector);
-  const video = $('.vp-video'), stage = $('.vp-stage'), seek = $('.vp-seek'), menu = $('.vp-menu'), note = $('.vp-note'), panel = $('.vp-panel'), rows = panel.querySelector('ol'), freeze = $('.vp-freeze');
+  /* 大屏幕上控件放大一档（video.css 的 --vp-zoom）：量出来的是屏幕上的大小，写回去要除掉 */
+  const zoom = () => parseFloat(getComputedStyle(root).getPropertyValue('--vp-zoom')) || 1, wideOf = node => node.getBoundingClientRect().width;
+  const video = $('.vp-video'), stage = $('.vp-stage'), seek = $('.vp-seek'), menu = $('.vp-menu'), note = $('.vp-note'), panel = $('.vp-panel'), rows = panel.querySelector('ol'), find = $('.vp-find input'), freeze = $('.vp-freeze');
 
   let detail = null, play = null, media = null, tracks = { study: null, assist: null, third: null }, look = { ...LAYOUT }, study = 'ja', native = 'zh', speaks = true, filling = false, version = 0, offset = 0, chapters = [];
   let aligned = align([null]), spoken = [], shown = null, seconds = 0, host = null;
-  let retried = 0, stillAt = 0, held = false, looking = false, closedAt = 0, menuName = '', panelName = '', full = false, closed = false, waking = 0, resuming = 0, saving = 0, loading = 0, dragging = false, streamIndex = 0, passed = null;
+  let retried = 0, stillAt = 0, held = false, looking = false, closedAt = 0, menuName = '', menuPage = '', loop = null, slowly = null, textTop = 0, textRight = 0, panelName = '', full = false, closed = false, waking = 0, resuming = 0, saving = 0, loading = 0, dragging = false, streamIndex = 0, passed = null;
   const translations = new Map();
+
+  const bar = progress({ seek, track: $('.vp-track'), tip: $('.vp-at'), video, signal,
+    /* 小图是一张实底的卡，压到字幕时把那一块字幕让开 */
+    over: rect => { if (menu.hidden) lookupHost.hole(rect); },
+    read: () => ({ duration: media?.duration() || play?.source.duration || 0, seconds, offset, cues: spokenCues(), chapters, language: study, source: play?.source, local: detail?.work.source === 'local' }) });
+  const spokenCues = () => (tracks.study?.cues.length ? tracks.study : tracks.assist || tracks.third)?.cues || NONE;
 
   /* ── 字幕那一层 ── */
   const ready = lookupHost.video().then(async one => {
@@ -72,16 +84,18 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   /* 正在看的是哪一集：作品名 · 第 N 集 */
   const part = (one = detail?.episodes.find(row => row.id === episode)) => !one ? '' : Number.isFinite(one.number) ? w.episodeNumber(one.number) : detail.episodes.length > 1 ? episodeName(one, detail.work, locale) : '';
   const headline = () => [detail.work.title, part()].filter(Boolean).join(' · ');
-  function nameIt() { root.setAttribute('aria-label', headline()); $('.vp-name b').textContent = detail.work.title; $('.vp-name span').textContent = part() ? '· ' + part() : ''; host?.title(headline()); }
+  function nameIt() { root.setAttribute('aria-label', headline()); $('.vp-name b').textContent = detail.work.title; $('.vp-name span').textContent = part() ? '· ' + part() : ''; $('.vp-opening').textContent = headline(); host?.title(headline()); }
   /* 画面占哪一块、操作条占多高，字幕按它排：停在操作条上面，操作条出没都不挪 */
   function place() {
     if (!host) return;
-    const box = root.getBoundingClientRect(), width = box.width - (panelName ? panel.offsetWidth : 0);
-    host.layout({ stage: { left: box.left, top: box.top, width, height: box.height }, floor: $('.vp-bar').offsetHeight + 8, under: wants('third') ? 2 : 1, up: look.lift, mode: look.mode, place: look.place, back: look.back, assistSize: look.assistSize, thirdSize: look.thirdSize, assistFade: look.assistFade, thirdFade: look.thirdFade, swapped: look.swapped, reveal: video.paused });
+    /* 旁边开着台词列表时画面不缩：字还是那么大，留在画面正中；正中放不下一行话了才挪到空着的那一边 */
+    const box = root.getBoundingClientRect(), side = panelName ? wideOf(panel) : 0, middle = box.width - 2 * (side + 24), clear = !side ? null : middle >= box.width * 0.5 ? { left: box.left + side + 24, width: middle } : { left: box.left + 24, width: box.width - side - 48 };
+    host.layout({ stage: { left: box.left, top: box.top, width: box.width, height: box.height }, clear, floor: $('.vp-bar').getBoundingClientRect().height + 8, under: wants('third') ? 2 : 1, up: look.lift, mode: look.mode, place: look.place, back: look.back, assistSize: look.assistSize, thirdSize: look.thirdSize, assistFade: look.assistFade, thirdFade: look.thirdFade, swapped: look.swapped, reveal: video.paused });
   }
   new ResizeObserver(place).observe(root);
   /* 毛玻璃底：字幕那一层模糊不到画面，由这里垫在它下面 */
   function plates(boxes) {
+    const below = boxes.filter(box => box.top > innerHeight / 2); textTop = below.length ? Math.min(...below.map(box => box.top)) : 0; textRight = Math.max(0, ...below.map(box => box.left + box.width)); if (!menu.hidden) putMenu();
     const home = $('.vp-plates'), list = look.back === 'glass' ? boxes : [], edge = root.getBoundingClientRect();
     while (home.children.length > list.length) home.lastChild.remove();
     while (home.children.length < list.length) home.append(document.createElement('i'));
@@ -105,8 +119,8 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   async function load(which, { from = null, again = false, paused = false } = {}) {
     const turn = ++loading;
     parked = null; opening = { which, from, paused };
-    hold(); leave();
-    root.classList.add('is-loading'); note.hidden = true; paint(null); paintSigns();
+    hold(); leave(); loop = slowly = null; bar.clear();
+    root.classList.add('is-loading'); root.classList.toggle('is-opening', freeze.hidden); note.hidden = true; paint(null); paintSigns();
     try {
       detail = await api('video_detail', { id });
       if (host) void style();
@@ -115,7 +129,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
       if (turn !== loading || closed) { void api('video_stop', { session: opened.session }).catch(() => {}); return; }
       play = opened; streamIndex = 0; offset = play.offsetMs / 1000; look = { ...LAYOUT, ...play.layout }; passed = null;
       nameIt();
-      $('[data-vp=nextEpisode]').hidden = !following(); $('[data-vp=episodes]').hidden = detail.episodes.length < 2;
+      $('.vp-row [data-vp=nextEpisode]').hidden = !following(); { const one = following(); $('.vp-following').textContent = one ? [w.nextEpisode, part(one)].filter(Boolean).join(' · ') : ''; } $('[data-vp=episodes]').hidden = detail.episodes.length < 2;
       setTracks(play); ahead(from ?? (fromStart ? 0 : play.position)); place(); if (panelName) paintPanel();
       await start(play.source, from ?? (fromStart ? 0 : play.position), paused);
       if (turn === loading) opening = null;
@@ -128,11 +142,15 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   }
   const following = () => { const at = detail.episodes.findIndex(one => one.id === episode); return at >= 0 ? detail.episodes[at + 1] || null : null; };
   async function start(source, from, paused = false) {
+    const turn = loading;
     hold(); media?.detach(); seconds = from;
     retried = retried && Date.now() - retried < 60000 ? retried : 0;
     media = await attach(video, source, { start: from, language: study, onError: () => void broken(), onText: hlsText, onAudio: list => { hlsAudio = list; } });
     if (closed) { media.detach(); return; }
     video.volume = prefs.volume; video.muted = prefs.muted; video.playbackRate = prefs.rate;
+    /* 字幕那一层还在起来时等它一下：从第一格画面起就有字幕 */
+    if (!host) await Promise.race([ready, new Promise(done => setTimeout(done, 2500))]);
+    if (closed || turn !== loading) return;
     if (!paused) await video.play().catch(() => {});
   }
   /* 窗口直接关掉（收进托盘，或者整页走了）：服务里那一份马上收走，不在后台出声、占着连接。记住停在哪，回到这页再打开，停着等用户按播放 */
@@ -205,9 +223,10 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     });
   }
   let over = false;
-  function say(text, html) { over = false; note.innerHTML = `<p>${escape(text)}</p>${html}`; note.hidden = false; note.classList.toggle('is-small', !html); if (!html) setTimeout(() => { if (note.classList.contains('is-small')) note.hidden = true; }, 6000); }
+  function say(text, html) { over = false; note.classList.remove('is-over'); note.innerHTML = `<p>${escape(text)}</p>${html}`; note.hidden = false; note.classList.toggle('is-small', !html); if (!html) setTimeout(() => { if (note.classList.contains('is-small')) note.hidden = true; }, 6000); }
 
-  function flash(text) { const box = $('.vp-toast'); box.textContent = text; box.hidden = false; box.classList.remove('is-shown'); void box.offsetWidth; box.classList.add('is-shown'); clearTimeout(flash.timer); flash.timer = setTimeout(() => { box.hidden = true; }, 1600); }
+  /* undo：说完以后还能反悔的事，旁边带一个撤销 */
+  function flash(text, undo = null) { const box = $('.vp-toast'); box.textContent = text; box.classList.toggle('can-undo', !!undo); if (undo) { const back = document.createElement('button'); back.type = 'button'; back.textContent = w.undo; back.onclick = () => { box.hidden = true; undo(); }; box.append(back); } box.hidden = false; box.classList.remove('is-shown'); void box.offsetWidth; box.classList.add('is-shown'); clearTimeout(flash.timer); flash.timer = setTimeout(() => { box.hidden = true; }, undo ? 5000 : 1600); }
 
   /* ── 字幕 ── */
   function setTracks(data) {
@@ -221,7 +240,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     const main = tracks.study?.cues.length ? tracks.study : null;
     aligned = align([main?.cues, ...['assist', 'third'].map(role => look[role] ? null : tracks[role]?.cues)]);
     starts = aligned.list().map(one => one.start); place();
-    spoken = sentences((main || tracks.assist || tracks.third || { cues: [] }).cues);
+    spoken = sentences((main || tracks.assist || tracks.third || { cues: [] }).cues); bar.draw();
     shown = null; readied = -2; refused = false; paint(); if (panelName === 'lines') paintPanel();
   }
   const poll = setInterval(async () => {
@@ -276,6 +295,20 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     try { await api('settings_save', { scope: 'translation', values: { provider: 'google' } }); } catch (error) { toast?.(videoError(error, locale)); return; }
     offer(false); refused = false; translate();
   }
+
+  /* ── 收藏一句 ── 和查词卡上的「收藏句子」是同一份（学习 → 句子）；按错了能撤销 */
+  const stars = new Map();
+  const star = (type, text, translation) => api('reader_message', { scope: 'library', message: { type, text, translation }, context: { videoId: id, ...(study === 'ja' ? {} : { studyLanguage: study }) } }).then(result => { const reply = (result?.replies || []).find(one => one.method === 'sentenceState')?.args || []; if (reply[2] || !reply.length) throw Error(reply[2] || 'SENTENCE'); stars.set(text, reply[1]); paintStars(); return reply; });
+  const paintStars = () => { for (const one of rows.querySelectorAll('[data-star]')) { const on = stars.get(one.parentElement.querySelector('b').textContent) === true; one.setAttribute('aria-pressed', String(on)); } };
+  async function keepLine(text, translation) {
+    if (!text) return;
+    try {
+      if (stars.get(text)) { await star('sentenceDelete', text, ''); flash(w.unsaved, () => void keepLine(text, translation)); return; }
+      const [, , , created] = await star('sentenceSave', text, translation);
+      flash(created ? w.saved : w.savedBefore, created ? () => void star('sentenceDelete', text, '').then(() => flash(w.unsaved), () => {}) : null);
+    } catch { flash(w.notSaved); }
+  }
+  const saveNow = () => { const line = shown?.next; if (line?.text) void keepLine(line.text.replace(/\s*\n\s*/g, ' ').trim(), automatic('assist') ? translations.get(line.text) || '' : line.rows[0] || ''); };
   /* 招牌、歌词：ASS 自己写了摆在哪里，照放在原处，不进对话那几行 */
   let signKey = '';
   function paintSigns() {
@@ -316,8 +349,26 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
 
   /* ── 操作 ── */
   const toggle = () => { held = false; if (unpark(true)) return; if (video.paused) void video.play().catch(() => {}); else video.pause(); };
-  const jump = time => { if (!media) return; const end = media.duration(); seconds = Math.max(0, end ? Math.min(end - 0.1, time) : time); passed = null; media.seek(seconds); paint(); paintSigns(); paintTime(); };
-  const sentence = move => { const target = step(spoken, seconds, offset, move); if (target) { jump(target.start + 0.01); if (!looking) void video.play().catch(() => {}); } };
+  /* 一句一句地听：循环这一句、重听时放慢、没人说话时快放 */
+  const nowLine = () => step(spoken, seconds, offset, 0);
+  const wanted = () => {
+    if (slowly && seconds >= slowly.start - 0.5 && seconds < slowly.end) return Math.min(SLOW, prefs.rate); slowly = null;
+    if (!prefs.gaps || loop || !spoken.length) return prefs.rate;
+    const at = seconds - offset, next = firstAfter(spoken, at), from = (spoken[next - 1]?.end ?? -LEAD) + LEAD, until = spoken[next]?.start - LEAD;
+    return until - from > EMPTY - LEAD && at >= from && at < until ? Math.max(FAST, prefs.rate) : prefs.rate;
+  };
+  function pace() {
+    const next = wanted(); if (video.playbackRate !== next) video.playbackRate = next;
+    const fast = next > prefs.rate; if (root.classList.contains('is-fast') !== fast) root.classList.toggle('is-fast', fast);
+  }
+  const paintLearn = () => { const on = !!loop || prefs.eachLine || prefs.gaps || prefs.slow || prefs.rate !== 1; $('[data-vp=speed]').setAttribute('aria-pressed', String(on)); if (menuName === 'speed') repaintMenu(); };
+  const switches = {
+    loop: { on: () => !!loop, set: on => { loop = on ? nowLine() : null; if (on && loop && !(seconds >= loop.start && seconds < loop.end)) jump(loop.start + 0.01); } },
+    eachLine: { on: () => prefs.eachLine, set: on => { prefs.eachLine = on; } }, gaps: { on: () => prefs.gaps, set: on => { prefs.gaps = on; } }, slow: { on: () => prefs.slow, set: on => { prefs.slow = on; } }
+  };
+  function flip(name, say = true) { const one = switches[name]; one.set(!one.on()); keep(); pace(); paintLearn(); if (say) flash(`${w[name]} · ${one.on() ? w.on : w.turnedOff}`); }
+  const jump = time => { if (!media) return; const end = media.duration(); seconds = Math.max(0, end ? Math.min(end - 0.1, time) : time); passed = null; if (loop && (seconds < loop.start - 0.3 || seconds > loop.end + 0.3)) loop = nowLine(); media.seek(seconds); pace(); paint(); paintSigns(); paintTime(); };
+  const sentence = move => { const target = step(spoken, seconds, offset, move); if (target) { if (loop) loop = target; slowly = move === 0 && prefs.slow ? target : null; jump(target.start + 0.01); if (!looking) void video.play().catch(() => {}); } };
   async function close() {
     if (closed) return;
     leave(); closed = true; life.abort(); clearInterval(poll); clearTimeout(waking); clearTimeout(resuming); stopClosed(); dropListener();
@@ -331,9 +382,11 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     control.innerHTML = svg(next ? 'window' : 'full'); control.setAttribute('aria-label', label);
     try { await invoke('window_action', { action: next ? 'fullscreen_on' : 'fullscreen_off' }); } catch { /* 没有原生窗口（测试）时只铺满页面 */ }
   }
+  /* 片尾到了（章节写着，或者最后一句说完、只剩最后两分钟），就把下一集递过来；真放完了由中间那块问 */
+  const outro = all => { if (!all || !detail || !following() || seconds > all - 1) return false; const ending = chapters.findLast(one => OUTRO.test(one.title)); if (ending) return seconds >= ending.start && ending.start > all / 2; const last = spoken.at(-1); return !!last && !filling && seconds > last.end + offset + 1 && all - seconds < 120 && seconds > all / 2; };
   const intro = () => chapters.find(one => INTRO.test(one.title) && seconds >= one.start && seconds < one.end - 3);
   const actions = {
-    close, mend, play: toggle, previous: () => sentence(-1), again: () => sentence(0), next: () => sentence(1), full: () => fullscreen(!full), retry: () => load(episode, { from: seconds || null }),
+    close, mend, back: () => { menuPage = ''; repaintMenu(); menu.querySelector('.vp-modes [aria-checked=true]')?.focus({ preventScroll: true }); }, play: toggle, previous: () => sentence(-1), again: () => sentence(0), next: () => sentence(1), full: () => fullscreen(!full), retry: () => load(episode, { from: seconds || null }),
     nextEpisode: () => { const one = following(); if (one) void load(one.id); }, replay: () => { note.hidden = true; jump(0); void video.play(); }, skip: () => { const one = intro(); if (one) jump(one.end); },
     mute: () => { prefs.muted = !prefs.muted; video.muted = prefs.muted; keep(); paintVolume(); }, speed: () => openMenu('speed'), subtitles: () => openMenu('subtitles'),
     useGoogle, otherTranslator: () => lookupHost.settings('translate'), noOffer: () => { declined = true; offer(false); },
@@ -352,26 +405,37 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   $('.vp-window').addEventListener('click', event => { const action = event.target.closest('[data-frame]')?.dataset.frame; if (action === 'close') document.querySelector('[data-window=close]')?.click(); else if (action) void invoke('window_action', { action }).catch(() => {}); }, { signal });
   stage.addEventListener('dblclick', event => { if (event.target === video || event.target.matches('.vp-shade')) fullscreen(!full); }, { signal });
 
-  /* ── 右侧：字幕列表、选集。画面跟着缩窄，不盖住 ── */
+  /* ── 右侧：字幕列表、选集。浮在画面上，画面不缩；操作条让到它旁边 ── */
   function openPanel(name) {
     panelName = name === panelName ? '' : name;
     root.classList.toggle('has-panel', !!panelName); panel.setAttribute('aria-hidden', String(!panelName));
     for (const one of ['lines', 'episodes']) $(`[data-vp=${one}]`).setAttribute('aria-pressed', String(panelName === one));
-    if (panelName) paintPanel();
-    place(); setTimeout(() => { signKey = ''; paintSigns(); }, 280);
+    if (panelName) { find.value = ''; paintPanel(); }
+    place(); bar.draw();
   }
   function paintPanel() {
-    panel.querySelector('h2').textContent = panelName === 'episodes' ? w.episodes : w.lines;
+    panel.querySelector('h2').textContent = panelName === 'episodes' ? w.episodes : w.lines; $('.vp-find').hidden = panelName !== 'lines';
     if (panelName === 'episodes') {
       rows.innerHTML = detail.episodes.map((one, at) => { const share = one.progress?.duration ? Math.min(100, one.progress.seconds / one.progress.duration * 100) : 0; return `<li><button type="button" data-episode="${escape(one.id)}"${one.id === episode ? ' aria-current="true"' : ''}><time>${one.number ?? at + 1}</time><span><b>${escape(episodeName(one, detail.work, locale))}</b>${share ? `<i class="vp-part" style="--part:${one.progress.finished ? 100 : share}%"></i>` : ''}</span></button></li>`; }).join('');
       rows.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
       return;
     }
     const list = tracks.study?.cues.length ? aligned.list() : (tracks.assist || tracks.third)?.cues.map(cue => ({ ...cue, rows: [] })) || [];
-    rows.innerHTML = list.map((one, at) => `<li><button type="button" data-line="${at}"><time>${clock(one.start + offset)}</time><span><b lang="${escape(study)}">${escape(one.text)}</b>${one.rows.slice(0, look.mode === 'triple' ? 2 : 1).map((text, row) => text && text !== list[at - 1]?.rows[row] ? `<small>${escape(text)}</small>` : '').join('')}</span></button></li>`).join('') || `<li class="vp-hint">${escape(w.noLines)}</li>`;
+    rows.innerHTML = list.map((one, at) => `<li><button type="button" data-line="${at}"><time>${clock(one.start + offset)}</time><span><b lang="${escape(study)}">${escape(one.text)}</b>${one.rows.slice(0, look.mode === 'triple' ? 2 : 1).map((text, row) => text && text !== list[at - 1]?.rows[row] ? `<small>${escape(text)}</small>` : '').join('')}</span></button><button type="button" class="vp-btn vp-star" data-star="${at}" aria-pressed="${stars.get(one.text) === true}" aria-label="${escape(w.keepLine)}" title="${escape(w.keepLine)}">${svg('star')}</button></li>`).join('') || `<li class="vp-hint">${escape(w.noLines)}</li>`; lineList = list;
     if (list.length && filling) rows.insertAdjacentHTML('beforeend', `<li class="vp-hint">${escape(w.filling)}</li>`);
-    at = -1; follow(true);
+    at = -1; follow(true); sift();
   }
+  let lineList = [];
+  const plain = text => text.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+  /* 搜台词：原文、译文里有的都算，只留下找到的那些 */
+  function sift() {
+    if (panelName !== 'lines') return;
+    const word = plain(find.value); let found = 0;
+    lineList.forEach((one, index) => { const on = !word || plain(one.text + '\0' + one.rows.join('\0')).includes(word); rows.children[index].hidden = !on; found += on; });
+    let none = rows.querySelector('.vp-none'); if (!none) { none = document.createElement('li'); none.className = 'vp-hint vp-none'; none.textContent = w.noMatch; rows.append(none); } none.hidden = !word || found > 0;
+    browsing = word ? Infinity : 0; if (!word) { at = -1; follow(true); }
+  }
+  find.addEventListener('input', sift, { signal });
   /* 当前这句自动居中；用户自己在翻的时候先不拽回来 */
   let at = -1, browsing = 0;
   rows.addEventListener('wheel', () => { browsing = Date.now(); }, { signal, passive: true });
@@ -385,13 +449,13 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     if (row && Date.now() - browsing > 4000) { middle(now ? 'instant' : 'smooth'); if (now) requestAnimationFrame(() => { if (row.isConnected && at === next) middle('instant'); }); }
   }
   rows.addEventListener('click', event => {
+    const kept = event.target.closest('[data-star]'); if (kept) { const one = lineList[Number(kept.dataset.star)]; void keepLine(one.text, one.rows[0] || translations.get(one.text) || ''); return; }
     const line = event.target.closest('[data-line]'), other = event.target.closest('[data-episode]')?.dataset.episode;
-    if (line) { browsing = 0; jump((tracks.study?.cues.length ? tracks.study : tracks.assist || tracks.third).cues[Number(line.dataset.line)].start + offset + 0.01); void video.play().catch(() => {}); }
+    if (line) { if (!find.value) browsing = 0; jump((tracks.study?.cues.length ? tracks.study : tracks.assist || tracks.third).cues[Number(line.dataset.line)].start + offset + 0.01); void video.play().catch(() => {}); }
     if (other && other !== episode) void load(other);
   }, { signal });
 
   /* ── 弹出的菜单：速度；显示方式、声音和三行字幕 ── */
-  const row = (value, label, on) => { const [name, ...rest] = String(label).split(' · '); return `<button type="button" role="menuitemradio" class="vp-item" data-pick="${escape(value)}" aria-checked="${on}">${escape(name)}${rest.length ? `<small>${escape(rest.join(' · '))}</small>` : ''}</button>`; };
   const sounds = () => hlsAudio?.tracks.length ? [hlsAudio.tracks, hlsAudio.chosen] : [play.source.audio, play.source.chosen];
   /* 一行字幕能选什么：文字轨、（副字幕）自动翻译、不显示 */
   function choices(role) {
@@ -404,28 +468,65 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     await subtitle({ role, subtitle: value });
   }
   async function hear(value) { if (hlsAudio?.tracks.length) { hlsAudio.chosen = Number(value); hlsAudio.pick(Number(value)); } else await change({ stream: streamIndex, audio: Number(value) }); }
+  /* 一种语言一组，同一种语言的几条排在一起；能点词的文字轨排前面，自动生成的排后面 */
+  const baseOf = tag => String(tag || '').split('-')[0];
+  function grouped(list, role) {
+    const first = role === 'assist' ? native : study, groups = new Map();
+    for (const one of list) { const key = baseOf(one.language) || one.label; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(one); }
+    const order = role === 'audio' ? [] : [first, study, native].map(baseOf), rank = key => { const at = order.indexOf(key); return at < 0 ? order.length : at; };
+    return [...groups].sort((a, b) => rank(a[0]) - rank(b[0])).map(([key, all]) => ({ name: key && all[0].language ? languageName(key, locale) : '', all: all.sort((a, b) => !!a.automatic - !!b.automatic) }));
+  }
+  /* 组名已经写了语言，里面只写各条不一样的地方 */
+  function variant(one, name, index, many, kind) {
+    const full = trackName(one, locale, index, kind), rest = full.split(' · '), own = rest[0] === name ? rest.slice(1).join(' · ') : full;
+    return [own || (many ? w[kind](index + 1) : name || full), one.automatic ? w.automatic : ''].filter(Boolean).join(' · ');
+  }
+  const soundNow = () => { const [list, chosen] = sounds(), index = list.findIndex(one => one.id === chosen); return index < 0 ? '' : trackName(list[index], locale, index, 'audioTrack'); };
+  const option = (value, label, on) => `<button type="button" role="menuitemradio" class="vp-item" data-pick="${escape(value)}" aria-checked="${on}">${escape(label)}</button>`;
+  function listHTML(name) {
+    const sound = name === 'audio', [heard, chosen] = sounds(), kind = sound ? 'audioTrack' : 'track', all = sound ? heard : play.subtitles.filter(one => !one.graphic), picks = sound ? [] : choices(name), on = id => sound ? id === chosen : !!picks.find(one => String(one[0]) === String(id))?.[2];
+    const groups = grouped(all, name).map(({ name: title, all: some }) => some.length === 1 && title ? option(some[0].id, trackName(some[0], locale, 0, kind) + (some[0].automatic ? ` · ${w.automatic}` : '') + (sound && !some[0].plays ? ` · ${some[0].codec}` : ''), on(some[0].id))
+      : `<section>${title ? `<h4>${escape(title)}</h4>` : ''}${some.map((one, index) => option(one.id, variant(one, title, index, some.filter(other => trackName(other, locale, 0, kind) === title).length > 1, kind) + (sound && !one.plays ? ` · ${one.codec}` : ''), on(one.id))).join('')}</section>`).join('');
+    const rest = picks.filter(one => ['file', 'auto', 'off'].includes(one[0])), graphic = sound ? [] : play.subtitles.filter(one => one.graphic);
+    return `<header><button type="button" class="vp-btn" data-page="" aria-label="${escape(w.back)}">${svg('back')}</button><h3>${escape(sound ? w.audio : w.rows[name])}</h3></header>
+      <div class="vp-group" data-group="${name}">${rest.filter(one => one[0] === 'file').map(one => option(...one)).join('')}${groups}${rest.filter(one => one[0] !== 'file').map(one => option(...one)).join('')}</div>
+      ${graphic.length ? `<p class="vp-hint">${escape(graphic.map((one, index) => trackName(one, locale, index)).join('、'))}：${escape(w.graphic)}</p>` : ''}`;
+  }
+  const entry = (page, label, now) => `<button type="button" class="vp-entry" data-page="${page}"><span>${escape(label)}</span><b>${escape(now)}</b>${svg('open')}</button>`;
   function menuHTML(name) {
-    if (name === 'speed') return `<div class="vp-group" data-group="speed">${SPEEDS.map(one => row(one, one + '×', one === prefs.rate)).join('')}</div>`;
-    const [list, chosen] = sounds(), column = (title, group, inner) => `<section><h3>${escape(title)}</h3><div class="vp-group" data-group="${group}">${inner}</div></section>`;
+    if (name === 'speed') return `<div class="vp-rates" role="radiogroup" aria-label="${escape(w.speed)}" data-group="speed">${SPEEDS.map(one => `<button type="button" role="radio" data-pick="${one}" aria-checked="${one === prefs.rate}">${one}×</button>`).join('')}</div>
+      ${[['loop', 'R'], ['eachLine', 'P'], ['slow', 'W'], ['gaps', 'G']].map(([one, key]) => `<button type="button" role="switch" class="vp-entry" data-switch="${one}" aria-checked="${switches[one].on()}"><span>${escape(w[one])}</span><kbd>${key}</kbd><i></i></button>`).join('')}`;
+    if (menuPage) return listHTML(menuPage);
     const graphic = play.subtitles.filter(one => one.graphic);
-    return `<div class="vp-modes" role="radiogroup" aria-label="${escape(w.modeLabel)}">${MODES.map(one => `<button type="button" role="radio" data-mode="${one}" aria-checked="${one === look.mode}">${escape(w.modes[one])}</button>`).join('')}</div>
-      <div class="vp-columns">${list.length ? column(w.audio, 'audio', list.map((one, index) => row(one.id, trackName(one, locale, index, 'audioTrack') + (one.plays ? '' : ` · ${one.codec}`), one.id === chosen)).join('')) : ''}${ROLES.map(role => column(w.rows[role], role, choices(role).map(one => row(...one)).join(''))).join('')}</div>
-      ${tracks.study && !speaks ? `<p class="vp-hint">${escape(w.noLookup(languageName(study, locale)))}</p>` : ''}${graphic.length ? `<p class="vp-hint">${escape(graphic.map((one, index) => trackName(one, locale, index)).join('、'))}：${escape(w.graphic)}</p>` : ''}
-      <div class="vp-tools"><button type="button" class="mg-btn" data-tool="file">${escape(w.loadFile)}</button><button type="button" class="mg-btn" data-tool="link">${escape(w.loadLink)}</button><button type="button" class="mg-btn" data-tool="more">${escape(w.settings)}</button></div>
+    return `<div class="vp-modes" role="radiogroup" aria-label="${escape(w.modeLabel)}">${MODES.map(one => `<button type="button" role="radio" data-mode="${one}" aria-checked="${one === look.mode}" aria-label="${escape(w.modes[one])}">${escape(w.short[one])}</button>`).join('')}</div>
+      ${sounds()[0].length ? entry('audio', w.audio, soundNow()) : ''}${ROLES.map(role => entry(role, w.rows[role], choices(role).find(one => one[2])?.[1] ?? w.off)).join('')}
+      ${tracks.study && !speaks ? `<p class="vp-hint">${escape(w.noLookup(languageName(study, locale)))}</p>` : ''}${graphic.length && !tracks.study ? `<p class="vp-hint">${escape(w.graphic)}</p>` : ''}
+      <div class="vp-more"><button type="button" data-tool="file">${escape(w.loadFile)}</button><button type="button" data-tool="link">${escape(w.loadLink)}</button><button type="button" data-tool="more">${escape(w.settings)}</button></div>
       <form class="vp-link" data-subtitle hidden><input type="url" autocomplete="off" spellcheck="false" placeholder="${escape(w.subtitleLink)}" aria-label="${escape(w.subtitleLink)}" required><button class="mg-btn">${escape(w.loadLink)}</button></form>`;
+  }
+  /* 菜单停在字幕上面，选的时候看得见字幕跟着变；窗口太矮放不下就照旧贴着操作条 */
+  function putMenu() {
+    const anchor = $(`[data-vp=${menuName}]`).getBoundingClientRect(), edge = stage.getBoundingClientRect(), by = zoom(), side = panelName ? wideOf(panel) : 0, floor = 116 * by, above = textTop ? edge.bottom - textTop + 16 : floor, room = edge.height - 56;
+    menu.style.right = Math.max(side + 24, Math.min(edge.right - anchor.right - 8, edge.width - wideOf(menu) - 24)) / by + 'px';
+    /* 列表太长就在字幕上面这一段里滚 */
+    const raise = above > floor && room - above >= 240 && (menuName === 'subtitles' || textRight > menu.getBoundingClientRect().left - 16);
+    menu.style.bottom = (raise ? above : floor) / by + 'px'; menu.style.maxHeight = raise ? (room - above) / by + 'px' : '';
+    lookupHost.hole(menu.getBoundingClientRect());
   }
   function openMenu(name) {
     if (menuName === name && !menu.hidden) { shut(); return; }
     if (!play) return;
-    menuName = name; menu.dataset.menu = name; menu.innerHTML = menuHTML(name); menu.hidden = false;
-    const anchor = $(`[data-vp=${name}]`).getBoundingClientRect(), edge = stage.getBoundingClientRect();
-    menu.style.right = Math.max(24, Math.min(edge.right - anchor.right - 8, edge.width - menu.offsetWidth - 24)) + 'px';
-    lookupHost.hole(menu.getBoundingClientRect());
-    (menu.querySelector('.vp-item[aria-checked=true]') || menu.querySelector('button'))?.focus({ preventScroll: true });
+    menuName = name; menuPage = ''; menu.dataset.menu = name; menu.innerHTML = menuHTML(name); menu.hidden = false; putMenu();
+    (menu.querySelector('[aria-checked=true]') || menu.querySelector('button'))?.focus({ preventScroll: true });
     wake();
   }
   function shut() { if (menu.hidden) return; menu.hidden = true; lookupHost.hole(null); $(`[data-vp=${menuName}]`)?.focus(); }
-  const repaintMenu = () => { if (!menu.hidden) { menu.innerHTML = menuHTML(menuName); lookupHost.hole(menu.getBoundingClientRect()); } };
+  const repaintMenu = () => {
+    if (menu.hidden) return;
+    /* 重画以后键盘还停在原来那一项上 */
+    const was = document.activeElement, list = menu.contains(was) ? [...menu.querySelectorAll('button')].indexOf(was) : -1;
+    menu.innerHTML = menuHTML(menuName); putMenu(); if (list >= 0) menu.querySelectorAll('button')[list]?.focus({ preventScroll: true });
+  };
   async function subtitle(params) {
     try { setTracks(await api('video_subtitle', { session: play.session, ...params })); if (params.path || params.url) toast?.(w.loaded(ROLES.map(role => tracks[role]).find(one => one?.id === 'file')?.name || w.own)); repaintMenu(); host?.repaint(); }
     catch (error) { toast?.(videoError(error, locale)); }
@@ -436,14 +537,17 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     if (!quiet) { flash(`${w.offset} ${w.seconds(formatOffset(Math.round(offset * 1000)))}`); host?.repaint(); }
     offsetTimer = setTimeout(() => void api('video_offset', { id, offsetMs: Math.round(offset * 1000) }).catch(() => {}), 300);
   }
-  const rate = value => { prefs.rate = value; video.playbackRate = value; keep(); };
+  const rate = value => { prefs.rate = value; slowly = null; pace(); keep(); paintLearn(); };
   async function change(params) { const from = seconds, paused = video.paused; try { play.source = await api('video_switch', { session: play.session, ...params }); await start(play.source, from); if (paused) video.pause(); } catch (error) { toast?.(videoError(error, locale)); } }
   menu.addEventListener('click', async event => {
     const pick = event.target.closest('[data-pick]'), tool = event.target.closest('[data-tool]')?.dataset.tool, next = event.target.closest('[data-mode]')?.dataset.mode;
     if (next) mode(next);
+    const page = event.target.closest('[data-page]')?.dataset.page, turned = event.target.closest('[data-switch]')?.dataset.switch;
+    if (page !== undefined) { const was = menuPage; menuPage = page; repaintMenu(); (menu.querySelector(page ? '.vp-item[aria-checked=true]' : `[data-page=${was}]`) || menu.querySelector('button'))?.focus({ preventScroll: true }); }
+    if (turned) flip(turned, false);
     if (pick) {
       const group = pick.parentElement.dataset.group, value = pick.dataset.pick;
-      if (group === 'speed') { rate(Number(value)); shut(); }
+      if (group === 'speed') rate(Number(value));
       if (group === 'audio') { await hear(value); repaintMenu(); }
       if (ROLES.includes(group)) await choose(group, value);
     }
@@ -465,15 +569,15 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
         ...ROLES.map(track), number('offset', w.offsetLabel, offset, -600, 600, 0.1, value => shift(value, true))] },
       { title: w.display, items: [select('mode', w.modeLabel, MODES.map(one => [one, w.modes[one]]), look.mode, mode), select('place', w.placeLabel, Object.entries(w.places), look.place, value => remember({ place: value })), select('back', w.backLabel, Object.entries(w.backs), look.back, value => remember({ back: value })),
         size('assist', 'assistSize'), size('assist', 'assistFade'), size('third', 'thirdSize'), size('third', 'thirdFade'), ...(study === 'en' ? [{ kind: 'check', name: 'phonetics', label: w.phonetics, value: prefs.phonetics, set: value => { prefs.phonetics = value; keep(); host?.phonetics(value); } }] : []), { kind: 'check', name: 'swapped', label: w.swap, value: look.swapped, set: value => remember({ swapped: value }) }, { kind: 'buttons', buttons: [{ label: w.placeReset, run: () => remember({ lift: 0 }) }] }] },
-      { title: w.playing, items: [select('rate', w.speed, SPEEDS.map(one => [one, one + '×']), prefs.rate, value => rate(Number(value))), { kind: 'check', name: 'eachLine', label: w.eachLine, value: prefs.eachLine, set: value => { prefs.eachLine = value; keep(); } }, { kind: 'check', name: 'goOn', label: w.pauseOnLookup, value: prefs.goOn, set: value => { prefs.goOn = value; keep(); } }] }
+      { title: w.playing, items: [select('rate', w.speed, SPEEDS.map(one => [one, one + '×']), prefs.rate, value => rate(Number(value))), { kind: 'check', name: 'eachLine', label: w.eachLine, value: prefs.eachLine, set: value => { prefs.eachLine = value; keep(); paintLearn(); } }, { kind: 'check', name: 'goOn', label: w.pauseOnLookup, value: prefs.goOn, set: value => { prefs.goOn = value; keep(); } }] }
     ];
   }
 
   /* ── 画面走动 ── */
   const paintTime = () => {
     const all = media?.duration() || 0; $('.vp-time').textContent = all ? '−' + clock(all - seconds) : clock(seconds);
-    if (!dragging) { seek.value = all ? seconds / all * 1000 : 0; seek.style.setProperty('--vp-done', (all ? seconds / all * 100 : 0) + '%'); }
-    seek.setAttribute('aria-valuetext', clock(seconds)); $('.vp-skip').hidden = !intro();
+    if (!dragging) { seek.value = all ? seconds / all * 1000 : 0; if (root.classList.contains('is-awake')) bar.draw(); }
+    seek.setAttribute('aria-valuetext', clock(seconds)); $('.vp-skip').hidden = !intro(); $('.vp-following').hidden = !outro(all);
   };
   const paintVolume = () => { const on = !prefs.muted && prefs.volume > 0, control = $('[data-vp=mute]'); control.innerHTML = svg(on ? 'volume' : 'muted'); control.setAttribute('aria-label', on ? w.mute : w.unmute); const slider = $('.vp-volume'); slider.value = on ? prefs.volume * 100 : 0; slider.style.setProperty('--vp-done', slider.value + '%'); };
   const paintPlay = () => { const control = $('.vp-play'), label = video.paused ? w.play : w.pause; control.innerHTML = svg(video.paused ? 'play' : 'pause'); control.setAttribute('aria-label', label); control.title = label; root.classList.toggle('is-paused', video.paused); host?.layout({ reveal: video.paused }); };
@@ -483,14 +587,16 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     if (!video.seeking && media) {
       seconds = video.currentTime;
       /* 每句停一下：这一句说完、还没换下一句时停 */
-      if (prefs.eachLine && shown?.next.end && seconds >= shown.next.end + offset - 0.04 && passed !== shown.key) { passed = shown.key; video.pause(); return; }
-      paint(); paintSigns();
+      if (prefs.eachLine && !loop && shown?.next.end && seconds >= shown.next.end + offset - 0.04 && passed !== shown.key) { passed = shown.key; video.pause(); return; }
+      /* 循环这一句：说完停一小口气，从头再来 */
+      if (loop && seconds >= loop.end + 0.25) { const back = loop; slowly = prefs.slow ? back : null; jump(back.start + 0.01); loop = back; frameId = requestAnimationFrame(run); return; }
+      pace(); paint(); paintSigns();
     }
     frameId = requestAnimationFrame(run);
   };
   video.addEventListener('timeupdate', () => {
     if (!media || video.seeking) return;
-    seconds = video.currentTime; if (!video.paused) paint(); paintTime(); save();
+    seconds = video.currentTime; if (!video.paused) paint(); paintTime(); save(); bar.pass();
     /* 没有封面的（链接、本地文件）拿放了一会儿的一帧当封面 */
     if (play.needsCover && seconds > 8 && !video.paused) { play.needsCover = false; void frame(video, 640, 0.8).then(toData).then(data => data && api('video_cover', { id, data })).catch(() => {}); }
   }, { signal });
@@ -500,17 +606,15 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   /* 停着的时候跳到别处，字幕也跟过去 */
   video.addEventListener('seeked', () => { if (!video.paused || !media) return; seconds = video.currentTime; paint(); paintSigns(); paintTime(); }, { signal });
   for (const name of ['waiting', 'seeking']) video.addEventListener(name, () => root.classList.add('is-loading'), { signal });
-  for (const name of ['playing', 'seeked', 'canplay']) video.addEventListener(name, () => { root.classList.remove('is-loading'); if (name !== 'canplay') unfreeze(); }, { signal });
-  video.addEventListener('ended', () => { save(true); const one = following(); say('', `<div class="vp-tools">${one ? `<button type="button" class="mg-btn-primary" data-vp="nextEpisode">${escape(w.nextEpisode)} · ${escape(part(one) || one.title)}</button>` : ''}<button type="button" class="mg-btn" data-vp="replay">${escape(w.replay)}</button></div>`); over = true; }, { signal });
+  for (const name of ['playing', 'seeked', 'canplay']) video.addEventListener(name, () => { root.classList.remove('is-loading', 'is-opening'); if (name !== 'canplay') unfreeze(); }, { signal });
+  video.addEventListener('ended', () => { save(true); const one = following(); say('', `<div class="vp-tools">${one ? `<button type="button" class="mg-btn-primary" data-vp="nextEpisode">${escape(w.nextEpisode)} · ${escape(part(one) || one.title)}</button>` : ''}<button type="button" class="mg-btn" data-vp="replay">${escape(w.replay)}</button></div>`); over = true; note.classList.add('is-over'); }, { signal });
   /* 放完以后又往回走（拖进度、上一句、按播放），「从头再看」就收起 */
   for (const name of ['seeking', 'play']) video.addEventListener(name, () => { if (over) { over = false; note.hidden = true; } }, { signal });
-  seek.addEventListener('input', () => { dragging = true; const all = media?.duration() || 0; seek.style.setProperty('--vp-done', seek.value / 10 + '%'); $('.vp-time').textContent = '−' + clock(all - seek.value / 1000 * all); }, { signal });
+  seek.addEventListener('input', () => { dragging = true; const all = media?.duration() || 0; bar.draw(seek.value / 1000 * all); $('.vp-time').textContent = '−' + clock(all - seek.value / 1000 * all); }, { signal });
   seek.addEventListener('change', () => { dragging = false; jump(seek.value / 1000 * (media?.duration() || 0)); }, { signal });
-  seek.addEventListener('pointermove', event => { const box = seek.getBoundingClientRect(), share = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)), tip = $('.vp-at'); tip.hidden = false; tip.textContent = clock(share * (media?.duration() || 0)); tip.style.left = share * box.width + 'px'; }, { signal });
-  seek.addEventListener('pointerleave', () => { $('.vp-at').hidden = true; }, { signal });
   $('.vp-volume').addEventListener('input', event => { prefs.volume = event.target.value / 100; prefs.muted = false; video.volume = prefs.volume; video.muted = false; keep(); paintVolume(); }, { signal });
   /* 操作条：动一下鼠标、按一下键就出来，放着不动三秒收起；停着的时候一直在，查词时让开 */
-  function awake(on) { root.classList.toggle('is-awake', on); }
+  function awake(on) { const was = root.classList.contains('is-awake'); root.classList.toggle('is-awake', on); if (on && !was) bar.draw(); }
   function wake() { awake(true); clearTimeout(waking); waking = setTimeout(() => { if (!video.paused && menu.hidden && !dragging) awake(false); }, 3000); }
   root.addEventListener('pointermove', event => { host?.hover(event.clientX, event.clientY); wake(); }, { signal });
   root.addEventListener('pointerleave', () => { if (!video.paused && menu.hidden && !dragging) { clearTimeout(waking); waking = setTimeout(() => awake(false), 600); } }, { signal });
@@ -521,12 +625,12 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     if (hot) { event.preventDefault(); void hot(); return; }
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.target.closest?.('input:not([type=range]):not([type=checkbox]),textarea') && event.key !== 'Escape') return;
-    if (event.key === 'Escape') { event.preventDefault(); if (!menu.hidden) shut(); else if (panelName) openPanel(''); else if (full) void fullscreen(false); else void close(); return; }
+    if (event.key === 'Escape') { event.preventDefault(); if (!menu.hidden) { if (menuPage) actions.back(); else shut(); } else if (panelName) openPanel(''); else if (full) void fullscreen(false); else void close(); return; }
     const inMenu = !menu.hidden && menu.contains(event.target);
     if (inMenu && ['ArrowUp', 'ArrowDown'].includes(event.key)) { event.preventDefault(); const all = [...menu.querySelectorAll('button,input')].filter(one => one.offsetParent), index = all.indexOf(event.target); all[(index + (event.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus(); return; }
     if ((inMenu || panel.contains(event.target)) && [' ', 'Enter'].includes(event.key) || event.target.matches?.('button') && event.key === 'Enter') return;
     const volume = move => { prefs.volume = Math.max(0, Math.min(1, prefs.volume + move)); prefs.muted = false; video.volume = prefs.volume; video.muted = false; keep(); paintVolume(); };
-    const keys = { ' ': toggle, k: toggle, a: () => sentence(-1), s: () => sentence(0), d: () => sentence(1), ArrowLeft: () => jump(seconds - 5), ArrowRight: () => jump(seconds + 5), ArrowUp: () => volume(0.05), ArrowDown: () => volume(-0.05), f: () => fullscreen(!full), m: actions.mute, c: actions.subtitles, l: actions.lines, '[': () => shift(Math.round(offset * 10 - 1) / 10), ']': () => shift(Math.round(offset * 10 + 1) / 10) };
+    const keys = { ' ': toggle, k: toggle, a: () => sentence(-1), s: () => sentence(0), d: () => sentence(1), ArrowLeft: () => jump(seconds - 5), ArrowRight: () => jump(seconds + 5), ArrowUp: () => volume(0.05), ArrowDown: () => volume(-0.05), f: () => fullscreen(!full), r: () => flip('loop'), p: () => flip('eachLine'), g: () => flip('gaps'), w: () => flip('slow'), e: saveNow, m: actions.mute, c: actions.subtitles, l: actions.lines, '[': () => shift(Math.round(offset * 10 - 1) / 10), ']': () => shift(Math.round(offset * 10 + 1) / 10) };
     const act = keys[event.key] || keys[event.key.toLowerCase()];
     if (!act) return;
     event.preventDefault(); wake(); act();
@@ -540,7 +644,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   const dropListener = onDrop(invoke, paths => { const file = paths.find(one => SUBTITLE.test(one)); if (file && play) void subtitle({ path: file }); });
 
   document.body.append(root);
-  paintPlay(); paintVolume(); paintTime(); wake();
+  paintPlay(); paintVolume(); paintTime(); paintLearn(); wake();
   void ready; void load(episode);
   /* 放着的时候查到了是哪部作品 */
   const renamed = async () => { const found = await api('video_detail', { id }).catch(() => null); if (found && !closed) { detail = found; nameIt(); } };

@@ -17,6 +17,8 @@ export function installVideo({ b, use }) {
   const type = window.MeguLitTypewriter;
   if (type) { const reveal = type.reveal; type.reveal = (sentence, nodes, options) => reveal.call(type, sentence, nodes, { ...options, instant: true }); type.text = (node, text) => { type.stop?.(node); node.textContent = text; }; }
   b.quietTranslation = true;
+  /* 语音引擎没装时，自动朗读不出声就算了，不在每张查词卡上写一句缺少引擎；自己点了喇叭才说 */
+  b.quietAutoSpeech = true;
   /* 英语音标默认不标在词上：几乎每个词都有，会把整句盖住；点开卡片照样看得到 */
   let phonetics = false;
   b.quietReadings = tag => !phonetics && /^en\b/.test(tag);
@@ -141,7 +143,8 @@ export function installVideo({ b, use }) {
     const { stage } = look, dpr = window.devicePixelRatio || 1, wide = Math.min(stage.width, stage.height * 16 / 9), set = (name, value) => root.style.setProperty(name, value);
     /* 字号跟着画面走，和游戏里一样按画面宽 1280 时的大小算；竖着的画面、窄窗口按 16:9 那一块算，不会大得离谱 */
     b.galLayout({ clientX: (stage.left + (stage.width - wide) / 2) * dpr, clientY: stage.top * dpr, clientWidth: wide * dpr, clientHeight: stage.height * dpr, readerX: stage.left * dpr, readerY: stage.top * dpr, readerWidth: stage.width * dpr, readerHeight: stage.height * dpr });
-    set('--vs-left', px(stage.left + stage.width * 0.05)); set('--vs-width', px(stage.width * 0.9));
+    const open = look.clear || { left: stage.left + stage.width * 0.05, width: stage.width * 0.9 };
+    set('--vs-left', px(open.left)); set('--vs-width', px(open.width));
     /* 整块的下沿停在操作条够不着的地方，操作条出来、收起都不用让。放在上面的译文同样躲开顶上的按钮 */
     set('--vs-top', px(stage.top + Math.max(stage.height * 0.05, 64)));
     set('--vs-assist-fade', look.assistFade + '%'); set('--vs-third-fade', look.thirdFade + '%'); dress();

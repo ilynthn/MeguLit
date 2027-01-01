@@ -125,7 +125,7 @@ test('粘贴链接就播；三种语言同一句一起出；点词暂停，关�
   await mode('main'); await until(`!${ROWS}[1]&&!${ROWS}[2]&&!!${ROWS}[0]`, '只看原文');
   await mode('dual'); await until(`!!${ROWS}[0]&&!!${ROWS}[1]`, '又是双语');
   /* 换成学英语：上面那行换成英文，点词查的是英语词典 */
-  await edge.evaluate("document.querySelector('[data-vp=subtitles]').click();[...document.querySelectorAll('.vp-menu .vp-columns>*')][1].querySelectorAll('[data-pick]')[2].click();if(!document.querySelector('.vp-menu').hidden)document.querySelector('[data-vp=subtitles]').click()");
+  await edge.evaluate("document.querySelector('[data-vp=subtitles]').click();document.querySelector('[data-page=study]').click();[...document.querySelectorAll('.vp-menu [data-pick]')].find(b=>b.textContent.startsWith('英语')).click();if(!document.querySelector('.vp-menu').hidden)document.querySelector('[data-vp=subtitles]').click()");
   await until(`${ROWS}[0].startsWith('This is line')&&!!${ROWS}[1]`, '英文在上');
   /* 还没下载英语词典：词卡里就有下载按钮，点了才下，下完在同一张卡里出释义，画面一直停着 */
   await clickWord('line');
@@ -187,11 +187,12 @@ test('上一句、下一句、换音轨、用户改过的热键；图形字幕�
   await key('d'); await until(`Math.abs(${V}.currentTime-${first}-4)<1.5`, '下一句');
   await key('s'); await until(`Math.abs(${V}.currentTime-${first}-4)<1.5`, '这一句再来一遍');
   await key('a'); await until(`Math.abs(${V}.currentTime-${first})<1.5`, '上一句');
-  await key('c');
+  await key('c'); await edge.evaluate("document.querySelector('[data-page=study]').click()");
   assert.match(await edge.evaluate("document.querySelector('.vp-menu').textContent"), /图形字幕/);
+  await key('Escape'); await edge.evaluate("document.querySelector('[data-page=audio]').click()");
   assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.vp-menu [data-pick]')].slice(0,2).map(b=>[b.textContent.replace(/\\s+/g,''),b.ariaChecked])"), [['中文', 'false'], ['日语', 'true']], '默认日语');
   const at = await edge.evaluate(`${V}.currentTime`);
-  await edge.evaluate("document.querySelector('.vp-menu .vp-columns [data-pick]').click()"); await key('Escape');
+  await edge.evaluate("document.querySelector('.vp-menu [data-pick]').click()"); await key('Escape'); await key('Escape');
   await until(`${V}.readyState>2&&Math.abs(${V}.currentTime-${at})<3`, '换了音轨还在原来的位置');
   /* Alt+H 轮着换显示方式，和游戏里切原文是同一个键 */
   await edge.evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'h',code:'KeyH',altKey:true,bubbles:true,cancelable:true}))");
