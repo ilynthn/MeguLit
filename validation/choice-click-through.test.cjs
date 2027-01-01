@@ -174,6 +174,22 @@ test('the reader hands only a choice\'s painted regions to the game, in every ga
   list=await set(false);assert.ok(word(list,placed),'off: its words are looked up');
   assert.deepEqual(await press(placed),[['はい',0]]);
 
+  /* an option the engine reports itself and MeguLit draws in place, the game's own hidden (Ren'Py games nobody calibrated: 陰キャラブコメ;
+     2027-01-02, a click on it did nothing). Every other text of that layer is MeguLit's as before */
+  const art=async(id,role)=>{await cdp.evaluate(`window.__megulitChinese.artText(${JSON.stringify({id,role,visible:true,source:'engine',text:'進む',translation:'前进',originalHidden:true,rows:[{text:'進む',x:.45,y:.7,w:.0625,h:.055}]})})`);await sleep(600);};
+  const drawn='.megulit-art-ja .char-token';
+  await art('C:1','choice');
+  list=await set(true);const option=await centre(drawn),itsCn=await centre('.megulit-art-item .megulit-art-cn');
+  assert.ok(game(list,option),'on: a drawn option picks');assert.ok(game(list,itsCn),'and so does its translation');
+  const looked=async()=>{await cdp.evaluate('window.__sent.length=0');await press(option);
+   return cdp.evaluate(`window.__sent.map(m=>typeof m==='string'?JSON.parse(m):m).filter(m=>m.type==='pointerDiagnostic'&&m.kind==='click'&&m.token).map(m=>m.token)`);};
+  assert.deepEqual(await looked(),[],'on: nothing is looked up');
+  list=await set(false);assert.ok(word(list,option),'off: its words are looked up');assert.ok(game(list,itsCn));
+  assert.deepEqual(await looked(),['進']);
+  await cdp.evaluate(`window.__megulitChinese.artText({clear:true})`);await art('T:1','text');
+  list=await set(true);assert.ok(word(list,await centre(drawn)),'a text that is no option is looked up');
+  await cdp.evaluate(`window.__megulitChinese.artText({clear:true})`);await sleep(600);
+
   /* three options typed into the message window as one line (core/hook-native.cjs hookLineChoices); the line after it is a line again */
   await cdp.evaluate(`(()=>{const b=window.__megulitChinese;b.textPlaceExtra({client:[1280,720],items:[]});b.textPlaceMode({on:false});})()`);
   const say=async(text,choice)=>{await cdp.evaluate(`window.__megulitChinese.galStatus({hookActive:true,hookSource:${JSON.stringify(text)},hookSequence:${++sequence},hookLineChoices:${choice}})`);

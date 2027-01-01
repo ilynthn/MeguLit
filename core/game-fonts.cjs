@@ -20,11 +20,19 @@ function collectionFaces(buffer){
 }
 const sha=v=>crypto.createHash('sha256').update(v).digest('hex');
 
-function exePath(pid){
+/* 2027-01-02: PowerShell takes more than its ten seconds to start on a busy PC. The game was then nobody's: no font, no engine, no text source for the
+   whole run. Our own helper answers in a fraction of a second; PowerShell is asked only where the helper is missing or cannot open the process */
+async function exePath(pid){
+ if(!Number.isSafeInteger(Number(pid))||Number(pid)<=0)return '';
+ const list=await require('../services/game-process.cjs').processList(path.join(__dirname,'..')).catch(()=>[]);
+ const p=list.find(one=>one.pid===Number(pid))?.image||await powershellPath(pid);
+ if(!p||!fs.existsSync(p))return '';
+ const real=fs.realpathSync(p);return require('./game-handoff.cjs').recordOf('',real)||real;/* the program on record started it: the game's folder is that one's (core/game-handoff.cjs) */
+}
+function powershellPath(pid){
  return new Promise(resolve=>{
-  if(!Number.isSafeInteger(Number(pid))||Number(pid)<=0)return resolve('');
   // Output as UTF-8: the console code page (CP932/GBK) would garble Japanese/Chinese folder names.
-  execFile('powershell.exe',['-NoProfile','-NonInteractive','-Command',`[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; (Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue).Path`],{windowsHide:true,timeout:10000,encoding:'utf8'},(error,out)=>{const p=error?'':String(out||'').replace(/^\uFEFF/,'').trim();if(!p||!fs.existsSync(p))return resolve('');const real=fs.realpathSync(p);/* the program on record started it: the game's folder is that one's (core/game-handoff.cjs) */resolve(require('./game-handoff.cjs').recordOf('',real)||real);});
+  execFile('powershell.exe',['-NoProfile','-NonInteractive','-Command',`[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; (Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue).Path`],{windowsHide:true,timeout:10000,encoding:'utf8'},(error,out)=>{resolve(error?'':String(out||'').replace(/^\uFEFF/,'').trim());});
  });
 }
 
