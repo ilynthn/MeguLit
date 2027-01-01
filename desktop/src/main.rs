@@ -316,6 +316,13 @@ async fn pick_patch_file(app:tauri::AppHandle,title:String,directory:Option<Stri
     }).await.map_err(|e|e.to_string())?
 }
 
+// The add window: any files, several at once. An older window program has no such command; the page then uses pick_patch_file.
+#[tauri::command]
+async fn pick_files(app:tauri::AppHandle,title:String) -> Result<Vec<String>,String> {
+    tauri::async_runtime::spawn_blocking(move || app.dialog().file().set_title(title).blocking_pick_files().unwrap_or_default().into_iter()
+        .map(|p|p.into_path().map(|v|v.to_string_lossy().to_string()).map_err(|e|e.to_string())).collect::<Result<Vec<_>,_>>()).await.map_err(|e|e.to_string())?
+}
+
 #[tauri::command]
 async fn pick_image(app:tauri::AppHandle) -> Result<Option<String>,String> {
     tauri::async_runtime::spawn_blocking(move || app.dialog().file().add_filter("Image",&["png","jpg","jpeg","jfif","jpe","webp","gif","bmp","avif"]).blocking_pick_file().map(|p|p.into_path().map(|v|v.to_string_lossy().to_string()).map_err(|e|e.to_string())).transpose()).await.map_err(|e|e.to_string())?
@@ -872,7 +879,7 @@ fn main() {
     let builder=tauri::Builder::default();
     #[cfg(windows)] let builder=builder.plugin(window_policy::no_key_menu());
     let app = builder.manage(state).plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_standby, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, source_verify::source_verify, video_web::video_web, app_exit_for_update, hot_reload])
+        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_files, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_standby, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, source_verify::source_verify, video_web::video_web, app_exit_for_update, hot_reload])
         .setup(move |app| {
             broker::attach(app.handle().clone());
             #[cfg(all(target_os = "macos", feature = "macos-reader-test"))]

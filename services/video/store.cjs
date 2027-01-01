@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS video_subtitles (work_id TEXT NOT NULL, episode_id TE
 `;
 const FORMS = ['anime', 'series', 'film'], MAX_EPISODES = 3000, MAX_OFFSET = 10 * 60 * 1000;
 const hash = value => crypto.createHash('sha256').update(value).digest('hex').slice(0, 16);
+/* 这个来源的这一部已经在库里了吗 */
+const known = (db, source, key) => { const id = workId(source + '|' + key); return ensure(db).prepare('SELECT 1 FROM video_works WHERE id=? AND removed_at IS NULL AND listed=1').get(id) ? id : ''; };
 const workId = key => 'video-' + hash(key);
 const episodeId = key => 'ep-' + hash(key);
 const clip = (value, size) => String(value ?? '').replace(/[\x00-\x1f]+/g, ' ').trim().slice(0, size);
@@ -255,4 +257,4 @@ function remove(db, id) {
 }
 const exists = (db, id) => !!ensure(db).prepare('SELECT 1 FROM video_works WHERE id=? AND removed_at IS NULL').get(id);
 
-module.exports = { open, called, join, suggestion, keepApart, relocate, usesLink, links, watched, saveInfo, saveStill, still, saveForm, saveLayout, layoutOf, saveStudy, lastStudy, list, episodeId, ensure, row, episode, save, shelf, detail, progress, saveProgress, saveOffset, saveCover, saveSubtitle, dropSubtitle, subtitles, relink, linked, rename, remove, exists, resume, workId };
+module.exports = { known, open, called, join, suggestion, keepApart, relocate, usesLink, links, watched, saveInfo, saveStill, still, saveForm, saveLayout, layoutOf, saveStudy, lastStudy, list, episodeId, ensure, row, episode, save, shelf, detail, progress, saveProgress, saveOffset, saveCover, saveSubtitle, dropSubtitle, subtitles, relink, linked, rename, remove, exists, resume, workId };

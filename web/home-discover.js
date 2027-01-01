@@ -558,7 +558,7 @@ ${['novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"${part===k?'':'
   if(b.dataset.find){input.value=b.dataset.find;searchFor(input.value);main.scrollTo({top:0});return;}
   if(b.dataset.charts)return ctx.openCharts?.(b.dataset.charts);
   if('feedAgain' in b.dataset)return wake(part,true);
-  if(b.dataset.localAdd)return b.dataset.localAdd==='game'?ctx.onAdd?.():ctx.navigate?.('novel','local');
+  if(b.dataset.localAdd)return ctx.onAdd?.();
   if('seedAbout' in b.dataset)return openSeedDialog({api,locale,esc,toast});
  });
 

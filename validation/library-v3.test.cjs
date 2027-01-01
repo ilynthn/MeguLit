@@ -148,9 +148,9 @@ test('库 v3：不分组时没有「没设状态」这一组；多选后右键�
     return [b.matches('[data-add]')?'add':b.matches('[data-downloads]')?'downloads':b.matches('[data-more]')?'more':'?', b.textContent.trim(), r.width>0&&r.height>0&&s.visibility==='visible'&&s.pointerEvents!=='none'&&!b.disabled];})`);
   assert.deepEqual(bar, [['add', '添加', true], ['downloads', '管理下载', true], ['more', '更多', true]], '三颗都在、看得见、能点');
   await evaluate("document.querySelector('.lm-statusbar [data-add]').click();1");
-  await until("!!document.querySelector('.lm-menu')", '「添加」弹出菜单');
+  await until("document.querySelector('.rs-dialog')?.open&&!document.querySelector('.lm-menu')", '「添加」直接打开窗口');
+  await evaluate("document.querySelector('.rs-dialog [data-close]').click();1");
   const closeMenu = async () => { await evaluate("document.querySelector('.lm-menu').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));1"); await until("!document.querySelector('.lm-menu')", '按 Esc 关菜单'); };
-  await closeMenu();
   await evaluate("document.querySelector('.lm-statusbar [data-more]').click();1");
   await until("!!document.querySelector('.lm-menu')", '「更多」弹出菜单');
   await closeMenu();

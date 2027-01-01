@@ -10,8 +10,8 @@ const T = {
     sync: '校准当前句', drag: '拖动文本框', save: '保存本作品设置', back: '回到原字位置', jpSize: '原文字号', shrink: '译文放不下时自动缩小', sub: ['原文', '译文', '注音', '颜色', '间距'],
     engine: '翻译引擎', zero: '零延迟翻译（汉化脚本）', prompt: '自定义提示词', hotkeyRows: ['开关菜单', '隐藏 / 显示', '绑定窗口'], tour: '教程',
     pos: '名词', mean: '天气', saveWord: '收藏', saveLine: '整句', anki: 'Anki', added: '已加入', cn: '今天天气真好呢。', human: '✦ 汉化', start: 'はじめから', cont: 'つづきから',
-    tabs: ['首页', '库', '小说', '学习'], util: ['教程', '设置', '遇到问题？点这里反馈'], search: '搜索游戏', add: '添加游戏', exe: '选择游戏程序', exeSub: '游戏文件夹里的 .exe', remote: '外部网站 / NAS / 网盘', remoteSub: '正版商店、网页目录、网盘',
-    name2: '游戏名称', cancel: '取消', ok: '保存', sites: '正版商店', conns: '我的连接', paste: '粘贴网址、网盘分享链接或 NAS 地址', resource: '添加资源', pasteAny: '网址或 NAS 地址', test: '测试连接', launch: '启动游戏', jpOrig: '日文原版', jpOk: '日文数据完整', jpMissing: '这一版没有日文',
+    tabs: ['首页', '库', '小说', '学习'], util: ['教程', '设置', '遇到问题？点这里反馈'], search: '搜索游戏', add: '添加游戏', remote: '外部网站 / NAS / 网盘',
+    sites: '正版商店', conns: '我的连接', paste: '粘贴网址、网盘分享链接或 NAS 地址', resource: '添加', files: '选文件', folder: '选文件夹', pasteAny: '网址、NAS 地址，或者电脑上的路径', test: '测试连接', launch: '启动游戏', jpOrig: '日文原版', jpOk: '日文数据完整', jpMissing: '这一版没有日文',
     importJp: '从日文原版导入', paired: '汉化脚本 · 已配对', nav: { general: '界面与常规', text: '文字与注音', embedding: '读取与显示', position: '阅读框位置', hotkeys: '热键', translation: '翻译', lookup: '查词与单词高亮', speech: '朗读语音', anki: 'Anki 制卡', library: '库', data: '备份与重置' },
     free: '免费在线机翻', freeSub: 'Google · Microsoft Edge', api: 'API · 自带密钥', apiSub: 'DeepSeek · Gemini · GPT', key: 'API 密钥', tryIt: '试译', tried: '今日はいい天気 → 今天天气真好 · 0.8 秒', local: '本地模型', localSub: 'Sakura · Ollama · LM Studio',
     model: '本地翻译模型', rec: '推荐', install: '一键安装并使用', mirror: '下载来源', check: '检查 Anki 连接', connected: 'Anki 已连接', deck: '卡组', row: '设置项',
@@ -24,8 +24,8 @@ const T = {
     sync: 'Calibrate current line', drag: 'Drag text box', save: 'Save for this game', back: 'Back to game position', jpSize: 'Original text size', shrink: 'Shrink translation to fit', sub: ['Original', 'Translation', 'Furigana', 'Colours', 'Spacing'],
     engine: 'Translator', zero: 'Zero-latency translation', prompt: 'Custom prompt', hotkeyRows: ['Menu', 'Hide / show', 'Bind window'], tour: 'Tutorial',
     pos: 'noun', mean: 'weather', saveWord: 'Save', saveLine: 'Line', anki: 'Anki', added: 'Added', cn: 'Nice weather today, isn’t it?', human: '✦ Fan translation', start: 'はじめから', cont: 'つづきから',
-    tabs: ['Home', 'Library', 'Novels', 'Learn'], util: ['Tutorial', 'Settings', 'Send feedback'], search: 'Search games', add: 'Add game', exe: 'Choose the game program', exeSub: 'The .exe in the game folder', remote: 'Websites / NAS / Cloud drive', remoteSub: 'Official stores, web folders, drives',
-    name2: 'Game name', cancel: 'Cancel', ok: 'Save', sites: 'Official stores', conns: 'My connections', paste: 'Paste an address, share link or NAS address', resource: 'Add a resource', pasteAny: 'Web or NAS address', test: 'Test connection', launch: 'Launch game', jpOrig: 'Japanese original', jpOk: 'Japanese data complete', jpMissing: 'No Japanese in this release',
+    tabs: ['Home', 'Library', 'Novels', 'Learn'], util: ['Tutorial', 'Settings', 'Send feedback'], search: 'Search games', add: 'Add game', remote: 'Websites / NAS / Cloud drive',
+    sites: 'Official stores', conns: 'My connections', paste: 'Paste an address, share link or NAS address', resource: 'Add', files: 'Files', folder: 'Folder', pasteAny: 'Web address, NAS address or a path', test: 'Test connection', launch: 'Launch game', jpOrig: 'Japanese original', jpOk: 'Japanese data complete', jpMissing: 'No Japanese in this release',
     importJp: 'Import from the Japanese original', paired: 'Fan translation · paired', nav: { general: 'Interface', text: 'Text and furigana', embedding: 'Capture and display', position: 'Reader position', hotkeys: 'Hotkeys', translation: 'Translation', lookup: 'Lookup and highlights', speech: 'Read-aloud voice', anki: 'Anki cards', library: 'Library', data: 'Backup and reset' },
     free: 'Free online machine translation', freeSub: 'Google · Microsoft Edge', api: 'API · your own key', apiSub: 'DeepSeek · Gemini · GPT', key: 'API key', tryIt: 'Try', tried: 'いい天気 → nice weather · 0.8 s', local: 'Local model', localSub: 'Sakura · Ollama · LM Studio',
     model: 'Local translation model', rec: 'Recommended', install: 'Install and use', mirror: 'Download source', check: 'Check the Anki connection', connected: 'Anki connected', deck: 'Deck', row: 'Setting',
@@ -38,8 +38,8 @@ const T = {
     sync: '現在の文を調整', drag: 'テキスト枠をドラッグ', save: 'この作品の設定を保存', back: '元の位置に戻す', jpSize: '原文の文字サイズ', shrink: '収まらない訳文を自動で縮小', sub: ['原文', '訳文', 'ふりがな', '色', '間隔'],
     engine: '翻訳エンジン', zero: 'ゼロ遅延翻訳', prompt: 'カスタムプロンプト', hotkeyRows: ['メニュー', '隠す / 出す', 'ウィンドウを紐付け'], tour: 'チュートリアル',
     pos: '名詞', mean: 'weather', saveWord: '保存', saveLine: '文', anki: 'Anki', added: '追加済み', cn: 'Nice weather today, isn’t it?', human: '✦ 翻訳パッチ', start: 'はじめから', cont: 'つづきから',
-    tabs: ['ホーム', 'ライブラリ', '小説', '学習'], util: ['チュートリアル', '設定', '困ったときはこちら'], search: 'ゲームを検索', add: 'ゲームを追加', exe: 'ゲームのプログラムを選ぶ', exeSub: 'ゲームフォルダーの .exe', remote: '外部サイト / NAS / クラウド', remoteSub: '公式ストア・Web フォルダー・クラウド',
-    name2: 'ゲーム名', cancel: 'キャンセル', ok: '保存', sites: '公式ストア', conns: '接続', paste: 'アドレス・共有リンク・NAS のアドレスを貼り付け', resource: 'リソースを追加', pasteAny: 'URL か NAS のアドレス', test: '接続テスト', launch: 'ゲームを起動', jpOrig: '日本語版', jpOk: '日本語データあり', jpMissing: 'この版には日本語がない',
+    tabs: ['ホーム', 'ライブラリ', '小説', '学習'], util: ['チュートリアル', '設定', '困ったときはこちら'], search: 'ゲームを検索', add: 'ゲームを追加', remote: '外部サイト / NAS / クラウド',
+    sites: '公式ストア', conns: '接続', paste: 'アドレス・共有リンク・NAS のアドレスを貼り付け', resource: '追加', files: 'ファイル', folder: 'フォルダー', pasteAny: 'URL、NAS のアドレス、パス', test: '接続テスト', launch: 'ゲームを起動', jpOrig: '日本語版', jpOk: '日本語データあり', jpMissing: 'この版には日本語がない',
     importJp: '日本語版から取り込む', paired: '翻訳スクリプト · ペア済み', nav: { general: '画面と一般', text: '文字とふりがな', embedding: '取得と表示', position: '字幕の位置', hotkeys: 'ホットキー', translation: '翻訳', lookup: '辞書引きと色分け', speech: '読み上げ音声', anki: 'Anki カード', library: 'ライブラリ', data: 'バックアップとリセット' },
     free: '無料オンライン機械翻訳', freeSub: 'Google · Microsoft Edge', api: 'API・自分のキー', apiSub: 'DeepSeek · Gemini · GPT', key: 'API キー', tryIt: '試訳', tried: 'いい天気 → nice weather · 0.8 秒', local: 'ローカル', localSub: 'Sakura · Ollama · LM Studio',
     model: 'ローカル翻訳モデル', rec: 'おすすめ', install: 'インストールして使う', mirror: 'ダウンロード元', check: 'Anki との接続を確認', connected: 'Anki に接続済み', deck: 'デッキ', row: '設定項目',
@@ -147,13 +147,12 @@ function detail(t, s, f) {
 <div class="td-jp"${d('japanese', f)}><b>${esc(t.jpOrig)}</b><small${missing ? ' data-bad' : ''}>${esc(missing ? t.jpMissing : t.jpOk)}</small>${missing ? `<div class="td-row-btns"><button class="td-btn"${d('import', f)}>${esc(t.importJp)}</button></div>` : `<small class="td-ok"${d('paired', f)}>✓ ${esc(t.paired)}</small>`}</div></div></div>`;
 }
 function dialogPage(t, page, s, f) {
-  if (page === 'add') return `${library(t, '', '')}<div class="td-dim"></div><div class="td-dialog"><h4>${esc(t.add)}</h4><div class="td-exe"${d('exe', f)}><b>${esc(t.exe)}</b><small>${esc(t.exeSub)}</small><em>…</em></div><div class="td-exe"><b>${esc(t.remote)}</b><small>${esc(t.remoteSub)}</small></div>
-<label class="td-input"${d('name', f)}><span>${esc(t.name2)}</span><b>${s === 'filled' ? esc(t.game) : ''}</b></label><div class="td-row-btns td-end"><button class="td-btn">${esc(t.cancel)}</button><button class="td-btn td-primary"${d('save', f)}>${esc(t.ok)}</button></div></div>`;
   if (page === 'remote') return `${library(t, '', '')}<div class="td-dim"></div><div class="td-dialog td-wide"><h4>${esc(t.remote)}</h4><div class="td-split"><nav><small>${esc(t.sites)}</small><span${d('sites', f)}>store.steampowered.com</span><span>…</span><small>${esc(t.conns)}</small><span aria-current="true">NAS · WebDAV</span></nav><div>
 ${s === 'browse' ? `<div class="td-files"${d('connections', f)}>${['Documents', 'Backup', 'Archive'].map(x => `<div><span>${esc(x)}</span><span>›</span></div>`).join('')}</div>`
   : `<label class="td-input"${d('paste', f)}><span>${esc(t.paste)}</span><b>https://…</b></label><div class="td-row-btns"><button class="td-btn td-primary">${esc(t.test)}</button></div>`}</div></div></div>`;
   if (page === 'resources') return `${library(t, '', '')}<div class="td-dim"></div><div class="td-dialog td-wide"><h4>${esc(t.resource)}</h4><label class="td-input"${d('paste', f)}><span>${esc(t.pasteAny)}</span><b>https://…</b></label>
-${s === 'added' ? `<div class="td-files"${d('connections', f)}>${['NAS', 'OPDS'].map(x => `<div><span>${x}</span><span>›</span></div>`).join('')}</div>` : ''}</div>`;
+<div class="td-row-btns"><button class="td-btn"${d('files', f)}>${esc(t.files)}</button><button class="td-btn">${esc(t.folder)}</button></div>
+${s === 'local' ? `<div class="td-files"${d('result', f)}><div><span>${esc(t.game)}</span><span>›</span></div></div>` : s === 'added' ? `<div class="td-files"${d('connections', f)}>${['NAS', 'OPDS'].map(x => `<div><span>${x}</span><span>›</span></div>`).join('')}</div>` : ''}</div>`;
   if (page === 'feedback') {
     if (f === 'request') return `<div class="td-dialog td-wide"><nav class="td-tabs"><span>${esc(t.util[0])}</span><span aria-current="true">${esc(t.want)}</span></nav><label class="td-input"${d('request', f)}><span>${esc(t.want)}</span><b>${s === 'typed' ? '魔法使いの夜' : ''}</b></label><div class="td-row-btns td-end"><button class="td-btn td-primary">${esc(t.submit)}</button></div></div>`;
     if (f === 'chat') return `<div class="td-chat"${d('chat', f)}>${t.chat.map((x, i) => `<p${i === 2 ? ' class="td-file"' : ''}>${esc(x)}</p>`).join('')}</div>`;

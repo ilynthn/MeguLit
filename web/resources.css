@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* 「添加资源」：外框和按钮沿用网盘窗口（remote-games.css），这里只排里面的几行 */
 dialog.remote-games-dialog.rs-dialog { width: min(880px, calc(100vw - 48px)); height: min(720px, calc(100vh - 48px)); font-size: 14px; line-height: 20px; }
-dialog.remote-games-dialog.rs-dialog[open] { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+dialog.remote-games-dialog.rs-dialog[open] { grid-template-rows: auto auto auto minmax(0, 1fr) auto; }
+dialog.remote-games-dialog.rs-dialog[data-found][open] { grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
 .rs-dialog .rs-head { display: flex; align-items: center; justify-content: space-between; padding: 24px 24px 16px 32px; }
 .rs-dialog .rs-head h2 { margin: 0; font: 700 22px/28px var(--nav-sans, sans-serif); letter-spacing: 0; }
 .rs-form { display: grid; gap: 12px; padding: 0 32px 24px; }
@@ -10,6 +11,10 @@ dialog.remote-games-dialog.rs-dialog[open] { grid-template-rows: auto auto minma
 .rs-line .form-input { flex: 1; min-width: 0; height: 44px; }
 .rs-line .rg-cta { flex: none; min-width: 96px; min-height: 44px; }
 .rs-dialog .rg-cta:hover { box-shadow: var(--mgc-glass-shadow-hot) !important; }
+.rs-dialog .rs-line .secondary { flex: none; min-width: 88px; height: 44px !important; min-height: 44px !important; margin: 0 !important; }
+.rs-split { flex: none; width: 1px; height: 24px; background: var(--mgc-line-soft); }
+.rs-dialog [data-find] .rs-quiet { color: var(--mgc-ink); }
+.rs-dialog [data-find] .rs-quiet:first-child { margin-inline-start: -12px; }
 .rs-options { flex-wrap: wrap; min-height: 32px; gap: 8px; }
 .rs-label { color: var(--mgc-ink-2); margin-inline-end: 4px; }
 .rs-gap { flex: 1; }
@@ -27,6 +32,20 @@ dialog.remote-games-dialog.rs-dialog[open] { grid-template-rows: auto auto minma
 .rs-said[data-tone=bad], .rs-foot [data-tone=bad] { color: var(--mgc-red-ink); }
 .rs-dialog .rs-said .rs-quiet { color: var(--mgc-ink); border-color: var(--mgc-line-soft); margin-inline-start: 8px; }
 
+/* 刚加的本机作品：在资源列表上面，最多占半截；文件夹里有很多部时先把下面让出来 */
+.rs-dialog .rs-local { grid-row: 3; }
+.rs-dialog .rs-body { grid-row: 4; }
+.rs-dialog .rs-foot { grid-row: 5; }
+.rs-local { display: flex; flex-direction: column; min-height: 0; max-height: 256px; border-top: 1px solid var(--mgc-line-soft); }
+.rs-local[hidden], .rs-dialog[data-found] .rs-body { display: none; }
+.rs-dialog[data-found] .rs-local { max-height: none; }
+.rs-local .rs-list { padding-block: 8px; }
+.rs-local label.rs-main { cursor: pointer; }
+.rs-local .rs-why { overflow: visible; white-space: normal; color: var(--mgc-red-ink); }
+.rs-local .rs-meta > .rs-why { flex: 0 1 auto; }
+.rs-rename { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
+.rs-rename .form-input { flex: 1; min-width: 0; height: 36px; }
+.rs-which { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 0 12px 36px; }
 .rs-body { display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--mgc-line-soft); }
 .rs-dialog .rs-icon svg { width: 20px; height: 20px; color: var(--mgc-ink); stroke-width: 2.4; }
 .rs-dialog .lm-menu-item[aria-checked=true] { color: var(--g-gold, #e6c27a); }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 外部网站 / NAS / 网盘（原「我的网盘 / NAS」）：游戏库工具栏和「添加游戏」都能打开；没有连接时是引导页，点类型去「添加资源」；
+/* 外部网站 / NAS / 网盘（原「我的网盘 / NAS」）：游戏库工具栏能打开；没有连接时是引导页，点类型去「添加资源」；
    有连接时左边列连接和状态，右边面包屑能回上级，条目分文件夹 / 压缩包 / 程序并带大小和日期，下载队列能暂停、继续、取消，
    连接失败时说出原因和改法。第一个测试只加载模块（假数据，三种语言），第二个让真实服务和 web/ 在无头 Edge 里跑（临时数据目录）。 */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
@@ -200,7 +200,7 @@ test('storage browser: 管理连接 hands over to 添加资源, a connection tha
   assert.deepEqual(r.cancelOps,['pause','dismiss'],'cancel stops extraction, then removes the job');
 });
 
-test('library toolbar and the add game dialog open the storage browser, which guides to 添加资源', { skip:!edge, timeout:240000 }, async t => {
+test('the library toolbar opens the storage browser, which guides to 添加; the toolbar + opens the same window', { skip:!edge, timeout:240000 }, async t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(),'remote-game-entry-')), root = path.join(temp,'root');
   fs.mkdirSync(root);
   const service = startService(root);
@@ -223,10 +223,7 @@ test('library toolbar and the add game dialog open the storage browser, which gu
   await browser.evaluate("document.querySelector('.rs-dialog [data-close]').click();1");
   await until("!document.querySelector('.rs-dialog')",'closed');
   await browser.evaluate("document.querySelector('#add-game').click();1");
-  await until("!!document.querySelector('dialog.game-dialog #remote-game-storage')",'add game card');
-  assert.match(await browser.evaluate("document.querySelector('#remote-game-storage').textContent"),/WebDAV/);
-  await browser.evaluate("document.querySelector('#remote-game-storage').click();1");
-  await until("document.querySelector('.remote-games-dialog')?.open && !document.querySelector('dialog.game-dialog[open]')",'add game card opens the browser');
+  await until("document.querySelector('.rs-dialog')?.open && !!document.querySelector('.rs-dialog [data-pick-files]')",'the + opens the add window');
 });
 
 /* 2026-12-12 (user screenshot, 1100 x 788): before the connection list came back every pane showed at once, so the empty guide,

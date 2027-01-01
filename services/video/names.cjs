@@ -9,7 +9,7 @@ const EPISODE = [
 const SEASON = [/第\s*([一二三四五六七八九十\d]+)\s*[期季]/u, /\b(\d)(?:st|nd|rd|th) Season\b/i, /\bSeason\s*(\d{1,2})\b/i, /\bS(\d{1,2})\b(?!\s*E?\d)/i, /シーズン\s*(\d{1,2})/u];
 
 function parse(value) {
-  let text = String(value || '').normalize('NFKC').replace(/\.(mkv|mp4|m4v|webm|mov|m2ts|ts|avi|m3u8)$/i, '').replace(/(?<=[\d\])】])\s*(END|完)$/i, '').trim(), episode = null, season = null;
+  let text = String(value || '').normalize('NFKC').replace(/\.(mkv|mp4|m4v|webm|mov|m2ts|ts|avi|m3u8|m4b|m4a|mp3|aac|flac|ogg|opus|wav)$/i, '').replace(/(?<=[\d\])】])\s*(END|完)$/i, '').trim(), episode = null, season = null;
   if (!/\s/.test(text)) text = text.replace(/_/g, ' ').replace(/(?<=\D)\.|\.(?=\D)/g, ' ');
   for (const [pattern, at, seasonAt] of EPISODE) {
     const hit = pattern.exec(text);
