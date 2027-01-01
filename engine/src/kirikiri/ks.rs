@@ -8,7 +8,8 @@
 //!   (`[hisout txt="- name -"]`, `[name text=…]`): macros are read from every script of the game first.
 //! - Colour: `[font color=0xRRGGBB]` until `[resetfont]` or the next page, also from macros.
 //! - Ruby: `[ruby text="よみ"]漢`, and `[漢字'よみ]` macros; a tag named in Japanese prints its name.
-//! - Choices: `[link …]text[endlink]` and `[seladd text=…]`, grouped until `[s]`.
+//! - Choices: `[link …]text[endlink]`, `[seladd text=…]` and a macro of the game called with the words and the label
+//!   they jump to (`[select_button text=… target=*…]`), grouped until `[s]` or a macro that stops there.
 //! - TJS between `[iscript]` and `[endscript]`, macro bodies and comments are not text.
 
 use crate::model::{Choice, ChoiceOption, Line, Script};
@@ -24,6 +25,8 @@ pub struct MacroInfo {
     pub sets_color: bool,
     /// The macro only marks narration (sets a speaker slot but shows no name).
     pub narration: bool,
+    /// The macro stops the script (`[s]`): it ends a menu.
+    pub stops: bool,
 }
 
 /// One tag: name and attributes (values unquoted).
@@ -201,6 +204,7 @@ pub fn collect_macros(text: &str, into: &mut HashMap<String, MacroInfo>) {
                     !v.is_empty() && !v.starts_with(['&','%'])).cloned();
                 info.narration = true;
             }
+            "s" => info.stops = true,
             _ => {}
         }
     }
@@ -680,6 +684,16 @@ impl<'m> State<'m> {
                         }
                         if info.sets_color {
                             self.color = info.color.clone();
+                        }
+                        // SelectPlugin, ButtonLinkPlugin and the like draw the option on a layer of their own; every one of their
+                        // macros is called with the words and a label of this script
+                        let given = |key: &str| tag.attrs.get(key).map(|v| v.trim()).filter(|v| !v.is_empty() && !v.starts_with(['&', '%']));
+                        if let (Some(t), Some(label)) = (given("text"), given("target").filter(|v| v.starts_with('*'))) {
+                            let target = format!("{}{}", given("storage").unwrap_or(""), label);
+                            self.pending_options.push(ChoiceOption { text: t.to_string(), target: Some(target), conditional: tag.attrs.contains_key("cond"), ..Default::default() });
+                        }
+                        if info.stops {
+                            self.flush_choice();
                         }
                     } else if tag.attrs.is_empty() && tag.name.chars().next().map_or(false, is_japanese) {
                         // only a bare Japanese tag prints (a sprite command such as [女中 storage=…] does not)

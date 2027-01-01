@@ -395,6 +395,10 @@ module.exports={
      script puts right after that line is that choice screen: its options go to the choice layer (core/script-line-sync.cjs
      optionsAfter). false = the kernel: options are only what the choice detector splits out of side texts */
   scriptOptionsAfterLine:false,
+  /* 2027-01-02 (KiriKiri games whose options are buttons of a plugin, each on a layer of its own: no line and no usable text of theirs is ever
+     reported) the message layer was cleared, the script puts a choice right after that line, no line followed and the engine reports no option
+     itself: that choice is up, and its options are looked for on the picture (core/krkr-choice-page.cjs). false = the kernel: a clear only ends the line */
+  afterClear:false,
  },
  hide:{
   /* KiriKiri: text drawn hidden is drawn after all when the hiding stops (Alt+H, reading layer gone), on the sentence already on
