@@ -35,7 +35,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  const fresh=work('v4','出たばかりの作品',{released:'2026-12-01',rating:0,votes:3});
  const feed={spotlight:[umineko,higurashi],hot:[umineko,owned,higurashi],fresh:[fresh],top:[higurashi,umineko],offline:false,
   manga:[1,2,3,4,5].map(n=>({id:'bgm'+n,title:'まんが '+n,zh:'漫画作品 '+n,cover:`https://lain.bgm.tv/pic/m${n}.jpg`,score:8}))};
- const similar=[1,2,3,4,5,6,7,8,9].map(n=>work('v1'+n,'似ている作品 '+n,{rating:8,votes:600,cover:cover('v1'+n)}));
+ const similar=[1,2,3,4,5,6,7,8,9].map(n=>work('v1'+n,'似ている作品 '+n,{zh:'相似的作品 '+n,rating:8,votes:600,cover:cover('v1'+n)}));
  const wide=dataUrl(160,90,[70,60,110],[230,200,170]),tall=dataUrl(120,160,[110,60,70],[230,200,170]);
  /* 每张截图一张不同的图，背景和大图是不是同一张看得出来 */
  const shotImages=new Map(),shotImage=url=>{if(!shotImages.has(url)){const n=shotImages.size;shotImages.set(url,dataUrl(160,90,[40+n*9%200,60+n*23%160,110],[230,200,170]));}return shotImages.get(url);};
@@ -95,7 +95,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
    wide:(c=>c&&c.offsetWidth>c.offsetHeight*1.8)(q('.hc-card.is-info')),
    drawer:(c=>{const r=c.getBoundingClientRect(),x=c.querySelector('.hc-text'),t=x.getBoundingClientRect();return {inside:t.left>=r.left-1&&t.right<=r.right+1&&t.top>=r.top-1&&t.bottom<=r.bottom+1,opacity:getComputedStyle(x).opacity,full:c.offsetWidth===parseFloat(getComputedStyle(q('.hc-table')).getPropertyValue('--hc-ww'))};})(q('.hc-card.is-info')),share:Math.round(q('.hc-card.is-info').offsetWidth/q('.hc-table').clientWidth*100)/100,thumbs:document.querySelectorAll('.hc-card.is-info .hc-thumb').length,
    main:[...document.querySelectorAll('.hc-card.is-info .hc-shots')].map(n=>Math.round(n.offsetWidth/n.offsetHeight*100)/100),backdrop:(i=>i&&[i.getBoundingClientRect().width>=innerWidth-24,getComputedStyle(i).filter,getComputedStyle(i.parentNode).filter])(q('.hc-bg img.on')),caps:ratio('.hd-cap .hd-cap-img'),capGround:[...document.querySelectorAll('.hd-cap>.tv-face')].map(c=>alpha(getComputedStyle(c).backgroundColor)),
-   portrait:[...document.querySelectorAll('.hd img')].filter(i=>i.getClientRects().length&&i.getBoundingClientRect().height>i.getBoundingClientRect().width*1.1).map(i=>i.closest('.hd-pc,.hc-card')?'card':'elsewhere'),
+   portrait:[...document.querySelectorAll('.hd img')].filter(i=>i.getClientRects().length&&i.getBoundingClientRect().height>i.getBoundingClientRect().width*1.1).map(i=>i.closest('.hd-pc,.hc-card')?'card':i.closest('.hd-item')?'row':'elsewhere'),
    heads:all('.hd h2'),featHead:(h=>{const l=q('.hd-lists .hd-h'),a=getComputedStyle(h),b=getComputedStyle(l);return h.getBoundingClientRect().bottom<=q('.hc-card.is-info').getBoundingClientRect().top&&['fontSize','fontWeight','lineHeight','color','fontFamily'].every(k=>a[k]===b[k]);})(q('.hd-feat .hd-h')),tabs:all('.hd-lists [data-tab]'),items:all('.hd-item b'),capButtons:all('.hd-because .hd-cap .dh-primary'),text:document.querySelector('.hd').innerText,
    spaced,fonts:(()=>{const ff=s=>getComputedStyle(q(s)).fontFamily,serif=f=>/Mincho|Noto Serif|SimSun|宋体/i.test(f),ja=f=>f.indexOf('Yu Gothic UI')>=0&&(f.indexOf('Microsoft YaHei')<0||f.indexOf('Yu Gothic UI')<f.indexOf('Microsoft YaHei'));
     return {title:[serif(ff('.hc-card.is-info .hc-title')),ja(ff('.hc-card.is-info .hc-title'))],head:serif(ff('.hd h2')),spot:serif(ff('.hd-spot-title')),item:serif(ff('.hd-item b'))};})(),gone:['.hd-study','.hd-adapted','[data-study]','[data-seed-all]'].filter(s=>q(s)),
@@ -126,7 +126,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(page.backdrop,[true,'none','none'],'首屏背景是铺满的清楚截图，不模糊');
  assert.ok(page.caps.length>=4&&page.caps.every(r=>r===1.78),'横版卡片都是 16:9：'+page.caps);
  assert.ok(page.capGround.every(a=>a>=.9),'卡片放在接近不透明的板上：'+page.capGround);
- assert.ok(page.portrait.length>=6&&page.portrait.every(p=>p==='card'),'竖版图都是牌：'+page.portrait);
+ assert.ok(page.portrait.length>=6&&page.portrait.every(p=>p==='card'||p==='row'),'竖版图都是牌，或列表里的小封面：'+page.portrait);
  assert.deepEqual(page.heads,['精选推荐','按类型浏览','因为你玩过 '+lastTitle,'新作与热门'],'游戏分区里没有轻小说和漫画两栏，也没有今天的一句（2026-12-18 店主：整块删掉）');
  assert.deepEqual(['charts_view','home_subject'].filter(a=>asked.has(a)),[],'没进小说、漫画分区就不去取它们的数据');
  assert.deepEqual(page.fonts,{title:[false,true],head:false,spot:false,item:false},'标题、区块标题、横幅都是无衬线（日文作品名用日文字形优先）');

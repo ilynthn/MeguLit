@@ -29,6 +29,7 @@ import {cardify} from './holo-card.js';
 import {scriptConverter} from './novel-language-pair.js';
 import {VIDEO_PREFIX} from './library-items.js';
 import {metaLine} from './meta-line.js';
+import {plainCover} from './novel-shelf.js';
 
 const W={
  zh:{parts:'分区',part:{all:'全部',game:'游戏',video:'影视',manga:'漫画',novel:'小说'},forms:'影视类型',allForms:'全部',search:{all:'搜作品',game:'搜游戏',video:'搜作品',novel:'搜小说',manga:'搜漫画'},play:'开始游玩',download:'下载',
@@ -181,9 +182,15 @@ ${['all','video','novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"$
   job={url};job.promise=new Promise(done=>{job.done=done;});pending.set(url,job);
   if(priority)queue.unshift(job);else queue.push(job);pump();return job.promise;
  }
- const show=(img,url)=>{if(!url){img.removeAttribute('src');return;}img.dataset.url=url;fetchImage(url).then(src=>{if(src&&alive()&&img.dataset.url===url){img.src=src;img.classList.add('in');}});};
+ /* 没有封面、或封面取不到：换成库里那套写着作品名的封面（novel-shelf.js 的 plainCover），不留空块；后来取到了再换回图 */
+ const blank=(img,w)=>{if(!w?.title||img.getAttribute('src')||img.nextElementSibling?.matches('.nv-spine'))return;img.style.display='none';img.insertAdjacentHTML('afterend',plainCover({title:w.title,author:w.author||''},esc,w.comic||w.kind==='manga'?'is-comic':''));};
+ const paint=(img,src)=>{if(img.nextElementSibling?.matches('.nv-spine')){img.nextElementSibling.remove();img.style.display='';}img.src=src;img.classList.add('in');};
+ /* 封面图的属性：取哪张、取不到时写什么 */
+ const pic=(w,url=w.cover)=>`data-lazy="${esc(url||'')}" data-name="${esc(w.title)}" data-author="${esc(w.kind==='game'||w.kind==='video'?'':w.maker||'')}"${w.kind==='manga'?' data-comic="1"':''}`;
+ const named=img=>({title:img.dataset.name,author:img.dataset.author,comic:img.dataset.comic});
+ const show=(img,url)=>{if(!url){img.removeAttribute('src');blank(img,named(img));return;}img.dataset.url=url;fetchImage(url).then(src=>{if(!alive()||img.dataset.url!==url)return;if(src)paint(img,src);else blank(img,named(img));});};
  const chosen=new WeakMap(),watcher=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){const img=e.target,choose=chosen.get(img);watcher.unobserve(img);if(choose)choose().then(url=>show(img,url));else show(img,img.dataset.lazy);}},{root:main,rootMargin:'600px 0px'});
- const lazy=box=>box.querySelectorAll('img[data-lazy]').forEach(img=>watcher.observe(img));
+ const lazy=box=>box.querySelectorAll('img[data-lazy]').forEach(img=>img.dataset.lazy||chosen.has(img)?watcher.observe(img):blank(img,named(img)));
  cleanups.push(()=>{watcher.disconnect();for(const job of queue.splice(0)){pending.delete(job.url);job.done('');}});
 
  const sub=w=>locale==='zh'?w.zh!==w.title?w.zh||'':'':locale==='en'&&w.latin!==w.title?w.latin||'':'';
@@ -210,15 +217,15 @@ ${['all','video','novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"$
  function holo(box){for(const [c,stop] of tilts)if(!c.isConnected){stop();tilts.delete(c);}box.querySelectorAll('.tv-holo').forEach(c=>{if(!tilts.has(c))tilts.set(c,cardify(c));});}
  cleanups.push(()=>{for(const stop of tilts.values())stop();tilts.clear();});
  const face=(img,tag='')=>`<span class="tv-face"><img alt="" ${img}>${tag?`<span class="hd-kind">${esc(tag)}</span>`:''}</span>`;
- /* 竖版牌：封面，下面作品名和一行小字 */
+ /* 竖版牌：封面，下面作品名和译名；没有译名就空着，不拿制作公司、类型顶上（2027-01-02 店主） */
  const pcard=(attrs,img,title,small='',cls='',art=face(img))=>`<div class="hd-pc ${cls}"><button type="button" class="hd-pc-card tv-card tv-holo" ${attrs} aria-label="${esc(title)}">${art}</button><b>${esc(title)}</b>${small.length?`<small>${metaLine([small].flat(),esc)}</small>`:''}</div>`;
 
- /* 新作与热门：两列紧凑列表（先排满左列），按钮在指着那一行时才露出来 */
+ /* 新作与热门：两列紧凑列表（先排满左列），每一行都是同样大小的竖封面，标题对齐（2027-01-02 店主：封面尺寸不统一），按钮在指着那一行时才露出来 */
  function paintList(){
-  const list=(pools[tab]||[]).filter(w=>w.shots.length).slice(0,10),box=G('.hd-items');
+  const list=(pools[tab]||[]).slice(0,10),box=G('.hd-items');
   root.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));
   box.style.setProperty('--rows',String(Math.max(1,Math.ceil(list.length/2))));
-  box.innerHTML=list.map(w=>`<div class="hd-item" data-card="${esc(w.vndb)}"><span class="hd-cap-img"><img alt="" data-lazy="${esc(w.shots[0].thumb)}"><span class="hd-prog" hidden><span></span><i></i></span></span>
+  box.innerHTML=list.map(w=>`<div class="hd-item" data-card="${esc(w.vndb)}"><span class="hd-cap-img"><img alt="" ${pic(w)}><span class="hd-prog" hidden><span></span><i></i></span></span>
    <span class="hd-item-text"><b lang="ja">${esc(w.title)}</b>${sub(w)?`<small>${esc(sub(w))}</small>`:''}<em>${line([...kinds(w,2),date(w)],w)}</em></span>
    <span class="hd-item-end"><span class="hd-item-info">${w.rating>0&&w.votes>=50?`<span class="hd-score">${w.rating.toFixed(1)}</span>`:''}</span>${primary(w,'hd-mini')}</span></div>`).join('');
   lazy(box);paintStates();
@@ -228,7 +235,7 @@ ${['all','video','novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"$
  const frontOf=w=>cleanFirst(w,fetchImage,locale,1).then(shots=>shots[0]?.url||w.big||w.cover);
  /* 横版牌：截图，下面作品名、类型、评分和按钮 */
  const capsule=w=>`<div class="hd-cap tv-card tv-holo" data-card="${esc(w.vndb)}"><div class="tv-face"><span class="hd-cap-img"><img alt="" data-lazy="${esc(w.shots[0].url)}"><span class="hd-prog" hidden><span></span><i></i></span></span>
-  <div class="hd-cap-body"><b lang="ja">${esc(w.title)}</b><span class="hd-cap-sub">${line(sub(w)?[sub(w)]:kinds(w,3),w)}</span>
+  <div class="hd-cap-body"><b lang="ja">${esc(w.title)}</b><span class="hd-cap-sub">${line([sub(w)],w)}</span>
    <div class="hd-cap-foot">${w.rating>0&&w.votes>=50?`<span class="hd-score">${w.rating.toFixed(1)}</span>`:''}${primary(w,'hd-mini')}</div></div></div></div>`;
  function fillCaps(box,list){box.innerHTML=list.map(capsule).join('');box.hidden=!list.length;
   box.querySelectorAll('.hd-cap-img>img').forEach((img,i)=>chosen.set(img,()=>frontOf(list[i])));lazy(box);holo(box);paintStates();}
@@ -249,7 +256,7 @@ ${['all','video','novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"$
    if(!lead){G('.hd-spot').hidden=G('.hd-genres .hd-row').hidden=true;return;}
    /* 横幅那部也留在下面一排里（选中），点过别的还能点回来（Codex #2529 P2） */
    const box=G('.hd-genres .hd-row'),rest=list.filter(w=>w.cover&&w.shots.length).slice(0,6);
-   box.innerHTML=rest.map(w=>pcard(`data-spot="${esc(w.vndb)}"`,`data-lazy="${esc(w.cover)}"`,w.title,sub(w)||kinds(w,2))).join('');box.hidden=rest.length<3;lazy(box);holo(box);spot(lead);}).catch(()=>{});
+   box.innerHTML=rest.map(w=>pcard(`data-spot="${esc(w.vndb)}"`,pic(w),w.title,sub(w))).join('');box.hidden=rest.length<3;lazy(box);holo(box);spot(lead);}).catch(()=>{});
  }
  function spot(w){spotted=w.vndb;gameBanner(G('.hd-spot'),w);root.querySelectorAll('.hd-genres [data-spot]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.spot===w.vndb)));}
  /* 一部游戏的大横幅：清楚的截图、简介和按钮。「全部」分区的类型横幅也用它 */
@@ -295,17 +302,14 @@ ${['all','video','novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"$
  async function localItems(kind){
   const list=(await library()).filter(w=>(kind==='all'||w.kind===kind)&&(!w.lang||w.lang===lang));
   /* 资料里看得出是别的语言的不放；看不出的是他自己的作品，连不上时照样摆出来 */
-  return list.map(w=>({id:w.gameId||w.bookId||VIDEO_PREFIX+w.videoId,work:w.own.workId||w.key,title:w.title,sub:w.kind==='game'?zhName(w.own):'',cover:w.cover,at:w.at,added:w.own.addedOrder||w.own.addedAt||0,kind:w.kind,w,
+  return list.map(w=>({id:w.gameId||w.bookId||VIDEO_PREFIX+w.videoId,work:w.own.workId||w.key,title:w.title,sub:w.kind==='game'?zhName(w.own):bsub(w),cover:w.cover,at:w.at,added:w.own.addedOrder||w.own.addedAt||0,kind:w.kind,w,
    small:w.kind==='game'?kinds(w.own.work||{},2):w.kind==='video'?kindName(w.form,locale):w.maker,percent:w.kind==='video'?0:Math.round((w.own.progress?.percent||0)*100),game:w.kind==='game'?w.own:null}));
  }
  async function showLocal(kind){
   const box=localBox(kind);if(!alive()||!loops[kind]||box.childElementCount)return settle(kind);
   const seenWorks=new Set(),items=(await localItems(kind)).sort((a,b)=>b.at-a.at||b.added-a.added).filter(x=>!seenWorks.has(x.work)&&seenWorks.add(x.work));
-  /* 没有封面的用库里那套布面封面（novel-shelf.js 的 plainCover，样式在 novel-plain-cover.css） */
-  const plain=items.some(x=>!x.cover)?(await import('./novel-shelf.js').catch(()=>null))?.plainCover:null;
-  if(plain&&!document.querySelector('link[href$="novel-plain-cover.css"]'))document.head.append(Object.assign(document.createElement('link'),{rel:'stylesheet',href:'novel-plain-cover.css'}));
   if(!alive()||!loops[kind]||box.childElementCount)return;
-  const open=x=>`${x.game?'data-detail':'data-book'}="${esc(x.id)}"`,art=x=>x.cover||!plain?face(x.cover?`src="${esc(x.cover)}"`:'hidden'):`<span class="tv-face">${plain({title:x.title,author:x.kind==='game'?'':x.small},esc,x.kind==='manga'?'is-comic':'')}</span>`,row=list=>`<div class="hd-row">${list.map(x=>pcard(open(x),'',x.title,x.small,'',art(x))).join('')}</div>`;
+  const open=x=>`${x.game?'data-detail':'data-book'}="${esc(x.id)}"`,art=x=>face(pic(x.w,x.cover)),row=list=>`<div class="hd-row">${list.map(x=>pcard(open(x),'',x.title,x.sub,'',art(x))).join('')}</div>`;
   const played=items.filter(x=>x.at),[lead,...rest]=played,again=rest.slice(0,6),shown=new Set([lead,...again]),added=items.filter(x=>!shown.has(x)).sort((a,b)=>b.added-a.added).slice(0,played.length?6:12);
   const section=(title,html)=>`<section class="hd-sec"><div class="hd-head"><h2 class="hd-h">${esc(title)}</h2></div>${html}</section>`;
   const when=x=>ctx.relativeTime?(x.game?t.lastPlay:t.lastRead)(ctx.relativeTime(x.at)):'';
@@ -316,7 +320,7 @@ ${['all','video','novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"$
     <span class="hd-spot-card tv-card tv-holo">${art(x)}</span></div>`;
   box.innerHTML=items.length?(lead?section(t.resume[kind],banner(lead)+(again.length?row(again):'')):'')+(added.length?section(t.added,row(added)):'')
    :`<section class="hd-sec hd-empty"><h2 class="hd-h">${esc(t.empty[kind])}</h2><p>${esc(t.emptyHint[kind])}</p><div class="dh-primary-group hd-primary hd-mid"><button type="button" class="dh-primary" data-local-add="${kind}">${STAR_MARK}<span class="dh-label">${esc(['game','all'].includes(kind)?t.addGame:kind==='video'?t.openVideo:t.addBook)}</span></button></div></section>`;
-  box.hidden=false;holo(box);settle(kind);
+  box.hidden=false;lazy(box);holo(box);settle(kind);
   if(lead?.game)synopsisOf(lead.game).then(s=>{const p=box.querySelector('.hd-spot-syn');if(p&&s){p.textContent=s.text;p.lang=s.lang;}});
  }
  /* 牌桌空着：收起来，放开换分区时钉住的高度 */
@@ -447,7 +451,7 @@ ${['all','video','novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"$
   const near=[...d.episodes.slice(at),...d.episodes.slice(0,at).reverse()].slice(0,4),got=await Promise.all(near.map(e=>art({api,view:'home'},d.work,e).catch(()=>'')));
   return [...new Set([...got,w.own.still].filter(Boolean))].slice(0,4).map(data=>({url:data,thumb:data}));
  }
- const deck=(works,mixed)=>({works,locale,esc,fetchImage,info,more,media:prepared,prepare:w=>{if(w.kind==='game')plotOf(w);else if(!w.own&&w.kind!=='video')detail(w);},label:mixed?w=>kindName(w.form,locale):null,paintStates});
+ const deck=(works,mixed)=>({works,locale,esc,fetchImage,blank,paint,info,more,media:prepared,prepare:w=>{if(w.kind==='game')plotOf(w);else if(!w.own&&w.kind!=='video')detail(w);},label:mixed?w=>kindName(w.form,locale):null,paintStates});
 
  /* 推荐（home-recommend.js）：口味来自库里四种作品的记录（玩的时长、读到哪、看到哪，收进库里的也算一点），类型题材是同一套键。
     正在玩、看过、读过的不再推荐，库里有但还没碰过的排到最后 */
@@ -465,14 +469,13 @@ ${['all','video','novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"$
   /* 混着的时候每类轮流出；影视按番剧、日剧、电影…轮流出 */
   const mix=list=>kind==='all'?interleave(KINDS.map(k=>list.filter(w=>w.kind===k))):kind==='video'?interleave(VIDEO_FORMS.map(f=>list.filter(w=>w.form===f))):list;
   const lists={hot:()=>mix(items),fresh:()=>mix(items.filter(w=>w.year).sort((a,b)=>b.year-a.year||String(b.released||'').localeCompare(a.released||''))),top:()=>mix(items.filter(w=>w.score>0&&w.votes>=50||kind!=='all'&&w.score>0).sort((a,b)=>b.score-a.score))};
-  const mainImg=w=>w.kind==='game'&&w.shots?.length?w.shots[0].thumb:w.big||w.cover;
   function paint(){const list=lists[btab]().slice(0,10),box=q('.hd-items');q('.hd-lists').hidden=!list.length;
    P.querySelectorAll('[data-btab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.btab===btab)));
    box.style.setProperty('--rows',String(Math.max(1,Math.ceil(list.length/2))));
-   box.innerHTML=list.map(w=>`<div class="hd-item${w.kind==='game'&&w.shots?.length?'':' is-book'}" data-card="${esc(w.key)}"><span class="hd-cap-img"><img alt="" data-lazy="${esc(mainImg(w))}">${w.kind==='game'?'<span class="hd-prog" hidden><span></span><i></i></span>':''}</span>
+   box.innerHTML=list.map(w=>`<div class="hd-item" data-card="${esc(w.key)}"><span class="hd-cap-img"><img alt="" ${pic(w,w.kind==='game'?w.cover:w.big||w.cover)}>${w.kind==='game'?'<span class="hd-prog" hidden><span></span><i></i></span>':''}</span>
     <span class="hd-item-text"><b lang="${esc(w.lang||'ja')}">${esc(w.title)}</b>${bsub(w)?`<small>${esc(bsub(w))}</small>`:''}<em>${line(byline(w,mixed),w)}</em></span>
     <span class="hd-item-end"><span class="hd-item-info">${bscore(w)}</span>${mainBtn(w,'hd-mini')}</span></div>`).join('');lazy(box);paintStates();}
-  const card=(w,attr)=>pcard(attr,'',w.title,bsub(w)||w.maker||'','',face(`data-lazy="${esc(w.kind==='game'?w.cover:w.big||w.cover)}"`,mixed?kindName(w.form,locale):''));
+  const card=(w,attr)=>pcard(attr,'',w.title,bsub(w),'',face(pic(w,w.kind==='game'?w.cover:w.big||w.cover),mixed?kindName(w.form,locale):''));
   /* 按类型浏览：标签对得上的类型（够排满一排的六部优先，不够两类时至少四部）；选中的类型一张横幅（左边字，右边清楚的封面牌），下面一排竖版牌 */
   const fits=(w,k)=>(w.summary||w.kind==='game'&&w.shots?.length)&&inGenre(w,k);
   function genres(){const count=k=>items.filter(w=>fits(w,k)).length,enough=n=>BOOK_GENRES.filter(([k])=>count(k)>=n).map(([k])=>k);
@@ -489,13 +492,13 @@ ${['all','video','novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"$
    else{box.classList.add('is-book');box.innerHTML=`<div class="hd-spot-text"><h3 class="hd-spot-title" lang="${esc(w.lang||'ja')}">${esc(w.title)}</h3>${bsub(w)?`<p class="hd-sub">${esc(bsub(w))}</p>`:''}
     <p class="hd-spot-syn" lang="${/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(w.summary)?'ja':'zh'}">${esc(plot(w.summary))}</p><p class="hd-line">${metaLine(byline(w,mixed),esc)}</p>
     <div class="hd-acts">${mainBtn(w,'hd-mid')}${sideBtn(w,'hd-wish')}</div></div>
-    <span class="hd-spot-card tv-card tv-holo">${face(`data-lazy="${esc(w.big||w.cover)}"`)}</span>`;lazy(box);holo(box);}mark();}
+    <span class="hd-spot-card tv-card tv-holo">${face(pic(w,w.big||w.cover))}</span>`;lazy(box);holo(box);}mark();}
   const mark=()=>P.querySelectorAll('[data-bspot]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.bspot===spotKey)));
   /* 接着上次的：前两部横图，其余竖图，点了直接接着看、接着读；游戏去详情页 */
   function goOn(){const list=mixed?playing(kind).filter(wanted):[],box=q('.hd-go-row');q('.hd-go').hidden=!list.length;if(!list.length)return;
    /* 竖图窄，只写到哪儿了；横图再写还剩多少 */
    const shown=list.slice(0,5),line=(w,wide=true)=>{const p=progressOf(w,locale);return [kindName(w.form,locale),...(p?[p.main,wide?p.rest:'']:[w.at&&ctx.relativeTime?ctx.relativeTime(w.at):''])].filter(Boolean);};
-   box.innerHTML=shown.map((w,i)=>`<button type="button" class="hd-go-card${i<2?' is-wide':''}" ${w.kind==='game'?`data-detail="${esc(w.gameId)}"`:w.videoId?`data-watch="${esc(w.videoId)}"`:`data-read="${esc(w.bookId)}"`} aria-label="${esc([w.kind==='game'?t.detail:t.resume[w.kind],w.title,...line(w)].join('，'))}"><span class="hd-go-img"><img alt=""></span><b lang="${esc(w.lang||'ja')}">${esc(w.title)}</b><small>${metaLine(line(w,i<2),esc)}</small></button>`).join('');
+   box.innerHTML=shown.map((w,i)=>`<button type="button" class="hd-go-card${i<2?' is-wide':''}" ${w.kind==='game'?`data-detail="${esc(w.gameId)}"`:w.videoId?`data-watch="${esc(w.videoId)}"`:`data-read="${esc(w.bookId)}"`} aria-label="${esc([w.kind==='game'?t.detail:t.resume[w.kind],w.title,...line(w)].join('，'))}"><span class="hd-go-img"><img alt="" ${pic(w)}></span><b lang="${esc(w.lang||'ja')}">${esc(w.title)}</b><small>${metaLine(line(w,i<2),esc)}</small></button>`).join('');
    [...box.children].forEach((b,i)=>{const w=shown[i],img=b.querySelector('img'),art=i<2&&['video','game'].includes(w.kind)?prepared(w).then(m=>m.mode==='shots'?m.shots[0].url:''):Promise.resolve('');
     art.catch(()=>'').then(url=>show(img,url||w.cover));});}
   /* 因为你在看 X：和最近那部类型题材最像的，混着放 */
@@ -697,11 +700,11 @@ ${['all','video','novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"$
   const others=['all','video'].includes(part)?owned.filter(w=>w.kind!=='game'&&(part==='all'||w.kind==='video')&&[w.title,w.zh,w.own.title].some(n=>n&&fold(n).includes(key))).slice(0,6):[];
   const local=['all','game'].includes(part)?games().filter(g=>!g.hidden&&[g.title,...(g.aliases||[])].some(n=>fold(n).includes(key))).slice(0,6):[],lh=$('[data-hits="local"]');
   localHits=local.length+others.length;lh.hidden=!localHits;lh.querySelector('.hd-hits-n').textContent=String(localHits);
-  lh.querySelector('.hd-hitlist').innerHTML=local.map(g=>`<div class="hd-hit" data-hit="${esc(g.id)}"><button type="button" class="hd-hit-cover" data-detail="${esc(g.id)}" aria-label="${esc(g.title)}">${g.cover?`<img src="${esc(g.cover)}" alt="">`:''}</button>
+  lh.querySelector('.hd-hitlist').innerHTML=local.map(g=>`<div class="hd-hit" data-hit="${esc(g.id)}"><button type="button" class="hd-hit-cover" data-detail="${esc(g.id)}" aria-label="${esc(g.title)}"><img alt="" ${pic({...g,kind:'game'})}></button>
    <div class="hd-hit-text"><b lang="ja">${esc(g.title)}</b>${zhName(g)?`<small>${esc(zhName(g))}</small>`:''}<p class="hd-hit-syn" hidden></p>
     <div class="dh-primary-group hd-primary hd-mini"><button type="button" class="dh-primary" data-play="${esc(g.id)}">${STAR_MARK}<span class="dh-label">${esc(playLabel(g.id))}</span></button></div></div></div>`).join('')
-   +others.map(w=>{const id=w.bookId||VIDEO_PREFIX+w.videoId;return `<div class="hd-hit" data-hit="${esc(id)}"><button type="button" class="hd-hit-cover" data-book="${esc(id)}" aria-label="${esc(w.title)}">${w.cover?`<img alt="" data-lazy="${esc(w.cover)}">`:''}</button>
-   <div class="hd-hit-text"><b lang="${esc(w.lang||'ja')}">${esc(w.title)}</b><small>${metaLine([kindName(w.form,locale),bsub(w)||w.maker],esc)}</small>${w.summary?`<p class="hd-hit-syn">${esc(plot(w.summary))}</p>`:''}${mainBtn(w,'hd-mini')}</div></div>`;}).join('');lazy(lh);
+   +others.map(w=>{const id=w.bookId||VIDEO_PREFIX+w.videoId;return `<div class="hd-hit" data-hit="${esc(id)}"><button type="button" class="hd-hit-cover" data-book="${esc(id)}" aria-label="${esc(w.title)}"><img alt="" ${pic(w)}></button>
+   <div class="hd-hit-text"><b lang="${esc(w.lang||'ja')}">${esc(w.title)}</b><small>${metaLine([kindName(w.form,locale),bsub(w)],esc)}</small>${w.summary?`<p class="hd-hit-syn">${esc(plot(w.summary))}</p>`:''}${mainBtn(w,'hd-mini')}</div></div>`;}).join('');lazy(lh);
   for(const g of local)synopsisOf(g).then(s=>{const p=[...lh.querySelectorAll('.hd-hit')].find(h=>h.dataset.hit===g.id)?.querySelector('.hd-hit-syn');if(p&&s){p.textContent=s.text;p.lang=s.lang;p.hidden=false;}});
   if(!online)import('./library-online.js').then(m=>{if(!alive()||online)return;
    online=m.mountLibraryOnline({main:root,pod:$('.hd-search'),api,invoke,locale,esc,toast,onOpenBook:ctx.openBookPage,openSettings:ctx.openSettings,games,kinds:['games','books'],

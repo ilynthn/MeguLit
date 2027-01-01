@@ -29,6 +29,9 @@ const imageDir=root=>path.join(root,'data','cache','home-feed-img');
 const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const day=ms=>new Date(ms).toISOString().slice(0,10);
 const clean0=img=>plain(img)&&img.sexual===0&&img.violence===0;
+/* 封面按 VNDB 自己的「安全」档：评分是投票的平均值（0–2），不超过 0.4。要求正好 0 时，十几个人里有一个投了「有点性感」，
+   全年龄作品的封面就空着（うみねこのなく頃に散 是 0.07）。截图照旧要正好 0，张数多，挑得出来 */
+const safeCover=img=>plain(img)&&!!img.url&&[img.sexual,img.violence].every(v=>typeof v==='number'&&v>=0&&v<=.4);
 
 function readCache(root){let v={};try{v=JSON.parse(fs.readFileSync(cacheFile(root),'utf8'));}catch{}return plain(v)?v:{};}
 function writeCache(root,value){const file=cacheFile(root),tmp=file+'.'+process.pid+'.tmp';fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(tmp,JSON.stringify(value));fs.renameSync(tmp,file);}
@@ -51,7 +54,7 @@ function work(x,{adultOk=false}={}){
  return {vndb:x.id,title:String(x.alttitle||x.title||''),latin:String(x.title||''),zh:String(zh),dev:String(dev.original||dev.name||''),devLatin:String(dev.name||dev.original||''),
   year:Number(String(x.released||'').slice(0,4))||0,released:String(x.released||''),rating:Number.isFinite(x.rating)?Math.round(x.rating*10)/100:0,votes:Number(x.votecount)||0,
   chinese:(Array.isArray(x.languages)?x.languages:[]).some(l=>/^zh/.test(l)),genres:kinds.genres,themes:kinds.themes,
-  cover:clean0(x.image)&&x.image.url?x.image.url:'',shots,...(x.olang?{lang:String(x.olang).split('-')[0]}:{}),...(x.length_minutes>0?{minutes:Number(x.length_minutes)}:{})};
+  cover:safeCover(x.image)?x.image.url:'',shots,...(x.olang?{lang:String(x.olang).split('-')[0]}:{}),...(x.length_minutes>0?{minutes:Number(x.length_minutes)}:{})};
 }
 const ALL_AGES=['release','=',['minage','<',18]];
 async function vndb(filters,sort,{fetch:fetcher,timeout=TIMEOUT,adultOk}={}){
@@ -64,6 +67,13 @@ const genreTags=key=>(GENRES[key]||THEMES[key])?.tags||[];
 const tagFilter=key=>{const tags=genreTags(key);return tags.length?['or',...tags.map(id=>['tag','=',['g'+id,0,1.8]])]:null;};
 /* 中转给的是筛过的 VNDB 原样字段，这里照直连的结果一样整理 */
 const works=list=>(Array.isArray(list)?list:[]).map(x=>work(x)).filter(w=>w&&(w.cover||w.shots.length));
+/* 还没更新的中转只给评分正好是 0 的封面：空着的拿作品号直接问 VNDB 补上。首页在等，最多等两秒；问不到就空着，页面写作品名 */
+async function fillCovers(list,{fetch:fetcher}={}){
+ const bare=list.filter(w=>!w.cover),ids=[...new Set(bare.map(w=>w.vndb))].slice(0,100);if(!ids.length)return list;
+ try{const any=ids.map(id=>['id','=',id]),{results}=await require('./seed-catalog.cjs').queryVndb({filters:any.length===1?any[0]:['or',...any],fields:'image.url,image.sexual,image.violence',results:100},{fetch:fetcher,timeout:2000});
+  const found=new Map(results.filter(x=>safeCover(x?.image)).map(x=>[x.id,x.image.url]));for(const w of bare)w.cover=found.get(w.vndb)||'';}catch{}
+ return list;
+}
 async function relayJson(root,route,{fetch:fetcher=fetch,timeout=TIMEOUT}={}){
  const r=await fetcher(relayBase(root)+route,{headers:{'User-Agent':BGM_AGENT},signal:AbortSignal.timeout(timeout)});
  if(!r.ok)throw Error('RELAY_HTTP_'+r.status);
@@ -117,7 +127,7 @@ async function feed(root,{db=null,lang='ja',genres=[],onlyManga=false,retry=fals
  if(genres.length){
   if(!keys.length)return {genre:[],offline:false};
   const r=await cached(root,'genre:'+keys.join('+')+own+(adultOk?':all':''),now,async()=>{
-   if(!adultOk&&!other){const r=await relayJson(root,'/api/home/feed?tags='+keys.map(k=>genreTags(k).join('.')).join(','),opts).catch(()=>null);if(r)return works(r.genre).slice(0,24);}
+   if(!adultOk&&!other){const r=await relayJson(root,'/api/home/feed?tags='+keys.map(k=>genreTags(k).join('.')).join(','),opts).catch(()=>null);if(r)return fillCovers(works(r.genre).slice(0,24),opts);}
    const base=['and',olang,['votecount','>=',few(150)]];
    let list=await vndb([...base,...keys.map(tagFilter)],'rating',opts);
    if(list.length<8&&keys.length>1)list=await vndb([...base,tagFilter(keys[0])],'rating',opts);
@@ -135,6 +145,7 @@ async function feed(root,{db=null,lang='ja',genres=[],onlyManga=false,retry=fals
   if(!adultOk&&!other){
    const [r,b]=await Promise.all([relayJson(root,'/api/home/feed',opts).catch(()=>null),relayJson(root,'/api/home/manga',opts).then(mangaList).catch(()=>null)]);
    const hot=works(r?.hot),fresh=works(r?.fresh),top=works(r?.top);
+   if(hot.length||top.length)await fillCovers([...hot,...fresh,...top],opts);
    if(hot.length||top.length)
     return {spotlight:spotlight(hot,top),hot:hot.slice(0,30),fresh:fresh.slice(0,30),top:top.slice(0,30),manga:b||await manga({fetch:fetcher,timeout}).catch(()=>[])};
   }
@@ -160,10 +171,12 @@ async function image(root,url,{fetch:fetcher=fetch,timeout=TIMEOUT}={}){
  const get=async href=>{const r=await fetcher(href,{headers:{'User-Agent':BGM_AGENT},signal:AbortSignal.timeout(timeout)});
   const type=String(r.headers?.get?.('content-type')||'').split(';')[0].trim();
   if(!r.ok||!/^image\/(jpeg|png|webp|gif)$/.test(type))throw Error('BAD_IMAGE');
-  const body=Buffer.from(await r.arrayBuffer());if(!body.length||body.length>MAX_IMAGE)throw Error('BAD_IMAGE');
+  const body=Buffer.from(await r.arrayBuffer());if(body.length>MAX_IMAGE)throw Error('IMAGE_TOO_LARGE');if(!body.length)throw Error('BAD_IMAGE');
   return {type,body};};
  const base=relayBase(root);
- const got=await (base?get(base+'/api/home/img?u='+encodeURIComponent(u.href)):Promise.reject()).catch(()=>get(u.href)).catch(()=>null);
+ const got=await (base?get(base+'/api/home/img?u='+encodeURIComponent(u.href)):Promise.reject()).catch(()=>get(u.href))
+  /* 有的封面原图超过 4 MB（アマガミ 有 10 MB）：改取 VNDB 的小图 */
+  .catch(error=>error.message==='IMAGE_TOO_LARGE'&&u.hostname==='t.vndb.org'&&u.pathname.startsWith('/cv/')?get(u.href.replace('/cv/','/cv.t/')):null).catch(()=>null);
  if(!got)return null;const {type,body}=got;
  fs.mkdirSync(imageDir(root),{recursive:true});fs.writeFileSync(file,Buffer.concat([Buffer.from(type+'\n'),body]));
  return `data:${type};base64,${body.toString('base64')}`;

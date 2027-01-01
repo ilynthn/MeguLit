@@ -20,6 +20,7 @@ const WORKS = {
   manga: [online('manga', 'manga', 'ja', 'まんがその一'), online('manga', 'manga', 'ja', 'なにもないまんが', { summary: '', year: 0, score: 0, votes: 0, count: 0, minutes: 0, author: '', tags: [] })],
   novel: [online('novel', 'novel', 'ja', 'しょうせつその一'), online('novel', 'novel', 'en', 'Novel One'), online('novel', 'novel', 'en', 'Novel Two'), online('novel', 'novel', '', '三体')]
 };
+const NO_IMAGE = WORKS.video[1].sid; /* アニメその二：封面取不到 */
 const game = (vndb, title, extra) => ({ vndb, title, latin: title, zh: '', dev: '会社', devLatin: '', year: 2012, released: '2012-04-01', rating: 8, votes: 900, chinese: false, genres: ['drama'], themes: [], cover: `https://t.vndb.org/cv/${vndb}.jpg`,
   shots: [1, 2, 3, 4].map(i => ({ url: `https://t.vndb.org/sf/${vndb}${i}.jpg`, thumb: `https://t.vndb.org/st/${vndb}${i}.jpg` })), seed: false, ...extra });
 const now = Math.floor(Date.now() / 1000);
@@ -34,12 +35,12 @@ test('首页把四种类型混着推荐：只有正在学的语言、类型写�
   const answers = {
     home_works: r => ({ items: WORKS[r.kind] || [], pending: false, offline: false }),
     home_feed: r => r.manga ? { manga: [] } : r.genres?.length ? { genre: [] } : r.lang === 'en' ? { spotlight: [], hot: [game('v90', 'English Game', { lang: 'en' })], fresh: [], top: [], offline: false }
-      : { spotlight: [game('v1', 'てきおうずみゲーム', { seed: true }), game('v2', 'ふつうのゲーム')], hot: [game('v2', 'ふつうのゲーム')], fresh: [], top: [], manga: [], offline: false },
+      : { spotlight: [game('v1', 'てきおうずみゲーム', { seed: true }), game('v2', 'ふつうのゲーム')], hot: [game('v2', 'ふつうのゲーム'), game('v3', 'ふうめんなしゲーム', { cover: '', zh: '没封面的游戏' })], fresh: [], top: [], manga: [], offline: false },
     home_games: () => ({ facts: { v50: game('v50', 'あそんでいるゲーム', { lang: 'ja', minutes: 600 }) }, seeds: ['v50'] }), home_books: () => ({}), home_volumes: () => ({ covers: [] }),
     home_videos: () => ({ works: [{ id: 'video-1', title: 'みているばんぐみ', original: 'みているばんぐみ', cover, started: true, openedAt: now - 60, progress: .3, left: 880, episodes: 12, number: 2, at: 2, kindForm: 'anime', lang: 'ja', work: null }] }),
     novel_shelf: () => ({ books: [book('n1', 'よんでいるしょうせつ', 'novel'), book('c1', 'よんでいるまんが', 'comic')], collections: [], totals: {}, categoryLabels: {} }),
     novel_progress_excerpt: () => ({ chapterIdx: 2, chapterTitle: '第三話', paragraphs: [{ text: 'これは本文です。', ruby: [] }] }),
-    charts_view: () => ({ state: 'ok', items: [] }), home_image: r => /vndb\.org\/s/.test(r.url) ? wide : cover, home_synopsis: () => ({ text: LONG, lang: 'zh' }), home_subject: () => null, home_scenes: () => ({ files: [] }),
+    charts_view: () => ({ state: 'ok', items: [] }), home_image: r => r.url.includes(`/${NO_IMAGE}.jpg`) ? null : /vndb\.org\/s/.test(r.url) ? wide : cover, home_synopsis: () => ({ text: LONG, lang: 'zh' }), home_subject: () => null, home_scenes: () => ({ files: [] }),
     learning_languages: () => [{ language: 'ja' }], novel_wish_find: () => ({}), video_detail: () => null, detail_banner: () => null
   };
   service.call = (r, ms) => { const a = r?.action || ''; asked.push(r);
@@ -73,6 +74,16 @@ test('首页把四种类型混着推荐：只有正在学的语言、类型写�
   assert.ok(first.lines.every(line => /^(游戏|番剧|日剧|电影|漫画|小说)/.test(line)), '下面的列表也写具体类型：' + first.lines);
   assert.ok(first.go.some(line => /^番剧 第 2 集 还剩 14:40$/.test(line)), '接着上次的写着看到哪了：' + first.go);
   spaced(first.small, '中文');
+
+  /* 列表：每一行都是一样大的竖封面，标题对齐，不放截图；没有封面、封面取不到的写作品名；没有译名的副标题空着 */
+  await evaluate(`document.querySelectorAll('.hd-item,.hd-pc').forEach(n=>n.scrollIntoView());1`); await until(`[...document.querySelectorAll('.hd-item')].filter(n=>n.getClientRects().length).every(n=>n.querySelector('.nv-spine')||n.querySelector('.hd-cap-img>img').getAttribute('src'))`, '列表里每一行都有封面或作品名');
+  const rows = await evaluate(`[...document.querySelectorAll('.hd-item')].filter(n=>n.getClientRects().length).map(n=>{const p=n.querySelector('.hd-cap-img'),r=p.getBoundingClientRect(),i=p.querySelector('img');return {title:n.querySelector('b').textContent,size:[Math.round(r.width),Math.round(r.height)],text:Math.round(n.querySelector('b').getBoundingClientRect().left-r.left),url:i.dataset.url||'',name:p.querySelector('.nv-spine')?.dataset.initial||''};})`);
+  assert.equal(new Set(rows.map(r => r.size + '|' + r.text)).size, 1, '封面同尺寸、标题对齐：' + JSON.stringify(rows)); assert.ok(rows[0].size[0] < rows[0].size[1], '竖封面');
+  assert.ok(rows.every(r => !/vndb\.org\/s/.test(r.url)), '列表里不放截图');
+  assert.deepEqual(rows.filter(r => r.name).map(r => [r.title, r.name]).sort(), [['ふうめんなしゲーム', 'ふ'], ['アニメその二', 'ア']], '没有封面和取不到封面的写作品名，不留空块');
+  const cells = await evaluate(`[...document.querySelectorAll('.hd-like .hd-pc,.hd-genres .hd-pc')].filter(n=>n.getClientRects().length).map(n=>[n.querySelector('b').textContent,n.querySelector('small')?.textContent||''])`);
+  assert.ok(cells.length > 3 && cells.every(([title, small]) => small === (title === 'ふうめんなしゲーム' ? '没封面的游戏' : '')), '没有译名的副标题空着，不写制作公司、作者：' + JSON.stringify(cells));
+  await evaluate(`document.querySelector('.hd').scrollIntoView();1`);
 
   const open = async title => { await evaluate(`[...document.querySelectorAll('.hc-card')].find(c=>c.getAttribute('aria-label').startsWith(${JSON.stringify(title)}))?.click(),1`);
     await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent===${JSON.stringify(title)}&&` + OPEN, '翻开 ' + title); await sleep(300);

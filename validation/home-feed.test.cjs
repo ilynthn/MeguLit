@@ -46,6 +46,19 @@ test('首页内容：中转问不到时直连，去掉成人作品和不合格�
  for(const q of queries)assert.deepEqual(q.body.filters.at(-1),['release','=',['minage','<',18]],'只查出过全年龄版的作品');
 });
 
+test('首页内容：封面评分接近 0 的照给；中转去掉的封面拿作品号补上；原图太大的改取小图',async t=>{
+ const root=tempRoot(),relay=process.env.MEGULIT_RELAY_BASE;process.env.MEGULIT_RELAY_BASE='https://relay.test';
+ t.after(()=>{if(relay===undefined)delete process.env.MEGULIT_RELAY_BASE;else process.env.MEGULIT_RELAY_BASE=relay;fs.rmSync(root,{recursive:true,force:true});});
+ const {safeWork}=await relayHome();assert.deepEqual([.07,1.2].map(sexual=>!!safeWork(vn('v1',{image:{url:'https://t.vndb.org/cv/v1.jpg',sexual,violence:0}})).image),[true,false],'中转同一条线');
+ const covers={v1:{url:'https://t.vndb.org/cv/v1.jpg',sexual:.07,violence:0},v2:{url:'https://t.vndb.org/cv/v2.jpg',sexual:1.2,violence:0},v3:{url:'https://t.vndb.org/cv/v3.jpg',sexual:0,violence:null}},bare=Object.keys(covers).map(id=>vn(id,{image:null}));
+ const fetcher=async(url,init)=>{url=String(url);if(url.includes('/api/home/feed'))return {ok:true,json:async()=>({hot:bare,fresh:[],top:[vn('v4')]})};if(url.includes('/api/home/manga'))return {ok:true,json:async()=>({manga:[]})};
+  return {ok:true,json:async()=>({results:Object.entries(covers).map(([id,image])=>({id,image}))})};};
+ const r=await feed(root,{fetch:fetcher,wait:true});
+ assert.deepEqual(r.hot.map(w=>w.cover),['https://t.vndb.org/cv/v1.jpg','',''],'十几人里一个人投了「有点性感」的照给；真有成人内容的、没评过分的不给');
+ const asked=[],big=async url=>{asked.push(String(url));if(String(url).startsWith('https://relay.test'))return {ok:false,status:502};return {ok:true,headers:{get:()=>'image/jpeg'},arrayBuffer:async()=>Buffer.alloc(String(url).includes('/cv.t/')?10:5*1024*1024)};};
+ assert.match(await image(root,'https://t.vndb.org/cv/65/101465.jpg',{fetch:big}),/^data:image\/jpeg;/,'原图超过 4 MB 的改取小图');assert.equal(asked.at(-1),'https://t.vndb.org/cv.t/65/101465.jpg');
+});
+
 test('首页内容：刚装好第一次没取到，几秒后再问就有；取到过的失败了才歇 10 分钟',async t=>{
  const root=tempRoot(),relay=process.env.MEGULIT_RELAY_BASE;process.env.MEGULIT_RELAY_BASE='https://relay.invalid';
  t.after(()=>{if(relay===undefined)delete process.env.MEGULIT_RELAY_BASE;else process.env.MEGULIT_RELAY_BASE=relay;fs.rmSync(root,{recursive:true,force:true});});
@@ -128,9 +141,9 @@ test('首页中转：服务端筛掉成人内容、缓存，图片只代理 VNDB
  assert.equal((await imageVia(workers(()=>new Response(jpeg,{headers:{'content-type':'image/jpeg'}})))).status,200,'在 Workers 上取得到图');
  assert.equal((await imageVia(workers(()=>new Response(null,{status:302,headers:{location:'https://example.com/a.jpg'}})))).status,502,'跳到别处的不跟');
 
- /* 客户端：中转通着时只问中转，不直连 VNDB / Bangumi */
+ /* 客户端：中转通着时列表和图片只问中转；直连 VNDB 只为补封面，连不上也不影响 */
  const client=[];
- const viaRelay=async(url,init)=>{client.push(String(url));if(!String(url).startsWith('https://relay.test/'))throw Error('不该直连 '+url);return ask(String(url));};
+ const viaRelay=async(url,init)=>{client.push(String(url));if(!String(url).startsWith('https://relay.test/')){assert.equal(JSON.parse(init.body).fields,'image.url,image.sexual,image.violence','直连只为补中转没给的封面');throw Error('连不上');}return ask(String(url));};
  const r=await feed(root,{fetch:viaRelay,wait:true});
  assert.deepEqual(r.hot.map(w=>w.vndb),[seeded,'v3','v4']);
  assert.deepEqual(r.spotlight.map(w=>w.vndb),[seeded,'v4']);
@@ -139,7 +152,7 @@ test('首页中转：服务端筛掉成人内容、缓存，图片只代理 VNDB
  assert.deepEqual(r.manga.map(m=>m.zh),['漫画中文']);
  const g=await feed(root,{fetch:viaRelay,genres:['drama'],wait:true});
  assert.ok(g.genre.length>0);
- assert.match(client.at(-1),/^https:\/\/relay\.test\/api\/home\/feed\?tags=[\d.]+$/);
+ assert.match(client.filter(url=>url.startsWith('https://relay.test/')).at(-1),/^https:\/\/relay\.test\/api\/home\/feed\?tags=[\d.]+$/);
  const src=await image(root,'https://t.vndb.org/sf/01.jpg',{fetch:viaRelay});
  assert.equal(src,'data:image/jpeg;base64,'+Buffer.from(jpeg).toString('base64'));
  assert.equal(client.at(-1),'https://relay.test/api/home/img?u='+encodeURIComponent('https://t.vndb.org/sf/01.jpg'),'图片经中转取');

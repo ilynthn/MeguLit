@@ -98,7 +98,7 @@ export function mountHomeCards(stage,o){
  function prewarm(w){o.prepare?.(w);prepare(w)?.then(m=>{if(!alive())return;if(m.mode==='shots'&&m.shots[0])fetchImage(m.shots[0].url,true);else fetchImage(w.big||w.cover);});}
  prewarm(works[0]);
  const table=stage.querySelector('.hc-table'),cards=[...table.querySelectorAll('.hc-card')],deck=table.querySelector('.hc-deck');
- cards.forEach(card=>{const w=byId.get(card.dataset.hc);fetchImage(w.big||w.cover).then(src=>{if(src&&alive())card.querySelector('.hc-cover').src=src;});});
+ cards.forEach(card=>{const w=byId.get(card.dataset.hc);fetchImage(w.big||w.cover).then(src=>{if(!alive())return;const img=card.querySelector('.hc-cover');if(src)o.paint(img,src);else o.blank(img,w);});});
 
  /* 横牌占满首页的内容栏（.hd-in），左右边线和上面的分区切换、搜索，下面的各区块对齐（2026-12-18 店主：牌只占中间一小块，两边空着、和列表错开）。
     左边 60% 是 16:9 大图加一排四张小图，高度由它算出来（留白见 home-discover.css 的 .hc-media）；四种类型一样高，只有封面的那张左边收窄到封面那么宽，剩下的给右栏。
@@ -138,9 +138,9 @@ export function mountHomeCards(stage,o){
   box._shots=null;box._k=0;card.dataset.mode=now.mode;card.dataset.n=now.covers?.length||now.shots?.length||0;setMedia(card);
   media.className=`hc-media is-${now.mode}${now.mode==='shots'&&now.shots.length<2?' is-solo':''}`;media.innerHTML=mediaHTML(now);
   if(now.mode==='shots')showShots(box,now.shots,at);
-  else{const img=box.querySelector('.hc-shot');fetchImage(w.cover).then(src=>{if(src&&box.dataset.for===k&&!img.src){img.src=src;img.classList.add('in');}});
-   if(w.big&&w.big!==w.cover)fetchImage(w.big,true).then(src=>{if(src&&box.dataset.for===k){img.src=src;img.classList.add('in');}});
-   if(now.mode==='vols')box.querySelectorAll('.hc-vols img').forEach((v,n)=>fetchImage(now.covers[n]).then(src=>{if(src&&box.dataset.for===k)v.src=src;}));
+  else{const img=box.querySelector('.hc-shot');fetchImage(w.cover).then(src=>{if(box.dataset.for!==k||img.getAttribute('src'))return;if(src)o.paint(img,src);else o.blank(img,w);});
+   if(w.big&&w.big!==w.cover)fetchImage(w.big,true).then(src=>{if(src&&box.dataset.for===k)o.paint(img,src);});
+   if(now.mode==='vols')box.querySelectorAll('.hc-vols img').forEach((v,n)=>fetchImage(now.covers[n]).then(src=>{if(box.dataset.for!==k)return;if(src)v.src=src;else o.blank(v,w);}));
    if(card===cards[current])backdrop(w.big||w.cover);}}
  function showShots(box,shots,k=0){box._shots=shots;pick(box,k);
   box.querySelectorAll('.hc-thumb').forEach((b,n)=>{const s=shots[n];b.hidden=!s;if(s)fetchImage(s.thumb).then(src=>{if(src&&box._shots===shots)b.firstElementChild.src=src;});});}
@@ -153,9 +153,11 @@ export function mountHomeCards(stage,o){
  /* 点小图换大图；背景跟着换（只跟翻开的那张：别的牌的截图晚到时不动背景） */
  function pick(box,k){const s=box._shots?.[k];box._k=k;if(!s)return;
   const img=box.querySelector('.hc-shot');img.dataset.url=s.url;let complete=false;
-   const paint=src=>{if(src&&alive()&&img.dataset.url===s.url){img.src=src;img.classList.add('in');}};
+   const paint=src=>{if(src&&alive()&&img.dataset.url===s.url)o.paint(img,src);};
    fetchImage(s.thumb,true).then(src=>{if(!complete)paint(src);});
-   fetchImage(s.url,true).then(src=>{if(src){complete=true;paint(src);}});
+   fetchImage(s.url,true).then(async src=>{if(src){complete=true;return paint(src);}
+    /* 截图整张都取不到：用封面，封面也没有就写作品名 */
+    if(await fetchImage(s.thumb)||!alive()||img.dataset.url!==s.url)return;const w=byId.get(box.dataset.for),cover=await fetchImage(w.big||w.cover);if(!alive()||img.dataset.url!==s.url)return;if(cover)o.paint(img,cover);else o.blank(img,w);});
   box.querySelectorAll('.hc-thumb').forEach((b,j)=>b.setAttribute('aria-current',String(j===k)));if(box.closest('.hc-card')===cards[current])backdrop(s.url);}
  /* 首页换分区会在同一个 stage 上重新发牌：监听挂在 stage 上，停的时候摘掉，不然一次点击会被每一手牌各处理一遍（Codex #2531 P2） */
  /* 主角牌两边的翻页箭头和下面一排小圆点（2026-12-18 店主：照 Steam 商店的精选推荐）：前后翻一部、点哪个点翻哪部，翻牌还是 choose 那一套 */
