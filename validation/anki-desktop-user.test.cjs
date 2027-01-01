@@ -52,7 +52,14 @@ static class Who{static void Main(){var id=WindowsIdentity.GetCurrent();string t
  File.WriteAllText(to+".tmp",string.Join("\\n",Process.GetCurrentProcess().Id,new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator),id.User,Environment.CurrentDirectory,Environment.GetEnvironmentVariable("MEGULIT_TEST_ONLY"),Environment.GetEnvironmentVariable("APPDATA"),Environment.GetEnvironmentVariable("MEGULIT_START_FILE")));File.Move(to+".tmp",to);if(Environment.GetEnvironmentVariable("MEGULIT_TEST_STAY")=="1")System.Threading.Thread.Sleep(15000);}}`;
 const elevated=()=>process.platform==='win32'&&/S-1-16-12288|S-1-16-16384/.test(execFileSync(path.join(process.env.SystemRoot,'System32','whoami.exe'),['/groups'],{encoding:'utf8',windowsHide:true}));
 /* 资源管理器自己的权限：和用户双击打开的程序一样 */
-const shellIsAdmin=()=>{const out=execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',"(Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System').EnableLUA"],{encoding:'utf8',windowsHide:true});return out.trim()==='0';};
+/* 直接读它的令牌；只看 UAC 开没开不够，GitHub 的机器开着 UAC，资源管理器仍是管理员 */
+const SHELL=`Add-Type @'
+using System;using System.Runtime.InteropServices;
+public static class S{[DllImport("user32.dll")]static extern IntPtr GetShellWindow();[DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out int pid);[DllImport("kernel32.dll")]static extern IntPtr OpenProcess(uint a,bool i,int pid);[DllImport("advapi32.dll")]static extern bool OpenProcessToken(IntPtr p,uint a,out IntPtr t);[DllImport("advapi32.dll")]static extern bool GetTokenInformation(IntPtr t,int k,out int v,int n,out int got);
+public static string Admin(){int pid,v,got;IntPtr t;GetWindowThreadProcessId(GetShellWindow(),out pid);return OpenProcessToken(OpenProcess(0x1000,false,pid),8,out t)&&GetTokenInformation(t,20,out v,4,out got)?(v!=0?"True":"False"):"unknown";}}
+'@
+[S]::Admin()`;
+const shellIsAdmin=()=>execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',SHELL],{encoding:'utf8',windowsHide:true}).trim();
 test('真的启动一次：普通权限、同一个用户、变量和工作目录都在；没有放行就一条指令也没跑',{skip:!elevated()&&'only an administrator hands a program to the desktop user',timeout:180000},async t=>{
  const {create}=require('../core/desktop-user.cjs');
  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'megulit 桌面用户 '));t.after(()=>fs.rmSync(folder,{recursive:true,force:true,maxRetries:20,retryDelay:250}));
@@ -67,7 +74,7 @@ test('真的启动一次：普通权限、同一个用户、变量和工作目�
  await until(()=>fs.existsSync(answer),'放行以后运行');
  const [pid,admin,user,cwd,own,appdata,leak]=fs.readFileSync(answer,'utf8').split('\n');
  assert.equal(Number(pid),made.pid,'拿到的是它自己的 PID');
- assert.equal(admin,shellIsAdmin()?'True':'False','和桌面上双击打开的程序权限一样');
+ assert.equal(admin,shellIsAdmin(),'和桌面上双击打开的程序权限一样');
  assert.match(user,/^S-1-5-21-/);assert.equal(path.resolve(cwd).toLowerCase(),folder.toLowerCase());
  assert.equal(own,'来自 MeguLit','只有 MeguLit 有的变量带过去');assert.ok(appdata);assert.equal(leak,'','启动用的变量不带过去');
 });
