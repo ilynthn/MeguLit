@@ -8,7 +8,7 @@ try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 const code = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 .sentence-window{position:fixed;left:100px;bottom:20px;width:800px;height:150px}
-.megulit-cn-row{display:block;position:fixed}</style></head><body>
+.megulit-cn-row{display:block;position:fixed;line-height:21px}</style></head><body>
 <main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div><div class="megulit-cn-row"><span class="megulit-cn-output"></span></div></div></main></body></html>`;
 const SIZE = 25, X = 273, CELLS = 28;
 async function right(page, id, text) {
@@ -63,7 +63,7 @@ test('下面不够一行时译文仍在台词下面、不出窗口，不接在�
       b.textPlacePage({ awake: true, armed: true, engineRows: true, client: [1280, 720], lines: [{ id: 'g:1', text, rects: [...text].map((c, i) => [x + (i % cells) * size, 655 + Math.floor(i / cells) * 30, size, size]) }] });
       return new Promise(done => setTimeout(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.megulit-cn-output')); const rects = [...r.getClientRects()], row = document.querySelector('.megulit-cn-row'); done({ tail: row.classList.contains('megulit-cn-tail'), middle: (rects[0].top + rects[0].bottom) / 2, size: parseFloat(getComputedStyle(document.querySelector('.megulit-cn-output')).fontSize), right: Math.max(...rects.map(b => b.right)) }); }, 700));
     }, [SIZE, first.endsWith('、') ? X + 60 : X, first]);
-    assert.equal(got.tail, false, '不接在行尾'); assert.ok(got.middle >= 710 && got.middle + got.size / 2 <= 722, '在台词下面、窗口里面 ' + JSON.stringify(got)); assert.ok(got.right <= edge + (first.endsWith('、') ? 60 : 0), '不出对话框 ' + got.right);
+    assert.equal(got.tail, false, '不接在行尾'); assert.ok(got.middle >= 710 && got.middle + got.size / 2 <= 721, '在台词下面、窗口里面 ' + JSON.stringify(got)); assert.ok(got.right <= edge + (first.endsWith('、') ? 60 : 0), '不出对话框 ' + got.right);
     }
   } finally { await browser.close(); }
 });
