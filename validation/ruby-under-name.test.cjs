@@ -34,6 +34,16 @@ test('the tag of a name is told by its colour and the writing on it',()=>{
  assert.deepEqual(tags({tag:false}),[],'the upper edge of the box alone');
  assert.deepEqual(tags({name:false}),[],'a dark piece of the scene with nothing written on it');
 });
+/* the rows of a told line and of a spoken one are the same, and the picture of the place is a minute old at most: each line has its own tag or none */
+test('the tag is looked for under every line, not only in the first picture of its rows',async()=>{
+ let named=false;const sent=[],placement=new OverlayPlacement({send:m=>{if(m.type==='textPlaceDrawn')sent.push(m);},picture:async()=>tagPicture({tag:named})});
+ placement.profile=Profiles.profileFor({engine:'bgi',exe:'D:/g/Unknown.exe'});placement.configure({},{bound:true,clientWidth:1280,clientHeight:720});placement.on=placement.hiding=true;
+ const line=async(n,text,tag)=>{named=tag;placement.hook({type:'hookCharRects',engine:'bgi',line:n,hidden:true,sw:1280,sh:720,viewport:[0,0,0,0],text,rects:[...text].map((c,i)=>[60+i*CELL,TOP,CELL,CELL])});await new Promise(r=>setTimeout(r,400));return sent.at(-1).tags?.length||0;};
+ assert.equal(await line(1,'風が止んだ。',false),0);
+ assert.ok(await line(2,'覚えてるか？',true)>0,'the spoken line in the same rows');
+ assert.equal(await line(3,'雨が降った。',false),0,'and the told one after it');
+ placement.forgetDrawn();
+});
 /* the last four: the picture was read under a line whose speaker has a shorter name; the line has no picture of its own yet; the next sentence's
    picture came while this one stood */
 for(const way of ['drawn by MeguLit','read off the picture','read off the picture under a shorter name','known before its own picture','read off the picture, and gone from the next one while the sentence stands',TAG,FRAME])test((way===FRAME?'the readings of the first row are as they were beside ':'the readings of the first row stay under the name over it, ')+way,{timeout:90000},async t=>{

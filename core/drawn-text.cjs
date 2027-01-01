@@ -241,4 +241,4 @@ function boxLeft(image, columns) {
   const frame = around({ width: h, height: w, data: turned }, columns.map(r => [r[1], w - r[0] - r[2], r[3], r[2]]))?.frame;
   return frame ? w - frame : 0;
 }
-module.exports = { around, asideOf, boxLeft, runs };
+module.exports = { around, nameTags, asideOf, boxLeft, runs };
