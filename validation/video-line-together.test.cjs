@@ -16,7 +16,7 @@ const tokens = async text => {
   if (/^Window/.test(text)) return [{ surface: 'Window', reading: 'ˈwɪndoʊ', start: 0, end: 6, studyLanguage: 'en' }];
   return WORDS.flatMap((word, index) => text.includes(word) ? [{ surface: word, reading: KANA[index], dictionaryForm: word, partOfSpeech: '' }] : []);
 };
-before(async () => { if (hasEdge) video = await stage({ films: { ...Object.fromEntries(['/two', '/jump', '/slow', '/gap', '/once', '/again', '/more', '/late'].map(name => [name, [['ja', JA], ['zh', ZH]]])), '/one': ['ja', JA], '/en': [['en', EN], ['zh', ZH]] }, tokens, serve: (...given) => serve?.(...given), translate: async text => { asked.push(text); await sleep(300); return SAID.get(text.replace(/\s/g, '')) || ''; } }); });
+before(async () => { if (hasEdge) video = await stage({ films: { ...Object.fromEntries(['/two', '/jump', '/slow', '/gap', '/once', '/late'].map(name => [name, [['ja', JA], ['zh', ZH]]])), '/one': ['ja', JA], '/en': [['en', EN], ['zh', ZH]] }, tokens, serve: (...given) => serve?.(...given), translate: async text => { asked.push(text); await sleep(300); return SAID.get(text.replace(/\s/g, '')) || ''; } }); });
 after(() => video?.stop());
 
 /* 每画一帧记一次：哪一句、这一帧原文、注音、译文各有多实、字在哪里多大 */
@@ -72,15 +72,26 @@ test('原文和译文的字幕没有一起到：也不先出原文再蹦译文',
   const list = (await lines()).slice(0, 2); assert.equal(list.length, 2); whole(list); await video.close();
 });
 
-test('刚打开就跳过去、分词很慢：那一句只画一次，显示着的时候不闪也不挪', { skip, timeout: 60000 }, async () => {
-  slow = 250;
+/* 谁先到由测试定：样式到了，跳过去，那一句的分词到了，最后字体才到。放得很慢，机器再慢这一句也还没放完 */
+test('字幕层刚准备好就跳过去、字体最后才到：那一句只画一次，显示着的时候不闪也不挪', { skip, timeout: 60000 }, async () => {
+  const call = video.service.call, keep = rate => video.evaluate(`localStorage.setItem('megulit-video',JSON.stringify({...JSON.parse(localStorage.getItem('megulit-video')||'{}'),rate:${rate}}))`);
+  let style, split; const styling = new Promise(done => { style = done; }), words = new Promise(done => { split = done; });
+  video.service.call = async (request, ms) => {
+    if (request.message?.type === 'videoStyle') await styling;
+    const reply = await call(request, ms);
+    if (request.message?.args?.text?.includes(WORDS[7])) split();
+    return reply;
+  };
+  slow = 500; await keep(0.25);
   try {
-    for (const name of ['/once', '/again', '/more']) {
-      await video.open(name); await record(); await video.evaluate(`(()=>{const s=document.querySelector('.vp-seek');s.value=${at(7).start + 0.1}/${V}.duration*Number(s.max);s.dispatchEvent(new Event('change'))})()`);
-      await video.until(`!${V}.seeking&&${V}.currentTime>${at(8).start + 0.1}`, '放过这一句');
-      const list = (await lines()).filter(one => one[0].text.includes(WORDS[7])); assert.equal(list.length, 1, name + '：「' + WORDS[7] + '」出来了几次'); whole(list); await video.close();
-    }
-  } finally { slow = 80; }
+    await video.evaluate("window.__fonts=new Promise(done=>{window.__fontsCome=done});addEventListener('megulit-lookup-host',()=>{document.querySelector('iframe.mg-lookup-host').contentWindow.__megulitLibraryHost.video.faces=window.__fonts},{capture:true,once:true})");
+    await video.open('/once'); await record(); style(); await sleep(150);
+    await video.evaluate(`(()=>{const s=document.querySelector('.vp-seek');s.value=${at(7).start + 0.1}/${V}.duration*Number(s.max);s.dispatchEvent(new Event('change'))})()`);
+    await words; await sleep(100); await video.evaluate('window.__fontsCome()');
+    await video.until(`!${V}.seeking&&${V}.currentTime>${at(7).end + 0.03}`, '放过这一句');
+    const list = (await lines()).filter(one => one[0].text.includes(WORDS[7])); assert.equal(list.length, 1, '「' + WORDS[7] + '」出来了几次'); whole(list);
+  } finally { slow = 80; style(); await keep(1); video.service.call = call; }
+  await video.close();
 });
 
 test('刚跳过去字幕才取到：不到一秒的一句也要出来', { skip, timeout: 60000 }, async () => {
