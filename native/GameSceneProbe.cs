@@ -247,6 +247,8 @@ public sealed class GameSceneProbe : IDisposable {
   if(ClickPages&&!hidden&&baseline!=null&&inputAt!=DateTime.MinValue&&(at-inputAt).TotalMilliseconds<1900){optioned=true;candidateAt=boxAt=pageAt=DateTime.MinValue;changed=0;return;}
   Gave("options came",at);Beside(at);
  }
+ // The options that came after the click are gone again.
+ public void OptionsGone(){}
  void Beside(DateTime at){Settle();linePicture=lineBox=null;lineAt=at;fresh=0;}
  // Whatever else hid the line (the engine names its backlog itself) shows it again: the page looked for has been and gone.
  public void Uncovered(){if(look&&!hidden)Settle();}
@@ -694,7 +696,14 @@ public sealed class GameSceneProbe : IDisposable {
     // the player answers the game's question, it is read once more as it fades, and the title comes late: asked about; watched on until it is gone, options or not
     foreach(int late in new[]{400,1500}){bool ask=false;p.ClickPages=true;p.Line(t);run(options,2400);p.Input(t);run(options,400);p.Options(t,true);run(options,late-400);
      for(int i=0;i<5;i++){t=t.AddMilliseconds(170);if(p.Step(cg,t)==false)return false;ask|=p.Ask;p.Ask=false;}
-     if(!ask||!p.Watches(t,true)||!p.Due(t)||!p.OverLine(p.InputMillis)||!p.Watches(t,true)||p.Watches(t,false)||run(options,600)!=true||p.Watches(t,true))return false;p.ClickPages=false;}}
+     if(!ask||!p.Watches(t,true)||!p.Due(t)||!p.OverLine(p.InputMillis)||!p.Watches(t,true)||p.Watches(t,false)||run(options,600)!=true||p.Watches(t,true))return false;p.ClickPages=false;}
+    // the game's question was read as options before it was asked about, and is read once more as it fades after the answer: with the options gone the title is
+    // asked about all the same. Answered with no, the line's own picture is back, and the line stays
+    foreach(bool full in new[]{false,true})foreach(bool title in new[]{true,false}){bool ask=false,hid=false;p.ClickPages=true;p.Full=full;
+     p.Line(t);run(day,2400);p.Input(t);run(options,170);p.Options(t);run(options,2600);if(p.Hidden||p.AwaitingChange)return false;p.Ask=false;
+     p.Input(t);run(options,340);p.Options(t);run(options,170);p.OptionsGone();
+     for(int i=0;i<14&&!hid;i++){t=t.AddMilliseconds(170);hid=p.Step(title?cg:day,t)==false;ask|=p.Ask;if(title&&p.Ask)hid=p.OverLine(p.InputMillis);p.Ask=false;}
+     if(hid!=title||p.Hidden!=title||!title&&ask)return false;p.Line(t);p.ClickPages=p.Full=false;}}
    // E578: with immersion off (Full=false) a scene change is left alone, the text window is still followed.
    using(var bare2=pic(Color.SkyBlue,Color.SkyBlue)){p.Full=false;p.Line();run(day,170);p.Input();if(run(cg,2000)==false)return false;p.Line();run(day,170);p.Input();if(run(bare2,1000)!=false||!p.Box)return false;if(run(day,600)!=true)return false;p.Full=true;}
   }
