@@ -172,9 +172,11 @@ function saveCover(db, id, cover, { replace = false } = {}) {
 }
 /* 记住的显示方式：只收认得的几项 */
 const LAYOUT = { mode: ['main', 'dual', 'triple', 'peek', 'none'], place: ['bottom', 'split'], back: ['none', 'shade', 'glass'], assist: ['', 'auto', 'off'], third: ['', 'auto', 'off'] };
+/* 2027-01-01 起译文默认大了一点、不再整行变淡。以前存的是整套，没动过的旧默认值不算用户调过；looks 标着按现在这样存的 */
+const OLD_LOOK = { assistSize: 60, thirdSize: 50, assistFade: 88, thirdFade: 70 };
 const NUMBERS = { lift: [-20, 80], assistSize: [30, 100], thirdSize: [30, 100], assistFade: [20, 100], thirdFade: [20, 100] };
 function saveLayout(db, id, given) {
-  const out = {};
+  const out = { looks: 2 };
   for (const [name, allowed] of Object.entries(LAYOUT)) if (allowed.includes(given?.[name])) out[name] = given[name];
   for (const [name, [low, high]] of Object.entries(NUMBERS)) if (Number.isFinite(given?.[name])) out[name] = Math.max(low, Math.min(high, given[name]));
   if (typeof given?.swapped === 'boolean') out.swapped = given.swapped;
@@ -183,7 +185,9 @@ function saveLayout(db, id, given) {
 }
 function layoutOf(db, id) {
   const own = row(db, id).layout || db.prepare("SELECT layout FROM video_works WHERE layout<>'' ORDER BY opened_at DESC LIMIT 1").get()?.layout;
-  return own ? JSON.parse(own) : {};
+  const saved = own ? JSON.parse(own) : {};
+  if (saved.looks !== 2) for (const [name, value] of Object.entries(OLD_LOOK)) if (saved[name] === value) delete saved[name];
+  return saved;
 }
 function saveSubtitle(db, id, episodeKey, role, name, language, cues, signs = []) {
   db.prepare(`INSERT INTO video_subtitles(work_id,episode_id,role,name,language,cues,updated_at) VALUES(?,?,?,?,?,?,?)

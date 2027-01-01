@@ -106,7 +106,9 @@
    "title": {"zh": "字体", "en": "Fonts", "ja": "フォント"},
    "items": [
     {"name": "Noto Sans JP · Noto Serif JP", "by": "Google Fonts · Adobe", "note": {"zh": "日文正文和注音的默认字体，随 MeguLit 自带 · SIL Open Font License 1.1", "en": "Default font for Japanese text and furigana, bundled with MeguLit · SIL Open Font License 1.1", "ja": "日本語本文とふりがなの標準フォント（MeguLit 同梱）· SIL Open Font License 1.1"}, "match": ["Noto Sans JP"], "url": "https://github.com/notofonts/noto-cjk"},
-    {"name": "Noto Sans SC", "by": "Google Fonts · Adobe", "note": {"zh": "译文的默认字体，随 MeguLit 自带 · SIL Open Font License 1.1", "en": "Default font for translations, bundled with MeguLit · SIL Open Font License 1.1", "ja": "訳文の標準フォント（MeguLit 同梱）· SIL Open Font License 1.1"}, "match": ["Noto Sans SC"], "url": "https://github.com/notofonts/noto-cjk"}
+    {"name": "Noto Sans SC", "by": "Google Fonts · Adobe", "note": {"zh": "译文的默认字体，随 MeguLit 自带 · SIL Open Font License 1.1", "en": "Default font for translations, bundled with MeguLit · SIL Open Font License 1.1", "ja": "訳文の標準フォント（MeguLit 同梱）· SIL Open Font License 1.1"}, "match": ["Noto Sans SC"], "url": "https://github.com/notofonts/noto-cjk"},
+    {"name": "BIZ UDPGothic", "by": "Morisawa", "note": {"zh": "影视里日文字幕的默认字体，随 MeguLit 自带 · SIL Open Font License 1.1", "en": "Default font for Japanese film and series subtitles, bundled with MeguLit · SIL Open Font License 1.1", "ja": "映像の日本語字幕の標準フォント（MeguLit 同梱） · SIL Open Font License 1.1"}, "match": ["BIZ UDPGothic"], "url": "https://github.com/googlefonts/morisawa-biz-ud-gothic"},
+    {"name": "Inter", "by": "Rasmus Andersson", "note": {"zh": "影视里英文字幕的默认字体，随 MeguLit 自带 · SIL Open Font License 1.1", "en": "Default font for English film and series subtitles, bundled with MeguLit · SIL Open Font License 1.1", "ja": "映像の英語字幕の標準フォント（MeguLit 同梱） · SIL Open Font License 1.1"}, "match": ["Inter (The Inter"], "url": "https://github.com/rsms/inter"}
    ]
   },
   {

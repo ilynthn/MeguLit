@@ -44,22 +44,24 @@ test('做卡带着：在学哪种语言、哪部第几季第几集第几秒、�
 
 test('影视里改单部作品的样式：只写影视自己的文件，通用设置和游戏的一个字不动，另一部影视也不变', async t => {
   const { host, folder, id, root } = fixture(t);
-  fs.writeFileSync(path.join(folder, 'text-defaults.json'), JSON.stringify({ textColor: '#ffeecc', spacingDefaults: 1 }));
+  fs.writeFileSync(path.join(folder, 'text-defaults.json'), JSON.stringify({ textColor: '#ffeecc', textGradient: true, furigana: false, spacingDefaults: 1 }));
   fs.writeFileSync(path.join(folder, 'game-style-profiles.json'), JSON.stringify({ version: 3, entries: { a: { name: '游戏', prefs: { textColor: '#123456' } } } }));
   const before = files(folder), db = openStore(root); let other; try { other = add(db, '另一部'); } finally { db.close(); }
   const style = async (work, message) => (await host.message(message, { videoId: work, title: work })).replies.map(reply => reply.args[0]);
   const colour = list => list.map(one => one.gameStyleEffectivePrefs?.textColor).filter(Boolean).at(-1);
   const opened = await style(id, { type: 'videoStyle', title: '甲' });
-  assert.equal(colour(opened), '#ffeecc', '没单独存过，用通用设置：' + JSON.stringify(opened).slice(0, 400));
+  /* 2027-01-01 起：通用设置里的字体、颜色是照着游戏画面调的，不带到影视里；注音开不开这些习惯照旧跟着 */
+  assert.equal(colour(opened), '#ffffff', '没单独存过，用影视自己的默认字样：' + JSON.stringify(opened).slice(0, 400));
+  const first = opened.find(one => one.gameStyleEffectivePrefs).gameStyleEffectivePrefs; assert.equal(first.textGradient, false); assert.equal(first.furigana, false);
   await style(id, { type: 'gameStyleConfirm', part: 'text', key: opened.at(-1).gameStyleKey, prefs: { textColor: '#00ff00' }, saveId: 'one' });
   assert.equal(colour(await style(id, { type: 'videoStyle', title: '甲' })), '#00ff00');
-  assert.equal(colour(await style(other.id, { type: 'videoStyle', title: '乙' })), '#ffeecc');
+  assert.equal(colour(await style(other.id, { type: 'videoStyle', title: '乙' })), '#ffffff');
   const after = files(folder);
   for (const name of Object.keys(before)) assert.equal(after[name], before[name], name);
   assert.deepEqual(Object.keys(after).filter(name => !(name in before) && !name.startsWith('video-')), []);
-  /* 设置页改了通用设置，没单独存过的那部跟着变 */
+  /* 设置页再改通用设置的颜色，影视的两部都不动 */
   fs.writeFileSync(path.join(folder, 'text-defaults.json'), JSON.stringify({ textColor: '#abcdef', spacingDefaults: 1 }));
-  assert.equal(colour(await style(other.id, { type: 'videoStyle', title: '乙' })), '#abcdef');
+  assert.equal(colour(await style(other.id, { type: 'videoStyle', title: '乙' })), '#ffffff');
   assert.equal(colour(await style(id, { type: 'videoStyle', title: '甲' })), '#00ff00');
 });
 

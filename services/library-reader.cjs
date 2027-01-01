@@ -21,6 +21,24 @@ const GAME_ACTIONS = new Set(['markSentence', 'gameFrame', 'ankiScreenshot', 'an
 /* 看影视时按作品存的字幕样式：和游戏里「保存本作品设置」同一套（core/game-style-sync.cjs），键由作品编号算出 */
 const STYLES = new Set(['videoStyle', 'gameStyleConfirm', 'gameStyleUpdate', 'gameStyleImportList', 'gameStyleImportPreview']);
 
+/* 影视字幕自己的默认字样：1080p 下 48 像素，注音是字的四成（游戏里是 .55），日文用 BIZ UDPGothic，纯白。
+   给游戏设的那份通用字样（字体、字号、颜色、渐变、描边、注音）是照着游戏画面调的，不带到影视里；在影视里改过的按作品存着，照用。
+   以前给某一部存样式时会把没动过的注音大小、字体、颜色一起抄进去，那份抄来的默认值不算调过；subtitle 标着哪些是按现在这样存的 */
+const SUBTITLE = { japaneseSize: 32, rubyScale: 0.42, japaneseFont: 'bizUDPGothic', japaneseFontSource: 'user', textColor: '#ffffff' };
+const LOOK = /font|bold|size|colou?r|gradient|outline|shadow|scale|offset|spacing|lineHeight/i;
+const untouched = (values, key) => { const { defaults } = require('../core/game-style.js'); return String(values[key]).toLowerCase() === String(defaults[key]) && !(key === 'japaneseFont' && values.japaneseFontSource === 'user'); };
+function subtitleBase(base) {
+  const own = { ...require('../core/game-style.js').defaults, ...require('../core/text-defaults.cjs').BUILTIN, ...SUBTITLE };
+  return Object.fromEntries(Object.entries({ ...base, ...SUBTITLE }).map(([key, value]) => [key, LOOK.test(key) && key in own ? own[key] : value]));
+}
+function subtitleEntries(profiles) {
+  return Object.fromEntries(Object.entries(profiles).map(([key, entry]) => {
+    if (entry.subtitle) return [key, entry];
+    const prefs = { ...entry.prefs }; for (const key of ['rubyScale', 'japaneseFont', 'textColor']) if (key in prefs && untouched(prefs, key)) delete prefs[key];
+    return [key, { ...entry, prefs, subtitle: 1 }];
+  }));
+}
+
 const atomic = (file, value) => { const tmp = file + '.' + process.pid + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(value, null, 2)); fs.renameSync(tmp, file); };
 
 class LibraryReader {
@@ -40,19 +58,21 @@ class LibraryReader {
     this.styles = null;
   }
 
-  /* 影视的一部作品的样式：没单独存过就是用户的通用设置（text-defaults.json，和游戏同一份） */
+  /* 影视的一部作品的样式：没单独存过就是影视自己的默认字样（subtitleBase），别的习惯（注音开不开这些）照用户的通用设置 */
   style(message, context) {
     const replies = [], { GameStyleSync } = require('../core/game-style-sync.cjs');
     this.styles ??= new GameStyleSync({ config: this.runtime.folder, styles: 'video' }, () => {});
     const sync = this.styles, key = require('node:crypto').createHash('sha256').update('video:' + String(context.videoId)).digest('hex');
     sync.emit = status => replies.push({ method: 'gameStyleStatus', args: [status] });
     /* 设置页里改过通用设置：每次都从文件重新读 */
-    sync.reloadProfiles();
+    sync.reloadProfiles(); sync.profiles = subtitleEntries(sync.profiles);
+    sync.base = () => subtitleBase(Object.getPrototypeOf(sync).base.call(sync));
     if (message.type === 'videoStyle') sync.profileKey = null;
     sync.configure({}, { gameStyleKey: key, gameTitle: String(message.title || context.title || sync.gameName || '').slice(0, 180) });
     const part = ['text', 'position', 'capsule'].includes(message.part) ? message.part : 'all';
     if (message.type === 'gameStyleConfirm') sync.saveProfile(message.prefs, part, message.key, undefined, message.saveId);
     if (message.type === 'gameStyleUpdate') sync.updateProfile(message.prefs || {});
+    const saved = sync.profiles[message.key || key]; if (saved && !saved.subtitle) { saved.subtitle = 1; sync.writeProfiles(sync.profiles); }
     if (message.type === 'gameStyleImportList') sync.status('importList', { gameStyleImportList: sync.savedWorks() });
     if (message.type === 'gameStyleImportPreview') { const found = sync.importFrom(String(message.source || ''), 'text'); sync.status('importPreview', { gameStyleImportPart: 'text', gameStyleImportSource: String(message.source || ''), gameStyleImportPrefs: found?.prefs || null, gameStyleImportMap: null }); }
     return { replies };
