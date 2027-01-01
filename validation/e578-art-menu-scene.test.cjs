@@ -54,13 +54,17 @@ test('reader: each menu row gets its own translation, never the script snap',asy
  assert.equal(m.rowTranslations[0],'快速存档');assert.equal(m.rowTranslations[4],'读档');assert.equal(m.rowTranslations[10],'结束游戏');
  assert.ok(!m.rowTranslations.includes('久等了，快过来趟。'));assert.equal(m.text,menu.join('\n'));
 });
-test('scene probe: the text window alone going away hides MeguLit\'s line, and its return shows it (native self-test)',()=>{
- const s=read('native/GameSceneProbe.cs');
- assert.match(s,/const double BoxOnly=\.4, StillPicture=\.13;/);assert.match(s,/const int BandCell=48;/);
- assert.match(s,/if\(delta<=StillPicture&&bandDelta>=BoxOnly\)\{if\(boxAt==DateTime\.MinValue\)boxAt=now;else if\(\(now-boxAt\)\.TotalMilliseconds>=BoxSettleMs\)\{hidden=boxHidden=true;/);
- assert.match(s,/bool back=\(boxHidden\?Difference\(baseBox,box,(?:slightHidden(?:\|\|fadeHidden)?\?SlightCell:)?BandCell\):delta\)<=Returned\|\|[^;]*;\s*(?:if\((?:putHidden|stirMask!=null)\)back=[^;]*;\s*)*returned=back\?returned\+1:0;/);
- assert.match(s,/E578: the text window alone is hidden/,'covered by GameSceneProbe.SelfTest (--mode-self-test)');
-});
+const csc=path.join(process.env.SystemRoot||'','Microsoft.NET/Framework64/v4.0.30319/csc.exe');
+test('scene probe: the text window alone going away hides MeguLit\'s line, and its return shows it',
+ {skip:!fs.existsSync(csc)&&'requires the Windows .NET Framework compiler'},t=>{
+  const {execFileSync}=require('node:child_process'),work=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||require('node:os').tmpdir(),'scene-window-'));
+  t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+  const exe=path.join(work,'replay.exe');
+  execFileSync(csc,['/nologo','/target:exe','/platform:x64','/reference:System.Drawing.dll','/out:'+exe,
+   ...['../native/GameCapture.cs','../native/GameSceneProbe.cs','helpers/SceneWindowReplay.cs'].map(f=>path.join(__dirname,f))],{windowsHide:true});
+  const lines=execFileSync(exe,[],{windowsHide:true,encoding:'utf8',timeout:15000}).trim().split(/\r?\n/);
+  assert.deepEqual(lines,Array(8).fill('away hidden, back shown, blink shown, scene behind it shown'));
+ });
 test('scene probe self-test passes (when GalWindowBridge.exe is built)',{skip:!fs.existsSync(path.join(__dirname,'..','native','GalWindowBridge.exe'))},()=>{
  const r=require('node:child_process').spawnSync(path.join(__dirname,'..','native','GalWindowBridge.exe'),['--mode-self-test'],{windowsHide:true,encoding:'utf8',timeout:20000});
  assert.equal(r.status,0,r.stdout+r.stderr);
