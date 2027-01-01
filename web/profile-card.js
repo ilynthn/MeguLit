@@ -9,11 +9,11 @@
    figures are one even row, the favourite games fill the row whatever their number, and your own card is edited where
    it shows (profile-page.js) instead of in a form below it. */
 const W={
- zh:{favorites:'最喜欢的游戏',mostRead:'读得最多',recent:'最近在玩',chars:'读过的字',time:'累计阅读',words:'收录单词',streak:'最长连续',days:'天',h:'小时',m:'分',charsUnit:'字',
+ zh:{favorites:'最喜欢的游戏',mostRead:'读得最多',recent:'最近在玩',chars:'读过的字',time:'累计阅读',words:'不重复的词',streak:'最长连续',days:'天',h:'小时',m:'分',charsUnit:'字',
   addBanner:'添加背景图',changeBanner:'更换背景',removeBanner:'移除背景',bannerBusy:'正在上传…',bannerHint:'3:1 横图，显示在资料卡顶部'},
- ja:{favorites:'好きなゲーム',mostRead:'よく読んだゲーム',recent:'最近読んでいる',chars:'読んだ文字',time:'累計読書',words:'登録単語',streak:'最長連続',days:'日',h:'時間',m:'分',charsUnit:'字',
+ ja:{favorites:'好きなゲーム',mostRead:'よく読んだゲーム',recent:'最近読んでいる',chars:'読んだ文字',time:'累計読書',words:'異なる単語',streak:'最長連続',days:'日',h:'時間',m:'分',charsUnit:'字',
   addBanner:'背景画像を追加',changeBanner:'背景を変更',removeBanner:'背景を削除',bannerBusy:'アップロード中…',bannerHint:'3:1 の横長画像。カードの上部に表示されます'},
- en:{favorites:'Favourite games',mostRead:'Most read',recent:'Reading lately',chars:'Characters read',time:'Time read',words:'Words saved',streak:'Best streak',days:'days',h:'h',m:'min',charsUnit:'chars',
+ en:{favorites:'Favourite games',mostRead:'Most read',recent:'Reading lately',chars:'Characters read',time:'Time read',words:'Different words',streak:'Best streak',days:'days',h:'h',m:'min',charsUnit:'chars',
   addBanner:'Add a banner',changeBanner:'Change banner',removeBanner:'Remove banner',bannerBusy:'Uploading…',bannerHint:'A 3:1 picture across the top of your card'}
 };
 export const cardWords=locale=>W[locale]||W.zh;

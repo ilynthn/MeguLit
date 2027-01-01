@@ -5,7 +5,6 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
  --g-zh:var(--nav-sans);--g-serif:var(--nav-sans);--mgc-serif:var(--nav-sans);font-family:var(--nav-sans);
  box-sizing:border-box;width:min(416px,calc(100vw - 48px));max-width:none;padding:24px!important;border:1px solid var(--mgc-glass-line)!important;border-radius:20px!important;color:var(--mgc-ink);
  background:color-mix(in srgb,var(--t-panel,#1d1415) 95%,transparent)!important;-webkit-backdrop-filter:blur(28px) saturate(1.4);backdrop-filter:blur(28px) saturate(1.4);box-shadow:0 32px 80px rgb(0 0 0/.5)!important;
- &[data-view=done]{width:min(560px,calc(100vw - 48px))}
  & form{display:grid;gap:16px;margin:0}
 }
 & body dialog.mg-account-dialog .ac-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 20px;padding:0;border:0;
@@ -22,7 +21,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & body .ac-field{display:grid;grid-template-columns:1fr auto;gap:8px;
  & label{margin:0;color:var(--mgc-ink);font:500 14px/20px var(--nav-sans)}
  & .ac-input{position:relative;grid-column:1/-1}}
-& body dialog.mg-account-dialog :is(.ac-input input,.ac-code){box-sizing:border-box;width:100%;height:44px;min-height:0;margin:0;padding:0 16px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 16%,transparent)!important;border-radius:12px!important;background:rgb(0 0 0/.24)!important;color:var(--mgc-ink)!important;font:400 15px/20px var(--nav-sans)!important;text-align:left;box-shadow:none!important;
+& body dialog.mg-account-dialog :is(.ac-input input,.ac-code){box-sizing:border-box;width:100%;height:44px;min-height:0;margin:0;padding:0 16px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 16%,transparent)!important;border-radius:12px!important;background:color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;color:var(--mgc-ink)!important;font:400 15px/20px var(--nav-sans)!important;text-align:left;box-shadow:none!important;
  &::placeholder{color:color-mix(in srgb,var(--mgc-ink) 42%,transparent);opacity:1}
  &:focus{outline:none!important;border-color:color-mix(in srgb,var(--lm-gold,#edb56e) 75%,transparent)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--lm-gold,#edb56e) 16%,transparent)!important}}
 & body dialog.mg-account-dialog .ac-input:has(.ac-eye) input{padding-right:64px!important}
@@ -35,7 +34,6 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & body .ac-go{width:100%;margin:0!important;height:44px!important;min-height:44px!important;border-radius:999px!important;color:var(--mgc-ink)!important;font:600 15px/20px var(--nav-sans)!important;border-color:color-mix(in srgb,var(--accent,#ad1539) 70%,var(--mgc-glass-line))!important;background:linear-gradient(180deg,color-mix(in srgb,var(--accent,#ad1539) 62%,transparent),color-mix(in srgb,var(--accent,#ad1539) 38%,transparent))!important}
 & body .ac-foot{display:flex;justify-content:center;gap:12px;margin:16px 0 0;color:var(--mgc-ink-2);font:400 14px/20px var(--nav-sans)}
 & body dialog.mg-account-dialog[data-view=code] .ac-foot{justify-content:space-between;font-size:12px;& .ac-link{font-size:12px}}
-& body .ac-done{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:20px 0 0;padding:0;border:0;background:none;& span{color:var(--mgc-ink-2);font:400 12px/20px var(--nav-sans)}& button.primary{height:40px!important;min-height:40px!important;font:600 14px/20px var(--nav-sans)!important}}
 
 /* ---- 现在能做的几件 ---- */
 & body .an-steps{display:grid;gap:20px;font-family:var(--nav-sans);
@@ -52,9 +50,15 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
   & h2{margin:0;color:var(--mgc-ink);font:700 22px/32px var(--nav-sans);letter-spacing:0}}
  & .an-steps{display:flex;gap:24px}
  & .an-group{display:grid;grid-template-rows:auto 1fr;min-width:0}
- & .an-group[data-group=account]{flex:4}& .an-group[data-group=local]{flex:1;padding-left:24px;border-left:1px solid color-mix(in srgb,var(--mgc-ink) 12%,transparent)}
+ & .an-group{flex:var(--an-n,1)}& .an-group+.an-group{padding-left:24px;border-left:1px solid color-mix(in srgb,var(--mgc-ink) 12%,transparent)}
  & .an-group ul{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:24px}
  & .an-step{display:grid;align-content:space-between;justify-items:start;gap:12px;padding:0;border:0}}
+
+/* 收起以后只剩一行标题 */
+& body .pp-next-head:last-child{margin:0!important}
+
+/* ---- 设置里没登录：两个按钮，开的是同一个弹窗 ---- */
+& body .account-login .account-entry{display:flex;gap:12px;margin:16px 0 24px;& button{min-width:128px;height:40px;min-height:40px;margin:0;padding:0 24px}}
 
 /* ---- 顶栏：没登录时是字，不是头像 ---- */
 & body .titlebar .top-me.is-out{height:24px!important;padding:0 12px!important;border:1px solid color-mix(in srgb,var(--t1,#f1e0d2) 34%,transparent)!important;border-radius:999px!important;background:color-mix(in srgb,var(--t1,#f1e0d2) 12%,transparent)!important;color:var(--t1,#f1e0d2)!important;max-width:none;
@@ -69,6 +73,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
  & .pp-join-go{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
  & .pp-join-go button{width:100%;height:44px!important;min-height:44px!important;border-radius:999px!important;font:600 15px/20px var(--nav-sans)!important;letter-spacing:0!important}
  & .pp-join-go .ac-tone{border:1px solid var(--mgc-glass-line)!important;background:transparent!important;color:var(--mgc-ink)!important;font:600 15px/20px var(--nav-sans)!important;cursor:pointer;&:hover{background:color-mix(in srgb,var(--mgc-ink) 8%,transparent)!important}}
+ & .pp-join-have{display:flex;gap:16px;color:var(--mgc-ink-2);font:400 12px/20px var(--nav-sans)}
  & p{margin:0;color:var(--mgc-ink-2);font:400 14px/24px var(--nav-sans)}& p+ul{margin-top:-8px}}
-@media (max-width:1120px){& body .pp-next .an-steps{display:grid}& body .pp-next .an-group ul{grid-auto-flow:row;gap:16px}& body .pp-next .an-group[data-group=local]{padding:16px 0 0;border-left:0}}
+@media (max-width:1120px){& body .pp-next .an-steps{display:grid}& body .pp-next .an-group ul{grid-auto-flow:row;gap:16px}& body .pp-next .an-group+.an-group{padding:0;border-left:0}& body .pp-next .an-step{display:flex;gap:16px}}
 }

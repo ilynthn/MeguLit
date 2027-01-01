@@ -108,20 +108,18 @@ async function withPage(t,run){
  return await run(browser);
 }
 
-test('signing in from any entry (here the leaderboard\'s form, which only repaints) applies sharing and shows the notice',{skip:!hasEdge&&'Edge not installed',timeout:60000},async t=>{
+test('signing in from any entry applies sharing and shows the notice',{skip:!hasEdge&&'Edge not installed',timeout:60000},async t=>{
  const result=await withPage(t,browser=>browser.evaluate(`(async()=>{
   const calls=[];let noticeBeforeRepaint=null;
   const api=async action=>{calls.push(action);
    if(action==='account_password_login')return {ok:true};
    if(action==='sharing_defaults')return {state:'notice',shared:{leaderboard:true,games:true,profile:true}};
    return {state:'ok'};};
-  const {mountEmailLogin}=await import('/account-ui.js');
-  const box=document.createElement('div');document.body.append(box);
+  const {openAccountDialog}=await import('/account-dialog.js');
   await new Promise(done=>{
-   mountEmailLogin(box,{api,locale:'en',esc:String,toast:()=>{},onDone:()=>{noticeBeforeRepaint=!!document.querySelector('.sharing-notice');done();}});
-   box.querySelector('[data-mode="password"]').click();
-   box.querySelector('[data-login-id]').value='reader';box.querySelector('[data-login-password]').value='secret';
-   box.querySelector('[data-password-login]').click();
+   const box=openAccountDialog({api,locale:'en',esc:String,toast:()=>{},tab:'login',onDone:()=>{noticeBeforeRepaint=!!document.querySelector('.sharing-notice');done();}});
+   box.querySelector('[data-ac=id]').value='reader';box.querySelector('[data-ac=password]').value='secret';
+   box.querySelector('form button[type=submit]').click();
   });
   return {calls,noticeBeforeRepaint,items:document.querySelectorAll('.sharing-notice li').length};
  })()`));

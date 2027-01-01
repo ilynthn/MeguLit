@@ -66,6 +66,7 @@ let gameTab='';
 import {renderSettings,stopSettings} from './settings.js';
 import {mountProfilePage} from './profile-page.js';
 import {openAccountDialog} from './account-dialog.js';
+import {markStep} from './account-next.js';
 import {showSharingNotice} from './sharing-notice.js';
 import {avatarHTML} from './leaderboard-view.js';
 import {openBackgroundCrop,backgroundGeometry} from './background-crop.js';
@@ -392,7 +393,7 @@ function shell(){
   document.querySelectorAll('[data-resize]').forEach(handle=>handle.addEventListener('mousedown',event=>{if(event.button!==0)return;event.preventDefault();event.stopPropagation();
    invoke('window_action',{action:'resize_'+handle.dataset.resize}).catch(error=>toast(errorMessage(error)));}));
   {const logo=document.querySelector('.titlebar .brand-logo'),hist=document.querySelector('.titlebar .nav-history');if(logo&&hist)logo.after(hist);}
-  import('./titlebar-menu.js').then(m=>m.mountTitlebarMenu({locale,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})).catch(()=>{});
+  import('./titlebar-menu.js').then(m=>m.mountTitlebarMenu({locale,openProfile:()=>openProfile(),openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})).catch(()=>{});
   bindTopProfile();
   bindDrag();
   moveTabInk();
@@ -1911,9 +1912,17 @@ window.addEventListener('megulit-profile-changed',paintTopProfile);
    name and picture of the reader clicked on the 社区 page, so their page has them before their card arrives. */
 let profilePerson=null;
 function openProfile(person=null,images={}){profilePerson=person&&!person.me&&person.pid?{...person,images}:null;navigate('profile',profilePerson?.pid||'');}
-/* 唯一的登录入口；注册完没有别的事要接着办时，落点上的每一件由 accountStep 带过去 */
-function signIn(tab=''){openAccountDialog({api,locale,esc,toast,tab,act:accountStep,onDone:()=>{if(route==='profile')renderRoute();}});}
-function accountStep(id){if(id==='talk'||id==='board')navigate('leaderboard',id==='talk'?'forum':'');else if(id==='anki')navigate('settings');else if(id==='deck')navigate('learning','review');else if(id==='game')navigate('library');else openProfile();}
+/* 唯一的登录入口；注册完去个人主页，「现在可以」列在最上面。accountStep 带人去做其中一件：打开那一页，能直接点开的就点开 */
+function signIn(tab=''){openAccountDialog({api,locale,esc,toast,tab,onDone:({created})=>{if(created&&route!=='profile')openProfile();else if(route==='profile')renderRoute();}});}
+const ACCOUNT_STEP_SECTION={password:'account',anki:'anki'};
+async function accountStep(id){
+ if(['talk','board','sync'].includes(id))markStep(id);
+ if(id==='talk'||id==='board'){setLeaderboardView({tab:id==='talk'?'forum':'board'});await navigate('leaderboard');}
+ else if(id==='sync'){await api('open_source',{url:'https://megulit.com/me/'}).catch(()=>toast(text.serviceFailed));if(route==='profile')dispatchEvent(new Event('megulit-profile-changed'));}
+ else if(ACCOUNT_STEP_SECTION[id]){settingsSection=ACCOUNT_STEP_SECTION[id];settingsProfile='';await navigate('settings');}
+ else if(id==='game'){await navigate('library');document.querySelector('#main [data-add],#main #add-game')?.click();}
+ else document.querySelector(id==='nickname'?'#main [data-hero-name]':'#main [data-hero-avatar]')?.click();
+}
 function bindTopProfile(){
  const me=document.querySelector('[data-top-me]');if(!me)return;
  me.addEventListener('click',()=>me.classList.contains('is-out')?signIn():openProfile());

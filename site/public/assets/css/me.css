@@ -135,6 +135,13 @@ body.me { margin: 0; background: var(--m-bg); color: var(--m-paper); min-height:
 .login input { width: 100%; box-sizing: border-box; }
 .login input::placeholder, .search input::placeholder { color: var(--m-dim); opacity: 1; }
 .login-box .hint { font-size: .9375rem; }
+.login-tabs { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--m-hair); }
+.login-tabs button { min-height: 2.75rem; padding: 0 1rem; border: 0; background: none; color: var(--m-soft); font: 600 1rem/1.3 var(--sans); cursor: pointer; transition: background-color .15s, color .15s; }
+.login-tabs button:hover { color: var(--m-paper); } .login-tabs button[aria-selected=true] { background: color-mix(in srgb, var(--m-paper) 12%, transparent); color: var(--m-paper); }
+.login-box .pw-title { margin: 0; font: 600 1.25rem/1.3 var(--sans); } .login-box .lede b { color: var(--m-paper); font-weight: 600; }
+.field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; } .login > .linkish { justify-self: center; }
+.login input.login-code { min-height: 4rem; text-align: center; font: 600 1.9rem/1.3 var(--sans); letter-spacing: .6rem; padding-left: calc(.85rem + .6rem); font-variant-numeric: tabular-nums; }
+.login-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; margin: 0; } .linkish:disabled { opacity: .7; cursor: default; text-decoration: none; }
 /* account tab: the password form */
 .panel.account { max-width: 34rem; gap: 1rem; }
 .account .pw-title { margin: .6rem 0 0; font: 600 1.25rem/1.3 var(--sans); }
