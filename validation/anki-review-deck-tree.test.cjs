@@ -51,7 +51,7 @@ async function openReview(t,{decks,counts,places={},language='zh',width=1920,hei
  const status={connected:true,version:6,decks,defaultDeck:'MeguLit',mining:'MeguLit',languages:{},counts,reviewedToday:12,tenRecap:true},{groups}=require('../services/recommended-decks.json');
  const languages=catalog().map(({language,decks})=>({language,decks:decks.map(({file,decks:names,license:_,...deck})=>({...deck,names,added:false,...(file&&{bytes:file.size})}))}));
  await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
- await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`window.__ctrl={calls:[],picks:[],graded:0,today:90,places:${JSON.stringify(places)},limits:{},status:${JSON.stringify(status)},account:{connected:true,profile:'Anna',profiles:['Anna','Ben'],login:'out',syncedAt:0},job:{phase:'idle'},list:${JSON.stringify({connected:true,groups,languages})}};
+ await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`window.__ctrl={calls:[],picks:[],graded:0,today:90,places:${JSON.stringify(places)},limits:{},curve:{available:true,on:true,ask:true},status:${JSON.stringify(status)},account:{connected:true,profile:'Anna',profiles:['Anna','Ben'],login:'out',syncedAt:0},job:{phase:'idle'},list:${JSON.stringify({connected:true,groups,languages})}};
   const rootOf=d=>d.split('::')[0],limit=d=>__ctrl.limits[d]||={deck:d,preset:'Default',newPerDay:10,revPerDay:200};
   const mixed=()=>__ctrl.picks.reduce((n,d)=>({decks:__ctrl.picks,due:n.due+(__ctrl.status.counts[d]?.due||0),new:n.new+(__ctrl.status.counts[d]?.new||0)}),{decks:[],due:0,new:0});
   const face=(shown)=>{const n=__ctrl.graded+1;return {cardId:n,deck:'T',html:shown?'back':'front',css:'',answerShown:shown,buttons:[1,2,3,4],intervals:['','','',''],word:'語'+n,reading:'ご'+n};};
@@ -62,6 +62,7 @@ async function openReview(t,{decks,counts,places={},language='zh',width=1920,hei
    case 'anki_start':return face(false);case 'anki_show_answer':return face(true);case 'anki_grade':__ctrl.graded++;return face(false);
    case 'anki_mix':__ctrl.picks=q.decks;return mixed();case 'anki_works':return __ctrl.places;case 'anki_work_covers':return Object.fromEntries(q.works.map(w=>[w,'']));
    case 'anki_outlook':return {decks:q.decks,days:[31,28,0,9,4,6],today:__ctrl.today,limits:[...new Set(q.decks.map(rootOf))].map(d=>({...limit(d)}))};
+   case 'anki_curve':return {...__ctrl.curve};case 'anki_curve_set':if(__ctrl.curveFails)throw Error('ANKI_FAILED');return __ctrl.curve=q.on?{available:true,on:true,waiting:true}:{available:true,on:false};
    case 'anki_tidy':return tidy;case 'anki_tidy_apply':__ctrl.status.tidied=true;return {...tidy,works:[],cards:0,moved:7,undo:{id:'run-1',cards:7}};case 'anki_tidy_undo':__ctrl.status.tidied=false;return {...tidy,back:6,kept:1};
    case 'anki_sync':return {imported:0,reviews:0};
    case 'anki_decks':return {...structuredClone(__ctrl.list),job:__ctrl.job};
@@ -200,6 +201,27 @@ test('背词: 每天的量给出真数，点了才存进 Anki；在 Anki 里自�
  await until("document.querySelector('[data-do=pace][data-value=own]').getAttribute('aria-checked')==='true'",'changed in Anki itself');
  await new Promise(r=>setTimeout(r,800));
  assert.equal((await saved()).length,6,'不写回去');assert.equal((await paces()).at(-1),'自定义12 true');
+});
+
+test('背词: 记忆曲线默认开，说明过、点了「好」或者开始背词才真的动；没生效时照实写',{skip,timeout:120000},async t=>{
+ const {ev,until,json,click,calls}=await openReview(t,{decks:DECKS,counts:COUNTS,places:PLACES});
+ const look=()=>json("(c=>c.hidden?null:[c.querySelector('[role=switch]').getAttribute('aria-checked'),c.querySelector('p').textContent,!document.querySelector('[data-curve-note]').hidden])(document.querySelector('[data-curve]'))"),sets=async()=>(await calls('anki_curve_set')).map(c=>c.on);
+ const reopen=async curve=>{await ev('__ctrl.curve='+JSON.stringify(curve)+';1');await click('#main>.tabs [data-tab="grammar"]');await until("!!document.querySelector('.gm-page')",'another tab');const n=(await calls('anki_curve')).length;await click('#main>.tabs [data-tab="review"]');await until(`!!document.querySelector('.ad-kinds')&&__ctrl.calls.filter(c=>c.action==='anki_curve').length>${n}`,'back');await new Promise(r=>setTimeout(r,200));};
+ await until("!document.querySelector('[data-curve]').hidden",'the switch');
+ assert.deepEqual(await look(),['true','点「好」后开启',true]);
+ assert.equal(await ev("document.querySelector('[data-curve-note] p').textContent"),'记忆曲线会一起影响你自己的卡组，到期日不变，随时能关');
+ assert.deepEqual(await sets(),[],'说明之前什么都不写');
+ await click('[data-do=curve-ok]');await until("document.querySelector('[data-curve-note]').hidden",'agreed');
+ assert.deepEqual([await look(),await sets()],[['true','重启 Anki 后生效',false],[true]]);
+ await click('[data-do=curve]');await until("document.querySelector('[data-curve] [role=switch]').getAttribute('aria-checked')==='false'",'off');
+ assert.deepEqual([await look(),await sets()],[['false','按默认间隔来排',false],[true,false]]);
+ await reopen({available:true,on:true,live:true});assert.deepEqual(await look(),['true','按你记得多牢来排',false]);
+ await ev('__ctrl.curveFails=true;1');await click('[data-do=curve]');await until("!document.querySelector('[data-do=curve]').disabled",'refused');
+ assert.equal((await look())[0],'true','没关成就还是开');await ev('__ctrl.curveFails=false;1');
+ await reopen({available:false});assert.equal(await look(),null,'Anki 不支持时不放假开关');
+ /* 没点「好」，直接开始背词也算 */
+ await reopen({available:true,on:true,ask:true});await click('[data-start]');await until("!!document.querySelector('.hud-primary')",'the review');
+ assert.deepEqual((await sets()).at(-1),true);assert.equal((await calls('anki_start')).length,1);
 });
 
 test('背词: 整理旧卡先列出来，点了才搬，能放回去',{skip,timeout:120000},async t=>{

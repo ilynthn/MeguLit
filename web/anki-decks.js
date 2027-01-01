@@ -8,18 +8,21 @@ const WORDS = {
     some: '{t} 等 {n} 部', mixed: '{t} 等 {n} 副', works: '共 {n} 部', decks: '共 {n} 副', on: '勾了 {n}', all: '整类一起勾', open: '展开', fold: '收起', search: '搜索牌组', missing: '没有这个牌组', mine: 'MeguLit 制卡用的牌组',
     row: { decks: '我的 Anki 卡组', game: '游戏', manga: '漫画', novel: '小说', video: '影视', news: '新闻', other: '其他', loose: '没分作品的卡' },
     day: '今天', next: '明天', pace: { none: '只复习', review: '复习为主', even: '均衡', more: '多学新词', own: '自定义' }, newStep: '每天新词', revStep: '每天最多复习', less: '减少', plus: '增加', saving: '正在存到 Anki', saved: '已保存到 Anki', shared: '用「{p}」选项的牌组会一起变',
+    curve: '记忆曲线', curveOn: '按你记得多牢来排', curveOff: '按默认间隔来排', curveAsk: '点「好」后开启', curveWait: '重启 Anki 后生效', curveFailed: '没能打开，Anki 里没有变', curveDisabled: '在 Anki 的插件里停用了', curveNote: '记忆曲线会一起影响你自己的卡组，到期日不变，随时能关', curveOk: '好',
     tidy: '整理旧卡', tidyGo: '搬过去', tidyWill: '搬 {n} 张，只换牌组，排期不变', tidyStay: '{n} 张认不出作品，留在原处', tidyNone: '没有要搬的卡', tidyDone: '搬好了，共 {n} 张', tidyBack: '放回去', tidyReturned: '{n} 张放回原处了', tidyKept: '{n} 张你后来挪过，没动', tidyLast: '上次搬了 {n} 张', tidyChanged: '刚才有变化，再看一眼', cards: '{n} 张',
     errors: { ANKI_REVIEWING: '正在背词，结束这一轮再整理', ANKI_TIDY_PROFILE: 'Anki 现在开着的是另一个用户，换回来再放回去', ANKI_TIDY_UNDONE: '这次已经放回去了', ANKI_TIDY_RECORD: '上次搬动的记录读不出来，这次先不动' } },
   en: { start: 'Start studying', due: 'due', fresh: 'new words', clear: 'Clear', today: '{n} done today', none: 'Nothing left today', done: 'All done for today', later: '{n} back in {m} min', empty: 'No cards in Anki yet. Start with this one', failed: 'The counts could not be read; try once more',
     some: '{t} and others, {n} in all', mixed: '{t} and others, {n} in all', works: '{n} in all', decks: '{n} in all', on: '{n} ticked', all: 'Tick the whole group', open: 'Expand', fold: 'Collapse', search: 'Search decks', missing: 'No deck by that name', mine: 'The deck MeguLit adds its cards to',
     row: { decks: 'My Anki decks', game: 'Games', manga: 'Comics', novel: 'Novels', video: 'Shows & films', news: 'News', other: 'Other', loose: 'Cards without a title' },
     day: 'Today', next: 'Tomorrow', pace: { none: 'Reviews only', review: 'Mostly reviews', even: 'Balanced', more: 'More new words', own: 'Custom' }, newStep: 'New words a day', revStep: 'Reviews a day, at most', less: 'Fewer', plus: 'More', saving: 'Saving to Anki', saved: 'Saved to Anki', shared: 'Every deck using the “{p}” options changes too',
+    curve: 'Memory curve', curveOn: 'Fits how well you remember', curveOff: 'Default intervals', curveAsk: 'On once you press OK', curveWait: 'On after Anki restarts', curveFailed: 'Could not turn it on; Anki is unchanged', curveDisabled: 'Disabled among Anki’s add-ons', curveNote: 'The memory curve also applies to your own decks. Due dates stay as they are, and you can turn it off any time', curveOk: 'OK',
     tidy: 'Sort older cards', tidyGo: 'Move them', tidyWill: 'Moves {n} cards to another deck; their schedule stays', tidyStay: '{n} stay: their title is not known', tidyNone: 'No cards to move', tidyDone: 'Done, {n} cards moved', tidyBack: 'Put them back', tidyReturned: '{n} cards are back where they were', tidyKept: '{n} you moved since then were left alone', tidyLast: 'Last time {n} cards were moved', tidyChanged: 'Something changed just now; please look again', cards: '{n} cards',
     errors: { ANKI_REVIEWING: 'You are in a review; finish it first', ANKI_TIDY_PROFILE: 'Anki is open with another profile; switch back first', ANKI_TIDY_UNDONE: 'These cards are already back', ANKI_TIDY_RECORD: 'The record of the last move cannot be read, so nothing was changed' } },
   ja: { start: '暗記を始める', due: '復習', fresh: '新しい単語', clear: 'すべて外す', today: '今日 {n} 枚', none: '今日の分は終わり', done: '今日の分はすべて終わりました', later: '{n} 枚は {m} 分後', empty: 'Anki にまだカードがありません。まずはこのデッキから', failed: '枚数を読めませんでした。もう一度押してください',
     some: '{t} など {n} 作', mixed: '{t} など {n} 件', works: '全 {n} 作', decks: '全 {n} 件', on: '{n} 件選択', all: 'まとめて選ぶ', open: '開く', fold: '閉じる', search: 'デッキを検索', missing: 'そのデッキはありません', mine: 'MeguLit がカードを追加するデッキ',
     row: { decks: '自分の Anki デッキ', game: 'ゲーム', manga: '漫画', novel: '小説', video: 'アニメ・ドラマ', news: 'ニュース', other: 'その他', loose: '作品に分けていないカード' },
     day: '今日', next: '明日', pace: { none: '復習だけ', review: '復習中心', even: 'バランス', more: '新しい単語多め', own: 'カスタム' }, newStep: '1日の新しい単語', revStep: '1日の最大復習', less: '減らす', plus: '増やす', saving: 'Anki に保存しています', saved: 'Anki に保存しました', shared: '「{p}」を使うデッキも一緒に変わります',
+    curve: '記憶曲線', curveOn: '覚え具合に合わせて出題', curveOff: '標準の間隔で出題', curveAsk: '「OK」を押すとオン', curveWait: 'Anki の再起動後に有効', curveFailed: 'オンにできませんでした。Anki はそのままです', curveDisabled: 'Anki のアドオンで無効になっています', curveNote: '記憶曲線は自分のデッキにも一緒に効きます。期限は変わらず、いつでもオフにできます', curveOk: 'OK',
     tidy: '前のカードを整理', tidyGo: '移動する', tidyWill: '{n} 枚を移動。変わるのはデッキだけで、予定はそのまま', tidyStay: '{n} 枚は作品が分からないのでそのまま', tidyNone: '移動するカードはありません', tidyDone: '{n} 枚を移動しました', tidyBack: '元に戻す', tidyReturned: '{n} 枚を元に戻しました', tidyKept: '{n} 枚はあとで移動されていたので、そのままです', tidyLast: '前回は {n} 枚を移動', tidyChanged: '内容が変わりました。もう一度ご確認ください', cards: '{n} 枚',
     errors: { ANKI_REVIEWING: '暗記の途中です。終えてから整理してください', ANKI_TIDY_PROFILE: 'Anki で別のユーザーが開いています。戻してからもう一度', ANKI_TIDY_UNDONE: 'もう元に戻してあります', ANKI_TIDY_RECORD: '前回の記録を読めないため、何も変更していません' } }
 };
@@ -80,9 +83,9 @@ export function drawDeckList(host, { api, esc, locale, status, view, play, press
   const live = rows.flatMap(row => row.items).filter(item => item.type === 'work' && (item.left || isPicked(view.picks, item.pick))).sort((a, b) => b.due - a.due || b.new - a.new).slice(0, STRIP);
   const dueOf = pick => desk.numbers(pick);
   host.innerHTML = `<header class="ad-title"><h1></h1><span class="ad-big is-due"><b data-due></b><small>${esc(w.due)}</small></span><span class="ad-big is-new"><b data-new-count></b><small>${esc(w.fresh)}</small></span><span class="ad-later" data-later></span><button type="button" class="ad-link" data-do="clear">${esc(w.clear)}</button>${Number.isFinite(status.reviewedToday) ? `<span class="ad-today" data-reviewed-today>${esc(fill(w.today, { n: status.reviewedToday }))}</span>` : ''}</header>` +
-    `<div class="ad-bar"><button type="button" class="ad-start" data-start data-do="start">${esc(w.start)}</button><div class="ad-days" data-days hidden></div>` +
+    `<div class="ad-bar"><button type="button" class="ad-start" data-start data-do="start">${esc(w.start)}</button><div class="ad-curve" data-curve hidden><button type="button" role="switch" data-do="curve" aria-checked="false">${esc(w.curve)}<i aria-hidden="true"></i></button><p role="status"></p></div><div class="ad-days" data-days hidden></div>` +
     `<div class="ad-pace" data-pace-box hidden><div class="mg-subnav-track is-minor is-fill" role="radiogroup" aria-label="${esa(w.newStep)}">${[...PACES.map(([key]) => key), 'own'].map(key => `<button type="button" role="radio" data-do="pace" data-value="${key}" aria-checked="false">${esc(w.pace[key])}<b></b></button>`).join('')}</div>` +
-    `<div class="ad-steps">${[['new', w.newStep, 9999], ['rev', w.revStep, 99999]].map(([key, label, max]) => `<div class="ad-limit"><span>${esc(label)}</span><div class="ad-step"><button type="button" data-step="${key}" data-d="-1" aria-label="${esa(label + ' ' + w.less)}">−</button><input type="number" min="0" max="${max}" step="1" inputmode="numeric" data-${key} aria-label="${esa(label)}"><button type="button" data-step="${key}" data-d="1" aria-label="${esa(label + ' ' + w.plus)}">+</button></div></div>`).join('')}</div><p class="ad-saved" role="status" aria-live="polite"></p></div><div data-play-slot></div></div>` +
+    `<div class="ad-steps">${[['new', w.newStep, 9999], ['rev', w.revStep, 99999]].map(([key, label, max]) => `<div class="ad-limit"><span>${esc(label)}</span><div class="ad-step"><button type="button" data-step="${key}" data-d="-1" aria-label="${esa(label + ' ' + w.less)}">−</button><input type="number" min="0" max="${max}" step="1" inputmode="numeric" data-${key} aria-label="${esa(label)}"><button type="button" data-step="${key}" data-d="1" aria-label="${esa(label + ' ' + w.plus)}">+</button></div></div>`).join('')}</div><p class="ad-saved" role="status" aria-live="polite"></p></div><div data-play-slot></div></div><div class="ad-curve-note" data-curve-note hidden><p>${esc(w.curveNote)}</p><button type="button" class="ad-button is-quiet" data-do="curve-ok">${esc(w.curveOk)}</button></div>` +
     `<div class="ad-strip"${live.length ? '' : ' hidden'}>${live.map(item => `<button type="button" class="ad-it" data-pick="${esa(item.pick)}" aria-pressed="false" title="${esa(item.title)}" aria-label="${esa(item.title + ' ' + spoken(item))}">${art(item)}<span class="ad-it-text"><span lang="ja">${esc(item.title)}</span>${nums(item)}</span></button>`).join('')}</div>` +
     `<div class="ad-kinds">${rows.map(rowHTML).join('')}</div>`;
   const $ = query => host.querySelector(query), at = (box, name, value) => [...box.querySelectorAll(`[data-${name}]`)].filter(one => one.dataset[name] === value);
@@ -238,6 +241,27 @@ export function drawDeckList(host, { api, esc, locale, status, view, play, press
     if (pace.mode !== 'own' && newNow() !== wanted(pace.mode)) { if (pace.wrote === newNow()) choose(pace.mode); else { pace.mode = 'own'; pace.own = newNow(); keep(PACE, JSON.stringify(paces)); paintLook(); } }
   }
 
+  /* ---- 记忆曲线：开关管整个 Anki，头一次说明过、点了「好」或者开始背词才真的动 ---- */
+  function paintCurve() {
+    const now = view.curve, place = $('[data-curve]');
+    place.hidden = !now?.available; $('[data-curve-note]').hidden = !now?.available || !now.ask;
+    if (place.hidden) return;
+    const button = place.querySelector('button');
+    button.setAttribute('aria-checked', String(!!now.on)); button.disabled = !!view.turning || !!now.disabled;
+    place.classList.toggle('is-waiting', !!now.on && !now.live);
+    place.querySelector('p').textContent = now.disabled ? w.curveDisabled : now.failed ? w.curveFailed : now.ask ? w.curveAsk : now.waiting ? w.curveWait : now.live ? w.curveOn : w.curveOff;
+  }
+  async function turn(on) {
+    view.turning = true; paintCurve();
+    try { view.curve = await api('anki_curve_set', { on }); } catch (error) { if (!old()) view.failed(error); }
+    view.turning = false;
+    if (!old()) paintCurve();
+  }
+  async function loadCurve() {
+    try { view.curve = await api('anki_curve'); } catch { view.curve = null; }
+    if (!old()) paintCurve();
+  }
+
   /* ---- 展开收起：版面一次换好，下面的内容滑过去 ---- */
   const tidy = { data: null, text: [] };
   function slide(change) {
@@ -285,7 +309,9 @@ export function drawDeckList(host, { api, esc, locale, status, view, play, press
 
   /* ---- 点 ---- */
   const run = {
-    start: () => view.picks.size ? start({ decks: [...view.picks] }, begin) : start({ deck: desk.first }, begin),
+    curve: () => turn(!view.curve.on),
+    'curve-ok': () => turn(true),
+    start: async () => { if (view.curve?.ask) await turn(true); return view.picks.size ? start({ decks: [...view.picks] }, begin) : start({ deck: desk.first }, begin); },
     clear: () => picked(new Set()),
     all: id => { const row = rows.find(one => one.id === id); if (row.items.length || row.pick) picked(toggleRow(view.picks, row)); },
     open: id => { view.row = view.row === id ? '' : id; keep(OPEN, view.row); slide(() => showRow(view.row)); },
@@ -311,8 +337,9 @@ export function drawDeckList(host, { api, esc, locale, status, view, play, press
   if (view.tidy) { Object.assign(tidy, view.tidy); view.tidy = null; }
   host.classList.add('is-set');
   showRow(rows.some(row => row.id === view.row) ? view.row : '');
-  paintNumbers(); paintPicks(); paintLook();
+  paintNumbers(); paintPicks(); paintLook(); paintCurve();
   requestAnimationFrame(() => host.classList.remove('is-set'));
   loadCovers(live);
   ask({ counts: false });
+  loadCurve();
 }
