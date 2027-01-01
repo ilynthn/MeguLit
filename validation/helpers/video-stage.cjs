@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 播放页测试共用的台子：真实的服务、播放页和阅读层在无头 Edge 里放当场生成的片子（tools/video-sample.cjs）。
-   翻译走真实的 Runtime（translate_preview），只有最外面那个翻译引擎换成假的；日语分词由测试给，不去下载组件；都不连外网。 */
+   翻译走真实的 Runtime（translate_preview），只有最外面那个翻译引擎换成假的；日语分词由测试给，查词一律查得到那个字、没有释义，不去下载组件；都不连外网。 */
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
 const { openAppPage } = require('./edge-page-ready.cjs');
 const { startService, startWeb, startEdge } = require('../library-views-perf.cjs');
@@ -32,17 +32,19 @@ async function stage({ films, settings = {}, seconds = 40, translate, tokens = (
   runtime.local = () => ({ ensure: async () => {} });
   const ask = service.call;
   service.call = (request, ms) => request.action === 'translate_preview' ? runtime.call(request)
-    : request.message?.type === 'learningRequest' && request.message.command === 'tokenize_text' ? Promise.resolve(tokens(request.message.args.text, request.message)).then(list => ({ replies: [{ method: 'learningDeliver', args: [request.message.id, list.map(one => ({ source: 'SudachiDict Full', ...one }))] }] })) : ask(request, ms);
+    : request.message?.type === 'learningRequest' && request.message.command === 'tokenize_text' ? Promise.resolve(tokens(request.message.args.text, request.message)).then(list => ({ replies: [{ method: 'learningDeliver', args: [request.message.id, list.map(one => ({ source: 'SudachiDict Full', ...one }))] }] }))
+    : request.message?.type === 'learningRequest' && request.message.command === 'lookup_at_position' ? Promise.resolve({ replies: [{ method: 'learningDeliver', args: [request.message.id, { start: request.message.args.position, end: request.message.args.position + 1, surface: [...request.message.args.text][request.message.args.position], entries: [] }] }] }) : ask(request, ms);
   const page = await startWeb(service), edge = await startEdge(path.join(temp, 'edge'));
   await edge.send('Page.addScriptToEvaluateOnNewDocument', { source: `if(window!==top)window.__TAURI_INTERNALS__={transformCallback:f=>{const i=Math.floor(Math.random()*1e9);window['_'+i]=f;return i},unregisterCallback(){},invoke:async(cmd,args)=>{if(cmd!=='service')return null;const r=await fetch('/svc',{method:'POST',body:JSON.stringify(args.request)}).then(x=>x.json());if(!r.ok)throw r.error;return r.data}};` });
   await openAppPage(edge, 'home', `http://127.0.0.1:${page.address().port}/#%7B%7D`);
   async function until(js, what, ms = 20000) {
     for (let at = 0; at < ms / 100; at++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(100); }
-    assert.fail(`没有等到：${what} ` + await edge.evaluate(`JSON.stringify({at:${V}?.currentTime,paused:${V}?.paused,lines:[...(${LAYER}?.querySelectorAll('.sentence-text,.megulit-cn-output')||[])].map(x=>x.textContent),offer:document.querySelector('.vp-offer:not([hidden])')?.innerText||'',note:document.querySelector('.vp-note:not([hidden])')?.innerText||''})`));
+    assert.fail(`没有等到：${what} ` + await edge.evaluate(`JSON.stringify({at:${V}?.currentTime,paused:${V}?.paused,lines:[...(${LAYER}?.querySelectorAll('.sentence-text,[data-row]')||[])].map(x=>x.textContent),offer:document.querySelector('.vp-offer:not([hidden])')?.innerText||'',note:document.querySelector('.vp-note:not([hidden])')?.innerText||''})`));
   }
   await until('!!window.__megulitTest', '页面就绪');
   await edge.evaluate("document.querySelectorAll('dialog').forEach(d=>d.remove())");
-  const mouse = (type, x, y) => edge.send('Input.dispatchMouseEvent', { type, x, y, ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }) });
+  let held = 0; /* 按着键移动时要说按着，不然浏览器当成已经松开 */
+  const mouse = (type, x, y) => { if (type !== 'mouseMoved') held = type === 'mousePressed' ? 1 : 0; return edge.send('Input.dispatchMouseEvent', { type, x, y, buttons: held, ...(type === 'mouseMoved' ? { button: held ? 'left' : 'none' } : { button: 'left', clickCount: 1 }) }); };
   const click = async (x, y) => { await mouse('mouseMoved', x, y); await sleep(60); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); };
   return {
     edge, service, until, mouse, click, sleep, evaluate: js => edge.evaluate(js),

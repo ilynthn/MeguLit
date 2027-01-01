@@ -35,7 +35,7 @@ export function speech(cues, gap = 1) {
 }
 
 /* read() 给眼下的 { duration, seconds, offset, cues, chapters, language, source, local } */
-export function progress({ seek, track, tip, video, read, over = () => {}, signal }) {
+export function progress({ seek, track, tip, video, read, clear = () => 0, over = () => {}, signal }) {
   const store = shelf(), paper = track.getContext('2d'), picture = tip.querySelector('canvas'), ink = picture.getContext('2d');
   let talk = [], cuesSeen = null, grabbing = false, pointed = null, shownKey = null, spare = null, lingering = 0, wanted = null, fetching = false;
 
@@ -97,7 +97,18 @@ export function progress({ seek, track, tip, video, read, over = () => {}, signa
     box.hidden = !found; if (!found || found.key + ':' + found.blob.size === shownKey) return;
     const mine = shownKey = found.key + ':' + found.blob.size, bitmap = await createImageBitmap(found.blob);
     if (mine === shownKey) { picture.width = bitmap.width; picture.height = bitmap.height; ink.drawImage(bitmap, 0, 0); }
-    bitmap.close(); if (!tip.hidden) over(tip.getBoundingClientRect());
+    bitmap.close(); settle();
+  }
+  /* 卡片贴着进度条放，碰到字幕就整张让到字幕上面，字幕不动；上面也放不下时先不要小图。
+     换了一句话只往上让，不往下落：鼠标没动，卡片就别来回跳 */
+  let lifted = 0;
+  function settle(still = false) {
+    if (tip.hidden) return;
+    const by = track.getBoundingClientRect().height / 24 || 1, set = up => { tip.style.bottom = 32 + up / by + 'px'; return tip.getBoundingClientRect(); };
+    let up = clear(set(0));
+    if (up === null) { tip.querySelector('.vp-thumb').hidden = true; shownKey = null; up = clear(set(0)); }
+    lifted = still ? Math.max(lifted, up || 0) : up || 0;
+    const box = set(lifted); over(up === null ? box : null);
   }
   function point(event) {
     const { duration, offset, cues, chapters, language } = read(), box = seek.getBoundingClientRect();
@@ -106,7 +117,7 @@ export function progress({ seek, track, tip, video, read, over = () => {}, signa
     const words = tip.querySelector('p'), chapter = chapters.findLast(one => one.start <= time)?.title || '';
     words.textContent = line; words.lang = language; words.hidden = !line;
     tip.querySelector('time').textContent = clock(time); tip.querySelector('small span').textContent = chapter; tip.hidden = false; void show(time);
-    const by = track.getBoundingClientRect().height / 24 || 1, half = tip.getBoundingClientRect().width / 2; tip.style.left = Math.max(half, Math.min(box.width - half, share * box.width)) / by + 'px'; over(tip.getBoundingClientRect());
+    const by = track.getBoundingClientRect().height / 24 || 1, half = tip.getBoundingClientRect().width / 2; tip.style.left = Math.max(half, Math.min(box.width - half, share * box.width)) / by + 'px'; settle();
     clearTimeout(lingering); void fetchFrame(time); draw(seek.matches(':active') ? time : null);
   }
   seek.addEventListener('pointermove', point, { signal });
@@ -114,5 +125,5 @@ export function progress({ seek, track, tip, video, read, over = () => {}, signa
   video.addEventListener('progress', () => draw(), { signal });
   new ResizeObserver(() => draw()).observe(track);
   signal.addEventListener('abort', () => { clearTimeout(lingering); drop(); store.clear(); });
-  return { draw, pass, clear() { drop(); store.clear(); shownKey = null; cuesSeen = null; }, store };
+  return { draw, pass, avoid: () => settle(true), clear() { drop(); store.clear(); shownKey = null; cuesSeen = null; }, store };
 }

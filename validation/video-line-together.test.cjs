@@ -22,7 +22,7 @@ after(() => video?.stop());
 /* 每画一帧记一次：哪一句、这一帧原文、注音、译文各有多实、字在哪里多大 */
 const record = () => video.evaluate(`(()=>{const seen=window.__seen=[],my=window.__run=(window.__run||0)+1;(function look(){if(window.__run!==my)return;const doc=${LAYER},win=doc?.defaultView,solid=n=>{let o=1;for(let x=n;x&&x.nodeType===1;x=x.parentElement){const s=win.getComputedStyle(x);if(s.display==='none'||s.visibility==='hidden')return 0;o*=Number(s.opacity)}return o};
   const s=doc?.querySelector('.megulit-hook-reader .sentence-text'),chars=s?[...s.querySelectorAll('.char-token')].filter(x=>x.textContent.trim()):[],ink=chars.length?solid(chars[0]):0;
-  if(ink>0){const r=s.querySelector('[data-megulit-reading]'),c=doc.querySelector('.megulit-hook-reader .megulit-cn-output'),b=chars[0].getBoundingClientRect(),z=chars.at(-1).getBoundingClientRect(),cb=c?.getBoundingClientRect();
+  if(ink>0){const r=s.querySelector('[data-megulit-reading]'),c=doc.querySelector('[data-row]'),b=chars[0].getBoundingClientRect(),z=chars.at(-1).getBoundingClientRect(),cb=c?.getBoundingClientRect();
     seen.push({text:chars.map(x=>x.textContent).join(''),ink,ruby:r?solid(r)*Number(win.getComputedStyle(r,'::before').opacity):0,lift:r?Math.round(parseFloat(win.getComputedStyle(r,'::before').top)*2)/2:null,cn:c?.textContent?solid(c):0,said:c?.textContent||'',place:[b.left,b.top,z.bottom,b.height].map(Math.round).join(),under:c?.textContent?[cb.left,cb.top,cb.height].map(Math.round).join():''})}
   else seen.push(null);requestAnimationFrame(look)})()})()`);
 /* 连着出现的同一句合成一段 */
