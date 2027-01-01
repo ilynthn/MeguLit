@@ -4,6 +4,7 @@
 //   ToMe_DRAWRUN engine=nscripter ruby=<piece> at= n= text=                                then the readings the script gives
 //   ToMe_DRAWRUN engine=nscripter body=<piece> at= canvas= size= color= pen= text=         and the whole piece
 //   ToMe_DRAWRUN engine=nscripter cleared=<piece>                                          its page was cleared
+//   ToMe_DRAWRUN engine=nscripter font=<weight> size=<px> face=<name>                      the font the piece would have been drawn with, when it is another
 // A cell is read when the game draws the character, after its own line breaking: nothing here computes where a row ends.
 #pragma once
 #include "NScripterTextSig.h"

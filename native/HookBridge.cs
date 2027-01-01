@@ -1495,7 +1495,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    foreach(IntPtr h in now){if(seen.Add(h)&&!first&&(DateTime.UtcNow-LastReplaceAt).TotalSeconds<20){string text=DialogText(h);if(IsErrorDialog(text))MarkUnsafe("error dialog \""+(text.Length>120?text.Substring(0,120):text)+"\"");if(KrkrHide!=null&&!KrkrHideBroken&&IsErrorDialog(text)){KrkrHideBroken=true;try{KrkrHide.Reset();}catch{}Diagnostic("krkr invisible drawing stopped for this run: the game showed an error");}else Diagnostic("embed-guard ignored dialog \""+(text.Length>120?text.Substring(0,120):text)+"\"");}}first=false;}catch{}Thread.Sleep(400);}});
   Guard.IsBackground=true;Guard.Start();}
  static void CheckCrash(){try{if(GameProcess==null||(DateTime.UtcNow-LastReplaceAt).TotalSeconds>30)return;if(!GameProcess.WaitForExit(1500))return;int code=GameProcess.ExitCode;if(code!=0)MarkUnsafe("game exited with 0x"+code.ToString("x8")+" shortly after a replacement");}catch{}}
- static void OnCreate(string code,string name,ThreadParam tp,bool embed){if(tp.processId==Pid&&KeepName(code,name))LiveSave();CreateStream(code,HookName(code,name),tp,embed,false);}
+ static void OnCreate(string code,string name,ThreadParam tp,bool embed){if(tp.processId==Pid)GpuLineComing(tp.Key(),true);if(tp.processId==Pid&&KeepName(code,name))LiveSave();CreateStream(code,HookName(code,name),tp,embed,false);}
  static void CreateStream(string code,string name,ThreadParam tp,bool embed,bool announced){if(tp.processId!=Pid||NaninovelUiCode(code)||SadisticPageRedraw(name,tp))return;
   /* the hook now reports the stream the bridge announced from the Seed's story call site (AnnounceNaninovelStory): it is already there */
   if(!announced){bool known=false;lock(Gate){Candidate c;if(Candidates.TryGetValue(tp.Key(),out c)&&c.announced&&(c.guestSite==null||embed&&c.name==name&&c.code==code)){c.announced=false;known=true;}}if(known){Diagnostic("thread "+name+" "+code+" embed="+embed+": announced before its first line");return;}}
@@ -1884,7 +1884,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   finally{lock(Gate){foreach(var t in new[]{steps,skip,hint,late}){SetterCallers.Remove(t.Key());SetterJoins.Remove(t.Key());}SetterJoins.Remove(hint.Key());SetterLines.Remove("5f630:0:"+component.ToString("x"));}}}
  static bool SetterCallsSelfTest(){var a=SetterCalls("（わ\u001e（わた\u001e（わたし\u001e");var b=SetterCalls("決定\u001eキャンセル\u001e");var c=SetterCalls("一行目\n二行目\u001e");
   return a.Count==1&&a[0]=="（わたし"&&b.Count==2&&b[0]=="決定"&&b[1]=="キャンセル"&&c.Count==1&&c[0]=="一行目\n二行目"&&SetterCalls("同じ\u001e同じ\u001e").Count==1&&SetterCalls("\u001e").Count==0&&SetterHistory("EXBQXN1@8206B210:JIT:YUZU","Unity:TextMesh.set_text","（わ\u001e（わた\u001e")=="（わた"&&SetterHistory("HS0@0:JIT:YUZU","Yuzu","a\u001eb")=="a\u001eb";}
- static void OnOutput(string code, string name, ThreadParam tp, string text) {OnOutput(code,name,tp,text,false);}
+ static void OnOutput(string code, string name, ThreadParam tp, string text) {try{OnOutput(code,name,tp,text,false);}finally{GpuLineComing(tp.Key(),false);}}
  static void OnOutput(string code, string name, ThreadParam tp, string text, bool handed) {
   if(!handed&&HandedAlready(tp,text))return;
   name=HookName(code,name);
@@ -3657,7 +3657,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     {var ready=Regex.Match(s??"",@"^ToMe_DRAWRUN engine=([a-z]{2,16}) (?:ready(?: stream=own)?|lost)$");if(ready.Success)return new{type="hookEngineDraw",engine=ready.Groups[1].Value,line=s};}
     // what a layer that knows no engine worked out about this exe, and where a BGI, QLIE, Light.vn or Artemis game has its messages (native/megulithook/EngineLearned.h): core/engine-learned.cjs keeps it for the next start
     {var learned=Regex.Match(s??"",@"^ToMe_DRAWRUN engine=(gdi|keptglyphs|lightvn|bgi|qlie|artemis) learned (?:none|v=1 [-\w.,:;= ]{1,890})$");if(learned.Success)return new{type="hookEngineDraw",engine=learned.Groups[1].Value,line=s};}
-    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas|reallive|softpal|advhd|fvp|nscripter|wolf|livemaker|dxlib|cmvs|ddsystem|lightvn|horkeye|med|qlie|luca|hunex|silky|rugp|gdi|leaf|keptglyphs) (?:body|shown|typing|ruby|cleared|restored|window|loaded)=[0-9]");
+    {var body=Regex.Match(s??"","^ToMe_DRAWRUN engine=(bgi|majiro|malie|nexas|reallive|softpal|advhd|fvp|nscripter|wolf|livemaker|dxlib|cmvs|ddsystem|lightvn|horkeye|med|qlie|luca|hunex|silky|rugp|gdi|leaf|keptglyphs) (?:body|shown|typing|ruby|cleared|restored|window|loaded|font)=[0-9]");
      if(body.Success)return s.Length<=1000?new{type="hookEngineDraw",engine=body.Groups[1].Value,line=s}:null;}
     // engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): runs, clears, screen origins and choice items go to the kernel as they are
     // (core/siglus-draw.cjs); the hook's own on / off notes stay diagnostics

@@ -57,8 +57,8 @@ const SPEC={
  anki:{all:{groups:[
   {title:T('连接 Anki','Connecting to Anki','Anki との接続'),parts:[['rows',['ankiPath']],['tiles',['ankiAutoStart','ankiAutoClose','ankiHidden','ankiWebAutoSync'],4]]},
   {title:T('存进哪个单词本','Which word book','どの単語帳に入れるか'),parts:[['rows',['ankiDeck','ankiDeckSplit']]]},
-  {title:T('卡片带什么','What each card carries','カードの中身'),parts:[['tiles',['ankiAudio','ankiGameMedia','ankiVoiceIsolate'],3]]},
-  {title:T('背词时','While studying','暗記中'),parts:[['tiles',['ankiTenRecap','ankiAutoplay'],2]]}],
+  {pair:true,title:T('卡片带什么','What each card carries','カードの中身'),parts:[['tiles',['ankiAudio','ankiGameMedia','ankiVoiceIsolate'],3]]},
+  {pair:true,title:T('背词时','While studying','暗記中'),parts:[['tiles',['ankiTenRecap','ankiAutoplay'],2]]}],
   more:['ankiModel','ankiUrl'],seg:['ankiDeckSplit']}},
  library:{all:{groups:[
   {title:T('去哪找游戏','Where games are found','ゲームの場所'),parts:[['rows',['steamPath','folders']]]},

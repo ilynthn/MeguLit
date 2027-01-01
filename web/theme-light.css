@@ -95,3 +95,6 @@ html[data-theme=light]:not(#l1):not(#l2):not(#l3):not(#l4):not(#l5):not(#l6):not
 }
 
 /* 云端额度小标（app.js 内联的是深色配色）：浅色标题栏上换成深字、浅纸底，保证读得清 */
+
+/* 提示条：app.css 写死了深色底，字色却跟着主题，浅色下成了深字压深底 */
+html[data-theme=light] #toast{background:#fdf9f4;border-color:rgba(60,30,30,.18);color:var(--ink-1);box-shadow:0 8px 24px -8px rgba(60,30,20,.4)}

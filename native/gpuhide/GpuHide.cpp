@@ -745,6 +745,7 @@ static void Command(const std::string &line) {
  else if (line == "OPT followText 1" || line == "OPT followText 0") { Guard g; Learner.followText = line.back() == '1'; }
  else if (line == "OPT remember 1" || line == "OPT remember 0") { Guard g; Learner.remember = line.back() == '1'; }
  else if (line == "OPT holdKnown 1" || line == "OPT holdKnown 0") { Guard g; Learner.holdKnown = line.back() == '1'; }
+ else if (line == "COMING 1" || line == "COMING 0") { Guard g; Learner.Coming(line.back() == '1', GetTickCount()); }
  else if (line == "OPT ink 1" || line == "OPT ink 0") { Guard g; Learner.ink = line.back() == '1'; }
  else if (line.compare(0, 6, "KNOWN ") == 0) { Guard g; Learner.Known(line.substr(6)); }
  else if (line == "OPT targetMap 1" || line == "OPT targetMap 0") GlTargetMap = line.back() == '1';
