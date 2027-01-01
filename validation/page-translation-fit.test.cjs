@@ -45,6 +45,7 @@ async function reader(){
   window.__megulitMode.set('translation');window.__megulitReaderIntervals.setBound(true);
   /* 光, 静 and 外 carry readings, so rows with and without them stand on one page */
   const known={光:'ひかり',静:'しず',外:'そと'};b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:known[c]||c,pos:'名詞',source:'SudachiDict Full'}));
+  b.applyGalPreferences({translationPlace:'below'},{persist:false});/* the profile is shared: one test's choice is not the next one's */
   b.galLayout({clientX:0,clientY:0,clientWidth:w,clientHeight:h,readerX:100,readerY:640,readerWidth:1000,readerHeight:260});
   b.galStatus({bound:true,hookActive:true,dialogVisible:true,interfaceMode:'translation'});},[VIEW.width,VIEW.height]);
  return page;
@@ -167,6 +168,28 @@ test('the paragraph being read low on a full page, 自动挪开 off: its transla
  assert.ok((await readToEnd(page,lines[1].text)).last,'and all of it by wheel');
 });
 
+/* 2027-01-01 (maintainer): 译文位置 日文上面 */
+for(const vertical of [false,true])test((vertical?'columns: right of':'rows: over')+' the first one with 译文位置 on 日文上面, and back with 日文下面',options,async t=>{
+ const page=await reader(),lines=[paragraph(2,40,words(20),{vertical}),paragraph(6,34,words(300),{vertical})];
+ /* how far a character lies before (+) or behind (-) the line's first row, along the rows */
+ const before=(s,at)=>vertical?at[0]-Math.max(...s.jp.map(c=>c.at[0])):Math.min(...s.jp.map(c=>c.at[1]))-at[1];
+ await show(page,lines,{shrink:false,translationAutoPlace:false});const under=await look(page);check(under,lines);
+ await page.evaluate(()=>window.__megulitChinese.applyGalPreferences({translationPlace:'above'},{persist:false}));await frames(page);await frames(page);
+ const shown=await look(page);check(shown,lines);
+ for(const s of shown){assert.equal(s.size,24);assert.ok(s.seen.length>=10,'a row shows: '+s.seen.length);
+  for(const at of s.seen)assert.ok(before(s,at)>=(SIZE*K+24)/2-2&&before(s,at)<4*STEP*K,'over its first row: '+at.map(Math.round)+' for '+s.jp[0].at.map(Math.round));}
+ const [short,long]=lines.map(l=>shown.find(s=>s.text===l.text));
+ assert.equal(short.seen.length,20);assert.equal(short.scrolls,false);assert.ok(long.scrolls);assert.ok((await readToEnd(page,lines[1].text)).last,'all of it by wheel');
+ await page.evaluate(()=>window.__megulitChinese.applyGalPreferences({translationPlace:'below'},{persist:false}));await frames(page);await frames(page);
+ assert.deepEqual((await look(page)).map(s=>s.seen),under.map(s=>s.seen),'as it was');
+});
+
+test('译文位置 日文上面: a paragraph at the top of the page, and one right under another, have it under them',options,async t=>{
+ const page=await reader(),lines=[paragraph(-1.5,40,words(20)),paragraph(3,41,words(20)),paragraph(5,42,words(20))];await show(page,lines,{shrink:false,translationAutoPlace:false,translationPlace:'above'});
+ const shown=await look(page);check(shown,lines);const [top,,tight]=lines.map(l=>shown.find(s=>s.text===l.text));
+ assert.ok(top.seen.length>=10&&top.seen.every(at=>at[1]>top.jp[0].at[1]),'the first');assert.ok(tight.seen.length>=10&&tight.seen.every(at=>at[1]>tight.jp[0].at[1]),'the last');
+});
+
 /* one paragraph fills the page from its top edge to its foot: only its first row can give way */
 for(const shrink of [true,false])test('a paragraph from the top of the game to its foot has its translation on its first row, 译文自动缩小 '+(shrink?'on':'off'),options,async t=>{
  const page=await reader(),lines=[paragraph(-1.8,16*26,words(120))];await show(page,lines,{shrink});const shown=await look(page),[s]=shown;checkJapanese(shown,lines);
@@ -184,9 +207,9 @@ test('a translation is measured once its font is there, and again when more of t
 });
 
 /* 魔法使いの夜 (魔法使之夜) writes on a fixed grid of 11 rows; the game picture is 1280 x 720 in the middle of the window */
-for(const shrink of [true,false])test('a page on a fixed grid: the translation of a sentence on its last rows stays in the game, 译文自动缩小 '+(shrink?'on':'off'),options,async t=>{
+for(const place of ['below','above'])for(const shrink of [true,false])test('a page on a fixed grid: the translation of a sentence on its last rows stays in the game, 译文自动缩小 '+(shrink?'on':'off')+(place==='above'?', 译文位置 日文上面 without room there':''),options,async t=>{
  const page=await reader(),foot=(VIEW.height+720)/2,kana=n=>paragraph(0,n,'').text;
- await page.evaluate(shrink=>window.__megulitChinese.applyGalPreferences({translationSize:24,autoScale:false,typewriter:false,display:'bilingual',furigana:true,translationAutoShrink:shrink,translationAutoPlace:true},{persist:false}),shrink);
+ await page.evaluate(([shrink,place])=>window.__megulitChinese.applyGalPreferences({translationSize:24,autoScale:false,typewriter:false,display:'bilingual',furigana:true,translationAutoShrink:shrink,translationAutoPlace:true,translationPlace:place},{persist:false}),[shrink,place]);
  let seq=0;const say=async(text,translation,start)=>{seq++;
   await page.evaluate(([text,seq,start])=>window.__megulitChinese.galStatus({hookActive:true,dialogVisible:true,hookSequence:20+seq,hookSourceOrigin:'live',hookSourceEngine:'nvl',hookFlowGrid:'woh',hookSourceIndex:seq,hookFlowPageStart:start,hookFlowRow:'new',hookSource:text}),[text,seq,start]);
   await page.waitForFunction(text=>window.__asked.some(m=>m.text===text&&m.id),text,{timeout:8000});
