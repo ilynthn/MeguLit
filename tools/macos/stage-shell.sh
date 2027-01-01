@@ -14,7 +14,7 @@ umask 077
 mkdir "$2"
 dest=$(cd "$2" && pwd)
 mkdir "$dest/runtime" "$dest/validation"
-xcrun swiftc -parse-as-library -O "$repo/desktop/macos/Capture.swift" -o "$dest/runtime/megulit-capture"
+xcrun swiftc -target "$(uname -m)-apple-macos12.0" -parse-as-library -O "$repo/desktop/macos/Capture.swift" -o "$dest/runtime/megulit-capture"
 cp "$node_bin" "$dest/runtime/node"
 cp "$1" "$dest/megulit"
 bash "$repo/tools/macos/stage-dictionaries.sh" "$dest/runtime" "${3:-}"

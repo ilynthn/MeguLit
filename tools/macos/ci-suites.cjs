@@ -83,6 +83,7 @@ const SUITES = {
     'web/feedback-ui.js',
     'tools/macos/MeguLit-macOS-Install.md',
     'tools/macos/stage-dev-runtime.sh',
+    'tools/macos/test-open-download.sh',
     'tools/wine-smoke/build-bridge.ps1',
     'native/macos/**',
     'core/macos-reading.cjs',

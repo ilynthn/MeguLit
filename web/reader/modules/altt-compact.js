@@ -159,7 +159,7 @@
    /* the locale observer can translate both the label and its tooltip after this paint */
    if(b.__compactLabel!==full){
     bar.__shownTab=null;b.__compactLabel=full;const label=SHORT[full]||full;b.textContent=label;
-    if(label!==full)b.title=full;else b.removeAttribute('title');
+    b.title=label!==full?full:'';/* tip.js keeps the title elsewhere: only an empty one clears it */
    }
    b.setAttribute('aria-selected',String(i===state.i));b.tabIndex=i===state.i?0:-1;
   });

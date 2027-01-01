@@ -18,7 +18,7 @@ export function installGameUiScan(bridge){
   status.setAttribute('role','status');scan.type=preview.type='button';preview.hidden=true;
   scan.onclick=()=>{current={scan,preview,status,results};scan.disabled=true;preview.hidden=true;status.textContent=w[3];results.replaceChildren();send('gameUiScan');};
   preview.onclick=()=>{const dialog=host.closest('dialog');dialog?.dispatchEvent(new Event('cancel',{cancelable:true}));send('gameUiPreview');};
-  details.append(summary,hint,scan,preview,status,results);host.append(details);
+  details.append(summary,hint,scan,preview,status,results);window.__megulitI18n?.follow?.(details,copy);host.append(details);
  }
  bridge.gameUiScanResult=(rows,error)=>{
   if(!current?.scan.isConnected)return;

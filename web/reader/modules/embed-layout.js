@@ -16,13 +16,13 @@
   const ALL = {
     zh: { tHide: '隐藏原文', tWait: '沉浸与等待图标', tOcr: '图形识别', tDiag: '诊断', trouble: '文字不对或没反应？', troubleHint: '点开：重新选来源、重新读取、反馈', reselect: '文字读错了？换一个来源', reselectTip: '游戏里可能同时有好几处文字来源（称为文本流），读到乱码或不是台词时，点这里让 MeguLit 重新挑',
       advanced: '更多：读取方式与来源列表', check: '检查原文有没有藏好', restart: '重新开始读取', stop: '停止读取', streams: '游戏里找到的文字来源', auto: '自动读取并替换原文',
-      autoTip: '自动读取台词、同步游戏文字样式，再用 MeguLit 的文字替换原文', blur: '只在本机处理游戏画面，不会调用翻译 API；少数游戏可能读不到', method: '原文隐藏方式', methodOpt: '读取台词并替换原文（推荐）' },
+      autoTip: '自动读取台词、同步游戏文字样式，再用 MeguLit 的文字替换原文', blurTip: '局部模糊只在本机处理游戏画面，不额外调用翻译 API；部分游戏可能无法读取遮罩随游戏移动，不接收点击；这不会关闭游戏内部的文字绘制', blur: '只在本机处理游戏画面，不会调用翻译 API；少数游戏可能读不到', method: '原文隐藏方式', methodOpt: '读取台词并替换原文（推荐）' },
     en: { tHide: 'Hide original', tWait: 'Immersion & wait icon', tOcr: 'Picture recognition', tDiag: 'Diagnostics', trouble: 'Wrong text or nothing happens?', troubleHint: 'Open for: pick another source, restart reading, send feedback', reselect: 'Text misread? Try another source', reselectTip: 'A game can have several places its text comes from (called streams). If the text is garbled or not dialogue, click to let MeguLit pick again',
       advanced: 'More: reading method and source list', check: 'Check the original is hidden', restart: 'Restart reading', stop: 'Stop reading', streams: 'Text sources found in the game', auto: 'Auto-read and replace',
-      autoTip: 'MeguLit reads the lines, matches the game’s text style and replaces the original text', blur: 'Only processes the game picture on this PC and never calls a translation API; a few games may not be readable', method: 'How the original is hidden', methodOpt: 'Read the lines and replace the original (recommended)' },
+      autoTip: 'MeguLit reads the lines, matches the game’s text style and replaces the original text', blurTip: 'Blurring only processes the game picture on this PC and calls no translation API; some games cannot be read. The cover moves with the game and takes no clicks; it does not stop the game from drawing its text', blur: 'Only processes the game picture on this PC and never calls a translation API; a few games may not be readable', method: 'How the original is hidden', methodOpt: 'Read the lines and replace the original (recommended)' },
     ja: { tHide: '原文を隠す', tWait: '没入と待機アイコン', tOcr: '画像認識', tDiag: '診断', trouble: '文字が違う・反応しない？', troubleHint: '開く：別の取得元を選ぶ・読み取りをやり直す・フィードバック', reselect: '文字が違う？別の取得元にする', reselectTip: 'ゲームには文字の取得元（ストリーム）が複数ある場合があります。文字化けや台詞でないときはここで選び直します',
       advanced: '詳細：読み取り方式と取得元一覧', check: '原文が隠れているか確認', restart: '読み取りをやり直す', stop: '読み取りを停止', streams: 'ゲーム内で見つかった取得元', auto: '原文を自動で読み取り・置換',
-      autoTip: '台詞を読み取り、ゲームの書式に合わせて原文を MeguLit の文字に置き換えます', blur: '画面の処理はこのPC内だけで行い、翻訳APIは呼びません。一部のゲームは読み取れないことがあります', method: '原文の隠し方', methodOpt: '台詞を読み取り原文を置き換える（推奨）' }
+      autoTip: '台詞を読み取り、ゲームの書式に合わせて原文を MeguLit の文字に置き換えます', blurTip: 'ぼかしはこの PC 内でゲーム画面を処理するだけで、翻訳 API は呼びません。読み取れないゲームもあります。カバーはゲームに合わせて動き、クリックは受け取りません。ゲーム内の文字描画は止まりません', blur: '画面の処理はこのPC内だけで行い、翻訳APIは呼びません。一部のゲームは読み取れないことがあります', method: '原文の隠し方', methodOpt: '台詞を読み取り原文を置き換える（推奨）' }
   };
   /* 2026-12-03: the wording follows the interface language of the moment. It used to be chosen once, when this module was installed;
      a language that arrived later (the saved preference on a first launch, the language picker in this menu) left these labels in
@@ -63,7 +63,7 @@
     autoLabel.title = T.autoTip; retext(autoLabel, T.auto);
     reselect.title = T.reselectTip; retext(reselect, T.reselect);
     retext(adv.querySelector('summary'), T.advanced); retext(q('[data-hook-check]'), T.check); retext(q('[data-hook-restart]'), T.restart); retext(q('[data-hook-stop]'), T.stop); retext(adv.querySelector('h5'), T.streams);
-    for (const n of document.querySelectorAll('[data-emb-word]')) { const text = T[n.dataset.embWord]; if (text && n.textContent !== text) n.textContent = text; }
+    for (const n of document.querySelectorAll('[data-emb-word]')) { const text = T[n.dataset.embWord]; if (text && n.textContent !== text) n.textContent = text; if (n.dataset.embWord === 'blur' && n.title !== T.blurTip) n.title = T.blurTip; }
     for (const n of document.querySelectorAll('[data-emb-word-method]')) retext(n, T.method);
   }
   function arrange(p) {
@@ -90,7 +90,7 @@
     reword(p);
     /* 3. the grey notes that stacked at the top of the tab */
     for (const s of document.querySelectorAll('.megulit-menu-content small, .megulit-menu-content .megulit-hotkey-hint')) {
-      if (s.textContent.startsWith('局部模糊只在本机')) { s.title = s.textContent; s.dataset.embWord = 'blur'; s.textContent = T.blur; }
+      if (s.textContent.startsWith('局部模糊只在本机')) { s.title = T.blurTip; s.dataset.embWord = 'blur'; s.textContent = T.blur; }
     }
     return true;
   }

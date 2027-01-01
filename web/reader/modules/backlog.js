@@ -375,6 +375,7 @@
  // A LOG button in the Alt+T menu header opens this page; the page is (re)built whenever the menu is.
  function decorate(){const dialog=document.querySelector('.megulit-cn-dialog:not([data-leaving])');if(!dialog)return;const header=dialog.querySelector('.megulit-menu-header');
   if(header&&!header.querySelector('.megulit-menu-close')){const btn=document.createElement('button');btn.type='button';btn.className='megulit-menu-close';btn.dataset.noI18n='';btn.textContent='×';btn.title=t('close');btn.setAttribute('aria-label',t('close'));btn.onclick=e=>{e.stopPropagation();dialog.dispatchEvent(new Event('cancel',{cancelable:true}));};header.append(btn);}
+  {const x=header?.querySelector('.megulit-menu-close');if(x&&x.title!==t('close')){x.title=t('close');x.setAttribute('aria-label',t('close'));}}
   const host=dialog.querySelector('[data-menu-category=log]');if(host&&!host.querySelector('.megulit-log-settings'))settingsPage(host);
   const tab=dialog.querySelector('[data-menu-key=log]');dialog.toggleAttribute('data-log-page',tab?.getAttribute('aria-selected')==='true');}
  new MutationObserver(decorate).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-selected']});decorate();

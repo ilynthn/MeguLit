@@ -31,6 +31,7 @@
 - [text-architecture-marks.md](text-architecture-marks.md) 游戏自己画「・」时的标记处理。遇到圆点、标记问题时读。
 - [hide-layers.md](hide-layers.md) **[权威]** 隐藏原文的各层方案与取舍。原文没藏住或藏过头时读。
 - [self-check-observation-gate.md](self-check-observation-gate.md) 隐藏校准必须有观察数据。改自检或校准时读。
+- [reading-rules.md](reading-rules.md) 拿日志检查阅读层的通用规则（第一句、原文、拼句、缺字、位置）和阈值依据。查毛病、看一批日志时先跑它。
 - [cursor-affordance.md](cursor-affordance.md) 页面光标样式。改光标时读。
 - [cold-audio-state.md](cold-audio-state.md) 冷启动时音频状态恢复。游戏音量被改动时读。
 - [perf-cpu-plan.md](perf-cpu-plan.md) CPU 发热原因与降耗方案。调性能时读。

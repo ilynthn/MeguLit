@@ -21,6 +21,9 @@ mkdir "$stage/source"
 git -C "$repo" archive --format=tar HEAD | tar -xf - -C "$stage/source"
 source_dir="$stage/source"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$stage/target}"
+# Without it a helper only starts on the macOS of the machine that built it. Info.plist names the same version, so an older
+# system says what it needs.
+export MACOSX_DEPLOYMENT_TARGET=12.0
 features=custom-protocol
 name='MeguLit Dev'
 identifier=app.megulit.developer
@@ -53,6 +56,7 @@ plutil -insert CFBundleName -string "$name" "$plist"
 plutil -insert CFBundleExecutable -string MeguLit "$plist"
 plutil -insert CFBundleShortVersionString -string "$version" "$plist"
 plutil -insert CFBundleVersion -string "$version" "$plist"
+plutil -insert LSMinimumSystemVersion -string "$MACOSX_DEPLOYMENT_TARGET" "$plist"
 plutil -insert NSHighResolutionCapable -bool YES "$plist"
 plutil -lint "$plist"
 # mkdir reserves a fresh name even if two builders used the same destination.
