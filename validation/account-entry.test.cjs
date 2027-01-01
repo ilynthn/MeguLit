@@ -89,6 +89,8 @@ test('登录 / 注册弹窗',{skip:!hasEdge&&'Edge not installed',timeout:240000
   assert.match(await said(),/账号或密码不对/);await press('[data-ac-wrong]');assert.equal(await ev(`${D}.querySelector('[data-ac=email]').value`),MAIL,'邮箱带过去');
   await press('[data-ac-tab=login]');await fill({id:MAIL,password:PASSWORD});await go();await closed();assert.equal(await route(),'home','老账号登录后留在原来的页面');
   await until("!document.querySelector('[data-top-me]').classList.contains('is-out')",'顶栏换成头像');
+  await ev("window.__megulitTest.navigate('profile').then(()=>1)");await until("document.querySelector('.pp-body')?.children.length>1",'主页画好');await new Promise(r=>setTimeout(r,800));
+  assert.equal(await ev("!!document.querySelector('.pp-next')"),false,'老账号的主页照旧从资料卡开始，不冒出列表');
  });
  await t.test('忘记密码：一个弹窗里设好新密码',async()=>{
   await start(old());await press('[data-ac-tab=login]');await press('[data-ac-go=forgot]');await fill({email:MAIL,password:'another-pass'});await go();await at('code');await fill({code:'402816'});await closed();

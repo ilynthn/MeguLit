@@ -158,7 +158,7 @@ export async function renderAccount({target,api,locale,esc,toast}){
   status=await api('account_status',{autoSync:false});
   if(!status.configured){target.innerHTML=`<section class="panel"><h2>${t.title}</h2><p class="settings-help">${t.notReady}</p></section>`;return;}
   if(!status.loggedIn){
-   target.innerHTML=`<section class="panel account-login"><h2>${t.title}</h2><p class="settings-help">${t.intro}</p><div class="account-entry"><button type="button" class="primary" data-account-open="signup">${t.signup}</button><button type="button" class="secondary" data-account-open="login">${t.login}</button></div>
+   target.innerHTML=`<section class="panel account-login"><h2>${t.title}</h2><p class="settings-help">${t.intro}</p><div class="account-entry"><button type="button" class="secondary" data-account-open="signup">${t.signup}</button><button type="button" class="secondary" data-account-open="login">${t.login}</button></div>
     <h3 class="settings-label account-kinds">${t.kinds}</h3><p class="settings-help">${t.privacy}</p>${kindRows(status.kinds)}</section>`;
    const chosen=()=>Object.fromEntries([...target.querySelectorAll('[data-kind]')].map(el=>[el.dataset.kind,el.checked]));
    target.querySelectorAll('[data-account-open]').forEach(b=>b.onclick=async()=>{const {openAccountDialog}=await import('./account-dialog.js');openAccountDialog({api,locale,esc,toast,tab:b.dataset.accountOpen,kinds:chosen,onDone:()=>paint()});});

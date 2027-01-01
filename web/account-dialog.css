@@ -23,11 +23,11 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
  & .ac-input{position:relative;grid-column:1/-1}}
 & body dialog.mg-account-dialog :is(.ac-input input,.ac-code){box-sizing:border-box;width:100%;height:44px;min-height:0;margin:0;padding:0 16px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 16%,transparent)!important;border-radius:12px!important;background:color-mix(in srgb,var(--mgc-ink) 6%,transparent)!important;color:var(--mgc-ink)!important;font:400 15px/20px var(--nav-sans)!important;text-align:left;box-shadow:none!important;
  &::placeholder{color:color-mix(in srgb,var(--mgc-ink) 42%,transparent);opacity:1}
- &:focus{outline:none!important;border-color:color-mix(in srgb,var(--lm-gold,#edb56e) 75%,transparent)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--lm-gold,#edb56e) 16%,transparent)!important}}
+ &:focus{outline:none!important;border-color:color-mix(in srgb,var(--ink-gold,#edb56e) 75%,transparent)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--ink-gold,#edb56e) 16%,transparent)!important}}
 & body dialog.mg-account-dialog .ac-input:has(.ac-eye) input{padding-right:64px!important}
 & body .ac-eye{position:absolute;right:4px;top:4px;height:36px;min-height:0;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--mgc-ink-2);font:400 12px/20px var(--nav-sans);cursor:pointer;&:hover{color:var(--mgc-ink)}}
 & body dialog.mg-account-dialog form input.ac-code{height:64px!important;padding:0 0 0 20px!important;text-align:center;font:600 30px/40px var(--nav-sans)!important;letter-spacing:20px!important;font-variant-numeric:tabular-nums}
-& body .ac-link{min-height:0;height:auto;padding:0;border:0;background:none;color:var(--lm-gold,#edb56e);font:500 14px/20px var(--nav-sans);cursor:pointer;
+& body .ac-link{min-height:0;height:auto;padding:0;border:0;background:none;color:var(--ink-gold,#edb56e);font:500 14px/20px var(--nav-sans);cursor:pointer;
  &:hover{text-decoration:underline;text-underline-offset:4px}&:disabled{color:var(--mgc-ink-2);cursor:default;text-decoration:none;opacity:1}}
 & body .ac-public{margin:0;color:var(--mgc-ink-2);font:400 12px/20px var(--nav-sans)}
 & body .ac-error{margin:0;color:var(--mgc-red-hi,#ff9a92);font:400 14px/20px var(--nav-sans);&[hidden]{display:none}}
@@ -58,7 +58,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & body .pp-next-head:last-child{margin:0!important}
 
 /* ---- 设置里没登录：两个按钮，开的是同一个弹窗 ---- */
-& body .account-login .account-entry{display:flex;gap:12px;margin:16px 0 24px;& button{min-width:128px;height:40px;min-height:40px;margin:0;padding:0 24px}}
+& body .account-login .account-entry{display:flex;gap:12px;margin:16px 0 24px;& button{min-width:128px;margin:0!important}}
 
 /* ---- 顶栏：没登录时是字，不是头像 ---- */
 & body .titlebar .top-me.is-out{height:24px!important;padding:0 12px!important;border:1px solid color-mix(in srgb,var(--t1,#f1e0d2) 34%,transparent)!important;border-radius:999px!important;background:color-mix(in srgb,var(--t1,#f1e0d2) 12%,transparent)!important;color:var(--t1,#f1e0d2)!important;max-width:none;
@@ -69,7 +69,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & body .pp-join{display:grid;gap:16px;padding:8px 0;font-family:var(--nav-sans);
  & h2{margin:0;color:var(--mgc-ink);font:700 22px/32px var(--nav-sans);letter-spacing:0}
  & ul{display:grid;gap:12px;margin:0;padding:0;list-style:none}
- & li{margin:0;padding:0 0 0 20px;border:0;background:none;position:relative;color:var(--mgc-ink);font:400 15px/24px var(--nav-sans);&::before{content:"";position:absolute;left:0;top:10px;width:6px;height:6px;border-radius:50%;background:var(--lm-gold,#edb56e)}}
+ & li{margin:0;padding:0 0 0 20px;border:0;background:none;position:relative;color:var(--mgc-ink);font:400 15px/24px var(--nav-sans);&::before{content:"";position:absolute;left:0;top:10px;width:6px;height:6px;border-radius:50%;background:var(--ink-gold,#edb56e)}}
  & .pp-join-go{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
  & .pp-join-go button{width:100%;height:44px!important;min-height:44px!important;border-radius:999px!important;font:600 15px/20px var(--nav-sans)!important;letter-spacing:0!important}
  & .pp-join-go .ac-tone{border:1px solid var(--mgc-glass-line)!important;background:transparent!important;color:var(--mgc-ink)!important;font:600 15px/20px var(--nav-sans)!important;cursor:pointer;&:hover{background:color-mix(in srgb,var(--mgc-ink) 8%,transparent)!important}}

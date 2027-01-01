@@ -51,8 +51,9 @@ export async function loadNextSteps(api){
   words>0&&account?.webSync&&account.kinds?.words&&!seen('sync')&&'sync',!seen('board')&&'board'].filter(Boolean).slice(0,MAX-local.length);
  return [...mine,...local];
 }
-/* 画进 box；act(id) 带人去做那件事。没有可列的就空着 */
+/* 画进 box；act(id) 带人去做那件事。没有可列的就空着；早就有账号、没在这台电脑上注册过的人不列，主页照旧从资料卡开始 */
 export async function mountNextSteps(box,{api,locale,esc,act}){
+ if(typeof state().folded!=='boolean'){box.replaceChildren();return;}
  const t=T[locale]||T.zh,ids=await loadNextSteps(api);if(!box.isConnected)return;
  if(!ids.length){box.replaceChildren();return;}
  const row=id=>`<li class="an-step" data-step="${id}"><span class="an-text"><b>${esc(t[id][0])}</b><small>${esc(t[id][1])}</small></span><button type="button" class="secondary" data-step-go="${id}">${esc(t[id][2])}</button></li>`;
