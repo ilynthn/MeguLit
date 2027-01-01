@@ -4,7 +4,8 @@
    作品编号 video-<16 位十六进制>，由来源算出，同一部重复添加还是同一条。移出库只打 removed_at，再加回来时看到哪里还在。
    listed：0 是只在服务器上点开看过介绍、还没播也没加入库的，库里不列。guess：从文件名认出的片名，用来查资料、建议归到一起。
    joined：用户归进来的一集（链接），重新扫文件夹时不删它。
-   layout：这部作品的字幕怎么显示（几种语言、放哪里、底色），空的跟着上一部。
+   layout：这部作品的字幕怎么显示（哪几种语言、怎么排、放哪里、底色），空的跟着上一部。
+   video_subtitles.role：file:… 是用户载入的一份字幕（以前是 study / assist / third），前面带 off: 的是他又不勾了的；inside:… 是取全过的内嵌字幕。
    form：anime / series / film，认不出是空的，用户能改。study：这部作品用户选的学习语言，空的跟着字幕走。
    ref 是来源自己的定位（本地路径、服务器里的编号），只在服务里用，不交给页面。 */
 const crypto = require('node:crypto');
@@ -172,31 +173,45 @@ function saveCover(db, id, cover, { replace = false } = {}) {
   const work = row(db, id);
   if (!work.cover || replace) db.prepare('UPDATE video_works SET cover=? WHERE id=?').run(cover, work.id);
 }
-/* 记住的显示方式：只收认得的几项 */
-const LAYOUT = { mode: ['main', 'dual', 'triple', 'peek', 'none'], place: ['bottom', 'split'], back: ['none', 'shade', 'glass'], assist: ['', 'auto', 'off'], third: ['', 'auto', 'off'] };
-/* 2027-01-01 起译文默认大了一点、不再整行变淡。以前存的是整套，没动过的旧默认值不算用户调过；looks 标着按现在这样存的 */
-const OLD_LOOK = { assistSize: 60, thirdSize: 50, assistFade: 88, thirdFade: 70 };
-const NUMBERS = { lift: [-20, 80], assistSize: [30, 100], thirdSize: [30, 100], assistFade: [20, 100], thirdFade: [20, 100] };
-function saveLayout(db, id, given) {
-  const out = { looks: 2 };
-  for (const [name, allowed] of Object.entries(LAYOUT)) if (allowed.includes(given?.[name])) out[name] = given[name];
-  for (const [name, [low, high]] of Object.entries(NUMBERS)) if (Number.isFinite(given?.[name])) out[name] = Math.max(low, Math.min(high, given[name]));
-  if (typeof given?.swapped === 'boolean') out.swapped = given.swapped;
-  db.prepare('UPDATE video_works SET layout=? WHERE id=?').run(JSON.stringify(out), row(db, id).id);
-  return { layout: out };
+/* 记住的显示方式：放哪里、底色、眼下是全显示还是只看第一行；lines 是显示哪几行字幕，从上到下，没有上限。
+   一行：{ language, name } 是一条轨，{ language, auto } 是翻成这种语言的自动翻译；size、fade、peek 是这一行自己的样子，没写的用默认的 */
+const LAYOUT = { view: ['all', 'first', 'none'], place: ['bottom', 'split'], back: ['none', 'shade', 'glass'] }, SLOTS = ['study', 'native', 'other'], MAX_LINES = 60;
+const NUMBERS = { lift: [-20, 80] }, STYLE = { size: [30, 150], fade: [20, 100] };
+const within = (given, limits) => Object.fromEntries(Object.entries(limits).filter(([name]) => Number.isFinite(given?.[name])).map(([name, [low, high]]) => [name, Math.max(low, Math.min(high, given[name]))]));
+const lineOf = one => ({ ...(SLOTS.includes(one?.slot) && { slot: one.slot }), ...(typeof one?.language === 'string' && { language: clip(one.language, 63) }), ...(one?.auto === true && { auto: true }), ...(typeof one?.name === 'string' && { name: clip(one.name, 200) }), ...within(one, STYLE), ...(one?.peek === true && { peek: true }) });
+/* 2027-01-01 以前最多三行：原文、译文、第三种语言，各有自己的几项，显示几行由 mode 定。读的时候换成上面那种单子，数据库里的原样不动，用户下次改了才存新的。
+   没动过的默认值不算用户调过（更早的版本默认值还不一样，looks 不是 2 的就是）。看不懂的当没存过 */
+const WAS = { assistSize: 64, thirdSize: 64, assistFade: 100, thirdFade: 87 }, OLDER = { assistSize: 60, thirdSize: 50, assistFade: 88, thirdFade: 70 };
+function fromRoles(saved) {
+  const { mode = 'dual', assist, third } = saved, value = name => saved[name] === WAS[name] || saved.looks !== 2 && saved[name] === OLDER[name] ? undefined : saved[name];
+  const row = (name, slot, set) => lineOf({ slot: set === 'auto' ? 'native' : slot, auto: set === 'auto', size: value(name + 'Size'), fade: value(name + 'Fade'), peek: mode === 'peek' });
+  const second = assist === 'off' ? [] : [row('assist', 'native', assist)], last = third !== 'off' && ['triple', 'peek'].includes(mode) ? [row('third', 'other', third)] : [];
+  return { view: { main: 'first', none: 'none' }[mode] || 'all', lines: [{ slot: 'study' }, ...(saved.swapped ? [...last, ...second] : [...second, ...last])] };
+}
+function readLayout(text) {
+  let saved; try { saved = JSON.parse(text); } catch { return {}; }
+  if (!saved || typeof saved !== 'object') return {};
+  const out = { ...Object.fromEntries(Object.entries(LAYOUT).filter(([name, allowed]) => allowed.includes(saved[name])).map(([name]) => [name, saved[name]])), ...within(saved, NUMBERS) };
+  return Array.isArray(saved.lines) ? { ...out, lines: saved.lines.slice(0, MAX_LINES).map(lineOf) } : { ...out, ...fromRoles(saved) };
 }
 function layoutOf(db, id) {
-  const own = row(db, id).layout || db.prepare("SELECT layout FROM video_works WHERE layout<>'' ORDER BY opened_at DESC LIMIT 1").get()?.layout;
-  const saved = own ? JSON.parse(own) : {};
-  if (saved.looks !== 2) for (const [name, value] of Object.entries(OLD_LOOK)) if (saved[name] === value) delete saved[name];
-  return saved;
+  const text = row(db, id).layout || db.prepare("SELECT layout FROM video_works WHERE layout<>'' ORDER BY opened_at DESC LIMIT 1").get()?.layout;
+  return text ? readLayout(text) : {};
 }
+const writeLayout = (db, id, layout) => { db.prepare('UPDATE video_works SET layout=? WHERE id=?').run(JSON.stringify(layout), row(db, id).id); return { layout }; };
+/* 页面只交放哪里、底色这几项，哪几行不归它管 */
+function saveLayout(db, id, given) {
+  const { lines } = layoutOf(db, id), out = {};
+  for (const [name, allowed] of Object.entries(LAYOUT)) if (allowed.includes(given?.[name])) out[name] = given[name];
+  return writeLayout(db, id, { ...out, ...within(given, NUMBERS), ...(lines && { lines }) });
+}
+const saveLines = (db, id, lines) => writeLayout(db, id, { ...layoutOf(db, id), lines: lines.slice(0, MAX_LINES).map(lineOf) });
 function saveSubtitle(db, id, episodeKey, role, name, language, cues, signs = []) {
   db.prepare(`INSERT INTO video_subtitles(work_id,episode_id,role,name,language,cues,updated_at) VALUES(?,?,?,?,?,?,?)
     ON CONFLICT(work_id,episode_id,role) DO UPDATE SET name=excluded.name,language=excluded.language,cues=excluded.cues,updated_at=excluded.updated_at`)
     .run(id, episodeKey, role, clip(name, 200), language, JSON.stringify({ cues, signs }), now());
 }
-function dropSubtitle(db, id, episodeKey, role) { db.prepare('DELETE FROM video_subtitles WHERE work_id=? AND episode_id=? AND role=?').run(id, episodeKey, role); }
+const moveSubtitle = (db, id, episodeKey, role, next) => db.prepare('UPDATE OR REPLACE video_subtitles SET role=? WHERE work_id=? AND episode_id=? AND role=?').run(next, id, episodeKey, role);
 function subtitles(db, id, episodeKey) {
   const out = {};
   for (const one of db.prepare('SELECT role,name,language,cues FROM video_subtitles WHERE work_id=? AND episode_id=?').all(id, episodeKey)) out[one.role] = { name: one.name, language: one.language, ...JSON.parse(one.cues) };
@@ -267,4 +282,4 @@ function remove(db, id) {
 }
 const exists = (db, id) => !!ensure(db).prepare('SELECT 1 FROM video_works WHERE id=? AND removed_at IS NULL').get(id);
 
-module.exports = { saveTitles, parts, recent, open, called, join, suggestion, keepApart, relocate, usesLink, links, watched, saveInfo, saveStill, still, saveForm, saveLayout, layoutOf, saveStudy, lastStudy, list, episodeId, ensure, row, episode, save, shelf, detail, progress, saveProgress, saveOffset, saveCover, saveSubtitle, dropSubtitle, subtitles, relink, linked, rename, remove, exists, resume, workId };
+module.exports = { saveTitles, parts, recent, open, called, join, suggestion, keepApart, relocate, usesLink, links, watched, saveInfo, saveStill, still, saveForm, saveLayout, saveLines, layoutOf, saveStudy, lastStudy, list, episodeId, ensure, row, episode, save, shelf, detail, progress, saveProgress, saveOffset, saveCover, saveSubtitle, moveSubtitle, subtitles, relink, linked, rename, remove, exists, resume, workId };

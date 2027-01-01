@@ -58,6 +58,12 @@ class StreamCodepage{
   return {...none,text:r.text,repaired:true,locked,pair:r.pair};}
  mode(stream){return this.streams.get(String(stream||''))?.mode||'';}
 }
+/* the game's own UTF-8 text decoded with the system code page (EmbedTextPolicy.Misdecoded, the same rule): kana and Japanese punctuation
+   start E3 80-83, 縲 縺 繧 繝 in Shift-JIS, 銆 銇 銈 銉 in GBK; decoded wrong twice, 邵 or 郢 and a half-width kana. Even a wide hook can
+   hand such a copy over (Fate/stay night REMASTERED decodes its script both ways). */
+function misdecoded(text){
+ const t=String(text||''),count=r=>(t.match(r)||[]).length,leads=count(/[縲縺繧繝銆銇銈銉]/g);
+ return count(/[邵郢][\uff61-\uff9f]/g)>=2||leads*7>=t.length&&(leads>=3||leads===2&&/[\uff61-\uff9f]/.test(t));}
 /* text no one should read or translate: replacement characters, control codes, Chinese read as Shift-JIS (kanji mixed
    with half-width katakana and boxes), Japanese read with the wrong code page, UTF-8 read as Latin-1. controls:false for hook text,
    where engines may still carry their own control markup. */
@@ -66,6 +72,7 @@ function garbledSource(text,{controls=true,noise=true}={}){
  const bad=(t.match(controls?/[\ufffd\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g:/\ufffd/g)||[]).length;if(bad>=2||(bad&&bad>=l.length*.1))return true;if(!l.length)return false;
  /* Shift-JIS read as Big5 lands in the private use area (user-defined code points); a game's own gaiji are only a few */
  const pua=(t.match(/[-]/g)||[]).length;if(pua>=3&&pua>=l.length*.3)return true;
+ if(misdecoded(t))return true;
  /* UTF-8 kana (E3 81-83 ..) read as GBK starts 銇 銈 銉, read as Shift-JIS 縺 繧 繝: rare characters in real text */
  const kanaLeads=(t.match(/[銇銈銉縺繧繝]/g)||[]).length;if(kanaLeads>=3&&kanaLeads>=l.length*.15)return true;
  if((t.match(/[\uff61-\uff9f\u25a1]/g)||[]).length>=3&&(t.match(/[\u4e00-\u9fff]/g)||[]).length>=4)return true;
@@ -141,4 +148,4 @@ const CONTROLS=/スライダー?|ボタン|タブ|つまみ|ツマミ|チェッ�
 function controlNames(text){
  const s=String(text||'').normalize('NFC').replace(/[\s、,・/]+/g,''),names=s.match(CONTROLS)||[];
  return names.length>=4&&new Set(names).size>=2&&s.split(CONTROLS).every((p,i,all)=>i===all.length-1&&names.length<8?!p:/^[ァ-ヶー一-龠々A-Za-zＡ-Ｚａ-ｚ0-9]{0,10}$/.test(p));}
-module.exports={controlNames,warmUp,repairMojibake,repairShiftJisAsGbk,StreamCodepage,garbledSource,noiseLine,printfTemplate,metaReply,foreignScript,fontNames,buttonNames,fileNames,resourceName};
+module.exports={misdecoded,controlNames,warmUp,repairMojibake,repairShiftJisAsGbk,StreamCodepage,garbledSource,noiseLine,printfTemplate,metaReply,foreignScript,fontNames,buttonNames,fileNames,resourceName};

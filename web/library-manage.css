@@ -37,8 +37,6 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
   background: linear-gradient(to bottom, transparent 0, transparent 24%, color-mix(in srgb, var(--lm-ground) 72%, transparent) 62%, color-mix(in srgb, var(--lm-ground) 90%, transparent) 100%); color: var(--mgc-ink, #f0e5da); font-family: var(--nav-sans); }
 .main.field-manage #library-results.lib-manage { padding: 0; transition: grid-template-columns 220ms var(--lm-ease); }
 @media (prefers-reduced-motion: reduce) { .main.field-list.field-manage:not(.field-selecting) > .field-search, .main.field-manage #library-results.lib-manage { transition: none; } }
-/* unify.css 给非首页的 #main 顶部加了 22px 透明渐变遮罩，会把左栏顶部淡成透明，自定义背景从那里透出来像一条漏光（店主 12-16）；库不要这个遮罩 */
-.workspace > .main.field-manage { -webkit-mask-image: none !important; mask-image: none !important; }
 /* 库的光晕画在 stage-cover 里：铺满这一层，不沿用标题栏那套 top 定位，否则在「最近」下面切出一条横线 */
 .workspace > .stage-cover > .grimoire-glow { position: absolute; inset: 0; height: auto; }
 .lib-manage.lm-entering > * { animation: lm-in 360ms var(--lm-ease) both; }

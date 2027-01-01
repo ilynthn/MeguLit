@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Self-test for MeguLitGpu32/64.dll (hide layer 4). Usage: host.exe <dll> <d3d9-up|d3d9-vb|d3d9-ivb|d3d9-quad4|d3d9-decl|d3d11|d3d11-index|gl|gl-ff|gdi> [png prefix]
+// Self-test for MeguLitGpu32/64.dll (hide layer 4). Usage: host.exe <dll> <d3d9-up|d3d9-vb|d3d9-ivb|d3d9-quad4|d3d9-decl|d3d11|d3d11-index|d3d11-bytes|d3d11-floats|d3d11-plain|gl|gl-ff|gdi> [png prefix]
 // The host plays the game and HookBridge at once: it renders a scene (one full-screen quad), a "name" (3 glyph quads
 // above the text box) and an 8-character dialogue line (8 glyph quads in a row) from one glyph atlas, loads the DLL
 // after its device exists (like a late injection), and talks to it over the real pipes.
@@ -116,6 +116,14 @@ static bool InitDecl() {
 // coordinate float2 in the last 8 bytes of the stride).
 static ID3D11Device *D11; static ID3D11DeviceContext *C11; static IDXGISwapChain *Sc; static ID3D11RenderTargetView *Rtv; static ID3D11Buffer *Vb11; static ID3D11ShaderResourceView *AtlasV, *SceneV; static ID3D11Texture2D *Stage; static ID3D11Buffer *Ib11; static bool Index11;
 struct V2 { float x, y, u, v; };
+// Wider vertices, as games write them: position of three, a normal, a colour, texture coordinates. Nobody tells the DLL which floats are which.
+// d3d11-bytes: うたわれるもの 散りゆく者への子守唄（传颂之物 致逝者的摇篮曲）, whose normals hold whatever was in memory; d3d11-floats: a colour of four floats; d3d11-plain: none.
+static UINT Stride11 = sizeof(V2);
+static std::vector<unsigned char> Wide11(const std::vector<V2> &v) {
+ std::vector<unsigned char> o(v.size() * Stride11); for (size_t i = 0; i < v.size(); i++) { unsigned char *p = &o[i * Stride11]; const float z = 0, up[3] = { 0, 0, 1 }, ink[4] = { 37 / 255.f, 15 / 255.f, 24 / 255.f, 1 };
+  memcpy(p, &v[i].x, 8); memcpy(p + Stride11 - 8, &v[i].u, 8); if (Stride11 == sizeof(V2)) continue; memcpy(p + 8, &z, 4); memcpy(p + 12, up, 12);
+  if (Stride11 == 36) { const DWORD left[3] = { 0x4800ff52, 0xff3e00ff, 0x04a43400 }; memcpy(p + 12, left, 12); const unsigned char c[4] = { 37, 15, 24, 255 }; memcpy(p + 24, c, 4); } else if (Stride11 == 48) memcpy(p + 24, ink, 16); }
+ return o; }
 // Time the game's Unmap with the observer attached. Compare against an ordinary read
 // from the same driver mapping so the result also makes sense on WARP and UMA.
 static void CheckUploadFrameBudget() {
@@ -160,7 +168,7 @@ static void CheckUploadFrameBudget() {
   Check(unmaps[3] < (std::max)(8.0, reads[3] * 0.5), "Unmap avoids the write-combined read stall");
 }
 static void Q11(std::vector<V2> &o, float x, float y, float w, float h, float u0, float v0, float u1, float v1) { auto nx = [](float p) { return p / W * 2 - 1; }; auto ny = [](float p) { return 1 - p / H * 2; }; V2 a = { nx(x), ny(y), u0, v0 }, b = { nx(x + w), ny(y), u1, v0 }, c = { nx(x), ny(y + h), u0, v1 }, d = { nx(x + w), ny(y + h), u1, v1 }; o.insert(o.end(), { a, b, c, b, d, c }); }
-static void Draw11(const std::vector<V2> &v) { D3D11_MAPPED_SUBRESOURCE m; C11->Map(Vb11, 0, D3D11_MAP_WRITE_DISCARD, 0, &m); memcpy(m.pData, v.data(), v.size() * sizeof(V2)); C11->Unmap(Vb11, 0); if (Ib11) C11->DrawIndexed((UINT)v.size(), 0, 0); else C11->Draw((UINT)v.size(), 0); }
+static void Draw11(const std::vector<V2> &v) { D3D11_MAPPED_SUBRESOURCE m; C11->Map(Vb11, 0, D3D11_MAP_WRITE_DISCARD, 0, &m); { const std::vector<unsigned char> w = Wide11(v); memcpy(m.pData, w.data(), w.size()); } C11->Unmap(Vb11, 0); if (Ib11) C11->DrawIndexed((UINT)v.size(), 0, 0); else C11->Draw((UINT)v.size(), 0); }
 static void FrameD3D11(int first, DWORD *pixels) {
  float clear[4] = { 0, 0, 0, 1 }; C11->OMSetRenderTargets(1, &Rtv, NULL); C11->ClearRenderTargetView(Rtv, clear);
  D3D11_VIEWPORT vp = { 0, 0, (float)W, (float)H, 0, 1 }; C11->RSSetViewports(1, &vp);
@@ -183,14 +191,14 @@ static bool Init11() {
  const char *src = "Texture2D t:register(t0);SamplerState s:register(s0);struct V{float4 p:SV_Position;float2 u:TEXCOORD0;};V vs(float2 p:POSITION,float2 u:TEXCOORD0){V o;o.p=float4(p,0,1);o.u=u;return o;}float4 ps(V i):SV_Target{return t.Sample(s,i.u);}";
  ID3DBlob *vb = NULL, *pb = NULL; if (FAILED(D3DCompile(src, strlen(src), NULL, NULL, NULL, "vs", "vs_4_0", 0, 0, &vb, NULL)) || FAILED(D3DCompile(src, strlen(src), NULL, NULL, NULL, "ps", "ps_4_0", 0, 0, &pb, NULL))) return false;
  ID3D11VertexShader *v; ID3D11PixelShader *p; D11->CreateVertexShader(vb->GetBufferPointer(), vb->GetBufferSize(), NULL, &v); D11->CreatePixelShader(pb->GetBufferPointer(), pb->GetBufferSize(), NULL, &p);
- D3D11_INPUT_ELEMENT_DESC e[] = { { "POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 }, { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 8, D3D11_INPUT_PER_VERTEX_DATA, 0 } };
+ D3D11_INPUT_ELEMENT_DESC e[] = { { "POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 }, { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, Stride11 - 8, D3D11_INPUT_PER_VERTEX_DATA, 0 } };
  ID3D11InputLayout *l; D11->CreateInputLayout(e, 2, vb->GetBufferPointer(), vb->GetBufferSize(), &l);
- D3D11_BUFFER_DESC b = {}; b.ByteWidth = 64 * 6 * sizeof(V2); b.Usage = D3D11_USAGE_DYNAMIC; b.BindFlags = D3D11_BIND_VERTEX_BUFFER; b.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE; D11->CreateBuffer(&b, NULL, &Vb11);
+ D3D11_BUFFER_DESC b = {}; b.ByteWidth = 64 * 6 * Stride11; b.Usage = D3D11_USAGE_DYNAMIC; b.BindFlags = D3D11_BIND_VERTEX_BUFFER; b.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE; D11->CreateBuffer(&b, NULL, &Vb11);
  D3D11_SAMPLER_DESC smp = {}; smp.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT; smp.AddressU = smp.AddressV = smp.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP; smp.MaxLOD = D3D11_FLOAT32_MAX; ID3D11SamplerState *ss; D11->CreateSamplerState(&smp, &ss);
  D3D11_BLEND_DESC bl = {}; bl.RenderTarget[0].BlendEnable = TRUE; bl.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA; bl.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA; bl.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD; bl.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE; bl.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO; bl.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD; bl.RenderTarget[0].RenderTargetWriteMask = 15; ID3D11BlendState *bs; D11->CreateBlendState(&bl, &bs);
  // d3d11-index: every batch goes through one 0,1,2,3... index list the game filled before the DLL arrived
  if (Index11) { USHORT order[64 * 6]; for (int i = 0; i < 64 * 6; i++) order[i] = (USHORT)i; D3D11_BUFFER_DESC ib = {}; ib.ByteWidth = sizeof order; ib.Usage = D3D11_USAGE_IMMUTABLE; ib.BindFlags = D3D11_BIND_INDEX_BUFFER; D3D11_SUBRESOURCE_DATA is = { order, 0, 0 }; if (FAILED(D11->CreateBuffer(&ib, &is, &Ib11))) return false; C11->IASetIndexBuffer(Ib11, DXGI_FORMAT_R16_UINT, 0); }
- UINT stride = sizeof(V2), off = 0; C11->IASetInputLayout(l); C11->IASetVertexBuffers(0, 1, &Vb11, &stride, &off); C11->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); C11->VSSetShader(v, NULL, 0); C11->PSSetShader(p, NULL, 0); C11->PSSetSamplers(0, 1, &ss); float f[4] = {}; C11->OMSetBlendState(bs, f, 0xFFFFFFFF);
+ UINT stride = Stride11, off = 0; C11->IASetInputLayout(l); C11->IASetVertexBuffers(0, 1, &Vb11, &stride, &off); C11->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); C11->VSSetShader(v, NULL, 0); C11->PSSetShader(p, NULL, 0); C11->PSSetSamplers(0, 1, &ss); float f[4] = {}; C11->OMSetBlendState(bs, f, 0xFFFFFFFF);
  AtlasV = Tex11(256, true); SceneV = Tex11(64, false); return true;
 }
 
@@ -208,7 +216,9 @@ GLX(void, glAttachShader, (GLuint, GLuint)) GLX(void, glLinkProgram, (GLuint)) G
 GLX(void, glGenBuffers, (GLsizei, GLuint *)) GLX(void, glBindBuffer, (GLenum, GLuint)) GLX(void, glBufferData, (GLenum, ptrdiff_t, const void *, GLenum))
 GLX(void, glVertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *)) GLX(void, glEnableVertexAttribArray, (GLuint)) GLX(void, glActiveTexture, (GLenum)) GLX(GLint, glGetUniformLocation, (GLuint, const GLchar *)) GLX(void, glUniform1i, (GLint, GLint)) GLX(void, glDisableVertexAttribArray, (GLuint))
 static HDC GlDc; static GLuint GlAtlas, GlScene, GlProgId, GlVbo, GlFbo, GlColor, GlBatchId;
-static GLuint GlTex(int size, bool atlas) { std::vector<DWORD> px(size * size); for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) { int cx = x % 32, cy = y % 32; px[y * size + x] = !atlas ? 0xFF800000 : (cx >= 4 && cx < 28 && cy >= 4 && cy < 28) ? 0xFFFFFFFF : 0; }
+// gl-lean: the letters stand in the upper left of their cells, as in a font with room for an outline to the right and below
+static int Lean = 0;
+static GLuint GlTex(int size, bool atlas) { std::vector<DWORD> px(size * size); for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) { int cx = (x + Lean) % 32, cy = (y + Lean) % 32; px[y * size + x] = !atlas ? 0xFF800000 : (cx >= 4 && cx < 28 && cy >= 4 && cy < 28) ? 0xFFFFFFFF : 0; }
  GLuint t; glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data()); return t; }
 struct V4 { float x, y, u, v; };
 static void GlQuad(std::vector<V4> &o, float x, float y, float w, float h, float u0, float v0, float u1, float v1, bool ndc) {
@@ -269,7 +279,7 @@ static void Pixels(int first, bool textShown, const char *label) {
 static bool WaitFor(const char *needle, int first, int frames, std::string *out = nullptr) { for (int i = 0; i < frames; i++) { if (Has(needle, out)) return true; Frame(first, nullptr); } return Has(needle, out); }
 static bool RectsOk(const std::string &r) {
  size_t a = r.find("rects="); if (a == std::string::npos) return false; a += 6; int ok = 0;
- for (int i = 0; i < 8; i++) { float x, y, w, h; if (sscanf_s(r.c_str() + a, "%f,%f,%f,%f", &x, &y, &w, &h) != 4) return false; if (fabsf(x - TextX(i)) <= 2 && fabsf(y - GY) <= 2 && fabsf(w - GS) <= 2 && fabsf(h - GS) <= 2) ok++; a = r.find(';', a); if (i < 7 && a == std::string::npos) return false; a++; }
+ for (int i = 0; i < 8; i++) { float x, y, w, h; if (sscanf_s(r.c_str() + a, "%f,%f,%f,%f", &x, &y, &w, &h) != 4) return false; if (fabsf(x + Lean * 0.75f - TextX(i)) <= 2 && fabsf(y + Lean * 0.75f - GY) <= 2 && fabsf(w - GS) <= 2 && fabsf(h - GS) <= 2) ok++; a = r.find(';', a); if (i < 7 && a == std::string::npos) return false; a++; }
  return ok == 8;
 }
 static bool WaitForReplay(const wchar_t *path) {
@@ -283,7 +293,7 @@ static bool WaitForReplay(const wchar_t *path) {
 
 int wmain(int argc, wchar_t **argv) {
  if (argc < 3 || argc > 4) {
-  printf("usage: host <dll> <d3d9-up|d3d9-vb|d3d9-ivb|d3d9-quad4|d3d9-decl|d3d11|d3d11-index|gl|gl-ff|gdi> [new replay file]\n");
+  printf("usage: host <dll> <d3d9-up|d3d9-vb|d3d9-ivb|d3d9-quad4|d3d9-decl|d3d11|d3d11-index|d3d11-bytes|d3d11-floats|d3d11-plain|gl|gl-ff|gdi> [new replay file]\n");
   return 2;
  }
  const wchar_t *replay = argc == 4 ? argv[3] : nullptr;
@@ -291,7 +301,7 @@ int wmain(int argc, wchar_t **argv) {
   puts("FAIL could not reserve a new replay path");
   return 1;
  }
- char m[32]; WideCharToMultiByte(CP_UTF8, 0, argv[2], -1, m, sizeof m, NULL, NULL); Mode = m; if (Mode == "d3d11-index") { Index11 = true; Mode = "d3d11"; } printf("mode %s (%d-bit)\n", m, (int)sizeof(void *) * 8);
+ char m[32]; WideCharToMultiByte(CP_UTF8, 0, argv[2], -1, m, sizeof m, NULL, NULL); Mode = m; if (Mode == "d3d11-index") { Index11 = true; Mode = "d3d11"; } if (Mode == "gl-lean") { Lean = 4; Mode = "gl"; } if (Mode == "d3d11-bytes") Stride11 = 36; else if (Mode == "d3d11-floats") Stride11 = 48; else if (Mode == "d3d11-plain") Stride11 = 32; if (Stride11 != sizeof(V2)) Mode = "d3d11"; printf("mode %s (%d-bit)\n", m, (int)sizeof(void *) * 8);
  WNDCLASSW wc = {}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = GetModuleHandleW(NULL); wc.lpszClassName = L"GpuHideTest"; RegisterClassW(&wc);
  Win = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"gpu hide test", WS_POPUP, -32000, -32000, W, H, NULL, NULL, wc.hInstance, NULL); // never shown
  if (Mode == "gdi") { DWORD *ab; AtlasDc = Dib(256, 256, &ab); for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) { int cx = x % 32, cy = y % 32; ab[y * 256 + x] = (cx >= 4 && cx < 28 && cy >= 4 && cy < 28) ? 0xFFFFFF : 0; } BackDc = Dib(W, H, &BackBits); }
@@ -320,13 +330,16 @@ int wmain(int argc, wchar_t **argv) {
  if (Mode == "d3d11") CheckUploadFrameBudget();
  if (Index11) SendCtl("OPT indexRead 1");
  if (Mode == "gl-batch") SendCtl("OPT targetMap 1");
+ if (Mode == "d3d11") SendCtl("OPT ink 1");
+ if (Mode == "gl") SendCtl("OPT pageAdds 1");
  // 1. learn
  SendCtl(u8"LINE 吾輩は猫である。");
- std::string r; Check(WaitFor("ToMe_GPUHIDE learn", 0, 60, &r), "line 1: text area learned"); Check(WaitFor("ToMe_CHARS engine=gpu line=1 hidden=0", 0, 30, &r) && RectsOk(r), "line 1: 8 rects at the drawn places, hidden=0");
+ std::string r; Check(WaitFor("ToMe_GPUHIDE learn", 0, 60, &r), "line 1: text area learned"); Check(WaitFor("ToMe_CHARS engine=gpu line=1 hidden=0", 0, 30, &r) && (Lean /* can be told before the sheet was looked at; hidden=1 below cannot */ || RectsOk(r)), "line 1: 8 rects at the drawn places, hidden=0");
  Check(WaitFor("ToMe_CHARS engine=gpu line=1 hidden=1", 0, 30), "line 1: hidden from the frame after it was learned"); Pixels(0, false, "line 1 (after learning)");
  // 2. hide
  SendCtl(u8"LINE 前は　まだ無い。！");
  Check(WaitFor("ToMe_GPUHIDE hit seq=2", 8, 30), "line 2: hit reported"); Check(WaitFor("ToMe_CHARS engine=gpu line=2 hidden=1", 8, 30, &r) && RectsOk(r), "line 2: hidden=1 with 8 rects at the drawn places");
+ if (Mode == "d3d11") { const bool inked = Stride11 == 36 || Stride11 == 48; Check((r.find(" color=250f18 ") != std::string::npos) == inked && (r.find(" color=") != std::string::npos) == inked, inked ? "line 2: in the colour the game gives its letters" : "line 2: letters without a colour of their own say none"); }
  Pixels(8, false, "line 2 (hidden)");
  // 3. off
  SendCtl("OFF"); for (int i = 0; i < 3; i++) Frame(16, nullptr); Pixels(16, true, "after OFF");

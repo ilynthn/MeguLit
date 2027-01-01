@@ -37,6 +37,7 @@
 #include <cstring>
 #include <cmath>
 #include "MinHook.h"
+#include "ModuleReturn.h"
 #include "AliceDrawSig.h"
 extern void (*MeguLitVmMessage)(const char *text, size_t size);   // texthook.cc
 extern volatile LONG MeguLitVmHooked;                          // texthook.cc
@@ -545,15 +546,17 @@ namespace AliceDraw
     struct Cover { int sp, z; long x, y, w, h; bool alpha; };
     static Cover Over[32]; static int N = 0;
     static DWORD At = 0;
-    static void Load(HMODULE m)
+    // the library's calls stay known when the game loads it again
+    static void Load(HMODULE m, volatile LONG *returned)
     {
       const struct { const char *name; void **to; } calls[] = {
         {"SP_IsUsing", (void **)&Using}, {"SP_GetShow", (void **)&Show}, {"SP_GetZ", (void **)&Z}, {"SP_GetBlendRate", (void **)&Rate},
         {"SP_GetDrawMethod", (void **)&Method}, {"SP_ExistAlpha", (void **)&ExistAlpha}, {"SP_GetPosX", (void **)&X}, {"SP_GetPosY", (void **)&Y},
         {"SP_GetWidth", (void **)&W}, {"SP_GetHeight", (void **)&H}, {"SP_GetAMapValue", (void **)&AlphaAt}};
       bool all = true;
-      for (const auto &c : calls) all = (*c.to = (void *)GetProcAddress(m, c.name)) != nullptr && all;
+      for (const auto &c : calls) { all = (*c.to = (void *)GetProcAddress(m, c.name)) != nullptr && all; ModuleReturn::Follow(c.to, returned); }
       Count = all ? (int(__cdecl *)())GetProcAddress(m, "SP_Count") : nullptr;
+      ModuleReturn::Follow((void **)&Count, returned);
     }
     static bool Due() { if (!Count || GetTickCount() - At < 100) return false; At = GetTickCount(); return true; }
     // the opaque sprites above `low` that are not the message's own
@@ -615,7 +618,7 @@ namespace AliceDraw
     static FT SetText = nullptr;
     typedef int(__cdecl *F3)(int, int, int);
     static F3 SetDash = nullptr;
-    static volatile LONG Ready = 0;
+    static volatile LONG Ready = 0, Returned = 0;   // Returned: the library was loaded again, no sprite of before is in it
     static int Tries = 0;
     // the parts library's routine, with the roles as its function numbers
     static bool __cdecl Named(int role, void **argv, void *ret)
@@ -900,13 +903,13 @@ namespace AliceDraw
       Unloose(sp); Keys::Drop(sp);
       return Delete(sp);
     }
-    static int __cdecl OnDeleteAll()
+    static void ForgetAll()
     {
       for (int i = 0; i < NP; i++) PutSimple('x', P[i].id);
       NP = 0; NL = 0; Keys::N = 0;
       Cleared = true; Heard = Q.seq; Stood = 0;
-      return DeleteAll();
     }
+    static int __cdecl OnDeleteAll() { ForgetAll(); return DeleteAll(); }
     static void CoverUp()
     {
       if ((!NP && !Options::N) || !Covers::Due()) return;
@@ -928,6 +931,7 @@ namespace AliceDraw
     static int __cdecl OnFrame()
     {
       void *argv[4] = {};
+      if (InterlockedExchange(&Returned, 0)) ForgetAll();
       if (On) LookPageSafe();
       if (On) CoverUpSafe();
       if (On) Keys::LookSafe();
@@ -968,7 +972,8 @@ namespace AliceDraw
         for (const auto &h : asks) { void *at = (void *)GetProcAddress(m, h.name); if (at && MH_CreateHook(at, h.gate, h.orig) == MH_OK) MH_EnableHook(at); }
       }
       if (!ok) { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: %s does not export the sprite calls", file); return false; }
-      Covers::Load(m);
+      for (void **at : {(void **)&PosX, (void **)&PosY, (void **)&Width, (void **)&Height}) ModuleReturn::Follow(at, &Returned);
+      Covers::Load(m, &Returned);
       LookLoose = LookRows; Restart = Never;
       MeguLitVmMessage = VmSaid;
       InterlockedExchange(&Ready, 1);
@@ -1032,7 +1037,7 @@ namespace AliceDraw
     static F3 SetTextPos = nullptr;
     static int(__cdecl *FrameUpdate)() = nullptr;
     static F1 TextClear = nullptr, Delete = nullptr, TextPosX = nullptr, TextPosY = nullptr, PosX = nullptr, PosY = nullptr;
-    static volatile LONG Ready = 0;
+    static volatile LONG Ready = 0, Returned = 0;   // as in Stoat
     static bool FromVm = false;   // no log library: VmSaid has the messages
     static int Tries = 0;
     struct Glyph { int sp, id; bool shown, covered; unsigned m; int index, color, len; long x, y, w, h; uint8_t text[4]; };
@@ -1210,6 +1215,7 @@ namespace AliceDraw
     // the game draws a frame: held strings MeguLit did not take, or the user wants to see, go into their sprites now
     static int __cdecl OnFrame()
     {
+      if (InterlockedExchange(&Returned, 0)) { Forget(0, true); NMsgSp = 0; memset(Foreign, 0, sizeof Foreign); }
       if (!On) LetGo(); else ResumeSafe();
       if (!On) {}
       else if (Hide) { Late = false; if (!Broken && Any(true)) HideShown(); }
@@ -1384,7 +1390,8 @@ namespace AliceDraw
           !Hook(sact, "Update", (void *)&OnFrame, (void **)&FrameUpdate) || (!FromVm && !Hook(log, "AddString", (void *)&OnAddString, (void **)&AddString)) || !Hook(sact, "SP_TextDraw", (void *)&OnTextDraw, (void **)&TextDraw))
       { Failed = true; State("ToMe_DRAWRUN engine=alicesoft off: hook failed in %s.dll", c.lib[K_SACT].name); return false; }
       if (GetProcAddress(sact, "SP_TextCopy")) Hook(sact, "SP_TextCopy", (void *)&OnTextCopy, (void **)&TextCopy);
-      Covers::Load(sact);
+      for (void **at : {(void **)&TextPosX, (void **)&TextPosY, (void **)&PosX, (void **)&PosY, (void **)&SetTextPos}) ModuleReturn::Follow(at, &Returned);
+      Covers::Load(sact, &Returned);
       InterlockedExchange(&Ready, 1);
       InterlockedExchange(&Installed, 1);
       if (FromVm)

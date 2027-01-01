@@ -17,7 +17,7 @@ test('bridge: on a proven stream a line of dialogue length with kana is hidden w
   assert.ok(hb.includes('string noise="『ナニﾖｸC。凬5ﾕーとシタコトナﾁw蚪/1ノガソンwP1麓ﾃ思議？』";SelectedReadableRun=2;if(!HideDialogueLine(noise)||HideDialogueLine("ロード")||HideDialogueLine("最初から")||HideDialogueLine("bgm01.ogg"))return false;'), 'self-test with the recorded line');
   /* the same measure the front end uses for "the stream speaks Japanese": kana in the line; here at least eight kana or kanji */
   const dialogueLike = t => t.length <= 600 && /[\u3040-\u30ff]/.test(t) && (t.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) || []).length >= 8;
-  assert.ok(hb.includes('static bool DialogueLike(string text){return text!=null&&text.Length<=600&&System.Text.RegularExpressions.Regex.IsMatch(text,"[぀-ヿ]")&&System.Text.RegularExpressions.Regex.Matches(text,"[぀-ヿ一-鿿]").Count>=8;}'));
+  assert.ok(hb.includes('static bool DialogueLike(string text){return text!=null&&text.Length<=600&&!EmbedTextPolicy.Misdecoded(text)&&System.Text.RegularExpressions.Regex.IsMatch(text,"[぀-ヿ]")&&System.Text.RegularExpressions.Regex.Matches(text,"[぀-ヿ一-鿿]").Count>=8;}'));
   assert.equal(dialogueLike('『ナニﾖｸC。凬5ﾕーとシタコトナﾁw蚪/1ノガソンwP1麓ﾃ思議？』'), true);
   assert.equal(dialogueLike('『二十Aﾅ像ナッテ初y(VQｳッテノハ、今日日ソウソウイ梁fA繙ャナイカナ？』'), true, 'the other recorded noise line (13:19:04, which was hidden)');
   for (const label of ['ロード', '最初から', 'bgm01.ogg', 'SAVE', 'Q.LOAD']) assert.equal(dialogueLike(label), false, label);

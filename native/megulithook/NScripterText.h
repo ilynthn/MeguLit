@@ -159,6 +159,20 @@ namespace NScripterText
     Told = 0; Orphans = 0; Line.next = 0;
     Page.Drop();
   }
+  // 2027-01-02 the font of the dialogue, before its first character. The font probe counts what GDI draws, and a hidden character is not drawn: it
+  // knew the title menu's weight, or nothing, until the game drew its backlog, and the reader's letters turned bold in the middle of a game
+  inline void TellFont(HDC dc)
+  {
+    static wchar_t face[LF_FACESIZE + 1] = {}; static LONG weight = 0, height = 0; // what was said, under PageLock
+    LOGFONTA lf = {}; wchar_t now[LF_FACESIZE + 1] = {};
+    // the face Windows took, not the one the script names: that one may not be on this PC (S03), or be no name at all (S04: "/")
+    if (!GetObjectA(GetCurrentObject(dc, OBJ_FONT), sizeof lf, &lf) || GetTextFaceW(dc, LF_FACESIZE, now) <= 0 || !now[0]) return;
+    if (lf.lfWeight == weight && lf.lfHeight == height && !wcscmp(now, face)) return;
+    wcscpy_s(face, now); weight = lf.lfWeight; height = lf.lfHeight;
+    char s[300];
+    sprintf_s(s, "ToMe_DRAWRUN engine=nscripter font=%ld size=%ld face=%s", weight ? weight : 400, labs(height), NScripterBody::Utf8(face, (int)wcslen(face)).c_str());
+    Say(s);
+  }
   // one character of a hidden piece the game would have drawn now, at the pen
   inline void Keep(HDC dc, LPCSTR text, int n)
   {
@@ -167,6 +181,7 @@ namespace NScripterText
     if (!Place(&x, &y)) return;
     AcquireSRWLockExclusive(&PageLock);
     Page.Font(dc);
+    if (InterlockedCompareExchange(&PlacedOnly, 0, 0)) TellFont(dc);
     const int i = Line.Draw(text, n, x, y);
     Page.Add(text, n, x, y, i >= 0 ? Line.chars[i].ink : Ink);
     if (i >= 0 && InterlockedCompareExchange(&PlacedOnly, 0, 0))

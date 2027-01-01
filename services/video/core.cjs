@@ -154,15 +154,21 @@ function keepLater(root, work, episode, ...rest) {
   const db = store.open(root);
   try { store.episode(db, work, episode); store.saveSubtitle(db, work, episode, ...rest); } finally { db.close(); }
 }
+/* 用户选好了哪几行：这部作品记住，别的作品沿用；自己载入的文件，不勾了就不再自动用它，但还留在单子里 */
+function chosen(db, one, specs) {
+  store.saveLines(db, one.work, specs);
+  if (one.study) store.saveStudy(db, one.work, one.study);
+  for (const file of one.own) { const on = one.rows.some(row => row.track === file); if (on === file.off) { const role = (on ? '' : 'off:') + file.id; store.moveSubtitle(db, one.work, one.episode, file.role, role); Object.assign(file, { role, off: !on }); } }
+}
 async function play(request, ctx) {
   const { db, root } = ctx, mine = ++turn;
   guard.cancel('play');
   for (const id of [...playing.keys()]) close(id);
   const work = store.row(db, request.id), episode = store.episode(db, work.id, request.episode), can = { hevc: request.can?.hevc === true, av1: request.can?.av1 === true };
-  const kept = store.progress(db, work.id, episode.episode_id), saved = store.subtitles(db, work.id, episode.episode_id), usual = store.lastStudy(db), layout = store.layoutOf(db, work.id);
+  const kept = store.progress(db, work.id, episode.episode_id), saved = store.subtitles(db, work.id, episode.episode_id), usual = store.lastStudy(db), { lines: specs, ...layout } = store.layoutOf(db, work.id);
   return guard.run('play', { view: 'play', quiet: true, limit: 100000 }, async () => {
     const media = await sources(episode.ref, ctx, can, request.again === true).catch(error => { throw plain(error); }), gateway = await gatewayOf(root).start();
-    const one = new Session({ root, gateway, streams: media.streams, external: media.subtitles, saved, native: nativeOf(root), wanted: work.study, usual, can, report: media.report, release: media.release, position: kept || media.position || 0, keep: (role, name, lines) => { try { keepLater(root, work.id, episode.episode_id, role, name, '', lines); } catch { /* 存不下就下次再取 */ } } });
+    const one = new Session({ root, gateway, streams: media.streams, external: media.subtitles, saved, specs, native: nativeOf(root), wanted: work.study, usual, can, report: media.report, release: media.release, position: kept || media.position || 0, keep: (role, name, lines) => { try { keepLater(root, work.id, episode.episode_id, role, name, '', lines); } catch { /* 存不下就下次再取 */ } } });
     let source;
     try { await one.start(); source = await one.source(); if (mine !== turn) throw Error('VIDEO_CANCELLED'); still(); } catch (error) { one.close(); throw plain(error); }
     const id = require('node:crypto').randomUUID();
@@ -170,7 +176,7 @@ async function play(request, ctx) {
     playing.set(id, one);
     const { position } = one;
     void media.report?.('start', position);
-    return { session: id, source, qualities: media.streams.map(stream => stream.label), title: work.title, episodeTitle: episode.title, position, offsetMs: work.offset_ms, layout, needsCover: !work.cover, renewable: !!episode.ref.page, subtitles: one.subtitles(), ...one.cues(-1) };
+    return { session: id, source, qualities: media.streams.map(stream => stream.label), title: work.title, episodeTitle: episode.title, position, offsetMs: work.offset_ms, layout, needsCover: !work.cover, renewable: !!episode.ref.page, ...one.cues(-1) };
   });
 }
 
@@ -230,20 +236,18 @@ async function dispatch(request, ctx) {
     case 'video_stop': { const one = playing.get(String(request.session)); void one?.report?.('stop', Math.max(0, Number(request.seconds) || 0)); close(String(request.session)); return { stopped: true }; }
     case 'video_problem': return { problem: gatewayOf(root).problem(String(request.ticket)) };
     case 'video_subtitle': {
-      const one = session(request.session), role = ['study', 'assist', 'third'].includes(request.role) ? request.role : '';
-      if (!request.path && !request.url) {
-        if (!role) throw Error('VIDEO_SUBTITLE_ROLE');
-        store.dropSubtitle(db, one.work, one.episode, role);
-        await one.select(role, String(request.subtitle || 'off'));
-        if (role === 'study' && one.study) store.saveStudy(db, one.work, one.study);
-        return one.cues(-1);
-      }
-      let name, bytes;
+      const one = session(request.session); let name, bytes;
       if (request.path) ({ name, bytes } = local.readSubtitle(request.path));
       else { const href = link.clean(request.url), client = link.client(href), answer = await client.request(href, { max: subtitles.MAX_BYTES }); bytes = answer.bytes; name = link.named(answer.headers.get('content-disposition'), href) || ''; }
-      const loaded = one.load(name, subtitles.open(bytes, { language: tongue({ label: name.replace(/\.[a-z0-9]+$/i, '') }) }));
-      for (const [key, track] of Object.entries(loaded)) store.saveSubtitle(db, one.work, one.episode, key, name, track.language, track.cues, track.signs);
-      if (loaded.study) store.saveStudy(db, one.work, one.study);
+      const { files, specs } = await one.load(name, subtitles.open(bytes, { language: tongue({ label: name.replace(/\.[a-z0-9]+$/i, '') }) }));
+      for (const file of files) store.saveSubtitle(db, one.work, one.episode, file.role, name, file.language, file.cues, file.signs);
+      chosen(db, one, specs);
+      return { loaded: name, ...one.cues(-1) };
+    }
+    /* 显示哪几行、从上到下怎么排、每行什么样；page 是播放器自己从 m3u8 里读到的字幕是什么语言 */
+    case 'video_lines': {
+      const one = session(request.session);
+      if (request.page) one.heard(String(request.page)); else chosen(db, one, await one.set(request.lines));
       return one.cues(-1);
     }
     case 'video_progress': {

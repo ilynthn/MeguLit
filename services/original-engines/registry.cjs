@@ -192,6 +192,8 @@ const ENGINES=[
  {name:'Leaf / AQUAPLUS',hook:true,test:f=>f.has(/^grp\.pak$/i)&&f.has(/^char\.pak$/i)&&f.has(/^(voice|bgm|se)\.pak$/i)},
  /* #303 the PC release of WHITE ALBUM -綴られる冬の想い出-: big-endian "Filename" PCK, script in Data/Game/Script.sdat */
  {name:'AQUAPLUS PCK',hook:null,test:f=>f.peek('Data/Game/Script.sdat',/^Filename/,8)},
+ /* the PC releases after it (Utawarerumono): the same archive little-endian, the script in the language's own folder */
+ {name:'AQUAPLUS SDAT',hook:null,test:f=>f.peek('Data/JPN/ScriptEvent.sdat',/^Filename/,8)},
  /* WHITE ALBUM (1998): WAMES.PAK holds n2mesNNN.mes */
  {name:'Leaf PAK',hook:null,test:f=>f.has(/^wames\.pak$/i)},
  // More engines (user, 2026-11-09). Signatures are files only these engines ship; text reading goes through the
