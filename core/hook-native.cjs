@@ -411,7 +411,7 @@ class HookNative{
   this.nativeLog=null;
   clearTimeout(this.boxBlink?.timer);
   this.boxBlink=null;this.hiddenLine=null;
-  this.engineDialog=undefined;this.scriptStopped=false;this.stoppedLines=[];
+  this.engineDialog=undefined;this.scriptStopped=false;this.stoppedLines=[];clearTimeout(this.krkrChoicePage?.timer);this.krkrChoicePage=null;this.krkrLineShown=false;
   this.sact2Paint=null;
   this.unityBox=null;
   this.lastSource='';
@@ -512,7 +512,7 @@ class HookNative{
  /* page.scriptWindow (native/krkrtext/script.inc st.stopTick): the script stands and the message layers get nothing, so what the game draws
     is a settings page's preview or a title, not a line. `ran`: the script went on for a second without a character on the message path; a
     game that draws its story another way spoke in that second, and those lines are taken now. A line already up is not touched */
- scriptState(stopped,ran){this.scriptStopped=stopped;const kept=this.stoppedLines||[];this.stoppedLines=[];if(stopped)return;if(ran)for(const x of kept)if(this.now()-x.at<=1300)this.source(x.m,x.name);}
+ scriptState(stopped,ran){this.scriptStopped=stopped;require('./krkr-choice-page.cjs').stopped(this,stopped);const kept=this.stoppedLines||[];this.stoppedLines=[];if(stopped)return;if(ran)for(const x of kept)if(this.now()-x.at<=1300)this.source(x.m,x.name);}
  /* 2026-12-31: a line that came later than those 0.6 s went to the art text for good, also where the window then opened for it. The window back and
     nobody has pressed since that line: it is the one in the box (after a press the box opens for the next one) */
  dialogState(visible){const waited=visible?this.hiddenLine:null;if(visible)this.hiddenLine=null;if(visible&&this.engineDialog!==true)this.engineOpenedAt=this.now();this.engineDialog=visible;this.engineDialogAt=this.now();if(visible&&this.boxBlink){const b=this.boxBlink;this.boxBlink=null;clearTimeout(b.timer);this.trace('line kept as dialogue: the text window was hidden only for a moment');for(const x of b.lines)this.source(x.m,x.name);}else if(waited&&!(this.advanceTimes||[]).some(t=>t>waited.at)){this.trace('the text window is back with the line that came while it was away');this.source(waited.m,waited.name);}}
@@ -695,6 +695,7 @@ class HookNative{
       it. Only the reader's layer follows it (as core/artemis-dialog-layer.cjs), so no line is ever taken for art over it */
    if(m.type==='hookDialog'&&typeof m.visible==='boolean'&&m.engine!=='krkr')this.dialogState(m.visible);
   if(m.type==='hookScript'&&typeof m.stopped==='boolean'){this.scriptState(m.stopped,m.ran===true);return;}
+   if(m.type==='hookDialog'&&m.visible===true&&m.engine==='krkr')require('./krkr-choice-page.cjs').shown(this);
    if(m.type==='hookTextPos'||m.type==='hookPage'||m.type==='hookDialog'||m.type==='hookGameUi'||m.type==='hookFont'||m.type==='hookTextMarks'){this.emit(m);if(m.type==='hookPage')this.islandPage(m);return;}
    /* Translation written back into the game: the bridge holds a dialogue line and asks for its translation. */
    /* 2026-11-14 glyph hide (native/fontprobe/GlyphMatch.h): the engine-agnostic fallback hid the game's own drawing of the line (hit),
