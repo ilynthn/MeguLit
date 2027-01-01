@@ -58,15 +58,25 @@ function add(h,{engine,message,canvas,cells,color,look,ruby=[]}){
    enter recognition, translation or history */
 function typing(h,m){
  const s=state(h);s.placed=true;
- if(!m.at)s.typing={key:m.typing,cells:[]};
+ if(!m.at)s.typing={key:m.typing,cells:[],left:bareText(s.left)};
  const t=s.typing;
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
  t.cells.push(...m.cells);t.last=m;t.at=h.now?.()||0;
  /* 2026-12-25 (徒花異譚（徒花异谭）, skipped into its opening movie): each character sent the whole line again, this process fell behind the game, and the lines went on over
     the movie for 2.6 s. Behind (HookNative.keepsUp), the characters that wait are told together */
- if(h.behind){if(!t.late){t.late=true;setImmediate(()=>tellTyped(h,s,t));}return;}
+ /* 2027-01-02 (マブラヴ（Muv-Luv）, the picture changes between two rows): the game empties its page and draws all of it again, 129 characters in 10 ms. Each of
+    them sent the page so far to the reader, which showed its first one to three letters for half a second. What stood on the page that went is told
+    together, once all of it is there or AGAIN_MS after it began; the rest of such a page is told once a turn */
+ const now=t.left.length>=4?bareText(t.cells.map(c=>c.ch).join('')):'',old=!!now&&now!==t.left&&t.left.startsWith(now);
+ if(old&&now.length>=4)t.again=true;
+ if(h.behind||old||t.again&&now!==t.left){
+  if(old&&!h.behind){if(!t.late)setTimeout(()=>tellTyped(h,s,t),AGAIN_MS).unref?.();}
+  else if(!t.soon){t.soon=true;setImmediate(()=>{t.soon=false;tellTyped(h,s,t);});}
+  t.late=true;return;
+ }
  tellRow(h,s,t,m);
 }
+const AGAIN_MS=50;
 function tellTyped(h,s,t){if(!t?.late)return;t.late=false;if(h.engineBody===s&&s.typing===t&&!t.gone)tellRow(h,s,t,t.last);}
 function tellRow(h,s,t,m){
  const em=fontOf(h,t.cells)||knownEm(s,t.cells);/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
