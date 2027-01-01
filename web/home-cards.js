@@ -62,9 +62,9 @@ function levelOf(shot,fetchImage){
  return Promise.race([levels.get(url),new Promise(done=>setTimeout(done,CHECK_MS,null))]).then(level=>level??1);
 }
 /* 能当门面的官方截图：满屏文字的一张也不要；有别的可用时，带对话框的也不放（2027-01-01 店主）；全都不合适就是空的，用封面。
-   want 是 1 时找到一张没有字的就停，不把六张大图都取下来 */
-export async function cleanFirst(w,fetchImage,locale,want=6){
- const candidates=localizedShots(w.shots||[],locale).slice(0,6),seen=[],step=want===1?2:6;
+   want 是 1 时找到一张没有字的就停，不把六张大图都取下来。kept 是玩的时候留下的画面，记录着没有台词，不用再认，排最前 */
+export async function cleanFirst(w,fetchImage,locale,want=6,kept=[]){
+ const candidates=localizedShots(w.shots||[],locale).slice(0,6),seen=kept.map(shot=>({shot,level:0})),step=want===1?2:6;
  for(let i=0;i<candidates.length;i+=step){
   seen.push(...await Promise.all(candidates.slice(i,i+step).map(async shot=>({shot,level:await levelOf(shot,fetchImage)}))));
   if(want===1&&seen.some(x=>!x.level))break;

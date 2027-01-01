@@ -75,6 +75,7 @@ test('大卡：满屏文字的截图不当大图，玩过的写「接着玩」�
   await t.test('只有带对话框的官方截图时照用，不退到封面；没玩过的还是「开始游玩」', async () => { const one = await open('せりふのゲーム'); assert.deepEqual([...seen(one).slice(0, 2), one.button], ['shots', '带台词', '开始游玩']); });
   const played = await open('あそんだゲーム');
   await t.test('自己玩时留下的没有台词的画面放在最前', () => assert.deepEqual([played.mode, name[played.src]], ['shots', '自己玩时留下的']));
+  await t.test('有自己玩时留下的画面，带对话框的官方截图就不跟在后面', async () => assert.deepEqual(await evaluate(`import('/home-cards.js').then(m=>m.cleanFirst({shots:[{url:${JSON.stringify(line)}},{url:${JSON.stringify(clean)}}]},async url=>url,'zh',6,[{url:${JSON.stringify(kept)}}])).then(list=>list.map(s=>s.url))`).then(list => list.map(url => name[url])), ['自己玩时留下的', '没有字']));
   await t.test('玩过的写「接着玩」', () => assert.equal(played.button, '接着玩'));
   await t.test('在 The Seed 里的写「已适配」', () => assert.ok(played.by.includes('已适配'), played.by.join()));
 });

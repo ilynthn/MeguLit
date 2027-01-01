@@ -434,7 +434,7 @@ ${['all','video','novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"$
  async function media(w){
   if(w.kind==='game'&&w.own&&!w.shots?.length&&w.vndb){await gameFacts([w.vndb]);fill(w);}
   /* 先是玩的时候留下的、记录着没有台词的画面，再是资料站上没有字的截图，都没有就用封面（2027-01-02 店主） */
-  if(w.kind==='game'){const [kept,official]=await Promise.all([w.gameId?scenesOf(w.gameId):[],cleanFirst(w,url=>fetchImage(url,true),locale)]),shots=[...kept,...official];return shots.length?{mode:'shots',shots}:{mode:'cover'};}
+  if(w.kind==='game'){const shots=await cleanFirst(w,url=>fetchImage(url,true),locale,6,w.gameId?await scenesOf(w.gameId):[]);return shots.length?{mode:'shots',shots}:{mode:'cover'};}
   if(w.kind==='video'){if(!w.videoId)return {mode:'cover'};const shots=await stills(w);return shots.length?{mode:'shots',shots}:{mode:'cover'};}
   if(w.kind==='novel'&&w.own){const p=await pageOf(w),paragraphs=(p?.paragraphs||[]).map(x=>x.text.trim()).filter(Boolean);return paragraphs.length?{mode:'page',paragraphs,lang:w.lang||'ja',vertical:['ja','zh'].includes(w.lang||'ja')}:volumesOf(w);}
   if(w.own){const n=w.own.volume?.number||0,next=(w.volumes||[]).filter(v=>v.cover&&v.own.volume.number>n).sort((a,b)=>a.own.volume.number-b.own.volume.number).map(v=>v.cover),covers=spare(next);return covers.length?{mode:'vols',covers}:volumesOf(w);}
