@@ -159,6 +159,14 @@ for(const shrink of [true,false])test('the paragraph being read shows a row of i
  assert.notEqual(await page.evaluate(()=>getComputedStyle(document.querySelector('.megulit-cn-plate')).backgroundImage),'none','on a plate, over what the game draws there');
 });
 
+/* 2027-01-01: with 译文放不下时自动挪开 off the row stays under its paragraph, on the strip kept for the buttons rather than above it */
+test('the paragraph being read low on a full page, 自动挪开 off: its translation stands under it, never above',options,async t=>{
+ const page=await reader(),lines=[paragraph(10.6,50,words(30)),paragraph(12.6,52,words(120))];await show(page,lines,{shrink:false,translationAutoPlace:false});const shown=await look(page);checkJapanese(shown,lines);
+ const now=shown.find(s=>s.text===lines[1].text);assert.ok(now.seen.length>=10,'a row shows: '+now.seen.length);assert.equal(now.size,24);
+ for(const at of now.seen){assert.ok(at[1]>now.jp.at(-1).at[1]+now.size/2,'under its last row: '+at.map(Math.round)+' for '+now.jp.at(-1).at.map(Math.round));assert.ok(at[1]+now.size/2<=VIEW.height+1,'inside the game: '+at.map(Math.round));}
+ assert.ok((await readToEnd(page,lines[1].text)).last,'and all of it by wheel');
+});
+
 /* one paragraph fills the page from its top edge to its foot: only its first row can give way */
 for(const shrink of [true,false])test('a paragraph from the top of the game to its foot has its translation on its first row, 译文自动缩小 '+(shrink?'on':'off'),options,async t=>{
  const page=await reader(),lines=[paragraph(-1.8,16*26,words(120))];await show(page,lines,{shrink});const shown=await look(page),[s]=shown;checkJapanese(shown,lines);

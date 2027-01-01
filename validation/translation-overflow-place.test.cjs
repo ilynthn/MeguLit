@@ -455,3 +455,17 @@ test('as it comes: under the Japanese, the user\'s size, one row of a translatio
   assert.ok(m.top + (m.pitch - m.size) / 2 >= m.jpBottom - (m.jpPitch - m.inkSize) / 2 /* characters under characters */ && m.size === 30, at);
   hint(m, false);
 });
+
+/* 2027-01-01 (サクラノ詩（樱之诗）): three rows that end at the edge of the window. The switch is off, so the translation never goes over them */
+test('as it comes: a line down to the edge of the window keeps its translation under it, never above', {skip: !findBrowser()}, async t => {
+  const {page, show} = await reader(t, kernel, anyLayout, {...defaults});
+  for (const readerY of [520, 530, 540, 548]) {
+    await page.evaluate(layout => window.__megulitChinese.galLayout(layout), {...anyLayout, readerY});
+    await show([long[0] + String.fromCharCode(0x3042 + readerY % 40), generic[1][1]]);
+    const m = await view(page), at = readerY + ' ' + JSON.stringify(m), middle = (m.top + m.bottom) / 2;
+    assert.ok(m.lines >= 3 && m.size === 30, at);
+    assert.ok(middle > m.tokensBottom - m.inkSize, 'not over the line ' + at);
+    assert.ok(middle + m.size / 2 <= Math.max(721, m.tokensBottom + 1), 'inside the window ' + at);
+    assert.ok(m.height < m.pitch * 1.9, 'one row ' + at);
+  }
+});

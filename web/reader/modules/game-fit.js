@@ -258,10 +258,13 @@
       if(!cap&&room){
        const row=oneRow(cn),lead=moves?0:Math.max(0,(row-base*min)/2),start=smallest.top-previous+offset,past=start+row-lead-Math.min(client.bottom,w.innerHeight);
        const foot=Math.max(...[...jp.querySelectorAll('.char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.height).map(q=>(q.top+q.bottom+jpSize)/2));
-       room=past<=1||!moves&&past<=start+lead-foot-2;
+       /* 2027-01-01 (サクラノ詩（樱之诗）, three rows down to the edge of the window: the translation went above the box, over the name): with
+          the switch off it stays under the line. Where not even the characters of one row fit there, they end at the window's edge. Only a
+          line that leaves less than half a character under it (it ends on that edge itself) has no under: the row would lie on the Japanese */
+       room=past<=1||!moves&&past<=start+lead-foot+base*.5;
        /* and off the game's own buttons (told, or the strip kept for them), as far as the line leaves room */
        const keys=moves?[]:(b.gameButtonBoxes?.()||[]).filter(k=>k[0]<smallest.right&&k[0]+k[2]>smallest.left&&k[1]>foot).map(k=>k[1]);
-       if(room)offset-=Math.max(0,past>1?past:0,Math.min(start+row-lead-Math.min(...keys,moves?Infinity:limit),start+lead-foot-2));
+       if(room)offset-=Math.max(past>1?past:0,0,Math.min(start+row-lead-Math.min(...keys,moves?Infinity:limit),start+lead-foot-2));
       }
       if(!cap&&room){
        cap=b.translationRows(cn,oneRow(cn));
