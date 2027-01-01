@@ -429,10 +429,10 @@
   40))}));}catch{}}
  /* a line that is really a choice, with 点选项的字 on (interaction.js pickedLine): the press goes to the game and Windows delivers it here
     as well (native/ReaderPointerGate.cs), so its words look nothing up */
- const picked=n=>{const c=document.body.classList;return c.contains('megulit-line-choice')&&!c.contains('megulit-choice-look')&&!!n?.closest?.('.sentence-window');};
+ const picked=n=>{const c=document.body.classList;return !c.contains('megulit-choice-look')&&!!n?.closest?.(c.contains('megulit-line-choice')?'.sentence-window,.megulit-art-item[data-choice]':'.megulit-art-item[data-choice]');};
  function lookupTarget(e){
   if(picked(e.target))return null;
-  if(inOwn(e.target)||e.target?.closest?.('button,a,input,select,textarea,.megulit-art-item,.megulit-choice,.megulit-place-name,.megulit-place-choice,.megulit-place-backlog'))return null;/* a drawn name looks itself up (text-place.js extraLookup) */
+  if(inOwn(e.target)||e.target?.closest?.('button,a,input,select,textarea,.megulit-art-item:not([data-choice]),.megulit-choice,.megulit-place-name,.megulit-place-choice,.megulit-place-backlog'))return null;/* a drawn name looks itself up (text-place.js extraLookup) */
   const token=tokenAt(e);
   return !token||picked(token)/* between two options the page itself is under the pointer, and the nearest word is an option's */||token.closest('.megulit-art-row')?null:token;
  }

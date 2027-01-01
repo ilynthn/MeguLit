@@ -27,7 +27,7 @@ export function userDictRowsHtml(list,w,esc){
 }
 export function mountUserDictionaries({content,api,invoke,locale,esc,toast}){
  const w=ui[locale]||ui.zh,panel=document.createElement('section');panel.className='panel rpk user-dicts';
- const anchor=content.querySelector('.settings-page')||content.lastElementChild;if(!anchor)return;anchor.after(panel);
+ const anchor=content.querySelector('.study-dicts')||content.querySelector('.settings-page')||content.lastElementChild;if(!anchor)return;anchor.after(panel);
  let list=[],busy=false;
  const fail=error=>{const code=String(error?.message||error||'').match(/USER_DICT_[A-Z_]+/)?.[0];toast(w.errors[code]||w.failed);};
  function draw(){

@@ -197,6 +197,15 @@ function messageWindow(engine,folder){
  }catch{return null;}
 }
 /* a profile whose places are to come from an engine, glyph or GPU layer, and that gives way when none does (input.noPlaces) */
+/* settings that leave `base` as it is. What the readings are made from and what the text of a page is known by (a notice drawn as a picture) is not
+   about reading or hiding the dialogue; `also`: other keys that are not */
+const ASIDE=['lang.ja.annotation','page.ocrNotice'];
+function saysNothing(base,settings,also=[]){
+ const skip=[...ASIDE,...also];
+ const walk=(b,o,at)=>Object.entries(o||{}).every(([k,v])=>{const key=at+k;if(skip.includes(key))return true;
+  return plain(v)?walk(plain(b?.[k])?b[k]:{},v,key+'.'):JSON.stringify(b?.[k])===JSON.stringify(v);});
+ return walk(base,settings,'');
+}
 const placesGivenUp=p=>String(p?.layers||'').split('+').includes('no-places');
 /* 2026-12-25 not for a game this PC's calibration hides (auto or verified-local, calibrate.hideMethod 'hide': the gate saw it hidden): it
    was hidden from its first line before this check, as it is now */
@@ -236,7 +245,14 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
     every build it names: found by the engine side, the layout decides, and the seed's values go in under the advice. */
  /* 2026-12-31 (蒼の彼方のフォーリズム（苍之彼方的四重奏）: 「这个游戏暂时不能隐藏原文」): an engine whose advice waits for no `ready` (Unity: the hook follows the
     text component itself) gives its layout from the start. A seed could not ask for it, and its game was worse off than one nobody knows. */
- const seedLayout=!!game?.seed&&game.ext?.engineLayout===true&&!!(eng?.uncalibratedReady||eng?.uncalibrated)&&input.advice!==false;
+ /* 2027-01-01 (ほたるゆき -SnowSky Edition-: its own text stayed up and ours was fragments of a code page conversion; 陰キャラブコメ: the line before
+    was drawn): a skeleton seed nobody ever ran the game for (no setting at all, or written by the adapter from the files alone) whose
+    settings are all what the engine runs with anyway says who the game is and nothing about how it is read. It kept the game off the
+    engine's layout and gave it nothing instead. Where the engine side finds the layout, such a game runs as one nobody knows, with the
+    seed's values under it. A build measured on a running game keeps its seed. */
+ const unrun=!Object.keys(game?.settings||{}).length||game?.ext?.adapter?.tool==='megulit-adapter skeleton';
+ const blankSeed=!!game?.seed&&game.status==='skeleton'&&unrun&&!!eng?.uncalibratedReady&&saysNothing(s,game.settings)&&saysNothing(s,seedVersion?.settings,eng.tableReads?[]:['draw.engineTable']);
+ const seedLayout=!!game?.seed&&(game.ext?.engineLayout===true||blankSeed)&&!!(eng?.uncalibratedReady||eng?.uncalibrated)&&input.advice!==false;
  const layoutDecides=seedLayout||!!game?.seed&&game.status==='skeleton'&&!seedVersion&&!named&&!!eng?.uncalibratedReady&&input.advice!==false&&/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))&&!game.match.exeSha256.includes(input.exeSha256)&&
   !hit.why.some(w=>w==='script'||w==='pack'),
   otherBuild=layoutDecides&&(input.layoutReady===engine||seedLayout&&!eng.uncalibratedReady);
@@ -287,6 +303,9 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
  if(game?.seed&&game.status==='skeleton'&&!otherBuild){remember(game.settings,'seed-skeleton');revisions.set('seed-skeleton',game.seedRev);}
  for(const [field,name0] of OUTSIDE){let v=input[field],name=name0;if(slots[field]){[name,v]=slots[field];}if(!plain(v))continue;const c=clean(v);if(c.rejected.length){rejected.push(name+': '+c.rejected.slice(0,3).join(','));continue;}s=merge(s,c.value);layers.push(name);remember(c.value,name);
  if(name==='seed'||name==='seed-game'||name.startsWith('official'))revisions.set(name,name==='seed'?seedVersion.rev:name==='seed-game'?game.seedRev:input[field+'Rev']);}
+ /* the engine side of some engines follows the sentences only when it is asked to, and says that it found the layout only once it does. A game
+    that waits for that word asks (readyAsks): 陰キャラブコメ never got it, for its seed asked for nothing (2027-01-01) */
+ if(layoutDecides&&!otherBuild&&eng.readyAsks)s=merge(s,clone(eng.readyAsks));
  // Use the existing writable stream from the first dialogue line only with a complete
  // window. Never override a calibrated box, a version decision or an explicit step-down.
  if(s.placement.messageWindow&&eng?.messageWindow&&input.folder&&!s.placement.dialogueArea&&!s.placement.speakerArea){

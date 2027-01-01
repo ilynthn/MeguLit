@@ -45,7 +45,8 @@ test('智代アフター ～It\'s a Wonderful Life～（智代After）：引擎�
  feed(g,`body=1 at=0 ${at}${row(3,64,484)} text=朝だ。`);
  assert.deepEqual(g.page().lines.map(l=>[l.text,l.rects[0].slice(0,2)]),[['朝だ。',[64,484]]]);
  const kichiku=Profiles.profileFor({engine:'reallive',exe:'RealLive.exe',layoutReady:'reallive',exeSha256:JSON.parse(fs.readFileSync(require.resolve('./fixtures/engine-sigs/reallive-draw.json'),'utf8')).games['kichiku-megane'].sha256});
- assert.doesNotMatch(kichiku.layers,/engine-uncalibrated/);
+ /* 2027-01-01: a skeleton written from the files alone, by nobody who ran the game: it says who the game is and keeps it off nothing (validation/seed-build-evidence.test.cjs) */
+ assert.match(kichiku.layers,/seed-engine-layout/);
 });
 
 test('正在打字的一句跟着长出来，停下后才成为一句；读音跟着自己的字，点得到每个字',t=>{
