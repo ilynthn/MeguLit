@@ -898,6 +898,7 @@ async function dispatch(request,runtime=null) {
       case 'home_subject':return await require('./home-feed.cjs').subject(root,String(request.id||''));
       case 'home_works':return await require('./home-works.cjs').works(root,{kind:String(request.kind||''),retry:request.retry===true});
       case 'home_games':return await require('./home-works.cjs').games(root,request.ids);
+      case 'home_scenes':return require('./home-works.cjs').scenes(root,db,String(request.id||''));
       case 'home_videos':return await require('./home-works.cjs').videos(root,db);
       case 'home_books':return require('./home-works.cjs').books(root,db);
       case 'home_volumes':return await require('./home-works.cjs').volumes(root,String(request.id||''));

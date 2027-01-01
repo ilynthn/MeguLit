@@ -5,7 +5,7 @@
    牌再翻回竖牌回到扇形里，新的那张翻开落定后再拉开抽屉。首屏背景是翻开那张的清楚截图，
    左右和下沿渐隐到用户背景里，不糊。
    发牌和收牌的路线是这里的 cardPath（像实体卡牌在桌面上滑）；倾斜和边缘感应是 holo-card.js；翻面是详情页的 detail-flip.js；
-   牌背是原来首页的牌背（home-tv.css 的 .tv-back，首页把它调柔和了）；截图里带对话框的排在后面（textbox-detect.js）。
+   牌背是原来首页的牌背（home-tv.css 的 .tv-back，首页把它调柔和了）；满屏文字的截图不用，带对话框的排在后面（textbox-detect.js）。
    游戏、影视、漫画、小说混在同一手牌里（2027-01-01 店主）：翻开后左边按这部有什么放什么（首页的 media 给）：
    shots 大图和一排小图（游戏截图、影视剧照）；page 封面和正在读的那一页；vols 封面和后几卷；cover 只有封面，牌左边收窄到封面那么宽。右边四种类型同一套。
    没翻开的牌左下角写着具体类型（番剧、日剧、小说…）。
@@ -13,7 +13,7 @@
    动效只在发牌、翻面时跑，没有常驻循环；减少动态效果时全部换成淡入淡出。 */
 import {cardify} from './holo-card.js';
 import {turnOver} from './detail-flip.js';
-import {imageHasTextBox} from './textbox-detect.js';
+import {imageTextLevel} from './textbox-detect.js';
 import {fitCard} from './home-card-info.js';
 
 const LOGO=new URL('./assets/megulit-logo.svg',import.meta.url).href;
@@ -47,24 +47,30 @@ const pathFrames=path=>path.map(p=>({transform:`translate3d(${(p.x-CARD.w/2).toF
    最多发 HAND_MAX 张（含翻开的那张），按栏宽放得下几张就摆几张，其余的不露出来 */
 const HAND_TOP=32,HAND_ROOM=24,HAND_MAX=17;
 
-/* 截图排序：同语言内没检测到对话框的在前（检测只用缩略图，结果记住） */
-const boxed=new Map();
+/* 截图排序：没有字的在前，说不准和取不到的其次，同一档里按界面语言。字在大图上认（textbox-detect.js），结果记住 */
+const levels=new Map(),CHECK_MS=4000;
 const language=tag=>String(tag||'').toLowerCase().split(/[-_]/)[0];
 function shotRank(shot,locale){
  const lang=language(shot.lang);
  return !lang?2:lang===language(locale)?0:lang==='ja'?1:3;
 }
 export const localizedShots=(shots,locale)=>[...shots].sort((a,b)=>shotRank(a,locale)-shotRank(b,locale));
-export async function cleanFirst(w,fetchImage,locale){
- const candidates=localizedShots(w.shots,locale).slice(0,6);
- const list=await Promise.all(candidates.map(async s=>{
-  if(!boxed.has(s.thumb)){const p=fetchImage(s.thumb).then(async src=>{if(!src)return null;
-   const img=new Image();img.src=src;try{await img.decode();return imageHasTextBox(img);}catch{return null;}});
-   boxed.set(s.thumb,p);p.then(hit=>{if(hit===null)boxed.delete(s.thumb);});}
-  const hit=await boxed.get(s.thumb);return {shot:s,order:[shotRank(s,locale),hit===true?1:0]};}));
- const sorted=list.sort((a,b)=>a.order[0]-b.order[0]||a.order[1]-b.order[1]),clean=sorted.filter(x=>!x.order[1]);
- /* 有干净的图时，带对话框的一张也不放（2027-01-01 店主） */
- return (clean.length?clean:sorted).map(x=>x.shot);
+function levelOf(shot,fetchImage){
+ const url=shot.url||shot.thumb;
+ if(!levels.has(url)){const p=fetchImage(url).then(async src=>{if(!src)return null;const img=new Image();img.src=src;try{await img.decode();return imageTextLevel(img);}catch{return null;}},()=>null);
+  levels.set(url,p);p.then(level=>{if(level===null)levels.delete(url);});}
+ return Promise.race([levels.get(url),new Promise(done=>setTimeout(done,CHECK_MS,null))]).then(level=>level??1);
+}
+/* 能当门面的官方截图：满屏文字的一张也不要；有别的可用时，带对话框的也不放（2027-01-01 店主）；全都不合适就是空的，用封面。
+   want 是 1 时找到一张没有字的就停，不把六张大图都取下来 */
+export async function cleanFirst(w,fetchImage,locale,want=6){
+ const candidates=localizedShots(w.shots||[],locale).slice(0,6),seen=[],step=want===1?2:6;
+ for(let i=0;i<candidates.length;i+=step){
+  seen.push(...await Promise.all(candidates.slice(i,i+step).map(async shot=>({shot,level:await levelOf(shot,fetchImage)}))));
+  if(want===1&&seen.some(x=>!x.level))break;
+ }
+ const usable=seen.filter(x=>x.level<3).sort((a,b)=>a.level-b.level),plain=usable.filter(x=>x.level<2);
+ return (plain.length?plain:usable).map(x=>x.shot);
 }
 
 export function mountHomeCards(stage,o){
@@ -121,15 +127,21 @@ export function mountHomeCards(stage,o){
   if(box.dataset.for===k&&box.dataset.full){if(box._shots)pick(box,box._k||0);else backdrop(w.big||w.cover);return;}
   if(!settled.has(k))await Promise.race([prepare(w),new Promise(r=>setTimeout(r,MEDIA_WAIT))]);if(!alive())return;
   const m=settled.get(k),now=m||(w.shots?.length?{mode:'shots',shots:w.shots}:{mode:'cover'});
-  box.dataset.for=k;if(m)box.dataset.full='1';box._shots=null;box._k=0;card.dataset.mode=now.mode;card.dataset.n=now.covers?.length||now.shots?.length||0;setMedia(card);
-  box.innerHTML=`<div class="hc-media is-${now.mode}${now.mode==="shots"&&now.shots.length<2?" is-solo":""}">${mediaHTML(now)}</div><div class="hc-text"></div>`;
-  if(now.mode==='shots')showShots(box,now.shots);
+  box.dataset.for=k;if(m)box.dataset.full='1';box.innerHTML='<div class="hc-media"></div><div class="hc-text"></div>';putMedia(card,w,now);
+  /* 晚到的那份：正在看的那张还在就留着，被认出满是字就换掉；张数变了或改用封面时，左边重摆 */
+  if(!m)prepare(w).then(late=>{if(!alive()||box.dataset.for!==k||!box._shots)return;box.dataset.full='1';
+   if(late.mode!=='shots')return putMedia(card,w,late);
+   const shown=box._shots[box._k||0],at=Math.max(0,late.shots.findIndex(s=>s.url===shown?.url));
+   if(Math.min(4,late.shots.length)===Math.min(4,now.shots.length))showShots(box,late.shots,at);else putMedia(card,w,late,at);});
+  paintText(box,w);}
+ function putMedia(card,w,now,at=0){const box=card.querySelector('.hc-info'),k=box.dataset.for,media=box.querySelector('.hc-media');
+  box._shots=null;box._k=0;card.dataset.mode=now.mode;card.dataset.n=now.covers?.length||now.shots?.length||0;setMedia(card);
+  media.className=`hc-media is-${now.mode}${now.mode==='shots'&&now.shots.length<2?' is-solo':''}`;media.innerHTML=mediaHTML(now);
+  if(now.mode==='shots')showShots(box,now.shots,at);
   else{const img=box.querySelector('.hc-shot');fetchImage(w.cover).then(src=>{if(src&&box.dataset.for===k&&!img.src){img.src=src;img.classList.add('in');}});
    if(w.big&&w.big!==w.cover)fetchImage(w.big,true).then(src=>{if(src&&box.dataset.for===k){img.src=src;img.classList.add('in');}});
    if(now.mode==='vols')box.querySelectorAll('.hc-vols img').forEach((v,n)=>fetchImage(now.covers[n]).then(src=>{if(src&&box.dataset.for===k)v.src=src;}));
-   if(card===cards[current])backdrop(w.big||w.cover);}
-  if(!m)prepare(w).then(late=>{if(!alive()||box.dataset.for!==k)return;if(late.mode==='shots'&&box._shots){box.dataset.full='1';const shown=box._shots[box._k||0];showShots(box,late.shots,Math.max(0,late.shots.findIndex(s=>s.url===shown?.url)));}});
-  paintText(box,w);}
+   if(card===cards[current])backdrop(w.big||w.cover);}}
  function showShots(box,shots,k=0){box._shots=shots;pick(box,k);
   box.querySelectorAll('.hc-thumb').forEach((b,n)=>{const s=shots[n];b.hidden=!s;if(s)fetchImage(s.thumb).then(src=>{if(src&&box._shots===shots)b.firstElementChild.src=src;});});}
  /* info(w) 给现在知道的右栏，more(w) 一步步给晚到的；重画后按钮的焦点放回去 */

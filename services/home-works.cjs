@@ -4,7 +4,8 @@
    - works()：影视、漫画、小说各一份 Bangumi 列表（按排名，只要全年龄的）。一次列表请求就带着评分、简介、集数、每集多长、制作，不用再逐部问。
      和 home-feed.cjs 存在同一个缓存里，12 小时内直接用，旧的先给、后台再问。一份份各存各的：慢的那份不拖着别的，先答已经到了的，pending 说还有没到的，页面过一会儿再来问。
      列表接口中转上没有，直连和用户自己设的代理都不通时给空的，页面用别的来源顶上。
-   - games()：几部 VNDB 作品的原文语言、游玩时长、评分和截图（大卡的「长度」，以及库里的游戏是哪种语言），按作品号存。
+   - games()：几部 VNDB 作品的原文语言、游玩时长、评分和截图（大卡的「长度」，以及库里的游戏是哪种语言），按作品号存；另答哪几部已适配。
+   - scenes()：库里的游戏玩的时候留下的、没有台词的画面。
    - videos()：库里的影视，配上认出来的那部 Bangumi 条目的资料。条目要上网问的最多等一会儿，没等到的下次就有。
    - books()：库里的小说和漫画，配上本机存着的在线信息。
    - volumes()：一套漫画或小说的单行本封面。
@@ -112,7 +113,9 @@ async function games(root, ids, { now = Date.now(), fetch: fetcher } = {}) {
       if (Object.keys(added).length) { saveFacts(root, 'home-games', added); Object.assign(had, added); }
     } catch { /* 连不上就只给存下来的 */ }
   }
-  return Object.fromEntries(wanted.filter(id => had[id]).map(id => [id, had[id].value]));
+  /* 适配目录随版本更新，每次现算，不跟着资料一起存；资料没取到的也照样答 */
+  const seeds = new Set(require('./seed-catalog.cjs').seedList().map(one => one.vndb));
+  return { facts: Object.fromEntries(wanted.filter(id => had[id]).map(id => [id, had[id].value])), seeds: wanted.filter(id => seeds.has(id)) };
 }
 
 async function subjects(root, ids, { now = Date.now(), patience = 1500, ...options } = {}) {
@@ -162,4 +165,12 @@ async function volumes(root, id, { now = Date.now(), ...options } = {}) {
   saveFacts(root, 'home-volumes', { [id]: { at: now, value: covers } });
   return { covers };
 }
-module.exports = { works, games, videos, books, volumes, subjectWork, minutesOf };
+/* 库里这部游戏玩的时候留下的、没有台词的整幅画面（sentence-scenes.cjs 只在对话框收起时截），新的在前。
+   画面没有分级：作品确认全年龄，或用户开了显示成人内容，才放上首页 */
+function scenes(root, db, id) {
+  const game = db.prepare('SELECT original FROM games WHERE id=? AND removed_at IS NULL').get(id); if (!game) return { files: [] };
+  if (!require('./nsfw.cjs').enabled(root) && require('./story-content-rating.cjs').gameRating(root, game).rating !== 'all-ages') return { files: [] };
+  return { files: require('./sentence-scenes.cjs').list(root, id).slice(0, 4) };
+}
+
+module.exports = { works, games, scenes, videos, books, volumes, subjectWork, minutesOf };
