@@ -16,6 +16,7 @@ const within = (part, whole) => { let i = 0; const c = [...part]; for (const x o
 /* a 「 or 『 of this text is not closed yet */
 const open = v => { let depth = 0; for (const c of String(v || '')) { if ('「『'.includes(c)) depth++; else if ('」』'.includes(c)) depth = Math.max(0, depth - 1); } return depth > 0; };
 const WHOLE_MAX = 400;
+const MARK = /[。、，．！？!?…‥―—～〜「」『』（）]/u;
 
 class DrawnPieces {
   constructor(hooks, draw) {
@@ -58,6 +59,10 @@ class DrawnPieces {
     if (this.endedAt >= held.at && this.said && within(this.said, flat(held.text))) return;
     /* the same with the two messages the other way round: a short sentence was drawn before the row reached here */
     if (held.at - this.endedAt < QUIET_MS && this.said && flat(held.text).startsWith(this.said)) return;
+    /* 2027-01-01 (cloud runs of a KiriKiri game): the names of a settings page's own layers (スライダー背景スライダータブ…), and after a load that of
+       its option button, stood as the line with a translation. The engine has told its sentences in this run, never drew this row, and the row has
+       not one mark a sentence has */
+    if (this.said && !MARK.test(held.text)) { this.h.trace?.('drawn pieces: not a line, never drawn and without a mark chars=' + held.text.length); return; }
     this.h.trace?.('drawn pieces: nothing drawn for the stream row, delivered as it is');
     this.h.emitSource(held.text, held.origin, '', 0, held.authority);
   }
