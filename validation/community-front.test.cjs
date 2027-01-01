@@ -164,3 +164,19 @@ test('社区打开就是「今日」：旧的日报入口、换页签后前进�
  await ev("document.querySelector('.cf-words [data-dl-lookup]').click()");await until("document.querySelector('#main').dataset.route==='learning'",'点热词进词典');
  await ev("document.querySelector('[data-nav-step=\"-1\"]').click()");await until(at('front')+"&&!!document.querySelector('.cf-lead h2')",'从词典后退回今日');
 });
+/* 2027-01-02 维护者：并列的小字不用逗号、点号、竖线串起来；社区各处不放难度 */
+test('社区的并列小字：年份、话数、国家、在不在库里、作者、时间各是一项，三语都不用分隔号，也不显示难度',async()=>{
+ const charts=await load('web/charts-view.js'),front=await load('web/community-front.js'),board=await load('web/leaderboard-view.js');
+ const SEP=/[，、,·・|｜／]/;
+ const item={rank:1,title:'作品',score:8,votes:5,year:2011,eps:24,regions:['JP','US'],mine:{kind:'video',id:'v1'},url:'https://bgm.tv/subject/1',level:'N3',difficulty:30};
+ const games=[{title:'作品',readers:2,gameId:'g1',top:null,difficulty:30}];
+ const post={id:'a',title:'标题',excerpt:'正文',replies:2,created:1795119859,active:1795119859,author:{name:'读者'}};
+ for(const l of ['zh','ja','en']){
+  const parts=[charts.chartsHTML({board:'film',source:'bangumi',state:'ok',items:[item]},l,esc),charts.basisHTML('bangumi','2027-01-02',l,esc),charts.basisHTML('bangumi-year','2027-01-02',l,esc),
+   board.gamesHTML(games,board.leaderboardWords(l),l,esc,{}),front.sidePostsHTML([post],{locale:l,esc})];
+  const counts=[5,3,3,2,3];
+  parts.forEach((html,i)=>{const m=/<span class="mini-facts">((?:<span>[^<]*<\/span> ?)+)<\/span>/.exec(html);assert.ok(m,l+i);
+   const items=[...m[1].matchAll(/<span>([^<]*)<\/span>/g)].map(x=>x[1]);assert.equal(items.length,counts[i],l+i+JSON.stringify(items));
+   for(const x of items)assert.doesNotMatch(x,SEP,l+i);assert.doesNotMatch(html.replace(/<[^>]*>/g,' '),/难度|難易度|difficulty|\bN[1-5]\b/i);});
+ }
+});

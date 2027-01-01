@@ -37,7 +37,7 @@ export function ago(seconds,locale,now=Date.now()){
 }
 /* wraps a reader's picture and name so a click opens their card; works for every row, public or not */
 export function personButton(e,inner,esc){return `<button type="button" class="lb-person" data-lb-person data-pid="${esc(e.pid||'')}" data-name="${esc(e.name||'')}" data-avatar="${esc(e.avatar||'')}" data-me="${e.me?'1':''}">${inner}</button>`;}
-const recentLine=(list,w,locale,esc)=>list.length?list.map(g=>`<span>${esc(g.title)}${g.last?` <small>· ${esc(ago(g.last,locale))}</small>`:''}</span>`).join(''):`<span class="is-muted">${w.nothingRecent}</span>`;
+const recentLine=(list,w,locale,esc)=>list.length?list.map(g=>`<span>${esc(g.title)}${g.last?` <small>${esc(ago(g.last,locale))}</small>`:''}</span>`).join(''):`<span class="is-muted">${w.nothingRecent}</span>`;
 /* the 关注 tab body */
 import {emptyState} from './leaderboard-view.js';
 import {bannerHTML,figuresHTML,favoritesHTML,gamesHTML,fillCovers} from './profile-card.js';

@@ -223,9 +223,9 @@ test('直接读的榜单：不带库里的任何东西；没开成人向时不�
 });
 test('作品榜的行：年份、集数或卷数、电影的国家地区、在不在库里；不每行重复来源，悬停说明去哪',async()=>{
  const {chartsHTML}=await import(pathToFileURL(path.join(ROOT,'web','charts-view.js')).href),one=(board,x,l='zh')=>chartsHTML({board,source:'bangumi',state:'ok',items:[{rank:1,title:'作品',score:8,votes:5,url:'https://bgm.tv/subject/1',...x}]},l,esc);
- const small=html=>/<small>(.*?)<\/small>/.exec(html)[1];
- assert.equal(small(one('anime',{year:2011,eps:24})),'2011 · 24 话');assert.equal(small(one('anime',{year:2011,eps:24},'en')),'2011 · 24 episodes');
- assert.equal(small(one('manga',{year:1997,volumes:110})),'1997 · 110 卷');assert.equal(small(one('film',{year:2001,regions:['JP']})),'2001 · 日本');
- assert.equal(small(one('anime',{year:2011,eps:24,mine:{kind:'video',id:'v1'}})),'2011 · 24 话 · 在库里');
+ const small=html=>/<small>(.*?)<\/small>/.exec(html)[1].replace(/<[^>]*>/g,'');
+ assert.equal(small(one('anime',{year:2011,eps:24})),'2011 24 话');assert.equal(small(one('anime',{year:2011,eps:24},'en')),'2011 24 episodes');
+ assert.equal(small(one('manga',{year:1997,volumes:110})),'1997 110 卷');assert.equal(small(one('film',{year:2001,regions:['JP']})),'2001 日本');
+ assert.equal(small(one('anime',{year:2011,eps:24,mine:{kind:'video',id:'v1'}})),'2011 24 话 在库里');
  const html=one('anime',{year:2011});assert.match(html,/title="作品 · [^"]*Bangumi/);assert.doesNotMatch(html.replace(/title="[^"]*"/g,''),/Bangumi/);
 });

@@ -10,20 +10,21 @@ import {busyText,isRateLimited,retrySeconds,autoRetry} from './rate-limit.js';
 import {personButton,socialHTML,bindSocial} from './leaderboard-social.js';
 import {rankTitle,SCHOOLS,elementName} from './reader-class.js';
 /* 2026-11-12 转职: each reader's level, element and rank under the name, as the relay reports them */
-const rankTag=(e,esc)=>{if(!(e?.level>0))return '';const l=String(document.documentElement.lang||'zh'),loc=l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh',el=SCHOOLS[e.element]?e.element:'';return `<small class="lb-rank-tag"${el?` style="--c:${SCHOOLS[el].color}"`:''}>Lv.${e.level} · ${el?esc(elementName(el,loc))+' · ':''}${esc(rankTitle(e.level,loc,el))}</small>`;};
+const rankTag=(e,esc)=>{if(!(e?.level>0))return '';const l=String(document.documentElement.lang||'zh'),loc=l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh',el=SCHOOLS[e.element]?e.element:'';return `<small class="lb-rank-tag"${el?` style="--c:${SCHOOLS[el].color}"`:''}>${facts(['Lv.'+e.level,el&&elementName(el,loc),rankTitle(e.level,loc,el)],esc)}</small>`;};
 /* #117 交流 tab */
 import {mountForum,forumWords,forumSubRow,forumTools,openForumThread,openForumCompose} from './forum-view.js';
 /* 2027-01-01 今日: the page the community opens on; 日报 lives here now */
 import {mountFront,mountWords,frontSkeleton,readingHTML} from './community-front.js';
 import {pageNav} from './page-nav.js';
 /* 2026-11-28 作品榜: Galgame / 轻小说 / 乙游 rankings from VNDB, Bangumi and AniList */
+import {facts,factsOf} from './mini-facts.js';
 import {CHART_BOARDS,CHART_SOURCES,chartWords,chartsHTML,sourceSwitch,basisHTML,BLANK_COVER,rankRow,workName} from './charts-view.js';
 /* 2026-11-28 (user: 排行榜可以改名成社区相关的名词了 / 广场叫社区吧) shown as 社区; the route id and keys stay `leaderboard` */
 export const leaderboardLabel={zh:'社区',ja:'コミュニティ',en:'Community'};
 const W={
  zh:{title:'社区',week:'本周',month:'本月',all:'全部',characters:'阅读字数',seconds:'阅读时长',words:'新收录单词',reviews:'复习次数',kana:'假名练习',study:'学习',streak:'连续天数',games:'按游戏',
   notReady:'联网服务还在准备中',notReadyText:'社区上线后，排行会显示在这里。下面是只在本机计算的个人数据，不会上传',
-  mine:'我的数据',bookShare:'其中小说 {chars} · {time}',currentStreak:'当前连续',days:'天',unitChars:'字',unitWords:'个',unitReviews:'次',unitKana:'题',totalWords:'共收录单词',hours:'小时',minutes:'分钟',
+  mine:'我的数据',bookShare:'其中小说 {chars}|{time}',currentStreak:'当前连续',days:'天',unitChars:'字',unitWords:'个',unitReviews:'次',unitKana:'题',totalWords:'共收录单词',hours:'小时',minutes:'分钟',
   joinTitle:'参加排行榜',joinText:'参加后会上传游戏与小说合计的阅读字数、时长、收录单词数、复习次数、学习题数（假名、语法、Anki 和其他练习分项）与学习时长、连续天数的汇总，以及本周查词的词条和次数（不含书名、原句和阅读进度），不读取硬件信息。参加要先用邮箱登录 MeguLit 账号，几台电脑会合并成一行；邮箱只用来登录，不会出现在榜上。随时可以在 设置 › 个人主页 退出，退出时会删除服务器上的记录',loginStep:'第 1 步：用邮箱登录',loginText:'输入邮箱，收到 6 位验证码后填进来就登录好了，不用设密码。已经在 设置 › 账号 登录过的话会直接跳到下一步',joinStep:'第 2 步：起个昵称',ACCOUNT_REQUIRED:'请先用邮箱登录',
   nickname:'昵称',nicknameHint:'2–16 个字',shareGames:'同时公开我读过的游戏（用于“按游戏”排行）',consent:'我同意上传上述汇总数据',join:'参加',
   joinedAs:'以 {name} 参加',leave:'退出排行榜',leaveConfirm:'再点一次确认退出（会删除服务器上的记录）',left:'已退出排行榜',
@@ -31,11 +32,11 @@ const W={
   report:'举报头像',reported:'已举报，谢谢',reportHidden:'已举报，这个头像已隐藏',
   board:'阅读榜',front:'今日',hot:'热词',works:'作品榜',today:'今日热搜',word:'本周查得多的词',phrase:'本周短语',sentence:'本周短句',weekOf:'{week} 周',pastWeeks:'往期',
   hotPending:'本周热词会在周一 00:00（北京时间）揭晓',hotEmpty:'这一周还没有人查词',hotEmptyOf:'这一周还没有人查过{cat}',hotRule:'查过的读者多的排在前面，参与的人少时 2 人查过就上榜，名额没满时按查询次数补上「本周候选」；只统计参加排行榜的读者',candidate:'本周候选',
-  lookedUp:'{users} 人查过 · {n} 次',times:'{n} 次',aiGuess:'AI 推测',participants:'{n} 位读者参与',
+  lookedUp:'{users} 人查过|{n} 次',times:'{n} 次',aiGuess:'AI 推测',participants:'{n} 位读者参与',
   NAME_REQUIRED:'请填写昵称',NAME_LENGTH:'昵称需要 2–16 个字',NAME_INVALID:'昵称不能包含网址、引号或特殊字符',NAME_BLOCKED:'这个昵称不能使用，换一个吧',NAME_TAKEN:'这个昵称已经有人在用了，换一个吧',CONSENT_REQUIRED:'请先勾选同意',BIO_LENGTH:'签名最多 60 字',BIO_INVALID:'签名不能包含网址或特殊字符',BIO_BLOCKED:'签名里有不能使用的内容',NOT_JOINED:'请先参加排行榜',INVALID_FAVORITES:'最喜欢的游戏有误'},
  ja:{title:'コミュニティ',week:'今週',month:'今月',all:'全期間',characters:'読んだ文字数',seconds:'読書時間',words:'新しく登録した単語',reviews:'復習回数',kana:'かな練習',study:'学習',streak:'連続日数',games:'ゲーム別',
   notReady:'オンラインサービスは準備中です',notReadyText:'コミュニティの公開後、ランキングはここに表示されます。下はこの PC だけで計算した個人の記録で、送信されません',
-  mine:'自分の記録',bookShare:'うちライブラリ {chars} · {time}',currentStreak:'現在の連続',days:'日',unitChars:'字',unitWords:'語',unitReviews:'回',unitKana:'問',totalWords:'登録単語の合計',hours:'時間',minutes:'分',
+  mine:'自分の記録',bookShare:'うちライブラリ {chars}|{time}',currentStreak:'現在の連続',days:'日',unitChars:'字',unitWords:'語',unitReviews:'回',unitKana:'問',totalWords:'登録単語の合計',hours:'時間',minutes:'分',
   joinTitle:'ランキングに参加',joinText:'参加すると、ゲームと小説で読んだ文字数・時間・登録単語数・復習回数・学習の問題数（かな・文法・Anki・その他の内訳）と学習時間・連続日数の合計と、今週調べた語とその回数（書名、原文や読書の進捗は含みません）だけを送ります。ハードウェア情報は読みません。参加にはメールアドレスで MeguLit アカウントにログインする必要があり、複数の PC が 1 行にまとまります。メールアドレスはログインにのみ使い、ランキングには表示されません。設定 › プロフィール でいつでも退出でき、そのときサーバーの記録も削除します',loginStep:'ステップ 1：メールアドレスでログイン',loginText:'メールアドレスを入力し、届いた 6 桁の確認コードを入れるだけでログインできます。パスワードは不要です。設定 › アカウント でログイン済みなら次のステップから始まります',joinStep:'ステップ 2：ニックネームを決める',ACCOUNT_REQUIRED:'先にメールアドレスでログインしてください',
   nickname:'ニックネーム',nicknameHint:'2〜16 文字',shareGames:'読んだゲームも公開する（ゲーム別ランキング用）',consent:'上記の合計データの送信に同意します',join:'参加する',
   joinedAs:'{name} として参加中',leave:'ランキングから退出',leaveConfirm:'もう一度押すと退出します（サーバーの記録を削除）',left:'ランキングから退出しました',
@@ -47,7 +48,7 @@ const W={
   NAME_REQUIRED:'ニックネームを入力してください',NAME_LENGTH:'ニックネームは 2〜16 文字です',NAME_INVALID:'URL・引用符・特殊文字は使えません',NAME_BLOCKED:'このニックネームは使えません',NAME_TAKEN:'このニックネームはすでに使われています。別の名前にしてください',CONSENT_REQUIRED:'同意にチェックしてください',BIO_LENGTH:'ひとことは 60 文字までです',BIO_INVALID:'URL や特殊文字は使えません',BIO_BLOCKED:'使えない内容が含まれています',NOT_JOINED:'先にランキングに参加してください',INVALID_FAVORITES:'好きなゲームの指定が正しくありません'},
  en:{title:'Community',week:'This week',month:'This month',all:'All time',characters:'Characters read',seconds:'Reading time',words:'New words saved',reviews:'Reviews',kana:'Kana practice',study:'Study',streak:'Streak days',games:'By game',
   notReady:'Online services are still being set up',notReadyText:'Rankings in Community will appear here once it is live. Below are your own numbers, computed on this PC and not uploaded',
-  mine:'My numbers',bookShare:'From novels: {chars} · {time}',currentStreak:'Current streak',days:'days',unitChars:'chars',unitWords:'words',unitReviews:'reviews',unitKana:'questions',totalWords:'Words saved in all',hours:'h',minutes:'min',
+  mine:'My numbers',bookShare:'From novels: {chars}|{time}',currentStreak:'Current streak',days:'days',unitChars:'chars',unitWords:'words',unitReviews:'reviews',unitKana:'questions',totalWords:'Words saved in all',hours:'h',minutes:'min',
   joinTitle:'Join the leaderboard',joinText:'Uploaded totals include characters and reading time from games and novels, words saved, reviews, study questions answered (kana, grammar, Anki and other practice, each counted) with study time, streak days, and this week\'s looked-up words with their counts (no book titles, sentences, reading positions or hardware IDs). Joining needs a MeguLit account signed in with your email, so your PCs share one row; the email is only used to sign in and never shows on the board. Leave any time in Settings › Profile, which also deletes your entry on the server',loginStep:'Step 1: sign in with your email',loginText:'Enter your email, then type the 6-digit code we send you. No password. If you already signed in under Settings › Account, you start at step 2',joinStep:'Step 2: pick a nickname',ACCOUNT_REQUIRED:'Sign in with your email first',
   nickname:'Nickname',nicknameHint:'2–16 characters',shareGames:'Also show the games I read (for the per-game boards)',consent:'I agree to upload these totals',join:'Join',
   joinedAs:'Joined as {name}',leave:'Leave the leaderboard',leaveConfirm:'Click again to leave (deletes your entry on the server)',left:'You left the leaderboard',
@@ -55,7 +56,7 @@ const W={
   report:'Report picture',reported:'Reported, thank you',reportHidden:'Reported; this picture is now hidden',
   board:'Reading',front:'Today',hot:'Hot words',works:'Top works',today:'Trending today',word:'Looked up this week',phrase:'Phrases this week',sentence:'Sentences this week',weekOf:'Week {week}',pastWeeks:'Past weeks',
   hotPending:'This week\'s hot words are announced Monday 00:00 (UTC+8)',hotEmpty:'Nobody looked anything up this week',hotEmptyOf:'Nobody looked up any {cat} this week',hotRule:'Ranked by how many readers looked a term up; in a quiet week two readers are enough, and free places go to the most looked-up terms as candidates for the week. Only people who joined the leaderboard count',candidate:'Candidate',
-  lookedUp:'{users} readers · {n} lookups',times:'{n}×',aiGuess:'AI guess',participants:'{n} readers took part',
+  lookedUp:'{users} readers|{n} lookups',times:'{n}×',aiGuess:'AI guess',participants:'{n} readers took part',
   NAME_REQUIRED:'Enter a nickname',NAME_LENGTH:'Nicknames are 2–16 characters',NAME_INVALID:'No links, quotes or special characters',NAME_BLOCKED:'That nickname is not allowed',NAME_TAKEN:'Someone already uses this name; pick another',CONSENT_REQUIRED:'Please tick the agreement first',BIO_LENGTH:'Signatures are up to 60 characters',BIO_INVALID:'No links or special characters',BIO_BLOCKED:'That signature is not allowed',NOT_JOINED:'Join the leaderboard first',INVALID_FAVORITES:'Those favourite games are not valid'}
 };
 /* 2026-11-15 (user) 假名练习 became 学习练习, renamed 学习 (Study): every study practice in one board, ranked by questions */
@@ -91,13 +92,13 @@ export function avatarHTML(entry,images,esc){
    - 每周热词: #1 as the hero, #2 / #3 beside it, 4–10 rows with a readers bar, 11–50 a compact index (Google Trends / X
      trending); every term opens the dictionary; the week picker reads as dates (Billboard chart weeks). */
 const EXTRA={
- zh:{rankOf:'第 {n} 名',honours:'4 – 10 名',rest:'11 – 50 名',sumOf:'{period} {n} 位读者合计的{metric}',readersIn:'{period} · {n} 位读者',worksTitle:'大家在读',worksAll:'全部',worksReaders:'{n} 位读者',featureTitle:'被阅读最多的作品',featureSub:'{n} 位读者一起读过 · 累计 {value}',wordTitle:'本周最多人查的词',wordSub:'{n} 位读者查过 · 点击查词典',meTag:'吾',
+ zh:{rankOf:'第 {n} 名',honours:'4 – 10 名',rest:'11 – 50 名',sumOf:'{period} {n} 位读者合计的{metric}',readersIn:'{period} · {n} 位读者',worksTitle:'大家在读',worksAll:'全部',worksReaders:'{n} 位读者',featureTitle:'被阅读最多的作品',featureSub:'{n} 位读者一起读过|累计 {value}',wordTitle:'本周最多人查的词',wordSub:'{n} 位读者查过|点击查词典',meTag:'吾',
   dAnki:'Anki 背词',dGrammar:'语法练习',dKana:'假名练习',dPractice:'其他练习',dTime:'学习时长',dTotal:'合计',follow:'关注',followSub:'关注的人和同好',changeAvatar:'换头像',uploading:'上传并审核中…',
   notOnBoard:'你还没有上榜',youRead:'{period}你：{value}',joinSignIn:'登录后参加',joinNow:'参加阅读榜',lookupHint:'点词条查词典',updated:'{date} 更新',close:'关闭'},
- ja:{rankOf:'{n} 位',honours:'4 – 10 位',rest:'11 – 50 位',sumOf:'{period}、読者 {n} 人の{metric}の合計',readersIn:'{period} · 読者 {n} 人',worksTitle:'みんなが読んでいる作品',worksAll:'すべて',worksReaders:'読者 {n} 人',featureTitle:'いちばん読まれた作品',featureSub:'{n} 人の読者が読みました · 累計 {value}',wordTitle:'今週いちばん調べられた語',wordSub:'{n} 人が調べました · クリックで辞書へ',meTag:'我',
+ ja:{rankOf:'{n} 位',honours:'4 – 10 位',rest:'11 – 50 位',sumOf:'{period}、読者 {n} 人の{metric}の合計',readersIn:'{period} · 読者 {n} 人',worksTitle:'みんなが読んでいる作品',worksAll:'すべて',worksReaders:'読者 {n} 人',featureTitle:'いちばん読まれた作品',featureSub:'{n} 人の読者が読みました|累計 {value}',wordTitle:'今週いちばん調べられた語',wordSub:'{n} 人が調べました|クリックで辞書へ',meTag:'我',
   dAnki:'Anki で覚えた単語',dGrammar:'文法練習',dKana:'かな練習',dPractice:'その他の練習',dTime:'学習時間',dTotal:'合計',follow:'フォロー',followSub:'フォロー中の人と同好',changeAvatar:'アイコンを変更',uploading:'アップロードして審査中…',
   notOnBoard:'まだランキングに載っていません',youRead:'{period}のあなた：{value}',joinSignIn:'ログインして参加',joinNow:'ランキングに参加',lookupHint:'語をクリックすると辞書を引けます',updated:'{date} 更新',close:'閉じる'},
- en:{rankOf:'No. {n}',honours:'Ranks 4 – 10',rest:'Ranks 11 – 50',sumOf:'{metric}, {n} readers together, {period}',readersIn:'{period} · {n} readers',worksTitle:'What people are reading',worksAll:'See all',worksReaders:'{n} readers',featureTitle:'The most-read work',featureSub:'Read by {n} readers · {value} in all',wordTitle:'Most looked-up word this week',wordSub:'Looked up by {n} readers · click to look it up',meTag:'You',
+ en:{rankOf:'No. {n}',honours:'Ranks 4 – 10',rest:'Ranks 11 – 50',sumOf:'{metric}, {n} readers together, {period}',readersIn:'{period} · {n} readers',worksTitle:'What people are reading',worksAll:'See all',worksReaders:'{n} readers',featureTitle:'The most-read work',featureSub:'Read by {n} readers|{value} in all',wordTitle:'Most looked-up word this week',wordSub:'Looked up by {n} readers|click to look it up',meTag:'You',
   dAnki:'Anki words',dGrammar:'Grammar practice',dKana:'Kana practice',dPractice:'Other practice',dTime:'Study time',dTotal:'Total',follow:'Following',followSub:'People you follow and kindred readers',changeAvatar:'Change picture',uploading:'Uploading and checking…',
   notOnBoard:'You are not on the board yet',youRead:'You {period}: {value}',joinSignIn:'Sign in to join',joinNow:'Join the board',lookupHint:'Click a term to look it up',updated:'Updated {date}',close:'Close'}
 };
@@ -118,9 +119,9 @@ const MEDAL={1:'gold',2:'silver',3:'bronze'};
 function localHTML(data,w,locale,esc){
  const stats=data.local?.stats?.[view.period]||{};
  const books=data.local?.bookReading?.[view.period];
- const bookNote=books&&(books.seconds||books.characters)?`<p class="cm-strip-note">${esc(fill(w.bookShare,{chars:formatValue('characters',books.characters,locale),time:formatValue('seconds',books.seconds,locale)}))}</p>`:'';
+ const bookNote=books&&(books.seconds||books.characters)?`<p class="cm-strip-note">${factsOf(w.bookShare,{chars:formatValue('characters',books.characters,locale),time:formatValue('seconds',books.seconds,locale)},esc)}</p>`:'';
  if(!bookNote&&!['seconds','characters','words','reviews','study','streak'].some(k=>stats[k]>0)&&!(data.local?.currentStreak>0)&&!(data.local?.totals?.words>0))return '';
- return `<section class="cm-strip"><p class="cm-eyebrow">${w.mine} · ${w[view.period]}</p><dl class="cm-figures">${[['seconds',stats.seconds>=60?stats.seconds:0],['characters',stats.characters],['words',stats.words],['totalWords',data.local?.totals?.words,'words'],['reviews',stats.reviews],['study',stats.study],['streak',stats.streak],['currentStreak',data.local?.currentStreak,'streak']].filter(([,value])=>value>0).map(([key,value,unit])=>`<div><dt>${w[key]}</dt><dd>${esc(formatValue(unit||key,value,locale))}</dd></div>`).join('')}</dl>${bookNote}</section>`;
+ return `<section class="cm-strip"><p class="cm-eyebrow">${facts([w.mine,w[view.period]],esc)}</p><dl class="cm-figures">${[['seconds',stats.seconds>=60?stats.seconds:0],['characters',stats.characters],['words',stats.words],['totalWords',data.local?.totals?.words,'words'],['reviews',stats.reviews],['study',stats.study],['streak',stats.streak],['currentStreak',data.local?.currentStreak,'streak']].filter(([,value])=>value>0).map(([key,value,unit])=>`<div><dt>${w[key]}</dt><dd>${esc(formatValue(unit||key,value,locale))}</dd></div>`).join('')}</dl>${bookNote}</section>`;
 }
 const flag='<svg viewBox="0 0 24 24" aria-hidden="true" width="14" height="14"><path d="M6 21V4m0 0h10l-2 4 2 4H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 const reportButton=(e,w,esc)=>e.avatar&&!e.me?`<button type="button" class="leaderboard-report" data-lb-report="${esc(e.avatar)}" title="${w.report}" aria-label="${w.report}">${flag}</button>`:'';
@@ -131,8 +132,8 @@ function headHTML(entries,metric,w,locale,esc,board){
  if(f?.cover&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(f.cover))stageCover=f.cover;
  const sum=`<div class="cm-hero-sum"><strong class="cm-hero-num">${esc(formatValue(metric,total,locale))}</strong><p class="cm-hero-sub">${esc(fill(w.sumOf,{metric:w[metric],period:w[view.period],n:nf(locale).format(entries.length)}))}</p></div>`;
  let side='';
- if((metric==='seconds'||metric==='characters')&&f)side=`<div class="cm-feature is-feature"><span class="cm-feature-cover">${f.cover?`<img src="${esc(f.cover)}" alt="">`:`<span class="lb-cover-blank">${esc([...f.title][0]||'?')}</span>`}</span><div class="cm-feature-text"><h3 class="lb-feature-title" lang="ja">${esc(f.title)}</h3><p class="cm-feature-sub">${esc(fill(w.featureSub,{n:f.readers,value:formatValue(metric,f.value,locale)}))}</p></div></div>`;
- else if(metric==='words'&&word)side=`<div class="cm-feature is-word"><div class="cm-feature-text"><p class="cm-eyebrow">${w.wordTitle}</p><button type="button" class="lb-word cm-feature-word" data-lb-lookup="${esc(word.term)}" lang="ja">${esc(word.term)}</button><p class="cm-feature-sub">${esc(fill(w.wordSub,{n:word.users}))}</p></div></div>`;
+ if((metric==='seconds'||metric==='characters')&&f)side=`<div class="cm-feature is-feature"><span class="cm-feature-cover">${f.cover?`<img src="${esc(f.cover)}" alt="">`:`<span class="lb-cover-blank">${esc([...f.title][0]||'?')}</span>`}</span><div class="cm-feature-text"><h3 class="lb-feature-title" lang="ja">${esc(f.title)}</h3><p class="cm-feature-sub">${factsOf(w.featureSub,{n:f.readers,value:formatValue(metric,f.value,locale)},esc)}</p></div></div>`;
+ else if(metric==='words'&&word)side=`<div class="cm-feature is-word"><div class="cm-feature-text"><p class="cm-eyebrow">${w.wordTitle}</p><button type="button" class="lb-word cm-feature-word" data-lb-lookup="${esc(word.term)}" lang="ja">${esc(word.term)}</button><p class="cm-feature-sub">${factsOf(w.wordSub,{n:word.users},esc)}</p></div></div>`;
  return `<header class="cm-hero">${sum}${side}</header>`;
 }
 /* 大家在读, beside the board: the works with the most readers (the same answer as 按游戏), the featured one above left out */
@@ -176,9 +177,9 @@ export function boardHTML(data,w,locale,esc){
    opens its readers' board. */
 export function gamesHTML(games,w,locale,esc,images={}){
  const cw=chartWords(locale);
- return `<ol class="leaderboard-list lb-rows lb-charts lb-games cm-chart-rows" role="list">${games.map((g,i)=>{const name=workName(g),readers=esc(fill(w.readers,{n:nf(locale).format(g.readers||0)}));
+ return `<ol class="leaderboard-list lb-rows lb-charts lb-games cm-chart-rows" role="list">${games.map((g,i)=>{const name=workName(g),readers=fill(w.readers,{n:nf(locale).format(g.readers||0)});
   const top=g.top?`<span class="lb-game-top">${avatarHTML(g.top,images,esc)}<span><small>${w.top}</small>${esc(g.top.name)}</span></span>`:'';
-  return rankRow({rank:i+1,cover:g.cover,title:g.title,name,owned:!!g.gameId,hint:g.gameId?cw.inLibrary:'',attrs:g.gameId?`data-lb-game-id="${esc(g.gameId)}"`:`data-lb-game="${esc(g.title)}"`,sub:readers+(g.gameId?' · '+esc(cw.inLibrary):''),value:top,side:''},esc);}).join('')}</ol>`;
+  return rankRow({rank:i+1,cover:g.cover,title:g.title,name,owned:!!g.gameId,hint:g.gameId?cw.inLibrary:'',attrs:g.gameId?`data-lb-game-id="${esc(g.gameId)}"`:`data-lb-game="${esc(g.title)}"`,sub:facts([readers,g.gameId&&cw.inLibrary],esc),value:top,side:''},esc);}).join('')}</ol>`;
 }
 /* ---- 每周热词 ------------------------------------------------------------------------------------------------- */
 /* Pure split used by the page and the tests: the top three, 4–10, 11–50. */
@@ -201,9 +202,9 @@ export function hotHTML(hot,w,locale,esc){
     repeats the counts, so a reason is shown only when it is the AI's guess. */
  const tag=a=>a.candidate?`<span class="lb-candidate">${esc(w.candidate)}</span>`:'';
  const reason=a=>a.reason&&a.ai?`<p class="leaderboard-reason"><span class="leaderboard-ai">${w.aiGuess}</span>${esc(a.reason)}</p>`:'';
- const meta=a=>esc(fill(w.lookedUp,{users:n(a.users),n:n(a.lookups)}));
+ const meta=a=>factsOf(w.lookedUp,{users:n(a.users),n:n(a.lookups)},esc);
  const look=a=>`data-lb-lookup="${esc(a.term)}" title="${esc(w.lookupHint)}"`;
- return `<p class="cm-eyebrow cm-trend-week">${esc(weekRange(hot.week,locale))} · ${esc(fill(w.participants,{n:n(hot.participants)}))}</p>
+ return `<p class="cm-eyebrow cm-trend-week">${facts([weekRange(hot.week,locale),fill(w.participants,{n:n(hot.participants)})],esc)}</p>
   <ol class="cm-trend-top leaderboard-podium" role="list">${podium.map(a=>`<li class="cm-trend-card medal-${MEDAL[a.rank]}" role="listitem" data-rank="${a.rank}"><button type="button" class="cm-trend-hit" ${look(a)}><span class="cm-trend-rank">${a.rank}</span><span class="lb-term cm-trend-term" lang="ja">${esc(a.term)}</span><span class="cm-trend-meta"><span>${meta(a)}</span>${tag(a)}</span></button>${reason(a)}</li>`).join('')}</ol>
   ${cards.length?`<section class="cm-trend-more"><p class="cm-eyebrow">${w.honours}</p><ol class="leaderboard-cards cm-trend-rows">${cards.map(a=>`<li class="leaderboard-card" style="--share:${((Number(a.users)||0)/most).toFixed(3)}"><button type="button" class="cm-trend-row" ${look(a)}><span class="leaderboard-rank">${a.rank}</span><strong class="cm-trend-term" lang="ja">${esc(a.term)}</strong><i class="cm-trend-bar" aria-hidden="true"></i><small class="cm-trend-meta">${meta(a)}</small>${tag(a)||'<span></span>'}</button>${reason(a)}</li>`).join('')}</ol></section>`:''}
   ${list.length?`<section class="cm-trend-more"><p class="cm-eyebrow">${w.rest}</p><ol class="leaderboard-list leaderboard-hot-list cm-trend-index" style="--rows:${Math.ceil(list.length/2)}">${list.map(a=>`<li><button type="button" class="cm-trend-mini" ${look(a)}><span class="leaderboard-rank">${a.rank}</span><span class="leaderboard-name" lang="ja">${esc(a.term)}</span><small>${esc(fill(w.times,{n:n(a.lookups)}))}</small></button></li>`).join('')}</ol></section>`:''}

@@ -461,3 +461,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
  & .leaderboard-page .cm-follow-list .lb-people-recent{grid-column:1/-1;grid-row:2}
 }}
 @media (prefers-reduced-motion:reduce){html body .leaderboard-page :is(.cm-reader,.cm-thread,.cm-chart-top>li>button){transition:none!important}}
+/* 2027-01-02 并列的小字（mini-facts.js）：一项一项排开，只用间距隔 */
+.mini-facts{display:inline-flex;flex-wrap:wrap;gap:0 12px;max-width:100%;vertical-align:top}
+html body .mini-facts>span{display:inline;margin:0;padding:0;font:inherit;color:inherit;letter-spacing:inherit}
+.rd-meta .rd-via:not(:empty){margin-left:12px}

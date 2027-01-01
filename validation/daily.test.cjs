@@ -413,7 +413,7 @@ test('hot-word notes by type: proper nouns say who or what, names restated are r
  const view=await import(pathToFileURL(path.join(__dirname,'..','web','daily-view.js')).href);
  const esc=s=>String(s);const html=view.wordsHTML(v.words.words,{esc,w:view.dailyWords('zh'),locale:'zh'});
  assert.match(html,/<small class="dl-gloss"><b class="dl-kind" data-kind="person">人名<\/b>日本网红（YouTuber）<\/small>/);
- assert.match(html,/<dd>人名，日本网红（YouTuber）<em>/);assert.match(html,/<small class="dl-gloss"><b class="dl-kind" data-kind="person">人名<\/b><\/small>/);
+ assert.match(html,/<dd><span class="mini-facts"><span>人名<\/span> <span>日本网红（YouTuber）<\/span><\/span><em>/);assert.match(html,/<small class="dl-gloss"><b class="dl-kind" data-kind="person">人名<\/b><\/small>/);
 });
 
 test('hot-word notes read every related headline as context',async()=>{

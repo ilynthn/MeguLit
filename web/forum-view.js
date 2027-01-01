@@ -4,6 +4,7 @@
    login). Three views in the page body: the thread list (tag switch, game / engine filter chips, 加载更多), one thread
    with its replies, and the new-post form. A post can name a work; the game detail page opens this tab filtered to that
    work (这部作品的讨论). Data: bridge forum_* (services/forum.cjs → relay/src/forum.js). */
+import {facts} from './mini-facts.js';
 import {busyText,isRateLimited,retrySeconds,autoRetry} from './rate-limit.js';
 import {openLoginDialog} from './account-ui.js';
 import {trayHTML,mountTray,galleryHTML,bindGallery,pictureWords} from './forum-pictures.js';
@@ -106,10 +107,10 @@ const PIC='<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><r
 const chipsOf=(p,esc)=>`${p.game?`<button type="button" class="forum-meta-chip" data-forum-game="${esc(p.game)}" lang="ja">${esc(p.game)}</button>`:''}${p.engine?`<button type="button" class="forum-meta-chip" data-forum-engine="${esc(p.engine)}">${esc(p.engine)}</button>`:''}`;
 function listHTML(data,ctx,append=false){
  const {w,esc,locale}=ctx;
- const rows=data.posts.map(p=>{const stat=p.replies?[fill(w.replies,{n:p.replies}),when(p.active||p.created,locale)].join(' · '):w.noReplies;
+ const rows=data.posts.map(p=>{const stat=p.replies?facts([fill(w.replies,{n:p.replies}),when(p.active||p.created,locale)],esc):esc(w.noReplies);
   return `<li class="forum-row cm-thread is-${esc(p.tag)}"><button type="button" class="forum-open" data-forum-open="${esc(p.id)}"><span class="forum-row-head">${tagChip(p.tag,w)}<strong class="forum-row-title">${esc(p.title)}</strong></span><span class="forum-row-excerpt">${esc(p.excerpt)}</span></button>
   <div class="forum-row-meta">${author(p.author,ctx)}<span class="cm-meta-time">${esc(when(p.created,locale))}</span>${chipsOf(p,esc)}${p.pictures?`<span class="forum-row-pics" title="${p.pictures}">${PIC}${p.pictures}</span>`:''}</div>
-  <div class="cm-thread-stat${p.replies?'':' is-zero'}">${esc(stat)}</div></li>`;}).join('');
+  <div class="cm-thread-stat${p.replies?'':' is-zero'}">${stat}</div></li>`;}).join('');
  if(append)return rows;
  const empty=!data.posts.length?`<div class="cm-forum-empty">${ctx.emptyState('empty',filter.mine?w.mineEmpty:w.empty,filter.mine?'':w.emptyHint)}</div>`:'';
  /* 列表旁边放大家在读的作品（取到了再填）；每个分类写什么，发帖时才说 */
@@ -120,7 +121,7 @@ function listHTML(data,ctx,append=false){
 function writeBox(signedIn,inner,w,line){return signedIn?inner:`<div class="cm-signin-row forum-login"><p>${line||w.loginText}</p><button type="button" class="primary" data-forum-signin>${w.signIn}</button></div>`;}
 /* 帖子旁边：列表里别的帖子 */
 function others(ctx,id){const {w,esc,locale}=ctx,list=(ctx.list||[]).filter(p=>p.id!==id).slice(0,6);if(!list.length)return '';
- return `<aside class="cm-talk-side"><h3 class="cm-head">${w.moreTitle}</h3><ul>${list.map(p=>`<li><button type="button" data-forum-open="${esc(p.id)}"><strong>${esc(p.title)}</strong><small>${esc([p.author?.name,when(p.active||p.created,locale),p.replies?fill(w.replies,{n:p.replies}):''].filter(Boolean).join(' · '))}</small></button></li>`).join('')}</ul></aside>`;}
+ return `<aside class="cm-talk-side"><h3 class="cm-head">${w.moreTitle}</h3><ul>${list.map(p=>`<li><button type="button" data-forum-open="${esc(p.id)}"><strong>${esc(p.title)}</strong><small>${facts([p.author?.name,when(p.active||p.created,locale),p.replies?fill(w.replies,{n:p.replies}):''],esc)}</small></button></li>`).join('')}</ul></aside>`;}
 function threadHTML(data,ctx){
  const {w,esc,locale}=ctx,p=data.post;data.pictures=data.pictures||{};
  const del=(id,reply='')=>`<button type="button" class="text-button forum-delete" data-forum-delete="${esc(id)}" data-reply="${esc(reply)}">${w.del}</button>`;

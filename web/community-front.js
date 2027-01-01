@@ -4,6 +4,7 @@
    最多的人，再下面是今日热词。点一下就进那一页。每一块各取各的数据，先到先画，取不到的那块不出现。
    数据：daily_view（services/daily.cjs）、front_releases（services/community-front.cjs）、forum_list、leaderboard_view。
    文章阅读、热词的画法在 daily-view.js；每日热词的整页在「热词 › 今日」（mountWords）。 */
+import {facts} from './mini-facts.js';
 import {chartWords} from './charts-view.js';
 import {ago,figure,openReader,wordsHTML,rubyHTML,dailyWords} from './daily-view.js';
 
@@ -84,7 +85,7 @@ const sideHead=(title,to,w)=>`<header><h3>${title}</h3><button type="button" cla
 export function sideWordsHTML(words,{locale,esc}){const w=frontWords(locale);if(!words?.length)return '';
  return `<section class="cf-words">${sideHead(w.words,'hot',w)}<ol>${words.slice(0,10).map(x=>`<li><button type="button" data-dl-lookup="${esc(x.term)}"><span class="cf-term" lang="ja">${rubyHTML(x.term,x.reading,esc)}</span><small>${esc(x.gloss||dailyWords(locale).kinds[x.kind]||'')}</small></button></li>`).join('')}</ol></section>`;}
 export function sidePostsHTML(posts,{locale,esc,avatarHTML=null,images={}}){const w=frontWords(locale);if(!posts?.length)return '';
- return `<section class="cf-posts"><header><h3>${w.posts}</h3><span class="cf-links"><button type="button" class="cf-all" data-cf-write>${w.write}</button><button type="button" class="cf-all" data-cf-tab="forum">${w.seeAll}</button></span></header><ol>${posts.slice(0,5).map(p=>`<li><button type="button" data-cf-post="${esc(p.id)}">${avatarHTML?avatarHTML(p.author,images,esc):''}<span class="cf-post"><strong>${esc(p.title)}</strong>${p.excerpt&&p.excerpt!==p.title?`<span class="cf-excerpt">${esc(p.excerpt)}</span>`:''}<small>${esc([p.author?.name,ago(new Date((p.active||p.created)*1000).toISOString(),locale),p.replies?fill(w.replies,{n:p.replies}):''].filter(Boolean).join(' · '))}</small></span></button></li>`).join('')}</ol></section>`;}
+ return `<section class="cf-posts"><header><h3>${w.posts}</h3><span class="cf-links"><button type="button" class="cf-all" data-cf-write>${w.write}</button><button type="button" class="cf-all" data-cf-tab="forum">${w.seeAll}</button></span></header><ol>${posts.slice(0,5).map(p=>`<li><button type="button" data-cf-post="${esc(p.id)}">${avatarHTML?avatarHTML(p.author,images,esc):''}<span class="cf-post"><strong>${esc(p.title)}</strong>${p.excerpt&&p.excerpt!==p.title?`<span class="cf-excerpt">${esc(p.excerpt)}</span>`:''}<small>${facts([p.author?.name,ago(new Date((p.active||p.created)*1000).toISOString(),locale),p.replies?fill(w.replies,{n:p.replies}):''],esc)}</small></span></button></li>`).join('')}</ol></section>`;}
 /* 大家在读：阅读榜「按游戏」的数据，封面、几位读者、谁读得最多 */
 export function readingHTML(games,{locale,esc,limit=12}){const w=frontWords(locale);games=(games||[]).filter(g=>!g.adult);if(!games.length)return '';
  return `<section class="cf-works cf-reading"><header><h3>${w.reading}</h3><button type="button" class="cf-all" data-cf-tab="games">${w.seeAll}</button></header><ol>${games.slice(0,limit).map(g=>{const name=locale==='zh'&&g.zh||g.title,cover=/^data:image\//.test(g.cover||'')?`<img src="${esc(g.cover)}" alt="" loading="lazy">`:plate(name,name===g.title,esc);
