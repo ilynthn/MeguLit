@@ -492,6 +492,26 @@ test('three rows told by the graphics layer stand as far apart as the game has t
   jp = await rowsOf(page); assert.ok(jp.length === 1 && Math.abs(jp[0].y - 566) <= 3, 'the next one on the same first row ' + JSON.stringify(jp));
 });
 
+/* 2027-01-02: the text of the next sentence comes before its place, up to 0.15 s, and stood there broken where the last one's rows ended */
+test('a short sentence after one of three rows is never shown on two, its place still on the way', {skip: !findBrowser()}, async t => {
+  const {page, show} = await reader(t, uncalibrated, anyLayout, {...stays, sizeSource: 'game', lineHeight: null});
+  await show([three.join('\n'), generic[1][1]]);
+  await page.evaluate(([text, rects]) => { const b = window.__megulitChinese; b.textPlaceMode({on: true}); b.textPlaceAnchor(true); b.textPlace({text, engine: 'gpu', client: [1280, 720], rects}); }, [three.join(''), placedAt(340, 550, 30, 32, 40)]);
+  await view(page, row); assert.equal((await rowsOf(page)).length, 3);
+  /* every painted frame from the moment the text is there: looked at after the frame's own callbacks */
+  const frames = await page.evaluate(text => new Promise(done => {
+    const seen = [], end = performance.now() + 400, look = new MessageChannel();
+    look.port1.onmessage = () => {
+      const tokens = [...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')];
+      if (tokens.map(t => t.textContent).join('') === text) seen.push(new Set(tokens.map(t => Math.round(t.getBoundingClientRect().top / 12))).size);
+      if (performance.now() < end) requestAnimationFrame(() => look.port2.postMessage(0)); else done(seen);
+    };
+    window.__megulitChinese.galStatus({hookActive: true, dialogVisible: true, hookSequence: 99, hookSourceOrigin: 'live', hookSource: text});
+    requestAnimationFrame(() => look.port2.postMessage(0));
+  }), 'そうか。');
+  assert.ok(frames.length > 3, 'the sentence was on the screen ' + frames); assert.ok(frames.every(rows => rows === 1), 'rows in each frame: ' + frames);
+});
+
 /* 2027-01-01 (maintainer): under the Japanese as it comes, over it for who asks for it: Alt+T 译文位置. The reader's own box */
 const stays = {...defaults, translationAutoShrink: false, translationAutoPlace: false};
 test('译文位置 日文上面: over the first row at the user\'s size, by the gap set; 日文下面 as before', {skip: !findBrowser()}, async t => {

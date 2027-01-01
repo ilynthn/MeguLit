@@ -60,7 +60,10 @@ test('the second sentence of a page is never drawn where the first one stands; o
   assert.deepEqual(moved(), []); assert.deepEqual(page().lines.map(l => [l.text, l.rects[0][1]]), [['それは。', 100], ['心臓を。', 140]]);
   say(3, 300, '台詞だけ'); t.mock.timers.tick(3000); sent.length = 0;
   dots(4, '隠れたままの台詞'); dots(4, '隠れたままの台詞'); t.mock.timers.tick(700); assert.deepEqual(moved(), ['隠れたままの台詞'], 'the game draws nothing: the reader does');
-  dots(5, '次の台詞'); placement.stop(); t.mock.timers.tick(2000); assert.equal(moved().length, 1);
+  /* and the layer may have stopped telling for good: each sentence came 0.6 s late */
+  dots(5, '次の台詞'); assert.deepEqual(moved(), ['隠れたままの台詞', '次の台詞'], 'one wait for nothing is enough'); t.mock.timers.tick(2000); assert.equal(moved().length, 2);
+  say(6, 300, '位置のある台詞'); dots(7, 'また待つ台詞'); assert.equal(moved().length, 2, 'it tells places again: waited for again');
+  placement.stop(); t.mock.timers.tick(2000); assert.equal(moved().length, 2);
 });
 
 test('the skip key ends the page: its sentences do not come back over the game\'s own text when the key is let go', () => {
