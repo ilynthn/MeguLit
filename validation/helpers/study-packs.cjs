@@ -67,11 +67,11 @@ async function openMain(t,answer,{locale='zh',width=1440,height=900,section='',s
   const web=path.resolve(__dirname,'../../web');let chromium;
   try{({chromium}=require('./playwright.cjs'));}catch{t.skip('playwright-core unavailable');return null;}
   const browser=await chromium.launch({channel:'msedge',headless:true});t.after(()=>browser.close());
-  const page=await browser.newPage({viewport:{width,height}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const page=await browser.newPage({viewport:{width,height}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await setup(page);
   await page.route('**/*',route=>{const url=new URL(route.request().url()),file=path.resolve(web,'.'+(url.pathname==='/'?'/index.html':decodeURIComponent(url.pathname)));
     return url.origin==='https://study.test'&&file.startsWith(web+path.sep)&&fs.statSync(file,{throwIfNoEntry:false})?.isFile()?route.fulfill({path:file}):route.fulfill({status:404,body:''});});
   await page.exposeFunction('studyAnswer',async request=>await answer(request)??(request.action==='settings_get'?await require('../../services/bridge.cjs').dispatch(request):null));
-  page.setDefaultTimeout(12000);await setup(page);
+  page.setDefaultTimeout(12000);
   await page.addInitScript(([locale,section])=>{
     try{if(section)localStorage.setItem('megulit-settings-section',section);localStorage.setItem('megulit-settings-open-categories',JSON.stringify([]));localStorage.setItem('megulit-first-run-folders','1');localStorage.setItem('megulit-onboarding',JSON.stringify({seen:true}));sessionStorage.setItem('megulit.startupNoticeShown','1');}catch{}
     const fixed={home:{games:[],stats:{readingSeconds:0,words:0,lookups:0},preferences:{language:locale,themeMode:'dark',accent:'#ad1539'}},anki_status:{connected:false},update_required_status:null,update_take_failure:'',jp_auto_notices:[]};

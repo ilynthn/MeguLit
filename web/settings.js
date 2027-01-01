@@ -223,10 +223,9 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
    /* 2026-12-12 the result is said in plain words under the tools (web/anki-settings-plain.js) */button.onclick=async()=>{button.disabled=true;try{await checkAnkiPlain({api,form:content.querySelector('#advanced-settings-form'),locale});}finally{button.disabled=false;}};(form.querySelector('.anki-tools')||content).append(button);
  }
  if(section==='translation')stopTranslation=configureTranslation({content,form,data,locale,api,esc,toast});
- if(section==='dictionary'){configureDictionary({content,form,locale});
-  /* a redraw keeps this content element: only the last render mounts, or the panels show twice */
-  const wanted=()=>content.isConnected&&renderId===settingsRender;
+ if(section==='dictionary'){configureDictionary({content,form,locale});const wanted=()=>content.isConnected&&renderId===settingsRender;
   /* #1099 我的辞典 */loadPart(q=>import('./user-dicts.js'+q),wanted).then(m=>m?.mountUserDictionaries({content,api,invoke,locale,esc,toast})).catch(error=>console.error('user dictionaries',error));
+  /* a redraw keeps the content element: only the last render mounts (wanted), or both panels show twice */
   loadPart(q=>import('./reader/modules/study-dictionary.js'+q),wanted).then(()=>loadPart(q=>import('./study-dictionaries.js'+q),wanted)).then(m=>m?.mountStudyDictionaries({content,api,locale,esc,toast})).catch(error=>console.error('study dictionaries',error));}
  if(section==='speech')stopTranslation=configureSpeech({content,form,api,locale,esc,toast});
  stopPacks();stopPacks=['speech','dictionary'].includes(section)?mountRuntimePacks({content,api,locale,esc,toast}):()=>{};
