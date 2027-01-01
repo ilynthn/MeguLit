@@ -477,6 +477,8 @@ test('译文位置 日文上面: over the first row at the user\'s size, by the 
   const set = prefs => page.evaluate(prefs => window.__megulitChinese.applyGalPreferences(prefs, {persist: false}), prefs);
   const lead = m => (m.pitch - m.size) / 2;
   await show(generic[0]);
+  /* the line comes in with a short movement: measured at its end, a hundredth of a pixel away is another place */
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
   const under = await view(page);
   await set({translationPlace: 'above'});
   const over = await view(page), at = JSON.stringify(over);

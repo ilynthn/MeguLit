@@ -28,8 +28,11 @@ test('a sentence the game cleared is not drawn again once the next one has come'
         if (cleared) b.textPlace({ gone: true, text: GONE });
         place('hunex:29', NEXT, 300);
         document.querySelector('.sentence-text').replaceChildren(...[...NEXT].map(c => { const s = document.createElement('span'); s.className = 'char-token'; s.textContent = c; return s; }));
+        const drawn = () => [...document.querySelectorAll('#megulit-place-extras .megulit-place-line')].map(n => n.textContent);
         await sleep(700);
-        return [...document.querySelectorAll('#megulit-place-extras .megulit-place-line')].map(n => n.textContent);
+        /* one that is to come is waited for: a busy machine draws it later */
+        for (let i = 0; !cleared && !drawn().length && i < 80; i++) await sleep(100);
+        return drawn();
       }, { cleared, GONE, NEXT });
     };
     assert.deepEqual(await run(true), [], 'the cleared sentence stays away');
