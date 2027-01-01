@@ -5,7 +5,7 @@
    option had a reading or a translation. The script has the words (engine/src/kirikiri/ks.rs options_given_to_a_macro_of_the_game); here: once
    the line is gone and none follows, they are looked for on the picture. Synthetic lines, no game data. */
 const test=require('node:test'),assert=require('node:assert/strict');
-const Profiles=require('../core/profiles/index.cjs'),{live}=require('./helpers/engine-body-live.cjs'),{seeded}=require('./helpers/kirikiri-seeded.cjs');
+const Page=require('../core/krkr-choice-page.cjs'),Profiles=require('../core/profiles/index.cjs'),{live}=require('./helpers/engine-body-live.cjs'),{seeded}=require('./helpers/kirikiri-seeded.cjs');
 const OPTIONS=['海へ行く！','山へ行く'],BODY='今日はどちらへ行こうか。',NEXT='海は青かった。';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const chars=(line,text,extra='')=>{const n=[...text].length;return `ToMe_CHARS engine=krkr line=${line} hidden=${n&&!extra?1:0} sw=800 sh=600 vx=0 vy=0 vw=0 vh=0 n=${n} rects=${Array.from({length:n},(_,i)=>`${100+i*23},480,23,23`).join(';')}${extra} text=${text}`;};
@@ -60,4 +60,33 @@ test('快进还扣着最后一句时先不找，停下后再找',async t=>{
 test('已适配的吉里吉里游戏照旧：收走台词只是收走台词',async t=>{
  const g=game(t,{profile:seeded()});g.say(1,BODY);g.say(1,'');await wait(450);
  assert.deepEqual(g.asked,[]);
+});
+
+/* 2027-01-02 (S01 of the cloud runs) a save loaded right at its options: the dialogue layer came up, no line and no clear was reported, the
+   script stood, and the options had neither reading nor translation. The line of the page before the load is no clue to where the script is */
+function loaded(t,o){
+ const g=game(t,{after:1,...o}),looks=[];g.hook.lookChoices=(bottom,line,emptied)=>looks.push({bottom,emptied});
+ const see=texts=>g.hook.choiceBoxes({type:'hookChoiceBoxes',look:true,id:g.hook.choiceLookId,status:texts.length?'found':'miss',sw:800,sh:600,items:texts.map((text,i)=>({text,sure:.99,x0:300,y0:100+i*100,x1:500,y1:130+i*100}))});
+ const load=()=>{g.say(1,BODY);Page.shown?.(g.hook);g.hook.scriptState(true,false);};
+ return {...g,looks,see,load,shown:()=>g.hook.state.hookChoices?.items.map(i=>[i.text,i.y0])||null};
+}
+
+test('读档直接落在选项画面：画面上读到的字和剧本的一组选项对得上，就按剧本的原话给注音和译文；剧本往下走就收走',async t=>{
+ const g=loaded(t);g.load();await wait(450);
+ assert.deepEqual(g.looks,[{bottom:1,emptied:true}]);
+ g.see([]);assert.equal(g.shown(),null);
+ g.see(['海へ行く!',OPTIONS[1]]);assert.deepEqual(g.shown(),[[OPTIONS[0],100],[OPTIONS[1],200]]);
+ assert.equal(g.hook.state.hookChoices.drawn,true);
+ g.hook.scriptState(false,true);assert.equal(g.shown(),null);assert.equal(g.looks.at(-1).bottom,0,'画面也不再看了');
+});
+
+test('标题、存档页和剧本里没有的字：剧本停着也不当成选项',async t=>{
+ const g=loaded(t);g.load();await wait(450);
+ g.see(['はじめから','つづきから']);assert.equal(g.shown(),null);
+ g.see(['第一章','第二章']);assert.equal(g.shown(),null);
+});
+
+test('台词还在页面上、已适配的游戏：剧本停住不去看画面',async t=>{
+ const line=loaded(t);line.say(1,BODY);line.hook.scriptState(true,false);await wait(450);assert.deepEqual(line.looks,[]);
+ const fixed=loaded(t,{profile:seeded()});fixed.load();await wait(450);assert.deepEqual(fixed.looks,[]);
 });

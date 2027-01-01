@@ -177,16 +177,21 @@ internal sealed class ReaderPointerGate {
     internal const uint HeldMs=200;
     internal sealed class KeyPress {
         bool down;uint told;
-        internal bool Due(bool pressed,bool game,uint now){
-            bool due=pressed&&game&&(!down||unchecked(now-told)>=HeldMs);
+        internal bool Due(bool pressed,bool game,uint now,bool waits=false){
+            if(pressed&&!down&&waits)told=now; /* told once it was held */
+            bool due=pressed&&game&&(!down&&!waits||unchecked(now-told)>=HeldMs);
             down=pressed;if(due)told=now;return due;
         }
     }
-    static bool InGame(Context context){return context!=null&&!context.Lookup&&context.Game!=IntPtr.Zero&&GetAncestor(GetForegroundWindow(),2)==context.Game;}
+    /* 2027-01-01 (うたわれるもの 散りゆく者への子守唄（传颂之物 致逝者的摇篮曲）, サクラノ詩（樱之诗）, Fate/stay night REMASTERED): with the lookup card open nothing was told,
+       and the card stayed over every sentence after it. The keys go to the game then as well: the card never takes the foreground, except while the player
+       writes in one of its fields, and the game is not in front then. */
+    static bool InGame(Context context){return context!=null&&context.Game!=IntPtr.Zero&&GetAncestor(GetForegroundWindow(),2)==context.Game;}
     void WatchKeys(){
         var keys=new KeyPress[Keys.Length];for(int i=0;i<keys.Length;i++)keys[i]=new KeyPress();
-        for(;;){Thread.Sleep(10);bool game=InGame(Current),due=false;uint now=GetTickCount();
-            for(int i=0;i<keys.Length;i++)due|=keys[i].Due(GetAsyncKeyState(Keys[i])<0,game,now);
+        for(;;){Thread.Sleep(10);var context=Current;bool game=InGame(context),due=false;uint now=GetTickCount();
+            /* a short Ctrl beside an open card copies what is selected in it; held, the game skips */
+            for(int i=0;i<keys.Length;i++)due|=keys[i].Due(GetAsyncKeyState(Keys[i])<0,game,now,Keys[i]==0x11&&context!=null&&context.Lookup);
             if(due)TellPress();}
     }
     void TellPress(){events.Add(new{type="gamePress"});}
