@@ -915,7 +915,7 @@
       const lead = leading(), got = freeBand(row, Math.max(first, line.y + line.h + spill - lead), round.bottom + lead, clear(), gap);
       return got && { ...got, y: Math.min(Math.max(got.y, rb.top), Math.max(line.y + line.h + spill - lead, Math.min(got.hi, round.bottom - 8 + lead) - b.translationRow(row))), height: Math.min(got.height, b.translationRow(row)), whole: got.whole && got.height <= b.translationRow(row) + 1 };
     };
-    const beside = () => {
+    const beside = (down = 0 /* how far down the window may be used: to its edge when nothing else is left */) => {
       const x = line.x + line.h * .5, beyond = others.concat(pressed).filter(o => o[0] >= line.x - 1 && o[1] < line.y + line.h && o[1] + o[3] > line.y);
       const room = Math.min(edge, side, ...beyond.map(o => o[0] - gap)) - x;
       if (room < base * 6) return null;
@@ -923,14 +923,14 @@
       row.classList.add('megulit-cn-tail');
       set(row, 'max-width', room + 'px');
       rb = row.getBoundingClientRect();
-      const end = Math.min(Math.max(low, line.y + line.h) /* all of it here comes before a row pressed to the window's edge */, ...others.filter(o => o[1] > line.y + 1 && o[0] < x + room && o[0] + o[2] > x).map(o => o[1]));
+      const end = Math.min(Math.max(low, line.y + line.h, down) /* all of it here comes before a row pressed to the window's edge */, ...others.filter(o => o[1] > line.y + 1 && o[0] < x + room && o[0] + o[2] > x).map(o => o[1]));
       // The blank leading of its rows may reach past the Japanese row; its characters stay beside it, centred on it: larger ones (24 px
       // beside 20 px) reach past it by half the difference (装甲悪鬼村正（装甲恶鬼村正）: 4 px short, it went over the paragraph above). With nothing above the line it goes there as before.
       const lead = leading() + (others.some(o => o[1] < line.y - 1) ? 1 : 0) * Math.max(0, (parseFloat(getComputedStyle(row.querySelector('.megulit-cn-output') || row).fontSize) || base) - line.h) / 2;
       /* 2026-12-25 (an AliceSoft game, a short last row): its second row lay on BACK, SKIP and AUTO right under the message, which took no press. */
       const stop = Math.min(Math.max(line.y, end) + lead, ...keysIn(x, x + room).filter(k => k[1] > line.y + 1).map(k => k[1]));
       const got = freeBand(row, line.y - lead, stop, [], gap);
-      if (got && (got.whole || !aboveFirst)) return { ...got, x, y: Math.max(first, line.y + Math.max(-lead, (line.h - got.height) / 2)) };
+      if (got && (got.whole || !aboveFirst || !autoPlace())) return { ...got, x, y: Math.max(first, line.y + Math.max(-lead, (line.h - got.height) / 2)) };
       row.classList.remove('megulit-cn-tail');
       if (width) set(row, 'max-width', width); else row.style.removeProperty('max-width');
       return null;
@@ -954,7 +954,17 @@
       const got = freeBand(row, Math.max(first, from), Math.min(innerHeight, Math.max(floor, low)) + lead, off, 0);
       return got && over ? { ...got, y: Math.max(got.y, Math.min(rb.top, got.hi - got.height)), over } : got;
     };
-    const band = !autoPlace() && (fitted(oneRow(under)) || round && line && fitted(oneUnder) || fitted(oneRow(justUnder(false))) || fitted(oneRow(justUnder(true)))) || (aboveFirst ? fitted(under) || round && !boxed && line && fitted(oneUnder) || fitted(over) || boxed && line && fitted(oneUnder) : fitted(under)) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
+    /* 2027-01-01 (サクラノ詩（樱之诗）, three rows down to the edge of the window: the translation went over the box, onto the name): with the switch off
+       nothing goes over the line. Where not even the characters of one row fit under it they end at the edge of the game's window; short of more than
+       half their size they would lie on the Japanese: the row goes right of its last character. Only a line that ends on the very edge and has no
+       room there either, or is centred, has it over the line. */
+    const pinned = () => {
+      const foot = Math.min(innerHeight, Math.max(floor, low)), edge = Math.min(foot, ...lines.filter(o => line && o[1] >= line.y + line.h - 1 && o[0] < rb.right && o[0] + o[2] > rb.left).map(o => o[1]));
+      const lead = leading(), height = Math.min(rb.height, b.translationRow(row)), from = line ? line.y + line.h + spill - lead : rb.top, end = edge + lead - height;
+      return from - end <= (edge < foot ? 1 : base * .5) /* between two rows of a page it lies on neither */ && { y: Math.max(first, Math.min(from, end)), height, whole: height === rb.height, over: true };
+    };
+    const besideEdge = () => beside(Math.min(innerHeight, Math.max(floor, low)));
+    const band = !autoPlace() ? fitted(oneRow(under)) || round && line && fitted(oneUnder) || fitted(oneRow(justUnder(false))) || fitted(oneRow(justUnder(true))) || fitted(pinned) || line?.beside && fitted(oneRow(besideEdge)) || alone && fitted(over) || line && !line.beside && fitted(oneRow(besideEdge)) || fitted(plate) : (aboveFirst ? fitted(under) || round && !boxed && line && fitted(oneUnder) || fitted(over) || boxed && line && fitted(oneUnder) : fitted(under)) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
     /* 2026-12-25 (an AdvHD game): the row ended where the game's icons begin and touched them, with free room over it: it keeps 6 px off them.
        What begins where not even the characters of one row fit under the line is no icon to keep off but the scene behind the box (徒花異譚（徒花异谭）).
        In a box whose edge is known only off what is written in it: seen through glass the scene is not plain either, and the row stood 8 px higher or

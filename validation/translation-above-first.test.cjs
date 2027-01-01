@@ -20,14 +20,14 @@ const ROOM=(n,name)=>{const rows=['「あー、ダメじゃん！','　そこ、
  return {rows,cells:rows.flatMap((row,r)=>[...row].map((c,k)=>({c,box:[445+k*36,y+r*51,36,36]}))).filter(cell=>cell.c!=='　'),client:[1920,1080],size:46,...(name&&{over:name})};};
 async function place(page,way,on,name,scene={}){
  const {over,...own}=scene;
- return page.evaluate(async({way,on,name,cells,rows,zh,profile,client,size,over,tag=''})=>{
+ return page.evaluate(async({way,on,name,cells,rows,zh,profile,client,size,over,tag='',stays=false})=>{
   const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms)),text=cells.map(c=>c.c).join(''),rects=cells.map(c=>c.box);
   profile.placement.translationAboveFirst=on;profile.page.engineRows=way==='page';/* the pinned line stays on the game's rows */profile.placement.translationGrowsDown=way==='anchor';
   window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
   b.localTokenize=async t=>[...t].map(c=>({surface:c,reading:{声:'コエ',絶:'ゼツ',叫:'キョウ',響:'ヒビ'}[c]||c,pos:'名詞',source:'SudachiDict Full'}));
   b.galLayout({clientX:0,clientY:0,clientWidth:client[0],clientHeight:client[1],readerX:64,readerY:630,readerWidth:1472,readerHeight:243});
   b.galStatus({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
-  b.applyGalPreferences({furigana:true,japaneseSize:54,translationSize:size,rubyScale:.45,typewriter:false,translationAutoShrink:true,translationAutoPlace:true},{persist:false});
+  b.applyGalPreferences({furigana:true,japaneseSize:54,translationSize:size,rubyScale:.45,typewriter:false,translationAutoShrink:!stays,translationAutoPlace:!stays},{persist:false});
   b.textPlaceMode({on:true,game:'1'});b.textPlaceAnchor(way==='anchor');
   if(name)b.textPlaceExtra({client,items:[name]});
   if(way==='page')b.textPlacePage({awake:true,armed:true,engineRows:true,client,lines:[{id:1,text:tag+text,rects:[...[...tag].map((_,i)=>[rects[0][0]-([...tag].length-i)*rects[0][2],...rects[0].slice(1)]),...rects],...(over&&{over})}]});
@@ -90,6 +90,19 @@ test('a line alone on the screen with no room under it',{skip:!chromium&&'playwr
    const page=await open();try{
     const m=await place(page,'page',true,null,{tag:'【武】'}),at=JSON.stringify(m);t.diagnostic(at);
     assert.ok(m.shown&&!m.scrolls&&m.ink[3]<=Math.min(m.jpTop,m.read)+1,'over the line, not beside its last row '+at);
+   }finally{await page.close();}
+  });
+  /* 2027-01-01 (サクラノ詩（樱之诗）, nobody calibrated it): 「译文放不下时自动挪开」 is off as MeguLit comes, and the translation still went over a line that
+     reaches down to the edge of the window. It stays under the line, at the user's size: 40 px under the line for 46 px characters, then none */
+  for(const [room,y] of [[40,902],[20,922]])for(const way of ['page','glyph'])for(const first of [true,false])await t.test(`switch off, ${room} px under three rows, ${way}${first?'':', calibrated'}: never over the line`,async t=>{
+   const scene=ROOM(3),cells=scene.cells.map(c=>({...c,box:[c.box[0],c.box[1]-878+y,c.box[2],c.box[3]]})),page=await open();
+   try{await page.setViewportSize({width:1920,height:1080});
+    const m=await place(page,way,first,null,{...scene,cells,stays:true}),at=JSON.stringify(m);t.diagnostic(at);
+    const middle=(m.top+m.bottom)/2;/* one row: its 46 px characters stand in the middle of it */
+    assert.ok(m.shown&&m.scrolls,'one row, the wheel brings the rest '+at);
+    assert.ok(m.top>=m.lastTop-20,'never over the line '+at);
+    assert.ok(middle+23<=1081,'inside the window '+at);
+    assert.ok(middle-23>=m.lastTop+36-23||m.left>=m.jpRight,'off the Japanese, or right of its last character '+at);
    }finally{await page.close();}
   });
  }finally{await browser.close();}
