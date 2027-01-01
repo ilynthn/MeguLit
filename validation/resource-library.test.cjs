@@ -298,3 +298,15 @@ test('放小说漫画的文件服务器在小说那边能翻、能搜、能取',
   const files = require('../services/novel/hosted/files.cjs'), net = files.open(root, id, connections.load(root, id, crypt), () => {});
   assert.deepEqual(await files.download(net, { file: { path: '/a.txt' } }, 1000), book);
 });
+
+test('连不连得上：开着的没事，关了的、不给看的说得出原因；网页不去碰，停用的不问', async t => {
+  const { ask } = setup(t); let hits = 0, status = 200;
+  const at = await server(t, (req, res) => { hits++; res.writeHead(status, { 'content-type': 'text/html' }); res.end(`<html><head><title>Index of ${req.url}</title></head><body><h1>Index of ${req.url}</h1><pre><a href="../">../</a>\n<a href="a.zip">a.zip</a></pre></body></html>`); });
+  const items = [{ name: '目录', address: at + '/files/', type: 'http-index', kinds: ['game'] }, { name: '网页', address: at + '/page', type: 'website', kinds: ['game'] }, { name: '关了的', address: 'http://127.0.0.1:1/files/', type: 'http-index', kinds: ['game'] }];
+  const list = (await ask('import', { text: JSON.stringify({ megulitResources: 1, items }) })).items, id = name => list.find(one => one.name === name).id;
+  assert.deepEqual(await ask('check', { id: id('目录') }), { ok: true }); assert.ok(hits > 0);
+  hits = 0; assert.deepEqual(await ask('check', { id: id('网页') }), { ok: true }); assert.equal(hits, 0);
+  await rejects(ask('check', { id: id('关了的') }), 'HOSTED_NETWORK');
+  status = 401; await rejects(ask('check', { id: id('目录') }), 'HOSTED_AUTH');
+  await ask('update', { id: id('目录'), disabled: true }); await rejects(ask('check', { id: id('目录') }), 'RESOURCE_OFF');
+});

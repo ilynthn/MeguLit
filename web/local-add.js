@@ -28,6 +28,7 @@ const svg = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" st
 const ART = { game: svg('M7.5 8h9a4.5 4.5 0 0 1 4.4 5.4l-.6 2.8a2.3 2.3 0 0 1-4 1l-1.6-1.7H9.3l-1.6 1.7a2.3 2.3 0 0 1-4-1l-.6-2.8A4.5 4.5 0 0 1 7.5 8zM8.5 10.5v3M7 12h3M15.5 12h.01'),
   novel: svg('M12 6.5C10 5 7 4.5 4 4.5v13.5c3 0 6 .5 8 2 2-1.5 5-2 8-2V4.5c-3 0-6 .5-8 2zM12 6.5V20'), comic: svg('M4.5 4.5h15v15h-15zM4.5 12h15M11 4.5V12M14 12v7.5'),
   video: svg('M4 6h16v12H4zM10.5 9.5v5l4-2.5z'), audiobook: svg('M4.5 15v-2.5a7.5 7.5 0 0 1 15 0V15M4.5 14h2.5v5H4.5zM17 14h2.5v5H17z'), disc: svg('M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17zM12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4') };
+export const KIND_ART = { ...ART };
 ART.list = ART.video; ART.none = svg('M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM12 8v5M12 16h.01');
 const MORE = 'M7 10l5 5 5-5', BOOK = new Set(['novel', 'comic']), FILM = new Set(['video', 'audiobook']);
 const fileName = at => String(at).split(/[\\/]+/).filter(Boolean).at(-1) || String(at);

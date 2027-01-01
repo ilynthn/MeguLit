@@ -14,7 +14,7 @@ const detect = require('./detect.cjs');
 const search = require('./search.cjs');
 const { fail } = address;
 
-const LIST = 'list:', MEDIA = ['jellyfin', 'emby', 'video-list', 'video-service'];
+const LIST = 'list:', CHECK = 10000, MEDIA = ['jellyfin', 'emby', 'video-list', 'video-service'];
 const where = id => id.startsWith(LIST) ? 'list' : /^[a-f\d]{16}$/.test(id) ? 'site' : 'saved';
 /* 自己没有账号这回事的 */
 const OPEN = ['website', 'link', 'video-list', 'video-service', 'smb'];
@@ -268,6 +268,28 @@ class Resources {
     return { ...this.list(), failed };
   }
 
+  /* 现在连不连得上：各自用原来的路列第一页，连不上就抛出原因。网页不去碰 */
+  async check({ id }) {
+    const row = this.row(id);
+    if (!notes.active(row.note)) throw fail('OFF');
+    if (['website', 'site-index', 'aggregate'].includes(row.type)) return { ok: true };
+    const signal = AbortSignal.timeout(CHECK), late = new Promise((_, no) => signal.addEventListener('abort', () => no(connections.error('NETWORK')), { once: true }));
+    await Promise.race([this.knock(row, signal), late]);
+    return { ok: true };
+  }
+  async knock(row, signal) {
+    if (MEDIA.includes(row.type)) return this.video({ action: 'video_browse', connection: row.id, retry: true });
+    if (connections.books.includes(row.type)) return require('../novel/hosted/index.cjs').dispatch({ operation: 'browse', libraryId: row.id }, { ...this.novel(), root: this.root, crypt: this.crypt });
+    const config = this.load(row.id);
+    /* 关着的共享文件夹会让系统等上半分钟，先看那台机器在不在 */
+    if (row.type === 'smb') return new Promise((yes, no) => {
+      const socket = require('node:net').connect({ host: config.address.split('\\')[2], port: 445, signal });
+      socket.once('connect', () => { socket.destroy(); yes(); }).once('error', () => no(connections.error('NETWORK')));
+    });
+    const source = await this.games.open(config.protocol === 'video-dav' ? { ...config, protocol: 'webdav' } : config, signal);
+    for await (const one of source.list('/')) { void one; break; }
+  }
+
   /* ---------- 打开 ---------- */
   /* page：这条资源里的某个文件；不给就是资源自己 */
   async open({ id, path: file }) {
@@ -408,6 +430,7 @@ class Resources {
         case 'login': return await this.alone(() => this.login(request));
         case 'address': { const row = this.row(request.id); return { address: row.url || this.load(row.id).address }; }
         case 'bulk': return await this.alone(() => this.bulk(request));
+        case 'check': return await this.check(request);
         case 'open': return await this.open(request);
         case 'sources': return this.sources();
         case 'search': return await this.search(request);
