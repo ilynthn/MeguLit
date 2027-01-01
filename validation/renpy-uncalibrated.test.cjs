@@ -10,6 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const ED = require('../core/engine-draw.cjs');
+const { ScriptLineSync } = require('../core/script-line-sync.cjs');
 const TP = require('../core/text-paths.cjs');
 const Profiles = require('../core/profiles/index.cjs');
 const EngineLines = require('../core/engine-lines.cjs');
@@ -210,6 +211,31 @@ test('a sentence only its text stream carries still reaches the reader; one the 
   assert.deepEqual(r.said(), [FIRST, '別の画面の文章です。'], 'another screen of the game, or a line the engine reader lost');
   r.stream('はい。{w}いいえ。'); r.step('up to {w}'); r.wait(1500);
   assert.deepEqual(r.said().slice(2), ['はい。いいえ。'], 'the stream ran ahead of the screen');
+});
+
+/* 2027-01-02 陰キャラブコメ, live: the options stood a second time in the text window, 1.3 s after they came up, and stayed there after the answer */
+test('the captions of a choice come down the text stream as well: they are no sentence', { skip }, t => {
+  const r = reader(t, bare);
+  r.step('line'); r.step('choice');
+  r.stream('はい\nいいえ'); r.wait(1500);
+  r.stream('いいえ'); r.wait(1500);
+  assert.deepEqual(r.said(), [FIRST]);
+  r.step('choice, answered'); r.stream('はい\nいいえ'); r.wait(1500);
+  assert.deepEqual(r.said(), [FIRST], 'late, after the answer');
+  r.stream('はい。'); r.wait(1500);
+  assert.deepEqual(r.said(), [FIRST, 'はい。'], 'other words are read as before');
+});
+
+/* 2027-01-02 陰キャラブコメ, live: 「あと本名は[name]、だっけ？」 is no row of the script once the player's name stands in it. The game's own text was hidden,
+   the reader dropped the sentence and went on showing the one before */
+test('a sentence the script file does not hold word for word is read all the same: the engine reported it', { skip }, t => {
+  const r = reader(t, bare);
+  r.hook.scriptSync = new ScriptLineSync([{ records: [FIRST, '別の画面の文章です。'].map((text, index) => ({ index, text, kind: 'narration', role: 'body' })), choices: [] }]);
+  r.step('line');
+  const record = text => 'ToMe_CHARS engine=renpy line=2 hidden=1 sw=1280 sh=720 vx=0 vy=0 vw=1280 vh=720 n=' + [...text].length +
+    ' rects=' + [...text].map((_, i) => `${100 + i * 30},500,30,40`).join(';') + ' text=' + text;
+  r.hook.charRects(record('本名はとおる、だっけ？')); r.wait(1500);
+  assert.deepEqual(r.said(), [FIRST, '本名はとおる、だっけ？']);
 });
 
 const ready = () => Profiles.profileFor({ engine: 'renpy', exe: 'D:/g/Unknown.exe', layoutReady: 'renpy' });
