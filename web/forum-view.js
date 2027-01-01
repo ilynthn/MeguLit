@@ -46,11 +46,11 @@ const W={
 export const TAGS=['question','hook','guide','share','other'];
 /* 2026-12-16 redesign: the list's reply column, the 楼主 mark, the one-line sign-in prompts and the compose sidebar */
 const FX={
- zh:{repliesShort:'回复',lastActive:'{t}有新回复',op:'楼主',signIn:'登录',signInToReply:'登录后才能回复。没登录也能看所有帖子',mineEmpty:'你还没有发过帖子',asideTitle:'发帖须知',
+ zh:{repliesShort:'回复',lastActive:'{t}有新回复',op:'楼主',signIn:'登录',signInToReply:'登录后才能回复。没登录也能看所有帖子',mineEmpty:'你还没有发过帖子',asideTitle:'发帖须知',startTitle:'想聊点什么',moreTitle:'其他帖子',
   help_question:'卡在哪一步、看到什么报错、试过哪些办法，写得越具体越快有人能帮上忙',help_hook:'想让 MeguLit 支持的游戏：写清游戏原名、发行版本（Steam、零售、汉化）和引擎',help_guide:'整理好的步骤和经验，配上截图更容易看懂',help_share:'截图、读后感、学日语的方法，都可以分享',help_other:'随便聊聊，和大家打个招呼'},
- ja:{repliesShort:'返信',lastActive:'{t}に返信',op:'投稿者',signIn:'ログイン',signInToReply:'返信するにはログインしてください。ログインしなくても読めます',mineEmpty:'まだ投稿していません',asideTitle:'投稿の前に',
+ ja:{repliesShort:'返信',lastActive:'{t}に返信',op:'投稿者',signIn:'ログイン',signInToReply:'返信するにはログインしてください。ログインしなくても読めます',mineEmpty:'まだ投稿していません',asideTitle:'投稿の前に',startTitle:'何を話しますか',moreTitle:'ほかの投稿',
   help_question:'どこで止まったか、出たエラー、試したことを具体的に書くと、早く答えてもらえます',help_hook:'MeguLit に対応してほしいゲーム：正式なタイトル、版（Steam・パッケージ・翻訳版）、エンジンを書いてください',help_guide:'まとめた手順や経験を。スクリーンショットがあると分かりやすくなります',help_share:'スクリーンショット、感想、日本語の勉強法など何でもどうぞ',help_other:'気軽におしゃべりしましょう'},
- en:{repliesShort:'replies',lastActive:'last reply {t}',op:'OP',signIn:'Sign in',signInToReply:'Sign in to reply. Everything here can be read without signing in',mineEmpty:'You have not posted yet',asideTitle:'Before you post',
+ en:{repliesShort:'replies',lastActive:'last reply {t}',op:'OP',signIn:'Sign in',signInToReply:'Sign in to reply. Everything here can be read without signing in',mineEmpty:'You have not posted yet',asideTitle:'Before you post',startTitle:'Start a post',moreTitle:'Other posts',
   help_question:'Say where you got stuck, the error you saw and what you tried; the more precise, the sooner someone can help',help_hook:'A game you want MeguLit to support: give its original title, the release (Steam, retail, fan translation) and the engine',help_guide:'Steps and lessons you have worked out; screenshots make them easier to follow',help_share:'Screenshots, impressions, ways you study Japanese, anything',help_other:'Just chat and say hello'}
 };
 export const forumWords=locale=>({...(W[locale]||W.zh),...(FX[locale]||FX.zh)});
@@ -60,6 +60,8 @@ let filter={tag:'',game:'',engine:'',mine:false},screen={name:'list',id:''};
 export function setForumFilter(patch){filter={...filter,...patch};screen={name:'list',id:''};}
 /* 社区「今日」的帖子点开就是那一帖 */
 export function openForumThread(id){filter={tag:'',game:'',engine:'',mine:false};screen={name:'thread',id:String(id)};}
+/* 今日的「发帖」：没登录先开登录框，登录后才进发帖页 */
+export function openForumCompose(){filter={tag:'',game:'',engine:'',mine:false};screen={name:'compose',id:''};}
 export const forumFilter=()=>({...filter});
 export function errorText(error,locale){const w=forumWords(locale),code=String(error?.message||error||'').replace(/^FORUM_/,'');return w[code]||pictureWords(locale)[code]||w.offline;}
 function when(t,locale){if(!t)return '';const d=new Date(t*1000),diff=(Date.now()-d.getTime())/1000,rtf=new Intl.RelativeTimeFormat(locale==='zh'?'zh-CN':locale==='ja'?'ja-JP':'en',{numeric:'auto'});
@@ -107,23 +109,28 @@ function listHTML(data,ctx,append=false){
  const rows=data.posts.map(p=>{const active=p.replies>0&&p.active&&p.active!==p.created?fill(w.lastActive,{t:when(p.active,locale)}):'';
   return `<li class="forum-row cm-thread is-${esc(p.tag)}"><button type="button" class="forum-open" data-forum-open="${esc(p.id)}"><span class="forum-row-head">${tagChip(p.tag,w)}<strong class="forum-row-title">${esc(p.title)}</strong></span><span class="forum-row-excerpt">${esc(p.excerpt)}</span></button>
   <div class="forum-row-meta">${author(p.author,ctx)}<span class="cm-meta-time">${esc(when(p.created,locale))}</span>${chipsOf(p,esc)}${p.pictures?`<span class="forum-row-pics" title="${p.pictures}">${PIC}${p.pictures}</span>`:''}</div>
-  <div class="cm-thread-stat${p.replies?'':' is-zero'}"><strong>${p.replies}</strong><small>${w.repliesShort}</small>${active?`<small class="cm-thread-active">${esc(active)}</small>`:''}</div></li>`;}).join('');
+  <div class="cm-thread-stat${p.replies?'':' is-zero'}">${p.replies?`<strong>${p.replies}</strong><small>${w.repliesShort}</small>`:`<small>${w.noReplies}</small>`}${active?`<small class="cm-thread-active">${esc(active)}</small>`:''}</div></li>`;}).join('');
  if(append)return rows;
  const empty=!data.posts.length?`<div class="cm-forum-empty">${ctx.emptyState('empty',filter.mine?w.mineEmpty:w.empty,filter.mine?'':w.emptyHint)}</div>`:'';
- return `<section class="forum-list cm-forum">${empty}${data.posts.length?`<ol class="forum-rows">${rows}</ol>`:''}${data.more?`<button type="button" class="secondary forum-more" data-forum-more>${w.more}</button>`:''}</section>`;
+ /* 列表旁边：五个分类各能聊什么，点一下就按那一类发帖。帖子少的时候这一页也不空 */
+ const start=`<aside class="cm-talk-side"><h3 class="cm-head">${w.startTitle}</h3><ul>${TAGS.map(t=>`<li><button type="button" data-forum-start="${t}"><strong>${w[t]}</strong><small>${w['help_'+t]}</small></button></li>`).join('')}</ul></aside>`;
+ return `<div class="cm-talk"><section class="forum-list cm-forum">${empty}${data.posts.length?`<ol class="forum-rows">${rows}</ol>`:''}${data.more?`<button type="button" class="secondary forum-more" data-forum-more>${w.more}</button>`:''}</section>${start}</div>`;
 }
 /* signed out: one line and the button that opens the login dialog, never the whole form in the page */
 function writeBox(signedIn,inner,w,line){return signedIn?inner:`<div class="cm-signin-row forum-login"><p>${line||w.loginText}</p><button type="button" class="primary" data-forum-signin>${w.signIn}</button></div>`;}
+/* 帖子旁边：列表里别的帖子 */
+function others(ctx,id){const {w,esc,locale}=ctx,list=(ctx.list||[]).filter(p=>p.id!==id).slice(0,6);if(!list.length)return '';
+ return `<aside class="cm-talk-side"><h3 class="cm-head">${w.moreTitle}</h3><ul>${list.map(p=>`<li><button type="button" data-forum-open="${esc(p.id)}"><strong>${esc(p.title)}</strong><small>${esc([p.author?.name,when(p.active||p.created,locale),p.replies?fill(w.replies,{n:p.replies}):''].filter(Boolean).join(' · '))}</small></button></li>`).join('')}</ul></aside>`;}
 function threadHTML(data,ctx){
  const {w,esc,locale}=ctx,p=data.post;data.pictures=data.pictures||{};
  const del=(id,reply='')=>`<button type="button" class="text-button forum-delete" data-forum-delete="${esc(id)}" data-reply="${esc(reply)}">${w.del}</button>`;
  const op=a=>a?.pid&&a.pid===p.author?.pid?`<span class="cm-op">${w.op}</span>`:'';
  const replies=data.replies.map(r=>r.deleted?`<li class="forum-reply is-deleted"><p class="cm-deleted">${w.replyDeleted}</p></li>`:`<li class="forum-reply"><div class="forum-row-meta">${author(r.author,ctx)}${op(r.author)}<span class="cm-meta-time">${esc(when(r.created,locale))}</span>${r.author.mine?del(p.id,r.id):''}</div><div class="forum-text">${paragraphs(r.body,esc)}</div>${galleryHTML(r.images,data.pictures,locale)}</li>`).join('');
  return `<button type="button" class="text-button forum-back" data-forum-back><span aria-hidden="true">←</span> ${w.back}</button>
-  <article class="forum-thread cm-post"><div class="forum-row-head">${tagChip(p.tag,w)}${chipsOf(p,esc)}</div>
+  <div class="cm-talk"><div class="cm-talk-main"><article class="forum-thread cm-post"><div class="forum-row-head">${tagChip(p.tag,w)}${chipsOf(p,esc)}</div>
   <h1 class="forum-title">${esc(p.title)}</h1><div class="forum-row-meta">${author(p.author,ctx)}<span class="cm-meta-time">${esc(when(p.created,locale))}</span>${p.author.mine?del(p.id):''}</div><div class="forum-text">${paragraphs(p.body,esc)}</div>${galleryHTML(p.images,data.pictures,locale)}</article>
   <section class="forum-replies cm-replies">${replies?`<p class="cm-eyebrow">${esc(fill(w.replies,{n:p.replies}))}</p><ol class="forum-reply-list">${replies}</ol>`:`<p class="cm-quiet">${w.noReplies}</p>`}
-  ${writeBox(data.signedIn,`<div class="forum-compose"><textarea data-forum-reply-body maxlength="2000" rows="4" placeholder="${w.replyHint}"></textarea>${trayHTML(locale)}<p class="leaderboard-error" data-forum-error hidden></p><div class="forum-actions"><small class="cm-quiet">${w.rules}</small><button type="button" class="primary" data-forum-send>${w.send}</button></div></div>`,w,w.signInToReply)}</section>`;
+  ${writeBox(data.signedIn,`<div class="forum-compose"><textarea data-forum-reply-body maxlength="2000" rows="4" placeholder="${w.replyHint}"></textarea>${trayHTML(locale)}<p class="leaderboard-error" data-forum-error hidden></p><div class="forum-actions"><small class="cm-quiet">${w.rules}</small><button type="button" class="primary" data-forum-send>${w.send}</button></div></div>`,w,w.signInToReply)}</section></div>${others(ctx,p.id)}</div>`;
 }
 function composeHTML(signedIn,ctx){
  const {w,esc}=ctx,tag=filter.tag||'question';
@@ -197,6 +204,7 @@ export async function mountForum(page,{api,locale,esc,toast,isCurrent=()=>true,a
   body.querySelectorAll('[data-forum-open]').forEach(b=>b.onclick=()=>go('thread',b.dataset.forumOpen));
   body.querySelectorAll('[data-forum-game]').forEach(b=>b.onclick=()=>{filter.game=b.dataset.forumGame;filter.mine=false;go('list');});
   body.querySelectorAll('[data-forum-engine]').forEach(b=>b.onclick=()=>{filter.engine=b.dataset.forumEngine;filter.mine=false;go('list');});
+  body.querySelectorAll('[data-forum-start]').forEach(b=>b.onclick=()=>needLogin(()=>{filter.tag=b.dataset.forumStart;filter.mine=false;go('compose');}));
   body.querySelectorAll('[data-forum-back]').forEach(b=>b.onclick=()=>go('list'));
   bindPeople(body,ctx.images);login();
  };
@@ -209,10 +217,11 @@ export async function mountForum(page,{api,locale,esc,toast,isCurrent=()=>true,a
     if(mine!==seq||!isCurrent())return;paint(composeHTML(signedIn,ctx));bindCompose();common();return;}
    if(screen.name==='thread'){const data=await api('forum_get',{id:screen.id});if(mine!==seq||!isCurrent())return;
     if(data.state!=='ok'){if(data.error==='NOT_FOUND'){toast(w.NOT_FOUND);go('list');return;}failed(data);return;}
+    /* 直接打开这一帖时还没有列表，要一份给旁边用；要不到就不显示 */if(!ctx.list){ctx.list=(await api('forum_list',{}).catch(()=>null))?.posts||[];if(mine!==seq||!isCurrent())return;}
     ctx.images=data.avatars||{};paint(threadHTML(data,ctx));bindThread(data);bindGallery(body,data.pictures,locale);common();return;}
    listPage=0;const data=await api('forum_list',{...filter,page:0});if(mine!==seq||!isCurrent())return;
    if(data.state!=='ok'){failed(data);return;}
-   ctx.images=data.avatars||{};paint(listHTML(data,ctx));bindMore(data);common();
+   ctx.images=data.avatars||{};ctx.list=data.posts;paint(listHTML(data,ctx));bindMore(data);common();
   }catch(error){if(mine===seq&&isCurrent())failed(null);}
   finally{if(mine===seq)busy(false);}
  };

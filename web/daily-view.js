@@ -26,7 +26,7 @@ export function plateGlyphs(title){
  return [...text].slice(0,2).join('').toUpperCase();
 }
 function plate(n,esc){let h=0;for(const c of String(n.title||''))h=(h*31+c.charCodeAt(0))>>>0;return `<span class="dl-plate" data-v="${h%4}" aria-hidden="true"><b>${esc(plateGlyphs(n.title))}</b><i>${esc(n.source||'')}</i></span>`;}
-export function figure(n,esc){return n.image?`<span class="dl-fig${n.sensitive?' is-sensitive':''}"><img ${n.image.startsWith('/api/')?`data-dl-thumb="${esc(n.image)}"`:`src="${esc(n.image)}"`} alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('dl-fig-fail')">${plate(n,esc)}</span>`:`<span class="dl-fig dl-fig-fail">${plate(n,esc)}</span>`;}
+export function figure(n,esc){return n.image?`<span class="dl-fig${n.sensitive?' is-sensitive':''}"><img ${n.image.startsWith('/api/')?`data-dl-thumb="${esc(n.image)}"`:`src="${esc(n.image)}"`} alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('dl-fig-fail');this.closest('.cf-item')?.classList.add('is-plain')">${plate(n,esc)}</span>`:`<span class="dl-fig dl-fig-fail">${plate(n,esc)}</span>`;}
 /* render splitReading() segments from web/reader/modules/furigana.js so okurigana and pure kana stay outside <ruby> */
 export function rubyHTML(surface,reading,esc){
  const s=String(surface||''),r=String(reading||''),split=globalThis.MeguLitFurigana?.splitReading;

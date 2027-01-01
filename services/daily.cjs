@@ -136,7 +136,7 @@ async function view(root,db,options={}){
 words=w.state==='ok'?cleanWords(w.data,db):last.words?cleanWords(last.words,db):null;
  const stale=n.state!=='ok'&&!!news||w.state!=='ok'&&!!words;
  const state=!news&&!words?'error':!(news?.items.length)&&!(words?.words.length)?'empty':'ok';
- if(news){const index=require('./community-front.cjs').libraryIndex(db);if(index.size)for(const item of news.items){const mine=index.news(item.title);if(mine)item.mine=mine;}}
+ if(news){const index=require('./community-front.cjs').libraryIndex(db);if(index.size)for(const item of news.items){const mine=index.news(item.title);if(!mine)continue;item.mine=mine;/* 没有配图的用库里这部作品的封面 */if(!item.image&&mine.kind==='game')try{const c=require('./charts.cjs').titleInfo(root,db,[mine.name])[0];if(/^data:image\//.test(c?.cover||''))item.cover=c.cover;}catch{}}}
  /* lazy：一百多张配图有近 30 MB，一次塞进回答要等十几秒；社区今日页只拿地址，滚到哪张再用 image() 取哪张 */
  if(news&&options.lazy)for(const x of news.items){if(x.image&&x.imageUrl)publicThumb.set(x.image,x.imageUrl);delete x.imageUrl;}
  else if(news)await thumbnails(root,base,news.items,fetcher);

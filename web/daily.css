@@ -28,15 +28,19 @@ a:hover .dl-plate b{transform:translateY(-3%)}
 .dl-btn{margin-top:8px;min-height:40px;padding:0 24px!important;border:1px solid var(--mgc-glass-line)!important;border-radius:var(--r-pill)!important;background:var(--mgc-glass)!important;color:var(--mgc-ink,#f0e5da)!important;font-size:var(--fs-body)!important;letter-spacing:.06em;transition:background .25s,border-color .25s,color .25s}
 .dl-btn:hover{background:var(--mgc-glass-hot)!important;border-color:var(--mgc-glass-line-hot)!important}
 
-/* 字直接排在页面上（没有卡片垫底）的两页往下渐暗，用户的背景图还看得见；和库同一做法 */
-html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#cm8):not(#cm9):not(#cm10):not(#cm11):not(#cm12):not(#cm13):not(#cm14):not(#cm15):not(#cm16):not(#cm17) body .workspace>.main[data-route=leaderboard]:is([data-lb-tab=front],[data-lb-tab=hot]){background:linear-gradient(to bottom,transparent 0,color-mix(in srgb,var(--mgc-ground,#0f0b0d) 64%,transparent) 176px,color-mix(in srgb,var(--mgc-ground,#0f0b0d) 82%,transparent) 100%)}
+/* 字直接排在页面上（没有卡片垫底），社区各页往下渐暗，用户的背景图还看得见；和库同一做法 */
+html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#cm8):not(#cm9):not(#cm10):not(#cm11):not(#cm12):not(#cm13):not(#cm14):not(#cm15):not(#cm16):not(#cm17) body .workspace>.main[data-route=leaderboard]{background:linear-gradient(to bottom,transparent 0,color-mix(in srgb,var(--mgc-ground,#0f0b0d) 64%,transparent) 176px,color-mix(in srgb,var(--mgc-ground,#0f0b0d) 82%,transparent) 100%)}
 /* ---- 社区「今日」 ---- */
 :is(.dl-term,.cf-term) rt{user-select:none;-webkit-user-select:none}
 html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#cm8):not(#cm9):not(#cm10):not(#cm11):not(#cm12):not(#cm13):not(#cm14):not(#cm15):not(#cm16):not(#cm17) body .leaderboard-page{
-& .cf{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:0 48px;align-items:start}
+& .cf{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:0 48px;align-items:start;margin-top:-24px}
+& .cf.cf-solo{display:block;margin-top:0}
+& .cf-head{display:flex;align-items:center;justify-content:space-between;gap:16px;height:32px;margin-bottom:24px}
+& .cf-news{min-width:0}
 & .cf.is-alone{grid-template-columns:minmax(0,1fr)}
-& .cf-main{display:grid;grid-template-columns:minmax(0,1fr);gap:32px;min-width:0;transition:opacity .14s ease}
-& .cf-main.is-swap{opacity:0}
+& .cf-main{display:grid;grid-template-columns:minmax(0,1fr);gap:32px;min-width:0}
+& .cf.is-swap :is([data-cf=top],[data-cf=works],[data-cf=list]){opacity:0}
+& .cf :is([data-cf=top],[data-cf=works],[data-cf=list]){transition:opacity .14s ease}
 & .cf-side{display:grid;grid-template-columns:minmax(0,1fr);gap:32px;min-width:0}
 & .cf [data-cf]:empty{display:none}
 & .cf button{margin:0;padding:0;border:0;background:none;box-shadow:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -45,7 +49,14 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & .cf h3{margin:0;color:var(--mgc-ink);font:700 var(--fs-sub)/var(--lh-sub) var(--mgc-ui);letter-spacing:0}
 & .cf .dl-fig{border:0;border-radius:6px;background:var(--cm-card)}
 & .cf .dl-fig img{filter:none;object-position:50% 25%}
-& .cf .dl-plate::after{display:none}
+& .cf .dl-fig.is-whole img,& .cf .dl-fig.is-cover img{object-fit:contain;object-position:50% 50%}
+& .cf .dl-fig-fail{display:none}
+& .cf-item.is-plain>a{grid-template-columns:minmax(0,1fr)!important}
+& .cf-lead.has-cover>a{grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:24px;align-items:start}
+& .cf-lead.has-cover h2{-webkit-line-clamp:4}
+& .cf-lead.has-cover p{-webkit-line-clamp:6}
+& .cf-lead.has-cover .dl-fig{aspect-ratio:3/4;max-height:none;background:none}
+& .cf-item.has-cover .dl-fig{background:none}
 & .cf-meta{display:flex;flex-wrap:wrap;gap:0 12px;color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
 & .cf-meta b{font-weight:600}
 & .cf .cf-mine{color:var(--mgc-gold)}
@@ -53,9 +64,9 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & .cf :is(.cf-lead h2,.cf-item h3){display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;text-wrap:pretty;transition:color .16s}
 & .cf a:hover :is(h2,h3),& .cf button:hover :is(.cf-name,.cf-term,strong){color:var(--mgc-gold)}
 & .cf :is(a,button):focus-visible{outline:2px solid color-mix(in srgb,var(--mgc-gold) 60%,transparent);outline-offset:4px;border-radius:6px}
-& .cf-top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px}
+& .cf-top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:32px}
 & .cf-lead>a{display:grid;gap:12px}
-& .cf-lead .dl-fig{width:100%;max-height:560px}
+& .cf-lead .dl-fig{width:100%;max-height:520px}
 & .cf-lead h2{margin:0;color:var(--mgc-ink);font:700 var(--fs-title)/var(--lh-title) var(--mgc-ui);-webkit-line-clamp:2}
 & .cf-lead p{display:-webkit-box;overflow:hidden;margin:0;color:var(--mgc-ink-2);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui);-webkit-box-orient:vertical;-webkit-line-clamp:2}
 & .cf-next{display:grid;gap:24px;align-content:start}
@@ -73,7 +84,12 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & .cf-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 & .cf-name{display:-webkit-box;overflow:hidden;color:var(--mgc-ink);font:500 var(--fs-body)/var(--lh-body) var(--mgc-ui);-webkit-box-orient:vertical;-webkit-line-clamp:2;transition:color .16s}
 & .cf small{color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
-& .cf-side header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:8px}
+& .cf-links{display:flex;gap:16px}
+& .cf-top-reader{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& .cf :is(.cf-side,.cf-reading) header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:8px}
+& .cf .cf-reading header{width:100%;max-width:none;margin-bottom:0}
+& .cf header h3{white-space:nowrap}
+& .cf-reading .cf-name{-webkit-line-clamp:1}
 & .cf .cf-all{color:var(--mgc-ink-2);font:400 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
 & .cf .cf-all:hover{color:var(--mgc-gold)}
 & .cf-side li{border-top:1px solid var(--cm-row-line)}
@@ -82,10 +98,13 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
 & .cf-term{flex:none;max-width:60%;color:var(--mgc-ink);font:600 var(--fs-body)/var(--lh-note) var(--mgc-ui);line-height:24px;transition:color .16s}
 & .cf-term rt{color:var(--mgc-ink-2);font-size:10px;font-weight:400}
 & .cf-words small{overflow:hidden;min-width:0;text-overflow:ellipsis;white-space:nowrap}
-& .cf-posts li button{display:grid;gap:4px;width:100%;padding:8px 0}
-& .cf-posts strong{display:-webkit-box;overflow:hidden;color:var(--mgc-ink);font:500 var(--fs-body)/var(--lh-body) var(--mgc-ui);-webkit-box-orient:vertical;-webkit-line-clamp:2;transition:color .16s}
+& .cf-posts li button{display:grid;grid-template-columns:40px minmax(0,1fr);gap:16px;align-items:start;width:100%;padding:12px 0}
+& .cf-posts .leaderboard-avatar{width:40px!important;height:40px!important;flex:none}
+& .cf-post{display:grid;gap:4px;min-width:0}
+& .cf-excerpt{display:-webkit-box;overflow:hidden;color:var(--mgc-ink-2);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui);-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+& .cf-posts strong{display:-webkit-box;overflow:hidden;color:var(--mgc-ink);font:600 var(--fs-body)/var(--lh-body) var(--mgc-ui);-webkit-box-orient:vertical;-webkit-line-clamp:2;transition:color .16s}
 & .cf-readers li{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px}
-& .cf-readers .leaderboard-avatar{width:28px;height:28px;flex:none}
+& .cf-readers .leaderboard-avatar{width:32px!important;height:32px!important;flex:none}
 & .cf-readers li>:first-child{display:flex;align-items:center;gap:12px;min-width:0}
 & .cf-readers .leaderboard-name{overflow:hidden;color:var(--mgc-ink);font:500 var(--fs-body)/var(--lh-body) var(--mgc-ui);text-overflow:ellipsis;white-space:nowrap}
 & .cf-readers small{flex:none;font-variant-numeric:tabular-nums}
