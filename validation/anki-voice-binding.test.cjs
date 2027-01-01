@@ -7,7 +7,7 @@ const store=require('../services/store.cjs'),gv=require('../services/game-voice.
 const {AnkiReviewer}=require('../services/anki-review.cjs');
 const media=require('../core/anki-media-cache.cjs');
 const original='「また会えたね」';
-const clip=n=>Buffer.concat([Buffer.from('OggS'),Buffer.alloc(40,n)]);
+const clip=n=>require('./helpers/recordings.cjs').ogg({fill:n});
 
 function rig(t){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'anki-line-'));

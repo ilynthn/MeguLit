@@ -284,7 +284,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
        if(this.stopped)throw Error('RUNTIME_STOPPED');
        /* E590 localized builds with Japanese data in the folder switch to Japanese by themselves, one game at a time */
        try{require('./japanese-auto-run.cjs').considerLibrary(this.root,candidates,{disabled:()=>!this.backgroundLearning(),onDone:(id,r)=>this.emit('japanese-auto',{id,mode:r.mode})});}catch{}
-       /* E450 the game's own voices for every game in the library, a game every 20 s, off the start-up path */
+       /* E450 the game's own voices for every game in the library, one at a time in the background */
        try{const coldOn=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))).scriptColdRun!==false,gv=require('./game-voice.cjs');candidates.forEach((g,i)=>gv.scanLater(this.root,g.executable,30000+i*20000,{cold:coldOn}));}catch{}
       }
      }

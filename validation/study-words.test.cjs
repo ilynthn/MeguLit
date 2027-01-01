@@ -119,7 +119,7 @@ test('词典 「加入 Anki」 goes through the in-game card path without game c
   learning:()=>({word:async args=>({surface:args.text,reading:'みなと',sentence:args.text,pitch:[]})})};
  const reader=runtime.reader=Object.assign(Object.create(Reader.prototype),{root,runtime,gameId:'g1',
   gal:{hooks:{state:{hookActive:true,hookSource:word,hookSequence:1}},gameFrame:async()=>'cGljdHVyZQ==',
-   gameMedia:async()=>({matched:true,audio:{data:Buffer.from('OggS'+'a'.repeat(40)).toString('base64')}})},
+   gameMedia:async()=>({matched:true,audio:{data:require('./helpers/recordings.cjs').ogg().toString('base64')}})},
   prepareMiningModel:async()=>{},invoke:async()=>({entries:[entry]}),sentenceTranslation:()=>({translation:'',translationSource:''})});
  t.mock.method(Anki.prototype,'prepareModel',async()=>({available:['Word','Sentence','SentenceTranslation','Game','Screenshot','SentenceAudio'],owned:true}));
  t.mock.method(Anki.prototype,'call',async(config,action,params)=>{

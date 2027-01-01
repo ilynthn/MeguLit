@@ -30,6 +30,7 @@ const keyOf=text=>{const n=norm(text);return n.length>=1?sha1(n):null;};
 // E461 raised when readers pair voices differently: every game is scanned again on its next start
 const SCAN_VERSION=3;
 const index=require('./voice-index.cjs');
+const recording=require('./recording.cjs');
 /* 2026-11-15 saved-line voice (user: a CV line of 沙耶の唄 played an AI voice): an engine reader that learned to pair
    voices after its games were scanned raises its revision here; only those games are scanned again (on their next
    start, or when one of their saved lines is played). Hits of an older revision stay valid. */
@@ -171,7 +172,9 @@ function catalogFor(dir){const k=gameKey(dir);let c=catalogs.get(k);if(!c){c=cat
 function linesFile(root){return path.join(cacheDir(root),'lines.json');}
 let memo=null;
 function lines(root){if(!memo||memo.root!==root)memo={root,data:readJSON(linesFile(root),{schema:1,games:{},lines:{}})};return memo.data;}
-function save(root){writeJSON(linesFile(root),lines(root));}
+// While a scan runs, its process is the one that writes the index: a write from here would undo it, or be undone. What is
+// kept meanwhile is put into the new index when the scan ends (endScan).
+function save(root){if(scanning?.job)scanning.dirty=true;else writeJSON(linesFile(root),lines(root));}
 const short=k=>Buffer.from(String(k).slice(0,12),'hex');/* 6 bytes of the key */
 /* quiet/<game>.bin: the sorted 6-byte keys of one game (a large library holds ~1 M lines; a Set of strings would be tens of MB) */
 const quietDir=root=>path.join(cacheDir(root),'quiet');
@@ -204,20 +207,25 @@ function indexed(root,key,game){
  return hit;
 }
 function verdict(root,text,game){
- const k=keyOf(text);if(!k)return 'unknown';
+ const k=keyOf(text);return k?verdictKey(root,k,game):'unknown';
+}
+function verdictKey(root,k,game){
  const hit=indexed(root,k,game);
  if(hit===null)return 'ambiguous';
  if(hit&&hit[1]!=='runtime')return 'script';
  return quiet(root).has(k,game)?'quiet':'unknown';
 }
-// Seconds of a WAV clip, or null.
-function seconds(b){if(!b||b.length<44||b.toString('latin1',0,4)!=='RIFF')return null;const rate=b.readUInt32LE(28);let o=12;while(o+8<=b.length){const id=b.toString('latin1',o,o+4),n=b.readUInt32LE(o+4);if(id==='data')return rate>0?Math.min(n,b.length-o-8)/rate:null;o+=8+n+(n&1);}return null;}
 /* A clip cut from the game's sound may stand for a line only when the script does not say otherwise and its length fits
    the text (Japanese speech runs about 4-12 characters a second; very slow lines and pauses get room). */
 /* 2026-11-15 when the script names a clip for the line (or for the voiced line a piece belongs to), that clip is the voice:
    a recording cut from the game sound does not stand in for it */
-function recordedFits(root,text,audio,game){if(typeof audio==='string')audio=Buffer.from(audio,'base64');const v=verdict(root,text,game);if(v!=='unknown')return false;
- const sec=seconds(audio),n=norm(text).length;if(sec===null||!n)return sec!==null||!!kind(audio);return sec>=Math.min(0.6,n*0.05)&&sec<=2.5+n*0.45;}
+function recordedFits(root,text,audio,game){
+ if(typeof audio==='string')audio=Buffer.from(audio,'base64');
+ const clip=recording.whole(audio);
+ if(!clip||verdict(root,text,game)!=='unknown')return false;
+ const n=norm(text).length;
+ return clip.seconds===null||!n||clip.seconds>=Math.min(0.6,n*0.05)&&clip.seconds<=2.5+n*0.45;
+}
 /* The name a script row gives its clip, as the catalog looks it up. The live row (current) and the scan share it. */
 function rowRef(id,voice){
  const name=String(voice).replace(/\\/g,'/').replace(/^(\.\/)+/,'');
@@ -346,7 +354,9 @@ function remember(root,text,audio,{game='runtime',save:keep=true}={}){
  if(!k||!t||!recordedFits(root,text,audio,game==='runtime'?undefined:game))return false;
  const file=runtimeFile(root,recordingKey(k,game),t.ext);
  fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,audio);
- index.put(lines(root).lines,k,[game,'runtime',t.ext]);
+ const item=[game,'runtime',t.ext];
+ index.put(lines(root).lines,k,item);
+ if(scanning?.job)scanning.kept.push({root,key:k,item});
  if(keep)save(root);
  return true;
 }
@@ -357,7 +367,7 @@ function flush(root){save(root);}
    in the background (once) and the line has its voice when that is done */
 const REFRESH_COOLDOWN_MS=10*60*1000;
 const refreshing=new Map();
-function refresh(root,game){const k=gameKey(game.dir),until=refreshing.get(k)||0;if(until===Infinity||Date.now()<until||!fs.existsSync(game.dir))return;refreshing.set(k,Infinity);scanInWorker(root,game.dir,msg=>{if(msg?.g&&msg?.r)refreshing.delete(k);else refreshing.set(k,Date.now()+REFRESH_COOLDOWN_MS);});}
+function refresh(root,game){const k=gameKey(game.dir),until=refreshing.get(k)||0;if(until===Infinity||Date.now()<until||!fs.existsSync(game.dir))return;refreshing.set(k,Infinity);scanInWorker(root,game.dir,msg=>{if(msg?.g&&msg?.r)refreshing.delete(k);else refreshing.set(k,Date.now()+REFRESH_COOLDOWN_MS);},'now');}
 // The same words can be recorded more than once. Use only the active
 // binding's reference, never a file path supplied by the page. Do not
 // rewrite the shared text index when the player advances or loads a save.
@@ -464,7 +474,7 @@ function audio(root,cue){
  if(cue.ref!=='runtime')return clip(root,cue.game,cue.ref,cue.estimated,cue.dir);
  try{
   const data=fs.readFileSync(runtimeFile(root,cue.key,cue.ext)),t=kind(data);
-  return t?{data,mime:t.mime,source:'runtime'}:null;
+  return t&&recording.whole(data)?{data,mime:t.mime,source:'runtime'}:null;
  }catch{return null;}
 }
 function find(root,text,reader,game){return audio(root,lookup(root,text,reader,game));}
@@ -488,29 +498,119 @@ const runtimeFile=(root,key,ext)=>path.join(cacheDir(root),'runtime',key+(ext||'
 function gameFor(root,executable){if(!executable)return null;const start=path.dirname(String(executable)),k=gameKey(start);const games=lines(root).games;return games[k]||Object.values(games).find(g=>g.from===k)||null;}
 // Scan the game of an executable now (worker thread) unless its index is current; resolves when done.
 function ensureScanned(root,executable){const g=gameFor(root,executable);if(g&&!stale(g))return Promise.resolve(false);const start=path.dirname(String(executable||''));if(!start||!fs.existsSync(start))return Promise.resolve(false);
- return new Promise(resolve=>scanInWorker(root,start,({g:found})=>{if(found){const e=lines(root).games[gameKey(found.dir)];if(e&&!e.from){e.from=gameKey(start);save(root);}}resolve(!!found);},true));}
-// Scan a game when it starts (its folder from the executable), once a week at most, off the start-up path.
-const running=new Set();
+ return new Promise(resolve=>scanInWorker(root,start,({g:found})=>{if(found){const e=lines(root).games[gameKey(found.dir)];if(e&&!e.from){e.from=gameKey(start);save(root);}}resolve(!!found);},'asked'));}
+/* One scan at a time, in a process of its own (game-voice-scan.cjs). Its gate says when it may run:
+   - asked: someone waits for it (a saved line, a card). First in line;
+   - now: the game being played. Waiting for the PC to be left alone would mean never: the game itself keeps it busy, and some
+     mice report input without being touched. It runs at once, at the lowest priority and with pauses;
+   - free: a game of the library that has no index yet. Any time no game is played, with the same low priority and pauses;
+   - idle: a game that has one, looked at again (new clips, a patch). Only when the PC is left alone.
+   A game that is started takes the place of a free or idle scan, which is begun again later. */
+const GATES=['asked','now','free','idle'],RETRY_MS=30000;
+const scanQueue=[];let scanning=null,scanRetry=null;
+const urgent=gate=>GATES.indexOf(gate)<2;
+function scanInWorker(root,start,done,gate='free'){
+ const same=job=>job&&job.root===root&&path.resolve(job.start)===path.resolve(start);
+ let job=[scanning?.job,...scanQueue].find(same);
+ if(job){
+  job.done.push(done);
+  if(GATES.indexOf(gate)<GATES.indexOf(job.gate))job.gate=gate;
+ }else scanQueue.push(job={root,start,done:[done],gate});
+ if(gate==='asked')scanning?.child?.ref();
+ if(urgent(gate)&&scanning?.job&&scanning.job!==job&&!urgent(scanning.job.gate)&&!scanning.stopped){scanning.stopped=true;scanning.child.kill();}
+ pump();
+}
+async function nextScan(){
+ for(const gate of GATES){
+  const job=scanQueue.find(j=>j.gate===gate);
+  if(!job)continue;
+  let allowed=urgent(gate);
+  const games=require('./background-games.cjs');
+  try{allowed||=gate==='free'?await games.free(job.root):await games.idle(job.root);}catch{}
+  if(!urgent(gate)&&scanQueue.some(j=>urgent(j.gate)))return null;// asked for meanwhile: pump looks again
+  if(allowed){scanQueue.splice(scanQueue.indexOf(job),1);return job;}
+ }
+ return null;
+}
+async function pump(){
+ if(scanning||!scanQueue.length)return;
+ clearTimeout(scanRetry);scanRetry=null;
+ const own=scanning={job:null,child:null,stopped:false,dirty:false,kept:[]};// taken while the gate is asked
+ const job=await nextScan();
+ if(!job){
+  scanning=null;
+  if(scanQueue.some(j=>urgent(j.gate)))return pump();
+  scanRetry=setTimeout(pump,RETRY_MS);scanRetry.unref?.();
+  return;
+ }
+ own.job=job;
+ const asked=job.gate==='asked';
+ let ended=false;
+ const end=message=>{if(!ended){ended=true;endScan(own,message);}};
+ try{
+  const {priority}=require('node:os').constants;
+  const child=own.child=require('node:child_process').fork(path.join(__dirname,'game-voice-scan.cjs'),[JSON.stringify({root:job.root,start:job.start,rest:!asked})],
+   {execPath:process.execPath,execArgv:[],stdio:'ignore',windowsHide:true,env:{...process.env,MEGULIT_NO_PREWARM:'1'}});
+  try{require('node:os').setPriority(child.pid,asked?priority.PRIORITY_BELOW_NORMAL:priority.PRIORITY_LOW);}catch{}
+  child.once('message',end);child.once('error',()=>end(null));child.once('exit',()=>end(null));
+  if(!asked){child.unref();child.channel?.unref?.();}// a scan someone waits for keeps this process alive
+ }catch{end(null);}
+}
+// The index the scan wrote is read again, with what was kept meanwhile, and everyone who waited is told.
+function endScan(own,message){
+ const {job}=own;
+ scanning=null;memo=null;quietMemo=null;
+ if(own.stopped&&!message)scanQueue.push(job);
+ if(message?.g)catalogs.delete(gameKey(message.g.dir));
+ for(const {root,key,item} of own.kept)if(verdictKey(root,key,item[0])==='unknown')index.put(lines(root).lines,key,item);
+ if(own.dirty)save(job.root);
+ if(!own.stopped||message)for(const done of job.done)try{done(message||{});}catch{}
+ pump();
+}
+
+/* The voices of a game of the library (30 s after the start, one by one) or of the one just started (playing). A game is scanned
+   once; then again when its readers learned something (stale), and after a week when the PC is idle. A folder no reader knows, or
+   whose scan failed, is not tried again by the same version for a week. */
+const WEEK=7*864e5,DAY=864e5,waiting=new Map();
 /* Voices the scan could not open go to a cold run (voice-cold.cjs) when the setting allows it; the game is scanned again
    once that run ends, so the clips it read count. */
-// One scan at a time in a worker thread (game-voice-worker.cjs); the line index is reloaded when it is done.
-const scanQueue=[];let scanBusy=false,scanRetry=null;
-function scanInWorker(root,start,done,hold=false){scanQueue.push({root,start,done,hold});pump();}
-async function pump(){if(scanBusy||!scanQueue.length)return;clearTimeout(scanRetry);scanRetry=null;const manual=scanQueue.findIndex(job=>job.hold),job=scanQueue.splice(manual<0?0:manual,1)[0];scanBusy=true;let w;
- let idle=job.hold;try{if(!idle)idle=await require('./background-games.cjs').idle(job.root);}catch{}
- if(!idle){scanBusy=false;scanQueue.push(job);if(scanQueue.some(next=>next.hold))pump();else{scanRetry=setTimeout(pump,30000);scanRetry.unref?.();}return;}
- let settled=false;const finish=msg=>{if(settled)return;settled=true;scanBusy=false;memo=null;if(msg?.g)catalogs.delete(gameKey(msg.g.dir));try{job.done(msg||{});}catch{}pump();};
- try{w=new (require('node:worker_threads').Worker)(path.join(__dirname,'game-voice-worker.cjs'),{workerData:{root:job.root,start:job.start}});}catch{return finish(null);}
- w.once('message',finish);w.once('error',()=>finish(null));w.once('exit',()=>finish(null));/* a scan someone awaits (ensureScanned) keeps the process alive */if(!job.hold)w.unref?.();}
-function scanLater(root,executable,delay=8000,{cold=false}={}){if(!executable)return;const start=path.dirname(String(executable)),k=gameKey(start);if(running.has(k))return;const seen=Object.values(lines(root).games).find(g=>g.from===k);if(seen&&!stale(seen)&&Date.now()-seen.scanned<7*864e5)return;running.add(k);
- const t=require('./background-budget.cjs').schedule(root,()=>scanInWorker(root,start,({g,r})=>{running.delete(k);if(!g||!r)return;const e=lines(root).games[gameKey(g.dir)];if(e){e.from=k;save(root);}
-   if(cold&&r.missing?.length){const vc=require('./voice-cold.cjs');const off=vc.onDone(job=>{if(job.game.dir===g.dir){off();scanInWorker(root,g.dir,()=>{});}});vc.consider(root,{executable:String(executable),dir:g.dir,engine:g.engine},r.missing);}}),{delay});t.unref?.();}
+function scanLater(root,executable,delay=8000,{cold=false,playing=false}={}){
+ if(!executable)return;
+ const start=path.dirname(String(executable)),k=gameKey(start),again=waiting.get(k);
+ if(again){if(playing)again(delay);return;}
+ const data=lines(root),seen=Object.values(data.games).find(g=>g.from===k),age=at=>Date.now()-at;
+ const known=seen&&!stale(seen),missed=data.missed?.[k];
+ if(known&&age(seen.scanned)<WEEK)return;
+ if(!known&&missed?.version===readersVersion()&&age(missed.at)<(playing?DAY:WEEK))return;
+ const done=({g,r})=>{
+  waiting.delete(k);
+  const now=lines(root),entry=g&&r&&now.games[gameKey(g.dir)];
+  if(!entry){(now.missed??={})[k]={at:Date.now(),version:readersVersion()};save(root);return;}
+  entry.from=k;if(now.missed)delete now.missed[k];
+  save(root);
+  if(cold&&r.missing?.length){const vc=require('./voice-cold.cjs');const off=vc.onDone(job=>{if(job.game.dir===g.dir){off();scanInWorker(root,g.dir,()=>{});}});vc.consider(root,{executable:String(executable),dir:g.dir,engine:g.engine},r.missing);}
+ };
+ let timer=null,queued=false;
+ const begin=(ms,gate)=>{
+  clearTimeout(timer);
+  timer=setTimeout(()=>{scanInWorker(root,start,queued?()=>{}:done,gate);queued=true;},ms);
+  timer.unref?.();
+ };
+ waiting.set(k,ms=>{if(!known)begin(ms,'now');});
+ begin(delay,known?'idle':playing?'now':'free');
+}
+// What the readers can do: a new version may read a folder the last one could not.
+let readers=null;
+function readersVersion(){
+ if(readers===null){readers=SCAN_VERSION+' '+(require('./adapt-component-format.cjs').appVersion(path.join(__dirname,'..'))||'');}
+ return readers;
+}
 /* 2026-11-15 every indexed game whose index is out of date (an engine reader or the quiet keys changed) is scanned again,
    once per process, one at a time in the worker; resolves when all are done. Anki review and saved lines wait for it
    briefly, so a card of a game not started since still gets its clips checked. */
 const staleRuns=new Map();
 function refreshStale(root){if(staleRuns.has(root))return staleRuns.get(root);const games=Object.values(lines(root).games).filter(g=>stale(g)&&g.dir&&fs.existsSync(g.dir)).sort((a,b)=>(a.lines||0)-(b.lines||0));
- const run=Promise.all(games.map(g=>new Promise(resolve=>scanInWorker(root,g.dir,()=>resolve(),true)))).then(()=>games.length);staleRuns.set(root,run);return run;}
+ const run=Promise.all(games.map(g=>new Promise(resolve=>scanInWorker(root,g.dir,()=>resolve(),'asked')))).then(()=>games.length);staleRuns.set(root,run);return run;}
 function recordingExists(file){try{const s=fs.statSync(file);return s.isFile()&&s.size>=12;}catch{return false;}}
 /* 2026-11-28 (owner: 点原声还是不发音) a button said 「原声」 for every line the index names a clip for, but the clip is read
    only when played: for a game uninstalled or moved since its scan (the folder gone, or left with a launcher and a log) it
@@ -529,7 +629,7 @@ function voiceState(root,text,reader,game=readerScope(root,reader)){
   return clipState(root,cue.game,cue.ref);
  }
  const hit=entry(root,text,game);if(!hit)return null;
- if(hit.ref==='runtime')return !quiet(root).has(keyOf(text),game)&&recordingExists(runtimeFile(root,hit.key,hit.ext))?'ok':null;
+ if(hit.ref==='runtime')return !quiet(root).has(keyOf(text),game)&&!!recording.wholeFile(runtimeFile(root,hit.key,hit.ext))?'ok':null;
  return clipState(root,hit.game,hit.ref);}
 function has(root,text){return voiceState(root,text)==='ok';}
-module.exports={settled,gameDirect,current,scope,readerScope,lookup,audio,clipState,voiceState,refreshStale,verdict,recordedFits,recordingExists,seconds,pieceKeys,QUIET_REV,flush,hashedPaths,scanLater,norm,keyOf,kind,catalog,arcList,ovkList,scan,gameDir,remember,find,has,gameKey,clip,entry,runtimeFile,gameFor,ensureScanned,stale,ENGINE_REV,_reset(){memo=null;quietMemo=null;catalogs.clear();}};
+module.exports={settled,gameDirect,current,scope,readerScope,lookup,audio,clipState,voiceState,refreshStale,verdict,recordedFits,recordingExists,pieceKeys,QUIET_REV,flush,hashedPaths,scanLater,norm,keyOf,kind,catalog,arcList,ovkList,scan,gameDir,remember,find,has,gameKey,clip,entry,runtimeFile,gameFor,ensureScanned,stale,ENGINE_REV,_reset(){memo=null;quietMemo=null;catalogs.clear();}};
