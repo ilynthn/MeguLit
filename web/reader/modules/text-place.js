@@ -956,14 +956,15 @@
     };
     /* 2027-01-01 (サクラノ詩（樱之诗）, three rows down to the edge of the window: the translation went over the box, onto the name): with the switch off
        nothing goes over the line. Where not even the characters of one row fit under it they end at the edge of the game's window; short of more than
-       half their size they would lie on the Japanese: the row goes right of its last character, and only a line across the whole window that ends on its
-       very edge, which has neither, has it over the line */
+       half their size they would lie on the Japanese: the row goes right of its last character. Only a line that ends on the very edge and has no
+       room there either, or is centred, has it over the line. */
     const pinned = () => {
-      const edge = Math.min(innerHeight, Math.max(floor, low));
+      const foot = Math.min(innerHeight, Math.max(floor, low)), edge = Math.min(foot, ...lines.filter(o => line && o[1] >= line.y + line.h - 1 && o[0] < rb.right && o[0] + o[2] > rb.left).map(o => o[1]));
       const lead = leading(), height = Math.min(rb.height, b.translationRow(row)), from = line ? line.y + line.h + spill - lead : rb.top, end = edge + lead - height;
-      return (from - end > base * .5 && line && oneRow(() => beside(edge))()) || from - end <= base * .5 && { y: Math.max(first, Math.min(from, end)), height, whole: height === rb.height, over: true };
+      return from - end <= (edge < foot ? 1 : base * .5) /* between two rows of a page it lies on neither */ && { y: Math.max(first, Math.min(from, end)), height, whole: height === rb.height, over: true };
     };
-    const band = !autoPlace() ? fitted(oneRow(under)) || round && line && fitted(oneUnder) || fitted(oneRow(justUnder(false))) || fitted(oneRow(justUnder(true))) || fitted(pinned) || fitted(over) : (aboveFirst ? fitted(under) || round && !boxed && line && fitted(oneUnder) || fitted(over) || boxed && line && fitted(oneUnder) : fitted(under)) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
+    const besideEdge = () => beside(Math.min(innerHeight, Math.max(floor, low)));
+    const band = !autoPlace() ? fitted(oneRow(under)) || round && line && fitted(oneUnder) || fitted(oneRow(justUnder(false))) || fitted(oneRow(justUnder(true))) || fitted(pinned) || line?.beside && fitted(oneRow(besideEdge)) || alone && fitted(over) || line && !line.beside && fitted(oneRow(besideEdge)) || fitted(plate) : (aboveFirst ? fitted(under) || round && !boxed && line && fitted(oneUnder) || fitted(over) || boxed && line && fitted(oneUnder) : fitted(under)) || !aboveFirst && (line?.beside && fitted(beside) || alone && fitted(over) || line && !line.beside && fitted(beside)) || fitted(plate);
     /* 2026-12-25 (an AdvHD game): the row ended where the game's icons begin and touched them, with free room over it: it keeps 6 px off them.
        What begins where not even the characters of one row fit under the line is no icon to keep off but the scene behind the box (徒花異譚（徒花异谭）).
        In a box whose edge is known only off what is written in it: seen through glass the scene is not plain either, and the row stood 8 px higher or
