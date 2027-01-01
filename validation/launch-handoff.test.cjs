@@ -53,12 +53,14 @@ test('a start whose program only starts the game and ends',async t=>{
   H.remember(s.root,engine,s.exe);
  });
  await t.test('the reader reads the engine, the fonts and the text source from the folder of the program on record',async()=>{
-  const H=require('../core/game-handoff.cjs'),{exePath}=require('../core/game-fonts.cjs');
+  const H=require('../core/game-handoff.cjs'),{exePath}=require('../core/game-fonts.cjs'),faked=processes.processList,found=process.env.PATH;
+  /* 2027-01-02: on a busy PC PowerShell did not start in time and the game had no folder */
+  processes.processList=list;process.env.PATH='';t.after(()=>{process.env.PATH=found;});
   assert.equal(await exePath(process.pid),fs.realpathSync(process.execPath));
   H.remember(s.root,fs.realpathSync(process.execPath),s.exe);
   assert.equal(await exePath(process.pid),s.exe);
   assert.deepEqual(H.programsOf(s.root,s.exe).length,2);
-  H.forget(s.root,process.execPath);
+  H.forget(s.root,process.execPath);processes.processList=faked;process.env.PATH=found;
  });
  await t.test('started again while it runs: the running game comes to the front, no second copy',async()=>{
   const result=await run(()=>{});
