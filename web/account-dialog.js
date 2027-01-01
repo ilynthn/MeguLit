@@ -10,21 +10,21 @@ const T={
   codeTitle:'去邮箱找 6 位数字',sentTo:'发到了',otherEmail:'换个邮箱',resend:'重新发送',resendIn:'{n} 秒后可以重发',spam:'没收到的话，翻翻垃圾邮件',
   pub:'昵称、头像、等级、读过的游戏和阅读量会公开，在个人主页随时能关。邮箱只有你自己看得到',
   wrong:'账号或密码不对。还没注册过？',goSignup:'去注册',moreTitle:'还差昵称和密码',finish:'完成',
-  reason:{post:'登录后接着发帖',mine:'登录后看你发过的帖子',reply:'登录后接着回复',board:'登录后参加排行榜',follow:'登录后就能关注',card:'登录后就能改资料卡'},
+  asSignup:['登录','注册'],reason:{post:'登录后接着发帖',mine:'登录后看你发过的帖子',reply:'登录后接着回复',board:'登录后参加排行榜',follow:'登录后就能关注',card:'登录后就能改资料卡'},
   done:'注册好了，{name}',back:'欢迎回来',existed:'这个邮箱注册过，已经帮你登录了，昵称和密码还是原来的',later:'先逛逛',where:'这些在个人主页也能找到',needNick:'昵称要 2–16 个字'},
  ja:{login:'ログイン',signup:'新規登録',close:'閉じる',email:'メールアドレス',emailPh:'you@example.com',id:'メールアドレスまたはログイン ID',password:'パスワード',passwordPh:'8 文字以上',newPassword:'新しいパスワード',nickname:'ニックネーム',nicknamePh:'2〜16 文字。あとで変えられます',show:'表示',hide:'隠す',
   forgot:'パスワードを忘れた？',byCode:'確認コードでログイン',byPassword:'パスワードでログイン',send:'確認コードを送る',
   codeTitle:'メールに届いた 6 桁の数字',sentTo:'送信先',otherEmail:'アドレスを変える',resend:'もう一度送る',resendIn:'{n} 秒後に再送信できます',spam:'届かないときは迷惑メールも見てみてください',
   pub:'ニックネーム・アイコン・レベル・読んだゲームと読書量は公開されます。プロフィールでいつでもオフにできます。メールアドレスは自分にしか見えません',
   wrong:'アカウントかパスワードが違います。登録がまだなら',goSignup:'新規登録へ',moreTitle:'あとはニックネームとパスワードだけ',finish:'完了',
-  reason:{post:'ログインすると、このまま投稿できます',mine:'ログインすると、自分の投稿が見られます',reply:'ログインすると、このまま返信できます',board:'ログインすると、ランキングに参加できます',follow:'ログインすると、フォローできます',card:'ログインすると、プロフィールカードを編集できます'},
+  asSignup:['ログイン','登録'],reason:{post:'ログインすると、このまま投稿できます',mine:'ログインすると、自分の投稿が見られます',reply:'ログインすると、このまま返信できます',board:'ログインすると、ランキングに参加できます',follow:'ログインすると、フォローできます',card:'ログインすると、プロフィールカードを編集できます'},
   done:'登録できました、{name}さん',back:'おかえりなさい',existed:'このアドレスは登録済みだったので、そのままログインしました。ニックネームとパスワードは前のままです',later:'あとで',where:'プロフィールからいつでも開けます',needNick:'ニックネームは 2〜16 文字です'},
  en:{login:'Sign in',signup:'Sign up',close:'Close',email:'Email',emailPh:'you@example.com',id:'Email or sign-in ID',password:'Password',passwordPh:'At least 8 characters',newPassword:'New password',nickname:'Nickname',nicknamePh:'2–16 characters, change it any time',show:'Show',hide:'Hide',
   forgot:'Forgot it?',byCode:'Use an email code',byPassword:'Use my password',send:'Send the code',
   codeTitle:'Find the 6 digits in your inbox',sentTo:'Sent to',otherEmail:'Change email',resend:'Send again',resendIn:'Send again in {n}s',spam:'Nothing yet? Check your spam folder',
   pub:'Your nickname, picture, level, the games you read and how much you read are public. Turn any of it off in Profile. Only you can see your email',
   wrong:'Wrong account or password. New here?',goSignup:'Sign up',moreTitle:'Just a nickname and a password left',finish:'Done',
-  reason:{post:'Sign in to go on with your post',mine:'Sign in to see your posts',reply:'Sign in to go on with your reply',board:'Sign in to join the leaderboard',follow:'Sign in to follow readers',card:'Sign in to edit your card'},
+  asSignup:['Sign in','Sign up'],reason:{post:'Sign in to go on with your post',mine:'Sign in to see your posts',reply:'Sign in to go on with your reply',board:'Sign in to join the leaderboard',follow:'Sign in to follow readers',card:'Sign in to edit your card'},
   done:'You’re in, {name}',back:'Welcome back',existed:'This email already had an account, so we signed you in. Your nickname and password are unchanged',later:'Look around first',where:'You can find these in Profile too',needNick:'Nicknames need 2–16 characters'}
 };
 const X='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>';
@@ -43,7 +43,7 @@ export function openAccountDialog({api,locale,esc,toast,tab='',reason='',onDone=
  const field=(name,label,attrs,extra='')=>`<div class="ac-field"><label for="ac-${name}">${label}</label>${extra}<div class="ac-input"><input id="ac-${name}" data-ac="${name}" spellcheck="false" ${attrs}>${/type="password"/.test(attrs)?`<button type="button" class="ac-eye" data-ac-eye>${t.show}</button>`:''}</div></div>`;
  const head=()=>`<header class="ac-head"><div class="ac-tabs" role="tablist">${['login','signup'].map(k=>`<button type="button" role="tab" data-ac-tab="${k}" aria-selected="${flow==='signup'?k==='signup':k==='login'}">${t[k]}</button>`).join('')}</div><button type="button" class="ac-close" data-ac-close aria-label="${t.close}">${X}</button></header>`;
  const plainHead=title=>`<header class="ac-head"><h2>${title}</h2><button type="button" class="ac-close" data-ac-close aria-label="${t.close}">${X}</button></header>`;
- const why=()=>t.reason[reason]?`<p class="ac-why">${t.reason[reason]}</p>`:'';
+ const why=()=>{const line=t.reason[reason];return line?`<p class="ac-why">${flow==='signup'?line.replace(...t.asSignup):line}</p>`:'';};
  const error='<p class="ac-error" data-ac-error role="alert" hidden></p>';
  const mail=()=>field('email',t.email,`type="email" autocomplete="email" maxlength="254" placeholder="${t.emailPh}" value="${esc(form.email)}"`);
  const fresh=label=>field('password',label,`type="password" autocomplete="new-password" maxlength="128" placeholder="${t.passwordPh}" value="${esc(form.password)}"`);
@@ -60,6 +60,7 @@ export function openAccountDialog({api,locale,esc,toast,tab='',reason='',onDone=
  const keep=()=>d.querySelectorAll('[data-ac]').forEach(i=>{if(i.dataset.ac in form)form[i.dataset.ac]=i.value.trim();});
  const show=next=>{
   keep();if(next==='login'&&!form.id)form.id=form.email;if(next!=='login'&&!form.email&&form.id.includes('@'))form.email=form.id;
+  if(next==='forgot'&&view!=='code')form.password='';
   if(next!=='code'&&next!=='more')flow=next;view=next;d.dataset.view=next;d.innerHTML=views[next]();
   d.querySelectorAll('[data-ac-tab]').forEach(b=>b.onclick=()=>show(b.dataset.acTab));
   d.querySelectorAll('[data-ac-go]').forEach(b=>b.onclick=()=>show(b.dataset.acGo));
