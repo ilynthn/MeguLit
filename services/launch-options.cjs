@@ -53,7 +53,7 @@ function get(db,root,id){
  ).get(id);
  const mode=!state.learningMode||saved?.mode==='play'?'play':'learn';
  const assistLanguage=new (require('./settings.cjs').Settings)(root).read('translation').learnerLanguage;
- return {...state,title:row.title,japanese:require('./locale-launch.cjs').mode(JSON.parse(row.original||'{}')?.library||{})==='japanese',mode,saved,assistLanguage,studyTools:require('./study-learning.cjs').supported,ask:state.learningMode&&!legacy&&(!saved||saved.mode==='ask')};
+ return {...state,title:row.title,japanese:require('./locale-launch.cjs').mode(JSON.parse(row.original||'{}')?.library||{})==='japanese',mode,saved,disc:require('./launch-disc.cjs').state(root,id,options),assistLanguage,studyTools:require('./study-learning.cjs').supported,ask:state.learningMode&&!legacy&&(!saved||saved.mode==='ask')};
 }
 const inspected=new WeakMap();
 async function details(db,root,runtime,id){
@@ -143,6 +143,27 @@ async function study(db,root,runtime,id,selected,inventory){
  if(runtime&&selected.languages)require('./language-source.cjs').attach({root,db,id},runtime.launchChoice);
  return inventory;
 }
+/* the game's disc goes in before the start and comes out after the game (launch-disc.cjs) */
+async function withDisc(db,root,runtime,id,start){
+ const discs=require('./launch-disc.cjs'),trace=(stage,extra={})=>{try{fs.appendFileSync(path.join(root,'logs','game-launch.log'),JSON.stringify({at:new Date().toISOString(),gameId:id,stage,...extra})+'\n');}catch{}};
+ const program=()=>db.prepare('SELECT executable,original FROM games WHERE id=?').get(id)||{};
+ const disc=await discs.insert(root,id,program().executable||'',trace);
+ try{
+  const result=await start(),{executable,original}=program();
+  if(disc?.mount){if(executable&&!disc.mount.exes.includes(executable))disc.mount.exes.push(executable);void discs.release(root,disc.mount,result?.pid,{trace});}
+  if(disc?.code)return {...result,disc:disc.code};
+  if(result?.action==='launched'&&executable){
+   let source='';try{source=JSON.parse(original||'{}').library?.source||'';}catch{}
+   void discs.question(executable,result.pid,!!disc,{steam:source==='steam'}).then(code=>{if(code){trace('game-asks-for-disc',{code});runtime?.emit?.('launch-disc',{id,code});}},()=>{});
+  }
+  return result;
+ }catch(error){
+  if(disc?.mount)void discs.release(root,disc.mount,0,{trace});
+  if(disc?.code&&['GAME_PROCESS_EXITED','GAME_WINDOW_NOT_READY','GAME_DISC_REQUIRED'].includes(error.message))throw Object.assign(Error(disc.code),{detail:error.message});
+  if(error.message==='GAME_DISC_REQUIRED'&&disc)throw Object.assign(Error('GAME_DISC_REJECTED'),{detail:error.detail});
+  throw error;
+ }
+}
 /* the last start and how it ended, for a main window that was loaded again while the start still waits */
 const starts=new Map();
 const running=runtime=>({...starts.get(runtime)||{id:'',mode:'',running:false,action:'',error:''}});
@@ -163,7 +184,7 @@ async function run(db,root,runtime,id,request,launch){
    const language=selected.languages[0],edition=selected.edition||inventory?.edition;
    transaction=await require('./launch-language.cjs').begin({root,db,id,language,edition,source:require('./language-source.cjs')},dir);
   }:undefined;
-  const result=await launch(db,id,runtime,request.windowsLaunch===true,{playOnly,prepareScripts});
+  const result=await withDisc(db,root,runtime,id,()=>launch(db,id,runtime,request.windowsLaunch===true,{playOnly,prepareScripts}));
   if(transaction&&result?.action==='launched'){
    transaction.commit();
    if(runtime?.launchChoice)runtime.launchChoice.inventory=transaction.inventory;
@@ -177,4 +198,4 @@ async function run(db,root,runtime,id,request,launch){
   throw error;
  }finally{start.running=false;if(runtime){inspected.delete(runtime);runtime.launchBusy=false;}}
 }
-module.exports={read,defaults,mayStudy,normalizeLanguage,get,details,save,setDefault,resolve,refreshStudy,run,running};
+module.exports={read,write,defaults,mayStudy,normalizeLanguage,get,details,save,setDefault,resolve,refreshStudy,run,running};

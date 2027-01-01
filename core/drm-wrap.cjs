@@ -71,13 +71,20 @@ function launchersFor(list,target,allowTranslated){
 function replacementFor(list,target,allowTranslated){return list.filter(e=>usable(e,allowTranslated)&&e.size>=target.size*.5).sort((a,b)=>b.size-a.size)[0]||null;}
 /* The program to record and the one to start for `exe`. Returns null when nothing about it is wrapped.
    {kind, name:{zh,en,ja}, executable, launchVia, original, wrapped, changed, launcherNames, alternatives} */
-function plan(exe,{allowTranslated=true,source='',savedDrm,savedLaunchVia=''}={}){
+/* chosen: the player picked this program (services/library.cjs choose). It is the one that starts: a plan that would start another
+   program only says what to choose when it does not run (hint). */
+function plan(exe,{chosen=false,...options}={}){
+ const p=planFor(exe,options);if(!p||!chosen||options.savedDrm)return p;
+ const starts=path.resolve(p.launchVia||p.executable);if(starts.toLowerCase()===path.resolve(String(exe)).toLowerCase())return p;
+ return {...p,executable:String(exe),launchVia:'',changed:false,alternatives:[...new Set([path.basename(starts),...p.alternatives])]};
+}
+function planFor(exe,{allowTranslated=true,source='',savedDrm,savedLaunchVia=''}={}){
  exe=String(exe||'');if(!/\.exe$/i.test(exe)||!stat(exe))return null;
  const dir=path.dirname(exe),selected=path.basename(exe);
  // Repair an old automatic correction only while its original launcher and wrapper still match.
  if(updater(selected)&&typeof savedDrm?.from==='string'&&typeof savedDrm?.wrapped==='string'&&
     path.isAbsolute(savedDrm.from)&&path.resolve(path.dirname(savedDrm.from)).toLowerCase()===path.resolve(dir).toLowerCase()){
-  const restored=plan(savedDrm.from,{allowTranslated,source});
+  const restored=planFor(savedDrm.from,{allowTranslated,source});
   if(restored&&restored.kind===savedDrm.kind&&path.resolve(restored.wrapped).toLowerCase()===path.resolve(savedDrm.wrapped).toLowerCase()&&
      restored.ignoredUpdaters?.some(name=>name.toLowerCase()===selected.toLowerCase())){
    return {...restored,original:exe,changed:true,restoredFromUpdater:true};

@@ -2,6 +2,16 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{execFile}=require('node:child_process');
 function fail(code,mount){const e=Error('DISC_'+code);e.code=e.message;if(mount)e.mount=mount;throw e;}
+/* The label block of the disc in a drive (an ordinary read, no administrator rights needed for a disc). null: no disc, or no data disc. */
+async function discIn(root){
+ try{if((await fs.promises.statfs(root)).bfree>0)return null;}catch{return null;}/* a disc has no free space: hard disks and sticks are left alone */
+ let drive;try{drive=await fs.promises.open('\\\\.\\'+root.slice(0,2),'r');const data=Buffer.alloc(2048);await drive.read(data,0,2048,16*2048);return data;}catch{return null;}finally{await drive?.close().catch(()=>{});}
+}
+/* the file the sectors are in, next to a descriptor */
+function dataFile(image){
+ const ext={'.mds':'.mdf','.ccd':'.img'}[path.extname(image).toLowerCase()];
+ return ext?image.slice(0,-4)+ext:require('./disc-image.cjs').imageOf(image);
+}
 function execute(file,args,{timeout=20000}={}){
  return new Promise((resolve,reject)=>execFile(file,args,{windowsHide:true,shell:false,timeout,maxBuffer:128*1024},(error,stdout,stderr)=>{
   if(error&&(!Number.isInteger(error.code)||error.killed))return reject(Object.assign(Error('DISC_TOOL_FAILED'),{code:'DISC_TOOL_FAILED'}));
@@ -13,12 +23,21 @@ function volumes(text){
  return result;
 }
 class BatchMountProvider{
- constructor({batchmnt,execute:run=execute,volumeTable,protocolReady=false,driverReady=async()=>false}){this.batchmnt=batchmnt;this.run=run;this.protocolReady=protocolReady;this.driverReady=driverReady;this.volumeTable=volumeTable||(async()=>{const r=await this.run(path.join(process.env.SystemRoot||'C:\\Windows','System32','mountvol.exe'),[]);if(r.code!==0)fail('MOUNT_UNCONFIRMED');return volumes(r.stdout);});}
+ constructor({batchmnt,execute:run=execute,volumeTable,readDisc=discIn,protocolReady=false,driverReady=async()=>false}){this.batchmnt=batchmnt;this.run=run;this.readDisc=readDisc;this.protocolReady=protocolReady;this.driverReady=driverReady;this.volumeTable=volumeTable||(async()=>{const r=await this.run(path.join(process.env.SystemRoot||'C:\\Windows','System32','mountvol.exe'),[]);if(r.code!==0)fail('MOUNT_UNCONFIRMED');return volumes(r.stdout);});}
  async ready(){if(!this.protocolReady)fail('TOOL_PROTOCOL_UNCONFIRMED');if(!await this.driverReady())fail('DRIVER_REQUIRED');}
  async check(image){const r=await this.run(this.batchmnt,['/check',image]);if(r.code>=65&&r.code<=90)return String.fromCharCode(r.code)+':\\';if(r.code===0)return '';fail('MOUNT_UNCONFIRMED');}
- async mount(image){
+ /* Is this disc already in a drive, whoever put it there: this image in a WinCDEmu drive, or a disc with the same label block. */
+ async inserted(image){
+  if(this.protocolReady&&await this.driverReady()&&await this.check(image))return true;
+  const label=require('./disc-image.cjs').volumeId(dataFile(image));if(!label)return false;
+  const discs=await Promise.all([...(await this.volumeTable()).keys()].map(root=>this.readDisc(root)));
+  return discs.some(disc=>!!disc&&disc.equals(label));
+ }
+ /* letter: the drive it should get. Passed on only while it is free: WinCDEmu would put the disc into its own drive of that letter */
+ async mount(image,{letter=''}={}){
   await this.ready();const before=await this.volumeTable();if(await this.check(image))fail('ALREADY_MOUNTED');
-  const uncertain={image,mountRoot:'',deviceId:'',owned:false};let r;try{r=await this.run(this.batchmnt,[image,'/wait:10000']);}catch{fail('MOUNT_UNCONFIRMED',uncertain);}
+  const free=/^[D-Z]$/.test(letter)&&!before.has(letter+':\\')&&!fs.existsSync(letter+':\\')?[letter+':']:[];
+  const uncertain={image,mountRoot:'',deviceId:'',owned:false};let r;try{r=await this.run(this.batchmnt,[image,...free,'/wait:10000']);}catch{fail('MOUNT_UNCONFIRMED',uncertain);}
   if(r.code!==0)fail('MOUNT_FAILED',uncertain);
   try{const mountRoot=await this.check(image),after=await this.volumeTable(),deviceId=after.get(mountRoot);
    if(!mountRoot||!deviceId||before.has(mountRoot)||[...before.values()].includes(deviceId))fail('MOUNT_UNCONFIRMED');
@@ -62,7 +81,7 @@ function create(root){
    const r=await new Promise((resolve,reject)=>execFile(path.join(system,'WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-Command',script],{windowsHide:true,shell:false,env:{...process.env,MEGULIT_DISC_DRIVER_EXE:installer},timeout:30*60000,maxBuffer:128*1024},(e,stdout,stderr)=>e?reject(Object.assign(Error('DISC_DRIVER_INSTALL_FAILED'),{code:'DISC_DRIVER_INSTALL_FAILED'})):resolve({stdout,stderr})));
    return r;
   },
-  mount:image=>provider.mount(image),verifyMount:mount=>provider.verifyMount(mount),unmount:mount=>provider.unmount(mount)
+  inserted:image=>provider.inserted(image),mount:(image,options)=>provider.mount(image,options),verifyMount:mount=>provider.verifyMount(mount),unmount:mount=>provider.unmount(mount)
  };
 }
 module.exports={BatchMountProvider,volumes,execute,create};
