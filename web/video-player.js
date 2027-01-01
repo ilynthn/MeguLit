@@ -202,7 +202,8 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
       catch (failure) { note.querySelector('p').textContent = videoError(failure, locale); form.querySelector('button').disabled = false; input.select(); }
     });
   }
-  function say(text, html) { note.innerHTML = `<p>${escape(text)}</p>${html}`; note.hidden = false; note.classList.toggle('is-small', !html); if (!html) setTimeout(() => { if (note.classList.contains('is-small')) note.hidden = true; }, 6000); }
+  let over = false;
+  function say(text, html) { over = false; note.innerHTML = `<p>${escape(text)}</p>${html}`; note.hidden = false; note.classList.toggle('is-small', !html); if (!html) setTimeout(() => { if (note.classList.contains('is-small')) note.hidden = true; }, 6000); }
 
   function flash(text) { const box = $('.vp-toast'); box.textContent = text; box.hidden = false; box.classList.remove('is-shown'); void box.offsetWidth; box.classList.add('is-shown'); clearTimeout(flash.timer); flash.timer = setTimeout(() => { box.hidden = true; }, 1600); }
 
@@ -473,7 +474,9 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   video.addEventListener('seeked', () => { if (!video.paused || !media) return; seconds = video.currentTime; paint(); paintSigns(); paintTime(); }, { signal });
   for (const name of ['waiting', 'seeking']) video.addEventListener(name, () => root.classList.add('is-loading'), { signal });
   for (const name of ['playing', 'seeked', 'canplay']) video.addEventListener(name, () => { root.classList.remove('is-loading'); if (name !== 'canplay') unfreeze(); }, { signal });
-  video.addEventListener('ended', () => { save(true); const one = following(); say('', `<div class="vp-tools">${one ? `<button type="button" class="mg-btn-primary" data-vp="nextEpisode">${escape(w.nextEpisode)} · ${escape(part(one) || one.title)}</button>` : ''}<button type="button" class="mg-btn" data-vp="replay">${escape(w.replay)}</button></div>`); }, { signal });
+  video.addEventListener('ended', () => { save(true); const one = following(); say('', `<div class="vp-tools">${one ? `<button type="button" class="mg-btn-primary" data-vp="nextEpisode">${escape(w.nextEpisode)} · ${escape(part(one) || one.title)}</button>` : ''}<button type="button" class="mg-btn" data-vp="replay">${escape(w.replay)}</button></div>`); over = true; }, { signal });
+  /* 放完以后又往回走（拖进度、上一句、按播放），「从头再看」就收起 */
+  for (const name of ['seeking', 'play']) video.addEventListener(name, () => { if (over) { over = false; note.hidden = true; } }, { signal });
   seek.addEventListener('input', () => { dragging = true; const all = media?.duration() || 0; seek.style.setProperty('--vp-done', seek.value / 10 + '%'); $('.vp-time').textContent = '−' + clock(all - seek.value / 1000 * all); }, { signal });
   seek.addEventListener('change', () => { dragging = false; jump(seek.value / 1000 * (media?.duration() || 0)); }, { signal });
   seek.addEventListener('pointermove', event => { const box = seek.getBoundingClientRect(), share = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)), tip = $('.vp-at'); tip.hidden = false; tip.textContent = clock(share * (media?.duration() || 0)); tip.style.left = share * box.width + 'px'; }, { signal });

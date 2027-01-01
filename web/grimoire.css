@@ -151,8 +151,9 @@ img{-webkit-user-drag:none}
 .tool-meta{font-size:12px;color:var(--g-t3)}
 
 /* ---------- close dialog ---------- */
-.grimoire-scrim{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:rgba(6,5,7,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;transition:opacity 180ms var(--g-ease)}
-.grimoire-scrim.on{opacity:1}
+.grimoire-scrim::part(veil){position:fixed;inset:0;box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:visible;color:inherit;user-select:none;display:grid;place-items:center;background:rgba(6,5,7,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;transition:opacity 180ms var(--g-ease)}
+.grimoire-scrim::part(veil)::backdrop{background:none}
+.grimoire-scrim.on::part(veil){opacity:1}
 /* 2026-12-06 the close dialog is the shared window (tokens in controls-b-tokens.css): 18px sheet, hairline, red head glow, a hairline
    above the foot row, choices and ticks in the sheet's red instead of the old gold-on-dark plate; light theme follows the tokens */
 .grimoire-modal{width:min(440px,calc(100vw - 48px));padding:22px 24px 20px;border-radius:var(--mgc-dlg-r);background:var(--mgc-dlg-glow) 0 0/100% 150px no-repeat,var(--mgc-dlg-fill);color:var(--mgc-ink);border:1px solid var(--mgc-dlg-line);box-shadow:var(--mgc-dlg-shadow);transform:translateY(8px) scale(.985);transition:transform 220ms var(--g-ease)}
@@ -175,7 +176,7 @@ img{-webkit-user-drag:none}
 .grimoire-modal .modal-hint{margin:5px 0 0 26px;font-size:11.5px;color:var(--mgc-ink-3)}
 .grimoire-modal .modal-actions{display:flex;justify-content:flex-end;gap:10px;margin:20px -24px 0;padding:16px 24px 0;border-top:1px solid var(--mgc-dlg-line)}
 .grimoire-modal .modal-actions button{min-width:104px}
-@media(prefers-reduced-motion:reduce){.grimoire-scrim,.grimoire-modal{transition:none}}
+@media(prefers-reduced-motion:reduce){.grimoire-scrim::part(veil),.grimoire-modal{transition:none}}
 
 /* ---------- narrow window ---------- */
 @media (max-width:1080px){
