@@ -4,6 +4,8 @@
 mod broker;
 #[cfg(target_os = "macos")]
 mod macos_dev_bundle;
+#[cfg(target_os = "macos")]
+mod macos_startup;
 mod yui;
 #[cfg(windows)]
 mod webview_recovery;
@@ -343,8 +345,10 @@ fn set_tray_language(language:String,app:tauri::AppHandle) -> Result<(),String> 
 
 fn root_directory() -> PathBuf {
     #[cfg(target_os = "macos")]
-    if let Some(root) = macos_dev_bundle::root().expect("macOS developer profile unavailable") {
-        return root;
+    match macos_dev_bundle::root() {
+        Ok(Some(root)) => return root,
+        Ok(None) => {}
+        Err(error) => macos_startup::fail(&format!("profile folder: {error}")),
     }
     if let Some(root) = std::env::var_os("MEGULIT_ROOT").or_else(||std::env::var_os("TOME_FINAL_ROOT")) { return root.into(); }
     let executable = std::env::current_exe().expect("Executable path unavailable");
@@ -539,7 +543,7 @@ async fn window_action(action: String, window: tauri::WebviewWindow, state: Stat
                     let revealed=std::path::PathBuf::from(format!("{}.revealed",flag.display()));
                     for _ in 0..200 {if revealed.is_file(){break;}std::thread::sleep(std::time::Duration::from_millis(25));}
                     if revealed.is_file(){yui::mark("window-revealed");}let _=std::fs::remove_file(&revealed);let _=app.emit("home-revealed","splash"); });
-            } else { window.show().map_err(|e| e.to_string())?;if window.label()=="main"{yui::mark("window-revealed");}let _=window.app_handle().emit("home-revealed","shown"); }
+            } else { window.show().map_err(|e| e.to_string())?;if window.label()=="main"{yui::mark("window-revealed");#[cfg(target_os = "macos")] macos_startup::shown();}let _=window.app_handle().emit("home-revealed","shown"); }
         },
         "reader_disabled" => {if window.label()=="reader"&&reader_library_only(window.app_handle()).await?{window.close().map_err(|e|e.to_string())?;}},
         "enter_overlay" => begin_home_exit(window.app_handle())?,
@@ -776,6 +780,8 @@ fn main() {
     #[cfg(windows)]
     {let args:Vec<String>=std::env::args().collect();if args.get(1).map(|a|a=="--spawn-outside-job").unwrap_or(false){std::process::exit(spawn_outside_job(&args[2..]));}}
     STARTED.get_or_init(std::time::Instant::now);
+    #[cfg(target_os = "macos")]
+    macos_startup::begin();
     for (key,value) in single_instance::copy_environment(&std::env::args().collect::<Vec<_>>()){std::env::set_var(key,value);}
     let root = root_directory();
     if !std::env::args().any(|arg|matches!(arg.as_str(),"--stop-instance"|"--service-self-test"|"--home-window-self-test")){yui::begin(&root);}
@@ -804,8 +810,7 @@ fn main() {
     if !isolated&&!runtime_setup::ensure(&root){yui::mark("runtime-unavailable");return;}
     #[cfg(target_os = "macos")]
     if !root.join("runtime/node").is_file() || !root.join("services/server.cjs").is_file() {
-        eprintln!("Missing macOS shell runtime or service entry point");
-        std::process::exit(1);
+        macos_startup::fail("the app is incomplete: runtime/node or services/server.cjs is missing");
     }
     #[cfg(windows)]
     if !runtime_setup::check_webview(&root, !isolated){std::process::exit(1);}
@@ -815,6 +820,8 @@ fn main() {
         let _=std::fs::create_dir_all(diagnostic_root.join("logs"));
         let _=std::fs::write(diagnostic_root.join("logs/native-startup-error.log"),info.to_string());
         yui::mark("native-panic");
+        #[cfg(target_os = "macos")]
+        macos_startup::panicked(&info.to_string());
     }));
     let ui_check = std::env::args().any(|arg| arg == "--headless-ui-check");
     let headless = ui_check || std::env::args().any(|arg| arg == "--headless-check");
@@ -895,6 +902,8 @@ fn main() {
             }
             /* 2026-11-26 Yui: a page that never loads or a home window never shown leaves no failure of its own; record the silence */
             if !headless{yui::expect("document",std::time::Duration::from_secs(45),"document-timeout");yui::expect("window-revealed",std::time::Duration::from_secs(120),"reveal-timeout");}
+            #[cfg(target_os = "macos")]
+            if !headless{macos_startup::watch(app.handle());}
             if let Some(home)=app.get_webview_window("main"){window_policy::configure_home_frame(&home);}
             if !headless {
                 if !elevated { tray_menu::install(app.handle(), false)?; }
@@ -958,5 +967,8 @@ fn main() {
             }
         }
     }
-    app.run(|app,event|{if matches!(event,tauri::RunEvent::Exit){app.state::<DesktopState>().window_memory.flush();broker::shutdown();yui::mark("closed");}});
+    app.run(|app,event|{
+        #[cfg(target_os = "macos")]
+        if matches!(event,tauri::RunEvent::Reopen{..}){macos_startup::reopened(app,STARTED.get());}
+        if matches!(event,tauri::RunEvent::Exit){app.state::<DesktopState>().window_memory.flush();broker::shutdown();yui::mark("closed");}});
 }

@@ -7,6 +7,7 @@ void megulit_panel_close(void);
 void megulit_panel_regions(const char *json);
 void megulit_panel_keys(const char *json);
 void megulit_permissions(const char *language);
+bool megulit_startup_alert(int kind, const char *detail, const char *log);
 uint64_t megulit_panel_target(void);
 
 // All methods run on the main thread. Window IDs are CoreGraphics IDs, never Wine HWNDs.

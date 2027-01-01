@@ -23,5 +23,10 @@ if (window === window.top) {
   }
   window.addEventListener('error', event => {window.megulitYuiStage('frontend-error'); detail('frontend-error', event.error || {name: 'Error', message: event.message, stack: (event.filename || '') + ':' + event.lineno + ':' + event.colno})})
   window.addEventListener('unhandledrejection', event => {const stage = rejectionStage(event.reason); window.megulitYuiStage(stage); detail(stage, event.reason)})
-  window.addEventListener('DOMContentLoaded', () => window.megulitYuiStage('document'), {once:true})
+  /* The pages are built on popovers (WebKit 17). An older WebKit also refuses their scripts, so the page itself cannot say it:
+     the app shows the reason instead of a window that never appears (desktop/src/macos_startup.rs) */
+  window.addEventListener('DOMContentLoaded', () => {
+    window.megulitYuiStage('document')
+    if (window.HTMLElement && !('popover' in window.HTMLElement.prototype)) window.megulitYuiStage('webview-outdated')
+  }, {once:true})
 }

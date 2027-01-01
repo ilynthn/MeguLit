@@ -93,10 +93,14 @@ pub fn yui_stage(window: tauri::WebviewWindow, stage: String) {
     if window.label() != "main" {
         return;
     }
+    #[cfg(target_os = "macos")]
+    if stage == "webview-outdated" {
+        crate::macos_startup::outdated(tauri::Manager::app_handle(&window));
+    }
     for allowed in [
         "document", "route-failed", "frontend-error", "frontend-rejection", "frontend-rejection-service",
         "frontend-rejection-abort", "startup-failed",
-        "content-painted", "notice-open", "notice-painted", "notice-closed",
+        "webview-outdated", "content-painted", "notice-open", "notice-painted", "notice-closed",
     ] {
         if stage == allowed {
             mark(allowed);

@@ -46,6 +46,15 @@ test('#1090 the init script splits rejections by kind and keeps only a code and 
  assert.equal(calls.every(([cmd])=>cmd==='yui_stage'||cmd==='yui_detail'),true);
 });
 
+test('a WebKit without popovers is reported as soon as its page is there, a current one is not',()=>{
+ const src=fs.readFileSync(path.join(__dirname,'../desktop/src/yui-init.js'),'utf8');
+ const stages=proto=>{const calls=[],listeners={};
+  const win={HTMLElement:{prototype:proto},__TAURI_INTERNALS__:{invoke:(cmd,args)=>{calls.push(args.stage);return Promise.resolve();}},addEventListener:(k,f)=>{listeners[k]=f;}};win.window=win;win.top=win;
+  vm.runInNewContext(src,{window:win,Error,Promise,String,RegExp,JSON});listeners.DOMContentLoaded();return calls;};
+ assert.deepEqual(stages({}),['document','webview-outdated']);
+ assert.deepEqual(stages({popover:null}),['document']);
+});
+
 test('run records: a failed, a closed and a silent run each say where they stopped',t=>{
  const dir=tmp(t);let clock=1000;const now=()=>clock;
  const r=Run.start(dir,{kind:'cold-test',now});clock=1200;r.mark('launch');clock=1500;r.mark('hook-attach');clock=9000;r.fail('no-first-line','no hookSource in 7.5 s');r.mark('late');

@@ -15,7 +15,7 @@ fn build_reader_panel() {
         other => panic!("Unsupported macOS architecture {other}"),
     };
     let object = out.join("ReaderPanel.o");
-    let status = Command::new("xcrun").args(["clang", "-arch", arch, "-fobjc-arc", "-c", "macos/ReaderPanel.m", "-o"])
+    let status = Command::new("xcrun").args(["clang", "-arch", arch, "-fobjc-arc", "-Werror=unguarded-availability", "-c", "macos/ReaderPanel.m", "-o"])
         .arg(&object).status().expect("Start Apple clang");
     assert!(status.success(), "Build AppKit reader panel");
     let status = Command::new("xcrun").args(["ar", "rcs"])
