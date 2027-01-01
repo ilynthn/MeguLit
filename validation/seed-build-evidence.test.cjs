@@ -56,3 +56,15 @@ test('the NScripter game whose seed only names it has its dialogue read and hidd
  assert.equal(p.draw.engineTable.show,'29880');
  const c=settings(p);assert.equal(c.nscripterText,true);assert.equal(c.nscripterRoles&1,1);assert.equal(c.nscripterPlaced,true);
 });
+
+/* 陰キャラブコメ インシツマシマシ（孤僻爱情喜剧）, Ren'Py, live: native/MeguLitRenpy.py says `ready` only while it is asked to follow the sentences (#clearline),
+   and the profile asked for that only after `ready`. The game was never read by its engine. */
+test("the Ren'Py game whose seed only names it asks for what its engine side needs before it says ready",()=>{
+ const {settings,krkrControlText}=require('../core/engine-draw.cjs'),py=require('node:fs').readFileSync(require.resolve('../native/MeguLitRenpy.py'),'utf8');
+ assert.match(py,/if not self\.ready and self\.cfg\.get\('clear'\)/);assert.match(py,/cfg\['clear'\] = 1 if u'#clearline'/);
+ const g=blank.find(x=>x.key==='inkya-lovecome'),as=layoutReady=>P.profileFor({engine:g.engine,exeSha256:g.match.exeSha256[0],layoutReady});
+ assert.match(krkrControlText(settings(as(undefined))),/^#clearline\r?$/m);
+ assert.match(as('renpy').layers,/engine-uncalibrated-ready/);assert.equal(as('renpy').page.reportClear,true);assert.equal(as('renpy').page.engineRows,true);
+ /* a seed measured on the running game asks for what it always did */
+ for(const m of P.games().filter(x=>x.seed&&P.engineId(x.engine)==='renpy'&&x.status!=='skeleton'))assert.equal(P.profileFor({engine:m.engine,exeSha256:(m.match.exeSha256||[])[0]}).page.reportClear,m.settings?.page?.reportClear??P.DEFAULTS.page.reportClear,m.key);
+});

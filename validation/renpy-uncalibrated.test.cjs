@@ -95,7 +95,9 @@ test('only a Ren\'Py game nobody calibrated gets the advice, and its keys keep t
     const p = Profiles.profileFor({ engine: 'renpy', exe: 'D:/g/' + g.match.exe[0], exeSha256: g.match.exeSha256?.[0] });
     assert.doesNotMatch(p.layers, /engine-uncalibrated/, g.key);
     assert.equal(p.source.engineLines, false, g.key);
-    assert.equal(ED.krkrControlText(ED.settings(p)), '#cfg roles=0 embed=0 zh=1\r\n', g.key + ': its script is told what it was told before');
+    /* a seed that only names the game waits for the engine side, which says ready only once it follows the sentences (seed-build-evidence.test.cjs) */
+    assert.equal(ED.krkrControlText(ED.settings(p)), '#cfg roles=0 embed=0 zh=1\r\n' + (p.layoutDecides ? '#clearline\r\n' : ''), g.key + ': its script is told what it was told before');
+    assert.equal(p.layoutDecides === true, g.key === 'inkya-lovecome', g.key);
   }
 });
 

@@ -303,6 +303,9 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
  if(game?.seed&&game.status==='skeleton'&&!otherBuild){remember(game.settings,'seed-skeleton');revisions.set('seed-skeleton',game.seedRev);}
  for(const [field,name0] of OUTSIDE){let v=input[field],name=name0;if(slots[field]){[name,v]=slots[field];}if(!plain(v))continue;const c=clean(v);if(c.rejected.length){rejected.push(name+': '+c.rejected.slice(0,3).join(','));continue;}s=merge(s,c.value);layers.push(name);remember(c.value,name);
  if(name==='seed'||name==='seed-game'||name.startsWith('official'))revisions.set(name,name==='seed'?seedVersion.rev:name==='seed-game'?game.seedRev:input[field+'Rev']);}
+ /* the engine side of some engines follows the sentences only when it is asked to, and says that it found the layout only once it does. A game
+    that waits for that word asks (readyAsks): 陰キャラブコメ never got it, for its seed asked for nothing (2027-01-01) */
+ if(layoutDecides&&!otherBuild&&eng.readyAsks)s=merge(s,clone(eng.readyAsks));
  // Use the existing writable stream from the first dialogue line only with a complete
  // window. Never override a calibrated box, a version decision or an explicit step-down.
  if(s.placement.messageWindow&&eng?.messageWindow&&input.folder&&!s.placement.dialogueArea&&!s.placement.speakerArea){
