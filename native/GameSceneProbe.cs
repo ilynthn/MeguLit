@@ -275,9 +275,10 @@ public sealed class GameSceneProbe : IDisposable {
  // the comparison is over, the line is still the same
  // A look at the player's input that ended and hid nothing leaves what it saw in the reader log, like the rest of the decisions: without it a line
  // left on a title screen (S22) gave no sign of whether the probe had looked at all.
- string seenLast="";
+ // A picture that stayed as it was is an ordinary click and says nothing.
+ string seenLast="";double seenMost;
  void Gave(string why,DateTime now){
-  if(baseline==null||hidden||inputAt==DateTime.MinValue)return;
+  if(baseline==null||hidden||inputAt==DateTime.MinValue||seen>0&&seenMost<=Returned)return;
   Reason="kept: "+why+" "+(long)(now-inputAt).TotalMilliseconds+" ms after the input, "+seen+" pictures"+(seen>0?", "+seenLast:"");
  }
  void Settle(){optioned=false;opener=DateTime.MinValue;Ask=wondering=slight=slightHidden=put=putHidden=still=stir=fadeHidden=false;stirPicture=null;stirMask=null;askAt=DateTime.MinValue;baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=look=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
@@ -399,6 +400,7 @@ public sealed class GameSceneProbe : IDisposable {
   bool over=(look||ClickPages)&&Difference(baseline,pixels,BandCell)>=Changed&&
    !(Difference(linePicture,pixels)<=Returned&&Difference(lineBox,box,BandCell)<=Returned);
   bool page=over&&bandDelta>=PageBox;
+  seenMost=Math.Max(delta,Math.Max(Difference(baseline,pixels,SlightCell),Difference(baseBox,box,SlightCell)));
   seenLast="picture "+Math.Round(delta*100)+"/"+Math.Round(Difference(baseline,pixels,BandCell)*100)+"/"+Math.Round(Difference(baseline,pixels,SlightCell)*100)+"% box "+Math.Round(bandDelta*100)+"/"+Math.Round(Difference(baseBox,box,SlightCell)*100)+"%";
   double slightDelta=Difference(baseBox,box,SlightCell);
   slight=over&&bandDelta<BoxOnly&&slightDelta>=SlightBox;
