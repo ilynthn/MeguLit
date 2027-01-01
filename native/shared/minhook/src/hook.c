@@ -73,6 +73,14 @@ typedef struct _HOOK_ENTRY
     UINT   nIP : 4;             // Count of the instruction boundaries.
     UINT8  oldIPs[8];           // Instruction boundaries of the target function.
     UINT8  newIPs[8];           // Instruction boundaries of the trampoline function.
+
+    // MeguLit local patch (2027-01-02): a module that is unloaded and loaded again (MH_ModuleOut, MH_ModuleIn).
+    LPVOID pKey;                // The target as the caller named it; pTarget is where it stands now.
+    LPVOID pCode;               // Where the trampoline's instructions are: pTrampoline, or what that leads to.
+    LPVOID pCallerDetour;       // The detour as the caller gave it (pDetour is the relay on x64).
+    UINT64 module;              // Which module went away with the target.
+    SIZE_T rva;                 // Where in it the target stood.
+    BOOL   gone;                // The module is not loaded: nothing may be written at pTarget.
 } HOOK_ENTRY, *PHOOK_ENTRY;
 
 // Suspended threads for Freeze()/Unfreeze().
@@ -109,7 +117,13 @@ static UINT FindHookEntry(LPVOID pTarget)
     UINT i;
     for (i = 0; i < g_hooks.size; ++i)
     {
-        if ((ULONG_PTR)pTarget == (ULONG_PTR)g_hooks.pItems[i].pTarget)
+        if ((ULONG_PTR)pTarget == (ULONG_PTR)g_hooks.pItems[i].pKey)
+            return i;
+    }
+    // MeguLit local patch: a target that came back at another address is known by that one as well.
+    for (i = 0; i < g_hooks.size; ++i)
+    {
+        if (!g_hooks.pItems[i].gone && (ULONG_PTR)pTarget == (ULONG_PTR)g_hooks.pItems[i].pTarget)
             return i;
     }
 
@@ -171,7 +185,7 @@ static DWORD_PTR FindOldIP(PHOOK_ENTRY pHook, DWORD_PTR ip)
 
     for (i = 0; i < pHook->nIP; ++i)
     {
-        if (ip == ((DWORD_PTR)pHook->pTrampoline + pHook->newIPs[i]))
+        if (ip == ((DWORD_PTR)pHook->pCode + pHook->newIPs[i]))
             return (DWORD_PTR)pHook->pTarget + pHook->oldIPs[i];
     }
 
@@ -191,7 +205,7 @@ static DWORD_PTR FindNewIP(PHOOK_ENTRY pHook, DWORD_PTR ip)
     for (i = 0; i < pHook->nIP; ++i)
     {
         if (ip == ((DWORD_PTR)pHook->pTarget + pHook->oldIPs[i]))
-            return (DWORD_PTR)pHook->pTrampoline + pHook->newIPs[i];
+            return (DWORD_PTR)pHook->pCode + pHook->newIPs[i];
     }
 
     return 0;
@@ -245,7 +259,7 @@ static VOID ProcessThreadIPs(HANDLE hThread, UINT pos, UINT action)
             enable = pHook->queueEnable;
             break;
         }
-        if (pHook->isEnabled == enable)
+        if (pHook->isEnabled == enable || pHook->gone)
             continue;
 
         if (enable)
@@ -267,6 +281,15 @@ static VOID ProcessThreadIPs(HANDLE hThread, UINT pos, UINT action)
 // per MH_EnableHook / MH_DisableHook call, on the calling thread (often the game's). Only this process's threads are
 // walked now, with NtGetNextThread; the snapshot stays as the fallback where that call is missing.
 typedef LONG (NTAPI *NTGETNEXTTHREAD)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, PHANDLE);
+static NTGETNEXTTHREAD g_next = NULL;
+
+// Found before any hook is made: asking the loader while the spin lock is held could wait for a thread that holds the
+// loader's lock and waits for the spin lock (MH_ModuleIn).
+static VOID FindNextThread(VOID)
+{
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    g_next = ntdll ? (NTGETNEXTTHREAD)GetProcAddress(ntdll, "NtGetNextThread") : NULL;
+}
 
 static BOOL AddThreadId(PFROZEN_THREADS pThreads, DWORD tid)
 {
@@ -294,17 +317,10 @@ static BOOL AddThreadId(PFROZEN_THREADS pThreads, DWORD tid)
 
 static int EnumerateOwnThreads(PFROZEN_THREADS pThreads)
 {
-    static NTGETNEXTTHREAD next = NULL;
-    static BOOL looked = FALSE;
+    NTGETNEXTTHREAD next = g_next;
     HANDLE hThread = NULL, hNext = NULL;
     DWORD self = GetCurrentThreadId();
     BOOL succeeded = TRUE;
-    if (!looked)
-    {
-        HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
-        next = ntdll ? (NTGETNEXTTHREAD)GetProcAddress(ntdll, "NtGetNextThread") : NULL;
-        looked = TRUE;
-    }
     if (next == NULL)
         return -1;
     while (next(GetCurrentProcess(), hThread, THREAD_QUERY_LIMITED_INFORMATION, 0, 0, &hNext) >= 0)
@@ -482,6 +498,14 @@ static MH_STATUS EnableHookLL(UINT pos, BOOL enable)
     SIZE_T patchSize    = sizeof(JMP_REL);
     LPBYTE pPatchTarget = (LPBYTE)pHook->pTarget;
 
+    // MeguLit local patch: whatever is at that address now is not the hooked module. MH_ModuleIn does what is asked here.
+    if (pHook->gone)
+    {
+        pHook->isEnabled   = enable;
+        pHook->queueEnable = enable;
+        return MH_OK;
+    }
+
     if (pHook->patchAbove)
     {
         pPatchTarget -= sizeof(JMP_REL);
@@ -596,6 +620,7 @@ MH_STATUS WINAPI MH_Initialize(VOID)
 {
     MH_STATUS status = MH_OK;
 
+    FindNextThread();
     EnterSpinLock();
 
     if (g_hHeap == NULL)
@@ -672,6 +697,13 @@ MH_STATUS WINAPI MH_CreateHook(LPVOID pTarget, LPVOID pDetour, LPVOID *ppOrigina
         if (IsExecutableAddress(pTarget) && IsExecutableAddress(pDetour))
         {
             UINT pos = FindHookEntry(pTarget);
+            // MeguLit local patch: another module stands where a hooked one was; the old hook gives the address up.
+            if (pos != INVALID_HOOK_POS && g_hooks.pItems[pos].gone)
+            {
+                g_hooks.pItems[pos].pKey   = NULL;
+                g_hooks.pItems[pos].module = 0;
+                pos = INVALID_HOOK_POS;
+            }
             if (pos == INVALID_HOOK_POS)
             {
                 LPVOID pBuffer = AllocateBuffer(pTarget);
@@ -688,6 +720,12 @@ MH_STATUS WINAPI MH_CreateHook(LPVOID pTarget, LPVOID pDetour, LPVOID *ppOrigina
                         if (pHook != NULL)
                         {
                             pHook->pTarget     = ct.pTarget;
+                            pHook->pKey        = ct.pTarget;
+                            pHook->pCode       = ct.pTrampoline;
+                            pHook->pCallerDetour = ct.pDetour;
+                            pHook->module      = 0;
+                            pHook->rva         = 0;
+                            pHook->gone        = FALSE;
 #if defined(_M_X64) || defined(__x86_64__)
                             pHook->pDetour     = ct.pRelay;
 #else
@@ -963,6 +1001,116 @@ MH_STATUS WINAPI MH_ApplyQueued(VOID)
     LeaveSpinLock();
 
     return status;
+}
+
+//-------------------------------------------------------------------------
+// MeguLit local patch (2027-01-02): a game may unload a DLL of its own and load it again, at the same address or at another
+// one. The jump written into it is gone then, and the hook with it. Both calls come from the loader's notification, under
+// its lock: no heap, no loader call, no thread is suspended (none can run in a module that is on its way out or not ready yet).
+UINT WINAPI MH_ModuleOut(LPVOID pBase, SIZE_T size, UINT64 module)
+{
+    UINT i, count = 0;
+
+    EnterSpinLock();
+
+    for (i = 0; i < g_hooks.size; ++i)
+    {
+        PHOOK_ENTRY pHook = &g_hooks.pItems[i];
+        SIZE_T rva = (SIZE_T)((LPBYTE)pHook->pTarget - (LPBYTE)pBase);
+        if (pHook->gone || (LPBYTE)pHook->pTarget < (LPBYTE)pBase || rva >= size)
+            continue;
+        pHook->gone   = TRUE;
+        pHook->module = module;
+        pHook->rva    = rva;
+        count++;
+    }
+
+    LeaveSpinLock();
+
+    return count;
+}
+
+//-------------------------------------------------------------------------
+// The trampoline is written again where it is, so the "original" the caller holds stays good. On x64 the module may come
+// back further away than a jump reaches: the trampoline is written near it then, and the old one leads there. (That one is
+// not freed with the hook: a few bytes, against a thread that could still be in it.)
+static BOOL ReturnHook(UINT pos, LPVOID pTarget)
+{
+    PHOOK_ENTRY pHook = &g_hooks.pItems[pos];
+    BOOL        enabled = pHook->isEnabled;
+    LPVOID      pCode = pHook->pCode;
+    TRAMPOLINE  ct;
+#if defined(_M_X64) || defined(__x86_64__)
+    INT64 away = (INT64)((LPBYTE)pTarget - (LPBYTE)pCode);
+#endif
+
+    if (!IsExecutableAddress(pTarget))
+        return FALSE;
+
+#if defined(_M_X64) || defined(__x86_64__)
+    if (away > 0x70000000 || away < -0x70000000)
+        pCode = AllocateBuffer(pTarget);
+    if (pCode == NULL)
+        return FALSE;
+#endif
+
+    ct.pTarget     = pTarget;
+    ct.pDetour     = pHook->pCallerDetour;
+    ct.pTrampoline = pCode;
+    if (!CreateTrampolineFunction(&ct))
+        return FALSE;
+
+#if defined(_M_X64) || defined(__x86_64__)
+    pHook->pDetour = ct.pRelay;
+    if (pCode != pHook->pTrampoline)
+    {
+        JMP_ABS jmp = { 0xFF, 0x25, 0x00000000, 0x0000000000000000ULL };
+        jmp.address = (UINT64)pCode;
+        memcpy(pHook->pTrampoline, &jmp, sizeof(jmp));
+    }
+#endif
+    pHook->pCode      = pCode;
+    pHook->pTarget    = pTarget;
+    pHook->patchAbove = ct.patchAbove;
+    pHook->nIP        = ct.nIP;
+    memcpy(pHook->oldIPs, ct.oldIPs, ARRAYSIZE(ct.oldIPs));
+    memcpy(pHook->newIPs, ct.newIPs, ARRAYSIZE(ct.newIPs));
+    if (ct.patchAbove)
+        memcpy(pHook->backup, (LPBYTE)pTarget - sizeof(JMP_REL), sizeof(JMP_REL) + sizeof(JMP_REL_SHORT));
+    else
+        memcpy(pHook->backup, pTarget, sizeof(JMP_REL));
+    FlushInstructionCache(GetCurrentProcess(), pHook->pTrampoline, MEMORY_SLOT_SIZE);
+    FlushInstructionCache(GetCurrentProcess(), pCode, MEMORY_SLOT_SIZE);
+
+    pHook->gone        = FALSE;
+    pHook->isEnabled   = FALSE;
+    pHook->queueEnable = FALSE;
+    return !enabled || EnableHookLL(pos, TRUE) == MH_OK;
+}
+
+//-------------------------------------------------------------------------
+UINT WINAPI MH_ModuleIn(LPVOID pBase, SIZE_T size, UINT64 module, UINT *pFailed)
+{
+    UINT i, count = 0, failed = 0;
+
+    EnterSpinLock();
+
+    for (i = 0; i < g_hooks.size; ++i)
+    {
+        PHOOK_ENTRY pHook = &g_hooks.pItems[i];
+        if (!pHook->gone || !module || pHook->module != module || pHook->rva >= size)
+            continue;
+        if (ReturnHook(i, (LPBYTE)pBase + pHook->rva))
+            count++;
+        else
+            failed++;
+    }
+
+    LeaveSpinLock();
+
+    if (pFailed != NULL)
+        *pFailed = failed;
+    return count;
 }
 
 //-------------------------------------------------------------------------

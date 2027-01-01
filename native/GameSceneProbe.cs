@@ -245,7 +245,7 @@ public sealed class GameSceneProbe : IDisposable {
  public void Options(DateTime at,bool again){
   alone=false;if(hidden&&Page||look||again&&baseline!=null)return;
   if(ClickPages&&!hidden&&baseline!=null&&inputAt!=DateTime.MinValue&&(at-inputAt).TotalMilliseconds<1900){optioned=true;candidateAt=boxAt=pageAt=DateTime.MinValue;changed=0;return;}
-  Beside(at);
+  Gave("options came",at);Beside(at);
  }
  void Beside(DateTime at){Settle();linePicture=lineBox=null;lineAt=at;fresh=0;}
  // Whatever else hid the line (the engine names its backlog itself) shows it again: the page looked for has been and gone.
@@ -273,6 +273,14 @@ public sealed class GameSceneProbe : IDisposable {
   if(stood!=null){baseline=linePicture=stood;baseBox=lineBox=stoodBox;baseView=null;inputAt=at;look=true;asked=false;}
  }
  // the comparison is over, the line is still the same
+ // A look at the player's input that ended and hid nothing leaves what it saw in the reader log, like the rest of the decisions: without it a line
+ // left on a title screen (S22) gave no sign of whether the probe had looked at all.
+ // A picture that stayed as it was is an ordinary click and says nothing.
+ string seenLast="";double seenMost;
+ void Gave(string why,DateTime now){
+  if(baseline==null||hidden||inputAt==DateTime.MinValue||seen>0&&seenMost<=Returned)return;
+  Reason="kept: "+why+" "+(long)(now-inputAt).TotalMilliseconds+" ms after the input, "+seen+" pictures"+(seen>0?", "+seenLast:"");
+ }
  void Settle(){optioned=false;opener=DateTime.MinValue;Ask=wondering=slight=slightHidden=put=putHidden=still=stir=fadeHidden=false;stirPicture=null;stirMask=null;askAt=DateTime.MinValue;baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=look=false;pageAt=DateTime.MinValue;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Input(){Input(DateTime.UtcNow);}
  // Games open their pages with keys of their own too (F keys, letters, Home and End): the save and load page and the title came up that way and the
@@ -392,6 +400,8 @@ public sealed class GameSceneProbe : IDisposable {
   bool over=(look||ClickPages)&&Difference(baseline,pixels,BandCell)>=Changed&&
    !(Difference(linePicture,pixels)<=Returned&&Difference(lineBox,box,BandCell)<=Returned);
   bool page=over&&bandDelta>=PageBox;
+  seenMost=Math.Max(delta,Math.Max(Difference(baseline,pixels,SlightCell),Difference(baseBox,box,SlightCell)));
+  seenLast="picture "+Math.Round(delta*100)+"/"+Math.Round(Difference(baseline,pixels,BandCell)*100)+"/"+Math.Round(Difference(baseline,pixels,SlightCell)*100)+"% box "+Math.Round(bandDelta*100)+"/"+Math.Round(Difference(baseBox,box,SlightCell)*100)+"%";
   double slightDelta=Difference(baseBox,box,SlightCell);
   slight=over&&bandDelta<BoxOnly&&slightDelta>=SlightBox;
   put=ClickPages&&!page&&!slight&&PutIn(baseline,pixels,out putBox);
@@ -405,7 +415,7 @@ public sealed class GameSceneProbe : IDisposable {
   else if(askAt==DateTime.MinValue||wondering&&askedBox&&page){askAt=now;Ask=wondering=false;}
   else if(!wondering&&(now-askAt).TotalMilliseconds>=ClickMs){Ask=wondering=true;askedAt=now;askedBox=put||stir;bandPercent=(int)Math.Round((slight?slightDelta:bandDelta)*100);}
   if(optioned){
-   if((now-inputAt).TotalMilliseconds>1900&&seen>=3&&(askAt==DateTime.MinValue||wondering&&Answered(now)))Beside(now);
+   if((now-inputAt).TotalMilliseconds>1900&&seen>=3&&(askAt==DateTime.MinValue||wondering&&Answered(now))){Gave("options came",now);Beside(now);}
    return null;
   }
   if(candidateAt==DateTime.MinValue){
@@ -430,7 +440,7 @@ public sealed class GameSceneProbe : IDisposable {
        after an input is looked for over at least three pictures, not only 1.9 s */
     // what came late in that time still gets the ClickMs it is held for, and the kernel its time to answer: a title that faded in 1.4 s after the click was let go 0.1 s too early
     // with no input the line's picture is held on to until the game's stands still again, never taken anew halfway through a change
-    if((!Alone||bandDelta<BoxOnly&&Apart(before,pixels,beforeBox,box)<=StillCells)&&(now-inputAt).TotalMilliseconds>1900&&seen>=3&&(askAt==DateTime.MinValue||wondering&&Answered(now)&&(!askedBox||!Due(now)))){Settle();Hold(now);return null;}
+    if((!Alone||bandDelta<BoxOnly&&Apart(before,pixels,beforeBox,box)<=StillCells)&&(now-inputAt).TotalMilliseconds>1900&&seen>=3&&(askAt==DateTime.MinValue||wondering&&Answered(now)&&(!askedBox||!Due(now)))){if(!Alone)Gave(wondering?"asked, not over the line":"no page seen",now);Settle();Hold(now);return null;}
     return null;
    }
   }

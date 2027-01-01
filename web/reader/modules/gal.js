@@ -717,10 +717,21 @@
     const tokens = await rubyTokens(text);
     return lineAnnotations(text, tokens);
   };
+  /* the words of a sentence, sent by the service while the sentence is on its way (services/reader.cjs readAhead) */
+  const ahead = new Map();
+  bridge.lineTokens = (text, tokens) => {
+    if (!Array.isArray(tokens)) return;
+    ahead.set(text, tokens); if (ahead.size > 32) ahead.delete(ahead.keys().next().value);
+    for (const asked of aheadAsked.get(text) || []) asked(tokens); aheadAsked.delete(text);
+  };
+  const aheadAsked = new Map();
+  /* whichever comes first: the words sent ahead, or the answer to the question */
+  const askLine = text => ahead.has(text) ? Promise.resolve(ahead.get(text)) : Promise.race([bridge.localTokenize(text), new Promise(done => {
+    const asked = aheadAsked.get(text) || []; asked.push(done); aheadAsked.set(text, asked); if (aheadAsked.size > 32) aheadAsked.delete(aheadAsked.keys().next().value); })]);
   async function tokenize(text, cacheKey, keep = true) {
     const tag=bridge.studyToolLanguage?.();
     const full=tag==null&&(bridge.options?.().readingEngine||'sudachi')==='sudachi';
-    const raw = full||tag!=null?await bridge.localTokenize(text):await window.__TAURI_INTERNALS__.invoke('tokenize_text', { text });
+    const raw = full?await askLine(text):tag!=null?await bridge.localTokenize(text):await window.__TAURI_INTERNALS__.invoke('tokenize_text', { text });
     // tokenizeWhole restores authored line breaks as blank tokens after Sudachi runs.
     const layoutBreak=t=>t.source===undefined&&t.pos==='空白'&&t.reading===''&&typeof t.surface==='string'&&/^[\r\n]+$/u.test(t.surface);
     if(full&&(!Array.isArray(raw)||raw.some(t=>!t||(t.source!=='SudachiDict Full'&&!layoutBreak(t)))))
@@ -1203,6 +1214,7 @@
     if(message?.type==='modeRequest'){if(window.__megulitMode?.requestToggle)window.__megulitMode.requestToggle();else send({type:'galToggleMode'});return;}
     if(message?.type==='regionApplied'){window.dispatchEvent(new CustomEvent('megulit-region-applied',{detail:message}));return;}
     if(typeof message.regionAck==='boolean')bridge.regionAck=message.regionAck;
+    if(message?.type==='lineTokens'){if(typeof message.text==='string')bridge.lineTokens(message.text,message.tokens);return;}
     if(message?.type==='regionShown'){window.dispatchEvent(new CustomEvent('megulit-region-shown',{detail:message}));return;}
     if(typeof message.hookActive==='boolean'){bridge.hookActive=message.hookActive;if(!message.hookActive){bridge.hookSourceText='';lineRuby={};lineReadings=[];}}
     if(typeof message.hookSource==='string'){bridge.hookSourceText=message.hookSource;bridge.hookSpeaker=typeof message.hookSpeaker==='string'?message.hookSpeaker:'';
@@ -1823,8 +1835,13 @@
     if (dialog?.open) dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
     else bridge.openSettings();
   };
+  let askedFor = null, askedText = '';
   new MutationObserver(records => {
     if (records.every(record => (record.target.nodeType === 3 ? record.target.parentElement : record.target)?.closest?.('.megulit-cn-dialog,.megulit-cn-row'))) return;
+    /* 2027-01-01 (Fate/stay night REMASTERED): a sentence asks for its readings in the turn its characters come. Words that are known by then (lineTokens)
+       are on it before the first frame that shows it; it used to ask a frame or more later */
+    const sentence = document.querySelector('.sentence-text:not(.megulit-island-page *)'), text = sourceText(sentence);
+    if (sentence && (sentence !== askedFor || text !== askedText)) { askedFor = sentence; askedText = text; if (text.trim() && !rubyTargets()[0]?.closest('.megulit-island-page')) updateLineRuby(); }
     clearTimeout(refreshTimer); refreshTimer = setTimeout(() => { markReader(); alignText(); updateRuby(); }, 100);
   }).observe(document.documentElement, { subtree: true, childList: true, characterData: true });
   // The first glyph's ink inset changes when the bundled font replaces its fallback.

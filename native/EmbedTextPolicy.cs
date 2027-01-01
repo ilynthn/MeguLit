@@ -105,7 +105,7 @@ internal static class EmbedTextPolicy {
     }
     public static bool AuxNoise(string value, string caption) {
         string t = (value ?? "").Trim();
-        if (t.Length == 0 || Script.IsMatch(t) || Stuttered(t) || Caption.IsMatch(t)) return true;
+        if (t.Length == 0 || Script.IsMatch(t) || Stuttered(t) || Caption.IsMatch(t) || Misdecoded(t)) return true;
         return !String.IsNullOrEmpty(caption) && caption.IndexOf(t, StringComparison.Ordinal) >= 0;
     }
     /* E560 (月に寄りそう乙女の作法 closed with a Mono crash: its typewriter reads Text.text back and appends the next character,
@@ -195,7 +195,7 @@ internal static class EmbedTextPolicy {
         return fallback > 0 ? fallback : 932;
     }
     /* 2026-11-15 (沙耶の唄, user: 「这乱码是原文」): a hook that hands over the engine's own UTF-16 / UTF-8 string (LunaHook types W, Q, U,
-       V) cannot produce code-page mojibake: whatever it delivers is the text the game draws, noise included. */
+       V) cannot produce code-page mojibake: whatever it delivers is the text the game draws, noise included (but see Misdecoded). */
     public static bool EngineText(string code) { return System.Text.RegularExpressions.Regex.IsMatch(code ?? "", "^H[WQUV]"); }
     public static bool RoundTrips(string text, int codepage) {
         if (codepage <= 0 || codepage == 1200 || codepage == 65001 || String.IsNullOrEmpty(text)) return true;
@@ -251,9 +251,25 @@ internal static class EmbedTextPolicy {
     static readonly Regex OwnName = new Regex(@"^\s*MeguLit[A-Za-z]+-(?:%lu|\d+)\s*$");
     public static bool PrintfTemplate(string text) { return OwnName.IsMatch(text ?? "") || PrintfSpec.Matches(text ?? "").Count >= 2; }
 
+    /* 2027-01-01 (Fate/stay night REMASTERED): the game turns its UTF-8 script into UTF-16 twice, once right and once with the
+       system code page. The second copy, 「縺昴ｌ縺ｯ」 for 「それは」, came from another context of the chosen hook. Kana and Japanese
+       punctuation in UTF-8 start with E3 80-83: 縲 縺 繧 繝 read as Shift-JIS, 銆 銇 銈 銉 read as GBK. Read wrong a second
+       time they start with 邵 or 郢 and a half-width kana. core/text-sanity.cjs misdecoded is the same rule. */
+    static readonly Regex Utf8Lead = new Regex("[\u7E32\u7E3A\u7E67\u7E5D\u9286\u9287\u9288\u9289]");
+    static readonly Regex Utf8LeadTwice = new Regex("[\u90B5\u90E2][\uFF61-\uFF9F]");
+    public static bool Misdecoded(string text) {
+        string t = text ?? "";
+        int leads = Utf8Lead.Matches(t).Count, twice = Utf8LeadTwice.Matches(t).Count;
+        if (twice >= 2) return true;
+        return leads >= 3 && leads * 7 >= t.Length || leads == 2 && leads * 7 >= t.Length && HalfKana.IsMatch(t);
+    }
+    /* code: the hook's own code. A wide hook (EngineText) hands over what the game holds, noise included, but the game itself may
+       hold a copy of the line it decoded wrong. */
+    public static bool Unreadable(string text, string code) { return Misdecoded(text) || Unreadable(text) && !EngineText(code); }
     public static bool Unreadable(string text) {
         string t = text ?? "";
         if (t.Trim().Length == 0) return false;
+        if (Misdecoded(t)) return true;
         if (PrintfTemplate(t)) return true;
         int bad = 0; foreach (char c in t) if (c == '\uFFFD') bad++;
         if (bad >= 2 || (bad > 0 && bad * 10 >= t.Length)) return true;
@@ -278,6 +294,9 @@ internal static class EmbedTextPolicy {
             Unreadable("『二十Aﾅ像ナッテ初y(VQｳッテノハ、今日日ソウソウイ梗WfA繙ャナイカナ？』") &&
             Unreadable("MeguLitHold-%lu") && Unreadable("MeguLitHold-15784") && Unreadable("%s%s%s%s%s%snone%s%s") && Unreadable("ReadScript [%s]%s%s【Read】%s 読込現在読み込み中のファイル[%s]") &&
             !Unreadable("全品50%OFFだって！　100%の確率で、%sって書いてある") && Unreadable("『ネェネェ、今度ノすﾀfｾｾf劔。ｩI撥D錐年ハ、ドッカ渙ｨtーとモ遊ベﾋ坥ｿ牴xLナイ？』") &&
+            Misdecoded("縲縺昴ｌ縺ｯ縲∫ｨｲ螯ｻ縺ｮ繧医≧縺ｪ蛻・▲蜈医") && Misdecoded("縺｣縺溘・") && Misdecoded("邵ｲﾂ邵ｺ譏ｴ・檎ｸｺ・ｯ邵ｲ竏ｫ・ｨ") &&
+            !Misdecoded("糸が縺れて、解けない。") && !Misdecoded("縺れに縺れた話だ。") && !Misdecoded("『二十Aﾅ像ナッテ初y(VQｳッテノハ、今日日ソウソウイ梗WfA繙ャナイカナ？』") &&
+            Unreadable("縺｣縺溘・", "HW8@0:a.exe") && !Unreadable("『二十Aﾅ像ナッテ初y(VQｳッテノハ、今日日ソウソウイ梗WfA繙ャナイカナ？』", "HW8@0:a.exe") &&
             !Unreadable("　ぶよぶよと蠢く肉塊が、暗く粘ついた声でそう言った。") && !Unreadable("全品50％OFFだって！PCのUSBメモリ") && !Unreadable("ｱﾊﾊ、そうだね。今日はAとBの日") && !Unreadable("「PS2版とPC版の違い？」");
     }
     public static bool SelfTest() {

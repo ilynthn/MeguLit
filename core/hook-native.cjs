@@ -1748,8 +1748,8 @@ class HookNative{
   /* A wide hook proves decoding, not that a redraw frame is a sentence. Only this opt-in effect-page
      policy applies, and a line verified exactly in the script remains the game's authored dialogue. */
   if(this.originalText&&!scripted&&!authored&&Profiles.get(this.profile,'choice.dropEffectFrames',false)===true&&Profiles.get(this.profile,'page.pairByDrawn',false)===true&&HookNative.interleaved(m.text,Profiles.get(this.profile,'choice.contentInterleave',false)===true)){this.trace('source effect redraw left to the engine');return;}
-  /* a wide / UTF-8 hook (LunaHook H W|Q|U|V) hands over the engine's own string: never code-page mojibake (EmbedTextPolicy.EngineText) */
-  const engineText=/^H[WQUV]/.test(String(m.sourceCode||''))&&typeof m.text==='string'&&!/\ufffd/.test(m.text);
+  /* a wide / UTF-8 hook (LunaHook H W|Q|U|V) hands over the engine's own string: no code-page mojibake, unless the game itself decoded it wrong (EmbedTextPolicy.EngineText, Misdecoded) */
+  const engineText=/^H[WQUV]/.test(String(m.sourceCode||''))&&typeof m.text==='string'&&!/\ufffd/.test(m.text)&&!require('./text-sanity.cjs').misdecoded(m.text);
   const scriptNoise=scripted||authored||engineText||typeof m.text==='string'&&this.codepage?.mode(name||m.sourceCode||m.sourceName||'')==='native'&&/[\u3041-\u309f\u30a1-\u30fa]/.test(m.text)&&!/\ufffd/.test(m.text)&&!require('./text-sanity.cjs').repairShiftJisAsGbk(m.text);
   if(!scripted&&require('./text-sanity.cjs').fontNames(m.text)){this.trace('font names, no line');return;}
   if(!scripted&&(require('./text-sanity.cjs').buttonNames(m.text)||require('./text-sanity.cjs').controlNames(m.text))){this.trace('names of buttons, no line');return;}
@@ -2633,6 +2633,8 @@ class HookNative{
   /* #1248 last guard: every path into the reader (native line, page route, history, OCR) carries no rich-text markup */if(typeof text==='string'&&text.includes('<')){const bare=require('./rich-text.cjs').stripRichTextInJapanese(text);if(bare!==text){if(!bare.trim())return;text=bare;}}
   {const spoken=EngineLines.spoken(this,text);if(spoken!==text){if(!spoken.trim())return;text=spoken;}}
   if(!engine&&!nativeLine&&(origin||'live')==='live'){const line=require('./engine-body.cjs').whole(this,text);if(line!==text){/* the engine's own record of its page: drawn, and no row of three is half of it */authority={...authority,drawnBy:'engine'};this.trace('the rest of a message: its whole line chars='+text.length+'->'+line.length);text=line;if(require('./engine-body.cjs').onRow(this,line))this.pageGrown=HookNative.flat(line);/* the same sentence going on: no line skipped to */try{this.originalTextFor(text,authority);}catch{}}}
+  /* the words of the line are split while it is still on its way, or waits for its draw: its readings come with its characters (services/reader.cjs readAhead) */
+  if((origin||'live')==='live'&&!this.skipKey&&typeof text==='string')this.lineComing?.(text);
   if(require('./drawn-proof.cjs').waits(this,origin,engine,nativeLine,authority)&&this.undrawn(text,origin,authority))return;
   this.drawnProof?.release();this.keepLine();
   if(!engine&&!nativeLine&&(origin||'live')==='live'&&selectedHook(authority)&&

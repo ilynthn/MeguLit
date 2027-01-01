@@ -54,6 +54,13 @@ test('a page of the game over the line, the line left to the game, a fast skip: 
   assert.deepEqual(told({ 'hook-events': end, 'engine-draw': engine(1, 1, LINE, 0), 'reader-host': game(0) }), []);
   assert.deepEqual(told({ 'hook-events': log(`${at(.8)} skip burst: holding lines`, end), 'engine-draw': engine(1, 1, LINE), 'reader-host': game(0) }), []);
 });
+test('MeguLit opened again over a running game: the line on the screen is the engine\'s, though nothing is hidden yet', () => {
+  const known = [1, 5, 9].map(s => [source(s, LINE + s), engine(s, s, LINE + s)]), profile = `${at(.5)} profile auto-1 match=engine exe=1 engine=fvp`, again = JSON.stringify({ at: at(20), type: 'gameBound', pid: 1, started: 2 });
+  const logs = (...drawn) => ({ 'hook-events': log(profile, ...known.map(k => k[0]), source(30, LINE), `${at(40)} replacement resumed`), 'engine-draw': log(...known.map(k => k[1]), ...drawn), 'reader-host': log(game(0), again) });
+  assert.deepEqual(told(logs(engine(29.99, 1, LINE, 0))), []);
+  assert.deepEqual(told(logs()), ['outside/no-line fvp restart'], 'no line of the engine at all');
+  assert.deepEqual(told(logs(engine(29.99, 1, LINE.slice(0, 5), 0))), ['outside/no-line fvp restart'], 'a shorter one is not it');
+});
 test('the line before in front of this one, and the same line twice over', () => {
   const before = '駅前の店はもう閉まっていた。', hook = log(source(1, before), source(5, before + LINE)), lines = log(engine(1, 1, before), engine(3, 1, ''), engine(5, 2, LINE));
   assert.deepEqual(told({ 'hook-events': hook, 'engine-draw': lines, 'reader-host': log(game(0), drawn(7, before + LINE)) }), ['joined/stream fvp start']);

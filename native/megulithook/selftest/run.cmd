@@ -152,3 +152,5 @@ call "%~dp0run-lucabody.cmd" || exit /b 1
 call "%~dp0run-hunexbody.cmd" || exit /b 1
 rem A game held at its first window: the DLLs of its engine come after it
 call "%~dp0run-latemodules.cmd" || exit /b 1
+rem A DLL the game unloads and loads again while it runs
+call "%~dp0run-modulereturn.cmd" || exit /b 1
