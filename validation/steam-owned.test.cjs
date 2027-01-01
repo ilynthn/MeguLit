@@ -36,7 +36,7 @@ test('bridge: Steam-owned launches go through Steam, failures say GAME_STEAM_REQ
  const src=fs.readFileSync(path.join(__dirname,'..','services','bridge.cjs'),'utf8');
  assert.match(src,/steam-owned\.cjs'\)\.launchAppid\(game\.executable,profile\)/);
  assert.match(src,/const steamApp=!!steamAppid;/);
- assert.match(src,/drmPlan\.kind==='steam'\?'GAME_STEAM_REQUIRED'/);
+ assert.match(src,/drm-wrap\.cjs'\)\.failure\(drmPlan\)/);
  assert.doesNotMatch(src,/profile\.source!=='steam'&&require\('\.\.\/core\/locale-emulator/);
  assert.match(fs.readFileSync(path.join(__dirname,'..','web','launch-feedback.js'),'utf8'),/GAME_STEAM_REQUIRED:\[/);
 });

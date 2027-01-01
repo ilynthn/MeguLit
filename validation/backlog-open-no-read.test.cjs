@@ -126,3 +126,14 @@ test('a page the player opened over the line, seen in the picture: a line it dra
   assert.equal(r.read().at(-1),STORY.at(-3),'the game says it again itself');
  }
 });
+
+/* 2027-01-01 (うたわれるもの 散りゆく者への子守唄（传颂之物 致逝者的摇篮曲）, hook-events.log 07:55:48 - 07:58:53): the lines came in this order; the last was taken for
+   the earlier ones glued together (native log), the game's text was hidden and nothing stood in the box */
+test('a long row of dots after shorter ones is a line of the game; real sentences glued together are still its backlog',async t=>{
+ const r=await rig(t),dots=n=>'‥'.repeat(n);
+ for(const [ms,text] of [[9000,dots(10)],[9000,'オマエハ‥'],[7000,'♪～♪～～…'],[21000,dots(8)],[9000,'♪～～♪～♪～♪～～～…'],[130000,dots(6)],[14000,dots(34)]]){r.clock.now+=ms;r.line(text);await r.settle(5);}
+ assert.equal(r.read().at(-1),dots(34));assert.deepEqual(dialog(r),[],'the sentence window never went away');
+ for(const text of ['今のハ‥‥','「ここは何処だ？」','「目が覚めたのですね」']){r.clock.now+=5000;r.line(text);}
+ r.clock.now+=5000;r.line('「ここは何処だ？」「目が覚めたのですね」');
+ assert.equal(r.read().at(-1),'「目が覚めたのですね」','the backlog is not read');
+});

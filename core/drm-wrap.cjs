@@ -31,6 +31,9 @@ const cache=new Map();
 function stat(file){try{const s=fs.statSync(file);return s.isFile()?s:null;}catch{return null;}}
 function readHead(file,size){const fd=fs.openSync(file,'r');try{const b=Buffer.alloc(Math.min(size,SCAN_MAX));fs.readSync(fd,b,0,b.length,0);return b;}finally{fs.closeSync(fd);}}
 function sections(b){try{if(b.readUInt16LE(0)!==0x5a4d)return null;const pe=b.readUInt32LE(0x3c);if(b.readUInt32LE(pe)!==0x4550)return null;const n=b.readUInt16LE(pe+6),opt=b.readUInt16LE(pe+20),out=[];for(let i=0,o=pe+24+opt;i<n;i++,o+=40)out.push(b.slice(o,o+8).toString('latin1').replace(/\0+$/,''));return out;}catch{return null;}}
+/* The program starts inside its .bind section: Steam's wrapper is really in front of it. One that was taken off leaves the section behind */
+function stubEntry(b){try{const pe=b.readUInt32LE(0x3c),n=b.readUInt16LE(pe+6),opt=b.readUInt16LE(pe+20);if(opt<20)return false;const entry=b.readUInt32LE(pe+40);
+ for(let i=0,o=pe+24+opt;i<n;i++,o+=40)if(b.slice(o,o+8).toString('latin1').replace(/\0+$/,'')==='.bind'){const at=b.readUInt32LE(o+12);return entry>=at&&entry<at+Math.max(b.readUInt32LE(o+8),b.readUInt32LE(o+16));}}catch{}return false;}
 /* What the program's own bytes say: the DRM it carries (as ASCII or UTF-16 text), the programs it names, its PE sections. */
 function contents(file){
  const s=stat(file);if(!s)return null;const id=file.toLowerCase(),stamp=s.size+':'+s.mtimeMs,hit=cache.get(id);if(hit&&hit.stamp===stamp)return hit.value;
@@ -39,7 +42,7 @@ function contents(file){
   if(!kind&&secs.includes('.bind'))kind='steam';
   const text=b.toString('latin1')+'\n'+b.toString('utf16le')+'\n'+b.subarray(1).toString('utf16le'),names=new Set();
   for(const m of text.matchAll(/([A-Za-z0-9_\-. ぀-ヿ一-鿿]{1,80}\.exe)/gi))names.add(path.basename(m[1].trim()).toLowerCase());
-  value={size:s.size,kind,names:[...names],sections:secs};}}catch{value=null;}
+  value={size:s.size,kind,names:[...names],sections:secs,steamStub:stubEntry(b)};}}catch{value=null;}
  cache.set(id,{stamp,value});return value;
 }
 /* Every program in the folder, classified:
@@ -116,6 +119,14 @@ function planFor(exe,{allowTranslated=true,source='',savedDrm,savedLaunchVia=''}
 }
 /* Is this program DRM-wrapped (stub or protected)? Used by the library scan to rank candidates. */
 function roleOf(exe){const list=classify(path.dirname(exe));const e=list.find(x=>x.name.toLowerCase()===path.basename(exe).toLowerCase());return e?{role:e.role,kind:e.kind}:{role:'clean',kind:''};}
+/* What to say when the program of a plan quit or showed no window; '' = nothing about its protection, the plain reason stands.
+   2027-01-01 (Fate/stay night REMASTERED): it quit for want of 3D acceleration, and the player was sent to log in to Steam, for a .bind section alone.
+   Steam is the reason only for a game Steam installed, or a program still behind Steam's wrapper with no stand-in for Steam beside it */
+function failure(p){
+ if(p?.kind!=='steam')return !p?'':p.launchVia?'GAME_DRM_LAUNCHER_FAILED':'GAME_DRM_WRAPPED';
+ const exe=p.wrapped||p.executable,Steam=require('./steam-owned.cjs');
+ return Steam.steamOf(exe)?.installed||contents(exe)?.steamStub&&!Steam.emulated(path.dirname(exe))?'GAME_STEAM_REQUIRED':'';
+}
 /* Words for a launch that failed: why, and what to choose instead. */
 function hint(p,locale='zh'){
  if(!p)return '';const L=locale==='zh'?0:locale==='ja'?2:1;
@@ -127,4 +138,4 @@ function hint(p,locale='zh'){
  if(alt)return [`${wrapped} 需要${name}，没装就会退出。请在「编辑作品」里换成 ${alt}`,`${wrapped} needs the ${name} and quits without it. Choose ${alt} under Edit game`,`${wrapped} は${name}が必要で、ないと終了します。「作品を編集」で ${alt} を選んでください`][L];
  return [`${wrapped} 需要${name}，没装就会退出，同目录也没找到破解或汉化启动器。请安装对应的正版运行库，或在「编辑作品」里换成能直接双击打开的程序`,`${wrapped} needs the ${name} and quits without it; no crack or translation launcher was found beside it. Install the licence runtime, or choose a program that opens by double-click under Edit game`,`${wrapped} は${name}が必要で、ないと終了します。同じフォルダーに代わりの起動ファイルもありません。認証ランタイムを入れるか、「作品を編集」で起動できるファイルを選んでください`][L];
 }
-module.exports={plan,classify,roleOf,hint,RULES,_internal:{contents,cache}};
+module.exports={plan,classify,roleOf,failure,hint,RULES,_internal:{contents,cache}};

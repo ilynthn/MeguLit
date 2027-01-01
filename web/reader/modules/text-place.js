@@ -2377,8 +2377,9 @@
       if (page.engineRows && !page.lines.length && goneNow) {
         const reader = readerLine();
         /* 2026-12-26 (S57, an old Majiro game, two rows drawn one after the other): the row named here is the last one drawn. The sentence of both was
-           not taken for gone, and its translation stood beside the empty box until the next one came */
-        if (goneNow.includes(reader) || reader && (reader === retiredLine || stood.includes(reader))) page.retiredReader = retiredLine = reader;
+           not taken for gone, and its translation stood beside the empty box until the next one came
+           2027-01-01 (マブラヴ（Muv-Luv）): nor was a sentence with a few characters more than the row that went; its Japanese left and its translation stayed 1 s */
+        if (goneNow.includes(reader) || reader && (reader === retiredLine || stood.includes(reader) || [goneNow, stood].some(t => reader.includes(t) && t.length >= reader.length * .6))) page.retiredReader = retiredLine = reader;
       } else if (page.engineRows && page.lines.length) {
         const reader = readerLine(), shown = page.lines.map(l => [...l.text].filter(c => !blank(c)).join('')).join('');
         retiredLine = reader && !shown.includes(reader) && !reader.includes(shown) ? reader : '';

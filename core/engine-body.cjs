@@ -38,6 +38,7 @@ function asked(profile){const d=profile?.draw;return ENGINES.has(profile?.engine
    sourceHideWanted, the read plan): what it was told decides. The first line of a game was painted without its place otherwise */
 const allowed=h=>asked(h.profile)&&(h.hidingWanted===true||(h.sourceHideSent&1)===1);
 /* one game process: the numbers of the next one start over */
+const bareText=t=>String(t||'').replace(/[\s\u3000]+/g,'');
 const state=h=>{const pid=h.gamePid?.()||0;return h.engineBody?.pid===pid?h.engineBody:h.engineBody={pid,line:0,message:null,shown:null};};
 /* cells = [{ch, rect:[x,y,w,h]}] of `message` (any key that names it), on a canvas [w,h]; more cells of the same message go on it.
    ruby = [[first cell, cells, reading]] the game sets over them */
@@ -310,6 +311,27 @@ function turnedTo(h,text){
  const bare=v=>String(v||'').replace(/[\s\u3000]+/g,''),line=bare(t.cells.map(c=>c.ch).join('')),at=t.cells[0].rect;
  return !!line&&bare(text).startsWith(line)&&at[3]===top[3]&&Math.abs(at[0]-top[0])<=2&&Math.abs(at[1]-top[1])<=2;
 }
+/* 2027-01-01 (マブラヴ（Muv-Luv）, a save loaded in a new run): the game put the line before on its page, cleared it 38 ms later and put the line of the save
+   there. The text stream ran the two together (43 characters for the 36 on the page), and that took the place of the line that stood there right. What the
+   engine has cleared just now and what stands on its page are both known: the cleared text in front goes, and the line begun again behind it */
+const GONE_MS=3000;
+function standingOnly(h,text){
+ const s=h.engineBody,want=bareText(text);if(!s?.gone?.length||!want||!allowed(h))return text;
+ const now=h.now?.()||Date.now(),gone=s.gone.filter(g=>now-g.at<=GONE_MS).map(g=>g.text).join(''),page=(written(s)||[]).map(p=>bareText(p.text));
+ const stands=page.map((_,i)=>page.slice(i).join('')).filter(Boolean);
+ if(!gone||stands.some(t=>t.startsWith(want)||want.startsWith(t)&&t.startsWith(want.slice(t.length))))return text;
+ for(let n=Math.min(gone.length,want.length-1);n>1;n--){
+  if(!gone.endsWith(want.slice(0,n)))continue;
+  const rest=want.slice(n),line=stands.find(t=>rest.startsWith(t)||rest.length>1&&t.startsWith(rest));if(!line)continue;
+  const again=rest.length>line.length&&line.startsWith(rest.slice(line.length))?line.length:rest.length;
+  /* the same part of the text as it came, its white space kept */
+  const all=String(text);let at=0,from=-1,to=all.length;
+  for(let i=0;i<all.length;i++)if(!/[\s\u3000]/.test(all[i])){if(at===n)from=i;if(++at===n+again){to=i+1;break;}}
+  h.trace?.('text of a line the engine has cleared left out: '+JSON.stringify(want.slice(0,Math.min(n,24))));
+  return all.slice(from,to);
+ }
+ return text;
+}
 /* the hook folds a text of one character repeated (「…………」) to that character before it is handed over: the message the engine has just put on
    the page says how many there were */
 function unfolded(h,text){
@@ -402,7 +424,7 @@ function pageTaken(h){
 function clear(h){
  const s=h.engineBody;if(!s)return;
  if(s.game){const line=s.game.line;s.game=null;h.emit({type:'hookCharRects',engine:h.profile.engine,line,hidden:false,rects:[],text:'',gameDrawn:true});}
- const shown=s.shown;if(s.page?.length){s.left=s.page.map(p=>p.text).join('').trim();s.leftAt={at:h.now?.()||0,top:s.page[0].top};}s.message=null;s.shown=null;s.page=null;if(s.begins)s.begins.over=true;if(s.typing)s.typing.gone=true;s.read=null;s.last=null;clearTimeout(s.owed);
+ const shown=s.shown;if(s.page?.length){(s.gone||=[]).push({text:bareText(s.page.map(p=>p.text).join('')),at:h.now?.()||Date.now()});if(s.gone.length>8)s.gone.shift();s.left=s.page.map(p=>p.text).join('').trim();s.leftAt={at:h.now?.()||0,top:s.page[0].top};}s.message=null;s.shown=null;s.page=null;if(s.begins)s.begins.over=true;if(s.typing)s.typing.gone=true;s.read=null;s.last=null;clearTimeout(s.owed);
  if(shown)h.charRects(formatChars(shown));
 }
 /* the engine painted the page it had left out: the reader keeps to its translation, as for any line the game shows itself */
@@ -547,4 +569,4 @@ const TYPED_MS=150,typingSince=(h,input)=>{const t=h&&allowed(h)&&!['keptglyphs'
 /* the text window came up around that click and the engine began a new line in it after: the picture shows the window still coming up, no page over it.
    2026-12-26 (Majiro, cloud run: back at the title and a new game; the click fell 0.1 s after the window, and the first line stayed away until the next) */
 const RISE=600,openedWith=(h,input)=>standingSince(h,input)&&h.engineBodyAway===undefined&&h.engineBodyAwayAt>=input-RISE;
-module.exports={loaded,tellsNew,characters,undrawn,openedWith,judges,mute,offPage,onRow,windowTold,dated,slots,backlog,keeps,standingSince,typingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,readings,textWindow,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,unfolded,turned,unsaid,stands,reset};
+module.exports={loaded,tellsNew,characters,undrawn,openedWith,judges,mute,offPage,onRow,windowTold,dated,slots,backlog,keeps,standingSince,typingSince,backSince,notYet,lets,lost,untype,whole,grown,putBack,OWN_STREAM,ownStream,parse,receive,ready,standing,ENGINES,asked,allowed,add,move,readings,textWindow,clear,restored,hidesAgain,before,fresh,here,turnedTo,current,piece,standingOnly,unfolded,turned,unsaid,stands,reset};
