@@ -374,9 +374,9 @@ four hex characters of the account hash (never the e-mail).
 | DELETE | `/api/forum/:id`, `/api/forum/:id/replies/:rid` | the author, or the maintainer with header `x-megulit-admin: $ADMIN_TOKEN` |
 
 Checks, in order: limits (`forum-post` 5/h and `forum-reply` 30/h per account, `forum-day` 60/day per account,
-`forum-ip` 40/h per IP), lengths, a local filter (links, e-mail, QQ/微信 handles, invisible characters, the shared
-blocked-word list), then Workers AI (`FORUM_MODEL`, default Qwen 3) answering SAFE / ADULT / ABUSE / SPAM. A named
-reason is returned as `422 MODERATION_ADULT|ABUSE|SPAM`; if the model is missing or errors, the local filter decides.
+`forum-ip` 40/h per IP), lengths, a local filter (invisible characters, the short list of `src/forum-words.js`), then Workers AI (`FORUM_MODEL`, default Qwen 3) answering SAFE / ADULT / ABUSE / SPAM. A named
+reason is returned as `422 MODERATION_ADULT|ABUSE|SPAM`; if the model is missing, errors
+or gives no clear answer, text with a whole word of the nickname list waits (`503 MODERATION_UNAVAILABLE`) and the rest goes out.
 Deleting blanks the text in D1 (`deleted` 1 = author, 2 = maintainer); deleting the account blanks everything it wrote.
 
 Maintainer delete (set the key once with `npx wrangler secret put ADMIN_TOKEN`; without it LINK_SECRET is accepted):
