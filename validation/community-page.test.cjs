@@ -30,7 +30,8 @@ test('社区: no tab name repeated on its page, no profile chip, and signed out 
  await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`const STUB=${JSON.stringify(STUB)},VIEWS=${JSON.stringify(VIEWS)},CHART=${JSON.stringify(CHART)};window.__calls=[];
   window.__MEGULIT_TEST_TRANSPORT__=async(c,a)=>{if(c!=='service')return {};const q=a?.request||{};window.__calls.push(q.action);
    if(q.action==='forum_status'&&window.delayForum)return new Promise(resolve=>{window.finishForum=resolve;});
-   if(q.action==='leaderboard_view')return structuredClone(VIEWS[q.tab]||VIEWS.board);if(q.action==='charts_view')return structuredClone(CHART);
+   if(q.action==='leaderboard_view')return structuredClone(VIEWS[q.tab]||VIEWS.board);if(q.action==='charts_view')return {...structuredClone(CHART),board:q.board,source:q.source||CHART.source,items:q.board==='manga'?[{rank:1,id:'bgm:5',sid:'5',title:'漫画一',zh:'',score:8,votes:9,year:2020,cover:'',url:'https://bgm.tv/subject/5'}]:structuredClone(CHART.items)};
+   if(q.action==='home_subject')return {title:'漫画一'};if(q.action==='novel_wish_add'){window.wish=q;return {bookId:'b9'};}
    return q.action in STUB?structuredClone(STUB[q.action]):{};};`});
  await openAppPage(browser,'home','http://127.0.0.1:'+server.address().port+'/');
  const ev=expr=>browser.evaluate(expr);
@@ -41,9 +42,9 @@ test('社区: no tab name repeated on its page, no profile chip, and signed out 
 
  /* every tab: the label only in the tab capsule; no title, eyebrow or plain text that is just the tab name; no profile chip */
  let hotWidths;
- for(const tab of ['front','board','hot','gal','ln','otome','forum','follow']){
+ for(const tab of ['front','forum','follow','board','works','hot']){
   await ev(`document.querySelector('.leaderboard-page [data-lb-tab="${tab}"]').click()`);
-  await until(`document.querySelector('#main')?.dataset.lbTab===${JSON.stringify(tab)}&&(b=>b&&b.children.length&&!b.querySelector('.lb-loading,.spinner')&&!b.classList.contains('is-loading'))(document.querySelector('.leaderboard-page .lb-body'))`,tab);
+  await until(`document.querySelector('#main')?.dataset.lbTab===${JSON.stringify(tab==='works'?'gal':tab)}&&(b=>b&&b.children.length&&!b.querySelector('.lb-loading,.spinner')&&!b.classList.contains('is-loading'))(document.querySelector('.leaderboard-page .lb-body'))`,tab);
   const r=JSON.parse(await ev(`JSON.stringify((()=>{const page=document.querySelector('.leaderboard-page'),track=page.querySelector('[data-lb-group="tab"]');
    const label=track.querySelector('[data-lb-tab="${tab}"]').textContent.trim();const pressed=track.querySelector('[aria-pressed="true"]')?.dataset.lbTab;
    const repeats=[...page.querySelectorAll('*')].filter(e=>!track.contains(e)&&e.tagName!=='BUTTON'&&!e.closest('button')&&e.offsetParent!==null&&e.textContent.trim().replace(/\\s*·.*$/,'')===label).map(e=>e.tagName+'.'+e.className);
@@ -63,6 +64,15 @@ test('社区: no tab name repeated on its page, no profile chip, and signed out 
   if(tab==='forum')assert.match(r.end,/发帖/,'交流: 发帖 sits at the right of the tab row');
   else assert.equal(r.end,'',`${tab}: the 交流 tools do not stay on other tabs`);
  }
+
+ /* 作品榜: the kind and the list you picked are remembered; 加入库 adds the book and the row then says so */
+ await ev("document.querySelector('[data-lb-tab=works]').click()");await until("!!document.querySelector('[data-lb-chart=manga]')",'作品榜');
+ await ev("document.querySelector('[data-lb-chart=manga]').click()");await until("!!document.querySelector('[data-lb-add]')",'漫画榜');
+ await ev("document.querySelector('[data-lb-add]').click()");await until("!document.querySelector('[data-lb-add]')&&!!document.querySelector('[data-lb-own=\"book:b9\"]')",'加入库');
+ assert.deepEqual(await ev('[window.wish.id,window.wish.bookKind]'),['5','comic']);
+ await ev("document.querySelector('[data-lb-source=anilist]').click()");await until("document.querySelector('[data-lb-source=anilist]')?.getAttribute('aria-pressed')==='true'",'换成 AniList');
+ await ev("document.querySelector('[data-lb-tab=follow]').click()");await until("document.querySelector('#main').dataset.lbTab==='follow'",'离开');
+ await ev("document.querySelector('[data-lb-tab=works]').click()");await until("document.querySelector('[data-lb-chart=manga]')?.getAttribute('aria-pressed')==='true'&&document.querySelector('[data-lb-source=anilist]')?.getAttribute('aria-pressed')==='true'",'回来还是上次选的');
 
  /* signed out, 发帖 and 我的帖子 open the login popup on top of the list */
  await ev(`document.querySelector('.leaderboard-page [data-lb-tab="forum"]').click()`);

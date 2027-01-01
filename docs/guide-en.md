@@ -76,7 +76,7 @@ It is also a manager for your galgames, otome games, manga and novels: games on 
 
 <img src="images/readme/level.webp" width="100%" alt="Growth on the profile page: level, learning calendar and level history">
 
-**Community**: opens on Today, with news, anime airing today and new releases; pick games, novels, manga, anime or drama and film, and anything about works in your library comes first (matched on this PC only). Articles open with click-to-look-up and a translation. Then reading and work charts, words of the day and of the week, discussion and adaptation requests
+**Community**: opens on Today, with news, anime airing today and new releases; pick games, novels, manga, anime, Japanese drama, US series or films, and anything about works in your library comes first (matched on this PC only). Articles open with click-to-look-up and a translation. Then reading and work charts, words of the day and of the week, discussion and adaptation requests
 
 <img src="images/readme/community.webp" width="100%" alt="Community: weekly hot words">
 

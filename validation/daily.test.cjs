@@ -481,7 +481,7 @@ test('新的一天第一次打开：中转先给昨天的新闻，去各站重�
 test('今日页的类型：一行直接点，没有第二层来源筛选，也没有红色下划线',async()=>{
  const front=await import(pathToFileURL(path.join(__dirname,'..','web','community-front.js')).href);
  const row=front.frontSubRow('zh',String,{type:'novel'});
- assert.deepEqual([...row.matchAll(/data-cf-type="(\w+)"/g)].map(m=>m[1]),['all','game','novel','manga','anime','live']);assert.equal([...row.matchAll(/aria-pressed="true"/g)].length,1);
+ assert.deepEqual([...row.matchAll(/data-cf-type="(\w+)"/g)].map(m=>m[1]),['all','game','novel','manga','anime','jdrama','usdrama','film']);assert.equal([...row.matchAll(/aria-pressed="true"/g)].length,1);
  const css=fs.readFileSync(path.join(__dirname,'..','web','daily.css'),'utf8');assert.doesNotMatch(css,/\.dl-(?:filters|cats|head|strip)\b/,'旧日报的报头、分栏和来源胶囊不再留着');
 });
 

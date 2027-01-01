@@ -320,7 +320,7 @@ test('E402 every tab draws the same top and sub rows (no jump), the podium keeps
  assert.match(pages.board,/lb-toprow-end"><\/div>/,'2026-12-16 nothing at the right of the top row on the board: the top bar already has 个人主页');
  assert.doesNotMatch(pages.board,/lb-stage|lb-place/,'E419 no podium for readers');assert.equal((pages.board.match(/class="cm-reader lb-grimoire[ "]/g)||[]).length,1,'one equal card per reader');
  assert.match(pages.hot,/lb-empty-state/);assert.equal((pages.follow.match(/lb-empty-state/g)||[]).length,2);
- assert.doesNotMatch(pages.board,/is-accent/,'all figures look the same');assert.equal((pages.board.match(/<div><dt>/g)||[]).length,8,'my week: eight figures in one strip');
+ assert.doesNotMatch(pages.board,/is-accent/,'all figures look the same');assert.equal((pages.board.match(/<div><dt>/g)||[]).length,1,'my week: only the figures that are not 0');
 });
 
 /* 2026-12-16 owner: 「都进交流了左上角还放个交流」, and the 我的主页 / 注册 / 登录 chip went because the top bar already has 个人主页.
