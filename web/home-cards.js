@@ -86,7 +86,7 @@ export function mountHomeCards(stage,o){
   :m.mode==='page'?`<div class="hc-page${m.vertical?' is-vertical':''}" lang="${esc(m.lang)}"><div>${m.paragraphs.map(x=>`<p>${esc(x)}</p>`).join('')}</div></div>`:''}`;
  const label=w=>o.label?.(w)||'';
  const cardHTML=w=>`<div class="hc-card tv-card tv-holo dtv-flipcard" role="button" tabindex="0" aria-pressed="false" data-hc="${esc(key(w))}" aria-label="${esc([w.title,label(w)].filter(Boolean).join('，'))}">
-  <div class="tv-face dtv-tilt"><div class="dtv-flip"><div class="dtv-side dtv-front"><img class="hc-cover" alt="">${label(w)?`<span class="hc-tag">${esc(label(w))}</span>`:''}<i class="tv-foil"></i><i class="tv-glare"></i></div>
+  <div class="tv-face dtv-tilt"><div class="dtv-flip"><div class="dtv-side dtv-front"><img class="hc-cover" alt="">${label(w)?`<span class="hc-tag${[...label(w)].reduce((n,c)=>n+(c<'\u0100'?.55:1),0)>6?' is-long':''}">${esc(label(w))}</span>`:''}<i class="tv-foil"></i><i class="tv-glare"></i></div>
   <div class="dtv-side dtv-back" aria-hidden="true">${BACK}<div class="hc-clip"><div class="hc-info"></div></div><i class="tv-glare"></i></div></div></div></div>`;
 
  stage.innerHTML=`<div class="hc-bg" aria-hidden="true"><img alt=""><img alt=""></div><div class="hc-table${works.length<2?' is-single':''}">${works.map(cardHTML).join('')}<div class="hc-deck" aria-hidden="true">${BACK.repeat(4)}</div>

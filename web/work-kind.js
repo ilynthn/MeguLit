@@ -6,8 +6,8 @@
    - kindName(键, 界面语言)：标签上写的字。 */
 const NAMES = {
   game: ['游戏', 'Game', 'ゲーム'], novel: ['小说', 'Novel', '小説'], manga: ['漫画', 'Manga', '漫画'],
-  anime: ['番剧', 'Anime', 'アニメ'], jdrama: ['日剧', 'Japanese drama', '日本ドラマ'], usdrama: ['美剧', 'US series', 'アメリカドラマ'],
-  ukdrama: ['英剧', 'UK series', 'イギリスドラマ'], krdrama: ['韩剧', 'Korean drama', '韓国ドラマ'], cndrama: ['华语剧', 'Chinese drama', '中国語ドラマ'],
+  anime: ['番剧', 'Anime', 'アニメ'], jdrama: ['日剧', 'J-drama', '日本ドラマ'], usdrama: ['美剧', 'US series', 'アメリカドラマ'],
+  ukdrama: ['英剧', 'UK series', 'イギリスドラマ'], krdrama: ['韩剧', 'K-drama', '韓国ドラマ'], cndrama: ['华语剧', 'Chinese drama', '中国語ドラマ'],
   westdrama: ['欧美剧', 'Western series', '海外ドラマ'], drama: ['电视剧', 'TV series', 'ドラマ'], film: ['电影', 'Film', '映画'],
   documentary: ['纪录片', 'Documentary', 'ドキュメンタリー'], animation: ['动画', 'Animation', '海外アニメ'],
   variety: ['综艺', 'Variety show', 'バラエティ'], stage: ['演出', 'Stage', '舞台・ライブ'], video: ['影视', 'Film & TV', '映像作品']

@@ -74,6 +74,10 @@ test('大卡：满屏文字的截图不当大图，玩过的写「接着玩」�
   await t.test('全是满屏文字时用封面', async () => assert.deepEqual(seen(await open('もじだけのゲーム')), ['cover', '封面', []]));
   await t.test('只有带对话框的官方截图时照用，不退到封面；没玩过的还是「开始游玩」', async () => { const one = await open('せりふのゲーム'); assert.deepEqual([...seen(one).slice(0, 2), one.button], ['shots', '带台词', '开始游玩']); });
   const played = await open('あそんだゲーム');
+  await t.test('英文、日文界面里，右栏标签比中文长，那一列跟着加宽', async () => {
+    const widths = await evaluate(`(()=>{const root=document.documentElement,was=root.lang,dt=document.querySelector('.hc-card.is-info .hc-now dt'),out=['zh-CN','en-US','ja-JP'].map(lang=>{root.lang=lang;return dt.getBoundingClientRect().width;});root.lang=was;return out;})()`);
+    assert.ok(widths[1] > widths[0] && widths[2] > widths[0], widths.join());
+  });
   await t.test('大图来得慢、先露出来的那张认出有字时，换成没有字的', async () => {
     const one = picture([60]);
     await evaluate(`(async()=>{const {mountHomeCards,cleanFirst}=await import('/home-cards.js'),stage=document.createElement('div');stage.id='slow';stage.style.width='1200px';document.querySelector('.hd').prepend(stage);

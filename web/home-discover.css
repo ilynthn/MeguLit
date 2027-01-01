@@ -139,7 +139,8 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 .hc-card.is-info .hc-info{display:grid}.hc-card.is-info .hc-backart{display:none}
 .hc-media{display:flex;flex-direction:column;gap:8px;min-width:0;padding:16px 0 16px 16px}
 .hc-shots{position:relative;flex:none;aspect-ratio:16/9;border-radius:6px;background:var(--hd-ground);overflow:hidden;box-shadow:0 0 0 1px var(--hd-line)}
-.hc-shot{width:100%;height:100%;object-fit:cover}
+/* 4:3 的旧作截图裁成横图时偏上，不切掉人的头 */
+.hc-shot{width:100%;height:100%;object-fit:cover;object-position:50% 16%}
 /* 左边按这部有什么放什么（home-cards.js 的 media）：大图加小图；封面加后几卷；封面加正在读的那一页；只有封面。封面都是 3:4，从上到下占满 */
 .hc-media:not(.is-shots){display:grid;grid-template:minmax(0,1fr)/auto minmax(0,1fr);min-height:0}
 .hc-media.is-cover{grid-template-columns:minmax(0,1fr)}
@@ -157,7 +158,7 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 /* 大图下面剩多高就多高：四张正好是 16:9，不足四张时各张宽一些，高度不变 */
 .hc-thumbs{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr)/repeat(var(--n,4),minmax(0,1fr));gap:8px}
 .hc-thumb{min-height:0;padding:0;border:0;border-radius:4px;overflow:hidden;background:var(--hd-ground);cursor:pointer;opacity:.6;transition:opacity .16s ease}
-.hc-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.hc-thumb img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 16%}
 .hc-thumb:hover,.hc-thumb[aria-current="true"]{opacity:1}
 .hc-thumb[aria-current="true"]{outline:2px solid var(--hd-gold);outline-offset:-2px}
 /* 右栏（home-card-info.js）：标题一组、资料几行、简介从上往下排，进度和按钮钉在底部。字和按钮随窗口宽度一起缩放（2026-12-18 店主：2560 下按钮太小）：
@@ -177,7 +178,7 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 .hd .hc-text dl,.hd .hc-text dd,.hd .hc-text dt{margin:0}
 .hc-facts{display:grid;gap:calc(var(--hc-facts) + var(--hc-row,0px))}
 :is(.hc-facts,.hc-now)>div{display:grid;grid-template-columns:3em minmax(0,1fr);gap:20px;align-items:baseline;font-size:var(--hc-sub);line-height:var(--hc-sub-lh)}
-:root[lang=en] :is(.hc-facts,.hc-now)>div{grid-template-columns:4.5em minmax(0,1fr)}:root[lang=ja] :is(.hc-facts,.hc-now)>div{grid-template-columns:5em minmax(0,1fr)}
+:root[lang^=en] :is(.hc-facts,.hc-now)>div{grid-template-columns:4.5em minmax(0,1fr)}:root[lang^=ja] :is(.hc-facts,.hc-now)>div{grid-template-columns:5em minmax(0,1fr)}
 .hc-text dt{color:var(--hd-ink-2);white-space:nowrap}
 .hc-text dd{min-width:0;color:var(--hd-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hc-facts dd>span:not(.hc-level){margin-right:16px}
@@ -193,6 +194,8 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 .hc-now dd{color:var(--hd-ink-2)}
 /* 没翻开的牌左下角写着具体类型；牌缩到三分之一大小，所以这里的字很大 */
 .hc-tag{position:absolute;left:22px;bottom:22px;z-index:2;padding:4px 20px;border-radius:12px;background:rgb(14 9 9 / .82);color:#fff;font:600 36px/52px var(--nav-sans)}
+/* 长的类型名（ドキュメンタリー）小一号，不被旁边的牌压住 */
+.hc-tag.is-long{padding:4px 10px;font-size:30px}
 .hd-kind{position:absolute;left:8px;bottom:8px;z-index:2;padding:0 8px;border-radius:4px;background:rgb(14 9 9 / .82);color:#fff;font:600 12px/20px var(--nav-sans)}
 /* 下载 / 开始游玩 / 详情这组按钮在任何宽度、三个分区、装没装都钉在信息栏右下角：右边对齐信息栏的内边距，底边和小图条底边齐（2026-12-18 店主）。
    下载状态那行出现时贴在按钮上面 */
