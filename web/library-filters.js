@@ -13,7 +13,7 @@ const messages = {
   zh: {
     filter: '筛选', clear: '清空', total: count => `${count} 部`, pending: '作品资料更新中', hint: '选几个条件来筛选库', find: facet => `在「${facet}」里找`, remove: name => `移除「${name}」`,
     kind: { gal: 'Galgame', otome: '乙女游戏', novel: '小说', comic: '漫画', video: '影视' },
-    facets: { kind: '作品类型', sub: '细分类别', genres: '类型', themes: '题材', brand: '品牌 / 社团', length: '时长', difficulty: '难度', year: '年代', play: '打开记录', adapt: '适配', engine: '引擎', chinese: '中文', installed: '安装', source: '来源', time: '阅读时长',
+    facets: { kind: '作品类型', sub: '细分类别', genres: '类型', themes: '题材', brand: '品牌 / 社团', length: '时长', difficulty: '学习难度', year: '年代', play: '打开记录', adapt: '适配', engine: '引擎', chinese: '中文', installed: '安装', source: '来源', time: '阅读时长',
       libraryStatus: '标记状态', releasedFrom: '发行年月', releasedTo: '发行年月', releaseYear: '发行 / 出版年份', language: '语言', author: '作者', publication: '连载状态', format: '文件格式', availability: '文件可用性' },
     range: { from: month => `${month} 起`, to: month => `至 ${month}` },
     year: { 2020: '2020 年以后', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: '2000 年以前' },
@@ -28,7 +28,7 @@ const messages = {
   en: {
     filter: 'Filter', clear: 'Clear all', total: count => count === 1 ? '1 game' : `${count} games`, pending: 'Updating work details', hint: 'Pick a few conditions to filter the library', find: facet => `Find in ${facet}`, remove: name => `Remove ${name}`,
     kind: { gal: 'Galgame', otome: 'Otome', novel: 'Novels', comic: 'Comics', video: 'Shows & films' },
-    facets: { kind: 'Type', sub: 'Subcategory', genres: 'Genre', themes: 'Theme', brand: 'Brand / studio', length: 'Length', difficulty: 'Difficulty', year: 'Release period', play: 'Last opened', adapt: 'Support', engine: 'Engine', chinese: 'Chinese', installed: 'Installed', source: 'Source', time: 'Reading time',
+    facets: { kind: 'Type', sub: 'Subcategory', genres: 'Genre', themes: 'Theme', brand: 'Brand / studio', length: 'Length', difficulty: 'Learning difficulty', year: 'Release period', play: 'Last opened', adapt: 'Support', engine: 'Engine', chinese: 'Chinese', installed: 'Installed', source: 'Source', time: 'Reading time',
       libraryStatus: 'Status', releasedFrom: 'Released', releasedTo: 'Released', releaseYear: 'Release or publication year', language: 'Language', author: 'Author', publication: 'Publication status', format: 'File format', availability: 'File availability' },
     range: { from: month => `From ${month}`, to: month => `Until ${month}` },
     year: { 2020: '2020 and later', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: 'Before 2000' },
@@ -43,7 +43,7 @@ const messages = {
   ja: {
     filter: '絞り込み', clear: 'すべて解除', total: count => `${count} 本`, pending: '作品情報を更新中', hint: '条件を選んでライブラリを絞り込みます', find: facet => `「${facet}」内を検索`, remove: name => `「${name}」を外す`,
     kind: { gal: 'ギャルゲー', otome: '乙女ゲーム', novel: '小説', comic: '漫画', video: 'アニメ・ドラマ' },
-    facets: { kind: '作品の種類', sub: 'サブカテゴリ', genres: 'ジャンル', themes: '題材', brand: 'ブランド・サークル', length: '長さ', difficulty: '難易度', year: '年代', play: '開いた履歴', adapt: '対応', engine: 'エンジン', chinese: '中国語', installed: 'インストール', source: '入手元', time: '読書時間',
+    facets: { kind: '作品の種類', sub: 'サブカテゴリ', genres: 'ジャンル', themes: '題材', brand: 'ブランド・サークル', length: '長さ', difficulty: '学習難易度', year: '年代', play: '開いた履歴', adapt: '対応', engine: 'エンジン', chinese: '中国語', installed: 'インストール', source: '入手元', time: '読書時間',
       libraryStatus: 'ステータス', releasedFrom: '発売年月', releasedTo: '発売年月', releaseYear: '発売年・出版年', language: '言語', author: '著者', publication: '連載状況', format: 'ファイル形式', availability: 'ファイルの保存状況' },
     range: { from: month => `${month} から`, to: month => `${month} まで` },
     year: { 2020: '2020年以降', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: '2000年より前' },

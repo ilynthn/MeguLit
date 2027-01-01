@@ -127,6 +127,7 @@ test('库里按难度筛：游戏的各个版本、小说的各个版本都算�
   const facet = locale => libraryFilterOptions(items, emptyFilters(), { locale }).facets.find(one => one.key === 'difficulty');
   assert.deepEqual(facet('zh').options.map(one => [one.name, one.count]), [['入门友好', 2], ['硬核', 1]]);
   for (const locale of ['zh', 'en', 'ja']) { assert.equal(facet(locale).name, difficultyWords(locale).title); assert.equal(difficultyWords(locale).names.length, 6); }
+  assert.deepEqual(['zh', 'en', 'ja'].map(locale => facet(locale).name), ['学习难度', 'Learning difficulty', '学習難易度']);
   assert.deepEqual(items.filter(one => passesFilters(one, { ...emptyFilters(), difficulty: ['0'] })).map(one => one.id), ['a', 'book:n']);
   setDifficulties({});
   assert.equal(facet('zh'), undefined, '一部都没有时不占位置');
@@ -146,7 +147,13 @@ test('详情页多一格难度，点它打开 Jiten；没查到的作品不多�
   t.after(async () => { await edge.stop().catch(() => {}); site.close(); await service.stop().catch(() => {}); fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); });
   const until = async js => { for (let i = 0; i < 300; i++) { if (await edge.evaluate(js).catch(() => false)) return; await new Promise(resolve => setTimeout(resolve, 100)); } assert.fail(js); };
   await require('./helpers/edge-page-ready.cjs').openAppPage(edge, 'home', `http://127.0.0.1:${site.address().port}/`);
+  /* 首页、库的卡片和列表行都不写难度，只有筛选那一组里有 */
+  const plain = () => edge.evaluate("(()=>{const copy=document.querySelector('#main').cloneNode(true);copy.querySelectorAll('.lm-filters,script,style').forEach(n=>n.remove());return /难度|入门友好|有点难/.test(copy.innerHTML)})()");
+  assert.equal(await plain(), false, '首页');
   await edge.evaluate("window.__megulitTest.navigate('library'),1");
+  await until("!!document.querySelector('.lm-side .lm-item')");
+  await new Promise(resolve => setTimeout(resolve, 800));
+  assert.equal(await plain(), false, '库');
   const open = async title => {
     await until(`!![...document.querySelectorAll('.lm-side .lm-item')].find(n=>n.textContent.includes('${title}'))`);
     await edge.evaluate(`[...document.querySelectorAll('.lm-side .lm-item')].find(n=>n.textContent.includes('${title}')).click(),1`);
@@ -154,7 +161,7 @@ test('详情页多一格难度，点它打开 Jiten；没查到的作品不多�
   };
   await open('月の庭');
   await until("!!document.querySelector('.dh-stats [data-difficulty]')");
-  assert.deepEqual(await edge.evaluate("(()=>{const n=document.querySelector('.dh-stats [data-difficulty]');return [n.querySelector('dt').textContent,n.querySelector('dd').textContent]})()"), ['难度', '入门友好']);
+  assert.deepEqual(await edge.evaluate("(()=>{const n=document.querySelector('.dh-stats [data-difficulty]');return [n.querySelector('dt').textContent,n.querySelector('dd').textContent]})()"), ['学习难度', '入门友好']);
   await edge.evaluate("document.querySelector('.dh-stat-link').click(),1");
   for (let i = 0; i < 50 && !opened.length; i++) await new Promise(resolve => setTimeout(resolve, 50));
   assert.deepEqual(opened, ['https://jiten.moe/decks/media/95/detail']);

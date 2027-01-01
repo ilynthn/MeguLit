@@ -49,7 +49,7 @@ export async function mountVideoDetail(box, { api, invoke, locale, esc, toast, i
     for (const one of box.querySelectorAll('[data-thumb]')) near.observe(one);
     void showTab(tab); void bangumi(work);
     const facts = box.querySelector('[data-vd-facts]');
-    void mountDifficulty(facts, { api, item: 'book:video:' + id, locale, isCurrent: () => !dead() && facts.isConnected });
+    void mountDifficulty(facts, { api, item: 'book:video:' + id, locale, isCurrent: () => !dead() });
   }
   /* 对着哪个 Bangumi 条目、我的评分：和游戏、小说同一份，没连接就不占地方 */
   async function bangumi(work) {
