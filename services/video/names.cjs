@@ -49,4 +49,4 @@ function together(files, place) {
 /* 第二季起把季写在片名后面 */
 const titled = (one, locale) => one.season > 1 || one.season === 0 ? one.title + ' ' + seasonName('', one.season, locale) : one.title;
 
-module.exports = { parse, fold, seasonName, together, titled };
+module.exports = { parse, bare, fold, seasonName, together, titled };

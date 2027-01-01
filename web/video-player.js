@@ -7,6 +7,7 @@ import { attach, abilities } from './video-source.js';
 import { sentences, step, formatOffset } from './video-cues.js';
 import { lines as align } from './video-lines.js';
 import { capture, frame } from './video-capture.js';
+import { episodeTitle, episodeLine } from './episode-title.js';
 import { videoWords, videoError, clock, trackName, languageName, episodeName } from './video-i18n.js';
 
 const STORE = 'megulit-video', SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -72,7 +73,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   /* 正在看的是哪一集：作品名 · 第 N 集 */
   const part = (one = detail?.episodes.find(row => row.id === episode)) => !one ? '' : Number.isFinite(one.number) ? w.episodeNumber(one.number) : detail.episodes.length > 1 ? episodeName(one, detail.work, locale) : '';
   const headline = () => [detail.work.title, part()].filter(Boolean).join(' · ');
-  function nameIt() { root.setAttribute('aria-label', headline()); $('.vp-name b').textContent = detail.work.title; $('.vp-name span').textContent = part() ? '· ' + part() : ''; host?.title(headline()); }
+  function nameIt() { root.setAttribute('aria-label', headline()); $('.vp-name b').textContent = detail.work.title; { const one = detail.episodes.find(row => row.id === episode), line = one && episodeLine(one, detail.work, locale, w.episodeNumber) || part(); $('.vp-name span').textContent = line ? '· ' + line : ''; } host?.title(headline()); }
   /* 画面占哪一块、操作条占多高，字幕按它排：停在操作条上面，操作条出没都不挪 */
   function place() {
     if (!host) return;
@@ -363,7 +364,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   function paintPanel() {
     panel.querySelector('h2').textContent = panelName === 'episodes' ? w.episodes : w.lines;
     if (panelName === 'episodes') {
-      rows.innerHTML = detail.episodes.map((one, at) => { const share = one.progress?.duration ? Math.min(100, one.progress.seconds / one.progress.duration * 100) : 0; return `<li><button type="button" data-episode="${escape(one.id)}"${one.id === episode ? ' aria-current="true"' : ''}><time>${one.number ?? at + 1}</time><span><b>${escape(episodeName(one, detail.work, locale))}</b>${share ? `<i class="vp-part" style="--part:${one.progress.finished ? 100 : share}%"></i>` : ''}</span></button></li>`; }).join('');
+      rows.innerHTML = detail.episodes.map((one, at) => { const share = one.progress?.duration ? Math.min(100, one.progress.seconds / one.progress.duration * 100) : 0; return `<li><button type="button" data-episode="${escape(one.id)}"${one.id === episode ? ' aria-current="true"' : ''}><time>${one.number ?? at + 1}</time><span>${(({ main, sub, lang }) => `<b${lang ? ` lang="${lang}"` : ''}>${escape(main || episodeName(one, detail.work, locale))}</b>${sub ? `<small class="vp-told">${escape(sub)}</small>` : ''}`)(episodeTitle(one, detail.work, locale))}${share ? `<i class="vp-part" style="--part:${one.progress.finished ? 100 : share}%"></i>` : ''}</span></button></li>`; }).join('');
       rows.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
       return;
     }

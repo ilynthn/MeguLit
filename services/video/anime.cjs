@@ -2,7 +2,7 @@
 'use strict';
 /* 本地文件和贴的链接没有资料：拿认出来的片名去 Bangumi 查动画（type 2）和三次元（type 6：日剧、欧美剧、华语剧、电影），走小说查询用的同一条网络路（novel/bangumi-network.cjs）。
    只发片名，不发文件名原文、路径和链接。名字完全对得上而且只有一部才直接用，其余给候选让用户挑。 */
-const { api, routedFetch, searchOptions } = require('../novel/bangumi-network.cjs');
+const { routedFetch, searchOptions } = require('../novel/bangumi-network.cjs');
 const { fold } = require('./names.cjs');
 
 const text = (value, size) => typeof value === 'string' ? value.replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0b-\x1f]+/g, ' ').trim().slice(0, size) : '';
@@ -17,22 +17,20 @@ async function limited(answer, max) {
   for await (const chunk of answer.body) { size += chunk.length; if (size > max) throw Error('VIDEO_INFO_OFFLINE'); chunks.push(chunk); }
   return Buffer.concat(chunks);
 }
-async function search(root, title, { season = null, fetcher = fetch, signal } = {}) {
+async function find(root, title, { fetcher = fetch, signal } = {}) {
   const [url, init] = searchOptions(title, 'match', 8, 0, [2, 6]);
   let data;
   try { data = JSON.parse(await limited(await routedFetch(root, fetcher, url, { ...init, signal }), 2 * 1024 * 1024)); } catch { throw Error('VIDEO_INFO_OFFLINE'); }
-  const list = (Array.isArray(data?.data) ? data.data : []).filter(one => [2, 6].includes(Number(one?.type)) && Number.isSafeInteger(one.id)).slice(0, 8);
+  return (Array.isArray(data?.data) ? data.data : []).filter(one => [2, 6].includes(Number(one?.type)) && Number.isSafeInteger(one.id)).slice(0, 8);
+}
+function exact(list, title, season = null) {
   /* 写着第二季以后的，光片名对上的多半是第一季：要连季数一起对上，不然让用户挑 */
   const wanted = (season > 1 ? [`第${season}期`, `第${season}季`, `第${'一二三四五六七八九十'[season - 1]}季`, `Season ${season}`, `${season}`].map(one => title + one) : [title]).map(fold);
-  const exact = list.filter(one => aliases(one).some(name => name && wanted.includes(fold(name))));
-  return { match: exact.length === 1 ? subject(exact[0]) : null, options: list.slice(0, 5).map(subject) };
+  return list.filter(one => aliases(one).some(name => name && wanted.includes(fold(name))));
 }
-/* 每一集的名字：{ n: 第几集, cn: 中文名, name: 原文名, about: 简介 }。拿不到就算了，照用原来的 */
-async function episodes(root, id, { fetcher = fetch, signal } = {}) {
-  try {
-    const answer = await routedFetch(root, fetcher, `${api}/episodes?subject_id=${Number(id)}&type=0&limit=200`, { headers: { Accept: 'application/json' }, signal }), { data } = JSON.parse(await limited(answer, 2 * 1024 * 1024));
-    return (Array.isArray(data) ? data : []).slice(0, 200).map(one => ({ n: Number(one?.ep) || Number(one?.sort) || 0, cn: text(one?.name_cn, 200), name: text(one?.name, 200), about: text(one?.desc, 600) })).filter(one => one.n && (one.cn || one.name));
-  } catch { return []; }
+async function search(root, title, { season = null, ...options } = {}) {
+  const list = await find(root, title, options), same = exact(list, title, season);
+  return { match: same.length === 1 ? subject(same[0]) : null, options: list.slice(0, 5).map(subject) };
 }
 async function cover(root, one, { fetcher = fetch, signal } = {}) {
   for (const url of [one.image, one.large].filter(Boolean)) {
@@ -40,4 +38,4 @@ async function cover(root, one, { fetcher = fetch, signal } = {}) {
   }
   return null;
 }
-module.exports = { search, cover, episodes };
+module.exports = { search, find, exact, aliases, limited, cover };

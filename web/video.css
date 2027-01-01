@@ -63,6 +63,7 @@
 .vh-card:hover .vh-cover { transform: translateY(-3px); }
 .vh-card:focus-visible { outline: 2px solid var(--vh-gold); outline-offset: 4px; border-radius: 8px; }
 .vh-card > b { display: block; margin-top: 12px; font: 500 14px/20px var(--nav-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vh-card > .vh-part { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vh-card > small { display: block; margin-top: 4px; color: var(--vh-ink2); font: 400 12px/16px var(--nav-sans); font-variant-numeric: tabular-nums; }
 .vh-meter { display: block; height: 4px; margin-top: 8px; border-radius: 2px; background: color-mix(in srgb, var(--vh-ink) 16%, transparent); overflow: hidden; }
 .vh-meter > i { display: block; height: 100%; border-radius: 2px; background: var(--vh-gold); }
@@ -136,7 +137,7 @@
 .vp-end { justify-content: flex-end; }
 .vp-name { display: flex; justify-content: center; align-items: baseline; gap: 0 8px; min-width: 0; text-align: center; }
 .vp-name b { min-width: 0; font: 600 17px/24px var(--nav-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vp-name span { flex: none; max-width: 50%; color: var(--vp-ink2); font: 400 14px/20px var(--nav-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vp-name span { min-width: 0; color: var(--vp-ink2); font: 400 14px/20px var(--nav-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vp .vp-btn { display: grid; place-items: center; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; color: var(--vp-ink); cursor: pointer; transition: background-color 120ms ease, scale 120ms ease; }
 .vp .vp-btn[hidden] { display: none; }
 .vp .vp-btn svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .4)); }
@@ -171,6 +172,7 @@
 .vp-panel button[aria-current] b { color: #fff; }
 .vp-panel button[aria-current] time { color: var(--vp-gold); }
 .vp-panel small { display: block; margin-top: 4px; color: var(--vp-ink2); font: 400 14px/20px var(--nav-sans); }
+.vp-panel .vp-told { font: 400 12px/16px var(--nav-sans); }
 .vp-part { display: block; height: 4px; margin-top: 8px; border-radius: 2px; background: linear-gradient(90deg, var(--vp-gold) var(--part), rgba(255, 255, 255, .2) var(--part)); }
 
 .vp-menu { position: absolute; bottom: 116px; z-index: 2; box-sizing: border-box; min-width: 144px; max-width: calc(100% - 48px); max-height: calc(100cqh - 160px); overflow-y: auto; padding: 16px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 16px; background: rgba(24, 19, 18, .92); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); box-shadow: 0 16px 48px rgba(0, 0, 0, .48); animation: vp-rise 180ms var(--vp-soft); }
@@ -252,6 +254,8 @@
 .vd-pic > .vh-meter { position: absolute; right: 8px; bottom: 8px; left: 8px; margin: 0; background: rgba(255, 255, 255, .32); }
 .vd-say { display: grid; gap: 4px; min-width: 0; }
 .vd-say b { font: 600 14px/20px var(--nav-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vd-say .vd-told + span { margin-top: 4px; }
+.vd-say .vd-told { color: var(--vd-ink2); font: 400 12px/16px var(--nav-sans); overflow-wrap: anywhere; }
 .vd-say span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--vd-ink2); }
 .vd-ep > small { color: var(--vd-ink2); font: 400 12px/16px var(--nav-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vd-ep.is-at .vd-no, .vd-ep.is-at > small { color: var(--vh-gold); }

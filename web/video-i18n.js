@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 看视频的全部界面文字（中 / 英 / 日），和错误代码的说法 */
+import { episodeTitle, episodeStory } from './episode-title.js';
 const WORDS = {
   zh: {
     kind: '影视', paste: '把视频链接粘贴到这里', play: '播放', opening: '正在打开…', file: '打开文件', folder: '打开文件夹', server: '媒体服务器', service: '视频服务', recent: '最近在看', drop: '松手就能播', untitled: '未命名视频', addServer: '添加来源', signedIn: '已连接', phonetics: '单词上面标音标', filling: '后面的还在读，边看边补上',
@@ -147,16 +148,11 @@ export function trackName(track, locale, index, kind = 'track') {
   if (/^(日本語|日语|日語|Japanese|中文|汉语|漢語|国语|國語|简体中文|繁體中文|Chinese|English|英语|英語|한국어|Korean)$/i.test(name)) return language || name;
   return [language || name || w[kind](index + 1), language && !language.includes(name) ? name : ''].filter(Boolean).join(' · ');
 }
-/* 一集的名字：界面语言的（Bangumi 查到的）优先，没有才用来源自己写的。前面带着的序号去掉；贴的链接和本地文件写的是文件名，有集数就只说第几集 */
-const SAID = { zh: 'cn', ja: 'name' };
-const entryOf = (one, work) => Number.isFinite(one.number) && work.info?.episodes?.find(row => row.n === one.number);
+/* 只放得下一行的地方：原文标题，没有就说第几集 */
 export function episodeName(one, work, locale) {
-  const known = entryOf(one, work)?.[SAID[locale]], numbered = Number.isFinite(one.number);
-  if (known) return known;
-  if (numbered && ['link', 'local', 'dav', 'list'].includes(work.source)) return videoWords(locale).episodeNumber(one.number);
-  return numbered ? one.title.replace(new RegExp(`^0*${one.number}\\s*[.．、:：-]\\s*`), '') || one.title : one.title;
+  return episodeTitle(one, work, locale).main || (Number.isFinite(one.number) ? videoWords(locale).episodeNumber(one.number) : one.title);
 }
 const chinese = text => /\p{Script=Han}/u.test(text) && !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text);
 const inOwn = (own, found, locale) => locale === 'zh' && found && !chinese(own) && (chinese(found) || !own) ? found : own;
-export const episodeAbout = (one, work, locale) => inOwn(one.about, entryOf(one, work)?.about, locale);
+export const episodeAbout = (one, work, locale) => inOwn(one.about, episodeStory(one, work), locale);
 export const workSummary = (work, locale) => inOwn(work.summary, work.info?.summary, locale);

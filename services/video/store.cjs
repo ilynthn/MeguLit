@@ -119,6 +119,8 @@ function resume(episodes, latest) {
   if (latest.finished && episodes[at + 1]) return { episode: episodes[at + 1].episode_id, seconds: 0 };
   return { episode: latest.episode_id, seconds: latest.finished ? 0 : latest.seconds };
 }
+/* 正要看的那一集的标题，给「接着看」用 */
+function known(work, episode) { const { titles } = work.info ? JSON.parse(work.info) : {}, row = titles?.rows[episode]; return row ? { origin: titles.origin, rows: { [episode]: row } } : null; }
 function shelf(db) {
   ensure(db);
   const episodes = db.prepare('SELECT episode_id,title,position,number FROM video_episodes WHERE work_id=? ORDER BY position');
@@ -130,7 +132,7 @@ function shelf(db) {
     /* 单集按看到的时间算，多集按看完的集数算，正在看的那集按比例加进去 */
     const part = last && !last.finished && last.duration ? Math.min(1, last.seconds / last.duration) : 0;
     return { id: work.id, title: work.title, original: work.original, cover: work.cover, still: last?.still || '', source: work.source, form: work.form, origin: JSON.parse(work.ref).connection || '', item: work.ref, guess: work.guess, apart: work.apart, count: list.length, name: list[0]?.title || '', year: work.year, addedAt: work.added_at, openedAt: work.opened_at,
-      episodes: list.length, at: at + 1, episode: next.episode, episodeTitle: list[at]?.title || '', number: list[at]?.number ?? null, seconds: next.seconds, left: next.seconds && last?.duration ? last.duration - next.seconds : 0, started: !!last, progress: list.length ? Math.min(1, (watched.get(work.id).n + part) / list.length) : 0,
+      episodes: list.length, at: at + 1, episode: next.episode, episodeTitle: list[at]?.title || '', titles: known(work, next.episode), number: list[at]?.number ?? null, seconds: next.seconds, left: next.seconds && last?.duration ? last.duration - next.seconds : 0, started: !!last, progress: list.length ? Math.min(1, (watched.get(work.id).n + part) / list.length) : 0,
       libraryStatus: status.get('book:video:' + work.id)?.status || null };
   });
 }
@@ -224,10 +226,20 @@ function relocate(db, id, found) {
 }
 /* 查到的资料：标题用户自己改过就不动 */
 function saveInfo(db, id, info, one = null) {
-  const work = row(db, id);
-  db.prepare('UPDATE video_works SET info=? WHERE id=?').run(JSON.stringify(info), work.id);
+  const work = row(db, id), titles = work.info ? JSON.parse(work.info).titles : null;
+  db.prepare('UPDATE video_works SET info=? WHERE id=?').run(JSON.stringify({ ...info, ...(titles && titles.bangumi === (info.bangumi || 0) ? { titles } : {}) }), work.id);
   if (one) db.prepare('UPDATE video_works SET title=CASE WHEN named THEN title ELSE ? END,original=?,summary=?,year=?,form=? WHERE id=?').run(clip(one.title, 300) || work.title, clip(one.original, 300), clip(one.summary, 4000), clip(one.year, 10), one.form || work.form, work.id);
 }
+/* 各集的标题和资料放在一起；取的时候要好一会儿，资料可能已经换了，重新读一遍再写 */
+function saveTitles(db, id, titles) {
+  const work = row(db, id), info = work.info ? JSON.parse(work.info) : {};
+  if ((info.bangumi || 0) !== titles.bangumi) return false;
+  db.prepare('UPDATE video_works SET info=? WHERE id=?').run(JSON.stringify({ ...info, titles }), work.id);
+  return JSON.stringify(info.titles?.rows || {}) !== JSON.stringify(titles.rows);
+}
+const parts = (db, id) => db.prepare('SELECT episode_id,title,number,ref FROM video_episodes WHERE work_id=? ORDER BY position').all(id).map(one => ({ ...one, ref: JSON.parse(one.ref) }));
+/* 最近动过的在前 */
+const recent = db => ensure(db).prepare('SELECT id FROM video_works WHERE removed_at IS NULL AND listed=1 ORDER BY MAX(COALESCE(opened_at,0),added_at) DESC').all().map(one => one.id);
 /* 每一集停下的那一帧 */
 const saveStill = (db, id, episodeKey, name) => db.prepare('UPDATE video_progress SET still=? WHERE work_id=? AND episode_id=?').run(name, row(db, id).id, String(episodeKey));
 const still = (db, id, episodeKey) => db.prepare('SELECT still FROM video_progress WHERE work_id=? AND episode_id=?').get(row(db, id).id, String(episodeKey))?.still || '';
@@ -255,4 +267,4 @@ function remove(db, id) {
 }
 const exists = (db, id) => !!ensure(db).prepare('SELECT 1 FROM video_works WHERE id=? AND removed_at IS NULL').get(id);
 
-module.exports = { open, called, join, suggestion, keepApart, relocate, usesLink, links, watched, saveInfo, saveStill, still, saveForm, saveLayout, layoutOf, saveStudy, lastStudy, list, episodeId, ensure, row, episode, save, shelf, detail, progress, saveProgress, saveOffset, saveCover, saveSubtitle, dropSubtitle, subtitles, relink, linked, rename, remove, exists, resume, workId };
+module.exports = { saveTitles, parts, recent, open, called, join, suggestion, keepApart, relocate, usesLink, links, watched, saveInfo, saveStill, still, saveForm, saveLayout, layoutOf, saveStudy, lastStudy, list, episodeId, ensure, row, episode, save, shelf, detail, progress, saveProgress, saveOffset, saveCover, saveSubtitle, dropSubtitle, subtitles, relink, linked, rename, remove, exists, resume, workId };

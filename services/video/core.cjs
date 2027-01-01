@@ -13,6 +13,7 @@ const component = require('./component.cjs');
 const pictures = require('./pictures.cjs');
 const anime = require('./anime.cjs');
 const names = require('./names.cjs');
+const titles = require('./titles.cjs');
 const { Gateway } = require('./gateway.cjs');
 const { Session } = require('./session.cjs');
 const { tongue } = require('./languages.cjs');
@@ -93,9 +94,11 @@ async function openLink(request, ctx) {
 
 /* 查到过的条目：页面只交回编号，内容用这边自己记着的 */
 const subjects = new Map();
+/* 已经查过是哪部了：对上了，或者查过没对上。只有标题的不算 */
+const looked = work => { const info = work.info ? JSON.parse(work.info) : {}; return !!(info.bangumi || info.asked); };
 async function lookup(request, { db, root, fetcher }) {
   const work = store.row(db, request.id), typed = String(request.query || '').trim().slice(0, 100), title = typed || work.guess;
-  if (!title || request.auto && (work.info || ['service', 'list'].includes(work.source))) return { options: [] };
+  if (!title || request.auto && (looked(work) || ['service', 'list'].includes(work.source))) return { options: [] };
   const { match, options } = await guard.run('info', { view: String(request.view || ''), quiet: true }, () => anime.search(root, title, { season: typed ? null : names.parse(work.title).season, fetcher, signal: signal(20000) }));
   for (const one of [match, ...options].filter(Boolean)) subjects.set(one.id, one);
   while (subjects.size > 200) subjects.delete(subjects.keys().next().value);
@@ -104,13 +107,38 @@ async function lookup(request, { db, root, fetcher }) {
 }
 /* chosen：用户自己点的条目，同步收藏时以它为准 */
 async function apply(work, one, { db, root, fetcher }, { locale = 'zh', chosen = false } = {}) {
-  const { id } = work, info = { bangumi: one.id, ...(chosen ? { manual: true } : {}), summary: one.summary, episodes: await guard.run('info', { quiet: true }, () => anime.episodes(root, one.id, { fetcher, signal: signal(20000) })).catch(() => []) };
-  /* 服务器上的作品标题、封面用它自己的，只借来各集的中文名和简介 */
+  const { id } = work, info = { bangumi: one.id, ...(chosen ? { manual: true } : {}), summary: one.summary };
+  /* 服务器上的作品标题、封面用它自己的，只借来简介；各集的标题另外取（titlesFor） */
   if (work.source === 'server' && !chosen) { store.saveInfo(db, id, info); return; }
   /* Bangumi 没有英文名：英文界面里文件名写的就是英文片名时留着它 */
   const title = locale === 'ja' ? one.name : locale === 'en' ? /^[\x20-\x7e]+$/.test(work.guess) ? work.guess : one.name : one.nameCn || one.name;
   store.saveInfo(db, id, info, { form: one.form, title, original: one.name, summary: one.summary, year: one.year });
   await saveCover({ db, root }, id, () => guard.run('info', { quiet: true }, () => anime.cover(root, one, { fetcher, signal: signal(20000) })));
+}
+
+/* 补各集的标题：页面打开以后在后面慢慢取，取不到照常能看。给了作品就只补它，没给就把最近动过的补几部 */
+let filling = null, trying = null;
+const FILL = 80000, ROUND = 4;
+async function titlesFor(request, ctx) {
+  const { db, root, fetcher = fetch } = ctx;
+  while (filling) await filling.catch(() => {});
+  still();
+  const todo = [];
+  for (const id of request.id ? [request.id] : store.recent(db)) { const work = store.row(db, id), episodes = store.parts(db, id); if (titles.due(work, episodes)) todo.push([work, episodes]); if (todo.length >= ROUND) break; }
+  let changed = false;
+  const run = async () => {
+    for (const [work, episodes] of todo) {
+      trying = work;
+      try {
+        const facts = work.source === 'server' ? await places.of(root, work.ref.connection).facts(root, work.ref, ctx.crypt) : null;
+        const found = await titles.collect({ root, fetcher }, work, episodes, facts); still();
+        changed = store.saveTitles(db, work.id, found) || changed;
+      } catch (error) { if (signal().aborted) throw error; try { store.saveTitles(db, work.id, titles.missed(work)); } catch { /* 作品刚被移走 */ } }
+    }
+  };
+  filling = run();
+  try { await filling; } finally { filling = null; }
+  return { changed };
 }
 
 /* 用户的母语：设置里译文和释义用的那种 */
@@ -188,6 +216,7 @@ async function dispatch(request, ctx) {
     case 'video_apart': return store.keepApart(db, request.id);
     case 'video_lookup': return lookup(request, ctx);
     case 'video_match': { const one = subjects.get(Number(request.subject)); if (!one) throw Error('VIDEO_INFO_OFFLINE'); await apply(store.row(db, request.id), one, ctx, { locale: request.locale, chosen: true }); return { id: request.id }; }
+    case 'video_titles': return guard.run('titles', { view: String(request.view || ''), quiet: true, limit: FILL }, () => titlesFor(request, ctx)).catch(error => { if (error.message !== 'VIDEO_SOURCE_SLOW') throw error; if (trying) store.saveTitles(db, trying.id, titles.missed(trying)); return { changed: false }; });
     case 'video_form': return store.saveForm(db, request.id, String(request.form));
     case 'video_rename': return store.rename(db, request.id, request.title);
     case 'video_play': return play(request, ctx);

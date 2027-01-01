@@ -6,6 +6,7 @@
 import { openPlayer, onDrop } from './video-player.js';
 import { videoWords, videoError, clock } from './video-i18n.js';
 import { VIDEO_PREFIX, itemKey, videoItem } from './library-items.js';
+import { episodeTitle } from './episode-title.js';
 import { pageNav } from './page-nav.js';
 
 if (typeof document !== 'undefined' && !document.querySelector('link[data-video]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./video.css', import.meta.url).href; link.dataset.video = ''; document.head.append(link); }
@@ -128,7 +129,7 @@ class Watch {
   async load() {
     const { api } = this.ctx, [list, component] = await Promise.all([api('video_servers').catch(() => ({ servers: [] })), api('video_component').catch(() => null)]);
     if (this.dead) return;
-    this.servers = list.servers; this.component = component; this.paint();
+    this.servers = list.servers; this.component = component; this.paint(); void this.names();
     if (!this.servers.length) return;
     this.resume = (await api('video_resume', { view: 'resume' }).catch(() => ({ items: [] }))).items;
     if (!this.dead) this.paint();
@@ -151,8 +152,10 @@ class Watch {
     if (this.form !== 'all' && !kinds.includes(this.form)) this.form = 'all';
     const mine = this.form === 'all' ? all : all.filter(one => one.form === this.form);
     const share = one => one.seconds && one.left ? one.seconds / (one.seconds + one.left) : 0;
-    const now = recent.slice(0, RECENT).map(one => `<div class="vh-still"><button type="button" class="vh-card" data-play="${esc(one.id)}">${this.picture(one.still || one.cover, one.title)}<i class="vh-meter"><i style="width:${(share(one) * 100).toFixed(1)}%"></i></i><b>${esc(one.title)}</b><small>${esc([Number.isFinite(one.number) ? w.episodeNumber(one.number) : one.episodes > 1 && one.episodeTitle !== one.title ? one.episodeTitle : '', one.left ? w.left(clock(one.left)) : ''].filter(Boolean).join(' · ') || w.watched)}</small></button>${one.source === 'link' ? `<button type="button" class="vh-drop" data-drop="${esc(one.id)}" aria-label="${esc(w.remove)}" title="${esc(w.remove)}">${CLOSE}</button>` : ''}</div>`);
-    const remote = this.resume.slice(0, Math.max(0, RECENT - now.length)).map((one, at) => `<div class="vh-still"><button type="button" class="vh-card" data-resume="${at}"${one.image ? ` data-poster="${esc(one.image)}" data-connection="${esc(one.connection)}"` : ''}>${this.picture('', one.title)}<i class="vh-meter"><i style="width:${one.duration ? (one.seconds / one.duration * 100).toFixed(1) : 0}%"></i></i><b>${esc(one.title)}</b><small>${esc([Number.isFinite(one.number) ? w.episodeNumber(one.number) : one.episode, w.fromServer(one.server)].filter(Boolean).join(' · '))}</small></button></div>`);
+    /* 卡片窄，只放原文那一行 */
+    const { locale } = this.ctx, line = text => text ? `<small class="vh-part">${esc(text)}</small>` : '', named = one => one.episodes > 1 || Number.isFinite(one.number) ? episodeTitle({ id: one.episode, number: one.number, title: one.episodeTitle }, { source: one.source, info: { titles: one.titles } }, locale).main || (Number.isFinite(one.number) || one.episodeTitle === one.title ? '' : one.episodeTitle) : '';
+    const now = recent.slice(0, RECENT).map(one => `<div class="vh-still"><button type="button" class="vh-card" data-play="${esc(one.id)}">${this.picture(one.still || one.cover, one.title)}<i class="vh-meter"><i style="width:${(share(one) * 100).toFixed(1)}%"></i></i><b>${esc(one.title)}</b>${line(named(one))}<small>${esc([Number.isFinite(one.number) ? w.episodeNumber(one.number) : '', one.left ? w.left(clock(one.left)) : ''].filter(Boolean).join(' · ') || w.watched)}</small></button>${one.source === 'link' ? `<button type="button" class="vh-drop" data-drop="${esc(one.id)}" aria-label="${esc(w.remove)}" title="${esc(w.remove)}">${CLOSE}</button>` : ''}</div>`);
+    const remote = this.resume.slice(0, Math.max(0, RECENT - now.length)).map((one, at) => `<div class="vh-still"><button type="button" class="vh-card" data-resume="${at}"${one.image ? ` data-poster="${esc(one.image)}" data-connection="${esc(one.connection)}"` : ''}>${this.picture('', one.title)}<i class="vh-meter"><i style="width:${one.duration ? (one.seconds / one.duration * 100).toFixed(1) : 0}%"></i></i><b>${esc(one.title)}</b>${line(episodeTitle({ id: one.id, number: one.number, title: one.episode }, { source: 'server', info: null }, locale).main)}<small>${esc([Number.isFinite(one.number) ? w.episodeNumber(one.number) : '', w.fromServer(one.server)].filter(Boolean).join(' · '))}</small></button></div>`);
     const state = one => one.started ? one.episodes > 1 ? w.atEpisode(one.at) : one.left ? w.left(clock(one.left)) : w.watched : one.episodes > 1 ? w.episodeCount(one.episodes) : w.unwatched;
     const hint = this.ctx.hint?.();
     const html = (hint ? `<p class="vh-hint"><span>${esc(w.sameShow(hint.title, hint.intoTitle))}</span>${button(`data-join="${esc(hint.id)}" data-into="${esc(hint.into)}"`, w.group)}${button(`data-apart="${esc(hint.id)}"`, w.apart)}</p>` : '')
@@ -174,7 +177,9 @@ class Watch {
     this.player = openPlayer({ api, invoke, locale, toast, id, episode, onClose: () => { this.player = null; this.ctx.refresh(); } });
   }
   /* 新加进来的本地文件和链接：认出了片名就去查一次资料，查到了刷新 */
-  learn(id) { void this.ctx.api('video_lookup', { id, auto: true, locale: this.ctx.locale }).then(({ matched }) => { if (matched) { this.ctx.refresh(); this.player?.renamed(); } }).catch(() => {}); }
+  /* 各集的标题在后面慢慢补：最近动过的几部，补到了才重画 */
+  async names(id = '') { const { changed } = await this.ctx.api('video_titles', id ? { id } : {}).catch(() => ({})); if (changed && !this.dead) this.ctx.refresh(); }
+  learn(id) { void this.ctx.api('video_lookup', { id, auto: true, locale: this.ctx.locale }).then(({ matched }) => { if (matched) { this.ctx.refresh(); this.player?.renamed(); } return this.names(id); }).catch(() => {}); }
   async link(url) {
     const form = this.root.querySelector('.vh-paste'), button = form.querySelector('button'), error = this.root.querySelector('.vh-error');
     if (!url.trim() || button.disabled) return;

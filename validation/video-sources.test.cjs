@@ -326,8 +326,8 @@ test('片名跟库里叫一样的，季和集按界面语言写', async () => {
   assert.equal(seasonName('Specials', 0, 'zh'), '特别篇'); assert.equal(seasonName('無限列車編', 2, 'zh'), '無限列車編');
   assert.equal(parse('葬送のフリーレン シーズン 2').season, 2);
   const { episodeName, episodeAbout, workSummary } = await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'web', 'video-i18n.js')).href);
-  const work = { source: 'server', summary: 'An elf travels.', info: { summary: '精灵踏上旅程。', episodes: [{ n: 1, cn: '冒险的结束', name: '冒険の終わり', about: '故事开始了。' }] } }, one = { number: 1, title: "1. The Journey's End", about: 'It begins.' };
-  assert.deepEqual(['zh', 'ja', 'en'].map(locale => episodeName(one, work, locale)), ['冒险的结束', '冒険の終わり', "The Journey's End"]);
+  const work = { source: 'server', summary: 'An elf travels.', info: { summary: '精灵踏上旅程。', titles: { origin: 'ja', rows: { a: { own: '冒険の終わり', ja: '冒険の終わり', zh: '冒险的结束', about: '故事开始了。' } } } } }, one = { id: 'a', number: 1, title: "1. The Journey's End", about: 'It begins.' };
+  assert.deepEqual(['zh', 'ja', 'en'].map(locale => episodeName(one, work, locale)), ['冒険の終わり', '冒険の終わり', '冒険の終わり'], '只放得下一行的地方写原文');
   assert.deepEqual([episodeAbout(one, work, 'zh'), episodeAbout(one, work, 'en'), workSummary(work, 'zh'), workSummary(work, 'ja')], ['故事开始了。', 'It begins.', '精灵踏上旅程。', 'An elf travels.']);
   assert.equal(episodeName({ number: 3, title: '[Group] Some.Show - 03 [1080p]' }, { source: 'link', info: null }, 'zh'), '第 3 集', '文件名不当集名');
   const home = await web(), open = name => ask('video_open_link', { url: `${home}/whole.mp4?n=${name}`, title: '未命名视频' });
