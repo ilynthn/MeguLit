@@ -70,7 +70,7 @@ test('read-only streams with text end in the feedback hint, flagged for the capt
  let now=0;const h=host([{id:'a',name:'YU-RIS2',sample:'「こんにちは」',selected:true,embeddable:false}]);const c=new HookControl(h,()=>now);c.plan='read';c.running=true;
  c.apply();assert.equal(h.sent.at(-1).hookCheckState,'waiting');
  now=9000;c.apply();const last=h.sent.at(-1);
- assert.equal(last.hookEmbedUnsupported,true);assert.match(last.hookCheckMessage,/关于.*提交反馈.*游戏名和截图.*一天内/);
+ assert.equal(last.hookEmbedUnsupported,true);assert.match(last.hookCheckMessage,/顶栏的「遇到问题？点这里反馈」.*游戏名和截图.*一天内/);
 });
 
 test('starting an embed clears the hint; an embeddable stream never shows it',()=>{

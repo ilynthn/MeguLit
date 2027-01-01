@@ -95,3 +95,13 @@ test('提到这个按钮的文字和按钮一致，不再让用户去找「帮�
   }
   assert.match(fs.readFileSync(path.join(WEB, 'tutorial-catalog.js'), 'utf8'), /keys: '帮助 help ヘルプ/, '搜「帮助」仍能找到这篇教程');
 });
+
+/* 1.4.49 整包验收：首启弹窗、教程和几处报错还叫人去「关于」页反馈，按钮早就在顶栏了 */
+test('首启弹窗、教程和报错都指向顶栏的按钮，不再让用户去「关于」页反馈', () => {
+  for (const file of ['feedback-ui.js', 'guide-content.js', 'embed-status.js', 'launch-feedback.js', 'speech-settings.js', 'reader/modules/hook-panel.js']) {
+    const text = fs.readFileSync(path.join(WEB, file), 'utf8');
+    for (const w of Object.values(WORDS)) assert.ok(text.includes(w.full), `${file}：${w.full}`);
+    assert.doesNotMatch(text, /「关于( →|」(里|页))|「(について|情報)」|「About →|(from|through|open|Open) (the )?About\b/, file);
+  }
+  assert.match(fs.readFileSync(path.join(WEB, '..', 'core', 'hook-control.cjs'), 'utf8'), /EMBED_FEEDBACK='[^']*「遇到问题？点这里反馈」/);
+});

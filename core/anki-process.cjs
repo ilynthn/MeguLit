@@ -6,7 +6,7 @@
 /* tests never start the Anki of the PC they run on (tools/no-real-anki.cjs); loaded before spawn is taken from child_process */
 if(process.env.NODE_TEST_CONTEXT)require('../tools/no-real-anki.cjs');
 const fs=require('node:fs'),path=require('node:path'),{spawn,execFile}=require('node:child_process');
-const {Anki}=require('./anki.cjs');
+const {Anki}=require('./anki.cjs'),explorer=require('./explorer.cjs'),desktopUser=require('./desktop-user.cjs');
 
 const ankiFolder=root=>path.join(root,'Anki');
 function candidates(configured,env=process.env){
@@ -306,9 +306,16 @@ function windows(mode){
  return new Promise(resolve=>{execFile('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command','& {'+WINDOWS+'} '+"'"+String(mode).replace(/'/g,"''")+"'"],{windowsHide:true,timeout:20000},(error,stdout)=>resolve(error?0:Number(String(stdout).trim())||0));});
 }
 class AnkiProcess{
- constructor({root='',config,log=()=>{},anki=new Anki(),windowControl=windows,portOwners=listeners,killer=kill,running=ankiRunning,ankiPids=ankiProcesses,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),spawner=spawn,watcher=null,now=Date.now,onHandedOver=()=>{}}={}){this.portOwners=portOwners;this.killer=killer;this.running=running;this.ankiPids=ankiPids;this.wait=wait;this.windows=windowControl;this.spawner=spawner;this.watcherFactory=watcher;this.now=now;this.root=root;this.config=config;this.log=log;this.anki=anki;this.started=false;this.hidden=false;this.starting=null;this.startGen=0;
+ constructor({root='',config,log=()=>{},anki=new Anki(),windowControl=windows,portOwners=listeners,killer=kill,running=ankiRunning,ankiPids=ankiProcesses,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),spawner=spawn,/* whoever hands in a spawner decides how Anki starts */desktopStart=spawner===spawn?desktopUser.create:null,elevated=explorer.elevated,watcher=null,now=Date.now,onHandedOver=()=>{}}={}){this.portOwners=portOwners;this.killer=killer;this.running=running;this.ankiPids=ankiPids;this.wait=wait;this.windows=windowControl;this.spawner=spawner;this.desktopStart=desktopStart;this.elevated=elevated;this.watcherFactory=watcher;this.now=now;this.root=root;this.config=config;this.log=log;this.anki=anki;this.started=false;this.hidden=false;this.starting=null;this.startGen=0;
   /* handedOver: the user opened Anki themselves and it is theirs now. review: the Anki review going on in MeguLit ({deck}), or null */
   this.handedOver=false;this.review=null;this.onHandedOver=onHandedOver;}
+ /* MeguLit usually runs as administrator. Anki must not: the user's own Anki could not reach it (core/desktop-user.cjs).
+    null: MeguLit has ordinary rights itself, or this desktop has no user to start it as; then it is started the plain way. */
+ async asDesktopUser(exe){
+  if(!this.desktopStart||!await this.elevated())return null;
+  try{return await this.desktopStart(exe);}
+  catch(error){this.log('[MeguLit] could not start Anki as the desktop user ('+error.message+'); starting it as administrator');return null;}
+ }
  async online(){try{await this.anki.call(this.config(),'version');return true;}catch{return false;}}
  find(){return locate(this.config().ankiPath,process.env,this.root);}
  stopWatch(){this.watcher?.kill?.();this.watcher=null;}
@@ -342,9 +349,12 @@ class AnkiProcess{
    if(!alreadyRunning&&!exe)throw Error('ANKI_EXECUTABLE_MISSING');
    if(!alreadyRunning){
     hideStarted=true;this.hidden=true;this.handedOver=false;this.review=null;
+    const created=Date.now()-1,desktop=await this.asDesktopUser(exe);
+    if(gen!==this.startGen){desktop?.drop();throw Error('ANKI_OFFLINE');}
     await new Promise((resolve,reject)=>{
      let child;
      const born=Date.now()-1;
+     if(desktop){this.watchOwned(desktop.pid,created);desktop.begin().then(resolve,reject);return;}
      try{child=this.spawner(exe,[],{cwd:path.dirname(exe),detached:true,stdio:'ignore',windowsHide:true});}catch(err){reject(err);return;}
      this.watchOwned(child.pid,born);
      let settled=false;
@@ -354,7 +364,7 @@ class AnkiProcess{
       child.once('spawn',done(()=>{child.unref?.();resolve();}));
      }else{child?.unref?.();done(resolve)();}
     }).catch(err=>{if(gen===this.startGen){this.stopWatch();this.hidden=false;}throw err;});
-    this.started=true;this.log('[MeguLit] started Anki hidden ('+source+')');
+    this.started=true;this.log('[MeguLit] started Anki hidden ('+source+(desktop?', as the desktop user':'')+')');
    }else this.log('[MeguLit] Anki already running; waiting for AnkiConnect (its window is left alone)');
    /* v1.1.5: a cold Anki syncs and loads add-ons before AnkiConnect answers; 45 s was often too short, so wait up to 90 s */
    for(let i=0;i<120;i++){

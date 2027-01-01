@@ -39,4 +39,4 @@ function install(){
  }
 }
 install();
-module.exports={install};
+module.exports={install,check};
