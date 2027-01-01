@@ -5,19 +5,19 @@ import { openLibraryMenu } from './library-menu.js';
 
 const WORDS = {
   zh: {
-    files: '选文件', folder: '选文件夹', pickTitle: '选择要添加的文件', looking: '正在看里面有什么…', stop: '停下', adding: '正在加…', wait: '等着加',
+    files: '选文件', folder: '选文件夹', pickTitle: '选择要添加的文件', folderTitle: '选择要添加的文件夹', looking: '正在看里面有什么…', stop: '停下', adding: '正在加…', wait: '等着加',
     kinds: { game: '游戏', novel: '小说', comic: '漫画', video: '影视', audiobook: '有声书', list: '影视', disc: '光盘镜像' }, have: '已经在库里了', done: '加好了', open: '打开', install: '安装', rename: '改名', name: '名字', save: '保存', cancel: '取消',
     change: name => `「${name}」认错了，换一类`, which: '用哪个启动？', many: (name, n) => `「${name}」里有 ${n} 部`, all: '全选', addMany: n => `加这 ${n} 部`, close: '收起', watchAsk: '以后新放进这个文件夹的书也自动加吗？', watch: '自动加', watching: '好，以后新放进去的会自动加',
     none: { MISSING: '找不到这个文件或文件夹', EMPTY: '里面没有游戏、小说、漫画或视频', TYPE: '这种文件加不了', LINK: '这个快捷方式指的东西已经不在了' }, notThat: kind => `按${kind}没找到能加的，先不动`, failed: '没加上，再试一次'
   },
   en: {
-    files: 'Files', folder: 'Folder', pickTitle: 'Choose what to add', looking: 'Looking inside…', stop: 'Stop', adding: 'Adding…', wait: 'Waiting',
+    files: 'Files', folder: 'Folder', pickTitle: 'Choose what to add', folderTitle: 'Choose folders to add', looking: 'Looking inside…', stop: 'Stop', adding: 'Adding…', wait: 'Waiting',
     kinds: { game: 'Game', novel: 'Novel', comic: 'Manga', video: 'Video', audiobook: 'Audiobook', list: 'Video', disc: 'Disc image' }, have: 'Already in your library', done: 'Added', open: 'Open', install: 'Install', rename: 'Rename', name: 'Name', save: 'Save', cancel: 'Cancel',
     change: name => `Change what ${name} is`, which: 'Which one starts it?', many: (name, n) => `${n} found in ${name}`, all: 'Select all', addMany: n => `Add ${n}`, close: 'Close', watchAsk: 'Add new books in this folder on their own from now on?', watch: 'Add them', watching: 'New books will be added on their own',
     none: { MISSING: 'That file or folder can’t be found', EMPTY: 'No games, novels, manga or videos in there', TYPE: 'This kind of file can’t be added', LINK: 'What this shortcut points to is gone' }, notThat: kind => `Nothing in there to add as ${kind.toLowerCase()}, so it stays as it was`, failed: 'That didn’t work. Try again'
   },
   ja: {
-    files: 'ファイル', folder: 'フォルダー', pickTitle: '追加するファイルを選択', looking: '中身を見ています…', stop: 'やめる', adding: '追加しています…', wait: '順番待ち',
+    files: 'ファイル', folder: 'フォルダー', pickTitle: '追加するファイルを選択', folderTitle: '追加するフォルダーを選択', looking: '中身を見ています…', stop: 'やめる', adding: '追加しています…', wait: '順番待ち',
     kinds: { game: 'ゲーム', novel: '小説', comic: '漫画', video: '映像', audiobook: 'オーディオブック', list: '映像', disc: 'ディスクイメージ' }, have: 'もうライブラリにあります', done: '追加しました', open: '開く', install: 'インストール', rename: '名前を変更', name: '名前', save: '保存', cancel: 'キャンセル',
     change: name => `「${name}」の種類を変える`, which: 'どれで起動しますか？', many: (name, n) => `「${name}」に ${n} 作品`, all: 'すべて選ぶ', addMany: n => `${n} 作品を追加`, close: '閉じる', watchAsk: '今後このフォルダーに入れた本も自動で追加しますか？', watch: '自動で追加', watching: '今後入れた本は自動で追加されます',
     none: { MISSING: 'ファイルかフォルダーが見つかりません', EMPTY: 'ゲーム・小説・漫画・動画はありませんでした', TYPE: 'この種類のファイルは追加できません', LINK: 'このショートカットの先はもうありません' }, notThat: kind => `${kind}として追加できるものがないので、そのままにしました`, failed: '追加できませんでした。もう一度試してください'
@@ -185,6 +185,6 @@ export function mountLocalAdd({ host, dialog, api, invoke, locale, esc, say, err
     const list = await invoke('pick_files', { title: w.pickTitle }).catch(() => invoke('pick_patch_file', { title: w.pickTitle, directory: '' }).then(file => file ? [file] : []).catch(() => []));
     if (list?.length && !dead) await take(list);
   };
-  const pickFolder = async () => { const list = await invoke('pick_directories', { multiple: true, initial: null }).catch(() => []); if (list?.length && !dead) await take(list); };
+  const pickFolder = async () => { const list = await invoke('pick_directories', { multiple: true, initial: null, title: w.folderTitle }).catch(() => []); if (list?.length && !dead) await take(list); };
   return { take, pickFiles, pickFolder, close() { dead = true; turn++; void api('local_look', { operation: 'stop', view }).catch(() => {}); } };
 }

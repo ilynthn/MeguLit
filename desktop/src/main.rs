@@ -22,6 +22,7 @@ mod video_web;
 #[tauri::command]
 /* Off the UI thread: GetClipboardData waits on the owner when it renders lazily, and a stalled owner froze every window. */
 async fn read_clipboard()->Result<String,String>{tauri::async_runtime::spawn_blocking(clipboard::read).await.map_err(|e|e.to_string())?}
+#[cfg(windows)] mod admin_drop;
 mod window_policy;
 mod window_memory;
 mod home_transition;
@@ -329,9 +330,10 @@ async fn pick_image(app:tauri::AppHandle) -> Result<Option<String>,String> {
 }
 
 #[tauri::command]
-async fn pick_directories(app:tauri::AppHandle,multiple:Option<bool>,initial:Option<String>)->Result<Vec<String>,String>{
+async fn pick_directories(app:tauri::AppHandle,multiple:Option<bool>,initial:Option<String>,title:Option<String>)->Result<Vec<String>,String>{
     tauri::async_runtime::spawn_blocking(move||{
         let mut picker=app.dialog().file();
+        if let Some(title)=title{picker=picker.set_title(title);}
         if let Some(folder)=initial.as_deref().map(std::path::Path::new).filter(|p|p.is_dir()){picker=picker.set_directory(folder);}
         let selected=if multiple==Some(true){picker.blocking_pick_folders()}else{picker.blocking_pick_folder().map(|p|vec![p])};
         selected.unwrap_or_default().into_iter().map(|p|p.into_path().map(|p|p.to_string_lossy().to_string()).map_err(|e|e.to_string())).collect::<Result<Vec<_>,_>>()
@@ -966,6 +968,7 @@ fn main() {
                 yui::watch_webview(&home);
                 window_policy::follow_page_fullscreen(&home);
                 window_policy::follow_home_visibility(&home);
+                #[cfg(windows)] admin_drop::accept(&home);
             }
             Err(error) => {
                 let _ = std::fs::write(&stage, format!("WebView creation failed: {error}"));

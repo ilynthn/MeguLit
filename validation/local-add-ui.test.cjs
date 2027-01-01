@@ -28,7 +28,7 @@ test('「添加」：点开就是窗口；选文件、选文件夹、粘路径�
   await openAppPage(edge, 'home', `http://127.0.0.1:${web.address().port}/#%7B%7D`);
   const ev = js => edge.evaluate(js), until = async (js, what) => { for (let i = 0; i < 160; i++) { if (await ev(js).catch(() => false)) return; await sleep(150); } assert.fail('没有等到：' + what + '\n' + await ev("document.querySelector('.rs-dialog')?.innerText")); };
   /* 系统的选择窗口和拖放 */
-  await ev(`(()=>{const send=window.__MEGULIT_TEST_TRANSPORT__;window.picked={};window.picks=[];window.__MEGULIT_TEST_TRANSPORT__=async(command,args)=>{if(/^pick_/.test(command)){picks.push(command);return command in picked?picked[command]:Promise.reject(Error('no '+command));}return send(command,args);};
+  await ev(`(()=>{const send=window.__MEGULIT_TEST_TRANSPORT__;window.picked={};window.picks=[];window.pickTitles=[];window.__MEGULIT_TEST_TRANSPORT__=async(command,args)=>{if(/^pick_/.test(command)){picks.push(command);pickTitles.push(args?.title);return command in picked?picked[command]:Promise.reject(Error('no '+command));}return send(command,args);};
     document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');return 1;})()`);
   const open = async () => { await ev("document.querySelector('#library-results [data-add]').click();1"); await until("document.querySelector('.rs-dialog')?.open", '添加窗口'); };
   const close = async () => { await ev("document.querySelector('.rs-dialog [data-close]').click();1"); await until("!document.querySelector('.rs-dialog')", '关掉'); };
@@ -72,6 +72,7 @@ test('「添加」：点开就是窗口；选文件、选文件夹、粘路径�
   await open();
   await ev(`picked={pick_directories:${JSON.stringify([at('たくさん')])}};document.querySelector('.rs-dialog [data-pick-folder]').click();1`);
   await until("!!document.querySelector('.rs-dialog [data-found-add]')", '列出来');
+  assert.equal(await ev('pickTitles.at(-1)'), '选择要添加的文件夹', '系统的选择窗口也是这个界面的语言');
   assert.deepEqual(await ev("[document.querySelector('.rs-dialog .rs-found strong').textContent,document.querySelector('.rs-dialog [data-found-add]').textContent,document.querySelectorAll('.rs-dialog [data-found] input:checked').length]"), ['「たくさん」里有 3 部', '加这 3 部', 3]);
   await ev("document.querySelector('.rs-dialog [data-found-add]').click();1"); await idle(3);
   assert.equal((await games()).length, 5); await close();
