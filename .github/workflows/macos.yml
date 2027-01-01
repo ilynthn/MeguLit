@@ -324,6 +324,11 @@ jobs:
           bash tools/macos/package-dev-app.sh "$app" "$node_license" "$RUNNER_TEMP/pe"
           test ! -e "$app/Contents/Resources/MeguLit/web/local-private-fixture"
           if bash tools/macos/package-dev-app.sh "$app" "$node_license"; then exit 1; fi
+          # Every program inside must start on the oldest system Info.plist names.
+          test "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" = 12.0
+          for file in MacOS/MeguLit Resources/MeguLit/{native/KeyVault,runtime/{megulit-capture,node,python/bin/python3}}; do
+            vtool -show-build "$app/Contents/$file" | awk -v file="$file" '$1 == "cmd" {old=($2 == "LC_VERSION_MIN_MACOSX")} $1 == "minos" || (old && $1 == "version") {seen=1; print file, $2; if ($2+0 > 12) exit 1} END {if (!seen) exit 1}'
+          done
           test -x "$app/Contents/MacOS/MeguLit"
           test -s "$app/Contents/Resources/MeguLit/runtime/NODE-LICENSE.txt"
           test "$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")" = MeguLit
@@ -401,8 +406,12 @@ jobs:
             require("node:assert/strict").equal(new Settings(root).get().values.text.japaneseSize, 40);
           ' "$moved_root"
           test ! -e "$relocated/Contents/Resources/MeguLit/logs"
-      - uses: actions/upload-artifact@v4
+      - name: 'bundle: open the downloaded ZIP the way a user does'
+        id: bundle-open
         if: ${{ !cancelled() && steps.bundle-launch.outcome == 'success' }}
+        run: bash tools/macos/test-open-download.sh "$RUNNER_TEMP/$ARCHIVE.zip" "$APP_NAME"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.bundle-open.outcome == 'success' }}
         with:
           name: ${{ env.MEGULIT_MACOS_RELEASE == '1' && env.ARCHIVE || format('MeguLit-Dev-{0}', runner.arch) }}
           path: ${{ runner.temp }}/${{ env.ARCHIVE }}.zip

@@ -2,7 +2,7 @@
 
 ## 安装与发布正式版
 
-用户按随包的[中英日安装说明](../tools/macos/MeguLit-macOS-Install.md)选择架构并核对摘要。正式版使用独立的 `MeguLit.app` 和数据目录，升级时退出应用后手动替换，Mac 不安装 Windows 更新包
+用户按随包的[中英日安装说明](../tools/macos/MeguLit-macOS-Install.md)选择架构、核对摘要并在「隐私与安全性」里放行。需要 macOS 12 和 Safari 17 或更新，旧系统上会弹窗说明。打不开时看 `~/Library/Logs/MeguLit/startup.log`，每次启动都会写。正式版使用独立的 `MeguLit.app` 和数据目录，升级时退出应用后手动替换，Mac 不安装 Windows 更新包
 
 维护者发布正式版时，`macos.yml` 在推送 `vX.Y.Z` 标签后构建两种架构，验证解压后的临时签名并做隔离自检，等待对应的公开正式 Release 最多 15 分钟。其他 `v*` 标签只运行检查
 

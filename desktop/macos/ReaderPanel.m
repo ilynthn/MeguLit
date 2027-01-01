@@ -43,6 +43,41 @@ void megulit_permissions(const char *language) {
     }
 }
 
+// kind: 0 the start failed, 1 the system WebKit is too old, 2 no window yet. Returns whether the app should end.
+// It can run before Tauri has an application object, so the language is the system's.
+bool megulit_startup_alert(int kind, const char *detail, const char *log) {
+    NSString *lang = NSLocale.preferredLanguages.firstObject ?: @"";
+    BOOL zh = [lang hasPrefix:@"zh"], ja = [lang hasPrefix:@"ja"];
+    NSString *(^say)(NSString *, NSString *, NSString *) = ^(NSString *cn, NSString *en, NSString *jp) { return zh ? cn : ja ? jp : en; };
+    [NSApplication sharedApplication];
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+    NSAlert *alert = [NSAlert new];
+    if (kind == 1) {
+        alert.messageText = say(@"这台 Mac 的系统组件太旧，MeguLit 打不开", @"MeguLit needs a newer Safari on this Mac", @"この Mac の Safari が古いため MeguLit を開けません");
+        alert.informativeText = say(@"MeguLit 的界面靠系统自带的 Safari 组件显示，需要 Safari 17 或更新。到「系统设置 → 通用 → 软件更新」里把 macOS 或 Safari 更新到最新，再打开 MeguLit",
+            @"MeguLit draws its window with the system's Safari components and needs Safari 17 or later. Update macOS or Safari in System Settings → General → Software Update, then open MeguLit again.",
+            @"MeguLit の画面は macOS 付属の Safari の機能で表示され、Safari 17 以降が必要です。「システム設定」→「一般」→「ソフトウェアアップデート」で macOS または Safari を更新してから、もう一度開いてください。");
+    } else if (kind == 2) {
+        alert.messageText = say(@"MeguLit 的窗口还没出来", @"The MeguLit window has not appeared yet", @"MeguLit のウィンドウがまだ表示されません");
+        alert.informativeText = say(@"第一次打开可能要多等一会儿。等了很久还是没有，就退出再打开一次；还不行的话，把下面的日志发给我们",
+            @"The first start can take a while. If nothing appears, quit and open it again. If that does not help, send us the log below.",
+            @"初回の起動には時間がかかることがあります。表示されない場合は、終了してからもう一度開いてください。それでも直らない場合は、下のログをお送りください。");
+    } else {
+        alert.messageText = say(@"MeguLit 没能打开", @"MeguLit could not start", @"MeguLit を起動できませんでした");
+        alert.informativeText = [NSString stringWithFormat:@"%@\n\n%@", say(@"把下面的原因和日志发给我们，我们来查",
+            @"Please send us the reason and the log below.", @"下の原因とログをお送りください。"), [NSString stringWithUTF8String:detail]];
+    }
+    if (kind != 1) alert.informativeText = [alert.informativeText stringByAppendingFormat:@"\n%@", [NSString stringWithUTF8String:log]];
+    if (kind == 2) [alert addButtonWithTitle:say(@"继续等", @"Keep Waiting", @"待つ")];
+    [alert addButtonWithTitle:say(@"退出", @"Quit", @"終了")];
+    if (kind != 1) [alert addButtonWithTitle:say(@"查看日志", @"Show Log", @"ログを表示")];
+    [NSApp activateIgnoringOtherApps:YES];
+    NSModalResponse answer = [alert runModal];
+    if (answer == (kind == 2 ? NSAlertThirdButtonReturn : NSAlertSecondButtonReturn) && kind != 1)
+        [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[[NSURL fileURLWithPath:[NSString stringWithUTF8String:log]]]];
+    return kind != 2 || answer == NSAlertSecondButtonReturn;
+}
+
 static OSStatus readerShortcut(EventHandlerCallRef next, EventRef event, void *context) {
     EventHotKeyID key;
     if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(key), NULL, &key) != noErr ||
