@@ -12,6 +12,9 @@ call "%MEGULIT_VS%" -arch=x64 -host_arch=x64 -no_logo >nul 2>nul || exit /b 1
 set "INCLUDE=%MEGULIT_HOOK_TREE%\atl\VC\Tools\MSVC\14.44.35207\atlmfc\include;%INCLUDE%"
 set "LIB=%MEGULIT_HOOK_TREE%\atl\VC\Tools\MSVC\14.44.35207\atlmfc\lib\x64;%LIB%"
 for %%F in (MeguLitGdiHide.h LateModules.h ModuleReturn.h MeguLitDrawSkip.h MeguLitMarks.h MeguLitEmbedWait.h texthook.cc hijackfuns.cc embed_util.cc main.cc veh_hook.cpp hookfinder.cc enginecontrol.cpp) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
+rem where a function starts (FunctionStart.h), asked by every engine file through MemDbg::findEnclosingAlignedFunction
+copy /y "%~dp0FunctionStart.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\FunctionStart.h" >nul || exit /b 1
+copy /y "%~dp0memsearch.cc" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\util\memdbg\memsearch.cc" >nul || exit /b 1
 rem hide.rawBlank (MeguLitBlankMerge.h): texthook.cc and embed_util.cc include it, so it sits next to them
 copy /y "%~dp0MeguLitBlankMerge.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\MeguLitBlankMerge.h" >nul || exit /b 1
 rem per-engine GDI hide switches (MeguLitGdiHideFlags.h), next to MeguLitGdiHide.h (engine32\Ciel.cpp finds it there too: include_directories(.))
