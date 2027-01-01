@@ -280,7 +280,7 @@ class Reader{
  engineFont(message){try{const g=this.gal;if(!g||!message)return;const ef=require('../core/engine-font.cjs');if(message.probe&&ef.uiFace(message.face))return;if(ef.engineDefault?.(message)){this.gal?.hooks?.trace?.('engine font ignored: '+message.face+' '+message.size+'px is the engine default (no font set on that layer)');return;}const rank=ef.rank(message);
   if(this.engineFontSeen&&this.engineFontSeen.pid===this.gamePid&&this.engineFontSeen.rank>rank)return;
   this.engineFontSeen={pid:this.gamePid,rank,message};if(!message.scanned)this.fonts?.note?.(message.probe?'probe':'engine',{face:String(message.face||''),engine:String(message.engine||''),size:message.size||0});
-  if(message.probe&&!message.remembered&&g.hooks)require('../core/engine-learned.cjs').keepFont(g.hooks,message);
+  if((message.own||message.probe&&!message.remembered)&&g.hooks)require('../core/engine-learned.cjs').keepFont(g.hooks,message);
   if(g.preferences?.japaneseFontSource==='user')return;this.applyEngineFont(message);}catch{}}
  /* the face the probe named in an earlier start of this exe, until something says one in this start (here and services/self-check-live.cjs applyLayer) */
  recallFont(){try{const h=this.gal?.hooks;if(!h||!this.gamePid||this.engineFontSeen?.pid===this.gamePid)return;const m=require('../core/engine-learned.cjs').font(h);if(m)this.engineFont(m);}catch{}}
