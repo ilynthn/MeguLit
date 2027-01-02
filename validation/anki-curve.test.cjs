@@ -22,11 +22,13 @@ function rig(t, { on = false } = {}) {
   };
   const fetcher = async (_url, options) => {
     const { action, params } = JSON.parse(options.body); let result = null, error = null;
-    if (action === 'getActiveProfile') result = anki.profile;
+    if (params?.profile !== undefined && params.profile !== anki.profile) error = 'megulit: another profile is open';
+    else if (action === 'getActiveProfile') result = anki.profile;
     else if (action === 'getMediaDirPath') result = path.join(base, anki.profile, 'collection.media');
     else if (action === 'megulitCurve' && anki.loaded) {
       if (params.on !== undefined) { anki.writes.push(params.on); if (anki.fail) error = 'database is locked'; else anki.on = params.on; }
       result = { supported: anki.supported, on: anki.on };
+      if (anki.slow && params.on === undefined) { const wait = anki.slow; anki.slow = 0; await new Promise(done => setTimeout(done, wait)); }
     } else if (action === 'deckNames') result = Object.values(anki.decks).map(one => one.name);
     else if (action === 'megulitCurveOwn' && anki.loaded) { if (anki.cut && params.move) { own(params); error = 'cut off'; } else result = own(params); }
     else error = 'unsupported action';
@@ -61,8 +63,60 @@ test('本来就开着的直接显示开，不重写；换一个 Anki 用户各�
   const { anki, curve, look, restart } = rig(t, { on: true });
   await curve().set(true); restart(); assert.equal(await look(), '开,生效'); assert.deepEqual(anki.writes, []);
   assert.deepEqual(curve().get().profiles.Anna, { original: true, done: true });
-  anki.profile = 'Ben'; anki.on = false; assert.equal(await look(), '开,生效');
+  anki.profile = 'Ben'; anki.on = false; assert.equal(await look(), '开,要说明'); assert.deepEqual([anki.writes, confs(anki)], [[], '1,7,101,107,1'], '另一个用户还没点过「好」，什么都不写');
+  assert.equal(await look(curve().set(true)), '开,生效');
   assert.deepEqual(curve().get().profiles.Ben, { original: false, done: true });
+  await curve().set(false); assert.equal(await look(), '关'); anki.profile = 'Anna'; anki.on = true; assert.equal(await look(), '开,生效', 'Ben 关掉的不算到 Anna 头上');
+});
+
+test('页面正在读的时候点关掉：关了就是关了，牌组也放回原来的选项', async t => {
+  const { anki, curve, look, restart } = rig(t);
+  await curve().set(true); restart(); await curve().status(); assert.equal(confs(anki), '1,7,101,107,1');
+  anki.slow = 60; const reading = curve().status(); await new Promise(done => setTimeout(done, 20));
+  await curve().set(false); await reading;
+  assert.deepEqual([anki.on, confs(anki), await look()], [false, '1,7,1,7,1', '关']);
+});
+
+test('算参数时换了 Anki 用户：别人的参数不写进来，换回去再写；问的时候已经换了用户就什么都不写', t => {
+  const { spawnSync } = require('node:child_process'), file = path.join(__dirname, '..', 'core', 'anki-curve-addon.py');
+  const script = `
+import sys, types
+aqt = types.ModuleType("aqt"); aqt.gui_hooks = types.SimpleNamespace(main_window_did_init=[]); sys.modules["aqt"] = aqt
+class AnkiConnect:
+    name = "Anna"
+    def window(self): return types.SimpleNamespace(state="overview", pm=types.SimpleNamespace(name=self.name))
+    def collection(self): return col(self.name)
+connect = types.ModuleType("connect"); connect.AnkiConnect = AnkiConnect; connect.util = types.SimpleNamespace(api=lambda: lambda run: run); sys.modules["connect"] = connect
+code = {"__name__": "addon"}; exec(open(sys.argv[1], encoding="utf8").read(), code)
+writes = []
+def col(name):
+    return types.SimpleNamespace(path=name + ".anki2", decks=types.SimpleNamespace(all=lambda: [{"conf": 9, "id": 5, "dyn": 0}]))
+class Config(types.SimpleNamespace): pass
+preset = lambda: types.SimpleNamespace(id=9, name=code["PREFIX"] + "Default", config=Config(p=[]))
+state = types.SimpleNamespace(all_config=[types.SimpleNamespace(config=preset(), use_count=1)])
+class Thread:
+    def __init__(self, target=None, daemon=None): pass
+    def start(self): pass
+    def is_alive(self): return False
+code.update(_switch=lambda c, on: True, _look=lambda *a: {}, _state=lambda c, deck=1: state, _reviews=lambda c: 400, _params=lambda one: [], _params_field=lambda one: "p", _write=lambda c, deck, one, on: writes.append((c.path, list(one.config.p))))
+def fit(c, one): code["_work"].setdefault(c.path, {"reviews": 400, "params": None if c.path == "Carl.anki2" else [1.0], "thread": Thread()})
+code["_fit"] = fit
+api = AnkiConnect()
+def ask(name):
+    api.name = name
+    return api.megulitCurveOwn(fit=400, profile=name)
+ask("Anna"); ask("Carl"); print("Carl", ask("Carl").get("fitted"), writes)
+print("Ben", ask("Ben").get("fitted"), writes)
+print("Anna", ask("Anna").get("fitted"), writes)
+api.name = "Ben"
+for call in (lambda: api.megulitCurve(on=True, profile="Anna"), lambda: api.megulitCurveOwn(back={"5": 1}, profile="Anna")):
+    try: call(); print("wrote")
+    except Exception as error: print(error)
+`;
+  const run = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-X', 'utf8', '-c', script, file], { encoding: 'utf8', windowsHide: true });
+  if (run.error?.code === 'ENOENT') return t.skip('没有 Python');
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(run.stdout.trim().split(/\r?\n/), ['Carl None []', 'Ben None []', "Anna 400 [('Anna.anki2', [1.0])]", 'megulit: another profile is open', 'megulit: another profile is open']);
 });
 
 const confs = anki => Object.values(anki.decks).map(one => one.conf).join();

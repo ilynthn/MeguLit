@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 记忆曲线：Anki 自带的 FSRS。AnkiConnect 碰不到这个开关，所以放一个小插件进去（core/anki-curve-addon.py）。
-   - 默认开，但开关管的是用户的整个 Anki：页面上说明过、用户点了「好」或者开始背词（set）之后，才放插件、换开关。
+   - 默认开，但开关管的是用户的整个 Anki：页面上说明过、用户点了「好」（set）之后，才放插件、换开关。没点就照旧背。
+   - 点没点「好」、开还是关，每个 Anki 用户各记各的。
+   - 一次只做一件（line）：页面在读的时候用户关掉，读的那边不会再把它打开。
    - 换之前先记下每个 Anki 用户原来是开是关；已经开着的不写。
    - 关过一次就一直是关的，在 Anki 里自己关掉也算。
    - Anki 重启才会载入插件，在那之前 live 是 false，页面不说已经生效。
@@ -15,6 +17,9 @@ const fs = require('node:fs'), path = require('node:path');
 const { Anki } = require('../core/anki.cjs'), { deckLanguages } = require('../core/anki-deck.cjs'), { legacyNamespace } = require('../web/legacy-data.js'), { cleanV4 } = require('../core/v4-config.cjs');
 const FIRST = 400;
 const KEY = 'anki-curve', NAME = 'megulit_curve', SOURCE = path.join(__dirname, '..', 'core', 'anki-curve-addon.py');
+/* 每次请求都新建一个 AnkiCurve，所以排队的放在外面 */
+let line = Promise.resolve();
+const inLine = run => { const mine = line.then(run); line = mine.catch(() => {}); return mine; };
 const MANIFEST = JSON.stringify({ package: NAME, name: 'MeguLit 记忆曲线' }) + '\n';
 
 class AnkiCurve {
@@ -23,6 +28,9 @@ class AnkiCurve {
   get() { try { return JSON.parse(this.db.prepare('SELECT value FROM meta WHERE key=?').get(KEY)?.value || 'null') || {}; } catch { return {}; } }
   save(change) { const next = { ...this.get(), ...change }; this.db.prepare('INSERT OR REPLACE INTO meta VALUES (?,?)').run(KEY, JSON.stringify(next)); return next; }
   remember(profile, value) { const { profiles = {} } = this.get(); this.save({ profiles: { ...profiles, [profile]: value } }); }
+  /* 这个用户点没点过「好」（agreed），要开还是要关（want，没选过就是开） */
+  choice(profile) { return this.get().choices?.[profile] || {}; }
+  choose(profile, change) { const { choices = {} } = this.get(), next = { ...choices[profile], ...change }; this.save({ choices: { ...choices, [profile]: next } }); return next; }
   /* 每个 Anki 用户一份：decks 牌组 → 原来的选项，moving 记下了还没换好的，reviews 上次算的时候有多少次复习 */
   ours(profile) { return { decks: {}, moving: [], reviews: 0, ...this.get().ours?.[profile] }; }
   keep(profile, value) { const { ours = {} } = this.get(); this.save({ ours: { ...ours, [profile]: value } }); }
@@ -42,8 +50,8 @@ class AnkiCurve {
     }
   }
   /* 插件没载入时是 null */
-  async live(on) {
-    try { return await this.call('megulitCurve', on === undefined ? {} : { on }, { timeout: on === undefined ? 15000 : 120000 }); }
+  async live(profile, on) {
+    try { return await this.call('megulitCurve', { profile, ...(on !== undefined && { on }) }, { timeout: on === undefined ? 15000 : 120000 }); }
     catch (error) { if (/unsupported action|ANKI_UNSUPPORTED/i.test(error.message)) return null; throw error; }
   }
 
@@ -53,7 +61,7 @@ class AnkiCurve {
     const mine = ['tag:megulit*', `tag:${legacyNamespace}*`, `note:"${ankiModel.replace(/([\\"*_:])/g, '\\$1')}"`].join(' or ');
     const ask = async more => {
       const { decks, moving, reviews } = this.ours(profile);
-      const now = await this.call('megulitCurveOwn', { tops, mine, known: Object.keys(decks).filter(id => !moving.includes(id)), fit: Math.max(FIRST, reviews * 2), ...more }, { timeout: 120000 });
+      const now = await this.call('megulitCurveOwn', { profile, tops, mine, known: Object.keys(decks).filter(id => !moving.includes(id)), fit: Math.max(FIRST, reviews * 2), ...more }, { timeout: 120000 });
       if (!now.busy) this.keep(profile, { ...this.ours(profile), personal: now.personal, ...(now.fitted && { reviews: now.fitted }) });
       return now;
     };
@@ -71,23 +79,25 @@ class AnkiCurve {
   async back(profile) {
     const { decks, reviews } = this.ours(profile);
     if (!Object.keys(decks).length) return;
-    const now = await this.call('megulitCurveOwn', { back: decks }, { timeout: 120000 });
+    const now = await this.call('megulitCurveOwn', { profile, back: decks }, { timeout: 120000 });
     if (!now.busy) this.keep(profile, { decks: {}, moving: [], reviews });
   }
 
-  async status() {
+  status() { return inLine(() => this.look()); }
+  set(on) { return inLine(() => this.turn(on)); }
+  async look() {
     const profile = String(await this.call('getActiveProfile') || ''), folder = profile && await this.folder();
     if (!folder) return { available: false };
     const installed = !!this.read(folder, '__init__.py');
-    let state = this.get(), working = false, live = installed ? await this.live() : null, failed = false;
+    let state = this.choice(profile), working = false, live = installed ? await this.live(profile) : null, failed = false;
     if (live && !live.supported) return { available: false };
     if (live) {
-      const known = state.profiles?.[profile];
+      const known = this.get().profiles?.[profile];
       if (live.on) { if (!known) this.remember(profile, { original: true, done: true }); else if (!known.done) this.remember(profile, { ...known, done: true }); }
-      else if (known?.done && state.want !== false) state = this.save({ want: false });
+      else if (known?.done && state.want !== false) state = this.choose(profile, { want: false });
       else if (state.agreed && state.want !== false) {
         this.remember(profile, { original: false, done: false });
-        try { live = await this.live(true); } catch { failed = true; }
+        try { live = await this.live(profile, true); } catch { failed = true; }
         if (live?.on) this.remember(profile, { original: false, done: true }); else failed = true;
       }
     }
@@ -99,20 +109,20 @@ class AnkiCurve {
     if (installed && !live) try { disabled = JSON.parse(this.read(folder, 'meta.json')).disabled === true; } catch {}
     return { available: true, on: on && !disabled, live: !!live?.on, ask: want && !state.agreed && !live?.on, waiting: want && !!state.agreed && !live && !disabled, failed, disabled, personal: !!this.ours(profile).personal, working };
   }
-  async set(on) {
+  async turn(on) {
     const profile = String(await this.call('getActiveProfile') || ''), folder = await this.folder();
     if (!profile || !folder) throw Error('ANKI_UNAVAILABLE');
     if (on) {
       const { profiles: { [profile]: _, ...profiles } = {}, places = [] } = this.get();
       this.save({ places: [...new Set([...places, folder])] });
       this.install(folder);
-      this.save({ want: true, agreed: true, profiles });
+      this.save({ profiles }); this.choose(profile, { want: true, agreed: true });
     } else {
-      const now = this.read(folder, '__init__.py') ? await this.live() : null;
-      if (now?.on && (await this.live(false))?.on !== false) throw Error('ANKI_FAILED');
-      this.save({ want: false, agreed: true });
+      const now = this.read(folder, '__init__.py') ? await this.live(profile) : null;
+      if (now?.on && (await this.live(profile, false))?.on !== false) throw Error('ANKI_FAILED');
+      this.choose(profile, { want: false, agreed: true });
     }
-    return this.status();
+    return this.look();
   }
 }
 /* 卸载 MeguLit 时要删的插件文件夹（services/uninstall.cjs）：记下的位置和 Anki 默认的位置，只认我们自己写的那个 */

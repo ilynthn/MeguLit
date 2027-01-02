@@ -2,26 +2,26 @@
 /* 背词页：勾几副一起背，一个按钮开始。从上到下：在背什么和今天的张数，开始按钮和每天的量，今天有卡的作品，牌组按大类排成几行（点开选）。
    什么都不勾时就背最上面写着的那一副，和 Anki 里点开它一样。牌组怎么分行、怎么勾在 anki-desk-model.js。 */
 import { languageName } from './learning-language.js';
-import { deskOf, everyItem, isOwn, isPicked, own, PACES, paceNumber, rowState, toggle, toggleRow } from './anki-desk-model.js';
+import { deskOf, everyItem, isOwn, isPicked, own, PACES, paceNumber, rowState, spread, toggle, toggleRow } from './anki-desk-model.js';
 const WORDS = {
   zh: { start: '开始背词', due: '待复习', fresh: '新词', clear: '清空', today: '今天已背 {n}', none: '今天没有了', done: '今天的都背完了', later: '{n} 张 {m} 分钟后再来', empty: 'Anki 里还没有卡片，从这副开始', failed: '张数没读出来，再点一下',
     some: '{t} 等 {n} 部', mixed: '{t} 等 {n} 副', works: '共 {n} 部', decks: '共 {n} 副', on: '勾了 {n}', all: '整类一起勾', open: '展开', fold: '收起', search: '搜索牌组', missing: '没有这个牌组', mine: 'MeguLit 制卡用的牌组',
     row: { decks: '我的 Anki 卡组', game: '游戏', manga: '漫画', novel: '小说', video: '影视', news: '新闻', other: '其他', loose: '没分作品的卡' },
-    day: '今天', next: '明天', pace: { none: '只复习', review: '复习为主', even: '均衡', more: '多学新词', own: '自定义' }, newStep: '每天新词', revStep: '每天最多复习', less: '减少', plus: '增加', saving: '正在存到 Anki', saved: '已保存到 Anki', shared: '用「{p}」选项的牌组会一起变',
+    day: '今天', next: '明天', pace: { none: '只复习', review: '复习为主', even: '均衡', more: '多学新词', own: '自定义' }, newStep: '每天新词', revStep: '每天最多复习', less: '减少', plus: '增加', saving: '正在存到 Anki', saved: '已保存到 Anki', shared: '「{t}」也会一起变', sharedMany: '「{t}」等 {n} 副也会一起变',
     curve: '记忆曲线', curveOn: '默认曲线', curveOwn: '按你自己的记录', curveOff: '按默认间隔来排', curveAsk: '点「好」后开启', curveWait: '重启 Anki 后生效', curveFailed: '没能打开，Anki 里没有变', curveDisabled: '在 Anki 的插件里停用了', curveNote: '记忆曲线也会用在你自己的卡组上。到期日不变。随时能关。', curveOk: '好',
     tidy: '整理旧卡', tidyGo: '搬过去', tidyWill: '搬 {n} 张，只换牌组，排期不变', tidyStay: '{n} 张认不出作品，留在原处', tidyNone: '没有要搬的卡', tidyDone: '搬好了，共 {n} 张', tidyBack: '放回去', tidyReturned: '{n} 张放回原处了', tidyKept: '{n} 张你后来挪过，没动', tidyLast: '上次搬了 {n} 张', tidyChanged: '刚才有变化，再看一眼', cards: '{n} 张',
     errors: { ANKI_REVIEWING: '正在背词，结束这一轮再整理', ANKI_TIDY_PROFILE: 'Anki 现在开着的是另一个用户，换回来再放回去', ANKI_TIDY_UNDONE: '这次已经放回去了', ANKI_TIDY_RECORD: '上次搬动的记录读不出来，这次先不动' } },
   en: { start: 'Start studying', due: 'due', fresh: 'new words', clear: 'Clear', today: '{n} done today', none: 'Nothing left today', done: 'All done for today', later: '{n} back in {m} min', empty: 'No cards in Anki yet. Start with this one', failed: 'The counts could not be read; try once more',
     some: '{t} and others, {n} in all', mixed: '{t} and others, {n} in all', works: '{n} in all', decks: '{n} in all', on: '{n} ticked', all: 'Tick the whole group', open: 'Expand', fold: 'Collapse', search: 'Search decks', missing: 'No deck by that name', mine: 'The deck MeguLit adds its cards to',
     row: { decks: 'My Anki decks', game: 'Games', manga: 'Comics', novel: 'Novels', video: 'Shows & films', news: 'News', other: 'Other', loose: 'Cards without a title' },
-    day: 'Today', next: 'Tomorrow', pace: { none: 'Reviews only', review: 'Mostly reviews', even: 'Balanced', more: 'More new words', own: 'Custom' }, newStep: 'New words a day', revStep: 'Reviews a day, at most', less: 'Fewer', plus: 'More', saving: 'Saving to Anki', saved: 'Saved to Anki', shared: 'Every deck using the “{p}” options changes too',
+    day: 'Today', next: 'Tomorrow', pace: { none: 'Reviews only', review: 'Mostly reviews', even: 'Balanced', more: 'More new words', own: 'Custom' }, newStep: 'New words a day', revStep: 'Reviews a day, at most', less: 'Fewer', plus: 'More', saving: 'Saving to Anki', saved: 'Saved to Anki', shared: '“{t}” changes too', sharedMany: '“{t}” and others change too, {n} in all',
     curve: 'Memory curve', curveOn: 'Default curve', curveOwn: 'From your own reviews', curveOff: 'Default intervals', curveAsk: 'On once you press OK', curveWait: 'On after Anki restarts', curveFailed: 'Could not turn it on; Anki is unchanged', curveDisabled: 'Disabled among Anki’s add-ons', curveNote: 'The memory curve also applies to your own decks. Due dates stay as they are. You can turn it off any time.', curveOk: 'OK',
     tidy: 'Sort older cards', tidyGo: 'Move them', tidyWill: 'Moves {n} cards to another deck; their schedule stays', tidyStay: '{n} stay: their title is not known', tidyNone: 'No cards to move', tidyDone: 'Done, {n} cards moved', tidyBack: 'Put them back', tidyReturned: '{n} cards are back where they were', tidyKept: '{n} you moved since then were left alone', tidyLast: 'Last time {n} cards were moved', tidyChanged: 'Something changed just now; please look again', cards: '{n} cards',
     errors: { ANKI_REVIEWING: 'You are in a review; finish it first', ANKI_TIDY_PROFILE: 'Anki is open with another profile; switch back first', ANKI_TIDY_UNDONE: 'These cards are already back', ANKI_TIDY_RECORD: 'The record of the last move cannot be read, so nothing was changed' } },
   ja: { start: '暗記を始める', due: '復習', fresh: '新しい単語', clear: 'すべて外す', today: '今日 {n} 枚', none: '今日の分は終わり', done: '今日の分はすべて終わりました', later: '{n} 枚は {m} 分後', empty: 'Anki にまだカードがありません。まずはこのデッキから', failed: '枚数を読めませんでした。もう一度押してください',
     some: '{t} など {n} 作', mixed: '{t} など {n} 件', works: '全 {n} 作', decks: '全 {n} 件', on: '{n} 件選択', all: 'まとめて選ぶ', open: '開く', fold: '閉じる', search: 'デッキを検索', missing: 'そのデッキはありません', mine: 'MeguLit がカードを追加するデッキ',
     row: { decks: '自分の Anki デッキ', game: 'ゲーム', manga: '漫画', novel: '小説', video: 'アニメ・ドラマ', news: 'ニュース', other: 'その他', loose: '作品に分けていないカード' },
-    day: '今日', next: '明日', pace: { none: '復習だけ', review: '復習中心', even: 'バランス', more: '新しい単語多め', own: 'カスタム' }, newStep: '1日の新しい単語', revStep: '1日の最大復習', less: '減らす', plus: '増やす', saving: 'Anki に保存しています', saved: 'Anki に保存しました', shared: '「{p}」を使うデッキも一緒に変わります',
+    day: '今日', next: '明日', pace: { none: '復習だけ', review: '復習中心', even: 'バランス', more: '新しい単語多め', own: 'カスタム' }, newStep: '1日の新しい単語', revStep: '1日の最大復習', less: '減らす', plus: '増やす', saving: 'Anki に保存しています', saved: 'Anki に保存しました', shared: '「{t}」も一緒に変わります', sharedMany: '「{t}」など {n} 件も一緒に変わります',
     curve: '記憶曲線', curveOn: '標準の曲線', curveOwn: '自分の記録から計算', curveOff: '標準の間隔で出題', curveAsk: '「OK」を押すとオン', curveWait: 'Anki の再起動後に有効', curveFailed: 'オンにできませんでした。Anki はそのままです', curveDisabled: 'Anki のアドオンで無効になっています', curveNote: '記憶曲線は自分のデッキにも一緒に効きます。期限は変わりません。いつでもオフにできます。', curveOk: 'OK',
     tidy: '前のカードを整理', tidyGo: '移動する', tidyWill: '{n} 枚を移動。変わるのはデッキだけで、予定はそのまま', tidyStay: '{n} 枚は作品が分からないのでそのまま', tidyNone: '移動するカードはありません', tidyDone: '{n} 枚を移動しました', tidyBack: '元に戻す', tidyReturned: '{n} 枚を元に戻しました', tidyKept: '{n} 枚はあとで移動されていたので、そのままです', tidyLast: '前回は {n} 枚を移動', tidyChanged: '内容が変わりました。もう一度ご確認ください', cards: '{n} 枚',
     errors: { ANKI_REVIEWING: '暗記の途中です。終えてから整理してください', ANKI_TIDY_PROFILE: 'Anki で別のユーザーが開いています。戻してからもう一度', ANKI_TIDY_UNDONE: 'もう元に戻してあります', ANKI_TIDY_RECORD: '前回の記録を読めないため、何も変更していません' } }
@@ -39,6 +39,8 @@ const covers = new Map(), asked = new Set();
 
 /* status：anki_status。view：勾了什么、张数，换页回来还在。play：自动播放的两项。start({deck} 或 {decks}) 开始；changed() 重读整页 */
 export function drawDeckList(host, { api, esc, locale, status, view, play, press, start, changed }) {
+  /* 重画之前，上一份里改了还没存的先存 */
+  view.flush?.(); view.flush = null;
   const w = WORDS[locale] || WORDS.zh, esa = text => esc(String(text ?? ''));
   const desk = deskOf(status, view.places || {}, read(LAST, '')), items = everyItem(desk), byPick = new Map(items.map(item => [item.pick, item]));
   const several = desk.tongues.length > 1;
@@ -170,13 +172,18 @@ export function drawDeckList(host, { api, esc, locale, status, view, play, press
 
   /* ---- 接下来几天、每天的量 ---- */
   const paces = (() => { try { return JSON.parse(read(PACE, '{}')) || {}; } catch { return {}; } })();
-  let look = null, asking = 0, saving = 0;
+  /* stale：换了勾选，新的那几副还没问到，旧的数字先不能改 */
+  let look = null, stale = false, asking = 0, saving = 0, pending = null, waiting = 0, said = '';
   const keyOf = limits => limits.map(one => one.deck).join('\n'), paceOf = () => paces[keyOf(look.limits)] ||= { mode: 'own' };
   const newNow = () => Math.max(0, ...look.limits.map(one => one.newPerDay)), revNow = () => Math.max(0, ...look.limits.map(one => one.revPerDay));
   const wanted = mode => paceNumber(PACES.find(([key]) => key === mode)[1], look.today);
-  const note = text => { box.querySelector('.ad-saved').innerHTML = [].concat(text).filter(Boolean).map(one => `<span>${esc(one)}</span>`).join(''); };
+  /* 没勾、但用同一份选项的牌组：改了数字也会跟着变，所以一直写在旁边。隐藏了的作品算在内，不写名字 */
+  const affected = () => [...new Set((look?.limits || []).flatMap(one => one.others || []))].filter(deck => desk.listed.includes(deck) || view.places?.[deck]?.hidden);
+  const named = () => affected().filter(deck => desk.listed.includes(deck));
+  const sharedText = names => names.length ? fill(names.length > 1 ? w.sharedMany : w.shared, { t: names[0].split('::').pop(), n: names.length }) : '';
+  function note(text = said) { said = text; box.querySelector('.ad-saved').innerHTML = [said, sharedText(named())].filter(Boolean).map(one => `<span>${esc(one)}</span>`).join(''); }
   function paintLook() {
-    box.hidden = !look?.limits?.length;
+    box.hidden = !look?.limits?.length; box.inert = stale;
     const days = $('[data-days]'), list = look?.days || [], due = total()?.due || 0, top = Math.max(due, ...list, 1);
     days.hidden = !list.some(Boolean) && !due;
     if (!days.hidden) days.innerHTML = [due, ...list].map((n, i) => { const date = new Date(); date.setDate(date.getDate() + i); return `<span${i ? '' : ' class="is-today"'}><b>${n}</b><i style="height:${Math.max(4, Math.round(n / top * 44))}px"></i>${esc(i ? i === 1 ? w.next : date.toLocaleDateString(locale, { weekday: 'short' }) : w.day)}</span>`; }).join('');
@@ -184,81 +191,113 @@ export function drawDeckList(host, { api, esc, locale, status, view, play, press
     const pace = paceOf();
     for (const button of box.querySelectorAll('[data-do=pace]')) { const mode = button.dataset.value; button.setAttribute('aria-checked', String(mode === pace.mode)); button.querySelector('b').textContent = mode === 'own' ? pace.mode === 'own' ? newNow() : pace.own ?? '' : wanted(mode); }
     for (const [query, value] of [['[data-new]', newNow()], ['[data-rev]', revNow()]]) if (box.querySelector(query) !== document.activeElement) box.querySelector(query).value = value;
-    box.querySelector('.ad-steps').title = look.limits.map(one => fill(w.shared, { p: one.preset })).join('　');
+    note(); box.querySelector('.ad-saved').title = named().join('　');
   }
-  /* 只动新词数（或者用户自己改的复习上限），存在 Anki 那副牌组用的选项里 */
-  async function save(change) {
-    const limits = look.limits, pace = paceOf(), ticket = ++saving;
-    note(w.saving);
+  /* 改了的数停手半秒再存，存的是改的时候那几副（limits），之后再勾别的也不会写错地方。
+     换勾选、开始背词、重画之前先存完（flush）；一次一份地写（view.writing） */
+  const later = () => { pending = { limits: look.limits, pace: paceOf() }; clearTimeout(waiting); waiting = setTimeout(flush, 500); };
+  function flush() {
+    clearTimeout(waiting);
+    if (pending) { const task = pending; pending = null; view.writing = Promise.resolve(view.writing).then(() => save(task)); }
+    return view.writing;
+  }
+  /* 只写真的变了的那几份，存在 Anki 那副牌组用的选项里 */
+  async function save({ limits, pace }) {
+    const here = () => !old() && !stale && look?.limits === limits;
+    if (here()) note(w.saving);
     try {
-      for (const one of limits) { const next = await api('anki_deck_limits', { deck: one.deck, newPerDay: change.new ?? one.newPerDay, revPerDay: change.rev ?? one.revPerDay }); one.newPerDay = next?.newPerDay ?? one.newPerDay; one.revPerDay = next?.revPerDay ?? one.revPerDay; }
-      pace.wrote = newNow(); keep(PACE, JSON.stringify(paces));
-      if (ticket !== saving || old()) return;
-      note([w.saved, ...new Set(limits.map(one => one.preset && fill(w.shared, { p: one.preset })))]);
-      const next = await api('anki_status');
-      if (ticket !== saving || old() || !next?.connected) return;
-      Object.assign(status, next); view.total = next.mix;
-      const fresh = deskOf(status, view.places || {}, read(LAST, ''));
-      Object.assign(desk, { numbers: fresh.numbers, any: fresh.any });
-      for (const row of rows) { const now = fresh.rows.find(one => one.id === row.id); if (now) { const old = at(host, 'row', row.id)[0]?.querySelector('.ad-open .ad-nums'); if (old) old.outerHTML = nums(now); } }
-      for (const item of everyItem(fresh)) for (const el of at(host, 'pick', item.pick)) { const old = el.querySelector('.ad-nums'); if (old) old.outerHTML = nums(item); }
-      paintNumbers();
-    } catch (error) { note(''); view.failed(error); }
-    paintLook();
+      for (const one of limits) {
+        const to = { newPerDay: one.newPerDay, revPerDay: one.revPerDay };
+        if (to.newPerDay === one.stored.newPerDay && to.revPerDay === one.stored.revPerDay) continue;
+        const next = await api('anki_deck_limits', { deck: one.deck, presetId: one.presetId, ...to });
+        for (const key of ['newPerDay', 'revPerDay']) { one.stored[key] = next?.[key] ?? to[key]; if (one[key] === to[key]) one[key] = one.stored[key]; }
+      }
+      pace.wrote = Math.max(0, ...limits.map(one => one.stored.newPerDay)); keep(PACE, JSON.stringify(paces));
+      if (here()) note(w.saved);
+      if (!old() && !pending) recount();
+    } catch (error) {
+      /* 没存进去的退回 Anki 里的数，不显示没生效的 */
+      if (!pending) { for (const one of limits) Object.assign(one, one.stored); pace.mode = 'own'; }
+      if (here()) note('');
+      view.failed(error);
+    }
+    if (here()) paintLook();
   }
-  let waiting = 0;
-  const later = change => { clearTimeout(waiting); waiting = setTimeout(() => save(change), 500); };
+  async function recount() {
+    const ticket = ++saving, before = asking, next = await api('anki_status').catch(() => null);
+    if (ticket !== saving || old() || !next?.connected) return;
+    Object.assign(status, next);
+    /* 这期间又勾了别的：那边的张数由 ask 来写 */
+    if (before === asking) view.total = next.mix;
+    const fresh = deskOf(status, view.places || {}, read(LAST, ''));
+    Object.assign(desk, { numbers: fresh.numbers, any: fresh.any });
+    for (const row of rows) { const now = fresh.rows.find(one => one.id === row.id); if (now) { const old = at(host, 'row', row.id)[0]?.querySelector('.ad-open .ad-nums'); if (old) old.outerHTML = nums(now); } }
+    for (const item of everyItem(fresh)) for (const el of at(host, 'pick', item.pick)) { const old = el.querySelector('.ad-nums'); if (old) old.outerHTML = nums(item); }
+    paintNumbers(); paintLook();
+  }
+  /* 原来的数不一样的几副不抹平：都从用户自己定的那些数算起 */
+  function put(key, n) {
+    const { limits } = look, { each = {} } = paceOf(), before = limits.map(one => key === 'newPerDay' ? each[one.deck] ?? one.stored.newPerDay : one.was);
+    spread(before, n).forEach((value, i) => { limits[i][key] = value; });
+  }
   function choose(mode) {
     const pace = paceOf();
     if (pace.mode === 'own') pace.own = newNow();
     pace.mode = mode;
-    const n = mode === 'own' ? pace.own ?? newNow() : wanted(mode);
-    for (const one of look.limits) one.newPerDay = n;
-    paintLook(); later({ new: n });
+    put('newPerDay', mode === 'own' ? pace.own ?? newNow() : wanted(mode));
+    paintLook(); later();
   }
   function edit(key, value) {
     const input = box.querySelector(`[data-${key}]`), n = Math.max(0, Math.min(Number(input.max), Math.round(Number(value)) || 0));
     input.value = n;
-    for (const one of look.limits) one[key === 'new' ? 'newPerDay' : 'revPerDay'] = n;
+    put(key === 'new' ? 'newPerDay' : 'revPerDay', n);
     if (key === 'new') { const pace = paceOf(); pace.mode = 'own'; pace.own = n; }
-    paintLook(); later({ [key]: n });
+    paintLook(); later();
   }
   /* 张数和几天的量都按勾了的那几副重新问 Anki；问到之前先留着旧的 */
   async function ask({ counts = true } = {}) {
     const ticket = ++asking, decks = scope(), single = !view.picks.size;
     if (!decks.length) return;
     view.asking = counts;
+    await flush();
+    if (ticket !== asking || old()) return;
     const fetched = counts ? api('anki_mix', { decks: [...view.picks] }).catch(error => ({ decks, reason: String(error?.message || error) })) : null;
     const ahead = api('anki_outlook', { decks, single }).catch(() => null);
     if (fetched) { const next = await fetched; if (ticket !== asking || old()) return; view.asking = false; view.total = next; paintNumbers(); }
     const next = await ahead;
     if (ticket !== asking || old()) return;
-    look = next?.limits ? next : null;
+    look = next?.limits ? next : null; stale = false; said = '';
+    for (const one of look?.limits || []) { one.stored = { newPerDay: one.newPerDay, revPerDay: one.revPerDay }; one.was = one.revPerDay; }
     paintLook();
     if (!look?.limits.length) return;
-    /* 选了比例的，到了新的一天按当天的量更新。用户在 Anki 里自己改过数，就听用户的 */
-    const pace = paceOf();
-    if (pace.mode !== 'own' && newNow() !== wanted(pace.mode)) { if (pace.wrote === newNow()) choose(pace.mode); else { pace.mode = 'own'; pace.own = newNow(); keep(PACE, JSON.stringify(paces)); paintLook(); } }
+    /* 选了比例的，到了新的一天按当天的量更新。会带着没勾的牌组一起变的，等用户自己点；用户在 Anki 里自己改过数，就听用户的 */
+    const pace = paceOf(), keepOwn = () => { pace.each = Object.fromEntries(look.limits.map(one => [one.deck, one.newPerDay])); };
+    if (pace.mode === 'own') keepOwn();
+    else if (newNow() !== wanted(pace.mode)) { if (pace.wrote === newNow() && !affected().length) choose(pace.mode); else { pace.mode = 'own'; pace.own = newNow(); keepOwn(); keep(PACE, JSON.stringify(paces)); paintLook(); } }
   }
 
-  /* ---- 记忆曲线：开关管整个 Anki，头一次说明过、点了「好」或者开始背词才真的动 ---- */
+  /* ---- 记忆曲线：开关管整个 Anki，头一次说明过、点了「好」才真的动；没点就照旧背 ---- */
+  /* 晚回来的旧回答不盖掉新的（view.curveAsked） */
   function paintCurve() {
     const now = view.curve, place = $('[data-curve]');
     place.hidden = !now?.available; $('[data-curve-note]').hidden = !now?.available || !now.ask;
     if (place.hidden) return;
     const button = place.querySelector('button');
-    button.setAttribute('aria-checked', String(!!now.on)); button.disabled = !!view.turning || !!now.disabled;
+    button.setAttribute('aria-checked', String(!!now.on)); button.disabled = !!view.turning || !!now.disabled; $('[data-do=curve-ok]').disabled = !!view.turning;
     place.classList.toggle('is-waiting', !!now.on && !now.live);
     place.querySelector('p').textContent = now.disabled ? w.curveDisabled : now.failed ? w.curveFailed : now.ask ? w.curveAsk : now.waiting ? w.curveWait : now.live ? now.personal ? w.curveOwn : w.curveOn : w.curveOff;
   }
   async function turn(on) {
-    view.turning = true; paintCurve();
+    if (view.turning) return;
+    view.turning = true; view.curveAsked = {}; paintCurve();
     try { view.curve = await api('anki_curve_set', { on }); } catch (error) { if (!old()) view.failed(error); }
     view.turning = false;
     if (!old()) paintCurve();
   }
   async function loadCurve() {
-    try { view.curve = await api('anki_curve'); } catch { view.curve = null; }
+    const mine = view.curveAsked = {}, now = await api('anki_curve').catch(() => null);
+    if (view.curveAsked !== mine) return;
+    view.curve = now;
     if (old()) return;
     paintCurve();
     /* Anki 在另一个线程里算，还停在这一页就过几秒再问 */
@@ -314,28 +353,29 @@ export function drawDeckList(host, { api, esc, locale, status, view, play, press
   const run = {
     curve: () => turn(!view.curve.on),
     'curve-ok': () => turn(true),
-    start: async () => { if (view.curve?.ask) await turn(true); return view.picks.size ? start({ decks: [...view.picks] }, begin) : start({ deck: desk.first }, begin); },
+    start: async () => { begin.disabled = true; await flush(); return view.picks.size ? start({ decks: [...view.picks] }, begin) : start({ deck: desk.first }, begin); },
     clear: () => picked(new Set()),
     all: id => { const row = rows.find(one => one.id === id); if (row.items.length || row.pick) picked(toggleRow(view.picks, row)); },
     open: id => { view.row = view.row === id ? '' : id; keep(OPEN, view.row); slide(() => showRow(view.row)); },
     twist: path => { if (!view.open.delete(path)) view.open.add(path); const row = rows.find(one => one.id === 'decks'); $('[data-found]').innerHTML = decksHTML(row); paintPicks(); at(host, 'value', path).find(one => one.dataset.do === 'twist')?.focus({ preventScroll: true }); },
-    pace: mode => look && choose(mode),
+    pace: mode => look && !stale && choose(mode),
     tidy: () => loadTidy('anki_tidy_apply', { token: tidy.data.token }),
     'tidy-back': () => loadTidy('anki_tidy_undo', { id: tidy.data.undo.id })
   };
-  function picked(next) { view.picks = next; begin.disabled = false; paintPicks(); paintNumbers(); ask(); }
+  function picked(next) { view.picks = next; begin.disabled = false; flush(); stale = true; paintPicks(); paintNumbers(); paintLook(); ask(); }
   host.onclick = event => {
     const button = event.target.closest?.('button');
     if (!button || button.disabled) return;
-    if (button.dataset.step) { const input = box.querySelector(`[data-${button.dataset.step}]`); if (look) edit(button.dataset.step, (Number(input.value) || 0) + Number(button.dataset.d) * (button.dataset.step === 'new' ? 5 : 50)); }
+    if (button.dataset.step) { const input = box.querySelector(`[data-${button.dataset.step}]`); if (look && !stale) edit(button.dataset.step, (Number(input.value) || 0) + Number(button.dataset.d) * (button.dataset.step === 'new' ? 5 : 50)); }
     else if (button.dataset.pick) picked(toggle(desk, view.picks, button.dataset.pick));
     else if (button !== begin) run[button.dataset.do]?.(button.dataset.value);
   };
   /* 键盘和点击都直接开始 */
   begin.onclick = event => { event.stopPropagation?.(); return run.start(); };
-  for (const key of ['new', 'rev']) { const input = box.querySelector(`[data-${key}]`); input.onchange = () => look && edit(key, input.value); }
+  for (const key of ['new', 'rev']) { const input = box.querySelector(`[data-${key}]`); input.onchange = () => look && !stale && edit(key, input.value); }
   if (globalThis.ResizeObserver) { view.watch?.disconnect(); view.watch = new ResizeObserver(layStrip); view.watch.observe(strip); }
 
+  view.flush = flush;
   view.row ??= read(OPEN, '');
   if (view.tidy) { Object.assign(tidy, view.tidy); view.tidy = null; }
   host.classList.add('is-set');

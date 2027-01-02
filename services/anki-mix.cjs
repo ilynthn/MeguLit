@@ -8,13 +8,15 @@
    or on a phone meanwhile is simply no longer in it.
    - learning cards come back when their time is up; up to 20 minutes early when nothing else is left, as in Anki
    - then reviews, the longest overdue first, with the new cards spread between them, one work after the other
-   - new cards and reviews a day are counted over the whole selection, with the limits of its top deck; a deck below it whose own limit
-     is smaller keeps that one for its new cards */
+   - new cards and reviews a day are counted over the whole selection, with the limits of its top deck; a deck below it whose own limits
+     are smaller keeps those. Learning steps of a day or more count as reviews, as in Anki */
 const {named,inDeck}=require('./anki-tidy.cjs');
 const AHEAD=1200,KEY='anki-mix';
 /* 「X::」 is the cards lying in X itself, without the decks below it: no deck in Anki can have such a name */
 const alone=deck=>deck.endsWith('::'),nameOf=deck=>alone(deck)?deck.slice(0,-2):deck;
 const within=deck=>alone(deck)?'('+inDeck(nameOf(deck))+')':named('deck',deck);
+/* the decks a review of the ticked ones goes through */
+const under=(chosen,all)=>all.filter(deck=>chosen.some(top=>alone(top)?deck===nameOf(top):deck===top||deck.startsWith(top+'::')));
 const OVERDUE=['prop:due<=-30','prop:due>-30 prop:due<=-7','prop:due>-7 prop:due<0','prop:due=0'];
 
 /* the same order all day, another one tomorrow */
@@ -52,31 +54,44 @@ class AnkiMix{
   const all=await this.call('deckNames'),chosen=this.chosen(decks,all);
   const empty={decks:chosen,learning:[],later:null,reviews:[],fresh:[],due:0,new:0};
   if(!chosen.length)return empty;
-  const units=all.filter(deck=>chosen.some(top=>alone(top)?deck===nameOf(top):deck===top||deck.startsWith(top+'::'))),tops=[...new Set(chosen.map(deck=>deck.split('::')[0]))].filter(deck=>all.includes(deck));
+  const units=under(chosen,all),tops=[...new Set(chosen.map(deck=>deck.split('::')[0]))].filter(deck=>all.includes(deck));
   const scope='('+chosen.map(within).join(' OR ')+')',open=' -is:suspended -is:buried'+this.hidden(),find=query=>['findCards',{query}];
   const configs=await this.many([...tops,...units].map(deck=>['getDeckConfig',{deck}])),configOf=new Map(units.map((deck,i)=>[deck,configs[tops.length+i]||{}]));
   const limit=key=>Math.max(...configs.slice(0,tops.length).map(c=>Number(c?.[key]?.perDay)||0));
+  const revOf=deck=>Number(configOf.get(deck).rev?.perDay)||0,small=units.filter(deck=>revOf(deck)<limit('rev')),smallAt=3+OVERDUE.length+units.length*2;
   const found=await this.many([
    find(scope+' is:learn'+open),find(scope+' introduced:1'),find(scope+' rated:1 -introduced:1'),
    ...OVERDUE.map(days=>find(scope+' is:review -is:learn '+days+open)),
-   ...units.flatMap(deck=>[find(inDeck(deck)+' is:new'+open),find(inDeck(deck)+' introduced:1')])]);
+   ...units.flatMap(deck=>[find(inDeck(deck)+' is:new'+open),find(inDeck(deck)+' introduced:1')]),
+   ...small.flatMap(deck=>[find(inDeck(deck)+' is:due'+open),find(inDeck(deck)+' rated:1 -introduced:1')])]);
   const [learnIds,,reviewed]=found,firsts=await this.firsts([...new Set(found[1])]),introduced=found[1].filter(id=>firsts.has(id)),day=Math.floor(this.now()/86400000),seconds=this.now()/1000;
   const learn=(await this.infos(learnIds)).filter(card=>card.cardId);
   /* queue 1: due at a second. queue 3: a step of a day or more, due like a review */
   const timed=learn.filter(card=>card.queue===1).sort((a,b)=>a.due-b.due),ready=timed.filter(card=>card.due<=seconds+AHEAD);
   const dayDue=learn.some(card=>card.queue===3)?new Set(await this.call('findCards',{query:scope+' is:learn is:due'+open})):new Set();
-  let daily=learn.filter(card=>card.queue===3&&dayDue.has(card.cardId)).map(card=>card.cardId);
-  let reviews=found.slice(3,3+OVERDUE.length).flatMap(ids=>shuffled(ids,day));
-  let fresh=units.map((deck,i)=>({deck,ids:[...found[3+OVERDUE.length+i*2]].sort((a,b)=>a-b),done:found[4+OVERDUE.length+i*2].filter(id=>firsts.has(id)).length,perDay:Number(configOf.get(deck).new?.perDay)||0}));
-  ({daily,reviews,fresh}=await this.apart(timed,daily,reviews,fresh,configOf,scope,open));
+  const dailyDue=learn.filter(card=>card.queue===3&&dayDue.has(card.cardId)).map(card=>card.cardId);
+  const reviewsDue=found.slice(3,3+OVERDUE.length).flatMap(ids=>shuffled(ids,day));
+  const freshIn=units.map((deck,i)=>({deck,ids:[...found[3+OVERDUE.length+i*2]].sort((a,b)=>a-b),done:found[4+OVERDUE.length+i*2].filter(id=>firsts.has(id)).length,perDay:Number(configOf.get(deck).new?.perDay)||0}));
+  const take=await this.apart(timed,[...dailyDue,...reviewsDue,...freshIn.flatMap(unit=>unit.ids)],configOf,scope,open);
   const reviewsLeft=Math.max(0,limit('rev')-reviewed.length-(found[1].length-introduced.length));
-  daily=daily.slice(0,reviewsLeft);reviews=reviews.slice(0,reviewsLeft-daily.length);
+  const smallOf=new Map(small.flatMap((deck,i)=>found[smallAt+i*2].map(id=>[id,deck]))),leftIn=new Map(small.map((deck,i)=>[deck,revOf(deck)-found[smallAt+1+i*2].length]));
+  const gather=(ids,most,flag)=>{
+   const out=[];
+   for(const id of ids){
+    if(out.length>=most)break;
+    const deck=smallOf.get(id);if(deck&&leftIn.get(deck)<=0||!take(id,flag))continue;
+    if(deck)leftIn.set(deck,leftIn.get(deck)-1);out.push(id);
+   }
+   return out;
+  };
+  const daily=gather(dailyDue,reviewsLeft,c=>c.buryInterdayLearning),reviews=gather(reviewsDue,reviewsLeft-daily.length,c=>c.rev?.bury);
   /* Anki gives no new card once the reviews of the day are used up */
   const room=Math.min(Math.max(0,limit('new')-introduced.length),reviewsLeft-daily.length-reviews.length);
-  const next=[],queues=fresh.map(unit=>({done:unit.done,ids:unit.ids.slice(0,Math.max(0,unit.perDay-unit.done))}));
+  const next=[],queues=freshIn.map(unit=>({...unit,left:Math.min(unit.perDay-unit.done,leftIn.get(unit.deck)??Infinity)}));
   while(next.length<room){
-   const unit=queues.filter(q=>q.ids.length).sort((a,b)=>a.done-b.done)[0];if(!unit)break;
-   next.push(unit.ids.shift());unit.done++;
+   const unit=queues.filter(q=>q.ids.length&&q.left>0).sort((a,b)=>a.done-b.done)[0];if(!unit)break;
+   const id=unit.ids.shift();if(!take(id,c=>c.new?.bury))continue;
+   next.push(id);unit.done++;unit.left--;
   }
   return {decks:chosen,learning:ready,later:timed[ready.length]?{at:timed[ready.length].due*1000,count:timed.length-ready.length}:null,
    reviews:[...daily,...reviews],fresh:next,due:ready.length+daily.length+reviews.length,new:next.length};
@@ -91,24 +106,22 @@ class AnkiMix{
  }
  async infos(ids){const out=[];for(let i=0;i<ids.length;i+=200)out.push(...await this.call('cardsInfo',{cards:ids.slice(i,i+200)}));return out;}
  /* Two cards of one note on one day: Anki puts the second off when the deck's options say so (new.bury, rev.bury), and only once the first
-    is answered. Left out of the plan from the start, the number on the page is the number of cards that come. */
- async apart(timed,daily,reviews,fresh,configOf,scope,open){
-  const ids=[...daily,...reviews,...fresh.flatMap(unit=>unit.ids)];
-  if(![...configOf.values()].some(c=>c.new?.bury||c.rev?.bury||c.buryInterdayLearning))return {daily,reviews,fresh};
+    is answered. Left out of the plan from the start, the number on the page is the number of cards that come.
+    → take(id,flag): may this card come today; a card that does holds back the others of its note. Ask only for cards the day has room for. */
+ async apart(timed,ids,configOf,scope,open){
+  if(![...configOf.values()].some(c=>c.new?.bury||c.rev?.bury||c.buryInterdayLearning))return ()=>true;
   const notes=await this.call('findNotes',{query:scope+' (is:due OR is:learn OR is:new)'+open});
   const noteOf=new Map(),siblings=[];
   for(let i=0;i<notes.length;i+=500)for(const note of await this.call('notesInfo',{notes:notes.slice(i,i+500)}))if(note.cards?.length>1)siblings.push(note);
   for(const note of siblings)for(const card of note.cards)noteOf.set(card,note.noteId);
-  if(!noteOf.size)return {daily,reviews,fresh};
+  if(!noteOf.size)return ()=>true;
   const seen=new Set(timed.map(card=>card.note)),mine=ids.filter(id=>noteOf.has(id)),deckOf=new Map();
   for(const card of await this.infos(mine))deckOf.set(card.cardId,card.deckName);
-  const keep=(list,flag)=>list.filter(id=>{
+  return (id,flag)=>{
    const note=noteOf.get(id);if(!note)return true;
-   const again=seen.has(note);seen.add(note);
-   return !(again&&flag(configOf.get(deckOf.get(id))||{}));
-  });
-  daily=keep(daily,c=>c.buryInterdayLearning);reviews=keep(reviews,c=>c.rev?.bury);
-  return {daily,reviews,fresh:fresh.map(unit=>({...unit,ids:keep(unit.ids,c=>c.new?.bury)}))};
+   if(seen.has(note)&&flag(configOf.get(deckOf.get(id))||{}))return false;
+   seen.add(note);return true;
+  };
  }
  /* for the page: the ticked decks and what a review of them holds right now */
  async counts(){
@@ -116,16 +129,19 @@ class AnkiMix{
   const plan=await this.plan(decks);return {decks:plan.decks,due:plan.due,new:plan.new,...(plan.later?{later:plan.later}:{})};
  }
  /* beside the start button: the cards already due on each of the next days as things stand, how many reviews today holds in all (done and
-    to do, the same all day), and the options the daily numbers are kept in. single: one deck nothing is ticked with, reviewed by Anki's own reviewer */
+    to do, the same all day), and the options the daily numbers are kept in, with the decks outside the selection that use the same
+    options (others, the topmost of each): a changed number changes those too. single: one deck nothing is ticked with, reviewed by Anki's own reviewer */
  async outlook(decks,{single=false}={}){
   const all=await this.call('deckNames'),chosen=this.chosen((Array.isArray(decks)?decks:[]).filter(deck=>typeof deck==='string'),all);
   if(!chosen.length)return {decks:[],days:[],today:0,limits:[]};
   const scope='('+chosen.map(within).join(' OR ')+')',open=' -is:suspended'+this.hidden(),find=query=>['findCards',{query:scope+query}];
   /* several decks share the numbers of their top decks (plan); a deck alone goes through Anki with its own */
   const keepers=!single?[...new Set(chosen.map(deck=>nameOf(deck).split('::')[0]))].filter(deck=>all.includes(deck)):chosen.map(nameOf);
-  const answers=await this.many([...[1,2,3,4,5,6].map(day=>find(' prop:due='+day+open)),find(' is:review -is:learn prop:due<=0 -is:buried'+open),find(' rated:1 -introduced:1'),...keepers.map(deck=>['getDeckConfig',{deck}])]);
+  const answers=await this.many([...[1,2,3,4,5,6].map(day=>find(' prop:due='+day+open)),find(' is:review -is:learn prop:due<=0 -is:buried'+open),find(' rated:1 -introduced:1'),...[...keepers,...all].map(deck=>['getDeckConfig',{deck}])]);
+  const mine=new Set(under(chosen,all)),presets=answers.slice(8+keepers.length);
+  const sharing=id=>{const decks=all.filter((deck,i)=>!mine.has(deck)&&presets[i]?.id===id);return decks.filter(deck=>!decks.some(top=>deck.startsWith(top+'::')));};
   const limits=new Map();
-  for(const [i,deck] of keepers.entries()){const c=answers[8+i];if(c&&!limits.has(c.id))limits.set(c.id,{deck,preset:String(c.name||''),newPerDay:Number(c.new?.perDay)||0,revPerDay:Number(c.rev?.perDay)||0});}
+  for(const [i,deck] of keepers.entries()){const c=answers[8+i];if(c&&!limits.has(c.id))limits.set(c.id,{deck,preset:String(c.name||''),presetId:c.id,others:sharing(c.id),newPerDay:Number(c.new?.perDay)||0,revPerDay:Number(c.rev?.perDay)||0});}
   return {decks:chosen,days:answers.slice(0,6).map(ids=>ids.length),today:new Set([...answers[6],...answers[7]]).size,limits:[...limits.values()]};
  }
  async start(decks){

@@ -112,12 +112,13 @@ class AnkiDecks {
     try { await this.call('importPackage', { path: file }, { timeout: IMPORT_MS }); } catch (error) { failure = error; }
     await this.answering();
     if ((await this.account.current())?.profile !== open.profile) throw problem('ANKI_PROFILE_CHANGED');
-    const after = await all(), fresh = after.filter(note => !before.has(note)), still = new Set(after);
+    /* 导入这段时间用户也可能在制卡：只数、只删这个包里的（编号不会被 Anki 换掉，见 compare） */
+    const after = await all(), fresh = after.filter(note => !before.has(note) && pack.noteIds.has(note)), still = new Set(after);
     if (fresh.length < pack.guids.size) {
-      await this.undo(fresh.filter(note => pack.noteIds.has(note)), pack, decksBefore);
+      await this.undo(fresh, pack, decksBefore);
       throw problem('DECK_IMPORT_FAILED', { message: failure?.message || `${fresh.length}/${pack.guids.size}` });
     }
-    const ours = fresh.find(note => pack.noteIds.has(note));
+    const ours = fresh[0];
     if (id && ours) this.remember(open.profile, id, ours);
     if ([...before].some(note => !still.has(note))) throw problem('ANKI_NOTES_MISSING', { message: backup.file });
     return { notes: pack.guids.size, cards: pack.cards, profile: open.profile };
@@ -144,4 +145,5 @@ class AnkiDecks {
     return { opened: true, focused: false, shortcut: 'overview' };
   }
 }
-module.exports = { AnkiDecks, catalog, find };
+const importing = () => !!job;
+module.exports = { AnkiDecks, catalog, find, importing };

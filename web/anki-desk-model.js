@@ -91,4 +91,6 @@ export function toggleRow(picks, row) {
 
 /* 每天新词跟着今天的复习量走。今天的复习量按至少 40 算，刚开始时才有词可背 */
 export const PACES = [['none', 0], ['review', 4], ['even', 3], ['more', 2]];
+/* 几份选项一起改成总数 n。总数看最大的那份：它改成 n，比它小的只在超过 n 时才压下来，各自的差别留着 */
+export const spread = (before, n) => { const top = Math.max(...before); return before.map(one => one === top ? n : Math.min(one, n)); };
 export const paceNumber = (ratio, today) => ratio ? Math.round(Math.max(today, 40) / ratio) : 0;

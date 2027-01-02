@@ -143,9 +143,29 @@ test('接下来几天的量来自 Anki 里的到期日；存每天的量时写�
   add('T::A', 3, { due: 1 }); add('T::A', 2, { due: 3 }); add('T::A', 4, { due: -1 }); add('T::B', 5, { due: 1 }); add('T::A', 6);
   anki.presets[2] = { id: 2, name: 'A 的', new: { perDay: 7 }, rev: { perDay: 70 } }; anki.preset['T::A'] = 2;
   const ticked = await mix.outlook(['T::A', 'T::B']), alone = await mix.outlook(['T::A'], { single: true });
-  assert.deepEqual([ticked.days, ticked.today, ticked.limits], [[8, 0, 2, 0, 0, 0], 4, [{ deck: 'T', preset: 'Default', newPerDay: 20, revPerDay: 200 }]]);
-  assert.deepEqual([alone.days, alone.limits], [[3, 0, 2, 0, 0, 0], [{ deck: 'T::A', preset: 'A 的', newPerDay: 7, revPerDay: 70 }]]);
+  assert.deepEqual([ticked.days, ticked.today, ticked.limits], [[8, 0, 2, 0, 0, 0], 4, [{ deck: 'T', preset: 'Default', presetId: 1, others: ['Default', 'T'], newPerDay: 20, revPerDay: 200 }]]);
+  assert.deepEqual([alone.days, alone.limits], [[3, 0, 2, 0, 0, 0], [{ deck: 'T::A', preset: 'A 的', presetId: 2, others: [], newPerDay: 7, revPerDay: 70 }]]);
   assert.deepEqual(writes(), []);
+  assert.deepEqual((await mix.outlook(['T'])).limits[0].others, ['Default'], '整副都勾了，只剩别的牌组会跟着变');
+  await assert.rejects(reviewer().saveDeckLimits('T::A', { newPerDay: 9, revPerDay: 70, presetId: 1 }), /ANKI_DECK_CHANGED/, '看的时候是另一份选项');
+  assert.equal(anki.presets[2].new.perDay, 7);
+});
+
+test('下面牌组自己的复习上限更小就照它的；跨天的学习卡和 Anki 一样算进复习上限', async t => {
+  const { anki, add, reviewer } = rig(t), mix = reviewer().mix(), count = async () => { const { due, new: fresh } = await mix.counts(); return [due, fresh]; };
+  add('T::A', 6, { due: 0 }); add('T::B', 6, { due: 0 }); add('T::B', 3, { due: 0, queue: 3, type: 1 });
+  anki.presets[2] = { id: 2, name: 'B', new: { perDay: 20 }, rev: { perDay: 4 } }; anki.preset['T::B'] = 2;
+  mix.choose(['T']); assert.deepEqual(await count(), [10, 0]);
+  anki.presets[1].rev.perDay = 5; assert.deepEqual(await count(), [5, 0]);
+});
+
+test('今天轮不到的卡，不挤掉同一条笔记的另一张', async t => {
+  const { anki, add, reviewer } = rig(t), mix = reviewer().mix();
+  Object.assign(anki.presets[1], { new: { perDay: 2, bury: true }, rev: { perDay: 200, bury: true } });
+  anki.presets[2] = { id: 2, name: 'A', new: { perDay: 1, bury: true }, rev: { perDay: 200, bury: true } }; anki.preset['T::A'] = 2;
+  const [first] = add('T::A', 1), [, late] = add('T::A', 2); add('T::B', 1, { note: late }); add('T::B', 1, { note: first });
+  mix.choose(['T::A', 'T::B']);
+  assert.equal((await mix.counts()).new, 2, 'T::A 第一张和 T::B 里它今天轮不到的那张的同伴');
 });
 
 function tidyRig(t) {
@@ -190,6 +210,37 @@ test('整理到一半断了：搬过去的也能放回去；换了用户、记�
   anki.profile = 'Anna'; await tidy().undo(undo.id); assert.deepEqual(where(), before);
   const file = path.join(root, 'data', 'anki-tidy.json'); fs.writeFileSync(file, '{"runs":');
   const again = (await tidy().plan()).token; await assert.rejects(tidy().apply(again), /ANKI_TIDY_RECORD/); assert.deepEqual(where(), before); assert.equal(fs.readFileSync(file, 'utf8'), '{"runs":');
+});
+
+test('每个 Anki 用户各记各的：换了用户不拿别人那次来放，自己以前那次还能放回去', async t => {
+  const { root, anki, tidy, where, add } = tidyRig(t), before = where();
+  anki.profile = 'Ben'; const ben = await tidy().apply((await tidy().preview()).token); assert.ok(ben.undo);
+  anki.profile = 'Anna'; assert.equal((await tidy().preview()).undo, null); assert.equal(undoable(root, 'Anna'), false); assert.equal(undoable(root, 'Ben'), true);
+  add('日本語', 1, { tags: ['megulit_megumin'], game: '作品A' }); await tidy().apply((await tidy().preview()).token);
+  anki.profile = 'Ben'; const { undo } = await tidy().preview(); assert.equal(undo.id, ben.undo.id);
+  await tidy().undo(undo.id); assert.deepEqual(where(), before);
+});
+
+test('搬的时候又点了一次：排着队做，两次的记录都在，都放得回去', async t => {
+  const { root, tidy, where, add, byId } = tidyRig(t), before = where(), { token } = await tidy().preview(), first = tidy().apply(token), second = tidy().apply(token);
+  assert.deepEqual([(await first).moved, (await second).changed], [5, true]);
+  const [late] = add('日本語', 1, { tags: ['megulit_megumin'], game: '作品A' }), list = await tidy().preview(), moving = tidy().apply(list.token), back = tidy().undo(list.undo.id).catch(error => error.message);
+  await moving; assert.equal(await back, 'ANKI_TIDY_UNDONE', '排到它的时候最近一次已经是新的');
+  for (let i = 0; i < 2; i++) await tidy().undo((await tidy().preview()).undo.id);
+  assert.deepEqual([where(), byId(late).deck, undoable(root)], [before, '日本語', false]);
+});
+
+test('换 Anki 用户：上一个用户背到一半的都作废，勾的还在；正在导入卡组时先不换', async t => {
+  const { root, db, anki } = rig(t), { handle } = require('../services/anki-actions.cjs'), load = require('node:module').createRequire(require.resolve('../services/bridge.cjs'));
+  const calls = [], fake = { call: async (_config, action) => { calls.push(action); return action === 'getProfiles' ? ['Anna', 'Ben'] : action === 'getActiveProfile' ? anki.profile : path.join(root, 'x', 'collection.media'); } };
+  const meta = key => db.prepare('SELECT value FROM meta WHERE key=?').get(key)?.value, put = (key, value) => db.prepare('INSERT OR REPLACE INTO meta VALUES (?,?)').run(key, JSON.stringify(value));
+  let importing = false;
+  const swap = id => id === '../core/anki.cjs' ? { Anki: class { constructor() { return fake; } } } : id === './anki-decks.cjs' ? { ...load(id), importing: () => importing } : load(id);
+  const change = () => handle(db, root, { action: 'anki_account_switch', profile: 'Anna' }, null, { require: swap, path });
+  put('anki-mix', { decks: ['T::A'], active: true, share: .5 }); put('anki-practice', { deck: 'T', ids: [1], index: 0, active: true }); put('anki-review-state', { cardId: 1 });
+  importing = true; await assert.rejects(change(), /DECK_BUSY/); assert.ok(meta('anki-practice')); assert.deepEqual(calls, []);
+  importing = false; await change();
+  assert.deepEqual([JSON.parse(meta('anki-mix')), meta('anki-practice'), meta('anki-review-state')], [{ decks: ['T::A'] }, undefined, undefined]);
 });
 
 test('搬过的卡三十天后不再提放回去', async t => {

@@ -65,7 +65,11 @@ async function handle(db,root,request,runtime,{require,path,store,findAnki}) {
       case 'anki_account':return await account().status();
       case 'anki_account_switch':{
         if(runtime?.ankiRunner?.review)throw Error('ANKI_REVIEWING');
-        db.prepare("DELETE FROM meta WHERE key='anki-review-state'").run();
+        /* a deck on its way in belongs to the profile that is open now */
+        if(require('./anki-decks.cjs').importing())throw Error('DECK_BUSY');
+        /* the card, the practice round and the review of ticked decks were all of the profile that is left */
+        db.prepare("DELETE FROM meta WHERE key IN ('anki-review-state','anki-practice')").run();
+        db.prepare("UPDATE meta SET value=json_remove(value,'$.active','$.share') WHERE key='anki-mix' AND json_valid(value)").run();
         return await account().switch(String(request.profile||''));
       }
       case 'anki_web_sync':return await account().sync();
@@ -75,7 +79,7 @@ async function handle(db,root,request,runtime,{require,path,store,findAnki}) {
         const reviewConfig=store.readJSON(path.join(root,'data','config','v4-preferences.json'),store.readJSON(path.join(root,'migration','baseline-20261103','config','v4-preferences.json')));const reviewer=new AnkiReviewer({db,config:reviewConfig,mediaDir:require('../core/anki-media-cache.cjs').dirFor(root),voiceCheck:async(text,buf)=>{const gv=require('./game-voice.cjs');await Promise.race([gv.refreshStale(root),new Promise(r=>setTimeout(r,8000).unref?.())]);return gv.verdict(root,text)==='ambiguous'?null:gv.recordedFits(root,text,buf);},gameVoice:async text=>{const v=require('./game-voice.cjs').find(root,text);return v?.source==='scan'?v:null;},speak:runtime?async text=>{const c=runtime.config?.()||reviewConfig;try{await runtime.services().ensureSpeech(c.aivisUrl,c.aivisGpu);}catch{}return runtime.speech().synthesize({surface:text,reading:'',pitch:[]},c);}:null});
         if(request.action==='anki_status'){
          const status=await reviewer.status({counts:request.counts!==false});status.queue=require('./card-queue.cjs').of(root).status();
-         if(status.counts)status.tidied=require('./anki-tidy.cjs').undoable(root);
+         if(status.counts){const {undoable}=require('./anki-tidy.cjs');status.tidied=undoable(root)&&undoable(root,String(await reviewer.call('getActiveProfile').catch(()=>'')||''));}
          if(status.connected)return process.platform==='darwin'?{...status,macHost:true}:status;
          const runner=runtime?.ankiRunner;
          return {...status,...(process.platform==='darwin'?{macHost:true}:{}),canReveal:!!(runner?.started&&runner.hidden)};
@@ -99,7 +103,7 @@ async function handle(db,root,request,runtime,{require,path,store,findAnki}) {
         if(theirs&&(request.action==='anki_show_answer'||request.action==='anki_grade'))return {handedOver:true,refused:true,deck:running.review?.deck||''};
         if(request.action==='anki_practice')return request.end===true?reviewer.endPractice():await reviewer.practice(String(request.deck||''),request.advance===true,request.resume===true);
         if(request.action==='anki_deck_config')return await reviewer.deckConfig(String(request.deck||''));
-        if(request.action==='anki_deck_limits')return await reviewer.saveDeckLimits(String(request.deck||''),{newPerDay:request.newPerDay,revPerDay:request.revPerDay});
+        if(request.action==='anki_deck_limits')return await reviewer.saveDeckLimits(String(request.deck||''),{newPerDay:request.newPerDay,revPerDay:request.revPerDay,presetId:request.presetId});
         /* AnkiConnect's review actions can bring a hidden Anki's main window back: MeguLit's own hidden Anki is hidden again */
         if(request.action==='anki_start'){const runner=runtime.ankiProcess();runner.handedOver=false;const r=Array.isArray(request.decks)&&request.decks.length?await reviewer.mix().start(request.decks):await reviewer.start(String(request.deck||''));runner.rehide();return inReview(runner,r);}
         if(request.action==='anki_show_answer')return inReview(running,await(reviewer.session()?.mix?reviewer.mix():reviewer).showAnswer(Number(request.cardId)));

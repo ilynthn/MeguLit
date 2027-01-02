@@ -203,7 +203,7 @@ test('背词: 每天的量给出真数，点了才存进 Anki；在 Anki 里自�
  assert.equal((await saved()).length,6,'不写回去');assert.equal((await paces()).at(-1),'自定义12 true');
 });
 
-test('背词: 记忆曲线默认开，说明过、点了「好」或者开始背词才真的动；没生效时照实写',{skip,timeout:120000},async t=>{
+test('背词: 记忆曲线默认开，说明过、点了「好」才真的动；没生效时照实写',{skip,timeout:120000},async t=>{
  const {ev,until,json,click,calls}=await openReview(t,{decks:DECKS,counts:COUNTS,places:PLACES});
  const look=()=>json("(c=>c.hidden?null:[c.querySelector('[role=switch]').getAttribute('aria-checked'),c.querySelector('p').textContent,!document.querySelector('[data-curve-note]').hidden])(document.querySelector('[data-curve]'))"),sets=async()=>(await calls('anki_curve_set')).map(c=>c.on);
  const reopen=async curve=>{await ev('__ctrl.curve='+JSON.stringify(curve)+';1');await click('#main>.tabs [data-tab="grammar"]');await until("!!document.querySelector('.gm-page')",'another tab');const n=(await calls('anki_curve')).length;await click('#main>.tabs [data-tab="review"]');await until(`!!document.querySelector('.ad-kinds')&&__ctrl.calls.filter(c=>c.action==='anki_curve').length>${n}`,'back');await new Promise(r=>setTimeout(r,200));};
@@ -221,9 +221,9 @@ test('背词: 记忆曲线默认开，说明过、点了「好」或者开始背
  await ev('__ctrl.curveFails=true;1');await click('[data-do=curve]');await until("!document.querySelector('[data-do=curve]').disabled",'refused');
  assert.equal((await look())[0],'true','没关成就还是开');await ev('__ctrl.curveFails=false;1');
  await reopen({available:false});assert.equal(await look(),null,'Anki 不支持时不放假开关');
- /* 没点「好」，直接开始背词也算 */
- await reopen({available:true,on:true,ask:true});await click('[data-start]');await until("!!document.querySelector('.hud-primary')",'the review');
- assert.deepEqual((await sets()).at(-1),true);assert.equal((await calls('anki_start')).length,1);
+ /* 没点「好」，直接开始背词：照旧背，不打开 */
+ await reopen({available:true,on:true,ask:true});await click('[data-start]');const before=(await sets()).length;await until("!!document.querySelector('.hud-primary')",'the review');
+ assert.equal((await sets()).length,before);assert.equal((await calls('anki_start')).length,1);
 });
 
 test('背词: 整理旧卡先列出来，点了才搬，能放回去',{skip,timeout:120000},async t=>{
