@@ -294,8 +294,8 @@ internal static class EmbedTextPolicy {
     }
     static bool Utf8Tail(System.Collections.Generic.List<int> bytes, int at) { return at < bytes.Count && bytes[at] >= 0x80 && bytes[at] <= 0xBF; }
     /* code: the hook's own code. A wide hook (EngineText) hands over what the game holds, noise included, but the game itself may
-       hold a copy of the line it decoded wrong. */
-    public static bool Unreadable(string text, string code) { return Misdecoded(text) || Unreadable(text) && !EngineText(code); }
+       hold a copy of the line it decoded wrong, and a printf template is no line whatever hook hands it over. */
+    public static bool Unreadable(string text, string code) { return Misdecoded(text) || PrintfTemplate(text) || Unreadable(text) && !EngineText(code); }
     public static bool Unreadable(string text) {
         string t = text ?? "";
         if (t.Trim().Length == 0) return false;
