@@ -127,8 +127,9 @@ function selects(code){const out=[];
 function optionBytes(raw){const o=[];for(let j=0;j<raw.length;){if(dblChar(raw,j)){o.push(raw[j],raw[j+1]);j+=2;continue;}
  if(raw[j]===0x5c&&raw[j+1]===0x22){o.push(0x22);j+=2;continue;}if(raw[j]!==0x22)o.push(raw[j]);j++;}return Buffer.from(o);}
 function japaneseScene(list){
- let ja=0,zh=0;for(const r of list){if((r._dbl||r).length<=2)continue;const t=text(r);if(!t)continue;if(KANA.test(t))ja++;else zh++;}
- return ja>zh;
+ /* without kana in the whole scenario (headings: 第一章, 放課後) the bytes tell: Chinese in GBK leaves half-width katakana behind when read as Shift-JIS, Japanese does not */
+ let ja=0,zh=0,kanji=0;for(const r of list){if((r._dbl||r).length<=2)continue;const t=text(r);if(!t)continue;if(KANA.test(t))ja++;else if(JUNK.test(sj.decode(r._dbl||r)))zh++;else kanji++;}
+ return ja>zh||!zh&&kanji>0;
 }
 function parse(buf){const lines=[],starts=[];const code=Buffer.isBuffer(buf)?buf:Buffer.from(buf),list=runs(code),japanese=japaneseScene(list);
  const sjis=r=>JUNK.test(sj.decode(r._dbl||r))?'':sj.decode(r);
