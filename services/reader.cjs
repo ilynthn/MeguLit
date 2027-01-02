@@ -17,6 +17,8 @@ const LINE_WAIT=4000;
 const atomic=(file,value)=>{const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2));fs.renameSync(tmp,file);};
 /* what a key press asks of the reader page (native/GalWindowBridge.cs HotkeyAction): it waits for the page in standby */
 const WAKE=new Set(['hotkey','bindHotkey','backlogHotkey','followHotkey']);
+/* the game's script is read for the first time (services/script-model.cjs waitNotice) */
+const SCRIPT_WAIT={zh:'正在读这部游戏的剧本，台词和译文马上就来，下次就不用等了',ja:'シナリオを読んでいます。台詞と訳文はもうすぐ出ます。次からは待たずに出ます',en:'Reading this game\'s script, your lines are coming. No wait next time'};
 const machineTranslation=source=>['machine','api','local','mt'].includes(source);
 function cancelStaleLocal(reader){
  reader.translation?.cancelStaleLocal?.();
@@ -404,7 +406,8 @@ class Reader{
   if(!this.gal)this.start(pid,'0');
   return {started:true,standby:this.overlayLater===true};}
  /* a message the reader page answers, while there is no page yet: kept (a few) and the window asked for */
- wake(message){if(message&&this.wakeQueue.push(message)>16)this.wakeQueue.shift();
+ wake(message){/* pressed again while nothing came yet: still one wish. Each key toggles, and two presses opened the menu and closed it */
+  if(message&&!this.wakeQueue.some(m=>m.type===message.type))this.wakeQueue.push(message);
   if(this.wakeAsked)return;this.wakeAsked=true;this.runtime.readerWakeAt=Date.now();this.logVisibility({type:'readerWanted',reason:message?.type||'overlay'});this.emit('reader-wanted',{reason:message?.type||'overlay'});}
  attach({pid,hwnd}){if(!this.active())return {libraryOnly:true,attached:false};
   if(!Number.isSafeInteger(pid)||pid<1||!/^\d{1,19}$/.test(String(hwnd))||String(hwnd)==='0')throw Error('INVALID_READER_WINDOW');
@@ -505,6 +508,7 @@ class Reader{
  refreshTextSource({force=true,exe=this.textExe||this.gameExe||'',pid=this.gamePid||0}={}){try{const hooks=this.gal?.hooks;if(!hooks)return;if(hooks.setScriptModel){
    const profileExe=hooks.profileInput?.exe;
    const profile=exe && (profileExe && this.scriptExecutable(profileExe)===exe ? hooks.profile : require('./adapt-components.cjs').profileFor({exe}));
+   hooks.onScriptWait=()=>this.emit('reader-event',{type:'bindHotkeyResult',ok:false,kind:'scriptWait',message:SCRIPT_WAIT[this.uiLanguage()]||SCRIPT_WAIT.zh});
    require('./script-model.cjs').bind(hooks,this.root,exe,profile,force,false,study.choice(this));
    study.bind(this,exe,profile);
   }/* E330 the 零延迟翻译 switch in the translation settings */

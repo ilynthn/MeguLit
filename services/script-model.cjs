@@ -69,7 +69,8 @@ const fieldReaders = new Set([
   'advhd','willadv','kaguya','bgi','tyrano','renpy','iga','aquaplus','aquaplus-pck','leaf-pak',
   'vnmaker','ddsystem','wolf','exhibit','arcg','webgal','monogatari','majiro','yuris',
 ]);
-function load({root, exe, id, previous, force, snapshot, options}) {
+/* saved: the last reading of these files is enough, whichever version of MeguLit made it. check: read them again and say whether it still holds */
+function load({root, exe, id, previous, force, saved, check, snapshot, options}) {
   const dir = path.dirname(exe), scope=components.moduleScope(snapshot);
   const moduleId = id==='willadv'?'advhd':id==='nitro-npk'?'npk':id==='livemaker'?'livemaker-reader':
     id==='spike-wad'?'spike-rows':id==='drv3'?'drv3-rows':id;
@@ -83,7 +84,7 @@ function load({root, exe, id, previous, force, snapshot, options}) {
   // A DLL or an incomplete node file is only a hint. Validate in the worker
   // where Yarn already loads its project while computing the source list.
   if (id==='yarnspinner' && options?.discover && !reader.semanticScenes(dir,root,options).length) {
-    return load({root,exe,id:'unity-assets',previous,force,snapshot,options:{exe}});
+    return load({root,exe,id:'unity-assets',previous,force,saved,check,snapshot,options:{exe}});
   }
   const hash = crypto.createHash('sha256').update('fields-v2/'+(reader.semanticVersion || 'semantic-v3')+'/'+id+'/'+dir);
   if (snapshot) hash.update('/adapt-component/'+snapshot.digest);
@@ -93,23 +94,32 @@ function load({root, exe, id, previous, force, snapshot, options}) {
   const fingerprint = hash.digest('hex');
   // A second RPG folder can be replaced or removed while the base map stays
   // unchanged. Only the current, fully verified set may serve a paired launch.
-  if (!options?.studyEdition && !force && fingerprint === previous) return {fingerprint};
+  if (!options?.studyEdition && !force && !check && fingerprint === previous) return {fingerprint,saved};
   const name = path.join(cache,fingerprint+'.json');
-  if (!options?.studyEdition && !force && fs.existsSync(name)) return {fingerprint,model:JSON.parse(fs.readFileSync(name,'utf8'))};
+  if (!options?.studyEdition && !force && !check && fs.existsSync(name)) {
+    try { return {fingerprint,saved,model:JSON.parse(fs.readFileSync(name,'utf8'))}; }
+    catch (error) { if (!saved) throw error; }
+  }
   const model = reader.semanticScenes(dir, root, options);
   const {isBody}=require('../core/script-line-sync.cjs');
   const resources=resourceReaders.has(id) && options?.resources===true;
   if (!model.some(scene=>scene.choices?.some(group=>group.options.length)||scene.records.some(row=>
     isBody(row) || row.official&&row.kind==='ui' || resources&&row.role==='resource'))) {
-    if (force) fs.rmSync(name,{force:true});
-    return {fingerprint,model:null};
+    /* kept too: a game without a readable script does not wait for that answer again */
+    return keep(null);
   }
-  if (options?.studyEdition) return {fingerprint,model};
-  fs.mkdirSync(cache,{recursive:true});
-  const temp = name+'.'+crypto.randomUUID()+'.tmp';
-  try { fs.writeFileSync(temp,JSON.stringify(model)); fs.renameSync(temp,name); }
-  finally { fs.rmSync(temp,{force:true}); }
-  return {fingerprint,model};
+  return keep(model);
+
+  function keep(model) {
+    if (options?.studyEdition) return {fingerprint,model};
+    const text = JSON.stringify(model);
+    try { if (check && fs.readFileSync(name,'utf8') === text) return {fingerprint,same:true}; } catch {}
+    fs.mkdirSync(cache,{recursive:true});
+    const temp = name+'.'+crypto.randomUUID()+'.tmp';
+    try { fs.writeFileSync(temp,text); fs.renameSync(temp,name); }
+    finally { fs.rmSync(temp,{force:true}); }
+    return {fingerprint,model};
+  }
 }
 
 function detailOptions(id,options) {
@@ -151,24 +161,30 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false,study) {
     /* 2026-12-26 a game's launch, its first window and each later one asked for a rebuild: the same script was read two or three times
        over, and its lines waited each time. Once read for this game it is read again only when its files changed */
     const force = wanted && !(binding.built && !options?.studyEdition);
-    hooks.semanticPending = force || !binding.fingerprint;
+    /* The first start after an update (group report: no translation for a minute or two, then fine): each session read the whole script anew before its
+       first line, whatever was saved; 6 s for 93,000 lines on a fast PC, minutes on a cold disk. What was read before is used at once now, and
+       read again behind the lines: a newer reader, or a file it does not watch, still gets its say (check below) */
+    const saved = force && !options?.studyEdition;
+    hooks.semanticPending = force && !saved || !binding.fingerprint;
     /* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）first launch: every line waited for the script model for minutes and the log said
        nothing about it; how long the reader waits for the model is traced */
     const started = Date.now();
     if (hooks.semanticPending) hooks.trace?.('script model loading '+id+(force?' (rebuild)':''));
+    const waiting = hooks.semanticPending && waitNotice(hooks,binding);
+    const read = mode => new Promise((resolve,reject) => {
+      const worker = new Worker(__filename,{workerData:{root,exe,id,options,previous:binding.fingerprint,...mode,snapshot:session?.snapshot}});
+      worker.once('message',resolve);
+      worker.once('error',reject);
+      worker.once('exit',code => reject(Error('Script reader exited without a result ('+code+')')));
+    });
     let result;
-    try {
-      const worker = new Worker(__filename,{workerData:{root,exe,id,options,previous:binding.fingerprint,force,snapshot:session?.snapshot}});
-      result = await new Promise((resolve,reject) => {
-        worker.once('message',resolve);
-        worker.once('error',reject);
-        worker.once('exit',code => reject(Error('Script reader exited without a result ('+code+')')));
-      });
-    } catch (error) {
+    try { result = await read(saved ? {saved} : {force}); }
+    catch (error) {
       hooks.trace?.('script model: '+error.message);
       if (hooks.semanticBinding === binding) session?.finish('reader-crash');
       result = {fingerprint:null,model:null};
     }
+    clearInterval(waiting);
     if (hooks.semanticBinding !== binding) return;
     if (hooks.semanticPending) hooks.trace?.('script model '+('model' in result ? (result.model ? 'ready rows='+result.model.reduce((n,s)=>n+s.records.length,0) : 'none') : 'unchanged')+' ms='+(Date.now()-started)+(hooks.semanticHeld ? ' (a held line goes on)' : ''));
     hooks.semanticPending = false;
@@ -178,7 +194,30 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false,study) {
     const held = hooks.semanticHeld;
     hooks.semanticHeld = null;
     if (held) hooks.emitSource(...held);
+    if (!result.saved) return;
+    try { result = await read({check:true}); }
+    catch (error) { hooks.trace?.('script model check: '+error.message); return; }
+    if (hooks.semanticBinding !== binding) return;
+    hooks.trace?.('script model checked '+('model' in result ? 'changed' : 'same')+' ms='+(Date.now()-started));
+    binding.fingerprint = result.fingerprint;
+    if ('model' in result) hooks.setScriptModel(result.model);
+    binding.built = !!hooks.scriptSync || !!hooks.menuTranslations;
   }
+}
+
+/* A script read for the first time: its lines wait. Said once, when a line has waited for a second (services/reader.cjs onScriptWait) */
+function waitNotice(hooks,binding) {
+  let since=0;
+  const timer=setInterval(()=>{
+    if (hooks.semanticBinding!==binding) { clearInterval(timer); return; }
+    if (!hooks.semanticHeld) { since=0; return; }
+    since ||= Date.now();
+    if (Date.now()-since<1000) return;
+    clearInterval(timer);
+    hooks.onScriptWait?.();
+  },200);
+  timer.unref?.();
+  return timer;
 }
 function read(root, exe, id, profile) {
   const session=components.forGame(exe);
