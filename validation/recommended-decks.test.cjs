@@ -7,7 +7,7 @@ const { createHash } = require('node:crypto'), { DatabaseSync } = require('node:
 const zlib = require('node:zlib'), { zip } = require('../services/diagnostics.cjs');
 const { read, compare, legacy } = require('../services/anki-package.cjs');
 const { AnkiAccount } = require('../services/anki-account.cjs');
-const { AnkiDecks, catalog } = require('../services/anki-decks.cjs');
+const { AnkiDecks, catalog, publish } = require('../services/anki-decks.cjs');
 
 const temp = t => { const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-decks-')); t.after(() => fs.rmSync(folder, { recursive: true, force: true })); return folder; };
 const database = (file, fill) => { const db = new DatabaseSync(file); fill(db); db.close(); return file; };
@@ -77,7 +77,7 @@ function fakeAnki(t, { take = Infinity, collection = {}, sync = null } = {}) {
 }
 
 test('推荐列表：每条字段齐，一键添加的有地址、大小、校验值和许可，语言和分组的名字三种语言都有', () => {
-  const { groups } = require('../services/recommended-decks.json'), listed = new Set(groups.map(group => group.id)), used = new Set(), ids = new Set();
+  const { groups, languages: all } = require('../services/recommended-decks.json'), listed = new Set(groups.map(group => group.id)), used = new Set(), ids = new Set();
   const hosts = fs.readFileSync(path.join(__dirname, '../services/bridge.cjs'), 'utf8').match(/case 'open_source':.*?\.includes\(url\.hostname\)/s)[0];
   const languages = catalog().map(one => one.language), perGroup = {};
   assert.equal(new Set(languages).size, languages.length);
@@ -104,8 +104,22 @@ test('推荐列表：每条字段齐，一键添加的有地址、大小、校�
       for (const url of deck.file.urls) assert.match(url, /^https:\/\/(github\.com|codeberg\.org)\//);
     }
   }
+  for (const { decks } of all) for (const deck of decks) used.add(deck.group);
   assert.deepEqual([...listed].filter(id => !used.has(id)), [], '没有空的分组');
   for (const [group, decks] of Object.entries(perGroup)) assert.ok(decks.length <= 4, group + ' ' + decks);
+});
+
+test('自己做的卡组没传上去之前不出现在列表里，也加不了；登记的大小、校验值和许可先写齐', () => {
+  const { languages } = require('../services/recommended-decks.json'), shown = new Set(catalog().flatMap(one => one.decks)), own = languages.flatMap(one => one.decks).filter(deck => /\/docs\/word-decks\.md$/.test(deck.page));
+  assert.equal(own.length, 4);
+  for (const deck of own) {
+    assert.ok(deck.file.size > 1e6 && /^(?!0+$)[a-f0-9]{64}$/.test(deck.file.sha256) && deck.words > 500, deck.id);
+    assert.equal(deck.license, 'CC BY-SA 4.0'); assert.match(deck.by, /(?:TSL|NAWL) 1\.2/, '写明词表出处');
+  }
+  for (const deck of languages.flatMap(one => one.decks)) assert.equal(shown.has(deck), !deck.file || deck.file.urls.length > 0 && deck.file.urls.every(url => url.startsWith('https://')), deck.id);
+  const deck = urls => [{ language: 'en', decks: [{ id: 'x', file: { urls } }] }], count = urls => publish(deck(urls))[0].decks.length;
+  assert.deepEqual([['待上传'], [], undefined, [''], ['https://github.com/a/b.apkg', '待上传'], ['http://github.com/a/b.apkg'], ['https://待上传/b.apkg']].map(count), [0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(count(['https://github.com/a/b.apkg']), 1);
 });
 
 test('添加一副：下载登记的文件，先备份再导入，列表显示已添加；再加一次不会重复导入', async t => {

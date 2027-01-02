@@ -1,0 +1,7 @@
+[
+  { "id": "toeic-words", "version": "1.0.0", "name": { "zh": "托业常用词", "ja": "TOEIC頻出単語" }, "parts": [
+    { "list": "TSL", "name": { "zh": "托业词", "ja": "TOEICの単語" } },
+    { "list": "NGSL", "from": 1001, "name": { "zh": "基础词", "ja": "基礎の単語" } } ] },
+  { "id": "academic-words", "version": "1.0.0", "name": { "zh": "英语学术词汇", "ja": "英語の学術語彙" }, "parts": [
+    { "list": "NAWL", "name": { "zh": "学术词", "ja": "学術語彙" } } ] }
+]
