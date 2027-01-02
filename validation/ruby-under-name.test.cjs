@@ -84,7 +84,7 @@ for(const way of ['drawn by MeguLit','read off the picture','read off the pictur
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
  t.after(()=>browser.close());
  const look=looker(browser,t,way,profile);
- const plain=await look(false),seen=await look(true),told=JSON.stringify({plain,seen});t.diagnostic(told);const over=way===TAG?RIM:tag[1]+tag[3];
+ const plain=await look(false),seen=await look(true),told=JSON.stringify({plain,seen});t.diagnostic(told);const over=way===TAG?RIM:NAME[1]+NAME[3];
  assert.deepEqual(Object.keys(seen),['行','誰','知'],told);
  /* 2027-01-02 (S17): the name was read off the picture 0.3 s after the line, and the reading shrank from 12.7 to 8.6 px under the player's eyes */
  for(const w of ['行','誰','知'])assert.equal(seen[w].em,look.at[w],'a reading keeps its size while its sentence stands '+told);
