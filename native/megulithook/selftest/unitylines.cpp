@@ -712,6 +712,7 @@ int main()
     on = {say}; host_connected = true; LinesOn = LinesHide = 1;
     auto camera = Block<Camera>(&CameraKlass); camera->x = 30; camera->y = 20; camera->z = -12;
     auto world = Block<Canvas>(&CanvasClass); world->shown = true; world->mode = 2; world->camera = camera;
+    const wchar_t *said[] = {L"海辺の道を二人で歩く。", L"夕方の風が少し冷たい。", L"場面の中に枠が立った。", L"枠は場面の奥にあった。"}; // four lines: one read before would be taken for the log
     for (bool perspective : {true, false})
     {
       camera->perspective = perspective;
@@ -721,12 +722,12 @@ int main()
         stripMatrices = stripped != 0; wire.clear();
         auto text = Label(&TmpClass, L"Text", Node(L"MessageWindow", nullptr), 27, 18); text->canvas = world;
         text->transform->matrix[0] = text->transform->matrix[5] = .01f; text->transform->matrix[10] = 0;
-        LayTmp(text, stripped ? L"窓は場面の中に立つ。" : L"場面の中に窓が立つ。"); Set(text, say); Frames();
+        LayTmp(text, said[perspective * 2 + stripped]); Set(text, say); Frames();
         for (auto &cell : Now(L"line").cells) cells[stripped].push_back(cell.substr(0, cell.rfind(L',')));
         text->active = false; Frames();
       }
       stripMatrices = false;
-      Check(cells[0].size() == 10 && cells[1] == cells[0], perspective ? "a window in the scene, no camera matrices: every character on its place (perspective)" : "the same under an orthographic camera");
+      Check(cells[0].size() == 11 && cells[1] == cells[0], perspective ? "a window in the scene, no camera matrices: every character on its place (perspective)" : "the same under an orthographic camera");
     }
   }
   printf("%d failures\n", failures);
