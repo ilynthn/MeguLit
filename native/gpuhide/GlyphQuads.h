@@ -91,9 +91,12 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
     game blurs or dims its own picture under a menu). A game that does the latter from the line's first frame on always does it.
     A third: the box shows other text than the line's for half a second and no line came for it (a log that pages through old lines
     in the same box): that text is left to the game. The cells of the sheet the line was drawn from tell the two apart. */
+ /* 2027-01-02 (うたわれるもの): a box that fades away takes its letters to alpha 0, and the game goes on drawing them like that for a second and more: what is
+    drawn all but clear is not there */
+ static const unsigned ClearBelow = 64;
  bool followText = false, boxAway = false, boxNext = false, postAtFirst = false;
  std::wstring boxText; bool otherText = false; std::set<long long> drawnCells, lineCells, lastCells; unsigned cellsAt = 0;
- unsigned textFrame = 0, postFrame = 0, boxSeq = 0, boxFrames = 0, boxSince = 0, boxAt = 0; std::set<void *> tookText;
+ unsigned textFrame = 0, solidFrame = 0, postFrame = 0, boxSeq = 0, boxFrames = 0, boxSince = 0, boxAt = 0; std::set<void *> tookText;
  void Sampled(void *tex, void *rt) {
   if (!followText || !learned || textFrame != frameNo || tex == rt) return;
   if (tex == areaRt) tookText.insert(rt); else if (rt == areaRt && tookText.count(tex)) postFrame = frameNo;
@@ -108,7 +111,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    if (std::none_of(g.frame.begin(), g.frame.end(), [&](const Rect &r) { return BodyInBand(r); })) labelTex.insert(g.tex); } }
  void FollowText(unsigned now) {
   tookText.clear(); if (!followText) return;
-  const bool drawn = textFrame && textFrame == frameNo - 1, post = postFrame && postFrame == frameNo - 1;
+  const bool drawn = solidFrame && solidFrame == frameNo - 1, post = postFrame && postFrame == frameNo - 1;
   if (boxSeq != seq && text == boxText) boxSeq = seq; // the same line armed again (hiding switched off and on): a box that was put away still is
   if (boxSeq != seq) { boxSeq = seq; boxText = text; boxFrames = 0; boxNext = otherText = false; lineCells.clear(); lastCells.clear(); cellsAt = now; if (boxAway) SayBox(false); }
   bool strange = false;
@@ -168,8 +171,12 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
  static long long CellKey(const Quad &x) { return ((long long)(int)(x.x0 * 0.5f) << 44) ^ ((long long)(int)(x.y0 * 0.5f) << 30) ^ ((long long)(int)(x.u0 * 4096) << 15) ^ (long long)(int)(x.v0 * 4096); }
  /* OPT holdKnown (2027-01-01, a start of a game whose text was found before): the text hooks hand the first sentence over a moment after the game began to
     draw it, and until then it stood there. Before the first LINE of a start, what Adopt would take for the text is kept out for HoldMs at
-    most; the sentence comes and it stays out, or it does not and it is the game's. Three times in a start, no more: a title may look like the text */
- bool holdKnown = false; unsigned heldAt = 0, heldLast = 0, heldTimes = 0;
+    most; the sentence comes and it stays out, or it does not and it is the game's. Three times in a start, no more: a title may look like the text.
+    2027-01-02 (うたわれるもの, from the beginning: on the screen for 0.3 s): a sentence that is typed is handed over when it is complete, so the moment
+    counts from its last new character (heldMost: as many as any frame had). COMING 1: a text hook has the first sentence and has not handed it over
+    (it waits for the end of it, 0.5 s; 3 s on a busy PC): kept out until COMING 0 and the moment after, ComingMs at most */
+ static const unsigned ComingMs = 6000; unsigned comingAt = 0; void Coming(bool on, unsigned now) { comingAt = on ? (now ? now : 1) : 0; }
+ bool holdKnown = false; unsigned heldAt = 0, heldLast = 0, heldTimes = 0, heldFrame = 0; size_t heldNow = 0, heldMost = 0;
  void HoldKnown(const std::vector<Quad> &q, unsigned tw, unsigned th, void *rt, unsigned rtW, unsigned rtH, unsigned now, std::vector<int> &drop) {
   if (!holdKnown || !remember || !kept || learned || lineAt || readOnly || bodyRecheck || texRt) return;
   if (rtW != mem.rtW || rtH != mem.rtH || bbW != mem.bbW || bbH != mem.bbH || mem.direct != !rt || !mem.sheets.count({ tw, th })) return;
@@ -179,7 +186,9 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
   auto inside = [&](const Quad &x) { return x.x0 >= mem.left - mem.gh && (anyRow || (x.y0 >= mem.y && x.y1 <= mem.y1)); };
   typename Adds::Call c; const bool read = adds.on && adds.Read(q, tw, th, c); std::vector<int> mine;
   for (size_t i = 0; i < q.size(); i++) if (inside(q[i]) && (tall(q[i]) || (read && c.part[i] >= 0))) mine.push_back((int)i);
-  if (mine.empty()) return; if (!up) { if (heldTimes >= 3) return; heldTimes++; heldAt = now; } heldLast = now; if (now - heldAt < Adds::HoldMs) drop = mine;
+  if (mine.empty()) return; const bool coming = comingAt && now - comingAt < ComingMs; if (!up) { if (heldTimes >= 3 && !coming) return; heldTimes++; heldAt = now; heldNow = heldMost = 0; } heldLast = now;
+  if (heldFrame != frameNo) { heldFrame = frameNo; heldNow = 0; } heldNow += mine.size(); if (heldNow > heldMost) { heldMost = heldNow; heldAt = now; } if (coming) heldAt = now;
+  if (now - heldAt < Adds::HoldMs) drop = mine;
  }
  /* OPT ink (2027-01-01, dark letters in a near-white box drawn white by the reader): the colour the game gives its letters with the draw itself. A letter is drawn
     several times (shadow, outline, the letter on top): the last one counts. White says nothing: the sheet or a shader may hold the colour then */
@@ -205,10 +214,10 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
  void Adopt(void *tex, unsigned tw, unsigned th, void *rt, unsigned rtW, unsigned rtH, const std::vector<Quad> &q, unsigned now) {
   if (!remember || bodyRecheck || readOnly || texRt || !(learned || kept) || !Armed(now) || LearnedAtlas(tex) || labelTex.count(tex)) return;
   if (rtW != mem.rtW || rtH != mem.rtH || bbW != mem.bbW || bbH != mem.bbH || mem.direct != !rt || !mem.sheets.count({ tw, th })) return;
-  auto g = groups.find(GroupKey(rt, tex)); bool ours = false, begins = false; const bool anyRow = adds.on && mem.grows;
+  auto g = groups.find(GroupKey(rt, tex)); bool ours = false, begins = false; const bool anyRow = adds.on && mem.grows, held = !learned && heldAt && (int)(lineAt - heldLast) < 200 && heldLast - heldAt < Adds::HoldMs; // the one that was being held
   for (auto &x : q) {
    if (!GlyphLike(x, tw, th) || std::fabs((x.y1 - x.y0) - mem.gh) > (std::max)(1.5f, mem.gh * 0.08f)) continue;
-   if (g != groups.end()) { auto it = g->second.keys.find(CellKey(x)); if (it != g->second.keys.end() && (int)(it->second.firstAt - (lineAt - 3000)) < 0) continue; }
+   if (!held && g != groups.end()) { auto it = g->second.keys.find(CellKey(x)); if (it != g->second.keys.end() && (int)(it->second.firstAt - (lineAt - 3000)) < 0) continue; }
    if (x.x0 >= mem.left - mem.gh * 0.6f && x.x0 <= mem.right + mem.gh * 0.6f && (anyRow || (x.y0 >= mem.high - 2 && x.y0 <= mem.low + 2))) { ours = begins = true; break; }
    if (learned && rt == areaRt) for (const std::vector<Rect> *v : { &rowsNow, &rowsBefore }) for (auto &r : *v) if (std::fabs(r.y0 - x.y0) <= 1 && std::fabs(r.y1 - x.y1) <= 1 && x.x0 > r.x0 - mem.gh * 2 && x.x0 < r.x1 + mem.gh * 2) ours = true;
   }
@@ -588,7 +597,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    if (own == 3) glyphSize = true;
    if (!glyphSize && RubySized(x.y1 - x.y0) && (RubyOver(Rect{ x.x0, x.y0, x.x1, x.y1 }) || RubyInDraw(x, q))) glyphSize = true; /* the line's ruby goes with it */
    bool redraw = (int)(redrawUntil - now) > 0 && rtW == areaW && rtH == areaH;
-   if ((followText || drawBatches) && learned && sameAtlas && rt == areaRt && BodyInBand(r)) { if (textFrame != frameNo) drawnCells.clear(); textFrame = frameNo; if (followText) drawnCells.insert(((long long)(int)(x.u0 * 4096) << 20) | (long long)(int)(x.v0 * 4096)); }
+   if ((followText || drawBatches) && learned && sameAtlas && rt == areaRt && BodyInBand(r)) { if (textFrame != frameNo) drawnCells.clear(); textFrame = frameNo; if (!x.hasCol || (x.col >> 24) >= ClearBelow) solidFrame = frameNo; if (followText) drawnCells.insert(((long long)(int)(x.u0 * 4096) << 20) | (long long)(int)(x.v0 * 4096)); }
    const float cx = (x.x0 + x.x1) / 2, cy = (x.y0 + x.y1) / 2;
    const bool hide = startup ? BodyStrategy::MaskStartup(*g, frameNo, k, r, fixedCell, !readOnly) :
     learned && armed && !readOnly && !otherText && glyphSize && (sameAtlas || sheet || redraw) &&

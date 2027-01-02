@@ -20,11 +20,11 @@ import { STORE_PROVIDER, storeWords, openStorePage } from './official-stores.js'
 
 const WORDS = {
   zh:{ online:'在线', searching:'正在在线搜…', none:'在线也没有找到', found:n => `${n} 个站有结果`, seeAll:'在聚合搜索里看全部', show:'展开在线结果', hide:'收起在线结果',
-    failed:name => `${name} 这次没搜成，其他来源照常显示`, sites:'已接入的清单入口', credit:'在线结果来自聚合搜索服务和本机清单里的入口，与 MeguLit 无关；只发送搜索词' },
+    addResource:'添加资源', media:'影视和有声书', failed:name => `${name} 这次没搜成，其他来源照常显示`, sites:'已接入的清单入口', credit:'在线结果来自聚合搜索服务和本机清单里的入口，与 MeguLit 无关；只发送搜索词' },
   en:{ online:'Online', searching:'Searching online…', none:'Nothing online either', found:n => `${n} ${n === 1 ? 'site has' : 'sites have'} results`, seeAll:'See all in Search all sites', show:'Show online results', hide:'Hide online results',
-    failed:name => `${name} could not be searched; other sources still show`, sites:'Connected list entries', credit:'Online results come from the search service and the entries of your local lists, not MeguLit; only your search words are sent' },
+    addResource:'Add a resource', media:'Video and audiobooks', failed:name => `${name} could not be searched; other sources still show`, sites:'Connected list entries', credit:'Online results come from the search service and the entries of your local lists, not MeguLit; only your search words are sent' },
   ja:{ online:'オンライン', searching:'オンラインで検索中…', none:'オンラインでも見つかりません', found:n => `${n} サイトで見つかりました`, seeAll:'まとめて検索ですべて見る', show:'オンラインの結果を表示', hide:'オンラインの結果を閉じる',
-    failed:name => `${name} は検索できませんでした。ほかの結果はそのまま表示します`, sites:'接続済みのリストの入口', credit:'オンラインの結果は横断検索サービスとローカルリストの入口のもので、MeguLit とは無関係です。送るのは検索語だけです' }
+    addResource:'リソースを追加', media:'映像とオーディオブック', failed:name => `${name} は検索できませんでした。ほかの結果はそのまま表示します`, sites:'接続済みのリストの入口', credit:'オンラインの結果は横断検索サービスとローカルリストの入口のもので、MeguLit とは無関係です。送るのは検索語だけです' }
 };
 export const libraryOnlineWords = locale => WORDS[locale] || WORDS.zh;
 /* the providers and the concurrent runner live in search-all.js, which has no page of its own; registerLibraryProvider stays as the
@@ -92,14 +92,14 @@ function gamePreviews(api, games) {
   };
 }
 
-export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast, onOpenBook, onShelfChange, openSettings, games = () => [], kinds = 'games', localCount, onSeeAll, onOpenGame }) {
+export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast, onOpenBook, onShelfChange, openSettings, games = () => [], kinds = 'games', localCount, onSeeAll, onOpenGame, onOpenVideo, onAddResource }) {
   const w = libraryOnlineWords(locale), aw = aggregateWords(locale);
   const panel = document.createElement('section');
   panel.className = 'lo-panel'; panel.hidden = true; panel.dataset.libraryOnline = '';
   panel.innerHTML = `<header class="lo-head"><button type="button" class="lo-toggle" data-lo-toggle aria-expanded="false">${aggregateIcon('globe')}<strong>${w.online}</strong>
       <span class="lo-status" data-lo-status role="status" aria-live="polite"></span>${aggregateIcon('chevron')}</button>
-      <button type="button" class="lo-all" data-lo-all>${w.seeAll}</button></header>
-    <div class="lo-body" data-lo-body><p class="lo-fails" data-lo-fails hidden></p><section class="lo-stores" data-lo-stores hidden><h3></h3><div data-lo-store-results></div><p class="lo-credit"></p></section><div data-lo-results></div><p class="lo-credit">${w.credit}</p></div>`;
+      <button type="button" class="lo-all" data-lo-all>${w.seeAll}</button>${onAddResource ? `<button type="button" class="lo-all" data-lo-resource>${w.addResource}</button>` : ''}</header>
+    <div class="lo-body" data-lo-body><div class="lo-media" data-lo-media hidden></div><p class="lo-fails" data-lo-fails hidden></p><section class="lo-stores" data-lo-stores hidden><h3></h3><div data-lo-store-results></div><p class="lo-credit"></p></section><div data-lo-results></div><p class="lo-credit">${w.credit}</p></div>`;
   main.append(panel);
   const $ = selector => panel.querySelector(selector), status = $('[data-lo-status]'), fails = $('[data-lo-fails]'), toggle = $('[data-lo-toggle]');
   let words = '', chosen = null, pending = 0, progress = null, docked = null;
@@ -120,20 +120,35 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
   storeHost.querySelector('h3').textContent = storeWords(locale).title; storeHost.querySelector('.lo-credit').textContent = storeWords(locale).credit;
   const stores = siteResults($('[data-lo-store-results]'), { locale, preview:storePreviews.thumb, query:() => words, onChoose:(item, line) => openStorePage(item, { api, locale, line }) });
   let storeSites = 0;
-  function reset() { previews.reset(); storePreviews.reset(); books?.stop(); bookSites = storeSites = 0; results.reset(); stores.reset(); storeHost.hidden = true; }
+  function reset() { previews.reset(); storePreviews.reset(); books?.stop(); bookSites = storeSites = 0; results.reset(); stores.reset(); media.reset(); mediaHost.hidden = true; storeHost.hidden = true; }
   /* 2026-12-18: one block per work, its download sources under it (remote-aggregate.js) */
-  const results = siteResults($('[data-lo-results]'), { locale, preview:previews.thumb, byWork:true, query:() => words, popularity:titles => api('work_popularity', { titles }), onChoose:(item, line) => openResult(item, { api, invoke, locale, line,
+  const results = siteResults($('[data-lo-results]'), { locale, preview:previews.thumb, byWork:true, query:() => words, popularity:titles => api('work_popularity', { titles }), onChoose:(item, line) => item.resource ? openFound(item, line) : openResult(item, { api, invoke, locale, line,
     askConsent:async () => (await import('./downloads-panel.js')).ensureConsent({ api, locale }),
     /* the app's own 下载 page (it can start a finished game); a bare one only where the app has not mounted it */
     onDownload:async () => { const m = await import('./downloads-panel.js'); await (m.showDownloads() || m.openDownloads({ api, locale, invoke, onOpenGame })); },
     onBrowse:async route => { const { openRemoteGames } = await import('./remote-games.js'); await openRemoteGames({ api, invoke, locale, onOpenGame, route }); } }) });
+  /* 自己加的资源里搜到的：游戏进下载，影视在这里放，有声书交给系统里的播放器或浏览器 */
+  const mediaHost = $('[data-lo-media]');
+  mediaHost.dataset.label = w.media;
+  const media = siteResults(mediaHost, { locale, query:() => words, onChoose:openFound });
+  async function openFound({ name, resource }, line) {
+    try {
+      if (resource.kind === 'game') {
+        await api('remote_game_library', { operation:'download', libraryId:resource.id, path:resource.path, work:name });
+        line.textContent = aw.started(name);
+        const m = await import('./downloads-panel.js'); await (m.showDownloads() || m.openDownloads({ api, locale, invoke, onOpenGame })); return;
+      }
+      const video = resource.video ? (await api('video_add', { connection:resource.id, id:resource.video })).id : (await api('resource_library', { operation:'open', id:resource.id, path:resource.path })).video;
+      if (video) onOpenVideo?.(video);
+    } catch (error) { line.textContent = (await import('./resources.js')).resourceError(error, locale); }
+  }
   /* 2026-12-15 (owner: 搜索框也是要记住本地和在线下载资源可以同时一起用一起搜): docked in the unified library's main area the online
      part opens with the local matches instead of folding to one line; the two sit one after the other, each under its own heading */
   const open = () => chosen ?? (!!docked || localCount() === 0);
   function paintState() {
     const expanded = open();
     panel.toggleAttribute('data-open', expanded); toggle.setAttribute('aria-expanded', String(expanded)); toggle.title = expanded ? w.hide : w.show;
-    const gameSites = results.found(), found = gameSites + bookSites + storeSites;
+    const gameSites = results.found(), found = gameSites + bookSites + storeSites + media.found();
     resultBody.toggleAttribute('data-games', gameSites > 0);
     // Login and retry actions also need a column when no source returned items.
     resultBody.toggleAttribute('data-books', unified && !bookHost.hidden);
@@ -157,6 +172,7 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
   addEventListener('resize', place);
   toggle.onclick = () => { chosen = !open(); paintState(); };
   $('[data-lo-all]').onclick = () => onSeeAll?.(words);
+  if (onAddResource) $('[data-lo-resource]').onclick = () => onAddResource();
   function failLine(text) { fails.hidden = false; fails.textContent = fails.textContent ? fails.textContent + '；' + text : text; }
   const runner = createSearchAll({ api, invoke, locale, kinds,
     onStart:(next, count) => { words = next; chosen = null; panel.hidden = false; main.classList.add('lo-on');
@@ -179,8 +195,9 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, esc, toast,
         for (const { source, result } of groups) books.previewBatch(words, source, result);
         return;
       } else {
-        previews.reset();
-        results.add(groups);
+        const watch = groups.filter(group => group.media), play = groups.filter(group => !group.media);
+        if (watch.length) { mediaHost.hidden = false; media.add(watch); }
+        if (play.length) { previews.reset(); results.add(play); }
       }
       paintState();
     },

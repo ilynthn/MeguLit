@@ -46,8 +46,10 @@ function readLink(file){
   at+=size;}
  const expand=s=>String(s||'').replace(/%([^%]+)%/g,(m,k)=>{const v=envValue(process.env,k);return v===undefined?m:v;});
  const dir=path.dirname(file);
- const target=[expand(expandable),base,strings.relative?path.resolve(dir,strings.relative):''].find(t=>t&&isFile(t))||'';
- return {target,args:strings.args||'',cwd:strings.cwd?path.resolve(dir,expand(strings.cwd)):''};
+ const places=[expand(expandable),base,strings.relative?path.resolve(dir,strings.relative):''].filter(Boolean),target=places.find(isFile)||'';
+ /* folder：指着文件夹的快捷方式（services/local-look.cjs 看那个文件夹） */
+ const folder=target?'':places.find(t=>fs.statSync(t,{throwIfNoEntry:false})?.isDirectory())||'';
+ return {target,...(folder?{folder}:{}),args:strings.args||'',cwd:strings.cwd?path.resolve(dir,expand(strings.cwd)):''};
 }
 
 /* ---- batch files ---- */

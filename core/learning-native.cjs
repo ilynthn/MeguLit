@@ -469,7 +469,8 @@ class LocalLearning{
   const chars=[...text],keep=[];chars.forEach((c,i)=>{if(!lineBreak(c))keep.push(i);});
   const flat=keep.map(i=>chars[i]).join('');if(!flat)return this.tokenize(text,options);
   const tokens=await this.tokenize(flat,options),at=k=>k>=keep.length?chars.length:keep[k],out=[];
-  let pos=0;for(const t of tokens){const start=at(t.start),end=t.end>0?keep[Math.min(t.end,keep.length)-1]+1:start;
+  /* a token of no length (SudachiDict adds one after 「‥‥」) stays at the end of the word before it: behind the break it gave that break twice */
+  let pos=0;for(const t of tokens){const start=t.end>t.start?at(t.start):pos,end=t.end>t.start?keep[Math.min(t.end,keep.length)-1]+1:pos;
    if(start>pos){const gap=chars.slice(pos,start).join('');out.push({surface:gap,base_form:gap,normalized:gap,reading:'',pos:'空白',start:pos,end:start});}
    out.push({...t,start,end,surface:chars.slice(start,end).join('')});pos=end;}
   if(pos<chars.length){const gap=chars.slice(pos).join('');out.push({surface:gap,base_form:gap,normalized:gap,reading:'',pos:'空白',start:pos,end:chars.length});}

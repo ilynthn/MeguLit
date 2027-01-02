@@ -5,7 +5,7 @@ const { test, before, after } = require('node:test'), assert = require('node:ass
 const { stage, hasEdge, LAYER } = require('./helpers/video-stage.cjs');
 const skip = !hasEdge && '没装 Edge';
 const timed = text => Array.from({ length: 9 }, (_, at) => ({ start: 0.2 + at * 4, end: 4 + at * 4, text: text + (at + 1) }));
-const OFFER = "document.querySelector('.vp-offer:not([hidden])')", SECOND = `(${LAYER}?.querySelector('.megulit-hook-reader .megulit-cn-output')?.textContent||'')`;
+const OFFER = "document.querySelector('.vp-offer:not([hidden])')", SECOND = `(${LAYER}?.querySelector('[data-row="auto:zh"]')?.textContent||'')`;
 let video, sent = [];
 before(async () => { if (hasEdge) video = await stage({ films: { '/en': ['en', timed('We should be going')], '/ja': ['ja', timed('今日はいい天気ですね')] },
   translate: async (text, options) => { sent.push([options.provider, options.sourceLanguage || 'ja', text]); return '译：' + text; } }); });

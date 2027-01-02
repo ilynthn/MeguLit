@@ -47,8 +47,14 @@ test('换了一个游戏进程时，收走的当前句不会一直收着',t=>{
  const g=live(t,UNSEEDED);B.receive(g.hook,P+'window=0');B.reset(g.hook);
  assert.deepEqual(g.events.filter(m=>m.type==='hookDialog').map(m=>m.visible),[false,true]);
 });
-test('只认 0 和 1；桥把这条记录转过来',()=>{
- assert.deepEqual(B.parse(P+'window=0'),{engine:'nscripter',window:0});assert.equal(B.parse(P+'window=2'),null);assert.equal(B.parse(P+'window=1 x'),null);
+/* 2027-01-02 ほたるゆき（萤雪）：换图前先清页、再收窗口，阅读层等下一页等了半秒，旧的一页留在背景图上 */
+test('清了页又收走窗口：告诉阅读层别再留着旧的一页；窗口的去留不变',t=>{
+ const g=live(t,UNSEEDED,{client:[800,600]});B.receive(g.hook,BODY);B.receive(g.hook,P+'cleared=1');
+ assert.equal(g.events.some(m=>m.type==='hookWindowShut'),false,'只清了页：等下一页');
+ B.receive(g.hook,P+'window=2');assert.equal(g.events.filter(m=>m.type==='hookWindowShut').length,1);assert.equal(g.events.some(m=>m.type==='hookDialog'),false);
+});
+test('只认 0、1、2；桥把这条记录转过来',()=>{
+ assert.deepEqual(B.parse(P+'window=0'),{engine:'nscripter',window:0});assert.equal(B.parse(P+'window=3'),null);assert.equal(B.parse(P+'window=1 x'),null);
  // The bridge's own pattern for the short records, run on the record itself: which other words it lists is not this test's business.
  const cs=fs.readFileSync(path.join(__dirname,'../native/HookBridge.cs'),'utf8'),short=[...cs.matchAll(/@?"(\^?ToMe_DRAWRUN engine=\([a-z0-9|]*\) \(\?:[a-z|]*\)=\[0-9\])"/g)].map(m=>new RegExp(m[1]));
  assert.ok(short.some(r=>r.test(P+'window=0')&&r.test(P+'window=1')&&!r.test(P+'windows=1')));

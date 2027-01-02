@@ -4,22 +4,24 @@
 /* 影视字幕随包带的两套字体（SIL OFL 1.1，许可证在 web/fonts）。日文只带粗体，注音用 Noto Sans JP */
 @font-face { font-family: 'BIZ UDPGothic'; src: url('../fonts/BIZUDPGothic-Bold.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: 'Inter'; src: url('../fonts/InterVariable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
-/* --vs-font：这部片子原文的字号，--vs-main 是各种语言的微调（video-host.js dress） */
+/* --vs-unit：这部片子 100% 那一档的字号（--vs-main 是各种语言的微调，--vs-scale 是行太多时整块缩多少），--vs-font 是阅读层画的那一行的（video-host.js dress、fit） */
 /* --vs-pitch：原文两行之间的距离。标注音的 1.6，不标的 1.36；两种的最后一行都落在同一条线上 */
-body.megulit-video-host { --vs-pitch: 1.36; --vs-font: calc(var(--megulit-gal-jp-size, 34px) * var(--vs-main, 1)); --vs-row: calc(var(--vs-font) * var(--vs-small, 1)); }
+body.megulit-video-host { --vs-pitch: 1.36; --vs-unit: calc(var(--megulit-gal-jp-size, 34px) * var(--vs-main, 1) * var(--vs-scale, 1)); --vs-font: calc(var(--vs-unit) * var(--vs-own, 1)); }
 body.megulit-video-host.has-ruby { --vs-pitch: 1.6; }
 html:not(#v0):not(#v1) body.megulit-video-host .sentence-window.megulit-hook-reader { position: fixed !important; z-index: 20 !important; left: var(--vs-left) !important; right: auto !important; top: auto !important; bottom: var(--vs-bottom) !important; width: var(--vs-width) !important; height: auto !important; min-height: 0 !important; display: flex !important; flex-direction: column !important; align-items: center !important; gap: 0 !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; border: 0 !important; translate: none !important; transform: none !important; visibility: visible !important; pointer-events: none !important; }
-html:not(#v0):not(#v1) body.megulit-video-host .megulit-hook-reader .sentence-text { box-sizing: border-box !important; flex: none !important; align-self: center !important; width: fit-content !important; max-width: 100% !important; margin: 0 0 calc((1.6 - var(--vs-pitch)) * .5em) !important; padding: 0 12px calc((1 - var(--vs-large, 1)) * .36 * var(--vs-font)) !important; text-indent: 0 !important; text-align: center !important; text-align-last: auto !important; color: var(--megulit-gal-color, #fff) !important; font-size: calc(var(--vs-font) * var(--vs-large, 1)) !important; line-height: var(--vs-pitch) !important; white-space: pre-line !important; overflow-wrap: break-word !important; word-break: normal !important; text-wrap: balance !important; translate: none; pointer-events: auto !important; }
+html:not(#v0):not(#v1) body.megulit-video-host .megulit-hook-reader .sentence-text { box-sizing: border-box !important; flex: none !important; align-self: center !important; width: fit-content !important; max-width: 100% !important; margin: 0 0 calc((1.6 - var(--vs-pitch)) * .5em) !important; padding: 0 12px calc((1 - var(--vs-large, 1)) * .36 * var(--vs-font)) !important; text-indent: 0 !important; text-align: center !important; text-align-last: auto !important; color: var(--vs-main-color, var(--megulit-gal-color, #fff)) !important; font-size: calc(var(--vs-font) * var(--vs-large, 1)) !important; line-height: var(--vs-pitch) !important; white-space: pre-line !important; overflow-wrap: break-word !important; word-break: normal !important; text-wrap: balance !important; translate: none; pointer-events: auto !important; }
 html:not(#v0):not(#v1) body.megulit-video-host .megulit-hook-reader .sentence-text:lang(ja) { word-break: auto-phrase !important; line-break: strict !important; }
 
-/* 第二、第三行：同一套译文样式，小一档。淡是把字的颜色压暗，不动透明度：描边跟着变淡的话，亮画面上就看不清了。各挂在原文下面自己的位置，晚到、没有都不挪动原文 */
-html:not(#v0):not(#v1) body.megulit-video-host .megulit-cn-row { position: absolute !important; top: calc(100% + var(--vs-assist-top, 0px)) !important; right: 0 !important; bottom: auto !important; left: 0 !important; box-sizing: border-box !important; width: fit-content !important; max-width: 100% !important; min-height: 0 !important; margin: 0 auto !important; padding: 0 12px !important; text-align: center !important; line-height: 1.36 !important; translate: none; pointer-events: none !important; }
-html:not(#v0):not(#v1) body.megulit-video-host .megulit-cn-output { min-height: 0 !important; max-height: none !important; overflow: visible !important; text-align: center !important; text-align-last: auto !important; text-wrap: balance; white-space: pre-line !important; color: color-mix(in srgb, var(--megulit-gal-color, #fff) var(--vs-assist-fade, 100%), #000) !important; font-size: calc(var(--vs-row) * var(--vs-assist-size, .64)) !important; line-height: 1.36 !important; }
-html:not(#v0):not(#v1) body.megulit-video-host .megulit-cn-row:has(.megulit-cn-output:is(:empty, [data-state=pending], [data-state=error])) { display: none !important; }
-body.megulit-video-host [data-row] { position: absolute; top: calc(100% + var(--vs-assist-top, 0px)); right: 0; left: 0; box-sizing: border-box; width: fit-content; max-width: 100%; margin: 0 auto; padding: 0 12px; color: var(--megulit-gal-color, #fff); font-family: var(--megulit-gal-cn-font); font-weight: var(--megulit-cn-weight, 400); line-height: 1.36; letter-spacing: var(--megulit-gal-cn-spacing, 0); text-align: center; text-wrap: balance; white-space: pre-line; -webkit-text-stroke: var(--megulit-gal-cn-stroke, var(--megulit-cn-stroke, 0px)) var(--megulit-cn-stroke-color, #000); paint-order: stroke fill; text-shadow: var(--megulit-gal-text-shadow, none); pointer-events: none; }
-body.megulit-video-host [data-row=assist] { font-size: calc(var(--vs-row) * var(--vs-assist-size, .64)); color: color-mix(in srgb, var(--megulit-gal-color, #fff) var(--vs-assist-fade, 100%), #000); }
-body.megulit-video-host [data-row=third] { top: calc(100% + var(--vs-third-top, 0px)); font-size: calc(var(--vs-row) * var(--vs-third-size, .64)); color: color-mix(in srgb, var(--megulit-gal-color, #fff) var(--vs-third-fade, 87%), #000); }
+/* 阅读层自己的译文行不画：除了它那一行，别的行都是下面这一种，同一套译文样式。淡是把字的颜色压暗，不动透明度：描边跟着变淡的话，亮画面上就看不清了。
+   每行各有自己的位置（video-host.js fit），晚到、没有都不挪动别的行 */
+html:not(#v0):not(#v1) body.megulit-video-host .megulit-cn-row { display: none !important; }
+body.megulit-video-host [data-row] { position: absolute; right: 0; left: 0; box-sizing: border-box; width: fit-content; max-width: 100%; margin: 0 auto; padding: 0 12px; color: color-mix(in srgb, var(--megulit-gal-color, #fff) var(--vs-fade, 100%), #000); font-family: var(--megulit-gal-cn-font); font-size: calc(var(--vs-unit) * var(--vs-size, .64) * var(--vs-small, 1)); font-weight: var(--megulit-cn-weight, 400); line-height: 1.36; letter-spacing: var(--megulit-gal-cn-spacing, 0); text-align: center; text-wrap: balance; white-space: pre-line; -webkit-text-stroke: var(--megulit-gal-cn-stroke, var(--megulit-cn-stroke, 0px)) var(--megulit-cn-stroke-color, #000); paint-order: stroke fill; text-shadow: var(--megulit-gal-text-shadow, none); pointer-events: none; }
+body.megulit-video-host [data-row]:lang(ja) { word-break: auto-phrase; line-break: strict; }
+body.megulit-video-host [data-row][data-speaks] { pointer-events: auto; cursor: pointer; -webkit-user-select: text; user-select: text; }
 body.megulit-video-host [data-row]:empty { display: none; }
+/* 放在画面上方的那几行 */
+body.megulit-video-host [data-row].is-up { position: fixed; right: auto; left: calc(var(--vs-left) + var(--vs-width) / 2); width: max-content; max-width: var(--vs-width); translate: -50% 0; }
+::highlight(mg-lookup) { color: #ffd69a; }
 .megulit-video-rows { position: fixed; left: var(--vs-left); bottom: var(--vs-bottom); width: var(--vs-width); z-index: 20; pointer-events: none; }
 
 /* 默认的边：细的半透明黑边加一圈柔和的影子，粗细跟着字走。用户改过描边或阴影的那一项不套这里的（video-host.js 里判断） */
@@ -38,26 +40,22 @@ html:not(#v0):not(#v1) body.megulit-video-host.is-unread:not(.is-revealed) .sent
 html:not(#v0):not(#v1) body.megulit-video-host .sentence-text .megulit-ruby-base::before { transition: none !important; animation: none !important; }
 
 /* 译文和原文一起到的直接在，只有晚到的才淡入 */
-html:not(#v0):not(#v1) body.megulit-video-host:not(.late-assist) .megulit-cn-output { animation: none !important; }
-body.megulit-video-host.late-third [data-row=third] { animation: vs-late 160ms ease-out; }
+body.megulit-video-host [data-row].is-late { animation: vs-late 160ms ease-out; }
 @keyframes vs-late { from { opacity: 0; } }
 
 /* 位置从不做动画，只有译文露出来时淡一下 */
-html:not(#v0):not(#v1) body.megulit-video-host :is(.sentence-text, .megulit-cn-row, [data-row]) { transition: opacity 120ms ease; }
+html:not(#v0):not(#v1) body.megulit-video-host :is(.sentence-text, [data-row]) { transition: opacity 120ms ease; }
 
-/* 副字幕放在画面上方 */
-html:not(#v0):not(#v1) body.megulit-video-host.is-split :is(.megulit-cn-row, [data-row]) { position: fixed !important; top: var(--vs-top) !important; right: auto !important; left: calc(var(--vs-left) + var(--vs-width) / 2) !important; max-width: var(--vs-width) !important; width: max-content !important; translate: -50% 0; }
-html:not(#v0):not(#v1) body.megulit-video-host.is-split:not(.is-swapped) [data-row=third], html:not(#v0):not(#v1) body.megulit-video-host.is-split.is-swapped :is(.megulit-cn-row, [data-row=assist]) { top: calc(var(--vs-top) + var(--vs-upper, 0px)) !important; }
+/* 大屏幕上点词卡和播放页的控件（video.css --vp-zoom）一起放大 */
+@media (min-width: 2200px) and (min-height: 1200px) { body.megulit-video-host .megulit-selection-card { scale: 1.25; } }
 
-/* 显示方式 */
-html:not(#v0):not(#v1) body.megulit-video-host.is-main :is(.megulit-cn-row, [data-row]) { display: none !important; }
-html:not(#v0):not(#v1) body.megulit-video-host.is-dual [data-row=third] { display: none !important; }
+/* 全部隐藏；平时藏着的那几行 */
 html:not(#v0):not(#v1) body.megulit-video-host.is-none :is(.sentence-window, .megulit-video-rows) { visibility: hidden !important; }
-html:not(#v0):not(#v1) body.megulit-video-host.is-none :is(.sentence-text, .megulit-cn-row, [data-row]) { visibility: hidden !important; pointer-events: none !important; }
-html:not(#v0):not(#v1) body.megulit-video-host.is-peek:not(.is-near, .is-revealed) :is(.megulit-cn-row, [data-row]) { opacity: 0; }
+html:not(#v0):not(#v1) body.megulit-video-host.is-none :is(.sentence-text, [data-row]) { visibility: hidden !important; pointer-events: none !important; }
+html:not(#v0):not(#v1) body.megulit-video-host:not(.is-near, .is-revealed) [data-row].is-peek, html:not(#v0):not(#v1) body.megulit-video-host.is-main-peek:not(.is-near, .is-revealed) .sentence-text { opacity: 0 !important; }
 
 /* 半透明底。毛玻璃由播放页垫在这一层下面（iframe 里模糊不到画面） */
-html:not(#v0):not(#v1) body.megulit-video-host.is-shade :is(.sentence-text, .megulit-cn-row, [data-row]) { background-color: rgb(0 0 0 / .56) !important; border-radius: 6px; }
+html:not(#v0):not(#v1) body.megulit-video-host.is-shade :is(.sentence-text, [data-row]) { background-color: rgb(0 0 0 / .56) !important; border-radius: 6px; }
 
 /* 拖动整块的把手：鼠标到字幕旁边才出来 */
 .megulit-video-grip { position: fixed; z-index: 21; width: 48px; height: 20px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: transparent; translate: -50% 0; cursor: ns-resize; pointer-events: auto; touch-action: none; }
@@ -82,4 +80,4 @@ html:not(#a#b#c#d#e#f#g#h#i#j#k#l) body.megulit-video-host [data-menu-category=v
 html:not(#a#b#c#d#e#f#g#h#i#j#k#l) body.megulit-video-host [data-menu-category=video] input[type=number] { flex: 1 1 0 !important; width: 0 !important; min-width: 0 !important; max-width: none !important; height: 100% !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; text-align: center !important; font-variant-numeric: tabular-nums !important; appearance: textfield !important; }
 html:not(#a#b#c#d#e#f#g#h#i#j#k#l) body.megulit-video-host [data-menu-category=video] input[type=number]::-webkit-inner-spin-button { display: none !important; }
 .megulit-video-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-@media (prefers-reduced-motion: reduce) { html:not(#v0):not(#v1) body.megulit-video-host :is(.sentence-text, .megulit-cn-row, [data-row]) { transition: none; } }
+@media (prefers-reduced-motion: reduce) { html:not(#v0):not(#v1) body.megulit-video-host :is(.sentence-text, [data-row]) { transition: none; } }

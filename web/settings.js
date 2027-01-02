@@ -1,6 +1,7 @@
 import {mountSettingsAutosave,leaveSettings,flushSettings,settingNumber} from './settings-autosave.js';
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {mountPathPickers} from './path-picker.js';
+import {loadPart} from './load-part.js';
 import {mountScopePicker,mountScopeBar,scopeCopy} from './settings-scope.js';
 import {mountSettingsHistory} from './settings-history.js';
 import {mountAnkiPlain,checkAnkiPlain} from './anki-settings-plain.js';
@@ -49,7 +50,7 @@ function pageLabel(label,page){if(!page||!label||!label.startsWith(page))return 
 /* a search hit or an old link lands on its row or block: scrolled into view and lit for a moment */
 function flash(element){if(!element)return;element.classList.remove('sc-flash');void element.offsetWidth;element.classList.add('sc-flash');element.addEventListener('animationend',()=>element.classList.remove('sc-flash'),{once:true});}
 function showBlock(content,block){const target=content.querySelector(`[data-block="${block}"]`);if(!target)return;requestAnimationFrame(()=>{target.scrollIntoView({block:'start'});flash(target);});}
-export async function renderSettings({main,api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent,onSaved,openProfile=()=>{},section,setSection,profile,setProfile}){
+export async function renderSettings({main,api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent,onSaved,onSlow,openProfile=()=>{},section,setSection,profile,setProfile}){
  await leaveSettings();stopSettings();const renderId=++settingsRender;
  /* a new visit to Settings opens the game being played on its own settings again, until a scope is picked (web/settings-scope.js) */if(!main.querySelector('.settings-layout'))scopeTouched=false;
  const again=over=>renderSettings({main,api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent,onSaved,openProfile,section,setSection,profile,setProfile,...over});
@@ -63,8 +64,10 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   savedHint:'The independent reading service reads in-game settings',emptyProfiles:'Saved game settings will be selectable here',models:'Offline models',modelHint:'Downloaded models are retained and run only when their engine is used',
   refreshVoices:'Refresh voices',voice:'Voice',style:'Speaking style',keyRequired:'Enter a key',restore:'Restore settings history',history:'Settings history'}}[locale];
  if(!main.querySelector('.settings-layout'))main.innerHTML=heading(text.settings)+'<div class="loading-screen"><span class="spinner"></span></div>';
- const cacheKey=profile||'';const data=main.__settingsData?.key===cacheKey?main.__settingsData.data:await api('settings_get',{profile});main.__settingsData={key:cacheKey,
-  data};if(!isCurrent()||renderId!==settingsRender)return;
+ const cacheKey=profile||'';const data=main.__settingsData?.key===cacheKey?main.__settingsData.data:await api('settings_get',{profile}).catch(error=>{
+  /* after 12 s the page says so, and draws when that same answer is there, as a work's page does (web/game-detail.js) */
+  if(!error?.late)throw error;if(isCurrent()&&renderId===settingsRender&&!main.querySelector('.settings-layout'))onSlow?.(error);return error.late;});
+ if(!isCurrent()||renderId!==settingsRender)return;main.__settingsData={key:cacheKey,data};
  if(data.macHost)labels.keyHint=({zh:'密钥由 macOS 钥匙串保护，留空保留已有密钥',en:'Keys are protected by macOS Keychain. Leave this field empty to keep an existing key',ja:'キーは macOS キーチェーンで保護されます。空欄の場合は既存のキーを保持します'})[locale];
  /* 2026-12-07 pages folded into another (我的书库与网盘 → 来源与书库, 账号 → 账号与联网) open the new page at the old block */
  let block='';{const resolved=resolveSection(section);if(resolved.block){section=resolved.section;block=resolved.block;setSection(section);}}
@@ -144,12 +147,12 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
  content.insertAdjacentHTML('beforeend',`<form id="advanced-settings-form"><h2 class="settings-section-title">${esc(group.label[locale])}</h2>${pages.length>1?`<div class="settings-page-tabs mg-subnav-track" role="tablist">${pages.map(page=>`<button type="button" role="tab" aria-selected="${page.id===activePage}" aria-controls="settings-page-${page.id}" data-page="${page.id}">${esc(page.label[locale])}</button>`).join('')}</div>`:''}${pages.map(page=>`<section class="panel settings-page" id="settings-page-${page.id}" data-page-panel="${page.id}" ${page.id!==activePage?'hidden':''}>${page.fields.map(field=>`<label class="settings-row"><span class="setting-description"><span class="settings-label">${esc(pageLabel(field.label[locale],page.label?.[locale]))}</span>${fieldHelp(field.scope||section,field.key,locale)?`<small class="settings-help">${esc(fieldHelp(field.scope||section,field.key,locale))}</small>`:''}</span>${input(field)}</label>`).join('')}</section>`).join('')}</form>${section==='translation'?`<section class="panel key-panel"><h2 class="panel-title">${labels.apiKey}</h2><p class="settings-help">${labels.keyHint}</p><div class="input-group"><input id="translation-key" type="password" autocomplete="new-password" placeholder="${data.hasSavedKeys?'••••••••':''}" aria-label="${labels.apiKey}"><button class="secondary" id="save-translation-key">${labels.saveKey}</button></div></section>`:''}`);
  const form=content.querySelector('#advanced-settings-form');mountSettingsPreview({content,section,values:{...values,lineHeightMode:'pitch'},locale,readerLayout:data.readerLayout,api});
  /* 学习目标 (web/learning-goal.js) follows the two kinds of review; its holder is placed now, so a page switch before the import lands leaves it detached */
- if(section==='study'){const goal=document.createElement('section');goal.className='sc-block';goal.dataset.block='learning-goal';form.after(goal);import('./learning-goal.js').then(m=>m.mountGoalSettings({target:goal,api,esc,toast,locale})).catch(()=>{});}
+ if(section==='study'){const goal=document.createElement('section');goal.className='sc-block';goal.dataset.block='learning-goal';form.after(goal);loadPart(q=>import('./learning-goal.js'+q),()=>goal.isConnected).then(m=>m?.mountGoalSettings({target:goal,api,esc,toast,locale})).catch(error=>console.error('learning goal settings',error));}
  if(section==='online'){mountAdaptComponents({form,api,locale,toast,failed:text.serviceFailed});mountYuiSetting({form,api,locale,esc,toast});const box=document.createElement('section');box.className='sc-block';box.dataset.block='account';form.before(box);
   renderAccount({target:box,api,locale,esc,toast}).then(()=>{if(block==='account')showBlock(content,block);}).catch(()=>toast(text.serviceFailed));
   /* the user's Bangumi collection and the library (web/bangumi-sync.js) */
   const bangumi=document.createElement('section');bangumi.className='sc-block';bangumi.dataset.block='bangumi';form.before(bangumi);
-  import('./bangumi-sync.js').then(m=>m.mountBangumiSettings({target:bangumi,api,locale,esc,toast})).then(()=>{if(block==='bangumi')showBlock(content,block);}).catch(()=>{});}
+  loadPart(q=>import('./bangumi-sync.js'+q),()=>bangumi.isConnected).then(m=>m?.mountBangumiSettings({target:bangumi,api,locale,esc,toast})).then(()=>{if(block==='bangumi')showBlock(content,block);}).catch(error=>console.error('Bangumi settings',error));}
  mountPathPickers({form,fields,invoke,locale,toast,macHost:data.macHost});
  const showPage=()=>{form.querySelectorAll('[data-page-panel]').forEach(panel=>panel.hidden=panel.dataset.pagePanel!==activePage);form.querySelectorAll('[data-page]').forEach(button=>button.setAttribute('aria-selected',
   String(button.dataset.page===activePage)));};
@@ -220,7 +223,10 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
    /* 2026-12-12 the result is said in plain words under the tools (web/anki-settings-plain.js) */button.onclick=async()=>{button.disabled=true;try{await checkAnkiPlain({api,form:content.querySelector('#advanced-settings-form'),locale});}finally{button.disabled=false;}};(form.querySelector('.anki-tools')||content).append(button);
  }
  if(section==='translation')stopTranslation=configureTranslation({content,form,data,locale,api,esc,toast});
- if(section==='dictionary'){configureDictionary({content,form,locale});/* #1099 我的辞典 */import('./user-dicts.js').then(m=>{if(content.isConnected)m.mountUserDictionaries({content,api,invoke,locale,esc,toast});}).catch(()=>{}).then(()=>import('./study-dictionaries.js')).then(m=>{if(content.isConnected)m.mountStudyDictionaries({content,api,locale,esc,toast});}).catch(()=>{});}
+ if(section==='dictionary'){configureDictionary({content,form,locale});const wanted=()=>content.isConnected&&renderId===settingsRender;
+  /* #1099 我的辞典 */loadPart(q=>import('./user-dicts.js'+q),wanted).then(m=>m?.mountUserDictionaries({content,api,invoke,locale,esc,toast})).catch(error=>console.error('user dictionaries',error));
+  /* a redraw keeps the content element: only the last render mounts (wanted), or both panels show twice */
+  loadPart(q=>import('./reader/modules/study-dictionary.js'+q),wanted).then(()=>loadPart(q=>import('./study-dictionaries.js'+q),wanted)).then(m=>m?.mountStudyDictionaries({content,api,locale,esc,toast})).catch(error=>console.error('study dictionaries',error));}
  if(section==='speech')stopTranslation=configureSpeech({content,form,api,locale,esc,toast});
  stopPacks();stopPacks=['speech','dictionary'].includes(section)?mountRuntimePacks({content,api,locale,esc,toast}):()=>{};
  /* E383 built-in tutorial card at the top of the page; its buttons run the step for the reader */

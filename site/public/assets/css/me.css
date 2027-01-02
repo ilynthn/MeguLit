@@ -23,7 +23,8 @@ body.me { margin: 0; background: var(--m-bg); color: var(--m-paper); min-height:
 .me-head { padding: 2.2rem 0 1.4rem; display: grid; gap: 1.1rem; }
 .me .typed { margin: 0; color: var(--m-soft); }
 .me-title { margin: 0; font: italic 500 clamp(2.4rem, 6vw, 4.6rem)/1.05 "MeguLit Cormorant", var(--serif); letter-spacing: -.01em; overflow-wrap: anywhere; }
-.me-title .ht-gal { font-style: normal; font-family: "MeguLit Cormorant", var(--serif); font-style: italic; font-size: .86em; vertical-align: .04em; background: var(--m-accent); color: #fff; }
+/* 中日文落在衬线备用字体上，字形比西文高，西文又有下伸的 g；红底上下都要留够，不然字戳出去 */
+.me-title .ht-gal { font-style: normal; font-family: "MeguLit Cormorant", var(--serif); font-style: italic; font-size: .86em; vertical-align: .04em; padding: .16em .22em .14em; background: var(--m-accent); color: #fff; }
 .me .foot-rule { border-top-color: var(--m-hair); color: var(--m-dim); }
 .me .foot-rule span + span { font: 400 .875rem/1.4 var(--sans); letter-spacing: normal; text-transform: none; color: var(--m-soft); }
 .me .barcode { background: repeating-linear-gradient(90deg, var(--m-paper) 0 2px, transparent 2px 4px, var(--m-paper) 4px 5px, transparent 5px 8px, var(--m-paper) 8px 11px, transparent 11px 12px, var(--m-paper) 12px 13px, transparent 13px 17px); }

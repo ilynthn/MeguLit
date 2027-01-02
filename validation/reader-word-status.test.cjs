@@ -38,3 +38,23 @@ test('a width under one device pixel fades the line instead of drawing it as thi
  assert.equal(char.style.textDecorationThickness,'1px');
  assert.equal(char.style.textDecorationColor,'color-mix(in srgb, #8844AA 30%, transparent)');
 });
+
+/* ほたるゆき（萤雪）: the sentence of before (its characters made anew) and the one being typed were split again at every character, and the readings waited behind them */
+test('a sentence being typed is split once, when it is there; one that stands is not split again; with the underlines off none is',async()=>{
+ for(const on of [true,false]){
+  const make=text=>[...text].map(textContent=>({textContent,dataset:{},style:{removeProperty(){}}}));
+  let old=make('前の文。'),now=make('');const asked=[],timers=[];let notify;
+  const window={__megulitNativePreferences:{word_highlight_enabled:on,underline_mined_words:on,status_underline_width:1,word_level_colors:{}},
+   __megulitChinese:{localTokenize:async text=>{asked.push(text);return [{surface:text,start:0,end:text.length}];}},__megulitInvoke:async()=>[{spelling:'彼女は歩いた。',status:1}]};
+  const hosts=[{isConnected:true,querySelectorAll:()=>old},{isConnected:true,querySelectorAll:()=>now}];
+  vm.runInNewContext(source,{window,document:{querySelectorAll:()=>hosts,documentElement:{}},MutationObserver:class{constructor(fn){notify=fn;}observe(){}},addEventListener(){},setTimeout(fn){timers.push(fn);}});
+  const flush=async()=>{for(const fn of timers.splice(0))fn();await new Promise(r=>setImmediate(r));};
+  await flush();
+  for(let n=1;n<=7;n++){now=make('彼女は歩いた。'.slice(0,n));old=make('前の文。');notify();await flush();}
+  await flush();await flush();
+  if(!on){assert.deepEqual(asked,[]);continue;}
+  assert.deepEqual(asked.filter(t=>t==='前の文。').length,1);
+  assert.ok(asked.length<=3,asked.join(' / '));assert.equal(asked.at(-1),'彼女は歩いた。');
+  assert.equal(now[0].dataset.wordStatus,'1','and it has its underline');
+ }
+});
