@@ -22,6 +22,23 @@ test('reallive: Seen.txt index, header, second-level key picked by the text it g
  const d1=rl.bytecode(b.subarray(idx[0].offset,idx[0].offset+idx[0].length),null);
  assert.deepEqual(rl.parse(d1).lines,['「あい」','名「う」']);
  const d2=rl.bytecode(b.subarray(idx[1].offset,idx[1].offset+idx[1].length),null);assert.deepEqual(rl.parse(d2).lines,['いいう']);});
+test('reallive: the script is found in REALLIVEDATA, where an installed game keeps it, with the key its Gameexe.ini names',()=>{
+ const fs=require('node:fs'),path=require('node:path'),scenes=require('../services/original-engines/scenes.cjs');
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'megulit-rl-data-')),data=path.join(dir,'REALLIVEDATA');
+ try{
+  fs.writeFileSync(path.join(dir,'RealLive.exe'),'');fs.mkdirSync(data);
+  fs.writeFileSync(path.join(data,'Gameexe.ini'),'#REGNAME = "VA\\SNOWSE"\r\n','latin1');
+  fs.writeFileSync(path.join(data,'Seen.txt'),seen([[1,scenario(code('「あい」','名「う」'),110002,'snow-se')]]));
+  assert.equal(scenes.detect(dir,path.join(dir,'RealLive.exe')),'reallive');
+  const list=scenes.ENGINES.reallive.scenes(dir);
+  assert.deepEqual(list.map(s=>s.name),['SEEN0001']);
+  assert.deepEqual(rl.parse(list[0].read()).lines,['「あい」','名「う」']);
+  assert.equal(rl.keyFor(dir),'snow-se');
+  // a script beside the exe (a patch that is switched on there) is still the one that is read
+  fs.writeFileSync(path.join(dir,'Seen.txt'),seen([[7,scenario(code('いいう'),10002,null)]]));
+  assert.deepEqual(scenes.ENGINES.reallive.scenes(dir).map(s=>s.name),['SEEN0007']);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
 test('reallive: a Chinese patch Seen.txt (GBK) reads as Chinese',()=>{
  const gb=Buffer.concat([Buffer.from('#\x01\x02\x03\x04\x05\x06\x07','latin1'),Buffer.from([0xc4,0xe3,0xba,0xc3,0xa3,0xa1]),Buffer.from('\n\x10\x00','latin1'),Buffer.alloc(700,0x2c)]);
  const d=rl.bytecode(scenario(gb,10002,null),null);assert.deepEqual(rl.parse(d).lines,['你好！']);});
