@@ -159,7 +159,7 @@ test('轻小说 · AniList: the Worker request is refused, and the direct app ro
  const error=await charts.view(failed.root,failed.db,{board:'ln',source:'anilist'},{env:ENV,fetch:async()=>reply({},403)});
  assert.equal(error.state,'error');
  assert.equal(error.error,'HTTP_403');
- const limited=await charts.view(failed.root,failed.db,{board:'ln',source:'anilist'},{env:ENV,fetch:async()=>reply({},429)});
+ const limited=await charts.view(failed.root,failed.db,{board:'ln',source:'anilist',retry:true},{env:ENV,fetch:async()=>reply({},429)});
  assert.equal(limited.error,'HTTP_429');
  const {chartsHTML}=await import(pathToFileURL(path.join(ROOT,'web','charts-view.js')).href);
  for(const locale of ['zh','ja','en']){

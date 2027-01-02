@@ -98,13 +98,14 @@ function titleInfo(root,db,titles){
   return {gameId,zh,cover};});
 }
 /* ---- lists the app reads itself (charts-sources.cjs) ------------------------------------------------------------
-   A good answer is kept for a day; after a failure the saved list is shown and the site is left alone for ten minutes. */
-const DAY=864e5,COOL=6e5,failed=new Map(),tries=new Map(),loading=new Map();
+   A good answer is kept for a day; after a failure the saved list is shown and the site is left alone for ten minutes.
+   With nothing saved, only a refusal by the site (403, 429, 503) makes the app wait; the reader's own retry always asks. */
+const DAY=864e5,COOL=6e5,REFUSED=/^HTTP_(403|429|503)$/,failed=new Map(),tries=new Map(),loading=new Map();
 const refOf=url=>'/api/charts/img/'+require('node:crypto').createHash('sha256').update(url).digest('hex').slice(0,32);
-async function directList(root,board,source,fetcher,now=Date.now()){
+async function directList(root,board,source,fetcher,retry=false,now=Date.now()){
  const saved=readCache(root,board,source),key=root+'|'+board+'|'+source;
  if(saved?.origin==='app'&&now-Date.parse(saved.updatedAt||0)<DAY)return {data:saved};
- const last=failed.get(key);if(last&&now-last.at<COOL&&saved)return {error:last.error};
+ const last=failed.get(key);if(!retry&&last&&now-last.at<COOL&&(saved||REFUSED.test(last.error)))return {error:last.error};
  if(!loading.has(key))loading.set(key,direct.load(root,board,source,{fetcher,now}).then(items=>{
   if(!items.length)throw Error('NO_CONTENT');failed.delete(key);
   const data={items:items.map(x=>({...x,cover:x.img?refOf(x.img):''})),updatedAt:new Date(now).toISOString(),origin:'app'};writeCache(root,board,source,data);return {data};
@@ -131,7 +132,7 @@ async function view(root,db,request={},options={}){
  const env=options.env||process.env,fetcher=options.fetch||fetch,base=env.MEGULIT_OFFLINE==='1'?'':relay.relayBase(root,env);
  const head={board,source,sources:BOARDS[board].map(id=>SOURCES[id]),boards:Object.keys(BOARDS)};
  let fresh=null,error='';
- if(base&&direct.handles(board,source)){const own=await directList(root,board,source,fetcher);fresh=own.data;error=own.error||'';}
+ if(base&&direct.handles(board,source)){const own=await directList(root,board,source,fetcher,request.retry===true);fresh=own.data;error=own.error||'';}
  else if(base){const r=await get(`${base}/api/charts?board=${board}&source=${source}`,fetcher);if(r.state==='ok'){const c=clean(r.data,source);if(c.items.length)fresh=c;else error=r.data?.state==='error'?'SOURCE_'+str(r.data.error,40):'PENDING';}else error=r.error;}
  if(fresh)writeCache(root,board,source,fresh);
  const data=fresh||readCache(root,board,source);

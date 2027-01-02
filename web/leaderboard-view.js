@@ -15,6 +15,7 @@ const rankTag=(e,esc)=>{if(!(e?.level>0))return '';const l=String(document.docum
 import {mountForum,forumWords,forumSubRow,forumTools,openForumThread,openForumCompose} from './forum-view.js';
 /* 2027-01-01 今日: the page the community opens on; 日报 lives here now */
 import {mountFront,mountWords,frontSkeleton,readingHTML} from './community-front.js';
+export {leaveFront} from './community-front.js';
 import {pageNav} from './page-nav.js';
 /* 2026-11-28 作品榜: Galgame / 轻小说 / 乙游 rankings from VNDB, Bangumi and AniList */
 import {facts,factsOf} from './mini-facts.js';
@@ -31,7 +32,7 @@ const W={
   me:'我的排名',rank:'第 {n} 名',empty:'还没有人上榜',offline:'暂时连不上联网服务',retry:'重试',readers:'{n} 人在读',top:'榜首',back:'返回游戏列表',
   report:'举报头像',reported:'已举报，谢谢',reportHidden:'已举报，这个头像已隐藏',
   board:'阅读榜',front:'今日',hot:'热词',works:'作品榜',today:'今日热搜',word:'本周查得多的词',phrase:'本周短语',sentence:'本周短句',weekOf:'{week} 周',pastWeeks:'往期',
-  hotPending:'本周热词会在周一 00:00（北京时间）揭晓',hotEmpty:'这一周还没有人查词',hotEmptyOf:'这一周还没有人查过{cat}',hotRule:'查过的读者多的排在前面，参与的人少时 2 人查过就上榜，名额没满时按查询次数补上「本周候选」；只统计参加排行榜的读者',candidate:'本周候选',
+  hotPending:'本周热词会在周一 00:00（北京时间）揭晓',hotEmpty:'这一周还没有人查词',hotEmptyOf:{word:'这一周还没有人查过单词',phrase:'这一周还没有人查过短语',sentence:'这一周还没有人查过短句'},hotRule:'查过的读者多的排在前面，参与的人少时 2 人查过就上榜，名额没满时按查询次数补上「本周候选」；只统计参加排行榜的读者',candidate:'本周候选',
   lookedUp:'{users} 人查过|{n} 次',times:'{n} 次',aiGuess:'AI 推测',participants:'{n} 位读者参与',
   NAME_REQUIRED:'请填写昵称',NAME_LENGTH:'昵称需要 2–16 个字',NAME_INVALID:'昵称不能包含网址、引号或特殊字符',NAME_BLOCKED:'这个昵称不能使用，换一个吧',NAME_TAKEN:'这个昵称已经有人在用了，换一个吧',CONSENT_REQUIRED:'请先勾选同意',BIO_LENGTH:'签名最多 60 字',BIO_INVALID:'签名不能包含网址或特殊字符',BIO_BLOCKED:'签名里有不能使用的内容',NOT_JOINED:'请先参加排行榜',INVALID_FAVORITES:'最喜欢的游戏有误'},
  ja:{title:'コミュニティ',week:'今週',month:'今月',all:'全期間',characters:'読んだ文字数',seconds:'読書時間',words:'新しく登録した単語',reviews:'復習回数',kana:'かな練習',study:'学習',streak:'連続日数',games:'ゲーム別',
@@ -43,7 +44,7 @@ const W={
   me:'自分の順位',rank:'{n} 位',empty:'まだ誰も載っていません',offline:'オンラインサービスに接続できません',retry:'再試行',readers:'{n} 人が読書中',top:'1 位',back:'ゲーム一覧に戻る',
   report:'アイコンを通報',reported:'通報しました',reportHidden:'通報しました。このアイコンは非表示になりました',
   board:'読書ランキング',front:'今日',hot:'注目ワード',works:'作品ランキング',today:'今日の検索',word:'今週よく調べた語',phrase:'今週のフレーズ',sentence:'今週の短文',weekOf:'{week} 週',pastWeeks:'過去の週',
-  hotPending:'今週の注目語は月曜 0:00（UTC+8）に発表されます',hotEmpty:'この週はまだ誰も語を調べていません',hotEmptyOf:'この週はまだ誰も{cat}を調べていません',hotRule:'調べた人が多い順です。参加者が少ない週は 2 人から掲載し、枠が余れば検索回数の多い語を「今週の候補」として載せます。ランキング参加者のみ集計',candidate:'今週の候補',
+  hotPending:'今週の注目語は月曜 0:00（UTC+8）に発表されます',hotEmpty:'この週はまだ誰も語を調べていません',hotEmptyOf:{word:'この週はまだ誰も単語を調べていません',phrase:'この週はまだ誰もフレーズを調べていません',sentence:'この週はまだ誰も短文を調べていません'},hotRule:'調べた人が多い順です。参加者が少ない週は 2 人から掲載し、枠が余れば検索回数の多い語を「今週の候補」として載せます。ランキング参加者のみ集計',candidate:'今週の候補',
   lookedUp:'{users} 人が {n} 回調べました',times:'{n} 回',aiGuess:'AI の推測',participants:'{n} 人が参加',
   NAME_REQUIRED:'ニックネームを入力してください',NAME_LENGTH:'ニックネームは 2〜16 文字です',NAME_INVALID:'URL・引用符・特殊文字は使えません',NAME_BLOCKED:'このニックネームは使えません',NAME_TAKEN:'このニックネームはすでに使われています。別の名前にしてください',CONSENT_REQUIRED:'同意にチェックしてください',BIO_LENGTH:'ひとことは 60 文字までです',BIO_INVALID:'URL や特殊文字は使えません',BIO_BLOCKED:'使えない内容が含まれています',NOT_JOINED:'先にランキングに参加してください',INVALID_FAVORITES:'好きなゲームの指定が正しくありません'},
  en:{title:'Community',week:'This week',month:'This month',all:'All time',characters:'Characters read',seconds:'Reading time',words:'New words saved',reviews:'Reviews',kana:'Kana practice',study:'Study',streak:'Streak days',games:'By game',
@@ -55,7 +56,7 @@ const W={
   me:'My rank',rank:'#{n}',empty:'Nobody here yet',offline:'Cannot reach the online service right now',retry:'Retry',readers:'{n} readers',top:'Top',back:'Back to games',
   report:'Report picture',reported:'Reported, thank you',reportHidden:'Reported; this picture is now hidden',
   board:'Reading',front:'Today',hot:'Hot words',works:'Top works',today:'Trending today',word:'Looked up this week',phrase:'Phrases this week',sentence:'Sentences this week',weekOf:'Week {week}',pastWeeks:'Past weeks',
-  hotPending:'This week\'s hot words are announced Monday 00:00 (UTC+8)',hotEmpty:'Nobody looked anything up this week',hotEmptyOf:'Nobody looked up any {cat} this week',hotRule:'Ranked by how many readers looked a term up; in a quiet week two readers are enough, and free places go to the most looked-up terms as candidates for the week. Only people who joined the leaderboard count',candidate:'Candidate',
+  hotPending:'This week\'s hot words are announced Monday 00:00 (UTC+8)',hotEmpty:'Nobody looked anything up this week',hotEmptyOf:{word:'Nobody looked up any words this week',phrase:'Nobody looked up any phrases this week',sentence:'Nobody looked up any sentences this week'},hotRule:'Ranked by how many readers looked a term up; in a quiet week two readers are enough, and free places go to the most looked-up terms as candidates for the week. Only people who joined the leaderboard count',candidate:'Candidate',
   lookedUp:'{users} readers|{n} lookups',times:'{n}×',aiGuess:'AI guess',participants:'{n} readers took part',
   NAME_REQUIRED:'Enter a nickname',NAME_LENGTH:'Nicknames are 2–16 characters',NAME_INVALID:'No links, quotes or special characters',NAME_BLOCKED:'That nickname is not allowed',NAME_TAKEN:'Someone already uses this name; pick another',CONSENT_REQUIRED:'Please tick the agreement first',BIO_LENGTH:'Signatures are up to 60 characters',BIO_INVALID:'No links or special characters',BIO_BLOCKED:'That signature is not allowed',NOT_JOINED:'Join the leaderboard first',INVALID_FAVORITES:'Those favourite games are not valid'}
 };
@@ -196,7 +197,7 @@ export function hotHTML(hot,w,locale,esc){
  if(hot?.state==='not-configured')return emptyState('pending',w.notReady||w.hotPending);
  if(!hot||hot.state==='error')return `<div class="leaderboard-offline"${isRateLimited(hot)?` data-rate-wait="${retrySeconds(hot)}"`:''}><p>${busyText(hot,locale)||w.offline}</p><button type="button" class="secondary" data-lb-retry>${w.retry}</button></div>`;
  const n=v=>nf(locale).format(v||0);
- if(!hot.settled||!hot.awards?.length)return emptyState(hot.settled?'empty':'pending',hot.settled?(w[hot.category]?fill(w.hotEmptyOf,{cat:w[hot.category]}):w.hotEmpty):w.hotPending,w.hotRule);
+ if(!hot.settled||!hot.awards?.length)return emptyState(hot.settled?'empty':'pending',hot.settled?(w.hotEmptyOf[hot.category]||w.hotEmpty):w.hotPending,w.hotRule);
  const {podium,cards,list}=splitAwards(hot.awards),most=Math.max(1,...hot.awards.map(a=>Number(a.users)||0));
  /* a quiet week shows the places it has; an entry under the readers bar says 本周候选. The relay's plain reason only
     repeats the counts, so a reason is shown only when it is the AI's guess. */
@@ -316,7 +317,7 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
   main.dataset.lbTab=view.tab;main.classList.toggle('lb-instant',painted);painted=true;main.scrollTop=y;bind();if(stageCover){const c=stageCover;import('./grimoire.js').then(m=>m.paintGlow(c)).catch(()=>{});}};
  /* quiet prefetch, two requests at a time: the other tabs first, then the other metrics, then the other periods */
  /* one request per view at a time: a click on a view that is being prefetched waits for that request */
- const load=(v=view)=>{const k=keyOf(v);let p=inflight.get(k);if(!p){p=(CHART_BOARDS.includes(v.tab)?api('charts_view',{board:v.tab,source:v.sources[v.tab]}):api('leaderboard_view',args(v))).finally(()=>inflight.delete(k));inflight.set(k,p);}return p;};
+ const load=(v=view,retry=false)=>{const k=keyOf(v);let p=inflight.get(k);if(!p){p=(CHART_BOARDS.includes(v.tab)?api('charts_view',{board:v.tab,source:v.sources[v.tab],...(retry?{retry:true}:{})}):api('leaderboard_view',args(v))).finally(()=>inflight.delete(k));inflight.set(k,p);}return p;};
  let prefetching=0;
  const prefetch=()=>{if(view.game)return;const base={...view,game:''},token=++prefetching;
   const views=[{...base,tab:'board'},{...base,tab:'hot',category:base.category==='today'?'word':base.category},{...base,tab:'follow'},{...base,tab:lastChart},...METRICS.map(m=>({...base,tab:'board',metric:m})),...PERIODS.map(p=>({...base,tab:'board',period:p}))];
@@ -336,7 +337,7 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
    openTab:to=>to==='games'?go('board',{metric:'games',game:''}):go(to,to==='hot'?{category:'today'}:to==='board'?{metric:'seconds',game:''}:{}),openGame,openBoardGame:game=>go('board',{metric:'games',game}),write:()=>{openForumCompose();go('forum');},openPost:id=>{openForumThread(id);go('forum');},
    readers:{avatarHTML,formatValue,person:personButton,load:()=>api('leaderboard_view',{...args(),tab:'board',period:'week',metric:'seconds',game:''}),games:()=>api('leaderboard_view',{...args(),tab:'board',period:'week',metric:'games',game:''})},
    bindPeople:(el,images)=>bindSocial(el,{api,locale,esc,toast,images:()=>images,openProfile,rerender:()=>{}})});};
- const render=async(action='leaderboard_view',extra={})=>{
+ const render=async(action='leaderboard_view',extra={},retry=false)=>{
   if(view.tab==='front'&&action==='leaderboard_view'){seq++;return own(mountFront);}
   if(view.tab==='hot'&&view.category==='today'&&action==='leaderboard_view'){seq++;return own(mountWords);}
   if(view.tab==='forum'&&action==='leaderboard_view'){seq++;return forum();}
@@ -345,7 +346,7 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
   /* another tab with nothing cached yet: its own sub row and a spinner at once (the chip stays), not the old tab dimmed */
   else if(plain&&main.dataset.lbTab&&main.dataset.lbTab!==view.tab&&soft(leaderboardHTML(null,locale,esc))){main.dataset.lbTab=view.tab;bind();}
   else main.querySelector('.lb-body')?.classList.add('is-loading');
-  let data;try{data=await(plain?load():api(action,{...args(),...extra}));}
+  let data;try{data=await(plain?load(view,retry):api(action,{...args(),...extra}));}
   catch(error){if(!isCurrent()||mine!==seq)return;main.querySelector('.lb-body')?.classList.remove('is-loading');if(hit)return;const code=String(error?.message||error).replace(/^LEADERBOARD_/,'');const box=main.querySelector('[data-lb-error]');if(box&&w[code]){box.textContent=w[code];box.hidden=false;return;}toast(w.offline);return;}
   if(!isCurrent()||mine!==seq)return;
   const json=JSON.stringify(data);if(plain||action==='leaderboard_view')cache.set(key,json);else cache.clear();
@@ -390,7 +391,7 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
   main.querySelectorAll('[data-lb-avatar]').forEach(b=>b.onclick=async()=>{const buttons=[...main.querySelectorAll('[data-lb-avatar]')];
    const r=await changeAvatar({api,locale,toast,onBusy:busy=>{buttons.forEach(x=>{x.disabled=busy;x.classList.toggle('is-busy',busy);});if(busy)toast(words(locale).uploading);}});if(r&&isCurrent())render();});
   main.querySelector('[data-lb-back]')?.addEventListener('click',()=>{view.game='';render();});
-  main.querySelector('[data-lb-retry]')?.addEventListener('click',()=>render());
+  main.querySelector('[data-lb-retry]')?.addEventListener('click',()=>render(undefined,undefined,true));
   {const wait=main.querySelector('[data-rate-wait]');if(wait)autoRetry(wait,Number(wait.dataset.rateWait),()=>render());}
   /* 参加阅读榜 / 关注's sign-in: signed out, the login dialog (a sign-in shares by default, 1.4.32); signed in but not
      on the board, nickname + consent in a glass dialog. E394 leaving, nickname and sharing live in 个人主页. */

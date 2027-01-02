@@ -107,9 +107,13 @@ export const frontSkeleton=()=>`<div class="cf"><div class="cf-main"><div class=
 /* ---- 数据 ------------------------------------------------------------------------------------------------------ */
 /* 再进来先画上次的，超过 FRESH 才再问 */
 const FRESH=5*6e4,LOAD_LIMIT=25000,memo=new Map();
-export function clearFront(){memo.clear();}
-/* 新闻配图：滚到附近才向本机要，要过的记着，换类型不再闪 */
-const thumbs=new Map();
+/* 新闻配图：滚到附近才向本机要；最近的 THUMBS 张记着，换类型不再闪，离开社区就放掉（leaveFront） */
+const THUMBS=48,thumbs=new Map();let pictures=null;
+function thumb(api,ref){
+ const p=thumbs.get(ref)||api('daily_image',{ref}).catch(()=>'').then(src=>{if(!src&&thumbs.get(ref)===p)thumbs.delete(ref);return src;});
+ thumbs.delete(ref);thumbs.set(ref,p);if(thumbs.size>THUMBS)thumbs.delete(thumbs.keys().next().value);return p;
+}
+export function leaveFront(){pictures?.disconnect();pictures=null;thumbs.clear();}
 const asked=new Map();
 function fetchPart(key,job,force){
  const hit=memo.get(key);if(!force&&hit&&Date.now()-hit.at<FRESH)return Promise.resolve(hit.value);
@@ -153,13 +157,15 @@ export async function mountFront(page,{api,locale,esc,toast,isCurrent=()=>true,l
  const covers=root=>root.querySelectorAll('[data-cf-cover]').forEach(el=>{const url=el.dataset.cfCover;api('home_image',{url}).then(src=>{if(!src||!el.isConnected)return;const img=new Image();img.alt='';img.src=src;img.decode().then(()=>{if(el.isConnected)el.replaceChildren(img);}).catch(()=>{});}).catch(()=>{});});
  /* 配图常把标题字做在图里，裁掉就读不通：头条按图自己的比例放，小图裁得多的整张放进去 */
  const fit=(box,img)=>{const r=img.naturalWidth/img.naturalHeight;if(!r)return;if(box.closest('.cf-lead')&&r>=1.3)box.style.aspectRatio=String(Math.min(r,2.1));else if(r<1.55||r>2.05)box.classList.add('is-whole');};
- const pictures=new IntersectionObserver(list=>{for(const e of list)if(e.isIntersecting){pictures.unobserve(e.target);const box=e.target,img=box.querySelector('[data-dl-thumb]'),ref=img.dataset.dlThumb;
-   if(!thumbs.has(ref))thumbs.set(ref,api('daily_image',{ref}).catch(()=>{thumbs.delete(ref);return '';}));
-   thumbs.get(ref).then(src=>{if(src){img.onload=()=>fit(box,img);img.src=src;}else{box.classList.add('dl-fig-fail');box.closest('.cf-item')?.classList.add('is-plain');thumbs.delete(ref);}});}},{rootMargin:'400px'});
- const bindOpen=root=>{root?.querySelectorAll('.dl-fig:has(>[data-dl-thumb])').forEach(box=>pictures.observe(box));root?.querySelectorAll('[data-dl-open]').forEach(a=>a.onclick=e=>{e.preventDefault();const item=data?.news?.items.find(n=>n.link===a.dataset.dlOpen);if(item)openReader(item,{api,locale,esc,toast,lookup,openSettings});});};
+ pictures?.disconnect();
+ const watch=pictures=new IntersectionObserver(list=>{for(const e of list)if(e.isIntersecting){watch.unobserve(e.target);const box=e.target,img=box.querySelector('[data-dl-thumb]'),ref=img.dataset.dlThumb;
+   thumb(api,ref).then(src=>{if(src){img.onload=()=>fit(box,img);img.src=src;}else{box.classList.add('dl-fig-fail');box.closest('.cf-item')?.classList.add('is-plain');}});}},{rootMargin:'400px'});
+ const bindOpen=root=>{root?.querySelectorAll('.dl-fig:has(>[data-dl-thumb])').forEach(box=>watch.observe(box));root?.querySelectorAll('[data-dl-open]').forEach(a=>a.onclick=e=>{e.preventDefault();const item=data?.news?.items.find(n=>n.link===a.dataset.dlOpen);if(item)openReader(item,{api,locale,esc,toast,lookup,openSettings});});};
  function news(){
   if(!data)return;
-  const items=data.news?.items||[],list=arrange(items,type,{locale,focus});
+  const items=data.news?.items||[];let list=arrange(items,type,{locale,focus});
+  /* 点进来的那条不在记住的类型里：这次先看「全部」，记住的类型不改 */
+  if(focus&&type!=='all'&&!list.some(n=>n.link===focus)&&items.some(n=>n.link===focus)){type='all';list=arrange(items,type,{locale,focus});sub();works();}
   /* 连上了、只是今天一条新闻都没有（有 news，items 是空的）：说没有新闻，不说连不上 */
   if(!items.length&&data.news){put('top',`<p class="cf-none">${w.none}</p>`);put('list','');return;}
   if(!items.length){

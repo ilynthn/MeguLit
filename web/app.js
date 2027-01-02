@@ -56,7 +56,7 @@ import {toolsPageHTML,mountTools} from './tools-page.js';
 import {mountSystem32Repair} from './system32-repair.js';
 import {checkForUpdates,showUpdateFailure,showHotDone,updateIsBlocking,updateIsRequired,afterStartupUpdate} from './update-notice.js';
 import {setRelayQuotaSpent,watchQuotaNote} from './relay-quota-note.js';
-import {leaderboardLabel,mountLeaderboard,setView as setLeaderboardView} from './leaderboard-view.js';
+import {leaderboardLabel,mountLeaderboard,leaveFront,setView as setLeaderboardView} from './leaderboard-view.js';
 import {setForumFilter} from './forum-view.js';
 import {maybeFirstRun} from './first-run.js';
 let selectedGameId='',gameOrigin='library',selectedSeriesId='';
@@ -1956,7 +1956,7 @@ async function renderRouteNow(){
   watchStage();
   if(route!=='novel'&&stopDetailPage.suspendReader?.()) parkedNovel=stopDetailPage;
   else stopDetailPage();
-  stopDetailPage=()=>{};
+  stopDetailPage=()=>{};if(route==='leaderboard')stopDetailPage=leaveFront;
   stopHistoryView();stopHistoryView=()=>{};
   const token=++pageToken,main=document.querySelector('#main');document.documentElement.dataset.stage=stageFor(route);applyVeil(model.preferences);syncStage();{
    // Start independent reads during the outgoing animation; the library waits for them at most 800 ms (prepareLibraryData) so a visit draws once.
