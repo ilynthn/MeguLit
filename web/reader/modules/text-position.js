@@ -174,7 +174,7 @@
      painted in the colour of the engine's last draw; nothing is learned from it */
   const carried=!color&&!style&&!!text&&ownStyle?.state===readState&&!readFirst;if(carried)style=ownStyle.style;
   let paint=gs?.linePaint?gs.linePaint(game,text||'',color,style||null):null;if(!gs?.linePaint&&gs?.lineColor){const c=gs.lineColor(game,text||'',color);paint=c?{color:c,edge:'',sampled:!!color}:null;}
-  if(paint?.sampled&&readState&&!fromScript&&!carried)stateStyle.set(readState,paint);
+  if(paint?.sampled&&readState&&!fromScript&&!carried&&!style?.trial)stateStyle.set(readState,paint);
   else if(!color&&!style&&text&&readState&&p.autoGameStyle!==false&&stateStyle.has(readState))paint=stateStyle.get(readState);
   const seen=paint;if(mineAll)paint=null;
   /* 2026-11-28 per-speaker colours (speaker-colors.js): the colour the game drew this speaker's line with is learned for the work's
@@ -279,7 +279,10 @@
   [readState,lineSpeaker,inlineColorSpeaker,lineScript,lineInk]=was;
  };
  b.lineStyleSample=m=>{const style=m.style&&typeof m.style==='object'&&/^#[0-9a-f]{6}$/i.test(m.style.fill||'')?m.style:null,byText=typeof m.text==='string'&&!!m.text.trim();if(!style||!Number.isSafeInteger(m.sourceToken)&&!byText)return;
-  pixelSeen(Number.isSafeInteger(m.sourceToken)?{text:'',token:m.sourceToken,color:style.fill,style}:{text:m.text,token:null,color:style.fill,style});}; /* by text: the draw colour of a blank-glyph / GPU-hidden line (core/hook-native.cjs glyphColor) */
+  const sample=Number.isSafeInteger(m.sourceToken)?{text:'',token:m.sourceToken,color:style.fill,style}:{text:m.text,token:null,color:style.fill,style};
+  /* read off the picture while settings wait to be saved (game-style-sync-ui.js): it goes with them when they are discarded, and what it took the place of comes back */
+  if(m.origin==='pixel'&&b.calibrationState?.().preview===true){sample.trial=true;sample.style={...style,trial:true};if(matchesSample(sample,colorSource)){const was=pixelFor(colorSource);sample.under=was?.trial?was.under:was;}}
+  pixelSeen(sample);}; /* by text: the draw colour of a blank-glyph / GPU-hidden line (core/hook-native.cjs glyphColor) */
  /* The game's own read flag for a line (ToMe_CHARS read=, KAG getCurrentRead): which of the game's two looks the sentence has, also
     when the line is written back hidden and nothing of it is ever drawn (live 千恋＊万花, hide mode: no pixels, no colour, the reader
     stayed white on read lines). It sets the read state of the matching sentence: the sentence then takes the last real sample of that
@@ -295,6 +298,9 @@
   if(draw&&!matchesSample(sample,colorSource)){readEarly=sample;return;}
   engineRead=sample;if(applyRead())repaintCurrent();
  };
+ /* the settings a calibration brought are discarded. Everything else known of the sentence on screen stays: the engine says its colour once, and サクラノ詩（樱之诗） had
+    its black letters in the reader's white until the next click */
+ b.lineColorDiscard=()=>{pixelEarly=pixelEarly.filter(x=>!x.trial);if(pixelPaint?.trial)pixelPaint=pixelPaint.under||null;repaintCurrent();};
  b.lineColorReset=()=>{placementClaims.clear();currentPlacement=null;engineRead=readEarly=typedInk=null;pixelPaint=null;pixelEarly=[];colorSource='';colorSequence=null;colorDraw=latestDraw=retiredDraw=null;waitingDraw=false;paintLine('','');};
  b.lineColorFor=(text,sequence)=>{const next=String(text||''),seq=Number.isSafeInteger(sequence)?sequence:null;
   if(next===colorSource&&(seq===null||seq===colorSequence))return;

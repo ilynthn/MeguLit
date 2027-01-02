@@ -306,7 +306,7 @@
     body.megulit-game-style .sentence-text .char-token.hovered { background-color:#fff2!important; box-shadow:0 0 0 2px #fff2; border-radius:2px; }
     body.megulit-game-style .megulit-cn-row { margin:var(--megulit-gal-gap,6px) 0 0!important; padding:0!important; line-height:calc(1.65 + var(--megulit-translation-line-offset,0))!important; }
     body.megulit-game-style .megulit-cn-output { font-family:var(--megulit-gal-cn-font)!important; font-size:var(--megulit-gal-cn-size,24px)!important; font-weight:400!important; color:var(--megulit-gal-color,#fffaf2)!important; letter-spacing:var(--megulit-gal-cn-spacing,0px)!important; line-height:calc(1.65 + var(--megulit-translation-line-offset,0))!important; text-shadow:var(--megulit-gal-shadow)!important; }
-    body.megulit-game-style .megulit-cn-output[data-state=error] { color:#e3bdb3!important; font:14px/1.5 'Microsoft YaHei',sans-serif!important; }
+    body.megulit-game-style .megulit-cn-output[data-state=error] { color:#e3bdb3!important; }
     body.megulit-game-style .megulit-cn-row:has(.megulit-cn-output:empty) { visibility:hidden; }
     body.megulit-gal-ja-only .megulit-cn-row { display:none!important; }
     body.megulit-gal-zh-only .sentence-text { display:none!important; }
@@ -546,7 +546,7 @@
          above this one is still there. A reading whose letters would stand in that row's gives way as well; any other stays where the player has it */
       let gives=fitted||gameRows||!placed&&!!sentence.closest('.megulit-island-rows');
       /* 2026-12-31 (千恋＊万花（千恋万花）): the reader lays the line out itself, and the game's name stands right over its first row */
-      const name=!placed&&rowIndex===0?bridge.lineNameAbove?.(glyph.top,glyph.height)??null:null;
+      const name=!placed&&rowIndex===0?bridge.lineNameAbove?.(glyph.top,glyph.height,rect.left,rect.right)??null:null;
       if (gives || placed || name!==null) {
         /* 2026-12-25 (cloud runs: 12.7 px readings on a sentence of one row, 6 px on the next one of two rows; one row without room made every
            reading of its sentence small, and a second half that came on the next row shrank the first half's): a reading has the size the player

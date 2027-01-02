@@ -99,7 +99,7 @@ function scriptSource(text){
  return marker?text.slice(0,marker.index).trimEnd():text;
 }
 const IslandSource=require('./island-source.js');
-const LineOnce=require('./line-once.js');const {PageText}=require('./page-text.cjs');const {SentencePieces}=require('./sentence-pieces.cjs');
+const LineOnce=require('./line-once.js');const {PageText}=require('./page-text.cjs');const {SentencePieces,PART,joinRuns}=require('./sentence-pieces.cjs');
 // Engines whose MeguLit DLL reports each sentence of a full-screen page (hookEngineLine): KiriKiri (E300), Ren'Py (E301),
 // and every other engine through the OCR page locator (E306, GalWindowBridge PageLocator.cs).
 const PAGE_ENGINES=new Set(['krkr','renpy','ocr']);
@@ -983,6 +983,8 @@ class HookNative{
    at the new position (a line the same everywhere is kept as before; a line found once is kept while it is near the reading position) */if(this.sourceCache.has(key)&&this.sourceCache.get(key).provider===provider){const c=this.sourceCache.get(key).r,at=typeof provider.position==='function'?provider.position():null;if(at==null||c.method==='same-text'||!Array.isArray(c.indices)||c.indices.at(-1)===at||c.method==='unique'&&near(c))return c;}
    const resolve=value=>{
     const separator=provider.kind==='patch'?Profiles.loadEngine(this.profile?.engine)?.patchSeparator?.(value,this.profile.source):undefined;
+    /* the parts of one sentence that came piece by piece read as one line, not one row per piece (core/sentence-pieces.cjs) */
+    if(separator===undefined&&provider.kind==='patch'&&this.sentencePieces?.inline?.(text)){const r=provider.resolve(value,{separator:PART});return typeof r?.translation==='string'?{...r,translation:joinRuns(r.translation.split(PART))}:r;}
     return separator===undefined?provider.resolve(value):provider.resolve(value,{separator});
    };
    const before=provider.save?.();let r=resolve(text);/* 2026-11-21 (千恋＊万花 中文版 r34: 「？？？　例のイベントって？」 missed the patch while the lines around it paired): the hook line can carry the
@@ -1783,7 +1785,7 @@ class HookNative{
       sentence again in one frame (redraw, base/reading variant, whole run repeated) is one sentence; readings go to the ruby */
    if(typeof drawn==='string'){const once=LineOnce.collapse(drawn,{min:this.doubles?.drawsTwice?.(stream)?0:3});if(once.doubled)this.doubles?.noteDoubled?.(stream);if(once.collapsed){this.trace('source repeat collapsed chars='+drawn.length+'->'+once.text.length);drawn=once.text;for(const pair of once.ruby)if(!ruby.some(q=>q[0]===pair[0]))ruby.push(pair);}}
   }
-  /* 2026-11-19 (素晴らしき日々: 「やっぱり……いい女には、」「たばこと」「屋上と」… one sentence the game adds to its box piece by piece) a piece of an open quotation grows the line (core/sentence-pieces.cjs) */const paged=this.addsToPage(m.text),pieces=this.sentencePieces||(this.sentencePieces=new SentencePieces(()=>this.now()));if(paged)this.pageAdds=this.identity;if((!semanticBody||paged)&&!this.filterHookRedraws()&&typeof drawn==='string'&&drawn.trim()){const grown=pieces.take(this.sourceStream||'',drawn,this.speaker&&this.now()-this.speaker.at<2500?this.speaker.text:'',this.speaker?.at??Infinity,require('./engine-body.cjs').fresh(this,drawn),paged);this.pageGrown=grown!==drawn&&PAGE_ADD.test(String(m.text||''))?HookNative.flat(grown):'';if(grown!==drawn){this.trace('sentence piece joined chars='+drawn.length+'->'+grown.length);drawn=grown;}}else{this.pageGrown='';if(typeof drawn==='string')pieces.onPage(this.sourceStream||'',drawn);}
+  /* 2026-11-19 (素晴らしき日々: 「やっぱり……いい女には、」「たばこと」「屋上と」… one sentence the game adds to its box piece by piece) a piece of an open quotation grows the line (core/sentence-pieces.cjs) */const paged=this.addsToPage(m.text),pieces=this.sentencePieces||(this.sentencePieces=new SentencePieces(()=>this.now()));if(paged)this.pageAdds=this.identity;if((!semanticBody||paged||pieces.open(this.sourceStream||'',drawn))&&!this.filterHookRedraws()&&typeof drawn==='string'&&drawn.trim()){const grown=pieces.take(this.sourceStream||'',drawn,this.speaker&&this.now()-this.speaker.at<2500?this.speaker.text:'',this.speaker?.at??Infinity,require('./engine-body.cjs').fresh(this,drawn),paged);this.pageGrown=grown!==drawn&&PAGE_ADD.test(String(m.text||''))?HookNative.flat(grown):'';if(grown!==drawn){this.trace('sentence piece joined chars='+drawn.length+'->'+grown.length);drawn=grown;}}else{this.pageGrown='';if(typeof drawn==='string')pieces.onPage(this.sourceStream||'',drawn);}
   const matched=this.profile?.placement?.scriptLayout?{}:null;
   let text=String(this.originalTextFor(String(drawn??'').replace(/\n+$/,''),m,matched)??'').replace(/\n+$/,'');
   if(matched?.layout)m={...m,[MATCHED_WINDOW]:{text,layout:matched.layout}};

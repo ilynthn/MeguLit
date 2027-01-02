@@ -185,6 +185,26 @@ function empty(prev, next, after, tokens, i) {
   if (n === 'に' && (/^(?:なる|する)$/.test(a) || a === 'できる' && p === 'を')) return !prev || is(prev, '補助記号', '副詞') || is(prev, '助詞') && p !== 'の' || prev.grammar?.[2] === '副詞可能'; // もうほとんど空になる
   return !!topic && !ABOVE.test(surf(topic)) && is(next, '助動詞');
 }
+/* 風 alone: SudachiDict guesses between かぜ, the wind, and ふう, a manner, before に, と and だ (風に舞う花びら かぜ, but 花びらが風に舞う, 風に揺れる,
+   「風に舞う」 ふう; 2026-12-31, サクラノ詩（樱之诗）). A manner is always said of something: こんな風に, そういう風に, 平気な風に笑う. So it is かぜ
+   - with no word that describes it in front (花びらが風に舞う, まだ風に寒さが残る, そのまま風と共に);
+   - after a word that could describe either (春の風に, 冷たい風に, 吹き抜ける風に) where the sentence has the wind do something: 舞う, 揺れる, 髪が靡く;
+   - after a verb that only the wind does (吹きつける風に).
+   こんな, そんな, どんな, あんな, いう in front stay ふう, and so does the ending (今風, 都会風に). The other way round, 風を装う and といった風 are ふう */
+const BLOWN = /^(?:舞う|舞い上がる|舞い散る|舞い踊る|揺れる|揺れ動く|揺らぐ|揺らめく|揺らす|揺する|吹く|吹き飛ぶ|乗る|乗せる|流れる|流す|散る|散らす|飛ぶ|飛ばす|消える|掻き消す|かき消す|溶ける|融ける|混じる|混ざる|紛れる|攫う|さらう|靡く|なびく|はためく|はためかす|翻る|晒す|さらす|煽る|あおる|運ぶ|逆らう|そよぐ|戦ぐ|震える|膨らむ|千切れる|当たる|あたる|撫でる|嬲る|なぶる|弄ぶ|押す|抗う|踊る|たなびく|漂う)$/;
+const BLOWS = /^(?:吹|ふ[いきく]|唸|うな|そよ)/, SUCH = /^(?:こんな|そんな|あんな|どんな|こういう|そういう|ああいう|どういう|ある|いう|言う|云う|いった|言った|いっ|言っ)$/;
+function wind(prev, next, after, tokens, i) {
+  const suffix = is(tokens[i], '接尾辞');
+  if (suffix) return !!prev && (is(prev, '副詞', '補助記号', '助詞') || surf(prev) === 'そのまま'); // そのまま風と共に
+  if (!prev || is(prev, '補助記号', '副詞', '感動詞', '接続詞', '空白', '記号') || is(prev, '助詞') && !/^[のな]$/.test(surf(prev))) return true;
+  if (SUCH.test(surf(prev)) || is(prev, '連体詞') || surf(prev) === 'た' && /^(?:いっ|言っ)$/.test(surf(tokens[i - 2]))) return false;
+  if (is(prev, '動詞') && BLOWS.test(surf(prev)) || surf(prev) === 'た' && BLOWS.test(surf(tokens[i - 2]))) return true;
+  if (is(prev, '形容詞') && /^(?:だ|です|が|を|も|、)/.test(surf(next))) return true; // いい風だ
+  if (surf(next) !== 'に' || surf(prev) === 'な' && is(prev, '助動詞')) return false;
+  for (let k = i + 2; k < Math.min(tokens.length, i + 8) && !STOP.test(surf(tokens[k])) && surf(tokens[k]) !== '、'; k++) if (is(tokens[k], '動詞')) return BLOWN.test(tokens[k].base_form || '');
+  return false;
+}
+const manner = (prev, next, after, tokens, i) => surf(next) === 'を' && /^(?:装|よそお)/.test(surf(after)) || surf(prev) === 'た' && /^(?:いっ|言っ)$/.test(surf(tokens[i - 2])) && surf(tokens[i - 3]) === 'と';
 const LISTED = /(?:データ|結果|数値|数字|(?<!価)値|項目|一覧|集計|合計|金額|成績|エクセル|Excel)$/;
 const FRONT = /^(?:顔|道|看板|張り紙|貼り紙|扉|ドア|戸|門|入口|入り口|世界|社会|舞台|稼業)$/;
 /* the front of what has two sides: 封筒の表に住所を書く, コインの表が出た (封筒の表に住所を入力する may be a table) */
@@ -394,6 +414,8 @@ const RULES = [
   { surface: '分別', from: 'ぶんべつ', to: 'ふんべつ', alone: true, when: goodSense },
   { surface: '空', from: 'そら', to: 'から', alone: true, when: empty },
   { surface: '表', from: 'ひょう', to: 'おもて', pitch: [3], alone: true, when: outside },
+  { surface: '風', from: 'ふう', to: 'かぜ', pitch: [0], alone: true, when: wind },
+  { surface: '風', from: 'かぜ', to: 'ふう', pitch: [1], alone: true, when: manner },
   { surface: '側', from: 'がわ', to: 'そば', alone: true, when: closeBy },
   { surface: '金', from: 'きん', to: 'かね', alone: true, when: isMoney },
   { surface: '生', from: 'なま', to: 'せい', when: (prev, next, after, tokens, i) => {

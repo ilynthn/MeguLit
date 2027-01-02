@@ -87,6 +87,31 @@ inline std::ptrdiff_t Only(const unsigned char *b, size_t n, const char *p) {
   for (size_t i = 0; i < n; i++) if (b[i] == first && Like(b, n, i, p)) { if (found >= 0) return -1; found = (std::ptrdiff_t)i; }
   return found;
 }
+/* the words the script gave a reading (<Rよみ>漢字</R>): one list for the whole engine, {word, .., reading at +0Ch, .., once at +1Ch, used at
+   +20h, next at +24h}. A node keeps only the word (+38h, +50h in Late); the engine looks the reading up when it draws it and then drops the
+   words meant for one place. The layout finds the word a character begins by walking the list; one caller of that function names the list
+   itself (mov eax,LIST or push LIST), as an address in memory. 0: not found, or named in two ways */
+static const char *const WORDS_WALK[] = {
+  "8b 70 24 33 db 85 f6 74 1e 8b ff 8b 06 50 57 e8 ?? ?? ?? ?? 83 c4 08 3b c7 75 05 39 5e 20 74",            // 2015, 1.647
+  "8b 76 24 85 f6 74 1e 8b 16 8b cf 53 e8 ?? ?? ?? ?? 83 c4 04 3b c7 75 06 83 7e 20 00 74",                  // Late
+  "8b 70 24 57 85 f6 74 22 8b 7c 24 14 8b 0e 51 57 e8 ?? ?? ?? ?? 83 c4 08 3b c7 75 07 8b 46 20 85 c0 74"};  // Early
+inline std::uint32_t WordsAt(const unsigned char *b, size_t n, std::uint32_t low, std::uint32_t high) {
+  std::ptrdiff_t walk = -1;
+  for (const char *p : WORDS_WALK) { const std::ptrdiff_t at = Only(b, n, p); if (at >= 0) { if (walk >= 0) return 0; walk = at; } }
+  if (walk < 0) return 0;
+  std::uint32_t list = 0;
+  for (size_t i = 16; i + 5 <= n; i++) {
+    if (b[i] != 0xe8) continue;
+    const std::ptrdiff_t t = (std::ptrdiff_t)i + 5 + (std::int32_t)U32(b + i + 1); if (t > walk || t < walk - 0x28) continue;
+    for (size_t k = i - 5; k >= i - 16; k--) {
+      if (b[k] != 0xb8 && b[k] != 0x68) continue;
+      const std::uint32_t v = U32(b + k + 1); if ((v & 3) || v < low || v >= high) continue;
+      if (list && list != v) return 0;
+      list = v; break;
+    }
+  }
+  return list;
+}
 inline std::ptrdiff_t Target(const unsigned char *b, size_t n, size_t at) {
   if (at + 5 > n || b[at] != 0xe8) return -1;
   const std::ptrdiff_t t = (std::ptrdiff_t)at + 5 + (std::int32_t)U32(b + at + 1); return t >= 0 && (size_t)t + 0x200 < n ? t : -1;
