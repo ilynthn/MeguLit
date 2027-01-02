@@ -808,9 +808,27 @@
       throw Error('当前行注音未取得 Full 原生分词结果');
     if(cacheKey!==rubyKey(text))return [];
     const tokens = tag!=null ? raw.filter(t=>t.studyLanguage===tag) : window.MeguLitFurigana.contextual(text, full?raw:await spellingReadings(Array.isArray(raw)?raw:[]));
-    const result = Array.isArray(tokens) ? tokens : [];
+    const result = tag==null && Array.isArray(tokens) ? await nameWhole(text, tokens) : Array.isArray(tokens) ? tokens : [];
     if (!keep) return result;
     return keepTokens(cacheKey, result);
+  }
+  /* 2027-01-02: 【椎　名】, the spaces a game sets a name with. The row being typed is read without them (text-place.js rowsWait) and has the name's reading;
+     the whole sentence comes with them, was split at them, and the reading went away again. The name is read as one word there too */
+  async function nameWhole(text, tokens) {
+    const name = nameTag(text), bare = name.replace(/\s/gu, '');
+    if (name === bare || !window.MeguLitProfile?.get?.('page.rowsAsTyped', false)) return tokens;
+    let n = 0, k = 0; while (k < tokens.length && n < name.length) n += String(tokens[k++]?.surface ?? '').length;
+    if (n !== name.length) return tokens;
+    const key = rubyKey(bare); if (!namesRead.has(key)) await tokenize(bare, key, false).then(read => rememberName(bare, read), () => {});
+    const read = namesRead.get(key)?.tokens; if (!read || key !== rubyKey(bare)) return tokens;
+    const chars = [...name], cells = chars.flatMap((c, i) => /\s/u.test(c) ? [] : [i]), own = []; let at = 0, end = 0;
+    for (const t of read) {
+      const from = at, to = at += [...t.surface].length, start = cells[from], past = cells[to - 1] + 1, within = i => cells[from + i] - start;
+      if (start > end) own.push({ surface: chars.slice(end, start).join(''), reading: '', pos: '空白', start: end, end: start });
+      own.push({ ...t, surface: chars.slice(start, past).join(''), start, end: past, ...(Array.isArray(t.ruby?.parts) && { ruby: { ...t.ruby, parts: t.ruby.parts.map(p => ({ ...p, start: within(p.start), end: within(p.end - 1) + 1 })) } }) });
+      end = past;
+    }
+    return own.concat(tokens.slice(k));
   }
   function keepTokens(key, tokens) { rememberName(key.slice(key.indexOf('\0') + 1), tokens); tokenCache.set(key, tokens); if (tokenCache.size > 400) tokenCache.delete(tokenCache.keys().next().value); return tokens; }
   /* the line on screen with more text after it: its readings stay until those of the whole line are there (paint takes away the ones that changed).
