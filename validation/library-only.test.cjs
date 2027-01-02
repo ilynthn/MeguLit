@@ -141,6 +141,7 @@ function launchHarness(mode,existing,{stopError=false,unsafeUnity=false}={}){
   './game-readiness.cjs':{waitForVisibleGame:async()=>({pid:42}),startProcess:async(...args)=>{calls.push('launch');calls.started=args;return {pid:42};}},
   '../core/text-paths-unity.cjs':{existingLegacyShadow:()=>null,shadowRoots:()=>[]},'../core/nw-link.cjs':{existingShadows:()=>[]},
   '../core/text-paths-launch.cjs':{prepare:async options=>{if(options.enabled)calls.push('text-path');if(unsafeUnity)options.trace('text-paths-unity-skipped',{error:unsafeUnity});return null;}},
+  '../core/launch-helper.cjs':require('../core/launch-helper.cjs'),
   '../core/glyph-dots.cjs':{earlyStart:()=>{calls.push('early');return null;},wanted:()=>false},'../core/locale-emulator.cjs':{x86:()=>false},
   './adapt-components.cjs':{start:()=>{calls.push('component-start');},bindAlias(){},end(){}}
  };

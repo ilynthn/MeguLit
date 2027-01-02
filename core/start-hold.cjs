@@ -23,9 +23,9 @@ async function arm({root,exes,trace=()=>{},spawn=require('node:child_process').s
 }
 async function watch({root,bits,exes,trace,spawn}){
  const file=name=>path.join(root,'native',name),launcher=file(`MeguLitLaunch${bits}.exe`),dll=file(`MeguLitFont${bits}.dll`);
- const gone=[launcher,dll].find(file=>!fs.existsSync(file));if(gone){trace('start-hold-missing',{file:path.basename(gone)});return null;}
+ const gone=require('./launch-helper.cjs').missing(root,[bits]);if(gone.length){trace('launch-helper-missing',{files:gone});return null;}
  let child;try{child=spawn(launcher,['--hold',dll,String(SECONDS),...exes],{windowsHide:true,stdio:['ignore','pipe','ignore']});}
- catch(error){trace('start-hold-failed',{error:error.code||'spawn'});return null;}
+ catch(error){trace('launch-helper-refused',{error:error.code||'spawn'});return null;}
  let running=true,stopped=false,rest='';
  await new Promise(resolve=>{
   const timer=setTimeout(resolve,READY_MS),done=()=>{clearTimeout(timer);resolve();};
@@ -33,7 +33,7 @@ async function watch({root,bits,exes,trace,spawn}){
    const lines=(rest+data).split(/\r?\n/);rest=lines.pop();
    for(const line of lines){const m=/^(\d+)( failed)?$/.exec(line);if(m)trace('start-hold',{pid:Number(m[1]),held:!m[2]});else if(line==='ready')done();else if(line.startsWith('note '))trace('start-hold-note',{note:line.slice(5,120)});}
   });
-  child.once('error',error=>{running=false;trace('start-hold-failed',{error:error.code||'spawn'});done();});
+  child.once('error',error=>{running=false;trace('launch-helper-refused',{error:error.code||'spawn'});done();});
   /* the watch is over before MeguLit ended it: a game that starts now is not held, and the log says so */
   child.once('exit',code=>{running=false;if(!stopped)trace('start-hold-over',{code});done();});
  });

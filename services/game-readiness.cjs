@@ -40,7 +40,7 @@ async function startProcess(file,args,cwd,errorCode,spawnProcess=spawn,env=null)
    runs (its helper or the game itself): attempts and timeout then count from the last sample that found it running. Without `alive` they
    bound the whole wait. cancelled(): the player stopped waiting. japaneseOnly: the caller can start the program again when it stands at
    its own 「This Game is Japan Only」 message (GAME_JAPANESE_ONLY, core/locale-emulator.cjs). */
-async function waitForVisibleGame(query,{alive=()=>false,cancelled=()=>false,own=0,attempts=60,interval=250,stableSamples=4,timeout=15000,exit,helper=false,helperError='LE_HELPER_FAILED',checkHelperHandoff=false,indirect=false,japaneseOnly=false,trace=()=>{},sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+async function waitForVisibleGame(query,{alive=()=>false,cancelled=()=>false,own=0,attempts=60,interval=250,stableSamples=4,timeout=15000,exit,helper=false,helperError='LE_HELPER_FAILED',unfinished=()=>false,checkHelperHandoff=false,indirect=false,japaneseOnly=false,trace=()=>{},sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
  let pid=null,started='',pending=null,stable=0,seenProcess=false,exitLogged=false,answered=false,lastError=null;
  let absentAfterHandoff=0,sawWindow=false,absenceStartedAt,cleanExitAt=null;
  let deadline=Date.now()+timeout;
@@ -78,6 +78,8 @@ async function waitForVisibleGame(query,{alive=()=>false,cancelled=()=>false,own
   const directHandoff=cleanExitAt!==null;
   const checkingMissingChild=(checkHelperHandoff||directHandoff)&&!sawWindow;
   if(!processes.length&&!checkingMissingChild&&((ended&&!helper)||seenProcess&&!indirect))throw Error('GAME_PROCESS_EXITED');
+  /* the helper was ended before it let the game go on: the process is there and will never show a window (core/launch-helper.cjs) */
+  if(helper&&!game&&ended&&processes.length&&unfinished(ended))throw Object.assign(Error(helperError),{leftover:processes});
   if(!processes.length&&helper&&!indirect&&ended&&(ended.code!==0||ended.signal))throw Error(helperError);
   if(processes.length)absentAfterHandoff=0;
   else if(handoffComplete&&checkingMissingChild){

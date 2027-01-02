@@ -359,7 +359,7 @@ test('dot font in the normal launch: rides along MeguLitLaunch, crash canary, co
   assert.equal(fd.canary.allowed('fontdot'),false);
   const e2={...early,env:{}};assert.equal(L.fontDot(base,exe,e2),null,'canary keeps it off');assert.equal(e2.env.MEGULIT_LAUNCH_EXTRA,undefined);
   const b=read('services/bridge.cjs');assert.ok(b.includes("const fontDot=early&&!textPath?require('../core/text-paths-launch.cjs').fontDot(root,game.executable,early,trace):null;"));
-  assert.ok(b.includes('if(fontDot)fontDot.watch(state?.pid);'));
+  assert.ok(b.includes('if(fontDot&&early)fontDot.watch(state?.pid);'));
   const l=read('native/fontprobe/Launch.cpp');assert.match(l,/GetEnvironmentVariableW\(L"MEGULIT_LAUNCH_EXTRA"/,'launcher loads the extra DLLs while the game is suspended');
   const c=read('native/fontdot/FontDot.cpp');
   assert.ok(c.includes('MeguLitCompositorBeat-%lu'),'same heartbeat as the glyph dots');

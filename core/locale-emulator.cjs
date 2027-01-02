@@ -150,14 +150,15 @@ class LocaleEmulator{
   let result;
   /* Still starting while the helper works or the game runs; a launcher that idles hidden (alsoExe) says nothing about the game.
      Cancelled before the game appeared: the helper goes too, so no game opens afterwards. */
-  const wait=async(child,since,answered=false)=>{
+  const Helper=require('./launch-helper.cjs');
+  const wait=async(child,since,answered=false,unfinished)=>{
    /* follow (core/game-handoff.cjs): the program may only start the real one and end. LEProc says nothing about the program's own
       exit and ends a moment after it, so a program that was there and is gone has ended. */
    let seen=false;const handoff=follow?.({pid:child.pid,since,exit:()=>child.exit||(seen?{code:0,signal:null}:null)});
    try{return await waitForVisibleGame(async()=>{
      const matches=await this.processes(launchExe),own=(matches.length||launchExe===exe?matches:await this.processes(exe)).filter(p=>p.pid!==replace);
      if(own.length)seen=true;return handoff?handoff(own):withAlso(own);
-    },{exit:()=>child.exit,helper:true,trace,cancelled,japaneseOnly:!answered,alive:rows=>!child.exit||!also&&rows.length>0});}
+    },{exit:()=>child.exit,helper:true,unfinished,trace,cancelled,japaneseOnly:!answered,alive:rows=>!child.exit||!also&&rows.length>0});}
    catch(error){if(error.message==='LAUNCH_CANCELLED'&&!child.exit&&!(await this.processes(launchExe).catch(()=>[])).length)try{process.kill(child.pid);}catch{}throw error;}
   };
   /* a packed program: only its message tells. Once, and only with the answers it asks for (the launcher is there). */
@@ -169,6 +170,7 @@ class LocaleEmulator{
   let early=playOnly&&!japanese?null:through(s.dir);
   /* the launcher works from the helper's folder; where the player's own one takes no file, MeguLit's copy serves */
   if(japanese&&!early&&s.dir!==this.dir){if(!complete(this.dir)){await this.install();await this.installing;}if(complete(this.dir))early=through(this.dir);}
+  if(!early&&(japanese||!playOnly&&require('./glyph-dots.cjs').wanted(this.root))){const gone=Helper.missing(this.root,[32]);if(gone.length)trace('launch-helper-missing',{files:gone});}
   const stays=()=>{trace('locale-japanese-windows-stays',{pid:replace});return {localeJapanese:true,localePath:s.path,gamePid:replace};};
   if(replace&&!early)return stays();
   if(japanese)trace('locale-japanese-windows',{early:!!early,...(replace?{replace}:{})});
@@ -176,14 +178,15 @@ class LocaleEmulator{
   const fontDot=early&&!playOnly?require('./text-paths-launch.cjs').fontDot(this.root,launchExe,early,trace):null;
   let child;
   if(early){try{const since=Date.now();child=await startProcess(early.file,early.args,path.dirname(launchExe),'LE_SPAWN_FAILED',spawn,early.env);trace('locale-early-started',{pid:child.pid});
-    result=await wait(child,since,japanese);
+    result=await wait(child,since,japanese,Helper.unfinished);
     if(fontDot)fontDot.watch(result.pid);
     return {localeJapanese:true,localePath:s.path,gamePid:result.pid,...(result.started?{started:result.started}:{}),early:true};}
    catch(error){if(error.message==='LAUNCH_CANCELLED')throw error;
     if(japanese&&child?.exit?.code===4)throw Error('GAME_ELEVATION_CANCELLED');
     /* the refused copy could not be closed: it stays as it is, a second one would stand at the same message */
     if(replace&&child?.exit?.code===5)return stays();
-    const again=await refusedAgain(error);if(again)return again;trace('locale-early-failed',{error:error.message});if(fontDot)fontDot.canary.exited('fontdot',0);
+    const again=await refusedAgain(error);if(again)return again;trace('locale-early-failed',{error:error.message});
+    if(!child)trace('launch-helper-refused',{error:error.detail||error.message});else if(Helper.lost(child.exit))trace('launch-helper-lost',{code:child.exit.code});Helper.clear(error.leftover,trace);if(fontDot)fontDot.canary.exited('fontdot',0);
     /* the game did start through the launcher, its window just took longer than the wait: LEProc would start a second copy */
     if(error.message==='GAME_WINDOW_NOT_READY'){let running=[];try{running=await this.processes(launchExe);if(!running.length&&launchExe!==exe)running=await this.processes(exe);}catch{}
      running=await withAlso(running);
