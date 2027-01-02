@@ -14,17 +14,21 @@
   let timer=null,serial=0,total=0,shown=0,base=0,started=0,speed=35,running=false,whole=false;
   const clear=()=>{if(timer!==null)cancel(timer);timer=null;};
   const paint=count=>{if(count!==shown){shown=count;update(shown,total);}};
+  /* the first character takes no step: typing starts with it, it does not wait to start. With a place from the engine placed() saw to that; a line
+     without one (CatSystem2, and every line placed alone) stood empty for a step and a frame more, 35 to 55 ms on a slow computer. The same once
+     the gate lets go of it */
+  const begin=()=>now()-(shown?0:1000/speed+1);
   const allow=want=>gate&&want>shown?Math.max(shown,Math.min(want,gate(shown,want,whole))):want;
   function tick(id){timer=null;if(!running||id!==serial)return;
    const want=whole?total:Math.min(total,base+Math.floor(Math.max(0,now()-started)*speed/1000)),allowed=allow(want);
-   paint(allowed);if(allowed<want&&!whole){base=shown;started=now();}
+   paint(allowed);if(allowed<want&&!whole){base=shown;started=begin();}
    if(shown>=total){running=false;done();return;}
    timer=schedule(()=>tick(id),Math.min(50,1000/speed));
   }
   return {
    start(length,{speed:next=35,instant=false,from=0}={}){
-    clear();serial++;total=Math.max(0,Math.floor(Number(length)||0));shown=base=Math.max(0,Math.min(total,Math.floor(Number(from)||0)));speed=rate(next);started=now();whole=!!instant;
-    if(whole)shown=allow(total);running=shown<total;update(shown,total);
+    clear();serial++;total=Math.max(0,Math.floor(Number(length)||0));shown=base=Math.max(0,Math.min(total,Math.floor(Number(from)||0)));speed=rate(next);started=begin();whole=!!instant;
+    shown=allow(whole?total:Math.max(shown,Math.min(1,total)));running=shown<total;update(shown,total);
     if(running){const id=serial;timer=schedule(()=>tick(id),Math.min(50,1000/speed));}else done();
    },
    finish(){if(!running)return;whole=true;if(allow(total)<total){clear();const id=serial;timer=schedule(()=>tick(id),Math.min(50,1000/speed));return;}clear();serial++;running=false;paint(total);done();},
@@ -52,7 +56,7 @@
  function reveal(element,nodes,{instant=false,from=0}={}){
   ensureStyle();stop(element);nodes=[...nodes];from=Math.max(0,Math.min(nodes.length,Math.floor(Number(from)||0)));let painted=from;
   const fadeIn=fade>0&&!enabled&&!skipping&&!instant;
-  for(const [i,node]of nodes.entries()){node.classList.toggle('megulit-typewriter-pending',i>=from);if(i>=from)node.classList.remove('megulit-reveal-fade');}
+  for(const [i,node]of nodes.entries()){if(i>=from)node.classList.remove('megulit-reveal-fade');node.classList.toggle('megulit-typewriter-pending',i>=from);}
   const state={controller:null,started:root.performance?.now?.()||0};
   state.controller=createReveal({gate(shown,want,whole){const paintable=root.__megulitRegion?.paintable;if(!paintable)return want;let i=shown;while(i<want&&paintable(nodes[i]))i++;return whole&&i<want?shown:i;},schedule:root.requestAnimationFrame?fn=>root.requestAnimationFrame(()=>fn()):undefined,cancel:root.cancelAnimationFrame?id=>root.cancelAnimationFrame(id):undefined,
    update(count,total){
@@ -62,7 +66,7 @@
    },
    done(){delete element.dataset.megulitTyping;if(active.get(element)===state)active.delete(element);}
   });
-  active.set(element,state);state.controller.start(nodes.length,{speed,from,instant:instant||!enabled||skipping});
+  active.set(element,state);state.first=!from;state.controller.start(nodes.length,{speed,from,instant:instant||!enabled||skipping});state.first=false;
  }
  function text(element,value,{instant=false,from=0}={}){
   stop(element);const nodes=[...String(value)].map(character=>{const span=root.document.createElement('span');span.className=/^\p{Script=Latin}$/u.test(character)?'megulit-translation-char megulit-latin':'megulit-translation-char';span.textContent=character;return span;});
