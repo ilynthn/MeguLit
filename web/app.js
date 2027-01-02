@@ -316,7 +316,7 @@ function readerNotice(error){const panel=document.querySelector('#reader-notice'
  placeReaderPopover();
 }
 let readerWaits=0;
-async function waitReader(){let state;const deadline=Date.now()+(readerWaits++?20000:45000);do{state=await api('reader_status');if(state.libraryOnly)return state;if(state.error)throw Error(state.error);
+async function waitReader(){let state;const deadline=Date.now()+(readerWaits++?20000:45000);do{state=await startupRead('reader_status');if(state.libraryOnly)return state;if(state.error)throw Error(state.error);
  if(state.ready){readerNotice('');return state;}await new Promise(resolve=>setTimeout(resolve,120));}while(Date.now()<deadline);throw Error('READER_START_TIMEOUT');
  }
 async function retryReader(button){button.disabled=true;try{await invoke('reader_restart');await waitReader();}catch(error){readerFailures++;readerNotice(error.message||error);
@@ -2052,18 +2052,22 @@ async function navigate(next,tab='',replay=false,{direct=false}={}){if(next==='l
  {const me=document.querySelector('[data-top-me]');if(me){if(route==='profile'&&!subtab)me.setAttribute('aria-current','page');else me.removeAttribute('aria-current');}}renderRoute();
  /* 2026-12-12 the tutorial's 「?」 and first-visit question follow the page (web/tutorial-help.js) */
  dispatchEvent(new CustomEvent('megulit-route',{detail:{route,tab:subtab}}));}
+/* The page cannot be drawn and the in-game features cannot start without these answers, so it waits for them: the 12 s limit of api() made a slow first start (an update, a cold
+   disk, a virus scan) look broken while its answer was on the way, and 重试 ran into the same limit again (#3080, #2431). A service that
+   fails or ends still answers with its error. */
+const startupRead=(action,params={})=>invoke('service',{request:{action,...params}});
 async function start(){
   app.innerHTML=loading();
   if(!window.__megulitDiscDropBound){window.__megulitDiscDropBound=true;bindDiscDrop({invoke,internals:window.__TAURI_INTERNALS__,onImages:paths=>{installDisc(paths).catch(error=>toast(errorMessage(error)));}}).catch(()=>{window.__megulitDiscDropBound=false;});}
   try{
-    const saved=await api('ui_state');
+    const saved=await startupRead('ui_state');
     for(const[key,value]of Object.entries(saved))if(localStorage.getItem(key)===null)localStorage.setItem(key,value);
     manageUI.restorePreferences();
     restoreLibraryFilters();
     const recovered={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i),value=localStorage.getItem(key);if(sendable(key,value))recovered[key]=value;}
     /* the home page only passes the keys on: it writes the old names too (and says so) only when the reader has already switched to the new ones */
-    if(saved[MARK]==='1')await api('preserve_ui',{values:withOldNames(recovered),megulitKeys:2});else await api('preserve_ui',{values:recovered});
-    model=await api('home');setAppearance();document.documentElement.classList.add('app-boot-pre');shell();
+    if(saved[MARK]==='1')await startupRead('preserve_ui',{values:withOldNames(recovered),megulitKeys:2});else await startupRead('preserve_ui',{values:recovered});
+    model=await startupRead('home');setAppearance();document.documentElement.classList.add('app-boot-pre');shell();
     if(!window.__megulitTutorialBound){window.__megulitTutorialBound=true;bindCenter({api,toast});bindHelp({locale:()=>locale,open:(topic,step)=>openGuide({api,locale,esc,toast,version:VERSION,tab:'guide',topic,step}),tour:id=>runTour(id,0,locale)});}loadLibraryMotion();
     /* 2026-11-27 a side-by-side test build says what it is (「测试版 · main＠abc1234 + PR #1312」, MEGULIT_TEST_BUILD; its updater is off) */
     api('test_build').then(r=>{if(!r?.label||document.querySelector('.test-build-label'))return;const el=document.createElement('div');el.className='test-build-label';el.setAttribute('role','status');el.textContent=r.label;
@@ -2104,7 +2108,7 @@ async function start(){
      else if(route==='home')home();else if(route==='series')seriesUI.renderDetail(document.querySelector('#main'),selectedSeriesId);}catch{}});if(metadataCallback)await invoke('plugin:event|listen',
      {event:'library-updated',target:{kind:'Any'},handler:metadataCallback});window.__MEGULIT_READY__=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.querySelector('#main')?.childElementCount)window.megulitYuiStage?.('content-painted');}));
      /* the reader window itself is made the first time it is needed (a hotkey, a game to bind, a launch: openPlayReader) */
-     const openReader=()=>standbyPlayReader({api,invoke,wait:waitReader});
+     const openReader=()=>standbyPlayReader({api:startupRead,invoke,wait:waitReader});
      const takeover=api('elevation_resume').catch(()=>null);
      const opening=takeover.then(openReader);
      /* 2026-12-04: the startup library scan used to start one line before the reader. On a large library the scan keeps
@@ -2118,7 +2122,7 @@ async function start(){
       await followElevationResume(pending,()=>api('reader_status'),toast,locale);
      }).catch(()=>{});
   }
-  catch(error){window.megulitYuiStage?.('startup-failed');app.innerHTML=`<div class="loading-screen"><div>${text.loadingFailed}<button class="primary" id="startup-retry">${text.retry}</button></div></div>`;
+  catch(error){window.megulitYuiStage?.('startup-failed');window.megulitYuiDetail?.('startup-failed',error);app.innerHTML=`<div class="loading-screen"><div>${text.loadingFailed}<button class="primary" id="startup-retry">${text.retry}</button></div></div>`;
    document.querySelector('#startup-retry').addEventListener('click',start);await invoke('window_action',{action:'ready'}).catch(()=>{});}
 }
 addEventListener('focus',()=>{refreshFocusedHome().catch(()=>{});});
