@@ -699,16 +699,21 @@
      script says it will be. ready() is called when more of them are known. Without the script a word is known once the characters after it say where it ends */
   const typedWords=[],endOfWords=chars=>{let end=0;for(let i=0;i<chars.length;i++)if(HAN.test(chars[i])&&!HAN.test(chars[i+1]||'')&&wordEnds(chars,i+1))end=i+1;return end;};
   const typedOf=text=>typedWords.findLast(w=>w.text.startsWith(text))||typedWords.findLast(w=>text.startsWith(w.text));
+  /* a row drawn at once tells its characters one by one within a few ms, a row typed fast ends a word every frame or two: only the newest row is asked
+     for, and never more than two questions at a time, or the queue of them would hold up the whole sentence's */
+  let typedWant=null,typedTimer=0,typedBusy=0,typedLast='';
+  function askTyped(now){ if(typedBusy>1||!typedWant||typedTimer&&!now)return; clearTimeout(typedTimer); const ask=()=>{ typedTimer=0; if(!typedWant)return; const {text,ready}=typedWant; typedWant=null; typedBusy++;
+    readingsDue('typed\0'+rubyKey(text),async()=>{const tokens=await tokenize(text,rubyKey(text),false);typedWords.push({text,tokens,end:endOfWords([...text])});if(typedWords.length>16)typedWords.shift();}).ready.then(()=>{typedBusy--;ready();askTyped();});
+  }; if(now)ask();else typedTimer=setTimeout(ask,6); }
   bridge.rowReadings = (text, whole, ready) => {
     const chars=[...text],firstHan=from=>{const i=chars.findIndex((c,i)=>i>=from&&HAN.test(c));return i<0?chars.length:i;};
     if (!preferences.furigana || firstHan(0) === chars.length) return { known: chars.length, wait: 0 };
     if (whole) { const key=rubyKey(whole); if(tokenCache.has(key))return {known:chars.length,wait:0};
       const due=readingsDue(key,()=>rubyTokens(whole)); if(due.done)return {known:chars.length,wait:0}; due.ready.then(ready); return {known:firstHan(0),wait:READINGS_MS}; }
     const had=typedOf(text),end=had?Math.min(had.end,chars.length):0;
-    if (endOfWords(chars) > end) {
-      const due=readingsDue('typed\0'+rubyKey(text),async()=>{const tokens=await tokenize(text,rubyKey(text),false);typedWords.push({text,tokens,end:endOfWords(chars)});if(typedWords.length>16)typedWords.shift();});
-      if (!due.done) due.ready.then(ready);
-    }
+    const due=end<chars.length&&comingFor(text); if(due){ arrival(due).then(ready); return { known: firstHan(end), wait: READINGS_MS }; }
+    if (endOfWords(chars) > end && !asked.get('typed\0'+rubyKey(text))?.done) { typedWant={text,ready}; askTyped(!text.startsWith(typedLast)||chars.length>[...typedLast].length+1/* told whole: nothing to wait for */); }
+    typedLast=text;
     return { known: firstHan(end), wait: READINGS_MS };
   };
   /* 2027-01-01 (魔法使いの夜（魔法使之夜）): a row being typed in a game whose script nobody can say: a word gets its reading once the characters after it
@@ -720,10 +725,11 @@
     const nodes=[...sentence.querySelectorAll('.char-token')],chars=nodes.map(n=>n.textContent),text=chars.join('');
     /* read with the characters after these, which were told and not shown yet */
     const told=typedOf(text);if(told?.text.startsWith(text)){
-      const all=[...told.text],list=lineAnnotations(told.text,told.tokens,true).filter(a=>a.end<=chars.length&&wordEnds(all,a.end));
+      const all=[...told.text],list=lineAnnotations(told.text,told.tokens,true).filter(a=>a.end<=chars.length&&(told.end===Infinity||wordEnds(all,a.end)));
       if(list.length<=sentence.querySelectorAll('.megulit-ruby-base').length)return false;
       sentence.__megulitPast=true;sentence.__megulitSettled=Math.max(sentence.__megulitSettled||0,list.at(-1).end);paintReadings(sentence,nodes,sourceText(sentence),list);return true;
     }
+    const due=comingFor(text);if(due){sentence.__megulitSettling=true;await arrival(due);sentence.__megulitSettling=false;return sentence.isConnected&&bridge.readSettled(sentence);}
     let end=-1;for(let i=0;i<chars.length;i++)if(HAN.test(chars[i])&&!nodes[i].closest('.megulit-ruby-base')&&!HAN.test(chars[i+1]||'')&&wordEnds(chars,i+1))end=i+1;
     if (end <= (sentence.__megulitSettled || 0)) return false;
     sentence.__megulitSettling = true; sentence.__megulitPast = true; sentence.__megulitSettled = end;
@@ -753,18 +759,37 @@
   };
   /* the words of a sentence, sent by the service while the sentence is on its way (services/reader.cjs readAhead) */
   const ahead = new Map();
+  const fullReadings = () => bridge.studyToolLanguage?.()==null&&(bridge.options?.().readingEngine||'sudachi')==='sudachi';
   bridge.lineTokens = (text, tokens) => {
-    if (!Array.isArray(tokens)) return;
-    ahead.set(text, tokens); if (ahead.size > 32) ahead.delete(ahead.keys().next().value);
+    if (!fullReadings()) return;
+    if (tokens === undefined) { coming.add(text); if (coming.size > 8) coming.delete(coming.values().next().value); return; }
+    coming.delete(text);
+    if (Array.isArray(tokens)) {
+      /* the row that is typed next begins it: every word of it is known from its first character. Rows and sentences come with the blank of their paragraph or without */
+      let from = 0; while (from < tokens.length && !String(tokens[from]?.surface ?? '').trim()) from++;
+      const line = text.trimStart(), off = text.length - line.length, moved = t => Number.isInteger(t.start) ? { ...t, start: t.start - off, end: t.end - off } : t;
+      for (const [own, words] of off ? [[text, tokens], [line, tokens.slice(from).map(moved)]] : [[text, tokens]]) {
+        ahead.set(own, words); if (ahead.size > 32) ahead.delete(ahead.keys().next().value);
+        const read = window.MeguLitFurigana.contextual(own, words);
+        if (Array.isArray(read)) { typedWords.push({ text: own, tokens: read, end: Infinity }); if (typedWords.length > 16) typedWords.shift(); }
+      }
+    }
     for (const asked of aheadAsked.get(text) || []) asked(tokens); aheadAsked.delete(text);
   };
   const aheadAsked = new Map();
   /* whichever comes first: the words sent ahead, or the answer to the question */
-  const askLine = text => ahead.has(text) ? Promise.resolve(ahead.get(text)) : Promise.race([bridge.localTokenize(text), new Promise(done => {
-    const asked = aheadAsked.get(text) || []; asked.push(done); aheadAsked.set(text, asked); if (aheadAsked.size > 32) aheadAsked.delete(aheadAsked.keys().next().value); })]);
+  const arrival = text => new Promise(done => { const asked = aheadAsked.get(text) || []; asked.push(done); aheadAsked.set(text, asked); if (aheadAsked.size > 32) aheadAsked.delete(aheadAsked.keys().next().value); });
+  /* lineTokens without words: the service has asked for them. Asking too would only make the one answer later */
+  const coming = new Set(), comingFor = typed => [...coming].findLast(t => t.startsWith(typed) || t.trimStart().startsWith(typed));
+  const askLine = text => {
+    if (ahead.has(text)) return Promise.resolve(ahead.get(text));
+    const due = [...coming].findLast(t => t === text || t.trimStart() === text);
+    return due ? arrival(due).then(() => ahead.get(text) || bridge.localTokenize(text)) : Promise.race([bridge.localTokenize(text), arrival(text)]);
+  };
+  bridge.lineWords = text => fullReadings() ? askLine(text) : bridge.localTokenize(text);
   async function tokenize(text, cacheKey, keep = true) {
     const tag=bridge.studyToolLanguage?.();
-    const full=tag==null&&(bridge.options?.().readingEngine||'sudachi')==='sudachi';
+    const full=fullReadings();
     const raw = full?await askLine(text):tag!=null?await bridge.localTokenize(text):await window.__TAURI_INTERNALS__.invoke('tokenize_text', { text });
     // tokenizeWhole restores authored line breaks as blank tokens after Sudachi runs.
     const layoutBreak=t=>t.source===undefined&&t.pos==='空白'&&t.reading===''&&typeof t.surface==='string'&&/^[\r\n]+$/u.test(t.surface);

@@ -2397,12 +2397,14 @@
   let rowAges = null, rowsTimer = 0;
   /* the second half of a sentence whose first half stands on the page: once the reader has the whole of it, it reveals the rest itself (typewriter.js) */
   const goesOn = l => { const row = flatRow(l.text), reader = readerLine(); return !!row && reader.length > row.length && reader.includes(row) && !reader.startsWith(row); };
+  /* the sentence was there, all of it, before its place was told: its characters are on the screen and do not go away to wait for anything */
+  const standsAlready = l => { if (readerLine() !== flatRow(l.text)) return false; const s = document.querySelector('.sentence-text'), all = s?.querySelectorAll('.char-token'); return !!all?.length && !s.querySelector('.megulit-typewriter-pending') && all[all.length - 1].checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) === true; };
   const rowsGoOn = () => { const m = rowAges?.waits; if (m && goesOn(m.lines.at(-1))) { rowAges.waits = null; b.textPlacePage(m); } };
   function rowsWait(m) {
     clearTimeout(rowsTimer); const l = m?.lines?.at?.(-1);
     if (!b.rowReadings || m?.awake !== true || m.armed !== true || !l || l.vertical || !Array.isArray(l.rects) || !profileOn('page.rowsAsTyped') || !profileOn('page.oldLineRuby')) return m;
     const chars = [...String(l.text || '')], now = performance.now(); if (chars.length !== l.rects.length) return m;
-    if (goesOn(l)) { rowAges = null; return m; }
+    if (goesOn(l) || standsAlready(l)) { rowAges = null; return m; }
     if (rowAges?.id !== l.id || !chars.join('').startsWith(rowAges.text) && !rowAges.text.startsWith(chars.join(''))) {
       const flat = flatRow(l.text), stood = page?.lines.filter(x => x.id === l.id || flatRow(x.text) && flat.startsWith(flatRow(x.text))).map(x => [...flatRow(x.text)].length) || [], n = Math.max(0, ...stood);
       rowAges = { id: l.id, text: '', at: [] }; for (let i = 0, ink = 0; i < chars.length && ink < n; i++) { rowAges.at.push(-Infinity); if (!blank(chars[i])) ink++; }
@@ -2410,12 +2412,13 @@
     rowAges.text = chars.join(''); while (rowAges.at.length < chars.length) rowAges.at.push(now);
     const again = () => { if (rowAges?.waits === m) b.textPlacePage(m); }, { known, wait } = b.rowReadings(rowAges.text, wholeOf(l) || (readerLine() === flatRow(l.text) ? rowAges.text : ''), again);
     let n = Math.max(known, Math.min(rowAges.shown || 0, chars.length)); while (n < chars.length && now - rowAges.at[n] >= wait) n++;
+    if (n < chars.length) while (n > (rowAges.shown || 0) && rowAges.at[n] - rowAges.at[n - 1] < 16) n--; /* what the game drew at once comes at once: not its first kana alone */
     rowAges.shown = n; /* what was shown stays */
     rowAges.waits = n < chars.length ? m : null; if (n >= chars.length) return m;
     rowsTimer = setTimeout(again, Math.max(1, rowAges.at[n] + wait - now));
     opened(m); /* the window opens for all of it meanwhile */
     const cut = a => Array.isArray(a) ? a.slice(0, n) : a;
-    return n ? { ...m, lines: [...m.lines.slice(0, -1), { ...l, text: chars.slice(0, n).join(''), rects: cut(l.rects), ...(l.nativeCells ? { nativeCells: cut(l.nativeCells) } : {}) }] } : false;
+    return n ? { ...m, lines: [...m.lines.slice(0, -1), { ...l, text: chars.slice(0, n).join(''), rects: cut(l.rects), ...(l.nativeCells ? { nativeCells: cut(l.nativeCells) } : {}) }] } : m.lines.length > 1 ? { ...m, lines: m.lines.slice(0, -1) } /* the rows above it stay where they are */ : false;
   }
   b.textPlacePage = m => { const now = rowsWait(m); if (now !== false) placePage(now); };
   const placePage = m => {
