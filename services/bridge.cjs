@@ -238,9 +238,9 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   }
   else preparedGeneration=runtime?.bindGeneration;
   const currentLaunch=()=>preparedGeneration===runtime?.bindGeneration;
-  const followStart=({pid,exit,since,list=()=>require('./game-process.cjs').processList(root),certain})=>require('../core/game-handoff.cjs').follower({exe:game.executable,pid,exit,since,
+  const followStart=({pid,exit,since,list=()=>require('./game-process.cjs').processList(root),certain,launcher=false})=>require('../core/game-handoff.cjs').follower({exe:game.executable,pid,exit,since,
     list,certain,query:exe=>gameProcesses(root,exe),skip:require('../core/steam-owned.cjs').notGame,trace,
-    found:exe=>{gameProcessExe=exe;try{require('../core/game-handoff.cjs').remember(root,exe,game.executable);}catch(error){trace('handoff-not-kept',{error:error.message});}
+    found:exe=>{gameProcessExe=exe;try{require('../core/game-handoff.cjs').remember(root,exe,game.executable,launcher);}catch(error){trace('handoff-not-kept',{error:error.message});}
      if(!playOnly&&currentLaunch()){runtime?.prepareGame(exe,{enter:true});preparedGeneration=runtime?.bindGeneration;}}});
   const bindReady=state=>{
    /* switching learning mode on while the game runs binds it (launch-options.cjs reconnect), however it was started */
@@ -526,8 +526,8 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   /* the program on record may be a launcher with a window of its own: the game it starts later is followed (core/game-handoff.cjs) */
   if(runtime&&!playOnly&&!steamAppid&&!privateLaunchPolicy&&!launchVia&&!wheelLaunch&&!textPath&&!profile.emulator?.key&&Number(state?.pid)>0&&!state.unverified){
    const H=require('../core/game-handoff.cjs'),list=()=>require('./game-process.cjs').processList(root);
-   H.afterLauncher({exe:game.executable,pid:state.pid,gone:processGone(state.pid),list,current:currentLaunch,trace,wait:waitForVisibleGame,known:image=>H.recordOf(root,image)===game.executable,
-    follow:options=>followStart({...options,since:launchBegan})}).then(found=>{if(!found)return;trace('launcher-game-ready',found);bindReady(found);})
+   H.afterLauncher({exe:game.executable,pid:state.pid,gone:processGone(state.pid),list,current:currentLaunch,trace,wait:waitForVisibleGame,known:image=>H.entryOf(root,image)===game.executable,
+    follow:options=>followStart({...options,since:launchBegan,launcher:true})}).then(found=>{if(!found)return;trace('launcher-game-ready',found);bindReady(found);})
     .catch(error=>trace('launcher-follow-failed',{error:error.message}));
   }
   return {action:'launched',connected:false,...(launchNotice?{notice:launchNotice}:{}),...(Number.isSafeInteger(state?.pid)&&state.pid>0?{pid:state.pid}:{})/* its window goes in front (desktop/src/game_front.rs) */};

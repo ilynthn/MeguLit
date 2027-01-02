@@ -3,6 +3,9 @@
 /* A game whose program on record only starts the real one and ends (2026-12-23, a 32-bit Ren'Py game: the root program ends with
    code 0 within 0.1 s, the game is lib\windows-i686\<name>.exe). The program it started is the game's process; the work stays the
    library record's. Any engine: decided from the process list, never from a name or an engine.
+   Its folder and its settings are then those of the program on record: the started one can be the same file in every game of an engine.
+   A launcher with a window is a program of its own (afterLauncher): only the library entry is its, engine, settings and folder are the
+   game program's.
    data/config/game-handoffs.json keeps {started program: program on record}, so the process is still that work's when MeguLit is
    opened again while the game runs, or when the game was started by a double click later. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -68,17 +71,19 @@ function records(root){const file=store(root);let stamp='';try{const s=fs.statSy
  cache.set(file,{stamp,value});return value;}
 function write(root,value){const file=store(root),temporary=file+'.'+process.pid+'.tmp';cache.delete(file);
  fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(temporary,JSON.stringify(value,null,1));fs.renameSync(temporary,file);}
-function remember(root,program,record){const all=records(root),key=fold(program);if(all[key]&&fold(all[key].record)===fold(record))return;
+function remember(root,program,record,launcher=false){const all=records(root),key=fold(program);if(all[key]&&fold(all[key].record)===fold(record)&&!!all[key].launcher===launcher)return;
  const next={};for(const [k,v] of Object.entries(all))if(k!==key&&fs.existsSync(v.program)&&fs.existsSync(v.record))next[k]=v;
- next[key]={program,record};write(root,next);}
+ next[key]={program,record,...(launcher?{launcher}:{})};write(root,next);}
 /* the program is a library entry of its own now: started by itself, it is itself */
 function forget(root,program){const all=records(root),key=fold(program);if(!all[key])return;const {[key]:_,...rest}=all;write(root,rest);}
-/* the program on record a running program belongs to, '' when it is nobody's */
-function recordOf(root,program){if(!program)return '';const hit=records(root)[fold(program)];return hit&&fs.existsSync(hit.record)?hit.record:'';}
+/* the program on record whose library entry a running program belongs to, '' when it is nobody's */
+function entryOf(root,program){if(!program)return '';const hit=records(root)[fold(program)];return hit&&fs.existsSync(hit.record)?hit.record:'';}
+/* the program on record that stands for a running program in everything else as well: not a launcher */
+function recordOf(root,program){return program&&records(root)[fold(program)]?.launcher?'':entryOf(root,program);}
 /* the programs a program on record was seen to start */
 function programsOf(root,record){return Object.values(records(root)).filter(v=>fold(v.record)===fold(record)&&fs.existsSync(v.program)).map(v=>v.program);}
 /* per-game settings are kept by the SHA-256 of the program: the started one can be the same file in every game of an engine */
 const hashes=new Map();
 function recordHash(root,program){const record=recordOf(root,program);if(!record)return '';
  try{const s=fs.statSync(record),key=fold(record)+'|'+s.mtimeMs+'|'+s.size;if(!hashes.has(key))hashes.set(key,crypto.createHash('sha256').update(fs.readFileSync(record)).digest('hex'));return hashes.get(key);}catch{return '';}}
-module.exports={candidates,follower,afterLauncher,remember,forget,recordOf,programsOf,recordHash};
+module.exports={candidates,follower,afterLauncher,remember,forget,entryOf,recordOf,programsOf,recordHash};

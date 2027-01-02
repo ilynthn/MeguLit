@@ -97,13 +97,16 @@ test('a start whose program only starts the game and ends',async t=>{
   table=[{pid:701,ppid:700,started:at(),image:engine}];setTimeout(()=>{const p=table.find(p=>p.pid===701);if(p)p.visible=true;},1500);
   assert.ok(await until(()=>log.at(-1)==='bind 701'),log.join(', '));
   assert.equal(log.filter(x=>x.startsWith('expect')).at(-1),'expect '+path.relative(s.dir,engine));
-  assert.equal(require('../core/game-handoff.cjs').recordOf(s.root,engine),s.exe);
+  /* the first try in the real game: the launcher is a program of another engine, and the game was read, hidden and placed as that one */
+  const H=require('../core/game-handoff.cjs');assert.equal(library.activeGameForProgram(db,engine).id,'g','still the work on record');
+  assert.equal(H.recordOf(s.root,engine),'','its folder is its own');assert.equal(H.recordHash(s.root,engine),'','so are its engine and its settings');
+  assert.deepEqual(H.programsOf(s.root,s.exe).includes(engine),true,'found again when it runs already');
  });
  await t.test('the game was closed: a tool it leaves behind without a window, its updater and another copy of itself are not taken for the game',async()=>{
   await launcher();const before=log.length;
   table=[{pid:701,ppid:700,started:at(),image:engine},{pid:702,ppid:700,started:at(),image:updater,visible:true},{pid:703,ppid:700,started:at(),image:s.exe,visible:true}];
   assert.ok(await until(()=>log.filter(x=>x==='list').length>=3));
-  assert.deepEqual(log.slice(before).filter(x=>x!=='list'),[]);assert.equal(require('../core/game-handoff.cjs').recordOf(s.root,engine),'');
+  assert.deepEqual(log.slice(before).filter(x=>x!=='list'),[]);assert.equal(require('../core/game-handoff.cjs').entryOf(s.root,engine),'');
  });
  await t.test('another game was started meanwhile: the launcher is not followed any more',async()=>{
   await launcher();runtime.prepareGame(s.exe);const before=log.length;table=[{pid:701,ppid:700,started:at(),image:engine,visible:true}];
