@@ -18,7 +18,7 @@
      ToMe_DRAWRUN engine=<e> restored=<message>         the hide was withdrawn: the page up to that message is the game's own again
      ToMe_DRAWRUN engine=<e> window=0|1                 the game took its text window away with the page still on it (a menu, its backlog,
                                                         save and load) or put it back: the reader's page goes and comes with it. BGI also says 1
-                                                        for the window its first line is typed into (windowTold)
+                                                        for the window its first line is typed into (windowTold); 2: gone with the page cleared already (NScripter)
      ToMe_DRAWRUN engine=<e> font=<weight> size=<px> face=<name>  the font the undrawn dialogue has (draw.engineWeight), before its first character
      ToMe_DRAWRUN engine=<e> loaded=<message>           the text stream's next line is the message of a save that was just loaded, not one drawn
                                                         again: it is read even if it was said before (Leaf, which says nothing else but window)
@@ -502,13 +502,13 @@ function ready(h,engine,own=false){
 function lost(h,engine){
  if(h.engineLayout?.engine!==engine)return;h.engineLayout=null;reset(h);h.layoutLost(engine);
 }
-/* -> {ruby|body|shown|cleared|restored|loaded: <message>, ...} or {window: 0|1}, null for anything else */
+/* -> {ruby|body|shown|cleared|restored|loaded: <message>, ...} or {window: 0|1|2}, null for anything else */
 function parse(line){
  const s=String(line||'');let m;
  if(s.length>1000)return null;
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) (cleared|restored|loaded)=(\d{1,10})$/.exec(s)))return {engine:m[1],[m[2]]:Number(m[3])};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) font=(\d{1,4}) size=(\d{1,4}) face=([^\t]{1,64})$/u.exec(s)))return {engine:m[1],font:{weight:Number(m[2]),size:Number(m[3]),face:m[4]}};
- if((m=/^ToMe_DRAWRUN engine=([a-z]+) window=([01])$/.exec(s)))return {engine:m[1],window:Number(m[2])};
+ if((m=/^ToMe_DRAWRUN engine=([a-z]+) window=([0-2])$/.exec(s)))return {engine:m[1],window:Number(m[2])};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ruby=(\d{1,10}) at=(\d{1,4}) n=(\d{1,2}) text=(.+)$/u.exec(s)))return {engine:m[1],ruby:Number(m[2]),at:Number(m[3]),n:Number(m[4]),text:m[5]};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ready(?: stream=own)?$/.exec(s)))return {engine:m[1],ready:true};
  m=/^ToMe_DRAWRUN engine=([a-z]+) (body|typing|shown)=(\d{1,10}) at=(\d{1,4}) canvas=(\d{3,4}),(\d{3,4}) size=(\d{1,3}) color=(?:-|[0-9a-f]{2}([0-9a-f]{6}))(?: edge=([0-9a-f]{6}))? pen=([-\d,;]+) text=(.*)$/u.exec(s);
@@ -571,6 +571,8 @@ function receive(h,line){
  if(m.restored!==undefined){restored(h);return;}
  if(m.shown!==undefined){if(!waits(h,m))shown(h,m);return;}
  if(m.loaded!==undefined){h.engineLoadedAt=h.now?.()||0;return;}
+ /* a page cleared already, and now its window too: no next page is waited for with the old one (text-place.js turnOver) */
+ if(m.window===2){if(allowed(h))h.emit({type:'hookWindowShut'});return;}
  if(m.window!==undefined){textWindow(h,m.engine,m.window===1);return;}
  if(!allowed(h)){release(h);return;}
  if(m.typing!==undefined||m.body!==undefined)hiddenAgain(h);

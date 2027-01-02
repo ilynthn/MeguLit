@@ -123,11 +123,16 @@ namespace NScripterText
   // The page MeguLit draws leaves with the window and comes back with it (ToMe_DRAWRUN window=0|1, core/engine-body.cjs). Away is said
   // for a page the reader has, whose window stood, and on the second look: the game takes the window down and puts it up again within
   // one picture change. The built-in backlog and the menu say themselves that they run: the page leaves at the first look.
-  inline bool Stood = false, WindowSaid = true; inline int Looks = 0; // under PageLock
+  // 2027-01-02 (ほたるゆき（萤雪）): before another picture the game clears its page first, then takes the window down. The reader keeps a cleared page for
+  // the next one a moment, so the old page stood on the bare picture: window=2 says that its window went too. Once for a cleared page.
+  inline bool Stood = false, WindowSaid = true, Left = false; inline int Looks = 0; // under PageLock
   inline void Follow(bool away)
   {
     if (!away) { Stood = true; Looks = 0; }
+    const bool cleared = away && Left && !Told && !InterlockedCompareExchange(&Offered, 0, 0); // options standing leave by window=0
+    if (cleared && Stood && Looks) { Left = false; Say("ToMe_DRAWRUN engine=nscripter window=2"); }
     const bool say = away ? WindowSaid && Stood && (Told || InterlockedCompareExchange(&Offered, 0, 0)) && (++Looks > 1 || Own()) : !WindowSaid;
+    if (cleared && Left) Looks++;
     if (!say) return;
     WindowSaid = !away;
     Say(away ? "ToMe_DRAWRUN engine=nscripter window=0" : "ToMe_DRAWRUN engine=nscripter window=1");
@@ -155,7 +160,7 @@ namespace NScripterText
   inline void PageGone()
   {
     TellWhole();
-    if (Told) { char s[64]; sprintf_s(s, "ToMe_DRAWRUN engine=nscripter cleared=%ld", Told); Say(s); }
+    if (Told) { char s[64]; sprintf_s(s, "ToMe_DRAWRUN engine=nscripter cleared=%ld", Told); Say(s); Left = true; Looks = 0; }
     Told = 0; Orphans = 0; Line.next = 0;
     Page.Drop();
   }
@@ -187,7 +192,7 @@ namespace NScripterText
     if (i >= 0 && InterlockedCompareExchange(&PlacedOnly, 0, 0))
     {
       Line.Type(i, Say);
-      Told = Line.id;
+      Told = Line.id; Left = false;
       if (Line.Done()) TellWhole();
     }
     ReleaseSRWLockExclusive(&PageLock);
@@ -732,7 +737,7 @@ namespace NScripterText
       {
         installed = failed = logInstalled = logTried = ready = false;
         AcquireSRWLockExclusive(&PageLock);
-        Orphans = Page.count; Told = 0; WindowSaid = true; Stood = false;
+        Orphans = Page.count; Told = 0; WindowSaid = true; Stood = false; Left = false;
         ReleaseSRWLockExclusive(&PageLock);
       }
       if (!host_connected) want = ready = false;
