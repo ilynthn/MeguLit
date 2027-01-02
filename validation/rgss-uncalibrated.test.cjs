@@ -373,3 +373,34 @@ test('S48: the files a game opens are no line, and their paths go nowhere', asyn
   hook.sourcePage({ type: 'hookSource', id: '1', text: '「もうすぐ雪が降るね」', sourceName: 'MultiByteToWideChar', sourceCode: 'HS932' });
   assert.deepEqual(said, ['「もうすぐ雪が降るね」']); await hook.stop();
 });
+
+/* 2027-01-02 (ほたるゆき: after two minutes of skipping the text box stayed empty for good, the service held one core in fileNames): a list with one other
+   character behind it was tried in every division. Sixteen names come first, so that the old expression fails here after seconds and not after years. */
+test('S48: a long list of names with something behind it does not hold the next line up', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-names-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { fileNames, buttonNames } = require('../core/text-sanity.cjs'), took = f => { const at = performance.now(); f(); return performance.now() - at; };
+  let now = 100000; const said = [], hook = new HookNative({ native: dir, hook: dir, config: dir, logs: dir }, m => { if (m.hookSource) said.push(m.hookSource); }, () => {}, () => now);
+  hook.setProfile(Profiles.profileFor({ engine: 'kirikiri', exe: 'game.exe' }));
+  const page = text => hook.sourcePage({ type: 'hookSource', id: '1', text, sourceName: 'MultiByteToWideChar', sourceCode: 'HS932' });
+  page('「まだ降らないよ」'); // the list goes through another stream while the line is being read
+  now += 3000; const held = took(() => { hook.state.hookThreads = [{ id: '2', sample: 'bg01.png'.repeat(16) + '「' }]; hook.leaveCheck(); page('「もうすぐ雪が降るね」'); });
+  assert.equal(said.at(-1), '「もうすぐ雪が降るね」'); await hook.stop();
+  assert.ok(held < 700, 'the line came after ' + Math.round(held) + ' ms');
+  const buttons = took(() => buttonNames('ボタン'.repeat(36) + '「')); assert.ok(buttons < 200, 'buttonNames ' + Math.round(buttons) + ' ms');
+  for (const [names, of, unit] of [['fileNames', fileNames, 'bg01.png'], ['buttonNames', buttonNames, 'ロードボタン']]) {
+    const best = n => Math.min(...[1, 2, 3, 4, 5].map(() => took(() => assert.equal(of(unit.repeat(n) + '「'), false)))); best(500);
+    const once = best(2000), twice = best(4000); assert.ok(twice < once * 3.5 + 10, names + ': ' + once.toFixed(1) + ' ms, twice as long ' + twice.toFixed(1) + ' ms');
+    assert.equal(of(unit.repeat(2000)), true); assert.equal(of(unit), false);
+  }
+});
+
+/* The linear reading gives what the expressions gave, on every short string of these pieces */
+test('S48: names one after another are told as before', () => {
+  const { fileNames, buttonNames } = require('../core/text-sanity.cjs');
+  const files = /^(?:[^\s\\/:*?"<>|.。、，！？!「」『』（）…]{1,60}\.(?=[0-9]{0,3}[A-Za-z])[A-Za-z0-9]{2,4}[\s,;]*){2,}$/;
+  const buttons = /^(?:[ァ-ヶー一-龠々A-Za-zＡ-Ｚａ-ｚ0-9]{1,10}?ボタン[\s、,・/]*){2,}$/;
+  const all = (pieces, n) => n ? all(pieces, n - 1).flatMap(s => pieces.map(p => s + p)) : [''];
+  const same = (of, old, list) => { let yes = 0; for (const s of list) { const want = old.test(s.trim()); if (want) yes++; assert.equal(of(s), want, JSON.stringify(s)); } assert.ok(yes > 20, 'yes ' + yes); };
+  same(fileNames, files, all(['a', '12', '.', '.ogg', '.1234', ',', ' ', '三匹が', '「', 'x'.repeat(59)], 5));
+  same(buttonNames, buttons, all(['ボタン', 'ボ', 'ロード', '、', ' ', 'A', '「', '漢字漢字漢字漢字'], 5));
+});
