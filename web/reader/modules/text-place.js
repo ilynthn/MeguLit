@@ -2423,10 +2423,14 @@
       const flat = flatRow(l.text), stood = page?.lines.filter(x => x.id === l.id || flatRow(x.text) && flat.startsWith(flatRow(x.text))).map(x => [...flatRow(x.text)].length) || [], n = Math.max(0, ...stood);
       rowAges = { id: l.id, text: '', at: [] }; for (let i = 0, ink = 0; i < chars.length && ink < n; i++) { rowAges.at.push(-Infinity); if (!blank(chars[i])) ink++; }
     }
+    /* the page stood empty and the whole row is told in one go: it begins at once (waitsForSource). With the typewriter on it is typed from its first kana, each
+       kanji with its reading; off, it is there as it is, its readings a frame later: the screen was empty long enough */
+    if (rowAges.text === '') rowAges.begins = m.lines.length === 1 && chars.length > 1 && !page?.lines.length && emptyAt > 0 && now - emptyAt >= 100;
+    if (rowAges.begins && !window.MeguLitTypewriter?.pace?.()) { rowAges = null; return m; }
     rowAges.text = chars.join(''); while (rowAges.at.length < chars.length) rowAges.at.push(now);
-    const again = () => { if (rowAges?.waits === m) b.textPlacePage(m); }, { known, wait } = b.rowReadings(rowAges.text, wholeOf(l) || (readerLine() === flatRow(l.text) ? rowAges.text : ''), again);
+    const again = () => { if (rowAges?.waits !== m) return; b.textPlacePage(m); if (frame) { cancelAnimationFrame(frame); apply(); } /* it waited long enough: not for another frame */ }, { known, wait } = b.rowReadings(rowAges.text, wholeOf(l) || (readerLine() === flatRow(l.text) ? rowAges.text : ''), again);
     let n = Math.max(known, Math.min(rowAges.shown || 0, chars.length)); while (n < chars.length && now - rowAges.at[n] >= wait) n++;
-    if (n < chars.length) while (n > (rowAges.shown || 0) && rowAges.at[n] - rowAges.at[n - 1] < 16) n--; /* what the game drew at once comes at once: not its first kana alone */
+    if (n < chars.length && !rowAges.begins) while (n > (rowAges.shown || 0) && rowAges.at[n] - rowAges.at[n - 1] < 16) n--; /* what the game drew at once comes at once: not its first kana alone */
     rowAges.shown = n; /* what was shown stays */
     rowAges.waits = n < chars.length ? m : null; if (n >= chars.length) return m;
     rowsTimer = setTimeout(again, Math.max(1, rowAges.at[n] + wait - now));
