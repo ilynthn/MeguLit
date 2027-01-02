@@ -185,10 +185,12 @@ export async function forumList(request,env,ip,now,ctx,url){
   /* the + keeps a reader's own lists off the (deleted, active_at) index: they match a few posts, and that index would read every post to find them */
   where=[own.length?'+deleted=0':'deleted=0'],args=[],and=(sql,...values)=>{where.push(sql);args.push(...values);};
  if(!view.adult)and("rating=''");
- const game=(p.get('game')||'').trim();if(game){if([...game].length>FORUM.game)return ctx.fail('INVALID_QUERY');and('game_key=?',gameKey(game));}
+ const game=(p.get('game')||'').trim();if(game){if([...game].length>FORUM.game)return ctx.fail('INVALID_QUERY');}
  const engine=(p.get('engine')||'').trim();if(engine){if(engine.length>FORUM.engine)return ctx.fail('INVALID_QUERY');and('engine=? COLLATE NOCASE',engine);}
  const tag=p.get('tag')||'';if(tag){if(!TAGS.includes(tag))return ctx.fail('INVALID_QUERY');and('tag=?',tag);}
- const work=p.get('work')||'';if(work){if(!WORK_ID.test(work))return ctx.fail('INVALID_QUERY');and('work_id=?',work);}
+ const work=p.get('work')||'';if(work){if(!WORK_ID.test(work))return ctx.fail('INVALID_QUERY');}
+ /* with both, the posts that only name the work count too: older ones, and those of someone whose copy has no id */
+ if(work&&game)and('(work_id=? OR (work_id IS NULL AND game_key=?))',work,gameKey(game));else if(work)and('work_id=?',work);else if(game)and('game_key=?',gameKey(game));
  const sort=p.get('sort')||'';if(!['','new','hot'].includes(sort))return ctx.fail('INVALID_QUERY');
  if(own.length&&!me)return ctx.fail('UNAUTHORIZED',401);
  if(own.includes('mine'))and('author=?',me);
@@ -209,7 +211,7 @@ export async function forumList(request,env,ip,now,ctx,url){
  };
  const list=q||own.length?await read():await cachedList(JSON.stringify([view.adult,game&&gameKey(game),engine.toLowerCase(),tag,work,sort,page]),read);
  const who={avatars:new Map(list.avatars),pids:new Map(list.pids)},hidden=await hiddenFor(env,me),rows=list.rows.filter(r=>!hidden(r)),marks=view.fresh?await marksOf(env,me,rows.map(r=>r.id),true):new Map();
- return ctx.json({ok:true,page,more:list.more,signedIn:!!me,...(view.fresh&&work?{following:await followsWork(env,me,work)}:{}),posts:rows.map(r=>({id:r.id,
+ return ctx.json({ok:true,page,more:list.more,signedIn:!!me,...(view.fresh?{forum:2}:{}),...(view.fresh&&work?{following:await followsWork(env,me,work)}:{}),posts:rows.map(r=>({id:r.id,
   ...(view.fresh?{title:r.title,excerpt:r.excerpt,pictures:parseImages(r.images).length,...about(r),...reading(r,marks)}:{title:oldTitle(r,r.lead),excerpt:r.spoiler?HELD:r.excerpt,pictures:r.spoiler?0:parseImages(r.images).length}),
   tag:r.tag,game:r.game_title,engine:r.engine,replies:r.replies,created:r.created_at,active:r.active_at,author:author(r,who,me)}))});
 }

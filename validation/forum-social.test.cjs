@@ -89,9 +89,9 @@ test('an app from before: no title becomes the start of the text, a spoiler is o
  assert.equal(thread.post.body,long);assert.ok(thread.replies[0].body.startsWith(HELD));assert.deepEqual(thread.replies[1],{id:r2,deleted:true,created:T+4});assert.equal(thread.replies[2].body,'普通回复');
  assert.equal((await k.call(1,'GET',`/api/forum/${adult}?adult=1`,undefined,OLD)).status,404);assert.ok((await k.call(1,'GET','/api/forum/'+spoiler,undefined,OLD)).data.post.body.startsWith(HELD));
  assert.ok(!/管家|執事|他死了|成人向的/.test(JSON.stringify([list,thread,(await k.call(1,'GET','/api/forum/'+spoiler,undefined,OLD)).data])));
- /* the shipped client against this relay: what it reads, writes and deletes still works */
+ /* 已经发出去的客户端不带 x-megulit-forum：读、写、删都照旧能用 */
  const client=require('../services/forum.cjs'),root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-forum-old-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- const options={env:{MEGULIT_RELAY_BASE:'https://relay.test'},account:{accountId:'acc3',token:()=>k.who[3].authorization.slice(7),save(){}},fetch:(url,init)=>k.handle(new Request(url,init),k.e,NOW)};
+ const options={env:{MEGULIT_RELAY_BASE:'https://relay.test'},account:{accountId:'acc3',token:()=>k.who[3].authorization.slice(7),save(){}},fetch:(url,init)=>{const headers=new Headers(init?.headers);headers.delete('x-megulit-forum');return k.handle(new Request(url,{...init,headers}),k.e,NOW);}};
  const made=await client.create(root,{title:'旧版发的',body:'旧版正文',tag:'share'},options);assert.ok((await client.list(root,{},options)).posts.some(p=>p.id===made.id&&p.author.mine));
  await client.reply(root,plain,'旧版回复',options);const read=await client.get(root,plain,options);assert.equal(read.post.replies,4);assert.equal(read.replies.filter(r=>r.deleted).length,1);
  await client.remove(root,made.id,'',options);assert.equal((await client.get(root,made.id,options)).error,'NOT_FOUND');

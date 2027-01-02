@@ -2,6 +2,7 @@
 /* 影视在库里的详情页：头部、标签栏、存过的词和句子都是游戏、小说、漫画那一套（detail-head.js、detail-collect.js），
    这里只管分季和分集：每集一行，画面、第几集、名字、多长、看到哪、简介。 */
 import { detailHeadHTML, detailStickyHTML, detailTabsHTML, bindDetailHead } from './detail-head.js';
+import { talkTab, talkReady, mountWorkTalk } from './talk-door.js';
 import './library-book-head.js';
 import { openPlayer } from './video-player.js';
 import { videoWords, videoError, clock, episodeName, episodeAbout, workSummary } from './video-i18n.js';
@@ -33,7 +34,7 @@ export async function mountVideoDetail(box, { api, invoke, locale, esc, toast, i
     box.innerHTML = `<article class="nv-detail nv-book-detail vd">${detailStickyHTML({ ...head, thumb: work.cover })}
       ${detailHeadHTML({ ...head, cover: '', titleTag: 'h2', className: 'dh-bookhead', secondary: work.listed ? [] : [{ label: w.addToLibrary, attrs: { 'data-act': 'keep' } }],
     sub: `${work.original && work.original !== work.title ? `<span lang="ja">${esc(work.original)}</span>` : ''}<span>${facts}</span>` })}
-      ${detailTabsHTML({ esc, attr: 'data-vd-tab', className: 'nv-detail-tabs', current: tab === 'info' ? 'overview' : tab, tabs: [{ id: 'overview', value: 'info', label: many ? w.episodes : w.about }, { id: 'words', label: w.words }, { id: 'sentences', label: w.sentences }] })}
+      ${detailTabsHTML({ esc, attr: 'data-vd-tab', className: 'nv-detail-tabs', current: tab === 'info' ? 'overview' : tab, tabs: [{ id: 'overview', value: 'info', label: many ? w.episodes : w.about }, { id: 'discuss', label: talkTab(locale), hidden: tab !== 'discuss' }, { id: 'words', label: w.words }, { id: 'sentences', label: w.sentences }] })}
       <div class="nv-detail-layout"><div class="vd-info">${workSummary(work, locale) ? `<p class="vd-summary">${esc(workSummary(work, locale))}</p>` : ''}${episodeList(work, episodes, at, started)}</div><div class="nv-detail-side vd-side" hidden><aside class="detail-aside"><div class="detail-technical"></div></aside></div><div class="vd-records" hidden></div></div></article>`;
     const grid = box.querySelector('.dh-grid'), cover = document.createElement('div');
     cover.className = 'lbh-cover'; cover.style.setProperty('--lbh-h', '320px');
@@ -47,6 +48,7 @@ export async function mountVideoDetail(box, { api, invoke, locale, esc, toast, i
     near = new IntersectionObserver(entries => { for (const one of entries) if (one.isIntersecting) { near.unobserve(one.target); void thumb(one.target); } }, { rootMargin: '400px 0px' });
     for (const one of box.querySelectorAll('[data-thumb]')) near.observe(one);
     void showTab(tab); void bangumi(work);
+    void talkReady(api).then(ready => { const one = box.querySelector('[data-vd-tab=discuss]'); if (ready && one) one.hidden = false; });
   }
   /* 对着哪个 Bangumi 条目、我的评分：和游戏、小说同一份，没连接就不占地方 */
   async function bangumi(work) {
@@ -84,6 +86,7 @@ export async function mountVideoDetail(box, { api, invoke, locale, esc, toast, i
     box.querySelectorAll('[data-vd-tab]').forEach(one => one.setAttribute('aria-selected', String(one.dataset.vdTab === tab)));
     info.hidden = tab !== 'info'; const side = box.querySelector('.vd-side'); side.hidden = info.hidden || !('ready' in side.dataset); side.parentElement.classList.toggle('has-side', !side.hidden); host.hidden = tab === 'info'; stopRecords(); stopRecords = () => {}; host.replaceChildren();
     if (tab === 'info') return;
+    if (tab === 'discuss') { stopRecords = mountWorkTalk(host, { api, locale, esc, toast, isCurrent: () => !dead(), work: { key: 'video:' + id, title: data.work.original || data.work.title } }); return; }
     const mounted = await import('./detail-collect.js');
     if (dead() || tab !== next || !host.isConnected) return;
     stopRecords = (next === 'words' ? mounted.mountWords(host, { words: data.words, counts: data.wordCounts, locale, esc, state: collect.words, canLaunch: false })

@@ -56,7 +56,8 @@ import {mountSystem32Repair} from './system32-repair.js';
 import {checkForUpdates,showUpdateFailure,showHotDone,updateIsBlocking,updateIsRequired,afterStartupUpdate} from './update-notice.js';
 import {setRelayQuotaSpent,watchQuotaNote} from './relay-quota-note.js';
 import {leaderboardLabel,mountLeaderboard,setView as setLeaderboardView} from './leaderboard-view.js';
-import {setForumFilter} from './forum-view.js';
+import {setForumFilter,openForumThread} from './forum-view.js';
+import {mountBell} from './talk-bell.js';
 import {maybeFirstRun} from './first-run.js';
 let selectedGameId='',gameOrigin='library',selectedSeriesId='';
 let startupDialogsReady=false;
@@ -338,9 +339,9 @@ async function changeLearningMode(enabled){
   try{model=await api('home');showLearningMode(model.launchDefaults,locale);}catch{}
  }
 }
-let titlebarQQ,stopFeedbackFit;
+let titlebarQQ,titlebarBell,stopFeedbackFit;
 function shell(){
-  titlebarQQ?.stop();stopFeedbackFit?.();
+  titlebarQQ?.stop();titlebarBell?.stop();stopFeedbackFit?.();
   app.setAttribute('aria-busy','false');
   app.innerHTML=`${["nw","ne","sw","se"].map(c=>`<div class="window-corner corner-${c}" data-resize="${c}" aria-hidden="true"></div>`).join('')}<div class="app-backdrop" aria-hidden="true"></div><div class="app-frame">
     <header class="titlebar"><div class="grimoire-glow" aria-hidden="true"></div>
@@ -380,6 +381,7 @@ function shell(){
    panel.querySelector('[data-reader-retry]').onclick=event=>retryReader(event.currentTarget);
    panel.querySelector('[data-reader-dismiss]').onclick=()=>{readerDismissed=readerError;placeReaderNotice();};}
   titlebarQQ=mountTitlebarQQ(document.querySelector('.titlebar-end .learning-mode'),{api,locale,esc,toast});
+  titlebarBell=mountBell(document.querySelector('.titlebar-end .learning-mode'),{api,locale,esc,toast,avatarHTML,openPost:id=>{openForumThread(id);setLeaderboardView({tab:'forum'});navigate('leaderboard');}});
   stopFeedbackFit=fitTopbarFeedback(document.querySelector('.titlebar'),locale);
   /* shell() runs again on a language change and leaves an empty strip: an error that is still open is written again, in the new language */
   if(readerError)readerNotice(readerError);
@@ -1926,7 +1928,7 @@ let stopDetailPage=()=>{},torchMonument=null,parkedNovel=null;
 function renderGameDetail(main,id,tab,isCurrent,onBack,refresh=renderRoute,onSlow){
  return renderGamePage({main,id,tab,onSlow,api,invoke,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent,
      onRedownload:openRemoteStorage,
-     onBack,onLaunch:startGame,modal,versions:versionChoices(model,id,locale),onVersion:next=>{if(!isCurrent())return;if(route==='library')gameDetail(next);else{selectedGameId=next;gameTab='';navigate('game');}},onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
+     onBack,onLaunch:startGame,modal,versions:versionChoices(model,id,locale),onVersion:next=>{if(!isCurrent())return;if(route==='library')gameDetail(next);else{selectedGameId=next;gameTab='';navigate('game');}},onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),key:game?.id?'game:'+game.id:'',engine:'',
      tag:'',mine:false});setLeaderboardView({tab:'forum'});navigate('leaderboard');},onLookup:word=>{pendingLookup=word;navigate('learning','dictionary');},onOriginalChanged:async()=>{model=await api('home');if(isCurrent())refresh();
      },toast});
 }

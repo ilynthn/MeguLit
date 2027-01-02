@@ -27,6 +27,7 @@ import { mountRanking, rankingLabels } from './novel-ranking.js';
 import { searchTerms, matchesBookSearch } from './book-search.js';
 import { SHELF_LAYOUT_KEY, readShelfLayout, bookStacks } from './book-stacks.js';
 import { detailHeadHTML, detailStickyHTML, detailTabsHTML, bindDetailHead } from './detail-head.js';
+import { talkTab, talkReady, mountWorkTalk } from './talk-door.js';
 import { mountBookHead } from './library-book-head.js';
 import { activityHTML, mountActivity } from './detail-activity.js';
 import { pageNav } from './page-nav.js';
@@ -1147,9 +1148,10 @@ export async function mountNovel(main, ctx) {
           sub: `<span class="nv-detail-author">${esc(book.author || book.catalog?.author || w.noAuthor)}</span>`,
           tags: '<div class="dh-tag-list" data-nv-category-tags></div>', notes: bookNotes, stats: { html: bookStats, attrs: { 'data-nv-category': true } } })}
         ${detailTabsHTML({ esc, attr: 'data-nv-tab', className: 'nv-detail-tabs', current: firstTab === 'info' ? 'overview' : firstTab,
-          tabs: [['overview', 'info'], ['activity'], ['sessions'], ['words'], ['sentences']].map(([id, value = id]) => ({ id, value, label: headWords[value] })) })}
+          tabs: [['overview', 'info'], ['discuss'], ['activity'], ['sessions'], ['words'], ['sentences']].map(([id, value = id]) => ({ id, value, hidden: id === 'discuss', label: id === 'discuss' ? talkTab(locale) : headWords[value] })) })}
         <div class="nv-detail-activity" data-nv-activity${firstTab === 'activity' ? '' : ' hidden'}>${activityHTML({ esc, locale })}</div>
         <div class="nv-detail-records" data-nv-records hidden></div>
+        <div class="nv-detail-records nv-detail-talk" data-nv-talk hidden></div>
         <div class="nv-detail-layout"${firstTab === 'info' ? '' : ' hidden'}>
           <div class="nv-detail-main">
             ${paged(book) ? `<section class="nv-detail-contents nv-saved-pages" data-nv-saved-pages aria-busy="true" aria-labelledby="nv-saved-heading">
@@ -1322,7 +1324,11 @@ export async function mountNovel(main, ctx) {
       else disposeRecords = collected.mountSentences(host, { sentences: data.sentences, locale, esc, state: collect.sentences, api, gameId: '', toast, canLaunch: false,
         onRemoved: id => { data.sentences = data.sentences.filter(one => one.id !== id); void showRecords('sentences'); } }) || (() => {});
     };
+    /* 讨论（talk-view.js）：关着的时候整块拆掉，再打开是新的 */
+    let stopTalk = () => {};
     const showTab = tab => {
+      const talk = detailView.querySelector('[data-nv-talk]'); stopTalk(); stopTalk = () => {}; talk.replaceChildren(); talk.hidden = tab !== 'discuss';
+      if (tab === 'discuss') stopTalk = mountWorkTalk(talk, { api, locale, esc, toast, isCurrent: aliveNow, work: { key: 'book:' + book.id, title: book.title } });
       detailView.querySelectorAll('[data-nv-tab]').forEach(button => button.setAttribute('aria-selected', String(button.dataset.nvTab === tab)));
       detailView.querySelector('[data-nv-activity]').hidden = tab !== 'activity';
       detailView.querySelector('.nv-detail-layout').hidden = tab !== 'info';
@@ -1335,6 +1341,7 @@ export async function mountNovel(main, ctx) {
     };
     detailView.querySelectorAll('[data-nv-tab]').forEach(button => { button.onclick = () => showTab(button.dataset.nvTab); });
     showTab(firstTab);
+    void talkReady(api).then(ready => { const tab = detailView.querySelector('[data-nv-tab=discuss]'); if (ready && tab) tab.hidden = false; });
     const disposeBookHead = bindDetailHead(detailView.querySelector('.dh'), { api, kind: 'book', id: book.id, locale, toast, glow: book.cover || '',
       sticky: detailView.querySelector('[data-dh-sticky]'),
       onInfo: () => { showTab('info'); detailView.querySelector('.nv-detail-side')?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }); } });
@@ -1343,7 +1350,7 @@ export async function mountNovel(main, ctx) {
       openChapter: chapterIdx => book.format === 'web' ? openWebBook(book, chapterIdx) : open(chapterIdx, 0, 0),
       openPage: page => open(0, 0, page) });
     if (bookHeadView) disposeBookHeadView = () => bookHeadView.dispose();
-    disposeHead = () => { disposeBookHead(); disposeActivity?.(); disposeRecords(); };
+    disposeHead = () => { disposeBookHead(); disposeActivity?.(); disposeRecords(); stopTalk(); };
     if (readOnOpen === book.id) {
       readOnOpen = '';
       if (book.format !== 'wish') readButton.click();
