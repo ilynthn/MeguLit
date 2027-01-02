@@ -133,7 +133,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(!disabled()){let target='';try{const sources=require('./import-source.cjs');sources.backfill(db);target=sources.targetOf(db,db.prepare('SELECT original FROM games WHERE id=?').get(id));}catch{}if(target&&target!==id&&!redirected)return launch(db,target,runtime,windowsLaunch,{redirected:true});}
    /* #2601: the Unity plugin was left off for this start (core/text-paths-launch.cjs); the launch result says so */
    let launchNotice='';
-   const trace=(stage,extra={})=>{if(stage==='text-paths-unity-skipped'&&['UNITY_SHADOW_UNSAFE','UNITY_SHADOW_MOVE_FAILED'].includes(extra.error))launchNotice=extra.error;try{fs.mkdirSync(path.join(root,'logs'),{recursive:true});fs.appendFileSync(path.join(root,'logs','game-launch.log'),JSON.stringify({at:new Date().toISOString(),gameId:id,stage,...extra})+'\n');}catch{}};
+   const trace=(stage,extra={})=>{if(stage==='text-paths-unity-skipped'&&['UNITY_SHADOW_UNSAFE','UNITY_SHADOW_MOVE_FAILED'].includes(extra.error))launchNotice=extra.error;if(stage==='start-hold-missing')launchNotice='LAUNCH_HELPER_MISSING';try{fs.mkdirSync(path.join(root,'logs'),{recursive:true});fs.appendFileSync(path.join(root,'logs','game-launch.log'),JSON.stringify({at:new Date().toISOString(),gameId:id,stage,...extra})+'\n');}catch{}};
   /* 2026-12-10 恶性 (Fate/stay night REMASTERED): an earlier switch to Japanese replaced the player's program or DLL (it then
      needed Steam). Those files go back before this start, and the game starts the program it had (services/patch-swap.cjs). */
   if(require('./patch-swap.cjs').replacedProgram(root,id)){
