@@ -2,6 +2,8 @@
 // First launch of the slim package: runtime/ (Node, Python, dictionaries, hooks) is not bundled.
 // setup/setup-runtime.ps1 downloads, verifies and unpacks it, showing its own progress window.
 use std::path::Path;
+pub use crate::setup_outcome::Setup;
+use crate::setup_outcome::outcome;
 #[cfg(windows)] use std::os::windows::process::CommandExt;
 
 // User report (2026-11-09): an install interrupted by "file in use" left runtime/python without parts of its standard
@@ -39,10 +41,10 @@ pub fn check_webview(root: &Path, interactive: bool) -> bool {
 // So the exe shows the installer's first picture itself (the opening clip's frame 0, same size and place as the setup
 // window) before it starts PowerShell, and closes it when a window of the setup process is visible (it shows the same
 // picture), when the setup ends, or after 90 s (logged). Only this first-run path; the normal start of MeguLit is untouched.
-pub fn ensure(root:&Path)->bool{
- if ready(root){return true;}
+pub fn ensure(root:&Path)->Setup{
+ if ready(root){return Setup::Ready;}
  let script=root.join("setup/setup-runtime.ps1");
- if !script.is_file(){return false;}
+ if !script.is_file(){return Setup::Failed("no setup script".into());}
  let t_enter=std::time::Instant::now();
  #[cfg(windows)] let flag=std::env::temp_dir().join(format!("megulit-splash-{}.flag",std::process::id()));
  #[cfg(windows)] let stage=std::path::PathBuf::from(format!("{}.stage",flag.display()));
@@ -59,7 +61,7 @@ pub fn ensure(root:&Path)->bool{
   Ok(c)=>c,
   Err(e)=>{
    #[cfg(windows)] { if let Some(s)=shown{s.close();} splash::error(&format!("MeguLit 无法启动安装程序（PowerShell）：{e}\nMeguLit could not start its setup (PowerShell): {e}")); }
-   return false;
+   return Setup::Failed("PowerShell did not start".into());
   }
  };
  #[cfg(windows)] if let Some(s)=shown{
@@ -73,8 +75,8 @@ pub fn ensure(root:&Path)->bool{
   }
   s.close(); let _=std::fs::remove_file(&flag); let _=std::fs::remove_file(&stage);
  }
- let ok=child.wait().map(|s|s.success()).unwrap_or(false);
- ok&&ready(root)
+ let code=child.wait().ok().and_then(|status|status.code());
+ outcome(code,ready(root))
 }
 
 #[cfg(windows)]

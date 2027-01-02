@@ -142,6 +142,7 @@ pub fn yui_detail(window: tauri::WebviewWindow, stage: String, detail: String) {
         "frontend-rejection" => "~frontend-rejection",
         "frontend-rejection-service" => "~frontend-rejection-service",
         "frontend-rejection-abort" => "~frontend-rejection-abort",
+        "startup-failed" => "~startup-failed",
         _ => return,
     };
     let clean: String = detail
