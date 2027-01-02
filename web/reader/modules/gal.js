@@ -582,7 +582,7 @@
           /* nothing is shown over the game's picture: under its upper edge a reading comes down to it, 6 px high at least, even where the room is less */
           if(above<edge){
             /* 2027-01-02: a page keeps six digits of a size and of a scale. 6/font cut there painted 5.999997 px: a size of two decimals, and the scale rounded up */
-            if(font>6&&flat*font<6){font=Math.floor(font*100+1e-6)/100;flat=Math.min(1,Math.ceil(6/font*1e4)/1e4);}
+            if(flat*font<6){if(font<=6)flat=1;else{font=Math.floor(font*100+1e-6)/100;flat=Math.min(1,Math.ceil(6/font*1e4)/1e4);}}
             lift=Math.min(lift,(boxTop-edge)/scaleY-(.5+kana.up*flat)*font);}
         }
       }
