@@ -107,3 +107,25 @@ test('a choice the user made stays the user\'s',()=>{
  const {mode}=require('../services/locale-launch.cjs');
  assert.equal(mode({localeMode:'off',localeJapanese:true}),'off');assert.equal(mode({localeMode:'japanese',localeJapanese:false}),'japanese');assert.equal(mode({localeJapanese:true}),'japanese');
 });
+
+/* 2027-01-02 (ほたるゆき): the scan gave it the Japanese locale; added by hand its start had none, and the buttons of its launcher were garbled */
+test('a game added by hand starts in the Japanese locale when a scan would have said so',async t=>{
+ const root=path.join(dir,'root');fs.mkdirSync(root);const saved=['MEGULIT_ROOT','MEGULIT_RELAY_BASE'].map(k=>[k,process.env[k]]);let db;
+ process.env.MEGULIT_ROOT=root;process.env.MEGULIT_RELAY_BASE='off';
+ t.after(()=>{for(const [k,v] of saved)if(v===undefined)delete process.env[k];else process.env[k]=v;db?.close();});
+ const {dispatch}=require('../services/bridge.cjs'),{mode}=require('../services/locale-launch.cjs'),{playableGame}=require('../core/library.cjs');db=require('../services/store.cjs').openStore(root);
+ const library=id=>JSON.parse(db.prepare('SELECT original FROM games WHERE id=?').get(id).original).library;
+ const japanese=exe({imports:ANSI,data:JA}),unicode=exe({imports:UNICODE}),chinese=exe({imports:ANSI,data:ZH}),named=exe({imports:ANSI,data:JA},'Game_chs.exe');
+ const steam=exe({imports:ANSI,data:JA});fs.writeFileSync(path.join(path.dirname(steam),'steam_api.dll'),'x');
+ const ids={};for(const [why,file,want] of [['Japanese',japanese,'japanese'],['Unicode',unicode,'auto'],['Chinese patch',chinese,'auto'],['the Chinese version by name',named,'auto'],['Steam',steam,'auto']]){
+  ({id:ids[why]}=await dispatch({action:'save_game',title:why,executable:file}));assert.equal(mode(library(ids[why])),want,why);
+  if(file!==named)assert.equal(playableGame({source:'folder',dir:path.dirname(file),exe:file,engine:''}).localeJapanese,want==='japanese','the scan says the same: '+why);}
+ // another program picked for the same game: its own answer
+ await dispatch({action:'save_game',id:ids.Unicode,title:'Unicode',executable:exe({imports:ANSI,data:JA})});assert.equal(mode(library(ids.Unicode)),'japanese');
+ // what the user switched stays, whatever is saved afterwards
+ await dispatch({action:'game_locale_mode',id:ids.Japanese,japanese:false});await dispatch({action:'save_game',id:ids.Japanese,title:'Renamed',executable:japanese});
+ assert.equal(mode(library(ids.Japanese)),'off');
+ // a script sets its own locale
+ const other=exe({imports:ANSI,data:JA}),bat=path.join(path.dirname(other),'play.bat');fs.writeFileSync(bat,'@echo off\r\nstart "" "Game.exe"\r\n');
+ const {id}=await dispatch({action:'save_game',title:'Script',executable:bat});assert.equal(mode(library(id)),'auto');
+});
