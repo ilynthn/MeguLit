@@ -60,6 +60,43 @@ namespace UnityChoiceText
       return true;
     }
   };
+  /* 2027-01-02: a build may have stripped Camera's two matrix getters and kept WorldToScreenPoint. Where the camera puts five points
+     (origin, one step along each world axis, one step along all three) gives the same way to the screen: under a perspective camera
+     x * depth and y * depth go evenly with the place, under an orthographic one x and y do; the fifth point tells which, and that
+     the answers make sense at all. seen: screen pixels from the lower left and the depth. false: no such camera */
+  struct Seen { float x, y, z; };
+  inline bool FromPoints(const float origin[3], float step, const Seen seen[5], Projection &p)
+  {
+    double best = 1; // pixels
+    bool found = false;
+    if (!(step > 0) || !(p.viewport.w > 0) || !(p.viewport.h > 0)) return false;
+    for (int perspective = 1; perspective >= 0; perspective--)
+    {
+      double q[5][3], all[3];
+      for (int i = 0; i < 5; i++)
+      {
+        const double w = perspective ? seen[i].z : 1;
+        q[i][0] = seen[i].x * w; q[i][1] = seen[i].y * w; q[i][2] = w;
+      }
+      for (int k = 0; k < 3; k++) all[k] = q[1][k] + q[2][k] + q[3][k] - 2 * q[0][k];
+      if (!(q[0][2] > 0) || !(all[2] > 0)) continue;
+      const double off = (std::max)(std::fabs(all[0] / all[2] - seen[4].x), std::fabs(all[1] / all[2] - seen[4].y));
+      if (!(off < best)) continue;
+      best = off; found = true;
+      p.view = Matrix{}; p.projection = Matrix{};
+      for (int i = 0; i < 4; i++) p.view.m[i * 5] = 1;
+      for (int i = 0; i < 3; i++) p.view.m[12 + i] = -origin[i];
+      for (int axis = 0; axis < 4; axis++) // the fourth column is the origin itself
+      {
+        double c[3];
+        for (int k = 0; k < 3; k++) c[k] = axis < 3 ? (q[axis + 1][k] - q[0][k]) / step : q[0][k];
+        p.projection.m[axis * 4] = (float)(2 * (c[0] - p.viewport.x * c[2]) / p.viewport.w - c[2]);
+        p.projection.m[axis * 4 + 1] = (float)(2 * (c[1] - p.viewport.y * c[2]) / p.viewport.h - c[2]);
+        p.projection.m[axis * 4 + 3] = (float)c[2];
+      }
+    }
+    return found;
+  }
   // half-width: ASCII and the half-width kana block; everything else takes a full em
   inline float Advance(wchar_t c) { return c < 0x2000 || (c >= 0xff61 && c <= 0xff9f) ? .5f : 1.f; }
   // One local-space box per character of text (a tag is not text, a blank has a box of its own width), on one row.
