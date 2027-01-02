@@ -306,42 +306,71 @@ addEventListener('hashchange', route);
 addEventListener('online', () => { state.online = true; sync(); });
 addEventListener('offline', () => { state.online = false; render(); });
 
-/* ---- sign in -------------------------------------------------------------------------------------------------- */
-function showLogin() {
+/* ---- sign in and sign up ---------------------------------------------------------------------------------------
+   The same two tabs and words as the desktop app's window (web/account-dialog.js). A web session is read-only, so the web asks
+   only for the e-mail and the code; the password is set on the account tab afterwards, with a code of its own. The server never
+   says whether an e-mail has an account: the wrong tab simply carries on once the code is right. --------------------- */
+const NEW_ACCOUNT_MS = 10 * 60000;
+function showLogin(start = '') {
   paintChrome();
   $('.tabbar')?.remove(); closePop(); paintAccount();
-  let mode = 'code', email = '', cooldown = 0, timer = 0;
-  const app = $('#app'), msg = h('p', { class: 'msg', role: 'status' }), emailIn = h('input', { type: 'email', autocomplete: 'email', placeholder: t('emailPh'), 'aria-label': t('email') });
-  const codeIn = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 8, placeholder: t('codePh'), 'aria-label': t('code') });
-  const idIn = h('input', { autocomplete: 'username', placeholder: t('loginId'), 'aria-label': t('loginId') }), pwIn = h('input', { type: 'password', autocomplete: 'current-password', placeholder: t('password'), 'aria-label': t('password') });
-  const send = h('button', { class: 'btn-red', type: 'button' }, t('sendCode')), go = h('button', { class: 'btn-red solid', type: 'submit' }, t('verify'));
-  const fail = error => { msg.textContent = errorText(lang, error?.code); msg.className = 'msg bad'; msg.setAttribute('role', 'alert'); };
-  const finish = async data => {
-    await setMeta('session', data.token); state.signedIn = true; await loadLocal(); state.tab = 'stats'; history.replaceState(null, '', '/me/#/stats'); render(); sync();
+  const notice = state.notice; state.notice = '';
+  let view = start || (notice || ls.get('megulit-me-known') ? 'login' : 'signup'), flow = view, timer = 0;
+  const form = { email: '', id: '' };
+  const app = $('#app'), box = h('div', { class: 'login-box' });
+  const finish = async (data, created) => {
+    clearInterval(timer); await setMeta('session', data.token); ls.set('megulit-me-known', '1'); state.signedIn = true; await loadLocal();
+    /* a new account or a forgotten password goes on to the account tab, where the password is set */
+    const toPassword = created || flow === 'forgot'; state.tab = toPassword ? 'account' : 'stats'; accountView = null;
+    if (created) state.notice = t('signedUp');
+    history.replaceState(null, '', '/me/#/' + state.tab); render(); sync();
   };
-  const tick = () => { send.disabled = cooldown > 0; send.textContent = cooldown > 0 ? `${t('sendCode')} (${cooldown})` : t('sendCode'); };
-  send.addEventListener('click', async () => {
-    email = emailIn.value.trim(); if (!email) return fail({ code: 'EMAIL_INVALID' });
-    send.disabled = true; msg.textContent = '';
-    try { await relay.requestCode(email); msg.textContent = t('sentTo', { email }); msg.className = 'msg'; cooldown = 60; tick(); clearInterval(timer); timer = setInterval(() => { cooldown--; tick(); if (cooldown <= 0) clearInterval(timer); }, 1000); codeIn.focus(); }
-    catch (error) { fail(error); tick(); }
-  });
-  const form = h('form', { class: 'login', novalidate: true, onsubmit: async e => {
-    e.preventDefault(); go.disabled = true; msg.textContent = '';
-    try { finish(mode === 'code' ? await relay.verifyCode(emailIn.value.trim(), codeIn.value.replace(/\s+/g, '')) : await relay.passwordLogin(idIn.value.trim(), pwIn.value)); }
-    catch (error) { fail(error); go.disabled = false; }
-  } });
-  const modes = h('div', { class: 'mtabs small' }, [['code', 'modeCode'], ['password', 'modePassword']].map(([id, key]) => h('a', { href: '#', 'aria-current': mode === id ? 'page' : null, onclick: e => { e.preventDefault(); mode = id; fields(); } }, h('b', null, t(key)))));
-  const body = h('div', { class: 'fields' });
-  function fields() {
-    for (const a of modes.children) a.removeAttribute('aria-current'); modes.children[mode === 'code' ? 0 : 1].setAttribute('aria-current', 'page');
-    body.replaceChildren(...(mode === 'code' ? [h('div', { class: 'row' }, emailIn, send), codeIn] : [idIn, pwIn]));
-    tick();
+  function paint(next) {
+    clearInterval(timer); view = next; if (next !== 'code') flow = next;
+    const msg = h('p', { class: 'msg', role: 'alert' });
+    const say = (text, extra) => { msg.className = 'msg bad'; msg.replaceChildren(text, ...(extra ? [' ', extra] : [])); };
+    const link = (to, label) => h('button', { type: 'button', class: 'linkish', onclick: () => paint(to) }, label);
+    const field = (id, label, input, extra) => { input.id = id; return h('div', { class: 'field' }, h('div', { class: 'field-head' }, h('label', { class: 'flabel', for: id }, label), extra), input); };
+    const email = h('input', { type: 'email', autocomplete: 'email', maxlength: 254, placeholder: t('emailPh'), value: form.email });
+    const id = h('input', { autocomplete: 'username', maxlength: 254, value: form.id || form.email }), password = h('input', { type: 'password', autocomplete: 'current-password', maxlength: 128 });
+    const code = h('input', { class: 'login-code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, 'aria-label': t('code') });
+    const go = h('button', { class: 'btn-red solid', type: 'submit' }, view === 'login' ? t('signIn') : view === 'code' ? t(flow === 'signup' ? 'signUp' : 'signIn') : t('sendCode'));
+    const run = async job => { if (go.disabled) return; go.disabled = true; msg.replaceChildren(); try { await job(); } catch (error) { go.disabled = false; if (view === 'login' && error?.code === 'WRONG_PASSWORD') say(t('wrongOrNew'), link('signup', t('goSignUp'))); else say(errorText(lang, error?.code)); } };
+    const submit = () => {
+      if (view === 'login') { form.id = id.value.trim(); if (form.id.includes('@')) form.email = form.id; if (!form.id || !password.value) return (form.id ? password : id).focus(); return run(async () => finish(await relay.passwordLogin(form.id, password.value), false)); }
+      if (view === 'code') {
+        if (code.value.length !== 6) return code.focus();
+        return run(async () => {
+          const data = await relay.verifyCode(form.email, code.value);
+          /* the code is spent here: whatever fails from now on, the page opens signed in */
+          await setMeta('session', data.token); const info = await relay.me().catch(() => null);
+          const created = !!info && !info.hasPassword && Date.now() - (Number(info.createdAt) || 0) * 1000 < NEW_ACCOUNT_MS;
+          if (info) await setMeta('me', { username: info.username || '', email: info.email || '', hasPassword: !!info.hasPassword });
+          if (flow === 'signup' && info && !created) toast(t('alreadyHad'));
+          await finish({ token: (await getMeta('session')) || data.token }, created);
+        });
+      }
+      form.email = email.value.trim(); if (!form.email) return email.focus();
+      return run(async () => { await relay.requestCode(form.email); paint('code'); });
+    };
+    code.addEventListener('input', () => { code.value = code.value.replace(/\D/g, '').slice(0, 6); if (code.value.length === 6) submit(); });
+    const resend = h('button', { type: 'button', class: 'linkish', onclick: async () => { resend.disabled = true; msg.replaceChildren(); try { await relay.requestCode(form.email); countdown(); } catch (error) { resend.disabled = false; say(errorText(lang, error?.code)); } } }, t('resend'));
+    const countdown = () => { let left = 60; const tick = () => { resend.disabled = left > 0; resend.textContent = left > 0 ? t('resendIn', { n: left }) : t('resend'); if (left-- <= 0) clearInterval(timer); }; clearInterval(timer); tick(); timer = setInterval(tick, 1000); };
+    const tabs = h('div', { class: 'login-tabs', role: 'tablist' }, [['login', 'signIn'], ['signup', 'signUp']].map(([key, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String((flow === 'signup') === (key === 'signup')), 'data-login-tab': key, onclick: () => { form.email = email.value.trim() || form.email; paint(key); } }, t(label))));
+    const parts = {
+      login: () => [field('login-id', t('loginId'), id), field('login-password', t('password'), password, link('forgot', t('forgot'))), go, msg, link('bycode', t('byCode'))],
+      bycode: () => [field('login-email', t('email'), email), go, msg, link('login', t('byPassword'))],
+      forgot: () => [h('p', { class: 'lede' }, t('forgotHint')), field('login-email', t('email'), email), go, msg, link('login', t('byPassword'))],
+      signup: () => [h('p', { class: 'lede' }, t('signUpHint')), field('login-email', t('email'), email), go, msg],
+      code: () => [h('p', { class: 'lede' }, t('codeSentTo') + ' ', h('b', null, form.email), ' ', link(flow, t('otherEmail'))), code, go, msg, h('p', { class: 'hint login-foot' }, h('span', null, t('spam')), resend)]
+    };
+    box.replaceChildren(...(notice ? [h('p', { class: 'lede' }, notice)] : []), view === 'code' ? h('h2', { class: 'pw-title' }, t('codeTitle')) : tabs,
+      h('form', { class: 'login', novalidate: true, 'data-view': view, onsubmit: e => { e.preventDefault(); submit(); } }, parts[view]()));
+    if (view === 'code') countdown();
+    const inputs = [...box.querySelectorAll('input')]; (inputs.find(el => !el.value) || inputs[0])?.focus({ preventScroll: true });
   }
-  form.append(modes, body, go, msg); fields();
-  app.replaceChildren(h('div', { class: 'me-head' }, h('p', { class: 'typed' }, t('typed'), h('b', { class: 'caret' }, '▮')), h('h1', { class: 'me-title' }, h('span', { class: 'ht-gal' }, t('signIn'))), rule('01', t('title'))),
-    h('div', { class: 'login-box' }, h('p', { class: 'lede' }, state.notice || t('signInHint')), form, h('p', { class: 'hint' }, t('noAccount'))));
-  state.notice = '';
+  app.replaceChildren(h('div', { class: 'me-head' }, h('h1', { class: 'me-title' }, h('span', { class: 'ht-gal' }, t('title')))), box);
+  paint(view);
 }
 
 /* ---- start ---------------------------------------------------------------------------------------------------- */

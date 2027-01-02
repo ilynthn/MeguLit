@@ -6,7 +6,7 @@
    GET /api/home/manga           Bangumi 漫画（按排名，只要整部作品）
    GET /api/home/img?u=<地址>    一张图，只取 t.vndb.org 和 lain.bgm.tv 的 https 图
    成人过滤在这里做，只给全年龄：VNDB 只要出过全年龄版（有一个发行版 minage < 18）、成人类标签评分都低于 1 的作品；
-   截图和封面只留色情、暴力评分都是 0 的，截图只留横版；Bangumi 只要 nsfw 为 false 的。打开了成人内容的用户由客户端自己直连。
+   截图只留色情、暴力评分都是 0 的横版，封面按 VNDB 的「安全」档（两项平均都不超过 0.4，和 services/home-feed.cjs 一样）；Bangumi 只要 nsfw 为 false 的。打开了成人内容的用户由客户端自己直连。
    作品原样给 VNDB 的字段（筛过的），类型归类留给客户端。结果放 Cloudflare 缓存：列表 12 小时，图片 7 天。 */
 const VNDB='https://api.vndb.org/kana/vn',BGM='https://api.bgm.tv/v0/subjects';
 const UA='ilynthn/MeguLit-relay (+https://github.com/ilynthn/MeguLit)';
@@ -18,6 +18,7 @@ const FIELDS='title,alttitle,titles.lang,titles.title,released,rating,votecount,
 const ALL_AGES=['release','=',['minage','<',18]];
 const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const clean0=img=>plain(img)&&img.sexual===0&&img.violence===0;
+const safeCover=img=>plain(img)&&!!img.url&&[img.sexual,img.violence].every(v=>typeof v==='number'&&v>=0&&v<=.4);
 const day=ms=>new Date(ms).toISOString().slice(0,10);
 
 /* 一部 VNDB 作品筛成全年龄能给的样子；成人作品、没有合格图的返回 null */
@@ -26,7 +27,7 @@ export function safeWork(x){
  const tags=(Array.isArray(x.tags)?x.tags:[]).filter(plain);
  if(tags.some(t=>t.category==='ero'&&Number(t.rating)>=1))return null;
  const screenshots=(Array.isArray(x.screenshots)?x.screenshots:[]).filter(s=>clean0(s)&&Array.isArray(s.dims)&&s.dims[0]>s.dims[1]&&s.url);
- const image=clean0(x.image)&&x.image.url?x.image:null;
+ const image=safeCover(x.image)?x.image:null;
  if(!image&&!screenshots.length)return null;
  return {...x,image,screenshots,tags:tags.filter(t=>t.category!=='ero').map(({id,rating,spoiler,category})=>({id,rating,spoiler,category}))};
 }

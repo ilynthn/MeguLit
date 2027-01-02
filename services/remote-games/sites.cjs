@@ -8,6 +8,7 @@
    site-browser.cjs), whose downloads MeguLit takes over. accepted() is also what that backend checks before using a site. */
 const fs = require('node:fs'), path = require('node:path');
 const connections = require('../remote-connections.cjs');
+const notes = require('../resources/notes.cjs');
 const LIST = path.join(__dirname, 'stores.json');
 /* the file the user's answer to the local list notice is kept in; existing installs already have it under this name */
 const CONSENT_FILE = 'download-sites.json';
@@ -20,21 +21,23 @@ function load(file = LIST) {
 }
 class Sites {
   constructor(root, { file = LIST, open } = {}) {
-    this.file = file; this.open = open;
+    this.root = root; this.file = file; this.open = open;
     this.hiddenFile = path.join(root,'data','config','hidden-sites.json');
     this.consentFile = path.join(root, 'data', 'remote-game-downloads', CONSENT_FILE);
   }
   accepted() {
     try { return JSON.parse(fs.readFileSync(this.consentFile, 'utf8')).accepted === true; } catch { return false; }
   }
-  visible() {
+  /* every：在「添加资源」里停用的也给 */
+  visible({ every = false } = {}) {
     let hidden = [];
     try { hidden = JSON.parse(fs.readFileSync(this.hiddenFile, 'utf8')); } catch {}
-    return load(this.file).filter(s => !Array.isArray(hidden) || !hidden.includes(s.url));
+    const view = notes.view(this.root);
+    return load(this.file).filter(s => (!Array.isArray(hidden) || !hidden.includes(s.url)) && (every || !view.of('list:' + s.id).disabled));
   }
   /* adds one entry to what the file already holds: an entry hidden earlier whose list is not loaded right now stays hidden */
   hide(id) {
-    const site=this.visible().find(s=>s.id===id);
+    const site=this.visible({ every:true }).find(s=>s.id===id);
     if (!site) throw connections.error('ADDRESS');
     let saved = [];
     try { saved = JSON.parse(fs.readFileSync(this.hiddenFile, 'utf8')); } catch {}

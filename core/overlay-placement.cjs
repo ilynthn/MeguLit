@@ -125,6 +125,9 @@ class OverlayPlacement {
     /* the engine's observer gave the game its text back (draw.engineBody): the rows of the page in hand are no longer hidden either, and as
        long as the reader has a page it goes by that, not by the note below (a Chinese-only game: every line stood there twice) */
     if (require('./profiles/index.cjs').get(this.profile, 'draw.engineBody', false) === true) { this.rowPage = []; this.rowsUnpage(); this.clear(); }
+    /* the same for the page the GPU layer told (Fate/stay night（命运之夜）, Alt+H and on again): with the hide off all of it is the game's own. Kept, it was a page
+       the new line was not on, and the reader drew that line in its own box: the hide came back to it in the first row. The layer tells the page again */
+    if (this.gpuPaged) { this.gpuPaged = false; this.rowPage = []; this.rowsUnpage(); this.clear(); }
     this.shownSent = this.shownLine;
     this.shownHiding = this.hiding;
     this.why('source:' + this.shownLine + '|' + this.hiding, 'game draws the current line itself (the hide was not on when it came)');
@@ -156,13 +159,14 @@ class OverlayPlacement {
       /* 2026-12-25 (Artemis, its box has no edge): what is over the line is the same however many rows it has. Told only with the line's own picture, the
          reading under the name changed its size while the sentence stood */
       const said = key.endsWith(',said'), over = [...known].reverse().find(([k, n]) => n.message && Math.abs(n.top - top) <= 2 && n.message.client.join() === this.client.join() && k.endsWith(',said') === said)?.[1];
-      const names = (over || same)?.message.rects.filter(r => r[1] + r[3] <= top + 2) || [];
-      if (same) this.tellDrawn({ at: 0, top, message: { ...same.message, rects: names, plain: same.message.frame, aside: 0 } });
-      else if (names.length) this.tellDrawn({ at: 0, top, message: { type: 'textPlaceDrawn', rects: null, over: names, client: this.client.slice() } });
+      const names = (over || same)?.message.rects.filter(r => r[1] + r[3] <= top + 2) || [], tags = over?.message.tags && { tags: over.message.tags };
+      if (same) this.tellDrawn({ at: 0, top, message: { ...same.message, tags: undefined, ...tags, rects: names, plain: same.message.frame, aside: 0 } });
+      else if (names.length || tags) this.tellDrawn({ at: 0, top, message: { type: 'textPlaceDrawn', rects: null, over: names, ...tags, client: this.client.slice() } });
     }
     /* 2026-12-25 (AdvHD): the line went on into a second row, a place known already, and the picture asked for its first row was taken all the
        same: the second row stood in it as something the game wrote there, and every one-row line had its translation far below for a minute */
     if (this.looking && this.looking !== key) { clearTimeout(this.lookTimer); this.looking = ''; }
+    if (had && !vertical && text && this.looking !== key) this.lookTag(had, rects, key, text);
     if (had && Date.now() - had.at < OverlayPlacement.LookAgain && !(had.doubt && text && !had.doubt.text.startsWith(text) && !text.startsWith(had.doubt.text)) || this.looking === key) return;
     clearTimeout(this.lookTimer); this.looking = key;
     let asks = 0;
@@ -180,7 +184,7 @@ class OverlayPlacement {
       /* 2026-12-25 (an AliceSoft game): under a line that fills the box there is no picture left to tell its edge by; a shorter line in the same box told it */
       if (found && !vertical && !found.frame) { const same = [...known].filter(([k, n]) => n.message?.frame > foot - rects[0][3] * .5 && n.message.frame < foot + rects[0][3] * 1.5 && k.includes(this.client.join(','))).map(([, n]) => n.message.frame); if (same.length) found.frame = Math.max(foot + 1, ...same.slice(0, 1)) * ky; }
       if (known.size >= 12) known.delete(known.keys().next().value);
-      const note = { at: Date.now(), top, foot, message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), client: this.client.slice() } };
+      const note = { at: Date.now(), top, foot, message: found && { type: 'textPlaceDrawn', rects: found.boxes.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)), plain: Math.round(found.plain / ky), frame: Math.round(found.frame / ky), aside: Math.round((found.aside || 0) / kx), ...(vertical && { left: Math.round(found.left / kx) }), ...this.tagsOf(found.tags, kx, ky), client: this.client.slice() } };
       const icons = found ? note.message.rects[found.boxes.findIndex(b => b.icons)] : null;
       if (!vertical && found) this.doubted(note, had, text);
       if (!vertical && found) this.keepIcons(note, icons ? note.message.rects.indexOf(icons) : -1, known);
@@ -233,8 +237,28 @@ class OverlayPlacement {
     if (at >= 0) { this.icons = note.message.rects[at]; this.iconsClient = client; }
     if (this.icons && this.iconsClient === client) for (const n of [note, ...known.values()]) if (n.foot && missing(n)) n.message.rects.push(this.icons.slice());
   }
+  /* 2027-01-02 (うたわれるもの 散りゆく者への子守唄（传颂之物）): the rows of a told line and of a spoken one stand at the same place and nothing in the text says
+     which it is; the picture of the place, taken under the one, stood for the other, and the readings were printed on the name's tag. The tag alone is
+     looked for under every line. A skip passes its lines faster than that: none is taken */
+  lookTag(note, rects, key, text) {
+    const line = key + '|' + text;
+    if (this.tagLine === line) return;
+    this.tagLine = line; clearTimeout(this.tagTimer);
+    this.tagTimer = setTimeout(async () => {
+      let image = null; try { image = await this.picture(); } catch {}
+      if (this.tagLine !== line || !this.on || !(image?.width > 0) || !this.client[0]) return;
+      const kx = image.width / this.client[0], ky = image.height / this.client[1], heights = rects.map(r => r[3]).sort((a, z) => a - z);
+      const found = require('./drawn-text.cjs').nameTags(image, Math.min(...rects.map(r => r[1])) * ky, Math.max(...rects.map(r => r[1] + r[3])) * ky, Math.min(...rects.map(r => r[0])) * kx, heights[heights.length >> 1] * ky);
+      const tags = this.tagsOf(found, kx, ky);
+      if (JSON.stringify(tags.tags) === JSON.stringify(note.message?.tags)) return;
+      note.message = { ...(note.message || { type: 'textPlaceDrawn', rects: null, client: this.client.slice() }), tags: undefined, ...tags };
+      if (this.told === note) this.send(note.message);
+    }, OverlayPlacement.LookAfter);
+    this.tagTimer.unref?.();
+  }
+  tagsOf(found, kx, ky) { return found?.length ? { tags: found.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)) } : {}; }
   tellDrawn(note) { if (this.told === note) return; this.told = note; this.send(note.message || { type: 'textPlaceDrawn', rects: null }); }
-  forgetDrawn() { clearTimeout(this.lookTimer); this.looking = ''; this.seen = this.icons = null; if (this.told) { this.told = null; this.send({ type: 'textPlaceDrawn', rects: null }); } }
+  forgetDrawn() { clearTimeout(this.lookTimer); clearTimeout(this.tagTimer); this.tagLine = ''; this.looking = ''; this.seen = this.icons = null; if (this.told) { this.told = null; this.send({ type: 'textPlaceDrawn', rects: null }); } }
   hook(m) {
     if (m?.type === 'hookButtons') return this.gameButtons(m);
     if (m && m.type === 'hookCharRects' && !this.on) this.why('off:' + m.line, 'off: line ' + (Number(m.line) || 0) + ' not placed (文字显示 is not 画进游戏画面, or no window bound)');

@@ -101,6 +101,7 @@
   if(m.hookSource===text)held=null;/* the line on the page was said again after them: it is the newest */
   if(typeof m.hookSource==='string'&&hiddenAt&&Date.now()-hiddenAt>=HIDDEN_HOLD_MS&&m.hookSource!==text){held=m;heldTexts.add(m.hookSource);b.hookHiddenHeld=(b.hookHiddenHeld||0)+1;return;}
   if(dialogue){const next=dialogue.scriptReading?dialogue.text:once(dialogue.text),old=text,oldSequence=sequence;let reopened=false;sequence=Number.isSafeInteger(m.hookSequence)?m.hookSequence:next===text?sequence:sequence+1;/* the same line redrawn from its start (a shorter piece of what is shown) keeps the whole line: nothing is cut, nothing typed again */{const k=window.MeguLitLineOnce?.key||(v=>String(v||'').replace(/[\s　]+/g,''));text=sequence===oldSequence&&old&&k(next)&&k(next).length<k(old).length&&k(old).startsWith(k(next))?old:next;}
+   if(text&&text!==old)b.prefetchRuby?.(text);/* before the sentence is laid out, 20 to 40 ms on a slow machine: its characters wait for the answer, and not for long (gal.js READINGS_MS) */
    for(const key of pageMetadata.keys())if(!page.includes(key)&&key!==pending?.previous)pageMetadata.delete(key);
    const hasInk=colorSpans.length||lineSpeaker;
    if(old&&old!==text&&(hasInk||lineFields))pageMetadata.set(old,{spans:colorSpans,offset:colorOffset,

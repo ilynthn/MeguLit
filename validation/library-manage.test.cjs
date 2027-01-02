@@ -268,10 +268,10 @@ test('库页面：没选过视图时打开就是侧栏 + 主区，封面一样�
   assert.deepEqual(await edge.evaluate(sections), ['all']);
   assert.equal(await edge.evaluate("document.querySelector('[data-side-recent]').getAttribute('aria-pressed')"), 'false');
   const integrated = await edge.evaluate(`(()=>{const rect=s=>document.querySelector(s).getBoundingClientRect();
-    const side=rect('.lm-side'),kinds=rect('.lm-scope'),search=rect('.field-search'),list=rect('.lm-list');
+    const side=rect('.lm-side'),kinds=rect('.lm-sections'),search=rect('.field-search'),list=rect('.lm-list');
     return kinds.bottom<=search.top && search.bottom<=list.top && search.left>=side.left && search.right<=side.right &&
       rect('#game-search').width>100 && rect('.lf-toggle').right<=side.right;})()`);
-  assert.ok(integrated, '左栏从上到下是类型、带筛选按钮的搜索、作品列表');
+  assert.ok(integrated, '左栏从上到下是分区、带筛选按钮的搜索、作品列表');
 
   const sizes = await edge.evaluate("[...document.querySelectorAll('#library-results .lm-grid .lm-cover')].map(cover=>{const r=cover.getBoundingClientRect();return Math.round(r.width)+'x'+Math.round(r.height);})");
   assert.equal(new Set(sizes).size, 1, '封面统一尺寸：' + sizes.join(','));
@@ -303,8 +303,8 @@ test('库页面：没选过视图时打开就是侧栏 + 主区，封面一样�
     assert.deepEqual(scale, { '#game-search': '14px', '.lm-item': '14px', '.lm-title': '14px', '.lm-check': '12px',
       '.lm-total': '12px', '.lm-fhead h3': '17px', '.lm-row-head h2': '22px' });
   });
-  await t.test('筛选浮层保留细分条件，不重复提供作品类型选择', async () => {
-    assert.equal(await edge.evaluate("document.querySelectorAll('.lm-filters [data-fgroup=kind], .lm-filters [data-filter-facet=kind]').length"), 0);
+  await t.test('筛选浮层：「全部」里类型是一组，游戏分区里只分 Galgame 和乙女', async () => {
+    assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.lm-filters [data-filter-facet=kind]')].map(n => n.dataset.filterKey)"), ['gal', 'otome'], '库里有哪几类就列哪几类');
     assert.equal(await edge.evaluate("!!document.querySelector('.lm-filters [data-fgroup=chinese]')"), true);
   });
   const openPick = async group => {
@@ -498,7 +498,7 @@ test('库页面：没选过视图时打开就是侧栏 + 主区，封面一样�
     ['game-a', 'game-c'], '动态合集按存下的条件列，不跟当前筛选走');
 });
 
-test('主页常驻在类型筛选上方，从书籍详情回到库并保留焦点', { skip: !hasEdge, timeout: 90000 }, async t => {
+test('主页常驻在分区切换上方，从书籍详情回到库并保留焦点', { skip: !hasEdge, timeout: 90000 }, async t => {
   const { edge, until } = await openLibrary(t, db => {
     db.exec("INSERT INTO novels(id,title,author,languages,local_path,added_at,last_opened_at) VALUES('novel-0123456789abcdef','Sample','試験用の長い著者名','ja','book.epub',1,1700000000)");
   });
@@ -512,7 +512,7 @@ test('主页常驻在类型筛选上方，从书籍详情回到库并保留焦�
   assert.ok(await edge.evaluate("!!document.querySelector('.lm-side [data-library-home][aria-current=page]')"));
   await edge.evaluate("document.querySelector('.lm-item[data-open-book]').click()");
   await until('!!document.querySelector(".nv-book-detail")', '书籍详情');
-  assert.ok(await edge.evaluate("document.querySelector('[data-library-home]').getBoundingClientRect().bottom <= document.querySelector('.lm-scope').getBoundingClientRect().top"));
+  assert.ok(await edge.evaluate("document.querySelector('[data-library-home]').getBoundingClientRect().bottom <= document.querySelector('.lm-sections').getBoundingClientRect().top"));
   await edge.evaluate("document.querySelector('[data-notice-close]')?.click()");
   const focused = await edge.evaluate("document.querySelector('[data-library-home]').click();document.activeElement.matches('[data-library-home][aria-current=page]')");
   await until('!document.querySelector(".nv-book-detail") && !!document.querySelector(".lm-grid")', '回到库');
@@ -522,7 +522,7 @@ test('主页常驻在类型筛选上方，从书籍详情回到库并保留焦�
     const ctx = document.createElement('canvas').getContext('2d');
     ctx.fillStyle = getComputedStyle(rail).backgroundColor;
     ctx.fillRect(0,0,1,1);
-    return [ctx.getImageData(0,0,1,1).data[3], home.offsetWidth > 0 && home.getBoundingClientRect().bottom <= rail.querySelector('.lm-scope').getBoundingClientRect().top];
+    return [ctx.getImageData(0,0,1,1).data[3], home.offsetWidth > 0 && home.getBoundingClientRect().bottom <= rail.querySelector('.lm-sections').getBoundingClientRect().top];
   })()`);
   const initial = await side();
   await edge.evaluate("(()=>{const q=document.querySelector('#game-search');q.focus();q.value='no-local-match';q.dispatchEvent(new Event('input',{bubbles:true}));return 1})()");
@@ -590,9 +590,9 @@ test('左栏像 Steam 一样无极拖宽：停在拖到的宽度（不吸附栏�
   await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
   await mouse("mousePressed", x, 1);
   for (const px of [x - 40, x - 20, 300]) await mouse('mouseMoved', px, 1);
-  /* 拖到一半库因为后台数据重画（这里切两次时钟），拖动条换成了新节点：拖动不能断，宽度也不能跳回去 */
+  /* 拖到一半库因为后台数据重画（这里切两次时钟），左栏留着不换：拖动不能断，宽度也不能跳回去 */
   await edge.evaluate("window.__oldHandle = document.querySelector('#library-results .lm-resize');document.querySelector('[data-side-recent]').click();document.querySelector('[data-side-recent]').click();1");
-  assert.equal(await edge.evaluate("window.__oldHandle.isConnected"), false, '拖动条确实被重画换掉了');
+  assert.equal(await edge.evaluate("window.__oldHandle.isConnected"), true, '重画只换左栏里的列表，拖动条还是那一条');
   for (const px of [380, left + 413]) await mouse('mouseMoved', px, 1);
   /* 拖动中每帧改一次宽度：等下一帧画出来，不按固定毫秒等 */
   await until(`${sideWidth} === 413`, '拖动中左栏跟着指针停在 413px，不吸附栏线');
@@ -618,21 +618,22 @@ test('左栏像 Steam 一样无极拖宽：停在拖到的宽度（不吸附栏�
   await until(`${sideWidth} === Math.round(Math.min(640, Math.max(240, document.querySelector('#library-results').getBoundingClientRect().width * 3 / 12)))`, '读不出来用默认宽度');
 });
 
-test('左栏顶部「主页」和下面的类型下拉是同一套：同左缩进、同宽同高、同字号、同图标大小、同底色；收起按钮对齐下面最右那颗开关', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+test('左栏顶部「主页」、分区切换、搜索框同一条左缩进；分区切换占满一行，和收起按钮右边对齐', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
   const { edge, until } = await openLibrary(t);
   await edge.evaluate("localStorage.removeItem('megulit-library-manage');window.__megulitTest.navigate('library');1");
-  await until("!!document.querySelector('#library-results .lm-home') && !!document.querySelector('#library-results .lm-scope')", '库的左栏');
+  await until("!!document.querySelector('#library-results .lm-home') && !!document.querySelector('#library-results .lm-sections')", '库的左栏');
   const look = await edge.evaluate(`(() => {
     const q = s => document.querySelector('#library-results ' + s), box = el => el.getBoundingClientRect();
-    const pick = el => { const c = getComputedStyle(el), r = box(el), icon = box(el.querySelector('svg')); return { left: Math.round(r.left), width: Math.round(r.width), height: Math.round(r.height), font: c.fontSize + '/' + c.lineHeight + ' ' + c.fontWeight, padLeft: c.paddingLeft, radius: c.borderRadius, bg: c.backgroundColor, border: c.borderTopWidth + ' ' + c.borderTopColor, icon: Math.round(icon.width) + 'x' + Math.round(icon.height), iconLeft: Math.round(icon.left - r.left) }; };
-    const home = q('.lm-home'), scope = q('.lm-scope'), fold = q('.lm-side-top [data-side-toggle]'), ready = q('[data-side-installed]'), search = document.querySelector('.field-search');
-    return { home: pick(home), scope: pick(scope), gap: Math.round(box(scope).top - box(home).bottom), searchLeft: Math.round(box(search).left),
-      fold: [Math.round(box(fold).right), Math.round(box(fold).width), Math.round(box(fold).height)], ready: [Math.round(box(ready).right), Math.round(box(ready).width), Math.round(box(ready).height)] };
+    const at = el => ({ left: Math.round(box(el).left), right: Math.round(box(el).right), height: Math.round(box(el).height) });
+    const home = q('.lm-home'), row = q('.lm-sections');
+    return { home: at(home), row: at(row), search: at(document.querySelector('.field-search')), fold: at(q('.lm-side-top [data-side-toggle]')), gap: Math.round(box(row).top - box(home).bottom),
+      ends: [...row.children].map(one => at(one).height), font: [home, ...row.children].map(one => getComputedStyle(one).fontSize) };
   })()`);
-  assert.deepEqual(look.home, look.scope, '主页一格和类型下拉的位置、宽高、字号、缩进、图标、底色一致');
-  assert.equal(look.searchLeft, look.scope.left, '搜索框也在同一条左缩进上');
-  assert.ok(look.gap >= 4 && look.gap <= 12, '主页和下面一行的间距和下面各行一样紧（实际 ' + look.gap + 'px）');
-  assert.deepEqual(look.fold, look.ready, '收起按钮和下面最右那颗开关同样大小、右边对齐');
+  assert.deepEqual([look.home.left, look.search.left], [look.row.left, look.row.left], '三行同一条左缩进');
+  assert.equal(look.fold.right, look.row.right, '收起按钮和分区切换右边对齐');
+  assert.equal(look.home.height, look.row.height, '主页和分区切换一样高');
+  assert.ok(look.gap >= 4 && look.gap <= 12, '两行间距和下面各行一样紧（实际 ' + look.gap + 'px）');
+  assert.equal(new Set(look.ends).size, 1, '五格一样高');
 });
 
 test('左栏宽度：收起、展开、方向键这些程序改宽度时两栏平滑过渡；手动拖动时不过渡、跟手；系统要求减少动画时不过渡', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {

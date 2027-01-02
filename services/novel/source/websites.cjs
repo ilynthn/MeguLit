@@ -13,6 +13,7 @@ const catalog = require('./website-catalog.cjs');
 const builtin = require('./builtin-catalog.cjs');
 const { browserPath, launchArgs, initializeProfile } = require('../../browser/profile.cjs');
 const { interfaceLocale } = require('../../browser/titles.cjs');
+const notes = require('../../resources/notes.cjs');
 
 const settingsPath = root => path.join(root, 'data', 'config', 'novel-websites.json');
 const sourceId = /^[a-f\d]{16}$/;
@@ -41,11 +42,27 @@ function readSites(root) {
     if (error.code !== 'ENOENT') return [];
     const { origin, alternate } = bookSite.readConfig(root);
     const saved = [...new Set([origin, alternate].filter(Boolean))].map(url => originSite(url));
-    return saved.length ? saved : [
-      { ...originSite('https://bookwalker.jp/'), name:'BOOK☆WALKER' },
-      { ...originSite('https://ebookjapan.yahoo.co.jp/'), name:'ebookjapan' }
-    ];
+    return saved.length ? saved : stock();
   }
+}
+/* 从没改过列表时默认有的两家正版书店；不算用户加的资源 */
+const stock = () => [
+  { ...originSite('https://bookwalker.jp/'), name:'BOOK☆WALKER' },
+  { ...originSite('https://ebookjapan.yahoo.co.jp/'), name:'ebookjapan' }
+];
+/* 用户自己加的（「添加资源」的列表要的） */
+const own = root => fs.existsSync(settingsPath(root)) ? readSites(root).filter(site => !stock().some(one => one.id === site.id)) : [];
+/* 停用的、重复的、说好用系统浏览器开的、不放小说漫画的，小说这边不列也不搜 */
+function usable(root, sites) {
+  const view = notes.view(root), mine = new Set(own(root).map(site => site.id));
+  return sites.filter(site => {
+    if (!mine.has(site.id)) return true;
+    const note = view.of(site.id);
+    return notes.active(note) && note.open === 'app' && (!note.kinds.length || note.kinds.some(kind => ['novel', 'comic'].includes(kind)));
+  });
+}
+function rename(root, id, name) {
+  writeSites(root, readSites(root).map(site => site.id === id ? { ...site, name: String(name).slice(0, 60) } : site));
 }
 
 // The browser session for a protected catalog remains addressable after editing the website list.
@@ -87,7 +104,10 @@ function save(root, request) {
   if (existing) sites[sites.indexOf(existing)] = next;
   else sites.push(next);
   writeSites(root, sites);
-  return { sites, site: next };
+  if (existing && existing.id !== id) notes.drop(root, existing.id);
+  /* 从小说页加的照旧在 MeguLit 里打开 */
+  notes.added(root, id, { open: request.open === 'system' ? 'system' : 'app' });
+  return { sites: usable(root, sites), site: next };
 }
 
 function folders(root, id, route = '') {
@@ -197,7 +217,8 @@ async function dispatch(request, ctx) {
   if (operation === 'save') return save(root, request);
   if (operation === 'remove') {
     writeSites(root, readSites(root).filter(site => site.id !== id));
-    return { sites: readSites(root) };
+    notes.drop(root, id);
+    return { sites: usable(root, readSites(root)) };
   }
   if (['browse', 'cover', 'download', 'page', 'fetch', 'authenticate', 'authStatus', 'session', 'logout'].includes(operation)) {
     const site = accessibleSites(root).find(item => item.id === id);
@@ -224,9 +245,9 @@ async function dispatch(request, ctx) {
 }
 
 function resume(root, runtime) {
-  const sites = readSites(root);
+  const sites = usable(root, readSites(root));
   if (runtime && accessibleSites(root).some(site => fs.existsSync(folders(root, site.id).incoming))) watch(root, runtime);
   return sites;
 }
 
-module.exports = { dispatch, scan, resume, catalogSite };
+module.exports = { dispatch, scan, resume, catalogSite, own, rename, save };

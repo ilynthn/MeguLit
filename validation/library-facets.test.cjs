@@ -348,8 +348,7 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
     for (let i = 0; i < 100; i++) { if (await evaluate(condition).catch(() => false)) return; await sleep(200); }
     assert.fail('没有等到' + what + '，当前结果 ' + await evaluate(cards));
   };
-  /* 只筛出漫画（或小说）时主区换成这一类的视图（library-book-view.js），书卡不在 .lm-grid 里；两处都算，书架叠里同一本只算一次 */
-  const cards = "[...new Set([...document.querySelectorAll('.lm-grid .lm-card')].map(c=>c.dataset.bookId||c.dataset.memberId).concat([...document.querySelectorAll('.lm-main .lbv-host [data-open-book]')].filter(n=>!n.closest('[inert]')).map(n=>n.dataset.openBook)))].sort().join()";
+  const cards = "[...new Set([...document.querySelectorAll('.lm-grid .lm-card')].map(c=>c.dataset.bookId||c.dataset.memberId))].sort().join()";
   const option = (facet, key) => `document.querySelector('.lm-filters [data-filter-facet="${facet}"][data-filter-key="${key}"]')`;
   const click = selector => evaluate(`document.querySelector('${selector}').click();1`);
   /* 值多的分面在下拉框里：先点开含这个分面的下拉框再勾 */
@@ -357,19 +356,13 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
     if (!await evaluate(`!!${option(facet, key)}`)) await click(`.lm-filters [data-pick-facets~="${facet}"]`);
     return evaluate(`${option(facet, key)}.click();1`);
   };
-  /* 搜索框上方多选类型，再打开浮层组合细分条件。 */
-  const selectKinds = async (...kind) => {
-    await click('[data-filters-close]');
-    await click('.lm-scope');
-    for (const key of kind) await click(`.lm-menu [data-menu="${key}"]`);
-    await click('.lm-scope');
-    await click('.field-search .lf-toggle');
-  };
+  /* 「全部」里类型是浮层的一组，能多选 */
+  const selectKinds = async (...kind) => { for (const key of kind) await select('kind', key); };
   const enter = () => evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library').then(()=>1)");
   await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
   await enter();
   await until(`${cards}==='novel-b'`, '从临时数据恢复少女漫画筛选');
-  assert.equal(await evaluate("!!document.querySelector('.lm-main .lbv-host .lbv-comics') && !document.querySelector('.lm-main .lm-grid')"), true, '只筛漫画时主区是漫画视图');
+  assert.equal(await evaluate("document.querySelector('[data-section][aria-checked=true]').dataset.section"), 'comic', '以前只选了漫画的，打开是漫画分区，别的条件留着');
   await evaluate(`document.querySelector('.lm-main [data-drag="book:novel-b"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
     document.querySelector('.lm-menu [data-menu="directory"]').click();1`);
   await until("!!document.querySelector('.lm-main [data-drag=\"book:novel-b\"]')", '打开目录后书卡身份不变');
@@ -378,7 +371,10 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   assert.equal(await evaluate(`${option('sub', 'shoujo')}.querySelector('span').textContent`), '少女');
   assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-fgroup=engine]')"), false);
   await click('.lm-ffoot [data-chips-clear]');
-  await until(`${cards}.split(',').length===9`, '清空后全部作品可见');
+  await click('[data-section=all]');
+  await until(`${cards}.split(',').length===9`, '清空后回到「全部」，全部作品可见');
+  if (!await evaluate("!!document.querySelector('.lm-filters')")) await click('.field-search .lf-toggle');
+  assert.equal(await evaluate("!!document.querySelector('.lm-filters [data-filter-facet=kind]')"), true, '「全部」里能按类型筛');
   /* #2405 评审：书只有语言、没有「有中文版」。库里有中文书时，语言下拉里照样有「中文」，选它能筛出中文书 */
   await click('.lm-filters [data-pick-open="chinese"]');
   assert.equal(await evaluate(`!!${option('language', 'zh')}`), true, '有中文书时语言下拉里有「中文」');
@@ -404,7 +400,7 @@ test('作品库浮层：恢复四类筛选，组合条件能重载、清空、�
   for (const [key, value] of [['author', '北原'], ['publication', 'releasing'], ['libraryStatus', 'unmarked']]) await select(key, value);
   assert.equal(await evaluate(cards), 'novel-a,novel-b');
   const saved = JSON.parse(await evaluate("localStorage.getItem('megulit-library-filters')"));
-  assert.deepEqual(saved.kind, ['novel', 'comic']);
+  assert.deepEqual([...saved.kind].sort(), ['comic', 'novel']);
   assert.deepEqual([saved.releasedFrom, saved.releasedTo], [['2010-01'], ['2010-12']]);
   // 只认新文档启动完成的通知。旧页也有 __megulitTest，其他组件也用 .lm-main。
   const previousDocument = await evaluate('performance.timeOrigin');

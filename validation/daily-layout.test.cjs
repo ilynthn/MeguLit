@@ -33,12 +33,17 @@ test('没有配图的新闻用默认图：标题开头两个字加来源，不�
   const view = await import(pathToFileURL(path.join(WEB, 'daily-view.js')).href);
   assert.deepEqual(['記憶を失った魂と子犬が死後の世界を冒険する', '正気度が下がるとゲーム内のUIが変わる。', '「神隷心中」のキャスト情報など', 'サイバーノワールADV「MoonHack」', 'Steam Next Fest'].map(view.plateGlyphs),
     ['記憶', '正気', '神隷', 'サイ', 'ST']);
-  const html = view.newsHTML([{ title: '絵のある記事', link: 'https://a.test/1', source: 'Game*Spark', image: 'data:image/png;base64,AA==', summary: '' },
-    { title: '記憶を失った魂と子犬が死後の世界を冒険する', link: 'https://a.test/2', source: '4Gamer.net', image: '', summary: '' }], { locale: 'zh', esc, w: { read: '阅读原文', more: '更多新闻' } });
+  const front = await import(pathToFileURL(path.join(WEB, 'community-front.js')).href);
+  const shown = [{ title: '絵のある記事', link: 'https://a.test/1', source: 'Game*Spark', image: 'data:image/png;base64,AA==', summary: '' },
+    { title: '記憶を失った魂と子犬が死後の世界を冒険する', link: 'https://a.test/2', source: '4Gamer.net', image: '', summary: '' }];
+  const html = shown.map(n => view.figure(n, esc)).join('');
   const plate = html.match(/<span class="dl-fig dl-fig-fail"><span class="dl-plate"[^>]*>(.*?)<\/span><\/span>/)?.[1];
   assert.equal(plate, '<b>記憶</b><i>4Gamer.net</i>', '默认图上是标题开头两个字和来源');
   assert.doesNotMatch(html, /<i><\/i><i><\/i><i><\/i>/, '红方块、黄圈、三角的几何图形没有了');
   assert.match(html, /<img src="data:image\/png;base64,AA=="/, '有配图的新闻照常用配图');
+  const top = front.topHTML(shown, { locale: 'zh', esc });
+  assert.match(top, /cf-item is-plain/, '社区「今日」里没有配图的就只排字');
+  assert.equal((top.match(/class="dl-fig/g) || []).length, 1);
 });
 
 test('正文一行里：「発表」「2026年12月3日」不被注音撑开，注音不连成一长串', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {

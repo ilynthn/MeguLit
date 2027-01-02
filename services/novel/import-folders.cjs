@@ -171,4 +171,4 @@ function resume(root, runtime) {
   try { if (fs.existsSync(configFile(root)) && config(root).watched.length) watch(root, runtime); }
   catch { /* The folder settings action reports the error to the user. */ }
 }
-module.exports = { scanSelection, importBooks, manage, resume, stop: runtime => controllers.get(runtime)?.stop() };
+module.exports = { scan, scanSelection, importBooks, manage, resume, stop: runtime => controllers.get(runtime)?.stop() };

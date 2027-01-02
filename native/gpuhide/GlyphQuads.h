@@ -91,9 +91,12 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
     game blurs or dims its own picture under a menu). A game that does the latter from the line's first frame on always does it.
     A third: the box shows other text than the line's for half a second and no line came for it (a log that pages through old lines
     in the same box): that text is left to the game. The cells of the sheet the line was drawn from tell the two apart. */
+ /* 2027-01-02 (うたわれるもの): a box that fades away takes its letters to alpha 0, and the game goes on drawing them like that for a second and more: what is
+    drawn all but clear is not there */
+ static const unsigned ClearBelow = 64;
  bool followText = false, boxAway = false, boxNext = false, postAtFirst = false;
  std::wstring boxText; bool otherText = false; std::set<long long> drawnCells, lineCells, lastCells; unsigned cellsAt = 0;
- unsigned textFrame = 0, postFrame = 0, boxSeq = 0, boxFrames = 0, boxSince = 0, boxAt = 0; std::set<void *> tookText;
+ unsigned textFrame = 0, solidFrame = 0, postFrame = 0, boxSeq = 0, boxFrames = 0, boxSince = 0, boxAt = 0; std::set<void *> tookText;
  void Sampled(void *tex, void *rt) {
   if (!followText || !learned || textFrame != frameNo || tex == rt) return;
   if (tex == areaRt) tookText.insert(rt); else if (rt == areaRt && tookText.count(tex)) postFrame = frameNo;
@@ -108,7 +111,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    if (std::none_of(g.frame.begin(), g.frame.end(), [&](const Rect &r) { return BodyInBand(r); })) labelTex.insert(g.tex); } }
  void FollowText(unsigned now) {
   tookText.clear(); if (!followText) return;
-  const bool drawn = textFrame && textFrame == frameNo - 1, post = postFrame && postFrame == frameNo - 1;
+  const bool drawn = solidFrame && solidFrame == frameNo - 1, post = postFrame && postFrame == frameNo - 1;
   if (boxSeq != seq && text == boxText) boxSeq = seq; // the same line armed again (hiding switched off and on): a box that was put away still is
   if (boxSeq != seq) { boxSeq = seq; boxText = text; boxFrames = 0; boxNext = otherText = false; lineCells.clear(); lastCells.clear(); cellsAt = now; if (boxAway) SayBox(false); }
   bool strange = false;
@@ -594,7 +597,7 @@ template <class GroupOrder> struct OrderedGlyphLearner : private GroupOrder {
    if (own == 3) glyphSize = true;
    if (!glyphSize && RubySized(x.y1 - x.y0) && (RubyOver(Rect{ x.x0, x.y0, x.x1, x.y1 }) || RubyInDraw(x, q))) glyphSize = true; /* the line's ruby goes with it */
    bool redraw = (int)(redrawUntil - now) > 0 && rtW == areaW && rtH == areaH;
-   if ((followText || drawBatches) && learned && sameAtlas && rt == areaRt && BodyInBand(r)) { if (textFrame != frameNo) drawnCells.clear(); textFrame = frameNo; if (followText) drawnCells.insert(((long long)(int)(x.u0 * 4096) << 20) | (long long)(int)(x.v0 * 4096)); }
+   if ((followText || drawBatches) && learned && sameAtlas && rt == areaRt && BodyInBand(r)) { if (textFrame != frameNo) drawnCells.clear(); textFrame = frameNo; if (!x.hasCol || (x.col >> 24) >= ClearBelow) solidFrame = frameNo; if (followText) drawnCells.insert(((long long)(int)(x.u0 * 4096) << 20) | (long long)(int)(x.v0 * 4096)); }
    const float cx = (x.x0 + x.x1) / 2, cy = (x.y0 + x.y1) / 2;
    const bool hide = startup ? BodyStrategy::MaskStartup(*g, frameNo, k, r, fixedCell, !readOnly) :
     learned && armed && !readOnly && !otherText && glyphSize && (sameAtlas || sheet || redraw) &&

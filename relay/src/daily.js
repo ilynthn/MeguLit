@@ -31,6 +31,24 @@ export const NEWS_FEEDS=[
     app reads the article on the user's PC (the feed carries no summary) */
  {id:'lnnews',name:'ln-news.com',url:'https://ln-news.com/feed',all:true,cat:'ln'}
 ];
+/* 2027-01-01 社区「今日」: drama / film news and English-language sources. Each one is off until the maintainer lists its id in
+   wrangler.toml NEWS_EXTRA_SOURCES (empty by default): title, date, the short summary, a thumbnail and the link, as above.
+   Their stories go out in `extra`, a field of its own, so apps from before the community page never show them in a
+   column they do not belong to. */
+export const EXTRA_FEEDS=[
+ {id:'eiga-natalie',name:'映画ナタリー',url:'https://natalie.mu/eiga/feed/news',all:true,cat:'acg',types:['live']},
+ {id:'cinematoday',name:'シネマトゥデイ',url:'https://www.cinematoday.jp/index.xml',all:true,cat:'acg',types:['live']},
+ {id:'ann',name:'Anime News Network',url:'https://www.animenewsnetwork.com/news/rss.xml',all:true,cat:'acg',lang:'en'},
+ {id:'gematsu',name:'Gematsu',url:'https://www.gematsu.com/feed',all:true,cat:'gal',lang:'en',types:['game']}
+].map(f=>({...f,extra:true}));
+const MAX_EXTRA=25;
+/* ANN files every story under Anime / Manga / Games / Live-Action…; アニメ映画 is anime, not a live-action film */
+const ANN_TYPES=[[/live-action/i,'live'],[/\bgames?\b/i,'game'],[/manga/i,'manga'],[/novel/i,'novel'],[/anime/i,'anime']];
+function extraTypes(feed,title,it){
+ if(feed.id==='ann'){const cats=[...it.matchAll(/<category[^>]*>([\s\S]*?)<\/category>/g)].map(m=>text(m[1])).join(' '),hit=ANN_TYPES.filter(([re])=>re.test(cats)).map(([,t])=>t);return hit.length?hit:['anime'];}
+ return feed.types?.includes('live')&&/アニメ/.test(title)&&!/実写/.test(title)?['anime']:feed.types;
+}
+export const extraSources=env=>{const on=new Set(String(env.NEWS_EXTRA_SOURCES||'').split(',').map(s=>s.trim()).filter(Boolean));return EXTRA_FEEDS.filter(f=>on.has(f.id));};
 export const CATEGORIES=['gal','acg','ln'];
 export const TRENDS_URL='https://trends.google.com/trending/rss?geo=JP',NHK_URL='https://www3.nhk.or.jp/rss/news/cat0.xml';
 export const GAL_WORDS=/ノベル|ADV|成人向け|18禁|R18|FANZA|DLsite|同人ゲーム|萌え|美少女|ギャルゲ|エロゲ|恋愛|乙女ゲ|Key|ゆずソフト|サガプラネッツ|ぱれっと|オーガスト|TYPE-MOON|ニトロプラス|アリスソフト|Navel|まどそふと|ういんどみる|クロシェット|SMEE|HOOKSOFT|あざらしそふと|ensemble|feng|minori|CIRCUS|ねこねこ|Frontwing|フロントウイング|MAGES|ヒロイン|Galgame|galgame/;
@@ -55,7 +73,7 @@ export function parseNews(xml,feed){
   const when=Date.parse(text(tag(it,'pubDate')||tag(it,'dc:date')||tag(it,'updated')||tag(it,'published')));
   const body=tag(it,'content:encoded');
   const image=safeUrl((it.match(/<enclosure[^>]*url="([^"]+)"[^>]*type="image/)||(links.find(l=>l.rel==='enclosure')&&it.match(/<link[^>]*rel="enclosure"[^>]*type="image[^>]*href="([^"]+)"/))||it.match(/<media:(?:content|thumbnail)[^>]*url="([^"]+)"/)||decode(body).match(/<img[^>]*src="([^"]+)"/)||[])[1]||'');
-  return {title,link,date:Number.isFinite(when)?new Date(when).toISOString():'',source:feed.name,sourceId:feed.id,cat:feed.cat||'gal',summary:summary(tag(it,'description')||tag(it,'summary')||body),image};
+  return {title,link,date:Number.isFinite(when)?new Date(when).toISOString():'',source:feed.name,sourceId:feed.id,cat:feed.cat||'gal',...(feed.extra?{extra:true,types:extraTypes(feed,title,it),...(feed.lang?{lang:feed.lang}:{})}:{}),summary:summary(tag(it,'description')||tag(it,'summary')||body),image};
  }).filter(n=>n.title&&n.link&&(feed.all||GAL_WORDS.test(n.title+' '+n.summary)));
 }
 const KANA=/^[ぁ-ゟ゠-ヿー・\s]+$/;
@@ -82,10 +100,11 @@ export const dayKey=(now=new Date())=>new Date(now.getTime()+9*3600e3).toISOStri
 async function save(env,kind,day,payload,now){await env.DB.prepare('INSERT INTO daily_cache(kind,day,payload,updated_at) VALUES(?,?,?,?) ON CONFLICT(kind,day) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').bind(kind,day,JSON.stringify(payload),now.getTime()).run();}
 async function load(env,kind,day){const row=day?await env.DB.prepare('SELECT payload,updated_at FROM daily_cache WHERE kind=? AND day=?').bind(kind,day).first():await env.DB.prepare('SELECT payload,updated_at FROM daily_cache WHERE kind=? ORDER BY day DESC LIMIT 1').bind(kind).first();if(!row)return null;try{return {...JSON.parse(row.payload),updatedAt:new Date(row.updated_at).toISOString()};}catch{return null;}}
 export async function refreshNews(env,now=new Date(),fetcher=fetch){
- const lists=await Promise.all(NEWS_FEEDS.map(async f=>parseNews(await get(f.url,fetcher),f)));
- const prev=(await load(env,'news','').catch(()=>null))?.items||[],cutoff=now.getTime()-KEEP_NEWS_DAYS*864e5;
+ const extra=extraSources(env),on=new Set(extra.map(f=>f.id));
+ const lists=await Promise.all([...NEWS_FEEDS,...extra].map(async f=>parseNews(await get(f.url,fetcher),f)));
+ const prev=((await load(env,'news','').catch(()=>null))?.items||[]).filter(n=>!n.extra||on.has(n.sourceId)),cutoff=now.getTime()-KEEP_NEWS_DAYS*864e5;
  const fresh=lists.flat(),seen=new Set();
- const all=[...fresh,...prev].filter(n=>n?.link&&!seen.has(n.link)&&seen.add(n.link)).filter(n=>fresh.includes(n)||!n.date||Date.parse(n.date)>=cutoff) /* what the feeds list now always stays; only carried-over stories expire */.sort((a,b)=>(b.date||'').localeCompare(a.date||'')).filter((n,_,list)=>list.filter(x=>(x.cat||'gal')===(n.cat||'gal')).indexOf(n)<MAX_NEWS);
+ const all=[...fresh,...prev].filter(n=>n?.link&&!seen.has(n.link)&&seen.add(n.link)).filter(n=>fresh.includes(n)||!n.date||Date.parse(n.date)>=cutoff) /* what the feeds list now always stays; only carried-over stories expire */.sort((a,b)=>(b.date||'').localeCompare(a.date||'')).filter((n,_,list)=>{const lane=x=>x.extra?'+'+x.sourceId:x.cat||'gal';return list.filter(x=>lane(x)===lane(n)).indexOf(n)<(n.extra?MAX_EXTRA:MAX_NEWS);});
  if(!all.length)return 0;
  const sources=[...new Map(NEWS_FEEDS.map(f=>[f.id,{id:f.id,name:f.name,cat:f.cat||'gal'}])).values()];
  /* 2026-12-18 the stories are stored before any picture is downloaded: up to NEW_IMAGES serial downloads can outlast the
@@ -124,7 +143,7 @@ const forced=url=>url?.searchParams?.get('refresh')==='1';
    (empty by default). Empty → the app fetches the article on the user's PC instead. */
 export const fulltextSources=env=>new Set(String(env.NEWS_FULLTEXT_SOURCES||'').split(',').map(s=>s.trim()).filter(Boolean));
 const NOINDEX={'x-robots-tag':'noindex, nofollow'};
-export async function newsGet(env,{json,ctx},now=new Date(),url=null){const row=await cached(env,'news',now,refreshNews,forced(url),ctx),allow=fulltextSources(env);pendingSoon(env,ctx,row);return json({items:(row?.items||[]).map(n=>({...shown(n),fulltext:allow.has(n.sourceId)})),sources:row?.sources||NEWS_FEEDS.map(f=>({id:f.id,name:f.name})),updatedAt:row?.updatedAt||null},200,{'cache-control':'public, max-age=600',...NOINDEX});}
+export async function newsGet(env,{json,ctx},now=new Date(),url=null){const row=await cached(env,'news',now,refreshNews,forced(url),ctx),allow=fulltextSources(env);pendingSoon(env,ctx,row);const on=new Set(extraSources(env).map(f=>f.id)),out=n=>({...shown(n),fulltext:allow.has(n.sourceId)}),all=row?.items||[];return json({items:all.filter(n=>!n.extra).map(out),extra:all.filter(n=>n.extra&&on.has(n.sourceId)).map(out),sources:row?.sources||NEWS_FEEDS.map(f=>({id:f.id,name:f.name})),updatedAt:row?.updatedAt||null},200,{'cache-control':'public, max-age=600',...NOINDEX});}
 export async function hotWordsDailyGet(env,url,{json,fail,ctx},now=new Date()){
  const day=url.searchParams.get('day')||'';if(day&&!/^\d{4}-\d{2}-\d{2}$/.test(day))return fail('INVALID_DAY',400);
  const row=day?await load(env,'hotwords',day):await cached(env,'hotwords',now,refreshWords,forced(url),ctx);

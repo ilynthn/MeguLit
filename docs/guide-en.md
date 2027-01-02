@@ -8,7 +8,7 @@ Keep MeguLit open while you play a Japanese visual novel. It reads the line on s
 
 Ask the AI about a sentence that doesn't make sense, replay a voiced line, and turn the words you looked up into Anki cards with a screenshot and the original voice clip. If you're starting from zero, there are kana and grammar lessons too.
 
-It is also a manager for your galgames, otome games, manga and novels: games on the PC and in Steam go into the library on their own, and the novels and manga you import sit in the same library. A daily news page covers visual novels and light novels.
+It is also a manager for your galgames, otome games, manga and novels: games on the PC and in Steam go into the library on their own, and the novels and manga you import sit in the same library. The community page brings daily news on games, novels, manga, anime and drama.
 
 ## Features
 
@@ -76,7 +76,7 @@ It is also a manager for your galgames, otome games, manga and novels: games on 
 
 <img src="images/readme/level.webp" width="100%" alt="Growth on the profile page: level, learning calendar and level history">
 
-**Daily and community**: Galgame, anime/manga and light-novel news with 20 hot words a day; reading and work charts, weekly hot words, discussion and adaptation requests
+**Community**: opens on Today, with news, anime airing today and new releases; pick games, novels, manga, anime, Japanese drama, US series or films, and anything about works in your library comes first (matched on this PC only). Articles open with click-to-look-up and a translation. Then reading and work charts, words of the day and of the week, discussion and adaptation requests
 
 <img src="images/readme/community.webp" width="100%" alt="Community: weekly hot words">
 

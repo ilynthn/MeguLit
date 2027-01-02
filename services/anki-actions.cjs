@@ -51,10 +51,15 @@ async function handle(db,root,request,runtime,{require,path,store,findAnki}) {
       /* which deck is which work of the library, and their covers (anki-works.cjs) */
       case 'anki_works':return require('./anki-works.cjs').places(db,root,new(require('./settings.cjs').Settings)(root).read('anki'),(Array.isArray(request.decks)?request.decks:[]).filter(deck=>typeof deck==='string').slice(0,5000));
       case 'anki_work_covers':return require('./anki-works.cjs').covers(db,root,(Array.isArray(request.works)?request.works:[]).map(String));
+      /* 记忆曲线的开关 (anki-curve.cjs) */
+      case 'anki_curve':case 'anki_curve_set':{
+        const curve=new(require('./anki-curve.cjs').AnkiCurve)({db,config:new(require('./settings.cjs').Settings)(root).read('anki')});
+        return request.action==='anki_curve'?await curve.status():await curve.set(request.on===true);
+      }
       case 'anki_hide':return {hidden:(await runtime.ankiProcess().hide())>0};
       /* 推荐卡组和 Anki 账号（anki-decks.cjs、anki-account.cjs） */
       case 'anki_decks':return await decks().list(request);
-      case 'anki_deck_add':return decks().add(String(request.id||''));
+      case 'anki_deck_add':return decks().add(String(request.id||''),{update:request.update===true});
       case 'anki_deck_import':return decks().bring(request.path);
       case 'anki_deck_status':return decks().status();
       case 'anki_account':return await account().status();

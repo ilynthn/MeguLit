@@ -84,8 +84,8 @@ function read(file, folder) {
         used.set(name, { description: own?.desc || '', options: Number(own?.conf || 1) });
       }
       return {
-        guids: new Set(notes.map(note => note.guid)), noteIds: new Set(notes.map(note => note.id)), cards: cards.reduce((sum, row) => sum + row.n, 0),
-        models: new Map(Object.entries(models).map(([id, model]) => [Number(id), { changed: Number(model.mod) || 0, shape: shape(model.flds, model.tmpls) }])), decks: used,
+        stamp: db.prepare('SELECT MAX(mod) n FROM notes').get().n || 0, guids: new Set(notes.map(note => note.guid)), noteIds: new Set(notes.map(note => note.id)), cards: cards.reduce((sum, row) => sum + row.n, 0),
+        names: Object.values(models).map(model => model.name), models: new Map(Object.entries(models).map(([id, model]) => [Number(id), { changed: Number(model.mod) || 0, shape: shape(model.flds, model.tmpls) }])), decks: used,
         studied: !!db.prepare('SELECT 1 FROM cards WHERE type!=0 OR reps!=0 OR queue NOT IN (0,-1) LIMIT 1').get() || !!db.prepare('SELECT 1 FROM revlog LIMIT 1').get()
       };
     });
@@ -121,12 +121,14 @@ function field(bytes, wanted) {
 }
 const descriptionOf = kind => { const normal = field(kind, 1); return normal ? Buffer.from(field(normal, 4) || []).toString('utf8') : null; };
 
-/* 用户收藏的一份副本里，包会碰到什么。exists：包里的笔记已经全有；overlap：有一部分，或模板、牌组、选项会被改 */
-function compare(pack, file) {
+/* 用户收藏的一份副本里，包会碰到什么。exists：包里的笔记已经全有；overlap：有一部分，或模板、牌组、选项会被改。
+   since 是更新：上次导进来的那一版里最晚的笔记时间。同一副的新版本是 update，edited 是那以后用户动过的笔记，types 是它用的模板 */
+function compare(pack, file, { since = null } = {}) {
   const db = open(file);
   try {
     let same = 0;
     for (const { guid } of db.prepare('SELECT guid FROM notes').iterate()) if (pack.guids.has(guid)) same++;
+    if (since !== null) return renewal(pack, db, same, since);
     if (same && same >= pack.guids.size) return { kind: 'exists', same };
     if (same) return { kind: 'overlap', same };
     const named = table => { const query = db.prepare(`SELECT name FROM ${table} WHERE ntid=? ORDER BY ord`); return id => query.all(id); }, fields = named('fields'), templates = named('templates');
@@ -142,6 +144,14 @@ function compare(pack, file) {
     if (db.prepare('SELECT id FROM deck_config').all().some(row => options.has(row.id))) return { kind: 'overlap', same };
     return { kind: 'free', same };
   } finally { db.close(); }
+}
+
+/* 新版本里有一半以上是老面孔才算同一副；模板的字段改过、带着自己的选项，就对不上了 */
+function renewal(pack, db, same, since) {
+  const shapes = db.prepare('SELECT id, name FROM notetypes').all().filter(({ id }) => pack.models.has(id)), names = table => id => db.prepare(`SELECT name FROM ${table} WHERE ntid=? ORDER BY ord`).all(id);
+  const fits = shapes.every(({ id }) => pack.models.get(id).shape === shape(names('fields')(id), names('templates')(id))) && [...pack.decks.values()].every(deck => deck.options === 1);
+  if (!fits || same * 2 < pack.guids.size) return { kind: 'overlap', same };
+  return { kind: 'update', same, edited: db.prepare('SELECT id, guid FROM notes WHERE mod>?').all(since).filter(note => pack.guids.has(note.guid)).map(note => note.id), types: shapes.map(one => one.name) };
 }
 
 const counts = file => { const db = open(file); try { return { notes: db.prepare('SELECT COUNT(DISTINCT nid) n FROM cards').get().n, syncedAt: db.prepare('SELECT ls FROM col').get().ls }; } finally { db.close(); } };

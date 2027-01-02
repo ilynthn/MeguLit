@@ -14,6 +14,7 @@
    handlers: the head only lays them out, opens its menus, keeps the 收藏 state and shows the compact bar. */
 
 import {libraryArt,prepareTitleMark} from './library-art.js';
+import {mountDifficulty} from './difficulty.js';
 /* 书的头部（dh-bookhead）不画横图，只把透明书名标志放在书名那一栏，替掉书名文字（读屏照读书名）；配横图的标志离了横图不用 */
 function bookTitleMark(grid, api, kind, id) {
   let active = true;
@@ -217,6 +218,12 @@ export function bindDetailHead(head, { api, kind, id, locale, toast, onInfo, sti
   if (stopTilt) cleanups.push(stopTilt);
   const disposeLandscape = libraryLandscape(head, api, kind, id);
   if (disposeLandscape) cleanups.push(disposeLandscape);
+  /* 难度是数字那一列里的一格，查到才有 */
+  let open = true;
+  cleanups.push(() => { open = false; });
+  /* 库里的小说页在接线之前就把这一列挪进了右侧资料栏（placeWorkPanel） */
+  const numbers = head.querySelector('.dh-stats') || panels.get(head)?.querySelector('.dh-stats');
+  if (id) void mountDifficulty(numbers, { api, item: kind + ':' + id, locale, isCurrent: () => open });
   const on = (target, type, handler, options) => { target.addEventListener(type, handler, options); cleanups.push(() => target.removeEventListener(type, handler, options)); };
 
   /* menus: one open at a time, placed under whatever opened them (the bar's own toggle or the compact bar's) */

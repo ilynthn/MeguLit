@@ -265,11 +265,37 @@ internal static class EmbedTextPolicy {
         string t = text ?? "";
         int leads = Utf8Lead.Matches(t).Count, twice = Utf8LeadTwice.Matches(t).Count;
         if (twice >= 2) return true;
-        return leads >= 3 && leads * 7 >= t.Length || leads == 2 && leads * 7 >= t.Length && HalfKana.IsMatch(t);
+        return leads >= 3 && leads * 7 >= t.Length || leads == 2 && leads * 7 >= t.Length && HalfKana.IsMatch(t) ||
+            leads > 0 && (Utf8Under(t, 932) || Utf8Under(t, 936));
     }
+    /* 2027-01-02 (the same game): a short line, or one of few kana, has only one or two of those characters. The bytes it was decoded from
+       tell: nearly all of them are UTF-8 characters again, Japanese ones among them. A byte pair the code page does not have came out as
+       U+30FB, U+FFFD or '?': a character may be cut off there. core/text-sanity.cjs utf8Under is the same rule. */
+    static bool Utf8Under(string t, int codepage) {
+        var bytes = new System.Collections.Generic.List<int>();
+        var wrong = System.Text.Encoding.GetEncoding(codepage, new System.Text.EncoderReplacementFallback("\uFF1F"), System.Text.DecoderFallback.ReplacementFallback);
+        foreach (char c in t) {
+            if (c == '?' || c == '\u30FB' || c == '\uFFFD') { bytes.Add(-1); continue; }
+            byte[] b = wrong.GetBytes(new[] { c });
+            if (c != '\uFF1F' && wrong.GetString(b) != c.ToString()) bytes.Add(0xFF); else foreach (byte x in b) bytes.Add(x);
+        }
+        int good = 0, bad = 0, whole = 0, japanese = 0;
+        for (int i = 0; i < bytes.Count;) {
+            int a = bytes[i], n = 0;
+            if (a < 0) { i++; while (Utf8Tail(bytes, i)) i++; continue; }
+            if (a >= 0xE2 && a <= 0xE9 || a == 0xEF) { n = 1; while (n < 3 && Utf8Tail(bytes, i + n)) n++; }
+            if (n == 3 || n > 0 && (i + n >= bytes.Count || bytes[i + n] < 0)) {
+                good += n;
+                if (n > 1) { whole++; if (a == 0xE3 && bytes[i + 1] <= 0x83) japanese++; }
+                i += n;
+            } else { bad++; i++; }
+        }
+        return whole >= 2 && japanese > 0 && good * 5 >= (good + bad) * 4;
+    }
+    static bool Utf8Tail(System.Collections.Generic.List<int> bytes, int at) { return at < bytes.Count && bytes[at] >= 0x80 && bytes[at] <= 0xBF; }
     /* code: the hook's own code. A wide hook (EngineText) hands over what the game holds, noise included, but the game itself may
-       hold a copy of the line it decoded wrong. */
-    public static bool Unreadable(string text, string code) { return Misdecoded(text) || Unreadable(text) && !EngineText(code); }
+       hold a copy of the line it decoded wrong, and a printf template is no line whatever hook hands it over. */
+    public static bool Unreadable(string text, string code) { return Misdecoded(text) || PrintfTemplate(text) || Unreadable(text) && !EngineText(code); }
     public static bool Unreadable(string text) {
         string t = text ?? "";
         if (t.Trim().Length == 0) return false;
@@ -299,6 +325,7 @@ internal static class EmbedTextPolicy {
             Unreadable("MeguLitHold-%lu") && Unreadable("MeguLitHold-15784") && Unreadable("%s%s%s%s%s%snone%s%s") && Unreadable("ReadScript [%s]%s%s【Read】%s 読込現在読み込み中のファイル[%s]") &&
             !Unreadable("全品50%OFFだって！　100%の確率で、%sって書いてある") && Unreadable("『ネェネェ、今度ノすﾀfｾｾf劔。ｩI撥D錐年ハ、ドッカ渙ｨtーとモ遊ベﾋ坥ｿ牴xLナイ？』") &&
             Misdecoded("縲縺昴ｌ縺ｯ縲∫ｨｲ螯ｻ縺ｮ繧医≧縺ｪ蛻・▲蜈医") && Misdecoded("縺｣縺溘・") && Misdecoded("邵ｲﾂ邵ｺ譏ｴ・檎ｸｺ・ｯ邵ｲ竏ｫ・ｨ") &&
+            Misdecoded("縲悟小蝟壹↓蠕薙＞蜿ゆｸ翫＠縺溘・") && Misdecoded("縺茨ｼ・") && !Misdecoded("縺れた") && !Misdecoded("え？") && !Misdecoded("……") && !Misdecoded("繧") &&
             !Misdecoded("糸が縺れて、解けない。") && !Misdecoded("縺れに縺れた話だ。") && !Misdecoded("『二十Aﾅ像ナッテ初y(VQｳッテノハ、今日日ソウソウイ梗WfA繙ャナイカナ？』") &&
             Unreadable("縺｣縺溘・", "HW8@0:a.exe") && !Unreadable("『二十Aﾅ像ナッテ初y(VQｳッテノハ、今日日ソウソウイ梗WfA繙ャナイカナ？』", "HW8@0:a.exe") &&
             !Unreadable("　ぶよぶよと蠢く肉塊が、暗く粘ついた声でそう言った。") && !Unreadable("全品50％OFFだって！PCのUSBメモリ") && !Unreadable("ｱﾊﾊ、そうだね。今日はAとBの日") && !Unreadable("「PS2版とPC版の違い？」");
