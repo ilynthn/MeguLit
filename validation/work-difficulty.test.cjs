@@ -138,9 +138,12 @@ const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edg
   'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file => file && fs.existsSync(file));
 test('详情页多一格难度，点它打开 Jiten；没查到的作品不多这一格', { skip: !hasEdge && '没有 Edge' }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-difficulty-'));
-  library(root).close();
+  const db = library(root), videos = require('../services/video/store.cjs');
+  videos.save(db, { key: 'local|c:/none/1', title: '朝の街', source: 'local', ref: { path: 'C:/none/1.mkv' } }, [1, 2].map(n => ({ key: 'c:/none/' + n, title: String(n), number: n, ref: { path: `C:/none/${n}.mkv` } })));
+  videos.saveInfo(db, videos.shelf(db)[0].id, { bangumi: 7 }, { title: '朝の街', original: '朝のまち', year: '2020', form: 'anime' });
+  db.close();
   fs.mkdirSync(path.join(root, 'data', 'cache'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'data', 'cache', 'work-difficulty.json'), JSON.stringify({ works: { 'vndb:v101': { score: 1.2, deck: 95, at: Date.now() }, 'syosetu:n9669bk': { score: 2.5, deck: 96, at: Date.now() } } }));
+  fs.writeFileSync(path.join(root, 'data', 'cache', 'work-difficulty.json'), JSON.stringify({ works: { 'vndb:v101': { score: 1.2, deck: 95, at: Date.now() }, 'syosetu:n9669bk': { score: 2.5, deck: 96, at: Date.now() }, 'bangumi:7': { score: 2.5, deck: 97, at: Date.now() } } }));
   const service = startService(root), call = service.call.bind(service), opened = [];
   service.call = (request, ms) => { if (request.action === 'open_source') { opened.push(request.url); return Promise.resolve({ opened: true }); } return call(request, ms); };
   const site = await startWeb(service), edge = await startEdge(path.join(root, 'edge'));
@@ -172,4 +175,11 @@ test('详情页多一格难度，点它打开 Jiten；没查到的作品不多�
   await until("!![...document.querySelectorAll('.lm-side .lm-item')].find(n=>n.textContent.includes('海の手紙'))");
   await edge.evaluate("[...document.querySelectorAll('.lm-side .lm-item')].find(n=>n.textContent.includes('海の手紙')).click(),1");
   await until("document.querySelector('.dh-stats [data-difficulty] dd')?.textContent==='有点难'");
+  /* 影视没有那一列：和年份、集数一样一项一项分开摆，不粘在一起，也不用点号串 */
+  await edge.evaluate("[...document.querySelectorAll('.lm-side .lm-item')].find(n=>n.textContent.includes('朝の街')).click(),1");
+  await until("!!document.querySelector('.vd [data-difficulty]')");
+  const row = await edge.evaluate("(()=>{const all=[...document.querySelectorAll('.vd .dh-sub .meta-line>span,.vd .dh-sub [data-difficulty]')],b=all.map(n=>n.getBoundingClientRect());return {text:all.map(n=>n.textContent),gaps:b.slice(1).map((r,i)=>r.left-b[i].right),dots:document.querySelector('.vd .dh-sub').textContent.includes('·')}})()");
+  assert.deepEqual(row.text, ['朝のまち', '2020', '动画', '共 2 集', '学习难度有点难']);
+  assert.ok(row.gaps.every(gap => gap >= 8 && gap <= 24), JSON.stringify(row.gaps));
+  assert.equal(row.dots, false);
 });

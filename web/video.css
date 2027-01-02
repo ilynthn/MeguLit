@@ -314,7 +314,6 @@
 .vd { --vd-ink: var(--g-t1, #f3eee9); --vd-ink2: color-mix(in srgb, var(--vd-ink) 72%, transparent); --vh-ink: var(--vd-ink); --vh-gold: var(--lm-gold, var(--g-gold, #edb56e)); color: var(--vd-ink); }
 :root[data-theme=light] .vd { --vh-gold: #9a6a1c; }
 .lm-detail .vd .lbh-cover > img { border-radius: 8px; }
-.vd .dh-sub > span + span::before { content: ' · '; }
 .vd-info[hidden], .vd-records[hidden], .nv-detail.vd .vd-side[hidden] { display: none; }
 .nv-detail.vd .vd-side.vd-side { padding-top: 0; border-top: 0; }
 @media (min-width: 1280px) { .nv-detail.vd .nv-detail-layout.has-side { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; } }

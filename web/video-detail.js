@@ -4,6 +4,7 @@
 import { detailHeadHTML, detailStickyHTML, detailTabsHTML, bindDetailHead } from './detail-head.js';
 import './library-book-head.js';
 import { mountDifficulty } from './difficulty.js';
+import { metaLine } from './meta-line.js';
 import { openPlayer } from './video-player.js';
 import { videoWords, videoError, clock, episodeName, episodeAbout, workSummary } from './video-i18n.js';
 import { episodeTitle, episodeLine } from './episode-title.js';
@@ -31,11 +32,11 @@ export async function mountVideoDetail(box, { api, invoke, locale, esc, toast, i
     const settings = button('rename', w.rename) + button('form', w.form) + button('find', w.find) + (work.source === 'link' ? button('join', w.join) + button('relink', w.relink) : '') + (work.source === 'local' ? button('relocate', w.relocate) : '') + button('remove', w.remove);
     const primary = { label: started ? w.resume : w.watch, at: started && many ? w.episodeNumber(now.number ?? at + 1) : '', attrs: { 'data-act': 'play' }, last: work.openedAt ? { label: w.lastWatched, value: relativeTime(work.openedAt) } : null };
     const head = { esc, locale, kind: 'book', title: work.title, primary, launchMenu: menu, settings, info: false };
-    const line = [work.year, FORMS.includes(work.form) ? w.forms[work.form] : '', many ? w.episodeCount(episodes.length) : now?.minutes ? w.minutes(now.minutes) : ''].filter(Boolean).map(esc).join(' · ');
+    const given = [work.original && work.original !== work.title ? { html: `<span lang="ja">${esc(work.original)}</span>` } : '', work.year, FORMS.includes(work.form) ? w.forms[work.form] : '', many ? w.episodeCount(episodes.length) : now?.minutes ? w.minutes(now.minutes) : ''];
     unbind?.(); near?.disconnect(); stopRecords(); stopRecords = () => {};
     box.innerHTML = `<article class="nv-detail nv-book-detail vd">${detailStickyHTML({ ...head, thumb: work.cover })}
       ${detailHeadHTML({ ...head, cover: '', titleTag: 'h2', className: 'dh-bookhead', secondary: work.listed ? [] : [{ label: w.addToLibrary, attrs: { 'data-act': 'keep' } }],
-    sub: `${work.original && work.original !== work.title ? `<span lang="ja">${esc(work.original)}</span>` : ''}<span data-vd-facts>${line}</span>` })}
+    sub: `<span data-vd-facts>${metaLine(given, esc)}</span>` })}
       ${detailTabsHTML({ esc, attr: 'data-vd-tab', className: 'nv-detail-tabs', current: tab === 'info' ? 'overview' : tab, tabs: [{ id: 'overview', value: 'info', label: many ? w.episodes : w.about }, { id: 'words', label: w.words }, { id: 'sentences', label: w.sentences }] })}
       <div class="nv-detail-layout"><div class="vd-info">${workSummary(work, locale) ? `<p class="vd-summary">${esc(workSummary(work, locale))}</p>` : ''}${episodeList(work, episodes, at, started)}</div><div class="nv-detail-side vd-side" hidden><aside class="detail-aside"><div class="detail-technical"></div></aside></div><div class="vd-records" hidden></div></div></article>`;
     const grid = box.querySelector('.dh-grid'), cover = document.createElement('div');
@@ -44,7 +45,7 @@ export async function mountVideoDetail(box, { api, invoke, locale, esc, toast, i
     const img = cover.querySelector('img');
     if (img) void img.decode().then(() => { const wide = img.naturalWidth > img.naturalHeight; cover.classList.toggle('is-wide', wide); if (wide) cover.style.setProperty('--lbh-h', '240px'); }).catch(() => {});
     grid.prepend(cover);
-    if (started) box.querySelector('.dh-title').insertAdjacentHTML('beforeend', `<div class="lbh-progress"><span>${esc([many ? named(now) : '', left ? w.left(clock(left)) : now.progress?.finished ? w.watched : ''].filter(Boolean).join(' · '))}</span>${left ? `<span class="lbh-meter" aria-hidden="true"><i style="width:${(share(now) * 100).toFixed(1)}%"></i></span>` : ''}</div>`);
+    if (started) box.querySelector('.dh-title').insertAdjacentHTML('beforeend', `<div class="lbh-progress"><span>${metaLine([many ? named(now) : '', left ? w.left(clock(left)) : now.progress?.finished ? w.watched : ''], esc)}</span>${left ? `<span class="lbh-meter" aria-hidden="true"><i style="width:${(share(now) * 100).toFixed(1)}%"></i></span>` : ''}</div>`);
     /* 影视没有作品横幅可找，不去问 */
     unbind = bindDetailHead(box.querySelector('.dh'), { api: (action, params) => action === 'detail_banner' ? Promise.resolve(null) : api(action, params), kind: 'book', id: 'video:' + id, locale, toast, sticky: box.querySelector('[data-dh-sticky]'), glow: work.cover || '' });
     near = new IntersectionObserver(entries => { for (const one of entries) if (one.isIntersecting) { near.unobserve(one.target); void thumb(one.target); } }, { rootMargin: '400px 0px' });
