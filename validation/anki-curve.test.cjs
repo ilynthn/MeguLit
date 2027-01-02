@@ -90,22 +90,24 @@ connect = types.ModuleType("connect"); connect.AnkiConnect = AnkiConnect; connec
 code = {"__name__": "addon"}; exec(open(sys.argv[1], encoding="utf8").read(), code)
 writes = []
 def col(name):
-    return types.SimpleNamespace(path=name + ".anki2", decks=types.SimpleNamespace(all=lambda: [{"conf": 9, "id": 5, "dyn": 0}]))
-class Config(types.SimpleNamespace): pass
-preset = lambda: types.SimpleNamespace(id=9, name=code["PREFIX"] + "Default", config=Config(p=[]))
+    db = types.SimpleNamespace(all=lambda *a: [], scalar=lambda *a: 0)
+    return types.SimpleNamespace(path=name + ".anki2", db=db, get_config=lambda key: None, decks=types.SimpleNamespace(all=lambda: [{"conf": 9, "id": 5, "dyn": 0}]))
+preset = lambda: types.SimpleNamespace(id=9, name=code["PREFIX"] + "Default", config=types.SimpleNamespace(p=[], ignore_revlogs_before_date="", relearn_steps=[]))
 state = types.SimpleNamespace(all_config=[types.SimpleNamespace(config=preset(), use_count=1)])
 class Thread:
     def __init__(self, target=None, daemon=None): pass
     def start(self): pass
     def is_alive(self): return False
 code.update(_switch=lambda c, on: True, _look=lambda *a: {}, _state=lambda c, deck=1: state, _reviews=lambda c: 400, _params=lambda one: [], _params_field=lambda one: "p", _write=lambda c, deck, one, on: writes.append((c.path, list(one.config.p))))
-def fit(c, one): code["_work"].setdefault(c.path, {"reviews": 400, "params": None if c.path == "Carl.anki2" else [1.0], "thread": Thread()})
-code["_fit"] = fit
+code["threading"] = types.SimpleNamespace(Thread=Thread)
 api = AnkiConnect()
 def ask(name):
     api.name = name
-    return api.megulitCurveOwn(fit=400, profile=name)
-ask("Anna"); ask("Carl"); print("Carl", ask("Carl").get("fitted"), writes)
+    return api.megulitCurveOwn(fit=400)
+ask("Carl"); print("Carl", ask("Carl").get("fitted"), writes)
+ask("Anna")
+for job in code["_work"].values():
+    if len(code["_work"]) == 1 or job is not code["_work"].get("Carl.anki2"): job["params"] = [1.0]
 print("Ben", ask("Ben").get("fitted"), writes)
 print("Anna", ask("Anna").get("fitted"), writes)
 api.name = "Ben"
