@@ -214,6 +214,8 @@ test('库大卡反复换作品后只保留当前 CG，同一作品重画不再�
   const start = requests();
   const relink = async n => {
     await real({ action: 'save_game', id: 'game-a', title: '霧の館', executable: path.join(temp, 'games', 'game-a', 'game.exe'), vndb: 'v' + n });
+    /* 启动时的那次扫描还没完时按钮是灰的，点了不算：等它能点 */
+    await until("!document.querySelector('#refresh-library')?.disabled", '刷新按钮能点');
     await evaluate("document.querySelector('#refresh-library').click();1");
   };
   const displayed = n => until(`document.querySelector('.lm-hero[data-cg] [data-cg-work="v${n}"] img')?.naturalWidth === 1`, '新作品横幅 ' + n);

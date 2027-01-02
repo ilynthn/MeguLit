@@ -57,3 +57,16 @@ test('旧库没有台词两列：补上空的，看到哪里和停帧都还在�
   old.close();
   assert.deepEqual([next.line, next.meaning], ['おはよう', '早上好']);
 });
+
+test('存着的推荐：中文名跟着单子一起去掉，不会越存越多；清理缓存清得掉', async t => {
+  const { root, db } = setup(t), file = path.join(root, 'data', 'cache', 'video-recommend.json'), names = {};
+  for (let n = 1000; n < 1500; n++) names['al:' + n] = '旧的中文名' + n;
+  fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ lists: {}, items: {}, names }));
+  const fetcher = async () => answer({ data: { Page: { media: [media(8, '名作')] } } });
+  await recommend.dispatch({ form: 'anime', language: 'ja', learning: 'ja' }, { db, root, fetcher });
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.ok(Object.keys(saved.items).length, '这次的单子存下了');
+  assert.deepEqual(Object.keys(saved.names), [], '单子里没有的作品，中文名也不留');
+  require('../services/tools-cache.cjs').clear(root, { ids: ['online'], confirmed: true });
+  assert.equal(fs.existsSync(file), false, '清理联网内容时一起清掉');
+});

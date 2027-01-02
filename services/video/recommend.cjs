@@ -87,7 +87,10 @@ function write(root, change) {
   const saved = read(root); change(saved);
   saved.lists = Object.fromEntries(Object.entries(saved.lists).sort((a, b) => b[1].at - a[1].at).slice(0, KEEP));
   const used = new Set(Object.values(saved.lists).flatMap(one => one.ids));
-  for (const id of Object.keys(saved.items)) if (!used.has(id)) { delete saved.items[id]; delete saved.names[id]; }
+  for (const id of Object.keys(saved.items)) if (!used.has(id)) delete saved.items[id];
+  /* 中文名按作品号（al:…）存，不是按单子里的那一项（条件#作品号）：留着的单子里还有的才留 */
+  const named = new Set(Object.values(saved.items).map(one => one.id));
+  for (const id of Object.keys(saved.names)) if (!named.has(id)) delete saved.names[id];
   try { fs.mkdirSync(path.dirname(file(root)), { recursive: true }); fs.writeFileSync(file(root) + '.tmp', JSON.stringify(saved)); fs.renameSync(file(root) + '.tmp', file(root)); } catch { /* 存不下就下次再问 */ }
 }
 
@@ -157,7 +160,7 @@ async function names(request, { root, fetcher = fetch }) {
   if (added.length) writeNames(root, Object.fromEntries(added.map(id => [id, found[id]])));
   return { names: found };
 }
-function writeNames(root, added) { const saved = read(root); Object.assign(saved.names, added); try { fs.writeFileSync(file(root) + '.tmp', JSON.stringify(saved)); fs.renameSync(file(root) + '.tmp', file(root)); } catch { /* 下次再问 */ } }
+const writeNames = (root, added) => write(root, saved => Object.assign(saved.names, added));
 async function picture(request, { root, fetcher = fetch }) {
   const one = byId(root, String(request.id || ''));
   if (!one?.image) return { data: '' };
