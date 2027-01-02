@@ -161,7 +161,9 @@ class Immersion{
     new sentence takes that hide back, and one that was only inferred from the picture; the text window or scene gone, or a skip, stays. */
  /* 2026-12-25: so does one whose text was withdrawn (leave) while the engine has it on its page. The mark that has gone was the last line's: it says
     nothing about this one. */
- lineDrawn(){if(/^(?:hook|leave)$/.test(this.pending?.source))this.pending=null;this.markerSeen=false;this.markerGoneAt=0;if(!this.visible&&/^(?:hook|leave|marker|visual|auto)$/.test(this.reason)&&!this.sceneHidden&&!this.windowHidden&&this.skipAt==null)this.set(true,'','line');else this.drawn();}
+ /* 2027-01-02 (an RPG Maker VX game, cloud run): a text window that was away before another line was shown is over (windowPast). It counted for the rest of the
+    run, and the same sentence said again, which is no new source, stood in an empty box until the page was turned: 7 of 41. */
+ lineDrawn(){if(/^(?:hook|leave)$/.test(this.pending?.source))this.pending=null;this.markerSeen=false;this.markerGoneAt=0;if(!this.visible&&/^(?:hook|leave|marker|visual|auto)$/.test(this.reason)&&!this.sceneHidden&&!(this.windowHidden&&!this.windowPast)&&this.skipAt==null)this.set(true,'','line');else this.drawn();}
  drawn(){if(this.showAt&&!this.sceneHidden&&this.skipAt==null)this.set(true,'','line');}
  reveal(text,typing){if(text!==this.currentText||typeof typing!=='boolean')return;this.typing=typing;if(typing){this.markerSeen=false;this.markerGoneAt=0;this.drawnAt=0;}else this.lineReadyAt=Math.min(this.lineReadyAt,this.now());}
  /* E411 (user, WoH: the layer kept hiding by itself). A full-screen page has no dialogue box to see: the visual box edge
